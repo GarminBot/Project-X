@@ -74,7 +74,7 @@ import {
 } from "./sourcePriority";
 import { normalisiereSkelett } from "./skeleton";
 import { loeseZeitraum, type TagesblockAufgeloest } from "./tagesbloecke";
-import { shiftIsoDate, todayIsoZurich } from "./time";
+import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 
 export type AthleteProfile = {
   name: string;
@@ -2846,6 +2846,62 @@ export async function markPlannedWorkoutOutcome(
         eq(plannedWorkouts.userId, userId),
         eq(plannedWorkouts.date, date),
         ...(slot ? [eq(plannedWorkouts.slot, slot)] : []),
+      ),
+    )
+    .returning({ id: plannedWorkouts.id });
+  return rows.length > 0;
+}
+
+/**
+ * Verschiebt eine BESTEHENDE Einheit — anderes Datum, anderer Tagesabschnitt,
+ * andere Uhrzeit — und nimmt alles andere mit.
+ *
+ * DER GEMELDETE FEHLER (09.09.2026): "ich werde das training auf den abend
+ * legen muessen" liess sich nicht eintragen. Es gab dafuer nur 'set', und
+ * 'set' ist ein vollstaendiges Ueberschreiben: es verlangt title und detail
+ * und wirft alles Nicht-Genannte weg. Der Coach haette die Einheit also
+ * komplett neu tippen muessen (Titel, Beschreibung, Dauer, Session-Typ,
+ * Uhr-Tauglichkeit, Sportart) — und haette er dabei watchSport vergessen,
+ * waere die Einheit von der Uhr geflogen. Er hat es zu Recht gelassen und
+ * dem Athleten gesagt, das Werkzeug nehme die Startzeit nicht an.
+ *
+ * Ein UPDATE statt loeschen-und-neu-anlegen, damit id, Garmin-IDs,
+ * watch_status, pinned und note die Verschiebung ueberleben.
+ *
+ * Die Uhr kennt nur den TAG, keine Uhrzeit: eine Verschiebung innerhalb
+ * desselben Tages laesst den Garmin-Termin also unberuehrt. Aendert sich das
+ * Datum, ist der Termin am falschen Tag — dann faellt der Status zurueck auf
+ * "bereit", die IDs bleiben aber stehen, damit der naechste Push den alten
+ * Eintrag abraeumt (lib/garminWorkouts.ts entferneVorherigen). Genau diese
+ * Regel verhindert die doppelten Uhr-Eintraege vom 12.08.
+ */
+export async function verschiebePlannedWorkout(
+  userId: string,
+  vonDate: string,
+  vonSlot: string,
+  ziel: { date?: string; slot?: string; startTime?: string | null },
+): Promise<boolean> {
+  const neuesDatum = ziel.date ?? vonDate;
+  const neuerSlot = istWorkoutSlot(ziel.slot) ? ziel.slot : vonSlot;
+  const datumWechsel = neuesDatum !== vonDate;
+  const rows = await db
+    .update(plannedWorkouts)
+    .set({
+      date: neuesDatum,
+      slot: neuerSlot,
+      // Der Wochentag ist eine Anzeige-Spalte und muss dem neuen Datum folgen —
+      // sonst steht auf /plan "Mi" ueber einem Sonntag.
+      day: weekdayShortZurich(neuesDatum),
+      // undefined = Uhrzeit nicht erwaehnt, bleibt stehen. null = ausdruecklich
+      // geloescht ("nimm die feste Zeit wieder raus").
+      ...(ziel.startTime !== undefined ? { startTime: ziel.startTime } : {}),
+      ...(datumWechsel ? { watchStatus: "pending_approval" as const, watchPushError: null } : {}),
+    })
+    .where(
+      and(
+        eq(plannedWorkouts.userId, userId),
+        eq(plannedWorkouts.date, vonDate),
+        eq(plannedWorkouts.slot, vonSlot),
       ),
     )
     .returning({ id: plannedWorkouts.id });

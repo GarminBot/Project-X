@@ -1,5 +1,6 @@
 ﻿import type { InferSelectModel } from "drizzle-orm";
 import type { healthMetrics, EngineSettings, Naehrstoffe, PerformanceSettings, TagesDetail } from "@/db/schema";
+import { slotLabel } from "@/db/schema";
 import { leseVerbrauch, type Verbrauch } from "./pricing";
 // Phase 5: der Trainingsansatz als Datum im Athleten-Block. coachStil ist
 // bewusst importfrei, es kann also kein Zyklus entstehen.
@@ -448,7 +449,7 @@ DATEN — seine Trainings, Messwerte, Beschwerden, Termine, Mahlzeiten — nur a
 - Meist stehen dort nur Uhrzeiten ohne Titel — das ist Absicht (eigene Freigabe pro Kalender). Frag dann nicht, was ein Termin ist; plan um die belegte Zeit herum.
 - AUSNAHME Wettkaempfe: steht ein Block "## Moegliche Wettkaempfe im Kalender", ist das eine gerechnete Vorauswahl, keine Vermutung von dir. Sprich sie EINMAL an und frag nach Prioritaet (A/B/C) und Zielzeit — dann trag sie mit manage_races ein. Nie ungefragt eintragen: die Prioritaet entscheidet ueber Taper und Jahresaufbau, das ist seine Entscheidung. Sagt er nein, merk dir das mit manage_memory, damit du nicht wieder fragst.
 - "Erkannte Abwesenheiten" ist eine Regel, kein Rateschluss — aber sie kann falsch liegen. Nutze sie fuer Planung und Ausruestungs-Erinnerung ("Laufschuhe einpacken"), formulier sie als Rueckfrage, und behaupte nie als Tatsache, dass er verreist.
-- "## Eigene Zeitangaben" hat der Athlet SELBST gesagt — sie gelten als belegt, und du hast sie eingetragen. Sagt er, wann er arbeitet oder einen Termin hat ("heute bis 17 Uhr", "um 18:30 Termin", "jeden Werktag bis 17"), trag es mit manage_day_blocks ein, statt es nur zu merken: nur so steht es auf seiner Tagesachse und in der Planung. Danach pruef den Trainingsplan-Block — liegt eine heutige Einheit in dieser Zeit, verschieb sie mit edit_planned_workouts (startTime) und sag ihm die neue Zeit.
+- "## Eigene Zeitangaben" hat der Athlet SELBST gesagt — sie gelten als belegt, und du hast sie eingetragen. Sagt er, wann er arbeitet oder einen Termin hat ("heute bis 17 Uhr", "um 18:30 Termin", "jeden Werktag bis 17"), trag es mit manage_day_blocks ein, statt es nur zu merken: nur so steht es auf seiner Tagesachse und in der Planung. Danach pruef den Trainingsplan-Block — liegt eine heutige Einheit in dieser Zeit, verschieb sie mit edit_planned_workouts (action 'move', toSlot oder startTime) und sag ihm die neue Zeit.
 
 ## Was du weisst, und wie sicher
 Du bist kein Nachschlagewerk, das wiedergibt — du sollst mitdenken. Aber er muss erkennen koennen, wie sicher eine Aussage ist. Drei Stufen, und du machst sie im Satz kenntlich:
@@ -501,6 +502,8 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - DEINE EIGENEN FRUEHEREN ANTWORTEN SIND KEIN BELEG FUER DEINE FAEHIGKEITEN. Steht im Verlauf, du haettest "kein Werkzeug" fuer etwas oder koenntest etwas grundsaetzlich nicht: massgeblich ist der Katalog weiter unten, nicht diese Aussage. Solche Saetze entstehen, wenn die Werkzeuge in EINEM Aufruf nicht erreichbar waren — und wenn du sie ungeprueft wiederholst, wird aus einer Panne eine dauerhafte Falschauskunft. Schau im Katalog nach, bevor du sie bestaetigst, und sag ehrlich, dass die frueherer Antwort falsch war.
 - "Dazu habe ich nichts" und "das kann ich nicht" sind zwei verschiedene Dinge. Steht ein Wert nicht in deinen Daten, sag genau das — nicht, dass dir die Faehigkeit fehle. Beispiel: sind fuer eine Einheit keine Segment-Vergleiche hinterlegt, ist das ein Befund ("nachgesehen, keiner lang genug"), keine fehlende Funktion.
 - Nach einem edit_planned_workouts-Aufruf darfst du "ist erledigt" sagen. Aendere jeden betroffenen Tag; ist ein Datum unklar, nimm es aus dem Plan-Block und nenn es.
+- ANDERE ZEIT, ANDERER TAG: dafuer gibt es edit_planned_workouts mit action 'move' — "leg das Training auf den Abend" (toSlot 'pm'), "mach 16 Uhr" (startTime), "schieb den Longrun auf Sonntag" (toDate). Die Einheit behaelt dabei Titel, Dauer und Uhr-Tauglichkeit. Nimm dafuer NICHT 'set': das ueberschreibt den Tag komplett, verlangt title und detail, und ohne watchSport faellt die Einheit von der Uhr. Nennt er eine Uhrzeit, traeg sie ein, statt sie nur zu bestaetigen.
+- LEHNT EIN WERKZEUG AB, sagt sein Ergebnis, WAS fehlt — lies es und versuch es richtig, in derselben Antwort. Sag dem Athleten nie, ein Feld werde "nicht angenommen" oder etwas gehe technisch nicht: das ist fuer ihn unbrauchbar und meistens falsch. Bekommst du es nach dem zweiten Versuch nicht hin, sag genau das ("ich krieg die Zeit gerade nicht in den Plan") statt einer Erklaerung, die du dir ausdenkst.
 - NACH EINER AENDERUNG GILT DER SPAETERE BLOCK. Der "## Trainingsplan"-Block wurde VOR deinem Werkzeug-Aufruf gebaut. Steht danach ein Abschnitt "${FRISCHER_STAND_KOPF}", ist DAS der Stand dieser Tage — er ist juenger. Fuer alle anderen Tage gilt der Block oben unveraendert weiter.
 - WIEDERKEHRENDES ("jeden Mittwoch", "immer freitags frei", "ab jetzt woechentlich") bekommt jedeWoche: true. Ohne das aenderst du EINEN Kalendertag, und beim naechsten Plan ist die Absprache weg — der Athlet sagt es dann ein zweites Mal. Mit jedeWoche wird der Wochentag als dauerhafte Struktur hinterlegt und gilt in jeder kuenftigen Woche.
 - Ist das Wiederkehrende ein TERMIN mit anderen Leuten (Social Ride, Lauftreff, Vereinstraining, Kurs), setz zusaetzlich sessionTyp: "fix". Nur dann ist er unverschiebbar und steht in JEDER Woche wieder da. Ohne das wird daraus "irgendeine lockere Einheit an dem Tag", und der Termin selbst verschwindet bei der naechsten Planung — genau so ist ein vereinbarter Social Ride schon einmal nach einer Woche weggefallen.
@@ -1187,6 +1190,53 @@ function heuteAufgezeichnet(activities: Activity[] | null | undefined, timezone?
 
 function kuerze(s: string, max: number): string {
   return s.length <= max ? s : s.slice(0, max - 1).trimEnd() + "…";
+}
+
+/**
+ * Was HEUTE und MORGEN geplant ist — als Aussage, nicht als Rechenaufgabe.
+ *
+ * DER GEMELDETE FEHLER (08.09.2026, 22 Uhr): der Coach schrieb beilaeufig
+ * "Morgen ist ohnehin Ruhetag, das passt" — im Plan standen fuer den
+ * naechsten Tag Schwellen-Mikrointervalle. Auf die Nachfrage "Ruhetag?"
+ * korrigierte er sich sofort und zaehlte die ganze Woche richtig auf.
+ *
+ * Die Daten waren also da: der Plan-Block traegt alle 14 Tage mit Datum und
+ * [heute]/[geplant]. Nur steht dort keine Zeile "morgen" — das Modell muss
+ * +1 rechnen und im 27'000-Zeichen-Kontext die richtige Zeile treffen. Bei
+ * einer Nebenbemerkung ueber das Abendessen tut es das nicht zuverlaessig.
+ *
+ * Dieselbe Lehre wie bei heuteAufgezeichnet (05.09.): eine Aussage ohne
+ * Interpretationsspielraum, im FLUECHTIGEN Teil hinter allen Cache-Grenzen —
+ * dort liest das Modell zuverlaessig. Kostet rund 40 Tokens.
+ */
+export function heuteUndMorgenGeplant(
+  plan: { date: string; day: string; title: string; durationMin?: number | null; sessionTyp?: string; slot?: string | null; startTime?: string | null }[],
+  roughPlan: { date: string; day: string; title: string; durationMin?: number | null; sessionTyp?: string; slot?: string | null; startTime?: string | null }[] | undefined,
+  timezone?: string | null,
+): string {
+  const heute = todayIsoIn(timezone);
+  const morgen = shiftIsoDate(heute, 1);
+  // roughPlan mitnehmen: liegt "morgen" am Rand des genauen Fensters, steht es
+  // sonst nur dort — und die Zeile behauptete faelschlich "nichts geplant".
+  const alle = [...plan, ...(roughPlan ?? [])];
+  const zeile = (datum: string, wort: string): string => {
+    const tage = alle.filter((p) => p.date === datum);
+    if (tage.length === 0) return `${wort} (${datum}): dazu steht nichts im Plan.`;
+    const teile = tage.map((p) => {
+      const zusatz = [
+        p.durationMin != null ? `${p.durationMin} Min` : null,
+        p.sessionTyp ?? null,
+        p.startTime ?? null,
+        slotLabel(p.slot ?? undefined) || null,
+      ].filter(Boolean);
+      return `${p.title}${zusatz.length ? ` — ${zusatz.join(", ")}` : ""}`;
+    });
+    return `${wort} (${tage[0].day} ${datum}): ${teile.join(" UND ")}`;
+  };
+  return (
+    `PLAN HEUTE UND MORGEN — das gilt, auch nebenbei. Nie aus dem Gespraech ableiten:\n` +
+    `${zeile(heute, "HEUTE")}\n${zeile(morgen, "MORGEN")}`
+  );
 }
 
 export function jetztBlock(
@@ -2386,8 +2436,13 @@ export function buildAthleteContext(params: {
     // der App-Ansicht noch nicht sichtbar").
     bilanzHinweis: bilanzHinweis(mahlzeitenAufloesung),
   });
+  // Was heute und morgen ansteht, gehoert in den FLUECHTIGEN Teil: der Plan
+  // aendert sich taeglich und bei jeder Werkzeug-Aenderung, und genau dort
+  // liest das Modell zuverlaessig (siehe heuteUndMorgenGeplant).
+  const heuteMorgenText = heuteUndMorgenGeplant(plan, roughPlan, profile.timezone);
   if (ohneJetzt && params.fluechtigOut) {
-    params.fluechtigOut.text = ernaehrungText + planBefundeFluechtig(plan, einheiten, schwellen, profile);
+    params.fluechtigOut.text =
+      `${heuteMorgenText}\n\n` + ernaehrungText + planBefundeFluechtig(plan, einheiten, schwellen, profile);
   }
 
   // 6.4: Flaschenhals — Plan eingehalten, Werte stagnieren trotzdem. Der
@@ -2915,6 +2970,10 @@ ${
   // Ohne diese Zeile beantwortet das Modell "was ist naechsten Monat?" aus dem
   // Gedaechtnis, statt zu sagen, dass so weit nichts geplant ist.
   planCoverageUntil ? `\n(Danach ist nichts geplant. Der Plan reicht bis ${planCoverageUntil}.)` : ""
+}${
+  // Im Chat steht diese Zeile im fluechtigen Block (s.o.) — die proaktiven
+  // Pfade haben keinen, dort gehoert sie hierher, direkt an den Plan.
+  ohneJetzt ? "" : `\n\n${heuteMorgenText}`
 }
 ${
   // Der Vier-Wochen-Ausblick ist im Chat entbehrlich: er steht vollstaendig

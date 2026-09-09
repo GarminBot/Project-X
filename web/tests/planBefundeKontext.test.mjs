@@ -114,16 +114,29 @@ test("zwei Arten gehen bewusst NICHT mit", async (t) => {
 test("die Befunde stehen hinter der Cache-Grenze", async (t) => {
   const s = lies("../lib/coach.ts");
 
+  // Absichtlich auf die ZUSAGE geprueft, nicht auf die exakte Zeile: der
+  // fluechtige Teil ist gewachsen (09.09. kam heuteUndMorgenGeplant dazu), und
+  // ein Waechter, der an einer Formatierung haengt, faellt bei jeder harmlosen
+  // Ergaenzung um — oder schlimmer, jemand lockert ihn dabei.
+  const ZUWEISUNG = /params\.fluechtigOut\.text\s*=[\s\S]{0,200}?planBefundeFluechtig\(/;
+
   await t.test("angehaengt an den fluechtigen Teil, nicht an den gecachten Text", () => {
     // Sie haengen an der Trainingsrealitaet und aendern sich mit jeder
     // synchronisierten Einheit — im gecachten Praefix waeren sie ein stiller
     // Cache-Killer, wie es die Uhrzeit und die Garmin-Tageszaehler waren.
-    assert.match(s, /params\.fluechtigOut\.text = ernaehrungText \+ planBefundeFluechtig\(/);
+    assert.match(s, ZUWEISUNG);
   });
 
   await t.test("und nur dann, wenn der Aufrufer einen fluechtigen Teil hat", () => {
-    const i = s.indexOf("params.fluechtigOut.text = ernaehrungText + planBefundeFluechtig(");
+    const i = s.search(ZUWEISUNG);
+    assert.ok(i > 0, "Zuweisung nicht gefunden");
     assert.match(s.slice(Math.max(0, i - 120), i), /if \(ohneJetzt && params\.fluechtigOut\)/);
+  });
+
+  await t.test("und die Befunde stehen NICHT im gecachten Text", () => {
+    // Die Gegenrichtung: ein zweiter Aufruf im Template waere genau der
+    // Cache-Killer, den die Zuweisung oben verhindern soll.
+    assert.equal(s.split("planBefundeFluechtig(").length - 1, 2, "genau Definition und die eine Zuweisung");
   });
 });
 

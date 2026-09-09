@@ -47,6 +47,7 @@ import {
   setPlannedWorkout,
   pinPlannedWorkoutsForDate,
   unpinPlannedWorkoutsForDate,
+  verschiebePlannedWorkout,
 } from "./repo";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { slotLabel } from "@/db/schema";
@@ -57,8 +58,11 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
   name: "edit_planned_workouts",
   description:
     "Standard-Werkzeug fuer JEDE Plan-Aenderung, sofort wirksam. Beliebig viele Tage in einem Aufruf. " +
-    "Verschieben = 'clear' am alten Datum + 'set' am neuen. Bei 'set' watchEligible+watchSport mitgeben. " +
-    "'mark' nur fuer vergangene Tage (erledigt/ausgefallen/teilweise mit Grund) — sonst zaehlt jede Bewegung an dem Tag als erledigt. 'set'/'clear' sind fuer die Vergangenheit gesperrt. " +
+    "WANN WELCHE AKTION: 'move' fuer Uhrzeit, Tagesabschnitt oder anderen Tag — also \"leg das Training auf den Abend\", " +
+    "\"mach 16 Uhr\", \"schieb den Longrun auf Sonntag\": die Einheit bleibt mit Titel, Dauer und Uhr-Tauglichkeit erhalten. " +
+    "'set' NUR, wenn an dem Tag inhaltlich etwas anderes stehen soll (andere Einheit, anderer Umfang) — es ueberschreibt alles " +
+    "und braucht deshalb title und detail; bei 'set' watchEligible+watchSport mitgeben, sonst faellt die Einheit von der Uhr. " +
+    "'mark' nur fuer vergangene Tage (erledigt/ausgefallen/teilweise mit Grund) — sonst zaehlt jede Bewegung an dem Tag als erledigt. 'set'/'clear'/'move' sind fuer die Vergangenheit gesperrt. " +
     "REGELN (Referenzdokument): harte Einheiten nie an aufeinanderfolgenden Tagen; nach einer harten Einheit 48h bis zur naechsten harten; " +
     "zwei Einheiten am selben Tag nur mit slot am/pm und mind. 6h Abstand, Prioritaets-Einheit zuerst, nie fuer Einsteiger; " +
     "ein verschobener Longrun verdraengt keine Schluesseleinheit, sondern tauscht mit einer lockeren; " +
@@ -74,16 +78,26 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
           properties: {
             action: {
               type: "string",
-              enum: ["set", "clear", "mark", "unpin"],
+              enum: ["set", "clear", "mark", "move", "unpin"],
               description:
-                "set = Tag belegen, clear = Tag leeren, mark = vergangenen Tag bewerten, unpin = eine fruehere Vereinbarung wieder freigeben.",
+                "move = bestehende Einheit auf andere Zeit/Tagesabschnitt/Datum legen (nichts geht verloren), set = Tag inhaltlich neu belegen, clear = Tag leeren, mark = vergangenen Tag bewerten, unpin = eine fruehere Vereinbarung wieder freigeben.",
             },
-            date: { type: "string", description: "YYYY-MM-DD." },
+            date: { type: "string", description: "YYYY-MM-DD. Bei move: wo die Einheit JETZT steht." },
+            toDate: {
+              type: "string",
+              description: "Nur bei move: neues Datum (YYYY-MM-DD). Weglassen, wenn die Einheit am selben Tag bleibt.",
+            },
+            toSlot: {
+              type: "string",
+              enum: ["am", "ganztags", "pm"],
+              description:
+                "Nur bei move: neuer Tagesabschnitt. \"leg es auf den Abend\" ohne feste Uhrzeit = toSlot 'pm'. 'ganztags' nimmt eine Festlegung wieder zurueck.",
+            },
             slot: {
               type: "string",
               enum: ["am", "pm"],
               description:
-                "Nur bei ZWEI Einheiten am selben Tag (8.4). Ohne Angabe = eine Einheit, der Normalfall. Regeln: 6-8 h Abstand, die haertere zuerst, Ausdauer morgens und Kraft abends. Nicht fuer Einsteiger.",
+                "Welche Einheit gemeint ist, wenn an dem Tag ZWEI stehen (8.4). Bei einer Einheit weglassen. Fuer 'setz die Einheit auf den Abend' NICHT dieses Feld nehmen, sondern move mit toSlot. Doppeltag-Regeln: 6-8 h Abstand, die haertere zuerst, Ausdauer morgens und Kraft abends. Nicht fuer Einsteiger.",
             },
             vereinbart: {
               type: "boolean",
@@ -101,7 +115,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
             startTime: {
               type: "string",
               description:
-                "Startzeit als \"HH:MM\" in Ortszeit, nur bei set — und NUR, wenn sie wirklich feststeht (fixer Vereinstermin, Wettkampf, ausdrueckliche Abmachung). Sonst weglassen: dann steht die Einheit unter ihrem Tagesabschnitt, und die App behauptet keine Genauigkeit, die es nicht gibt.",
+                "Startzeit als \"HH:MM\" in Ortszeit — bei set und bei move. Nennt der Athlet eine Zeit (\"mach 16 Uhr\", \"ich laufe um 18:30\"), traeg sie ein. Ohne genannte Zeit weglassen: dann steht die Einheit unter ihrem Tagesabschnitt, und die App behauptet keine Genauigkeit, die es nicht gibt. Bei move loescht \"\" eine frueher gesetzte Zeit wieder.",
             },
             outcome: {
               type: "string",
@@ -128,8 +142,10 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
 };
 
 type Operation = {
-  action?: "set" | "clear" | "mark" | "unpin";
+  action?: "set" | "clear" | "mark" | "move" | "unpin";
   date?: string;
+  toDate?: string;
+  toSlot?: "am" | "ganztags" | "pm";
   slot?: "am" | "pm";
   vereinbart?: boolean;
   title?: string;
@@ -257,6 +273,108 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
           : `${date}: war gar nicht als vereinbart markiert.`,
       );
       planGeaendert = true;
+      continue;
+    }
+
+    // ── VERSCHIEBEN STATT NEU ERFINDEN ───────────────────────────────────────
+    //
+    // "leg das Training auf den Abend", "mach 16 Uhr", "schieb den Longrun auf
+    // Sonntag" — bis zum 09.09.2026 gab es dafuer nur 'set', und 'set' ist ein
+    // vollstaendiges Ueberschreiben mit Pflichtfeldern title und detail. Der
+    // Coach haette die Einheit komplett neu tippen muessen; vergisst er dabei
+    // watchSport, faellt sie von der Uhr. An Produktionsdaten belegt: er hat es
+    // gelassen und dem Athleten gesagt, das Werkzeug nehme die Startzeit nicht
+    // an — dreimal in einem Gespraech.
+    //
+    // Hier wird die Zeile bewegt, nicht ersetzt: Titel, Beschreibung, Dauer,
+    // Session-Typ, Uhr-Plan, Vereinbarung und Garmin-IDs bleiben unangetastet.
+    if (op.action === "move") {
+      const alle = await getPlannedWorkoutsByDate(userId, date);
+      if (alle.length === 0) {
+        results.push(`${date}: dort steht keine Einheit — nichts zu verschieben.`);
+        continue;
+      }
+      // Bei einem AM/PM-Paar muss klar sein, welche gemeint ist. Zu raten
+      // hiesse, mit gleicher Wahrscheinlichkeit die falsche zu verschieben.
+      const quelle = op.slot ? alle.find((w) => w.slot === op.slot) : alle.length === 1 ? alle[0] : null;
+      if (!quelle) {
+        results.push(
+          op.slot
+            ? `${date}: dort steht keine ${slotLabel(op.slot)}-Einheit.`
+            : `${date}: dort stehen zwei Einheiten (${alle.map((w) => slotLabel(w.slot) || "ganztags").join(", ")}) — sag mit slot, welche gemeint ist.`,
+        );
+        continue;
+      }
+
+      const zielDatum = op.toDate?.trim() || date;
+      if (!isValidIsoDate(zielDatum)) {
+        results.push(`"${zielDatum}" ist kein gültiges Datum (erwartet YYYY-MM-DD) — übersprungen.`);
+        continue;
+      }
+      if (zielDatum < todayIsoZurich()) {
+        results.push(`${zielDatum} liegt in der Vergangenheit — dorthin wird nichts verschoben.`);
+        continue;
+      }
+      const zielSlot = op.toSlot ?? quelle.slot ?? "ganztags";
+      const startNeu =
+        op.startTime === undefined
+          ? undefined
+          : op.startTime.trim() === ""
+            ? null
+            : startzeitAusSpalte(op.startTime) != null
+              ? op.startTime
+              : undefined;
+      if (op.startTime !== undefined && startNeu === undefined) {
+        results.push(`${date}: "${op.startTime}" ist keine lesbare Uhrzeit (erwartet HH:MM) — Zeit nicht gesetzt.`);
+      }
+      if (zielDatum === date && zielSlot === (quelle.slot ?? "ganztags") && startNeu === undefined) {
+        results.push(`${date}: nichts zu verschieben — Tag, Tagesabschnitt und Uhrzeit bleiben gleich.`);
+        continue;
+      }
+
+      // 8.4 gilt auch hier: am Ziel darf nicht ein Ganztags- neben einem
+      // AM/PM-Eintrag stehen. Die Quelle selbst ist nie "kollidierend".
+      const amZiel = zielDatum === date ? alle : await getPlannedWorkoutsByDate(userId, zielDatum);
+      const kollidierend = amZiel.filter(
+        (w) =>
+          w.id !== quelle.id &&
+          (zielSlot === "ganztags" ? true : w.slot === "ganztags" || w.slot === zielSlot),
+      );
+      for (const w of kollidierend) {
+        await bestEffortRemoveFromWatch(userId, w);
+        await deletePlannedWorkoutByDate(userId, zielDatum, w.slot);
+      }
+
+      // Nur bei einem TAGESWECHSEL ist der Uhr-Termin falsch — Garmin plant auf
+      // einen Tag, nicht auf eine Uhrzeit. Innerhalb desselben Tages bleibt er
+      // gueltig, und ihn abzuraeumen wuerde eine funktionierende Einheit
+      // grundlos von der Uhr nehmen.
+      if (zielDatum !== date) await bestEffortRemoveFromWatch(userId, quelle);
+
+      const ok = await verschiebePlannedWorkout(userId, date, quelle.slot ?? "ganztags", {
+        date: zielDatum,
+        slot: zielSlot,
+        startTime: startNeu,
+      });
+      if (!ok) {
+        results.push(`${date}: "${quelle.title}" liess sich nicht verschieben.`);
+        continue;
+      }
+      planGeaendert = true;
+      if (quelle.watchPlan && zielDatum <= shiftIsoDate(todayIsoZurich(), 6)) uhrPushFaellig = true;
+
+      const wohin = [
+        zielDatum !== date ? `auf ${zielDatum}` : null,
+        zielSlot !== (quelle.slot ?? "ganztags") ? (slotLabel(zielSlot) ? `auf ${slotLabel(zielSlot)}` : "auf den ganzen Tag") : null,
+        startNeu === null ? "ohne feste Uhrzeit" : startNeu ? `auf ${startNeu} Uhr` : null,
+      ]
+        .filter(Boolean)
+        .join(", ");
+      results.push(
+        `${date}: "${quelle.title}" verschoben ${wohin}. Inhalt, Dauer und Uhr-Tauglichkeit bleiben unverändert${
+          zielDatum !== date && quelle.watchPlan ? " — der Uhr-Termin wird auf den neuen Tag nachgezogen" : ""
+        }.`,
+      );
       continue;
     }
 

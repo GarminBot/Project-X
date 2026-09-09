@@ -23,6 +23,7 @@ import {
   addManualActivity,
   deleteActivity,
   getActivityByDateAndTitle,
+  getPlannedWorkoutsByDate,
   korrigiereAktivitaet,
   setActivityStartedAt,
   updateActivityFeedback,
@@ -68,7 +69,11 @@ export const TRAINING_LOG_TOOL: Anthropic.Tool = {
       date: { type: "string", description: "YYYY-MM-DD, Default heute." },
       title: { type: "string", description: "Kurztitel, z.B. 'Fussballmatch'." },
       type: { type: "string", description: "Lauf, Rad, Schwimmen, Kraft, Fussball, Yoga, Sonstiges." },
-      durationMin: { type: "integer", description: "Minuten." },
+      durationMin: {
+        type: "integer",
+        description:
+          "Minuten. Bei 'add' weglassen, wenn der Athlet keine Dauer genannt hat — dann wird sie aus der geplanten Einheit desselben Tages uebernommen. Nennt er eine, gewinnt seine.",
+      },
       startTime: {
         type: "string",
         description: "Startzeit HH:MM (Ortszeit), z.B. 19:30 — nennt der Athlet eine Uhrzeit oder einen Zeitraum, IMMER mitgeben: nur so steht die Einheit auf dem Zeitstrahl des Dashboards. Auch bei update nachtragbar.",
@@ -197,23 +202,53 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
 
   // add
   if (!input.title) return "Zum Erfassen brauche ich mindestens einen Titel.";
-  if (!input.durationMin || input.durationMin <= 0) {
+
+  // ── WAS IM PLAN STEHT, MUSS NIEMAND ZWEIMAL SAGEN ────────────────────────
+  //
+  // DER GEMELDETE FEHLER (08.09.2026): der Athlet nannte seine 90 Minuten,
+  // der Coach versuchte dreimal zu erfassen und antwortete jedes Mal "mir hat
+  // die Dauer in Minuten gefehlt" — bis der Athlet schrieb "Ja habe ich
+  // vorhin schon geschrieveb". Dabei stand die Einheit mit 90 Minuten und
+  // Startzeit 19:30 im Plan desselben Tages.
+  //
+  // Ist die Dauer nicht genannt, wird sie hier aus dem Plan uebernommen statt
+  // erfragt — und die Herkunft steht in der Antwort, damit der Coach eine
+  // falsche Uebernahme korrigieren kann. Eine GENANNTE Dauer gewinnt immer:
+  // sagt der Athlet "ich war nur 40 Minuten dort", zaehlen die 40, nicht die
+  // 90 aus dem Plan.
+  let ausPlan: string | null = null;
+  let dauer = input.durationMin;
+  let startzeit = input.startTime;
+  if (!dauer || dauer <= 0) {
+    const geplant = (await getPlannedWorkoutsByDate(userId, date)).filter(
+      (p) => (p.durationMin ?? 0) > 0 && p.sessionTyp !== "ruhe",
+    );
+    // Nur bei GENAU EINER Einheit: bei einem Doppeltag waere die Zuordnung
+    // geraten, und eine falsche Dauer verfaelscht die Trainingslast.
+    if (geplant.length === 1) {
+      dauer = geplant[0].durationMin ?? undefined;
+      if (!startzeit && geplant[0].startTime) startzeit = geplant[0].startTime;
+      ausPlan = `${dauer} Min aus dem Plan ("${geplant[0].title}") übernommen`;
+    }
+  }
+  if (!dauer || dauer <= 0) {
     return "Zum Erfassen brauche ich die Dauer in Minuten — ohne sie kann ich die Belastung nicht berechnen.";
   }
+  if (dauer < 1 || dauer > 2880) return `${dauer} Minuten ist nicht plausibel — nichts erfasst.`;
   if (input.rpe != null && (input.rpe < 1 || input.rpe > 10)) {
     return `RPE ${input.rpe} liegt ausserhalb der Skala 1-10.`;
   }
 
   const existing = await getActivityByDateAndTitle(userId, date, input.title);
   if (existing) return `"${input.title}" ist für ${date} bereits erfasst (id ${existing.id}).`;
-  const startedAt = input.startTime != null ? startedAtAusUhrzeit(date, input.startTime) : null;
-  if (input.startTime != null && !startedAt) return `"${input.startTime}" ist keine Uhrzeit — erwartet wird HH:MM.`;
+  const startedAt = startzeit != null ? startedAtAusUhrzeit(date, startzeit) : null;
+  if (startzeit != null && !startedAt) return `"${startzeit}" ist keine Uhrzeit — erwartet wird HH:MM.`;
 
   await addManualActivity(userId, {
     date,
     title: input.title,
     type: input.type ?? "Sonstiges",
-    durationMin: input.durationMin,
+    durationMin: dauer,
     distanceKm: input.distanceKm ?? 0,
     avgHr: input.avgHr ?? null,
     rpe: input.rpe ?? null,
@@ -222,9 +257,10 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
   });
   revalidateAll();
   return (
-    `"${input.title}" am ${date} erfasst (${input.durationMin} Min` +
-    `${input.startTime ? `, ab ${input.startTime}` : ""}${input.distanceKm ? `, ${input.distanceKm} km` : ""}${input.rpe != null ? `, RPE ${input.rpe}/10` : ""}). ` +
+    `"${input.title}" am ${date} erfasst (${dauer} Min` +
+    `${startzeit ? `, ab ${startzeit}` : ""}${input.distanceKm ? `, ${input.distanceKm} km` : ""}${input.rpe != null ? `, RPE ${input.rpe}/10` : ""}). ` +
     "Zählt ab jetzt in Trainingslast und Ernährungsbedarf mit." +
+    (ausPlan ? ` ${ausPlan} — sag Bescheid, wenn es anders war.` : "") +
     (startedAt ? "" : " Ohne Startzeit steht sie nicht auf dem Zeitstrahl — nenne sie mit startTime, wenn der Athlet eine Uhrzeit sagt.")
   );
 }
