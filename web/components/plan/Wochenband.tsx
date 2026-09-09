@@ -731,11 +731,7 @@ function UhrZeile({ e, garminVerbunden }: { e: BandEinheit; garminVerbunden: boo
           {e.ziele.map((z, i) => (
             <span key={z.ziel} className={z.status === "fehler" ? "text-rose-600 dark:text-rose-400" : "text-faint"}>
               {i > 0 ? " · " : ""}
-              {z.status === "gesetzt"
-                ? `Auch bei ${z.label}`
-                : z.status === "fehler"
-                  ? `${z.label}: ${z.fehler ?? "fehlgeschlagen"}`
-                  : `${z.label}: steht noch aus`}
+              {z.text}
             </span>
           ))}
         </span>

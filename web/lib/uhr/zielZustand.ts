@@ -20,12 +20,32 @@ export type ZielAnzeige = {
   label: string;
   status: "gesetzt" | "fehler" | "offen";
   fehler: string | null;
+  /** Der fertige Satz fuer die Anzeige — die Regel steht hier, nicht in der Komponente. */
+  text: string;
 };
 
 const LABEL: Partial<Record<ZielKennung, string>> = { intervals: INTERVALS.label, wahoo: WAHOO.label };
 
+/**
+ * Der Anbietername wird dem Fehler nur VORANGESTELLT, wenn er nicht schon
+ * darin steht.
+ *
+ * Die Adapter formulieren ihre Fehler fuer den Athleten und nennen den
+ * Anbieter dabei beim Namen („Intervals.icu hat den API-Schluessel
+ * abgelehnt."). Ein blindes Praefix ergaebe „Intervals.icu: Intervals.icu hat
+ * …" — im Browser gesehen, nicht erdacht.
+ */
+export function zielSatz(label: string, status: ZielAnzeige["status"], fehler: string | null): string {
+  if (status === "gesetzt") return `Auch bei ${label}`;
+  if (status !== "fehler") return `${label}: steht noch aus`;
+  const grund = fehler?.trim();
+  if (!grund) return `${label}: fehlgeschlagen`;
+  return grund.toLowerCase().startsWith(label.toLowerCase()) ? grund : `${label}: ${grund}`;
+}
+
 function anzeige(z: ZielZeile): ZielAnzeige {
-  return { ziel: z.ziel, label: LABEL[z.ziel] ?? z.ziel, status: z.status, fehler: z.fehler };
+  const label = LABEL[z.ziel] ?? z.ziel;
+  return { ziel: z.ziel, label, status: z.status, fehler: z.fehler, text: zielSatz(label, z.status, z.fehler) };
 }
 
 /**
