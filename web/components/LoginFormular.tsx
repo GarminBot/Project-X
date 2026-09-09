@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Hinweis } from "@/components/dashboard/Bausteine";
+import PasswortFeld from "@/components/PasswortFeld";
 
 // Die Registrierung hat ZWEI Schritte:
 //   1. Name, E-Mail, Passwort  -> legt das Konto an
@@ -300,17 +301,31 @@ export function LoginFormular({
             <Feld label="E-Mail">
               <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="email" required className={eingabe} />
             </Feld>
-            <Feld label="Passwort" hilfe={mode === "signup" ? "mindestens 8 Zeichen" : undefined}>
-              <input
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                type="password"
-                autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                required
-                minLength={8}
-                className={eingabe}
+            {mode === "signup" ? (
+              <PasswortFeld
+                name="password"
+                wert={password}
+                beiAenderung={setPassword}
+                email={email}
+                athletName={name}
+                klasse={`${eingabe} pr-11`}
               />
-            </Feld>
+            ) : (
+              // BEIM ANMELDEN KEINE LAENGENGRENZE. Die Regel gilt fuer NEUE
+              // Passwoerter; wer sein Konto vor dem 09.09.2026 angelegt hat,
+              // kann ein kuerzeres haben — ein minLength hier wuerde ihn aus
+              // seinem eigenen Konto aussperren.
+              <Feld label="Passwort">
+                <input
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  className={eingabe}
+                />
+              </Feld>
+            )}
 
             {error && <Hinweis art="gefahr">{error}</Hinweis>}
 

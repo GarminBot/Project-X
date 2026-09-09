@@ -7,6 +7,7 @@ import {
   wechslePasswortAction,
   type KontoState,
 } from "@/lib/actions";
+import PasswortFeld from "@/components/PasswortFeld";
 import SubmitButton from "@/components/SubmitButton";
 
 const KNOPF = "rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink hover:border-rule disabled:opacity-60";
@@ -36,7 +37,7 @@ function Meldung({ state }: { state: KontoState }) {
  * Alle drei gab es nicht — bei einem Session-Cookie mit 30 Tagen Laufzeit und
  * Gesundheitsdaten dahinter. Löschen konnte bis hierher nur der Admin.
  */
-export default function KontoPanel({ email }: { email: string }) {
+export default function KontoPanel({ email, name }: { email: string; name?: string | null }) {
   const [pwState, pwAction] = useActionState(wechslePasswortAction, null);
   const [abState, abAction] = useActionState(alleGeraeteAbmeldenAction, null);
   const [delState, delAction] = useActionState(loescheEigenesKontoAction, null);
@@ -51,15 +52,19 @@ export default function KontoPanel({ email }: { email: string }) {
 
       <form action={pwAction} className="space-y-2">
         <h3 className="text-[12.5px] font-medium text-ink">Passwort ändern</h3>
-        <input name="altesPasswort" type="password" placeholder="Aktuelles Passwort" required className={FELD} />
+        {/* Ohne minLength: das AKTUELLE Passwort kann aus der Zeit vor der
+            neuen Regel stammen und kuerzer sein. */}
         <input
-          name="neuesPasswort"
+          name="altesPasswort"
           type="password"
-          placeholder="Neues Passwort (mind. 8 Zeichen)"
+          placeholder="Aktuelles Passwort"
+          autoComplete="current-password"
           required
-          minLength={8}
           className={FELD}
         />
+        <div className="max-w-md">
+          <PasswortFeld name="neuesPasswort" label="Neues Passwort" email={email} athletName={name} klasse={`${FELD} pr-11`} />
+        </div>
         <SubmitButton pendingText="Ändere…" className={KNOPF}>Ändern</SubmitButton>
         <p className="max-w-[80ch] text-[11.5px] leading-snug text-faint">
           Ein Wechsel meldet alle anderen Geräte ab. Dieses hier bleibt angemeldet.

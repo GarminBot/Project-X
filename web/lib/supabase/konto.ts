@@ -41,6 +41,7 @@
 // benannt; das Cookie traegt weiterhin maxAge 30 Tage, was den Normalfall
 // (verlorenes Geraet, fremder Browser) abdeckt, aber keinen Angreifer, der den
 // Wert kopiert hat.
+import { istPasswortFehler } from "../passwortRegeln";
 import { supabaseAdmin } from "./admin";
 import { verlangeStimmigenZugang } from "./gespalten";
 import { supabaseServer } from "./server";
@@ -141,7 +142,7 @@ export async function legeKontoAn(daten: {
     });
     if (error || !data?.user || !data.properties?.hashed_token) {
       console.error("Supabase: Konto anlegen (generateLink) fehlgeschlagen:", error?.message);
-      return { ok: false, fehler: "Registrierung fehlgeschlagen. Bitte später erneut versuchen." };
+      return { ok: false, fehler: sammelMeldung(error?.message) };
     }
     return { ok: true, id: data.user.id, bestaetigungsToken: data.properties.hashed_token };
   }
@@ -156,9 +157,32 @@ export async function legeKontoAn(daten: {
   });
   if (error || !data?.user) {
     console.error("Supabase: Konto anlegen fehlgeschlagen:", error?.message);
-    return { ok: false, fehler: "Registrierung fehlgeschlagen. Bitte später erneut versuchen." };
+    return { ok: false, fehler: sammelMeldung(error?.message) };
   }
   return { ok: true, id: data.user.id, bestaetigungsToken: null };
+}
+
+/**
+ * Was der Athlet zu sehen bekommt, wenn das Anlegen scheitert.
+ *
+ * ── WARUM DAS NICHT EINFACH DER SAMMELSATZ BLEIBT ─────────────────────────
+ * "Registrierung fehlgeschlagen. Bitte später erneut versuchen." war bis zum
+ * 09.09.2026 die Antwort auf JEDEN Fehler von dort — auch auf einen, den der
+ * Athlet selbst beheben kann. Der Betreiber hat daraufhin fuenfmal
+ * hintereinander vergeblich sein Passwort variiert, weil die Meldung nahelegt,
+ * es liege am Passwort. (Tat es nicht: die Instanz prueft Passwoerter gar
+ * nicht — gemessen am 09.09.2026, siehe lib/passwortRegeln.ts.)
+ *
+ * Durchgereicht wird deshalb genau EINE Fehlerfamilie: Beschwerden ueber das
+ * PASSWORT. Sie verraten nichts ueber die Adresse. Alles andere — allen voran
+ * `email_exists` — bleibt beim Sammelsatz, sonst waere die Registrierung ein
+ * Verzeichnis gueltiger Konten.
+ */
+function sammelMeldung(rohe: string | undefined): string {
+  if (istPasswortFehler(rohe)) {
+    return `Dieses Passwort wird nicht akzeptiert (${rohe}). Nimm ein längeres oder anderes.`;
+  }
+  return "Registrierung fehlgeschlagen. Bitte später erneut versuchen.";
 }
 
 /**

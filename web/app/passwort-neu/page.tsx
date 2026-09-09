@@ -3,9 +3,8 @@
 // Oeffentlich erreichbar (siehe proxy.ts): wer hier landet, ist per Definition
 // NICHT angemeldet. Der Zugang ist das Token in der Adresse, und das gilt eine
 // Stunde und genau einmal.
-import { setzeNeuesPasswortAction } from "@/lib/actions";
-import { PASSWORT_MIN_LAENGE, RESET_GUELTIG_MINUTEN } from "@/lib/passwordReset";
-import SubmitButton from "@/components/SubmitButton";
+import { RESET_GUELTIG_MINUTEN } from "@/lib/passwordReset";
+import PasswortNeuFormular from "@/components/PasswortNeuFormular";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 
 export const metadata = { title: "Neues Passwort" };
@@ -50,26 +49,12 @@ export default async function PasswortNeuPage({
             Der Link gilt {RESET_GUELTIG_MINUTEN} Minuten und genau einmal. Beim Setzen werden alle bestehenden
             Sitzungen dieses Kontos abgemeldet.
           </p>
-          <form action={setzeNeuesPasswortAction} className="space-y-4">
-            <input type="hidden" name="token" value={token} />
-            <label className="block">
-              <span className="mb-1 block text-[12.5px] text-muted">Neues Passwort</span>
-              <input
-                name="passwort"
-                type="password"
-                autoComplete="new-password"
-                required
-                minLength={PASSWORT_MIN_LAENGE}
-                autoFocus
-                className={eingabe}
-              />
-              <span className="mt-1 block text-[12px] text-faint">mindestens {PASSWORT_MIN_LAENGE} Zeichen</span>
-            </label>
-            {fehler && <Hinweis art="gefahr">{fehler}</Hinweis>}
-            <SubmitButton pendingText="Setze…" className={knopfPrimaer}>
-              Passwort setzen
-            </SubmitButton>
-          </form>
+          <PasswortNeuFormular
+            token={token}
+            fehler={fehler}
+            knopfKlasse={knopfPrimaer}
+            eingabeKlasse={eingabe}
+          />
           <p>
             <a href="/login" className={textlink}>
               Zurück zur Anmeldung

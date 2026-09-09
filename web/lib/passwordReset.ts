@@ -17,6 +17,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { passwordResetTokens, users } from "@/db/schema";
+import { pruefePasswort } from "./passwortRegeln";
 
 /**
  * Eine Stunde. Kurz genug, dass ein liegengebliebener Link nicht monatelang
@@ -24,8 +25,11 @@ import { passwordResetTokens, users } from "@/db/schema";
  */
 export const RESET_GUELTIG_MINUTEN = 60;
 
-/** Mindestlaenge wie bei der Registrierung — sonst waere der Reset ein Schlupfloch. */
-export const PASSWORT_MIN_LAENGE = 8;
+// Die Passwortregel liegt seit dem 09.09.2026 in lib/passwortRegeln.ts —
+// derselben Datei, die auch die Live-Ansicht im Browser rendert. Vorher stand
+// eine blosse Mindestlaenge an vier Stellen (hier, Signup-Route, zwei
+// Formulare), und keine davon konnte dem Athleten sagen, WAS fehlt.
+export { PASSWORT_MIN_LAENGE } from "./passwortRegeln";
 
 function hashe(token: string): string {
   return createHash("sha256").update(token).digest("hex");
@@ -68,13 +72,21 @@ export type ResetErgebnis = { ok: true } | { ok: false; fehler: string };
  * ist das Token schon verbraucht — der Athlet braucht einen neuen Link. Das
  * ist die richtige Richtung: ein Token, das nach einem Fehlschlag noch einmal
  * gilt, waere das gefaehrlichere Verhalten.
+ *
+ * ── DIE PASSWORTPRUEFUNG LIEGT VOR DEM VERBRAUCHEN ─────────────────────────
+ * Und zwar VOLLSTAENDIG, inklusive der Punkte, die den Namen des Athleten
+ * brauchen. Sonst verbrennt ein zu schwaches Passwort den Link, und der
+ * naechste Versuch scheitert nicht mehr am Passwort, sondern an einem
+ * "ungueltigen" Link — der Athlet suchte den Fehler dann garantiert an der
+ * falschen Stelle.
  */
 export async function loeseResetEin(token: string, neuesPasswort: string): Promise<ResetErgebnis> {
   const roh = token.trim();
   if (!roh) return { ok: false, fehler: "Der Link ist unvollständig." };
-  if (neuesPasswort.length < PASSWORT_MIN_LAENGE) {
-    return { ok: false, fehler: `Das Passwort braucht mindestens ${PASSWORT_MIN_LAENGE} Zeichen.` };
-  }
+  // Erst ohne Kontext: was schon hieran scheitert, braucht keinen Datenbank-
+  // Zugriff und laesst den Link garantiert unangetastet.
+  const grob = pruefePasswort(neuesPasswort);
+  if (!grob.ok) return { ok: false, fehler: grob.fehler as string };
 
   const [zeile] = await db
     .select()
@@ -86,6 +98,17 @@ export async function loeseResetEin(token: string, neuesPasswort: string): Promi
   // "abgelaufen": die Unterscheidung hilft nur jemandem, der Tokens raet.
   const ungueltig = { ok: false as const, fehler: "Dieser Link ist ungültig oder abgelaufen. Lass dir einen neuen geben." };
   if (!zeile || zeile.usedAt || zeile.expiresAt.getTime() < Date.now()) return ungueltig;
+
+  // Jetzt mit Kontext. Die Seite /passwort-neu ist oeffentlich und kennt
+  // weder Name noch Adresse — sie kann diesen Punkt also gar nicht anzeigen
+  // (sie kuendigt ihn stattdessen als Satz an). Geprueft wird er hier.
+  const [inhaber] = await db
+    .select({ email: users.email, name: users.name })
+    .from(users)
+    .where(eq(users.id, zeile.userId))
+    .limit(1);
+  const genau = pruefePasswort(neuesPasswort, inhaber);
+  if (!genau.ok) return { ok: false, fehler: genau.fehler as string };
 
   // Das Verbrauchen ist die Bedingung: zwei gleichzeitige Einloesungen
   // desselben Links duerfen nicht beide das Passwort setzen.
@@ -134,9 +157,6 @@ export async function wechslePasswort(
   altesPasswort: string,
   neuesPasswort: string,
 ): Promise<ResetErgebnis> {
-  if (neuesPasswort.length < PASSWORT_MIN_LAENGE) {
-    return { ok: false, fehler: `Das neue Passwort braucht mindestens ${PASSWORT_MIN_LAENGE} Zeichen.` };
-  }
   if (altesPasswort === neuesPasswort) {
     return { ok: false, fehler: "Das neue Passwort ist dasselbe wie das alte." };
   }
@@ -145,7 +165,16 @@ export async function wechslePasswort(
   // einen Wechsel innerhalb von 24 Stunden nach der Anmeldung auch ohne
   // Nachweis zuliesse: wer ein fremdes offenes Geraet erwischt, soll das Konto
   // nicht uebernehmen koennen, ohne das Passwort zu kennen.
-  const [u] = await db.select({ email: users.email }).from(users).where(eq(users.id, userId)).limit(1);
+  const [u] = await db
+    .select({ email: users.email, name: users.name })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+  // Das NEUE Passwort zuerst: die Pruefung ist kostenlos, und ein
+  // Netzwerkaufruf gegen Supabase fuer einen Versuch, der ohnehin scheitert,
+  // waere verschwendet.
+  const neu = pruefePasswort(neuesPasswort, u);
+  if (!neu.ok) return { ok: false, fehler: neu.fehler as string };
   const { passwortStimmt } = await import("./supabase/konto");
   if (!u || !(await passwortStimmt(u.email, altesPasswort))) {
     return { ok: false, fehler: "Das aktuelle Passwort stimmt nicht." };

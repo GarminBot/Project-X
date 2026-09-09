@@ -512,7 +512,7 @@ export default async function ProfilPage({
       {/* ── KONTO ──────────────────────────────────────────────────────── */}
       <div className="rise rise-4 space-y-6">
         <MfaPanel lage={mfa} pflicht={profile.role === "admin"} />
-        <KontoPanel email={user.email} />
+        <KontoPanel email={user.email} name={user.name} />
 
         <Abschnitt id="neustart" titel="Neu anfangen">
           <p className="mb-3 max-w-[80ch] text-[13.5px] text-muted">

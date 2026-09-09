@@ -1,10 +1,10 @@
-import { z } from "zod";
 import { db } from "@/db";
 import { athleteProfiles, users } from "@/db/schema";
 import { findUserByEmail } from "@/lib/auth";
 import { einladungNoetig, gibEinladungZurueck, loeseEinladungEin, merkeEinloeser } from "@/lib/invites";
 import { bestaetigungsLink, bestaetigungsMail, mailVersandKonfiguriert, sendeMail } from "@/lib/mail";
 import { SIGNUP_REGEL, ipAus, pruefeUndZaehle } from "@/lib/rateLimit";
+import { SignupSchema } from "@/lib/signupSchema";
 import {
   istAdresseBestaetigt,
   legeKontoAn,
@@ -14,14 +14,6 @@ import {
 } from "@/lib/supabase/konto";
 
 export const runtime = "nodejs";
-
-const SignupSchema = z.object({
-  name: z.string().trim().min(1, "Name fehlt").max(100),
-  email: z.string().trim().toLowerCase().email("Ungültige E-Mail-Adresse"),
-  password: z.string().min(8, "Passwort muss mindestens 8 Zeichen haben").max(200),
-  /** Optional im Schema, verlangt wird er unten — nur wenn die Schranke aktiv ist. */
-  invite: z.string().trim().max(40).optional(),
-});
 
 export async function POST(req: Request) {
   // Ausserhalb des try, damit der catch unten den Code wieder freigeben kann:

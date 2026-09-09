@@ -85,7 +85,10 @@ test("Registrierung, Mail, Bestaetigung — der ganze Weg", { skip: !supabaseDa 
   const { POST } = await import("../app/api/auth/signup/route.ts");
   const { legeKontoAn, istAdresseBestaetigt, loescheKontoUeberall } = await import("../lib/supabase/konto.ts");
   const mail = `e2e-${Date.now()}@sniixx-probe.invalid`;
-  const pw = "TestPasswort!2026";
+  // NICHT "TestPasswort!2026": seit dem 09.09.2026 lehnt die Registrierung ein
+  // Passwort ab, das den eigenen Namen enthaelt — und der Athlet hier heisst
+  // "E2E Test". Der Test fiel prompt darueber, und zwar zu Recht.
+  const pw = "Wolkenbruch-am-Jura-88";
   let userId = null;
 
   try {
