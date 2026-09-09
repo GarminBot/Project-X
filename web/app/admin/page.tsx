@@ -17,6 +17,7 @@ import { webhookIstGesichert, holeWebhookInfo, webhookAdresse } from "@/lib/tele
 import { registrierungsLage } from "@/lib/registrierungen";
 import ResetLinkPanel from "@/components/admin/ResetLinkPanel";
 import UmgebungPanel from "@/components/admin/UmgebungPanel";
+import { pruefeAnmeldewege } from "@/lib/authDiagnose";
 import { pruefeUmgebung, querbezuege } from "@/lib/umgebung";
 import { appleHealthAdresseOhneToken } from "@/lib/appleHealthAdresse";
 import { publicAppUrl } from "@/lib/appUrl";
@@ -372,7 +373,14 @@ export default async function AdminPage({
   // zusammen: die Grenze deckelt den Schaden, die Codes verhindern ihn.
   const [gesamt, einladungen] = await Promise.all([gesamtlage(), listeEinladungen()]);
   const einladungPflicht = einladungNoetig();
-  const telegramGesichert = await webhookIstGesichert();
+  // Beide Abrufe gehen nach draussen und haengen nicht voneinander ab —
+  // nebeneinander kostet die Anmelde-Messung damit keine zusaetzliche
+  // Wartezeit. Sie prueft, ob die Site URL des Supabase-Projekts zur
+  // Adresse dieser Instanz passt; siehe lib/authDiagnose.ts.
+  const [telegramGesichert, anmeldewege] = await Promise.all([
+    webhookIstGesichert(),
+    pruefeAnmeldewege(process.env.NEXT_PUBLIC_SUPABASE_URL ?? null),
+  ]);
   // Was Telegram WIRKLICH hat — nicht nur, was wir zuletzt getan haben. Genau
   // diese Luecke hat einen Ausfall verdeckt: nach dem Domainwechsel zeigte die
   // registrierte Adresse weiter auf die alte, waehrend hier "gesichert ✓"
@@ -1998,10 +2006,25 @@ export default async function AdminPage({
       </Karte>
 
       <Karte
-        offen={alleVars === "1"}
+        offen={alleVars === "1" || anmeldewege.stimmt === false}
         titel="Umgebungsvariablen"
         unter="Was gesetzt ist und ob die Form stimmt — Werte werden nie angezeigt."
       >
+        {/* Die einzige Einstellung dieser Karte, die NICHT in Vercel steht,
+            sondern im Supabase-Dashboard — und die einzige, die gemessen
+            statt gelesen wird. Steht sie falsch, laeuft jede Google-Anmeldung
+            auf eine fremde Domain und der Athlet sieht nur die Startseite. */}
+        <div className="mb-4 border-b border-hairline pb-4">
+          <p className="text-[12.5px] uppercase tracking-[0.08em] text-faint">Anmeldung gegen Supabase</p>
+          <p
+            className={`mt-1 text-[13px] ${tonKlasse(
+              anmeldewege.stimmt === false ? "schlecht" : anmeldewege.stimmt === true ? "gut" : "warn",
+            )}`}
+          >
+            {anmeldewege.text}
+          </p>
+          {anmeldewege.rat && <p className="mt-1 text-[12px] text-muted">{anmeldewege.rat}</p>}
+        </div>
         <UmgebungPanel befunde={umgebung} quer={umgebungQuer} nurProbleme={alleVars !== "1"} />
         <p className="mt-3 text-[12px]">
           <Link
