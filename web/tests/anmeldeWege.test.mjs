@@ -84,25 +84,30 @@ test("Proxy leitet die Wurzel mit ?error= auf die Anmeldung, sonst auf /start", 
   assert.match(block, /new URL\("\/start", request\.url\)/, "die normale Wurzel zeigt nicht mehr die Startseite");
 });
 
-// ── 4) KEINE Aussage ueber den Code ohne den Schalter ───────────────────────
-// Der Grund fuer diesen Waechter ist ein eigener halber Fix: beim ersten
-// Anlauf wurde das FELD an den Schalter gehaengt, aber nicht der Satz unter
-// dem Google-Knopf. Nach dem Abschalten der Schranke stand dort weiter
-// "Auch hier brauchst du einen Einladungscode" — ausgerechnet unter dem
-// Knopf, mit dem sich jemand ohne Code anmelden soll.
+// ── 4) KEIN sichtbarer Text VERLANGT einen Einladungscode ───────────────────
+// DIESELBE ZUSAGE WIE ZUVOR, SCHAERFER GEPRUEFT.
 //
-// Geprueft wird deshalb nicht eine bekannte Stelle, sondern die Regel: JEDE
-// sichtbare Erwaehnung des Codes muss unter einer Bedingung stehen, die den
-// Schalter liest. Die Zuordnung ist eine Heuristik (die Bedingung muss in den
-// zwoelf Zeilen davor stehen) — sie kann eine kuenstlich weit verschachtelte
-// Stelle verfehlen, faengt aber genau den Fehler, der hier gemacht wurde.
-test("keine sichtbare Aussage ueber den Einladungscode ohne den Schalter", () => {
+// Der Anlass war ein halber Fix: beim ersten Anlauf hing das FELD am Schalter
+// COACH_INVITE_REQUIRED, der Satz unter dem Google-Knopf aber nicht — dort
+// stand weiter "Auch hier brauchst du einen Einladungscode", ausgerechnet
+// unter dem Knopf, mit dem sich jemand ohne Code anmelden soll. Der Waechter
+// verlangte daraufhin, dass JEDE Erwaehnung hinter dem Schalter steht.
+//
+// Seit dem 09.09.2026 ist der ZWANG selbst ausgebaut: es gibt weder
+// COACH_INVITE_REQUIRED noch einladungNoetig(), und ein Code ist ein
+// Empfehlungsbonus. Eine Bedingung kann es also nicht mehr geben — dafuer
+// gilt die Regel jetzt UNBEDINGT: kein sichtbarer Text darf einen Code
+// verlangen, egal unter welcher Bedingung er steht. Das faengt denselben
+// Fehler und zusaetzlich den Fall, dass jemand eine neue Bedingung erfindet.
+test("kein sichtbarer Text verlangt einen Einladungscode", () => {
   // Die drei Dateien, die ein Athlet ohne Konto zu sehen bekommt.
   const dateien = [
     "../components/LoginFormular.tsx",
     "../components/WillkommenForm.tsx",
     "../app/willkommen/page.tsx",
   ];
+  // Formulierungen, die den Code zur Voraussetzung machen.
+  const verlangt = /brauchst du|braucht es|benötigst|ben[oe]etigst|musst du|erforderlich|n[oö]tig|nur mit einem/i;
 
   for (const datei of dateien) {
     const zeilen = lies(datei).split(/\r?\n/);
@@ -111,13 +116,10 @@ test("keine sichtbare Aussage ueber den Einladungscode ohne den Schalter", () =>
       // Nur sichtbarer Text: Kommentare, Typen und Feldnamen zaehlen nicht.
       if (/^\s*(\/\/|\*|\{\/\*)/.test(z)) continue;
       if (!/Einladungscode|einen Code|Kein Code/.test(z)) continue;
-
-      const umfeld = zeilen.slice(Math.max(0, i - 12), i + 1);
       assert.ok(
-        umfeld.some((u) => u.includes("codeNoetig")),
-        datei + ", Zeile " + (i + 1) + ": spricht vom Einladungscode, ohne dass codeNoetig in den zwoelf " +
-          "Zeilen davor steht — im offenen Betrieb verlangt dieser Text einen Code, den es nicht gibt: " +
-          z.trim(),
+        !verlangt.test(z),
+        datei + ", Zeile " + (i + 1) + ": verlangt einen Einladungscode — seit dem Ausbau der Schranke " +
+          "gibt es keinen Zwang mehr, der Text kuendigt also eine Huerde an, die nicht existiert: " + z.trim(),
       );
     }
   }
@@ -125,14 +127,15 @@ test("keine sichtbare Aussage ueber den Einladungscode ohne den Schalter", () =>
 
 // Und die Gegenrichtung: der Satz unter dem Google-Knopf ist die Stelle, die
 // beim ersten Anlauf vergessen wurde — sie bekommt eine eigene Pruefung, damit
-// der Fall benannt bleibt und nicht nur von der Heuristik oben lebt.
-test("der Hinweis unter dem Google-Knopf haengt am Schalter", () => {
+// der Fall benannt bleibt und nicht nur von der Regel oben lebt.
+test("der Hinweis unter dem Google-Knopf bietet den Code an, statt ihn zu verlangen", () => {
   const f = lies("../components/LoginFormular.tsx");
-  const stelle = f.indexOf("Auch hier brauchst du einen Einladungscode");
+  const stelle = f.indexOf("Einen Einladungscode kannst du danach eintragen");
   assert.ok(stelle > 0, "der Hinweis ist verschwunden — dann gehoert diese Pruefung angepasst");
-  const davor = f.slice(Math.max(0, stelle - 400), stelle);
+  // Er nennt den Gegenwert, sonst traegt ihn niemand ein.
+  assert.match(f.slice(stelle, stelle + 200), /Probetage extra/, "der Hinweis sagt nicht, was ein Code bringt");
   assert.ok(
-    davor.includes('mode === "signup" && codeNoetig &&'),
-    "der Hinweis haengt nicht am Schalter — er kuendigt sonst einen Code an, den niemand braucht",
+    !/Auch hier brauchst du einen Einladungscode/.test(f),
+    "der alte, verlangende Satz steht wieder da — unter dem Knopf fuer die Anmeldung OHNE Code",
   );
 });

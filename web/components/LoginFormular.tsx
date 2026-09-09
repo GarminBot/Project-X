@@ -387,11 +387,12 @@ export function LoginFormular({
               <a href="/api/auth/google" className={knopfLeise}>
                 Mit Google anmelden
               </a>
-              {/* Am SCHALTER, nicht nur am Modus: dieser Satz war nach dem
-                  Abschalten der Schranke die letzte Stelle, die weiter einen
-                  Code ankuendigte — direkt unter dem Knopf, mit dem sich
-                  jemand ohne Code anmelden soll. */}
-              {mode === "signup" && codeNoetig && (
+              {/* Dieser Satz war die letzte Stelle, die nach dem Abschalten
+                  der Schranke weiter einen Code ANKUENDIGTE — direkt unter dem
+                  Knopf, mit dem sich jemand ohne Code anmelden soll. Seit dem
+                  Ausbau des Zwangs verlangt er keinen mehr, sondern bietet
+                  einen Bonus an; damit darf er immer stehen. */}
+              {mode === "signup" && (
                 <p className="mt-2 text-[12px] text-faint">
                   Einen Einladungscode kannst du danach eintragen — er bringt 30 Probetage extra.
                 </p>
