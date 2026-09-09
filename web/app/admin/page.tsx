@@ -532,6 +532,9 @@ export default async function AdminPage({
   // zeigt, ob STRAVA es zulaesst. Das Kontingent gilt fuer die ganze
   // Anwendung, nicht pro Athlet — es waechst also mit jedem Konto.
   const stravaKontingent = await lesePuls("kontingent-strava");
+  // Die letzte "Passwort vergessen"-Anfrage. Das Formular antwortet aus
+  // Prinzip immer dasselbe — hier steht, was tatsaechlich passiert ist.
+  const resetAnfrage = await lesePuls("reset-anfrage");
   const recherche = await leseCacheUebersicht();
   // WELCHER COMMIT BEDIENT GERADE. Steht hier, weil es eine Frage gibt, die
   // sich ohne diese Angabe nicht beantworten laesst: darf eine Spalte schon
@@ -2054,8 +2057,26 @@ export default async function AdminPage({
       {gewaehlt && (
         <Karte
           titel="Passwort zurücksetzen"
-          unter="Erzeugt einen einmaligen Link, mit dem der Athlet sich selbst ein neues Passwort setzt. Solange es keinen Mailversand gibt (dafür bräuchte es eine eigene Domain), gibst du ihn von Hand weiter — ein Passwort siehst du dabei nie."
+          unter="Der Athlet kann sich den Link selbst schicken lassen (Knopf „Passwort vergessen?“ auf /login). Hier erzeugst du einen von Hand — für den Fall, dass keine Mail ankommt. Ein Passwort siehst du dabei nie."
         >
+          {/* WAS BEI DER LETZTEN SELBSTBEDIENUNG PASSIERT IST.
+              Das Formular auf /login antwortet immer „Wenn es zu dieser
+              Adresse ein Konto gibt, ist die Mail unterwegs“ — richtig so,
+              sonst wäre es ein Verzeichnis gültiger Konten. Für den Betreiber
+              war damit aber auch nicht erkennbar, ob überhaupt etwas
+              passiert ist. Am 08.09.2026 hat genau das eine Stunde gekostet:
+              die eingegebene Adresse hatte kein Konto. Die Adresse selbst
+              steht hier bewusst NICHT. */}
+          <p className="mb-3 text-[12.5px] text-muted">
+            Letzte Selbstbedienung:{" "}
+            {resetAnfrage ? (
+              <>
+                vor {alterMinuten(resetAnfrage)} Min — <span className="text-ink">{resetAnfrage.note}</span>
+              </>
+            ) : (
+              <span className="text-faint">seit dem Deploy noch keine Anfrage.</span>
+            )}
+          </p>
           <ResetLinkPanel userId={gewaehlt.userId} email={gewaehlt.email} />
         </Karte>
       )}

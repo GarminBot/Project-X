@@ -71,6 +71,11 @@ export type PulsId =
   | "lauf-plan-review"
   | "lauf-healthkit-compact"
   | "kontingent-strava"
+  // Wie die letzte "Passwort vergessen"-Anfrage ausgegangen ist — OHNE die
+  // Adresse. Das Formular antwortet aus Prinzip immer dasselbe; ohne diese
+  // Zeile ist "kein Konto zu dieser Adresse" von "Mail unterwegs, schau im
+  // Spam" nicht zu unterscheiden, auch nicht fuer den Betreiber.
+  | "reset-anfrage"
   // Anwendungsweite Pause nach einem 429. Anwendungsweit ist hier richtig und
   // steht so im Code: ein Strava-429 heisst nicht "bei diesem Athleten stimmt
   // etwas nicht", sondern "alle warten bis zum naechsten Fenster"

@@ -15,8 +15,10 @@
 // jeder Fremde mit sechs POSTs an ein öffentliches Formular ein beliebiges
 // Konto 15 Minuten aussperren, ohne das Passwort zu kennen. Der eigene Bucket
 // zählt deshalb nach IP.
+import { after } from "next/server";
 import { z } from "zod";
 import { findUserByEmail } from "@/lib/auth";
+import { merkePuls } from "@/lib/heartbeat";
 import { mailVersandKonfiguriert, resetLink, resetMail, sendeMail } from "@/lib/mail";
 import { RESET_GUELTIG_MINUTEN, erzeugeReset } from "@/lib/passwordReset";
 import { RESET_MAIL_REGEL, ipAus, pruefeUndZaehle } from "@/lib/rateLimit";
@@ -44,25 +46,57 @@ export async function POST(req: Request) {
   // VOR jeder Datenbankabfrage und für jede Anfrage, auch für eine ungültige
   // Adresse: sonst unterscheidet sich die Antwortzeit messbar.
   const drossel = await pruefeUndZaehle("reset-mail", ipAus(req), RESET_MAIL_REGEL);
-  if (!drossel.erlaubt || !parsed.success) return Response.json(ANTWORT);
-
-  try {
-    const nutzer = await findUserByEmail(parsed.data.email);
-    if (nutzer && mailVersandKonfiguriert()) {
-      const token = await erzeugeReset(nutzer.id);
-      const link = resetLink(token);
-      const ergebnis = await sendeMail({
-        an: nutzer.email,
-        ...resetMail(nutzer.name || "du", link, RESET_GUELTIG_MINUTEN),
-      });
-      if (!ergebnis.ok) {
-        // Nur ins Log. Dem Absender wird nichts anderes gemeldet — sonst
-        // verriete ein abweichender Text, dass die Adresse existiert.
-        console.error("Reset-Mail nicht zugestellt:", ergebnis.fehler);
-      }
-    }
-  } catch (err) {
-    console.error("Passwort-vergessen fehlgeschlagen:", err);
+  if (!drossel.erlaubt || !parsed.success) {
+    if (!drossel.erlaubt) after(() => merkePuls("reset-anfrage", "abgewiesen: zu viele Anfragen von dieser Adresse"));
+    return Response.json(ANTWORT);
   }
+  const email = parsed.data.email;
+
+  // ── ALLES WEITERE LÄUFT NACH DER ANTWORT ────────────────────────────────
+  //
+  // Der Kopf dieser Datei versprach das schon ("der Mailversand läuft NACH
+  // der Antwortentscheidung") — der Code hielt es nicht: `await sendeMail`
+  // stand vor dem `return`. Eine Adresse MIT Konto brauchte damit einen
+  // Resend-Roundtrip länger als eine ohne, und genau dieser Unterschied macht
+  // ein öffentliches Formular zum Verzeichnis gültiger Konten. Mit `after`
+  // ist die Antwort in beiden Fällen dieselbe und gleich schnell.
+  after(async () => {
+    // Was hier passiert ist, war von aussen NICHT feststellbar: die Antwort
+    // ist absichtlich immer dieselbe. Am 08.09.2026 hat der Betreiber genau
+    // deshalb vergeblich auf eine Mail gewartet — die eingegebene Adresse
+    // hatte kein Konto, und nichts sagte es ihm. Der Puls schliesst diese
+    // Lücke, OHNE die Adresse festzuhalten: für die Diagnose reicht, WAS
+    // passiert ist, und ein Log fremder Mailadressen wäre Haftung ohne
+    // Gegenwert.
+    let ergebnis = "unbekannt";
+    try {
+      const nutzer = await findUserByEmail(email);
+      if (!nutzer) {
+        ergebnis = "kein Konto zu dieser Adresse — es ging keine Mail raus";
+      } else if (!mailVersandKonfiguriert()) {
+        ergebnis = "Konto gefunden, aber RESEND_API_KEY fehlt — es ging keine Mail raus";
+      } else {
+        const link = resetLink(await erzeugeReset(nutzer.id));
+        const versand = await sendeMail({
+          an: nutzer.email,
+          ...resetMail(nutzer.name || "du", link, RESET_GUELTIG_MINUTEN),
+        });
+        if (versand.ok) {
+          ergebnis = "Mail verschickt";
+        } else {
+          // Nur ins Log und in den Puls. Dem Absender wird nichts anderes
+          // gemeldet — sonst verriete ein abweichender Text, dass die
+          // Adresse existiert.
+          console.error("Reset-Mail nicht zugestellt:", versand.fehler);
+          ergebnis = `Mail fehlgeschlagen: ${versand.fehler}`;
+        }
+      }
+    } catch (err) {
+      console.error("Passwort-vergessen fehlgeschlagen:", err);
+      ergebnis = `Fehler: ${err instanceof Error ? err.message : String(err)}`;
+    }
+    await merkePuls("reset-anfrage", ergebnis);
+  });
+
   return Response.json(ANTWORT);
 }
