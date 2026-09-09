@@ -735,6 +735,80 @@ Supabase verschickt eigene Mails (Magic Link, Adressänderung). Ohne eigenen SMT
 
 **Für den hier gebauten Weg ist das nicht nötig:** die Bestätigungsmail verschickt unsere App selbst über die Resend-API, nicht Supabase. Der Link zeigt deshalb auf `sniixx.com` und nicht auf `supabase.co`, und er funktioniert auch dann, wenn die Mail auf einem anderen Gerät geöffnet wird als dem, auf dem registriert wurde.
 
+## 12e-2. Was im Google-Anmeldefenster steht (gemessen am 09.09.2026)
+
+Wer auf „Mit Google anmelden" klickt, liest heute:
+
+> **Weiter zu poabzozwbovukuqpberh.supabase.co**
+
+Das ist keine Einstellung in unserem Code — dort ist nichts zu ändern. Google
+zeigt die Domain, auf die der Anmelde-Rückweg zeigt, und der liegt bei
+Supabase (`redirect_uri=https://<projekt-ref>.supabase.co/auth/v1/callback`,
+nachgemessen an der echten Weiterleitungskette).
+
+**Warum nicht einfach „Sniixx Intelligence" dort steht:** Googles eigene
+Dokumentation ist eindeutig — *„In order for your app name and/or logo to be
+displayed, you must submit your app for verification"*, und ohne diese
+Verifizierung *„only your application domain will be visible to users"*
+(support.google.com/cloud/answer/10311615). Der App-Name allein bewirkt also
+nichts; sichtbar ist die Domain.
+
+Supabase beschreibt denselben Fall und rät zur eigenen Domain: die Projekt-ID
+*„does not inspire trust and can make your application more susceptible to
+successful phishing attempts"*.
+
+### Zwei Wege, und einer ist im Pro-Plan schon bezahlt
+
+| | Angezeigt | Kosten |
+|---|---|---|
+| **Vanity-Subdomain** | `sniixx.supabase.co` | **im Bezahlplan enthalten** |
+| **Custom Domain** | `auth.sniixx.com` | 10 $ pro Monat (Add-on) |
+
+Beide werden im Supabase-Projekt eingerichtet, beide setzen einen bezahlten
+Plan (Pro/Team) voraus. Die Vanity-Subdomain ist der günstigere Weg und
+beseitigt das eigentliche Problem — die kryptische Projekt-ID — vollständig.
+
+### Reihenfolge (die zweite Zeile ist die wichtige)
+
+1. **Verfügbarkeit prüfen.** In `web/`:
+   `npx supabase login`, dann
+   `npx supabase vanity-subdomains --project-ref <ref> check-availability --desired-subdomain sniixx`
+2. **ZUERST die neue Rückweg-Adresse bei Google eintragen — ZUSÄTZLICH, nicht
+   ersetzend.** console.cloud.google.com → APIs & Dienste → Anmeldedaten →
+   der OAuth-Client → *Autorisierte Weiterleitungs-URIs*:
+   `https://sniixx.supabase.co/auth/v1/callback`
+   Die bestehende `https://<ref>.supabase.co/auth/v1/callback` **stehen
+   lassen**. Ohne diesen Schritt bricht die Google-Anmeldung in dem Moment ab,
+   in dem die Subdomain aktiv wird — mit „redirect_uri_mismatch".
+3. **Aktivieren:** `npx supabase vanity-subdomains --project-ref <ref> activate --desired-subdomain sniixx`
+4. **`NEXT_PUBLIC_SUPABASE_URL` in Vercel** (Production *und* Preview) auf
+   `https://sniixx.supabase.co` ändern, neu deployen.
+5. **Prüfen:** `https://sniixx.com/api/auth/google` aufrufen — im Google-Fenster
+   muss jetzt „Weiter zu sniixx.supabase.co" stehen.
+6. Später, wenn alles läuft: die alte Weiterleitungs-URI bei Google entfernen.
+
+**Kein Ausfallrisiko bei Schritt 3:** Supabase dokumentiert ausdrücklich, dass
+die ursprüngliche Projekt-Adresse weiter bedient wird — *„The Supabase project
+domain continues to work and serve requests so you do not need to rush to
+change client code URLs."* Schritt 4 darf also in Ruhe folgen.
+
+**Was im Code dranhängt:** nichts, was von Hand nachzuziehen wäre. Der Riegel
+gegen den gespaltenen Zugang (`lib/supabase/gespalten.ts`) erkannte Supabase
+bis zum 09.09.2026 am Muster `*.supabase.co` — mit einer eigenen Domain wäre
+er stillschweigend ausgefallen und ein lokaler Testlauf hätte den Login eines
+echten Athleten löschen können. Er fragt jetzt „liegt das woanders als meine
+Datenbank" statt „heisst das supabase.co" und trägt beide Varianten;
+`tests/gespaltenerZugang.test.mjs` hält das fest.
+
+### Und wenn der Name „Sniixx Intelligence" trotzdem erscheinen soll
+
+Dann zusätzlich in der Google Cloud Console unter *Branding* App-Name, Logo,
+Support-Mail, Startseite (`https://sniixx.com`) und Datenschutz-Link
+(`https://sniixx.com/datenschutz`) eintragen und die App zur **Verifizierung**
+einreichen. Wir fragen nur `email` und `profile` ab — das sind nicht-sensible
+Bereiche, die Prüfung ist entsprechend schlank. Ohne Verifizierung bleibt es
+bei der Domain, egal was im Branding steht.
+
 ## 12f. Bezahlschranke (Stripe) — 30 Tage Probezeit, dann 39 CHF/Monat oder 399 CHF/Jahr
 
 **Ohne diesen Schritt läuft alles wie bisher weiter.** `lib/stripe.ts` prüft die vier Variablen gemeinsam: fehlt eine, zeigt `/abo` „Zahlung noch nicht eingerichtet", der Webhook antwortet 503, und die Probezeit bleibt ohne Wirkung (solange `COACH_PROBEZEIT_AKTIV` nicht gesetzt ist). Konten, die vom Abo ausgenommen sind (Betreiber, Familie, befristete Tester), setzt du auf `/admin` unter „Freischaltung" — ein gültiges Abo gewinnt immer, eine Freischaltung ist nur das Geschenk daneben.

@@ -89,3 +89,36 @@ test("der Riegel sperrt NICHT das Anmelden und Lesen", () => {
     assert.ok(!/verlangeStimmigenZugang/.test(rumpf), `${name} darf nicht gesperrt sein`);
   }
 });
+
+// ── DER RIEGEL DARF BEIM DOMAINWECHSEL NICHT LAUTLOS ABFALLEN ──────────────
+//
+// Bis zum 09.09.2026 erkannte er Supabase am Muster "*.supabase.co". Bekommt
+// das Projekt eine eigene Domain (Add-on, z.B. auth.sniixx.com) oder eine
+// Vanity-Subdomain, passt das Muster nicht mehr — und der Schutz waere aus,
+// ohne dass sich irgendetwas sichtbar aendert. Gefunden, bevor die Umstellung
+// gemacht wurde; der Test haelt es fest.
+test("eine eigene Supabase-Domain zaehlt genauso als gehostet", () => {
+  for (const sb of [
+    "https://auth.sniixx.com",          // Custom Domain (10 $/Monat Add-on)
+    "https://sniixx.supabase.co",       // Vanity-Subdomain (im Bezahlplan enthalten)
+    "https://api.sniixx.com/",
+    "https://poabzozwbovukuqpberh.supabase.co",
+  ]) {
+    const lage = pruefeZugang({ DATABASE_URL: LOKAL, NEXT_PUBLIC_SUPABASE_URL: sb });
+    assert.equal(lage.gespalten, true, `${sb} wurde nicht als fremd erkannt — der Riegel waere aus`);
+  }
+});
+
+test("der lokale Supabase-Stack bleibt lokal — auch als IPv6", () => {
+  for (const sb of ["http://127.0.0.1:54321", "http://localhost:54321", "http://[::1]:54321", "http://host.docker.internal:54321"]) {
+    assert.equal(pruefeZugang({ DATABASE_URL: LOKAL, NEXT_PUBLIC_SUPABASE_URL: sb }).gespalten, false, `${sb} gilt faelschlich als fremd`);
+  }
+});
+
+test("eine unlesbare Adresse loest keinen Fehlalarm aus", () => {
+  // Der Riegel ist nicht dafuer da, kaputte Konfiguration zu melden — das tut
+  // die Anwendung an anderer Stelle. Hier waere ein Wurf nur im Weg.
+  for (const sb of ["", "   ", "kein-url", "https://"]) {
+    assert.equal(pruefeZugang({ DATABASE_URL: LOKAL, NEXT_PUBLIC_SUPABASE_URL: sb }).gespalten, false, `"${sb}" hat einen Fehlalarm ausgeloest`);
+  }
+});
