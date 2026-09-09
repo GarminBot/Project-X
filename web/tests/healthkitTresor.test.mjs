@@ -307,7 +307,13 @@ test("Verfall: alte Hochfrequenz-Rohwerte gehen, ihre Stunde bleibt; Category un
   const userId = await konto();
   try {
     const jetzt = new Date();
-    const alt = new Date(jetzt.getTime() - 40 * 86_400_000);
+    // Auf den Stundenbeginn normalisiert, sonst haengt der Test an der Uhrzeit:
+    // 40 Tage sind exakt 40x24h, "alt" behaelt also die Minute von jetzt — und
+    // in der 59. Minute faellt die zweite Zeile (alt + 60s) in die FOLGESTUNDE.
+    // Dann hat die gepruefte Stunde nur einen Eintrag statt zwei. Einmal pro
+    // Stunde war die Suite damit rot, ohne dass etwas kaputt war (gemessen am
+    // 09.09.2026, 17:59).
+    const alt = new Date(Math.floor((jetzt.getTime() - 40 * 86_400_000) / 3_600_000) * 3_600_000);
     const jung = new Date(jetzt.getTime() - 2 * 86_400_000);
     const iso = (d) => d.toISOString();
     const b = batch([
