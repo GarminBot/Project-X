@@ -84,7 +84,31 @@ export default async function proxy(request: NextRequest) {
   // NUR die Wurzel. Wer /plan oder /coach aufruft, will dorthin und gehoert
   // weiterhin auf die Anmeldung — nach dem Anmelden ist er am Ziel, statt sich
   // von der Startseite aus erneut durchzuklicken.
-  if (pathname === "/") return NextResponse.redirect(new URL("/start", request.url));
+  if (pathname === "/") {
+    // ── EIN GESCHEITERTER OAUTH-RUECKWEG LANDET HIER, NICHT AM CALLBACK ───
+    //
+    // Kann Supabase die mitgegebene Rueckadresse nicht verwenden (sie steht
+    // nicht in der Redirect-Allowlist des Projekts), faellt es auf die dort
+    // eingestellte Site URL zurueck — also auf die WURZEL, mit ?error=… und
+    // ?error_code=… in der Adresse. Der Rueckruf unter /api/auth/callback
+    // sieht davon nie etwas.
+    //
+    // Ohne diese Weiche warf die Weiterleitung auf /start beides weg, und der
+    // Athlet sah die Startseite: kein Fehler, keine Erklaerung, als haette
+    // sein Klick nichts getan. Genau so blieb am 09.09.2026 eine falsch
+    // eingestellte Site URL stundenlang unsichtbar.
+    //
+    // Nur diese zwei Parameter, und nur ohne Sitzung: eine Wurzel mit
+    // beliebiger Query (Kampagnen-Parameter, utm_…) gehoert weiterhin auf die
+    // Startseite.
+    const oauthFehler =
+      request.nextUrl.searchParams.get("error") ?? request.nextUrl.searchParams.get("error_code");
+    if (oauthFehler) {
+      console.error("OAuth-Rueckweg auf der Wurzel gescheitert:", request.nextUrl.search);
+      return NextResponse.redirect(new URL("/login?fehler=google", request.url));
+    }
+    return NextResponse.redirect(new URL("/start", request.url));
+  }
 
   const loginUrl = new URL("/login", request.url);
   return NextResponse.redirect(loginUrl);

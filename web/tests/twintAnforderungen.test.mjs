@@ -25,14 +25,40 @@ const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
 test("die Wurzel zeigt Ausgeloggten die Startseite, nicht die Anmeldemaske", () => {
   const proxy = lies("../proxy.ts");
-  // Die Umleitung auf /start muss VOR der auf /login stehen — sonst greift sie nie.
-  const zuStart = proxy.indexOf('new URL("/start"');
-  const zuLogin = proxy.indexOf('new URL("/login"');
-  assert.ok(zuStart > 0, "keine Umleitung auf /start — sniixx.com zeigt dann das Login");
-  assert.ok(zuLogin > 0, "die Umleitung auf /login fehlt");
-  assert.ok(zuStart < zuLogin, "/start muss vor /login stehen, sonst wird sie nie erreicht");
+
+  // ── GEPRUEFT WIRD DIE ZUSAGE, NICHT DIE FORMULIERUNG ────────────────────
+  // Dieser Waechter hing an einer woertlichen Zeile und fiel um, als der
+  // Wurzel-Zweig am 09.09.2026 einen Sonderfall bekam: ein gescheiterter
+  // OAuth-Rueckweg landet mit ?error= auf der Wurzel und gehoert auf die
+  // Anmeldung, nicht auf die Startseite. Die Zusage war nie verletzt.
+  //
+  // Was TWINT braucht: wer sniixx.com ohne Konto aufruft, sieht eine
+  // Website. Also muss der Wurzel-Zweig als REGELFALL auf /start fuehren,
+  // und der allgemeine /login-Rueckfall darf die Wurzel nie erreichen.
+  const wurzelStart = proxy.indexOf('pathname === "/"');
+  const rueckfallStart = proxy.indexOf('const loginUrl');
+  assert.ok(wurzelStart > 0, 'kein eigener Zweig fuer die Wurzel — dann faellt sie auf /login');
+  assert.ok(rueckfallStart > wurzelStart, 'der /login-Rueckfall steht vor dem Wurzel-Zweig und ueberholt ihn');
+
+  const wurzelBlock = proxy.slice(wurzelStart, rueckfallStart);
+  assert.ok(
+    wurzelBlock.includes('new URL("/start"'),
+    'der Wurzel-Zweig leitet nicht auf /start — sniixx.com zeigt dann das Login',
+  );
+
+  // /start muss der LETZTE Weg im Zweig sein: jeder Sonderfall davor, sonst
+  // greift der Regelfall zuerst und die Sonderfaelle nie.
+  const letzterWeg = wurzelBlock.slice(wurzelBlock.lastIndexOf('return'));
+  assert.ok(
+    letzterWeg.includes('new URL("/start"'),
+    'der Wurzel-Zweig endet nicht auf /start — ein Sonderfall dahinter waere unerreichbar',
+  );
+
   // Und nur die Wurzel: wer /plan aufruft, gehoert weiter auf die Anmeldung.
-  assert.match(proxy, /pathname === "\/"\) return NextResponse\.redirect\(new URL\("\/start"/);
+  assert.ok(
+    proxy.slice(rueckfallStart).includes("NextResponse.redirect(loginUrl)"),
+    'der /login-Rueckfall fehlt',
+  );
 });
 
 test("Startseite und Rechtstexte sind ohne Konto erreichbar", () => {
