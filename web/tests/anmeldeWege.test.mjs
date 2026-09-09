@@ -52,20 +52,26 @@ test("das Formular baut die Meldung aus dem gemeinsamen Modul", () => {
 });
 
 // ── 2) Das Einladungsfeld verschwindet im offenen Betrieb ───────────────────
-test("Einladungsfeld haengt am Server-Schalter, nicht an einer Annahme", () => {
+test("das Einladungsfeld ist keine Aufgabe ohne Loesung", () => {
+  // DIESELBE ZUSAGE, ANDERE MECHANIK. Am 09.09.2026, 18:07 stand hier
+  // `codeNoetig` aus COACH_INVITE_REQUIRED: das Feld verschwand im offenen
+  // Betrieb, weil es sonst einen Code verlangte, den ein Fremder nicht haben
+  // konnte. Wenige Stunden spaeter ist der ZWANG selbst ausgebaut — es gibt
+  // weder die Variable noch einladungNoetig(), und der Code ist kein Eintritt
+  // mehr, sondern ein Empfehlungsbonus.
+  //
+  // Damit kehrt sich die richtige Loesung um: das Feld MUSS sichtbar bleiben,
+  // sonst kann niemand seine Einladung eintragen. Die Zusage haelt jetzt der
+  // TEXT — "(freiwillig)" plus der Hinweis, was es bringt.
   const seite = lies("../app/login/page.tsx");
-  assert.match(seite, /einladungNoetig\(\)/, "die Login-Seite fragt den Schalter nicht ab");
-  assert.match(seite, /codeNoetig=\{einladungNoetig\(\)\}/, "der Schalter wird nicht ans Formular durchgereicht");
+  assert.ok(!/einladungNoetig/.test(seite), "die Login-Seite fragt einen Schalter ab, den es nicht mehr gibt");
 
   const f = lies("../components/LoginFormular.tsx");
-  assert.match(
-    f,
-    /mode === "signup" && codeNoetig &&/,
-    "das Feld wird weiterhin unabhaengig vom Schalter gerendert — ein Fremder saehe ein Feld fuer einen Code, den es nicht gibt",
-  );
-  // Die Vorgabe muss die SICHERE sein: wer sie vergisst, versteckt das Feld
-  // nicht in einem geschlossenen Betrieb.
-  assert.match(f, /codeNoetig = true/, "die Vorgabe ist nicht mehr true — eine vergessene Angabe sperrte dann aus");
+  assert.ok(!/codeNoetig/.test(f), "das Formular kennt noch codeNoetig — der Schalter ist entfallen");
+  assert.match(f, /mode === "signup" && \(/, "das Feld haengt nicht mehr schlicht am Registrieren-Modus");
+  // Der Kern: freiwillig muss DRANSTEHEN, sonst ist es wieder eine Aufgabe.
+  assert.match(f, /Einladungscode \(freiwillig\)/, "am Feld steht nicht, dass es freiwillig ist");
+  assert.match(f, /Probetage extra/, "es steht nicht dabei, was ein Code bringt — dann gibt niemand einen ein");
 });
 
 // ── 3) Ein OAuth-Fehler an der Wurzel geht nicht in der Startseite unter ────
