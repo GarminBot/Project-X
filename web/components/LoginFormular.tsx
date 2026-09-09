@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import PasswortFeld from "@/components/PasswortFeld";
+import { loginFehlerText } from "@/lib/loginFehler";
 
 // Die Registrierung hat ZWEI Schritte:
 //   1. Name, E-Mail, Passwort  -> legt das Konto an
@@ -51,11 +52,23 @@ export function LoginFormular({
   mailAktiv,
   fehler,
   einladung,
+  codeNoetig = true,
 }: {
   mailAktiv: boolean;
   fehler: string | null;
   /** Aus dem Link der Einladungsmail — ist er da, geht es direkt zur Registrierung. */
   einladung?: string | null;
+  /**
+   * Verlangt diese Instanz einen Einladungscode? Kommt aus
+   * COACH_INVITE_REQUIRED, also vom Server — der Browser kann es nicht
+   * selbst wissen.
+   *
+   * Die Vorgabe ist ABSICHTLICH true: wer die Angabe vergisst, bekommt das
+   * Feld zu sehen (harmlos, der Server entscheidet ohnehin) statt es in
+   * einem geschlossenen Betrieb zu verstecken, wo dann niemand mehr
+   * hineinkaeme.
+   */
+  codeNoetig?: boolean;
 }) {
   const router = useRouter();
   // Wer aus einer Einladungsmail kommt, will sich registrieren, nicht
@@ -66,19 +79,18 @@ export function LoginFormular({
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  // Einladungscode — nur bei der Registrierung. Ob er verlangt wird,
-  // entscheidet der Server (COACH_INVITE_REQUIRED); das Feld ist deshalb
-  // sichtbar, aber nicht als Pflicht markiert: sonst haette ein offener
-  // Betrieb ein Feld, das niemand ausfuellen kann.
+  // Einladungscode — nur bei der Registrierung, und nur wenn diese Instanz
+  // einen verlangt (codeNoetig, aus COACH_INVITE_REQUIRED). Vorher stand das
+  // Feld immer da, mit dem Zusatz 'nur, wenn diese Instanz einen verlangt' —
+  // in einem offenen Betrieb also eine Aufgabe ohne Loesung fuer jeden, der
+  // keinen Code hat. Das Feld bleibt ohne Pflichtmarkierung: entscheiden tut
+  // ohnehin der Server.
   const [invite, setInvite] = useState(einladung ?? "");
 
-  const [error, setError] = useState<string | null>(
-    // Kommt aus /api/auth/bestaetigen, wenn ein Link abgelaufen, schon benutzt
-    // oder gefaelscht war. Die drei Faelle werden bewusst nicht unterschieden.
-    fehler === "bestaetigung"
-      ? "Dieser Bestätigungslink gilt nicht mehr. Registrier dich einfach nochmal mit derselben Adresse — dann kommt ein neuer."
-      : null,
-  );
+  // Die Texte liegen in lib/loginFehler.ts — dort steht auch, warum: hier
+  // stand vorher nur der Bestaetigungs-Fall, und die beiden Google-Faelle
+  // (?fehler=google, ?fehler=google-aus) wurden lautlos verschluckt.
+  const [error, setError] = useState<string | null>(loginFehlerText(fehler));
   const [busy, setBusy] = useState(false);
   const [code, setCode] = useState("");
   /** Sagt im Postfach-Schritt, an welche Adresse die Mail ging. */
@@ -279,13 +291,11 @@ export function LoginFormular({
                 <input value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" required className={eingabe} />
               </Feld>
             )}
-            {mode === "signup" && (
+            {mode === "signup" && codeNoetig && (
               <Feld
                 label="Einladungscode"
                 hilfe={
-                  einladung && invite === einladung
-                    ? "aus deiner Einladungsmail übernommen"
-                    : "nur, wenn diese Instanz einen verlangt"
+                  einladung && invite === einladung ? "aus deiner Einladungsmail übernommen" : "hast du vom Betreiber"
                 }
               >
                 <input
