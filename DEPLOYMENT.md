@@ -363,7 +363,7 @@ das Log die **tatsächlichen** Schlüssel der Antwort (`kein Feld lesbar. Schlue
 …`) — dann ist die Korrektur eine Zeile in der Kandidatenliste in `lib/zwift.ts` bzw.
 `lib/mywhoosh.ts` und keine Rateaufgabe.
 
-## 10d. Wahoo verbinden
+## 10e. Wahoo verbinden
 
 **Wie Suunto: keine Selbstregistrierung.** Wahoos Dokumentation verlangt ein Konto im Developer-Portal, und produktive Apps *"will have to go through a review process with Wahoo Fitness"*.
 
@@ -376,7 +376,38 @@ das Log die **tatsächlichen** Schlüssel der Antwort (`kein Feld lesbar. Schlue
 7. **Webhook (optional, empfohlen):** im Portal `<APP_URL>/api/webhooks/wahoo` eintragen und denselben Token wie in `WAHOO_WEBHOOK_TOKEN` hinterlegen. Dann kommt die Einordnung sofort nach dem Training statt im 10-Minuten-Takt. **Sicherheitlich schwächer als bei WHOOP, und das gehört gesagt:** Wahoo signiert seine Events nicht, der Token im Rumpf ist der einzige Schutz. Deshalb liest die Route die Nutzlast ausschliesslich als Auslöser — was gespeichert wird, holt der anschliessende Sync mit dem eigenen Athleten-Token. Selbst mit geleaktem Token lässt sich damit kein erfundenes Training einschleusen.
 8. **Was ohne Zugang trotzdem gemessen wurde** (alle Aufrufe unauthentifiziert bzw. mit erfundenen Zugangsdaten, also ohne Wirkung): `GET /v1/workouts` und `GET /v1/user` antworten mit **401 `Invalid access token`** — die Adressen existieren; ein frei erfundener Pfad antwortet dagegen mit 404, die Gegenprobe trägt also. Und der Token-Endpunkt liest die Zugangsdaten nachweislich aus dem **Rumpf**, obwohl Wahoos Beispiele sie als Query zeigen: ohne `redirect_uri` kommt `400 invalid_request "Missing required parameter: redirect_uri."`, mit ihm `401 invalid_client`, und der Erneuerungs-Rumpf ergibt `400 invalid_grant` statt einer Parameter-Beschwerde. Beide Grant-Typen sind damit vollständig. Genau diese Messung hätte bei Suunto einen toten Host (`cloudapi.suunto.comv3`) sofort aufgedeckt.
 9. **Hinweis:** `web/lib/wahoo.ts` ist im Übrigen gegen Wahoos eigene Dokumentation gebaut, aber ohne Freigabe **nicht live getestet** — es gab nie eine echte Antwort mit Daten. Drei Eigenheiten sind deshalb ausdrücklich abgesichert und geprüft (`web/tests/wahoo.test.mjs`): alle Dezimalwerte kommen als Zeichenkette (ein stumpfer Cast machte aus einem fehlenden Wert eine gemessene Null), `starts` ist UTC während die Zeitzone in der Zusammenfassung steht (sonst rutscht jede Abendeinheit auf den Folgetag), und die Liste hat keinen Datumsfilter — der Abruf verlässt sich auf Wahoos Zusage, immer absteigend nach `starts` zu sortieren.
-10. **Nicht gebaut, aber möglich:** der FIT-Datei-Download (`workout_summary.file.url`) für Runden und Zeitreihen, Wahoos eigene Trainingslast `power_bike_tss_last`, und Trainingspläne (Scope `workouts_write` — diese Anbindung liest bewusst nur).
+10. **Nicht gebaut, aber möglich:** der FIT-Datei-Download (`workout_summary.file.url`) für Runden und Zeitreihen und Wahoos eigene Trainingslast `power_bike_tss_last`.
+11. **Seit dem 09.09.2026 schreibt diese Anbindung auch** — geplante Einheiten landen als Plan plus Termin auf ELEMNT und RIVAL. Dafür sind die Scopes erweitert: `user_read workouts_read workouts_write plans_read plans_write offline_data`. **Zwei Dinge, die dabei überraschen:**
+    - **Sandbox und Produktion sind GETRENNTE Anwendungen** und lassen sich nicht ineinander umwandeln. Wer nur eine beantragt, muss die zweite später von vorn anlegen — also gleich beide.
+    - **Wer schon verbunden ist, muss einmal neu verbinden.** Ein Token trägt die Rechte, die beim Erteilen galten; ein altes Token bekommt beim Schreiben einen 403. Die App sagt genau das im Klartext, statt eine Statuszahl zu zeigen.
+    - Sichtbar wird eine Einheit auf dem Gerät nur im Fenster **heute bis heute+6** („the plan must be attached to a workout that is scheduled for the current day through six days from the current day"). Weiter vorn Angelegtes wäre hochgeladen und unsichtbar — deshalb pusht der Adapter genau dieses Fenster.
+
+## 10f. Intervals.icu verbinden — der Weg auf COROS, Suunto und Zwift
+
+**Der einzige Anbieter ohne Betreiberarbeit: hier ist nichts zu konfigurieren.** Keine
+Umgebungsvariable, kein Antrag, keine Freigabe. Der Athlet erzeugt seinen API-Schlüssel
+selbst (Intervals.icu → Settings → Developer Settings) und trägt ihn auf `/verbindungen`
+ein; wir prüfen ihn beim Speichern gegen die echte API, bevor er gespeichert wird.
+
+**Warum das der wertvollste der drei Wege ist:** Intervals.icu reicht geplante Einheiten
+an Garmin, Wahoo, Suunto, COROS und Zwift weiter. Für COROS und Suunto gibt es sonst
+überhaupt keinen Weg (beide verlangen Partnerstatus), und Polar hat gar keine
+Schreib-API. Ein Adapter, fünf Geräte.
+
+**Zwei Einstellungen macht der Athlet in Intervals, nicht wir** — und ohne sie kommt bei
+uns alles gut an und auf der Uhr nichts, also die schlimmste Sorte Fehler:
+
+1. **„Upload planned workouts"** muss für sein Gerät angehakt sein (Intervals → Settings).
+   Wir lesen den Zustand beim Verbinden aus und zeigen ihn an.
+2. **Die Schwellenwerte müssen in Intervals gesetzt sein.** Fehlt dort die Schwellenpace,
+   lässt Intervals beim Garmin-Export die Tempo-Vorgaben weg und die Schritte landen als
+   „No Target" auf der Uhr (vom Moderator im Forum als beabsichtigt bestätigt).
+
+**Ehrliche Grenze:** belegt ist, dass Intervals geplante Einheiten weiterreicht — die
+nächsten sieben Tage, Zitat des Betreibers. NICHT belegt ist, dass ein über die API
+angelegtes Event denselben Weg nimmt. Auf `/plan` steht deshalb „Auch bei Intervals.icu"
+— was stimmt: sie liegt dort. Ob sie auf der Uhr ankommt, sagt erst der erste Athlet,
+der es ausprobiert.
 
 ## 11. Apple Health verbinden (inkl. Cronometer-Ernährung)
 
