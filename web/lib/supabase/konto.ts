@@ -251,12 +251,31 @@ export async function neuerBestaetigungsToken(
   }
 }
 
-/** Meldet die aktuelle Sitzung ab. */
+/**
+ * Meldet DIESES Geraet ab — nicht alle.
+ *
+ * ── WARUM DER BEREICH AUSDRUECKLICH DASTEHT ────────────────────────────────
+ * Die Voreinstellung der Bibliothek ist "global" (GoTrueClient:
+ * `async signOut(options = { scope: 'global' })`). Ein Klick auf "Abmelden"
+ * am Laptop warf damit auch das Handy hinaus — und dort kostet der
+ * Wiedereinstieg bei einem Konto mit zweitem Faktor Passwort UND TOTP-Code.
+ * Wer sich abmeldet, meint das Geraet vor sich, nicht seinen Zugang ueberall.
+ *
+ * Das ist KEIN Sicherheitsrueckschritt: die vier Faelle, in denen wirklich
+ * ueberall abgemeldet werden muss, laufen nachweislich an dieser Funktion
+ * vorbei — Passwortwechsel und "Alle Geraete abmelden" ueber
+ * meldeAndereGeraeteAb (scope "others"), Passwort-Reset ueber
+ * admin.updateUserById, das Entfernen eines Faktors ueber
+ * admin.mfa.deleteFactor und die Kontoloeschung ueber admin.deleteUser.
+ * Geprueft am 10.09.2026: meldeAb() hat genau zwei Aufrufer, beide in
+ * app/api/auth/logout, beide sind die ausdrueckliche Abmelde-Handlung des
+ * Athleten selbst.
+ */
 export async function meldeAb(): Promise<void> {
   if (!supabaseAktiv()) return;
   try {
     const supabase = await supabaseServer();
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
   } catch (err) {
     // Der Aufrufer loescht anschliessend ohnehin die Cookies. Ein Fehler hier
     // darf die Abmeldung nicht verhindern — sonst haengt jemand in einer

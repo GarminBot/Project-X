@@ -19,12 +19,24 @@ import { COOKIE_EINSTELLUNGEN } from "@/lib/supabase/cookies";
 // Die Listen liegen in einem eigenen, importfreien Modul, damit ein
 // Waechter-Test sie pruefen kann — diese Datei zieht next/server mit,
 // das der Test-Runner nicht aufloest.
-import { istOeffentlich } from "@/lib/oeffentlichePfade";
+import { istOeffentlich, istOeffentlicheSeite } from "@/lib/oeffentlichePfade";
 
 export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (istOeffentlich(pathname)) return NextResponse.next();
+  // ── OEFFENTLICHE SEITEN WERDEN AUFGEFRISCHT, NUR NICHT UMGELEITET ──────
+  //
+  // Bis zum 10.09.2026 kehrte der Proxy hier fuer JEDEN oeffentlichen Pfad
+  // sofort zurueck. Fuer API-Routen ist das richtig; fuer SEITEN war es die
+  // Stelle, an der eine gesunde Sitzung sterben konnte: das Layout laeuft auch
+  // dort und frischt notfalls selbst auf — in einer Server Component, die das
+  // Ergebnis nicht speichern darf. Siehe istOeffentlicheSeite fuer die
+  // vollstaendige Kette.
+  //
+  // Unten wird deshalb NICHT umgeleitet, wenn die Seite oeffentlich ist: wer
+  // ohne Sitzung auf /login kommt, gehoert genau dorthin.
+  const oeffentlicheSeite = istOeffentlicheSeite(pathname);
+  if (istOeffentlich(pathname) && !oeffentlicheSeite) return NextResponse.next();
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -67,7 +79,9 @@ export default async function proxy(request: NextRequest) {
     // make it very hard to debug issues with users being randomly logged out."
     const { data } = await supabase.auth.getClaims();
 
-    if (data?.claims) return response;
+    // Auf einer oeffentlichen Seite zaehlt allein, dass die Cookies jetzt
+    // frisch sind — ob jemand angemeldet ist, entscheidet die Seite selbst.
+    if (oeffentlicheSeite || data?.claims) return response;
   }
 
   // ── DIE WURZEL ZEIGT DIE STARTSEITE, NICHT DIE ANMELDEMASKE ─────────────
@@ -84,6 +98,10 @@ export default async function proxy(request: NextRequest) {
   // NUR die Wurzel. Wer /plan oder /coach aufruft, will dorthin und gehoert
   // weiterhin auf die Anmeldung — nach dem Anmelden ist er am Ziel, statt sich
   // von der Startseite aus erneut durchzuklicken.
+  // Ohne Supabase-Konfiguration gibt es nichts aufzufrischen; die
+  // oeffentliche Seite wird trotzdem ausgeliefert.
+  if (oeffentlicheSeite) return NextResponse.next();
+
   if (pathname === "/") {
     // ── EIN GESCHEITERTER OAUTH-RUECKWEG LANDET HIER, NICHT AM CALLBACK ───
     //

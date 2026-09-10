@@ -222,10 +222,20 @@ test("der Proxy laesst die oeffentlichen Pfade unveraendert durch", async (t) =>
     assert.ok(!oeffentlich("/verbindungen"));
   });
 
-  await t.test("die Pruefung steht VOR jeder Supabase-Arbeit", () => {
-    const iPublic = proxy.text.indexOf("if (istOeffentlich(pathname)) return");
+  await t.test("oeffentliche API-Routen kehren VOR jeder Supabase-Arbeit zurueck", () => {
+    // Die ZUSAGE ist unveraendert: Webhooks und Cron duerfen nicht durch die
+    // Sitzungspruefung laufen, sie haben keine Sitzung. Seit dem 10.09.2026
+    // gilt sie aber nur noch fuer API-Routen — oeffentliche SEITEN werden
+    // bewusst aufgefrischt (siehe istOeffentlicheSeite in
+    // lib/oeffentlichePfade.ts: das Layout laeuft auch dort und wuerde den
+    // Refresh sonst in einer Server Component machen, wo das Ergebnis nicht
+    // ins Cookie kann — die Sitzung stirbt dann beim naechsten Gebrauch).
+    // Geprueft wird deshalb die Ausfahrt fuer die API-Routen statt der alten
+    // gemeinsamen Zeile.
+    const iPublic = proxy.text.indexOf("!oeffentlicheSeite) return NextResponse.next()");
     const iSupabase = proxy.text.indexOf("createServerClient(");
-    assert.ok(iPublic > 0 && iSupabase > 0);
+    assert.ok(iPublic > 0, "die Ausfahrt fuer oeffentliche API-Routen fehlt");
+    assert.ok(iSupabase > 0);
     assert.ok(
       iPublic < iSupabase,
       "Webhooks und Cron duerfen nicht durch die Sitzungspruefung laufen — sie haben keine Sitzung",
@@ -275,7 +285,11 @@ test("der Proxy laesst die oeffentlichen Pfade unveraendert durch", async (t) =>
     // heraus, und der Fehler ist kaum zu finden.
     assert.match(
       proxy.text,
-      /if \(data\?\.claims\) return response;/,
+      // Die Bedingung davor darf wachsen (seit dem 10.09.2026 steht dort
+      // zusaetzlich oeffentlicheSeite) — zurueckgegeben werden muss aber
+      // weiterhin das aufgefrischte Objekt, nicht ein frisches
+      // NextResponse.next().
+      /data\?\.claims\) return response;/,
       "Nach getClaims muss das von setAll neu zugewiesene response-Objekt zurueck",
     );
   });

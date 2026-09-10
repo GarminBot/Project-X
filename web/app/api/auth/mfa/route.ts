@@ -36,7 +36,11 @@ export async function POST(req: Request) {
     }
 
     const erg = await pruefeAnmeldeCode(parsed.data.code);
-    if (!erg.ok) return Response.json({ error: erg.fehler }, { status: 401 });
+    // neuAnmelden sagt dem Formular, dass hier kein Code mehr hilft — die
+    // Sitzung ist weg. Ohne dieses Signal blieb der Athlet im Code-Feld
+    // stehen und tippte einen Code nach dem anderen gegen eine Sitzung, die
+    // es nicht mehr gibt.
+    if (!erg.ok) return Response.json({ error: erg.fehler, neuAnmelden: erg.neuAnmelden ?? false }, { status: 401 });
     return Response.json({ ok: true, redirect: "/" });
   } catch (err) {
     console.error("MFA-Prüfung fehlgeschlagen:", err);
