@@ -29,6 +29,7 @@ import {
   getRaces,
   getSourceOrder,
   getZyklusMarker,
+  getOffeneNachrichten,
   getZyklusTage,
   type AthleteProfile,
   type MemoryEntry,
@@ -100,6 +101,8 @@ export type AthleteState = {
   races: Awaited<ReturnType<typeof getRaces>>;
   memory: MemoryEntry[];
   mealsToday: MahlzeitenFenster["heute"];
+  /** Schon eingeplante Nachrichten — siehe geplanteNachrichtenBlock in lib/coach.ts. */
+  geplant: Awaited<ReturnType<typeof getOffeneNachrichten>>;
   /** Das Screening-Fenster (Abschnitt 6.1) — siehe lib/mahlzeitenFenster.ts. */
   mahlzeitenFenster: MahlzeitenFenster["fenster"];
 
@@ -169,7 +172,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   // kommen, sonst urteilt der Zustand nach einer anderen Reihenfolge als die
   // Anzeige.
   const quellenReihenfolge = await getSourceOrder(userId);
-  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker] = await Promise.all([
+  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker, geplant] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS, undefined, quellenReihenfolge),
     getRaces(userId),
@@ -182,6 +185,11 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     // Screenings aus denselben Daten.
     getZyklusTage(userId),
     getZyklusMarker(userId),
+    // Was schon auf eine Uhrzeit gelegt ist. Hier geladen und nicht im
+    // Kanal, weil alle drei Prosa-Pfade schedule_message rufen koennen und
+    // sonst jeder einzeln nachsehen muesste — genau der Nachsehen-Aufruf,
+    // der am 10.09.2026 die Morgennachricht gekostet hat.
+    getOffeneNachrichten(userId),
   ]);
   const activities = mergeDuplicateActivities(rawActivities, quellenReihenfolge);
 
@@ -296,6 +304,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     garmin: (garminRow?.payload ?? null) as GarminSnapshot | null,
     sicht: ext,
     mealsToday: mahlzeiten.heute,
+    geplant,
     mahlzeitenFenster: mahlzeiten.fenster,
     plan: ext.plan,
     roughPlan: ext.roughPlan ?? [],

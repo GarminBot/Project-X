@@ -33,6 +33,7 @@ import {
   getAthleteProfile,
   getHealthMetrics,
   getMealsForDay,
+  getOffeneNachrichten,
   getMemoryEntries,
   getRaces,
   getLatestGarminSnapshot,
@@ -223,6 +224,9 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   // Wetter und Kalender fehlten nur hier. Beide Zusatzabrufe sind entbehrlich
   // und duerfen einzeln scheitern, ohne den Check zu kippen.
   const adherence = await getPlanAdherence(userId, activities).catch(() => undefined);
+  // Was heute Abend schon eingeplant ist — damit der Hinweis nicht neben
+  // einer Erinnerung steht, die ohnehin gleich rausgeht.
+  const geplant = state ? state.geplant : await getOffeneNachrichten(userId).catch(() => undefined);
   let weather: string | undefined;
   try {
     const { getWeather, weatherToText } = await import("./weather");
@@ -237,7 +241,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   } catch {
     /* entbehrlich */
   }
-  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, mahlzeitenFenster });
+  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, geplant, mahlzeitenFenster });
   const response = await strukturierterAufruf({
     userId,
     label: "ernaehrung",

@@ -22,7 +22,11 @@ const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
 // Die Standard-Zutaten, die JEDER proaktive Prosa-/Urteils-Pfad dem
 // Kontext mitgeben muss.
-const ZUTATEN = ["garmin", "adherence", "weather", "kalender", "mealsToday"];
+// "geplant" seit dem 10.09.2026: die schon eingeplanten Nachrichten kannte
+// nur das Werkzeug. Der Coach MUSSTE schedule_message rufen, um nachzusehen —
+// und genau dieser Nachsehen-Aufruf hat an dem Tag die Morgennachricht
+// gekostet (siehe tests/proaktivEntwurf.test.mjs).
+const ZUTATEN = ["garmin", "adherence", "weather", "kalender", "mealsToday", "geplant"];
 
 const PFADE = [
   ["lib/briefing.ts", "Morgengruss"],
