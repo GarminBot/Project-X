@@ -14,6 +14,7 @@
 
 import type { RohTermin } from "./normalize";
 import { anbieterFetch, tokenFetch } from "../anbieterFetch";
+import { tokenFehlerText } from "../oauthFehler";
 
 export class GoogleCalendarError extends Error {}
 
@@ -57,7 +58,9 @@ async function tokenAnfrage(body: Record<string, string>): Promise<TokenAntwort>
         "Google hat den Zugang abgelehnt — die Freigabe wurde entzogen oder ist abgelaufen. Bitte neu verbinden.",
       );
     }
-    throw new GoogleCalendarError(`Google-Anmeldung fehlgeschlagen (${res.status}).`);
+    // Alles Uebrige mit Googles eigener Kennung statt einer nackten Zahl —
+    // invalid_client (Secret falsch) sah bisher aus wie ein Serverfehler.
+    throw new GoogleCalendarError(tokenFehlerText("Google", res.status, text));
   }
   return JSON.parse(text) as TokenAntwort;
 }
