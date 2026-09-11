@@ -132,6 +132,16 @@ export default async function proxy(request: NextRequest) {
   return NextResponse.redirect(loginUrl);
 }
 
+// Was gar nicht erst durch den Proxy laeuft: statische Dateien aus public/.
+// Sie sind per Definition oeffentlich und lesen keine Athletendaten.
+//
+// Video gehoert dazu, und das war lange nicht so: eine .mp4 unter sniixx.com
+// antwortete mit 307 auf /login. Aufgefallen am 11.09.2026, als Apple die
+// TestFlight-Review mit Guideline 2.1 ablehnte — der offizielle Weg fuer eine
+// App, deren Umgebung sich schwer nachstellen laesst, ist laut App-Review-Seite
+// ein Demo-Video, und Apple verlangt dafuer ausdruecklich einen DIREKTEN Link
+// auf eine Videodatei (kein Drive, kein YouTube). Ohne diese Endungen waere
+// genau dieser Link eine Anmeldeseite gewesen.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|mov|webm)$).*)"],
 };
