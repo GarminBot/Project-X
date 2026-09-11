@@ -127,7 +127,8 @@ export const SPORTS: { id: Sport; label: string; evidenceNote?: string }[] = [
   {
     id: "mx",
     label: "Motocross",
-    evidenceNote: "Sportartspezifische Evidenz am dünnsten — eher Erfahrungswerte als Studienlage.",
+    evidenceNote:
+      "Das Belastungsprofil ist MX-spezifisch peer-reviewed belegt (16.4.5: durchgehend hohe Herzfrequenz, Griffkraftverlust nach der Moto). Die Trainingssteuerung darauf — Drills, Belastungsrechnung, Wochenstruktur — bleibt dokumentierte Praxis, nicht streng belegt.",
   },
   { id: "ski", label: "Skifahren (Langlauf)" },
 ];
