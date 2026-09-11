@@ -64,6 +64,9 @@ import { stilFuer, stilSuffix, satzzahlFuer } from "./coachStil";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
 import { mitSpur, spurAbschluss } from "./llm/kontext";
 import { FORMAT_KURZ } from "./textFormat";
+import { MX_GUARDRAILS, erkenneMuster, pulsDrift, rundenKennzahlen, werteGripAus } from "./mxMessung";
+import { istMxEinheit } from "./mx";
+import type { MxMessung } from "@/db/schema";
 
 type HealthMetric = InferSelectModel<typeof healthMetrics>;
 
@@ -821,7 +824,10 @@ export function mergeGroupForCoaching<T extends CoachableActivity>(activities: T
 // zusammen — vorher gingen nur Titel/Distanz/Dauer/Puls mit, sodass der Coach
 // weder Pace noch Tagesform noch den Soll-Ist-Vergleich zum Plan kannte und
 // entsprechend allgemein bleiben musste.
-function describeCompletedWorkout(
+// Exportiert als Test-Naht: der Faktenblock ist das, was der Athlet nach
+// dem Training zu lesen bekommt — er gehoert geprueft, ohne dafuer einen
+// Modellaufruf zu brauchen.
+export function describeCompletedWorkout(
   activity: {
     title: string;
     date: string;
@@ -835,6 +841,8 @@ function describeCompletedWorkout(
     calories?: number | null;
     stravaSegments?: StravaSegmentErgebnis[] | null;
     garminDetail?: GarminActivityDetail | null;
+    /** MX-Messwerte (R-55/R-56) — Griffkraft, RPE-Subscores, Baustein. */
+    mxMessung?: MxMessung | null;
   },
   sources: string[],
   healthDays: HealthMetric[],
@@ -882,6 +890,44 @@ function describeCompletedWorkout(
   // gehoert in die Bewertung, nicht nur in die Datenbank (siehe renderRunden).
   const runden = renderRunden(activity.garminDetail, activity.type);
   if (runden) lines.push(runden);
+
+  // ── MX: Runden-Kennzahlen, Griffkraft und Muster (R-56/R-57) ─────────────
+  //
+  // Nur fuer MX-Einheiten. Ein Laeufer bekommt stattdessen das Decoupling
+  // (R-19) aus lib/execution.ts — beide messen dasselbe Prinzip, aber auf
+  // verschiedenen Groessen, und beide nebeneinander waeren zwei Urteile
+  // ueber dieselbe Einheit.
+  if (istMxEinheit(activity.type, activity.title)) {
+    const k = rundenKennzahlen(activity.garminDetail?.runden);
+    if (k) lines.push(`- Runden-Kennzahlen (16.4.8): ${k.text}`);
+
+    const grip = werteGripAus(activity.mxMessung);
+    if (grip) lines.push(`- Griffkraft (16.4.6): ${grip.text}`);
+
+    const subscores = [
+      activity.mxMessung?.cardioRpe != null ? `Cardio ${activity.mxMessung.cardioRpe}/10` : null,
+      activity.mxMessung?.armRpe != null ? `Arme ${activity.mxMessung.armRpe}/10` : null,
+      activity.mxMessung?.mentalRpe != null ? `mental ${activity.mxMessung.mentalRpe}/10` : null,
+    ].filter(Boolean);
+    if (subscores.length > 0) {
+      lines.push(`- Eigene Teilbewertung: ${subscores.join(', ')} (getrennt vom Gesamt-RPE, nur Beschreibung)`);
+    }
+    if (activity.mxMessung?.baustein) {
+      lines.push(`- Gefahrener Baustein: ${activity.mxMessung.baustein} (16.4.7)`);
+    }
+
+    // Das Muster entsteht erst aus der Kombination — deshalb hier und nicht
+    // in drei getrennten Zeilen.
+    const muster = erkenneMuster({
+      lapDecayPct: k?.lapDecayPct ?? null,
+      gripDecayPct: grip ? Math.max(grip.decayLinks ?? 0, grip.decayRechts ?? 0) || null : null,
+      pulsDriftBpm: pulsDrift(activity.garminDetail?.runden),
+    });
+    if (muster.text) {
+      lines.push(`- Muster (16.4.8): ${muster.text}`);
+      lines.push(`- ${MX_GUARDRAILS}`);
+    }
+  }
 
   const dayHealth = healthDays.find((h) => h.date === activity.date);
   if (dayHealth) {

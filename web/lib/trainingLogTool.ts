@@ -27,8 +27,10 @@ import {
   korrigiereAktivitaet,
   setActivityStartedAt,
   updateActivityFeedback,
+  setActivityMxMessung,
 } from "./repo";
 import { startedAtAusUhrzeit, todayIsoZurich } from "./time";
+import { hatGrip, pruefeMxMessung, type MxEingabe } from "./mxEingabe";
 
 export type TrainingLogToolInput = {
   action: "add" | "rate" | "update" | "delete";
@@ -44,6 +46,8 @@ export type TrainingLogToolInput = {
   feeling?: string;
   activityId?: string;
   clearFeedback?: boolean;
+  /** MX-Messwerte dieser Einheit (R-55/R-56): Griffkraft, RPE-Subscores, Baustein. */
+  mx?: MxEingabe;
 };
 
 // Eine manuell erfasste Einheit wirkt auf allen vier Flächen: Dashboard,
@@ -83,6 +87,25 @@ export const TRAINING_LOG_TOOL: Anthropic.Tool = {
       rpe: { type: "integer", description: "Belastungsempfinden 1-10." },
       feeling: { type: "string", description: "In seinen Worten." },
       activityId: { type: "string", description: "Bei rate/update/delete: id aus der Aktivitaetsliste." },
+      mx: {
+        type: "object",
+        description:
+          "NUR bei Motocross: Messwerte, die keine Uhr liefert (16.4.6/16.4.8). Griffkraft in kg je Hand vor der ersten Moto (pre), 30-60s danach (post) und nach zehn Minuten (plus10) — daraus rechne ich Kraftverlust und Erholung. Dazu optionale RPE-Subscores und welcher Baustein gefahren wurde. Trag ein, was er nennt; es muss nicht vollstaendig sein.",
+        properties: {
+          gripLinksPre: { type: "number" },
+          gripLinksPost: { type: "number" },
+          gripLinksPlus10: { type: "number" },
+          gripRechtsPre: { type: "number" },
+          gripRechtsPost: { type: "number" },
+          gripRechtsPlus10: { type: "number" },
+          armPumpRpe: { type: "integer", description: "Arm-Pump 0-10." },
+          cardioRpe: { type: "integer", description: "Wie sehr ging die Luft aus, 0-10." },
+          armRpe: { type: "integer", description: "Wie sehr waren die Arme dicht, 0-10." },
+          mentalRpe: { type: "integer", description: "Wie fordernd war es im Kopf, 0-10." },
+          baustein: { type: "string", description: "MX01 bis MX12 aus der Trainingsbibliothek (16.4.7)." },
+        },
+        additionalProperties: false,
+      },
       clearFeedback: { type: "boolean", description: "Bei rate: RPE und Empfinden wieder leeren." },
     },
     required: ["action"],
@@ -189,15 +212,37 @@ export async function executeTrainingLogTool(userId: string, input: TrainingLogT
     // undefined heisst "nicht anfassen", null heisst "löschen" — deshalb hier
     // NICHT `?? null` schreiben: sonst würde ein nachgereichtes Empfinden ein
     // vorhandenes RPE mitlöschen.
-    const patch = input.clearFeedback ? { rpe: null, feeling: null } : { rpe: input.rpe, feeling: input.feeling };
-    if (!input.clearFeedback && input.rpe == null && input.feeling == null) {
-      return "Ohne RPE oder Empfinden gibt es nichts festzuhalten.";
+    // MX-Messwerte (R-55/R-56) — geprueft, bevor irgendetwas geschrieben wird.
+    // Eine Absage zu einem Wert darf die uebrigen nicht still mitspeichern.
+    let mxMessung = null;
+    if (input.mx) {
+      const pruefung = pruefeMxMessung(input.mx);
+      if (!pruefung.ok) return pruefung.fehler;
+      mxMessung = pruefung.messung;
     }
-    const ok = await updateActivityFeedback(userId, id, patch);
+
+    const patch = input.clearFeedback ? { rpe: null, feeling: null } : { rpe: input.rpe, feeling: input.feeling };
+    if (!input.clearFeedback && input.rpe == null && input.feeling == null && !mxMessung) {
+      return "Ohne RPE, Empfinden oder MX-Messwerte gibt es nichts festzuhalten.";
+    }
+    const ok =
+      input.clearFeedback || input.rpe != null || input.feeling != null
+        ? await updateActivityFeedback(userId, id, patch)
+        : true;
     if (!ok) return "Keine Aktivität mit dieser id gefunden — nichts geändert.";
+    if (mxMessung) {
+      const okMx = await setActivityMxMessung(userId, id, mxMessung);
+      if (!okMx) return "Keine Aktivität mit dieser id gefunden — nichts geändert.";
+    }
     revalidateAll();
     if (input.clearFeedback) return "Belastungsempfinden wieder entfernt.";
-    return `Belastungsempfinden festgehalten${input.rpe != null ? ` (RPE ${input.rpe}/10)` : ""}.`;
+    const teile = [];
+    if (input.rpe != null) teile.push(`RPE ${input.rpe}/10`);
+    if (hatGrip(mxMessung)) teile.push("Griffkraft");
+    if (mxMessung?.baustein) teile.push(`Baustein ${mxMessung.baustein}`);
+    return teile.length > 0
+      ? `Festgehalten: ${teile.join(", ")}.`
+      : "Belastungsempfinden festgehalten.";
   }
 
   // add

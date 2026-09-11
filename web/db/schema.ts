@@ -1289,6 +1289,14 @@ export const activities = pgTable(
     // holen und ablegen statt bei jeder Frage neu. Zwei Spalten aus demselben
     // Grund wie oben — "noch nie versucht" und "versucht, nichts bekommen"
     // sind verschiedene Zustaende.
+    /**
+     * MX-spezifische Messwerte dieser Einheit (R-55/R-56, 16.4.6/16.4.8):
+     * Griffkraft je Hand, RPE-Subscores, gefahrener Baustein.
+     *
+     * Kommt vom Athleten ueber log_training, nie von einem Geraet — deshalb
+     * eine eigene Spalte statt garmin_detail. Typ: MxMessung.
+     */
+    mxMessung: jsonb("mx_messung").$type<MxMessung>(),
     stravaSegments: jsonb("strava_segments").$type<StravaSegmentErgebnis[]>(),
     stravaSegmentsAt: timestamp("strava_segments_at", { withTimezone: true }),
     /**
@@ -1717,6 +1725,54 @@ export const healthMetrics = pgTable(
  * Selbstauskuenfte bilden Trainingsveraenderungen teils konsistenter ab als
  * gaengige objektive Marker.
  */
+/**
+ * Was an einer MX-Einheit ueber die Standardfelder hinaus erfasst wird
+ * (R-55 / R-56, Abschnitte 16.4.6 und 16.4.8).
+ *
+ * WARUM FLACH UND NICHT VERSCHACHTELT
+ * Die Werte fallen ueber den Tag verteilt an: Griffkraft vor der ersten Moto,
+ * danach der Wert nach zehn Minuten, am Abend vielleicht der Mental-RPE.
+ * Gespeichert wird deshalb MERGEND — und Postgres' jsonb-Konkatenation (||)
+ * merged nur die OBERSTE Ebene. Eine Form wie grip.links.pre haette beim
+ * Nachreichen von grip.links.plus10 den ganzen grip-Teilbaum ersetzt, also
+ * die Messung von vor der Moto geloescht. Genau das hat der Test gefangen,
+ * bevor es ausgeliefert wurde.
+ *
+ * WARUM EINE EIGENE SPALTE UND NICHT garmin_detail
+ * Dort liegt, was das GERAET liefert. Griffkraft und die RPE-Subscores kommen
+ * vom Athleten und seinem Coach — sie in dasselbe Feld zu legen hiesse, zwei
+ * Herkuenfte zu vermischen, und der naechste Sync koennte sie ueberschreiben.
+ *
+ * WARUM JSONB
+ * Fast jeder Athlet wird hier nie etwas haben: es braucht ein
+ * Hand-Dynamometer. Elf Spalten, die bei allen ausser einem leer sind, sind
+ * die Tabelle, die niemand pflegt — dieselbe Begruendung wie bei tages_detail.
+ */
+export type MxMessung = {
+  /** Griffkraft in kg, je Hand und Zeitpunkt (16.4.6). */
+  gripLinksPre?: number;
+  gripLinksPost?: number;
+  gripLinksPlus10?: number;
+  gripRechtsPre?: number;
+  gripRechtsPost?: number;
+  gripRechtsPlus10?: number;
+  /** Arm-Pump 0-10, optionale Ergaenzung aus 16.4.6. */
+  armPumpRpe?: number;
+  /**
+   * RPE-Subscores nach 16.4.8 — bewusst GETRENNT von activities.rpe.
+   *
+   * Das Dokument nennt sie "eine eigene Erweiterung, klar getrennt von der
+   * validierten sRPE-Methode (R-49)". Die Trainingslast rechnet weiterhin
+   * ausschliesslich mit activities.rpe; diese Werte sind Beschreibung, nicht
+   * Steuergroesse.
+   */
+  cardioRpe?: number;
+  armRpe?: number;
+  mentalRpe?: number;
+  /** Welcher Baustein gefahren wurde: MX01 bis MX12 (16.4.7). */
+  baustein?: string;
+};
+
 export type MorgenCheck = {
   /** Muedigkeit, 1 = ausgeruht bis 5 = erschoepft. */
   muedigkeit?: number;

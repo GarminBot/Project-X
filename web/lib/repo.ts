@@ -32,7 +32,7 @@ import {
   watchZiele,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
-import type { MorgenCheck } from "@/db/schema";
+import type { MorgenCheck, MxMessung } from "@/db/schema";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
 import type { AboZustand } from "./abo";
@@ -792,6 +792,12 @@ const KONTEXT_SPALTEN = {
   calories: activitiesTable.calories,
   createdAt: activitiesTable.createdAt,
   garminDetail: GARMIN_SKALAR,
+  // MX-Messwerte (R-55/R-56). Anders als garmin_detail NICHT beschnitten:
+  // die Spalte ist bei jedem Athleten ohne Hand-Dynamometer null und kostet
+  // dann nichts. Waere sie hier nicht dabei, saehe die Muster-Erkennung
+  // ausserhalb der neuesten DETAIL_ZEILEN gar keine Griffkraft — und ein
+  // fehlendes Feld ist von 'nicht gemessen' nicht zu unterscheiden.
+  mxMessung: activitiesTable.mxMessung,
 };
 
 type AktivitaetVoll = InferSelectModel<typeof activitiesTable>;
@@ -2280,6 +2286,30 @@ export async function updateActivityFeedback(
   const result = await db
     .update(activitiesTable)
     .set(set)
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, id)))
+    .returning({ id: activitiesTable.id });
+  return result.length > 0;
+}
+
+/**
+ * MX-Messwerte einer Einheit setzen (R-55/R-56, 16.4.6/16.4.8).
+ *
+ * MERGT statt zu ersetzen, aus demselben Grund wie beim Morgen-Check: die
+ * Werte fallen ueber den Tag verteilt an — Griffkraft vor der ersten Moto,
+ * danach der Wert nach zehn Minuten, am Abend vielleicht der Mental-RPE. Ein
+ * Ersetzen wuerde den frueheren Teil loeschen, und der Athlet haette keine
+ * Chance, das zu bemerken.
+ */
+export async function setActivityMxMessung(
+  userId: string,
+  id: string,
+  messung: MxMessung,
+): Promise<boolean> {
+  const result = await db
+    .update(activitiesTable)
+    .set({
+      mxMessung: sql`coalesce(${activitiesTable.mxMessung}, '{}'::jsonb) || ${JSON.stringify(messung)}::jsonb`,
+    })
     .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, id)))
     .returning({ id: activitiesTable.id });
   return result.length > 0;
