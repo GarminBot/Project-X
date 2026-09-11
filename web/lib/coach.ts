@@ -111,6 +111,9 @@ import { istAthletin, leseGeschlecht } from "./geschlecht";
 import { EVIDENZ_HINWEIS } from "./regelEvidenz";
 import { istItem } from "./morgenCheck";
 import { CARDIO_VORLAST_TAGE, mxSessionHinweis } from "./mxBibliothek";
+import { limiterProfil } from "./mxLimiter";
+import { rundenKennzahlen, werteGripAus } from "./mxMessung";
+import { istKraftEinheit } from "./garminActivityDetail";
 
 /**
  * Erst das guenstige Modell, bei unbrauchbarem Ergebnis automatisch das zweite.
@@ -2694,6 +2697,67 @@ export function buildAthleteContext(params: {
   // Leer bei einer Sportart — der Block kostet dann nichts. Die Befunde
   // beziehen sich auf die naechsten sieben Tage: eine Regel ueber "eine
   // fuehrende Disziplin pro ZYKLUS-WOCHE" laesst sich nur wochenweise pruefen.
+  // R-58 / 16.4.9: das Limiter-Profil ueber sechs Dimensionen.
+  //
+  // NUR IN DER TESTWOCHE. 16.4.9 Punkt 2 sagt ausdruecklich 'einmal pro
+  // Zyklus, an Test-/Deload-Wochen gekoppelt (3.2)' — ein Trend ueber
+  // Wochen aendert sich nicht von Dienstag auf Mittwoch, und taeglich
+  // waere es Rauschen im Kontext.
+  //
+  // Die Reihen kommen aus dem, was ohnehin vorliegt. Wo nichts vorliegt,
+  // bleibt die Saeule ausdruecklich unbeurteilt statt schwach.
+  const mxLimiter = (() => {
+    if (profile.sport !== "mx") return "";
+    if (!zyklusLage(profile.memberSince, today, profile.level).testwoche) return "";
+
+    const mxEinheiten = einheiten
+      .filter((a) => istMxEinheit(a.type, a.title))
+      .slice(0, 12)
+      .reverse(); // aelteste zuerst, damit der Trend in die richtige Richtung zeigt
+
+    const kennzahlen = mxEinheiten.map((a) => rundenKennzahlen(a.garminDetail?.runden));
+    const griffe = mxEinheiten.map((a) => werteGripAus(a.mxMessung));
+
+    const profil = limiterProfil({
+      // Readiness: Schlaf als bestverfuegbarer Stellvertreter der Tagesform.
+      readiness: healthDays
+        .slice(0, 28)
+        .reverse()
+        .map((h) => h.sleepHours)
+        .filter((v): v is number => typeof v === "number"),
+      // Cardio: die Oekonomie der Support-Einheiten (5.7).
+      cardio: einheiten
+        .filter((a) => !istMxEinheit(a.type, a.title) && a.avgHr && a.distanceKm > 0 && a.durationMin > 0)
+        .slice(0, 12)
+        .reverse()
+        .map((a) => a.distanceKm / a.durationMin / a.avgHr!),
+      // Kraft: Athletikeinheiten je Woche (8). Selbst gezaehlt statt ueber
+      // wochenSummen — die kennt nur Minuten und Einheiten insgesamt, und
+      // 'mehr Stunden' ist bei Athletik nicht 'mehr Kraft'.
+      kraft: Array.from({ length: 6 }, (_, w) => {
+        const bis = shiftIsoDate(today, -w * 7);
+        const von = shiftIsoDate(bis, -6);
+        return einheiten.filter(
+          (a) => a.date >= von && a.date <= bis && istKraftEinheit(a.type),
+        ).length;
+      }).reverse(),
+      // MX-Muskulatur: Griffkraft-Erholung nach zehn Minuten (16.4.6).
+      mxMuskulatur: griffe
+        .map((g) => g?.recoveryLinks ?? g?.recoveryRechts)
+        .filter((v): v is number => typeof v === "number"),
+      // MX-Leistung: Lap Decay (16.4.8) — niedriger ist besser.
+      mxLeistung: kennzahlen
+        .map((k) => k?.lapDecayPct)
+        .filter((v): v is number => typeof v === "number"),
+      // MX-Kontrolle: Streuung der Rundenzeiten — niedriger ist besser.
+      mxKontrolle: kennzahlen
+        .map((k) => k?.cvPct)
+        .filter((v): v is number => typeof v === "number"),
+    });
+
+    return "## MX-Limiter-Profil (16.4.9, Testwoche)" + "\n" + profil.text;
+  })();
+
   // R-54 / 16.4.7: die eine datenabhaengige Auswahl-Regel der MX-Bibliothek.
   //
   // Der Katalog selbst steht im Framework-Block (mxBibliothekBlock); hier
@@ -3066,7 +3130,7 @@ ${renderReds(reds)}${(() => {
 })()}
 ## Gate fuer die naechsten Einheiten (Abschnitt 15.1/15.3)
 ${gateUebersicht}
-${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}${mxHinweis ? `\n${mxHinweis}\n` : ""}
+${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}${mxHinweis ? `\n${mxHinweis}\n` : ""}${mxLimiter ? `\n${mxLimiter}\n` : ""}
 ${flaschenhals ? `## Flaschenhals (Abschnitt 6.4)\n${flaschenhals}\n` : ""}${eisen.text ? `${eisen.text}\n` : ""}
 ## Soll-Ist der letzten Tage
 ${
