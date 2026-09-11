@@ -1,0 +1,123 @@
+// Waechter ueber das Regel-Register des Hauptdokuments (Abschnitt 0).
+//
+// WARUM DIESE DATEI EXISTIERT
+// Das Register ist laut Auftragskopf des Dokuments die "primaere
+// Implementierungs-Referenz": jede Regel R-xx muss im System abgebildet sein.
+// Fuer die RF-Regeln des Athletinnen-Dokuments gibt es diese Pruefung seit
+// jeher (tests/athletinnenDokument.test.mjs), fuer die Hauptregeln fehlte sie.
+// Das ist genau die Luecke, durch die eine Regel bei einem Import lautlos
+// verschwinden kann: splitSections wirft keinen Fehler, und ein fehlender
+// Tabelleneintrag sieht aus wie ein Absatz weniger.
+//
+// KEINE FESTE ZAHL
+// Geprueft wird LUECKENLOSIGKEIT ab R-01, nicht "es sind 59". Eine feste Zahl
+// veraltet beim naechsten Import lautlos und meldet dann das Falsche — dieselbe
+// Lehre wie beim Kaskaden-Waechter (CLAUDE.md, 07.09.2026).
+
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+
+import { frameworkSection, frameworkSections } from "../lib/frameworkDoc.ts";
+
+/** Alle Regel-IDs aus den Tabellenzeilen des Registers, in Dokumentreihenfolge. */
+function registerRegeln() {
+  const register = frameworkSection(0)?.inhalt ?? "";
+  return zeilenVon(register)
+    .filter((z) => z.startsWith("| R-"))
+    .map((z) => z.slice(2, 6));
+}
+
+/** Zeilen eines Abschnitts, getrimmt — ohne Regex, siehe Kopf von tabellenZeile(). */
+function zeilenVon(text) {
+  return text.split("\n").map((z) => z.trim());
+}
+
+/**
+ * Traegt der Abschnitt eine Tabellenzeile, die mit dieser Kennung beginnt?
+ *
+ * Bewusst Zeichenketten-Vergleich statt Regex: die Kuerzel stehen auch im
+ * Fliesstext ("Speed (MX07)", "Fokus: MX08/MX07"), ein blosses includes()
+ * blieb in der Gegenprobe gruen, obwohl die Bibliothekszeile entfernt war.
+ */
+function tabellenZeile(abschnitt, kennung) {
+  return zeilenVon(abschnitt).some((z) => z.startsWith("| " + kennung + " |"));
+}
+
+test("das Regel-Register ist lueckenlos ab R-01", () => {
+  const regeln = registerRegeln();
+  assert.ok(regeln.length >= 52, `nur ${regeln.length} Regeln gefunden — Register kaputt?`);
+
+  const nummern = new Set(regeln.map((r) => Number(r.slice(2))));
+  const hoechste = Math.max(...nummern);
+
+  const fehlend = [];
+  for (let i = 1; i <= hoechste; i++) {
+    if (!nummern.has(i)) fehlend.push("R-" + String(i).padStart(2, "0"));
+  }
+  assert.deepEqual(fehlend, [], `Luecke im Register bis R-${hoechste}`);
+
+  // Keine Regel doppelt: zwei Zeilen mit derselben ID waeren zwei Aussagen
+  // unter einer Nummer — genau die Drift, die bei den Abschnittsnummern
+  // schon einmal passiert ist (lib/mx.ts:4-8).
+  assert.equal(nummern.size, regeln.length, "eine Regel-ID steht mehrfach im Register");
+});
+
+test("jede im Code genannte Regel steht auch im Register", () => {
+  const bekannt = new Set(registerRegeln());
+
+  // Der Code nennt Regeln in Kommentaren, Prompt-Texten und Befund-Feldern.
+  // Eine Nummer, die es im Register nicht gibt, ist entweder ein Tippfehler
+  // oder ein Rest aus einer frueheren Fassung — beides soll auffallen.
+  const genannt = new Map();
+
+  function lauf(ordner) {
+    for (const eintrag of readdirSync(ordner, { withFileTypes: true })) {
+      const pfad = join(ordner, eintrag.name);
+      if (eintrag.isDirectory()) { lauf(pfad); continue; }
+      if (!eintrag.name.endsWith(".ts")) continue;
+      const text = readFileSync(pfad, "utf8");
+      for (const m of text.matchAll(/\bR-(\d\d)\b/g)) {
+        const id = "R-" + m[1];
+        if (!genannt.has(id)) genannt.set(id, eintrag.name);
+      }
+    }
+  }
+  lauf(join(import.meta.dirname, "..", "lib"));
+
+  const unbekannt = [...genannt].filter(([id]) => !bekannt.has(id));
+  assert.deepEqual(
+    unbekannt.map(([id, datei]) => `${id} (${datei})`),
+    [],
+    "Regel im Code, aber nicht im Register",
+  );
+});
+
+test("die neuen MX-Abschnitte 16.4.5 bis 16.4.9 stehen im Dokument", () => {
+  const sechzehn = frameworkSection(16)?.inhalt ?? "";
+  for (const nr of ["16.4.5", "16.4.6", "16.4.7", "16.4.8", "16.4.9"]) {
+    assert.ok(sechzehn.includes("### " + nr), `Abschnitt ${nr} fehlt`);
+  }
+  // Die Bibliothek traegt zwoelf Bausteine — sie ist die Grundlage von R-54.
+  for (let i = 1; i <= 12; i++) {
+    const id = "MX" + String(i).padStart(2, "0");
+    assert.ok(tabellenZeile(sechzehn, id), `${id} fehlt als Zeile in der Trainingsbibliothek`);
+  }
+});
+
+test("Abschnitt 5.8 traegt die subjektiven Kurzabfragen (R-59)", () => {
+  const fuenf = frameworkSection(5)?.inhalt ?? "";
+  assert.ok(fuenf.includes("### 5.8"), "5.8 fehlt");
+  for (const wort of ["Müdigkeit", "Muskelkater", "Motivation"]) {
+    assert.ok(fuenf.includes(wort), `${wort} fehlt in 5.8`);
+  }
+});
+
+test("die Struktur des Hauptdokuments bleibt vollstaendig", () => {
+  const s = frameworkSections();
+  const nummern = s.map((x) => x.nummer);
+  // Lueckenlos 0..18 — faengt den Export-Defekt, bei dem "## 6." verschwand
+  // (dreimal aufgetreten: Session 43, 47 und beim Import vom 11.09.2026).
+  assert.deepEqual(nummern, [...Array(19).keys()]);
+});

@@ -30,6 +30,12 @@
 | R-43 | Triathlon/Hyrox, nach KPI-Test (3.2) | Relativ schwächste Disziplin/Station identifizieren, HIT-Slot-Verteilung der nächsten Zyklus-Wochen limiter-gewichtet statt gleichmäßig zuteilen, starke Disziplinen auf Erhaltungsdosis (mind. 1×/Woche) halten | 4.1 |
 | R-47 | MX-Session soll heruntergestuft werden (bestätigter Downgrade-Bedarf, 5.4/5.5) | **Kein Downgrade auf "Z1/Z2 MX"** (physiologisch nicht sinnvoll, 16.4.1) – stattdessen: (1) **Intensitäts-/Qualitätsanteile** der Support-Sportart streichen (R-42) – nicht deren Z1/Z2-Grundlagenvolumen, das bleibt R-10/R-11-geschützt, (2) Anzahl/Dauer der Motos reduzieren, (3) MX-Tag komplett aussetzen. Nie eine künstlich "submaximale" MX-Einheit erzeugen, nie pauschal alle Zwischentage löschen | 16.4.1, 16.4.4 |
 | R-53 | MX-Athlet mit 2–3 MX-Einheiten/Woche, Wochengenerierung | Zwischentage standardmäßig mit Z1/Z2-Grundlage (Rad/Lauf) + Athletik gemäß Trainingsskelett (R-35) füllen – **keine automatischen Ruhetage**, obwohl die MX-Einheiten das HIT-Kontingent (R-41/R-51) planmäßig belegen. Reduktion der Zwischentage nur bei: Mehrsignal-Verschlechterung (5.2, mehrheitlich auffällig – nicht Einzelsignal), formalem Deload (R-02/R-05), NFOR (R-16) oder Krankheit/Verletzung (R-07). Stabile 2–3 MX-Einheiten/Woche sind chronisches Grundniveau, kein Load-Spike | 16.4.4 |
+| R-54 | MX-Session wird geplant (Ziel: Technik / Speed / Starts / Race Endurance / Schwäche) | Passenden Baustein aus der Trainingsbibliothek MX01–MX12 wählen (16.4.7); Race Motos (MX09) bleiben Kern, Drills sind Bausteine davor/dazwischen. Bei normaler Readiness + hoher Cardio-Vorlast der letzten 48–72h: Technik/Starts statt zusätzlichem Race Moto. **Sicherheitsregel:** nie Drills anweisen, die Brems-/Kupplungsfähigkeit oder Kontrolle einschränken | 16.4.7 |
+| R-55 | MX-Einheit mit verfügbarem Hand-Dynamometer | Grip PRE (2 Versuche/Hand) / POST 30–60s (1/Hand) / +10min erfassen, Grip Decay & Recovery rechts/links getrennt berechnen; **individuelle Normalreaktion** lernen, keine universelle Schwelle; wiederholt hoher Grip Decay + spätes Lap Decay → Fokus MX10 + lokale Haltearbeit | 16.4.6 |
+| R-56 | MX-Moto/Drill abgeschlossen | Best/Ø/Median/CV + Lap Decay (Ø letzte 5 vs. erste 5 Runden) berechnen – MX-Pendant zu R-19; Sturz-/Verkehrs-Runden markieren, nicht löschen; Handstoppungs-Zeiten mit Zeitstempel erfassen und der Garmin-Session zuordnen | 16.4.8 |
+| R-57 | MX-Bericht/Interpretation (5.12) | Muster-Tabelle A/B/C (16.4.8) anwenden, **immer als Hypothese** formuliert; nie Kausalität aus Korrelation, nie Overtraining-Urteil aus Einzelwert, nie Diagnose aus Readiness-Daten – individuelle Baselines vor Gruppengrenzwerten | 16.4.8 |
+| R-58 | MX als Hauptsportart (alle Level), einmal pro Zyklus (an Test-/Deload-Woche gekoppelt, 3.2) | Sechs-Säulen-Trend gegen individuelle Baseline auswerten (Readiness/Cardio/Kraft/MX-Muscular/MX-Performance/MX-Control), schwächste Säule identifizieren → Trainingsfokus des nächsten Blocks über Bibliothek-Mapping (16.4.9) setzen, Schwäche im Bericht **benannt + begründet** (Hypothesen-Sprache R-57); starke Säulen auf Erhaltungsdosis, nie streichen | 16.4.9 |
+| R-59 | Morgenbericht wird erstellt (alle Athleten) | Vier subjektive Kurz-Items abfragen (Müdigkeit/Muskelkater/Stress/Motivation, je 1–5): Stress speist 15.3, Rest fließt als Zusatzsignal in die Mehrsignal-Logik 5.2 – kein neuer Gate-Mechanismus. Optional CMJ (3 Sprünge, Mittelwert vs. Baseline) v. a. bei MX/Kraft-/Sprungsport, opt-in | 5.8 |
 | R-48 | MX-Trainingstag wird geplant | Standardmäßig als Moto-Serie (3–4× 15–30min mit Pausen), nicht als einzelner Zeitblock | 16.4.2 |
 | R-49 | MX-Belastung wird berechnet (Training oder Rennen) | RPE × Dauer (Session-RPE-Methode, analog R-20 Krafttraining) statt Zonen-TSS; Rennen erhält Multiplikator +20–30 % ggü. Training. hrTSS nur als Zusatzsignal, nie führend (Anknüpfung 9.3). Fließt in Injury-Risk-Flag (5.4) statt reiner Streckenzeit | 16.4.3 |
 | R-02 | Nach 2 Zyklen (Elite) | Test-/Deload-Woche einplanen, Volumen −30–35 %, differenziert nach muskuloskelettaler Last (Rad/Schwimmen schwächer kürzen als Laufen), gefolgt vom Laktat-Stufentest (3.2) | 1, 15.4, 3.2 |
@@ -476,6 +482,8 @@ Garmins "Training Readiness" ist der einzige mir bekannte **echte Composite-Algo
 - **Auslöser:** Sobald die Nacht-Daten (HRV, RHR, Schlafdauer/-qualität) vom verbundenen Gerät synchronisiert sind, wird der Morgenbericht **automatisch generiert und proaktiv zugestellt** (Push-Nachricht) – nicht erst, wenn der Nutzer die App öffnet.
 - **Warum das wichtig ist:** Athleten, die aufgrund von Hitze bewusst früh morgens trainieren, brauchen die Tagesempfehlung (Push heute vs. zurücknehmen, aus 5.2/5.5) **vor** dem geplanten Trainingsfenster, nicht Stunden später.
 - **Inhalt (Rohdaten-Transparenz-Regel – bisher nur als Auslöser, nicht als garantierter Berichtsinhalt spezifiziert):** Der Morgenbericht zeigt **immer, wenn verfügbar**, die tatsächlichen Rohwerte, nicht nur die daraus abgeleitete Einschätzung: HRV-Wert (+ Abweichung von Baseline), Ruhepuls (+ Abweichung von Baseline), Schlafdauer in Stunden, Schlafqualitäts-Score (falls vom Gerät geliefert). Erst danach die Einschätzung: Kurzstatus (Ampel-Logik: grün/gelb/rot analog Training-Status-Wortlaut aus 5.6), ggf. Downgrade-Hinweis für die heutige Einheit, TSB-Trend (5.1) statt Absolutwert. **Prinzip: Der Athlet sieht immer, worauf sich die Einschätzung des Coaches stützt – nicht nur das Ergebnis.**
+- **Subjektive Kurzabfragen (Morning-Readiness-Set, neu):** Zusätzlich zu den automatischen Werten fragt der Morgenbericht vier subjektive Kurz-Items ab (je 1–5, je ~5 Sekunden): **Müdigkeit, Muskelkater, Stress, Motivation**. Begründung: Subjektive Selbstauskünfte bilden Trainingsveränderungen teils konsistenter ab als gängige objektive Marker (Saw et al. 2016, BJSM – systematisches Review). Stress speist den bestehenden Stress-Score (15.3), die übrigen Items fließen als Zusatzsignale in die Mehrsignal-Logik (5.2) ein – kein neuer eigener Gate-Mechanismus, derselbe Hebel. Bei Athletinnen ergänzt um den Zyklus-Symptom-Score (RF-02, Athletinnen-Framework).
+- **Optional CMJ (v. a. MX-/Kraft-/Sprungsportarten):** 3 standardisierte Countermovement Jumps, gleicher Messaufbau, möglichst gleiche Tageszeit – **Mittelwert** gegen persönliche Baseline (Mittelwert ist sensitiver als der Bestsprung: Claudino et al. 2017, Meta-Analyse, 151 Artikel). Keine universelle "X % = müde"-Grenze ohne eigene Validierung. Opt-in, kein Pflichtbaustein.
 - **Geräteunabhängig:** Funktioniert identisch, unabhängig davon, ob die Daten von Garmin, Polar, Apple Watch, Whoop oder Oura stammen – Voraussetzung ist nur, dass HRV/RHR/Schlaf synchronisiert sind (Sprachregel siehe oben: nie gerätespezifisch formulieren).
 
 ### 5.9 Ernährungs-Baustein im Morgenbericht (bisher fehlend – wird hier ergänzt)
@@ -1156,6 +1164,88 @@ Eine "submaximale MX-Einheit nur mit Linienführung, kein forcierter Antritt" is
 
 **Klarstellung zur chronischen Last:** Ein Athlet, der **stabil** 2–3 MX-Einheiten/Woche fährt, baut ein entsprechendes chronisches Load-Niveau (CTL) auf – die hohe absolute Wochenlast ist dann sein Normalzustand, kein Spike. Load-Ratio-Flags (5.4) reagieren auf **Veränderungen** gegenüber der eigenen Historie (z. B. Rennwochenende mit +20–30 %-Multiplikator, R-49), nicht auf das stabile Grundniveau. Nach einem Rennwochenende ist die korrekte Reaktion ein geplanter lockerer Folgetag (Z1/Z2 oder Ruhe) und ggf. gebremste Progression der Folgewoche – nicht die Löschung der gesamten übrigen Wochenstruktur.
 
+### 16.4.5 Evidenz-Aufwertung: MX-Belastungsprofil ist peer-reviewed belegt
+
+Die bisher als "Best Practice mit dünner Evidenzlage" markierten Kernaussagen (16.4.1: MX kennt kein Z1/Z2; 9.3: HF-Verzerrung) sind MX-spezifisch peer-reviewed belegt:
+
+| Studie | Kernbefund | Stützt bei uns |
+|---|---|---|
+| Konttinen et al. 2007 (J Sports Sci) | 15min MX: Ø HF 95 % HFmax, Ø VO₂ 71 % VO₂max, Laktat 5,0 mmol/l, Griffkraft −16 % | 16.4.1 (durchgehend hohe interne Last), 9.3 (HF ≠ aerobe Last allein) |
+| Ascensão et al. 2008 (JSMPF) | Simulierte 30min-Heat: 87 % der Zeit >90 % HFmax; Handgrip/Upper-Limb-Wingate danach verschlechtert | 16.4.1, 16.4.6 (Grip als Marker) |
+| Konttinen et al. 2008 (JSCR) | HF 97–98 % HFmax; Autoren empfehlen Ausdauer **plus** Kraft/Power | 16.4 (Rad-Grundlage + Athletik als Support), 8 |
+| Simões et al. 2016 (Asian J Sports Med) | Amateure, 20min MX: Griffkraft beidseits 10min danach signifikant tiefer, Laktat 6,5 ± 2,7 mmol/l | 16.4.6 (Grip-Protokoll auch für Amateure relevant) |
+| Gobbi et al. 2005 (BJSM) | Top-MX-Fahrer mit höherer aerober Leistung + Griffkraft als Enduro/Rally | 16.4 (aerobe Grundlage ist leistungsrelevant) |
+
+**Wichtige Interpretations-Leitplanke (aus derselben Literatur):** Hohe HF im MX zeigt *Belastung*, nicht automatisch deren *Ursache* (körperliche Arbeit vs. psychophysiologische Aktivierung) – die Engine beschreibt Muster und kennzeichnet Ursachen als Hypothese (konsistent 5.7.2/10.3.2).
+
+### 16.4.6 Grip-Monitoring: lokale Unterarm-Ermüdung messbar machen (neu)
+
+**Warum:** Griffkraftverlust ist der am besten MX-spezifisch belegte lokale Ermüdungsmarker (16.4.5) – "Arm Pump" wird damit von einem Gefühl zu einer Zahl. Benötigt nur ein Hand-Dynamometer (immer dasselbe Gerät, gleiche Arm-/Körperposition – Protokollstandardisierung ist messentscheidend).
+
+| Zeitpunkt | Messung | Kennzahl |
+|---|---|---|
+| PRE (vor erster Moto) | 2 Maximalversuche pro Hand | Baseline des Tages |
+| POST (30–60s nach Moto) | 1 Versuch pro Hand | **Grip Decay** = (PRE − POST) / PRE × 100, rechts/links getrennt |
+| POST +10min | 1–2 Versuche pro Hand | **Grip Recovery** = (+10min / PRE) × 100 |
+
+**Regeln:** Keine universelle Schwelle ("−15 % = schlecht" ist nicht abgesichert) – die Engine lernt die **individuelle Normalreaktion** des Fahrers bei vergleichbaren Motos und flaggt Abweichungen davon. Optionale Ergänzungen: Arm-Pump-RPE (0–10) nach jeder Moto; CMJ (3 Sprünge, Mittelwert) als neuromuskulärer Zusatzmarker (Claudino et al. 2017: Mittelwert sensitiver als Bestwert). Status: Relevanz Evidenzgrad A, konkretes Protokoll D (Produktprotokoll, mit eigenen Daten validieren).
+
+### 16.4.7 On-Bike-Trainingsbibliothek MX01–MX12 (neu – schließt die Technik-Lücke)
+
+**Einordnung:** 16.4.2 definierte bisher nur die Moto-Serien-Struktur, aber keine Technik-Session-Typen. Die folgende Bibliothek kombiniert dokumentierte Elite-Coaching-Praxis (Evidenz C: u. a. Circle Drill/Dungey, Figure-8/Osborne, Constraint Laps/Canard, Bremsdrills/McGrath, Baker's Factory-Struktur) mit standardisierten Produktprotokollen (D). Sie ersetzt **nicht** die Moto-Serie – Race Motos (MX09) bleiben der Kern, Drills sind Bausteine davor/dazwischen.
+
+| ID | Workout | Kurzprotokoll | Primärziel | Messgrößen | Evidenz |
+|---|---|---|---|---|---|
+| MX01 | Circle Control | 3×3min je Richtung, sitzend/stehend | Körperposition, Balance, Gasgefühl | Technik-RPE, Fehler | C/D |
+| MX02 | Figure-8 Flow | 4×4min, Radius variieren | Richtungswechsel, Links/Rechts-Symmetrie | Zeit/Fehler links vs. rechts | C/D |
+| MX03 | Constraint Laps | je 2–3 Runden stehend / feet-up / no-clutch / no-brake* | Balance, Flow, Momentum | Lap Time, Fehler, RPE | C/D |
+| MX04 | Brake Control | 8–12 Brems-/Kurvenwiederholungen | Spätes, stabiles Bremsen | Sektorzeit, Entry/Exit | C/D |
+| MX05 | Corner Repeats | 8–12× gleiche Kurve/Sektion | Linie, Reproduzierbarkeit | Best, Ø, CV, Lernkurve | C/D |
+| MX06 | Starts | 8–12 Starts, 20–50m oder bis Kurve 1 | Reaktion, Launch, Traktion | Handzeit, Streuung | C/D |
+| MX07 | Qualifying Attack | 3× 1 Maximalrunde mit voller Erholung | Speed auf Kommando | Best Lap, Gap zur Trainingspace, HF, Mental-RPE | D |
+| MX08 | Chase / Pressure | 3–4× 3 Runden Leader/Chaser, Rollenwechsel | Race Craft unter Druck | Pace, Fehler, Mental-RPE | C/D |
+| MX09 | Race Moto | Start + Renndauer, 1–2 Motos (= 16.4.2) | Race Endurance | Lap Decay, HF, Grip, sRPE | A/C/D |
+| MX10 | Fatigue Technique | 3 Technik-Runden → Race Moto → gleiche 3 Runden | Technik unter Ermüdung | Fresh-vs-fatigued-Sektor, Fehler, Grip | D |
+| MX11 | Standing Endurance | 3×3–5 Runden stehend (sichere Abschnitte) | Beine/Core/Balance | Lap Decay, Legs/Arms-RPE | C/D |
+| MX12 | Weakness Repeats | 8–15× definierte Problemsektion | Gezielte Schwäche | Sektorzeit, Konsistenz | C/D |
+
+**\* Sicherheitsregel (verbindlich):** Constraint-Drills nur so, dass jederzeit sicher gebremst und kontrolliert werden kann. Die Engine weist **niemals** an, Brems- oder Kupplungshebel zu entfernen oder Drills zu fahren, die die Kontrolle über das Motorrad einschränken.
+
+**Session-Auswahl-Logik (einfach erfassbar):** Ziel der Einheit bestimmt den Baustein – Technik (MX01–MX05), Speed (MX07), Starts (MX06), Race Endurance (MX09), Schwäche (MX12), Technik-unter-Ermüdung (MX10). Bei normaler Readiness und hoher Cardio-Vorlast der letzten 48–72h: Technik/Starts statt zusätzlichem Race Moto. Beispiel-Sessionaufbau: Grip PRE → Warm-up 10–15min (keine Bestzeitjagd) → MX05 Corner Repeats → MX06 Starts → MX09 Race Moto → Grip POST + Arm-Pump + sRPE → Grip +10min.
+
+### 16.4.8 Runden-/Drill-Kennzahlen und Muster-Interpretation (neu)
+
+**Kennzahlen pro Moto/Drill (deterministischer Code):** Best / Ø / Median / Streuung (CV %) / **Lap Decay** = (Ø letzte 5 − Ø erste 5) / Ø erste 5 × 100. Lap Decay ist das MX-Pendant zum Decoupling (R-19). Sturz-, Verkehrs- und Streckenveränderungs-Runden werden **markiert, nicht stillschweigend gelöscht**. Datenquellen: Garmin Auto-Lap/manuelle Runden; für einzelne Kurven reicht Coach-Handstoppung mit Zeitstempel (Reaktionsfehler einkalkulieren – für Lerntrends ausreichend, für Zehntel-Vergleiche nicht). Optionale RPE-Subscores (Cardio-/Arm-/Mental-RPE) als eigene Erweiterung, klar getrennt von der validierten sRPE-Methode (R-49).
+
+**Muster-Interpretation (Claude zur Laufzeit, immer als Hypothese formuliert):**
+
+| Muster | Beobachtung | Zulässige Aussage |
+|---|---|---|
+| A – lokal/technisch | Lap Decay hoch + Grip Decay hoch + HF relativ stabil | "Lokale/technische Ermüdung ist als Begleitmuster auffällig – Ursache noch nicht bewiesen." Nächster Fokus: MX10 + lokale Haltearbeit |
+| B – kardiovaskulär | Lap Decay hoch + Grip wenig verändert + HF deutlich steigend | "Der Leistungsabfall tritt parallel zu steigender kardiovaskulärer Belastung auf." Fokus: aerobe Grundlage (16.4 Rad) |
+| C – Training-vs-Race-Gap | Race Pace deutlich unter Training + HF/Mental-RPE im Race höher | "Training-vs-Race-Muster mit höherer interner/mentaler Belastung – Ursache separat untersuchen." Fokus: MX08/MX07, keine psychologische Diagnose aus diesen Daten |
+
+**Guardrails (konsistent mit 5.7.2/9.3/10.3.2):** Nie Kausalität aus Korrelation ("Grip sank, deshalb Kurventechnik schlecht" ist ohne Zusatzdaten unzulässig), nie Overtraining-Urteil aus einem Einzelwert, nie Verletzungs-/Krankheitsdiagnose aus Readiness-Daten, individuelle Baselines vor Gruppengrenzwerten (Rebelo et al. 2026, Sports Medicine – multidimensionales Monitoring-Framework; Saw et al. 2016, BJSM – subjektive Marker bilden Trainingsveränderungen teils konsistenter ab als objektive).
+
+### 16.4.9 MX-Limiter-Profil: systematische Schwächen-Erkennung über sechs Dimensionen (neu)
+
+**Zweck:** Die Muster-Tabelle (16.4.8) erkennt akute Session-Muster – dieses Profil erkennt **chronische Schwächen** und fokussiert das Training darauf. Das ist die MX-Version der Limiter-Logik (R-43, bisher nur Triathlon/Hyrox). Gilt für **alle Athleten mit MX als Hauptsportart, auf jedem Level.**
+
+| Säule | Was sie beschreibt | Datenquellen (alle bereits im Framework definiert) |
+|---|---|---|
+| 1. Readiness | Tagesform/Erholung | HRV-/RHR-Trend, Schlaf, subjektive Kurzabfragen (5.2, 5.8) |
+| 2. Cardio | Aerobe/anaerobe Kapazität | EF/Decoupling der Rad-/Lauf-Support-Einheiten (5.7), Testresultate (3.2), HF-Verlauf in Motos |
+| 3. Strength/Power | Allgemeine Kraft, neuromuskuläre Leistung | Krafttraining-Logs (8), optional CMJ-Trend |
+| 4. MX Muscular | Lokale Halte-/Unterarmermüdung | Grip Decay/Recovery, Arm-Pump-RPE (16.4.6) |
+| 5. MX Performance | Objektive Fahrleistung | Lap Decay, Best/Ø/CV, Qualifying-Gap MX07 (16.4.8) |
+| 6. MX Control | Technische Qualität/Reproduzierbarkeit | Drill-CV, Fehlerzählung, Links/Rechts-Symmetrie (MX02/MX05) |
+
+**Engine-Logik (R-58):**
+1. Pro Säule wird ein **Trend gegen die individuelle Baseline** geführt (keine Gruppengrenzwerte, Rebelo 2026) – deterministischer Code.
+2. **Einmal pro Zyklus** (an Test-/Deload-Wochen gekoppelt, 3.2) identifiziert die Engine die relativ schwächste bzw. am stärksten negativ abweichende Säule.
+3. **Trainingsfokus des nächsten Blocks** richtet sich danach, über die bestehende Bibliothek: Säule 2 schwach → Rad-Grundlage-Anteil betonen (16.4) · Säule 3 → Athletikblock (8) priorisieren · Säule 4 → MX10 + lokale Haltearbeit · Säule 5 (Race-Gap) → MX07/MX09 · Säule 6 → MX01–MX05/MX12. Säule 1 chronisch schwach → keine Trainingslösung, sondern Erholungs-/Flaschenhals-Weg (6.4, 12).
+4. **Berichte:** Die identifizierte Schwäche wird im Wochen-/Post-Training-Bericht (5.12) **benannt und begründet** (welche Daten, welcher Trend) – immer in Hypothesen-Sprache (R-57), nie als Diagnose. Starke Säulen werden nicht vernachlässigt, sondern auf Erhaltungsdosis gehalten (gleiches Prinzip wie R-43).
+
 ---
 
 ## 17. Workout-Compiler: Von der Trainingswissenschaft zur Geräte-Datei
@@ -1209,6 +1299,28 @@ Der Beispiel-Workout "Rad Threshold" würde intern so kompiliert:
 ---
 
 ## 18. Quellenbasis
+
+**Motocross-spezifisch (peer-reviewed, stützt 16.4.1/16.4.5–16.4.8 und 9.3):**
+- Konttinen, N., Häkkinen, K., Kyröläinen, H. (2007). Cardiopulmonary loading in motocross riding. *J Sports Sci*, 25(9), 995–999. PMID 17497401
+- Konttinen, N. et al. (2008). Cardiorespiratory and neuromuscular responses to motocross riding. *J Strength Cond Res*, 22(1), 202–209. PMID 18296976
+- Ascensão, A. et al. (2008). Physiological, biochemical and functional changes induced by a simulated 30 min off-road competitive motocross heat. *J Sports Med Phys Fitness*, 48(3), 311–319. PMID 18974716
+- Gobbi, A. et al. (2005). Physiological characteristics of top level off-road motorcyclists. *Br J Sports Med*, 39(12), 927–931
+- Simões, V.R. et al. (2016). Neuromuscular and Blood Lactate Response After a Motocross Training Session in Amateur Riders. *Asian J Sports Med*, 7(2), e23805
+
+**Monitoring/Methodik (stützt 16.4.6/16.4.8, 5.2/5.3):**
+- Saw, A.E., Main, L.C., Gastin, P.B. (2016). Monitoring the athlete training response: subjective self-reported measures trump commonly used objective measures. *Br J Sports Med*, 50(5), 281–291
+- Claudino, J.G. et al. (2017). The countermovement jump to monitor neuromuscular status: A meta-analysis. *J Sci Med Sport*, 20(4), 397–402
+- Haddad, M. et al. (2017). Session-RPE Method for Training Load Monitoring: Validity, Ecological Usefulness, and Influencing Factors. *Front Neurosci*, 11, 612 (stützt R-49)
+- Rebelo, A. et al. (2026). Monitoring Training Effects in Athletes: A Multidimensional Framework for Decision-Making. *Sports Medicine*, 56(7), 1603–1624
+- Handgrip strength measurement protocols (2022). Systematic review and meta-regression, >3 Mio. Teilnehmer. *Clinical Nutrition*. PMID 36215867 (Protokollstandardisierung Grip-Messung)
+- Granero-Gallegos, A. et al. (2020) & Manresa-Rocamora, A. et al. (2021). Meta-Analysen zu HRV-geführtem Ausdauertraining – kleine bis moderate Vorteile, keine konsistent großen Performance-Vorteile: stützt Mehrsignal-Prinzip (5.2) statt HRV-Einzelentscheid
+
+**MX-Coaching-Praxis (Evidenzgrad C – dokumentierte Praxis, kein Wirksamkeitsnachweis; stützt 16.4.7):**
+- Motocross Action Magazine (2021). Ten Things About the Pro's Favorite Technique Drills (Circle Drill, Figure-8, Constraint Laps, Braking Drills)
+- Racer X (2013). Ryan Hughes Riding School (Technik, Starts, Turns, Whoops, Line Selection)
+- Cycle News (2022). A Weekend at the Baker's Factory (Warm-up, Starts, 2×20-min Mains, Gym)
+
+**Allgemeine Trainingswissenschaft:**
 
 - ACSM (American College of Sports Medicine) – Position Stand "Exercise and Fluid Replacement", Sawka et al. – Schweißraten-Richtwerte, Rehydrations-Empfehlung (450–675ml pro 0,5kg Gewichtsverlust)
 - EFSA (European Food Safety Authority) – 30–35 ml/kg als Tagesbasiswert für Flüssigkeitszufuhr
