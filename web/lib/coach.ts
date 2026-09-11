@@ -110,6 +110,7 @@ import { arztBlock } from "./dokumentWerte";
 import { istAthletin, leseGeschlecht } from "./geschlecht";
 import { EVIDENZ_HINWEIS } from "./regelEvidenz";
 import { istItem } from "./morgenCheck";
+import { CARDIO_VORLAST_TAGE, mxSessionHinweis } from "./mxBibliothek";
 
 /**
  * Erst das guenstige Modell, bei unbrauchbarem Ergebnis automatisch das zweite.
@@ -2693,6 +2694,34 @@ export function buildAthleteContext(params: {
   // Leer bei einer Sportart — der Block kostet dann nichts. Die Befunde
   // beziehen sich auf die naechsten sieben Tage: eine Regel ueber "eine
   // fuehrende Disziplin pro ZYKLUS-WOCHE" laesst sich nur wochenweise pruefen.
+  // R-54 / 16.4.7: die eine datenabhaengige Auswahl-Regel der MX-Bibliothek.
+  //
+  // Der Katalog selbst steht im Framework-Block (mxBibliothekBlock); hier
+  // entsteht nur die Entscheidung, die ohne Daten nicht zu treffen ist:
+  // "bei normaler Readiness und hoher Cardio-Vorlast der letzten 48-72h
+  // Technik/Starts statt eines ZUSAETZLICHEN Race Moto". Gemessen gegen die
+  // EIGENE Norm des Athleten, nicht gegen einen Gruppenwert — und nur als
+  // Hinweis, nicht als Sperre: die Motos selbst bleiben stehen, sonst waere
+  // es die Reduktion, die R-53 ausdruecklich verbietet.
+  const mxHinweis = (() => {
+    if (profile.sport !== "mx") return "";
+    const summe = (von: number, bis: number) => {
+      let s = 0;
+      for (let i = von; i < bis; i++) s += dailyLoadByDate.get(shiftIsoDate(today, -i)) ?? 0;
+      return s;
+    };
+    const letzte = summe(0, CARDIO_VORLAST_TAGE);
+    // Norm: dieselbe Fensterlaenge, die drei Wochen davor.
+    const vergleich = [1, 2, 3].map((w) => summe(w * 7, w * 7 + CARDIO_VORLAST_TAGE));
+    const norm = vergleich.reduce((a, b) => a + b, 0) / vergleich.length;
+    const text = mxSessionHinweis({
+      lastLetzteTage: letzte,
+      normLetzteTage: norm,
+      ueberlastung: overload.level,
+    });
+    return text ? "## MX-Sessionwahl heute" + "\n" + text : "";
+  })();
+
   const mehrsportBlock = (() => {
     const disziplinen = disziplinenVon(profile.sport, profile.secondarySports);
     const mehrsport = istMehrsport(profile.sport, profile.secondarySports);
@@ -3037,7 +3066,7 @@ ${renderReds(reds)}${(() => {
 })()}
 ## Gate fuer die naechsten Einheiten (Abschnitt 15.1/15.3)
 ${gateUebersicht}
-${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}
+${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}${mxHinweis ? `\n${mxHinweis}\n` : ""}
 ${flaschenhals ? `## Flaschenhals (Abschnitt 6.4)\n${flaschenhals}\n` : ""}${eisen.text ? `${eisen.text}\n` : ""}
 ## Soll-Ist der letzten Tage
 ${
