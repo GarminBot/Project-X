@@ -29,6 +29,16 @@ const AKTIONEN = "mt-2 flex flex-wrap items-center gap-x-3 gap-y-2";
 /** Letzter Eingang am ALTEN Endpunkt (Kurzbefehl) — nur als Rueckfall, wenn die App nichts geliefert hat. */
 export type AlterEingang = { wann: string; gespeichert?: number } | null;
 
+/**
+ * Drei Zustaende statt eines Schalters (11.09.2026).
+ *
+ * "einrichtung" ist der Zustand, den es vorher nicht gab und der den
+ * gemeldeten Fehler ausgemacht hat: ein Kopplungs-Token ist ausgestellt, aber
+ * die App hat sich nie gemeldet. Das ist NICHT verbunden — die Zeile bleibt
+ * unten bei den weiteren Geraeten (siehe lib/verbindungsLage.ts).
+ */
+export type AppleZustand = "neu" | "einrichtung" | "verbunden";
+
 function Stand({ syncApp, alterEingang }: { syncApp: SyncAppStand; alterEingang: AlterEingang }) {
   const lage = syncAppLage(syncApp);
   if (lage.ton === "gut") return <p className={`text-[13px] ${tonKlasse("gut")}`}>{lage.satz}</p>;
@@ -46,15 +56,16 @@ function Stand({ syncApp, alterEingang }: { syncApp: SyncAppStand; alterEingang:
 }
 
 export default function AppleHealthConnect({
-  connected,
+  zustand,
   syncApp = null,
   alterEingang = null,
 }: {
-  connected: boolean;
+  zustand: AppleZustand;
   /** Letzter Lauf der Sync-App, vom Server fertig gerechnet (lib/syncAppStand.ts). */
   syncApp?: SyncAppStand;
   alterEingang?: AlterEingang;
 }) {
+  const connected = zustand === "verbunden";
   const [result, formAction, pending] = useActionState(connectAppleHealthAction, null);
   const [kopiert, setKopiert] = useState(false);
 
@@ -80,8 +91,13 @@ export default function AppleHealthConnect({
   if (result) {
     return (
       <div className="min-w-0 space-y-3 text-[13.5px] leading-snug text-muted">
+        {/* KEIN "Verbunden" mehr an dieser Stelle: hier ist erst ein Schluessel
+            ausgestellt. Verbunden ist Apple Health, sobald die App das erste
+            Datenpaket schickt — bis dahin bleibt die Zeile unten stehen. */}
         <p className={`font-medium ${tonKlasse("gut")}`}>
-          {connected ? "Neu gekoppelt — die alte Kopplung gilt nicht mehr." : "Verbunden — jetzt die App koppeln."}
+          {zustand === "neu"
+            ? "Drei Schritte — danach läuft es von selbst."
+            : "Neuer Kopplungs-Code — der vorherige gilt nicht mehr."}
         </p>
         <ol className="list-decimal space-y-3 pl-5 marker:text-faint">
           <li>
@@ -136,9 +152,21 @@ export default function AppleHealthConnect({
   return (
     <div className="min-w-0">
       {connected && <Stand syncApp={syncApp} alterEingang={alterEingang} />}
-      <form action={formAction} className={connected ? "mt-2" : undefined}>
-        <button type="submit" disabled={pending} className={connected ? KNOPF_LEISE : KNOPF_VOLL}>
-          {pending ? "…" : connected ? "Neu koppeln" : "Verbinden"}
+      {zustand === "einrichtung" && (
+        // Der Kopplungs-Code laesst sich nicht noch einmal zeigen — gespeichert
+        // ist nur sein Hash, wie bei einem API-Schluessel. Wer die Seite
+        // zwischendurch neu geladen hat, braucht deshalb einen neuen. Das
+        // gehoert hingeschrieben, sonst sucht man den alten.
+        <p className="text-[13px] leading-snug text-muted">
+          Ein Kopplungs-Code ist ausgestellt, die App hat sich aber noch nie gemeldet. Der Code lässt sich aus
+          Sicherheitsgründen nicht erneut anzeigen — hol dir einen neuen, der alte wird dabei ungültig.
+        </p>
+      )}
+      <form action={formAction} className={zustand === "neu" ? undefined : "mt-2"}>
+        <button type="submit" disabled={pending} className={zustand === "neu" ? KNOPF_VOLL : KNOPF_LEISE}>
+          {/* "Einrichten" wie bei den anderen Wegen, die auf DIESER Seite
+              weitergehen — im Unterschied zu "Anmelden ↗", das wegspringt. */}
+          {pending ? "…" : zustand === "neu" ? "Einrichten" : zustand === "einrichtung" ? "Neuen Code anzeigen" : "Neu koppeln"}
         </button>
       </form>
     </div>

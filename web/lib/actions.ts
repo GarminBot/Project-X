@@ -665,7 +665,18 @@ export async function connectAppleHealthAction(
   const token = randomBytes(24).toString("base64url");
   const tokenHash = createHash("sha256").update(token).digest("hex");
   await upsertConnection(user.sub, "apple_health", { externalId: tokenHash });
-  revalidatePath("/verbindungen");
+  // KEIN revalidatePath (11.09.2026). Es hat die Seite neu aufgebaut, und
+  // dabei wanderte die Zeile von "weitere Geraete" zu "verbunden" — eine
+  // ANDERE Stelle im Baum, also baut React diese Komponente neu auf und der
+  // Zustand aus useActionState geht verloren. Ergebnis: der Kopplungs-Code,
+  // der eine Zeile weiter unten gerade erzeugt wurde, verschwand im selben
+  // Moment. Gespeichert ist nur sein Hash, er liess sich also nie wieder
+  // zeigen — der Athlet hatte einen Schluessel, den er nie gesehen hat.
+  //
+  // Ohne den Aufruf bleibt die Komponente stehen und zeigt QR-Code und
+  // Anleitung. Dass die Seite die neue Zeile noch nicht kennt, schadet nicht:
+  // sie gehoert in diesem Moment ohnehin nach unten (lib/verbindungsLage.ts),
+  // und beim naechsten Aufbau steht sie dort mit "Einrichtung laeuft".
 
   // Dieselbe Basis wie ueberall sonst (lib/appUrl.ts): APP_URL, sonst Vercels
   // eigene Adresse, sonst localhost — und immer eine gueltige absolute Adresse.
