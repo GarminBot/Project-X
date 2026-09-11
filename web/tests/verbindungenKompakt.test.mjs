@@ -58,8 +58,13 @@ test("verbundene Quellen sind Aufklapper, die Rueckmeldung eines Sprungs (fokus)
 
 test("nicht freigeschaltete und geplante Anbieter stehen in EINEM zugeklappten Block, nicht als Zeilen", () => {
   const s = lies("app/verbindungen/page.tsx");
-  assert.match(s, /const offene = sichtbareProvider\.filter\(\(p\) => !byProvider\.has\(p\.id\) && p\.envReady\)/);
-  assert.match(s, /const gesperrte = sichtbareProvider\.filter\(\(p\) => !byProvider\.has\(p\.id\) && !p\.envReady\)/);
+  // Die Zusage ist die TRENNUNG nach envReady, nicht ihre Schreibweise. Bis
+  // zum 11.09.2026 stand hier die woertliche Zeile mit `byProvider.has` —
+  // seit "oben steht nur, was wirklich verbunden ist" heisst die Pruefung
+  // `istAktiv` (lib/verbindungsLage.ts), und der Test fiel um, obwohl die
+  // Zusage unveraendert galt.
+  assert.match(s, /const offene = sichtbareProvider\.filter\(\(p\) => !istAktiv\(p\) && p\.envReady\)/);
+  assert.match(s, /const gesperrte = sichtbareProvider\.filter\(\(p\) => !istAktiv\(p\) && !p\.envReady\)/);
   assert.match(s, /Noch nicht verfügbar · \{gesperrte\.length \+ PLANNED_PROVIDERS\.length\}/);
   // Der Block ist ein details OHNE open — zugeklappt ist die Vorgabe.
   const block = s.slice(s.indexOf("NOCH NICHT VERFUEGBAR"), s.indexOf("Betriebsdiagnose"));
@@ -84,5 +89,11 @@ test("Apple Health: nur die Sync-App — Kurzbefehl und Export-App sind samt Lib
   // Die Seite gibt der Karte keine Ingest-Adresse mehr mit — die App kennt sie aus dem Kopplungslink.
   const seite = lies("app/verbindungen/page.tsx");
   assert.ok(!seite.includes("adresse={"), "die Seite reicht wieder eine Adresse an die Apple-Karte");
-  assert.match(seite, /<AppleHealthConnect connected syncApp=\{appStand\} alterEingang=\{alterEingang\(meta\)\} \/>/);
+  // Die Zusage: die Karte im verbundenen Zustand bekommt den Stand der
+  // Sync-App UND den alten Eingang — sonst koennte sie einen laufenden
+  // Kurzbefehl nicht von "nichts angekommen" unterscheiden. Geprueft wird
+  // das jetzt an den Props, nicht an der Schreibweise der Zeile: der
+  // Schalter `connected` ist am 11.09.2026 einem dritten Zustand gewichen
+  // ("einrichtung"), die Zusage blieb dieselbe.
+  assert.match(seite, /<AppleHealthConnect[^>]*zustand="verbunden"[^>]*syncApp=\{appStand\}[^>]*alterEingang=\{alterEingang\(meta\)\}/);
 });

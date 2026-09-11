@@ -53,6 +53,7 @@ export function LoginFormular({
   fehler,
   einladung,
   startInRegistrierung = false,
+  startImCode = false,
 }: {
   mailAktiv: boolean;
   fehler: string | null;
@@ -66,12 +67,22 @@ export function LoginFormular({
    * Einladungslink schon vermeidet.
    */
   startInRegistrierung?: boolean;
+  /**
+   * Aus /login?schritt=code — die Sitzung besteht bereits (aal1), es fehlt NUR
+   * der sechsstellige Code.
+   *
+   * Die Seite hat das vorher serverseitig geprueft (fehltDerCode). Ohne dieses
+   * Signal landete der Athlet im vollen Anmeldeformular und tippte E-Mail und
+   * Passwort neu, obwohl codeAbsenden() unten ausschliesslich { code } schickt
+   * und alles Weitere aus der bestehenden Sitzung kommt.
+   */
+  startImCode?: boolean;
 }) {
   const router = useRouter();
   // Wer aus einer Einladungsmail kommt, will sich registrieren, nicht
   // anmelden — sonst sucht er erst den kleinen Knopf ganz unten.
   const [mode, setMode] = useState<"login" | "signup">(einladung || startInRegistrierung ? "signup" : "login");
-  const [schritt, setSchritt] = useState<Schritt>("zugang");
+  const [schritt, setSchritt] = useState<Schritt>(startImCode ? "code" : "zugang");
 
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -143,7 +154,15 @@ export function LoginFormular({
         body: JSON.stringify({ code }),
       });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Der Code stimmt nicht.");
+      if (!res.ok) {
+        // Ist die Sitzung weg, hilft kein weiterer Code — zurueck zum
+        // Passwort, mit der echten Ursache im Fehlertext.
+        if (data.neuAnmelden) {
+          setSchritt("zugang");
+          setCode("");
+        }
+        throw new Error(data.error ?? "Der Code stimmt nicht.");
+      }
       router.push(data.redirect ?? "/");
       router.refresh();
     } catch (err) {
@@ -273,6 +292,26 @@ export function LoginFormular({
           {error && <Hinweis art="gefahr">{error}</Hinweis>}
           <button type="submit" disabled={busy || code.length < 6} className={knopfPrimaer}>
             {busy ? "Wird geprüft …" : "Bestätigen"}
+          </button>
+          {/*
+            Der Code-Zweig war der EINZIGE ohne Rueckweg — die beiden Nachbarn
+            ("postfach", "vergessen") haben ihn seit jeher. Solange man hierher
+            nur unmittelbar nach der Passwort-Eingabe kam, war das folgenlos.
+            Seit die Adresse /login?schritt=code direkt hier landet, ist es das
+            nicht mehr: stirbt die Sitzung zwischen Rendern und Absenden, saesse
+            der Athlet sonst vor einem Formular, das nicht mehr abschliessen
+            kann.
+          */}
+          <button
+            type="button"
+            onClick={() => {
+              setSchritt("zugang");
+              setCode("");
+              setError(null);
+            }}
+            className={knopfLeise}
+          >
+            Mit Passwort neu anmelden
           </button>
           <p className="text-[12.5px] leading-relaxed text-faint">
             Kein Zugriff mehr auf deine App? Dann kann nur der Betreiber den zweiten Faktor zurücksetzen — es gibt

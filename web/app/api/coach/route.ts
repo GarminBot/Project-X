@@ -31,6 +31,7 @@ import {
   getZyklusMarker,
   getMealsForDay,
   getMemoryEntries,
+  getOffeneNachrichten,
   getRaces,
   recordCoachTurn,
   getLatestGarminSnapshot,
@@ -222,7 +223,7 @@ async function beantworteAnfrage(req: Request) {
   }
 
   const todayRange = todayRangeZurich();
-  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil }, mahlzeiten, garminRow, verbundeneApps] = await Promise.all([
+  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil }, mahlzeiten, garminRow, verbundeneApps, geplant] = await Promise.all([
     getMemoryEntries(user.sub),
     ladePlanSicht(user.sub, profile, races),
     ladeMahlzeitenFenster(user.sub),
@@ -231,6 +232,10 @@ async function beantworteAnfrage(req: Request) {
     // mitgeschickt werden (lib/coachTools.ts) und steht im Kontext, damit der
     // Coach den Grund nennen kann statt nur ein fehlendes Werkzeug.
     getVerbundeneApps(user.sub),
+  // Was schon auf eine Uhrzeit gelegt ist. Steht im Kontext, damit der Coach
+  // schedule_message nicht rufen muss, um nachzusehen — siehe
+  // geplanteNachrichtenBlock in lib/coach.ts.
+    getOffeneNachrichten(user.sub),
   ]);
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -385,7 +390,7 @@ async function beantworteAnfrage(req: Request) {
   // Modell tatsaechlich gelesen hat — nicht die Bausteine, aus denen er
   // entstanden ist. Das waere eine Behauptung darueber.
   const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
-  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut });
+  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut });
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage

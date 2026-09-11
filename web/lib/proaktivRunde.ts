@@ -41,7 +41,13 @@ export const PROAKTIV_WERKZEUG_HINWEIS =
   "und schreib in einem Satz, was du geaendert hast und warum. " +
   "Und wenn es hilft, spaeter am Tag nachzuhaken (z.B. nach dem geplanten Training oder am fruehen Abend), " +
   "plane mit schedule_message eine kurze Nachricht fuer eine konkrete Uhrzeit ein — sparsam, " +
-  "hoechstens eine pro Tag, und nie fuer Dinge, die auch in dieser Nachricht Platz haben.";
+  "hoechstens eine pro Tag, und nie fuer Dinge, die auch in dieser Nachricht Platz haben. " +
+  // Der Nachsehen-Aufruf ist der teure Fehler: er zieht eine zweite Runde nach
+  // sich, und am 10.09.2026 kam aus dieser zweiten Runde nur noch die
+  // Werkzeug-Bestaetigung beim Athleten an. Was schon steht, steht im Kontext.
+  "Was bereits eingeplant ist, steht im Kontext unter GEPLANTE NACHRICHTEN — sieh dort nach, " +
+  "statt schedule_message zum Nachschauen zu rufen, und erwaehne eine schon geplante Erinnerung " +
+  "hoechstens in einem Halbsatz.";
 
 export type ProaktivErgebnis = {
   text: string;
@@ -96,15 +102,73 @@ export async function proaktiveWerkzeugRunde(p: {
 
   const toolUses = response.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
   const benutzteWerkzeuge = toolUses.map((t) => t.name);
+  // ── KEIN RUECKFALL AUF DEN ENTWURF ──────────────────────────────────────
+  //
+  // Naheliegend waere, bei leerem Abschluss den Text aus Runde 1 zu nehmen —
+  // er ist bezahlt und sieht vollstaendig aus. Genau das waere falsch: der
+  // Entwurf entstand VOR dem tool_result und kann eine Zusage tragen, die
+  // nicht eingetreten ist ("ich hab dir fuer 17:00 eine Erinnerung
+  // eingeplant", "ich hab den Longrun verschoben"), waehrend das Werkzeug
+  // abgelehnt oder gescheitert ist — dispatchCoachTool gibt Absagen als
+  // gewoehnlichen Text zurueck. Der Abschluss-Aufruf ist die EINZIGE Stelle,
+  // an der ein fehlgeschlagenes Werkzeug in die Nachricht kommt.
+  //
+  // Eine ausgefallene Nachricht ist billiger als eine falsche: bei leerem
+  // Text wiederholt lib/briefing.ts von selbst (ohne Werkzeuge), und die
+  // Reservierung wird freigegeben. Die anderen beiden Kanaele senden dann
+  // nichts — auch das ist besser, als eine Zusage zu verschicken, die niemand
+  // eingeloest hat.
   if (toolUses.length > 0) {
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const t of toolUses) {
       results.push({ type: "tool_result", tool_use_id: t.id, content: await fuehreAus(p.userId, t) });
     }
     messages.push(
-      // Leere Text-Bloecke rausfiltern, BEVOR die Antwort als Input
-      // zurueckgeht — die API lehnt sie ab (die 400er-Klasse aus Session 7).
-      { role: "assistant", content: response.content.filter((b) => b.type !== "text" || b.text.trim().length > 0) },
+      // ── DER ENTWURF GEHT NICHT ZURUECK ────────────────────────────────────
+      //
+      // Der TEXT von Runde 1 geht nicht mit zurueck (alles andere schon,
+      // siehe unten). Der Grund ist ein Vorfall vom 10.09.2026, und er sass
+      // genau hier:
+      //
+      // Der Morgengruss schrieb in Runde 1 die vollstaendige Nachricht (632
+      // Output-Tokens: Nacht, Werte, heutiges Training) UND rief nebenbei
+      // schedule_message. Das Werkzeug meldete "fuer diesen Tag steht schon
+      // eine Nachricht". Der Abschluss-Aufruf schrieb daraufhin 122 Tokens:
+      // "Die Erinnerung nach dem Fussballtraining steht schon — ich melde
+      // mich heute Abend um 21:30." DAS war die ganze Morgennachricht.
+      //
+      // Das Modell hat sich dabei voellig richtig verhalten: sein Entwurf
+      // stand als eigene assistant-Nachricht im Verlauf, also war der
+      // Morgengruss aus seiner Sicht GESAGT und der Abschluss nur noch der
+      // Nachtrag. Dagegen kommt kein Prompt an — CLOSING_REQUEST_PROAKTIV
+      // sagt seit dem 03.09. woertlich "ein Werkzeug-Aufruf ersetzt den
+      // Anlass NICHT", und genau dieser Fall ist trotzdem wieder passiert.
+      // Ein Prompt, der gegen die Struktur des Verlaufs argumentiert,
+      // verliert; also aendern wir die Struktur.
+      //
+      // Ohne den Text-Block sieht das Modell: Auftrag -> Werkzeug gelaufen ->
+      // "schreib jetzt die Nachricht". Es hat nichts gesagt, was es fuer
+      // gesagt halten koennte, und schreibt die ganze Nachricht.
+      //
+      // Im CHAT ist das bewusst anders geloest (dort bleibt der Entwurf im
+      // Verlauf und wird nur verworfen) — diese Runde hier benutzen
+      // ausschliesslich die drei proaktiven Pfade, der Chat ist unberuehrt.
+      //
+      // Eine assistant-Nachricht ohne Text ist der Normalfall, wenn ein Modell
+      // ohne Begleittext ein Werkzeug ruft; die OpenAI-Uebersetzung in
+      // llm/chatAufruf.ts setzt dafuer content: null plus tool_calls.
+      //
+      // WEG FAELLT NUR DER TEXT, nicht "alles ausser tool_use". Der
+      // Unterschied ist keine Feinheit: denkt ein Anthropic-Modell erweitert
+      // (denkenFuer liefert Sonnet {type: "adaptive"}), stehen in derselben
+      // Antwort thinking- bzw. redacted_thinking-Bloecke, und Anthropic
+      // verlangt sie in einer Werkzeug-Runde UNVERAENDERT zurueck — fehlen
+      // sie, ist es ein 400er. Heute liefe das nicht auf: die Kanaele laufen
+      // auf GLM, und OpenRouters Uebersetzung kennt diese Bloecke ohnehin
+      // nicht. Der dokumentierte Not-Schalter auf Claude (Modellwahl auf
+      // /admin) waere damit aber genau in einem Hintergrund-Job gebrochen,
+      // wo es niemand sieht.
+      { role: "assistant", content: response.content.filter((b) => b.type !== "text") },
       { role: "user", content: results },
     );
     // Abschluss mit tools + tool_choice "none", NICHT ohne tools: ein Verlauf
@@ -117,11 +181,18 @@ export async function proaktiveWerkzeugRunde(p: {
     aufrufe.push({ usage: response.usage, model: response.model });
   }
 
-  const block = response.content.find((b) => b.type === "text");
   return {
-    text: block && block.type === "text" ? block.text.trim() : "",
+    // Der Text des LETZTEN Aufrufs ist die Nachricht — nie an den Entwurf
+    // geklebt (das waere die Zusammenkleb-Klasse aus dem Chat, "...oder
+    // laeufts so?Erledigt.") und nie durch ihn ersetzt (siehe oben).
+    text: textAus(response),
     stopReason: response.stop_reason ?? null,
     benutzteWerkzeuge,
     aufrufe,
   };
+}
+
+function textAus(response: ChatAntwort): string {
+  const block = response.content.find((b) => b.type === "text");
+  return block && block.type === "text" ? block.text.trim() : "";
 }

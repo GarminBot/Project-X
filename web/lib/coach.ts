@@ -1265,6 +1265,70 @@ export function heuteUndMorgenGeplant(
   );
 }
 
+/**
+ * Welche Nachrichten schon auf eine Uhrzeit gelegt sind.
+ *
+ * WARUM DAS IM KONTEXT STEHEN MUSS: bis zum 10.09.2026 kannte diese Liste
+ * ausschliesslich das Werkzeug (schedule_message 'liste'). Wollte der Coach
+ * wissen, ob fuer heute Abend schon eine Erinnerung steht, MUSSTE er es
+ * rufen — und genau das hat am 10.09. die Morgennachricht gekostet: der
+ * Aufruf zog eine zweite Runde nach sich, und aus der kam nur noch die
+ * Werkzeug-Bestaetigung beim Athleten an.
+ *
+ * Das ist dieselbe Regel wie am 09.09. bei der Trainingsdauer: ein Werkzeug
+ * darf nicht erfragen, was die App laengst weiss. Steht die Liste im Kontext,
+ * ruft das Modell gar nicht erst — der zweite Aufruf entfaellt, und die
+ * Nachricht bleibt eine Nachricht.
+ *
+ * Nur HEUTE und MORGEN: weiter entfernte Erinnerungen sind fuer die
+ * Entscheidung "muss ich jetzt eine einplanen?" ohne Belang, und die Liste
+ * soll den Kontext nicht mit Text aufblaehen, den niemand liest.
+ */
+export function geplanteNachrichtenBlock(
+  geplant: { sendAt: Date; anlass: string | null; text: string }[] | undefined,
+  timezone?: string | null,
+): string {
+  // OHNE uebergebene Liste GAR KEIN Block — nicht der Leerfall.
+  //
+  // Der Unterschied entscheidet ueber wahr und falsch: "keine eingeplant" ist
+  // eine Aussage, und wer die Liste nicht geladen hat, kann sie nicht treffen.
+  // Vier Kontext-Aufrufer geben `geplant` bewusst nicht mit (Essensfoto,
+  // Plan-Erstellung, plan-roll, Naehrwertziele) — sie bekaemen sonst einen
+  // Satz untergeschoben, den sie nicht wissen koennen. Eine LEERE Liste ist
+  // dagegen etwas anderes: da hat jemand nachgesehen, und dann gehoert das
+  // Ergebnis auch hin.
+  if (geplant === undefined) return "";
+  const zone = zeitzoneOderZurich(timezone);
+  const heute = todayIsoIn(timezone);
+  const morgen = shiftIsoDate(heute, 1);
+  const tagVon = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(d);
+  const nah = (geplant ?? []).filter((n) => {
+    const t = tagVon(n.sendAt);
+    return t === heute || t === morgen;
+  });
+  if (nah.length === 0) {
+    // Der Leerfall gehoert ausdruecklich hin: "nichts eingeplant" ist eine
+    // Aussage, und ohne sie greift das Modell doch wieder zum Werkzeug, um
+    // nachzusehen.
+    return "GEPLANTE NACHRICHTEN: fuer heute und morgen ist keine eingeplant — du musst nicht nachsehen.";
+  }
+  const zeilen = nah.map((n) => {
+    const wann = new Intl.DateTimeFormat("de-CH", {
+      timeZone: zone, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+    }).format(n.sendAt);
+    // kuerze() statt slice(): eine abgeschnittene Erinnerung ohne Marke sieht
+    // vollstaendig aus, und der Coach zitiert sie dann als solche.
+    return `- ${wann}${n.anlass ? ` (${n.anlass})` : ""}: ${kuerze(n.text, 120)}`;
+  });
+  return (
+    // "fuer heute und morgen" gehoert in den Satz: die Liste ist auf diese
+    // zwei Tage beschnitten, und ohne den Zusatz laese sich der Kopf als
+    // vollstaendige Uebersicht ueber alle offenen Nachrichten lesen.
+    `GEPLANTE NACHRICHTEN fuer heute und morgen (gehen automatisch raus, du musst dafuer nichts tun ` +
+    `— und pro Tag geht nur eine, eine zweite lehnt das Werkzeug ab):\n${zeilen.join("\n")}`
+  );
+}
+
 export function jetztBlock(
   profile: { timezone?: string | null; city?: string | null },
   weather?: string | null,
@@ -1709,6 +1773,13 @@ export function buildAthleteContext(params: {
     naehrstoffe?: Naehrstoffe | null;
   }[];
   /**
+   * Schon eingeplante Nachrichten (scheduled_messages) — damit der Coach
+   * schedule_message nicht rufen muss, um nachzusehen. Siehe
+   * geplanteNachrichtenBlock: genau dieser Nachsehen-Aufruf hat am 10.09.2026
+   * die Morgennachricht gekostet.
+   */
+  geplant?: { sendAt: Date; anlass: string | null; text: string }[];
+  /**
    * Mahlzeiten der letzten 15 Tage — fuer das Energieverfuegbarkeits-Screening.
    *
    * Ohne sie bekommt signalZufuhr eine leere Reihe und meldet dauerhaft "nicht
@@ -1785,6 +1856,7 @@ export function buildAthleteContext(params: {
     compact,
     tiefe = "knapp",
     mealsToday,
+    geplant,
     mahlzeitenFenster,
     frage,
     garmin,
@@ -2468,9 +2540,14 @@ export function buildAthleteContext(params: {
   // aendert sich taeglich und bei jeder Werkzeug-Aenderung, und genau dort
   // liest das Modell zuverlaessig (siehe heuteUndMorgenGeplant).
   const heuteMorgenText = heuteUndMorgenGeplant(plan, roughPlan, profile.timezone);
+  // Ebenfalls fluechtig: die Liste aendert sich, sobald eine Nachricht
+  // rausgeht oder dazukommt — im gecachten Prefix wuerde sie ihn entwerten.
+  const geplantText = geplanteNachrichtenBlock(geplant, profile.timezone);
   if (ohneJetzt && params.fluechtigOut) {
     params.fluechtigOut.text =
-      `${heuteMorgenText}\n\n` + ernaehrungText + planBefundeFluechtig(plan, einheiten, schwellen, profile);
+      `${heuteMorgenText}\n\n${geplantText}\n\n` +
+      ernaehrungText +
+      planBefundeFluechtig(plan, einheiten, schwellen, profile);
   }
 
   // 6.4: Flaschenhals — Plan eingehalten, Werte stagnieren trotzdem. Der
@@ -3090,7 +3167,10 @@ ${
 }${
   // Im Chat steht diese Zeile im fluechtigen Block (s.o.) — die proaktiven
   // Pfade haben keinen, dort gehoert sie hierher, direkt an den Plan.
-  ohneJetzt ? "" : `\n\n${heuteMorgenText}`
+  // Dasselbe gilt fuer die geplanten Nachrichten: ausgerechnet die
+  // proaktiven Pfade koennen schedule_message rufen, sie MUESSEN also wissen,
+  // was schon steht (der Vorfall vom 10.09.2026).
+  ohneJetzt ? "" : `\n\n${heuteMorgenText}\n\n${geplantText}`
 }
 ${
   // Der Vier-Wochen-Ausblick ist im Chat entbehrlich: er steht vollstaendig

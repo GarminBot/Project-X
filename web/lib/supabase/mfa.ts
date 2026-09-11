@@ -39,9 +39,20 @@ export type MfaLage = {
   faktorId: string | null;
   /** Zahl der bestaetigten Faktoren — ab zwei gibt es einen Ersatz. */
   anzahl: number;
+  /**
+   * Besteht ueberhaupt eine Sitzung?
+   *
+   * Ohne dieses Feld ist "keine Sitzung" von "kein Faktor eingerichtet" nicht
+   * zu unterscheiden — beide ergaben faktorId = null. Der Athlet las dann
+   * "Fuer dieses Konto ist kein zweiter Faktor eingerichtet", waehrend in
+   * Wahrheit nur seine Anmeldung abgelaufen war. Kostet nichts: currentLevel
+   * ist genau dann null, wenn getSession() keine Sitzung findet
+   * (GoTrueClient: "if (!session) return { currentLevel: null, ... }").
+   */
+  sitzung: boolean;
 };
 
-const LEER: MfaLage = { aktiv: false, bestaetigt: false, codeNoetig: false, faktorId: null, anzahl: 0 };
+const LEER: MfaLage = { aktiv: false, bestaetigt: false, codeNoetig: false, faktorId: null, anzahl: 0, sitzung: false };
 
 /**
  * Wo steht dieser Athlet?
@@ -66,6 +77,7 @@ export async function mfaLage(): Promise<MfaLage> {
       codeNoetig: stufe.nextLevel === "aal2" && stufe.currentLevel !== "aal2",
       faktorId: bestaetigte[0]?.id ?? null,
       anzahl: bestaetigte.length,
+      sitzung: stufe.currentLevel !== null,
     };
   } catch (err) {
     // Framework-Ausnahmen zuerst durchreichen: supabaseServer() liest
@@ -160,8 +172,19 @@ export async function bestaetigeEinrichtung(
  * eine falsch gestellte Geraeteuhr ist deshalb die haeufigste Ursache fuer
  * "der Code stimmt nicht", und genau das sagt die Meldung.
  */
-export async function pruefeAnmeldeCode(code: string): Promise<{ ok: true } | { ok: false; fehler: string }> {
+export async function pruefeAnmeldeCode(
+  code: string,
+): Promise<{ ok: true } | { ok: false; fehler: string; neuAnmelden?: boolean }> {
   const lage = await mfaLage();
+  // ── ZUERST DIE SITZUNG, DANN DER FAKTOR ─────────────────────────────────
+  // Beide Faelle ergaben frueher dieselbe Meldung ("kein zweiter Faktor
+  // eingerichtet"), obwohl der haeufigere ein ganz anderer ist: die Sitzung
+  // ist zwischen dem Anzeigen des Feldes und dem Absenden abgelaufen. Wer
+  // dann liest, sein Konto habe gar keinen Faktor, sucht an der falschen
+  // Stelle — und der Weg zurueck zur Anmeldung stand nirgends.
+  if (!lage.sitzung) {
+    return { ok: false, fehler: "Deine Anmeldung ist abgelaufen. Bitte melde dich mit Passwort neu an.", neuAnmelden: true };
+  }
   if (!lage.faktorId) return { ok: false, fehler: "Für dieses Konto ist kein zweiter Faktor eingerichtet." };
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.mfa.challengeAndVerify({

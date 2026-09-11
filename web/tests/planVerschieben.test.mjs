@@ -42,7 +42,7 @@ const { users, athleteProfiles, plannedWorkouts } = await import("../db/schema.t
 const { eq, and } = await import("drizzle-orm");
 const { executePlanEditTool } = await import("../lib/planEditTool.ts");
 const { heuteUndMorgenGeplant } = await import("../lib/coach.ts");
-const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
+const { todayIsoZurich, shiftIsoDate, weekdayShortZurich } = await import("../lib/time.ts");
 
 const HEUTE = todayIsoZurich();
 const MORGEN = shiftIsoDate(HEUTE, 1);
@@ -169,7 +169,11 @@ test("auf einen anderen Tag: Uhr-Termin wird nachgezogen, Inhalt bleibt", async 
     // die IDs bleiben stehen, damit der naechste Push den alten abraeumt.
     assert.equal(nach[0].watchStatus, "pending_approval");
     assert.equal(nach[0].garminWorkoutId, "1661234567", "ID bleibt fuer das Abraeumen");
-    assert.equal(nach[0].day, "Fr" || nach[0].day, "Wochentag folgt dem neuen Datum");
+    // `"Fr" || nach[0].day` stand hier bis zum 10.09.2026 — ein Ausdruck, der
+    // IMMER "Fr" ist. Geschrieben an einem Mittwoch (uebermorgen = Freitag),
+    // schlug er an jedem anderen Wochentag fehl, ohne dass am Code etwas
+    // kaputt war. Jetzt gegen den tatsaechlichen Wochentag des Zieldatums.
+    assert.equal(nach[0].day, weekdayShortZurich(UEBERMORGEN), "Wochentag folgt dem neuen Datum");
   } finally {
     await weg(id);
   }
@@ -421,6 +425,12 @@ test("der Plan-Kontext haengt heute/morgen an den fluechtigen Teil", async () =>
   const quelle = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
   // Im Chat hinter der Cache-Grenze (dort liest das Modell zuverlaessig),
   // in den proaktiven Pfaden inline — die haben keinen fluechtigen Block.
-  assert.match(quelle, /fluechtigOut\.text\s*=\s*[\s\S]{0,80}heuteMorgenText/);
-  assert.match(quelle, /ohneJetzt \? "" : `\\n\\n\$\{heuteMorgenText\}`/);
+  // Geprueft wird die ZUSAGE, nicht die genaue Zeichenkette: seit dem
+  // 10.09.2026 steht an beiden Stellen ein zweiter Block daneben (die
+  // geplanten Nachrichten, siehe tests/proaktivEntwurf.test.mjs). Ein
+  // Waechter, der an der Formatierung haengt, meldet dann eine Verletzung,
+  // obwohl die Zusage unveraendert gilt — diese Klasse hat in diesem Projekt
+  // schon mehrfach eine ueberholte Mechanik festgehalten statt einer Regel.
+  assert.match(quelle, /fluechtigOut\.text\s*=\s*[\s\S]{0,160}heuteMorgenText/);
+  assert.match(quelle, /ohneJetzt \? "" : `[^`]*heuteMorgenText/);
 });

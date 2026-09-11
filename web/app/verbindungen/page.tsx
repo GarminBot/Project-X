@@ -47,6 +47,7 @@ import SubmitButton from "@/components/SubmitButton";
 import { Abschnitt, Leer, tonKlasse } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import { aufzaehlung, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext";
+import { verbindungsLage } from "@/lib/verbindungsLage";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
 import { kanalVerbindbar } from "@/lib/messengerKanaele";
 import { syncAppLage, syncAppStand, zeitspanne } from "@/lib/syncAppStand";
@@ -420,6 +421,13 @@ export default async function VerbindungenPage({
     getHealthMetricSources(user.sub),
   ]);
   const byProvider = new Map(connections.map((c) => [c.provider, c]));
+  // Zeile da UND Einrichtung durch (lib/verbindungsLage.ts). Eine reine
+  // Existenzpruefung reicht nicht: Apple Health hat seine Zeile schon, sobald
+  // der Kopplungs-Token ausgestellt ist — die App kann dann noch fehlen.
+  const aktivFuer = (id: ConnectionProvider) => {
+    const c = byProvider.get(id);
+    return c != null && verbindungsLage(id, (c.meta as Record<string, unknown> | null) ?? null).aktiv;
+  };
   const kalenderAnzeige = await ladeKalenderAnzeige(user.sub);
 
   // Waehlbare Sportarten fuer einen Wettkampfkalender — dieselbe Menge wie im
@@ -433,7 +441,7 @@ export default async function VerbindungenPage({
   const verbundeneQuellen = new Set(
     DEFAULT_SOURCE_PRIORITY.filter((q) => {
       const provider = QUELLE_ZU_PROVIDER[q];
-      return provider != null && byProvider.has(provider);
+      return provider != null && aktivFuer(provider);
     }),
   );
   const quellenMitDaten = new Set([...activitySources, ...healthSources].filter((q) => q !== "Manuell"));
@@ -477,9 +485,21 @@ export default async function VerbindungenPage({
   // einer flex-wrap-Zeile, die Aktion bricht unter den Text, sobald es eng
   // wird. Keine Klasse ohne Breakpoint erzwingt hier ein Nebeneinander.
   const MESSENGER = new Set<ConnectionProvider>(["telegram", "whatsapp"]);
-  const verbundene = sichtbareProvider.filter((p) => byProvider.has(p.id));
-  const offene = sichtbareProvider.filter((p) => !byProvider.has(p.id) && p.envReady);
-  const gesperrte = sichtbareProvider.filter((p) => !byProvider.has(p.id) && !p.envReady);
+
+  // OBEN STEHT NUR, WAS WIRKLICH VERBUNDEN IST (11.09.2026).
+  //
+  // Vorher entschied das allein die Existenz einer Zeile. Bei Apple Health
+  // entsteht die aber schon beim Ausstellen des Kopplungs-Tokens, also bevor
+  // die App auch nur installiert ist — die Zeile sprang nach oben, und die
+  // Schlagzeile behauptete "liefert deine Daten". Die Regel steht jetzt in
+  // lib/verbindungsLage.ts und gilt fuer alle Anbieter gleich.
+  const istAktiv = (p: Provider) => aktivFuer(p.id);
+  /** Zugang ausgestellt, Einrichtung laeuft — steht weiterhin unten, mit offenem Aufklapper. */
+  const inEinrichtung = (p: Provider) => byProvider.has(p.id) && !aktivFuer(p.id);
+
+  const verbundene = sichtbareProvider.filter(istAktiv);
+  const offene = sichtbareProvider.filter((p) => !istAktiv(p) && p.envReady);
+  const gesperrte = sichtbareProvider.filter((p) => !istAktiv(p) && !p.envReady);
   const geraete = verbundene.filter((p) => !MESSENGER.has(p.id));
   const kanaele = verbundene.filter((p) => MESSENGER.has(p.id));
 
@@ -650,7 +670,7 @@ export default async function VerbindungenPage({
               </p>
             )}
 
-            {istApple && <AppleHealthConnect connected syncApp={appStand} alterEingang={alterEingang(meta)} />}
+            {istApple && <AppleHealthConnect zustand="verbunden" syncApp={appStand} alterEingang={alterEingang(meta)} />}
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {sync && (
@@ -699,9 +719,15 @@ export default async function VerbindungenPage({
     // einem Aufklapper. Der Aufklapper IST die Zeile — Kopf links, der
     // Verbinden-Knopf rechts wie bei allen anderen, das Formular darunter.
     const mitAufklapper = (p.kind === "garmin-credentials" && !mfa) || p.kind === "indoor-credentials" || p.kind === "api-key";
+    // Zugang ausgestellt, aber noch nichts angekommen — der Athlet muss sehen,
+    // dass er mitten in der Einrichtung steht und nicht bei null anfaengt.
+    const einrichtung = inEinrichtung(p) ? verbindungsLage(p.id, null).hinweis : null;
     const kopfZeile = (
       <span className="min-w-0 flex-1 basis-[14rem]">
-        <span className="block text-[15px] font-medium text-ink">{p.name}</span>
+        <span className="block text-[15px] font-medium text-ink">
+          {p.name}
+          {einrichtung && <span className={`ml-2 text-[13px] font-normal ${tonKlasse("warn")}`}>{einrichtung}</span>}
+        </span>
         <span className="block text-[13px] leading-snug text-muted">{p.description}</span>
         {p.id === "polar" && (
           <span className="mt-0.5 block text-[12px] text-faint">Im Polar-Konto vorher alle Zustimmungen erteilen.</span>
@@ -710,7 +736,7 @@ export default async function VerbindungenPage({
     );
     const aktion =
       p.kind === "apple-health" ? (
-        <AppleHealthConnect connected={false} />
+        <AppleHealthConnect zustand={inEinrichtung(p) ? "einrichtung" : "neu"} />
       ) : p.id === "strava" ? (
         // Offizieller "Connect with Strava"-Button laut Brand Guidelines
         // (developers.strava.com/guidelines): Markenfarbe #FC4C02, ca. 48 px hoch.
@@ -722,13 +748,21 @@ export default async function VerbindungenPage({
           Connect with Strava
         </a>
       ) : p.kind === "oauth" ? (
+        // DER KNOPF SAGT, WAS PASSIERT (11.09.2026). Vorher stand auf allen
+        // vieren "Verbinden", dahinter lagen aber vier verschiedene Ablaeufe:
+        // wegspringen, aufklappen, Anleitung zeigen, Code erzeugen. Der Pfeil
+        // ist das uebliche Zeichen dafuer, dass man die Seite verlaesst — und
+        // genau das unterscheidet diesen Weg vom Aufklapper daneben.
         <a href={p.authorizeHref} className={knopfPrimaer}>
-          Verbinden
+          Anmelden
+          <span aria-hidden="true" className="ml-2 text-[11px]">
+            ↗
+          </span>
         </a>
       ) : p.kind === "link-code" ? (
         <form action={generateLinkCode.bind(null, p.id as "telegram" | "whatsapp", "/verbindungen")}>
           <SubmitButton pendingText="Erzeuge Code…" className={knopfPrimaer}>
-            Verbinden
+            Code erzeugen
           </SubmitButton>
         </form>
       ) : null;
@@ -740,7 +774,10 @@ export default async function VerbindungenPage({
             <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-6 gap-y-2 [&::-webkit-details-marker]:hidden">
               {kopfZeile}
               <span className={knopfPrimaer}>
-                Verbinden
+                {/* "Einrichten" statt "Verbinden": hier oeffnet sich ein
+                    Formular auf DIESER Seite, es springt nichts weg. Das
+                    Chevron dreht sich beim Aufklappen. */}
+                Einrichten
                 <span aria-hidden="true" className="ml-2 text-[11px] transition-transform group-open:rotate-90">
                   ›
                 </span>

@@ -19,12 +19,24 @@ import { COOKIE_EINSTELLUNGEN } from "@/lib/supabase/cookies";
 // Die Listen liegen in einem eigenen, importfreien Modul, damit ein
 // Waechter-Test sie pruefen kann — diese Datei zieht next/server mit,
 // das der Test-Runner nicht aufloest.
-import { istOeffentlich } from "@/lib/oeffentlichePfade";
+import { istOeffentlich, istOeffentlicheSeite } from "@/lib/oeffentlichePfade";
 
 export default async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (istOeffentlich(pathname)) return NextResponse.next();
+  // ── OEFFENTLICHE SEITEN WERDEN AUFGEFRISCHT, NUR NICHT UMGELEITET ──────
+  //
+  // Bis zum 10.09.2026 kehrte der Proxy hier fuer JEDEN oeffentlichen Pfad
+  // sofort zurueck. Fuer API-Routen ist das richtig; fuer SEITEN war es die
+  // Stelle, an der eine gesunde Sitzung sterben konnte: das Layout laeuft auch
+  // dort und frischt notfalls selbst auf — in einer Server Component, die das
+  // Ergebnis nicht speichern darf. Siehe istOeffentlicheSeite fuer die
+  // vollstaendige Kette.
+  //
+  // Unten wird deshalb NICHT umgeleitet, wenn die Seite oeffentlich ist: wer
+  // ohne Sitzung auf /login kommt, gehoert genau dorthin.
+  const oeffentlicheSeite = istOeffentlicheSeite(pathname);
+  if (istOeffentlich(pathname) && !oeffentlicheSeite) return NextResponse.next();
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -67,7 +79,9 @@ export default async function proxy(request: NextRequest) {
     // make it very hard to debug issues with users being randomly logged out."
     const { data } = await supabase.auth.getClaims();
 
-    if (data?.claims) return response;
+    // Auf einer oeffentlichen Seite zaehlt allein, dass die Cookies jetzt
+    // frisch sind — ob jemand angemeldet ist, entscheidet die Seite selbst.
+    if (oeffentlicheSeite || data?.claims) return response;
   }
 
   // ── DIE WURZEL ZEIGT DIE STARTSEITE, NICHT DIE ANMELDEMASKE ─────────────
@@ -84,6 +98,10 @@ export default async function proxy(request: NextRequest) {
   // NUR die Wurzel. Wer /plan oder /coach aufruft, will dorthin und gehoert
   // weiterhin auf die Anmeldung — nach dem Anmelden ist er am Ziel, statt sich
   // von der Startseite aus erneut durchzuklicken.
+  // Ohne Supabase-Konfiguration gibt es nichts aufzufrischen; die
+  // oeffentliche Seite wird trotzdem ausgeliefert.
+  if (oeffentlicheSeite) return NextResponse.next();
+
   if (pathname === "/") {
     // ── EIN GESCHEITERTER OAUTH-RUECKWEG LANDET HIER, NICHT AM CALLBACK ───
     //
@@ -114,6 +132,16 @@ export default async function proxy(request: NextRequest) {
   return NextResponse.redirect(loginUrl);
 }
 
+// Was gar nicht erst durch den Proxy laeuft: statische Dateien aus public/.
+// Sie sind per Definition oeffentlich und lesen keine Athletendaten.
+//
+// Video gehoert dazu, und das war lange nicht so: eine .mp4 unter sniixx.com
+// antwortete mit 307 auf /login. Aufgefallen am 11.09.2026, als Apple die
+// TestFlight-Review mit Guideline 2.1 ablehnte — der offizielle Weg fuer eine
+// App, deren Umgebung sich schwer nachstellen laesst, ist laut App-Review-Seite
+// ein Demo-Video, und Apple verlangt dafuer ausdruecklich einen DIREKTEN Link
+// auf eine Videodatei (kein Drive, kein YouTube). Ohne diese Endungen waere
+// genau dieser Link eine Anmeldeseite gewesen.
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|mov|webm)$).*)"],
 };

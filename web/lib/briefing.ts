@@ -50,6 +50,7 @@ import {
   getRaces,
   releaseMorningBriefing,
   getLatestGarminSnapshot,
+  getOffeneNachrichten,
 } from "./repo";
 import { currentTimeIn, todayRangeZurich, zeitzoneOderZurich } from "./time";
 import { getWeather, weatherToText } from "./weather";
@@ -276,6 +277,8 @@ export async function sendMorningBriefing(
     erweiterterPlan: Awaited<ReturnType<typeof ladePlanSicht>>;
     adherence: Awaited<ReturnType<typeof getPlanAdherence>>;
     mealsToday: MahlzeitenFenster["heute"];
+    /** undefined = nicht geladen (dann rendert der Block nichts, statt "keine eingeplant" zu behaupten). */
+    geplant: AthleteState["geplant"] | undefined;
     mahlzeitenFenster: MahlzeitenFenster["fenster"];
     weather: string;
     kalender: Awaited<ReturnType<typeof ladeKalenderFuerKontext>>;
@@ -356,6 +359,15 @@ export async function sendMorningBriefing(
       erweiterterPlan,
       adherence,
       mealsToday,
+      // Aus dem Zustand, sonst frisch: der Morgengruss kann selbst eine
+      // Nachricht einplanen und muss dafuer wissen, was schon steht.
+      //
+      // Mit .catch(): dieser Aufruf steht im try, dessen catch den ganzen
+      // Morgengruss abbricht (releaseMorningBriefing weiter unten). Eine
+      // Nebeninformation darf die Nachricht nicht kosten — faellt sie aus,
+      // entfaellt der Block und der Coach fragt notfalls das Werkzeug, wie
+      // vorher. Derselbe Umgang wie mit Wetter und Kalender darueber.
+      geplant: s ? s.geplant : await getOffeneNachrichten(userId).catch(() => undefined),
       mahlzeitenFenster,
       weather,
       kalender,
@@ -369,7 +381,7 @@ export async function sendMorningBriefing(
     };
   }
 
-  const { activities, healthDays, zyklusTage, zyklusMarker, races, memory, garmin, adherence, mealsToday, mahlzeitenFenster, weather, kalender, lastCoachLines } = daten;
+  const { activities, healthDays, zyklusTage, zyklusMarker, races, memory, garmin, adherence, mealsToday, geplant, mahlzeitenFenster, weather, kalender, lastCoachLines } = daten;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } =
     daten.erweiterterPlan;
 
@@ -523,7 +535,7 @@ export async function sendMorningBriefing(
     // gelesen. Ein Breakpoint lohnt nur, wo derselbe Präfix innerhalb der Frist
     // ein zweites Mal vorkommt (siehe lib/sync.ts: dort läuft eine Schleife).
     const frage = (zusatz: string) =>
-      `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, mahlzeitenFenster, kalender })}\n</athlete_context>\n\n` +
+      `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, geplant, mahlzeitenFenster, kalender })}\n</athlete_context>\n\n` +
       // Uhrzeit explizit: der Kontext nennt nur das Datum. Beim ersten
       // scharfen Lauf ging die Nachricht um 19:21 raus (Nachholeffekt,
       // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte

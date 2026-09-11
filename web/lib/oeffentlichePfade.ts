@@ -89,6 +89,31 @@ export const OEFFENTLICH_PRAEFIX = [
   "/api/internal/",
 ];
 
+/**
+ * Eine oeffentliche SEITE — im Unterschied zu einer oeffentlichen API-Route.
+ *
+ * ── WOFUER DIE UNTERSCHEIDUNG DA IST ───────────────────────────────────────
+ * app/layout.tsx ruft getCurrentUser() fuer JEDE Seite, auch die oeffentlichen
+ * (es gibt genau EIN Layout im Projekt, gemessen). Kehrt der Proxy vorher
+ * zurueck, ohne die Sitzung aufzufrischen, laeuft der Refresh stattdessen in
+ * einer Server Component — und dort kann das Ergebnis nicht ins Cookie
+ * geschrieben werden (lib/supabase/server.ts faengt den Wurf ab, Next verbietet
+ * Cookie-Aenderungen beim Rendern). Das Refresh-Token ist bei Supabase dann
+ * rotiert, der Browser haelt das alte, und beim naechsten Gebrauch gilt es als
+ * wiederverwendet: Supabase beendet daraufhin die GANZE Sitzung ("the whole
+ * session is regarded as terminated and all refresh tokens belonging to it are
+ * marked as revoked").
+ *
+ * Route Handler haben KEIN Layout — dort kann das per Konstruktion nicht
+ * passieren, und ein Supabase-Aufruf waere dort reine Last: unter den
+ * oeffentlichen Pfaden liegen Cron-Laeufe, Webhooks und der Sync-Endpunkt der
+ * iOS-App, die im Minutentakt kommen und gar keine Cookies mitschicken.
+ * Deshalb wird der Refresh genau auf die Seiten begrenzt.
+ */
+export function istOeffentlicheSeite(pathname: string): boolean {
+  return istOeffentlich(pathname) && !pathname.startsWith("/api/");
+}
+
 export function istOeffentlich(pathname: string): boolean {
   // Der abschliessende Schraegstrich gehoert dazu: Next leitet "/login/" zwar
   // auf "/login" um, aber der Proxy laeuft VOR dieser Umleitung. Ohne die

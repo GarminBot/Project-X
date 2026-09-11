@@ -189,6 +189,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
               weather,
               kalender,
               mealsToday: s.mealsToday,
+              geplant: s.geplant,
               mahlzeitenFenster: s.mahlzeitenFenster,
               compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg,
             })}\n</athlete_context>\n\n` +

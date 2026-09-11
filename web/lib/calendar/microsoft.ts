@@ -10,6 +10,7 @@
 
 import type { RohTermin } from "./normalize";
 import { anbieterFetch, tokenFetch } from "../anbieterFetch";
+import { tokenFehlerText } from "../oauthFehler";
 
 export class MicrosoftCalendarError extends Error {}
 
@@ -45,16 +46,18 @@ async function tokenAnfrage(body: Record<string, string>): Promise<TokenAntwort>
   });
   const text = await res.text();
   if (!res.ok) {
-    // AADSTS65001: der Nutzer (oder seine IT) hat die Freigabe nicht erteilt.
-    if (text.includes("AADSTS65001") || text.includes("consent")) {
+    // Microsoft nennt die Ursache im Rumpf (AADSTS…) — sie hier wegzuwerfen
+    // liess den Betreiber vor "fehlgeschlagen (401)" stehen, waehrend die
+    // Antwort "Invalid client secret provided" enthielt. Der Helfer uebersetzt
+    // die bekannten Codes und reicht sonst wenigstens die Kennung durch.
+    // Der Zustimmungsfall bleibt vorn: "consent" steht auch in Rueckmeldungen
+    // ohne AADSTS-Nummer, und die Handlung ist eine ganz andere.
+    if (text.includes("consent") && !/AADSTS(?!65001)d+/.test(text)) {
       throw new MicrosoftCalendarError(
         "Microsoft hat die Freigabe nicht erteilt. Bei einem Geschäftskonto muss ggf. die IT-Abteilung zustimmen.",
       );
     }
-    if (text.includes("invalid_grant")) {
-      throw new MicrosoftCalendarError("Der Microsoft-Zugang ist abgelaufen oder wurde entzogen — bitte neu verbinden.");
-    }
-    throw new MicrosoftCalendarError(`Microsoft-Anmeldung fehlgeschlagen (${res.status}).`);
+    throw new MicrosoftCalendarError(tokenFehlerText("Microsoft", res.status, text));
   }
   return JSON.parse(text) as TokenAntwort;
 }
