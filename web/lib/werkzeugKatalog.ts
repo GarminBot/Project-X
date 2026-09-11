@@ -119,11 +119,11 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Erfassen",
     name: "log_health_metric",
     wofuer:
-      "Trägt für einen Tag Schlafdauer, Ruhepuls, HRV, Körpergewicht oder subjektiven Stress (1-10) von Hand nach (add) oder entfernt die selbst eingetragenen Werte eines Tages (delete).",
+      "Trägt für einen Tag Schlafdauer, Ruhepuls, HRV, Körpergewicht, subjektiven Stress (1-10) oder die vier Morgen-Items (Müdigkeit, Muskelkater, Stress, Motivation, je 1-5) von Hand nach (add) oder entfernt die selbst eingetragenen Werte eines Tages (delete).",
     wann:
-      "\"Hab miserabel geschlafen, vielleicht fünf Stunden\", \"ich wiege jetzt 72 kg\", oder der Athlet erzählt von Prüfungsdruck und einer harten Arbeitswoche.",
+      "\"Hab miserabel geschlafen, vielleicht fünf Stunden\", \"ich wiege jetzt 72 kg\", der Athlet erzählt von Prüfungsdruck und einer harten Arbeitswoche — oder er beantwortet die vier Zahlen aus dem Morgengruss (\"3, 2, 4, 5\").",
     achtung:
-      "Ergänzt die Gerätequelle feldweise statt sie zu ersetzen — gemessene Werte desselben Tages bleiben. 'delete' entfernt ausschliesslich selbst Eingetragenes, Gerätewerte sind nicht löschbar. Unplausible Werte werden abgelehnt und zurückgemeldet, dann nachfragen. Schlaf gehört auf den Tag des Aufwachens.",
+      "Ergänzt die Gerätequelle feldweise statt sie zu ersetzen — gemessene Werte desselben Tages bleiben. 'delete' entfernt ausschliesslich selbst Eingetragenes, Gerätewerte sind nicht löschbar. Unplausible Werte werden abgelehnt und zurückgemeldet, dann nachfragen. Schlaf gehört auf den Tag des Aufwachens. Bei den Morgen-Items läuft die Skala bei Müdigkeit und Muskelkater von gut nach schlecht, bei der Motivation umgekehrt — den Stress gibst du dort als 1-5, die Umrechnung auf 1-10 macht das Werkzeug.",
   },
   {
     gruppe: "Erfassen",

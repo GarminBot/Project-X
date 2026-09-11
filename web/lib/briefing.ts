@@ -62,6 +62,7 @@ import { FORMAT_KURZ } from "./textFormat";
 import { stilFuer, stilSuffix, satzzahlFuer, type ReplyLength } from "./coachStil";
 import { ladeMahlzeitenFenster, type MahlzeitenFenster } from "./mahlzeitenFenster";
 import { vornameOderNull } from "./vorname";
+import { cmjAbweichung, hatMorgenCheck, morgenCheckZeile } from "./morgenCheck";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
 // ungefragt bekommt — sie entscheidet, ob sich das Ganze nach einem Coach
@@ -87,7 +88,8 @@ So baust du sie:
    - Portionen als HAND-MASS, nie in Gramm: 1 Faust Kohlenhydratquelle, 1 Handflaeche Proteinquelle, 1 Handvoll Gemuese, 1 Daumen Fett. Das kann er beim Kochen anwenden, ohne Waage.
    - Das Hand-Mass meint IMMER den fertigen Teller, nie das rohe Ausgangsgewicht. Reis und Pasta ziehen beim Kochen das Zwei- bis Dreifache an Wasser — "eine Faust Reis" heisst gekochter Reis.
    - Nenne Kategorien und Beispiele, keine Diaetvorschrift, und rechne ihm keine Gramm vor (6.3/14.3).
-6. Eine kurze, echte Rueckfrage, WENN sie etwas bringt: wie sich die Beine anfuehlen, ob die geplante Zeit passt, wie ein Training gestern war, das noch keine Bewertung hat. Hat er gerade nichts zu beantworten, lass sie weg — eine Pflichtfrage jeden Morgen nervt.
+6. Steht unter [zahlen] "Morgen-Items heute noch nicht erfasst", haeng EINE kurze Zeile an, die nach allen vier auf einmal fragt (R-59, Abschnitt 5.8): Muedigkeit, Muskelkater, Stress, Motivation, je 1-5 — z.B. "Und kurz in Zahlen von 1 bis 5: Muedigkeit, Muskelkater, Stress, Motivation?". Es sind zusammen fuenf Sekunden, deshalb eine Zeile und keine vier Fragen. Antwortet er, trag alle vier mit log_health_metric ein (Feld morgenCheck) — den Stress gibst du dort ebenfalls als 1-5, die Umrechnung mache ich. Steht dort dagegen schon eine Zeile mit seinen Werten, frag NICHT nochmal, sondern nimm sie in deine Einschaetzung auf.
+7. Eine kurze, echte Rueckfrage, WENN sie etwas bringt: wie sich die Beine anfuehlen, ob die geplante Zeit passt, wie ein Training gestern war, das noch keine Bewertung hat. Hat er gerade nichts zu beantworten, lass sie weg — eine Pflichtfrage jeden Morgen nervt. Wenn du schon nach den vier Zahlen fragst, reicht das als Rueckfrage: nicht beides.
 
 Regeln:
 - Steht im "## Kalender"-Block unter "Erkannte Abwesenheiten" etwas, das INNERHALB DER NAECHSTEN DREI TAGE beginnt, sprich es genau EINMAL an — als Rueckfrage, nicht als Feststellung ("Ab Donnerstag bist du drei Tage unterwegs, oder? Soll ich den Longrun vorziehen?"). Frag mit, ob er die Laufschuhe dabei hat. Beginnt es spaeter oder steht dort nichts, erwaehne es gar nicht. Behaupte NIE, dass er verreist — die Erkennung kann sich irren, er weiss es besser als du.
@@ -416,6 +418,33 @@ export async function sendMorningBriefing(
     // Athlet von der Abendeinheit gar nichts.
     const heuteText = einheitenText(engineState.plan, engineState.today);
     if (heuteText) zeilen.push(`Heute laut Plan: ${heuteText}`);
+
+    // 5.8 / R-59: die vier subjektiven Kurz-Items.
+    //
+    // Die Zeile sagt ausdruecklich, OB heute schon etwas vorliegt — sonst
+    // fragt der Coach jeden Morgen erneut, auch wenn der Athlet schon
+    // geantwortet hat. Eine Pflichtfrage, die sich wiederholt, ist genau
+    // die Benachrichtigungsmuedigkeit, die 5.12 vermeiden will.
+    const heutigerCheck = engineState.healthDays.find((h) => h.date === todayIso)?.morgenCheck;
+    zeilen.push(
+      hatMorgenCheck(heutigerCheck)
+        ? morgenCheckZeile(heutigerCheck)
+        : "Morgen-Items heute noch nicht erfasst (Muedigkeit, Muskelkater, Stress, Motivation, je 1-5)",
+    );
+
+    // Sprunghoehe gegen die EIGENE Norm (16.4.6) — ohne Schwelle, weil das
+    // Dokument ausdruecklich "keine universelle X-Prozent-Grenze ohne eigene
+    // Validierung" verlangt. Der Wert wird berichtet, damit der Coach ihn
+    // einordnen kann; er loest von sich aus nichts aus.
+    const cmj = cmjAbweichung(
+      heutigerCheck?.cmjCm,
+      engineState.healthDays.filter((h) => h.date !== todayIso).map((h) => h.morgenCheck?.cmjCm),
+    );
+    if (cmj) {
+      zeilen.push(
+        `Sprunghoehe ${heutigerCheck?.cmjCm} cm, ${cmj.abweichungPct > 0 ? "+" : ""}${cmj.abweichungPct}% gegenueber seiner Norm (${cmj.normCm} cm) — als Beobachtung nennen, nicht als Urteil`,
+      );
+    }
 
     // 5.8: AMPELSTATUS UND DOWNGRADE-HINWEIS, gerechnet statt hergeleitet.
     //

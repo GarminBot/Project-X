@@ -202,8 +202,16 @@ test("die Grenzen leben an genau einer Stelle", async (t) => {
   await t.test("und upsertHealthMetrics ruft sie auf", () => {
     const s = readFileSync(new URL("../lib/repo.ts", import.meta.url), "utf8");
     const i = s.indexOf("export async function upsertHealthMetrics");
-    assert.ok(i > 0);
-    assert.match(s.slice(i, i + 2500), /filtereUnplausible/);
+    assert.ok(i > 0, "Funktion nicht gefunden");
+
+    // Gesucht wird in der GANZEN Funktion, nicht in den ersten 2500 Zeichen.
+    // Die Zeichenzahl war eine Naeherung an "in der Funktion" — sie kippte,
+    // als der Parametertyp um ein Feld samt Begruendung wuchs, obwohl der
+    // Aufruf unveraendert dastand. Ein Waechter, der bei einem laengeren
+    // Kommentar Alarm schlaegt, misst nicht mehr seine eigene Zusage.
+    const naechste = s.indexOf(String.fromCharCode(10) + "export ", i + 1);
+    const koerper = s.slice(i, naechste > 0 ? naechste : s.length);
+    assert.match(koerper, /filtereUnplausible/);
   });
 
   await t.test("jedes geschriebene Zahlenfeld hat eine Grenze", () => {

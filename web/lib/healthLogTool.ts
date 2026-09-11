@@ -18,6 +18,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { hatZyklusEinwilligung } from "./repo";
 import { revalidatePath } from "next/cache";
 import { grenzeText, istPlausibel } from "./healthLimits";
+import { pruefeMorgenCheck, type MorgenCheckEingabe } from "./morgenCheck";
 import { addManualHealthMetric, deleteManualHealthMetric } from "./repo";
 import { todayIsoZurich } from "./time";
 
@@ -31,12 +32,14 @@ export type HealthLogToolInput = {
   stressScore?: number;
   /** Kategorial: keine | leicht | mittel | stark. Nur mit Einwilligung. */
   menstrualFlow?: string;
+  /** Die vier Kurz-Items des Morgenberichts, je 1-5 (R-59). */
+  morgenCheck?: MorgenCheckEingabe;
 };
 
 export const HEALTH_LOG_TOOL: Anthropic.Tool = {
   name: "log_health_metric",
   description:
-    "Schlaf, Ruhepuls, HRV, Gewicht oder subjektiven Stress von Hand nachtragen.",
+    "Schlaf, Ruhepuls, HRV, Gewicht, subjektiven Stress oder die vier Morgen-Items (Muedigkeit, Muskelkater, Stress, Motivation) von Hand nachtragen.",
   input_schema: {
     type: "object",
     properties: {
@@ -51,6 +54,19 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
         enum: ["keine", "leicht", "mittel", "stark"],
         description:
           "Menstruationsfluss des Tages. NUR eintragen, wenn der Athlet es von sich aus erzaehlt — niemals danach fragen. Das ist eine besondere Kategorie personenbezogener Daten; ohne erteilte Einwilligung auf /profil wird der Eintrag abgelehnt, und du sagst das dann so. Gebraucht wird er fuer EIN Ding: eine ausbleibende Periode ist das bekannteste Zeichen zu geringer Energieverfuegbarkeit (RED-S, Abschnitt 6). NICHT fuer Trainingssteuerung nach Zyklusphase — dazu steht im Referenzdokument nichts.",
+      },
+      morgenCheck: {
+        type: "object",
+        description:
+          "Die vier subjektiven Kurz-Items aus dem Morgenbericht, je eine ganze Zahl von 1 bis 5. Trag sie ein, sobald der Athlet sie nennt — auch wenn er nur zwei davon beantwortet. ACHTUNG bei der Leserichtung: bei Muedigkeit und Muskelkater ist 5 der SCHLECHTE Wert, bei Motivation ist 5 der GUTE. Den Stress rechne ich selbst auf die 1-10-Skala um, du gibst ihn hier als 1-5.",
+        properties: {
+          muedigkeit: { type: "integer", description: "1 = ausgeruht, 5 = erschoepft." },
+          muskelkater: { type: "integer", description: "1 = keiner, 5 = stark." },
+          stress: { type: "integer", description: "1 = entspannt, 5 = extrem. Wird auf die 1-10-Skala des Stress-Scores abgebildet." },
+          motivation: { type: "integer", description: "1 = keine Lust, 5 = brennt." },
+          cmjCm: { type: "number", description: "Optional: Sprunghoehe in cm, MITTELWERT aus drei Countermovement Jumps. Nur eintragen, wenn der Athlet selbst misst." },
+        },
+        additionalProperties: false,
       },
       stressScore: {
         type: "integer",
@@ -93,19 +109,35 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     return "Zyklusdaten darf ich ohne ausdrückliche Einwilligung nicht speichern. Sag ihm, dass er sie auf /profil im Abschnitt „Zyklusdaten“ erteilen kann — bis dahin trage ich nichts ein.";
   }
 
+  // Die vier Morgen-Items (R-59). Geprueft wird VOR dem Schreiben und in
+  // einem Stueck: eine Absage zu einem Item darf die anderen drei nicht
+  // stillschweigend mitspeichern, sonst steht am Ende ein halber Check da,
+  // den niemand angegeben hat.
+  let morgenCheck = null;
+  let stressAusCheck = null;
+  if (input.morgenCheck) {
+    const pruefung = pruefeMorgenCheck(input.morgenCheck);
+    if (!pruefung.ok) return pruefung.fehler;
+    if (Object.keys(pruefung.check).length > 0) morgenCheck = pruefung.check;
+    stressAusCheck = pruefung.stressScore;
+  }
+
   const fields = {
     sleepHours: input.sleepHours,
     restingHr: input.restingHr,
     hrv: input.hrv,
     weightKg: input.weightKg,
-    stressScore: input.stressScore,
+    // Ein ausdruecklich genannter stressScore gewinnt gegen das Morgen-Item:
+    // er traegt die feinere Skala (1-10 statt 1-5), und wer ihn nennt, meint
+    // ihn. Beides zugleich ist ein Widerspruch, den die Antwort benennt.
+    stressScore: input.stressScore ?? stressAusCheck ?? undefined,
   };
   const gesetzt = Object.entries(fields).filter(([, v]) => v != null) as [keyof typeof fields, number][];
   // Der Fluss ist KATEGORIAL und laeuft deshalb an der Zahlen-Pruefung vorbei —
   // sonst fiele er durch istPlausibel, das Grenzen fuer Zahlen kennt.
   const fluss = input.menstrualFlow?.trim() || null;
-  if (gesetzt.length === 0 && !fluss) {
-    return "Ohne mindestens einen Wert (Schlaf, Ruhepuls, HRV, Gewicht, Stress oder Zyklus) gibt es nichts einzutragen.";
+  if (gesetzt.length === 0 && !fluss && !morgenCheck) {
+    return "Ohne mindestens einen Wert (Schlaf, Ruhepuls, HRV, Gewicht, Stress, Morgen-Items oder Zyklus) gibt es nichts einzutragen.";
   }
   for (const [key, value] of gesetzt) {
     if (!istPlausibel(key, value)) {
@@ -113,7 +145,12 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     }
   }
 
-  await addManualHealthMetric(userId, { date, ...fields, ...(fluss ? { menstrualFlow: fluss } : {}) });
+  await addManualHealthMetric(userId, {
+    date,
+    ...fields,
+    ...(fluss ? { menstrualFlow: fluss } : {}),
+    ...(morgenCheck ? { morgenCheck } : {}),
+  });
   revalidatePath("/");
   revalidatePath("/analytics");
 
@@ -126,5 +163,19 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
   };
   const teile = gesetzt.map(([key, value]) => LABELS[key](value));
   if (fluss) teile.push(`Zyklus: ${fluss}`);
-  return `Für ${date} eingetragen: ${teile.join(", ")}. Zählt ab jetzt in Readiness und Überlastungs-Prüfung mit.`;
+  if (morgenCheck) {
+    const mc = [];
+    if (morgenCheck.muedigkeit != null) mc.push(`Muedigkeit ${morgenCheck.muedigkeit}/5`);
+    if (morgenCheck.muskelkater != null) mc.push(`Muskelkater ${morgenCheck.muskelkater}/5`);
+    if (morgenCheck.motivation != null) mc.push(`Motivation ${morgenCheck.motivation}/5`);
+    if (morgenCheck.cmjCm != null) mc.push(`Sprunghoehe ${morgenCheck.cmjCm} cm`);
+    if (mc.length > 0) teile.push(mc.join(", "));
+  }
+  // Der Widerspruch wird benannt statt still aufgeloest — sonst wundert sich
+  // der Athlet spaeter ueber einen Stresswert, den er so nicht gemeint hat.
+  const hinweis =
+    input.stressScore != null && stressAusCheck != null && input.stressScore !== stressAusCheck
+      ? ` (Stress habe ich mit ${input.stressScore}/10 genommen, nicht mit ${stressAusCheck}/10 aus den Morgen-Items — sag Bescheid, wenn es andersrum stimmt.)`
+      : "";
+  return `Für ${date} eingetragen: ${teile.join(", ")}. Zählt ab jetzt in Readiness und Überlastungs-Prüfung mit.${hinweis}`;
 }

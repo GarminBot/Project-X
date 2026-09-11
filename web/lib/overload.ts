@@ -24,6 +24,7 @@ import { istAthletin } from "./geschlecht";
 import { gleicheRhrMethode } from "./restingHrMethod";
 import { activityLoad, computeAcwr, computeLoadSeries, LAST_ZEILEN, lastZeilenWarnung, wochenVolumenSprung, type LoadActivity } from "./trainingLoad";
 import { mergeDuplicateActivities } from "./analyticsShaping";
+import { morgenCheckSignal, type MorgenCheckTag } from "./morgenCheck";
 
 export type OverloadDay = {
   date: string;
@@ -139,6 +140,17 @@ export function detectOverload(params: {
    */
   stressWerte?: (number | null)[];
   /**
+   * Die subjektiven Morgen-Items (R-59 / 5.8), neuester Tag zuerst.
+   *
+   * Das Dokument ist hier ausdruecklich: "die uebrigen Items fliessen als
+   * Zusatzsignale in die Mehrsignal-Logik (5.2) ein — KEIN neuer eigener
+   * Gate-Mechanismus, derselbe Hebel." Sie werden deshalb ein weiteres
+   * Erholungs-Kriterium neben Schlaf, Stress und RPE-Trend, und sonst
+   * nichts. Der Stress aus derselben Abfrage laeuft nicht hier durch,
+   * sondern ueber stressWerte — er hat seine eigene Spalte.
+   */
+  morgenTage?: MorgenCheckTag[];
+  /**
    * Wie oft das Injury-Risk-Flag in den VORANGEGANGENEN Wochen schon aktiv
    * war (12.2). Ohne diese Historie laesst sich NFOR nicht von einer
    * normalen Blockwoche unterscheiden.
@@ -182,6 +194,7 @@ export function detectOverload(params: {
     weeklyVolumeJumpPct,
     recentRpe = [],
     stressWerte = [],
+    morgenTage = [],
     flagWochenInFolge = 0,
     zweitsignalPflicht = false,
   } = params;
@@ -246,6 +259,12 @@ export function detectOverload(params: {
   // 5.2, viertes Signal: subjektiver Stress >= 7 an zwei Tagen in Folge.
   const stressTage = stressWerte.slice(0, CONSECUTIVE_DAYS).filter((v): v is number => v != null);
   const stressHoch = stressTage.length === CONSECUTIVE_DAYS && stressTage.every((v) => v >= STRESS_SCHWELLE);
+
+  // 5.8 / R-59: Muedigkeit, Muskelkater und Motivation aus der
+  // Morgenabfrage. Die Wiederholungs-Logik liegt in lib/morgenCheck.ts,
+  // weil dort auch die gegenlaeufigen Skalen aufgeloest werden.
+  const subjektiv = morgenCheckSignal(morgenTage);
+  const subjektivAuffaellig = subjektiv.items.length > 0;
 
   // 5.2/5.4: steigender Session-RPE bei gleichbleibendem Pensum. Laut
   // Dokument die einzige validierte Belastungsmetrik ohne Wearable und für
@@ -342,6 +361,17 @@ export function detectOverload(params: {
       bestaetigt: stressHoch,
     },
     {
+      key: "subjektiv",
+      label: "Eigene Einschätzung am Morgen",
+      detail: subjektivAuffaellig
+        ? subjektiv.text
+        : morgenTage.some((m) => m.check)
+          ? "unauffällig"
+          : "nicht erfasst (frag ihn im Morgengruss nach Müdigkeit, Muskelkater, Stress und Motivation, je 1-5)",
+      active: subjektivAuffaellig,
+      bestaetigt: subjektivAuffaellig,
+    },
+    {
       key: "rpe",
       label: `RPE steigt über ${RPE_TREND_SESSIONS} Einheiten`,
       detail: rpeRising
@@ -372,7 +402,10 @@ export function detectOverload(params: {
   // hrvWirkt/rhrWirkt statt hrvLow/rhrHigh: sonst liefe eine Athletin ohne
   // phasenspezifische Baseline in jeder Lutealphase aus HRV allein auf
   // "beobachten" — recoveryCriteria >= 1 reicht dafuer.
-  const recoveryCriteria = [hrvWirkt, rhrWirkt, sleepShort, rpeRising, stressHoch].filter(Boolean).length;
+  // Die Morgen-Items gehoeren in dieselbe subjektive Gruppe wie Stress und
+  // RPE — Saw et al. 2016 (BJSM) zeigt, dass subjektive Selbstauskuenfte
+  // Trainingsveraenderungen teils konsistenter abbilden als objektive Marker.
+  const recoveryCriteria = [hrvWirkt, rhrWirkt, sleepShort, rpeRising, stressHoch, subjektivAuffaellig].filter(Boolean).length;
 
   let level: OverloadVerdict["level"] = "ok";
   let action: string | null = null;

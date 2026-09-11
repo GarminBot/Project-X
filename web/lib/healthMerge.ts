@@ -9,6 +9,7 @@
 // werden. Einzige Abhängigkeit ist lib/sourcePriority.ts, das selbst keine hat.
 
 import { MANUAL_SOURCE, sortiereNachQuelle } from "./sourcePriority";
+import type { MorgenCheck } from "@/db/schema";
 
 /** Die Felder, die pro Tag einzeln aus einer anderen Quelle stammen können. */
 export type HealthFeld =
@@ -33,7 +34,15 @@ export type HealthFeld =
   // Garmin fuehrt eine Garmin-Zeile den Tag, und der Zykluswert verschwand
   // lautlos. Das RED-S-Signal meldete dann korrekt "nicht beurteilbar", und
   // von aussen war das von "nichts erfasst" nicht zu unterscheiden.
-  | "menstrualFlow";
+  | "menstrualFlow"
+  // Die vier subjektiven Morgen-Items (R-59 / 5.8).
+  //
+  // AUS DEMSELBEN GRUND HIER WIE menstrualFlow, nur noch zwingender: der
+  // Check kommt IMMER von der Quelle "Manuell", und die steht in jeder
+  // Prioritaetsreihenfolge hinten. Bei jedem Athleten mit Uhr fuehrt eine
+  // Geraetezeile den Tag — ohne diesen Eintrag waere das Signal genau bei
+  // denen tot, die ueberhaupt Daten liefern.
+  | "morgenCheck";
 
 export type FeldHerkunft = {
   /** Aus welcher Quelle dieser eine Wert stammt. */
@@ -109,6 +118,7 @@ export type GesundheitsZeile = {
    * Z-Wert-Reihe und bewusst NICHT in VERGLEICHSFELDER.
    */
   menstrualFlow: string | null;
+  morgenCheck: MorgenCheck | null;
 };
 
 export type HealthTag<T extends GesundheitsZeile = GesundheitsZeile> = T & {
@@ -256,6 +266,7 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
     const fettRow = ersteMit(zeilen, "bodyFatPct");
     const detailRow = ersteMit(zeilen, "tagesDetail");
     const flussRow = ersteMit(zeilen, "menstrualFlow");
+    const morgenRow = ersteMit(zeilen, "morgenCheck");
     // Ein von Hand getippter Schlafwert ist per Definition endgültig und hat
     // keine Phasenaufteilung — beides gehört dann nicht in die Zeile.
     const schlafVomGeraet = sleepRow && sleepRow.source !== MANUAL_SOURCE ? sleepRow : undefined;
@@ -285,6 +296,7 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
       bodyFatPct: fettRow?.bodyFatPct ?? null,
       tagesDetail: detailRow?.tagesDetail ?? null,
       menstrualFlow: flussRow?.menstrualFlow ?? null,
+      morgenCheck: morgenRow?.morgenCheck ?? null,
       herkunft: {
         sleepHours: herkunftVon(sleepRow, primaerquelle),
         sleepEndAt: herkunftVon(endRow, primaerquelle),
@@ -299,6 +311,10 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
         exerciseMin: herkunftVon(exRow, primaerquelle),
         bodyFatPct: herkunftVon(fettRow, primaerquelle),
         tagesDetail: herkunftVon(detailRow, primaerquelle),
+        // morgenCheck BEWUSST OHNE HERKUNFT: er kommt per Definition vom
+        // Athleten selbst. "Muedigkeit 4/5 (laut Manuell)" waere eine
+        // Quellenangabe fuer eine Selbstauskunft — also Rauschen.
+        //
         // menstrualFlow BEWUSST OHNE HERKUNFT.
         //
         // Die Herkunft traegt den Quellennamen, und der geht bei jedem

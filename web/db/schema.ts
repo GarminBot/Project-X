@@ -1561,6 +1561,29 @@ export const healthMetrics = pgTable(
     // Volumenkuerzung bei Schwelle/HIT, 7-8 deutlich, 9-10 HIT streichen —
     // Z1/Z2 bleibt in JEDER Stufe unangetastet).
     stressScore: integer("stress_score"),
+    /**
+     * Die vier subjektiven Kurz-Items des Morgenberichts (R-59 / Abschnitt
+     * 5.8) — ohne Stress, siehe unten. Je 1-5, zusammen in einer Abfrage
+     * erhoben ("je ~5 Sekunden").
+     *
+     * WARUM DER STRESS NICHT HIER STEHT
+     * Er hat mit stressScore (eine Zeile hoeher) bereits eine Spalte, an der
+     * die Stress-Matrix aus 15.3 haengt. Ihn hier ein zweites Mal abzulegen
+     * ergaebe zwei Stress-Wahrheiten, die auseinanderlaufen koennen — das
+     * Item wird deshalb beim Erfassen auf die 1-10-Skala abgebildet und in
+     * stressScore geschrieben (lib/morgenCheck.ts, stressAusItem).
+     *
+     * WARUM JSONB UND NICHT VIER SPALTEN
+     * Die Items entstehen und vergehen gemeinsam: eine Abfrage, ein
+     * Zeitpunkt, eine Antwort. Getrennte Spalten waeren vier Wege, drei
+     * davon leer zu lassen. Aggregiert wird ueber ganze Zeilen
+     * (getHealthMetrics laedt sie ohnehin), nicht ueber eine einzelne Spalte
+     * — der Grund, der bei den Watt-Spalten fuer eigene Spalten sprach,
+     * greift hier also nicht.
+     *
+     * Typ: MorgenCheck.
+     */
+    morgenCheck: jsonb("morgen_check").$type<MorgenCheck>(),
     // Schritte des Tages. Bisher kamen sie nur aus dem Garmin-Schnappschuss
     // (garmin_metrics.payload.schritte) — fuer reine Apple-Health-Athleten
     // fehlte damit die Alltagsaktivitaet, und der Tagesenergiebedarf
@@ -1681,6 +1704,39 @@ export const healthMetrics = pgTable(
  * lib/healthkit/abbildung.ts, gelesen von lib/coach.ts (Kontext) und
  * lib/alerts.ts (Fieber, Herz-Ereignisse).
  */
+/**
+ * Die subjektiven Kurz-Items des Morgenberichts (R-59, Abschnitt 5.8).
+ *
+ * ACHTUNG, DIE SKALEN LAUFEN GEGENLAEUFIG: bei Muedigkeit und Muskelkater
+ * ist 5 der SCHLECHTE Wert, bei Motivation ist 5 der GUTE. Wer das
+ * verwechselt, dreht das Signal um, ohne dass irgendwo ein Fehler auftritt.
+ * Deshalb rechnet niemand direkt mit den Zahlen — lib/morgenCheck.ts
+ * uebersetzt sie in "auffaellig ja/nein".
+ *
+ * Begruendung fuer die Items (Saw et al. 2016, BJSM): subjektive
+ * Selbstauskuenfte bilden Trainingsveraenderungen teils konsistenter ab als
+ * gaengige objektive Marker.
+ */
+export type MorgenCheck = {
+  /** Muedigkeit, 1 = ausgeruht bis 5 = erschoepft. */
+  muedigkeit?: number;
+  /** Muskelkater, 1 = keiner bis 5 = stark. */
+  muskelkater?: number;
+  /** Motivation, 1 = keine Lust bis 5 = brennt. */
+  motivation?: number;
+  /**
+   * Countermovement Jump, MITTELWERT aus drei Spruengen in cm — opt-in.
+   *
+   * Der Mittelwert, nicht der Bestwert: Claudino et al. 2017 (Meta-Analyse,
+   * 151 Artikel) zeigt ihn als das sensitivere Mass fuer neuromuskulaeren
+   * Zustand. Bewusst OHNE Schwelle: das Referenzdokument sagt ausdruecklich
+   * "keine universelle X-Prozent-Grenze ohne eigene Validierung", deshalb
+   * wird der Wert nur gegen die eigene Baseline gestellt und berichtet, nie
+   * gegen eine erfundene Grenze geprueft.
+   */
+  cmjCm?: number;
+};
+
 export type TagesDetail = {
   /** Koerpertemperatur (Thermometer), °C. */
   koerpertempC?: number;

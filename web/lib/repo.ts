@@ -32,6 +32,7 @@ import {
   watchZiele,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
+import type { MorgenCheck } from "@/db/schema";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
 import type { AboZustand } from "./abo";
@@ -1783,6 +1784,14 @@ export async function addManualHealthMetric(
      * worden — genau einmal passiert, bevor diese Zeile entstand.
      */
     menstrualFlow?: string | null;
+    /**
+     * Die subjektiven Kurz-Items des Morgenberichts (R-59).
+     *
+     * Aus demselben Grund ausdruecklich im Typ wie menstrualFlow: ein Spread
+     * umgeht TypeScripts Pruefung auf ueberzaehlige Eigenschaften, und der
+     * Wert waere still nicht gespeichert worden.
+     */
+    morgenCheck?: MorgenCheck | null;
   },
 ) {
   // Der Ruhepuls bekommt eine eigene Methode (siehe lib/restingHrMethod.ts):
@@ -1968,6 +1977,11 @@ export async function upsertHealthMetrics(
     weightKg?: number | null;
     /** Subjektiver Stress 1-10 (5.2) — kommt nur vom Athleten, nie vom Geraet. */
     stressScore?: number | null;
+    /**
+     * Die subjektiven Kurz-Items des Morgenberichts (R-59) — ohne Stress,
+     * der hat mit stressScore seine eigene Spalte.
+     */
+    morgenCheck?: MorgenCheck | null;
     /** Schritte des Tages — Apple-Health-Ingest; Garmin haelt sie im Schnappschuss. */
     steps?: number | null;
     /** Geraeteschaetzung (Apple "Cardio Fitness"), ml/kg/min. */
@@ -2052,6 +2066,12 @@ export async function upsertHealthMetrics(
           bodyBattery: sql`coalesce(${item.bodyBattery ?? null}, ${healthMetrics.bodyBattery})`,
           weightKg: sql`coalesce(${item.weightKg ?? null}, ${healthMetrics.weightKg})`,
           stressScore: sql`coalesce(${item.stressScore ?? null}, ${healthMetrics.stressScore})`,
+          // MERGEN statt ersetzen (jsonb-Konkatenation, rechts gewinnt): die
+          // vier Items kommen zwar zusammen, werden aber nachgereicht ("ach,
+          // und die Motivation war 4"). Ein coalesce wie bei den Skalaren
+          // wuerde dabei die uebrigen drei loeschen. Dieselbe Bauform wie
+          // merkeSyncSpur bei connections.meta.
+          morgenCheck: sql`coalesce(${healthMetrics.morgenCheck}, '{}'::jsonb) || coalesce(${item.morgenCheck ?? null}::jsonb, '{}'::jsonb)`,
           // Schritte wachsen ueber den Tag: ein neuer Wert ueberschreibt den
           // Morgenstand (coalesce nimmt zuerst den gelieferten), ein fehlender
           // loescht wie ueberall nichts.

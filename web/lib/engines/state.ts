@@ -245,6 +245,8 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     tsbSeries: series.map((d) => d.tsb),
     weeklyVolumeJumpPct: wochenVolumenSprung(activities, today),
     stressWerte: healthDays.map((h) => h.stressScore),
+    // 5.8 / R-59: die subjektiven Morgen-Items, neuester Tag zuerst.
+    morgenTage: healthDays.map((h) => ({ date: h.date, check: h.morgenCheck })),
     flagWochenInFolge: flagWochenRueckblick({
       days: healthDays.map((h) => ({ date: h.date, hrv: h.hrv, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, sleepHours: h.sleepHours })),
       dailyLoadByDate: dailyLoad,

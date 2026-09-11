@@ -109,6 +109,7 @@ import { schwellenFormat, schwellenFormatText } from "./schwellenFormat";
 import { arztBlock } from "./dokumentWerte";
 import { istAthletin, leseGeschlecht } from "./geschlecht";
 import { EVIDENZ_HINWEIS } from "./regelEvidenz";
+import { istItem } from "./morgenCheck";
 
 /**
  * Erst das guenstige Modell, bei unbrauchbarem Ergebnis automatisch das zweite.
@@ -925,12 +926,33 @@ function messwerte(h: HealthMetric): string {
     }
     return `${label} ${wert}${einheit}${zusaetze.length > 0 ? ` (${zusaetze.join(", ")})` : ""}`;
   };
+  // Die SELBST ANGEGEBENEN Werte gehoeren hierher, nicht nur ihr Urteil:
+  // 5.8 / R-50 verlangt ausdruecklich, dass sichtbar ist, worauf sich die
+  // Einschaetzung stuetzt. Der Stress-Score wirkte bis hierher ueber das
+  // Ueberlastungs-Signal und die Gate-Begruendung, stand aber nirgends als
+  // Zahl im Kontext — der Coach konnte "wie gestresst war ich diese Woche?"
+  // also nicht beantworten, obwohl er den Wert steuert.
+  const selbst: string[] = [];
+  if (h.stressScore != null) selbst.push(`Stress ${h.stressScore}/10`);
+  if (istItem(h.morgenCheck?.muedigkeit)) selbst.push(`Muedigkeit ${h.morgenCheck!.muedigkeit}/5`);
+  if (istItem(h.morgenCheck?.muskelkater)) selbst.push(`Muskelkater ${h.morgenCheck!.muskelkater}/5`);
+  if (istItem(h.morgenCheck?.motivation)) selbst.push(`Motivation ${h.morgenCheck!.motivation}/5`);
+  if (typeof h.morgenCheck?.cmjCm === "number") selbst.push(`Sprunghoehe ${h.morgenCheck.cmjCm} cm`);
+
   return [
     feld("Schlaf", h.sleepHours, "sleepHours", "h"),
     feld("Ruhepuls", h.restingHr, "restingHr"),
     feld("HRV", h.hrv, "hrv"),
     feld("Body Battery", h.bodyBattery, "bodyBattery"),
-  ].join(", ");
+    // Alles hier ist SELBSTEINSCHAETZUNG, nicht gemessen — das steht dabei,
+    // damit der Coach es nicht wie einen Geraetewert zitiert. Die Leserichtung
+    // muss mit, sonst liest er eine Motivation von 2 als gut.
+    selbst.length > 0
+      ? `selbst eingeschaetzt: ${selbst.join(", ")} (1-5-Skalen: viel = viel, nur Motivation umgekehrt)`
+      : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 /** Kalendertage zwischen zwei ISO-Daten, reine Datums-Arithmetik (keine Zeitzone, keine Umstellung). */
@@ -2231,6 +2253,8 @@ export function buildAthleteContext(params: {
     weeklyVolumeJumpPct: wochenVolumenSprung(einheiten, today),
     // 5.2: viertes Signal, kommt ausschliesslich vom Athleten selbst.
     stressWerte: healthDays.map((h) => h.stressScore),
+    // 5.8 / R-59: die subjektiven Morgen-Items, neuester Tag zuerst.
+    morgenTage: healthDays.map((h) => ({ date: h.date, check: h.morgenCheck })),
     // 12.2: ohne die Vorwochen ist NFOR nicht von einer normalen Blockwoche
     // zu unterscheiden. Rueckwirkend gerechnet, siehe flagWochenRueckblick.
     flagWochenInFolge: flagWochenRueckblick({
