@@ -238,9 +238,15 @@ export function rolleZuSessionTyp(
     case "ruhe":
       return "ruhe";
     case "athletik":
-      // Im Taper faellt Athletik weg (Abschnitt 7: Volumen runter, Intensitaet
-      // konstant) — der Tag wird locker statt gestrichen.
-      return ctx.taper ? "z1z2" : "kraft";
+      // AUCH IM TAPER KRAFT — R-66 / Abschnitt 8.5 (Fassung v7). Hier stand
+      // "im Taper faellt Athletik weg, der Tag wird locker", mit Verweis auf
+      // Abschnitt 7. Das Dokument sagt jetzt das Gegenteil, mit Evidenzgrad A:
+      // "In-Season-Erhalt 1x/Woche reicht nachweislich — null Einheiten fuehren
+      // zum Verlust" (Roennestad 2010), und fuer die Wettkampfphase woertlich
+      // "der Kraft-Slot wird NIE auf null gesetzt". Der Taper senkt den UMFANG
+      // (Saetze halbieren, Gewichte halten, 16.5.4), nicht die Einheit — das
+      // steht als Regel im Planungs-Prompt; hier bleibt der Typ "kraft".
+      return "kraft";
     case "grundlage":
       return "z1z2";
     case "schluessel":

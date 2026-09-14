@@ -90,7 +90,7 @@ export function zyklusLage(memberSince: Date, heute: string, level: Level = "ama
   return { zyklus, wocheImZyklus, testwoche, wochenBisTestwoche };
 }
 
-function wochenSeit(memberSince: Date, heute: string): number {
+export function wochenSeit(memberSince: Date, heute: string): number {
   const start = new Date(memberSince);
   const jetzt = new Date(`${heute}T12:00:00Z`);
   const wochen = Math.floor((jetzt.getTime() - start.getTime()) / (7 * 24 * 3600_000));

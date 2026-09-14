@@ -37,11 +37,14 @@ import type { Band, TrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeTonalitaet, SCHWELLE_HINWEIS, SCHWELLE_WARNUNG, type TonTag } from "./tonalitaet";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { istMxEinheit } from "./mx";
+import { hatMaximalkraftSlot, type Sport } from "./framework";
+import { istSprintPivotSport, type KraftPhase } from "./kraftphase";
+import { PLYO_STUFEN, istPlyoEinheit, kontakteAus, plyoStufeAus, type PlyoRahmen } from "./plyometrie";
 
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
   datum?: string;
-  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet" | "tonalitaet" | "intensitaet";
+  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet" | "tonalitaet" | "intensitaet" | "kraft";
   /** Eine Zeile im Klartext, ohne Fachjargon. */
   text: string;
   /**
@@ -255,6 +258,12 @@ export type PruefKontext = {
    * planSanity sonst nirgends braucht.
    */
   reizFenster?: { min: number; max: number } | null;
+  /** Fuer Check 7 (R-66/R-68): die Sportart entscheidet, ob ein Kraft-Slot erwartet wird. */
+  sport?: Sport | null;
+  /** Fuer Check 7: die Kraftphase (lib/kraftphase.ts). "erhalt" macht aus dem Hinweis eine Warnung. */
+  kraftphase?: KraftPhase | null;
+  /** Fuer Check 8 (R-67): welche Plyometrie-Stufe erlaubt ist. */
+  plyo?: PlyoRahmen | null;
 };
 
 export function pruefePlan(
@@ -272,6 +281,8 @@ export function pruefePlan(
   befunde.push(...pruefeKontinuitaet(plan, ctx));
   befunde.push(...pruefeSprache(plan, ctx));
   befunde.push(...pruefeQualitaetsreize(plan, ctx));
+  befunde.push(...pruefeKraft(plan, ctx));
+  befunde.push(...pruefePlyo(plan, ctx));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -714,6 +725,117 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext): Befund
     ];
   }
   return [];
+}
+
+/** Eine Krafteinheit — ueber den Typ oder, als Rueckfall, den Titel. */
+function istKraft(t: PruefbarerTag): boolean {
+  return t.sessionTyp === "kraft" || /kraft|athletik|gym\b|strength|maximalkraft/i.test(t.title);
+}
+
+/** Gruende, bei denen eine Woche ohne Kraft die Absicht ist. Der TAPER gehoert NICHT dazu (R-66). */
+const KRAFT_AUSNAHME = /krank|infekt|fieber|wiedereinstieg|pause|nfor|overreach|entlastungswoche/i;
+
+/**
+ * Check 7: der Kraft-Slot ueber die Saison (R-66 / 8.5) und die
+ * Praeventionsuebungen (R-68 / 8.7).
+ *
+ * Die eine Zusage, die hier geprueft wird: "in der Wettkampfphase wird der
+ * Kraft-Slot NIE auf null gesetzt" — eine Erhaltungseinheit pro Woche haelt die
+ * Gewinne nachweislich, null fuehrt zum Verlust. Deshalb ist die Taper-Woche
+ * ausdruecklich KEINE Ausnahme: dort ist der Umfang reduziert, die Einheit
+ * bleibt. Ausserhalb der Wettkampfphase ist eine kraftlose Woche ein Hinweis
+ * (8.2: "Kraft-Slot ist Standard"), keine Warnung.
+ *
+ * Geprueft werden die ersten sieben Tage des Fensters — dieselbe Wahl wie bei
+ * den Qualitaetsreizen, aus denselben Gruenden.
+ */
+function pruefeKraft(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const sport = ctx.sport;
+  if (!sport) return [];
+  const slotErwartet = hatMaximalkraftSlot(sport) || istSprintPivotSport(sport) || sport === "mx";
+  if (!slotErwartet) return [];
+  if (ctx.wechselGrund && KRAFT_AUSNAHME.test(ctx.wechselGrund)) return [];
+
+  const datenSortiert = [...new Set(plan.map((t) => t.date))].sort();
+  if (datenSortiert.length < 7) return [];
+  const fenster = new Set(datenSortiert.slice(0, 7));
+  const tage = plan.filter((t) => fenster.has(t.date));
+  const woche = datenSortiert[0];
+  const kraft = tage.filter(istKraft);
+  const befunde: Befund[] = [];
+
+  if (kraft.length === 0) {
+    const erhalt = ctx.kraftphase === "erhalt";
+    befunde.push({
+      datum: woche,
+      art: "kraft",
+      stufe: erhalt ? "warnung" : "hinweis",
+      text: erhalt
+        ? `Woche ab ${woche}: keine Krafteinheit — in der Wettkampfphase gilt die Erhaltungsdosis, 1x/Woche mit gleicher Intensitaet und reduziertem Umfang. Null Einheiten fuehren nachweislich zum Verlust der Kraftgewinne (R-66, 8.5).`
+        : `Woche ab ${woche}: keine Krafteinheit. Der Kraft-Slot ist Standard (8.2) und der staerkste bekannte Verletzungsschutz (R-68) — fehlt er mit Absicht, passt es so.`,
+    });
+  } else if (istSprintPivotSport(sport)) {
+    // R-68: Nordic Hamstring Curls sind fuer Sprint-/Pivot-Sportarten FESTER
+    // Bestandteil des Kraft-Slots — nicht eine Option unter vielen.
+    const nordic = kraft.some((t) => /nordic|hamstring/i.test(`${t.title} ${t.detail}`));
+    if (!nordic) {
+      befunde.push({
+        datum: woche,
+        art: "kraft",
+        stufe: "hinweis",
+        text: `Woche ab ${woche}: Krafteinheit ohne Nordic Hamstring Curls — fuer Sprint-/Pivot-Sportarten sind sie 1-2x/Woche fester Bestandteil des Kraft-Slots, rund 60-70 % weniger Hamstring-Verletzungen (R-68, 8.7).`,
+      });
+    }
+  }
+  return befunde;
+}
+
+/**
+ * Check 8: Plyometrie-Dosierung (R-67 / 8.6).
+ *
+ * Bodenkontakte sind die Dosierungsgroesse — eine Einheit ueber der
+ * Kontaktzahl ihrer Stufe oder auf einer Stufe, die der Athlet noch nicht
+ * tragen darf, ist ein Verletzungsrisiko, das sich erst Wochen spaeter zeigt.
+ * "Immer frisch" laesst sich am Text nur grob pruefen; die Uhrzeit-Reihenfolge
+ * kennt der Plan hier nicht.
+ */
+function pruefePlyo(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const rahmen = ctx.plyo;
+  if (!rahmen) return [];
+  const befunde: Befund[] = [];
+  for (const tag of plan) {
+    if (!istPlyoEinheit(tag.title, tag.detail)) continue;
+    const text = `${tag.title} ${tag.detail}`;
+    const stufe = plyoStufeAus(text) ?? 1;
+    const kontakte = kontakteAus(text);
+    if (stufe > rahmen.maxStufe) {
+      befunde.push({
+        datum: tag.date,
+        art: "kraft",
+        stufe: "warnung",
+        text: `${tag.title}: Plyometrie Stufe ${stufe}, erlaubt ist hoechstens Stufe ${rahmen.maxStufe} (R-67, 8.6${rahmen.hinweis ? " — " + rahmen.hinweis : ""}).`,
+      });
+      continue;
+    }
+    const max = PLYO_STUFEN[stufe].kontakteMax;
+    if (kontakte != null && max != null && kontakte > max) {
+      befunde.push({
+        datum: tag.date,
+        art: "kraft",
+        stufe: "warnung",
+        text: `${tag.title}: ${kontakte} Bodenkontakte auf Stufe ${stufe} — die Stufe traegt hoechstens ${max} (R-67, 8.6). Die Kontaktzahl ist die Dosierungsgroesse, nicht die Dauer.`,
+      });
+    }
+    if (/am ende|zum schluss|nach (dem|der|den) (intervall|schwelle|hit|hauptteil)/i.test(text)) {
+      befunde.push({
+        datum: tag.date,
+        art: "kraft",
+        stufe: "hinweis",
+        text: `${tag.title}: Plyometrie gehoert FRISCH an den Anfang der Einheit oder auf einen eigenen Tag, nie ans Ende einer harten Einheit (R-67).`,
+      });
+    }
+  }
+  return befunde;
 }
 
 /**

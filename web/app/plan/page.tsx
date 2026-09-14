@@ -49,6 +49,7 @@ import { saisonLage } from "@/lib/saison";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
 import { befundeZeile, planUnvollstaendig, pruefePlan } from "@/lib/planSanity";
+import { kraftPruefKontext } from "@/lib/kraftKontext";
 import { normalisiereSkelett } from "@/lib/skeleton";
 import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
@@ -195,6 +196,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     realitaet,
     {
       skelett,
+      ...kraftPruefKontext({ sport: profile.sport, level: profile.level, memberSince: profile.memberSince, birthYear: profile.birthYear, races, today }),
       vorwoche: (await getPastPlannedWorkouts(user.sub, shiftIsoDate(today, -7), shiftIsoDate(today, -1))).map((w) => ({
         date: w.date,
         durationMin: w.durationMin,

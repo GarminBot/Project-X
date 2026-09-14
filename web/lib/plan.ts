@@ -1498,6 +1498,8 @@ async function neuplanungAusfuehren(
     // umgesetzt wurde - sonst schreibt sie dieselbe Einheit zum vierten Mal
     // hin, die schon dreimal ausgefallen ist.
     adherence: await getPlanAdherence(userId, activities, today),
+    // R-67: die Plyo-Stufe steht in den vergangenen Planzeilen.
+    vergangenePlanzeilen: oldWorkouts,
     // ── DER KALENDER GEHOERT IN DIE PLANUNG ─────────────────────────────
     //
     // Er wurde hier nie uebergeben: die Neuplanung sah weder Fussballspiele

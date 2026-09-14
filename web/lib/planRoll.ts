@@ -36,6 +36,7 @@ import { planSystemRahmen } from "./phasePlan";
 import { ladePlanSicht } from "./plan";
 import { ergaenzeFixenTermin } from "./planEditTool";
 import { pruefePlan } from "./planSanity";
+import { kraftPruefKontext } from "./kraftKontext";
 import { berechneTrainingsRealitaet } from "./trainingsRealitaet";
 import { bestimmeRollTage, GENAUE_TAGE } from "./planRollTage";
 import {
@@ -195,6 +196,7 @@ export async function rollePlanWeiter(
     planCoverageUntil: ext.customCoverageUntil,
     currentPhase: ext.currentPhase,
     compact: false,
+    vergangenePlanzeilen: workouts,
     // DER TAEGLICHE PFAD PLANTE BLIND GEGEN DEN KALENDER.
     //
     // Genau der Fehler, der fuer den vollstaendigen Neuaufbau schon behoben
@@ -404,6 +406,8 @@ export async function rollePlanWeiter(
       realitaet,
       {
         skelett: profile.trainingSkeleton ?? null,
+        // Check 7/8 (R-66/R-67/R-68): Kraftphase und Plyo-Rahmen, eine Rechnung fuer alle drei Aufrufer.
+        ...kraftPruefKontext({ sport: profile.sport, level: profile.level, memberSince: profile.memberSince, birthYear: profile.birthYear, races, today }),
         vorwoche,
         // Check 6 (R-51, Abschnitt 1.1): wieviele harte Einheiten die Woche tragen
         // soll. Untergrenze und Obergrenze zusammen, weil R-51 die Untergrenze bei

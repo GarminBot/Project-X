@@ -215,14 +215,21 @@ export function computeTrainability(e: TrainabilityEingabe): Trainability {
  * "eine Stufe runter" ohne Herkunft ist für ihn nicht überprüfbar und für uns
  * nicht auditierbar.
  */
-export type RegelId = "R-11" | "R-12" | "R-13" | "R-14" | "R-15" | "R-16" | "R-07";
+export type RegelId = "R-11" | "R-12" | "R-13" | "R-14" | "R-15" | "R-16" | "R-07" | "R-68";
 
 export type GateWirkung =
   | { art: "unveraendert" }
   | { art: "volumen"; prozent: number; grund: string; regel: RegelId }
   | { art: "eine-stufe-runter"; grund: string; regel: RegelId }
   | { art: "zwei-stufen-runter"; grund: string; regel: RegelId }
-  | { art: "ruhetag-anbieten"; grund: string; regel: RegelId };
+  | { art: "ruhetag-anbieten"; grund: string; regel: RegelId }
+  /**
+   * R-68 / 8.7: bei muskuloskelettalem Injury-Flag wird der Kraft-Slot NICHT
+   * gestrichen, sondern sein Praeventionsanteil erhoeht — "Kraft ist in
+   * dieser Situation Teil der Loesung, nicht der Last". Eigene Art statt
+   * "unveraendert", weil der Coach das dem Athleten SAGEN soll.
+   */
+  | { art: "praevention-erhoehen"; grund: string; regel: "R-68" };
 
 export type GateEingabe = {
   typ: SessionTyp;
@@ -253,6 +260,13 @@ export type GateEingabe = {
    * ein Aufrufer ohne Symptomdaten verhaelt sich wie bisher.
    */
   krankheit?: "keine" | "oberhalb" | "unterhalb";
+  /**
+   * R-68: Injury-Risk-Flag (5.4) aktiv UND das Muster ist muskuloskelettal
+   * (15.4: der muskuloskelettal gewichtete Volumensprung ist eines der
+   * Kriterien). Optional, Vorgabe false — ein Aufrufer ohne den Wert
+   * verhaelt sich wie bisher.
+   */
+  mskFlag?: boolean;
   trend: TsbTrend;
   phase: Zyklusphase;
 };
@@ -314,6 +328,21 @@ export function gateFuerEinheit(e: GateEingabe): GateWirkung {
   }
   if (e.krankheit === "oberhalb" && (e.typ === "hit" || e.typ === "schwelle")) {
     return { art: "eine-stufe-runter", grund: "Erkaeltungszeichen oberhalb des Halses (Abschnitt 11.2) — leicht ja, Intensitaet nein", regel: "R-07" };
+  }
+
+  // 2b. R-68 / 8.7: Kraft unter muskuloskelettalem Injury-Flag.
+  //
+  // Vor Wiedereinstieg und NFOR, nach der Krankheit: ein Infekt schlaegt alles,
+  // aber ein Verletzungsrisiko aus zu schnellem Volumenaufbau ist genau der
+  // Fall, in dem das Dokument den Kraft-Slot ERHOEHT statt streicht —
+  // Lauersen 2014, die staerkste Praeventionsevidenz ueberhaupt. Fuer alle
+  // anderen Session-Typen gilt die normale Matrix weiter.
+  if (e.typ === "kraft" && e.mskFlag) {
+    return {
+      art: "praevention-erhoehen",
+      grund: "Injury-Risk-Flag mit muskuloskelettalem Muster (5.4/15.4) — Kraft ist hier Teil der Loesung, nicht der Last",
+      regel: "R-68",
+    };
   }
 
   // 2. Die ZWEI Trigger, die laut 16.1 alles anfassen duerfen — auch Z1/Z2.
@@ -398,6 +427,9 @@ const RANG: Record<GateWirkung["art"], number> = {
   "eine-stufe-runter": 2,
   "zwei-stufen-runter": 3,
   "ruhetag-anbieten": 4,
+  // Kein Downgrade, aber auch kein "unveraendert": der Rang liegt ueber den
+  // Volumen-/Stufen-Wirkungen, damit er gegen Stress nicht verloren geht.
+  "praevention-erhoehen": 5,
 };
 
 function staerkere(a: GateWirkung, b: GateWirkung): GateWirkung {
@@ -451,5 +483,7 @@ export function gateText(w: GateWirkung, mx?: MxKontext): string {
       return `zwei Intensitaetsstufen runter (${w.grund}) [${w.regel}]`;
     case "ruhetag-anbieten":
       return `Ruhetag anbieten, nicht erzwingen (${w.grund}) [${w.regel}]`;
+    case "praevention-erhoehen":
+      return `Kraft-Slot BEHALTEN und den Praeventionsanteil erhoehen (Nordic Hamstring Curls, Rumpf, exzentrische Arbeit) statt zu streichen (${w.grund}) [${w.regel}]`;
   }
 }

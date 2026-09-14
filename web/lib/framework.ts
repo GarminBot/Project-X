@@ -20,6 +20,7 @@ import { mxSharpening, mxWochenprofil, vorbereitungsLage, type Vorbereitungstyp 
 import { intensitaetsverteilung } from "./intensitaet";
 import { mxBibliothekBlock } from "./mxBibliothek";
 import { MX_GUARDRAILS } from "./mxMessung";
+import { kraftSatz, type KraftLage } from "./kraftphase";
 
 export type Sport =
   | "laufsport"
@@ -328,6 +329,11 @@ export function getCocktail(sport: Sport, level: Level): Cocktail {
  * WAS an diesem Slot steht, sagt der Cocktail (Kraftausdauer, Griff, Nacken)
  * — nicht der Maximalkraft-Satz aus 8.2, siehe STRENGTH_SLOT_SPORTS oben.
  */
+/** Sieht die 8.2-Tabelle fuer diese Sportart den Maximalkraft-Slot vor? (Rad, Lauf, Triathlon, Ski, MTB) */
+export function hatMaximalkraftSlot(sport: Sport): boolean {
+  return STRENGTH_SLOT_SPORTS.has(sport);
+}
+
 export function hasStrengthSlot(sport: Sport): boolean {
   return STRENGTH_SLOT_SPORTS.has(sport) || sport === "mx";
 }
@@ -557,17 +563,33 @@ export function buildFrameworkContext(
    * Coach wird aufgefordert, nach den Wochenstunden zu fragen.
    */
   wochenstunden?: number | null,
+  /**
+   * R-66 / 8.5: die Kraftphase aus der Makrozyklus-Position, vom Aufrufer
+   * gerechnet (lib/kraftphase.ts) — er kennt Mitgliedsdauer, Wiedereinstieg
+   * und die Wettkampfdichte. Optional: ohne den Wert bleibt der bisherige
+   * Ein-Satz-Kraftblock stehen.
+   */
+  kraft?: { lage: KraftLage; alter: number | null } | null,
 ): string {
   const cocktail = getCocktail(sport, level);
   const phase = currentPhase ?? mesocyclePhase(1, level);
   // Nicht-Informationen bewusst weglassen: dieser Block geht bei JEDER
   // Nachricht mit, und "kein Kraft-Slot noetig" / "kein Wettkampf hinterlegt"
   // sagen dem Coach nichts, was er nicht auch am Fehlen erkennt.
-  const strengthNote = STRENGTH_SLOT_SPORTS.has(sport)
-    ? level === "einsteiger"
-      ? "Kraft: 1-2×/Woche Eigengewicht/GPP, Qualitaet vor Last, ganzjaehrig.\n"
-      : "Kraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\n"
-    : "";
+  // R-66 / R-68 (8.5, 8.7): Phase, Erhaltungsdosis, Verletzungsschutz und
+  // Nordic Hamstring — an EINER Stelle gerechnet (lib/kraftphase.ts). Der
+  // fruehere Ein-Satz-Block bleibt der Rueckfall, wenn der Aufrufer keine
+  // Kraftlage mitgibt.
+  const strengthNote = kraft
+    ? (() => {
+        const s = kraftSatz({ sport, level, lage: kraft.lage, maximalkraftSlot: STRENGTH_SLOT_SPORTS.has(sport), alter: kraft.alter });
+        return s ? s + "\n" : "";
+      })()
+    : STRENGTH_SLOT_SPORTS.has(sport)
+      ? level === "einsteiger"
+        ? "Kraft: 1-2×/Woche Eigengewicht/GPP, Qualitaet vor Last, ganzjaehrig.\n"
+        : "Kraft: 2×/Woche Maximalkraft (3-6 Wdh., Grunduebungen), nicht direkt vor HIT.\n"
+      : "";
 
   // NICHT nextRace(): das ist der chronologisch naechste Termin, und ein
   // Testrennen drei Tage vor dem Marathon haette den A-Taper verdeckt. Siehe

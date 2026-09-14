@@ -1,0 +1,120 @@
+// Check 7 (R-66/R-68) und Check 8 (R-67) in lib/planSanity.ts, dazu der
+// Kontext-Helfer lib/kraftKontext.ts, den alle drei Aufrufer benutzen.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { pruefePlan } from "../lib/planSanity.ts";
+import { kraftPruefKontext, kraftLageAus } from "../lib/kraftKontext.ts";
+
+const OHNE_HISTORIE = {
+  tage: 0,
+  einheiten: 0,
+  minutenProWoche: 0,
+  laengsteEinheitMin: 0,
+  gruppen: [],
+  hardware: { radPowermeter: false, laufLeistung: false },
+};
+
+// Mo 17.08.2026 bis So 23.08.2026.
+const woche = (donnerstag) => [
+  { date: "2026-08-17", title: "Grundlage", detail: "", durationMin: 60, sessionTyp: "z1z2" },
+  { date: "2026-08-18", title: "Intervalle", detail: "", durationMin: 75, sessionTyp: "hit" },
+  { date: "2026-08-19", title: "Grundlage", detail: "", durationMin: 60, sessionTyp: "z1z2" },
+  { date: "2026-08-20", ...donnerstag },
+  { date: "2026-08-21", title: "Grundlage", detail: "", durationMin: 60, sessionTyp: "z1z2" },
+  { date: "2026-08-22", title: "Longrun", detail: "", durationMin: 90, sessionTyp: "z1z2" },
+  { date: "2026-08-23", title: "Ruhetag", detail: "", durationMin: 0, sessionTyp: "ruhe" },
+];
+const RUHE = { title: "Ruhetag", detail: "", durationMin: 0, sessionTyp: "ruhe" };
+const KRAFT = { title: "Kraft", detail: "Kniebeuge 3x5, Rumpf", durationMin: 45, sessionTyp: "kraft" };
+const KRAFT_NORDIC = { title: "Kraft", detail: "Kniebeuge 3x5, Nordic Hamstring Curls 3x6", durationMin: 45, sessionTyp: "kraft" };
+const PLYO = { maxStufe: 3, wechselNachWochen: 2, hinweis: null };
+
+const kraftBefunde = (plan, ctx) => pruefePlan(plan, OHNE_HISTORIE, ctx).filter((b) => b.art === "kraft");
+
+test("R-66: kraftlose Woche in der Wettkampfphase ist eine WARNUNG, sonst ein Hinweis", () => {
+  const erhalt = kraftBefunde(woche(RUHE), { sport: "laufsport", kraftphase: "erhalt" });
+  assert.equal(erhalt.length, 1);
+  assert.equal(erhalt[0].stufe, "warnung");
+  assert.match(erhalt[0].text, /Erhaltungsdosis/);
+  assert.match(erhalt[0].text, /R-66/);
+
+  const aufbau = kraftBefunde(woche(RUHE), { sport: "laufsport", kraftphase: "maximalkraft" });
+  assert.equal(aufbau.length, 1);
+  assert.equal(aufbau[0].stufe, "hinweis");
+});
+
+test("R-66: der Taper ist KEINE Ausnahme, Krankheit und Wiedereinstieg schon", () => {
+  // Der Taper senkt den Umfang, nicht die Einheit — ein Wechselgrund "Taper"
+  // schaltet den Check NICHT ab.
+  assert.equal(kraftBefunde(woche(RUHE), { sport: "laufsport", kraftphase: "erhalt", wechselGrund: "Taper vor dem A-Wettkampf" }).length, 1);
+  assert.equal(kraftBefunde(woche(RUHE), { sport: "laufsport", kraftphase: "erhalt", wechselGrund: "krank, Infekt" }).length, 0);
+  assert.equal(kraftBefunde(woche(RUHE), { sport: "laufsport", kraftphase: "erhalt", wechselGrund: "Wiedereinstieg nach Pause" }).length, 0);
+});
+
+test("R-66: mit Krafteinheit kein Befund; ohne Sportart im Kontext laeuft der Check nicht", () => {
+  assert.equal(kraftBefunde(woche(KRAFT), { sport: "laufsport", kraftphase: "erhalt" }).length, 0);
+  // Ohne ctx.sport: Regression fuer alle bestehenden Aufrufer, die ihn nicht setzen.
+  assert.equal(kraftBefunde(woche(RUHE), { kraftphase: "erhalt" }).length, 0);
+  // Fitness hat weder 8.2-Slot noch Sprint/Pivot-Rolle: nichts erwartet.
+  assert.equal(kraftBefunde(woche(RUHE), { sport: "fitness", kraftphase: "erhalt" }).length, 0);
+});
+
+test("R-68: Sprint/Pivot-Sportart ohne Nordic Hamstring im Kraft-Slot ist ein Hinweis", () => {
+  const ohne = kraftBefunde(woche(KRAFT), { sport: "fussball", kraftphase: "maximalkraft" });
+  assert.equal(ohne.length, 1);
+  assert.equal(ohne[0].stufe, "hinweis");
+  assert.match(ohne[0].text, /Nordic Hamstring/);
+  assert.match(ohne[0].text, /R-68/);
+  assert.equal(kraftBefunde(woche(KRAFT_NORDIC), { sport: "fussball", kraftphase: "maximalkraft" }).length, 0);
+  // Laufen ist kein Sprint/Pivot-Sport: Kraft ohne Nordic ist dort in Ordnung.
+  assert.equal(kraftBefunde(woche(KRAFT), { sport: "laufsport", kraftphase: "maximalkraft" }).length, 0);
+});
+
+test("R-67: Plyo-Stufe ueber dem Rahmen und Kontakte ueber der Stufe sind Warnungen", () => {
+  const plan = woche({ title: "Plyometrie", detail: "Stufe 3, 60 Bodenkontakte", durationMin: 15, sessionTyp: "kraft" });
+  const einsteiger = kraftBefunde(plan, { sport: "laufsport", kraftphase: "anatomisch", plyo: { ...PLYO, maxStufe: 2, hinweis: "Einsteiger: nur Stufe 1-2 (8.6)." } });
+  assert.equal(einsteiger.length, 1);
+  assert.equal(einsteiger[0].stufe, "warnung");
+  assert.match(einsteiger[0].text, /Stufe 3.*hoechstens Stufe 2/);
+
+  const zuViel = woche({ title: "Reaktivkraft", detail: "Stufe 2, 80 Bodenkontakte", durationMin: 15, sessionTyp: "kraft" });
+  const b = kraftBefunde(zuViel, { sport: "laufsport", kraftphase: "anatomisch", plyo: PLYO });
+  assert.equal(b.length, 1);
+  assert.match(b[0].text, /80 Bodenkontakte auf Stufe 2.*hoechstens 60/);
+
+  // Innerhalb der Stufe: nichts. Ohne Plyo-Rahmen im Kontext: nichts (Regression).
+  const ok = woche({ title: "Reaktivkraft", detail: "Stufe 2, 50 Bodenkontakte", durationMin: 15, sessionTyp: "kraft" });
+  assert.equal(kraftBefunde(ok, { sport: "laufsport", kraftphase: "anatomisch", plyo: PLYO }).length, 0);
+  assert.equal(kraftBefunde(zuViel, { sport: "laufsport", kraftphase: "anatomisch" }).length, 0);
+});
+
+test("R-67: Plyometrie ans Ende einer harten Einheit ist ein Hinweis", () => {
+  const plan = woche({ title: "Intervalle + Plyo", detail: "6x800m, am Ende Stufe 2, 40 Bodenkontakte", durationMin: 70, sessionTyp: "hit" });
+  // Die Woche traegt daneben keine Krafteinheit — Check 7 meldet das eigens;
+  // hier zaehlt nur der Plyo-Befund.
+  const b = kraftBefunde(plan, { sport: "laufsport", kraftphase: "maximalkraft", plyo: PLYO }).filter((x) => /FRISCH/.test(x.text));
+  assert.equal(b.length, 1);
+  assert.equal(b[0].stufe, "hinweis");
+});
+
+test("kraftPruefKontext: A-Wettkampf in 10 Tagen heisst Erhalt, ohne Wettkampf nach 20 Wochen Maximalkraft", () => {
+  const heute = "2026-09-14";
+  const seit = new Date("2026-04-27T00:00:00Z"); // 20 Wochen
+  const rennen = [{ id: "r", name: "Lauf", date: "2026-09-24", priority: "A", sport: "laufsport" }];
+  const kurz = kraftPruefKontext({ sport: "laufsport", level: "amateur", memberSince: seit, birthYear: 1990, races: rennen, today: heute });
+  assert.equal(kurz.kraftphase, "erhalt");
+  assert.equal(kurz.sport, "laufsport");
+  assert.equal(kurz.plyo.maxStufe, 3);
+
+  const frei = kraftPruefKontext({ sport: "laufsport", level: "amateur", memberSince: seit, birthYear: 1990, races: [], today: heute });
+  assert.equal(frei.kraftphase, "maximalkraft");
+
+  // C-Rennen loest keine Erhaltungsdosis aus.
+  const c = kraftLageAus({ level: "amateur", memberSince: seit, races: [{ ...rennen[0], priority: "C" }], today: heute });
+  assert.equal(c.phase, "maximalkraft");
+
+  // Einsteiger: Plyo hoechstens Stufe 2; Masters: langsamere Progression.
+  const e = kraftPruefKontext({ sport: "fussball", level: "einsteiger", memberSince: seit, birthYear: 1970, races: [], today: heute });
+  assert.equal(e.plyo.maxStufe, 2);
+  assert.equal(e.plyo.wechselNachWochen, 4);
+});

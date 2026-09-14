@@ -21,7 +21,10 @@ import {
 } from "./execution";
 import { pruefeEisen } from "./eisen";
 import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
-import { istBlockwoche, lagerLage, rampUrteil, testLage, zyklusLage } from "./zyklus";
+import { istBlockwoche, lagerLage, rampUrteil, testLage, wochenSeit, zyklusLage } from "./zyklus";
+import { istSprintPivotSport, kraftphase, type KraftLage } from "./kraftphase";
+import { plyoBlock, plyoLage, plyoRahmen } from "./plyometrie";
+import { hasStrengthSlot } from "./framework";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
 import { vo2maxAusMetrics } from "./geraeteWerte";
@@ -1147,6 +1150,8 @@ export function planBefundeFluechtig(
   einheiten: Activity[],
   schwellen: PerformanceSettings | null | undefined,
   profile: { level?: string | null; weeklyGoalHours?: number | null; memberSince?: Date; trainingSkeleton?: unknown },
+  /** R-66/R-67/R-68: Kraftphase und Alter fuer Check 7 und 8 — der Aufrufer hat sie schon gerechnet. */
+  kraft?: { sport: Sport; lage: KraftLage; alter: number | null } | null,
 ): string {
   if (plan.length === 0) return "";
   const heute = todayIsoZurich();
@@ -1165,6 +1170,9 @@ export function planBefundeFluechtig(
       berechneTrainingsRealitaet(einheiten, schwellen, heute),
       {
         skelett: normalisiereSkelett(profile.trainingSkeleton),
+        ...(kraft
+          ? { sport: kraft.sport, kraftphase: kraft.lage.phase, plyo: plyoRahmen({ level: (profile.level ?? "amateur") as Level, alter: kraft.alter }) }
+          : {}),
         reizFenster: profile.memberSince
           ? reizFenster(
               profile.weeklyGoalHours,
@@ -1738,6 +1746,12 @@ export function buildAthleteContext(params: {
   // Bot-Gehirn statt vollem Gedächtnis, gekürzte Trainings-/Gesundheitsdaten.
   // Standard ist bewusst AUS, damit seltene, auf Vollständigkeit angewiesene
   // Aufrufer (Plan-Erstellung) ungewollt nichts verlieren.
+  /**
+   * R-67 (8.6): vergangene Planzeilen (auch vor heute), aus denen die
+   * Plyometrie-Stufe abgelesen wird. Nur die Plan-Erstellung gibt sie mit —
+   * im Chat entscheidet niemand ueber Bodenkontakte, dort entfaellt der Block.
+   */
+  vergangenePlanzeilen?: { date: string; title: string; detail?: string | null }[];
   compact?: boolean;
   /**
    * Wie tief die DATEN gerendert werden — unabhaengig von `compact`.
@@ -2436,6 +2450,21 @@ export function buildAthleteContext(params: {
           86_400_000,
       )
     : null;
+
+  // R-66 / 8.5: die Kraftphase aus der Makrozyklus-Position — einmal hier
+  // gerechnet, im Framework-Block gerendert (kraftSatz). Der Abstand gilt nur
+  // fuer A/B: ein C-Rennen ist kein Anlass fuer die Erhaltungsdosis.
+  const alterJahre = profile.birthYear != null ? new Date().getUTCFullYear() - profile.birthYear : null;
+  const kraftLage = kraftphase({
+    level: profile.level,
+    wochenSeitStart: wochenSeit(profile.memberSince, today),
+    wiedereinstieg: returnToTraining,
+    tageBisWettkampf: naechsterWettkampf && naechsterWettkampf.priority !== "C" ? tageBisWettkampf : null,
+    taper: zyklusphase === "taper",
+    termineIn21Tagen: races.filter(
+      (r) => r.kind !== "trainingslager" && r.date >= today && r.date <= shiftIsoDate(today, 21),
+    ).length,
+  });
   // ── EIGENER ANKER, NICHT DER TAPER-ANKER ────────────────────────────────
   //
   // Der Block hing an demselben Wettkampf wie die Taper-Rechnung. Das ist aber
@@ -2547,7 +2576,7 @@ export function buildAthleteContext(params: {
     params.fluechtigOut.text =
       `${heuteMorgenText}\n\n${geplantText}\n\n` +
       ernaehrungText +
-      planBefundeFluechtig(plan, einheiten, schwellen, profile);
+      planBefundeFluechtig(plan, einheiten, schwellen, profile, { sport: profile.sport, lage: kraftLage, alter: alterJahre });
   }
 
   // 6.4: Flaschenhals — Plan eingehalten, Werte stagnieren trotzdem. Der
@@ -2697,6 +2726,10 @@ export function buildAthleteContext(params: {
     erholungScore: readiness.score,
   });
 
+  // R-68 / 8.7: Injury-Risk-Flag MIT muskuloskelettalem Muster — das
+  // "volume"-Signal ist der muskuloskelettal gewichtete Volumensprung (15.4).
+  // Nur dann wird der Kraft-Slot erhoeht statt gestrichen.
+  const mskFlag = overload.level === "reduzieren" && overload.signals.some((s) => s.key === "volume" && s.active);
   const gateTage = [...plan]
     .filter((d) => d.date >= today)
     .slice(0, 3)
@@ -2707,6 +2740,7 @@ export function buildAthleteContext(params: {
         stress: stressHeute,
         returnToTraining,
         nfor: overload.nfor,
+        mskFlag,
         erholungssignale,
         hrvZweiTageTief,
         krankheit: krankheit.lage,
@@ -3271,7 +3305,20 @@ ${buildFrameworkContext(
   // steuerte bisher ausschliesslich, WIEVIEL trainiert wird — nie, WIE INTENSIV.
   // Genau diese Verbindung fehlte; die Daten lagen die ganze Zeit an.
   profile.weeklyGoalHours,
+  { lage: kraftLage, alter: alterJahre },
 )}
+
+${
+  // R-67 (8.6): Plyometrie als eigener Baustein im Kraft-Slot — nur fuer die
+  // Plan-Erstellung und nur, wo ein Kraft-Slot erwartet wird (8.2-Slot oder
+  // Sprint-/Pivot-Sportart). Die Stufe kommt aus den vergangenen Planzeilen.
+  !compact && (hasStrengthSlot(profile.sport) || istSprintPivotSport(profile.sport))
+    ? (() => {
+        const rahmen = plyoRahmen({ level: profile.level, alter: alterJahre });
+        return plyoBlock(rahmen, plyoLage(params.vergangenePlanzeilen ?? [], today, rahmen)) + "\n";
+      })()
+    : ""
+}
 
 ${
   // R-52 (1.2): das Schwellen-FORMAT rotiert ueber die Bloecke.
