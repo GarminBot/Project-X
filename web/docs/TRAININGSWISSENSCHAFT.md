@@ -36,6 +36,15 @@
 | R-57 | MX-Bericht/Interpretation (5.12) | Muster-Tabelle A/B/C (16.4.8) anwenden, **immer als Hypothese** formuliert; nie Kausalität aus Korrelation, nie Overtraining-Urteil aus Einzelwert, nie Diagnose aus Readiness-Daten – individuelle Baselines vor Gruppengrenzwerten | 16.4.8 |
 | R-58 | MX als Hauptsportart (alle Level), einmal pro Zyklus (an Test-/Deload-Woche gekoppelt, 3.2) | Sechs-Säulen-Trend gegen individuelle Baseline auswerten (Readiness/Cardio/Kraft/MX-Muscular/MX-Performance/MX-Control), schwächste Säule identifizieren → Trainingsfokus des nächsten Blocks über Bibliothek-Mapping (16.4.9) setzen, Schwäche im Bericht **benannt + begründet** (Hypothesen-Sprache R-57); starke Säulen auf Erhaltungsdosis, nie streichen | 16.4.9 |
 | R-59 | Morgenbericht wird erstellt (alle Athleten) | Vier subjektive Kurz-Items abfragen (Müdigkeit/Muskelkater/Stress/Motivation, je 1–5): Stress speist 15.3, Rest fließt als Zusatzsignal in die Mehrsignal-Logik 5.2 – kein neuer Gate-Mechanismus. Optional CMJ (3 Sprünge, Mittelwert vs. Baseline) v. a. bei MX/Kraft-/Sprungsport, opt-in | 5.8 |
+| R-60 | Hyrox-Athlet mit vorliegendem Rennresultat, Planerstellung | Renn-Splits erfassen (8 Läufe, 8 Stationen, Roxzone + Perzentile), "Wo-liegt-die-Zeit"-Analyse, Zielzeit als **Zeitbudget** aus Komponenten-Zielen mit Maßnahme herleiten (Spanne: Ziel + Stretch), Penalties in Technik-Regeln übersetzen; Stärken (gute Perzentile) auf Erhaltungsdosis mit reduziertem Umfang | 16.5.1 |
+| R-61 | **Jede** Planerstellung (universell, nicht nur Hyrox) | 1–2 **Ankereinheiten** benennen (werden nie gestrichen) + **Streichreihenfolge vorab definieren**, als Teil des Trainingsskeletts (R-35); bei hoher Einheitendichte (≥8–9/Woche) wird ein verpasster Einzeltag **übersprungen, nicht umverteilt** (dichteabhängige Verfeinerung zu R-06), bei niedrigerer Dichte gilt R-06-Rebalancing; max. 2 harte Tage/Woche, Masters konservativer; Readiness-Kurzregel im Athleten-Wortlaut mitliefern | 16.5.2, 16.6 |
+| R-65 | Wettkampfresultat mit segmentierten Daten liegt vor (Hyrox, Triathlon, MX-Rundenzeiten, Straßenlauf-Splits) | Segment-Diagnostik nach Sportart-Tabelle 16.6: Splits + Feld-Benchmark erfassen, Zeitbudget aus Komponenten-Zielen herleiten (Spanne), Trainingsfokus limiter-gewichtet (R-43/R-58) aus **Renn-Daten** statt nur internen Tests; Fußball/Ski: nicht anwendbar, internes Monitoring | 16.6 |
+| R-66 | Kraftplanung, Makrozyklus-Position bekannt (10) | Kraftphase automatisch ableiten: Anatomische Anpassung → Maximalkraft → Umwandlung (Power/Kraftausdauer) → **In-Season-Erhalt 1×/Woche** (nie auf null – 1×/Woche hält die Gewinne nachweislich, 0× führt zum Verlust) | 8.5 |
+| R-67 | Plyometrie-Baustein im Kraft-Slot | Stufenprogression verbindlich (Landing → reaktiv beidbeinig → reaktiv einbeinig), Bodenkontakte als Dosierungsgröße zählen und in Belastungssumme (R-20) einbeziehen, immer frisch platzieren, Stufenwechsel nur nach 2–4 beschwerdefreien Wochen; Einsteiger nur Stufe 1–2, Masters langsamer | 8.6 |
+| R-68 | Kraft-Slot-Begründung + Sprint-/Pivot-Sportart | Kraft-Slot gegenüber Athlet auch als **Verletzungsschutz** begründen (stärkste Präventions-Evidenz); Nordic Hamstring Curls 1–2×/Woche fester Bestandteil für alle Athleten in Sprint-/Pivot-Sportarten (geschlechtsneutrale Erweiterung von RF-14); bei muskuloskelettalem Injury-Flag (5.4/15.4) Präventionsanteil **erhöhen statt streichen** | 8.7 |
+| R-62 | Hyrox-Wochenplanung, sportartspezifische Schlüsseleinheit | Compromised-Running-Progression über den Makrozyklus (Technikblock → 4 → 6 Runden → Halbsim → 8 Runden → Vollsimulation → scharf/kurz), Pace im Renntempo-Korridor; Roxzone-Transitionen ab Planmitte mit Uhr und progressiven Zielwerten trainieren | 16.5.3 |
+| R-63 | Hyrox-Kraftplanung | Blockfolge Basis → Maximalkraft → Kraftausdauer/Spezifik → Taper; Stationslasten regelmäßig **über** Renngewicht; Deload = Sätze halbieren, Gewichte halten; Autoregulations-Regel im Athleten-Wortlaut ("Gewicht bleibt eine Woche stehen, Plan bricht nicht"); Testbatterie in Deload-Woche unter identischen Bedingungen | 16.5.4 |
+| R-64 | Hyrox, nach Vollsimulation / vor Wettkampf | Vier Renntaktik-Entscheidungen final fixieren und kommunizieren: Pacing-Korridor alle 8 Runden (Run 1 gedeckelt), Satzpläne für Schwächen-Stationen ab Rep 1, Penalty-Technikregeln, Transition-Prozess; danach "nichts Neues in der Wettkampfwoche" | 16.5.5, 7.3 |
 | R-48 | MX-Trainingstag wird geplant | Standardmäßig als Moto-Serie (3–4× 15–30min mit Pausen), nicht als einzelner Zeitblock | 16.4.2 |
 | R-49 | MX-Belastung wird berechnet (Training oder Rennen) | RPE × Dauer (Session-RPE-Methode, analog R-20 Krafttraining) statt Zonen-TSS; Rennen erhält Multiplikator +20–30 % ggü. Training. hrTSS nur als Zusatzsignal, nie führend (Anknüpfung 9.3). Fließt in Injury-Risk-Flag (5.4) statt reiner Streckenzeit | 16.4.3 |
 | R-02 | Nach 2 Zyklen (Elite) | Test-/Deload-Woche einplanen, Volumen −30–35 %, differenziert nach muskuloskelettaler Last (Rad/Schwimmen schwächer kürzen als Laufen), gefolgt vom Laktat-Stufentest (3.2) | 1, 15.4, 3.2 |
@@ -738,6 +747,46 @@ Kein Einzelsignal reicht – die App soll **Muster über Zeit**, nicht Einzelwer
 
 ---
 
+### 8.5 Kraft-Saisonperiodisierung und Erhaltungsdosis (neu – schließt die Periodisierungs-Lücke im Athletikbereich)
+
+**Bisherige Lücke:** Abschnitt 8 definierte das Maximalkraft-Format, aber nicht, wie sich Krafttraining **über die Saison entwickelt** – die Hyrox-Blockstruktur (16.5.4) war der erste Ansatz, hier die generische Fassung für alle Ausdauersportarten:
+
+| Phase | Inhalt | Parameter | Wann im Makrozyklus (10) |
+|---|---|---|---|
+| Anatomische Anpassung | Technik lernen, Gewebe vorbereiten | 2–3×/Woche, 8–12 Wdh., moderate Last | Vorbereitungsbeginn / nach Off-Season |
+| Maximalkraft | Kraftaufbau | 2×/Woche, 3–6 Wdh. @ 80–85 % 1RM, volle Pausen (bestehend, 8.1) | Frühe/mittlere Vorbereitung |
+| Umwandlung (Power/Kraftausdauer) | Sportartspezifisch: explosive Varianten (Sprung-Kniebeuge, Trap-Bar-Jumps) oder Kraftausdauer (kürzere Pausen, Last halten – 16.5.4-Muster) | 1–2×/Woche | Späte Vorbereitung, wettkampfnah |
+| **In-Season-Erhalt** | Maximalkraft **halten** | **1×/Woche reicht nachweislich**, gleiche Intensität, reduzierter Umfang | Wettkampfphase |
+
+**Evidenz:** Rønnestad & Mujika (2014, Scand J Med Sci Sports, Review): Maximalkrafttraining verbessert Ökonomie und Leistung bei Rad/Lauf; Rønnestad et al. (2010): **eine** Erhaltungseinheit pro Woche hält die Kraftgewinne über die Wettkampfsaison – null Einheiten führen zum Verlust. Blagrove et al. (2018, Sports Medicine, systematisches Review): Kraft-/Plyometrie-Zusätze verbessern die Laufökonomie bei Mittel-/Langstreckenläufern. **[Evidenzgrad A]**
+
+**Engine-Regel (R-66):** Die Kraftphase wird automatisch aus der Makrozyklus-Position (10) abgeleitet; in der Wettkampfphase wird der Kraft-Slot **nie auf null gesetzt**, sondern auf die 1×/Woche-Erhaltungsdosis – das ergänzt die bestehende "Kraft-Slot ist Standard"-Regel (8.2) um die Saisondynamik.
+
+### 8.6 Plyometrie und Reaktivkraft (neu)
+
+**Warum:** Plyometrisches Training verbessert die Laufökonomie zusätzlich zur schweren Kraft (Blagrove 2018) und ist für Sprung-/Sprintanteile (Fußball, Ski, Hyrox-Stationen, MX-Absprünge) direkt leistungsrelevant. Bisher nur implizit vorhanden (Steigerungsläufe, RF-15-Impact).
+
+**Progression (verbindlich, verletzungspräventiv):**
+1. **Stufe 1 – Landing/Absorption:** beidbeinige Landungen, Sprungseil, geringe Höhe (Einstieg, 2–4 Wochen)
+2. **Stufe 2 – Reaktiv beidbeinig:** Counter-Movement-Sprünge, niedrige Hürden, ~40–60 Bodenkontakte/Einheit
+3. **Stufe 3 – Reaktiv einbeinig/sportartnah:** Sprünge einbeinig, Richtungswechsel, bis ~80–100 Kontakte/Einheit
+- Immer **frisch** (Einheitenbeginn oder eigener Tag, nie ans Ende einer harten Einheit), harte Untergründe meiden zu Beginn, Bodenkontakte zählen als Dosierungsgröße.
+- **Einsteiger:** nur Stufe 1–2. **Masters (≥50):** Progression langsamer, Stufe 3 nur bei etablierter Kraftbasis – Sehnengewebe adaptiert langsamer als Muskulatur.
+
+**Engine-Regel (R-67):** Plyometrie wird als eigener Baustein im Kraft-Slot geführt (10–15 Min), Bodenkontakte werden gezählt und in die Belastungssumme (R-20-Logik) einbezogen; Stufenwechsel nur nach beschwerdefreien 2–4 Wochen der Vorstufe.
+
+### 8.7 Verletzungsprävention durch Krafttraining (neu – die stärkste Einzelevidenz im Kraftbereich)
+
+**Kern-Evidenz:** Lauersen et al. (2014, BJSM, Meta-Analyse, >26.000 Teilnehmer): Krafttraining reduziert akute Sportverletzungen auf **weniger als ein Drittel** und Überlastungsverletzungen um **fast die Hälfte** – der stärkste bekannte präventive Trainingseffekt überhaupt. Petersen et al. (2011, Am J Sports Med, RCT): Nordic Hamstring Curls reduzieren Hamstring-Verletzungen im Fußball um ~60–70 %. **[Evidenzgrad A]**
+
+**Engine-Umsetzung (R-68):**
+- Der Kraft-Slot (8.2) wird gegenüber dem Athleten explizit **auch als Verletzungsschutz** begründet, nicht nur als Leistungsbaustein – das erhöht die Adhärenz gerade bei Ausdauerathleten, die Krafttraining als "Zeitverlust" empfinden.
+- **Sprint-/Pivot-Sportarten (Fußball, Ski, Hyrox, MX):** Nordic Hamstring Curls (progressiv, 1–2×/Woche) als fester Bestandteil des Kraft-Slots für **alle** Athleten – das erweitert das bisherige ACL-Programm (RF-14, Athletinnen) geschlechtsneutral um die Hamstring-Komponente.
+- Bei Injury-Risk-Flag (5.4) mit muskuloskelettalem Muster (15.4): Präventionsanteil des Kraft-Slots wird **erhöht statt gestrichen** – Kraft ist in dieser Situation Teil der Lösung, nicht der Last.
+
+
+---
+
 ## 9. Datenquellen-Policy: Strava & Körperkomposition
 
 ### 9.1 Strava
@@ -1248,6 +1297,69 @@ Die bisher als "Best Practice mit dünner Evidenzlage" markierten Kernaussagen (
 
 ---
 
+### 16.5 Sonderprofil Hyrox: Renn-Diagnostik als Planungsbasis (neu – abgeleitet aus dokumentierter Trainer-Praxis, Evidenzgrad C/D)
+
+**Einordnung:** Hyrox war bisher nur im Sport-Cocktail (Abschnitt 4) und in der Limiter-Logik (R-43) abgedeckt. Die folgenden fünf Bausteine stammen aus dokumentierter, hochwertiger Trainer-Praxis (zwei vollständige 12-Wochen-Referenzpläne) und füllen die Hyrox-spezifischen Lücken. Kennzeichnung analog MX (16.4.7): C = bewährte Coaching-Praxis, D = Produktprotokoll – keine Hyrox-spezifische Peer-Review-Evidenz, aber konsistent mit den belegten Grundprinzipien des Frameworks (Limiter R-43, Blockstruktur 1, Taper 7, Autoregulation 3.2).
+
+#### 16.5.1 Renn-Split-Diagnostik und Zeitbudget (Kernbaustein)
+
+Hyrox-Resultate sind perfekt segmentiert (8 Läufe, 8 Stationen, Roxzone) und öffentlich – das macht eine **automatisierte Schwächen-Diagnose** möglich, präziser als jeder Feldtest:
+
+1. **Splits erfassen:** Letzte Rennzeit zerlegt in Laufen total, jede Station einzeln, Roxzone – plus Perzentil je Komponente gegenüber dem Feld (aus Ergebnisliste; V1: manuelle Eingabe, später Import).
+2. **"Wo liegt die Zeit"-Analyse:** Komponenten nach Perzentil sortieren. Referenzbeispiel: Laufen Top 22,5 % vs. Stationen Top 66,7 % → der Plan wird ein "Kraftplan mit Laufanteil, nicht ein Laufplan mit Kraftanteil". Stärken (bereits gute Perzentile) bekommen **reduzierten Umfang auf Erhaltungsdosis** – "jede zusätzliche Laufstunde ist verlorene Zeit", wenn Laufen schon die Stärke ist (konsequente Anwendung von R-43).
+3. **Zeitbudget statt Wunschziel:** Zielzeit = Summe der Komponenten-Ziele, jede mit Maßnahme ("Woher"): z. B. −5:45 Stationen (Kniebeuge/Wall Balls/Burpees/Lunges), −0:52 Roxzone (Ablauf), −0:25 Laufen (halten). Das macht das Ziel transparent herleitbar statt behauptet – konsistent mit 10.3.2, und als Spanne kommunizieren (Ziel + Stretch).
+4. **Penalty-Analyse:** Kassierte Penalties (z. B. 30 s Lunges, Knie nicht am Boden) sind "geschenkte Zeit" – daraus wird eine **Technik-Regel für jede Trainingswiederholung** ("Knie berührt den Boden, jedes Mal, ohne Ausnahme"), keine Tempoanweisung. Folgekosten mitrechnen (langsamste Laufrunde direkt nach der Penalty-Station).
+
+#### 16.5.2 Wochenstruktur: harte Tage als Kontingent + vorab definierte Streichreihenfolge
+
+- **Zwei harte Tage pro Woche, mehr nicht** (z. B. Mo Kraft schwer + Sa Compromised/Block) – alles dazwischen Technik oder locker. Bei Masters-Athleten ist die Erholung der begrenzende Faktor, nicht der Wille: Einheitenzahl an die Regenerationskapazität anpassen (Referenz: 9 Einheiten mit 62 statt 11), harte-Tage-Kontingent altersabhängig konservativ.
+- **Streichreihenfolge vorab festlegen (neu, verallgemeinerbar über Hyrox hinaus):** Jeder Plan definiert im Voraus, welche Einheiten bei knapper Woche zuerst fallen (Referenz: "zuerst Fr PM, dann Mo PM, dann Fr AM – der Montag wird nie gestrichen"). Das ergänzt R-06/R-35: Die Ankereinheit(en) der Woche sind benannt und geschützt, die Opfer-Reihenfolge ist eine Vereinbarung, keine Tagesentscheidung.
+- **Verfeinerung zu R-06 (dichteabhängig):** Bei hoher Einheitendichte (≥8–9/Woche) wird ein einzelner verpasster Tag **übersprungen, nicht umverteilt** – "die Woche läuft normal weiter". Umverteilung (R-06) würde bei dieser Dichte andere Tage überladen. R-06-Rebalancing gilt weiterhin für Pläne mit niedrigerer Dichte.
+- **Einfache Readiness-Kurzregel im Athleten-Wortlaut:** "Zwei Morgen hintereinander erhöhter Ruhepuls, schlechter Schlaf oder Infekt → [definierte Streich-Einheiten] fallen, die Ankereinheiten bleiben" – das ist die athletenverständliche Fassung der 5.2-Mehrsignal-Logik. Rote Linie separat: Schmerz in Knie/Achillessehne/unterem Rücken ≠ Muskelkater → nicht weitertrainieren, abklären (R-07/12.2).
+
+#### 16.5.3 Compromised-Running-Progression und Roxzone-Training
+
+**Compromised Running** (Laufen + Station im Wechsel) ist DIE hyrox-spezifische Einheit und folgt einer klaren 12-Wochen-Progression: Technikblock alle 8 Stationen (halbe Distanz, volle Pause) → 4 Runden → 6 Runden → Halbsimulation (volle Stationsdistanz) → **Großer Block 8 Runden** (härteste Einheit, Spitzenwoche) → **Vollsimulation** (Generalprobe inkl. Verpflegung/Schuhe/Transitionen, Run 1 bewusst im Zielkorridor – "kein Wettkampf, Ergebnis definiert die Renntaktik") → "scharf und kurz" in der letzten schweren Woche. Pace-Vorgabe im Compromised = Renntempo-Korridor, nicht schneller.
+
+**Roxzone/Transition-Training:** Wechselzeiten sind Ablauf, keine Fitness ("durchlaufen statt gehen, Ausrüstung am Platz, keine Trinkpause an der Station") – ab Planmitte **mit der Uhr** trainieren, Zielwerte progressiv (z. B. 75 s → 70 s → 60 s). Die Roxzone ist eine eigene, messbare Zeitbudget-Komponente (16.5.1).
+
+#### 16.5.4 Kraft-Blockstruktur Hyrox + Über-Renngewicht-Prinzip
+
+- **Blockfolge:** Basis (Technik, 6–8 Wdh., neue Übungen lernen – "Bewegung zählt, nicht Gewicht") → Maximalkraft (4–5 Wdh., volle Pausen 2–3 min, "die Einheiten dürfen sich langsam anfühlen – wer nach der Krafteinheit außer Atem ist, hat die falsche Einheit gemacht") → Spezifik/Kraftausdauer (Pausen verkürzen, Last halten) → Taper (Sätze halbieren, Gewichte halten; letzte Lasteinheit ~Tag −5). Deload-Definition: **Sätze halbieren, Gewichte halten** – nicht Gewichte senken.
+- **Über-Renngewicht-Prinzip:** Stationsgewichte im Training regelmäßig **über** Renngewicht (Referenz: Sled Push 170–180 kg bei 152 kg Renngewicht), damit das Renngewicht am Wettkampftag submaximal ist. Renngewichte sind fixe Referenzdaten je Division (Open/Pro, Männer/Frauen) und im Profil hinterlegt.
+- **Autoregulation (Athleten-Wortlaut):** "Alle Zahlen sind Planwerte. Geht der letzte Satz nicht mit sauberer Technik durch, bleibt das Gewicht eine Woche stehen; der Plan bricht dadurch nicht." – konsistent mit 3.2/R-46, aber als einfache, vorab kommunizierte Regel.
+- **Test-Batterie** in der Deload-Woche (R-02-Kopplung): 5RM-Grundübungen + Stations-Zeittests (100 Wall Balls, Sled Push auf Zeit etc.) unter **identischen Bedingungen** wie beim Ausgangstest (gleiche Tageszeit, Reihenfolge, Aufwärmroutine – "sonst sind die Zahlen nicht vergleichbar").
+
+#### 16.5.5 Renntaktik vorab festlegen (Erweiterung von 7.3 auf Stationsebene)
+
+Vier Entscheidungstypen, die **vor** dem Rennen feststehen und ab Planmitte in jedem Compromised-Training geübt werden:
+1. **Pacing-Korridor Laufen:** enger Korridor für alle 8 Runden (Referenz: 4:28–4:35), Run 1 explizit gedeckelt ("fühlt sich zu langsam an – das ist genau richtig"; Referenzfehler: Run 1 4:16, Run 8 5:05 = 49 s Spreizung, Ziel ≤7 s).
+2. **Satzpläne für Schwächen-Stationen ab Rep 1:** z. B. Wall Balls 10×10 mit 10 s Pause, "eingeteilt ab Rep 1, nicht erst wenn es brennt".
+3. **Penalty-Regeln:** Technikregel schlägt Tempo (Knie am Boden, jede Wiederholung).
+4. **Transition-Prozess:** Roxzone-Ablauf als Checkliste (durchlaufen, Material am Platz).
+
+**Für die Engine:** Die Vollsimulation (16.5.3) liefert die Daten, aus denen diese vier Entscheidungen final fixiert werden – danach gilt: "Nichts Neues in Wettkampfwoche" (keine neue Übung, kein neues Gel, keine neuen Schuhe).
+
+### 16.6 Wettkampf-Segment-Diagnostik sportartübergreifend (Verallgemeinerung von 16.5.1)
+
+**Prinzip:** Das Hyrox-Modell (Renn-Splits → Perzentile → Zeitbudget → fokussierter Plan) wird überall angewendet, wo Wettkämpfe segmentierte, vergleichbare Daten liefern – als externe Ergänzung zu internen Tests (3.2) und Limiter-Profilen (R-43, 16.4.9):
+
+| Sportart | Verfügbare Segmente | Feld-Benchmark | Taktik-Ableitungen |
+|---|---|---|---|
+| Hyrox | 8 Läufe, 8 Stationen, Roxzone | Perzentile aus Ergebnisliste | Vollständig (16.5.1–16.5.5) |
+| Triathlon | Swim / T1 / Bike / T2 / Run | Perzentile aus Ergebnisliste – **noch sauberer als Hyrox** | Limiter-Disziplin (R-43) direkt aus Rennen statt nur aus Tests; Wechselzonen-Training analog Roxzone; Zeitbudget je Disziplin |
+| MX | Startphase (Position Runde 1 vs. Ziel), Rundenzeiten (Transponder), Lap Decay | Gap zur Klassenspitze / Top-10-Rundenzeiten – keine Perzentile, aber echter Feldvergleich | Start-Schwäche → MX06-Fokus; Decay-Gap → MX09/aerobe Basis; ergänzt das interne Limiter-Profil (16.4.9) mit Außenreferenz |
+| Laufen (Straße) | km-Splits, Halbzeiten, Pacing-Spreizung | Negativ-/Positiv-Split-Vergleich, Alters-/Geschlechtsklassen-Perzentile wo verfügbar | Pacing-Korridor (7.3) aus realem Rennverhalten kalibrieren statt nur aus GAP-Modell |
+| Fußball / Ski | Keine sauberen öffentlichen Segmente | – | Bleibt beim internen Monitoring (Abschnitt 5, 16.4.9-Analogie) |
+
+**Universelle Übernahmen aus dem Hyrox-Modell (gelten ab jetzt für ALLE generierten Pläne, nicht nur Hyrox):**
+1. **Ankereinheit + Streichreihenfolge:** Jeder Wochenplan benennt seine 1–2 Ankereinheiten (werden nie gestrichen) und die vorab vereinbarte Reihenfolge, in der Einheiten bei knapper Woche fallen – als Teil des Trainingsskeletts (R-35), Erweiterung von R-61 über Hyrox hinaus.
+2. **Zeitbudget-Transparenz bei Wettkampfzielen:** Wo segmentierte Daten existieren, wird die Zielzeit als Summe der Komponenten-Ziele mit Maßnahme hergeleitet (konsistent 10.3.2 – als Spanne, nie als Versprechen).
+3. **Vorab fixierte Renntaktik** (R-64-Prinzip) für jede Sportart mit Wettkampfziel, Umfang sportartabhängig.
+
+
+---
+
 ## 17. Workout-Compiler: Von der Trainingswissenschaft zur Geräte-Datei
 
 **Bisherige Lücke:** Das Framework definiert bisher, **was** trainiert werden soll (Zonen, Formate, Progression) – aber nicht, wie das in eine tatsächlich auf Garmin/Wahoo/Zwift ladbare, strukturierte Workout-Datei übersetzt wird. Ohne diesen Layer bleibt die gesamte bisherige Wissenschaft eine Beschreibung ohne direkten Weg aufs Gerät.
@@ -1306,6 +1418,13 @@ Der Beispiel-Workout "Rad Threshold" würde intern so kompiliert:
 - Ascensão, A. et al. (2008). Physiological, biochemical and functional changes induced by a simulated 30 min off-road competitive motocross heat. *J Sports Med Phys Fitness*, 48(3), 311–319. PMID 18974716
 - Gobbi, A. et al. (2005). Physiological characteristics of top level off-road motorcyclists. *Br J Sports Med*, 39(12), 927–931
 - Simões, V.R. et al. (2016). Neuromuscular and Blood Lactate Response After a Motocross Training Session in Amateur Riders. *Asian J Sports Med*, 7(2), e23805
+
+**Athletik/Krafttraining (stützt 8.5–8.7):**
+- Rønnestad, B.R., Mujika, I. (2014). Optimizing strength training for running and cycling endurance performance: A review. *Scand J Med Sci Sports*, 24(4), 603–612
+- Rønnestad, B.R. et al. (2010). In-season strength maintenance training increases well-trained cyclists' performance. *Eur J Appl Physiol* – eine Erhaltungseinheit/Woche hält die Kraftgewinne, null führt zum Verlust
+- Blagrove, R.C., Howatson, G., Hayes, P.R. (2018). Effects of Strength Training on the Physiological Determinants of Middle- and Long-Distance Running Performance: A Systematic Review. *Sports Medicine*, 48, 1117–1149
+- Lauersen, J.B., Bertelsen, D.M., Andersen, L.B. (2014). The effectiveness of exercise interventions to prevent sports injuries: a systematic review and meta-analysis of randomised controlled trials. *Br J Sports Med*, 48, 871–877 – Krafttraining reduziert akute Verletzungen auf <1/3, Überlastungsverletzungen um fast die Hälfte
+- Petersen, J. et al. (2011). Preventive effect of eccentric training on acute hamstring injuries in men's soccer. *Am J Sports Med*, 39(11), 2296–2303 – Nordic Hamstring Curls, ~60–70 % weniger Hamstring-Verletzungen
 
 **Monitoring/Methodik (stützt 16.4.6/16.4.8, 5.2/5.3):**
 - Saw, A.E., Main, L.C., Gastin, P.B. (2016). Monitoring the athlete training response: subjective self-reported measures trump commonly used objective measures. *Br J Sports Med*, 50(5), 281–291

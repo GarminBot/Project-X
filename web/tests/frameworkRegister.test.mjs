@@ -106,6 +106,31 @@ test("die neuen MX-Abschnitte 16.4.5 bis 16.4.9 stehen im Dokument", () => {
   }
 });
 
+test("die Kraft-Abschnitte 8.5 bis 8.7 stehen im Dokument (R-66 bis R-68)", () => {
+  const acht = frameworkSection(8)?.inhalt ?? "";
+  for (const nr of ["8.5", "8.6", "8.7"]) {
+    assert.ok(acht.includes("### " + nr), `Abschnitt ${nr} fehlt`);
+  }
+  // Die vier Phasen der Kraft-Saisonperiodisierung sind die Grundlage von R-66;
+  // die drei Plyometrie-Stufen die von R-67. Nordic Hamstring Curls tragen R-68.
+  for (const wort of ["In-Season-Erhalt", "Anatomische Anpassung", "Stufe 3", "Nordic Hamstring"]) {
+    assert.ok(acht.includes(wort), `${wort} fehlt in Abschnitt 8`);
+  }
+});
+
+test("die Hyrox-Abschnitte 16.5.1 bis 16.5.5 und 16.6 stehen im Dokument (R-60 bis R-65)", () => {
+  const sechzehn = frameworkSection(16)?.inhalt ?? "";
+  for (const nr of ["16.5.1", "16.5.2", "16.5.3", "16.5.4", "16.5.5"]) {
+    assert.ok(sechzehn.includes("#### " + nr), `Abschnitt ${nr} fehlt`);
+  }
+  assert.ok(sechzehn.includes("### 16.6"), "Abschnitt 16.6 fehlt");
+  // Die Sportart-Tabelle aus 16.6 — jede Zeile ist eine Entscheidung darueber,
+  // ob die Segment-Diagnostik fuer die Sportart gilt.
+  for (const sport of ["Hyrox", "Triathlon", "MX", "Laufen (Straße)", "Fußball / Ski"]) {
+    assert.ok(tabellenZeile(sechzehn, sport), `${sport} fehlt als Zeile in der 16.6-Tabelle`);
+  }
+});
+
 test("Abschnitt 5.8 traegt die subjektiven Kurzabfragen (R-59)", () => {
   const fuenf = frameworkSection(5)?.inhalt ?? "";
   assert.ok(fuenf.includes("### 5.8"), "5.8 fehlt");
@@ -118,6 +143,6 @@ test("die Struktur des Hauptdokuments bleibt vollstaendig", () => {
   const s = frameworkSections();
   const nummern = s.map((x) => x.nummer);
   // Lueckenlos 0..18 — faengt den Export-Defekt, bei dem "## 6." verschwand
-  // (dreimal aufgetreten: Session 43, 47 und beim Import vom 11.09.2026).
+  // (viermal aufgetreten: Session 43, 47, Import vom 11.09.2026 und 14.09.2026).
   assert.deepEqual(nummern, [...Array(19).keys()]);
 });
