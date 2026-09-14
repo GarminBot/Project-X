@@ -40,6 +40,7 @@ import { istMxEinheit } from "./mx";
 import { hatMaximalkraftSlot, type Sport } from "./framework";
 import { istSprintPivotSport, type KraftPhase } from "./kraftphase";
 import { PLYO_STUFEN, istPlyoEinheit, kontakteAus, plyoStufeAus, type PlyoRahmen } from "./plyometrie";
+import { HYROX_HARTE_TAGE_MAX } from "./hyrox";
 
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
@@ -283,6 +284,7 @@ export function pruefePlan(
   befunde.push(...pruefeQualitaetsreize(plan, ctx));
   befunde.push(...pruefeKraft(plan, ctx));
   befunde.push(...pruefePlyo(plan, ctx));
+  befunde.push(...pruefeHyroxDichte(plan, ctx));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -820,6 +822,41 @@ function pruefeKraft(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
     }
   }
   return befunde;
+}
+
+/** Eine harte Hyrox-Einheit: Intensitaet ODER die spezifischen Schluesseleinheiten aus 16.5. */
+const HYROX_HART = /compromised|simulation|grosser block|8 runden|maximalkraft|kraft schwer|schwer/i;
+
+/**
+ * Check 9: das Hyrox-Kontingent (R-61 / 16.5.2) — "zwei harte Tage pro
+ * Woche, mehr nicht". NUR fuer Hyrox: Abschnitt 1 erlaubt der Blockwoche
+ * anderer Sportarten bis zu fuenf HIT-Einheiten, und 16.5.2 formuliert die
+ * Zwei ausdruecklich fuer die Hyrox-Wochenstruktur (Kraft schwer +
+ * Compromised/Block). Gezaehlt werden TAGE, nicht Zeilen — ein AM/PM-Paar
+ * an einem harten Tag ist ein harter Tag.
+ */
+function pruefeHyroxDichte(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  if (ctx.sport !== "hyrox") return [];
+  if (ctx.wechselGrund) return [];
+  const datenSortiert = [...new Set(plan.map((t) => t.date))].sort();
+  if (datenSortiert.length < 7) return [];
+  const fenster = new Set(datenSortiert.slice(0, 7));
+  const tage = plan.filter((t) => fenster.has(t.date));
+  if (tage.some((t) => t.sessionTyp === "wettkampf")) return [];
+  const harteTage = new Set(
+    tage
+      .filter((t) => HARTE_TYPEN.has(t.sessionTyp ?? "") || HYROX_HART.test(`${t.title} ${t.detail}`))
+      .map((t) => t.date),
+  );
+  if (harteTage.size <= HYROX_HARTE_TAGE_MAX) return [];
+  return [
+    {
+      datum: datenSortiert[0],
+      art: "intensitaet",
+      stufe: "warnung",
+      text: `Woche ab ${datenSortiert[0]}: ${harteTage.size} harte Tage — Hyrox traegt hoechstens ${HYROX_HARTE_TAGE_MAX} (z. B. Kraft schwer + Compromised/Block), alles dazwischen Technik oder locker (R-61, 16.5.2). Bei knapper Woche fallen die Streich-Einheiten, nicht der Anker.`,
+    },
+  ];
 }
 
 /**

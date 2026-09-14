@@ -11,6 +11,9 @@ import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sp
 import { HOEHE_LAGER_AB_TAGE, istMxEinheit, istVorbereitungstyp } from "./mx";
 import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } from "./mehrsport";
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
+import { renderRennDiagnostik } from "./rennDiagnostik";
+import type { WettkampfDaten } from "@/db/schema";
+import { renderHyroxRahmen } from "./hyrox";
 import type { Streckenprofil } from "./gpx";
 import {
   berechneExecution,
@@ -1695,6 +1698,8 @@ export function buildAthleteContext(params: {
     course?: Streckenprofil | null;
     /** 16.3: Hoehen-/Hitzeblock in der Vorbereitung auf diesen Wettkampf. */
     vorbereitung?: string | null;
+    /** R-60/R-65: Rennresultat, Zeitbudget, Renntaktik. */
+    wettkampfDaten?: WettkampfDaten | null;
   }[];
   /**
    * ABGESAGTE Termine im Umfeld — reines Gedaechtnis, steuern nichts.
@@ -2490,6 +2495,28 @@ export function buildAthleteContext(params: {
           86_400_000,
       )
     : null;
+  // R-60/R-65: Renn-Diagnostik — fuer den Taper-Anker (er steuert den Aufbau)
+  // und zusaetzlich fuer das juengste vergangene Rennen MIT Daten, aus dem
+  // die Diagnose stammt. Beide Bloecke sind stabil (aendern sich nur durch
+  // ein Werkzeug) und liegen deshalb im gecachten Teil.
+  const rennBlock = (() => {
+    const mitDaten = races.filter((r) => r.wettkampfDaten && r.kind !== "trainingslager");
+    if (mitDaten.length === 0) return "";
+    const kuenftig = mitDaten.filter((r) => r.date >= today).sort((a, b) => a.date.localeCompare(b.date))[0];
+    const vergangen = mitDaten.filter((r) => r.date < today).sort((a, b) => b.date.localeCompare(a.date))[0];
+    const bloecke = [vergangen, kuenftig]
+      .filter((r): r is NonNullable<typeof r> => Boolean(r))
+      .map((r) => renderRennDiagnostik({ name: r.name, date: r.date, sport: (r.sport ?? profile.sport) as Sport, wettkampfDaten: r.wettkampfDaten }))
+      .filter(Boolean);
+    return bloecke.length ? bloecke.join("\n\n") + "\n" : "";
+  })();
+  // 16.5.4: Renngewichte, Ueber-Renngewicht, Autoregulation, Testbatterie —
+  // fuer jeden Hyrox-Athleten, unabhaengig vom Rennabstand.
+  const hyroxRahmenBlock =
+    profile.sport === "hyrox" || races.some((r) => r.sport === "hyrox" && r.date >= today)
+      ? renderHyroxRahmen({ sex: profile.sex, division: profile.performanceSettings?.hyroxDivision }) + "\n"
+      : "";
+
   const streckenBlock = (() => {
     const kurs = streckenRennen?.course;
     if (!kurs || !streckenRennen) return "";
@@ -3265,6 +3292,7 @@ ${
   compact ? `## Wettkämpfe\n${raceListKompakt}${abgesagtZeile}\n` : `## Wettkämpfe\n${raceList}${abgesagtZeile}\n`
 }
 ${streckenBlock}
+${rennBlock}${hyroxRahmenBlock}
 ${buildFrameworkContext(
   profile.sport,
   profile.level,

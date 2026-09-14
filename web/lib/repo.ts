@@ -30,6 +30,7 @@ import {
   tagesbloecke as tagesbloeckeTable,
   users,
   watchZiele,
+  type WettkampfDaten,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
 import type { MorgenCheck, MxMessung } from "@/db/schema";
@@ -2398,8 +2399,40 @@ export async function getRaces(userId: string, opts?: { mitAbgesagten?: boolean 
       // statt dass eine erfundene Phase die Vorbereitung umstellt.
       vorbereitung: istVorbereitungstyp(r.vorbereitung) ? r.vorbereitung : null,
       course: r.course ?? undefined,
+      wettkampfDaten: r.wettkampfDaten ?? null,
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * R-60/R-65: Resultat, Zeitbudget oder Renntaktik am Wettkampf setzen — je
+ * Teil, die anderen bleiben stehen. Ein Teil wird mit null geloescht.
+ */
+export async function setRaceDaten(
+  userId: string,
+  id: string,
+  patch: { [K in keyof WettkampfDaten]?: WettkampfDaten[K] | null },
+): Promise<boolean> {
+  const [alt] = await db
+    .select({ daten: racesTable.wettkampfDaten })
+    .from(racesTable)
+    .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id)))
+    .limit(1);
+  if (!alt) return false;
+  const neu: WettkampfDaten = { ...(alt.daten ?? {}) };
+  for (const k of Object.keys(patch) as (keyof WettkampfDaten)[]) {
+    const v = patch[k];
+    if (v === undefined) continue;
+    if (v === null) delete neu[k];
+    else (neu as Record<string, unknown>)[k] = v;
+  }
+  const leer = !neu.resultat && !neu.zeitbudget && !neu.taktik;
+  const result = await db
+    .update(racesTable)
+    .set({ wettkampfDaten: leer ? null : neu })
+    .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id)))
+    .returning({ id: racesTable.id });
+  return result.length > 0;
 }
 
 /**
@@ -2560,7 +2593,9 @@ export async function uebernehmeKalenderWettkaempfe(
   // Ohne feste Reihenfolge entscheidet die undefinierte Zeilenreihenfolge von
   // Postgres, und zwei Abrufe uebernehmen verschiedene Zeilen.
   const investiert = (r: (typeof adoptierbar)[number]) =>
-    (r.course ? 8 : 0) + (r.note ? 4 : 0) + (r.vorbereitung ? 2 : 0);
+    // Renn-Daten (Resultat, Zeitbudget, Taktik) sind die teuerste Handarbeit
+    // an einem Wettkampf — sie wiegen mehr als das Streckenprofil.
+    (r.wettkampfDaten ? 16 : 0) + (r.course ? 8 : 0) + (r.note ? 4 : 0) + (r.vorbereitung ? 2 : 0);
   const topf = new Map<string, typeof adoptierbar>();
   for (const r of adoptierbar) {
     const k = wettkampfSchluessel(r.date, r.name);
@@ -2682,7 +2717,9 @@ export async function uebernehmeKalenderWettkaempfe(
   let abgekoppelt = 0;
   let entfernt = 0;
   for (const r of weg) {
-    if (r.course) {
+    // (b) gilt genauso fuer Renn-Daten: ein erfasstes Resultat samt
+    //     Zeitbudget ist nirgends sonst gespeichert.
+    if (r.course || r.wettkampfDaten) {
       await db
         .update(racesTable)
         .set({ sourceCalendarId: null, sourceEventId: null })

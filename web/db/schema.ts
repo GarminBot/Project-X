@@ -854,6 +854,33 @@ export type TrainingSkeleton = {
   wortlaut?: string;
 };
 
+/** Ein Segment eines Rennresultats (16.5.1): Zeit, Perzentil im Feld (Top-x %, kleiner = besser), Penalty. */
+export type RennSegment = {
+  name: string;
+  sek: number;
+  /** Top-x % des Feldes aus der Ergebnisliste. Fehlt = kein Feldvergleich. */
+  perzentil?: number;
+  /** Kassierte Penalty in Sekunden an dieser Station. */
+  penaltySek?: number;
+  /** Die daraus abgeleitete Technikregel ("Knie beruehrt den Boden, jedes Mal"). */
+  technikregel?: string;
+};
+
+/** R-60/R-65: was am Wettkampf an Renn-Daten haengt. Jeder Teil einzeln setzbar. */
+export type WettkampfDaten = {
+  resultat?: { gesamtSek?: number; segmente: RennSegment[]; erfasstAm: string };
+  /** 16.5.1 Punkt 3: Zielzeit = Summe der Komponenten-Ziele, je mit Massnahme; als Spanne (Ziel + Stretch). */
+  zeitbudget?: {
+    zielSek: number;
+    stretchSek?: number;
+    /** deltaSek > 0 = so viele Sekunden schneller als im Resultat. */
+    komponenten: { name: string; deltaSek: number; massnahme: string }[];
+    erfasstAm: string;
+  };
+  /** 16.5.5 / R-64: die vorab fixierten Entscheidungen. */
+  taktik?: { punkte: { art: "pacing" | "satzplan" | "technik" | "transition" | "sonstiges"; text: string }[]; fixiertAm: string };
+};
+
 export const WATCH_SPORTS = [
   "running",
   "cycling",
@@ -889,6 +916,8 @@ export type PerformanceSettings = {
   // ist und die Uhr/der Sensor das unterstützt. Vom Nutzer UND vom Coach
   // (update_performance_settings-Tool) änderbar.
   preferPowerTargets?: boolean;
+  /** 16.5.4: Hyrox-Division — bestimmt die Renngewichte (lib/hyrox.ts). Ohne Wert gilt Open. */
+  hyroxDivision?: "open" | "pro";
   // Welche Werte zuletzt AUS GARMIN uebernommen wurden (lib/garminMetrics.ts
   // uebernehmeSchwellenwerte). Nur so laesst sich "der Athlet hat das selbst
   // eingetragen" von "wir haben es aus Garmin geholt" unterscheiden — sonst
@@ -2221,6 +2250,16 @@ export const races = pgTable(
   cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
   /** Grund der Absage, wie der Athlet ihn genannt hat ("Platz gesperrt"). */
   cancelNote: text("cancel_note"),
+  /**
+   * R-60 / R-65 (16.5.1, 16.6): Rennresultat mit Segmenten und Perzentilen,
+   * das daraus hergeleitete Zeitbudget und die vorab fixierte Renntaktik.
+   * Typ WettkampfDaten. null = nichts erfasst.
+   *
+   * jsonb statt Spalten, weil die Segmente je Sportart anders heissen (8
+   * Laeufe + 8 Stationen + Roxzone bei Hyrox, Swim/T1/Bike/T2/Run beim
+   * Triathlon, Rundenzeiten bei MX). Migration 0101.
+   */
+  wettkampfDaten: jsonb("wettkampf_daten").$type<WettkampfDaten | null>(),
   },
   // Ein Kalender-Termin darf hoechstens EINEN Wettkampf erzeugen — sonst
   // legte jeder Abgleich denselben Match erneut an. Manuell gepflegte

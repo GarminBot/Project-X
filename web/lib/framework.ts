@@ -21,6 +21,8 @@ import { intensitaetsverteilung } from "./intensitaet";
 import { mxBibliothekBlock } from "./mxBibliothek";
 import { MX_GUARDRAILS } from "./mxMessung";
 import { kraftSatz, type KraftLage } from "./kraftphase";
+import { hyroxLage, renderHyroxLage } from "./hyrox";
+import type { WettkampfDaten } from "@/db/schema";
 
 export type Sport =
   | "laufsport"
@@ -73,6 +75,8 @@ export type Race = {
    * undefined = keine Strecke hinterlegt, dann gilt das reine Zeitschema aus 13.4.
    */
   course?: Streckenprofil | null;
+  /** R-60/R-65: Rennresultat, Zeitbudget, Renntaktik (lib/rennDiagnostik.ts). */
+  wettkampfDaten?: WettkampfDaten | null;
 };
 
 /**
@@ -638,10 +642,15 @@ export function buildFrameworkContext(
       daysUntilRace: days,
       level,
     });
+    // 16.5 (R-62/R-63/R-64): die Hyrox-Vorbereitung aus dem Rennabstand —
+    // Compromised-Progression, Roxzone-Ziel, Kraft-Block, Renntaktik-Fenster.
+    // Wie mxWochenprofil ueber die Sportart des RENNENS.
+    const hyrox = hyroxLage({ sport, raceSport: race.sport, kind: race.kind, daysUntilRace: days, level });
     raceBlock =
       `\nWettkampf: ${race.name} (${race.date}, Prio ${race.priority}, in ${days} Tagen). ` +
       `${sharpening ?? taper.note}` +
       (mxWoche && mxWoche.typ !== "sharpening" ? `\n${mxWoche.text}` : "") +
+      (hyrox ? `\n${renderHyroxLage(hyrox)}` : "") +
       (vorbereitung ? `\n${vorbereitung.text}` : "");
   }
 

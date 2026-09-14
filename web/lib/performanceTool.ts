@@ -33,6 +33,11 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
         type: "boolean",
         description: "Uhr-Workouts nach Watt statt Puls/Pace planen, wo eine Watt-Schwelle bekannt ist. Auf direkten Wunsch des Athleten änderbar, kein Testbeleg nötig.",
       },
+      hyroxDivision: {
+        type: "string",
+        enum: ["open", "pro"],
+        description: "Hyrox-Division (16.5.4) — bestimmt die Renngewichte im Kontext. Auf Angabe des Athleten setzen.",
+      },
       // Eigene Zonen-Obergrenzen. Sie ueberstimmen die aus %LTHR abgeleiteten
       // und entscheiden damit, welche Einheit als locker gilt — waren aber
       // ausschliesslich ueber das Formular auf /analytics aenderbar. "Meine
@@ -82,6 +87,7 @@ export type PerformanceToolInput = {
   strydCpWatts?: number;
   thresholdPaceMinPerKm?: number;
   preferPowerTargets?: boolean;
+  hyroxDivision?: "open" | "pro";
   customZones?: { ride?: ZoneCeilings; run?: ZoneCeilings };
   reasoning?: string;
 };
@@ -153,6 +159,10 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
   if (input.preferPowerTargets != null) {
     patch.preferPowerTargets = input.preferPowerTargets;
     changed.push(`Watt-Ziele auf der Uhr bevorzugen → ${input.preferPowerTargets ? "ja" : "nein"}`);
+  }
+  if (input.hyroxDivision === "open" || input.hyroxDivision === "pro") {
+    patch.hyroxDivision = input.hyroxDivision;
+    changed.push(`Hyrox-Division → ${input.hyroxDivision}`);
   }
 
   // Wird IMMER angehaengt, wenn etwas abgelehnt wurde — auch wenn daneben

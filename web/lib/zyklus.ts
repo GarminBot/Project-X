@@ -177,6 +177,9 @@ export function testBefehl(sport: Sport, level: Level): string {
     case "triathlon":
       return `Alle drei Disziplinen GETRENNT testen, nie kombiniert: Schwimmen per CSS-Test (2x400 m oder 2x200 m Zeitfahren), Rad per Rampentest, Laufen per 20-30-Minuten-Zeitfahren. Die Disziplinen haben unabhaengige limitierende Faktoren.${laktatZusatz}`;
     case "hyrox":
+      // 16.5.4 (R-63): die Testbatterie gehoert in die Deload-Woche, unter
+      // identischen Bedingungen — sonst sind die Zahlen nicht vergleichbar.
+      return "Testbatterie: 5RM-Grunduebungen plus Stations-Zeittests (100 Wall Balls, Sled Push auf Zeit) unter IDENTISCHEN Bedingungen wie beim Ausgangstest (gleiche Tageszeit, Reihenfolge, Aufwaermroutine), dazu eine 1-km-Laufreferenz.";
     case "fitness":
       return "Standardisierter Kraft-Retest (dieselben Uebungen, dieselbe Ausfuehrung wie beim letzten Mal) plus eine Ausdauer-Referenz ueber eine feste Distanz.";
     case "fussball":

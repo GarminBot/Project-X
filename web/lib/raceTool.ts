@@ -16,11 +16,13 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { SPORTS, type RacePriority, type Sport } from "./framework";
 import { istVorbereitungstyp, type Vorbereitungstyp } from "./mx";
-import { addRace, deleteRace, getAthleteProfile, getRaces, setRaceCancelled, setRaceCourse, updateRace } from "./repo";
+import { addRace, deleteRace, getAthleteProfile, getRaces, setRaceCancelled, setRaceCourse, setRaceDaten, updateRace } from "./repo";
+import type { RennSegment, WettkampfDaten } from "@/db/schema";
+import { diagnose, fmtZeit, pruefeZeitbudget, segmentDiagnostikFuer } from "./rennDiagnostik";
 import { deferPlanRegeneration } from "./plan";
 
 export type RaceToolInput = {
-  action: "add" | "update" | "delete" | "cancel" | "reinstate" | "clear_course";
+  action: "add" | "update" | "delete" | "cancel" | "reinstate" | "clear_course" | "resultat" | "zeitbudget" | "taktik";
   id?: string;
   name?: string;
   date?: string;
@@ -33,6 +35,16 @@ export type RaceToolInput = {
   vorbereitung?: Vorbereitungstyp | "";
   /** Nur bei cancel: warum der Termin ausfaellt ("Platz gesperrt"). */
   grund?: string;
+  /** resultat: Gesamtzeit in Sekunden. */
+  gesamtSek?: number;
+  /** resultat: die Segmente (16.5.1). Leere Liste loescht das Resultat. */
+  segmente?: RennSegment[];
+  /** zeitbudget: Zielzeit in Sekunden (16.5.1 Punkt 3). */
+  zielSek?: number;
+  stretchSek?: number;
+  komponenten?: { name: string; deltaSek: number; massnahme: string }[];
+  /** taktik: die vorab fixierten Entscheidungen (16.5.5). Leere Liste loescht sie. */
+  punkte?: { art: "pacing" | "satzplan" | "technik" | "transition" | "sonstiges"; text: string }[];
 };
 
 export const RACE_TOOL: Anthropic.Tool = {
@@ -43,11 +55,14 @@ export const RACE_TOOL: Anthropic.Tool = {
     "faellt aber sofort aus Tapering, Makrozyklus und Planung. Das ist der richtige Weg, wenn ein Termin nicht stattfindet — delete nur, wenn er gar nicht haette dastehen sollen. " +
     "Die Einheit des Tages zu ersetzen reicht NICHT: Wettkampf und Einheit sind zwei getrennte Eintraege. reinstate nimmt die Absage zurueck. " +
     "clear_course entfernt ein hinterlegtes Streckenprofil (GPX) — hochladen geht nur ueber /plan, entfernen hier. " +
-    "Suchwoerter: absagen, abgesagt, faellt aus, findet nicht statt, gestrichen, verschoben, Absage, Match, Spiel, Turnier, Rennen, Wettkampf, Trainingslager.",
+    "resultat = Rennresultat mit Segmenten erfassen (Hyrox: 8 Laeufe, 8 Stationen, Roxzone; Triathlon: Swim/T1/Bike/T2/Run; Laufen: km-Splits; MX: Rundenzeiten), je mit Perzentil (Top-x % des Feldes, kleiner = besser) und Penalty — daraus rechnet die Engine Trainingsfokus und Erhaltungsdosis (R-60/R-65). " +
+    "zeitbudget = Zielzeit als Summe von Komponenten-Zielen mit Massnahme, als Spanne (Ziel + Stretch); wird gegen das Resultat geprueft. " +
+    "taktik = Renntaktik vorab fixieren (Pacing-Korridor, Satzplaene, Penalty-Regeln, Transition), danach nichts Neues in der Wettkampfwoche. " +
+    "Suchwoerter: absagen, abgesagt, faellt aus, findet nicht statt, gestrichen, verschoben, Absage, Match, Spiel, Turnier, Rennen, Wettkampf, Trainingslager, Resultat, Ergebnis, Splits, Stationen, Perzentil, Zielzeit, Zeitbudget, Renntaktik, Pacing, Hyrox.",
   input_schema: {
     type: "object",
     properties: {
-      action: { type: "string", enum: ["add", "update", "delete", "cancel", "reinstate", "clear_course"] },
+      action: { type: "string", enum: ["add", "update", "delete", "cancel", "reinstate", "clear_course", "resultat", "zeitbudget", "taktik"] },
       id: { type: "string", description: "Bei update, delete, cancel, reinstate und clear_course: id aus dem Saisonkalender (steht im Wettkampf-Block)." },
       name: { type: "string" },
       date: { type: "string", description: "YYYY-MM-DD." },
@@ -61,6 +76,52 @@ export const RACE_TOOL: Anthropic.Tool = {
       },
       endDate: { type: "string", description: "Nur Trainingslager: letzter Tag." },
       grund: { type: "string", description: "Nur bei cancel: warum er ausfaellt, in seinen Worten (\"Platz gesperrt\")." },
+      gesamtSek: { type: "number", description: "resultat: Gesamtzeit in Sekunden." },
+      segmente: {
+        type: "array",
+        description: "resultat: alle Segmente in Rennreihenfolge. Leere Liste loescht das Resultat.",
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string", description: "z. B. 'Run 3', 'Sled Push', 'Roxzone', 'Bike', 'km 5'." },
+            sek: { type: "number", description: "Zeit des Segments in Sekunden." },
+            perzentil: { type: "number", description: "Top-x % des Feldes aus der Ergebnisliste (22.5 = Top 22,5 %). Weglassen, wenn unbekannt." },
+            penaltySek: { type: "number", description: "Kassierte Penalty in Sekunden an dieser Station." },
+            technikregel: { type: "string", description: "Bei Penalty: die Regel fuer jede Trainingswiederholung ('Knie beruehrt den Boden, jedes Mal')." },
+          },
+          required: ["name", "sek"],
+          additionalProperties: false,
+        },
+      },
+      zielSek: { type: "number", description: "zeitbudget: Zielzeit in Sekunden." },
+      stretchSek: { type: "number", description: "zeitbudget: das ehrgeizigere Ziel in Sekunden (kleiner als zielSek)." },
+      komponenten: {
+        type: "array",
+        description: "zeitbudget: woher die Zeit kommt. deltaSek > 0 = schneller als im Resultat. Die Summe muss aufgehen: Resultat minus Summe = Ziel.",
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string" },
+            deltaSek: { type: "number" },
+            massnahme: { type: "string", description: "Die Trainingsmassnahme dahinter ('Kniebeuge + Wall-Ball-Satzplan')." },
+          },
+          required: ["name", "deltaSek", "massnahme"],
+          additionalProperties: false,
+        },
+      },
+      punkte: {
+        type: "array",
+        description: "taktik: die vorab fixierten Entscheidungen. Leere Liste loescht sie.",
+        items: {
+          type: "object",
+          properties: {
+            art: { type: "string", enum: ["pacing", "satzplan", "technik", "transition", "sonstiges"] },
+            text: { type: "string" },
+          },
+          required: ["art", "text"],
+          additionalProperties: false,
+        },
+      },
       vorbereitung: {
         type: "string",
         enum: ["hoehe", "hitze_kurz", "hitze_lang", ""],
@@ -154,6 +215,77 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
       );
     }
     return `${wort} "${bestand.name}" am ${bestand.date} findet wieder statt. Tapering und Planung richten sich im Hintergrund wieder darauf aus.`;
+  }
+
+  // ── RENN-DATEN (R-60/R-65) ───────────────────────────────────────────────
+  if (input.action === "resultat" || input.action === "zeitbudget" || input.action === "taktik") {
+    if (!input.id) return `Fuer ${input.action} brauche ich die id des Wettkampfs aus dem Saisonkalender.`;
+    const bestand = (await getRaces(userId, { mitAbgesagten: true })).find((r) => r.id === input.id);
+    if (!bestand) return "Kein Wettkampf mit dieser id gefunden.";
+    const jetzt = new Date().toISOString();
+
+    if (input.action === "resultat") {
+      const segmente = (input.segmente ?? []).filter((s) => s && typeof s.name === "string" && Number.isFinite(s.sek) && s.sek > 0);
+      if (segmente.length === 0) {
+        const ok = await setRaceDaten(userId, input.id, { resultat: null });
+        return ok ? "Resultat entfernt." : "Nichts geaendert.";
+      }
+      const gesamt = Number.isFinite(input.gesamtSek) && (input.gesamtSek ?? 0) > 0 ? input.gesamtSek : undefined;
+      const resultat: NonNullable<WettkampfDaten["resultat"]> = {
+        ...(gesamt ? { gesamtSek: gesamt } : {}),
+        segmente: segmente.map((s) => ({
+          name: s.name.trim().slice(0, 40),
+          sek: Math.round(s.sek),
+          ...(typeof s.perzentil === "number" && s.perzentil >= 0 && s.perzentil <= 100 ? { perzentil: s.perzentil } : {}),
+          ...(typeof s.penaltySek === "number" && s.penaltySek > 0 ? { penaltySek: Math.round(s.penaltySek) } : {}),
+          ...(s.technikregel?.trim() ? { technikregel: s.technikregel.trim().slice(0, 160) } : {}),
+        })),
+        erfasstAm: jetzt,
+      };
+      await setRaceDaten(userId, input.id, { resultat });
+      revalidatePath("/plan");
+      const d = diagnose(resultat);
+      const tabelle = segmentDiagnostikFuer(bestand.sport);
+      deferPlanRegeneration(userId, "Rennresultat erfasst — Trainingsfokus neu gewichten", true);
+      return (
+        `Resultat fuer ${bestand.name} erfasst (${segmente.length} Segmente${gesamt ? `, ${fmtZeit(gesamt)}` : ""}). ` +
+        (d.schwaechen.length ? `Trainingsfokus: ${d.schwaechen.map((s) => s.name).join(", ")}. ` : "") +
+        (d.staerken.length ? `Erhaltungsdosis: ${d.staerken.map((s) => s.name).join(", ")}. ` : "") +
+        (d.technikregeln.length ? `${d.technikregeln.length} Technikregel(n) aus Penalties. ` : "") +
+        (d.rangliste.length === 0 ? "Ohne Perzentile keine Feld-Diagnose — nenn sie aus der Ergebnisliste, wenn er sie hat. " : "") +
+        (tabelle ? "" : "Fuer diese Sportart gibt es laut 16.6 keine sauberen Segmente — die Zahlen stehen als Notiz, gesteuert wird ueber das interne Monitoring. ") +
+        "Naechster Schritt: das Zeitbudget (zeitbudget) als Summe der Komponenten-Ziele mit Massnahme, als Spanne. Der Plan wird im Hintergrund neu gewichtet."
+      );
+    }
+
+    if (input.action === "zeitbudget") {
+      if (!Number.isFinite(input.zielSek) || (input.zielSek ?? 0) <= 0) return "zeitbudget braucht zielSek (Zielzeit in Sekunden).";
+      const zb: NonNullable<WettkampfDaten["zeitbudget"]> = {
+        zielSek: Math.round(input.zielSek!),
+        ...(Number.isFinite(input.stretchSek) ? { stretchSek: Math.round(input.stretchSek!) } : {}),
+        komponenten: (input.komponenten ?? [])
+          .filter((k) => k && typeof k.name === "string" && Number.isFinite(k.deltaSek))
+          .map((k) => ({ name: k.name.trim().slice(0, 40), deltaSek: Math.round(k.deltaSek), massnahme: (k.massnahme ?? "").trim().slice(0, 160) })),
+        erfasstAm: jetzt,
+      };
+      const pruefung = pruefeZeitbudget(zb, bestand.wettkampfDaten?.resultat?.gesamtSek ?? null);
+      if (!pruefung.ok) return "Zeitbudget nicht gespeichert: " + pruefung.fehler.join(" ");
+      await setRaceDaten(userId, input.id, { zeitbudget: zb });
+      revalidatePath("/plan");
+      return `Zeitbudget fuer ${bestand.name} hinterlegt: ${fmtZeit(zb.zielSek)}${zb.stretchSek ? ` (Stretch ${fmtZeit(zb.stretchSek)})` : ""} aus ${zb.komponenten.length} Komponenten. Kommunizier es als Spanne, nie als Versprechen.`;
+    }
+
+    // taktik
+    const punkte = (input.punkte ?? []).filter((p) => p && typeof p.text === "string" && p.text.trim());
+    if (punkte.length === 0) {
+      const ok = await setRaceDaten(userId, input.id, { taktik: null });
+      return ok ? "Renntaktik entfernt." : "Nichts geaendert.";
+    }
+    await setRaceDaten(userId, input.id, {
+      taktik: { punkte: punkte.map((p) => ({ art: p.art ?? "sonstiges", text: p.text.trim().slice(0, 200) })), fixiertAm: jetzt },
+    });
+    revalidatePath("/plan");
+    return `Renntaktik fuer ${bestand.name} fixiert (${punkte.length} Punkte). Ab jetzt in jeder spezifischen Einheit ueben — und in der Wettkampfwoche nichts Neues.`;
   }
 
   if (input.action === "delete") {
