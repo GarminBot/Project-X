@@ -27,6 +27,7 @@ import {
   type SkelettAusschluss,
   type SkelettEintrag,
   type SkelettRolle,
+  type StreichEintrag,
   type TrainingSkeleton,
   type Wochentag,
 } from "@/db/schema";
@@ -35,6 +36,8 @@ import type { Level } from "./framework";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 
 const MAX_HINWEIS = 60;
+/** R-61: "1-2 Ankereinheiten". */
+export const MAX_ANKER = 2;
 
 function istWochentag(v: unknown): v is Wochentag {
   return typeof v === "string" && (WOCHENTAGE as readonly string[]).includes(v);
@@ -73,6 +76,9 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
     if (typeof e.sport === "string" && e.sport.trim()) eintrag.sport = e.sport.trim();
     if (typeof e.hinweis === "string" && e.hinweis.trim())
       eintrag.hinweis = e.hinweis.trim().slice(0, MAX_HINWEIS);
+    // R-61: nur eine Trainings-Rolle kann Anker sein. Ein fixer Termin ist
+    // ohnehin unverschiebbar, ein Ruhetag ist nichts, was man streichen koennte.
+    if (e.anker === true && (e.rolle === "schluessel" || e.rolle === "grundlage" || e.rolle === "athletik")) eintrag.anker = true;
 
     const liste = proTag.get(e.tag) ?? [];
     // Derselbe (Tag, Slot) zweimal: der spaetere gewinnt, sonst haengt das
@@ -108,6 +114,16 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
     eintraege.push(ersterOhneSlot);
   }
 
+  // R-61: "1-2 Ankereinheiten" — hoechstens zwei. Der dritte und jeder
+  // weitere verliert die Markierung, in Wochentag-Reihenfolge; sonst waere
+  // "Anker" nur ein anderes Wort fuer "Einheit".
+  let ankerZahl = 0;
+  for (const e of eintraege) {
+    if (!e.anker) continue;
+    ankerZahl += 1;
+    if (ankerZahl > MAX_ANKER) delete e.anker;
+  }
+
   // Ausschlussregeln ("freitags nie Schwelle"). Entdoppelt, damit derselbe Tag
   // nicht mehrfach in den Prompt-Block wandert.
   const ausGesehen = new Set<string>();
@@ -122,6 +138,25 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
     ausschluesse.push({ tag: a.tag, was: "intensitaet" });
   }
 
+  // R-61: die Streichreihenfolge zeigt auf Skelett-Eintraege. Was auf keinen
+  // zeigt, auf einen Anker, einen fixen Termin oder einen Ruhetag, faellt weg:
+  // Anker werden nie gestrichen, der fremde Termin ist unverschiebbar, und
+  // einen Ruhetag kann man nicht ausfallen lassen.
+  const streichreihenfolge: StreichEintrag[] = [];
+  const streichGesehen = new Set<string>();
+  for (const r of Array.isArray(o.streichreihenfolge) ? o.streichreihenfolge : []) {
+    if (!r || typeof r !== "object") continue;
+    const s = r as Record<string, unknown>;
+    if (!istWochentag(s.tag)) continue;
+    const slot = s.slot === "am" || s.slot === "pm" ? s.slot : undefined;
+    const ziel = eintraege.find((e) => e.tag === s.tag && (slot ? e.slot === slot : true));
+    if (!ziel || ziel.anker || ziel.rolle === "fix" || ziel.rolle === "ruhe") continue;
+    const k = `${ziel.tag}|${ziel.slot ?? "-"}`;
+    if (streichGesehen.has(k)) continue;
+    streichGesehen.add(k);
+    streichreihenfolge.push(ziel.slot ? { tag: ziel.tag, slot: ziel.slot } : { tag: ziel.tag });
+  }
+
   // Ein Skelett, das NUR aus Ausschluessen besteht, ist gueltig — "freitags nie
   // Schwelle" ist eine vollwertige Vereinbarung, auch ohne einen einzigen
   // gesetzten Tag.
@@ -129,6 +164,7 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
   return {
     eintraege,
     ...(ausschluesse.length > 0 ? { ausschluesse } : {}),
+    ...(streichreihenfolge.length > 0 ? { streichreihenfolge } : {}),
     gesetztAm: typeof o.gesetztAm === "string" && o.gesetztAm ? o.gesetztAm : new Date().toISOString(),
     quelle: o.quelle === "profil" ? "profil" : "chat",
     ...(typeof o.wortlaut === "string" && o.wortlaut.trim()
@@ -157,6 +193,11 @@ export function mergeSkelett(
     ausschluesse?: SkelettAusschluss[];
     /** Ausschluesse fuer diese Tage aufheben. */
     ausschluesseEntfernen?: Wochentag[];
+    /** R-61: ERSETZT die ganze Streichreihenfolge — sie ist eine Rangfolge, kein Zusatz. */
+    streichreihenfolge?: StreichEintrag[];
+    streichreihenfolgeAufheben?: boolean;
+    /** R-61: diesen Eintraegen die Anker-Markierung nehmen. */
+    ankerAufheben?: StreichEintrag[];
   } = {},
 ): TrainingSkeleton | null {
   const schluessel = (t: string, s?: string) => `${t}|${s ?? "-"}`;
@@ -165,10 +206,21 @@ export function mergeSkelett(
   // Ein Patch-Eintrag OHNE Slot ersetzt den ganzen Tag — sonst blieben bei
   // einem Wechsel von "zwei Einheiten" auf "eine" die alten Haelften stehen.
   for (const e of patch) {
+    // Ein Anker bleibt Anker, wenn der Tag nur neu benannt wird — aufgehoben
+    // wird er ausdruecklich (ankerAufheben), nicht durch Weglassen.
+    const vorher = map.get(schluessel(e.tag, e.slot));
     if (!e.slot) {
       for (const k of [...map.keys()]) if (k.startsWith(`${e.tag}|`)) map.delete(k);
     }
-    map.set(schluessel(e.tag, e.slot), e);
+    map.set(schluessel(e.tag, e.slot), e.anker === undefined && vorher?.anker ? { ...e, anker: true } : e);
+  }
+  for (const a of meta.ankerAufheben ?? []) {
+    const e = map.get(schluessel(a.tag, a.slot));
+    if (e?.anker) {
+      const { anker: _weg, ...ohne } = e;
+      void _weg;
+      map.set(schluessel(a.tag, a.slot), ohne);
+    }
   }
   for (const w of entfernen) {
     if (w.slot) map.delete(schluessel(w.tag, w.slot));
@@ -180,6 +232,7 @@ export function mergeSkelett(
   return normalisiereSkelett({
     eintraege: [...map.values()],
     ausschluesse,
+    streichreihenfolge: meta.streichreihenfolgeAufheben ? [] : (meta.streichreihenfolge ?? alt?.streichreihenfolge ?? []),
     gesetztAm: new Date().toISOString(),
     quelle: meta.quelle ?? alt?.quelle ?? "chat",
     ...(meta.wortlaut ?? alt?.wortlaut ? { wortlaut: meta.wortlaut ?? alt?.wortlaut } : {}),
@@ -389,11 +442,19 @@ export function bereinigeSkelettSportarten(
 export function renderSkelett(s: TrainingSkeleton | null, abweichungen: SkelettAbweichung[] = []): string {
   if (!s) return "";
   const zeilen = s.eintraege.map((e) =>
-    [e.tag, e.slot ?? "-", e.rolle, e.sport ?? "", e.hinweis ?? ""].join("|").replace(/\|+$/, ""),
+    [e.tag, e.slot ?? "-", e.rolle, e.sport ?? "", e.hinweis ?? "", e.anker ? "ANKER" : ""].join("|").replace(/\|+$/, ""),
   );
+  const anker = s.eintraege.filter((e) => e.anker);
   const teile = [
     "## Wochenskelett (fest vereinbart, gilt dauerhaft)",
     ...zeilen,
+    ...(anker.length > 0
+      ? [`Ankereinheiten (R-61, werden NIE gestrichen — auch nicht bei knapper Woche oder Gate): ${anker.map(eintragName).join(", ")}.`]
+      : []),
+    ...(s.streichreihenfolge?.length
+      ? [`Streichreihenfolge bei knapper Woche (R-61, vorab vereinbart): zuerst ${s.streichreihenfolge.map(eintragName).join(", dann ")}.`]
+      : []),
+    readinessKurzregel(s),
     "Die Rollen fuellst du je Woche mit dem passenden Session-Typ (Abschnitt 1): schluessel = die harte Einheit der Woche (Blockwoche HIT, sonst Schwelle), grundlage = locker, athletik = Kraft, ruhe = frei, fix = fremder Termin, nicht verschiebbar.",
     "Nicht genannte Tage entscheidest du frei. Das Skelett gilt, bis der Athlet es aendert — auch fuer weit entfernte Wochen.",
   ];
@@ -410,6 +471,28 @@ export function renderSkelett(s: TrainingSkeleton | null, abweichungen: SkelettA
     );
   }
   return teile.join("\n");
+}
+
+/** "Di", "Fr pm" — wie ein Skelett-Eintrag im Text heisst. */
+function eintragName(e: { tag: Wochentag; slot?: "am" | "pm" }): string {
+  return e.slot ? `${e.tag} ${e.slot}` : e.tag;
+}
+
+/**
+ * R-61 (16.5.2): die Readiness-Kurzregel im Athleten-Wortlaut — die
+ * athletenverstaendliche Fassung der 5.2-Mehrsignal-Logik. Sie nennt die
+ * vereinbarten Streich-Einheiten und Anker beim Namen, wenn es sie gibt, und
+ * bleibt sonst allgemein. Die rote Linie (Schmerz) steht getrennt davon.
+ */
+export function readinessKurzregel(s: TrainingSkeleton | null): string {
+  const anker = s?.eintraege.filter((e) => e.anker) ?? [];
+  const streich = s?.streichreihenfolge ?? [];
+  const fallen = streich.length > 0 ? streich.map(eintragName).join(", ") : "die vorab definierten Streich-Einheiten";
+  const bleiben = anker.length > 0 ? `die Ankereinheiten (${anker.map(eintragName).join(", ")})` : "die Ankereinheiten";
+  return (
+    `Readiness-Kurzregel (R-61, fuer den Athleten): "Zwei Morgen hintereinander erhoehter Ruhepuls, schlechter Schlaf oder Infekt -> ${fallen} fallen, ${bleiben} bleiben." ` +
+    "Rote Linie, separat: Schmerz in Knie, Achillessehne oder unterem Ruecken ist kein Muskelkater -> nicht weitertrainieren, abklaeren (R-07/12.2)."
+  );
 }
 
 /**

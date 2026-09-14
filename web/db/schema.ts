@@ -811,7 +811,16 @@ export type SkelettEintrag = {
   sport?: string;
   /** "Vereinstraining, 19:30" — landet im detail der erzeugten Einheit. */
   hinweis?: string;
+  /**
+   * R-61 (16.5.2): Ankereinheit — wird bei knapper Woche NIE gestrichen.
+   * Hoechstens zwei je Skelett; nur fuer Trainings-Rollen (nicht ruhe/fix,
+   * ein fremder Termin ist ohnehin unverschiebbar). Nur `true` wird gespeichert.
+   */
+  anker?: true;
 };
+
+/** R-61: ein Eintrag der Streichreihenfolge zeigt auf einen Skelett-Eintrag. */
+export type StreichEintrag = { tag: Wochentag; slot?: "am" | "pm" };
 
 /**
  * Was an einem Wochentag NICHT stattfinden darf ("freitags nie Schwelle").
@@ -832,6 +841,12 @@ export type TrainingSkeleton = {
   eintraege: SkelettEintrag[];
   /** Ausschlussregeln. Fehlt bei allen Bestandsdaten — immer optional lesen. */
   ausschluesse?: SkelettAusschluss[];
+  /**
+   * R-61 (16.5.2): in welcher Reihenfolge Einheiten bei knapper Woche fallen
+   * ("zuerst Fr pm, dann Mo, dann Fr am"). Eine VEREINBARUNG, keine
+   * Tagesentscheidung. Anker und fixe Termine stehen nie darin.
+   */
+  streichreihenfolge?: StreichEintrag[];
   /** ISO-Zeitstempel. Belegt "gilt seit" und treibt planRefreshNeed. */
   gesetztAm: string;
   quelle: "chat" | "profil";

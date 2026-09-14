@@ -465,7 +465,7 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
 
   for (const [woche, tage] of wochen) {
     for (const e of s.eintraege) {
-      if (e.rolle !== "fix") continue;
+      if (e.rolle !== "fix" && !e.anker) continue;
 
       // WICHTIG — hier stand vorher `if (!tageImPlan.has(e.tag)) continue`,
       // also genau die Umkehrung dessen, was die Regel leisten soll: fehlte
@@ -484,6 +484,25 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
       if (!tagesDatum || tagesDatum < erster || tagesDatum > letzter) continue;
 
       const anDemTag = tage.filter((t) => weekdayShortZurich(t.date) === e.tag);
+
+      // R-61: eine Ankereinheit wird NIE gestrichen. Fehlt der Tag oder steht
+      // dort ein Ruhetag, ist das derselbe harte Fehler wie ein fehlender
+      // Fixtermin — es sei denn, der Athlet hat den Tag selbst geleert
+      // (pinned): dann war es seine Entscheidung, nicht die des Plans.
+      if (e.rolle !== "fix") {
+        if (anDemTag.some((t) => t.pinned)) continue;
+        const traegtEinheit = anDemTag.some((t) => t.sessionTyp !== "ruhe" && !/ruhetag|regeneration ohne/i.test(t.title));
+        if (!traegtEinheit) {
+          befunde.push({
+            datum: tagesDatum,
+            art: "struktur",
+            stufe: "fehler",
+            text: `Ankereinheit (${e.tag}${e.slot ? " " + e.slot : ""}, ${tagesDatum}) fehlt im Plan — sie ist als Anker vereinbart und wird nie gestrichen (R-61). Bei knapper Woche fallen die Streich-Einheiten, nicht der Anker.`,
+          });
+        }
+        continue;
+      }
+
       const abgedeckt = anDemTag.some(
         // DIESELBE Frage wie in lib/planNormalize.ts, und seit diesem Commit
         // auch dieselbe Antwort. Hier stand eine eigene Fassung, die nur den
@@ -504,6 +523,19 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
               : `${e.hinweis ?? "Fester Termin"} (${e.tag}) fehlt in der Woche ab ${woche} — der Termin ist fest vereinbart und darf nicht wegfallen.`,
         });
       }
+    }
+
+    // R-61: jeder Plan benennt 1-2 Ankereinheiten. Traegt das Skelett keine,
+    // muss der Plan sie selbst markieren ("Ankereinheit" im detail) — sonst
+    // gibt es bei knapper Woche keine vereinbarte Reihenfolge, nur eine
+    // Tagesentscheidung. Einmal je Woche, als Hinweis.
+    if (!s.eintraege.some((e) => e.anker) && tage.length >= 5 && !tage.some((t) => /ankereinheit|\banker\b/i.test(`${t.title} ${t.detail}`))) {
+      befunde.push({
+        datum: tage.map((t) => t.date).sort()[0],
+        art: "struktur",
+        stufe: "hinweis",
+        text: `Woche ab ${woche}: keine Ankereinheit benannt — R-61 verlangt 1-2 Ankereinheiten (werden nie gestrichen) und eine vorab vereinbarte Streichreihenfolge. Vereinbar sie mit dem Athleten (update_athlete_settings: anker, streichreihenfolge).`,
+      });
     }
 
     for (const a of s.ausschluesse ?? []) {

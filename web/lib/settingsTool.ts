@@ -12,7 +12,7 @@ import { todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
-import { WOCHENTAGE, type TrainingSkeleton, type Wochentag } from "@/db/schema";
+import { WOCHENTAGE, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
 import { mergeSkelett, normalisiereSkelett } from "./skeleton";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
@@ -147,11 +147,31 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
             },
             sport: { type: "string", description: "Nur bei Hybrid." },
             hinweis: { type: "string", description: "Kurz, z.B. 'Vereinstraining 19:30'." },
+            anker: {
+              type: "boolean",
+              description:
+                "R-61 Ankereinheit: wird bei knapper Woche NIE gestrichen (hoechstens zwei je Skelett, nur schluessel/grundlage/athletik). false hebt die Markierung auf.",
+            },
           },
           required: ["tag", "rolle"],
           additionalProperties: false,
         },
       },
+      streichreihenfolge: {
+        type: "array",
+        description:
+          "R-61 Streichreihenfolge: in welcher Reihenfolge Einheiten bei knapper Woche fallen ('zuerst Fr pm, dann Mo'). ERSETZT die bisherige Reihenfolge vollstaendig. Nur Skelett-Tage; Anker und fixe Termine gehoeren nie hinein.",
+        items: {
+          type: "object",
+          properties: {
+            tag: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+            slot: { type: "string", enum: ["am", "pm"] },
+          },
+          required: ["tag"],
+          additionalProperties: false,
+        },
+      },
+      streichreihenfolgeAufheben: { type: "boolean", description: "Streichreihenfolge ganz aufheben." },
       trainingSkeletonEntfernen: {
         type: "array",
         description: "Wochentage, die aus dem Skelett verschwinden.",
@@ -225,6 +245,8 @@ export type SettingsToolInput = {
   trainingSkeleton?: unknown[];
   trainingSkeletonEntfernen?: string[];
   trainingSkeletonAufheben?: boolean;
+  streichreihenfolge?: { tag: string; slot?: string }[];
+  streichreihenfolgeAufheben?: boolean;
   keineIntensitaetAn?: string[];
   keineIntensitaetAufheben?: string[];
   garminAutoPush?: boolean;
@@ -594,7 +616,9 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     (Array.isArray(input.trainingSkeleton) && input.trainingSkeleton.length > 0) ||
     (Array.isArray(input.trainingSkeletonEntfernen) && input.trainingSkeletonEntfernen.length > 0) ||
     (Array.isArray(input.keineIntensitaetAn) && input.keineIntensitaetAn.length > 0) ||
-    (Array.isArray(input.keineIntensitaetAufheben) && input.keineIntensitaetAufheben.length > 0)
+    (Array.isArray(input.keineIntensitaetAufheben) && input.keineIntensitaetAufheben.length > 0) ||
+    (Array.isArray(input.streichreihenfolge) && input.streichreihenfolge.length > 0) ||
+    input.streichreihenfolgeAufheben === true
   ) {
     const profil = await getAthleteProfile(userId);
     const patchEintraege = normalisiereSkelett({ eintraege: input.trainingSkeleton ?? [] })?.eintraege ?? [];
@@ -603,28 +627,54 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       .map((tag) => ({ tag }));
     const tage = (v: string[] | undefined) =>
       (v ?? []).filter((t): t is Wochentag => (WOCHENTAGE as readonly string[]).includes(t));
+    // R-61: "anker: false" ueberlebt normalisiereSkelett nicht (nur true wird
+    // gespeichert) — deshalb VOR der Normalisierung aus dem Roh-Input lesen.
+    const ankerAufheben = (input.trainingSkeleton ?? [])
+      .filter((x): x is { tag: Wochentag; slot?: "am" | "pm"; anker: false } => {
+        if (!x || typeof x !== "object") return false;
+        const o = x as Record<string, unknown>;
+        return o.anker === false && (WOCHENTAGE as readonly string[]).includes(String(o.tag));
+      })
+      .map((x) => (x.slot === "am" || x.slot === "pm" ? { tag: x.tag, slot: x.slot } : { tag: x.tag }));
+    const streich: StreichEintrag[] = (input.streichreihenfolge ?? [])
+      .filter((x) => x && (WOCHENTAGE as readonly string[]).includes(x.tag))
+      .map((x) => (x.slot === "am" || x.slot === "pm" ? { tag: x.tag as Wochentag, slot: x.slot } : { tag: x.tag as Wochentag }));
     const neu = mergeSkelett(profil.trainingSkeleton, patchEintraege, entfernen, {
       quelle: "chat",
       ausschluesse: tage(input.keineIntensitaetAn).map((tag) => ({ tag, was: "intensitaet" as const })),
       ausschluesseEntfernen: tage(input.keineIntensitaetAufheben),
+      ...(streich.length > 0 ? { streichreihenfolge: streich } : {}),
+      streichreihenfolgeAufheben: input.streichreihenfolgeAufheben === true,
+      ankerAufheben,
     });
     // NUR bei echter Änderung neu planen — sonst löst jeder Zug einer
     // Aushandlung eine eigene Neuplanung aus, und die Läufe überholen sich.
     // Die Ausschluesse zaehlen mit: "freitags nie Schwelle" ist genauso eine
     // Struktur-Aenderung wie ein gesetzter Tag.
     const gleich =
-      JSON.stringify([neu?.eintraege ?? null, neu?.ausschluesse ?? null]) ===
-      JSON.stringify([profil.trainingSkeleton?.eintraege ?? null, profil.trainingSkeleton?.ausschluesse ?? null]);
+      JSON.stringify([neu?.eintraege ?? null, neu?.ausschluesse ?? null, neu?.streichreihenfolge ?? null]) ===
+      JSON.stringify([
+        profil.trainingSkeleton?.eintraege ?? null,
+        profil.trainingSkeleton?.ausschluesse ?? null,
+        profil.trainingSkeleton?.streichreihenfolge ?? null,
+      ]);
     if (!gleich) {
       patch.trainingSkeleton = neu;
-      const liste = neu ? neu.eintraege.map((e) => e.tag + (e.slot ? " " + e.slot : "") + " " + e.rolle).join(", ") : "";
+      const liste = neu
+        ? neu.eintraege.map((e) => e.tag + (e.slot ? " " + e.slot : "") + " " + e.rolle + (e.anker ? " (Anker)" : "")).join(", ")
+        : "";
       // Der Ausschluss MUSS in der Rueckmeldung stehen: sonst bestaetigt der
       // Coach "freitags nie Schwelle" mit einem Text, in dem der Freitag gar
       // nicht vorkommt — und niemand merkt, wenn er nicht angekommen ist.
       const aus = neu?.ausschluesse?.length
         ? "keine harte Einheit an " + neu.ausschluesse.map((a) => a.tag).join(", ")
         : "";
-      const teile = [liste, aus].filter(Boolean).join("; ");
+      // R-61: die Streichreihenfolge gehoert in die Rueckmeldung — sonst
+      // bestaetigt der Coach "zuerst Freitag" mit einem Text ohne Freitag.
+      const reihe = neu?.streichreihenfolge?.length
+        ? "Streichreihenfolge: " + neu.streichreihenfolge.map((r) => r.tag + (r.slot ? " " + r.slot : "")).join(" > ")
+        : "";
+      const teile = [liste, aus, reihe].filter(Boolean).join("; ");
       changed.push(neu ? "Wochenskelett: " + (teile || "leer") : "Wochenskelett aufgehoben");
       needsReplan = true;
     }

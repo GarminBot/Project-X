@@ -185,7 +185,11 @@ async function lauf() {
       }
 
       const profile = await getAthleteProfile(userId);
-      const { customCoverageUntil } = await ladePlanSicht(userId, profile);
+      const sicht = await ladePlanSicht(userId, profile);
+      const { customCoverageUntil } = sicht;
+      // R-61: die Einheitendichte der laufenden Woche entscheidet, ob ein
+      // Ausfall umverteilt (R-06) oder uebersprungen wird.
+      const einheitenProWoche = sicht.plan.filter((p) => p.sessionTyp !== "ruhe" && !/ruhetag/i.test(p.title)).length;
       // Überlastung ist ein eigenständiger Auslöser, unabhängig vom Alter des
       // Plans: erkennt die Prüfung nach Abschnitt 5, dass zurückgeschraubt
       // werden muss, hilft es nichts, wenn der Plan erst in vier Tagen
@@ -205,7 +209,17 @@ async function lauf() {
       // Wettkaempfe mit: ein neuer A-Termin oder ein Trainingslager entwertet
       // den ganzen Block, und ohne die Liste bliebe der Ausloeser stumm.
       const races = await getRaces(userId);
-      const need = planRefreshNeed(profile, customCoverageUntil, todayIsoZurich(), overload.level, adherence, races, overload.nfor, acts);
+      const need = planRefreshNeed(
+        profile,
+        customCoverageUntil,
+        todayIsoZurich(),
+        overload.level,
+        adherence,
+        races,
+        overload.nfor,
+        acts,
+        einheitenProWoche,
+      );
 
       // ── NEUAUFBAU ODER ROLLEN — genau eines von beidem ──────────────────
       //

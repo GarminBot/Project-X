@@ -740,9 +740,23 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                       <span className="text-right text-muted">
                         {ROLLE_LABEL[e.rolle]}
                         {(e as { hinweis?: string }).hinweis ? ` — ${(e as { hinweis?: string }).hinweis}` : ""}
+                        {e.anker ? " · Anker" : ""}
                       </span>
                     </li>
                   ))}
+                {/* R-61: die Streichreihenfolge ist Teil der Vereinbarung — sie
+                    gehoert sichtbar zur Struktur, sonst bleibt sie eine
+                    Tagesentscheidung des Coachs. */}
+                {(skelett.streichreihenfolge ?? []).length > 0 ? (
+                  <li className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px] sm:col-span-2">
+                    <span className="text-ink">Bei knapper Woche fällt zuerst</span>
+                    <span className="text-right text-muted">
+                      {(skelett.streichreihenfolge ?? [])
+                        .map((r) => `${WOCHENTAG_LANG[WOCHENTAG_INDEX[r.tag]]}${r.slot ? ` ${slotLabel(r.slot)}` : ""}`)
+                        .join(", dann ")}
+                    </span>
+                  </li>
+                ) : null}
                 {(skelett.ausschluesse ?? []).map((a, i) => (
                   <li key={`aus-${i}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px]">
                     <span className="text-ink">{WOCHENTAG_LANG[WOCHENTAG_INDEX[a.tag]]}</span>

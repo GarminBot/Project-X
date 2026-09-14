@@ -592,6 +592,9 @@ export function planVersuchLage(
     : { laeuftSeitMinuten: null, ohneErgebnis: true };
 }
 
+/** R-61: ab dieser Einheitendichte je Woche wird ein Ausfall uebersprungen statt umverteilt. */
+export const HOHE_DICHTE_EINHEITEN = 8;
+
 export function planRefreshNeed(
   profile: Pick<AthleteProfile, "coachIntroCompleted" | "planLastRegeneratedAt" | "planLastAttemptAt" | "trainingSkeleton" | "settingsChangedAt">,
   customCoverageUntil: string | null,
@@ -624,6 +627,14 @@ export function planRefreshNeed(
   nfor?: boolean,
   /** Die letzten Aktivitaeten — nur fuer die Wiedereinstiegs-Erkennung (11). */
   activities?: { date: string }[],
+  /**
+   * R-61 (16.5.2), dichteabhaengige Verfeinerung zu R-06: ab
+   * HOHE_DICHTE_EINHEITEN Einheiten pro Woche wird ein verpasster Einzeltag
+   * UEBERSPRUNGEN, nicht umverteilt — "die Woche laeuft normal weiter".
+   * Umverteilung wuerde bei dieser Dichte andere Tage ueberladen. Ohne den
+   * Wert gilt das bisherige Verhalten (Rebalancing).
+   */
+  einheitenProWoche?: number,
 ): PlanRefreshNeed {
   if (!profile.coachIntroCompleted) return { needed: false, reason: "Kennenlernphase noch nicht abgeschlossen" };
 
@@ -723,7 +734,8 @@ export function planRefreshNeed(
   // nachholen. Dieselbe 20-Stunden-Sperre wie bei der Ueberlastung, damit
   // derselbe Ausfall nicht mehrmals taeglich eine (bezahlte) Neuplanung
   // ausloest.
-  if (adherence && hoursSinceLast >= 20) {
+  const hoheDichte = einheitenProWoche != null && einheitenProWoche >= HOHE_DICHTE_EINHEITEN;
+  if (adherence && hoursSinceLast >= 20 && !hoheDichte) {
     const wochenStart = shiftIsoDate(today, -6);
     const ausgefallen = adherence.filter(
       (a) => a.date >= wochenStart && a.date < today && (a.outcome === "ausgefallen" || a.outcome === "teilweise"),
