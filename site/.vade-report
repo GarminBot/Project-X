@@ -1,0 +1,49 @@
+# Vercel Speed Insights Installation Report
+
+## Summary
+Successfully installed and configured Vercel Speed Insights for the Sniixx marketing site following the latest official documentation from Vercel.
+
+## Changes Implemented
+
+### 1. Package Installation
+- Installed `@vercel/speed-insights` version 2.0.0 as a production dependency
+- Updated package.json and package-lock.json accordingly
+
+### 2. Code Changes
+Modified `app/layout.tsx`:
+- Added import: `import { SpeedInsights } from "@vercel/speed-insights/next";`
+- Added `<SpeedInsights />` component at the end of the `<body>` tag in the RootLayout component
+
+## Implementation Details
+
+### Framework Detection
+- Next.js version 16.2.10 (App Router with TypeScript)
+- Package manager: npm
+
+### Documentation Reference
+Fetched the latest installation instructions from: https://vercel.com/docs/speed-insights/quickstart
+
+The implementation follows the Next.js v13.5+ approach from the official documentation, which recommends adding the SpeedInsights component directly to the root layout file.
+
+### Component Placement
+The SpeedInsights component was placed at the end of the `<body>` tag, after all main content (Kopf, main, and Fuss components), which is the recommended position for analytics components.
+
+## Verification Steps Completed
+
+✅ TypeScript type checking passed (`npm run typecheck`)
+✅ Full production build completed successfully (`npm run build`)
+✅ ESLint passed with no errors (`npm run lint`)
+✅ All 27 existing tests passed (`npm test`)
+✅ No build artifacts staged
+✅ Lock files properly updated and staged
+
+## Files Modified
+- `app/layout.tsx` - Added SpeedInsights import and component
+- `package.json` - Added @vercel/speed-insights dependency
+- `package-lock.json` - Updated with new package dependencies
+
+## Notes
+- The component will automatically track Core Web Vitals and page performance metrics when deployed to Vercel
+- Speed Insights is available on all Vercel plans
+- The implementation preserves all existing code structure and functionality
+- No breaking changes introduced

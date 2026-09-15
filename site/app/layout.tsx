@@ -4,6 +4,7 @@ import "./globals.css";
 import Fuss from "@/components/Fuss";
 import Kopf from "@/components/Kopf";
 import { indexieren, siteUrl } from "@/lib/app";
+import { SpeedInsights } from "@vercel/speed-insights/next";
 
 /**
  * Schibsted Grotesk, die eine Schrift der Website (Richtung A). next/font
@@ -35,6 +36,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Kopf />
         <main className="flex-1">{children}</main>
         <Fuss />
+        <SpeedInsights />
       </body>
     </html>
   );
