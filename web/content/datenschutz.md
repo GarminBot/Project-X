@@ -40,7 +40,7 @@ Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Er liest dein
 
 **Zahlung.** Schliesst du ein Abo ab, gibst du deine Zahlungsdaten (Karte oder TWINT) direkt bei unserem Zahlungsdienstleister **Stripe** ein — Sniixx sieht und speichert sie nie. Bei uns liegen nur deine Stripe-Kundennummer, der Zustand des Abos (aktiv, gekündigt, Zahlung offen), der gewählte Plan und das Ende der bezahlten Periode. Stripe erhält von uns deine E-Mail-Adresse, deinen Namen und eine interne Kontonummer.
 
-**Technisches.** Beim Aufruf der Website entstehen die üblichen Zugriffsdaten (IP-Adresse, Zeitpunkt, aufgerufene Seite) bei unserem Hosting-Anbieter. Sniixx setzt **keine Analyse- oder Werbe-Tracker** ein. Cookies setzt Sniixx nur für die Anmeldung: die Sitzungs-Cookies unseres Anmeldedienstes Supabase, die dich angemeldet halten (samt Zwei-Faktor-Stand), und kurzlebige Cookies, die beim Verbinden eines Dienstes den Rückweg sichern. Keines davon dient der Verfolgung.
+**Technisches.** Beim Aufruf der Website entstehen die üblichen Zugriffsdaten (IP-Adresse, Zeitpunkt, aufgerufene Seite) bei unserem Hosting-Anbieter. Zur Reichweitenmessung nutzt Sniixx **Vercel Web Analytics** (Vercel Inc., USA): gezählt werden Seitenaufrufe, Land, Gerätetyp und Browser — **cookielos** und ohne persönliche Kennung; die IP-Adresse wird von Vercel nur gehasht verwendet und nicht gespeichert, ein Profil über Websites hinweg entsteht nicht. **Werbe-Tracker setzt Sniixx keine** ein. Cookies setzt Sniixx nur für die Anmeldung: die Sitzungs-Cookies unseres Anmeldedienstes Supabase, die dich angemeldet halten (samt Zwei-Faktor-Stand), und kurzlebige Cookies, die beim Verbinden eines Dienstes den Rückweg sichern. Keines davon dient der Verfolgung.
 
 ## Woher die Daten kommen
 

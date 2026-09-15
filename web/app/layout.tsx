@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Space_Grotesk } from "next/font/google";
+// Vercel Web Analytics: Seitenaufrufe, Land, Geraetetyp, Browser — cookielos
+// und ohne persoenliche Kennung (die IP wird bei Vercel gehasht, nicht
+// gespeichert). Sammelt NUR, wenn Web Analytics im Vercel-Projekt eingeschaltet
+// ist; sonst laedt das Skript ins Leere. Steht so in content/datenschutz.md —
+// tests/analytics.test.mjs haelt beides zusammen.
+import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import Nav from "@/components/Nav";
 import { getCurrentUser } from "@/lib/auth";
@@ -105,6 +111,7 @@ export default async function RootLayout({
             Datenschutz
           </a>
         </footer>
+        <Analytics />
       </body>
     </html>
   );
