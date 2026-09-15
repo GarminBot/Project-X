@@ -39,7 +39,7 @@ export default function Kopf() {
           </a>
           <a
             href={registrierenUrl()}
-            className="hidden rounded-full bg-akzent px-4 py-2 text-[14px] font-bold text-akzent-text hover:opacity-90 sm:inline-block"
+            className="hidden rounded-full bg-akzent px-4 py-2 text-[14px] font-bold text-akzent-text hover:opacity-90 sm:inline-block md:hidden lg:inline-block"
           >
             {ZAHLEN.probezeit_tage} Tage kostenlos testen
           </a>

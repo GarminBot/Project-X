@@ -4,7 +4,6 @@
 # sie nicht veralten.
 kicker: Für wen
 titel: {{sportarten_anzahl_wort}} Sportarten, drei Stufen, auch kombiniert.
-grafik: Grafik, Phase 2 — das Sportarten-Raster.
 ---
 
 {{sportarten}}. Für jede davon ist die Trainingslogik real — Zonen, Wochenmischung, Tapering —, nicht nur beschriftet. Einsteiger, Amateur oder Elite: das Level bestimmt, wie viel harte Arbeit eine Woche verträgt, und es wird aus deinen Angaben und Daten gerechnet, nicht geraten.

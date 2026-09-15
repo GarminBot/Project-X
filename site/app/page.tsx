@@ -1,14 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Abschnitt from "@/components/Abschnitt";
+import Bild from "@/components/Bild";
+import DieselbeZahl from "@/components/DieselbeZahl";
 import Faq from "@/components/Faq";
+import Beispielwoche from "@/components/grafik/Beispielwoche";
+import Datenfluss from "@/components/grafik/Datenfluss";
+import Regelkette from "@/components/grafik/Regelkette";
+import Sportarten from "@/components/grafik/Sportarten";
 import Markdown from "@/components/Markdown";
-import Platzhalter from "@/components/Platzhalter";
 import Preise from "@/components/Preise";
+import Telegram from "@/components/Telegram";
 import { registrierenUrl } from "@/lib/app";
+import type { BildName } from "@/lib/bilder";
 import { startFragen } from "@/lib/faq";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
+import { MORGEN } from "@/lib/nachrichten";
 import { slug } from "@/lib/slug";
 import { ZAHLEN } from "@/lib/zahlen";
 
@@ -17,7 +25,8 @@ import { ZAHLEN } from "@/lib/zahlen";
  * AUFTRAG-MARKETING-SEITE.md, Abschnitt 3. Jeder Abschnitt ist eine
  * Markdown-Datei unter content/start/ (Preise, FAQ und der Gruender-Text
  * kommen aus den Dateien der Unterseiten — eine Quelle), das Layout steht
- * hier. Die Bildflaechen sind Platzhalter bis Phase 2.
+ * hier. Die Bilder sind Screenshots aus dem Demo-Konto (public/bilder, in
+ * beiden Themen) oder als HTML gesetzte Grafiken (components/grafik).
  */
 export function generateMetadata(): Metadata {
   const { kopf } = inhalt("start/hero.md");
@@ -29,6 +38,30 @@ export function generateMetadata(): Metadata {
 }
 
 const WEITER = "inline-block text-[16px] font-bold text-tinte underline decoration-linie underline-offset-[4px] hover:decoration-current";
+
+/** Die vier Schritte: drei Screenshots, dann die Morgennachricht als Nachricht. */
+const SCHRITT_BILDER: { name: BildName; alt: string }[] = [
+  { name: "verbindungen", alt: "Die Seite Verbindungen: Strava und Garmin Connect mit dem Zeitpunkt der letzten Daten" },
+  { name: "einrichten-zeit", alt: "Schritt 6 von 10 der Einrichtung: Wochenbudget in Stunden und die festen Tage — Montag Ruhetag, Dienstag Lauftreff um 19:00" },
+  { name: "plan-saison", alt: "Die Saison auf dem Trainingsplan: Phase, Zielwettkampf in 68 Tagen, ein Zeitstrahl mit Turnier, Vereinslauf, Trainingslager und dem Taper vor dem Halbmarathon, darunter die laufende Woche" },
+];
+
+/** Die sechs Karten: Titel aus content/start/funktionen.md → Bild. Fehlt eine Zuordnung, bricht der Bau. */
+const KARTEN_BILDER: Record<string, { name: BildName; alt: string } | "morgennachricht"> = {
+  Trainingsplan: { name: "plan-woche", alt: "Zwei Wochen als Band: je Tag ein Block, so hoch wie die Einheit lang ist — Ruhetag, Intervalle, Rennrad, Wettkampf, Longrun" },
+  "Der Coach": { name: "coach-chat", alt: "Der Chat: das Turnier am Samstag wird eingetragen, die Radtour verschoben, danach die Frage nach dem Tempo beim Longrun und nach den Kilometern der Woche" },
+  Analyse: { name: "analyse-last", alt: "Die Trainingslast über Wochen: Fitness, Ermüdung und Form als Linien über den Tageslasten" },
+  Morgennachricht: "morgennachricht",
+  Ernährung: { name: "ernaehrung-heute", alt: "Heute erfasst: 1'460 Kalorien aus drei Mahlzeiten, mit Kohlenhydraten, Protein und Fett je Eintrag" },
+  Überlastung: { name: "analyse-heute", alt: "Drei Urteile aus den Daten: Abweichung von der eigenen Norm, Verletzungsrisiko niedrig, Belastungs-Balance 0.85 im sicheren Bereich, darunter die Pulszonen" },
+};
+
+function kartenBild(titel: string) {
+  const b = KARTEN_BILDER[titel];
+  if (!b) throw new Error(`Funktionskarte ohne Bild: ${titel}`);
+  if (b === "morgennachricht") return <Telegram nachrichten={MORGEN} hinweis="Die Morgennachricht des Demo-Kontos, wie sie ankommt." />;
+  return <Bild name={b.name} alt={b.alt} />;
+}
 
 export default function StartSeite() {
   const hero = inhalt("start/hero.md");
@@ -72,7 +105,13 @@ export default function StartSeite() {
               {hero.kopf.hinweis && <p className="mt-3 text-[14px] text-grau">{hero.kopf.hinweis}</p>}
             </div>
           </div>
-          <Platzhalter text="Screenshot, Phase 2 — das Dashboard auf dem Handy, hell und dunkel" verhaeltnis="aspect-[9/13]" className="hidden max-w-[360px] md:flex" />
+          <Bild
+            name="dashboard-handy"
+            alt="Das Dashboard auf dem Handy: die Schlagzeile des Tages, die Bereitschaft von der Uhr und der Tag als Achse mit Nacht, Morgenlauf und belegten Stunden"
+            rahmen="handy"
+            sofort
+            className="hidden max-w-[340px] md:block md:justify-self-end"
+          />
         </div>
         {hero.text && (
           <div className="mt-10">
@@ -112,17 +151,18 @@ export default function StartSeite() {
         </section>
       )}
 
-      {/* 4. Das Problem */}
+      {/* 4. Das Problem — eine Woche als Fahrplan */}
       <Abschnitt id="problem" kicker={problem.kopf.kicker} titel={problem.kopf.titel} ohneLinie>
         <div className="grid gap-8 md:grid-cols-2 md:gap-14">
           <Markdown text={problem.text} />
-          <Platzhalter text={problem.kopf.grafik || "Grafik, Phase 2"} verhaeltnis="aspect-[16/9]" className="self-start" />
+          <Beispielwoche className="self-start" />
         </div>
       </Abschnitt>
 
       {/* 5. Vier Schritte — eine echte Reihenfolge, deshalb nummeriert */}
       <Abschnitt id="so-funktioniert-es" kicker={schritte.kopf.kicker} titel={schritte.kopf.titel}>
-        <ol className="grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-6">
+        {/* Zwei Spalten, auch breit: in vier Spalten waeren die Bilder zu klein zum Lesen. */}
+        <ol className="grid gap-10 sm:grid-cols-2 md:gap-x-14">
           {abschnitte(schritte.text).teile.map((s, i) => (
             <li key={s.titel} className="border-t border-tinte pt-4">
               <p className="ziffern text-[13px] font-medium text-grau">{i + 1}</p>
@@ -130,13 +170,17 @@ export default function StartSeite() {
               <div className="mt-3 [&_p]:text-[16px]">
                 <Markdown text={s.text} />
               </div>
-              <Platzhalter text={`Screenshot, Phase 2 — Schritt ${i + 1}`} className="mt-5" />
+              {SCHRITT_BILDER[i] ? (
+                <Bild name={SCHRITT_BILDER[i].name} alt={SCHRITT_BILDER[i].alt} className="mt-5" />
+              ) : (
+                <Telegram nachrichten={MORGEN} hinweis="Die Morgennachricht des Demo-Kontos, wie sie ankommt." className="mt-5" />
+              )}
             </li>
           ))}
         </ol>
       </Abschnitt>
 
-      {/* 6. Was anders ist — drei Absaetze, Text und Grafik wechseln die Seite */}
+      {/* 6. Was anders ist — drei Absaetze, Text und Bild wechseln die Seite */}
       <Abschnitt id="was-anders-ist" kicker={unterschiede.kopf.kicker} titel={unterschiede.kopf.titel}>
         <div>
           {abschnitte(unterschiede.text).teile.map((u, i) => (
@@ -147,11 +191,17 @@ export default function StartSeite() {
                   <Markdown text={u.text} />
                 </div>
               </div>
-              <Platzhalter
-                text={i === 0 ? "Grafik, Phase 2 — der Datenfluss" : i === 1 ? "Screenshot, Phase 2 — dieselbe Zahl in App und Chat" : "Screenshot, Phase 2 — ein Chat-Ausschnitt mit einer Planänderung"}
-                verhaeltnis="aspect-[16/10]"
-                className="self-start"
-              />
+              {i === 0 ? (
+                <Regelkette className="self-start" />
+              ) : i === 1 ? (
+                <DieselbeZahl className="self-start" />
+              ) : (
+                <Bild
+                  name="chat-planaenderung"
+                  alt="Ein Chat-Ausschnitt: das Turnier am Samstag ist dazugekommen, der Coach trägt es ein, legt die Radtour auf Freitag und kürzt den Longrun am Sonntag"
+                  className="self-start"
+                />
+              )}
             </div>
           ))}
         </div>
@@ -162,7 +212,7 @@ export default function StartSeite() {
         <div className="grid gap-px border border-linie bg-linie md:grid-cols-2 lg:grid-cols-3">
           {abschnitte(funktionen.text).teile.map((k) => (
             <div key={k.titel} className="flex flex-col bg-papier p-6">
-              <Platzhalter text={`Bild, Phase 2 — ${k.titel}`} verhaeltnis="aspect-[16/10]" />
+              {kartenBild(k.titel)}
               <h3 className="mt-5 text-[20px] font-bold leading-snug tracking-[-0.01em] text-tinte">{k.titel}</h3>
               <div className="mt-2 flex-1 [&_p]:text-[16px]">
                 <Markdown text={k.text} />
@@ -179,20 +229,20 @@ export default function StartSeite() {
       <Abschnitt id="fuer-wen" kicker={sportarten.kopf.kicker} titel={sportarten.kopf.titel}>
         <div className="grid gap-8 md:grid-cols-2 md:gap-14">
           <Markdown text={sportarten.text} />
-          <Platzhalter text={sportarten.kopf.grafik || "Grafik, Phase 2"} verhaeltnis="aspect-[4/3]" className="self-start" />
+          <Sportarten className="self-start" />
         </div>
       </Abschnitt>
 
-      {/* 9. Die Wissenschaft dahinter */}
+      {/* 9. Die Wissenschaft dahinter — der Datenfluss braucht die volle Breite, fuenf Kaesten passen in keine halbe Spalte */}
       <Abschnitt id="wissenschaft" kicker={wissenschaft.kopf.kicker} titel={wissenschaft.kopf.titel}>
-        <div className="grid gap-8 md:grid-cols-2 md:gap-14">
-          <div className="space-y-6">
+        <div className="space-y-10">
+          <div className="max-w-[62ch] space-y-6">
             <Markdown text={wissenschaft.text} />
             <Link href="/wissenschaft" className={WEITER}>
               {wissenschaft.kopf.link || "Mehr zur Wissenschaft"}
             </Link>
           </div>
-          <Platzhalter text={wissenschaft.kopf.grafik || "Grafik, Phase 2"} verhaeltnis="aspect-[16/10]" className="self-start" />
+          <Datenfluss />
         </div>
       </Abschnitt>
 

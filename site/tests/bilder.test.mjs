@@ -1,0 +1,117 @@
+// Die Bilder der Website (Phase 2, AUFTRAG-MARKETING-SEITE.md Abschnitt 4):
+// jede Flaeche hat ein Bild in beiden Themen, das Manifest stimmt mit den
+// Dateien ueberein, nichts liegt auf Vorrat, die hellen Bilder aller Seiten
+// zusammen bleiben unter dem Budget einer einzelnen Seite, und die
+// Vorschaukarte samt Icons liegt in den Massen vor, die das Layout nennt.
+// Kein Bild zeigt echte Daten: die Serie kommt aus dem Demo-Konto "Mara
+// Wensch" — der Test haelt fest, dass keine Datei einen echten Namen traegt.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SITE = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+const BILDER = path.join(SITE, "public", "bilder");
+const BUDGET_JE_SEITE = 1.5 * 1024 * 1024;
+
+function manifest() {
+  const ts = readFileSync(path.join(SITE, "lib", "bilder.ts"), "utf8");
+  const m = {};
+  for (const t of ts.matchAll(/"([a-z0-9-]+)": \{ breite: (\d+), hoehe: (\d+) \}/g)) m[t[1]] = { breite: Number(t[2]), hoehe: Number(t[3]) };
+  return m;
+}
+
+/** Breite und Hoehe aus dem WebP-Kopf — alle drei Formen, die ein Encoder schreibt. */
+function webpMasse(buf) {
+  assert.equal(buf.toString("ascii", 0, 4), "RIFF");
+  assert.equal(buf.toString("ascii", 8, 12), "WEBP");
+  const chunk = buf.toString("ascii", 12, 16);
+  if (chunk === "VP8X") return { breite: 1 + buf.readUIntLE(24, 3), hoehe: 1 + buf.readUIntLE(27, 3) };
+  if (chunk === "VP8 ") return { breite: buf.readUInt16LE(26) & 0x3fff, hoehe: buf.readUInt16LE(28) & 0x3fff };
+  if (chunk === "VP8L") {
+    const b = buf.readUInt32LE(21);
+    return { breite: (b & 0x3fff) + 1, hoehe: ((b >> 14) & 0x3fff) + 1 };
+  }
+  throw new Error(`unbekannter WebP-Chunk ${chunk}`);
+}
+
+function pngMasse(buf) {
+  assert.equal(buf.toString("ascii", 1, 4), "PNG");
+  return { breite: buf.readUInt32BE(16), hoehe: buf.readUInt32BE(20) };
+}
+
+function quelltexte(dir, aus = []) {
+  for (const name of readdirSync(dir)) {
+    const p = path.join(dir, name);
+    if (statSync(p).isDirectory()) {
+      if (name === "node_modules" || name === ".next" || name === "out") continue;
+      quelltexte(p, aus);
+    } else if (/\.tsx?$/.test(name)) aus.push(p);
+  }
+  return aus;
+}
+const QUELLEN = [...quelltexte(path.join(SITE, "app")), ...quelltexte(path.join(SITE, "components"))].map((f) => readFileSync(f, "utf8")).join("\n");
+
+test("jedes Bild im Manifest liegt hell und dunkel vor, beide so gross wie eingetragen", () => {
+  const m = manifest();
+  assert.ok(Object.keys(m).length >= 10, "das Manifest ist leer oder unvollstaendig");
+  for (const [name, masse] of Object.entries(m)) {
+    for (const thema of ["hell", "dunkel"]) {
+      const datei = path.join(BILDER, `${name}-${thema}.webp`);
+      assert.ok(existsSync(datei), `${name}-${thema}.webp fehlt`);
+      assert.deepEqual(webpMasse(readFileSync(datei)), masse, `${name}-${thema}.webp hat andere Masse als lib/bilder.ts`);
+    }
+  }
+});
+
+test("jede Datei unter public/bilder steht im Manifest — nichts auf Vorrat", () => {
+  const m = manifest();
+  for (const f of readdirSync(BILDER)) {
+    const t = /^([a-z0-9-]+)-(hell|dunkel)\.webp$/.exec(f);
+    assert.ok(t, `${f}: nicht nach dem Muster <name>-hell|dunkel.webp benannt`);
+    assert.ok(m[t[1]], `${f} liegt vor, steht aber nicht im Manifest`);
+  }
+});
+
+test("jedes Manifest-Bild wird auf einer Seite gebraucht", () => {
+  for (const name of Object.keys(manifest())) {
+    assert.ok(QUELLEN.includes(`"${name}"`), `${name} steht im Manifest, aber keine Seite zeigt es`);
+  }
+});
+
+test("die hellen Bilder aller Seiten zusammen bleiben unter dem Budget einer Seite", () => {
+  let summe = 0;
+  for (const f of readdirSync(BILDER)) if (f.endsWith("-hell.webp")) summe += statSync(path.join(BILDER, f)).size;
+  assert.ok(summe < BUDGET_JE_SEITE, `${Math.round(summe / 1024)} KB — ueber 1.5 MB`);
+});
+
+test("kein Platzhalter mehr: keine Flaeche wartet auf Phase 2", () => {
+  assert.ok(!existsSync(path.join(SITE, "components", "Platzhalter.tsx")), "Platzhalter.tsx gibt es noch");
+  assert.ok(!/Phase 2 —/.test(QUELLEN), "eine Flaeche traegt noch einen Phase-2-Hinweis");
+});
+
+test("kein Bild traegt einen echten Namen — die Serie kommt aus dem Demo-Konto", () => {
+  for (const f of readdirSync(BILDER)) assert.ok(!/fynn|erich|noe|christof/i.test(f), `${f} sieht nach einem echten Konto aus`);
+  // Die nachgestellten Nachrichten sprechen die Demo-Athletin an.
+  const nachrichten = readFileSync(path.join(SITE, "lib", "nachrichten.ts"), "utf8");
+  assert.ok(nachrichten.includes("Mara"), "die Morgennachricht gehoert zum Demo-Konto Mara");
+  assert.ok(!/fynn|erich|christof/i.test(nachrichten), "ein echter Name in den nachgestellten Nachrichten");
+});
+
+test("Vorschaukarte und Icons liegen in den Massen vor, die das Layout nennt", () => {
+  const layout = readFileSync(path.join(SITE, "app", "layout.tsx"), "utf8");
+  assert.ok(layout.includes('url: "/og.png", width: 1200, height: 630'), "das Layout nennt og.png nicht mit 1200x630");
+  assert.deepEqual(pngMasse(readFileSync(path.join(SITE, "public", "og.png"))), { breite: 1200, hoehe: 630 });
+  assert.deepEqual(pngMasse(readFileSync(path.join(SITE, "public", "apple-touch-icon.png"))), { breite: 180, hoehe: 180 });
+  assert.deepEqual(pngMasse(readFileSync(path.join(SITE, "public", "favicon-32.png"))), { breite: 32, hoehe: 32 });
+  for (const s of ['"/favicon.svg"', '"/favicon-32.png"', '"/apple-touch-icon.png"']) assert.ok(layout.includes(s), `${s} fehlt in den Icons`);
+});
+
+test("jedes Bild hat einen Alt-Text, und jede Quelle im Bild-Element folgt dem Thema", () => {
+  const bild = readFileSync(path.join(SITE, "components", "Bild.tsx"), "utf8");
+  assert.ok(bild.includes('media="(prefers-color-scheme: dark)"'), "die dunkle Quelle haengt nicht am Systemthema");
+  assert.ok(/alt: string/.test(bild) && !/alt\?:/.test(bild), "alt ist Pflicht");
+  // Jede Verwendung nennt einen Alt-Text — ein leerer waere ein Bild ohne Worte.
+  for (const t of QUELLEN.matchAll(/<Bild\b[^>]*?alt=\{?"([^"]*)"/g)) assert.ok(t[1].length > 20, `Alt-Text zu kurz: ${t[1]}`);
+});

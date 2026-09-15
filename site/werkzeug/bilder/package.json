@@ -1,0 +1,9 @@
+{
+  "name": "sniixx-site-bilder",
+  "private": true,
+  "type": "module",
+  "description": "Werkzeuge, um die Bilder der Website aus dem Demo-Konto neu zu schiessen. Eigenes Paket, damit Playwright nicht in die Abhaengigkeiten der Website (und damit in jeden Vercel-Bau) wandert. sharp kommt aus web/node_modules.",
+  "devDependencies": {
+    "playwright": "^1.58.0"
+  }
+}

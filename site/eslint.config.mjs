@@ -12,6 +12,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Die Bild-Werkzeuge (Playwright, sharp) sind Node-Skripte mit eigenem
+    // Paket, kein Teil der Website — sie laufen nur beim Erneuern der Bilder.
+    "werkzeug/**",
   ]),
 ]);
 

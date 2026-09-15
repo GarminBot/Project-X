@@ -1,0 +1,7 @@
+node_modules/
+package-lock.json
+# erzeugt von serie.mjs, og.mjs, statik.mjs
+serie.json
+einrichten.json
+og.html
+statik.log

@@ -17,6 +17,8 @@ Die Texte liegen als Markdown unter `content/` (ein Abschnitt je Datei, editierb
 
 **Zahlen werden nicht getippt.** Preise, Probezeit, Bonus-Tage, die Anzahl Regeln und die Sportarten stehen in den Texten als Platzhalter (`{{preis_monat}}`, `{{probezeit_tage}}`, `{{regeln}}`, `{{sportarten}}` …) und kommen beim Bauen aus dem Code der App (`lib/zahlen.ts` liest `../web/lib/abo.ts`, `probezeit.ts`, `empfehlungen.ts`, `framework.ts` und die Referenzdokumente). Ein unbekannter Platzhalter bricht den Build, ein getippter Preis lässt `npm test` fallen. Die Liste der Platzhalter steht in `lib/zahlen.ts` (`PLATZHALTER`); dazu `{{app_url}}` für Links in die App.
 
+**Bilder kommen aus dem Demo-Konto.** Jeder Screenshot unter `public/bilder/` liegt hell und dunkel vor (`<name>-hell.webp`, `<name>-dunkel.webp`); `lib/bilder.ts` ist das erzeugte Manifest mit den Massen, `components/Bild.tsx` wählt per `<picture>` die Quelle zum Systemthema. Grafiken sind HTML (`components/grafik/`), die Morgennachricht eine nachgestellte Messenger-Ansicht (`components/Telegram.tsx`, Texte in `lib/nachrichten.ts`). Neu schiessen: `werkzeug/bilder/README.md`. `npm test` hält Manifest und Dateien zusammen, prüft das Budget (alle hellen Bilder unter 1.5 MB) und dass keine Datei ungenutzt liegt.
+
 Die FAQ liegt unter `content/faq/`, eine Datei je Gruppe, jede Frage als `## Frage`. Ein `[start]` am Ende der Frage nimmt sie auf die Startseite (acht insgesamt). Der Abschnitt „Wer dahinter steht“ erscheint, sobald `content/ueber.md` ihn enthält.
 
 ## Vercel-Projekt anlegen (einmalig, Betreiber)

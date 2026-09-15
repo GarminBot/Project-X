@@ -44,16 +44,13 @@ test("kein Verlauf, kein Glas, kein Schatten, kein Leuchten", () => {
   }
 });
 
-test("nichts ist zentriert ausser dem Platzhalter fuer Bilder", () => {
-  // text-center ist erlaubt fuer den Bild-Platzhalter (der eine Bildunterschrift
-  // in einer Flaeche braucht), sonst nirgends: Titel, Absaetze und Knoepfe
-  // stehen links.
+test("nichts ist zentriert", () => {
+  // Titel, Absaetze, Knoepfe, Bildunterschriften: alles steht links. Die
+  // Ausnahme fuer den Bild-Platzhalter ist mit ihm gefallen (Phase 2).
   for (const f of DATEIEN) {
     const zeilen = readFileSync(f, "utf8").split("\n");
     zeilen.forEach((z, i) => {
-      if (/\btext-center\b/.test(z) && !/Screenshot|aria-hidden/.test(z) && !/aria-hidden/.test(zeilen[i - 1] ?? "")) {
-        assert.fail(`${path.relative(SITE, f)}:${i + 1} zentriert Text`);
-      }
+      if (/\btext-center\b/.test(z)) assert.fail(`${path.relative(SITE, f)}:${i + 1} zentriert Text`);
     });
   }
 });
