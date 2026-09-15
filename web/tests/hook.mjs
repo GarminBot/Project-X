@@ -33,8 +33,16 @@ const ERSATZ = {
   // es beim bisherigen Fehler-Stub. So laesst sich lib/garminWorkouts.ts bis
   // zum SDK-Aufruf hinunter pruefen, ohne ein echtes Garmin-Konto — die
   // Vorher/Nachher-Belege fuer den Uhr-Umbau haengen daran.
+  //
+  // garminRawGetAny ist aus DEMSELBEN Grund steuerbar
+  // (globalThis.__garminRohAny): die Funktionen in lib/garminMetrics.ts, die
+  // Garmins Antworten lesen und daraus einen Stand schreiben, waren sonst nur
+  // per Regex im Quelltext pruefbar — und ein Waechter, der Text liest, haelt
+  // weder die Verzweigungen noch das fest, was am Ende in der Datenbank
+  // steht. Ohne die Funktion bleibt es bei `null`, also dem bisherigen
+  // Verhalten aller uebrigen Tests.
   "/lib/garminConnect.ts":
-    "export async function garminRawGetAny(){return null} export async function garminRawGet(){return null} export async function restoreGarminSession(userId){const f=globalThis.__garminSitzung;return f?f(userId):{error:'stub'}} export async function syncGarminForUser(){}" +
+    "export async function garminRawGetAny(userId,pfad,query){const f=globalThis.__garminRohAny;return f?f(userId,pfad,query):null} export async function garminRawGet(){return null} export async function restoreGarminSession(userId){const f=globalThis.__garminSitzung;return f?f(userId):{error:'stub'}} export async function syncGarminForUser(){}" +
     // Die MFA- und Verbindungs-Funktionen kamen dazu, weil lib/actions.ts sie
     // importiert. Ohne sie scheitert JEDER Test, der actions.ts laedt, an
     // einem SyntaxError beim Instanziieren des Moduls — und zwar mit einer

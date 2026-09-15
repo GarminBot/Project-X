@@ -1253,22 +1253,22 @@ export async function ladePrognoseVerlaufNach(
     if (istLeer(daten)) {
       // 404 oder leere Liste: Garmin rechnet fuer dieses Konto keine Prognose
       // (aeltere Uhr) — kein Fehler, aber ein Grund fuer die leere Ansicht.
-      neu = { am, ergebnis: "leer", von, bis, tage: 0 };
+      neu = { am, ergebnis: "leer", von, bis, tage: 0, hattePrognose: opts.snapHatPrognose };
     } else {
       const { tage, form } = lesePrognoseVerlauf(daten, { bis });
       if (tage.length === 0) {
         // Antwort mit Inhalt, aber keine Zeile lesbar: die Form landet im
         // Stand, damit der Feldname belegt statt geraten wird — dieselbe
         // Regel wie `pruefe()` beim Schnappschuss.
-        neu = { am, ergebnis: "unlesbar", von, bis, tage: 0, form: form.slice(0, DIAGNOSE_MAX_ZEICHEN) };
+        neu = { am, ergebnis: "unlesbar", von, bis, tage: 0, form: form.slice(0, DIAGNOSE_MAX_ZEICHEN), hattePrognose: opts.snapHatPrognose };
       } else {
         const geschrieben = await ergaenzeGarminPrognosen(userId, tage);
-        neu = { am, ergebnis: "ok", von, bis, tage: geschrieben };
+        neu = { am, ergebnis: "ok", von, bis, tage: geschrieben, hattePrognose: opts.snapHatPrognose };
       }
     }
   } catch (err) {
     if (err instanceof GarminRateLimitError) throw err;
-    neu = { am, ergebnis: "fehler", von, bis, fehler: (err instanceof Error ? err.message : String(err)).slice(0, 200) };
+    neu = { am, ergebnis: "fehler", von, bis, fehler: (err instanceof Error ? err.message : String(err)).slice(0, 200), hattePrognose: opts.snapHatPrognose };
   }
   await merkePrognoseVerlaufStand(userId, neu);
   console.log(
@@ -1347,11 +1347,26 @@ export async function syncGarminSnapshot(userId: string, opts: { force?: boolean
   // warten) und nicht, wenn keine Abfrage durchkam (dann ist die Sitzung das
   // Problem, nicht die Prognose). VOR dem Wochenblock: der kann eine Minute
   // dauern, und ein harter Abbruch dort soll diesen einen Abruf nicht kosten.
+  //
+  // EIN RATE-LIMIT HIER REISST DEN LAUF NICHT MIT, und das ist eine Korrektur:
+  // die erste Fassung reichte es durch. Der Aufrufer (syncGarminForUser) faengt
+  // alles und arbeitet dann mit `snapshot = null` weiter — womit GARMINS
+  // EIGENER Ruhepuls fuer diesen Lauf fehlt und stattdessen unsere Naeherung
+  // (Tagesminimum) in health_metrics landet. Genau dieser Methodenwechsel
+  // mitten in der Reihe war die Ursache des "Readiness 7"-Vorfalls. Der
+  // Wochenblock darueber schluckt ein Rate-Limit aus demselben Grund seit
+  // jeher; diese eine Stelle war strenger als alles um sie herum.
+  //
+  // Das Rate-Limit geht dabei nicht verloren: die Sperre sitzt an der
+  // Netzgrenze (merkeAnbieterSperre in garminRawGetAny), und restoreGarminSession
+  // weist jeden weiteren Abruf ab. Der Wochenblock wird zusaetzlich
+  // uebersprungen, damit er es gar nicht erst versucht.
+  let prognoseRateLimit = false;
   if (!opts.force && snap.erfolgreich.length > 0 && zusammen.displayName) {
     try {
       await ladePrognoseVerlaufNach(userId, { displayName: zusammen.displayName, heute, snapHatPrognose: zusammen.race5kSec != null });
     } catch (err) {
-      if (err instanceof GarminRateLimitError) throw err;
+      if (err instanceof GarminRateLimitError) prognoseRateLimit = true;
       console.warn(`syncGarminSnapshot: Prognose-Verlauf für User ${userId} nicht nachladbar:`, err);
     }
   }
@@ -1377,7 +1392,7 @@ export async function syncGarminSnapshot(userId: string, opts: { force?: boolean
   // daran nichts aendern.
   const letzterLauf = zusammen.wochenblock?.geholtAm ?? alt?.wochenblock?.geholtAm ?? null;
   const abstandOk = !letzterLauf || Date.now() - Date.parse(letzterLauf) >= WOCHENBLOCK_MIN_ABSTAND_MS;
-  const blockFaellig = !opts.force && snap.erfolgreich.length > 0 && !zusammen.wochenblock && abstandOk;
+  const blockFaellig = !opts.force && !prognoseRateLimit && snap.erfolgreich.length > 0 && !zusammen.wochenblock && abstandOk;
   if (blockFaellig) {
     try {
       // profileId aus dem Schnappschuss durchreichen: das spart die zweite

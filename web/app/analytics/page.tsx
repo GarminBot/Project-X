@@ -112,7 +112,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     getActivities(user.sub, LAST_ZEILEN),
     getNutritionSummary(user.sub),
     getLatestGarminSnapshot(user.sub),
-    getGarminSnapshots(user.sub, Math.max(60, fensterTage)),
+    getGarminSnapshots(user.sub, Math.max(60, fensterTage), todayIso),
     // Wettkampfprognose: nur Datum und vier Zeiten, immer fuer das laengste
     // Fenster der Ansicht (die kuerzeren sind Ausschnitte im Browser) —
     // unabhaengig vom Zeitraum-Schalter der Seite.
@@ -424,6 +424,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     : prognoseLeerGrund({
         garminVerbunden: Boolean(garminVerbindung),
         stand: lesePrognoseVerlaufStand((garminVerbindung?.meta as Record<string, unknown> | null) ?? null),
+        // Damit "geprueft am" den Kalendertag des Athleten nennt, nicht den in UTC.
+        zone: profile.timezone,
       });
 
   const nutritionTage = nutrition.days.map((d) => ({ date: d.date, ...d.totals, quellen: [...new Set(d.eintraege.map((e) => e.quelle))] }));

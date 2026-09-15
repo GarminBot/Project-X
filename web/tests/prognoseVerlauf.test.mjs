@@ -39,6 +39,7 @@ const {
   prognoseLeerGrund,
   deltaText,
   PROGNOSE_MAX_TAGE,
+  PROGNOSE_FENSTER,
   NACHLADEN_TAGE,
   NACHLADEN_WIEDERHOLUNG_MS,
 } = await import("../lib/prognoseVerlauf.ts");
@@ -111,7 +112,30 @@ test("prognoseNachladenFaellig: einmal, dann nie wieder — ausser Garmin hatte 
   assert.equal(prognoseNachladenFaellig({ am: vor(400), ergebnis: "ok" }, jetzt, true), false, "ok bleibt ok, auch nach einem Jahr");
   assert.equal(prognoseNachladenFaellig({ am: vor(2), ergebnis: "leer" }, jetzt, false), false, "leer vor zwei Tagen: warten");
   assert.equal(prognoseNachladenFaellig({ am: vor(8), ergebnis: "leer" }, jetzt, false), true, "leer vor acht Tagen: erneut");
-  assert.equal(prognoseNachladenFaellig({ am: vor(0.01), ergebnis: "leer" }, jetzt, true), true, "leer, aber heute gibt es eine Prognose: sofort (neue Uhr)");
+  // Der Kern: "sofort" gilt nur fuer eine AENDERUNG (damals keine Prognose,
+  // heute eine). Ohne diese Einschraenkung war die Bedingung bei jedem
+  // Athleten dauerhaft wahr, dessen latest-Endpunkt liefert und dessen
+  // Jahres-Endpunkt 404 sagt — aus EINEM Abruf wurden rund 32 am Tag.
+  assert.equal(
+    prognoseNachladenFaellig({ am: vor(0.01), ergebnis: "leer", hattePrognose: false }, jetzt, true),
+    true,
+    "damals keine Prognose, heute eine: sofort (neue Uhr)",
+  );
+  assert.equal(
+    prognoseNachladenFaellig({ am: vor(0.01), ergebnis: "leer", hattePrognose: true }, jetzt, true),
+    false,
+    "schon damals eine Prognose und Garmin hatte trotzdem nichts: KEINE Wiederholung — das ist die Endlosschleife",
+  );
+  assert.equal(
+    prognoseNachladenFaellig({ am: vor(0.01), ergebnis: "leer" }, jetzt, true),
+    false,
+    "alter Stand ohne das Feld gilt als unbekannt: der Wochen-Takt entscheidet, nicht sofort",
+  );
+  assert.equal(
+    prognoseNachladenFaellig({ am: vor(8), ergebnis: "leer" }, jetzt, true),
+    true,
+    "derselbe alte Stand nach einer Woche: erneut — und schreibt dabei das fehlende Feld",
+  );
   assert.equal(prognoseNachladenFaellig({ am: vor(1), ergebnis: "fehler" }, jetzt, true), false, "fehler gestern: warten, auch mit Prognose");
   assert.equal(prognoseNachladenFaellig({ am: vor(7), ergebnis: "unlesbar" }, jetzt, false), true, "genau eine Woche reicht");
   assert.equal(prognoseNachladenFaellig({ am: "kein datum", ergebnis: "fehler" }, jetzt, false), true, "kaputter Zeitstempel: lieber erneut");
@@ -203,6 +227,52 @@ test("ergaenzeGarminPrognosen fuellt Luecken und legt Tage an, ueberschreibt abe
   }
 });
 
+test("das Plausibilitaets-Band gilt beim LESEN — egal welcher Pfad die Zeile geschrieben hat", async () => {
+  const id = await testkonto();
+  try {
+    // Der taegliche Schnappschuss schreibt Garmins Zahl ungeprueft. Kaeme
+    // time5K dort einmal in Millisekunden, stuende sonst "370:33:20" in der
+    // Kennzahl und die Achse skalierte auf 370 Stunden — das Band beim
+    // Nachladen allein haette das nie gesehen.
+    await upsertGarminSnapshot(id, tag(-4), { date: tag(-4), race5kSec: 1334000, race10kSec: 2827, raceHalfSec: 6384, raceMarathonSec: 14145 });
+    await upsertGarminSnapshot(id, tag(-3), { date: tag(-3), race5kSec: 1334, race10kSec: 2827, raceHalfSec: 6384, raceMarathonSec: 14145 });
+    const verlauf = await getGarminPrognosen(id, tag(-10));
+    const vier = verlauf.find((z) => z.date === tag(-4));
+    assert.equal(vier.race5kSec, null, "unplausibel: lieber kein Wert als ein falscher");
+    assert.equal(vier.race10kSec, 2827, "die uebrigen Felder derselben Zeile bleiben");
+    assert.equal(verlauf.find((z) => z.date === tag(-3)).race5kSec, 1334);
+  } finally {
+    await weg(id);
+  }
+});
+
+test("getGarminSnapshots begrenzt nach Datum, nicht nach Zeilenzahl", async () => {
+  const { getGarminSnapshots } = await import("../lib/repo.ts");
+  const id = await testkonto();
+  try {
+    // Ein echter Schnappschuss vor 9 Tagen, dazu acht nachgeladene
+    // Prognose-Zeilen dazwischen. Mit einer ZEILENgrenze von 5 waere der
+    // echte Tag aus dem Fenster gedraengt worden — auf /analytics waeren
+    // VO2max- und Readiness-Verlauf am hinteren Ende stillschweigend kuerzer
+    // geworden, obwohl die Daten da sind.
+    await upsertGarminSnapshot(id, tag(-9), { date: tag(-9), vo2maxRunning: 51, readinessScore: 79 });
+    await ergaenzeGarminPrognosen(
+      id,
+      [1, 2, 3, 4, 5, 6, 7, 8].map((i) => ({ date: tag(-i), race5kSec: 1330 + i, race10kSec: null, raceHalfSec: null, raceMarathonSec: null })),
+    );
+    const zehn = await getGarminSnapshots(id, 10, HEUTE);
+    assert.ok(zehn.some((r) => r.date === tag(-9)), "der echte Schnappschuss bleibt im Fenster");
+    assert.equal(zehn.length, 9);
+    // Die Grenze wirkt weiterhin: fuenf Tage sind fuenf Tage.
+    const fuenf = await getGarminSnapshots(id, 5, HEUTE);
+    assert.deepEqual(
+      fuenf.map((r) => r.date),
+      [tag(-1), tag(-2), tag(-3), tag(-4)],
+    );
+  } finally {
+    await weg(id);
+  }
+});
 test("merkePrognoseVerlaufStand schreibt in connections.meta, ohne die anderen Schluessel zu verlieren", async () => {
   const id = await testkonto();
   try {
@@ -249,10 +319,18 @@ test("bauePrognoseVerlauf: lueckenlose Achse bis heute, null an Tagen ohne Eintr
   assert.equal(fuenf.werte[9], null, "heute ohne Eintrag: Luecke, keine Linie");
   assert.equal(v.reihen.find((r) => r.key === "race10kSec").werte[8], null);
   assert.equal(v.detail[8], "5 km 22:14 · Halbmarathon 1:46:24 · Marathon 3:55:45");
-  assert.equal(v.detail[9], "");
+  assert.equal(v.detail[9], "kein Wert", 'ein Tag ohne Eintrag traegt den Text selbst — die Zeile unter dem Bild faengt "" nicht ab');
   assert.equal(v.hatWerte, true);
   const leer = bauePrognoseVerlauf([], HEUTE);
   assert.equal(leer.tage.length, PROGNOSE_MAX_TAGE);
+  // PROGNOSE_MAX_TAGE MUSS das laengste Fenster sein — sonst schneidet die
+  // Ansicht "6 Monate" auf weniger Tage zu, ohne dass etwas auffaellt. Der
+  // Vergleich oben allein ist blind dafuer: er misst gegen dieselbe Konstante.
+  assert.equal(PROGNOSE_MAX_TAGE, Math.max(...PROGNOSE_FENSTER.map((f) => f.tage)));
+  assert.deepEqual(
+    PROGNOSE_FENSTER.map((f) => f.label),
+    ["1 Woche", "1 Monat", "4 Monate", "6 Monate"],
+  );
   assert.equal(leer.hatWerte, false);
 });
 
@@ -269,9 +347,31 @@ test("prognoseKennzahlen: Vergleich mit dem letzten Wert von vor mindestens 28 T
   assert.equal(k10.wert, null, "keine 10-km-Prognose: keine Zahl, keine erfundene");
   assert.equal(k10.notiz, null);
 
-  // Langsamer, und der neueste Wert ist nicht von heute.
+  // Langsamer, und der neueste Wert ist nicht von heute. Der Abstand ist hier
+  // 37 Tage — nicht vier Wochen, also wird das Datum genannt statt eine Spanne
+  // behauptet, die nicht stimmt.
   const [alt] = prognoseKennzahlen([z(-40, 1300), z(-3, 1425)], HEUTE);
-  assert.equal(alt.notiz, "Stand 12.09. · vor 4 Wochen 21:40 · 2 min 5 s langsamer");
+  assert.equal(alt.notiz, "Stand 12.09. · gegenüber 06.08. 21:40 · 2 min 5 s langsamer");
+
+  // Nach einer Luecke (Uhr nicht getragen) ist der Vergleichswert Monate alt.
+  // "vor 4 Wochen" waere dann eine Falschaussage ueber den Zeitraum — der
+  // Athlet laese einen Fortschritt, den es in vier Wochen nie gab.
+  const [lang] = prognoseKennzahlen([z(-106, 1510), z(-5, 1360)], HEUTE);
+  assert.match(lang.notiz, /gegenüber 01\.06\. 25:10/);
+  assert.doesNotMatch(lang.notiz, /vor 4 Wochen/);
+  assert.equal(lang.vergleichDatum, tag(-106));
+  // Genau an der Grenze bleibt es bei der kurzen Form.
+  assert.match(prognoseKennzahlen([z(-35, 1360), z(0, 1334)], HEUTE)[0].notiz, /vor 4 Wochen/);
+  assert.match(prognoseKennzahlen([z(-36, 1360), z(0, 1334)], HEUTE)[0].notiz, /gegenüber/);
+
+  // Springende Werte (zwei Geraete am selben Konto): die Zahl bleibt die
+  // gemessene, aber der Vergleichstag wird genannt — sonst sieht ein
+  // Geraetewechsel wie ein Formsprung aus.
+  const springend = [z(-60, 866), z(-59, 1394), z(-2, 1394), z(0, 866)];
+  const [sp] = prognoseKennzahlen(springend, HEUTE);
+  assert.equal(sp.wert, "14:26");
+  assert.equal(sp.vergleichDatum, tag(-59));
+  assert.match(sp.notiz, /gegenüber 18\.07\./);
   assert.equal(alt.ton, "warn");
   // Unter 5 Sekunden: unveraendert, kein Ton.
   const [gleich] = prognoseKennzahlen([z(-35, 1336), z(0, 1334)], HEUTE);
@@ -302,6 +402,11 @@ test("prognoseLeerGrund nennt den tatsaechlichen Grund und immer den Satz zu Str
   assert.match(unlesbar, /Liste\[3\] von \{x\}/);
   const fehler = prognoseLeerGrund({ garminVerbunden: true, stand: { am: "2026-09-14T08:00:00.000Z", ergebnis: "fehler" } });
   assert.match(fehler, /fehlgeschlagen \(14\.09\.\)/);
+  // Der Zeitstempel ist UTC. Ein Abruf um 01:30 Ortszeit gehoert auf den
+  // heutigen Tag des Athleten, nicht auf den gestrigen in UTC.
+  const spaet = { am: "2026-09-15T23:30:00.000Z", ergebnis: "leer" };
+  assert.match(prognoseLeerGrund({ garminVerbunden: true, stand: spaet, zone: "Europe/Zurich" }), /geprüft am 16\.09\./);
+  assert.match(prognoseLeerGrund({ garminVerbunden: true, stand: spaet }), /geprüft am 15\.09\./, "ohne Zone bleibt es beim UTC-Datum");
   for (const g of [ohneGarmin, nochNicht, leer, unlesbar, fehler]) assert.ok(g.length > 60, g);
 });
 
@@ -311,17 +416,33 @@ test("der Sync laedt den Verlauf nach — nicht bei force, nicht ohne durchgekom
   const src = readFileSync(new URL("../lib/garminMetrics.ts", import.meta.url), "utf8");
   const aufruf = src.indexOf("await ladePrognoseVerlaufNach(userId, {");
   assert.ok(aufruf > 0, "syncGarminSnapshot ruft ladePrognoseVerlaufNach");
+  // Der Aufruf muss IM Block des Riegels stehen, nicht bloss in seiner Naehe:
+  // ein Zeichenabstand laesst sich erfuellen, indem man den Block leert und
+  // den Aufruf unbedingt danebensetzt. Geprueft wird deshalb der
+  // ausgeschnittene Block bis zur schliessenden Klammer auf gleicher Einrueckung.
   const guard = src.lastIndexOf("if (!opts.force && snap.erfolgreich.length > 0 && zusammen.displayName)", aufruf);
-  assert.ok(guard > 0 && aufruf - guard < 400, "der Aufruf steht direkt hinter dem Riegel gegen force und tote Sitzung");
+  assert.ok(guard > 0, "der Riegel gegen force und tote Sitzung steht vor dem Aufruf");
+  const blockEnde = src.indexOf(String.fromCharCode(10) + "  }" + String.fromCharCode(10), guard);
+  assert.ok(blockEnde > guard, "der Block hat ein Ende");
+  const block = src.slice(guard, blockEnde);
+  assert.match(block, /await ladePrognoseVerlaufNach\(/, "der Aufruf steht INNERHALB des Riegels");
   const wochenblock = src.indexOf("const blockFaellig =");
   assert.ok(wochenblock > aufruf, "das Nachladen (ein Abruf) laeuft VOR dem Wochenblock (bis 13 Abrufe)");
   // Der Jahres-Endpunkt mit beiden Datumsgrenzen, wie in der Bibliothek.
   assert.match(src, /racepredictions\/daily\/\$\{opts\.displayName\}/);
   assert.match(src, /fromCalendarDate: von/);
   assert.match(src, /toCalendarDate: bis/);
-  // Ein Rate-Limit wird durchgereicht, nicht als "fehler" verbucht.
+  // Ein Rate-Limit wird INNEN durchgereicht, damit es nicht als "fehler"
+  // verbucht wird und die Wochen-Sperre auf einen Zustand setzt, der in
+  // Minuten vorbei ist.
   const fn = src.slice(src.indexOf("export async function ladePrognoseVerlaufNach"), src.indexOf("export async function syncGarminSnapshot"));
   assert.match(fn, /if \(err instanceof GarminRateLimitError\) throw err;/);
+  // AUSSEN aber NICHT: der Aufrufer arbeitet sonst mit snapshot = null weiter,
+  // und dann fehlt Garmins eigener Ruhepuls fuer diesen Lauf — der
+  // Methodenwechsel mitten in der Reihe war die Ursache von "Readiness 7".
+  assert.doesNotMatch(block, /throw err/, "ein Rate-Limit beendet den Schnappschuss-Lauf nicht");
+  assert.match(block, /prognoseRateLimit = true/);
+  assert.match(src, /const blockFaellig = !opts\.force && !prognoseRateLimit/, "der Wochenblock wird nach einem Rate-Limit uebersprungen");
 });
 
 test("die Analyse-Seite liest den Verlauf schlank und rendert den Grund, wenn nichts da ist", () => {
@@ -329,6 +450,11 @@ test("die Analyse-Seite liest den Verlauf schlank und rendert den Grund, wenn ni
   assert.match(seite, /getGarminPrognosen\(user\.sub, shiftIsoDate\(todayIso, -\(PROGNOSE_MAX_TAGE - 1\)\)\)/);
   assert.match(seite, /<PrognoseVerlauf tage=\{prognose\.tage\} reihen=\{prognose\.reihen\} detail=\{prognose\.detail\} \/>/);
   assert.match(seite, /prognoseLeerGrund\(\{/);
+  // Den Grund zu BERECHNEN reicht nicht: die Gegenprobe (Ausgabe durch {null}
+  // ersetzen) liess den alten Waechter gruen, waehrend der Athlet vor einer
+  // leeren Flaeche ohne Erklaerung stand.
+  assert.match(seite, /\{prognoseGrund\}/, "der Grund wird auch ausgegeben");
+  assert.match(seite, /zone: profile\.timezone/, "das Pruefdatum steht in der Zeitzone des Athleten");
   assert.match(seite, /id="prognose-titel"/);
   assert.match(seite, /info=\{ERKLAERUNG\.wettkampfprognose\(\)\}/);
   // Die Ansicht liest NICHT die vollen Schnappschuesse fuer die Prognose.
@@ -337,9 +463,160 @@ test("die Analyse-Seite liest den Verlauf schlank und rendert den Grund, wenn ni
   assert.match(komponente, /PROGNOSE_FENSTER\.map/);
   assert.match(komponente, /format: "dauer"/);
   const zeitreihe = readFileSync(new URL("../components/analytics/klartext/Zeitreihe.tsx", import.meta.url), "utf8");
+  // Die Definitionszeile allein ist kein Beleg: die Gegenprobe (an der
+  // Verwendungsstelle wieder netteTicks aufrufen und die Definition stehen
+  // lassen) blieb gruen. Geprueft wird deshalb, dass der gewaehlte Ticker
+  // auch benutzt wird — und nirgends mehr direkt netteTicks.
   assert.match(zeitreihe, /p\.links\?\.format === "dauer" \? netteZeitTicks : netteTicks/);
+  assert.match(zeitreihe, /tickerL\(/, "der gewaehlte Ticker wird aufgerufen");
+  assert.match(zeitreihe, /tickerR\(/);
+  assert.equal((zeitreihe.match(/[^a-zA-Z]netteTicks\(/g) ?? []).length, 0, "kein direkter netteTicks-Aufruf mehr — sonst waere die Wahl wirkungslos");
+  // Der Endwert traegt den Namen nur, wenn es einen gibt: in der Prognose
+  // steht die Distanz als Ueberschrift, und "Halbmarathon 1:53:20" lief aus
+  // dem viewBox.
+  assert.match(zeitreihe, /const text = gross && name/);
+  assert.match(komponente, /kurz: ""/);
+  assert.match(zeitreihe, /p\.detail\[aktiv\] \|\| "kein Wert"/, "ein leerer Text wird abgefangen, nicht nur null");
 });
 
+// --- 6. Das Nachladen AUSGEFUEHRT, nicht nur gelesen -----------------------
+//
+// Alle fuenf Verzweigungen von ladePrognoseVerlaufNach laufen hier gegen die
+// echte lokale Datenbank; nur Garmins Antwort ist eine Attrappe
+// (globalThis.__garminRohAny, siehe tests/hook.mjs). Ein Quelltext-Waechter
+// haette weder die Verzweigungen noch das festgehalten, was am Ende in
+// connections.meta und garmin_metrics steht — und genau dort sass der
+// Fehler, der aus EINEM Abruf je Athlet rund 32 am Tag gemacht hat.
+
+test("ladePrognoseVerlaufNach: Erfolg, leer, unlesbar — und die Endlos-Wiederholung ist zu", async () => {
+  const { ladePrognoseVerlaufNach } = await import("../lib/garminMetrics.ts");
+  const id = await testkonto();
+  await upsertConnection(id, "garmin", { externalId: "prognose-test" });
+  const rufe = [];
+  const antwort = (daten) => {
+    globalThis.__garminRohAny = async (_u, pfad, query) => {
+      rufe.push({ pfad, query });
+      return daten;
+    };
+  };
+  const stand = async () => lesePrognoseVerlaufStand(((await getConnectionOhneToken(id, "garmin"))?.meta) ?? null);
+
+  try {
+    // 1) Erfolg: die Tage landen in garmin_metrics, der Stand auf ok.
+    antwort([
+      { calendarDate: tag(-3), time5K: 1334, timeMarathon: 14145 },
+      { calendarDate: tag(-2), time5K: 1330, timeMarathon: 14100 },
+    ]);
+    const ok = await ladePrognoseVerlaufNach(id, { displayName: "wer", heute: HEUTE, snapHatPrognose: true });
+    assert.equal(ok?.ergebnis, "ok");
+    assert.equal(ok?.tage, 2);
+    assert.equal(ok?.hattePrognose, true);
+    assert.equal(rufe.length, 1, "genau EIN Abruf");
+    assert.match(rufe[0].pfad, /racepredictions\/daily\/wer$/);
+    assert.equal(rufe[0].query.fromCalendarDate, shiftIsoDate(HEUTE, -NACHLADEN_TAGE));
+    assert.equal(rufe[0].query.toCalendarDate, tag(-1), "bis GESTERN — heute schreibt der Schnappschuss");
+    const zeilen = await getGarminPrognosen(id, tag(-10));
+    assert.deepEqual(
+      zeilen.map((z) => [z.date, z.race5kSec]),
+      [
+        [tag(-3), 1334],
+        [tag(-2), 1330],
+      ],
+    );
+
+    // 2) "ok" heisst nie wieder: der zweite Lauf ruft Garmin gar nicht.
+    rufe.length = 0;
+    await ladePrognoseVerlaufNach(id, { displayName: "wer", heute: HEUTE, snapHatPrognose: true });
+    assert.equal(rufe.length, 0, "ok wird nicht wiederholt");
+
+    // 3) Leer (404 oder leere Liste) bei einem Konto, dessen Schnappschuss
+    //    sehr wohl eine Prognose hat — der gemeldete Dauerzustand.
+    await merkePrognoseVerlaufStand(id, { am: new Date(Date.now() - 8 * 24 * 3600 * 1000).toISOString(), ergebnis: "fehler" });
+    antwort(null);
+    const leer = await ladePrognoseVerlaufNach(id, { displayName: "wer", heute: HEUTE, snapHatPrognose: true });
+    assert.equal(leer?.ergebnis, "leer");
+    assert.equal(leer?.hattePrognose, true, "der Schnappschuss-Zustand wird mitgeschrieben");
+    assert.equal(rufe.length, 1);
+
+    // DAS IST DER KERN: derselbe Athlet, derselbe Zustand, naechster
+    // Schnappschuss — und es wird NICHT erneut abgerufen. Vorher lief hier
+    // bei jedem Sync ein Jahresabruf gegen Garmins inoffizielle Schnittstelle.
+    rufe.length = 0;
+    for (let i = 0; i < 5; i++) {
+      await ladePrognoseVerlaufNach(id, { displayName: "wer", heute: HEUTE, snapHatPrognose: true });
+    }
+    assert.equal(rufe.length, 0, "fuenf Schnappschuesse, null Abrufe");
+
+    // 4) Kommt die Prognose NEU dazu (damals keine, heute eine), wird sofort
+    //    erneut versucht — die Absicht der Regel bleibt erhalten.
+    await merkePrognoseVerlaufStand(id, { am: new Date().toISOString(), ergebnis: "leer", hattePrognose: false });
+    rufe.length = 0;
+    await ladePrognoseVerlaufNach(id, { displayName: "wer", heute: HEUTE, snapHatPrognose: true });
+    assert.equal(rufe.length, 1, "neue Uhr: sofort");
+
+    // 5) Antwort da, aber kein Feld lesbar: die FORM landet im Stand, damit
+    //    der Feldname belegt statt geraten wird.
+    await merkePrognoseVerlaufStand(id, { am: new Date(Date.now() - 8 * 24 * 3600 * 1000).toISOString(), ergebnis: "leer", hattePrognose: true });
+    antwort([{ calendarDate: tag(-4), irgendwas: 5 }]);
+    const unlesbar = await ladePrognoseVerlaufNach(id, { displayName: "wer", heute: HEUTE, snapHatPrognose: false });
+    assert.equal(unlesbar?.ergebnis, "unlesbar");
+    assert.match(unlesbar?.form ?? "", /calendarDate/);
+    assert.equal(unlesbar?.hattePrognose, false);
+
+    // 6) Ein Abruffehler wird als solcher verbucht, nicht als leer.
+    await merkePrognoseVerlaufStand(id, { am: new Date(Date.now() - 8 * 24 * 3600 * 1000).toISOString(), ergebnis: "leer", hattePrognose: true });
+    globalThis.__garminRohAny = async () => {
+      throw new Error("Netz weg");
+    };
+    const fehler = await ladePrognoseVerlaufNach(id, { displayName: "wer", heute: HEUTE, snapHatPrognose: true });
+    assert.equal(fehler?.ergebnis, "fehler");
+    assert.match(fehler?.fehler ?? "", /Netz weg/);
+  } finally {
+    delete globalThis.__garminRohAny;
+    await weg(id);
+  }
+});
+
+test("Garmins Zeiten als Zeichenkette werden gelesen — genau wie im taeglichen Schnappschuss", () => {
+  // findeZahl (lib/garminMetrics.ts, latest-Pfad) nimmt Zeichenketten
+  // ausdruecklich an. Ein zweiter Leser derselben Felder mit strengerer
+  // Toleranz haette bedeutet: der heutige Stand steht da, der Verlauf bleibt
+  // leer — und die Diagnose meldet "unlesbar" fuer Daten, die lesbar sind.
+  const { tage } = lesePrognoseVerlauf(
+    [{ calendarDate: tag(-2), time5K: "1334", time10K: "2827", timeHalfMarathon: "6384", timeMarathon: "14145" }],
+    { bis: tag(-1) },
+  );
+  assert.equal(tage.length, 1);
+  assert.equal(tage[0].race5kSec, 1334);
+  assert.equal(tage[0].raceMarathonSec, 14145);
+  // Leer und Unsinn bleiben draussen: Number("") ist 0, und 0 waere eine Zeit.
+  assert.equal(lesePrognoseVerlauf([{ calendarDate: tag(-2), time5K: "" }], { bis: tag(-1) }).tage.length, 0);
+  assert.equal(lesePrognoseVerlauf([{ calendarDate: tag(-2), time5K: "schnell" }], { bis: tag(-1) }).tage.length, 0);
+});
+
+test("ein Umschlag mit eigenem Datum verdeckt die Jahresliste nicht", () => {
+  // Garmins Antworten tragen oft selbst ein calendarDate. Stand der
+  // Einzeltag-Zweig zuerst, wurde genau EIN Tag gelesen, das Ergebnis hiess
+  // "ok" — und "ok" heisst "nie wieder versuchen". Ein ganzes Jahr Historie
+  // waere so dauerhaft verloren gewesen.
+  const umschlag = {
+    userProfilePK: 4711,
+    calendarDate: tag(-1),
+    time5K: 1340,
+    racePredictions: [
+      { calendarDate: tag(-3), time5K: 1334 },
+      { calendarDate: tag(-2), time5K: 1330 },
+    ],
+  };
+  const { tage } = lesePrognoseVerlauf(umschlag, { bis: tag(-1) });
+  assert.deepEqual(
+    tage.map((t) => t.date),
+    [tag(-3), tag(-2)],
+  );
+  // Ohne Liste bleibt der Einzeltag der Rueckfall — es geht nichts verloren.
+  const einzeln = lesePrognoseVerlauf({ calendarDate: tag(-2), time5K: 1334 }, { bis: tag(-1) });
+  assert.equal(einzeln.tage.length, 1);
+});
 test("der Katalog fuehrt den Jahres-Endpunkt als eingebunden, mit der Funktion, die ihn ruft", async () => {
   const { GARMIN_KATALOG } = await import("../lib/garminCatalog.ts");
   const e = GARMIN_KATALOG.find((x) => x.id === "get_race_predictions_history");

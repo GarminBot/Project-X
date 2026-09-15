@@ -26,7 +26,7 @@
 
 import { beschreibeForm, istObj, sammleListe } from "./garminAntwort";
 import { formatWert } from "./svgChart";
-import { shiftIsoDate } from "./time";
+import { shiftIsoDate, zonenTeile } from "./time";
 
 export const PROGNOSE_DISTANZEN = [
   { key: "race5kSec", label: "5 km" },
@@ -67,7 +67,7 @@ export type PrognoseTag = {
  * wie beim Last-Verhaeltnis (lib/garminMetrics.ts): lieber kein Wert als ein
  * falscher.
  */
-const BAND: Record<PrognoseKey, [number, number]> = {
+export const BAND: Record<PrognoseKey, [number, number]> = {
   race5kSec: [10 * 60, 90 * 60],
   race10kSec: [20 * 60, 3 * 3600],
   raceHalfSec: [50 * 60, 6 * 3600],
@@ -95,9 +95,35 @@ export type PrognoseVerlaufStand = {
   /** Die Form der Antwort, wenn nichts lesbar war — damit der Feldname belegt statt geraten wird. */
   form?: string;
   fehler?: string;
+  /**
+   * Hatte der TAGES-Schnappschuss beim letzten Versuch eine Prognose?
+   *
+   * Nur dafuer da, eine AENDERUNG zu erkennen: "damals keine, heute eine"
+   * heisst neue Uhr und rechtfertigt einen sofortigen zweiten Versuch. Ohne
+   * dieses Feld war die Regel unten "leer + heute eine Prognose" dauerhaft
+   * wahr — und damit kein einmaliger Nachschlag, sondern ein Abruf bei jedem
+   * Schnappschuss (siehe prognoseNachladenFaellig).
+   */
+  hattePrognose?: boolean;
 };
 
-const zahl = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+/**
+ * Eine Zahl tolerant lesen — GENAU wie `findeZahl` im Schnappschuss-Pfad
+ * (lib/garminMetrics.ts): Garmin liefert dieselben Zeitfelder je nach
+ * Endpunkt als Zahl ODER als Zeichenkette. Zwei Leser derselben Felder mit
+ * verschiedener Toleranz waeren zwei Wahrheiten — der Verlauf bliebe leer
+ * ("unlesbar"), waehrend der heutige Stand aus derselben Zahl danebensteht.
+ * Der leere String faellt bewusst raus (`Number("")` ist 0); alles andere
+ * fangen die Plausibilitaets-Baender.
+ */
+const zahl = (v: unknown): number | null => {
+  if (typeof v === "number") return Number.isFinite(v) ? v : null;
+  if (typeof v === "string" && v.trim()) {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
+};
 
 /** Ein Feld tolerant lesen: direkt am Objekt, sonst eine Ebene tiefer. */
 function feldZahl(obj: Record<string, unknown>, name: string): number | null {
@@ -132,7 +158,14 @@ function datumAus(obj: Record<string, unknown>): string | null {
  * weg; bei doppeltem Datum gewinnt der spaetere Eintrag.
  */
 export function lesePrognoseVerlauf(daten: unknown, opts: { bis: string }): { tage: PrognoseTag[]; form: string } {
-  const liste = istObj(daten) && datumAus(daten) ? [daten] : sammleListe(daten, ["racePredictions", "predictions", "dailyRacePredictions", "values", "items"]);
+  // ZUERST die Liste, der Einzeltag nur als Rueckfall. Andersherum gewinnt ein
+  // Umschlag, der SELBST eines der Datumsfelder traegt (Garmins Antworten tun
+  // das oft, z.B. `{userProfilePK, calendarDate, racePredictions: [...]}`):
+  // dann waere genau EIN Tag gelesen worden, das Ergebnis hiesse "ok" — und
+  // "ok" heisst "nie wieder versuchen". Ein Umschlag ohne Liste faellt
+  // weiterhin auf den Einzeltag zurueck, es geht also nichts verloren.
+  const ausListe = sammleListe(daten, ["racePredictions", "predictions", "dailyRacePredictions", "values", "items"]);
+  const liste = ausListe.length > 0 ? ausListe : istObj(daten) && datumAus(daten) ? [daten] : [];
   const nachDatum = new Map<string, PrognoseTag>();
   for (const obj of liste) {
     const date = datumAus(obj);
@@ -163,15 +196,30 @@ export function nachladeZeitraum(heute: string): { von: string; bis: string } {
  *
  *  - noch nie versucht: ja.
  *  - ok: nie wieder — ab da traegt der taegliche Schnappschuss.
- *  - leer, und der heutige Schnappschuss HAT eine Prognose: sofort — der
- *    Athlet hat offenbar eine neue Uhr, die es rechnet; die Historie soll
- *    nicht eine Woche warten.
+ *  - leer, und seit dem letzten Versuch ist eine Prognose DAZUGEKOMMEN
+ *    (damals keine im Schnappschuss, heute eine): sofort — der Athlet hat
+ *    offenbar eine neue Uhr, die es rechnet; die Historie soll nicht eine
+ *    Woche warten.
  *  - sonst (leer/unlesbar/fehler): fruehestens nach NACHLADEN_WIEDERHOLUNG_MS.
+ *
+ * WARUM DIE AENDERUNG EINE AENDERUNG SEIN MUSS, nicht nur ein Zustand: die
+ * erste Fassung fragte bloss "leer UND heute eine Prognose". Das ist genau der
+ * Normalfall eines Athleten, dessen `latest`-Endpunkt liefert, waehrend der
+ * Jahres-Endpunkt mit 404 antwortet (dessen Form ist hier nicht aus einem
+ * eigenen Abruf belegt) — die Bedingung blieb dauerhaft wahr, und aus dem
+ * einen Abruf je Athlet wurde einer bei JEDEM Schnappschuss, also rund 32 am
+ * Tag gegen Garmins inoffizielle Schnittstelle. Deshalb entscheidet der
+ * mitgefuehrte `hattePrognose`.
+ *
+ * Ein alter Stand OHNE das Feld gilt bewusst als "unbekannt" und loest KEINE
+ * Sofort-Wiederholung aus: der Wochen-Takt greift, schreibt das Feld, und ab
+ * dem naechsten Mal entscheidet die Regel wieder scharf. Andersherum
+ * (`!== true`) waere die Schleife fuer jeden bestehenden Stand geblieben.
  */
 export function prognoseNachladenFaellig(stand: PrognoseVerlaufStand | null | undefined, jetztMs: number, snapHatPrognose: boolean): boolean {
   if (!stand) return true;
   if (stand.ergebnis === "ok") return false;
-  if (stand.ergebnis === "leer" && snapHatPrognose) return true;
+  if (stand.ergebnis === "leer" && snapHatPrognose && stand.hattePrognose === false) return true;
   const letzter = Date.parse(stand.am);
   if (!Number.isFinite(letzter)) return true;
   return jetztMs - letzter >= NACHLADEN_WIEDERHOLUNG_MS;
@@ -187,7 +235,7 @@ export type PrognoseVerlauf = {
   /** Lueckenlose Tagesliste, der letzte Eintrag ist `heute`. */
   tage: string[];
   reihen: { key: PrognoseKey; label: string; werte: (number | null)[] }[];
-  /** Ein Satz je Tag fuer die Zeile unter dem Bild — leer heisst "kein Wert". */
+  /** Ein Satz je Tag fuer die Zeile unter dem Bild; ein Tag ohne Prognose traegt "kein Wert". */
   detail: string[];
   hatWerte: boolean;
 };
@@ -204,10 +252,15 @@ export function bauePrognoseVerlauf(zeilen: PrognoseTag[], heute: string, tage =
   const reihen = PROGNOSE_DISTANZEN.map((d) => ({ key: d.key, label: d.label, werte: achse.map((t) => nachDatum.get(t)?.[d.key] ?? null) }));
   const detail = achse.map((t) => {
     const z = nachDatum.get(t);
-    if (!z) return "";
-    return PROGNOSE_DISTANZEN.filter((d) => z[d.key] != null)
+    // "kein Wert" statt leer: die Zeile unter dem Bild faengt einen leeren
+    // Text NICHT ab (`?? ` greift nur bei null/undefined), es stuende dort
+    // "07.05. ·" mit nichts dahinter. In einem 6-Monate-Fenster ist das der
+    // haeufigste Tag, nicht der Randfall.
+    if (!z) return "kein Wert";
+    const satz = PROGNOSE_DISTANZEN.filter((d) => z[d.key] != null)
       .map((d) => `${d.label} ${formatWert(z[d.key], "dauer")}`)
       .join(" · ");
+    return satz || "kein Wert";
   });
   return { tage: achse, reihen, detail, hatWerte: reihen.some((r) => r.werte.some((v) => v != null)) };
 }
@@ -238,6 +291,18 @@ export function deltaText(sek: number): string {
 /** "12.09." aus "2026-09-12" — ohne Jahr, das steht in der Achse. */
 const kurzDatum = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 
+/** Ganze Tage zwischen zwei ISO-Datumsangaben — reine Datums-Arithmetik, keine Zeitzone im Spiel. */
+const tageZwischen = (a: string, b: string) => Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000);
+
+/**
+ * Bis zu diesem Abstand heisst der Vergleich "vor 4 Wochen". Darueber wird das
+ * Datum genannt: der Vergleichswert ist der letzte VOR der 28-Tage-Grenze, und
+ * nach einer Luecke (Uhr nicht getragen) kann der Monate alt sein. "vor 4
+ * Wochen 25:10 · 2 min 32 s schneller" liest sich dann als Fortschritt in
+ * einem Monat, den es so nie gab.
+ */
+const VERGLEICH_NOCH_VIER_WOCHEN = 35;
+
 /**
  * Die Kennzahl je Distanz: der neueste Wert und der Abstand zum Wert von vor
  * VERGLEICH_TAGE Tagen (der letzte davor — an einem Tag ohne Eintrag wird
@@ -258,7 +323,9 @@ export function prognoseKennzahlen(zeilen: PrognoseTag[], heute: string): Progno
     let ton: "gut" | "warn" | null = null;
     if (vergleich && deltaSek != null) {
       const richtung = Math.abs(deltaSek) < 5 ? "unverändert" : deltaSek < 0 ? `${deltaText(deltaSek)} schneller` : `${deltaText(deltaSek)} langsamer`;
-      teile.push(`vor 4 Wochen ${formatWert(vergleich[d.key], "dauer")} · ${richtung}`);
+      const abstand = tageZwischen(letzte.date, vergleich.date);
+      const woher = abstand <= VERGLEICH_NOCH_VIER_WOCHEN ? "vor 4 Wochen" : `gegenüber ${kurzDatum(vergleich.date)}`;
+      teile.push(`${woher} ${formatWert(vergleich[d.key], "dauer")} · ${richtung}`);
       ton = Math.abs(deltaSek) < 5 ? null : deltaSek < 0 ? "gut" : "warn";
     } else {
       teile.push("noch kein Vergleich von vor 4 Wochen");
@@ -281,7 +348,12 @@ export function prognoseKennzahlen(zeilen: PrognoseTag[], heute: string): Progno
  * aber mit Grund. Der Satz zu Strava steht in jedem Fall, weil er die Frage
  * beantwortet, die sich der Athlet als Naechstes stellt.
  */
-export function prognoseLeerGrund(p: { garminVerbunden: boolean; stand: PrognoseVerlaufStand | null }): string {
+export function prognoseLeerGrund(p: { garminVerbunden: boolean; stand: PrognoseVerlaufStand | null; zone?: string | null }): string {
+  // `am` ist ein UTC-Zeitstempel. Ohne Umrechnung steht bei einem Abruf um
+  // 01:30 Ortszeit der VORTAG in der Begruendung — dieselbe Falle, die in
+  // diesem Projekt schon den Fallback-Plan und den Apple-Health-Eingang
+  // getroffen hat. Ohne Zone bleibt es beim Datumsteil, das ist der alte Stand.
+  const amTag = (iso: string) => (p.zone ? zonenTeile(Date.parse(iso), p.zone).iso : iso.slice(0, 10));
   const strava = "Strava zeigt seine Performance Predictions nur in der App und gibt sie nicht über die Schnittstelle heraus.";
   const keineEigene = "Eine eigene Schätzung zeigen wir bewusst nicht — sie wäre ungenauer als beide.";
   if (!p.garminVerbunden) {
@@ -290,10 +362,10 @@ export function prognoseLeerGrund(p: { garminVerbunden: boolean; stand: Prognose
   const s = p.stand;
   if (!s) return `Der Verlauf wird mit dem nächsten Garmin-Abgleich geholt, bis ein Jahr zurück. ${strava}`;
   if (s.ergebnis === "leer") {
-    return `Garmin liefert für dein Konto keine Wettkampfprognose (geprüft am ${kurzDatum(s.am.slice(0, 10))}). Ältere Uhren wie der Forerunner 645 rechnen sie nur auf der Uhr selbst, nicht in Garmin Connect. ${strava} ${keineEigene}`;
+    return `Garmin liefert für dein Konto keine Wettkampfprognose (geprüft am ${kurzDatum(amTag(s.am))}). Ältere Uhren wie der Forerunner 645 rechnen sie nur auf der Uhr selbst, nicht in Garmin Connect. ${strava} ${keineEigene}`;
   }
   if (s.ergebnis === "unlesbar") {
     return `Garmin hat einen Verlauf geschickt, aber in einer Form, die wir noch nicht lesen (${s.form ?? "unbekannt"}). Der Abruf wird wöchentlich wiederholt; der heutige Stand kommt trotzdem täglich.`;
   }
-  return `Der Abruf des Verlaufs ist zuletzt fehlgeschlagen (${kurzDatum(s.am.slice(0, 10))}) und wird wöchentlich wiederholt. ${strava}`;
+  return `Der Abruf des Verlaufs ist zuletzt fehlgeschlagen (${kurzDatum(amTag(s.am))}) und wird wöchentlich wiederholt. ${strava}`;
 }

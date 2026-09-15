@@ -83,7 +83,8 @@ export function netteTicks(min: number, max: number, anzahl = 4): number[] {
  * Achsenschritte fuer ZEITEN in Sekunden: 1, 2, 5, 10, 15, 30 Sekunden, dann
  * 1, 2, 5, 10, 15, 30 Minuten, dann Stunden — die 1-2-5-Schritte von
  * netteTicks ergeben bei einer Marathon-Prognose "3:55:50, 3:56:40", was
- * niemand liest. Hoechstens `anzahl` Striche.
+ * niemand liest. Hoechstens `anzahl` + 1 Striche — beide Grenzen zaehlen mit,
+ * dieselbe Formulierung wie bei netteTicks zwei Bloecke darueber.
  */
 export function netteZeitTicks(min: number, max: number, anzahl = 4): number[] {
   if (!Number.isFinite(min) || !Number.isFinite(max)) return [];

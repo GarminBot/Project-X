@@ -141,7 +141,10 @@ test("formatWert 'dauer' schreibt Sekunden als m:ss bzw. h:mm:ss, netteZeitTicks
   assert.deepEqual(netteZeitTicks(1331, 1340, 4), [1335, 1340]);
   assert.deepEqual(netteZeitTicks(3, 3), [3]);
   assert.deepEqual(netteZeitTicks(Number.NaN, 1), []);
-  // Oberhalb der Liste: Vielfache von sechs Stunden.
-  const gross = netteZeitTicks(0, 40 * 3600, 4);
-  assert.ok(gross.every((t) => t % 21600 === 0) && gross.length <= 5, String(gross));
+  // Oberhalb der Liste: Vielfache von sechs Stunden — als exakte Erwartung.
+  // Ein .every() mit einer Obergrenze allein war hohl: auf einer LEEREN Liste
+  // ist beides wahr, und genau die kam heraus, als der Rueckfall oberhalb der
+  // Schrittliste kaputt war (Schleife mit NaN als Start laeuft nie). Der
+  // Waechter blieb dabei gruen.
+  assert.deepEqual(netteZeitTicks(0, 40 * 3600, 4), [0, 43200, 86400, 129600]);
 });

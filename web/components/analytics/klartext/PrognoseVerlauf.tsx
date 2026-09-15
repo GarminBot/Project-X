@@ -73,7 +73,10 @@ export default function PrognoseVerlauf({
                   // Linie plus Punkte: in einem duennen Fenster (einzelne Tage
                   // mit Wert) zeigt eine Linie allein nichts, weil null sie
                   // unterbricht — die Punkte tragen dann den Wert.
-                  { name: r.label, kurz: r.label, werte: w, art: "linie", farbe: "brand", format: "dauer", einheit: "", endWert: true, markerWert: true },
+                  // `kurz: ""` heisst: am Linienende steht nur die Zeit. Die Distanz
+                  // ist die Ueberschrift direkt darueber — zweimal "Halbmarathon"
+                  // waere nicht nur doppelt, es liefe auch aus dem Bild.
+                  { name: r.label, kurz: "", werte: w, art: "linie", farbe: "brand", format: "dauer", einheit: "", endWert: true, markerWert: true },
                   { name: `${r.label} (Punkte)`, kurz: r.label, werte: w, art: "punkte", farbe: "brand", format: "dauer", einheit: "" },
                 ]}
                 links={{ format: "dauer" }}

@@ -77,7 +77,7 @@ import {
 import type { BackendUeberblick } from "@/lib/repo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { lesePrognoseVerlaufStand } from "@/lib/prognoseVerlauf";
-import { currentTimeIn, todayIsoIn } from "@/lib/time";
+import { currentTimeIn, todayIsoIn, zonenTeile } from "@/lib/time";
 import { leseNutzungsReport } from "@/lib/usage";
 import { bewerte, BUDGET_USD, gesamtlage, NOTBREMSE_FAKTOR, NOTBREMSE_USD } from "@/lib/budget";
 import { probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
@@ -1134,7 +1134,7 @@ export default async function AdminPage({
               k="Prognose-Verlauf nachgeladen"
               v={
                 prognoseStand
-                  ? `${prognoseStand.ergebnis}${prognoseStand.tage != null ? ` (${prognoseStand.tage} Tage)` : ""} am ${prognoseStand.am.slice(0, 10)}${prognoseStand.form ? ` — ${prognoseStand.form}` : ""}${prognoseStand.fehler ? ` — ${prognoseStand.fehler}` : ""}`
+                  ? `${prognoseStand.ergebnis}${prognoseStand.tage != null ? ` (${prognoseStand.tage} Tage)` : ""} am ${zonenTeile(Date.parse(prognoseStand.am), athletenZone).iso}${prognoseStand.hattePrognose != null ? ` · Schnappschuss hatte ${prognoseStand.hattePrognose ? "eine" : "keine"} Prognose` : ""}${prognoseStand.form ? ` — ${prognoseStand.form}` : ""}${prognoseStand.fehler ? ` — ${prognoseStand.fehler}` : ""}`
                   : "noch nie versucht"
               }
               ton={prognoseStand?.ergebnis === "ok" ? "gut" : prognoseStand?.ergebnis === "leer" || !prognoseStand ? undefined : "schlecht"}

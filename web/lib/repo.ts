@@ -38,7 +38,7 @@ import type { MorgenCheck, MxMessung } from "@/db/schema";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
 import type { AboZustand } from "./abo";
-import type { PrognoseVerlaufStand } from "./prognoseVerlauf";
+import { BAND as PROGNOSE_BAND, type PrognoseKey, type PrognoseVerlaufStand } from "./prognoseVerlauf";
 import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
 import type {
   CoachTurnLog,
@@ -5068,13 +5068,27 @@ export async function getLatestGarminSnapshot(userId: string) {
 }
 
 /** Verlauf fuer Trendanzeigen (VO2max, Readiness) auf /analytics. */
-export async function getGarminSnapshots(userId: string, limit = 60) {
+/**
+ * Die Schnappschuesse der letzten `tage` Kalendertage, neueste zuerst.
+ *
+ * NACH DATUM, nicht nach Zeilenzahl — und das ist seit dem Prognose-Nachladen
+ * keine Feinheit mehr: der Jahres-Endpunkt legt fuer Tage OHNE Schnappschuss
+ * eine Zeile an (nur die vier Zeiten). Mit einer Zeilengrenze haetten diese
+ * Zeilen echte Schnappschuesse aus dem Fenster gedraengt, und auf /analytics
+ * waeren VO2max- und Readiness-Verlauf am hinteren Ende stillschweigend
+ * kuerzer geworden. Der Aufrufer denkt ohnehin in Tagen (Math.max(60,
+ * fensterTage)); die Zeilenzahl war nur zufaellig dieselbe Zahl.
+ *
+ * `heute` gibt der Aufrufer in der Zeitzone des Athleten mit; ohne Angabe
+ * gilt Zurich wie bei den uebrigen Tagesgrenzen dieser Datei.
+ */
+export async function getGarminSnapshots(userId: string, tage = 60, heute?: string) {
+  const von = shiftIsoDate(heute ?? todayIsoZurich(), -(Math.max(1, tage) - 1));
   return db
     .select()
     .from(garminMetrics)
-    .where(eq(garminMetrics.userId, userId))
-    .orderBy(desc(garminMetrics.date))
-    .limit(limit);
+    .where(and(eq(garminMetrics.userId, userId), gte(garminMetrics.date, von)))
+    .orderBy(desc(garminMetrics.date));
 }
 
 // --- Wettkampfprognose im Verlauf (lib/prognoseVerlauf.ts) -----------------
@@ -5121,16 +5135,25 @@ export async function getGarminPrognosen(userId: string, vonIso: string): Promis
     )
     .orderBy(asc(garminMetrics.date));
   // node-pg liefert float8 als Zahl; die Absicherung gegen Text kostet nichts.
-  const ganz = (v: unknown): number | null => {
+  //
+  // Das Plausibilitaets-Band gilt HIER, beim LESEN — nicht nur beim einmaligen
+  // Nachladen. Sonst haette derselbe Wert je nach Herkunft zwei Regeln: der
+  // Jahres-Endpunkt gefiltert, der taegliche Schnappschuss ungefiltert. Kaeme
+  // `time5K` dort einmal in Millisekunden, stuende "370:33:20" in der Kennzahl
+  // und die Achse skalierte auf 370 Stunden. Ein verworfener Wert ist eine
+  // Luecke im Bild, ein falscher eine Falschaussage.
+  const ganz = (v: unknown, key: PrognoseKey): number | null => {
     const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
-    return Number.isFinite(n) ? Math.round(n) : null;
+    if (!Number.isFinite(n)) return null;
+    const [min, max] = PROGNOSE_BAND[key];
+    return n < min || n > max ? null : Math.round(n);
   };
   return rows.map((r) => ({
     date: r.date,
-    race5kSec: ganz(r.race5kSec),
-    race10kSec: ganz(r.race10kSec),
-    raceHalfSec: ganz(r.raceHalfSec),
-    raceMarathonSec: ganz(r.raceMarathonSec),
+    race5kSec: ganz(r.race5kSec, "race5kSec"),
+    race10kSec: ganz(r.race10kSec, "race10kSec"),
+    raceHalfSec: ganz(r.raceHalfSec, "raceHalfSec"),
+    raceMarathonSec: ganz(r.raceMarathonSec, "raceMarathonSec"),
   }));
 }
 
@@ -5143,8 +5166,14 @@ export async function getGarminPrognosen(userId: string, vonIso: string): Promis
  * ist immer aelter als der heutige Schnappschuss. Fuer einen Tag MIT Zeile
  * gewinnt der bestehende Wert je Feld; nur ein Feld, das dort null ist, wird
  * aus dem Nachladen gefuellt (`->>` liefert fuer JSON-null SQL-NULL, deshalb
- * greift coalesce). Ein Nachladen kann so keinen Schnappschuss
- * verschlechtern — auch heute nicht, falls ein Aufrufer die Grenze vergisst.
+ * greift coalesce).
+ *
+ * WAS DAS HEISST UND WAS NICHT: ein VORHANDENER Wert wird nie ueberschrieben —
+ * das gilt immer. Ein FEHLENDER Wert wird sehr wohl gefuellt, auch am heutigen
+ * Tag. Hat Garmin heute keine Prognose geliefert, traegt die Zeile danach eine
+ * aus dem Nachladen, waehrend die Diagnose weiter "leer" sagt. Die Grenze
+ * (nachladeZeitraum endet GESTERN) liegt deshalb beim Aufrufer und ist dort
+ * keine Bequemlichkeit, sondern noetig.
  *
  * Liefert die Zahl der beruehrten Zeilen (neu oder ergaenzt).
  */

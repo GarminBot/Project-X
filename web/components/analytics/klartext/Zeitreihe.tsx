@@ -105,6 +105,9 @@ export default function Zeitreihe(p: Props) {
   while (standard > 0 && !p.serien.some((s) => s.werte[standard] != null)) standard--;
   const aktiv = gewaehlt ?? standard;
   const hatEndWerte = p.serien.some((s) => s.endWert);
+  // "3:59:17" ist auf der schmalen Zeichnung breiter als der Vorgaberand — ohne
+  // das waere der Endwert dort angeschnitten (SVG clippt am viewBox-Rand).
+  const endDauer = p.serien.some((s) => s.endWert && s.format === "dauer");
   const hatEinheit = Boolean(p.links?.einheit || p.rechts?.einheit);
 
   return (
@@ -127,7 +130,7 @@ export default function Zeitreihe(p: Props) {
           {...p}
           breite={400}
           hoehe={Math.round((p.hoehe ?? 240) * 0.85)}
-          rand={{ l: 34, r: hatEndWerte ? 40 : p.rechts ? 34 : 8, t: 12, b: 22 }}
+          rand={{ l: 34, r: hatEndWerte ? (endDauer ? 56 : 40) : p.rechts ? 34 : 8, t: 12, b: 22 }}
           maxLabels={4}
           aktiv={aktiv}
           setGewaehlt={setGewaehlt}
@@ -140,7 +143,7 @@ export default function Zeitreihe(p: Props) {
       <p aria-live="polite" className="mt-2 min-h-[1.5rem] text-[12.5px] leading-snug text-muted">
         <span className="tnum font-mono text-[11px] text-ink">{datumPunkt(p.tage[aktiv])}</span>
         <span className="mx-1.5 text-faint">·</span>
-        {p.detail[aktiv] ?? "kein Wert"}
+        {p.detail[aktiv] || "kein Wert"}
         {fest ? <span className="ml-1.5 text-faint">· festgehalten, nochmals antippen</span> : null}
       </p>
 
@@ -515,7 +518,11 @@ function Bild(
       {endInfo.map((e, k) => {
         if (!e) return null;
         const yy = endYs[k] ?? e.y;
-        const text = gross ? `${e.s.kurz ?? e.s.name} ${mitEinheit(e.s, e.v)}` : mitEinheit(e.s, e.v);
+        // Ein LEERES `kurz` heisst ausdruecklich "nur der Wert": steht der Name
+        // schon als Ueberschrift ueber dem Bild, liefe er hier bloss aus dem
+        // viewBox ("Halbmarathon 1:53:20" braucht mehr Platz als der Rand hat).
+        const name = e.s.kurz ?? e.s.name;
+        const text = gross && name ? `${name} ${mitEinheit(e.s, e.v)}` : mitEinheit(e.s, e.v);
         return (
           <g key={`e${k}`} className={farbKlasse(e.s.farbe)}>
             <line x1={x(e.i)} x2={plotR + 4} y1={e.y} y2={yy} stroke="currentColor" strokeWidth={0.8} opacity={0.5} />
