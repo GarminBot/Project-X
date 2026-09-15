@@ -18,9 +18,9 @@ import { leseAbo, leseProbezeitAnker, setzeStripeCustomerId } from "./repo";
 import { probezeitLage } from "./probezeit";
 import { erstelleCheckoutUrl, erstellePortalUrl, findeOderErstelleKunde, stripeKonfiguriert } from "./stripe";
 import { ABO_REGEL, pruefeUndZaehle } from "./rateLimit";
-import type { AboPlan } from "./abo";
+import { aboAktiv, type AboPlan } from "./abo";
 
-export type AboFehler = "plan" | "agb" | "konfiguration" | "zuoft" | "stripe" | "kein-kunde";
+export type AboFehler = "plan" | "agb" | "konfiguration" | "zuoft" | "stripe" | "kein-kunde" | "schon-aktiv";
 
 function zurueck(fehler: AboFehler): never {
   redirect(`/abo?fehler=${fehler}`);
@@ -43,6 +43,17 @@ export async function starteCheckoutAction(formData: FormData): Promise<void> {
     // brauchen beides — die Kundennummer und die restlichen Probetage.
     const anker = await leseProbezeitAnker(user.sub);
     const abo = anker?.abo ?? null;
+    // ── KEIN ZWEITES ABO ────────────────────────────────────────────────────
+    //
+    // Bis zum 15.09.2026 fehlte diese Zeile: wer mit laufendem Abo erneut auf
+    // "Weiter zur Zahlung" klickte (ein zweiter Reiter, ein Bookmark, der
+    // Rueckweg nach einem Abbruch), bekam eine ZWEITE Checkout-Sitzung — und
+    // Stripe legt daraus eine zweite Subscription an, die doppelt abbucht.
+    // Dieselbe Regel wie die Kopie in athlete_profiles: gilt das Abo (aktiv,
+    // in Testphase, oder in der Kulanz-/Verzugsfrist), gibt es nichts zu
+    // kaufen; wer den Plan wechseln oder kuendigen will, tut das im
+    // Kundenportal.
+    if (aboAktiv(abo)) zurueck("schon-aktiv");
     const customerId = await findeOderErstelleKunde({
       userId: user.sub,
       email: user.email,

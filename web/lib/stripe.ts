@@ -92,7 +92,19 @@ export function stripeClient(env?: NodeJS.ProcessEnv): Stripe {
   const k = stripeKonfiguriert(env);
   if (!k.ok) throw new Error(`Stripe nicht eingerichtet — es fehlt: ${k.fehlt.join(", ")}`);
   if (!client || client.key !== k.secretKey) {
-    client = { key: k.secretKey, stripe: new Stripe(k.secretKey, { appInfo: { name: "Sniixx", url: "https://sniixx.com" } }) };
+    client = {
+      key: k.secretKey,
+      stripe: new Stripe(k.secretKey, {
+        appInfo: { name: "Sniixx", url: "https://sniixx.com" },
+        // Der SDK-Standard sind 80 Sekunden je Versuch und zwei Wiederholungen
+        // — laenger als jede Server Action hier lebt. 15 s reichen Stripe
+        // reichlich; EINE Wiederholung faengt den Netzaussetzer, ohne dass ein
+        // Checkout-Klick eine Minute lang haengt. Doppelte Schreibvorgaenge
+        // verhindert der Idempotency-Key, nicht die Zurueckhaltung beim Retry.
+        timeout: 15_000,
+        maxNetworkRetries: 1,
+      }),
+    };
   }
   return client.stripe;
 }
@@ -124,15 +136,29 @@ export async function findeOderErstelleKunde(p: {
       if (!("deleted" in c && c.deleted)) return p.customerId;
     } catch (err) {
       // Eine Kundennummer, die Stripe nicht mehr kennt (Testmodus geleert,
-      // Kunde im Dashboard geloescht): neu anlegen statt scheitern.
-      console.warn("[Stripe] Kunde nicht mehr vorhanden, lege neu an:", p.customerId, err instanceof Error ? err.message : err);
+      // Kunde im Dashboard geloescht): neu anlegen statt scheitern. NUR dann —
+      // bis zum 15.09.2026 legte jeder Fehler des Abrufs (Netz, 5xx, Frist)
+      // einen zweiten Kunden an, und die alte Nummer mit ihrem Abo war fuer
+      // uns weg. Ein Netzfehler wird geworfen; der Athlet sieht "Stripe hat
+      // gerade nicht geantwortet" und versucht es nochmal.
+      const code = (err as { code?: string }).code;
+      if (code !== "resource_missing") throw err;
+      console.warn("[Stripe] Kunde nicht mehr vorhanden, lege neu an:", p.customerId);
     }
   }
-  const neu = await stripe.customers.create({
-    email: p.email,
-    name: p.name?.trim() || undefined,
-    metadata: { userId: p.userId },
-  });
+  // Idempotent je Konto und Minute: zwei gleichzeitige erste Checkouts
+  // (Doppelklick vor dem Speichern der Nummer) ergeben EINEN Stripe-Kunden,
+  // keinen Waisen. Die Minute gehoert dazu — Stripe haelt einen Schluessel 24 h
+  // und antwortet dann mit dem ALTEN Ergebnis; nach einem geloeschten Kunden
+  // soll ein neuer entstehen, nicht die Nummer des geloeschten zurueckkommen.
+  const neu = await stripe.customers.create(
+    {
+      email: p.email,
+      name: p.name?.trim() || undefined,
+      metadata: { userId: p.userId },
+    },
+    { idempotencyKey: `kunde-${p.userId}-${Math.floor(Date.now() / 60_000)}` },
+  );
   return neu.id;
 }
 
@@ -269,7 +295,19 @@ export async function erstelleCheckoutUrl(p: {
     // Die AGB bestaetigt der Athlet auf UNSERER Seite (Pflichtfeld vor dem
     // Knopf) — dort stehen sie, dort ist der Haken nachvollziehbar.
   };
-  const s = await stripe.checkout.sessions.create(params);
+  // ── EIN DOPPELKLICK ERGIBT EINE SITZUNG, NICHT ZWEI ─────────────────────
+  //
+  // Stripe fuehrt denselben Idempotency-Key 24 Stunden lang auf dieselbe
+  // Antwort zurueck. Der Schluessel haengt an Konto, Plan und Minute: zwei
+  // Klicks in derselben Minute (Doppelklick, ungeduldiger Reload waehrend der
+  // Weiterleitung) landen in derselben Checkout-Sitzung, statt zwei offene
+  // Sitzungen zu hinterlassen, die beide bezahlt werden koennten. Ein neuer
+  // Versuch eine Minute spaeter darf dagegen eine neue Sitzung bekommen —
+  // etwa nachdem der Athlet den Plan gewechselt hat (anderer Schluessel).
+  const minute = Math.floor(Date.now() / 60_000);
+  const s = await stripe.checkout.sessions.create(params, {
+    idempotencyKey: `checkout-${p.userId}-${p.plan}-${minute}`,
+  });
   if (!s.url) throw new Error("Stripe hat keine Checkout-Adresse geliefert.");
   return s.url;
 }

@@ -353,12 +353,19 @@ async function ablehnen(id: string, grund: string): Promise<void> {
  * Fassung hat Kredit und Debit an dieser Stelle vertauscht).
  */
 async function schreibeGutschrift(customerId: string, rappen: number, empfehlungId: string): Promise<string> {
-  const tx = await stripeClient().customers.createBalanceTransaction(customerId, {
-    amount: -rappen,
-    currency: "chf",
-    description: "Empfehlungsprämie Sniixx",
-    metadata: { empfehlung: empfehlungId },
-  });
+  const tx = await stripeClient().customers.createBalanceTransaction(
+    customerId,
+    {
+      amount: -rappen,
+      currency: "chf",
+      description: "Empfehlungsprämie Sniixx",
+      metadata: { empfehlung: empfehlungId },
+    },
+    // Idempotent je Empfehlung: bricht die Verbindung NACH Stripes Buchung
+    // ab, wiederholt der naechste Lauf den Aufruf — und Stripe liefert dann
+    // dieselbe Transaktion zurueck, statt die Praemie zweimal gutzuschreiben.
+    { idempotencyKey: `empfehlung-${empfehlungId}-gutschrift` },
+  );
   return tx.id;
 }
 
@@ -440,12 +447,19 @@ export async function holeZurueck(geworbenerId: string, grund: string, jetzt = n
         const rest = e.betragRappen - geparkt;
         if (rest > 0 && w?.customerId && stripeKonfiguriert().ok) {
           try {
-            await stripeClient().customers.createBalanceTransaction(w.customerId, {
-              amount: rest, // positiv = Belastung
-              currency: "chf",
-              description: "Rücknahme Empfehlungsprämie",
-              metadata: { empfehlung: e.id, grund },
-            });
+            await stripeClient().customers.createBalanceTransaction(
+              w.customerId,
+              {
+                amount: rest, // positiv = Belastung
+                currency: "chf",
+                description: "Rücknahme Empfehlungsprämie",
+                metadata: { empfehlung: e.id, grund },
+              },
+              // Eine Rueckerstattung wird von Stripe bis zu drei Tage lang
+              // wiederholt zugestellt — der Schluessel haelt die Gegenbuchung
+              // je Empfehlung auf genau eine.
+              { idempotencyKey: `empfehlung-${e.id}-rueckbuchung` },
+            );
           } catch (err) {
             console.error("[Empfehlung] Gegenbuchung fehlgeschlagen:", e.id, err);
           }

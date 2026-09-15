@@ -25,6 +25,7 @@ import { BELOHNUNG_RAPPEN, BONUS_TAGE, MAX_OFFENE_CODES, uebersicht } from "@/li
 import { publicAppUrl } from "@/lib/appUrl";
 import { EmpfehlungsBlock } from "@/components/EmpfehlungsBlock";
 import { Hinweis } from "@/components/dashboard/Bausteine";
+import SubmitButton from "@/components/SubmitButton";
 
 export const metadata = { title: "Abo" };
 
@@ -35,6 +36,8 @@ const FEHLER_TEXT: Record<AboFehler, string> = {
   zuoft: "Du hast das in der letzten Stunde sehr oft versucht. Bitte in einer Stunde nochmals.",
   stripe: "Stripe hat gerade nicht geantwortet. Nichts wurde belastet — bitte in ein paar Minuten nochmals versuchen.",
   "kein-kunde": "Zu deinem Konto gibt es noch kein Abo, also auch kein Kundenportal. Schliess zuerst ein Abo ab.",
+  "schon-aktiv":
+    "Du hast bereits ein laufendes Abo — ein zweites würde doppelt abgebucht. Plan wechseln oder kündigen kannst du im Kundenportal.",
 };
 
 const PRIMAER =
@@ -119,9 +122,9 @@ export default async function AboSeite({
         )}
         {abgeschlossen && (
           <form action={oeffnePortalAction} className="pt-1">
-            <button type="submit" className={SEKUNDAER}>
+            <SubmitButton className={SEKUNDAER} pendingText="Kundenportal wird geöffnet…">
               Abo verwalten
-            </button>
+            </SubmitButton>
             <p className="mt-2 text-[13px] text-muted">
               Kündigen, Zahlungsmittel ändern, Rechnungen herunterladen — alles im Kundenportal von Stripe.
             </p>
@@ -189,18 +192,21 @@ export default async function AboSeite({
             </label>
 
             <div className="flex flex-wrap items-center gap-3">
-              <button type="submit" className={PRIMAER} disabled={!konfiguration.ok}>
+              {/* Pending-Zustand statt rohem Knopf: waehrend Kunde anlegen und
+                  Checkout-Sitzung bei Stripe (ein Roundtrip) sah der Athlet
+                  nichts — und ein zweiter Klick startete eine zweite Sitzung. */}
+              <SubmitButton className={PRIMAER} disabled={!konfiguration.ok} pendingText="Es geht zu Stripe…">
                 Weiter zur Zahlung
-              </button>
+              </SubmitButton>
               <span className="text-[13px] text-muted">Es geht zu Stripe. Sniixx sieht deine Karten- oder TWINT-Daten nicht.</span>
             </div>
           </form>
 
           {abo.customerId && (
             <form action={oeffnePortalAction}>
-              <button type="submit" className={SEKUNDAER}>
+              <SubmitButton className={SEKUNDAER} pendingText="Kundenportal wird geöffnet…">
                 Frühere Rechnungen ansehen
-              </button>
+              </SubmitButton>
             </form>
           )}
         </section>

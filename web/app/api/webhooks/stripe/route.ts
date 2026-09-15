@@ -22,6 +22,7 @@ import { beanspruecheUpdate, findeUserIdZuStripeCustomer, gibUpdateFrei, setzeAb
 import { holeSubscription, leseStripeEvent, stripeKonfiguriert, stripePreise } from "@/lib/stripe";
 import { holeZurueck, merkeErsteZahlung } from "@/lib/empfehlungen";
 import { verarbeiteStripeEvent, type WebhookAbhaengigkeiten } from "@/lib/stripeWebhook";
+import { sendeOpsAlarm } from "@/lib/opsAlarm";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -62,6 +63,19 @@ export async function POST(req: Request): Promise<Response> {
 
   const ergebnis = await verarbeiteStripeEvent(event, standardAbhaengigkeiten());
   if (!ergebnis.ok) {
+    // Bis zum 15.09.2026 sah den Fehlschlag nur Stripes Dashboard. Ein Ereignis,
+    // das dreimal scheitert, ist danach WEG (Stripe wiederholt drei Tage, dann
+    // nicht mehr) — und mit ihm ein Abo-Zustand, der bei uns nie ankommt.
+    // Einmal am Tag reicht: sendeOpsAlarm reserviert je Art und Tag.
+    const grund = "grund" in ergebnis && typeof ergebnis.grund === "string" ? ergebnis.grund : "unbekannt";
+    // Abgewartet, nicht fire-and-forget: nach der Antwort friert Vercel die
+    // Invocation ein, ein offener Telegram-Aufruf kaeme nie an.
+    await sendeOpsAlarm(
+      "stripe-webhook",
+      `⚠️ Ein Stripe-Ereignis (${event.type}) liess sich nicht verarbeiten: ${grund}\n\n` +
+        `Stripe wiederholt es bis zu drei Tage. Bleibt es dabei, kommt ein Abo-Zustand bei uns nie an — ` +
+        `nachsehen im Stripe-Dashboard (Entwickler → Webhooks) und auf /admin.`,
+    ).catch((err) => console.error("Ops-Alarm stripe-webhook fehlgeschlagen:", err));
     return Response.json(ergebnis, { status: 500 });
   }
   return Response.json(ergebnis, { status: 200 });
