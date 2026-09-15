@@ -237,7 +237,7 @@ export default function TagesAchse({
        ist, hebt sich die ganze Sektion an. */
     <section aria-labelledby="tagesachse-titel" className={offen != null ? "rise rise-2 relative z-30" : "rise rise-2"}>
       <div className="mb-2.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="tagesachse-titel" className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
+        <h2 id="tagesachse-titel" className="abschnitt-titel">
           Dein Tag, {uhrzeit(von)} bis {uhrzeit(bis)}
         </h2>
         <p className="text-[11px] text-faint">Nacht, belegt, ruhig und geplant: vier Arten von Zeit. Antippen für Details.</p>

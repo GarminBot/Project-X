@@ -267,7 +267,7 @@ function Karte({
           <path d="M4 2l4 4-4 4" />
         </svg>
         <span className="min-w-0">
-          <h2 className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint transition-colors group-hover:text-ink">
+          <h2 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-muted transition-colors group-hover:text-ink">
             {titel}
           </h2>
           {unter ? (

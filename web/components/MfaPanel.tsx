@@ -28,8 +28,8 @@ export default function MfaPanel({ lage, pflicht }: { lage: MfaLage; pflicht: bo
   const inEinrichtung = Boolean(start.qr) && !best.ok;
 
   return (
-    <section className="border-t border-hairline pt-4">
-      <h2 className="mb-3 text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Zweiter Faktor</h2>
+    <section className="abschnitt">
+      <h2 className="abschnitt-titel mb-3">Zweiter Faktor</h2>
 
       {pflicht && !aktiv && (
         <p className="mb-3 border-l-2 border-amber-500 pl-3 text-[13px] text-amber-700 dark:text-amber-400">

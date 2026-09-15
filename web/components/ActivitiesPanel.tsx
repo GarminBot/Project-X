@@ -173,7 +173,7 @@ export default function ActivitiesPanel({
 
       <section className={nurListe ? "" : "md:col-span-2"}>
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Letzte Aktivitäten</h2>
+          <h2 className="abschnitt-titel">Letzte Aktivitäten</h2>
           {activities.length > 3 && (
             <button type="button" onClick={() => setShowAll((s) => !s)} className="text-xs text-brand hover:underline">
               {showAll ? "Weniger anzeigen" : `Alle anzeigen (${activities.length})`}

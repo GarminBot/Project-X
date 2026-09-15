@@ -35,7 +35,7 @@ const KNOPF =
   "inline-flex items-center rounded-full bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97]";
 const KNOPF_LEISE = "inline-flex items-center rounded-full border border-hairline px-3.5 py-1.5 text-[12.5px] text-ink hover:border-rule";
 const TEXTLINK = "text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink";
-const TITEL = "text-[11px] font-medium uppercase tracking-[0.11em] text-faint";
+const TITEL = "abschnitt-titel";
 
 export default function CoachEinstellungen({
   coachName,
@@ -161,7 +161,7 @@ export default function CoachEinstellungen({
       </section>
 
       {/* ── AUFTRETEN ─────────────────────────────────────────────────── */}
-      <section aria-labelledby="coach-auftreten" className="border-t border-hairline pt-4">
+      <section aria-labelledby="coach-auftreten" className="abschnitt">
         <h2 id="coach-auftreten" className={TITEL}>
           Wie {coachName} auftritt
         </h2>
@@ -200,7 +200,7 @@ export default function CoachEinstellungen({
       </section>
 
       {/* ── MORGENNACHRICHT ───────────────────────────────────────────── */}
-      <section aria-labelledby="coach-morgen" className="border-t border-hairline pt-4">
+      <section aria-labelledby="coach-morgen" className="abschnitt">
         <h2 id="coach-morgen" className={TITEL}>
           Wann er sich meldet
         </h2>

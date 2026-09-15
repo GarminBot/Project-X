@@ -39,6 +39,7 @@
   --hairline: #e4e8e4;
   --rule: #d3d9d3;
   --tick: #a9b0aa;
+  --abschnitt-linie: #c3cbc4;
 
   /* --- Bewegung. Die eingebauten CSS-Kurven sind zu weich; diese haben
          den Anschlag, der eine Bewegung absichtlich wirken laesst. --- */
@@ -74,6 +75,7 @@
     --hairline: #262c28;
     --rule: #323932;
     --tick: #616b63;
+    --abschnitt-linie: #3b433c;
   }
 }
 
@@ -100,6 +102,7 @@
     --hairline: #262c28;
     --rule: #323932;
     --tick: #616b63;
+    --abschnitt-linie: #3b433c;
   }
 
 /* ── DARK ALS ATTRIBUT-VARIANTE ───────────────────────────────────────────
@@ -139,6 +142,7 @@
   --color-hairline: var(--hairline);
   --color-rule: var(--rule);
   --color-tick: var(--tick);
+  --color-abschnitt-linie: var(--abschnitt-linie);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-display: var(--font-display);
@@ -160,6 +164,34 @@ body {
 /* Weicher Radial-Glow — bleibt fuer die noch nicht umgebauten Seiten. */
 .brand-glow {
   background-image: radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--brand) 14%, transparent), transparent 60%);
+}
+
+/* Abschnitt: die Linie ueber einem Abschnitt und sein Titel — EINE Stelle.
+   Vorher stand dieselbe Klassenkette an sechzehn Orten, und die Haarlinie
+   war auf dem Grund kaum zu sehen: die Abschnitte liefen ineinander. Die
+   Linie ist deshalb dunkler als die Haarlinie der Unterteilungen DARIN
+   (das ist die Hierarchie), der Titel eine Stufe groesser und dunkler, mit
+   einer kurzen Marke in der Akzentfarbe davor. */
+.abschnitt {
+  border-top: 1px solid var(--abschnitt-linie);
+  padding-top: 1.25rem;
+}
+.abschnitt-titel {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+.abschnitt-titel::before {
+  content: "";
+  display: inline-block;
+  width: 0.75rem;
+  height: 2px;
+  margin-right: 0.5rem;
+  vertical-align: middle;
+  border-radius: 1px;
+  background: var(--brand);
 }
 
 /* Einblenden beim Laden. Gestaffelt, damit die Seite sich aufbaut statt

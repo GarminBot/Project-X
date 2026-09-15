@@ -91,9 +91,9 @@ export default function TrainingsBogen({ bogen }: { bogen: Trainingsbogen }) {
   const diff = Math.round((bogen.ctlHeute - bogen.ctlStart) * 10) / 10;
 
   return (
-    <section aria-labelledby="bogen-titel" className="rise rise-3 border-t border-hairline pt-5">
+    <section aria-labelledby="bogen-titel" className="rise rise-3 abschnitt">
       <div className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="bogen-titel" className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
+        <h2 id="bogen-titel" className="abschnitt-titel">
           Trainingsbogen
           <Erklaerung zu="Trainingsbogen" {...ERKLAERUNG.trainingsbogen()} />
         </h2>

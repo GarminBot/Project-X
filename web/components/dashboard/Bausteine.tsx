@@ -190,8 +190,8 @@ export type BelegZelle = {
  */
 export function BelegZeile({ titel, zellen }: { titel: string; zellen: BelegZelle[] }) {
   return (
-    <section aria-labelledby="belege-titel" className="rise rise-3 border-t border-hairline pt-4">
-      <h2 id="belege-titel" className="mb-3 text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
+    <section aria-labelledby="belege-titel" className="rise rise-3 abschnitt">
+      <h2 id="belege-titel" className="abschnitt-titel mb-3">
         {titel}
       </h2>
       {/* Ab lg fuellen die Zellen die Zeile gleichmaessig — es sind fuenf bis

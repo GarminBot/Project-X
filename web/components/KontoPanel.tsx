@@ -44,9 +44,9 @@ export default function KontoPanel({ email, name }: { email: string; name?: stri
   const [loeschenOffen, setLoeschenOffen] = useState(false);
 
   return (
-    <section className="space-y-6 border-t border-hairline pt-4">
+    <section className="abschnitt space-y-6">
       <div>
-        <h2 className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Konto</h2>
+        <h2 className="abschnitt-titel">Konto</h2>
         <p className="mt-1 text-[12.5px] text-muted">Angemeldet als {email}</p>
       </div>
 

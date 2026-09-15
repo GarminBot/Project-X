@@ -61,9 +61,9 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
   const H = 72;
 
   return (
-    <section aria-labelledby="wochen-titel" className="rise rise-3 border-t border-hairline pt-4">
+    <section aria-labelledby="wochen-titel" className="rise rise-3 abschnitt">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="wochen-titel" className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
+        <h2 id="wochen-titel" className="abschnitt-titel">
           Letzte 7 Tage
         </h2>
         <p className="text-[11px] text-faint">

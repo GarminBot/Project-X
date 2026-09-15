@@ -192,9 +192,9 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
     const quelle = altVo2?.quelle ?? altSchritte?.quelle ?? "deinem Gerät";
     const hinweisAlt = altVo2 ? alterHinweis(altVo2.datum, heute) : null;
     return (
-      <section className="border-t border-hairline pt-4">
+      <section className="abschnitt">
         <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Laut {quelle}</h2>
+          <h2 className="abschnitt-titel">Laut {quelle}</h2>
           <span className="text-[11px] text-faint">{hinweisAlt ?? "heute"}</span>
         </div>
         <DichtesRaster
@@ -270,9 +270,9 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
   const nichts = haupt.length === 0 && tag.length === 0 && rekorde.length === 0 && ausruestung.length === 0;
 
   return (
-    <section className="border-t border-hairline pt-4">
+    <section className="abschnitt">
       <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Laut Garmin</h2>
+        <h2 className="abschnitt-titel">Laut Garmin</h2>
         {/* Das Datum ist wichtig genug fuer die Ueberschrift: der Schnappschuss
             haelt pro Tag einen Stand, und ohne getragene Uhr ist der neueste
             Stand aelter als heute. Ohne diesen Hinweis laese sich ein zwei Tage

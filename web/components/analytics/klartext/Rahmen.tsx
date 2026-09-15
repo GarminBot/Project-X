@@ -30,9 +30,9 @@ export function Abschnitt({
   children: ReactNode;
 }) {
   return (
-    <section aria-labelledby={id} className="border-t border-hairline pt-4">
+    <section aria-labelledby={id} className="abschnitt">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id={id} className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
+        <h2 id={id} className="abschnitt-titel">
           <MitErklaerung info={info} zu={titel}>
             {titel}
           </MitErklaerung>
