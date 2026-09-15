@@ -6,6 +6,9 @@ import { Geist, Geist_Mono, Space_Grotesk } from "next/font/google";
 // ist; sonst laedt das Skript ins Leere. Steht so in content/datenschutz.md —
 // tests/analytics.test.mjs haelt beides zusammen.
 import { Analytics } from "@vercel/analytics/next";
+// Vercel Speed Insights: misst Performance-Metriken (Web Vitals) ohne Cookies.
+// Aktiviert sich automatisch, wenn Speed Insights im Vercel-Projekt eingeschaltet ist.
+import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import Nav from "@/components/Nav";
 import { getCurrentUser } from "@/lib/auth";
@@ -112,6 +115,7 @@ export default async function RootLayout({
           </a>
         </footer>
         <Analytics />
+        <SpeedInsights />
       </body>
     </html>
   );
