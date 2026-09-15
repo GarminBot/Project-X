@@ -117,7 +117,9 @@ export function LoginFormular({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(mode === "signup" ? { name, email, password, invite } : { email, password }),
       });
-      const data = await res.json();
+      // Kein nacktes res.json(): ein 429 oder ein 502 von Vercel kommt als
+      // Text, und "Unexpected token" waere die Meldung an den Athleten gewesen.
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         if (data.unbestaetigt) setUnbestaetigt(true);
         throw new Error(data.error ?? "Etwas ist schiefgelaufen.");
@@ -153,7 +155,9 @@ export function LoginFormular({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ code }),
       });
-      const data = await res.json();
+      // Kein nacktes res.json(): ein 429 oder ein 502 von Vercel kommt als
+      // Text, und "Unexpected token" waere die Meldung an den Athleten gewesen.
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         // Ist die Sitzung weg, hilft kein weiterer Code — zurueck zum
         // Passwort, mit der echten Ursache im Fehlertext.

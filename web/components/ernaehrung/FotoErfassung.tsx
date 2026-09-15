@@ -14,6 +14,48 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
  * (Gericht, Makros, Einordnung, Herkunft der Zahlen) bleibt hier stehen, bis
  * das naechste Foto kommt.
  */
+/**
+ * Laengste Kante nach dem Verkleinern. Dieselbe Grenze wie beim Foto-Anhang im
+ * Chat (components/CoachChat.tsx): mehr Pixel sieht das Modell nicht, sie
+ * kosten nur Upload und Tokens — und ein 12-Megapixel-Handyfoto (4-6 MB als
+ * Base64) lag ueber Vercels 4.5-MB-Grenze fuer Anfragekoerper, also endete es
+ * bis zum 15.09.2026 mit einem 413 statt einer Analyse.
+ */
+const MAX_KANTE_PX = 1568;
+const JPEG_QUALITAET = 0.85;
+/** Unter dieser Groesse lohnt das Neukodieren nicht — das Original geht roh. */
+const ROH_OK_BYTES = 1_000_000;
+
+async function dateiAlsDataUrl(file: File): Promise<string> {
+  return new Promise<string>((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(r.result as string);
+    r.onerror = () => reject(new Error("Die Datei liess sich nicht lesen."));
+    r.readAsDataURL(file);
+  });
+}
+
+/** Verkleinert im Browser, bevor irgendetwas hochgeladen wird. */
+async function verkleinere(file: File): Promise<{ dataUrl: string; mediaType: string }> {
+  const roh = await dateiAlsDataUrl(file);
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const i = new Image();
+    i.onload = () => resolve(i);
+    i.onerror = () => reject(new Error("Das Bild liess sich nicht öffnen — ist es ein JPG, PNG oder WebP?"));
+    i.src = roh;
+  });
+  const faktor = Math.min(1, MAX_KANTE_PX / Math.max(img.width, img.height, 1));
+  if (faktor >= 1 && file.size <= ROH_OK_BYTES) return { dataUrl: roh, mediaType: file.type || "image/jpeg" };
+
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(img.width * faktor));
+  canvas.height = Math.max(1, Math.round(img.height * faktor));
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return { dataUrl: roh, mediaType: file.type || "image/jpeg" };
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return { dataUrl: canvas.toDataURL("image/jpeg", JPEG_QUALITAET), mediaType: "image/jpeg" };
+}
+
 export default function FotoErfassung() {
   const router = useRouter();
   const [preview, setPreview] = useState<string | null>(null);
@@ -26,26 +68,30 @@ export default function FotoErfassung() {
     setResult(null);
     setBusy(true);
 
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const r = new FileReader();
-      r.onload = () => resolve(r.result as string);
-      r.onerror = () => reject(new Error("Datei konnte nicht gelesen werden"));
-      r.readAsDataURL(file);
-    });
-    setPreview(dataUrl);
-
-    const [meta, base64] = dataUrl.split(",");
-    const mediaType = meta.match(/data:(.*?);/)?.[1] ?? "image/jpeg";
-
     try {
+      // Verkleinern gehoert INS try: ein kaputtes Bild endete vorher als
+      // unbehandelte Ausnahme, und der Knopf blieb fuer immer auf "Analysiere…".
+      const { dataUrl, mediaType } = await verkleinere(file);
+      setPreview(dataUrl);
+      const base64 = dataUrl.slice(dataUrl.indexOf(",") + 1);
+
       const res = await fetch("/api/meal", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ image: base64, mediaType }),
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error ?? "Analyse fehlgeschlagen");
-      setResult(data as MealAnalysis);
+      // Kein res.json() ohne Netz: ein 413 von Vercel oder ein 429 kommt als
+      // Text — "Unexpected token" waere die Meldung an den Athleten gewesen.
+      const data = (await res.json().catch(() => null)) as (MealAnalysis & { error?: string }) | null;
+      if (!res.ok || !data) {
+        throw new Error(
+          data?.error ??
+            (res.status === 429
+              ? "Kurze Pause — zu viele Fotos in kurzer Zeit. Versuch es in ein paar Minuten nochmal."
+              : "Die Analyse ist gerade nicht möglich. Versuch es gleich nochmal."),
+        );
+      }
+      setResult(data);
       // Der Eintrag ist gespeichert — die Server-Seite kennt ihn jetzt.
       router.refresh();
     } catch (err) {
@@ -68,7 +114,14 @@ export default function FotoErfassung() {
           accept="image/jpeg,image/png,image/webp"
           className="hidden"
           disabled={busy}
-          onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            // Zuruecksetzen, sonst loest dieselbe Datei beim zweiten Mal kein
+            // change-Ereignis mehr aus (der Athlet will nach einem Fehler
+            // genau dieses Foto nochmal schicken).
+            e.target.value = "";
+            if (f) void onFile(f);
+          }}
         />
         <span className="text-[13.5px] font-medium text-ink">{busy ? "Analysiere dein Essen…" : "Foto aufnehmen oder hochladen"}</span>
         <span className="text-[12px] text-faint">JPG, PNG oder WebP · der Coach schätzt Portion und Nährwerte</span>
