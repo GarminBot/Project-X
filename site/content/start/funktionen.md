@@ -1,0 +1,31 @@
+---
+# Sechs Karten. Jede Zwischenueberschrift muss WOERTLICH als Abschnitt in
+# content/funktionen.md stehen — die Karte verlinkt auf /funktionen#anker,
+# und ein Test haelt beides zusammen.
+kicker: Funktionen
+titel: Was Sniixx macht.
+---
+
+## Trainingsplan
+
+Zwei Wochen im Voraus, Tag für Tag, mit Dauer, Typ und Ziel. Auf Wunsch als strukturiertes Training auf die Garmin-Uhr — jede Einheit einzeln freigegeben oder automatisch.
+
+## Der Coach
+
+Im Browser und auf Telegram, per Text, Sprachnachricht oder Foto. Er antwortet nicht nur, er handelt: Plan, Wettkämpfe, Mahlzeiten und Erinnerungen trägt er selbst ein.
+
+## Analyse
+
+Fitness, Ermüdung und Form über Wochen, Zonen, Wochenumfang, Nacht für Nacht. Jede Zahl mit einem „i", das sagt, wie sie gerechnet wurde.
+
+## Morgennachricht
+
+Nach dem Aufwachen, nicht zu einer fixen Uhrzeit: wie die Nacht war, was heute ansteht, worauf zu achten ist. Erst, wenn die Uhr die Nacht fertig ausgewertet hat.
+
+## Ernährung
+
+Ein Foto vom Teller, ein Satz im Chat oder die Tagesbilanz aus Cronometer. Dein Bedarf wird aus Grundumsatz und Training gerechnet, nicht geschätzt.
+
+## Überlastung
+
+Erholungswerte gegen deine eigene Norm, über mehrere Tage. Kippt etwas, wird die harte Einheit zurückgestuft, bevor du sie machst — gerechnet, nicht geraten.

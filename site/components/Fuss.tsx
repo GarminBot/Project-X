@@ -2,7 +2,7 @@ import Link from "next/link";
 import Wortmarke from "./Wortmarke";
 import { anmeldenUrl } from "@/lib/app";
 import { inhalt } from "@/lib/inhalte";
-import { HAUPT_SEITEN, RECHTS_SEITEN } from "@/lib/navigation";
+import { HAUPT_SEITEN, RECHTS_SEITEN, WEITERE_SEITEN } from "@/lib/navigation";
 
 /**
  * Fusszeile: Wortmarke, die Seiten, die Rechtstexte, der Kontakt. Die
@@ -33,7 +33,7 @@ export default function Fuss() {
         </div>
         <nav aria-label="Seiten" className="space-y-2 text-[14px]">
           <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-grau">Seiten</p>
-          {HAUPT_SEITEN.map((s) => (
+          {[...HAUPT_SEITEN, ...WEITERE_SEITEN].map((s) => (
             <Link key={s.pfad} href={s.pfad} className="block text-tinte hover:text-akzent">
               {s.titel}
             </Link>

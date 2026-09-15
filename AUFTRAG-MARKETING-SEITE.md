@@ -1,6 +1,6 @@
 # Auftrag: Marketing-Website — sniixx.com vor der App
 
-**Stand:** 2026-09-15 · **Status:** Phase 0 gebaut (Gerüst unter `site/`, Wächter 20/20, `next build` grün mit 8 statischen Routen), Phase 1 (Texte) in Arbeit. Das Vercel-Projekt ist noch nicht angelegt — Anleitung in `site/README.md` und DEPLOYMENT.md Abschnitt 15.
+**Stand:** 2026-09-15 · **Status:** Phase 0 und Phase 1 gebaut (Gerüst plus alle Texte unter `site/content/`, 27 Wächter grün, `next build` mit 13 statischen Routen). Wartet auf das Lesen der Texte (Abnahme laut Abschnitt 7) und das Go für Phase 2 (Bilder). Das Vercel-Projekt ist noch nicht angelegt — Anleitung in `site/README.md` und DEPLOYMENT.md Abschnitt 15.
 
 **Entschieden am 15.09.2026:** Richtung A mit Schibsted Grotesk und der Wortmarke „sniixx" (die beiden i in Grün) als Logo. Keine Fotos, kein Video, kein fremdes Logo — Bilder sind ausschliesslich Screenshots aus einem Demo-Konto und selbst gezeichnete SVG-Grafiken. Die Vorschau der zwei Richtungen liegt als Artefakt vor (claude.ai/artifact/VrwhehNPeCDfJF1XZ2hhsE).
 

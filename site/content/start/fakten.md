@@ -6,7 +6,7 @@
 
 ## Regeln als Dokument
 
-Rund fünfzig nummerierte Regeln, in Code gerechnet. Das Sprachmodell formuliert, es erfindet nicht.
+{{regeln}} nummerierte Regeln, in Code gerechnet. Das Sprachmodell formuliert, es erfindet nicht.
 
 ## Eine Zahl, eine Quelle
 

@@ -1,0 +1,27 @@
+---
+titel: Der Coach
+---
+
+## Was kann der Coach ändern? [start]
+
+Alles, was dir gehört: den Plan (auch einzelne Tage verschieben), Wettkämpfe, Mahlzeiten, Gesundheitswerte, sein Gedächtnis, deine Einstellungen, Erinnerungen zu einer Uhrzeit. Was er nicht anfasst: Zugangsdaten und Betriebseinstellungen. Was er ändert, steht danach in der App — nicht nur im Chat.
+
+## Wie erreiche ich ihn?
+
+Im Browser, auf dem Handy wie am Rechner, und auf Telegram. Per Text, per Sprachnachricht (sie wird transkribiert, er antwortet in Text) und mit Fotos — vom Teller, von einem abfotografierten Plan, von einem Uhren-Display.
+
+## Was, wenn ich Telegram nicht nutze?
+
+Dann läuft alles im Browser: Chat, Morgennachricht und Rückmeldungen erscheinen dort im Verlauf. Telegram ist der bequemere Weg, kein notwendiger.
+
+## Wann meldet er sich von selbst?
+
+Morgens nach dem Aufwachen, frühestens ab deiner eingestellten Zeit und erst, wenn deine Uhr die Nacht fertig ausgewertet hat. Nach einem Training nur, wenn etwas auffällt — eine unauffällige Einheit bekommt keine Nachricht. Abends, wenn beim Essen sichtbar etwas fehlt. Und bei Erholungswerten, die über Tage kippen.
+
+## Kann ich einen Plan mitbringen?
+
+Ja. Ein Plan von einem Trainer oder aus einem anderen Programm — als PDF, Foto oder Text — wird gelesen und übernommen. Der Coach führt ihn zunächst genau weiter und ändert höchstens eine Sache pro Woche, mit Begründung.
+
+## Erfindet er Dinge?
+
+Er darf es nicht, und der Aufbau macht es schwer: Zahlen kommen aus der Datenbank, Urteile über Belastung aus Code, und was er im Gespräch ändert, läuft über Werkzeuge, die prüfen. Ein Sprachmodell kann trotzdem einen Satz falsch formulieren. Deshalb steht jede Zahl, die er nennt, auch in der App — dort lässt sie sich nachschlagen.

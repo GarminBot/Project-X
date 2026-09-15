@@ -2,11 +2,13 @@ import Link from "next/link";
 import Wortmarke from "./Wortmarke";
 import { anmeldenUrl, registrierenUrl } from "@/lib/app";
 import { HAUPT_SEITEN } from "@/lib/navigation";
+import { ZAHLEN } from "@/lib/zahlen";
 
 /**
  * Kopfzeile: Wortmarke links, die Hauptseiten in der Mitte, rechts der Weg
  * ins Konto. "Anmelden" ist leise, "30 Tage kostenlos testen" ist der einzige
- * gefuellte Knopf der Zeile. Beide zeigen auf die App-Adresse aus lib/app.ts.
+ * gefuellte Knopf der Zeile. Beide zeigen auf die App-Adresse aus lib/app.ts;
+ * die Zahl kommt aus lib/zahlen.ts, also aus dem Code der App.
  *
  * Auf dem Handy faellt die Mitte weg; die Hauptseiten stehen dann in der
  * Fusszeile. Ein aufklappbares Menue braeuchte Zustand und Skript — fuer
@@ -39,7 +41,7 @@ export default function Kopf() {
             href={registrierenUrl()}
             className="hidden rounded-full bg-akzent px-4 py-2 text-[14px] font-bold text-akzent-text hover:opacity-90 sm:inline-block"
           >
-            30 Tage kostenlos testen
+            {ZAHLEN.probezeit_tage} Tage kostenlos testen
           </a>
         </div>
       </div>

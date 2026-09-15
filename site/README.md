@@ -15,6 +15,10 @@ npm run build      # schreibt out/
 
 Die Texte liegen als Markdown unter `content/` (ein Abschnitt je Datei, editierbar direkt auf GitHub). Die drei Rechtstexte werden aus `../web/content/` **gelesen**, nicht kopiert — Website und App zeigen dieselbe Datei.
 
+**Zahlen werden nicht getippt.** Preise, Probezeit, Bonus-Tage, die Anzahl Regeln und die Sportarten stehen in den Texten als Platzhalter (`{{preis_monat}}`, `{{probezeit_tage}}`, `{{regeln}}`, `{{sportarten}}` …) und kommen beim Bauen aus dem Code der App (`lib/zahlen.ts` liest `../web/lib/abo.ts`, `probezeit.ts`, `empfehlungen.ts`, `framework.ts` und die Referenzdokumente). Ein unbekannter Platzhalter bricht den Build, ein getippter Preis lässt `npm test` fallen. Die Liste der Platzhalter steht in `lib/zahlen.ts` (`PLATZHALTER`); dazu `{{app_url}}` für Links in die App.
+
+Die FAQ liegt unter `content/faq/`, eine Datei je Gruppe, jede Frage als `## Frage`. Ein `[start]` am Ende der Frage nimmt sie auf die Startseite (acht insgesamt). Der Abschnitt „Wer dahinter steht“ erscheint, sobald `content/ueber.md` ihn enthält.
+
 ## Vercel-Projekt anlegen (einmalig, Betreiber)
 
 1. Vercel → Add New → Project → dasselbe GitHub-Repo wie die App importieren.

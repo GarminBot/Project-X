@@ -8,7 +8,9 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { appUrl, registrierenUrl, anmeldenUrl, indexieren, siteUrl } from "../lib/app.ts";
-import { alleSeiten, HAUPT_SEITEN, RECHTS_SEITEN } from "../lib/navigation.ts";
+import { alleSeiten, HAUPT_SEITEN, RECHTS_SEITEN, WEITERE_SEITEN } from "../lib/navigation.ts";
+import { trenneKopf, abschnitte } from "../lib/kopf.ts";
+import { slug } from "../lib/slug.ts";
 
 const SITE = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -31,16 +33,17 @@ test("kein Quelltext verlinkt relativ in die App", () => {
     for (const p of APP_PFADE) {
       assert.ok(!roh.includes(`href="${p}`), `${path.relative(SITE, f)} verlinkt relativ auf ${p} — das ist auf der Website ein 404`);
     }
-    assert.ok(!/https?:\/\/(app\.)?sniixx\.com\/(login|einrichten|plan|coach|abo)/.test(roh), `${path.relative(SITE, f)} traegt die App-Adresse fest — lib/app.ts benutzen`);
+    assert.ok(!/https?:\/\/(app\.)?sniixx\.com\/(login|einrichten|plan|coach|abo|framework)/.test(roh), `${path.relative(SITE, f)} traegt die App-Adresse fest — lib/app.ts benutzen`);
   }
 });
 
-test("kein Inhaltstext verlinkt relativ in die App", () => {
+test("kein Inhaltstext verlinkt relativ oder fest in die App", () => {
   for (const f of dateien(path.join(SITE, "content"), /\.md$/)) {
     const roh = readFileSync(f, "utf8");
     for (const p of APP_PFADE) {
-      assert.ok(!roh.includes(`](${p}`), `${path.relative(SITE, f)} verlinkt relativ auf ${p}`);
+      assert.ok(!roh.includes(`](${p}`), `${path.relative(SITE, f)} verlinkt relativ auf ${p} — {{app_url}} benutzen`);
     }
+    assert.ok(!/https?:\/\/(app\.)?sniixx\.com\//.test(roh), `${path.relative(SITE, f)} traegt eine Adresse fest — {{app_url}} benutzen`);
   }
 });
 
@@ -66,12 +69,30 @@ test("lib/app.ts: Vorgabe, Bereinigung, Registrierung", () => {
   }
 });
 
-test("jede Seite der Navigation existiert als Route", () => {
-  for (const s of [...HAUPT_SEITEN, ...RECHTS_SEITEN]) {
+test("jede Seite der Navigation existiert als Route, und die Hauptnavigation ist die des Auftrags", () => {
+  for (const s of [...HAUPT_SEITEN, ...WEITERE_SEITEN, ...RECHTS_SEITEN]) {
     const seite = path.join(SITE, "app", s.pfad.replace(/^\//, ""), "page.tsx");
     assert.ok(statSync(seite).isFile(), `${s.pfad} steht in der Navigation, aber ${path.relative(SITE, seite)} fehlt`);
   }
+  assert.deepEqual(
+    HAUPT_SEITEN.map((s) => s.pfad),
+    ["/funktionen", "/geraete", "/wissenschaft", "/preise", "/faq"],
+    "AUFTRAG-MARKETING-SEITE.md 3.1: Funktionen, Geraete, Wissenschaft, Preise, FAQ",
+  );
   assert.ok(alleSeiten().some((s) => s.pfad === "/"));
+  assert.ok(alleSeiten().some((s) => s.pfad === "/ueber"), "/ueber gehoert in die Sitemap");
   const pfade = alleSeiten().map((s) => s.pfad);
   assert.equal(new Set(pfade).size, pfade.length, "doppelter Pfad in der Navigation");
+});
+
+test("jede Funktions-Karte der Startseite hat ihren Abschnitt auf /funktionen", () => {
+  // Die Karte verlinkt auf /funktionen#<slug(titel)>; der Anker entsteht aus
+  // der Zwischenueberschrift in content/funktionen.md. Weichen die Titel ab,
+  // zeigt der Link ins Leere.
+  const lese = (p) => abschnitte(trenneKopf(readFileSync(path.join(SITE, "content", p), "utf8")).text).teile.map((t) => t.titel);
+  const karten = lese("start/funktionen.md");
+  const seite = new Set(lese("funktionen.md").map(slug));
+  for (const k of karten) assert.ok(seite.has(slug(k)), `Karte „${k}" hat keinen Abschnitt auf /funktionen`);
+  assert.equal(slug("Ernährung"), "ernaehrung");
+  assert.equal(slug("Der Coach"), "der-coach");
 });

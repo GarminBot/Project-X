@@ -9,6 +9,11 @@
  *                       App zeigen dieselbe Datei. Eine Kopie waere die naechste
  *                       Stelle, an der zwei Fassungen auseinanderlaufen.
  *
+ * Zahlen stehen in den Texten der Website als Platzhalter ({{preis_monat}},
+ * {{probezeit_tage}}, …) und werden beim Lesen aus lib/zahlen.ts gefuellt —
+ * aus dem Code der App, nicht getippt. Die Rechtstexte der App bleiben
+ * unangetastet: dort steht, was der Athlet unterschrieben hat.
+ *
  * Gelesen wird beim Bauen (statischer Export); zur Laufzeit gibt es keinen
  * Dateizugriff mehr. Fehlt eine Datei, bricht der Build LAUT ab — eine leere
  * Seite ist schlimmer als ein sichtbarer Fehler, weil niemand sie bemerkt.
@@ -18,7 +23,14 @@
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { appUrl } from "./app";
 import { trenneKopf, type Kopf } from "./kopf";
+import { fuelle } from "./zahlen";
+
+/** Platzhalter, die nicht aus dem Code der App kommen: die App-Adresse. */
+export function extraPlatzhalter(): Record<string, string> {
+  return { app_url: appUrl() };
+}
 
 export type Inhalt = { kopf: Kopf; text: string };
 
@@ -48,5 +60,9 @@ export function inhalt(relativ: string): Inhalt {
   if (!/^[a-z0-9][a-z0-9/_-]*\.md$/i.test(relativ) || relativ.includes("..")) {
     throw new Error(`Unerlaubter Inhaltspfad: ${relativ}`);
   }
-  return trenneKopf(readFileSync(path.join(SITE_CONTENT, relativ), "utf8"));
+  const { kopf, text } = trenneKopf(readFileSync(path.join(SITE_CONTENT, relativ), "utf8"));
+  const extra = extraPlatzhalter();
+  const gefuellt: Kopf = {};
+  for (const [k, v] of Object.entries(kopf)) gefuellt[k] = fuelle(v, extra);
+  return { kopf: gefuellt, text: fuelle(text, extra) };
 }
