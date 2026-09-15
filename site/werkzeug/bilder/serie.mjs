@@ -10,7 +10,8 @@ const P = 14; // Innenabstand, damit Text nicht an der Kante klebt
 const jobs = [
   // Hero: das Dashboard auf dem Handy, 9:16 als Ausschnitt des Anfangs
   { name: "dashboard-handy", url: "/", width: 390, height: 693, maxBreite: 780 },
-  // Zahlenreihe des Dashboards (dieselbe Zahl wie im Chat: 91.3 km)
+  // Zahlenreihe des Dashboards — die Wochen-Kilometer darin sind dieselbe
+  // Zeile, die der Coach im Chat nennt (chat-zahl); die Saat rechnet beide.
   { name: "dashboard-zahlen", url: "/", width: 1024, height: 900, selector: "#belege-titel", hoch: "section", pad: P, maxBreite: 1200 },
   { name: "verbindungen", url: "/verbindungen", width: 1024, height: 900, selector: "#verbunden", hoch: "section", pad: P, aspekt: V, maxBreite: 1200 },
   { name: "kalender-freigaben", url: "/verbindungen", width: 1024, height: 900, bereich: { von: "Kalender-Abos (.ics)", bis: "kein Schreiben zu." }, spalte: "main", padY: 10, maxBreite: 1200 },
@@ -25,7 +26,9 @@ const jobs = [
   { name: "profil-zyklus", url: "/profil", width: 1024, height: 900, bereich: { von: "Eine ausbleibende Periode", bis: "Ein Widerruf" }, spalte: "main", padY: 12, maxBreite: 1200 },
 ];
 const einrichten = [
-  { name: "einrichten-zeit", url: "/einrichten?schritt=zeit", width: 1024, height: 900, selector: "main", pad: 0, aspekt: V, maxBreite: 1200 },
+  // Anker statt selector "main": dessen Kasten reicht je nach Lauf bis in die
+  // Kopfzeile hinein — im Bild stand dann ein halbes Logo ueber der Ueberschrift.
+  { name: "einrichten-zeit", url: "/einrichten?schritt=zeit", width: 1024, height: 900, bereich: { von: "Schritt 6 von 10", bis: "plant dein Coach." }, spalte: "main", padY: 12, maxBreite: 1200 },
 ];
 
 function ausbreiten(liste) {

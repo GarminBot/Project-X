@@ -46,21 +46,61 @@ const SCHRITT_BILDER: { name: BildName; alt: string }[] = [
   { name: "plan-saison", alt: "Die Saison auf dem Trainingsplan: Phase, Zielwettkampf in 68 Tagen, ein Zeitstrahl mit Turnier, Vereinslauf, Trainingslager und dem Taper vor dem Halbmarathon, darunter die laufende Woche" },
 ];
 
-/** Die sechs Karten: Titel aus content/start/funktionen.md → Bild. Fehlt eine Zuordnung, bricht der Bau. */
-const KARTEN_BILDER: Record<string, { name: BildName; alt: string } | "morgennachricht"> = {
-  Trainingsplan: { name: "plan-woche", alt: "Zwei Wochen als Band: je Tag ein Block, so hoch wie die Einheit lang ist — Ruhetag, Intervalle, Rennrad, Wettkampf, Longrun" },
-  "Der Coach": { name: "coach-chat", alt: "Der Chat: das Turnier am Samstag wird eingetragen, die Radtour verschoben, danach die Frage nach dem Tempo beim Longrun und nach den Kilometern der Woche" },
-  Analyse: { name: "analyse-last", alt: "Die Trainingslast über Wochen: Fitness, Ermüdung und Form als Linien über den Tageslasten" },
-  Morgennachricht: "morgennachricht",
-  Ernährung: { name: "ernaehrung-heute", alt: "Heute erfasst: 1'460 Kalorien aus drei Mahlzeiten, mit Kohlenhydraten, Protein und Fett je Eintrag" },
-  Überlastung: { name: "analyse-heute", alt: "Drei Urteile aus den Daten: Abweichung von der eigenen Norm, Verletzungsrisiko niedrig, Belastungs-Balance 0.85 im sicheren Bereich, darunter die Pulszonen" },
+/**
+ * Die sechs Funktionen als Fahrplan eines Tages: die Uhrzeit ist der Moment,
+ * in dem die Funktion am Dienstag des Demo-Kontos dran war — jede steht so in
+ * der Saat (Morgennachricht 06:52, Coach 12:11, die Banane per Chat 15:30).
+ * Keine erfundene Uhrzeit: die Ueberlastungs-Pruefung hat keinen eigenen
+ * Zeitpunkt, sie ist das, was die Morgennachricht vorher rechnet — deshalb
+ * "vor 06:52" statt einer Zahl, die in keiner Zeile steht. Titel aus content/start/funktionen.md; fehlt eine Zuordnung, bricht
+ * der Bau statt einer leeren Zeile.
+ */
+// "link" steht ausgeschrieben da, weil "Mehr zu {Titel}" bei zwei der sechs
+// Titel ungebeugt herauskommt ("Mehr zu Der Coach"). Der Linktext steht so in
+// jeder Linkliste eines Vorlesers.
+const FAHRPLAN: Record<string, { zeit: string; reihe: number; link: string; bild: { name: BildName; alt: string } | "morgennachricht" }> = {
+  Überlastung: {
+    zeit: "vor 06:52",
+    reihe: 0,
+    link: "Mehr zur Überlastung",
+    bild: { name: "analyse-heute", alt: "Drei Urteile aus den Daten: Abweichung von der eigenen Norm, Verletzungsrisiko und Belastungs-Balance aus Load Ratio und Rampe, darunter die Pulszonen" },
+  },
+  Morgennachricht: { zeit: "06:52", reihe: 1, link: "Mehr zur Morgennachricht", bild: "morgennachricht" },
+  Trainingsplan: {
+    zeit: "07:05",
+    reihe: 2,
+    link: "Mehr zum Trainingsplan",
+    bild: { name: "plan-woche", alt: "Zwei Wochen als Band: je Tag ein Block, so hoch wie die Einheit lang ist — Ruhetag, Intervalle, Rennrad, Wettkampf, Longrun" },
+  },
+  "Der Coach": {
+    zeit: "12:11",
+    reihe: 3,
+    link: "Mehr zum Coach",
+    bild: { name: "coach-chat", alt: "Der Chat: das Turnier am Samstag wird eingetragen, die Radtour verschoben, danach die Frage nach dem Tempo beim Longrun und die Antwort mit dem Schnitt der letzten acht Wochen" },
+  },
+  Ernährung: {
+    zeit: "15:30",
+    reihe: 4,
+    link: "Mehr zur Ernährung",
+    bild: { name: "ernaehrung-heute", alt: "Heute erfasst: 1'460 Kalorien aus drei Mahlzeiten, mit Kohlenhydraten, Protein und Fett je Eintrag" },
+  },
+  Analyse: {
+    zeit: "jederzeit",
+    reihe: 5,
+    link: "Mehr zur Analyse",
+    bild: { name: "analyse-last", alt: "Die Trainingslast über zwölf Wochen: Fitness, Ermüdung und Form als Linien über den Tageslasten" },
+  },
 };
 
-function kartenBild(titel: string) {
-  const b = KARTEN_BILDER[titel];
-  if (!b) throw new Error(`Funktionskarte ohne Bild: ${titel}`);
-  if (b === "morgennachricht") return <Telegram nachrichten={MORGEN} hinweis="Die Morgennachricht des Demo-Kontos, wie sie ankommt." />;
-  return <Bild name={b.name} alt={b.alt} />;
+function fahrplanZeile(titel: string) {
+  const f = FAHRPLAN[titel];
+  if (!f) throw new Error(`Funktion ohne Zeile im Fahrplan: ${titel}`);
+  return f;
+}
+
+function fahrplanBild(bild: (typeof FAHRPLAN)[string]["bild"]) {
+  if (bild === "morgennachricht") return <Telegram nachrichten={MORGEN} hinweis="Die Morgennachricht des Demo-Kontos, wie sie ankommt." />;
+  return <Bild name={bild.name} alt={bild.alt} />;
 }
 
 export default function StartSeite() {
@@ -207,22 +247,38 @@ export default function StartSeite() {
         </div>
       </Abschnitt>
 
-      {/* 7. Funktionen — sechs Karten, jede verlinkt auf ihren Abschnitt */}
-      <Abschnitt id="funktionen" kicker={funktionen.kopf.kicker} titel={funktionen.kopf.titel}>
-        <div className="grid gap-px border border-linie bg-linie md:grid-cols-2 lg:grid-cols-3">
-          {abschnitte(funktionen.text).teile.map((k) => (
-            <div key={k.titel} className="flex flex-col bg-papier p-6">
-              {kartenBild(k.titel)}
-              <h3 className="mt-5 text-[20px] font-bold leading-snug tracking-[-0.01em] text-tinte">{k.titel}</h3>
-              <div className="mt-2 flex-1 [&_p]:text-[16px]">
-                <Markdown text={k.text} />
-              </div>
-              <Link href={`/funktionen#${slug(k.titel)}`} className="mt-5 text-[15px] font-bold text-tinte underline decoration-linie underline-offset-[4px] hover:decoration-current">
-                Mehr zu {k.titel}
-              </Link>
-            </div>
-          ))}
-        </div>
+      {/* 7. Funktionen — ein Tag als Fahrplan: Uhrzeit, Funktion, Bild; jede Zeile verlinkt auf ihren Abschnitt.
+          Das Bild steht bis lg unter dem Text: mit drei Spalten blieben dem Text bei 768 px keine 170 px, und "Morgennachricht" lief ins Bild. */}
+      <Abschnitt id="funktionen" kicker={funktionen.kopf.kicker} titel={funktionen.kopf.titel} einleitung={funktionen.kopf.untertitel}>
+        <ol className="border-y border-tinte">
+          {abschnitte(funktionen.text)
+            .teile.map((k) => ({ k, f: fahrplanZeile(k.titel) }))
+            .sort((a, b) => a.f.reihe - b.f.reihe)
+            .map(({ k, f }, i) => (
+              <li
+                key={k.titel}
+                className={[
+                  "grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-4 gap-y-5 py-8 md:grid-cols-[6.5rem_minmax(0,1fr)] md:gap-x-10 md:py-10 lg:grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[7rem_minmax(0,1fr)_minmax(0,26rem)] xl:gap-x-14",
+                  i > 0 ? "border-t border-linie" : "",
+                ].join(" ")}
+              >
+                <p className="ziffern pt-1 text-[15px] font-medium text-grau md:pt-1.5 md:text-[17px]">
+                  <span className="sr-only">Wann: </span>
+                  {f.zeit}
+                </p>
+                <div>
+                  <h3 className="text-[24px] font-extrabold leading-[1.1] tracking-[-0.02em] text-tinte sm:text-[28px]">{k.titel}</h3>
+                  <div className="mt-3 max-w-[52ch] [&_p]:text-[16px]">
+                    <Markdown text={k.text} />
+                  </div>
+                  <Link href={`/funktionen#${slug(k.titel)}`} className="mt-4 inline-block text-[15px] font-bold text-tinte underline decoration-linie underline-offset-[4px] hover:decoration-current">
+                    {f.link}
+                  </Link>
+                </div>
+                <div className="col-span-2 md:col-span-1 md:col-start-2 lg:col-start-auto lg:justify-self-end">{fahrplanBild(f.bild)}</div>
+              </li>
+            ))}
+        </ol>
       </Abschnitt>
 
       {/* 8. Fuer wen */}

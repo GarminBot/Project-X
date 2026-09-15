@@ -115,3 +115,46 @@ test("jedes Bild hat einen Alt-Text, und jede Quelle im Bild-Element folgt dem T
   // Jede Verwendung nennt einen Alt-Text — ein leerer waere ein Bild ohne Worte.
   for (const t of QUELLEN.matchAll(/<Bild\b[^>]*?alt=\{?"([^"]*)"/g)) assert.ok(t[1].length > 20, `Alt-Text zu kurz: ${t[1]}`);
 });
+
+// Die Startseite stellt zwei Bilder nebeneinander und behauptet, es sei
+// dieselbe Zahl: die Wochen-Kilometer im Dashboard und die Antwort des Coachs
+// im Chat. Genau das ist einmal auseinandergelaufen — die Saat zieht ihre
+// Zufallswerte aus EINER Folge, und acht zusaetzliche Wochen davor haben jede
+// spaetere Ziehung verschoben; im Bild stand 91.3 km, in der Beschreibung 83.2.
+//
+// Zwei Bildbeschreibungen miteinander zu vergleichen haette das NICHT gefangen:
+// wer beide von Hand auf denselben Wert setzt, macht den Test gruen, ohne ein
+// Bild anzufassen. Deshalb kommt die Zahl aus lib/demoZahlen.ts, das dieselbe
+// Saat schreibt, die auch die Daten fuer die Bilder erzeugt.
+test("die Zahl in den Bildbeschreibungen kommt aus der Saat, nicht aus der Hand", () => {
+  const q = readFileSync(path.join(SITE, "components", "DieselbeZahl.tsx"), "utf8");
+  assert.match(q, /from "@\/lib\/demoZahlen"/, "DieselbeZahl muss die Zahl aus lib/demoZahlen.ts lesen");
+  const alts = [...q.matchAll(/alt=\{`([^`]+)`\}/g)].map((m) => m[1]);
+  assert.equal(alts.length, 2, "erwartet zwei Bildbeschreibungen");
+  for (const a of alts) {
+    assert.ok(a.includes("${KM}"), "die Kilometerzahl gehoert interpoliert, nicht getippt");
+    assert.doesNotMatch(a, /\d+[.,]\d+\s*Kilometer/, "getippte Kilometerzahl in der Bildbeschreibung");
+  }
+  const z = readFileSync(path.join(SITE, "lib", "demoZahlen.ts"), "utf8");
+  for (const feld of ["wochenKm", "wochenLaufKm", "wochenRadKm", "wochenLaeufe"]) {
+    assert.match(z, new RegExp(feld + ":"), feld + " fehlt in demoZahlen.ts");
+  }
+  assert.match(z, /ERZEUGT von werkzeug\/bilder\/seed-demo\.mjs/, "demoZahlen.ts muss als erzeugt gekennzeichnet sein");
+});
+
+// Die Saat schreibt die Datei — sonst steht sie irgendwann still daneben.
+test("die Saat erzeugt lib/demoZahlen.ts", () => {
+  const saat = readFileSync(path.join(SITE, "werkzeug", "bilder", "seed-demo.mjs"), "utf8");
+  assert.match(saat, /lib\/demoZahlen\.ts/, "die Saat muss demoZahlen.ts schreiben");
+  assert.match(saat, /wochenKm:/, "die Saat muss die Wochen-Kilometer hineinschreiben");
+});
+
+// Die Saat darf die Zahlen, die der Coach im Chat nennt, nicht tippen —
+// sonst driften sie bei der naechsten Aenderung erneut lautlos weg.
+test("die Saat rechnet die Zahlen des Chats aus den Einheiten", () => {
+  const saat = readFileSync(path.join(SITE, "werkzeug", "bilder", "seed-demo.mjs"), "utf8");
+  const chat = saat.slice(saat.indexOf("const msgs = ["), saat.indexOf("for (const m of msgs)"));
+  assert.match(chat, /kmSatz/, "der Kilometer-Satz gehoert gerechnet");
+  assert.match(chat, /tempoSatz/, "der Tempo-Satz gehoert gerechnet");
+  assert.doesNotMatch(chat, /\d+\.\d+ km —/, "im Chat steht eine getippte Kilometerzahl");
+});

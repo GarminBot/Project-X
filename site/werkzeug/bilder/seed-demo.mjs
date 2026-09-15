@@ -3,10 +3,10 @@
 // Nur lokale Datenbank. Loescht vorher alle Zeilen des Kontos in den
 // betroffenen Tabellen und schreibt sie neu — wiederholbar.
 import { createRequire } from "node:module";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 
-import { WEB } from "./pfade.mjs";
+import { SITE, WEB } from "./pfade.mjs";
 const require = createRequire(WEB + "/package.json");
 const { Pool } = require("pg");
 const env = Object.fromEntries(
@@ -21,7 +21,11 @@ const env = Object.fromEntries(
 if (!/localhost|127\.0\.0\.1/.test(env.DATABASE_URL)) throw new Error("Nur gegen die lokale Datenbank!");
 const pool = new Pool({ connectionString: env.DATABASE_URL });
 const U = "b43e90d9-17be-4f98-9ada-660250b03c84";
-const HEUTE = "2026-09-15"; // Dienstag
+const HEUTE = "2026-09-15"; // Dienstag — das einzige Datum, das von Hand gesetzt wird
+// Alles, was am Kalender haengt, leitet sich davon ab: der Donnerstag mit der
+// Erkaeltung, das Plauschturnier am Samstag der Folgewoche. Sonst aendert wer
+// HEUTE anpasst eine Stelle und uebersieht vier.
+const AUSFALL_MONTAG = "2026-08-31"; // die Woche mit der Erkaeltung
 
 // Deterministischer Zufall, damit jeder Lauf dieselben Daten liefert.
 let seed = 42;
@@ -66,7 +70,7 @@ async function run() {
         date: HEUTE, calories: 2450, carbs: 330, protein: 115, fat: 75,
         trainingSummary: "Heute bereits absolviert: Lockerer Dauerlauf, 45 Min. Laut Plan vorgesehen: Lauftreff, 60 Min (19:00).",
         rationale: "Zwei Einheiten mit zusammen 105 Minuten: der Bedarf liegt 350 kcal über dem ruhigen Tag, davon 70 g Kohlenhydrate mehr — die zweite Einheit am Abend braucht volle Speicher.",
-        trainingKey: "2026-09-15:dauerlauf45+lauftreff60",
+        trainingKey: `${HEUTE}:dauerlauf45+lauftreff60`,
       },
     };
     const skelett = {
@@ -138,29 +142,40 @@ async function run() {
         [randomUUID(), U, JSON.stringify({ chatId: 5551234567, username: "mara_w" })],
       );
     }
-    // ---- Aktivitaeten: 8 Wochen ab Mo 20.07. bis heute -------------------
+    // ---- Aktivitaeten: 16 Wochen ab Mo 25.05. bis heute -------------------
+    // Laenger als das 84-Tage-Fenster der Analyse, damit die Trainingslast am
+    // linken Rand schon einen Wert hat statt bei null zu beginnen. Der Faktor
+    // je Kalenderwoche ist derselbe wie vorher (w = 8 ist der 20.07.), die
+    // gezogenen Zufallswerte sind es NICHT: acht Wochen davor verschieben jede
+    // spaetere Ziehung. Was der Coach im Chat an Zahlen nennt, wird deshalb
+    // weiter unten aus den Einheiten gerechnet statt getippt.
     const akt = [];
     let n = 0;
-    const woche0 = "2026-07-20";
-    for (let w = 0; w < 9; w++) {
+    const woche0 = "2026-05-25";
+    for (let w = 0; w < 17; w++) {
       const mo = plus(woche0, w * 7);
-      const deload = w === 3; // Woche vom 10.08.
-      const f = deload ? 0.7 : 1 + w * 0.03;
+      const deload = w === 3 || w === 7 || w === 11; // 15.06., 13.07., 10.08.
+      const f = deload ? 0.7 : 1 + (w - 8) * 0.03;
       const tag = (o) => plus(mo, o);
       if (d(tag(1)) > d(HEUTE)) break;
       // Dienstag frueh: lockerer Dauerlauf
       akt.push({ date: tag(1), start: "07:05", title: "Morgenlauf Limmatufer", type: "running", km: r1(zw(7.2, 8.2) * f), min: rz(43 * f, 49 * f), hr: rz(135, 140), rpe: 3, art: "easy" });
       // Dienstag Abend: Lauftreff (Tempo)
       if (tag(1) !== HEUTE) akt.push({ date: tag(1), start: "19:05", title: "Lauftreff Baden", type: "running", km: r1(zw(11.4, 12.6) * f), min: rz(58 * f, 64 * f), hr: rz(157, 164), rpe: 7, art: "tempo" });
-      // Donnerstag: Intervalle (in der Woche vom 31.08. ausgefallen — Erkaeltung)
-      if (w !== 6 && d(tag(3)) <= d(HEUTE)) akt.push({ date: tag(3), start: "18:10", title: w % 2 ? "Intervalle 5x1000m" : "Intervalle 6x800m", type: "running", km: r1(zw(10.1, 11) * f), min: rz(52 * f, 58 * f), hr: rz(152, 160), rpe: 8, art: "intervall" });
+      // Donnerstag: Intervalle (in der Woche vom 31.08. ausgefallen — Erkaeltung).
+      // w zaehlt ab 25.05., der 31.08. ist Woche 14 — die Zahl haengt am
+      // Startdatum und wandert mit, wenn woche0 sich aendert.
+      const krankeWoche = Math.round((d(AUSFALL_MONTAG) - d(woche0)) / 86400000 / 7);
+      if (w !== krankeWoche && d(tag(3)) <= d(HEUTE)) akt.push({ date: tag(3), start: "18:10", title: w % 2 ? "Intervalle 5x1000m" : "Intervalle 6x800m", type: "running", km: r1(zw(10.1, 11) * f), min: rz(52 * f, 58 * f), hr: rz(152, 160), rpe: 8, art: "intervall" });
       // Freitag: Kraft
       if (d(tag(4)) <= d(HEUTE)) akt.push({ date: tag(4), start: "18:30", title: "Kraft und Rumpf", type: "strength_training", km: 0, min: rz(36, 42), hr: rz(108, 116), rpe: 5, art: "kraft" });
       // Samstag: Rennrad
       if (d(tag(5)) <= d(HEUTE)) akt.push({ date: tag(5), start: "09:15", title: "Rennrad Reusstal", type: "cycling", km: r1(zw(38, 46) * f), min: rz(84 * f, 100 * f), hr: rz(131, 138), rpe: 4, art: "rad" });
       // Sonntag: Longrun, waechst
       if (d(tag(6)) <= d(HEUTE)) {
-        const lmin = Math.round((78 + w * 3) * f);
+        // Derselbe Offset wie bei f: Woche 8 ist der 20.07., dort beginnt
+        // die Reihe, die vor der Verlaengerung die einzige war (78 -> 102 Min).
+        const lmin = Math.round((78 + (w - 8) * 3) * f);
         const lkm = r1(lmin / 5.55);
         akt.push({ date: tag(6), start: "08:30", title: w % 2 ? "Longrun Lägern" : "Longrun Reusstal", type: "running", km: lkm, min: lmin, hr: rz(143, 147), rpe: 6, art: "long" });
       }
@@ -213,7 +228,9 @@ async function run() {
 
     // ---- Gesundheit: 60 Tage --------------------------------------------
     const bis = d(HEUTE);
-    for (let i = 60; i >= 0; i--) {
+    // 91 Naechte: die Analyse zeigt 84 Tage, die Norm rechnet ueber 60.
+    const naechte = [];
+    for (let i = 90; i >= 0; i--) {
       const tag = plus(HEUTE, -i);
       const wochenende = ["Sa", "So"].includes(wt(tag));
       const schlaf = r1(zw(6.7, 7.9) + (wochenende ? 0.5 : 0));
@@ -226,6 +243,7 @@ async function run() {
       const rhr = i === 0 ? 51 : rz(49, 54);
       const hrv = i === 0 ? 68 : rz(58, 74);
       const ende = i === 0 ? "06:40" : `0${rz(6, 7)}:${String(rz(10, 55)).padStart(2, "0")}`;
+      naechte.push({ tag, schlaf: i === 0 ? 7.7 : schlaf, rhr, hrv });
       await c.query(
         `insert into health_metrics (id, user_id, date, source, sleep_hours, sleep_status, sleep_detail, sleep_end_at, resting_hr, resting_hr_method, hrv, body_battery, weight_kg, steps, vo2max, active_kcal, exercise_min)
          values ($1,$2,$3,'Garmin',$4,'ENHANCED_CONFIRMED_FINAL',$5,$6,$7,'device',$8,$9,$10,$11,$12,$13,$14)`,
@@ -251,7 +269,7 @@ async function run() {
       if (w === "Mo") P(t, "Ruhetag", "ruhe", 0, { detail: "Freier Tag. Spazieren oder Mobilität, nichts Zählbares." });
       if (w === "Di") { P(t, "Lockerer Dauerlauf", "z1z2", 45, { slot: "am", start: "07:00", detail: "45 Min Zone 2, Puls unter 145, flach." }); P(t, "Lauftreff", "fix", 60, { slot: "pm", start: "19:00", detail: "Lauftreff Baden, Tempo nach Gruppe.", pinned: true }); }
       if (w === "Mi") P(t, "Ruhetag", "ruhe", 0);
-      if (w === "Do") P(t, "Intervalle 6x800m", "hit", 55, { start: "18:00", detail: "15 Min ein, 6x800 m in 3:30 mit 2 Min Trab, 10 Min aus.", ...(t === "2026-09-03" ? { outcome: "ausgefallen", outcomeNote: "Erkältung" } : {}) });
+      if (w === "Do") P(t, "Intervalle 6x800m", "hit", 55, { start: "18:00", detail: "15 Min ein, 6x800 m in 3:30 mit 2 Min Trab, 10 Min aus.", ...(t === plus(AUSFALL_MONTAG, 3) ? { outcome: "ausgefallen", outcomeNote: "Erkältung" } : {}) });
       if (w === "Fr") P(t, "Kraft und Rumpf", "kraft", 40, { start: "18:30", detail: "Kniebeuge, Ausfallschritte, Rumpf. 3 Sätze." });
       if (w === "Sa") P(t, "Rennrad locker", "z1z2", 90, { start: "09:00", detail: "90 Min Zone 2, Trittfrequenz über 85." });
       if (w === "So") P(t, "Longrun 90 Min", "z1z2", 90, { start: "08:30", detail: "90 Min ruhig, flache Strecke, Verpflegung ab Minute 45." });
@@ -285,7 +303,7 @@ async function run() {
     const races = [
       ["Rheinufer-Halbmarathon", "2026-11-22", "A", "laufsport", "wettkampf", null, "Ziel 1:45. Flache Strecke, Start 10:00."],
       ["Vereinslauf Reusstal 10 km", "2026-10-04", "C", "laufsport", "wettkampf", null, "Tempotest, kein Taper."],
-      ["Fussballturnier Verein", "2026-09-19", "C", "fussball", "wettkampf", null, "Plauschturnier, 14:00."],
+      ["Fussballturnier Verein", plus(HEUTE, 4), "C", "fussball", "wettkampf", null, "Plauschturnier, 14:00."],
       ["Trainingslager Tessin", "2026-10-12", "C", "laufsport", "trainingslager", "2026-10-18", "Eine Woche, mehr Volumen, danach Abklingwoche."],
     ];
     for (const r of races) {
@@ -331,9 +349,39 @@ async function run() {
       );
     }
 
+    // ---- Zahlen, die der Coach nennt: gerechnet, nicht getippt ------------
+    // Ein getippter Wert driftet, sobald sich an der Saat irgendetwas aendert:
+    // alle Zufallszahlen kommen aus EINER Folge, und schon acht zusaetzliche
+    // Wochen davor verschieben jede spaetere Ziehung. Genau so stand im Bild
+    // "91.3 km", waehrend das Dashboard daneben 83.2 km zeigte — die Website
+    // stellt beide Bilder nebeneinander und behauptet, es sei dieselbe Zahl.
+    const summe = (xs, f) => r1(xs.reduce((s, x) => s + f(x), 0));
+    const seit7 = akt.filter((a) => d(a.date) >= d(plus(HEUTE, -6)));
+    const laeufe7 = seit7.filter((a) => a.type === "running");
+    const raeder7 = seit7.filter((a) => a.type === "cycling");
+    const kraft7 = seit7.filter((a) => a.type === "strength_training");
+    // Der Satz nennt EINE Ausfahrt und mehrere Laeufe — passt die Woche nicht
+    // mehr dazu, bricht die Saat, statt einen falschen Satz zu schreiben.
+    if (raeder7.length !== 1 || kraft7.length !== 1 || laeufe7.length < 2 || laeufe7.length > 7) {
+      throw new Error(`Der Chat-Satz passt nicht zur Woche: ${laeufe7.length} Laeufe, ${raeder7.length} Ausfahrten, ${kraft7.length} Kraft`);
+    }
+    const ZAHLWORT = ["keine", "einen", "zwei", "drei", "vier", "fünf", "sechs", "sieben"];
+    const pace = (minProKm) => {
+      const sek = Math.round(minProKm * 60);
+      return `${Math.floor(sek / 60)}:${String(sek % 60).padStart(2, "0")}`;
+    };
+    // Der Schnitt OHNE den Longrun, ueber den gerade gesprochen wird — sonst
+    // vergleicht der Satz ihn mit sich selbst.
+    const longs8 = akt.filter((a) => a.art === "long" && a !== letzterLong && d(a.date) >= d(plus(HEUTE, -56)));
+    const kmSatz = `${summe(seit7, (a) => a.km)} km — ${ZAHLWORT[laeufe7.length]} Läufe mit ${summe(laeufe7, (a) => a.km)} km und die Rennrad-Ausfahrt am Samstag mit ${summe(raeder7, (a) => a.km)} km. Die Kraft am Freitag zählt nicht in Kilometern, ihre ${kraft7.reduce((s, a) => s + a.min, 0)} Minuten stehen aber in der Woche drin.`;
+    const tempoSatz = `${pace(letzterLong.min / letzterLong.km)} min/km über ${letzterLong.km} km bei Puls ${letzterLong.hr}, sauber in Zone 2. Dein Schnitt bei Longruns der letzten acht Wochen liegt bei ${pace(longs8.reduce((s, a) => s + a.min / a.km, 0) / longs8.length)} — du wirst also bei gleichem Puls leicht schneller. Genau das soll der Aufbau tun.`;
+    const nachtVorLong = naechte.find((x) => x.tag === plus(HEUTE, -2));
+    const wocheDavor = naechte.filter((x) => d(x.tag) > d(plus(HEUTE, -9)) && d(x.tag) <= d(plus(HEUTE, -2)));
+    const besteNacht = wocheDavor.every((x) => x.schlaf <= nachtVorLong.schlaf);
+
     // ---- Chat -------------------------------------------------------------
     const msgs = [
-      [plus(HEUTE, -2), "07:02", "assistant", "Guten Morgen Mara. 8.1 h Schlaf, Ruhepuls 50, HRV 71 — die beste Nacht der Woche, und das vor dem Longrun. Heute 90 Minuten ruhig, flache Strecke, Verpflegung ab Minute 45. Bei gleichem Puls darfst du das Tempo laufen lassen, das kommt; nicht drücken."],
+      [plus(HEUTE, -2), "07:02", "assistant", `Guten Morgen Mara. ${nachtVorLong.schlaf} h Schlaf, Ruhepuls ${nachtVorLong.rhr}, HRV ${nachtVorLong.hrv} — ${besteNacht ? "die beste Nacht der Woche" : "eine ruhige Nacht"}, und das vor dem Longrun. Heute 90 Minuten ruhig, flache Strecke, Verpflegung ab Minute 45. Bei gleichem Puls darfst du das Tempo laufen lassen, das kommt; nicht drücken.`],
       [plus(HEUTE, -2), "11:20", "user", "Longrun ist durch, 16.2 km. Fühlte sich leicht an."],
       [plus(HEUTE, -2), "11:21", "assistant", "Sauber: 16.2 km in 89 Minuten, Puls 146, das ist Zone 2. Leicht ist das richtige Wort dafür. Wie war es auf einer Skala von 1 bis 10?"],
       [plus(HEUTE, -2), "11:23", "user", "6"],
@@ -342,9 +390,9 @@ async function run() {
       [HEUTE, "12:10", "user", "Am Samstag ist ein Fussballturnier dazugekommen, 14 Uhr. Passt das mit der Radtour?"],
       [HEUTE, "12:11", "assistant", "Erledigt. Das Turnier steht am Samstag um 14 Uhr im Plan und im Wettkampfkalender.\n\nDie Radtour habe ich auf Freitagabend gelegt, 60 statt 90 Minuten, damit die Beine am Samstag frisch sind. Der Longrun bleibt am Sonntag, aber mit 80 statt 100 Minuten: nach einem Turnier ist das die bessere Dosis. Donnerstag bleiben die Intervalle."],
       [HEUTE, "12:40", "user", "Was war mein Tempo beim Longrun am Sonntag?"],
-      [HEUTE, "12:41", "assistant", "5:29 min/km über 16.2 km bei Puls 146, sauber in Zone 2. Dein Schnitt bei Longruns der letzten acht Wochen liegt bei 5:33 — du wirst also bei gleichem Puls leicht schneller. Genau das soll der Aufbau tun."],
+      [HEUTE, "12:41", "assistant", tempoSatz],
       [HEUTE, "16:02", "user", "Wie viele Kilometer waren es die letzten sieben Tage?"],
-      [HEUTE, "16:03", "assistant", "91.3 km — drei Läufe mit 36.9 km und die Rennrad-Ausfahrt am Samstag mit 54.4 km. Die Kraft am Freitag zählt nicht in Kilometern, ihre 41 Minuten stehen aber in der Woche drin."],
+      [HEUTE, "16:03", "assistant", kmSatz],
     ];
     for (const m of msgs) {
       await c.query(`insert into coach_messages (id, user_id, role, content, created_at) values ($1,$2,$3,$4,$5)`, [randomUUID(), U, m[2], m[3], utc(m[0], m[1])]);
@@ -404,6 +452,27 @@ async function run() {
     for (const kind of ["morning", "zweitmeinung", "nutrition", "alarm"]) {
       await c.query(`insert into sent_notifications (id, user_id, kind, dedup_key, created_at, confirmed_at) values ($1,$2,$3,$4, now(), now())`, [randomUUID(), U, kind, HEUTE]);
     }
+
+    // Was im Bild steht, steht auch in lib/demoZahlen.ts: die
+    // Bildbeschreibungen der Website nennen dieselbe Zahl wie der Screenshot,
+    // ohne dass sie jemand von Hand nachfuehren muss. Genau das ist einmal
+    // auseinandergelaufen (91.3 gegen 83.2) — und nur im Alt-Text sichtbar,
+    // also fuer Vorleser und Suchmaschinen.
+    writeFileSync(
+      SITE + "/lib/demoZahlen.ts",
+      [
+        "// ERZEUGT von werkzeug/bilder/seed-demo.mjs — nicht von Hand aendern.",
+        "// Die Zahlen des Demo-Kontos, wie sie in den Screenshots stehen. Eine",
+        "// Bildbeschreibung, die eine dieser Zahlen nennt, liest sie von hier.",
+        "export const DEMO = {",
+        `  wochenKm: "${summe(seit7, (a) => a.km)}",`,
+        `  wochenLaufKm: "${summe(laeufe7, (a) => a.km)}",`,
+        `  wochenRadKm: "${summe(raeder7, (a) => a.km)}",`,
+        `  wochenLaeufe: ${laeufe7.length},`,
+        "} as const;",
+        "",
+      ].join("\n"),
+    );
 
     await c.query("commit");
     const z = async (t) => (await c.query(`select count(*)::int n from ${t} where user_id=$1`, [U])).rows[0].n;

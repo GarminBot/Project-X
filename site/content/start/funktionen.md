@@ -1,9 +1,15 @@
 ---
-# Sechs Karten. Jede Zwischenueberschrift muss WOERTLICH als Abschnitt in
-# content/funktionen.md stehen — die Karte verlinkt auf /funktionen#anker,
-# und ein Test haelt beides zusammen.
+# Sechs Zeilen eines Tagesfahrplans. Jede Zwischenueberschrift muss WOERTLICH
+# als Abschnitt in content/funktionen.md stehen — die Zeile verlinkt auf
+# /funktionen#anker, und ein Test haelt beides zusammen.
+#
+# Die REIHENFOLGE auf der Startseite kommt NICHT aus dieser Datei, sondern aus
+# FAHRPLAN in app/page.tsx (Feld "reihe", nach Uhrzeit sortiert). Abschnitte
+# hier umzusortieren aendert die Startseite nicht; ein Titel ohne Eintrag in
+# FAHRPLAN bricht dagegen den Bau.
 kicker: Funktionen
 titel: Was Sniixx macht.
+untertitel: Ein Dienstag aus dem Demo-Konto, in der Reihenfolge, in der es passiert.
 ---
 
 ## Trainingsplan
