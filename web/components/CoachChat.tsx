@@ -104,16 +104,14 @@ export default function CoachChat({
   whatsappNumber,
   coachName,
   einstellungen,
-  einstellungenOffen = false,
 }: {
   /**
    * Das Einstellungs-Panel (Telegram, Auftreten, Morgennachricht) — als
    * fertiger Knoten von der Server-Seite, weil es Server Actions und
-   * Profilwerte braucht. Liegt hinter einem Aufklapper in der Kopfzeile.
+   * Profilwerte braucht. Steht dauerhaft neben dem Chat (ab lg), darunter
+   * auf dem Handy — kein Aufklapper.
    */
   einstellungen?: ReactNode;
-  /** Offen, wenn gerade ein Verknuepfungs-Code entstanden ist — sonst saehe man ihn nicht. */
-  einstellungenOffen?: boolean;
   initialMessages: Msg[];
   greeting: string;
   /** Heutiger Tag in der Zeitzone des Athleten — fuer "Heute"/"Gestern" an den Trennern. */
@@ -314,14 +312,26 @@ export default function CoachChat({
   const name = coachName ?? "Coach";
 
   return (
-    // Die Hoehe ist der Rest zwischen Nav und Fusszeile: unter sm braucht die
-    // Fusszeile zwei bis drei Zeilen, deshalb dort mehr Abzug — sonst rollt die
-    // ganze Seite um ein paar Pixel, und die Eingabezeile springt beim Tippen.
-    // Ist das Einstellungs-Panel offen, gibt der Container seine feste Hoehe
-    // auf (has-[details[open]]): sonst schob das Panel Verlauf und Eingabe
-    // ueber den Container hinaus, ohne dass die Seite scrollbar wurde — die
-    // Fusszeile lag auf der Eingabezeile. Mit h-auto rollt die Seite normal.
-    <div className="mx-auto flex h-[calc(100dvh-12rem)] min-h-[24rem] w-full max-w-[48rem] flex-col has-[details[open]]:h-auto sm:h-[calc(100dvh-10rem)] sm:has-[details[open]]:h-auto">
+    // ZWEI SPALTEN AB lg (15.09.2026): links das Gespraech, rechts dauerhaft
+    // Telegram, Auftreten und Morgennachricht — kein Aufklapper. Der Athlet
+    // wollte die Einstellungen sehen, nicht suchen. Unter lg steht die Spalte
+    // unter dem Chat; die Seite rollt dann normal, der Chat behaelt seine
+    // feste Hoehe.
+    //
+    // Ohne Panel (die Seite gibt keins mit) bleibt es bei einer Spalte —
+    // sonst staende rechts ein leeres 22rem-Feld.
+    <div
+      className={
+        einstellungen
+          ? "mx-auto grid w-full max-w-[76rem] gap-8 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start"
+          : "mx-auto w-full max-w-[48rem]"
+      }
+    >
+    {/* Die Hoehe ist der Rest zwischen Nav und Fusszeile: unter sm braucht die
+        Fusszeile zwei bis drei Zeilen, deshalb dort mehr Abzug — sonst rollt
+        die ganze Seite um ein paar Pixel, und die Eingabezeile springt beim
+        Tippen. */}
+    <div className="flex h-[calc(100dvh-12rem)] min-h-[24rem] min-w-0 flex-col sm:h-[calc(100dvh-10rem)]">
       <h1 className="sr-only">Gespräch mit {name}</h1>
       <header className="border-b border-hairline pb-3">
         <div className="flex items-baseline justify-between gap-4">
@@ -330,30 +340,6 @@ export default function CoachChat({
           </p>
           <p className="hidden text-[12px] text-faint sm:block">Alles, was du hier schreibst, trägt er ein.</p>
         </div>
-        {/* Telegram, Auftreten, Morgennachricht — hier, weil es hier um das
-            Gespraech geht. Natives <details>: kein Zustand, der beim naechsten
-            Laden vergessen werden koennte, und offen genau dann, wenn gerade
-            ein Verknuepfungs-Code entstanden ist. */}
-        {einstellungen && (
-          <details open={einstellungenOffen || undefined} className="group mt-2">
-            <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-[12.5px] text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
-              <span aria-hidden="true" className="text-[11px] transition-transform group-open:rotate-90">
-                ›
-              </span>
-              Telegram &amp; Einstellungen
-            </summary>
-            {/* Das Panel rollt IN SICH. Der Chat-Container hat eine feste Hoehe
-                (calc(100dvh - …)); ein offenes Panel, das frei waechst, schob
-                auf dem Handy den Inhalt ueber den Container hinaus, und die
-                Fusszeile lag auf dem Anweisungsfeld. */}
-            {/* Auf dem Handy enger gedeckelt: der Container ist 100dvh minus
-                12rem hoch, und unter 60dvh Panel blieb fuer Verlauf und
-                Eingabezeile kein Platz — die Eingabe lag unter der Fusszeile. */}
-            <div className="protokoll-scroll max-h-[min(38dvh,30rem)] overflow-y-auto overscroll-contain pr-1 sm:max-h-[min(60dvh,36rem)]">
-              {einstellungen}
-            </div>
-          </details>
-        )}
       </header>
 
       {/* Rückmeldung vom OAuth-Rundlauf. Ohne das würde der Athlet, der aus
@@ -556,6 +542,20 @@ export default function CoachChat({
           <span aria-hidden="true">↑</span>
         </button>
       </form>
+    </div>
+
+    {/* Die Einstellungs-Spalte. Ab lg klebt sie beim Rollen mit (sticky) und
+        rollt in sich, wenn sie hoeher als der Bildschirm ist — der Chat
+        daneben behaelt seine feste Hoehe. Darunter (Handy) steht sie unter
+        dem Chat, mit einer Haarlinie als Trenner statt der Spaltenlinie. */}
+    {einstellungen && (
+      <aside
+        aria-label="Telegram und Einstellungen"
+        className="protokoll-scroll border-t border-hairline pt-6 lg:sticky lg:top-20 lg:max-h-[calc(100dvh-7rem)] lg:overflow-y-auto lg:overscroll-contain lg:border-t-0 lg:border-l lg:pl-6 lg:pr-1 lg:pt-0"
+      >
+        {einstellungen}
+      </aside>
+    )}
     </div>
   );
 }

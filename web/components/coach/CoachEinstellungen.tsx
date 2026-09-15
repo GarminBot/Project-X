@@ -74,7 +74,7 @@ export default function CoachEinstellungen({
   const zeigeWhatsapp = whatsapp.seit != null || kanalVerbindbar("whatsapp");
 
   return (
-    <div className="space-y-6 pt-4">
+    <div className="space-y-6">
       {/* ── TELEGRAM ──────────────────────────────────────────────────── */}
       <section aria-labelledby="coach-telegram">
         <h2 id="coach-telegram" className={TITEL}>
@@ -169,10 +169,13 @@ export default function CoachEinstellungen({
           Ton und Länge ändern nur das Wie. Bei denselben Daten bekommst du dieselbe Empfehlung — in jedem Kanal.
         </p>
         <div className="mt-3 space-y-5">
+          {/* Eine Spalte: die drei Karten tragen je eine Beschreibung, und die
+              Seitenspalte ist 22rem breit — zu dritt nebeneinander bliebe
+              jeder Karte rund 100px, die Beschreibung wuerde zerhackt. */}
           <AutoWahl
             feld="coachStyle"
             label="Wer dich begleitet"
-            spalten={3}
+            spalten={1}
             wert={coachStyle}
             optionen={COACH_STIL_ANZEIGE.map((s) => ({ id: s.id, name: s.name, beschreibung: s.beschreibung }))}
             hinweis="Das ändert nur den Ton — bei denselben Daten bekommst du dieselbe Empfehlung. Der Name gilt auch in Telegram, dort stellt er sich so vor."

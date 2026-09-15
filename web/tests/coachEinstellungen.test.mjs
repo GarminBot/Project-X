@@ -19,12 +19,21 @@ const telegram = lies("lib/telegram.ts");
 const whatsapp = lies("lib/whatsapp.ts");
 const chatbot = lies("lib/chatbot.ts");
 
-test("das Panel haengt im Coach-Chat und traegt alle drei Teile", () => {
+test("das Panel steht dauerhaft neben dem Chat — kein Aufklapper", () => {
   assert.match(coachSeite, /<CoachEinstellungen/, "die Coach-Seite baut das Panel nicht");
   assert.match(chat, /einstellungen\b/, "CoachChat nimmt das Panel nicht entgegen");
-  assert.match(chat, /Telegram &amp; Einstellungen/, "der Aufklapper in der Kopfzeile fehlt");
-  // Ein frisch erzeugter Code muss sichtbar sein — sonst klickt man ins Leere.
-  assert.match(coachSeite, /einstellungenOffen=\{Boolean\(code\)\}/);
+  // Die Zusage (Wunsch vom 15.09.2026): die Einstellungen sind IMMER sichtbar,
+  // als Spalte neben dem Chat. Ein <details> um das Panel waere genau das
+  // Zuklappen, das der Athlet nicht wollte.
+  const aside = chat.slice(chat.indexOf("<aside"), chat.indexOf("</aside>"));
+  assert.ok(aside.length > 0, "CoachChat rendert das Panel nicht in einem <aside>");
+  assert.match(aside, /\{einstellungen\}/, "das <aside> traegt das Panel nicht");
+  assert.doesNotMatch(chat, /<details[^>]*>[\s\S]*\{einstellungen\}[\s\S]*<\/details>/, "das Panel liegt wieder hinter einem Aufklapper");
+  // Ab lg zwei Spalten (Chat + Einstellungen), darunter untereinander.
+  assert.match(chat, /lg:grid-cols-\[minmax\(0,1fr\)_\d+rem\]/, "keine Zwei-Spalten-Anordnung ab lg");
+  // Ein frisch erzeugter Code steht in der Spalte — auf dem Handy unterhalb
+  // des Bildschirms. Ohne Sprung klickt man "verknuepfen" und sieht nichts.
+  assert.match(coachSeite, /code \? <ScrollZuAnbieter id="coach-telegram" \/>/);
   for (const teil of ['id="coach-telegram"', 'id="coach-auftreten"', 'id="coach-morgen"']) {
     assert.ok(panel.includes(teil), `Panel ohne ${teil}`);
   }

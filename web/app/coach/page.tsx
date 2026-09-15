@@ -8,6 +8,7 @@ import { nameFuerStil } from "@/lib/coachStil";
 import { todayIsoIn } from "@/lib/time";
 import { briefingLage } from "@/lib/briefingLage";
 import CoachEinstellungen, { type MessengerZeile } from "@/components/coach/CoachEinstellungen";
+import ScrollZuAnbieter from "@/components/ScrollZuAnbieter";
 
 export const metadata = { title: "Coach" };
 
@@ -113,9 +114,13 @@ export default async function CoachPage({
   );
 
   return (
+    <>
+      {/* Ein frisch erzeugter Code steht in der Einstellungs-Spalte. Auf dem
+          Handy liegt die UNTER dem Chat, also ausserhalb des Bildschirms —
+          ohne den Sprung klickt man "Telegram verknuepfen" und sieht nichts. */}
+      {code ? <ScrollZuAnbieter id="coach-telegram" /> : null}
     <CoachChat
       einstellungen={einstellungen}
-      einstellungenOffen={Boolean(code)}
       initialMessages={filteredHistory.map((m) => ({
         role: m.role as "user" | "assistant",
         content: m.content,
@@ -135,5 +140,6 @@ export default async function CoachPage({
       whatsappNumber={process.env.WHATSAPP_DISPLAY_NUMBER}
       coachName={nameFuerStil(profile.coachStyle)}
     />
+    </>
   );
 }
