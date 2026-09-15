@@ -940,10 +940,13 @@ und damit **kein Extra mehr, sondern Teil der Einrichtung**:
    pro Tag und Athlet mit Apple Watch; es geht nichts kaputt, es wird nur voll. Das Ergebnis
    steht auf `/admin` unter den Cron-Läufen.
 
-**Vercels eigene Crons (seit dem Pro-Tarif, 07.09.2026):** `web/vercel.json` führt fünf Einträge
+**Vercels eigene Crons (seit dem Pro-Tarif, 07.09.2026):** `web/vercel.json` führt sechs Einträge
 mit echten Intervallen — Morgengruss (06/09/10 UTC), Planpflege (03:30/11:30/19:30 UTC),
-Nährstoff-Check (18 UTC), der Wächter **stündlich** und `activity-check-vercel` **alle 30
-Minuten** als Netz unter dem externen 10-Minuten-Takt. Die sechs Attrappen-Routen aus der
+Nährstoff-Check (18 UTC), der Wächter **stündlich**, `activity-check-vercel` **alle 30
+Minuten** als Netz unter dem externen 10-Minuten-Takt, und seit dem 15.09.2026 der
+HealthKit-Verfall **täglich um 04:30 UTC** (Schritt 7 oben ist damit ein zweites Bein, kein
+Pflichtjob mehr — bis dahin lief er ausschliesslich über den externen Dienst, und war er dort
+nicht eingetragen, wuchs der Tresor ungebremst). Die sechs Attrappen-Routen aus der
 Hobby-Zeit (`-2`, `-3`, `-daily`), die dieselbe Funktion nur unter einem zweiten Pfad
 re-exportierten, sind weg. Der externe Cron-Dienst bleibt trotzdem das erste Bein: nur er ist
 der Takt, den der Wächter überwacht (`activity-check` unterscheidet am Pfad, wer anklopft).
@@ -966,16 +969,22 @@ Ohne Zutun eingerichtet, hier nur zur Erklärung — und mit **einer Voraussetzu
 **Was er prüft:** ob der externe Cron-Dienst aus Schritt 13 noch liefert. Grenze: 60 Minuten
 (der Takt ist 10 Minuten, es dürfen also fünf Läufe ausfallen, bevor gemeldet wird).
 
-**Wann:** einmal täglich um 12:00 UTC über Vercel Cron. Bewusst weit weg vom Tages-Sync um
-05:30 — sonst könnte Vercels eigener Lauf den Ausfall des externen Dienstes verdecken.
+**Wann:** stündlich über Vercel Cron (`0 * * * *`). Bis zum Pro-Tarif lief er einmal täglich um
+12:00 UTC — diese Zahl stand hier bis zum 15.09.2026 noch, obwohl `vercel.json` längst stündlich
+sagte. Derselbe Stundenlauf meldet seit dem 15.09.2026 auch die **Modellkosten** (Warnung ab 80 %
+der Gesamtgrenze, Stopp bei 100 %, Notbremse einzelner Athleten — je Art einmal am Tag) und räumt
+`rate_limits` und zugestellte Erinnerungen (`scheduled_messages`, nach 30 Tagen) auf; beide Zahlen
+stehen in seiner Antwort unter `aufgeraeumt`.
 
 **Wohin die Meldung geht:** per Telegram an jedes Konto mit `role = admin` und verknüpftem
 Telegram. **VORAUSSETZUNG: du musst selbst Telegram verknüpft haben** (`/verbindungen`), sonst
 gibt es nur das Banner auf `/admin`. Höchstens eine Meldung pro Art und Tag.
 
 **Gegenseitig:** der Wächter prüft den 10-Minuten-Takt, und der 10-Minuten-Takt prüft den Wächter
-(Grenze 36 Stunden). Stirbt einer von beiden, meldet die andere Seite es — auch der Ausfall von
-Vercels Cron, den sonst niemand bemerken würde.
+(Grenze 6 Stunden 30 — `WATCHDOG_GRENZE_MIN` in `web/lib/heartbeat.ts`, und
+`tests/watchdogSchwelle.test.mjs` rechnet sie aus `vercel.json` nach, damit die Zahl nicht wieder
+veraltet). Stirbt einer von beiden, meldet die andere Seite es — auch der Ausfall von Vercels Cron,
+den sonst niemand bemerken würde.
 
 **Von Hand prüfen:** `https://<deine-Domain>/api/cron/watchdog?secret=<CRON_SECRET>` im Browser
 öffnen. Die Antwort nennt `verdikt` ("ok"/"alarm"), wann der letzte externe Tick war und wie alt
@@ -998,9 +1007,73 @@ Was dann rausgeht: Fehlermeldung, Stapelspur, Route, Methode, Commit, Nutzer-**K
 rausgeht (`web/lib/sentryFilter.ts`, geprüft in `tests/sentry.test.mjs`): Anfragekörper, Cookies,
 Authorization, Query-Parameter (dort stehen `?secret=` und das Apple-Health-Token), Mail, IP, und jedes
 Feld, dessen Name nach Gesundheit oder Chat klingt (Schlaf, Puls, HRV, Gewicht, Zyklus, Nährwerte,
-Nachrichten). Kein Tracing. **Nur der Server** ist angebunden — dort liegen die Gesundheitsdaten, dort
-muss der Filter zuerst sitzen. Der Browser-Teil (`NEXT_PUBLIC_SENTRY_DSN`, `withSentryConfig`,
-Quellkarten-Upload mit `SENTRY_AUTH_TOKEN`) ist ein eigener, späterer Schritt.
+Nachrichten). Kein Tracing. Der Server hängt an `SENTRY_DSN`; der **Browser-Teil** seit dem
+15.09.2026 an `NEXT_PUBLIC_SENTRY_DSN` (`web/instrumentation-client.ts`, derselbe Filter — und die
+Fehlerseiten `app/error.tsx` und `app/global-error.tsx` melden ihren Fehler mit). Beide Variablen
+dürfen denselben DSN tragen. `NEXT_PUBLIC_` wird beim Build fest eingesetzt: der Browser-Teil
+wirkt erst mit dem nächsten Deploy, nicht sofort wie der Server. Ohne die Variable lädt der Browser
+das SDK gar nicht erst. Bewusst NICHT gebaut: `withSentryConfig` und der Quellkarten-Upload
+(`SENTRY_AUTH_TOKEN`) — Stapelspuren aus dem Browser kommen minifiziert an; für den Anfang reichen
+Meldung, Route und Kennung, und die Serverseite ist lesbar.
+
+## 13d. Erreichbarkeit überwachen (UptimeRobot oder BetterStack, 3 Minuten)
+
+Der Wächter aus 13b meldet einen toten **Takt**. Ob die **App** von aussen antwortet, prüfte bis
+zum 15.09.2026 niemand — und `/login` taugt dafür nicht: die Seite liefert 200, auch wenn die
+Datenbank tot ist (sie liest sie nicht). Dafür gibt es jetzt `https://<deine-Domain>/api/health`
+(`web/app/api/health/route.ts`, Bewertung in `web/lib/health.ts`):
+
+- **200** mit `{"status":"ok"|"eingeschraenkt", "db":{"ok":true,"ms":…}, "takt":{…}, "version":"<commit>"}`
+- **503** NUR, wenn die Datenbank nicht binnen 5 Sekunden antwortet — dann ist die App für jeden
+  Athleten unbenutzbar. Ein toter Hintergrund-Takt steht im Rumpf als `"eingeschraenkt"`, bleibt
+  aber 200: den meldet der Wächter längst per Telegram, und zwei Alarme für eine Ursache sind einer
+  zu viel.
+- Öffentlich, ohne Sitzung, ohne Geheimnisse im Rumpf (kein Host, keine Zeilenzahlen).
+
+Einrichten: bei [uptimerobot.com](https://uptimerobot.com) (kostenlos, 5-Minuten-Takt) oder
+[betterstack.com](https://betterstack.com) einen **HTTP(s)-Monitor** auf genau diese Adresse
+anlegen, Alarm per Mail — und dieselbe Alarmadresse wie beim Cron-Dienst aus Schritt 13, damit
+alles an einem Ort ankommt. Optional als **Keyword-Monitor** mit dem Wort `"status":"ok"`: dann
+alarmiert der Dienst auch den toten Takt, falls Telegram einmal nicht ankommt.
+
+## 13e. Web Analytics (Vercel, 1 Minute)
+
+`@vercel/analytics` ist eingebaut (`web/app/layout.tsx`, `<Analytics />`): Seitenaufrufe und
+Besucher, cookielos, IP nur gehasht — steht so in `web/content/datenschutz.md`. Daten kommen erst,
+wenn im Vercel-Dashboard **Project → Analytics → Enable** geklickt ist; ohne diesen Klick schickt
+das Skript nichts und meldet auch nichts. Kontingent und Preis stehen dort unter Usage (im
+Pro-Tarif ist ein Grundkontingent inbegriffen). Kein weiterer Code nötig, keine Umgebungsvariable.
+
+## 14. Sicherung und Wiederherstellung (vor jedem Datenbank-Eingriff)
+
+Supabase Pro legt täglich eine Sicherung an (Dashboard → Database → Backups, Wiederherstellung des
+ganzen Projekts auf den Stand des Vortags). Das deckt zwei Dinge nicht: den Stand von **jetzt**,
+bevor eine Migration oder ein Eingriff von Hand läuft — und den Beweis, dass sich eine Sicherung
+überhaupt zurückspielen lässt. Beides macht `web/scripts/db-sicherung.ts`:
+
+```bash
+cd web && npm run db:sicherung -- --probe
+```
+
+Der Dump landet in `~/AI-Coach-Sicherung/` (ausserhalb des Repos und ausserhalb von OneDrive — die
+Datei ist ein Gesundheitsdaten-Export im Klartext, nur die Geräte-Tokens sind verschlüsselt). Mit
+`--probe` wird er anschliessend in eine frische lokale Datenbank `aicoach_restore` zurückgespielt
+und Tabelle für Tabelle gezählt. **Gemessen am 15.09.2026:** 32 Tabellen, 205'890 Zeilen, 13 MB;
+Dump 13.5 s, Restore 24.7 s, 0 Abweichungen. Eine Sicherung, die nie zurückgespielt wurde, ist eine
+Vermutung — die Probe macht daraus eine Messung.
+
+Was drin ist: die Schemas `public` (alle Athletendaten) und `drizzle` (Migrationsstand). Was NICHT
+drin ist: `auth` (die Supabase-Logins gehören `supabase_auth_admin`, und Passwort-Hashes gehören
+nicht auf einen Laptop). Bei einem Totalverlust kommen die Logins aus Supabases eigener Sicherung,
+die Athletendaten aus dieser; ein Konto ohne Login ist über „Passwort vergessen“ wieder erreichbar,
+weil `users.email` erhalten bleibt.
+
+Regeln: **vor jeder Migration gegen Produktion** einmal laufen lassen; alte Dumps löschen, sobald sie
+nicht mehr gebraucht werden; der Laptop braucht Festplattenverschlüsselung (BitLocker). Braucht
+`pg_dump`/`pg_restore` 17 (gleiche Hauptversion wie Supabase) — `PG_BIN=<Pfad>`, sonst
+`C:/Program Files/PostgreSQL/17/bin`, sonst PATH. Das Passwort geht nur über `PGPASSWORD` an die
+Werkzeuge, nie als Argument. Ein Restore von Hand in die Produktion ist derselbe `pg_restore`-Aufruf,
+den die Probe benutzt (siehe Skript), gegen eine **leere** Zieldatenbank — nie über laufende Daten.
 
 ## Mehrbenutzer-Test
 
