@@ -1,6 +1,8 @@
 # Auftrag: Marketing-Website — sniixx.com vor der App
 
-**Stand:** 2026-09-15 · **Status:** Vorschlag, zur Freigabe. Nichts gebaut.
+**Stand:** 2026-09-15 · **Status:** Designrichtung entschieden (A, „Fahrplan", siehe M11), Phase 0 wartet auf das Go. Nichts gebaut.
+
+**Entschieden am 15.09.2026:** Richtung A mit Schibsted Grotesk und der Wortmarke „sniixx" (die beiden i in Grün) als Logo. Keine Fotos, kein Video, kein fremdes Logo — Bilder sind ausschliesslich Screenshots aus einem Demo-Konto und selbst gezeichnete SVG-Grafiken. Die Vorschau der zwei Richtungen liegt als Artefakt vor (claude.ai/artifact/VrwhehNPeCDfJF1XZ2hhsE).
 
 **Ziel in einem Satz:** Eine eigenständige, statische Website unter sniixx.com, die erklärt, was Sniixx anders macht, Vertrauen aufbaut (Wissenschaft, Daten, Ehrlichkeit), die Probezeit verkauft und jede Frage beantwortet, bevor sie im Chat landet — gebaut, während die App unverändert auf sniixx.com weiterläuft, und umgeschaltet erst, wenn die Seite fertig ist.
 
@@ -10,7 +12,7 @@
 |---|---|---|---|
 | 0 | Gerüst: eigenes Projekt, Übergangsadresse, Tokens, Rechtstexte, Wächter | leere, aber deployte Seite mit Kopf, Fuss, Datenschutz/Impressum/AGB | offen |
 | 1 | Text: Startseite und Unterseiten als Markdown, FAQ, Preise, Geräte | vollständiger Inhalt, Bilder als Platzhalter | offen |
-| 2 | Bilder: Screenshots aus einem Demo-Konto, SVG-Grafiken, OG-Bild, deine Fotos | jede Fläche hat ihr Bild | offen |
+| 2 | Bilder: Screenshots aus einem Demo-Konto, SVG-Grafiken, OG-Bild, Wortmarke als SVG | jede Fläche hat ihr Bild | offen |
 | 3 | Feinschliff: Design, Responsive-Audit, Dunkelmodus, Barrierefreiheit, SEO, Performance | abnahmefertig | offen |
 | 4 | Wechsel-Vorbereitung: `app.sniixx.com`, Wechsel-Zweig in der App, Checkliste | der Wechsel dauert einen Abend | offen |
 | 5 | später: Wissens-Seiten aus dem Referenzdokument, Englisch | — | nach dem Wechsel |
@@ -24,7 +26,7 @@
 - **Die Startseite ist Text.** `web/content/landing.md`, 81 Zeilen, neun Abschnitte, ein Knopf, keine Bilder, keine FAQ, keine Unterseiten. Sie erfüllt heute die TWINT-Bedingung (erreichbar, Preise in CHF) und mehr nicht.
 - **Ein Wächter schützt sie vor unbelegten Zusagen.** `web/tests/startseite.test.mjs` führt eine Verbotsliste („DSGVO", „kostenlos starten", „offizielle Garmin", „jede Uhr", „Athleten vertrauen" …) und prüft die genannte Probezeit gegen `PROBEZEIT_TAGE` im Code. Dieses Prinzip bleibt und wird auf die neue Seite übertragen.
 - **Die Rechtstexte sind Markdown** in `web/content/` (Datenschutz, Impressum, AGB) und bei Google, Stripe und Apple unter sniixx.com hinterlegt. Sie müssen nach dem Wechsel dort erreichbar bleiben — in einer Kopie.
-- **Das Design-System steht:** Tokens in `web/app/globals.css` (Moosgrün `--brand`, kühle Grautöne, hell und dunkel), Space Grotesk für Überschriften und Kennzahlen, Geist für den Text. Die Website übernimmt genau das — sie soll aussehen wie die App, nicht wie eine Vorlage.
+- **Die App hat ein Design-System, die Website bekommt ein eigenes.** Die App nutzt Space Grotesk und Geist auf kühlem Grau mit Moosgrün. Für die Website war die Vorgabe: andere Schrift, anderes Design, nichts, was nach KI aussieht. Entschieden ist Richtung A („Fahrplan", M11): Schibsted Grotesk als einzige Familie, Weiss und Tinte statt Grau, dasselbe Tannengrün als einziger Akzent, damit Website und App als ein Produkt erkennbar bleiben.
 - **Bilder gibt es keine.** Im Repo liegt nur das Zeichen (`web/public/marke/`, SVG und PNG). Kein Foto, kein Screenshot, kein Video. Alles Visuelle entsteht neu (Abschnitt 4).
 - **Was Dritte von der Seite verlangen:** TWINT (erreichbar, nicht passwortgeschützt, Impressum mit Name/Rechtsform/Adresse, Preise in CHF), Google-Verifizierung (Startseite und Datenschutz unter sniixx.com), Apple (öffentliche Datenschutz-URL), COROS-Antrag (sniixx.com als Domain). Alles davon ist mit dieser Seite erfüllbar, nichts davon zwingt zu einem Kompromiss.
 
@@ -34,16 +36,17 @@
 |---|---|---|---|
 | **M1** | Technik | **Next.js, statisch exportiert, im Ordner `site/` als eigenes Vercel-Projekt** (Root-Verzeichnis `site`). Alternative: Astro. | Gleiche Werkzeuge wie die App (TypeScript, Tailwind, node:test), gleicher Markdown-Leser, gleiche Wächter-Tests. Kein Server, keine Datenbank, kein Cookie: die Seite liest per Konstruktion keine Athletendaten. Astro wäre für reine Inhaltsseiten das schlankere Werkzeug, ist aber ein zweites Ökosystem für ein Ein-Personen-Projekt. |
 | **M2** | Inhaltsformat | **Jeder Abschnitt eine Markdown-Datei unter `site/content/`**, FAQ als Frage-Antwort-Datei, Layout und Bilder in TSX. Rechtstexte werden aus `web/content/` gelesen, nicht kopiert. | Du änderst Texte weiter direkt auf GitHub, wie heute bei `landing.md`. Eine Wahrheit für die drei Rechtstexte; die App und die Website rendern dieselben Dateien. |
-| **M3** | Bilder | **(a) Echte Screenshots der App** aus einem Demo-Konto mit glaubwürdigen, erfundenen Daten — hell und dunkel, Handy und Laptop. **(b) Selbst gezeichnete SVG-Grafiken** (Datenfluss Uhr → Tresor → Regeln → Coach, der Trainingsbogen, die Tagesachse). **(c) Fotos nur von dir**, keine Stockfotos. **(d) Ein Demo-Video**, falls das Apple-Review-Video noch existiert. | Screenshots sind bei einem Produkt das stärkste Bild, weil sie nicht lügen können. SVG-Grafiken skalieren, sind im Dunkelmodus richtig und wiegen nichts. Stockfotos sind der sicherste Weg, wie jede andere Seite auszusehen. |
+| **M3** | Bilder | **(a) Echte Screenshots der App** aus einem Demo-Konto mit glaubwürdigen, erfundenen Daten — hell und dunkel, Handy und Laptop. **(b) Selbst gezeichnete SVG-Grafiken** (Datenfluss Uhr → Tresor → Regeln → Coach, der Trainingsbogen, die Tagesachse). **Keine Fotos, kein Video, keine Stockfotos** — entschieden am 15.09., es gibt keine. | Screenshots sind bei einem Produkt das stärkste Bild, weil sie nicht lügen können. SVG-Grafiken skalieren, sind im Dunkelmodus richtig und wiegen nichts. Stockfotos sind der sicherste Weg, wie jede andere Seite auszusehen. |
 | **M4** | Geräte-Logos | **Wortmarken als Text**, keine fremden Logos; die Geräte-Tabelle nennt den Stand ehrlich (im Einsatz / vorbereitet). | Garmin, WHOOP und Oura verlangen für Logos eine Freigabe. Strava schreibt seine Attribution vor — die steht in der App, wo sie hingehört. Ein Text-Streifen mit Status sagt mehr als sechs Logos. |
 | **M5** | Kontakt | **Eine Mailadresse plus dein Telegram-Kanal, kein Formular.** Welche Adresse Mail empfängt, musst du sagen — `coach@sniixx.com` existiert heute nur als Absender. | Eine statische Seite hat kein Backend für Formulare; ein Formular-Dienst wäre ein weiterer Drittanbieter mit Datenschutz-Absatz. „Schreib mir, ich antworte selbst" steht schon heute auf der Seite und ist das ehrlichere Versprechen. |
 | **M6** | Sprache | **Deutsch, Schweizer Schreibweise, Du.** Struktur so anlegen, dass Englisch später ein zweiter Inhaltsordner ist, nicht ein Umbau. | Die App ist Deutsch, die Tester sind Schweizer, die Rechtstexte sind Deutsch. Eine halbe Übersetzung wäre schlechter als keine. |
 | **M7** | Messung | **Vercel Web Analytics** — cookielos, aggregiert, ohne Banner. Kein Google Analytics, kein Pixel. Ein Absatz dazu in die Datenschutzerklärung. | Du willst wissen, ob jemand kommt und wo er abspringt. Alles, was ein Cookie braucht, braucht einen Banner, und ein Banner ist auf einer Seite, die Datenschutz als Argument führt, ein Widerspruch. |
 | **M8** | Übergangsadresse | **`neu.sniixx.com`** mit `noindex`, ohne Passwort. | Auf der Seite steht nichts Geheimes. `noindex` verhindert, dass Google die halbfertige Seite vor der echten kennt. Falls du sie ganz privat willst: Vercel Authentication ist kostenlos und lässt nur dich rein. |
-| **M9** | Gründer | **Ein kurzer Abschnitt „Wer dahinter steht"** mit deinem Text (fünf bis acht Sätze) und einem Foto von dir. | Sniixx ist eine Einzelfirma. Ein Gesicht und der Grund, warum es das Produkt gibt, sind bei einem neuen Anbieter das glaubwürdigste Vertrauenssignal, glaubwürdiger als jede Zahl. |
+| **M9** | Gründer | **Ein kurzer Abschnitt „Wer dahinter steht"** mit deinem Text (fünf bis acht Sätze), ohne Foto. | Sniixx ist eine Einzelfirma. Ein Gesicht und der Grund, warum es das Produkt gibt, sind bei einem neuen Anbieter das glaubwürdigste Vertrauenssignal, glaubwürdiger als jede Zahl. |
 | **M10** | Wissens-Seiten | **Nach dem Wechsel** (Phase 5): eigene Seiten zu Periodisierung, Zonen, Tapering, Erholung, RED-S, abgeleitet aus dem Referenzdokument. | Das ist der Inhalt, den Suchmaschinen finden, und er liegt schon im Repo. Vor dem Wechsel wäre er Ballast auf dem Weg zur fertigen Seite. |
+| **M11** | Designrichtung | **Entschieden (15.09.): A, „Fahrplan".** Schibsted Grotesk für alles (400 im Text, 800 im Titel), tabellarische Ziffern nur in Tabellen und Preisen; Papier Weiss, Tinte `#121615`, Grau mit Grünstich `#505854`, Haarlinie `#dadfdb`, Akzent Tannengrün `#1e5c3f`; Linien nur in Tabellen, keine Karten, keine Rundungen ausser Knöpfen; keine Bewegung ausser einem leisen Einblenden. Logo ist die Wortmarke „sniixx", die beiden i in Grün. | Am Bild entschieden, nicht am Text: beide Richtungen lagen als Vorschau mit echten Schriften vor. Die Verbotsliste (kein Verlauf, kein Violett, kein Creme mit Serifen, keine Icon-Karten, keine Emojis, nichts zentriert, keine Inter oder Space Grotesk, keine Stockfotos, keine Superlative) gilt als Wächter für Phase 3. |
 
-Drei Dinge brauche ich von dir, alles andere kann ich entscheiden: **M3** (hast du Fotos oder das Video?), **M5** (welche Adresse empfängt Mail?), **M9** (dein Text und ein Foto — kann auch später kommen, der Abschnitt wartet dann).
+Offen sind noch zwei Dinge von dir: **M5** (welcher Mail-Weg und welche Adresse; die vier Wege mit Preisen stehen im Chat vom 15.09.) und **M9** (dein Text, fünf bis acht Sätze — kann auch später kommen, der Abschnitt wartet dann). M3 ist entschieden: keine Fotos, kein Video.
 
 ## 3. Die Seiten — Abschnitt für Abschnitt
 
@@ -81,7 +84,7 @@ Drei Dinge brauche ich von dir, alles andere kann ich entscheiden: **M3** (hast 
 - **SVG-Grafiken** von Hand: Datenfluss (Uhr, Kalender, Ernährung → Tresor → gerechnete Regeln → Coach → Telegram/App), der Trainingsbogen als Illustration, die Tagesachse als Illustration, das Sportarten-Raster. Sie nutzen die Tokens und stimmen im Dunkelmodus.
 - **OG-Bild** (das Vorschaubild beim Teilen des Links) aus Zeichen, Titel und einem Screenshot, 1200 × 630.
 - **Favicon und Touch-Icon** aus dem bestehenden Zeichen.
-- **Deine Fotos und das Video** kommen dazu, sobald sie da sind; die Flächen dafür sind vorgesehen und fallen ohne sie weg, statt leer zu bleiben.
+- **Die Wortmarke** als SVG in Schibsted Grotesk 800, die beiden i in Tannengrün; daraus das Favicon („ii" auf Tinte) und das Touch-Icon. Ein Symbol kann später dazukommen, muss aber nicht. Fotos und Video gibt es keine, und die Seite ist so gebaut, dass keine Fläche darauf wartet.
 
 ## 5. Regeln für den Inhalt
 
