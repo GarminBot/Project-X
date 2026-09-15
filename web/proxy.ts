@@ -16,6 +16,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { COOKIE_EINSTELLUNGEN } from "@/lib/supabase/cookies";
+import { fetchMitFrist } from "@/lib/supabase/fetchMitFrist";
 // Die Listen liegen in einem eigenen, importfreien Modul, damit ein
 // Waechter-Test sie pruefen kann — diese Datei zieht next/server mit,
 // das der Test-Runner nicht aufloest.
@@ -49,6 +50,10 @@ export default async function proxy(request: NextRequest) {
     let response = NextResponse.next({ request });
 
     const supabase = createServerClient(url, key, {
+      // Frist je Auth-Aufruf (lib/supabase/fetchMitFrist.ts): dieser Client
+      // laeuft VOR jeder Seite — ein haengender Supabase-Endpunkt hielt bis
+      // zum 15.09.2026 jede Anfrage bis zum Vercel-Deckel fest.
+      global: { fetch: fetchMitFrist() },
       cookieOptions: COOKIE_EINSTELLUNGEN,
       cookies: {
         getAll() {
@@ -77,7 +82,16 @@ export default async function proxy(request: NextRequest) {
     // Die Supabase-Doku ist hier ausdruecklich: "Do not run code between
     // createServerClient and supabase.auth.getClaims(). A simple mistake could
     // make it very hard to debug issues with users being randomly logged out."
-    const { data } = await supabase.auth.getClaims();
+    let data: { claims?: unknown } | null = null;
+    try {
+      data = (await supabase.auth.getClaims()).data;
+    } catch (err) {
+      // Supabase nicht erreichbar oder die Frist abgelaufen: ohne Sitzung
+      // weiter, statt JEDE Seite mit einem 500 zu beantworten. Oeffentliche
+      // Seiten bleiben erreichbar, alles andere landet auf der Anmeldung —
+      // die dann zwar auch nicht geht, aber sagt, woran es liegt.
+      console.error("proxy: getClaims fehlgeschlagen:", err instanceof Error ? err.message : err);
+    }
 
     // Auf einer oeffentlichen Seite zaehlt allein, dass die Cookies jetzt
     // frisch sind — ob jemand angemeldet ist, entscheidet die Seite selbst.

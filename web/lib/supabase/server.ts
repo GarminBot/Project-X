@@ -9,12 +9,16 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { COOKIE_EINSTELLUNGEN, supabaseZugang } from "./cookies";
+import { fetchMitFrist } from "./fetchMitFrist";
 
 export async function supabaseServer() {
   const store = await cookies();
   const { url, key } = supabaseZugang();
 
   return createServerClient(url, key, {
+    // Frist je Auth-Aufruf (fetchMitFrist.ts): getUser/getClaims laufen in
+    // jedem requireExistingUser — ein haengender Endpunkt hielte jede Seite.
+    global: { fetch: fetchMitFrist() },
     cookieOptions: COOKIE_EINSTELLUNGEN,
     cookies: {
       getAll() {

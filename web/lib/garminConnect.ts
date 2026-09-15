@@ -434,7 +434,20 @@ export async function restoreGarminSession(userId: string): Promise<{ sdk: Garmi
       return res;
     },
   });
-  const restored = await sdk.restoreSession();
+  let restored: boolean;
+  try {
+    restored = await sdk.restoreSession();
+  } catch (err) {
+    // Der SDK WIRFT bei kaputten oder fehlenden Tokens (GarminSessionExpiredError,
+    // belegt am 01.08.2026), statt false zu liefern. Fuer jeden Aufrufer ist das
+    // dieselbe Lage wie "nicht wiederhergestellt" — als Klartext an der Zeile
+    // statt als Ausnahme, die je nach Pfad Einheiten stumm auf pending liess.
+    const grund = err instanceof Error ? err.message.slice(0, 120) : String(err);
+    console.warn(`restoreGarminSession(${userId}): ${grund}`);
+    return {
+      error: `Garmin-Sitzung liess sich nicht wiederherstellen (${grund}) — bitte auf /verbindungen neu mit Benutzername/Passwort verbinden.`,
+    };
+  }
   if (!restored) {
     return { error: "Garmin-Sitzung abgelaufen — bitte auf /verbindungen neu mit Benutzername/Passwort verbinden." };
   }

@@ -373,10 +373,14 @@ export async function wechsleEigenesPasswort(userId: string, neuesPasswort: stri
 export async function passwortStimmt(email: string, passwort: string): Promise<boolean> {
   if (!supabaseAktiv()) return false;
   const { createClient } = await import("@supabase/supabase-js");
+  const { fetchMitFrist } = await import("./fetchMitFrist");
   const pruefer = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL as string,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY as string,
-    { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } },
+    {
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+      global: { fetch: fetchMitFrist() },
+    },
   );
   const { error } = await pruefer.auth.signInWithPassword({ email, password: passwort });
   return !error;

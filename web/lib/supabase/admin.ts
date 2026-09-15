@@ -26,6 +26,7 @@
 //     Namen des angemeldeten Athleten und kann deshalb nicht mehr, als dieser
 //     darf.
 import { createClient } from "@supabase/supabase-js";
+import { fetchMitFrist } from "./fetchMitFrist";
 
 export function supabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -34,6 +35,9 @@ export function supabaseAdmin() {
     throw new Error("NEXT_PUBLIC_SUPABASE_URL oder SUPABASE_SECRET_KEY fehlt (siehe web/.env.example).");
   }
   return createClient(url, key, {
+    // Frist je Aufruf, siehe fetchMitFrist.ts — sonst haengt ein Konto-Anlegen
+    // oder -Loeschen bis zum Vercel-Deckel.
+    global: { fetch: fetchMitFrist() },
     auth: {
       // Dieser Client gehoert keinem Athleten und darf deshalb weder eine
       // Sitzung speichern noch Tokens erneuern — sonst koennte er die Sitzung

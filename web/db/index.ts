@@ -56,6 +56,15 @@ const pool =
     // Kommt gar keine Verbindung zustande, lieber schnell mit einem klaren
     // Fehler scheitern, als das Zeitbudget der Function zu verbrauchen.
     connectionTimeoutMillis: 10_000,
+    // Dasselbe fuer eine EINZELNE Abfrage: ohne Frist haelt ein haengender
+    // Pooler oder eine Sperre die Function bis zu Vercels Deckel fest — und
+    // der harte Abbruch dort umgeht jedes catch, protokolliert nichts und
+    // gibt die Reservierung nie frei (die Fehlerklasse aus Session 20).
+    // Clientseitig (query_timeout), nicht statement_timeout: das waere ein
+    // SET auf der Session und landet beim Transaction-Pooler auf irgendeinem
+    // Backend. 30 s ist das Zehnfache der laengsten gemessenen Abfrage
+    // (Verdichtung eines HealthKit-Batches, Export ueber 19 Tabellen).
+    query_timeout: 30_000,
     ...(lokal ? {} : { ssl: { rejectUnauthorized: false } }),
   });
 
