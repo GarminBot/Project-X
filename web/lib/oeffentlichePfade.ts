@@ -69,6 +69,10 @@ export const OEFFENTLICH_EXAKT = [
   "/api/webhooks/coros",
   "/api/webhooks/coros/daily",
   "/api/webhooks/coros/status",
+  // Uptime-Monitoring: ein externer Dienst ruft die Adresse im Minutentakt
+  // ohne Cookie. Sie liest keine Athletendaten — nur einen Datenbank-Ping und
+  // das Alter des letzten Cron-Ticks (lib/health.ts nennt, was NICHT drinsteht).
+  "/api/health",
 ];
 
 /** Dieser Pfad und alles darunter. Jeder Eintrag braucht eine Begruendung. */
