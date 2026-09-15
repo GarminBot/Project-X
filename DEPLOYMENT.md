@@ -1075,6 +1075,63 @@ nicht mehr gebraucht werden; der Laptop braucht Festplattenverschlüsselung (Bit
 Werkzeuge, nie als Argument. Ein Restore von Hand in die Produktion ist derselbe `pg_restore`-Aufruf,
 den die Probe benutzt (siehe Skript), gegen eine **leere** Zieldatenbank — nie über laufende Daten.
 
+## 15. Die Website vor der App (`site/`, eigenes Vercel-Projekt)
+
+Seit dem 15.09.2026 liegt neben der App eine **statisch exportierte** Marketing-Website unter `site/`
+(Plan und Entscheidungen: [AUFTRAG-MARKETING-SEITE.md](AUFTRAG-MARKETING-SEITE.md)). Sie hat keinen
+Server, keine Datenbank, kein Cookie und liest die drei Rechtstexte aus `web/content/` — dieselbe
+Datei, zwei Leser. Bis sie fertig ist, bleibt die App auf `sniixx.com`; die Website läuft unter der
+Übergangsadresse `neu.sniixx.com` und sagt Suchmaschinen „nicht indexieren".
+
+### Vercel-Projekt anlegen (einmalig, 10 Minuten)
+
+1. Vercel → **Add New → Project** → dasselbe GitHub-Repo wie die App importieren.
+2. **Root Directory: `site`**. Framework Next.js wird erkannt.
+3. **Settings → Build & Deployment → „Include source files outside of the Root Directory": AN.**
+   Ohne das findet der Build `../web/content` nicht und bricht ab — mit Absicht laut, statt leere
+   Rechtstexte zu liefern.
+4. Umgebungsvariablen (Production **und** Preview):
+
+   | Variable | Heute | Nach dem Wechsel |
+   |---|---|---|
+   | `NEXT_PUBLIC_APP_URL` | `https://sniixx.com` | `https://app.sniixx.com` |
+   | `NEXT_PUBLIC_SITE_URL` | `https://neu.sniixx.com` | `https://sniixx.com` |
+   | `NEXT_PUBLIC_SITE_INDEXIEREN` | (nicht setzen) | `1` |
+
+   Jeder Knopf ins Konto liest `NEXT_PUBLIC_APP_URL` — es gibt im Code keine zweite Adresse.
+5. **Domains → `neu.sniixx.com`** hinzufügen. Die Zone liegt bei Vercel, der DNS-Eintrag entsteht von selbst.
+6. Deploy. **Danach prüfen:** Startseite antwortet; `/datenschutz`, `/impressum`, `/agb` zeigen
+   dieselben Texte wie die App; `/robots.txt` enthält `Disallow: /`; im Quelltext steht
+   `<meta name="robots" content="noindex, nofollow">`.
+
+Lokal: `cd site && npm install && npm run dev` (Port 3078), `npm test` sind die Wächter (Zusagen
+gegen den Code der App, Preise, Probezeit, Sportarten, Design-Regeln, Links), `npm run build` schreibt `out/`.
+
+### Mail auf `@sniixx.com` (iCloud+, einmalig, Betreiber)
+
+Heute zeigt der MX-Eintrag der Wurzel auf den **Resend-Empfang** (`inbound-smtp.eu-west-1.amazonaws.com`);
+Post an `@sniixx.com` ist nur im Resend-Dashboard unter „Receiving" lesbar. Der Versand der App läuft
+über `send.sniixx.com` und ist davon **nicht** betroffen — er bleibt, wie er ist.
+
+1. iPhone/Mac → Einstellungen → Apple-ID → iCloud → **iCloud Mail → Eigene E-Mail-Domain** → Domain
+   `sniixx.com` eintragen. Apple zeigt die DNS-Werte an; die exakten Werte gelten, die folgende
+   Liste sagt nur, welche Einträge kommen.
+2. In der Vercel-DNS-Zone (Domains → sniixx.com → DNS Records):
+   - den bestehenden **MX auf den Resend-Empfang löschen** (sonst gibt es zwei Empfänger, und Apple
+     lehnt die Einrichtung ab),
+   - **MX** `mx01.mail.icloud.com` und `mx02.mail.icloud.com` (Prioritäten laut Apple),
+   - **TXT** `apple-domain=…` (der Nachweis, dass die Domain dir gehört),
+   - **TXT** SPF `v=spf1 include:icloud.com ~all` — steht auf der Wurzel schon ein SPF-Eintrag,
+     `include:icloud.com` dort **hineinnehmen** statt einen zweiten anzulegen (es darf nur einen geben),
+   - **CNAME** `sig1._domainkey` (DKIM, Wert von Apple).
+3. Zurück bei Apple auf „Fertig", dann die Adressen `coach@sniixx.com` und `hallo@sniixx.com` anlegen.
+4. **Prüfen:** von einem fremden Konto an `hallo@sniixx.com` schreiben — die Mail muss im iCloud-Postfach
+   landen; und der Passwort-Reset der App (Absender `noreply@sniixx.com`) muss weiterhin ankommen.
+
+Was sich damit ändert: Antworten auf Mails der App („Fragen? hallo@sniixx.com") kommen im Postfach an
+statt im Resend-Dashboard. Was sich nicht ändert: Bestätigungs-, Reset- und Einladungsmails gehen
+weiter über Resend raus.
+
 ## Mehrbenutzer-Test
 
 Sobald Schritte 1–4 erledigt sind, ist die App bereit für mehrere Personen:

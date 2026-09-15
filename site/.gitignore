@@ -1,0 +1,4 @@
+# Erzeugt von Next beim Start/Build — wie in web/
+next-env.d.ts
+*.tsbuildinfo
+.vercel

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Sniixx">
+  <!-- Die Kurzform der Wortmarke: die beiden i. Geometrisch gezeichnet, weil
+       ein SVG-Favicon keine Webschrift laden kann. Tinte auf Papier, die i in
+       Tannengruen — dieselben Farben wie die Seite. -->
+  <rect width="64" height="64" rx="10" fill="#121615"/>
+  <rect x="19" y="27" width="9" height="23" rx="1.5" fill="#8bd4ab"/>
+  <rect x="36" y="27" width="9" height="23" rx="1.5" fill="#8bd4ab"/>
+  <rect x="19" y="14" width="9" height="9" rx="1.5" fill="#8bd4ab"/>
+  <rect x="36" y="14" width="9" height="9" rx="1.5" fill="#8bd4ab"/>
+</svg>

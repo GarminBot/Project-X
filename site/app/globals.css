@@ -1,0 +1,82 @@
+@import "tailwindcss";
+
+/*
+  Richtung A, "Fahrplan" (entschieden am 15.09.2026, AUFTRAG-MARKETING-SEITE.md M11).
+
+  Sechs Farben, mehr nicht: Papier, Tinte, ein Grau mit Gruenstich, eine
+  Haarlinie, das Tannengruen der App als einziger Akzent und seine Toenung.
+  Kein Verlauf, kein Schatten, keine zweite Akzentfarbe. Die Website teilt
+  sich mit der App nur das Gruen — damit beide als ein Produkt erkennbar
+  bleiben — und sonst nichts: andere Schrift, anderes Raster, andere Ruhe.
+
+  Der Dunkelmodus folgt dem System. Er ist keine Umkehrung: Tinte und Papier
+  tauschen, das Gruen wird heller, damit es auf dunklem Grund liest.
+*/
+:root {
+  --papier: #ffffff;
+  --tinte: #121615;
+  --grau: #505854;
+  --linie: #dadfdb;
+  --akzent: #1e5c3f;
+  --akzent-text: #ffffff;
+  --toenung: #e7efea;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --papier: #0f1311;
+    --tinte: #edf0ed;
+    --grau: #a9b1ab;
+    --linie: #2c332e;
+    --akzent: #8bd4ab;
+    --akzent-text: #05130c;
+    --toenung: #17251d;
+  }
+}
+
+@theme inline {
+  --color-papier: var(--papier);
+  --color-tinte: var(--tinte);
+  --color-grau: var(--grau);
+  --color-linie: var(--linie);
+  --color-akzent: var(--akzent);
+  --color-akzent-text: var(--akzent-text);
+  --color-toenung: var(--toenung);
+  --font-sans: var(--font-schibsted), "Schibsted Grotesk", system-ui, sans-serif;
+}
+
+html {
+  background: var(--papier);
+  color: var(--tinte);
+  color-scheme: light dark;
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/*
+  Tabellarische Ziffern NUR dort, wo Zahlen untereinander stehen. Global
+  gesetzt macht Schibsted Grotesk auch Komma und Punkt zifferbreit — in der
+  Vorschau standen die Satzzeichen dann mit Luecke im Fliesstext.
+*/
+.ziffern {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Sichtbarer Fokus fuer Tastatur, ohne Rahmen bei Mausklick. */
+:focus-visible {
+  outline: 2px solid var(--akzent);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
