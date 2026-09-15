@@ -114,6 +114,30 @@ export async function leseGesamtkosten(): Promise<number> {
   return Number(r?.s ?? 0);
 }
 
+/**
+ * Konten, deren Monatsverbrauch eine Grenze erreicht hat — fuer den
+ * Betreiber-Alarm im Waechter (app/api/cron/watchdog).
+ *
+ * Bis zum 15.09.2026 griff die Notbremse je Athlet still: der Athlet las
+ * einen Satz, der Betreiber erfuhr es erst auf /admin. Eine Notbremse, die
+ * greift, heisst aber fast immer "ein Skript, ein gestohlenes Cookie oder eine
+ * Schleife im eigenen Code" — genau das will man am selben Tag wissen.
+ *
+ * EINE Abfrage ueber alle Konten (group by), nicht eine je Athlet.
+ */
+export async function leseKontenUeberGrenze(grenzeUsd: number): Promise<{ userId: string; monatUsd: number }[]> {
+  if (!(grenzeUsd > 0)) return [];
+  const rows = await db
+    .select({ userId: apiUsage.userId, s: sql<number>`sum(${apiUsage.costUsd})` })
+    .from(apiUsage)
+    .where(gte(apiUsage.createdAt, monatsStart()))
+    .groupBy(apiUsage.userId)
+    .having(sql`sum(${apiUsage.costUsd}) >= ${grenzeUsd}`);
+  return rows
+    .filter((r): r is { userId: string; s: number } => typeof r.userId === "string" && r.userId.length > 0)
+    .map((r) => ({ userId: r.userId, monatUsd: Number(r.s) }));
+}
+
 export async function leseKostenlage(userId: string): Promise<Kostenlage> {
   const { start, end } = dayRangeZurich(todayIsoZurich());
   const [monat] = await db

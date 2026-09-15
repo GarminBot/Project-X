@@ -30,8 +30,65 @@
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { TAKT_GRENZE_MIN, alterMinuten, lesePuls, merkePuls } from "@/lib/heartbeat";
 import { sendeOpsAlarm, taktAlarmText } from "@/lib/opsAlarm";
-import { getAeltesterHintergrundCheck } from "@/lib/repo";
+import { getAeltesterHintergrundCheck, raeumeScheduledMessages } from "@/lib/repo";
+import { raeumeRateLimits } from "@/lib/rateLimit";
 import { publicAppUrl } from "@/lib/appUrl";
+import { BUDGET_WARNSCHWELLE, GESAMT_BUDGET_USD, NOTBREMSE_USD, budgetAlarmStufe, gesamtlage } from "@/lib/budget";
+import { leseKontenUeberGrenze } from "@/lib/usage";
+
+/**
+ * Die Kostenlage an den Betreiber — im selben Stundenlauf wie der Takt.
+ *
+ * Drei Meldungen, jede hoechstens einmal am Tag (sendeOpsAlarm reserviert
+ * je Art und Tag): 80 % der Gesamtgrenze, die Gesamtgrenze selbst (dann ist
+ * der Coach fuer ALLE aus), und jedes Konto, dessen eigene Notbremse greift
+ * (fast immer ein Skript, ein gestohlenes Cookie oder eine Schleife im
+ * eigenen Code). Bis zum 15.09.2026 stand all das nur auf /admin und im
+ * Vercel-Log — der Betreiber erfuhr vom Stopp, wenn sich jemand beschwerte.
+ *
+ * Bewusst hier und nicht im Modellaufruf selbst: dort laeuft es hundertmal am
+ * Tag und darf keine Zustellung abwarten; hier laeuft es stuendlich, und eine
+ * Stunde Verzug ist bei einer Monatsgrenze nichts.
+ */
+async function meldeKostenlage(): Promise<{ gesamtAnteil: number | null; stufe: string | null; notbremseKonten: number }> {
+  try {
+    const g = await gesamtlage();
+    const stufe = budgetAlarmStufe(g.anteil);
+    const prozent = Math.round(g.anteil * 100);
+    const admin = `${publicAppUrl()}/admin → Kosten und Modellverteilung`;
+    if (stufe === "stopp") {
+      await sendeOpsAlarm(
+        "budget-stopp",
+        `🛑 Modellkosten: die Gesamtgrenze ist erreicht — ${g.ausgegebenUsd.toFixed(2)} von ${GESAMT_BUDGET_USD} $ in diesem Monat.\n\n` +
+          `Der Coach ist damit für ALLE Athleten pausiert (kein Modellaufruf auf keinem Weg), bis der Monat wechselt oder COACH_GESAMT_BUDGET_USD höher gesetzt wird.\n\n` +
+          `Nachsehen: ${admin}`,
+      );
+    } else if (stufe === "warnung") {
+      await sendeOpsAlarm(
+        "budget-warnung",
+        `⚠️ Modellkosten: ${g.ausgegebenUsd.toFixed(2)} von ${GESAMT_BUDGET_USD} $ (${prozent} %) in diesem Monat verbraucht.\n\n` +
+          `Ab ${GESAMT_BUDGET_USD} $ stoppt JEDER Modellaufruf für alle Athleten. Wenn das erwartete Nutzung ist: COACH_GESAMT_BUDGET_USD anheben; wenn nicht: auf /admin nachsehen, welches Konto es treibt.\n\n` +
+          `Nachsehen: ${admin}`,
+      );
+    }
+    const konten = await leseKontenUeberGrenze(NOTBREMSE_USD);
+    if (konten.length > 0) {
+      const liste = konten.map((k) => `• Konto ${k.userId.slice(0, 8)}…: ${k.monatUsd.toFixed(2)} $`).join("\n");
+      await sendeOpsAlarm(
+        "notbremse-athlet",
+        `⚠️ Die Notbremse je Athlet (${NOTBREMSE_USD} $ im Monat) greift bei ${konten.length} Konto${konten.length === 1 ? "" : "s"}:\n${liste}\n\n` +
+          `Das Konto bekommt nur noch eine Antwort am Tag und keine ungefragten Nachrichten. Im Normalbetrieb ist die Grenze unerreichbar — ` +
+          `meist steckt ein Skript, ein gestohlenes Cookie oder eine Schleife im eigenen Code dahinter.\n\n` +
+          `Nachsehen: ${admin}`,
+      );
+    }
+    return { gesamtAnteil: g.anteil, stufe, notbremseKonten: konten.length };
+  } catch (err) {
+    // Diagnose darf den Waechter nie mitreissen.
+    console.error("meldeKostenlage fehlgeschlagen:", err);
+    return { gesamtAnteil: null, stufe: null, notbremseKonten: 0 };
+  }
+}
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -105,11 +162,20 @@ export async function GET(req: Request) {
 
   await merkePuls("watchdog", taktTot && zweiterBeleg ? "alarm" : athletenTot ? "alarm" : "ok");
 
+  const kosten = await meldeKostenlage();
+
+  // Aufraeumen im selben Stundenlauf: rate_limits waechst mit jedem gezaehlten
+  // Aufruf, scheduled_messages mit jeder Erinnerung — beide hatten bis zum
+  // 15.09.2026 keinen Loescher. Beide Funktionen fangen ihre Fehler selbst.
+  const aufgeraeumt = { rateLimits: await raeumeRateLimits(), erinnerungen: await raeumeScheduledMessages() };
+
   // Bewusst vollstaendig: so laesst sich der Waechter selbst von Hand pruefen,
   // indem man /api/cron/watchdog?secret=… im Browser oeffnet.
   return Response.json({
     ok: true,
     verdikt: taktTot && zweiterBeleg ? "alarm" : athletenTot ? "athleten-nicht-bearbeitet" : "ok",
+    kosten: { ...kosten, warnschwelle: BUDGET_WARNSCHWELLE, grenzeUsd: GESAMT_BUDGET_USD, notbremseUsd: NOTBREMSE_USD },
+    aufgeraeumt,
     externLetzterTick: extern?.at.toISOString() ?? null,
     externAlterMin: alterMin,
     aeltesterAthletCheck: aeltester?.toISOString() ?? null,

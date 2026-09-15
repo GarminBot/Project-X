@@ -520,7 +520,7 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
   }
   // Harte Notbremse der Installation (lib/budget.ts): KEIN Weg zum Modell
   // fuehrt an ihr vorbei — auch nicht ueber Bilder, Recherche, PDF oder Plan.
-  await sperreBeiGesamtbudget(label);
+  await sperreBeiGesamtbudget(label, a.userId);
   const fertig = (r: ChatAntwort, grund?: RueckfallGrund): ChatAntwort => {
     spurLoggen({
       label,

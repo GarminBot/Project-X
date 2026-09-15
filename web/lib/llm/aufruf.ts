@@ -331,37 +331,53 @@ async function ueberOpenRouter(a: ModellAufruf): Promise<RohAntwort> {
 async function ueberAnthropic(a: ModellAufruf, model: string): Promise<RohAntwort> {
   const t0 = Date.now();
   const client = new Anthropic();
-  const antwort = await client.messages.create({
-    model,
-    // Geklammert statt roh: dieser Pfad streamt NICHT, hier gilt zusaetzlich
-    // zur Modell-Obergrenze die 21'333er-Decke des SDK.
-    max_tokens: maxTokensFuer(model, a.maxTokens, { streaming: false }),
-    // Bloecke gehen unveraendert durch (sie tragen ihre Breakpoints selbst).
-    // Ein blosser String bekommt nur dann einen, wenn der Aufrufer es verlangt.
-    system:
-      typeof a.system !== "string"
-        ? a.system
-        : a.cache
-          ? [{ type: "text" as const, text: a.system, cache_control: { type: "ephemeral" as const, ttl: "1h" as const } }]
-          : a.system,
-    messages: [{ role: "user", content: a.frage }],
-    ...(a.thinking ? { thinking: a.thinking } : {}),
-    ...(a.schema ? { output_config: { format: { type: "json_schema" as const, schema: a.schema } } } : {}),
-  });
-  const text = (antwort.content ?? [])
-    .filter((b): b is Anthropic.TextBlock => b.type === "text")
-    .map((b) => b.text)
-    .join("")
-    .trim();
-  return {
-    text,
-    model,
-    provider: "anthropic",
-    dauerMs: Date.now() - t0,
-    stopReason: antwort.stop_reason ?? null,
-    rueckfall: false,
-    usage: antwort.usage,
-  };
+  // Eigene Frist wie bei OpenRouter oben (und wie in chatAufruf.ts und
+  // strukturiert.ts — dieser Transport war der einzige ohne): der SDK-Standard
+  // sind zehn Minuten, laenger als jede Function hier lebt. Ein haengender
+  // Aufruf soll als fangbarer Fehler enden (Rueckfall, Protokoll), nicht als
+  // harter Vercel-Abbruch ohne Spur.
+  const abbruch = new AbortController();
+  const timer = setTimeout(() => abbruch.abort(), fristMs(ANTHROPIC_FRIST_MS));
+  try {
+    const antwort = await client.messages.create(
+      {
+        model,
+        // Geklammert statt roh: dieser Pfad streamt NICHT, hier gilt zusaetzlich
+        // zur Modell-Obergrenze die 21'333er-Decke des SDK.
+        max_tokens: maxTokensFuer(model, a.maxTokens, { streaming: false }),
+        // Bloecke gehen unveraendert durch (sie tragen ihre Breakpoints selbst).
+        // Ein blosser String bekommt nur dann einen, wenn der Aufrufer es verlangt.
+        system:
+          typeof a.system !== "string"
+            ? a.system
+            : a.cache
+              ? [{ type: "text" as const, text: a.system, cache_control: { type: "ephemeral" as const, ttl: "1h" as const } }]
+              : a.system,
+        messages: [{ role: "user", content: a.frage }],
+        ...(a.thinking ? { thinking: a.thinking } : {}),
+        ...(a.schema ? { output_config: { format: { type: "json_schema" as const, schema: a.schema } } } : {}),
+      },
+      { signal: abbruch.signal },
+    );
+    const text = (antwort.content ?? [])
+      .filter((b): b is Anthropic.TextBlock => b.type === "text")
+      .map((b) => b.text)
+      .join("")
+      .trim();
+    return {
+      text,
+      model,
+      provider: "anthropic",
+      dauerMs: Date.now() - t0,
+      stopReason: antwort.stop_reason ?? null,
+      rueckfall: false,
+      usage: antwort.usage,
+    };
+  } finally {
+    // Ohne clearTimeout haelt der Timer die Function offen, nachdem die Arbeit
+    // fertig ist — derselbe Fehler wie beim Plan-Aufruf in Session 31.
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -396,7 +412,7 @@ export async function frageModell(a: ModellAufruf): Promise<ModellAntwort> {
   }
   // Harte Notbremse der Installation (lib/budget.ts): KEIN Weg zum Modell
   // fuehrt an ihr vorbei — auch nicht ueber Bilder, Recherche, PDF oder Plan.
-  await sperreBeiGesamtbudget(a.label);
+  await sperreBeiGesamtbudget(a.label, a.userId);
   let r: RohAntwort | null = null;
   let rueckfall = false;
   let grund: RueckfallGrund | undefined;

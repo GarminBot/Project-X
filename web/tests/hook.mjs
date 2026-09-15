@@ -16,7 +16,8 @@ const ERSATZ = {
   "/lib/usage.ts":
     "export async function protokolliereNutzung(){}" +
     "export async function leseKostenlage(){return {monatUsd:0,tagUsd:0,chatHeute:0}}" +
-    "export async function leseGesamtkosten(){return 0}",
+    "export async function leseGesamtkosten(){return 0}" +
+    "export async function leseKontenUeberGrenze(){return []}",
   // garminConnect nutzt TypeScript-Parameter-Properties (DbTokenStorage), die
   // der eingebaute Stripper nicht kann — und zieht ausserdem next/headers,
   // das Garmin-SDK und die Datenbank mit. Die Render-Funktionen in

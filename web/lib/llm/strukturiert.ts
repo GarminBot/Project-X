@@ -200,7 +200,7 @@ export async function strukturierterAufruf(a: StrukturAnfrage): Promise<Struktur
   }
   // Harte Notbremse der Installation (lib/budget.ts): KEIN Weg zum Modell
   // fuehrt an ihr vorbei — auch nicht ueber Bilder, Recherche, PDF oder Plan.
-  await sperreBeiGesamtbudget(a.label);
+  await sperreBeiGesamtbudget(a.label, a.userId);
   if (anbieterVon(a.model) !== "anthropic") return ueberOpenRouterMitRueckfall(a);
   const t0 = Date.now();
   const client = new Anthropic();

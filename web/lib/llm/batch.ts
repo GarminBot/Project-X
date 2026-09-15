@@ -17,6 +17,7 @@
 // 404 in einem Hintergrund-Job, den niemand sieht.
 
 import Anthropic from "@anthropic-ai/sdk";
+import { sperreBeiGesamtbudget } from "../budget";
 
 export type BatchAnfrage = {
   /** Eindeutig innerhalb des Batches — die Ergebnisse kommen unsortiert zurueck. */
@@ -40,6 +41,10 @@ function pruefeAnthropic(model: string): void {
 /** Legt einen Batch an und gibt seine Kennung zurueck. */
 export async function starteBatch(anfragen: BatchAnfrage[]): Promise<string> {
   for (const a of anfragen) pruefeAnthropic(a.params.model);
+  // Derselbe Riegel wie in den drei Transporten (lib/budget.ts): der Batch war
+  // bis zum 15.09.2026 der einzige Weg zum Modell ohne eigene Gesamtbudget-
+  // Pruefung — gedeckt nur durch das darfProaktiv-Gate des Aufrufers.
+  await sperreBeiGesamtbudget("plan");
   const client = new Anthropic();
   const batch = await client.messages.batches.create({
     requests: anfragen.map((a) => ({ custom_id: a.customId, params: a.params })),

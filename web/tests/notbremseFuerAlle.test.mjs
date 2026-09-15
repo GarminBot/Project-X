@@ -125,10 +125,13 @@ test("die dritte Stufe sitzt im Transport: kein Modellaufruf ueber der Gesamtgre
 });
 
 test("Verdrahtung: alle drei Transporte pruefen die Gesamtgrenze direkt nach dem Call-Budget", () => {
+  // Seit dem 15.09.2026 geht die userId mit: dieselbe Stelle prueft zusaetzlich
+  // die Notbremse JE ATHLET (lib/budget.ts, NotbremseErreicht) — der Chat
+  // war bis dahin der einzige Weg, auf dem sie griff.
   for (const [datei, argument] of [
-    ["../lib/llm/aufruf.ts", "a.label"],
-    ["../lib/llm/chatAufruf.ts", "label"],
-    ["../lib/llm/strukturiert.ts", "a.label"],
+    ["../lib/llm/aufruf.ts", "a.label, a.userId"],
+    ["../lib/llm/chatAufruf.ts", "label, a.userId"],
+    ["../lib/llm/strukturiert.ts", "a.label, a.userId"],
   ]) {
     const t = ohneKommentare(datei);
     const budget = t.indexOf("budgetPruefen(");

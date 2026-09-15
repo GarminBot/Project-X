@@ -124,6 +124,28 @@ export async function gesamtbudgetUeberschritten(): Promise<boolean> {
   }
 }
 
+/**
+ * Ab welchem Anteil der Gesamtgrenze der Betreiber gewarnt wird.
+ *
+ * Bis zum 15.09.2026 gab es zwischen "alles normal" und "JEDER Modellaufruf
+ * gestoppt" keine Stufe, die irgendjemand erfuhr — der Stopp selbst stand nur
+ * als console.warn im Vercel-Log. Der Waechter (app/api/cron/watchdog) meldet
+ * jetzt per Telegram: einmal bei 80 % (Zeit, die Grenze zu pruefen oder zu
+ * heben), einmal beim Stopp. Beides einmal am Tag, ueber dieselbe Reservierung
+ * wie die anderen Betriebsmeldungen.
+ */
+export const BUDGET_WARNSCHWELLE = 0.8;
+
+export type BudgetAlarmStufe = "warnung" | "stopp";
+
+/** Rein: welcher Alarm zum Anteil gehoert — null, wenn keiner. */
+export function budgetAlarmStufe(anteil: number): BudgetAlarmStufe | null {
+  if (!Number.isFinite(anteil)) return null;
+  if (anteil >= 1) return "stopp";
+  if (anteil >= BUDGET_WARNSCHWELLE) return "warnung";
+  return null;
+}
+
 /** Nur fuer die Anzeige auf /admin — ohne Zwischenspeicher, immer frisch. */
 export async function gesamtlage(): Promise<{ ausgegebenUsd: number; grenzeUsd: number; anteil: number }> {
   const ausgegebenUsd = await leseGesamtkosten();
@@ -153,9 +175,69 @@ export class GesamtbudgetErreicht extends Error {
  * Transkription, Plan, PDF), damit kein Weg an der Grenze vorbeifuehrt. Ein
  * Guard-Test haelt fest, dass es keinen vierten Weg zum Modell gibt.
  */
-export async function sperreBeiGesamtbudget(label: string): Promise<void> {
+export async function sperreBeiGesamtbudget(label: string, userId?: string | null): Promise<void> {
   if (istGeschuetzt(label)) return;
   if (await gesamtbudgetUeberschritten()) throw new GesamtbudgetErreicht(label);
+  if (userId && !NUR_UEBER_GATE.has(label) && (await notbremseGreift(userId))) {
+    throw new NotbremseErreicht(label, userId);
+  }
+}
+
+// ── DIE NOTBREMSE JE ATHLET IM TRANSPORT (15.09.2026) ─────────────────────
+//
+// Bis dahin sass sie nur in darfChatten und darfProaktiv. Jeder Modellweg, der
+// keines der beiden Gates passiert — Essensfoto, Transkription, PDF-Auswertung,
+// Naehrwert-Ableitung, Uhr-Struktur, Einrichtungs-Freitext — lief an ihr
+// vorbei: gedeckelt nur durch die Frequenzdrossel, die rechnerisch 2'880
+// Essensfotos am Tag zulaesst, und den Gesamtdeckel, der dann ALLE trifft.
+//
+// Ausgenommen bleibt "chat": dort entscheidet darfChatten, und das laesst bei
+// erschoepftem Konto bewusst EINE Antwort am Tag zu — ein Stopp hier wuerde
+// sie mitten in der Werkzeug-Runde abwuergen (der zweite Aufruf derselben
+// Nachricht zaehlt schon als "heute geantwortet"). Der Alarm ist ueber
+// istGeschuetzt ohnehin draussen.
+const NUR_UEBER_GATE = new Set(["chat"]);
+
+export class NotbremseErreicht extends Error {
+  readonly label: string;
+  readonly userId: string;
+  constructor(label: string, userId: string) {
+    // Der Text ist fuer den Athleten: die Aufrufer zeigen err.message an.
+    super(NOTBREMSE_TEXT);
+    this.name = "NotbremseErreicht";
+    this.label = label;
+    this.userId = userId;
+  }
+}
+
+// Kurzer Zwischenspeicher je Athlet, aus demselben Grund wie gesamtStand:
+// die Kostenlage ist zwei Abfragen, und sie aendert sich in einer Minute
+// nicht nennenswert. Zustand ausserhalb der Datenbank, begruendet: je
+// Invocation neu, nur eine Verzoegerung von hoechstens einer Minute.
+const athletenStand = new Map<string, { erschoepft: boolean; bis: number }>();
+// Test-Naht, kein Laufzeitzustand: ausserhalb von Tests zeigt sie immer auf
+// leseKostenlage (Datenbank) und wird nur ueber setzeKostenlageQuelle ersetzt,
+// damit die Notbremse ohne Datenbank pruefbar ist — je Invocation frisch.
+let kostenlageQuelle: (userId: string) => Promise<Kostenlage> = leseKostenlage;
+
+/** Nur fuer Tests: die Kostenlage-Quelle ersetzen (null = Datenbank) und den Speicher leeren. */
+export function setzeKostenlageQuelle(fn: ((userId: string) => Promise<Kostenlage>) | null): void {
+  kostenlageQuelle = fn ?? leseKostenlage;
+  athletenStand.clear();
+}
+
+async function notbremseGreift(userId: string): Promise<boolean> {
+  try {
+    const s = athletenStand.get(userId);
+    if (s && Date.now() < s.bis) return s.erschoepft;
+    const lage = bewerte(await kostenlageQuelle(userId));
+    athletenStand.set(userId, { erschoepft: lage.erschoepft, bis: Date.now() + GESAMT_CACHE_MS });
+    return lage.erschoepft;
+  } catch (err) {
+    // Wie beim Gesamtbudget: im Zweifel nicht sperren.
+    console.error("notbremseGreift fehlgeschlagen:", err);
+    return false;
+  }
 }
 
 /**
