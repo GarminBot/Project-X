@@ -14,6 +14,11 @@
 // Moment kaputt sein kann. Inline-Stile sind hier kein Schludrian, sondern der
 // Punkt. Deshalb steht auch `lang="de"` hier nochmal: es kam sonst aus dem
 // Layout, das gerade nicht laeuft.
+// Die eine Ausnahme von "ohne Abhaengigkeit": useEffect ist React selbst, das
+// die Komponente ohnehin traegt. Der Sentry-Aufruf darin ist dynamisch und
+// gefangen — schlaegt er fehl, sieht der Athlet die Seite trotzdem.
+import { useEffect } from "react";
+
 export default function GlobalError({
   error,
   unstable_retry,
@@ -21,6 +26,15 @@ export default function GlobalError({
   error: Error & { digest?: string };
   unstable_retry: () => void;
 }) {
+  useEffect(() => {
+    console.error("Fehler im Wurzel-Layout:", error);
+    if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
+      void import("@sentry/nextjs")
+        .then((Sentry) => Sentry.captureException(error))
+        .catch(() => {});
+    }
+  }, [error]);
+
   return (
     <html lang="de">
       <body

@@ -44,6 +44,21 @@ export function bereinigeWerte(wert: unknown, tiefe = 0): unknown {
   return wert;
 }
 
+/** Hoechstens so lang darf ein Fehlertext werden — dahinter steht bei pg das SQL. */
+export const MAX_FEHLERTEXT = 400;
+
+/**
+ * Ein Fehlertext ohne Datenfracht: Parameterlisten von Drizzle/pg fallen
+ * ("params: …"), eingebettete Werte-Listen nach "values (" ebenso, und was
+ * uebrig bleibt, wird gekappt. Ein kurzer, gewoehnlicher Text ("Planerstellung
+ * fehlgeschlagen") bleibt byte-identisch.
+ */
+export function bereinigeText(text: string): string {
+  let t = text.replace(/\bparams:\s*[\s\S]*$/i, "params: [entfernt]").replace(/values\s*\([\s\S]*$/i, "values ([entfernt]");
+  if (t.length > MAX_FEHLERTEXT) t = t.slice(0, MAX_FEHLERTEXT) + "…";
+  return t;
+}
+
 /**
  * Das Ereignis, wie es den Server verlassen darf.
  *
@@ -82,6 +97,26 @@ export function bereinigeEreignis<T extends object>(ereignis: T): T {
   // Freie Felder: sensible Schluessel raus, Rest bleibt.
   for (const feld of ["extra", "contexts", "tags"]) {
     if (e[feld] && typeof e[feld] === "object") e[feld] = bereinigeWerte(e[feld]);
+  }
+
+  // ── DER FEHLERTEXT SELBST (15.09.2026) ──────────────────────────────────
+  //
+  // Bis dahin ging `message` und `exception.values[].value` unveraendert
+  // raus. Fuer eine Planerstellung, die scheitert, ist das richtig — fuer
+  // einen Drizzle-/pg-Fehler nicht: der traegt das SQL samt PARAMETERN
+  // ("Failed query: insert into health_metrics … params: 7.4,48,62"), also
+  // genau die Gesundheitswerte, die der Rest dieser Datei entfernt. Der
+  // Fehlertext bleibt, die Parameterliste faellt, und alles wird gekappt.
+  if (typeof e.message === "string") e.message = bereinigeText(e.message);
+  if (e.exception && typeof e.exception === "object") {
+    const ex = { ...(e.exception as Beliebig) };
+    if (Array.isArray(ex.values)) {
+      ex.values = (ex.values as Beliebig[]).map((v) => ({
+        ...v,
+        ...(typeof v.value === "string" ? { value: bereinigeText(v.value) } : {}),
+      }));
+    }
+    e.exception = ex;
   }
 
   // Breadcrumbs (z.B. Konsole, fetch): Daten-Anhaenge sind die haeufigste

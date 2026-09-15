@@ -346,6 +346,13 @@ export const VARIABLEN = [
     "Schaltet Fehlerberichte an Sentry ein (nur Server, gefiltert — lib/sentryFilter.ts). Ohne sie ist der Dienst aus, nichts wird gesammelt.",
     beginntMit("https://"),
   ),
+  eintrag(
+    "NEXT_PUBLIC_SENTRY_DSN",
+    "Feinjustierung",
+    "feinjustierung",
+    "Dasselbe für den Browser (instrumentation-client.ts, derselbe Filter): Fehler in Chat, Formularen und Fehlerseiten. Ohne sie ist der Client-Teil aus; SENTRY_DSN deckt nur den Server.",
+    beginntMit("https://"),
+  ),
 ] as const;
 
 /** Zusaetzliche Pruefungen, die mehr als eine Variable betreffen. */

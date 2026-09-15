@@ -36,6 +36,14 @@ export default function ErrorPage({
     // Landet in Vercels Function-Log bzw. der Browser-Konsole — die einzige
     // Spur, die es von einem Fehler im Client-Teil sonst gaebe.
     console.error("Unbehandelter Fehler in der Oberflaeche:", error);
+    // Und an Sentry, sobald der Browser-Teil eingeschaltet ist
+    // (instrumentation-client.ts). Dynamisch geladen: ohne die Variable ist
+    // der Zweig toter Code, und das SDK landet nicht im Bundle jeder Seite.
+    if (process.env.NEXT_PUBLIC_SENTRY_DSN) {
+      void import("@sentry/nextjs")
+        .then((Sentry) => Sentry.captureException(error))
+        .catch(() => {});
+    }
   }, [error]);
 
   return (

@@ -161,7 +161,14 @@ test("die Liste kennt jede Variable, die der Anwendungscode liest", async () => 
     }
   };
   for (const o of ["app", "lib", "components", "db"]) gehe(path.join(wurzel, o));
-  for (const einzel of ["proxy.ts", "drizzle.config.ts", "instrumentation.ts", "sentry.server.config.ts", "sentry.edge.config.ts"]) {
+  for (const einzel of [
+    "proxy.ts",
+    "drizzle.config.ts",
+    "instrumentation.ts",
+    "instrumentation-client.ts",
+    "sentry.server.config.ts",
+    "sentry.edge.config.ts",
+  ]) {
     try {
       statSync(path.join(wurzel, einzel));
       dateien.push(path.join(wurzel, einzel));
