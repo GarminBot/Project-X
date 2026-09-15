@@ -13,7 +13,6 @@ import {
   connectMyWhooshAction,
   connectZwiftAction,
   disconnectProviderAction,
-  generateLinkCode,
   syncGarminAction,
   syncMyWhooshAction,
   syncOuraAction,
@@ -49,7 +48,6 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 import { aufzaehlung, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext";
 import { verbindungsLage } from "@/lib/verbindungsLage";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
-import { kanalVerbindbar } from "@/lib/messengerKanaele";
 import { syncAppLage, syncAppStand, zeitspanne } from "@/lib/syncAppStand";
 
 // Welcher Quellenname zu welcher Verbindung gehört — UMGEDREHT aus
@@ -114,7 +112,10 @@ type Provider = {
   id: ConnectionProvider;
   name: string;
   description: string;
-  kind: "oauth" | "garmin-credentials" | "indoor-credentials" | "link-code" | "apple-health" | "api-key";
+  // "link-code" (Telegram, WhatsApp) gibt es hier seit dem 15.09.2026 nicht
+  // mehr: die Messenger liefern keine Daten, sie sind der Kanal des Coachs —
+  // und stehen deshalb im Coach-Chat (components/coach/CoachEinstellungen.tsx).
+  kind: "oauth" | "garmin-credentials" | "indoor-credentials" | "apple-health" | "api-key";
   envReady: boolean;
   authorizeHref?: string;
   setupNote: string;
@@ -254,32 +255,6 @@ const PROVIDERS: Provider[] = [
     setupNote:
       "App registrieren auf entra.microsoft.com (Azure) → Redirect-URI <APP_URL>/api/connections/microsoft-calendar/callback, Kontotyp „Beliebiges Organisations- UND persönliches Konto\“, Berechtigung Calendars.Read (delegiert) → MICROSOFT_CLIENT_ID/SECRET in .env.local. Bei einem Firmenkonto kann die IT-Abteilung eine Freigabe verlangen — dann erscheint beim Verbinden ein Hinweis statt des Zustimmungsbildschirms.",
   },
-  {
-    id: "telegram",
-    name: "Telegram",
-    description: "Mit deinem Coach per Telegram schreiben",
-    kind: "link-code",
-    envReady: Boolean(process.env.TELEGRAM_BOT_TOKEN),
-    setupNote: "Bot via @BotFather anlegen → TELEGRAM_BOT_TOKEN (+ TELEGRAM_BOT_USERNAME für den Ein-Klick-Link) in .env.local",
-  },
-  // WHATSAPP IST VORERST NICHT VERBINDBAR — bewusst, aus Kostengründen.
-  //
-  // Der Eintrag bleibt hier stehen, damit ein BESTEHENDER Zugang weiterhin
-  // sichtbar ist und getrennt werden kann (siehe sichtbareProvider unten): ihn
-  // ganz zu entfernen hiesse, eine verknüpfte Nummer wäre nicht mehr lösbar.
-  // Der gesamte Code dahinter (Webhook, Versand, lib/deliver.ts) bleibt
-  // unangetastet — wieder anschaltbar ist das mit einer Zeile.
-  {
-    id: "whatsapp",
-    name: "WhatsApp",
-    description: "Mit deinem Coach per WhatsApp schreiben",
-    kind: "link-code",
-    // Fest auf false, nicht aus der Umgebung: auch mit gesetzten Zugangsdaten
-    // soll sich niemand neu verbinden können.
-    envReady: false,
-    setupNote:
-      "Vorerst abgeschaltet (Meta stellt WhatsApp-Konversationen pro Stück in Rechnung). Der Code bleibt vollständig erhalten — zum Wiederanschalten WHATSAPP_VERBINDEN_AUS in lib/messengerKanaele.ts auf false setzen und envReady hier auf die WHATSAPP_*-Variablen zurückstellen.",
-  },
 ];
 
 // Weitere Anbieter aus athletedata.health's Stack, ehrlich als "geplant"
@@ -405,10 +380,10 @@ function Chevron() {
 export default async function VerbindungenPage({
   searchParams,
 }: {
-  searchParams: Promise<{ linked?: string; code?: string; error?: string; connected?: string; garminMfa?: string; zurueck?: string; fokus?: string }>;
+  searchParams: Promise<{ error?: string; connected?: string; garminMfa?: string; zurueck?: string; fokus?: string }>;
 }) {
   const user = await requireExistingUser();
-  const { linked, code, error, connected, zurueck, fokus } = await searchParams;
+  const { error, connected, zurueck, fokus } = await searchParams;
   // Aus dem Chat oder der Einrichtung hierher gesprungen? Dann fuehrt ein
   // sichtbarer Weg zurueck, und die betroffene Zeile steht offen.
   const rueckweg = istErlaubterRueckweg(zurueck) ? zurueck : null;
@@ -451,9 +426,6 @@ export default async function VerbindungenPage({
     (SYNCABLE_PROVIDERS as readonly string[]).includes(c.provider),
   );
 
-  const botUsername = linked === "telegram" ? process.env.TELEGRAM_BOT_USERNAME : undefined;
-  const whatsappNumber = linked === "whatsapp" ? process.env.WHATSAPP_DISPLAY_NUMBER : undefined;
-
   // BETREIBER-HINWEISE NUR FÜR DEN ADMIN: was Umgebungsvariablen und
   // Entwicklerportale nennt, kann ein Athlet nicht ändern und liest nur
   // Rauschen. Was der ATHLET wissen muss (Garmin-Passwort, ein gescheiterter
@@ -461,15 +433,11 @@ export default async function VerbindungenPage({
   const istAdmin = profile.role === "admin";
   const taktStale = taktAbgerissen(profile.lastBackgroundCheckAt);
 
-  // Ein abgeschalteter Messenger verschwindet für alle, die ihn nicht bereits
-  // verbunden haben — wer verbunden ist, behält die Zeile samt "Trennen".
-  // Derselbe Schalter wie in der Chat-Karte und in generateLinkCode.
-  const sichtbareProvider = PROVIDERS.filter(
-    (p) =>
-      (p.id !== "telegram" && p.id !== "whatsapp") ||
-      kanalVerbindbar(p.id) ||
-      byProvider.has(p.id),
-  );
+  // Telegram und WhatsApp stehen seit dem 15.09.2026 nicht mehr hier, sondern
+  // im Coach-Chat — samt Trennen-Knopf fuer einen bestehenden Zugang
+  // (components/coach/CoachEinstellungen.tsx). Diese Seite kennt nur noch
+  // Quellen, die Daten liefern.
+  const sichtbareProvider = PROVIDERS;
 
   // ── KLARTEXT, ZWEITE FASSUNG (08.09.2026) ───────────────────────────────
   //
@@ -484,8 +452,6 @@ export default async function VerbindungenPage({
   // Zeilen statt Karten heisst auf dem Handy: Text und Aktion stehen in
   // einer flex-wrap-Zeile, die Aktion bricht unter den Text, sobald es eng
   // wird. Keine Klasse ohne Breakpoint erzwingt hier ein Nebeneinander.
-  const MESSENGER = new Set<ConnectionProvider>(["telegram", "whatsapp"]);
-
   // OBEN STEHT NUR, WAS WIRKLICH VERBUNDEN IST (11.09.2026).
   //
   // Vorher entschied das allein die Existenz einer Zeile. Bei Apple Health
@@ -500,8 +466,8 @@ export default async function VerbindungenPage({
   const verbundene = sichtbareProvider.filter(istAktiv);
   const offene = sichtbareProvider.filter((p) => !istAktiv(p) && p.envReady);
   const gesperrte = sichtbareProvider.filter((p) => !istAktiv(p) && !p.envReady);
-  const geraete = verbundene.filter((p) => !MESSENGER.has(p.id));
-  const kanaele = verbundene.filter((p) => MESSENGER.has(p.id));
+  // Ohne Messenger auf dieser Seite ist jede verbundene Zeile ein Geraet.
+  const geraete = verbundene;
 
   // Das Urteil rechnet lib/verbindungenKlartext.ts — ohne Datenbank pruefbar.
   const kopf = verbindungenSchlagzeile(
@@ -516,11 +482,11 @@ export default async function VerbindungenPage({
         lieferung: lief && roh ? { wann: lief.wann, still: lief.still, tage: lief.tage, at: roh.at } : null,
       };
     }),
-    kanaele.map((p) => p.name),
+    // Messenger gehoeren nicht mehr auf diese Seite (Coach-Chat) — die
+    // Schlagzeile kennt hier nur noch Datenquellen.
+    [],
   );
-  const eyebrow = `${verbundene.length} ${verbundene.length === 1 ? "Verbindung" : "Verbindungen"} · ${
-    kanaele.length > 0 ? `Coach per ${aufzaehlung(kanaele.map((p) => p.name))}` : "noch kein Messenger"
-  }`;
+  const eyebrow = `${verbundene.length} ${verbundene.length === 1 ? "Verbindung" : "Verbindungen"}`;
 
   const knopfPrimaer =
     "inline-flex items-center rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
@@ -557,7 +523,6 @@ export default async function VerbindungenPage({
     const spur = syncSpur(meta);
     const lief = lieferung(meta);
     const sync = SYNC_ACTION[p.id];
-    const istKanal = MESSENGER.has(p.id);
     const istApple = p.kind === "apple-health";
     const appStand = istApple ? syncAppStand(meta) : null;
     const abrufFehler = Boolean(spur?.teile.some((t) => t.fehler));
@@ -570,8 +535,6 @@ export default async function VerbindungenPage({
     if (istApple) {
       const lage = syncAppLage(appStand);
       stand = { ton: lage.ton === "leer" ? undefined : lage.ton, text: lage.kurz };
-    } else if (istKanal) {
-      stand = { ton: "gut", text: "der Coach erreicht dich hier" };
     } else if (p.id === "intervals") {
       // Ein SCHREIB-Ziel: hier kommen keine Daten an, hier gehen welche raus.
       // „Noch nie Daten geliefert" waere fuer Intervals schlicht falsch.
@@ -612,7 +575,7 @@ export default async function VerbindungenPage({
           <div className="mt-3 space-y-3 pl-6">
             <p className="text-[13px] leading-snug text-muted">{p.description}</p>
 
-            {!istKanal && !istApple && (pause || lief?.still || spur) && (
+            {!istApple && (pause || lief?.still || spur) && (
               <div className="space-y-0.5 text-[12px]">
                 {pause && (
                   <p className={tonKlasse("warn")}>
@@ -759,12 +722,6 @@ export default async function VerbindungenPage({
             ↗
           </span>
         </a>
-      ) : p.kind === "link-code" ? (
-        <form action={generateLinkCode.bind(null, p.id as "telegram" | "whatsapp", "/verbindungen")}>
-          <SubmitButton pendingText="Erzeuge Code…" className={knopfPrimaer}>
-            Code erzeugen
-          </SubmitButton>
-        </form>
       ) : null;
 
     return (
@@ -972,67 +929,6 @@ export default async function VerbindungenPage({
               Sync-Funktion. Der alte Text ("erster Sync ist gelaufen") liess
               den Athleten die leere Anzeige fuer einen Defekt halten. */}
           <Hinweis>Garmin verbunden — die ersten Daten kommen mit dem nächsten Abruf, spätestens in ein paar Minuten.</Hinweis>
-        </div>
-      )}
-
-      {/* ── MESSENGER VERKNUEPFEN (nur direkt nach "Verbinden") ───────────── */}
-      {linked && code && (
-        <div className="rise rise-2">
-          <Abschnitt
-            id="verknuepfen"
-            titel={linked === "telegram" ? "Telegram verknüpfen" : "WhatsApp verknüpfen"}
-            meta="Der Code ist 15 Minuten gültig"
-          >
-            {linked === "telegram" ? (
-              botUsername ? (
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                  <a
-                    href={`https://t.me/${botUsername}?start=${code}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ backgroundColor: "#26A5E4" }}
-                    className="inline-flex items-center rounded-full px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
-                  >
-                    In Telegram öffnen →
-                  </a>
-                  <p className="text-[13px] text-muted">Dann im Chat auf „Start“ tippen — fertig.</p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <p className="text-[13px] text-muted">Öffne den Bot in Telegram und schick ihm:</p>
-                  <code className="inline-block rounded-[6px] border border-hairline px-2.5 py-1.5 font-mono text-[13px] text-ink">/link {code}</code>
-                  {istAdmin && (
-                    <p className="text-[12px] text-amber-600 dark:text-amber-400">
-                      Betreiber: mit TELEGRAM_BOT_USERNAME erscheint hier ein Ein-Klick-Link statt des Codes.
-                    </p>
-                  )}
-                </div>
-              )
-            ) : whatsappNumber ? (
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-                <a
-                  href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`LINK ${code}`)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ backgroundColor: "#25D366" }}
-                  className="inline-flex items-center rounded-full px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
-                >
-                  In WhatsApp öffnen →
-                </a>
-                <p className="text-[13px] text-muted">Nur noch Senden tippen — fertig.</p>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <p className="text-[13px] text-muted">Schick deiner Sniixx-WhatsApp-Nummer:</p>
-                <code className="inline-block rounded-[6px] border border-hairline px-2.5 py-1.5 font-mono text-[13px] text-ink">LINK {code}</code>
-                {istAdmin && (
-                  <p className="text-[12px] text-amber-600 dark:text-amber-400">
-                    Betreiber: mit WHATSAPP_DISPLAY_NUMBER erscheint hier ein Ein-Klick-Link.
-                  </p>
-                )}
-              </div>
-            )}
-          </Abschnitt>
         </div>
       )}
 

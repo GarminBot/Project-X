@@ -18,7 +18,7 @@
 // und vom Coach über update_athlete_settings gesetzt, wenn der Athlet die
 // Zahl nennt.
 
-import { askCoach, tryLinkCode } from "./chatbot";
+import { askCoach, coachNameFuer, linkCodeEinloesen } from "./chatbot";
 import { CHAT_REGEL, DOKUMENT_REGEL, pruefeUndZaehle, sperrText } from "./rateLimit";
 import { dispatchProactiveCheck } from "./proactive";
 import { publicAppUrl } from "./appUrl";
@@ -226,12 +226,19 @@ export type TgUpdate = {
 };
 
 async function linkAndReply(chatId: number, code: string) {
-  const ok = await tryLinkCode("telegram", code, String(chatId), { chatId });
+  const userId = await linkCodeEinloesen("telegram", code, String(chatId), { chatId });
+  if (!userId) {
+    await sendMessage(chatId, "Dieser Code ist ungültig oder abgelaufen. Hol dir im Coach-Chat unter „Telegram“ einen neuen.");
+    return;
+  }
+  // Der Bot heisst fuer alle "Sniixx" — der Coach dahinter stellt sich mit
+  // SEINEM Namen vor (Kai, Ruben, Mila), damit der Athlet weiss, wer schreibt.
+  // Faellt der Abruf aus, bleibt die Verknuepfung trotzdem stehen; dann ohne
+  // Namen, nie ohne Bestaetigung.
+  const name = await coachNameFuer(userId).catch(() => "");
   await sendMessage(
     chatId,
-    ok
-      ? "Verbunden! Schreib mir einfach — ich kenne jetzt dein Training, deinen Plan und deine Daten."
-      : "Dieser Code ist ungültig oder abgelaufen. Generiere einen neuen im Dashboard unter Verbindungen.",
+    `${name ? `Hey, ich bin ${name} — dein Coach. ` : "Verbunden! "}Ab jetzt schreibe ich dir hier: morgens, nach dem Training, und wenn etwas auffällt. Du kannst mir jederzeit schreiben, Fotos oder Sprachnachrichten schicken — ich kenne dein Training, deinen Plan und deine Daten.`,
   );
 }
 
@@ -475,7 +482,7 @@ export async function handleTelegramUpdate(update: TgUpdate) {
     }
     await sendMessage(
       chatId,
-      `Hey ${msg.chat.first_name ?? "du"}! Ich bin Sniixx, dein Trainingsbegleiter.\n\nUm mich mit deinem Account zu verknüpfen: öffne im Dashboard "Verbindungen" → Telegram → "Verbinden" und tippe auf den Link, der dort erscheint.`,
+      `Hey ${msg.chat.first_name ?? "du"}! Hier schreibt dir dein Sniixx-Coach.\n\nUm mich mit deinem Konto zu verknüpfen: öffne in der App den Coach-Chat → „Telegram verknüpfen“ und tippe auf den Link, der dort erscheint.`,
     );
     return;
   }
@@ -508,7 +515,7 @@ export async function handleTelegramUpdate(update: TgUpdate) {
     if (text || (msg.photo && msg.photo.length > 0) || msg.document || msg.voice || msg.audio) {
       await sendMessage(
         chatId,
-        "Dieser Chat ist noch nicht mit einem Konto verknüpft. Öffne dein Dashboard → Verbindungen → Telegram, um einen Code zu bekommen, und schick mir dann /link DEINCODE.",
+        "Dieser Chat ist noch nicht mit einem Konto verknüpft. Öffne in der App den Coach-Chat → „Telegram verknüpfen“, dann erscheint dort ein Link — oder schick mir /link DEINCODE.",
       );
     }
     return;

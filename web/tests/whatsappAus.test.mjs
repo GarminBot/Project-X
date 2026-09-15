@@ -38,12 +38,19 @@ test("alle drei Wege haengen am selben Schalter", async (t) => {
     assert.ok(pruefung < insert, "die Pruefung steht NACH dem Anlegen des Codes");
   });
 
-  await t.test("die Seite /verbindungen nutzt den geteilten Schalter", () => {
-    const src = lies("app/verbindungen/page.tsx");
+  await t.test("das Messenger-Panel im Coach-Chat nutzt den geteilten Schalter", () => {
+    // Seit dem 15.09.2026 liegen Telegram und WhatsApp im Coach-Chat, nicht
+    // mehr auf /verbindungen. Die Zusage ist dieselbe: EIN Schalter, den auch
+    // die Server Action liest.
+    const src = lies("components/coach/CoachEinstellungen.tsx");
     assert.match(src, /from "@\/lib\/messengerKanaele"/);
     assert.match(src, /kanalVerbindbar/);
     // Kein zweiter, eigener Schalter daneben — sonst laufen sie auseinander.
     assert.doesNotMatch(src, /const WHATSAPP_ABGESCHALTET/);
+    // Und /verbindungen kennt keine Messenger mehr — sonst gaebe es zwei Orte.
+    const verbindungen = lies("app/verbindungen/page.tsx");
+    assert.doesNotMatch(verbindungen, /generateLinkCode/);
+    assert.doesNotMatch(verbindungen, /id: "telegram"/);
   });
 
   await t.test("die Verbindungs-Karte im Chat ebenfalls", () => {
@@ -70,12 +77,14 @@ test("ein BESTEHENDER Zugang bleibt vollstaendig funktionsfaehig", async (t) => 
     assert.match(lies("app/api/whatsapp/webhook/route.ts"), /handleWhatsAppUpdate/);
   });
 
-  await t.test("und die Karte bleibt sichtbar, solange etwas verbunden ist", () => {
+  await t.test("und die Zeile bleibt sichtbar, solange etwas verbunden ist", () => {
     // Ohne diese Bedingung waere eine verknuepfte Nummer nicht mehr loesbar:
-    // die Karte traegt den einzigen "Trennen"-Knopf.
-    const src = lies("app/verbindungen/page.tsx");
-    const filter = src.slice(src.indexOf("const sichtbareProvider"), src.indexOf("const sichtbareProvider") + 400);
-    assert.match(filter, /byProvider\.has\(p\.id\)/);
+    // die Zeile traegt den einzigen "Trennen"-Knopf. Seit dem 15.09.2026 im
+    // Coach-Chat — der Trennen-Knopf muss dort haengen, nicht mehr auf
+    // /verbindungen.
+    const panel = lies("components/coach/CoachEinstellungen.tsx");
+    assert.match(panel, /whatsapp\.seit != null \|\| kanalVerbindbar\("whatsapp"\)/);
+    assert.match(panel, /disconnectProviderAction\.bind\(null, "whatsapp"\)/);
     const chat = lies("components/ChatVerbindungen.tsx");
     assert.match(chat, /kanalVerbindbar\(p\.id\) \|\| st\(p\.id\)\.verbunden/);
   });

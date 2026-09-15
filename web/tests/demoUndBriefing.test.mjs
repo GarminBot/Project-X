@@ -71,7 +71,10 @@ test("Demo-Modus", async (t) => {
 });
 
 test("Morgen-Briefing laesst sich auch ohne Messenger einstellen", async (t) => {
-  const s = datei("../app/profil/page.tsx");
+  // Seit dem 15.09.2026 steht der Schalter im Coach-Chat, nicht mehr auf
+  // /profil — die Zusage (kein Feld an einen Messenger gekoppelt, ehrlicher
+  // Hinweis) gilt dort unveraendert.
+  const s = datei("../components/coach/CoachEinstellungen.tsx");
 
   await t.test("kein Feld ist mehr an hasMessenger gekoppelt", () => {
     assert.ok(!/disabled=\{!hasMessenger\}/.test(s), "ein Feld ist wieder deaktiviert");

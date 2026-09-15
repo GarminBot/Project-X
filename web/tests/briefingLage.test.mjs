@@ -116,21 +116,26 @@ test("das Datum wird in der Zone des Athleten verglichen", async (t) => {
 
 test("beide Seiten rufen dieselbe Funktion", async (t) => {
   const admin = readFileSync(new URL("../app/admin/page.tsx", import.meta.url), "utf8");
-  const profil = readFileSync(new URL("../app/profil/page.tsx", import.meta.url), "utf8");
+  // Seit dem 15.09.2026 zeigt der Coach-Chat den Zustand, nicht mehr /profil.
+  const coach = readFileSync(new URL("../app/coach/page.tsx", import.meta.url), "utf8");
 
   await t.test("/admin hat keine eigene Kopie mehr", () => {
     assert.equal(/function briefingLage\(/.test(admin), false, "eigene Definition auf /admin");
     assert.match(admin, /from "@\/lib\/briefingLage"/);
   });
 
-  await t.test("/profil zeigt den Zustand ueberhaupt", () => {
-    assert.match(profil, /from "@\/lib\/briefingLage"/);
-    assert.match(profil, /briefingLage\(/);
+  await t.test("der Coach-Chat zeigt den Zustand ueberhaupt", () => {
+    assert.match(coach, /from "@\/lib\/briefingLage"/);
+    assert.match(coach, /briefingLage\(/);
   });
 
-  await t.test("und /profil vergleicht mit dem Ortsdatum, nicht dem Serverdatum", () => {
-    const i = profil.indexOf("briefingLage(");
-    assert.match(profil.slice(i, i + 500), /todayIsoIn\(profile\.timezone\)/);
+  await t.test("und vergleicht mit dem Ortsdatum, nicht dem Serverdatum", () => {
+    // heuteIso ist todayIsoIn(zone) — dieselbe Zone, die der Chat fuer die
+    // Tages-Trenner nimmt. Ein UTC-Vergleich waere zwischen Mitternacht und
+    // 02 Uhr Sommerzeit einen Tag daneben.
+    assert.match(coach, /const heuteIso = todayIsoIn\(zone\)/);
+    const i = coach.indexOf("briefingLage(");
+    assert.match(coach.slice(i, i + 400), /heuteIso/);
   });
 });
 

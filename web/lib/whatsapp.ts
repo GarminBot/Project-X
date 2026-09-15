@@ -6,7 +6,7 @@
 // dann im Meta-Dashboard als Webhook-URL <APP_URL>/api/whatsapp/webhook mit
 // demselben Verify-Token registrieren.
 
-import { askCoach, tryLinkCode } from "./chatbot";
+import { askCoach, coachNameFuer, linkCodeEinloesen } from "./chatbot";
 import { getUserIdByExternalId } from "./repo";
 import { strippeMarker } from "./chatMarker";
 import { teileText, zuWhatsApp } from "./textFormat";
@@ -83,12 +83,19 @@ export async function handleWhatsAppUpdate(body: WhatsAppWebhookBody) {
 
     if (/^link\b/i.test(text)) {
       const code = text.replace(/^link/i, "").trim();
-      const ok = code ? await tryLinkCode("whatsapp", code, from) : false;
+      const userId = code ? await linkCodeEinloesen("whatsapp", code, from) : null;
+      if (!userId) {
+        await sendWhatsAppMessage(
+          from,
+          "Dieser Code ist ungültig oder abgelaufen (oder fehlt). Hol dir im Coach-Chat der App einen neuen und schick: LINK DEINCODE",
+        );
+        continue;
+      }
+      // Wie bei Telegram: EIN Bot, der Coach stellt sich mit seinem Namen vor.
+      const name = await coachNameFuer(userId).catch(() => "");
       await sendWhatsAppMessage(
         from,
-        ok
-          ? "Verbunden! Schreib mir einfach — ich kenne jetzt dein Training, deinen Plan und deine Daten."
-          : "Dieser Code ist ungültig oder abgelaufen (oder fehlt). Generiere einen neuen im Dashboard unter Verbindungen und schick: LINK DEINCODE",
+        `${name ? `Hey, ich bin ${name} — dein Coach. ` : "Verbunden! "}Ab jetzt schreibe ich dir hier. Du kannst mir jederzeit schreiben — ich kenne dein Training, deinen Plan und deine Daten.`,
       );
       continue;
     }
@@ -97,7 +104,7 @@ export async function handleWhatsAppUpdate(body: WhatsAppWebhookBody) {
     if (!userId) {
       await sendWhatsAppMessage(
         from,
-        "Diese Nummer ist noch nicht mit einem Konto verknüpft. Öffne dein Dashboard → Verbindungen → WhatsApp, um einen Code zu bekommen, und schick mir dann: LINK DEINCODE",
+        "Diese Nummer ist noch nicht mit einem Konto verknüpft. Hol dir im Coach-Chat der App einen Code und schick mir dann: LINK DEINCODE",
       );
       continue;
     }

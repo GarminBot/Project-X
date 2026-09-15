@@ -2,10 +2,12 @@ import { redirect } from "next/navigation";
 import CoachChat from "@/components/CoachChat";
 import { requireExistingUser } from "@/lib/auth";
 import { dispatchProactiveCheck } from "@/lib/proactive";
-import { getAthleteProfile, getCoachMessages } from "@/lib/repo";
+import { getAthleteProfile, getCoachMessages, getConnections } from "@/lib/repo";
 import { verbindungsStatusFuer } from "@/lib/verbindungsStatus";
 import { nameFuerStil } from "@/lib/coachStil";
 import { todayIsoIn } from "@/lib/time";
+import { briefingLage } from "@/lib/briefingLage";
+import CoachEinstellungen, { type MessengerZeile } from "@/components/coach/CoachEinstellungen";
 
 export const metadata = { title: "Coach" };
 
@@ -28,12 +30,14 @@ export default async function CoachPage({
   // Wie auf dem Dashboard: jeder Besuch holt einen liegengebliebenen
   // Hintergrund-Sync nach (eigene Invocation, blockiert das Rendern nicht).
   dispatchProactiveCheck(user.sub);
-  const [profile, history, status, { prefill, linked, code, error, connected, verbunden: verbundenParam }] = await Promise.all([
-    getAthleteProfile(user.sub),
-    getCoachMessages(user.sub),
-    verbindungsStatusFuer(user.sub),
-    searchParams,
-  ]);
+  const [profile, history, status, connections, { prefill, linked, code, error, connected, verbunden: verbundenParam }] =
+    await Promise.all([
+      getAthleteProfile(user.sub),
+      getCoachMessages(user.sub),
+      verbindungsStatusFuer(user.sub),
+      getConnections(user.sub),
+      searchParams,
+    ]);
 
   // Ohne abgeschlossene Einrichtung gibt es hier nichts zu besprechen: der
   // Coach kennt weder Sportart noch Ziel noch Charakter. Das Kennenlernen lief
@@ -69,8 +73,49 @@ export default async function CoachPage({
   // Status fuer die Verbindungs-Karte im Chat — dieselbe Auflösung wie im
   // ersten Schritt der Einrichtung (lib/verbindungsStatus.ts).
 
+  // ── TELEGRAM, AUFTRETEN, MORGENNACHRICHT (15.09.2026) ──────────────────
+  // Lag vorher auf /verbindungen (Telegram) und /profil (der Rest). Alles
+  // drei betrifft, wie und wo der Coach spricht — also hierher.
+  const coachName = nameFuerStil(profile.coachStyle);
+  const messenger = (id: "telegram" | "whatsapp"): MessengerZeile => {
+    const c = connections.find((x) => x.provider === id);
+    return {
+      seit: c ? new Date(c.connectedAt).toLocaleDateString("de-CH") : null,
+      konfiguriert: status[id]?.konfiguriert ?? false,
+    };
+  };
+  // Ortsdatum, nicht Serverdatum — dieselbe Regel wie frueher auf /profil.
+  const morgenLage = briefingLage(
+    {
+      aktiv: profile.morningBriefingEnabled,
+      datum: profile.morningBriefingLastSentDate,
+      reserviertSeit: profile.morningBriefingClaimedAt,
+      lauf: profile.proactiveLastRun,
+    },
+    heuteIso,
+  );
+  const einstellungen = (
+    <CoachEinstellungen
+      coachName={coachName}
+      telegram={messenger("telegram")}
+      whatsapp={messenger("whatsapp")}
+      code={code}
+      codeKanal={linked}
+      botUsername={process.env.TELEGRAM_BOT_USERNAME}
+      whatsappNumber={process.env.WHATSAPP_DISPLAY_NUMBER}
+      coachStyle={profile.coachStyle}
+      replyLength={profile.replyLength}
+      methodologyPreference={profile.methodologyPreference ?? ""}
+      morgenAktiv={profile.morningBriefingEnabled}
+      morgenZeit={profile.morningBriefingTime ?? ""}
+      morgenLage={morgenLage}
+    />
+  );
+
   return (
     <CoachChat
+      einstellungen={einstellungen}
+      einstellungenOffen={Boolean(code)}
       initialMessages={filteredHistory.map((m) => ({
         role: m.role as "user" | "assistant",
         content: m.content,

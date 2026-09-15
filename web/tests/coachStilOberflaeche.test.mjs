@@ -22,7 +22,14 @@ import {
   TRAINING_APPROACH_ANZEIGE,
 } from "../lib/coachStil.ts";
 
-const seite = readFileSync(new URL("../app/profil/page.tsx", import.meta.url), "utf8");
+// ZWEI Dateien seit dem 15.09.2026: Wer dich begleitet, wie ausfuehrlich und
+// die Anweisungen stehen im Coach-Chat (components/coach/CoachEinstellungen.tsx),
+// der Trainingsansatz weiterhin auf /profil — er steuert das Training, nicht
+// den Bot. Die Zusagen dieses Tests gelten fuer die jeweilige Stelle; die
+// Feldnamen bleiben dieselben, weil beide dieselbe Server Action rufen.
+const profil = readFileSync(new URL("../app/profil/page.tsx", import.meta.url), "utf8");
+const coachPanel = readFileSync(new URL("../components/coach/CoachEinstellungen.tsx", import.meta.url), "utf8");
+const seite = profil + "\n" + coachPanel;
 const aktionen = readFileSync(new URL("../lib/actions.ts", import.meta.url), "utf8");
 
 test("die Auswahl wird auch wirklich geschrieben", () => {

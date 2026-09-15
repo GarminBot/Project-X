@@ -17,12 +17,12 @@
  */
 
 import { getCocktail, hasStrengthSlot, LEVELS, SPORTS } from "@/lib/framework";
-import { COACH_STIL_ANZEIGE, nameFuerStil, REPLY_LENGTH_ANZEIGE, TRAINING_APPROACH_ANZEIGE } from "@/lib/coachStil";
+import { nameFuerStil, TRAINING_APPROACH_ANZEIGE } from "@/lib/coachStil";
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
 import KontoPanel from "@/components/KontoPanel";
 import MfaPanel from "@/components/MfaPanel";
-import { getAthleteProfile, getConnections, getMemoryEntries } from "@/lib/repo";
+import { getAthleteProfile, getMemoryEntries } from "@/lib/repo";
 import {
   deleteMemoryEntryAction,
   resetCoachKnowledgeAction,
@@ -31,12 +31,10 @@ import {
 import ResetCoachButton from "@/components/ResetCoachButton";
 import SubmitButton from "@/components/SubmitButton";
 import { AutoMehrfach, AutoText, AutoWahl } from "@/components/profil/Auto";
-import { MorgenSchalter, ZyklusSchalter } from "@/components/profil/Schalter";
+import { ZyklusSchalter } from "@/components/profil/Schalter";
 import PdfAblage from "@/components/profil/PdfAblage";
 import { Abschnitt } from "@/components/analytics/klartext/Rahmen";
-import { briefingLage, tonKlasse } from "@/lib/briefingLage";
 import { dauerText } from "@/lib/zeitformat";
-import { todayIsoIn } from "@/lib/time";
 
 export const metadata = { title: "Profil" };
 
@@ -69,15 +67,13 @@ export default async function ProfilPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const user = await requireExistingUser();
-  const [profile, connections, memory, mfa] = await Promise.all([
+  const [profile, memory, mfa] = await Promise.all([
     getAthleteProfile(user.sub),
-    getConnections(user.sub),
     getMemoryEntries(user.sub),
     (await import("@/lib/supabase/mfa")).mfaLage(),
   ]);
   const { error } = await searchParams;
 
-  const hasMessenger = connections.some((c) => c.provider === "telegram" || c.provider === "whatsapp");
   const cocktail = getCocktail(profile.sport, profile.level);
   const sportLabel = SPORTS.find((s) => s.id === profile.sport)?.label ?? profile.sport;
   const levelLabel = LEVELS.find((l) => l.id === profile.level)?.label ?? profile.level;
@@ -86,19 +82,6 @@ export default async function ProfilPage({
     .filter(Boolean)
     .join(" + ");
   const kopf = schlagzeile(profile.goal);
-
-  // Ortsdatum des Athleten, nicht das Serverdatum: morningBriefingLastSentDate
-  // wird in SEINER Zone geschrieben, ein UTC-Vergleich waere zwischen
-  // Mitternacht und 02 Uhr Sommerzeit einen Tag daneben.
-  const lage = briefingLage(
-    {
-      aktiv: profile.morningBriefingEnabled,
-      datum: profile.morningBriefingLastSentDate,
-      reserviertSeit: profile.morningBriefingClaimedAt,
-      lauf: profile.proactiveLastRun,
-    },
-    todayIsoIn(profile.timezone),
-  );
 
   // Was aus Sportart und Level folgt — die Ableitung steht dort, wo man sie
   // waehlt, statt in einem Aufklapper am Seitenende.
@@ -331,28 +314,23 @@ export default async function ProfilPage({
 
       {/* ── WIE DER COACH AUFTRITT ─────────────────────────────────────── */}
       <div className="rise rise-4">
+        {/* Wer dich begleitet, wie ausfuehrlich, die Anweisungen und die
+            Morgennachricht stehen seit dem 15.09.2026 im Coach-Chat — dort,
+            wo der Coach spricht. Hier bleibt, was das TRAINING steuert. */}
         <Abschnitt
           id="auftreten"
-          titel="Wie der Coach auftritt"
-          satz="Ton und Länge ändern nur das Wie. Bei denselben Daten bekommst du dieselbe Empfehlung."
+          titel="Wie hart du trainieren willst"
+          satz={
+            <>
+              Wer dich begleitet, wie ausführlich er schreibt und wann er sich meldet, stellst du im{" "}
+              <Link href="/coach" className="underline decoration-hairline underline-offset-2 hover:text-ink">
+                Coach-Chat
+              </Link>{" "}
+              ein.
+            </>
+          }
         >
           <div className="space-y-5">
-            <AutoWahl
-              feld="coachStyle"
-              label="Wer dich begleitet"
-              spalten={3}
-              wert={profile.coachStyle}
-              optionen={COACH_STIL_ANZEIGE.map((s) => ({ id: s.id, name: s.name, beschreibung: s.beschreibung }))}
-              hinweis="Das ändert nur den Ton. Dein Trainingsplan und alles, was der Coach entscheidet, bleibt gleich — bei denselben Daten bekommst du dieselbe Empfehlung."
-            />
-            <AutoWahl
-              feld="replyLength"
-              label="Wie ausführlich"
-              spalten={3}
-              wert={profile.replyLength}
-              optionen={REPLY_LENGTH_ANZEIGE.map((l) => ({ id: l.id, name: l.name }))}
-              hinweis="Gilt auch für die Nachrichten, die er von sich aus schickt. Du kannst es ihm jederzeit im Chat sagen — „fass dich kürzer“ reicht."
-            />
             <AutoWahl
               feld="trainingApproach"
               label="Wie hart du trainieren willst"
@@ -364,14 +342,6 @@ export default async function ProfilPage({
                 beschreibung: a.beschreibung,
               }))}
               hinweis="Das verschiebt, wo im möglichen Bereich dein Training liegt — nicht die Grenzen selbst. Zeigen deine Werte Überlastung, wird auch auf „Maximal“ reduziert. Dein Plan zieht beim nächsten Aufbau nach; sag es dem Coach im Chat, wenn es sofort gelten soll."
-            />
-            <AutoText
-              feld="methodologyPreference"
-              label="Anweisungen an den Coach"
-              zeilen={3}
-              wert={profile.methodologyPreference}
-              platzhalter="z.B. Am liebsten polarisiert, dazu 1–2× pro Woche Velo statt zusätzlichem Laufen."
-              hinweis="Hat Vorrang vor dem eingestellten Auftreten — es ist die konkretere Anweisung. Eine Änderung löst eine neue Planung aus."
             />
           </div>
         </Abschnitt>
@@ -443,37 +413,6 @@ export default async function ProfilPage({
               </p>
             </div>
           </form>
-        </Abschnitt>
-      </div>
-
-      {/* ── WANN ER SICH MELDET ────────────────────────────────────────── */}
-      <div className="rise rise-4">
-        <Abschnitt
-          id="morgen"
-          titel="Wann er sich meldet"
-          satz={
-            <>
-              Die Morgennachricht geht raus, sobald deine Uhr die Nacht fertig gemeldet hat — du also
-              sicher wach bist. Die Uhrzeit ist eine Untergrenze, nicht ein Termin. Ohne Uhrzeit
-              meldet er sich direkt nach dem Aufstehen.
-              {!hasMessenger ? (
-                <>
-                  {" "}
-                  Ohne{" "}
-                  <Link href="/verbindungen" className="underline decoration-hairline underline-offset-2 hover:text-ink">
-                    Telegram
-                  </Link>{" "}
-                  steht sie nur hier im Coach-Chat.
-                </>
-              ) : null}
-            </>
-          }
-        >
-          <MorgenSchalter aktiv={profile.morningBriefingEnabled} zeit={profile.morningBriefingTime} />
-          <p className="mt-3 border-t border-hairline pt-3 text-[13.5px]">
-            <span className="text-muted">Heute: </span>
-            <span className={tonKlasse(lage.ton)}>{lage.text}</span>
-          </p>
         </Abschnitt>
       </div>
 

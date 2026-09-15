@@ -375,6 +375,8 @@ export async function disconnectProviderAction(provider: ConnectionProvider) {
   revalidatePath("/");
   revalidatePath("/plan");
   revalidatePath("/verbindungen");
+  // Telegram und WhatsApp werden seit dem 15.09.2026 im Coach-Chat getrennt.
+  revalidatePath("/coach");
   // Konnten wir bei Garmin nicht mehr alles abraeumen, MUSS der Athlet das
   // erfahren: die App zeigt danach nichts mehr auf der Uhr an, waehrend die
   // Eintraege dort tatsaechlich stehenbleiben — und ohne Token kann sie nie
@@ -1196,6 +1198,8 @@ export async function updateMorningBriefingAction(formData: FormData) {
   await updateAthleteProfile(user.sub, { morningBriefingEnabled: enabled, morningBriefingTime: time });
   revalidatePath("/profil");
   revalidatePath("/verbindungen");
+  // Der Schalter steht seit dem 15.09.2026 im Coach-Chat.
+  revalidatePath("/coach");
 }
 
 /**

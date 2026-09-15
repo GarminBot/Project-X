@@ -54,23 +54,56 @@ import { getWeather, weatherToText } from "./weather";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 
-export async function tryLinkCode(
+/**
+ * Loest einen Verknuepfungs-Code ein und liefert den Athleten dahinter —
+ * oder null, wenn der Code unbekannt, verbraucht oder abgelaufen ist.
+ *
+ * Die userId ist der Grund fuer diese Fassung: der Bot begruesst nach dem
+ * Verknuepfen im Namen des gewaehlten Charakters (Kai, Ruben, Mila), und den
+ * kennt er erst, wenn er weiss, WESSEN Code das war. Ein blosses true/false
+ * reichte dafuer nicht.
+ */
+export async function linkCodeEinloesen(
   channel: Extract<ConnectionProvider, "telegram" | "whatsapp">,
   code: string,
   externalId: string,
   meta?: Record<string, unknown>,
-): Promise<boolean> {
+): Promise<string | null> {
   const [row] = await db
     .select()
     .from(linkCodes)
     .where(and(eq(linkCodes.code, code.toUpperCase()), eq(linkCodes.channel, channel), gt(linkCodes.expiresAt, new Date())))
     .limit(1);
 
-  if (!row || row.usedAt) return false;
+  if (!row || row.usedAt) return null;
 
   await upsertConnection(row.userId, channel, { externalId, meta: meta ?? null });
   await db.update(linkCodes).set({ usedAt: new Date() }).where(eq(linkCodes.id, row.id));
-  return true;
+  return row.userId;
+}
+
+export async function tryLinkCode(
+  channel: Extract<ConnectionProvider, "telegram" | "whatsapp">,
+  code: string,
+  externalId: string,
+  meta?: Record<string, unknown>,
+): Promise<boolean> {
+  return (await linkCodeEinloesen(channel, code, externalId, meta)) != null;
+}
+
+/**
+ * Der Name, unter dem sich der Coach im Messenger vorstellt.
+ *
+ * EIN Bot fuer alle Athleten (Entscheidung B, 15.09.2026): Telegram kennt
+ * keinen Namen pro Chat, also heisst der Bot neutral "Sniixx" — und der Coach
+ * schreibt in seiner Stimme und stellt sich beim Verknuepfen mit seinem
+ * Namen vor. Dieselbe Aufloesung wie im System-Prompt (stilFuer), damit der
+ * Name in der Vorstellung und in den Antworten nicht auseinanderlaeuft.
+ */
+export async function coachNameFuer(userId: string): Promise<string> {
+  const { nameFuerStil } = await import("./coachStil");
+  const profile = await getAthleteProfile(userId);
+  return nameFuerStil(stilFuer(profile).style);
 }
 
 export type CoachImage = { data: string; mediaType: "image/jpeg" | "image/png" | "image/webp" };

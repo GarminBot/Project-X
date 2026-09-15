@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { leseMarker } from "@/lib/chatMarker";
 import ChatVerbindungen, { type VerbindungsStatus } from "@/components/ChatVerbindungen";
 import FormatierterText from "@/components/FormatierterText";
@@ -103,7 +103,17 @@ export default function CoachChat({
   botUsername,
   whatsappNumber,
   coachName,
+  einstellungen,
+  einstellungenOffen = false,
 }: {
+  /**
+   * Das Einstellungs-Panel (Telegram, Auftreten, Morgennachricht) — als
+   * fertiger Knoten von der Server-Seite, weil es Server Actions und
+   * Profilwerte braucht. Liegt hinter einem Aufklapper in der Kopfzeile.
+   */
+  einstellungen?: ReactNode;
+  /** Offen, wenn gerade ein Verknuepfungs-Code entstanden ist — sonst saehe man ihn nicht. */
+  einstellungenOffen?: boolean;
   initialMessages: Msg[];
   greeting: string;
   /** Heutiger Tag in der Zeitzone des Athleten — fuer "Heute"/"Gestern" an den Trennern. */
@@ -307,13 +317,43 @@ export default function CoachChat({
     // Die Hoehe ist der Rest zwischen Nav und Fusszeile: unter sm braucht die
     // Fusszeile zwei bis drei Zeilen, deshalb dort mehr Abzug — sonst rollt die
     // ganze Seite um ein paar Pixel, und die Eingabezeile springt beim Tippen.
-    <div className="mx-auto flex h-[calc(100dvh-12rem)] min-h-[24rem] w-full max-w-[48rem] flex-col sm:h-[calc(100dvh-10rem)]">
+    // Ist das Einstellungs-Panel offen, gibt der Container seine feste Hoehe
+    // auf (has-[details[open]]): sonst schob das Panel Verlauf und Eingabe
+    // ueber den Container hinaus, ohne dass die Seite scrollbar wurde — die
+    // Fusszeile lag auf der Eingabezeile. Mit h-auto rollt die Seite normal.
+    <div className="mx-auto flex h-[calc(100dvh-12rem)] min-h-[24rem] w-full max-w-[48rem] flex-col has-[details[open]]:h-auto sm:h-[calc(100dvh-10rem)] sm:has-[details[open]]:h-auto">
       <h1 className="sr-only">Gespräch mit {name}</h1>
-      <header className="flex items-baseline justify-between gap-4 border-b border-hairline pb-3">
-        <p className="text-[12.5px] text-muted">
-          <span className="text-ink">{name}</span> · dein Coach
-        </p>
-        <p className="hidden text-[12px] text-faint sm:block">Alles, was du hier schreibst, trägt er ein.</p>
+      <header className="border-b border-hairline pb-3">
+        <div className="flex items-baseline justify-between gap-4">
+          <p className="text-[12.5px] text-muted">
+            <span className="text-ink">{name}</span> · dein Coach
+          </p>
+          <p className="hidden text-[12px] text-faint sm:block">Alles, was du hier schreibst, trägt er ein.</p>
+        </div>
+        {/* Telegram, Auftreten, Morgennachricht — hier, weil es hier um das
+            Gespraech geht. Natives <details>: kein Zustand, der beim naechsten
+            Laden vergessen werden koennte, und offen genau dann, wenn gerade
+            ein Verknuepfungs-Code entstanden ist. */}
+        {einstellungen && (
+          <details open={einstellungenOffen || undefined} className="group mt-2">
+            <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 text-[12.5px] text-muted hover:text-ink [&::-webkit-details-marker]:hidden">
+              <span aria-hidden="true" className="text-[11px] transition-transform group-open:rotate-90">
+                ›
+              </span>
+              Telegram &amp; Einstellungen
+            </summary>
+            {/* Das Panel rollt IN SICH. Der Chat-Container hat eine feste Hoehe
+                (calc(100dvh - …)); ein offenes Panel, das frei waechst, schob
+                auf dem Handy den Inhalt ueber den Container hinaus, und die
+                Fusszeile lag auf dem Anweisungsfeld. */}
+            {/* Auf dem Handy enger gedeckelt: der Container ist 100dvh minus
+                12rem hoch, und unter 60dvh Panel blieb fuer Verlauf und
+                Eingabezeile kein Platz — die Eingabe lag unter der Fusszeile. */}
+            <div className="protokoll-scroll max-h-[min(38dvh,30rem)] overflow-y-auto overscroll-contain pr-1 sm:max-h-[min(60dvh,36rem)]">
+              {einstellungen}
+            </div>
+          </details>
+        )}
       </header>
 
       {/* Rückmeldung vom OAuth-Rundlauf. Ohne das würde der Athlet, der aus
@@ -331,7 +371,9 @@ export default function CoachChat({
         </div>
       )}
 
-      <div ref={scrollRef} className="protokoll-scroll flex-1 space-y-2.5 overflow-y-auto overscroll-contain py-4 pr-1">
+      {/* min-h: gibt der Container seine feste Hoehe auf (Panel offen), darf
+          der Verlauf nicht auf null schrumpfen. */}
+      <div ref={scrollRef} className="protokoll-scroll min-h-[10rem] flex-1 space-y-2.5 overflow-y-auto overscroll-contain py-4 pr-1">
         {messages.map((m, i) => {
           const naechste = messages[i + 1];
           const vorherige = messages[i - 1];
