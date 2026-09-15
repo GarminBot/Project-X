@@ -1,0 +1,107 @@
+# Auftrag: Marketing-Website — sniixx.com vor der App
+
+**Stand:** 2026-09-15 · **Status:** Vorschlag, zur Freigabe. Nichts gebaut.
+
+**Ziel in einem Satz:** Eine eigenständige, statische Website unter sniixx.com, die erklärt, was Sniixx anders macht, Vertrauen aufbaut (Wissenschaft, Daten, Ehrlichkeit), die Probezeit verkauft und jede Frage beantwortet, bevor sie im Chat landet — gebaut, während die App unverändert auf sniixx.com weiterläuft, und umgeschaltet erst, wenn die Seite fertig ist.
+
+**Was das NICHT ist:** kein Umbau der App, keine Migration, kein Anfassen der Anmeldung. Die App bleibt bis zum Wechsel exakt so, wie sie ist; die Startseite `/start` in der App bleibt bis dahin die echte Startseite. Der Wechsel selbst (Domains tauschen, `APP_URL`, Anbieter) ist ein eigener Termin, Abschnitt 6.
+
+| Phase | Inhalt | Ergebnis | Stand |
+|---|---|---|---|
+| 0 | Gerüst: eigenes Projekt, Übergangsadresse, Tokens, Rechtstexte, Wächter | leere, aber deployte Seite mit Kopf, Fuss, Datenschutz/Impressum/AGB | offen |
+| 1 | Text: Startseite und Unterseiten als Markdown, FAQ, Preise, Geräte | vollständiger Inhalt, Bilder als Platzhalter | offen |
+| 2 | Bilder: Screenshots aus einem Demo-Konto, SVG-Grafiken, OG-Bild, deine Fotos | jede Fläche hat ihr Bild | offen |
+| 3 | Feinschliff: Design, Responsive-Audit, Dunkelmodus, Barrierefreiheit, SEO, Performance | abnahmefertig | offen |
+| 4 | Wechsel-Vorbereitung: `app.sniixx.com`, Wechsel-Zweig in der App, Checkliste | der Wechsel dauert einen Abend | offen |
+| 5 | später: Wissens-Seiten aus dem Referenzdokument, Englisch | — | nach dem Wechsel |
+
+**Arbeitsweise:** Phasen einzeln, nach jedem Block Zusammenfassung und Stopp. Null Agenten — Texte, Grafiken und Prüfungen mache ich selbst. Eigener Worktree `marketing` (`sh scripts/worktree.sh marketing`), Commits nur mit expliziten Pfaden. Produktionsdaten nur lesend; Screenshots ausschliesslich aus einem Wegwerf-Konto mit erfundenen Daten, nie von einem echten Athleten.
+
+---
+
+## 1. Befund — was heute da ist
+
+- **Die Startseite ist Text.** `web/content/landing.md`, 81 Zeilen, neun Abschnitte, ein Knopf, keine Bilder, keine FAQ, keine Unterseiten. Sie erfüllt heute die TWINT-Bedingung (erreichbar, Preise in CHF) und mehr nicht.
+- **Ein Wächter schützt sie vor unbelegten Zusagen.** `web/tests/startseite.test.mjs` führt eine Verbotsliste („DSGVO", „kostenlos starten", „offizielle Garmin", „jede Uhr", „Athleten vertrauen" …) und prüft die genannte Probezeit gegen `PROBEZEIT_TAGE` im Code. Dieses Prinzip bleibt und wird auf die neue Seite übertragen.
+- **Die Rechtstexte sind Markdown** in `web/content/` (Datenschutz, Impressum, AGB) und bei Google, Stripe und Apple unter sniixx.com hinterlegt. Sie müssen nach dem Wechsel dort erreichbar bleiben — in einer Kopie.
+- **Das Design-System steht:** Tokens in `web/app/globals.css` (Moosgrün `--brand`, kühle Grautöne, hell und dunkel), Space Grotesk für Überschriften und Kennzahlen, Geist für den Text. Die Website übernimmt genau das — sie soll aussehen wie die App, nicht wie eine Vorlage.
+- **Bilder gibt es keine.** Im Repo liegt nur das Zeichen (`web/public/marke/`, SVG und PNG). Kein Foto, kein Screenshot, kein Video. Alles Visuelle entsteht neu (Abschnitt 4).
+- **Was Dritte von der Seite verlangen:** TWINT (erreichbar, nicht passwortgeschützt, Impressum mit Name/Rechtsform/Adresse, Preise in CHF), Google-Verifizierung (Startseite und Datenschutz unter sniixx.com), Apple (öffentliche Datenschutz-URL), COROS-Antrag (sniixx.com als Domain). Alles davon ist mit dieser Seite erfüllbar, nichts davon zwingt zu einem Kompromiss.
+
+## 2. Entscheidungen — Empfehlung gilt, wenn du nichts anderes sagst
+
+| Nr. | Frage | Empfehlung | Warum |
+|---|---|---|---|
+| **M1** | Technik | **Next.js, statisch exportiert, im Ordner `site/` als eigenes Vercel-Projekt** (Root-Verzeichnis `site`). Alternative: Astro. | Gleiche Werkzeuge wie die App (TypeScript, Tailwind, node:test), gleicher Markdown-Leser, gleiche Wächter-Tests. Kein Server, keine Datenbank, kein Cookie: die Seite liest per Konstruktion keine Athletendaten. Astro wäre für reine Inhaltsseiten das schlankere Werkzeug, ist aber ein zweites Ökosystem für ein Ein-Personen-Projekt. |
+| **M2** | Inhaltsformat | **Jeder Abschnitt eine Markdown-Datei unter `site/content/`**, FAQ als Frage-Antwort-Datei, Layout und Bilder in TSX. Rechtstexte werden aus `web/content/` gelesen, nicht kopiert. | Du änderst Texte weiter direkt auf GitHub, wie heute bei `landing.md`. Eine Wahrheit für die drei Rechtstexte; die App und die Website rendern dieselben Dateien. |
+| **M3** | Bilder | **(a) Echte Screenshots der App** aus einem Demo-Konto mit glaubwürdigen, erfundenen Daten — hell und dunkel, Handy und Laptop. **(b) Selbst gezeichnete SVG-Grafiken** (Datenfluss Uhr → Tresor → Regeln → Coach, der Trainingsbogen, die Tagesachse). **(c) Fotos nur von dir**, keine Stockfotos. **(d) Ein Demo-Video**, falls das Apple-Review-Video noch existiert. | Screenshots sind bei einem Produkt das stärkste Bild, weil sie nicht lügen können. SVG-Grafiken skalieren, sind im Dunkelmodus richtig und wiegen nichts. Stockfotos sind der sicherste Weg, wie jede andere Seite auszusehen. |
+| **M4** | Geräte-Logos | **Wortmarken als Text**, keine fremden Logos; die Geräte-Tabelle nennt den Stand ehrlich (im Einsatz / vorbereitet). | Garmin, WHOOP und Oura verlangen für Logos eine Freigabe. Strava schreibt seine Attribution vor — die steht in der App, wo sie hingehört. Ein Text-Streifen mit Status sagt mehr als sechs Logos. |
+| **M5** | Kontakt | **Eine Mailadresse plus dein Telegram-Kanal, kein Formular.** Welche Adresse Mail empfängt, musst du sagen — `coach@sniixx.com` existiert heute nur als Absender. | Eine statische Seite hat kein Backend für Formulare; ein Formular-Dienst wäre ein weiterer Drittanbieter mit Datenschutz-Absatz. „Schreib mir, ich antworte selbst" steht schon heute auf der Seite und ist das ehrlichere Versprechen. |
+| **M6** | Sprache | **Deutsch, Schweizer Schreibweise, Du.** Struktur so anlegen, dass Englisch später ein zweiter Inhaltsordner ist, nicht ein Umbau. | Die App ist Deutsch, die Tester sind Schweizer, die Rechtstexte sind Deutsch. Eine halbe Übersetzung wäre schlechter als keine. |
+| **M7** | Messung | **Vercel Web Analytics** — cookielos, aggregiert, ohne Banner. Kein Google Analytics, kein Pixel. Ein Absatz dazu in die Datenschutzerklärung. | Du willst wissen, ob jemand kommt und wo er abspringt. Alles, was ein Cookie braucht, braucht einen Banner, und ein Banner ist auf einer Seite, die Datenschutz als Argument führt, ein Widerspruch. |
+| **M8** | Übergangsadresse | **`neu.sniixx.com`** mit `noindex`, ohne Passwort. | Auf der Seite steht nichts Geheimes. `noindex` verhindert, dass Google die halbfertige Seite vor der echten kennt. Falls du sie ganz privat willst: Vercel Authentication ist kostenlos und lässt nur dich rein. |
+| **M9** | Gründer | **Ein kurzer Abschnitt „Wer dahinter steht"** mit deinem Text (fünf bis acht Sätze) und einem Foto von dir. | Sniixx ist eine Einzelfirma. Ein Gesicht und der Grund, warum es das Produkt gibt, sind bei einem neuen Anbieter das glaubwürdigste Vertrauenssignal, glaubwürdiger als jede Zahl. |
+| **M10** | Wissens-Seiten | **Nach dem Wechsel** (Phase 5): eigene Seiten zu Periodisierung, Zonen, Tapering, Erholung, RED-S, abgeleitet aus dem Referenzdokument. | Das ist der Inhalt, den Suchmaschinen finden, und er liegt schon im Repo. Vor dem Wechsel wäre er Ballast auf dem Weg zur fertigen Seite. |
+
+Drei Dinge brauche ich von dir, alles andere kann ich entscheiden: **M3** (hast du Fotos oder das Video?), **M5** (welche Adresse empfängt Mail?), **M9** (dein Text und ein Foto — kann auch später kommen, der Abschnitt wartet dann).
+
+## 3. Die Seiten — Abschnitt für Abschnitt
+
+### Startseite (eine lange Seite)
+
+1. **Kopfzeile:** Zeichen, Navigation (Funktionen, Geräte, Wissenschaft, Preise, FAQ), rechts „Anmelden" und der Knopf „30 Tage kostenlos testen". Beide Knöpfe zeigen auf die App-Adresse aus EINER Variable — heute `sniixx.com`, nach dem Wechsel `app.sniixx.com`.
+2. **Hero:** Titel („Ein Trainingsplan, der weiss, was gestern war" bleibt der Ausgangspunkt), Untertitel, ein Knopf, darunter der Satz zur Probezeit (ohne Karte, beginnt mit der Einrichtung). Rechts oder darunter das Dashboard als Screenshot, Handy im Vordergrund.
+3. **Vertrauensstreifen:** die Geräte als Text mit Stand, dazu drei Fakten, die stimmen: Regeln als Dokument, eine Quelle für jede Zahl, Daten in Zürich.
+4. **Das Problem:** der Plan hält, bis das Leben dazwischenkommt (der bestehende Text, gekürzt). Daneben die Tagesachse als Grafik: Match, kurze Nacht, Sitzung, und was der Plan daraus macht.
+5. **So funktioniert es, in vier Schritten:** Geräte verbinden — zehn Schritte einrichten, fünf Minuten — der Coach plant — er meldet sich von selbst. Jeder Schritt mit einem kleinen Screenshot.
+6. **Was anders ist:** drei Absätze mit Grafik: die Regeln stehen im Dokument (Datenfluss-Grafik), eine Zahl hat eine Quelle, der Coach ändert deinen Plan statt ihn zu kommentieren (Chat-Ausschnitt als Screenshot).
+7. **Funktionen im Überblick:** sechs Karten mit Bild und je zwei Sätzen — Trainingsplan auf die Uhr, Coach im Chat und auf Telegram (Text, Sprache, Foto), Analyse (Fitness, Ermüdung, Form, Zonen), Morgennachricht, Ernährung (Foto, Cronometer, Nährwerte gerechnet), Überlastung (gerechnet, nicht geraten). Jede Karte verlinkt auf `/funktionen`.
+8. **Für wen:** die neun Sportarten als Liste aus dem Code, Einsteiger bis Elite, Hybrid ausdrücklich. Ehrlich dazu: die Trainingslogik ist für alle neun real, die Tester sind heute Läufer, Radfahrer und ein MX-Fahrer.
+9. **Die Wissenschaft dahinter:** das Referenzdokument als Argument — rund fünfzig nummerierte Regeln, jede mit Begründung, in Code gerechnet; das Sprachmodell formuliert. Mit Link auf `/wissenschaft`.
+10. **Deine Daten:** kurz, in drei Sätzen, mit Link auf die Datenschutzerklärung — Schweiz, verschlüsselte Zugangsdaten, Export und Löschung selbst, und der ehrliche Satz, dass Trainingsdaten an ein Sprachmodell gehen.
+11. **Preise:** zwei Karten (Monat 39 CHF, Jahr 399 CHF), Probezeit ohne Karte, Anrechnung der Resttage, Karte und TWINT, jederzeit kündbar zum Periodenende, Einladung bringt Probetage extra. Alle Zahlen aus dem Code (`lib/abo.ts`, `lib/probezeit.ts`, `lib/empfehlungen.ts`), nicht getippt.
+12. **FAQ, die acht häufigsten**, aufklappbar, mit Link auf `/faq`.
+13. **Wer dahinter steht** (M9).
+14. **Schluss-Aufruf** und **Fusszeile:** Impressum, Datenschutz, AGB, Kontakt, Anmelden, Sprache.
+
+### Unterseiten
+
+- **`/funktionen`** — jeder Bereich ausführlich mit Screenshots hell/dunkel: Plan (Wochenband, Uhr-Übertragung, Wettkämpfe, Taper, GPX-Strecke), Coach (Chat, Telegram, Sprachnachrichten, Fotos, Werkzeuge), Analyse (die Klartext-Diagramme), Ernährung, Gesundheit und Überlastung, Athletinnen (Zyklus nur mit Einwilligung, RF-Regeln), Kalender.
+- **`/geraete`** — die Geräte-Tabelle mit Stand und einem Absatz je Gerät, inklusive der ehrlichen Absätze zu Garmin (inoffizieller Zugang) und Apple Health (eigene Sync-App, TestFlight).
+- **`/wissenschaft`** — das Referenzdokument erklärt: Aufbau, was gerechnet wird (Trainingslast, Überlastung, Tages-Gate), was das Modell darf und was nicht. Kein Auszug des Dokuments, das bleibt in der App unter `/framework`.
+- **`/preise`** — die Preiskarten, das Empfehlungsprogramm, Antworten zu Zahlung und Kündigung.
+- **`/faq`** — die vollständige Liste, gruppiert: Geräte, Coach, Daten und Sicherheit, Probezeit und Abo, Gesundheit. Mindestens zwanzig Fragen, darunter: Brauche ich eine Uhr? Warum Garmin ohne offizielle API? Ersetzt Sniixx einen Trainer oder Arzt? Wer sieht meine Daten? Was passiert nach der Probezeit? Gibt es eine iPhone-App? Was ist mit Apple Watch? Mehrere Sportarten? Was passiert bei Verletzung oder Krankheit? Wie kommt das Training auf die Uhr? Was, wenn ich Telegram nicht nutze?
+- **`/ueber`** — Sniixx Intelligence, Künten, dein Text, Kontakt.
+- **`/datenschutz`, `/impressum`, `/agb`** — aus `web/content/`, unverändert.
+- **404-Seite**, `sitemap.xml`, `robots.txt`.
+
+## 4. Bilder — was entsteht, und wie
+
+- **Screenshots** aus einem Demo-Konto, das ich mit erfundenen, aber plausiblen Daten säe (dasselbe Verfahren wie bei den Sichtprüfungen): Dashboard mit Tagesachse, Wochenband auf `/plan`, ein Chat-Ausschnitt mit einer Planänderung, die Analyse-Diagramme, die Ernährungs-Bilanz, die Morgennachricht in Telegram als nachgestellte Nachricht. Jeder Screenshot in hell und dunkel, 390 px und 1440 px, als WebP. Kein Screenshot zeigt einen echten Namen oder echte Gesundheitswerte.
+- **SVG-Grafiken** von Hand: Datenfluss (Uhr, Kalender, Ernährung → Tresor → gerechnete Regeln → Coach → Telegram/App), der Trainingsbogen als Illustration, die Tagesachse als Illustration, das Sportarten-Raster. Sie nutzen die Tokens und stimmen im Dunkelmodus.
+- **OG-Bild** (das Vorschaubild beim Teilen des Links) aus Zeichen, Titel und einem Screenshot, 1200 × 630.
+- **Favicon und Touch-Icon** aus dem bestehenden Zeichen.
+- **Deine Fotos und das Video** kommen dazu, sobald sie da sind; die Flächen dafür sind vorgesehen und fallen ohne sie weg, statt leer zu bleiben.
+
+## 5. Regeln für den Inhalt
+
+- **Nur Belegtes.** Die Verbotsliste des heutigen Wächters wird übernommen und wächst mit jeder Formulierung, die sich beim Schreiben als unbelegt herausstellt. Zahlen kommen aus dem Code: Probezeit, Preise, Bonus-Tage, Sportarten-Liste, Geräte-Stand. Ein Wächter-Test in `site/tests/` fällt, wenn die Seite eine andere Zahl nennt als die App.
+- **Ehrlich, wo es weh tut:** Garmin läuft inoffiziell, Apple Health braucht die Beta-App, WHOOP/Oura/Polar sind vorbereitet und bei niemandem in Betrieb, Sniixx ist keine medizinische Beratung. Diese Sätze stehen sichtbar, nicht im Kleingedruckten — sie sind das, was einen späteren Vorwurf verhindert.
+- **Keine Superlative, keine Kundenzahlen, keine Testimonials**, solange es keine gibt. Wenn Tester zitiert werden sollen, dann mit Namen und Einwilligung, sonst gar nicht.
+- **Schweizer Schreibweise**, Du, kurze Sätze. Der Ton der bestehenden Startseite bleibt: sachlich, konkret, ohne Werbe-Vokabular.
+
+## 6. Der Wechsel — nur vorbereitet, nicht ausgeführt
+
+In Phase 4 entsteht alles, was den Wechsel auf einen Abend verkürzt: `app.sniixx.com` wird dem App-Projekt zugewiesen (Zertifikat fertig, niemand nutzt es), ein Wechsel-Zweig in der App liegt bereit (Wurzel auf `/login` statt `/start`, der TWINT-Wächter auf die Website, Fusszeilen-Links auf die Rechtstexte der Hauptdomain), und die Weiterleitungsregeln für alte App-Links stehen in `site/vercel.json`, wirksam erst, wenn das Projekt die Hauptdomain trägt. Der Wechsel selbst — Domains tauschen, `APP_URL`, Supabase, Stripe, Strava, cron-job.org, Polar, COROS, iPhones neu koppeln — ist ein eigener Termin mit Checkliste und bleibt umkehrbar.
+
+## 7. Verifikation — was den Abschluss jeder Phase belegt
+
+- **Phase 0:** die Seite ist unter der Übergangsadresse erreichbar, `noindex` steht im Header, die drei Rechtstexte rendern byte-gleich zur App, der Wächter läuft, `next build` ist grün.
+- **Phase 1:** jeder Abschnitt aus Abschnitt 3 existiert als Datei, der Wächter findet keine verbotene Formulierung, alle Zahlen stimmen mit dem Code überein, du hast jeden Text einmal gelesen.
+- **Phase 2:** jede vorgesehene Fläche hat ein Bild in beiden Themen, kein Bild zeigt echte Daten, alle Bilder zusammen unter 1.5 MB je Seite.
+- **Phase 3:** Überschneidungs-Audit bei 320, 390, 768, 1024, 1440 und 1920 px ohne Treffer und ohne seitliches Rollen; Lighthouse in allen vier Kategorien über 95; Kontrast überall über 4.5; jede Seite hat Titel, Beschreibung, OG-Bild, kanonische Adresse; `sitemap.xml` listet alle Seiten; Tastatur-Bedienung der FAQ und der Navigation.
+- **Phase 4:** die Checkliste liegt vor, der Wechsel-Zweig baut grün, `app.sniixx.com` antwortet mit gültigem Zertifikat.
+
+## 8. Was diese Arbeit NICHT anfassen darf
+
+`web/` bleibt bis Phase 4 unberührt — keine Änderung am Proxy, an `oeffentlichePfade.ts`, an `landing.md`, an den Rechtstexten. Keine Migration. Kein Agent. Keine Bilder aus einem echten Konto. Keine Aussage auf der Seite, die nicht im Code oder in einem Dokument dieses Repos belegt ist.
