@@ -28,6 +28,7 @@ import { syncGarminActivitiesForUser } from "@/lib/garminConnect";
 import { deleteConnection, getUserIdByExternalId } from "@/lib/repo";
 import { stravaVerifyToken } from "@/lib/stravaWebhook";
 import { mitSyncSperre, sendPostWorkoutFeedback, syncStravaForUser } from "@/lib/sync";
+import { STRAVA_WEBHOOK_REGEL, pruefeUndZaehle } from "@/lib/rateLimit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -39,7 +40,10 @@ export async function GET(req: Request) {
   const token = url.searchParams.get("hub.verify_token");
   const challenge = url.searchParams.get("hub.challenge");
 
-  if (mode !== "subscribe" || token !== stravaVerifyToken() || !challenge) {
+  const erwartet = stravaVerifyToken();
+  // Ohne eingerichteten Token besteht NIEMAND den Handshake — auch nicht mit
+  // einem leeren hub.verify_token.
+  if (!erwartet || mode !== "subscribe" || token !== erwartet || !challenge) {
     return new Response("Ungültige Verifizierung.", { status: 403 });
   }
   // Genau dieses Feld erwartet Strava zurück — Punkt im Schlüsselnamen.
@@ -76,6 +80,17 @@ export async function POST(req: Request) {
     event?.object_type === "athlete" && event?.updates?.authorized === "false" && ownerId != null;
 
   if (newActivity || deauthorized) {
+    // Der Aufruf ist unsigniert (Strava bietet keine Signatur), und eine
+    // Athleten-ID ist oeffentlich. Ohne Zaehler konnte jeder POST mit einer
+    // bekannten owner_id einen Sync gegen das ANWENDUNGSWEITE Strava-
+    // Kontingent anstossen. Acht je zehn Minuten und ID reichen fuer jedes
+    // echte Training samt Nachbearbeitungen; danach 200 ohne Arbeit — ein
+    // 429 wuerde Strava nur zum Wiederholen bringen.
+    const drossel = await pruefeUndZaehle("strava-webhook", String(ownerId), STRAVA_WEBHOOK_REGEL);
+    if (!drossel.erlaubt) {
+      console.warn(`Strava-Webhook: owner_id ${ownerId} gedrosselt (${drossel.sperreSekunden}s).`);
+      return Response.json({ ok: true, gedrosselt: true });
+    }
     after(async () => {
       try {
         const userId = await getUserIdByExternalId("strava", String(ownerId));

@@ -36,7 +36,12 @@ export function stravaCallbackUrl(): string {
 // uns veranlasst wurde). Ein eigener STRAVA_WEBHOOK_VERIFY_TOKEN hat Vorrang,
 // falls jemand die beiden trennen möchte.
 export function stravaVerifyToken(): string {
-  return process.env.STRAVA_WEBHOOK_VERIFY_TOKEN || process.env.CRON_SECRET || "ai-coach-verify";
+  // Bis zum 15.09.2026 gab es einen dritten Rueckfall, den festen Text
+  // "ai-coach-verify" — ein oeffentlich lesbares Geheimnis, mit dem jeder den
+  // Handshake bestehen konnte, sobald beide Variablen fehlten. Ohne Variable
+  // gibt es jetzt keinen Token: der Handshake schlaegt fehl, sichtbar, statt
+  // still mit einem geratenen Wert zu bestehen.
+  return process.env.STRAVA_WEBHOOK_VERIFY_TOKEN || process.env.CRON_SECRET || "";
 }
 
 function credentials(): { client_id: string; client_secret: string } | null {

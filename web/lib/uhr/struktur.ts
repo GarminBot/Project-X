@@ -13,6 +13,7 @@
 
 import type { WatchPlan, WatchSport } from "@/db/schema";
 import { getAthleteProfile, saveWatchPlan } from "../repo";
+import { WATCHSTEP_REGEL, pruefeUndZaehle, sperrText } from "../rateLimit";
 import { sichtbareSchwellen } from "../thresholds";
 import { ensureWatchPlan } from "../watchStepGen";
 import type { Schwellen } from "./abbildung";
@@ -81,6 +82,13 @@ export async function schwellenLage(userId: string): Promise<{ schwellen: Schwel
  * beim naechsten Mal wird sie eben erneut erzeugt.
  */
 export async function beschaffeStruktur(userId: string, row: StrukturZeile): Promise<StrukturErgebnis> {
+  // Nur eine ERZEUGUNG kostet einen Modellaufruf; eine gespeicherte Struktur
+  // kommt ohne Zaehler zurueck. Ein Fehlschlag wird nicht gemerkt — deshalb
+  // war derselbe Aufruf bis zum 15.09.2026 beliebig oft wiederholbar.
+  if (!(row.watchPlan && row.watchPlan.steps?.length > 0)) {
+    const drossel = await pruefeUndZaehle("watchstep", userId, WATCHSTEP_REGEL);
+    if (!drossel.erlaubt) return { ok: false, error: sperrText(drossel.sperreSekunden) };
+  }
   const lage = await schwellenLage(userId);
   const resolved = await ensureWatchPlan(row, lage.text);
   if (!resolved.ok) return resolved;

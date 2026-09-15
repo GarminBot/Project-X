@@ -45,7 +45,7 @@ export async function POST(req: Request) {
 
   // VOR jeder Datenbankabfrage und für jede Anfrage, auch für eine ungültige
   // Adresse: sonst unterscheidet sich die Antwortzeit messbar.
-  const drossel = await pruefeUndZaehle("reset-mail", ipAus(req), RESET_MAIL_REGEL);
+  const drossel = await pruefeUndZaehle("reset-mail", ipAus(req), RESET_MAIL_REGEL, "sperren");
   if (!drossel.erlaubt || !parsed.success) {
     if (!drossel.erlaubt) after(() => merkePuls("reset-anfrage", "abgewiesen: zu viele Anfragen von dieser Adresse"));
     return Response.json(ANTWORT);

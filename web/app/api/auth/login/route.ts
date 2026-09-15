@@ -30,8 +30,10 @@ export async function POST(req: Request) {
     // vieler Konten von derselben Stelle.
     const ip = ipAus(req);
     const [proKonto, proIp] = await Promise.all([
-      pruefeUndZaehle("login", email, LOGIN_REGEL),
-      pruefeUndZaehle("login-ip", ip, { ...LOGIN_REGEL, maxVersuche: 20 }),
+      // "sperren": faellt die Datenbank aus, wird abgewiesen statt durchgelassen —
+      // ein Auth-Zaehler darf nicht genau dann offen sein, wenn er ausfaellt.
+      pruefeUndZaehle("login", email, LOGIN_REGEL, "sperren"),
+      pruefeUndZaehle("login-ip", ip, { ...LOGIN_REGEL, maxVersuche: 20 }, "sperren"),
     ]);
     const gesperrt = !proKonto.erlaubt ? proKonto : !proIp.erlaubt ? proIp : null;
     if (gesperrt) {

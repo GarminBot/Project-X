@@ -57,7 +57,7 @@ import {
 import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
 import { mitSyncSperre, sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
-import { DOKUMENT_REGEL, ERNAEHRUNG_REGEL, pruefeUndZaehle, sperrText } from "./rateLimit";
+import { DOKUMENT_REGEL, ERNAEHRUNG_REGEL, SYNC_REGEL, pruefeUndZaehle, sperrText } from "./rateLimit";
 import { istErlaubterRueckweg } from "./oauthReturn";
 import { kanalVerbindbar } from "./messengerKanaele";
 import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "./dokumentWerte";
@@ -425,7 +425,10 @@ async function syncEinzeln(
 ): Promise<void> {
   const user = await requireUser();
   let syncError: string | null = null;
-  try {
+  // Dieselbe Drossel wie "Alle aktualisieren" — sechs Klicks in zehn Minuten.
+  const drossel = await pruefeUndZaehle("sync", user.sub, SYNC_REGEL);
+  if (!drossel.erlaubt) syncError = sperrText(drossel.sperreSekunden);
+  else try {
     // WARTEN statt ueberspringen: der Athlet hat gerade auf den Knopf
     // gedrueckt. Laeuft zufaellig ein Cron-Sync fuer denselben Anbieter, waere
     // ein stilles Ueberspringen ein sichtbarer Rueckschritt — der Knopf taete
@@ -649,6 +652,13 @@ export async function cancelGarminMfaAction() {
 // expliziter Klick soll immer wirklich neu abrufen).
 export async function syncAllProvidersAction() {
   const user = await requireUser();
+  // Sechs Klicks in zehn Minuten (SYNC_REGEL): die einzige Bremse davor waren
+  // die Anbieter — und Garmins Anti-Bot sperrt das KONTO, Stravas Kontingent
+  // gehoert allen. Ein gedrosselter Klick tut nichts und sagt es.
+  const drossel = await pruefeUndZaehle("sync", user.sub, SYNC_REGEL);
+  if (!drossel.erlaubt) {
+    redirect(`/?syncError=${encodeURIComponent(sperrText(drossel.sperreSekunden))}`);
+  }
   const result = await syncAllProviders(user.sub, { force: true });
   revalidatePath("/");
   revalidatePath("/plan");
@@ -1388,6 +1398,13 @@ export async function deriveNutritionTargetsAction() {
 // eigene, billigere Aktion als die Erstberechnung.
 export async function refreshDailyNutritionTargetAction() {
   const user = await requireUser();
+  // Der Frische-Kurzschluss in lib/nutritionStore.ts verhindert den Aufruf im
+  // Normalfall — die Drossel faengt den Rest (ein Skript, das die Seite laedt).
+  const drossel = await pruefeUndZaehle("ernaehrung", user.sub, ERNAEHRUNG_REGEL);
+  if (!drossel.erlaubt) {
+    revalidatePath("/ernaehrung");
+    return;
+  }
   await refreshDailyNutritionTarget(user.sub);
   revalidatePath("/ernaehrung");
 }

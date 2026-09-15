@@ -27,7 +27,7 @@ export async function POST(req: Request) {
     // Verifikations-Hook von Supabase, das genau davor schuetzt, gibt es erst
     // im Teams-Plan. Gezaehlt wird pro IP, weil an dieser Stelle keine
     // E-Mail-Adresse mehr im Spiel ist.
-    const drossel = await pruefeUndZaehle("mfa", ipAus(req), { ...LOGIN_REGEL, maxVersuche: 10 });
+    const drossel = await pruefeUndZaehle("mfa", ipAus(req), { ...LOGIN_REGEL, maxVersuche: 10 }, "sperren");
     if (!drossel.erlaubt) {
       return Response.json(
         { error: `Zu viele Versuche. Bitte in ${Math.ceil(drossel.sperreSekunden / 60)} Minuten nochmal.` },

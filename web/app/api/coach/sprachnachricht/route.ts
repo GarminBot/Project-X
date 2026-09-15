@@ -12,7 +12,7 @@
 // Verteidigung, wie ueberall unter app/api.
 
 import { requireUser, sitzungIstAktuell } from "@/lib/auth";
-import { CHAT_REGEL, pruefeUndZaehle, sperrText } from "@/lib/rateLimit";
+import { CHAT_REGEL, pruefeUndZaehle, retryAfter, sperrText } from "@/lib/rateLimit";
 import { mitSpur } from "@/lib/llm/kontext";
 import { verarbeiteSprachnachricht } from "@/lib/sprachnachrichtWeb";
 
@@ -36,7 +36,10 @@ export async function POST(req: Request) {
   // Anfrage soll nicht erst 4 MB einlesen.
   const drossel = await pruefeUndZaehle("transkription", user.sub, CHAT_REGEL);
   if (!drossel.erlaubt) {
-    return Response.json({ ok: false, grund: "drossel", meldung: sperrText(drossel.sperreSekunden) }, { status: 429 });
+    return Response.json(
+      { ok: false, grund: "drossel", meldung: sperrText(drossel.sperreSekunden) },
+      { status: 429, headers: retryAfter(drossel.sperreSekunden) },
+    );
   }
   const form = await req.formData().catch(() => null);
   if (!form) return Response.json({ ok: false, grund: "keine-datei", meldung: "Keine Aufnahme erhalten." }, { status: 400 });

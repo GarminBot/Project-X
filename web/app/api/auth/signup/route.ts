@@ -31,7 +31,7 @@ export async function POST(req: Request) {
     // Drossel VOR allem anderen: sonst laesst sich ueber die Antwortzeit
     // ablesen, welche Adressen ein Konto haben, und ein Skript legt beliebig
     // viele Konten an.
-    const drossel = await pruefeUndZaehle("signup", ipAus(req), SIGNUP_REGEL);
+    const drossel = await pruefeUndZaehle("signup", ipAus(req), SIGNUP_REGEL, "sperren");
     if (!drossel.erlaubt) {
       return Response.json(
         { error: "Zu viele Registrierungen von hier. Bitte später nochmal." },

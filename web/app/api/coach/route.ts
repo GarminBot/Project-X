@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { revalidatePath } from "next/cache";
-import { requireUser, sitzungIstAktuell } from "@/lib/auth";
+import { getCurrentUser, sitzungIstAktuell } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS, WERKZEUG_AUSFALL_HINWEIS } from "@/lib/coach";
 import { stilFuer, stilSuffix } from "@/lib/coachStil";
@@ -9,7 +9,7 @@ import { beschreibeKontext } from "@/lib/kontextBausteine";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
 import { darfChatten } from "@/lib/budget";
-import { CHAT_REGEL, DOKUMENT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, sperrText } from "@/lib/rateLimit";
+import { CHAT_REGEL, DOKUMENT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, retryAfter, sperrText } from "@/lib/rateLimit";
 import { protokolliereNutzung } from "@/lib/usage";
 import { athletenFehlertext } from "@/lib/llm/rueckfall";
 import { deferPlanRegeneration } from "@/lib/plan";
@@ -86,7 +86,10 @@ export async function POST(req: Request) {
 }
 
 async function beantworteAnfrage(req: Request) {
-  const user = await requireUser();
+  // 401 statt 500: requireUser() wirft ohne Sitzung, und die Ausnahme landete
+  // als Serverfehler im Log — obwohl nur das Cookie fehlte (abgelaufener Tab).
+  const user = await getCurrentUser();
+  if (!user) return new Response("Nicht angemeldet — bitte neu anmelden.", { status: 401 });
   // Widerrufene Sitzung: hier NICHT ueber requireExistingUser, das leitet um.
   // Der NEXT_REDIRECT laeuft durch mitSpur hindurch, der POST landet als 307
   // auf /api/auth/logout, und der Client bekommt {"ok":true} statt eines
@@ -114,7 +117,7 @@ async function beantworteAnfrage(req: Request) {
   }
   const drossel = await pruefeUndZaehle("chat", user.sub, CHAT_REGEL);
   if (!drossel.erlaubt) {
-    return new Response(sperrText(drossel.sperreSekunden), { status: 429 });
+    return new Response(sperrText(drossel.sperreSekunden), { status: 429, headers: retryAfter(drossel.sperreSekunden) });
   }
   const attachments = (lastUserMessage?.attachments ?? []).slice(0, MAX_ATTACHMENTS);
 

@@ -124,6 +124,85 @@ export const SCHNELL_REGEL: LimitRegel = { maxVersuche: 120, fensterMinuten: 10,
  */
 export const MAX_NACHRICHT_ZEICHEN = 8_000;
 
+// ── NACHGEZOGEN AM 15.09.2026 (Verkaufs-Audit) ─────────────────────────────
+
+/**
+ * Manuelle Syncs ("Jetzt synchronisieren", "Alle aktualisieren"). Die einzige
+ * Bremse davor waren die Anbieter selbst — und Garmins Anti-Bot hat in diesem
+ * Projekt nach zwei Versuchen das KONTO gesperrt, Stravas Kontingent gehoert
+ * der ganzen Anwendung. Sechs Klicks in zehn Minuten reichen jedem Menschen.
+ */
+export const SYNC_REGEL: LimitRegel = { maxVersuche: 6, fensterMinuten: 10, sperreMinuten: 10 };
+
+/**
+ * Strava-Webhook je owner_id. Der Aufruf ist unsigniert (Strava bietet keine
+ * Signatur), und eine Strava-Athleten-ID ist oeffentlich: jeder POST mit einer
+ * bekannten ID stoesst einen Sync gegen das anwendungsweite Kontingent an.
+ * Echte Ereignisse kommen je Training einmal, plus ein paar Updates.
+ */
+export const STRAVA_WEBHOOK_REGEL: LimitRegel = { maxVersuche: 8, fensterMinuten: 10, sperreMinuten: 10 };
+
+/**
+ * Uhr-Struktur erzeugen (lib/watchStepGen.ts ueber /fit und den Push): ein
+ * Modellaufruf je Einheit ohne gespeicherte Struktur, und ein Fehlschlag wird
+ * nicht gemerkt — ohne Zaehler liesse sich derselbe Aufruf beliebig oft
+ * wiederholen.
+ */
+export const WATCHSTEP_REGEL: LimitRegel = { maxVersuche: 10, fensterMinuten: 10, sperreMinuten: 10 };
+
+/**
+ * Apple-Health-Eingang je Konto (Token-Auth ohne Sitzung). Die Sync-App
+ * schickt im Hintergrund ein paar Mal am Tag, der Kurzbefehl morgens und
+ * abends — 120 in zehn Minuten trifft nur ein Skript.
+ */
+export const INGEST_REGEL: LimitRegel = { maxVersuche: 120, fensterMinuten: 10, sperreMinuten: 10 };
+
+/**
+ * Einrichtungs-Freitext (Schritt "Gesundheit und Sonstiges") — ein
+ * Modellaufruf je Speichern, vorher ohne jede Grenze.
+ */
+export const EINRICHTUNG_REGEL: LimitRegel = { maxVersuche: 10, fensterMinuten: 10, sperreMinuten: 10 };
+
+/** Datenexport: eine komplette Kontokopie ist die teuerste Lese-Abfrage der App. */
+export const EXPORT_REGEL: LimitRegel = { maxVersuche: 3, fensterMinuten: 60, sperreMinuten: 60 };
+
+/** Der Header, den ein Client bei 429 lesen kann — die Sekunden bis zur Freigabe. */
+export function retryAfter(sekunden: number): Record<string, string> {
+  return { "retry-after": String(Math.max(1, Math.ceil(sekunden))) };
+}
+
+/**
+ * Was bei einem Datenbankfehler gilt.
+ *
+ * "durchlassen" ist die Vorgabe (siehe pruefeUndZaehle): ein Datenbankproblem
+ * darf den Coach nicht abschalten. Fuer die AUTH-Zaehler (Login, MFA,
+ * Registrierung, Passwort-Reset) ist die Abwaegung umgekehrt — dort ist ein
+ * falsches Nein eine Minute Wartezeit, ein falsches Ja ein offenes Raten
+ * genau dann, wenn die Verteidigung ausfaellt.
+ */
+export type ImZweifel = "durchlassen" | "sperren";
+
+/**
+ * Aufraeumen: ein Eintrag je (Vorgang, Schluessel) — jede E-Mail, IP und Konto-
+ * Kennung, die je gezaehlt wurde, blieb bisher fuer immer stehen. Gelöscht
+ * wird, was seit zwei Tagen nicht mehr gezaehlt hat und nicht gesperrt ist;
+ * ein erneuter Versuch legt die Zeile einfach neu an. Laeuft stuendlich im
+ * Waechter (app/api/cron/watchdog).
+ */
+export async function raeumeRateLimits(): Promise<number> {
+  try {
+    const r = await db.execute(sql`
+      delete from rate_limits
+      where fenster_start < now() - interval '2 days'
+        and (gesperrt_bis is null or gesperrt_bis < now())
+    `);
+    return Number(r.rowCount ?? 0);
+  } catch (err) {
+    console.warn("raeumeRateLimits fehlgeschlagen:", err);
+    return 0;
+  }
+}
+
 /** Einheitlicher Text fuer eine greifende Drossel — auf allen Pfaden derselbe. */
 export function sperrText(sekunden: number): string {
   const min = Math.max(1, Math.ceil(sekunden / 60));
@@ -143,6 +222,7 @@ export async function pruefeUndZaehle(
   bucket: string,
   schluessel: string,
   regel: LimitRegel,
+  imZweifel: ImZweifel = "durchlassen",
 ): Promise<LimitStand> {
   try {
     const rows = await db.execute(sql`
@@ -172,9 +252,15 @@ export async function pruefeUndZaehle(
     const rest = Number((rows.rows?.[0] as { rest?: string | number } | undefined)?.rest ?? 0);
     return rest > 0 ? { erlaubt: false, sperreSekunden: Math.ceil(rest) } : { erlaubt: true, sperreSekunden: 0 };
   } catch (err) {
-    // ── IM ZWEIFEL DURCHLASSEN ────────────────────────────────────────────
-    // Ein Datenbankproblem darf nicht dazu fuehren, dass sich NIEMAND mehr
-    // anmelden kann. Der Schutz ist wichtig, aber er ist nicht die Anwendung.
+    // ── IM ZWEIFEL DURCHLASSEN — AUSSER DER AUFRUFER SAGT SPERREN ──────────
+    // Ein Datenbankproblem darf nicht dazu fuehren, dass der Coach fuer alle
+    // stillsteht. Die Auth-Zaehler waehlen "sperren": dort ist ein falsches
+    // Nein eine Minute Wartezeit, ein falsches Ja ein offenes Raten genau in
+    // dem Moment, in dem die Verteidigung ausfaellt (15.09.2026).
+    if (imZweifel === "sperren") {
+      console.error(`rateLimit(${bucket}) fehlgeschlagen — Versuch wird ABGEWIESEN (Auth-Zaehler):`, err);
+      return { erlaubt: false, sperreSekunden: 60 };
+    }
     console.error(`rateLimit(${bucket}) fehlgeschlagen — Versuch wird durchgelassen:`, err);
     return { erlaubt: true, sperreSekunden: 0 };
   }

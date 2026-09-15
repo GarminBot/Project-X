@@ -12,6 +12,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireUser } from "./auth";
+import { DOKUMENT_REGEL, EINRICHTUNG_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, sperrText } from "./rateLimit";
 import {
   addMemoryEntry,
   addRace,
@@ -137,6 +138,14 @@ export async function speichereSkelett(raster: RasterTag[]): Promise<{ ok: boole
  */
 export async function speichereGesundheit(text: string): Promise<({ ok: true } & GesundheitErgebnis) | { ok: false; text: string }> {
   const user = await requireUser();
+  // Bis zum 15.09.2026 ging der Freitext ohne Laengendeckel und ohne Zaehler
+  // ans Modell — der einzige Modellweg ohne beides. Dieselbe Grenze wie eine
+  // Chat-Nachricht; wer mehr schreibt, bekommt es gesagt statt still gekuerzt.
+  if (text.length > MAX_NACHRICHT_ZEICHEN) {
+    return { ok: false, text: `Das ist zu lang (max. ${MAX_NACHRICHT_ZEICHEN} Zeichen). Kürz es etwas — den Rest kannst du dem Coach später erzählen.` };
+  }
+  const drossel = await pruefeUndZaehle("einrichtung", user.sub, EINRICHTUNG_REGEL);
+  if (!drossel.erlaubt) return { ok: false, text: sperrText(drossel.sperreSekunden) };
   try {
     const r = await verarbeiteGesundheit(text, {
       speichere: (content, source) => addMemoryEntry(user.sub, content, source),
@@ -196,6 +205,12 @@ export async function ladePlanHoch(e: {
   const user = await requireUser();
   const name = (e.name || "Plan").trim().slice(0, 120);
   if ((e.base64.length * 3) / 4 > MAX_DOKUMENT_BYTES) return { ok: false, text: `${name} ist zu gross (max. 4 MB).` };
+  // Derselbe Zaehler wie die drei anderen PDF-Wege (Web-Anhang, Telegram,
+  // /profil): die Auswertung ist der teuerste Einzelaufruf nach dem Plan
+  // (OCR-Plugin plus Extraktion mit 20'000 Tokens) — und dieser vierte Weg
+  // lief bis zum 15.09.2026 ohne ihn.
+  const drossel = await pruefeUndZaehle("dokument", user.sub, DOKUMENT_REGEL);
+  if (!drossel.erlaubt) return { ok: false, text: sperrText(drossel.sperreSekunden) };
   let teil: DokumentTeil;
   if (e.mediaType === "application/pdf") teil = { art: "dokument", mediaType: "application/pdf", base64: e.base64 };
   else if (e.mediaType === "image/jpeg" || e.mediaType === "image/png" || e.mediaType === "image/webp")

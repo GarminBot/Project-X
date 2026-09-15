@@ -26,6 +26,10 @@ import { hatZyklusEinwilligung, getUserIdByExternalId, merkeAppleHealthEingang, 
 // Schlafwert landete dann auf dem falschen Tag, und genau davon haengt die
 // Aufwach-Erkennung des Morgen-Briefings ab.
 import { dayRangeZurich, todayIsoZurich, zurichDayKey } from "@/lib/time";
+import { INGEST_REGEL, pruefeUndZaehle, retryAfter } from "@/lib/rateLimit";
+
+/** Mehr Eintraege je Anfrage nimmt der Kurzbefehl-Weg nicht an — die App (Payload-Weg) hat eigene Grenzen. */
+const MAX_ITEMS = 500;
 
 export const runtime = "nodejs";
 
@@ -80,6 +84,13 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const userId = await resolveUserId(req, url);
   if (!userId) return Response.json({ error: "Ungültiges oder fehlendes Token." }, { status: 401 });
+  const drossel = await pruefeUndZaehle("ingest", userId, INGEST_REGEL);
+  if (!drossel.erlaubt) {
+    return Response.json(
+      { error: "Zu viele Anfragen in kurzer Zeit — kurz warten." },
+      { status: 429, headers: retryAfter(drossel.sperreSekunden) },
+    );
+  }
 
   // Ohne Datum: heutiges Datum annehmen — die Automatisierung läuft morgens
   // für die vergangene Nacht, und ein fehlendes Datum soll den Nutzer nicht
@@ -451,6 +462,16 @@ export async function POST(req: Request) {
   if (!userId) {
     return Response.json({ error: "Ungültiges oder fehlendes Token." }, { status: 401 });
   }
+  // Der Endpunkt hat ein eigenes Token statt einer Sitzung — ein geleaktes
+  // Token darf trotzdem nicht unbegrenzt schreiben. 120 Anfragen in 10 Minuten
+  // reichen jeder Export-App reichlich (sie schickt ein Bündel je Sync).
+  const drossel = await pruefeUndZaehle("ingest", userId, INGEST_REGEL);
+  if (!drossel.erlaubt) {
+    return Response.json(
+      { error: "Zu viele Anfragen in kurzer Zeit — kurz warten." },
+      { status: 429, headers: retryAfter(drossel.sperreSekunden) },
+    );
+  }
 
   // Bevorzugter Weg: eine Export-App aus dem App Store schickt ihr eigenes
   // Format ({data:{metrics,workouts}}). Dann muss der Athlet nichts zuordnen —
@@ -458,6 +479,12 @@ export async function POST(req: Request) {
   if (istAppleHealthPayload(body)) return verarbeiteAppPayload(userId, body);
 
   const raw = Array.isArray((body as { items?: unknown })?.items) ? (body as { items: unknown[] }).items : [body];
+  if (raw.length > MAX_ITEMS) {
+    return Response.json(
+      { error: `Höchstens ${MAX_ITEMS} Einträge je Anfrage — teile den Versand auf.` },
+      { status: 413 },
+    );
+  }
   // Fehlendes Datum heisst "heute" statt Fehler: die Automatisierung läuft
   // morgens für die vergangene Nacht, und ein vergessenes Datumsfeld soll den
   // Nutzer nicht mit einer Fehlermeldung zurücklassen (gleiche Regel wie in

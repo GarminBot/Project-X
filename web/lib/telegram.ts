@@ -184,7 +184,13 @@ export async function downloadTelegramFile(
   const filePath = await getFilePath(fileId);
   const res = await anbieterFetch(`https://api.telegram.org/file/bot${token()}/${filePath}`);
   if (!res.ok) throw new Error(`Telegram-Datei-Download fehlgeschlagen (${res.status}).`);
+  // Deckel VOR dem Lesen (Content-Length) und danach (tatsaechliche Groesse):
+  // Bilder "als Datei" umgingen bis zum 15.09.2026 jede Groessenpruefung, und
+  // arrayBuffer() liest sonst alles, was Telegram schickt.
+  const angekuendigt = Number(res.headers.get("content-length") ?? 0);
+  if (angekuendigt > MAX_DOKUMENT_BYTES) throw new Error("Die Datei ist zu gross (max. 10 MB).");
   const buffer = await res.arrayBuffer();
+  if (buffer.byteLength > MAX_DOKUMENT_BYTES) throw new Error("Die Datei ist zu gross (max. 10 MB).");
   // Fotos, die Telegram im "photo"-Feld einer Nachricht schickt, sind immer
   // JPEG-komprimiert (anders als Dokument-Uploads, die den Originaltyp
   // behalten) — für unseren Anwendungsfall (Essensfotos aus der Handy-Kamera
@@ -326,8 +332,14 @@ async function handleDocument(
   const art = dokumentArt(doc.mime_type, doc.file_name);
   const name = doc.file_name ?? "Dokument";
 
-  // Ein Foto, das jemand ohne Kompression schickt, ist immer noch ein Foto.
+  // Ein Foto, das jemand ohne Kompression schickt, ist immer noch ein Foto —
+  // aber dieselbe Groessengrenze wie jedes andere Dokument gilt auch hier
+  // (bis zum 15.09.2026 lief der Bild-Zweig VOR der Pruefung).
   if (art === "bild") {
+    if ((doc.file_size ?? 0) > MAX_DOKUMENT_BYTES) {
+      await sendMessage(chatId, `${name} ist zu gross (max. 10 MB). Schick das Foto als Bild statt als Datei — Telegram verkleinert es dann.`);
+      return;
+    }
     await handlePhoto(userId, chatId, doc.file_id, caption, bildTypFuer(doc.mime_type));
     return;
   }
