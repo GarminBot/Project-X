@@ -86,16 +86,31 @@ test("Entdopplung eingehender Updates", { skip: !istLokal && "keine lokale DATAB
     assert.equal(nachher[0].n, vorher[0].n, "frische Reservierungen wurden weggeraeumt");
   });
 
-  await t.test("eine zwei Tage alte Zeile faellt weg", async () => {
+  await t.test("eine fuenf Tage alte Zeile faellt weg", async () => {
     await db
       .insert(verarbeiteteUpdates)
-      .values({ quelle: QUELLE, updateId: "alt-1", createdAt: new Date(Date.now() - 48 * 3600_000) });
+      .values({ quelle: QUELLE, updateId: "alt-1", createdAt: new Date(Date.now() - 5 * 24 * 3600_000) });
     await raeumeVerarbeiteteUpdates();
     const rest = await db
       .select({ id: verarbeiteteUpdates.id })
       .from(verarbeiteteUpdates)
       .where(and(eq(verarbeiteteUpdates.quelle, QUELLE), eq(verarbeiteteUpdates.updateId, "alt-1")));
     assert.equal(rest.length, 0, "die alte Zeile steht noch");
+  });
+
+  await t.test("eine zwei Tage alte Zeile BLEIBT — Stripe wiederholt bis zu drei Tage", async () => {
+    // Bis zum 15.09.2026 fiel sie nach 24 Stunden. Stripe stellt ein nicht
+    // bestaetigtes Ereignis bis zu drei Tage lang erneut zu; ohne die Kennung
+    // liefe die Wiederholung als "neu" durch — die Praemie zweimal gebucht.
+    await db
+      .insert(verarbeiteteUpdates)
+      .values({ quelle: QUELLE, updateId: "jung-1", createdAt: new Date(Date.now() - 48 * 3600_000) });
+    await raeumeVerarbeiteteUpdates();
+    const rest = await db
+      .select({ id: verarbeiteteUpdates.id })
+      .from(verarbeiteteUpdates)
+      .where(and(eq(verarbeiteteUpdates.quelle, QUELLE), eq(verarbeiteteUpdates.updateId, "jung-1")));
+    assert.equal(rest.length, 1, "eine zwei Tage alte Kennung wurde weggeraeumt — Stripes Wiederholung kaeme als neu durch");
   });
 
   await weg();

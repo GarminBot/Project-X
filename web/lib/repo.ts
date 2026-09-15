@@ -3,6 +3,7 @@
 
 import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { InferSelectModel } from "drizzle-orm";
+import { cache } from "react";
 import { schlafGuete } from "./engines/schlafGuete";
 import { istZyklusMemo } from "./zyklusMemo";
 import { db } from "@/db";
@@ -3897,14 +3898,18 @@ export async function getUserIdsForPlanReview(): Promise<string[]> {
 // ob der Admin-Eintrag im Menü auftaucht. Bewusst eine eigene, minimale
 // Abfrage statt getAthleteProfile (das lädt alle ~40 Spalten und legt bei
 // Bedarf ein Profil an; beides gehört nicht in den Menü-Pfad).
-export async function isAdmin(userId: string): Promise<boolean> {
+//
+// Ueber React.cache je Anfrage memoisiert: Layout, Seite und die
+// Admin-Weichen fragten die Rolle bisher bis zu dreimal je Seitenaufruf ab.
+// Ausserhalb einer Server-Anfrage (Tests, Cron) ist cache() ein Durchreicher.
+export const isAdmin = cache(async (userId: string): Promise<boolean> => {
   const [row] = await db
     .select({ role: athleteProfiles.role })
     .from(athleteProfiles)
     .where(eq(athleteProfiles.userId, userId))
     .limit(1);
   return row?.role === "admin";
-}
+});
 
 // Für die Engine-Ansicht (/admin): alle registrierten Athleten mit Rolle.
 // Bewusst nur Name/E-Mail/Rolle — die Seite zeigt Engine-Entscheidungen, keine
@@ -5689,11 +5694,42 @@ export async function beanspruecheUpdate(quelle: string, updateId: string | numb
 /** Alte Reservierungen wegraeumen. Ein Tag reicht weit ueber jeden Retry hinaus. */
 export async function raeumeVerarbeiteteUpdates(): Promise<void> {
   try {
+    // Vier Tage, nicht 24 Stunden: Stripe wiederholt ein nicht bestaetigtes
+    // Ereignis bis zu DREI Tage lang. Eine Kennung, die nach einem Tag
+    // geloescht ist, laesst die Wiederholung als "neu" durch — und die
+    // Empfehlungspraemie waere zweimal gutgeschrieben.
     await db
       .delete(verarbeiteteUpdates)
-      .where(lt(verarbeiteteUpdates.createdAt, new Date(Date.now() - 24 * 60 * 60 * 1000)));
+      .where(lt(verarbeiteteUpdates.createdAt, new Date(Date.now() - 4 * 24 * 60 * 60 * 1000)));
   } catch (err) {
     console.error("raeumeVerarbeiteteUpdates:", err);
+  }
+}
+
+/**
+ * Zugestellte und zurueckgenommene Erinnerungen nach 30 Tagen loeschen.
+ *
+ * Die Zeile ist Reservierung und Versandbeleg; danach hat sie keinen Leser
+ * mehr — Coach-Kontext und Werkzeug zeigen nur OFFENE (getOffeneNachrichten).
+ * Bis zum 15.09.2026 wuchs die Tabelle mit jeder Erinnerung, ohne dass je
+ * etwas fiel. Wirft nie: Aufraeumen darf den Waechter nicht kippen.
+ */
+export async function raeumeScheduledMessages(): Promise<number> {
+  try {
+    const alt = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const r = await db
+      .delete(scheduledMessages)
+      .where(
+        and(
+          or(isNotNull(scheduledMessages.sentAt), isNotNull(scheduledMessages.canceledAt)),
+          lt(scheduledMessages.sendAt, alt),
+        ),
+      )
+      .returning({ id: scheduledMessages.id });
+    return r.length;
+  } catch (err) {
+    console.error("raeumeScheduledMessages:", err);
+    return 0;
   }
 }
 

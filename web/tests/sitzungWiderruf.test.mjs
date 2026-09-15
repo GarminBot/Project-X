@@ -131,8 +131,20 @@ test("ein geloeschtes Konto gilt nie", { skip: !istLokal && "keine lokale DATABA
       // Nicht ausfuehrbar ohne Request-Kontext (cookies()), aber die Bedingung
       // muss dieselbe sein — sonst driften die beiden Wege auseinander.
       const s = datei("../lib/auth.ts");
-      const i = s.indexOf("export async function requireExistingUser");
-      const block = s.slice(i, s.indexOf("\n}\n", i));
+      let i = s.indexOf("export async function requireExistingUser");
+      let block = s.slice(i, s.indexOf("\n}\n", i));
+      // Seit dem 15.09.2026 ist die Pruefung je Anfrage memoisiert (React.cache,
+      // ein Layout und die Seite darunter fragten sonst zweimal): der Export
+      // reicht an die Funktion hinter dem Memo durch — geprueft wird DEREN
+      // Rumpf, die Zusage bleibt dieselbe.
+      const memo = block.match(/return (\w+)\(\);/);
+      if (memo) {
+        const ziel = s.match(new RegExp(`const ${memo[1]} = cache\\((\\w+)\\);`));
+        assert.ok(ziel, `${memo[1]} ist kein React.cache-Memo einer benannten Funktion`);
+        i = s.indexOf(`async function ${ziel[1]}(`);
+        assert.ok(i >= 0, `${ziel[1]} nicht gefunden`);
+        block = s.slice(i, s.indexOf("\n}\n", i));
+      }
       assert.match(block, /if \(!row\)/, "die Existenz-Pruefung fehlt");
       const j = s.indexOf("export async function sitzungIstAktuell");
       const schlank = s.slice(j, s.indexOf("\n}\n", j));

@@ -12,6 +12,7 @@
 //   - SESSION_SECRET (Umgebungsvariable): FASSE SIE NICHT AN. Aus ihr wird das
 //     Telegram-Webhook-Geheimnis abgeleitet (lib/telegramWebhook.ts). Wer sie
 //     mit dem alten Anmeldeweg zusammen entfernt, legt Telegram still lahm.
+import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -47,7 +48,27 @@ export async function clearSessionCookie() {
  * Berechtigung — der Name daraus geht nur in die Menue-Anzeige. Die
  * Admin-Rolle kommt weiterhin aus `athlete_profiles`, siehe requireAdmin.
  */
+// ── EINMAL JE ANFRAGE (15.09.2026) ──────────────────────────────────────────
+//
+// Jede angemeldete Seite fragte die Sitzung DREIMAL ab: das Layout
+// (getCurrentUser), die Seite (requireExistingUser → requireUser →
+// getCurrentUser) und istAdmin/requireAdmin — jedes Mal ein Supabase-Client,
+// ein JWT-Check und beim Auffrischen ein Netzaufruf. React.cache() merkt sich
+// das Ergebnis fuer die Dauer EINER Anfrage (Server Components, Route Handler,
+// Server Actions); ausserhalb eines React-Kontexts (Tests, Skripte) ruft es die
+// Funktion einfach durch. Kein Zustand ueber Anfragen hinweg — genau der
+// Unterschied zu einem Modul-Cache, der hier falsch waere.
+//
+// Nur die Sitzung und die Konto-Existenz werden gemerkt, NICHT das Profil:
+// eine Server Action aendert das Profil und liest es im selben Aufruf wieder —
+// ein Memo dort haette den alten Stand zurueckgegeben.
+const sitzungMemo = cache(leseSitzung);
+
 export async function getCurrentUser(): Promise<SessionPayload | null> {
+  return sitzungMemo();
+}
+
+async function leseSitzung(): Promise<SessionPayload | null> {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) {
     // ── OHNE KONFIGURATION TROTZDEM DYNAMISCH ─────────────────────────────
     //
@@ -174,7 +195,13 @@ export async function requireAdmin(): Promise<SessionPayload> {
  * ohne jeden Weg zurück ausser das Cookie von Hand zu löschen. Beim Testen mit
  * Wegwerf-Konten ist genau das passiert.
  */
+const kontoMemo = cache(pruefeKontoUndCode);
+
 export async function requireExistingUser(): Promise<SessionPayload> {
+  return kontoMemo();
+}
+
+async function pruefeKontoUndCode(): Promise<SessionPayload> {
   const user = await requireUser();
   const [row] = await db.select({ id: users.id }).from(users).where(eq(users.id, user.sub)).limit(1);
 
