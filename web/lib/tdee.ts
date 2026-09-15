@@ -198,6 +198,19 @@ const MET_PAUSCHAL: { muster: RegExp; met: number }[] = [
 const MET_UNBEKANNT = 6;
 
 /**
+ * Richtwert nach Titel oder Sportart; null, wenn kein Muster passt.
+ *
+ * Exportiert, damit der Energie-Rechner auf /tools DIESELBE Tabelle liest
+ * wie der Tagesbedarf (6.5) — eine zweite Liste daneben liefe auseinander.
+ */
+export function metPauschal(text: string): number | null {
+  for (const p of MET_PAUSCHAL) {
+    if (p.muster.test(text)) return p.met;
+  }
+  return null;
+}
+
+/**
  * MET-Wert einer Einheit. Tempo gewinnt, sonst Titel/Typ, sonst Pauschale.
  */
 export function metFuerEinheit(e: TdeeEinheit): { met: number; quelle: string } {
@@ -213,9 +226,8 @@ export function metFuerEinheit(e: TdeeEinheit): { met: number; quelle: string } 
   if (istLauf && kmh && kmh >= 3 && kmh <= 25) return { met: metLaufen(kmh), quelle: `${kmh.toFixed(1)} km/h` };
   if (istRad && kmh && kmh >= 5 && kmh <= 70) return { met: metRad(kmh), quelle: `${kmh.toFixed(1)} km/h` };
 
-  for (const p of MET_PAUSCHAL) {
-    if (p.muster.test(text)) return { met: p.met, quelle: "Richtwert" };
-  }
+  const pauschal = metPauschal(text);
+  if (pauschal != null) return { met: pauschal, quelle: "Richtwert" };
   if (istLauf) return { met: 8.5, quelle: "Richtwert Laufen" };
   if (istRad) return { met: 8, quelle: "Richtwert Rad" };
   return { met: MET_UNBEKANNT, quelle: "Richtwert allgemein" };

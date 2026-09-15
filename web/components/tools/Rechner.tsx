@@ -3,9 +3,13 @@
 import { useState } from "react";
 import { Abschnitt, Kennzahlen } from "@/components/analytics/klartext/Rahmen";
 import { PCT_LTHR } from "@/components/analytics/klartext/ZonenHeute";
+import { fmtZeit, parseDezimal, parseZeit } from "@/lib/werkzeuge";
 
 /**
- * Drei Lauf-Rechner, rein clientseitig — kein Aufruf nach draussen.
+ * Die Lauf-Rechner der ersten Stunde (Pace, Zonen, Prognose) und die
+ * Bausteine, die alle Rechner auf /tools teilen (Feld, eingabe, Hinweistext).
+ * Rein clientseitig — kein Aufruf nach draussen. Die Rechnung selbst liegt in
+ * lib/werkzeuge.ts, hier steht nur Eingabe und Anzeige.
  *
  * Die Zonen rechnen mit denselben Prozenten vom Schwellenpuls wie die
  * Analyse-Seite (PCT_LTHR): eine Regel, zwei Stellen. Vorher stand hier
@@ -14,27 +18,10 @@ import { PCT_LTHR } from "@/components/analytics/klartext/ZonenHeute";
  * Schwelle, nicht mit dem Maximum.
  */
 
-// "47:30" oder "1:02:00" -> Sekunden; null bei ungueltiger Eingabe.
-function parseTime(input: string): number | null {
-  const parts = input.trim().split(":").map(Number);
-  if (parts.some((p) => Number.isNaN(p) || p < 0) || parts.length < 1 || parts.length > 3) return null;
-  const secs = parts.reduce((acc, p) => acc * 60 + p, 0);
-  return secs > 0 ? secs : null;
-}
-
-function fmtTime(totalSecs: number): string {
-  const s = Math.round(totalSecs);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  const mm = h > 0 ? String(m).padStart(2, "0") : String(m);
-  return `${h > 0 ? h + ":" : ""}${mm}:${String(sec).padStart(2, "0")}`;
-}
-
-const eingabe =
+export const eingabe =
   "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none";
 
-function Feld({ label, hilfe, children }: { label: string; hilfe?: string; children: React.ReactNode }) {
+export function Feld({ label, hilfe, children }: { label: string; hilfe?: string; children: React.ReactNode }) {
   return (
     <label className="block min-w-0">
       <span className="mb-1 block text-[12.5px] text-muted">{label}</span>
@@ -44,17 +31,22 @@ function Feld({ label, hilfe, children }: { label: string; hilfe?: string; child
   );
 }
 
-function Hinweistext({ children }: { children: React.ReactNode }) {
+export function Hinweistext({ children }: { children: React.ReactNode }) {
   return <p className="text-[12.5px] text-faint">{children}</p>;
+}
+
+/** Die Fussnote unter einem Rechner: Grenze der Rechnung, Herkunft der Regel. */
+export function Fussnote({ children }: { children: React.ReactNode }) {
+  return <p className="mt-3 max-w-[72ch] text-[12.5px] text-faint">{children}</p>;
 }
 
 export function PaceRechner() {
   const [dist, setDist] = useState("10");
   const [time, setTime] = useState("55:00");
 
-  const km = parseFloat(dist.replace(",", "."));
-  const secs = parseTime(time);
-  const valid = !Number.isNaN(km) && km > 0 && secs !== null;
+  const km = parseDezimal(dist);
+  const secs = parseZeit(time);
+  const valid = km != null && km > 0 && secs !== null;
 
   return (
     <Abschnitt id="pace" titel="Pace" satz="Distanz und Zeit ergeben Pace, Tempo und den 5-km-Schnitt.">
@@ -70,9 +62,9 @@ export function PaceRechner() {
         {valid ? (
           <Kennzahlen
             zellen={[
-              { label: "Pace", wert: fmtTime(secs / km), einheit: "min/km" },
+              { label: "Pace", wert: fmtZeit(secs / km), einheit: "min/km" },
               { label: "Tempo", wert: ((km / secs) * 3600).toFixed(1), einheit: "km/h" },
-              { label: "5 km", wert: fmtTime((secs / km) * 5), notiz: "bei gleichem Tempo" },
+              { label: "5 km", wert: fmtZeit((secs / km) * 5), notiz: "bei gleichem Tempo" },
             ]}
           />
         ) : (
@@ -106,20 +98,49 @@ function zonenGrenzen(lthr: number): { von: number | null; bis: number | null }[
   ];
 }
 
-export function ZonenRechner({ lthrStart, lthrHerkunft }: { lthrStart: number | null; lthrHerkunft: string | null }) {
-  const [lthr, setLthr] = useState(lthrStart ? String(lthrStart) : "");
+export type ZonenDisziplin = { label: string; lthr: number | null; herkunft: string | null };
+
+/**
+ * Herzfrequenz-Zonen. Mit MEHREREN Disziplinen (Triathlon: Laufen und Rad
+ * haben je eine eigene Schwelle) waehlt ein Menue, welche vorbelegt wird —
+ * die Rechnung ist dieselbe.
+ */
+export function ZonenRechner({ disziplinen }: { disziplinen: ZonenDisziplin[] }) {
+  const [wahl, setWahl] = useState(0);
+  const d = disziplinen[Math.min(wahl, disziplinen.length - 1)] ?? { label: "", lthr: null, herkunft: null };
+  const [lthr, setLthr] = useState(d.lthr ? String(d.lthr) : "");
   const wert = parseInt(lthr, 10);
   const valid = !Number.isNaN(wert) && wert >= 100 && wert <= 220;
-  const vorbelegt = lthrStart != null && String(lthrStart) === lthr;
+  const vorbelegt = d.lthr != null && String(d.lthr) === lthr;
 
   return (
     <Abschnitt
       id="zonen"
-      titel="Zonen"
-      meta={vorbelegt && lthrHerkunft ? `Schwellenpuls ${lthrHerkunft}` : undefined}
-      satz="Fünf Herzfrequenz-Zonen aus deinem Schwellenpuls, nach derselben Regel wie unter Analyse."
+      titel="Herzfrequenz-Zonen"
+      meta={vorbelegt && d.herkunft ? `Schwellenpuls ${d.herkunft}` : undefined}
+      satz="Fünf Zonen aus deinem Schwellenpuls, nach derselben Regel wie unter Analyse."
     >
       <div className="grid gap-4 sm:grid-cols-2">
+        {disziplinen.length > 1 ? (
+          <Feld label="Disziplin">
+            <select
+              value={wahl}
+              onChange={(e) => {
+                const i = Number(e.target.value);
+                setWahl(i);
+                const n = disziplinen[i];
+                setLthr(n?.lthr ? String(n.lthr) : "");
+              }}
+              className={eingabe}
+            >
+              {disziplinen.map((x, i) => (
+                <option key={x.label} value={i}>
+                  {x.label}
+                </option>
+              ))}
+            </select>
+          </Feld>
+        ) : null}
         <Feld
           label="Schwellenpuls in bpm"
           hilfe="Kennst du ihn nicht: 30 Minuten so schnell wie gleichmässig möglich, der Durchschnittspuls der letzten 20 Minuten ist die Schwelle."
@@ -165,9 +186,9 @@ export function PrognoseRechner() {
   const [time, setTime] = useState("28:00");
   const [ziel, setZiel] = useState(10);
 
-  const km = parseFloat(dist.replace(",", "."));
-  const secs = parseTime(time);
-  const valid = !Number.isNaN(km) && km > 0 && secs !== null;
+  const km = parseDezimal(dist);
+  const secs = parseZeit(time);
+  const valid = km != null && km > 0 && secs !== null;
   // Riegel: T2 = T1 x (D2/D1)^1.06 — eine bewaehrte Naeherung fuer Ausdauerlaeufe.
   const prognose = valid ? secs * Math.pow(ziel / km, 1.06) : 0;
   const zielLabel = ZIELE.find((z) => z.km === ziel)?.label ?? `${ziel} km`;
@@ -195,16 +216,16 @@ export function PrognoseRechner() {
         {valid ? (
           <Kennzahlen
             zellen={[
-              { label: zielLabel, wert: fmtTime(prognose), notiz: "Prognose nach Riegel" },
-              { label: "Pace dafür", wert: fmtTime(prognose / ziel), einheit: "min/km" },
+              { label: zielLabel, wert: fmtZeit(prognose), notiz: "Prognose nach Riegel" },
+              { label: "Pace dafür", wert: fmtZeit(prognose / ziel), einheit: "min/km" },
             ]}
           />
         ) : (
           <Hinweistext>Eine kürzliche Bestzeit eingeben, z.B. 5 km in 28:00.</Hinweistext>
         )}
-        <p className="mt-3 max-w-[72ch] text-[12.5px] text-faint">
+        <Fussnote>
           Die Formel setzt voraus, dass du für die Ziel-Distanz passend trainiert hast — sie rechnet die Zeit hoch, nicht die Ausdauer.
-        </p>
+        </Fussnote>
       </div>
     </Abschnitt>
   );
