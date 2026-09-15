@@ -220,7 +220,13 @@ export type BatchAbholung =
  * laeuft.
  */
 export async function holePlanBatch(userId: string): Promise<BatchAbholung> {
-  const [profil] = await db.select().from(athleteProfiles).where(eq(athleteProfiles.userId, userId));
+  // Nur die eine Spalte: dieser Abruf laeuft bei JEDEM Cron-Tick fuer jeden
+  // Athleten — ein `select()` ueber alle ~70 Profil-Spalten (rund 7 KB je
+  // Zeile) nur fuer ein jsonb-Feld war der Egress-Posten, nicht der Batch.
+  const [profil] = await db
+    .select({ planBatch: athleteProfiles.planBatch })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId));
   const z = profil ? leseZustand(profil) : null;
   if (!z) return { status: "kein-batch" };
 

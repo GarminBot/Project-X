@@ -708,6 +708,13 @@
       "when": 1789141602989,
       "tag": "0101_wettkampf_daten",
       "breakpoints": true
+    },
+    {
+      "idx": 102,
+      "version": "7",
+      "when": 1789466269444,
+      "tag": "0102_betrieb_indexe",
+      "breakpoints": true
     }
   ]
 }

@@ -19,6 +19,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 // Nur der TYP, kein Laufzeit-Import: lib/gpx.ts laeuft absichtlich auch im
 // Browser und darf deshalb nie Drizzle mitziehen. In diese Richtung (Schema
 // holt den Typ) bleibt gpx.ts abhaengigkeitsfrei; umgekehrt waere es das nicht.
@@ -954,7 +955,12 @@ export const connections = pgTable(
     // auslöst — nur wenn älter als ein paar Minuten, siehe lib/sync.ts.
     lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
   },
-  (t) => [unique("connections_user_provider_unique").on(t.userId, t.provider)],
+  (t) => [
+    unique("connections_user_provider_unique").on(t.userId, t.provider),
+    // Webhooks (Strava owner_id, WHOOP user_id) suchen die Verbindung ueber
+    // den Anbieter-Schluessel, nicht ueber den Athleten — getUserIdByExternalId.
+    index("connections_provider_external_idx").on(t.provider, t.externalId),
+  ],
 );
 
 // ── Kalender ────────────────────────────────────────────────────────────────
@@ -1152,7 +1158,13 @@ export const calendarEvents = pgTable(
     ownedByUs: boolean("owned_by_us").notNull().default(false),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique("calendar_events_calendar_external_unique").on(t.calendarId, t.externalId)],
+  (t) => [
+    unique("calendar_events_calendar_external_unique").on(t.calendarId, t.externalId),
+    // Gelesen wird je Athlet ueber ein Datumsfenster (Kontext, Tagesachse,
+    // Reise-Erkennung: start_date <= bis AND end_date >= von); der Unique-Index
+    // oben hilft dabei nicht, er beginnt mit dem Kalender.
+    index("calendar_events_user_range_idx").on(t.userId, t.startDate, t.endDate),
+  ],
 );
 
 export const activities = pgTable(
@@ -1358,7 +1370,14 @@ export const activities = pgTable(
   },
   // NULL externalId (manuell erfasste Aktivitäten) kollidiert nie — Postgres
   // behandelt jedes NULL in einer Unique-Constraint als eigenständig.
-  (t) => [unique("activities_user_external_unique").on(t.userId, t.externalId)],
+  (t) => [
+    unique("activities_user_external_unique").on(t.userId, t.externalId),
+    // Praktisch jede Abfrage geht ueber (Athlet, Datum absteigend): getActivities,
+    // Soll-Ist, Trainingslast, Tagesachse. Bis zum 15.09.2026 gab es dafuer
+    // keinen Index — bei ~850 Zeilen ein Seq Scan je Seitenaufruf, und die
+    // Tabelle ist die zweitschnellst wachsende.
+    index("activities_user_date_idx").on(t.userId, t.date),
+  ],
 );
 
 /**
@@ -2023,7 +2042,12 @@ export const sentNotifications = pgTable(
     // activities.coach_note_claimed_at, die beide schon eine Frist haben.
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
   },
-  (t) => [unique("sent_notifications_user_kind_key_unique").on(t.userId, t.kind, t.dedupKey)],
+  (t) => [
+    unique("sent_notifications_user_kind_key_unique").on(t.userId, t.kind, t.dedupKey),
+    // Das Versandprotokoll auf /admin und die Zuverlaessigkeits-Abfragen
+    // ("wann kam die letzte Morgennachricht?") lesen je Athlet nach Zeit.
+    index("sent_notifications_user_created_idx").on(t.userId, t.createdAt),
+  ],
 );
 
 /**
@@ -2141,7 +2165,16 @@ export const scheduledMessages = pgTable(
     /** Vom Athleten oder Coach zurueckgenommen — bleibt als Spur stehen. */
     canceledAt: timestamp("canceled_at", { withTimezone: true }),
   },
-  (t) => [index("scheduled_messages_faellig_idx").on(t.userId, t.sendAt)],
+  (t) => [
+    index("scheduled_messages_faellig_idx").on(t.userId, t.sendAt),
+    // Der Cron fragt bei JEDEM Tick ueber alle Athleten: "wer hat etwas
+    // Faelliges?" (send_at <= now, weder gesendet noch zurueckgenommen). Ein
+    // Teilindex ueber genau diese Zeilen bleibt winzig, egal wie viele
+    // zugestellte Erinnerungen sich ansammeln.
+    index("scheduled_messages_offen_idx")
+      .on(t.sendAt)
+      .where(sql`${t.sentAt} is null and ${t.canceledAt} is null`),
+  ],
 );
 
 // priority: "A" | "B" | "C"
@@ -2265,7 +2298,12 @@ export const races = pgTable(
   // legte jeder Abgleich denselben Match erneut an. Manuell gepflegte
   // Wettkaempfe haben hier ueberall NULL, und Postgres behandelt NULLs als
   // verschieden: die Einschraenkung beruehrt sie also gar nicht.
-  (t) => [unique("races_source_event_unique").on(t.userId, t.sourceCalendarId, t.sourceEventId)],
+  (t) => [
+    unique("races_source_event_unique").on(t.userId, t.sourceCalendarId, t.sourceEventId),
+    // getRaces liest je Athlet nach Datum (Taper, Saisonstrahl, Kontext) — der
+    // Unique-Index oben beginnt mit user_id, sortiert aber nach Kalender.
+    index("races_user_date_idx").on(t.userId, t.date),
+  ],
 );
 
 // Es gab hier einmal eine Spalte `status` ("heute" | "geplant"). Sie wurde
@@ -2752,7 +2790,13 @@ export const apiUsage = pgTable(
   // Jede Abfrage geht ueber (Athlet, Zeitraum) — Tages- und Monatssummen,
   // Budget-Pruefung vor jedem Aufruf. Ohne Index waere das ein Seq Scan auf
   // einer Tabelle, die als einzige mit jedem einzelnen Aufruf waechst.
-  (t) => [index("api_usage_user_created_idx").on(t.userId, t.createdAt)],
+  (t) => [
+    index("api_usage_user_created_idx").on(t.userId, t.createdAt),
+    // Die GESAMTgrenze (lib/budget.ts gesamtlage) summiert ueber alle Athleten
+    // nach Zeitraum — vor jedem Modellaufruf. Ohne eigenen Index laeuft das am
+    // (user_id, created_at)-Index vorbei ueber die ganze Tabelle.
+    index("api_usage_created_idx").on(t.createdAt),
+  ],
 );
 
 /**

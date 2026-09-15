@@ -22,6 +22,10 @@
     {
       "path": "/api/cron/watchdog",
       "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/cron/healthkit-compact",
+      "schedule": "30 4 * * *"
     }
   ]
 }
