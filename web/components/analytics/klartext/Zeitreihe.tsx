@@ -32,7 +32,7 @@
  */
 
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { achsenTage, datumPunkt, entzerre, formatWert, glatterPfad, massstab, netteTicks, pfad, spanne, stapleWerte, type Format } from "@/lib/svgChart";
+import { achsenTage, datumPunkt, entzerre, formatWert, glatterPfad, massstab, netteTicks, netteZeitTicks, pfad, spanne, stapleWerte, type Format } from "@/lib/svgChart";
 import { farbKlasse, type Farbe } from "./Rahmen";
 
 export type ZeitreiheSerie = {
@@ -253,8 +253,12 @@ function Bild(
   const yFuer = (s: ZeitreiheSerie) => (achseVon(s) === "rechts" ? yR : achseVon(s) === "eigen" ? yE : yL);
   const minFuer = (s: ZeitreiheSerie) => (achseVon(s) === "rechts" ? rMin : achseVon(s) === "eigen" ? 0 : lMin);
 
-  const ticksL = netteTicks(lMin, lMax, 4).filter((t) => t >= lMin && t <= lMax);
-  const ticksR = p.rechts ? netteTicks(rMin, rMax, 4).filter((t) => t >= rMin && t <= rMax) : [];
+  // Zeiten (Format "dauer") bekommen Schritte in Sekunden und Minuten statt
+  // 1-2-5: eine Marathon-Achse mit "3:55:50" liest niemand.
+  const tickerL = p.links?.format === "dauer" ? netteZeitTicks : netteTicks;
+  const tickerR = p.rechts?.format === "dauer" ? netteZeitTicks : netteTicks;
+  const ticksL = tickerL(lMin, lMax, 4).filter((t) => t >= lMin && t <= lMax);
+  const ticksR = p.rechts ? tickerR(rMin, rMax, 4).filter((t) => t >= rMin && t <= rMax) : [];
   const xTicks = achsenTage(tage, p.maxLabels);
   const balkenBreite = Math.max(1.5, Math.min(18, schritt * 0.7));
   const schrift = gross ? 10 : 9;

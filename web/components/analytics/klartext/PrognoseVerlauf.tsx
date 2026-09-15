@@ -1,0 +1,92 @@
+"use client";
+
+/**
+ * Wettkampfprognose im Verlauf — vier kleine Bilder (5 km, 10 km,
+ * Halbmarathon, Marathon) ueber ein waehlbares Fenster: 1 Woche, 1 Monat,
+ * 4 Monate, 6 Monate.
+ *
+ * Die Daten kommen fertig vom Server fuer das laengste Fenster (182 Tage);
+ * ein kuerzeres Fenster ist ein Ausschnitt davon — geschnitten wird hier,
+ * damit nicht vier Fenster mal vier Bilder im DOM stehen (mit je einer
+ * versteckten Tabelle von bis zu 182 Zeilen). Die Detailzeile je Tag wird
+ * mitgeschnitten, sie kommt wie bei jeder Zeitreihe fertig vom Server.
+ *
+ * Je Distanz ein EIGENES Bild statt vier Linien in einem: die Achsen liegen
+ * um Faktor zehn auseinander (22 Minuten gegen 4 Stunden), und die
+ * Bewegung, um die es geht, sind Sekunden — auf einer gemeinsamen Achse
+ * waere jede der vier Linien flach.
+ */
+
+import { useState } from "react";
+import { PROGNOSE_FENSTER, type PrognoseKey } from "@/lib/prognoseVerlauf";
+import Zeitreihe from "./Zeitreihe";
+
+type Reihe = { key: PrognoseKey; label: string; werte: (number | null)[] };
+
+export default function PrognoseVerlauf({
+  tage,
+  reihen,
+  detail,
+  standard = 1,
+}: {
+  tage: string[];
+  reihen: Reihe[];
+  detail: string[];
+  /** Index in PROGNOSE_FENSTER, mit dem die Ansicht startet (Vorgabe: 1 Monat). */
+  standard?: number;
+}) {
+  const [fenster, setFenster] = useState(Math.min(standard, PROGNOSE_FENSTER.length - 1));
+  const n = Math.min(PROGNOSE_FENSTER[fenster].tage, tage.length);
+  const von = tage.length - n;
+  const t = tage.slice(von);
+  const d = detail.slice(von);
+
+  return (
+    <div>
+      <div role="tablist" aria-label="Zeitraum" className="mb-3 inline-flex flex-wrap gap-1 rounded-full border border-hairline p-0.5">
+        {PROGNOSE_FENSTER.map((f, i) => (
+          <button
+            key={f.label}
+            role="tab"
+            type="button"
+            aria-selected={i === fenster}
+            onClick={() => setFenster(i)}
+            className={[
+              "rounded-full px-3 py-1 text-[12px] font-medium transition-colors duration-150",
+              i === fenster ? "bg-ink text-[color:var(--background)]" : "text-muted hover:text-ink",
+            ].join(" ")}
+          >
+            {f.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="space-y-6">
+        {reihen.map((r) => {
+          const w = r.werte.slice(von);
+          return (
+            <div key={r.key}>
+              <p className="mb-1 text-[12px] font-medium uppercase tracking-[0.08em] text-muted">{r.label}</p>
+              <Zeitreihe
+                tage={t}
+                serien={[
+                  // Linie plus Punkte: in einem duennen Fenster (einzelne Tage
+                  // mit Wert) zeigt eine Linie allein nichts, weil null sie
+                  // unterbricht — die Punkte tragen dann den Wert.
+                  { name: r.label, kurz: r.label, werte: w, art: "linie", farbe: "brand", format: "dauer", einheit: "", endWert: true, markerWert: true },
+                  { name: `${r.label} (Punkte)`, kurz: r.label, werte: w, art: "punkte", farbe: "brand", format: "dauer", einheit: "" },
+                ]}
+                links={{ format: "dauer" }}
+                detail={d}
+                beschreibung={`Garmins Prognose ${r.label} je Tag`}
+                heute={t.length - 1}
+                hoehe={190}
+                leer={`In diesem Zeitraum keine Prognose für ${r.label}.`}
+              />
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

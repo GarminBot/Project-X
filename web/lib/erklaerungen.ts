@@ -13,6 +13,7 @@
 
 import type { ErklaerungText } from "@/components/Erklaerung";
 import { AUFBAU_PCT, FLACH_PCT, PAUSE_TAGE, TREND_TAGE, TSB_TREND_TAGE, VERLUST_PCT } from "./trainingsstatus";
+import { NACHLADEN_TAGE, VERGLEICH_TAGE } from "./prognoseVerlauf";
 
 const n = (v: number | null | undefined, einheit = ""): string => (v == null ? "—" : `${v}${einheit}`);
 
@@ -221,6 +222,16 @@ export const ERKLAERUNG = {
       titel: "Gewicht",
       text: "Der Trend ist ein gleitender Wert, der bei jeder Messung 30 % des Abstands zum neuen Wert nachzieht — über Messungen, nicht über Tage: bei unregelmässigem Wiegen reagiert er ungleichmässig. Die Differenz oben ist letzte minus erste Messung im Zeitraum.",
       quelle: "lib/svgChart.ts · trend, app/analytics/page.tsx",
+    };
+  },
+  wettkampfprognose(): ErklaerungText {
+    return {
+      titel: "Wettkampfprognose",
+      text:
+        "Garmins eigene Prognose für 5 km, 10 km, Halbmarathon und Marathon, so wie Garmin Connect sie je Tag ausweist — gerechnet von Garmin aus VO2max und Trainingshistorie, für eine flache Strecke. Wir rechnen daran nichts nach und zeigen keine eigene Schätzung daneben.\n\n" +
+        `Der Verlauf kommt einmalig aus Garmins Tagesreihe (bis ${NACHLADEN_TAGE} Tage zurück, ein Abruf), seither aus dem Abgleich bei jedem Garmin-Sync (höchstens alle 45 Minuten). Ein Tag ohne Eintrag ist eine Lücke im Bild, keine Linie.\n\n` +
+        `Die Zahl oben vergleicht den neuesten Wert mit dem letzten von vor mindestens ${VERGLEICH_TAGE} Tagen; unter 5 Sekunden Unterschied gilt als unverändert. Liefert deine Uhr keine Prognose (ältere Modelle rechnen sie nur auf der Uhr), bleibt die Ansicht leer — Strava gibt seine Prognose nicht über die Schnittstelle heraus.`,
+      quelle: "lib/prognoseVerlauf.ts · bauePrognoseVerlauf, prognoseKennzahlen, lib/garminMetrics.ts · ladePrognoseVerlaufNach",
     };
   },
   ernaehrungSchnitt(p: { tage: number }): ErklaerungText {

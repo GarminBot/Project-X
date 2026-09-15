@@ -12,7 +12,7 @@
 export type Punkt = { x: number; y: number };
 
 /** Wie ein Wert gelesen wird — auf Achsen, in Detailzeilen, in Tabellen. */
-export type Format = "zahl" | "eine" | "pace" | "stunden" | "prozent";
+export type Format = "zahl" | "eine" | "pace" | "stunden" | "prozent" | "dauer";
 
 export function formatWert(v: number | null | undefined, f: Format = "zahl"): string {
   if (v == null || !Number.isFinite(v)) return "—";
@@ -26,6 +26,17 @@ export function formatWert(v: number | null | undefined, f: Format = "zahl"): st
         m += 1;
       }
       return `${m}:${String(sek).padStart(2, "0")}`;
+    }
+    case "dauer": {
+      // Sekunden als "1:23:45" bzw. "23:45" — Wettkampfprognosen, Bestzeiten.
+      // Dieselbe Schreibweise wie formatDauer in lib/garminMetrics.ts, das
+      // seit dem 15.09.2026 hierher delegiert: eine Implementierung.
+      const s = Math.max(0, Math.round(v));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const rest = s % 60;
+      const zwei = (n: number) => String(n).padStart(2, "0");
+      return h > 0 ? `${h}:${zwei(m)}:${zwei(rest)}` : `${m}:${zwei(rest)}`;
     }
     case "eine":
       return (Math.round(v * 10) / 10).toLocaleString("de-CH", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -66,6 +77,25 @@ export function netteTicks(min: number, max: number, anzahl = 4): number[] {
   const ticks: number[] = [];
   for (let v = start; v <= max + schritt * 1e-9; v += schritt) ticks.push(Math.round(v / schritt) * schritt);
   return ticks.map((t) => Math.round(t * 1e6) / 1e6);
+}
+
+/**
+ * Achsenschritte fuer ZEITEN in Sekunden: 1, 2, 5, 10, 15, 30 Sekunden, dann
+ * 1, 2, 5, 10, 15, 30 Minuten, dann Stunden — die 1-2-5-Schritte von
+ * netteTicks ergeben bei einer Marathon-Prognose "3:55:50, 3:56:40", was
+ * niemand liest. Hoechstens `anzahl` Striche.
+ */
+export function netteZeitTicks(min: number, max: number, anzahl = 4): number[] {
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
+  if (max < min) [min, max] = [max, min];
+  if (max === min) return [min];
+  const schritte = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600];
+  const roh = (max - min) / Math.max(1, anzahl);
+  const schritt = schritte.find((s) => s >= roh) ?? 21600 * Math.ceil(roh / 21600);
+  const start = Math.ceil(min / schritt) * schritt;
+  const ticks: number[] = [];
+  for (let v = start; v <= max + 1e-9; v += schritt) ticks.push(v);
+  return ticks;
 }
 
 /** Spanne mit Luft nach aussen, auf den naechsten Tick gerundet — damit eine Linie nicht am Rand klebt. */

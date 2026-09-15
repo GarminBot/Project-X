@@ -20,6 +20,8 @@ import {
   getActivities,
   getActivitySources,
   getAthleteProfile,
+  getConnectionOhneToken,
+  getGarminPrognosen,
   getGarminSnapshots,
   getHealthMetricSources,
   getHealthMetrics,
@@ -57,6 +59,7 @@ import { raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
 import { urteileUeberlastung } from "@/lib/overload";
 import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
 import { statusText } from "@/lib/garminStatus";
+import { bauePrognoseVerlauf, lesePrognoseVerlaufStand, PROGNOSE_MAX_TAGE, prognoseKennzahlen, prognoseLeerGrund } from "@/lib/prognoseVerlauf";
 import { datumPunkt, formatWert, glaetten, trend } from "@/lib/svgChart";
 
 import GarminPanel from "@/components/GarminPanel";
@@ -72,6 +75,7 @@ import Zonenverteilung, { type ZonenGruppe } from "@/components/analytics/klarte
 import Streu from "@/components/analytics/klartext/Streu";
 import Leistungsprofil from "@/components/analytics/klartext/Leistungsprofil";
 import Ernaehrung from "@/components/analytics/klartext/Ernaehrung";
+import PrognoseVerlauf from "@/components/analytics/klartext/PrognoseVerlauf";
 
 export const metadata = { title: "Analyse" };
 
@@ -100,7 +104,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     getPrimaryActivitySource(user.sub, profile.sourcePriority),
     getPrimaryHealthSource(user.sub, profile.sourcePriority),
   ]);
-  const [healthDays, allActivities, nutrition, garminRow, garminVerlauf] = await Promise.all([
+  const [healthDays, allActivities, nutrition, garminRow, garminVerlauf, prognoseZeilen, garminVerbindung] = await Promise.all([
     // Ohne feste Quelle: dieselbe feldweise Ergaenzung wie auf dem Dashboard.
     // Mindestens 120 Tage, damit die Normen (60 Tage) auch am Fensteranfang
     // eine Grundlage haben.
@@ -109,6 +113,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     getNutritionSummary(user.sub),
     getLatestGarminSnapshot(user.sub),
     getGarminSnapshots(user.sub, Math.max(60, fensterTage)),
+    // Wettkampfprognose: nur Datum und vier Zeiten, immer fuer das laengste
+    // Fenster der Ansicht (die kuerzeren sind Ausschnitte im Browser) —
+    // unabhaengig vom Zeitraum-Schalter der Seite.
+    getGarminPrognosen(user.sub, shiftIsoDate(todayIso, -(PROGNOSE_MAX_TAGE - 1))),
+    // Fuer den Grund, wenn die Ansicht leer bleibt: ist Garmin ueberhaupt
+    // verbunden, und was hat das Nachladen ergeben (connections.meta)?
+    getConnectionOhneToken(user.sub, "garmin"),
   ]);
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   // RF-12: Gewicht ausblenden, solange ein Energie-Verdacht nicht aerztlich
@@ -397,6 +408,24 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const gewichtTrend = trend(gewichtWerte, 0.3);
   const gewichtQuellen = [...new Set(gewichte.map((h) => h.herkunft?.weightKg?.quelle ?? h.source))];
 
+  // ── Wettkampfprognose ────────────────────────────────────────────────────
+  // Garmins Zahl im Verlauf; ohne Prognose bleibt die Ansicht leer, mit Grund
+  // (Entscheidung vom 15.09.2026: keine eigene Schaetzung daneben).
+  const prognose = bauePrognoseVerlauf(prognoseZeilen, todayIso);
+  const prognoseZellen: Kennzahl[] = prognoseKennzahlen(prognoseZeilen, todayIso).map((k) => ({
+    label: k.label,
+    wert: k.wert,
+    notiz: k.notiz,
+    ton: k.ton,
+    leerGrund: "keine Prognose",
+  }));
+  const prognoseGrund = prognose.hatWerte
+    ? null
+    : prognoseLeerGrund({
+        garminVerbunden: Boolean(garminVerbindung),
+        stand: lesePrognoseVerlaufStand((garminVerbindung?.meta as Record<string, unknown> | null) ?? null),
+      });
+
   const nutritionTage = nutrition.days.map((d) => ({ date: d.date, ...d.totals, quellen: [...new Set(d.eintraege.map((e) => e.quelle))] }));
   const ziel = nutrition.todayTarget ?? (nutrition.baseTargets?.calories != null ? { calories: nutrition.baseTargets.calories, carbs: nutrition.baseTargets.carbs ?? 0, protein: nutrition.baseTargets.protein ?? 0, fat: nutrition.baseTargets.fat ?? 0 } : null);
 
@@ -600,6 +629,28 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               />
               <p className="mt-2 text-[12px] text-faint">Wandern die Punkte mit der Zeit nach links oben (schneller bei weniger Puls), wird die Grundlage besser.</p>
               {vo2Pruefhinweis ? <p className="mt-2 text-[12px] text-amber-600 dark:text-amber-400">{vo2Pruefhinweis}</p> : null}
+            </Abschnitt>
+            <Abschnitt
+              id="prognose-titel"
+              titel="Wettkampfprognose im Verlauf"
+              info={ERKLAERUNG.wettkampfprognose()}
+              meta="laut Garmin · Zeitraum wählbar"
+              satz="Garmins geschätzte Zeiten für 5 km bis Marathon, Tag für Tag. Die Frage ist nicht der heutige Wert, sondern die Richtung."
+            >
+              {prognose.hatWerte ? (
+                <>
+                  <Kennzahlen zellen={prognoseZellen} />
+                  <div className="mt-5">
+                    <PrognoseVerlauf tage={prognose.tage} reihen={prognose.reihen} detail={prognose.detail} />
+                  </div>
+                  <p className="mt-2 text-[12px] text-faint">
+                    Garmin rechnet aus VO2max und Trainingshistorie für eine flache Strecke. Springt der Wert zwischen zwei Ständen, melden meist zwei Geräte verschiedene Zahlen. Strava gibt seine Prognose nicht über die
+                    Schnittstelle heraus — deshalb steht hier nur Garmin, und keine eigene Schätzung.
+                  </p>
+                </>
+              ) : (
+                <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">{prognoseGrund}</p>
+              )}
             </Abschnitt>
           </div>
 

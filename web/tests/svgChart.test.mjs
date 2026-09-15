@@ -2,7 +2,7 @@
 // Monotonie/Strain-Rechnung (lib/trainingLoad.ts).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { achsenTage, glaetten, glatterPfad, massstab, netteTicks, pfad, spanne, trend, datumKurz } from "../lib/svgChart.ts";
+import { achsenTage, formatWert, glaetten, glatterPfad, massstab, netteTicks, netteZeitTicks, pfad, spanne, trend, datumKurz } from "../lib/svgChart.ts";
 import { computeMonotonyStrain } from "../lib/trainingLoad.ts";
 
 test("massstab bildet die Spanne linear ab und faellt bei leerer Spanne in die Mitte", () => {
@@ -126,4 +126,22 @@ test("treiberText uebersetzt die englischen Schluessel der Risiko-Treiber", () =
   assert.equal(treiberText("Ramp Rate High"), "Rampe hoch");
   assert.equal(treiberText("Ramp Rate Normal"), "Rampe normal");
   assert.equal(treiberText("Sonstiges"), "Sonstiges");
+});
+
+test("formatWert 'dauer' schreibt Sekunden als m:ss bzw. h:mm:ss, netteZeitTicks nimmt Zeit-Schritte", () => {
+  assert.equal(formatWert(1334, "dauer"), "22:14");
+  assert.equal(formatWert(14145, "dauer"), "3:55:45");
+  assert.equal(formatWert(59.6, "dauer"), "1:00");
+  assert.equal(formatWert(0, "dauer"), "0:00");
+  assert.equal(formatWert(null, "dauer"), "—");
+  // Eine Marathon-Spanne von 212 s: netteTicks gaebe 50er-Schritte
+  // (3:55:50, 3:56:40), die Zeit-Schritte nehmen ganze Minuten.
+  assert.deepEqual(netteZeitTicks(14140, 14360, 4), [14160, 14220, 14280, 14340]);
+  // Eine 5-km-Spanne von 9 s: 5-Sekunden-Schritte, hoechstens `anzahl` Striche.
+  assert.deepEqual(netteZeitTicks(1331, 1340, 4), [1335, 1340]);
+  assert.deepEqual(netteZeitTicks(3, 3), [3]);
+  assert.deepEqual(netteZeitTicks(Number.NaN, 1), []);
+  // Oberhalb der Liste: Vielfache von sechs Stunden.
+  const gross = netteZeitTicks(0, 40 * 3600, 4);
+  assert.ok(gross.every((t) => t % 21600 === 0) && gross.length <= 5, String(gross));
 });

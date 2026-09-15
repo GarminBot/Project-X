@@ -25,6 +25,8 @@ import { garminRawGetAny } from "./garminConnect";
 import { fetchGarminWeekly, gewichtKgAusGarmin, renderSchuhWarnung, type GarminWochenblock } from "./garminWeekly";
 import { RHR_DEVICE } from "./restingHrMethod";
 import { shiftIsoDate } from "./time";
+import { formatWert } from "./svgChart";
+import { lesePrognoseVerlauf, lesePrognoseVerlaufStand, nachladeZeitraum, prognoseNachladenFaellig, type PrognoseVerlaufStand } from "./prognoseVerlauf";
 
 /**
  * Ein einzelner Rekord aus Garmins Bestenliste.
@@ -1003,15 +1005,14 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
   return snap;
 }
 
-/** Sekunden als "1:23:45" bzw. "23:45" — fuer Prognosen und Bestzeiten. */
+/**
+ * Sekunden als "1:23:45" bzw. "23:45" — fuer Prognosen und Bestzeiten.
+ * Die Schreibweise liegt in lib/svgChart.ts (Format "dauer"), damit die
+ * Achsen der Analyse-Seite und dieser Text dieselbe Zahl gleich schreiben.
+ */
 export function formatDauer(sekunden: number | null): string | null {
   if (sekunden == null || !Number.isFinite(sekunden) || sekunden <= 0) return null;
-  const s = Math.round(sekunden);
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const rest = s % 60;
-  const zwei = (n: number) => String(n).padStart(2, "0");
-  return h > 0 ? `${h}:${zwei(m)}:${zwei(rest)}` : `${m}:${zwei(rest)}`;
+  return formatWert(sekunden, "dauer");
 }
 
 /**
@@ -1217,6 +1218,66 @@ export function renderGarminSnapshot(
 const SNAPSHOT_MAX_ALTER_MS = 45 * 60 * 1000;
 
 /**
+ * Garmins Prognose-Verlauf EINMAL nachladen — der Rest steht in
+ * lib/prognoseVerlauf.ts.
+ *
+ * EIN Abruf (`racepredictions/daily`, bis 365 Tage zurueck), tolerant
+ * gelesen, per Merge in garmin_metrics abgelegt: bestehende Werte eines Tages
+ * bleiben, nur Luecken werden gefuellt (repo.ergaenzeGarminPrognosen). Der
+ * Stand des Versuchs liegt in connections.meta.prognoseVerlauf; ob ein
+ * Versuch faellig ist, entscheidet prognoseNachladenFaellig — hier steht nur
+ * der Ablauf.
+ *
+ * Wirft NUR bei einem Rate-Limit (die Sperre ist an der Netzgrenze gesetzt,
+ * der Aufrufer soll den Sync beenden). Alles andere landet als "fehler" im
+ * Stand und wird nach einer Woche erneut versucht.
+ */
+export async function ladePrognoseVerlaufNach(
+  userId: string,
+  opts: { displayName: string; heute: string; snapHatPrognose: boolean },
+): Promise<PrognoseVerlaufStand | null> {
+  const { getConnectionOhneToken, ergaenzeGarminPrognosen, merkePrognoseVerlaufStand } = await import("./repo");
+  const conn = await getConnectionOhneToken(userId, "garmin");
+  if (!conn) return null;
+  const stand = lesePrognoseVerlaufStand((conn.meta as Record<string, unknown> | null) ?? null);
+  if (!prognoseNachladenFaellig(stand, Date.now(), opts.snapHatPrognose)) return stand;
+
+  const { von, bis } = nachladeZeitraum(opts.heute);
+  const am = new Date().toISOString();
+  let neu: PrognoseVerlaufStand;
+  try {
+    const daten = await garminRawGetAny(userId, `/metrics-service/metrics/racepredictions/daily/${opts.displayName}`, {
+      fromCalendarDate: von,
+      toCalendarDate: bis,
+    });
+    if (istLeer(daten)) {
+      // 404 oder leere Liste: Garmin rechnet fuer dieses Konto keine Prognose
+      // (aeltere Uhr) — kein Fehler, aber ein Grund fuer die leere Ansicht.
+      neu = { am, ergebnis: "leer", von, bis, tage: 0 };
+    } else {
+      const { tage, form } = lesePrognoseVerlauf(daten, { bis });
+      if (tage.length === 0) {
+        // Antwort mit Inhalt, aber keine Zeile lesbar: die Form landet im
+        // Stand, damit der Feldname belegt statt geraten wird — dieselbe
+        // Regel wie `pruefe()` beim Schnappschuss.
+        neu = { am, ergebnis: "unlesbar", von, bis, tage: 0, form: form.slice(0, DIAGNOSE_MAX_ZEICHEN) };
+      } else {
+        const geschrieben = await ergaenzeGarminPrognosen(userId, tage);
+        neu = { am, ergebnis: "ok", von, bis, tage: geschrieben };
+      }
+    }
+  } catch (err) {
+    if (err instanceof GarminRateLimitError) throw err;
+    neu = { am, ergebnis: "fehler", von, bis, fehler: (err instanceof Error ? err.message : String(err)).slice(0, 200) };
+  }
+  await merkePrognoseVerlaufStand(userId, neu);
+  console.log(
+    `ladePrognoseVerlaufNach: User ${userId} → ${neu.ergebnis}${neu.tage != null ? ` (${neu.tage} Tage)` : ""}${neu.form ? ` — ${neu.form}` : ""}${neu.fehler ? ` — ${neu.fehler}` : ""}`,
+  );
+  return neu;
+}
+
+/**
  * Holt Garmins Trainingsanalyse fuer heute und legt sie ab. Laeuft bei jedem
  * Garmin-Sync mit (lib/garminConnect.ts), gedrosselt ueber das Alter des
  * letzten Eintrags.
@@ -1275,6 +1336,25 @@ export async function syncGarminSnapshot(userId: string, opts: { force?: boolean
   //     Plan-Neuerstellung dreimal beschaeftigt hat.
   await upsertGarminSnapshot(userId, heute, zusammen as unknown as Record<string, unknown>);
   await uebernehmeSchwellenwerte(userId, zusammen, profile.performanceSettings ?? {}, updateAthleteProfile);
+
+  // --- Wettkampfprognose: den Verlauf EINMAL nachladen, danach taeglich ---
+  //
+  // Der Schnappschuss traegt Garmins Prognose fuer HEUTE (racepredictions/
+  // latest). Die Historie davor holt der Jahres-Endpunkt in einem einzigen
+  // Abruf, bis 365 Tage zurueck — einmal je Athlet (Stand in
+  // connections.meta), danach ist jeder weitere Tag ohnehin im Schnappschuss.
+  // Nicht bei `force` (Live-Frage im Chat, soll nicht auf einen Jahresabruf
+  // warten) und nicht, wenn keine Abfrage durchkam (dann ist die Sitzung das
+  // Problem, nicht die Prognose). VOR dem Wochenblock: der kann eine Minute
+  // dauern, und ein harter Abbruch dort soll diesen einen Abruf nicht kosten.
+  if (!opts.force && snap.erfolgreich.length > 0 && zusammen.displayName) {
+    try {
+      await ladePrognoseVerlaufNach(userId, { displayName: zusammen.displayName, heute, snapHatPrognose: zusammen.race5kSec != null });
+    } catch (err) {
+      if (err instanceof GarminRateLimitError) throw err;
+      console.warn(`syncGarminSnapshot: Prognose-Verlauf für User ${userId} nicht nachladbar:`, err);
+    }
+  }
 
   // --- Wochenblock: hoechstens einmal pro Tag, nicht bei jedem Schnappschuss ---
   //

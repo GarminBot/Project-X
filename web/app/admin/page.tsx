@@ -68,6 +68,7 @@ import {
 import {
   getBackendUeberblick,
   getCoachTurn,
+  getConnectionOhneToken,
   getLatestGarminSnapshot,
   getProactiveRun,
   getRecentNotifications,
@@ -75,6 +76,7 @@ import {
 } from "@/lib/repo";
 import type { BackendUeberblick } from "@/lib/repo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
+import { lesePrognoseVerlaufStand } from "@/lib/prognoseVerlauf";
 import { currentTimeIn, todayIsoIn } from "@/lib/time";
 import { leseNutzungsReport } from "@/lib/usage";
 import { bewerte, BUDGET_USD, gesamtlage, NOTBREMSE_FAKTOR, NOTBREMSE_USD } from "@/lib/budget";
@@ -427,6 +429,11 @@ export default async function AdminPage({
   const letzterLauf = await getProactiveRun(gewaehlt.userId);
   const laufAlterMin = alterInMinuten(letzterLauf?.at);
   const garminSnap = ((await getLatestGarminSnapshot(gewaehlt.userId))?.payload ?? null) as GarminSnapshot | null;
+  // Stand des einmaligen Prognose-Nachladens (lib/prognoseVerlauf.ts) — liegt
+  // an der Garmin-Verbindung, nicht im Schnappschuss.
+  const prognoseStand = lesePrognoseVerlaufStand(
+    ((await getConnectionOhneToken(gewaehlt.userId, "garmin"))?.meta as Record<string, unknown> | null) ?? null,
+  );
 
   // ── EXAKT dieselben Parameter wie der echte Sender ───────────────────────
   //
@@ -1118,6 +1125,19 @@ export default async function AdminPage({
               k="Abfragen fehlgeschlagen"
               v={garminSnap.fehlgeschlagen.length ? garminSnap.fehlgeschlagen.join(" | ") : "keine"}
               ton={garminSnap.fehlgeschlagen.length ? "schlecht" : "gut"}
+            />
+            {/* Das einmalige Nachladen der Wettkampfprognose (Jahres-Endpunkt).
+                "leer" ist bei aelteren Uhren normal: sie rechnen die Prognose
+                nur auf der Uhr, Garmin Connect hat keine. "unlesbar" nennt
+                die Form der Antwort, damit der Feldname belegt werden kann. */}
+            <Zeile
+              k="Prognose-Verlauf nachgeladen"
+              v={
+                prognoseStand
+                  ? `${prognoseStand.ergebnis}${prognoseStand.tage != null ? ` (${prognoseStand.tage} Tage)` : ""} am ${prognoseStand.am.slice(0, 10)}${prognoseStand.form ? ` — ${prognoseStand.form}` : ""}${prognoseStand.fehler ? ` — ${prognoseStand.fehler}` : ""}`
+                  : "noch nie versucht"
+              }
+              ton={prognoseStand?.ergebnis === "ok" ? "gut" : prognoseStand?.ergebnis === "leer" || !prognoseStand ? undefined : "schlecht"}
             />
 
             {/* Der Wochenblock laeuft in einem eigenen Takt (hoechstens einmal

@@ -38,6 +38,7 @@ import type { MorgenCheck, MxMessung } from "@/db/schema";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
 import type { AboZustand } from "./abo";
+import type { PrognoseVerlaufStand } from "./prognoseVerlauf";
 import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
 import type {
   CoachTurnLog,
@@ -5074,6 +5075,122 @@ export async function getGarminSnapshots(userId: string, limit = 60) {
     .where(eq(garminMetrics.userId, userId))
     .orderBy(desc(garminMetrics.date))
     .limit(limit);
+}
+
+// --- Wettkampfprognose im Verlauf (lib/prognoseVerlauf.ts) -----------------
+//
+// DIESELBE TABELLE wie der Schnappschuss: eine Zeile je Tag, die Prognose
+// liegt in payload.race5kSec usw. Der Jahres-Endpunkt fuellt vergangene Tage
+// nach, der Schnappschuss schreibt heute — beide muenden hier. Es gibt keinen
+// zweiten Speicher fuer dieselbe Zahl, also auch keine zwei Staende, die
+// auseinanderlaufen koennten.
+
+export type GarminPrognoseZeile = {
+  date: string;
+  race5kSec: number | null;
+  race10kSec: number | null;
+  raceHalfSec: number | null;
+  raceMarathonSec: number | null;
+};
+
+const PROGNOSE_FELDER = ["race5kSec", "race10kSec", "raceHalfSec", "raceMarathonSec"] as const;
+
+/**
+ * Nur Datum und die vier Zeiten, ab `vonIso`, aufsteigend — KEIN voller
+ * Schnappschuss. Die Analyse-Seite braucht bis zu 182 Tage; ein voller
+ * payload sind mehrere KB je Zeile (Wochenblock, Bestenliste), die vier
+ * Zahlen ein paar Dutzend Byte. Tage ohne eine einzige Prognose fallen weg.
+ */
+export async function getGarminPrognosen(userId: string, vonIso: string): Promise<GarminPrognoseZeile[]> {
+  const zeit = (feld: (typeof PROGNOSE_FELDER)[number]) => sql<number | string | null>`(${garminMetrics.payload}->>${sql.raw(`'${feld}'`)})::float8`;
+  const rows = await db
+    .select({
+      date: garminMetrics.date,
+      race5kSec: zeit("race5kSec"),
+      race10kSec: zeit("race10kSec"),
+      raceHalfSec: zeit("raceHalfSec"),
+      raceMarathonSec: zeit("raceMarathonSec"),
+    })
+    .from(garminMetrics)
+    .where(
+      and(
+        eq(garminMetrics.userId, userId),
+        gte(garminMetrics.date, vonIso),
+        sql`((${garminMetrics.payload}->>'race5kSec') is not null or (${garminMetrics.payload}->>'race10kSec') is not null or (${garminMetrics.payload}->>'raceHalfSec') is not null or (${garminMetrics.payload}->>'raceMarathonSec') is not null)`,
+      ),
+    )
+    .orderBy(asc(garminMetrics.date));
+  // node-pg liefert float8 als Zahl; die Absicherung gegen Text kostet nichts.
+  const ganz = (v: unknown): number | null => {
+    const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+    return Number.isFinite(n) ? Math.round(n) : null;
+  };
+  return rows.map((r) => ({
+    date: r.date,
+    race5kSec: ganz(r.race5kSec),
+    race10kSec: ganz(r.race10kSec),
+    raceHalfSec: ganz(r.raceHalfSec),
+    raceMarathonSec: ganz(r.raceMarathonSec),
+  }));
+}
+
+/**
+ * Prognose-Tage in garmin_metrics ERGAENZEN, nie ueberschreiben.
+ *
+ * Fuer einen Tag ohne Zeile entsteht eine — nur die vier Zeiten plus
+ * `nachgeladen: true`, sonst nichts. Die Diagnose-Listen bleiben leer, und
+ * ein Leser wie renderGarminSnapshot bekommt so eine Zeile nie zu sehen: sie
+ * ist immer aelter als der heutige Schnappschuss. Fuer einen Tag MIT Zeile
+ * gewinnt der bestehende Wert je Feld; nur ein Feld, das dort null ist, wird
+ * aus dem Nachladen gefuellt (`->>` liefert fuer JSON-null SQL-NULL, deshalb
+ * greift coalesce). Ein Nachladen kann so keinen Schnappschuss
+ * verschlechtern — auch heute nicht, falls ein Aufrufer die Grenze vergisst.
+ *
+ * Liefert die Zahl der beruehrten Zeilen (neu oder ergaenzt).
+ */
+export async function ergaenzeGarminPrognosen(userId: string, tage: GarminPrognoseZeile[]): Promise<number> {
+  if (tage.length === 0) return 0;
+  const merge = sql`${garminMetrics.payload} || jsonb_build_object(${sql.join(
+    PROGNOSE_FELDER.map(
+      (f) =>
+        sql`${sql.raw(`'${f}'`)}, coalesce((${garminMetrics.payload}->>${sql.raw(`'${f}'`)})::float8, (excluded.payload->>${sql.raw(`'${f}'`)})::float8)`,
+    ),
+    sql`, `,
+  )})`;
+  let n = 0;
+  for (let i = 0; i < tage.length; i += 200) {
+    const block = tage.slice(i, i + 200).map((t) => ({
+      userId,
+      date: t.date,
+      payload: {
+        date: t.date,
+        nachgeladen: true,
+        race5kSec: t.race5kSec,
+        race10kSec: t.race10kSec,
+        raceHalfSec: t.raceHalfSec,
+        raceMarathonSec: t.raceMarathonSec,
+      } as Record<string, unknown>,
+    }));
+    const rows = await db
+      .insert(garminMetrics)
+      .values(block)
+      .onConflictDoUpdate({ target: [garminMetrics.userId, garminMetrics.date], set: { payload: merge } })
+      .returning({ date: garminMetrics.date });
+    n += rows.length;
+  }
+  return n;
+}
+
+/**
+ * Stand des einmaligen Nachladens in connections.meta.prognoseVerlauf —
+ * atomar per `||` wie merkeSyncSpur, damit der Rest von `meta`
+ * (autoPushWorkouts, letzterSync, gesperrtBis) unberuehrt bleibt.
+ */
+export async function merkePrognoseVerlaufStand(userId: string, stand: PrognoseVerlaufStand): Promise<void> {
+  await db
+    .update(connectionsTable)
+    .set({ meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify({ prognoseVerlauf: stand })}::jsonb` })
+    .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, "garmin")));
 }
 
 /**

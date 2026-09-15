@@ -5,11 +5,13 @@
 // Datei ist aber keine korrekte Inventur des Servers: server.py definiert
 // tatsächlich 124 @mcp.tool-Abfragen. Vier JSON-Einträge existieren dort gar
 // nicht (get_race_predictions_history, schedule_existing_workout,
-// unschedule_workout, get_garmin_raw — bei jedem steht das in luecke), und
+// unschedule_workout, get_garmin_raw — bei dreien steht das in luecke), und
 // zwei echte Abfragen fehlten in der JSON und sind hier nachgetragen
 // (get_heart_rates, get_rhr_day). Diese Liste hat damit 128 Einträge: die 124
 // echten plus die vier Karteileichen, die bewusst drinbleiben, damit
-// nachvollziehbar ist, warum sie nicht nutzbar sind.
+// nachvollziehbar ist, warum sie nicht nutzbar sind. Eine davon ist seit dem
+// 15.09.2026 trotzdem eingebunden: get_race_predictions_history — der
+// Endpunkt existiert in der Bibliothek, nur das MCP hat ihn nie aufgerufen.
 //
 // WOZU: Auf /admin soll aufklappbar sichtbar sein, welche Werte Garmin
 // überhaupt herausgibt, was jeder Wert SPORTLICH bedeutet, und ob wir ihn
@@ -549,10 +551,10 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     pfad: "/metrics-service/metrics/racepredictions/daily/{displayName}?fromCalendarDate={startdate}&toCalendarDate={enddate}",
     http: "GET",
     parameter: ["displayName", "startdate", "enddate"],
-    status: "verzichtet",
-    verwendetIn: null,
-    luecke:
-      "KARTEILEICHE: existiert in server.py gar nicht (nur im JSON-Abzug). Der aktuelle Stand kommt aus get_race_predictions; einen Verlauf koennten wir ohnehin aus unseren eigenen taeglichen Schnappschuessen bauen (Tabelle garmin_metrics sammelt seit Migration 0026).",
+    status: "eingebunden",
+    verwendetIn:
+      "lib/garminMetrics.ts ladePrognoseVerlaufNach -> garmin_metrics (einmalig bis 365 Tage rueckwaerts, danach taeglich aus get_race_predictions; Stand in connections.meta.prognoseVerlauf); Verlauf auf /analytics (lib/prognoseVerlauf.ts, components/analytics/klartext/PrognoseVerlauf.tsx). Im MCP-Server existiert die Abfrage nicht (nur im JSON-Abzug) — der Endpunkt stammt aus der Python-Bibliothek garminconnect (get_race_predictions mit startdate/enddate/_type).",
+    luecke: null,
   },
   {
     id: "get_lactate_threshold",
