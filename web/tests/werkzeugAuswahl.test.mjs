@@ -174,7 +174,7 @@ test("ohne den Parameter entfaellt der Block ganz", () => {
 });
 
 test("alles verbunden: keine Nicht-verbunden-Zeile", () => {
-  const alle = new Set(["garmin", "strava", "whoop", "oura", "polar", "suunto", "wahoo", "apple_health", "caldav"]);
+  const alle = new Set(["garmin", "strava", "whoop", "oura", "polar", "suunto", "wahoo", "coros", "apple_health", "caldav"]);
   const t = kontext(alle);
   assert.match(t, /## Verbundene Apps/);
   assert.equal(/Nicht verbunden/.test(t), false, "es wird etwas als fehlend gemeldet, obwohl alles da ist");

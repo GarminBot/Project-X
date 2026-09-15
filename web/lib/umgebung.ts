@@ -232,6 +232,11 @@ export const VARIABLEN = [
   eintrag("WAHOO_CLIENT_ID", "Anbieter", "kanal", "Ohne sie lässt sich Wahoo nicht verbinden."),
   eintrag("WAHOO_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des Wahoo-Zugangs — ohne sie schlägt der Tausch des Codes gegen ein Token fehl."),
   eintrag("WAHOO_WEBHOOK_TOKEN", "Anbieter", "kanal", "Der einzige Schutz des Wahoo-Webhooks — ohne ihn wird jeder eingehende Aufruf abgewiesen, Wahoo-Trainings kommen nur noch per Abruf."),
+  eintrag("COROS_CLIENT_ID", "Anbieter", "kanal", "Ohne sie lässt sich COROS nicht verbinden (Partnerprogramm, siehe DEPLOYMENT.md 10g)."),
+  eintrag("COROS_CLIENT_SECRET", "Anbieter", "kanal", "Zweite Hälfte des COROS-Zugangs — ohne sie schlägt der Tausch des Codes gegen ein Token fehl, und die Verlängerung des Tokens ebenso."),
+  eintrag("COROS_PUSH_CLIENT", "Anbieter", "kanal", "Der von COROS für den Push vergebene client-Wert. Fehlt er, gilt COROS_CLIENT_ID — stimmt keiner von beiden, wird jeder eingehende Push abgewiesen und COROS-Trainings kommen nur noch per Abruf."),
+  eintrag("COROS_PUSH_SECRET", "Anbieter", "kanal", "Der von COROS für den Push vergebene secret-Wert. Fehlt er, gilt COROS_CLIENT_SECRET."),
+  eintrag("COROS_TEST_UMGEBUNG", "Anbieter", "feinjustierung", "Auf 1 gesetzt laufen alle COROS-Aufrufe gegen das Testsystem opentest.coros.com — für die Partner-Prüfung vor der Freigabe. In Produktion leer lassen."),
 
   // ── Mail ─────────────────────────────────────────────────────────────────
   eintrag(

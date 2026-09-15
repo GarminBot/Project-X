@@ -123,6 +123,10 @@ export const DEFAULT_SOURCE_PRIORITY: string[] = [
   "Garmin",
   "Polar",
   "Suunto",
+  // COROS misst wie Garmin am Handgelenk (Trainings samt FIT-Datei, Schlaf,
+  // Ruhepuls, HRV) — eine Uhr, keine Weiterleitung. Der Name muss exakt
+  // COROS_SOURCE in lib/coros.ts entsprechen.
+  "Coros",
   // Wahoo steht bei den Radcomputern und nicht weiter unten, weil ein ELEMNT
   // oder eine KICKR die AUFZEICHNENDE Stelle ist: Strava und Apple Health
   // bekommen dieselbe Fahrt nur weitergereicht. Und Wahoo liefert Normalized

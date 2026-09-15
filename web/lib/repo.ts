@@ -1327,14 +1327,19 @@ export const GARMIN_SOURCE = "Garmin";
 // tausende Anfragen, verteilt über Tage erhöhter Last.
 const DETAIL_LOOKBACK_DAYS = 90;
 
-export async function getActivitiesOhneDetail(userId: string, limit = 3) {
+/**
+ * `source`: Vorgabe Garmin. COROS schreibt dieselbe Detailstruktur aus der
+ * FIT-Datei (lib/corosFit.ts) und nutzt denselben Zeitstempel als "schon
+ * versucht"-Marke — deshalb dieselbe Abfrage mit anderer Quelle.
+ */
+export async function getActivitiesOhneDetail(userId: string, limit = 3, source: string = GARMIN_SOURCE) {
   return db
     .select()
     .from(activitiesTable)
     .where(
       and(
         eq(activitiesTable.userId, userId),
-        eq(activitiesTable.source, GARMIN_SOURCE),
+        eq(activitiesTable.source, source),
         // Ohne externalId gibt es keine Garmin-Aktivitäts-ID, also nichts
         // abzurufen — kann bei manuell nachgetragenen Zeilen vorkommen.
         isNotNull(activitiesTable.externalId),
@@ -3693,6 +3698,10 @@ export type ConnectionProvider =
   // die Cloud API liefert Einheiten samt Normalized Power, aber weder Schlaf
   // noch HRV. Siehe lib/wahoo.ts.
   | "wahoo"
+  // COROS (Open API V2.1.1) — Trainings mit FIT-Detail, Tagesdaten (Schlaf,
+  // Ruhepuls, HRV, Schritte) UND Push geplanter Einheiten auf die Uhr.
+  // Partnerprogramm; siehe lib/coros.ts und lib/corosSchreiben.ts.
+  | "coros"
   // Intervals.icu — bei uns ein SCHREIB-Ziel, keine Datenquelle: wir legen
   // dort geplante Einheiten an, und Intervals reicht sie an Garmin, Wahoo,
   // COROS, Suunto und Zwift weiter. Der Zugang ist ein API-Schluessel, den der
@@ -3778,7 +3787,7 @@ export async function getConnections(userId: string) {
 // einer eigenen: dort stand sie als Literal und OHNE Suunto, weshalb ein
 // Suunto-Athlet die Hintergrund-Takt-Diagnose nie zu sehen bekam — also
 // ausgerechnet die Anzeige, die einen stillen Cron-Ausfall sichtbar macht.
-export const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin", "polar", "suunto", "zwift", "mywhoosh", "wahoo"] as const;
+export const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin", "polar", "suunto", "zwift", "mywhoosh", "wahoo", "coros"] as const;
 export async function getUserIdsWithSyncableConnections(): Promise<string[]> {
   const rows = await db
     .selectDistinct({ userId: connectionsTable.userId })
@@ -5483,7 +5492,7 @@ export async function loescheGarminSnapshots(userId: string): Promise<void> {
  * bleiben: das ist eine Aussage des Coachs ueber die EINHEIT ("strukturiertes
  * Training mit dieser Schrittfolge"), nicht ueber Garmin. Daran haengt der
  * .fit-Export, der ausdruecklich geraeteunabhaengig ist und fuer
- * Polar/Suunto/COROS/Wahoo der einzige Weg aufs Geraet bleibt — wer sie mit
+ * Polar/Suunto der einzige Weg aufs Geraet bleibt — wer sie mit
  * zuruecksetzt, nimmt beim Trennen von Garmin einem Polar-Nutzer sein
  * Exportformat weg.
  */

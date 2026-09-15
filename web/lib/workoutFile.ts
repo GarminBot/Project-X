@@ -1,16 +1,18 @@
 // Abschnitt 17.3: strukturierte Einheiten als GERAETE-DATEI (FIT).
 //
-// WER ETWAS DAVON HAT: heute gibt es genau EINEN Weg, ein strukturiertes
-// Training auf ein Geraet zu bekommen — die Garmin-Anbindung. Polar und Suunto
-// sind zwar verbunden, aber beide Scopes sind NUR LESEND (lib/polar.ts,
-// lib/suunto.ts: kein einziger schreibender Request). Whoop, Oura, Strava und
-// Apple Health haben gar kein Trainingsvorgabe-Konzept. COROS, TrainingPeaks
-// und Intervals.icu stehen auf /verbindungen als "geplant".
+// WER ETWAS DAVON HAT: als diese Datei entstand (07.09.2026), gab es genau
+// EINEN Weg, ein strukturiertes Training auf ein Geraet zu bekommen — die
+// Garmin-Anbindung. Seither sind Intervals.icu, Wahoo und COROS als Push-Ziele
+// dazugekommen (lib/uhr/zieleLauf.ts). Polar und Suunto sind weiterhin nur
+// lesend angebunden (lib/polar.ts, lib/suunto.ts: kein einziger schreibender
+// Request); Whoop, Oura, Strava und Apple Health haben gar kein
+// Trainingsvorgabe-Konzept.
 //
-// Diese Athleten lesen ihr Training heute als Prosa auf /plan und tippen es von
-// Hand in die Uhr. Eine FIT-Datei ist der einzige Weg auf COROS, Polar, Suunto,
-// Wahoo und Hammerhead, der WEDER ein Partnerprogramm NOCH eine inoffizielle
-// API braucht.
+// Diese Athleten lesen ihr Training als Prosa auf /plan und tippen es von Hand
+// in die Uhr. Eine FIT-Datei ist der einzige Weg auf Polar, Suunto und
+// Hammerhead, der WEDER ein Partnerprogramm NOCH eine inoffizielle API braucht
+// — und fuer COROS- und Wahoo-Athleten der Rueckfall, solange der Betreiber
+// die jeweilige Freigabe noch nicht hat.
 //
 // WARUM KEIN EIGENER ENCODER: nicht wegen des Aufwands (Header und CRC sind
 // je 20 Zeilen), sondern wegen der Fehlerklasse. Eine FIT-Datei kann formal

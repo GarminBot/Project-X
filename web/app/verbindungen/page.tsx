@@ -18,6 +18,7 @@ import {
   syncOuraAction,
   syncPolarAction,
   syncSuuntoAction,
+  syncCorosAction,
   syncStravaAction,
   syncZwiftAction,
   syncWhoopAction,
@@ -192,6 +193,16 @@ const PROVIDERS: Provider[] = [
       "Wahoo verlangt eine Freigabe: Konto auf developers.wahooligan.com anlegen und App eintragen; produktive Apps durchlaufen laut Wahoo einen Review-Prozess. Sandbox und Produktion sind GETRENNTE Apps — eine Sandbox-App lässt sich nicht in eine produktive umwandeln, also beide gleich beantragen. Danach WAHOO_CLIENT_ID/SECRET in .env.local, Redirect-URI dort <APP_URL>/api/connections/wahoo/callback eintragen. Im Portal ausserdem „Delete Upcoming Workouts\" und „Delete Owned Plans\" aktivieren, damit beim Widerruf durch den Athleten nichts stehenbleibt.",
   },
   {
+    id: "coros",
+    name: "COROS",
+    description: "Trainings mit Puls, Runden und Zonen aus der FIT-Datei, Schlaf, Ruhepuls, HRV, Schritte — und geplante Einheiten hin auf die Uhr",
+    kind: "oauth",
+    envReady: Boolean(process.env.COROS_CLIENT_ID && process.env.COROS_CLIENT_SECRET),
+    authorizeHref: "/api/connections/coros/authorize",
+    setupNote:
+      "COROS verlangt einen Partner-Antrag (Formular mit Firmenname, Logo, Callback-Domain, Push- und Status-Adresse — siehe DEPLOYMENT.md 10g). Nach der Freigabe COROS_CLIENT_ID/SECRET in .env.local; die redirect_url bei COROS ist <APP_URL>/api/connections/coros/callback. Den Push schaltet COROS mit eigenen client/secret-Werten frei → COROS_PUSH_CLIENT/SECRET. Bis zur Freigabe läuft alles gegen opentest.coros.com (COROS_TEST_UMGEBUNG=1).",
+  },
+  {
     id: "intervals",
     name: "Intervals.icu",
     description: "Geplante Trainings auf Garmin, Wahoo, COROS, Suunto und Zwift",
@@ -260,7 +271,6 @@ const PROVIDERS: Provider[] = [
 // Weitere Anbieter aus athletedata.health's Stack, ehrlich als "geplant"
 // markiert — kein vorgetäuschter Verbinden-Button ohne Funktion dahinter.
 const PLANNED_PROVIDERS: { name: string; description: string; requires: string }[] = [
-  { name: "COROS", description: "Trainings & Schlafdaten", requires: "COROS Open API — Partner-Zugang nötig" },
   { name: "TrainingPeaks", description: "Strukturierte Workouts, TSS/CTL", requires: "TrainingPeaks API — Partner-Zugang nötig" },
   { name: "Intervals.icu", description: "Trainingslast, Leistungsdaten", requires: "Intervals.icu API-Key (unkompliziert, kein Partner-Zugang)" },
   { name: "MyFitnessPal / Cronometer", description: "Ernährungs-Tracking als Ergänzung zur Foto-Analyse", requires: "Beide ohne offene Partner-API — nur Export/Import möglich" },
@@ -504,6 +514,7 @@ export default async function VerbindungenPage({
     oura: syncOuraAction,
     polar: syncPolarAction,
     suunto: syncSuuntoAction,
+    coros: syncCorosAction,
     zwift: syncZwiftAction,
     mywhoosh: syncMyWhooshAction,
     garmin: syncGarminAction,
@@ -630,6 +641,12 @@ export default async function VerbindungenPage({
               <p className="max-w-[80ch] text-[12px] leading-snug text-faint">
                 Polar liefert nur, was nach dem Verbinden hochgeladen wurde; Ruhepuls ist der Nachtpuls, Body Battery gibt
                 es nicht.
+              </p>
+            )}
+            {p.id === "coros" && (
+              <p className="max-w-[80ch] text-[12px] leading-snug text-faint">
+                COROS liefert höchstens 90 Tage zurück; Puls, Runden und Zonen kommen aus der FIT-Datei (die neuesten
+                drei Einheiten je Abruf). Ruhepuls und HRV sind COROS&apos; eigene Nachtwerte; Body Battery gibt es nicht.
               </p>
             )}
 

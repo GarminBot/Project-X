@@ -59,12 +59,15 @@ export const OEFFENTLICH_EXAKT = [
   // Route prueft jede selbst (lib/stripe.ts leseStripeEvent) und antwortet
   // ohne gueltige Signatur mit 400, ohne eingerichtetes Geheimnis mit 503.
   "/api/webhooks/stripe",
-  // COROS: die zwei Adressen aus dem Partner-Antrag. Der Status-Check liest
-  // und schreibt nichts (nur "wir sind da"); der Empfang antwortet mit 501,
-  // bis die Anbindung gebaut ist — beide brauchen keine Absicherung, weil
-  // beide nichts annehmen. Sobald der Empfang echt wird, gehoert hier die
-  // Echtheitspruefung der Route in den Kommentar (wie bei WHOOP und Wahoo).
+  // COROS: die Adressen aus dem Partner-Antrag. Der Status-Check liest und
+  // schreibt nichts (nur "wir sind da"). Die zwei Empfangsadressen (Workout-
+  // Push 5.3, Tagesdaten-Push 5.5) pruefen jeden Aufruf selbst ueber die von
+  // COROS vergebenen client/secret-Werte in konstanter Zeit
+  // (lib/corosWebhook.ts) und weisen ohne sie mit 401 ab. Die Nutzlast ist
+  // dort nur der AUSLOESER (welche openId) — die Daten holt der eigene Sync
+  // mit dem Athleten-Token, wie bei Strava und Wahoo.
   "/api/webhooks/coros",
+  "/api/webhooks/coros/daily",
   "/api/webhooks/coros/status",
 ];
 

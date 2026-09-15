@@ -34,6 +34,7 @@ const TRENNBARE_PROVIDER = [
   "polar",
   "suunto",
   "wahoo",
+  "coros",
   "zwift",
   "mywhoosh",
   "apple_health",

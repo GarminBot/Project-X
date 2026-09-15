@@ -13,6 +13,7 @@
 import { getPlannedWorkoutsByIds, offeneZieleZeilen } from "../repo";
 import { todayIsoIn, zeitzoneOderZurich } from "../time";
 import { getAthleteProfile } from "../repo";
+import { corosZiel } from "./corosZiel";
 import { intervalsZiel } from "./intervalsZiel";
 import { wahooZiel } from "./wahooZiel";
 import { pushOffeneEinheiten, raeumeZielWaisen, type PushZeile, type ZielAdapter } from "./zielPush";
@@ -20,11 +21,11 @@ import { alleZielZeilen, loescheZielZeilenFuer, ZIEL_MAX_VERSUCHE } from "./ziel
 import type { ZielKennung } from "./faehigkeiten";
 
 /**
- * Die angebundenen Fern-Ziele. Wahoo und Apple kommen hier dazu, sobald sie
- * gebaut sind — mehr ist dann nicht zu verdrahten.
+ * Die angebundenen Fern-Ziele. Apple kommt hier dazu, sobald es gebaut ist —
+ * mehr ist dann nicht zu verdrahten.
  */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- die Adapter tragen je einen eigenen Zugangstyp; hier zaehlt nur, dass sie dem Vertrag folgen.
-const ZIELE: ZielAdapter<any>[] = [intervalsZiel, wahooZiel];
+const ZIELE: ZielAdapter<any>[] = [intervalsZiel, wahooZiel, corosZiel];
 
 async function heuteFuer(userId: string): Promise<string> {
   const profil = await getAthleteProfile(userId);

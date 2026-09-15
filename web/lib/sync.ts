@@ -497,6 +497,9 @@ const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<nu
   // seinen Anbieter-Zugang mit, und der wird nur gebraucht, wenn wirklich
   // jemand verbunden ist.
   wahoo: async (u) => (await import("./wahoo")).syncWahooForUser(u),
+  // COROS: dynamisch wie Wahoo. Holt Trainings, FIT-Detail und Tagesdaten in
+  // einem Lauf und schreibt seine Spur je Teilabruf selbst (EIGENE_SYNC_SPUR).
+  coros: async (u) => (await import("./coros")).syncCorosForUser(u),
   // Indoor-Plattformen. Beide sind ZUSATZ_QUELLEN: sie liefern nur
   // Rollentrainer-Fahrten und werden nie Primaerquelle (lib/sourcePriority.ts).
   // Dynamisch importiert wie die Kalender — die Module ziehen ihren
@@ -521,6 +524,7 @@ const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<nu
 const EIGENE_SYNC_SPUR = new Set<ConnectionProvider>([
   "polar",
   "suunto",
+  "coros",
   // Kalender schreiben ihre Spur je Kalender selbst — eine pauschale Zeile
   // "Abruf: erfolgreich" waere falsch, wenn wegen der Drossel gar nichts lief.
   "google_calendar",

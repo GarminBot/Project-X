@@ -485,6 +485,11 @@ export async function syncSuuntoAction() {
   await syncEinzeln("suunto", syncSuuntoForUser, true);
 }
 
+export async function syncCorosAction() {
+  // Eigene Spur (Trainings, Details, Tagesdaten je einzeln) — wie Polar/Suunto.
+  await syncEinzeln("coros", async (u) => (await import("./coros")).syncCorosForUser(u), true);
+}
+
 export async function syncGarminAction() {
   await syncEinzeln("garmin", syncGarminForUser);
 }

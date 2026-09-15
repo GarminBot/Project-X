@@ -1,34 +1,76 @@
-// COROS Partner-API: die "Workout Data Receiving Endpoint URL" aus dem
-// Antragsformular — der Platz, an den COROS kuenftig jede Einheit pusht.
+// COROS Workout-Push (Abschnitt 5.3): die "Workout Data Receiving Endpoint
+// URL" aus dem Partner-Antrag. COROS prueft alle fuenf Minuten, ob es neue
+// oder liegengebliebene Einheiten gibt, und schickt die Zusammenfassung
+// hierher — mit `client` und `secret` im Header.
 //
-// NOCH NICHT GEBAUT, und zwar absichtlich. Die Payload steht in Abschnitt 5.3
-// der COROS-API-Referenz, die erst mit der Partner-Freigabe zugaenglich ist.
-// Bis dahin gibt es zwei ehrliche Moeglichkeiten: 404 (sieht fuer COROS wie
-// eine falsche Adresse aus) oder 501 "nicht umgesetzt" (sagt, dass die
-// Adresse stimmt und der Empfang fehlt). Das hier ist das Zweite.
+// ── DIE NUTZLAST IST DER AUSLOESER, NICHT DIE DATENQUELLE ──────────────────
 //
-// Was hier NICHT passiert: kein 200, kein Ablegen des Rumpfs. Ein Endpunkt,
-// der Daten annimmt und verwirft, meldet COROS "zugestellt" — die Einheit
-// waere dann fuer immer weg, und niemand wuesste es.
+// Dieselbe Regel wie beim Strava-, WHOOP- und Wahoo-Webhook, und hier aus
+// demselben Grund wie bei Wahoo: die Echtheit haengt an einem geteilten
+// Geheimnis, nicht an einer Signatur ueber den Rumpf. Also wird aus dem Push
+// nur gelesen, WER betroffen ist (openId), und der anschliessende Sync holt
+// mit dem eigenen Athleten-Token, was wirklich bei COROS liegt — inklusive der
+// FIT-Datei fuer Puls und Runden, die der Push ohnehin nicht traegt.
 //
-// Sobald die Referenz vorliegt, kommt hierher: Echtheitspruefung (Signatur
-// oder Token — je nachdem, was COROS vorsieht), Zuordnung ueber die
-// COROS-Nutzerkennung zu connections.externalId, upsertActivities mit Quelle
-// "Coros", danach syncAllProviders-Nachlauf wie beim Strava-Webhook
-// (app/api/webhooks/strava/route.ts als Vorlage).
+// COROS pusht dieselbe Einheit u.U. mehrfach ("Partner platform needs to be
+// compatible with duplicate workout data"). Der Sync ist ein Upsert, die
+// Rueckmeldung nach dem Training hat ihre eigene Reservierung — Doppeltes
+// entsteht daraus nicht.
 //
-// Oeffentlich ohne Session (lib/oeffentlichePfade.ts): COROS hat kein Cookie.
-// Solange die Route nichts annimmt, ist auch nichts abzusichern.
+// Die Antwort MUSS {"result":"0000","message":"ok"} sein (5.3.4) — COROS liest
+// den Rumpf, nicht den Statuscode. Sie geht sofort raus; Sync und Einordnung
+// laufen ueber after(), wie bei den anderen Webhooks.
+
+import { after } from "next/server";
+import { corosAbgelehnt, corosOk, eindeutigeOpenIds, leseSportPush, pruefeCorosPush } from "@/lib/corosWebhook";
+import { getUserIdByExternalId } from "@/lib/repo";
+import { mitSyncSperre, sendPostWorkoutFeedback } from "@/lib/sync";
 
 export const runtime = "nodejs";
+export const maxDuration = 60;
 
-const HINWEIS =
-  "COROS-Empfang ist noch nicht umgesetzt. Die Adresse stimmt, aber der Dienst nimmt noch keine Workout-Daten an.";
+export async function POST(req: Request) {
+  const pruefung = pruefeCorosPush(req.headers, new URL(req.url));
+  if (!pruefung.ok) {
+    console.warn(`COROS-Push abgewiesen: ${pruefung.grund}`);
+    return corosAbgelehnt(pruefung);
+  }
 
-export async function POST() {
-  return new Response(HINWEIS, { status: 501, headers: { "cache-control": "no-store" } });
+  let body: unknown = null;
+  try {
+    body = await req.json();
+  } catch {
+    // Unlesbar: trotzdem 0000, sonst wiederholt COROS denselben Rumpf noch
+    // zweimal, und an dem aendert sich nichts.
+    return corosOk();
+  }
+
+  const eintraege = leseSportPush(body);
+  const openIds = eindeutigeOpenIds(eintraege);
+  if (openIds.length === 0) return corosOk();
+
+  after(async () => {
+    for (const openId of openIds) {
+      try {
+        const userId = await getUserIdByExternalId("coros", openId);
+        if (!userId) {
+          console.warn(`COROS-Push: kein Nutzer zu openId ${openId.slice(0, 8)}… gefunden.`);
+          continue;
+        }
+        const { syncCorosForUser } = await import("@/lib/coros");
+        // Warten statt ueberspringen: der Push WEISS, dass es neue Daten gibt.
+        await mitSyncSperre(userId, "coros", () => syncCorosForUser(userId), { warten: true });
+        await sendPostWorkoutFeedback(userId);
+      } catch (err) {
+        console.error("COROS-Push: Verarbeitung fehlgeschlagen:", err);
+      }
+    }
+  });
+
+  return corosOk();
 }
 
+/** Nur POST ist ein Push. Der Status-Check hat seine eigene Adresse (./status). */
 export async function GET() {
-  return new Response(HINWEIS, { status: 501, headers: { "cache-control": "no-store" } });
+  return new Response("COROS-Push: nur POST.", { status: 405, headers: { allow: "POST", "cache-control": "no-store" } });
 }

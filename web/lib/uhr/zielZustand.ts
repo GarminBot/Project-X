@@ -11,6 +11,7 @@
 // steht nur, was DANEBEN noch bedient wird.
 
 import type { ZielKennung } from "./faehigkeiten";
+import { COROS } from "./corosPlan";
 import { INTERVALS } from "./intervalsText";
 import { WAHOO } from "./wahooPlan";
 import { leseZiele, type ZielZeile } from "./zielSpeicher";
@@ -24,7 +25,7 @@ export type ZielAnzeige = {
   text: string;
 };
 
-const LABEL: Partial<Record<ZielKennung, string>> = { intervals: INTERVALS.label, wahoo: WAHOO.label };
+const LABEL: Partial<Record<ZielKennung, string>> = { intervals: INTERVALS.label, wahoo: WAHOO.label, coros: COROS.label };
 
 /**
  * Der Anbietername wird dem Fehler nur VORANGESTELLT, wenn er nicht schon

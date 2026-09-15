@@ -1562,6 +1562,7 @@ const APP_NAMEN: Record<string, string> = {
   polar: "Polar",
   suunto: "Suunto",
   wahoo: "Wahoo",
+  coros: "COROS",
   zwift: "Zwift",
   mywhoosh: "MyWhoosh",
   apple_health: "Apple Health",

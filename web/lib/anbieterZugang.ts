@@ -35,7 +35,7 @@ import {
 } from "./repo";
 
 /** Anbieter mit OAuth-Token. Kalender und Messenger laufen anders. */
-export type ZugangProvider = "strava" | "whoop" | "oura" | "polar" | "suunto" | "wahoo" | "zwift";
+export type ZugangProvider = "strava" | "whoop" | "oura" | "polar" | "suunto" | "wahoo" | "zwift" | "coros";
 
 /** Der Athlet hat den Anbieter nicht (mehr) verbunden. */
 export class NichtVerbundenError extends Error {}
@@ -55,12 +55,28 @@ const NAME: Record<ZugangProvider, string> = {
   suunto: "Suunto",
   wahoo: "Wahoo",
   zwift: "Zwift",
+  coros: "COROS",
 };
 
 /** Zwischen zwei Pruefungen, waehrend ein anderer Lauf erneuert. */
 const REFRESH_POLL_MS = 250;
 
-type Erneuerung = { access: string; refresh?: string; gueltigBis: Date };
+/**
+ * Wie lange VOR dem Ablauf erneuert wird. Vorgabe eine Minute — genug fuer
+ * Tokens, die Stunden leben. COROS-Tokens leben 30 Tage und werden durch die
+ * Erneuerung nur VERLAENGERT: wer erst in der letzten Minute erneuert, hat
+ * nach einem einzigen verpassten Sync-Tag ein abgelaufenes Token, und ob COROS
+ * ein bereits abgelaufenes noch verlaengert, ist nicht belegt. Zwei Tage
+ * Vorlauf heisst: irgendein Lauf in den letzten 48 Stunden reicht.
+ */
+const VORLAUF_MS: Partial<Record<ZugangProvider, number>> = { coros: 2 * 24 * 60 * 60 * 1000 };
+
+/**
+ * `access` ist OPTIONAL: COROS gibt bei der Erneuerung KEIN neues Token aus,
+ * sondern verlaengert das bestehende um 30 Tage (Kopf von lib/coros.ts). Fehlt
+ * `access`, bleibt das alte Token gueltig und nur der Ablauf wird neu gesetzt.
+ */
+type Erneuerung = { access?: string; refresh?: string; gueltigBis: Date };
 
 /**
  * Anbieter-spezifische Erneuerung.
@@ -68,7 +84,7 @@ type Erneuerung = { access: string; refresh?: string; gueltigBis: Date };
  * Als Tabelle und nicht als switch: wer einen Anbieter ergaenzt, traegt hier
  * eine Zeile ein — und sieht dabei sofort, dass Polar fehlt und warum.
  */
-const ERNEUERN: Partial<Record<ZugangProvider, (refreshToken: string) => Promise<Erneuerung>>> = {
+const ERNEUERN: Partial<Record<ZugangProvider, (refreshToken: string, aktuellesToken: string) => Promise<Erneuerung>>> = {
   strava: async (rt) => {
     const { refreshStravaToken } = await import("./strava");
     const r = await refreshStravaToken(rt);
@@ -117,6 +133,14 @@ const ERNEUERN: Partial<Record<ZugangProvider, (refreshToken: string) => Promise
     // Ablauf tot, und der Athlet muesste neu verbinden, ohne zu wissen warum.
     return { access: r.access_token, refresh: r.refresh_token, gueltigBis: new Date(Date.now() + r.expires_in * 1000) };
   },
+  coros: async (rt) => {
+    const { refreshCorosToken, COROS_TOKEN_LEBENSDAUER_SEK } = await import("./coros");
+    // Verlaengert das BESTEHENDE Token — die Antwort ist nur {result:"0000"},
+    // deshalb kein `access` hier. Das Refresh-Token laeuft laut Referenz nie
+    // ab und wird nicht rotiert.
+    await refreshCorosToken(rt);
+    return { gueltigBis: new Date(Date.now() + COROS_TOKEN_LEBENSDAUER_SEK * 1000) };
+  },
   // POLAR HAT KEINE ERNEUERUNG. Die AccessLink-Tokens laufen laut
   // Spezifikation nicht ab, und ein refresh_token gibt es gar nicht. Ein
   // Eintrag hier waere eine Erfindung.
@@ -148,7 +172,7 @@ export async function frischesToken(userId: string, provider: ZugangProvider): P
 
   const gueltigBis = conn.expiresAt ? new Date(conn.expiresAt).getTime() : 0;
   // Kein Ablauf hinterlegt (Polar) oder noch eine Minute Luft: so lassen.
-  if (gueltigBis === 0 || gueltigBis > Date.now() + 60_000) return decrypt(conn.accessTokenEnc);
+  if (gueltigBis === 0 || gueltigBis > Date.now() + (VORLAUF_MS[provider] ?? 60_000)) return decrypt(conn.accessTokenEnc);
 
   const erneuern = ERNEUERN[provider];
   // Abgelaufen, aber der Anbieter kennt keine Erneuerung: mehr als das alte
@@ -179,13 +203,16 @@ export async function frischesToken(userId: string, provider: ZugangProvider): P
   }
 
   try {
-    const r = await erneuern(decrypt(conn.refreshTokenEnc));
+    const aktuell = decrypt(conn.accessTokenEnc);
+    const r = await erneuern(decrypt(conn.refreshTokenEnc), aktuell);
+    // Kein neues Token (COROS): das alte bleibt, nur der Ablauf wandert.
+    const access = r.access ?? aktuell;
     await upsertConnection(userId, provider, {
-      accessTokenEnc: encrypt(r.access),
+      accessTokenEnc: encrypt(access),
       ...(r.refresh ? { refreshTokenEnc: encrypt(r.refresh) } : {}),
       expiresAt: r.gueltigBis,
     });
-    return r.access;
+    return access;
   } finally {
     await gibTokenRefreshFrei(userId, provider);
   }

@@ -7,8 +7,8 @@
 // den Vorher-Tests festgemacht (tests/uhrPushGarmin.test.mjs,
 // tests/uhrFitDatei.test.mjs).
 
-/** "wahoo" hat heute nur den Formatbauer (lib/uhr/wahooPlan.ts), keine Anbindung. */
-export type ZielKennung = "garmin" | "fit" | "kalender" | "wahoo" | "intervals";
+/** Angebunden: garmin (eigene Spalten), fit (Datei), kalender, intervals, wahoo, coros (watch_ziele). */
+export type ZielKennung = "garmin" | "fit" | "kalender" | "wahoo" | "intervals" | "coros";
 export type ZielTyp = "heart_rate" | "power" | "pace";
 
 export type Faehigkeiten = {

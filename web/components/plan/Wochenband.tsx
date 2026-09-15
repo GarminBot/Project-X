@@ -714,7 +714,7 @@ function UhrZeile({ e, garminVerbunden }: { e: BandEinheit; garminVerbunden: boo
           ) : null}
         </>
       )}
-      {/* 17.3: die Datei gibt es immer — der Weg auf Polar, Suunto, COROS, Wahoo. */}
+      {/* 17.3: die Datei gibt es immer — der Weg auf Polar, Suunto und Hammerhead, der Rueckfall fuer COROS und Wahoo. */}
       {e.id ? (
         <a href={`/api/workout/${e.id}/fit`} className={knopf} download>
           .fit laden

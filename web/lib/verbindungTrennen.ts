@@ -40,6 +40,7 @@ export const SOURCE_BY_PROVIDER: Partial<Record<ConnectionProvider, string>> = {
   polar: "Polar",
   suunto: "Suunto",
   wahoo: "Wahoo",
+  coros: "Coros",
   zwift: "Zwift",
   mywhoosh: "MyWhoosh",
   apple_health: "Apple Health",
@@ -181,7 +182,7 @@ export async function trenneVerbindung(
 
   // ── FERN-ZIELE: dieselbe Reihenfolge wie oben ────────────────────────────
   //
-  // Was wir bei Intervals.icu oder Wahoo angelegt haben, laesst sich nur
+  // Was wir bei Intervals.icu, Wahoo oder COROS angelegt haben, laesst sich nur
   // solange entfernen, wie der Zugang noch da ist. Danach steht es fuer immer
   // in ihrem Kalender bzw. ihrer Plan-Bibliothek, ohne dass ihnen das jemand
   // sagt. Bei Wahoo sind es zwei Eintraege je Einheit (Plan und Termin) —
@@ -189,10 +190,31 @@ export async function trenneVerbindung(
   //
   // Die Kennung des Ziels ist hier dieselbe wie die des Anbieters; sobald das
   // einmal nicht mehr gilt, gehoert daraus eine Zuordnung statt einer Menge.
-  if (provider === "intervals" || provider === "wahoo") {
+  if (provider === "intervals" || provider === "wahoo" || provider === "coros") {
     const { entferneAllesVomZiel } = await import("./uhr/zieleLauf");
     // uhrReste sind ausdruecklich die, die NICHT weggekommen sind.
     uhrReste += (await entferneAllesVomZiel(userId, provider)).reste;
+  }
+
+  // ── COROS: FREIGABE ZURUECKZIEHEN (Referenz 3.4) ─────────────────────────
+  //
+  // NACH dem Abraeumen der geplanten Einheiten (oben — das braucht noch ein
+  // gueltiges Token) und VOR deleteConnection (danach ist keines mehr da).
+  // Zieht Zugriffs- und Refresh-Token zurueck; COROS pusht dann auch keine
+  // Trainings mehr fuer einen Athleten, der uns nichts mehr geben will.
+  // Best-effort wie bei Polar: der Athlet hat "Trennen" gedrueckt, das muss
+  // in jedem Fall wirken.
+  if (provider === "coros") {
+    try {
+      const conn = await getConnection(userId, "coros");
+      if (conn?.accessTokenEnc) {
+        const { decrypt } = await import("./vault");
+        const { deauthorizeCoros } = await import("./coros");
+        await deauthorizeCoros(decrypt(conn.accessTokenEnc));
+      }
+    } catch (err) {
+      console.warn("COROS-Abmeldung beim Trennen fehlgeschlagen:", err);
+    }
   }
 
   await deleteConnection(userId, provider);

@@ -1,11 +1,12 @@
 // Abschnitt 17.3: eine geplante Einheit als FIT-Datei herunterladen.
 //
-// WOFUER: bis hierher gab es genau EINEN Weg auf ein Geraet — die
-// Garmin-Anbindung. Polar und Suunto sind zwar verbunden, aber beide Scopes
-// sind nur lesend; Whoop, Oura, Strava und Apple Health haben gar kein
-// Trainingsvorgabe-Konzept. Wer keine Garmin hat, tippt sein Training bisher
-// von Hand ab. Eine FIT-Datei laesst sich auf COROS, Polar, Suunto, Wahoo und
-// Hammerhead laden, ohne Partnerprogramm und ohne inoffizielle API.
+// WOFUER: bis zum 07.09.2026 gab es genau EINEN Weg auf ein Geraet — die
+// Garmin-Anbindung; seither auch Intervals.icu, Wahoo und COROS
+// (lib/uhr/zieleLauf.ts). Polar und Suunto sind weiterhin nur lesend
+// angebunden; Whoop, Oura, Strava und Apple Health haben gar kein
+// Trainingsvorgabe-Konzept. Wer keines der Push-Ziele hat, tippt sein Training
+// sonst von Hand ab. Eine FIT-Datei laesst sich auf COROS, Polar, Suunto, Wahoo
+// und Hammerhead laden, ohne Partnerprogramm und ohne inoffizielle API.
 //
 // DER FEHLER, DEN DIESE FASSUNG BEHEBT: die Struktur entstand bisher NUR auf
 // dem Garmin-Push-Pfad. Ohne gespeicherte Struktur antwortete diese Route mit
