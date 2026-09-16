@@ -120,6 +120,34 @@ test("der Stripper wird auf beiden Wegen gerufen", () => {
     "npm run build",
     "vercel.json zeigt nicht auf das npm-Skript — dann laufen zwei verschiedene Befehle, je nachdem wer baut",
   );
+
+  // KEIN Next-Builder. Am 16.09. gemessen: unser Bau laeuft beim Host, und
+  // die Nachbearbeitung von out/ erreichte die Auslieferung trotzdem nicht —
+  // die live ausgelieferte /ohne-js.txt war die Fassung aus public/. Der
+  // Next-Builder erzeugt den Export also NACH unserem Build Command neu.
+  assert.equal(vercel.framework, null, "mit einem Framework-Preset baut Vercel nach uns nochmal");
+  assert.equal(vercel.outputDirectory, "out", "ohne outputDirectory weiss ein Datei-Uploader nicht, was er nehmen soll");
+});
+
+test("ohne Next-Builder haengt jede Adresse an cleanUrls und einer .html", { skip: ohneBau }, () => {
+  // Der Next-Builder hat das Routing bisher mitgebracht. Faellt er weg, ist
+  // `/preise` nur dann erreichbar, wenn cleanUrls gesetzt ist UND
+  // out/preise.html existiert. Dieser Test haelt beides zusammen fest —
+  // sonst faellt es erst live auf, und zwar auf JEDER Seite gleichzeitig.
+  const vercel = JSON.parse(lies("vercel.json"));
+  assert.equal(vercel.cleanUrls, true, "ohne cleanUrls waere /preise ein 404 und nur /preise.html erreichbar");
+  assert.equal(vercel.trailingSlash, false, "muss next.config.ts spiegeln — die kanonischen Adressen sind ohne Schraegstrich");
+
+  const sitemap = [...readFileSync(path.join(OUT, "sitemap.xml"), "utf8").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  const fehlt = sitemap.filter((u) => {
+    const pfad = new URL(u).pathname;
+    const datei = pfad === "/" ? "index.html" : pfad.slice(1) + ".html";
+    return !existsSync(path.join(OUT, datei));
+  });
+  assert.deepEqual(fehlt, [], `fuer diese Adressen gibt es keine .html im Export: ${fehlt.join(", ")}`);
+
+  // Und die 404-Seite, die ein Datei-Uploader von sich aus nimmt.
+  assert.ok(existsSync(path.join(OUT, "404.html")), "ohne out/404.html zeigt der Host seine eigene Fehlerseite");
 });
 
 test("zweimal laufen aendert nichts — sonst stuenden zwei Marker uebereinander", { skip: ohneBau }, async () => {

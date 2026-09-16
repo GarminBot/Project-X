@@ -1,6 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
   "buildCommand": "npm run build",
+  "outputDirectory": "out",
+  "cleanUrls": true,
+  "trailingSlash": false,
   "redirects": [
     {
       "source": "/:pfad(abo|admin|analytics|coach|einrichten|ernaehrung|framework|kennenlernen|login|passwort-neu|plan|profil|start|tools|verbindungen|willkommen)",
