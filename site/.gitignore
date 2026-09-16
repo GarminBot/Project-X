@@ -2,3 +2,8 @@
 next-env.d.ts
 *.tsbuildinfo
 .vercel
+
+# Erzeugt beim Bauen (scripts/bau-marke.mjs) — beantwortet live, ob der Host
+# das npm-Skript ausfuehrt. Gehoert nicht ins Repo: fehlt sie im Deployment,
+# ist das die Aussage.
+public/bau.txt

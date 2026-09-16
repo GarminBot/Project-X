@@ -88,23 +88,31 @@ test("der Stripper wird auf beiden Wegen gerufen", () => {
   assert.ok(cfg.includes('a === "dev"'), "der Entwicklungsserver ist ausgenommen");
   assert.ok(cfg.includes('existsSync(path.join(__dirname, "out"))'), "und ohne Export tut der Hook still nichts");
 
-  const vercel = JSON.parse(lies("vercel.json"));
-  assert.ok(
-    /\bnode scripts\/ohne-js\.mjs\b/.test(vercel.buildCommand ?? ""),
-    "vercel.json ruft den Stripper explizit — eine Einstellung nur im Dashboard ist bei der naechsten Diagnose unsichtbar",
-  );
-  assert.ok((vercel.buildCommand ?? "").startsWith("next build"), "und zwar NACH dem Bau, sonst gibt es noch keine HTML");
-
-  // Und der dritte Weg: falls der Host `npm run build` ausfuehrt, greift
-  // weder der eine noch der andere. Am 16.09. gemessen — die Beleg-Datei
-  // kam live als Platzhalter zurueck, der Stripper lief also auf KEINEM der
-  // beiden ersten Wege. Welcher es am Ende war, steht im Beleg selbst.
+  // Das npm-Skript ist der Weg, auf dem ALLES zusammenlaeuft: Bau-Marke,
+  // Bau, Stripper. Am 16.09. gemessen, dass weder der exit-Hook noch ein
+  // eigener buildCommand beim Host gegriffen haben — also fuehren jetzt
+  // beide uebrigen Wege hierher.
   const pkg = JSON.parse(lies("package.json"));
   assert.ok(
     /\bnode scripts\/ohne-js\.mjs\b/.test(pkg.scripts.build),
-    "auch das npm-Skript ruft den Stripper — sonst haengt alles daran, welchen Befehl der Host waehlt",
+    "das npm-Skript ruft den Stripper nicht — dann haengt alles daran, welchen Befehl der Host waehlt",
   );
-  assert.equal(pkg.scripts.postbuild, undefined, "aber kein postbuild-Hook: den fuehrt der Host nachweislich nicht aus");
+  assert.ok(
+    /\bnode scripts\/bau-marke\.mjs\b/.test(pkg.scripts.build),
+    "die Bau-Marke fehlt — dann ist von aussen nicht zu sehen, ob der Host dieses Skript ueberhaupt ausfuehrt",
+  );
+  assert.ok(
+    pkg.scripts.build.indexOf("bau-marke") < pkg.scripts.build.indexOf("next build"),
+    "die Bau-Marke muss VOR dem Bau laufen, sonst kopiert Next sie nicht nach out/",
+  );
+  assert.equal(pkg.scripts.postbuild, undefined, "kein postbuild-Hook: den fuehrt der Host nachweislich nicht aus");
+
+  const vercel = JSON.parse(lies("vercel.json"));
+  assert.equal(
+    vercel.buildCommand,
+    "npm run build",
+    "vercel.json zeigt nicht auf das npm-Skript — dann laufen zwei verschiedene Befehle, je nachdem wer baut",
+  );
 });
 
 test("zweimal laufen aendert nichts — sonst stuenden zwei Marker uebereinander", { skip: ohneBau }, async () => {

@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "next build && (node scripts/ohne-js.mjs || echo \"ohne-js FEHLGESCHLAGEN\")",
+  "buildCommand": "npm run build",
   "redirects": [
     {
       "source": "/:pfad(abo|admin|analytics|coach|einrichten|ernaehrung|framework|kennenlernen|login|passwort-neu|plan|profil|start|tools|verbindungen|willkommen)",
