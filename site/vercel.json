@@ -1,6 +1,52 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "buildCommand": "next build && node scripts/ohne-js.mjs",
+  "redirects": [
+    {
+      "source": "/:pfad(abo|admin|analytics|coach|einrichten|ernaehrung|framework|kennenlernen|login|passwort-neu|plan|profil|start|tools|verbindungen|willkommen)",
+      "has": [
+        {
+          "type": "host",
+          "value": "sniixx.com"
+        }
+      ],
+      "destination": "https://app.sniixx.com/:pfad",
+      "permanent": false
+    },
+    {
+      "source": "/:pfad(abo|admin|analytics|coach|einrichten|ernaehrung|framework|kennenlernen|login|passwort-neu|plan|profil|start|tools|verbindungen|willkommen)/:rest*",
+      "has": [
+        {
+          "type": "host",
+          "value": "sniixx.com"
+        }
+      ],
+      "destination": "https://app.sniixx.com/:pfad/:rest*",
+      "permanent": false
+    },
+    {
+      "source": "/api/:rest*",
+      "has": [
+        {
+          "type": "host",
+          "value": "sniixx.com"
+        }
+      ],
+      "destination": "https://app.sniixx.com/api/:rest*",
+      "permanent": false
+    },
+    {
+      "source": "/start",
+      "has": [
+        {
+          "type": "host",
+          "value": "sniixx.com"
+        }
+      ],
+      "destination": "/",
+      "permanent": false
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",
