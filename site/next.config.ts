@@ -43,18 +43,28 @@ export default config;
   Die Phase steht an `process.argv`, nicht an NEXT_PHASE — die Variable ist
   in Next 16 beim Bauen nachweislich `undefined` (nachgemessen).
 */
-const istBau = process.argv.some((a) => a === "build");
-const g = globalThis as Record<string, unknown>;
-if (istBau && !g.__ohneJsHaengt) {
-  g.__ohneJsHaengt = true;
-  process.on("exit", (code) => {
-    if (code !== 0) return; // ein gescheiterter Bau hat nichts aufzuraeumen
-    const r = spawnSync(process.execPath, [path.join(__dirname, "scripts", "ohne-js.mjs")], { encoding: "utf8" });
-    if (r.stdout) process.stdout.write(r.stdout);
-    if (r.status !== 0) {
-      // Laut, aber ohne den fertigen Bau zu verwerfen: die Seite waere dann
-      // schwer statt kaputt, und ein Waechter in tests/ faellt ohnehin.
-      process.stderr.write("ohne-js FEHLGESCHLAGEN:\n" + (r.stderr || "") + "\n");
-    }
-  });
+try {
+  const istBau = process.argv.some((a) => a === "build");
+  const g = globalThis as Record<string, unknown>;
+  if (istBau && !g.__ohneJsHaengt) {
+    g.__ohneJsHaengt = true;
+    process.on("exit", (code) => {
+      if (code !== 0) return; // ein gescheiterter Bau hat nichts aufzuraeumen
+      try {
+        const r = spawnSync(process.execPath, [path.join(__dirname, "scripts", "ohne-js.mjs")], { encoding: "utf8" });
+        if (r.stdout) process.stdout.write(r.stdout);
+        // Laut, aber ohne den fertigen Bau zu verwerfen: die Seite waere
+        // dann schwer statt kaputt, und ein Waechter in tests/ faellt
+        // ohnehin. Eine Optimierung darf keinen Deploy verhindern.
+        if (r.status !== 0) process.stderr.write("ohne-js FEHLGESCHLAGEN:\n" + (r.stderr || "") + "\n");
+      } catch (fehler) {
+        process.stderr.write("ohne-js nicht ausfuehrbar: " + String(fehler) + "\n");
+      }
+    });
+  }
+} catch (fehler) {
+  // Auch das Anhaengen selbst darf nicht scheitern: laeuft diese Datei in
+  // einer Umgebung ohne process.argv oder ohne Ereignisse, soll der Bau
+  // trotzdem durchlaufen — nur eben mit Skripten.
+  console.error("ohne-js liess sich nicht anhaengen:", fehler);
 }
