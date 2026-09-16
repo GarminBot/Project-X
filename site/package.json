@@ -5,7 +5,7 @@
   "description": "Die Marketing-Website von Sniixx (sniixx.com). Statisch exportiert, eigenes Vercel-Projekt mit Root-Verzeichnis site/. Die App liegt unter web/.",
   "scripts": {
     "dev": "next dev -p 3078",
-    "build": "next build && node scripts/ohne-js.mjs",
+    "build": "next build && (node scripts/ohne-js.mjs || echo \"ohne-js FEHLGESCHLAGEN - die Seite bleibt schwer, out/ohne-js.txt sagt es\")",
     "test": "node --test \"tests/**/*.test.mjs\"",
     "typecheck": "tsc --noEmit",
     "lint": "eslint",

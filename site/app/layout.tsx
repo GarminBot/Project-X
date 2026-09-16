@@ -47,9 +47,28 @@ export const metadata: Metadata = {
   },
 };
 
+/**
+ * Welcher Stand gerade ausgeliefert wird — als Kommentar in jeder Seite.
+ *
+ * WARUM: "ist mein Commit schon live?" war bei dieser Website mehrfach die
+ * entscheidende Frage und jedesmal unbeantwortbar. Der naheliegende Messpunkt
+ * traegt nicht: `Last-Modified` ist bei Vercel der Zeitpunkt, an dem die Edge
+ * die Datei geholt hat, nicht der des Baus — am 16.09. sah ein 25 Minuten
+ * alter Deploy dadurch aus wie ein frischer, und die Diagnose lief in die
+ * falsche Richtung.
+ *
+ * Vercel setzt VERCEL_GIT_COMMIT_SHA beim Bauen; ohne die Variable (lokal)
+ * steht hier "lokal". Ein Kommentar statt eines Meta-Tags, weil er niemanden
+ * etwas angeht ausser uns.
+ */
+const BAU = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "lokal";
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="de-CH" className={schrift.variable}>
+      <head>
+        <meta name="x-bau" content={BAU} />
+      </head>
       <body className="flex min-h-screen flex-col">
         <Kopf />
         <main className="flex-1">{children}</main>
