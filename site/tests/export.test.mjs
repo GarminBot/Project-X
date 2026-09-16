@@ -93,19 +93,26 @@ test("der Stripper wird auf beiden Wegen gerufen", () => {
   // eigener buildCommand beim Host gegriffen haben — also fuehren jetzt
   // beide uebrigen Wege hierher.
   const pkg = JSON.parse(lies("package.json"));
-  assert.ok(
-    /\bnode scripts\/ohne-js\.mjs\b/.test(pkg.scripts.build),
-    "das npm-Skript ruft den Stripper nicht — dann haengt alles daran, welchen Befehl der Host waehlt",
-  );
-  assert.ok(
-    /\bnode scripts\/bau-marke\.mjs\b/.test(pkg.scripts.build),
-    "die Bau-Marke fehlt — dann ist von aussen nicht zu sehen, ob der Host dieses Skript ueberhaupt ausfuehrt",
-  );
-  assert.ok(
-    pkg.scripts.build.indexOf("bau-marke") < pkg.scripts.build.indexOf("next build"),
-    "die Bau-Marke muss VOR dem Bau laufen, sonst kopiert Next sie nicht nach out/",
+  assert.equal(
+    pkg.scripts.build,
+    "node scripts/bau.mjs",
+    "der Bau laeuft nicht ueber den Wrapper — eine Shell-Kette bricht beim Host nach `next build` ab",
   );
   assert.equal(pkg.scripts.postbuild, undefined, "kein postbuild-Hook: den fuehrt der Host nachweislich nicht aus");
+
+  // KEINE SHELL-KETTE. Am 16.09. gemessen: bei Vercel lief der ERSTE Befehl
+  // einer `a && b && c`-Kette (die Bau-Marke kam live an), der DRITTE nicht
+  // (der Stripper hinterliess weder Beleg noch Fehler). Dazwischen steht
+  // `next build`. In einem Node-Prozess gibt es diese Bruchstelle nicht.
+  const bau = lies("scripts/bau.mjs");
+  for (const s of ["bau-marke.mjs", "ohne-js.mjs"]) {
+    assert.ok(bau.includes(s), `der Wrapper ruft ${s} nicht`);
+  }
+  assert.ok(bau.indexOf("bau-marke.mjs") < bau.indexOf('"build"'), "die Marke muss VOR dem Bau laufen, sonst landet sie nicht in out/");
+  assert.ok(bau.indexOf('"build"') < bau.indexOf("ohne-js.mjs"), "der Stripper muss NACH dem Bau laufen, sonst gibt es keine HTML");
+  // Ein gescheiterter Bau bleibt gescheitert; ein gescheiterter Stripper
+  // nicht — die Seite waere dann schwer statt kaputt.
+  assert.match(bau, /process\.exit\(next\.status/, "ein gescheiterter next build bricht den Bau nicht ab");
 
   const vercel = JSON.parse(lies("vercel.json"));
   assert.equal(
