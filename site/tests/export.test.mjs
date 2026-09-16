@@ -15,6 +15,7 @@
 //    sagen — sonst sind es fuer ein Suchprogramm zwei Kandidaten derselben
 //    Seite, und es entscheidet selbst, welcher zaehlt. Beide lesen deshalb
 //    `kanonisch()` aus lib/app.ts.
+//
 // WAS DIESE DATEI NICHT PRUEFT: ob der Host den Stripper auch wirklich
 // aufruft. Das haengt an einer Einstellung im Vercel-Projekt (Build Command
 // auf `next build && node scripts/ohne-js.mjs`), an die kein Test
@@ -48,7 +49,7 @@ test("keine Komponente braucht den Browser — sonst nimmt ohne-js.mjs ihr die H
     client,
     [],
     `Diese Dateien brauchen den Browser: ${client.join(", ")}. Entweder serverseitig loesen, ` +
-      `oder scripts/ohne-js.mjs aus dem Bau nehmen (package.json, postbuild) — sonst ist der Aufklapper tot.`,
+      `oder scripts/ohne-js.mjs aus next.config.ts nehmen — sonst ist der Aufklapper tot.`,
   );
 });
 
