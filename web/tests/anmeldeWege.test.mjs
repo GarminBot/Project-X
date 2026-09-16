@@ -75,13 +75,23 @@ test("das Einladungsfeld ist keine Aufgabe ohne Loesung", () => {
 });
 
 // ── 3) Ein OAuth-Fehler an der Wurzel geht nicht in der Startseite unter ────
-test("Proxy leitet die Wurzel mit ?error= auf die Anmeldung, sonst auf /start", () => {
+test("Proxy leitet die Wurzel mit ?error= auf die Anmeldung mit MELDUNG, sonst ohne", () => {
   const p = lies("../proxy.ts");
   const block = p.slice(p.indexOf('if (pathname === "/")'));
   assert.match(block, /searchParams\.get\("error"\)/, "der Fehlerparameter wird nicht gelesen");
   assert.match(block, /searchParams\.get\("error_code"\)/, "error_code wird nicht gelesen");
   assert.match(block, /\/login\?fehler=google/, "es fuehrt kein Weg zur Anmeldung mit Meldung");
-  assert.match(block, /new URL\("\/start", request\.url\)/, "die normale Wurzel zeigt nicht mehr die Startseite");
+  // NACH DEM WECHSEL fuehrt auch der Normalfall auf die Anmeldung: die App
+  // liegt auf app.sniixx.com, die Startseite auf sniixx.com. Der Kern dieses
+  // Waechters bleibt aber unveraendert — ein gescheiterter OAuth-Rueckweg
+  // muss eine MELDUNG bekommen und darf nicht als stille Weiterleitung
+  // enden. Genau das war am 09.09.2026 stundenlang unsichtbar.
+  assert.match(block, /new URL\("\/login", request\.url\)/, "die normale Wurzel fuehrt nicht auf die Anmeldung");
+  const ohneMeldung = block.slice(block.lastIndexOf("return"));
+  assert.ok(
+    !ohneMeldung.includes("fehler=google"),
+    "der Normalfall traegt die Fehlermeldung — dann saehe jeder Besucher sie",
+  );
 });
 
 // ── 4) KEIN sichtbarer Text VERLANGT einen Einladungscode ───────────────────

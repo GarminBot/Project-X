@@ -99,15 +99,20 @@ export default async function RootLayout({
         <footer className="border-t border-surface-border py-4 text-center text-xs text-muted">
           Sniixx — keine medizinische Beratung, keine Diagnose. Bei Schmerzen oder Symptomen: Arzt konsultieren.
           {" · "}
-          <a href="/impressum" className="underline decoration-dotted underline-offset-2 hover:text-ink">
+          {/* NACH DEM WECHSEL: die Rechtstexte gelten in der Fassung der
+            Hauptdomain. Die Seiten in dieser App bleiben bestehen (Apple und
+            Stripe haben sie verlinkt), aber die Fusszeile fuehrt dorthin, wo
+            sie gepflegt werden — zwei Fassungen desselben Textes unter zwei
+            Adressen sind ein vermeidbares Risiko. */}
+        <a href="https://sniixx.com/impressum" className="underline decoration-dotted underline-offset-2 hover:text-ink">
             Impressum
           </a>
           {" · "}
-          <a href="/agb" className="underline decoration-dotted underline-offset-2 hover:text-ink">
+          <a href="https://sniixx.com/agb" className="underline decoration-dotted underline-offset-2 hover:text-ink">
             AGB
           </a>
           {" · "}
-          <a href="/datenschutz" className="underline decoration-dotted underline-offset-2 hover:text-ink">
+          <a href="https://sniixx.com/datenschutz" className="underline decoration-dotted underline-offset-2 hover:text-ink">
             Datenschutz
           </a>
         </footer>

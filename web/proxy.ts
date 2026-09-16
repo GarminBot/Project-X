@@ -139,7 +139,15 @@ export default async function proxy(request: NextRequest) {
       console.error("OAuth-Rueckweg auf der Wurzel gescheitert:", request.nextUrl.search);
       return NextResponse.redirect(new URL("/login?fehler=google", request.url));
     }
-    return NextResponse.redirect(new URL("/start", request.url));
+    // NACH DEM WECHSEL: die Wurzel der App ist app.sniixx.com, und dort gibt
+    // es keine Marketing-Startseite mehr — die liegt auf sniixx.com. Wer hier
+    // ohne Sitzung landet, will sich anmelden.
+    //
+    // Die TWINT-Zusage ("wer sniixx.com ohne Konto aufruft, sieht eine
+    // Website") erfuellt ab dem Wechsel die Website selbst, nicht mehr diese
+    // Weiterleitung. /start bleibt als Seite bestehen und ist ueber
+    // app.sniixx.com/start erreichbar.
+    return NextResponse.redirect(new URL("/login", request.url));
   }
 
   const loginUrl = new URL("/login", request.url);

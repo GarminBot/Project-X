@@ -23,41 +23,32 @@ import { istOeffentlich } from "../lib/oeffentlichePfade.ts";
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
-test("die Wurzel zeigt Ausgeloggten die Startseite, nicht die Anmeldemaske", () => {
+test("die Website traegt die TWINT-Zusage, die App fuehrt auf die Anmeldung", () => {
   const proxy = lies("../proxy.ts");
 
   // ── GEPRUEFT WIRD DIE ZUSAGE, NICHT DIE FORMULIERUNG ────────────────────
-  // Dieser Waechter hing an einer woertlichen Zeile und fiel um, als der
-  // Wurzel-Zweig am 09.09.2026 einen Sonderfall bekam: ein gescheiterter
-  // OAuth-Rueckweg landet mit ?error= auf der Wurzel und gehoert auf die
-  // Anmeldung, nicht auf die Startseite. Die Zusage war nie verletzt.
+  // NACH DEM WECHSEL gilt die Zusage fuer die WEBSITE, nicht fuer die App.
+  // sniixx.com traegt ab dann das eigene Projekt unter site/; die App liegt
+  // auf app.sniixx.com, und ihre Wurzel fuehrt dort richtigerweise auf die
+  // Anmeldung. Diesen Teil kann dieser Waechter nicht mehr pruefen — er
+  // saehe nur noch die App.
   //
-  // Was TWINT braucht: wer sniixx.com ohne Konto aufruft, sieht eine
-  // Website. Also muss der Wurzel-Zweig als REGELFALL auf /start fuehren,
-  // und der allgemeine /login-Rueckfall darf die Wurzel nie erreichen.
-  const wurzelStart = proxy.indexOf('pathname === "/"');
-  const rueckfallStart = proxy.indexOf('const loginUrl');
-  assert.ok(wurzelStart > 0, 'kein eigener Zweig fuer die Wurzel — dann faellt sie auf /login');
-  assert.ok(rueckfallStart > wurzelStart, 'der /login-Rueckfall steht vor dem Wurzel-Zweig und ueberholt ihn');
+  // Was er pruefen KANN, weil beide Projekte im selben Repo liegen: dass die
+  // Startseite der Website die Preise in CHF nennt. Das ist die zweite
+  // Bedingung aus dem TWINT-Onboarding, und sie ist die, die beim Umbau
+  // verlorengehen koennte.
+  const preise = readFileSync(new URL("../../site/content/preise.md", import.meta.url), "utf8");
+  assert.match(preise, /CHF/, "die Preisseite der Website nennt keine Preise in CHF");
 
-  const wurzelBlock = proxy.slice(wurzelStart, rueckfallStart);
+  // Und die Wurzel der App fuehrt jetzt auf die Anmeldung — auf
+  // app.sniixx.com ist das richtig, dort gibt es keine Startseite mehr.
   assert.ok(
-    wurzelBlock.includes('new URL("/start"'),
-    'der Wurzel-Zweig leitet nicht auf /start — sniixx.com zeigt dann das Login',
+    proxy.includes('new URL("/login", request.url)'),
+    "die Wurzel der App fuehrt nicht auf die Anmeldung",
   );
-
-  // /start muss der LETZTE Weg im Zweig sein: jeder Sonderfall davor, sonst
-  // greift der Regelfall zuerst und die Sonderfaelle nie.
-  const letzterWeg = wurzelBlock.slice(wurzelBlock.lastIndexOf('return'));
   assert.ok(
-    letzterWeg.includes('new URL("/start"'),
-    'der Wurzel-Zweig endet nicht auf /start — ein Sonderfall dahinter waere unerreichbar',
-  );
-
-  // Und nur die Wurzel: wer /plan aufruft, gehoert weiter auf die Anmeldung.
-  assert.ok(
-    proxy.slice(rueckfallStart).includes("NextResponse.redirect(loginUrl)"),
-    'der /login-Rueckfall fehlt',
+    !proxy.includes('new URL("/start", request.url)'),
+    "die Wurzel zeigt noch auf /start — nach dem Wechsel liegt die Startseite auf sniixx.com",
   );
 });
 
