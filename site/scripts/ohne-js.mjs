@@ -172,7 +172,37 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     console.log(ohneJs());
   } catch (fehler) {
-    console.error(String(fehler instanceof Error ? fehler.message : fehler));
+    const text = String(fehler instanceof Error ? (fehler.stack ?? fehler.message) : fehler);
+    console.error(text);
+
+    // DEN GRUND DORTHIN SCHREIBEN, WO ER ABRUFBAR IST.
+    //
+    // Am 16.09. gemessen: /bau.txt kam mit frischem Zeitstempel zurueck, der
+    // Host fuehrt `npm run build` also aus — und /ohne-js.txt blieb trotzdem
+    // der Platzhalter. Beide entstehen im SELBEN Skript. Damit stand fest,
+    // dass dieses hier laeuft und wirft; warum, stand nur im Build-Log des
+    // Hosts, an das diese Arbeit nicht herankommt.
+    //
+    // Ein Fehlschlag ist ab jetzt selbst die Diagnose: er landet in
+    // out/ohne-js.txt und ist einen Abruf entfernt.
+    try {
+      const ziel = path.join(SITE, "out", "ohne-js.txt");
+      if (existsSync(path.dirname(ziel))) {
+        writeFileSync(
+          ziel,
+          [
+            `ohne-js ist GESCHEITERT: ${new Date().toISOString().slice(0, 16).replace("T", " ")} UTC`,
+            `Commit: ${process.env.VERCEL_GIT_COMMIT_SHA ?? "lokal"}`,
+            "",
+            text,
+            "",
+            "Die Seiten sind deshalb ungestrippt — schwer, aber vollstaendig.",
+          ].join("\n") + "\n",
+        );
+      }
+    } catch {
+      // Wenn nicht einmal das geht, bleibt das Build-Log.
+    }
     process.exit(1);
   }
 }
