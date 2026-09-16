@@ -14,6 +14,7 @@ import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, buildAthleteContext, coachSystemBlocks, HEALTH_CONTEXT_DAYS, merkeTokens } from "./coach";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
+import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS } from "./proaktivVerlauf";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { getWeather, weatherToText } from "./weather";
 import { addCoachMessage, claimNotification, confirmNotification, getHealthMetrics, releaseNotification } from "./repo";
@@ -142,6 +143,11 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
       /* entbehrlich */
     }
 
+    // Was zuletzt besprochen wurde. Ohne das meldete der Alarm einen
+    // auffaelligen Wert als raetselhaft, obwohl der Athlet die Ursache
+    // Minuten vorher selbst genannt hatte (lib/proaktivVerlauf.ts).
+    const verlaufBlock = renderProaktivVerlauf(jungerVerlauf(s.verlauf), profile.timezone);
+
     // Seit dem 30.08. mit der EINEN Werkzeug-Runde (lib/proaktivRunde.ts):
     // ausgerechnet der Kanal, der wegen auffaelliger Erholungswerte feuert,
     // konnte bisher nur schreiben — die Massnahme aus der Ueberlastungs-
@@ -193,11 +199,13 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
               mahlzeitenFenster: s.mahlzeitenFenster,
               compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg,
             })}\n</athlete_context>\n\n` +
+            (verlaufBlock ? `${verlaufBlock}\n\n` : "") +
             `Beim automatischen Abgleich seiner Messwerte ist Folgendes aufgefallen:\n${alarme
               .map((a) => `- ${a.titel}: ${a.detail}`)
               .join("\n")}\n\n` +
             "Melde dich kurz von dir aus. Zwei bis vier Sätze: was auffällt, was das für das heute geplante Training bedeutet (Plan-Block im Kontext), und was er jetzt konkret tun soll. " +
             "Keine Diagnose und keine Panik — ein erhöhter Ruhepuls kann von Krankheit, Alkohol, Hitze, Stress oder schlechtem Schlaf kommen. Frag, wie er sich fühlt. " +
+            `${PROAKTIV_VERLAUF_HINWEIS} ` +
             `${PROAKTIV_WERKZEUG_HINWEIS} ` +
             "Zahlen als Ziffern (45 bpm), korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß. " +
             "Kommen mehrere Anzeichen zusammen oder hält es an, empfiehl ärztliche Abklärung.",

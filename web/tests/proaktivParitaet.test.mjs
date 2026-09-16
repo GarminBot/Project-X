@@ -26,6 +26,12 @@ const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 // nur das Werkzeug. Der Coach MUSSTE schedule_message rufen, um nachzusehen —
 // und genau dieser Nachsehen-Aufruf hat an dem Tag die Morgennachricht
 // gekostet (siehe tests/proaktivEntwurf.test.mjs).
+// NICHT hier, aber dieselbe Fehlerklasse: der juengste GESPRAECHSVERLAUF.
+// Er gehoert nicht in buildAthleteContext (im Chat ist er die echte
+// Nachrichten-Struktur), sondern als eigener Block daneben — geprueft in
+// tests/proaktivVerlauf.test.mjs. Der gemeldete Fall vom 16.09.2026 lief
+// nach demselben Muster: eine Zutat fehlte, jede Luecke fuer sich harmlos
+// begruendet.
 const ZUTATEN = ["garmin", "adherence", "weather", "kalender", "mealsToday", "geplant"];
 
 const PFADE = [

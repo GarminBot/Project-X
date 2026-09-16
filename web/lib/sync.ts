@@ -62,6 +62,7 @@ import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWho
 import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, merkeTokens } from "./coach";
 import { stilFuer, stilSuffix, satzzahlFuer } from "./coachStil";
 import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRunde";
+import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS } from "./proaktivVerlauf";
 import { mitSpur, spurAbschluss } from "./llm/kontext";
 import { FORMAT_KURZ } from "./textFormat";
 import { MX_GUARDRAILS, erkenneMuster, pulsDrift, rundenKennzahlen, werteGripAus } from "./mxMessung";
@@ -1224,6 +1225,11 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   const engineCfg = engineState.settings;
   const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday, geplant: engineState.geplant, mahlzeitenFenster, kalender });
 
+  // Was zuletzt besprochen wurde — gehoert NICHT in den gecachten
+  // Kontextblock darueber: der Verlauf aendert sich, und dieser Pfad laeuft
+  // in einer Schleife, in der der Breakpoint tatsaechlich trifft.
+  const verlaufBlock = renderProaktivVerlauf(jungerVerlauf(engineState.verlauf), profile.timezone);
+
   // Zustand für die Decision Engine. Rein gerechnet, kein Modellaufruf —
   // einmal für alle Gruppen dieses Durchlaufs.
   let mitModell = 0;
@@ -1392,6 +1398,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
             {
               type: "text",
               text:
+                (verlaufBlock ? `${verlaufBlock}\n\n` : "") +
                 `${describeCompletedWorkout(primary, group.sources, healthDays, plan)}\n\n` +
                 // Von der Decision Engine gerechnet: Vergleich zum eigenen
                 // Schnitt, Plan-Soll, Wochenstand, Form, Überlastung. Ohne das
@@ -1407,8 +1414,8 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // "Berichte mit ca. 2/3 Ernährungsinhalt und nur 1/3
                 // Trainingsfeedback sind falsch gewichtet."
                 "GEWICHTUNG: die Trainingsdaten und deine Einordnung dazu sind der Hauptteil, Ernährung und Trinken eine kurze Ergänzung von einem Satz — nie umgekehrt und nie gleich lang. " +
-                "(4) zum Schluss die Frage, wie es sich angefühlt hat. Diese Frage ist erwünscht: seine Antwort ist das einzige Überlastungssignal, das auch ohne Uhr trägt (RPE), und du hältst sie danach mit log_training 'rate' fest. AUSNAHME: steht oben schon eine Selbsteinschätzung von der Uhr, frag NICHT erneut — greif sie in einem Halbsatz auf ('7 von 10, das passt zum Bild'). " +
-                `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. ${PROAKTIV_WERKZEUG_HINWEIS} ` +
+                "(4) zum Schluss die Frage, wie es sich angefühlt hat. Diese Frage ist erwünscht: seine Antwort ist das einzige Überlastungssignal, das auch ohne Uhr trägt (RPE), und du hältst sie danach mit log_training 'rate' fest. AUSNAHME: steht oben schon eine Selbsteinschätzung von der Uhr, oder hat er unter <letzte_wortwechsel> gerade erzählt, wie es war, frag NICHT erneut — greif sie in einem Halbsatz auf ('7 von 10, das passt zum Bild'). " +
+                `Sieh dir zwingend die Überlastungs-Prüfung im Kontext an. ${PROAKTIV_VERLAUF_HINWEIS} ${PROAKTIV_WERKZEUG_HINWEIS} ` +
                 `Schreib wie ein Mensch, der sich freut oder Sorgen macht — nicht wie eine Auswertung. ${FORMAT_KURZ} Zahlen immer als Ziffern (8.4 km, 152 bpm), nie ausgeschrieben. Korrekte Gross- und Kleinschreibung, Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur ss statt ß.`,
             },
           ],

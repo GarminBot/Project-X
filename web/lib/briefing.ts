@@ -63,6 +63,7 @@ import { FORMAT_KURZ } from "./textFormat";
 import { stilFuer, stilSuffix, satzzahlFuer, type ReplyLength } from "./coachStil";
 import { ladeMahlzeitenFenster, type MahlzeitenFenster } from "./mahlzeitenFenster";
 import { vornameOderNull } from "./vorname";
+import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS, type VerlaufsZeile } from "./proaktivVerlauf";
 import { cmjAbweichung, hatMorgenCheck, morgenCheckZeile } from "./morgenCheck";
 
 // Der Morgengruss ist die einzige Nachricht, die der Athlet jeden Tag
@@ -98,7 +99,7 @@ Regeln:
 - Pflichtblick in "## Ueberlastungs-Pruefung" und "## Trainingslast", BEVOR du die heutige Einheit empfiehlst. Faellt die Form seit mehreren Tagen bei GLEICHZEITIG abweichenden HRV-/Ruhepuls-Werten, empfiehlst du eine geplante HARTE Einheit nicht stur, sondern sprichst die Ermuedung an und bietest an, sie zu kuerzen oder zu verschieben.
 - ${PROAKTIV_WERKZEUG_HINWEIS}
 - Eine lockere Grundlageneinheit — auch ein langer Longrun — nimmst du NIE allein wegen der Form zurueck (Abschnitt 16.1). Negative Form ist im Aufbau der Normalfall; entscheidend ist die Richtung ueber mehrere Tage, und die steht im Trainingslast-Block.
-- Wiederhol nicht, was du ihm gestern nach dem Training schon geschrieben hast (steht unten unter "Zuletzt von dir"). Gestriges Training erwaehnst du nur, wenn es fuer HEUTE etwas aendert.
+- ${PROAKTIV_VERLAUF_HINWEIS} Ein gestriges Training erwaehnst du nur, wenn es fuer HEUTE etwas aendert.
 - Nenne NIE eine Geraetemarke (Abschnitt 5.6). Sag "deine Uhr", "dein Schlaf-Tracking", "deine Herzfrequenzdaten" — nie den Herstellernamen, egal woher die Daten stammen.
 - Zahlen IMMER als Ziffern (8.4 h, 45 bpm) — nie ausgeschrieben, nie Ziffer fuer Ziffer verlesen.
 - KEINE Zahlengrenze mehr fuer die Morgenzahlen. Hier stand "nenn hoechstens zwei Zahlen", und das machte R-50 unmoeglich: die Regel verlangt vier bis sechs Rohwerte (Schlafdauer, Score, Ruhepuls, HRV, je mit Abweichung). Die Zwei-Zahlen-Regel gilt weiterhin im CHAT (lib/coach.ts) — dort beantwortet der Coach eine Frage, hier legt er seine Datenbasis offen. Fuer alles AUSSERHALB der Morgenzahlen (Trainingslast, Plan, Ernaehrung) bleibt sie auch hier sinnvoll: ordne ein, statt aufzuzaehlen.
@@ -282,7 +283,8 @@ export async function sendMorningBriefing(
     mahlzeitenFenster: MahlzeitenFenster["fenster"];
     weather: string;
     kalender: Awaited<ReturnType<typeof ladeKalenderFuerKontext>>;
-    lastCoachLines: string;
+    /** undefined = nicht nachgesehen (dann rendert der Block nichts). */
+    verlauf: VerlaufsZeile[] | undefined;
   };
   try {
     // Liegt der Tresor-Zustand schon vor (der proaktive Lauf laedt ihn EINMAL
@@ -335,16 +337,18 @@ export async function sendMorningBriefing(
       console.warn(`Morgen-Briefing ${userId}: Kalender nicht abrufbar:`, err);
     }
 
-    // Was der Coach dem Athleten zuletzt von sich aus geschrieben hat. Ohne das
-    // wiederholte die Morgennachricht regelmaessig die Rueckmeldung vom Vorabend
-    // ("starker Longrun gestern!") — der sicherste Weg, sich wie ein Automat
-    // anzuhoeren statt wie jemand, der sich erinnert.
-    const recent = await getCoachMessages(userId, 2, 12);
-    const lastCoachLines = recent
-      .filter((m) => m.role === "assistant" && m.content.trim())
-      .slice(-3)
-      .map((m) => `- ${m.content.trim().slice(0, 300)}`)
-      .join("\n");
+    // Der juengste Gespraechsverlauf — BEIDE Rollen.
+    //
+    // Hier stand bis zum 16.09.2026 ein Filter auf die eigene Rolle: der
+    // Morgengruss sah ausschliesslich seine EIGENEN letzten drei Nachrichten
+    // (als Schutz gegen Wiederholung) und nie, was der Athlet geschrieben
+    // hatte. Belegt an dem Tag: 13 Minuten nach einem Gespraech ueber sein
+    // Match und seine schweren Beine begruesste er ihn wie beim ersten
+    // Kontakt, nannte den erhoehten Ruhepuls raetselhaft und fragte erneut
+    // nach dem Befinden. Begruendung und Fenster: lib/proaktivVerlauf.ts.
+    const verlauf = jungerVerlauf(
+      vorhandenerState?.verlauf ?? (await getCoachMessages(userId, 1, 40)),
+    );
 
     daten = {
       activities,
@@ -371,7 +375,7 @@ export async function sendMorningBriefing(
       mahlzeitenFenster,
       weather,
       kalender,
-      lastCoachLines,
+      verlauf,
     };
   } catch (err) {
     await releaseMorningBriefing(userId);
@@ -381,7 +385,7 @@ export async function sendMorningBriefing(
     };
   }
 
-  const { activities, healthDays, zyklusTage, zyklusMarker, races, memory, garmin, adherence, mealsToday, geplant, mahlzeitenFenster, weather, kalender, lastCoachLines } = daten;
+  const { activities, healthDays, zyklusTage, zyklusMarker, races, memory, garmin, adherence, mealsToday, geplant, mahlzeitenFenster, weather, kalender, verlauf } = daten;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } =
     daten.erweiterterPlan;
 
@@ -528,6 +532,9 @@ export async function sendMorningBriefing(
   try {
     const zone = zeitzoneOderZurich(profile.timezone);
     const zeit = currentTimeIn(zone);
+    // Der Verlauf in SEINER Ortszeit beschriftet: ob eine Nachricht vor 13
+    // Minuten oder gestern Abend kam, aendert alles.
+    const verlaufBlock = renderProaktivVerlauf(verlauf, zone);
     // BEWUSST OHNE eigenen cache_control-Breakpoint auf dem Athletenkontext:
     // dieser Pfad macht pro Lauf GENAU EINEN Aufruf, und der nächste kommt
     // frühestens am nächsten Morgen — also lange nach Ablauf jeder Cache-Frist
@@ -545,7 +552,7 @@ export async function sendMorningBriefing(
       // nichts mehr herleiten — es formuliert nur noch. Genau das ist
       // die neue Rollenverteilung: Regeln entscheiden, KI erklärt.
       (befunde ? `<bereits_geprueft>\n${befunde}\n</bereits_geprueft>\n\n` : "") +
-      (lastCoachLines ? `<zuletzt_von_dir>\n${lastCoachLines}\n</zuletzt_von_dir>\n\n` : "") +
+      (verlaufBlock ? `${verlaufBlock}\n\n` : "") +
       // VOR der Anweisung, nicht danach: der Vorbehalt soll die Zahl schon
       // beim Formulieren entwerten, nicht als Nachsatz angehaengt werden.
       (schlafVorbehalt ? `<achtung_schlafwert>\n${schlafVorbehalt}\n</achtung_schlafwert>\n\n` : "") +

@@ -22,6 +22,7 @@ import { entscheideErnaehrung } from "./engines/decision";
 import { ladeEngineSettings } from "./engines/settings";
 import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, HEALTH_CONTEXT_DAYS, merkeTokenSpur } from "./coach";
 import { strukturierterAufruf } from "./llm/strukturiert";
+import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS } from "./proaktivVerlauf";
 import { leseVerbrauch } from "./pricing";
 import { nutritionSections } from "./frameworkDoc";
 import { refreshDailyNutritionTarget } from "./nutritionStore";
@@ -241,6 +242,14 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   } catch {
     /* entbehrlich */
   }
+  // Was zuletzt besprochen wurde. Relevant genau hier: sagt er "ich esse
+  // gleich noch gross" oder "mir ist heute schlecht", ist das keine Luecke,
+  // sondern die Erklaerung. Ohne Zustand (Einzelaufruf) faellt der Block weg.
+  const verlaufBlock = renderProaktivVerlauf(
+    state ? jungerVerlauf(state.verlauf) : undefined,
+    profile.timezone,
+  );
+
   const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, geplant, mahlzeitenFenster });
   const response = await strukturierterAufruf({
     userId,
@@ -293,6 +302,9 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
             // Athleten desselben Laufs gelesen.
             text: `<athlete_context>\n${contextBlock}\n</athlete_context>`,
           },
+          // Bedingt: ein LEERER Textblock wird von der API abgelehnt — die
+          // Fehlerklasse, die in Session 7 tagelang jeden Chat gebrochen hat.
+          ...(verlaufBlock ? [{ art: "text" as const, text: verlaufBlock }] : []),
           {
             art: "text",
             text:
@@ -308,7 +320,8 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
                 ? `Bedarf für HEUTE (aus dem Training dieses Tages abgeleitet): ${dayTarget.calories} kcal, ${dayTarget.carbs} g Kohlenhydrate, ${dayTarget.protein} g Protein, ${dayTarget.fat} g Fett.\n` +
                   `Grundlage: ${dayTarget.trainingSummary.replace(/\n/g, " ")}\n`
                 : "") +
-              "Reicht das für das heutige Training? Falls nicht, formuliere eine kurze Nachricht direkt an den Athleten.",
+              "Reicht das für das heutige Training? Falls nicht, formuliere eine kurze Nachricht direkt an den Athleten. " +
+              `${PROAKTIV_VERLAUF_HINWEIS} Hat er dort gerade angekündigt, gleich noch zu essen, oder einen Grund für wenig Appetit genannt, ist das keine Lücke — dann sufficient=true.`,
           },
     ],
   });
