@@ -16,18 +16,26 @@
 //    Seite, und es entscheidet selbst, welcher zaehlt. Beide lesen deshalb
 //    `kanonisch()` aus lib/app.ts.
 //
-// WAS DIESE DATEI NICHT PRUEFT: ob der Host den Stripper auch wirklich
-// aufruft. Das haengt an einer Einstellung im Vercel-Projekt (Build Command
-// auf `next build && node scripts/ohne-js.mjs`), an die kein Test
-// herankommt — gemessen wird sie am Marker in der ausgelieferten Seite.
+// WAS DIESE DATEI NICHT PRUEFT: ob der Host den Bau wirklich so ausfuehrt,
+// wie vercel.json es vorgibt. Der Build Command steht seit dem 16.09. im
+// Repo statt nur im Dashboard, womit er wenigstens sichtbar und versioniert
+// ist — ob er greift, sagt allein die ausgelieferte Seite. Dafuer gibt es
+// zwei Messpunkte, die sich gegenseitig ergaenzen: der Marker im <head> und
+// die Datei /ohne-js.txt. Steht der Zeitstempel in der Datei, aber kein
+// Marker in der Seite, dann lief der Stripper und der Host serviert das HTML
+// von woanders. Steht in der Datei noch der Platzhalter, lief er nicht.
+// Vorher war beides von aussen dasselbe Bild.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SITE = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const OUT = path.join(SITE, "out");
+const NEXT_APP = path.join(SITE, ".next", "server", "app");
+const gebaut = existsSync(OUT) && existsSync(path.join(OUT, "sitemap.xml"));
+const ohneBau = gebaut ? false : "out/ fehlt — erst `npm run build`";
 
 function quellen(wurzel, treffer = []) {
   if (!existsSync(wurzel)) return treffer;
@@ -53,20 +61,69 @@ test("keine Komponente braucht den Browser — sonst nimmt ohne-js.mjs ihr die H
   );
 });
 
-test("ohne-js haengt an der Next-Konfiguration, nicht an einem npm-Skript", () => {
-  // An vier Deploys gemessen: der Host fuehrt weder das build-Skript noch
-  // einen postbuild-Hook noch ein buildCommand aus vercel.json aus — die
-  // ausgelieferte Seite trug den Marker nie. Die Konfiguration laedt
-  // dagegen jeder, der baut.
+test("der Stripper wird auf beiden Wegen gerufen", () => {
+  // ZWEI Wege, und das ist Absicht. Der exit-Hook in next.config.ts wirkt
+  // bei jedem `next build`, egal wer ihn startet — auch lokal. Der
+  // buildCommand in vercel.json ruft das Skript als eigenen Prozess danach;
+  // er ist der einzige der beiden, der im Repo sichtbar ist und nicht davon
+  // abhaengt, wie der Host Next startet.
+  //
+  // Frueher stand hier die Zusage "genau EINMAL", weil ein zweiter Lauf zwei
+  // Marker uebereinander geschrieben haette. Das ist seit der Idempotenz
+  // (siehe naechster Test) kein Grund mehr — und die Zusage war der Sache
+  // nach ohnehin falsch: was zaehlt, ist dass der Export am Ende sauber ist,
+  // nicht auf welchem Weg.
   const cfg = lies("next.config.ts");
   assert.ok(cfg.includes('"scripts", "ohne-js.mjs"'), "next.config.ts ruft den Stripper");
   assert.ok(cfg.includes('process.on("exit"'), "und zwar am Ende des Baus, wenn die HTML da ist");
   assert.ok(cfg.includes('process.argv.some((a) => a === "build")'), "nur beim Bauen, nicht im Entwicklungsserver");
-  // Und genau EINMAL: liefe er zusaetzlich ueber npm, saesse der Marker
-  // zweimal im <head>.
-  const pkg = JSON.parse(lies("package.json"));
-  assert.equal(pkg.scripts.build, "next build");
-  assert.equal(pkg.scripts.postbuild, undefined, "kein zweiter Weg");
+
+  const vercel = JSON.parse(lies("vercel.json"));
+  assert.ok(
+    /\bnode scripts\/ohne-js\.mjs\b/.test(vercel.buildCommand ?? ""),
+    "vercel.json ruft den Stripper explizit — eine Einstellung nur im Dashboard ist bei der naechsten Diagnose unsichtbar",
+  );
+  assert.ok((vercel.buildCommand ?? "").startsWith("next build"), "und zwar NACH dem Bau, sonst gibt es noch keine HTML");
+});
+
+test("zweimal laufen aendert nichts — sonst stuenden zwei Marker uebereinander", { skip: ohneBau }, async () => {
+  // AUSGEFUEHRT, nicht im Quelltext gelesen: seit der Stripper von zwei
+  // Wegen gerufen wird, ist Idempotenz keine Eigenschaft mehr, die man
+  // behaupten darf. Ein zweiter Lauf darf weder einen zweiten Marker
+  // schreiben noch sonst etwas aendern.
+  const { ohneJs } = await import("../scripts/ohne-js.mjs");
+  const seite = path.join(OUT, "preise.html");
+  const vorher = readFileSync(seite, "utf8");
+
+  // Der Lauf arbeitet auf dem ECHTEN Export — anders ist Idempotenz nicht zu
+  // messen. Deshalb wird der Zustand danach in jedem Fall zurueckgeschrieben:
+  // faellt dieser Test, darf er nicht den Export beschaedigen und damit jeden
+  // weiteren Lauf vergiften. (Genau das ist beim Bauen einmal passiert.)
+  let nachher;
+  try {
+    ohneJs();
+    nachher = readFileSync(seite, "utf8");
+  } finally {
+    writeFileSync(seite, vorher);
+  }
+
+  assert.equal(nachher, vorher, "der zweite Lauf hat die Seite veraendert");
+  assert.equal((nachher.match(/<!-- ohne-js /g) ?? []).length, 1, "der Marker steht nicht genau einmal da");
+});
+
+test("der Beleg liegt als abrufbare Datei im Export", { skip: ohneBau }, () => {
+  // public/ohne-js.txt ist der Platzhalter, out/ohne-js.txt der Beleg. Der
+  // Umweg ueber public/ ist noetig, damit der Pfad im Manifest steht: ein
+  // Host, der nur ausliefert was er kennt, wuerde eine erst nachtraeglich
+  // erzeugte Datei sonst mit 404 beantworten — und dann waere die Diagnose
+  // selbst die Unbekannte.
+  const platzhalter = lies("public/ohne-js.txt");
+  assert.ok(platzhalter.includes("NICHT gelaufen"), "der Platzhalter sagt, was sein Dasein bedeutet");
+
+  const beleg = readFileSync(path.join(OUT, "ohne-js.txt"), "utf8");
+  assert.ok(beleg.startsWith("ohne-js ist gelaufen:"), "der Platzhalter wurde nicht ueberschrieben");
+  assert.match(beleg, /Commit: {2,}\S/, "der Beleg nennt den gebauten Commit");
+  assert.ok(!/[^\x00-\x7F]/.test(beleg), "der Beleg bleibt ASCII — er wird per curl gelesen, teils ohne Zeichensatz");
 });
 
 test("der Stripper bearbeitet beide Verzeichnisse, in die Next schreibt", () => {
@@ -105,10 +162,6 @@ test("keine kanonische Adresse endet auf einem Schraegstrich", () => {
 
 // --- Der Beweis am gebauten Export. Ohne out/ gibt es nichts zu messen; die
 // --- Zusagen darueber gelten trotzdem, sie sind oben am Quelltext gehalten.
-const NEXT_APP = path.join(SITE, ".next", "server", "app");
-const gebaut = existsSync(OUT) && existsSync(path.join(OUT, "sitemap.xml"));
-const ohneBau = gebaut ? false : "out/ fehlt — erst `npm run build`";
-
 test("der Export laedt kein Skript — auch nicht auf Vorrat, in keinem der beiden Verzeichnisse", { skip: ohneBau }, () => {
   // Beides zaehlt: ein <script>-Tag fuehrt es aus, ein <link as="script">
   // holt es nur — kostet aber dieselbe Bandbreite fuer etwas, das niemand

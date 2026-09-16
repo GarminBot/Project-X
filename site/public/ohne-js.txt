@@ -1,0 +1,13 @@
+ohne-js ist bei diesem Bau NICHT gelaufen.
+
+Diese Datei liegt als Platzhalter in public/ und wird beim Bauen nach out/
+kopiert. scripts/ohne-js.mjs ueberschreibt sie als letzten Schritt mit einem
+Zeitstempel und dem gebauten Commit.
+
+Steht dieser Text noch hier, ist der Stripper beim Host nicht gelaufen — dann
+liegt es am Build Command, nicht daran, dass Vercel ein anderes Verzeichnis
+ausliefert. Steht stattdessen ein Zeitstempel hier, waehrend die Seiten ihren
+Marker im <head> nicht tragen, ist es umgekehrt.
+
+Ohne diese Unterscheidung war beides von aussen gleich, und das hat sechs
+Deploys gekostet.

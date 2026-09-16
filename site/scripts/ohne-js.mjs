@@ -17,12 +17,16 @@
 // Deshalb wirft es dann, statt zu arbeiten. Ein Waechter in tests/ haelt
 // dieselbe Bedingung fest, damit es nicht erst beim Bauen auffaellt.
 //
-// WER RUFT: next.config.ts, am Ende des Produktionsbaus. Der Weg ueber npm
-// reicht NICHT — an vier Deploys gemessen fuehrt Vercel weder das
-// build-Skript noch einen postbuild-Hook noch ein buildCommand aus
-// vercel.json aus; die ausgelieferte Seite trug den Marker nie und blieb bei
-// 172 KB. An der Next-Konfiguration haengt es dagegen unabhaengig davon, wer
-// den Bau anstoesst. `npm run ohne-js` ruft dasselbe von Hand.
+// WER RUFT: zwei Wege, absichtlich beide. `buildCommand` in vercel.json ruft
+// dieses Skript als eigenen Prozess nach `next build` — sichtbar im Repo und
+// unabhaengig davon, wie der Host Next startet. Zusaetzlich haengt es am
+// exit-Hook in next.config.ts, damit auch ein blosses `npx next build` den
+// Export sauber hinterlaesst. Das Skript ist idempotent: laufen beide, steht
+// der Marker trotzdem nur einmal da.
+//
+// Der Weg ueber einen npm-postbuild-Hook reichte NICHT — an mehreren Deploys
+// gemessen fuehrt der Host ihn nicht aus. `npm run ohne-js` ruft dasselbe von
+// Hand.
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -85,14 +89,23 @@ export function ohneJs() {
       // ausgefuehrt — der Browser HOLT es aber trotzdem, und Lighthouse hat
       // genau daran noch 17 KB gemessen, nachdem die Tags schon weg waren.
       // Ein Vorladen fuer etwas, das nie gebraucht wird, ist reine Last.
-      .replace(/<link [^>]*as="script"[^>]*>/g, "")
-      // Ein Marker mit Zeitstempel, damit von aussen MESSBAR ist, ob dieses
-      // Skript gelaufen ist. Ohne ihn war "live stehen die Skripte noch da"
-      // nicht von "der Host serviert ein anderes Verzeichnis" zu
-      // unterscheiden — das hat zwei Deploys gekostet.
-      .replace("<head>", `<head><!-- ohne-js ${marke} -->`);
-    nachher += neu.length;
-    writeFileSync(p, neu);
+      .replace(/<link [^>]*as="script"[^>]*>/g, "");
+
+    // Ein Marker mit Zeitstempel, damit von aussen MESSBAR ist, ob dieses
+    // Skript gelaufen ist. Ohne ihn war "live stehen die Skripte noch da"
+    // nicht von "der Host serviert ein anderes Verzeichnis" zu unterscheiden
+    // — das hat zwei Deploys gekostet.
+    //
+    // Nur, wenn noch keiner da ist: seit der Build Command das Skript
+    // explizit aufruft, kann es zweimal laufen (der exit-Hook in
+    // next.config.ts haengt weiterhin daran). Zwei Marker uebereinander
+    // waeren harmlos, aber eine Diagnose, die sich selbst verdoppelt, liest
+    // sich beim naechsten Mal wie ein Fehler.
+    const mitMarke = neu.includes("<!-- ohne-js ")
+      ? neu
+      : neu.replace("<head>", `<head><!-- ohne-js ${marke} -->`);
+    nachher += mitMarke.length;
+    writeFileSync(p, mitMarke);
   }
 
   // 3. Nachsehen, ob wirklich nichts mehr uebrig ist — Tag UND Vorladen.
@@ -107,7 +120,41 @@ export function ohneJs() {
   }
 
   const kb = (n) => (n / 1024).toFixed(0) + " KB";
-  return `ohne-js: ${seiten.length} Seiten in ${wurzeln.length} Verzeichnis(sen), HTML ${kb(vorher)} -> ${kb(nachher)}, kein Skript mehr im Export.`;
+  const bericht = `ohne-js: ${seiten.length} Seiten in ${wurzeln.length} Verzeichnis(sen), HTML ${kb(vorher)} -> ${kb(nachher)}, kein Skript mehr im Export.`;
+
+  // 4. Den Beleg als abrufbare Datei hinterlegen.
+  //
+  // WARUM: der Marker im <head> beantwortet nur die halbe Frage. Fehlt er
+  // live, kann das zweierlei heissen — der Stripper lief nicht, ODER er lief
+  // und der Host serviert das HTML aus einer Quelle, die wir nicht kennen.
+  // Von aussen sah beides identisch aus, und genau diese Ununterscheidbarkeit
+  // hat sechs Deploys gekostet.
+  //
+  // public/ohne-js.txt liegt deshalb als Platzhalter im Repo und wird beim
+  // Bauen nach out/ kopiert — der Pfad ist Next also bekannt, auch wenn der
+  // Host nur ausliefert, was im Manifest steht. Hier wird er ueberschrieben.
+  // Live gelesen trennt er die beiden Faelle in einem einzigen Abruf.
+  // Nur nach out/: das ist das Verzeichnis, aus dem der Host Dateien
+  // ausliefert. Ein Beleg in .next/server/app/ waere von aussen nie abrufbar
+  // und damit keine Diagnose, sondern nur eine Datei.
+  const belegOrte = [path.join(SITE, "out", "ohne-js.txt")].filter((p) => existsSync(path.dirname(p)));
+  const beleg = [
+    `ohne-js ist gelaufen: ${marke} UTC`,
+    `Commit:       ${process.env.VERCEL_GIT_COMMIT_SHA ?? "(lokal, keine Vercel-Umgebung)"}`,
+    `Verzeichnis:  ${wurzeln.map((w) => path.relative(SITE, w)).join(", ")}`,
+    `Seiten:       ${seiten.length}`,
+    `HTML:         ${kb(vorher)} -> ${kb(nachher)}`,
+    "",
+    // Bewusst ohne Sonderzeichen: diese Datei wird per curl gelesen, teils
+    // ohne Zeichensatz-Angabe, und eine Diagnose soll in jedem Terminal
+    // lesbar sein.
+    "Traegt eine ausgelieferte Seite trotzdem keinen <!-- ohne-js --> im <head>,",
+    "dann serviert der Host ihr HTML aus einem Verzeichnis, das dieses Skript",
+    "nicht bearbeitet hat - und nicht etwa, weil es nicht gelaufen waere.",
+  ].join("\n");
+  for (const p of belegOrte) writeFileSync(p, beleg + "\n");
+
+  return bericht;
 }
 
 // Direkt aufgerufen (`node scripts/ohne-js.mjs`): laut scheitern.
