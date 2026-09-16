@@ -138,8 +138,18 @@ export function ohneJs() {
   // ausliefert. Ein Beleg in .next/server/app/ waere von aussen nie abrufbar
   // und damit keine Diagnose, sondern nur eine Datei.
   const belegOrte = [path.join(SITE, "out", "ohne-js.txt")].filter((p) => existsSync(path.dirname(p)));
+  // Welcher der drei Wege gegriffen hat. Beim letzten Durchgang war die
+  // Frage "lief er ueberhaupt?" — bei der naechsten ist sie "auf welchem
+  // Weg?", und ohne diese Zeile waere das wieder eine Vermutung.
+  const weg = process.env.npm_lifecycle_event
+    ? `npm-Skript "${process.env.npm_lifecycle_event}"`
+    : process.env.OHNE_JS_AUS_HOOK
+      ? "exit-Hook in next.config.ts"
+      : "direkter Aufruf (buildCommand oder von Hand)";
+
   const beleg = [
     `ohne-js ist gelaufen: ${marke} UTC`,
+    `Gerufen ueber: ${weg}`,
     `Commit:       ${process.env.VERCEL_GIT_COMMIT_SHA ?? "(lokal, keine Vercel-Umgebung)"}`,
     `Verzeichnis:  ${wurzeln.map((w) => path.relative(SITE, w)).join(", ")}`,
     `Seiten:       ${seiten.length}`,

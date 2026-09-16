@@ -84,6 +84,17 @@ test("der Stripper wird auf beiden Wegen gerufen", () => {
     "vercel.json ruft den Stripper explizit — eine Einstellung nur im Dashboard ist bei der naechsten Diagnose unsichtbar",
   );
   assert.ok((vercel.buildCommand ?? "").startsWith("next build"), "und zwar NACH dem Bau, sonst gibt es noch keine HTML");
+
+  // Und der dritte Weg: falls der Host `npm run build` ausfuehrt, greift
+  // weder der eine noch der andere. Am 16.09. gemessen — die Beleg-Datei
+  // kam live als Platzhalter zurueck, der Stripper lief also auf KEINEM der
+  // beiden ersten Wege. Welcher es am Ende war, steht im Beleg selbst.
+  const pkg = JSON.parse(lies("package.json"));
+  assert.ok(
+    /\bnode scripts\/ohne-js\.mjs\b/.test(pkg.scripts.build),
+    "auch das npm-Skript ruft den Stripper — sonst haengt alles daran, welchen Befehl der Host waehlt",
+  );
+  assert.equal(pkg.scripts.postbuild, undefined, "aber kein postbuild-Hook: den fuehrt der Host nachweislich nicht aus");
 });
 
 test("zweimal laufen aendert nichts — sonst stuenden zwei Marker uebereinander", { skip: ohneBau }, async () => {

@@ -51,7 +51,14 @@ try {
     process.on("exit", (code) => {
       if (code !== 0) return; // ein gescheiterter Bau hat nichts aufzuraeumen
       try {
-        const r = spawnSync(process.execPath, [path.join(__dirname, "scripts", "ohne-js.mjs")], { encoding: "utf8" });
+        const r = spawnSync(process.execPath, [path.join(__dirname, "scripts", "ohne-js.mjs")], {
+          encoding: "utf8",
+          // Damit der Beleg in out/ohne-js.txt sagt, WELCHER der drei Wege
+          // gegriffen hat. npm_lifecycle_event wird geleert, weil es sonst
+          // vom aufrufenden `npm run build` geerbt wuerde und jeder Weg
+          // gleich aussaehe.
+          env: { ...process.env, OHNE_JS_AUS_HOOK: "1", npm_lifecycle_event: "" },
+        });
         if (r.stdout) process.stdout.write(r.stdout);
         // Laut, aber ohne den fertigen Bau zu verwerfen: die Seite waere
         // dann schwer statt kaputt, und ein Waechter in tests/ faellt
