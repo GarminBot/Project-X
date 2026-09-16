@@ -791,7 +791,24 @@ function describeEffort(a: {
 // fragte am 02.08. dreimal nach dem Schlaf, zweimal loeste das ein Werkzeug aus.
 function schlafZeile(h: HealthMetric): string {
   const d = renderSchlafDetail((h.sleepDetail ?? null) as never);
-  return d ? `\n  Phasen: ${d}` : "";
+  if (!d) return "";
+  // Stammen Dauer und Phasen aus VERSCHIEDENEN Quellen, wird das benannt.
+  //
+  // Der Fall ist genau einer: der Athlet hat eine eigene Dauer genannt, das
+  // Geraet hat die Nacht aber gemessen. Dann gilt seine Zahl — er weiss es
+  // besser —, und die Phasen bleiben trotzdem stehen, weil sie das Einzige
+  // sind, was ueber die STRUKTUR der Nacht etwas aussagt.
+  //
+  // Ohne diesen Zusatz stuenden sie unkommentiert unter einer anderen Zahl,
+  // und ihre Minuten summierten sich sichtbar nicht auf die Dauer darueber.
+  // Genau dieser Widerspruch war der Grund, warum die Phasen frueher
+  // geloescht wurden (healthMerge) — benennen ist die bessere Antwort.
+  const gemessen = h.herkunft?.sleepDetail?.wert;
+  const zusatz =
+    typeof gemessen === "number" && h.sleepHours != null && Math.abs(gemessen - h.sleepHours) > 0.25
+      ? ` (gemessen ${gemessen} h — die Phasen gehoeren zu dieser Messung; die Dauer oben ist seine eigene Angabe)`
+      : "";
+  return `\n  Phasen: ${d}${zusatz}`;
 }
 
 /**

@@ -42,7 +42,17 @@ export type HealthFeld =
   // Prioritaetsreihenfolge hinten. Bei jedem Athleten mit Uhr fuehrt eine
   // Geraetezeile den Tag — ohne diesen Eintrag waere das Signal genau bei
   // denen tot, die ueberhaupt Daten liefern.
-  | "morgenCheck";
+  | "morgenCheck"
+  // Die Schlafphasen. Sie stehen hier, obwohl sie kein Messwert wie die
+  // uebrigen sind, weil sie aus einer ANDEREN Zeile stammen koennen als die
+  // Dauer darueber — und dann braucht die Anzeige ihre eigene Herkunft.
+  //
+  // Ohne den Eintrag waere das Feld nur zur Laufzeit da: die Herkunft ist ein
+  // Objektliteral in einem generischen push(), und TypeScript prueft dort
+  // keine ueberzaehligen Schluessel. Ein frei erfundenes "quatschFeldXY" laeuft
+  // dort ohne Fehler durch — nachgemessen. Ein Leser haette also casten
+  // muessen, und ein Tippfehler waere still geblieben.
+  | "sleepDetail";
 
 export type FeldHerkunft = {
   /** Aus welcher Quelle dieser eine Wert stammt. */
@@ -267,9 +277,31 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
     const detailRow = ersteMit(zeilen, "tagesDetail");
     const flussRow = ersteMit(zeilen, "menstrualFlow");
     const morgenRow = ersteMit(zeilen, "morgenCheck");
-    // Ein von Hand getippter Schlafwert ist per Definition endgültig und hat
-    // keine Phasenaufteilung — beides gehört dann nicht in die Zeile.
-    const schlafVomGeraet = sleepRow && sleepRow.source !== MANUAL_SOURCE ? sleepRow : undefined;
+    // Die Phasen kommen aus der MESSUNG — auch dann, wenn für die DAUER eine
+    // von Hand getippte Angabe gewonnen hat.
+    //
+    // WARUM DAS EINMAL ANDERS WAR: hier stand `sleepRow.source !== MANUAL_SOURCE`,
+    // also "sobald die Dauer von Hand kommt, gibt es keine Phasen". Das Argument
+    // dahinter ist richtig und gilt weiter — Garmins Aufteilung einer 7.5-h-Nacht
+    // unter getippten 5 Stunden wäre widersprüchlich. Nur war die Konsequenz
+    // falsch: gelöscht wurde nicht der Widerspruch, sondern die Messung.
+    //
+    // WAS DAS AN ECHTEN DATEN KOSTETE: der Coach trägt einen im Kontext
+    // gelesenen Schlafwert selbst als Selbstauskunft nach (coach.ts, Regel zu
+    // log_health_metric). Damit verdrängte an sechs Tagen in Folge eine
+    // gerundete Kopie der Messung (5.4 gegen gemessene 5.42) die komplette
+    // Nacht: Tief, REM, Leicht, Wach, SpO2, Atmung — alles null, obwohl es in
+    // derselben Tabelle stand. Von aussen sah das aus wie "Apple Health liefert
+    // keine Schlafdaten", und genau so wurde es gemeldet.
+    //
+    // Der Widerspruch ist damit nicht verschwiegen, sondern benannt: die
+    // Herkunft von sleepDetail trägt die GEMESSENE Dauer (`wert`), und wer die
+    // Phasen anzeigt, kann sie danebenstellen, sobald sie abweicht. Die Regel
+    // ist die im Projekt übliche — berichten statt wegwerfen.
+    const schlafVomGeraet =
+      sleepRow && sleepRow.source !== MANUAL_SOURCE
+        ? sleepRow
+        : zeilen.find((r) => r.source !== MANUAL_SOURCE && (r.sleepDetail != null || r.sleepStatus != null));
 
     tage.push({
       ...leit,
@@ -299,6 +331,17 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
       morgenCheck: morgenRow?.morgenCheck ?? null,
       herkunft: {
         sleepHours: herkunftVon(sleepRow, primaerquelle),
+        // Die Phasen tragen ihre eigene Herkunft, weil sie aus einer anderen
+        // Zeile stammen können als die Dauer. `wert` ist die Dauer DIESER
+        // Messung — nur damit kann eine Anzeige ehrlich sein, wenn der
+        // getippte Wert daneben liegt ("5 h laut dir, gemessen 7.5 h").
+        sleepDetail: schlafVomGeraet
+          ? {
+              quelle: schlafVomGeraet.source,
+              abweichend: schlafVomGeraet.source !== primaerquelle,
+              wert: schlafVomGeraet.sleepHours,
+            }
+          : undefined,
         sleepEndAt: herkunftVon(endRow, primaerquelle),
         restingHr: herkunftVon(rhrRow, primaerquelle, rhrRow?.restingHrMethod ?? null),
         hrv: herkunftVon(hrvRow, primaerquelle),
