@@ -16,7 +16,7 @@
 // Hydrierung, und dieses Skript wuerde sie stillschweigend kaputtmachen.
 // Deshalb bricht es dann ab, statt zu arbeiten. Ein Waechter in tests/
 // haelt dieselbe Bedingung fest, damit es nicht erst beim Bauen auffaellt.
-import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -42,7 +42,19 @@ if (clientDateien.length) {
 }
 
 // 2. Die Skripte aus jeder exportierten Seite nehmen.
-const seiten = dateien(path.join(SITE, "out"), ".html");
+//
+// ZWEI Orte, und das ist keine Vorsicht, sondern gemessen: Next schreibt
+// dieselben Seiten nach `out/` UND nach `.next/server/app/`. Der erste
+// Anlauf bearbeitete nur `out/` — live standen die Skripte danach immer
+// noch da, Zeichen fuer Zeichen die Fassung aus `.next`. Welches der beiden
+// Verzeichnisse der Host serviert, entscheidet er selbst; wir behandeln
+// deshalb beide und pruefen am Ende auch beide.
+const WURZELN = [path.join(SITE, "out"), path.join(SITE, ".next", "server", "app")].filter((d) => existsSync(d));
+if (!WURZELN.length) {
+  console.error("ohne-js: ABBRUCH — weder out/ noch .next/server/app/ da. Lief `next build` ueberhaupt?");
+  process.exit(1);
+}
+const seiten = WURZELN.flatMap((w) => dateien(w, ".html"));
 let vorher = 0;
 let nachher = 0;
 for (const p of seiten) {
@@ -77,4 +89,4 @@ if (rest.length) {
 }
 
 const kb = (n) => (n / 1024).toFixed(0) + " KB";
-console.log(`ohne-js: ${seiten.length} Seiten, HTML ${kb(vorher)} -> ${kb(nachher)}, kein Skript mehr im Export.`);
+console.log(`ohne-js: ${seiten.length} Seiten in ${WURZELN.length} Verzeichnis(sen), HTML ${kb(vorher)} -> ${kb(nachher)}, kein Skript mehr im Export.`);

@@ -51,6 +51,18 @@ test("keine Komponente braucht den Browser — sonst nimmt ohne-js.mjs ihr die H
 test("ohne-js.mjs haengt am Bau, nicht an der Hoffnung, dass jemand es aufruft", () => {
   const pkg = JSON.parse(lies("package.json"));
   assert.equal(pkg.scripts.postbuild, "node scripts/ohne-js.mjs");
+  // Und der Host ruft den Weg, an dem der Hook haengt. Ohne diese Zeile
+  // stand nach dem ersten Deploy wieder jedes Skript live: ein `next build`
+  // loest keinen npm-Hook aus, und das faellt nirgends auf.
+  assert.equal(JSON.parse(lies("vercel.json")).buildCommand, "npm run build");
+});
+
+test("der Stripper bearbeitet beide Verzeichnisse, in die Next schreibt", () => {
+  // Gemessen, nicht vermutet: die Live-Seite war Zeichen fuer Zeichen die
+  // Fassung aus .next/server/app/, waehrend out/ laengst sauber war.
+  const src = lies("scripts/ohne-js.mjs");
+  assert.ok(src.includes('path.join(SITE, "out")'), "out/ wird bearbeitet");
+  assert.ok(src.includes('path.join(SITE, ".next", "server", "app")'), ".next/server/app/ wird bearbeitet");
 });
 
 test("jede kanonische Adresse kommt aus kanonisch() — auch die der Sitemap", () => {
@@ -81,20 +93,28 @@ test("keine kanonische Adresse endet auf einem Schraegstrich", () => {
 
 // --- Der Beweis am gebauten Export. Ohne out/ gibt es nichts zu messen; die
 // --- Zusagen darueber gelten trotzdem, sie sind oben am Quelltext gehalten.
+const NEXT_APP = path.join(SITE, ".next", "server", "app");
 const gebaut = existsSync(OUT) && existsSync(path.join(OUT, "sitemap.xml"));
 const ohneBau = gebaut ? false : "out/ fehlt — erst `npm run build`";
 
-test("der Export laedt kein Skript — auch nicht auf Vorrat", { skip: ohneBau }, () => {
+test("der Export laedt kein Skript — auch nicht auf Vorrat, in keinem der beiden Verzeichnisse", { skip: ohneBau }, () => {
   // Beides zaehlt: ein <script>-Tag fuehrt es aus, ein <link as="script">
   // holt es nur — kostet aber dieselbe Bandbreite fuer etwas, das niemand
   // je ausfuehrt. Genau daran hat Lighthouse 17 KB gemessen, nachdem die
   // Tags schon weg waren.
-  const mit = readdirSync(OUT)
-    .filter((n) => n.endsWith(".html"))
-    .map((n) => {
-      const t = readFileSync(path.join(OUT, n), "utf8");
-      return [n, (t.match(/<script/g) ?? []).length + (t.match(/as="script"/g) ?? []).length];
-    })
+  //
+  // Und beide Verzeichnisse, weil die Live-Seite nach dem ersten Deploy die
+  // Fassung aus .next servierte, waehrend out/ sauber war.
+  const mit = [OUT, NEXT_APP]
+    .filter(existsSync)
+    .flatMap((w) =>
+      readdirSync(w)
+        .filter((n) => n.endsWith(".html"))
+        .map((n) => {
+          const t = readFileSync(path.join(w, n), "utf8");
+          return [`${path.basename(w)}/${n}`, (t.match(/<script/g) ?? []).length + (t.match(/as="script"/g) ?? []).length];
+        }),
+    )
     .filter(([, n]) => n > 0);
   assert.deepEqual(mit, [], `noch Skripte im Export: ${mit.map(([n, c]) => `${n}:${c}`).join(", ")}`);
 });
