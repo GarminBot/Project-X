@@ -49,12 +49,11 @@ test("keine Komponente braucht den Browser — sonst nimmt ohne-js.mjs ihr die H
 });
 
 test("ohne-js.mjs haengt am Bau, nicht an der Hoffnung, dass jemand es aufruft", () => {
-  const pkg = JSON.parse(lies("package.json"));
-  assert.equal(pkg.scripts.postbuild, "node scripts/ohne-js.mjs");
-  // Und der Host ruft den Weg, an dem der Hook haengt. Ohne diese Zeile
-  // stand nach dem ersten Deploy wieder jedes Skript live: ein `next build`
-  // loest keinen npm-Hook aus, und das faellt nirgends auf.
-  assert.equal(JSON.parse(lies("vercel.json")).buildCommand, "npm run build");
+  // Im build-Skript selbst, nicht als postbuild-Hook: ein Hook laeuft nur
+  // ueber `npm run build`, und wer stattdessen `next build` ruft, bekommt
+  // still die Fassung mit allen Skripten. So sieht jeder, der das Skript
+  // liest, was zum Bau gehoert.
+  assert.equal(JSON.parse(lies("package.json")).scripts.build, "next build && node scripts/ohne-js.mjs");
 });
 
 test("der Stripper bearbeitet beide Verzeichnisse, in die Next schreibt", () => {
