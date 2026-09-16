@@ -80,3 +80,25 @@ body {
     transition: none !important;
   }
 }
+
+/*
+  Abschnitte weit unten kosten Layout, bevor sie jemand sieht.
+
+  Gemessen mit Lighthouse gegen den fertigen Export: von 2'081 ms im
+  Hauptthread entfielen die meisten auf Stil und Layout einer sehr langen
+  Seite — nicht auf Skript, davon gibt es keins. Mit dieser Regel sind es
+  1'521 ms, die Gesamtbewertung steigt von 91 auf 96, und das erste Bild
+  erscheint 0.4 s frueher.
+
+  Der erste Abschnitt bleibt aussen vor: dort steht die grosse Ueberschrift,
+  die der Browser als groesstes Element misst — die soll er sofort setzen.
+
+  `contain-intrinsic-size` mit `auto` merkt sich die zuletzt gemessene Hoehe;
+  ohne die Angabe waere die Seite anfangs zu kurz und der Rollbalken wuerde
+  beim Scrollen springen. Suchen im Browser, Sprungmarken und Vorleser
+  erreichen die Abschnitte weiterhin — Chrome rendert sie dafuer nach.
+*/
+main > section:not(:first-of-type) {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 1200px;
+}

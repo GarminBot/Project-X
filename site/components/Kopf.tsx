@@ -10,9 +10,12 @@ import { ZAHLEN } from "@/lib/zahlen";
  * gefuellte Knopf der Zeile. Beide zeigen auf die App-Adresse aus lib/app.ts;
  * die Zahl kommt aus lib/zahlen.ts, also aus dem Code der App.
  *
- * Auf dem Handy faellt die Mitte weg; die Hauptseiten stehen dann in der
- * Fusszeile. Ein aufklappbares Menue braeuchte Zustand und Skript — fuer
- * fuenf Links lohnt sich das nicht, und der Weg ins Konto bleibt sichtbar.
+ * Auf dem Handy passt die Mitte nicht in die Zeile — dort stehen die
+ * Hauptseiten hinter einem nativen Aufklapper in einer zweiten Zeile. Kein
+ * Skript, kein Zustand: dasselbe <details>, das die FAQ benutzt, und damit
+ * per Tastatur bedienbar, ohne dass jemand daran denken muss. Sie nur in die
+ * Fusszeile zu legen war zu wenig: wer auf dem Handy die Preise sucht, muss
+ * sonst die ganze Startseite durchscrollen.
  */
 export default function Kopf() {
   return (
@@ -45,6 +48,26 @@ export default function Kopf() {
           </a>
         </div>
       </div>
+      {HAUPT_SEITEN.length > 0 && (
+        <details className="group border-t border-linie md:hidden">
+          <summary className="mx-auto flex w-full max-w-[1200px] cursor-pointer list-none items-center justify-between px-5 py-3 text-[15px] font-medium text-tinte [&::-webkit-details-marker]:hidden">
+            Menü
+            <span aria-hidden="true" className="text-[20px] font-normal leading-none text-grau group-open:hidden">
+              +
+            </span>
+            <span aria-hidden="true" className="hidden text-[20px] font-normal leading-none text-grau group-open:inline">
+              –
+            </span>
+          </summary>
+          <nav aria-label="Hauptnavigation" className="mx-auto w-full max-w-[1200px] px-5 pb-3">
+            {HAUPT_SEITEN.map((s) => (
+              <Link key={s.pfad} href={s.pfad} className="block border-t border-linie py-3 text-[16px] text-tinte">
+                {s.titel}
+              </Link>
+            ))}
+          </nav>
+        </details>
+      )}
     </header>
   );
 }

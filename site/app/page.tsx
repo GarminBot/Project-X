@@ -11,7 +11,7 @@ import Sportarten from "@/components/grafik/Sportarten";
 import Markdown from "@/components/Markdown";
 import Preise from "@/components/Preise";
 import Telegram from "@/components/Telegram";
-import { registrierenUrl } from "@/lib/app";
+import { kanonisch, registrierenUrl } from "@/lib/app";
 import type { BildName } from "@/lib/bilder";
 import { startFragen } from "@/lib/faq";
 import { inhalt } from "@/lib/inhalte";
@@ -33,7 +33,7 @@ export function generateMetadata(): Metadata {
   return {
     title: { absolute: kopf.titel ? `Sniixx — ${kopf.titel}` : "Sniixx" },
     description: kopf.beschreibung || kopf.untertitel || undefined,
-    alternates: { canonical: "/" },
+    alternates: { canonical: kanonisch("/") },
   };
 }
 

@@ -51,3 +51,24 @@ export function registrierenUrl(): string {
 export function anmeldenUrl(): string {
   return `${appUrl()}/login`;
 }
+
+/**
+ * Die kanonische Adresse einer Seite — die EINE Form, die im `<link rel=
+ * "canonical">` und in der Sitemap steht.
+ *
+ * Warum eine eigene Funktion: die Sitemap schrieb `https://sniixx.com/`, der
+ * Seitenkopf `https://sniixx.com`. Zwei Schreibweisen derselben Seite sind
+ * fuer ein Suchprogramm zwei Kandidaten, und dann entscheidet es selbst,
+ * welcher gilt.
+ *
+ * Nachgemessen am Export: Next schreibt das canonical nach `trailingSlash`,
+ * und das steht auf `false` — der Schraegstrich der Wurzel wird ENTFERNT,
+ * auch wenn man ihn als absolute Adresse vorgibt. Also folgt die Sitemap dem
+ * Seitenkopf und nicht umgekehrt: keine Adresse endet auf einem Schraegstrich,
+ * so wie die Seiten auch ausgeliefert werden (`/funktionen`, nicht
+ * `/funktionen/`). Ein Waechter in tests/ haelt beide gegeneinander.
+ */
+export function kanonisch(pfad: string): string {
+  const p = pfad.startsWith("/") ? pfad : `/${pfad}`;
+  return `${siteUrl()}${p.replace(/\/+$/, "")}`;
+}

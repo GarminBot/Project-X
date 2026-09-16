@@ -4,7 +4,10 @@
 import { chromium } from "playwright";
 
 const SEITEN = ["/", "/funktionen", "/wissenschaft", "/geraete", "/preise", "/faq", "/ueber"];
-const BREITEN = [390, 768, 1440];
+// 320 ist die schmalste Breite, mit der zu rechnen ist (iPhone SE im
+// Querformat-Zoom, kleine Android-Geraete). Genau dort ist die Ueberschrift
+// "Allgemeine Geschaeftsbedingungen" einmal ueber den Rand gelaufen.
+const BREITEN = [320, 390, 768, 1024, 1440, 1920];
 const b = await chromium.launch();
 let probleme = 0;
 for (const scheme of ["light", "dark"]) {

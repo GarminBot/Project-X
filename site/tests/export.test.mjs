@@ -1,0 +1,117 @@
+// Was der statische Export zusagt (AUFTRAG-MARKETING-SEITE.md, Abschnitt 7).
+//
+// Zwei Zusagen, die beide still brechen koennen:
+//
+// 1. Die Website kommt OHNE Skript aus. scripts/ohne-js.mjs nimmt dem Export
+//    nach dem Bauen die Hydrierung ab — das ist nur so lange richtig, wie
+//    keine Komponente den Browser braucht. Ein "use client" wuerde den
+//    Aufklapper oder Knopf tot machen, ohne dass irgendwo ein Fehler
+//    erscheint: der Bau laeuft durch, die Seite sieht gleich aus, und erst
+//    der Besucher merkt, dass nichts reagiert. Das Skript bricht deshalb
+//    selbst ab, und dieser Test haelt dieselbe Bedingung schon vorher fest.
+//
+// 2. Eine Seite hat EINE Adresse. Das `<link rel="canonical">` im Seitenkopf
+//    und der Eintrag in sitemap.xml muessen Zeichen fuer Zeichen dasselbe
+//    sagen — sonst sind es fuer ein Suchprogramm zwei Kandidaten derselben
+//    Seite, und es entscheidet selbst, welcher zaehlt. Beide lesen deshalb
+//    `kanonisch()` aus lib/app.ts.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const SITE = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+const OUT = path.join(SITE, "out");
+
+function quellen(wurzel, treffer = []) {
+  if (!existsSync(wurzel)) return treffer;
+  for (const n of readdirSync(wurzel)) {
+    const p = path.join(wurzel, n);
+    if (statSync(p).isDirectory()) quellen(p, treffer);
+    else if (p.endsWith(".ts") || p.endsWith(".tsx")) treffer.push(p);
+  }
+  return treffer;
+}
+
+const ALLE_QUELLEN = ["app", "components", "lib"].flatMap((d) => quellen(path.join(SITE, d)));
+const lies = (rel) => readFileSync(path.join(SITE, rel), "utf8");
+const kurz = (p) => path.relative(SITE, p).split(path.sep).join("/");
+
+test("keine Komponente braucht den Browser — sonst nimmt ohne-js.mjs ihr die Hydrierung", () => {
+  const client = ALLE_QUELLEN.filter((p) => /^\s*["']use client["']/m.test(readFileSync(p, "utf8"))).map(kurz);
+  assert.deepEqual(
+    client,
+    [],
+    `Diese Dateien brauchen den Browser: ${client.join(", ")}. Entweder serverseitig loesen, ` +
+      `oder scripts/ohne-js.mjs aus dem Bau nehmen (package.json, postbuild) — sonst ist der Aufklapper tot.`,
+  );
+});
+
+test("ohne-js.mjs haengt am Bau, nicht an der Hoffnung, dass jemand es aufruft", () => {
+  const pkg = JSON.parse(lies("package.json"));
+  assert.equal(pkg.scripts.postbuild, "node scripts/ohne-js.mjs");
+});
+
+test("jede kanonische Adresse kommt aus kanonisch() — auch die der Sitemap", () => {
+  // Wer `canonical:` schreibt, muss die Funktion benutzen. Ein roher Pfad
+  // wuerde von Next gegen metadataBase normalisiert, und genau dabei
+  // verliert die Startseite ihren Schraegstrich.
+  const roh = [];
+  for (const p of ALLE_QUELLEN) {
+    for (const z of readFileSync(p, "utf8").split("\n")) {
+      if (!/canonical\s*:/.test(z)) continue;
+      if (!z.includes("kanonisch(")) roh.push(`${kurz(p)}: ${z.trim()}`);
+    }
+  }
+  assert.deepEqual(roh, [], `canonical ohne kanonisch(): ${roh.join(" | ")}`);
+  assert.ok(lies("app/sitemap.ts").includes("url: kanonisch(s.pfad)"), "die Sitemap baut ihre Adressen selbst");
+});
+
+test("keine kanonische Adresse endet auf einem Schraegstrich", () => {
+  // Gelesen statt ausgefuehrt: die Website hat keinen Loader fuer .ts in
+  // node:test. Geprueft wird die Regel, die im Export nachmessbar ist —
+  // Next schreibt das canonical nach `trailingSlash: false`, die Sitemap
+  // muss also derselben Form folgen.
+  const src = lies("lib/app.ts");
+  assert.ok(src.includes("export function kanonisch(pfad: string): string"), "kanonisch() gibt es");
+  assert.ok(src.includes('.replace(/\\/+$/, "")'), "der Schraegstrich am Ende faellt weg");
+  assert.ok(!src.includes('${siteUrl()}/`'), "auch die Wurzel bekommt keinen angehaengt");
+});
+
+// --- Der Beweis am gebauten Export. Ohne out/ gibt es nichts zu messen; die
+// --- Zusagen darueber gelten trotzdem, sie sind oben am Quelltext gehalten.
+const gebaut = existsSync(OUT) && existsSync(path.join(OUT, "sitemap.xml"));
+const ohneBau = gebaut ? false : "out/ fehlt — erst `npm run build`";
+
+test("der Export laedt kein Skript — auch nicht auf Vorrat", { skip: ohneBau }, () => {
+  // Beides zaehlt: ein <script>-Tag fuehrt es aus, ein <link as="script">
+  // holt es nur — kostet aber dieselbe Bandbreite fuer etwas, das niemand
+  // je ausfuehrt. Genau daran hat Lighthouse 17 KB gemessen, nachdem die
+  // Tags schon weg waren.
+  const mit = readdirSync(OUT)
+    .filter((n) => n.endsWith(".html"))
+    .map((n) => {
+      const t = readFileSync(path.join(OUT, n), "utf8");
+      return [n, (t.match(/<script/g) ?? []).length + (t.match(/as="script"/g) ?? []).length];
+    })
+    .filter(([, n]) => n > 0);
+  assert.deepEqual(mit, [], `noch Skripte im Export: ${mit.map(([n, c]) => `${n}:${c}`).join(", ")}`);
+});
+
+test("Seitenkopf und Sitemap nennen dieselbe Adresse", { skip: ohneBau }, () => {
+  const sitemap = [...readFileSync(path.join(OUT, "sitemap.xml"), "utf8").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
+  const seiten = readdirSync(OUT).filter((n) => n.endsWith(".html") && n !== "404.html" && n !== "_not-found.html");
+
+  const canonicals = seiten.map((n) => {
+    const m = /rel="canonical" href="([^"]+)"/.exec(readFileSync(path.join(OUT, n), "utf8"));
+    assert.ok(m, `${n} hat keine kanonische Adresse`);
+    return m[1];
+  });
+
+  // Jede ausgelieferte Seite steht in der Sitemap, Zeichen fuer Zeichen.
+  for (const c of canonicals) assert.ok(sitemap.includes(c), `${c} steht im Seitenkopf, aber nicht in sitemap.xml`);
+  // Und umgekehrt: die Sitemap verspricht keine Seite, die es nicht gibt.
+  assert.equal(sitemap.length, canonicals.length, `Sitemap: ${sitemap.length} Adressen, Export: ${canonicals.length} Seiten`);
+  assert.equal(new Set(sitemap).size, sitemap.length, "eine Adresse steht zweimal in der Sitemap");
+});
