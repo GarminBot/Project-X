@@ -55,6 +55,7 @@ if (!WURZELN.length) {
   process.exit(1);
 }
 const seiten = WURZELN.flatMap((w) => dateien(w, ".html"));
+const MARKE = new Date().toISOString().slice(0, 16).replace("T", " ");
 let vorher = 0;
 let nachher = 0;
 for (const p of seiten) {
@@ -71,8 +72,12 @@ for (const p of seiten) {
     // genau daran noch 17 KB gemessen, nachdem die Tags schon weg waren.
     // Ein Vorladen fuer etwas, das nie gebraucht wird, ist reine Last.
     .replace(/<link [^>]*as="script"[^>]*>/g, "");
-  nachher += neu.length;
-  writeFileSync(p, neu);
+  // Ein Marker, damit von aussen messbar ist, OB dieses Skript gelaufen
+  // ist. Ohne ihn war "live stehen die Skripte noch da" nicht von "der Host
+  // serviert ein anderes Verzeichnis" zu unterscheiden — zwei Deploys lang.
+  const mitMarke = neu.replace("<head>", `<head><!-- ohne-js ${MARKE} -->`);
+  nachher += mitMarke.length;
+  writeFileSync(p, mitMarke);
 }
 
 // 3. Nachsehen, ob wirklich nichts mehr uebrig ist — Tag UND Vorladen.
