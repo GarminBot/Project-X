@@ -30,7 +30,15 @@ const config: ExpoConfig = {
   // iPhone bleibt "AI-Coach Sync".
   slug: "sniixx-intelligence",
   owner: "sniixx-intelligence",
-  version: "0.1.0",
+  // 0.1.1: das Hintergrund-Budget (sync.ts) ist umverteilt — Upload 6 -> 12 s.
+  //
+  // WARUM DIE VERSION MITWAECHST UND NICHT NUR DIE BUILD-NUMMER: der Server
+  // vermerkt den Build unter meta.syncApp.builds[app.version]
+  // (lib/healthkit/verarbeite.ts). Der Schluessel ist die VERSION — bliebe sie
+  // gleich, waere von aussen nicht zu unterscheiden, ob ein Athlet den alten
+  // oder den neuen Build hat. Genau das ist die Frage, die nach einem Fix
+  // beantwortbar sein muss.
+  version: "0.1.1",
   orientation: "portrait",
   icon: "./assets/icon.png",
   scheme: "aicoach-sync",
