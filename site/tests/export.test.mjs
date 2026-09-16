@@ -48,12 +48,20 @@ test("keine Komponente braucht den Browser — sonst nimmt ohne-js.mjs ihr die H
   );
 });
 
-test("ohne-js.mjs haengt am Bau, nicht an der Hoffnung, dass jemand es aufruft", () => {
-  // Im build-Skript selbst, nicht als postbuild-Hook: ein Hook laeuft nur
-  // ueber `npm run build`, und wer stattdessen `next build` ruft, bekommt
-  // still die Fassung mit allen Skripten. So sieht jeder, der das Skript
-  // liest, was zum Bau gehoert.
-  assert.equal(JSON.parse(lies("package.json")).scripts.build, "next build && node scripts/ohne-js.mjs");
+test("ohne-js haengt an der Next-Konfiguration, nicht an einem npm-Skript", () => {
+  // An vier Deploys gemessen: der Host fuehrt weder das build-Skript noch
+  // einen postbuild-Hook noch ein buildCommand aus vercel.json aus — die
+  // ausgelieferte Seite trug den Marker nie. Die Konfiguration laedt
+  // dagegen jeder, der baut.
+  const cfg = lies("next.config.ts");
+  assert.ok(cfg.includes('"scripts", "ohne-js.mjs"'), "next.config.ts ruft den Stripper");
+  assert.ok(cfg.includes('process.on("exit"'), "und zwar am Ende des Baus, wenn die HTML da ist");
+  assert.ok(cfg.includes('process.argv.some((a) => a === "build")'), "nur beim Bauen, nicht im Entwicklungsserver");
+  // Und genau EINMAL: liefe er zusaetzlich ueber npm, saesse der Marker
+  // zweimal im <head>.
+  const pkg = JSON.parse(lies("package.json"));
+  assert.equal(pkg.scripts.build, "next build");
+  assert.equal(pkg.scripts.postbuild, undefined, "kein zweiter Weg");
 });
 
 test("der Stripper bearbeitet beide Verzeichnisse, in die Next schreibt", () => {

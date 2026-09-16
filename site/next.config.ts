@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { spawnSync } from "node:child_process";
 import path from "node:path";
 
 /**
@@ -21,3 +22,39 @@ const config: NextConfig = {
 };
 
 export default config;
+
+/*
+  Der letzte Schritt des Produktionsbaus: dem Export die Hydrierung abnehmen
+  (scripts/ohne-js.mjs sagt, warum und was es kostet).
+
+  WARUM HIER und nicht in package.json: an vier Deploys gemessen fuehrt der
+  Host weder das build-Skript noch einen postbuild-Hook noch ein buildCommand
+  aus vercel.json aus — die ausgelieferte Seite trug den Marker nie und blieb
+  bei 172 KB, waehrend sie lokal 67 KB hatte. Die Next-Konfiguration wird
+  dagegen von JEDEM geladen, der baut, egal ueber welchen Befehl.
+
+  `process.on("exit")` statt eines Aufrufs hier oben: wenn diese Datei
+  gelesen wird, gibt es noch keine HTML-Datei. Der Hook laeuft synchron beim
+  Prozessende, und das Strippen ist synchron.
+
+  Als Unterprozess statt als Import: ein `import()` waere asynchron und im
+  exit-Hook damit wirkungslos.
+
+  Die Phase steht an `process.argv`, nicht an NEXT_PHASE — die Variable ist
+  in Next 16 beim Bauen nachweislich `undefined` (nachgemessen).
+*/
+const istBau = process.argv.some((a) => a === "build");
+const g = globalThis as Record<string, unknown>;
+if (istBau && !g.__ohneJsHaengt) {
+  g.__ohneJsHaengt = true;
+  process.on("exit", (code) => {
+    if (code !== 0) return; // ein gescheiterter Bau hat nichts aufzuraeumen
+    const r = spawnSync(process.execPath, [path.join(__dirname, "scripts", "ohne-js.mjs")], { encoding: "utf8" });
+    if (r.stdout) process.stdout.write(r.stdout);
+    if (r.status !== 0) {
+      // Laut, aber ohne den fertigen Bau zu verwerfen: die Seite waere dann
+      // schwer statt kaputt, und ein Waechter in tests/ faellt ohnehin.
+      process.stderr.write("ohne-js FEHLGESCHLAGEN:\n" + (r.stderr || "") + "\n");
+    }
+  });
+}
