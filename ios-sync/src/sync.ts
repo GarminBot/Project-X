@@ -26,15 +26,34 @@ export type Trigger = "vordergrund" | "manuell" | "hintergrund" | "aufgabe";
  * ihre eigene Dauer reissen), hoechstens EIN Stueck (2000 Samples = die
  * Teilungsgrenze), keine Typen-Auffrischung und keine Merkmale — beides
  * kostet je einen weiteren Upload, und beides holt der Vordergrund nach.
- * Worst case: ~7 s Abfragen + eine Abfrage + 6 s Upload ~ 15 s, plus 1.5 s
- * Entprellen und den JS-Start. Was nicht passt, holt der naechste
- * Vordergrund-Lauf oder die Aufgabe (lauf.ts meldet "mehr da").
+ * ── AN ECHTEN LAEUFEN NACHGERECHNET (16.09.2026) ─────────────────────────
+ *
+ * Die erste Aufteilung (7 s Abfragen / 6 s Upload) war an der falschen Stelle
+ * knapp. Im Protokoll eines Testers scheiterten 5 von 9 Hintergrund-Laeufen,
+ * ausnahmslos mit "Zeitueberschreitung nach 6 s" beim UPLOAD — zweimal davon
+ * am selben Morgen kurz vor der Morgennachricht, die daraufhin auf einem
+ * unvollstaendigen Stand rechnete.
+ *
+ * Die Laufdauern verraten die Aufteilung: 6399, 6594, 6610, 7436, 7823 ms bei
+ * je 6000 ms Upload-Frist. Die ABFRAGEN brauchten also nur 0.4-1.8 s, das
+ * 7-s-Budget wurde nie ausgeschoepft. Der Engpass ist der Upload — und zwar
+ * nicht die Datenmenge (560 Samples scheiterten, 1875 gingen im Vordergrund
+ * in 6.2 s KOMPLETT durch), sondern der kalte Server: um 03:50 und 05:18 ist
+ * die Vercel-Function garantiert kalt.
+ *
+ * Deshalb umverteilt statt vergroessert: Abfragen 7 -> 5 s (mit Messreserve
+ * ueber dem Dreifachen des Beobachteten), Upload 6 -> 12 s.
+ *
+ * Worst case neu: 5 s Abfragen + eine ueberziehende Abfrage + 12 s Upload
+ * ~ 18 s, plus 1.5 s Entprellen und den JS-Start — gegen 25 s Fenster. Was
+ * nicht passt, holt der naechste Vordergrund-Lauf oder die Aufgabe (lauf.ts
+ * meldet "mehr da").
  */
 type Budget = { zeitbudgetMs: number; uploadFristMs: number; maxSamplesJeLauf: number; abfrageLimit: number; typenAuffrischen: boolean; merkmale: boolean };
 const BUDGET: Record<Trigger, Budget> = {
   vordergrund: { zeitbudgetMs: 90_000, uploadFristMs: 60_000, maxSamplesJeLauf: 20_000, abfrageLimit: 2000, typenAuffrischen: true, merkmale: true },
   manuell: { zeitbudgetMs: 90_000, uploadFristMs: 60_000, maxSamplesJeLauf: 20_000, abfrageLimit: 2000, typenAuffrischen: true, merkmale: true },
-  hintergrund: { zeitbudgetMs: 7_000, uploadFristMs: 6_000, maxSamplesJeLauf: 2_000, abfrageLimit: 500, typenAuffrischen: false, merkmale: false },
+  hintergrund: { zeitbudgetMs: 5_000, uploadFristMs: 12_000, maxSamplesJeLauf: 2_000, abfrageLimit: 500, typenAuffrischen: false, merkmale: false },
   aufgabe: { zeitbudgetMs: 40_000, uploadFristMs: 30_000, maxSamplesJeLauf: 10_000, abfrageLimit: 2000, typenAuffrischen: false, merkmale: true },
 };
 
