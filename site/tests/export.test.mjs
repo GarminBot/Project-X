@@ -15,6 +15,10 @@
 //    sagen — sonst sind es fuer ein Suchprogramm zwei Kandidaten derselben
 //    Seite, und es entscheidet selbst, welcher zaehlt. Beide lesen deshalb
 //    `kanonisch()` aus lib/app.ts.
+// WAS DIESE DATEI NICHT PRUEFT: ob der Host den Stripper auch wirklich
+// aufruft. Das haengt an einer Einstellung im Vercel-Projekt (Build Command
+// auf `next build && node scripts/ohne-js.mjs`), an die kein Test
+// herankommt — gemessen wird sie am Marker in der ausgelieferten Seite.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
