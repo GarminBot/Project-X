@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 
 /**
@@ -44,12 +45,32 @@ export default config;
   in Next 16 beim Bauen nachweislich `undefined` (nachgemessen).
 */
 try {
-  const istBau = process.argv.some((a) => a === "build");
+  // NICHT mehr "steht build in process.argv".
+  //
+  // Diese Bedingung war der Grund, warum der Hook bei Vercel nie gegriffen
+  // hat: sie setzt voraus, dass jemand `next build` als Befehl aufruft.
+  // Startet der Host Next programmatisch — und danach sieht es aus —, steht
+  // in argv der Pfad seines eigenen Skripts, und der Hook wird gar nicht
+  // erst registriert. Lokal war das unsichtbar, weil dort immer `next build`
+  // getippt wird.
+  //
+  // Am 16.09. gemessen: Vercel baute nachweislich den aktuellen Commit
+  // (<meta name="x-bau">), las nachweislich diese vercel.json (die Header
+  // sind live) — und out/ohne-js.txt kam trotzdem als Platzhalter zurueck.
+  //
+  // Jetzt umgekehrt: registrieren, ausser es ist erkennbar der
+  // Entwicklungsserver. Ob es etwas zu tun gibt, entscheidet der Hook selbst
+  // am Dasein von out/ — das ist eine Tatsache statt einer Annahme darueber,
+  // wie der Bau gestartet wurde.
+  const istDev = process.argv.some((a) => a === "dev") || process.env.NODE_ENV === "development";
   const g = globalThis as Record<string, unknown>;
-  if (istBau && !g.__ohneJsHaengt) {
+  if (!istDev && !g.__ohneJsHaengt) {
     g.__ohneJsHaengt = true;
     process.on("exit", (code) => {
       if (code !== 0) return; // ein gescheiterter Bau hat nichts aufzuraeumen
+      // Kein Export, nichts zu tun — und vor allem keine Fehlermeldung bei
+      // jedem Prozessende, das zufaellig die Konfiguration geladen hat.
+      if (!existsSync(path.join(__dirname, "out"))) return;
       try {
         const r = spawnSync(process.execPath, [path.join(__dirname, "scripts", "ohne-js.mjs")], {
           encoding: "utf8",

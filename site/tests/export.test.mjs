@@ -76,7 +76,17 @@ test("der Stripper wird auf beiden Wegen gerufen", () => {
   const cfg = lies("next.config.ts");
   assert.ok(cfg.includes('"scripts", "ohne-js.mjs"'), "next.config.ts ruft den Stripper");
   assert.ok(cfg.includes('process.on("exit"'), "und zwar am Ende des Baus, wenn die HTML da ist");
-  assert.ok(cfg.includes('process.argv.some((a) => a === "build")'), "nur beim Bauen, nicht im Entwicklungsserver");
+  // AUSDRUECKLICH NICHT an process.argv. Genau diese Bedingung hat den Hook
+  // bei Vercel wirkungslos gemacht: sie setzt voraus, dass jemand
+  // `next build` als BEFEHL aufruft. Startet der Host Next programmatisch,
+  // steht in argv sein eigener Pfad, und der Hook wird nie registriert —
+  // lokal unsichtbar, weil dort immer `next build` getippt wird.
+  assert.ok(
+    !/process\.argv\.some\(\(a\) => a === "build"\)/.test(cfg),
+    'der Hook haengt wieder an argv "build" — dann greift er beim Host nicht',
+  );
+  assert.ok(cfg.includes('a === "dev"'), "der Entwicklungsserver ist ausgenommen");
+  assert.ok(cfg.includes('existsSync(path.join(__dirname, "out"))'), "und ohne Export tut der Hook still nichts");
 
   const vercel = JSON.parse(lies("vercel.json"));
   assert.ok(
