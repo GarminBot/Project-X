@@ -1779,6 +1779,34 @@ export async function getHealthMetrics(
 // denselben Upsert wie die Geräte-Syncs, nur unter der Quelle "Manuell" —
 // die Spalte hatte diesen Default (db/schema.ts) schon, gesetzt hat ihn nur
 // nie jemand.
+/**
+ * Die GEMESSENE Schlafdauer eines Tages — also die, die ein Geraet geliefert
+ * hat, nicht die vom Athleten genannte.
+ *
+ * WOFUER: log_health_metric braucht sie, um eine gerundete Kopie der eigenen
+ * Messung abzulehnen. Der Coach liest den Wert in seinem Kontext, rundet ihn
+ * und trug ihn als Selbstauskunft nach — ab da galt die Nacht als "von Hand
+ * angegeben" und die gemessenen Phasen verschwanden aus der Anzeige.
+ *
+ * Bewusst die ROHE Zeile und nicht getHealthMetrics: das fuehrt bereits
+ * zusammen, und dort haette die manuelle Zeile die gemessene schon verdraengt.
+ * Genau die Frage, die hier zu beantworten ist, waere damit unbeantwortbar.
+ */
+export async function leseGemesseneSchlafdauer(userId: string, date: string): Promise<number | null> {
+  const rows = await db
+    .select({ source: healthMetrics.source, sleepHours: healthMetrics.sleepHours })
+    .from(healthMetrics)
+    .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.date, date)));
+  const geraete = rows.filter((r) => r.source !== MANUAL_SOURCE && r.sleepHours != null);
+  if (geraete.length === 0) return null;
+  // Bei mehreren Geraeten die hoechstpriorisierte — dieselbe Reihenfolge, die
+  // auch das Zusammenfuehren nutzt, damit hier nicht eine andere Zahl
+  // herauskommt als die, die der Athlet spaeter sieht.
+  const reihenfolge = await getSourceOrder(userId);
+  const sortiert = sortiereNachQuelle(geraete, (r) => r.source, reihenfolge);
+  return sortiert[0]?.sleepHours ?? null;
+}
+
 export async function addManualHealthMetric(
   userId: string,
   item: {

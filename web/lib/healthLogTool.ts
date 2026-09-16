@@ -19,7 +19,7 @@ import { hatZyklusEinwilligung } from "./repo";
 import { revalidatePath } from "next/cache";
 import { grenzeText, istPlausibel } from "./healthLimits";
 import { pruefeMorgenCheck, type MorgenCheckEingabe } from "./morgenCheck";
-import { addManualHealthMetric, deleteManualHealthMetric } from "./repo";
+import { addManualHealthMetric, deleteManualHealthMetric, leseGemesseneSchlafdauer } from "./repo";
 import { todayIsoZurich } from "./time";
 
 export type HealthLogToolInput = {
@@ -122,8 +122,46 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     stressAusCheck = pruefung.stressScore;
   }
 
+  // ── Keine gerundete Kopie der eigenen Messung ──────────────────────────
+  //
+  // Der Coach liest die gemessene Schlafdauer in seinem Kontext. Die Regel im
+  // System-Prompt ("erwaehnte Schlaf-/Puls-/HRV-Werte gehoeren in die Daten")
+  // liess ihn den Wert daraufhin als SELBSTAUSKUNFT nachtragen — auch dann,
+  // wenn der Athlet gar nichts gesagt hatte. Beobachtet an sechs Tagen in
+  // Folge: gemessen 5.42 h, eingetragen 5.4 h.
+  //
+  // Die Folge war nicht die kleine Ungenauigkeit, sondern der Verlust der
+  // ganzen Nacht: "Manuell" steht in der Prioritaetskette vorn, und bis zum
+  // 16.09.2026 fielen mit dem Wert auch Phasen und Status weg (healthMerge).
+  // Das ist inzwischen behoben — die Kopie bleibt trotzdem falsch: sie
+  // ueberschreibt eine genaue Messung mit einer gerundeten Zahl und behauptet
+  // dabei, der Athlet habe sie genannt.
+  //
+  // WARUM IN CODE UND NICHT IM PROMPT: der Prompt sagte schon das Richtige.
+  // Eine Regel, die das Modell bei jeder Morgennachricht neu befolgen muss,
+  // ist keine Zusicherung — diese hier ist eine.
+  //
+  // 15 Minuten Toleranz: sie deckt Rundung ("5.42" -> "5.4") und eine lockere
+  // muendliche Angabe ab. Sagt der Athlet etwas wirklich Abweichendes ("ich
+  // lag zwar 7 h im Bett, geschlafen habe ich vielleicht 5"), kommt es durch —
+  // und soll es auch, denn dann weiss er es besser als die Uhr.
+  const SCHLAF_TOLERANZ_H = 0.25;
+  let schlafAbgelehnt: string | null = null;
+  let sleepHours = input.sleepHours;
+  if (sleepHours != null) {
+    const gemessen = await leseGemesseneSchlafdauer(userId, date);
+    if (gemessen != null && Math.abs(gemessen - sleepHours) <= SCHLAF_TOLERANZ_H) {
+      schlafAbgelehnt =
+        `Den Schlafwert habe ich NICHT eingetragen: fuer ${date} liegt bereits eine Messung von ${gemessen} h vor, ` +
+        `und ${sleepHours} h ist davon nur eine gerundete Kopie. Die Messung bleibt stehen — sie ist genauer und ` +
+        `bringt die Phasen mit. Sag dem Athleten die gemessene Zahl. Nur wenn er ausdruecklich widerspricht und eine ` +
+        `deutlich andere Dauer nennt, trag sie erneut ein.`;
+      sleepHours = undefined;
+    }
+  }
+
   const fields = {
-    sleepHours: input.sleepHours,
+    sleepHours,
     restingHr: input.restingHr,
     hrv: input.hrv,
     weightKg: input.weightKg,
@@ -137,6 +175,10 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
   // sonst fiele er durch istPlausibel, das Grenzen fuer Zahlen kennt.
   const fluss = input.menstrualFlow?.trim() || null;
   if (gesetzt.length === 0 && !fluss && !morgenCheck) {
+    // Der Schlaf war das Einzige und wurde als Kopie abgelehnt: dann ist DAS
+    // die Antwort. "Ohne mindestens einen Wert" waere hier irrefuehrend — es
+    // kam ja einer, er war nur schon da.
+    if (schlafAbgelehnt) return schlafAbgelehnt;
     return "Ohne mindestens einen Wert (Schlaf, Ruhepuls, HRV, Gewicht, Stress, Morgen-Items oder Zyklus) gibt es nichts einzutragen.";
   }
   for (const [key, value] of gesetzt) {
@@ -177,5 +219,9 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     input.stressScore != null && stressAusCheck != null && input.stressScore !== stressAusCheck
       ? ` (Stress habe ich mit ${input.stressScore}/10 genommen, nicht mit ${stressAusCheck}/10 aus den Morgen-Items — sag Bescheid, wenn es andersrum stimmt.)`
       : "";
-  return `Für ${date} eingetragen: ${teile.join(", ")}. Zählt ab jetzt in Readiness und Überlastungs-Prüfung mit.${hinweis}`;
+  // Der abgelehnte Schlafwert wird angehaengt, nicht verschwiegen: sonst
+  // meldet das Werkzeug Erfolg, und der Coach haelt einen Wert fuer
+  // eingetragen, den es nicht gibt.
+  const schlafHinweis = schlafAbgelehnt ? ` ${schlafAbgelehnt}` : "";
+  return `Für ${date} eingetragen: ${teile.join(", ")}. Zählt ab jetzt in Readiness und Überlastungs-Prüfung mit.${hinweis}${schlafHinweis}`;
 }
