@@ -103,7 +103,12 @@ test("fetchStravaDetail liest Segmente UND Kalorien aus derselben Antwort", asyn
 
   await t.test("404 ist kein Fehler: leere Segmente, keine Kalorien", async () => {
     const r = await mitFetch(null, 404, () => fetchStravaDetail("tok", "999"));
-    assert.deepEqual(r, { segmente: [], kalorien: null });
+    // Die Zusage ist "kein Fehler, nichts gelesen" — nicht "genau zwei Felder".
+    // Seit dem 17.09.2026 traegt dieselbe Antwort auch die Strecke; ein
+    // deepEqual auf die ganze Form haette hier nur die Feldzahl festgehalten.
+    assert.deepEqual(r.segmente, []);
+    assert.equal(r.kalorien, null);
+    assert.equal(r.route, null);
   });
 
   // Die Kontingent-Pruefung haelt an derselben Zeile fest — sie muss bleiben.

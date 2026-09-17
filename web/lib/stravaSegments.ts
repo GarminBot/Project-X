@@ -20,9 +20,19 @@
 // 07.09.2026 weggeworfen; seither landen sie in activities.calories, der
 // einen Spalte fuer alle Quellen (siehe db/schema.ts). Kein zweiter Abruf,
 // keine zweite Berechtigung — nur ein Feld mehr lesen.
+//
+// UND SIE TRAEGT DIE STRECKE (`map.polyline`). Dasselbe noch einmal, gefunden
+// am 17.09.2026: die aufgezeichnete Spur liegt seit jeher in dieser Antwort
+// und wurde verworfen. Gemessen in Produktion waren an dem Tag 449 Strava-
+// Einheiten ohne Karte — fuer Athleten MIT Garmin egal (ihre Strava-Zeilen
+// sind Kopien der Garmin-Einheit, und angezeigt wird die Garmin-Zeile), aber
+// zwei Athleten haben gar kein Garmin, und fuer die gab es keine einzige
+// Strecke. Seither geht sie nach activities.route, derselben Spalte wie die
+// Garmin-Spur.
 
 import type { StravaSegmentErgebnis } from "@/db/schema";
 import { anbieterFetch } from "./anbieterFetch";
+import { baueRoute, dekodierePolyline, type Route } from "./route";
 import { protokolliereLimit } from "./strava";
 
 // Strava deckelt Lesezugriffe deutlich enger als Schreibzugriffe. Der Abruf
@@ -30,6 +40,30 @@ import { protokolliereLimit } from "./strava";
 // Deckel pro Durchlauf: im Normalbetrieb fällt höchstens eine neue Einheit an,
 // und ein Rückstau nach einem Ausfall soll das Kontingent nicht leerräumen.
 export const MAX_SEGMENT_ABRUFE_PRO_LAUF = 3;
+
+/**
+ * Wie viele Strecken ein Durchlauf NACHTRAEGLICH holt — fuer Einheiten, deren
+ * Detailantwort abgerufen wurde, als die Spur noch nicht gelesen wurde.
+ *
+ * NUR EINE, und die Zahl ist gerechnet, nicht geschaetzt. Stravas Leselimit
+ * liegt bei 2'000 Anfragen am Tag fuer die ganze Anwendung; gemessen lag der
+ * Verbrauch am 17.09.2026 bei 164. Der normale Sync braucht rund 6 Abrufe je
+ * Athlet und Stunde (Cron alle 10 Min, Drossel 4 Min je Verbindung), bei
+ * sechs Athleten also ~860 am Tag. Mit EINEM Nachlauf-Abruf je Durchlauf
+ * kommen ~860 dazu — das traegt das Limit. Mit dreien waere es gerissen.
+ *
+ * Langsam ist hier richtig: es ist eine einmalige Aufarbeitung des Bestands.
+ * Neue Einheiten bekommen ihre Spur ohnehin sofort beim Segment-Abruf, und
+ * der Bestand ist nach gut einem Tag durch.
+ */
+export const MAX_ROUTEN_NACHLAUF_PRO_LAUF = 1;
+
+/**
+ * Wie weit der Nachlauf zurueckgeht. Dieselbe Spanne wie bei Garmin: so weit,
+ * wie eine Karte beim Zurueckblaettern noch interessiert, und nicht weiter —
+ * jede aeltere Einheit waere eine Anfrage fuer ein Bild, das niemand ansieht.
+ */
+export const ROUTEN_NACHLAUF_TAGE = 120;
 
 /** Wie viele Segmente höchstens gespeichert werden. Ein Stadtlauf kann 40 kreuzen. */
 const MAX_SEGMENTE = 12;
@@ -66,17 +100,67 @@ export type StravaDetail = {
   segmente: StravaSegmentErgebnis[];
   /** Gemessene Kalorien der Einheit, gerundet — null, wenn Strava keinen Wert hat. */
   kalorien: number | null;
+  /** Die aufgezeichnete Spur — null bei Indoor-Einheiten und manuellen Eintraegen. */
+  route: Route | null;
+};
+
+/** Der Teil der Detailantwort, den wir lesen. */
+type RohDetail = {
+  segment_efforts?: RohEffort[];
+  calories?: unknown;
+  distance?: unknown;
+  map?: { polyline?: unknown; summary_polyline?: unknown } | null;
 };
 
 /**
- * Die Detailansicht einer Aktivität holen: Segmente auf das Verwertbare
- * eingedampft, dazu die gemessenen Kalorien.
+ * Die Strecke aus derselben Antwort.
  *
- * BEIDES AUS EINER ANTWORT. Die Kalorien standen seit jeher in derselben
- * Detailantwort wie die Segmente — ein zweiter Abruf dafür wäre gegen Stravas
- * knappes Leselimit gegangen, hier kostet er nichts. Sie gehen in
- * activities.calories und von dort in den gerechneten Tagesbedarf
- * (lib/tdee.ts: gemessen schlägt geschätzt).
+ * Strava kodiert sie bereits als Google Encoded Polyline mit Genauigkeit 5 —
+ * also in genau dem Format, in dem wir sie ablegen. Wir dekodieren sie
+ * trotzdem und schicken sie durch baueRoute(): das liefert Begrenzungsrechteck
+ * und Laenge und duennt auf dasselbe 10-m-Raster aus wie die Garmin-Spur.
+ * Zwei verschiedene Ausduennungen fuer dasselbe Bild waeren die Stelle, an der
+ * die beiden Quellen mit der Zeit unterschiedlich aussehen.
+ *
+ * WELCHE DER BEIDEN: `polyline` ist die volle Spur und laut Stravas Referenz
+ * in der DetailedActivity gesetzt — in der Listenansicht ist selbst
+ * `summary_polyline` null, dieser Abruf ist also die einzige Stelle, an der
+ * die Strecke ueberhaupt zu holen ist. `summary_polyline` ist stark
+ * ausgeduennt; aus ihren Punkten gerechnet waere die Laenge systematisch zu
+ * kurz, weil jede weggelassene Kurve die Strecke abschneidet. Sie dient
+ * deshalb nur als Rueckfall, und die Laenge kommt dann aus Stravas gemessener
+ * `distance` statt aus den Punkten.
+ */
+function leseStravaRoute(daten: RohDetail): Route | null {
+  const karte = daten.map;
+  if (!karte || typeof karte !== "object") return null;
+  const voll = typeof karte.polyline === "string" && karte.polyline.length > 0 ? karte.polyline : null;
+  const kurz = typeof karte.summary_polyline === "string" && karte.summary_polyline.length > 0 ? karte.summary_polyline : null;
+  const text = voll ?? kurz;
+  if (!text) return null;
+
+  const route = baueRoute(dekodierePolyline(text), "strava");
+  if (!route || voll) return route;
+
+  // Nur die ausgeduennte Fassung: die gerechnete Laenge ist hier nachweislich
+  // zu kurz, also die gemessene nehmen. Die Obergrenze faengt Unsinn ab —
+  // 1'000 km ist mehr als jede Einheit, die Strava als eine fuehrt.
+  const meter = typeof daten.distance === "number" && Number.isFinite(daten.distance) && daten.distance > 0 && daten.distance < 1_000_000
+    ? Math.round(daten.distance)
+    : null;
+  return meter ? { ...route, laengeM: meter } : route;
+}
+
+/**
+ * Die Detailansicht einer Aktivität holen: Segmente auf das Verwertbare
+ * eingedampft, dazu die gemessenen Kalorien und die aufgezeichnete Spur.
+ *
+ * ALLES AUS EINER ANTWORT. Kalorien und Strecke standen seit jeher in
+ * derselben Detailantwort wie die Segmente — ein zweiter Abruf dafür wäre
+ * gegen Stravas knappes Leselimit gegangen, hier kostet er nichts. Die
+ * Kalorien gehen in activities.calories und von dort in den gerechneten
+ * Tagesbedarf (lib/tdee.ts: gemessen schlägt geschätzt), die Spur in
+ * activities.route und von dort auf die Karte im Dashboard.
  *
  * Wirft nur bei einem echten Zugriffsproblem (Token abgelaufen, Rate-Limit) —
  * eine Einheit ohne Segmente ist der Normalfall und ergibt eine leere Liste.
@@ -88,11 +172,12 @@ export async function fetchStravaDetail(accessToken: string, activityId: string)
   );
   await protokolliereLimit(res, "Segmente");
   if (res.status === 429) throw new StravaSegmentError("Strava-Limit erreicht — später erneut.");
-  if (res.status === 404) return { segmente: [], kalorien: null };
+  if (res.status === 404) return { segmente: [], kalorien: null, route: null };
   if (!res.ok) throw new StravaSegmentError(`Strava-Segmentabruf fehlgeschlagen: ${res.status}`);
 
-  const daten = (await res.json()) as { segment_efforts?: RohEffort[]; calories?: unknown };
+  const daten = (await res.json()) as RohDetail;
   const roh = Array.isArray(daten.segment_efforts) ? daten.segment_efforts : [];
+  const route = leseStravaRoute(daten);
   // Kalorien aus derselben Antwort. Strava liefert sie als Gleitkommazahl;
   // 0 heisst "nicht berechnet" (manuell erfasste Einheiten), nicht "keine
   // Energie" — deshalb fällt 0 wie ein fehlender Wert auf null. Die
@@ -146,7 +231,7 @@ export async function fetchStravaDetail(accessToken: string, activityId: string)
     if (ra !== rb) return ra - rb;
     return b.distanzM - a.distanzM;
   });
-  return { segmente: gemappt.slice(0, MAX_SEGMENTE), kalorien };
+  return { segmente: gemappt.slice(0, MAX_SEGMENTE), kalorien, route };
 }
 
 function zeit(sek: number): string {

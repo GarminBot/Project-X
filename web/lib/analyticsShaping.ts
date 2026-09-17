@@ -6,6 +6,7 @@
 
 import { classifySport } from "./trainingLoad";
 import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell, sortiereNachQuelle } from "./sourcePriority";
+import { hatSpur } from "./route";
 
 export type ShapingActivity = {
   date: string;
@@ -72,6 +73,22 @@ export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T
       // Listen-Endpunkt liefert das Detail nicht, der Detail-Abruf schon —
       // liegt es an der Zweitquelle derselben Einheit, gehoert es hierher.
       if (base.garminDetail == null && other.garminDetail != null) base.garminDetail = other.garminDetail;
+      // Strecke und Segmente ebenso. Begruendung je Feld oben am Typ.
+      //
+      // DIE GRENZE, die hier gilt wie fuer jedes andere Feld: die Gruppe ist
+      // eine Heuristik mit Toleranzbaendern (isLikelySameActivity), kein
+      // Beweis. Liegt sie daneben, zeigt die Karte die Linie einer anderen
+      // Einheit. Das Risiko ist dasselbe, das die Funktion fuer Distanz, Dauer
+      // und Puls seit jeher eingeht — die Strecke davon auszunehmen waere
+      // keine Vorsicht, sondern eine Inkonsequenz: waere die Gruppierung
+      // falsch, stimmten die Zahlen daneben ohnehin schon nicht.
+      //
+      // Eine leere Route zaehlt als Wert (punkte === 0 ist der Vermerk
+      // "geprueft, keine Spur", siehe leereRoute in lib/route.ts) — sie soll
+      // die Suche NICHT beenden, sonst verdeckt ein Indoor-Befund der einen
+      // Quelle die echte Spur der anderen.
+      if (!hatSpur(base.route) && hatSpur(other.route)) base.route = other.route;
+      if (base.stravaSegments == null && other.stravaSegments != null) base.stravaSegments = other.stravaSegments;
     }
     if (base.avgPaceMinPerKm == null && base.distanceKm > 0 && base.durationMin > 0) {
       base.avgPaceMinPerKm = Math.round((base.durationMin / base.distanceKm) * 100) / 100;
@@ -381,6 +398,29 @@ export type LoggedActivity = {
    * EF-Trend bildet dann nur noch den Trainingsmix ab statt der Oekonomie.
    */
   garminDetail?: unknown;
+  /**
+   * Die aufgezeichnete Strecke (activities.route).
+   *
+   * WARUM SIE UEBER DIE GRUPPE HINWEG ERGAENZT WIRD: sie liegt je Quelle
+   * getrennt vor — Garmin holt sie aus seiner Detailansicht, Strava aus
+   * seiner. Fuer dieselbe reale Einheit hat also mal die eine, mal die andere
+   * Zeile eine Spur, und die Anzeige nimmt die der fuehrenden Quelle. Gemessen
+   * in Produktion (17.09.2026): 150 Einheiten, bei denen die Garmin-Zeile
+   * fuehrt und keine Strecke hat, waehrend das Strava-Pendant eine haette.
+   * Ohne die Ergaenzung bliebe die Karte dort leer, obwohl die Daten daliegen.
+   */
+  route?: unknown;
+  /**
+   * Stravas Segment-Auswertung (activities.stravaSegments).
+   *
+   * Sie kann per Konstruktion NUR auf der Strava-Zeile liegen — der Abruf
+   * filtert auf `source = 'Strava'`. Bei jedem Athleten mit Garmin fuehrt aber
+   * die Garmin-Zeile, und ohne diese Ergaenzung erreichte die Auswertung
+   * niemanden: gemessen 253 von 276 Zeilen mit Segmenten haben ein
+   * Garmin-Pendant. Ein Abruf pro Einheit gegen Stravas knappes Leselimit,
+   * dessen Ergebnis danach verworfen wurde.
+   */
+  stravaSegments?: unknown;
 };
 
 export type ActivityLogGroup = { activities: LoggedActivity[]; sources: string[] };

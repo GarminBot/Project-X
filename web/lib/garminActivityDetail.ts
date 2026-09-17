@@ -41,7 +41,7 @@ import type {
   GarminZonenMinuten,
 } from "@/db/schema";
 import { formatTempo } from "./analyticsShaping";
-import { baueRoute, type Route } from "./route";
+import { baueRoute, leereRoute, type Route } from "./route";
 import { garminRawGetAny, restoreGarminSession } from "./garminConnect";
 import { getActivitiesOhneDetail, getActivitiesOhneRoute, setActivityGarminDetail, setActivityRoute } from "./repo";
 
@@ -744,24 +744,10 @@ const ROUTEN_NACHLAUF_PRO_LAUF = 5;
 const ROUTEN_NACHLAUF_TAGE = 120;
 
 /**
- * Der Vermerk "geprueft, keine Spur".
- *
- * Eine leere Polyline ist als Route unbrauchbar — genau deshalb taugt sie als
- * Markierung: zeichneRoute liefert dafuer keinen Pfad, die Anzeige zeigt also
- * nichts, und die Auswahl (route IS NULL) greift nicht mehr. Ohne so einen
- * Vermerk stuende jede Indoor-Einheit in jedem Durchlauf erneut an.
+ * Der Vermerk "geprueft, keine Spur" — die Erklaerung steht bei leereRoute()
+ * in lib/route.ts, weil der Strava-Nachlauf denselben Vermerk setzt.
  */
-const LEERE_ROUTE: Route = {
-  version: 1,
-  polyline: "",
-  punkte: 0,
-  minLat: 0,
-  maxLat: 0,
-  minLon: 0,
-  maxLon: 0,
-  laengeM: 0,
-  quelle: "garmin",
-};
+const LEERE_ROUTE: Route = leereRoute("garmin");
 
 /**
  * Eine Zeile fuer den Coach-Kontext: die Zonen-Aufteilung der letzten Einheit.

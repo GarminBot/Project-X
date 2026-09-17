@@ -15,6 +15,7 @@
  * ordnet nur (lib/planKlartext.ts, ohne Datenbank testbar).
  */
 
+import { hatSpur } from "@/lib/route";
 import { reizFenster } from "@/lib/intensitaet";
 import { zielZustaende } from "@/lib/uhr/zielZustand";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
@@ -376,6 +377,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           ].filter((z): z is string => Boolean(z)),
           note: x.coachNote ?? null,
           coachName: nameFuerStil(profile.coachStyle),
+          // hatSpur() statt eines blossen Vorhandenseins: der Vermerk
+          // "geprueft, keine Spur" (leereRoute) ist eine gueltige Route ohne
+          // Punkte und ergaebe einen leeren Rahmen.
+          route: hatSpur(x.route) ? x.route : null,
           link: { href: `/coach?prefill=${encodeURIComponent(`Wie war mein ${x.title} am ${kurzDatum(a.date)}?`)}`, text: "Den Coach dazu fragen" },
         })),
     }));

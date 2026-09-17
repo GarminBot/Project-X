@@ -174,6 +174,36 @@ export function baueRoute(roh: readonly unknown[], quelle: Route["quelle"]): Rou
   };
 }
 
+/**
+ * Der Vermerk "geprueft, keine Spur".
+ *
+ * Eine leere Polyline ist als Route unbrauchbar — genau deshalb taugt sie als
+ * Markierung: zeichneRoute liefert dafuer keinen Pfad, die Anzeige zeigt also
+ * nichts, und jede Nachlauf-Auswahl (route IS NULL) greift nicht mehr. Ohne
+ * so einen Vermerk stuende jede Indoor-Einheit in jedem Durchlauf erneut an
+ * und verbrauchte dauerhaft Anfragen gegen ein knappes Limit.
+ *
+ * Die Quelle bleibt dran: sie sagt, WER nachgesehen hat. Fragt spaeter eine
+ * zweite Quelle dieselbe Einheit, ist an ihr ablesbar, dass der leere Befund
+ * von woanders stammt.
+ */
+export function leereRoute(quelle: Route["quelle"]): Route {
+  return { version: 1, polyline: "", punkte: 0, minLat: 0, maxLat: 0, minLon: 0, maxLon: 0, laengeM: 0, quelle };
+}
+
+/**
+ * Traegt diese Route ueberhaupt eine Linie?
+ *
+ * `route != null` reicht dafuer NICHT — der Vermerk aus leereRoute() ist eine
+ * gueltige Route ohne Punkte. Wer nur auf Vorhandensein prueft, rendert fuer
+ * jede Indoor-Einheit einen leeren Rahmen (genau das tat die Detailkarte, bis
+ * das am 17.09.2026 auffiel) oder haelt bei der Zusammenfuehrung die Suche an
+ * und verdeckt damit die echte Spur der Zweitquelle.
+ */
+export function hatSpur(route: unknown): route is Route {
+  return Boolean(route) && typeof route === "object" && (route as Route).punkte > 0;
+}
+
 // ── Zeichnen ─────────────────────────────────────────────────────────────────
 
 export type Zeichnung = {

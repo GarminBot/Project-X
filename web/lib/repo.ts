@@ -1465,6 +1465,39 @@ export async function getActivitiesOhneSegmente(userId: string, limit = 3) {
 }
 
 /**
+ * Strava-Einheiten mit Strecke, deren Detail schon geholt wurde, die aber noch
+ * keine Route tragen.
+ *
+ * DER NACHLAUF, wie bei Garmin (getActivitiesOhneRoute): als die Spur dazukam,
+ * war die Detailantwort fuer den Bestand laengst abgerufen und verworfen —
+ * getActivitiesOhneSegmente sieht diese Zeilen nie wieder, weil ihr
+ * stravaSegmentsAt gesetzt ist. Ohne diesen Block bekaeme der gesamte Bestand
+ * nie eine Karte.
+ *
+ * NUR MIT DISTANZ: eine Indoor-Einheit hat keine Spur, der Abruf waere eine
+ * Anfrage ins Nichts gegen ein knappes Leselimit.
+ */
+export async function getActivitiesOhneRouteStrava(userId: string, limit: number, tageZurueck: number) {
+  return db
+    .select()
+    .from(activitiesTable)
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        eq(activitiesTable.source, "Strava"),
+        isNotNull(activitiesTable.externalId),
+        // Schon bearbeitet — sonst holt getActivitiesOhneSegmente sie ohnehin.
+        isNotNull(activitiesTable.stravaSegmentsAt),
+        isNull(activitiesTable.route),
+        gt(activitiesTable.distanceKm, 0.3),
+        gte(activitiesTable.date, shiftIsoDate(todayIsoZurich(), -tageZurueck)),
+      ),
+    )
+    .orderBy(desc(activitiesTable.date), desc(activitiesTable.createdAt), asc(activitiesTable.id))
+    .limit(limit);
+}
+
+/**
  * Segmente ablegen. Der Zeitstempel wird IMMER gesetzt — auch bei leerer
  * Liste: "diese Einheit kreuzt keine Segmente" ist ein endgueltiges Ergebnis
  * und darf nicht in jeden weiteren Durchlauf laufen.
@@ -1479,9 +1512,16 @@ export async function setActivityStravaSegments(
    * setActivityGarminDetail), und null aendert nichts.
    */
   kalorien: number | null = null,
+  /**
+   * Die Spur aus derselben Antwort — landet in activities.route, derselben
+   * Spalte wie die Garmin-Strecke. Ebenfalls COALESCE: was schon da ist,
+   * bleibt.
+   */
+  route: Route | null = null,
 ) {
   const patch: Record<string, unknown> = { stravaSegments: segmente, stravaSegmentsAt: new Date() };
   if (kalorien != null && kalorien > 0) patch.calories = sql`coalesce(${activitiesTable.calories}, ${Math.round(kalorien)})`;
+  if (route) patch.route = sql`coalesce(${activitiesTable.route}, ${JSON.stringify(route)}::jsonb)`;
   await db.update(activitiesTable).set(patch).where(eq(activitiesTable.id, id));
 }
 

@@ -33,6 +33,8 @@
  */
 
 import { useState } from "react";
+import type { Route } from "@/lib/route";
+import { RouteBild } from "@/components/RouteBild";
 
 export type RueckblickEinheit = {
   /** Titel der Aufzeichnung, wie sie im Gerät heisst. */
@@ -43,6 +45,16 @@ export type RueckblickEinheit = {
   note?: string | null;
   /** Name des Coachs, wie ihn der Athlet gewählt hat. */
   coachName: string;
+  /**
+   * Die aufgezeichnete Strecke — nur gesetzt, wenn sie eine Linie traegt.
+   *
+   * Der Kopf dieser Datei sagt "dieselbe Karte wie auf dem Dashboard", und bis
+   * zum 17.09.2026 stimmte das fuer die Strecke nicht: die Daten lagen hier
+   * vor (die letzten sieben Einheiten liegen sicher in den DETAIL_ZEILEN von
+   * getActivities), sie wurden nur nicht durchgereicht. Kein zusaetzlicher
+   * Egress, kein Nachladeweg.
+   */
+  route?: Route | null;
   link?: { href: string; text: string } | null;
 };
 
@@ -180,6 +192,11 @@ function Karte({ e }: { e: RueckblickEinheit }) {
   return (
     <div className="rounded-[8px] border border-hairline bg-surface px-4 py-3">
       <h4 className="font-[family-name:var(--font-display)] text-[16px] font-medium leading-tight text-ink">{e.titel}</h4>
+      {e.route ? (
+        <div className="mt-2 overflow-hidden rounded-[6px] bg-surface-2 p-2">
+          <RouteBild route={e.route} hoehe={220} />
+        </div>
+      ) : null}
       {e.zeilen.length > 0 ? (
         <p className="tnum mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[12.5px] text-muted">
           {e.zeilen.map((z, i) => (

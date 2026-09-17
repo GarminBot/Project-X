@@ -12,6 +12,7 @@
 
 import { zustellen, zustellwege } from "./deliver";
 import { routeAlsPng } from "./routeBild";
+import { hatSpur, leereRoute } from "./route";
 import { sendPhoto } from "./telegram";
 import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
@@ -31,7 +32,9 @@ import {
   getConnections,
   getMealsForDay,
   getActivitiesOhneSegmente,
+  getActivitiesOhneRouteStrava,
   setActivityStravaSegments,
+  setActivityRoute,
   getUncoachedRecentActivities,
   markActivityCoached,
   markConnectionSynced,
@@ -53,7 +56,14 @@ import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, StravaLimitError } from "./strava";
 import { merkePuls } from "./heartbeat";
 import { fehlerText } from "./fehlerText";
-import { fetchStravaDetail, MAX_SEGMENT_ABRUFE_PRO_LAUF, renderSegmente, StravaSegmentError } from "./stravaSegments";
+import {
+  fetchStravaDetail,
+  MAX_ROUTEN_NACHLAUF_PRO_LAUF,
+  MAX_SEGMENT_ABRUFE_PRO_LAUF,
+  renderSegmente,
+  ROUTEN_NACHLAUF_TAGE,
+  StravaSegmentError,
+} from "./stravaSegments";
 import { syncRuhtFuer } from "./probezeit";
 import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomKonsistenz, berechneExecution, efBaseline } from "./execution";
@@ -158,10 +168,11 @@ async function holeOffeneStravaSegmente(userId: string, accessToken: string): Pr
   for (const a of offen) {
     if (!a.externalId) continue;
     try {
-      // Segmente UND Kalorien aus derselben Antwort — die Kalorien gehen in die
-      // Spalte activities.calories (quellen-agnostisch, siehe db/schema.ts).
-      const { segmente, kalorien } = await fetchStravaDetail(accessToken, a.externalId);
-      await setActivityStravaSegments(a.id, segmente.length ? segmente : null, kalorien);
+      // Segmente, Kalorien UND Strecke aus derselben Antwort — die Kalorien
+      // gehen in die Spalte activities.calories, die Spur in activities.route
+      // (beide quellen-agnostisch, siehe db/schema.ts).
+      const { segmente, kalorien, route } = await fetchStravaDetail(accessToken, a.externalId);
+      await setActivityStravaSegments(a.id, segmente.length ? segmente : null, kalorien, route);
     } catch (err) {
       if (err instanceof StravaSegmentError && err.message.includes("Limit")) {
         console.warn(`Strava-Segmente: Limit erreicht, Abbruch für ${userId}.`);
@@ -171,6 +182,44 @@ async function holeOffeneStravaSegmente(userId: string, accessToken: string): Pr
       // schleifen — dieselbe Regel wie beim Garmin-Detail.
       console.warn(`Strava-Segmente für Einheit ${a.id} fehlgeschlagen:`, err);
       await setActivityStravaSegments(a.id, null);
+    }
+  }
+
+  await holeStravaStreckenNach(userId, accessToken);
+}
+
+/**
+ * Strecken fuer Einheiten nachholen, deren Detail schon abgerufen wurde.
+ *
+ * WARUM ES DEN BLOCK BRAUCHT: die Spur wird seit dem 17.09.2026 aus der
+ * Detailantwort gelesen. Fuer den Bestand war diese Antwort laengst geholt
+ * und verworfen — getActivitiesOhneSegmente sieht diese Zeilen nie wieder,
+ * weil ihr stravaSegmentsAt gesetzt ist. Ohne den Nachlauf bekaeme also KEINE
+ * bestehende Einheit je eine Karte, und das Feature waere fuer den gesamten
+ * Bestand unsichtbar. Dieselbe Ueberlegung wie beim Garmin-Nachlauf.
+ *
+ * SEHR KLEIN GEDECKELT: siehe MAX_ROUTEN_NACHLAUF_PRO_LAUF — Stravas
+ * Leselimit gehoert der ganzen Anwendung, nicht diesem Athleten.
+ */
+async function holeStravaStreckenNach(userId: string, accessToken: string): Promise<void> {
+  const ohneRoute = await getActivitiesOhneRouteStrava(userId, MAX_ROUTEN_NACHLAUF_PRO_LAUF, ROUTEN_NACHLAUF_TAGE);
+  for (const a of ohneRoute) {
+    if (!a.externalId) continue;
+    try {
+      const { route } = await fetchStravaDetail(accessToken, a.externalId);
+      // Keine Spur (manuell eingetragen, Aufzeichnung ohne GPS): den leeren
+      // Befund vermerken, sonst steht die Zeile in JEDEM Durchlauf wieder
+      // vorne und verbraucht dauerhaft Anfragen.
+      await setActivityRoute(userId, a.externalId, route ?? leereRoute("strava"));
+    } catch (err) {
+      if (err instanceof StravaSegmentError && err.message.includes("Limit")) {
+        console.warn(`Strava-Strecken: Limit erreicht, Abbruch für ${userId}.`);
+        return;
+      }
+      // KEIN Vermerk: anders als bei den Segmenten ist hier nichts
+      // abzuschliessen — ein Netzaussetzer soll die Einheit nicht dauerhaft
+      // von der Karte ausschliessen. Sie kommt beim naechsten Lauf wieder.
+      console.warn(`Strava-Strecke für Einheit ${a.id} fehlgeschlagen:`, err);
     }
   }
 }
@@ -799,6 +848,10 @@ type CoachableActivity = {
   avgPaceMinPerKm: number | null;
   /** Gemessene Kalorien (activities.calories) — quellen-agnostisch, siehe db/schema.ts. */
   calories?: number | null;
+  /** Die aufgezeichnete Strecke — Begruendung fuers Ergaenzen im Merge unten. */
+  route?: unknown;
+  /** Stravas Segment-Auswertung — dito. */
+  stravaSegments?: unknown;
   source: string;
 };
 
@@ -823,6 +876,22 @@ export function mergeGroupForCoaching<T extends CoachableActivity>(activities: T
     // Kalorien liegen meist nur auf der Strava-Zeile (Detailabruf), die Basis
     // ist aber die Garmin-Zeile — ergänzen, wie beim Puls.
     if (base.calories == null && other.calories != null) base.calories = other.calories;
+    // DIE SEGMENTE WAREN DER GRAVIERENDSTE FALL DERSELBEN LUECKE.
+    //
+    // Sie koennen per Konstruktion nur auf der Strava-Zeile liegen — der
+    // Abruf filtert auf `source = 'Strava'` (getActivitiesOhneSegmente). Die
+    // Basis ist bei jedem Athleten mit Garmin aber die Garmin-Zeile, und
+    // describeCompletedWorkout liest `stravaSegments` von genau dieser Basis.
+    // Ergebnis bis zum 17.09.2026: die Auswertung erreichte niemanden.
+    // Gemessen in Produktion: 253 von 276 Strava-Zeilen mit Segmenten haben
+    // ein Garmin-Pendant — ein Abruf je Einheit gegen Stravas knappes
+    // Leselimit, dessen Ergebnis anschliessend verworfen wurde.
+    if (base.stravaSegments == null && other.stravaSegments != null) base.stravaSegments = other.stravaSegments;
+    // Die Strecke ebenso: sie liegt je Quelle getrennt vor, und das
+    // Telegram-Bild unten liest sie von der Basis. Eine LEERE Route zaehlt
+    // nicht als Wert — sonst verdeckt ein Indoor-Befund der einen Quelle die
+    // echte Spur der anderen (siehe hatSpur in lib/route.ts).
+    if (!hatSpur(base.route) && hatSpur(other.route)) base.route = other.route;
   }
   return base;
 }

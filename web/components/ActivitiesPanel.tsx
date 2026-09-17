@@ -6,7 +6,7 @@ import type { GarminActivityDetail, PerformanceSettings, StravaSegmentErgebnis }
 import { formatTempo } from "@/lib/analyticsShaping";
 import { berechneExecution } from "@/lib/execution";
 import { ortszeitAusStempel } from "@/lib/time";
-import type { Route } from "@/lib/route";
+import { hatSpur, type Route } from "@/lib/route";
 import { classifySport } from "@/lib/trainingLoad";
 import FormatierterText from "@/components/FormatierterText";
 import { RouteBild } from "@/components/RouteBild";
@@ -434,8 +434,14 @@ function ActivityDetailModal({
       {/* Die Strecke ganz oben: sie beantwortet "welche Runde war das" auf
           einen Blick, wofuer man sonst Titel und Distanz zusammenreimen muss.
           `undefined` heisst "noch nicht nachgeladen" — dann steht hier nichts,
-          statt faelschlich "keine Strecke" zu behaupten. */}
-      {activity.route ? (
+          statt faelschlich "keine Strecke" zu behaupten.
+
+          hatSpur() statt einer blossen Vorhandensein-Pruefung: der Vermerk
+          "geprueft, keine Spur" (leereRoute in lib/route.ts) ist eine gueltige
+          Route mit null Punkten. RouteBild gibt dafuer korrekt null zurueck —
+          der Rahmen drumherum wurde bis zum 17.09.2026 trotzdem gerendert, und
+          jede Indoor-Einheit trug einen leeren grauen Kasten. */}
+      {hatSpur(activity.route) ? (
         <div className="mb-4 overflow-hidden rounded-xl bg-surface-2 p-2">
           <RouteBild route={activity.route} />
         </div>
