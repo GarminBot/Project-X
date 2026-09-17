@@ -66,6 +66,53 @@ export function lgSpalten(zellen: number): number {
   return n <= 4 ? n : Math.ceil(n / 2);
 }
 
+/**
+ * Die groesste Spaltenzahl bis `max`, bei der die LETZTE Reihe nie genau eine
+ * Zelle traegt.
+ *
+ * Dieselbe Zusage wie oben, nur allgemein: eine Zelle allein unter vollen
+ * Reihen sieht aus wie ein Fehler. `auto-fit` kann das nicht leisten — es
+ * rechnet die Spaltenzahl aus der Breite und weiss nichts von der Zellenzahl,
+ * und genau daraus entstand auf /analytics bei jeder Breite unter 1280 px
+ * mindestens ein einsamer Rest (gemessen am 17.09.2026: 3 Zellen als 2+1,
+ * 5 als 2+2+1, 4 als 3+1).
+ *
+ * Bleibt nur eine Spalte uebrig, ist das die ehrliche Antwort: drei Zellen auf
+ * 320 px nebeneinander waeren 93 px breit, und dann liest niemand mehr die
+ * Beschriftung. Eine Liste ist kein Rest.
+ */
+export function spaltenOhneRest(zellen: number, max: number): number {
+  const n = Math.max(1, zellen);
+  for (let s = Math.max(1, Math.min(max, n)); s >= 2; s--) {
+    const rest = n % s;
+    if (rest === 0 || rest >= 2) return s;
+  }
+  return 1;
+}
+
+/**
+ * Wie eine Zeile aufgeteilt wird: Spaltenzahl, und ob die ERSTE Zelle die
+ * ganze Reihe fuellt.
+ *
+ * Geht eine gleichmaessige Aufteilung auf, wird sie genommen. Geht keine auf
+ * (drei oder fuenf Zellen auf zwei Spalten), waere die Alternative entweder
+ * ein einsamer Rest unten oder eine Liste aus lauter Einzelzeilen — die eine
+ * sieht nach Fehler aus, die andere macht den Block auf dem Handy doppelt so
+ * hoch. Stattdessen nimmt die erste Zelle die ganze erste Reihe ein: danach
+ * ist JEDE weitere Reihe voll.
+ *
+ * Dass es die erste ist und nicht die letzte, ist Absicht — die Zellen stehen
+ * nach Bedeutung, und oben mehr Raum zu geben liest sich als Absicht, unten
+ * ein Rest als Unfall.
+ */
+export function spaltenAufteilung(zellen: number, max: number): { spalten: number; ersteBreit: boolean } {
+  const n = Math.max(1, zellen);
+  const gleich = spaltenOhneRest(n, max);
+  if (gleich > 1 || n < 2 || max < 2) return { spalten: gleich, ersteBreit: false };
+  const spalten = Math.min(max, n);
+  return { spalten, ersteBreit: n % spalten === 1 };
+}
+
 export function waehleBelege<T extends BelegKandidat>(kandidaten: T[], budget = BELEG_BUDGET): T[] {
   const moeglich = kandidaten.filter((z) => z.wert != null || !z.entbehrlich);
   const platz = Math.max(1, budget);

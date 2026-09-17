@@ -8,8 +8,9 @@
  * angetippt werden soll, liegt in eigenen Client-Komponenten daneben.
  */
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { MitErklaerung, type ErklaerungText } from "@/components/Erklaerung";
+import { spaltenAufteilung } from "@/lib/belegAuswahl";
 
 export function Abschnitt({
   id,
@@ -81,55 +82,146 @@ export type Kennzahl = {
   info?: ErklaerungText | null;
 };
 
+/** Mehr als sechs Zahlen nebeneinander sind keine Reihe mehr, sondern eine Tabelle. */
+const MAX_SPALTEN = 6;
+
+/**
+ * Wo die Trennlinien einsetzen: genau ab der Breite, ab der alle n Zellen in
+ * EINER Reihe stehen (n mal die Mindestbreite). Eine Linie am Anfang einer
+ * zweiten Reihe zeigt eine Grenze, die es nicht gibt.
+ *
+ * Geschaltet wird ueber CSS-Variablen, nicht ueber Klassen: die Stufe haengt
+ * von der Zellenzahl ab, und ein per Template gebautes `${stufe}border-l`
+ * findet Tailwinds Scanner nie — die Regel entstuende gar nicht, und die
+ * Linien fehlten lautlos. Deshalb steht hier jede Stufe ausgeschrieben.
+ */
+const LINIEN = {
+  klein: [
+    "",
+    "@[15rem]/kz:[--kzl:1px] @[15rem]/kz:[--kzp:1rem] @[15rem]/kz:[--kzg:0px]",
+    "@[22.5rem]/kz:[--kzl:1px] @[22.5rem]/kz:[--kzp:1rem] @[22.5rem]/kz:[--kzg:0px]",
+    "@[30rem]/kz:[--kzl:1px] @[30rem]/kz:[--kzp:1rem] @[30rem]/kz:[--kzg:0px]",
+    "@[37.5rem]/kz:[--kzl:1px] @[37.5rem]/kz:[--kzp:1rem] @[37.5rem]/kz:[--kzg:0px]",
+    "@[45rem]/kz:[--kzl:1px] @[45rem]/kz:[--kzp:1rem] @[45rem]/kz:[--kzg:0px]",
+  ],
+  normal: [
+    "",
+    "@[18rem]/kz:[--kzl:1px] @[18rem]/kz:[--kzp:1.25rem] @[18rem]/kz:[--kzg:0px]",
+    "@[27rem]/kz:[--kzl:1px] @[27rem]/kz:[--kzp:1.25rem] @[27rem]/kz:[--kzg:0px]",
+    "@[36rem]/kz:[--kzl:1px] @[36rem]/kz:[--kzp:1.25rem] @[36rem]/kz:[--kzg:0px]",
+    "@[45rem]/kz:[--kzl:1px] @[45rem]/kz:[--kzp:1.25rem] @[45rem]/kz:[--kzg:0px]",
+    "@[54rem]/kz:[--kzl:1px] @[54rem]/kz:[--kzp:1.25rem] @[54rem]/kz:[--kzg:0px]",
+  ],
+} as const;
+
+/**
+ * Die Container-Stufen: ab welcher Breite wie viele Spalten hoechstens passen.
+ * Abgeleitet aus der Mindestbreite einer Zelle (7.5rem klein, 9rem normal) —
+ * dieselben Werte, die vorher in `minmax()` standen.
+ *
+ * Gemessen wird der CONTAINER, nicht das Fenster. Derselbe Block steht mal
+ * ueber die volle Breite (Ernaehrung), mal in einer Drittel-Spalte (Heute);
+ * an der Fensterbreite ist das nicht zu unterscheiden, und genau daran lag
+ * der Fehler: bei 1024 px stand "Heute" mit 299 px Container trotzdem unter
+ * derselben Regel wie ein 945 px breiter Block.
+ */
+const STUFEN = {
+  klein:
+    "[grid-template-columns:var(--kz-1)] [--kzb:var(--kzb-1)]" +
+    " @[15rem]/kz:[grid-template-columns:var(--kz-2)] @[15rem]/kz:[--kzb:var(--kzb-2)]" +
+    " @[22.5rem]/kz:[grid-template-columns:var(--kz-3)] @[22.5rem]/kz:[--kzb:var(--kzb-3)]" +
+    " @[30rem]/kz:[grid-template-columns:var(--kz-4)] @[30rem]/kz:[--kzb:var(--kzb-4)]" +
+    " @[37.5rem]/kz:[grid-template-columns:var(--kz-5)] @[37.5rem]/kz:[--kzb:var(--kzb-5)]" +
+    " @[45rem]/kz:[grid-template-columns:var(--kz-6)] @[45rem]/kz:[--kzb:var(--kzb-6)]",
+  normal:
+    "[grid-template-columns:var(--kz-1)] [--kzb:var(--kzb-1)]" +
+    " @[18rem]/kz:[grid-template-columns:var(--kz-2)] @[18rem]/kz:[--kzb:var(--kzb-2)]" +
+    " @[27rem]/kz:[grid-template-columns:var(--kz-3)] @[27rem]/kz:[--kzb:var(--kzb-3)]" +
+    " @[36rem]/kz:[grid-template-columns:var(--kz-4)] @[36rem]/kz:[--kzb:var(--kzb-4)]" +
+    " @[45rem]/kz:[grid-template-columns:var(--kz-5)] @[45rem]/kz:[--kzb:var(--kzb-5)]" +
+    " @[54rem]/kz:[grid-template-columns:var(--kz-6)] @[54rem]/kz:[--kzb:var(--kzb-6)]",
+} as const;
+
 /**
  * Eine Reihe von Kennzahlen — dieselbe Zelle wie in der Belegzeile des
- * Dashboards: Beschriftung, grosse Zahl mit Einheit, eine Notiz. Ab lg mit
- * Trennlinien, darunter zwei bis drei Spalten.
+ * Dashboards: Beschriftung, grosse Zahl mit Einheit, eine Notiz.
+ *
+ * Wie viele Spalten es werden, entscheidet die Zellenzahl zusammen mit der
+ * Breite des Containers: so viele, wie ohne Rest aufgehen. Sobald alle in
+ * eine Reihe passen, kommen die Trennlinien dazu.
  */
 export function Kennzahlen({ zellen, klein = false }: { zellen: Kennzahl[]; klein?: boolean }) {
+  const n = zellen.length;
+  // Je Stufe die Spaltenzahl, die OHNE REST aufgeht. Das ist der Unterschied
+  // zu `auto-fit`: das rechnet nur aus der Breite und weiss nichts von der
+  // Zellenzahl — so entstand unter 1280 px auf jeder Breite mindestens eine
+  // Zelle, die allein in einer neuen Reihe stand (gemeldet am 17.09.2026).
+  const stufen = Array.from({ length: MAX_SPALTEN }, (_, i) => spaltenAufteilung(n, i + 1));
+  const spalten = Object.fromEntries(
+    stufen.flatMap((s, i) => [
+      [`--kz-${i + 1}`, `repeat(${s.spalten}, minmax(0,1fr))`],
+      // "1 / -1" heisst: ueber alle Spalten. Die Variable wird je Stufe
+      // umgeschaltet, damit dieselbe Zelle nur dort spannt, wo es noetig ist.
+      [`--kzb-${i + 1}`, s.ersteBreit ? "1 / -1" : "auto"],
+    ]),
+  ) as CSSProperties;
+  // Linien nur, solange alle Zellen ueberhaupt in EINE Reihe passen.
+  const linien = n > 1 && n <= MAX_SPALTEN ? LINIEN[klein ? "klein" : "normal"][n - 1] : "";
+
   return (
-    <dl
-      className={[
-        "grid gap-x-5 gap-y-5",
-        // Die kleinen Zellen stehen in einer Drittel-Spalte (Heute-Block): bei
-        // 768 px liefen dort drei Spalten ineinander ("CTL/Wo" auf "1.16").
-        // Deshalb zwei Spalten bis xl, erst dann so viele, wie Platz haben.
-        klein
-          ? "grid-cols-2 xl:grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] xl:gap-x-0"
-          : "grid-cols-2 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] lg:gap-x-0",
-      ].join(" ")}
-    >
-      {zellen.map((z, i) => (
-        <div key={z.label} className={klein ? (i > 0 ? "xl:border-l xl:border-hairline xl:pl-4" : "xl:pr-4") : i > 0 ? "lg:border-l lg:border-hairline lg:pl-5" : "lg:pr-5"}>
-          <dt className="mb-1 text-[12.5px] text-muted">
-            <MitErklaerung info={z.info} zu={z.label}>
-              {z.label}
-            </MitErklaerung>
-          </dt>
-          <dd>
-            {z.wert != null ? (
-              <span className="flex items-baseline gap-1">
-                <span
-                  className={[
-                    "font-[family-name:var(--font-display)] font-medium",
-                    z.art === "wort" ? "text-[19px] leading-tight" : klein ? "tnum text-[22px] leading-none" : "tnum text-[26px] leading-none",
-                    tonKlasse(z.ton),
-                  ].join(" ")}
-                >
-                  {z.wert}
+    // Der Container ist die Bezugsgroesse der Stufen oben — ohne ihn messen
+    // die Regeln das Fenster, und dann trifft dieselbe Regel einen 945 px
+    // breiten Block und eine 299 px schmale Drittel-Spalte.
+    <div className="@container/kz">
+      <dl
+        style={spalten}
+        className={[
+          // Der Spaltenabstand weicht dort, wo die Trennlinie mit ihrem
+          // Innenabstand seine Aufgabe uebernimmt.
+          "grid gap-y-5 [column-gap:var(--kzg,1.25rem)]",
+          klein ? STUFEN.klein : STUFEN.normal,
+          linien,
+        ].join(" ")}
+      >
+        {zellen.map((z, i) => (
+          <div
+            key={z.label}
+            className={
+              i === 0
+                ? "[grid-column:var(--kzb,auto)] [padding-right:var(--kzp,0px)]"
+                : "border-hairline [border-left-width:var(--kzl,0px)] [padding-left:var(--kzp,0px)]"
+            }
+          >
+            <dt className="mb-1 text-[12.5px] text-muted">
+              <MitErklaerung info={z.info} zu={z.label}>
+                {z.label}
+              </MitErklaerung>
+            </dt>
+            <dd>
+              {z.wert != null ? (
+                <span className="flex items-baseline gap-1">
+                  <span
+                    className={[
+                      "font-[family-name:var(--font-display)] font-medium",
+                      z.art === "wort" ? "text-[19px] leading-tight" : klein ? "tnum text-[22px] leading-none" : "tnum text-[26px] leading-none",
+                      tonKlasse(z.ton),
+                    ].join(" ")}
+                  >
+                    {z.wert}
+                  </span>
+                  {z.einheit ? <span className="text-[12.5px] text-muted">{z.einheit}</span> : null}
                 </span>
-                {z.einheit ? <span className="text-[12.5px] text-muted">{z.einheit}</span> : null}
-              </span>
-            ) : (
-              <span className="inline-block rounded-full border border-hairline px-2.5 py-1 text-[12px] text-muted">
-                {z.leerGrund ?? "Keine Daten"}
-              </span>
-            )}
-            {z.notiz ? <span className="mt-1.5 block text-[12px] leading-snug text-muted">{z.notiz}</span> : null}
-          </dd>
-        </div>
-      ))}
-    </dl>
+              ) : (
+                <span className="inline-block rounded-full border border-hairline px-2.5 py-1 text-[12px] text-muted">
+                  {z.leerGrund ?? "Keine Daten"}
+                </span>
+              )}
+              {z.notiz ? <span className="mt-1.5 block text-[12px] leading-snug text-muted">{z.notiz}</span> : null}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }
 

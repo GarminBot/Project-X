@@ -20,6 +20,8 @@
 // stehen nicht mehr hier — "braucht es nicht". Kein Wert ohne Herkunft und
 // Datum.
 
+import type { CSSProperties } from "react";
+import { spaltenAufteilung } from "@/lib/belegAuswahl";
 import type { GarminBestleistung, GarminSnapshot } from "@/lib/garminMetrics";
 import { formatDauer } from "@/lib/garminMetrics";
 import { SCHUH_WARNSCHWELLE_KM, istSchuh } from "@/lib/garminWeekly";
@@ -64,11 +66,33 @@ function pace(minProKm: number): string {
  */
 type Dicht = { label: string; wert: string; einheit?: string; notiz?: string | null; ton?: Ton | null };
 
+/**
+ * Die Spaltenzahl folgt der Zellenzahl, nicht nur der Fensterbreite.
+ *
+ * Wie viele Zellen hier stehen, haengt davon ab, was Garmin geliefert hat —
+ * und bei einem festen Raster landet dann irgendwann eine Zelle allein in
+ * einer zweiten Reihe (fuenf Zellen auf vier Spalten). Die Obergrenzen sind
+ * dieselben wie vorher, damit die Dichte gleich bleibt; gewaehlt wird nur
+ * innerhalb davon.
+ */
+const GP_STUFEN = [2, 3, 4, 6] as const;
+
 function DichtesRaster({ zellen }: { zellen: Dicht[] }) {
+  const n = zellen.length;
+  const auf = GP_STUFEN.map((max) => spaltenAufteilung(n, max));
+  const vars = Object.fromEntries(
+    auf.flatMap((a, i) => [
+      [`--gp-${i}`, `repeat(${a.spalten}, minmax(0,1fr))`],
+      [`--gpb-${i}`, a.ersteBreit ? "1 / -1" : "auto"],
+    ]),
+  ) as CSSProperties;
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-      {zellen.map((z) => (
-        <div key={z.label} className="min-w-0">
+    <dl
+      style={vars}
+      className="grid gap-x-6 gap-y-4 [grid-template-columns:var(--gp-0)] [--gpb:var(--gpb-0)] sm:[grid-template-columns:var(--gp-1)] sm:[--gpb:var(--gpb-1)] lg:[grid-template-columns:var(--gp-2)] lg:[--gpb:var(--gpb-2)] xl:[grid-template-columns:var(--gp-3)] xl:[--gpb:var(--gpb-3)]"
+    >
+      {zellen.map((z, i) => (
+        <div key={z.label} className={i === 0 ? "min-w-0 [grid-column:var(--gpb,auto)]" : "min-w-0"}>
           <dt className="truncate text-[12px] text-muted">{z.label}</dt>
           <dd className="leading-tight">
             <span className={`tnum font-[family-name:var(--font-display)] text-[20px] font-medium ${tonKlasse(z.ton)}`}>{z.wert}</span>
