@@ -346,7 +346,17 @@ async function pushWorkoutOhneSperre(sdk: GarminConnectSDK, workout: PushZeile):
   // entstehen Leichen, die weder wir noch der Athlet je wieder loeschen kann.
   let angelegt: string | null = null;
   try {
-    const created = await sdk.workouts.create(await buildCreateWorkoutInput(sdk, workout.title, abbildung.plan));
+    // workout.id MUSS mit: ohne sie traegt die Beschreibung nur den
+    // Sammel-Marker, markerRef() liefert dann immer null, und
+    // `gehoertZuZeile` in lib/garminKalender.ts ist per Konstruktion
+    // immer false. Genau der Schutz, der dort dokumentiert ist ("ohne diese
+    // Pruefung waere ausgerechnet das gerade entstandene Training ein
+    // Loeschkandidat"), war damit wirkungslos — ein Workout, dessen ID beim
+    // Function-Kill zwischen create und dem Zurueckschreiben verlorenging,
+    // fiel danach in den Zweig "altlast" statt "unser".
+    const created = await sdk.workouts.create(
+      await buildCreateWorkoutInput(sdk, workout.title, abbildung.plan, workout.id),
+    );
     angelegt = String(created.workoutId);
     const schedule = await sdk.workouts.schedule({ workoutId: created.workoutId, date: workout.date });
     await updateWatchPushResult(workout.id, {

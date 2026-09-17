@@ -224,6 +224,36 @@ test("Garmin-Uhr-Pfad, Charakterisierung", async (t) => {
     assert.equal(n.watchPushClaimedAt, null, "die Reservierung wird nach dem Push freigegeben");
   });
 
+  // DER TEST, DER GEFEHLT HAT (Befund vom 17.09.2026):
+  //
+  // Der Payload-Test weiter oben ruft buildCreateWorkoutInput SELBST auf und
+  // uebergibt dabei eine Planzeilen-ID. Er war also gruen, waehrend der
+  // einzige Produktions-Aufrufer den Parameter wegliess — er bestaetigte
+  // einen Pfad, den Produktion nie nimmt. Folge: jedes real angelegte Workout
+  // trug nur den Sammel-Marker, markerRef() lieferte immer null, und
+  // `gehoertZuZeile` in lib/garminKalender.ts war per Konstruktion immer
+  // false. Der dort dokumentierte Schutz — ein gerade entstandenes Training
+  // darf kein Loeschkandidat sein — lief damit ins Leere.
+  //
+  // Dieser Test geht ueber pushWorkoutToWatch, also den echten Weg, und
+  // prueft, was TATSAECHLICH an Garmin geht.
+  await t.test("der echte Push schickt den Rueckbezug auf die Planzeile mit", async () => {
+    const sdk = attrappe();
+    globalThis.__garminSitzung = async () => ({ sdk });
+    const r = await zeile(userId, { date: heute, title: "Lauf mit Rueckbezug" });
+    await gw.pushWorkoutToWatch(userId, alsPush(r));
+
+    const erstellt = sdk.log.find((e) => e[0] === "create")[1];
+    assert.equal(
+      gw.markerRef(erstellt.description),
+      r.id,
+      `die Beschreibung muss auf die Planzeile zeigen, war: ${JSON.stringify(erstellt.description)}`,
+    );
+    // Und der Sammel-Marker bleibt drin — an ihm haengt die zweite Erkennung
+    // (vonUnsErzeugt), wenn die Zeile selbst geloescht wurde.
+    assert.ok(erstellt.description.includes(gw.WORKOUT_MARKER));
+  });
+
   await t.test("zweiter Push derselben Zeile: ERST raeumen (unschedule, delete), DANN neu anlegen", async () => {
     const sdk = attrappe();
     globalThis.__garminSitzung = async () => ({ sdk });
