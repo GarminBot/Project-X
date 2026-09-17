@@ -443,7 +443,7 @@ function ActivityDetailModal({
           jede Indoor-Einheit trug einen leeren grauen Kasten. */}
       {hatSpur(activity.route) ? (
         <div className="mb-4 overflow-hidden rounded-xl bg-surface-2 p-2">
-          <RouteBild route={activity.route} />
+          <RouteBild route={activity.route} aktivitaetId={activity.id} />
         </div>
       ) : null}
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">

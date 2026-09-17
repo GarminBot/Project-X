@@ -204,6 +204,115 @@ export function hatSpur(route: unknown): route is Route {
   return Boolean(route) && typeof route === "object" && (route as Route).punkte > 0;
 }
 
+// ── Web-Mercator: das Koordinatensystem jeder Karte ──────────────────────────
+//
+// Die Zeichnung unten benutzt eine cos(Breitengrad)-Naeherung. Fuer eine Spur
+// allein reicht sie: an den vier laengsten Strecken in Produktion gemessen
+// (bis 36 km Nord-Sued-Ausdehnung) weicht sie um hoechstens 0.24 Pixel von
+// echtem Web-Mercator ab. Sobald aber eine KARTE darunterliegt, zaehlt die
+// exakte Rechnung — die Kacheln und WMS-Ausschnitte jedes Anbieters liegen in
+// EPSG:3857, und die Linie muss darauf sitzen, nicht ungefaehr.
+
+const MERC_HALB = 20037508.34;
+
+export const mercX = (lon: number) => (lon * MERC_HALB) / 180;
+export const mercY = (lat: number) => {
+  const y = Math.log(Math.tan(((90 + lat) * Math.PI) / 360)) / (Math.PI / 180);
+  return (y * MERC_HALB) / 180;
+};
+
+/** Ein Kartenfenster in Web-Mercator-Metern. */
+export type BBox = { x0: number; y0: number; x1: number; y1: number };
+
+/** Wieviel Luft um die Strecke herum bleibt. */
+const RAND_ANTEIL = 0.12;
+
+/**
+ * Das Kartenfenster fuer eine Strecke.
+ *
+ * DAS SEITENVERHAELTNIS MUSS STIMMEN, und das ist die Stelle, an der ein
+ * Kartendienst unbarmherziger ist als eine freie Zeichnung: ein WMS streckt
+ * jede Bounding-Box klaglos auf die angeforderte Pixelgroesse. Passt das
+ * Verhaeltnis nicht, ist die Karte verzerrt UND die Linie sitzt daneben —
+ * beides ohne Fehlermeldung.
+ *
+ * Aufgeweitet wird, nie zugeschnitten: zuschneiden wuerde Teile der Strecke
+ * aus dem Bild draengen.
+ *
+ * Reine Funktion und hier statt in lib/kartenHintergrund.ts, weil beide Seiten
+ * sie brauchen — der Server, der die Karte anfordert, und die Anzeige, die die
+ * Linie daraufsetzt. Zwei Rechnungen waeren die Stelle, an der Karte und Spur
+ * auseinanderlaufen.
+ */
+export function bboxFuer(route: Route, breite: number, hoehe: number): BBox {
+  let x0 = mercX(route.minLon);
+  let x1 = mercX(route.maxLon);
+  let y0 = mercY(route.minLat);
+  let y1 = mercY(route.maxLat);
+
+  // Eine Strecke, die praktisch auf der Stelle verlief (kaputtes GPS), haette
+  // eine Box der Groesse null — dann waere der Massstab unendlich.
+  const px = (x1 - x0) * RAND_ANTEIL || 200;
+  const py = (y1 - y0) * RAND_ANTEIL || 200;
+  x0 -= px;
+  x1 += px;
+  y0 -= py;
+  y1 += py;
+
+  const soll = breite / hoehe;
+  const ist = (x1 - x0) / (y1 - y0);
+  if (ist < soll) {
+    const neu = (y1 - y0) * soll;
+    const mitte = (x0 + x1) / 2;
+    x0 = mitte - neu / 2;
+    x1 = mitte + neu / 2;
+  } else {
+    const neu = (x1 - x0) / soll;
+    const mitte = (y0 + y1) / 2;
+    y0 = mitte - neu / 2;
+    y1 = mitte + neu / 2;
+  }
+  return { x0, y0, x1, y1 };
+}
+
+/** Ein Punkt in Bildkoordinaten — dieselbe Box, dieselbe Rechnung wie die Karte. */
+export function punktImBild(p: RoutePunkt, b: BBox, breite: number, hoehe: number): { x: number; y: number } {
+  return {
+    x: ((mercX(p.lon) - b.x0) / (b.x1 - b.x0)) * breite,
+    y: ((b.y1 - mercY(p.lat)) / (b.y1 - b.y0)) * hoehe,
+  };
+}
+
+/**
+ * Die Spur als SVG-Pfad auf einem Kartenausschnitt.
+ *
+ * Getrennt von zeichneRoute, weil die Einpassung eine andere ist: dort wird
+ * die Spur frei ins Rechteck gelegt, hier muss sie exakt dorthin, wo die
+ * Karte sie zeigt.
+ */
+export function zeichneAufKarte(route: Route, breite: number, hoehe: number): Zeichnung {
+  const punkte = dekodierePolyline(route.polyline);
+  if (punkte.length < 2) {
+    return { pfad: "", breite, hoehe, start: { x: 0, y: 0 }, ende: { x: 0, y: 0 }, rundkurs: false };
+  }
+  const b = bboxFuer(route, breite, hoehe);
+  const teile: string[] = [];
+  for (let i = 0; i < punkte.length; i++) {
+    const { x, y } = punktImBild(punkte[i], b, breite, hoehe);
+    teile.push(`${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`);
+  }
+  const start = punktImBild(punkte[0], b, breite, hoehe);
+  const ende = punktImBild(punkte[punkte.length - 1], b, breite, hoehe);
+  return {
+    pfad: teile.join(" "),
+    breite,
+    hoehe,
+    start,
+    ende,
+    rundkurs: abstandM(punkte[0], punkte[punkte.length - 1]) < 100,
+  };
+}
+
 // ── Zeichnen ─────────────────────────────────────────────────────────────────
 
 export type Zeichnung = {

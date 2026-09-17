@@ -381,6 +381,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           // "geprueft, keine Spur" (leereRoute) ist eine gueltige Route ohne
           // Punkte und ergaebe einen leeren Rahmen.
           route: hatSpur(x.route) ? x.route : null,
+          aktivitaetId: x.id,
           link: { href: `/coach?prefill=${encodeURIComponent(`Wie war mein ${x.title} am ${kurzDatum(a.date)}?`)}`, text: "Den Coach dazu fragen" },
         })),
     }));

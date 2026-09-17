@@ -55,6 +55,8 @@ export type RueckblickEinheit = {
    * Egress, kein Nachladeweg.
    */
   route?: Route | null;
+  /** id der Aufzeichnung — nur damit die Karte geladen werden kann. */
+  aktivitaetId?: string;
   link?: { href: string; text: string } | null;
 };
 
@@ -194,7 +196,7 @@ function Karte({ e }: { e: RueckblickEinheit }) {
       <h4 className="font-[family-name:var(--font-display)] text-[16px] font-medium leading-tight text-ink">{e.titel}</h4>
       {e.route ? (
         <div className="mt-2 overflow-hidden rounded-[6px] bg-surface-2 p-2">
-          <RouteBild route={e.route} hoehe={220} />
+          <RouteBild route={e.route} aktivitaetId={e.aktivitaetId} hoehe={220} />
         </div>
       ) : null}
       {e.zeilen.length > 0 ? (

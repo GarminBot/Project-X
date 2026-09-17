@@ -1,0 +1,530 @@
+// Die Karte unter der Streckenlinie.
+//
+// ── WAS HIER SCHIEFGEHEN KANN, OHNE DASS ES AUFFAELLT ──────────────────────
+// Drei Fehlerarten, die alle still sind:
+//
+//   1. DAS SEITENVERHAELTNIS. Ein WMS streckt jede Bounding-Box klaglos auf
+//      die angeforderte Pixelgroesse. Passt es nicht, ist die Karte verzerrt
+//      UND die Linie sitzt daneben — HTTP 200, kein Fehler, nur ein falsches
+//      Bild.
+//   2. DIE ABDECKUNG. swisstopo antwortet ausserhalb der Schweiz mit HTTP 200
+//      und einer weissen Flaeche. Gemessen: Kuenten 205 KB / Streuung 73.9,
+//      Rixheim im Elsass 2'934 Bytes / Streuung 0.0.
+//   3. DIE QUELLENANGABE. Text in einem SVG braucht beim Rastern eine
+//      installierte Schrift. Fehlt sie, rendert librsvg nichts — lautlos. Bei
+//      einer Bildunterschrift waere das ein Schoenheitsfehler, bei einer
+//      Lizenzbedingung eine Verletzung, die niemand bemerkt.
+//
+// Dazu die Regel, die ueber allem steht: eine Karte ist eine Verbesserung der
+// Darstellung, kein Bestandteil der Nachricht. KEIN Fehlerfall darf eine
+// Post-Workout-Nachricht aufhalten oder verhindern.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const { baueRoute, bboxFuer, punktImBild, zeichneAufKarte, mercX, mercY, leereRoute } = await import("../lib/route.ts");
+const { wmsAdresse, holeKarte } = await import("../lib/kartenHintergrund.ts");
+
+const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+
+// Eine Runde bei Kuenten AG, rund 1.2 km — klein genug zum Nachrechnen.
+const PUNKTE = Array.from({ length: 12 }, (_, i) => ({ lat: 47.42 + i * 0.0009, lon: 8.28 + i * 0.0004 }));
+const CH = baueRoute(PUNKTE, "garmin");
+// Rixheim im Elsass — 20 km von Basel, also INNERHALB von swisstopos grobem
+// Gebiet, aber ausserhalb seiner Abdeckung: gemessen 2'934 Bytes, Streuung 0.0.
+// Genau der Fall, fuer den es den Rueckfall gibt.
+const FR = baueRoute(
+  Array.from({ length: 12 }, (_, i) => ({ lat: 47.75 + i * 0.0009, lon: 7.4 + i * 0.0004 })),
+  "strava",
+);
+// Lyon — weit weg von jeder Schweizer Grenze, damit die REIHENFOLGE pruefbar
+// wird. Bei einer grenznahen Strecke passen beide Gebiete, und dann ist
+// swisstopo-zuerst richtig, nicht falsch.
+const FR_TIEF = baueRoute(
+  Array.from({ length: 12 }, (_, i) => ({ lat: 45.76 + i * 0.0009, lon: 4.84 + i * 0.0004 })),
+  "strava",
+);
+
+// ── 1. Das Seitenverhaeltnis ───────────────────────────────────────────────
+
+test("bboxFuer weitet auf das Bildformat auf, statt zuzuschneiden", async (t) => {
+  await t.test("das Verhaeltnis der Box entspricht dem des Bildes", () => {
+    for (const [b, h] of [
+      [900, 490],
+      [600, 340],
+      [400, 400],
+      [1200, 300],
+    ]) {
+      const box = bboxFuer(CH, b, h);
+      const ist = (box.x1 - box.x0) / (box.y1 - box.y0);
+      assert.ok(
+        Math.abs(ist / (b / h) - 1) < 1e-9,
+        `${b}x${h}: Box-Verhaeltnis ${ist.toFixed(4)} statt ${(b / h).toFixed(4)} — die Karte waere verzerrt`,
+      );
+    }
+  });
+
+  await t.test("die ganze Strecke bleibt drin — aufgeweitet, nie zugeschnitten", () => {
+    for (const [b, h] of [
+      [900, 490],
+      [300, 900],
+    ]) {
+      const box = bboxFuer(CH, b, h);
+      assert.ok(box.x0 <= mercX(CH.minLon) && box.x1 >= mercX(CH.maxLon), "Laenge abgeschnitten");
+      assert.ok(box.y0 <= mercY(CH.minLat) && box.y1 >= mercY(CH.maxLat), "Breite abgeschnitten");
+    }
+  });
+
+  await t.test("eine Strecke ohne Ausdehnung ergibt keine Box der Groesse null", () => {
+    // Kaputtes GPS: alle Punkte am selben Ort. Ohne Mindestausdehnung waere
+    // der Massstab unendlich und jede Koordinate NaN.
+    const stand = baueRoute([{ lat: 47.42, lon: 8.28 }, { lat: 47.42, lon: 8.28 }], "garmin");
+    const box = bboxFuer(stand, 900, 490);
+    assert.ok(box.x1 - box.x0 > 0 && box.y1 - box.y0 > 0);
+    const p = punktImBild({ lat: 47.42, lon: 8.28 }, box, 900, 490);
+    assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y), "NaN statt Koordinate");
+  });
+});
+
+test("die Linie sitzt dort, wo die Karte sie zeigt", async (t) => {
+  await t.test("die Mitte der Box ist die Mitte des Bildes", () => {
+    const b = bboxFuer(CH, 900, 490);
+    const mLat = (CH.minLat + CH.maxLat) / 2;
+    const mLon = (CH.minLon + CH.maxLon) / 2;
+    const p = punktImBild({ lat: mLat, lon: mLon }, b, 900, 490);
+    // Mercator ist in y nicht linear zur Breite; die Mitte der BOX ist nicht
+    // exakt die Mitte der Breitengrade. Bei dieser Ausdehnung liegt der
+    // Unterschied weit unter einem Pixel.
+    assert.ok(Math.abs(p.x - 450) < 1, `x=${p.x.toFixed(2)} statt 450`);
+    assert.ok(Math.abs(p.y - 245) < 1, `y=${p.y.toFixed(2)} statt 245`);
+  });
+
+  await t.test("alle Punkte liegen im Bild, mit Rand", () => {
+    const z = zeichneAufKarte(CH, 900, 490);
+    const zahlen = z.pfad.match(/[\d.]+/g).map(Number);
+    for (let i = 0; i < zahlen.length; i += 2) {
+      assert.ok(zahlen[i] > 0 && zahlen[i] < 900, `x ausserhalb: ${zahlen[i]}`);
+      assert.ok(zahlen[i + 1] > 0 && zahlen[i + 1] < 490, `y ausserhalb: ${zahlen[i + 1]}`);
+    }
+    assert.ok(z.pfad.startsWith("M"), "kein gueltiger Pfad");
+  });
+
+  await t.test("eine Route ohne Spur ergibt keinen Pfad", () => {
+    assert.equal(zeichneAufKarte(leereRoute("garmin"), 900, 490).pfad, "");
+  });
+});
+
+// ── 2. Die Adresse ─────────────────────────────────────────────────────────
+
+test("die WMS-Adresse traegt, was sie tragen muss", async (t) => {
+  const anbieter = {
+    name: "T",
+    dienst: "https://beispiel.test/wms",
+    gebiet: [0, 0, 20, 60],
+    layer: { karte: "test.karte", luftbild: "test.luft" },
+    attribution: { karte: "© T", luftbild: "© T" },
+  };
+  const b = bboxFuer(CH, 900, 490);
+
+  await t.test("CRS ist gesetzt — ohne faellt swisstopo auf LV03 zurueck", () => {
+    const u = new URL(wmsAdresse(anbieter, "karte", b, 900, 490));
+    assert.equal(u.searchParams.get("CRS"), "EPSG:3857");
+    assert.equal(u.searchParams.get("REQUEST"), "GetMap");
+    assert.equal(u.searchParams.get("LAYERS"), "test.karte");
+    assert.equal(u.searchParams.get("WIDTH"), "900");
+    assert.equal(u.searchParams.get("HEIGHT"), "490");
+  });
+
+  await t.test("die Bounding-Box steht in der Reihenfolge, die der Dienst erwartet", () => {
+    const u = new URL(wmsAdresse(anbieter, "karte", b, 900, 490));
+    const [x0, y0, x1, y1] = u.searchParams.get("BBOX").split(",").map(Number);
+    assert.ok(x0 < x1 && y0 < y1, "BBOX nicht aufsteigend");
+    assert.ok(Math.abs(x0 - b.x0) < 1e-6 && Math.abs(y1 - b.y1) < 1e-6);
+  });
+
+  await t.test("der Stil waehlt den Layer", () => {
+    assert.match(wmsAdresse(anbieter, "luftbild", b, 900, 490), /LAYERS=test\.luft/);
+  });
+});
+
+// ── 3. Der stille Leerfall und die Fehlerpfade ─────────────────────────────
+
+/** Ersetzt fetch und protokolliert, wer gefragt wurde. */
+async function mitFetch(antwort, fn) {
+  const echt = globalThis.fetch;
+  const gefragt = [];
+  globalThis.fetch = async (u) => {
+    gefragt.push(String(u));
+    const a = typeof antwort === "function" ? antwort(String(u)) : antwort;
+    if (a instanceof Error) throw a;
+    return a;
+  };
+  try {
+    return { ergebnis: await fn(), gefragt };
+  } finally {
+    globalThis.fetch = echt;
+  }
+}
+
+/** Ein einfarbiges JPEG — genau das, was swisstopo ausserhalb der Abdeckung liefert. */
+async function leeresBild(breite = 60, hoehe = 40) {
+  const { default: sharp } = await import("sharp");
+  return sharp({ create: { width: breite, height: hoehe, channels: 3, background: "#ffffff" } })
+    .jpeg()
+    .toBuffer();
+}
+
+/** Ein Bild mit Inhalt. */
+async function buntesBild(breite = 60, hoehe = 40) {
+  const { default: sharp } = await import("sharp");
+  const roh = Buffer.alloc(breite * hoehe * 3);
+  for (let i = 0; i < roh.length; i++) roh[i] = (i * 37) % 256;
+  return sharp(roh, { raw: { width: breite, height: hoehe, channels: 3 } }).jpeg().toBuffer();
+}
+
+test("der stille Leerfall wird erkannt", async (t) => {
+  await t.test("ein einfarbiges Bild gilt NICHT als Karte", async () => {
+    const leer = await leeresBild();
+    const { ergebnis } = await mitFetch(
+      () => new Response(leer, { status: 200, headers: { "content-type": "image/jpeg" } }),
+      () => holeKarte(FR, "karte", 60, 40),
+    );
+    assert.equal(ergebnis, null, "eine weisse Flaeche waere als Karte durchgegangen");
+  });
+
+  await t.test("ein Bild mit Inhalt schon — samt Quellenangabe und Quelle", async () => {
+    const bunt = await buntesBild();
+    const { ergebnis } = await mitFetch(
+      () => new Response(bunt, { status: 200, headers: { "content-type": "image/jpeg" } }),
+      () => holeKarte(CH, "karte", 60, 40),
+    );
+    assert.ok(ergebnis, "kein Kartenbild");
+    assert.equal(ergebnis.quelle, "swisstopo", "fuer eine Schweizer Strecke muss swisstopo zuerst gefragt werden");
+    assert.equal(ergebnis.attribution, "© swisstopo");
+  });
+
+  await t.test("das Luftbild traegt die laengere Pflichtangabe", async () => {
+    const bunt = await buntesBild();
+    const { ergebnis } = await mitFetch(
+      () => new Response(bunt, { status: 200, headers: { "content-type": "image/jpeg" } }),
+      () => holeKarte(CH, "luftbild", 60, 40),
+    );
+    // swissimage enthaelt SPOT-Satellitenbilder; die offizielle
+    // Layer-Konfiguration verlangt genau diese vier Namen.
+    assert.equal(ergebnis.attribution, "© CNES, Spot Image, swisstopo, NPOC");
+  });
+
+  await t.test("liefert der erste Anbieter nichts, wird der zweite gefragt", async () => {
+    const leer = await leeresBild();
+    const bunt = await buntesBild();
+    const { ergebnis, gefragt } = await mitFetch(
+      (u) =>
+        new Response(u.includes("geo.admin.ch") ? leer : bunt, { status: 200, headers: { "content-type": "image/jpeg" } }),
+      () => holeKarte(FR, "karte", 60, 40),
+    );
+    assert.ok(ergebnis, "kein Rueckfall auf den zweiten Anbieter");
+    assert.equal(ergebnis.quelle, "IGN");
+    assert.ok(gefragt.length >= 1);
+  });
+
+  await t.test("fuer eine Strecke tief in Frankreich wird IGN ZUERST gefragt", async () => {
+    const bunt = await buntesBild();
+    const { gefragt } = await mitFetch(
+      () => new Response(bunt, { status: 200, headers: { "content-type": "image/jpeg" } }),
+      () => holeKarte(FR_TIEF, "karte", 60, 40),
+    );
+    assert.match(gefragt[0], /geopf\.fr/, "der geografisch passende Anbieter gehoert an die erste Stelle");
+    assert.equal(gefragt.length, 1, "bei Erfolg darf kein zweiter Dienst gefragt werden");
+  });
+});
+
+test("kein Fehlerfall haelt eine Nachricht auf", async (t) => {
+  await t.test("Netzfehler ergibt null, nicht eine Ausnahme", async () => {
+    const { ergebnis } = await mitFetch(new Error("Netz weg"), () => holeKarte(CH, "karte", 60, 40));
+    assert.equal(ergebnis, null);
+  });
+
+  await t.test("HTTP-Fehler ergibt null", async () => {
+    const { ergebnis } = await mitFetch(
+      () => new Response("kaputt", { status: 500 }),
+      () => holeKarte(CH, "karte", 60, 40),
+    );
+    assert.equal(ergebnis, null);
+  });
+
+  await t.test("etwas, das kein Bild ist, ergibt null", async () => {
+    const { ergebnis } = await mitFetch(
+      () => new Response("<ServiceExceptionReport/>", { status: 200, headers: { "content-type": "text/xml" } }),
+      () => holeKarte(CH, "karte", 60, 40),
+    );
+    assert.equal(ergebnis, null);
+  });
+
+  await t.test("eine Route ohne Spur fragt gar nicht erst", async () => {
+    const { ergebnis, gefragt } = await mitFetch(
+      () => new Response("", { status: 200 }),
+      () => holeKarte(leereRoute("garmin"), "karte", 60, 40),
+    );
+    assert.equal(ergebnis, null);
+    assert.equal(gefragt.length, 0, "ein Abruf fuer eine Strecke, die es nicht gibt");
+  });
+});
+
+// ── 4. Die Quellenangabe im fertigen Bild ──────────────────────────────────
+
+test("die Quellenangabe steht im Bild — und wird geprueft", async (t) => {
+  const { kartenAusschnitt, attributionLesbar } = await import("../lib/routeBild.ts");
+
+  /** Derselbe Balken wie im Produktivcode, einmal mit und einmal ohne Text. */
+  async function balkenBild(text) {
+    const { default: sharp } = await import("sharp");
+    const b = 900, h = 560, bar = 26;
+    const roh = Buffer.alloc(b * h * 3);
+    for (let i = 0; i < roh.length; i += 3) {
+      const pix = i / 3, x = pix % b, y = (pix / b) | 0;
+      // Eine helle, strukturierte Flaeche — so sieht eine Landeskarte aus, und
+      // genau sie liess die alte Streuungs-Pruefung durchgehen.
+      const w = ((x >> 4) + (y >> 4)) % 3 === 0 ? 235 : 150 + ((x * 7 + y * 13) % 60);
+      roh[i] = roh[i + 1] = roh[i + 2] = w;
+    }
+    const karte = await sharp(roh, { raw: { width: b, height: h, channels: 3 } }).jpeg().toBuffer();
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${b}" height="${h}">` +
+      `<rect x="0" y="${h - bar}" width="${b}" height="${bar}" fill="#000" fill-opacity="0.5"/>` +
+      (text
+        ? `<text x="10" y="${h - 8}" fill="#ffffff" font-family="DejaVu Sans, Liberation Sans, system-ui, sans-serif" font-size="14">${text}</text>`
+        : "") +
+      "</svg>";
+    return sharp(karte).composite([{ input: Buffer.from(svg) }]).jpeg({ quality: 88 }).toBuffer();
+  }
+
+  await t.test("ein Bild OHNE gerenderten Text faellt durch", async () => {
+    assert.equal(await attributionLesbar(await balkenBild(""), 900, 560), false);
+  });
+
+  await t.test("mit Text besteht es — auch bei der KUERZESTEN Angabe", async () => {
+    // "© IGN" ist die kuerzeste Angabe im Projekt und damit der Fall, an dem
+    // eine zu hohe Schwelle als Erstes scheitern wuerde.
+    assert.equal(await attributionLesbar(await balkenBild("© IGN"), 900, 560), true);
+    assert.equal(await attributionLesbar(await balkenBild("© swisstopo"), 900, 560), true);
+  });
+
+  await t.test("die Streuung allein wuerde den Leerfall NICHT erkennen", async () => {
+    // Der Beleg dafuer, warum diese Pruefung die Helligkeit misst: derselbe
+    // Ausschnitt hat mit und ohne Text praktisch dieselbe Streuung.
+    const { default: sharp } = await import("sharp");
+    const streuung = async (bild) =>
+      (await sharp(bild).extract({ left: 0, top: 560 - 26, width: 400, height: 26 }).greyscale().stats())
+        .channels[0].stdev;
+    const mit = await streuung(await balkenBild("© swisstopo"));
+    const ohne = await streuung(await balkenBild(""));
+    assert.ok(mit > 1 && ohne > 1, `Streuung mit ${mit.toFixed(2)}, ohne ${ohne.toFixed(2)}`);
+    assert.ok(Math.abs(mit - ohne) < 5, "die Streuung unterscheidet die beiden Faelle nicht");
+  });
+
+  await t.test("das fertige Bild traegt die Angabe lesbar", async () => {
+    const bunt = await buntesBild(900, 560);
+    const { ergebnis } = await mitFetch(
+      () => new Response(bunt, { status: 200, headers: { "content-type": "image/jpeg" } }),
+      () => kartenAusschnitt(CH, "karte", 900, 560, true),
+    );
+    assert.ok(ergebnis, "kein Bild — entweder kein sharp oder die Pruefung schlug an");
+    assert.equal(await attributionLesbar(ergebnis, 900, 560), true);
+  });
+
+  await t.test("ohne Karte kein Bild — dann gibt es auch nichts zu attribuieren", async () => {
+    const leer = await leeresBild(900, 560);
+    const { ergebnis } = await mitFetch(
+      () => new Response(leer, { status: 200, headers: { "content-type": "image/jpeg" } }),
+      () => kartenAusschnitt(CH, "karte", 900, 560, true),
+    );
+    assert.equal(ergebnis, null);
+  });
+
+  await t.test("mitLinie: false liefert die Karte ohne Spur, aber MIT Angabe", async () => {
+    const bunt = await buntesBild(900, 510);
+    const { ergebnis } = await mitFetch(
+      () => new Response(bunt, { status: 200, headers: { "content-type": "image/jpeg" } }),
+      () => kartenAusschnitt(CH, "karte", 900, 510, false),
+    );
+    assert.ok(ergebnis, "kein Bild");
+    assert.equal(await attributionLesbar(ergebnis, 900, 510), true);
+  });
+});
+
+// ── 5. Der Rueckfall ───────────────────────────────────────────────────────
+
+test("ohne Karte bleibt es bei der bisherigen Darstellung", async () => {
+  const { routeAlsPng, routeAlsSvg } = await import("../lib/routeBild.ts");
+  const { ergebnis } = await mitFetch(new Error("kein Kartendienst"), () => routeAlsPng(CH, "Testlauf"));
+  assert.ok(ergebnis, "gar kein Bild — der Rueckfall fehlt");
+  // PNG statt JPEG: der Kartenzweig liefert JPEG, der alte Zweig PNG.
+  assert.equal(ergebnis[0], 0x89, "kein PNG — der alte Zweig ist nicht gelaufen");
+  assert.ok(routeAlsSvg(CH, "Testlauf").includes("#3ba676"), "die alte Darstellung nutzt weiterhin die Markenfarbe");
+});
+
+// ── 6. Waechter ────────────────────────────────────────────────────────────
+
+test("die Zusagen halten (Waechter)", async (t) => {
+  await t.test("der Browser laedt die Karte NIE direkt beim Anbieter", () => {
+    const bild = lies("../components/RouteBild.tsx");
+    assert.match(bild, /href=\{`\/api\/karte\//, "die Anzeige laedt nicht ueber den eigenen Server");
+    assert.ok(
+      !/geo\.admin\.ch|geopf\.fr|tile\.openstreetmap/.test(bild),
+      "eine fremde Kartenadresse im Browser-Code — der Anbieter saehe die IP des Athleten",
+    );
+  });
+
+  await t.test("die Bildroute nimmt die Koordinaten aus der Datenbank, nicht aus der Adresse", () => {
+    const route = lies("../app/api/karte/[id]/route.ts");
+    assert.match(route, /requireExistingUser\(\)/, "keine Anmeldepruefung");
+    assert.match(route, /getActivityById\(user\.sub, id\)/, "die Zeile wird nicht gegen den Athleten geprueft");
+    assert.ok(
+      !/searchParams\.get\("bbox"\)|searchParams\.get\("BBOX"\)/i.test(route),
+      "eine Bounding-Box aus der Adresse waere ein offener Bildabruf fuer beliebige Ausschnitte auf unsere Rechnung",
+    );
+  });
+
+  await t.test("der Kartenzweig nutzt NICHT dieselbe Linienfuehrung wie der alte", () => {
+    const rb = lies("../lib/routeBild.ts");
+    assert.match(rb, /KARTE_SAUM = "#ffffff"/, "ohne weissen Saum ist die Spur auf dem Luftbild unlesbar");
+    assert.match(rb, /attributionLesbar/, "die Lesbarkeitspruefung fehlt");
+  });
+
+  await t.test("die Frist ist gesetzt — ein langsamer Dienst darf keine Nachricht aufhalten", () => {
+    assert.match(lies("../lib/kartenHintergrund.ts"), /AbortSignal\.timeout\(FRIST_MS\)/);
+  });
+});
+
+// ── 7. Was den Dienst erreicht — und was die Erklaerung dazu zusagt ────────
+
+test("die Zusagen der Datenschutzerklaerung halten", async (t) => {
+  await t.test("jeder Kartendienst steht in der Datenschutzerklaerung", async () => {
+    // Die Erklaerung nennt eine GESCHLOSSENE Liste und endet mit "Niemand
+    // sonst." — ein dritter Kartenanbieter im Code waere dort ein Empfaenger,
+    // den der Text nicht kennt. Deshalb liest dieser Waechter die echte Liste
+    // aus dem Code und keine abgeschriebene.
+    const { ANBIETER } = await import("../lib/kartenHintergrund.ts");
+    const text = lies("../content/datenschutz.md");
+    for (const a of ANBIETER) {
+      assert.ok(text.includes(a.name), a.name + " fehlt in der Datenschutzerklaerung");
+    }
+    assert.match(text, /Niemand sonst/);
+  });
+
+  await t.test("an den Kartendienst geht NUR das Rechteck, nie die Spur", () => {
+    // Genau das sagt die Erklaerung zu: "Die gefahrene oder gelaufene Linie
+    // selbst geht nicht mit." Gepruefte Form: die BBOX traegt vier Zahlen, und
+    // keine Zwischenkoordinate der Strecke taucht in der Adresse auf.
+    const box = bboxFuer(CH, 900, 510);
+    const u = new URL(
+      wmsAdresse(
+        {
+          name: "T",
+          dienst: "https://beispiel.test/wms",
+          gebiet: [0, 0, 20, 60],
+          layer: { karte: "l", luftbild: "l" },
+          attribution: { karte: "a", luftbild: "a" },
+        },
+        "karte",
+        box,
+        900,
+        510,
+      ),
+    );
+    assert.equal(u.searchParams.get("BBOX").split(",").length, 4);
+    // Die Randpunkte spannen die Box auf und stehen ihr naturgemaess nahe;
+    // alles dazwischen darf nirgends in der Adresse stehen.
+    for (const p of PUNKTE.slice(1, -1)) {
+      assert.ok(!u.search.includes(String(mercX(p.lon))), "eine Laengenkoordinate der Spur steht in der Adresse");
+      assert.ok(!u.search.includes(String(mercY(p.lat))), "eine Breitenkoordinate der Spur steht in der Adresse");
+    }
+    // Und keine Kennung: der Dienst darf den Ausschnitt niemandem zuordnen.
+    // Als ERLAUBNISLISTE, nicht als Verbotsliste — eine Verbotsliste muesste
+    // jeden kuenftigen Namen erraten (und "WIDTH" enthaelt schon "id").
+    const ERLAUBT = ["SERVICE", "VERSION", "REQUEST", "LAYERS", "STYLES", "CRS", "BBOX", "WIDTH", "HEIGHT", "FORMAT"];
+    for (const schluessel of [...u.searchParams.keys()]) {
+      assert.ok(ERLAUBT.includes(schluessel), "unerwarteter Parameter in der Kartenadresse: " + schluessel);
+    }
+  });
+});
+
+// ── 8. Die Quellenangabe muss auch in der App lesbar sein ──────────────────
+
+test("die Beschriftung passt zu der Groesse, in der das Bild gezeigt wird", async (t) => {
+  const { kartenAusschnitt, attributionLesbar } = await import("../lib/routeBild.ts");
+  const quelle = lies("../lib/routeBild.ts");
+
+  await t.test("die Vorschau schreibt groesser als das Foto", () => {
+    // IM BROWSER GEMESSENE Anzeigebreiten eines 900 px breiten Kartenbilds:
+    // 456 px im Aktivitaets-Popup am Rechner, 287 px auf dem Handy bei 375 px
+    // Viewport. Die Handy-Breite ist der bindende Fall — eine zu optimistische
+    // Annahme (340 px) haette hier eine Groesse durchgelassen, die real nur
+    // 8.9 px ergibt.
+    const foto = /foto: \{ schrift: (\d+), balken: (\d+) \}/.exec(quelle);
+    const vorschau = /vorschau: \{ schrift: (\d+), balken: (\d+) \}/.exec(quelle);
+    assert.ok(foto && vorschau, "beide Groessen muessen benannt sein");
+    for (const [wo, breite, minimum] of [
+      ["Rechner", 456, 12],
+      ["Handy", 287, 9],
+    ]) {
+      const real = Number(vorschau[1]) * (breite / 900);
+      assert.ok(real >= minimum, `${wo}: nur ${real.toFixed(1)} px — unter ${minimum}`);
+    }
+    assert.ok(Number(vorschau[2]) > Number(foto[2]), "der Balken muss mitwachsen");
+    // Und nicht ins andere Extrem: ein Balken ueber einem Achtel der Bildhoehe
+    // (510) verdeckt mehr Karte, als die Angabe wert ist.
+    assert.ok(Number(vorschau[2]) <= 0.125 * 510, "der Balken verdeckt zu viel Karte");
+  });
+
+  await t.test("die Bildroute fordert die Vorschau-Groesse an", () => {
+    assert.match(lies("../app/api/karte/[id]/route.ts"), /kartenAusschnitt\([^)]*"vorschau"\)/s);
+  });
+
+  await t.test("die Pruefung misst den Balken der Vorschau, nicht den des Fotos", async () => {
+    const bunt = await buntesBild(900, 510);
+    const { ergebnis } = await mitFetch(
+      () => new Response(bunt, { status: 200, headers: { "content-type": "image/jpeg" } }),
+      () => kartenAusschnitt(CH, "karte", 900, 510, false, "vorschau"),
+    );
+    assert.ok(ergebnis, "kein Vorschau-Bild");
+    const vorschau = /vorschau: \{ schrift: \d+, balken: (\d+) \}/.exec(quelle);
+    assert.equal(await attributionLesbar(ergebnis, 900, 510, Number(vorschau[1])), true);
+  });
+});
+
+test("der abgedunkelte Kasten ist so breit wie noetig — und die Pruefung misst genau ihn", async (t) => {
+  const { attributionLesbar } = await import("../lib/routeBild.ts");
+  const { default: sharp } = await import("sharp");
+
+  /** Helle Karte, Kasten nur links, KEIN Text — der Fall, der durchfallen muss. */
+  async function nurKasten(kastenBreite) {
+    const b = 900, h = 510, bar = 54;
+    const roh = Buffer.alloc(b * h * 3, 235); // durchgehend hell: der haerteste Fall
+    const karte = await sharp(roh, { raw: { width: b, height: h, channels: 3 } }).jpeg().toBuffer();
+    const svg =
+      `<svg xmlns="http://www.w3.org/2000/svg" width="${b}" height="${h}">` +
+      `<rect x="0" y="${h - bar}" width="${kastenBreite}" height="${bar}" fill="#000" fill-opacity="0.5"/></svg>`;
+    return sharp(karte).composite([{ input: Buffer.from(svg) }]).jpeg({ quality: 88 }).toBuffer();
+  }
+
+  await t.test("misst sie den Kasten, faellt ein textloses Bild durch", async () => {
+    assert.equal(await attributionLesbar(await nurKasten(220), 900, 510, 54, 220), false);
+  });
+
+  await t.test("misst sie zu breit, besteht dasselbe Bild faelschlich", async () => {
+    // Der Beleg, warum die Breite mitgegeben werden MUSS: neben dem Kasten
+    // liegt ungedimmte Karte, und die hat reichlich Pixel ueber der Schwelle.
+    assert.equal(await attributionLesbar(await nurKasten(220), 900, 510, 54, 500), true);
+  });
+
+  await t.test("der Kasten der Vorschau bleibt deutlich schmaler als das Bild", () => {
+    const quelle = lies("../lib/routeBild.ts");
+    // Die Schaetzformel steht im Code; hier wird nachgerechnet, was sie fuer
+    // die laengste Angabe des Projekts ergibt.
+    const schrift = Number(/vorschau: \{ schrift: (\d+)/.exec(quelle)[1]);
+    const laengste = "© CNES, Spot Image, swisstopo, NPOC";
+    const w = Math.round(laengste.length * schrift * 0.58) + 24;
+    assert.ok(w < 900, `der Kasten waere ${w} px breit`);
+  });
+});
