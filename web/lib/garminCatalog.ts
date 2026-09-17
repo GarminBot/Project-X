@@ -236,9 +236,9 @@ export const GARMIN_KATALOG: KatalogEintrag[] = [
     parameter: ["activity_id", "maxchart", "maxpoly"],
     status: "eingebunden",
     verwendetIn:
-      "lib/liveGarminTool.ts activityStream() — Live-Kategorie `activity_stream`",
+      "ZWEI Verwendungen mit unterschiedlichen Parametern: (1) lib/garminActivityDetail.ts holt EINMAL je Einheit die Streckenspur (maxPolylineSize=4000, maxChartSize=0) -> activities.route, gezeichnet in components/RouteBild.tsx und als Bild per Telegram nach dem Training; ein Nachlauf (getActivitiesOhneRoute) holt sie fuer bereits bearbeitete Einheiten nach. (2) lib/liveGarminTool.ts activityStream() liest live den Verlauf — Live-Kategorie `activity_stream`, maxPolylineSize=0.",
     luecke:
-      "Bewusst NICHT synchronisiert: die Sekunden-Zeitreihe hat je nach Laenge Tausende Messpunkte und darf nie unverdichtet in einen Prompt. Das Werkzeug rechnet sie auf zehn Abschnitte herunter (Puls, Tempo, Hoehe je Abschnitt) — das beantwortet die eigentliche Frage, ohne den Kontext zu sprengen.",
+      "Die SPUR wird synchronisiert, die ZEITREIHE nicht. Der Grund ist nicht die Groesse allein, sondern der Zeitschritt: Garmin liefert die Messpunkte ohne festen Abstand (die Antwort ist auf maxChartSize verdichtet, der Zeitstempel steht in directTimestamp), waehrend WorkoutVerlauf in activities.workout_series einen festen schrittSek voraussetzt. Sie halb mitzunehmen hiesse, eine Zeitreihe zu speichern, deren Abstaende niemand geprueft hat — das ist ein eigener Schritt. Live rechnet das Werkzeug sie auf zehn Abschnitte herunter (Puls, Tempo, Hoehe je Abschnitt), damit sie nie unverdichtet in einen Prompt geraet.",
   },
   {
     id: "get_activity_splits",
