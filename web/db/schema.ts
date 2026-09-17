@@ -24,6 +24,7 @@ import { sql } from "drizzle-orm";
 // Browser und darf deshalb nie Drizzle mitziehen. In diese Richtung (Schema
 // holt den Typ) bleibt gpx.ts abhaengigkeitsfrei; umgekehrt waere es das nicht.
 import type { Streckenprofil } from "@/lib/gpx";
+import type { Route } from "@/lib/route";
 
 /**
  * Wer der Athlet ist — aber NICHT, wie er sich ausweist.
@@ -1360,12 +1361,26 @@ export const activities = pgTable(
      * Trittfrequenz je Zeitscheibe) — nur bei Quelle "Apple Health".
      *
      * Haengt an der Aktivitaet und NICHT in healthkit_samples, weil er dort
-     * dem 30-Tage-Verfall unterlaege (AUFTRAG-IOS-SYNC-APP.md, 2.1): die
-     * Ausfuehrungs-Engine (lib/execution.ts — VI, Drift, EF) ist der einzige
-     * Leser, der Sekundenaufloesung braucht, und sie liest innerhalb eines
-     * Workouts. Also lebt der Verlauf so lange wie die Einheit selbst.
+     * dem Rohwert-Verfall unterlaege (ROH_FRIST_HOCHFREQUENZ_TAGE, heute 7):
+     * die Ausfuehrungs-Engine (lib/execution.ts — VI, Drift, EF) ist der
+     * einzige Leser, der Sekundenaufloesung braucht, und sie liest innerhalb
+     * eines Workouts. Also lebt der Verlauf so lange wie die Einheit selbst.
      */
     workoutSeries: jsonb("workout_series").$type<WorkoutVerlauf>(),
+    /**
+     * Die aufgezeichnete Strecke als kodierte Polyline (lib/route.ts).
+     *
+     * WARUM NICHT ALS PUNKTLISTE: eine Stunde mit 1 Hz sind 3'600 Punkte, als
+     * JSON rund 140 KB je Einheit. Kodiert sind es 5-8 Byte je Punkt, nach der
+     * Ausduennung auf 10-m-Raster rund 10 KB fuer einen 12-km-Lauf. Bei 500
+     * Einheiten ist das der Unterschied zwischen 5 MB und 70 MB — und die
+     * ganze Datenbank ist heute 53 MB gross.
+     *
+     * NULL heisst "nicht abgerufen ODER keine Spur aufgezeichnet" — beides ist
+     * fuer die Anzeige derselbe Fall (es gibt nichts zu zeichnen). Ob ein
+     * Abruf stattgefunden hat, steht in garminDetailAt.
+     */
+    route: jsonb("route").$type<Route>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   // NULL externalId (manuell erfasste Aktivitäten) kollidiert nie — Postgres

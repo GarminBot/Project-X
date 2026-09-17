@@ -11,6 +11,8 @@
 // da Garmins Developer-Program-Freigabe weiterhin aussteht.
 
 import { zustellen, zustellwege } from "./deliver";
+import { routeAlsPng } from "./routeBild";
+import { sendPhoto } from "./telegram";
 import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
 import type { GarminActivityDetail, healthMetrics, StravaSegmentErgebnis } from "@/db/schema";
@@ -1508,6 +1510,28 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       // und ein blockierter Bot sah aus wie ein erfolgreicher Versand. Der Text
       // steht immerhin im Chatverlauf und ist im Web sichtbar.
       console.error(`Post-Workout ${primary.id}: Zustellung fehlgeschlagen — ${zustellung.fehler}`);
+    }
+
+    // Die Strecke als Bild hinterher — NACH der Nachricht, nie statt ihr.
+    //
+    // Nur bei Telegram und nur, wenn die Nachricht ankam: ein Bild ohne den
+    // Text daneben ist wertlos, und im Web-Chat gibt es die Karte ohnehin
+    // (components/RouteBild.tsx). Scheitert es, bleibt es folgenlos —
+    // sendPhoto wirft nicht und die Einheit gilt weiterhin als kommentiert.
+    if (zustellung.ok && zustellung.kanal === "messenger" && wege.telegramChatId != null && primary.route) {
+      try {
+        // Ohne Text im Bild: die Beschriftung setzt Telegram selbst, mit
+        // sicher vorhandener Schrift (siehe routeAlsSvg).
+        const bild = await routeAlsPng(primary.route);
+        if (bild) {
+          const km = primary.route.laengeM / 1000;
+          await sendPhoto(wege.telegramChatId, bild, {
+            caption: `${primary.title} · ${km.toFixed(1)} km`,
+          });
+        }
+      } catch (err) {
+        console.warn(`Post-Workout ${primary.id}: Streckenbild fehlgeschlagen —`, err);
+      }
     }
     mitModell++;
   }

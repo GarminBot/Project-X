@@ -156,6 +156,44 @@ export async function sendMessage(chatId: number, rohtext: string) {
   }
 }
 
+/**
+ * Ein Bild in den Chat — heute die aufgezeichnete Strecke nach dem Training.
+ *
+ * MULTIPART STATT JSON, weil tg() den Rumpf als JSON schickt und Telegram eine
+ * Datei nur als multipart/form-data oder als bereits hochgeladene file_id
+ * annimmt. Deshalb hier ein eigener Aufruf statt tg().
+ *
+ * WIRFT NICHT. Ein Bild ist eine Zugabe: scheitert es, soll die Nachricht
+ * trotzdem rausgehen. Der Aufrufer bekommt false und kann es erwaehnen oder
+ * weglassen — er darf daran aber nicht scheitern.
+ */
+export async function sendPhoto(
+  chatId: number,
+  bild: Buffer,
+  opts: { dateiname?: string; caption?: string } = {},
+): Promise<boolean> {
+  try {
+    const form = new FormData();
+    form.set("chat_id", String(chatId));
+    if (opts.caption) {
+      // Telegram deckelt die Bildunterschrift bei 1024 Zeichen — laenger lehnt
+      // es die GANZE Anfrage ab, das Bild kaeme also gar nicht an.
+      form.set("caption", strippeMarker(opts.caption).slice(0, 1000));
+    }
+    form.set("photo", new Blob([new Uint8Array(bild)], { type: "image/png" }), opts.dateiname ?? "strecke.png");
+    const res = await anbieterFetch(`https://api.telegram.org/bot${token()}/sendPhoto`, { method: "POST", body: form });
+    const data = (await res.json()) as { ok: boolean; description?: string };
+    if (!data.ok) {
+      console.warn(`[telegram] sendPhoto abgelehnt: ${data.description ?? res.status}`);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn(`[telegram] sendPhoto fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
+  }
+}
+
 export async function getMe() {
   return tg("getMe") as Promise<{ username: string }>;
 }

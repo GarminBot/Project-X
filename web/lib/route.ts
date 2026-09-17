@@ -1,0 +1,238 @@
+/**
+ * Die aufgezeichnete Strecke einer Einheit — speichern, zeichnen, messen.
+ *
+ * WARUM EINE KODIERTE POLYLINE UND KEINE PUNKTLISTE: eine Stunde Aufzeichnung
+ * mit 1 Hz sind 3'600 Punkte. Als JSON-Array von {lat, lon} sind das rund
+ * 40 Byte je Punkt, also 140 KB fuer EINE Einheit — bei 500 Einheiten mehr als
+ * die gesamte Datenbank heute gross ist (53 MB, gemessen 17.09.2026). Der
+ * Google-Polyline-Algorithmus (Genauigkeit 5, also ~1 m) braucht fuer dieselbe
+ * Spur 5-8 Byte je Punkt. Ein 12-km-Lauf auf 10-m-Raster sind damit rund 10 KB.
+ *
+ * ISOMORPH: nur String und Math, keine Node- und keine Browser-APIs. Das Modul
+ * laeuft auf dem Server (Speichern, Telegram-Bild) und im Browser (Anzeige)
+ * — eine zweite Fassung fuer die andere Seite waere genau die Stelle, an der
+ * die beiden Zeichnungen irgendwann auseinanderlaufen.
+ */
+
+/** Ein Streckenpunkt, wie er aus der Aufzeichnung kommt. */
+export type RoutePunkt = { lat: number; lon: number };
+
+export type Route = {
+  version: 1;
+  /** Google Encoded Polyline, Genauigkeit 5. */
+  polyline: string;
+  /** Anzahl Punkte NACH dem Ausduennen — die Zahl, die im Polyline steckt. */
+  punkte: number;
+  /** Begrenzungsrechteck: erlaubt Zuschnitt und Vorschau ohne Dekodieren. */
+  minLat: number;
+  maxLat: number;
+  minLon: number;
+  maxLon: number;
+  /** Laenge der Spur in Metern — aus den Punkten gerechnet, nicht vom Geraet. */
+  laengeM: number;
+  quelle: "garmin" | "apple" | "coros" | "strava";
+};
+
+/**
+ * Mindestabstand zweier gespeicherter Punkte in Metern.
+ *
+ * 10 m ist die Grenze, unterhalb derer die Zeichnung nichts gewinnt: auf einem
+ * Bild von 600 px Breite deckt ein 12-km-Lauf rund 20 m je Pixel ab. Mehr
+ * Punkte kosten Platz und aendern die Linie nicht sichtbar. Fuer die Laenge
+ * ist die Ausduennung unerheblich, weil sie aus den ROHEN Punkten gerechnet
+ * wird, bevor ausgeduennt wird.
+ */
+export const MIN_ABSTAND_M = 10;
+
+/** Harte Obergrenze je Einheit. Eine Ironman-Radstrecke bleibt darunter. */
+export const MAX_PUNKTE = 5000;
+
+const ERDRADIUS_M = 6_371_000;
+
+/** Abstand zweier Punkte in Metern (Haversine). */
+export function abstandM(a: RoutePunkt, b: RoutePunkt): number {
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLon = (b.lon - a.lon) * rad;
+  const s =
+    Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * ERDRADIUS_M * Math.asin(Math.min(1, Math.sqrt(s)));
+}
+
+/** Plausibel? Koordinaten (0,0) sind der bekannte Platzhalter fuer "kein Fix". */
+export function istPunkt(p: unknown): p is RoutePunkt {
+  if (!p || typeof p !== "object") return false;
+  const { lat, lon } = p as Record<string, unknown>;
+  if (typeof lat !== "number" || typeof lon !== "number") return false;
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return false;
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return false;
+  // Genau 0/0 liegt im Golf von Guinea — als echte Trainingsstrecke so gut wie
+  // ausgeschlossen, als Ausfall eines GPS-Empfaengers dagegen der Normalfall.
+  if (lat === 0 && lon === 0) return false;
+  return true;
+}
+
+// ── Google Encoded Polyline ──────────────────────────────────────────────────
+//
+// Der Algorithmus schreibt die DIFFERENZ zum Vorgaenger in Fuenferbloecken,
+// jeder Block um 63 angehoben und ASCII-druckbar. Deshalb ist er fuer eine
+// Spur so sparsam: aufeinanderfolgende Punkte unterscheiden sich in den ersten
+// Stellen nicht, und die Differenz braucht ein bis zwei Zeichen statt zehn.
+
+function schreibeZahl(wert: number, aus: string[]): void {
+  let v = wert < 0 ? ~(wert << 1) : wert << 1;
+  while (v >= 0x20) {
+    aus.push(String.fromCharCode((0x20 | (v & 0x1f)) + 63));
+    v >>= 5;
+  }
+  aus.push(String.fromCharCode(v + 63));
+}
+
+export function kodierePolyline(punkte: readonly RoutePunkt[]): string {
+  const aus: string[] = [];
+  let letzteLat = 0;
+  let letzteLon = 0;
+  for (const p of punkte) {
+    const lat = Math.round(p.lat * 1e5);
+    const lon = Math.round(p.lon * 1e5);
+    schreibeZahl(lat - letzteLat, aus);
+    schreibeZahl(lon - letzteLon, aus);
+    letzteLat = lat;
+    letzteLon = lon;
+  }
+  return aus.join("");
+}
+
+export function dekodierePolyline(text: string): RoutePunkt[] {
+  const punkte: RoutePunkt[] = [];
+  let i = 0;
+  let lat = 0;
+  let lon = 0;
+  while (i < text.length) {
+    let ergebnis = 0;
+    let verschiebung = 0;
+    let byte = 0;
+    do {
+      byte = text.charCodeAt(i++) - 63;
+      ergebnis |= (byte & 0x1f) << verschiebung;
+      verschiebung += 5;
+    } while (byte >= 0x20 && i < text.length);
+    lat += ergebnis & 1 ? ~(ergebnis >> 1) : ergebnis >> 1;
+
+    ergebnis = 0;
+    verschiebung = 0;
+    do {
+      byte = text.charCodeAt(i++) - 63;
+      ergebnis |= (byte & 0x1f) << verschiebung;
+      verschiebung += 5;
+    } while (byte >= 0x20 && i < text.length);
+    lon += ergebnis & 1 ? ~(ergebnis >> 1) : ergebnis >> 1;
+
+    punkte.push({ lat: lat / 1e5, lon: lon / 1e5 });
+  }
+  return punkte;
+}
+
+/**
+ * Aus rohen Punkten eine speicherbare Route bauen.
+ *
+ * Die Laenge wird aus den ROHEN Punkten gerechnet, die Polyline aus den
+ * ausgeduennten — sonst waere die gespeicherte Laenge systematisch zu kurz,
+ * weil jede weggelassene Kurve die Strecke abschneidet.
+ */
+export function baueRoute(roh: readonly unknown[], quelle: Route["quelle"]): Route | null {
+  const punkte = roh.filter(istPunkt);
+  if (punkte.length < 2) return null;
+
+  let laengeM = 0;
+  for (let i = 1; i < punkte.length; i++) laengeM += abstandM(punkte[i - 1], punkte[i]);
+
+  const behalten: RoutePunkt[] = [punkte[0]];
+  for (const p of punkte.slice(1, -1)) {
+    if (abstandM(behalten[behalten.length - 1], p) >= MIN_ABSTAND_M) behalten.push(p);
+  }
+  behalten.push(punkte[punkte.length - 1]);
+
+  // Immer noch zu viele (sehr lange Einheit): gleichmaessig weiter ausduennen.
+  const fertig =
+    behalten.length <= MAX_PUNKTE
+      ? behalten
+      : behalten.filter((_, i) => i % Math.ceil(behalten.length / MAX_PUNKTE) === 0 || i === behalten.length - 1);
+
+  const lats = fertig.map((p) => p.lat);
+  const lons = fertig.map((p) => p.lon);
+  return {
+    version: 1,
+    polyline: kodierePolyline(fertig),
+    punkte: fertig.length,
+    minLat: Math.min(...lats),
+    maxLat: Math.max(...lats),
+    minLon: Math.min(...lons),
+    maxLon: Math.max(...lons),
+    laengeM: Math.round(laengeM),
+    quelle,
+  };
+}
+
+// ── Zeichnen ─────────────────────────────────────────────────────────────────
+
+export type Zeichnung = {
+  /** SVG-Pfad ("M x y L x y …") im Koordinatensystem 0..breite / 0..hoehe. */
+  pfad: string;
+  breite: number;
+  hoehe: number;
+  /** Start- und Endpunkt im selben System — fuer die Markierungen. */
+  start: { x: number; y: number };
+  ende: { x: number; y: number };
+  /** true, wenn Start und Ende praktisch zusammenfallen (Rundkurs). */
+  rundkurs: boolean;
+};
+
+/**
+ * Die Spur in ein Rechteck legen.
+ *
+ * WARUM DIE LAENGE MIT cos(lat) GESTAUCHT WIRD: ein Grad Laenge ist auf 47°
+ * Nord nur noch rund 76 km statt 111 km. Ohne diese Korrektur ist jede
+ * Schweizer Runde um ein Drittel in die Breite gezogen — die Strecke sieht
+ * dann schlicht falsch aus. Das ist die Mercator-Naeherung fuer kleine
+ * Ausschnitte; fuer eine Trainingsrunde ist der Fehler unter einem Promille.
+ */
+export function zeichneRoute(route: Route, breite = 600, hoehe = 400, rand = 12): Zeichnung {
+  const punkte = dekodierePolyline(route.polyline);
+  if (punkte.length < 2) {
+    return { pfad: "", breite, hoehe, start: { x: 0, y: 0 }, ende: { x: 0, y: 0 }, rundkurs: false };
+  }
+  const mittelLat = (route.minLat + route.maxLat) / 2;
+  const stauchung = Math.cos((mittelLat * Math.PI) / 180);
+
+  const spanX = Math.max(1e-9, (route.maxLon - route.minLon) * stauchung);
+  const spanY = Math.max(1e-9, route.maxLat - route.minLat);
+  const nutzbarX = breite - 2 * rand;
+  const nutzbarY = hoehe - 2 * rand;
+  // EIN Massstab fuer beide Achsen, sonst waere die Form verzerrt.
+  const massstab = Math.min(nutzbarX / spanX, nutzbarY / spanY);
+  const versatzX = rand + (nutzbarX - spanX * massstab) / 2;
+  const versatzY = rand + (nutzbarY - spanY * massstab) / 2;
+
+  const xy = (p: RoutePunkt) => ({
+    x: versatzX + (p.lon - route.minLon) * stauchung * massstab,
+    // y waechst nach unten, Breitengrad nach oben — deshalb gespiegelt.
+    y: versatzY + (route.maxLat - p.lat) * massstab,
+  });
+
+  const teile: string[] = [];
+  for (let i = 0; i < punkte.length; i++) {
+    const { x, y } = xy(punkte[i]);
+    teile.push(`${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`);
+  }
+  const start = xy(punkte[0]);
+  const ende = xy(punkte[punkte.length - 1]);
+  return {
+    pfad: teile.join(" "),
+    breite,
+    hoehe,
+    start,
+    ende,
+    rundkurs: abstandM(punkte[0], punkte[punkte.length - 1]) < 100,
+  };
+}

@@ -1,7 +1,7 @@
 // Daten-Zugriffsschicht — löst lib/mockdata.ts vollständig ab. Jede Funktion
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
-import { and, asc, desc, eq, getTableColumns, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import type { InferSelectModel } from "drizzle-orm";
 import { cache } from "react";
 import { schlafGuete } from "./engines/schlafGuete";
@@ -57,6 +57,7 @@ import type {
 } from "@/db/schema";
 import { PLANRELEVANTE_RENNFELDER, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
 import type { Streckenprofil } from "./gpx";
+import type { Route } from "./route";
 import { istVorbereitungstyp } from "./mx";
 import { naechsterRedsMarker } from "./koerperkomposition";
 // Zyklusfrei: lib/engines/wettkampf.ts importiert nur den Sport-Typ aus
@@ -817,7 +818,17 @@ export type AktivitaetKontext = AktivitaetSchlank &
   Partial<
     Pick<
       AktivitaetVoll,
-      "coachNote" | "coachNoteClaimedAt" | "stravaSegments" | "stravaSegmentsAt" | "garminDetailAt" | "manualFields" | "workoutSeries"
+      | "coachNote"
+      | "coachNoteClaimedAt"
+      | "stravaSegments"
+      | "stravaSegmentsAt"
+      | "garminDetailAt"
+      | "manualFields"
+      | "workoutSeries"
+      // Die Streckenspur ist mit rund 10 KB je Einheit die groesste einzelne
+      // Spalte — sie gehoert deshalb NICHT in die schlanke Auswahl. Gebraucht
+      // wird sie nur dort, wo sie auch gezeichnet wird.
+      | "route"
     >
   >;
 
@@ -1354,6 +1365,62 @@ export async function getActivitiesOhneDetail(userId: string, limit = 3, source:
 }
 
 /**
+ * Nur die Streckenspur setzen, ohne das Detail anzufassen.
+ *
+ * WARUM NICHT setActivityGarminDetail: die Funktion schreibt `garminDetail`
+ * bedingungslos aus ihrem Parameter. Sie mit `null` zu rufen, um "nur die
+ * Route" zu setzen, wuerde das bereits gespeicherte Detail (Zonen, Runden,
+ * Wetter, Trainingseffekt) loeschen — und zwar lautlos.
+ *
+ * Wie ueberall hier per coalesce: eine bereits vorhandene Spur gewinnt.
+ */
+export async function setActivityRoute(userId: string, externalId: string, route: Route): Promise<boolean> {
+  const res = await db
+    .update(activitiesTable)
+    .set({ route: sql`coalesce(${activitiesTable.route}, ${JSON.stringify(route)}::jsonb)` })
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.externalId, externalId)))
+    .returning({ id: activitiesTable.id });
+  return res.length > 0;
+}
+
+/**
+ * Einheiten, die ihr Detail schon haben, aber noch keine Streckenspur.
+ *
+ * WARUM ES DIESE ZWEITE ABFRAGE BRAUCHT: getActivitiesOhneDetail filtert auf
+ * `garminDetailAt IS NULL`. Als die Spur dazukam, war dieses Feld bei jeder
+ * bestehenden Einheit gesetzt — ohne einen eigenen Nachlauf haette also KEINE
+ * der bereits erfassten Einheiten je eine Karte bekommen, und das Feature
+ * waere fuer den gesamten Bestand unsichtbar geblieben.
+ *
+ * NUR MIT DISTANZ: Kraft, Rudergeraet und Beckenschwimmen haben keine Spur,
+ * der Abruf waere eine Anfrage ins Nichts gegen eine inoffizielle
+ * Schnittstelle mit hartem Rate-Limit.
+ *
+ * DIE ZEITGRENZE ist der eigentliche Schutz: ein Nachlauf ueber alle 469
+ * Garmin-Einheiten waeren 469 zusaetzliche Anfragen. Die juengsten zuerst, und
+ * nur so weit zurueck, wie eine Karte noch interessiert.
+ */
+export async function getActivitiesOhneRoute(userId: string, limit: number, tageZurueck: number) {
+  return db
+    .select()
+    .from(activitiesTable)
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        eq(activitiesTable.source, GARMIN_SOURCE),
+        isNotNull(activitiesTable.externalId),
+        // Schon bearbeitet — sonst holt der normale Durchlauf sie ohnehin.
+        isNotNull(activitiesTable.garminDetailAt),
+        isNull(activitiesTable.route),
+        gt(activitiesTable.distanceKm, 0.3),
+        gte(activitiesTable.date, shiftIsoDate(todayIsoZurich(), -tageZurueck)),
+      ),
+    )
+    .orderBy(desc(activitiesTable.date), desc(activitiesTable.createdAt), asc(activitiesTable.id))
+    .limit(limit);
+}
+
+/**
  * Apple-Einheiten dieser Tage — fuer die Verknuepfung mit Werten, die HealthKit
  * als EIGENE Samples liefert (Anstrengung, Laufdynamik; lib/healthkit/
  * einheitVerknuepfung.ts). Schmal: nur, was die Fensterrechnung und das
@@ -1444,6 +1511,15 @@ export async function setActivityGarminDetail(
     /** Selbsteinschaetzung von der Uhr (RPE 1-10, Gefuehl) — siehe DetailErgebnis. */
     selbst?: { rpe: number | null; gefuehl: string | null };
     /**
+     * Die aufgezeichnete Strecke (lib/route.ts).
+     *
+     * Wie avgHr und RPE per coalesce: eine bereits gespeicherte Spur wird
+     * NICHT ueberschrieben. Das ist hier besonders wichtig, weil der Abruf pro
+     * Einheit nur einmal stattfindet — ein zweiter Lauf mit leerer Antwort
+     * darf eine vorhandene Spur nicht loeschen.
+     */
+    route?: Route | null;
+    /**
      * Quelle der Zeile. Vorgabe Garmin; die Sync-App schreibt dieselbe
      * Detailstruktur fuer "Apple Health" (lib/healthkit/abbildung.ts). Ohne
      * diesen Parameter traf das UPDATE fuer Apple-Einheiten NULL Zeilen —
@@ -1467,6 +1543,7 @@ export async function setActivityGarminDetail(
   // kann 'rate' den Uhr-Wert weiterhin jederzeit korrigieren (echtes UPDATE).
   if (opts.selbst?.rpe != null) patch.rpe = sql`coalesce(${activitiesTable.rpe}, ${opts.selbst.rpe})`;
   if (opts.selbst?.gefuehl) patch.feeling = sql`coalesce(${activitiesTable.feeling}, ${opts.selbst.gefuehl})`;
+  if (opts.route) patch.route = sql`coalesce(${activitiesTable.route}, ${JSON.stringify(opts.route)}::jsonb)`;
   if (opts.watt) {
     const { avg, norm, max } = opts.watt;
     if (avg != null) patch.avgWatts = sql`coalesce(${activitiesTable.avgWatts}, ${avg})`;

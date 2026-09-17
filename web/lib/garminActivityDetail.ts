@@ -41,8 +41,9 @@ import type {
   GarminZonenMinuten,
 } from "@/db/schema";
 import { formatTempo } from "./analyticsShaping";
+import { baueRoute, type Route } from "./route";
 import { garminRawGetAny, restoreGarminSession } from "./garminConnect";
-import { getActivitiesOhneDetail, setActivityGarminDetail } from "./repo";
+import { getActivitiesOhneDetail, getActivitiesOhneRoute, setActivityGarminDetail, setActivityRoute } from "./repo";
 
 // Wie viele noch unbearbeitete Einheiten ein Durchlauf hoechstens abarbeitet.
 // Bei 4-6 Anfragen pro Einheit sind das im schlimmsten Fall 18 Anfragen — das
@@ -249,6 +250,8 @@ export type DetailErgebnis = {
    * Kontext), nicht ins Detail-jsonb.
    */
   selbst: { rpe: number | null; gefuehl: string | null };
+  /** Die aufgezeichnete Strecke — null, wenn keine Spur vorliegt oder die Einheit keine Distanz hat. */
+  route: Route | null;
   erfolgreich: string[];
   fehlgeschlagen: string[];
   leer: string[];
@@ -268,15 +271,15 @@ export type DetailErgebnis = {
 export async function fetchGarminActivityDetail(
   userId: string,
   aktivitaetsId: string,
-  opts: { typ?: string | null; ftpBekannt?: boolean } = {},
+  opts: { typ?: string | null; ftpBekannt?: boolean; hatDistanz?: boolean } = {},
 ): Promise<DetailErgebnis> {
   const erfolgreich: string[] = [];
   const fehlgeschlagen: string[] = [];
   const leer: string[] = [];
 
-  async function hole(name: string, pfad: string): Promise<unknown> {
+  async function hole(name: string, pfad: string, query?: Record<string, string>): Promise<unknown> {
     try {
-      const daten = await garminRawGetAny(userId, pfad);
+      const daten = await garminRawGetAny(userId, pfad, query);
       // `[]` und `{}` sind in JS truthy — ohne diese Pruefung meldete die
       // Diagnose "erfolgreich", waehrend nichts ankam (derselbe Fehler wie
       // frueher beim Tages-Schnappschuss).
@@ -393,8 +396,78 @@ export async function fetchGarminActivityDetail(
     if (leistungsZonen.length) detail.leistungsZonenMinuten = leistungsZonen;
   }
 
+  // --- 7) Die aufgezeichnete Strecke ---
+  //
+  // NUR BEI EINHEITEN MIT DISTANZ: Krafttraining, Rudergeraet und Schwimmen im
+  // Becken haben keine Spur, der Abruf waere eine Anfrage ins Nichts gegen eine
+  // inoffizielle Schnittstelle mit hartem Rate-Limit.
+  //
+  // maxChartSize=0, weil hier AUSDRUECKLICH nur die Spur geholt wird: die
+  // Messreihen derselben Antwort (Puls, Watt, Trittfrequenz je Zeitscheibe)
+  // brauchen eine eigene Normalisierung — Garmin liefert sie ohne festen
+  // Zeitschritt, waehrend WorkoutVerlauf einen voraussetzt. Das ist ein eigener
+  // Schritt; ihn hier halb mitzunehmen hiesse, eine Zeitreihe zu speichern,
+  // deren Abstaende niemand geprueft hat.
+  let route: Route | null = null;
+  if (opts.hatDistanz) {
+    const spur = await hole("Strecke", `/activity-service/activity/${aktivitaetsId}/details`, {
+      maxChartSize: "0",
+      maxPolylineSize: String(MAX_POLYLINE_PUNKTE),
+    });
+    route = leseGarminRoute(spur);
+    if (spur && !route) {
+      // Antwort da, aber keine Spur lesbar: die tatsaechlichen Schluessel ins
+      // Log, statt still nichts zu speichern. Genau so ist beim Tages-
+      // Schnappschuss ein falscher Feldname sichtbar geworden.
+      const schluessel = istObj(spur) ? Object.keys(spur).join(", ") : typeof spur;
+      console.warn(`[garmin] Strecke nicht lesbar fuer ${aktivitaetsId} — Antwort hatte: ${schluessel}`);
+    }
+  }
+
   const hatInhalt = Object.keys(detail).length > 0;
-  return { detail: hatInhalt ? detail : null, avgHr, watt, selbst, erfolgreich, fehlgeschlagen, leer };
+  return { detail: hatInhalt ? detail : null, route, avgHr, watt, selbst, erfolgreich, fehlgeschlagen, leer };
+}
+
+/**
+ * Wie viele Streckenpunkte Garmin liefern soll.
+ *
+ * 4000 ist der Wert, den auch die Katalog-Probe auf /admin benutzt. Nach dem
+ * Ausduennen auf 10-m-Raster (lib/route.ts) bleiben davon bei einer normalen
+ * Laufrunde deutlich weniger uebrig — die Zahl ist die Obergrenze dessen, was
+ * Garmin schickt, nicht dessen, was wir speichern.
+ */
+const MAX_POLYLINE_PUNKTE = 4000;
+
+/**
+ * Die Spur aus Garmins Detail-Antwort lesen — tolerant, wie alles hier.
+ *
+ * Garmin legt sie unter geoPolylineDTO.polyline als Liste von Punkten mit
+ * lat/lon (dazu altitude, time, distance, die wir nicht brauchen). Die
+ * Feldnamen stammen aus dem dokumentierten Katalog-Eintrag und aus dem, was
+ * das Live-Werkzeug bereits von diesem Endpunkt liest — NICHT aus einer
+ * eigenen Messung: der Produktions-Vault ist von der Entwicklungsumgebung aus
+ * bewusst nicht zu oeffnen. Passt die Form nicht, bleibt die Route null und
+ * der Aufrufer schreibt die tatsaechlichen Schluessel ins Log.
+ */
+export function leseGarminRoute(payload: unknown): Route | null {
+  if (!istObj(payload)) return null;
+  const dto = payload.geoPolylineDTO ?? payload.geoPolyline ?? null;
+  const liste = istObj(dto) ? dto.polyline : null;
+  if (!Array.isArray(liste)) return null;
+  const punkte = liste.map((p) => {
+    if (!istObj(p)) return null;
+    // Garmin schreibt lat/lon; andere Schreibweisen kosten nichts und fangen
+    // eine Umbenennung ab, ohne etwas zu erfinden.
+    const lat = zahlAus(p.lat ?? p.latitude);
+    const lon = zahlAus(p.lon ?? p.longitude ?? p.lng);
+    return lat != null && lon != null ? { lat, lon } : null;
+  });
+  return baueRoute(punkte.filter((p) => p !== null), "garmin");
+}
+
+function zahlAus(v: unknown): number | null {
+  const n = typeof v === "string" ? Number(v) : v;
+  return typeof n === "number" && Number.isFinite(n) ? n : null;
 }
 
 /**
@@ -524,6 +597,8 @@ export type DetailLaufErgebnis = {
   bearbeitet: number;
   /** Davon mit tatsaechlich gespeichertem Detail. */
   gespeichert: number;
+  /** Nachgeholte Streckenspuren fuer bereits bearbeitete Einheiten. */
+  routen: number;
   /** Abbruch wegen Garmins Rate-Limit — der Rest folgt beim naechsten Lauf. */
   rateLimit: boolean;
   fehler: string[];
@@ -546,7 +621,7 @@ export async function verarbeiteOffeneAktivitaeten(
   userId: string,
   opts: { limit?: number; ftpBekannt?: boolean; sessionBereit?: boolean } = {},
 ): Promise<DetailLaufErgebnis> {
-  const ergebnis: DetailLaufErgebnis = { bearbeitet: 0, gespeichert: 0, rateLimit: false, fehler: [] };
+  const ergebnis: DetailLaufErgebnis = { bearbeitet: 0, gespeichert: 0, routen: 0, rateLimit: false, fehler: [] };
 
   // Der Rohabruf braucht ein gueltiges Token. Wird die Funktion aus dem Sync
   // heraus aufgerufen, ist die Sitzung schon wiederhergestellt — dann spart
@@ -571,16 +646,18 @@ export async function verarbeiteOffeneAktivitaeten(
       continue;
     }
     try {
-      const { detail, avgHr, watt, selbst, erfolgreich, leer, fehlgeschlagen } = await fetchGarminActivityDetail(userId, id, {
+      const { detail, route, avgHr, watt, selbst, erfolgreich, leer, fehlgeschlagen } = await fetchGarminActivityDetail(userId, id, {
         typ: aktivitaet.type,
         ftpBekannt: opts.ftpBekannt,
+        // Ohne Distanz gibt es keine Spur — Kraft, Rudergeraet, Beckenschwimmen.
+        hatDistanz: (aktivitaet.distanceKm ?? 0) > 0.3,
       });
       // Hat Garmin ueberhaupt geantwortet? "Leer" zaehlt dazu — das heisst
       // "zu dieser Einheit gibt es das nicht", also nichts, was ein zweiter
       // Versuch aendern wuerde.
       const geantwortet = erfolgreich.length > 0 || leer.length > 0;
       if (geantwortet) {
-        await setActivityGarminDetail(userId, externalId, detail, { avgHr, watt, selbst });
+        await setActivityGarminDetail(userId, externalId, detail, { avgHr, watt, selbst, route });
         ergebnis.bearbeitet += 1;
         if (detail) ergebnis.gespeichert += 1;
       } else {
@@ -610,8 +687,81 @@ export async function verarbeiteOffeneAktivitaeten(
       // nicht dauerhaft als "versucht" abstempeln.
     }
   }
+
+  // --- Nachlauf: Strecken fuer Einheiten, die ihr Detail schon haben ---
+  //
+  // Als die Spur dazukam, trug jede bestehende Einheit bereits einen
+  // garminDetailAt — die Schleife oben sieht sie deshalb nie wieder. Ohne
+  // diesen Block bekaeme der gesamte Bestand nie eine Karte.
+  //
+  // EIN Abruf je Einheit, wenige je Durchlauf: der Bestand arbeitet sich damit
+  // ueber Tage ab, statt Garmins inoffizielle Schnittstelle in einem Schwung
+  // mit hunderten Anfragen zu treffen. Ein Rate-Limit bricht sofort ab.
+  if (!ergebnis.rateLimit) {
+    const ohneRoute = await getActivitiesOhneRoute(userId, ROUTEN_NACHLAUF_PRO_LAUF, ROUTEN_NACHLAUF_TAGE);
+    for (const aktivitaet of ohneRoute) {
+      const id = garminAktivitaetsId(aktivitaet.externalId);
+      if (!id) continue;
+      try {
+        const spur = await garminRawGetAny(userId, `/activity-service/activity/${id}/details`, {
+          maxChartSize: "0",
+          maxPolylineSize: String(MAX_POLYLINE_PUNKTE),
+        });
+        const route = leseGarminRoute(spur);
+        if (route) {
+          await setActivityRoute(userId, aktivitaet.externalId!, route);
+          ergebnis.routen += 1;
+        } else {
+          // Keine Spur (Indoor-Einheit, alte Aufzeichnung ohne GPS): eine
+          // leere Route vermerken, sonst steht die Zeile in JEDEM Durchlauf
+          // wieder vorne und verbraucht dauerhaft Anfragen.
+          await setActivityRoute(userId, aktivitaet.externalId!, LEERE_ROUTE);
+        }
+      } catch (err) {
+        if (err instanceof GarminRateLimitError) {
+          ergebnis.rateLimit = true;
+          break;
+        }
+        // Wie oben: kein Vermerk, damit ein Netzaussetzer die Einheit nicht
+        // dauerhaft von der Karte ausschliesst.
+        ergebnis.fehler.push(`Strecke ${aktivitaet.title}: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
+
   return ergebnis;
 }
+
+/**
+ * Wie viele Strecken ein Durchlauf nachholt und wie weit zurueck.
+ *
+ * 5 je Lauf bei einem Cron-Takt von 10 Minuten ist schnell genug, um einen
+ * Bestand von rund 300 Einheiten in gut zehn Stunden aufzuarbeiten, und
+ * langsam genug, dass Garmins Anti-Bot-System keinen Schwung sieht. 120 Tage
+ * decken die Saison ab, um die es beim Zurueckblaettern geht.
+ */
+const ROUTEN_NACHLAUF_PRO_LAUF = 5;
+const ROUTEN_NACHLAUF_TAGE = 120;
+
+/**
+ * Der Vermerk "geprueft, keine Spur".
+ *
+ * Eine leere Polyline ist als Route unbrauchbar — genau deshalb taugt sie als
+ * Markierung: zeichneRoute liefert dafuer keinen Pfad, die Anzeige zeigt also
+ * nichts, und die Auswahl (route IS NULL) greift nicht mehr. Ohne so einen
+ * Vermerk stuende jede Indoor-Einheit in jedem Durchlauf erneut an.
+ */
+const LEERE_ROUTE: Route = {
+  version: 1,
+  polyline: "",
+  punkte: 0,
+  minLat: 0,
+  maxLat: 0,
+  minLon: 0,
+  maxLon: 0,
+  laengeM: 0,
+  quelle: "garmin",
+};
 
 /**
  * Eine Zeile fuer den Coach-Kontext: die Zonen-Aufteilung der letzten Einheit.

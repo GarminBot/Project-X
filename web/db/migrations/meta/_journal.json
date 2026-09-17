@@ -715,6 +715,13 @@
       "when": 1789466269444,
       "tag": "0102_betrieb_indexe",
       "breakpoints": true
+    },
+    {
+      "idx": 103,
+      "version": "7",
+      "when": 1789643319504,
+      "tag": "0103_known_jubilee",
+      "breakpoints": true
     }
   ]
 }
