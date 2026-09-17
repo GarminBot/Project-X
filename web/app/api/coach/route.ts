@@ -8,6 +8,7 @@ import { stilFuer, stilSuffix } from "@/lib/coachStil";
 import { beschreibeKontext } from "@/lib/kontextBausteine";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
+import { ESS_NACHFASSEN, mussEssenNachfassen } from "@/lib/engines/essAbsicht";
 import { darfChatten } from "@/lib/budget";
 import { CHAT_REGEL, DOKUMENT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, retryAfter, sperrText } from "@/lib/rateLimit";
 import { protokolliereNutzung } from "@/lib/usage";
@@ -644,13 +645,17 @@ ${ernaehrungOut.text}</jetzt>` },
               currentMessages = appendUserNote(currentMessages, TRUNCATION_HINT);
               continue;
             }
-            if (!nachgefasst && absicht.erkannt && !turnLog.tools.some((t) => PLAN_WERKZEUGE.includes(t))) {
+            // Dasselbe fuers ESSEN — siehe lib/engines/essAbsicht.ts und den
+            // Zwilling in lib/chatbot.ts.
+            const planOffen = absicht.erkannt && !turnLog.tools.some((t) => PLAN_WERKZEUGE.includes(t));
+            const essOffen = mussEssenNachfassen({ athletenText: lastUserMessage?.content ?? "", antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
+            if (!nachgefasst && (planOffen || essOffen)) {
               nachgefasst = true;
               extraRunden = 1;
               turnLog.nachgefasst = true;
               currentMessages = appendUserNote(
                 [...currentMessages, { role: "assistant", content: final.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-                PLAN_NACHFASSEN,
+                [planOffen ? PLAN_NACHFASSEN : "", essOffen ? ESS_NACHFASSEN : ""].filter(Boolean).join("\n"),
               );
               continue;
             }
@@ -675,7 +680,7 @@ ${ernaehrungOut.text}</jetzt>` },
             toolUses.map(async (toolUse) => ({
               type: "tool_result" as const,
               tool_use_id: toolUse.id,
-              content: await dispatchCoachTool(user.sub, toolUse),
+              content: await dispatchCoachTool(user.sub, toolUse, lastUserMessage?.content ?? ""),
             })),
           );
           revalidatePath("/");

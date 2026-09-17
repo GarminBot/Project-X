@@ -4992,6 +4992,23 @@ export async function deleteMeal(userId: string, mealId: string) {
   return result.length > 0;
 }
 
+/**
+ * EINE Mahlzeit, unabhaengig vom Tag.
+ *
+ * Fuer den Loesch-Riegel in lib/mealTool.ts: der muss wissen, WANN der Eintrag
+ * angelegt wurde und WIE er heisst, bevor er ihn wegwerfen laesst. Ueber
+ * getMealsForDay ginge das nicht — eine rueckdatierte Mahlzeit von gestern
+ * steht dort nicht drin, und genau die ist die schutzbeduerftigste.
+ */
+export async function getMealById(userId: string, mealId: string) {
+  const [row] = await db
+    .select({ id: mealsTable.id, dish: mealsTable.dish, calories: mealsTable.calories, createdAt: mealsTable.createdAt })
+    .from(mealsTable)
+    .where(and(eq(mealsTable.userId, userId), eq(mealsTable.id, mealId)))
+    .limit(1);
+  return row ?? null;
+}
+
 // Für den Nährstoff-Check (app/api/cron/nutrition-check) — alle über Fotos
 // geloggten Mahlzeiten eines Kalendertags. dayStart/dayEnd als Date statt
 // ISO-String, damit der Aufrufer die Tagesgrenze in der richtigen Zeitzone

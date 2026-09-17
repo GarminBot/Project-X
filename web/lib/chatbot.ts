@@ -24,6 +24,7 @@ import { athletenFehlertext, istZeitueberschreitung } from "./llm/rueckfall";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { ladePlanSicht, getPlanAdherence } from "./plan";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "./engines/planAbsicht";
+import { ESS_NACHFASSEN, mussEssenNachfassen } from "./engines/essAbsicht";
 import { FORMAT_KURZ } from "./textFormat";
 import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
@@ -534,13 +535,21 @@ ${ernaehrungOut.text}</jetzt>` },
       // "morgen Radtour statt Lauf" verloren — der Coach schrieb "ist notiert"
       // und rief kein Werkzeug auf. Einmal ausdruecklich nachfassen; bleibt es
       // auch dann dabei, laeuft alles wie bisher weiter.
-      if (!nachgefasst && absicht.erkannt && !turnLog.tools.some((t) => PLAN_WERKZEUGE.includes(t))) {
+      //
+      // Dasselbe fuers ESSEN (lib/engines/essAbsicht.ts): am 13.09. und 16.09.
+      // sagte der Coach "Erfasst" samt Naehrwerten und rief kein log_meal auf.
+      // Zwei Wege fuehren hier zum Nachfassen, und der zweite ist der
+      // verlaesslichere: die Behauptung in der eigenen Antwort ist pruefbar,
+      // egal ob die Mahlzeit als Foto, Sprachnachricht oder Aufzaehlung kam.
+      const planOffen = absicht.erkannt && !turnLog.tools.some((t) => PLAN_WERKZEUGE.includes(t));
+      const essOffen = mussEssenNachfassen({ athletenText: userText, antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
+      if (!nachgefasst && (planOffen || essOffen)) {
         nachgefasst = true;
         extraRunden = 1;
         turnLog.nachgefasst = true;
         currentMessages = appendUserNote(
           [...currentMessages, { role: "assistant", content: msg.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-          PLAN_NACHFASSEN,
+          [planOffen ? PLAN_NACHFASSEN : "", essOffen ? ESS_NACHFASSEN : ""].filter(Boolean).join("\n"),
         );
         continue;
       }
@@ -559,7 +568,7 @@ ${ernaehrungOut.text}</jetzt>` },
       toolUses.map(async (toolUse) => ({
         type: "tool_result" as const,
         tool_use_id: toolUse.id,
-        content: await dispatchCoachTool(userId, toolUse),
+        content: await dispatchCoachTool(userId, toolUse, userText),
       })),
     );
 

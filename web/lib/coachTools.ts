@@ -315,9 +315,19 @@ export function withClosingRequest(messages: Anthropic.MessageParam[], proaktiv 
 export const TRUNCATION_HINT =
   "Deine letzte Antwort war zu lang und wurde abgeschnitten, der Werkzeug-Aufruf kam deshalb nicht an. Versuch es nochmal kompakter: ändere pro Aufruf höchstens drei Tage, halte die Beschreibungen kurz, und lass watchSteps weg, wo sie nicht nötig sind.";
 
+/**
+ * Fuehrt einen Werkzeug-Aufruf aus.
+ *
+ * `athletenText` ist die Nachricht, die diesen Zug ausgeloest hat. Sie ist
+ * optional, weil die proaktiven Pfade keine haben (dort schreibt der Coach von
+ * sich aus) — gebraucht wird sie bisher an genau einer Stelle: log_meal muss
+ * wissen, ob der Athlet eine Loeschung ueberhaupt verlangt hat. Siehe
+ * lib/mealTool.ts und lib/engines/essAbsicht.ts.
+ */
 export async function dispatchCoachTool(
   userId: string,
   toolUse: Anthropic.ToolUseBlock,
+  athletenText?: string,
 ): Promise<string> {
   try {
     if (toolUse.name === PLAN_EDIT_TOOL.name) {
@@ -343,7 +353,7 @@ export async function dispatchCoachTool(
       return await executeLiveGarminTool(userId, toolUse.input as LiveGarminToolInput);
     }
     if (toolUse.name === MEAL_LOG_TOOL.name) {
-      return await executeMealTool(userId, toolUse.input as MealToolInput);
+      return await executeMealTool(userId, toolUse.input as MealToolInput, athletenText);
     }
     if (toolUse.name === FRAMEWORK_TOOL.name) {
       return await executeFrameworkTool(userId, toolUse.input as FrameworkToolInput);

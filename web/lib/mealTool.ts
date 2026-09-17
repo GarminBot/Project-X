@@ -15,13 +15,19 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { berechneNaehrwerte, ZUTATEN_SCHEMA, type Zutat } from "./foodDb";
 import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
-import { addMeal, deleteMeal, getMealsForDay, updateMeal } from "./repo";
+import { addMeal, deleteMeal, getMealById, getMealsForDay, updateMeal } from "./repo";
+import { FRISCH_MINUTEN, istFrisch, willLoeschen } from "./engines/essAbsicht";
 import { todayRangeZurich } from "./time";
 
 export const MEAL_LOG_TOOL: Anthropic.Tool = {
   name: "log_meal",
   description:
-    "Mahlzeit erfassen, korrigieren oder loeschen, die der Athlet im Gespraech erwaehnt. Bei 'add': die Mahlzeit in Zutaten zerlegen (Menge in Gramm + englischer Suchbegriff) — die Naehrwerte rechnet dann die USDA-Datenbank.",
+    "Mahlzeit erfassen, korrigieren oder loeschen, die der Athlet im Gespraech erwaehnt. " +
+    "Bei 'add': die Mahlzeit in Zutaten zerlegen (Menge in Gramm + englischer Suchbegriff) — die Naehrwerte rechnet dann die USDA-Datenbank. " +
+    "NUR ein Aufruf aendert die Bilanz: eine Aufzaehlung im Text speichert nichts. " +
+    "Die Tagessumme steht im Ergebnis — nenne sie NUR von dort, rechne sie nie selbst hoch. " +
+    "'delete' und ein 'update', das den Namen der Mahlzeit austauscht, gehen nur, wenn der Athlet es ausdruecklich verlangt " +
+    "(oder der Eintrag gerade erst entstanden ist). Eine weitere Mahlzeit ist IMMER 'add' — nie 'update' auf eine bestehende.",
   input_schema: {
     type: "object",
     properties: {
@@ -70,7 +76,48 @@ function num(value: number | undefined): number {
   return Number.isFinite(value) && (value as number) >= 0 ? Math.round(value as number) : 0;
 }
 
-export async function executeMealTool(userId: string, input: MealToolInput): Promise<string> {
+/**
+ * Der Riegel: darf diese Mahlzeit ueberhaupt verschwinden?
+ *
+ * ── DER AUFTRAG (Betreiber, 17.09.2026) ────────────────────────────────────
+ * "Das darf nicht passieren, ausser der Nutzer sagt es ausdruecklich."
+ *
+ * Bis hierher entschied das allein das Modell: es konnte jede Mahlzeit des
+ * Tages loeschen oder mit einer anderen ueberschreiben, ohne dass der Athlet
+ * das verlangt haette. Eine Prompt-Regel dagegen waere genau das, was bei der
+ * Erfassung schon zweimal nicht gereicht hat.
+ *
+ * Erlaubt ist eine Loeschung in zwei Faellen:
+ *   1. Der Athlet hat sie verlangt (lib/engines/essAbsicht.ts, willLoeschen).
+ *   2. Der Eintrag ist keine 15 Minuten alt — dann ist es eine gerade
+ *      entstandene Doppelerfassung, die der Coach selbst aufraeumen darf.
+ *      Diese Ausnahme gibt es, weil genau das am 11.09. richtig war.
+ */
+async function darfWeg(
+  userId: string,
+  mealId: string,
+  athletenText: string | undefined,
+): Promise<{ ok: true; dish: string } | { ok: false; grund: string }> {
+  const meal = await getMealById(userId, mealId);
+  if (!meal) return { ok: false, grund: `Mahlzeit ${mealId.slice(0, 8)} nicht gefunden.` };
+  if (willLoeschen(athletenText ?? "")) return { ok: true, dish: meal.dish };
+  if (istFrisch(meal.createdAt)) return { ok: true, dish: meal.dish };
+  return {
+    ok: false,
+    grund:
+      `"${meal.dish}" wurde NICHT angetastet: der Athlet hat in dieser Nachricht nicht darum gebeten, ` +
+      `sie zu loeschen oder zu ersetzen, und sie ist aelter als ${FRISCH_MINUTEN} Minuten. ` +
+      `Willst du sie wirklich weghaben, frag ihn zuerst. Eine NEUE Mahlzeit traegst du mit action add ein — ` +
+      `die alte bleibt dabei stehen.`,
+  };
+}
+
+export async function executeMealTool(
+  userId: string,
+  input: MealToolInput,
+  /** Die Nachricht, die diesen Zug ausgeloest hat — Grundlage des Loesch-Riegels. */
+  athletenText?: string,
+): Promise<string> {
   const operations = input.operations ?? [];
   if (operations.length === 0) return "Keine Operationen angegeben — nichts unternommen.";
 
@@ -82,6 +129,11 @@ export async function executeMealTool(userId: string, input: MealToolInput): Pro
         results.push("'delete' ohne id übersprungen.");
         continue;
       }
+      const erlaubt = await darfWeg(userId, op.id, athletenText);
+      if (!erlaubt.ok) {
+        results.push(erlaubt.grund);
+        continue;
+      }
       const ok = await deleteMeal(userId, op.id);
       results.push(ok ? `Mahlzeit ${op.id.slice(0, 8)} gelöscht.` : `Mahlzeit ${op.id.slice(0, 8)} nicht gefunden.`);
       continue;
@@ -91,6 +143,17 @@ export async function executeMealTool(userId: string, input: MealToolInput): Pro
       if (!op.id) {
         results.push("'update' ohne id übersprungen.");
         continue;
+      }
+      // Ein update, das das GERICHT austauscht, ist fuer den Athleten dasselbe
+      // wie loeschen und neu anlegen — und war der zweite Weg, auf dem eine
+      // Mahlzeit ungefragt verschwinden konnte. Reine Wertkorrekturen
+      // (Portion war kleiner) bleiben frei.
+      if (op.dish?.trim()) {
+        const erlaubt = await darfWeg(userId, op.id, athletenText);
+        if (!erlaubt.ok) {
+          results.push(erlaubt.grund);
+          continue;
+        }
       }
       const patch: Record<string, string | number> = {};
       if (op.dish?.trim()) patch.dish = op.dish.trim();
