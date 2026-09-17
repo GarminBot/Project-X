@@ -97,8 +97,27 @@ export type HkTyp = {
   verwendung?: string;
 };
 
-/** Diagnosefenster fuer Hochfrequenz-Rohwerte — eine Zahl, bewusst hier. */
-export const ROH_FRIST_HOCHFREQUENZ_TAGE = 30;
+/**
+ * Diagnosefenster fuer Hochfrequenz-Rohwerte — eine Zahl, bewusst hier.
+ *
+ * WARUM 7 UND NICHT 30 (gemessen am 17.09.2026 gegen Produktion): die Rohzeilen
+ * waren mit 136 MB von 175 MB der mit Abstand groesste Posten der Datenbank,
+ * davon 79 MB allein Indizes. Von 68'743 Zeilen lagen 58'019 in Hochfrequenz-
+ * Typen; 31'744 davon waren aelter als sieben Tage.
+ *
+ * VERLOREN GEHT DABEI NICHTS, WAS GELESEN WIRD: `verfalleRohwerte` verdichtet
+ * jede betroffene Stunde ZUERST nach healthkit_series und loescht erst danach,
+ * und `get_health_samples` liest Hochfrequenz-Typen ohnehin ausschliesslich aus
+ * den Stundenwerten (lib/healthkit/lesen.ts). Die Rohzeilen sind damit ein
+ * Puffer fuer zwei Faelle: eine nachtraegliche Neuverdichtung und ein Workout,
+ * dessen Verlauf verspaetet ankommt. Sieben Tage decken beides ab — auch einen
+ * mehrtaegigen Sync-Ausfall, der in diesem Projekt schon vorgekommen ist.
+ *
+ * NICHT KUERZER, obwohl 3 Tage nochmals 19'000 Zeilen sparen wuerden: ein
+ * Athlet, der ueber ein langes Wochenende kein Netz hat, verliert dann die
+ * Rohaufloesung seiner Einheiten, bevor die App sie hochladen konnte.
+ */
+export const ROH_FRIST_HOCHFREQUENZ_TAGE = 7;
 
 const Q = "HKQuantityTypeIdentifier";
 const C = "HKCategoryTypeIdentifier";

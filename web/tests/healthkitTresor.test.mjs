@@ -52,6 +52,7 @@ const { setzeZyklusEinwilligung, upsertConnection } = await import("../lib/repo.
 const { parseSyncBatch } = await import("../lib/healthkit/batch.ts");
 const { verarbeiteSyncBatch, getSyncAppSpur } = await import("../lib/healthkit/verarbeite.ts");
 const { verfalleRohwerte, stundenBeginn, speichereSamples } = await import("../lib/healthkit/tresor.ts");
+const { ROH_FRIST_HOCHFREQUENZ_TAGE } = await import("../lib/healthkit/typen.ts");
 const { POST, GET } = await import("../app/api/connections/apple-health/sync/route.ts");
 
 const Q = "HKQuantityTypeIdentifier";
@@ -344,6 +345,50 @@ test("Verfall: alte Hochfrequenz-Rohwerte gehen, ihre Stunde bleibt; Category un
     assert.equal(alteStunde.count, 2);
     assert.equal(alteStunde.min, 55);
     assert.equal(alteStunde.max, 65);
+  } finally {
+    await weg(userId);
+  }
+});
+
+// Der Test darueber arbeitet mit 40 Tage alten Zeilen — die verfallen bei JEDER
+// Frist unter 40 und halten die Zahl damit nicht fest. Dieser hier prueft die
+// Zusage, um die es seit dem 17.09.2026 geht: Hochfrequenz-Rohwerte liegen
+// hoechstens gut eine Woche im Tresor, nicht einen Monat. Mit der alten Frist
+// von 30 Tagen ist er rot.
+test("Rohfrist: eine 10 Tage alte Pulszeile ist weg, ihre Stunde bleibt — 5 Tage alt bleibt roh", async () => {
+  const userId = await konto();
+  try {
+    assert.ok(
+      ROH_FRIST_HOCHFREQUENZ_TAGE <= 10,
+      `Rohfrist ist ${ROH_FRIST_HOCHFREQUENZ_TAGE} Tage — Hochfrequenz-Rohwerte sollen nicht wochenlang liegen`,
+    );
+    const jetzt = new Date();
+    const stunde = (tage) => new Date(Math.floor((jetzt.getTime() - tage * 86_400_000) / 3_600_000) * 3_600_000);
+    const zehn = stunde(10);
+    const fuenf = stunde(5);
+    const iso = (d) => d.toISOString();
+    const b = batch([
+      s(Q + "HeartRate", iso(zehn), iso(zehn), { value: 52, unit: "count/min" }),
+      s(Q + "HeartRate", iso(fuenf), iso(fuenf), { value: 61, unit: "count/min" }),
+    ]);
+    await verarbeiteSyncBatch(userId, b.batch, b.abgelehnt);
+    assert.equal(await zaehle(healthkitSamples, userId), 2);
+
+    await verfalleRohwerte({ jetzt });
+
+    const rest = await db.select().from(healthkitSamples).where(eq(healthkitSamples.userId, userId));
+    assert.equal(rest.length, 1, "nur die 5 Tage alte Zeile darf roh bleiben");
+    assert.equal(Math.round(Number(rest[0].value)), 61);
+
+    // Und der Wert der geloeschten Zeile lebt als Stundenwert weiter — sonst
+    // waere die kuerzere Frist ein Datenverlust statt einer Aufraeumung.
+    const reihen = await db
+      .select()
+      .from(healthkitSeries)
+      .where(and(eq(healthkitSeries.userId, userId), eq(healthkitSeries.type, Q + "HeartRate")));
+    const zehnStunde = reihen.find((r) => r.hourStart.getTime() === zehn.getTime());
+    assert.ok(zehnStunde, "die Stunde der verfallenen Zeile muss als Stundenwert existieren");
+    assert.equal(zehnStunde.avg, 52);
   } finally {
     await weg(userId);
   }
