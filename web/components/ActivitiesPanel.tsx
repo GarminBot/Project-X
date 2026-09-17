@@ -233,17 +233,29 @@ function ModalShell({ title, onClose, children }: { title: string; onClose: () =
       onClick={onClose}
       role="presentation"
     >
+      {/* RADIUS UND UEBERLAUF LIEGEN AUF ZWEI ELEMENTEN, und das ist der ganze
+          Punkt: standen sie zusammen auf einem, zeichnete der Browser die
+          Bildlaufleiste rechteckig in die Border-Box und schnitt damit die
+          beiden rechten Ecken ab — die Karte war links rund und rechts eckig
+          (gemeldet am 17.09.2026). Aussen rundet und beschneidet, innen
+          scrollt; `min-h-0` erlaubt dem Flex-Kind zu schrumpfen, sonst waere
+          der Inhalt abgeschnitten statt scrollbar.
+
+          Der Innenabstand wandert mit nach innen: sonst laege die Leiste
+          5 Pixel vom Rand entfernt mitten in der Flaeche. */}
       <div
-        className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-xl dark:bg-zinc-900"
+        className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl dark:bg-zinc-900"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="mb-3 flex items-center justify-between">
-          <h3 className="font-[family-name:var(--font-display)] text-lg font-medium">{title}</h3>
-          <button type="button" onClick={onClose} className="text-faint hover:text-ink" aria-label="Schliessen">
-            ✕
-          </button>
+        <div className="min-h-0 overflow-y-auto p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <h3 className="font-[family-name:var(--font-display)] text-lg font-medium">{title}</h3>
+            <button type="button" onClick={onClose} className="text-faint hover:text-ink" aria-label="Schliessen">
+              ✕
+            </button>
+          </div>
+          {children}
         </div>
-        {children}
       </div>
     </div>
   );

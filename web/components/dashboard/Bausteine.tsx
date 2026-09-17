@@ -10,8 +10,9 @@
  *     erzaehlen koennte.
  */
 
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { MitErklaerung, type ErklaerungText } from "@/components/Erklaerung";
+import { lgSpalten } from "@/lib/belegAuswahl";
 
 /**
  * Ein waagrechter Messbalken mit beschrifteten Enden und der Zahl daneben.
@@ -180,6 +181,9 @@ export type BelegZelle = {
   ton?: "gut" | "warn" | "schlecht";
   /** Das "i" neben der Beschriftung — nur fuer hergeleitete Zahlen, nie fuer Messwerte. */
   info?: ErklaerungText | null;
+  /** Rang und Entbehrlichkeit fuer die Auswahl — siehe lib/belegAuswahl.ts. */
+  rang?: number;
+  entbehrlich?: boolean;
 };
 
 /**
@@ -189,20 +193,42 @@ export type BelegZelle = {
  * dieselbe Gruppierung und lassen den Zahlen die Buehne.
  */
 export function BelegZeile({ titel, zellen }: { titel: string; zellen: BelegZelle[] }) {
+  const spalten = Math.max(1, zellen.length);
+  const spaltenLg = lgSpalten(zellen.length);
   return (
     <section aria-labelledby="belege-titel" className="rise rise-3 abschnitt">
       <h2 id="belege-titel" className="abschnitt-titel mb-3">
         {titel}
       </h2>
-      {/* Ab lg fuellen die Zellen die Zeile gleichmaessig — es sind fuenf bis
-          acht (VO2max und Stress kommen dazu, wenn es sie gibt), und eine feste
-          Spaltenzahl liess sonst eine einzelne Zelle in eine zweite Zeile
-          rutschen. */}
-      <dl className="grid grid-cols-2 gap-x-5 gap-y-5 sm:grid-cols-3 lg:grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] lg:gap-x-0">
+      {/* DIE SPALTENZAHL FOLGT DER ZELLENZAHL, nicht der Fensterbreite.
+          Vorher stand hier auto-fit mit einer Mindestbreite von 9rem: wie
+          viele Spalten daraus wurden, entschied das Fenster — und bei neun
+          Zellen und acht Spalten stand die neunte allein in einer zweiten
+          Reihe (gemeldet am 17.09.2026). Eine einsame Zelle unter acht sieht
+          aus wie ein Fehler, nicht wie eine Zahl.
+
+          Ab xl (1280px) EINE Reihe. Darunter zwei AUSGEGLICHENE Reihen statt
+          einer vollen und einem Rest: bei 1024px waeren acht Spalten 118px
+          breit, und "Trainingsstatus" lief dort nachweislich aus der Zelle.
+          Wie viele Zellen es ueberhaupt gibt, deckelt lib/belegAuswahl.ts.
+
+          Die Variablen tragen den GANZEN Wert, nicht nur die Zahl: repeat()
+          mit einer Variablen als Anzahl ist nicht ueberall zuverlaessig. */}
+      <dl
+        style={
+          {
+            "--beleg-spalten": `repeat(${spalten}, minmax(0,1fr))`,
+            "--beleg-spalten-lg": `repeat(${spaltenLg}, minmax(0,1fr))`,
+          } as CSSProperties
+        }
+        className="grid grid-cols-2 gap-x-5 gap-y-5 sm:grid-cols-3 lg:[grid-template-columns:var(--beleg-spalten-lg)] xl:gap-x-0 xl:[grid-template-columns:var(--beleg-spalten)]"
+      >
         {zellen.map((z, i) => (
           <div
             key={z.label}
-            className={i > 0 ? "lg:border-l lg:border-hairline lg:pl-5" : "lg:pr-5"}
+            // Trennlinien erst, wenn es EINE Reihe ist: in zwei Reihen saesse
+            // sonst am Anfang der zweiten eine Linie mitten im Nichts.
+            className={i > 0 ? "xl:border-l xl:border-hairline xl:pl-5" : "xl:pr-5"}
           >
             <dt className="mb-1 text-[12.5px] text-muted">
               <MitErklaerung info={z.info} zu={z.label}>
@@ -211,7 +237,7 @@ export function BelegZeile({ titel, zellen }: { titel: string; zellen: BelegZell
             </dt>
             <dd>
               {z.wert != null ? (
-                <span className="flex items-baseline gap-1">
+                <span className="flex flex-wrap items-baseline gap-x-1">
                   <span
                     className={[
                       "font-[family-name:var(--font-display)] font-medium",

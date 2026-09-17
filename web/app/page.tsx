@@ -37,6 +37,7 @@ import { statusText } from "@/lib/garminStatus";
 import { bestimmeTrainingsstatus } from "@/lib/trainingsstatus";
 import TagesAchse from "@/components/dashboard/TagesAchse";
 import { BelegZeile, Hinweis, Skala, type BelegZelle } from "@/components/dashboard/Bausteine";
+import { waehleBelege } from "@/lib/belegAuswahl";
 import { baueAchse, bestimmeUrteil, type Tageslage } from "@/lib/tagesachse";
 import { wettkampfZuKalendertermin } from "@/lib/engines/wettkampf";
 import { baueProtokoll } from "@/lib/protokoll";
@@ -693,9 +694,27 @@ export default async function Dashboard({
   const acwrLage = acwr > 1.3 ? "schlecht" : acwr < 0.8 ? "warn" : "gut";
   const acwrWort = acwr > 1.3 ? "zu viel auf einmal" : acwr < 0.8 ? "unter der Norm" : "im sicheren Bereich";
 
+  // Misst das Geraet dieses Feld UEBERHAUPT? "Heute kein Wert" und "kann das
+  // Geraet nicht" sehen auf der Kachel gleich aus, sind aber zwei verschiedene
+  // Aussagen: das eine ist eine Stoerung (Uhr nicht getragen, Sync haengt) und
+  // muss sichtbar bleiben, das andere eine Eigenschaft der Hardware, die nach
+  // dem ersten Mal niemand mehr lesen muss.
+  //
+  // Die Bedingung "es gibt ueberhaupt Gesundheitsdaten" ist wichtig: bei einem
+  // frischen Konto ohne jede Messung wuerde sonst die halbe Zeile verschwinden,
+  // statt zu sagen, dass noch nichts da ist.
+  const hatGesundheitsdaten = healthDays.some(
+    (h) => h.sleepHours != null || h.restingHr != null || h.hrv != null || h.bodyBattery != null,
+  );
+  const misstNicht = (feld: "hrv"): boolean => hatGesundheitsdaten && healthDays.every((h) => h[feld] == null);
+
+  // RANGFOLGE UND ANZEIGE SIND GETRENNT (lib/belegAuswahl.ts): die Liste steht
+  // in der Reihenfolge, in der sie gelesen wird, `rang` sagt, was als erstes
+  // weicht, wenn das Budget nicht reicht.
   const belege: BelegZelle[] = [
     {
       label: "Ruhepuls",
+      rang: 1,
       wert: today?.restingHr != null ? String(today.restingHr) : null,
       einheit: "bpm",
       leerGrund: "Keine Daten von der Uhr",
@@ -708,9 +727,14 @@ export default async function Dashboard({
     },
     {
       label: "HRV",
+      rang: 2,
+      // Liefert die Uhr gar keine HRV, faellt die Zelle weg und macht Platz
+      // fuer eine Zahl, die es gibt. Sobald ein Geraet HRV misst, steht sie
+      // wieder da — und zwar VOR allem, was nachgerueckt war.
+      entbehrlich: misstNicht("hrv"),
       wert: today?.hrv != null ? String(Math.round(today.hrv)) : null,
       einheit: "ms",
-      leerGrund: "Dein Gerät misst keine",
+      leerGrund: "Keine Daten von der Uhr",
       notiz: zusatz(
         fremdQuelle("hrv") && `von ${fremdQuelle("hrv")}`,
         unterdrueckt("hrv"),
@@ -719,6 +743,7 @@ export default async function Dashboard({
     },
     {
       label: "Schlaf",
+      rang: 3,
       wert: today?.sleepHours != null ? String(today.sleepHours) : null,
       einheit: "h",
       leerGrund: "Keine Daten von der Uhr",
@@ -728,6 +753,39 @@ export default async function Dashboard({
         unterdrueckt("sleepHours"),
       ),
     },
+    // Stress steht NEBEN den anderen Erholungssignalen, weicht aber als erster
+    // (Rang 9): er ist das vierte Signal aus Abschnitt 5.2, aber das
+    // schwaechste — und wenn er vom Athleten selbst kommt, ist er keine
+    // Messung. Gemessen (Garmin, 0-100) hat Vorrang vor selbst eingeschaetzt
+    // (1-10); liegen beide vor, steht der zweite als Zusatz daneben, statt
+    // eine zweite Zelle mit derselben Ueberschrift und einer anderen Skala zu
+    // erzeugen.
+    ...(() => {
+      const gemessen = garmin?.date === todayIso && garmin.averageStress != null ? garmin.averageStress : null;
+      const selbst = today?.stressScore ?? null;
+      if (gemessen == null && selbst == null) return [];
+      return [
+        gemessen != null
+          ? {
+              label: "Stress",
+              rang: 9,
+              wert: String(gemessen),
+              einheit: "von 100",
+              notiz: zusatz(
+                "laut Garmin",
+                garminAbruf ? `Stand ${garminAbruf}` : null,
+                selbst != null ? `selbst eingeschätzt ${selbst} von 10` : null,
+              ),
+            }
+          : {
+              label: "Stress",
+              rang: 9,
+              wert: String(selbst),
+              einheit: "von 10",
+              notiz: zusatz("selbst eingeschätzt", healthStale && healthStand),
+            },
+      ];
+    })(),
     // Load Ratio statt Body Battery (05.09.2026): die Belastung der Woche
     // gegen den Monat, mit derselben Einordnung und denselben Schwellen wie
     // auf /analytics (0.8 bis 1.3 gilt als sicher, Gabbett 2016). Body
@@ -735,6 +793,7 @@ export default async function Dashboard({
     // nicht mehr als Zelle.
     {
       label: "Load Ratio",
+      rang: 4,
       info: ERKLAERUNG.loadRatio({ schwellen: profile.performanceSettings }),
       wert: acwr > 0 ? acwr.toFixed(2) : null,
       leerGrund: "Noch keine Trainingslast",
@@ -749,6 +808,7 @@ export default async function Dashboard({
       ? [
           {
             label: "VO2max Laufen",
+            rang: 7,
             wert: String(garmin.vo2maxRunning),
             einheit: "ml/kg/min",
             notiz: zusatz("laut Garmin", garmin.date !== todayIso && garminStand ? `Stand ${garminStand}` : null),
@@ -759,6 +819,7 @@ export default async function Dashboard({
       ? [
           {
             label: "VO2max Rad",
+            rang: 10,
             wert: String(garmin.vo2maxCycling),
             einheit: "ml/kg/min",
             notiz: zusatz("laut Garmin", garmin.date !== todayIso && garminStand ? `Stand ${garminStand}` : null),
@@ -771,6 +832,7 @@ export default async function Dashboard({
         ? [
             {
               label: "VO2max",
+              rang: 11,
               wert: String(alt.wert),
               einheit: "ml/kg/min",
               notiz: zusatz(`laut ${alt.quelle}`, alt.datum !== todayIso ? `Stand ${relativerTag(alt.datum, todayIso)}` : null),
@@ -794,9 +856,10 @@ export default async function Dashboard({
       });
       const garminUrteil = garmin?.trainingStatus ? `Garmin: ${statusText(garmin.trainingStatus).text}` : null;
       return st.key === "zu-wenig-daten"
-        ? { label: "Trainingsstatus", wert: null, leerGrund: st.grund, notiz: garminUrteil }
+        ? { label: "Trainingsstatus", rang: 5, wert: null, leerGrund: st.grund, notiz: garminUrteil }
         : {
             label: "Trainingsstatus",
+            rang: 5,
             info: ERKLAERUNG.trainingsstatus(),
             wert: st.text,
             art: "wort" as const,
@@ -814,6 +877,7 @@ export default async function Dashboard({
         ? [
             {
               label: "Schritte heute",
+              rang: 8,
               wert: st.wert.toLocaleString("de-CH"),
               notiz:
                 st.quelle === "Garmin"
@@ -825,6 +889,7 @@ export default async function Dashboard({
     })(),
     {
       label: "Woche",
+      rang: 6,
       info: ERKLAERUNG.wocheDashboard(),
       wert: dauerText(Math.round(weekHours * 60)),
       art: "wort" as const,
@@ -834,17 +899,10 @@ export default async function Dashboard({
           : `Ziel bestimmt der Coach · ${weekKm.toFixed(1)} km`,
     },
   ];
-  // Der subjektive Stress ist KEINE Dauerkachel: er kommt vom Athleten selbst
-  // (1-10, ueber den Chat), nicht vom Geraet. Ein Strich an dieser Stelle
-  // wuerde eine Messung suggerieren, die es gar nicht geben kann.
-  if (today?.stressScore != null) {
-    belege.push({
-      label: "Stress",
-      wert: String(today.stressScore),
-      einheit: "von 10",
-      notiz: zusatz("selbst eingeschätzt", healthStale && healthStand),
-    });
-  }
+  // EINE Reihe: was ueber dem Budget liegt, weicht nach Rang (siehe
+  // lib/belegAuswahl.ts). Vorher stand die neunte Zelle allein in einer
+  // zweiten Reihe.
+  const belegAuswahl = waehleBelege(belege);
 
   const coachName = nameFuerStil(profile.coachStyle);
   const jetztText = `${String(jetztOrt.hour).padStart(2, "0")}:${String(jetztOrt.minute).padStart(2, "0")}`;
@@ -1030,7 +1088,7 @@ export default async function Dashboard({
       {/* ── WORAUS DAS ENTSTEHT ─────────────────────────────────────────── */}
       {/* Die Zahlen ueber die volle Breite, unter beiden Spalten. */}
       <div className="mx-auto w-full max-w-[112rem] space-y-3">
-        <BelegZeile titel="Woraus dieses Urteil entsteht" zellen={belege} />
+        <BelegZeile titel="Woraus dieses Urteil entsteht" zellen={belegAuswahl} />
 
         {/* Die Leitplanke, unter der die Zahlen darueber zu lesen sind —
             jedes Glied sagt, was es ist: Sportart, Zyklus, Phase, Herkunft
