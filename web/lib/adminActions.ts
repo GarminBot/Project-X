@@ -222,9 +222,20 @@ export async function probeGarminAction(_prev: GarminProbeState, formData: FormD
       // Bewusst NICHT LAST_ZEILEN: gesucht wird EINE beliebige Garmin-Zeile
       // mit externalId, um einen Katalog-Abruf zu probieren. Findet sich in
       // 50 Zeilen keine, hilft die 500. auch nicht weiter.
-      const akt = (await getActivities(userId, 50)).find((a) => a.source === "Garmin" && a.externalId);
-      if (!akt?.externalId) return { id, ok: false, text: "Keine Garmin-Aktivität mit ID vorhanden — diese Abfrage braucht eine." };
-      pfad = pfad.replaceAll("{activity_id}", akt.externalId);
+      const { garminAktivitaetsId } = await import("./garminActivityDetail");
+      const akt = (await getActivities(userId, 50))
+        .filter((a) => a.source === "Garmin")
+        .map((a) => garminAktivitaetsId(a.externalId))
+        .find((gid) => gid != null);
+      if (!akt) return { id, ok: false, text: "Keine Garmin-Aktivität mit ID vorhanden — diese Abfrage braucht eine." };
+      // NICHT die rohe externalId: die traegt bei uns das Praefix "garmin-"
+      // (lib/garminConnect.ts), damit sie von einer Strava-ID unterscheidbar
+      // ist. Ungefiltert eingesetzt landete sie in Garmins Pfad —
+      // /activity-service/activity/garmin-24391502592/details — und Garmin
+      // antwortete mit 500. Am 17.09.2026 beim ersten echten Live-Abruf der
+      // Streckenspur aufgefallen; der Fehler sah nach einem Problem bei
+      // Garmin aus und lag bei uns.
+      pfad = pfad.replaceAll("{activity_id}", akt);
     }
 
     // ACHTUNG bei {start} und {end}: dieselben Namen bedeuten je nach Stelle
