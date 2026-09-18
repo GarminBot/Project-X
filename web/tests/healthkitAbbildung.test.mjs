@@ -2,9 +2,10 @@
 // Tresor-Zeilen werden Tageswerte und Einheiten. Ohne Datenbank.
 //
 // Die vier Regeln, die hier festgehalten sind:
-//   1. Schlaf gehoert zum Tag, an dem er ENDET; ein Nickerchen am Nachmittag
-//      zaehlt nicht als Nacht. Bei zwei schreibenden Apps gewinnt die laengere
-//      Nacht — nie die Summe.
+//   1. Schlaf gehoert zum Tag des AUFWACHENS — auch der Teil vor Mitternacht
+//      (seit 18.09.2026, siehe tests/schlafVorMitternacht.test.mjs); ein
+//      Nickerchen am Nachmittag zaehlt nicht als Nacht. Bei zwei schreibenden
+//      Apps gewinnt die laengere Nacht — nie die Summe.
 //   2. Schritte: je Tag die Quelle mit der groessten Summe (iPhone + Watch
 //      zaehlen dieselben Schritte), nie die Summe ueber Quellen.
 //   3. Ernaehrung: je Tag EINE App (die mit den meisten Kalorien).

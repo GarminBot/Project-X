@@ -19,6 +19,7 @@ import { and, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { healthkitSamples, type GarminActivityDetail, type Naehrstoffe, type PerformanceSettings, type TagesDetail, type WorkoutVerlauf } from "@/db/schema";
 import { getAthleteProfile, setActivityGarminDetail, upsertActivities, upsertDailyNutrition, upsertHealthMetrics } from "@/lib/repo";
+import { shiftIsoDate } from "@/lib/time";
 import { EREIGNIS_NAMEN, HK_TYPEN, NAEHRSTOFF_SCHLUESSEL, SYMPTOM_NAMEN, herkunftsName, hkTyp, type HkAbbildung } from "./typen";
 import type { SyncSample } from "./batch";
 import { setzeWorkoutVerlauf } from "./tresor";
@@ -84,6 +85,35 @@ export const TAGES_TYPEN: readonly string[] = [...ABBILDUNG_VON_TYP.keys()];
 
 /** Schlaf: Samples, die vor dieser lokalen Stunde enden, gehoeren zur Nacht des Tages. */
 const NACHT_ENDE_STUNDE = 14;
+/** Schlaf: ab dieser lokalen Stunde gehoert ein Sample zur Nacht des FOLGENDEN Tages. */
+const NACHT_BEGINN_STUNDE = 18;
+
+/**
+ * Zu welcher Nacht gehoert ein Schlaf-Sample? Zum Tag des AUFWACHENS.
+ *
+ * Bis zum 18.09.2026 galt schlicht das lokale Enddatum. Das schneidet jede
+ * Nacht an Mitternacht ab: wer um 22:30 einschlaeft, verliert anderthalb
+ * Stunden. Die Samples davor enden am Vortag, und dort verwarf sie der
+ * Nickerchen-Filter — sie landeten also NIRGENDS. An Robins Naechten
+ * gemessen (Health-App gegen gespeicherten Wert): 6h46 zu 5h28 am 17.09.,
+ * 6h19 zu 5h17 am 15.09., 6h19 zu 5h56 am 18.09.; schlief er erst nach
+ * Mitternacht ein (12./14./16.09.), stimmte der Wert auf die Minute.
+ *
+ * Die Grenze bei 18:00 ist dieselbe, die Apples Health-App fuer ihren
+ * "Schlaftag" zieht. Wer davor einschlaeft (Schichtarbeit), faellt weiter
+ * heraus, ebenso ein Nickerchen zwischen 14:00 und 18:00 — das ist gewollt,
+ * es ist keine Nacht.
+ *
+ * Der Folgetag entsteht ueber Datums-Arithmetik (shiftIsoDate), nicht ueber
+ * "+24 h auf den Zeitpunkt". Beim festen Geraete-Offset ist das heute
+ * dasselbe; es bleibt richtig, falls hier je eine echte Zeitzone steht.
+ */
+function schlafNacht(endAt: Date, tzOffsetMin: number): string | null {
+  const stunde = lokaleStunde(endAt, tzOffsetMin);
+  if (stunde >= NACHT_BEGINN_STUNDE) return shiftIsoDate(lokalesDatum(endAt, tzOffsetMin), 1);
+  if (stunde < NACHT_ENDE_STUNDE) return lokalesDatum(endAt, tzOffsetMin);
+  return null;
+}
 
 // HKCategoryValueSleepAnalysis
 const SCHLAF = { inBed: 0, asleepUnspecified: 1, awake: 2, asleepCore: 3, asleepDeep: 4, asleepREM: 5 } as const;
@@ -336,9 +366,18 @@ export function projiziereTage(zeilen: TresorZeile[], tzOffsetMin: number, tage:
     if (!ab) continue;
     if (ab === "sleep") {
       if (z.categoryValue == null) continue;
-      if (lokaleStunde(z.endAt, tzOffsetMin) >= NACHT_ENDE_STUNDE && ASLEEP.has(z.categoryValue)) continue;
-      const date = lokalesDatum(z.endAt, tzOffsetMin);
-      if (!tage.has(date)) continue;
+      // Alle Schlaf-Samples nach derselben Regel — auch awake und inBed.
+      // Frueher galt der Filter nur fuer ASLEEP, womit ein Wach-Sample vom
+      // Abend in der Nacht davor landete.
+      const date = schlafNacht(z.endAt, tzOffsetMin);
+      // Ein Abend-Sample zeigt auf den FOLGETAG, und der steht nie in `tage`,
+      // solange er nicht angebrochen ist (betroffeneTage meldet das lokale
+      // Enddatum). Es faellt hier also heraus und wird am Morgen mitgerechnet:
+      // abbildeTage laedt einen Tag Rand, und die Abbildung laeuft ohnehin aus
+      // dem Tresor. So entsteht nie eine Zeile fuer einen Tag, der noch gar
+      // nicht da ist — die waere im Kontext die neueste und wuerde dem Coach
+      // "0.4 h geschlafen" vorlegen.
+      if (!date || !tage.has(date)) continue;
       const s = hole(date);
       const q = quelle(z);
       s.schlaf.set(q, [...(s.schlaf.get(q) ?? []), z]);
