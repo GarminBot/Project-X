@@ -24,6 +24,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { chatAufruf, type ChatAnfrage, type ChatAntwort } from "./llm/chatAufruf";
 import { dispatchCoachTool, withClosingRequest } from "./coachTools";
+import { ohneWerkzeugReste } from "./textFormat";
 import { PLAN_EDIT_TOOL } from "./planEditTool";
 import { SCHEDULE_TOOL } from "./scheduleTool";
 
@@ -194,5 +195,18 @@ export async function proaktiveWerkzeugRunde(p: {
 
 function textAus(response: ChatAntwort): string {
   const block = response.content.find((b) => b.type === "text");
-  return block && block.type === "text" ? block.text.trim() : "";
+  const text = block && block.type === "text" ? block.text.trim() : "";
+  // Werkzeug-Syntax im Text: Reste abschneiden, und wenn danach keine Prosa
+  // bleibt, wie eine leere Antwort behandeln (siehe ohneWerkzeugReste).
+  // Jeder Aufrufer hat fuer den leeren Fall eine erprobte Reaktion; ohne
+  // diese Pruefung ging der Rohtext am 19.09.2026 als Post-Workout-
+  // Rueckmeldung an den Athleten und zusaetzlich als coach_note in die
+  // Datenbank.
+  const gepruft = ohneWerkzeugReste(text);
+  if (gepruft.verworfen) {
+    console.error(`Proaktive Runde: Werkzeug-Syntax statt Nachricht verworfen — ${text.slice(0, 120)}`);
+  } else if (gepruft.text !== text) {
+    console.warn(`Proaktive Runde: Werkzeug-Reste aus der Nachricht entfernt (${text.length} -> ${gepruft.text.length} Zeichen).`);
+  }
+  return gepruft.text;
 }

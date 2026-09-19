@@ -148,14 +148,33 @@ export function istRadEinheit(typ: string | null | undefined): boolean {
  *
  * Garmins Wetter-Antwort liefert die Temperatur in der EINHEIT DES KONTOS —
  * bei einem auf imperiale Einheiten gestellten Konto also Fahrenheit, ohne
- * dass die Antwort das kenntlich macht. Ein Wert ueber 45 ist als Aussen-
- * temperatur praktisch ausgeschlossen und damit sicher Fahrenheit; darunter
- * wird nichts angefasst. Lieber diese eine Faustregel als eine Zahl, die dem
- * Coach 86 Grad meldet und ihn Hitzestress vermuten laesst.
+ * dass die Antwort das kenntlich macht. Ein Wert ueber der Grenze ist als
+ * Aussentemperatur praktisch ausgeschlossen und damit sicher Fahrenheit;
+ * darunter wird nichts angefasst.
+ *
+ * DIE GRENZE LAG BEI 45 UND HAT AM 19.09.2026 ZUGESCHLAGEN: Garmin meldete
+ * fuer einen Lauf um 8:23 Uhr in Schruns exakt 45 — nicht groesser als 45,
+ * also durchgelassen und als 45 °C gespeichert. Der Wetterdienst nannte fuer
+ * denselben Morgen 9 °C, und 45 °F sind 7 °C. Der Wert ist nicht kosmetisch:
+ * er speist den Fluessigkeitsbedarf (lib/hydration.ts), der daraufhin in die
+ * oberste Stufe sprang und dem Athleten 3.9-5.5 Liter empfahl statt 2.7-3.4.
+ *
+ * 40 STATT 45, weil die Aussage bei 40 staerker ist: ueber 40 °C Lufttempe-
+ * ratur trainiert praktisch niemand, waehrend 40-45 °F (4-7 °C) ein voellig
+ * normaler Morgen ist. Die Heuristik bleibt eine Heuristik — im Bereich
+ * darunter kann sie Fahrenheit prinzipiell nicht erkennen. Deshalb zusaetz-
+ * lich das Log: wird umgerechnet, steht der Rohwert in den Server-Logs, und
+ * der naechste Zweifelsfall ist nachpruefbar statt eine Vermutung.
  */
-function celsius(wert: number | null): number | null {
+const FAHRENHEIT_AB = 40;
+
+export function celsius(wert: number | null): number | null {
   if (wert == null) return null;
-  if (wert > 45) return Math.round(((wert - 32) * 5) / 9);
+  if (wert > FAHRENHEIT_AB) {
+    const umgerechnet = Math.round(((wert - 32) * 5) / 9);
+    console.warn(`Garmin-Wetter: ${wert} als Fahrenheit gelesen -> ${umgerechnet} °C`);
+    return umgerechnet;
+  }
   if (wert < -60) return null;
   return Math.round(wert);
 }

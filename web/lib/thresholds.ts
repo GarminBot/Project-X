@@ -22,6 +22,11 @@
 
 import type { PerformanceSettings } from "@/db/schema";
 import { classifySport } from "./trainingLoad";
+// Eine Schreibweise fuer dieselbe Zahl: formatPace ist seit Session 10 die
+// gemeinsame Pace-Formatierung (davor lag sie viermal im Code und eine
+// Kopie rechnete "5:98/km"). Kein Zyklus — analyticsShaping importiert
+// thresholds nicht.
+import { formatPace } from "./analyticsShaping";
 
 export type ThresholdSource = "garmin" | "geschaetzt";
 
@@ -263,6 +268,64 @@ export function schwelleAusTest(
   // von 246.99 W ist eine Scheingenauigkeit, 4.28 min/km nicht.
   return { wert: istPace ? Math.round(wert * 100) / 100 : Math.round(wert), faktor: p.faktor, label: p.label };
 }
+
+// ── PACE ALS "m:ss", NICHT ALS DEZIMALZAHL ──────────────────────────────────
+//
+// Am 19.09.2026 trug der Coach nach einem Feldtest "4:32/km" ein — im Feld
+// stand danach 4.32, und das Feld ist Dezimalminuten. Gelesen wurde damit
+// 4:19/km, also 13 Sekunden pro Kilometer zu schnell, und genau diese Zahl
+// steuert ab dem naechsten Tag jede Schwelleneinheit und jedes Pace-Band auf
+// der Uhr. Dieselbe Verwechslung liegt bei zwei weiteren Konten vor.
+//
+// Die Ursache ist nicht das Modell, sondern das Feld: "Minuten/km" liest sich
+// wie die Schreibweise, in der jeder Laeufer denkt (4:32) — und in der steht
+// die Zahl nach dem Komma fuer SEKUNDEN, nicht fuer Hundertstel Minuten. Eine
+// schaerfere Beschreibung haette das nur verschoben; die Schreibweise selbst
+// muss eindeutig werden.
+//
+// DESHALB WIRD EINE DEZIMALZAHL ABGELEHNT STATT GEDEUTET. "4.32" koennte
+// 4:19 (Dezimalminuten) oder 4:32 (mm.ss) meinen, und beide sind plausible
+// Laufpaces — es gibt keine Regel, die das sicher entscheidet. Raten hiesse,
+// in der Haelfte der Faelle eine falsche Trainingsvorgabe zu speichern; die
+// Rueckfrage kostet einen Satz.
+const PACE_TEXT = /^(\d{1,2})[:.,](\d{2})$/;
+
+export type PaceEingabe =
+  | { ok: true; minProKm: number }
+  | { ok: false; grund: string };
+
+/**
+ * Liest eine Schwellenpace aus der Schreibweise "m:ss".
+ *
+ * Nur der Doppelpunkt ist eindeutig. Punkt und Komma werden mitgelesen, aber
+ * NUR mit genau zwei Nachkommastellen unter 60 — "4.32" ist dann als mm.ss
+ * gemeint, wie es ein Mensch tippt. Alles andere (eine blosse Zahl, "272",
+ * "4.5") wird abgelehnt, weil die Einheit nicht feststeht.
+ */
+export function paceAusText(eingabe: string | number | null | undefined): PaceEingabe {
+  if (eingabe == null) return { ok: false, grund: "keine Angabe" };
+  if (typeof eingabe === "number") {
+    return {
+      ok: false,
+      grund: `"${eingabe}" ist mehrdeutig — als Dezimalminuten waere das ${formatPace(eingabe)}, als m:ss etwas anderes. Schreib die Pace als "m:ss", z.B. "4:32".`,
+    };
+  }
+  const roh = eingabe.trim().replace(/\s*(min)?\s*\/?\s*km\s*$/i, "");
+  const m = PACE_TEXT.exec(roh);
+  if (!m) {
+    return {
+      ok: false,
+      grund: `"${eingabe}" ist keine Pace in der Form "m:ss" (z.B. "4:32"). Sekunden oder eine Dezimalzahl werden nicht angenommen, weil die Einheit dann nicht feststeht.`,
+    };
+  }
+  const min = Number(m[1]);
+  const sek = Number(m[2]);
+  if (sek > 59) {
+    return { ok: false, grund: `"${eingabe}": ${sek} Sekunden gibt es nicht. Schreib die Pace als "m:ss", z.B. "4:32".` };
+  }
+  return { ok: true, minProKm: Math.round((min + sek / 60) * 1000) / 1000 };
+}
+
 
 export function schwelleIstPlausibel(feld: SchwellenFeld, wert: number | null | undefined): boolean {
   if (wert == null) return false;

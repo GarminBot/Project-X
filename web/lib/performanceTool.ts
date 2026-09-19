@@ -9,7 +9,18 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { PerformanceSettings, ZoneCeilings } from "@/db/schema";
 import { addMemoryEntry, getAthleteProfile, updateAthleteProfile } from "./repo";
-import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, type SchwellenFeld, schwelleAusTest, type TestProtokoll } from "./thresholds";
+import {
+  SCHWELLEN_GRENZEN,
+  schwelleIstPlausibel,
+  type SchwellenFeld,
+  schwelleAusTest,
+  type TestProtokoll,
+  paceAusText,
+} from "./thresholds";
+// Die Rueckmeldung nennt die Pace so, wie der Coach sie dem Athleten sagt —
+// "Schwellenpace → 4.53min/km" waere genau die Schreibweise, die den Fehler
+// erzeugt hat.
+import { formatPace } from "./analyticsShaping";
 
 export const PERFORMANCE_TOOL: Anthropic.Tool = {
   name: "update_performance_settings",
@@ -28,7 +39,14 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
       lthrRide: { type: "number", description: "Neuer Schwellenpuls Rad (bpm), nur falls sich das ändert." },
       lthrRun: { type: "number", description: "Neuer Schwellenpuls Lauf (bpm), nur falls sich das ändert." },
       strydCpWatts: { type: "number", description: "Neue Laufleistung/Critical Power in Watt (Stryd), nur falls sich das ändert." },
-      thresholdPaceMinPerKm: { type: "number", description: "Neue Schwellenpace in Minuten/km (Lauf), nur falls sich das ändert." },
+      // ALS TEXT "m:ss", nicht als Zahl: eine Dezimalzahl ist hier mehrdeutig
+      // (4.32 = 4:19 oder 4:32?) und hat am 19.09.2026 eine um 13 s/km zu
+      // schnelle Schwelle erzeugt. Siehe paceAusText in lib/thresholds.ts.
+      thresholdPaceMinPerKm: {
+        type: "string",
+        description:
+          'Neue Schwellenpace Lauf als "m:ss" pro Kilometer, z.B. "4:32" — ROHWERT aus dem Test, siehe testProtokoll. Keine Dezimalzahl und keine Sekunden.',
+      },
       preferPowerTargets: {
         type: "boolean",
         description: "Uhr-Workouts nach Watt statt Puls/Pace planen, wo eine Watt-Schwelle bekannt ist. Auf direkten Wunsch des Athleten änderbar, kein Testbeleg nötig.",
@@ -85,7 +103,8 @@ export type PerformanceToolInput = {
   lthrRide?: number;
   lthrRun?: number;
   strydCpWatts?: number;
-  thresholdPaceMinPerKm?: number;
+  /** Als "m:ss" (siehe PERFORMANCE_TOOL). Eine Zahl wird abgelehnt. */
+  thresholdPaceMinPerKm?: string | number;
   preferPowerTargets?: boolean;
   hyroxDivision?: "open" | "pro";
   customZones?: { ride?: ZoneCeilings; run?: ZoneCeilings };
@@ -144,7 +163,13 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
   setzeZahl("lthrRide", input.lthrRide, (v) => `LTHR Rad → ${v}bpm`);
   setzeZahl("lthrRun", input.lthrRun, (v) => `LTHR Lauf → ${v}bpm`);
   setzeZahl("strydCpWatts", input.strydCpWatts, (v) => `Stryd CP → ${v}W`);
-  setzeZahl("thresholdPaceMinPerKm", input.thresholdPaceMinPerKm, (v) => `Schwellenpace → ${v}min/km`);
+  if (input.thresholdPaceMinPerKm != null) {
+    const gelesen = paceAusText(input.thresholdPaceMinPerKm);
+    if (!gelesen.ok) abgelehnt.push(`thresholdPaceMinPerKm: ${gelesen.grund}`);
+    // Der Testfaktor (20-min-Lauf 98 %) greift danach wie bei jedem anderen
+    // Feld — gemeldet wird der ROHWERT aus dem Test, gespeichert die Schwelle.
+    else setzeZahl("thresholdPaceMinPerKm", gelesen.minProKm, (v) => `Schwellenpace → ${formatPace(v)}`);
+  }
   if (input.customZones) {
     const zonenText = (sport: string, z: Record<string, number | undefined>) =>
       Object.entries(z)

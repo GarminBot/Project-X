@@ -349,3 +349,102 @@ NUR IN DEM, WAS DU DEM ATHLETEN SCHREIBST. In Werkzeug-Feldern (Trainingsbeschre
 /** Einzeiler fuer die Messenger-Suffixe, wo der volle Block zu viel waere. */
 export const FORMAT_KURZ =
   "Auszeichnung nur mit **fett**, __kursiv__, ~~unterstrichen~~ und hoechstens zwei Stellen — keine Ueberschriften, keine Tabellen.";
+
+// ── IST DAS UEBERHAUPT EIN TEXT FUER DEN ATHLETEN? ──────────────────────────
+//
+// Am 19.09.2026 bekam ein Athlet nach seinem 20-Minuten-Feldtest als
+// Rueckmeldung woertlich das hier per Telegram:
+//
+//   </arg_key><arg_value>["activity_details"]</arg_value></tool_call>
+//
+// Derselbe Text stand danach als coach_note an der Aktivitaet. Es war das
+// Erste, was er nach dem Test sah — kein Wunder, dass er fragte, ob die App
+// noch laeuft.
+//
+// Entstanden ist er nicht durch einen Fehler in unserer Werkzeug-Schleife:
+// das Modell hat einen Werkzeug-AUFRUF als gewoehnlichen Text ausgegeben,
+// statt ihn als tool_use-Block zu liefern. Fuer den Code war das eine ganz
+// normale Antwort — ein Textblock mit 297 Tokens, nicht leer, also
+// verschickt. Die bestehende Leer-Pruefung konnte das per Konstruktion nicht
+// fangen.
+//
+// BEWUSST NICHT BEREINIGT, SONDERN VERWORFEN. Naheliegend waere, die Tags
+// herauszuschneiden und den Rest zu schicken. Was dann bleibt, ist aber der
+// Rumpf eines Werkzeug-Aufrufs, keine Nachricht: im Beispiel oben bliebe
+// `["activity_details"]` stehen. Ein Fragment ist fuer den Athleten nicht
+// besser als das Original, und es wuerde zusaetzlich verschleiern, dass der
+// Aufruf nie stattgefunden hat. Die Aufrufer behandeln eine verworfene
+// Antwort wie eine leere — und dafuer gibt es an jeder Stelle bereits eine
+// erprobte Reaktion (Morgengruss wiederholt, die anderen senden nichts).
+//
+// Die Muster sind ABSICHTLICH eng: sie treffen nur Schreibweisen, die in
+// einer echten Coach-Nachricht nicht vorkommen koennen. "<tool" allein waere
+// zu breit — ein Athlet kann ueber "<3" oder eine Zeitangabe "<30 min"
+// schreiben, und eine geloeschte Nachricht waere schlimmer als eine mit
+// einem Sonderzeichen.
+const WERKZEUG_ARTEFAKTE = [
+  /<\/?tool_call>/i,
+  /<\/?arg_key>/i,
+  /<\/?arg_value>/i,
+  /<\/?function_calls>/i,
+  /<\/?invoke\b/i,
+  /<\/?antml:/i,
+  /"tool_uses?"\s*:/i,
+];
+
+/** Wahr, wenn irgendwo im Text Reste einer Werkzeug-Syntax stehen. */
+export function istModellArtefakt(text: string): boolean {
+  if (!text) return false;
+  return WERKZEUG_ARTEFAKTE.some((m) => m.test(text));
+}
+
+/**
+ * So viel Prosa muss nach dem Bereinigen uebrig bleiben, damit der Rest als
+ * Nachricht durchgeht.
+ *
+ * Die Zahl ist eine Setzung, keine Messung — aber sie trennt die beiden
+ * echten Faelle sauber: `["activity_details"]` (21 Zeichen) faellt durch,
+ * die Morgennachricht vom 01.09.2026 (1065 Zeichen nach dem Abschneiden)
+ * kommt durch. Im Zweifel ist Verwerfen die sichere Richtung, weil jeder
+ * Aufrufer dafuer eine erprobte Reaktion hat.
+ */
+const MIN_PROSA_ZEICHEN = 80;
+
+/**
+ * Entfernt Werkzeug-Syntax aus einer Modellantwort.
+ *
+ * ZWEI FAELLE, UND SIE BRAUCHEN VERSCHIEDENE ANTWORTEN — beide sind in
+ * Produktion aufgetreten:
+ *
+ *  - 19.09.2026: die Antwort WAR der Rest eines Werkzeug-Aufrufs, 65 Zeichen,
+ *    keine Prosa. Sie ging als Post-Workout-Rueckmeldung per Telegram raus
+ *    und zusaetzlich als coach_note in die Datenbank. Hier ist Verwerfen
+ *    richtig: was uebrig bliebe, waere `["activity_details"]`.
+ *
+ *  - 01.09.2026: eine vollstaendige Morgennachricht (1095 Zeichen, Nacht,
+ *    Werte, Frage am Ende) mit `</arg_value></tool_call>` hinten angeklebt.
+ *    Die zu verwerfen waere der teurere Fehler gewesen — der Athlet haette
+ *    statt einer guten Nachricht gar keine bekommen.
+ *
+ * Deshalb wird erst bereinigt und dann gemessen, was bleibt. Ein Text ohne
+ * Artefakte laeuft unveraendert durch (der Normalfall — die Regex greifen
+ * nur auf Schreibweisen, die in einer Coach-Nachricht nicht vorkommen).
+ */
+export function ohneWerkzeugReste(text: string): { text: string; verworfen: boolean } {
+  if (!text || !istModellArtefakt(text)) return { text, verworfen: false };
+  let rest = text;
+  for (const m of WERKZEUG_ARTEFAKTE) rest = rest.replace(new RegExp(m.source, "gi"), " ");
+  // Was zwischen den Tags stand, ist Werkzeug-Nutzlast und keine Prosa:
+  // JSON-Fragmente, Feldnamen, Klammern. Sie zaehlen nicht als Text.
+  rest = rest
+    .replace(/[[\]{}"]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (rest.length < MIN_PROSA_ZEICHEN) return { text: "", verworfen: true };
+  // Die BEREINIGTE Fassung des Originals zurueckgeben, nicht die entkernte:
+  // oben wurden Klammern und Anfuehrungszeichen entfernt, um Prosa zu
+  // MESSEN — verschickt wird der Text mit seiner Zeichensetzung.
+  let sauber = text;
+  for (const m of WERKZEUG_ARTEFAKTE) sauber = sauber.replace(new RegExp(m.source, "gi"), "");
+  return { text: sauber.trim(), verworfen: false };
+}

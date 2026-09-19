@@ -23,7 +23,7 @@ import {
   stagniertTrotzAdhaerenz,
 } from "./execution";
 import { pruefeEisen } from "./eisen";
-import { renderEinheitUrteil, renderZonenZeile } from "./garminActivityDetail";
+import { renderEinheitUrteil, renderRunden, renderZonenZeile } from "./garminActivityDetail";
 import { istBlockwoche, lagerLage, rampUrteil, testLage, wochenSeit, zyklusLage } from "./zyklus";
 import { istSprintPivotSport, kraftphase, type KraftLage } from "./kraftphase";
 import { plyoBlock, plyoLage, plyoRahmen } from "./plyometrie";
@@ -651,11 +651,29 @@ function compactActivities(
  * unbekannt. Deshalb nennt die Zeile Minuten und Grenzen und ueberlaesst
  * die Deutung dem Coach, statt einen Locker-Anteil zu behaupten.
  *
- * Alles andere aus activities.garminDetail (Maximalpuls, Kalorien,
- * Hoehenmeter, Runden, Wetter, Kraftsaetze) bleibt bewusst DRAUSSEN: es liegt
- * in der Datenbank, steht auf /analytics und ist ueber das Live-Werkzeug
- * abrufbar. In den Prompt gehoert nur, was der Coach REGELMAESSIG braucht —
- * jede Zeile hier wird bei jeder Nachricht bezahlt.
+ * DIE RUNDEN SIND SEIT DEM 19.09.2026 DABEI, und der Grund steht hier, weil
+ * genau an dieser Stelle die alte Begruendung stand ("liegt in der Datenbank
+ * und ist ueber das Live-Werkzeug abrufbar"):
+ *
+ * Ein Athlet lief einen 20-Minuten-Feldtest. Die entscheidende Zahl — 4561 m
+ * in exakt 20:00 bei 172 bpm — lag 13 Minuten spaeter als Runde 9 in der
+ * Datenbank. Im Kontext stand sie nicht. Der Coach rief also das
+ * Live-Werkzeug, Garmin antwortete zweimal mit 500, und er bat den Athleten
+ * um einen Screenshot seiner eigenen Rundenliste. Eine Stunde lang lautete
+ * die Antwort auf "wie war mein Test?": "Garmin macht gerade dicht."
+ *
+ * Ein Abruf ist fuer das da, was der Sync NICHT ablegt. Was er ablegt,
+ * gehoert in den Kontext — sonst haengt die Antwort an der Verfuegbarkeit
+ * eines fremden Servers, obwohl die Zahl laengst hier liegt.
+ *
+ * Nur die NEUESTE Einheit mit Runden, und renderRunden deckelt bei 16: das
+ * sind rund 110 Tokens bei einer Einheit mit Struktur, und ein Autolap-
+ * Dauerlauf wird gekappt statt geflutet.
+ *
+ * Maximalpuls, Kalorien, Hoehenmeter und Wetter bleiben draussen (Maximalpuls
+ * und Hoehenmeter stehen ohnehin im Urteil der Uhr) — in den Prompt gehoert
+ * nur, was der Coach REGELMAESSIG braucht, jede Zeile wird bei jeder
+ * Nachricht bezahlt.
  */
 function zonenZeile(activities: Activity[], settings?: PerformanceSettings | null, hauptSport?: "run" | "ride"): string {
   const treffer = activities.find((a) => a.garminDetail?.zonenMinuten?.length);
@@ -664,6 +682,17 @@ function zonenZeile(activities: Activity[], settings?: PerformanceSettings | nul
   // keine Zonen vorliegen (Trainingseffekt gibt es auch ohne Zonenverteilung).
   const mitDetail = activities.find((a) => a.garminDetail);
   const urteil = mitDetail ? renderEinheitUrteil(mitDetail.garminDetail) : "";
+  // Die Runden der neuesten Einheit, die welche hat — siehe Kopfkommentar.
+  // Mit Datum und Titel davor: ohne sie ordnet der Coach Runden vom Vortag
+  // der heutigen Einheit zu (derselbe Fehler, der bei den Segmenten schon
+  // einmal korrigiert wurde).
+  const mitRunden = activities.find((a) => (a.garminDetail?.runden?.length ?? 0) >= 2);
+  const rundenZeile = mitRunden
+    ? renderRunden(mitRunden.garminDetail, mitRunden.type).replace(
+        /^- Runden:/,
+        `- Runden (${mitRunden.date}${mitRunden.title ? `, ${mitRunden.title}` : ""}):`,
+      )
+    : "";
   // Strava-Segmente der neuesten Einheit, die welche hat: der einzige Wert,
   // der Form ohne Streckeneinfluss zeigt (gleicher Abschnitt, gleiche
   // Steigung, verglichen mit den eigenen frueheren Versuchen).
@@ -741,7 +770,7 @@ function zonenZeile(activities: Activity[], settings?: PerformanceSettings | nul
     ),
   );
 
-  const zeilen = [zeile, urteil, segmente, ohneSegmente, ...ausfuehrung, trend].filter(Boolean);
+  const zeilen = [zeile, urteil, rundenZeile, segmente, ohneSegmente, ...ausfuehrung, trend].filter(Boolean);
   return zeilen.length ? `\n${zeilen.join("\n")}` : "";
 }
 
