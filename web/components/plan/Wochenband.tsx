@@ -741,6 +741,16 @@ function UhrZeile({ e, garminVerbunden }: { e: BandEinheit; garminVerbunden: boo
           {[garminVerbunden ? e.uhrHinweisGarmin : null, e.uhrHinweisDatei].filter(Boolean).join(" ")}
         </span>
       ) : null}
+      {/* Die Struktur auf der Uhr bildet die Beschreibung nicht ab — bernstein
+          statt grau, weil es keine Eigenschaft des Ziels ist (wie die fehlende
+          Uhrzeit bei Garmin), sondern eine Abweichung von dem, was hier steht.
+          Am 19.09.2026 fehlten sechs Antritte, und der Athlet merkte es erst
+          auf der Strecke. */}
+      {e.uhrStrukturHinweis ? (
+        <span className="w-full text-[11.5px] leading-snug text-amber-700 dark:text-amber-400">
+          ⚠ {e.uhrStrukturHinweis} Sag dem Coach Bescheid, dann baut er sie neu.
+        </span>
+      ) : null}
     </div>
   );
 }

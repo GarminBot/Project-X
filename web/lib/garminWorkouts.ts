@@ -397,13 +397,16 @@ async function pushWorkoutOhneSperre(sdk: GarminConnectSDK, workout: PushZeile):
 async function resolveWatchPlan(
   userId: string,
   row: { id: string; title: string; detail: string; watchEligible: boolean; watchPlan: WatchPlan | null },
-): Promise<{ ok: true; watchPlan: WatchPlan; schwellen: Schwellen | null } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; watchPlan: WatchPlan; schwellen: Schwellen | null; strukturHinweis?: string }
+  | { ok: false; error: string }
+> {
   const resolved = await beschaffeStruktur(userId, row);
   if (!resolved.ok) {
     await updateWatchPushResult(row.id, { watchStatus: "push_failed", watchPushError: resolved.error });
     return resolved;
   }
-  return { ok: true, watchPlan: resolved.watchPlan, schwellen: resolved.schwellen };
+  return { ok: true, watchPlan: resolved.watchPlan, schwellen: resolved.schwellen, strukturHinweis: resolved.strukturHinweis };
 }
 
 // Manueller Einzel-Push — von /plan (Button je Zeile) und vom Coach-Tool
@@ -435,7 +438,15 @@ export async function pushWorkoutToWatch(
     await updateWatchPushResult(workout.id, { watchStatus: "push_failed", watchPushError: restored.error });
     return { ok: false, error: restored.error };
   }
-  return pushWorkoutWithSdk(restored.sdk, { ...workout, watchPlan: resolved.watchPlan, schwellen: resolved.schwellen });
+  const ergebnis = await pushWorkoutWithSdk(restored.sdk, { ...workout, watchPlan: resolved.watchPlan, schwellen: resolved.schwellen });
+  // Eine unvollstaendige Struktur ist ein VERLUST bei der Abbildung, kein
+  // Fehlschlag: das Workout liegt auf der Uhr, nur ohne die Intervalle. Der
+  // vorhandene Verlust-Kanal traegt das bis zum Athleten (/plan zeigt die
+  // Zeile, das Coach-Werkzeug nennt sie in seiner Antwort).
+  if (ergebnis.ok && resolved.strukturHinweis) {
+    return { ...ergebnis, verluste: [...(ergebnis.verluste ?? []), { art: "struktur", text: resolved.strukturHinweis }] };
+  }
+  return ergebnis;
 }
 
 // Entfernt ein Workout wieder von der Uhr (unschedule + delete) und setzt den
@@ -785,7 +796,7 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
       console.warn(`pushEligibleWorkoutsToWatch: Zeitbudget erreicht, ${eligible.length} Einheiten nicht alle gepusht.`);
       break;
     }
-    const resolved = await ensureWatchPlan(w, thresholds);
+    const resolved = await ensureWatchPlan(w, thresholds, userId);
     if (!resolved.ok) {
       await updateWatchPushResult(w.id, { watchStatus: "push_failed", watchPushError: resolved.error });
       continue;

@@ -31,6 +31,7 @@ import { rueckfallModellFuer } from "./llm/modelle";
 import { schluesselVorhanden } from "./llm/aufruf";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
+import { pruefeStrukturTreue, strukturHinweisOderNull } from "./uhrStrukturTreue";
 
 // Ein einzelnes Workout ist klein (gemessen 90-280 Output-Tokens). Grosszügig
 // gedeckelt, damit auch ein langer Kraft-Zirkel vollständig durchkommt.
@@ -48,7 +49,13 @@ const DEADLINE_MS = 20_000;
 export const WATCH_STRUCTURE_RULES =
   "- watchSteps muss ein ECHTES strukturiertes Workout sein, so wie es auf einer Sportuhr angezeigt würde. Nennt der Text eine Struktur wie \"45-50 Min locker, danach 6x100m Steigerungen mit vollständiger Erholung\", wird daraus exakt: ein warmup-Schritt (~45-50 Min, lockeres Ziel), ein repeat-Block (6x: interval-Schritt über 100m ohne enges Zeitziel + recovery-Schritt), optional cooldown falls genannt. Intervalle/Steigerungen/Sprints IMMER als eigene Schritte modellieren, nicht in die Gesamtdauer verrechnen; nur eine wirklich durchgehende Einheit ohne jede Struktur (Longrun, lockerer Dauerlauf) darf ein einzelner interval-Schritt über die Gesamtdauer sein.\n" +
   "- Kraft/Core/Cardio/HIIT/Yoga modellierst du als zeitbasierte Schritte MIT description je Übung, z.B. \"3x60s Plank, 60s Pause\" als repeat(3x: [interval 1 Min 'Plank', rest 1 Min 'Pause']) — die Uhr misst dann jede Halte- und Pausenzeit; reps-basierte Übungen als realistische Zeitschätzung mit der Wiederholungszahl in der description.\n" +
-  "- Pro Schritt GENAU EINE Mass-Angabe: entweder durationMinutes (Zeit) ODER distanceMeters (Distanz), nie beides und nie keines von beidem.\n" +
+  // Der gemeldete Fehler vom 19.09.2026, woertlich: "10 Min Z1 einlaufen,
+  // 28 Min Z2, DARIN 6 Antritte à 50 m mit vollen Pausen, letzte 10 Min
+  // auslaufen" wurde zu warmup 10 / interval 28 / cooldown 10 — die sechs
+  // Antritte fehlten ganz. Das Woertchen "darin" ist die Falle: es liest sich
+  // wie eine Beschreibung des 28-Minuten-Blocks, meint aber eine Unterteilung.
+  "- ACHTUNG bei \"darin\", \"eingestreut\", \"dazwischen\", \"mit\": das sind KEINE blossen Beschreibungen eines Blocks, sondern eine Unterteilung. \"28 Min Z2, darin 6 Antritte à 50 m mit vollen Pausen\" wird NICHT ein 28-Min-Schritt, sondern: Grundlagenanteil + repeat(6x: [interval 50 m 'Antritt' + recovery]) + Restanteil. Die Wiederholungszahl aus dem Text MUSS sich in den Schritten wiederfinden — wenn der Text 6 sagt, steht auf der Uhr 6x oder sechs Einzelschritte.\n" +
+  "- Pro Schritt GENAU EINE Mass-Angabe: entweder durationMinutes (Zeit) ODER distanceMeters (Distanz), nie beides und nie keines von beidem. Eine Meterangabe ist distanceMeters (50 m Antritt = distanceMeters 50), Sekunden sind Dezimalminuten (20 Sek = 0.33, 30 Sek = 0.5) — NICHT auf eine ganze Minute aufrunden, das macht aus einer Steigerung ein Intervall.\n" +
   "- Zielwerte (target) pro Schritt nur setzen, wenn aus den Leistungsschwellen unten sinnvoll ableitbar — sonst weglassen (kein target-Feld). Wird dort \"Watt-Ziele bevorzugen\" genannt: bevorzuge type 'power' vor 'heart_rate'/'pace', wenn die passende Watt-Schwelle (FTP fürs Rad, Stryd-CP fürs Laufen) bekannt ist.\n" +
   // 2.1: das Kadenz-Zielband gehoert in die VORGABE ("Kadenz-Zielband als
   // Teil der Session-Vorgabe ausgeben"). NICHT als target: das SDK erlaubt
@@ -74,6 +81,17 @@ export async function generateWatchSteps(params: {
   sport: WatchSport;
   /** Kurzfassung der Leistungsschwellen, damit Zielbereiche real sind statt geraten. */
   thresholds: string;
+  /**
+   * Der Athlet, dessen Einheit das ist.
+   *
+   * WAR BIS ZUM 19.09.2026 NICHT DA, und das hatte zwei Folgen, die beide
+   * nicht auffielen: `api_usage.user_id` ist NOT NULL, der Insert warf also
+   * bei jedem einzelnen Aufruf — und protokolliereNutzung faengt das im catch
+   * ab. In der gesamten Produktionshistorie steht deshalb KEINE einzige Zeile
+   * mit dem Label "uhr-schritte", obwohl 45 Strukturen so entstanden sind.
+   * Unsichtbar waren damit die Kosten UND der Budget-Waechter.
+   */
+  userId?: string;
 }): Promise<WatchStepGenResult> {
 
   // Guenstiges Modell mit Netz: aus einem fertigen detail-Text eine
@@ -83,11 +101,12 @@ export async function generateWatchSteps(params: {
   // SDK die Schritte ablehnen wuerde). Faellt die Pruefung durch, laeuft
   // derselbe Aufruf mit dem starken Modell — der Athlet sieht auf der Uhr also
   // nie eine schlechtere Struktur, hoechstens eine minimal spaetere.
-  // Ohne userId: hier greift die GLOBALE Wahl, nicht die des Athleten. Die
-  // Schrittfolge haengt am Trainingstext, nicht an der Person — und den
-  // Athleten durchzureichen haette die Signatur von vier Aufrufern geaendert,
-  // ohne dass jemand pro Athlet etwas anderes wollen wuerde.
-  const routing = await routeFuerAthlet(undefined, "profile_update", undefined, { fremdErlaubt: true });
+  // Mit userId (seit 19.09.2026): die Modellwahl des Athleten greift, der
+  // Aufruf geht auf sein Budget, und er steht in der Kostenuebersicht. Vorher
+  // stand hier `undefined` mit der Begruendung, die Schrittfolge haenge am
+  // Trainingstext und nicht an der Person — das stimmt fuer die AUFGABE, nicht
+  // fuer die Abrechnung.
+  const routing = await routeFuerAthlet(params.userId, "profile_update", undefined, { fremdErlaubt: true });
   // Am GEWAEHLTEN Modell statt pauschal ANTHROPIC_API_KEY (Review-Befund
   // Phase 4): der alte Kopf-Guard haette diesen Pfad still stillgelegt,
   // sobald der Anthropic-Schluessel faellt — obwohl er laengst auf GLM laeuft.
@@ -102,7 +121,10 @@ export async function generateWatchSteps(params: {
     // MAX_TOKENS bleibt als Untergrenze (Muster aus lib/meal.ts): faellt das
     // geroutete Budget je unter den erprobten Wert, gewinnt der erprobte.
     (model) => generateWatchStepsMitModell(params, model, Math.max(routing.maxTokens, MAX_TOKENS)),
-    (r) => r.ok && istBrauchbareSchritte(r.steps),
+    // Zwei Haken, nicht einer: die FORM (nimmt das SDK die Schritte an?) und
+    // die TREUE (steht die im Text genannte Struktur ueberhaupt drin?). Der
+    // zweite fehlte bis zum 19.09.2026 — siehe lib/uhrStrukturTreue.ts.
+    (r) => r.ok && istBrauchbareSchritte(r.steps) && pruefeStrukturTreue(params.detail, r.steps).treu,
     `generateWatchSteps("${params.title}")`,
   );
 }
@@ -132,7 +154,7 @@ function istBrauchbareSchritte(steps: WatchStep[]): boolean {
 }
 
 async function generateWatchStepsMitModell(
-  params: { title: string; detail: string; sport: WatchSport; thresholds: string },
+  params: { title: string; detail: string; sport: WatchSport; thresholds: string; userId?: string },
   model: string,
   // Aus dem Routing (Review-Befund 27.08.): die Anhebung der intern-Route auf
   // 4000 stand sonst nur in modelRouting.ts, waehrend hier fest MAX_TOKENS
@@ -155,6 +177,10 @@ async function generateWatchStepsMitModell(
         stream: true,
         signal: controller.signal,
         label: "uhr-schritte",
+        // Ohne diese Zeile wirft der Insert in api_usage (user_id NOT NULL)
+        // und protokolliereNutzung schluckt ihn — der Aufruf kostet dann Geld
+        // und existiert nirgends. Genau so war es bis zum 19.09.2026.
+        userId: params.userId,
         model,
         maxTokens,
         // Ohne dieses Feld denkt Sonnet 5 adaptiv — und Denk-Tokens zaehlen
@@ -217,19 +243,78 @@ async function generateWatchStepsMitModell(
 // Liefert den fertigen WatchPlan einer Zeile: entweder den bereits
 // gespeicherten, oder einen frisch erzeugten. Der Aufrufer speichert ihn
 // danach, damit ein zweiter Push nichts mehr kostet.
+//
+// `strukturHinweis` ist gesetzt, wenn die Schrittfolge die im Text genannte
+// Struktur NICHT abbildet — beide Modelle haben es dann verfehlt. Gepusht wird
+// trotzdem: eine grobe Struktur auf der Uhr ist besser als keine. Aber der
+// Athlet muss es WISSEN, sonst laeuft er los und merkt es auf der Strecke —
+// genau das ist am 19.09.2026 passiert.
 export async function ensureWatchPlan(
   row: { title: string; detail: string; watchEligible: boolean; watchPlan: WatchPlan | null; watchSport?: WatchSport | null },
   thresholds: string,
-): Promise<{ ok: true; watchPlan: WatchPlan; erzeugt: boolean } | { ok: false; error: string }> {
-  if (row.watchPlan && row.watchPlan.steps?.length > 0) {
-    return { ok: true, watchPlan: row.watchPlan, erzeugt: false };
+  userId?: string,
+  opts?: {
+    /**
+     * Eine gespeicherte, aber unvollstaendige Struktur verwerfen und neu
+     * erzeugen.
+     *
+     * NUR fuer den bewussten Einzel-Push (Klick auf /plan, Coach-Werkzeug):
+     * dort hat jemand gerade diese eine Einheit gemeint, und ein Aufruf von
+     * ein paar hundert Tokens ist die richtige Antwort auf "bau sie nochmal".
+     *
+     * Der Bulk-Push laesst es bewusst bleiben. Er laeuft ueber bis zu sieben
+     * Einheiten und wird von Planaenderungen ausgeloest, nicht von einer
+     * Bitte — dort waeren es sieben Aufrufe fuer etwas, das niemand
+     * angefordert hat.
+     */
+    neuBeiUnvollstaendig?: boolean;
+  },
+): Promise<
+  | { ok: true; watchPlan: WatchPlan; erzeugt: boolean; strukturHinweis?: string }
+  | { ok: false; error: string }
+> {
+  // Die gespeicherte Struktur, falls es eine gibt — sie bleibt bis zuletzt der
+  // Rueckfall, auch wenn wir gerade versuchen, sie zu ersetzen.
+  const gespeichert = row.watchPlan && row.watchPlan.steps?.length > 0 ? row.watchPlan : null;
+  if (gespeichert) {
+    // Auch eine GESPEICHERTE Struktur wird geprueft: die 45 Strukturen, die
+    // vor dieser Pruefung entstanden sind, liegen weiterhin in der Datenbank.
+    const treue = pruefeStrukturTreue(row.detail, gespeichert.steps);
+    if (treue.treu || !opts?.neuBeiUnvollstaendig || !row.watchEligible) {
+      return { ok: true, watchPlan: gespeichert, erzeugt: false, strukturHinweis: treue.treu ? undefined : treue.hinweis };
+    }
+    console.warn(`ensureWatchPlan: gespeicherte Struktur fuer "${row.title}" unvollstaendig, erzeuge neu — ${treue.hinweis}`);
   }
   if (!row.watchEligible) {
     return { ok: false, error: "Diese Einheit ist nicht für die Uhr vorgesehen (Ruhetag oder fester externer Termin)." };
   }
 
   const sport = row.watchSport ?? row.watchPlan?.sport ?? "other";
-  const generated = await generateWatchSteps({ title: row.title, detail: row.detail, sport, thresholds });
-  if (!generated.ok) return { ok: false, error: generated.error };
-  return { ok: true, watchPlan: { sport, steps: generated.steps }, erzeugt: true };
+  const generated = await generateWatchSteps({ title: row.title, detail: row.detail, sport, thresholds, userId });
+  if (!generated.ok) {
+    // EIN NETZFEHLER DARF DEN NORMALFALL NICHT VERSCHLECHTERN: lag schon eine
+    // Struktur vor, bleibt es bei ihr. Ohne diesen Rueckfall haette der
+    // Verbesserungsversuch aus "unvollstaendig, aber auf der Uhr" ein "gar
+    // nicht pushbar" gemacht — schlimmer als der Zustand, den er behebt.
+    if (gespeichert) {
+      console.warn(`ensureWatchPlan: Neuversuch fuer "${row.title}" fehlgeschlagen (${generated.error}) — behalte die gespeicherte Struktur.`);
+      return {
+        ok: true,
+        watchPlan: gespeichert,
+        erzeugt: false,
+        strukturHinweis: strukturHinweisOderNull(row.detail, gespeichert.steps) ?? undefined,
+      };
+    }
+    return { ok: false, error: generated.error };
+  }
+  const treue = pruefeStrukturTreue(row.detail, generated.steps);
+  if (!treue.treu) {
+    console.warn(`ensureWatchPlan: Struktur unvollstaendig fuer "${row.title}" — ${treue.hinweis}`);
+  }
+  return {
+    ok: true,
+    watchPlan: { sport, steps: generated.steps },
+    erzeugt: true,
+    strukturHinweis: treue.treu ? undefined : treue.hinweis,
+  };
 }

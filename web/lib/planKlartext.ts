@@ -74,6 +74,13 @@ export type BandEinheit = {
   uhrHinweisGarmin?: string | null;
   uhrHinweisDatei?: string | null;
   /**
+   * Die gespeicherte Uhr-Struktur bildet die im Text genannten Wiederholungen
+   * NICHT ab (lib/uhrStrukturTreue.ts). Zur Lesezeit gerechnet statt
+   * gespeichert — so gilt es sofort auch fuer die 45 Strukturen, die vor
+   * dieser Pruefung entstanden sind, und kann nicht veralten.
+   */
+  uhrStrukturHinweis?: string | null;
+  /**
    * Weitere Ziele ausser Garmin (Intervals.icu, spaeter Wahoo/Apple).
    * Leer, solange keins verbunden ist — dann aendert sich an der Anzeige nichts.
    */
@@ -183,6 +190,7 @@ function bandEinheit(p: PlanSichtTag, wettkampf: PlantagWettkampf | null, ziele:
     watchPushError: p.watchPushError ?? null,
     uhrHinweisGarmin: p.watchEligible ? zielHinweise(GARMIN, p.startTime ?? null).join(" ") || null : null,
     uhrHinweisDatei: p.watchEligible ? zielHinweise(FIT, p.startTime ?? null).join(" ") || null : null,
+    uhrStrukturHinweis: p.uhrStrukturHinweis ?? null,
     ziele,
     vereinbart: Boolean(p.pinned),
     herkunft: p.herkunft ?? "coach",

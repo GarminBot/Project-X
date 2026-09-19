@@ -47,6 +47,12 @@ export type PlanDay = {
    * Titel-Klassifikation.
    */
   watchSport?: string | null;
+  /**
+   * Die gespeicherte Uhr-Struktur bildet die im detail-Text genannten
+   * Wiederholungen nicht ab (lib/uhrStrukturTreue.ts) — null, wenn alles
+   * stimmt oder noch keine Struktur da ist. Zur Lesezeit gerechnet.
+   */
+  uhrStrukturHinweis?: string | null;
   /** Vom Athleten vereinbart (edit_planned_workouts mit `vereinbart`). */
   pinned?: boolean | null;
   /**

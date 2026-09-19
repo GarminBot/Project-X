@@ -19,6 +19,7 @@ import { darfProaktiv, leseBudget } from "./budget";
 import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
 import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, type PlanDay } from "./planner";
+import { strukturHinweisOderNull } from "./uhrStrukturTreue";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { passtZurEinheit, sportFamilie, watchSportHinweis } from "./sportFamilie";
 import { planStatus } from "./planRender";
@@ -457,6 +458,12 @@ export async function getActivePlan(
       watchStatus: w.watchStatus as PlanDay["watchStatus"],
       watchPushError: w.watchPushError,
       watchSport: w.watchPlan?.sport ?? null,
+      // Zur LESEZEIT gerechnet, nicht gespeichert: die Antwort haengt am
+      // detail-Text UND an der Struktur, beide koennen sich aendern, und ein
+      // gespeicherter Befund waere ab der naechsten Planaenderung veraltet.
+      // So gilt die Pruefung ausserdem sofort fuer die Strukturen, die vor
+      // ihrer Einfuehrung entstanden sind — darunter die gemeldete vom 19.09.
+      uhrStrukturHinweis: strukturHinweisOderNull(w.detail, w.watchPlan?.steps),
       pinned: w.pinned,
       // Die Rueckmeldung des Athleten ("abgesagt", "teilweise") gehoert an die
       // Zeile, damit das Band sie am selben Tag zeigen kann.
