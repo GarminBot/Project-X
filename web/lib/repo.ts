@@ -57,7 +57,7 @@ import type {
 } from "@/db/schema";
 import { PLANRELEVANTE_RENNFELDER, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
 import type { Streckenprofil } from "./gpx";
-import type { Route } from "./route";
+import { hatSpur, type Route } from "./route";
 import { istVorbereitungstyp } from "./mx";
 import { naechsterRedsMarker } from "./koerperkomposition";
 // Zyklusfrei: lib/engines/wettkampf.ts importiert nur den Sport-Typ aus
@@ -1019,6 +1019,37 @@ export async function getActivityById(userId: string, activityId: string) {
     .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, activityId)))
     .limit(1);
   return row;
+}
+
+/**
+ * Nur die Streckenspuren zu einer Handvoll Einheiten — ohne `garminDetail` und
+ * `stravaSegments`, die je mehrere Kilobyte wiegen.
+ *
+ * Eigene Abfrage, weil die Spur SPAETER entsteht als die Zeile: sie kommt aus
+ * dem Detail-Abruf, der nach dem Anlegen laeuft. Wer die Zeile einmal geladen
+ * hat und Sekunden danach ein Bild daraus zeichnen will, haelt womoeglich ein
+ * `route: null` im Speicher, waehrend die Datenbank laengst eine Spur hat.
+ *
+ * Live gemessen am 19.09.2026 ("Kuenten Laufen"): Zeile angelegt 09:30:42.254,
+ * Post-Workout reserviert 09:30:43.208, Spur geschrieben 09:30:43.411 — die
+ * Nachricht hielt die Zeile 203 ms zu frueh, das Streckenbild fiel aus. Die
+ * Reihenfolge im Code ist richtig (Detail vor Bewertung, beide Garmin-Pfade);
+ * gewinnt aber ein ZWEITER, gleichzeitiger Lauf die Reservierung, waehrend der
+ * erste noch das Detail schreibt, hilft keine Reihenfolge. Deshalb frisch
+ * lesen statt umsortieren.
+ */
+export async function getRoutenFuerAktivitaeten(
+  userId: string,
+  activityIds: string[],
+): Promise<Map<string, Route>> {
+  const treffer = new Map<string, Route>();
+  if (activityIds.length === 0) return treffer;
+  const rows = await db
+    .select({ id: activitiesTable.id, route: activitiesTable.route })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.id, activityIds)));
+  for (const r of rows) if (hatSpur(r.route)) treffer.set(r.id, r.route);
+  return treffer;
 }
 
 // Distinkte Aktivitäts-Quellen des Nutzers, fürs Dashboard-Umschalten

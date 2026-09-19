@@ -14,9 +14,23 @@ import { planBefundeFluechtig } from "../lib/coach.ts";
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
-/** 20 lockere Laeufe zu 5:36/km — die "Realitaet" des Athleten. */
+/**
+ * Alle Daten RELATIV zu heute, nicht fest im Kalender.
+ *
+ * Die Trainingsrealitaet rechnet ueber ein Fenster von REALITAET_TAGE (56)
+ * rueckwaerts ab heute. Mit festen Julidaten fielen die Einheiten eine nach der
+ * anderen aus diesem Fenster, das reale Wochenvolumen sank, und ab dem
+ * 19.09.2026 meldete ein Plan, der zur Fixture passt, ploetzlich "58 % mehr als
+ * real" — der Test war ab da dauerhaft rot, ohne dass sich eine Zeile Code
+ * geaendert haette. Relativ gerechnet kann er nicht ablaufen.
+ */
+const tagVor = (n) => new Date(Date.now() - n * 86400000).toISOString().slice(0, 10);
+/** Der Plantag: morgen, also sicher im Planungsfenster und nie in der Fixture. */
+const PLANTAG = tagVor(-1);
+
+/** 20 lockere Laeufe zu 5:36/km ueber die letzten 20 Tage — die "Realitaet" des Athleten. */
 const EINHEITEN = Array.from({ length: 20 }, (_, i) => ({
-  date: `2026-07-${String(10 + (i % 20)).padStart(2, "0")}`,
+  date: tagVor(i + 1),
   type: "Lauf",
   durationMin: 60,
   distanceKm: 10.7,
@@ -40,7 +54,7 @@ const planTag = (date, o) => ({
 test("ein Befund erreicht den Coach", async (t) => {
   const text = planBefundeFluechtig(
     [
-      planTag("2026-08-25", {
+      planTag(PLANTAG, {
         title: "Lockerer Dauerlauf",
         detail: "60 Min gleichmässig locker bei 4:20-4:30 min/km.",
       }),
@@ -73,7 +87,7 @@ test("ein Befund erreicht den Coach", async (t) => {
 test("ohne Befund steht dort gar nichts", async (t) => {
   await t.test("ein passender Plan", () => {
     const text = planBefundeFluechtig(
-      [planTag("2026-08-25", { detail: "60 Min gleichmässig locker bei 5:30-5:45 min/km." })],
+      [planTag(PLANTAG, { detail: "60 Min gleichmässig locker bei 5:30-5:45 min/km." })],
       EINHEITEN,
       SCHWELLEN,
       PROFIL,
@@ -87,7 +101,7 @@ test("ohne Befund steht dort gar nichts", async (t) => {
 
   await t.test("ein Athlet ohne Trainingshistorie", () => {
     const text = planBefundeFluechtig(
-      [planTag("2026-08-25", { detail: "60 Min locker bei 4:20 min/km." })],
+      [planTag(PLANTAG, { detail: "60 Min locker bei 4:20 min/km." })],
       [],
       SCHWELLEN,
       PROFIL,
@@ -143,7 +157,7 @@ test("die Befunde stehen hinter der Cache-Grenze", async (t) => {
 test("eine kaputte Rechnung legt das Gespraech nicht lahm", () => {
   // Ein Befund ist ein Zusatz, kein Kontext-Kern.
   const text = planBefundeFluechtig(
-    [planTag("2026-08-25", { detail: "60 Min locker bei 4:20 min/km." })],
+    [planTag(PLANTAG, { detail: "60 Min locker bei 4:20 min/km." })],
     // durationMin fehlt -> berechneTrainingsRealitaet filtert alles weg
     [{ date: "kaputt", type: null, durationMin: NaN, distanceKm: NaN, avgHr: null, avgPaceMinPerKm: null }],
     SCHWELLEN,

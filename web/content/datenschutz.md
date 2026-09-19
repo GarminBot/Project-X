@@ -70,7 +70,9 @@ Zeichnet Sniixx deine aufgezeichnete Strecke, liegt darunter eine Karte. Sie kom
 
 Was dorthin geht, ist **das Rechteck um deine Strecke**, also vier Koordinaten und die gewünschte Bildgrösse. Die gefahrene oder gelaufene Linie selbst geht **nicht** mit; sie wird erst bei uns über die Karte gelegt. Der Abruf läuft über den Sniixx-Server, nicht aus deinem Browser oder deinem Messenger: die Kartendienste sehen deshalb weder deine IP-Adresse noch deinen Namen noch irgendeine Kennung, die den Ausschnitt einem Konto zuordnen könnte.
 
-Trotzdem ehrlich gesagt: ein solches Rechteck zeigt, in welcher Gegend du unterwegs warst, und bei einer Runde ab der Haustür auch, wo diese Haustür ungefähr steht. Wer das nicht möchte, kann die Strecken-Aufzeichnung beim jeweiligen Gerätedienst abschalten — ohne Streckendaten fragt Sniixx keine Karte ab.
+Zoomst du in die Karte hinein oder schaltest du auf Satellit um, wird dasselbe noch einmal abgefragt — mit einem **engeren** Rechteck, das immer innerhalb deiner Strecke liegt. Mehr Abrufe also, und ein genauerer Ausschnitt, aber weiterhin nur Koordinaten und weiterhin ohne jede Kennung.
+
+Trotzdem ehrlich gesagt: ein solches Rechteck zeigt, in welcher Gegend du unterwegs warst, und bei einer Runde ab der Haustür auch, wo diese Haustür ungefähr steht — beim Hineinzoomen entsprechend genauer. Wer das nicht möchte, kann die Strecken-Aufzeichnung beim jeweiligen Gerätedienst abschalten — ohne Streckendaten fragt Sniixx keine Karte ab.
 
 ## Wo die Daten liegen
 

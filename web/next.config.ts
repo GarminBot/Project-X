@@ -17,7 +17,13 @@ const nextConfig: NextConfig = {
     // Als "/**" statt "/*": der Stern trifft nur eine Segmentebene. Sollte
     // die Startseite spaeter auf "/" wandern oder unter einer Route-Gruppe
     // liegen, greift der Eintrag weiterhin.
-    "/**": ["content/**/*.md"],
+    //
+    // Dieselbe Falle bei der Schrift (lib/schrift.ts): sie wird zur Laufzeit
+    // ueber einen Pfad an fontconfig gereicht, nicht importiert. Fehlt sie im
+    // Deploy, findet librsvg irgendeine Container-Schrift ohne lateinische
+    // Glyphen und zeichnet ein Ersatzrechteck je Zeichen — am 19.09.2026 live
+    // als elf Kaestchen statt "© swisstopo" auf dem Dashboard zu sehen.
+    "/**": ["content/**/*.md", "assets/schrift/*.ttf"],
   },
   // Kein "X-Powered-By: Next.js" — verraet die Technik, nuetzt niemandem.
   poweredByHeader: false,

@@ -274,6 +274,9 @@ test("kein Fehlerfall haelt eine Nachricht auf", async (t) => {
 
 test("die Quellenangabe steht im Bild — und wird geprueft", async (t) => {
   const { kartenAusschnitt, attributionLesbar } = await import("../lib/routeBild.ts");
+  // Dieselbe Schrift wie im Produktivcode — sonst misst der Test, was der
+  // Entwicklerrechner zufaellig installiert hat (siehe lib/schrift.ts).
+  (await import("../lib/schrift.ts")).schriftBereitstellen();
 
   /** Derselbe Balken wie im Produktivcode, einmal mit und einmal ohne Text. */
   async function balkenBild(text) {
@@ -292,7 +295,7 @@ test("die Quellenangabe steht im Bild — und wird geprueft", async (t) => {
       `<svg xmlns="http://www.w3.org/2000/svg" width="${b}" height="${h}">` +
       `<rect x="0" y="${h - bar}" width="${b}" height="${bar}" fill="#000" fill-opacity="0.5"/>` +
       (text
-        ? `<text x="10" y="${h - 8}" fill="#ffffff" font-family="DejaVu Sans, Liberation Sans, system-ui, sans-serif" font-size="14">${text}</text>`
+        ? `<text x="10" y="${h - 8}" fill="#ffffff" font-family="Geist, sans-serif" font-size="14">${text}</text>`
         : "") +
       "</svg>";
     return sharp(karte).composite([{ input: Buffer.from(svg) }]).jpeg({ quality: 88 }).toBuffer();
@@ -367,12 +370,22 @@ test("ohne Karte bleibt es bei der bisherigen Darstellung", async () => {
 
 test("die Zusagen halten (Waechter)", async (t) => {
   await t.test("der Browser laedt die Karte NIE direkt beim Anbieter", () => {
-    const bild = lies("../components/RouteBild.tsx");
-    assert.match(bild, /href=\{`\/api\/karte\//, "die Anzeige laedt nicht ueber den eigenen Server");
-    assert.ok(
-      !/geo\.admin\.ch|geopf\.fr|tile\.openstreetmap/.test(bild),
-      "eine fremde Kartenadresse im Browser-Code — der Anbieter saehe die IP des Athleten",
-    );
+    // JEDE Komponente, die eine Karte zeigt — nicht nur die, in der der
+    // Ladecode gerade steht. Er ist am 19.09.2026 von RouteBild.tsx nach
+    // RouteKarte.tsx gewandert (Umschalter und Zoom brauchen Zustand), und ein
+    // Waechter, der nur die alte Datei liest, haette die neue nie geprueft:
+    // eine fremde Kachel-Adresse waere dort unbemerkt durchgegangen.
+    const anzeigen = ["../components/RouteBild.tsx", "../components/RouteKarte.tsx"];
+    let ladend = 0;
+    for (const pfad of anzeigen) {
+      const quelle = lies(pfad);
+      if (/\/api\/karte\//.test(quelle)) ladend++;
+      assert.ok(
+        !/geo\.admin\.ch|geopf\.fr|tile\.openstreetmap|wms\.|\/wmts\//.test(quelle),
+        `eine fremde Kartenadresse in ${pfad} — der Anbieter saehe die IP des Athleten`,
+      );
+    }
+    assert.ok(ladend >= 1, "keine Anzeige laedt ueber den eigenen Server");
   });
 
   await t.test("die Bildroute nimmt die Koordinaten aus der Datenbank, nicht aus der Adresse", () => {
@@ -478,7 +491,11 @@ test("die Beschriftung passt zu der Groesse, in der das Bild gezeigt wird", asyn
   });
 
   await t.test("die Bildroute fordert die Vorschau-Groesse an", () => {
-    assert.match(lies("../app/api/karte/[id]/route.ts"), /kartenAusschnitt\([^)]*"vorschau"\)/s);
+    // Auf das Argument geprueft, nicht auf die Klammer dahinter: der Aufruf
+    // hat seit dem Zoom ein weiteres Argument NACH "vorschau", und ein
+    // Waechter, der `...)"vorschau")` verlangt, faellt bei jeder harmlosen
+    // Erweiterung um — oder jemand lockert ihn dabei.
+    assert.match(lies("../app/api/karte/[id]/route.ts"), /kartenAusschnitt\([^;]*"vorschau"/s);
   });
 
   await t.test("die Pruefung misst den Balken der Vorschau, nicht den des Fotos", async () => {
@@ -497,10 +514,23 @@ test("der abgedunkelte Kasten ist so breit wie noetig — und die Pruefung misst
   const { attributionLesbar } = await import("../lib/routeBild.ts");
   const { default: sharp } = await import("sharp");
 
-  /** Helle Karte, Kasten nur links, KEIN Text — der Fall, der durchfallen muss. */
+  /**
+   * Helle Karte, Kasten nur links, KEIN Text — der Fall, der durchfallen muss.
+   *
+   * STRUKTURIERT, nicht uniform. Eine gleichmaessig helle Flaeche hat in jeder
+   * Spalte dieselbe Oberkante; seit die Pruefung auch die Form wertet, faellt
+   * so ein Bild schon deswegen durch, und der Beleg unten wuerde etwas anderes
+   * messen als er behauptet. Eine Landeskarte sieht aus wie hier: helle
+   * Flaechen, durchzogen von Linien und Beschriftung.
+   */
   async function nurKasten(kastenBreite) {
     const b = 900, h = 510, bar = 54;
-    const roh = Buffer.alloc(b * h * 3, 235); // durchgehend hell: der haerteste Fall
+    const roh = Buffer.alloc(b * h * 3);
+    for (let i = 0; i < roh.length; i += 3) {
+      const pix = i / 3, x = pix % b, y = (pix / b) | 0;
+      const v = ((x >> 3) + (y >> 5)) % 4 === 0 ? 250 : 120 + ((x * 11 + y * 17) % 90);
+      roh[i] = roh[i + 1] = roh[i + 2] = v;
+    }
     const karte = await sharp(roh, { raw: { width: b, height: h, channels: 3 } }).jpeg().toBuffer();
     const svg =
       `<svg xmlns="http://www.w3.org/2000/svg" width="${b}" height="${h}">` +
@@ -514,7 +544,9 @@ test("der abgedunkelte Kasten ist so breit wie noetig — und die Pruefung misst
 
   await t.test("misst sie zu breit, besteht dasselbe Bild faelschlich", async () => {
     // Der Beleg, warum die Breite mitgegeben werden MUSS: neben dem Kasten
-    // liegt ungedimmte Karte, und die hat reichlich Pixel ueber der Schwelle.
+    // liegt ungedimmte Karte, und die sieht in JEDER Hinsicht wie Schrift aus
+    // — reichlich Pixel ueber der Schwelle (gemessen 4825) und unregelmaessige
+    // Oberkanten (Streuung 4.47). Auch die Formpruefung rettet hier nichts.
     assert.equal(await attributionLesbar(await nurKasten(220), 900, 510, 54, 500), true);
   });
 

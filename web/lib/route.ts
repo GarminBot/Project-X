@@ -275,6 +275,73 @@ export function bboxFuer(route: Route, breite: number, hoehe: number): BBox {
   return { x0, y0, x1, y1 };
 }
 
+/** Die groesste Vergroesserung. Darueber zeigt die Landeskarte keine neuen Details. */
+export const ZOOM_MAX = 8;
+
+export type Ausschnitt = { zoom: number; cx: number; cy: number };
+
+/**
+ * Ein Ausschnitt, auf zwei Nachkommastellen gerundet und in die Grenzen
+ * gebracht.
+ *
+ * DASS BEIDE SEITEN DIESELBE FUNKTION BENUTZEN, IST DER GANZE PUNKT. Die Karte
+ * kommt vom Server, die Spur zeichnet der Browser — rechnen sie mit auch nur
+ * leicht verschiedenen Werten, liegt die Linie neben der Strasse, auf der man
+ * gelaufen ist. Der Server rundet ohnehin (jeder neue Wert waere ein neuer
+ * Kartenabruf); also muss der Browser VOR dem Zeichnen genauso runden, statt
+ * mit dem rohen Mauswert zu arbeiten.
+ */
+export function rundeAusschnitt(a: Ausschnitt): Ausschnitt {
+  const k = (v: number, min: number, max: number, vorgabe: number) =>
+    Number.isFinite(v) ? Math.round(Math.min(max, Math.max(min, v)) * 100) / 100 : vorgabe;
+  return {
+    zoom: k(a.zoom, 1, ZOOM_MAX, 1),
+    cx: k(a.cx, 0, 1, 0.5),
+    cy: k(a.cy, 0, 1, 0.5),
+  };
+}
+
+/**
+ * Ein Ausschnitt aus der Streckenbox — die Rechnung hinter dem Hineinzoomen.
+ *
+ * `zoom` ist der Faktor (1 = ganze Strecke), `cx`/`cy` der Mittelpunkt als
+ * Anteil der Gesamtbox (0..1, cy von OBEN gezaehlt wie im Bild).
+ *
+ * DER AUSSCHNITT VERLAESST DIE BOX NIE. Das ist keine Kosmetik, sondern die
+ * Bedingung, unter der die Karten-Route ueberhaupt Parameter annehmen darf:
+ * sie begruendet ausdruecklich, dass die Bounding-Box aus der Datenbank kommt
+ * und nicht aus der Adresse — sonst waere sie ein offener Bildabruf fuer
+ * beliebige Ausschnitte der Welt, auf unsere Rechnung und unter unserem
+ * Fair-Use-Kontingent. Ein relativer Ausschnitt haelt das: jeder erreichbare
+ * Kartenausschnitt ist Teil der eigenen, gespeicherten Strecke.
+ *
+ * Liegt der gewuenschte Mittelpunkt so weit am Rand, dass der Ausschnitt
+ * hinausragen wuerde, wird er nach innen geschoben statt beschnitten — ein
+ * beschnittener Ausschnitt haette ein anderes Seitenverhaeltnis, und die Spur
+ * laege danach neben der Karte.
+ */
+export function bboxAusschnitt(b: BBox, zoom: number, cx: number, cy: number): BBox {
+  const z = Math.min(ZOOM_MAX, Math.max(1, Number.isFinite(zoom) ? zoom : 1));
+  if (z <= 1) return b;
+
+  const ganzB = b.x1 - b.x0;
+  const ganzH = b.y1 - b.y0;
+  const w = ganzB / z;
+  const h = ganzH / z;
+
+  const ax = Math.min(1, Math.max(0, Number.isFinite(cx) ? cx : 0.5));
+  const ay = Math.min(1, Math.max(0, Number.isFinite(cy) ? cy : 0.5));
+
+  // Mittelpunkt in Weltkoordinaten, dann so weit nach innen, dass der ganze
+  // Ausschnitt in der Box liegt.
+  let mx = b.x0 + ganzB * ax;
+  let my = b.y1 - ganzH * ay;
+  mx = Math.min(b.x1 - w / 2, Math.max(b.x0 + w / 2, mx));
+  my = Math.min(b.y1 - h / 2, Math.max(b.y0 + h / 2, my));
+
+  return { x0: mx - w / 2, y0: my - h / 2, x1: mx + w / 2, y1: my + h / 2 };
+}
+
 /** Ein Punkt in Bildkoordinaten — dieselbe Box, dieselbe Rechnung wie die Karte. */
 export function punktImBild(p: RoutePunkt, b: BBox, breite: number, hoehe: number): { x: number; y: number } {
   return {
@@ -290,12 +357,23 @@ export function punktImBild(p: RoutePunkt, b: BBox, breite: number, hoehe: numbe
  * die Spur frei ins Rechteck gelegt, hier muss sie exakt dorthin, wo die
  * Karte sie zeigt.
  */
-export function zeichneAufKarte(route: Route, breite: number, hoehe: number): Zeichnung {
+export function zeichneAufKarte(
+  route: Route,
+  breite: number,
+  hoehe: number,
+  /**
+   * Beim Hineinzoomen: derselbe Ausschnitt, den die Karte darunter zeigt.
+   * Ohne ihn liefe die Spur neben der Karte — beide muessen aus DERSELBEN
+   * Box rechnen.
+   */
+  ausschnitt?: { zoom: number; cx: number; cy: number },
+): Zeichnung {
   const punkte = dekodierePolyline(route.polyline);
   if (punkte.length < 2) {
     return { pfad: "", breite, hoehe, start: { x: 0, y: 0 }, ende: { x: 0, y: 0 }, rundkurs: false };
   }
-  const b = bboxFuer(route, breite, hoehe);
+  const ganz = bboxFuer(route, breite, hoehe);
+  const b = ausschnitt ? bboxAusschnitt(ganz, ausschnitt.zoom, ausschnitt.cx, ausschnitt.cy) : ganz;
   const teile: string[] = [];
   for (let i = 0; i < punkte.length; i++) {
     const { x, y } = punktImBild(punkte[i], b, breite, hoehe);

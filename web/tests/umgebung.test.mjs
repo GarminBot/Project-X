@@ -191,7 +191,14 @@ test("die Liste kennt jede Variable, die der Anwendungscode liest", async () => 
     (n.startsWith("COACH_") && n !== "COACH_INVITE_REQUIRED") ||
     n.startsWith("LLM_") ||
     (n.startsWith("OPENROUTER_") && n !== "OPENROUTER_API_KEY") ||
-    n === "ANTHROPIC_FRIST_MS";
+    n === "ANTHROPIC_FRIST_MS" ||
+    // Diese setzt der Code SELBST, damit librsvg die mitgelieferte Schrift
+    // findet (lib/schrift.ts). Auf /admin waere sie eine Einrichtung, die
+    // niemand vornehmen muss — gelesen wird sie nur, um eine von aussen
+    // gesetzte nicht zu ueberschreiben.
+    n === "FONTCONFIG_FILE" ||
+    // Der Sichtpruefungs-Bypass, der nie committet wird (.local/sichtpruefung).
+    n === "TEST_USER_ID";
   const gelistet = new Set(VARIABLEN.map((v) => v.name));
   const fehlend = [...gelesen].filter((n) => !gelistet.has(n) && !bewusstNicht(n)).sort();
   assert.deepEqual(fehlend, [], `Der Code liest Variablen, die /admin nicht kennt: ${fehlend.join(", ")}`);

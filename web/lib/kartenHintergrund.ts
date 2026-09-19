@@ -49,7 +49,7 @@
  * die Spur. Deshalb wird jedes Bild auf Inhalt geprueft, und erst dann gilt
  * es als Karte.
  */
-import { bboxFuer, type BBox, type Route } from "./route";
+import { bboxAusschnitt, bboxFuer, type BBox, type Route } from "./route";
 
 export type KartenStil = "karte" | "luftbild";
 
@@ -208,9 +208,12 @@ export async function holeKarte(
   stil: KartenStil,
   breite: number,
   hoehe: number,
+  /** Beim Hineinzoomen — muss derselbe Ausschnitt sein wie bei der Spur. */
+  ausschnitt?: { zoom: number; cx: number; cy: number },
 ): Promise<Kartenbild | null> {
   if (route.punkte < 2) return null;
-  const b = bboxFuer(route, breite, hoehe);
+  const ganz = bboxFuer(route, breite, hoehe);
+  const b = ausschnitt ? bboxAusschnitt(ganz, ausschnitt.zoom, ausschnitt.cx, ausschnitt.cy) : ganz;
 
   // Der geografisch passende Anbieter zuerst; der andere als Rueckfall, weil
   // die Abdeckung ueber die Grenzen hinausreicht und eine Strecke genau darauf

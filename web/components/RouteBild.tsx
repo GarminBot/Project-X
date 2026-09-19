@@ -1,20 +1,24 @@
 /**
  * Die aufgezeichnete Strecke als Bild.
  *
- * BEWUSST OHNE KARTENHINTERGRUND. Eine Hintergrundkarte braucht einen
- * Kachel-Anbieter, und damit entweder Geld (MapTiler ab 29 $/Monat, weil die
- * Gratisstufe ausdruecklich nicht-kommerziell ist) oder eine zweite
- * Attributionspflicht auf jeder Seite, auf der die Strecke auftaucht — auch im
- * Telegram-Bild, wo sie niemand mitliest. Die Spur allein beantwortet die
- * Frage, um die es geht ("wo war ich, und wie sah die Runde aus"), kostet
- * nichts und funktioniert offline.
+ * MIT `aktivitaetId` kommt die bedienbare Karte (components/RouteKarte.tsx):
+ * Umschalter Karte/Satellit und Zoom. OHNE sie bleibt es bei der Spur auf
+ * gedecktem Grund — eine Server-Komponente aus reinem SVG, ohne Zustand und
+ * ohne Client-JS.
  *
- * SERVER-KOMPONENTE: reines SVG, kein Zustand, kein Client-JS. Dieselbe
- * Zeichnung entsteht mit derselben Funktion im Telegram-Bild
- * (lib/routeBild.ts) — eine zweite Fassung waere die Stelle, an der die beiden
+ * Der Kopf dieser Datei begruendete frueher, warum es GAR KEINEN Hintergrund
+ * gibt: ein Kachel-Anbieter kostet Geld oder bringt eine zweite
+ * Attributionspflicht. Das galt fuer Kacheln und gilt dort weiter — swisstopos
+ * OGD-Bedingungen erlauben die Nutzung dagegen ausdruecklich auch kommerziell,
+ * und ein WMS-Bild ist EIN Abruf statt zwoelf. Begruendung im Kopf von
+ * lib/kartenHintergrund.ts.
+ *
+ * Dieselbe Zeichnung entsteht mit derselben Funktion im Telegram-Bild
+ * (lib/routeBild.ts) — eine zweite Fassung waere die Stelle, an der die
  * Darstellungen auseinanderlaufen.
  */
-import { zeichneAufKarte, zeichneRoute, type Route } from "@/lib/route";
+import { zeichneRoute, type Route } from "@/lib/route";
+import { RouteKarte } from "@/components/RouteKarte";
 
 /** Seitenverhaeltnis der Kartenansicht — muss zu app/api/karte/[id] passen. */
 const KARTE_BREITE = 900;
@@ -34,85 +38,52 @@ export function RouteBild({
    * die Karte ist eine Verbesserung der Darstellung, keine Voraussetzung.
    */
   aktivitaetId,
-  stil = "karte",
 }: {
   route: Route;
   breite?: number;
   hoehe?: number;
   className?: string;
   aktivitaetId?: string;
-  stil?: "karte" | "luftbild";
 }) {
-  // Mit Karte gilt das Seitenverhaeltnis des Kartenausschnitts, sonst das
-  // uebergebene: die Bounding-Box wird auf das Bildformat aufgeweitet, und
-  // ein anderes Format hier wuerde die Linie neben die Karte legen.
-  const b = aktivitaetId ? KARTE_BREITE : breite;
-  const h = aktivitaetId ? KARTE_HOEHE : hoehe;
-  const z = aktivitaetId ? zeichneAufKarte(route, b, h) : zeichneRoute(route, b, h);
+  // Mit Karte uebernimmt die bedienbare Fassung — sie bringt das
+  // Seitenverhaeltnis des Kartenausschnitts mit, denn die Bounding-Box wird
+  // darauf aufgeweitet und ein anderes Format legte die Linie daneben.
+  if (aktivitaetId) return <RouteKarte route={route} aktivitaetId={aktivitaetId} className={className} />;
+
+  const z = zeichneRoute(route, breite, hoehe);
   if (!z.pfad) return null;
 
   return (
     <svg
-      viewBox={`0 0 ${b} ${h}`}
+      viewBox={`0 0 ${breite} ${hoehe}`}
       className={className ?? "h-auto w-full"}
       role="img"
       aria-label={`Aufgezeichnete Strecke, ${(route.laengeM / 1000).toFixed(1)} km${z.rundkurs ? ", Rundkurs" : ""}`}
     >
-      {aktivitaetId && (
-        // Die Quellenangabe ist in dieses Bild eingebrannt (lib/routeBild.ts).
-        // Liefert der Dienst nichts (ausserhalb der Abdeckung, Ausfall), kommt
-        // 204 zurueck und die Flaeche bleibt leer — die Spur steht dann auf
-        // dem gewohnten Grund, statt dass ein Loch entsteht.
-        <image
-          href={`/api/karte/${aktivitaetId}${stil === "luftbild" ? "?stil=luftbild" : ""}`}
-          x={0}
-          y={0}
-          width={b}
-          height={h}
-          preserveAspectRatio="none"
-        />
-      )}
-      {/* OHNE Karte: ein breiter, blasser Strich darunter haelt die Linie auch
-          dort lesbar, wo sie sich selbst kreuzt.
-          MIT Karte: ein weisser Saum statt des blassen — die Markenfarbe liegt
-          auf einer Karte gemessen auf 77-92 % der Flaeche unter dem
-          WCAG-Mindestkontrast, siehe lib/routeBild.ts. */}
+      {/* Ein breiter, blasser Strich darunter haelt die Linie auch dort
+          lesbar, wo sie sich selbst kreuzt. */}
       <path
         d={z.pfad}
         fill="none"
-        stroke={aktivitaetId ? "#ffffff" : "var(--brand)"}
-        strokeWidth={aktivitaetId ? 9 : 6}
-        strokeOpacity={aktivitaetId ? 0.9 : 0.18}
+        stroke="var(--brand)"
+        strokeWidth={6}
+        strokeOpacity={0.18}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       <path
         d={z.pfad}
         fill="none"
-        stroke={aktivitaetId ? "#1f6f4e" : "var(--brand)"}
-        strokeWidth={aktivitaetId ? 4 : 2.5}
+        stroke="var(--brand)"
+        strokeWidth={2.5}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       {/* Start gefuellt, Ende als Ring — bei einem Rundkurs liegen sie
           uebereinander, dann zeigt der Ring den Schluss. */}
-      <circle
-        cx={z.start.x}
-        cy={z.start.y}
-        r={aktivitaetId ? 7 : 5}
-        fill={aktivitaetId ? "#1f6f4e" : "var(--brand)"}
-        stroke={aktivitaetId ? "#ffffff" : undefined}
-        strokeWidth={aktivitaetId ? 2.5 : undefined}
-      />
+      <circle cx={z.start.x} cy={z.start.y} r={5} fill="var(--brand)" />
       {!z.rundkurs && (
-        <circle
-          cx={z.ende.x}
-          cy={z.ende.y}
-          r={aktivitaetId ? 7 : 5}
-          fill={aktivitaetId ? "#ffffff" : "none"}
-          stroke={aktivitaetId ? "#1f6f4e" : "var(--brand)"}
-          strokeWidth={aktivitaetId ? 2.5 : 2.5}
-        />
+        <circle cx={z.ende.x} cy={z.ende.y} r={5} fill="none" stroke="var(--brand)" strokeWidth={2.5} />
       )}
     </svg>
   );

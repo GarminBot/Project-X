@@ -12,7 +12,7 @@
 
 import { zustellen, zustellwege } from "./deliver";
 import { routeAlsPng } from "./routeBild";
-import { hatSpur, leereRoute } from "./route";
+import { hatSpur, leereRoute, type Route } from "./route";
 import { sendPhoto } from "./telegram";
 import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
@@ -1166,6 +1166,40 @@ const POSTWORKOUT_RUHE_BIS_STUNDE = 6;
 
 // Eigene Spur: laeuft aus Cron, Webhook oder einem after() heraus und darf
 // nicht das Budget einer Chat-Nachricht aufbrauchen, zu der er nicht gehoert.
+/**
+ * Welche Spur der Gruppe ins Telegram-Bild kommt.
+ *
+ * Dieselbe Einheit liegt oft zweimal vor — die Garmin-Aufzeichnung und die
+ * Kopie, die Strava daraus macht. Beide bekommen ihre Spur zu verschiedenen
+ * Zeitpunkten, denn sie stammt aus je einem eigenen Detail-Abruf.
+ *
+ * DIE PRIMAERE GEWINNT, auch wenn sie weniger Punkte hat: das ist dieselbe
+ * Quellen-Priorität, nach der sich der Rest der Nachricht richtet (Garmin vor
+ * Strava, gemessen 394 Punkte gegen 226) — zwei verschiedene Rangfolgen in
+ * einer Nachricht waeren schlimmer als ein paar Punkte weniger.
+ *
+ * Fehlt sie, ist die DICHTESTE aus der Gruppe besser als gar kein Bild. Genau
+ * dieser Fall trat live auf: der Detail-Abruf der Garmin-Zeile war noch nicht
+ * durch, die Strava-Kopie kam eine Minute spaeter mit ihrer eigenen Spur.
+ *
+ * Reine Funktion, damit ein Test sie ausfuehren kann statt den Quelltext zu
+ * lesen.
+ */
+export function waehleSpurFuerBild(
+  primaryId: string,
+  gruppenIds: string[],
+  routen: Map<string, Route>,
+): Route | undefined {
+  const eigene = routen.get(primaryId);
+  if (eigene) return eigene;
+  let beste: Route | undefined;
+  for (const id of gruppenIds) {
+    const r = routen.get(id);
+    if (r && (!beste || r.punkte > beste.punkte)) beste = r;
+  }
+  return beste;
+}
+
 export async function sendPostWorkoutFeedback(userId: string): Promise<void> {
   return mitSpur({ quelle: "hintergrund", userId }, async () => {
     try {
@@ -1587,13 +1621,29 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // Text daneben ist wertlos, und im Web-Chat gibt es die Karte ohnehin
     // (components/RouteBild.tsx). Scheitert es, bleibt es folgenlos —
     // sendPhoto wirft nicht und die Einheit gilt weiterhin als kommentiert.
-    if (zustellung.ok && zustellung.kanal === "messenger" && wege.telegramChatId != null && primary.route) {
+    if (zustellung.ok && zustellung.kanal === "messenger" && wege.telegramChatId != null) {
       try {
+        // Die Spur FRISCH lesen, nicht aus `primary`. Die Zeile wurde geladen,
+        // bevor der Detail-Abruf sie geschrieben hat — live um 203 ms verpasst
+        // (Begruendung an getRoutenFuerAktivitaeten). Der Modellaufruf davor
+        // dauert Sekunden, die Spur ist hier also praktisch immer da.
+        //
+        // Die ganze GRUPPE fragen, nicht nur die primaere Zeile: dieselbe
+        // Einheit liegt oft zweimal vor (Garmin und die Strava-Kopie), und die
+        // Spuren erscheinen zu verschiedenen Zeitpunkten. Die primaere gewinnt
+        // — das ist die Quellen-Priorität, und sie ist meist die dichtere
+        // (gemessen: 394 Punkte gegen 226). Fehlt sie, ist die dichteste aus
+        // der Gruppe besser als gar kein Bild.
+        const routen = await repo.getRoutenFuerAktivitaeten(
+          userId,
+          group.activities.map((a) => a.id),
+        );
+        const route = waehleSpurFuerBild(primary.id, group.activities.map((a) => a.id), routen);
         // Ohne Text im Bild: die Beschriftung setzt Telegram selbst, mit
         // sicher vorhandener Schrift (siehe routeAlsSvg).
-        const bild = await routeAlsPng(primary.route);
-        if (bild) {
-          const km = primary.route.laengeM / 1000;
+        const bild = route ? await routeAlsPng(route) : null;
+        if (bild && route) {
+          const km = route.laengeM / 1000;
           await sendPhoto(wege.telegramChatId, bild, {
             caption: `${primary.title} · ${km.toFixed(1)} km`,
           });

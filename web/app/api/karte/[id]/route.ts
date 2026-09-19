@@ -20,7 +20,7 @@
 // der Zeile, und die Zeile gehoert nachweislich dem Angemeldeten.
 import { requireExistingUser } from "@/lib/auth";
 import { getActivityById } from "@/lib/repo";
-import { hatSpur } from "@/lib/route";
+import { hatSpur, rundeAusschnitt } from "@/lib/route";
 import type { KartenStil } from "@/lib/kartenHintergrund";
 import { kartenAusschnitt } from "@/lib/routeBild";
 
@@ -36,14 +36,33 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const row = await getActivityById(user.sub, id);
   if (!row || !hatSpur(row.route)) return new Response(null, { status: 404 });
 
-  const stil: KartenStil = new URL(req.url).searchParams.get("stil") === "luftbild" ? "luftbild" : "karte";
+  const q = new URL(req.url).searchParams;
+  const stil: KartenStil = q.get("stil") === "luftbild" ? "luftbild" : "karte";
+
+  // ── ZOOM: RELATIV ZUR STRECKE, NIE ABSOLUT ────────────────────────────────
+  // Die Regel oben ("die Bounding-Box kommt aus der Datenbank") gilt
+  // unveraendert. Diese drei Zahlen sagen nur, WELCHER TEIL der gespeicherten
+  // Strecke gezeigt wird — `bboxAusschnitt` klemmt jeden Ausschnitt in die Box
+  // der eigenen Spur. Ein Ausschnitt irgendwo sonst auf der Welt ist damit
+  // nicht erreichbar, egal was in der Adresse steht.
+  //
+  // Gerundet, weil jeder neue Wert ein neuer Kartenabruf ist: zwei
+  // Nachkommastellen reichen fuer die Bedienung und lassen den
+  // Browser-Zwischenspeicher wirken, statt bei jedem Pixel neu zu laden.
+  const gewuenscht = rundeAusschnitt({
+    zoom: Number(q.get("z")),
+    cx: Number(q.get("cx")),
+    cy: Number(q.get("cy")),
+  });
+  const ausschnitt = gewuenscht.zoom > 1 ? gewuenscht : undefined;
+
   // OHNE Linie: die legt die Anzeige als eigenes SVG darueber und bleibt damit
   // bei jeder Bildschirmgroesse scharf. Die Quellenangabe ist trotzdem im
   // Bild — sie haengt an der Karte, nicht an der Darstellung.
   // "vorschau": das Bild steckt in der App in rund der halben Breite, die
   // Quellenangabe braucht dort die doppelte Schriftgroesse, um lesbar zu
   // bleiben (siehe BESCHRIFTUNG in lib/routeBild.ts).
-  const bild = await kartenAusschnitt(row.route, stil, BREITE, HOEHE, false, "vorschau");
+  const bild = await kartenAusschnitt(row.route, stil, BREITE, HOEHE, false, "vorschau", ausschnitt);
   // 204 statt eines Platzhalters: die Anzeige laesst die Flaeche dann leer und
   // zeigt die Spur wie bisher. Ein erfundenes graues Rechteck wuerde
   // behaupten, es gaebe hier eine Karte.

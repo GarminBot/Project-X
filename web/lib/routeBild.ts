@@ -17,6 +17,7 @@
  */
 import { zeichneAufKarte, zeichneRoute, type Route } from "./route";
 import { holeKarte, type KartenStil } from "./kartenHintergrund";
+import { SCHRIFT_FAMILIE, schriftBereitstellen } from "./schrift";
 
 /**
  * Feste Farben statt CSS-Variablen.
@@ -67,14 +68,14 @@ export function routeAlsSvg(route: Route, titel?: string, untertitel?: string): 
   const zeilen: string[] = [];
   if (titel) {
     zeilen.push(
-      `<text x="28" y="${textOben}" fill="#e8f0ec" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="600">${sicher(titel)}</text>`,
+      `<text x="28" y="${textOben}" fill="#e8f0ec" font-family="${SCHRIFT_FAMILIE}, sans-serif" font-size="22" font-weight="600">${sicher(titel)}</text>`,
     );
   }
   const rechts = [laengeText(route.laengeM), z.rundkurs ? "Rundkurs" : null, untertitel ?? null]
     .filter(Boolean)
     .join(" · ");
   zeilen.push(
-    `<text x="${BILD_BREITE - 28}" y="${textOben}" text-anchor="end" fill="${TEXT}" font-family="system-ui, -apple-system, sans-serif" font-size="18">${sicher(rechts)}</text>`,
+    `<text x="${BILD_BREITE - 28}" y="${textOben}" text-anchor="end" fill="${TEXT}" font-family="${SCHRIFT_FAMILIE}, sans-serif" font-size="18">${sicher(rechts)}</text>`,
   );
 
   return [
@@ -174,12 +175,13 @@ function kartenAufsatzSvg(
   attribution: string,
   mitLinie: boolean,
   gr: (typeof BESCHRIFTUNG)[Beschriftung],
+  ausschnitt?: { zoom: number; cx: number; cy: number },
 ): string {
   const linie: string[] = [];
   // EINMAL rechnen: die Geometrie speist die Spur UND die Angabe, ob es ein
   // Rundkurs ist. Zwei Aufrufe waeren bei 700 Punkten je Bild zweimal
   // dieselbe Arbeit.
-  const z = mitLinie ? zeichneAufKarte(route, breite, hoehe) : null;
+  const z = mitLinie ? zeichneAufKarte(route, breite, hoehe, ausschnitt) : null;
   if (z) {
     // zeichneAufKarte, NICHT zeichneRoute: die eine legt die Spur genau
     // dorthin, wo die Karte sie zeigt (dieselbe Bounding-Box), die andere
@@ -215,9 +217,9 @@ function kartenAufsatzSvg(
     // Weitergabe in jedem Fall". Ein Telegram-Bild wird weitergeleitet und
     // traegt dann nichts ausser sich selbst.
     `<rect x="${kasten.x}" y="${hoehe - gr.balken}" width="${kasten.w}" height="${gr.balken}" fill="#000" fill-opacity="0.5"/>`,
-    `<text x="10" y="${hoehe - Math.round(gr.balken * 0.31)}" fill="#ffffff" font-family="DejaVu Sans, Liberation Sans, system-ui, sans-serif" font-size="${gr.schrift}">${sicher(attribution)}</text>`,
+    `<text x="10" y="${hoehe - Math.round(gr.balken * 0.31)}" fill="#ffffff" font-family="${SCHRIFT_FAMILIE}, sans-serif" font-size="${gr.schrift}">${sicher(attribution)}</text>`,
     rechts
-      ? `<text x="${breite - 10}" y="${hoehe - Math.round(gr.balken * 0.31)}" text-anchor="end" fill="#ffffff" font-family="DejaVu Sans, Liberation Sans, system-ui, sans-serif" font-size="${gr.schrift}" font-weight="600">${sicher(rechts)}</text>`
+      ? `<text x="${breite - 10}" y="${hoehe - Math.round(gr.balken * 0.31)}" text-anchor="end" fill="#ffffff" font-family="${SCHRIFT_FAMILIE}, sans-serif" font-size="${gr.schrift}" font-weight="600">${sicher(rechts)}</text>`
       : "",
     `</svg>`,
   ].join("");
@@ -226,13 +228,25 @@ function kartenAufsatzSvg(
 /**
  * Ab wie vielen deutlich hellen Pixeln die Quellenangabe als gerendert gilt.
  *
- * Gemessen an einem strukturierten Kartenausschnitt (900x560, JPEG 88): die
- * KUERZESTE Angabe "© IGN" ergibt 86 solche Pixel, "© swisstopo" 179, die
- * lange swissimage-Angabe 582. Ohne Text sind es exakt 0. Die Schwelle liegt
- * bei 40 — ueber dem Rauschen, mit Faktor zwei Abstand zum kuerzesten echten
- * Fall.
+ * Gemessen an einem strukturierten Kartenausschnitt (900x560, JPEG 88) mit der
+ * mitgelieferten Schrift, kleinste Groesse (14 px): die KUERZESTE Angabe
+ * "© IGN" ergibt 25 solche Pixel, "© swisstopo" 45, die lange
+ * swissimage-Angabe 187.
+ *
+ * OHNE Text sind es exakt 0 — und zwar ueber jeden Hintergrund, den wir
+ * nachstellen konnten (strukturierte Karte, gleichmaessig hell, harter
+ * Kontrast, reines Weiss, in beiden Balkenhoehen). Die Abdunklung haelt
+ * zuverlaessig unter der Schwelle. Deshalb reicht ein kleiner Sicherheitsrand:
+ * 12 hat Faktor zwei zum kuerzesten echten Fall.
+ *
+ * DIE ZAHLEN HAENGEN AN DER SCHRIFT. Bis zum 19.09.2026 standen hier 86/179/582
+ * bei einer Schwelle von 40 — gemessen mit der Schrift, die der Entwickler-
+ * rechner zufaellig auswaehlte. Seit die Schrift mitgeliefert wird (Geist, siehe
+ * lib/schrift.ts), ist sie in jeder Umgebung dieselbe, und die Werte sind
+ * niedriger, weil Geist schmaler zeichnet. Wer die Schrift wechselt, misst
+ * diese drei Faelle neu.
  */
-const ATTRIBUTION_MIN_PIXEL = 40;
+const ATTRIBUTION_MIN_PIXEL = 12;
 /** Ab dieser Helligkeit gilt ein Pixel als Schrift, nicht als Karte. */
 const ATTRIBUTION_HELL = 200;
 /**
@@ -244,6 +258,11 @@ const ATTRIBUTION_HELL = 200;
  * unterhalb dieser Zone.
  */
 const ATTRIBUTION_KANTE = 4;
+/**
+ * Ab welcher Streuung der Spalten-Oberkanten es Schrift ist und kein Raster
+ * aus Ersatzrechtecken. Herleitung im Kopf von attributionLesbar.
+ */
+const ATTRIBUTION_MIN_STREUUNG = 1;
 
 /**
  * Steht die Quellenangabe wirklich lesbar im Bild?
@@ -267,6 +286,25 @@ const ATTRIBUTION_KANTE = 4;
  * als 128 werden (gemessen 124 inklusive JPEG-Ueberschwingern). Alles deutlich
  * darueber kann nur die weisse Schrift sein.
  *
+ * UND DIE HELLIGKEIT ALLEIN REICHT AUCH NICHT. Findet der Container eine
+ * Schrift, der die lateinischen Glyphen fehlen — genau das tut Vercels
+ * Node-Container —, zeichnet librsvg ein Ersatzrechteck je Zeichen. Live am
+ * 19.09.2026: elf Kaestchen statt "© swisstopo", und die Pruefung bestand,
+ * weil deren Raender 396 helle Pixel ergeben (Schwelle 40). Der dritte hohle
+ * Waechter in dieser einen Funktion.
+ *
+ * Deshalb zusaetzlich die FORM. Ersatzrechtecke sind per Konstruktion alle
+ * gleich hoch: jede Spalte mit hellen Pixeln beginnt auf derselben Zeile.
+ * Schrift ist das nie — das © ist rund, Grossbuchstaben reichen hoeher, das
+ * "p" haengt unten heraus. Gemessen an denselben Ausschnitten:
+ *
+ *   Ersatzrechtecke   Oberkante 27-27   Streuung 0.00
+ *   "© swisstopo"     Oberkante 17-37   Streuung 3.67
+ *
+ * Ueber alle vorkommenden Angaben und beide Schriftgroessen liegt der
+ * schlechteste echte Fall bei 2.65 ("© swisstopo", 14 px) — die Schwelle 1.0
+ * hat nach beiden Seiten Abstand.
+ *
  * Faellt die Pruefung durch, liefert der Aufrufer das Bild OHNE Karte aus —
  * dann gibt es auch nichts zu attribuieren.
  */
@@ -279,19 +317,35 @@ export async function attributionLesbar(
 ): Promise<boolean> {
   try {
     const { default: sharp } = await import("sharp");
+    const w = Math.max(1, Math.min(Math.round(kastenBreite), breite));
+    const h = Math.max(1, balken - ATTRIBUTION_KANTE);
     const px = await sharp(bild)
-      .extract({
-        left: 0,
-        top: hoehe - balken + ATTRIBUTION_KANTE,
-        width: kastenBreite,
-        height: balken - ATTRIBUTION_KANTE,
-      })
+      .extract({ left: 0, top: hoehe - balken + ATTRIBUTION_KANTE, width: w, height: h })
       .greyscale()
       .raw()
       .toBuffer();
+
+    // In EINEM Durchlauf: wie viele helle Pixel, und wo beginnt jede Spalte.
     let hell = 0;
-    for (const v of px) if (v > ATTRIBUTION_HELL) hell++;
-    return hell >= ATTRIBUTION_MIN_PIXEL;
+    const oberkanten: number[] = [];
+    for (let x = 0; x < w; x++) {
+      let oben = -1;
+      for (let y = 0; y < h; y++) {
+        if (px[y * w + x] > ATTRIBUTION_HELL) {
+          if (oben < 0) oben = y;
+          hell++;
+        }
+      }
+      if (oben >= 0) oberkanten.push(oben);
+    }
+
+    if (hell < ATTRIBUTION_MIN_PIXEL) return false;
+    if (oberkanten.length < 2) return false;
+    const mittel = oberkanten.reduce((s, v) => s + v, 0) / oberkanten.length;
+    const streuung = Math.sqrt(
+      oberkanten.reduce((s, v) => s + (v - mittel) ** 2, 0) / oberkanten.length,
+    );
+    return streuung >= ATTRIBUTION_MIN_STREUUNG;
   } catch {
     return false;
   }
@@ -317,6 +371,9 @@ export async function routeAlsPng(route: Route, titel?: string, untertitel?: str
 
   const svg = routeAlsSvg(route, titel, untertitel);
   if (!svg) return null;
+  // Muss vor dem ersten Rastern stehen: fontconfig liest seine Konfiguration
+  // genau einmal (siehe lib/schrift.ts).
+  schriftBereitstellen();
   try {
     const { default: sharp } = await import("sharp");
     return await sharp(Buffer.from(svg)).png({ compressionLevel: 9 }).toBuffer();
@@ -357,12 +414,15 @@ export async function kartenAusschnitt(
   hoehe: number,
   mitLinie: boolean,
   beschriftung: Beschriftung = "foto",
+  /** Beim Hineinzoomen — Karte UND Spur rechnen aus derselben Box. */
+  ausschnitt?: { zoom: number; cx: number; cy: number },
 ): Promise<Buffer | null> {
   const gr = BESCHRIFTUNG[beschriftung];
-  const karte = await holeKarte(route, stil, breite, hoehe);
+  const karte = await holeKarte(route, stil, breite, hoehe, ausschnitt);
   if (!karte) return null;
-  const svg = kartenAufsatzSvg(route, breite, hoehe, karte.attribution, mitLinie, gr);
+  const svg = kartenAufsatzSvg(route, breite, hoehe, karte.attribution, mitLinie, gr, ausschnitt);
   if (!svg) return null;
+  schriftBereitstellen();
   try {
     const { default: sharp } = await import("sharp");
     const bild = await sharp(karte.bild)
