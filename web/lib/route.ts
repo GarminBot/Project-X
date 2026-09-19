@@ -281,19 +281,29 @@ export const ZOOM_MAX = 8;
 export type Ausschnitt = { zoom: number; cx: number; cy: number };
 
 /**
- * Ein Ausschnitt, auf zwei Nachkommastellen gerundet und in die Grenzen
- * gebracht.
+ * Ein Ausschnitt, gerundet und in die Grenzen gebracht — fuer die BILDADRESSE.
  *
- * DASS BEIDE SEITEN DIESELBE FUNKTION BENUTZEN, IST DER GANZE PUNKT. Die Karte
- * kommt vom Server, die Spur zeichnet der Browser — rechnen sie mit auch nur
- * leicht verschiedenen Werten, liegt die Linie neben der Strasse, auf der man
- * gelaufen ist. Der Server rundet ohnehin (jeder neue Wert waere ein neuer
- * Kartenabruf); also muss der Browser VOR dem Zeichnen genauso runden, statt
- * mit dem rohen Mauswert zu arbeiten.
+ * Wofuer die Rundung da ist: jeder neue Wert ist ein neuer Kartenabruf. Sie
+ * deckelt also die Zahl der Abrufe und laesst den Browser-Zwischenspeicher
+ * wirken.
+ *
+ * Wofuer sie NICHT (mehr) da ist: die Anzeige muss nicht mehr mit demselben
+ * gerundeten Wert zeichnen. Frueher schon — damals lag das Bild unveraendert
+ * in der Flaeche, und eine andere Rundung haette die Linie neben die Strasse
+ * gelegt. Seit die Anzeige jedes Bild ueber `bildLage` an seinen Platz rechnet,
+ * faengt sie die Differenz zwischen rohem Zeigerwert und gerundeter Adresse
+ * selbst auf. Deshalb zeichnet sie roh (fluessig, keine Stufen) und rundet nur,
+ * was in die Adresse geht.
+ *
+ * Drei Nachkommastellen statt zwei: die zwei stammen aus der Zeit, als jede
+ * Mausbewegung einen Abruf ausloeste. Heute entsteht einer je Geste, und eine
+ * Stufe von 0.01 waere bei achtfachem Zoom ein sichtbarer Sprung von 36 Pixeln,
+ * wenn die Anzeige beim Loslassen auf den gerundeten Wert schnappt (0.9 bis 3.6
+ * Pixel bei drei Stellen — unsichtbar).
  */
 export function rundeAusschnitt(a: Ausschnitt): Ausschnitt {
   const k = (v: number, min: number, max: number, vorgabe: number) =>
-    Number.isFinite(v) ? Math.round(Math.min(max, Math.max(min, v)) * 100) / 100 : vorgabe;
+    Number.isFinite(v) ? Math.round(Math.min(max, Math.max(min, v)) * 1000) / 1000 : vorgabe;
   return {
     zoom: k(a.zoom, 1, ZOOM_MAX, 1),
     cx: k(a.cx, 0, 1, 0.5),
@@ -342,6 +352,77 @@ export function bboxAusschnitt(b: BBox, zoom: number, cx: number, cy: number): B
   return { x0: mx - w / 2, y0: my - h / 2, x1: mx + w / 2, y1: my + h / 2 };
 }
 
+/**
+ * Der Mittelpunkt, den `bboxAusschnitt` fuer diese Eingabe TATSAECHLICH benutzt.
+ *
+ * Warum das noetig ist: `bboxAusschnitt` schiebt den Mittelpunkt so weit nach
+ * innen, dass der ganze Ausschnitt in der Box liegt — bei zweifachem Zoom wirkt
+ * cx also nur zwischen 0.25 und 0.75. Wer den ungeklemmten Wert weiterfuehrt,
+ * baut eine tote Zone: am Anschlag laeuft der Zeiger weiter, der gespeicherte
+ * Wert driftet weg, und auf dem Rueckweg passiert die halbe Ziehstrecke lang
+ * nichts. Gemessen: 450 Pixel Leerlauf bei zweifachem Zoom.
+ *
+ * Bewusst aus der fertigen Box zurueckgerechnet statt die Klemmregel ein
+ * zweites Mal zu schreiben — sonst laufen die beiden Stellen auseinander,
+ * sobald jemand an einer davon etwas aendert.
+ */
+export function klemmeMitte(ganz: BBox, zoom: number, cx: number, cy: number): { cx: number; cy: number } {
+  const b = bboxAusschnitt(ganz, zoom, cx, cy);
+  const breite = ganz.x1 - ganz.x0;
+  const hoehe = ganz.y1 - ganz.y0;
+  if (breite <= 0 || hoehe <= 0) return { cx: 0.5, cy: 0.5 };
+  return {
+    cx: ((b.x0 + b.x1) / 2 - ganz.x0) / breite,
+    cy: (ganz.y1 - (b.y0 + b.y1) / 2) / hoehe,
+  };
+}
+
+/**
+ * Wohin ein fertiges Kartenbild gehoert, wenn die Anzeige inzwischen einen
+ * ANDEREN Ausschnitt zeigt.
+ *
+ * Das Bild deckt die Weltbox `bild` ab (der WMS bildet die Bounding-Box auf die
+ * volle Bildflaeche ab, Ecke auf Ecke). Gezeigt werden soll `sicht`. Die
+ * Rueckgabe ist das Rechteck, in das dieses Bild im Koordinatensystem
+ * 0..breite / 0..hoehe gelegt werden muss, damit jeder Weltpunkt dort landet,
+ * wo `punktImBild(p, sicht, …)` ihn hinzeichnet.
+ *
+ * DAS IST DER GRUND, WARUM KARTE UND SPUR BEIM ZIEHEN ZUSAMMENBLEIBEN. Die
+ * Spur zeichnet der Browser sofort neu, das Bild kommt vom Server — ohne diese
+ * Rechnung bewegt sich die Linie und der Hintergrund kommt Sekunden spaeter
+ * hinterher. So wandert das bereits geladene Bild mit, bis das scharfe da ist.
+ *
+ * Die Funktion liest AUSSCHLIESSLICH die zwei Boxen, nie zoom/cx/cy. Damit ist
+ * jede Eigenheit der Abbildung Parameter -> Box (Klemmen, Runden, der
+ * Frueh-Ausstieg bei zoom 1) automatisch konsistent, solange beide Seiten
+ * dieselbe Funktion fahren. Wer hier "abkuerzt" und cx/cy direkt verrechnet,
+ * bricht genau das.
+ *
+ * `hoehe` kommt aus der Y-Richtung, nicht aus der X-Skalierung. Beide sind
+ * heute gleich (bboxFuer erzwingt das Seitenverhaeltnis, bboxAusschnitt teilt
+ * beide Achsen durch dasselbe z) — aber das ist eine Eigenschaft zweier
+ * fremder Funktionen, keine dieser hier. Gegengerechnet: waere die Zielbox je
+ * unten beschnitten, laege die Karte mit der X-Skalierung 173 Pixel neben der
+ * Spur, mit dieser Rechnung exakt.
+ */
+export function bildLage(
+  bild: BBox,
+  sicht: BBox,
+  breite: number,
+  hoehe: number,
+): { x: number; y: number; breite: number; hoehe: number } {
+  const sB = sicht.x1 - sicht.x0;
+  const sH = sicht.y1 - sicht.y0;
+  if (sB <= 0 || sH <= 0) return { x: 0, y: 0, breite, hoehe };
+  return {
+    x: ((bild.x0 - sicht.x0) / sB) * breite,
+    // y1 ist OBEN (Mercator waechst nach Norden), im Bild ist y0 oben.
+    y: ((sicht.y1 - bild.y1) / sH) * hoehe,
+    breite: ((bild.x1 - bild.x0) / sB) * breite,
+    hoehe: ((bild.y1 - bild.y0) / sH) * hoehe,
+  };
+}
+
 /** Ein Punkt in Bildkoordinaten — dieselbe Box, dieselbe Rechnung wie die Karte. */
 export function punktImBild(p: RoutePunkt, b: BBox, breite: number, hoehe: number): { x: number; y: number } {
   return {
@@ -377,7 +458,10 @@ export function zeichneAufKarte(
   const teile: string[] = [];
   for (let i = 0; i < punkte.length; i++) {
     const { x, y } = punktImBild(punkte[i], b, breite, hoehe);
-    teile.push(`${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`);
+    // Zwei Nachkommastellen, nicht eine: die Anzeige zeichnet die Spur EINMAL
+    // fuer die ganze Box und skaliert sie beim Zoomen (siehe bildLage). Aus
+    // 0.1 Pixel Quantisierung wuerden bei achtfachem Zoom 0.8 — sichtbar.
+    teile.push(`${i === 0 ? "M" : "L"}${x.toFixed(2)} ${y.toFixed(2)}`);
   }
   const start = punktImBild(punkte[0], b, breite, hoehe);
   const ende = punktImBild(punkte[punkte.length - 1], b, breite, hoehe);

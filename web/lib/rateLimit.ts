@@ -163,6 +163,21 @@ export const INGEST_REGEL: LimitRegel = { maxVersuche: 120, fensterMinuten: 10, 
  */
 export const EINRICHTUNG_REGEL: LimitRegel = { maxVersuche: 10, fensterMinuten: 10, sperreMinuten: 10 };
 
+/**
+ * Kartenbilder. Der teuerste Endpunkt der App war bis zum 19.09.2026 der
+ * einzige ohne Grenze: je Abruf Auth, eine Datenbankzeile mit Polyline, ein
+ * WMS-Abruf (gemessen 217 KB / 401 ms, bei leerer Antwort ein zweiter beim
+ * Rueckfall-Anbieter) und drei sharp-Durchgaenge — rund eine Sekunde
+ * Funktionslaufzeit, und das Kontingent beim Kartendienst gehoert der ganzen
+ * Anwendung.
+ *
+ * Der Hauptbelaster war dabei der eigene Client: bis zur Umstellung auf einen
+ * Abruf je Geste erzeugte EIN Ziehvorgang bis zu 50 davon. 40 in zehn Minuten
+ * decken eine ausgiebige Sitzung (zoomen, ziehen, Stil wechseln, mehrere
+ * Einheiten ansehen) und treffen kein menschliches Bedienen.
+ */
+export const KARTE_REGEL: LimitRegel = { maxVersuche: 40, fensterMinuten: 10, sperreMinuten: 10 };
+
 /** Datenexport: eine komplette Kontokopie ist die teuerste Lese-Abfrage der App. */
 export const EXPORT_REGEL: LimitRegel = { maxVersuche: 3, fensterMinuten: 60, sperreMinuten: 60 };
 

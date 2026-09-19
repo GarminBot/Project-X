@@ -90,14 +90,16 @@ test("Der Ausschnitt verlaesst die eigene Strecke nie", async (t) => {
 
 test("Karte und Spur rechnen aus derselben Box", async (t) => {
   await t.test("rundeAusschnitt liefert beiden Seiten dasselbe", () => {
+    // Geprueft wird die ZUSAGE (beide Seiten kommen auf denselben Wert, und
+    // zweimal runden aendert nichts mehr), nicht die Zahl der Stellen — die
+    // steht mitsamt ihrer Begruendung in tests/kartenMitziehen.test.mjs.
     const roh = { zoom: 2, cx: 0.4567891, cy: 0.1234567 };
     const a = rundeAusschnitt(roh);
     const b = rundeAusschnitt(roh);
     assert.deepEqual(a, b);
-    assert.equal(a.cx, 0.46, "auf zwei Stellen gerundet");
-    assert.equal(a.cy, 0.12);
-    // Und zweimal runden aendert nichts mehr — sonst driftete es beim Ziehen.
     assert.deepEqual(rundeAusschnitt(a), a);
+    assert.ok(Math.abs(a.cx - roh.cx) < 0.001, "gerundet, aber nicht verschoben");
+    assert.ok(Math.abs(a.cy - roh.cy) < 0.001);
   });
 
   await t.test("Muell wird zu brauchbaren Werten", () => {

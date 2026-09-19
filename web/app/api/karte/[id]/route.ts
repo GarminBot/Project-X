@@ -19,6 +19,7 @@
 // jeden Bezug zu einem Athleten. Stattdessen: die id der Einheit, die Spur aus
 // der Zeile, und die Zeile gehoert nachweislich dem Angemeldeten.
 import { requireExistingUser } from "@/lib/auth";
+import { KARTE_REGEL, pruefeUndZaehle, retryAfter, sperrText } from "@/lib/rateLimit";
 import { getActivityById } from "@/lib/repo";
 import { hatSpur, rundeAusschnitt } from "@/lib/route";
 import type { KartenStil } from "@/lib/kartenHintergrund";
@@ -32,6 +33,15 @@ const HOEHE = 510;
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const user = await requireExistingUser();
+
+  const drossel = await pruefeUndZaehle("karte", user.sub, KARTE_REGEL);
+  if (!drossel.erlaubt) {
+    return new Response(sperrText(drossel.sperreSekunden), {
+      status: 429,
+      headers: { "content-type": "text/plain; charset=utf-8", ...retryAfter(drossel.sperreSekunden) },
+    });
+  }
+
   const { id } = await params;
   const row = await getActivityById(user.sub, id);
   if (!row || !hatSpur(row.route)) return new Response(null, { status: 404 });
@@ -46,9 +56,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   // der eigenen Spur. Ein Ausschnitt irgendwo sonst auf der Welt ist damit
   // nicht erreichbar, egal was in der Adresse steht.
   //
-  // Gerundet, weil jeder neue Wert ein neuer Kartenabruf ist: zwei
-  // Nachkommastellen reichen fuer die Bedienung und lassen den
-  // Browser-Zwischenspeicher wirken, statt bei jedem Pixel neu zu laden.
+  // Gerundet, weil jeder neue Wert ein neuer Kartenabruf ist — die Rundung
+  // deckelt ihre Zahl und laesst den Browser-Zwischenspeicher wirken. Die
+  // ANZEIGE zeichnet dagegen mit dem rohen Zeigerwert und rechnet jedes Bild
+  // ueber bildLage an seinen Platz; sie braucht dieselbe Rundung also nicht
+  // mehr (siehe den Kopf von components/RouteKarte.tsx).
   const gewuenscht = rundeAusschnitt({
     zoom: Number(q.get("z")),
     cx: Number(q.get("cx")),
@@ -62,6 +74,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   // "vorschau": das Bild steckt in der App in rund der halben Breite, die
   // Quellenangabe braucht dort die doppelte Schriftgroesse, um lesbar zu
   // bleiben (siehe BESCHRIFTUNG in lib/routeBild.ts).
+  // Hat der Browser die Anfrage schon aufgegeben (schnell weitergezoomt,
+  // Popup geschlossen), ist jede weitere Zeile verschwendet — und der WMS-Abruf
+  // laeuft auf unser Kontingent. Die Pruefung steht VOR der teuren Arbeit.
+  if (req.signal.aborted) return new Response(null, { status: 499 });
+
   const bild = await kartenAusschnitt(row.route, stil, BREITE, HOEHE, false, "vorschau", ausschnitt);
   // 204 statt eines Platzhalters: die Anzeige laesst die Flaeche dann leer und
   // zeigt die Spur wie bisher. Ein erfundenes graues Rechteck wuerde
