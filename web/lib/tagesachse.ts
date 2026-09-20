@@ -10,7 +10,7 @@
  */
 
 import type { AchsenBlock, AchsenStille } from "@/components/dashboard/TagesAchse";
-import { dauerText, uhrzeit } from "@/lib/zeitformat";
+import { dauerText, tageszeitWort, uhrzeit } from "@/lib/zeitformat";
 import { startzeitAusSpalte } from "@/lib/planStartzeit";
 
 /**
@@ -85,6 +85,12 @@ export type AchsenEingabe = {
      * Freitext gelesen. null heisst: nur der Tagesabschnitt steht fest.
      */
     startTime?: string | null;
+    /**
+     * Der Athlet hat die Einheit ausdruecklich als ausgefallen markiert
+     * ('mark' in lib/planEditTool.ts). Sie bleibt auf der Achse stehen, wird
+     * aber NICHT nach vorn geschoben: was ausfaellt, steht nicht mehr an.
+     */
+    ausgefallen?: boolean;
   } & BlockInfo)[];
   /** Termine von heute aus verbundenen Kalendern — und die eigenen Zeitangaben. */
   termine: ({
@@ -185,6 +191,8 @@ export function baueAchse(e: AchsenEingabe): Achse {
     ohneZeit.set(k, (ohneZeit.get(k) ?? 0) + 1);
   }
   const versatzZaehler = new Map<string, number>();
+  /** Je Tagesabschnitt die noch offenen unscharfen Bloecke samt echter Dauer. */
+  const offeneNachSlot = new Map<string, { block: AchsenBlock; dauer: number }[]>();
 
   for (const p of e.geplant) {
     const dauerMin = p.durationMin ?? 0;
@@ -213,18 +221,59 @@ export function baueAchse(e: AchsenEingabe): Achse {
       start = Math.max(0, mitte - dauer / 2);
     }
 
-    bloecke.push({
+    const block: AchsenBlock = {
       art: "geplant",
       von: start,
       bis: Math.min(24, start + dauer),
       titel: p.title,
       detail: p.detail || null,
       unscharf: genau == null,
+      // Das Wort kommt aus dem PLAN, nicht aus der Stelle: ein unscharfer
+      // Block wird unten womoeglich verschoben, und dann stuende sonst
+      // "nachmittags" an einer Einheit, die fuer den Morgen geplant ist.
+      tageszeit: genau == null ? tageszeitWort(SLOT_MITTE[slot] ?? 13) : undefined,
       id: p.id,
       quelle: "plan",
       info: p.zeilen,
       link: p.link ?? null,
-    });
+    };
+    bloecke.push(block);
+    // Was noch aussteht, wird gleich nach vorn geschoben — gruppenweise, und
+    // die ECHTE Dauer muss dafuer erhalten bleiben (bis ist oben schon am
+    // Tagesrand gekappt).
+    if (genau == null && !p.ausgefallen) {
+      const g = offeneNachSlot.get(slot) ?? [];
+      g.push({ block, dauer });
+      offeneNachSlot.set(slot, g);
+    }
+  }
+
+  // ── Was noch aussteht, steht nicht in der Vergangenheit ─────────────────
+  //
+  // Ein unscharfer Block sagt NICHTS ueber den Zeitpunkt: seine Lage ist die
+  // Mitte des Tagesabschnitts, also eine reine Zeichenentscheidung. Am
+  // 20.09.2026 gemeldet — der Feldtest stand um 13:40 noch offen und lag
+  // trotzdem links von "jetzt", als waere er vorbei.
+  //
+  // GRUPPENWEISE, nicht je Block: zwei Einheiten desselben Abschnitts liegen
+  // oben nebeneinander (Doppeltag, 8.4). Jede einzeln auf `jetzt` zu setzen
+  // legte sie wieder uebereinander — genau der Fehler vom 04.09.2026.
+  //
+  // NICHT verschoben werden scharfe Bloecke: "war fuer 12:00 geplant" ist
+  // eine Aussage ueber den Plan, keine Zeichenentscheidung. Und nicht die
+  // ausgefallenen: die stehen nicht mehr an.
+  //
+  // Bleibt der Block dabei ueber dem Tagesrand haengen, wird er kurz gezeichnet
+  // statt verschoben zu werden — der Tag ist dann fast vorbei, und das ist die
+  // ehrlichere Aussage.
+  for (const gruppe of offeneNachSlot.values()) {
+    const frueheste = Math.min(...gruppe.map((g) => g.block.von));
+    const schub = e.jetzt - frueheste;
+    if (schub <= 0) continue;
+    for (const { block, dauer } of gruppe) {
+      block.von = Math.min(24, block.von + schub);
+      block.bis = Math.min(24, block.von + dauer);
+    }
   }
 
   // ── Termine ────────────────────────────────────────────────────────────
@@ -438,11 +487,17 @@ function zeitWort(std: number): string {
 
 /**
  * Die laengste freie Strecke zwischen `ab` und `bisSpaetestens`, an allen
- * belegten und bereits absolvierten Bloecken vorbei.
+ * belegten, bereits absolvierten und fest terminierten Bloecken vorbei.
+ *
+ * Eine GEPLANTE Einheit sperrt nur, wenn sie eine Uhrzeit hat: um 19:30 ist
+ * das Vereinstraining, dort ist nichts frei. Eine Einheit OHNE Uhrzeit ist
+ * gerade das, wofuer das Fenster gesucht wird — sie sperrt sich nicht selbst.
+ * (Gefunden am 20.09.2026: steht die offene Einheit ohne Zeit da, reicht das
+ * Fenster bis Tagesende — und lief damit quer ueber das Vereinstraining.)
  */
 export function freiesFenster(bloecke: AchsenBlock[], ab: number, bisSpaetestens: number): Fenster | null {
   const sperren = bloecke
-    .filter((b) => b.art === "belegt" || b.art === "gemacht")
+    .filter((b) => b.art === "belegt" || b.art === "gemacht" || (b.art === "geplant" && !b.unscharf))
     .map((b) => ({ von: b.von, bis: b.bis }))
     .sort((a, b) => a.von - b.von);
 

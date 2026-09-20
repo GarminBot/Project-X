@@ -76,8 +76,13 @@ test("Doppeltag ohne Uhrzeit: die Bloecke liegen nebeneinander, nicht uebereinan
   assert.ok(x.bis <= y.von + 0.01, `keine Ueberlappung: ${x.titel} bis ${x.bis}, ${y.titel} ab ${y.von}`);
 
   // Eine einzelne Einheit bleibt mittig — Regression.
+  //
+  // `jetzt` liegt bewusst VOR der Abschnittsmitte: seit dem 20.09.2026 rueckt
+  // ein noch offener Block nach vorn, wenn er sonst in der Vergangenheit laege
+  // (tests/tagesachseOffen.test.mjs). Hier soll aber genau das andere geprueft
+  // werden — dass die Doppeltag-Verteilung den Einzelfall nicht anfasst.
   const b = baueAchse({
-    jetzt: 20,
+    jetzt: 7,
     aktivitaeten: [],
     geplant: [{ title: "Longrun", slot: "am", durationMin: 60, id: "p1", zeilen: [] }],
     termine: [],

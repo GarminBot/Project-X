@@ -406,6 +406,17 @@ export default async function Dashboard({
   // als Plan und einmal als Aufzeichnung. Gezeigt wird, was passiert ist.
   // comparePlanToActual liefert in derselben Reihenfolge wie todayAll.
   const nochOffen = todayAll.filter((_, i) => heuteSollIst[i]?.outcome !== "gemacht");
+  // Eine ausdruecklich als ausgefallen markierte Einheit bleibt auf der Achse
+  // stehen, wird dort aber nicht nach vorn geschoben: was ausfaellt, steht
+  // nicht mehr an.
+  //
+  // Die MARKIERUNG des Athleten (planned_workouts.outcome, ueber 'mark'), NICHT
+  // das abgeleitete Urteil aus comparePlanToActual: das sagt "ausgefallen",
+  // sobald keine Aufzeichnung vorliegt — fuer einen laufenden Tag also immer,
+  // und die Verschiebung waere damit wirkungslos.
+  const ausgefallenIds = new Set(
+    todayAll.filter((w) => w.outcome === "ausgefallen").map((w) => w.id),
+  );
 
   // Ein Kalendertermin, der ein Wettkampf aus dem Programm IST (Herkunft oder
   // Tag+Name, lib/engines/wettkampf.ts): die Achse zeigt ihn wie den
@@ -444,6 +455,7 @@ export default async function Dashboard({
       slot: w.slot,
       durationMin: w.durationMin,
       startTime: w.startTime,
+      ausgefallen: ausgefallenIds.has(w.id),
       id: w.id,
       zeilen: [
         w.durationMin ? `${w.durationMin} Min geplant` : null,

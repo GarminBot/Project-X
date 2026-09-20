@@ -241,6 +241,23 @@ test("das gruene Fenster bleibt der Normalfall", () => {
   assert.ok(u.fenster && u.fenster.von === 17, "die Achse faerbt genau diese Strecke ein");
 });
 
+test("das Fenster endet am festen Termin, auch wenn die offene Einheit keine Uhrzeit hat", () => {
+  // Gefunden am 20.09.2026 im Bild: die offene Einheit ohne Uhrzeit gibt kein
+  // Ziel vor, also zaehlt der ganze Rest des Tages — und das gruene Band lief
+  // quer ueber das Vereinstraining um 19:30. Acht Stunden freie Zeit, von
+  // denen anderthalb belegt sind.
+  const u = bestimmeUrteil(
+    achse({
+      jetzt: 13.9,
+      bloecke: [geplant(13.9, 14.65, "Feldtest", true), geplant(19.5, 21, "Fussballtraining (fix)")],
+    }),
+    LEER,
+  );
+  assert.equal(u.kopf, "Grünes Fenster");
+  assert.ok(u.fenster, "es gibt Platz vor dem Training");
+  assert.equal(u.fenster.bis, 19.5, "und der endet, wenn das Training beginnt");
+});
+
 test("ein offenes Fenster sagt bis wann, ein kuenftiges ab wann", () => {
   // Auf die halbe Stunde gerundet: bei 17:00 ist das Fenster offen …
   const offen = bestimmeUrteil(achse({ jetzt: 17, bloecke: [geplant(19.5, 21)] }), LEER);

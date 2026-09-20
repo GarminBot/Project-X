@@ -31,7 +31,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { uhrzeit, dauerText } from "@/lib/zeitformat";
+import { uhrzeit, dauerText, tageszeitWort } from "@/lib/zeitformat";
 import { loescheTagesblockAction } from "@/lib/tagesblockActions";
 import { useOrtszeitMinuten } from "@/components/useOrtszeit";
 
@@ -49,6 +49,15 @@ export type AchsenBlock = {
    * Achse keine Genauigkeit behauptet, die es nicht gibt.
    */
   unscharf?: boolean;
+  /**
+   * Das Wort fuer die geplante Tageszeit ("vormittags"), aus dem PLAN.
+   *
+   * Nicht aus `von` abgeleitet: ein unscharfer Block wird verschoben, wenn er
+   * sonst in der Vergangenheit laege — und dann stuende "nachmittags" an einer
+   * Einheit, die fuer den Morgen geplant ist. Die Stelle ist Zeichnung, das
+   * Wort ist Plan.
+   */
+  tageszeit?: string;
   /**
    * Abgesagter Wettkampf: der Block bleibt stehen, wird aber durchgestrichen
    * und gedaempft — dieselbe Regel wie im Wochenband und in der Terminliste.
@@ -93,13 +102,6 @@ const QUELLE_WORT: Record<NonNullable<AchsenBlock["quelle"]>, string> = {
   kalender: "Aus deinem Kalender",
   eigen: "Von dir eingetragen, über den Coach",
 };
-
-function tageszeitWort(std: number): string {
-  if (std < 11) return "vormittags";
-  if (std < 14) return "mittags";
-  if (std < 18) return "nachmittags";
-  return "abends";
-}
 
 export default function TagesAchse({
   von,
@@ -337,7 +339,7 @@ export default function TagesAchse({
                         {b.titel}
                       </span>
                       <span className="block text-xs text-muted">
-                        {b.unscharf ? `${tageszeitWort(b.von)}, ` : ""}
+                        {b.unscharf ? `${b.tageszeit ?? tageszeitWort(b.von)}, ` : ""}
                         {b.abgesagt ? "abgesagt" : ART_WORT[b.art]}
                         {b.bis > b.von ? `, ${dauerText((b.bis - b.von) * 60)}` : ""}
                         {b.detail ? ` — ${b.detail}` : ""}
@@ -523,7 +525,7 @@ export default function TagesAchse({
                   istOffen(b) ? "ring-2 ring-ink ring-offset-1 ring-offset-[color:var(--background)]" : "",
                 ].join(" ")}
               >
-                {w < 5 ? "" : b.abgesagt ? "abgesagt" : b.art === "geplant" ? (b.unscharf ? tageszeitWort(b.von) : uhrzeit(b.von)) : `✓ ${b.titel}`}
+                {w < 5 ? "" : b.abgesagt ? "abgesagt" : b.art === "geplant" ? (b.unscharf ? (b.tageszeit ?? tageszeitWort(b.von)) : uhrzeit(b.von)) : `✓ ${b.titel}`}
               </button>
             );
           })}
@@ -589,7 +591,7 @@ export default function TagesAchse({
  */
 function BlockKarte({ b, inline, schliessen }: { b: AchsenBlock; inline?: boolean; schliessen?: () => void }) {
   const zeit = b.unscharf
-    ? `${tageszeitWort(b.von)}, ${dauerText((b.bis - b.von) * 60)}`
+    ? `${b.tageszeit ?? tageszeitWort(b.von)}, ${dauerText((b.bis - b.von) * 60)}`
     : `${uhrzeit(b.von)} bis ${uhrzeit(b.bis)}${b.bis > b.von ? `, ${dauerText((b.bis - b.von) * 60)}` : ""}`;
   return (
     <div

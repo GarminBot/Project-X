@@ -39,3 +39,17 @@ export function dauerText(minuten: number): string {
   // abgeschnittener Satz, nicht wie eine Dauer.
   return rest === 0 ? `${h} Std` : `${h} Std ${rest} Min`;
 }
+
+/**
+ * Die Tageszeit als Wort — fuer alles, was keine Uhrzeit behaupten darf.
+ *
+ * Liegt hier statt in der Achsen-Komponente, weil auch lib/tagesachse.ts sie
+ * braucht: ein unscharfer Block traegt sein Wort aus dem PLAN mit, nicht aus
+ * der Stelle, an der er gerade gezeichnet ist.
+ */
+export function tageszeitWort(std: number): string {
+  if (std < 11) return "vormittags";
+  if (std < 14) return "mittags";
+  if (std < 18) return "nachmittags";
+  return "abends";
+}
