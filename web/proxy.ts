@@ -15,7 +15,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
-import { COOKIE_EINSTELLUNGEN } from "@/lib/supabase/cookies";
+import { AUTH_EINSTELLUNGEN, COOKIE_EINSTELLUNGEN } from "@/lib/supabase/cookies";
 import { fetchMitFrist } from "@/lib/supabase/fetchMitFrist";
 // Die Listen liegen in einem eigenen, importfreien Modul, damit ein
 // Waechter-Test sie pruefen kann — diese Datei zieht next/server mit,
@@ -54,6 +54,7 @@ export default async function proxy(request: NextRequest) {
       // laeuft VOR jeder Seite — ein haengender Supabase-Endpunkt hielt bis
       // zum 15.09.2026 jede Anfrage bis zum Vercel-Deckel fest.
       global: { fetch: fetchMitFrist() },
+      auth: AUTH_EINSTELLUNGEN,
       cookieOptions: COOKIE_EINSTELLUNGEN,
       cookies: {
         getAll() {

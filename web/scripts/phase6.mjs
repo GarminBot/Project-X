@@ -13,6 +13,8 @@ import { Pool } from "pg";
 import { readFileSync } from "node:fs";
 // Aus der Registry, nicht abgetippt: aendert jemand das Modell, folgt der Nachweis.
 import { MODELLE } from "../lib/llm/modelle.ts";
+// Und der Cookie-Name aus derselben Quelle wie die Anwendung.
+import { SITZUNGS_SCHLUESSEL } from "../lib/supabase/cookies.ts";
 
 const APP = process.env.APP || "http://localhost:3000";
 const MOCK = process.env.MOCK || "http://localhost:4010";
@@ -62,7 +64,6 @@ async function konto(email, wahl) {
   if (!sitzung.access_token) {
     throw new Error(`Anmeldung fehlgeschlagen: ${JSON.stringify(sitzung).slice(0, 160)}`);
   }
-  const ref = new URL(env.NEXT_PUBLIC_SUPABASE_URL).hostname.split(".")[0];
   const wert = Buffer.from(
     JSON.stringify({
       access_token: sitzung.access_token,
@@ -73,7 +74,11 @@ async function konto(email, wahl) {
       user: sitzung.user,
     }),
   ).toString("base64url");
-  return { id: u.id, cookie: `sb-${ref}-auth-token=base64-${wert}` };
+  // Der Name kommt aus der Konstante, NICHT aus der Adresse: seit dem
+  // 20.09.2026 ist er fest, und eine eigene Ableitung hier ergaebe lokal
+  // einen Namen, den die Anwendung nicht mehr liest — der Nachweis liefe
+  // dann stillschweigend in lauter 401.
+  return { id: u.id, cookie: `${SITZUNGS_SCHLUESSEL}=base64-${wert}` };
 }
 
 async function nachricht(k, text, anhaenge = []) {

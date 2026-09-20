@@ -29,6 +29,74 @@ import type { CookieOptions } from "@supabase/ssr";
 /** Wie lange eine Sitzung ohne erneute Anmeldung leben darf. */
 export const SITZUNG_TAGE = 30;
 
+/**
+ * Wie das Sitzungs-Cookie heisst — FEST, nicht aus der Adresse abgeleitet.
+ *
+ * ── WARUM DIESE ZEILE EXISTIERT ────────────────────────────────────────────
+ * Ohne sie bildet supabase-js den Namen aus dem ersten Segment des Hostnamens
+ * (node_modules/@supabase/supabase-js/src/SupabaseClient.ts:329):
+ *
+ *     const defaultStorageKey = `sb-${baseUrl.hostname.split('.')[0]}-auth-token`
+ *
+ * Der Cookie-Name haengt damit an der DOMAIN. Bekommt das Projekt eine
+ * Vanity-Subdomain (sniixx.supabase.co) oder eine eigene Domain
+ * (auth.sniixx.com), heisst das Cookie ploetzlich anders — und JEDER Athlet
+ * ist beim naechsten Deploy abgemeldet, waehrend das alte Cookie als Leiche
+ * im Browser liegen bleibt. Beim Nachgehen der Frage, warum im
+ * Google-Anmeldefenster die Projekt-ID steht, ist das am 09.09.2026
+ * aufgefallen, bevor die Umstellung gemacht wurde.
+ *
+ * ── DER WERT KOMMT AUS PRODUKTION, NICHT AUS .env.local ───────────────────
+ * Das ist die Stelle, an der diese Aenderung fast das Gegenteil bewirkt
+ * haette. Lokal steht in .env.local die Projekt-Adresse
+ * (poabzozwbovukuqpberh.supabase.co), in VERCEL aber laengst die
+ * Vanity-Domain — wer den lokalen Namen eintraegt, meldet mit dem Deploy
+ * jeden Athleten ab: genau der Schaden, den diese Konstante verhindern soll.
+ *
+ * Gemessen am 20.09.2026 an der laufenden Produktion, nicht abgeleitet.
+ * `GET https://sniixx.com/api/auth/google` (der Weg baut den Server-Client
+ * und leitet zu Supabase weiter) antwortet mit:
+ *
+ *   Location:   https://sniixx-auth.supabase.co/auth/v1/authorize?...
+ *   Set-Cookie: sb-sniixx-auth-auth-token-code-verifier=...
+ *
+ * Die zweite Zeile ist der Beweis: das ist der Praefix, den supabase-js in
+ * Produktion HEUTE benutzt. Der Wert unten ist genau dieser Praefix —
+ * Bestandssitzungen ueberleben den Deploy also unveraendert.
+ *
+ * Was die Adresse je Umgebung ergaebe:
+ *
+ *   Adresse                             ohne              mit dieser Konstante
+ *   sniixx-auth.supabase.co (Vercel)    sb-sniixx-auth…   gleich (Produktion)
+ *   poabzozwbovukuqpberh…   (lokal)     sb-poabz…         sb-sniixx-auth…
+ *   auth.sniixx.com         (spaeter)   sb-auth-auth…     sb-sniixx-auth…
+ *
+ * Fuer die ENTWICKLUNG heisst das: die lokale Sitzung heisst ab jetzt anders
+ * und man meldet sich einmal neu an. Harmlos, und genau der Zweck — ein Name
+ * fuer alle Umgebungen.
+ *
+ * Wer das Projekt einmal wirklich umzieht (andere Supabase-Instanz), aendert
+ * hier bewusst eine Zeile und weiss dann, dass alle sich neu anmelden.
+ *
+ * Gesetzt wird er ueber `auth.storageKey` und NICHT ueber `cookieOptions.name`:
+ * @supabase/ssr liest zwar beides (createServerClient.js setzt aus
+ * cookieOptions.name den storageKey), aber `name` steht nicht im Typ
+ * `CookieOptions` — dort ist es `Partial<SerializeOptions>`. Der typisierte
+ * Weg ist `auth`, und der gewinnt in der Bibliothek ohnehin, weil
+ * `...options?.auth` nach dem cookieOptions-Zweig gespreadet wird.
+ */
+export const SITZUNGS_SCHLUESSEL = "sb-sniixx-auth-auth-token";
+
+/**
+ * Auth-Einstellungen fuer BEIDE Client-Erzeuger.
+ *
+ * Eine gemeinsame Konstante, damit lib/supabase/server.ts und proxy.ts nicht
+ * auseinanderlaufen koennen; genau das waere der teure Fehler (der eine
+ * schreibt ein Cookie, das der andere nicht liest, und Athleten fliegen bei
+ * jedem Seitenwechsel heraus).
+ */
+export const AUTH_EINSTELLUNGEN = { storageKey: SITZUNGS_SCHLUESSEL } as const;
+
 export const COOKIE_EINSTELLUNGEN: CookieOptions = {
   path: "/",
   sameSite: "lax",

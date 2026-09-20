@@ -40,3 +40,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# supabase-cli: Arbeitsdateien der lokalen Verknuepfung (Projekt-ID, CLI-Version)
+# — gehoeren zum Rechner, nicht ins Repo.
+supabase/.temp/

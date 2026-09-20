@@ -783,7 +783,21 @@ Supabase verschickt eigene Mails (Magic Link, Adressänderung). Ohne eigenen SMT
 
 ## 12e-2. Was im Google-Anmeldefenster steht (gemessen am 09.09.2026)
 
-Wer auf „Mit Google anmelden" klickt, liest heute:
+> **ERLEDIGT — die Vanity-Subdomain ist aktiv, sie heisst `sniixx-auth`.**
+> Nachgemessen am 20.09.2026 an der laufenden Produktion:
+> `curl -s -o /dev/null -D - https://sniixx.com/api/auth/google` antwortet mit
+> `Location: https://sniixx-auth.supabase.co/auth/v1/authorize?…`.
+> Die Anleitung unten bleibt als Beleg stehen; wer sie liest, beachtet nur:
+> der Name ist `sniixx-auth`, nicht `sniixx` wie damals geplant.
+>
+> **Was daran hängt:** der Name des Sitzungs-Cookies. supabase-js leitet ihn
+> aus dem ersten Segment des Hostnamens ab — in Produktion also
+> `sb-sniixx-auth-auth-token`, lokal `sb-poabzozwbovukuqpberh-auth-token`.
+> Damit ein weiterer Adresswechsel niemanden abmeldet, steht er seit dem
+> 20.09.2026 fest in `lib/supabase/cookies.ts` (`SITZUNGS_SCHLUESSEL`), mit
+> dem Wert aus PRODUKTION. Wer ihn dort ändert, meldet alle ab.
+
+Wer auf „Mit Google anmelden" klickt, las am 09.09.2026 (vor der Umstellung):
 
 > **Weiter zu poabzozwbovukuqpberh.supabase.co**
 
