@@ -184,8 +184,9 @@ test("die Vorwarnung nennt Datum, Restzeit, Preise, Link — und dass nichts abg
   assert.match(m.text, /https:\/\/sniixx\.com\/abo/);
   assert.match(m.text, /es wird nichts abgebucht/i);
   assert.match(m.text, new RegExp(`${SYNC_NACHLAUF_TAGE} Tage weiter ausgelesen`));
-  // Ein Tag ist kein "1 Tage".
-  assert.match(probezeitWarnungMail({ name: "X", letzterTag: "2026-09-30", verbleibend: 1, quelle: "probezeit" }).text, /noch einen Tag/);
+  // Ein Tag ist kein "1 Tage" — und seit dem 20.09.2026 auch kein "das sind
+  // noch einen Tag" mehr: der Satz beugt jetzt mit ("das ist nur noch ein Tag").
+  assert.match(probezeitWarnungMail({ name: "X", letzterTag: "2026-09-30", verbleibend: 1, quelle: "probezeit" }).text, /nur noch ein Tag/);
   // Die Freischaltung heisst nicht Probezeit — das waere schlicht falsch.
   const frei = probezeitWarnungMail({ name: "X", letzterTag: "2026-11-05", verbleibend: 7, quelle: "freischaltung" });
   assert.match(frei.betreff, /Dein freier Zugang endet/);

@@ -26,9 +26,9 @@
 // anderer Anlass mit anderem Text und anderem Ausloeser (abo.verzug), und der
 // gehoert in eine eigene Runde — nicht hier mit hineingedrueckt.
 import { getUserMailKontakt, claimNotification, confirmNotification, releaseNotification, leseProbezeitKandidaten } from "./repo";
-import { mailVersandKonfiguriert, sendeMail } from "./mail";
-import { publicAppUrl } from "./appUrl";
-import { vorname } from "./vorname";
+import { aboLink, mailVersandKonfiguriert, sendeMail } from "./mail";
+import { anrede, baueMail } from "./mailLayout";
+import { PREISE } from "./abo";
 import { PROBEZEIT_TAGE, SYNC_NACHLAUF_TAGE, probezeitAktiv, probezeitLage, type ProbezeitLage } from "./probezeit";
 import { currentTimeIn, shiftIsoDate, todayIsoIn, zeitzoneOderZurich, zonenTeile } from "./time";
 
@@ -153,78 +153,124 @@ function datumText(iso: string): string {
   return `${d}.${m}.${y}`;
 }
 
-function tageText(n: number): string {
-  return n === 1 ? "einen Tag" : `${n} Tage`;
-}
-
 // ── DIE TEXTE ──────────────────────────────────────────────────────────────
 //
 // Erste Person, wie auf der Startseite ("schreib mir. Ich antworte selbst.").
-// Reiner Text wie die drei bestehenden Mails: kommt ueberall an und landet
-// seltener im Spam.
 //
 // Der Satz, der in BEIDEN steht und der wichtigste ist: es wird nichts
 // abgebucht. Es liegt keine Zahlungsmethode vor (die Probezeit laeuft ohne
 // Karte), und wer das nicht weiss, rechnet mit einer Abbuchung und aergert
 // sich vorsorglich.
+//
+// DIE PREISE KOMMEN AUS `PREISE` (lib/abo.ts), nicht aus dem Text. Bis zum
+// 20.09.2026 standen "39 CHF" und "399 CHF" hier woertlich, waehrend die
+// Wahrheit schon damals in abo.ts stand — ein Preiswechsel haette zwei Mails
+// mit dem alten Preis hinterlassen, und eine falsche Preisangabe in einer
+// Mail wiegt schwerer als auf einer Seite, die man jederzeit korrigieren kann.
+
+/** Die zwei Preise aus PREISE, als ein Satz. Keine Zahl steht hier woertlich. */
+function preisSatz(): string {
+  return `**${PREISE.monat.chf} CHF pro Monat** oder **${PREISE.jahr.chf} CHF pro Jahr** — jederzeit kündbar zum Ende der Periode.`;
+}
+
+/**
+ * Wie der Zugang heisst — in zwei Formen.
+ *
+ * Eine Freischaltung ist KEINE Probezeit, und sie so zu nennen waere schlicht
+ * falsch (ein Test haelt das fest). Zwei Formen, weil Deutsch am Satzanfang
+ * gross und mitten im Satz klein schreibt und `toLowerCase()` aus "Probezeit"
+ * ein "probezeit" machen wuerde.
+ */
+function bezeichnung(quelle: "probezeit" | "freischaltung"): { gross: string; klein: string } {
+  return quelle === "probezeit"
+    ? { gross: "Deine Probezeit", klein: "deine Probezeit" }
+    : { gross: "Dein freier Zugang", klein: "dein freier Zugang" };
+}
 
 export function probezeitWarnungMail(p: {
-  name: string;
+  name: string | null;
   letzterTag: string;
   verbleibend: number;
   quelle: "probezeit" | "freischaltung";
-}): { betreff: string; text: string } {
-  const was = p.quelle === "probezeit" ? "Deine Probezeit" : "Dein freier Zugang";
-  const link = `${publicAppUrl()}/abo`;
+}): { betreff: string; text: string; html: string } {
+  const was = bezeichnung(p.quelle);
+  const datum = datumText(p.letzterTag);
+  const eins = p.verbleibend === 1;
   return {
-    betreff: `${was} endet am ${datumText(p.letzterTag)}`,
-    text: [
-      `Hallo ${p.name}`,
-      "",
-      `${was} bei Sniixx läuft noch bis zum ${datumText(p.letzterTag)} — das sind noch ${tageText(p.verbleibend)}.`,
-      "",
-      "Was danach passiert:",
-      "- Der Coach pausiert. Dein Plan, deine Trainings und alle Auswertungen bleiben lesbar.",
-      `- Deine Geräte werden noch ${SYNC_NACHLAUF_TAGE} Tage weiter ausgelesen, damit nichts fehlt, falls du später weitermachst.`,
-      "",
-      "Wenn du weitermachen willst: 39 CHF pro Monat oder 399 CHF pro Jahr, jederzeit kündbar zum Ende der Periode.",
-      link,
-      "",
-      "Wenn nicht, musst du nichts tun. Es liegt keine Zahlungsmethode bei uns, es wird nichts abgebucht.",
-      "",
-      "— Fynn von Sniixx",
-    ].join("\n"),
+    betreff: `${was.gross} endet am ${datum}`,
+    ...baueMail({
+      titel: eins ? "Nur noch ein Tag" : `Noch ${p.verbleibend} Tage`,
+      vorschau: `${was.gross} läuft bis zum ${datum}. Danach pausiert der Coach — abgebucht wird nichts.`,
+      bloecke: [
+        {
+          art: "text",
+          inhalt: `${anrede(p.name)} — ${was.klein} bei Sniixx läuft noch bis zum **${datum}**. Das ${eins ? "ist nur noch ein Tag" : `sind noch ${p.verbleibend} Tage`}.`,
+        },
+        { art: "text", inhalt: "Was danach passiert:" },
+        {
+          art: "punkte",
+          punkte: [
+            "**Der Coach pausiert.** Dein Plan, deine Trainings und alle Auswertungen bleiben lesbar.",
+            `**Deine Geräte werden noch ${SYNC_NACHLAUF_TAGE} Tage weiter ausgelesen**, damit nichts fehlt, falls du später weitermachst.`,
+          ],
+        },
+        { art: "kasten", inhalt: preisSatz() },
+        { art: "knopf", text: "Weitermachen", href: aboLink() },
+        {
+          art: "klein",
+          inhalt:
+            "Wenn nicht, musst du nichts tun. Es liegt keine Zahlungsmethode bei uns, es wird nichts abgebucht.",
+        },
+        { art: "klein", inhalt: "— Fynn von Sniixx" },
+      ],
+      fussnote: `Du bekommst diese Mail einmalig, weil ${was.klein} zu Ende geht.`,
+    }),
   };
 }
 
 export function probezeitEndeMail(p: {
-  name: string;
+  name: string | null;
   letzterTag: string;
   quelle: "probezeit" | "freischaltung";
-}): { betreff: string; text: string } {
-  const was = p.quelle === "probezeit" ? "Deine Probezeit" : "Dein freier Zugang";
+}): { betreff: string; text: string; html: string } {
+  const was = bezeichnung(p.quelle);
   const syncBis = shiftIsoDate(p.letzterTag, SYNC_NACHLAUF_TAGE);
-  const link = `${publicAppUrl()}/abo`;
   return {
-    betreff: `${was} ist zu Ende`,
-    text: [
-      `Hallo ${p.name}`,
-      "",
-      p.quelle === "probezeit"
-        ? `Deine ${PROBEZEIT_TAGE} Tage sind vorbei — seit dem ${datumText(p.letzterTag)} pausiert der Coach.`
-        : `Dein freier Zugang ist am ${datumText(p.letzterTag)} abgelaufen — seither pausiert der Coach.`,
-      "",
-      "Was bleibt: dein Plan, deine Trainings, deine Gesundheitsdaten und alle Auswertungen. Die kannst du weiter ansehen.",
-      `Was noch läuft: deine Geräte werden bis zum ${datumText(syncBis)} weiter ausgelesen. Danach kommen keine neuen Werte mehr dazu.`,
-      "",
-      "Sobald ein Abo läuft, geht alles weiter, wo es aufgehört hat — mit deiner ganzen Historie:",
-      link,
-      "39 CHF pro Monat oder 399 CHF pro Jahr, jederzeit kündbar zum Ende der Periode.",
-      "",
-      "Wenn du nicht weitermachst, ist das auch in Ordnung. Es wird nichts abgebucht, und dein Konto bleibt, bis du es selbst löschst.",
-      "",
-      "— Fynn von Sniixx",
-    ].join("\n"),
+    betreff: `${was.gross} ist zu Ende`,
+    ...baueMail({
+      titel:
+        p.quelle === "probezeit"
+          ? `Deine ${PROBEZEIT_TAGE} Tage sind vorbei`
+          : "Dein freier Zugang ist abgelaufen",
+      vorschau: `Seit dem ${datumText(p.letzterTag)} pausiert der Coach. Deine Daten bleiben.`,
+      bloecke: [
+        {
+          art: "text",
+          inhalt: `${anrede(p.name)} — seit dem **${datumText(p.letzterTag)}** pausiert der Coach.`,
+        },
+        {
+          art: "punkte",
+          punkte: [
+            "**Was bleibt:** dein Plan, deine Trainings, deine Gesundheitsdaten und alle Auswertungen. Die kannst du weiter ansehen.",
+            `**Was noch läuft:** deine Geräte werden bis zum ${datumText(syncBis)} weiter ausgelesen. Danach kommen keine neuen Werte mehr dazu.`,
+          ],
+        },
+        {
+          art: "text",
+          inhalt:
+            "Sobald ein Abo läuft, geht alles weiter, wo es aufgehört hat — mit deiner ganzen Historie.",
+        },
+        { art: "kasten", inhalt: preisSatz() },
+        { art: "knopf", text: "Abo starten", href: aboLink() },
+        {
+          art: "klein",
+          inhalt:
+            "Wenn du nicht weitermachst, ist das auch in Ordnung. Es wird nichts abgebucht, und dein Konto bleibt, bis du es selbst löschst.",
+        },
+        { art: "klein", inhalt: "— Fynn von Sniixx" },
+      ],
+      fussnote: `Letzte Mail zu ${was.klein === "deine Probezeit" ? "deiner Probezeit" : "deinem freien Zugang"}. Danach meldet sich Sniixx nur noch, wenn du es selbst anstösst.`,
+    }),
   };
 }
 
@@ -277,11 +323,13 @@ export async function pruefeProbezeitMail(p: {
     return { status: "schon-gesendet", grund: `${kind} für ${faellig.letzterTag} lief bereits.` };
   }
 
-  const anrede = vorname(kontakt.name) || "du";
+  // Den VOLLEN Namen durchreichen: den Vornamen schneidet anrede() in
+  // lib/mailLayout.ts — die eine Stelle, an der die Anrede entsteht.
+  const name = kontakt.name;
   const inhalt =
     faellig.art === "warnung"
-      ? probezeitWarnungMail({ name: anrede, letzterTag: faellig.letzterTag, verbleibend: faellig.verbleibend, quelle: faellig.quelle })
-      : probezeitEndeMail({ name: anrede, letzterTag: faellig.letzterTag, quelle: faellig.quelle });
+      ? probezeitWarnungMail({ name, letzterTag: faellig.letzterTag, verbleibend: faellig.verbleibend, quelle: faellig.quelle })
+      : probezeitEndeMail({ name, letzterTag: faellig.letzterTag, quelle: faellig.quelle });
 
   const versand = await sendeMail({
     an: kontakt.email,

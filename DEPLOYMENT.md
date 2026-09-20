@@ -754,7 +754,8 @@ setzt sämtliche Konten und die globale Vorgabe in einem Schritt zurück.
 2. **Domain verifizieren** (Domains → Add Domain → `sniixx.com`). Resend zeigt drei DNS-Einträge: SPF, DKIM, DMARC. Die trägst du beim Domain-Anbieter ein; die Prüfung dauert meist Minuten. **Ohne verifizierte Domain landet jede Mail im Spam** oder wird gar nicht erst angenommen.
 3. **API-Schlüssel** erzeugen (API Keys → Create, Berechtigung „Sending access" reicht) und in Vercel als `RESEND_API_KEY` eintragen — **für Production UND Preview**.
 4. **Absender setzen:** `MAIL_ABSENDER` in Vercel, z. B. `Sniixx <coach@sniixx.com>`. Die Adresse muss zur verifizierten Domain gehören. Ohne die Variable gilt genau dieser Wert als Vorgabe.
-5. **Neu deployen.** Erst damit greift der Schlüssel.
+5. **Antwortadresse prüfen:** jede Mail trägt ein `Reply-To` auf `info@sniixx.com` — wer im Postfach auf „Antworten“ drückt, landet also dort und nicht beim Versand-Absender. **Dieses Postfach muss existieren und gelesen werden**, sonst schreiben Kunden ins Leere und halten sich für gemeldet. Eine andere Adresse: `MAIL_ANTWORT_AN` in Vercel.
+6. **Neu deployen.** Erst damit greift der Schlüssel.
 
 ### Danach prüfen (5 Minuten)
 

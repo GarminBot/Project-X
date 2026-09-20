@@ -253,6 +253,13 @@ export const VARIABLEN = [
     "Die Absenderadresse; Vorgabe im Code ist „Sniixx <coach@sniixx.com>“. Muss zur bei Resend verifizierten Domain passen, sonst lehnt Resend den Versand ab.",
     (w) => (w.includes("@") ? null : "sollte eine E-Mail-Adresse sein, gern mit Anzeigename davor"),
   ),
+  eintrag(
+    "MAIL_ANTWORT_AN",
+    "Mail",
+    "feinjustierung",
+    "Wohin eine Antwort auf eine Sniixx-Mail geht (Reply-To); Vorgabe im Code ist „info@sniixx.com“. Verschickt wird über den Absender oben — geantwortet wird hierhin, also in ein Postfach, das jemand liest.",
+    (w) => (w.includes("@") ? null : "sollte eine E-Mail-Adresse sein"),
+  ),
 
   // ── WhatsApp ─────────────────────────────────────────────────────────────
   eintrag("WHATSAPP_TOKEN", "WhatsApp", "kanal", "Ohne ihn geht über WhatsApp nichts hinaus."),

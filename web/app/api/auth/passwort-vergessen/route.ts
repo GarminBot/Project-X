@@ -79,7 +79,10 @@ export async function POST(req: Request) {
         const link = resetLink(await erzeugeReset(nutzer.id));
         const versand = await sendeMail({
           an: nutzer.email,
-          ...resetMail(nutzer.name || "du", link, RESET_GUELTIG_MINUTEN),
+          // Den Namen durchreichen wie er ist, auch wenn er leer ist: die
+          // Anrede entsteht in anrede() (lib/mailLayout.ts) und wird dann zu
+          // "Hallo" statt zum frueheren "Hallo du".
+          ...resetMail(nutzer.name, link, RESET_GUELTIG_MINUTEN),
         });
         if (versand.ok) {
           ergebnis = "Mail verschickt";

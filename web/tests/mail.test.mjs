@@ -60,6 +60,26 @@ test("Erfolg: ein Aufruf, richtiger Endpunkt, Bearer, from/to/subject/text", asy
   assert.equal(aufrufe[0].body.text, "Inhalt");
 });
 
+test("eine Antwort geht an ein Postfach, das jemand liest — nicht an den Absender", async () => {
+  antworte({ status: 200, body: { id: "x" } });
+  await mail.sendeMail({ an: "a@b.test", betreff: "B", text: "T" });
+  assert.equal(aufrufe[0].body.reply_to, "info@sniixx.com", "kein Reply-To: eine Antwort landet beim Versand-Postfach");
+
+  // Umstellbar ohne Deploy — die Adresse kann wechseln.
+  process.env.MAIL_ANTWORT_AN = "hallo@sniixx.example";
+  antworte({ status: 200, body: { id: "y" } });
+  await mail.sendeMail({ an: "a@b.test", betreff: "B", text: "T" });
+  assert.equal(aufrufe[1].body.reply_to, "hallo@sniixx.example");
+  delete process.env.MAIL_ANTWORT_AN;
+});
+
+test("beide Fassungen gehen raus — HTML und Text im selben Request", async () => {
+  antworte({ status: 200, body: { id: "x" } });
+  await mail.sendeMail({ an: "a@b.test", ...mail.bestaetigungsMail("Lena", "https://x.test/l") });
+  assert.ok(aufrufe[0].body.html?.includes("<!doctype html>"), "die HTML-Fassung fehlt im Request");
+  assert.ok(aufrufe[0].body.text?.includes("https://x.test/l"), "die Textfassung fehlt im Request");
+});
+
 test("ein 422 wird NICHT wiederholt — eine Wiederholung aendert an einem Eingabefehler nichts", async () => {
   antworte({ status: 422, body: { message: "Invalid from" } });
   const r = await mail.sendeMail({ an: "a@b.test", betreff: "x", text: "y" });

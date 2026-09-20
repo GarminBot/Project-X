@@ -29,6 +29,9 @@
 // versuchen. Eine Warteschlange waere Zustand ausserhalb der Datenbank und
 // braeuchte nach der Projektregel eine eigene Begruendung.
 import { publicAppUrl } from "./appUrl";
+import { anrede, baueMail } from "./mailLayout";
+import { vorname } from "./vorname";
+import { PROBEZEIT_TAGE } from "./probezeit";
 
 /** Resends Endpunkt fuer eine einzelne Mail. Belegt: resend.com/docs/api-reference/emails/send-email */
 const RESEND_ENDPUNKT = "https://api.resend.com/emails";
@@ -49,6 +52,22 @@ const WARTE_MS = [400, 1200];
  */
 function absender(): string {
   return process.env.MAIL_ABSENDER?.trim() || "Sniixx <coach@sniixx.com>";
+}
+
+/**
+ * Wohin eine Antwort geht.
+ *
+ * Verschickt wird ueber `coach@sniixx.com` — eine Adresse, die dem Versand
+ * gehoert. Wer auf eine dieser Mails ANTWORTET, will aber einen Menschen
+ * erreichen, und eine Antwort, die in einem Postfach landet, das niemand
+ * oeffnet, ist schlimmer als gar keine Antwortmoeglichkeit: der Absender
+ * glaubt, er habe sich gemeldet.
+ *
+ * Deshalb `Reply-To`. Der Empfaenger druckt in seinem Programm einfach auf
+ * "Antworten", und die Mail geht an das Postfach, das gelesen wird.
+ */
+function antwortAn(): string {
+  return process.env.MAIL_ANTWORT_AN?.trim() || "info@sniixx.com";
 }
 
 /**
@@ -111,6 +130,7 @@ export async function sendeMail(mail: Mail): Promise<MailErgebnis> {
         body: JSON.stringify({
           from: absender(),
           to: [empfaenger],
+          reply_to: antwortAn(),
           subject: mail.betreff,
           text: mail.text,
           ...(mail.html ? { html: mail.html } : {}),
@@ -138,15 +158,22 @@ export async function sendeMail(mail: Mail): Promise<MailErgebnis> {
   return { ok: false, fehler: letzterFehler };
 }
 
-// ── DIE DREI MAILS ─────────────────────────────────────────────────────────
+// ── DIE VIER KONTO-MAILS ───────────────────────────────────────────────────
 //
 // Bewusst hier und nicht bei den Aufrufern: so steht der Ton an einer Stelle,
-// und eine Aenderung an der Anrede trifft nicht drei Dateien. Kein HTML —
-// eine Textmail kommt ueberall an, landet seltener im Spam und hat bei drei
-// Saetzen keinen Nachteil.
+// und eine Aenderung an der Anrede trifft nicht drei Dateien.
+//
+// Jede beschreibt ihren Inhalt EINMAL als Bloecke; `baueMail` (lib/mailLayout.ts)
+// macht daraus die HTML- und die Textfassung. Beide gehen raus — der Text ist
+// das, was die Vorschauzeile im Postfach und ein Vorleseprogramm lesen.
+//
+// Die Anrede kommt ueberall aus `anrede()`: bis zum 20.09.2026 grussten diese
+// vier mit dem VOLLEN Namen ("Hallo Lena Brunner"), waehrend die zwei
+// Probezeit-Mails den Vornamen nahmen. Zwei Anreden fuer dieselbe Person,
+// derselbe Bruch, den lib/vorname.ts am 08.09.2026 fuers Dashboard geloest hat.
 
 /**
- * Die zwei Links, die in Mails stehen — an EINER Stelle gebaut.
+ * Die Links, die in Mails stehen — an EINER Stelle gebaut.
  *
  * Nicht in den Routen, die sie auswerten: sonst gaebe es zwei Orte, an denen
  * Pfad und Parametername stehen, und ein Tippfehler faellt erst auf, wenn ein
@@ -160,17 +187,31 @@ export function resetLink(token: string): string {
   return `${publicAppUrl()}/passwort-neu?token=${encodeURIComponent(token)}`;
 }
 
-export function bestaetigungsMail(name: string, link: string): Omit<Mail, "an"> {
+export function loginLink(): string {
+  return `${publicAppUrl().replace(/\/+$/, "")}/login`;
+}
+
+export function aboLink(): string {
+  return `${publicAppUrl().replace(/\/+$/, "")}/abo`;
+}
+
+export function bestaetigungsMail(name: string | null, link: string): Omit<Mail, "an"> {
   return {
     betreff: "Bestätige deine E-Mail-Adresse",
-    text: [
-      `Hallo ${name}`,
-      "",
-      "Klick auf diesen Link, dann geht es mit der Einrichtung weiter:",
-      link,
-      "",
-      "Der Link gilt 24 Stunden. Wenn du dich nicht registriert hast, ignorier diese Mail einfach — ohne den Klick passiert nichts.",
-    ].join("\n"),
+    ...baueMail({
+      titel: "Nur noch ein Klick",
+      vorschau: "Adresse bestätigen, dann geht es mit der Einrichtung weiter.",
+      bloecke: [
+        {
+          art: "text",
+          inhalt: `${anrede(name)} — danach geht es mit der Einrichtung weiter: Sportart, Geräte, deine Woche.`,
+        },
+        { art: "knopf", text: "E-Mail-Adresse bestätigen", href: link },
+        { art: "klein", inhalt: "Der Link gilt 24 Stunden." },
+      ],
+      fussnote:
+        "Diese Mail kam, weil sich jemand mit dieser Adresse bei Sniixx registriert hat. Hast du dich nicht registriert, ignorier sie einfach — ohne den Klick passiert nichts.",
+    }),
   };
 }
 
@@ -184,36 +225,42 @@ export function bestaetigungsMail(name: string, link: string): Omit<Mail, "an"> 
  * dieselbe wie bei einer frischen Registrierung, und die Wahrheit steht hier —
  * lesbar nur fuer den, dem die Adresse gehoert.
  */
-export function kontoBestehtMail(name: string): Omit<Mail, "an"> {
+export function kontoBestehtMail(name: string | null): Omit<Mail, "an"> {
   return {
     betreff: "Du hast bereits ein Konto bei Sniixx",
-    text: [
-      `Hallo ${name}`,
-      "",
-      "Gerade wurde versucht, sich mit deiner E-Mail-Adresse bei Sniixx zu registrieren.",
-      "Du hast hier schon ein Konto — melde dich einfach an:",
-      `${publicAppUrl().replace(/\/+$/, "")}/login`,
-      "",
-      "Passwort vergessen? Auf derselben Seite gibt es den Link dazu.",
-      "",
-      "Warst du das nicht, musst du nichts tun. Ohne dein Passwort kommt niemand in dein Konto.",
-    ].join("\n"),
+    ...baueMail({
+      titel: "Du hast hier schon ein Konto",
+      vorschau: "Jemand hat versucht, sich mit deiner Adresse zu registrieren.",
+      bloecke: [
+        {
+          art: "text",
+          inhalt: `${anrede(name)} — gerade wurde versucht, sich mit deiner E-Mail-Adresse bei Sniixx zu registrieren. Ein zweites Konto ist dabei nicht entstanden.`,
+        },
+        { art: "knopf", text: "Zur Anmeldung", href: loginLink() },
+        { art: "klein", inhalt: "Passwort vergessen? Auf derselben Seite gibt es den Link dazu." },
+      ],
+      fussnote:
+        "Warst du das nicht, musst du nichts tun. Ohne dein Passwort kommt niemand in dein Konto.",
+    }),
   };
 }
 
-export function resetMail(name: string, link: string, gueltigMinuten: number): Omit<Mail, "an"> {
+export function resetMail(name: string | null, link: string, gueltigMinuten: number): Omit<Mail, "an"> {
   return {
     betreff: "Neues Passwort setzen",
-    text: [
-      `Hallo ${name}`,
-      "",
-      "Über diesen Link setzt du ein neues Passwort:",
-      link,
-      "",
-      `Der Link gilt ${gueltigMinuten} Minuten und nur einmal.`,
-      "",
-      "Wenn du das nicht angefordert hast, ist nichts passiert — dein bisheriges Passwort gilt weiter. Dann kannst du diese Mail löschen.",
-    ].join("\n"),
+    ...baueMail({
+      titel: "Neues Passwort setzen",
+      vorschau: `Der Link führt direkt zum Formular und gilt ${gueltigMinuten} Minuten.`,
+      bloecke: [
+        {
+          art: "text",
+          inhalt: `${anrede(name)} — der Knopf führt dich direkt zum Formular. Er gilt **${gueltigMinuten} Minuten** und nur einmal.`,
+        },
+        { art: "knopf", text: "Passwort neu setzen", href: link },
+      ],
+      fussnote:
+        "Hast du das nicht angefordert, ist nichts passiert — dein bisheriges Passwort gilt weiter, und du kannst diese Mail löschen.",
+    }),
   };
 }
 
@@ -234,18 +281,30 @@ export function einladungsLink(code: string): string {
 }
 
 export function einladungsMail(code: string, vonName: string | null): Omit<Mail, "an"> {
+  // KEINE Anrede: der Empfaenger ist hier unbekannt — es gibt noch kein Konto,
+  // nur eine Adresse, die jemand eingetragen hat.
+  const wer = vonName ? `${vorname(vonName)} hat dich zu Sniixx eingeladen` : "Du bist zu Sniixx eingeladen";
   return {
     betreff: "Deine Einladung zu Sniixx",
-    text: [
-      vonName ? `${vonName} hat dich zu Sniixx eingeladen.` : "Du bist zu Sniixx eingeladen.",
-      "",
-      "Sniixx ist ein Trainingsbegleiter, der deine Uhr, deinen Plan und deine Ernährung zusammenbringt.",
-      "",
-      `Hier registrieren — der Code ist im Link schon dabei: ${einladungsLink(code)}`,
-      "",
-      `Falls der Link nicht klickbar ist, lautet dein Einladungscode: ${code}`,
-      "",
-      "Der Code gilt einmal.",
-    ].join("\n"),
+    ...baueMail({
+      titel: wer,
+      vorschau: "Dein Code steckt schon im Link — die ersten 30 Tage sind frei.",
+      bloecke: [
+        {
+          art: "text",
+          inhalt:
+            "Sniixx ist ein Trainingsbegleiter, der deine Uhr, deinen Plan und deine Ernährung zusammenbringt — und dir jeden Morgen sagt, was heute ansteht und warum.",
+        },
+        { art: "knopf", text: "Konto erstellen", href: einladungsLink(code) },
+        { art: "code", label: "Falls der Knopf nicht geht", wert: code },
+        {
+          art: "klein",
+          inhalt: `Der Code steckt im Knopf schon drin und gilt einmal. Die ersten ${PROBEZEIT_TAGE} Tage sind frei, ohne Zahlungsmittel.`,
+        },
+      ],
+      fussnote: vonName
+        ? `Du bekommst diese Mail, weil ${vorname(vonName)} deine Adresse eingetragen hat. Möchtest du nicht, ignorier sie einfach.`
+        : "Du bekommst diese Mail, weil deine Adresse für eine Einladung eingetragen wurde. Möchtest du nicht, ignorier sie einfach.",
+    }),
   };
 }
