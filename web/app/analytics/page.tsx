@@ -43,7 +43,7 @@ import {
   lastZeilenWarnung,
 } from "@/lib/trainingLoad";
 import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsReadiness";
-import { computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
+import { computeMonthlyVolume, computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { berechneExecution, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
 import { hauptSportBucket, nurSportart } from "@/lib/sportreihe";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
@@ -224,17 +224,21 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   );
 
   // ── Woche fuer Woche ─────────────────────────────────────────────────────
-  const wochenBalken = Math.min(wochen, 26);
+  // Im Jahresfenster Monate statt Wochen: 52 Balken sind auf dem Telefon
+  // nicht lesbar, und ein Deckel bei 26 machte "1 Jahr" und "6 Monate"
+  // ununterscheidbar (gemeldet am 20.09.2026).
+  const proMonat = wochen === 52;
   // Konsistenz als eine Zahl in der Kopfzeile: Tage mit Training im Fenster.
   // Das Tagesraster unter den Balken war dem Nutzer zu unuebersichtlich.
   const trainingsTage = new Set(imFenster.map((a) => a.date)).size;
-  const volumen = computeWeeklyVolume(imFenster, todayIso, wochenBalken);
+  const volumen = proMonat ? computeMonthlyVolume(imFenster, todayIso, 12) : computeWeeklyVolume(imFenster, todayIso, wochen);
+  const balkenMeta = proMonat ? "12 Monate" : `${wochen} Wochen`;
   const gruppen = (f: (w: (typeof volumen)[number]) => { rad: number; lauf: number; andere: number }): BalkenGruppe[] =>
     volumen.map((w) => {
       const v = f(w);
       return {
-        label: `Woche ab ${datumPunkt(w.weekStart)}`,
-        kurz: datumPunkt(w.weekStart),
+        label: proMonat ? w.label : `Woche ab ${datumPunkt(w.weekStart)}`,
+        kurz: proMonat ? w.label.slice(0, 3) : datumPunkt(w.weekStart),
         segmente: [
           { name: "Rad", wert: v.rad, farbe: "brand" },
           { name: "Laufen", wert: v.lauf, farbe: "brandLeicht" },
@@ -403,7 +407,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   );
 
   // ── Gewicht ──────────────────────────────────────────────────────────────
-  const gewichte = healthDays.filter((h) => h.weightKg != null && h.date >= shiftIsoDate(todayIso, -Math.max(fensterTage, 90))).slice().reverse();
+  // Mindestens 90 Tage, auch im 4-Wochen-Fenster: unter drei Monaten hat eine
+  // Gewichtstrendlinie keine Aussage. Was tatsaechlich gezeigt wird, steht seit
+  // dem 20.09.2026 in der Kopfzeile — vorher sah es aus, als ignoriere der
+  // Abschnitt den Schalter.
+  const gewichtTage = Math.max(fensterTage, 90);
+  const gewichtSpanneText = gewichtTage > fensterTage ? `letzte ${gewichtTage} Tage (Mindestspanne für den Trend)` : `letzte ${gewichtTage} Tage`;
+  const gewichte = healthDays.filter((h) => h.weightKg != null && h.date >= shiftIsoDate(todayIso, -gewichtTage)).slice().reverse();
   const gewichtWerte = gewichte.map((h) => h.weightKg as number);
   const gewichtTrend = trend(gewichtWerte, 0.3);
   const gewichtQuellen = [...new Set(gewichte.map((h) => h.herkunft?.weightKg?.quelle ?? h.source))];
@@ -451,7 +461,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           </p>
           <h1 className="font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.06] tracking-[-0.025em] text-ink sm:text-[40px]">Analyse</h1>
           <p className="mt-2 max-w-[70ch] text-[13.5px] text-muted">
-            Was deine Einheiten und Nächte {zeitraumText} sagen. Gerechnet aus {quellenZeile.length ? quellenZeile.join(", ") : "deinen Daten"} — dieselben Zahlen, die auch der Coach sieht.
+            Oben dein heutiger Stand, ab der Trainingslast die Entwicklung über den Zeitraum, den du dort wählst. Gerechnet aus{" "}
+            {quellenZeile.length ? quellenZeile.join(", ") : "deinen Daten"} — dieselben Zahlen, die auch der Coach sieht.
             {activitySources.length > 1 || healthSources.length > 1 ? (
               <>
                 {" "}
@@ -465,18 +476,6 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             ) : null}
           </p>
         </div>
-        <nav aria-label="Zeitraum" className="inline-flex flex-wrap gap-1 rounded-full border border-hairline p-0.5">
-          {ZEITRAEUME.map((z) => (
-            <Link
-              key={z.wochen}
-              href={z.wochen === 12 ? "/analytics" : `/analytics?wochen=${z.wochen}`}
-              aria-current={z.wochen === wochen ? "page" : undefined}
-              className={["rounded-full px-3 py-1 text-[12px] font-medium transition-colors duration-150", z.wochen === wochen ? "bg-ink text-[color:var(--background)]" : "text-muted hover:text-ink"].join(" ")}
-            >
-              {z.label}
-            </Link>
-          ))}
-        </nav>
       </header>
 
       {leerSeite ? (
@@ -511,6 +510,26 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             meta={`${lastTage.length} Tage · Tageslast aus Puls und Dauer`}
             satz="Fitness ist die 42-Tage-Last, Ermüdung die 7-Tage-Last, Form die Differenz. Eine negative Form im Aufbau ist normal — entscheidend ist ihre Richtung über einige Tage, und im Taper wird sie zum Steuerwert."
           >
+            {/* Hier statt im Kopf: die Auswahl steht dort, wo sie wirkt. Die
+                Kennzahlen oben sind Momentaufnahmen von heute und aendern sich
+                mit ihr nicht — das sah aus, als taete der Schalter nichts
+                (gemeldet am 20.09.2026). Der Anker haelt die Seite beim Klick
+                an dieser Stelle, sonst springt sie nach oben. */}
+            <nav aria-label="Zeitraum" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span className="text-[12px] text-muted">Zeitraum für alles ab hier:</span>
+              <span className="inline-flex flex-wrap gap-1 rounded-full border border-hairline p-0.5">
+                {ZEITRAEUME.map((z) => (
+                  <Link
+                    key={z.wochen}
+                    href={z.wochen === 12 ? "/analytics#last-titel" : `/analytics?wochen=${z.wochen}#last-titel`}
+                    aria-current={z.wochen === wochen ? "page" : undefined}
+                    className={["rounded-full px-3 py-1 text-[12px] font-medium transition-colors duration-150", z.wochen === wochen ? "bg-ink text-[color:var(--background)]" : "text-muted hover:text-ink"].join(" ")}
+                  >
+                    {z.label}
+                  </Link>
+                ))}
+              </span>
+            </nav>
             {/* Die Tageslast als Hintergrund mit eigenem Massstab (untere
                 Bildhaelfte), damit die drei Linien die volle Hoehe bekommen —
                 auf einer gemeinsamen Achse drueckten 230er-Tage die Linien in
@@ -555,9 +574,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
           <Abschnitt
             id="wochen-titel"
-            titel="Woche für Woche"
-            meta={`${wochenBalken} Wochen · ${trainingsTage} von ${fensterTage} Tagen mit Training`}
-            satz="Das Volumen je Woche nach Sportart — als Zeit, Distanz oder Anzahl Einheiten. Ein gleichmässiges Muster ist mehr wert als eine einzelne grosse Woche."
+            titel={proMonat ? "Monat für Monat" : "Woche für Woche"}
+            meta={`${balkenMeta} · ${trainingsTage} von ${fensterTage} Tagen mit Training`}
+            satz={`Das Volumen je ${proMonat ? "Monat" : "Woche"} nach Sportart — als Zeit, Distanz oder Anzahl Einheiten. Ein gleichmässiges Muster ist mehr wert als eine einzelne grosse ${proMonat ? "Phase" : "Woche"}.`}
           >
             <Wochenbalken
               ansichten={[
@@ -565,7 +584,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 { name: "Distanz", einheit: "km", gruppen: gruppen((w) => ({ rad: w.rideKm, lauf: w.runKm, andere: w.otherKm })) },
                 { name: "Einheiten", einheit: "Einheiten", nachkomma: 0, gruppen: gruppen((w) => ({ rad: w.rideSessions, lauf: w.runSessions, andere: w.otherSessions })) },
               ]}
-              beschreibung="Wochenvolumen je Sportart"
+              beschreibung={proMonat ? "Monatsvolumen je Sportart" : "Wochenvolumen je Sportart"}
             />
           </Abschnitt>
 
@@ -802,7 +821,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           <Kapitel titel="Körper und Ernährung" />
 
           <div className="space-y-8">
-            <Abschnitt id="gewicht-titel" titel="Gewicht" info={ERKLAERUNG.gewichtTrend()} meta={koerperAus ? undefined : gewichtQuellen.length ? `von ${gewichtQuellen.join(" und ")}` : undefined}>
+            <Abschnitt id="gewicht-titel" titel="Gewicht" info={ERKLAERUNG.gewichtTrend()} meta={koerperAus ? undefined : [gewichtSpanneText, gewichtQuellen.length ? `von ${gewichtQuellen.join(" und ")}` : null].filter(Boolean).join(" · ")}>
               {koerperAus ? (
                 <p className="text-[13px] text-muted">{KOERPERKOMPOSITION_HINWEIS}</p>
               ) : (

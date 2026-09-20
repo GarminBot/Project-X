@@ -148,3 +148,36 @@ test("formatWert 'dauer' schreibt Sekunden als m:ss bzw. h:mm:ss, netteZeitTicks
   // Waechter blieb dabei gruen.
   assert.deepEqual(netteZeitTicks(0, 40 * 3600, 4), [0, 43200, 86400, 129600]);
 });
+
+test("eine Spanne aus reinem Rundungsrest ist ein konstanter Wert, keine Achse", () => {
+  // Der gemeldete Absturz (20.09.2026): min 28.6, max 28.600000000000005 —
+  // 3.55e-15 Spanne aus lauter 0.1er-Summen. Der Schritt wurde kleiner als
+  // die Gleitkomma-Aufloesung an dieser Stelle, `v += schritt` aenderte v
+  // nicht mehr, und das Array wuchs bis "Invalid array length". Die ganze
+  // Analyse-Seite fiel damit aus.
+  const t = netteTicks(28.6, 28.600000000000005, 4);
+  assert.deepEqual(t, [28.6], "ein Strich, wie bei zwei gleichen Werten");
+});
+
+test("eine echte, kleine Spanne bekommt weiterhin Striche", () => {
+  // Die Gegenrichtung: 28.6 bis 28.9 ist ein echter Unterschied und darf
+  // nicht als konstant durchgehen.
+  const t = netteTicks(28.6, 28.9, 4);
+  assert.ok(t.length >= 2, `mindestens zwei Striche, bekam ${JSON.stringify(t)}`);
+  assert.ok(t.every((v) => v >= 28.6 && v <= 28.9), "und alle in der Spanne");
+});
+
+test("keine Achse sprengt ihre Strichzahl, egal was hineingeht", () => {
+  // Das Netz unter der Regel: auch fuer Kombinationen, an die niemand denkt,
+  // bleibt die Zahl der Striche endlich.
+  for (const [a, b] of [
+    [0, 1e-13],
+    [1e12, 1e12 + 1e-4],
+    [-0.0000001, 0.0000001],
+    [1e-320, 2e-320],
+    [Number.MIN_VALUE, Number.MIN_VALUE * 3],
+  ]) {
+    const t = netteTicks(a, b, 4);
+    assert.ok(t.length <= 64, `netteTicks(${a}, ${b}) lieferte ${t.length} Striche`);
+  }
+});

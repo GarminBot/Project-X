@@ -360,6 +360,55 @@ export function computeWeeklyVolume(activities: ShapingActivity[], todayIso: str
   return result;
 }
 
+/**
+ * Dasselbe je MONAT statt je Woche — fuer das Jahresfenster.
+ *
+ * 52 Wochenbalken sind auf einem Telefon nicht mehr lesbar, und ein Deckel bei
+ * 26 machte "1 Jahr" und "6 Monate" ununterscheidbar (gemeldet am 20.09.2026:
+ * "ich sehe keinen grossen Unterschied"). Zwoelf Monatsbalken zeigen das Jahr
+ * wirklich und bleiben lesbar.
+ *
+ * Liefert denselben Typ wie computeWeeklyVolume: `weekStart` ist dann der
+ * Monatsanfang. Der Name bleibt, damit die Anzeige nicht zwei Formen kennen
+ * muss — was ein Balken umfasst, steht in seinem Label.
+ */
+export function computeMonthlyVolume(activities: ShapingActivity[], todayIso: string, months = 12): WeekVolume[] {
+  const heute = new Date(todayIso + "T00:00:00Z");
+  const result: WeekVolume[] = [];
+  for (let m = months - 1; m >= 0; m--) {
+    const start = new Date(Date.UTC(heute.getUTCFullYear(), heute.getUTCMonth() - m, 1));
+    // Tag 0 des Folgemonats ist dessen letzter Tag — die Monatslaenge muss
+    // nicht gerechnet werden, und der Februar stimmt auch im Schaltjahr.
+    const end = new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0));
+    const startIso = start.toISOString().slice(0, 10);
+    const endIso = end.toISOString().slice(0, 10);
+
+    const imMonat = activities.filter((a) => a.date >= startIso && a.date <= endIso);
+    const eimer = (t: string): "ride" | "run" | "other" => {
+      const b = classifySport(t);
+      return b === "ride" || b === "run" ? b : "other";
+    };
+    const je = (bucket: "ride" | "run" | "other") => imMonat.filter((a) => eimer(a.type) === bucket);
+    const hoursFor = (bucket: "ride" | "run" | "other") => Math.round((je(bucket).reduce((s, a) => s + a.durationMin, 0) / 60) * 10) / 10;
+    const kmFor = (bucket: "ride" | "run" | "other") => Math.round(je(bucket).reduce((s, a) => s + (a.distanceKm ?? 0), 0) * 10) / 10;
+
+    result.push({
+      weekStart: startIso,
+      label: new Date(startIso + "T12:00:00Z").toLocaleDateString("de-CH", { month: "long", year: "numeric" }),
+      rideHours: hoursFor("ride"),
+      runHours: hoursFor("run"),
+      otherHours: hoursFor("other"),
+      rideKm: kmFor("ride"),
+      runKm: kmFor("run"),
+      otherKm: kmFor("other"),
+      rideSessions: je("ride").length,
+      runSessions: je("run").length,
+      otherSessions: je("other").length,
+    });
+  }
+  return result;
+}
+
 export type PacePoint = { date: string; paceMinPerKm: number };
 
 export function computePaceTrend(activities: ShapingActivity[], sport: "ride" | "run"): PacePoint[] {

@@ -68,14 +68,23 @@ export function massstab(min: number, max: number, von: number, bis: number): (w
 export function netteTicks(min: number, max: number, anzahl = 4): number[] {
   if (!Number.isFinite(min) || !Number.isFinite(max)) return [];
   if (max < min) [min, max] = [max, min];
-  if (max === min) return [min];
+  // Eine Spanne unterhalb der Gleitkomma-Aufloesung IST ein konstanter Wert.
+  // Gefunden am 20.09.2026: min 28.6, max 28.600000000000005 — die Spanne war
+  // ein Rundungsrest aus lauter 0.1er-Summen, `schritt` wurde 1e-15, und bei
+  // 28.6 aendert `v += 1e-15` den Wert nicht mehr (Aufloesung dort 6.35e-15).
+  // Die Schleife kam nie voran und fuellte das Array, bis "Invalid array
+  // length" flog — und mit ihm die ganze Seite.
+  if (max - min <= Math.max(Math.abs(min), Math.abs(max)) * 1e-9) return [min];
   const roh = (max - min) / Math.max(1, anzahl);
   const zehner = Math.pow(10, Math.floor(Math.log10(roh)));
   const rest = roh / zehner;
   const schritt = (rest <= 1 ? 1 : rest <= 2 ? 2 : rest <= 2.5 ? 2.5 : rest <= 5 ? 5 : 10) * zehner;
   const start = Math.ceil(min / schritt) * schritt;
   const ticks: number[] = [];
-  for (let v = start; v <= max + schritt * 1e-9; v += schritt) ticks.push(Math.round(v / schritt) * schritt);
+  // Der Riegel ist das Netz unter der Regel oben: kommt eine Kombination doch
+  // einmal nicht voran, bricht die Achse mit zu wenigen Strichen ab, statt die
+  // Seite mitzureissen. `anzahl` + 1 ist das Soll, 64 also weit darueber.
+  for (let v = start; v <= max + schritt * 1e-9 && ticks.length < 64; v += schritt) ticks.push(Math.round(v / schritt) * schritt);
   return ticks.map((t) => Math.round(t * 1e6) / 1e6);
 }
 
