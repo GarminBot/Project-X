@@ -1,6 +1,6 @@
 # Auftrag: Trainingspartner („zusammen trainieren")
 
-**Stand: 20.09.2026 — alle Entscheidungen getroffen, noch nichts gebaut.**
+**Stand: 21.09.2026 — entschieden, noch nichts gebaut. In einem Zug zu bauen, ohne Phasen.**
 Idee des Betreibers: sich in der App gegenseitig als Freund hinzufügen (Link per
 WhatsApp), beide geben an, wann sie zusammen trainieren könnten, und die App zeigt,
 an welchen Tagen das passt — ohne dass einer von beiden seinen Plan verbiegen muss.
@@ -20,8 +20,7 @@ das nicht besser plant, sondern dafür sorgt, dass Geplantes stattfindet.
 Kollegen, während der Plan Intervalle behauptet. `comparePlanToActual` ordnet über
 Datum und Sportart-Familie zu — der gemeinsame lockere Lauf zählt damit als „gemacht",
 obwohl der Reiz ein völlig anderer war. Diese Ungenauigkeit wandert in die Trefferquote,
-in die Belastungsrechnung und in das, was der Coach über den Athleten glaubt. Ein
-Fixtermin „Mittwoch, gemeinsam, locker" räumt das auf.
+in die Belastungsrechnung und in das, was der Coach über den Athleten glaubt.
 
 ---
 
@@ -64,13 +63,12 @@ keine, sondern die Vorgabe für einen von beiden.
 | Baustein | Zustand | Datei |
 |---|---|---|
 | Einladungslink per WhatsApp, einmalig einlösbar | **existiert** (`?einladung=CODE`) | `lib/invites.ts`, `db/schema.ts` `inviteCodes` |
-| Fixtermin, der in *jeder* Woche gilt (R-35) | **existiert** (Rolle `fix`) | `lib/skeleton.ts`, `mergeSkelett` |
-| Fixtermin wird beim Planen respektiert | **existiert** | `lib/planNormalize.ts` `fehlenderFixTermin` |
-| Belegte Zeit als Wochentags-Regel | **existiert** | `lib/tagesbloecke.ts`, `manage_day_blocks` |
+| Overlay pro Tag, ohne Kopie (Weg A) | **existiert** (Wettkämpfe, `amTag`-Map) | `lib/plan.ts` `ladePlanSicht` |
+| Fixtermin wird beim Planen erzwungen | **existiert** | `lib/planNormalize.ts` `fehlenderFixTermin` |
+| Belegte Zeit als Wochentags-Regel + Ausnahme | **existiert** | `lib/tagesbloecke.ts`, `manage_day_blocks` |
 | Reine, DB-freie Auflösung als Muster | **existiert** | `lib/tagesbloecke.ts` (kein Import, kein Netz) |
-| Zwei Konten in einer Tabelle | **existiert genau einmal** (ohne Gesundheitsdaten) | `empfehlungen` (`werberId`/`geworbenerId`) |
-| Freundschaft / Partner | **fehlt** | — |
-| Verfügbarkeits-Angabe | **fehlt** | — |
+| Zwei Konten in einer Tabelle | **existiert genau einmal** (ohne Gesundheitsdaten) | `empfehlungen` |
+| Freundschaft, Verfügbarkeit, Verabredung | **fehlt** | — |
 | Vergleich zweier Pläne | **fehlt** | — |
 
 ### Was die Architektur heute sagt (gemessen, nur gelesen)
@@ -80,9 +78,8 @@ keine, sondern die Vorgabe für einen von beiden.
 - **Jeder** Auslöser der Neuplanung ruft `deferPlanRegeneration(user.sub, …)` — den
   eingeloggten Nutzer. **Es gibt keinen Pfad, der für ein fremdes Konto plant.**
 
-Cross-User ist also nicht „nicht gebaut", sondern strukturell ausgeschlossen. Jede
-Öffnung ist eine bewusste Entscheidung. **Der Entwurf unten öffnet genau eine Stelle:
-Termine — und keine Gesundheitsdaten.**
+Cross-User ist also nicht „nicht gebaut", sondern strukturell ausgeschlossen. **Der
+Entwurf unten öffnet genau eine Stelle: Termine — und keine Gesundheitsdaten.**
 
 ---
 
@@ -91,13 +88,13 @@ Termine — und keine Gesundheitsdaten.**
 | | Frage | Entscheidung |
 |---|---|---|
 | **E1** | Was sieht der andere vom Plan? | **Nur das Ergebnis.** Der Vergleich läuft serverseitig; angezeigt wird „Mi passt gut", „Do nur mit Umplanung". Keiner sieht Plan oder Einheit des anderen. |
-| **E2** | Was passiert nach dem Abmachen? | **Fixtermin bei beiden.** Jeder Coach plant seine eigene Einheit hinein. **Kein Eingriff ins fremde Konto, keine ausgelöste Neuplanung dort.** |
+| **E2** | Wo lebt die Verabredung? | **Als Overlay aufgelöst, nicht kopiert** (Weg A, wie Wettkämpfe) — siehe 3.1. Jeder Coach plant seine eigene Einheit hinein. **Kein Eingriff ins fremde Konto, keine ausgelöste Neuplanung dort.** |
 | **E3** | Rhythmus | **Beides** — wiederkehrend („jeden Mittwoch") und einzelne Termine. |
 | **E4** | Verfügbarkeit | **Bewusst angeben** auf `/freunde`, unabhängig von Kalender und Tagesblöcken. |
-| **E5** | Konflikt mit dem eigenen Plan | **Vorne verhindern, nicht hinten absagen** — siehe 3.1. |
+| **E5** | Konflikt mit dem eigenen Plan | **Vorne verhindern, nicht hinten absagen** — siehe 3.2. |
 | **E6** | Freund weg / Konto gelöscht | **„Nicht mehr verfügbar" auf dem Profil** unter `/freunde`, keine Chat-Nachricht. |
 | **E7** | Benachrichtigung bei Annahme | Kurze Coach-Nachricht; die Verfügbarkeit gibt man auf dem Profil des Freundes an. |
-| **E8** | Grenzen / Rate-Limit | **Kein Rate-Limit** — Begründung und der eine Rest in 3.2. |
+| **E8** | Grenzen / Rate-Limit | **Kein Rate-Limit** — Begründung und der eine Rest in 3.4. |
 | **E9** | Coach-Werkzeug | **Lesen ja, schreiben nein.** Eine Verabredung ist eine soziale Handlung. |
 | **E10** | Freund ohne Abo | Termin funktioniert; der Vergleich meldet ehrlich „kein Plan vorhanden". |
 
@@ -108,10 +105,24 @@ an Tagen, die **beide** angeboten haben. Was jemand nicht anbietet, wird über i
 nicht ausgewertet — und aus dem Ergebnis lässt sich nichts über die übrigen Tage
 ableiten.
 
-### 3.1 E5 im Detail — der Konflikt wird vorne gelöst
+### 3.1 E2 im Detail — aufgelöst statt kopiert
 
-Die ursprüngliche Empfehlung war ein Absage-Knopf. **Die Entscheidung des Betreibers ist
-besser, weil sie das Problem verschiebt, statt es zu verwalten:**
+Der naheliegende Weg wäre, die Verabredung als `fix`-Eintrag ins Wochenskelett **beider**
+Athleten zu schreiben. **Das wäre eine Kopie in zwei Konten**, und bei einer Absage oder
+Zeitänderung laufen sie auseinander — genau die zweite Wahrheit, die Punkt 4 des
+Datenbank-Prinzips ausschliesst.
+
+Stattdessen dasselbe Muster wie bei Wettkämpfen: die Verabredung bleibt in ihrer Tabelle
+und wird **pro Tag aufgelöst**.
+
+- `ladePlanSicht` legt sie wie `races` als Overlay über den Plan (`amTag`-Map).
+- `fehlenderFixTermin` (`lib/planNormalize.ts`, bereits exportiert und von Neuplanung
+  **und** `planEditTool` genutzt) bekommt die Verabredungen als zusätzliche Quelle und
+  behandelt sie wie einen fixen Termin. **Nicht daneben eine zweite Prüfung bauen** —
+  der Kommentar dort sagt ausdrücklich, dass eine Kopie „genau die Drift" wäre.
+- Ins Skelett wird **nichts** geschrieben.
+
+### 3.2 E5 im Detail — der Konflikt wird vorne gelöst
 
 **Fall A — absehbar.** Passt ein Tag nicht, kommt der Termin **gar nicht erst zustande**.
 Der Vergleich zeigt ihn nicht als Möglichkeit an. Kein Konflikt, keine Absage, kein Leck.
@@ -126,41 +137,21 @@ Der Vergleich zeigt ihn nicht als Möglichkeit an. Kein Konflikt, keine Absage, 
 **Der Athlet entscheidet, die App schickt von sich aus nichts.** Damit verlässt keine
 Gesundheitsinformation das Konto: was der andere erfährt, hat der Athlet selbst gewählt.
 
-> **Wichtig für die Phasenlogik:** Fall B braucht **nur das eigene Konto** — „meine
-> Verabredung gegen meinen Plan". Das ist ein Eigen-Check und kommt früh (Phase 2).
-> Nur Fall A braucht den Partner-Vergleich (Phase 3).
+> Fall B braucht **nur das eigene Konto** — „meine Verabredung gegen meinen Plan".
+> Nur Fall A braucht den Partner-Vergleich.
 
 **Option 2 ist trainingswissenschaftlich der beste Ausgang** und sozial auch: der Termin
-hält, die Belastung stimmt. Genau dafür ist die Regel aus Abschnitt 1 gebaut — gleiche
-Struktur, eigene Intensität lässt sich nach unten anpassen, ohne dass der andere seinen
-Reiz verliert.
+hält, die Belastung stimmt. Genau dafür ist die Regel aus Abschnitt 1 gebaut.
 
 **Wie der andere es erfährt:** über den Status der Verabredung auf `/freunde`
 (*gehalten / kleiner vorgeschlagen / abgesagt*) plus eine kurze Coach-Nachricht, weil
 eine Absage zeitkritisch ist. **Ohne Grund, ohne Freitext** — für das „warum" gibt es
 WhatsApp, wo die beiden ohnehin schreiben. Das erspart der App einen Nachrichtenkanal
-zwischen Nutzern (siehe Abschnitt 9).
+zwischen Nutzern (siehe Abschnitt 8).
 
 **Wann ist „rechtzeitig"?** Sobald der Konflikt erkennbar ist — der Plan steht 14 Tage
 im Voraus, das Gate-Urteil am Morgen. Praktisch: beim Erstellen des Plans, spätestens in
 der Morgennachricht des Tages.
-
-### 3.2 E8 — die Korrektur an meiner eigenen Begründung
-
-Mein Einwand lautete, eine offene Einladungsfunktion sei ein Weg, fremde Adressen
-anzuschreiben. **Das trifft hier nicht zu:** die App verschickt nichts. Der Athlet
-kopiert einen Link und verschickt ihn selbst über WhatsApp. Es gibt keinen Versandkanal,
-der sich missbrauchen liesse. Der Einwand galt einem Mechanismus, den dieser Entwurf
-nicht hat.
-
-**Was bleibt, und es ist kein Sicherheits-, sondern ein Rechenargument:** der Vergleich
-läuft über *Freunde × angebotene Tage*. Eine grosszügige Obergrenze für aktive
-Freundschaften (Grössenordnung 20) hält den Seitenaufbau berechenbar. Sie ist keine
-Missbrauchsschranke.
-
-**Der eine realistische Fall** — jemand postet seinen Link öffentlich, ein Fremder löst
-ihn ein — ist bereits abgedeckt: `invite_codes` ist **einmal** einlösbar (existiert), und
-ein Freund lässt sich jederzeit entfernen (E6).
 
 ### 3.3 E6 im Detail
 
@@ -168,35 +159,73 @@ ein Freund lässt sich jederzeit entfernen (E6).
 die Freundschaft entfernt, oder er hat sein Konto gelöscht. **Sie zu unterscheiden wäre
 selbst eine Information** — für die eigene Planung bedeuten beide dasselbe.
 
-Der Eintrag bleibt sichtbar, bis man ihn selbst wegklickt (sonst verschwindet jemand
-kommentarlos und man rätselt). **Bereits entstandene Fixtermine bleiben stehen** — sie
-gehören dem jeweiligen Athleten und sind ab dann normale Termine.
+Der Eintrag bleibt sichtbar, bis man ihn selbst wegklickt. **Bereits vergangene
+Verabredungen bleiben in der Historie**, künftige verfallen.
+
+### 3.4 E8 — die Korrektur an einer früheren Begründung
+
+Der ursprüngliche Einwand lautete, eine offene Einladungsfunktion sei ein Weg, fremde
+Adressen anzuschreiben. **Das trifft hier nicht zu:** die App verschickt nichts. Der
+Athlet kopiert einen Link und verschickt ihn selbst. Es gibt keinen Versandkanal, der
+sich missbrauchen liesse.
+
+**Was bleibt, ist kein Sicherheits-, sondern ein Rechenargument:** der Vergleich läuft
+über *Freunde × angebotene Tage*. Eine grosszügige Obergrenze für aktive Freundschaften
+(Grössenordnung 20) hält den Seitenaufbau berechenbar.
+
+**Der eine realistische Fall** — jemand postet seinen Link öffentlich — ist abgedeckt:
+`invite_codes` ist **einmal** einlösbar (existiert), und ein Freund lässt sich jederzeit
+entfernen (E6).
 
 ---
 
-## 4. Datenmodell (Skizze)
+## 4. Datenmodell
 
-Zwei neue Tabellen, keine Gesundheitsdaten:
+Drei neue Tabellen, keine Gesundheitsdaten.
 
 **`trainingspartner`** — die Freundschaft.
-`aId`, `bId` (beide `references users.id`, `ON DELETE CASCADE`), `seit`,
-`eingeladenVon`, `beendetAm`. Unique über das sortierte Paar, damit eine Freundschaft
-nicht doppelt entsteht. `beendetAm` trägt E6: die Zeile überlebt das Entfernen auf der
-Gegenseite, bis der andere sie selbst wegklickt. Die Einladung läuft über `invite_codes`
-mit einer neuen `art` (`"partner"`) — der Mechanismus ist erprobt und einmalig einlösbar.
+`id`, `aId`, `bId` (beide `references users.id`, `ON DELETE CASCADE`), `seit`,
+`eingeladenVon`, `beendetAm`. Unique über das sortierte Paar. `beendetAm` trägt E6:
+die Zeile überlebt das Entfernen auf der Gegenseite, bis der andere sie wegklickt.
+Die Einladung läuft über `invite_codes` mit einer neuen `art` (`"partner"`).
 
 **`partner_verfuegbarkeit`** — wann jemand kann.
-`userId`, `weekdays` (ISO 1–7, wie `tagesbloecke`), optional `startTime`/`endTime`,
-optional `partnerId` (null = gilt für alle Freunde). Bewusst **dieselbe
-Wochentags-Darstellung** wie `tagesbloecke`, damit es nicht zwei Zählweisen gibt — die
-JavaScript-Zählung (0 = So) ist dort ausdrücklich als Fehlerquelle vermerkt.
+`userId`, `weekdays` (ISO 1–7), optional `startTime`/`endTime`, optional `partnerId`
+(null = gilt für alle Freunde).
 
-**Die Verabredung selbst braucht keine eigene Tabelle.** Sie ist bei jedem der beiden
-ein `fix`-Eintrag im Wochenskelett (wiederkehrend) bzw. eine gepinnte Planzeile
-(einmalig) — beides existiert und wird von Planung, Sanity-Check und Anzeige bereits
-respektiert. Ein zweiter Speicher wäre genau die zweite Wahrheit, die das Projekt
-vermeidet. *(Offen für Phase 3: der Status aus 3.1 braucht ein Feld — zu klären, ob er
-an die Planzeile gehört oder an die Freundschaft.)*
+**`partner_verabredungen`** — die Verabredung, gemeinsam für beide.
+Nach dem Muster von `tagesbloecke`, **drei Zeilenarten**:
+
+| Art | Felder | bedeutet |
+|---|---|---|
+| Regel | `weekdays`, kein `datum` | „jeden Mittwoch" |
+| einmalig | `datum`, keine Regel | „diesen Samstag" |
+| Ausnahme | `datum` **und** `regelId` | dieser eine Tag: abgesagt / kleiner / andere Zeit |
+
+Dazu `partnerschaftId`, `startTime`, `dauerMin`, `typ` (locker/hart/lang/kraft),
+`status` (nur auf Ausnahme-Zeilen). **Keine `userId`** — die Verabredung gehört beiden.
+
+> **Wochentage überall als ISO 1–7 wie `tagesbloecke`, NIE als JavaScript-Zählung
+> (0 = So).** Das ist dort ausdrücklich als Fehlerquelle vermerkt: die Verwechslung
+> verschiebt eine Regel um einen Tag.
+
+### Die zwei Wächter, die hier anschlagen werden
+
+`tests/kontoExport.test.mjs` und `tests/kaskade.test.mjs` verlangen für jede Tabelle mit
+Bezug zu `users` einen Eintrag oder eine **begründete Ausnahme am Feld selbst**. Beim
+Empfehlungsprogramm ist das am 09.09. schiefgegangen, weil die Tabelle `werberId`/
+`geworbenerId` statt `user_id` trägt und durch das Raster fiel.
+
+**Hier ist es zweimal heikler:**
+
+- `trainingspartner` hat `aId`/`bId` → wird nur vom `pg_constraint`-Zweig gefunden.
+- `partner_verabredungen` hat **gar keinen direkten users-Verweis** (nur
+  `partnerschaftId`) → **fällt durch beide Raster** und muss von Hand berücksichtigt
+  werden.
+
+**Export rollenbasiert, nicht roh:** in jeder Zeile steht eine zweite Person. Als
+Werber-Analogie (siehe `lib/kontoExport.ts`): eigene Angaben vollständig, die andere
+Person als laufende Nummer.
 
 ---
 
@@ -217,7 +246,7 @@ kein Import aus der Datenbank, kein Netz, keine Zeitzone — damit ohne DB testb
 
 Dazu die **Verschiebbarkeit**, die entscheidet, ob „umplanen" realistisch ist:
 
-- `fix` (Vereinstraining) → gar nicht verschiebbar
+- fester Termin (Vereinstraining) → gar nicht verschiebbar
 - Schlüsseltag laut Skelett → schwer
 - lockerer Tag ohne Skelett-Rolle → leicht
 - Ruhetag → **geschützt**, nie als Verhandlungsmasse anbieten
@@ -228,34 +257,37 @@ Kategorie wird aus Typ **und** Dauer abgeleitet.
 
 ---
 
-## 6. Phasen
+## 6. Umfang
 
-**Phase 1 — Freundschaft und Termin.**
-`/freunde` mit Liste, Einladungslink, Annahme, Profil je Freund (E7), Verfügbarkeit
-angeben, Termin abmachen → Fixtermin bei beiden. Dazu E6.
-*Ehrlich dabei:* in Phase 1 macht man Termine „blind" ab — die App warnt noch nicht.
+Alles zusammen, kein Etappenplan:
 
-**Phase 2 — der Coach weiss Bescheid, und der Eigen-Check.**
-Zwei Dinge, beide **nur im eigenen Konto**:
-
-1. Eine Zeile im Athletenkontext: „Mittwoch 18:30 ist eine gemeinsame Einheit mit einem
-   Partner." Klein im Aufwand, gross in der Wirkung — der Coach gibt dann „6×3 Min hart
-   nach eigenem Gefühl" statt „6×1000 in 4:00". **Das ist der fachliche Kern aus
-   Abschnitt 1.**
-2. **E5 Fall B:** Verabredung gegen eigenen Plan und Gate-Urteil prüfen, und bei Konflikt
-   den eigenen Athleten fragen (halten / kleiner / absagen).
-
-**Phase 3 — der Partner-Vergleich.**
-Die Matrix aus Abschnitt 5, Schnittmenge auf `/freunde`, **E5 Fall A** (Termine, die
-nicht passen, werden gar nicht erst angeboten), Status der Verabredung.
+1. **`/freunde`** — Liste, Einladungslink erzeugen, Annahme mit Einwilligungstext,
+   Profil je Freund, Freund entfernen (E6).
+2. **`invite_codes`** um die `art` `"partner"` erweitert.
+3. **Drei Tabellen** (Abschnitt 4), Migration `0104`, mit RLS nach dem Muster `0075`.
+4. **Verfügbarkeit angeben** — Wochentage, optional Zeitfenster.
+5. **Der Vergleich** (`lib/partnerMatch.ts`, Abschnitt 5) und die Anzeige der
+   Schnittmenge auf `/freunde`. Termine, die nicht passen, werden gar nicht erst
+   angeboten (E5 Fall A).
+6. **Verabredung anlegen** — wiederkehrend oder einzeln, aufgelöst als Overlay (3.1),
+   inklusive Erweiterung von `fehlenderFixTermin`.
+7. **Coach-Kontext:** eine Zeile im Athletenkontext („Mittwoch 18:30 ist eine gemeinsame
+   Einheit mit einem Partner"). Klein im Aufwand, gross in der Wirkung — der Coach gibt
+   dann „6×3 Min hart nach eigenem Gefühl" statt „6×1000 in 4:00". **Das ist der
+   fachliche Kern aus Abschnitt 1.** Dazu E9: lesen ja, schreiben nein.
+8. **Eigen-Check (E5 Fall B):** Verabredung gegen eigenen Plan und Gate-Urteil, bei
+   Konflikt den eigenen Athleten fragen (halten / kleiner / absagen).
+9. **Status der Verabredung** als Ausnahme-Zeile, sichtbar auf `/freunde`, plus kurze
+   Coach-Nachricht bei einer Absage.
+10. **Datenschutzerklärung** (`web/content/datenschutz.md`) um einen Absatz erweitern.
 
 ---
 
 ## 7. Datenschutz
 
-Ausgetauscht werden **Termindaten** (Datum, Uhrzeit, Dauer, Typ, Status der Verabredung)
-— keine Messwerte, keine Pläne, keine Zonen, keine Gesundheitszustände. Der Vergleich
-läuft serverseitig in derselben Datenbank, angezeigt wird nur das Ergebnis.
+Ausgetauscht werden **Termindaten** (Datum, Uhrzeit, Dauer, Typ, Status) — keine
+Messwerte, keine Pläne, keine Zonen, keine Gesundheitszustände. Der Vergleich läuft
+serverseitig in derselben Datenbank, angezeigt wird nur das Ergebnis.
 
 Trotzdem nötig:
 
@@ -263,7 +295,7 @@ Trotzdem nötig:
   beide anbietet, prüft die App, ob eure Trainings zusammenpassen. Der andere sieht
   deinen Plan nicht — nur, ob der Tag passt."*
 - **Widerruf = Freund entfernen**, sofort wirksam (E6).
-- **Erweiterung der Datenschutzerklärung** (`web/content/datenschutz.md`).
+- **Erweiterung der Datenschutzerklärung.**
 
 **Das benannte Restrisiko:** aus „Donnerstag passt nicht" liesse sich über viele Wochen
 etwas über die Wochenstruktur des anderen erahnen. Begrenzt durch E4 — verglichen wird
@@ -283,17 +315,15 @@ gehen über den Athleten, nicht über das System.
 - **Freitext zwischen Nutzern.** Die Statusänderung ist eine Auswahl aus drei Zuständen,
   kein Nachrichtenfeld. Der Link kam über WhatsApp, das Gespräch läuft dort weiter — die
   App braucht keinen Chat und damit auch keine Moderation.
-- **Gruppen / mehr als zwei Personen.** Erst wenn es Paare gibt.
+- **Kopie im Wochenskelett** (3.1).
+- **Gruppen / mehr als zwei Personen.**
 - **Gegenseitige Plan-Ansicht.** Voller rechtlicher Preis, wenig Mehrwert über E1 hinaus.
 
 ---
 
 ## 9. Realitätsprüfung
 
-In Produktion sind vier Athleten; real existiert heute vermutlich **ein** Paar. Dem
-gegenüber stehen zwei Tabellen, ein Einladungs-Flow, Verfügbarkeit, Matrix,
-Einwilligung, Löschkaskade, Datenschutztext und Tests.
-
-**Phase 1 + 2 sind klein genug, dass sich der Bau lohnt** — sie greifen fast nur in
-vorhandene Mechanik (Einladungscodes, Skelett-Fixtermin, Athletenkontext) und liefern
-sofort einen ehrlicheren Plan. Phase 3 ist der Teil, der auf mehr Paare warten kann.
+In Produktion sind vier Athleten; real existiert heute vermutlich **ein** Paar. Das
+Feature greift grösstenteils in vorhandene Mechanik (Einladungscodes, Overlay-Auflösung,
+`fehlenderFixTermin`, Athletenkontext) — der neue Teil sind drei Tabellen, eine Seite und
+die Vergleichsfunktion.
