@@ -493,6 +493,11 @@ export async function syncCorosAction() {
   await syncEinzeln("coros", async (u) => (await import("./coros")).syncCorosForUser(u), true);
 }
 
+export async function syncGoogleHealthAction() {
+  // Eigene Spur (Trainings, Schlaf, Tageswerte, Gewicht, Schritte) — wie COROS.
+  await syncEinzeln("google_health", async (u) => (await import("./googleHealth")).syncGoogleHealthForUser(u), true);
+}
+
 export async function syncGarminAction() {
   await syncEinzeln("garmin", syncGarminForUser);
 }

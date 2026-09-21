@@ -19,6 +19,7 @@ import {
   syncPolarAction,
   syncSuuntoAction,
   syncCorosAction,
+  syncGoogleHealthAction,
   syncStravaAction,
   syncZwiftAction,
   syncWhoopAction,
@@ -201,6 +202,17 @@ const PROVIDERS: Provider[] = [
     authorizeHref: "/api/connections/coros/authorize",
     setupNote:
       "COROS verlangt einen Partner-Antrag (Formular mit Firmenname, Logo, Callback-Domain, Push- und Status-Adresse — siehe DEPLOYMENT.md 10g). Nach der Freigabe COROS_CLIENT_ID/SECRET in .env.local; die redirect_url bei COROS ist <APP_URL>/api/connections/coros/callback. Den Push schaltet COROS mit eigenen client/secret-Werten frei → COROS_PUSH_CLIENT/SECRET. Bis zur Freigabe läuft alles gegen opentest.coros.com (COROS_TEST_UMGEBUNG=1).",
+  },
+  {
+    id: "google_health",
+    name: "Google Health",
+    description:
+      "Fitbit und Pixel Watch — und über die Google-Health-App alles, was ein Android-Telefon sammelt (Zepp/Amazfit, Samsung, Xiaomi): Trainings, Schlaf mit Phasen, Ruhepuls, HRV, SpO2, Gewicht, Schritte",
+    kind: "oauth",
+    envReady: Boolean(process.env.GOOGLE_HEALTH_CLIENT_ID && process.env.GOOGLE_HEALTH_CLIENT_SECRET),
+    authorizeHref: "/api/connections/google-health/authorize",
+    setupNote:
+      "Eigenes Projekt auf console.cloud.google.com, „Google Health API“ aktivieren, OAuth-Client (Webanwendung) mit Redirect-URI <APP_URL>/api/connections/google-health/callback → GOOGLE_HEALTH_CLIENT_ID/SECRET in .env.local (DEPLOYMENT.md 10h). Veröffentlichungsstatus auf „In Produktion“ — im Testmodus laufen die Zugänge nach 7 Tagen ab. Ohne Google-Verifizierung (CASA) gilt ein Deckel von 100 Nutzern und ein Warnbildschirm beim Verbinden.",
   },
   {
     id: "intervals",
@@ -515,6 +527,7 @@ export default async function VerbindungenPage({
     polar: syncPolarAction,
     suunto: syncSuuntoAction,
     coros: syncCorosAction,
+    google_health: syncGoogleHealthAction,
     zwift: syncZwiftAction,
     mywhoosh: syncMyWhooshAction,
     garmin: syncGarminAction,
@@ -649,6 +662,13 @@ export default async function VerbindungenPage({
                 drei Einheiten je Abruf). Ruhepuls und HRV sind COROS&apos; eigene Nachtwerte; Body Battery gibt es nicht.
               </p>
             )}
+            {p.id === "google_health" && (
+              <p className="max-w-[80ch] text-[12px] leading-snug text-faint">
+                Fitbit und Pixel Watch kommen direkt. Andere Geräte (Zepp/Amazfit, Samsung, Xiaomi) nur, wenn auf dem
+                Android-Telefon die Google-Health-App läuft und dort Health Connect freigegeben ist — und nur mit den
+                Werten, die das Gerät weitergibt. Jeder Tag trägt sein Gerät als Herkunft. Body Battery gibt es nicht.
+              </p>
+            )}
 
             {istApple && <AppleHealthConnect zustand="verbunden" syncApp={appStand} alterEingang={alterEingang(meta)} />}
 
@@ -711,6 +731,12 @@ export default async function VerbindungenPage({
         <span className="block text-[13px] leading-snug text-muted">{p.description}</span>
         {p.id === "polar" && (
           <span className="mt-0.5 block text-[12px] text-faint">Im Polar-Konto vorher alle Zustimmungen erteilen.</span>
+        )}
+        {p.id === "google_health" && (
+          <span className="mt-0.5 block text-[12px] text-faint">
+            Beim Verbinden alle Haken setzen. Für Zepp, Samsung oder Xiaomi vorher die Google-Health-App auf dem Telefon
+            mit Health Connect verbinden.
+          </span>
         )}
       </span>
     );

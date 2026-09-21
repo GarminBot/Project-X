@@ -54,6 +54,7 @@ import { frischesToken } from "./anbieterZugang";
 import { DEFAULT_SOURCE_PRIORITY, mitManuell, sortiereNachQuelle } from "./sourcePriority";
 import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, StravaLimitError } from "./strava";
+import { syncGoogleHealthForUser } from "./googleHealth";
 import { merkePuls } from "./heartbeat";
 import { fehlerText } from "./fehlerText";
 import {
@@ -535,6 +536,10 @@ export async function syncSuuntoForUser(userId: string): Promise<number> {
   return gespeichert;
 }
 
+// Google Health wird hier durchgereicht, damit Knoepfe, Webhook und der
+// Zugangs-Test (tests/syncZugang.test.mjs) einen Ort haben — wie bei Polar.
+export { syncGoogleHealthForUser };
+
 // Ein Syncer meldet zurueck, WIEVIEL er gespeichert hat — nicht nur, dass er
 // nicht geworfen hat. Daran haengt meta.letzteLieferung und damit die einzige
 // Anzeige, die einen stillen Ausfall von einem ruhigen Tag unterscheidet.
@@ -552,6 +557,10 @@ const SYNCERS: Partial<Record<ConnectionProvider, (userId: string) => Promise<nu
   // COROS: dynamisch wie Wahoo. Holt Trainings, FIT-Detail und Tagesdaten in
   // einem Lauf und schreibt seine Spur je Teilabruf selbst (EIGENE_SYNC_SPUR).
   coros: async (u) => (await import("./coros")).syncCorosForUser(u),
+  // Google Health: Trainings, Schlaf, Tageswerte, Gewicht und Schritte in
+  // einem Lauf, Spur je Teilabruf (EIGENE_SYNC_SPUR). Statisch importiert wie
+  // Polar/Suunto — das Modul selbst laedt die Datenbank erst beim Aufruf.
+  google_health: syncGoogleHealthForUser,
   // Indoor-Plattformen. Beide sind ZUSATZ_QUELLEN: sie liefern nur
   // Rollentrainer-Fahrten und werden nie Primaerquelle (lib/sourcePriority.ts).
   // Dynamisch importiert wie die Kalender — die Module ziehen ihren
@@ -577,6 +586,7 @@ const EIGENE_SYNC_SPUR = new Set<ConnectionProvider>([
   "polar",
   "suunto",
   "coros",
+  "google_health",
   // Kalender schreiben ihre Spur je Kalender selbst — eine pauschale Zeile
   // "Abruf: erfolgreich" waere falsch, wenn wegen der Drossel gar nichts lief.
   "google_calendar",

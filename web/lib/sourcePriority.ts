@@ -149,6 +149,12 @@ export const DEFAULT_SOURCE_PRIORITY: string[] = [
   "Zwift",
   "MyWhoosh",
   "Apple Health",
+  // Google Health ist wie Apple Health ein Sammler: Fitbit und Pixel Watch
+  // schreiben direkt hinein, alles andere (Zepp, Samsung, Xiaomi) kommt ueber
+  // Health Connect weitergereicht. Deshalb neben Apple Health und unter den
+  // Uhren, die selbst messen. Der Name muss exakt GOOGLE_HEALTH_SOURCE in
+  // lib/googleHealth.ts entsprechen.
+  "Google Health",
   "Strava",
 ];
 

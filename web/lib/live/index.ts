@@ -27,6 +27,7 @@ import { WHOOP_LIVE } from "./whoop";
 import { OURA_LIVE } from "./oura";
 import { POLAR_LIVE } from "./polar";
 import { SUUNTO_LIVE } from "./suunto";
+import { GOOGLE_HEALTH_LIVE } from "./googleHealth";
 import { KALENDER_LIVE } from "./kalender";
 
 const ALLE: LiveWerkzeug[] = [
@@ -35,6 +36,7 @@ const ALLE: LiveWerkzeug[] = [
   ...OURA_LIVE,
   ...POLAR_LIVE,
   ...SUUNTO_LIVE,
+  ...GOOGLE_HEALTH_LIVE,
   ...KALENDER_LIVE,
 ];
 

@@ -75,6 +75,7 @@ const FAELLE = [
   ["oura", "syncOuraForUser", "ouraring.com"],
   ["polar", "syncPolarForUser", "polaraccesslink.com"],
   ["suunto", "syncSuuntoForUser", "suunto"],
+  ["google_health", "syncGoogleHealthForUser", "health.googleapis.com"],
 ];
 
 for (const [provider, funktion, host] of FAELLE) {

@@ -74,6 +74,12 @@ export const OEFFENTLICH_EXAKT = [
   "/api/webhooks/coros",
   "/api/webhooks/coros/daily",
   "/api/webhooks/coros/status",
+  // Google Health: Benachrichtigungen "bei Nutzer X gibt es neue Daten". Die
+  // Route prueft das beim Anlegen des Subscribers selbst gewaehlte Geheimnis
+  // im Authorization-Header in konstanter Zeit und weist ohne es mit 401 ab.
+  // Die Nutzlast ist nur der AUSLOESER (welche healthUserId) — die Daten holt
+  // der eigene Sync mit dem Athleten-Token, wie bei Strava, WHOOP und COROS.
+  "/api/webhooks/google-health",
   // Uptime-Monitoring: ein externer Dienst ruft die Adresse im Minutentakt
   // ohne Cookie. Sie liest keine Athletendaten — nur einen Datenbank-Ping und
   // das Alter des letzten Cron-Ticks (lib/health.ts nennt, was NICHT drinsteht).

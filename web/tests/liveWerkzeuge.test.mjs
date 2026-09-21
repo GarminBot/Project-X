@@ -67,7 +67,7 @@ const groesse = (arr) => arr.reduce((s, t) => s + JSON.stringify(t).length, 0);
  * tatsaechlich alles verbunden hat. Dass sie bei fehlender Verbindung
  * WEGFALLEN, ist Absicht und steht in tests/werkzeugAuswahl.test.mjs.
  */
-const ALLE_ANBIETER = new Set(["garmin", "strava", "whoop", "oura", "polar", "suunto", "caldav"]);
+const ALLE_ANBIETER = new Set(["garmin", "strava", "whoop", "oura", "polar", "suunto", "google_health", "caldav"]);
 const VARIANTEN = [coachTools(), coachTools(ALLE_ANBIETER)];
 
 test("Kein Live-Werkzeug faellt unterwegs heraus", async (t) => {
@@ -126,6 +126,7 @@ test("Jedes Live-Werkzeug ist mit Athletenworten auffindbar", async (t) => {
     get_polar_thresholds: ["aerobe schwelle", "vo2max"],
     get_polar_cardio_load: ["cardio load"],
     get_suunto_workouts: ["suunto"],
+    get_google_health_devices: ["fitbit", "pixel watch", "zepp", "health connect"],
     get_calendar_events: ["termine", "ferien", "kalender"],
   };
 

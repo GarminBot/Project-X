@@ -35,7 +35,7 @@ import {
 } from "./repo";
 
 /** Anbieter mit OAuth-Token. Kalender und Messenger laufen anders. */
-export type ZugangProvider = "strava" | "whoop" | "oura" | "polar" | "suunto" | "wahoo" | "zwift" | "coros";
+export type ZugangProvider = "strava" | "whoop" | "oura" | "polar" | "suunto" | "wahoo" | "zwift" | "coros" | "google_health";
 
 /** Der Athlet hat den Anbieter nicht (mehr) verbunden. */
 export class NichtVerbundenError extends Error {}
@@ -56,6 +56,7 @@ const NAME: Record<ZugangProvider, string> = {
   wahoo: "Wahoo",
   zwift: "Zwift",
   coros: "COROS",
+  google_health: "Google Health",
 };
 
 /** Zwischen zwei Pruefungen, waehrend ein anderer Lauf erneuert. */
@@ -140,6 +141,13 @@ const ERNEUERN: Partial<Record<ZugangProvider, (refreshToken: string, aktuellesT
     // ab und wird nicht rotiert.
     await refreshCorosToken(rt);
     return { gueltigBis: new Date(Date.now() + COROS_TOKEN_LEBENSDAUER_SEK * 1000) };
+  },
+  google_health: async (rt) => {
+    const { refreshGoogleHealthToken } = await import("./googleHealth");
+    const r = await refreshGoogleHealthToken(rt);
+    // Google rotiert das Refresh-Token NICHT — die Antwort traegt keines, das
+    // alte bleibt gueltig. Kaeme wider Erwarten eines mit, wird es genommen.
+    return { access: r.access_token, refresh: r.refresh_token, gueltigBis: new Date(Date.now() + r.expires_in * 1000) };
   },
   // POLAR HAT KEINE ERNEUERUNG. Die AccessLink-Tokens laufen laut
   // Spezifikation nicht ab, und ein refresh_token gibt es gar nicht. Ein

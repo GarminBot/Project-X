@@ -20,6 +20,10 @@ export async function verbindungsStatusFuer(userId: string): Promise<Verbindungs
     polar: { verbunden: verbunden.has("polar"), konfiguriert: gesetzt("POLAR_CLIENT_ID", "POLAR_CLIENT_SECRET") },
     suunto: { verbunden: verbunden.has("suunto"), konfiguriert: gesetzt("SUUNTO_CLIENT_ID", "SUUNTO_CLIENT_SECRET") },
     wahoo: { verbunden: verbunden.has("wahoo"), konfiguriert: gesetzt("WAHOO_CLIENT_ID", "WAHOO_CLIENT_SECRET") },
+    google_health: {
+      verbunden: verbunden.has("google_health"),
+      konfiguriert: gesetzt("GOOGLE_HEALTH_CLIENT_ID", "GOOGLE_HEALTH_CLIENT_SECRET"),
+    },
     google_calendar: {
       verbunden: verbunden.has("google_calendar"),
       konfiguriert: gesetzt("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"),
@@ -41,6 +45,6 @@ export async function verbindungsStatusFuer(userId: string): Promise<Verbindungs
 
 /** Anzahl der verbundenen Datenquellen (Geraete und Apps, ohne Messenger und Kalender). */
 export function verbundeneQuellen(status: VerbindungsStatus): string[] {
-  const quellen = ["garmin", "strava", "whoop", "oura", "polar", "suunto", "wahoo", "zwift", "mywhoosh", "apple_health"];
+  const quellen = ["garmin", "strava", "whoop", "oura", "polar", "suunto", "wahoo", "zwift", "mywhoosh", "apple_health", "google_health"];
   return quellen.filter((q) => status[q]?.verbunden);
 }

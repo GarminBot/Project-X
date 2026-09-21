@@ -36,6 +36,7 @@ const APP_WERKZEUGE = new Set([
   "get_polar_thresholds",
   "get_polar_cardio_load",
   "get_suunto_workouts",
+  "get_google_health_devices",
   "get_calendar_events",
   "manage_calendar",
   // Der HealthKit-Tresor wird nur von der iOS-Sync-App gefuellt.
@@ -68,6 +69,7 @@ test("nur Garmin: Garmin-Werkzeuge bleiben, die anderen Apps fallen weg", () => 
     "get_oura_readiness",
     "get_polar_recharge",
     "get_suunto_workouts",
+    "get_google_health_devices",
     "get_calendar_events",
     "manage_calendar",
   ]) {
@@ -124,7 +126,7 @@ test("jedes App-Werkzeug verschwindet auch wirklich ohne seine App", () => {
   // waere still weg.
   const ohneAlles = new Set(namen(coachTools(new Set())));
   for (const name of namen(COACH_TOOLS)) {
-    const istApp = /^get_(strava|whoop|oura|polar|suunto)_|^get_live_garmin_data$|^get_calendar_events$/.test(name);
+    const istApp = /^get_(strava|whoop|oura|polar|suunto|google_health)_|^get_live_garmin_data$|^get_calendar_events$/.test(name);
     if (!istApp) continue;
     assert.equal(ohneAlles.has(name), false, `${name} haengt an einer App, geht aber ohne Verbindung mit`);
   }
@@ -174,7 +176,7 @@ test("ohne den Parameter entfaellt der Block ganz", () => {
 });
 
 test("alles verbunden: keine Nicht-verbunden-Zeile", () => {
-  const alle = new Set(["garmin", "strava", "whoop", "oura", "polar", "suunto", "wahoo", "coros", "apple_health", "caldav"]);
+  const alle = new Set(["garmin", "strava", "whoop", "oura", "polar", "suunto", "wahoo", "coros", "apple_health", "google_health", "caldav"]);
   const t = kontext(alle);
   assert.match(t, /## Verbundene Apps/);
   assert.equal(/Nicht verbunden/.test(t), false, "es wird etwas als fehlend gemeldet, obwohl alles da ist");

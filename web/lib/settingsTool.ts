@@ -38,6 +38,7 @@ const TRENNBARE_PROVIDER = [
   "zwift",
   "mywhoosh",
   "apple_health",
+  "google_health",
   "telegram",
   "whatsapp",
 ] as const;

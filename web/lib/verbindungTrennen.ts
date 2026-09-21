@@ -44,6 +44,7 @@ export const SOURCE_BY_PROVIDER: Partial<Record<ConnectionProvider, string>> = {
   zwift: "Zwift",
   mywhoosh: "MyWhoosh",
   apple_health: "Apple Health",
+  google_health: "Google Health",
 };
 
 /**
@@ -124,6 +125,25 @@ export async function trenneVerbindung(
       }
     } catch (err) {
       console.warn("Polar-Abmeldung beim Trennen fehlgeschlagen:", err);
+    }
+  }
+
+  // Google Health: die Freigabe bei Google zurueckziehen. Ohne diesen Schritt
+  // stuende sniixx im Google-Konto des Athleten weiter unter "Apps mit
+  // Zugriff", obwohl wir kein Token mehr haben — eine Behauptung, die nicht
+  // mehr stimmt. Best-effort wie bei Polar: der Widerruf darf das Trennen
+  // nicht verhindern.
+  if (provider === "google_health") {
+    try {
+      const conn = await getConnection(userId, "google_health");
+      if (conn?.refreshTokenEnc || conn?.accessTokenEnc) {
+        const { decrypt } = await import("./vault");
+        const { revokeGoogleHealthToken } = await import("./googleHealth");
+        // Das Refresh-Token widerrufen entwertet auch alle Zugriffs-Tokens.
+        await revokeGoogleHealthToken(decrypt((conn.refreshTokenEnc ?? conn.accessTokenEnc)!));
+      }
+    } catch (err) {
+      console.warn("Google-Health-Widerruf beim Trennen fehlgeschlagen:", err);
     }
   }
 

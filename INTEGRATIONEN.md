@@ -214,7 +214,8 @@ und Garmin hat MyWhoosh eine Partnerschaft ausdrücklich verweigert.
 | TrainerRoad | **ja, ICS-Feed** | offizieller ICS | ohne Risiko |
 | MyWhoosh | **gebaut** (31.08.2026) | Strava; kein Refresh, Ablauf = neu verbinden | mittel |
 | Clue | über Apple Health | 3. Automatisierung + Migration | Art. 9 |
-| Zepp | nein | Apple Health / Strava | ohne Risiko |
+| Zepp | **über Google Health** (21.09.2026, Android) / Apple Health (iPhone) | Google-Health-App mit Health Connect; der Strava-Weg hat keinen Puls | ohne Risiko |
+| Fitbit / Pixel Watch | **gebaut** (21.09.2026, `lib/googleHealth.ts`) | Google Health API (Nachfolgerin der Fitbit Web API, die im September 2026 abgeschaltet wird) | Google-Verifizierung (CASA) ab 100 Nutzern |
 | Eight Sleep | **nein** (Vault) | Apple Health | – |
 | Peloton | **unmöglich** (403) | Peloton→Garmin (offiziell) | ohne Risiko |
 | Wahoo | **gebaut** (31.08.2026) | Strava/Garmin (offiziell) — die Anbindung ergänzt Normalized Power | Freigabe nötig (developers.wahooligan.com, Review-Prozess) |

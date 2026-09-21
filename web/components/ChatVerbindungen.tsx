@@ -43,6 +43,7 @@ const OAUTH = [
   { id: "polar", name: "Polar Flow", pfad: "polar", was: "Trainings, Schlaf" },
   { id: "suunto", name: "Suunto", pfad: "suunto", was: "Trainings, Schlaf" },
   { id: "wahoo", name: "Wahoo", pfad: "wahoo", was: "Trainings von ELEMNT und KICKR" },
+  { id: "google_health", name: "Google Health", pfad: "google-health", was: "Fitbit, Pixel Watch — und Zepp, Samsung, Xiaomi über die Google-Health-App" },
   { id: "google_calendar", name: "Google Kalender", pfad: "google-calendar", was: "Termine" },
   { id: "microsoft_calendar", name: "Outlook Kalender", pfad: "microsoft-calendar", was: "Termine" },
 ] as const;

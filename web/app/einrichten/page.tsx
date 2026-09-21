@@ -80,6 +80,7 @@ const ANBIETER_NAMEN: Record<string, string> = {
   zwift: "Zwift",
   mywhoosh: "MyWhoosh",
   apple_health: "Apple Health",
+  google_health: "Google Health",
   google_calendar: "Google Kalender",
   microsoft_calendar: "Outlook Kalender",
   apple_calendar: "iCloud Kalender",

@@ -64,7 +64,7 @@ test("REGRESSION: jeder andere Anbieter ist allein durch seine Zeile verbunden",
   // dem geprueften Schluessel oder dem eingeloesten Code. Waere das hier
   // anders, wuerde eine funktionierende Garmin-Verbindung nach unten rutschen.
   for (const p of [
-    "strava", "garmin", "whoop", "oura", "polar", "suunto", "wahoo",
+    "strava", "garmin", "whoop", "oura", "polar", "suunto", "wahoo", "google_health",
     "intervals", "zwift", "mywhoosh", "google_calendar", "microsoft_calendar",
     "telegram", "whatsapp",
   ]) {

@@ -1254,6 +1254,35 @@ export async function hasActivitiesFromSource(userId: string, source: string): P
  * Monate, bis diese Auswertungen belastbar sind, obwohl das Geraet die
  * Historie haette.
  */
+/**
+ * Welche Geraete hinter einem Sammler stecken — Herkunft je Tag, gezaehlt
+ * ueber die letzten n Tage (health_metrics.origin). Fuer das Live-Werkzeug
+ * get_google_health_devices: Fremdgeraete ueber Health Connect stehen in
+ * keiner Geraeteliste, nur hier.
+ */
+export async function leseHealthHerkuenfte(
+  userId: string,
+  source: string,
+  tage: number,
+): Promise<{ origin: string; tage: number }[]> {
+  const seit = new Date();
+  seit.setUTCDate(seit.getUTCDate() - tage);
+  const rows = await db
+    .select({ origin: healthMetrics.origin, n: sql<number>`count(*)::int` })
+    .from(healthMetrics)
+    .where(
+      and(
+        eq(healthMetrics.userId, userId),
+        eq(healthMetrics.source, source),
+        isNotNull(healthMetrics.origin),
+        gte(healthMetrics.date, seit.toISOString().slice(0, 10)),
+      ),
+    )
+    .groupBy(healthMetrics.origin)
+    .orderBy(desc(sql`count(*)`));
+  return rows.filter((r): r is { origin: string; n: number } => Boolean(r.origin)).map((r) => ({ origin: r.origin, tage: r.n }));
+}
+
 export async function countHealthDaysFromSource(userId: string, source: string): Promise<number> {
   const [row] = await db
     .select({ n: sql<number>`count(*)::int` })
@@ -2194,6 +2223,15 @@ export async function upsertHealthMetrics(
      * einen Fall, den genau ein Aufrufer erzeugt.
      */
     menstrualFlow?: string | null;
+    /**
+     * Die messende Stelle hinter einem Sammler (Apple Health: "Apple Watch",
+     * Google Health: "Fitbit Charge 6", "Zepp"). Stand bis zum 21.09.2026
+     * nicht in diesem Typ: lib/healthkit/abbildung.ts gab das Feld trotzdem
+     * mit, es kam ueber den Spread in den INSERT — aber nie ins UPDATE. Beim
+     * zweiten Sync desselben Tages blieb die Herkunft damit auf dem Stand
+     * des ersten. Jetzt wie die anderen Felder: coalesce, nie loeschen.
+     */
+    origin?: string | null;
   }[],
 ): Promise<VerworfenerWert[]> {
   if (items.length === 0) return [];
@@ -2277,6 +2315,7 @@ export async function upsertHealthMetrics(
           // fehlt, ist an dem Tag nicht mehr gemessen. Zusammenlegen wuerde
           // ein zurueckgezogenes Symptom fuer immer stehen lassen.
           tagesDetail: sql`coalesce(${item.tagesDetail ?? null}::jsonb, ${healthMetrics.tagesDetail})`,
+          origin: sql`coalesce(${item.origin ?? null}, ${healthMetrics.origin})`,
           // ── DIE EINZIGE STELLE, DIE ZWISCHEN undefined UND null UNTERSCHEIDET
           //
           // Ueberall sonst schuetzt coalesce einen bestehenden Wert davor, von
@@ -3901,6 +3940,11 @@ export type ConnectionProvider =
   // Ruhepuls, HRV, Schritte) UND Push geplanter Einheiten auf die Uhr.
   // Partnerprogramm; siehe lib/coros.ts und lib/corosSchreiben.ts.
   | "coros"
+  // Google Health API (Nachfolgerin der Fitbit Web API): Fitbit, Pixel Watch
+  // und — ueber die Google-Health-App mit Health Connect — alles, was ein
+  // Android-Telefon sonst noch sammelt (Zepp, Samsung, Xiaomi). Ein
+  // Aggregator wie Apple Health, kein Geraet; siehe lib/googleHealth.ts.
+  | "google_health"
   // Intervals.icu — bei uns ein SCHREIB-Ziel, keine Datenquelle: wir legen
   // dort geplante Einheiten an, und Intervals reicht sie an Garmin, Wahoo,
   // COROS, Suunto und Zwift weiter. Der Zugang ist ein API-Schluessel, den der
@@ -3986,7 +4030,7 @@ export async function getConnections(userId: string) {
 // einer eigenen: dort stand sie als Literal und OHNE Suunto, weshalb ein
 // Suunto-Athlet die Hintergrund-Takt-Diagnose nie zu sehen bekam — also
 // ausgerechnet die Anzeige, die einen stillen Cron-Ausfall sichtbar macht.
-export const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin", "polar", "suunto", "zwift", "mywhoosh", "wahoo", "coros"] as const;
+export const SYNCABLE_PROVIDERS = ["strava", "whoop", "oura", "garmin", "polar", "suunto", "zwift", "mywhoosh", "wahoo", "coros", "google_health"] as const;
 export async function getUserIdsWithSyncableConnections(): Promise<string[]> {
   const rows = await db
     .selectDistinct({ userId: connectionsTable.userId })

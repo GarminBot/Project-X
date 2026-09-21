@@ -78,10 +78,14 @@ Auf `/verbindungen`:
   `/link CODE`-Weg zurück.
 - **WhatsApp** — gleiches Prinzip als Ein-Klick-`wa.me`-Link (braucht `WHATSAPP_DISPLAY_NUMBER`),
   sonst manuell `LINK CODE` an die verbundene Nummer. Erfordert eine Meta-App mit WhatsApp Cloud API.
-- **Weitere Anbieter** (Polar, Suunto, COROS, TrainingPeaks, Intervals.icu,
-  MyFitnessPal/Cronometer, Withings, Google Kalender) stehen als ehrlich
-  markierte "geplant"-Einträge auf der Seite — keine vorgetäuschte Funktion,
-  aber mit Hinweis, was für eine echte Anbindung nötig wäre.
+- **Google Health** (seit 21.09.2026) — die Nachfolgerin der Fitbit Web API:
+  Fitbit und Pixel Watch direkt, und über die Google-Health-App mit Health
+  Connect alles, was ein Android-Telefon sonst sammelt (Zepp/Amazfit, Samsung,
+  Xiaomi). Google-OAuth über ein eigenes Cloud-Projekt, alle Scopes nur lesend,
+  Herkunft je Tag in `health_metrics.origin`. Einrichtung: DEPLOYMENT.md 10h.
+- **Weitere Anbieter** (TrainingPeaks, MyFitnessPal/Cronometer, Withings) stehen
+  als ehrlich markierte "geplant"-Einträge auf der Seite — keine vorgetäuschte
+  Funktion, aber mit Hinweis, was für eine echte Anbindung nötig wäre.
 
 **iMessage wird bewusst nicht unterstützt** — es gibt keine offizielle API dafür;
 inoffizielle Bridges verletzen Apples Nutzungsbedingungen.

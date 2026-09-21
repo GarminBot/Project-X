@@ -25,6 +25,7 @@ import { readFileSync } from "node:fs";
 const ANBIETER = [
   "garmin",
   "google-calendar",
+  "google-health",
   "microsoft-calendar",
   "oura",
   "polar",

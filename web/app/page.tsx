@@ -1253,6 +1253,7 @@ const DEVICE_LABEL: Record<string, string> = {
   zwift: "Zwift",
   mywhoosh: "MyWhoosh",
   apple_health: "Apple Health",
+  google_health: "Google Health",
 };
 
 /** "heute", "gestern", "vorgestern" — sonst das Datum. */

@@ -83,7 +83,7 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     wann:
       "Der Athlet nennt oder ändert etwas Grundsätzliches: \"ich trainiere neu Triathlon\", \"ich hab nur 6 Stunden pro Woche\", \"dienstags ist immer Vereinstraining\", \"freitags nie was Hartes\", \"ich bin 1996 geboren, 178 cm\", \"ich bin diese Woche in New York\", \"trenn Strava\", \"du darfst meine Kalendertermine sehen\", \"sei ruhig direkter mit mir\", \"fass dich kürzer\".",
     achtung:
-      "reasoning ist Pflicht und wird als Gedächtnis-Eintrag gespeichert. Sportart und Level erst im Chat bestätigen lassen, Geschlecht nie annehmen. Verbindungen lassen sich nur TRENNEN, nie verbinden — trennbar sind strava, garmin, whoop, oura, polar, suunto, wahoo, coros, zwift, mywhoosh, apple_health, telegram, whatsapp; ein Kalender NICHT. Trennen löscht Aktivitäten und Gesundheitswerte dieser Quelle, vorher ausdrücklich bestätigen lassen. weeklyGoalHours 0 heisst \"offen, der Coach bestimmt\". methodologyPreference ERSETZT den bisherigen Text vollständig; das Skelett wird gemergt, nur genannte Tage angeben. Planungsrelevante Änderungen stossen eine Neuplanung im Hintergrund an. Die drei Charaktere heissen Kai (director), Ruben (partner) und Mila (companion) — nennt der Athlet einen Namen, ist die Kennung gemeint. coachStyle und replyLength NUR auf ausdrückliche Bitte setzen, nie aus dem Schreibstil des Athleten ableiten — und sie wirken erst ab der nächsten Nachricht. trainingApproach (easy/balanced/hard/aggressiv) verschiebt nur die Position innerhalb der Bänder, nie die Grenzen: Gates, Deload und Taper bleiben; es löst als einziges der drei eine Neuplanung aus.",
+      "reasoning ist Pflicht und wird als Gedächtnis-Eintrag gespeichert. Sportart und Level erst im Chat bestätigen lassen, Geschlecht nie annehmen. Verbindungen lassen sich nur TRENNEN, nie verbinden — trennbar sind strava, garmin, whoop, oura, polar, suunto, wahoo, coros, zwift, mywhoosh, apple_health, google_health, telegram, whatsapp; ein Kalender NICHT. Trennen löscht Aktivitäten und Gesundheitswerte dieser Quelle, vorher ausdrücklich bestätigen lassen. weeklyGoalHours 0 heisst \"offen, der Coach bestimmt\". methodologyPreference ERSETZT den bisherigen Text vollständig; das Skelett wird gemergt, nur genannte Tage angeben. Planungsrelevante Änderungen stossen eine Neuplanung im Hintergrund an. Die drei Charaktere heissen Kai (director), Ruben (partner) und Mila (companion) — nennt der Athlet einen Namen, ist die Kennung gemeint. coachStyle und replyLength NUR auf ausdrückliche Bitte setzen, nie aus dem Schreibstil des Athleten ableiten — und sie wirken erst ab der nächsten Nachricht. trainingApproach (easy/balanced/hard/aggressiv) verschiebt nur die Position innerhalb der Bänder, nie die Grenzen: Gates, Deload und Taper bleiben; es löst als einziges der drei eine Neuplanung aus.",
   },
   {
     gruppe: "Profil",
@@ -344,6 +344,16 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
       "Eine Suunto-Einheit fehlt im Kontext, oder es geht um Höhenmeter und Energieverbrauch einer Aufzeichnung.",
     achtung:
       "Suunto hat keine Selbstregistrierung, sondern verlangt eine Partnerfreigabe mit ausgeschlossener Privatnutzung — der Athlet kann sich unter Umständen gar nicht verbinden. Höchstens 8 Einträge. Keine Parameter.",
+  },
+  {
+    gruppe: "Live-Abruf",
+    name: "get_google_health_devices",
+    wofuer:
+      "Welche Geräte am Google-Health-Konto hängen (Fitbit, Pixel Watch) — mit letztem Sync und Akkustand — und welche Fremd-Apps zuletzt Werte geliefert haben.",
+    wann:
+      "Der Athlet fragt, warum von seinem Fitbit, seiner Pixel Watch oder seinem Zepp/Amazfit nichts ankommt, oder welches Gerät die Werte im Kontext geliefert hat.",
+    achtung:
+      "Fremdgeräte (Zepp, Samsung, Xiaomi) erscheinen NICHT in der Geräteliste — sie kommen über Health Connect und sind nur an der Herkunft der Werte erkennbar. Ist die Liste leer und die Herkunft fehlt, ist die Google-Health-App auf dem Telefon nicht eingerichtet. Keine Parameter.",
   },
   {
     gruppe: "Live-Abruf",
