@@ -81,7 +81,7 @@ test("Einzeltermin: nur an seinem Tag; unbekannter Typ faellt auf locker", () =>
   assert.equal(loeseVerabredungen([z], DO, new Map())[0].mit, "Partner", "ohne Namen verschwindet der Termin nicht");
 });
 
-test("Clublauf: nur bei Teilnahme, Club-Ausnahme nimmt den Tag, eigene Absage bleibt sichtbar", () => {
+test("Clublauf: ohne Eintrag nur Information, mit Eintrag ein Termin; Club-Ausnahme nimmt den Tag, eigene Absage bleibt sichtbar", () => {
   const lauf = {
     id: "l1",
     runclubId: "c1",
@@ -97,17 +97,27 @@ test("Clublauf: nur bei Teilnahme, Club-Ausnahme nimmt den Tag, eigene Absage bl
   };
   const DI = "2026-09-22";
   const clubNamen = new Map([["c1", "Runclub Zürich"]]);
-  assert.equal(
-    loeseRunclubLaeufe([lauf], DI, { teilnahmen: new Set(), absagen: new Set(), clubNamen }).length,
-    0,
-    "ohne Teilnahme kein Termin",
-  );
+  // Ein Runclub ist kein Freund: ohne Eintrag ist der Lauf INFORMATION —
+  // sichtbar, aber nicht aktiv (nicht erzwungen, nicht im Eigen-Check).
+  const [info] = loeseRunclubLaeufe([lauf], DI, { teilnahmen: new Set(), absagen: new Set(), clubNamen });
+  assert.ok(info, "ohne Eintrag bleibt der Lauf als Info stehen");
+  assert.equal(info.eingetragen, false);
+  assert.equal(istAktiv(info), false, "Information ist kein anstehender Termin");
+  // Eine Absage ohne Eintrag gibt es nicht — nichts abzusagen.
+  assert.equal(loeseRunclubLaeufe([lauf], DI, { teilnahmen: new Set(), absagen: new Set(["l1|" + DI]), clubNamen })[0].status, "offen");
+
   const [t] = loeseRunclubLaeufe([lauf], DI, { teilnahmen: new Set(["l1"]), absagen: new Set(), clubNamen });
   assert.equal(t.art, "runclub");
   assert.equal(t.mit, "Runclub Zürich");
   assert.equal(t.titel, "Dienstagslauf");
   assert.equal(t.treffpunkt, "Bürkliplatz");
   assert.equal(t.status, "offen");
+  assert.equal(t.eingetragen, true);
+  assert.equal(istAktiv(t), true);
+  // Eintrag fuer EINEN Tag einer Regel: "laufId|datum".
+  const [einTag] = loeseRunclubLaeufe([lauf], DI, { teilnahmen: new Set(["l1|" + DI]), absagen: new Set(), clubNamen });
+  assert.equal(einTag.eingetragen, true);
+  assert.equal(loeseRunclubLaeufe([lauf], "2026-09-29", { teilnahmen: new Set(["l1|" + DI]), absagen: new Set(), clubNamen })[0].eingetragen, false, "der naechste Dienstag ist wieder nur Info");
 
   // Der Club sagt diesen Dienstag ab.
   const ausnahme = { ...lauf, id: "x1", regelId: "l1", datum: DI, weekdays: null, entfaellt: true };
@@ -165,6 +175,19 @@ test("decktTerminAb: Name, Clubname, Lauf-Titel oder gleiche Startzeit", () => {
   assert.equal(decktTerminAb({ title: "Runclub Zürich (fix)" }, c), true);
   assert.equal(decktTerminAb({ title: "Dienstagslauf in der Gruppe" }, c), true);
   assert.equal(decktTerminAb({ title: "Lockerer Lauf" }, c), false);
+});
+
+test("Kontext-Block: ein Clublauf ohne Eintrag steht als 'nur Info', mit der Anweisung dazu", () => {
+  const clubNamen = new Map([["c1", "Runclub Zürich"]]);
+  const lauf = { id: "l1", runclubId: "c1", titel: "Dienstagslauf", datum: null, weekdays: [2], regelId: null, entfaellt: false, startTime: "18:30", dauerMin: 60, typ: "locker", treffpunkt: null };
+  const info = termineImZeitraum((d) => loeseRunclubLaeufe([lauf], d, { teilnahmen: new Set(), absagen: new Set(), clubNamen }), "2026-09-21", "2026-09-27");
+  const text = renderGemeinsameTermine(info, { heute: "2026-09-21", tage: 14 });
+  assert.match(text, /\[nur Info — nicht eingetragen\]/);
+  assert.match(text, /stehen NICHT im Plan/);
+  assert.match(text, /edit_planned_workouts/);
+  const eingetragen = termineImZeitraum((d) => loeseRunclubLaeufe([lauf], d, { teilnahmen: new Set(["l1"]), absagen: new Set(), clubNamen }), "2026-09-21", "2026-09-27");
+  const text2 = renderGemeinsameTermine(eingetragen, { heute: "2026-09-21", tage: 14 });
+  assert.doesNotMatch(text2, /nur Info/);
 });
 
 test("Kontext-Block: die Regel steht drin, die Termine im Fenster, lesen ja, schreiben nein", () => {

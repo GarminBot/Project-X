@@ -3,14 +3,17 @@
  *
  * Eigene Seite statt einer weiteren Karte auf /admin: die Club-Pflege hat
  * Formulare, Bilder und Laeufe — das sprengt eine Karte. /admin verlinkt
- * hierher.
+ * hierher. Ein Club ist eine INFORMATION fuer Laeufer und Coach: Mitglieder
+ * sehen seine Laeufe und tragen sich pro Lauf ein.
  */
 
 import Link from "next/link";
 import { requireAdmin } from "@/lib/auth";
 import { SPORTS } from "@/lib/framework";
+import { GEMEINSAM_TYPEN, GEMEINSAM_TYP_LABEL } from "@/lib/partnerTermine";
 import { ladeRunclubsFuerAdmin } from "@/lib/runclubRepo";
 import { legeRunclubAnAction } from "@/lib/runclubActions";
+import WochentagWahl from "@/components/freunde/WochentagWahl";
 import SubmitButton from "@/components/SubmitButton";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 
@@ -39,8 +42,9 @@ export default async function AdminRunclubsSeite({ searchParams }: { searchParam
           Runclubs
         </h1>
         <p className="max-w-[68ch] text-[15px] leading-relaxed text-muted">
-          Ein Club, den du hier anlegst, steht allen Athleten unter /runclubs offen — ohne Link. Seine Läufe erreichen den Plan
-          jedes Mitglieds als feste Termine.
+          Ein Club, den du hier anlegst, steht allen Athleten unter /runclubs offen — ohne Link. Er ist eine Information für Läufer
+          und Coach: Mitglieder sehen seine Läufe und tragen sich pro Lauf ein; nichts landet automatisch in einem Plan. Läufe und
+          Termine trägst du auf der Club-Seite ein, jederzeit auch später.
         </p>
       </header>
 
@@ -74,43 +78,107 @@ export default async function AdminRunclubsSeite({ searchParams }: { searchParam
       </section>
 
       <section className="rise rise-3 space-y-4 border-t border-hairline pt-6">
-        <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Neuer Club</h2>
-        <form action={legeRunclubAnAction} className="grid gap-3 sm:grid-cols-2">
-          <label className="sm:col-span-2">
-            <span className="mb-1 block text-[11.5px] text-muted">Name</span>
-            <input name="name" required maxLength={120} placeholder="Runclub Zürich" className={eingabe} />
-          </label>
-          <label>
-            <span className="mb-1 block text-[11.5px] text-muted">Ort</span>
-            <input name="ort" maxLength={120} placeholder="Zürich" className={eingabe} />
-          </label>
-          <label>
-            <span className="mb-1 block text-[11.5px] text-muted">Treffpunkt</span>
-            <input name="treffpunkt" maxLength={200} placeholder="Bürkliplatz, beim Brunnen" className={eingabe} />
-          </label>
-          <label>
-            <span className="mb-1 block text-[11.5px] text-muted">Sportart</span>
-            <select name="sport" defaultValue="laufsport" className={eingabe} aria-label="Sportart">
-              {SPORTS.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span className="mb-1 block text-[11.5px] text-muted">Website oder Instagram</span>
-            <input name="link" type="url" maxLength={300} placeholder="https://…" className={eingabe} />
-          </label>
-          <label className="sm:col-span-2">
-            <span className="mb-1 block text-[11.5px] text-muted">Beschreibung</span>
-            <textarea name="beschreibung" rows={4} maxLength={4000} className={eingabe} placeholder="Wer ihr seid, für wen der Club ist, wie ein Lauf abläuft." />
-          </label>
-          <div className="sm:col-span-2">
-            <SubmitButton className={PRIMAER} pendingText="Lege an…">
-              Club anlegen
-            </SubmitButton>
+        <div>
+          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Neuer Club</h2>
+          <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
+            Der Name reicht zum Anlegen. Alles andere — Bilder, weitere Läufe, Einzeltermine — kommt danach auf der Club-Seite dazu.
+          </p>
+        </div>
+        <form action={legeRunclubAnAction} className="space-y-6">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="sm:col-span-2">
+              <span className="mb-1 block text-[11.5px] text-muted">Name</span>
+              <input name="name" required maxLength={120} placeholder="Runclub Zürich" className={eingabe} />
+            </label>
+            <label>
+              <span className="mb-1 block text-[11.5px] text-muted">Ort</span>
+              <input name="ort" maxLength={120} placeholder="Zürich" className={eingabe} />
+            </label>
+            <label>
+              <span className="mb-1 block text-[11.5px] text-muted">Treffpunkt</span>
+              <input name="treffpunkt" maxLength={200} placeholder="Bürkliplatz, beim Brunnen" className={eingabe} />
+            </label>
+            <label>
+              <span className="mb-1 block text-[11.5px] text-muted">Sportart</span>
+              <select name="sport" defaultValue="laufsport" className={eingabe} aria-label="Sportart">
+                {SPORTS.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              <span className="mb-1 block text-[11.5px] text-muted">Kosten</span>
+              <input name="kosten" maxLength={120} placeholder="gratis" className={eingabe} />
+            </label>
+            <label>
+              <span className="mb-1 block text-[11.5px] text-muted">Website</span>
+              <input name="link" type="url" maxLength={300} placeholder="https://…" className={eingabe} />
+            </label>
+            <label>
+              <span className="mb-1 block text-[11.5px] text-muted">Instagram (Handle oder Link)</span>
+              <input name="instagram" maxLength={120} placeholder="runclubzuerich" className={eingabe} />
+            </label>
+            <label>
+              <span className="mb-1 block text-[11.5px] text-muted">Ansprechperson</span>
+              <input name="ansprechperson" maxLength={120} className={eingabe} />
+            </label>
+            <label>
+              <span className="mb-1 block text-[11.5px] text-muted">Kontakt (E-Mail oder WhatsApp-Gruppe)</span>
+              <input name="kontakt" maxLength={200} className={eingabe} />
+            </label>
+            <label className="sm:col-span-2">
+              <span className="mb-1 block text-[11.5px] text-muted">Für wen (Niveau, Tempogruppen)</span>
+              <input name="niveau" maxLength={300} placeholder="Alle Niveaus — Gruppen 5:00 / 5:45 / 6:30 min/km" className={eingabe} />
+            </label>
+            <label className="sm:col-span-2">
+              <span className="mb-1 block text-[11.5px] text-muted">Beschreibung</span>
+              <textarea name="beschreibung" rows={4} maxLength={4000} className={eingabe} placeholder="Wer ihr seid, wie ein Lauf abläuft, was danach kommt." />
+            </label>
           </div>
+
+          <div className="space-y-3 rounded-xl border border-hairline p-4">
+            <div>
+              <h3 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Regelmässiger Lauf (optional)</h3>
+              <p className="mt-1 text-[13px] text-muted">
+                Der wöchentliche Clublauf gleich mit — ohne Wochentag wird keiner angelegt. Weitere Läufe und Einzeltermine trägst du
+                auf der Club-Seite ein.
+              </p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="sm:col-span-2">
+                <span className="mb-1 block text-[11.5px] text-muted">Titel</span>
+                <input name="lauf_titel" maxLength={120} placeholder="Dienstagslauf" className={eingabe} />
+              </label>
+              <div className="sm:col-span-2">
+                <span className="mb-1.5 block text-[11.5px] text-muted">Wochentage</span>
+                <WochentagWahl name="lauf_wd" />
+              </div>
+              <label>
+                <span className="mb-1 block text-[11.5px] text-muted">Uhrzeit</span>
+                <input name="lauf_startTime" type="time" className={eingabe} />
+              </label>
+              <label>
+                <span className="mb-1 block text-[11.5px] text-muted">Dauer (Min)</span>
+                <input name="lauf_dauerMin" type="number" min={15} max={600} step={5} defaultValue={60} className={eingabe} />
+              </label>
+              <label>
+                <span className="mb-1 block text-[11.5px] text-muted">Art</span>
+                <select name="lauf_typ" defaultValue="locker" className={eingabe} aria-label="Art des Laufs">
+                  {GEMEINSAM_TYPEN.map((t) => (
+                    <option key={t} value={t}>
+                      {GEMEINSAM_TYP_LABEL[t]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <SubmitButton className={PRIMAER} pendingText="Lege an…">
+            Club anlegen
+          </SubmitButton>
         </form>
       </section>
     </div>

@@ -103,6 +103,21 @@ test("normalisierePlan: ein Clublauf am Morgen nimmt den Morgen, die Einheit wan
   assert.equal(mi.find((w) => /Kraft/.test(w.title)).slot, "pm");
 });
 
+test("normalisierePlan: ein Clublauf, der nur Information ist, wird NICHT erzwungen", () => {
+  // Der Athlet ist Mitglied, hat sich fuer den Lauf aber nicht eingetragen —
+  // der Plan bleibt seiner: ein Ruhetag am Mittwoch bleibt ein Ruhetag.
+  const lauf = { id: "l1", runclubId: "c1", titel: "Dienstagslauf", datum: MI, weekdays: null, regelId: null, entfaellt: false, startTime: "18:30", dauerMin: 60, typ: "locker", treffpunkt: null };
+  const termine = loeseRunclubLaeufe([lauf], MI, { teilnahmen: new Set(), absagen: new Set(), clubNamen: new Map([["c1", "Runclub Zürich"]]) });
+  assert.equal(termine.length, 1);
+  assert.equal(termine[0].eingetragen, false);
+  const { workouts, bericht } = normalisierePlan([], { von: "2026-09-21", tage: 7, termine });
+  const mi = workouts.filter((w) => w.date === MI);
+  assert.equal(mi.length, 1);
+  assert.equal(mi[0].title, "Ruhetag");
+  assert.equal(bericht.fixErgaenzt.length, 0);
+  assert.equal(fehlenderFixTermin([], null, "Mi", termine), null);
+});
+
 test("normalisierePlan: ohne termine verhaelt sich alles wie bisher", () => {
   const { workouts, bericht } = normalisierePlan([], { von: "2026-09-21", tage: 7 });
   assert.equal(workouts.length, 7);

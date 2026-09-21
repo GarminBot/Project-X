@@ -9,7 +9,7 @@
  */
 
 import type { PlanAdherenceDay, PlanSichtTag, PlantagWettkampf } from "@/lib/plan";
-import type { GemeinsamerTermin } from "@/lib/partnerTermine";
+import { decktTerminAb, type GemeinsamerTermin } from "@/lib/partnerTermine";
 import type { ZielAnzeige } from "./uhr/zielZustand";
 import { kalenderwoche, tageZwischen, wochenstart } from "@/lib/trainingsbogen";
 import { shiftIsoDate } from "@/lib/time";
@@ -109,6 +109,13 @@ export type BandEinheit = {
    * Dashboards (lib/tagesachse.ts).
    */
   wettkampf: PlantagWettkampf | null;
+  /**
+   * Gemeinsame Termine, die DIESE Einheit traegt (Verabredung, Clublauf) —
+   * dieselbe Regel wie beim Wettkampf: die erzwungene oder vom Coach geplante
+   * Zeile IST der Termin, also ein Etikett an ihr statt einer zweiten Zeile.
+   * Erkannt ueber decktTerminAb (Name, Clubname, Startzeit).
+   */
+  gemeinsam: GemeinsamerTermin[];
   /** "coach" oder "standard" (gesaete Zeile des Standardrhythmus). */
   herkunft: string;
   /** Gehoert zur groben Vorschau (Tage 8-14). */
@@ -178,12 +185,18 @@ export function istRuhe(e: { typ?: string | null; sessionTyp?: string | null; da
   return dauer === 0 || (dauer == null && RUHE.test(titel));
 }
 
-function bandEinheit(p: PlanSichtTag, wettkampf: PlantagWettkampf | null, ziele: ZielAnzeige[] = []): BandEinheit {
+function bandEinheit(
+  p: PlanSichtTag,
+  wettkampf: PlantagWettkampf | null,
+  ziele: ZielAnzeige[] = [],
+  gemeinsam: GemeinsamerTermin[] = [],
+): BandEinheit {
   const typ = p.sessionTyp ?? null;
   return {
     outcome: p.outcome ?? null,
     outcomeNote: p.outcomeNote ?? null,
     wettkampf,
+    gemeinsam,
     id: p.id,
     titel: p.title,
     detail: p.detail ?? "",
@@ -267,9 +280,20 @@ export function baueWochenband(input: {
       const alleAmTag = [...(zeilen[0]?.wettkaempfe ?? [])];
       const offeneWettkaempfe = alleAmTag.filter((w) => !w.abgesagt);
       const abgesagteAmTag = alleAmTag.filter((w) => w.abgesagt);
+      // Gemeinsame Termine: traegt eine Einheit des Tages den Termin (Name,
+      // Clubname oder Startzeit, decktTerminAb), haengt er als Etikett an ihr —
+      // sonst steht er als eigene Zeile. Ein Clublauf, der nur Information ist
+      // und den niemand geplant hat, bleibt eine eigene, blasse Zeile.
+      const getragen = new Map<PlanSichtTag, GemeinsamerTermin[]>();
+      const freieTermine: GemeinsamerTermin[] = [];
+      for (const g of zeilen[0]?.gemeinsam ?? []) {
+        const z = zeilen.find((x) => decktTerminAb({ title: x.title, detail: x.detail, startTime: x.startTime ?? null }, g));
+        if (z) getragen.set(z, [...(getragen.get(z) ?? []), g]);
+        else freieTermine.push(g);
+      }
       const e = zeilen.map((z) => {
         const traegt = z.sessionTyp === "wettkampf" || z.sessionTyp === "fix";
-        const b = bandEinheit(z, traegt ? (offeneWettkaempfe.shift() ?? null) : null, (z.id && input.zielStand?.get(z.id)) || []);
+        const b = bandEinheit(z, traegt ? (offeneWettkaempfe.shift() ?? null) : null, (z.id && input.zielStand?.get(z.id)) || [], getragen.get(z) ?? []);
         // Zuordnung in derselben Reihenfolge wie die Zeilen des Tages —
         // comparePlanToActual liefert sie so zurueck.
         if (heute && !istRuhe(b)) {
@@ -304,7 +328,7 @@ export function baueWochenband(input: {
         geplant: zeilen.length > 0,
         einheiten: e,
         wettkaempfe: [...abgesagteAmTag, ...offeneWettkaempfe],
-        gemeinsam: zeilen[0]?.gemeinsam ?? [],
+        gemeinsam: freieTermine,
         rueckblick: vergangen ? (r?.outcome ?? null) : null,
         rueckblickText: vergangen && r ? (r.actual ?? r.planned) : null,
       });

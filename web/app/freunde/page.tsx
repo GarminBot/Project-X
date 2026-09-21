@@ -19,8 +19,7 @@ import { loadOverloadVerdict } from "@/lib/overload";
 import { todayIsoIn } from "@/lib/time";
 import { eigenChecks, meinPartnerLink, partnerLink } from "@/lib/partner";
 import { ladePartnerschaften, ladeVerfuegbarkeit, MAX_FREUNDE } from "@/lib/partnerRepo";
-import { ladeMitgliedschaften, ladeRunclubs } from "@/lib/runclubRepo";
-import { GEMEINSAM_TYP_LABEL, STATUS_LABEL, tagLabel, terminKennzahlen, terminTitel } from "@/lib/partnerTermine";
+import { STATUS_LABEL, tagLabel, terminKennzahlen, terminTitel } from "@/lib/partnerTermine";
 import { EMPFEHLUNG_LABEL } from "@/lib/partnerCheck";
 import { wochentageText } from "@/lib/tagesbloecke";
 import {
@@ -56,20 +55,17 @@ export default async function FreundeSeite({
   const profile = await getAthleteProfile(user.sub);
   const heute = todayIsoIn(profile.timezone);
 
-  const [einladung, { aktive, beendete }, verfuegbarkeit, sicht, ueberlastung, clubs, mitglied] = await Promise.all([
+  const [einladung, { aktive, beendete }, verfuegbarkeit, sicht, ueberlastung] = await Promise.all([
     meinPartnerLink(user.sub),
     ladePartnerschaften(user.sub),
     ladeVerfuegbarkeit(user.sub),
     ladePlanSicht(user.sub, profile),
     loadOverloadVerdict(user.sub, profile.performanceSettings, heute, profile.sourcePriority, profile.sex).catch(() => null),
-    ladeRunclubs({ nurAktive: true }),
-    ladeMitgliedschaften(user.sub),
   ]);
   const allgemein = verfuegbarkeit.filter((z) => !z.partnerschaftId);
-  const checks = eigenChecks(sicht, ueberlastung, heute);
-  const verabredungen = checks.filter((c) => c.termin.art === "partner");
-  const clubTermine = checks.filter((c) => c.termin.art === "runclub");
-  const meineClubs = clubs.filter((c) => mitglied.includes(c.id));
+  // Nur Verabredungen: Clublaeufe sind keine Freunde, sie haben ihre eigene
+  // Seite (/runclubs) — hier stuende sonst Information neben Abmachungen.
+  const verabredungen = eigenChecks(sicht, ueberlastung, heute).filter((c) => c.termin.art === "partner");
   const nameVon = new Map(aktive.map((p) => [p.id, p.partnerName]));
 
   return (
@@ -258,39 +254,13 @@ export default async function FreundeSeite({
         )}
       </section>
 
-      <section className="rise rise-6 space-y-4 border-t border-hairline pt-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Runclubs</h2>
-          <Link href="/runclubs" className={STILL}>
-            Alle Runclubs
-          </Link>
-        </div>
-        {meineClubs.length === 0 ? (
-          <p className="text-[14px] text-muted">
-            Du bist in keinem Club. {clubs.length > 0 ? `${clubs.length} ${clubs.length === 1 ? "Club wartet" : "Clubs warten"} — ohne Einladung, einfach beitreten.` : "Sobald der Betreiber einen anlegt, steht er hier."}
-          </p>
-        ) : (
-          <ul className="divide-y divide-hairline">
-            {meineClubs.map((c) => {
-              const naechste = clubTermine.filter((x) => x.termin.quelleId === c.id).slice(0, 2);
-              return (
-                <li key={c.id} className="py-2.5">
-                  <Link href={`/runclubs/${c.id}`} className="text-[15px] font-medium text-ink underline decoration-dotted underline-offset-4 hover:text-brand">
-                    {c.name}
-                  </Link>
-                  {naechste.length > 0 && (
-                    <p className="mt-0.5 text-[12.5px] text-muted">
-                      {naechste
-                        .map(({ termin: t }) => `${tagLabel(t.datum)}${t.startTime ? ` ${t.startTime}` : ""} ${t.titel} (${GEMEINSAM_TYP_LABEL[t.typ]})`)
-                        .join(" · ")}
-                    </p>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </section>
+      <p className="rise rise-6 border-t border-hairline pt-6 text-[13.5px] text-muted">
+        Läufe in der Gruppe findest du unter{" "}
+        <Link href="/runclubs" className="text-ink underline decoration-dotted underline-offset-4 hover:text-brand">
+          Runclubs
+        </Link>
+        {" "}— das ist kein Freund, sondern ein Angebot: du trägst dich pro Lauf ein.
+      </p>
     </div>
   );
 }

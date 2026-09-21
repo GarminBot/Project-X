@@ -3425,6 +3425,12 @@ export type PartnerVerabredungZeile = typeof partnerVerabredungen.$inferSelect;
 // Club-Tabellen keinen users-Verweis — nur Mitgliedschaft, Teilnahme und
 // Absage gehoeren dem Athleten.
 //
+// EIN RUNCLUB IST KEIN FREUND (Rueckmeldung des Betreibers, 21.09.2026). Er ist
+// eine INFORMATION fuer Laeufer und Coach: die Mitgliedschaft zeigt die Laeufe
+// (auf /runclubs, im Plan als Info, im Coach-Kontext) — in den Plan als fester
+// Termin kommt ein Lauf erst, wenn der Athlet sich dafuer EINTRAEGT oder ihn
+// mit dem Coach abmacht. Nichts landet automatisch dort.
+//
 // Die Laeufe folgen demselben Drei-Zeilen-Muster wie tagesbloecke und die
 // Verabredungen (Regel / einmalig / Ausnahme), und sie erreichen den Plan auf
 // demselben Weg wie eine Verabredung: als Overlay (ladePlanSicht) und als
@@ -3436,8 +3442,17 @@ export const runclubs = pgTable("runclubs", {
   beschreibung: text("beschreibung").notNull().default(""),
   ort: text("ort").notNull().default(""),
   treffpunkt: text("treffpunkt").notNull().default(""),
-  /** Website oder Instagram — nur Anzeige. */
+  /** Website — nur Anzeige. */
   link: text("link"),
+  /** Instagram-Handle oder -Adresse — nur Anzeige (seit 0105). */
+  instagram: text("instagram").notNull().default(""),
+  /** E-Mail oder WhatsApp-Gruppe, wie der Club es angibt — nur Anzeige. */
+  kontakt: text("kontakt").notNull().default(""),
+  ansprechperson: text("ansprechperson").notNull().default(""),
+  /** Fuer wen: Niveau, Tempogruppen ("Gruppen 5:00 / 5:45 / 6:30, alle willkommen"). */
+  niveau: text("niveau").notNull().default(""),
+  /** "gratis", "5 CHF pro Lauf", "Vereinsbeitrag 120 CHF/Jahr" — Freitext. */
+  kosten: text("kosten").notNull().default(""),
   sport: text("sport").notNull().default("laufsport"),
   /** Ein deaktivierter Club bleibt fuer Mitglieder sichtbar, nimmt aber niemanden mehr auf. */
   aktiv: boolean("aktiv").notNull().default(true),
@@ -3528,10 +3543,15 @@ export const runclubMitglieder = pgTable(
 );
 
 /**
- * "Bei diesem Lauf bin ich dabei" — je Lauf-Zeile (Regel: jede Wiederholung,
- * einmalig: dieser Tag). Beim Beitritt werden die REGELN des Clubs
- * uebernommen (der woechentliche Clublauf ist der Normalfall), einmalige
- * Laeufe sind opt-in. Nur was hier steht, erreicht den Plan.
+ * "Fuer diesen Lauf trage ich mich ein" — nur was hier steht, erreicht den Plan.
+ *
+ * `datum` = "" heisst: die ganze Regel ("jede Woche dabei") bzw. der
+ * Einzellauf. Ein Datum heisst: nur dieser eine Tag einer Regel. Ein leerer
+ * Text statt NULL, damit das Unique ueber alle drei Spalten greift.
+ *
+ * Der Beitritt traegt NICHTS hier ein (seit 0105): ein Club ist Information,
+ * der Athlet entscheidet je Lauf — oder macht ihn mit dem Coach ab, der ihn
+ * dann als feste Einheit in den Plan schreibt.
  */
 export const runclubTeilnahmen = pgTable(
   "runclub_teilnahmen",
@@ -3543,9 +3563,11 @@ export const runclubTeilnahmen = pgTable(
     laufId: uuid("lauf_id")
       .notNull()
       .references(() => runclubLaeufe.id, { onDelete: "cascade" }),
+    /** "" = ganze Regel / Einzellauf; "YYYY-MM-DD" = ein Tag einer Regel. */
+    datum: text("datum").notNull().default(""),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique("runclub_teilnahmen_einmal").on(t.userId, t.laufId)],
+  (t) => [unique("runclub_teilnahmen_einmal").on(t.userId, t.laufId, t.datum)],
 );
 
 /** "An diesem einen Tag nicht dabei" — die Ausnahme des Athleten zu einer Regel. */

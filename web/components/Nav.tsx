@@ -24,6 +24,10 @@ const LINKS = [
   // Trainingspartner und Runclubs (AUFTRAG-TRAININGSPARTNER.md): der groesste
   // Hebel auf "wird trainiert" ist sozial, nicht analytisch.
   { href: "/freunde", label: "Freunde" },
+  // Ein Runclub ist kein Freund, sondern eine Information (Laeufe, in die man
+  // sich eintraegt) — deshalb ein eigener Eintrag, nicht ein Abschnitt unter
+  // Freunde.
+  { href: "/runclubs", label: "Runclubs" },
   { href: "/analytics", label: "Analyse" },
   { href: "/ernaehrung", label: "Ernährung" },
   { href: "/verbindungen", label: "Verbindungen" },

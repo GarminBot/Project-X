@@ -45,8 +45,9 @@ export default async function RunclubsSeite({ searchParams }: { searchParams: Pr
           Runclubs
         </h1>
         <p className="max-w-[68ch] text-[15px] leading-relaxed text-muted">
-          Tritt einem Club bei, und seine Läufe stehen in deinem Trainingsplan — als feste Termine, um die dein Coach herum plant.
-          In der Gruppe gilt dasselbe wie zu zweit: gemeinsamer Start, eigene Intensität.
+          Ein Club ist ein Angebot, kein Freund: tritt bei, dann siehst du seine Läufe und dein Coach kennt sie. In deinen Plan kommt
+          ein Lauf erst, wenn du dich dafür einträgst — oder du machst ihn im Gespräch mit dem Coach ab. In der Gruppe gilt dasselbe
+          wie zu zweit: gemeinsamer Start, eigene Intensität.
         </p>
       </header>
 
@@ -79,9 +80,11 @@ export default async function RunclubsSeite({ searchParams }: { searchParams: Pr
                     <span className="text-[12.5px] text-faint">
                       {c.ort ? `${c.ort} · ` : ""}
                       {c.mitglieder} {c.mitglieder === 1 ? "Mitglied" : "Mitglieder"}
+                      {c.kosten ? ` · ${c.kosten}` : ""}
                     </span>
                   </div>
                   {c.beschreibung && <p className="line-clamp-3 text-[14px] leading-relaxed text-muted">{c.beschreibung}</p>}
+                  {c.niveau && <p className="text-[13px] text-muted"><span className="font-medium text-ink">Für wen: </span>{c.niveau}</p>}
                   {naechste.length > 0 && (
                     <ul className="space-y-1 text-[13px] text-ink">
                       {naechste.map((t) => (
@@ -99,9 +102,9 @@ export default async function RunclubsSeite({ searchParams }: { searchParams: Pr
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     {dabei ? (
                       <>
-                        <span className="text-[13px] font-medium text-brand">Du bist dabei</span>
+                        <span className="text-[13px] font-medium text-brand">Du bist im Club</span>
                         <Link href={`/runclubs/${c.id}`} className={LEISE}>
-                          Läufe verwalten
+                          Für Läufe eintragen
                         </Link>
                         <form action={verlasseRunclubAction}>
                           <input type="hidden" name="runclubId" value={c.id} />

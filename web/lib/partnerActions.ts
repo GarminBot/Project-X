@@ -187,12 +187,21 @@ export async function verlasseRunclubAction(formData: FormData): Promise<void> {
   redirect(ziel);
 }
 
+/**
+ * "Fuer diesen Lauf trage ich mich ein" — ohne Datum die ganze Regel bzw. der
+ * Einzellauf, mit Datum ein einzelner Tag einer Regel. Nur so kommt ein
+ * Clublauf in den Plan; der Beitritt allein tut es nicht.
+ */
 export async function setzeTeilnahmeAction(formData: FormData): Promise<void> {
   const user = await requireExistingUser();
   const laufId = String(formData.get("laufId") ?? "");
   const dabei = String(formData.get("dabei") ?? "") === "1";
+  const datum = String(formData.get("datum") ?? "").trim();
   const ziel = zurueckZiel(formData, "/runclubs");
-  if (laufId) await setzeTeilnahme(user.sub, laufId, dabei);
+  if (datum && !/^\d{4}-\d{2}-\d{2}$/.test(datum)) mitFehler(ziel, "Das Datum ist nicht lesbar.");
+  if (laufId && !(await setzeTeilnahme(user.sub, laufId, dabei, datum))) {
+    mitFehler(ziel, "Eintragen geht nur als Mitglied des Clubs.");
+  }
   revalidatePath(ziel);
   revalidatePath("/plan");
   redirect(ziel);

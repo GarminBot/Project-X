@@ -76,7 +76,7 @@ export default async function AdminRunclubSeite({
           {fehler && <Hinweis art="warnung">{fehler}</Hinweis>}
           {angelegt === "1" && <Hinweis>Club angelegt. Jetzt Bilder und Läufe dazu.</Hinweis>}
           {gespeichert === "1" && <Hinweis>Gespeichert.</Hinweis>}
-          {lauf === "1" && <Hinweis>Lauf eingetragen — bestehende Mitglieder nehmen an einem neuen wöchentlichen Lauf automatisch teil.</Hinweis>}
+          {lauf === "1" && <Hinweis>Lauf eingetragen — Mitglieder sehen ihn ab jetzt und können sich dafür eintragen.</Hinweis>}
         </section>
       )}
 
@@ -107,8 +107,28 @@ export default async function AdminRunclubSeite({
             </select>
           </label>
           <label>
-            <span className="mb-1 block text-[11.5px] text-muted">Website oder Instagram</span>
+            <span className="mb-1 block text-[11.5px] text-muted">Website</span>
             <input name="link" type="url" maxLength={300} defaultValue={club.link ?? ""} className={eingabe} />
+          </label>
+          <label>
+            <span className="mb-1 block text-[11.5px] text-muted">Instagram (Handle oder Link)</span>
+            <input name="instagram" maxLength={120} defaultValue={club.instagram} className={eingabe} />
+          </label>
+          <label>
+            <span className="mb-1 block text-[11.5px] text-muted">Ansprechperson</span>
+            <input name="ansprechperson" maxLength={120} defaultValue={club.ansprechperson} className={eingabe} />
+          </label>
+          <label>
+            <span className="mb-1 block text-[11.5px] text-muted">Kontakt (E-Mail oder WhatsApp-Gruppe)</span>
+            <input name="kontakt" maxLength={200} defaultValue={club.kontakt} className={eingabe} />
+          </label>
+          <label>
+            <span className="mb-1 block text-[11.5px] text-muted">Kosten</span>
+            <input name="kosten" maxLength={120} defaultValue={club.kosten} placeholder="gratis" className={eingabe} />
+          </label>
+          <label className="sm:col-span-2">
+            <span className="mb-1 block text-[11.5px] text-muted">Für wen (Niveau, Tempogruppen)</span>
+            <input name="niveau" maxLength={300} defaultValue={club.niveau} placeholder="Alle Niveaus — Gruppen 5:00 / 5:45 / 6:30 min/km" className={eingabe} />
           </label>
           <label className="sm:col-span-2">
             <span className="mb-1 block text-[11.5px] text-muted">Beschreibung</span>
@@ -150,10 +170,10 @@ export default async function AdminRunclubSeite({
 
       <section className="rise rise-4 space-y-4 border-t border-hairline pt-6">
         <div>
-          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Läufe</h2>
+          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Läufe und Termine</h2>
           <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
-            Wöchentlich (jeden Dienstag 18:30) oder einmalig (der Longrun am Samstag). Mitglieder nehmen an wöchentlichen Läufen
-            automatisch teil, einmalige melden sie selbst an.
+            Wöchentlich (jeden Dienstag 18:30) oder einmalig (der Longrun am Samstag) — jederzeit nachtragbar. Mitglieder sehen die
+            Läufe als Info; in ihren Plan kommt ein Lauf erst, wenn sie sich dafür eintragen oder ihn mit dem Coach abmachen.
           </p>
         </div>
         {[...regeln, ...einmalige].length > 0 && (

@@ -1,9 +1,15 @@
 // Datenschicht fuer Runclubs: Clubs, Bilder, Laeufe (Betreiber) und
-// Mitgliedschaft, Teilnahme, Absage (Athlet).
+// Mitgliedschaft, Eintrag, Absage (Athlet).
 //
 // Ein Club gehoert dem Betreiber; die Funktionen, die ihn aendern, werden nur
 // von Admin-Aktionen aufgerufen (lib/runclubActions.ts prueft requireAdmin).
 // Was dem Athleten gehoert, nimmt seine userId aus der Sitzung entgegen.
+//
+// EIN RUNCLUB IST KEIN FREUND. Die Mitgliedschaft ist Information: der Athlet
+// sieht die Laeufe, sein Coach kennt sie. In den Plan kommt ein Lauf erst,
+// wenn er sich dafuer EINTRAEGT — die ganze Regel ("jede Woche") oder einen
+// einzelnen Tag — oder ihn mit dem Coach abmacht. Der Beitritt traegt nichts
+// ein, ein neuer Lauf des Clubs auch nicht.
 
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -62,6 +68,11 @@ export type RunclubWerte = {
   ort?: string;
   treffpunkt?: string;
   link?: string | null;
+  instagram?: string;
+  kontakt?: string;
+  ansprechperson?: string;
+  niveau?: string;
+  kosten?: string;
   sport?: string;
   aktiv?: boolean;
 };
@@ -75,6 +86,11 @@ export async function legeRunclubAn(w: RunclubWerte): Promise<string> {
       ort: w.ort ?? "",
       treffpunkt: w.treffpunkt ?? "",
       link: w.link ?? null,
+      instagram: w.instagram ?? "",
+      kontakt: w.kontakt ?? "",
+      ansprechperson: w.ansprechperson ?? "",
+      niveau: w.niveau ?? "",
+      kosten: w.kosten ?? "",
       sport: w.sport ?? "laufsport",
       aktiv: w.aktiv ?? true,
     })
@@ -91,6 +107,11 @@ export async function aktualisiereRunclub(id: string, w: Partial<RunclubWerte>):
       ...(w.ort === undefined ? {} : { ort: w.ort }),
       ...(w.treffpunkt === undefined ? {} : { treffpunkt: w.treffpunkt }),
       ...(w.link === undefined ? {} : { link: w.link }),
+      ...(w.instagram === undefined ? {} : { instagram: w.instagram }),
+      ...(w.kontakt === undefined ? {} : { kontakt: w.kontakt }),
+      ...(w.ansprechperson === undefined ? {} : { ansprechperson: w.ansprechperson }),
+      ...(w.niveau === undefined ? {} : { niveau: w.niveau }),
+      ...(w.kosten === undefined ? {} : { kosten: w.kosten }),
       ...(w.sport === undefined ? {} : { sport: w.sport }),
       ...(w.aktiv === undefined ? {} : { aktiv: w.aktiv }),
       updatedAt: new Date(),
@@ -153,6 +174,10 @@ export type NeuerLauf = {
   distanzKm?: number | null;
 };
 
+/**
+ * Ein Lauf des Clubs — Regel oder Einzeltermin. Traegt NIEMANDEN ein: der
+ * Club informiert, der Athlet entscheidet je Lauf (setzeTeilnahme).
+ */
 export async function addRunclubLauf(runclubId: string, l: NeuerLauf): Promise<string> {
   const [row] = await db
     .insert(runclubLaeufe)
@@ -169,19 +194,6 @@ export async function addRunclubLauf(runclubId: string, l: NeuerLauf): Promise<s
       distanzKm: l.distanzKm ?? null,
     })
     .returning({ id: runclubLaeufe.id });
-  // Wer schon Mitglied ist, nimmt an einer neuen REGEL teil — wie beim Beitritt.
-  if (l.weekdays && l.weekdays.length > 0) {
-    const mitglieder = await db
-      .select({ userId: runclubMitglieder.userId })
-      .from(runclubMitglieder)
-      .where(eq(runclubMitglieder.runclubId, runclubId));
-    if (mitglieder.length > 0) {
-      await db
-        .insert(runclubTeilnahmen)
-        .values(mitglieder.map((m) => ({ userId: m.userId, laufId: row.id })))
-        .onConflictDoNothing();
-    }
-  }
   return row.id;
 }
 
@@ -228,9 +240,17 @@ export async function ladeMitgliedschaften(userId: string): Promise<string[]> {
   return rows.map((r) => r.runclubId);
 }
 
+/**
+ * Wofuer der Athlet eingetragen ist — als Schluessel: "laufId" (ganze Regel
+ * bzw. Einzellauf) und "laufId|datum" (ein Tag einer Regel). Dieselbe Form
+ * liest loeseRunclubLaeufe (lib/partnerTermine.ts).
+ */
 export async function ladeTeilnahmen(userId: string): Promise<Set<string>> {
-  const rows = await db.select({ laufId: runclubTeilnahmen.laufId }).from(runclubTeilnahmen).where(eq(runclubTeilnahmen.userId, userId));
-  return new Set(rows.map((r) => r.laufId));
+  const rows = await db
+    .select({ laufId: runclubTeilnahmen.laufId, datum: runclubTeilnahmen.datum })
+    .from(runclubTeilnahmen)
+    .where(eq(runclubTeilnahmen.userId, userId));
+  return new Set(rows.map((r) => (r.datum ? `${r.laufId}|${r.datum}` : r.laufId)));
 }
 
 export async function ladeAbsagen(userId: string): Promise<Set<string>> {
@@ -242,28 +262,18 @@ export async function ladeAbsagen(userId: string): Promise<Set<string>> {
 }
 
 /**
- * Beitritt: Mitgliedschaft plus Teilnahme an allen REGELN des Clubs (der
- * woechentliche Clublauf ist der Normalfall). Einmalige Laeufe sind opt-in.
- * Ein deaktivierter Club nimmt niemanden mehr auf.
+ * Beitritt: NUR die Mitgliedschaft. Damit sieht der Athlet die Laeufe des
+ * Clubs (auf /runclubs, im Plan als Info) und sein Coach kennt sie — mehr
+ * nicht. Ein deaktivierter Club nimmt niemanden mehr auf.
  */
 export async function tritteBei(userId: string, runclubId: string): Promise<boolean> {
   const [club] = await db.select({ aktiv: runclubs.aktiv }).from(runclubs).where(eq(runclubs.id, runclubId)).limit(1);
   if (!club || !club.aktiv) return false;
   await db.insert(runclubMitglieder).values({ userId, runclubId }).onConflictDoNothing();
-  const regeln = await db
-    .select({ id: runclubLaeufe.id })
-    .from(runclubLaeufe)
-    .where(and(eq(runclubLaeufe.runclubId, runclubId), isNotNull(runclubLaeufe.weekdays), isNull(runclubLaeufe.regelId)));
-  if (regeln.length > 0) {
-    await db
-      .insert(runclubTeilnahmen)
-      .values(regeln.map((r) => ({ userId, laufId: r.id })))
-      .onConflictDoNothing();
-  }
   return true;
 }
 
-/** Austritt: Mitgliedschaft, Teilnahmen und Absagen dieses Clubs sind weg. */
+/** Austritt: Mitgliedschaft, Eintraege und Absagen dieses Clubs sind weg. */
 export async function verlasse(userId: string, runclubId: string): Promise<boolean> {
   const laufIds = (
     await db.select({ id: runclubLaeufe.id }).from(runclubLaeufe).where(eq(runclubLaeufe.runclubId, runclubId))
@@ -279,45 +289,64 @@ export async function verlasse(userId: string, runclubId: string): Promise<boole
   return rows.length > 0;
 }
 
-/** "Bei diesem Lauf bin ich dabei" an/aus — nur als Mitglied des Clubs. */
-export async function setzeTeilnahme(userId: string, laufId: string, dabei: boolean): Promise<boolean> {
-  const [lauf] = await db.select({ runclubId: runclubLaeufe.runclubId, regelId: runclubLaeufe.regelId }).from(runclubLaeufe).where(eq(runclubLaeufe.id, laufId)).limit(1);
-  if (!lauf || lauf.regelId) return false;
+async function istMitglied(userId: string, runclubId: string): Promise<boolean> {
   const [m] = await db
     .select({ id: runclubMitglieder.id })
     .from(runclubMitglieder)
-    .where(and(eq(runclubMitglieder.userId, userId), eq(runclubMitglieder.runclubId, lauf.runclubId)))
+    .where(and(eq(runclubMitglieder.userId, userId), eq(runclubMitglieder.runclubId, runclubId)))
     .limit(1);
-  if (!m) return false;
-  if (dabei) await db.insert(runclubTeilnahmen).values({ userId, laufId }).onConflictDoNothing();
-  else await db.delete(runclubTeilnahmen).where(and(eq(runclubTeilnahmen.userId, userId), eq(runclubTeilnahmen.laufId, laufId)));
+  return Boolean(m);
+}
+
+/**
+ * "Fuer diesen Lauf trage ich mich ein" an/aus — nur als Mitglied.
+ *
+ * Ohne \`datum\`: die ganze Regel ("jede Woche dabei") bzw. der Einzellauf.
+ * Mit \`datum\`: nur dieser eine Tag einer Regel. Ein Datum fuer einen
+ * Einzellauf ist sinnlos und wird abgelehnt.
+ */
+export async function setzeTeilnahme(userId: string, laufId: string, dabei: boolean, datum = ""): Promise<boolean> {
+  const [lauf] = await db
+    .select({ runclubId: runclubLaeufe.runclubId, regelId: runclubLaeufe.regelId, weekdays: runclubLaeufe.weekdays })
+    .from(runclubLaeufe)
+    .where(eq(runclubLaeufe.id, laufId))
+    .limit(1);
+  if (!lauf || lauf.regelId) return false;
+  if (datum && !(lauf.weekdays && lauf.weekdays.length > 0)) return false;
+  if (datum && !/^\d{4}-\d{2}-\d{2}$/.test(datum)) return false;
+  if (!(await istMitglied(userId, lauf.runclubId))) return false;
+  if (dabei) {
+    await db.insert(runclubTeilnahmen).values({ userId, laufId, datum }).onConflictDoNothing();
+  } else {
+    await db
+      .delete(runclubTeilnahmen)
+      .where(and(eq(runclubTeilnahmen.userId, userId), eq(runclubTeilnahmen.laufId, laufId), eq(runclubTeilnahmen.datum, datum)));
+  }
   return true;
 }
 
-/** "An diesem Tag nicht dabei" an/aus — die eigene Ausnahme zu einer Regel. */
+/** "An diesem Tag nicht" an/aus — die eigene Absage zu einer Regel, fuer die man eingetragen ist. */
 export async function setzeAbsage(userId: string, laufId: string, datum: string, abgesagt: boolean): Promise<boolean> {
   const teilnahmen = await ladeTeilnahmen(userId);
-  if (!teilnahmen.has(laufId)) return false;
+  if (!teilnahmen.has(laufId) && !teilnahmen.has(`${laufId}|${datum}`)) return false;
   if (abgesagt) await db.insert(runclubAbsagen).values({ userId, laufId, datum }).onConflictDoNothing();
   else await db.delete(runclubAbsagen).where(and(eq(runclubAbsagen.userId, userId), eq(runclubAbsagen.laufId, laufId), eq(runclubAbsagen.datum, datum)));
   return true;
 }
 
 /**
- * Die Clublaeufe eines Athleten in einem Zeitraum, aufgeloest — die Haelfte
- * von ladeGemeinsameTermine (lib/partnerRepo.ts).
+ * Die Clublaeufe eines Athleten in einem Zeitraum, aufgeloest — alle Laeufe
+ * der Clubs, in denen er Mitglied ist: eingetragene als Termin, die uebrigen
+ * als Information (eingetragen: false). Die Haelfte von
+ * ladeGemeinsameTermine (lib/partnerRepo.ts).
  */
 export async function ladeRunclubTermine(userId: string, vonIso: string, bisIso: string): Promise<GemeinsamerTermin[]> {
-  const teilnahmen = await ladeTeilnahmen(userId);
-  if (teilnahmen.size === 0) return [];
-  const laufIds = [...teilnahmen];
-  const clubIds = (
-    await db.select({ runclubId: runclubLaeufe.runclubId }).from(runclubLaeufe).where(inArray(runclubLaeufe.id, laufIds))
-  ).map((r) => r.runclubId);
+  const clubIds = await ladeMitgliedschaften(userId);
   if (clubIds.length === 0) return [];
-  const [laeufe, clubs, absagen] = await Promise.all([
-    db.select().from(runclubLaeufe).where(inArray(runclubLaeufe.runclubId, [...new Set(clubIds)])),
-    db.select({ id: runclubs.id, name: runclubs.name }).from(runclubs).where(inArray(runclubs.id, [...new Set(clubIds)])),
+  const [laeufe, clubs, teilnahmen, absagen] = await Promise.all([
+    db.select().from(runclubLaeufe).where(inArray(runclubLaeufe.runclubId, clubIds)),
+    db.select({ id: runclubs.id, name: runclubs.name }).from(runclubs).where(inArray(runclubs.id, clubIds)),
+    ladeTeilnahmen(userId),
     ladeAbsagen(userId),
   ]);
   const clubNamen = new Map(clubs.map((c) => [c.id, c.name]));
@@ -328,4 +357,13 @@ export async function ladeRunclubTermine(userId: string, vonIso: string, bisIso:
 export async function ladeRunclubsFuerAdmin(): Promise<RunclubMitBildern[]> {
   const alle = await ladeRunclubs();
   return alle.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+}
+
+/** Regeln eines Clubs (fuer die Anzeige "jede Woche"), ohne Ausnahmen. */
+export async function ladeRegeln(runclubId: string): Promise<RunclubLauf[]> {
+  return db
+    .select()
+    .from(runclubLaeufe)
+    .where(and(eq(runclubLaeufe.runclubId, runclubId), isNotNull(runclubLaeufe.weekdays), isNull(runclubLaeufe.regelId)))
+    .orderBy(asc(runclubLaeufe.createdAt));
 }

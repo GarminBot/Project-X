@@ -114,6 +114,8 @@ export type GemeinsamZeile = {
   dauerMin: number | null;
   typ: GemeinsamTyp;
   status: "offen" | "gehalten" | "kleiner" | "abgesagt";
+  /** Clublauf: nur Information (false) oder eingetragen (true). Verabredungen: immer true. */
+  eingetragen?: boolean;
 };
 
 /**
@@ -131,7 +133,8 @@ export function gemeinsamText(p: PlanZeileEingabe): string {
       .filter(Boolean)
       .join(", ");
     const status = g.status === "offen" ? "" : ` — ${STATUS_LABEL[g.status]}`;
-    return g.art === "runclub" ? `CLUBLAUF ${g.mit}: ${g.titel} (${kenn})${status}` : `GEMEINSAM mit ${g.mit} (${kenn})${status}`;
+    const info = g.art === "runclub" && g.eingetragen === false ? " — nur Info, nicht eingetragen" : "";
+    return g.art === "runclub" ? `CLUBLAUF ${g.mit}: ${g.titel} (${kenn})${status}${info}` : `GEMEINSAM mit ${g.mit} (${kenn})${status}`;
   });
   return ` ★ ${teile.join("; ")}`;
 }

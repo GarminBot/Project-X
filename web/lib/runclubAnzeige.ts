@@ -1,7 +1,8 @@
-// Die Laeufe eines Clubs fuer die ANZEIGE — unabhaengig davon, ob der Athlet
-// dabei ist. Dieselbe Aufloesung wie fuer den Plan (loeseRunclubLaeufe), nur
-// mit ALLEN Laeufen als "Teilnahme": ein Interessent soll sehen, wann der
-// Club laeuft, bevor er beitritt.
+// Die Laeufe eines Clubs fuer die ANZEIGE — als Information, unabhaengig von
+// Mitgliedschaft und Eintraegen (Interessenten auf /runclubs, der Betreiber
+// auf /admin/runclubs). Dieselbe Aufloesung wie fuer den Plan
+// (loeseRunclubLaeufe), nur ohne Eintraege: jeder Termin kommt mit
+// eingetragen: false zurueck.
 
 import { inArray } from "drizzle-orm";
 import { db } from "@/db";
@@ -15,9 +16,8 @@ export async function clubTermineAlle(clubIds: string[], vonIso: string, tage: n
     db.select({ id: runclubs.id, name: runclubs.name }).from(runclubs).where(inArray(runclubs.id, clubIds)),
   ]);
   const clubNamen = new Map(clubs.map((c) => [c.id, c.name]));
-  const alle = new Set(laeufe.filter((l) => !l.regelId).map((l) => l.id));
   return termineImZeitraum(
-    (d) => loeseRunclubLaeufe(laeufe, d, { teilnahmen: alle, absagen: new Set(), clubNamen }),
+    (d) => loeseRunclubLaeufe(laeufe, d, { teilnahmen: new Set(), absagen: new Set(), clubNamen }),
     vonIso,
     verschiebeTag(vonIso, tage - 1),
   );

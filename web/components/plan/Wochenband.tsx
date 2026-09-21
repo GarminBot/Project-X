@@ -53,14 +53,18 @@ import { terminKennzahlen, terminTitel, type GemeinsamerTermin } from "@/lib/par
  */
 function GemeinsamZeile({ g, klein }: { g: GemeinsamerTermin; klein?: boolean }) {
   const aus = g.status === "abgesagt";
+  // Ein Clublauf, fuer den der Athlet nicht eingetragen ist, ist Information:
+  // blass, mit dem Wort dazu — er steht nicht im Plan, er koennte es.
+  const info = !g.eingetragen;
   return (
     <span className={`flex items-baseline gap-2 ${klein ? "text-[11.5px] leading-tight" : "py-1.5 text-[13px]"}`}>
-      <span aria-hidden="true" className={`relative top-[3px] h-3.5 w-[3px] shrink-0 rounded-full ${aus ? "bg-rule" : "bg-brand"}`} />
+      <span aria-hidden="true" className={`relative top-[3px] h-3.5 w-[3px] shrink-0 rounded-full ${aus || info ? "bg-rule" : "bg-brand"}`} />
       <span className="min-w-0 break-words">
-        <span className={aus ? "text-muted line-through decoration-hairline" : "font-medium text-brand"}>
+        <span className={aus ? "text-muted line-through decoration-hairline" : info ? "text-faint" : "font-medium text-brand"}>
           {klein ? strahlKurz(terminTitel(g), 36) : terminTitel(g)}
         </span>
         {!klein ? <span className="tnum ml-1.5 text-[12px] text-muted">{terminKennzahlen(g)}</span> : null}
+        {info ? <span className="ml-1.5 text-[11px] text-faint">nicht eingetragen</span> : null}
         {g.status !== "offen" ? (
           <span className={`ml-1.5 text-[12px] ${aus ? "text-rose-600 dark:text-rose-400" : "text-muted"}`}>
             {g.status === "abgesagt" ? "abgesagt" : g.status === "kleiner" ? "kleiner" : "gehalten"}
@@ -69,6 +73,12 @@ function GemeinsamZeile({ g, klein }: { g: GemeinsamerTermin; klein?: boolean })
       </span>
     </span>
   );
+}
+
+/** "mit Anna" / "Runclub Zuerich" als Etikett an der Einheit, die den Termin traegt. */
+function gemeinsamEtikett(e: BandEinheit): string | null {
+  if (e.gemeinsam.length === 0) return null;
+  return e.gemeinsam.map((g) => (g.art === "runclub" ? g.mit : `mit ${g.mit}`)).join(", ");
 }
 
 const RUECKBLICK_WORT: Record<string, string> = {
@@ -355,6 +365,9 @@ function Woche({
                               ? fertig.aufzeichnung
                               : `${e.dauerMin != null && e.dauerMin > 0 ? dauerKurz(e.dauerMin) : "Dauer offen"}${e.typLabel && e.typLabel !== "Fixtermin" && e.typLabel !== "Ruhetag" ? " · " + e.typLabel : ""}`}
                         </span>
+                        {gemeinsamEtikett(e) ? (
+                          <span className="mt-1 block text-[10.5px] font-medium leading-tight text-brand">★ {gemeinsamEtikett(e)}</span>
+                        ) : null}
                         {e.vereinbart && !abgesagt ? <span className="mt-1 block text-[10.5px] uppercase tracking-[0.06em] opacity-70">vereinbart</span> : null}
                       </span>
                     </button>
@@ -547,6 +560,7 @@ function EinheitZeile({ e, aktiv, waehle }: { e: BandEinheit; aktiv: boolean; wa
             <span className="mr-1.5 text-[11.5px] text-faint">{zeit}</span>
           ) : null}
           {e.titel}
+          {gemeinsamEtikett(e) ? <span className="ml-1.5 text-[11.5px] font-medium text-brand">★ {gemeinsamEtikett(e)}</span> : null}
         </span>
         {/* ── EINE ZEILE BESCHREIBUNG ──────────────────────────────────
             Sie steht laengst in den Daten und wurde auf dem Handy nur nicht

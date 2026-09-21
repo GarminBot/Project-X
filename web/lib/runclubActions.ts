@@ -40,6 +40,11 @@ function clubWerte(formData: FormData) {
     ort: text(formData, "ort").slice(0, 120),
     treffpunkt: text(formData, "treffpunkt").slice(0, 200),
     link: text(formData, "link").slice(0, 300) || null,
+    instagram: text(formData, "instagram").slice(0, 120).replace(/^@/, ""),
+    kontakt: text(formData, "kontakt").slice(0, 200),
+    ansprechperson: text(formData, "ansprechperson").slice(0, 120),
+    niveau: text(formData, "niveau").slice(0, 300),
+    kosten: text(formData, "kosten").slice(0, 120),
     sport: istSport(sportRoh) ? sportRoh : "laufsport",
     // Ein verstecktes "0" vor dem Kaestchen "1": get() liefert nur das erste
     // — getAll() sieht beide. Ohne Feld (Anlegen) gilt aktiv.
@@ -51,7 +56,24 @@ export async function legeRunclubAnAction(formData: FormData): Promise<void> {
   await requireAdmin();
   const w = clubWerte(formData);
   if (!w.name) mitFehler("Der Club braucht einen Namen.");
+  // Der regelmaessige Lauf gleich mit — die meisten Clubs haben genau einen,
+  // und ohne ihn ist das Profil nur ein Name. Weitere Laeufe und
+  // Einzeltermine kommen jederzeit auf der Club-Seite dazu.
+  const wd = parseWochentage(formData.getAll("lauf_wd").map(String));
+  const startRoh = text(formData, "lauf_startTime");
+  if (wd && startRoh && !istUhrzeit(startRoh)) mitFehler("Die Uhrzeit des Laufs ist nicht lesbar (z.B. 18:30).");
   const id = await legeRunclubAn(w);
+  if (wd) {
+    const dauerRoh = Number(text(formData, "lauf_dauerMin").replace(",", "."));
+    const typRoh = text(formData, "lauf_typ");
+    await addRunclubLauf(id, {
+      titel: text(formData, "lauf_titel").slice(0, 120) || "Clublauf",
+      weekdays: wd,
+      startTime: startRoh ? normalisiereUhrzeit(startRoh) : null,
+      dauerMin: Number.isFinite(dauerRoh) && dauerRoh > 0 ? Math.min(600, Math.round(dauerRoh)) : null,
+      typ: istGemeinsamTyp(typRoh) ? typRoh : "locker",
+    });
+  }
   revalidatePath(SEITE);
   revalidatePath("/runclubs");
   redirect(`${SEITE}/${id}?angelegt=1`);

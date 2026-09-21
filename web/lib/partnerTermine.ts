@@ -123,6 +123,15 @@ export type GemeinsamerTermin = {
   treffpunkt: string | null;
   /** Runclub: der Athlet hat sich fuer diesen Tag abgemeldet (eigene Absage). */
   eigeneAbsage: boolean;
+  /**
+   * Steht dieser Termin im PLAN des Athleten — oder ist er nur Information?
+   *
+   * Eine Verabredung ist immer eingetragen (sie ist die Abmachung selbst). Ein
+   * Clublauf ist es erst, wenn der Athlet sich dafuer eingetragen hat (ganze
+   * Regel oder dieser Tag); vorher ist er Information fuer Laeufer und Coach
+   * — sichtbar, aber nicht erzwungen und nicht im Eigen-Check.
+   */
+  eingetragen: boolean;
 };
 
 function typOderLocker(v: unknown): GemeinsamTyp {
@@ -171,6 +180,7 @@ export function loeseVerabredungen(
         titel: "",
         treffpunkt: null,
         eigeneAbsage: false,
+        eingetragen: true,
       });
       continue;
     }
@@ -192,18 +202,25 @@ export function loeseVerabredungen(
       titel: "",
       treffpunkt: null,
       eigeneAbsage: false,
+      eingetragen: true,
     });
   }
   return heraus.sort(sortiereTermine);
 }
 
 /**
- * Laeufe eines Runclubs, die an EINEM Tag fuer DIESEN Athleten gelten.
+ * Laeufe eines Runclubs an EINEM Tag — als INFORMATION fuer den Athleten, der
+ * Mitglied ist, und als fester Termin, sobald er sich eingetragen hat.
  *
- * Nur Laeufe, bei denen er dabei ist (`teilnahmen`, ids von Regel- oder
- * Einzelzeilen). Eine Club-Ausnahme (entfaellt) nimmt den Tag weg; eine
- * eigene Absage (`absagen`, "laufId|datum") laesst ihn als "abgesagt" stehen,
- * damit sichtbar bleibt, dass an dem Tag ein Clublauf waere.
+ * `teilnahmen` traegt Schluessel in zwei Formen: "laufId" (die ganze Regel
+ * bzw. der Einzellauf) und "laufId|datum" (ein Tag einer Regel). Nur daran
+ * haengt `eingetragen`. Eine Club-Ausnahme (entfaellt) nimmt den Tag ganz
+ * weg; eine eigene Absage ("laufId|datum" in `absagen`) laesst einen
+ * eingetragenen Tag als "abgesagt" stehen, damit sichtbar bleibt, dass an dem
+ * Tag ein Clublauf waere.
+ *
+ * Wer NICHT Mitglied ist, uebergibt gar keine Laeufe — die Mitgliedschaft
+ * entscheidet der Aufrufer (lib/runclubRepo.ts), nicht diese Funktion.
  */
 export function loeseRunclubLaeufe(
   laeufe: RunclubLaufZeile[],
@@ -221,9 +238,10 @@ export function loeseRunclubLaeufe(
   const heraus: GemeinsamerTermin[] = [];
   for (const l of laeufe) {
     if (l.regelId) continue;
-    if (!opts.teilnahmen.has(l.id)) continue;
     const mit = opts.clubNamen.get(l.runclubId) ?? "Runclub";
-    const eigeneAbsage = opts.absagen.has(`${l.id}|${datum}`);
+    const eingetragen = opts.teilnahmen.has(l.id) || opts.teilnahmen.has(`${l.id}|${datum}`);
+    // Abmelden kann sich nur, wer eingetragen ist — sonst gibt es nichts abzusagen.
+    const eigeneAbsage = eingetragen && opts.absagen.has(`${l.id}|${datum}`);
     if (l.datum) {
       if (l.datum !== datum || l.entfaellt) continue;
       heraus.push({
@@ -242,6 +260,7 @@ export function loeseRunclubLaeufe(
         titel: l.titel,
         treffpunkt: l.treffpunkt ?? null,
         eigeneAbsage,
+        eingetragen,
       });
       continue;
     }
@@ -264,6 +283,7 @@ export function loeseRunclubLaeufe(
       titel: a?.titel || l.titel,
       treffpunkt: a?.treffpunkt ?? l.treffpunkt ?? null,
       eigeneAbsage,
+      eingetragen,
     });
   }
   return heraus.sort(sortiereTermine);
@@ -296,9 +316,13 @@ export function termineImZeitraum(
   return heraus;
 }
 
-/** Ein Termin, der noch stattfindet — nicht abgesagt. */
+/**
+ * Ein Termin, der fuer den Athleten ANSTEHT: eingetragen und nicht abgesagt.
+ * Nur solche werden beim Planen erzwungen und im Eigen-Check geprueft — ein
+ * Clublauf, der nur Information ist, nicht.
+ */
 export function istAktiv(t: GemeinsamerTermin): boolean {
-  return t.status !== "abgesagt";
+  return t.status !== "abgesagt" && t.eingetragen;
 }
 
 /** Session-Typ (lib/gating.ts) fuer die eigene Einheit an einem gemeinsamen Termin. */
@@ -385,7 +409,8 @@ export function tagLabel(iso: string): string {
 /** Eine Zeile je Termin — fuer den Coach-Kontext und den Werkzeug-Text. */
 export function terminZeile(t: GemeinsamerTermin): string {
   const status = t.status === "offen" ? "" : ` [${STATUS_LABEL[t.status]}]`;
-  return `- ${tagLabel(t.datum)}${t.startTime ? ` ${t.startTime}` : ""}: ${terminTitel(t)} — ${terminKennzahlen(t)}${t.wiederkehrend ? " (wiederkehrend)" : ""}${status}`;
+  const info = t.eingetragen ? "" : " [nur Info — nicht eingetragen]";
+  return `- ${tagLabel(t.datum)}${t.startTime ? ` ${t.startTime}` : ""}: ${terminTitel(t)} — ${terminKennzahlen(t)}${t.wiederkehrend ? " (wiederkehrend)" : ""}${status}${info}`;
 }
 
 /**
@@ -409,6 +434,11 @@ export function renderGemeinsameTermine(
     '"6x3 Min hart, 2 Min Trab" ist eine gemeinsame Einheit (zusammen starten, jeder sein Tempo, an der Pause treffen) — "6x1000 in 4:00" ist keine.',
     "Locker heisst: Tempo verhandelbar. Lang: nur bei aehnlicher Zieldauer. Schwelle/Tempo zu zweit ist heikel (Zone-3-Falle). Ruhetag und Wettkampf werden nie geteilt.",
     "Du kannst Verabredungen weder anlegen noch absagen — das tut der Athlet selbst auf /freunde. Passt ein Termin nicht zu seinem Zustand, frag IHN und nenn die drei Wege: halten / halten, aber kleiner / absagen. Die App schickt von sich aus nichts an den Partner.",
+    ...(imFenster.some((t) => t.art === "runclub" && !t.eingetragen)
+      ? [
+          "CLUBLAEUFE mit [nur Info] stehen NICHT im Plan: der Athlet ist Mitglied des Clubs, hat sich fuer diesen Lauf aber nicht eingetragen. Passt der Lauf zu seinem Plan, schlag ihn vor. Will er hin, traegt er sich auf /runclubs ein ODER du planst den Lauf auf seinen Wunsch mit edit_planned_workouts als feste Einheit (Titel mit dem Clubnamen) — beides ergibt EINE Zeile, nie zwei.",
+        ]
+      : []),
     ...imFenster.map(terminZeile),
   ].join("\n");
 }
