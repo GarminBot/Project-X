@@ -46,7 +46,7 @@
 //     einzelne Intervalle sind auf der Uhr dasselbe wie 4x — nur laenger
 //     aufgeschrieben. Das zu verwerfen waere Formalismus ohne Gegenwert.
 
-import type { WatchStep } from "@/db/schema";
+import type { WatchSingleStep, WatchStep } from "@/db/schema";
 
 /** Woerter, nach denen eine vorangehende Zahl eine Wiederholungszahl IST. */
 const WIEDERHOLUNGS_WORT =
@@ -143,14 +143,112 @@ export function pruefeStrukturTreue(detail: string, steps: WatchStep[] | null | 
   };
 }
 
+// ── KRAFT: NAMEN UND SAETZE ────────────────────────────────────────────────
+//
+// Die zweite Klasse von "steht auf der Uhr, aber unbrauchbar", gemessen an den
+// Kraft-Strukturen der Produktion (21.09.2026):
+//
+//   - Schritte OHNE Uebungsnamen. Eine 40-Minuten-Einheit mit fuenf Uebungen
+//     lag als "warmup 5 Min + 10x interval 0.5 Min" vor, kein einziger Schritt
+//     benannt — auf der Uhr steht dann zehnmal "Interval". Eine andere hatte
+//     acht Schritte, acht ohne Namen.
+//   - SAETZE IN EINEN SCHRITT GEPACKT. "Kniebeuge: 4 Saetze a 8-12 Wdh.,
+//     2-3 Min Pause" als EIN 12-Minuten-Schritt. Die Uhr zaehlt dann einen
+//     einzigen Countdown, der Athlet weiss weder, wann der Satz endet, noch
+//     wann die Pause. Genau das Gegenteil dessen, wofuer Kraft auf die Uhr
+//     kam ("die Zeit, in welcher man planken muss, messen", 26.07.2026).
+//
+// Beides ist mechanisch pruefbar, ohne den Text zu verstehen — und beides
+// laesst pruefeStrukturTreue durch, weil dort nur Wiederholungszahlen des
+// TEXTES gegen Belastungsabschnitte gezaehlt werden.
+
+/** Trainingsarten, bei denen ein Belastungsschritt ohne Namen auf der Uhr nur "Interval" heisst. */
+export const NAMENSPFLICHT: ReadonlySet<string> = new Set(["strength", "yoga", "pilates", "hiit", "cardio"]);
+
+/**
+ * "3x 6 Wiederholungen", "4 Saetze", "2×6", "3-4 Sätze" IM SCHRITTNAMEN —
+ * die Zahl VOR dem x oder dem Satz-Wort; bei einem Bereich die untere.
+ * Kein Treffer bei "8-12 Wdh." (Wiederholungen sind keine Saetze) und bei
+ * "1/3 Kniebeuge" (der Schraegstrich schliesst die Zaehlung "i/n" aus).
+ */
+const RE_SAETZE = new RegExp(
+  String.raw`(?<![\d,.:/])(\d{1,2})\s*(?:[-–]\s*(\d{1,2}))?\s*(?:[x×]\s*\d|(?:Saetze|Sätze|Serien|Durchgaenge|Durchgänge|Runden)\b)`,
+  "i",
+);
+
+export type KraftStruktur = { ok: true } | { ok: false; hinweis: string };
+
+/**
+ * Traegt jede Belastung einen Namen, und ist kein Satz-Block in einen Schritt
+ * gefaltet? Fuer Trainingsarten ausserhalb der Namenspflicht immer ok.
+ *
+ * "Gefaltet" heisst: der Name nennt N Saetze, aber der Schritt laeuft weniger
+ * als N-mal — als Einzelschritt einmal, in einem Wiederholungsblock so oft wie
+ * dessen Durchgaenge. Ein Modell, das die Saetze selbst AUSSCHREIBT und jeden
+ * gleich benennt ("Kniebeuge 3x5" dreimal hintereinander), faltet nichts:
+ * dann steht derselbe Name N-mal da, und das zaehlt wie ein Block.
+ */
+export function pruefeKraftStruktur(sport: string | null | undefined, steps: WatchStep[] | null | undefined): KraftStruktur {
+  if (!sport || !NAMENSPFLICHT.has(sport) || !Array.isArray(steps) || steps.length === 0) return { ok: true };
+  let belastungen = 0;
+  let ohneNamen = 0;
+  const gefaltet: string[] = [];
+  // Wie oft derselbe Name unter den Einzelschritten vorkommt — fuer die
+  // ausgeschriebene Form.
+  const namenZaehler = new Map<string, number>();
+  for (const s of steps) {
+    if (s.kind === "single" && s.stepType === "interval" && s.description?.trim()) {
+      const n = s.description.trim();
+      namenZaehler.set(n, (namenZaehler.get(n) ?? 0) + 1);
+    }
+  }
+  const pruefe = (s: WatchSingleStep, durchgaenge: number) => {
+    if (s.stepType !== "interval") return;
+    belastungen += 1;
+    const name = s.description?.trim() ?? "";
+    if (!name) {
+      ohneNamen += 1;
+      return;
+    }
+    const m = name.match(RE_SAETZE);
+    const n = m ? Number(m[1]) : 0;
+    if (n >= 2 && Math.max(durchgaenge, namenZaehler.get(name) ?? 0) < n) gefaltet.push(name.slice(0, 40));
+  };
+  for (const s of steps) {
+    if (s.kind === "repeat") for (const k of s.steps ?? []) pruefe(k, Math.max(1, s.iterations ?? 1));
+    else pruefe(s, 1);
+  }
+  const teile: string[] = [];
+  if (ohneNamen > 0) {
+    teile.push(
+      (ohneNamen === belastungen
+        ? "Kein Belastungsschritt trägt einen Übungsnamen"
+        : `${ohneNamen} von ${belastungen} Belastungsschritten tragen keinen Übungsnamen`) +
+        " — auf der Uhr stünde dort nur „Interval“.",
+    );
+  }
+  if (gefaltet.length > 0) {
+    teile.push(
+      `„${gefaltet[0]}“ fasst mehrere Sätze in einen Schritt — jeder Satz gehört als eigener Schritt auf die Uhr (Wiederholungsblock mit Übung und Pause).`,
+    );
+  }
+  return teile.length === 0 ? { ok: true } : { ok: false, hinweis: teile.join(" ") };
+}
+
 /**
  * Der Hinweis, oder null — fuer Aufrufer, die nur anzeigen wollen.
  *
  * Eine leere Schrittfolge ergibt null: da ist noch nichts erzeugt, also auch
  * nichts falsch. Die Struktur entsteht erst beim Push.
+ *
+ * Mit `sport` kommt die Kraft-Pruefung dazu (Namen und Saetze); ohne bleibt
+ * es bei der Wiederholungs-Treue — fuer Aufrufer, die die Sportart nicht
+ * kennen.
  */
-export function strukturHinweisOderNull(detail: string, steps: WatchStep[] | null | undefined): string | null {
+export function strukturHinweisOderNull(detail: string, steps: WatchStep[] | null | undefined, sport?: string | null): string | null {
   if (!steps || steps.length === 0) return null;
   const t = pruefeStrukturTreue(detail, steps);
-  return t.treu ? null : t.hinweis;
+  if (!t.treu) return t.hinweis;
+  const k = pruefeKraftStruktur(sport, steps);
+  return k.ok ? null : k.hinweis;
 }

@@ -41,6 +41,18 @@ export const WATCH_PUSH_TOOL: Anthropic.Tool = {
           "Nur cleanup_date. true = jetzt aufraeumen; nimm das direkt, wenn der Athlet schon zugestimmt hat ('loesch die falschen', 'loesch alle', 'raeum auf') — dann NICHT nochmal fragen. Ohne confirm siehst du nur, was da liegt, und fragst ihn.",
       },
       garminWorkoutId: { type: "string", description: "Nur bei remove_by_id: die id aus der garmin_plan-Liste." },
+      // FEHLTE BIS ZUM 21.09.2026 — der Handler las `slot` laengst, das Schema
+      // kannte es nicht, und unter additionalProperties:false konnte das
+      // Modell es nie mitgeben. An einem Doppeltag (8.4) traf jeder Aufruf die
+      // erste Einheit; die Antwort riet "sag slot mit", was unmoeglich war.
+      // Belegt an einem echten Konto: an fuenf Doppeltagen in Folge lag die
+      // Morgeneinheit auf der Uhr, die Abend-Krafteinheit war nie versucht.
+      slot: {
+        type: "string",
+        enum: ["am", "pm"],
+        description:
+          "Nur bei push/remove und nur, wenn an dem Tag ZWEI Einheiten stehen: welche gemeint ist. Ohne slot werden an einem Doppeltag BEIDE gepusht bzw. entfernt.",
+      },
     },
     required: ["action"],
     additionalProperties: false,
@@ -175,54 +187,73 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
   const date = input.date?.trim();
   if (!date) return "Kein Datum angegeben — nichts unternommen.";
 
-  // Mit Slot genau die gemeinte Einheit, ohne Slot die fruehere des Tages
-  // (8.4). Gibt es an dem Tag zwei und der Coach nennt keinen Slot, wird das
-  // in der Antwort ausdruecklich gesagt — sonst pusht er stillschweigend die
-  // falsche.
+  // Mit Slot genau die gemeinte Einheit, ohne Slot ALLE Einheiten des Tages
+  // (8.4): "push mir den Mittwoch auf die Uhr" meint an einem Doppeltag beide.
+  //
+  // Bis zum 21.09.2026 nahm der Handler ohne Slot die ERSTE und bat um einen
+  // Slot, den das Schema gar nicht anbot. Die zweite Einheit eines Doppeltags
+  // war damit aus dem Gespraech heraus unerreichbar — weder pushbar noch
+  // entfernbar.
   const alle = await getPlannedWorkoutsByDate(userId, date);
-  const workout = input.slot ? alle.find((w) => w.slot === input.slot) : alle[0];
-  if (!workout) {
-    return input.slot
-      ? `Für ${date} gibt es keine ${input.slot === "am" ? "Morgen" : "Abend"}-Einheit im aktuellen Trainingsplan.`
-      : `Für ${date} gibt es keine geplante Einheit im aktuellen Trainingsplan.`;
+  if (alle.length === 0) return `Für ${date} gibt es keine geplante Einheit im aktuellen Trainingsplan.`;
+  const gemeint = input.slot ? alle.filter((w) => w.slot === input.slot) : alle;
+  if (gemeint.length === 0) {
+    return `Für ${date} gibt es keine ${slotLabel(input.slot)}-Einheit — dort steht: ${alle
+      .map((w) => `"${w.title}" (${slotLabel(w.slot) || "ganztags"})`)
+      .join(", ")}.`;
   }
-  const mehrdeutig = !input.slot && alle.length > 1;
-  const slotHinweis = mehrdeutig
-    ? ` (An dem Tag stehen zwei Einheiten — ich habe die ${slotLabel(workout.slot) || "erste"} genommen. Sag \"slot\" mit, wenn du die andere meinst.)`
-    : "";
+  // Bei einem Doppeltag traegt jede Antwortzeile den Tagesabschnitt, damit
+  // der Coach die beiden auseinanderhalten kann.
+  const wer = (w: (typeof alle)[number]) => `"${w.title}" (${date}${alle.length > 1 ? `, ${slotLabel(w.slot) || "ganztags"}` : ""})`;
 
   if (input.action === "remove") {
-    const result = await removeWorkoutFromWatch(userId, {
+    const antworten: string[] = [];
+    for (const workout of gemeint) {
+      const result = await removeWorkoutFromWatch(userId, {
+        id: workout.id,
+        garminWorkoutId: workout.garminWorkoutId,
+        garminScheduleId: workout.garminScheduleId,
+      });
+      antworten.push(result.ok ? `${wer(workout)} wurde von der Uhr entfernt.` : `${wer(workout)}: Entfernen von der Uhr fehlgeschlagen: ${result.error}`);
+      // Laeuft die Sitzung nicht mehr oder greift das Rate-Limit, scheitert
+      // die zweite genauso — und jeder weitere Versuch reizt Garmins Sperre.
+      if (!result.ok && result.rateLimited) break;
+    }
+    return antworten.join(" ");
+  }
+
+  const antworten: string[] = [];
+  for (const workout of gemeint) {
+    // Die Schrittfolge muss NICHT vorliegen — sie wird beim Push aus dem
+    // detail-Text erzeugt, falls sie fehlt (lib/watchStepGen.ts). Geprüft wird
+    // nur noch, ob die Einheit überhaupt aufs Handgelenk gehört.
+    if (!workout.watchEligible) {
+      antworten.push(
+        `${wer(workout)} gehört nicht auf die Uhr — es ist ein Ruhetag oder ein fest verankerter externer Termin. Soll es doch dorthin, setz den Tag per edit_planned_workouts mit watchEligible und passendem watchSport neu (jede Trainingsart ist möglich, z.B. 'strength' für Kraft/Core, 'cardio', 'hiit', 'yoga', 'rowing').`,
+      );
+      continue;
+    }
+    const result = await pushWorkoutToWatch(userId, {
       id: workout.id,
+      title: workout.title,
+      detail: workout.detail,
+      date: workout.date,
+      watchEligible: workout.watchEligible,
+      watchPlan: workout.watchPlan,
       garminWorkoutId: workout.garminWorkoutId,
       garminScheduleId: workout.garminScheduleId,
+      startTime: workout.startTime,
     });
-    return result.ok
-      ? `"${workout.title}" (${date}) wurde von der Uhr entfernt.${slotHinweis}`
-      : `Entfernen von der Uhr fehlgeschlagen: ${result.error}`;
+    if (!result.ok) {
+      antworten.push(`${wer(workout)}: Push auf die Uhr fehlgeschlagen: ${result.error}`);
+      if (result.rateLimited) break;
+      continue;
+    }
+    // Was dabei verloren ging, sagt der Coach dem Athleten — nie still
+    // (lib/uhr/abbildung.ts): die Startzeit, ein entfallenes Zielband, eine
+    // unvollstaendige Struktur.
+    const verluste = verlusteKurz(result.verluste ?? []);
+    antworten.push(`${wer(workout)} wurde auf die Uhr gepusht.${verluste ? ` Hinweis: ${verluste}` : ""}`);
   }
-
-  // Die Schrittfolge muss NICHT vorliegen — sie wird beim Push aus dem
-  // detail-Text erzeugt, falls sie fehlt (lib/watchStepGen.ts). Geprüft wird
-  // nur noch, ob die Einheit überhaupt aufs Handgelenk gehört.
-  if (!workout.watchEligible) {
-    return `"${workout.title}" (${date}) gehört nicht auf die Uhr — es ist ein Ruhetag oder ein fest verankerter externer Termin. Soll es doch dorthin, setz den Tag per edit_planned_workouts mit watchEligible und passendem watchSport neu (jede Trainingsart ist möglich, z.B. 'strength' für Kraft/Core, 'cardio', 'hiit', 'yoga', 'rowing').`;
-  }
-
-  const result = await pushWorkoutToWatch(userId, {
-    id: workout.id,
-    title: workout.title,
-    detail: workout.detail,
-    date: workout.date,
-    watchEligible: workout.watchEligible,
-    watchPlan: workout.watchPlan,
-    garminWorkoutId: workout.garminWorkoutId,
-    garminScheduleId: workout.garminScheduleId,
-    startTime: workout.startTime,
-  });
-  if (!result.ok) return `Push auf die Uhr fehlgeschlagen: ${result.error}`;
-  // Was dabei verloren ging, sagt der Coach dem Athleten — nie still
-  // (lib/uhr/abbildung.ts). Bei Garmin ist das heute die Startzeit.
-  const verluste = verlusteKurz(result.verluste ?? []);
-  return `"${workout.title}" (${date}) wurde auf die Uhr gepusht.${verluste ? ` Hinweis: ${verluste}` : ""}`;
+  return antworten.join(" ");
 }

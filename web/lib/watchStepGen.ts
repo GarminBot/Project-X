@@ -31,7 +31,9 @@ import { rueckfallModellFuer } from "./llm/modelle";
 import { schluesselVorhanden } from "./llm/aufruf";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import { WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
-import { pruefeStrukturTreue, strukturHinweisOderNull } from "./uhrStrukturTreue";
+import { pruefeKraftStruktur, pruefeStrukturTreue, strukturHinweisOderNull } from "./uhrStrukturTreue";
+import { bereinigeZiele, zielePlausibel } from "./uhr/zielPlausibilitaet";
+import type { Schwellen, Verlust } from "./uhr/abbildung";
 
 // Ein einzelnes Workout ist klein (gemessen 90-280 Output-Tokens). Grosszügig
 // gedeckelt, damit auch ein langer Kraft-Zirkel vollständig durchkommt.
@@ -49,6 +51,14 @@ const DEADLINE_MS = 20_000;
 export const WATCH_STRUCTURE_RULES =
   "- watchSteps muss ein ECHTES strukturiertes Workout sein, so wie es auf einer Sportuhr angezeigt würde. Nennt der Text eine Struktur wie \"45-50 Min locker, danach 6x100m Steigerungen mit vollständiger Erholung\", wird daraus exakt: ein warmup-Schritt (~45-50 Min, lockeres Ziel), ein repeat-Block (6x: interval-Schritt über 100m ohne enges Zeitziel + recovery-Schritt), optional cooldown falls genannt. Intervalle/Steigerungen/Sprints IMMER als eigene Schritte modellieren, nicht in die Gesamtdauer verrechnen; nur eine wirklich durchgehende Einheit ohne jede Struktur (Longrun, lockerer Dauerlauf) darf ein einzelner interval-Schritt über die Gesamtdauer sein.\n" +
   "- Kraft/Core/Cardio/HIIT/Yoga modellierst du als zeitbasierte Schritte MIT description je Übung, z.B. \"3x60s Plank, 60s Pause\" als repeat(3x: [interval 1 Min 'Plank', rest 1 Min 'Pause']) — die Uhr misst dann jede Halte- und Pausenzeit; reps-basierte Übungen als realistische Zeitschätzung mit der Wiederholungszahl in der description.\n" +
+  // Gemessen am 21.09.2026 an den Kraft-Strukturen der Produktion: Saetze in
+  // einen 12-Minuten-Schritt gefaltet ("Kniebeuge: 4 Saetze a 8-12 Wdh."),
+  // Schritte ganz ohne Uebungsnamen, und Zielwerte wie "Puls 80-90" (die
+  // "% 1RM" aus dem Text) oder "Watt 0-0". lib/uhrStrukturTreue.ts und
+  // lib/uhr/zielPlausibilitaet.ts fangen das ab — die Regel hier soll es gar
+  // nicht erst entstehen lassen.
+  "- KRAFT im Detail: JEDER SATZ ist ein eigener Schritt — pro Übung ein repeat-Block mit iterations = Anzahl Sätze, darin ein interval-Schritt (description = Übung und Wiederholungszahl, z.B. 'Kniebeuge 5 Wdh.', Dauer = realistische Satzdauer) und ein rest-Schritt für die Satzpause. NIE mehrere Sätze in einen langen Schritt packen ('Kniebeuge: 4 Sätze, 12 Min' ist falsch). Jeder Belastungsschritt bei Kraft/Core/HIIT/Yoga trägt einen Übungsnamen. Kraft, Yoga und Pilates bekommen KEIN target.\n" +
+  "- Zielwerte sind IMMER absolute Werte in bpm, Watt oder min/km — nie Zonennummern (3-4), nie Anteile (0.6-0.7), nie Prozent (80-90 % 1RM) und nie 0. Passt kein Wert, dann KEIN target-Feld.\n" +
   // Der gemeldete Fehler vom 19.09.2026, woertlich: "10 Min Z1 einlaufen,
   // 28 Min Z2, DARIN 6 Antritte à 50 m mit vollen Pausen, letzte 10 Min
   // auslaufen" wurde zu warmup 10 / interval 28 / cooldown 10 — die sechs
@@ -92,6 +102,12 @@ export async function generateWatchSteps(params: {
    * Unsichtbar waren damit die Kosten UND der Budget-Waechter.
    */
   userId?: string;
+  /**
+   * Die Leistungsschwellen als Zahlen — fuer die Plausibilitaet der Zielwerte
+   * (lib/uhr/zielPlausibilitaet.ts). `thresholds` ist derselbe Stand als Text
+   * fuer das Modell; ohne die Zahlen gelten die absoluten Grenzen.
+   */
+  schwellen?: Schwellen | null;
 }): Promise<WatchStepGenResult> {
 
   // Guenstiges Modell mit Netz: aus einem fertigen detail-Text eine
@@ -121,10 +137,14 @@ export async function generateWatchSteps(params: {
     // MAX_TOKENS bleibt als Untergrenze (Muster aus lib/meal.ts): faellt das
     // geroutete Budget je unter den erprobten Wert, gewinnt der erprobte.
     (model) => generateWatchStepsMitModell(params, model, Math.max(routing.maxTokens, MAX_TOKENS)),
-    // Zwei Haken, nicht einer: die FORM (nimmt das SDK die Schritte an?) und
-    // die TREUE (steht die im Text genannte Struktur ueberhaupt drin?). Der
-    // zweite fehlte bis zum 19.09.2026 — siehe lib/uhrStrukturTreue.ts.
-    (r) => r.ok && istBrauchbareSchritte(r.steps) && pruefeStrukturTreue(params.detail, r.steps).treu,
+    // Vier Haken, nicht einer: die FORM (nimmt das SDK die Schritte an?), die
+    // TREUE (steht die im Text genannte Struktur ueberhaupt drin?), bei Kraft
+    // die NAMEN und SAETZE (heisst jeder Schritt wie seine Uebung, ist jeder
+    // Satz ein Schritt?) und die ZIELE (sind es Schlagzahlen, nicht
+    // Zonennummern?). Der zweite fehlte bis zum 19.09.2026, die letzten beiden
+    // bis zum 21.09.2026 — siehe lib/uhrStrukturTreue.ts und
+    // lib/uhr/zielPlausibilitaet.ts.
+    (r) => r.ok && istBrauchbareSchritte(r.steps) && pruefeStrukturTreue(params.detail, r.steps).treu && pruefeKraftStruktur(params.sport, r.steps).ok && zielePlausibel(params.sport, r.steps, params.schwellen),
     `generateWatchSteps("${params.title}")`,
   );
 }
@@ -268,11 +288,36 @@ export async function ensureWatchPlan(
      * angefordert hat.
      */
     neuBeiUnvollstaendig?: boolean;
+    /**
+     * Die Leistungsschwellen als Zahlen — fuer die Plausibilitaet der
+     * Zielwerte (lib/uhr/zielPlausibilitaet.ts). `thresholds` ist derselbe
+     * Stand als Text fuer das Modell; ohne die Zahlen gelten die absoluten
+     * Grenzen (60-230 bpm usw.), mit ihnen die relativen.
+     */
+    schwellen?: Schwellen | null;
   },
 ): Promise<
-  | { ok: true; watchPlan: WatchPlan; erzeugt: boolean; strukturHinweis?: string }
+  | { ok: true; watchPlan: WatchPlan; erzeugt: boolean; strukturHinweis?: string; verluste?: Verlust[] }
   | { ok: false; error: string }
 > {
+  // JEDER Rueckgabeweg laeuft durch die Zielwert-Bereinigung — die
+  // gespeicherte Struktur genauso wie die frisch erzeugte. Die 21 unplausiblen
+  // Ziele vom 21.09.2026 lagen alle in GESPEICHERTEN Strukturen; nur die
+  // Erzeugung zu pruefen liesse sie fuer immer stehen.
+  const fertig = (plan: WatchPlan, erzeugt: boolean, strukturHinweis: string | undefined) => {
+    const b = bereinigeZiele(plan, opts?.schwellen);
+    if (b.verluste.length > 0) {
+      console.warn(`ensureWatchPlan: Zielwerte bereinigt fuer "${row.title}" — ${b.verluste.map((v) => v.text).join(" | ")}`);
+    }
+    return {
+      ok: true as const,
+      watchPlan: b.plan,
+      erzeugt,
+      ...(strukturHinweis ? { strukturHinweis } : {}),
+      ...(b.verluste.length > 0 ? { verluste: b.verluste } : {}),
+    };
+  };
+
   // Die gespeicherte Struktur, falls es eine gibt — sie bleibt bis zuletzt der
   // Rueckfall, auch wenn wir gerade versuchen, sie zu ersetzen.
   const gespeichert = row.watchPlan && row.watchPlan.steps?.length > 0 ? row.watchPlan : null;
@@ -280,17 +325,26 @@ export async function ensureWatchPlan(
     // Auch eine GESPEICHERTE Struktur wird geprueft: die 45 Strukturen, die
     // vor dieser Pruefung entstanden sind, liegen weiterhin in der Datenbank.
     const treue = pruefeStrukturTreue(row.detail, gespeichert.steps);
-    if (treue.treu || !opts?.neuBeiUnvollstaendig || !row.watchEligible) {
-      return { ok: true, watchPlan: gespeichert, erzeugt: false, strukturHinweis: treue.treu ? undefined : treue.hinweis };
+    const kraft = pruefeKraftStruktur(gespeichert.sport, gespeichert.steps);
+    const hinweis = !treue.treu ? treue.hinweis : !kraft.ok ? kraft.hinweis : undefined;
+    if (!hinweis || !opts?.neuBeiUnvollstaendig || !row.watchEligible) {
+      return fertig(gespeichert, false, hinweis);
     }
-    console.warn(`ensureWatchPlan: gespeicherte Struktur fuer "${row.title}" unvollstaendig, erzeuge neu — ${treue.hinweis}`);
+    console.warn(`ensureWatchPlan: gespeicherte Struktur fuer "${row.title}" unvollstaendig, erzeuge neu — ${hinweis}`);
   }
   if (!row.watchEligible) {
     return { ok: false, error: "Diese Einheit ist nicht für die Uhr vorgesehen (Ruhetag oder fester externer Termin)." };
   }
 
   const sport = row.watchSport ?? row.watchPlan?.sport ?? "other";
-  const generated = await generateWatchSteps({ title: row.title, detail: row.detail, sport, thresholds, userId });
+  const generated = await generateWatchSteps({
+    title: row.title,
+    detail: row.detail,
+    sport,
+    thresholds,
+    userId,
+    schwellen: opts?.schwellen,
+  });
   if (!generated.ok) {
     // EIN NETZFEHLER DARF DEN NORMALFALL NICHT VERSCHLECHTERN: lag schon eine
     // Struktur vor, bleibt es bei ihr. Ohne diesen Rueckfall haette der
@@ -298,23 +352,13 @@ export async function ensureWatchPlan(
     // nicht pushbar" gemacht — schlimmer als der Zustand, den er behebt.
     if (gespeichert) {
       console.warn(`ensureWatchPlan: Neuversuch fuer "${row.title}" fehlgeschlagen (${generated.error}) — behalte die gespeicherte Struktur.`);
-      return {
-        ok: true,
-        watchPlan: gespeichert,
-        erzeugt: false,
-        strukturHinweis: strukturHinweisOderNull(row.detail, gespeichert.steps) ?? undefined,
-      };
+      return fertig(gespeichert, false, strukturHinweisOderNull(row.detail, gespeichert.steps, gespeichert.sport) ?? undefined);
     }
     return { ok: false, error: generated.error };
   }
-  const treue = pruefeStrukturTreue(row.detail, generated.steps);
-  if (!treue.treu) {
-    console.warn(`ensureWatchPlan: Struktur unvollstaendig fuer "${row.title}" — ${treue.hinweis}`);
+  const hinweis = strukturHinweisOderNull(row.detail, generated.steps, sport) ?? undefined;
+  if (hinweis) {
+    console.warn(`ensureWatchPlan: Struktur unvollstaendig fuer "${row.title}" — ${hinweis}`);
   }
-  return {
-    ok: true,
-    watchPlan: { sport, steps: generated.steps },
-    erzeugt: true,
-    strukturHinweis: treue.treu ? undefined : treue.hinweis,
-  };
+  return fertig({ sport, steps: generated.steps }, true, hinweis);
 }

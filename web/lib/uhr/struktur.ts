@@ -18,7 +18,7 @@ import { formatPace } from "../analyticsShaping";
 import { sichtbareSchwellen } from "../thresholds";
 import { ensureWatchPlan } from "../watchStepGen";
 import { strukturHinweisOderNull } from "../uhrStrukturTreue";
-import type { Schwellen } from "./abbildung";
+import type { Schwellen, Verlust } from "./abbildung";
 
 export type StrukturZeile = {
   id: string;
@@ -30,7 +30,15 @@ export type StrukturZeile = {
 };
 
 export type StrukturErgebnis =
-  | { ok: true; watchPlan: WatchPlan; erzeugt: boolean; schwellen: Schwellen | null; strukturHinweis?: string }
+  | {
+      ok: true;
+      watchPlan: WatchPlan;
+      erzeugt: boolean;
+      schwellen: Schwellen | null;
+      strukturHinweis?: string;
+      /** Zielwerte, die als unplausibel entfallen sind (lib/uhr/zielPlausibilitaet.ts) — fuer den Athleten. */
+      verluste?: Verlust[];
+    }
   | { ok: false; error: string };
 
 /** Die plausiblen Schwellen des Athleten — fuer die Umrechnung in lib/uhr/abbildung.ts. */
@@ -94,7 +102,7 @@ export async function beschaffeStruktur(userId: string, row: StrukturZeile): Pro
   // als Erzeugung: er kostet einen Aufruf und soll deshalb unter derselben
   // Drossel stehen wie jeder andere.
   const hatStruktur = (row.watchPlan?.steps?.length ?? 0) > 0;
-  const hinweis = hatStruktur ? strukturHinweisOderNull(row.detail, row.watchPlan?.steps) : null;
+  const hinweis = hatStruktur ? strukturHinweisOderNull(row.detail, row.watchPlan?.steps, row.watchPlan?.sport) : null;
   const unvollstaendig = hinweis !== null;
 
   let neuErlaubt = true;
@@ -111,7 +119,7 @@ export async function beschaffeStruktur(userId: string, row: StrukturZeile): Pro
   // Der bewusste Einzel-Weg darf eine unvollstaendige Struktur neu bauen —
   // der Bulk-Push (lib/garminWorkouts.ts) ruft ensureWatchPlan ohne diese
   // Option und nimmt die gespeicherte.
-  const resolved = await ensureWatchPlan(row, lage.text, userId, { neuBeiUnvollstaendig: neuErlaubt });
+  const resolved = await ensureWatchPlan(row, lage.text, userId, { neuBeiUnvollstaendig: neuErlaubt, schwellen: lage.schwellen });
   if (!resolved.ok) return resolved;
   if (resolved.erzeugt) {
     try {
@@ -120,5 +128,12 @@ export async function beschaffeStruktur(userId: string, row: StrukturZeile): Pro
       console.error(`beschaffeStruktur: Speichern der Uhr-Struktur fehlgeschlagen für ${row.id}:`, err);
     }
   }
-  return { ok: true, watchPlan: resolved.watchPlan, erzeugt: resolved.erzeugt, schwellen: lage.schwellen, strukturHinweis: resolved.strukturHinweis };
+  return {
+    ok: true,
+    watchPlan: resolved.watchPlan,
+    erzeugt: resolved.erzeugt,
+    schwellen: lage.schwellen,
+    strukturHinweis: resolved.strukturHinweis,
+    verluste: resolved.verluste,
+  };
 }

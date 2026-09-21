@@ -465,7 +465,7 @@ export async function getActivePlan(
       // gespeicherter Befund waere ab der naechsten Planaenderung veraltet.
       // So gilt die Pruefung ausserdem sofort fuer die Strukturen, die vor
       // ihrer Einfuehrung entstanden sind — darunter die gemeldete vom 19.09.
-      uhrStrukturHinweis: strukturHinweisOderNull(w.detail, w.watchPlan?.steps),
+      uhrStrukturHinweis: strukturHinweisOderNull(w.detail, w.watchPlan?.steps, w.watchPlan?.sport),
       pinned: w.pinned,
       // Die Rueckmeldung des Athleten ("abgesagt", "teilweise") gehoert an die
       // Zeile, damit das Band sie am selben Tag zeigen kann.

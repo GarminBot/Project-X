@@ -41,6 +41,16 @@ function paceMinPerKmToMps(minPerKm: number): number {
 
 function buildWorkoutTarget(target: WatchStepTarget | undefined): WorkoutStepTarget {
   if (!target) return { type: "no_target" };
+  // Netz unter der Bereinigung (lib/uhr/zielPlausibilitaet.ts, ueber
+  // ensureWatchPlan): ein Ziel mit 0 oder NaN liesse das SDK mit dem
+  // englischen "target.min must be a positive number." werfen — so scheiterte
+  // am 08.09.2026 ein ganzer Push an einem Aufwaerm-Schritt. Ein Schritt ohne
+  // Ziel ist auf der Uhr immer noch der Schritt; ein gescheiterter Push ist
+  // gar nichts.
+  if (!(Number(target.min) > 0) || !(Number(target.max) > 0)) {
+    console.warn(`buildWorkoutTarget: ungueltiges Ziel ${JSON.stringify(target)} — Schritt geht ohne Ziel auf die Uhr.`);
+    return { type: "no_target" };
+  }
   if (target.type === "power") return { type: "power", min: target.min, max: target.max };
   if (target.type === "heart_rate") return { type: "heart_rate", min: target.min, max: target.max };
   return {
@@ -224,8 +234,10 @@ function watchErrorMessage(err: unknown): string {
 
 /**
  * `verluste` steht nur, wenn etwas verloren ging (lib/uhr/abbildung.ts) — bei
- * Garmin heute praktisch nur die Startzeit, die Garmin nicht kennt. Ohne
- * Verlust bleibt das Ergebnis exakt `{ ok: true }`, wie vor dem Umbau.
+ * Garmin die Startzeit, die Garmin nicht kennt, ein als unplausibel
+ * entfallenes Zielband (lib/uhr/zielPlausibilitaet.ts) oder eine
+ * unvollstaendige Struktur. Ohne Verlust bleibt das Ergebnis exakt
+ * `{ ok: true }`, wie vor dem Umbau.
  */
 export type WatchPushResult = { ok: true; verluste?: Verlust[] } | { ok: false; error: string; rateLimited?: boolean };
 
@@ -398,7 +410,7 @@ async function resolveWatchPlan(
   userId: string,
   row: { id: string; title: string; detail: string; watchEligible: boolean; watchPlan: WatchPlan | null },
 ): Promise<
-  | { ok: true; watchPlan: WatchPlan; schwellen: Schwellen | null; strukturHinweis?: string }
+  | { ok: true; watchPlan: WatchPlan; schwellen: Schwellen | null; strukturHinweis?: string; verluste?: Verlust[] }
   | { ok: false; error: string }
 > {
   const resolved = await beschaffeStruktur(userId, row);
@@ -406,7 +418,13 @@ async function resolveWatchPlan(
     await updateWatchPushResult(row.id, { watchStatus: "push_failed", watchPushError: resolved.error });
     return resolved;
   }
-  return { ok: true, watchPlan: resolved.watchPlan, schwellen: resolved.schwellen, strukturHinweis: resolved.strukturHinweis };
+  return {
+    ok: true,
+    watchPlan: resolved.watchPlan,
+    schwellen: resolved.schwellen,
+    strukturHinweis: resolved.strukturHinweis,
+    verluste: resolved.verluste,
+  };
 }
 
 // Manueller Einzel-Push — von /plan (Button je Zeile) und vom Coach-Tool
@@ -439,12 +457,17 @@ export async function pushWorkoutToWatch(
     return { ok: false, error: restored.error };
   }
   const ergebnis = await pushWorkoutWithSdk(restored.sdk, { ...workout, watchPlan: resolved.watchPlan, schwellen: resolved.schwellen });
-  // Eine unvollstaendige Struktur ist ein VERLUST bei der Abbildung, kein
-  // Fehlschlag: das Workout liegt auf der Uhr, nur ohne die Intervalle. Der
-  // vorhandene Verlust-Kanal traegt das bis zum Athleten (/plan zeigt die
-  // Zeile, das Coach-Werkzeug nennt sie in seiner Antwort).
-  if (ergebnis.ok && resolved.strukturHinweis) {
-    return { ...ergebnis, verluste: [...(ergebnis.verluste ?? []), { art: "struktur", text: resolved.strukturHinweis }] };
+  // Eine unvollstaendige Struktur und ein entfallenes Ziel sind VERLUSTE bei
+  // der Abbildung, kein Fehlschlag: das Workout liegt auf der Uhr, nur ohne
+  // die Intervalle bzw. ohne das Zielband. Der vorhandene Verlust-Kanal
+  // traegt das bis zum Athleten (/plan zeigt die Zeile, das Coach-Werkzeug
+  // nennt sie in seiner Antwort).
+  if (ergebnis.ok) {
+    const extra: Verlust[] = [
+      ...(resolved.verluste ?? []),
+      ...(resolved.strukturHinweis ? [{ art: "struktur" as const, text: resolved.strukturHinweis }] : []),
+    ];
+    if (extra.length > 0) return { ...ergebnis, verluste: [...(ergebnis.verluste ?? []), ...extra] };
   }
   return ergebnis;
 }
@@ -796,7 +819,11 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
       console.warn(`pushEligibleWorkoutsToWatch: Zeitbudget erreicht, ${eligible.length} Einheiten nicht alle gepusht.`);
       break;
     }
-    const resolved = await ensureWatchPlan(w, thresholds, userId);
+    // Mit den Schwellen als Zahlen: daran haengt die Zielwert-Bereinigung
+    // (lib/uhr/zielPlausibilitaet.ts). Was dabei entfaellt, steht im Log —
+    // der Bulk-Lauf hat keinen Athleten vor sich, dem er es sagen koennte;
+    // beim bewussten Einzel-Push kommt es als Verlust zurueck.
+    const resolved = await ensureWatchPlan(w, thresholds, userId, { schwellen: lage.schwellen });
     if (!resolved.ok) {
       await updateWatchPushResult(w.id, { watchStatus: "push_failed", watchPushError: resolved.error });
       continue;

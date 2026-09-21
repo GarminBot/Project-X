@@ -58,11 +58,12 @@ export type Schwellen = {
 
 const ZIEL_LABEL: Record<ZielTyp, string> = { heart_rate: "Puls", power: "Watt", pace: "Pace" };
 
-function zielText(t: WatchStepTarget): string {
+/** "Puls 140-150", "Watt 200-250", "Pace 4:00-4:30" — dieselbe Schreibweise in jeder Meldung. */
+export function zielText(t: WatchStepTarget): string {
   if (t.type === "pace") return `Pace ${paceText(t.min)}-${paceText(t.max)}`;
   return `${ZIEL_LABEL[t.type]} ${Math.round(t.min)}-${Math.round(t.max)}`;
 }
-function paceText(minProKm: number): string {
+export function paceText(minProKm: number): string {
   const min = Math.floor(minProKm);
   const sek = Math.round((minProKm - min) * 60);
   return sek === 60 ? `${min + 1}:00` : `${min}:${String(sek).padStart(2, "0")}`;

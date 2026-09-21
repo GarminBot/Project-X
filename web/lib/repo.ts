@@ -3247,7 +3247,26 @@ export async function setPlannedWorkout(
   const watchPlan = values.watchPlan ?? null;
   // PRO SLOT suchen, nicht pro Tag: sonst ueberschriebe das Setzen der
   // Abendeinheit die Morgeneinheit desselben Tages (8.4).
-  const existing = await getPlannedWorkoutByDate(userId, date, slot);
+  let existing = await getPlannedWorkoutByDate(userId, date, slot);
+  // ── EINE GANZTAGS-ZEILE LEGT SICH NIE NEBEN EINE AM/PM-ZEILE ────────────
+  //
+  // "ganztags" ist der Aufrufer, der den Tagesabschnitt nicht kennt (der
+  // rollende Planer, dessen Antwortschema keinen Slot hat) — es heisst "die
+  // Einheit des Tages", nicht "eine dritte Einheit". Gibt es die schon als
+  // am oder pm, wird SIE fortgeschrieben und behaelt ihren Slot.
+  //
+  // Belegt am 21.09.2026 an einem echten Konto: 26.09. "am" (vereinbart,
+  // auf der Uhr) UND "ganztags" (rollend ergaenzt) — zwei Zeilen, die die
+  // 8.4-Invariante brechen (ein Tag hat EINE Einheit oder ein am/pm-Paar).
+  // Der Slot-Vergleich fand die am-Zeile nicht und legte daneben ein.
+  //
+  // Bei einem Paar trifft es die fruehere (am): planEditTool 'set' raeumt ein
+  // Paar vorher selbst ab, wenn ein Ganztag gemeint ist — hier landet nur, wer
+  // das nicht getan hat, und fuer den ist "die erste Einheit fortschreiben"
+  // besser als eine dritte Zeile.
+  if (!existing && slot === "ganztags") {
+    existing = (await getPlannedWorkoutsByDate(userId, date))[0];
+  }
   if (existing) {
     // ── DIE IDs NUR LOESCHEN, WENN GARMIN DIE LOESCHUNG BESTAETIGT HAT ─────
     //
@@ -3270,7 +3289,9 @@ export async function setPlannedWorkout(
         day: values.day,
         title: values.title,
         detail: values.detail,
-        slot,
+        // Der Slot der ZEILE, nicht der Anfrage: beim Ganztags-Rueckfall oben
+        // bleibt die Morgeneinheit eine Morgeneinheit.
+        slot: existing.slot,
         sessionTyp: values.sessionTyp ?? null,
         durationMin: values.durationMin ?? null,
         // undefined = nicht erwaehnt, also stehen lassen.
@@ -5844,7 +5865,12 @@ export async function setzeUhrFelderZurueck(userId: string): Promise<void> {
   await db
     .update(plannedWorkouts)
     .set({
-      watchStatus: "none",
+      // Uhr-taugliche Zeilen zurueck auf "bereit", nicht auf "none": nach
+      // dem Neu-Verbinden findet hasPendingWatchWorkouts sie so wieder, und
+      // der Auto-Push holt die Woche auf die Uhr. "none" sah der proaktive
+      // Lauf nie an — eine Zeile blieb dann bis zur naechsten Planaenderung
+      // liegen, obwohl sie uhr-tauglich war.
+      watchStatus: sql`case when ${plannedWorkouts.watchEligible} then 'pending_approval' else 'none' end`,
       garminWorkoutId: null,
       garminScheduleId: null,
       watchPushError: null,

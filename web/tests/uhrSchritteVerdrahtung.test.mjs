@@ -107,7 +107,9 @@ test("beide Aufrufer reichen die userId an ensureWatchPlan durch", () => {
 test("die Plan-Aufloesung rechnet den Hinweis fuer jede Zeile", () => {
   assert.match(
     plan,
-    /uhrStrukturHinweis: strukturHinweisOderNull\(w\.detail, w\.watchPlan\?\.steps\)/,
+    // Seit dem 21.09.2026 mit der Sportart als drittem Argument: daran haengt
+    // die Kraft-Pruefung (Uebungsnamen, gefaltete Saetze).
+    /uhrStrukturHinweis: strukturHinweisOderNull\(w\.detail, w\.watchPlan\?\.steps, w\.watchPlan\?\.sport\)/,
     "zur Lesezeit in ladePlanSicht — die EINE Aufloesung, nicht bei jedem Aufrufer einzeln",
   );
 });
@@ -127,4 +129,39 @@ test("die Prompt-Regel nennt die Falle, an der das Modell gescheitert ist", () =
   const regeln = lies("../lib/watchStepGen.ts");
   assert.match(regeln, /darin/, '"darin 6 Antritte" war der gemeldete Fall');
   assert.match(regeln, /Wiederholungszahl aus dem Text MUSS/, "die Forderung muss unmissverstaendlich sein");
+});
+
+// ── ZUSAGEN 4 und 5 (21.09.2026): Kraft-Pruefung und Zielwert-Bereinigung ──
+//
+// Dieselbe Klasse wie oben: eine Pruefung, die nicht im Praedikat haengt,
+// laeuft nie; eine Bereinigung, die nur EIN Rueckgabeweg nimmt, laesst die
+// gespeicherten Strukturen (dort lagen alle 21 unplausiblen Ziele) stehen.
+
+test("Kraft-Pruefung und Zielwert-Plausibilitaet haengen im SELBEN Praedikat wie die Treue", () => {
+  const stelle = watchStepGen.indexOf("istBrauchbareSchritte(r.steps)");
+  const zeile = watchStepGen.slice(stelle, watchStepGen.indexOf("\n", stelle));
+  assert.match(zeile, /pruefeKraftStruktur\(params\.sport, r\.steps\)\.ok/, "Uebungsnamen und Saetze muessen das starke Modell ausloesen koennen");
+  assert.match(zeile, /zielePlausibel\(params\.sport, r\.steps, params\.schwellen\)/, "Zonennummern statt bpm muessen das starke Modell ausloesen koennen");
+});
+
+test("ensureWatchPlan bereinigt die Ziele auf JEDEM Rueckgabeweg — gespeichert wie erzeugt", () => {
+  const fn = watchStepGen.slice(watchStepGen.indexOf("export async function ensureWatchPlan"));
+  assert.match(fn, /bereinigeZiele\(plan, opts\?\.schwellen\)/, "die Bereinigung muss in ensureWatchPlan liegen");
+  // Kein Rueckgabeweg mit einem rohen Plan: jedes `ok: true` laeuft ueber
+  // die Hilfsfunktion, die bereinigt.
+  const rohe = fn.match(/return \{\s*ok: true,\s*watchPlan: (?!b\.plan)/g) ?? [];
+  assert.equal(rohe.length, 0, `ein Rueckgabeweg umgeht die Bereinigung: ${rohe.join(" | ")}`);
+});
+
+test("beide Aufrufer geben ensureWatchPlan die Schwellen als Zahlen mit", () => {
+  // Ohne sie gelten nur die absoluten Grenzen — und "Puls 80-90" (46-51 % LTHR)
+  // waere als Laufziel durchgegangen.
+  assert.match(struktur, /ensureWatchPlan\(row, lage\.text, userId, \{[^}]*schwellen: lage\.schwellen/, "lib/uhr/struktur.ts (Einzel-Push, .fit, Fern-Ziele)");
+  assert.match(garminWorkouts, /ensureWatchPlan\(w, thresholds, userId, \{[^}]*schwellen: lage\.schwellen/, "lib/garminWorkouts.ts (Bulk-Push)");
+});
+
+test("das Push-Werkzeug bietet dem Modell den slot an — sonst ist die zweite Einheit eines Doppeltags unerreichbar", () => {
+  const werkzeug = ohneKommentare(lies("../lib/watchPushTool.ts"));
+  const schema = werkzeug.slice(werkzeug.indexOf("input_schema"), werkzeug.indexOf("required: [\"action\"]"));
+  assert.match(schema, /slot: \{[^}]*enum: \["am", "pm"\]/, "der Handler liest slot; das Schema muss es unter additionalProperties:false auch anbieten");
 });
