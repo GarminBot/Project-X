@@ -1,28 +1,107 @@
-// Erzeugt die PNG-Fassungen des Sniixx-Zeichens aus public/marke/sniixx.svg.
+// Erzeugt alle Raster-Fassungen des Sniixx-Zeichens aus public/marke/sniixx.svg.
 //
-// Anlass: Partner-Antraege (COROS verlangt 144/102/120/300 px) und spaeter
-// App-Icons. Die SVG ist die einzige Quelle — eine Groesse nachzureichen ist
+// Anlass: Partner-Antraege (COROS verlangt 144/102/120/300 px) und die
+// App-Icons fuer die installierbare Web-App (Manifest, iOS-Home-Bildschirm,
+// Favicon). Die SVG ist die einzige Quelle — eine Groesse nachzureichen ist
 // ein Eintrag in GROESSEN, kein neues Bild.
 //
+// ── ZWEI FASSUNGEN, WEIL DIE PLATTFORMEN VERSCHIEDEN RUNDEN ─────────────
+//
+// Die SVG ist eine Kachel MIT Eckradius und durchsichtigen Ecken. Das ist
+// richtig fuer Browser-Tab, Windows-Taskleiste und den Manifest-Zweck "any":
+// dort wird das Bild so gezeigt, wie es ist.
+//
+// iOS (apple-touch-icon) und Android (Manifest-Zweck "maskable") runden das
+// Icon SELBST — und erwarten deshalb ein Bild, das bis in die Ecken gefuellt
+// ist. Die durchsichtigen Ecken der Kachel wuerden auf dem iPhone SCHWARZ
+// (Safari legt Transparenz auf schwarz), auf Android bliebe ein sichtbarer
+// Rand zwischen unserer Rundung und der des Systems. Deshalb die "voll"-
+// Fassung: dieselbe Zeichnung, aber ohne Eckradius. Das S liegt bei 40 % der
+// Kantenlaenge und damit sicher in der 80-%-Sicherheitszone, die Android fuer
+// maskable verlangt.
+//
 // Aufruf: npm run marke   (aus web/)
-import { readFile, mkdir } from "node:fs/promises";
+import { readFile, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import sharp from "sharp";
 
-const GROESSEN = [102, 120, 144, 300, 512, 1024];
+const GROESSEN = [102, 120, 144, 192, 300, 512, 1024];
 const quelle = path.resolve("public/marke/sniixx.svg");
 const ziel = path.resolve("public/marke");
+const app = path.resolve("app");
 
 const svg = await readFile(quelle);
 await mkdir(ziel, { recursive: true });
-for (const px of GROESSEN) {
-  const out = path.join(ziel, `sniixx-${px}.png`);
-  // density hebt die Raster-Aufloesung der SVG auf die Zielgroesse, damit die
-  // Kanten nicht aus einem kleineren Bild hochskaliert werden.
-  await sharp(svg, { density: Math.max(72, Math.round((72 * px) / 1000) * 4) })
+
+// density hebt die Raster-Aufloesung der SVG auf die Zielgroesse, damit die
+// Kanten nicht aus einem kleineren Bild hochskaliert werden.
+const dichte = (px) => Math.max(72, Math.round((72 * px) / 1000) * 4);
+
+async function png(quelleSvg, px) {
+  return sharp(quelleSvg, { density: dichte(px) })
     .resize(px, px, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .png({ compressionLevel: 9 })
-    .toFile(out);
-  const m = await sharp(out).metadata();
-  console.log(`${path.basename(out)} ${m.width}x${m.height} ${m.hasAlpha ? "alpha" : ""}`);
+    .toBuffer();
 }
+
+async function schreibe(pfad, puffer) {
+  await writeFile(pfad, puffer);
+  const m = await sharp(puffer).metadata();
+  console.log(`${path.relative(process.cwd(), pfad)} ${m.width}x${m.height}${m.hasAlpha ? " alpha" : ""}`);
+}
+
+// ── Kachel mit Eckradius: Manifest "any", Tab, Partner-Antraege ──────────
+for (const px of GROESSEN) {
+  await schreibe(path.join(ziel, `sniixx-${px}.png`), await png(svg, px));
+}
+// app/icon.png wird von Next als <link rel="icon"> eingebunden (Dateikonvention).
+await schreibe(path.join(app, "icon.png"), await png(svg, 192));
+
+// ── Volle Kachel ohne Eckradius: iOS und Android runden selbst ───────────
+const ECKE = 'rx="220" ry="220"';
+const svgText = svg.toString("utf8");
+if (!svgText.includes(ECKE)) {
+  // Wer den Radius in der SVG aendert, muss ihn hier mitziehen — sonst
+  // entstuende die "volle" Fassung still MIT Ecken, und das iPhone zeigte
+  // schwarze Ecken. Lieber laut scheitern.
+  throw new Error(`sniixx.svg: Eckradius ${ECKE} nicht gefunden — scripts/marke.mjs anpassen`);
+}
+const voll = Buffer.from(svgText.replace(ECKE, 'rx="0" ry="0"'), "utf8");
+await schreibe(path.join(ziel, "sniixx-maskable-512.png"), await png(voll, 512));
+// app/apple-icon.png → <link rel="apple-touch-icon"> (Dateikonvention). 180 px
+// ist die Groesse, die iOS fuer den Home-Bildschirm verlangt.
+await schreibe(path.join(app, "apple-icon.png"), await png(voll, 180));
+
+// ── Favicon: PNG-in-ICO (16, 32, 48) ─────────────────────────────────────
+//
+// Bis zum 21.09.2026 lag hier das Standard-Favicon von create-next-app (das
+// Vercel-Dreieck, 25 931 Bytes) — sichtbar in jedem Tab. sharp schreibt kein
+// ICO, aber das Format ist trivial: ein Kopf, je Bild ein 16-Byte-Eintrag,
+// dahinter die Bilder. PNG als Eintrag versteht jeder Browser und Windows ab
+// Vista.
+const favGroessen = [16, 32, 48];
+const bilder = [];
+for (const px of favGroessen) bilder.push(await png(svg, px));
+const kopf = Buffer.alloc(6);
+kopf.writeUInt16LE(0, 0); // reserviert
+kopf.writeUInt16LE(1, 2); // Typ 1 = Icon
+kopf.writeUInt16LE(bilder.length, 4);
+const eintraege = [];
+let versatz = 6 + 16 * bilder.length;
+bilder.forEach((b, i) => {
+  const e = Buffer.alloc(16);
+  const px = favGroessen[i];
+  e.writeUInt8(px >= 256 ? 0 : px, 0); // Breite (0 = 256)
+  e.writeUInt8(px >= 256 ? 0 : px, 1); // Hoehe
+  e.writeUInt8(0, 2); // Palette: keine
+  e.writeUInt8(0, 3); // reserviert
+  e.writeUInt16LE(1, 4); // Farbebenen
+  e.writeUInt16LE(32, 6); // Bits je Pixel
+  e.writeUInt32LE(b.length, 8);
+  e.writeUInt32LE(versatz, 12);
+  versatz += b.length;
+  eintraege.push(e);
+});
+const ico = Buffer.concat([kopf, ...eintraege, ...bilder]);
+await writeFile(path.join(app, "favicon.ico"), ico);
+console.log(`app/favicon.ico ${favGroessen.join("/")} px, ${ico.length} Bytes`);

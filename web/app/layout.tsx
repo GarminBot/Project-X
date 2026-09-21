@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono, Space_Grotesk } from "next/font/google";
 // Vercel Web Analytics: Seitenaufrufe, Land, Geraetetyp, Browser — cookielos
 // und ohne persoenliche Kennung (die IP wird bei Vercel gehasht, nicht
@@ -8,9 +8,11 @@ import { Geist, Geist_Mono, Space_Grotesk } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import Nav from "@/components/Nav";
+import PwaStart from "@/components/PwaStart";
 import { getCurrentUser } from "@/lib/auth";
 import { isAdmin } from "@/lib/repo";
 import { publicAppUrl } from "@/lib/appUrl";
+import { HINTERGRUND, INSTALLIERBAR_EREIGNIS } from "@/lib/pwa";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -51,6 +53,30 @@ export const metadata: Metadata = {
     locale: "de_CH",
     type: "website",
   },
+  applicationName: "Sniixx",
+  // iOS liest das Manifest (app/manifest.ts) nur zur Haelfte: dass die Seite
+  // als App laufen darf, der Name unter dem Symbol und die Statusleiste
+  // kommen aus diesen drei Meta-Tags. "default" statt "black-translucent":
+  // die Seite soll NICHT unter die Statusleiste rutschen, sonst braeuchte
+  // jede Kopfzeile ein safe-area-Polster.
+  appleWebApp: { capable: true, title: "Sniixx", statusBarStyle: "default" },
+  // Gemessen am gebauten Stand (21.09.2026): Next 16 schreibt fuer
+  // capable:true nur noch das herstellerneutrale mobile-web-app-capable.
+  // Safari auf dem iPhone liest weiterhin das apple-Tag — ohne es haengt das
+  // App-Fenster allein am display-Feld des Manifests. Deshalb ausdruecklich.
+  other: { "apple-mobile-web-app-capable": "yes" },
+};
+
+// theme-color je Farbschema: der Rahmen des App-Fensters (Windows, macOS)
+// und die Android-Statusleiste nehmen diese Farbe an. Sie ist die
+// Grundflaeche, nicht das Markengruen — der Rahmen soll mit der Kopfzeile
+// verschmelzen. Die ausdrueckliche Wahl des Athleten (data-theme) zieht
+// components/PwaStart.tsx nach. Breite und Zoom bleiben Nexts Vorgabe.
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: HINTERGRUND.hell },
+    { media: "(prefers-color-scheme: dark)", color: HINTERGRUND.dunkel },
+  ],
 };
 
 export default async function RootLayout({
@@ -77,11 +103,19 @@ export default async function RootLayout({
           Bewusst winzig und ohne Abhaengigkeit — was hier steht, verzoegert
           jeden Seitenaufbau. Ein Fehler (gesperrte Seitendaten, privater
           Modus) darf ihn nicht aufhalten, deshalb das try/catch.
+
+          Zweiter Satz: die Install-Aufforderung des Browsers festhalten.
+          Chromium meldet "beforeinstallprompt" genau einmal und nicht
+          verlaesslich erst nach der Hydrierung — ein spaeter angemeldeter
+          Horcher haette sie verpasst, und "Als App installieren" bliebe
+          stumm (lib/pwa.ts). preventDefault unterdrueckt nur Chromes eigenes
+          Banner auf Android; das Symbol in der Adressleiste bleibt.
         */}
         <script
           dangerouslySetInnerHTML={{
             __html:
-              "try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}",
+              "try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}" +
+              `window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__sniixxInstall=e;window.dispatchEvent(new Event('${INSTALLIERBAR_EREIGNIS}'))});`,
           }}
         />
       </head>
@@ -112,6 +146,9 @@ export default async function RootLayout({
           </a>
         </footer>
         <Analytics />
+        {/* Service Worker (nur Produktion) und theme-color-Abgleich —
+            rendert nichts, siehe components/PwaStart.tsx. */}
+        <PwaStart />
       </body>
     </html>
   );

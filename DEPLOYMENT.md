@@ -1090,6 +1090,24 @@ wenn im Vercel-Dashboard **Project → Analytics → Enable** geklickt ist; ohne
 das Skript nichts und meldet auch nichts. Kontingent und Preis stehen dort unter Usage (im
 Pro-Tarif ist ein Grundkontingent inbegriffen). Kein weiterer Code nötig, keine Umgebungsvariable.
 
+## 13f. Installierbar als App (PWA) — nichts einzustellen
+
+Seit dem 21.09.2026 ist die App installierbar: Manifest, Icons und ein Service Worker, der nur die
+Offline-Seite liefert (Details in `web/README.md`, „Als App installieren"). Auf Vercel ist dafür
+nichts zu tun: HTTPS ist gegeben, `public/sw.js` wird mit `max-age=0, must-revalidate`
+ausgeliefert und erneuert sich beim nächsten Besuch, `/manifest.webmanifest` läuft am Proxy vorbei.
+
+**Prüfen nach dem Deploy:** `https://sniixx.com/manifest.webmanifest`, `/sw.js`, `/offline.html`
+und `/apple-icon.png` müssen ohne Anmeldung mit 200 antworten (kein 307 auf `/login`). In Chrome
+erscheint dann rechts in der Adressleiste das Install-Symbol (Edge: „App installieren" im Menü);
+auf dem iPhone in Safari Teilen → „Zum Home-Bildschirm" mit dem Sniixx-Symbol.
+
+**Beim Domain-Wechsel** (WECHSEL-CHECKLISTE.md): eine installierte App hängt an ihrer Herkunft.
+Wer Sniixx unter `sniixx.com` installiert hat, behält die Installation; nach dem Umzug öffnet sie
+die Weiterleitung auf `app.sniixx.com` in einem Fenster mit sichtbarer Adressleiste („ausserhalb
+der App"). Neu installieren von der neuen Adresse ist ein Klick — Daten gehen keine verloren, sie
+liegen auf dem Server.
+
 ## 14. Sicherung und Wiederherstellung (vor jedem Datenbank-Eingriff)
 
 Supabase Pro legt täglich eine Sicherung an (Dashboard → Database → Backups, Wiederherstellung des

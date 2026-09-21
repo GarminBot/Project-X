@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import InstallMenueEintrag from "./InstallMenueEintrag";
 import ThemeSchalter from "./ThemeSchalter";
 
 /**
@@ -176,6 +177,11 @@ export default function Nav({
                       </Link>
                     );
                   })}
+
+                  {/* Erscheint nur, wenn es etwas zu tun gibt: Install-Dialog
+                      (Chrome/Edge) oder die Anleitung auf /profil (iPhone,
+                      Mac-Safari). Laeuft Sniixx schon als App: nichts. */}
+                  <InstallMenueEintrag schliessen={() => setOffen(false)} />
 
                   <ThemeSchalter imMenue />
 

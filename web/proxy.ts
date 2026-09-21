@@ -157,6 +157,12 @@ export default async function proxy(request: NextRequest) {
 // ein Demo-Video, und Apple verlangt dafuer ausdruecklich einen DIREKTEN Link
 // auf eine Videodatei (kein Drive, kein YouTube). Ohne diese Endungen waere
 // genau dieser Link eine Anmeldeseite gewesen.
+//
+// Die drei Dateien der installierbaren App (manifest.webmanifest, sw.js,
+// offline.html) gehoeren aus demselben Grund dazu: der Browser holt das
+// Manifest OHNE Cookies, und ein Service Worker darf nur von einer Adresse
+// kommen, die 200 antwortet — mit 307 auf /login gaebe es keine Installation
+// und keinen Worker. Sie lesen keine Athletendaten (tests/pwa.test.mjs).
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|mov|webm)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest|sw\\.js|offline\\.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|mov|webm)$).*)"],
 };

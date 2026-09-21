@@ -34,6 +34,7 @@ import { AutoMehrfach, AutoText, AutoWahl } from "@/components/profil/Auto";
 import { ZyklusSchalter } from "@/components/profil/Schalter";
 import PdfAblage from "@/components/profil/PdfAblage";
 import { Abschnitt } from "@/components/analytics/klartext/Rahmen";
+import AppInstallieren from "@/components/AppInstallieren";
 import { dauerText } from "@/lib/zeitformat";
 
 export const metadata = { title: "Profil" };
@@ -452,6 +453,12 @@ export default async function ProfilPage({
       <div className="rise rise-4 space-y-6">
         <MfaPanel lage={mfa} pflicht={profile.role === "admin"} />
         <KontoPanel email={user.email} name={user.name} />
+
+        {/* Installierbar als App (PWA): Knopf oder Anleitung je Plattform,
+            Texte in lib/pwa.ts. Das Menue verlinkt hierher (#app). */}
+        <Abschnitt id="app" titel="Sniixx als App">
+          <AppInstallieren />
+        </Abschnitt>
 
         <Abschnitt id="neustart" titel="Neu anfangen">
           <p className="mb-3 max-w-[80ch] text-[13.5px] text-muted">

@@ -150,6 +150,38 @@ das Freikontingent ist endlich.
 Es gibt **keine Mock-/Demo-Daten mehr** im Programmfluss — neue Konten starten
 leer und füllen sich ausschliesslich über echte Verbindungen oder manuelle Eingaben.
 
+## Als App installieren (PWA)
+
+Sniixx ist eine installierbare Web-App: Chrome und Edge (Windows, macOS, Android)
+bieten „Installieren" an, Safari auf dem Mac „Zum Dock hinzufügen", auf dem iPhone
+geht es in Safari über Teilen → „Zum Home-Bildschirm". Danach läuft dieselbe Seite
+in einem eigenen Fenster mit eigenem Symbol — kein Store, kein Download, keine
+zweite Codebasis. Der Athlet findet Knopf bzw. Anleitung unter `/profil` („Sniixx
+als App") und im Menü.
+
+Was dazugehört:
+
+- `app/manifest.ts` — Name, Icons, Startadresse (`/`), Farben; Next liefert es
+  unter `/manifest.webmanifest` und verlinkt es selbst.
+- `app/layout.tsx` — Apple-Meta-Tags (iOS liest das Manifest nur halb),
+  `theme-color` je Farbschema, und das Kopf-Skript, das Chromiums
+  Install-Aufforderung festhält, bevor React hydriert ist.
+- `app/icon.png`, `app/apple-icon.png`, `app/favicon.ico`, `public/marke/*.png` —
+  alle aus der einen Quelle `public/marke/sniixx.svg`, erzeugt mit `npm run marke`.
+  iOS und Android-maskable bekommen die bis in die Ecken gefüllte Fassung
+  (sonst schwarze Ecken auf dem iPhone).
+- `public/sw.js` — Service Worker, der NUR die Offline-Seite (`public/offline.html`)
+  liefert; keine Seite, kein Skript, keine Daten werden zwischengespeichert.
+  Registriert nur in Produktion (`npm run build && npm start`), im Dev-Server nie —
+  ein Worker bleibt für `localhost:3000` registriert und würde jedes andere
+  Projekt dort stören.
+- `lib/pwa.ts` (Erkennung je Plattform, Texte, Install-Aufruf),
+  `components/AppInstallieren.tsx` (Abschnitt auf `/profil`),
+  `components/InstallMenueEintrag.tsx` (Menü), `components/PwaStart.tsx`.
+
+`proxy.ts` lässt Manifest, Worker und Offline-Seite ohne Anmeldung durch —
+`tests/pwa.test.mjs` hält das fest und prüft den Worker gegen sein Verhalten.
+
 ## Struktur
 
 ```

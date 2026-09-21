@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline — Sniixx</title>
+<meta name="theme-color" content="#f4f6f3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0e1210" media="(prefers-color-scheme: dark)">
+<!--
+  Die Seite, die der Service Worker (public/sw.js) zeigt, wenn das Netz weg
+  ist. Sie darf NICHTS von aussen laden — keine Schrift, kein Stylesheet,
+  kein Bild: offline kaeme davon nichts an. Alles steht inline. Die Farben
+  sind die Tokens aus app/globals.css (tests/pwa.test.mjs prueft, dass jede
+  hier verwendete Farbe dort vorkommt). Dasselbe Theme-Skript wie in
+  app/layout.tsx, damit eine dunkle Wahl auch hier dunkel bleibt.
+-->
+<script>try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
+<style>
+  :root{--bg:#f4f6f3;--ink:#0b0e0c;--muted:#525753;--brand:#0e7a4b;--brand-fg:#ffffff;--line:#e4e8e4}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0e1210;--ink:#e9ede9;--muted:#a3aca5;--brand:#4dbe86;--brand-fg:#05130c;--line:#262c28}}
+  :root[data-theme="dark"]{--bg:#0e1210;--ink:#e9ede9;--muted:#a3aca5;--brand:#4dbe86;--brand-fg:#05130c;--line:#262c28}
+  html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  main{min-height:100%;display:grid;place-items:center;padding:24px 16px;box-sizing:border-box}
+  .karte{max-width:28rem;text-align:center}
+  .marke{width:64px;height:64px;margin:0 auto 20px;display:block}
+  h1{font-size:24px;line-height:1.15;letter-spacing:-.02em;margin:0 0 10px;font-weight:600}
+  p{margin:0 0 8px;color:var(--muted)}
+  button{margin-top:18px;border:0;border-radius:999px;background:var(--brand);color:var(--brand-fg);font:inherit;font-weight:600;padding:10px 18px;cursor:pointer}
+  .klein{font-size:12.5px;margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}
+</style>
+</head>
+<body>
+<main>
+  <div class="karte">
+    <svg class="marke" viewBox="0 0 1000 1000" aria-hidden="true">
+      <rect x="0" y="0" width="1000" height="1000" rx="220" ry="220" fill="var(--brand)"/>
+      <path d="M 640 360 A 140 140 0 1 0 500 500 A 140 140 0 1 1 360 640" fill="none" stroke="var(--brand-fg)" stroke-width="112" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>
+    <h1>Gerade keine Verbindung</h1>
+    <p>Dein Plan, deine Trainings und der Coach liegen auf dem Server, nicht auf dem Gerät. Sobald du wieder online bist, geht es dort weiter, wo du warst.</p>
+    <button type="button" onclick="location.reload()">Nochmals versuchen</button>
+    <p class="klein">Sniixx läuft als App, braucht aber Netz.</p>
+  </div>
+</main>
+</body>
+</html>

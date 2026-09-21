@@ -109,6 +109,7 @@ Dann von Hand, mit einem echten Konto:
 - [ ] `/admin` → „Läuft es?" — der Hintergrund-Takt darf nicht altern
 - [ ] Eine Testzahlung im Stripe-Testmodus, damit ein Webhook-Ereignis ankommt
 - [ ] Auf dem iPhone: die Sync-App **neu koppeln** (Abschnitt 4 sagt, warum)
+- [ ] `app.sniixx.com/manifest.webmanifest`, `/sw.js`, `/offline.html` antworten ohne Anmeldung mit 200 — und die installierte App (PWA) einmal **von der neuen Adresse neu installieren**; die alte hängt an `sniixx.com` und öffnet nur noch die Weiterleitung (DEPLOYMENT.md 13f)
 
 ---
 

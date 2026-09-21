@@ -36,7 +36,10 @@ function lies(): Wahl {
  * Effect (das loest eine Render-Kaskade aus), und der Server liefert einen
  * eigenen, ehrlichen Wert, weil er die Wahl des Besuchers nicht kennen kann.
  */
-const EREIGNIS = "theme-gewechselt";
+// Exportiert, weil components/PwaStart.tsx darauf hoert: nach einem Wechsel
+// muss die theme-color (Fensterrahmen der installierten App) nachziehen.
+export const THEME_EREIGNIS = "theme-gewechselt";
+const EREIGNIS = THEME_EREIGNIS;
 
 function abonniere(melde: () => void) {
   // storage feuert nur in ANDEREN Tabs — deshalb zusaetzlich ein eigenes
