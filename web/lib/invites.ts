@@ -49,14 +49,16 @@ export function neuerCode(): string {
 /**
  * Legt einen Code an.
  *
- * `art` unterscheidet, wer ihn ausgegeben hat: "admin" (Betreiber, kein Bonus)
- * oder "empfehlung" (ein Athlet hat ihn angefordert — er loest die Belohnung
- * aus). `createdBy` ist in beiden Faellen der Aussteller, also der Werber.
+ * `art` unterscheidet, wer ihn ausgegeben hat: "admin" (Betreiber, kein Bonus),
+ * "empfehlung" (ein Athlet hat ihn angefordert — er loest die Belohnung aus)
+ * oder "partner" (ein Athlet laedt einen Trainingspartner ein, lib/partner.ts —
+ * kein Eintritt, kein Bonus, nur die Freundschaft). `createdBy` ist in allen
+ * Faellen der Aussteller.
  */
 export async function erzeugeEinladung(
   adminId: string,
   notiz: string,
-  art: "admin" | "empfehlung" = "admin",
+  art: "admin" | "empfehlung" | "partner" = "admin",
 ): Promise<string> {
   const code = neuerCode();
   await db.insert(inviteCodes).values({ code, notiz: notiz.trim() || null, createdBy: adminId, art });

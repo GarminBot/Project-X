@@ -43,6 +43,11 @@ export const OEFFENTLICH_EXAKT = [
   // nur eine Textdatei aus dem Repo.
   "/impressum",
   "/agb",
+  // Der Cookie-Merker fuer eine Trainingspartner-Einladung: wer den Link ohne
+  // Sitzung oeffnet, klickt hier auf "Anmelden" oder "Konto erstellen"; die
+  // Route merkt sich den Code (Cookie) und leitet auf /login. Sie liest keine
+  // Athletendaten und schreibt nur ein Cookie.
+  "/api/freunde/einladung/merken",
   "/api/telegram/webhook",
   "/api/whatsapp/webhook",
   // Strava schickt Push-Events ohne Session-Cookie; der Handshake prüft
@@ -77,6 +82,12 @@ export const OEFFENTLICH_EXAKT = [
 
 /** Dieser Pfad und alles darunter. Jeder Eintrag braucht eine Begruendung. */
 export const OEFFENTLICH_PRAEFIX = [
+  // Die Einladungsseite eines Trainingspartners (/freunde/einladung/<code>):
+  // der Link kommt per WhatsApp und wird von jemandem geoeffnet, der meist
+  // noch KEIN Konto hat. Die Seite zeigt nur den Vornamen des Einladenden und
+  // den Einwilligungstext; angenommen wird erst mit Sitzung (die Seite prueft
+  // das selbst ueber getCurrentUser). Der Code ist einmalig und widerrufbar.
+  "/freunde/einladung/",
   "/api/auth/",
   // Eine EIGENE, vom Session-Cookie unabhängige Auth (Bearer-Token) für
   // externe, nicht-eingeloggte Aufrufer — ohne diese Ausnahme leitet der

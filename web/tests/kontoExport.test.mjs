@@ -75,6 +75,10 @@ const EIGENER_WEG = {
     "zwei Rollen (werber_id/geworbener_id), und in JEDER Zeile steht eine zweite Person. Exportiert wird rollenbasiert über KontoExport.empfehlungen, nicht roh.",
   engine_settings: "globale Einstellungen des Betreibers; updated_by ist eine Fussnote, die Zeile gehört keinem Athleten.",
   invite_codes: "Einladungscodes gehören dem Betreiber; created_by/used_by sind Fussnoten.",
+  trainingspartner:
+    "zwei Rollen (a_id/b_id) plus eingeladen_von/beendet_von, und in JEDER Zeile steht eine zweite Person. Exportiert wird rollenbasiert über KontoExport.trainingspartner.freunde (Freund als laufende Nummer).",
+  partner_verabredungen:
+    "gehört BEIDEN (partnerschaft_id statt user_id; erstellt_von/status_von sind Personen). Exportiert über KontoExport.trainingspartner.verabredungen — Termindaten, Freund als Nummer, Personen nur als \"von mir\" ja/nein.",
 };
 
 test("auch rollenbasierte Verweise auf users sind geregelt", async () => {

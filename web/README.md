@@ -157,6 +157,8 @@ app/
   ernaehrung/            Essens-Foto-Analyse
   tools/                 Pace/Zonen/Riegel-Rechner
   verbindungen/          Strava/Garmin/Whoop/Oura/Apple Health/Telegram/WhatsApp verbinden
+  freunde/               Trainingspartner: Einladungslink, Verfuegbarkeit, Vergleich, Verabredungen
+  runclubs/              Runclubs beitreten, Laeufe waehlen (angelegt auf /admin/runclubs)
   api/
     auth/                Signup/Login/Logout
     coach/, meal/        Claude-Endpunkte
@@ -182,6 +184,8 @@ lib/
   readiness.ts                     Readiness-Score aus Gesundheitsdaten
   weather.ts                        Open-Meteo inkl. Geocoding
   actions.ts                         Server Functions (Formulare, Sync, Verknüpfung)
+  partnerTermine.ts, partnerMatch.ts, partnerCheck.ts   Trainingspartner: Aufloesung, Vergleich, Eigen-Check (rein, ohne DB)
+  partnerRepo.ts, runclubRepo.ts, partner.ts            Datenschicht und Handlungen (einladen, annehmen, vergleichen, Status)
 
 components/
   Nav.tsx                 Desktop-Nav + Mobile-Bottom-Tab-Bar

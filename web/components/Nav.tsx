@@ -21,6 +21,9 @@ const LINKS = [
   { href: "/", label: "Dashboard" },
   { href: "/coach", label: "Coach" },
   { href: "/plan", label: "Trainingsplan" },
+  // Trainingspartner und Runclubs (AUFTRAG-TRAININGSPARTNER.md): der groesste
+  // Hebel auf "wird trainiert" ist sozial, nicht analytisch.
+  { href: "/freunde", label: "Freunde" },
   { href: "/analytics", label: "Analyse" },
   { href: "/ernaehrung", label: "Ernährung" },
   { href: "/verbindungen", label: "Verbindungen" },

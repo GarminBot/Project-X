@@ -19,6 +19,7 @@ import { decktFixenTerminAb, rolleZuSessionTyp, skelettFuerTag } from "./skeleto
 import type { Level } from "./framework";
 import type { SkelettEintrag, TrainingSkeleton, WatchSport, Wochentag } from "@/db/schema";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
+import { decktTerminAb, fixTerminAus, istAktiv, type GemeinsamerTermin } from "./partnerTermine";
 
 /** Das Minimum, das ein Plan-Eintrag mitbringen muss. */
 export type NormalisierbarerTag = {
@@ -166,6 +167,15 @@ export function normalisierePlan(
      * darin" — an einem Wettkampftag.
      */
     wettkampfTage?: Map<string, string>;
+    /**
+     * Gemeinsame Termine im Fenster — Verabredungen mit einem Trainingspartner
+     * und Clublaeufe (AUFTRAG-TRAININGSPARTNER.md 3.1). Sie werden wie ein
+     * fixer Skelett-Termin behandelt: fehlt am Tag eine Einheit, die sie
+     * traegt, wird sie ERGAENZT, nie ersetzt. Aufgeloest kommen sie aus
+     * lib/partnerRepo.ts (ladeGemeinsameTermine); ins Skelett wird nichts
+     * geschrieben — dieselbe Quelle wie das Overlay in ladePlanSicht.
+     */
+    termine?: GemeinsamerTermin[];
   },
 ): { workouts: NormalisierbarerTag[]; bericht: NormalisierungsBericht } {
   const wettkampfTage = opts.wettkampfTage ?? new Map<string, string>();
@@ -278,29 +288,35 @@ export function normalisierePlan(
     }
 
     // ── Regel 2: fixer Termin fehlt? ──────────────────────────────────────
-    for (const fix of fixeProTag.get(tag) ?? []) {
-      if (amTag.some((w) => decktFixenTerminAb(w, fix))) continue;
+    //
+    // Skelett-Termine (Vereinstraining) UND gemeinsame Termine (Verabredung,
+    // Clublauf) — ueber DIESELBE Pruefung wie der Einzeltag-Weg
+    // (fehlendeFixTermine, unten). Eine zweite Kopie waere genau die Drift,
+    // die dieses Projekt schon mehrfach eingefangen hat.
+    const termineAmTag = (opts.termine ?? []).filter((t) => t.datum === datum);
+    for (const fehlt of fehlendeFixTermine(amTag, fixeProTag.get(tag) ?? [], termineAmTag)) {
+      // Hat der Tag schon eine Einheit, wird daraus ein AM/PM-Paar. Der fixe
+      // Termin ist praktisch immer abends (Vereinstraining), die geplante
+      // Einheit wandert entsprechend auf den Morgen — es sei denn, der Termin
+      // traegt eine Uhrzeit am Vormittag.
+      const abends = !fehlt.startTime || Number(fehlt.startTime.slice(0, 2)) >= 12;
       const eintrag: NormalisierbarerTag = {
         date: datum,
         day: tag,
-        title: fixTitel(fix),
-        detail: fix.hinweis
-          ? `${fix.hinweis} — fester Termin aus deinem Wochenplan.`
-          : "Fester Termin aus deinem Wochenplan.",
+        title: fehlt.titel,
+        detail: fehlt.detail,
         // Ein fremder Termin gehoert nie auf die Uhr: wir kennen weder Inhalt
-        // noch Struktur, und der Verein plant ihn, nicht wir.
+        // noch Struktur, und der Verein bzw. Club plant ihn, nicht wir. Die
+        // eigene Einheit an einer Verabredung bekommt ihre Struktur erst vom
+        // Coach — bis dahin ebenfalls nicht.
         watchEligible: false,
-        sessionTyp: "fix",
-        // Vereinstraining dauert typisch 90 Min — der Verein plant es, wir
-        // schaetzen nur fuer die Wochensumme.
-        durationMin: 90,
-        // Hat der Tag schon eine Einheit, wird daraus ein AM/PM-Paar. Der fixe
-        // Termin ist praktisch immer abends (Vereinstraining), die geplante
-        // Einheit wandert entsprechend auf den Morgen.
-        slot: amTag.length > 0 ? "pm" : "ganztags",
+        sessionTyp: fehlt.sessionTyp,
+        durationMin: fehlt.dauerMin,
+        startTime: fehlt.startTime,
+        slot: amTag.length > 0 ? (abends ? "pm" : "am") : "ganztags",
       };
       if (amTag.length > 0) {
-        for (const w of amTag) if (!w.slot || w.slot === "ganztags") w.slot = "am";
+        for (const w of amTag) if (!w.slot || w.slot === "ganztags") w.slot = abends ? "am" : "pm";
       }
       raus.push(eintrag);
       amTag.push(eintrag);
@@ -446,25 +462,72 @@ function fixTitel(fix: SkelettEintrag): string {
  * Exportiert, damit der EINZELTAG-Weg (lib/planEditTool.ts) dieselbe Pruefung
  * benutzt wie die Neuplanung. Eine zweite Kopie waere genau die Drift, die
  * dieses Projekt schon mehrfach eingefangen hat.
+ *
+ * ZWEI QUELLEN seit dem Trainingspartner-Feature: das Skelett (Vereinstraining)
+ * und die gemeinsamen Termine (Verabredung mit einem Partner, Clublauf).
+ * Letztere werden hier ERZWUNGEN, nicht kopiert — die Zeile im Plan ist die
+ * eigene Einheit des Athleten an diesem Termin, die Verabredung selbst bleibt
+ * in ihrer Tabelle (AUFTRAG-TRAININGSPARTNER.md 3.1).
  */
-export function fehlenderFixTermin(
-  vorhanden: { title: string; detail?: string | null; sessionTyp?: string | null }[],
-  skelett: TrainingSkeleton | null | undefined,
-  wochentag: string,
-): { titel: string; detail: string } | null {
-  for (const e of skelett?.eintraege ?? []) {
-    if (e.rolle !== "fix" || e.tag !== wochentag) continue;
+export type FixErgaenzung = {
+  titel: string;
+  detail: string;
+  startTime: string | null;
+  /** Vereinstraining: 90 Min als Schaetzung; gemeinsamer Termin: seine Dauer. */
+  dauerMin: number;
+  /** "fix" fuer fremde Termine; die eigene Einheit an einer Verabredung traegt ihre Struktur. */
+  sessionTyp: "fix" | "z1z2" | "hit" | "kraft";
+  quelle: "skelett" | "termin";
+};
+
+/**
+ * ALLE fehlenden fixen Termine eines Tages — aus dem Skelett (Vereinstraining)
+ * und aus den gemeinsamen Terminen (Verabredung, Clublauf). Die eine Pruefung
+ * fuer Neuplanung (normalisierePlan) und Einzeltag (ergaenzeFixenTermin).
+ * Abgesagte Termine stehen nicht mehr an und werden nicht erzwungen.
+ */
+export function fehlendeFixTermine(
+  vorhanden: { title: string; detail?: string | null; sessionTyp?: string | null; startTime?: string | null }[],
+  fixeDesTages: SkelettEintrag[],
+  termineDesTages: GemeinsamerTermin[],
+): FixErgaenzung[] {
+  const heraus: FixErgaenzung[] = [];
+  for (const e of fixeDesTages) {
+    if (e.rolle !== "fix") continue;
     const abgedeckt = vorhanden.some((w) =>
       decktFixenTerminAb({ title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp ?? undefined } as NormalisierbarerTag, e),
     );
-    if (!abgedeckt) {
-      return {
-        titel: fixTitel(e),
-        detail: e.hinweis ? `${e.hinweis} — fester Termin aus deinem Wochenplan.` : "Fester Termin aus deinem Wochenplan.",
-      };
-    }
+    if (abgedeckt) continue;
+    heraus.push({
+      titel: fixTitel(e),
+      detail: e.hinweis ? `${e.hinweis} — fester Termin aus deinem Wochenplan.` : "Fester Termin aus deinem Wochenplan.",
+      startTime: null,
+      dauerMin: 90,
+      sessionTyp: "fix",
+      quelle: "skelett",
+    });
   }
-  return null;
+  for (const t of termineDesTages) {
+    if (!istAktiv(t)) continue;
+    // Auch die in DIESEM Durchlauf ergaenzten Zeilen zaehlen: zwei Termine mit
+    // derselben Uhrzeit ergeben eine Einheit, nicht zwei.
+    const alle = [...vorhanden, ...heraus.map((h) => ({ title: h.titel, detail: h.detail, startTime: h.startTime }))];
+    if (alle.some((w) => decktTerminAb(w, t))) continue;
+    const f = fixTerminAus(t);
+    heraus.push({ ...f, quelle: "termin" });
+  }
+  return heraus;
+}
+
+export function fehlenderFixTermin(
+  vorhanden: { title: string; detail?: string | null; sessionTyp?: string | null; startTime?: string | null }[],
+  skelett: TrainingSkeleton | null | undefined,
+  wochentag: string,
+  /** Gemeinsame Termine DIESES Tages (lib/partnerRepo.ts ladeGemeinsameTermine). */
+  termine: GemeinsamerTermin[] = [],
+): FixErgaenzung | null {
+  const fixe = (skelett?.eintraege ?? []).filter((e) => e.rolle === "fix" && e.tag === wochentag);
+  return fehlendeFixTermine(vorhanden, fixe, termine)[0] ?? null;
 }
 
 // passtZumFixen stand hier. Die Regel liegt jetzt als decktFixenTerminAb in

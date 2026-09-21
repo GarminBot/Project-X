@@ -72,6 +72,9 @@ function faktenAusSicht(tage) {
       dauerMin: f.dauerMin,
       typ: f.typ,
       wettkaempfe: p.wettkaempfe.map((r) => r.name),
+      // Gemeinsame Termine (Trainingspartner, Runclub) — geprueft in
+      // tests/partnerFluss.test.mjs, wo es eine Freundschaft gibt.
+      gemeinsam: p.gemeinsam.map((g) => g.mit),
       grob: p.grob,
     };
   });

@@ -18,6 +18,7 @@
 // weniger behauptet als die andere.
 
 import type { SessionTyp } from "./gating";
+import { GEMEINSAM_TYP_LABEL, STATUS_LABEL, type GemeinsamTyp } from "./partnerTermine";
 import { slotLabel } from "@/db/schema";
 import { todayIsoZurich } from "./time";
 
@@ -100,7 +101,40 @@ export type PlanZeileEingabe = {
   watchStatus?: string | null;
   watchPushError?: string | null;
   wettkaempfe?: { name: string; priority: string; kind: string | null }[];
+  /** Gemeinsame Termine am selben Tag — aufgeloest aus ihren Tabellen (lib/partnerTermine.ts), nie dupliziert. */
+  gemeinsam?: GemeinsamZeile[];
 };
+
+/** Was eine Plan-Zeile ueber einen gemeinsamen Termin sagt — beide Ausgaben zeigen genau das. */
+export type GemeinsamZeile = {
+  art: "partner" | "runclub";
+  mit: string;
+  titel: string;
+  startTime: string | null;
+  dauerMin: number | null;
+  typ: GemeinsamTyp;
+  status: "offen" | "gehalten" | "kleiner" | "abgesagt";
+};
+
+/**
+ * Gemeinsamer Termin am selben Tag — Verabredung oder Clublauf.
+ *
+ * Steht in der Zeile, damit der Coach beim Planen dieses Tages weiss, dass die
+ * Einheit zu zweit stattfindet (gleiche Struktur, eigene Intensitaet), und
+ * damit die Seite dasselbe sagt wie der Kontext.
+ */
+export function gemeinsamText(p: PlanZeileEingabe): string {
+  const l = p.gemeinsam ?? [];
+  if (l.length === 0) return "";
+  const teile = l.map((g) => {
+    const kenn = [g.startTime ? `um ${g.startTime}` : null, GEMEINSAM_TYP_LABEL[g.typ], g.dauerMin ? `${g.dauerMin} Min` : null]
+      .filter(Boolean)
+      .join(", ");
+    const status = g.status === "offen" ? "" : ` — ${STATUS_LABEL[g.status]}`;
+    return g.art === "runclub" ? `CLUBLAUF ${g.mit}: ${g.titel} (${kenn})${status}` : `GEMEINSAM mit ${g.mit} (${kenn})${status}`;
+  });
+  return ` ★ ${teile.join("; ")}`;
+}
 
 /** Uhr-Status, soweit er etwas aussagt. "none" ist der Normalfall und schweigt. */
 export function uhrText(p: PlanZeileEingabe): string {
@@ -142,8 +176,8 @@ export function planZeileText(p: PlanZeileEingabe, kurz: boolean): string {
   const zeit = slotLabel(p.slot ?? undefined) ? `${slotLabel(p.slot ?? undefined)} ` : "";
   const kopf = `- ${p.date} (${p.day}) ${zeit}: ${p.title}${kennzahlenText(p)}`;
   const zeile = kurz
-    ? `${kopf}${uhrText(p)}${wettkampfText(p)}`
-    : `${kopf} [${planStatus(p.date)}]${uhrText(p)} — ${p.detail ?? ""}${wettkampfText(p)}`;
+    ? `${kopf}${uhrText(p)}${wettkampfText(p)}${gemeinsamText(p)}`
+    : `${kopf} [${planStatus(p.date)}]${uhrText(p)} — ${p.detail ?? ""}${wettkampfText(p)}${gemeinsamText(p)}`;
   // Ohne Tagesabschnitt entstuende "(Mo) :" — bei einer Einheit pro Tag bleibt
   // die Zeile damit Zeichen fuer Zeichen die bisherige.
   return zeile.replace(") :", "):");

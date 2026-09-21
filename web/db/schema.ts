@@ -17,6 +17,7 @@ import {
   timestamp,
   unique,
   uuid,
+  customType,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
@@ -3282,4 +3283,284 @@ export const healthkitSyncState = pgTable(
     count: integer("count").notNull().default(0),
   },
   (t) => [unique("healthkit_sync_state_user_type_unique").on(t.userId, t.type)],
+);
+
+// ── TRAININGSPARTNER (AUFTRAG-TRAININGSPARTNER.md) ──────────────────────────
+//
+// Drei Tabellen, keine Gesundheitsdaten. Die Freundschaft, wann jemand kann,
+// und die Verabredung. Ausgetauscht werden ausschliesslich TERMINDATEN (Datum,
+// Uhrzeit, Dauer, Typ, Status) — keine Messwerte, keine Plaene, keine Zonen.
+//
+// Die Verabredung wird NICHT als fix-Eintrag ins Wochenskelett beider Athleten
+// kopiert (das waere eine Kopie in zwei Konten, die bei jeder Absage
+// auseinanderlaeuft). Sie bleibt hier und wird pro Tag AUFGELOEST — Weg A wie
+// bei Wettkaempfen: ladePlanSicht (lib/plan.ts) legt sie als Overlay ueber
+// den Plan, fehlenderFixTermin (lib/planNormalize.ts) erzwingt sie beim
+// Planen. Die reine Aufloesung steht in lib/partnerTermine.ts.
+
+/**
+ * Die Freundschaft — EINE Zeile fuer beide.
+ *
+ * `aId` < `bId` (sortiertes Paar, von lib/partnerRepo.ts erzwungen), damit
+ * das Unique die Doppelfreundschaft in beiden Richtungen faengt.
+ *
+ * `beendetAm` traegt E6: entfernt A den Freund, bleibt die Zeile mit
+ * beendetAm/beendetVon stehen, damit B sie als "nicht mehr verfuegbar" sieht,
+ * bis er sie selbst wegklickt (dann wird sie geloescht). Eine Kontoloeschung
+ * kaskadiert dagegen — dann ist die Zeile schlicht weg; fuer die eigene
+ * Planung bedeutet beides dasselbe.
+ *
+ * KEINE user_id-Spalte, sondern zwei Rollen: der Export laeuft deshalb
+ * rollenbasiert (lib/kontoExport.ts) — in jeder Zeile steht eine zweite Person.
+ */
+export const trainingspartner = pgTable(
+  "trainingspartner",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    aId: uuid("a_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    bId: uuid("b_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Wer den Link verschickt hat — a oder b. */
+    eingeladenVon: uuid("eingeladen_von")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    seit: timestamp("seit", { withTimezone: true }).notNull().defaultNow(),
+    /** E6: gesetzt, sobald einer die Freundschaft entfernt hat. */
+    beendetAm: timestamp("beendet_am", { withTimezone: true }),
+    beendetVon: uuid("beendet_von").references(() => users.id, { onDelete: "cascade" }),
+  },
+  (t) => [
+    unique("trainingspartner_paar").on(t.aId, t.bId),
+    index("trainingspartner_a_idx").on(t.aId),
+    index("trainingspartner_b_idx").on(t.bId),
+  ],
+);
+
+export type Trainingspartnerschaft = typeof trainingspartner.$inferSelect;
+
+/**
+ * Wann jemand zusammen trainieren KOENNTE — bewusst angegeben (E4), unabhaengig
+ * von Kalender und Tagesbloecken.
+ *
+ * DAS IST DIE DATENSCHUTZGRENZE: verglichen wird ausschliesslich an Tagen, die
+ * BEIDE angeboten haben. Was jemand nicht anbietet, wird ueber ihn auch nicht
+ * ausgewertet.
+ *
+ * `partnerschaftId` null = gilt fuer alle Freunde; gesetzt = nur fuer diese
+ * eine Freundschaft (und ersetzt dann die allgemeinen Angaben). Wochentage als
+ * ISO 1-7 wie tagesbloecke, NIE als JavaScript-Zaehlung (0 = So).
+ */
+export const partnerVerfuegbarkeit = pgTable(
+  "partner_verfuegbarkeit",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    partnerschaftId: uuid("partnerschaft_id").references(() => trainingspartner.id, { onDelete: "cascade" }),
+    /** ISO-Wochentage, 1 = Montag … 7 = Sonntag. */
+    weekdays: jsonb("weekdays").$type<number[]>().notNull(),
+    /** "HH:MM" Ortszeit; beide null = den ganzen Tag. */
+    startTime: text("start_time"),
+    endTime: text("end_time"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("partner_verfuegbarkeit_user_idx").on(t.userId)],
+);
+
+export type PartnerVerfuegbarkeitZeile = typeof partnerVerfuegbarkeit.$inferSelect;
+
+/**
+ * Die Verabredung — gemeinsam fuer beide, deshalb KEINE userId.
+ *
+ * Nach dem Muster von tagesbloecke, drei Zeilenarten:
+ *   Regel      weekdays gesetzt, kein datum       "jeden Mittwoch"
+ *   einmalig   datum gesetzt, keine regelId       "diesen Samstag"
+ *   Ausnahme   datum UND regelId                  dieser eine Tag: abgesagt,
+ *                                                 kleiner, andere Zeit
+ *
+ * `status` steht NUR auf Ausnahme-Zeilen (und auf einmaligen Terminen):
+ * "gehalten" | "kleiner" | "abgesagt". Kein Freitext, kein Grund — dafuer gibt
+ * es WhatsApp, wo die beiden ohnehin schreiben (Abschnitt 8 des Auftrags).
+ *
+ * `typ`: "locker" | "hart" | "lang" | "kraft" — die Struktur, die beide
+ * teilen. Die Intensitaet bleibt die eigene (Abschnitt 1: gleicher Termin,
+ * gleiche Struktur, eigene Intensitaet).
+ */
+export const partnerVerabredungen = pgTable(
+  "partner_verabredungen",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    partnerschaftId: uuid("partnerschaft_id")
+      .notNull()
+      .references(() => trainingspartner.id, { onDelete: "cascade" }),
+    datum: text("datum"),
+    weekdays: jsonb("weekdays").$type<number[]>(),
+    regelId: uuid("regel_id").references((): AnyPgColumn => partnerVerabredungen.id, { onDelete: "cascade" }),
+    startTime: text("start_time"),
+    dauerMin: integer("dauer_min"),
+    typ: text("typ").notNull().default("locker"),
+    status: text("status"),
+    statusVon: uuid("status_von").references(() => users.id, { onDelete: "cascade" }),
+    erstelltVon: uuid("erstellt_von")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("partner_verabredungen_partnerschaft_idx").on(t.partnerschaftId)],
+);
+
+export type PartnerVerabredungZeile = typeof partnerVerabredungen.$inferSelect;
+
+// ── RUNCLUBS ────────────────────────────────────────────────────────────────
+//
+// Ein Runclub gehoert dem BETREIBER, nicht einem Athleten: er wird auf
+// /admin/runclubs angelegt (Name, Bilder, die kommenden Laeufe), und jeder
+// Athlet kann sich OHNE Link anschliessen (/runclubs). Deshalb tragen die
+// Club-Tabellen keinen users-Verweis — nur Mitgliedschaft, Teilnahme und
+// Absage gehoeren dem Athleten.
+//
+// Die Laeufe folgen demselben Drei-Zeilen-Muster wie tagesbloecke und die
+// Verabredungen (Regel / einmalig / Ausnahme), und sie erreichen den Plan auf
+// demselben Weg wie eine Verabredung: als Overlay (ladePlanSicht) und als
+// fixer Termin beim Planen (fehlenderFixTermin). Nichts wird kopiert.
+
+export const runclubs = pgTable("runclubs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  name: text("name").notNull(),
+  beschreibung: text("beschreibung").notNull().default(""),
+  ort: text("ort").notNull().default(""),
+  treffpunkt: text("treffpunkt").notNull().default(""),
+  /** Website oder Instagram — nur Anzeige. */
+  link: text("link"),
+  sport: text("sport").notNull().default("laufsport"),
+  /** Ein deaktivierter Club bleibt fuer Mitglieder sichtbar, nimmt aber niemanden mehr auf. */
+  aktiv: boolean("aktiv").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export type Runclub = typeof runclubs.$inferSelect;
+
+/**
+ * Bilddaten direkt in Postgres (bytea) statt in einem Objektspeicher.
+ *
+ * Bewusst: es gibt im Projekt keinen zweiten Speicher, die Sicherung
+ * (db:sicherung) nimmt die Bilder mit, und ein Bucket muesste in Produktion
+ * von Hand angelegt und mit Regeln versehen werden. Die Bilder werden im
+ * Browser auf hoechstens 1600 px verkleinert (components/admin/RunclubBilder.tsx),
+ * bevor sie hochgeladen werden — ein Bild liegt damit bei 100-400 KB, und ein
+ * Club hat eine Handvoll davon.
+ */
+const bytea = customType<{ data: Buffer; driverData: Buffer }>({
+  dataType() {
+    return "bytea";
+  },
+});
+
+export const runclubBilder = pgTable(
+  "runclub_bilder",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runclubId: uuid("runclub_id")
+      .notNull()
+      .references(() => runclubs.id, { onDelete: "cascade" }),
+    mime: text("mime").notNull(),
+    daten: bytea("daten").notNull(),
+    breite: integer("breite"),
+    hoehe: integer("hoehe"),
+    sortierung: integer("sortierung").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("runclub_bilder_club_idx").on(t.runclubId)],
+);
+
+/**
+ * Die Laeufe eines Clubs — Regel ("jeden Dienstag 18:30"), einmalig
+ * ("Samstag Longrun am See") oder Ausnahme (dieser Dienstag faellt aus /
+ * andere Zeit). Aufgeloest in lib/partnerTermine.ts.
+ */
+export const runclubLaeufe = pgTable(
+  "runclub_laeufe",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    runclubId: uuid("runclub_id")
+      .notNull()
+      .references(() => runclubs.id, { onDelete: "cascade" }),
+    titel: text("titel").notNull(),
+    beschreibung: text("beschreibung").notNull().default(""),
+    datum: text("datum"),
+    weekdays: jsonb("weekdays").$type<number[]>(),
+    regelId: uuid("regel_id").references((): AnyPgColumn => runclubLaeufe.id, { onDelete: "cascade" }),
+    entfaellt: boolean("entfaellt").notNull().default(false),
+    startTime: text("start_time"),
+    dauerMin: integer("dauer_min"),
+    /** "locker" | "hart" | "lang" | "kraft" — dieselbe Einteilung wie die Verabredung. */
+    typ: text("typ").notNull().default("locker"),
+    treffpunkt: text("treffpunkt"),
+    distanzKm: real("distanz_km"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("runclub_laeufe_club_idx").on(t.runclubId)],
+);
+
+export type RunclubLauf = typeof runclubLaeufe.$inferSelect;
+
+export const runclubMitglieder = pgTable(
+  "runclub_mitglieder",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    runclubId: uuid("runclub_id")
+      .notNull()
+      .references(() => runclubs.id, { onDelete: "cascade" }),
+    seit: timestamp("seit", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("runclub_mitglieder_einmal").on(t.userId, t.runclubId)],
+);
+
+/**
+ * "Bei diesem Lauf bin ich dabei" — je Lauf-Zeile (Regel: jede Wiederholung,
+ * einmalig: dieser Tag). Beim Beitritt werden die REGELN des Clubs
+ * uebernommen (der woechentliche Clublauf ist der Normalfall), einmalige
+ * Laeufe sind opt-in. Nur was hier steht, erreicht den Plan.
+ */
+export const runclubTeilnahmen = pgTable(
+  "runclub_teilnahmen",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    laufId: uuid("lauf_id")
+      .notNull()
+      .references(() => runclubLaeufe.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("runclub_teilnahmen_einmal").on(t.userId, t.laufId)],
+);
+
+/** "An diesem einen Tag nicht dabei" — die Ausnahme des Athleten zu einer Regel. */
+export const runclubAbsagen = pgTable(
+  "runclub_absagen",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    laufId: uuid("lauf_id")
+      .notNull()
+      .references(() => runclubLaeufe.id, { onDelete: "cascade" }),
+    datum: text("datum").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("runclub_absagen_einmal").on(t.userId, t.laufId, t.datum)],
 );

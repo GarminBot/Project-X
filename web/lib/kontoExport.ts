@@ -51,9 +51,16 @@ export const EXPORT_TABELLEN = [
   "link_codes",
   "meals",
   "memory_entries",
+  // Wann der Athlet fuer Trainingspartner Zeit haette (AUFTRAG-TRAININGSPARTNER.md).
+  // partnerschaft_id zeigt auf die Freundschafts-Zeile, nicht auf eine Person.
+  "partner_verfuegbarkeit",
   "password_reset_tokens",
   "planned_workouts",
   "races",
+  // Runclubs: Mitgliedschaft, Teilnahme, eigene Absagen — alles seine Angaben.
+  "runclub_absagen",
+  "runclub_mitglieder",
+  "runclub_teilnahmen",
   "scheduled_messages",
   "sent_notifications",
   "tagesbloecke",
@@ -102,6 +109,21 @@ export type KontoExport = {
     alsWerber: unknown[];
     /** Die eine Empfehlung, ueber die er selbst kam — ohne von wem. */
     alsGeworbener: unknown[];
+  };
+  /**
+   * Trainingspartner — wie die Empfehlungen NICHT ueber EXPORT_TABELLEN.
+   *
+   * `trainingspartner` hat zwei Rollen (a_id, b_id) statt einer user_id, und
+   * `partner_verabredungen` hat GAR KEINEN direkten users-Verweis, nur die
+   * Freundschaft. In jeder Zeile steht eine zweite Person. Exportiert wird
+   * die eigene Seite vollstaendig, der Freund als laufende Nummer — dieselbe
+   * Grenze wie bei den Empfehlungen (Art. 15 Abs. 4 DSGVO).
+   */
+  trainingspartner: {
+    /** Je Freundschaft: seit wann, wer eingeladen hat (ich/er), ob beendet. */
+    freunde: unknown[];
+    /** Alle Verabredungen dieser Freundschaften — Termindaten, Freund als Nummer. */
+    verabredungen: unknown[];
   };
   /** Was absichtlich fehlt — damit niemand es fuer einen Fehler haelt. */
   ausgelassen: string[];
@@ -167,6 +189,35 @@ export async function baueKontoExport(userId: string): Promise<KontoExport> {
     "empfehlungen.stripe_referenz (Betriebsbeleg der Gutschrift)",
   );
 
+  // ── TRAININGSPARTNER, JE ROLLE ────────────────────────────────────────────
+  //
+  // Der Freund wird durch eine laufende Nummer ersetzt (dieselbe Nummer in
+  // beiden Listen, damit sich Verabredung und Freundschaft zuordnen lassen);
+  // "von mir" statt einer id fuer eingeladen_von, erstellt_von, status_von.
+  const freunde = await db.execute(sql`
+    select
+      row_number() over (order by seit) as nummer,
+      id as partnerschaft_id, seit, (eingeladen_von = ${userId}) as von_mir_eingeladen, beendet_am,
+      case when beendet_am is null then null else (beendet_von = ${userId}) end as von_mir_beendet
+    from trainingspartner where a_id = ${userId} or b_id = ${userId} order by seit`);
+  const verabredungen = await db.execute(sql`
+    select
+      f.nummer as freund_nummer,
+      v.datum, v.weekdays, (v.regel_id is not null) as ausnahme, v.start_time, v.dauer_min, v.typ, v.status,
+      (v.erstellt_von = ${userId}) as von_mir_erstellt,
+      case when v.status_von is null then null else (v.status_von = ${userId}) end as status_von_mir,
+      v.created_at
+    from partner_verabredungen v
+    join (
+      select id, row_number() over (order by seit) as nummer
+      from trainingspartner where a_id = ${userId} or b_id = ${userId}
+    ) f on f.id = v.partnerschaft_id
+    order by v.created_at`);
+  ausgelassen.push(
+    "trainingspartner.a_id / trainingspartner.b_id / eingeladen_von / beendet_von (die jeweils ANDERE Person — nur als laufende Nummer)",
+    "partner_verabredungen.erstellt_von / status_von (die andere Person — nur als \"von mir\" ja/nein)",
+  );
+
   const konto = await db.execute<Record<string, unknown>>(sql`
     select id, email, name, created_at from users where id = ${userId}`);
 
@@ -175,10 +226,15 @@ export async function baueKontoExport(userId: string): Promise<KontoExport> {
     hinweis:
       "Alle Daten dieses Kontos. Zugangs-Tokens sind bewusst NICHT enthalten (einen Passwort-Hash gibt es seit Migration 0089 nicht mehr) — " +
       "sie sind ohne den Server-Schlüssel wertlos und gehören nicht in eine Datei, die weitergereicht wird. " +
-      "Beim Empfehlungsprogramm fehlt bewusst die jeweils andere Person: wer wen geworben hat, sieht nur der Betreiber.",
+      "Beim Empfehlungsprogramm fehlt bewusst die jeweils andere Person: wer wen geworben hat, sieht nur der Betreiber. " +
+      "Bei Trainingspartnern steht der Freund nur als laufende Nummer — seine Daten sind seine.",
     konto: konto.rows[0] ?? null,
     tabellen,
     empfehlungen: { alsWerber: alsWerber.rows, alsGeworbener: alsGeworbener.rows },
+    trainingspartner: {
+      freunde: freunde.rows.map((r) => ({ ...r, partnerschaft_id: undefined })),
+      verabredungen: verabredungen.rows,
+    },
     ausgelassen: [...new Set(ausgelassen)].sort(),
   };
 }

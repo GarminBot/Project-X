@@ -4,7 +4,7 @@ untertitel: Was Sniixx über dich speichert, wo es liegt, wer es sieht und wie d
 beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesundheits- und Trainingsdaten, Speicherort, Sprachmodelle, Löschung.
 ---
 
-*Stand: 8. September 2026*
+*Stand: 21. September 2026*
 
 ## Wer verantwortlich ist
 
@@ -89,6 +89,12 @@ Alle Anbieter, die Daten in unserem Auftrag verarbeiten oder speichern, sind Auf
 - Kopplungen mit Messengern: bis zum Trennen.
 - Abo-Zustand und Stripe-Kundennummer: bis zur Löschung des Kontos. Rechnungen und Zahlungsbelege bewahrt Stripe für uns während der gesetzlichen Frist von zehn Jahren auf (Buchführungspflicht) — auch nach der Löschung des Kontos.
 - Zugriffsdaten beim Hosting: nach den Fristen des Anbieters, in der Regel wenige Wochen.
+
+## Trainingspartner und Runclubs
+
+Du kannst dich mit einem anderen Sniixx-Athleten als **Trainingspartner** verbinden — über einen Link, den du selbst verschickst (Sniixx verschickt nichts). Dann speichert Sniixx die Verbindung (wer mit wem, seit wann), die Tage und Zeitfenster, die du bewusst als «könnte ich» angibst, und die Verabredungen (Datum, Uhrzeit, Dauer, Art, Status). An den Tagen, die ihr **beide** anbietet, prüft Sniixx serverseitig, ob eure geplanten Trainings zusammenpassen. Dein Trainingspartner sieht dabei **nie deinen Plan, deine Einheiten, deine Messwerte oder deinen Zustand** — nur das Ergebnis («passt», «nur mit Umplanung»), deinen Vornamen und die Verabredungen, die ihr gemeinsam habt. Was du nicht anbietest, wird über dich auch nicht ausgewertet. Sagst du eine Verabredung ab oder schlägst eine kleinere Einheit vor, erfährt dein Partner nur diesen Status, keinen Grund. Die Einwilligung dazu gibst du beim Annehmen der Einladung; du widerrufst sie, indem du den Freund entfernst — sofort wirksam, künftige Verabredungen verfallen.
+
+**Runclubs** legt der Betreiber an (Name, Bilder, Läufe). Trittst du einem bei, speichert Sniixx deine Mitgliedschaft, bei welchen Läufen du dabei bist und an welchen Tagen nicht. Andere Mitglieder sehen dich nicht; der Betreiber sieht die Mitgliederzahl. Austritt jederzeit auf der Club-Seite.
 
 ## Wer Zugriff hat
 

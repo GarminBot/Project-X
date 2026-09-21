@@ -722,6 +722,13 @@
       "when": 1789643319504,
       "tag": "0103_known_jubilee",
       "breakpoints": true
+    },
+    {
+      "idx": 104,
+      "version": "7",
+      "when": 1789965790793,
+      "tag": "0104_trainingspartner",
+      "breakpoints": true
     }
   ]
 }

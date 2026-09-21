@@ -55,6 +55,9 @@ import { renderTagesbloecke, type TagesblockAufgeloest, type TagesblockZeile } f
 import { nurNeue, renderWettkampfKandidaten, type GespeicherterKandidat } from "./engines/wettkampf";
 import { wochenSummen } from "./planNormalize";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
+import { decktTerminAb, istAktiv, renderGemeinsameTermine, terminTitel, type GemeinsamerTermin } from "./partnerTermine";
+import { kategorieAus } from "./partnerMatch";
+import { eigenCheckText, pruefeVerabredung } from "./partnerCheck";
 import { jetztText, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { dauerText } from "./zeitformat";
 import { sichtbareSchwellen } from "./thresholds";
@@ -73,6 +76,7 @@ import {
   gateText,
   sessionTypAusText,
   tsbTrend,
+  type GateWirkung,
   type Zyklusphase,
 } from "./gating";
 import { wochenVolumenSprung } from "./trainingLoad";
@@ -448,6 +452,7 @@ Alles rund um Sport, Gesundheit, Erholung, Ernaehrung, Ausruestung, Wettkaempfe 
 ## Woher deine Aussagen kommen
 DATEN — seine Trainings, Messwerte, Beschwerden, Termine, Mahlzeiten — nur aus dem Athletenkontext und dem, was er sagt. Erfinde nichts; fehlt etwas, frag oder sag es. Fuer WISSEN, also wie Training, Erholung und Ernaehrung ueberhaupt funktionieren, gilt der Abschnitt "## Was du weisst, und wie sicher" weiter unten.
 - Plan-Fragen NUR aus dem "## Trainingsplan"-Block, nie aus Gedaechtnis oder Dokumenten.
+- Steht ein Block "## Gemeinsame Einheiten" (oder ein "★ GEMEINSAM"/"★ CLUBLAUF" an einer Plan-Zeile), findet die Einheit zu zweit bzw. in der Gruppe statt. Regel: gleicher Termin, gleiche STRUKTUR, EIGENE Intensitaet — Zeitintervalle und Zonen statt Tempovorgaben ("6x3 Min hart, 2 Min Trab", nicht "6x1000 in 4:00"). Du legst keine Verabredung an und sagst keine ab; das tut der Athlet auf /freunde. Bei einem EIGEN-CHECK-Konflikt fragst du ihn: halten / halten, aber kleiner / absagen.
 - Ueberlastung und Soll-Ist sind gerechnet — sie gelten.
 - RECHNE KEINE EINHEITEN SELBST UM. Jede Zahl im Kontext hat ihre Einheit dabei: "55 Min Dauer" ist eine Zeit, "22.5 km/h" eine Geschwindigkeit, "6:03/km" ein Lauftempo, "1:45/100m" ein Schwimmtempo. Uebernimm sie genau so. Aus Distanz und Dauer eine Geschwindigkeit zu bilden ist unnoetig — sie steht schon da. Genau daraus entstand einmal "55 Km/h Schnitt" fuer eine Radfahrt, bei der die 55 die Minuten waren.
 - Beim Rad sprichst du von km/h, beim Laufen von min/km, beim Schwimmen von min/100m. Nie umgekehrt.
@@ -2147,8 +2152,13 @@ export function buildAthleteContext(params: {
   //
   // Die Wettkampf-Aufloesung bleibt hier: `wk` faellt fuer Aufrufer, die noch
   // rohe PlanDays uebergeben, auf die races-Map zurueck.
+  // Gemeinsame Termine des Tages (Verabredung, Clublauf) — kommen NUR aus der
+  // Aufloesung (ladePlanSicht); rohe PlanDays haben keine, und dann steht
+  // auch keiner in der Zeile. Kein Rueckfall, weil es keine zweite Quelle gibt.
+  const gemListe = (p: PlanDay): GemeinsamerTermin[] =>
+    (p as PlanDay & { gemeinsam?: GemeinsamerTermin[] }).gemeinsam ?? [];
   const planZeile = (p: PlanDay, kurz: boolean) =>
-    planZeileText({ ...p, wettkaempfe: wkListe(p) }, kurz);
+    planZeileText({ ...p, wettkaempfe: wkListe(p), gemeinsam: gemListe(p) }, kurz);
   // ── AB WANN GEKUERZT WIRD ────────────────────────────────────────────────
   //
   // Hier stand 2: ab dem DRITTEN Tag fiel das detail weg. Die Begruendung war
@@ -2805,6 +2815,7 @@ export function buildAthleteContext(params: {
   // "volume"-Signal ist der muskuloskelettal gewichtete Volumensprung (15.4).
   // Nur dann wird der Kraft-Slot erhoeht statt gestrichen.
   const mskFlag = overload.level === "reduzieren" && overload.signals.some((s) => s.key === "volume" && s.active);
+  const gateJeTag = new Map<string, GateWirkung>();
   const gateTage = [...plan]
     .filter((d) => d.date >= today)
     .slice(0, 3)
@@ -2836,6 +2847,8 @@ export function buildAthleteContext(params: {
       // Faellt Stufe 1 dadurch weg, greift die Leiter eine Stufe tiefer
       // (Motos reduzieren) — das ist die von R-47 vorgesehene Reihenfolge,
       // nicht ein Verlust.
+      // Die staerkere Wirkung des Tages gilt (bei AM/PM zwei Zeilen).
+      if (!gateJeTag.has(d.date) || wirkung.art !== "unveraendert") gateJeTag.set(d.date, wirkung);
       const text = gateText(wirkung, {
         istMx: istMxEinheit(d.title, d.detail),
         hatSupport: plan.some(
@@ -3000,6 +3013,34 @@ export function buildAthleteContext(params: {
     return befunde.length > 0
       ? `${regeln}\nAktueller Plan: ${befunde.map((b) => `${b.text} [${b.regel}]`).join(" ")}`
       : regeln;
+  })();
+
+  // ── GEMEINSAME EINHEITEN (Trainingspartner, Runclubs) ────────────────────
+  //
+  // Punkt 7 des Auftrags: die Zeile, die dem Coach sagt, dass Mittwoch 18:30
+  // zu zweit stattfindet — damit er "6x3 Min hart nach eigenem Gefuehl" gibt
+  // statt "6x1000 in 4:00". Dazu der Eigen-Check (E5 Fall B) fuer die Tage,
+  // fuer die ein Gate-Urteil vorliegt: passt die Verabredung noch zu Plan und
+  // Zustand? Wenn nicht, fragt der Coach SEINEN Athleten (halten / kleiner /
+  // absagen) — die App schickt von sich aus nichts an den Partner.
+  const gemeinsamBlock = (() => {
+    const termine = [...plan, ...(roughPlan ?? [])].flatMap(gemListe);
+    const text = renderGemeinsameTermine(termine, { heute: today, tage: 14 });
+    if (!text) return "";
+    const checks = termine
+      .filter((t) => istAktiv(t) && gateJeTag.has(t.datum))
+      .map((t) => {
+        const zeilen = plan.filter((p) => p.date === t.datum);
+        const traeger =
+          zeilen.find((p) => decktTerminAb({ title: p.title, detail: p.detail, startTime: p.startTime ?? null }, t)) ?? zeilen[0];
+        const eigen = traeger ? { kategorie: kategorieAus(traeger), dauerMin: traeger.durationMin ?? null } : null;
+        const w = gateJeTag.get(t.datum) ?? null;
+        const check = pruefeVerabredung(t, eigen, w ? { art: w.art, grund: "grund" in w ? w.grund : null } : null);
+        const satz = eigenCheckText(check);
+        return satz ? `- ${t.datum} ${terminTitel(t)}: ${satz}` : null;
+      })
+      .filter((z): z is string => Boolean(z));
+    return checks.length > 0 ? `${text}\nEIGEN-CHECK (deine Verabredung gegen deinen Plan und dein Gate):\n${checks.join("\n")}` : text;
   })();
 
   const gateUebersicht =
@@ -3321,7 +3362,7 @@ ${renderReds(reds)}${(() => {
 })()}
 ## Gate fuer die naechsten Einheiten (Abschnitt 15.1/15.3)
 ${gateUebersicht}
-${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}${mxHinweis ? `\n${mxHinweis}\n` : ""}${mxLimiter ? `\n${mxLimiter}\n` : ""}
+${gemeinsamBlock ? `\n${gemeinsamBlock}\n` : ""}${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}${mxHinweis ? `\n${mxHinweis}\n` : ""}${mxLimiter ? `\n${mxLimiter}\n` : ""}
 ${flaschenhals ? `## Flaschenhals (Abschnitt 6.4)\n${flaschenhals}\n` : ""}${eisen.text ? `${eisen.text}\n` : ""}
 ## Soll-Ist der letzten Tage
 ${

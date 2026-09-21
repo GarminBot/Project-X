@@ -3,10 +3,12 @@ import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { einheitenAmTag } from "@/lib/planner";
 import { slotLabel } from "@/db/schema";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { after } from "next/server";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import { nextRace, raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
 import { requireExistingUser } from "@/lib/auth";
+import { PARTNER_EINLADUNG_COOKIE } from "@/lib/partnerEinladungCookie";
 import { zyklusAnzeige, ladePlanSicht, phasenAnzeige, comparePlanToActual, REST_TITLE } from "@/lib/plan";
 import { urteileUeberlastung } from "@/lib/overload";
 import { lagerLage } from "@/lib/zyklus";
@@ -82,6 +84,13 @@ export default async function Dashboard({
   // im Profil-Formular. Das Flag bleibt dasselbe.
   if (!profile.coachIntroCompleted) {
     redirect("/einrichten");
+  }
+  // Eine per Link gemerkte Trainingspartner-Einladung (lib/partnerEinladungCookie.ts):
+  // wer sich dafuer registriert hat, soll nach der Einrichtung dort landen —
+  // ueber die Route, die das Cookie wieder loescht, sonst liefe das hier bei
+  // jedem Aufruf erneut.
+  if ((await cookies()).get(PARTNER_EINLADUNG_COOKIE)?.value) {
+    redirect("/api/freunde/einladung/weiter");
   }
 
   // Automatischer Sync beim Öffnen des Dashboards (max. alle 4 Minuten,

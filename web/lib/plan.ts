@@ -48,6 +48,8 @@ import {
 } from "./repo";
 import { beanspruchePlanAnstoss } from "./repo";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
+import { ladeGemeinsameTermine } from "./partnerRepo";
+import type { GemeinsamerTermin } from "./partnerTermine";
 import { uhrSportFuerStandardplan } from "./watchStepSchema";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { dauerAusText } from "./nutritionRules";
@@ -1146,9 +1148,20 @@ export type PlanSichtTag = PlanDay & {
    * bei einem AM/PM-Paar zweimal da.
    */
   wettkaempfe: PlantagWettkampf[];
+  /**
+   * Gemeinsame Termine an diesem Tag — Verabredungen mit einem Trainingspartner
+   * und Clublaeufe, aufgeloest aus ihren Tabellen (lib/partnerTermine.ts).
+   * Derselbe Weg A wie bei den Wettkaempfen: kein Duplikat in planned_workouts,
+   * nur am ersten Slot. Was der Athlet an dem Tag selbst trainiert, steht in
+   * der Zeile; DASS es zu zweit stattfindet, steht hier.
+   */
+  gemeinsam: GemeinsamerTermin[];
   /** Gehoert dieser Tag zum genauen Horizont (0-6) oder zur groben Vorschau? */
   grob: boolean;
 };
+
+/** Wie weit die Plansicht gemeinsame Termine aufloest — ueber beide Horizonte hinaus, damit auch eine spaete Vereinbarung ihren Termin traegt. */
+const TERMIN_FENSTER_TAGE = 27;
 
 export type PlanSicht = Omit<ExtendedPlan, "plan" | "roughPlan"> & {
   /** Genauer Horizont und grobe Vorschau in EINER Liste, chronologisch. */
@@ -1177,10 +1190,20 @@ export async function ladePlanSicht(
   /** Bereits geladene Wettkaempfe weiterreichen, statt erneut zu fragen. */
   races?: { id: string; name: string; date: string; priority: string; kind?: string | null; cancelledAt?: Date | null }[],
   preloaded?: Awaited<ReturnType<typeof getPlannedWorkouts>>,
+  /** Bereits geladene gemeinsame Termine (Verabredungen, Clublaeufe) weiterreichen. */
+  termine?: GemeinsamerTermin[],
 ): Promise<PlanSicht> {
-  const [ext, wettkaempfe] = await Promise.all([
+  const heute = todayIsoZurich();
+  const [ext, wettkaempfe, gemeinsam] = await Promise.all([
     getExtendedPlan(userId, profile, preloaded),
     races ? Promise.resolve(races) : getRaces(userId),
+    termine
+      ? Promise.resolve(termine)
+      : ladeGemeinsameTermine(userId, heute, shiftIsoDate(heute, TERMIN_FENSTER_TAGE)).catch((err) => {
+          // Ein Fehler hier darf den Plan nicht verstecken — dann eben ohne Overlay.
+          console.error(`ladePlanSicht ${userId}: gemeinsame Termine nicht ladbar:`, err);
+          return [] as GemeinsamerTermin[];
+        }),
   ]);
 
   const amTag = new Map<string, PlantagWettkampf[]>();
@@ -1188,6 +1211,12 @@ export async function ladePlanSicht(
     const liste = amTag.get(r.date) ?? [];
     liste.push({ raceId: r.id, name: r.name, priority: r.priority, kind: r.kind ?? null, abgesagt: Boolean(r.cancelledAt) });
     amTag.set(r.date, liste);
+  }
+  const gemeinsamAmTag = new Map<string, GemeinsamerTermin[]>();
+  for (const t of gemeinsam) {
+    const liste = gemeinsamAmTag.get(t.datum) ?? [];
+    liste.push(t);
+    gemeinsamAmTag.set(t.datum, liste);
   }
 
   // Der erste Slot eines Tages traegt den Wettkampf. Ueber die ganze Liste
@@ -1202,6 +1231,7 @@ export async function ladePlanSicht(
         ...p,
         herkunft: (p as PlanDay & { herkunft?: string }).herkunft ?? "coach",
         wettkaempfe: erster ? (amTag.get(p.date) ?? []) : [],
+        gemeinsam: erster ? (gemeinsamAmTag.get(p.date) ?? []) : [],
         grob,
       };
     });
@@ -2024,10 +2054,20 @@ export async function wendePlanAn(
     console.error(`Plan ${userId}: Wettkaempfe fuer die Normalisierung nicht ladbar:`, err);
   }
 
+  // Gemeinsame Termine im Fenster (Verabredungen, Clublaeufe) — sie werden
+  // wie fixe Skelett-Termine erzwungen, nie kopiert (3.1 des Auftrags).
+  let termine: GemeinsamerTermin[] = [];
+  try {
+    termine = await ladeGemeinsameTermine(userId, today, shiftIsoDate(today, tage - 1));
+  } catch (err) {
+    console.error(`Plan ${userId}: gemeinsame Termine fuer die Normalisierung nicht ladbar:`, err);
+  }
+
   const { workouts: normalisiert, bericht: normBericht } = normalisierePlan(eingabe, {
     von: today,
     tage,
     skelett: normProfil?.trainingSkeleton,
+    termine,
     // Fuer Regel 3 (Grundlage/Athletik aus dem Skelett an leeren Tagen):
     // Einsteiger bekommen aus einem am/pm-Paar eine Einheit (8.4).
     level: normProfil?.level,

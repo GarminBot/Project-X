@@ -1464,6 +1464,19 @@ export default async function AdminPage({
         </div>
       </Karte>
 
+      <Karte
+        titel="Runclubs"
+        unter="Clubs, denen sich Athleten ohne Einladung anschliessen — mit Bildern und den kommenden Laeufen, die in ihre Plaene wandern."
+      >
+        <p className="text-[13.5px] leading-relaxed text-muted">
+          Anlegen und pflegen auf einer eigenen Seite, weil Bilder und Laeufe eine Karte sprengen:{" "}
+          <Link href="/admin/runclubs" className="text-ink underline decoration-dotted underline-offset-4 hover:text-brand">
+            /admin/runclubs
+          </Link>
+          . Was Athleten sehen: <Link href="/runclubs" className="text-ink underline decoration-dotted underline-offset-4 hover:text-brand">/runclubs</Link>.
+        </p>
+      </Karte>
+
       {nutzung && (
         <Karte
           titel="Kosten und Modellverteilung"

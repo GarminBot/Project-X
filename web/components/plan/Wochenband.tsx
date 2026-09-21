@@ -44,6 +44,32 @@ import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { pushWorkoutToWatchAction, removeWorkoutFromWatchAction } from "@/lib/actions";
 import type { BandEinheit, BandTag, BandWoche, Wochenband as WochenbandDaten } from "@/lib/planKlartext";
 import { dauerKurz, istRuhe, strahlKurz, tagMitDatum, WOCHENTAG_LANG, wochentagIndex } from "@/lib/planKlartext";
+import { terminKennzahlen, terminTitel, type GemeinsamerTermin } from "@/lib/partnerTermine";
+
+/**
+ * Ein gemeinsamer Termin als Zeile — Verabredung oder Clublauf. Gruen wie die
+ * Marke, nicht Bernstein wie ein Wettkampf: ein Termin mit Menschen, kein
+ * Termin gegen die Uhr. Abgesagt: durchgestrichen, wie beim Wettkampf.
+ */
+function GemeinsamZeile({ g, klein }: { g: GemeinsamerTermin; klein?: boolean }) {
+  const aus = g.status === "abgesagt";
+  return (
+    <span className={`flex items-baseline gap-2 ${klein ? "text-[11.5px] leading-tight" : "py-1.5 text-[13px]"}`}>
+      <span aria-hidden="true" className={`relative top-[3px] h-3.5 w-[3px] shrink-0 rounded-full ${aus ? "bg-rule" : "bg-brand"}`} />
+      <span className="min-w-0 break-words">
+        <span className={aus ? "text-muted line-through decoration-hairline" : "font-medium text-brand"}>
+          {klein ? strahlKurz(terminTitel(g), 36) : terminTitel(g)}
+        </span>
+        {!klein ? <span className="tnum ml-1.5 text-[12px] text-muted">{terminKennzahlen(g)}</span> : null}
+        {g.status !== "offen" ? (
+          <span className={`ml-1.5 text-[12px] ${aus ? "text-rose-600 dark:text-rose-400" : "text-muted"}`}>
+            {g.status === "abgesagt" ? "abgesagt" : g.status === "kleiner" ? "kleiner" : "gehalten"}
+          </span>
+        ) : null}
+      </span>
+    </span>
+  );
+}
 
 const RUECKBLICK_WORT: Record<string, string> = {
   gemacht: "gemacht",
@@ -261,6 +287,10 @@ function Woche({
                 </p>
               ))}
 
+              {t.gemeinsam.map((g) => (
+                <GemeinsamZeile key={g.id + g.datum} g={g} klein />
+              ))}
+
               {t.vergangen ? (
                 <Rueckblickmarke t={t} />
               ) : !t.geplant ? (
@@ -368,12 +398,19 @@ function handyTage(tage: BandTag[]): HandyEintrag[] {
   for (let i = 0; i < tage.length; i++) {
     const t = tage[i];
     // Nur wirklich ungeplante Tage buendeln — ein Ruhetag ist eine Aussage.
-    if (t.geplant || t.vergangen || t.wettkaempfe.length > 0) {
+    if (t.geplant || t.vergangen || t.wettkaempfe.length > 0 || t.gemeinsam.length > 0) {
       raus.push({ art: "tag", t });
       continue;
     }
     let j = i;
-    while (j + 1 < tage.length && !tage[j + 1].geplant && !tage[j + 1].vergangen && tage[j + 1].wettkaempfe.length === 0) j++;
+    while (
+      j + 1 < tage.length &&
+      !tage[j + 1].geplant &&
+      !tage[j + 1].vergangen &&
+      tage[j + 1].wettkaempfe.length === 0 &&
+      tage[j + 1].gemeinsam.length === 0
+    )
+      j++;
     if (j > i) {
       raus.push({ art: "offen", von: t, bis: tage[j], anzahl: j - i + 1 });
       i = j;
@@ -425,6 +462,10 @@ function TagZeile({
       }
       zeilen.push(<EinheitZeile key={key} e={e} aktiv={offen === key} waehle={() => setOffen(offen === key ? null : key)} />);
     }
+  }
+
+  for (const g of t.gemeinsam) {
+    zeilen.push(<GemeinsamZeile key={g.id + g.datum} g={g} />);
   }
 
   for (const r of t.wettkaempfe) {

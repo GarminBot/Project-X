@@ -107,7 +107,7 @@ test("Eine Plan-Zeile wird nur an einer Stelle gebaut", () => {
   // Der Text fuer die Seite und der Text fuer den Coach entstehen aus
   // demselben Renderer (Phase 3/4). Wer die Bausteine neu DEFINIERT, hat einen
   // zweiten gebaut — und der driftet.
-  const bausteine = ["SESSION_TYP_LABEL", "planZeileText", "planTagFakten", "kennzahlenText", "uhrText", "wettkampfText"];
+  const bausteine = ["SESSION_TYP_LABEL", "planZeileText", "planTagFakten", "kennzahlenText", "uhrText", "wettkampfText", "gemeinsamText"];
   const verstoesse = [];
   for (const { datei, quelle } of ALLE) {
     if (datei === "lib/planRender.ts") continue;

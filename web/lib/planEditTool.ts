@@ -33,6 +33,7 @@ import { mergeSkelett, rolleAusSessionTyp } from "./skeleton";
 import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
 import { dispatchWatchSync } from "./plan";
 import { fehlenderFixTermin } from "./planNormalize";
+import { ladeGemeinsameTermine } from "./partnerRepo";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import {
@@ -677,17 +678,26 @@ export async function ergaenzeFixenTermin(
   date: string,
   skelett: TrainingSkeleton | null,
 ): Promise<string | null> {
-  if (!skelett) return null;
+  // Zweite Quelle neben dem Skelett: gemeinsame Termine dieses Tages
+  // (Verabredung, Clublauf) — aufgeloest, nicht kopiert.
+  const termine = await ladeGemeinsameTermine(userId, date, date).catch((err) => {
+    console.error(`ergaenzeFixenTermin ${userId}: gemeinsame Termine nicht ladbar:`, err);
+    return [];
+  });
+  if (!skelett && termine.length === 0) return null;
   const rows = await getPlannedWorkoutsByDate(userId, date);
-  const fehlt = fehlenderFixTermin(rows, skelett, weekdayShortZurich(date));
+  const fehlt = fehlenderFixTermin(rows, skelett, weekdayShortZurich(date), termine);
   if (!fehlt) return null;
 
   const belegt = new Set(rows.map((w) => w.slot ?? "ganztags"));
-  // Ganztags blockiert beide Haelften — dann gibt es keinen freien Slot.
-  const frei = belegt.has("ganztags") ? null : !belegt.has("pm") ? "pm" : !belegt.has("am") ? "am" : null;
+  // Ganztags blockiert beide Haelften — dann gibt es keinen freien Slot. Ein
+  // Termin am Vormittag will den Morgen, alles andere den Abend.
+  const wunsch = fehlt.startTime && Number(fehlt.startTime.slice(0, 2)) < 12 ? "am" : "pm";
+  const andere = wunsch === "am" ? "pm" : "am";
+  const frei = belegt.has("ganztags") ? null : !belegt.has(wunsch) ? wunsch : !belegt.has(andere) ? andere : null;
   if (!frei) {
     return (
-      `${date}: Achtung — "${fehlt.titel}" ist ein fester Termin an diesem Wochentag und steht jetzt nicht mehr im Plan. ` +
+      `${date}: Achtung — "${fehlt.titel}" ist ein fester Termin an diesem Tag und steht jetzt nicht mehr im Plan. ` +
       `Wenn er weiterhin stattfindet, setz die Einheiten mit slot "am" und "pm" nebeneinander.`
     );
   }
@@ -697,20 +707,23 @@ export async function ergaenzeFixenTermin(
     title: fehlt.titel,
     detail: fehlt.detail,
     slot: frei,
-    // Die Uhrzeit steht im Skelett-Hinweis ("Fussballtraining 19:30-21:00").
-    // Sie hier zu lesen ist verlaesslicher, als sie spaeter aus dem erzeugten
-    // Fliesstext zurueckzugewinnen.
-    startTime: startzeitText({ title: fehlt.titel, detail: fehlt.detail, slot: frei, day: weekdayShortZurich(date) }),
+    // Die Uhrzeit steht beim gemeinsamen Termin in der Zeile selbst, beim
+    // Skelett im Hinweis ("Fussballtraining 19:30-21:00"). Sie hier zu lesen
+    // ist verlaesslicher, als sie spaeter aus dem Fliesstext zurueckzugewinnen.
+    startTime: fehlt.startTime ?? startzeitText({ title: fehlt.titel, detail: fehlt.detail, slot: frei, day: weekdayShortZurich(date) }),
     watchPlan: null,
     // Fixe Termine werden im Gating nie herabgestuft (16.1) und nie auf die
-    // Uhr gepusht — der Verein plant sie, nicht wir.
-    sessionTyp: "fix",
-    durationMin: 90,
+    // Uhr gepusht — der Verein bzw. Club plant sie, nicht wir. Die eigene
+    // Einheit an einer Verabredung traegt ihre Struktur (z1z2/hit/kraft).
+    sessionTyp: fehlt.sessionTyp,
+    durationMin: fehlt.dauerMin,
     // BEWUSST NICHT vereinbart: das ergaenzt eine Regel, nicht der Athlet. Ein
     // Pin hier wuerde den Tag bei jedem Aufruf einfrieren.
     vereinbart: false,
   });
-  return `${date}: "${fehlt.titel}" als fester Termin ergänzt (${slotLabel(frei)}) — er stand in deinem Wochenplan.`;
+  return fehlt.quelle === "termin"
+    ? `${date}: "${fehlt.titel}" als gemeinsamer Termin ergänzt (${slotLabel(frei)}) — er steht auf /freunde.`
+    : `${date}: "${fehlt.titel}" als fester Termin ergänzt (${slotLabel(frei)}) — er stand in deinem Wochenplan.`;
 }
 
 async function bestEffortRemoveFromWatch(

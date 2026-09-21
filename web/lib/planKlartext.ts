@@ -9,6 +9,7 @@
  */
 
 import type { PlanAdherenceDay, PlanSichtTag, PlantagWettkampf } from "@/lib/plan";
+import type { GemeinsamerTermin } from "@/lib/partnerTermine";
 import type { ZielAnzeige } from "./uhr/zielZustand";
 import { kalenderwoche, tageZwischen, wochenstart } from "@/lib/trainingsbogen";
 import { shiftIsoDate } from "@/lib/time";
@@ -127,6 +128,12 @@ export type BandTag = {
   einheiten: BandEinheit[];
   /** Nur die Wettkaempfe, die KEINE Einheit des Tages abbildet. */
   wettkaempfe: PlantagWettkampf[];
+  /**
+   * Gemeinsame Termine des Tages (Verabredung, Clublauf) — aus der Aufloesung
+   * (ladePlanSicht), als eigene Zeile neben der Einheit. Die Einheit selbst
+   * ist die eigene; DASS sie zu zweit stattfindet, steht hier.
+   */
+  gemeinsam: GemeinsamerTermin[];
   /** Fuer vergangene Tage der laufenden Woche: was daraus wurde. */
   rueckblick: PlanAdherenceDay["outcome"] | null;
   rueckblickText: string | null;
@@ -297,6 +304,7 @@ export function baueWochenband(input: {
         geplant: zeilen.length > 0,
         einheiten: e,
         wettkaempfe: [...abgesagteAmTag, ...offeneWettkaempfe],
+        gemeinsam: zeilen[0]?.gemeinsam ?? [],
         rueckblick: vergangen ? (r?.outcome ?? null) : null,
         rueckblickText: vergangen && r ? (r.actual ?? r.planned) : null,
       });
