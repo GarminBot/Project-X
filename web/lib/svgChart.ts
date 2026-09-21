@@ -9,6 +9,8 @@
  * schwebenden Karte.
  */
 
+import { paceMinSek } from "./zeitformat";
+
 export type Punkt = { x: number; y: number };
 
 /** Wie ein Wert gelesen wird — auf Achsen, in Detailzeilen, in Tabellen. */
@@ -17,16 +19,9 @@ export type Format = "zahl" | "eine" | "pace" | "stunden" | "prozent" | "dauer";
 export function formatWert(v: number | null | undefined, f: Format = "zahl"): string {
   if (v == null || !Number.isFinite(v)) return "—";
   switch (f) {
-    case "pace": {
-      const min = Math.floor(v);
-      let sek = Math.round((v - min) * 60);
-      let m = min;
-      if (sek === 60) {
-        sek = 0;
-        m += 1;
-      }
-      return `${m}:${String(sek).padStart(2, "0")}`;
-    }
+    case "pace":
+      // Dieselbe Schreibweise wie ueberall: lib/zeitformat.ts paceMinSek.
+      return paceMinSek(v);
     case "dauer": {
       // Sekunden als "1:23:45" bzw. "23:45" — Wettkampfprognosen, Bestzeiten.
       // Dieselbe Schreibweise wie formatDauer in lib/garminMetrics.ts, das

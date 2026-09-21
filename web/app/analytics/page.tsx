@@ -46,6 +46,7 @@ import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsRead
 import { computeMonthlyVolume, computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { berechneExecution, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
 import { hauptSportBucket, nurSportart } from "@/lib/sportreihe";
+import { paceBereiche, paceZonenGrenzen, paceZonenZeit } from "@/lib/paceZonen";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 import { KOERPERKOMPOSITION_HINWEIS, koerperkompositionAusgeblendet } from "@/lib/koerperkomposition";
@@ -284,6 +285,23 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     };
   });
 
+  // ── Pace-Zonen (Laufen) ──────────────────────────────────────────────────
+  // Dieselbe Darstellung wie die Pulszonen, andere Quelle: die Runden der
+  // Uhr statt ihrer Zonenminuten (lib/paceZonen.ts sagt, warum und wann
+  // stattdessen die Ø-Pace der Einheit zaehlt). Nur Laeufe — die Funktion
+  // filtert selbst, damit die Regel an einer Stelle steht.
+  const schwellenpace = schwellen?.thresholdPaceMinPerKm ?? null;
+  const paceGrenzen = paceZonenGrenzen(schwellenpace);
+  const paceZeit = schwellenpace
+    ? paceZonenZeit(
+        imFenster.map((a) => ({ type: a.type, durationMin: a.durationMin, avgPaceMinPerKm: a.avgPaceMinPerKm, runden: a.garminDetail?.runden ?? null })),
+        schwellenpace,
+      )
+    : null;
+  const paceGruppen: ZonenGruppe[] = paceZeit
+    ? [{ name: "Laufen", minuten: paceZeit.minuten.map((m) => Math.round(m)), grenzen: paceGrenzen ? paceBereiche(paceGrenzen, "/km") : undefined, gemessen: paceZeit.gemessen, geschaetzt: paceZeit.geschaetzt }]
+    : [];
+
   // ── Leistungszonen auf dem Rad (Coggan, aus den Watt-Zonenminuten der Uhr) ─
   const wattZonen = [0, 0, 0, 0, 0, 0, 0];
   let wattZonenFahrten = 0;
@@ -498,9 +516,23 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} monotony={monotony} strain={strain} sportSplit={sportSplit} schwellen={schwellen} />
           </Abschnitt>
 
-          {/* ── ZONEN ──────────────────────────────────────────────────── */}
-          <Abschnitt id="zonen-titel" titel="Deine Zonen">
-            <ZonenHeute settings={schwellen} />
+          {/* ── SCHWELLEN UND ZONEN ────────────────────────────────────── */}
+          {/* Die Schwellenwerte stehen OFFEN ueber den Zonen, die aus ihnen
+              folgen — nicht mehr eingeklappt am Ende der Trainingslast
+              (gemeldet am 21.09.2026: "die Schwellenwerte sollen ersichtlich
+              sein, nicht in einem eingeklappten Untermenue"). Das Formular
+              bekommt die ROHEN Einstellungen, damit ein unplausibler Wert
+              sichtbar bleibt und korrigiert werden kann; die Zonen darunter
+              rechnen mit den geprueften. */}
+          <Abschnitt
+            id="zonen-titel"
+            titel="Schwellen und Zonen"
+            satz="Deine Schwellenwerte, und darunter die Zonen, die daraus folgen. Änderst du oben einen Wert, rechnen Zonen, Trainingslast und die Ziele auf der Uhr damit."
+          >
+            <PerformanceThresholdsForm settings={profile.performanceSettings} />
+            <div className="mt-6 border-t border-hairline pt-5">
+              <ZonenHeute settings={schwellen} />
+            </div>
           </Abschnitt>
 
           {/* ── TRAININGSLAST ──────────────────────────────────────────── */}
@@ -557,14 +589,6 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 { farbe: "tick", label: "Tageslast (eigener Massstab, Wert in der Zeile)", art: "balken" },
               ]}
             />
-            <details className="group mt-4 rounded-[6px] border border-hairline">
-              <summary className="cursor-pointer select-none px-3 py-2 text-[12.5px] text-muted marker:text-faint hover:text-ink">
-                Schwellenwerte anpassen — FTP, Schwellenpuls, Schwellentempo und eigene Zonen
-              </summary>
-              <div className="border-t border-hairline px-3 py-3">
-                <PerformanceThresholdsForm settings={profile.performanceSettings} />
-              </div>
-            </details>
           </Abschnitt>
 
           {/* ── UMFANG UND ZONEN ───────────────────────────────────────── */}
@@ -588,8 +612,22 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             />
           </Abschnitt>
 
-          <Abschnitt id="zonenverteilung-titel" titel="Zeit in den Zonen" meta={zeitraumText} satz="Wo deine Minuten landen. Die Zonenminuten kommen von der Uhr je Einheit; wo die Uhr keine liefert, zählt die ganze Einheit in die Zone ihres Durchschnittspulses — als Schätzung gekennzeichnet.">
-            <Zonenverteilung gruppen={zonenGruppen} />
+          <Abschnitt
+            id="zonenverteilung-titel"
+            titel="Zeit in den Zonen"
+            meta={zeitraumText}
+            satz="Wo deine Minuten landen — nach Puls oder nach Pace. Die Pulszonen kommen von der Uhr je Einheit, die Pace-Zonen aus ihren Runden; wo die Uhr keines von beidem liefert, zählt die ganze Einheit nach ihrem Durchschnitt — als Schätzung gekennzeichnet."
+          >
+            <Zonenverteilung
+              gruppen={zonenGruppen}
+              pace={{
+                gruppen: paceGruppen,
+                // Zwei verschiedene Gruende fuer dasselbe leere Bild — und sie
+                // verlangen Verschiedenes vom Athleten.
+                leer: schwellenpace ? "Noch kein Lauf mit Tempo in diesem Zeitraum." : "Ohne Schwellenpace gibt es keine Pace-Zonen — oben unter „Schwellen und Zonen“ eintragen, oder sie kommt mit dem nächsten Garmin-Sync.",
+                hinweis: "Nur Läufe. Die Pace ist nicht höhenkorrigiert — eine Runde bergauf zählt langsamer, als sie sich angefühlt hat.",
+              }}
+            />
           </Abschnitt>
 
           {/* ── LEISTUNG ───────────────────────────────────────────────── */}

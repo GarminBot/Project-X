@@ -14,6 +14,8 @@
 import type { ErklaerungText } from "@/components/Erklaerung";
 import { AUFBAU_PCT, FLACH_PCT, PAUSE_TAGE, TREND_TAGE, TSB_TREND_TAGE, VERLUST_PCT } from "./trainingsstatus";
 import { NACHLADEN_TAGE, VERGLEICH_TAGE } from "./prognoseVerlauf";
+import { PACE_FAKTOR } from "./uhr/zielUmrechnung";
+import { paceMinSek } from "./zeitformat";
 
 const n = (v: number | null | undefined, einheit = ""): string => (v == null ? "—" : `${v}${einheit}`);
 
@@ -179,6 +181,24 @@ export const ERKLAERUNG = {
           : `Obergrenzen als Anteil deines Schwellenpulses ${p.sport} (${n(p.lthr, " bpm")}): Z1 bis 81 %, Z2 bis 89 %, Z3 bis 94 %, Z4 bis 99 %, darüber Z5.`) +
         " Rad und Laufen haben je einen eigenen Schwellenpuls; ist nur einer hinterlegt, gilt er für beide. Watt-Zonen (Coggan) sind davon unabhängig und gelten nur fürs Rad.",
       quelle: "components/analytics/klartext/ZonenHeute.tsx · hfZonen",
+    };
+  },
+  zonenPace(p: { schwellenpace?: number | null }): ErklaerungText {
+    return {
+      titel: "Pace-Zonen Laufen",
+      text:
+        `Jede Zone beginnt bei einem Vielfachen deiner Schwellenpace (${p.schwellenpace ? `${paceMinSek(p.schwellenpace)} min/km` : "—"}): Z1 ab dem ${PACE_FAKTOR.z1}-Fachen (langsamer), Z2 ab ${PACE_FAKTOR.z2}, Z3 ab ${PACE_FAKTOR.z3}, Z4 ab ${PACE_FAKTOR.z4}, schneller ist Z5 — Friels Laufzonen, auf fünf zusammengefasst.\n\n` +
+        "Bewusst nicht die Watt-Tabelle: Laufleistung wächst linear mit dem Tempo, Radleistung mit der dritten Potenz — 55 % der Schwellengeschwindigkeit wäre Gehen, nicht Erholung. Die Pace ist nicht höhenkorrigiert; für die Uhr-Ziele gilt weiterhin die Umrechnung über die Watt-Anteile.",
+      quelle: "lib/uhr/zielUmrechnung.ts · PACE_FAKTOR, paceZone, lib/paceZonen.ts · paceZonenGrenzen",
+    };
+  },
+  zeitInPaceZonen(): ErklaerungText {
+    return {
+      titel: "Zeit in den Pace-Zonen",
+      text:
+        "Nur Läufe. Die Uhr liefert keine Zeit je Pace-Zone, wohl aber Runden mit Sekunden und Tempo (Garmin-Splits, Kilometerrunden aus Apple Health): jede Runde zählt mit ihrer Dauer in die Zone ihrer Pace („aus Runden“). Decken die Runden mit Tempo weniger als zwei Drittel der Einheit ab, wandert die GANZE Einheit in die Zone ihrer Durchschnittspace („geschätzt“) — grob, deshalb getrennt gezählt. Läufe ohne Tempo fehlen ganz.\n\n" +
+        "Die Pace ist nicht höhenkorrigiert: eine Runde bergauf zählt langsamer, als sie sich angefühlt hat. Die Prozentwerte sind Anteile an der Summe dieser Minuten; der Richtwert 80 % locker stammt von Seiler.",
+      quelle: "lib/paceZonen.ts · paceZonenZeit, RUNDEN_MINDESTDECKUNG",
     };
   },
   zeitInZonen(): ErklaerungText {

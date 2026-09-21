@@ -7,6 +7,7 @@
 import { classifySport } from "./trainingLoad";
 import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell, sortiereNachQuelle } from "./sourcePriority";
 import { hatSpur } from "./route";
+import { paceMinSek } from "./zeitformat";
 
 export type ShapingActivity = {
   date: string;
@@ -134,13 +135,9 @@ export type SportRollingRow = {
 // "5:98" ausgeben (98 "Sekunden" gibt es nicht). Sekunden korrekt runden
 // und bei 60 in die nächste Minute überlaufen lassen.
 export function formatPace(minPerKm: number): string {
-  let m = Math.floor(minPerKm);
-  let s = Math.round((minPerKm - m) * 60);
-  if (s === 60) {
-    s = 0;
-    m += 1;
-  }
-  return `${m}:${s.toString().padStart(2, "0")}/km`;
+  // Die Umrechnung selbst liegt in lib/zeitformat.ts (paceMinSek) — eine
+  // Implementierung fuer Formular, Zonen, Diagramme und Coach-Texte.
+  return `${paceMinSek(minPerKm)}/km`;
 }
 
 // Schneller als das laeuft niemand ueber eine ganze Einheit. Der Weltrekord

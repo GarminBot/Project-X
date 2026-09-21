@@ -14,6 +14,7 @@
 import type { WatchPlan, WatchSport } from "@/db/schema";
 import { getAthleteProfile, saveWatchPlan } from "../repo";
 import { WATCHSTEP_REGEL, pruefeUndZaehle, sperrText } from "../rateLimit";
+import { formatPace } from "../analyticsShaping";
 import { sichtbareSchwellen } from "../thresholds";
 import { ensureWatchPlan } from "../watchStepGen";
 import { strukturHinweisOderNull } from "../uhrStrukturTreue";
@@ -60,7 +61,9 @@ export function schwellenKurzfassung(s: Schwellen | null, preferPowerTargets = f
     s.lthrRide ? `LTHR Rad: ${s.lthrRide} bpm` : null,
     s.lthrRun ? `LTHR Lauf: ${s.lthrRun} bpm` : null,
     s.strydCpWatts ? `Stryd Critical Power Lauf: ${s.strydCpWatts} W` : null,
-    s.thresholdPaceMinPerKm ? `Schwellenpace Lauf: ${s.thresholdPaceMinPerKm} min/km` : null,
+    // Als m:ss, nie dezimal — dieselbe Schreibweise wie auf /analytics und im
+    // Coach-Kontext, damit kein Modell "4.75" als 4:75 liest.
+    s.thresholdPaceMinPerKm ? `Schwellenpace Lauf: ${formatPace(s.thresholdPaceMinPerKm)}` : null,
     preferPowerTargets ? "Watt-Ziele bevorzugen, wo die passende Schwelle bekannt ist." : null,
   ].filter(Boolean);
   return zeilen.length > 0 ? zeilen.join("\n") : "Keine Leistungsschwellen hinterlegt — setze keine Zielbereiche.";

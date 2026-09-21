@@ -28,6 +28,41 @@ export const HF_Z5_OBERGRENZE = 1.06;
 /** Untergrenze von Pulszone 1 — ebenfalls unsere Setzung, aus demselben Grund. */
 export const HF_Z1_UNTERGRENZE = 0.6;
 
+/**
+ * Pace-Zonen Laufen: die LANGSAMSTE Pace, ab der eine Zone beginnt, als
+ * Vielfaches der Schwellenpace (Friel, auf fuenf Zonen zusammengefasst).
+ * Zone 1 ist alles ab dem 1.29-Fachen der Schwellenpace (langsamer), Zone 2
+ * beginnt beim 1.14-Fachen, Zone 3 beim 1.06-Fachen, Zone 4 beim 0.99-Fachen,
+ * schneller ist Zone 5. Eine Pace GENAU auf der Grenze zaehlt zur
+ * langsameren Zone — dieselbe Konvention wie hfZone (Grenze zur tieferen).
+ *
+ * WARUM NICHT DIE WATT-TABELLE AUF DIE PACE ANWENDEN (wie es paceAnteil fuer
+ * die Uhr-Ziele tut): Radleistung waechst mit der dritten Potenz der
+ * Geschwindigkeit, Laufleistung ungefaehr linear. 55 % FTP sind eine
+ * Erholungsfahrt; 55 % der Schwellengeschwindigkeit ist Gehen. Ein lockerer
+ * Dauerlauf bei rund 80 % der Schwellengeschwindigkeit stuende nach Coggan
+ * in Zone 3 "Tempo" — und die Locker-Quote der Analyse waere systematisch
+ * falsch. Als Geschwindigkeits-Anteile gelesen (1/Faktor: 0.78, 0.88, 0.94,
+ * 1.01) liegen diese Grenzen nahe an den Pulsgrenzen PCT_LTHR, was kein
+ * Zufall ist: beide Tabellen beschreiben dieselben physiologischen Bereiche.
+ *
+ * Gilt fuer die ANZEIGE (Zonenreihe und Zeit je Zone auf /analytics). Die
+ * Umrechnung von Pace-ZIELEN fuer die Uhr (lib/uhr/abbildung.ts) laeuft
+ * weiterhin ueber die Watt-Anteile — bewusst hier nicht mit umgebaut, weil
+ * sie Ziele veraendert, die auf Geraeten landen.
+ */
+export const PACE_FAKTOR = { z1: 1.29, z2: 1.14, z3: 1.06, z4: 0.99 } as const;
+
+/** Zone 1..5 fuer eine Pace (min/km) relativ zur Schwellenpace (min/km). */
+export function paceZone(paceMinProKm: number, schwellenpace: number): 1 | 2 | 3 | 4 | 5 {
+  const f = paceMinProKm / schwellenpace;
+  if (f >= PACE_FAKTOR.z1) return 1;
+  if (f >= PACE_FAKTOR.z2) return 2;
+  if (f >= PACE_FAKTOR.z3) return 3;
+  if (f >= PACE_FAKTOR.z4) return 4;
+  return 5;
+}
+
 /** Coggan-Leistungszonen: Obergrenzen der Zonen 1-6 als Anteil der FTP. Zone 7 liegt darueber. */
 export const PCT_FTP = [0.55, 0.75, 0.9, 1.05, 1.2, 1.5] as const;
 export const WATT_Z1_UNTERGRENZE = 0.4;

@@ -1,16 +1,25 @@
 /**
- * Zeit je Herzfrequenz-Zone ueber den Zeitraum — als waagrechte Balken je
- * Zone, nebeneinander fuer alle Einheiten, Rad und Laufen. Quelle sind die
- * Zonenminuten der Uhr (garmin_detail), wo sie fehlen die grobe Einordnung
- * ueber den Durchschnittspuls der Einheit — und das steht dabei.
+ * Zeit je Zone ueber den Zeitraum — als waagrechte Balken je Zone,
+ * nebeneinander fuer alle Einheiten, Rad und Laufen. Mit Umschalter zwischen
+ * PULS-Zonen und PACE-Zonen (seit dem 21.09.2026, vom Nutzer gewuenscht:
+ * "damit man sieht, wie lange man in welcher Pace-Zone gelaufen ist").
+ *
+ * Puls: Quelle sind die Zonenminuten der Uhr (garmin_detail), wo sie fehlen
+ * die grobe Einordnung ueber den Durchschnittspuls der Einheit — und das
+ * steht dabei. Pace: die Runden der Uhr (lib/paceZonen.ts), wo sie fehlen
+ * die Ø-Pace der ganzen Einheit, ebenso gekennzeichnet. Beide Ansichten
+ * sind DASSELBE Bild mit anderen Zahlen: die Zonen heissen gleich, die
+ * Balken liegen gleich, nur die Grenzen und die Quelle wechseln.
  *
  * Die Gruppen teilen sich die volle Breite: zwei Gruppen heisst zwei gleich
  * breite Spalten, drei heisst drei. Vorher stand ein festes Dreier-Raster,
  * und bei zwei Gruppen blieb das rechte Drittel leer.
  */
 
-import { Kennzahlen } from "./Rahmen";
+import type { ErklaerungText } from "@/components/Erklaerung";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
+import { Kennzahlen } from "./Rahmen";
+import Reiter from "./Reiter";
 
 export type ZonenGruppe = {
   name: string;
@@ -18,10 +27,13 @@ export type ZonenGruppe = {
   minuten: number[];
   /** Zonengrenzen als Text je Zone, falls bekannt. */
   grenzen?: (string | null)[];
-  /** Wie viele Einheiten die Zonenminuten der Uhr lieferten, wie viele geschaetzt wurden. */
+  /** Wie viele Einheiten die Zonenminuten der Uhr (bzw. ihre Runden) lieferten, wie viele geschaetzt wurden. */
   gemessen: number;
   geschaetzt: number;
 };
+
+/** Die Pace-Ansicht: ihre Gruppen, ihr Leerzustand (der Grund ist je nach Lage ein anderer), ein Hinweis unter dem Reiter. */
+export type PaceAnsicht = { gruppen: ZonenGruppe[]; leer: string; hinweis?: string };
 
 const NAMEN = ["Erholung", "Grundlage", "Tempo", "Schwelle", "VO2max"];
 const FARBE = ["bg-tick", "bg-brand opacity-55", "bg-brand", "bg-amber-500", "bg-rose-500"];
@@ -33,10 +45,13 @@ function dauer(min: number): string {
   return h > 0 ? `${h} h ${m} min` : `${m} min`;
 }
 
-export default function Zonenverteilung({ gruppen }: { gruppen: ZonenGruppe[] }) {
+const anzahl = (n: number, einzahl: string, mehrzahl: string) => `${n} ${n === 1 ? einzahl : mehrzahl}`;
+
+/** Das Bild fuer EINE Zonenart — Kennzahlen oben, Balken je Gruppe darunter. */
+function Bild({ gruppen, zeitLabel, quelle, info, leer }: { gruppen: ZonenGruppe[]; zeitLabel: string; quelle: (g: ZonenGruppe) => string; info: ErklaerungText; leer: string }) {
   const sichtbar = gruppen.filter((g) => g.minuten.some((m) => m > 0));
   if (sichtbar.length === 0) {
-    return <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">Noch keine Einheit mit Puls in diesem Zeitraum.</p>;
+    return <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">{leer}</p>;
   }
   const alle = sichtbar[0];
   const gesamt = alle.minuten.reduce((s, m) => s + m, 0);
@@ -49,10 +64,10 @@ export default function Zonenverteilung({ gruppen }: { gruppen: ZonenGruppe[] })
       <div className="mb-5">
         <Kennzahlen
           zellen={[
-            { label: "Locker (Z1–Z2)", info: ERKLAERUNG.zeitInZonen(), wert: `${locker}`, einheit: "%", notiz: "Richtwert 80 % (Seiler)", ton: locker >= 75 ? "gut" : locker >= 65 ? "warn" : "schlecht" },
+            { label: "Locker (Z1–Z2)", info, wert: `${locker}`, einheit: "%", notiz: "Richtwert 80 % (Seiler)", ton: locker >= 75 ? "gut" : locker >= 65 ? "warn" : "schlecht" },
             { label: "Mitte (Z3)", wert: `${anteil(2)}`, einheit: "%", notiz: "die Grauzone — wenig Reiz, viel Ermüdung", ton: anteil(2) > 20 ? "warn" : null },
             { label: "Hart (Z4–Z5)", wert: `${hart}`, einheit: "%", notiz: "Richtwert 15–20 %" },
-            { label: "Zeit mit Puls", wert: dauer(gesamt), notiz: `${alle.gemessen} Einheiten mit Zonen der Uhr${alle.geschaetzt ? `, ${alle.geschaetzt} nach Ø-Puls geschätzt` : ""}` },
+            { label: zeitLabel, wert: dauer(gesamt), notiz: quelle(alle) },
           ]}
         />
       </div>
@@ -90,5 +105,38 @@ export default function Zonenverteilung({ gruppen }: { gruppen: ZonenGruppe[] })
         })}
       </div>
     </div>
+  );
+}
+
+export default function Zonenverteilung({ gruppen, pace }: { gruppen: ZonenGruppe[]; pace?: PaceAnsicht }) {
+  const puls = (
+    <Bild
+      gruppen={gruppen}
+      zeitLabel="Zeit mit Puls"
+      quelle={(g) => `${anzahl(g.gemessen, "Einheit", "Einheiten")} mit Zonen der Uhr${g.geschaetzt ? `, ${g.geschaetzt} nach Ø-Puls geschätzt` : ""}`}
+      info={ERKLAERUNG.zeitInZonen()}
+      leer="Noch keine Einheit mit Puls in diesem Zeitraum."
+    />
+  );
+  if (!pace) return puls;
+  const tempo = (
+    <Bild
+      gruppen={pace.gruppen}
+      zeitLabel="Zeit mit Tempo"
+      quelle={(g) => `${anzahl(g.gemessen, "Lauf", "Läufe")} aus den Runden der Uhr${g.geschaetzt ? `, ${g.geschaetzt} nach Ø-Pace geschätzt` : ""}`}
+      info={ERKLAERUNG.zeitInPaceZonen()}
+      leer={pace.leer}
+    />
+  );
+  // Beide Ansichten bleiben im DOM (Reiter blendet aus statt zu entfernen):
+  // ein Vorleser liest beide, ein Wechsel zeichnet nichts neu.
+  return (
+    <Reiter
+      label="Zonenart"
+      reiter={[
+        { name: "Puls", inhalt: puls },
+        { name: "Pace", inhalt: tempo, hinweis: pace.hinweis },
+      ]}
+    />
   );
 }

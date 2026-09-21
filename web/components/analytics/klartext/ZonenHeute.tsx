@@ -1,11 +1,12 @@
 /**
  * Die Zonen des Athleten als Zellenreihe: Herzfrequenz fuer Rad und Laufen
- * (%LTHR-Baender oder eigene Obergrenzen), Leistung aus der FTP (Coggan).
- * Feste Baender — sie aendern sich nicht mit der Tagesform, und das steht
- * dabei, damit niemand einen "angepassten" Wert vermutet.
+ * (%LTHR-Baender oder eigene Obergrenzen), Pace fuers Laufen (aus der
+ * Schwellenpace), Leistung aus der FTP (Coggan). Feste Baender — sie aendern
+ * sich nicht mit der Tagesform, und das steht dabei, damit niemand einen
+ * "angepassten" Wert vermutet.
  *
  * ALLE REIHEN TEILEN SICH DIESELBEN SPALTEN: Z1 steht ueber Z1, Z5 ueber Z5,
- * egal ob die Reihe fuenf Zonen (Puls) oder sieben (Coggan) hat — die
+ * egal ob die Reihe fuenf Zonen (Puls, Pace) oder sieben (Coggan) hat — die
  * Pulsreihe laesst die letzten Spalten dann leer. Vorher hatte jede Reihe
  * ihre eigene Spaltenbreite, und Z1 Laufen stand nicht ueber Z1 Rad.
  */
@@ -13,6 +14,9 @@
 import type { PerformanceSettings, ZoneCeilings } from "@/db/schema";
 import { MitErklaerung, type ErklaerungText } from "@/components/Erklaerung";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
+import { paceBereiche, paceZonenGrenzen } from "@/lib/paceZonen";
+import { schwellenHerkunft } from "@/lib/thresholds";
+import { paceMinSek } from "@/lib/zeitformat";
 
 // Die Tabellen liegen in lib/uhr/zielUmrechnung.ts: dieselben Zahlen steuern
 // dort die Umrechnung der Uhr-Ziele (Watt <-> Puls ueber die Zone). Eine
@@ -30,12 +34,6 @@ export function hfZonen(lthr: number | undefined, eigene: ZoneCeilings | undefin
   const z4 = eigene?.z4Max ?? (lthr ? Math.round(lthr * PCT_LTHR.z4) : undefined);
   if (z1 == null || z2 == null || z3 == null || z4 == null) return null;
   return { z1, z2, z3, z4 };
-}
-
-function herkunft(settings: PerformanceSettings | null, feld: "lthrRide" | "lthrRun" | "ftpWatts"): string {
-  const wert = settings?.[feld];
-  const ausGarmin = settings?.__garmin?.[feld];
-  return wert != null && ausGarmin === wert ? "von Garmin" : "selbst eingetragen";
 }
 
 // Tailwind kennt nur Klassen, die woertlich im Code stehen — deshalb eine
@@ -84,12 +82,17 @@ function Reihe({ titel, meta, zellen, spalten, info }: { titel: string; meta: st
 export default function ZonenHeute({ settings }: { settings: PerformanceSettings | null }) {
   const rad = hfZonen(settings?.lthrRide, settings?.customZones?.ride);
   const lauf = hfZonen(settings?.lthrRun, settings?.customZones?.run);
+  const pace = paceZonenGrenzen(settings?.thresholdPaceMinPerKm);
   const ftp = settings?.ftpWatts;
 
   // Jede Zelle traegt ihre Einheit — "149–164" allein liest sich in der
   // Pulsreihe wie in der Wattreihe gleich, und genau das soll es nicht.
   const hfZellen = (z: { z1: number; z2: number; z3: number; z4: number }): Zelle[] =>
     [`<${z.z1} bpm`, `${z.z1}–${z.z2} bpm`, `${z.z2}–${z.z3} bpm`, `${z.z3}–${z.z4} bpm`, `>${z.z4} bpm`].map((bereich, i) => ({ z: `Z${i + 1}`, name: ZONEN_NAMEN[i], bereich }));
+
+  // Pace: Z1 ist die GROESSTE Zahl (langsamer), Z5 die kleinste — die Spalte
+  // bleibt trotzdem dieselbe wie beim Puls, weil die Zone dieselbe ist.
+  const paceZellen: Zelle[] | null = pace ? paceBereiche(pace, "/km").map((bereich, i) => ({ z: `Z${i + 1}`, name: ZONEN_NAMEN[i], bereich })) : null;
 
   const leistungZellen: Zelle[] | null = ftp
     ? LEISTUNG_NAMEN.map((name, i) => {
@@ -100,15 +103,16 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
       })
     : null;
 
-  if (!rad && !lauf && !leistungZellen) {
+  if (!rad && !lauf && !paceZellen && !leistungZellen) {
     return (
       <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">
-        Noch keine Schwellenwerte — sie kommen beim nächsten Sync aus dem Garmin-Profil oder aus deinen Trainings geschätzt, unten unter Schwellenwerte kannst du sie eintragen.
+        Noch keine Schwellenwerte — sie kommen beim nächsten Sync aus dem Garmin-Profil oder werden aus deinen Trainings geschätzt. Oben kannst du sie selbst eintragen; die Zonen erscheinen dann hier.
       </p>
     );
   }
 
   const spalten = leistungZellen ? LEISTUNG_NAMEN.length : ZONEN_NAMEN.length;
+  const herkunft = (feld: "lthrRide" | "lthrRun" | "ftpWatts" | "thresholdPaceMinPerKm") => schwellenHerkunft(settings, feld) ?? "";
 
   return (
     <div className="space-y-5">
@@ -116,7 +120,7 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
         <Reihe
           titel="Herzfrequenz, Rad"
           info={ERKLAERUNG.zonenPuls({ sport: "Rad", lthr: settings?.lthrRide, eigene: Boolean(settings?.customZones?.ride?.z1Max) })}
-          meta={`Schwellenpuls ${settings?.lthrRide} bpm · ${herkunft(settings, "lthrRide")}${settings?.customZones?.ride?.z1Max ? " · eigene Grenzen" : ""}`}
+          meta={`Schwellenpuls ${settings?.lthrRide} bpm · ${herkunft("lthrRide")}${settings?.customZones?.ride?.z1Max ? " · eigene Grenzen" : ""}`}
           zellen={hfZellen(rad)}
           spalten={spalten}
         />
@@ -125,13 +129,22 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
         <Reihe
           titel="Herzfrequenz, Laufen"
           info={ERKLAERUNG.zonenPuls({ sport: "Laufen", lthr: settings?.lthrRun, eigene: Boolean(settings?.customZones?.run?.z1Max) })}
-          meta={`Schwellenpuls ${settings?.lthrRun} bpm · ${herkunft(settings, "lthrRun")}${settings?.customZones?.run?.z1Max ? " · eigene Grenzen" : ""}`}
+          meta={`Schwellenpuls ${settings?.lthrRun} bpm · ${herkunft("lthrRun")}${settings?.customZones?.run?.z1Max ? " · eigene Grenzen" : ""}`}
           zellen={hfZellen(lauf)}
           spalten={spalten}
         />
       ) : null}
-      {leistungZellen ? <Reihe titel="Leistung, Rad" meta={`FTP ${ftp} W · ${herkunft(settings, "ftpWatts")} · Zonen nach Coggan`} zellen={leistungZellen} spalten={spalten} /> : null}
-      <p className="text-[12px] text-faint">Feste Bänder um deine Schwellen — sie ändern sich nicht mit der Tagesform. Gleiche Zone, gleiche Spalte: Z1 steht über Z1.</p>
+      {paceZellen ? (
+        <Reihe
+          titel="Pace, Laufen"
+          info={ERKLAERUNG.zonenPace({ schwellenpace: settings?.thresholdPaceMinPerKm })}
+          meta={`Schwellenpace ${paceMinSek(settings!.thresholdPaceMinPerKm!)} min/km · ${herkunft("thresholdPaceMinPerKm")}`}
+          zellen={paceZellen}
+          spalten={spalten}
+        />
+      ) : null}
+      {leistungZellen ? <Reihe titel="Leistung, Rad" meta={`FTP ${ftp} W · ${herkunft("ftpWatts")} · Zonen nach Coggan`} zellen={leistungZellen} spalten={spalten} /> : null}
+      <p className="text-[12px] text-faint">Feste Bänder um deine Schwellen — sie ändern sich nicht mit der Tagesform. Gleiche Zone, gleiche Spalte: Z1 steht über Z1, bei der Pace ist Z1 die langsamste.</p>
     </div>
   );
 }

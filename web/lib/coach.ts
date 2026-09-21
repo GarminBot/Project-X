@@ -6,7 +6,7 @@ import { leseVerbrauch, type Verbrauch } from "./pricing";
 // bewusst importfrei, es kann also kein Zyklus entstehen.
 import { ansatzZeile, stilFuer } from "./coachStil";
 import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
-import { mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
+import { formatPace, mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type Level, type Sport, type TaperPhase } from "./framework";
 import { HOEHE_LAGER_AB_TAGE, istMxEinheit, istVorbereitungstyp } from "./mx";
 import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } from "./mehrsport";
@@ -3179,8 +3179,10 @@ ${
     schwellen?.lthrRide && `LTHR Rad ${schwellen.lthrRide}bpm`,
     schwellen?.lthrRun && `LTHR Lauf ${schwellen.lthrRun}bpm`,
     schwellen?.strydCpWatts && `Stryd CP ${schwellen.strydCpWatts}W`,
+    // Als m:ss, nie dezimal: "4.75 min/km" liest ein Modell so leicht als
+    // 4:75 wie ein Mensch — und die Seite zeigt denselben Wert als 4:45.
     schwellen?.thresholdPaceMinPerKm &&
-      `Schwellenpace ${schwellen.thresholdPaceMinPerKm} min/km`,
+      `Schwellenpace ${formatPace(schwellen.thresholdPaceMinPerKm)}`,
     schwellen?.preferPowerTargets && "bevorzugt Watt-Ziele auf der Uhr",
   ]
     .filter(Boolean)

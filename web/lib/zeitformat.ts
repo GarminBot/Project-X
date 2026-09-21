@@ -41,6 +41,28 @@ export function dauerText(minuten: number): string {
 }
 
 /**
+ * Eine Pace als "m:ss" — 4.75 min/km wird zu "4:45". Ohne Einheit, damit
+ * der Aufrufer "/km" oder " min/km" anhaengen kann, wie es die Stelle
+ * verlangt (Zelle, Formularfeld, Satz).
+ *
+ * DIE EINE Umrechnung von Dezimalminuten in die Schreibweise, in der ein
+ * Laeufer denkt. Vorher lag sie zweimal im Code (lib/svgChart.ts formatWert
+ * und lib/analyticsShaping.ts formatPace), beide delegieren jetzt hierher.
+ * Hintergrund am 19.09.2026: "4.32" im Formular meinte 4:32, gespeichert war
+ * 4:19 — die Dezimalschreibweise ist fuer eine Pace mehrdeutig, und deshalb
+ * zeigt die App sie nirgends mehr so an.
+ */
+export function paceMinSek(minProKm: number): string {
+  let m = Math.floor(minProKm);
+  let s = Math.round((minProKm - m) * 60);
+  if (s === 60) {
+    s = 0;
+    m += 1;
+  }
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/**
  * Die Tageszeit als Wort — fuer alles, was keine Uhrzeit behaupten darf.
  *
  * Liegt hier statt in der Achsen-Komponente, weil auch lib/tagesachse.ts sie

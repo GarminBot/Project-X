@@ -327,6 +327,53 @@ export function paceAusText(eingabe: string | number | null | undefined): PaceEi
 }
 
 
+/**
+ * Die Schwellenpace aus dem Formular auf /analytics: "m:ss" lesen, pruefen,
+ * und bei einer ABGELEHNTEN Eingabe den bisherigen Wert BEHALTEN.
+ *
+ * Das Formular ist der eine Schreibweg, an dem ein Mensch tippt. Zwei
+ * Faelle sind zu unterscheiden, und sie duerfen nicht dasselbe bewirken:
+ *   - leer            → der Athlet will den Wert loeschen; undefined.
+ *   - unlesbar/unsinnig → ein Tippfehler; der gespeicherte Wert bleibt.
+ * Vorher lieferte ein Zahlenfeld bei jedem Fehler undefined, und ein
+ * verrutschtes Komma loeschte damit eine gueltige Schwelle — die dann beim
+ * naechsten Sync aus den Trainings neu GESCHAETZT wurde, ohne dass jemand
+ * es sah.
+ */
+export function schwellenpaceAusEingabe(roh: string | null | undefined, bisher: number | undefined): number | undefined {
+  const text = (roh ?? "").trim();
+  if (!text) return undefined;
+  const gelesen = paceAusText(text);
+  if (!gelesen.ok) {
+    console.warn(`thresholds: Schwellenpace "${text}" nicht uebernommen — ${gelesen.grund}`);
+    return bisher;
+  }
+  if (!schwelleIstPlausibel("thresholdPaceMinPerKm", gelesen.minProKm)) {
+    console.warn(`thresholds: Schwellenpace ${gelesen.minProKm} liegt ausserhalb ${SCHWELLEN_GRENZEN.thresholdPaceMinPerKm.join("-")} — nicht uebernommen.`);
+    return bisher;
+  }
+  return gelesen.minProKm;
+}
+
+/**
+ * Woher ein Schwellenwert stammt — fuer die Beschriftung neben dem Wert.
+ *
+ * "von Garmin"/"von Apple Health" ist belegbar: der Sync merkt sich in
+ * __garmin/__apple, welchen Wert er zuletzt geschrieben hat, und nur wenn
+ * der gespeicherte Wert noch derselbe ist, stammt er von dort. Alles andere
+ * hat entweder der Athlet getippt oder die Schaetzung aus den Trainings
+ * gesetzt (ergaenzeSchwellen) — die beiden hinterlassen keine Marke, und ein
+ * Text, der "selbst eingetragen" behauptet, waere bei jeder Schaetzung
+ * falsch. Deshalb steht beides.
+ */
+export function schwellenHerkunft(s: PerformanceSettings | null | undefined, feld: SchwellenFeld): string | null {
+  const wert = s?.[feld];
+  if (wert == null) return null;
+  if (s?.__garmin?.[feld] === wert) return "von Garmin";
+  if (s?.__apple?.[feld] === wert) return "von Apple Health";
+  return "selbst eingetragen oder geschätzt";
+}
+
 export function schwelleIstPlausibel(feld: SchwellenFeld, wert: number | null | undefined): boolean {
   if (wert == null) return false;
   const [min, max] = SCHWELLEN_GRENZEN[feld];

@@ -7,7 +7,7 @@ import { publicAppUrl } from "./appUrl";
 import { syncAppQrSvg } from "./syncAppQr";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, type SchwellenFeld } from "./thresholds";
+import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, schwellenpaceAusEingabe, type SchwellenFeld } from "./thresholds";
 import { istAdmin, requireExistingUser, requireUser } from "./auth";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach, laengeFuerStil } from "./coachStil";
 import { zeitzoneOderZurich } from "./time";
@@ -1297,7 +1297,9 @@ export async function savePerformanceSettingsAction(formData: FormData) {
     lthrRide: schwelleAusFormular(formData, "lthrRide"),
     lthrRun: schwelleAusFormular(formData, "lthrRun"),
     strydCpWatts: schwelleAusFormular(formData, "strydCpWatts"),
-    thresholdPaceMinPerKm: schwelleAusFormular(formData, "thresholdPaceMinPerKm"),
+    // Als "m:ss" gelesen, nicht als Zahl (lib/thresholds.ts paceAusText) — und
+    // ein Tippfehler loescht den bisherigen Wert nicht, nur ein leeres Feld.
+    thresholdPaceMinPerKm: schwellenpaceAusEingabe(formData.get("thresholdPaceMinPerKm") as string | null, bisher.thresholdPaceMinPerKm),
     customZones: {
       ride: {
         z1Max: numOrUndefined(formData, "rideZ1Max"),
