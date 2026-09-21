@@ -128,7 +128,12 @@ test("Autorisierungs-URL: offline + consent (sonst kein Refresh-Token) und alle 
   assert.ok(u.searchParams.get("redirect_uri")?.endsWith("/api/connections/google-health/callback"));
   const scopes = u.searchParams.get("scope")?.split(" ") ?? [];
   assert.deepEqual(scopes, GOOGLE_HEALTH_SCOPES);
-  assert.ok(GOOGLE_HEALTH_SCOPES.length >= 5);
+  // Genau die vier, deren Daten der Code benutzt — jeder weitere ist bei der
+  // Google-Verifizierung ein Scope ohne Verwendung im Demovideo.
+  assert.deepEqual(
+    GOOGLE_HEALTH_SCOPES.map((s) => s.split("googlehealth.")[1]),
+    ["activity_and_fitness.readonly", "health_metrics_and_measurements.readonly", "sleep.readonly", "settings.readonly"],
+  );
   for (const s of GOOGLE_HEALTH_SCOPES) assert.match(s, /\.readonly$/, `${s} ist nicht nur lesend`);
 });
 

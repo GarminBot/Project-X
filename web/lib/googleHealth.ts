@@ -61,17 +61,28 @@ const API_BASE = "https://health.googleapis.com/v4";
 export const GOOGLE_HEALTH_SOURCE = "Google Health";
 
 /**
- * Die angeforderten Scopes — alle nur lesend. `location` ist noetig, damit
- * der TCX-Export einer Einheit die Strecke enthaelt; `settings` fuer die
- * Liste der gekoppelten Geraete (Live-Werkzeug). Die Reihenfolge ist
- * unerheblich, die Liste steht in DEPLOYMENT.md 10h wortgleich.
+ * Die angeforderten Scopes — alle nur lesend, und GENAU die vier, deren
+ * Daten der Code auch benutzt:
+ *   activity_and_fitness  Trainings (exercise), Schritte, VO2max
+ *   health_metrics_…      Puls, Ruhepuls, HRV, SpO2, Atmung, Gewicht, Fett
+ *   sleep                 Naechte mit Phasen
+ *   settings              gekoppelte Geraete (Live-Werkzeug get_google_health_devices)
+ *
+ * BEWUSST NICHT dabei: `profile` (getIdentity nimmt jeden der obigen Scopes,
+ * getProfile wird nie aufgerufen), `location` (der TCX-Export mit Strecke ist
+ * nicht gebaut) und `nutrition` (Ernaehrung kommt aus der eigenen
+ * Foto-Analyse). Jeder Health-Scope gilt bei Google als "restricted" und
+ * verlangt in der Verifizierung eine eigene Begruendung plus Demovideo, in
+ * dem seine Verwendung zu sehen ist — ein Scope ohne Verwendung ist dort ein
+ * Ablehnungsgrund, kein Vorrat. Braucht ein spaeteres Feature einen weiteren,
+ * kommt er ueber `include_granted_scopes` dazu, ohne die bestehende Freigabe
+ * zu verlieren. Die Liste steht in DEPLOYMENT.md 10h wortgleich; die
+ * Konsole (Datenzugriff) muss genau dieselben vier zeigen.
  */
 export const GOOGLE_HEALTH_SCOPES = [
   "https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly",
   "https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly",
   "https://www.googleapis.com/auth/googlehealth.sleep.readonly",
-  "https://www.googleapis.com/auth/googlehealth.location.readonly",
-  "https://www.googleapis.com/auth/googlehealth.profile.readonly",
   "https://www.googleapis.com/auth/googlehealth.settings.readonly",
 ];
 

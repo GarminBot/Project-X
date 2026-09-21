@@ -733,9 +733,15 @@ export default async function VerbindungenPage({
           <span className="mt-0.5 block text-[12px] text-faint">Im Polar-Konto vorher alle Zustimmungen erteilen.</span>
         )}
         {p.id === "google_health" && (
+          // Die Offenlegung IN der App, vor dem Verbinden — Googles Verifizierung
+          // verlangt sie genau hier (nicht nur in der Datenschutzerklärung):
+          // welche Daten, wofür. Format nach Googles Vorgabe „{App} liest … um {Funktion}".
           <span className="mt-0.5 block text-[12px] text-faint">
-            Beim Verbinden alle Haken setzen. Für Zepp, Samsung oder Xiaomi vorher die Google-Health-App auf dem Telefon
-            mit Health Connect verbinden.
+            Sniixx liest über Google Health deine Trainings, Schlaf, Ruhepuls, HRV, SpO2, Gewicht, Schritte und die
+            Liste deiner Geräte, um deinen Trainingsplan zu steuern, deine Erholung einzuschätzen und dir nach dem
+            Training eine Rückmeldung zu geben. Beim Trennen werden diese Daten gelöscht. Beim Verbinden alle Haken
+            setzen; für Zepp, Samsung oder Xiaomi vorher die Google-Health-App auf dem Telefon mit Health Connect
+            verbinden.
           </span>
         )}
       </span>
