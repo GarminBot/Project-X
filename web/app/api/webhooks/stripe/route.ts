@@ -21,6 +21,7 @@
 import { beanspruecheUpdate, findeUserIdZuStripeCustomer, gibUpdateFrei, setzeAboZustand, setzeStripeCustomerId } from "@/lib/repo";
 import { holeSubscription, leseStripeEvent, stripeKonfiguriert, stripePreise } from "@/lib/stripe";
 import { holeZurueck, merkeErsteZahlung } from "@/lib/empfehlungen";
+import { meldeZahlungsverzug } from "@/lib/verzugMail";
 import { verarbeiteStripeEvent, type WebhookAbhaengigkeiten } from "@/lib/stripeWebhook";
 import { sendeOpsAlarm } from "@/lib/opsAlarm";
 
@@ -42,6 +43,7 @@ function standardAbhaengigkeiten(): WebhookAbhaengigkeiten {
     setzeAboZustand,
     merkeErsteZahlung,
     holeEmpfehlungZurueck: holeZurueck,
+    meldeZahlungsverzug,
   };
 }
 

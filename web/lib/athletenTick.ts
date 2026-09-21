@@ -22,7 +22,9 @@
 // Ausfall, wenn man aufholen will, war der Lauf damit am teuersten und brach
 // am ehesten ab.
 import type { ConnectionProvider } from "@/lib/repo";
-import { updateAthleteProfile } from "@/lib/repo";
+import { getAthleteProfile, updateAthleteProfile } from "@/lib/repo";
+import { pruefeQuellenAusfall, type QuellenMeldung } from "@/lib/quellenAusfall";
+import { currentTimeIn, zeitzoneOderZurich } from "@/lib/time";
 import { syncAllProviders } from "@/lib/sync";
 import { runDueProactiveWork, type ProactiveOutcome } from "@/lib/proactive";
 
@@ -31,6 +33,8 @@ export type TickErgebnis = {
   /** Fehler aus dem Sync — je Anbieter einer, ohne den Lauf abzubrechen. */
   syncFehler: string[];
   proaktiv: ProactiveOutcome | null;
+  /** Tote Datenquellen, die dieser Tick dem Athleten gemeldet hat (lib/quellenAusfall.ts). */
+  quellenMeldungen: QuellenMeldung[];
   /** Gesetzt, wenn der proaktive Lauf geworfen hat. */
   proaktivFehler: string | null;
   dauerMs: number;
@@ -65,6 +69,7 @@ export async function athletenTick(
   const syncFehler: string[] = [];
   let proaktiv: ProactiveOutcome | null = null;
   let proaktivFehler: string | null = null;
+  let quellenMeldungen: QuellenMeldung[] = [];
 
   try {
     const result = await syncAllProviders(userId, { force: false, ueberspringe: opts.ueberspringe });
@@ -79,11 +84,23 @@ export async function athletenTick(
     // Reine Anzeige-Information — darf den Sync nie scheitern lassen.
   }
 
+  // NACH dem Sync, VOR dem proaktiven Lauf: die Spur dieses Laufs steht
+  // schon, und die Meldung haengt nicht an den Sperren des Modell-Pfads
+  // (Probezeit, Nachtschutz). Wer seine Uhr verbunden hat und nie in den Chat
+  // schaut, erfaehrt hier, dass sie tot ist — per Telegram, sonst per Mail.
+  try {
+    const profil = await getAthleteProfile(userId);
+    const { hour } = currentTimeIn(zeitzoneOderZurich(profil.timezone));
+    quellenMeldungen = await pruefeQuellenAusfall({ userId, stunde: hour, einrichtungFertig: Boolean(profil.coachIntroCompleted) });
+  } catch (err) {
+    console.error(`Quellen-Ausfall-Pruefung fuer ${userId} fehlgeschlagen:`, err);
+  }
+
   try {
     proaktiv = await runDueProactiveWork(userId, budgetEndetUm);
   } catch (err) {
     proaktivFehler = err instanceof Error ? err.message : String(err);
   }
 
-  return { userId, syncFehler, proaktiv, proaktivFehler, dauerMs: Date.now() - t0 };
+  return { userId, syncFehler, proaktiv, quellenMeldungen, proaktivFehler, dauerMs: Date.now() - t0 };
 }

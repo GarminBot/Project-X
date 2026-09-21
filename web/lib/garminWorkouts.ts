@@ -29,6 +29,7 @@ import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "./time";
 import { bildeAb, offenerSchrittText, type Schwellen, type Verlust } from "./uhr/abbildung";
 import { GARMIN } from "./uhr/faehigkeiten";
 import { beschaffeStruktur, schwellenLage } from "./uhr/struktur";
+import { merkeUhrFehlschlag } from "./uhr/pushAufgegeben";
 import { ensureWatchPlan } from "./watchStepGen";
 
 // Garmins Pace-Ziele sind Geschwindigkeit (m/s), unsere WatchStepTarget-Werte
@@ -346,7 +347,7 @@ async function pushWorkoutOhneSperre(sdk: GarminConnectSDK, workout: PushZeile):
   });
   if (!geraeumt.ok) {
     const error = `Der bisherige Uhr-Eintrag liess sich nicht entfernen (${geraeumt.error}) — es wurde bewusst kein zweiter angelegt, sonst stuenden zwei Trainings am selben Tag auf der Uhr.`;
-    await updateWatchPushResult(workout.id, { watchStatus: "push_failed", watchPushError: error });
+    await merkeUhrFehlschlag(workout.id, error);
     return { ok: false, error };
   }
 
@@ -381,14 +382,10 @@ async function pushWorkoutOhneSperre(sdk: GarminConnectSDK, workout: PushZeile):
   } catch (err) {
     const rateLimited = err instanceof GarminRateLimitError;
     const error = watchErrorMessage(err);
-    await updateWatchPushResult(workout.id, {
-      watchStatus: "push_failed",
-      watchPushError: error,
-      // Die halb angelegte Einheit bleibt an der Zeile haengen: der naechste
-      // Versuch raeumt sie ueber entferneVorherigen weg, statt ein zweites
-      // Workout danebenzulegen.
-      ...(angelegt ? { garminWorkoutId: angelegt, garminScheduleId: null } : {}),
-    });
+    // Die halb angelegte Einheit bleibt an der Zeile haengen: der naechste
+    // Versuch raeumt sie ueber entferneVorherigen weg, statt ein zweites
+    // Workout danebenzulegen.
+    await merkeUhrFehlschlag(workout.id, error, angelegt ? { garminWorkoutId: angelegt, garminScheduleId: null } : {});
     return { ok: false, error, rateLimited };
   }
 }
@@ -415,7 +412,7 @@ async function resolveWatchPlan(
 > {
   const resolved = await beschaffeStruktur(userId, row);
   if (!resolved.ok) {
-    await updateWatchPushResult(row.id, { watchStatus: "push_failed", watchPushError: resolved.error });
+    await merkeUhrFehlschlag(row.id, resolved.error);
     return resolved;
   }
   return {
@@ -453,7 +450,7 @@ export async function pushWorkoutToWatch(
 
   const restored = await restoreGarminSession(userId);
   if ("error" in restored) {
-    await updateWatchPushResult(workout.id, { watchStatus: "push_failed", watchPushError: restored.error });
+    await merkeUhrFehlschlag(workout.id, restored.error);
     return { ok: false, error: restored.error };
   }
   const ergebnis = await pushWorkoutWithSdk(restored.sdk, { ...workout, watchPlan: resolved.watchPlan, schwellen: resolved.schwellen });
@@ -799,7 +796,7 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
   }
   if ("error" in restored) {
     for (const w of eligible) {
-      await updateWatchPushResult(w.id, { watchStatus: "push_failed", watchPushError: restored.error });
+      await merkeUhrFehlschlag(w.id, restored.error);
     }
     return;
   }
@@ -825,7 +822,7 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
     // beim bewussten Einzel-Push kommt es als Verlust zurueck.
     const resolved = await ensureWatchPlan(w, thresholds, userId, { schwellen: lage.schwellen });
     if (!resolved.ok) {
-      await updateWatchPushResult(w.id, { watchStatus: "push_failed", watchPushError: resolved.error });
+      await merkeUhrFehlschlag(w.id, resolved.error);
       continue;
     }
     if (resolved.erzeugt) {

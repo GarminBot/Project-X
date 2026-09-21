@@ -87,11 +87,24 @@ test("die Reihenfolge ist nicht beliebig", async (t) => {
     assert.ok(p > z, "der proaktive Lauf steht vor dem Zeitstempel");
   });
 
+  await t.test("die Ausfall-Pruefung liest die Spur DIESES Laufs und haengt nicht am Modell-Pfad", () => {
+    // Seit dem 21.09.2026 (lib/quellenAusfall.ts): NACH dem Sync, weil der
+    // Sync die Spur schreibt, die sie liest — und VOR dem proaktiven Lauf,
+    // weil dessen Sperren (Probezeit, Nachtschutz) fuer Modell-Nachrichten
+    // gelten, nicht fuer "deine Uhr ist tot".
+    const s = i("syncAllProviders(userId");
+    const q = i("pruefeQuellenAusfall({");
+    const p = i("runDueProactiveWork(userId");
+    assert.ok(q > s, "die Ausfall-Pruefung steht vor dem Sync — sie saehe die Spur des letzten Ticks");
+    assert.ok(p > q, "die Ausfall-Pruefung steht hinter dem proaktiven Lauf");
+  });
+
   await t.test("jeder Schritt ist einzeln gekapselt", () => {
-    // Ein fehlgeschlagener Sync darf weder den Zeitstempel noch den proaktiven
-    // Lauf mitreissen — sonst faellt ein Athlet mit abgelaufenem Token
-    // dauerhaft aus der Rotation.
-    assert.equal((quelle.match(/try \{/g) ?? []).length, 3);
+    // Ein fehlgeschlagener Sync darf weder den Zeitstempel noch die
+    // Ausfall-Pruefung noch den proaktiven Lauf mitreissen — sonst faellt ein
+    // Athlet mit abgelaufenem Token dauerhaft aus der Rotation. Vier Schritte,
+    // vier try-Bloecke (seit 21.09.2026; vorher drei).
+    assert.equal((quelle.match(/try \{/g) ?? []).length, 4);
   });
 
   await t.test("und der Zeitstempel-Fehler wird bewusst geschluckt", () => {

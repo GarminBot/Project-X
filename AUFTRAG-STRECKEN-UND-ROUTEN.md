@@ -505,6 +505,11 @@ Rangfolge nach Aufwand:
 
 ### H.6 Der Plan: drei Stufen, und die erste braucht niemanden
 
+> **Entscheid des Betreibers, 21.09.2026: Routenplanung wird NIE gebaut — keine der drei Stufen.**
+> Die Abschnitte bleiben als Recherche stehen; die Anträge in H.7 (Wahoo mit Routen-Rechten,
+> Garmin Courses API, openrouteservice) entfallen damit. Wer das wieder aufnehmen will,
+> fragt zuerst den Betreiber.
+
 **Stufe 1 — „deine flachste bekannte Runde" (kein fremder Dienst, kein Schlüssel, keine
 Lizenzfrage).** Aus den 394 gespeicherten Spuren. Der Coach beantwortet auf ausdrückliche
 Frage: „für 6×3 Min flach — nimm die Runde vom 12.08., 4.2 km, 18 Höhenmeter". Zeigt die

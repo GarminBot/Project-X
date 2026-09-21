@@ -82,7 +82,7 @@ Bewusst als EIGENE, einzeln revertierbare Commits NACH dem Umbau:
 ## 3. Entscheidungen, die nur der Betreiber treffen kann (laufend ergänzt)
 
 - E1: Fehler 1 beheben, obwohl es Garmin-Verhalten ändert? (Umgesetzt als eigener Commit — ein `git revert` weg.)
-- E2: Telegram-Nachricht bei dauerhaft scheiterndem Auto-Push? (Nicht gebaut.)
+- E2: Telegram-Nachricht bei dauerhaft scheiterndem Auto-Push? (**Entschieden und gebaut am 21.09.2026:** nach dem letzten der `WATCH_PUSH_MAX_VERSUCHE` Versuche meldet `lib/uhr/pushAufgegeben.ts` die Einheit mit ihren Daten — Telegram, sonst Mail, immer im Chat.)
 - E3: Tabelle `watch_ziele` für ein zweites Fernziel — erst, wenn Phase B eines belegt.
 
 ## 4. Machbarkeitsmatrix (Phase B)
@@ -167,4 +167,4 @@ Was dagegen spricht, und zwar deutlich:
 8. **Garmin offiziell:** business-only, Anträge laut Forum pausiert — die offene Bewerbung bleibt, nichts zu tun.
 9. **Polar:** kein Weg ausser über TrainingPeaks (siehe 7). **Huawei:** für eine Web-App nach den dokumentierten Regeln praktisch verschlossen.
 
-Entscheidungen offen: E2 (Telegram bei dauerhaft scheiterndem Auto-Push — heute steht ein Fehlschlag auf /plan, aber niemand wird darauf gestossen). **E3 ist entschieden und gebaut** (Tabelle `watch_ziele`, siehe 5).
+Entscheidungen offen: keine mehr — **E2 ist seit dem 21.09.2026 gebaut** (`lib/uhr/pushAufgegeben.ts`, siehe oben). **E3 ist entschieden und gebaut** (Tabelle `watch_ziele`, siehe 5).

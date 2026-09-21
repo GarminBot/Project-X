@@ -34,7 +34,7 @@
 // Die Abhaengigkeiten kommen als Parameter, damit das Modul ohne Netz und mit
 // der echten Datenbank testbar ist; die Route verdrahtet die echten.
 
-import { idVon, zustandAusSubscription, type AboZustand, type SubscriptionAehnlich } from "./abo";
+import { idVon, rechnungAus, zustandAusSubscription, type AboZustand, type SubscriptionAehnlich, type VerzugRechnung } from "./abo";
 
 export const STRIPE_QUELLE = "stripe";
 
@@ -72,6 +72,12 @@ export type WebhookAbhaengigkeiten = {
   merkeErsteZahlung: (userId: string) => Promise<void>;
   /** Empfehlungsprogramm: Rueckerstattung/Rueckbuchung — Praemie einziehen. */
   holeEmpfehlungZurueck: (userId: string, grund: string) => Promise<number>;
+  /**
+   * Zahlungsverzug (lib/verzugMail.ts): die Abbuchung ist fehlgeschlagen und
+   * die Subscription steht auf past_due — der Athlet bekommt eine Mail mit
+   * unserer Frist. Wirft nie; der Rueckgabewert landet nur im Ergebnis-Text.
+   */
+  meldeZahlungsverzug: (userId: string, rechnung: VerzugRechnung, zustand: AboZustand) => Promise<{ status: string; grund: string }>;
 };
 
 export type WebhookErgebnis =
@@ -132,13 +138,13 @@ async function speichere(
   sub: SubscriptionAehnlich,
   stand: Date,
   userIdHinweis: string | null,
-): Promise<{ ergebnis: string; userId?: string }> {
+): Promise<{ ergebnis: string; userId?: string; zustand?: AboZustand }> {
   const { zustand, userId: ausMetadaten } = zustandAusSubscription(sub, deps.preise);
   let userId = userIdHinweis ?? ausMetadaten;
   if (!userId && zustand.customerId) userId = await deps.findeUserIdZuStripeCustomer(zustand.customerId);
   if (!userId) return { ergebnis: "ignoriert: kein Konto zu dieser Subscription (weder userId-Metadatum noch bekannte Kundennummer)" };
   const r = await deps.setzeAboZustand(userId, zustand, stand);
-  return { ergebnis: `${r}: ${zustand.status}${zustand.plan ? ` (${zustand.plan})` : ""}`, userId };
+  return { ergebnis: `${r}: ${zustand.status}${zustand.plan ? ` (${zustand.plan})` : ""}`, userId, zustand };
 }
 
 async function verarbeite(event: EventAehnlich, deps: WebhookAbhaengigkeiten): Promise<{ ergebnis: string; userId?: string }> {
@@ -184,7 +190,21 @@ async function verarbeite(event: EventAehnlich, deps: WebhookAbhaengigkeiten): P
       if (event.type === "invoice.paid" && r.userId && istErsteEchteZahlung(o)) {
         await deps.merkeErsteZahlung(r.userId);
       }
-      return r;
+      // ── DIE ABBUCHUNG IST FEHLGESCHLAGEN ──────────────────────────────
+      //
+      // Nur wenn die Subscription danach wirklich auf past_due steht: eine
+      // nie abgeschlossene Erstzahlung (incomplete) ist kein Verzug, und
+      // ein Ereignis zu einem schon gekuendigten Abo auch nicht. Die Mail
+      // ist eine Zugabe — ihr Ergebnis steht im Text, ein Fehler wirft
+      // nicht (sonst wiederholte Stripe das Schreiben des Zustands).
+      if (event.type === "invoice.payment_failed" && r.userId && r.zustand?.status === "past_due") {
+        const rechnung = rechnungAus(o);
+        if (rechnung) {
+          const m = await deps.meldeZahlungsverzug(r.userId, rechnung, r.zustand);
+          return { ergebnis: `${r.ergebnis}; Verzug-Mail: ${m.status}${m.grund ? ` (${m.grund})` : ""}`, userId: r.userId };
+        }
+      }
+      return { ergebnis: r.ergebnis, userId: r.userId };
     }
     case "charge.refunded":
     case "charge.dispute.closed": {

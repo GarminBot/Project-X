@@ -66,6 +66,11 @@ function attrappen(ueberschreibungen = {}) {
       aufrufe.push(["zurueck", u, grund]);
       return 1;
     },
+    // Seit dem 21.09.2026: die Verzug-Mail haengt am selben Webhook.
+    meldeZahlungsverzug: async (u, rechnung, zustand) => {
+      aufrufe.push(["verzug", u, rechnung, zustand]);
+      return { status: "gesendet", grund: "" };
+    },
     ...ueberschreibungen,
   };
   return { deps, aufrufe };

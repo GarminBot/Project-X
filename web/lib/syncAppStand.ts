@@ -79,3 +79,41 @@ export function syncAppLage(stand: SyncAppStand): SyncAppLage {
   }
   return { ton: "gut", kurz: `Sync-App ${stand.wann}`, satz: `Letzter Lauf ${stand.wann}, ${werte} · App ${stand.app}` };
 }
+
+/** TestFlight-Builds laufen 90 Tage nach dem Upload ab (AUFTRAG-IOS-SYNC-APP.md, Phase 5). */
+export const TESTFLIGHT_LAUFZEIT_TAGE = 90;
+
+export type SyncAppAblauf = {
+  /** Erster Kontakt des aktuellen Builds (ISO). */
+  buildSeit: string;
+  /** Tage bis zum spaetesten Ablauf; negativ = ueberfaellig. */
+  tage: number;
+  ton: "gut" | "warn" | "schlecht";
+  /** Ein Satz fuer /verbindungen — sagt dem Athleten, was er tun kann (nichts) und wen er fragt. */
+  satz: string;
+};
+
+/**
+ * Wann der laufende Beta-Build ablaeuft — aus `meta.syncApp.builds`
+ * (lib/healthkit/verarbeite.ts merkt je Build-Nummer den ersten Kontakt).
+ *
+ * Bis zum 21.09.2026 stand das nur auf /admin. Der Athlet sah auf
+ * /verbindungen erst "seit 3 Tagen nichts", wenn die App laengst nicht mehr
+ * startete — und suchte den Fehler bei sich. Jetzt steht die Frist dort, wo
+ * er hinschaut, bevor sie ablaeuft.
+ */
+export function syncAppAblauf(meta: Record<string, unknown> | null, jetzt: number = Date.now()): SyncAppAblauf | null {
+  const s = meta?.syncApp as { letzterLauf?: { app?: string }; builds?: Record<string, string> } | undefined;
+  const app = s?.letzterLauf?.app;
+  const buildSeit = app ? s?.builds?.[app] : undefined;
+  if (!buildSeit || !Number.isFinite(Date.parse(buildSeit))) return null;
+  const tage = TESTFLIGHT_LAUFZEIT_TAGE - Math.floor((jetzt - Date.parse(buildSeit)) / 86_400_000);
+  const ton = tage <= 0 ? "schlecht" : tage <= 14 ? "warn" : "gut";
+  const satz =
+    tage <= 0
+      ? "Der Beta-Build der Sync-App ist abgelaufen — die App startet nicht mehr. Das kann nur der Betreiber beheben (neuer Build über TestFlight); melde dich kurz."
+      : tage <= 14
+        ? `Der Beta-Build der Sync-App läuft in ${tage} ${tage === 1 ? "Tag" : "Tagen"} ab. Danach startet die App nicht mehr, bis der Betreiber einen neuen Build verteilt — du musst dafür nichts tun, ausser den neuen Build in TestFlight zu installieren, sobald er da ist.`
+        : `Beta-Build gültig noch ${tage} Tage (TestFlight-Builds laufen nach 90 Tagen ab).`;
+  return { buildSeit, tage, ton, satz };
+}

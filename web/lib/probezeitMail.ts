@@ -22,9 +22,9 @@
 // Mails sind eine Information, drei sind eine Mahnung. Das Datum steht
 // stattdessen in der zweiten Mail.
 //
-// Und die Mail bei FEHLGESCHLAGENER ZAHLUNG eines laufenden Abos. Das ist ein
-// anderer Anlass mit anderem Text und anderem Ausloeser (abo.verzug), und der
-// gehoert in eine eigene Runde — nicht hier mit hineingedrueckt.
+// Die Mail bei FEHLGESCHLAGENER ZAHLUNG eines laufenden Abos ist ein anderer
+// Anlass mit anderem Ausloeser (Stripe-Webhook, past_due) und lebt seit dem
+// 21.09.2026 in lib/verzugMail.ts — nicht hier mit hineingedrueckt.
 import { getUserMailKontakt, claimNotification, confirmNotification, releaseNotification, leseProbezeitKandidaten } from "./repo";
 import { aboLink, mailVersandKonfiguriert, sendeMail } from "./mail";
 import { anrede, baueMail } from "./mailLayout";

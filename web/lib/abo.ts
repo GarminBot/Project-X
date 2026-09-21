@@ -211,3 +211,27 @@ export function zustandAusSubscription(
     userId,
   };
 }
+
+// ── Die fehlgeschlagene Rechnung ───────────────────────────────────────────
+
+export type VerzugRechnung = {
+  /** Stripes Rechnungs-ID (in_…) — der Dedup-Schluessel der Verzug-Mail. */
+  id: string;
+  /** Stripes gehostete Rechnungsseite, auf der die Zahlung nachgeholt werden kann. */
+  link: string | null;
+  /** Offener Betrag in Rappen, falls bekannt. */
+  betragRappen: number | null;
+  waehrung: string | null;
+};
+
+/** Aus dem rohen Stripe-Rechnungsobjekt — rein, ohne SDK (lib/verzugMail.ts). */
+export function rechnungAus(o: Record<string, unknown>): VerzugRechnung | null {
+  const id = typeof o.id === "string" && o.id.trim() ? o.id.trim() : null;
+  if (!id) return null;
+  return {
+    id,
+    link: typeof o.hosted_invoice_url === "string" && o.hosted_invoice_url.startsWith("https://") ? o.hosted_invoice_url : null,
+    betragRappen: typeof o.amount_due === "number" && Number.isFinite(o.amount_due) ? o.amount_due : null,
+    waehrung: typeof o.currency === "string" ? o.currency.toUpperCase() : null,
+  };
+}

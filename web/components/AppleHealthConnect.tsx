@@ -3,7 +3,7 @@
 import { useActionState, useState, useSyncExternalStore } from "react";
 import { connectAppleHealthAction } from "@/lib/actions";
 import { SYNC_APP_NAME } from "@/lib/syncAppLink";
-import { syncAppLage, type SyncAppStand } from "@/lib/syncAppStand";
+import { syncAppLage, type SyncAppAblauf, type SyncAppStand } from "@/lib/syncAppStand";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import { tonKlasse } from "@/components/analytics/klartext/Rahmen";
 
@@ -39,6 +39,20 @@ export type AlterEingang = { wann: string; gespeichert?: number } | null;
  */
 export type AppleZustand = "neu" | "einrichtung" | "verbunden";
 
+/**
+ * Die Frist des Beta-Builds — leise, solange sie fern ist, als Hinweis ab
+ * zwei Wochen, als Gefahr, wenn sie um ist. Vorher stand das nur auf /admin.
+ */
+function Ablauf({ ablauf }: { ablauf: SyncAppAblauf | null }) {
+  if (!ablauf) return null;
+  if (ablauf.ton === "gut") return <p className="mt-1 text-[12px] text-faint">{ablauf.satz}</p>;
+  return (
+    <div className="mt-2">
+      <Hinweis art={ablauf.ton === "schlecht" ? "gefahr" : "warnung"}>{ablauf.satz}</Hinweis>
+    </div>
+  );
+}
+
 function Stand({ syncApp, alterEingang }: { syncApp: SyncAppStand; alterEingang: AlterEingang }) {
   const lage = syncAppLage(syncApp);
   if (lage.ton === "gut") return <p className={`text-[13px] ${tonKlasse("gut")}`}>{lage.satz}</p>;
@@ -59,11 +73,14 @@ export default function AppleHealthConnect({
   zustand,
   syncApp = null,
   alterEingang = null,
+  ablauf = null,
 }: {
   zustand: AppleZustand;
   /** Letzter Lauf der Sync-App, vom Server fertig gerechnet (lib/syncAppStand.ts). */
   syncApp?: SyncAppStand;
   alterEingang?: AlterEingang;
+  /** Frist des laufenden Beta-Builds, vom Server gerechnet (lib/syncAppStand.ts syncAppAblauf). */
+  ablauf?: SyncAppAblauf | null;
 }) {
   const connected = zustand === "verbunden";
   const [result, formAction, pending] = useActionState(connectAppleHealthAction, null);
@@ -152,6 +169,7 @@ export default function AppleHealthConnect({
   return (
     <div className="min-w-0">
       {connected && <Stand syncApp={syncApp} alterEingang={alterEingang} />}
+      {connected && <Ablauf ablauf={ablauf} />}
       {zustand === "einrichtung" && (
         // Der Kopplungs-Code laesst sich nicht noch einmal zeigen — gespeichert
         // ist nur sein Hash, wie bei einem API-Schluessel. Wer die Seite

@@ -50,7 +50,7 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 import { aufzaehlung, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext";
 import { verbindungsLage } from "@/lib/verbindungsLage";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
-import { syncAppLage, syncAppStand, zeitspanne } from "@/lib/syncAppStand";
+import { syncAppAblauf, syncAppLage, syncAppStand, zeitspanne } from "@/lib/syncAppStand";
 
 // Welcher Quellenname zu welcher Verbindung gehört — UMGEDREHT aus
 // SOURCE_BY_PROVIDER (lib/verbindungTrennen.ts) statt hier noch einmal von
@@ -670,7 +670,9 @@ export default async function VerbindungenPage({
               </p>
             )}
 
-            {istApple && <AppleHealthConnect zustand="verbunden" syncApp={appStand} alterEingang={alterEingang(meta)} />}
+            {istApple && (
+              <AppleHealthConnect zustand="verbunden" syncApp={appStand} alterEingang={alterEingang(meta)} ablauf={syncAppAblauf(meta)} />
+            )}
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {sync && (

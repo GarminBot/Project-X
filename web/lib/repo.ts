@@ -3077,6 +3077,19 @@ export async function getPlannedWorkoutsByIds(userId: string, ids: string[]) {
     .where(and(eq(plannedWorkouts.userId, userId), inArray(plannedWorkouts.id, ids)));
 }
 
+/**
+ * Eine Planzeile NUR ueber ihre id — ohne userId.
+ *
+ * Fuer den Uhr-Pfad (lib/uhr/pushAufgegeben.ts): der Push kennt die Zeile nur
+ * ueber ihre id (PushZeile in lib/garminWorkouts.ts traegt keinen Athleten),
+ * und die Meldung braucht den Athleten AUS der Zeile. Kein Anzeige-Pfad —
+ * wer daraus etwas anzeigt, nimmt ladePlanSicht.
+ */
+export async function getPlannedWorkoutNurNachId(id: string) {
+  const [row] = await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.id, id)).limit(1);
+  return row;
+}
+
 export async function getPlannedWorkoutById(userId: string, id: string) {
   const [row] = await db
     .select()
@@ -3700,7 +3713,14 @@ export async function updateWatchPushResult(
       : // Erfolg ODER manuelles Zuruecksetzen: der Zaehler faellt auf 0, damit
         // eine spaetere Aenderung wieder die vollen Versuche hat.
         { watchPushAttempts: 0 };
-  await db.update(plannedWorkouts).set({ ...patch, ...zaehler }).where(eq(plannedWorkouts.id, id));
+  // Gibt den Zaehlerstand zurueck: lib/uhr/pushAufgegeben.ts meldet dem
+  // Athleten, wenn der letzte erlaubte Versuch gerade verbraucht wurde.
+  const [row] = await db
+    .update(plannedWorkouts)
+    .set({ ...patch, ...zaehler })
+    .where(eq(plannedWorkouts.id, id))
+    .returning({ watchPushAttempts: plannedWorkouts.watchPushAttempts });
+  return { watchPushAttempts: row?.watchPushAttempts ?? 0 };
 }
 
 /**
@@ -4006,10 +4026,17 @@ export async function getVerbundeneApps(userId: string): Promise<Set<string>> {
  * (lib/probezeitMail.ts). Der Anmeldeweg hat die Adresse aus dem Formular;
  * ein Hintergrund-Lauf hat nur die userId.
  */
-export async function getUserMailKontakt(userId: string): Promise<{ email: string; name: string | null } | null> {
-  const [row] = await db.select({ email: users.email, name: users.name }).from(users).where(eq(users.id, userId)).limit(1);
+export async function getUserMailKontakt(userId: string): Promise<{ email: string; name: string | null; timezone: string | null } | null> {
+  // Die Zeitzone kommt mit, weil Fristen in Mails (Verzug, Probezeit) als
+  // Kalendertag des Athleten stehen muessen — nicht als UTC-Tag des Servers.
+  const [row] = await db
+    .select({ email: users.email, name: users.name, timezone: athleteProfiles.timezone })
+    .from(users)
+    .leftJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
+    .where(eq(users.id, userId))
+    .limit(1);
   if (!row?.email) return null;
-  return { email: row.email, name: row.name?.trim() || null };
+  return { email: row.email, name: row.name?.trim() || null, timezone: row.timezone ?? null };
 }
 
 /** Der Name aus users — fuer die Anrede in der Willkommensnachricht (lib/einrichtenAbschluss.ts). */
@@ -5648,14 +5675,37 @@ export async function merkeSyncSpur(
     // 1'000 Lesungen am Tag nur fuer diesen Merge. Ein UPDATE, kein Upsert:
     // fuer einen nicht verbundenen Anbieter entstand vorher eine Geisterzeile
     // ohne Token, die auf /verbindungen wie eine Verbindung aussah.
+    //
+    // `fehlerSeit` (seit 21.09.2026): der Beginn des AKTUELLEN Ausfalls. Die
+    // Spur zeigt nur den juengsten Lauf — ob ein Fehler seit einer Minute
+    // oder seit drei Tagen besteht, stand nirgends. Gesetzt, wenn KEIN Teil
+    // des Laufs etwas geliefert hat (alle fehlgeschlagen), und nur beim ersten
+    // solchen Lauf (coalesce behaelt den alten Wert); ein Lauf mit mindestens
+    // einem gelungenen Teil loescht ihn. lib/quellenAusfall.ts meldet dem
+    // Athleten, sobald der Stempel alt genug ist — einmal je Ausfall.
+    const alleFehler = teile.length > 0 && teile.every((t) => t.fehler);
+    const meta = alleFehler
+      ? sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb || jsonb_build_object('fehlerSeit', coalesce(${connectionsTable.meta} -> 'fehlerSeit', to_jsonb(${jetzt}::text)))`
+      : sql`(coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb) - 'fehlerSeit'`;
     await db
       .update(connectionsTable)
-      .set({ meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify(patch)}::jsonb` })
+      .set({ meta })
       .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, provider)));
   } catch (err) {
     // Eine Diagnose-Notiz darf niemals den Sync selbst zum Scheitern bringen.
     console.warn(`Sync-Spur fuer ${provider} konnte nicht gespeichert werden:`, err);
   }
+}
+
+/** Seit wann der aktuelle Ausfall besteht (ISO) — null, wenn der letzte Lauf etwas lieferte. */
+export function leseFehlerSeit(meta: Record<string, unknown> | null | undefined): string | null {
+  const f = meta?.fehlerSeit;
+  return typeof f === "string" && Number.isFinite(Date.parse(f)) ? f : null;
+}
+
+/** Alle Verbindungen eines Athleten ohne Token — fuer Anzeige und Diagnose. */
+export async function getConnectionsOhneToken(userId: string) {
+  return db.select(VERBINDUNG_OHNE_TOKEN).from(connectionsTable).where(eq(connectionsTable.userId, userId));
 }
 
 export function leseSyncSpur(meta: Record<string, unknown> | null | undefined): SyncSpur | null {

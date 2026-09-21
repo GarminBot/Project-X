@@ -20,6 +20,7 @@ import { loescheSamples, merkeSyncState, speichereSamples } from "./tresor";
 import { abbildeTage, abbildeWorkouts, betroffeneTage, externalIdFuer, istWorkoutTyp } from "./abbildung";
 import { ergaenzeStammdaten } from "./stammdaten";
 import { ergaenzeEinheitenAusTresor } from "./einheitVerknuepfung";
+import { syncAppAblauf } from "@/lib/syncAppStand";
 
 export type SyncAntwort = {
   ok: true;
@@ -221,8 +222,9 @@ export async function merkeSyncAppLauf(userId: string, lauf: SyncAppLauf, protok
   }
 }
 
-/** TestFlight-Builds laufen 90 Tage nach dem Upload ab (AUFTRAG, Phase 5). */
-export const TESTFLIGHT_LAUFZEIT_TAGE = 90;
+// Die Laufzeit und die Ablauf-Rechnung liegen in lib/syncAppStand.ts (rein),
+// damit /verbindungen und /admin dieselbe Zahl zeigen.
+export { TESTFLIGHT_LAUFZEIT_TAGE } from "@/lib/syncAppStand";
 
 export type SyncAppSpur = {
   letzterLauf: SyncAppLauf;
@@ -241,8 +243,9 @@ export async function getSyncAppSpur(userId: string): Promise<SyncAppSpur | null
     | (Omit<SyncAppSpur, "alterMin" | "buildSeit" | "ablaufTage"> & { builds?: Record<string, string> })
     | undefined;
   if (!s?.letzterLauf?.at) return null;
-  const buildSeit = s.builds?.[s.letzterLauf.app] ?? null;
-  const ablaufTage = buildSeit ? TESTFLIGHT_LAUFZEIT_TAGE - Math.floor((Date.now() - Date.parse(buildSeit)) / 86_400_000) : null;
+  const ablauf = syncAppAblauf(conn?.meta as Record<string, unknown> | null);
+  const buildSeit = ablauf?.buildSeit ?? null;
+  const ablaufTage = ablauf?.tage ?? null;
   return {
     letzterLauf: s.letzterLauf,
     protokoll: Array.isArray(s.protokoll) ? s.protokoll : [],
