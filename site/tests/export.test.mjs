@@ -226,7 +226,7 @@ test("keine kanonische Adresse endet auf einem Schraegstrich", () => {
 
 // --- Der Beweis am gebauten Export. Ohne out/ gibt es nichts zu messen; die
 // --- Zusagen darueber gelten trotzdem, sie sind oben am Quelltext gehalten.
-test("der Export laedt kein Skript — auch nicht auf Vorrat, in keinem der beiden Verzeichnisse", { skip: ohneBau }, () => {
+test("der Export laedt genau ein Skript, das eigene — kein fremdes, auch nicht auf Vorrat, in keinem der beiden Verzeichnisse", { skip: ohneBau }, () => {
   // Beides zaehlt: ein <script>-Tag fuehrt es aus, ein <link as="script">
   // holt es nur — kostet aber dieselbe Bandbreite fuer etwas, das niemand
   // je ausfuehrt. Genau daran hat Lighthouse 17 KB gemessen, nachdem die
@@ -234,18 +234,30 @@ test("der Export laedt kein Skript — auch nicht auf Vorrat, in keinem der beid
   //
   // Und beide Verzeichnisse, weil die Live-Seite nach dem ersten Deploy die
   // Fassung aus .next servierte, waehrend out/ sauber war.
-  const mit = [OUT, NEXT_APP]
+  //
+  // Seit dem 21.09.2026 bleibt GENAU EINES: /bewegung.js aus public/, das
+  // handgeschriebene Skript fuer Einblenden und Zaehler (tests/design.test.mjs
+  // misst seine Groesse und Reinheit). Es steht einmal je Seite, als defer.
+  const eigenes = /<script src="\/bewegung\.js" defer(?:="")?><\/script>/g;
+  // _global-error.html ist Nexts eigene Notseite fuer einen Fehler IM
+  // Layout — sie wird ohne unser Layout gerendert, traegt also weder Kopf
+  // noch Skript, und wird nie ausgeliefert (out/ enthaelt sie nicht).
+  const seiten = [OUT, NEXT_APP]
     .filter(existsSync)
     .flatMap((w) =>
       readdirSync(w)
-        .filter((n) => n.endsWith(".html"))
+        .filter((n) => n.endsWith(".html") && n !== "_global-error.html")
         .map((n) => {
           const t = readFileSync(path.join(w, n), "utf8");
-          return [`${path.basename(w)}/${n}`, (t.match(/<script/g) ?? []).length + (t.match(/as="script"/g) ?? []).length];
+          const eigene = (t.match(eigenes) ?? []).length;
+          const fremde = (t.match(/<script/g) ?? []).length - eigene + (t.match(/as="script"/g) ?? []).length;
+          return { seite: `${path.basename(w)}/${n}`, eigene, fremde };
         }),
-    )
-    .filter(([, n]) => n > 0);
-  assert.deepEqual(mit, [], `noch Skripte im Export: ${mit.map(([n, c]) => `${n}:${c}`).join(", ")}`);
+    );
+  const mitFremden = seiten.filter((s) => s.fremde > 0);
+  assert.deepEqual(mitFremden, [], `noch fremde Skripte im Export: ${mitFremden.map((s) => `${s.seite}:${s.fremde}`).join(", ")}`);
+  const ohneEigenes = seiten.filter((s) => s.eigene !== 1);
+  assert.deepEqual(ohneEigenes, [], `/bewegung.js fehlt oder steht doppelt: ${ohneEigenes.map((s) => `${s.seite}:${s.eigene}`).join(", ")}`);
 });
 
 test("Seitenkopf und Sitemap nennen dieselbe Adresse", { skip: ohneBau }, () => {

@@ -108,19 +108,28 @@ export function ohneJs() {
     writeFileSync(p, mitMarke);
   }
 
-  // 3. Nachsehen, ob wirklich nichts mehr uebrig ist — Tag UND Vorladen.
+  // 3. Nachsehen, ob wirklich nichts Fremdes mehr uebrig ist — Tag UND Vorladen.
+  //
+  // Seit dem Umbau vom 21.09.2026 darf GENAU EIN Skript bleiben: das eigene,
+  // handgeschriebene /bewegung.js (Einblenden beim Scrollen, Zahlen-Zaehler;
+  // unter 6 KB, kein Framework, kein Zustand). Es haengt in app/layout.tsx
+  // als <script defer> und hat mit Next nichts zu tun. Alles andere — Chunks,
+  // RSC-Nutzlast, Vorladen — bleibt verboten; tests/export.test.mjs und
+  // tests/design.test.mjs halten beide Seiten der Zusage fest.
+  const eigenes = /<script src="\/bewegung\.js" defer(?:="")?><\/script>/g;
   const rest = seiten
     .map((p) => {
       const t = readFileSync(p, "utf8");
-      return [path.relative(SITE, p), (t.match(/<script/g) ?? []).length + (t.match(/as="script"/g) ?? []).length];
+      const fremd = (t.match(/<script/g) ?? []).length - (t.match(eigenes) ?? []).length + (t.match(/as="script"/g) ?? []).length;
+      return [path.relative(SITE, p), fremd];
     })
     .filter(([, n]) => n > 0);
   if (rest.length) {
-    throw new Error("ohne-js: in diesen Seiten wird noch ein Skript geladen: " + rest.map(([p, n]) => `${p} (${n})`).join(", "));
+    throw new Error("ohne-js: in diesen Seiten wird noch ein fremdes Skript geladen: " + rest.map(([p, n]) => `${p} (${n})`).join(", "));
   }
 
   const kb = (n) => (n / 1024).toFixed(0) + " KB";
-  const bericht = `ohne-js: ${seiten.length} Seiten in ${wurzeln.length} Verzeichnis(sen), HTML ${kb(vorher)} -> ${kb(nachher)}, kein Skript mehr im Export.`;
+  const bericht = `ohne-js: ${seiten.length} Seiten in ${wurzeln.length} Verzeichnis(sen), HTML ${kb(vorher)} -> ${kb(nachher)}, kein fremdes Skript mehr im Export (nur /bewegung.js).`;
 
   // 4. Den Beleg als abrufbare Datei hinterlegen.
   //

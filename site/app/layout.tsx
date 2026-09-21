@@ -26,9 +26,8 @@ export const metadata: Metadata = {
   // dieselbe Entscheidung wie in robots.txt, aus derselben Funktion.
   robots: indexieren() ? undefined : { index: false, follow: false },
   // Vorschaukarte fuer Messenger und soziale Netze: 1200x630 in den Tokens
-  // der Seite, aus dem Scratchpad-Skript der Bild-Session erzeugt (Wortmarke,
-  // Titel des Heros, Adresse). Ein Bild fuer alle Seiten — der Titel je Seite
-  // kommt aus deren Metadaten.
+  // der Seite (Wortmarke, Titel des Heros, Adresse). Ein Bild fuer alle
+  // Seiten — der Titel je Seite kommt aus deren Metadaten.
   openGraph: {
     type: "website",
     locale: "de_CH",
@@ -48,30 +47,42 @@ export const metadata: Metadata = {
 };
 
 /**
- * Welcher Stand gerade ausgeliefert wird — als Kommentar in jeder Seite.
+ * Welcher Stand gerade ausgeliefert wird — als Meta-Eintrag in jeder Seite.
  *
  * WARUM: "ist mein Commit schon live?" war bei dieser Website mehrfach die
- * entscheidende Frage und jedesmal unbeantwortbar. Der naheliegende Messpunkt
- * traegt nicht: `Last-Modified` ist bei Vercel der Zeitpunkt, an dem die Edge
- * die Datei geholt hat, nicht der des Baus — am 16.09. sah ein 25 Minuten
- * alter Deploy dadurch aus wie ein frischer, und die Diagnose lief in die
- * falsche Richtung.
- *
- * Vercel setzt VERCEL_GIT_COMMIT_SHA beim Bauen; ohne die Variable (lokal)
- * steht hier "lokal". Ein Kommentar statt eines Meta-Tags, weil er niemanden
- * etwas angeht ausser uns.
+ * entscheidende Frage und jedesmal unbeantwortbar. `Last-Modified` ist bei
+ * Vercel der Zeitpunkt, an dem die Edge die Datei geholt hat, nicht der des
+ * Baus. Vercel setzt VERCEL_GIT_COMMIT_SHA beim Bauen; ohne die Variable
+ * (lokal) steht hier "lokal".
  */
 const BAU = process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "lokal";
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="de-CH" className={schrift.variable}>
+    // suppressHydrationWarning: /bewegung.js haengt `bewegt` an <html>, bevor
+    // React im Entwicklungsserver hydriert — im Export gibt es keine
+    // Hydrierung mehr (ohne-js.mjs), der Hinweis waere dort gegenstandslos.
+    <html lang="de-CH" className={schrift.variable} suppressHydrationWarning>
       <head>
         <meta name="x-bau" content={BAU} />
+        {/*
+          Das eine Skript der Website (public/bewegung.js): Einblenden beim
+          Scrollen und die Zahlen-Zaehler. Handgeschrieben, unter 6 KB, ohne
+          Framework — scripts/ohne-js.mjs nimmt dem Export weiterhin die
+          gesamte Hydrierung von Next und laesst genau dieses Tag stehen.
+          `defer`: es darf nichts blockieren; ohne das Skript ist die Seite
+          vollstaendig, nur ohne Bewegung.
+        */}
+        <script src="/bewegung.js" defer />
       </head>
       <body className="flex min-h-screen flex-col">
+        <a href="#inhalt" className="sprung">
+          Zum Inhalt
+        </a>
         <Kopf />
-        <main className="flex-1">{children}</main>
+        <main id="inhalt" className="flex-1">
+          {children}
+        </main>
         <Fuss />
       </body>
     </html>

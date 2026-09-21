@@ -5,6 +5,10 @@
  * Einheit zurueck (R-14, lib/gating.ts), ein belegter Nachmittag verschiebt
  * die Kraft in ein freies Fenster (lib/tagesbloecke.ts).
  *
+ * Die Tage kommen von oben nach unten nacheinander herein (.staffel) — so
+ * liest man die Woche, und so faellt der Blick zuerst auf das, was sich
+ * aendert.
+ *
  * Die Kopfzeile ist auf dem Handy "sr-only" statt "hidden": sichtbar braucht
  * sie dort niemand, aber ohne sie meldet ein Vorleser eine Tabelle mit drei
  * Spalten und keiner einzigen Spaltenueberschrift.
@@ -26,12 +30,12 @@ const WOCHE: Zeile[] = [
   { tag: "So", vorher: "Longrun 90 Min", nachher: "Longrun 90 Min" },
 ];
 
-const KOPF = "text-[11px] font-medium uppercase tracking-[0.08em] text-grau";
+const KOPF = "text-[11px] font-semibold uppercase tracking-[0.1em] text-grau";
 
 export default function Beispielwoche({ className = "" }: { className?: string }) {
   return (
     <figure className={className}>
-      <div role="table" aria-label="Beispielwoche: was dazwischenkommt, der Plan vorher, der Plan danach" className="w-full">
+      <div role="table" aria-label="Beispielwoche: was dazwischenkommt, der Plan vorher, der Plan danach" className="staffel w-full">
         <div role="row" className="sr-only grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1.3fr)] gap-x-4 border-b border-tinte pb-2 sm:not-sr-only sm:grid">
           <span role="columnheader" className={KOPF}>
             Tag
@@ -50,7 +54,7 @@ export default function Beispielwoche({ className = "" }: { className?: string }
               key={z.tag}
               role="row"
               className={[
-                "grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-4 gap-y-1 py-3 sm:grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1.3fr)]",
+                "hebe grid grid-cols-[2.75rem_minmax(0,1fr)] gap-x-4 gap-y-1 py-3.5 sm:grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1.3fr)]",
                 i === 0 ? "border-t border-tinte sm:border-t-0" : "border-t border-linie",
               ].join(" ")}
             >
@@ -78,7 +82,7 @@ export default function Beispielwoche({ className = "" }: { className?: string }
           );
         })}
       </div>
-      <figcaption className="mt-4 text-[13px] text-grau">
+      <figcaption className="mt-4 text-[13px] leading-[1.5] text-grau">
         Beispielwoche. Der Match ersetzt den Lauftreff, die kurze Nacht stuft die harte Einheit zurück, die Sitzung schiebt die Kraft nach vorn — nach Regeln, nicht nach Gefühl.
       </figcaption>
     </figure>

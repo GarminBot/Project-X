@@ -1,0 +1,227 @@
+[
+ {
+  "name": "hero",
+  "unsplash": "MFCzJQoFXzc",
+  "fotograf": "Lucas Canino",
+  "seiten": 1.6,
+  "breiten": [
+   2000,
+   1400,
+   900
+  ],
+  "fokus": "50% 45%",
+  "alt": "Ein Läufer in roter Jacke läuft einen Wiesenpfad zwischen nebelverhangenen grünen Bergflanken hinunter."
+ },
+ {
+  "name": "hero-hoch",
+  "unsplash": "MFCzJQoFXzc",
+  "fotograf": "Lucas Canino",
+  "seiten": 0.8,
+  "breiten": [
+   900,
+   600
+  ],
+  "fokus": "50% 45%",
+  "alt": "Ein Läufer in roter Jacke läuft einen Wiesenpfad zwischen nebelverhangenen grünen Bergflanken hinunter."
+ },
+ {
+  "name": "schluss",
+  "unsplash": "VfUN94cUy4o",
+  "fotograf": "Urban Vintage",
+  "seiten": 2,
+  "breiten": [
+   2000,
+   1400,
+   900
+  ],
+  "fokus": "50% 55%",
+  "alt": "Ein Rennrad auf einer leeren Strasse durch grüne Hügel, darüber Wolken im Morgenlicht."
+ },
+ {
+  "name": "problem",
+  "unsplash": "XOzA_9zvOXA",
+  "fotograf": "Robert V. Ruggiero",
+  "seiten": 1.5,
+  "breiten": [
+   1400,
+   900,
+   600
+  ],
+  "fokus": "50% 50%",
+  "alt": "Eine Läuferin am frühen Morgen am Seeufer einer Stadt, die Skyline spiegelt sich in einer Pfütze."
+ },
+ {
+  "name": "sport-laufsport",
+  "unsplash": "nmWQ2SKvj5M",
+  "fotograf": "Brian Metzler",
+  "seiten": 0.8,
+  "breiten": [
+   1200,
+   800,
+   500
+  ],
+  "fokus": "40% 50%",
+  "alt": "Ein Trailrunner auf einem Bergpfad, im Hintergrund Gletscher und Felsgipfel."
+ },
+ {
+  "name": "sport-radsport",
+  "unsplash": "Gi0OMNguFaw",
+  "fotograf": "Viktor Bystrov",
+  "seiten": 0.8,
+  "breiten": [
+   800,
+   500
+  ],
+  "fokus": "60% 50%",
+  "alt": "Ein Rennradfahrer in einer Kurve auf einer Forststrasse im dunklen Nadelwald."
+ },
+ {
+  "name": "sport-mountainbike",
+  "unsplash": "qrIy8dBzCVU",
+  "fotograf": "Tim Foster",
+  "seiten": 0.8,
+  "breiten": [
+   800,
+   500
+  ],
+  "fokus": "50% 50%",
+  "alt": "Ein Mountainbiker auf einem Waldweg, Licht fällt durch die Bäume."
+ },
+ {
+  "name": "sport-triathlon",
+  "unsplash": "E9PJO_vL3E8",
+  "fotograf": "Todd Quackenbush",
+  "seiten": 0.8,
+  "breiten": [
+   800,
+   500
+  ],
+  "fokus": "35% 50%",
+  "alt": "Ein Schwimmer im Kraulzug auf einem dunklen See, dahinter Berge unter Wolken."
+ },
+ {
+  "name": "sport-hyrox",
+  "unsplash": "AkEr0jc5Lvs",
+  "fotograf": "Alora Griffiths",
+  "seiten": 0.8,
+  "breiten": [
+   800,
+   500
+  ],
+  "fokus": "40% 50%",
+  "alt": "Eine Athletin schiebt einen beladenen Schlitten über den Hallenboden."
+ },
+ {
+  "name": "sport-fitness",
+  "unsplash": "78E-sY8mVsM",
+  "fotograf": "Rodrigo Rodrigues",
+  "seiten": 0.8,
+  "breiten": [
+   800,
+   500
+  ],
+  "fokus": "50% 50%",
+  "alt": "Eine Athletin hebt eine schwere Langhantel in einer dunklen Halle."
+ },
+ {
+  "name": "sport-fussball",
+  "unsplash": "Z0KjmjxUsKs",
+  "fotograf": "Sven Kucinic",
+  "seiten": 0.8,
+  "breiten": [
+   800,
+   500
+  ],
+  "fokus": "45% 45%",
+  "alt": "Ein Fussballer trifft den Ball im Volley, dahinter ein dramatischer Himmel."
+ },
+ {
+  "name": "sport-motocross",
+  "unsplash": "vywvUvgCw58",
+  "fotograf": "Davide Zanotti",
+  "seiten": 0.8,
+  "breiten": [
+   800,
+   500
+  ],
+  "fokus": "50% 50%",
+  "alt": "Ein Motocross-Fahrer in roter Ausrüstung auf einem Felsvorsprung über einem Bergsee."
+ },
+ {
+  "name": "sport-langlauf",
+  "unsplash": "y1thcIL8p6Y",
+  "fotograf": "Greg Rosenke",
+  "seiten": 0.8,
+  "breiten": [
+   800,
+   500
+  ],
+  "fokus": "50% 55%",
+  "alt": "Zwei Langläufer in der Loipe durch einen verschneiten Wald, mit langen Schatten."
+ },
+ {
+  "name": "zuerich",
+  "unsplash": "7mkBkcnrxnc",
+  "fotograf": "Tomi Blasic",
+  "seiten": 1.5,
+  "breiten": [
+   1400,
+   900,
+   600
+  ],
+  "fokus": "50% 50%",
+  "alt": "Ein Radfahrer am frühen Morgen am Bürkliplatz in Zürich, der See im kühlen Licht."
+ },
+ {
+  "name": "funktionen",
+  "unsplash": "aWq5OYs59-o",
+  "fotograf": "Harry Gillen",
+  "seiten": 2.2,
+  "breiten": [
+   2000,
+   1400,
+   900
+  ],
+  "fokus": "50% 40%",
+  "alt": "Ein Läufer in der Abenddämmerung in der Stadt, der Blick geht zur Uhr am Handgelenk."
+ },
+ {
+  "name": "geraete",
+  "unsplash": "8ySE4_fmy5Y",
+  "fotograf": "Muskan Bhan",
+  "seiten": 2.2,
+  "breiten": [
+   2000,
+   1400,
+   900
+  ],
+  "fokus": "50% 45%",
+  "alt": "Ein Läufer in orangefarbener Jacke stellt die Sportuhr am Handgelenk ein."
+ },
+ {
+  "name": "wissenschaft",
+  "unsplash": "atSaEOeE8Nk",
+  "fotograf": "Steven Lelham",
+  "seiten": 2.2,
+  "breiten": [
+   2000,
+   1400,
+   900
+  ],
+  "fokus": "50% 50%",
+  "alt": "Läuferinnen und Läufer von oben auf einer roten Bahn, mit langen Schatten in den Bahnen."
+ },
+ {
+  "name": "ueber",
+  "unsplash": "EcHGbi8Lakc",
+  "fotograf": "Ricardo Gomez Angel",
+  "seiten": 2.2,
+  "breiten": [
+   2000,
+   1400,
+   900
+  ],
+  "fokus": "50% 55%",
+  "alt": "Grüne Hügel bei Hirzel im Morgennebel, einzelne Bäume ragen heraus."
+ }
+]

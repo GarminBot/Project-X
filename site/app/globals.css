@@ -1,25 +1,61 @@
 @import "tailwindcss";
 
 /*
-  Richtung A, "Fahrplan" (entschieden am 15.09.2026, AUFTRAG-MARKETING-SEITE.md M11).
+  Richtung A, "Fahrplan" (entschieden am 15.09.2026), weiterentwickelt am
+  21.09.2026: dieselben sechs Farben, dieselbe eine Schrift, dazu drei Dinge,
+  die es vorher bewusst nicht gab und die jetzt ausdruecklich gewuenscht sind:
 
-  Sechs Farben, mehr nicht: Papier, Tinte, ein Grau mit Gruenstich, eine
-  Haarlinie, das Tannengruen der App als einziger Akzent und seine Toenung.
-  Kein Verlauf, kein Schatten, keine zweite Akzentfarbe. Die Website teilt
-  sich mit der App nur das Gruen — damit beide als ein Produkt erkennbar
-  bleiben — und sonst nichts: andere Schrift, anderes Raster, andere Ruhe.
+  1. FOTOS. Grosse Flaechen aus Unsplash (public/fotos, Quellen in QUELLEN.md),
+     ueber denen Text liegt. Dafuer braucht es einen Schleier (.schleier) -
+     der EINZIGE Verlauf der Seite, und er dient der Lesbarkeit, nicht der
+     Dekoration. tests/design.test.mjs haelt fest, dass er nirgends sonst
+     auftaucht.
+  2. NACHT. Abschnitte in tiefem Tannengruen (.nacht) als Kontrast zum Papier.
+     Kein zweites Thema: .nacht setzt nur die Tokens neu, jede Komponente
+     bleibt dieselbe. Damit gibt es keine "dunkle Fassung" einer Komponente,
+     die auseinanderlaufen koennte.
+  3. BEWEGUNG. Einblenden beim Scrollen (.hebe, gesetzt von /bewegung.js),
+     Parallaxe und eine gezogene Linie ueber CSS-Scroll-Animationen (ohne
+     Skript; Browser ohne Unterstuetzung zeigen den Endzustand), Seitenwechsel
+     ueber die View-Transition-API, Knoepfe mit Druckpunkt. Jede Bewegung hat
+     einen Grund (Reihenfolge zeigen, Tiefe geben, Rueckmeldung) und weicht
+     unter prefers-reduced-motion einem blossen Ueberblenden.
 
-  Der Dunkelmodus folgt dem System. Er ist keine Umkehrung: Tinte und Papier
-  tauschen, das Gruen wird heller, damit es auf dunklem Grund liest.
+  Was bleibt: kein Violett, kein Glas auf Inhalten, kein Leuchten, nichts
+  zentriert ausser der Wortmarke. Der Dunkelmodus folgt dem System.
+
+  SCHICHTEN: die eigenen Klassen liegen in @layer components, damit eine
+  Tailwind-Utility daneben (absolute, rounded-…) sie ueberstimmt. Ohne die
+  Schicht gewinnt jede eigene Regel gegen jede Utility - .foto {position:
+  relative} haette dann "absolute inset-0" im Hero still ausgehebelt.
 */
 :root {
-  --papier: #ffffff;
+  --papier: #fcfdfc;
   --tinte: #121615;
   --grau: #505854;
   --linie: #dadfdb;
   --akzent: #1e5c3f;
   --akzent-text: #ffffff;
   --toenung: #e7efea;
+
+  /* Die Nacht: das Tannengruen als Grund. Wirkt nur ueber .nacht / .nacht-text. */
+  --nacht: #0e2419;
+  --nacht-tinte: #eef4f0;
+  --nacht-grau: #a7bdb0;
+  --nacht-linie: rgba(238, 244, 240, 0.16);
+  --nacht-toenung: rgba(238, 244, 240, 0.07);
+  --nacht-akzent: #8bd4ab;
+  --nacht-akzent-text: #05130c;
+
+  /* Ein Schatten, in der Tinte getoent, fuer das, was ueber dem Papier schwebt. */
+  --schatten: 0 32px 70px -28px rgba(18, 22, 21, 0.38), 0 2px 6px -2px rgba(18, 22, 21, 0.08);
+
+  /* Bewegung: zwei Kurven, drei Dauern. Keine weitere, sonst zerfaellt es. */
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --dauer-kurz: 160ms;
+  --dauer: 260ms;
+  --dauer-lang: 760ms;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -31,6 +67,9 @@
     --akzent: #8bd4ab;
     --akzent-text: #05130c;
     --toenung: #17251d;
+    --nacht: #061a10;
+    --nacht-linie: rgba(238, 244, 240, 0.14);
+    --schatten: 0 32px 70px -28px rgba(0, 0, 0, 0.75), 0 2px 6px -2px rgba(0, 0, 0, 0.4);
   }
 }
 
@@ -42,63 +81,478 @@
   --color-akzent: var(--akzent);
   --color-akzent-text: var(--akzent-text);
   --color-toenung: var(--toenung);
+  --color-nacht: var(--nacht);
   --font-sans: var(--font-schibsted), "Schibsted Grotesk", system-ui, sans-serif;
 }
 
-html {
-  background: var(--papier);
-  color: var(--tinte);
-  color-scheme: light dark;
+@layer base {
+  html {
+    background: var(--papier);
+    color: var(--tinte);
+    color-scheme: light dark;
+    scroll-behavior: smooth;
+    /* Die Kopfzeile klebt oben; Sprungmarken landen darunter, nicht dahinter. */
+    scroll-padding-top: 5.5rem;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  ::selection {
+    background: var(--toenung);
+    color: var(--tinte);
+  }
+
+  /* Sichtbarer Fokus fuer Tastatur, ohne Rahmen bei Mausklick. */
+  :focus-visible {
+    outline: 2px solid var(--akzent);
+    outline-offset: 3px;
+  }
 }
 
-body {
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-  text-rendering: optimizeLegibility;
+@layer components {
+  /*
+    Tabellarische Ziffern NUR dort, wo Zahlen untereinander stehen. Global
+    gesetzt macht Schibsted Grotesk auch Komma und Punkt zifferbreit - in der
+    Vorschau standen die Satzzeichen dann mit Luecke im Fliesstext.
+  */
+  .ziffern {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Sprung zum Inhalt: unsichtbar, bis die Tastatur ihn erreicht. */
+  .sprung {
+    position: absolute;
+    left: -999px;
+    top: 0.75rem;
+    z-index: 60;
+    border-radius: 9999px;
+    background: var(--akzent);
+    color: var(--akzent-text);
+    padding: 0.6rem 1rem;
+    font-weight: 700;
+  }
+  .sprung:focus {
+    left: 0.75rem;
+  }
+
+  /* ----------------------------------------------------------------------
+     Die Nacht: derselbe Bausatz auf dunklem Grund. Nur Tokens, keine
+     zweiten Komponenten. .nacht-text setzt nur die Tokens, ohne Grund -
+     fuer Text ueber einem Foto.
+     ---------------------------------------------------------------------- */
+  .nacht-text,
+  .nacht {
+    --papier: var(--nacht);
+    --tinte: var(--nacht-tinte);
+    --grau: var(--nacht-grau);
+    --linie: var(--nacht-linie);
+    --toenung: var(--nacht-toenung);
+    --akzent: var(--nacht-akzent);
+    --akzent-text: var(--nacht-akzent-text);
+    color: var(--tinte);
+  }
+  .nacht {
+    background: var(--papier);
+  }
+
+  /* ----------------------------------------------------------------------
+     Kopfzeile: klebt oben, laesst das Papier durchscheinen. Das ist die eine
+     Stelle mit Glas - auf einem festen Element, nie auf rollendem Inhalt.
+     ---------------------------------------------------------------------- */
+  .kopf {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--papier);
+    border-bottom: 1px solid var(--linie);
+    view-transition-name: kopf;
+  }
+  @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+    .kopf {
+      background: color-mix(in srgb, var(--papier) 84%, transparent);
+      -webkit-backdrop-filter: blur(14px) saturate(1.3);
+      backdrop-filter: blur(14px) saturate(1.3);
+    }
+  }
+
+  /* Die Hauptnavigation: die Linie waechst von links, statt zu erscheinen. */
+  .link-nav {
+    position: relative;
+    padding-block: 0.25rem;
+    transition: color var(--dauer) var(--ease-out);
+  }
+  .link-nav::after {
+    content: "";
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 1.5px;
+    background: currentColor;
+    transform: scaleX(0);
+    transform-origin: left;
+    transition: transform var(--dauer) var(--ease-out);
+  }
+  .link-nav:hover {
+    color: var(--tinte);
+  }
+  .link-nav:hover::after {
+    transform: scaleX(1);
+  }
+
+  /* ----------------------------------------------------------------------
+     Fotos. .foto ist der Rahmen (beschneidet), .schleier legt den Verlauf
+     fuer Text darueber. Im Dunkelmodus werden Fotos leicht abgedunkelt,
+     damit sie nicht als Leuchtkasten auf dunklem Papier stehen.
+     ---------------------------------------------------------------------- */
+  .foto {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    background: var(--toenung);
+  }
+  .foto img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  @media (prefers-color-scheme: dark) {
+    .foto img {
+      filter: brightness(0.86) saturate(0.95);
+    }
+  }
+  .schleier::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(to top, rgba(7, 26, 16, 0.8) 0%, rgba(7, 26, 16, 0.44) 38%, rgba(7, 26, 16, 0.08) 72%, rgba(7, 26, 16, 0) 100%);
+  }
+  /* Fuer Titel ueber einem Foto: dunkler und bis oben, damit Weiss auch ueber Nebel liest. */
+  .schleier-stark::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(to top, rgba(7, 26, 16, 0.88) 0%, rgba(7, 26, 16, 0.56) 42%, rgba(7, 26, 16, 0.3) 78%, rgba(7, 26, 16, 0.22) 100%);
+  }
+  .schleier-links::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background: linear-gradient(to right, rgba(7, 26, 16, 0.76) 0%, rgba(7, 26, 16, 0.5) 34%, rgba(7, 26, 16, 0.12) 68%, rgba(7, 26, 16, 0) 100%);
+  }
+  .ueber-foto {
+    position: relative;
+    z-index: 2;
+  }
+
+  /* Was ueber dem Papier schwebt: das Handy im Hero, herausgehobene Bilder. */
+  .schwebt {
+    box-shadow: var(--schatten);
+  }
+
+  /* Der Handy-Rahmen: doppelter Rand, konzentrische Rundung. */
+  .geraet {
+    border-radius: 40px;
+    border: 1px solid var(--linie);
+    background: var(--papier);
+    padding: 10px;
+  }
+  .geraet > * {
+    border-radius: 30px;
+    overflow: hidden;
+  }
+
+  /* ----------------------------------------------------------------------
+     Bewegung.
+
+     .hebe: wird von /bewegung.js beobachtet und bekommt .da, sobald es im
+     Bild ist. Ohne Skript (kein IntersectionObserver, Skript blockiert)
+     fehlt html.bewegt, und alles ist von Anfang an sichtbar - eine Seite,
+     die auf ihr Skript wartet, um Text zu zeigen, ist keine Option.
+     --verzug staffelt Geschwister (Zahlen, Nachrichten, Kacheln): 70 ms,
+     nicht mehr, sonst wartet man auf den Text.
+     ---------------------------------------------------------------------- */
+  html.bewegt .hebe {
+    opacity: 0;
+    transform: translateY(22px);
+    transition:
+      opacity var(--dauer-lang) var(--ease-out),
+      transform var(--dauer-lang) var(--ease-out);
+    transition-delay: var(--verzug, 0ms);
+  }
+  html.bewegt .hebe.da {
+    opacity: 1;
+    transform: none;
+  }
+  /* Innerhalb einer Gruppe staffeln sich die Kinder von selbst (bis neun). */
+  .staffel > :nth-child(1) { --verzug: 0ms; }
+  .staffel > :nth-child(2) { --verzug: 70ms; }
+  .staffel > :nth-child(3) { --verzug: 140ms; }
+  .staffel > :nth-child(4) { --verzug: 210ms; }
+  .staffel > :nth-child(5) { --verzug: 280ms; }
+  .staffel > :nth-child(6) { --verzug: 350ms; }
+  .staffel > :nth-child(7) { --verzug: 420ms; }
+  .staffel > :nth-child(8) { --verzug: 490ms; }
+  .staffel > :nth-child(9) { --verzug: 560ms; }
+
+  /* Der Hero kommt beim Laden herein, ohne Skript: @starting-style. */
+  .auftritt {
+    transition:
+      opacity 900ms var(--ease-out),
+      transform 900ms var(--ease-out);
+    transition-delay: var(--verzug, 0ms);
+    @starting-style {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+  }
+
+  /*
+    Scroll-gebunden, ohne Skript. Browser ohne animation-timeline (Firefox
+    ohne Schalter) zeigen einfach den Endzustand: das Foto steht, die Linie
+    ist gezogen. Nichts fehlt, es bewegt sich nur nicht.
+  */
+  @supports (animation-timeline: view()) {
+    @media (prefers-reduced-motion: no-preference) {
+      .parallax {
+        animation: parallax linear both;
+        animation-timeline: view();
+        animation-range: cover 0% cover 100%;
+      }
+      .zieh-linie {
+        transform-origin: top;
+        animation: ziehen linear both;
+        animation-timeline: view();
+        animation-range: entry 20% cover 65%;
+      }
+      .zoom-langsam {
+        animation: zoomlangsam linear both;
+        animation-timeline: view();
+        animation-range: entry 0% exit 100%;
+      }
+    }
+  }
+  @keyframes parallax {
+    from {
+      transform: translateY(-7%) scale(1.08);
+    }
+    to {
+      transform: translateY(7%) scale(1.08);
+    }
+  }
+  @keyframes ziehen {
+    from {
+      transform: scaleY(0);
+    }
+    to {
+      transform: scaleY(1);
+    }
+  }
+  @keyframes zoomlangsam {
+    from {
+      transform: scale(1);
+    }
+    to {
+      transform: scale(1.06);
+    }
+  }
+  @keyframes weg {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes her {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  /* Aufklapper (FAQ, Menue): der Inhalt kommt herein, das Plus wird zum Kreuz. */
+  details > :not(summary) {
+    animation: her var(--dauer) var(--ease-out) both;
+  }
+  details .plus {
+    display: inline-block;
+    transition: transform var(--dauer) var(--ease-out);
+  }
+  details[open] .plus {
+    transform: rotate(45deg);
+  }
+  /* Die Eintraege eines Menues kommen nacheinander, nicht als Block. */
+  details[open] .staffel-auf > * {
+    animation: her var(--dauer) var(--ease-out) both;
+    animation-delay: var(--verzug, 0ms);
+  }
+
+  /* ----------------------------------------------------------------------
+     Knoepfe: Pille, Pfeil im eigenen Kreis, Druckpunkt beim Klick. Nur
+     Farbe und transform werden animiert.
+     ---------------------------------------------------------------------- */
+  .knopf {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.75rem;
+    border-radius: 9999px;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    transition:
+      background-color var(--dauer) var(--ease-out),
+      color var(--dauer) var(--ease-out),
+      border-color var(--dauer) var(--ease-out),
+      transform var(--dauer-kurz) var(--ease-out);
+  }
+  .knopf:active {
+    transform: scale(0.98);
+  }
+  .knopf-pfeil {
+    display: inline-flex;
+    width: 1.75rem;
+    height: 1.75rem;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    transition:
+      transform var(--dauer) var(--ease-out),
+      background-color var(--dauer) var(--ease-out);
+  }
+  .knopf-voll {
+    background: var(--akzent);
+    color: var(--akzent-text);
+    padding: 0.5rem 0.5rem 0.5rem 1.4rem;
+  }
+  .knopf-voll .knopf-pfeil {
+    background: rgba(255, 255, 255, 0.18);
+  }
+  .knopf-leise {
+    border: 1px solid var(--linie);
+    color: var(--tinte);
+    padding: 0.5rem 0.5rem 0.5rem 1.2rem;
+  }
+  .knopf-leise .knopf-pfeil {
+    background: var(--toenung);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .knopf-voll:hover {
+      background: color-mix(in srgb, var(--akzent) 86%, var(--tinte));
+    }
+    .knopf-leise:hover {
+      border-color: var(--grau);
+    }
+    .knopf:hover .knopf-pfeil {
+      transform: translateX(3px);
+    }
+    .hebt-sich {
+      transition: transform var(--dauer) var(--ease-out);
+    }
+    .hebt-sich:hover {
+      transform: translateY(-3px);
+    }
+    .kachel img {
+      transition: transform 900ms var(--ease-out);
+    }
+    .kachel:hover img {
+      transform: scale(1.04);
+    }
+  }
+
+  /* Textlinks: die Linie zieht nach, statt zu springen. */
+  .link {
+    text-decoration: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 4px;
+    text-decoration-color: var(--linie);
+    transition: text-decoration-color var(--dauer) var(--ease-out);
+  }
+  .link:hover {
+    text-decoration-color: currentColor;
+  }
+
+  /* ----------------------------------------------------------------------
+     Weniger Bewegung: nur noch Ueberblenden, keine Wege, keine Parallaxe.
+     Nicht "gar nichts" - ein Einblenden hilft der Orientierung, ein Weg
+     nicht jedem.
+     ---------------------------------------------------------------------- */
+  @media (prefers-reduced-motion: reduce) {
+    html.bewegt .hebe,
+    .auftritt {
+      transform: none;
+      transition: opacity 200ms ease;
+      transition-delay: 0ms;
+    }
+    .parallax,
+    .zieh-linie,
+    .zoom-langsam,
+    details > :not(summary),
+    details[open] .staffel-auf > * {
+      animation: none;
+    }
+    .knopf,
+    .knopf-pfeil,
+    .hebt-sich,
+    .kachel img,
+    .link-nav,
+    .link-nav::after,
+    details .plus {
+      transition: none;
+    }
+  }
 }
 
-/*
-  Tabellarische Ziffern NUR dort, wo Zahlen untereinander stehen. Global
-  gesetzt macht Schibsted Grotesk auch Komma und Punkt zifferbreit — in der
-  Vorschau standen die Satzzeichen dann mit Luecke im Fliesstext.
-*/
-.ziffern {
-  font-variant-numeric: tabular-nums;
+/* Seitenwechsel: die Kopfzeile bleibt stehen, der Inhalt blendet ueber. */
+@view-transition {
+  navigation: auto;
 }
-
-/* Sichtbarer Fokus fuer Tastatur, ohne Rahmen bei Mausklick. */
-:focus-visible {
-  outline: 2px solid var(--akzent);
-  outline-offset: 3px;
+::view-transition-old(root) {
+  animation: 140ms var(--ease-out) both weg;
 }
-
+::view-transition-new(root) {
+  animation: 240ms var(--ease-out) both her;
+}
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation: none !important;
-    transition: none !important;
+  html {
+    scroll-behavior: auto;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
   }
 }
 
 /*
-  Abschnitte weit unten kosten Layout, bevor sie jemand sieht.
+  KEIN content-visibility: auto mehr auf den Abschnitten.
 
-  Gemessen mit Lighthouse gegen den fertigen Export: von 2'081 ms im
-  Hauptthread entfielen die meisten auf Stil und Layout einer sehr langen
-  Seite — nicht auf Skript, davon gibt es keins. Mit dieser Regel sind es
-  1'521 ms, die Gesamtbewertung steigt von 91 auf 96, und das erste Bild
-  erscheint 0.4 s frueher.
-
-  Der erste Abschnitt bleibt aussen vor: dort steht die grosse Ueberschrift,
-  die der Browser als groesstes Element misst — die soll er sofort setzen.
-
-  `contain-intrinsic-size` mit `auto` merkt sich die zuletzt gemessene Hoehe;
-  ohne die Angabe waere die Seite anfangs zu kurz und der Rollbalken wuerde
-  beim Scrollen springen. Suchen im Browser, Sprungmarken und Vorleser
-  erreichen die Abschnitte weiterhin — Chrome rendert sie dafuer nach.
+  Bis zum 21.09.2026 stand hier `main > section:not(:first-of-type) {
+  content-visibility: auto; contain-intrinsic-size: auto 1200px }` - es
+  sparte rund 500 ms Layout auf der langen Startseite (Lighthouse 91 -> 96).
+  Der Preis wurde erst mit den Sprungmarken sichtbar: solange ein Abschnitt
+  nicht gerendert ist, gilt seine geschaetzte Hoehe, und ein Sprung auf
+  #funktionen landete gemessen im Nacht-Abschnitt davor, weil sich die
+  Schaetzfehler aller Abschnitte darueber addierten. Auf /funktionen haengt
+  eine ganze Sprungleiste an solchen Ankern, und jede Zeile der Startseite
+  verlinkt auf /funktionen#… - eine Seite, die neben ihr Ziel springt, ist
+  schlechter als eine, die 500 ms laenger rechnet.
 */
-main > section:not(:first-of-type) {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 1200px;
-}

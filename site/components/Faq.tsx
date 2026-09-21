@@ -4,23 +4,21 @@ import type { Frage } from "@/lib/faq";
 /**
  * Fragen als native Aufklapper: kein Skript, per Tastatur bedienbar, und
  * Chrome oeffnet ein <details> von selbst, wenn die Suche im Browser den
- * Text darin trifft. Das Plus rechts ist ein Zeichen, kein Icon.
+ * Text darin trifft. Das Plus dreht sich beim Oeffnen zum Kreuz, die
+ * Antwort kommt herein (globals.css, details) — Rueckmeldung, nicht Zierde.
  */
 export default function Faq({ fragen }: { fragen: Frage[] }) {
   return (
     <div className="border-t border-linie">
       {fragen.map((f) => (
-        <details key={f.frage} className="group border-b border-linie">
-          <summary className="flex cursor-pointer list-none items-baseline justify-between gap-6 py-5 text-[18px] font-bold leading-snug text-tinte [&::-webkit-details-marker]:hidden">
+        <details key={f.frage} className="border-b border-linie">
+          <summary className="flex cursor-pointer list-none items-baseline justify-between gap-6 py-5 text-[18px] font-bold leading-snug text-tinte [&::-webkit-details-marker]:hidden sm:text-[19px]">
             <span>{f.frage}</span>
-            <span aria-hidden="true" className="shrink-0 text-[22px] font-normal leading-none text-grau group-open:hidden">
+            <span aria-hidden="true" className="plus shrink-0 text-[26px] font-light leading-none text-grau">
               +
             </span>
-            <span aria-hidden="true" className="hidden shrink-0 text-[22px] font-normal leading-none text-grau group-open:inline">
-              –
-            </span>
           </summary>
-          <div className="pb-6 pr-0 sm:pr-16">
+          <div className="pb-7 pr-0 sm:pr-16">
             <Markdown text={f.antwort} />
           </div>
         </details>

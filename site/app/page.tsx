@@ -4,6 +4,9 @@ import Abschnitt from "@/components/Abschnitt";
 import Bild from "@/components/Bild";
 import DieselbeZahl from "@/components/DieselbeZahl";
 import Faq from "@/components/Faq";
+import Foto from "@/components/Foto";
+import Knopf from "@/components/Knopf";
+import Zahl from "@/components/Zahl";
 import Beispielwoche from "@/components/grafik/Beispielwoche";
 import Datenfluss from "@/components/grafik/Datenfluss";
 import Regelkette from "@/components/grafik/Regelkette";
@@ -22,11 +25,15 @@ import { ZAHLEN } from "@/lib/zahlen";
 
 /**
  * Die Startseite, eine lange Seite in der Reihenfolge aus
- * AUFTRAG-MARKETING-SEITE.md, Abschnitt 3. Jeder Abschnitt ist eine
- * Markdown-Datei unter content/start/ (Preise, FAQ und der Gruender-Text
- * kommen aus den Dateien der Unterseiten — eine Quelle), das Layout steht
- * hier. Die Bilder sind Screenshots aus dem Demo-Konto (public/bilder, in
- * beiden Themen) oder als HTML gesetzte Grafiken (components/grafik).
+ * AUFTRAG-MARKETING-SEITE.md, Abschnitt 3 — seit dem 21.09.2026 mit Fotos,
+ * einem Nacht-Abschnitt und Bewegung. Jeder Abschnitt ist eine Markdown-
+ * Datei unter content/start/ (Preise, FAQ und der Gruender-Text kommen aus
+ * den Dateien der Unterseiten — eine Quelle), das Layout steht hier.
+ *
+ * Rhythmus der Flaechen, damit die Seite beim Scrollen nicht wie eine Liste
+ * wirkt: Foto (Hero) — Zahlen — Text mit Raster — Schritte in zwei Spalten —
+ * Nacht mit drei Beweisen — Tagesfahrplan an der Linie — Fotowand — Kette —
+ * Text mit Foto — Tafeln — Aufklapper — Foto (Schluss).
  */
 export function generateMetadata(): Metadata {
   const { kopf } = inhalt("start/hero.md");
@@ -37,7 +44,7 @@ export function generateMetadata(): Metadata {
   };
 }
 
-const WEITER = "inline-block text-[16px] font-bold text-tinte underline decoration-linie underline-offset-[4px] hover:decoration-current";
+const VERZUG = (ms: number) => ({ "--verzug": `${ms}ms` }) as React.CSSProperties;
 
 /** Die vier Schritte: drei Screenshots, dann die Morgennachricht als Nachricht. */
 const SCHRITT_BILDER: { name: BildName; alt: string }[] = [
@@ -52,8 +59,8 @@ const SCHRITT_BILDER: { name: BildName; alt: string }[] = [
  * der Saat (Morgennachricht 06:52, Coach 12:11, die Banane per Chat 15:30).
  * Keine erfundene Uhrzeit: die Ueberlastungs-Pruefung hat keinen eigenen
  * Zeitpunkt, sie ist das, was die Morgennachricht vorher rechnet — deshalb
- * "vor 06:52" statt einer Zahl, die in keiner Zeile steht. Titel aus content/start/funktionen.md; fehlt eine Zuordnung, bricht
- * der Bau statt einer leeren Zeile.
+ * "vor 06:52" statt einer Zahl, die in keiner Zeile steht. Titel aus
+ * content/start/funktionen.md; fehlt eine Zuordnung, bricht der Bau.
  */
 // "link" steht ausgeschrieben da, weil "Mehr zu {Titel}" bei zwei der sechs
 // Titel ungebeugt herauskommt ("Mehr zu Der Coach"). Der Linktext steht so in
@@ -100,7 +107,7 @@ function fahrplanZeile(titel: string) {
 
 function fahrplanBild(bild: (typeof FAHRPLAN)[string]["bild"]) {
   if (bild === "morgennachricht") return <Telegram nachrichten={MORGEN} hinweis="Die Morgennachricht des Demo-Kontos, wie sie ankommt." />;
-  return <Bild name={bild.name} alt={bild.alt} />;
+  return <Bild name={bild.name} alt={bild.alt} schwebt />;
 }
 
 export default function StartSeite() {
@@ -119,241 +126,283 @@ export default function StartSeite() {
   const gruender = abschnitte(inhalt("ueber.md").text).teile.find((t) => t.titel === "Wer dahinter steht" && t.text.trim().length > 0);
   const schluss = inhalt("start/schluss.md").kopf;
   const knopf = hero.kopf.knopf || `${ZAHLEN.probezeit_tage} Tage kostenlos testen`;
+  const unterschiedTeile = abschnitte(unterschiede.text).teile;
 
   return (
     <>
-      {/* 2. Hero */}
-      <section className="mx-auto w-full max-w-[1200px] px-5 pb-12 pt-14 sm:px-8 sm:pb-16 sm:pt-20">
-        <div className="grid gap-10 md:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] md:items-end md:gap-14">
-          <div>
-            {hero.kopf.kicker && (
-              <p className="mb-5 text-[13px] font-medium uppercase tracking-[0.08em] text-grau">{hero.kopf.kicker}</p>
-            )}
-            <h1 className="max-w-[16ch] text-[40px] font-extrabold leading-[1.0] tracking-[-0.03em] text-tinte sm:text-[56px] lg:text-[68px]">
-              {hero.kopf.titel}
-            </h1>
-            {hero.kopf.untertitel && (
-              <p className="mt-6 max-w-[42ch] text-[18px] leading-[1.45] text-grau sm:text-[20px]">{hero.kopf.untertitel}</p>
-            )}
-            <div className="mt-7">
-              <a
-                href={registrierenUrl()}
-                className="inline-block rounded-full bg-akzent px-6 py-3.5 text-[16px] font-bold text-akzent-text hover:opacity-90"
-              >
-                {knopf}
-              </a>
-              {hero.kopf.hinweis && <p className="mt-3 text-[14px] text-grau">{hero.kopf.hinweis}</p>}
-            </div>
-          </div>
-          <Bild
-            name="dashboard-handy"
-            alt="Das Dashboard auf dem Handy: die Schlagzeile des Tages, die Bereitschaft von der Uhr und der Tag als Achse mit Nacht, Morgenlauf und belegten Stunden"
-            rahmen="handy"
-            sofort
-            className="hidden max-w-[340px] md:block md:justify-self-end"
-          />
-        </div>
-        {hero.text && (
-          <div className="mt-10">
-            <Markdown text={hero.text} />
-          </div>
-        )}
-      </section>
-
-      {/* 3. Vertrauensstreifen: Geraete mit Stand, drei Fakten */}
-      <section className="border-t border-linie">
-        <div className="mx-auto flex w-full max-w-[1200px] flex-wrap gap-x-10 gap-y-2 px-5 py-4 text-[14px] leading-[1.5] text-grau sm:px-8">
-          {geraete.im_einsatz && (
-            <p>
-              <span className="font-semibold text-tinte">Im Einsatz</span> {geraete.im_einsatz}
-            </p>
-          )}
-          {geraete.vorbereitet && (
-            <p>
-              <span className="font-semibold text-tinte">Vorbereitet</span> {geraete.vorbereitet}
-            </p>
-          )}
-        </div>
-      </section>
-      {fakten.teile.length > 0 && (
-        <section className="border-y border-linie">
-          <div className="mx-auto grid w-full max-w-[1200px] md:grid-cols-3">
-            {fakten.teile.map((f, i) => (
-              <div
-                key={f.titel}
-                className={["px-5 py-5 sm:px-8", i > 0 ? "border-t border-linie md:border-l md:border-t-0" : ""].join(" ")}
-              >
-                <p className="text-[15px] font-bold text-tinte">{f.titel}</p>
-                <p className="mt-0.5 text-[15px] leading-[1.5] text-grau">{f.text}</p>
+      {/* 2. Hero: das Foto traegt, der Text steht unten links, das Handy rechts. */}
+      <section className="relative overflow-hidden">
+        <Foto name="hero" hoch="hero-hoch" sofort schleier="stark" sizes="100vw" className="absolute inset-0" bildKlasse="parallax" />
+        <div className="nacht-text ueber-foto mx-auto flex min-h-[660px] w-full max-w-[1280px] flex-col justify-end px-5 pb-12 pt-32 sm:px-8 sm:pb-16 lg:min-h-[min(88svh,940px)]">
+          <div className="grid gap-10 md:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] md:items-end md:gap-14">
+            <div>
+              {/* Weiss statt Akzent: das helle Gruen steht hier ueber Nebel und Himmel, wo es nicht traegt. */}
+              {hero.kopf.kicker && <p className="auftritt mb-5 text-[13px] font-semibold uppercase tracking-[0.1em] text-tinte/85">{hero.kopf.kicker}</p>}
+              <h1 className="auftritt max-w-[13ch] text-[44px] font-extrabold leading-[0.95] tracking-[-0.035em] text-tinte sm:text-[64px] lg:text-[84px]" style={VERZUG(80)}>
+                {hero.kopf.titel}
+              </h1>
+              {hero.kopf.untertitel && (
+                <p className="auftritt mt-6 max-w-[40ch] text-[18px] leading-[1.45] text-tinte/85 sm:text-[21px]" style={VERZUG(160)}>
+                  {hero.kopf.untertitel}
+                </p>
+              )}
+              <div className="auftritt mt-8 flex flex-wrap items-center gap-x-5 gap-y-3" style={VERZUG(240)}>
+                <Knopf href={registrierenUrl()}>{knopf}</Knopf>
+                {hero.kopf.hinweis && <p className="text-[14px] text-grau">{hero.kopf.hinweis}</p>}
               </div>
-            ))}
+            </div>
+            <Bild
+              name="dashboard-handy"
+              alt="Das Dashboard auf dem Handy: die Schlagzeile des Tages, die Bereitschaft von der Uhr und der Tag als Achse mit Nacht, Morgenlauf und belegten Stunden"
+              rahmen="handy"
+              schwebt
+              sofort
+              className="auftritt hidden w-full max-w-[320px] md:block md:justify-self-end"
+            />
           </div>
-        </section>
-      )}
+        </div>
+      </section>
 
-      {/* 4. Das Problem — eine Woche als Fahrplan */}
-      <Abschnitt id="problem" kicker={problem.kopf.kicker} titel={problem.kopf.titel} ohneLinie>
-        <div className="grid gap-8 md:grid-cols-2 md:gap-14">
-          <Markdown text={problem.text} />
-          <Beispielwoche className="self-start" />
+      {/* 3. Drei Zahlen aus dem Code und die Geraete mit Stand. */}
+      <section className="border-b border-linie">
+        <div className="staffel mx-auto grid w-full max-w-[1280px] gap-10 px-5 py-12 sm:grid-cols-2 sm:px-8 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-8">
+          <Zahl wert={ZAHLEN.regeln} text="nummerierte Regeln, in Code gerechnet. Das Sprachmodell formuliert, es erfindet nicht." />
+          <Zahl wert={ZAHLEN.sportarten_anzahl} text="Sportarten mit echter Trainingslogik, einzeln oder kombiniert." />
+          <Zahl wert={ZAHLEN.probezeit_tage} einheit="Tage" text="Probezeit ohne Karte. Sie beginnt, wenn die Einrichtung fertig ist." />
+          <div className="hebe self-end space-y-2 text-[14px] leading-[1.55] text-grau lg:border-l lg:border-linie lg:pl-8">
+            {geraete.im_einsatz && (
+              <p>
+                <span className="font-semibold text-tinte">Im Einsatz</span> {geraete.im_einsatz}
+              </p>
+            )}
+            {geraete.vorbereitet && (
+              <p>
+                <span className="font-semibold text-tinte">Vorbereitet</span> {geraete.vorbereitet}
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Das Problem — Text und Foto links, die Woche als Fahrplan rechts */}
+      <Abschnitt id="problem" titel={problem.kopf.titel} ohneLinie>
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-16">
+          <div className="space-y-8">
+            <div className="hebe">
+              <Markdown text={problem.text} />
+            </div>
+            <Foto name="problem" sizes="(min-width: 1024px) 42vw, 100vw" className="hebe aspect-[3/2] rounded-[12px]" />
+          </div>
+          <Beispielwoche className="self-start lg:pt-1" />
         </div>
       </Abschnitt>
 
-      {/* 5. Vier Schritte — eine echte Reihenfolge, deshalb nummeriert */}
-      <Abschnitt id="so-funktioniert-es" kicker={schritte.kopf.kicker} titel={schritte.kopf.titel}>
-        {/* Zwei Spalten, auch breit: in vier Spalten waeren die Bilder zu klein zum Lesen. */}
-        <ol className="grid gap-10 sm:grid-cols-2 md:gap-x-14">
+      {/* 5. Vier Schritte — eine echte Reihenfolge, deshalb nummeriert; zwei Spalten, damit die Bilder lesbar bleiben */}
+      <Abschnitt id="so-funktioniert-es" titel={schritte.kopf.titel}>
+        <ol className="staffel grid gap-x-10 gap-y-16 sm:grid-cols-2 lg:gap-x-16">
           {abschnitte(schritte.text).teile.map((s, i) => (
-            <li key={s.titel} className="border-t border-tinte pt-4">
-              <p className="ziffern text-[13px] font-medium text-grau">{i + 1}</p>
-              <h3 className="mt-2 text-[20px] font-bold leading-snug tracking-[-0.01em] text-tinte">{s.titel}</h3>
-              <div className="mt-3 [&_p]:text-[16px]">
-                <Markdown text={s.text} />
+            <li key={s.titel} className="hebe grid grid-rows-[auto_1fr] gap-7">
+              <div className="border-t border-tinte pt-5">
+                <p className="ziffern text-[13px] font-semibold text-akzent">0{i + 1}</p>
+                <h3 className="mt-3 text-[24px] font-extrabold leading-[1.1] tracking-[-0.02em] text-tinte sm:text-[28px]">{s.titel}</h3>
+                <div className="mt-3 max-w-[46ch] [&_p]:text-[16px]">
+                  <Markdown text={s.text} />
+                </div>
               </div>
-              {SCHRITT_BILDER[i] ? (
-                <Bild name={SCHRITT_BILDER[i].name} alt={SCHRITT_BILDER[i].alt} className="mt-5" />
-              ) : (
-                <Telegram nachrichten={MORGEN} hinweis="Die Morgennachricht des Demo-Kontos, wie sie ankommt." className="mt-5" />
-              )}
+              <div className="hebt-sich self-end">
+                {SCHRITT_BILDER[i] ? (
+                  <Bild name={SCHRITT_BILDER[i].name} alt={SCHRITT_BILDER[i].alt} schwebt />
+                ) : (
+                  <Telegram nachrichten={MORGEN} hinweis="Die Morgennachricht des Demo-Kontos, wie sie ankommt." />
+                )}
+              </div>
             </li>
           ))}
         </ol>
       </Abschnitt>
 
-      {/* 6. Was anders ist — drei Absaetze, Text und Bild wechseln die Seite */}
-      <Abschnitt id="was-anders-ist" kicker={unterschiede.kopf.kicker} titel={unterschiede.kopf.titel}>
-        <div>
-          {abschnitte(unterschiede.text).teile.map((u, i) => (
-            <div key={u.titel} className="grid gap-6 border-t border-linie py-10 first:border-t-0 first:pt-0 md:grid-cols-2 md:gap-14">
-              <div className={i % 2 === 1 ? "md:order-2" : ""}>
-                <h3 className="max-w-[28ch] text-[24px] font-extrabold leading-[1.1] tracking-[-0.02em] text-tinte sm:text-[28px]">{u.titel}</h3>
-                <div className="mt-4">
-                  <Markdown text={u.text} />
+      {/* 6. Die Nacht: was anders ist — drei Fakten, drei Beweise. Nicht als Zickzack: Text/Grafik, breit, Grafik/Text. */}
+      <Abschnitt id="was-anders-ist" titel={unterschiede.kopf.titel} nacht>
+        {fakten.teile.length > 0 && (
+          <div className="staffel mb-20 grid gap-8 border-y border-linie py-8 sm:grid-cols-3 sm:gap-10">
+            {fakten.teile.map((f) => (
+              <div key={f.titel} className="hebe">
+                <p className="text-[16px] font-bold text-tinte">{f.titel}</p>
+                <p className="mt-1.5 text-[15px] leading-[1.5] text-grau">{f.text}</p>
+              </div>
+            ))}
+          </div>
+        )}
+        <div className="space-y-24">
+          {unterschiedTeile[0] && (
+            <div className="grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-16">
+              <div className="hebe">
+                <h3 className="max-w-[22ch] text-[28px] font-extrabold leading-[1.05] tracking-[-0.025em] text-tinte sm:text-[36px]">{unterschiedTeile[0].titel}</h3>
+                <div className="mt-5">
+                  <Markdown text={unterschiedTeile[0].text} />
                 </div>
               </div>
-              {i === 0 ? (
-                <Regelkette className="self-start" />
-              ) : i === 1 ? (
-                <DieselbeZahl className="self-start" />
-              ) : (
-                <Bild
-                  name="chat-planaenderung"
-                  alt="Ein Chat-Ausschnitt: das Turnier am Samstag ist dazugekommen, der Coach trägt es ein, legt die Radtour auf Freitag und kürzt den Longrun am Sonntag"
-                  className="self-start"
-                />
-              )}
+              <Regelkette className="self-start" />
             </div>
-          ))}
-        </div>
-      </Abschnitt>
-
-      {/* 7. Funktionen — ein Tag als Fahrplan: Uhrzeit, Funktion, Bild; jede Zeile verlinkt auf ihren Abschnitt.
-          Das Bild steht bis lg unter dem Text: mit drei Spalten blieben dem Text bei 768 px keine 170 px, und "Morgennachricht" lief ins Bild. */}
-      <Abschnitt id="funktionen" kicker={funktionen.kopf.kicker} titel={funktionen.kopf.titel} einleitung={funktionen.kopf.untertitel}>
-        <ol className="border-y border-tinte">
-          {abschnitte(funktionen.text)
-            .teile.map((k) => ({ k, f: fahrplanZeile(k.titel) }))
-            .sort((a, b) => a.f.reihe - b.f.reihe)
-            .map(({ k, f }, i) => (
-              <li
-                key={k.titel}
-                className={[
-                  "grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-4 gap-y-5 py-8 md:grid-cols-[6.5rem_minmax(0,1fr)] md:gap-x-10 md:py-10 lg:grid-cols-[6.5rem_minmax(0,1fr)_minmax(0,22rem)] xl:grid-cols-[7rem_minmax(0,1fr)_minmax(0,26rem)] xl:gap-x-14",
-                  i > 0 ? "border-t border-linie" : "",
-                ].join(" ")}
-              >
-                <p className="ziffern pt-1 text-[15px] font-medium text-grau md:pt-1.5 md:text-[17px]">
-                  <span className="sr-only">Wann: </span>
-                  {f.zeit}
-                </p>
-                <div>
-                  <h3 className="text-[24px] font-extrabold leading-[1.1] tracking-[-0.02em] text-tinte sm:text-[28px]">{k.titel}</h3>
-                  <div className="mt-3 max-w-[52ch] [&_p]:text-[16px]">
-                    <Markdown text={k.text} />
-                  </div>
-                  <Link href={`/funktionen#${slug(k.titel)}`} className="mt-4 inline-block text-[15px] font-bold text-tinte underline decoration-linie underline-offset-[4px] hover:decoration-current">
-                    {f.link}
-                  </Link>
+          )}
+          {unterschiedTeile[1] && (
+            <div>
+              <div className="hebe max-w-[62ch]">
+                <h3 className="max-w-[22ch] text-[28px] font-extrabold leading-[1.05] tracking-[-0.025em] text-tinte sm:text-[36px]">{unterschiedTeile[1].titel}</h3>
+                <div className="mt-5">
+                  <Markdown text={unterschiedTeile[1].text} />
                 </div>
-                <div className="col-span-2 md:col-span-1 md:col-start-2 lg:col-start-auto lg:justify-self-end">{fahrplanBild(f.bild)}</div>
-              </li>
-            ))}
-        </ol>
-      </Abschnitt>
-
-      {/* 8. Fuer wen */}
-      <Abschnitt id="fuer-wen" kicker={sportarten.kopf.kicker} titel={sportarten.kopf.titel}>
-        <div className="grid gap-8 md:grid-cols-2 md:gap-14">
-          <Markdown text={sportarten.text} />
-          <Sportarten className="self-start" />
+              </div>
+              <DieselbeZahl className="mt-10" thema="dunkel" nebeneinander />
+            </div>
+          )}
+          {unterschiedTeile[2] && (
+            <div className="grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-center lg:gap-16">
+              <Bild
+                name="chat-planaenderung"
+                thema="dunkel"
+                schwebt
+                alt="Ein Chat-Ausschnitt: das Turnier am Samstag ist dazugekommen, der Coach trägt es ein, legt die Radtour auf Freitag und kürzt den Longrun am Sonntag"
+                className="hebe"
+              />
+              <div className="hebe lg:order-first lg:order-none">
+                <h3 className="max-w-[22ch] text-[28px] font-extrabold leading-[1.05] tracking-[-0.025em] text-tinte sm:text-[36px]">{unterschiedTeile[2].titel}</h3>
+                <div className="mt-5">
+                  <Markdown text={unterschiedTeile[2].text} />
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       </Abschnitt>
 
-      {/* 9. Die Wissenschaft dahinter — der Datenfluss braucht die volle Breite, fuenf Kaesten passen in keine halbe Spalte */}
-      <Abschnitt id="wissenschaft" kicker={wissenschaft.kopf.kicker} titel={wissenschaft.kopf.titel}>
-        <div className="space-y-10">
-          <div className="max-w-[62ch] space-y-6">
+      {/* 7. Funktionen — ein Tag als Fahrplan an einer Linie, die sich beim Scrollen zieht. Jede Zeile verlinkt auf ihren Abschnitt. */}
+      <Abschnitt id="funktionen" kicker={funktionen.kopf.kicker} titel={funktionen.kopf.titel} einleitung={funktionen.kopf.untertitel}>
+        <div className="relative">
+          <div aria-hidden="true" className="absolute bottom-0 left-0 top-0 hidden w-px bg-linie md:block" />
+          <div aria-hidden="true" className="zieh-linie absolute bottom-0 left-0 top-0 hidden w-[2px] bg-akzent md:block" />
+          <ol className="border-t border-linie">
+            {abschnitte(funktionen.text)
+              .teile.map((k) => ({ k, f: fahrplanZeile(k.titel) }))
+              .sort((a, b) => a.f.reihe - b.f.reihe)
+              .map(({ k, f }) => (
+                <li
+                  key={k.titel}
+                  className="hebe grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-4 gap-y-6 border-b border-linie py-10 md:grid-cols-[6rem_minmax(0,1fr)] md:gap-x-8 md:pl-10 md:py-12 lg:grid-cols-[6rem_minmax(0,1fr)_minmax(0,24rem)] xl:grid-cols-[7rem_minmax(0,1fr)_minmax(0,28rem)] xl:gap-x-14"
+                >
+                  <p className="ziffern pt-1 text-[15px] font-semibold text-akzent md:pt-1.5 md:text-[17px]">
+                    <span className="sr-only">Wann: </span>
+                    {f.zeit}
+                  </p>
+                  <div>
+                    <h3 className="text-[26px] font-extrabold leading-[1.05] tracking-[-0.025em] text-tinte sm:text-[32px]">{k.titel}</h3>
+                    <div className="mt-3 max-w-[52ch] [&_p]:text-[16px]">
+                      <Markdown text={k.text} />
+                    </div>
+                    <Link href={`/funktionen#${slug(k.titel)}`} className="link mt-4 inline-block text-[15px] font-bold text-tinte">
+                      {f.link}
+                    </Link>
+                  </div>
+                  <div className="hebt-sich col-span-2 md:col-span-1 md:col-start-2 lg:col-start-auto lg:justify-self-end">{fahrplanBild(f.bild)}</div>
+                </li>
+              ))}
+          </ol>
+        </div>
+      </Abschnitt>
+
+      {/* 8. Fuer wen — der Text bleibt stehen, die Fotowand rollt vorbei */}
+      <Abschnitt id="fuer-wen" titel={sportarten.kopf.titel}>
+        <div className="grid gap-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
+          <div className="hebe lg:sticky lg:top-28 lg:self-start">
+            <Markdown text={sportarten.text} />
+          </div>
+          <Sportarten />
+        </div>
+      </Abschnitt>
+
+      {/* 9. Die Wissenschaft dahinter — der Datenfluss braucht die volle Breite */}
+      <Abschnitt id="wissenschaft" titel={wissenschaft.kopf.titel}>
+        <div className="space-y-12">
+          <div className="hebe max-w-[62ch] space-y-7">
             <Markdown text={wissenschaft.text} />
-            <Link href="/wissenschaft" className={WEITER}>
+            <Knopf href="/wissenschaft" art="leise">
               {wissenschaft.kopf.link || "Mehr zur Wissenschaft"}
-            </Link>
+            </Knopf>
           </div>
           <Datenfluss />
         </div>
       </Abschnitt>
 
-      {/* 10. Deine Daten */}
-      <Abschnitt id="daten" kicker={daten.kopf.kicker} titel={daten.kopf.titel}>
-        <div className="space-y-6">
-          <Markdown text={daten.text} />
-          <Link href="/datenschutz" className={WEITER}>
-            {daten.kopf.link || "Zur Datenschutzerklärung"}
-          </Link>
+      {/* 10. Deine Daten — mit dem Ort, an dem sie liegen */}
+      <Abschnitt id="daten" titel={daten.kopf.titel}>
+        <div className="grid gap-10 lg:grid-cols-2 lg:items-center lg:gap-16">
+          <div className="hebe space-y-7">
+            <Markdown text={daten.text} />
+            <Knopf href="/datenschutz" art="leise">
+              {daten.kopf.link || "Zur Datenschutzerklärung"}
+            </Knopf>
+          </div>
+          <figure className="hebe">
+            <Foto name="zuerich" sizes="(min-width: 1024px) 50vw, 100vw" className="aspect-[3/2] rounded-[12px]" />
+            <figcaption className="mt-3 text-[13px] text-grau">Bürkliplatz, Zürich. Die Datenbank steht in der Region Zürich.</figcaption>
+          </figure>
         </div>
       </Abschnitt>
 
       {/* 11. Preise — die Zahlen kommen aus dem Code */}
       <Abschnitt id="preise" kicker={preise.kopf.kicker} titel={preise.kopf.titel} einleitung={preise.kopf.untertitel}>
-        <div className="space-y-6">
+        <div className="space-y-8">
           <Preise />
-          <Link href="/preise" className={WEITER}>
-            {preise.kopf.link || "Alles zu Preisen und Abo"}
-          </Link>
+          <div className="hebe">
+            <Link href="/preise" className="link text-[16px] font-bold text-tinte">
+              {preise.kopf.link || "Alles zu Preisen und Abo"}
+            </Link>
+          </div>
         </div>
       </Abschnitt>
 
       {/* 12. FAQ, die acht haeufigsten */}
-      <Abschnitt id="fragen" kicker="Fragen" titel="Was vorher gefragt wird.">
-        <div className="space-y-6">
-          <Faq fragen={fragen} />
-          <Link href="/faq" className={WEITER}>
-            Alle Fragen und Antworten
-          </Link>
+      <Abschnitt id="fragen" titel="Was vorher gefragt wird.">
+        <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:gap-16">
+          <div className="hebe lg:sticky lg:top-28 lg:self-start">
+            <p className="max-w-[34ch] text-[17px] leading-[1.55] text-grau">Die acht häufigsten. Alle weiteren, nach Gruppen geordnet, auf einer eigenen Seite.</p>
+            <div className="mt-6">
+              <Knopf href="/faq" art="leise">
+                Alle Fragen und Antworten
+              </Knopf>
+            </div>
+          </div>
+          <div className="hebe">
+            <Faq fragen={fragen} />
+          </div>
         </div>
       </Abschnitt>
 
       {/* 13. Wer dahinter steht — erst, wenn der Text da ist (M9) */}
       {gruender && (
-        <Abschnitt id="wer-dahinter-steht" kicker="Wer dahinter steht" titel={gruender.titel}>
-          <div className="space-y-6">
+        <Abschnitt id="wer-dahinter-steht" titel={gruender.titel}>
+          <div className="hebe max-w-[62ch] space-y-7">
             <Markdown text={gruender.text} />
-            <Link href="/ueber" className={WEITER}>
+            <Knopf href="/ueber" art="leise">
               Mehr über Sniixx
-            </Link>
+            </Knopf>
           </div>
         </Abschnitt>
       )}
 
-      {/* 14. Schluss */}
-      <section className="border-t border-linie bg-toenung">
-        <div className="mx-auto w-full max-w-[1200px] px-5 py-16 sm:px-8 sm:py-24">
-          <h2 className="max-w-[20ch] text-[32px] font-extrabold leading-[1.02] tracking-[-0.03em] text-tinte sm:text-[48px]">{schluss.titel}</h2>
-          {schluss.untertitel && <p className="mt-5 max-w-[48ch] text-[18px] leading-[1.5] text-grau sm:text-[20px]">{schluss.untertitel}</p>}
-          <div className="mt-8">
-            <a href={registrierenUrl()} className="inline-block rounded-full bg-akzent px-6 py-3.5 text-[16px] font-bold text-akzent-text hover:opacity-90">
-              {schluss.knopf || knopf}
-            </a>
-            {schluss.hinweis && <p className="mt-3 text-[14px] text-grau">{schluss.hinweis}</p>}
+      {/* 14. Schluss: noch einmal ein Foto, noch einmal der eine Knopf */}
+      <section className="relative overflow-hidden">
+        <Foto name="schluss" schleier="stark" sizes="100vw" className="absolute inset-0" bildKlasse="parallax" />
+        <div className="nacht-text ueber-foto mx-auto flex min-h-[560px] w-full max-w-[1280px] flex-col justify-end px-5 pb-16 pt-36 sm:min-h-[660px] sm:px-8 sm:pb-24">
+          <h2 className="hebe max-w-[18ch] text-[40px] font-extrabold leading-[0.98] tracking-[-0.035em] text-tinte sm:text-[64px]">{schluss.titel}</h2>
+          {schluss.untertitel && (
+            <p className="hebe mt-5 max-w-[46ch] text-[18px] leading-[1.45] text-tinte/85 sm:text-[21px]" style={VERZUG(80)}>
+              {schluss.untertitel}
+            </p>
+          )}
+          <div className="hebe mt-8 flex flex-wrap items-center gap-x-5 gap-y-3" style={VERZUG(160)}>
+            <Knopf href={registrierenUrl()}>{schluss.knopf || knopf}</Knopf>
+            {schluss.hinweis && <p className="text-[14px] text-grau">{schluss.hinweis}</p>}
           </div>
         </div>
       </section>

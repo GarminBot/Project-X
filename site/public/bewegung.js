@@ -1,0 +1,83 @@
+/*
+  Das eine Skript der Website. Handgeschrieben, ohne Framework, unter 6 KB
+  (tests/design.test.mjs misst das). Es tut drei Dinge und sonst nichts:
+
+  1. Meldet, dass es laeuft (html.bewegt) - erst dann versteckt globals.css
+     die .hebe-Elemente bis zu ihrem Auftritt. Faellt das Skript aus, ist
+     alles von Anfang an sichtbar.
+  2. Zeigt .hebe-Elemente, sobald sie ins Bild kommen (IntersectionObserver,
+     einmalig; kein Scroll-Ereignis, kein Zustand). Was beim Start schon im
+     Bild steht, wird SOFORT gezeigt, einmal gemessen, bevor html.bewegt
+     gesetzt wird - so haengt der sichtbare Teil der Seite nie daran, wann
+     der Browser die erste Beobachtung liefert (nach einem Seitenwechsel mit
+     View Transition kann das ein paar Bilder dauern).
+  3. Zaehlt Zahlen mit data-zaehler hoch, wenn sie ins Bild kommen. Die Zahl
+     steht vorher schon fertig im HTML - fuer Vorleser, Suchmaschinen und
+     Browser ohne Skript; gezaehlt wird nur die Anzeige.
+
+  Bei prefers-reduced-motion bleibt das Einblenden (globals.css macht daraus
+  ein blosses Ueberblenden), das Zaehlen entfaellt.
+*/
+(function () {
+  var d = document;
+  if (!("IntersectionObserver" in window)) return;
+  var ruhig = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var hoehe = window.innerHeight || d.documentElement.clientHeight;
+
+  // Einmalige Messung beim Start, nicht beim Scrollen: was jetzt im Bild
+  // steht, bekommt sein .da, bevor irgendetwas versteckt wird.
+  var alle = d.querySelectorAll(".hebe");
+  var offen = [];
+  for (var i = 0; i < alle.length; i++) {
+    var r = alle[i].getBoundingClientRect();
+    if (r.top < hoehe * 0.92 && r.bottom > 0) alle[i].classList.add("da");
+    else offen.push(alle[i]);
+  }
+  d.documentElement.classList.add("bewegt");
+
+  var heben = new IntersectionObserver(
+    function (eintraege) {
+      eintraege.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        e.target.classList.add("da");
+        heben.unobserve(e.target);
+      });
+    },
+    { rootMargin: "0px 0px -8% 0px", threshold: 0.06 },
+  );
+  offen.forEach(function (el) {
+    heben.observe(el);
+  });
+
+  function zaehle(el) {
+    var roh = el.getAttribute("data-zaehler");
+    var ziel = parseFloat(roh);
+    if (isNaN(ziel) || ruhig) return;
+    var dezimalen = (roh.split(".")[1] || "").length;
+    var dauer = 1100;
+    var start = null;
+    function schritt(t) {
+      if (start === null) start = t;
+      var p = Math.min(1, (t - start) / dauer);
+      var e = 1 - Math.pow(1 - p, 3);
+      el.textContent = (ziel * e).toFixed(dezimalen);
+      if (p < 1) requestAnimationFrame(schritt);
+      else el.textContent = roh;
+    }
+    el.textContent = (0).toFixed(dezimalen);
+    requestAnimationFrame(schritt);
+  }
+  var zaehlen = new IntersectionObserver(
+    function (eintraege) {
+      eintraege.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        zaehle(e.target);
+        zaehlen.unobserve(e.target);
+      });
+    },
+    { threshold: 0.5 },
+  );
+  d.querySelectorAll("[data-zaehler]").forEach(function (el) {
+    zaehlen.observe(el);
+  });
+})();

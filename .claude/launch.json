@@ -4,9 +4,21 @@
     {
       "name": "ai-coach-web",
       "runtimeExecutable": "C:\\Program Files\\nodejs\\npm.cmd",
-      "runtimeArgs": ["run", "dev"],
+      "runtimeArgs": [
+        "run",
+        "dev"
+      ],
       "cwd": "web",
       "port": 3000
+    },
+    {
+      "name": "sniixx-export",
+      "runtimeExecutable": "C:\\Program Files\\nodejs\\node.exe",
+      "runtimeArgs": [
+        "werkzeug/bilder/statik.mjs"
+      ],
+      "cwd": "site",
+      "port": 3079
     }
   ]
 }

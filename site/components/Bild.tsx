@@ -7,41 +7,61 @@ import { BILDER, type BildName } from "@/lib/bilder";
  * stehen in lib/bilder.ts (erzeugt aus den Dateien), damit die Seite beim
  * Laden nicht springt und ein fehlendes Bild schon beim Typecheck auffaellt.
  *
- * Kein next/image: die Seite ist ein statischer Export ohne Bildoptimierung,
- * und <picture> ist der einzige Weg, dem Betriebssystem-Thema zu folgen —
- * ein Screenshot der hellen App auf dunklem Papier waere ein Leuchtkasten.
+ * `thema` erzwingt eine Fassung: in einem .nacht-Abschnitt gehoert der
+ * dunkle Screenshot hin, egal was das System sagt — ein heller Screenshot
+ * auf Tannengruen waere ein Leuchtkasten.
  *
- * Drei Rahmen: die Haarlinie fuer Ausschnitte, die Handy-Rundung fuer das
- * Dashboard im Hero, keiner fuer Bilder, die schon einen Rand mitbringen.
+ * Drei Rahmen: die Haarlinie fuer Ausschnitte, das Geraet (doppelter Rand,
+ * konzentrische Rundung, Schatten) fuer das Handy, keiner fuer Bilder, die
+ * schon einen Rand mitbringen. `schwebt` legt den einen Schatten der Seite
+ * unter einen Ausschnitt, der aus der Flaeche heraustreten soll.
  */
 export default function Bild({
   name,
   alt,
   rahmen = "haarlinie",
+  thema,
+  schwebt = false,
   sofort = false,
   className = "",
 }: {
   name: BildName;
   alt: string;
   rahmen?: "haarlinie" | "handy" | "keiner";
+  thema?: "hell" | "dunkel";
+  schwebt?: boolean;
   sofort?: boolean;
   className?: string;
 }) {
   const m = BILDER[name];
-  const rand = rahmen === "handy" ? "rounded-[28px] border border-linie" : rahmen === "haarlinie" ? "rounded-[6px] border border-linie" : "";
-  return (
-    <picture className={`block w-full ${className}`}>
-      <source srcSet={`/bilder/${name}-dunkel.webp`} media="(prefers-color-scheme: dark)" type="image/webp" />
-      <img
-        src={`/bilder/${name}-hell.webp`}
-        alt={alt}
-        width={m.breite}
-        height={m.hoehe}
-        loading={sofort ? "eager" : "lazy"}
-        fetchPriority={sofort ? "high" : undefined}
-        decoding="async"
-        className={`block h-auto w-full ${rand}`}
-      />
+  const hell = `/bilder/${name}-hell.webp`;
+  const dunkel = `/bilder/${name}-dunkel.webp`;
+  const img = (
+    <img
+      src={thema === "dunkel" ? dunkel : hell}
+      alt={alt}
+      width={m.breite}
+      height={m.hoehe}
+      loading={sofort ? "eager" : "lazy"}
+      fetchPriority={sofort ? "high" : undefined}
+      decoding="async"
+      className={["block h-auto w-full", rahmen === "haarlinie" ? "rounded-[8px] border border-linie" : ""].join(" ")}
+    />
+  );
+  const bild = thema ? (
+    img
+  ) : (
+    <picture className="block w-full">
+      <source srcSet={dunkel} media="(prefers-color-scheme: dark)" type="image/webp" />
+      {img}
     </picture>
   );
+  if (rahmen === "handy") {
+    return (
+      <div className={`geraet ${schwebt ? "schwebt" : ""} ${className}`}>
+        <div>{bild}</div>
+      </div>
+    );
+  }
+  return <div className={`${schwebt ? "schwebt rounded-[8px]" : ""} ${className}`}>{bild}</div>;
 }

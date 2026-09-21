@@ -19,18 +19,18 @@ export default function WissenschaftSeite() {
   const { teile } = abschnitte(text);
   return (
     <>
-      <UnterseiteKopf kopf={kopf} />
-      <div className="mx-auto w-full max-w-[1200px] px-5 pb-8 sm:px-8">
+      <UnterseiteKopf kopf={kopf} foto="wissenschaft" />
+      <div className="mx-auto w-full max-w-[1280px] px-5 pb-8 pt-6 sm:px-8 sm:pt-10">
         {teile.map((t, i) => (
-          <section key={t.titel} id={slug(t.titel)} className="scroll-mt-6 border-t border-linie py-10">
-            <div className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
-              <h2 className="max-w-[20ch] text-[24px] font-extrabold leading-[1.1] tracking-[-0.02em] text-tinte sm:text-[30px]">{t.titel}</h2>
-              <div className="mt-4 md:mt-0">
+          <section key={t.titel} id={slug(t.titel)} className={["scroll-mt-24 py-12", i > 0 ? "border-t border-linie" : ""].join(" ")}>
+            <div className="hebe md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
+              <h2 className="max-w-[20ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">{t.titel}</h2>
+              <div className="mt-5 md:mt-0">
                 <Markdown text={t.text} />
               </div>
             </div>
             {/* Der Datenfluss unter dem ersten Abschnitt, in voller Breite — fuenf Kaesten nebeneinander */}
-            {i === 0 && <Datenfluss className="mt-10" />}
+            {i === 0 && <Datenfluss className="mt-12" />}
           </section>
         ))}
       </div>

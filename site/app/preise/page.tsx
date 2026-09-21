@@ -12,8 +12,9 @@ export function generateMetadata(): Metadata {
 }
 
 /**
- * Die zwei Karten (Zahlen aus dem Code), darunter die Antworten zu
+ * Die zwei Tafeln (Zahlen aus dem Code), darunter die Antworten zu
  * Probezeit, Zahlung, Kuendigung und Einladungen aus content/preise.md.
+ * Kein Foto: ein Preis braucht keines, und eines ohne Aussage waere Fuellung.
  */
 export default function PreiseSeite() {
   const { kopf, text } = inhalt("preise.md");
@@ -21,17 +22,21 @@ export default function PreiseSeite() {
   return (
     <>
       <UnterseiteKopf kopf={kopf} />
-      <section className="mx-auto w-full max-w-[1200px] px-5 pb-6 sm:px-8">
+      <section className="mx-auto w-full max-w-[1280px] px-5 pb-8 sm:px-8">
         <Preise />
-        <p className="mt-4 text-[14px] text-grau">
-          Die Einzelheiten stehen in den <Link href="/agb" className="text-tinte underline decoration-linie underline-offset-[3px] hover:decoration-current">AGB</Link>.
+        <p className="hebe mt-5 text-[14px] text-grau">
+          Die Einzelheiten stehen in den{" "}
+          <Link href="/agb" className="link text-tinte">
+            AGB
+          </Link>
+          .
         </p>
       </section>
-      <div className="mx-auto w-full max-w-[1200px] px-5 pb-8 sm:px-8">
+      <div className="mx-auto w-full max-w-[1280px] px-5 pb-8 pt-8 sm:px-8">
         {teile.map((t) => (
-          <section key={t.titel} id={slug(t.titel)} className="scroll-mt-6 border-t border-linie py-10 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
-            <h2 className="max-w-[20ch] text-[24px] font-extrabold leading-[1.1] tracking-[-0.02em] text-tinte sm:text-[30px]">{t.titel}</h2>
-            <div className="mt-4 md:mt-0">
+          <section key={t.titel} id={slug(t.titel)} className="hebe scroll-mt-24 border-t border-linie py-12 md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
+            <h2 className="max-w-[20ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">{t.titel}</h2>
+            <div className="mt-5 md:mt-0">
               <Markdown text={t.text} />
             </div>
           </section>

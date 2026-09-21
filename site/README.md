@@ -8,7 +8,7 @@ Die Marketing-Website vor der App. Ein eigenes, **statisch exportiertes** Next.j
 cd site
 npm install
 npm run dev        # http://localhost:3078
-npm test           # Wächter: Zusagen, Zahlen aus dem Code, Design-Regeln, Links
+npm test           # Wächter: Zusagen, Zahlen aus dem Code, Design-Regeln, Fotos, Bewegung, Links, Export
 npm run typecheck
 npm run build      # schreibt out/
 ```
@@ -18,6 +18,10 @@ Die Texte liegen als Markdown unter `content/` (ein Abschnitt je Datei, editierb
 **Zahlen werden nicht getippt.** Preise, Probezeit, Bonus-Tage, die Anzahl Regeln und die Sportarten stehen in den Texten als Platzhalter (`{{preis_monat}}`, `{{probezeit_tage}}`, `{{regeln}}`, `{{sportarten}}` …) und kommen beim Bauen aus dem Code der App (`lib/zahlen.ts` liest `../web/lib/abo.ts`, `probezeit.ts`, `empfehlungen.ts`, `framework.ts` und die Referenzdokumente). Ein unbekannter Platzhalter bricht den Build, ein getippter Preis lässt `npm test` fallen. Die Liste der Platzhalter steht in `lib/zahlen.ts` (`PLATZHALTER`); dazu `{{app_url}}` für Links in die App.
 
 **Bilder kommen aus dem Demo-Konto.** Jeder Screenshot unter `public/bilder/` liegt hell und dunkel vor (`<name>-hell.webp`, `<name>-dunkel.webp`); `lib/bilder.ts` ist das erzeugte Manifest mit den Massen, `components/Bild.tsx` wählt per `<picture>` die Quelle zum Systemthema. Grafiken sind HTML (`components/grafik/`), die Morgennachricht eine nachgestellte Messenger-Ansicht (`components/Telegram.tsx`, Texte in `lib/nachrichten.ts`). Neu schiessen: `werkzeug/bilder/README.md`. `npm test` hält Manifest und Dateien zusammen, prüft das Budget (alle hellen Bilder unter 1.5 MB) und dass keine Datei ungenutzt liegt.
+
+**Fotos kommen von Unsplash** (seit dem 21.09.2026, Abschnitt 9 des Auftragsdokuments). Jedes Foto unter `public/fotos/` liegt in zwei bis drei Breiten als AVIF und WebP vor; `lib/fotos.ts` ist das erzeugte Manifest (Masse, Bildfokus, Bildtext, Fotograf), `components/Foto.tsx` setzt es als `<picture>`. Die Liste der Motive steht in `werkzeug/fotos/fotos.json`, das Werkzeug `werkzeug/fotos/verarbeite.cjs` laedt, schneidet und erzeugt Manifest und `public/fotos/QUELLEN.md`. **Ein eigenes Foto ersetzt ein Stockfoto unter demselben Namen** — Original in den Roh-Ordner, Eintrag anpassen, Werkzeug laufen lassen; die Seiten kennen nur den Namen. `npm test` hält Manifest und Dateien zusammen, prüft das Budget (grösste AVIF-Fassungen der Startseite zusammen unter 1.4 MB, Hero unter 300 KB) und dass jeder Urheber genannt ist.
+
+**Bewegung kommt aus CSS und einem Skript.** `public/bewegung.js` (unter 6 KB, ohne Framework) blendet `.hebe`-Elemente beim Erreichen ein und zählt Zahlen hoch; ohne Skript ist alles von Anfang an sichtbar. Parallaxe, die gezogene Linie und der Seitenwechsel sind reines CSS (`app/globals.css`). `scripts/ohne-js.mjs` nimmt dem Export weiterhin die gesamte Hydrierung von Next und lässt genau dieses eine Skript stehen. Im Entwicklungsserver setzt Fast Refresh die vergebenen Klassen nach einer Änderung zurück — dann neu laden; im Export gibt es das nicht.
 
 Die FAQ liegt unter `content/faq/`, eine Datei je Gruppe, jede Frage als `## Frage`. Ein `[start]` am Ende der Frage nimmt sie auf die Startseite (acht insgesamt). Der Abschnitt „Wer dahinter steht“ erscheint, sobald `content/ueber.md` ihn enthält.
 
