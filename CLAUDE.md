@@ -158,7 +158,13 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - Sechs Gegenproben einzeln eingebaut; jede schlägt an, danach byte-gleich zurück.
   - tsc 0, Lint 0.
   - Volle Suite 4'468, 5 rot, keine durch diese Phase: der Strava-Fenster-Wächter wurde nachgeführt; `kontoExport` sieht die essplan-Tabelle in der gemeinsamen lokalen Datenbank; `stripeWebhook` hat einen Verbindungs-Timeout, der genauso in einem Worktree ohne diese Änderung auftritt.
-- **Nach dem Deploy nachsehen:** Die Strava-Einheiten der letzten 90 Tage müssen Höhenmeter tragen, und der Vermerk muss gesetzt sein. **Nicht verifizierbar:** ob Garmin `elevationLoss` liefert. Fehlt das Feld, bleibt der Abstieg leer.
+- **Nach dem Deploy nachgesehen (21:01, nur lesend):**
+  - Live-Stand f5809e4.
+  - 0106 in Produktion, Nachtrag 399 Garmin- und 15 Apple-Einheiten.
+  - Alle 7 Strava-Verbindungen mit Vermerk, 452 von 454 Strava-Einheiten der letzten 90 Tage mit Höhenmetern.
+  - Beim Trail-Athleten 53710169 zu Fuss Ø 639/827 Hm pro Woche (4/8 Wochen), grösste Einheit 2'180 Hm.
+
+  **Noch offen:** ob Garmin `elevationLoss` liefert. Seit dem Deploy lief kein Garmin-Detailabruf; fehlt das Feld, bleibt der Abstieg leer.
 ---
 
 ## Wohin neue Eintraege gehoeren

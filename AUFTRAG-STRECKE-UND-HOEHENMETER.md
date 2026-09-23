@@ -300,7 +300,12 @@ Diese Punkte sind nicht entschieden, ich würde sie so bauen:
 
 **Zur Migration:** Das `when` von 0106 liegt bewusst 60 s vor `0106_ernaehrungsplan` aus dem Worktree essplan. Die war am 23.09. lokal schon angewendet, aber weder auf main noch in Produktion. Wer essplan mergt, nummeriert auf 0107 um und lässt das `when`. Es ist grösser, also wendet der Migrator sie in Produktion danach noch an. Lokal wurde 0106 von Hand eingespielt, weil der Migrator dort wegen der jüngeren essplan-Migration übersprungen hätte.
 
-**Nach dem Deploy nachsehen:** Beim nächsten Strava-Sync (Cron alle 10 Minuten) müssen die Strava-Einheiten der letzten 90 Tage Höhenmeter tragen, bei 53710169 also die 28 Läufe und Wanderungen. Und `connections.meta.hoehenmeterNachtrag` muss gesetzt sein.
+**Nach dem Deploy nachgesehen (23.09.2026, 21:01), nur lesend:**
+- Migration 0106 in Produktion angewendet. Nachtrag aus dem Detail: 399 Garmin- und 15 Apple-Health-Einheiten, genau die, die einen Wert im Detail hatten.
+- Live-Stand f5809e4.
+- Alle 7 Strava-Verbindungen haben den Vermerk, die Syncs liefen ohne Fehler.
+- 452 von 454 Strava-Einheiten der letzten 90 Tage tragen Höhenmeter. Die zwei ohne liegen am Rand des Abruf-Fensters (25.06.).
+- Beim Athleten mit dem Trailrennen (53710169) jetzt 56 von 56 Einheiten mit Wert: zu Fuss Ø 639 Hm/Woche über 4 Wochen, Ø 827 über 8 Wochen, grösste Einheit 2'180 Hm (08.08., 31.6 km). Er trainiert also durchaus Höhe; bisher konnte der Coach das nicht wissen.
 
 **Nicht verifizierbar:** ob Garmins Übersicht `elevationLoss` wirklich liefert (kein echter Abruf aus dieser Umgebung). Fehlt das Feld, bleibt der Abstieg leer, ohne Schaden. Das zeigt der erste Garmin-Detailabruf nach dem Deploy.
 
