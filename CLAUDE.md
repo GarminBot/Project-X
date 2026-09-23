@@ -32,7 +32,7 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
 - **Und „deployt" heisst nachgesehen, nicht abgewartet.** Auf `/admin` steht unter den Hintergrund-Läufen der **Live-Stand**: der Commit, den die laufende Bereitstellung bedient (`system_pulse.version`, geschrieben bei jedem Cron-Lauf aus `VERCEL_GIT_COMMIT_SHA`). Vor einem Drop muss dort der Commit stehen, der die Spalte nicht mehr kennt. Am 26.08.2026 wurde nach 15 Minuten Wartezeit gedroppt, ohne das prüfen zu können — fünf Minuten später scheiterte der plan-review-Lauf für alle vier Athleten, und der Drop musste zurückgerollt werden.
 - **Ein von Hand zurückgerollter Drop lässt die Migration als AUSSTEHEND zurück — und sie feuert dann irgendwann von selbst.** Beim Rollback am 26.08.2026 wurden die Spalten per `ADD COLUMN IF NOT EXISTS` neu angelegt, die Daten zurückgespielt und die Journal-Zeile in `drizzle.__drizzle_migrations` gelöscht. Sichtbar blieb das an genau einer Stelle: 74 Zeilen, höchste id 74, aber die **Sequenz stand auf 75** — eine Zeile war eingefügt und wieder entfernt worden. Damit galt `0074` erneut als ausstehend, und der nächste beliebige `db:migrate` hätte die Spalten unbeaufsichtigt ein zweites Mal gedroppt: als Nebenwirkung einer ganz anderen Migration, im selben Transaktionsblock, zu einem Zeitpunkt, den niemand geplant hat. Das Repo sagte „gedroppt", die Datenbank sagte „nie angewendet" — der einzige Zustand, der garantiert wieder überrascht. Wer so zurückrollt, hat danach zwei saubere Möglichkeiten: die Migration im Repo streichen, oder den Drop bewusst wiederholen und die Journal-Zeile stehen lassen. Am 26.08. wurde das Zweite gewählt (22:43 Uhr, nach bewiesenem Deploy; 75/75 angewendet, Sequenz wieder stimmig, erster Lauf danach `angesehen=4 fehler=0`).
 - **Beim Nachmessen, WER eine Spalte noch abfragt, zählt `query ilike '%spalte%'` die eigenen Diagnose-Abfragen mit.** `pg_stat_statements` ist der richtige Weg, um zu prüfen, ob der laufende Code eine Spalte noch selektiert — aber der Filter gehört auf die von Drizzle erzeugte Form eingegrenzt (`select "user_id", "goal", … from "athlete_profiles"`). Sonst zählt jede eigene `count(spalte)`-Kontrolle mit, und ein längst sauberer Zustand sieht aus wie ein blockierender. Genau das hat am 26.08. einen bereits erfüllten Deploy-Nachweis fälschlich als „alter Code läuft noch" gemeldet. Dieselbe Familie wie die zwei Regeln oben: nicht „es gibt keine Diagnose", sondern **die Diagnose misst das Falsche**.
-- **Parallele Worktrees: das `when` im Journal entscheidet, nicht die Nummer.** Der Migrator wendet nur an, was JÜNGER ist als die zuletzt angewendete Migration — eine wartende fremde Migration mit kleinerem `when` wird nach der eigenen lautlos übersprungen, und ihr Code läuft dann auf fehlende Spalten. Vor dem Anwenden gegen Produktion alle Worktrees durchsuchen (unter `~/dev/aicoach`: `grep -H '"when": 1790' */web/db/migrations/meta/_journal.json`) und das eigene `when` VOR die fremden wartenden legen; die Dateinummer ist nur ein Name. Am 23./24.09.2026 so gelöst: `0106` Höhenmeter (…790793), `0108` Ernährungsplan (…800793), `0107` Wettkampf-Eckdaten wartet im Worktree hoehenmeter (…820793).
+- **Parallele Worktrees: das `when` im Journal entscheidet, nicht die Nummer.** Der Migrator wendet nur an, was JÜNGER ist als die zuletzt angewendete Migration — eine wartende fremde Migration mit kleinerem `when` wird nach der eigenen lautlos übersprungen, und ihr Code läuft dann auf fehlende Spalten. Vor dem Anwenden gegen Produktion alle Worktrees durchsuchen (unter `~/dev/aicoach`: `grep -H '"when": 1790' */web/db/migrations/meta/_journal.json`) und das eigene `when` VOR die fremden wartenden legen; die Dateinummer ist nur ein Name. Am 23./24.09.2026 so gelöst: `0106` Höhenmeter (…790793), `0108` Ernährungsplan (…800793), `0107` Wettkampf-Eckdaten (…820793, am 24.09. nach 0108 angewendet). Im Journal stehen sie nach idx (0106, 0107, 0108), damit die nächste generierte Migration 0109 heisst; die Reihenfolge dort ist dem Migrator egal, er vergleicht nur mit dem grössten angewendeten `when`.
 
 ## Getroffene Entscheidungen (nicht neu aufrollen)
 - Web-App zuerst; Mobile App später über dieselbe API
@@ -59,6 +59,13 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
 - **`/analytics` — eigene, tiefe Trainings-Analyse-Seite** (auf Nutzerwunsch als Screenshot-Vorlage eines anderen Tools "das sollte alles angezeigt werden", per Rückfrage bewusst als SEPARATE Seite statt ins Dashboard integriert): `web/lib/trainingLoad.ts` implementiert das Banister-Impuls-Antwort-Modell (CTL/ATL/TSB, 42/7-Tage-EWMA wie TrainingPeaks/intervals.icu) plus ACWR (Acute:Chronic Workload Ratio, 7 vs. 28 Tage) und eine daraus abgeleitete Injury-Risk-Komposition — **eigene, transparent dokumentierte Heuristik, keine klinisch validierte Formel** (wie schon `computeReadiness` in `lib/readiness.ts`). `web/lib/analyticsReadiness.ts` ergänzt eine statistischere, Z-Wert-basierte "Training Readiness" (HRV-/RHR-Abweichung von einer 60-Tage-Baseline, kumulierte 14-Tage-Schlafschuld) — bewusst GETRENNT von der einfachen `computeReadiness()`, die weiterhin das Dashboard bedient (andere Seite, anderer Zweck). Tageslast wird per Herzfrequenz geschätzt ("hrTSS": Stunden × (ØPuls/Schwellenpuls)² × 100) — **keine unserer Quellen liefert Leistungsdaten (Watt)**, deshalb bleibt "Power Profile" bewusst ein ehrlicher Leerzustand statt einer Attrappe. Neues `athlete_profiles.performance_settings`-JSONB-Feld (FTP, LTHR pro Sportart, Stryd-CP, Schwellenpace, optionale eigene Zonen-Obergrenzen je Sportart, die die %LTHR-abgeleiteten Zonen überstimmen) über ein neues Formular auf `/analytics` (`savePerformanceSettingsAction`). Charts laufen über `recharts` (neue Abhängigkeit, keine der bisherigen Mini-Balken-Grafiken reichte für Mehrfachlinien/Streudiagramme/Tooltips) — Farben teils über `var(--brand)` (passt sich automatisch Hell/Dunkel an), teils feste Tailwind-Akzentfarben für Sekundärserien. Aktivitäts-Log erkennt wahrscheinliche Provider-Duplikate rein zur Anzeige (gleicher Tag, Dauer ±10%, Distanz ±15%, unterschiedliche Quelle — z.B. wenn Garmin automatisch zu Strava hochlädt) und gruppiert sie mit einem "Trennen/Merge"-Umschalter — reine Heuristik ohne DB-Schreibzugriff, kein Beweis. Gewicht/Ernährung bewusst als ehrliche Leerzustände (kein Gewichtsfeld im Schema, Ernährung ist die bereits bestehende, unabhängige `/ernaehrung`-Foto-Analyse).
 
 - **Wochen-Ernährungsplan (24.09.2026):** der Plan gilt 7 Tage ab dem Versandtag; `ladeAktuellenEssplan` (lib/essplanRepo.ts) ist die EINE Auflösung für Seite, Coach und Werkzeug; `verstoesse()` (lib/essplan.ts) prüft jeden Entwurf und jeden Tausch gegen Ernährungsform und Allergien und wird nicht umgangen — ein Plan mit Allergen geht nie raus. Vorgewählt ist nichts: Versandtag NULL heisst nie gefragt, und ohne Antwort kommt kein Plan.
+- **Fremde Adressen nur über `lib/fremdAbruf.ts` (24.09.2026):** Die Streckensuche ruft als erster Code Adressen ab, die kein fester Anbieter sind. Sie kommen aus einer Websuche oder vom Athleten. Deshalb gilt:
+  - nur https;
+  - die Prüfung auf interne Adressen sitzt im `lookup` des Sockets und gilt für jede aufgelöste Adresse, sonst schlüpft ein DNS-Rebinding zwischen Prüfung und Verbindung durch;
+  - Umleitungen von Hand, jede neu geprüft;
+  - Grösse und Zeit begrenzt, `robots.txt` beachtet.
+
+  Wer eine weitere fremde Adresse abruft, nimmt `holeFremd`, nicht `fetch`.
 
 ## Arbeitsweise
 
@@ -70,6 +77,12 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
   (Die frühere Regel `grep -rlP '[\x{00C2}\x{00C3}\x{00E2}][\x{0080}-\x{00FF}]'` ist UNBRAUCHBAR: in dieser Shell arbeitet grep byte-weise, und korrektes "ü" ist in UTF-8 genau `C3 BC` — sie meldete also JEDE Datei mit deutschen Umlauten. Belastbarer Gegentest, wenn der grep anschlägt: die Datei mit Node als UTF-8 dekodieren und auf `�` prüfen.)
 - **Nach Änderungen an `app/api/**` einmal `rm -rf web/.next`, bevor man einen 404 für einen Bug hält** — der Turbopack-Entwicklungscache liefert sonst reproduzierbar 404 für ALLE API-Routen, obwohl der Produktions-Build sie sauber registriert.
 - **Nie `SET` auf der Produktionsverbindung.** `DATABASE_URL` zeigt auf Supabases Transaction-Pooler; ein Session-`SET` (auch `SET default_transaction_read_only = on` "zur Sicherheit") bleibt am Server-Backend hängen und trifft danach die App. Am 24.09.2026 so geschehen: rund 25 Minuten lang ein Read-only-Backend im Pool, um 22:40 UTC scheiterten 15 Sync-Schreibzugriffe (`25006`), um 22:50 geheilt. Nur lesen heisst `BEGIN READ ONLY` … `COMMIT`. Und aufräumen geht nur serverseitig (der Pooler ist ein Cluster, Rundläufe von aussen sehen nicht alle Backends): leerlaufende Backends mit `application_name = 'Supavisor'` beenden — ohne diesen Filter trifft es auch Hintergrund-Worker.
+  - Nachtrag 24.09., 23:20 UTC (Streckensuche-Session): Dasselbe `SET` kam um 22:36 UTC zweimal aus einem zweiten Prüfskript, vier Minuten vor den 15 Fehlern um 22:40. Die saubere Messung um etwa 22:30 war also womöglich richtig, und das Leck kam danach. Ein drittes `SET` um 22:59 war um 23:17 folgenlos. Die Abdeckung einer Messung lässt sich prüfen: die abgetasteten `pg_backend_pid()` gegen `pg_stat_activity` mit `application_name = 'Supavisor'` abgleichen (hier 6 von 6). Ein Backend, dessen `backend_start` nach dem `SET` liegt, kann es nicht tragen.
+- **Was ein Werkzeug lädt, darf `coachTools` nicht statisch erreichen.** `coachTools` liest jedes Werkzeug schon beim Laden. Ein Importkreis macht deshalb die Ladereihenfolge zum Fehler („Cannot access 'SETTINGS_TOOL' before initialization"), und weder tsc noch Lint sehen ihn.
+  - Die übliche Kante ist `athletenMeldung` → `telegram` → `chatbot`.
+  - Geschnitten wird mit `await import()` an der Stelle, die das Modul erst im Ablauf braucht.
+  - Wächter: `tests/werkzeugImportKreis.test.mjs`, er nennt den Pfad.
+  - Am 24.09. zweimal gefunden: Streckensuche und Wochen-Ernährungsplan.
 
 ## Wo das Projekt steht (20.09.2026)
 
@@ -91,7 +104,7 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 - Geplante Einheiten gehen auf: Garmin (direkt), **Intervals.icu**, **Wahoo**, `.fit`-Datei, Kalender.
 
 **Womit zu rechnen ist**
-- Rund 4'500 Tests (`cd web && npm test`). Migrationen bis `0108` (`0107` ist im Worktree hoehenmeter reserviert, noch nicht auf main).
+- Rund 4'700 Tests (`cd web && npm test`). Migrationen bis `0108`.
 - Kosten je Athlet und Monat: gemessen rund **1.20 $** seit dem GLM-Umbau.
 - Harte Grenzen: 50 $/Monat je Athlet (Notbremse), 100 $/Monat gesamt (harter Stopp fuer alle).
 
@@ -107,30 +120,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
 Die letzten Eintraege stehen hier vollstaendig; alles davor in
 [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
-
-**Höhenmeter je Einheit und pro Woche — Phase 1 des Strecken-Auftrags (2026-09-23):**
-- **Gefragt:** *„es wäre cool, wenn der bot das streckenprofil selber holen könnte … auch in hinsicht auf die vorbereitung, dass man für einen traillauf mehr höhenmeter trainiert"*. Daraus [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md) mit vier Phasen, entschieden am selben Tag (suchen beim Eintragen, nur offizielle Quellen, Eckdaten als Feld). Das ist Phase 1.
-- **Befund:** Strava lieferte `total_elevation_gain` in jeder Liste, und der Wert wurde verworfen. Ein Athlet mit reinem Strava-Konto und einem Trailrennen in neun Tagen hatte 28 Einheiten in 8 Wochen, alle ohne Höhenmeter. Bei Garmin, Apple Health und COROS stand der Wert im Detail, aber nie im Kontext. Den Abstieg speicherte niemand.
-- **Was jetzt gilt:**
-  - Spalten `activities.elevation_gain_m`/`_loss_m` (Migration 0106), eine Stelle für alle Quellen wie `calories`.
-  - **Nicht ins `garmin_detail`:** Die Zusammenführung übernimmt das Detail nur, wenn die Basis keins hat. Ein Strava-Teilobjekt hätte Garmins volles Detail verdrängt.
-  - Beide Zusammenführungen ergänzen die Höhenmeter aus der Zweitquelle. `setWhere` zählt die Spalte als Änderung; sonst gäbe es keinen Nachtrag.
-  - **Strava liest nach dem Erst-Sync nur 14 Tage**, nicht 90 wie im Auftrag angenommen. Deshalb einmal 90 Tage mit Vermerk `connections.meta.hoehenmeterNachtrag`.
-  - Im Kontext: „· 805 Hm" je Einheit, unter „## Trainingslast" der Schnitt über 4 und 8 Wochen zu Fuss und am Rad (`lib/hoehenmeter.ts`). Er erscheint nur bei einer Strecken-Sportart als Hauptsport oder als künftigem Wettkampf. Ohne 8 Wochen Historie gibt es keinen 8-Wochen-Schnitt, fehlende Werte werden genannt.
-  - 5.7.1 und die Kerndaten nach dem Training lesen die Spalte vor dem Detail.
-- **Migrations-Zeitstempel:** 0106 liegt mit `when` 60 s vor `0106_ernaehrungsplan` aus dem Worktree essplan (lokal angewendet, nicht auf main). Wer essplan mergt: auf 0107 umnummern, `when` stehen lassen.
-- **Verifiziert:**
-  - 20 Prüfungen in `tests/hoehenmeter.test.mjs`, darunter der echte Strava-Sync mit abgefangenem Abruf (90 Tage, dann 14), das SQL der Migration und `buildAthleteContext` mit einer weitergeleiteten Garmin-Einheit, die einmal zählt.
-  - Sechs Gegenproben einzeln eingebaut; jede schlägt an, danach byte-gleich zurück.
-  - tsc 0, Lint 0.
-  - Volle Suite 4'468, 5 rot, keine durch diese Phase: der Strava-Fenster-Wächter wurde nachgeführt; `kontoExport` sieht die essplan-Tabelle in der gemeinsamen lokalen Datenbank; `stripeWebhook` hat einen Verbindungs-Timeout, der genauso in einem Worktree ohne diese Änderung auftritt.
-- **Nach dem Deploy nachgesehen (21:01, nur lesend):**
-  - Live-Stand f5809e4.
-  - 0106 in Produktion, Nachtrag 399 Garmin- und 15 Apple-Einheiten.
-  - Alle 7 Strava-Verbindungen mit Vermerk, 452 von 454 Strava-Einheiten der letzten 90 Tage mit Höhenmetern.
-  - Beim Trail-Athleten 53710169 zu Fuss Ø 639/827 Hm pro Woche (4/8 Wochen), grösste Einheit 2'180 Hm.
-
-  **Noch offen:** ob Garmin `elevationLoss` liefert. Seit dem Deploy lief kein Garmin-Detailabruf; fehlt das Feld, bleibt der Abstieg leer.
 
 **Verabredung verändert den Plan — bei beiden, und die Planung sieht sie endlich (2026-09-23):**
 - **Gefragt:** *„ich habe jetzt versucht, ein termin zu nehmen bei welchem man halt ein training anpassen müsste, aber es hat nicht funktioniert. es wird mir auch nicht als verabredung angezeigt … so dass dann auch der trainingsplan angepasst wird (wurde es auch nicht, obwohl stand, dass der plan angepasst werden müsste)"*
@@ -177,6 +166,39 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Verifiziert:** 38 Prüfungen: `tests/essplan.test.mjs` (28, rein — Stichwortprüfung mit den Fallen in beide Richtungen, Fälligkeit und Angebot mit gestellter Uhr, Entwurf lesen, Anfrage, Texte) und `tests/essplanFluss.test.mjs` (10, lokale Datenbank, OpenRouter/Telegram/Resend abgefangen: Poulet für Vegetarier → zweiter Entwurf mit Befund; beide mit Fleisch → kein Plan; Protein nachbessern; fehlender Tag; Versand Telegram und Mail; automatischer Lauf genau einmal; Kandidaten; Durchgang Montag 07:30/09:30 mit dem Angebot genau einmal und nur ans Altkonto; Werkzeug mit Allergie-Prüfung). **13 Gegenproben einzeln belegt**, jede byte-gleich zurück. Volle Suite 4478/4479 — rot nur `stripeWebhook` durch einen Verbindungs-Timeout der lokalen Datenbank unter Last (einzeln zweimal 9/9, im Hauptbaum ebenso); nach dem Rebase 344/344 in den betroffenen Dateien und Wächtern, tsc 0, Lint 0 Fehler, `next build` grün. Im Browser (Playwright headless, Bypass danach entfernt): /ernaehrung bei 1440 hell und 390 dunkel (Plan, Einkaufsliste, Formular, „wird erstellt“) und Schritt 2 der Einrichtung — keine Überschneidung, kein seitliches Rollen, keine Konsolenfehler; Speichern Ende-zu-Ende (Vegan → neu laden → bleibt → zurück). **Drei echte Läufe gegen OpenRouter** (lokales Testkonto, danach aufgeräumt): GLM 94 s mit den falschen Tagen → zweiter Entwurf gut, 155 s; GLM in der 120-s-Frist → Rückfall DeepSeek, 196 s; nach den Korrekturen 124 s — und dabei enthielt der zweite Entwurf „Nussmus“ für einen Nussallergiker und wurde verworfen.
 - **Vorfall beim Deploy, selbst verursacht und behoben:** ein `SET default_transaction_read_only = on` aus meinem Prüfskript blieb am Pooler hängen (siehe Arbeitsweise). Folgen: die eigene Migration scheiterte zuerst daran, und um 22:40 UTC 15 Sync-Schreibfehler, die der nächste Lauf um 22:50 vollständig nachholte (Syncs sind idempotent); keine Chat-Nachricht im Fenster. Behoben durch Beenden aller leerlaufenden Pooler-Backends.
 - **Nicht verifizierbar:** die interne Route mit `after()` und 800 s auf Vercel (lokal läuft nach `after()` nichts nach), echte Zustellung per Telegram und Resend, und wie der Coach im Chat auf ein „ja“ reagiert (Werkzeug und Katalog sind geprüft, die Entscheidung des Modells nicht). Der erste echte Beweis ist das Angebot am 24.09. ab 09:00 und die erste Antwort darauf; den ersten automatischen Plan gibt es am gewählten Tag ab 08:00. Nachsehen: `athlete_profiles.essplan_spur` (Status, Grund, Versuche) und die Kosten unter dem Label `ernaehrungsplan`.
+
+**Die Strecke holt der Coach selbst — Phase 2 des Strecken-Auftrags (2026-09-24):**
+- **Gefragt:** *„Weiter mit phase 2"*. Entschieden am 23.09.: automatisch beim Eintragen suchen, nur bei bestandener Prüfung speichern, sonst nachfragen; nur offizielle Quellen; Eckdaten als eigenes Feld; nur A/B automatisch, Nachfrage ohne Mail, `robots.txt` beachten. Stand und Messung ausführlich in [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md) Abschnitt 5; Phase 1 (Höhenmeter je Einheit) steht in der Historie.
+- **Was jetzt gilt:**
+  - `races.eckdaten` (Migration 0107) mit Suchvermerk `suche`.
+  - `lib/fremdAbruf.ts`: der sichere Abruf fremder Adressen. Die Adressprüfung sitzt im `lookup` des Sockets, Umleitungen folgen von Hand, dazu Grössen- und Zeitlimit und `robots.txt`.
+  - Kern `lib/streckenSuche.ts`: Websuche, Veranstalterseite nur aus den Fundadressen, Rundgang ohne Modell, Eckdaten mit Belegpflicht, Dateiprüfung gegen die offiziellen Zahlen.
+  - Ablauf `lib/streckenSucheAblauf.ts`: atomare Reservierung, ein Upload während der Suche gewinnt, Meldung per Telegram sonst Chat.
+  - Auslöser: alle vier Wege des Anlegens, dazu der Athleten-Takt als Netz (höchstens 2 je Takt, erfasst auch den Bestand). `manage_races` hat `strecke_suchen` und `eckdaten`.
+  - **Nachgeholt wird nur von 8 bis 21 Uhr Ortszeit** (`nachholenErlaubt`), weil das Ergebnis per Telegram aufs Telefon geht. Legt der Athlet ein Rennen selbst an, sucht der Coach sofort.
+  - Im Kontext steht die Streckenzeile am Wettkampf, auf `/plan` die Eckdaten, der Stand der Suche und der Fundort.
+- **Messung über den echten Pfad, 14 Rennen:** 5 Dateien gespeichert, 6 Mal nur Eckdaten, K23 richtig abgelehnt (dort ist nur die K12-Datei verlinkt), zweimal nichts. **Keine falsche Datei.** Neun Befunde aus der Messung behoben, jeder mit Test. Die wichtigsten:
+  - Die neuere Datei gewinnt, nicht die genauere (Eiger 2026 statt 2024).
+  - `<base href>` wird beachtet (Jungfrau).
+  - Die Höhenmeter werden gegen die Rastersumme ohne Hysterese verglichen, im Verhältnis 0.70–1.25: Swiss Canyon zählt jede Welle, 2'632 offiziell gegen 1'738 aus dem Profil.
+  - Ein Formatname trifft eine fremde Veranstaltung: Beim Backyard Ultra war es Loosdorf. Dagegen hilft eine Prompt-Regel und die Prüfung, ob das Renndatum auf der Seite steht.
+- **Beim Verifizieren gefunden: ein Importkreis, den weder tsc noch Lint noch die eigenen Tests sahen.** `raceTool` und `calendar/sync` → `streckenSucheAblauf` → `athletenMeldung` → `telegram` → `chatbot` → `coachTools`. Sieben Werkzeuge lagen im Kreis.
+  - Wer eines davon zuerst lud, bekam „Cannot access 'SETTINGS_TOOL' before initialization". Sechs Testdateien waren rot.
+  - Behoben mit `await import()` wie in `quellenAusfall.ts`.
+  - Neuer Wächter `tests/werkzeugImportKreis.test.mjs`: Er liest den Laufzeit-Graphen mit dem TypeScript-Parser und nennt den Pfad.
+  - Nach dem Rebase fand er sofort den zweiten Fall aus dem Wochen-Ernährungsplan (`essplanTool → essplanRunde → essplanVersand → athletenMeldung`). Dort genauso geschnitten.
+  - Belegt am echten Laden: Ohne die Schnitte scheitern `essplanTool`, `settingsTool` und `raceTool` als erstes Modul.
+- **Verifiziert:**
+  - 52 Prüfungen in `tests/streckenSuche.test.mjs`, davon die Flüsse gegen die lokale Datenbank.
+  - **14 Gegenproben**, jede einzeln und danach byte-gleich zurück. Zwei blieben zuerst grün, weil ihre Fälle den Fehler nicht unterscheiden konnten:
+    - Der Wellen-Fall war nur an `pruefeDatei` geprüft, nicht an der Aufrufstelle.
+    - Im Schlechtwetter-Fall war die Originaldatei auch die genauere.
+
+    Beide sind geschärft und schlagen jetzt an.
+  - Sichtprüfung `/plan` bei 1440 und 390 px, hell und dunkel.
+  - tsc 0, Lint 0. Volle Suite nach dem Rebase: 4'706 von 4'706 grün. Danach kam nur noch das Tagesfenster dazu, 93 von 93 in den betroffenen Dateien.
+- **Vorfall, mitverursacht:** Meine nur lesenden Prüfskripte setzten `SET default_transaction_read_only = on` am Transaction-Pooler, um 22:36 UTC zweimal und um 22:59 UTC einmal. Die 15 Sync-Schreibfehler um 22:40 passen zeitlich zu den Läufen um 22:36. Um 23:17 UTC waren alle 6 Daten-Backends sauber und jünger als das letzte `SET`. Seither nur noch `BEGIN READ ONLY` (siehe Arbeitsweise, Nachtrag).
+- **Nicht verifizierbar:** der lange Schwanz der Veranstalterseiten (14 Rennen sind eine Stichprobe), eine echte Telegram-Zustellung und die Route mit `after()` auf Vercel. Das zeigt der Nachlauf in Produktion.
 
 ---
 

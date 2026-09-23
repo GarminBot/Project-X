@@ -336,6 +336,9 @@ Diese Punkte sind nicht entschieden, ich würde sie so bauen:
   - Vor dem Speichern wird die Zeile frisch gelesen: Eine Datei, die der Athlet während der Suche hochgeladen hat, gewinnt.
   - Die Meldung geht per Telegram, sonst in den Chat, ohne Mail. Sie kommt einmal je Rennen und Ergebnis. Bei Zuruf antwortet der Coach selbst, und bei einem technischen Fehler kommt keine Meldung.
 - **Auslöser:** Formular auf `/plan`, Einrichtung, Chat-Werkzeug beim Anlegen und Kalender-Abgleich. Dazu kommt der **Athleten-Takt als Sicherheitsnetz** mit höchstens 2 Anstössen je Takt.
+  - **Nachgeholt wird nur von 8 bis 21 Uhr Ortszeit** (`nachholenErlaubt`), das gilt für Takt und Kalender-Abgleich. Das Fenster ist dasselbe wie beim Quellenausfall.
+  - Grund: Das Ergebnis geht per Telegram aufs Telefon, und der erste Takt nach dem Deploy hätte den Bestand um ein Uhr nachts abgearbeitet.
+  - Legt der Athlet ein Rennen selbst an, sucht der Coach sofort.
   - Die Suche läuft über die interne Route `/api/internal/strecke-suchen` (maxDuration 300), angestossen per `after()` und fetch mit 10-s-Abbruch.
 - **`manage_races`:**
   - `strecke_suchen`: auch für C-Rennen und ein zweites Mal. Eine Adresse, die der Athlet nennt, gilt als offiziell.
@@ -382,7 +385,47 @@ Diese Punkte sind nicht entschieden, ich würde sie so bauen:
 - Formatname trifft fremde Veranstaltung (Backyard Ultra).
 - Portugiesisches Datum „11 de Outubro" wurde nicht erkannt (Aqueduto).
 
-**Zur Migration:** 0107 hat `when` 1790189820793, liegt also vor `0106_ernaehrungsplan` aus dem Worktree essplan (1790189850793). Wer essplan mergt, nummeriert auf **0108** um und lässt das `when`. Lokal wurde 0107 von Hand eingespielt.
+**Beim Verifizieren gefunden: ein Importkreis.** `raceTool` und `calendar/sync` importierten `streckenSucheAblauf`, und von dort ging es weiter: `athletenMeldung` → `telegram` → `chatbot` → `coachTools`.
+- `coachTools` liest jedes Werkzeug beim Laden. Wer `settingsTool`, `planTool`, `raceTool`, `calendarTool`, `nutritionTool`, `planEditTool` oder `live` zuerst lud, bekam „Cannot access '…_TOOL' before initialization".
+- tsc, Lint und die 51 eigenen Tests waren grün; sechs fremde Testdateien der vollen Suite waren rot.
+- Behoben mit `await import("./athletenMeldung")` in `sucheUndSpeichere`, das Muster aus `quellenAusfall.ts`.
+- Neuer Wächter `tests/werkzeugImportKreis.test.mjs`: Er liest den Graphen der Laufzeit-Importe mit dem TypeScript-Parser und nennt den Pfad. Mitgezählt wird `import { type X }`, das lädt Node wirklich; nicht mitgezählt werden `import type` und `await import()`.
+- Er fand nach dem Rebase sofort den zweiten Fall, aus dem Wochen-Ernährungsplan: `essplanTool → essplanRunde → essplanVersand → athletenMeldung`. Dort genauso geschnitten.
+- Belegt am echten Laden: Ohne die beiden Schnitte scheitern `essplanTool`, `settingsTool` und `raceTool` als erstes Modul, mit den Schnitten laden alle sieben.
+
+**Verifiziert:**
+- 52 Prüfungen in `tests/streckenSuche.test.mjs`:
+  - Sicherheit (auch eine Umleitung ins interne Netz, Grösse, Zeit), `robots.txt`, Quellen, Belegpflicht samt Umlaut-Grenze, Dateiprüfung;
+  - die Lagen K23, K42 und UTMB sowie jeder Befund der Messung mit eigenem Fall;
+  - Flüsse gegen die lokale Datenbank: speichern und melden, nichts Passendes, zwei gleichzeitige Anstösse, ein Upload gewinnt, C-Rennen und Fussball, ein hängender Lauf, nachts kein Nachholen, `manage_races`.
+- 3 Prüfungen im Importkreis-Wächter, davon eine Kontrolle, dass er einen bekannten Pfad überhaupt findet.
+- **14 Gegenproben**, jede einzeln eingebaut und danach byte-gleich zurück:
+  - Distanzprüfung weg → 4 rot
+  - http zugelassen → 4
+  - Modelladresse ausserhalb der Fundliste → 1
+  - Belegpflicht aus → 1
+  - `\b` statt Umlaut-Grenze → 1
+  - Priorität ignoriert → 5
+  - Reservierung ohne Bedingung → 3
+  - neueres Jahr nicht bevorzugt → 1
+  - `<base href>` ignoriert → 1
+  - Upload wird überschrieben → 2
+  - Datum gilt immer als belegt → 2
+  - Höhenmeter mit Hysterese statt Rastersumme → 1
+  - Variante nicht zurückgestellt → 1
+  - Nachholen auch nachts → 1
+- **Zwei davon blieben zuerst grün:**
+  - Der Wellen-Fall war nur an `pruefeDatei` geprüft, nicht an der Aufrufstelle in `sucheStrecke`.
+  - Im Schlechtwetter-Fall war die Originaldatei zugleich die genauere, also entschied schon die Abweichung.
+
+  Beide Fälle wurden so geschärft, dass sie den Fehler unterscheiden, und schlagen jetzt an.
+- Sichtprüfung `/plan` bei 1440 und 390 px, hell und dunkel: vier Wettkampfkarten mit jedem Suchstand, kein seitliches Rollen, keine Überschneidungen, keine Konsolenfehler.
+- tsc 0, Lint 0 Fehler, UTF-8 sauber.
+- Volle Suite auf dem gemergten Stand (nach dem Rebase auf den Wochen-Ernährungsplan): **4'706 von 4'706 grün**. Danach kamen nur das Tagesfenster und sein Test dazu; die betroffenen Dateien liefen erneut, 93 von 93.
+
+**Nicht verifizierbar:** der lange Schwanz der Veranstalterseiten; 14 Rennen sind eine Stichprobe. Ausserdem eine echte Telegram-Zustellung der Meldung und die interne Route mit `after()` auf Vercel (lokal läuft nach `after()` nichts nach). Das zeigt der Nachlauf in Produktion.
+
+**Zur Migration:** 0107 hat `when` 1790189820793. Die essplan-Migration wurde inzwischen als **0108** mit `when` 1790189800793 gemergt und ist in Produktion angewendet (am 24.09. nachgesehen). Der Migrator vergleicht nur mit dem grössten angewendeten `when`, also läuft 0107 danach noch. Im Journal steht sie nach idx (0106, 0107, 0108), damit die nächste generierte Migration 0109 heisst. Lokal wurde 0107 von Hand eingespielt.
 
 ---
 

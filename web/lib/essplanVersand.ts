@@ -13,7 +13,12 @@
 import type { MailBlock } from "./mailLayout";
 import { anrede, baueMail } from "./mailLayout";
 import { publicAppUrl } from "./appUrl";
-import { meldeAthleten, type MeldungErgebnis } from "./athletenMeldung";
+// meldeAthleten wird erst im Versand geladen (await import unten):
+// athletenMeldung zieht ueber telegram → chatbot die Werkzeugliste nach, und
+// essplanTool → essplanRunde → diese Datei schloss damit einen Kreis mit
+// coachTools — wer essplanTool zuerst lud, bekam "Cannot access
+// 'ESSPLAN_TOOL' before initialization" (tests/werkzeugImportKreis.test.mjs).
+import type { MeldungErgebnis } from "./athletenMeldung";
 import {
   ANGEBOT_SCHLUESSEL,
   angebotText,
@@ -96,6 +101,7 @@ export async function versendeEssplan(
   userId: string,
   p: { plan: GespeicherterPlan; heute: string; ohneAngaben: boolean; versandtag: string | null },
 ): Promise<MeldungErgebnis> {
+  const { meldeAthleten } = await import("./athletenMeldung");
   return meldeAthleten(userId, {
     kind: ESSPLAN_KIND,
     // Je gespeichertem Stand genau einmal: ein neu erstellter Plan fuer
@@ -140,5 +146,6 @@ export function angebotMail(name: string | null): { betreff: string; text: strin
 }
 
 export async function sendeEssplanAngebot(userId: string): Promise<MeldungErgebnis> {
+  const { meldeAthleten } = await import("./athletenMeldung");
   return meldeAthleten(userId, { kind: ANGEBOT_KIND, dedupKey: ANGEBOT_SCHLUESSEL, text: angebotText(), mail: angebotMail });
 }

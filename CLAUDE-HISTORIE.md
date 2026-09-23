@@ -3132,3 +3132,27 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
 - **Der Bulk-Push baut eine Struktur mit Befund EINMAL neu** (`neuBeiUnvollstaendig: "einmal"`, Marke `WatchPlan.nachgebaut`), der Einzel-Push immer — sonst kostete eine Struktur, die beide Modelle nicht besser hinbekommen, bei jedem Lauf zwei Aufrufe. Prompt: Übungsname zuerst in der description, reps, gewichtKg, Pausen als rest.
 - **Verifiziert:** 71 Prüfungen (50 in `tests/garminKraft` mit den Übungsnamen aus der Produktion, 7 in `tests/uhrKraftPush` über den echten Push-Pfad mit SDK-Attrappe: Erichs Einheit vom 22.09. → SQUAT, 4 Wiederholungen, 55 kg, rest, skipLastRestStep; Ablehnung → zweiter Versuch ohne Katalog samt Hinweis; doppelte Ablehnung → push_failed ohne dritten Versuch; Rate-Limit → kein zweiter Versuch; Laufen byte-gleich wie vorher; zwei Verdrahtungs-Wächter), **vier Gegenproben einzeln belegt** (Anreicherung neutralisiert → 4 rot, Rückfall → 4, Katalog-Zuordnung → 40, nachgebaut → 1; danach byte-gleich zurück). Bestehende Uhr-Tests grün, tsc 0, Lint 0. Volle Suite 4440: eine rot — tests/stripeWebhook durch einen Verbindungs-Timeout der lokalen Datenbank unter Last, einzeln 9/9 grün.
 - **Nicht verifizierbar:** ein echter Push. Der erste Kraft-Push in Produktion ist der Beweis: zeigt die Uhr "Kniebeuge · 4 Wdh. · 55 kg" mit Pause danach, stimmt die Form; lehnt Garmin sie ab, greift der Rückfall sichtbar (Hinweis auf /plan und in der Coach-Antwort). Fynns 26.09. liegt bis zum nächsten Push in der alten Form auf der Uhr — "push Samstag auf die Uhr" im Chat baut sie neu, die nächste Planänderung ebenfalls (einmal).
+
+**Höhenmeter je Einheit und pro Woche — Phase 1 des Strecken-Auftrags (2026-09-23):**
+- **Gefragt:** *„es wäre cool, wenn der bot das streckenprofil selber holen könnte … auch in hinsicht auf die vorbereitung, dass man für einen traillauf mehr höhenmeter trainiert"*. Daraus [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md) mit vier Phasen, entschieden am selben Tag (suchen beim Eintragen, nur offizielle Quellen, Eckdaten als Feld). Das ist Phase 1.
+- **Befund:** Strava lieferte `total_elevation_gain` in jeder Liste, und der Wert wurde verworfen. Ein Athlet mit reinem Strava-Konto und einem Trailrennen in neun Tagen hatte 28 Einheiten in 8 Wochen, alle ohne Höhenmeter. Bei Garmin, Apple Health und COROS stand der Wert im Detail, aber nie im Kontext. Den Abstieg speicherte niemand.
+- **Was jetzt gilt:**
+  - Spalten `activities.elevation_gain_m`/`_loss_m` (Migration 0106), eine Stelle für alle Quellen wie `calories`.
+  - **Nicht ins `garmin_detail`:** Die Zusammenführung übernimmt das Detail nur, wenn die Basis keins hat. Ein Strava-Teilobjekt hätte Garmins volles Detail verdrängt.
+  - Beide Zusammenführungen ergänzen die Höhenmeter aus der Zweitquelle. `setWhere` zählt die Spalte als Änderung; sonst gäbe es keinen Nachtrag.
+  - **Strava liest nach dem Erst-Sync nur 14 Tage**, nicht 90 wie im Auftrag angenommen. Deshalb einmal 90 Tage mit Vermerk `connections.meta.hoehenmeterNachtrag`.
+  - Im Kontext: „· 805 Hm" je Einheit, unter „## Trainingslast" der Schnitt über 4 und 8 Wochen zu Fuss und am Rad (`lib/hoehenmeter.ts`). Er erscheint nur bei einer Strecken-Sportart als Hauptsport oder als künftigem Wettkampf. Ohne 8 Wochen Historie gibt es keinen 8-Wochen-Schnitt, fehlende Werte werden genannt.
+  - 5.7.1 und die Kerndaten nach dem Training lesen die Spalte vor dem Detail.
+- **Migrations-Zeitstempel:** 0106 liegt mit `when` 60 s vor `0106_ernaehrungsplan` aus dem Worktree essplan (lokal angewendet, nicht auf main). Wer essplan mergt: auf 0107 umnummern, `when` stehen lassen. (Überholt: essplan wurde als `0108` mit `when` …800793 gemergt, `0107` ist die Wettkampf-Eckdaten-Migration aus Phase 2.)
+- **Verifiziert:**
+  - 20 Prüfungen in `tests/hoehenmeter.test.mjs`, darunter der echte Strava-Sync mit abgefangenem Abruf (90 Tage, dann 14), das SQL der Migration und `buildAthleteContext` mit einer weitergeleiteten Garmin-Einheit, die einmal zählt.
+  - Sechs Gegenproben einzeln eingebaut; jede schlägt an, danach byte-gleich zurück.
+  - tsc 0, Lint 0.
+  - Volle Suite 4'468, 5 rot, keine durch diese Phase: der Strava-Fenster-Wächter wurde nachgeführt; `kontoExport` sieht die essplan-Tabelle in der gemeinsamen lokalen Datenbank; `stripeWebhook` hat einen Verbindungs-Timeout, der genauso in einem Worktree ohne diese Änderung auftritt.
+- **Nach dem Deploy nachgesehen (21:01, nur lesend):**
+  - Live-Stand f5809e4.
+  - 0106 in Produktion, Nachtrag 399 Garmin- und 15 Apple-Einheiten.
+  - Alle 7 Strava-Verbindungen mit Vermerk, 452 von 454 Strava-Einheiten der letzten 90 Tage mit Höhenmetern.
+  - Beim Trail-Athleten 53710169 zu Fuss Ø 639/827 Hm pro Woche (4/8 Wochen), grösste Einheit 2'180 Hm.
+
+  **Noch offen:** ob Garmin `elevationLoss` liefert. Seit dem Deploy lief kein Garmin-Detailabruf; fehlt das Feld, bleibt der Abstieg leer.

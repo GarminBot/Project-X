@@ -5,7 +5,8 @@
 // ── WIE SIE AUSGELOEST WIRD (Entscheid b vom 23.09.2026) ────────────────────
 // Nach jedem Anlegen eines Wettkampfs (Chat-Werkzeug, Formular auf /plan,
 // Einrichtung, Kalender-Abgleich) — und als Sicherheitsnetz im Athleten-Takt,
-// fuer alles, was dabei durchfiel (auch den Bestand vor diesem Bau). Die
+// fuer alles, was dabei durchfiel (auch den Bestand vor diesem Bau). Was im
+// Hintergrund nachgeholt wird, laeuft nur tagsueber (nachholenErlaubt). Die
 // Suche selbst laeuft ueber eine eigene interne Route mit eigenem
 // Zeitbudget: sie dauert 10–30 s, und weder der Chat noch die Formular-
 // Aktion noch der Takt sollen darauf warten.
@@ -21,7 +22,8 @@ import type { WettkampfEckdaten } from "@/db/schema";
 import { internerAuthHeader } from "./internalAuth";
 import { beansprucheStreckensuche, getAthleteProfile, getRaces, setRaceCourse, setRaceEckdaten } from "./repo";
 import { streckensucheAngebracht, sucheStrecke, type SuchAbhaengigkeiten, type SuchErgebnis, type SuchRennen } from "./streckenSuche";
-import { todayIsoIn, zeitzoneOderZurich } from "./time";
+import { nachholenErlaubt } from "./streckenSucheFristen";
+import { currentTimeIn, todayIsoIn, zeitzoneOderZurich } from "./time";
 
 export type StreckenAntwort = {
   ok: boolean;
@@ -193,13 +195,19 @@ export function stosseStreckensucheAn(userId: string, raceId: string): void {
 }
 
 /**
- * Das Sicherheitsnetz im Athleten-Takt: jedes Rennen, das eine Suche
- * braucht und keine hatte, bekommt eine — hoechstens zwei je Takt. Deckt
- * auch den Bestand vor diesem Bau ab (fuenf Rennen am 23.09.).
+ * Das Sicherheitsnetz im Athleten-Takt (und nach dem Kalender-Abgleich):
+ * jedes Rennen, das eine Suche braucht und keine hatte, bekommt eine —
+ * hoechstens zwei je Takt, und nur tagsueber (nachholenErlaubt). Deckt auch
+ * den Bestand vor diesem Bau ab (fuenf Rennen am 23.09.).
+ *
+ * @param opts.stunde Die Stunde in der Ortszeit des Athleten — nur fuer
+ *                    Tests; sonst die aktuelle.
  */
-export async function stosseOffeneStreckensuchenAn(userId: string): Promise<number> {
+export async function stosseOffeneStreckensuchenAn(userId: string, opts: { stunde?: number } = {}): Promise<number> {
   const profil = await getAthleteProfile(userId);
-  const heute = todayIsoIn(zeitzoneOderZurich(profil.timezone));
+  const zone = zeitzoneOderZurich(profil.timezone);
+  if (!nachholenErlaubt(opts.stunde ?? currentTimeIn(zone).hour)) return 0;
+  const heute = todayIsoIn(zone);
   const offen = (await getRaces(userId)).filter((r) => streckensucheAngebracht(r as SuchRennen, heute)).slice(0, 2);
   for (const r of offen) stosseStreckensucheAn(userId, r.id);
   return offen.length;

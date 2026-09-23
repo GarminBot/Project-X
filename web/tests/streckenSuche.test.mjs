@@ -33,11 +33,12 @@ process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, races } = await import("../db/schema.ts");
-const { eq, and, sql } = await import("drizzle-orm");
+const { eq, and } = await import("drizzle-orm");
 const repo = await import("../lib/repo.ts");
 const fremd = await import("../lib/fremdAbruf.ts");
 const s = await import("../lib/streckenSuche.ts");
-const { sucheUndSpeichere, streckenText } = await import("../lib/streckenSucheAblauf.ts");
+const { sucheUndSpeichere, streckenText, stosseOffeneStreckensuchenAn } = await import("../lib/streckenSucheAblauf.ts");
+const { nachholenErlaubt } = await import("../lib/streckenSucheFristen.ts");
 const { fundadressenAus } = await import("../lib/llm/strukturiert.ts");
 const { streckeZeile } = await import("../lib/coach.ts");
 const { executeRaceTool } = await import("../lib/raceTool.ts");
@@ -418,10 +419,13 @@ test("Schlechtwetter-Variante nur, wenn nichts anderes passt", async () => {
   const start = "https://berg.test/strecke";
   const orig = "https://berg.test/files/Originalstrecke_2026.gpx";
   const sw = "https://berg.test/files/Schlechtwetterstrecke_2026.gpx";
+  // Die Variante ist hier die GENAUERE Datei (42.2 gegen 41.8 km): sonst
+  // entschiede schon die Abweichung, und der Fall bewiese nichts — so blieb
+  // er in der Gegenprobe vom 24.09. gruen, als das Kriterium fehlte.
   const beide = netz({
     [start]: { text: seite("Strecke", `<p>42.2 km, 1800 Hm</p><a href="${sw}">SW</a><a href="${orig}">Original</a>`) },
-    [orig]: { text: strecke(42.2, 1700) },
-    [sw]: { text: strecke(42.0, 1600) },
+    [orig]: { text: strecke(41.8, 1700) },
+    [sw]: { text: strecke(42.2, 1750) },
   });
   const e1 = await s.sucheStrecke("u", rennen(), {}, { anfrage: beide.anfrage, findeSeite: fund(start), lies: liest({ distanzKm: 42.2, hmAuf: 1800 }) });
   assert.equal(e1.profil.fundort.url, orig);
@@ -495,6 +499,20 @@ test("Messung: wellige Strecke — die Hysterese zaehlt kleine Wellen nicht, der
   const ref = { distanzKm: 20, hmAuf: vergleich, herkunft: "veranstalter" };
   assert.equal(s.pruefeDatei(profil, ref).passt, false, "mit der Hysterese fiele die richtige Datei durch");
   assert.equal(s.pruefeDatei(profil, ref, vergleich).passt, true);
+
+  // Und an der Stelle, an der es zaehlt: sucheStrecke muss die Rastersumme
+  // weitergeben. Die Gegenprobe vom 24.09. liess das Argument dort weg und
+  // blieb gruen — geprueft war nur pruefeDatei, nicht die Aufrufstelle.
+  const start = "https://canyon.test/51k";
+  const datei = "https://canyon.test/files/Canyon_51K_2026.gpx";
+  const offiziell = Math.round(vergleich);
+  const { anfrage } = netz({
+    [start]: { text: seite("51K", `<p>Distanz 20 km, ${offiziell} Hm</p><a href="${datei}">GPX</a>`) },
+    [datei]: { text: gpxText, typ: "application/octet-stream" },
+  });
+  const e = await s.sucheStrecke("u", rennen({ name: "Canyon 51K" }), {}, { anfrage, findeSeite: fund(start), lies: liest({ distanzKm: 20, hmAuf: offiziell }) });
+  assert.equal(e.ergebnis, "gespeichert", e.hinweis);
+  assert.equal(e.profil.fundort.url, datei);
 });
 
 test("Messung: zwei passende Dateien — die neuere gewinnt, nicht die genauere (Eiger E101)", async () => {
@@ -669,6 +687,17 @@ test("sucheUndSpeichere: ablegen, melden, nicht zweimal", async (t) => {
     await setze(20);
     assert.equal(await repo.beansprucheStreckensuche(uid, id), true);
   });
+});
+
+test("Nachholen nur tagsueber: nachts stoesst der Takt nichts an, tagsueber schon", async (t) => {
+  // Der erste Takt nach dem Deploy haette den Bestand um ein Uhr nachts
+  // abgearbeitet — und jedes Ergebnis geht per Telegram aufs Telefon.
+  assert.deepEqual([0, 3, 7, 8, 12, 21, 22, 23].map(nachholenErlaubt), [false, false, false, true, true, true, false, false]);
+  const uid = await konto();
+  t.after(() => weg(uid));
+  await repo.addRace(uid, { name: "Nachts K42", date: shiftIsoDate(HEUTE, 40), priority: "A", sport: "laufsport", kind: "wettkampf" });
+  assert.equal(await stosseOffeneStreckensuchenAn(uid, { stunde: 1 }), 0, "um ein Uhr nachts wird nichts angestossen");
+  assert.equal(await stosseOffeneStreckensuchenAn(uid, { stunde: 10 }), 1, "um zehn Uhr schon");
 });
 
 test("streckeZeile: was der Coach in der Wettkampfliste liest", () => {
