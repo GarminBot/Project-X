@@ -338,6 +338,10 @@ export async function fetchGarminActivityDetail(
 
     const hm = zahl(uebersicht, ["elevationGain", "totalElevationGain"]);
     if (hm != null && hm >= 0) detail.hoehenmeter = Math.round(hm);
+    // Der Abstieg steht in derselben Uebersicht. Gebraucht fuer die Bergab-Last
+    // (AUFTRAG-STRECKE-UND-HOEHENMETER.md, Phase 4); fehlt er, bleibt er leer.
+    const hmAb = zahl(uebersicht, ["elevationLoss", "totalElevationLoss"]);
+    if (hmAb != null && hmAb >= 0) detail.hoehenmeterAb = Math.round(hmAb);
 
     const kadenz = zahl(uebersicht, [
       "averageRunningCadenceInStepsPerMinute",

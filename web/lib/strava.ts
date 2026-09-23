@@ -85,7 +85,22 @@ type StravaActivity = {
   max_watts?: number;
   /** true = echter Leistungsmesser. false/fehlend = Strava hat GESCHÄTZT. */
   device_watts?: boolean;
+  /**
+   * Hoehenmeter bergauf, in Metern. Steht in derselben Antwort wie alles oben
+   * und fehlte bis zum 23.09.2026 in dieser Typdeklaration — genau wie vorher
+   * die Watt. Einen Abstieg liefert Strava nicht.
+   */
+  total_elevation_gain?: number;
 };
+
+/**
+ * Hoehenmeter aus der Strava-Liste. 0 ist ein echter Wert (Laufband, Bahn),
+ * anders als bei den Watt; unplausibles faellt weg — dieselbe Grenze wie in
+ * Migration 0106 und ELE_MAX in lib/gpx.ts.
+ */
+export function stravaHoehenmeter(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 9000 ? Math.round(v) : null;
+}
 
 // Stravas interne Typbezeichnungen auf unsere deutschen Labels.
 //
@@ -311,6 +326,7 @@ export async function fetchStravaActivities(accessToken: string, afterUnix: numb
       // Nur setzen, wenn Watt vorliegen — sonst stünde bei einer Laufeinheit
       // "geschätzt: nein" für einen Wert, den es gar nicht gibt.
       deviceWatts: watt(a.average_watts) != null ? a.device_watts === true : null,
+      elevationGainM: stravaHoehenmeter(a.total_elevation_gain),
       source: "Strava" as const,
     };
   });

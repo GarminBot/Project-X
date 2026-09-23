@@ -1328,6 +1328,33 @@ export const activities = pgTable(
      * Radfahrten mit Leistungsmesser) — das ist eine andere Groesse.
      */
     calories: integer("calories"),
+    /**
+     * Hoehenmeter der Einheit, bergauf — EINE Spalte fuer alle Quellen
+     * (AUFTRAG-STRECKE-UND-HOEHENMETER.md, Phase 1).
+     *
+     * Derselbe Weg wie `calories`: Strava liefert den Wert in der Liste, die
+     * wir ohnehin abrufen (`total_elevation_gain`) — er wurde bis zum
+     * 23.09.2026 weggeworfen, ein Athlet mit reinem Strava-Konto hatte damit
+     * NULL Hoehenmeter, obwohl er auf ein Trailrennen hin trainierte. Garmin,
+     * Apple Health und COROS tragen ihn im Detail (garminDetail.hoehenmeter)
+     * und werden beim Detailabruf hierher gespiegelt; der Altbestand kam per
+     * Migration 0106.
+     *
+     * BEWUSST NICHT ins garmin_detail fuer Strava: die Zusammenfuehrung
+     * (mergeDuplicateActivities) uebernimmt das Detail der Zweitquelle nur,
+     * wenn die Basis keins hat. Ein Strava-Teilobjekt `{hoehenmeter}` haette
+     * bei einem Athleten mit Strava vorn in der Quellen-Reihenfolge Garmins
+     * volles Detail (Zonen, Runden, Trainingseffekt) verdraengt.
+     */
+    elevationGainM: integer("elevation_gain_m"),
+    /**
+     * Hoehenmeter bergab. Heute nur von Garmin (Detail-Uebersicht) und COROS
+     * (FIT-Session); Strava und Apple Health liefern keinen Abstieg. Bei einer
+     * Runde ist er praktisch gleich dem Aufstieg, bei einer Strecke von A nach
+     * B nicht — deshalb eigene Spalte statt Annahme. Gebraucht wird er fuer
+     * die Bergab-Last (Phase 4 des Auftrags).
+     */
+    elevationLossM: integer("elevation_loss_m"),
     // ── Garmins Detailansicht dieser einen Einheit (Typ GarminActivityDetail) ──
     // Maximalpuls, Kalorien, Höhenmeter, Trittfrequenz, Trainingseffekt,
     // Zonen-Minuten, Runden, Wetter, Kraftsätze, Leistungszonen — heute alles
@@ -1530,6 +1557,8 @@ export type GarminActivityDetail = {
   maxHr?: number;
   kalorien?: number;
   hoehenmeter?: number;
+  /** Hoehenmeter bergab — Garmin (elevationLoss) und COROS (totalDescent), sonst fehlt er. */
+  hoehenmeterAb?: number;
   trittfrequenz?: number;
   /** Garmins Trainingseffekt 0-5: aerob = Grundlagenwirkung. */
   trainingseffektAerob?: number;

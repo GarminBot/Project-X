@@ -38,6 +38,12 @@ export type ExecutionEingabe = {
   avgWatts: number | null;
   normalizedWatts: number | null;
   garminDetail: GarminActivityDetail | null;
+  /**
+   * Hoehenmeter aus der Spalte (activities.elevation_gain_m). Gewinnt vor
+   * garminDetail.hoehenmeter — ein reines Strava-Konto hat kein Detail, und
+   * ohne die Spalte griffe die 5.7.1-Ausnahme am Berg dort nie.
+   */
+  hoehenmeter?: number | null;
 };
 
 export type ExecutionKennzahlen = {
@@ -192,7 +198,7 @@ export function berechneExecution(
     // Anstrengung zu halten. Erst deutlich darueber, UND zusammen mit einem
     // zweiten Signal, wird es eine Aussage.
     if (variabilityIndex >= VI_AUFFAELLIG) {
-      const hoehe = a.garminDetail?.hoehenmeter;
+      const hoehe = a.hoehenmeter ?? a.garminDetail?.hoehenmeter;
       hinweise.push(
         `Leistung sehr unruhig (VI ${variabilityIndex.toFixed(2)})` +
           (hoehe != null && hoehe > 300

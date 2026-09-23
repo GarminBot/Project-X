@@ -74,6 +74,9 @@ export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T
       // Listen-Endpunkt liefert das Detail nicht, der Detail-Abruf schon —
       // liegt es an der Zweitquelle derselben Einheit, gehoert es hierher.
       if (base.garminDetail == null && other.garminDetail != null) base.garminDetail = other.garminDetail;
+      // Hoehenmeter wie der Puls — Begruendung am Typ.
+      if (base.elevationGainM == null && other.elevationGainM != null) base.elevationGainM = other.elevationGainM;
+      if (base.elevationLossM == null && other.elevationLossM != null) base.elevationLossM = other.elevationLossM;
       // Strecke und Segmente ebenso. Begruendung je Feld oben am Typ.
       //
       // DIE GRENZE, die hier gilt wie fuer jedes andere Feld: die Gruppe ist
@@ -467,6 +470,17 @@ export type LoggedActivity = {
    * dessen Ergebnis danach verworfen wurde.
    */
   stravaSegments?: unknown;
+  /**
+   * Hoehenmeter bergauf/bergab (activities.elevation_gain_m/_loss_m).
+   *
+   * Wie der Puls ein Messwert derselben realen Einheit, deshalb aus der
+   * Zweitquelle ergaenzt: bei einem Athleten mit Garmin vorn und Strava als
+   * Weiterleitung traegt oft nur eine der beiden Zeilen den Wert. Ohne die
+   * Ergaenzung zaehlte die Wochensumme die Einheit mit 0 statt mit ihren
+   * Hoehenmetern — oder, ohne Zusammenfuehrung, doppelt.
+   */
+  elevationGainM?: number | null;
+  elevationLossM?: number | null;
 };
 
 export type ActivityLogGroup = { activities: LoggedActivity[]; sources: string[] };

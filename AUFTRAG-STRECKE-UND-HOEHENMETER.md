@@ -93,7 +93,7 @@ Alle geladenen Dateien liefen sauber durch (keine als „unsicher" markiert, Pro
    - Übrige Quellen (Polar, Suunto, COROS, Wahoo, Google Health): nur, wo die Antwort den Wert ohne zusätzlichen Abruf enthält.
 3. **Altbestand:**
    - Garmin und Apple Health per SQL in der Migration aus `garmin_detail->'hoehenmeter'`.
-   - Strava füllt sich über das 90-Tage-Fenster des Syncs von selbst, **aber nur, wenn die neue Spalte auch in `setWhere` von `upsertActivities` steht**. Sonst gilt die Zeile als unverändert und wird nie nachgetragen.
+   - Strava: **Korrektur beim Bau** — der Sync liest nach dem Erst-Sync nur **14 Tage** zurück, nicht 90. Deshalb einmal das volle 90-Tage-Fenster, mit Vermerk `connections.meta.hoehenmeterNachtrag`, danach wieder 14. Und die neue Spalte muss in `setWhere` von `upsertActivities` stehen, sonst gilt die Zeile als unverändert und wird nie nachgetragen.
 4. **Beide Zusammenführungen ergänzen**: `mergeDuplicateActivities` (`lib/analyticsShaping.ts`) und `mergeGroupForCoaching` (`lib/sync.ts`), je „fehlt → von der Zweitquelle nehmen", wie `calories`. Sonst zählt eine Garmin+Strava-Doppeleinheit entweder doppelt oder gar nicht.
 5. **Kontext:**
    - In `aktivitaetsZeile` und `compactActivities` ein „· 820 Hm" ab 50 Hm (dieselbe Schwelle wie im Urteil der Uhr).
@@ -263,7 +263,46 @@ Diese Punkte sind nicht entschieden, ich würde sie so bauen:
 
 ## 5. Stand der Umsetzung
 
-*(wird je Phase nachgetragen)*
+### Phase 1 — gebaut am 23.09.2026
+
+**Was jetzt gilt:**
+- `activities.elevation_gain_m` / `elevation_loss_m` (Migration 0106, Altbestand aus `garmin_detail.hoehenmeter`).
+- Strava aus der Liste (`stravaHoehenmeter` in `lib/strava.ts`: 0 bleibt 0, negativ und über 9000 m werden null).
+- Garmin, Apple Health und COROS über den Spiegel in `setActivityGarminDetail`. Der Abstieg kommt von Garmin (`elevationLoss`) und COROS (`totalDescent`).
+- Beide Zusammenführungen ergänzen die Höhenmeter aus der Zweitquelle.
+- Der einmalige 90-Tage-Nachtrag für Strava mit Vermerk in `connections.meta`.
+- Neues Modul `lib/hoehenmeter.ts` (rein):
+  - `hmBereich`: zu Fuss oder Rad. E-Bike zählt nicht, Bergsteigen ist zu Fuss, obwohl `classifySport` „mountain" dem Rad gibt.
+  - `hoehenmeterLage`: Schnitt über 4 und 8 Wochen, groesste Einheit, fehlende Werte. Ohne 8 Wochen Historie gibt es keinen 8-Wochen-Schnitt.
+  - `STRECKEN_SPORTARTEN`: die Liste, die Phase 2 wieder braucht.
+- Im Kontext:
+  - „· 805 Hm" in der Einheitszeile ab 50 Hm.
+  - Unter „## Trainingslast" die Zeile „Hoehenmeter zu Fuss/Rad …". Sie erscheint nur bei einer Strecken-Sportart als Hauptsport oder als künftigem Wettkampf.
+- Die 5.7.1-Ausnahme (unruhige Watt am Berg) und die Kerndaten nach dem Training lesen die Spalte vor dem Detail.
+
+**Verifiziert:**
+- 20 Prüfungen in `tests/hoehenmeter.test.mjs`, davon drei Flüsse gegen die lokale Datenbank:
+  - der echte `syncStravaForUser` mit abgefangenem Strava: 90 Tage beim ersten Lauf, 14 beim zweiten, die 40 Tage alte Einheit bekommt ihren Wert nach
+  - Spalte und Spiegel samt dem SQL der Migration selbst
+  - `buildAthleteContext` mit einer an Strava weitergeleiteten Garmin-Einheit: zählt einmal
+- **Sechs Gegenproben**, jede einzeln eingebaut und danach byte-gleich zurück. Jede schlägt an:
+  - Spalte fehlt in `setWhere` → 4 rot
+  - Zusammenführung ohne Ergänzung → rot
+  - Kontext aus den rohen statt den zusammengeführten Einheiten → rot
+  - Nachtrag ohne Vermerk → rot
+  - 5.7.1 nur aus dem Detail → rot
+  - Strava-Abbildung ohne den Wert → rot
+- tsc 0, Lint 0 Fehler.
+- Volle Suite 4'468, davon 5 rot, keine davon durch diese Phase:
+  - `stravaRueckblick`: der Wächter prüfte die alte Fenster-Regel am Quelltext. Nachgeführt; das Verhalten prüft jetzt der Sync-Test oben.
+  - `kontoExport`: in der gemeinsamen lokalen Datenbank liegt schon die Tabelle `ernaehrungsplaene` aus dem nicht gemergten Worktree essplan.
+  - `stripeWebhook`: Verbindungs-Timeout der lokalen Datenbank; scheitert genauso in einem Worktree ohne diese Änderung.
+
+**Zur Migration:** Das `when` von 0106 liegt bewusst 60 s vor `0106_ernaehrungsplan` aus dem Worktree essplan. Die war am 23.09. lokal schon angewendet, aber weder auf main noch in Produktion. Wer essplan mergt, nummeriert auf 0107 um und lässt das `when`. Es ist grösser, also wendet der Migrator sie in Produktion danach noch an. Lokal wurde 0106 von Hand eingespielt, weil der Migrator dort wegen der jüngeren essplan-Migration übersprungen hätte.
+
+**Nach dem Deploy nachsehen:** Beim nächsten Strava-Sync (Cron alle 10 Minuten) müssen die Strava-Einheiten der letzten 90 Tage Höhenmeter tragen, bei 53710169 also die 28 Läufe und Wanderungen. Und `connections.meta.hoehenmeterNachtrag` muss gesetzt sein.
+
+**Nicht verifizierbar:** ob Garmins Übersicht `elevationLoss` wirklich liefert (kein echter Abruf aus dieser Umgebung). Fehlt das Feld, bleibt der Abstieg leer, ohne Schaden. Das zeigt der erste Garmin-Detailabruf nach dem Deploy.
 
 ---
 

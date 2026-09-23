@@ -736,6 +736,13 @@
       "when": 1789965850793,
       "tag": "0105_runclub_info",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1790189790793,
+      "tag": "0106_aktivitaeten_hoehenmeter",
+      "breakpoints": true
     }
   ]
 }

@@ -49,6 +49,8 @@ import {
   getSourceOrder,
   beanspruecheSync,
   gibSyncFrei,
+  getConnectionOhneToken,
+  merkeStravaHoehenmeterNachtrag,
 } from "./repo";
 import { frischesToken } from "./anbieterZugang";
 import { DEFAULT_SOURCE_PRIORITY, mitManuell, sortiereNachQuelle } from "./sourcePriority";
@@ -139,10 +141,23 @@ export async function syncStravaForUser(userId: string): Promise<number> {
   // und das Kontingent gilt fuer die ganze Anwendung, nicht pro Athlet (siehe
   // StravaLimitError in lib/strava.ts). 14 Tage passen in eine Seite.
   const erstSync = !(await hasActivitiesFromSource(userId, "Strava"));
-  const rueckblickTage = erstSync ? STRAVA_SYNC_LOOKBACK_DAYS : 14;
+  // ── EINMAL TIEF FUER DIE HOEHENMETER ────────────────────────────────────
+  //
+  // `total_elevation_gain` wurde bis zum 23.09.2026 verworfen. Das schmale
+  // Fenster traegt ihn nur fuer 14 Tage nach — der Wochenschnitt im Kontext
+  // rechnet aber ueber 8 Wochen und laege sechs Wochen lang zu tief. Deshalb
+  // EINMAL das volle Fenster; der Vermerk in connections.meta haelt fest,
+  // dass es geschehen ist. Ohne ihn ginge JEDER Tick tief (zwei Seiten statt
+  // einer, gegen ein Kontingent, das die ganze Anwendung teilt).
+  const hoehenmeterNachtrag = !erstSync && !(await getConnectionOhneToken(userId, "strava"))?.meta?.hoehenmeterNachtrag;
+  const rueckblickTage = erstSync || hoehenmeterNachtrag ? STRAVA_SYNC_LOOKBACK_DAYS : 14;
   const afterUnix = Math.floor(Date.now() / 1000) - rueckblickTage * 86_400;
   const items = await fetchStravaActivities(accessToken, afterUnix);
   await upsertActivities(userId, items);
+  // Erst NACH dem gelungenen Schreiben vermerken: scheitert der Abruf, kommt
+  // der Nachtrag beim naechsten Tick wieder. Auch der Erst-Sync zaehlt — er
+  // hat die Hoehenmeter schon mitgebracht.
+  if (rueckblickTage === STRAVA_SYNC_LOOKBACK_DAYS) await merkeStravaHoehenmeterNachtrag(userId);
   await markConnectionSynced(userId, "strava");
 
   // Segmente der neuen Einheiten nachladen — best effort. Ein Fehler hier darf
@@ -858,6 +873,8 @@ type CoachableActivity = {
   avgPaceMinPerKm: number | null;
   /** Gemessene Kalorien (activities.calories) — quellen-agnostisch, siehe db/schema.ts. */
   calories?: number | null;
+  /** Hoehenmeter (activities.elevation_gain_m) — quellen-agnostisch, wie calories. */
+  elevationGainM?: number | null;
   /** Die aufgezeichnete Strecke — Begruendung fuers Ergaenzen im Merge unten. */
   route?: unknown;
   /** Stravas Segment-Auswertung — dito. */
@@ -886,6 +903,9 @@ export function mergeGroupForCoaching<T extends CoachableActivity>(activities: T
     // Kalorien liegen meist nur auf der Strava-Zeile (Detailabruf), die Basis
     // ist aber die Garmin-Zeile — ergänzen, wie beim Puls.
     if (base.calories == null && other.calories != null) base.calories = other.calories;
+    // Hoehenmeter ebenso: bei Garmin vorn liegen sie oft nur auf der
+    // Strava-Zeile (Garmin traegt sie erst nach dem Detailabruf).
+    if (base.elevationGainM == null && other.elevationGainM != null) base.elevationGainM = other.elevationGainM;
     // DIE SEGMENTE WAREN DER GRAVIERENDSTE FALL DERSELBEN LUECKE.
     //
     // Sie koennen per Konstruktion nur auf der Strava-Zeile liegen — der
@@ -1045,7 +1065,16 @@ export function describeCompletedWorkout(
  * Datenbank und ohne Netz testbar ist, und das soll so bleiben.
  */
 async function postWorkoutZusatz(p: {
-  primary: { title: string; date: string; type: string; distanceKm: number; durationMin: number; avgHr: number | null; rpe?: number | null };
+  primary: {
+    title: string;
+    date: string;
+    type: string;
+    distanceKm: number;
+    durationMin: number;
+    avgHr: number | null;
+    rpe?: number | null;
+    elevationGainM?: number | null;
+  };
   detail: GarminActivityDetail | null;
   state: AthleteState;
   profile: AthleteState["profile"];
@@ -1063,7 +1092,10 @@ async function postWorkoutZusatz(p: {
   const kern: string[] = [];
   if (tss > 0) kern.push(`Belastung ${tss} TSS`);
   if (detail?.maxHr) kern.push(`Max-Puls ${detail.maxHr} bpm`);
-  if (detail?.hoehenmeter && detail.hoehenmeter >= 100) kern.push(`${detail.hoehenmeter} Hm`);
+  // Spalte vor Detail: bei einem reinen Strava-Konto gibt es kein Detail,
+  // die Hoehenmeter stehen nur in der Spalte.
+  const hm = primary.elevationGainM ?? detail?.hoehenmeter ?? null;
+  if (hm != null && hm >= 100) kern.push(`${hm} Hm`);
   if (kern.length > 0) kern.push("das ist der Hauptteil deiner Nachricht");
   if (kern.length > 0) zusatz.push(`Kerndaten dieser Einheit: ${kern.join(", ")}.`);
 
@@ -1435,11 +1467,14 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
           avgWatts: null,
           normalizedWatts: null,
           garminDetail: (primary.garminDetail ?? null) as GarminActivityDetail | null,
+          hoehenmeter: primary.elevationGainM,
         },
         profile.performanceSettings ?? null,
       ),
       sessionTyp: einheitenAmTag(plan, primary.date)[0]?.sessionTyp ?? null,
-      hoehenmeter: (primary.garminDetail as GarminActivityDetail | null)?.hoehenmeter ?? null,
+      // Spalte vor Detail — sonst gilt die 5.7.1-Ausnahme am Berg nur fuer
+      // Athleten mit Garmin-Detail, nicht fuer ein reines Strava-Konto.
+      hoehenmeter: primary.elevationGainM ?? (primary.garminDetail as GarminActivityDetail | null)?.hoehenmeter ?? null,
     });
 
     // ── §5.12: die Bausteine, die die Decision Engine nicht kennt ──────────

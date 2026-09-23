@@ -82,9 +82,14 @@ test("der Sync-Code nutzt die Unterscheidung", async (t) => {
   assert.ok(i > 0, "Strava-Rueckblick nicht gefunden");
   const umgebung = s.slice(Math.max(0, i - 1200), i + 300);
 
-  await t.test("Erst-Sync tief, danach schmal", () => {
+  await t.test("Erst-Sync tief, der einmalige Hoehenmeter-Nachtrag tief, danach schmal", () => {
     assert.match(umgebung, /hasActivitiesFromSource\(userId, "Strava"\)/);
-    assert.match(umgebung, /erstSync \? STRAVA_SYNC_LOOKBACK_DAYS : 14/);
+    // Seit 23.09.2026 (AUFTRAG-STRECKE-UND-HOEHENMETER.md, Phase 1) geht auch
+    // der einmalige Nachtrag der Hoehenmeter tief — aber nur, solange der
+    // Vermerk fehlt. Das Verhalten selbst (90 Tage, dann 14) prueft
+    // tests/hoehenmeter.test.mjs ueber den echten Sync-Pfad.
+    assert.match(umgebung, /erstSync \|\| hoehenmeterNachtrag \? STRAVA_SYNC_LOOKBACK_DAYS : 14/);
+    assert.match(umgebung, /meta\?\.hoehenmeterNachtrag/);
   });
 
   await t.test("die Quellen-Zeichenkette passt zu der, die geschrieben wird", () => {

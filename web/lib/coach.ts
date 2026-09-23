@@ -80,6 +80,7 @@ import {
   type Zyklusphase,
 } from "./gating";
 import { wochenVolumenSprung } from "./trainingLoad";
+import { STRECKEN_SPORTARTEN, hoehenmeterAuf, hoehenmeterLage, renderHoehenmeter } from "./hoehenmeter";
 import { CALENDAR_PROVIDERS, istVorlaeufigerSchlaf } from "./repo";
 import { MARKER_ANLEITUNG } from "./chatMarker";
 import { FORMAT_ANLEITUNG } from "./textFormat";
@@ -566,6 +567,11 @@ function aktivitaetsZeile(a: Activity, mitQuelle = false): string {
   if (a.avgHr) teile.push(`Ø Puls ${a.avgHr} bpm`);
   const tempo = a.avgPaceMinPerKm ? tempoMitLabel(a.avgPaceMinPerKm, a.type) : "";
   if (tempo) teile.push(tempo);
+  // Ab 50 Hm — dieselbe Schwelle wie im Urteil der Uhr. Darunter ist es eine
+  // flache Einheit, und die Zahl waere nur Rauschen in jeder Zeile. Ohne sie
+  // sah der Coach bei "12 km, 7:40/km" nicht, dass es ein Berglauf war.
+  const hm = hoehenmeterAuf(a);
+  if (hm != null && hm >= 50) teile.push(`${hm} Hm`);
   if (mitQuelle) teile.push(`Quelle: ${a.source}`);
   return `- ${a.date}: ${a.title} [${a.type}] (${teile.join(", ")}${describeEffort(a)}) [id ${a.id}]`;
 }
@@ -735,6 +741,7 @@ function zonenZeile(activities: Activity[], settings?: PerformanceSettings | nul
           avgWatts: neueste.avgWatts,
           normalizedWatts: neueste.normalizedWatts,
           garminDetail: neueste.garminDetail ?? null,
+          hoehenmeter: neueste.elevationGainM,
         },
         settings ?? null,
       ).hinweise
@@ -2211,6 +2218,23 @@ export function buildAthleteContext(params: {
   // gegen dieses Datum bestimmt.
   const today = todayIsoZurich();
 
+  // ── HOEHENMETER PRO WOCHE (AUFTRAG-STRECKE-UND-HOEHENMETER.md, Phase 1) ──
+  //
+  // Nur fuer Sportarten mit Strecke — als Hauptsportart ODER als kuenftiger
+  // Wettkampf (ein Fussballer, der im Dezember einen Lauf bestreitet, braucht
+  // sie; ohne einen solchen waeren seine 85 Hm pro Woche Rauschen). Aus den
+  // ZUSAMMENGEFUEHRTEN Einheiten, sonst zaehlte jede an Strava
+  // weitergeleitete Garmin-Einheit doppelt. Leer, wenn es keinen Wert gibt.
+  const hoehenmeterRelevant =
+    STRECKEN_SPORTARTEN.has(profile.sport as Sport) ||
+    races.some(
+      (r) =>
+        r.date >= today &&
+        (r.kind ?? "wettkampf") === "wettkampf" &&
+        STRECKEN_SPORTARTEN.has((r.sport ?? profile.sport) as Sport),
+    );
+  const hoehenmeterText = hoehenmeterRelevant ? renderHoehenmeter(hoehenmeterLage(einheiten, heuteIso)) : "";
+
   const raceList =
     races.length > 0
       ? races
@@ -3198,7 +3222,7 @@ ${
   trainability.score != null
     ? `\nBelastbarkeit heute: ${trainability.score}/100 (${trainability.begruendung}).`
     : ""
-}
+}${hoehenmeterText ? `\n${hoehenmeterText}` : ""}
 ${garmin ? `
 ${/* Tageszaehler haengen an `ohneJetzt`, NICHT an `compact`: nur wenn es einen
       fluechtigen Block gibt (Chat), duerfen sie hier fehlen — dort stehen sie

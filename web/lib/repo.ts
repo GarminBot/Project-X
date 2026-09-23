@@ -794,6 +794,8 @@ const KONTEXT_SPALTEN = {
   normalizedWatts: activitiesTable.normalizedWatts,
   deviceWatts: activitiesTable.deviceWatts,
   calories: activitiesTable.calories,
+  elevationGainM: activitiesTable.elevationGainM,
+  elevationLossM: activitiesTable.elevationLossM,
   createdAt: activitiesTable.createdAt,
   garminDetail: GARMIN_SKALAR,
   // MX-Messwerte (R-55/R-56). Anders als garmin_detail NICHT beschnitten:
@@ -1094,6 +1096,13 @@ export async function upsertActivities(
      * ohne Umbau mitgeben kann. Wie bei avgHr: coalesce, nie ueberschreiben.
      */
     calories?: number | null;
+    /**
+     * Hoehenmeter bergauf/bergab — optional, heute liefert sie Strava in der
+     * Liste (nur bergauf). Wie calories: coalesce, ein fehlender Wert loescht
+     * nichts.
+     */
+    elevationGainM?: number | null;
+    elevationLossM?: number | null;
     /** Ortszeit-Zeichenkette; nur Garmin und Strava liefern eine (siehe db/schema.ts). */
     startedAt?: string | null;
     // Optional, weil nicht jede Quelle Leistung liefert (Oura, Apple Health)
@@ -1191,6 +1200,8 @@ export async function upsertActivities(
     maxWatts: sql`coalesce(${ex(t.maxWatts)}, ${t.maxWatts})`,
     deviceWatts: sql`coalesce(${ex(t.deviceWatts)}, ${t.deviceWatts})`,
     calories: sql`coalesce(${ex(t.calories)}, ${t.calories})`,
+    elevationGainM: sql`coalesce(${ex(t.elevationGainM)}, ${t.elevationGainM})`,
+    elevationLossM: sql`coalesce(${ex(t.elevationLossM)}, ${t.elevationLossM})`,
   };
   const setWhere = sql`${t.date} is distinct from ${ex(t.date)}
     or ${t.title} is distinct from ${ex(t.title)}
@@ -1204,7 +1215,9 @@ export async function upsertActivities(
     or (${ex(t.normalizedWatts)} is not null and ${t.normalizedWatts} is distinct from ${ex(t.normalizedWatts)})
     or (${ex(t.maxWatts)} is not null and ${t.maxWatts} is distinct from ${ex(t.maxWatts)})
     or (${ex(t.deviceWatts)} is not null and ${t.deviceWatts} is distinct from ${ex(t.deviceWatts)})
-    or (${ex(t.calories)} is not null and ${t.calories} is distinct from ${ex(t.calories)})`;
+    or (${ex(t.calories)} is not null and ${t.calories} is distinct from ${ex(t.calories)})
+    or (${ex(t.elevationGainM)} is not null and ${t.elevationGainM} is distinct from ${ex(t.elevationGainM)})
+    or (${ex(t.elevationLossM)} is not null and ${t.elevationLossM} is distinct from ${ex(t.elevationLossM)})`;
 
   let geschrieben = 0;
   for (let i = 0; i < zeilen.length; i += 200) {
@@ -1635,6 +1648,15 @@ export async function setActivityGarminDetail(
   // Spalte. Bestehendes gewinnt, wie bei avgHr.
   if (detail?.kalorien != null && detail.kalorien > 0) {
     patch.calories = sql`coalesce(${activitiesTable.calories}, ${Math.round(detail.kalorien)})`;
+  }
+  // Hoehenmeter ebenso (activities.elevation_gain_m/_loss_m) — derselbe Weg
+  // fuer Garmin, Apple Health und COROS, die alle ueber diese Funktion
+  // schreiben. 0 ist ein echter Wert (Bahn, Laufband).
+  if (detail?.hoehenmeter != null && detail.hoehenmeter >= 0 && detail.hoehenmeter <= 9000) {
+    patch.elevationGainM = sql`coalesce(${activitiesTable.elevationGainM}, ${Math.round(detail.hoehenmeter)})`;
+  }
+  if (detail?.hoehenmeterAb != null && detail.hoehenmeterAb >= 0 && detail.hoehenmeterAb <= 9000) {
+    patch.elevationLossM = sql`coalesce(${activitiesTable.elevationLossM}, ${Math.round(detail.hoehenmeterAb)})`;
   }
   if (opts.avgHr != null) patch.avgHr = sql`coalesce(${activitiesTable.avgHr}, ${opts.avgHr})`;
   // BESTEHENDES gewinnt (coalesce mit der Spalte zuerst): hat der Athlet sein
@@ -5500,6 +5522,20 @@ export async function ergaenzeGarminPrognosen(userId: string, tage: GarminProgno
  * atomar per `||` wie merkeSyncSpur, damit der Rest von `meta`
  * (autoPushWorkouts, letzterSync, gesperrtBis) unberuehrt bleibt.
  */
+/**
+ * Vermerk, dass Stravas volles Fenster einmal mit Hoehenmetern nachgeladen
+ * wurde (Migration 0106, lib/sync.ts syncStravaForUser). Atomar per `||` wie
+ * merkePrognoseVerlaufStand — der Rest von `meta` bleibt unberuehrt.
+ */
+export async function merkeStravaHoehenmeterNachtrag(userId: string): Promise<void> {
+  await db
+    .update(connectionsTable)
+    .set({
+      meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify({ hoehenmeterNachtrag: new Date().toISOString() })}::jsonb`,
+    })
+    .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, "strava")));
+}
+
 export async function merkePrognoseVerlaufStand(userId: string, stand: PrognoseVerlaufStand): Promise<void> {
   await db
     .update(connectionsTable)

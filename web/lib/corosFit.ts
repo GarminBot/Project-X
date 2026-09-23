@@ -189,6 +189,8 @@ export function detailAusFitNachrichten(
   if (kcal != null && kcal > 0) detail.kalorien = Math.round(kcal);
   const hm = n(session, "totalAscent");
   if (hm != null && hm >= 0) detail.hoehenmeter = Math.round(hm);
+  const hmAb = n(session, "totalDescent");
+  if (hmAb != null && hmAb >= 0) detail.hoehenmeterAb = Math.round(hmAb);
   const sStart = datum(session, "startTime") ?? start;
   if (sStart) detail.startZeit = sStart.toISOString();
 
