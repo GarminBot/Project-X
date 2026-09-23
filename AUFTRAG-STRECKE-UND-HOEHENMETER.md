@@ -425,6 +425,16 @@ Diese Punkte sind nicht entschieden, ich würde sie so bauen:
 
 **Nicht verifizierbar:** der lange Schwanz der Veranstalterseiten; 14 Rennen sind eine Stichprobe. Ausserdem eine echte Telegram-Zustellung der Meldung und die interne Route mit `after()` auf Vercel (lokal läuft nach `after()` nichts nach). Das zeigt der Nachlauf in Produktion.
 
+**Nach dem Deploy nachgesehen (24.09.2026, 01:31 Ortszeit), nur lesend in `BEGIN READ ONLY`:**
+- Migration 0107 in Produktion angewendet: Zeile 109 mit `when` …820793, nach 0108. `races.eckdaten` ist vorhanden. Vorher waren alle Worktree-Journale durchsucht, keines wartete mit einer anderen Migration.
+- Live-Stand `859d814` ab dem Takt um 01:30. Er lief mit dem neuen Code ohne Fehler, danach waren alle 6 Pool-Backends ohne Read-only.
+- **Noch keine Suche angestossen, und das ist richtig so:** 01:30 liegt ausserhalb von 8 bis 21 Uhr. Die fünf A/B-Rennen haben noch keinen Suchvermerk: Trail & Tarmac, Backyard Ultra, Trail do Aqueduto, Luzern Swiss City Marathon und Gippingen Stauseelauf. Der erste Takt ab 8 Uhr stösst alle fünf an, denn kein Athlet hat mehr als zwei davon.
+- **Offen:**
+  - das Ergebnis dieser fünf Suchen; nach der Messung erwartet: zweimal nichts, dreimal nur Eckdaten;
+  - die Kosten je Suche aus `api_usage` (Label `strecke`). Lokal sind sie nicht mehr ablesbar, das Messkonto samt Kostenzeilen ist gelöscht;
+  - ob die Meldungen per Telegram ankommen (`sent_notifications`, kind `strecke`).
+- **Vorfall dabei, mitverursacht:** Die Prüfskripte dieser Session setzten `SET default_transaction_read_only = on` am Transaction-Pooler, um 22:36 UTC zweimal und um 22:59 einmal. Die 15 Sync-Schreibfehler um 22:40 passen zeitlich zu den Läufen um 22:36. Behoben hat sie die essplan-Session um 22:50, siehe CLAUDE.md, Arbeitsweise, „Nie SET". Um 23:17 waren alle 6 Daten-Backends sauber und jünger als das letzte `SET`. Seither nur `BEGIN READ ONLY`.
+
 **Zur Migration:** 0107 hat `when` 1790189820793. Die essplan-Migration wurde inzwischen als **0108** mit `when` 1790189800793 gemergt und ist in Produktion angewendet (am 24.09. nachgesehen). Der Migrator vergleicht nur mit dem grössten angewendeten `when`, also läuft 0107 danach noch. Im Journal steht sie nach idx (0106, 0107, 0108), damit die nächste generierte Migration 0109 heisst. Lokal wurde 0107 von Hand eingespielt.
 
 ---

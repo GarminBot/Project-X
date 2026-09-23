@@ -198,7 +198,11 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - Sichtprüfung `/plan` bei 1440 und 390 px, hell und dunkel.
   - tsc 0, Lint 0. Volle Suite nach dem Rebase: 4'706 von 4'706 grün. Danach kam nur noch das Tagesfenster dazu, 93 von 93 in den betroffenen Dateien.
 - **Vorfall, mitverursacht:** Meine nur lesenden Prüfskripte setzten `SET default_transaction_read_only = on` am Transaction-Pooler, um 22:36 UTC zweimal und um 22:59 UTC einmal. Die 15 Sync-Schreibfehler um 22:40 passen zeitlich zu den Läufen um 22:36. Um 23:17 UTC waren alle 6 Daten-Backends sauber und jünger als das letzte `SET`. Seither nur noch `BEGIN READ ONLY` (siehe Arbeitsweise, Nachtrag).
-- **Nicht verifizierbar:** der lange Schwanz der Veranstalterseiten (14 Rennen sind eine Stichprobe), eine echte Telegram-Zustellung und die Route mit `after()` auf Vercel. Das zeigt der Nachlauf in Produktion.
+- **Nach dem Deploy nachgesehen (01:31 Ortszeit, nur lesend):**
+  - 0107 in Produktion (nach 0108), Live-Stand `859d814`, der erste Takt fehlerfrei.
+  - Noch keine Suche angestossen, richtig so, denn es war nachts. Die fünf A/B-Rennen bekommen sie beim ersten Takt ab 8 Uhr.
+  - **Offen:** deren Ergebnis, die Kosten je Suche (`api_usage`, Label `strecke`) und die Telegram-Zustellung (`sent_notifications`, kind `strecke`).
+- **Nicht verifizierbar:** der lange Schwanz der Veranstalterseiten (14 Rennen sind eine Stichprobe), eine echte Telegram-Zustellung und die Route mit `after()` auf Vercel. Das zeigt der Nachlauf ab 8 Uhr.
 
 ---
 
