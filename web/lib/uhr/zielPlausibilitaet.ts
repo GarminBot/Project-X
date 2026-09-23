@@ -153,7 +153,9 @@ export function bereinigeZiele(plan: WatchPlan, s?: Schwellen | null): ZielBerei
       text: `${entfernt === 1 ? "1 Zielwert" : `${entfernt} Zielwerte`} entfernt — ${SPORT_WORT[plan.sport] ?? "diese Trainingsart"} steuert die Uhr nicht über Puls, Watt oder Pace.`,
     });
   }
-  return { plan: geaendert ? { sport: plan.sport, steps } : plan, verluste };
+  // `...plan`, nicht `{ sport, steps }`: der Plan traegt inzwischen weitere
+  // Felder (nachgebaut), und die muessen die Bereinigung ueberleben.
+  return { plan: geaendert ? { ...plan, steps } : plan, verluste };
 }
 
 /**

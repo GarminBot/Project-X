@@ -36,7 +36,9 @@ export type VerlustArt =
   | "offener-schritt"
   | "uhrzeit"
   | "termin"
-  | "struktur";
+  | "struktur"
+  /** Kraft: eine Uebung ohne Eintrag in Garmins Katalog, oder der Katalog wurde abgelehnt (lib/uhr/garminKraft.ts). */
+  | "uebung";
 
 export type Verlust = { art: VerlustArt; text: string };
 

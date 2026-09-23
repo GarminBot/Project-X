@@ -726,6 +726,15 @@ export type WatchSingleStep = {
   durationMinutes?: number;
   distanceMeters?: number;
   target?: WatchStepTarget;
+  /**
+   * Kraft: Wiederholungen je Satz. Garmin beendet den Schritt dann nach
+   * Wiederholungen statt nach Zeit (lib/uhr/garminKraft.ts); durationMinutes
+   * bleibt als realistische Satzdauer fuer die Geraete, die keine
+   * Wiederholungen kennen (.fit, Intervals.icu, Wahoo, COROS).
+   */
+  reps?: number;
+  /** Kraft: Gewicht in kg, wenn genannt — steht auf der Uhr neben der Uebung. */
+  gewichtKg?: number;
 };
 // Nur EINE Verschachtelungsebene — deckungsgleich mit garmin-connect-sdks
 // WorkoutRepeatStepInput, das selbst auch nur WorkoutExecutableStepInput
@@ -904,6 +913,14 @@ export type WatchSport = (typeof WATCH_SPORTS)[number];
 export type WatchPlan = {
   sport: WatchSport;
   steps: WatchStep[];
+  /**
+   * Tag (YYYY-MM-DD), an dem der Bulk-Push diese Struktur wegen eines
+   * Befunds (lib/uhrStrukturTreue.ts) neu gebaut hat. Der Bulk baut hoechstens
+   * EINMAL neu — sonst kostete eine Struktur, die beide Modelle nicht besser
+   * hinbekommen, bei jedem Lauf zwei Modellaufrufe. Der bewusste Einzel-Push
+   * baut immer neu.
+   */
+  nachgebaut?: string;
 };
 
 export type ZoneCeilings = { z1Max?: number; z2Max?: number; z3Max?: number; z4Max?: number };

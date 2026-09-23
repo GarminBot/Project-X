@@ -57,7 +57,11 @@ export const WATCH_STRUCTURE_RULES =
   // "% 1RM" aus dem Text) oder "Watt 0-0". lib/uhrStrukturTreue.ts und
   // lib/uhr/zielPlausibilitaet.ts fangen das ab — die Regel hier soll es gar
   // nicht erst entstehen lassen.
-  "- KRAFT im Detail: JEDER SATZ ist ein eigener Schritt — pro Übung ein repeat-Block mit iterations = Anzahl Sätze, darin ein interval-Schritt (description = Übung und Wiederholungszahl, z.B. 'Kniebeuge 5 Wdh.', Dauer = realistische Satzdauer) und ein rest-Schritt für die Satzpause. NIE mehrere Sätze in einen langen Schritt packen ('Kniebeuge: 4 Sätze, 12 Min' ist falsch). Jeder Belastungsschritt bei Kraft/Core/HIIT/Yoga trägt einen Übungsnamen. Kraft, Yoga und Pilates bekommen KEIN target.\n" +
+  // Seit dem 23.09.2026 geht Kraft so auf die Garmin-Uhr, wie Garmin selbst
+  // Kraft beschreibt (lib/uhr/garminKraft.ts): Uebung aus dem Katalog,
+  // Wiederholungen statt Countdown. Dafuer braucht jeder Satz einen
+  // erkennbaren Uebungsnamen und die Wiederholungszahl im Feld reps.
+  "- KRAFT im Detail: JEDER SATZ ist ein eigener Schritt — pro Übung ein repeat-Block mit iterations = Anzahl Sätze, darin ein interval-Schritt und ein rest-Schritt (NIE recovery) für die Satzpause. Der interval-Schritt trägt: description = gängiger Übungsname zuerst (Kniebeuge, Kreuzheben, Ausfallschritt, Bulgarian Split Squat, Hip Thrust, Bankdrücken, Rudern, Klimmzug, Liegestütze, Plank, Dead Bug …), dann Zusätze; reps = Wiederholungen je Satz (bei '8-12' die 8); gewichtKg, wenn ein Gewicht genannt ist; durationMinutes = realistische Satzdauer. Halteübungen (Plank, Wandsitz, Hängen) ohne reps, mit durationMinutes. NIE mehrere Sätze in einen langen Schritt packen ('Kniebeuge: 4 Sätze, 12 Min' ist falsch). Kraft, Yoga und Pilates bekommen KEIN target.\n" +
   "- Zielwerte sind IMMER absolute Werte in bpm, Watt oder min/km — nie Zonennummern (3-4), nie Anteile (0.6-0.7), nie Prozent (80-90 % 1RM) und nie 0. Passt kein Wert, dann KEIN target-Feld.\n" +
   // Der gemeldete Fehler vom 19.09.2026, woertlich: "10 Min Z1 einlaufen,
   // 28 Min Z2, DARIN 6 Antritte à 50 m mit vollen Pausen, letzte 10 Min
@@ -287,7 +291,7 @@ export async function ensureWatchPlan(
      * Bitte — dort waeren es sieben Aufrufe fuer etwas, das niemand
      * angefordert hat.
      */
-    neuBeiUnvollstaendig?: boolean;
+    neuBeiUnvollstaendig?: boolean | "einmal";
     /**
      * Die Leistungsschwellen als Zahlen — fuer die Plausibilitaet der
      * Zielwerte (lib/uhr/zielPlausibilitaet.ts). `thresholds` ist derselbe
@@ -327,7 +331,13 @@ export async function ensureWatchPlan(
     const treue = pruefeStrukturTreue(row.detail, gespeichert.steps);
     const kraft = pruefeKraftStruktur(gespeichert.sport, gespeichert.steps);
     const hinweis = !treue.treu ? treue.hinweis : !kraft.ok ? kraft.hinweis : undefined;
-    if (!hinweis || !opts?.neuBeiUnvollstaendig || !row.watchEligible) {
+    // "einmal" (Bulk-Push): nur, wenn diese Struktur noch nie nachgebaut
+    // wurde — der Bulk laeuft bei jeder Planaenderung, und eine Struktur, die
+    // beide Modelle nicht besser hinbekommen, darf nicht bei jedem Lauf zwei
+    // Aufrufe kosten. `true` (bewusster Einzel-Push): immer.
+    const darfNeu =
+      opts?.neuBeiUnvollstaendig === true || (opts?.neuBeiUnvollstaendig === "einmal" && !gespeichert.nachgebaut);
+    if (!hinweis || !darfNeu || !row.watchEligible) {
       return fertig(gespeichert, false, hinweis);
     }
     console.warn(`ensureWatchPlan: gespeicherte Struktur fuer "${row.title}" unvollstaendig, erzeuge neu — ${hinweis}`);
@@ -360,5 +370,9 @@ export async function ensureWatchPlan(
   if (hinweis) {
     console.warn(`ensureWatchPlan: Struktur unvollstaendig fuer "${row.title}" — ${hinweis}`);
   }
-  return fertig({ sport, steps: generated.steps }, true, hinweis);
+  // Hat diese Erzeugung eine gespeicherte Struktur ERSETZT, traegt die neue
+  // den Tag — daran erkennt der Bulk-Push, dass sein einer Versuch verbraucht
+  // ist (siehe WatchPlan.nachgebaut in db/schema.ts).
+  const nachgebaut = gespeichert ? { nachgebaut: new Date().toISOString().slice(0, 10) } : {};
+  return fertig({ sport, steps: generated.steps, ...nachgebaut }, true, hinweis);
 }

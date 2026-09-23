@@ -13,6 +13,7 @@
 
 import {
   GarminRateLimitError,
+  GarminRequestError,
   buildWorkoutPayload,
   type CreateWorkoutInput,
   type WorkoutCreateRequest,
@@ -23,6 +24,7 @@ import {
 import type { GarminConnectSDK } from "garmin-connect-sdk";
 import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/db/schema";
 import { isSdkNativeSport, resolveGarminSportType } from "./garminSportTypes";
+import { bereichereKraftPayload, istKraftFamilie, kraftVerluste } from "./uhr/garminKraft";
 import { restoreGarminSession } from "./garminConnect";
 import { beanspruchePush, entferneWatchWaisen, ergaenzeWatchWaisen, getAthleteProfile, getPlannedWorkouts, gibPushFrei, saveWatchPlan, updateWatchPushResult, WATCH_PUSH_MAX_VERSUCHE } from "./repo";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "./time";
@@ -195,6 +197,16 @@ export async function buildCreateWorkoutInput(
   plan: WatchPlan,
   /** Planzeile, zu der das Workout gehoert — landet als Rueckbezug im Marker. */
   plannedWorkoutId?: string,
+  opts?: {
+    /**
+     * Kraft: Garmins Uebungskatalog anwenden (Vorgabe) — Uebung je Schritt,
+     * Wiederholungen statt Zeit, Pausen als "rest" (lib/uhr/garminKraft.ts).
+     * false ist der Rueckfall, wenn Garmin die angereicherte Nutzlast
+     * abgelehnt hat: dann gehen die Schritte wie bis zum 23.09.2026 als
+     * Zeitschritte mit Notiz.
+     */
+    katalog?: boolean;
+  },
 ): Promise<WorkoutCreateRequest> {
   const estimatedDurationSeconds = estimateDurationSeconds(plan.steps);
   const typedInput: CreateWorkoutInput = {
@@ -219,11 +231,25 @@ export async function buildCreateWorkoutInput(
   const sportType = await resolveGarminSportType(sdk, plan.sport);
   const payload = buildWorkoutPayload(typedInput);
   const segments = payload.workoutSegments as { sportType: unknown }[] | undefined;
-  return {
+  const roh = {
     ...payload,
     sportType,
     ...(Array.isArray(segments) ? { workoutSegments: segments.map((seg) => ({ ...seg, sportType })) } : {}),
   };
+  // Kraft (auch HIIT und Cardio): so, wie Garmin selbst ein Kraft-Workout
+  // beschreibt — Uebung aus dem Katalog, Wiederholungen statt Countdown,
+  // Satzpause als "rest". Bis zum 23.09.2026 stand auf der Uhr "Interval 2:00"
+  // fuer "Kniebeuge 4 Wdh.".
+  return istKraftFamilie(plan.sport) && opts?.katalog !== false ? bereichereKraftPayload(roh, plan) : roh;
+}
+
+/**
+ * Lehnt Garmin die NUTZLAST ab (400/422)? Kein Rate-Limit, keine abgelaufene
+ * Sitzung, kein Serverfehler — die haben eigene Klassen bzw. Statuscodes und
+ * werden nicht durch ein anderes Payload besser.
+ */
+function istAblehnung(err: unknown): boolean {
+  return err instanceof GarminRequestError && !(err instanceof GarminRateLimitError) && (err.statusCode === 400 || err.statusCode === 422);
 }
 
 function watchErrorMessage(err: unknown): string {
@@ -336,7 +362,10 @@ async function pushWorkoutOhneSperre(sdk: GarminConnectSDK, workout: PushZeile):
   // Schritt wird NICHT vorab abgefangen: buildExecutableStep wirft weiter
   // denselben Text, im selben Moment wie vor dem Umbau.
   const abbildung = bildeAb(workout.watchPlan, GARMIN, workout.schwellen ?? null, { startTime: workout.startTime ?? null });
-  const verluste = abbildung.verluste.length > 0 ? { verluste: abbildung.verluste } : {};
+  // Kraft: welche Uebungen keinen Eintrag in Garmins Katalog haben, erfaehrt
+  // der Athlet — sie laufen als Zeitschritt mit Notiz, wie frueher alle.
+  const kraft = istKraftFamilie(abbildung.plan.sport);
+  const zusatz: Verlust[] = kraft ? kraftVerluste(abbildung.plan) : [];
   // ERST RAEUMEN, DANN ANLEGEN. Scheitert das Raeumen aus einem anderen Grund
   // als "gibt es nicht mehr", wird bewusst NICHTS angelegt: eine ausgebliebene
   // Aktualisierung ist aergerlich, zwei Trainings am selben Tag auf der Uhr
@@ -367,9 +396,24 @@ async function pushWorkoutOhneSperre(sdk: GarminConnectSDK, workout: PushZeile):
     // Loeschkandidat"), war damit wirkungslos — ein Workout, dessen ID beim
     // Function-Kill zwischen create und dem Zurueckschreiben verlorenging,
     // fiel danach in den Zweig "altlast" statt "unser".
-    const created = await sdk.workouts.create(
-      await buildCreateWorkoutInput(sdk, workout.title, abbildung.plan, workout.id),
-    );
+    let created: Awaited<ReturnType<typeof sdk.workouts.create>>;
+    try {
+      created = await sdk.workouts.create(await buildCreateWorkoutInput(sdk, workout.title, abbildung.plan, workout.id));
+    } catch (err) {
+      // KRAFT, ZWEITER VERSUCH OHNE KATALOG. Die Form der Kraft-Nutzlast ist
+      // inoffiziell belegt (lib/uhr/garminKraft.ts), nicht garantiert. Lehnt
+      // Garmin sie ab, geht dieselbe Einheit einmal so, wie sie bis zum
+      // 23.09.2026 immer ging — Zeitschritte mit Notizen. Lieber das auf der
+      // Uhr als gar nichts, und der Athlet erfaehrt, was fehlt. Bei einer
+      // Ablehnung ist nichts angelegt worden — kein Doppel moeglich.
+      if (!(kraft && istAblehnung(err))) throw err;
+      console.warn(`pushWorkoutOhneSperre: Garmin lehnt die Kraft-Nutzlast mit Katalog ab (${watchErrorMessage(err)}) — zweiter Versuch ohne Katalog fuer "${workout.title}".`);
+      created = await sdk.workouts.create(await buildCreateWorkoutInput(sdk, workout.title, abbildung.plan, workout.id, { katalog: false }));
+      zusatz.push({
+        art: "uebung",
+        text: "Garmin hat den Übungskatalog abgelehnt — die Einheit liegt als Zeitschritte mit Notizen auf der Uhr, ohne Wiederholungszähler.",
+      });
+    }
     angelegt = String(created.workoutId);
     const schedule = await sdk.workouts.schedule({ workoutId: created.workoutId, date: workout.date });
     await updateWatchPushResult(workout.id, {
@@ -378,7 +422,8 @@ async function pushWorkoutOhneSperre(sdk: GarminConnectSDK, workout: PushZeile):
       garminScheduleId: schedule.workoutScheduleId != null ? String(schedule.workoutScheduleId) : null,
       watchPushError: null,
     });
-    return { ok: true, ...verluste };
+    const verluste = [...abbildung.verluste, ...zusatz];
+    return verluste.length > 0 ? { ok: true, verluste } : { ok: true };
   } catch (err) {
     const rateLimited = err instanceof GarminRateLimitError;
     const error = watchErrorMessage(err);
@@ -820,7 +865,15 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
     // (lib/uhr/zielPlausibilitaet.ts). Was dabei entfaellt, steht im Log —
     // der Bulk-Lauf hat keinen Athleten vor sich, dem er es sagen koennte;
     // beim bewussten Einzel-Push kommt es als Verlust zurueck.
-    const resolved = await ensureWatchPlan(w, thresholds, userId, { schwellen: lage.schwellen });
+    //
+    // "einmal": eine gespeicherte Struktur mit Befund (Intervalle fehlen,
+    // Kraft-Schritte ohne Uebungsnamen, Saetze gefaltet) wird EINMAL neu
+    // gebaut, bevor sie auf die Uhr geht. Bis zum 23.09.2026 pushte der Bulk
+    // sie unveraendert — so landete Fynns Krafteinheit vom 26.09. als zehnmal
+    // "Interval 0:30" auf dem Handgelenk. Nur einmal, weil eine Struktur, die
+    // beide Modelle nicht besser hinbekommen, sonst bei jedem Lauf zwei
+    // Aufrufe kostete; der bewusste Einzel-Push baut immer neu.
+    const resolved = await ensureWatchPlan(w, thresholds, userId, { schwellen: lage.schwellen, neuBeiUnvollstaendig: "einmal" });
     if (!resolved.ok) {
       await merkeUhrFehlschlag(w.id, resolved.error);
       continue;

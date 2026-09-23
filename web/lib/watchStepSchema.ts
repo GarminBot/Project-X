@@ -47,8 +47,13 @@ export const WATCH_TIME_STEP_SCHEMA = {
     kind: { type: "string", enum: ["single"] },
     stepType: STEP_TYPE_SCHEMA,
     description: STEP_DESCRIPTION_SCHEMA,
-    durationMinutes: { type: "number", description: "Minuten, >0. Sekunden dezimal: 45s = 0.75." },
+    durationMinutes: { type: "number", description: "Minuten, >0. Sekunden dezimal: 45s = 0.75. Bei Kraft die realistische Satzdauer." },
     target: WATCH_STEP_TARGET_SCHEMA,
+    // Kraft auf der Garmin-Uhr (lib/uhr/garminKraft.ts): mit reps endet der
+    // Schritt nach Wiederholungen, die Uhr zaehlt sie. Ohne reps (Plank,
+    // Wandsitz, Halten) laeuft die Zeit.
+    reps: { type: "integer", description: "Nur Kraft: Wiederholungen je Satz (bei '8-12' die 8). Weglassen bei Halteuebungen." },
+    gewichtKg: { type: "number", description: "Nur Kraft: Gewicht in kg, wenn genannt." },
   },
   required: ["kind", "stepType", "durationMinutes"],
   additionalProperties: false,
