@@ -15,7 +15,7 @@
 //
 // Arbeitsteilung wie im Rest des Projekts: die Regeln erzwingen die Struktur,
 // die KI fuellt sie mit Inhalt. Diese Datei ist der erzwingende Teil.
-import { decktFixenTerminAb, rolleZuSessionTyp, skelettFuerTag } from "./skeleton";
+import { decktFixenTerminAb, faelltAus, fixAusdruecklichAbgesagt, rolleZuSessionTyp, skelettFuerTag } from "./skeleton";
 import type { Level } from "./framework";
 import type { SkelettEintrag, TrainingSkeleton, WatchSport, Wochentag } from "@/db/schema";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
@@ -294,7 +294,11 @@ export function normalisierePlan(
     // (fehlendeFixTermine, unten). Eine zweite Kopie waere genau die Drift,
     // die dieses Projekt schon mehrfach eingefangen hat.
     const termineAmTag = (opts.termine ?? []).filter((t) => t.datum === datum);
-    for (const fehlt of fehlendeFixTermine(amTag, fixeProTag.get(tag) ?? [], termineAmTag)) {
+    // Ein fester Termin, der an DIESEM Datum ausfaellt (Trainer hat abgesagt),
+    // wird nicht erzwungen — sonst kam er mit jeder Neuplanung zurueck
+    // (24.09.2026).
+    const fixeHeute = (fixeProTag.get(tag) ?? []).filter((e) => !faelltAus(opts.skelett, datum, e));
+    for (const fehlt of fehlendeFixTermine(amTag, fixeHeute, termineAmTag)) {
       // Hat der Tag schon eine Einheit, wird daraus ein AM/PM-Paar. Der fixe
       // Termin ist praktisch immer abends (Vereinstraining), die geplante
       // Einheit wandert entsprechend auf den Morgen — es sei denn, der Termin
@@ -498,6 +502,11 @@ export function fehlendeFixTermine(
       decktFixenTerminAb({ title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp ?? undefined } as NormalisierbarerTag, e),
     );
     if (abgedeckt) continue;
+    // Sagt eine Zeile des Tages ausdruecklich, dass der Termin ausfaellt
+    // ("Ruhetag — Fussballtraining vom Trainer abgesagt"), wird er nicht
+    // wieder angehaengt: das Modell wusste es (Gedaechtnis, Chat), und die
+    // Normalisierung ueberstimmte es (24.09.2026).
+    if (vorhanden.some((w) => fixAusdruecklichAbgesagt(w, e))) continue;
     heraus.push({
       titel: fixTitel(e),
       detail: e.hinweis ? `${e.hinweis} — fester Termin aus deinem Wochenplan.` : "Fester Termin aus deinem Wochenplan.",
@@ -525,8 +534,12 @@ export function fehlenderFixTermin(
   wochentag: string,
   /** Gemeinsame Termine DIESES Tages (lib/partnerRepo.ts ladeGemeinsameTermine). */
   termine: GemeinsamerTermin[] = [],
+  /** Das Datum — nur damit ein einmaliger Ausfall (skelett.ausfaelle) greift. */
+  datum?: string,
 ): FixErgaenzung | null {
-  const fixe = (skelett?.eintraege ?? []).filter((e) => e.rolle === "fix" && e.tag === wochentag);
+  const fixe = (skelett?.eintraege ?? []).filter(
+    (e) => e.rolle === "fix" && e.tag === wochentag && !(datum && faelltAus(skelett, datum, e)),
+  );
   return fehlendeFixTermine(vorhanden, fixe, termine)[0] ?? null;
 }
 

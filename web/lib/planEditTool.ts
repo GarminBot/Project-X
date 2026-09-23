@@ -29,7 +29,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import type { SkelettEintrag, TrainingSkeleton, WatchSport, WatchStep, Wochentag } from "@/db/schema";
 import { WOCHENTAGE } from "@/db/schema";
-import { mergeSkelett, rolleAusSessionTyp } from "./skeleton";
+import { mergeSkelett, mitAusfall, rolleAusSessionTyp } from "./skeleton";
 import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
 import { dispatchWatchSync } from "./plan";
 import { fehlenderFixTermin } from "./planNormalize";
@@ -105,6 +105,11 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
               description:
                 "Nur bei set und nur dann true, wenn der Athlet GENAU DIESEN Tag ausdruecklich so wollte (\"Samstag habe ich ein Match, kein Longrun\"). Der Tag ist danach gegen Neuplanung geschuetzt. Bei eigenen Umbauten weglassen — sonst friert der Plan ein.",
             },
+            fixFaelltAus: {
+              type: "boolean",
+              description:
+                "Nur bei set und clear: true, wenn ein FESTER Termin aus dem Wochenskelett (Vereinstraining, Match, fix) an GENAU DIESEM Datum ausfaellt — der Trainer hat abgesagt, das Spiel wurde verschoben. Der Ausfall wird gespeichert; ohne ihn traegt jede Neuplanung den Termin wieder ein. Das Skelett selbst bleibt unveraendert. Mit slot nur die eine Tageshaelfte.",
+            },
             jedeWoche: {
               type: "boolean",
               description:
@@ -161,6 +166,8 @@ type Operation = {
   sessionTyp?: SessionTyp;
   /** Wiederholung: den Wochentag zusaetzlich als dauerhafte Struktur speichern. */
   jedeWoche?: boolean;
+  /** Ein fester Skelett-Termin faellt an diesem Datum aus (siehe SkelettAusfall). */
+  fixFaelltAus?: boolean;
 };
 export type PlanEditToolInput = { operations?: Operation[] };
 
@@ -208,6 +215,25 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         .catch(() => null);
     }
     return skelett;
+  };
+
+  // ── EIN FESTER TERMIN FAELLT AUS ──────────────────────────────────────────
+  //
+  // "Der Trainer hat das Training morgen abgesagt": ohne gespeicherten Ausfall
+  // war das nur eine Planzeile, und die naechste Neuplanung haengte das
+  // Vereinstraining aus dem Skelett wieder an (24.09.2026). Jetzt steht der
+  // Ausfall im Skelett — Normalisierung, Einzeltag-Pruefung, Abgleich und
+  // Kontext lesen ihn. gesetztAm bleibt: keine neue Vereinbarung, kein Neuaufbau.
+  const vermerkeAusfall = async (datum: string, slot: "am" | "pm" | undefined, grund: string): Promise<string | null> => {
+    const s = await holeSkelett();
+    const tag = weekdayShortZurich(datum) as Wochentag;
+    if (!s || !s.eintraege.some((e) => e.rolle === "fix" && e.tag === tag)) {
+      return `${datum}: fixFaelltAus ignoriert — an diesem Wochentag steht kein fester Termin im Wochenskelett.`;
+    }
+    const neu = mitAusfall(s, { datum, tag, ...(slot ? { slot } : {}), ...(grund ? { grund: grund.slice(0, 120) } : {}) });
+    await updateAthleteProfile(userId, { trainingSkeleton: neu });
+    skelett = neu;
+    return `${datum}: fester Termin faellt aus — gespeichert, die Planung traegt ihn an diesem Tag nicht mehr ein.`;
   };
 
   for (const op of operations) {
@@ -400,6 +426,10 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       // jeden Tag ab heute eine Zeile, und ein Loch fuellt sie zwangslaeufig
       // wieder. Der Athlet haette denselben Tag immer wieder streichen muessen.
       const rest = await getPlannedWorkoutsByDate(userId, date);
+      if (op.fixFaelltAus === true) {
+        const vermerk = await vermerkeAusfall(date, op.slot, op.outcomeNote ?? op.detail ?? "");
+        if (vermerk) results.push(vermerk);
+      }
       // Ein fixer Termin ueberlebt auch ein "streich mir den Tag": das
       // Vereinstraining findet statt, ob wir es planen oder nicht. Ihn als
       // Ruhetag zu begraben waere eine falsche Tatsachenbehauptung im Plan.
@@ -504,6 +534,11 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       // Termin, den der Athlet gar nicht verschieben kann. Ohne diese Pruefung
       // konnte "setz mir Dienstag eine Schwelleneinheit" das Fussballtraining
       // spurlos ersetzen — genau der gemeldete Fall, nur eine Ebene tiefer.
+      // AUSSER der Termin faellt an diesem Datum ausdruecklich aus.
+      if (op.fixFaelltAus === true) {
+        const vermerk = await vermerkeAusfall(date, op.slot, op.detail ?? "");
+        if (vermerk) results.push(vermerk);
+      }
       const hinweis = await ergaenzeFixenTermin(userId, date, await holeSkelett());
       if (hinweis) results.push(hinweis);
       continue;
@@ -686,7 +721,7 @@ export async function ergaenzeFixenTermin(
   });
   if (!skelett && termine.length === 0) return null;
   const rows = await getPlannedWorkoutsByDate(userId, date);
-  const fehlt = fehlenderFixTermin(rows, skelett, weekdayShortZurich(date), termine);
+  const fehlt = fehlenderFixTermin(rows, skelett, weekdayShortZurich(date), termine, date);
   if (!fehlt) return null;
 
   const belegt = new Set(rows.map((w) => w.slot ?? "ganztags"));

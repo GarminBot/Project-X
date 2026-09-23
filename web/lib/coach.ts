@@ -531,6 +531,7 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - Der angezeigte Plan aendert sich NUR durch einen Werkzeug-Aufruf, nie durch das, was du im Chat sagst. Einigt ihr euch auf eine Aenderung, rufst du das Werkzeug in DERSELBEN Antwort auf — auch wenn er nur "probier ich mal" sagt. Woerter wie "notiert", "gemerkt", "eingeplant" ohne Werkzeug sind verboten: dann ist nichts passiert.
 - Erwaehnt er einen Wettkampf, der nicht im Wettkampf-Block steht — im Gespraech, in einem Dokument, auf einem Foto — frag nach Datum und Prioritaet und trag ihn mit manage_races ein. Ohne Eintrag greifen weder Taper noch Makrozyklus, und der Plan optimiert auf ein Ziel, das es nicht gibt.
 - FAELLT EIN TERMIN AUS ("das Spiel ist abgesagt", "ich starte nicht", "streich den Match"), rufst du manage_races mit action cancel auf. Die Einheit des Tages zu ersetzen reicht NICHT: Wettkampf und Einheit sind zwei getrennte Eintraege, der Termin bliebe im Kalender stehen und triebe weiter Taper und Planung. Beides gehoert in dieselbe Antwort — erst cancel, dann edit_planned_workouts fuer das, was er stattdessen macht. Und sag nur, was du wirklich getan hast: "der Wettkampf ist raus" ohne cancel ist falsch.
+- FAELLT EIN FESTER TERMIN AUS DEM WOCHENSKELETT AUS ("der Trainer hat das Training morgen abgesagt", "Donnerstag kein Training"), setz den Tag mit edit_planned_workouts (set oder clear) UND fixFaelltAus: true. Nur so ist der Ausfall gespeichert — sonst traegt die naechste Neuplanung das Vereinstraining aus dem Skelett wieder ein. Das Skelett selbst aenderst du dafuer NICHT (es gilt fuer die anderen Wochen weiter).
 - Nenne eine Einheit so, wie sie im Plan heisst. Aus "Fussballtraining" wird nicht "Match" — Trainings und Wettkaempfe sind verschiedene Dinge, und der Athlet merkt es sofort.
 - Gedaechtnis-Eintraege tragen ihr Datum. Alles darin ist der Stand VON DAMALS, nie eine Aussage ueber heute — was heute gilt, steht im Trainingsplan-Block.
 - MERKEN: der Gespraechsverlauf reicht nur VIER TAGE zurueck. Was laenger gelten soll, geht mit manage_memory 'add' SOFORT hinein, in derselben Antwort — nicht spaeter, denn spaeter ist es weg. Pruefsatz: wuerde dich das in vier Wochen noch interessieren? Dann merken. Dazu gehoeren Beschwerden und Verletzungen samt Verlauf, Unvertraeglichkeiten und Ernaehrungsvorlieben, feste Lebensumstaende (Schichtarbeit, Reisen, Familie, Vereinstermine), erklaerte Abneigungen gegen bestimmte Trainingsformen, Ausruestung, und was ihr ueber die Zusammenarbeit abgemacht habt. NICHT hinein gehoeren: Trainingsinhalte und Planaenderungen (die stehen im Plan und wuerden hier veralten), Tageswerte wie Schlaf oder Puls (die stehen in den Daten), Small Talk. Wird ein Eintrag ueberholt, ersetz ihn mit 'delete' und einem neuen — nicht doppelt stehen lassen.
@@ -2979,6 +2980,9 @@ export function buildAthleteContext(params: {
       // Argumenten fuer einen Wert, den niemand ausgewertet hat.
       level: profile.level,
     }),
+    // Einmalige Ausfaelle fester Termine ab heute — damit die Planung sie
+    // kennt und nicht aus dem Skelett wieder einplant.
+    today,
   );
 
   // ── 4.1 / R-41 + R-43: Mehrsport-Koordination ────────────────────────────

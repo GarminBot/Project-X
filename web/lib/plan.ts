@@ -49,8 +49,14 @@ import {
 } from "./repo";
 import { beanspruchePlanAnstoss } from "./repo";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
-import { ladeGemeinsameTermine } from "./partnerRepo";
-import { galtImPlanfenster, gemeinsameTermineAuftrag, type GemeinsamerTermin } from "./partnerTermine";
+import { ladeGemeinsameTermine, ladePartnerschaften } from "./partnerRepo";
+import {
+  galtImPlanfenster,
+  gemeinsameTermineAuftrag,
+  verwaisteEinheitenAuftrag,
+  verwaisteGemeinsameEinheiten,
+  type GemeinsamerTermin,
+} from "./partnerTermine";
 import { uhrSportFuerStandardplan } from "./watchStepSchema";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { dauerAusText } from "./nutritionRules";
@@ -1644,10 +1650,22 @@ async function neuplanungAusfuehren(
   // Und die festen gemeinsamen Termine GANZ ans Ende, mit Soll-Typ und Dauer:
   // mitten im langen Kontext uebersah das Modell die Regel (siehe
   // gemeinsameTermineAuftrag in lib/partnerTermine.ts).
+  // Und was der bisherige Plan noch als gemeinsame Einheit fuehrt, obwohl die
+  // Verabredung abgesagt, geloescht oder die Freundschaft beendet ist — sonst
+  // schreibt das Modell "Locker mit …" aus dem alten Plan ab (24.09.2026).
+  const partnerNamen = await ladePartnerschaften(userId)
+    .then(({ aktive, beendete }) => [...aktive, ...beendete].map((p) => p.partnerName))
+    .catch(() => [] as string[]);
+  const verwaist = verwaisteGemeinsameEinheiten(
+    [...currentPlan, ...(roughPlan ?? [])].filter((p) => p.date >= today),
+    gemeinsameTermine,
+    [...new Set([...partnerNamen, ...gemeinsameTermine.map((t) => t.mit)])],
+  );
   const context =
     basisKontext +
     (await vereinbarteTageBlock(userId, today)) +
-    gemeinsameTermineAuftrag(gemeinsameTermine, today, shiftIsoDate(today, PLAN_TAGE - 1));
+    gemeinsameTermineAuftrag(gemeinsameTermine, today, shiftIsoDate(today, PLAN_TAGE - 1)) +
+    verwaisteEinheitenAuftrag(verwaist);
 
   // ── NOTBREMSE ────────────────────────────────────────────────────────────
   //

@@ -953,8 +953,30 @@ export type SkelettAusschluss = {
   was: "intensitaet";
 };
 
+/**
+ * Ein fester Termin des Skeletts faellt an EINEM Datum aus ("der Trainer hat
+ * das Training morgen abgesagt"). Keine neue Rolle und keine Aenderung des
+ * Skeletts — die Vereinbarung gilt weiter, nur dieser Tag nicht.
+ *
+ * Warum es das braucht (24.09.2026): der Coach setzte den Donnerstag auf
+ * Ruhetag, weil der Trainer abgesagt hatte. Die naechste Neuplanung haengte
+ * das Fussballtraining aus dem Skelett wieder an — es gab keinen Ort, an dem
+ * "faellt aus" stand. Im JSONB des Skeletts, also ohne Migration.
+ */
+export type SkelettAusfall = {
+  /** ISO-Datum des Ausfalls. */
+  datum: string;
+  tag: Wochentag;
+  /** Nur bei zwei Eintraegen am Tag; fehlt = alle festen Termine des Tages. */
+  slot?: "am" | "pm";
+  /** "vom Trainer abgesagt" — fuer Kontext und Anzeige. */
+  grund?: string;
+};
+
 export type TrainingSkeleton = {
   eintraege: SkelettEintrag[];
+  /** Einmalige Ausfaelle fester Termine (siehe SkelettAusfall). Optional lesen. */
+  ausfaelle?: SkelettAusfall[];
   /** Ausschlussregeln. Fehlt bei allen Bestandsdaten — immer optional lesen. */
   ausschluesse?: SkelettAusschluss[];
   /**

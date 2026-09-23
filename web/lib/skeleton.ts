@@ -24,6 +24,7 @@
 import {
   SKELETT_ROLLEN,
   WOCHENTAGE,
+  type SkelettAusfall,
   type SkelettAusschluss,
   type SkelettEintrag,
   type SkelettRolle,
@@ -38,9 +39,52 @@ import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 const MAX_HINWEIS = 60;
 /** R-61: "1-2 Ankereinheiten". */
 export const MAX_ANKER = 2;
+/** Einmalige Ausfaelle, die im Skelett stehen bleiben — die juengsten gewinnen. */
+const MAX_AUSFAELLE = 40;
 
 function istWochentag(v: unknown): v is Wochentag {
   return typeof v === "string" && (WOCHENTAGE as readonly string[]).includes(v);
+}
+
+// ── EINMALIGE AUSFAELLE FESTER TERMINE ─────────────────────────────────────
+
+/**
+ * Faellt dieser feste Termin an diesem Datum aus? Ein Ausfall ohne Slot nimmt
+ * alle festen Termine des Tages, einer mit Slot nur den einen.
+ */
+export function faelltAus(s: TrainingSkeleton | null | undefined, datum: string, e: { rolle: SkelettRolle; slot?: "am" | "pm" }): boolean {
+  if (e.rolle !== "fix") return false;
+  return (s?.ausfaelle ?? []).some((a) => a.datum === datum && (!a.slot || !e.slot || a.slot === e.slot));
+}
+
+/** Das Skelett mit einem weiteren Ausfall — gesetztAm bleibt, es ist keine neue Vereinbarung. */
+export function mitAusfall(s: TrainingSkeleton, ausfall: SkelettAusfall): TrainingSkeleton {
+  const ohne = (s.ausfaelle ?? []).filter((a) => !(a.datum === ausfall.datum && (a.slot ?? "-") === (ausfall.slot ?? "-")));
+  return normalisiereSkelett({ ...s, ausfaelle: [ausfall, ...ohne] }) ?? s;
+}
+
+/**
+ * Sagt eine Planzeile AUSDRUECKLICH, dass dieser feste Termin ausfaellt?
+ *
+ * Das Netz fuer den Fall, dass kein Ausfall gespeichert ist, das Modell ihn
+ * aber kennt (Gedaechtnis, Chat) und den Tag bewusst anders plant — genau
+ * der Fall vom 24.09.2026: "Ruhetag — Abweichung vom Skelett (Do fix
+ * Fussballtraining): vom Trainer abgesagt". Die Normalisierung haengte das
+ * Training trotzdem wieder an, weil decktFixenTerminAb nur den Titel liest.
+ *
+ * Streng: der Termin muss genannt sein (Sportart oder erstes Wort des
+ * Hinweises) UND ein Wort, das ihn absagt. "morgen ist Fussballmatch" allein
+ * reicht nicht — deshalb liest decktFixenTerminAb das detail bewusst nicht.
+ */
+export function fixAusdruecklichAbgesagt(
+  zeile: { title: string; detail?: string | null },
+  fix: { sport?: string | null; hinweis?: string | null },
+): boolean {
+  const text = `${zeile.title} ${zeile.detail ?? ""}`.toLowerCase();
+  const kern = fix.hinweis?.trim().split(/[\s,;(–\-—]/)[0]?.toLowerCase();
+  const genannt = Boolean((fix.sport && text.includes(fix.sport.toLowerCase())) || (kern && kern.length >= 4 && text.includes(kern)));
+  if (!genannt) return false;
+  return /abgesagt|f(?:ä|ae)llt\s+aus|ausgefallen|entf(?:ä|ae)llt|findet\s+nicht\s+statt|abweichung\s+vom\s+skelett/.test(text);
 }
 
 function istRolle(v: unknown): v is SkelettRolle {
@@ -160,10 +204,32 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
   // Ein Skelett, das NUR aus Ausschluessen besteht, ist gueltig — "freitags nie
   // Schwelle" ist eine vollwertige Vereinbarung, auch ohne einen einzigen
   // gesetzten Tag.
+  // Einmalige Ausfaelle fester Termine. Entdoppelt je (Datum, Slot), die
+  // juengsten zuerst und gedeckelt — alte Eintraege haben keine Wirkung mehr,
+  // sie sollen das JSON aber auch nicht endlos wachsen lassen.
+  const ausfallGesehen = new Set<string>();
+  const ausfaelle: SkelettAusfall[] = [];
+  for (const r of Array.isArray(o.ausfaelle) ? o.ausfaelle : []) {
+    if (!r || typeof r !== "object") continue;
+    const a = r as Record<string, unknown>;
+    if (typeof a.datum !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(a.datum) || !istWochentag(a.tag)) continue;
+    const slot = a.slot === "am" || a.slot === "pm" ? a.slot : undefined;
+    const k = `${a.datum}|${slot ?? "-"}`;
+    if (ausfallGesehen.has(k)) continue;
+    ausfallGesehen.add(k);
+    const aus: SkelettAusfall = { datum: a.datum, tag: a.tag };
+    if (slot) aus.slot = slot;
+    if (typeof a.grund === "string" && a.grund.trim()) aus.grund = a.grund.trim().slice(0, 120);
+    ausfaelle.push(aus);
+  }
+  ausfaelle.sort((x, y) => (x.datum < y.datum ? 1 : x.datum > y.datum ? -1 : 0));
+  ausfaelle.splice(MAX_AUSFAELLE);
+
   if (eintraege.length === 0 && ausschluesse.length === 0) return null;
   return {
     eintraege,
     ...(ausschluesse.length > 0 ? { ausschluesse } : {}),
+    ...(ausfaelle.length > 0 ? { ausfaelle } : {}),
     ...(streichreihenfolge.length > 0 ? { streichreihenfolge } : {}),
     gesetztAm: typeof o.gesetztAm === "string" && o.gesetztAm ? o.gesetztAm : new Date().toISOString(),
     quelle: o.quelle === "profil" ? "profil" : "chat",
@@ -232,6 +298,10 @@ export function mergeSkelett(
   return normalisiereSkelett({
     eintraege: [...map.values()],
     ausschluesse,
+    // Einmalige Ausfaelle sind keine Vereinbarung ueber Wochentage — sie
+    // bleiben bei jeder Aenderung des Skeletts stehen (sonst kaeme das
+    // abgesagte Training mit der naechsten Skelett-Aenderung zurueck).
+    ausfaelle: alt?.ausfaelle ?? [],
     streichreihenfolge: meta.streichreihenfolgeAufheben ? [] : (meta.streichreihenfolge ?? alt?.streichreihenfolge ?? []),
     gesetztAm: new Date().toISOString(),
     quelle: meta.quelle ?? alt?.quelle ?? "chat",
@@ -393,6 +463,8 @@ export function skelettAbgleich(
     const erwartet = skelettFuerTag(s, tagPlan.day, ctx.level);
     if (erwartet.length === 0) continue;
     for (const e of erwartet) {
+      // Ein vereinbarter Ausfall ist keine Abweichung, sondern die Absprache.
+      if (e.rolle === "fix" && faelltAus(s, tagPlan.date, e)) continue;
       const soll = rolleZuSessionTyp(e.rolle, ctx);
       // Ist-Typ des Tages: wir vergleichen die KLASSE, nicht den Titel.
       const ist = tagPlan.sessionTyp ?? null;
@@ -439,7 +511,12 @@ export function bereinigeSkelettSportarten(
 }
 
 /** Der maschinenlesbare Block fuer den Coach-Kontext. Leer ohne Skelett. */
-export function renderSkelett(s: TrainingSkeleton | null, abweichungen: SkelettAbweichung[] = []): string {
+export function renderSkelett(
+  s: TrainingSkeleton | null,
+  abweichungen: SkelettAbweichung[] = [],
+  /** Nur Ausfaelle ab diesem Tag nennen; ohne Wert alle gespeicherten. */
+  heute?: string,
+): string {
   if (!s) return "";
   const zeilen = s.eintraege.map((e) =>
     [e.tag, e.slot ?? "-", e.rolle, e.sport ?? "", e.hinweis ?? "", e.anker ? "ANKER" : ""].join("|").replace(/\|+$/, ""),
@@ -458,6 +535,14 @@ export function renderSkelett(s: TrainingSkeleton | null, abweichungen: SkelettA
     "Die Rollen fuellst du je Woche mit dem passenden Session-Typ (Abschnitt 1): schluessel = die harte Einheit der Woche (Blockwoche HIT, sonst Schwelle), grundlage = locker, athletik = Kraft, ruhe = frei, fix = fremder Termin, nicht verschiebbar.",
     "Nicht genannte Tage entscheidest du frei. Das Skelett gilt, bis der Athlet es aendert — auch fuer weit entfernte Wochen.",
   ];
+  const kommendeAusfaelle = (s.ausfaelle ?? []).filter((a) => !heute || a.datum >= heute).sort((x, y) => (x.datum < y.datum ? -1 : 1));
+  if (kommendeAusfaelle.length > 0) {
+    teile.push(
+      `FAELLT AUS (einmalig, vom Athleten bestaetigt — plane an diesen Tagen den festen Termin NICHT ein, der Tag ist frei zu gestalten): ${kommendeAusfaelle
+        .map((a) => `${a.tag} ${a.datum}${a.slot ? ` (${a.slot})` : ""}${a.grund ? ` — ${a.grund}` : ""}`)
+        .join("; ")}.`,
+    );
+  }
   if (s.ausschluesse?.length) {
     teile.push(
       `Ausgeschlossen: an ${s.ausschluesse.map((a) => a.tag).join(", ")} steht NIE eine harte Einheit (hit/schwelle). Der Tag bleibt sonst frei gestaltbar.`,

@@ -161,7 +161,11 @@ test("Coach-Kontext: die Verabredung steht im Block, auch wenn ihr Tag noch kein
   const text = renderGemeinsameTermine([t], { heute: HEUTE, tage: 14 });
   assert.match(text, /Mo 05\.10\. 17:15/);
   assert.match(text, /PLANEN: Eine eingetragene gemeinsame Einheit ist ein FESTER Termin/);
-  assert.match(text, /leg sie NICHT als zweite Einheit daneben/);
+  // Betreiber 24.09.2026: "wenn ich einen Tag mit Robin etwas mache, kann man
+  // trotzdem eine Doppeleinheit machen" — die gemeinsame Einheit verdraengt
+  // nur, was sich mit ihr beisst.
+  assert.match(text, /Ein DOPPELTAG ist erlaubt/);
+  assert.doesNotMatch(text, /NICHT als zweite Einheit/);
 });
 
 test("Planungsauftrag: Soll-Typ und Dauer je Termin, kleiner heisst kuerzer, abgesagt faellt weg", async (t) => {

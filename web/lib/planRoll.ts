@@ -242,7 +242,7 @@ export async function rollePlanWeiter(
         .filter((t) => t.datum === d && istAktiv(t))
         .map(
           (t) =>
-            `FESTER GEMEINSAMER TERMIN ${terminAuftragZeile(t).replace(/^- /, "")} Die Einheit des Athleten an diesem Tag IST diese gemeinsame Einheit — keine zweite daneben.`,
+            `FESTER GEMEINSAMER TERMIN ${terminAuftragZeile(t).replace(/^- /, "")} Zu dieser Uhrzeit IST die Einheit des Athleten diese gemeinsame Einheit; eine zweite am selben Tag (Doppeltag, slot am/pm) ist erlaubt, wenn sie zur Woche passt.`,
         ),
     ),
   ]

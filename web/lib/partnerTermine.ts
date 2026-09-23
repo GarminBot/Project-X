@@ -506,7 +506,7 @@ export function renderGemeinsameTermine(
     "REGEL: gleicher Termin, gleiche STRUKTUR, EIGENE Intensitaet. Gib fuer diese Tage die Einheit so vor, dass sie zu zweit funktioniert:",
     '"6x3 Min hart, 2 Min Trab" ist eine gemeinsame Einheit (zusammen starten, jeder sein Tempo, an der Pause treffen) — "6x1000 in 4:00" ist keine.',
     "Locker heisst: Tempo verhandelbar. Lang: nur bei aehnlicher Zieldauer. Schwelle/Tempo zu zweit ist heikel (Zone-3-Falle). Ruhetag und Wettkampf werden nie geteilt.",
-    "PLANEN: Eine eingetragene gemeinsame Einheit ist ein FESTER Termin wie ein Vereinstraining. An diesem Tag IST sie die Einheit des Athleten: Uhrzeit, Dauer und Struktur wie vereinbart, die Intensitaet nach seinen eigenen Zonen, und der Titel nennt den Partner (z.B. \"Locker mit Anna\"). Stand an dem Tag eine andere Einheit (etwa eine Schwelle), verschieb sie in die Woche und halte 48 h Abstand nach Hartem — leg sie NICHT als zweite Einheit daneben. [kleiner] heisst kuerzer und leichter als vereinbart; [abgesagt] heisst, der Tag ist wieder frei.",
+    "PLANEN: Eine eingetragene gemeinsame Einheit ist ein FESTER Termin wie ein Vereinstraining. Zu ihrer Uhrzeit IST sie eine Einheit des Athleten: Dauer und Struktur wie vereinbart, die Intensitaet nach seinen eigenen Zonen, und der Titel nennt den Partner (z.B. \"Locker mit Anna\"). Ein DOPPELTAG ist erlaubt: eine zweite Einheit am selben Tag (slot am/pm, die Doppeltag-Regeln gelten) bleibt stehen, wenn sie zur Woche passt — etwa Kraft am Morgen und die gemeinsame Einheit am Abend. Verschieb nur, was sich mit ihr beisst (eine harte Einheit, die nicht an denselben Tag passt; 48 h Abstand nach Hartem), und deute die gemeinsame Einheit nie in etwas anderes um. [kleiner] heisst kuerzer und leichter als vereinbart; [abgesagt] heisst, der Termin findet nicht statt.",
     "Du kannst Verabredungen weder anlegen noch absagen — das tut der Athlet selbst auf /freunde. Passt ein Termin nicht zu seinem Zustand, frag IHN und nenn die drei Wege: halten / halten, aber kleiner / absagen. Die App schickt von sich aus nichts an den Partner.",
     ...(imFenster.some((t) => t.art === "runclub" && !t.eingetragen)
       ? [
@@ -553,11 +553,53 @@ export function gemeinsameTermineAuftrag(termine: GemeinsamerTermin[], vonIso: s
   return `
 
 ## Feste gemeinsame Termine — so muessen diese Tage aussehen
-Mit einem Trainingspartner oder Club vereinbart. An jedem dieser Tage IST diese gemeinsame Einheit die Einheit
+Mit einem Trainingspartner oder Club vereinbart. Zu ihrer Uhrzeit IST diese gemeinsame Einheit eine Einheit
 des Athleten: Struktur (sessionTyp) und Dauer wie unten, Uhrzeit wie vereinbart, die Intensitaet nach seinen
-eigenen Zonen. Lag an dem Tag etwas anderes (Schwelle, Kraft, Longrun), verschieb es in die Woche — keine
-zweite Einheit daneben, und die gemeinsame nicht in etwas anderes umdeuten.
+eigenen Zonen. Ein Doppeltag ist erlaubt: eine zweite Einheit am selben Tag (slot am/pm, Doppeltag-Regeln)
+bleibt, wenn sie zur Woche passt — etwa Kraft am Morgen. Verschieb nur, was sich mit der gemeinsamen Einheit
+beisst, und deute sie nie in etwas anderes um.
 ${feste.map(terminAuftragZeile).join("\n")}`;
+}
+
+/**
+ * Gemeinsame Einheiten im BISHERIGEN Plan, die es nicht mehr gibt — die
+ * Verabredung wurde abgesagt oder geloescht, oder die Freundschaft beendet.
+ *
+ * Warum (24.09.2026, echter Neuaufbau lokal): das Modell uebernahm "Locker mit
+ * Zweiter" fuer einen Tag, dessen Verabredung laengst geloescht war — aus dem
+ * bisherigen Plan im Kontext. "Abgesagt" hiesse dann nicht abgesagt.
+ *
+ * Eine Zeile gilt als gemeinsame Einheit, wenn ihr Titel einen (aktuellen
+ * oder frueheren) Partner als ganzes Wort nennt oder "gemeinsam" sagt. Sie
+ * ist verwaist, wenn an dem Tag kein AKTIVER Termin sie traegt.
+ */
+export function verwaisteGemeinsameEinheiten(
+  zeilen: { date: string; title: string; detail?: string | null; startTime?: string | null }[],
+  termine: GemeinsamerTermin[],
+  namen: string[],
+): { date: string; title: string }[] {
+  const wortTreffer = (text: string, w: string) =>
+    w.trim().length >= 2 &&
+    new RegExp(`(^|[^\\p{L}])${w.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "iu").test(text);
+  const heraus: { date: string; title: string }[] = [];
+  for (const z of zeilen) {
+    const gemeinsamWirkend = /gemeinsam/i.test(z.title) || namen.some((n) => wortTreffer(z.title, n));
+    if (!gemeinsamWirkend) continue;
+    const getragen = termine.some((t) => t.datum === z.date && istAktiv(t) && decktTerminAb(z, t));
+    if (!getragen) heraus.push({ date: z.date, title: z.title });
+  }
+  return heraus;
+}
+
+/** Der Block dazu fuer das Ende des Planungskontexts — leer, wenn nichts verwaist ist. */
+export function verwaisteEinheitenAuftrag(verwaist: { date: string; title: string }[]): string {
+  if (verwaist.length === 0) return "";
+  return `
+
+## Nicht mehr vereinbart — NICHT uebernehmen
+Diese Tage tragen im bisherigen Plan eine gemeinsame Einheit, die es nicht mehr gibt (abgesagt, geloescht oder
+Freundschaft beendet). Abgesagt heisst abgesagt: plane diese Tage neu, ohne "mit …" im Titel und ohne "gemeinsam".
+${verwaist.map((v) => `- ${v.date}: "${v.title}"`).join("\n")}`;
 }
 
 /** "jeden Mi", "jeden Di, Do" — fuer die Anzeige einer Regel. */
