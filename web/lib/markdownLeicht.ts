@@ -227,3 +227,20 @@ export function parseMarkdown(text: string): Block[] {
 export function nurText(inhalt: Inline[]): string {
   return inhalt.map((t) => t.text).join("");
 }
+
+/**
+ * Die Sprungmarke einer Ueberschrift: "Übungsvideos" → "uebungsvideos",
+ * "Wo die Daten liegen" → "wo-die-daten-liegen". Hier und nicht in der
+ * Komponente, damit ein Link wie "/datenschutz#uebungsvideos" pruefbar ist
+ * (tests/uebungVideos.test.mjs) — der Test-Loader kann kein JSX.
+ */
+export function anker(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}

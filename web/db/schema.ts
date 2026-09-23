@@ -735,6 +735,14 @@ export type WatchSingleStep = {
   reps?: number;
   /** Kraft: Gewicht in kg, wenn genannt — steht auf der Uhr neben der Uebung. */
   gewichtKg?: number;
+  /**
+   * Kraft/Core/HIIT/Yoga: der reine Uebungsname ("Kniebeuge"), ohne Zahlen.
+   * Fuer die Leseansicht auf /plan (lib/uhr/aufbau.ts) und den Garmin-Katalog;
+   * `description` bleibt die Beschriftung auf der Uhr.
+   */
+  uebung?: string;
+  /** Kraft/Core/HIIT/Yoga: kurzer Ausfuehrungshinweis ohne die Zahlen ("Knie über den Zehen"). */
+  hinweis?: string;
 };
 // Nur EINE Verschachtelungsebene — deckungsgleich mit garmin-connect-sdks
 // WorkoutRepeatStepInput, das selbst auch nur WorkoutExecutableStepInput
@@ -921,6 +929,12 @@ export type WatchPlan = {
    * baut immer neu.
    */
   nachgebaut?: string;
+  /**
+   * Ein Satz fuer den Athleten, worum es in der Einheit geht — aus derselben
+   * Erzeugung wie die Schritte (lib/watchStepGen.ts). Steht auf /plan ueber
+   * dem Aufbau, statt des ganzen Coach-Textes (lib/uhr/aufbau.ts).
+   */
+  kurz?: string;
 };
 
 export type ZoneCeilings = { z1Max?: number; z2Max?: number; z3Max?: number; z4Max?: number };

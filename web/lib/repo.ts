@@ -3711,6 +3711,20 @@ export async function saveWatchPlan(id: string, watchPlan: WatchPlan) {
   await db.update(plannedWorkouts).set({ watchPlan }).where(eq(plannedWorkouts.id, id));
 }
 
+/**
+ * Die Schrittfolge einer schon gepushten Einheit wurde neu gebaut — die Uhr
+ * zeigt jetzt die alte. Zurueck auf "bereit", die Garmin-IDs BLEIBEN: der
+ * naechste Push raeumt damit den alten Eintrag ab, bevor er den neuen anlegt
+ * (lib/garminWorkouts.ts entferneVorherigen). Mit Auto-Push holt ihn der
+ * naechste proaktive Lauf, sonst der Knopf auf /plan.
+ */
+export async function markiereUhrVeraltet(id: string): Promise<void> {
+  await db
+    .update(plannedWorkouts)
+    .set({ watchStatus: "pending_approval", watchPushError: null, watchPushAttempts: 0 })
+    .where(and(eq(plannedWorkouts.id, id), eq(plannedWorkouts.watchStatus, "pushed")));
+}
+
 // Setzt das Ergebnis eines Watch-Push-Versuchs (manuell auf /plan, automatisch
 // nach einer Regenerierung, oder über das Coach-Tool) — siehe lib/garminWorkouts.ts.
 /** Nach so vielen Fehlversuchen wird eine Zeile nicht mehr automatisch gepusht. */

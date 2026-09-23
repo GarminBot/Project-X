@@ -45,6 +45,7 @@ import { pushWorkoutToWatchAction, removeWorkoutFromWatchAction } from "@/lib/ac
 import type { BandEinheit, BandTag, BandWoche, Wochenband as WochenbandDaten } from "@/lib/planKlartext";
 import { dauerKurz, istRuhe, strahlKurz, tagMitDatum, WOCHENTAG_LANG, wochentagIndex } from "@/lib/planKlartext";
 import { terminKennzahlen, terminTitel, type GemeinsamerTermin } from "@/lib/partnerTermine";
+import EinheitAufbau from "./EinheitAufbau";
 
 /**
  * Ein gemeinsamer Termin als Zeile — Verabredung oder Clublauf. Gruen wie die
@@ -694,12 +695,19 @@ function Karte({
           <span className="mt-0.5 block text-[12.5px] text-faint">So hat der Coach es festgehalten — sag ihm im Chat, wenn es anders war.</span>
         </p>
       ) : null}
+      {/* LAPTOP: der Text, wie bisher (Regel seit 04.09.2026 — auf /plan nur
+          die Handy-Fassung aendern). */}
       {e.detail ? (
-        <p className="mt-2 max-w-[75ch] text-[13.5px] leading-relaxed text-muted">
+        <p className="mt-2 hidden max-w-[75ch] text-[13.5px] leading-relaxed text-muted md:block">
           {e.outcome === "ausgefallen" ? "Geplant war: " : ""}
           {e.detail}
         </p>
       ) : null}
+      {/* HANDY: der Aufbau zum Nachmachen — Block, Uebung, Wiederholungen,
+          Video — und der Text eine Ebene tiefer (23.09.2026). */}
+      <div className="md:hidden">
+        <EinheitAufbau e={e} vergangen={t.vergangen} />
+      </div>
 
       <UhrZeile e={e} garminVerbunden={garminVerbunden} />
     </div>
@@ -801,8 +809,10 @@ function UhrZeile({ e, garminVerbunden }: { e: BandEinheit; garminVerbunden: boo
           Uhrzeit bei Garmin), sondern eine Abweichung von dem, was hier steht.
           Am 19.09.2026 fehlten sechs Antritte, und der Athlet merkte es erst
           auf der Strecke. */}
+      {/* Auf dem Handy steht derselbe Hinweis schon im Aufbau, dort mit dem
+          Knopf, der ihn behebt (components/plan/EinheitAufbau.tsx). */}
       {e.uhrStrukturHinweis ? (
-        <span className="w-full text-[11.5px] leading-snug text-amber-700 dark:text-amber-400">
+        <span className="hidden w-full text-[11.5px] leading-snug text-amber-700 md:block dark:text-amber-400">
           ⚠ {e.uhrStrukturHinweis} Sag dem Coach Bescheid, dann baut er sie neu.
         </span>
       ) : null}

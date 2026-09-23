@@ -280,7 +280,9 @@ function bereichereEinzeln(roh: RohSchritt, step: WatchSingleStep): RohSchritt {
     neu.stepType = { ...GARMIN_REST };
     return neu;
   }
-  const uebung = findeUebung(step.description);
+  // Der reine Name zuerst (seit 23.09.2026 ein eigenes Feld), sonst die
+  // Uhr-Beschriftung — aeltere Strukturen tragen nur die.
+  const uebung = findeUebung(step.uebung) ?? findeUebung(step.description);
   if (uebung) {
     neu.category = uebung.category;
     neu.exerciseName = uebung.exerciseName;
@@ -342,8 +344,8 @@ export function kraftVerluste(plan: WatchPlan): Verlust[] {
   const ohne: string[] = [];
   const pruefe = (s: WatchSingleStep) => {
     if (s.stepType !== "interval") return;
-    const name = s.description?.trim();
-    if (!name || findeUebung(name)) return;
+    const name = s.uebung?.trim() || s.description?.trim();
+    if (!name || findeUebung(name) || findeUebung(s.description)) return;
     const kurz = name.split(/[:,(–—-]/)[0].trim().slice(0, 30) || name.slice(0, 30);
     if (!ohne.includes(kurz)) ohne.push(kurz);
   };

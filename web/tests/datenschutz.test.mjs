@@ -71,3 +71,21 @@ test("der Verantwortliche traegt Firma und Rechtsform, und der Zahlungsdienstlei
   assert.match(ROH, /Stripe Payments Europe/);
   assert.match(ROH, /sieht und speichert sie nie/);
 });
+
+test("Übungsvideos (23.09.2026): der Abschnitt steht drin, und der Link aus der Karte trifft ihn", async () => {
+  const { anker } = await import("../lib/markdownLeicht.ts");
+  const { text } = trenneKopf(ROH);
+  assert.match(text, /## Übungsvideos/);
+  assert.match(text, /YouTube/);
+  assert.match(text, /youtube-nocookie\.com/, "der erweiterte Datenschutzmodus muss benannt sein");
+  assert.match(text, /nichts\*\* von YouTube/, "dass vor dem Tippen nichts laedt, ist die Zusage");
+  assert.match(text, /nur dieser Browser/, "die gemerkte Einwilligung liegt nicht im Konto");
+  // Der Hinweis unter einem Video verlinkt auf die Sprungmarke — sie muss aus
+  // der Ueberschrift entstehen, sonst landet der Athlet oben auf der Seite.
+  const karte = readFileSync(new URL("../components/plan/UebungVideo.tsx", import.meta.url), "utf8");
+  const ziel = karte.match(/href="\/datenschutz#([a-z-]+)"/)?.[1];
+  assert.ok(ziel, "die Video-Karte verlinkt die Datenschutzseite mit Sprungmarke");
+  assert.equal(anker("Übungsvideos"), ziel);
+  const marken = [...text.matchAll(/^## (.+)$/gm)].map((m) => anker(m[1]));
+  assert.ok(marken.includes(ziel), `keine Ueberschrift ergibt #${ziel}`);
+});

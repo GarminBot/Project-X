@@ -62,6 +62,13 @@ export const WATCH_STRUCTURE_RULES =
   // Wiederholungen statt Countdown. Dafuer braucht jeder Satz einen
   // erkennbaren Uebungsnamen und die Wiederholungszahl im Feld reps.
   "- KRAFT im Detail: JEDER SATZ ist ein eigener Schritt — pro Übung ein repeat-Block mit iterations = Anzahl Sätze, darin ein interval-Schritt und ein rest-Schritt (NIE recovery) für die Satzpause. Der interval-Schritt trägt: description = gängiger Übungsname zuerst (Kniebeuge, Kreuzheben, Ausfallschritt, Bulgarian Split Squat, Hip Thrust, Bankdrücken, Rudern, Klimmzug, Liegestütze, Plank, Dead Bug …), dann Zusätze; reps = Wiederholungen je Satz (bei '8-12' die 8); gewichtKg, wenn ein Gewicht genannt ist; durationMinutes = realistische Satzdauer. Halteübungen (Plank, Wandsitz, Hängen) ohne reps, mit durationMinutes. NIE mehrere Sätze in einen langen Schritt packen ('Kniebeuge: 4 Sätze, 12 Min' ist falsch). Kraft, Yoga und Pilates bekommen KEIN target.\n" +
+  // 23.09.2026: der Athlet liest den Aufbau auf /plan (lib/uhr/aufbau.ts)
+  // statt des ganzen Coach-Textes — "viel zu lange, und bei Krafttrainings
+  // verstehe ich teils nicht, was ich machen muss". Dafuer braucht jede
+  // Uebung einen sauberen Namen und einen knappen Hinweis getrennt von der
+  // Uhr-Beschriftung.
+  "- Bei Kraft/Core/HIIT/Yoga trägt jeder interval-Schritt zusätzlich: uebung = NUR der Übungsname, wie ihn ein Athlet sucht ('Kniebeuge', 'Bulgarian Split Squat', 'Pallof Press'), ohne Zahlen und ohne Zusätze; hinweis = der wichtigste Ausführungshinweis aus dem Text in höchstens 60 Zeichen ('kontrolliert absenken', '2 Wdh. in Reserve'), ohne Wiederholungen, Gewicht oder Dauer — die stehen in eigenen Feldern. 'pro Bein'/'pro Seite' gehört in die description, nicht in den hinweis.\n" +
+  "- kurz: EIN Satz, höchstens 110 Zeichen, für den Athleten — worum es in der Einheit geht und wie sie sich anfühlen soll ('Maximalkraft Beine: schwer, aber sauber — zwei Wiederholungen in Reserve.'). Keine Zahlen aus dem Aufbau wiederholen, keine Quellen, keine Regel-Kennungen wie 'R-66'.\n" +
   "- Zielwerte sind IMMER absolute Werte in bpm, Watt oder min/km — nie Zonennummern (3-4), nie Anteile (0.6-0.7), nie Prozent (80-90 % 1RM) und nie 0. Passt kein Wert, dann KEIN target-Feld.\n" +
   // Der gemeldete Fehler vom 19.09.2026, woertlich: "10 Min Z1 einlaufen,
   // 28 Min Z2, DARIN 6 Antritte à 50 m mit vollen Pausen, letzte 10 Min
@@ -82,12 +89,15 @@ export const WATCH_STRUCTURE_RULES =
 
 const STEPS_SCHEMA = {
   type: "object",
-  properties: { steps: WATCH_STEPS_ARRAY_SCHEMA },
-  required: ["steps"],
+  properties: {
+    steps: WATCH_STEPS_ARRAY_SCHEMA,
+    kurz: { type: "string", description: "Ein Satz, max. 110 Zeichen: worum es in der Einheit geht. Keine Zahlen aus dem Aufbau." },
+  },
+  required: ["steps", "kurz"],
   additionalProperties: false,
 } as const;
 
-export type WatchStepGenResult = { ok: true; steps: WatchStep[] } | { ok: false; error: string };
+export type WatchStepGenResult = { ok: true; steps: WatchStep[]; kurz?: string } | { ok: false; error: string };
 
 export async function generateWatchSteps(params: {
   title: string;
@@ -245,10 +255,13 @@ async function generateWatchStepsMitModell(
     const raw = response.text;
     if (!raw) return { ok: false, error: `Leere Antwort (stop_reason=${response.stopReason}).` };
 
-    const parsed = JSON.parse(raw) as { steps?: WatchStep[] };
+    const parsed = JSON.parse(raw) as { steps?: WatchStep[]; kurz?: unknown };
     const steps = parsed.steps ?? [];
     if (steps.length === 0) return { ok: false, error: "Es konnte keine Uhr-Struktur abgeleitet werden." };
-    return { ok: true, steps };
+    // Der Einzeiler ist eine Zugabe fuer die Anzeige — fehlt er oder ist er
+    // uebermaessig lang, wird die Struktur deshalb nicht verworfen.
+    const kurz = typeof parsed.kurz === "string" && parsed.kurz.trim() ? parsed.kurz.trim().slice(0, 160) : undefined;
+    return { ok: true, steps, ...(kurz ? { kurz } : {}) };
   } catch (err) {
     console.error(`generateWatchSteps fehlgeschlagen für "${params.title}":`, err);
     return {
@@ -374,5 +387,5 @@ export async function ensureWatchPlan(
   // den Tag — daran erkennt der Bulk-Push, dass sein einer Versuch verbraucht
   // ist (siehe WatchPlan.nachgebaut in db/schema.ts).
   const nachgebaut = gespeichert ? { nachgebaut: new Date().toISOString().slice(0, 10) } : {};
-  return fertig({ sport, steps: generated.steps, ...nachgebaut }, true, hinweis);
+  return fertig({ sport, steps: generated.steps, ...(generated.kurz ? { kurz: generated.kurz } : {}), ...nachgebaut }, true, hinweis);
 }

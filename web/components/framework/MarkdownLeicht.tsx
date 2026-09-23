@@ -9,7 +9,7 @@
  */
 
 import type { Block, Inline, Liste } from "@/lib/markdownLeicht";
-import { nurText, parseMarkdown } from "@/lib/markdownLeicht";
+import { anker, nurText, parseMarkdown } from "@/lib/markdownLeicht";
 
 function Text({ teile }: { teile: Inline[] }) {
   return (
@@ -121,7 +121,12 @@ function BlockAnsicht({ block }: { block: Block }) {
       );
     case "h2":
       return (
-        <h2 className="max-w-[40ch] pt-7 font-[family-name:var(--font-display)] text-[22px] font-medium leading-tight tracking-[-0.01em] text-ink">
+        // Eine Sprungmarke je Abschnitt ("/datenschutz#uebungsvideos") — der
+        // Hinweis unter einem Uebungsvideo verlinkt genau dorthin.
+        <h2
+          id={anker(nurText(block.inhalt))}
+          className="max-w-[40ch] scroll-mt-20 pt-7 font-[family-name:var(--font-display)] text-[22px] font-medium leading-tight tracking-[-0.01em] text-ink"
+        >
           <Text teile={block.inhalt} />
         </h2>
       );

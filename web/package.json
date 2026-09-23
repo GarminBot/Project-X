@@ -20,7 +20,8 @@
     "test": "node --experimental-strip-types --import ./tests/register.mjs --test \"tests/**/*.test.mjs\"",
     "nachweis": "node --experimental-strip-types --import ./tests/register.mjs scripts/phase6.mjs",
     "divergenz": "node --experimental-strip-types --import ./tests/register.mjs scripts/divergenz.mjs",
-    "marke": "node scripts/marke.mjs"
+    "marke": "node scripts/marke.mjs",
+    "videos:pruefen": "node --experimental-strip-types --import ./tests/register.mjs scripts/uebungVideosPruefen.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.112.3",

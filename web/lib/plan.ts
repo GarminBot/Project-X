@@ -20,6 +20,7 @@ import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
 import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, type PlanDay } from "./planner";
 import { strukturHinweisOderNull } from "./uhrStrukturTreue";
+import { baueAufbau } from "./uhr/aufbau";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { passtZurEinheit, sportFamilie, watchSportHinweis } from "./sportFamilie";
 import { planStatus } from "./planRender";
@@ -466,6 +467,10 @@ export async function getActivePlan(
       // So gilt die Pruefung ausserdem sofort fuer die Strukturen, die vor
       // ihrer Einfuehrung entstanden sind — darunter die gemeldete vom 19.09.
       uhrStrukturHinweis: strukturHinweisOderNull(w.detail, w.watchPlan?.steps, w.watchPlan?.sport),
+      // Der Aufbau zum Lesen (/plan, Handy): dieselbe Schrittfolge, die auf
+      // die Uhr geht — Seite und Uhr sagen dasselbe. Zur Lesezeit gerechnet
+      // wie der Hinweis darueber.
+      aufbau: w.watchEligible ? baueAufbau(w.watchPlan) : null,
       pinned: w.pinned,
       // Die Rueckmeldung des Athleten ("abgesagt", "teilweise") gehoert an die
       // Zeile, damit das Band sie am selben Tag zeigen kann.

@@ -54,6 +54,10 @@ export const WATCH_TIME_STEP_SCHEMA = {
     // Wandsitz, Halten) laeuft die Zeit.
     reps: { type: "integer", description: "Nur Kraft: Wiederholungen je Satz (bei '8-12' die 8). Weglassen bei Halteuebungen." },
     gewichtKg: { type: "number", description: "Nur Kraft: Gewicht in kg, wenn genannt." },
+    // Leseansicht auf /plan (lib/uhr/aufbau.ts): Name und Hinweis getrennt,
+    // statt sie aus der Uhr-Beschriftung zurueckzugewinnen.
+    uebung: { type: "string", description: "Nur Kraft/Core/HIIT/Yoga: reiner Übungsname ohne Zahlen, z.B. 'Kniebeuge'." },
+    hinweis: { type: "string", description: "Nur Kraft/Core/HIIT/Yoga: kurzer Ausführungshinweis ohne Zahlen, max. 60 Zeichen, z.B. 'kontrolliert absenken'." },
   },
   required: ["kind", "stepType", "durationMinutes"],
   additionalProperties: false,

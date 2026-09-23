@@ -11,6 +11,7 @@
 import type { PlanAdherenceDay, PlanSichtTag, PlantagWettkampf } from "@/lib/plan";
 import { decktTerminAb, type GemeinsamerTermin } from "@/lib/partnerTermine";
 import type { ZielAnzeige } from "./uhr/zielZustand";
+import type { Aufbau } from "./uhr/aufbau";
 import { kalenderwoche, tageZwischen, wochenstart } from "@/lib/trainingsbogen";
 import { shiftIsoDate } from "@/lib/time";
 import { SESSION_TYP_LABEL } from "@/lib/planRender";
@@ -81,6 +82,11 @@ export type BandEinheit = {
    * dieser Pruefung entstanden sind, und kann nicht veralten.
    */
   uhrStrukturHinweis?: string | null;
+  /**
+   * Der Aufbau zum Lesen (lib/uhr/aufbau.ts) — null, solange noch keine
+   * Schrittfolge erzeugt ist; dann holt die Karte sie beim Oeffnen.
+   */
+  aufbau?: Aufbau | null;
   /**
    * Weitere Ziele ausser Garmin (Intervals.icu, spaeter Wahoo/Apple).
    * Leer, solange keins verbunden ist — dann aendert sich an der Anzeige nichts.
@@ -211,6 +217,7 @@ function bandEinheit(
     uhrHinweisGarmin: p.watchEligible ? zielHinweise(GARMIN, p.startTime ?? null).join(" ") || null : null,
     uhrHinweisDatei: p.watchEligible ? zielHinweise(FIT, p.startTime ?? null).join(" ") || null : null,
     uhrStrukturHinweis: p.uhrStrukturHinweis ?? null,
+    aufbau: p.aufbau ?? null,
     ziele,
     vereinbart: Boolean(p.pinned),
     herkunft: p.herkunft ?? "coach",

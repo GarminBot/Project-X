@@ -74,6 +74,16 @@ Zoomst du in die Karte hinein, verschiebst sie oder schaltest auf Satellit um, w
 
 Trotzdem ehrlich gesagt: ein solches Rechteck zeigt, in welcher Gegend du unterwegs warst, und bei einer Runde ab der Haustür auch, wo diese Haustür ungefähr steht — beim Hineinzoomen entsprechend genauer. Wer das nicht möchte, kann die Strecken-Aufzeichnung beim jeweiligen Gerätedienst abschalten — ohne Streckendaten fragt Sniixx keine Karte ab.
 
+## Übungsvideos
+
+Zu vielen Kraft- und Athletikübungen zeigt Sniixx auf dem Plan ein Video, das die Ausführung vorführt. Die Videos liegen bei **YouTube** (Google Ireland Limited, Irland; Mutterkonzern Google LLC, USA) und stammen von den Kanälen, die jeweils dabeistehen — nicht von Sniixx.
+
+Solange du nicht tippst, lädt Sniixx **nichts** von YouTube, auch kein Vorschaubild. Erst wenn du bei einer Übung auf „Video laden" tippst, wird der YouTube-Spieler eingebettet, im erweiterten Datenschutzmodus (youtube-nocookie.com). Ab diesem Moment erhält Google deine IP-Adresse, Angaben zu Browser und Gerät und die Adresse unserer Seite; beim Abspielen kann YouTube Cookies oder vergleichbare Speicher setzen und die Nutzung auswerten, auch in den USA. Was Google damit tut, regelt die Datenschutzerklärung von Google (policies.google.com/privacy).
+
+Wählst du „Laden und künftig nicht mehr fragen", merkt sich das **nur dieser Browser** — im lokalen Speicher deines Geräts, nicht in deinem Konto. Ab dann erscheinen auch die Vorschaubilder, und sie kommen ebenfalls von Google. Zurücknehmen kannst du das jederzeit unter dem Aufbau einer Einheit („wieder nachfragen") oder indem du die Websitedaten löschst.
+
+Für Übungen ohne ausgewähltes Video steht ein Link „Auf YouTube suchen". Er öffnet YouTube in einem neuen Fenster; was dort geschieht, liegt bei YouTube.
+
 ## Wo die Daten liegen
 
 Die Datenbank läuft bei **Supabase** (Supabase Inc.) im Rechenzentrum **Zürich, Schweiz**. Die Anwendung läuft bei **Vercel** (Vercel Inc., USA) in der Region **Frankfurt, Deutschland**. Supabase betreibt auch die Anmeldung (E-Mail und Passwort-Hash). E-Mails (Bestätigung, Passwort-Reset, Einladung) verschickt **Resend** (Resend, Inc., USA). Zahlungen wickelt **Stripe** ab (Stripe Payments Europe, Ltd., Irland; Datenschutzerklärung unter stripe.com/privacy) — Stripe ist für die Zahlungsdaten selbst verantwortlich und verarbeitet sie nach eigenen Regeln, auch zur Betrugserkennung. Telegram-Nachrichten laufen über Telegram (Telegram FZ-LLC). Wetterdaten kommen von Open-Meteo (nur Ortskoordinaten, keine Personendaten).

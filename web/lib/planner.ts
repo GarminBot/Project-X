@@ -6,6 +6,7 @@
 
 import { getCocktail, hasStrengthSlot, mesocyclePhase, type Level, type MesocycleWeek, type Sport } from "./framework";
 import type { SessionTyp } from "./gating";
+import type { Aufbau } from "./uhr/aufbau";
 import { slotReihenfolge, type SkelettEintrag, type TrainingSkeleton } from "@/db/schema";
 import { rolleZuSessionTyp, skelettFuerTag } from "./skeleton";
 import { istMxEinheit } from "./mx";
@@ -53,6 +54,12 @@ export type PlanDay = {
    * stimmt oder noch keine Struktur da ist. Zur Lesezeit gerechnet.
    */
   uhrStrukturHinweis?: string | null;
+  /**
+   * Der Aufbau zum Lesen — Bloecke, Uebungen, Pausen (lib/uhr/aufbau.ts), aus
+   * der gespeicherten Uhr-Struktur. null, solange noch keine erzeugt ist.
+   * Zur Lesezeit gerechnet wie uhrStrukturHinweis.
+   */
+  aufbau?: Aufbau | null;
   /** Vom Athleten vereinbart (edit_planned_workouts mit `vereinbart`). */
   pinned?: boolean | null;
   /**
