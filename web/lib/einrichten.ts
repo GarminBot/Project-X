@@ -39,7 +39,7 @@ export const SCHRITTE = [
   {
     id: "koerper",
     titel: "Über dich",
-    satz: "Alter, Grösse, Gewicht und Geschlecht braucht dein Coach für den gerechneten Kalorienbedarf. Alles freiwillig.",
+    satz: "Alter, Grösse, Gewicht und Geschlecht braucht dein Coach für den gerechneten Kalorienbedarf — und was du isst, für deinen Wochen-Ernährungsplan. Alles freiwillig.",
   },
   {
     id: "sport",

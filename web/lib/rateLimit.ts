@@ -85,6 +85,13 @@ export const DOKUMENT_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 60, 
 export const ERNAEHRUNG_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 10, sperreMinuten: 10 };
 
 /**
+ * Wochen-Ernaehrungsplan neu erstellen (Seite und Chat-Werkzeug). Ein Plan ist
+ * der groesste Einzelaufruf nach dem Trainingsplan (sieben Tage Ausgabe, bis
+ * zu zwei Entwuerfe) — vier pro Stunde reichen fuer jedes Hin und Her.
+ */
+export const ESSPLAN_REGEL: LimitRegel = { maxVersuche: 4, fensterMinuten: 60, sperreMinuten: 60 };
+
+/**
  * Mailversand aus einem OEFFENTLICHEN Formular (Passwort vergessen).
  *
  * Eigener Bucket, gezaehlt nach IP — NICHT nach E-Mail und NICHT im

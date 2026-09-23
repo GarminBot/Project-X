@@ -431,7 +431,9 @@ function angleichen(
 
 
 /**
- * Der Athletenkontext fuer die Naehrwertziele.
+ * Der Athletenkontext fuer die Naehrwertziele — und fuer den Wochen-
+ * Ernaehrungsplan (lib/essplanErstellen.ts), damit beide aus DERSELBEN
+ * Zusammenstellung planen statt aus zwei, die auseinanderlaufen koennen.
  *
  * `tiefe` kommt vom AUFRUFER, weil sie am gewaehlten Modell haengt
  * (kontextVollFuer). Sie fehlte hier als einziger von neun compact-Aufrufern:
@@ -439,7 +441,7 @@ function angleichen(
  * Aktivitaeten und 3 Gesundheitstagen — auch dann, wenn ein guenstiges
  * Modell den vollen Kontext ohnehin bezahlt bekaeme.
  */
-async function buildContext(userId: string, tiefe: Kontexttiefe): Promise<string> {
+export async function buildContext(userId: string, tiefe: Kontexttiefe): Promise<string> {
   // Die vier Gedaechtnis-Regler von /admin — ohne sie greifen die
   // Funktionsvorgaben aus lib/engines/memory.ts.
   const cfg = await ladeEngineSettings();

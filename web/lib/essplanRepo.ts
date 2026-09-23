@@ -1,0 +1,169 @@
+// Datenschicht des Wochen-Ernaehrungsplans (lib/essplan.ts).
+//
+// Eigenes Modul statt lib/repo.ts (6'500 Zeilen), mit derselben Regel: jede
+// Funktion nimmt die userId entgegen und liest oder schreibt nur Zeilen dieses
+// Athleten.
+//
+// Welcher Plan gilt, entscheidet EINE Funktion (ladeAktuellenEssplan): der
+// juengste Starttag, der heute einschliesst. Seite, Coach-Kontext, Werkzeug und
+// Versand lesen alle ueber sie — zwei Regeln fuer "der aktuelle Plan" waeren
+// zwei Antworten, sobald sich Plaene ueberlappen (Versandtag geaendert, von
+// Hand neu erstellt).
+
+import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { athleteProfiles, ernaehrungsplaene, type EssplanGrundlage, type EssplanInhalt, type EssplanSpur, type ErnaehrungVorlieben } from "@/db/schema";
+import { VERSANDTAGE, verschiebe, type GespeicherterPlan } from "./essplan";
+
+export type EssplanZeile = GespeicherterPlan & { id: string; quelle: string; anweisung: string | null };
+
+function zeile(r: typeof ernaehrungsplaene.$inferSelect): EssplanZeile {
+  return {
+    id: r.id,
+    start: r.startDatum,
+    inhalt: r.inhalt,
+    grundlage: r.grundlage,
+    erstelltAm: r.erstelltAm,
+    geaendertAm: r.geaendertAm ?? null,
+    quelle: r.quelle,
+    anweisung: r.anweisung ?? null,
+  };
+}
+
+/** Der Plan, der heute gilt — oder null. */
+export async function ladeAktuellenEssplan(userId: string, heute: string): Promise<EssplanZeile | null> {
+  const [r] = await db
+    .select()
+    .from(ernaehrungsplaene)
+    .where(
+      and(
+        eq(ernaehrungsplaene.userId, userId),
+        lte(ernaehrungsplaene.startDatum, heute),
+        // Text-Vergleich reicht: ISO-Tage sortieren lexikalisch richtig.
+        gte(ernaehrungsplaene.startDatum, verschiebe(heute, -6)),
+      ),
+    )
+    .orderBy(desc(ernaehrungsplaene.startDatum))
+    .limit(1);
+  return r ? zeile(r) : null;
+}
+
+/** Liegt fuer genau diesen Starttag schon ein Plan? */
+export async function ladeEssplanFuerStart(userId: string, start: string): Promise<EssplanZeile | null> {
+  const [r] = await db
+    .select()
+    .from(ernaehrungsplaene)
+    .where(and(eq(ernaehrungsplaene.userId, userId), eq(ernaehrungsplaene.startDatum, start)))
+    .limit(1);
+  return r ? zeile(r) : null;
+}
+
+/**
+ * Speichert einen neuen Plan. Fuer denselben Starttag ERSETZT er den alten
+ * (Unique auf user_id + start_datum) — ein zweiter Plan fuer dieselbe Woche
+ * waere eine zweite Wahrheit.
+ */
+export async function speichereEssplan(
+  userId: string,
+  p: { start: string; inhalt: EssplanInhalt; grundlage: EssplanGrundlage; quelle: string; anweisung?: string | null },
+): Promise<EssplanZeile> {
+  const jetzt = new Date();
+  const [r] = await db
+    .insert(ernaehrungsplaene)
+    .values({
+      userId,
+      startDatum: p.start,
+      inhalt: p.inhalt,
+      grundlage: p.grundlage,
+      quelle: p.quelle,
+      anweisung: p.anweisung?.trim() || null,
+      erstelltAm: jetzt,
+    })
+    .onConflictDoUpdate({
+      target: [ernaehrungsplaene.userId, ernaehrungsplaene.startDatum],
+      set: {
+        inhalt: p.inhalt,
+        grundlage: p.grundlage,
+        quelle: p.quelle,
+        anweisung: p.anweisung?.trim() || null,
+        erstelltAm: jetzt,
+        geaendertAm: null,
+      },
+    })
+    .returning();
+  return zeile(r);
+}
+
+/** Der Coach hat eine Mahlzeit getauscht — nur der Inhalt aendert sich. */
+export async function aendereEssplanInhalt(userId: string, id: string, inhalt: EssplanInhalt): Promise<boolean> {
+  const r = await db
+    .update(ernaehrungsplaene)
+    .set({ inhalt, geaendertAm: new Date() })
+    .where(and(eq(ernaehrungsplaene.id, id), eq(ernaehrungsplaene.userId, userId)))
+    .returning({ id: ernaehrungsplaene.id });
+  return r.length > 0;
+}
+
+/**
+ * Fuehrt die Spur fort, statt sie zu ersetzen — `angebotAm` darf nicht
+ * verschwinden, weil ein Plan-Lauf `status` setzt. Im selben UPDATE
+ * zusammengefuehrt (jsonb ||), damit zwei gleichzeitige Laeufe sich nicht
+ * gegenseitig ein Feld wegschreiben.
+ */
+export async function merkeEssplanSpur(userId: string, teil: EssplanSpur): Promise<void> {
+  await db
+    .update(athleteProfiles)
+    .set({ essplanSpur: sql`coalesce(${athleteProfiles.essplanSpur}, '{}'::jsonb) || ${JSON.stringify(teil)}::jsonb` })
+    .where(eq(athleteProfiles.userId, userId));
+}
+
+/** Versandtag und Angaben — beide optional, geschrieben wird nur, was kommt. */
+export async function speichereEssplanEinstellung(
+  userId: string,
+  p: { versandtag?: string | null; vorlieben?: ErnaehrungVorlieben },
+): Promise<void> {
+  const set: Partial<typeof athleteProfiles.$inferInsert> = {};
+  if (p.versandtag !== undefined) set.essplanVersandtag = p.versandtag;
+  if (p.vorlieben !== undefined) set.ernaehrungVorlieben = p.vorlieben;
+  if (Object.keys(set).length === 0) return;
+  await db.update(athleteProfiles).set(set).where(eq(athleteProfiles.userId, userId));
+}
+
+export type EssplanKandidat = {
+  userId: string;
+  versandtag: string | null;
+  timezone: string;
+  coachIntroCompleted: boolean;
+  setupCompletedAt: Date | null;
+  spur: EssplanSpur | null;
+};
+
+/**
+ * Wer fuer den Cron-Durchgang in Frage kommt: eingerichtet, und entweder mit
+ * einem Versandtag oder noch nie gefragt (das Angebot). Eine Abfrage fuer
+ * alle, danach nur noch Rechnung — an den allermeisten Ticks ist bei niemandem
+ * etwas faellig.
+ *
+ * BEWUSST NICHT getUserIdsForBackgroundWork: die verlangt eine
+ * Geraeteverbindung. Ein Ernaehrungsplan braucht keine Uhr, und ausgerechnet
+ * wer nichts verbunden hat, soll vom Angebot auch erfahren.
+ */
+export async function leseEssplanKandidaten(): Promise<EssplanKandidat[]> {
+  const rows = await db
+    .select({
+      userId: athleteProfiles.userId,
+      versandtag: athleteProfiles.essplanVersandtag,
+      timezone: athleteProfiles.timezone,
+      coachIntroCompleted: athleteProfiles.coachIntroCompleted,
+      setupCompletedAt: athleteProfiles.setupCompletedAt,
+      spur: athleteProfiles.essplanSpur,
+    })
+    .from(athleteProfiles)
+    .where(
+      and(
+        eq(athleteProfiles.coachIntroCompleted, true),
+        or(isNull(athleteProfiles.essplanVersandtag), inArray(athleteProfiles.essplanVersandtag, [...VERSANDTAGE])),
+      ),
+    );
+  return rows.map((r) => ({ ...r, setupCompletedAt: r.setupCompletedAt ?? null, spur: r.spur ?? null }));
+}

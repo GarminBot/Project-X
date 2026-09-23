@@ -41,6 +41,9 @@ export const EXPORT_TABELLEN = [
   "coach_messages",
   "connections",
   "deleted_activities",
+  // Die Wochen-Ernaehrungsplaene (lib/essplan.ts) — seine Plaene, samt
+  // gerechneter Grundlage.
+  "ernaehrungsplaene",
   "garmin_metrics",
   "health_metrics",
   // Der HealthKit-Tresor der iOS-Sync-App (AUFTRAG-IOS-SYNC-APP.md): Rohwerte,

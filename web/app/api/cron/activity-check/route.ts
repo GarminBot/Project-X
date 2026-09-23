@@ -43,6 +43,7 @@ import { raeumeRechercheCache } from "@/lib/rechercheCache";
 import { schuetteFaelligeAus } from "@/lib/empfehlungen";
 import { pruefeRegistrierungen } from "@/lib/registrierungen";
 import { pruefeProbezeitMails } from "@/lib/probezeitMail";
+import { pruefeEssplaene } from "@/lib/essplanRunde";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
 import { alterMinuten, lesePuls, merkePuls, WATCHDOG_GRENZE_MIN, merkeLauf } from "@/lib/heartbeat";
 import { meldeLaufLage, sendeOpsAlarm } from "@/lib/opsAlarm";
@@ -160,6 +161,14 @@ async function lauf(anfrageUrl: string) {
   // Der Normalfall ist EINE Abfrage und danach reine Rechnung: an den
   // allermeisten Tagen ist bei niemandem etwas faellig.
   const probezeitMails = await pruefeProbezeitMails();
+
+  // Der Wochen-Ernaehrungsplan (lib/essplanRunde.ts): wer heute seinen Plan
+  // bekommt, und das einmalige Angebot an alle, die vor dem Start
+  // eingerichtet waren. Aus demselben Grund wie die Mails darueber NICHT im
+  // Athleten-Lauf — ein Essplan braucht keine Uhr. Der Plan selbst entsteht in
+  // einer eigenen Invocation; hier bleibt es bei einer Abfrage und, am
+  // Versandtag, einem kurzen Anstoss je Athlet.
+  const essplaene = await pruefeEssplaene();
 
   // Faellige Empfehlungspraemien ausschuetten (lib/empfehlungen.ts).
   //
@@ -408,6 +417,7 @@ async function lauf(anfrageUrl: string) {
     // Ausfall genau die Athleten traefe, die man nicht mehr erreicht — an den
     // meisten Tagen ist gesendet=0 und das ist der Normalfall.
     probezeitMails,
+    essplaene,
     empfehlungen,
     alerted,
     // Fuer die Diagnose: reissen wir das Budget regelmaessig, steht hier eine

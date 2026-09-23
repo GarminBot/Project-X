@@ -56,6 +56,8 @@ import type {
   Tagesblock,
   TagesDetail,
   Naehrstoffe,
+  ErnaehrungVorlieben,
+  EssplanSpur,
 } from "@/db/schema";
 import { PLANRELEVANTE_RENNFELDER, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
 import type { Streckenprofil } from "./gpx";
@@ -177,6 +179,12 @@ export type AthleteProfile = {
   trainingSkeleton: TrainingSkeleton | null;
   /** Tages-Analyse der rohen 60-Tage-Serie (lib/zweitmeinung.ts), oder null. */
   kiZweitmeinung: KiZweitmeinung | null;
+  /** Wochen-Ernaehrungsplan (lib/essplan.ts): "Mo" … "So", "aus", oder null = nie gefragt. */
+  essplanVersandtag: string | null;
+  /** Was er isst und was nicht — fuer den Wochenplan. */
+  ernaehrungVorlieben: ErnaehrungVorlieben | null;
+  /** Was der letzte Plan-Lauf getan hat, und wann das Angebot rausging. */
+  essplanSpur: EssplanSpur | null;
 };
 
 /**
@@ -296,6 +304,9 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     replyLength: loeseReplyLength(profile.replyLength),
     trainingApproach: loeseTrainingApproach(profile.trainingApproach),
     kiZweitmeinung: profile.kiZweitmeinung ?? null,
+    essplanVersandtag: profile.essplanVersandtag ?? null,
+    ernaehrungVorlieben: profile.ernaehrungVorlieben ?? null,
+    essplanSpur: profile.essplanSpur ?? null,
   };
 }
 

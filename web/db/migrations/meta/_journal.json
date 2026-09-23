@@ -743,6 +743,13 @@
       "when": 1790189790793,
       "tag": "0106_aktivitaeten_hoehenmeter",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1790189800793,
+      "tag": "0108_ernaehrungsplan",
+      "breakpoints": true
     }
   ]
 }

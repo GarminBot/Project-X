@@ -1,0 +1,1251 @@
+// Der Wochen-Ernaehrungsplan — die REINEN Teile (23.09.2026).
+//
+// ── WAS DAS IST ─────────────────────────────────────────────────────────────
+//
+// Einmal pro Woche, an einem Tag, den der Athlet waehlt, ein praktischer Plan
+// fuer die sieben Tage ab diesem Tag: Fruehstueck, Mittag, Abend, Snacks mit
+// ungefaehren Portionen, ein Proteinziel pro Tag, die Trinkmenge und eine
+// Einkaufsliste. Einfach, ausgewogen, leicht wiederholbar — und auf SEIN
+// Training dieser Tage abgestimmt, nicht auf einen Durchschnittsmenschen.
+//
+// ── WER HIER WAS ENTSCHEIDET ───────────────────────────────────────────────
+//
+// Gerechnet wird, was eine Kennzahl ist: das Proteinziel, der Energiebedarf
+// je Tag (derselbe Mifflin-plus-MET-Weg wie der Tagesbedarf auf /ernaehrung,
+// lib/tdee.ts) und die Trinkmenge (lib/hydration.ts). Die Mahlzeiten stellt
+// der Coach zusammen — aus diesen Zahlen, dem Trainingsplan und den Angaben
+// des Athleten, nicht aus einem festen Menueplan.
+//
+// Was NICHT dem Modell ueberlassen bleibt: Allergien und Ernaehrungsform.
+// Ein Plan mit Nuessen fuer jemanden mit Nussallergie geht nicht raus, egal
+// wie gut der Rest ist. Deshalb prueft verstoesse() jeden Entwurf gegen die
+// Angaben, bevor er gespeichert wird (Stichwortpruefung, bewusst mit den
+// Tuecken der deutschen Zusammensetzungen: Hafermilch, Buchweizen,
+// Eierschwaemmli, Butternuss, Honigmelone, Austernpilze).
+//
+// ── WAS HIER STEHT ──────────────────────────────────────────────────────────
+//
+// Optionen, Bereinigung der Angaben, Faelligkeit von Plan und Angebot, die
+// Pruefung eines Entwurfs, Prompt und Schema, und die Texte fuer Chat,
+// Messenger und Coach-Kontext. Ohne Datenbank und ohne Modell: Seite,
+// Server-Aktionen, Werkzeug, Cron und Tests lesen dasselbe.
+
+import type { ErnaehrungVorlieben, EssplanGrundlage, EssplanInhalt, EssplanMahlzeit, EssplanSpur, EssplanTag } from "@/db/schema";
+
+// ── OPTIONEN ────────────────────────────────────────────────────────────────
+
+/** Spiegel von WOCHENTAGE in db/schema.ts — ohne Laufzeit-Import, damit dieses Modul rein bleibt. */
+export const VERSANDTAGE = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] as const;
+export type Versandtag = (typeof VERSANDTAGE)[number];
+
+export const VERSANDTAG_NAMEN: Record<Versandtag, string> = {
+  Mo: "Montag",
+  Di: "Dienstag",
+  Mi: "Mittwoch",
+  Do: "Donnerstag",
+  Fr: "Freitag",
+  Sa: "Samstag",
+  So: "Sonntag",
+};
+
+/** "aus" = ausdruecklich kein Plan. NULL in der Spalte = nie gefragt. */
+export const KEIN_PLAN = "aus";
+
+export const ERNAEHRUNGSFORMEN = [
+  { id: "alles", name: "Alles", beschreibung: "Fleisch, Fisch und Vegetarisches" },
+  { id: "pescetarisch", name: "Pescetarisch", beschreibung: "Fisch ja, Fleisch nein" },
+  { id: "vegetarisch", name: "Vegetarisch", beschreibung: "kein Fleisch, kein Fisch" },
+  { id: "vegan", name: "Vegan", beschreibung: "nichts Tierisches" },
+] as const;
+
+export const ALLERGIEN = [
+  { id: "laktose", name: "Laktose" },
+  { id: "gluten", name: "Gluten" },
+  { id: "nuesse", name: "Nüsse" },
+  { id: "erdnuesse", name: "Erdnüsse" },
+  { id: "ei", name: "Ei" },
+  { id: "fisch", name: "Fisch" },
+  { id: "meeresfruechte", name: "Meeresfrüchte" },
+  { id: "soja", name: "Soja" },
+  { id: "sesam", name: "Sesam" },
+] as const;
+
+export const BUDGETS = [
+  { id: "knapp", name: "Knapp", beschreibung: "günstige Grundzutaten, Eigenmarken" },
+  { id: "mittel", name: "Mittel", beschreibung: "normaler Wocheneinkauf" },
+  { id: "grosszuegig", name: "Grosszügig", beschreibung: "Qualität vor Preis" },
+] as const;
+
+export const KOCHZEITEN = [
+  { id: "15", name: "Bis 15 Min.", beschreibung: "schnell, wenig Abwasch" },
+  { id: "30", name: "Etwa 30 Min.", beschreibung: "normales Kochen" },
+  { id: "60", name: "Gerne länger", beschreibung: "Kochen macht Spass" },
+] as const;
+
+export const MAHLZEIT_ARTEN = ["fruehstueck", "mittag", "abend", "snack"] as const;
+export type MahlzeitArt = (typeof MAHLZEIT_ARTEN)[number];
+
+export const MAHLZEIT_NAMEN: Record<MahlzeitArt, string> = {
+  fruehstueck: "Frühstück",
+  mittag: "Mittag",
+  abend: "Abend",
+  snack: "Snack",
+};
+
+/** Laengen der Freitexte — lang genug fuer eine Liste, kurz genug fuer den Prompt. */
+export const MAX_ALLERGIEN_TEXT = 200;
+export const MAX_ABNEIGUNGEN = 300;
+export const MAX_ANWEISUNG = 300;
+
+// ── BEREINIGUNG ─────────────────────────────────────────────────────────────
+
+export function istVersandtag(v: unknown): v is Versandtag {
+  return typeof v === "string" && (VERSANDTAGE as readonly string[]).includes(v);
+}
+
+/** Ein Versandtag, "aus" — oder null, wenn der Wert keins von beiden ist. */
+export function leseVersandtag(v: unknown): Versandtag | typeof KEIN_PLAN | null {
+  if (istVersandtag(v)) return v;
+  if (v === KEIN_PLAN) return KEIN_PLAN;
+  return null;
+}
+
+const ids = <T extends readonly { id: string }[]>(liste: T) => liste.map((o) => o.id) as string[];
+
+/**
+ * Nur, was es gibt. Unbekannte Werte fallen still heraus, Freitexte werden
+ * gekuerzt — ein Eintrag von Hand in der Datenbank oder ein Modell, das
+ * "vegetarian" statt "vegetarisch" schickt, soll nichts umwerfen.
+ */
+export function bereinigeVorlieben(roh: unknown): ErnaehrungVorlieben {
+  const r = (roh && typeof roh === "object" ? roh : {}) as Record<string, unknown>;
+  const out: ErnaehrungVorlieben = {};
+  if (typeof r.form === "string" && ids(ERNAEHRUNGSFORMEN).includes(r.form)) out.form = r.form;
+  if (Array.isArray(r.allergien)) {
+    const erlaubt = ids(ALLERGIEN);
+    const liste = [...new Set(r.allergien.filter((a): a is string => typeof a === "string" && erlaubt.includes(a)))];
+    out.allergien = erlaubt.filter((a) => liste.includes(a));
+  }
+  if (typeof r.allergienText === "string") out.allergienText = r.allergienText.trim().slice(0, MAX_ALLERGIEN_TEXT);
+  if (typeof r.abneigungen === "string") out.abneigungen = r.abneigungen.trim().slice(0, MAX_ABNEIGUNGEN);
+  if (typeof r.budget === "string" && ids(BUDGETS).includes(r.budget)) out.budget = r.budget;
+  if (typeof r.kochzeit === "string" && ids(KOCHZEITEN).includes(r.kochzeit)) out.kochzeit = r.kochzeit;
+  return out;
+}
+
+/** Ein Teil ersetzt nur, was er nennt. */
+export function mergeVorlieben(alt: ErnaehrungVorlieben | null | undefined, teil: ErnaehrungVorlieben): ErnaehrungVorlieben {
+  return bereinigeVorlieben({ ...(alt ?? {}), ...teil });
+}
+
+/** Hat der Athlet ueberhaupt etwas zu seinem Essen gesagt? */
+export function hatVorlieben(v: ErnaehrungVorlieben | null | undefined): boolean {
+  if (!v) return false;
+  return Boolean(v.form || (v.allergien && v.allergien.length > 0) || v.allergienText || v.abneigungen || v.budget || v.kochzeit);
+}
+
+// ── DATUM ───────────────────────────────────────────────────────────────────
+
+/** Rechnet in UTC — ein ISO-Tag hat keine Zeitzone mehr, und so kippt nichts an der Sommerzeit. */
+function tagDatum(iso: string): Date {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+export function verschiebe(iso: string, tage: number): string {
+  const d = tagDatum(iso);
+  d.setUTCDate(d.getUTCDate() + tage);
+  return d.toISOString().slice(0, 10);
+}
+
+export function wochentagVon(iso: string): Versandtag {
+  return (["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"] as const)[tagDatum(iso).getUTCDay()];
+}
+
+/** Die sieben Tage ab dem Starttag. */
+export function planZeitraum(start: string): string[] {
+  return Array.from({ length: 7 }, (_, i) => verschiebe(start, i));
+}
+
+/** "Mo 28.09." */
+export function datumKurz(iso: string): string {
+  const [, m, d] = iso.split("-");
+  return `${wochentagVon(iso)} ${d}.${m}.`;
+}
+
+/** "Mo 28.09.–So 04.10." */
+export function zeitraumText(start: string): string {
+  return `${datumKurz(start)}–${datumKurz(verschiebe(start, 6))}`;
+}
+
+/** Gilt ein Plan, der an `start` beginnt, heute noch? */
+export function planGiltAm(start: string, heute: string): boolean {
+  return start <= heute && heute <= verschiebe(start, 6);
+}
+
+// ── FAELLIGKEIT ─────────────────────────────────────────────────────────────
+
+/**
+ * Ab wann der Plan am Versandtag kommt (Ortszeit).
+ *
+ * NACH dem ueblichen Morgengruss und nie in der Nacht: der Plan ist keine
+ * Nachricht ueber die letzte Nacht, er ist fuer den Tag und den Einkauf. Der
+ * Lauf feuert alle paar Minuten — der Plan geht am ersten Tick nach 08:00
+ * raus, spaetestens bis 20:00 (danach waere er fuer diesen Tag zu spaet, und
+ * der naechste Versuch waere schon Nachtruhe).
+ */
+export const VERSAND_AB_STUNDE = 8;
+export const VERSAND_BIS_STUNDE = 20;
+/** Scheitert ein bezahlter Versuch, gibt es am selben Tag GENAU einen zweiten — frühestens eine Stunde später. */
+export const MAX_VERSUCHE_JE_TAG = 2;
+export const ZWEITER_VERSUCH_NACH_MIN = 60;
+/**
+ * Wie lange "laeuft" als laufend gilt. Ein Plan braucht gemessen 1-3 Minuten
+ * (GLM 94-120 s, der Rueckfall 60-76 s, 23.09.2026); was nach zehn Minuten
+ * noch "laeuft", ist ein abgebrochener Lauf (harter Abbruch umgeht jedes
+ * finally) und zaehlt wie ein Fehlschlag.
+ */
+export const LAEUFT_HOECHSTENS_MIN = 10;
+
+/** Laeuft gerade ein Plan fuer diesen Starttag? */
+export function laeuftGerade(spur: EssplanSpur | null | undefined, jetztMs: number = Date.now()): boolean {
+  if (spur?.status !== "laeuft" || !spur.at) return false;
+  const seit = (jetztMs - Date.parse(spur.at)) / 60_000;
+  return Number.isFinite(seit) && seit < LAEUFT_HOECHSTENS_MIN;
+}
+
+export type Faelligkeit = { faellig: true; versuch: number } | { faellig: false; grund: string };
+
+/**
+ * Ist heute der Plan faellig?
+ *
+ * `planVorhanden`: fuer den heutigen Starttag liegt schon einer (auf der Seite
+ * oder im Chat erstellt, oder ein frueherer Tick) — dann nichts tun.
+ */
+export function essplanFaellig(p: {
+  versandtag: string | null;
+  coachIntroCompleted: boolean;
+  heute: string;
+  stunde: number;
+  jetztMs: number;
+  planVorhanden: boolean;
+  spur: EssplanSpur | null;
+}): Faelligkeit {
+  if (!p.coachIntroCompleted) return { faellig: false, grund: "Einrichtung laeuft noch." };
+  if (!istVersandtag(p.versandtag)) {
+    return { faellig: false, grund: p.versandtag === KEIN_PLAN ? "Wochenplan ausgeschaltet." : "Nie gefragt." };
+  }
+  if (wochentagVon(p.heute) !== p.versandtag) return { faellig: false, grund: `Heute ist nicht ${VERSANDTAG_NAMEN[p.versandtag]}.` };
+  if (p.stunde < VERSAND_AB_STUNDE) return { faellig: false, grund: `Erst ab ${VERSAND_AB_STUNDE} Uhr.` };
+  if (p.stunde >= VERSAND_BIS_STUNDE) return { faellig: false, grund: `Nach ${VERSAND_BIS_STUNDE} Uhr nicht mehr.` };
+  if (p.planVorhanden) return { faellig: false, grund: "Für heute liegt schon ein Plan." };
+
+  if (p.spur?.start === p.heute && laeuftGerade(p.spur, p.jetztMs)) return { faellig: false, grund: "Läuft gerade." };
+  // Ein gescheiterter Versuch von HEUTE zaehlt mit — ein alter nicht. Ein
+  // "laeuft", das laenger als LAEUFT_HOECHSTENS_MIN steht, ist ein
+  // abgebrochener Versuch und zaehlt genauso.
+  const heuteGescheitert = (p.spur?.status === "fehler" || p.spur?.status === "laeuft") && p.spur.start === p.heute;
+  const bisher = heuteGescheitert ? (p.spur?.versuche ?? 1) : 0;
+  if (bisher >= MAX_VERSUCHE_JE_TAG) return { faellig: false, grund: `Heute schon ${bisher} Versuche gescheitert.` };
+  if (heuteGescheitert && p.spur?.at) {
+    const seit = (p.jetztMs - Date.parse(p.spur.at)) / 60_000;
+    if (Number.isFinite(seit) && seit < ZWEITER_VERSUCH_NACH_MIN) return { faellig: false, grund: "Zweiter Versuch erst eine Stunde nach dem ersten." };
+  }
+  return { faellig: true, versuch: bisher + 1 };
+}
+
+/**
+ * Das einmalige Angebot an alle, die vor dem Start des Features eingerichtet
+ * waren (Entscheid des Betreibers, 23.09.2026: "morgen jedem eine Nachricht
+ * schicken, ob sie das wollen, und ueber das Feature informieren").
+ *
+ * Wer sich NACH dem Start einrichtet, hat die Frage im Schritt "Ueber dich"
+ * gesehen und bekommt kein Angebot hinterher.
+ */
+export const ANGEBOT_AB = "2026-09-24";
+/** Ende des 23.09.2026 in Zuerich (UTC+2) — wer bis dahin fertig war, hat die Frage nicht gesehen. */
+export const ANGEBOT_EINRICHTUNG_VOR = new Date("2026-09-23T22:00:00Z");
+export const ANGEBOT_SCHLUESSEL = "wochenplan-2026-09";
+export const ANGEBOT_AB_STUNDE = 9;
+export const ANGEBOT_BIS_STUNDE = 20;
+
+export function angebotFaellig(p: {
+  versandtag: string | null;
+  coachIntroCompleted: boolean;
+  setupCompletedAt: Date | null;
+  heute: string;
+  stunde: number;
+  spur: EssplanSpur | null;
+}): { faellig: boolean; grund: string } {
+  if (p.versandtag != null) return { faellig: false, grund: "Schon entschieden." };
+  if (!p.coachIntroCompleted) return { faellig: false, grund: "Einrichtung laeuft noch." };
+  if (p.spur?.angebotAm) return { faellig: false, grund: `Angebot kam schon am ${p.spur.angebotAm}.` };
+  if (p.setupCompletedAt && p.setupCompletedAt.getTime() >= ANGEBOT_EINRICHTUNG_VOR.getTime()) {
+    return { faellig: false, grund: "Nach dem Start eingerichtet — die Frage stand in der Einrichtung." };
+  }
+  if (p.heute < ANGEBOT_AB) return { faellig: false, grund: `Erst ab ${ANGEBOT_AB}.` };
+  if (p.stunde < ANGEBOT_AB_STUNDE || p.stunde >= ANGEBOT_BIS_STUNDE) {
+    return { faellig: false, grund: `Nur zwischen ${ANGEBOT_AB_STUNDE} und ${ANGEBOT_BIS_STUNDE} Uhr.` };
+  }
+  return { faellig: true, grund: "" };
+}
+
+// ── PRUEFUNG GEGEN DIE ANGABEN ──────────────────────────────────────────────
+//
+// Eine Stichwortpruefung, keine Garantie — die Garantie ist der Prompt, das
+// hier ist das Netz darunter. Sie muss zwei Dinge gleichzeitig koennen:
+// Verstoesse finden, die in Zusammensetzungen stecken ("Pouletbrust",
+// "Freilandeier", "Rahmsauce"), und die Faelle NICHT melden, in denen das
+// Wort nur so aussieht ("Hafermilch", "Buchweizen", "Eierschwaemmli",
+// "Butternusskuerbis", "Honigmelone", "Austernpilze", "Muschelnudeln").
+// Jeder Fehlalarm kostet einen zweiten Modellaufruf und kann einen guten Plan
+// scheitern lassen — deshalb steht zu jeder Ausnahme ein Test.
+
+type Muster = {
+  stamm: string;
+  /** teil = irgendwo im Wort, anfang = Wortanfang, ende = Wortende, wort = genau das Wort. */
+  art: "teil" | "anfang" | "ende" | "wort";
+  /** Vorsilben, mit denen das Wort etwas anderes ist ("hafer" + "milch"). */
+  frei?: string[];
+};
+
+type Regel = {
+  id: string;
+  label: string;
+  muster: Muster[];
+  /** Woerter, die den Stamm enthalten, aber etwas anderes sind. */
+  ausnahmen: string[];
+  /** Das Wort DAVOR entkraeftet den Treffer ("vegane Wurst", "laktosefreie Milch"). */
+  davor: string[];
+};
+
+const t = (stamm: string, frei?: string[]): Muster => ({ stamm, art: "teil", ...(frei ? { frei } : {}) });
+const a = (stamm: string, frei?: string[]): Muster => ({ stamm, art: "anfang", ...(frei ? { frei } : {}) });
+const e = (stamm: string): Muster => ({ stamm, art: "ende" });
+const w = (stamm: string): Muster => ({ stamm, art: "wort" });
+
+/** Woerter davor, die in JEDER Regel entkraeften. */
+const DAVOR_IMMER = ["ohne", "kein", "keine", "keinen", "keiner", "statt", "anstatt", "anstelle"];
+
+const PFLANZ_VORSILBEN = ["soja", "tofu", "seitan", "vegan", "veggie", "vegi", "vegetar", "planted", "quorn", "pflanz", "erbsen", "linsen"];
+const PFLANZ_DAVOR = ["vegan", "vegetar", "veggie", "vegi", "pflanzlich", "planted", "quorn", "fleischlos"];
+
+const FLEISCH: Regel = {
+  id: "fleisch",
+  label: "Fleisch",
+  muster: [
+    t("fleisch", PFLANZ_VORSILBEN),
+    t("poulet", PFLANZ_VORSILBEN),
+    t("huhn", PFLANZ_VORSILBEN),
+    t("huehn", PFLANZ_VORSILBEN),
+    t("haehnchen", PFLANZ_VORSILBEN),
+    t("chicken", PFLANZ_VORSILBEN),
+    t("truthahn"),
+    a("pute"),
+    a("rind"),
+    a("kalb"),
+    a("lamm"),
+    a("ente"),
+    t("entrecote"),
+    t("schwein"),
+    t("speck", PFLANZ_VORSILBEN),
+    t("schinken", PFLANZ_VORSILBEN),
+    t("wurst", PFLANZ_VORSILBEN),
+    t("salami", PFLANZ_VORSILBEN),
+    t("chorizo", PFLANZ_VORSILBEN),
+    t("cervelat", PFLANZ_VORSILBEN),
+    t("bacon", PFLANZ_VORSILBEN),
+    t("prosciutto"),
+    t("bresaola"),
+    t("pastrami"),
+    t("landjaeger"),
+    t("gelatine"),
+    a("hack", PFLANZ_VORSILBEN),
+    a("leber"),
+  ],
+  // Fruchtfleisch, Kokosfleisch: Pflanze. Entkernt, Entsafter: fangen mit
+  // "ent" an, nicht mit "ente". Fleischersatz: steht fuer das Gegenteil.
+  // Huehnereier sind fuer Vegetarier erlaubt — "huehn" steckt trotzdem drin.
+  ausnahmen: ["fruchtfleisch", "kokosfleisch", "huehnerei", "ersatz"],
+  davor: PFLANZ_DAVOR,
+};
+
+const FISCH: Regel = {
+  id: "fisch",
+  label: "Fisch",
+  muster: [
+    t("fisch", ["vegan", "pflanz"]),
+    t("lachs", ["vegan", "pflanz"]),
+    a("thon"),
+    t("thunfisch"),
+    a("tuna"),
+    a("salmon"),
+    t("forelle"),
+    t("kabeljau"),
+    t("dorsch"),
+    t("sardine"),
+    t("sardelle"),
+    t("anchovi"),
+    t("makrele"),
+    t("hering"),
+    t("pangasius"),
+    t("zander"),
+    a("egli"),
+    t("felchen"),
+    t("saibling"),
+    t("tilapia"),
+    t("surimi"),
+    t("scholle"),
+    t("seezunge"),
+    t("barsch"),
+    a("sushi", ["vegan", "vegi", "veggie", "avocado", "gurken", "tofu"]),
+  ],
+  ausnahmen: ["ersatz"],
+  davor: ["vegan", "vegi", "veggie", "vegetar", "pflanzlich"],
+};
+
+const MEERESFRUECHTE: Regel = {
+  id: "meeresfruechte",
+  label: "Meeresfrüchte",
+  muster: [
+    t("crevette"),
+    t("garnele"),
+    t("shrimp"),
+    t("prawn"),
+    t("krabbe"),
+    t("muschel"),
+    t("tintenfisch"),
+    t("calamar"),
+    t("oktopus"),
+    t("octopus"),
+    t("hummer"),
+    t("languste"),
+    t("scampi"),
+    t("auster"),
+    t("meeresfruecht"),
+  ],
+  // Muschelnudeln sind Pasta (Conchiglie), Austernpilze sind Pilze.
+  ausnahmen: ["muschelnudel", "muschelpasta", "austernpilz", "ersatz"],
+  davor: ["vegan", "pflanzlich"],
+};
+
+const EI: Regel = {
+  id: "ei",
+  label: "Ei",
+  muster: [
+    w("ei"),
+    w("eier"),
+    a("eier"),
+    e("eier"),
+    t("ruehrei"),
+    t("spiegelei"),
+    t("fruehstuecksei"),
+    t("huehnerei"),
+    t("wachtelei"),
+    t("omelett"),
+    t("frittata"),
+    t("eiklar"),
+    t("eigelb"),
+    t("mayonnaise"),
+    a("mayo"),
+    t("spaetzl"),
+    t("knoepfl"),
+    t("pfannkuchen"),
+    t("pancake"),
+    t("crepe"),
+    t("shakshuka"),
+    t("carbonara"),
+    t("quiche"),
+    t("tiramisu"),
+    t("zopf"),
+    t("brioche"),
+    t("muffin"),
+  ],
+  // Eierschwaemmli sind Pfifferlinge. Eiersatz ist das Gegenteil. "Eiweiss"
+  // ist Protein und faellt durch kein Muster (weder "ei" noch "eier...").
+  ausnahmen: ["eierschwaemm", "eierschwamm", "ersatz"],
+  davor: ["vegan", "eifrei", "pflanzlich"],
+};
+
+const MILCH_FREI = ["hafer", "soja", "mandel", "reis", "kokos", "erbsen", "cashew", "hanf", "dinkel", "hasel", "nuss", "pflanz", "vegan", "oat"];
+const JOGHURT_FREI = ["soja", "kokos", "hafer", "mandel", "cashew", "lupinen", "pflanz", "vegan"];
+const BUTTER_FREI = ["erdnuss", "mandel", "cashew", "nuss", "kakao", "shea", "sesam", "pflanz", "vegan", "kokos", "sonnenblumen"];
+
+/**
+ * Laktose: nur, was nennenswert davon traegt. Hartkaese (Emmentaler,
+ * Gruyere, Appenzeller, Sbrinz, Parmesan) ist von Natur aus laktosefrei und
+ * steht in der Schweiz auch so auf der Packung — ihn zu melden, liesse einen
+ * korrekten Plan scheitern.
+ */
+const LAKTOSE: Regel = {
+  id: "laktose",
+  label: "Laktose",
+  muster: [
+    t("milch", MILCH_FREI),
+    t("joghurt", JOGHURT_FREI),
+    t("jogurt", JOGHURT_FREI),
+    t("quark", JOGHURT_FREI),
+    t("rahm", JOGHURT_FREI),
+    t("sahne", JOGHURT_FREI),
+    t("frischkaese", JOGHURT_FREI),
+    t("huettenkaese"),
+    t("cottage"),
+    t("ricotta"),
+    t("mascarpone"),
+    t("mozzarella", ["vegan", "pflanz"]),
+    t("burrata"),
+    t("skyr"),
+    t("kefir", ["wasser"]),
+    t("molke"),
+    t("whey"),
+    t("fraiche"),
+    // Zopf und Brioche: Milch und Butter im Teig. Kein "pudding": ein
+    // Chiapudding mit Hafermilch waere ein Fehlalarm, und echte Milch darin
+    // faellt ohnehin ueber "milch" auf.
+    t("zopf"),
+    t("brioche"),
+  ],
+  ausnahmen: ["ersatz", "butternuss", "butternut"],
+  davor: ["laktosefrei", "milchfrei", "vegan", "pflanzlich"],
+};
+
+/** Vegan: alles Tierische, auch Hartkaese, Butter und Honig. */
+const TIERISCH_OHNE_FLEISCH: Regel = {
+  id: "tierisch",
+  label: "Tierisches",
+  muster: [
+    ...LAKTOSE.muster,
+    t("kaese", ["vegan", "pflanz", "cashew"]),
+    t("parmesan", ["vegan"]),
+    t("gruyere"),
+    t("emmentaler"),
+    t("appenzeller"),
+    t("sbrinz"),
+    t("tilsiter"),
+    t("gouda"),
+    t("cheddar"),
+    t("raclette"),
+    a("feta", ["vegan"]),
+    t("halloumi"),
+    t("gorgonzola"),
+    t("butter", BUTTER_FREI),
+    t("ghee"),
+    t("honig"),
+    t("kollagen"),
+    t("casein"),
+  ],
+  // Honigmelone ist eine Melone, Butternusskuerbis ein Kuerbis.
+  ausnahmen: ["ersatz", "butternuss", "butternut", "honigmelone"],
+  davor: ["vegan", "pflanzlich"],
+};
+
+const GLUTEN_FREI = ["reis", "mais", "buch", "hirse", "quinoa", "amaranth", "linsen", "kichererbsen", "erbsen", "bohnen", "kartoffel", "kokos", "mandel", "glas", "zucchini", "gemuese", "salat", "tapioka", "konjak"];
+
+const GLUTEN: Regel = {
+  id: "gluten",
+  label: "Gluten",
+  muster: [
+    t("weizen", ["buch"]),
+    t("dinkel"),
+    t("roggen"),
+    t("gerste"),
+    t("hafer"),
+    t("couscous"),
+    t("bulgur"),
+    t("seitan"),
+    t("gruenkern"),
+    t("brot", GLUTEN_FREI),
+    t("broetchen", GLUTEN_FREI),
+    t("toast", GLUTEN_FREI),
+    t("gipfeli"),
+    t("zopf"),
+    t("brioche"),
+    t("semmel"),
+    t("baguette"),
+    t("ciabatta"),
+    t("focaccia"),
+    t("bagel"),
+    t("nudel", GLUTEN_FREI),
+    t("pasta", GLUTEN_FREI),
+    t("spaghetti", GLUTEN_FREI),
+    t("penne", GLUTEN_FREI),
+    t("fusilli", GLUTEN_FREI),
+    t("lasagne", GLUTEN_FREI),
+    t("tortellini"),
+    t("ravioli"),
+    t("gnocchi", GLUTEN_FREI),
+    t("spaetzl"),
+    t("knoepfl"),
+    t("wrap", GLUTEN_FREI),
+    t("tortilla", GLUTEN_FREI),
+    t("pizza", GLUTEN_FREI),
+    t("mehl", GLUTEN_FREI),
+    t("cracker", GLUTEN_FREI),
+    // Drei Schreibweisen: Schweizer "Müesli" wird zu "mueesli", deutsches
+    // "Müsli" zu "muesli" — ein Stamm allein haette eine davon verpasst.
+    t("mueesli", GLUTEN_FREI),
+    t("muesli", GLUTEN_FREI),
+    t("musli", GLUTEN_FREI),
+    t("granola", GLUTEN_FREI),
+    t("porridge", GLUTEN_FREI),
+    t("keks"),
+    t("guetzli"),
+    t("kuchen", GLUTEN_FREI),
+    t("pancake", GLUTEN_FREI),
+    t("waffel", GLUTEN_FREI),
+    t("teig", GLUTEN_FREI),
+    t("sojasauce"),
+  ],
+  // Brotaufstrich ist kein Brot, getoastete Kerne sind kein Toast,
+  // Pastinaken und Tomatenpaste fallen durch kein Muster.
+  // Tortilla-Chips sind aus Mais.
+  ausnahmen: ["brotaufstrich", "getoastet", "tortillachip", "ersatz"],
+  davor: ["glutenfrei"],
+};
+
+const NUESSE: Regel = {
+  id: "nuesse",
+  label: "Nüsse",
+  muster: [
+    t("nuss"),
+    t("nuess"),
+    t("mandel"),
+    t("cashew"),
+    t("pistazi"),
+    t("pekan"),
+    t("macadamia"),
+    t("marzipan"),
+    t("nougat"),
+    t("praline"),
+    t("pesto"),
+    t("studentenfutter"),
+    t("nutella"),
+  ],
+  // Muskatnuss ist ein Gewuerz, Kokosnuss eine Steinfrucht, Butternuss ein
+  // Kuerbis — und Erdnuesse haben ihre eigene Regel (Huelsenfrucht).
+  ausnahmen: ["muskatnuss", "kokosnuss", "erdnuss", "erdnuess", "butternuss", "ersatz"],
+  davor: ["nussfrei"],
+};
+
+const ERDNUESSE: Regel = {
+  id: "erdnuesse",
+  label: "Erdnüsse",
+  muster: [t("erdnuss"), t("erdnuess"), t("peanut"), t("satay")],
+  ausnahmen: ["ersatz"],
+  davor: [],
+};
+
+const SOJA: Regel = {
+  id: "soja",
+  label: "Soja",
+  muster: [t("soja"), t("tofu"), t("tempeh"), t("edamame"), t("miso"), t("shoyu"), a("tamari"), t("teriyaki")],
+  ausnahmen: ["ersatz"],
+  davor: ["sojafrei"],
+};
+
+const SESAM: Regel = {
+  id: "sesam",
+  label: "Sesam",
+  muster: [t("sesam"), t("tahin"), t("hummus"), t("halva"), t("halwa"), t("gomasio")],
+  ausnahmen: ["ersatz"],
+  davor: ["sesamfrei"],
+};
+
+const ALLERGIE_REGELN: Record<string, Regel[]> = {
+  laktose: [LAKTOSE],
+  gluten: [GLUTEN],
+  nuesse: [NUESSE],
+  erdnuesse: [ERDNUESSE],
+  ei: [EI],
+  fisch: [FISCH],
+  meeresfruechte: [MEERESFRUECHTE],
+  soja: [SOJA],
+  sesam: [SESAM],
+};
+
+const FORM_REGELN: Record<string, Regel[]> = {
+  alles: [],
+  pescetarisch: [FLEISCH],
+  vegetarisch: [FLEISCH, FISCH, MEERESFRUECHTE],
+  vegan: [FLEISCH, FISCH, MEERESFRUECHTE, EI, TIERISCH_OHNE_FLEISCH],
+};
+
+/** Klein, Umlaute ausgeschrieben, Bindestriche in Zusammensetzungen geschlossen ("Soja-Joghurt" = "sojajoghurt"). */
+export function normalisiere(s: string): string {
+  return s
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .replace(/[éèêë]/g, "e")
+    .replace(/[àâá]/g, "a")
+    .replace(/[ôó]/g, "o")
+    .replace(/[îï]/g, "i")
+    .replace(/ç/g, "c")
+    .replace(/([a-z])-([a-z])/g, "$1$2");
+}
+
+function woerter(s: string): string[] {
+  return normalisiere(s).split(/[^a-z]+/).filter(Boolean);
+}
+
+/** Ein Wort, das eine Abwesenheit beschreibt ("laktosefrei", "glutenfreie"). */
+const FREI_ADJEKTIV = /frei(e[nrs]?)?$/;
+
+function passt(m: Muster, wort: string): boolean {
+  switch (m.art) {
+    case "teil":
+      return wort.includes(m.stamm);
+    case "anfang":
+      return wort.startsWith(m.stamm);
+    case "ende":
+      return wort.endsWith(m.stamm);
+    case "wort":
+      return wort === m.stamm;
+  }
+}
+
+/** Das erste Wort eines Textes, das gegen die Regel verstoesst — oder null. */
+function treffer(regel: Regel, text: string): string | null {
+  const ws = woerter(text);
+  for (let i = 0; i < ws.length; i++) {
+    const wort = ws[i];
+    if (FREI_ADJEKTIV.test(wort)) continue;
+    if (regel.ausnahmen.some((x) => wort.includes(x))) continue;
+    const vorher = i > 0 ? ws[i - 1] : "";
+    if (vorher && (DAVOR_IMMER.includes(vorher) || regel.davor.some((d) => vorher.startsWith(d)))) continue;
+    for (const m of regel.muster) {
+      if (!passt(m, wort)) continue;
+      // Eine Vorsilbe VOR dem Stamm macht es zu etwas anderem (Hafer-Milch,
+      // Buch-Weizen) — gilt nur, wenn der Stamm nicht selbst am Anfang steht.
+      if (m.frei && !wort.startsWith(m.stamm) && m.frei.some((f) => wort.startsWith(f))) continue;
+      return wort;
+    }
+  }
+  return null;
+}
+
+/** Was er nicht mag, als Stichworte — nur aus kurzen Listen, nie aus Saetzen. */
+const FUELLWOERTER = new Set(["ich", "mag", "keine", "kein", "keinen", "nicht", "gar", "auch", "sehr", "alles", "was", "mit", "vor", "allem", "eher", "lieber", "wie", "zb", "usw", "etc", "bitte", "so", "roh", "rohe", "rohen", "gekocht"]);
+
+export function abneigungsStichworte(text: string | null | undefined): string[] {
+  if (!text) return [];
+  const teile = text.split(/[,;\n/+]|\bund\b|\boder\b/i).map((s) => s.trim()).filter(Boolean);
+  const stich = new Set<string>();
+  for (const teil of teile) {
+    const ws = woerter(teil).filter((x) => !FUELLWOERTER.has(x));
+    // Ein Satz ist keine Liste — "ich mag es nicht so scharf" ergibt kein
+    // Stichwort, das gegen jeden Plan feuert.
+    if (ws.length === 0 || ws.length > 2) continue;
+    for (const x of ws) {
+      // Pluralendungen weg, damit "Pilze" auch "Pilzrisotto" trifft.
+      let s = x;
+      if (s.length > 5 && s.endsWith("en")) s = s.slice(0, -2);
+      else if (s.length > 4 && (s.endsWith("n") || s.endsWith("e") || s.endsWith("s"))) s = s.slice(0, -1);
+      if (s.length >= 3) stich.add(s);
+    }
+  }
+  return [...stich];
+}
+
+export type Verstoss = { art: "hart" | "weich"; regel: string; wort: string; wo: string };
+
+/** Alle Texte eines Entwurfs, die gegen die Angaben geprueft werden. */
+function pruefTexte(inhalt: EssplanInhalt): { wo: string; text: string }[] {
+  const out: { wo: string; text: string }[] = [];
+  for (const tag of inhalt.tage) {
+    for (const m of tag.mahlzeiten) out.push({ wo: `${datumKurz(tag.datum)} ${MAHLZEIT_NAMEN[m.art]}`, text: `${m.gericht} — ${m.portion}` });
+  }
+  for (const k of inhalt.einkaufsliste) for (const x of k.artikel) out.push({ wo: "Einkaufsliste", text: x.name });
+  for (const tipp of inhalt.tipps) out.push({ wo: "Tipps", text: tipp });
+  return out;
+}
+
+/**
+ * Prueft einen Entwurf gegen Ernaehrungsform, Allergien und Abneigungen.
+ *
+ * "hart" = Form und Allergien: ein solcher Plan geht nie raus. "weich" = was
+ * er nicht mag: einmal nachbessern lassen, aber daran allein scheitert kein
+ * Plan — die Stichworte aus Freitext treffen auch mal daneben (Olive gegen
+ * Olivenoel), und ein Plan mit Olivenoel ist besser als keiner.
+ */
+export function verstoesse(inhalt: EssplanInhalt, v: ErnaehrungVorlieben | null | undefined): Verstoss[] {
+  if (!v) return [];
+  const harte: Regel[] = [...(FORM_REGELN[v.form ?? "alles"] ?? []), ...(v.allergien ?? []).flatMap((id) => ALLERGIE_REGELN[id] ?? [])];
+  const stich = abneigungsStichworte(v.abneigungen);
+  const out: Verstoss[] = [];
+  for (const { wo, text } of pruefTexte(inhalt)) {
+    for (const r of harte) {
+      const wort = treffer(r, text);
+      if (wort) out.push({ art: "hart", regel: r.label, wort, wo });
+    }
+    const ws = woerter(text);
+    for (const s of stich) {
+      // Oel ist fast nie gemeint ("keine Oliven" heisst nicht "kein Olivenoel").
+      const wort = ws.find((x) => !x.endsWith("oel") && (s.length >= 4 ? x.includes(s) : x === s));
+      if (wort) out.push({ art: "weich", regel: `mag nicht: ${s}`, wort, wo });
+    }
+  }
+  return out;
+}
+
+/** Nur fuer Tests und das Werkzeug: prueft einen einzelnen Text. */
+export function verstoesseImText(text: string, v: ErnaehrungVorlieben | null | undefined): Verstoss[] {
+  return verstoesse({ tage: [], einkaufsliste: [{ kategorie: "", artikel: [{ name: text, menge: "" }] }], tipps: [] }, v);
+}
+
+/** Wie genau ein Tag das Proteinziel treffen soll: ±10 % in der Anfrage. */
+export function proteinSpanne(zielG: number): { von: number; bis: number } {
+  return { von: Math.round(zielG * 0.9), bis: Math.round(zielG * 1.1) };
+}
+
+/** Ab wann ein Tag als verfehlt gilt — grosszuegiger als die Anfrage, damit Rundung kein Fehlalarm ist. */
+export const PROTEIN_UNTEN = 0.8;
+export const PROTEIN_OBEN = 1.35;
+
+/**
+ * Trifft jeder Tag das Proteinziel? WEICH: die Seite zeigt "Proteinziel 110 g"
+ * und daneben die Mahlzeiten mit ihrem Protein — im ersten echten Lauf
+ * (23.09.2026) ergaben sie 58-80 g. Einmal nachbessern lassen; bleibt es
+ * daneben, gilt der bessere Entwurf. Ohne Ziel (kein Gewicht) wird nichts
+ * geprueft.
+ */
+export function proteinBefunde(inhalt: EssplanInhalt, zielG: number | null): Verstoss[] {
+  if (zielG == null || zielG <= 0) return [];
+  const out: Verstoss[] = [];
+  for (const tag of inhalt.tage) {
+    const mitWert = tag.mahlzeiten.filter((m) => m.proteinG != null);
+    if (mitWert.length === 0) continue;
+    const summe = mitWert.reduce((s, m) => s + (m.proteinG ?? 0), 0);
+    if (summe < zielG * PROTEIN_UNTEN || summe > zielG * PROTEIN_OBEN) {
+      out.push({ art: "weich", regel: `Protein ${summe} g statt rund ${zielG} g`, wort: "", wo: datumKurz(tag.datum) });
+    }
+  }
+  return out;
+}
+
+// ── ENTWURF LESEN ───────────────────────────────────────────────────────────
+
+/**
+ * Meint das Datum des Modells diesen Tag? ISO genau, sonst Tag und Monat
+ * ("23.09.", "Mi 23.09.2026") — es bleibt das DATUM, das zuordnet, nie die
+ * Position: ein ausgelassener Tag soll fehlen, nicht die folgenden
+ * verschieben.
+ */
+export function gleicherTag(roh: unknown, iso: string): boolean {
+  if (typeof roh !== "string") return false;
+  const t = roh.trim();
+  if (t === iso) return true;
+  const m = /(\d{1,2})\.(\d{1,2})\./.exec(t);
+  return m != null && Number(m[1]) === Number(iso.slice(8, 10)) && Number(m[2]) === Number(iso.slice(5, 7));
+}
+
+/**
+ * Ein Text aus dem Entwurf, so wie er angezeigt wird. "ß" wird zu "ss" — der
+ * Prompt verlangt es, und im echten Lauf (23.09.2026) stand trotzdem "Soße"
+ * da; die Schweizer Schreibweise ist eine feste Regel, keine Stilfrage.
+ */
+function text(x: unknown, max: number): string {
+  return typeof x === "string" ? x.replace(/\s+/g, " ").replace(/ß/g, "ss").trim().slice(0, max) : "";
+}
+
+/**
+ * Ein Zeitpunkt, der nur die Mahlzeit wiederholt ("Frühstück (Morgen)"), ist
+ * Rauschen — der echte Lauf schrieb ihn an fast jede Mahlzeit. Was etwas sagt
+ * ("vor dem Lauftreff", "ca. 17:00", "Nachmittag"), bleibt.
+ */
+const LEERER_ZEITPUNKT = /^(am |zum )?(morgen|morgens|früh|frueh|mittag|mittags|abend|abends|abendessen|mittagessen|frühstück|fruehstueck)\.?$/i;
+function zeitpunkt(x: unknown): string | null {
+  const t = text(x, 60);
+  return t && !LEERER_ZEITPUNKT.test(t) ? t : null;
+}
+
+/**
+ * Macht aus der Modellantwort einen Plan — oder sagt, warum nicht.
+ *
+ * Das Schema erzwingt die FORM; hier geht es um das, was es nicht kann:
+ * sieben Tage in der richtigen Reihenfolge, je Tag die drei Hauptmahlzeiten,
+ * eine Einkaufsliste. Die Tage kommen per Datum, nicht per Position — ein
+ * Modell, das einen Tag auslaesst, soll auffallen, statt dass die Mahlzeiten
+ * still um einen Tag verrutschen.
+ */
+export function leseEntwurf(roh: unknown, zeitraum: string[]): { ok: true; inhalt: EssplanInhalt } | { ok: false; fehler: string[] } {
+  const fehler: string[] = [];
+  const r = (roh && typeof roh === "object" ? roh : {}) as Record<string, unknown>;
+  const tageRoh = Array.isArray(r.tage) ? r.tage : [];
+  const tage: EssplanTag[] = [];
+  for (const datum of zeitraum) {
+    const tag = tageRoh.find((x) => x && typeof x === "object" && gleicherTag((x as { datum?: unknown }).datum, datum)) as
+      | { fokus?: unknown; mahlzeiten?: unknown }
+      | undefined;
+    if (!tag) {
+      fehler.push(`${datumKurz(datum)} fehlt.`);
+      continue;
+    }
+    const mahlzeiten: EssplanMahlzeit[] = (Array.isArray(tag.mahlzeiten) ? tag.mahlzeiten : [])
+      .map((m) => {
+        const x = (m && typeof m === "object" ? m : {}) as Record<string, unknown>;
+        const art = MAHLZEIT_ARTEN.find((k) => k === x.art);
+        const protein = typeof x.proteinG === "number" && Number.isFinite(x.proteinG) && x.proteinG >= 0 && x.proteinG <= 150 ? Math.round(x.proteinG) : null;
+        return art
+          ? { art, gericht: text(x.gericht, 140), portion: text(x.portion, 240), proteinG: protein, zeitpunkt: zeitpunkt(x.zeitpunkt) }
+          : null;
+      })
+      .filter((m): m is EssplanMahlzeit => m != null && m.gericht.length > 0);
+    // Reihenfolge fest: Fruehstueck, Mittag, Abend, dann die Snacks — so
+    // liest sich jeder Tag gleich, egal wie das Modell sortiert hat.
+    mahlzeiten.sort((x, y) => MAHLZEIT_ARTEN.indexOf(x.art) - MAHLZEIT_ARTEN.indexOf(y.art));
+    for (const pflicht of ["fruehstueck", "mittag", "abend"] as const) {
+      if (!mahlzeiten.some((m) => m.art === pflicht)) fehler.push(`${datumKurz(datum)}: ${MAHLZEIT_NAMEN[pflicht]} fehlt.`);
+    }
+    if (mahlzeiten.filter((m) => m.art === "snack").length > 3) fehler.push(`${datumKurz(datum)}: mehr als drei Snacks.`);
+    tage.push({ datum, fokus: text(tag.fokus, 220), mahlzeiten });
+  }
+
+  const einkaufsliste = (Array.isArray(r.einkaufsliste) ? r.einkaufsliste : [])
+    .map((k) => {
+      const x = (k && typeof k === "object" ? k : {}) as Record<string, unknown>;
+      const artikel = (Array.isArray(x.artikel) ? x.artikel : [])
+        .map((y) => {
+          const z = (y && typeof y === "object" ? y : {}) as Record<string, unknown>;
+          return { name: text(z.name, 80), menge: text(z.menge, 60) };
+        })
+        .filter((y) => y.name.length > 0);
+      return { kategorie: text(x.kategorie, 60) || "Übriges", artikel };
+    })
+    .filter((k) => k.artikel.length > 0);
+  if (einkaufsliste.length === 0) fehler.push("Die Einkaufsliste fehlt.");
+
+  const tipps = (Array.isArray(r.tipps) ? r.tipps : []).map((x) => text(x, 240)).filter(Boolean).slice(0, 4);
+
+  return fehler.length > 0 ? { ok: false, fehler } : { ok: true, inhalt: { tage, einkaufsliste, tipps } };
+}
+
+// ── PROMPT UND SCHEMA ───────────────────────────────────────────────────────
+
+export const ESSPLAN_SCHEMA = {
+  type: "object",
+  properties: {
+    tage: {
+      type: "array",
+      description: "Genau die sieben vorgegebenen Tage, in dieser Reihenfolge.",
+      items: {
+        type: "object",
+        properties: {
+          datum: { type: "string", description: "YYYY-MM-DD, genau wie vorgegeben." },
+          fokus: { type: "string", description: "Ein Satz, worauf es an diesem Tag ankommt — mit Bezug auf sein Training." },
+          mahlzeiten: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                art: { type: "string", enum: [...MAHLZEIT_ARTEN] },
+                gericht: { type: "string", description: "Name des Gerichts, kurz." },
+                portion: { type: "string", description: "Ungefaehre Mengen in Alltagseinheiten (g, ml, Stueck, EL)." },
+                proteinG: { type: ["integer", "null"], description: "Geschaetztes Protein dieser Mahlzeit in g." },
+                zeitpunkt: { type: ["string", "null"], description: "Nur wenn es zaehlt, z.B. 'vor dem Training', '2 h vor dem Longrun'." },
+              },
+              required: ["art", "gericht", "portion", "proteinG", "zeitpunkt"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["datum", "fokus", "mahlzeiten"],
+        additionalProperties: false,
+      },
+    },
+    einkaufsliste: {
+      type: "array",
+      description: "Alles fuer die sieben Tage, eine Person, nach Kategorien, Mengen zusammengezaehlt.",
+      items: {
+        type: "object",
+        properties: {
+          kategorie: { type: "string" },
+          artikel: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: { name: { type: "string" }, menge: { type: "string" } },
+              required: ["name", "menge"],
+              additionalProperties: false,
+            },
+          },
+        },
+        required: ["kategorie", "artikel"],
+        additionalProperties: false,
+      },
+    },
+    tipps: { type: "array", description: "Hoechstens drei kurze, praktische Hinweise.", items: { type: "string" } },
+  },
+  required: ["tage", "einkaufsliste", "tipps"],
+  additionalProperties: false,
+} as const;
+
+// Mit ECHTEN Umlauten, anders als der Coach-Prompt: was das Modell hier
+// schreibt, steht woertlich auf der Seite und in der Mail. Ein Prompt in
+// "ae/oe/ue" zieht erfahrungsgemaess eine Antwort in "Fruehstueck" nach sich.
+export const ESSPLAN_SYSTEM = [
+  "Du bist Sporternährungsberater und schreibst einen praktischen 7-Tage-Ernährungsplan für EINEN Athleten. Schreib Deutsch mit echten Umlauten (ä, ö, ü), aber immer «ss» statt «ß» — er liest in der Schweiz.",
+  "",
+  "GRUNDLAGE: sein Ziel, seine Körperdaten, sein Training dieser sieben Tage, seine Essensvorlieben, Allergien, sein Budget und seine verfügbare Kochzeit — alles steht unten.",
+  "",
+  "JE TAG: Frühstück, Mittagessen, Abendessen und ein bis zwei Snacks, jede Mahlzeit mit ungefährer Portion in Alltagsmengen (g, ml, Stück, Esslöffel) und dem geschätzten Protein.",
+  "",
+  "VERBINDLICH (gerechnet, nicht von dir):",
+  "- Das Proteinziel pro Tag: über den Tag verteilen (je Hauptmahlzeit etwa 25-40 g); die Summe eines Tages soll es ungefähr treffen.",
+  "- Der Energiebedarf je Tag, wo er angegeben ist: die Portionen richten sich danach. An harten oder langen Trainingstagen mehr Kohlenhydrate, vor allem in der Mahlzeit davor und danach; an Ruhetagen weniger.",
+  "- Die Trinkmenge je Tag steht schon beim Athleten — du musst sie nicht wiederholen.",
+  "",
+  "HART, OHNE AUSNAHME:",
+  // Die Laktose-/Gluten-Hinweise stehen NICHT hier, sondern nur dann in der
+  // Anfrage, wenn er sie angegeben hat (baueAnfrage). Hier standen sie als
+  // Beispiel — und im ersten echten Lauf (23.09.2026) schrieb das Modell
+  // daraufhin "glutenfreie Haferflocken", "laktosefreie Milch" und "Eier
+  // (glutenfrei, laktosefrei)" fuer jemanden, der nichts davon angegeben hatte.
+  "- Ernährungsform, Allergien und Unverträglichkeiten aus <vorlieben>: nichts davon, auch nicht als Zutat (Hummus enthält Sesam, Pesto oft Nüsse, Zopf Ei und Butter, Sojasauce Weizen, Spätzli Ei). Ohne angegebene Unverträglichkeit sind normale Produkte richtig — dann nie «laktosefrei» oder «glutenfrei» dazuschreiben.",
+  "- Was er nicht mag, kommt nicht vor.",
+  "- Keine Nahrungsergänzungsmittel und kein Proteinpulver, ausser der Kontext sagt, dass er es schon nimmt.",
+  "- Kein Kaloriendefizit, wenn unter «## Energieverfuegbarkeit» ein Verdacht oder eine Massnahme steht. Ein Defizit nur, wenn sein Ziel ausdrücklich Gewichtsverlust ist — dann höchstens rund 300-500 kcal an Ruhetagen, nie an harten Tagen.",
+  "",
+  "EINFACH, AUSGEWOGEN, LEICHT WIEDERHOLBAR:",
+  "- Wenige Grundrezepte, die sich wiederholen dürfen: zwei bis drei Frühstücke im Wechsel, Reste vom Abendessen als Mittagessen am nächsten Tag, ein Vorkoch-Tag.",
+  "- Zutaten aus einem normalen Schweizer Supermarkt, saisonal. Schweizer Begriffe (Poulet, Rahm, Quark, Rüebli).",
+  "- Budget und Kochzeit ernst nehmen: bei «knapp» Hülsenfrüchte, Haferflocken, saisonales Gemüse, Eigenmarken; bei «bis 15 Min.» nichts, was länger als 15 Minuten aktiv dauert — lieber vorkochen.",
+  "- Training: vor einer harten oder langen Einheit leicht verdauliche Kohlenhydrate (2-3 h vorher eine Mahlzeit, sonst ein Snack), danach Protein plus Kohlenhydrate. Im Feld zeitpunkt steht, wann eine Mahlzeit zum Training gehört.",
+  "",
+  "EINKAUFSLISTE: alles für die sieben Tage für eine Person, nach Kategorien (z.B. Gemüse & Früchte, Brot & Getreide, Milchprodukte & Eier oder die passenden Alternativen, Proteinquellen, Vorrat, Tiefkühl). Jede Zutat über ALLE Tage zusammengezählt: vier Frühstücke mit je 300 ml Milch sind 1.2 l, nicht 300 ml.",
+  "TIPPS: höchstens drei kurze, praktische Hinweise (Vorkochen, Aufbewahren, Tausch-Optionen) — keine Wiederholung der Regeln.",
+  "FOKUS je Tag: ein Satz, worauf es ankommt, mit Bezug auf sein Training («Morgen Longrun: heute Abend die grosse Portion Pasta»).",
+].join("\n");
+
+function formName(id: string | undefined): string | null {
+  return ERNAEHRUNGSFORMEN.find((f) => f.id === id)?.name ?? null;
+}
+
+/** "vegetarisch · ohne Nüsse, Laktose · mag nicht: Pilze · Budget mittel · ~30 Min. kochen" */
+export function vorliebenZeile(v: ErnaehrungVorlieben | null | undefined): string {
+  if (!hatVorlieben(v)) return "keine Angaben";
+  const teile: string[] = [];
+  const form = formName(v!.form);
+  if (form) teile.push(form.toLowerCase() === "alles" ? "isst alles" : form.toLowerCase());
+  const allergien = [
+    ...(v!.allergien ?? []).map((id) => ALLERGIEN.find((x) => x.id === id)?.name ?? id),
+    ...(v!.allergienText ? [v!.allergienText] : []),
+  ];
+  if (allergien.length > 0) teile.push(`ohne ${allergien.join(", ")}`);
+  if (v!.abneigungen) teile.push(`mag nicht: ${v!.abneigungen}`);
+  const budget = BUDGETS.find((b) => b.id === v!.budget);
+  if (budget) teile.push(`Budget ${budget.name.toLowerCase()}`);
+  const koch = KOCHZEITEN.find((k) => k.id === v!.kochzeit);
+  if (koch) teile.push(koch.id === "60" ? "kocht gerne länger" : `${koch.name.replace("Bis", "bis").replace("Etwa", "etwa")} kochen`);
+  return teile.join(" · ");
+}
+
+function tausender(n: number): string {
+  return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "'");
+}
+
+/** "2.4–2.9 l" */
+export function literText(minMl: number | null, maxMl: number | null): string | null {
+  if (minMl == null || maxMl == null) return null;
+  const l = (ml: number) => (ml / 1000).toFixed(1);
+  return `${l(minMl)}–${l(maxMl)} l`;
+}
+
+/** Die Anfrage an das Modell (ohne Athletenkontext, der kommt davor). */
+export function baueAnfrage(p: {
+  start: string;
+  grundlage: EssplanGrundlage;
+  vorlieben: ErnaehrungVorlieben | null;
+  anweisung?: string | null;
+  /** Befunde des ersten Entwurfs, falls es ein zweiter Versuch ist. */
+  nachbessern?: string[];
+}): string {
+  const g = p.grundlage;
+  const zeilen = [
+    `Plan für ${zeitraumText(p.start)} (7 Tage, der erste ist heute).`,
+    g.proteinZielG != null
+      ? `Proteinziel: ${g.proteinZielG} g pro Tag (${g.proteinHerkunft}) — die proteinG der Mahlzeiten EINES Tages ergeben zusammen ${proteinSpanne(g.proteinZielG).von}-${proteinSpanne(g.proteinZielG).bis} g, an jedem Tag, auch am Ruhetag.`
+      : `Proteinziel: nicht berechenbar (${g.fehlend.join(", ") || "Angaben fehlen"}) — orientiere dich an 1.6-2.0 g je kg, schätze vorsichtig.`,
+    ...g.tage.map(
+      (t) =>
+        `${datumKurz(t.datum)} (${t.datum}): Training: ${t.training}` +
+        (t.kcal != null ? ` · Energiebedarf ~${tausender(t.kcal)} kcal (gerechnet)` : "") +
+        (t.trinkenMinMl != null ? ` · Trinken ${literText(t.trinkenMinMl, t.trinkenMaxMl)}` : ""),
+    ),
+  ];
+  if (g.fehlend.length > 0 && g.tage.every((t) => t.kcal == null)) {
+    zeilen.push(`Energiebedarf nicht berechenbar — es fehlt: ${g.fehlend.join(", ")}. Portionen dann nach Sportart, Umfang und Ziel schätzen.`);
+  }
+
+  const v = p.vorlieben;
+  const allergien = [
+    ...(v?.allergien ?? []).map((id) => ALLERGIEN.find((x) => x.id === id)?.name ?? id),
+    ...(v?.allergienText ? [v.allergienText] : []),
+  ];
+  const vorlieben = hatVorlieben(v)
+    ? [
+        `Ernährungsform: ${formName(v!.form) ?? "nicht angegeben"}`,
+        `Allergien/Unverträglichkeiten: ${allergien.length > 0 ? allergien.join(", ") : "keine angegeben"}`,
+        `Mag er gar nicht: ${v!.abneigungen || "nichts angegeben"}`,
+        `Budget: ${BUDGETS.find((b) => b.id === v!.budget)?.name ?? "nicht angegeben"}`,
+        `Kochzeit: ${KOCHZEITEN.find((k) => k.id === v!.kochzeit)?.name ?? "nicht angegeben"} pro Tag`,
+        // Nur, wenn angegeben — als Beispiel im System-Prompt wurden sie fuer
+        // jeden angewandt (siehe ESSPLAN_SYSTEM).
+        ...((v!.allergien ?? []).includes("laktose")
+          ? ["Laktose: laktosefreie Milchprodukte ausdrücklich so benennen («laktosefreier Joghurt»); Hartkäse (Emmentaler, Gruyère, Parmesan) ist von Natur aus laktosefrei."]
+          : []),
+        ...((v!.allergien ?? []).includes("gluten")
+          ? ["Gluten: glutenfreie Produkte ausdrücklich so benennen («glutenfreie Haferflocken», «glutenfreie Pasta»); Couscous, Bulgur, Dinkel und Brot nur glutenfrei."]
+          : []),
+      ]
+    : ["Keine Angaben zu Ernährungsform, Allergien, Budget oder Kochzeit — ausgewogene Mischkost mit gängigen Zutaten, mittleres Budget, etwa 30 Minuten Kochzeit."];
+
+  return [
+    `<woche>\n${zeilen.join("\n")}\n</woche>`,
+    `<vorlieben>\n${vorlieben.join("\n")}\n</vorlieben>`,
+    p.anweisung?.trim() ? `<wunsch>\n${p.anweisung.trim().slice(0, MAX_ANWEISUNG)}\n</wunsch>` : "",
+    p.nachbessern && p.nachbessern.length > 0
+      ? `<nachbessern>\nDer erste Entwurf verstiess dagegen — diesmal NICHT:\n${p.nachbessern.map((x) => `- ${x}`).join("\n")}\n</nachbessern>`
+      : "",
+    "Erstelle den Plan für genau diese sieben Tage (datum wie oben, in dieser Reihenfolge).",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+// ── TEXTE ───────────────────────────────────────────────────────────────────
+
+export type GespeicherterPlan = {
+  start: string;
+  inhalt: EssplanInhalt;
+  grundlage: EssplanGrundlage;
+  erstelltAm: Date;
+  geaendertAm?: Date | null;
+};
+
+function mahlzeitKurz(m: EssplanMahlzeit): string {
+  return m.gericht;
+}
+
+/**
+ * Die kurze Nachricht zum neuen Plan — Telegram und Chat.
+ *
+ * Der ganze Plan ist 8'000 bis 10'000 Zeichen lang; Telegram teilt das in
+ * drei bis vier Nachrichten, und die Einkaufsliste waere dann Nachricht Nummer
+ * vier. Entscheid des Betreibers (23.09.2026): die Seite traegt den Plan, die
+ * Nachricht das Wichtigste und den Link.
+ */
+export function kurznachricht(p: { plan: GespeicherterPlan; heute: string; link: string; ohneAngaben: boolean }): string {
+  const { plan } = p;
+  const tag = plan.inhalt.tage.find((x) => x.datum === p.heute) ?? plan.inhalt.tage[0];
+  const zeilen = [`**Dein Ernährungsplan für ${zeitraumText(plan.start)} steht.**`];
+  const kopf: string[] = [];
+  if (plan.grundlage.proteinZielG != null) kopf.push(`Proteinziel ${plan.grundlage.proteinZielG} g pro Tag`);
+  const liter = plan.grundlage.tage.filter((x) => x.trinkenMinMl != null);
+  if (liter.length > 0) {
+    const min = Math.min(...liter.map((x) => x.trinkenMinMl!));
+    const max = Math.max(...liter.map((x) => x.trinkenMaxMl!));
+    kopf.push(`trinken ${literText(min, max)} je nach Training`);
+  }
+  if (kopf.length > 0) zeilen.push(kopf.join(" · ") + ".");
+  if (tag) {
+    const haupt = tag.mahlzeiten.filter((m) => m.art !== "snack").map(mahlzeitKurz);
+    const snacks = tag.mahlzeiten.filter((m) => m.art === "snack").map(mahlzeitKurz);
+    zeilen.push(
+      "",
+      `${tag.datum === p.heute ? "Heute" : datumKurz(tag.datum)}: ${haupt.join(" · ")}${snacks.length > 0 ? ` · Snack: ${snacks.join(", ")}` : ""}.`,
+    );
+    if (tag.fokus) zeilen.push(tag.fokus);
+  }
+  zeilen.push("", `Die ganze Woche mit Portionen und Einkaufsliste: ${p.link}`);
+  if (p.ohneAngaben) {
+    zeilen.push("", "Du hast mir noch nicht gesagt, was du isst und was nicht — vegi, vegan, Allergien, was du gar nicht magst. Sag es mir, dann passe ich den Plan an.");
+  }
+  return zeilen.join("\n");
+}
+
+/** Die Einkaufsliste als Text — fuer das Werkzeug und die Mail. */
+export function einkaufslisteText(inhalt: EssplanInhalt): string {
+  return inhalt.einkaufsliste
+    .map((k) => `${k.kategorie}:\n${k.artikel.map((x) => `- ${x.name}${x.menge ? ` (${x.menge})` : ""}`).join("\n")}`)
+    .join("\n\n");
+}
+
+/** Ein Tag als Zeilen — fuer die Mail und das Werkzeug. */
+export function tagZeilen(tag: EssplanTag): string[] {
+  return tag.mahlzeiten.map(
+    (m) =>
+      `${MAHLZEIT_NAMEN[m.art]}${m.zeitpunkt ? ` (${m.zeitpunkt})` : ""}: ${m.gericht} — ${m.portion}${m.proteinG != null ? ` · ${m.proteinG} g Protein` : ""}`,
+  );
+}
+
+/**
+ * Der Block im Coach-Kontext.
+ *
+ * Ab HEUTE — vergangene Tage des Plans sind fuer keine Frage mehr noetig und
+ * kosteten bei jeder Nachricht Tokens. Die Einkaufsliste steht bewusst nicht
+ * darin (sie ist so lang wie der Rest zusammen); das Werkzeug holt sie.
+ */
+export function kontextBlock(p: {
+  versandtag: string | null;
+  vorlieben: ErnaehrungVorlieben | null;
+  spur: EssplanSpur | null;
+  plan: GespeicherterPlan | null;
+  heute: string;
+  /** Nur fuer Tests — sonst die Uhr. */
+  jetztMs?: number;
+}): string {
+  const zeilen: string[] = [];
+  const tag = leseVersandtag(p.versandtag);
+  zeilen.push(
+    tag === KEIN_PLAN
+      ? "Wochenplan: ausgeschaltet (auf seinen Wunsch)."
+      : tag
+        ? `Wochenplan: kommt jeden ${VERSANDTAG_NAMEN[tag]} ab ${VERSAND_AB_STUNDE} Uhr, gilt je 7 Tage ab diesem Tag.`
+        : p.spur?.angebotAm
+          ? `Wochenplan: noch nicht entschieden. Du hast ihm den Wochenplan am ${p.spur.angebotAm} angeboten — antwortet er darauf, trag es mit manage_meal_plan (einstellen) ein.`
+          : "Wochenplan: noch nie gefragt.",
+  );
+  zeilen.push(`Was er isst: ${vorliebenZeile(p.vorlieben)}.`);
+  if (p.spur?.status === "laeuft" && p.spur.at && laeuftGerade(p.spur, p.jetztMs ?? Date.now())) {
+    zeilen.push("Ein neuer Plan wird GERADE erstellt — er kommt in ein, zwei Minuten als eigene Nachricht. Nenne keine Gerichte daraus, bevor er da ist.");
+  }
+  if (p.spur?.status === "fehler" && p.spur.start && (!p.plan || p.plan.start < p.spur.start)) {
+    zeilen.push(`Der Plan ab ${datumKurz(p.spur.start)} konnte NICHT erstellt werden (${p.spur.grund ?? "ohne Grund"}). Sag es ihm, wenn es passt, und biete an, ihn neu zu erstellen.`);
+  }
+  if (p.plan && planGiltAm(p.plan.start, p.heute)) {
+    const g = p.plan.grundlage;
+    zeilen.push(
+      `Aktueller Plan ${zeitraumText(p.plan.start)}` +
+        (g.proteinZielG != null ? `, Proteinziel ${g.proteinZielG} g/Tag` : "") +
+        (p.plan.geaendertAm ? ", seither von dir angepasst" : "") +
+        ":",
+    );
+    for (const tagInhalt of p.plan.inhalt.tage.filter((x) => x.datum >= p.heute)) {
+      const grund = g.tage.find((x) => x.datum === tagInhalt.datum);
+      const mahlzeiten = tagInhalt.mahlzeiten.map((m) => `${MAHLZEIT_NAMEN[m.art].slice(0, 1)}: ${m.gericht} (${m.portion})`).join(" | ");
+      zeilen.push(`- ${datumKurz(tagInhalt.datum)}${tagInhalt.datum === p.heute ? " (heute)" : ""}${grund ? ` [${grund.training}]` : ""}: ${mahlzeiten}`);
+    }
+    zeilen.push("Fragen zum Essplan beantwortest du NUR aus diesem Block. Die Einkaufsliste holst du mit manage_meal_plan (einkaufsliste).");
+  } else if (tag && tag !== KEIN_PLAN) {
+    zeilen.push("Für heute liegt noch kein Plan vor.");
+  }
+  return `## Ernährungsplan (Woche)\n${zeilen.join("\n")}`;
+}
+
+// ── DAS ANGEBOT ─────────────────────────────────────────────────────────────
+
+/** Der Text fuer Telegram und den Chat — der Coach spricht, erste Person. */
+export function angebotText(): string {
+  return [
+    "**Neu: dein Ernährungsplan für die Woche**",
+    "",
+    "Ich kann dir ab sofort einmal pro Woche einen Essplan für die nächsten sieben Tage schicken — abgestimmt auf dein Training: mehr Kohlenhydrate vor den langen und harten Einheiten, weniger an Ruhetagen. Mit Frühstück, Mittag, Abend und Snacks samt Portionen, einem Proteinziel pro Tag, wie viel du trinken solltest, und einer Einkaufsliste. Einfach, ausgewogen und leicht wiederholbar.",
+    "",
+    "Willst du das? Dann sag einfach **ja** — ich schicke ihn dir jeweils am Montagmorgen, oder an einem anderen Tag, wenn du mir sagst, welcher dir besser passt. Danach frage ich dich kurz, was du isst und was nicht: vegi, vegan, Allergien, was du gar nicht magst, Budget und Kochzeit.",
+    "",
+    "[[antworten: Ja, montags | Ja, an einem anderen Tag | Nein, danke]]",
+  ].join("\n");
+}

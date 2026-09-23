@@ -56,6 +56,7 @@ import { QUELLE_ONBOARDING } from "@/lib/einrichtenGesundheit";
 import { LEVELS } from "@/lib/framework";
 import { nameFuerStil, stilFuer } from "@/lib/coachStil";
 import { STUNDEN_OPTIONEN } from "@/lib/einrichten";
+import { KEIN_PLAN, leseVersandtag, VERSANDTAG_NAMEN, vorliebenZeile } from "@/lib/essplan";
 
 export const metadata = { title: "Einrichtung" };
 // Die Server-Aktionen dieser Seite laufen unter DIESER Frist: Schritt 9 wertet
@@ -193,6 +194,8 @@ async function Inhalt({
           sex={profile.sex}
           weightKg={gewicht?.weightKg ?? null}
           zyklusErteiltAm={profile.cycleConsentAt}
+          essplanVersandtag={profile.essplanVersandtag}
+          ernaehrungVorlieben={profile.ernaehrungVorlieben}
         />
       );
     }
@@ -312,6 +315,7 @@ async function Inhalt({
       const levelName = LEVELS.find((l) => l.id === profile.level)?.label ?? profile.level;
       const rennen = races.filter((r) => r.kind !== "trainingslager" && r.date >= heute).sort((a, b) => a.date.localeCompare(b.date));
       const stunden = STUNDEN_OPTIONEN.find((o) => o.id === stundenOptionFuer(profile.weeklyGoalHours))?.label;
+      const versandtag = leseVersandtag(profile.essplanVersandtag);
       const koerper = [
         profile.birthYear ? `Jahrgang ${profile.birthYear}` : null,
         profile.heightCm ? `${profile.heightCm} cm` : null,
@@ -331,6 +335,13 @@ async function Inhalt({
                   : " · Daten noch unterwegs"),
         },
         { schritt: "koerper", label: "Über dich", wert: koerper.length > 0 ? koerper.join(" · ") : "keine Angaben" },
+        {
+          schritt: "koerper",
+          label: "Ernährung",
+          wert:
+            vorliebenZeile(profile.ernaehrungVorlieben) +
+            (versandtag === KEIN_PLAN ? " · kein Wochenplan" : versandtag ? ` · Wochenplan jeden ${VERSANDTAG_NAMEN[versandtag]}` : " · Wochenplan noch offen"),
+        },
         {
           schritt: "sport",
           label: "Sportarten",

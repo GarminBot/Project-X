@@ -1,6 +1,8 @@
 "use client";
 
-// Schritt 2 — Ueber dich: Geburtsdatum, Gewicht, Groesse, Geschlecht.
+// Schritt 2 — Ueber dich: Geburtsdatum, Gewicht, Groesse, Geschlecht — und
+// darunter, was er isst, fuer den Wochen-Ernaehrungsplan (seit 23.09.2026,
+// Wunsch des Betreibers: "ein Punkt beim Onboarding, keine eigene Seite").
 //
 // Alles freiwillig, jedes Feld speichert fuer sich (beim Verlassen bzw. beim
 // Klick), und "Ueberspringen" ist ein normaler Weiterklick. Bei "weiblich"
@@ -10,6 +12,8 @@
 import { useState } from "react";
 import { speichereKoerper } from "@/lib/einrichtenActions";
 import { ZyklusSchalter } from "@/components/profil/Schalter";
+import EssplanAngaben from "@/components/ernaehrung/EssplanAngaben";
+import type { ErnaehrungVorlieben } from "@/db/schema";
 import Navigation from "./Navigation";
 import { FELD, Kacheln, Quittung, useAktion } from "./Bausteine";
 
@@ -19,6 +23,8 @@ export default function SchrittKoerper({
   sex,
   weightKg,
   zyklusErteiltAm,
+  essplanVersandtag,
+  ernaehrungVorlieben,
 }: {
   /** Nur das Jahr ist im Profil lesbar; das volle Datum wird beim Speichern gesetzt. */
   birthYear: number | null;
@@ -26,6 +32,8 @@ export default function SchrittKoerper({
   sex: string | null;
   weightKg: number | null;
   zyklusErteiltAm: Date | string | null;
+  essplanVersandtag: string | null;
+  ernaehrungVorlieben: ErnaehrungVorlieben | null;
 }) {
   const [datum, setDatum] = useState("");
   const [gewicht, setGewicht] = useState(weightKg != null ? String(weightKg) : "");
@@ -143,6 +151,15 @@ export default function SchrittKoerper({
           <ZyklusSchalter erteiltAm={zyklusErteiltAm} />
         </div>
       ) : null}
+
+      <div className="border-t border-hairline pt-4">
+        <p className="mb-1 text-[12.5px] text-muted">Ernährung</p>
+        <p className="mb-4 max-w-[70ch] text-[13px] leading-snug text-muted">
+          Für deinen Wochen-Ernährungsplan: was du isst, was nicht, und an welchem Tag er kommen soll. Alles freiwillig —
+          ändern kannst du es jederzeit unter Ernährung.
+        </p>
+        <EssplanAngaben versandtag={essplanVersandtag} vorlieben={ernaehrungVorlieben} />
+      </div>
 
       <Navigation schritt="koerper" spaeterText="Überspringen" />
     </div>

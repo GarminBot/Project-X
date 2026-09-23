@@ -498,7 +498,103 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // aelteres Ereignis, das spaeter ankommt, darf einen neueren Stand nicht
   // ueberschreiben (Stripe garantiert keine Reihenfolge).
   aboAktualisiertAm: timestamp("abo_aktualisiert_am", { withTimezone: true }),
+  // ── WOCHEN-ERNAEHRUNGSPLAN (lib/essplan.ts, 23.09.2026) ─────────────────
+  //
+  // An welchem Wochentag der Plan kommt: "Mo" … "So", "aus" = ausdruecklich
+  // nein, NULL = nie gefragt. Drei Zustaende in EINER Spalte, weil sie genau
+  // eine Frage beantworten ("will er ihn, und wann?") — ein boolean daneben
+  // waere eine zweite Wahrheit, die bei jedem Umschalten mitlaufen muesste.
+  // NULL ist dabei eine eigene Antwort: nur wer nie gefragt wurde, bekommt
+  // das einmalige Angebot (lib/essplanRunde.ts).
+  essplanVersandtag: text("essplan_versandtag"),
+  // Was er isst und was nicht: Ernaehrungsform, Allergien, Abneigungen,
+  // Budget, Kochzeit. JSONB wie performanceSettings — gelesen wird immer das
+  // Ganze, und die Feldliste waechst eher, als dass sie schrumpft.
+  ernaehrungVorlieben: jsonb("ernaehrung_vorlieben").$type<ErnaehrungVorlieben>(),
+  // Was der letzte Plan-Lauf getan hat (erstellt / fehler mit Grund) und wann
+  // das Angebot rausging. Sichtbar auf /ernaehrung und im Coach-Kontext:
+  // ein gescheiterter Plan darf nicht still ausfallen.
+  essplanSpur: jsonb("essplan_spur").$type<EssplanSpur>(),
 });
+
+/** Ernaehrungs-Angaben fuer den Wochenplan — die erlaubten Werte stehen in lib/essplan.ts. */
+export type ErnaehrungVorlieben = {
+  /** "alles" | "pescetarisch" | "vegetarisch" | "vegan". Fehlt = nie angegeben. */
+  form?: string;
+  /** Kennungen aus ALLERGIEN (lib/essplan.ts). */
+  allergien?: string[];
+  /** Weitere Unvertraeglichkeiten im Klartext. */
+  allergienText?: string;
+  /** Was er gar nicht mag, im Klartext. */
+  abneigungen?: string;
+  /** "knapp" | "mittel" | "grosszuegig" */
+  budget?: string;
+  /** "15" | "30" | "60" — Minuten Kochzeit pro Tag, grob. */
+  kochzeit?: string;
+};
+
+export type EssplanSpur = {
+  /** Zeitpunkt des letzten Laufs (ISO). */
+  at?: string;
+  /** "laeuft" = angestossen, noch nicht fertig (ein Plan dauert 1-3 Minuten). */
+  status?: "erstellt" | "fehler" | "laeuft";
+  /** Erster Tag des Zeitraums, um den es ging (ISO). */
+  start?: string;
+  /** Warum es nicht geklappt hat — im Klartext, wie er auf /ernaehrung steht. */
+  grund?: string;
+  /** Wie viele Versuche fuer diesen Starttag gescheitert sind (hoechstens zwei je Tag). */
+  versuche?: number;
+  /** Wann das einmalige Angebot rausging (ISO-Tag). */
+  angebotAm?: string;
+};
+
+export type EssplanMahlzeit = {
+  art: "fruehstueck" | "mittag" | "abend" | "snack";
+  gericht: string;
+  /** Ungefaehre Portion in Alltagsmengen ("80 g Haferflocken, 200 g Skyr"). */
+  portion: string;
+  /** Geschaetztes Protein dieser Mahlzeit. */
+  proteinG: number | null;
+  /** Wann sie hingehoert, falls es darauf ankommt ("nach dem Training"). */
+  zeitpunkt: string | null;
+};
+
+export type EssplanTag = {
+  datum: string;
+  /** Ein Satz: worauf es an diesem Tag ankommt. */
+  fokus: string;
+  mahlzeiten: EssplanMahlzeit[];
+};
+
+export type EssplanInhalt = {
+  tage: EssplanTag[];
+  einkaufsliste: { kategorie: string; artikel: { name: string; menge: string }[] }[];
+  tipps: string[];
+};
+
+/**
+ * Was GERECHNET wurde, bevor das Modell plante (lib/essplanGrundlage.ts).
+ *
+ * Mit dem Plan gespeichert, damit die Seite sagen kann, woher Proteinziel,
+ * Energie und Trinkmenge kommen — und damit sie spaeter nicht aus einem
+ * inzwischen geaenderten Trainingsplan neu gerechnet und anders angezeigt
+ * werden als geplant.
+ */
+export type EssplanGrundlage = {
+  proteinZielG: number | null;
+  /** "aus deinen Ernährungszielen" / "1.8 g je kg Körpergewicht" */
+  proteinHerkunft: string;
+  tage: {
+    datum: string;
+    /** "Ruhetag", "Longrun 90 Min." — was an diesem Tag geplant war. */
+    training: string;
+    kcal: number | null;
+    trinkenMinMl: number | null;
+    trinkenMaxMl: number | null;
+  }[];
+  /** Angaben, die fuer eine Rechnung fehlten ("Gewicht"). */
+  fehlend: string[];
+};
 
 export type WakeState = {
   date: string;
@@ -2753,6 +2849,41 @@ export const meals = pgTable("meals", {
   // und Chat-Eintraege schaetzen nur die vier Grosswerte.
   naehrstoffe: jsonb("naehrstoffe").$type<Naehrstoffe>(),
 }, (t) => [index("meals_user_created_idx").on(t.userId, t.createdAt)]);
+
+/**
+ * Der Wochen-Ernaehrungsplan (lib/essplan.ts) — je Athlet und Starttag EINE
+ * Zeile.
+ *
+ * Eine eigene Tabelle statt eines Profilfelds: die Seite, der Coach und der
+ * Versand lesen denselben gespeicherten Plan, und ein Plan, der sieben Tage
+ * gilt, ist ein Datensatz mit Anfang und Ende — nicht ein Zustand des
+ * Profils. Aeltere Plaene bleiben stehen (ein paar Zeilen im Jahr); welcher
+ * gilt, entscheidet der juengste Starttag, der heute einschliesst.
+ *
+ * Neu erstellt fuer DENSELBEN Starttag ersetzt die Zeile (Unique), statt eine
+ * zweite daneben zu legen.
+ */
+export const ernaehrungsplaene = pgTable(
+  "ernaehrungsplaene",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Erster der sieben Tage (ISO, Ortszeit des Athleten). */
+    startDatum: text("start_datum").notNull(),
+    inhalt: jsonb("inhalt").$type<EssplanInhalt>().notNull(),
+    grundlage: jsonb("grundlage").$type<EssplanGrundlage>().notNull(),
+    /** "automatisch" | "seite" | "coach" — wer ihn angestossen hat. */
+    quelle: text("quelle").notNull(),
+    /** Wunsch, mit dem er entstand ("mehr Meal Prep") — leer beim automatischen Lauf. */
+    anweisung: text("anweisung"),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+    /** Gesetzt, wenn der Coach danach eine Mahlzeit getauscht hat. */
+    geaendertAm: timestamp("geaendert_am", { withTimezone: true }),
+  },
+  (t) => [unique("ernaehrungsplaene_einmal").on(t.userId, t.startDatum)],
+);
 
 // Verknüpft Telegram/WhatsApp-Chats mit einem Account: Nutzer generiert im
 // Dashboard einen kurzlebigen Code, bestätigt ihn im jeweiligen Chat.

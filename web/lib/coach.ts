@@ -60,6 +60,7 @@ import { decktTerminAb, istAktiv, renderGemeinsameTermine, terminTitel, type Gem
 import { kategorieAus } from "./partnerMatch";
 import { eigenCheckText, pruefeVerabredung } from "./partnerCheck";
 import { jetztText, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
+import { kontextBlock as essplanKontextBlock, type GespeicherterPlan } from "./essplan";
 import { dauerText } from "./zeitformat";
 import { sichtbareSchwellen } from "./thresholds";
 import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
@@ -1937,6 +1938,14 @@ export function buildAthleteContext(params: {
    * Neuplanung und der rollende Tag planten so an der Verabredung vorbei.
    */
   gemeinsameTermine?: GemeinsamerTermin[];
+  /**
+   * Der Wochen-Ernaehrungsplan, der heute gilt (lib/essplanRepo.ts
+   * ladeAktuellenEssplan) — null = keiner. FEHLT der Wert (undefined), entfaellt
+   * der Block ganz: ein Aufrufer, der den Plan nicht geladen hat, soll dem
+   * Coach nicht "kein Plan" vorsagen. Geladen wird er dort, wo der Athlet
+   * danach fragen kann (Web-Chat, Telegram).
+   */
+  essplan?: GespeicherterPlan | null;
 }): string {
   const {
     profile,
@@ -1968,6 +1977,7 @@ export function buildAthleteContext(params: {
     engineSettings,
     verbundeneApps,
     gemeinsameTermine,
+    essplan,
   } = params;
   // Leer fuer Athleten ohne einen einzigen Lauf im Fenster (lib/eigenePrognose.ts) —
   // ein Radfahrer bekommt keinen Absatz darueber, dass er nicht laeuft.
@@ -3223,7 +3233,21 @@ ${
   // rund 8'500 Tokens (gemessen: 0.034 statt 0.002 Dollar fuer die naechste
   // Nachricht).
   ohneJetzt ? "" : `${ernaehrungText}\n`
-}${renderNutritionTargets(profile.nutritionTargets)}
+}${renderNutritionTargets(profile.nutritionTargets)}${
+  // Der Wochen-Ernaehrungsplan — im gecachten Teil: er aendert sich einmal pro
+  // Woche (oder wenn der Coach eine Mahlzeit tauscht), nicht mit jeder
+  // erfassten Mahlzeit wie die Liste darueber.
+  essplan !== undefined
+    ? "\n\n" +
+      essplanKontextBlock({
+        versandtag: profile.essplanVersandtag,
+        vorlieben: profile.ernaehrungVorlieben,
+        spur: profile.essplanSpur,
+        plan: essplan,
+        heute: todayIsoIn(profile.timezone),
+      })
+    : ""
+}
 
 ## Trainingslast
 ${

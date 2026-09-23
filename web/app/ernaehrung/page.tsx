@@ -26,8 +26,18 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 import SubmitButton from "@/components/SubmitButton";
 import FotoErfassung from "@/components/ernaehrung/FotoErfassung";
 import BedarfNachziehen from "@/components/ernaehrung/BedarfNachziehen";
+import Wochenplan from "@/components/ernaehrung/Wochenplan";
+import EssplanAngaben from "@/components/ernaehrung/EssplanAngaben";
+import EssplanErstellen from "@/components/ernaehrung/EssplanErstellen";
+import { ladeAktuellenEssplan } from "@/lib/essplanRepo";
+import { datumKurz, hatVorlieben, KEIN_PLAN, laeuftGerade, leseVersandtag, VERSAND_AB_STUNDE, VERSANDTAG_NAMEN, vorliebenZeile, zeitraumText } from "@/lib/essplan";
 
 export const metadata = { title: "Ernährung" };
+// Der Knopf "Wochenplan erstellen" stoesst im Hintergrund an. Nur ohne
+// Hintergrund-Weg (lokal ohne Geheimnis) laeuft der Plan direkt in der
+// Server-Aktion — dann unter DIESER Frist (bis zu zwei Modellaufrufe mit
+// sieben Tagen Ausgabe).
+export const maxDuration = 300;
 
 const knopfPrimaer =
   "inline-flex items-center rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
@@ -50,6 +60,13 @@ export default async function ErnaehrungPage() {
   const user = await requireExistingUser();
   const [summary, profile] = await Promise.all([getNutritionSummary(user.sub), getAthleteProfile(user.sub)]);
   const heuteIso = todayIsoIn(profile.timezone);
+  // Der Plan, der heute gilt — dieselbe Abfrage wie der Coach-Kontext
+  // (ladeAktuellenEssplan), damit Seite und Chat denselben Plan meinen.
+  const essplan = await ladeAktuellenEssplan(user.sub, heuteIso).catch(() => null);
+  const versandtag = leseVersandtag(profile.essplanVersandtag);
+  const spur = profile.essplanSpur;
+  const planFehler = spur?.status === "fehler" && spur.start && (!essplan || essplan.start < spur.start) ? spur : null;
+  const laeuft = laeuftGerade(spur);
   const bedarf = summary.todayTarget;
   const kopf = ernaehrungSchlagzeile({ heute: summary.today, bedarf });
   const heuteEintraege = summary.days.length > 0 ? summary.days[summary.days.length - 1].eintraege : [];
@@ -105,6 +122,51 @@ export default async function ErnaehrungPage() {
               <EintragsListe eintraege={heuteEintraege} />
             </>
           )}
+        </Abschnitt>
+      </div>
+
+      {/* ── WOCHENPLAN ───────────────────────────────────────────────────── */}
+      {/* Der Plan fuer die sieben Tage ab dem Versandtag (lib/essplan.ts).
+          Darunter, was er isst und wann der Plan kommt — dieselben Felder wie
+          im Schritt "Ueber dich" der Einrichtung. */}
+      <div className="rise rise-2">
+        <Abschnitt
+          id="wochenplan"
+          titel="Wochenplan"
+          meta={essplan ? zeitraumText(essplan.start) : undefined}
+          satz={
+            essplan
+              ? `Sieben Tage, abgestimmt auf dein Training${essplan.grundlage.proteinZielG != null ? ` — Proteinziel ${essplan.grundlage.proteinZielG} g pro Tag (${essplan.grundlage.proteinHerkunft})` : ""}. Energie und Trinkmenge sind aus den Einheiten jedes Tages gerechnet.`
+              : versandtag && versandtag !== KEIN_PLAN
+                ? `Kommt jeden ${VERSANDTAG_NAMEN[versandtag]} ab ${VERSAND_AB_STUNDE} Uhr und gilt für die sieben Tage ab dann — oder du erstellst ihn jetzt.`
+                : "Einmal pro Woche ein Essplan für die nächsten sieben Tage, abgestimmt auf dein Training — mit Portionen, Proteinziel, Trinkmenge und Einkaufsliste."
+          }
+        >
+          {planFehler ? (
+            <div className="mb-4">
+              <Hinweis art="warnung">
+                Der Plan ab {datumKurz(planFehler.start!)} konnte nicht erstellt werden: {planFehler.grund ?? "ohne Grund"}
+              </Hinweis>
+            </div>
+          ) : null}
+          {essplan ? (
+            <Wochenplan plan={essplan} heute={heuteIso} />
+          ) : (
+            <Leer text="Noch kein Plan für diese Woche." />
+          )}
+          <EssplanErstellen hatPlan={Boolean(essplan)} laeuft={laeuft} />
+          <details className="group mt-6 border-t border-hairline pt-4" open={!hatVorlieben(profile.ernaehrungVorlieben) || versandtag == null}>
+            <summary className="flex cursor-pointer list-none flex-wrap items-baseline justify-between gap-x-4 gap-y-1 [&::-webkit-details-marker]:hidden">
+              <span className="text-[13.5px] font-medium text-ink">Was du isst und wann der Plan kommt</span>
+              <span className="text-[12px] text-muted">
+                {vorliebenZeile(profile.ernaehrungVorlieben)}
+                {versandtag && versandtag !== KEIN_PLAN ? ` · jeden ${VERSANDTAG_NAMEN[versandtag]}` : versandtag === KEIN_PLAN ? " · kein Wochenplan" : ""}
+              </span>
+            </summary>
+            <div className="mt-4">
+              <EssplanAngaben versandtag={profile.essplanVersandtag} vorlieben={profile.ernaehrungVorlieben} />
+            </div>
+          </details>
         </Abschnitt>
       </div>
 

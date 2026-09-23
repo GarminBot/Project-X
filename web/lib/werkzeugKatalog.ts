@@ -146,6 +146,16 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
       "'set' verlangt mindestens die Kalorien und verwirft dabei den bisherigen Tagesbedarf, der danach neu abgeleitet wird. Ziele lassen sich nur setzen oder neu berechnen, nicht löschen.",
   },
   {
+    gruppe: "Erfassen",
+    name: "manage_meal_plan",
+    wofuer:
+      "Der Wochen-Ernährungsplan (7 Tage ab dem Versandtag, mit Portionen, Proteinziel, Trinkmenge, Einkaufsliste). Vier Aktionen: einstellen (Versandtag Mo-So oder 'aus', Ernährungsform, Allergien, Abneigungen, Budget, Kochzeit), erstellen (neu, im Hintergrund, optional mit anweisung), tauschen (eine Mahlzeit ersetzen: datum, mahlzeit, gericht, portion, proteinG, einkauf), einkaufsliste (lesen).",
+    wann:
+      "Er antwortet auf dein Angebot des Wochenplans (\"ja\", \"lieber sonntags\", \"nein danke\") → einstellen mit versandtag; nennt er keinen Tag, ist es Montag. Er sagt, was er isst (\"ich bin Vegetarier\", \"keine Nüsse\", \"ich hasse Pilze\", \"wenig Zeit zum Kochen\") → einstellen. \"Mach mir einen neuen Plan\", \"mehr Meal Prep bitte\" → erstellen. \"Am Mittwoch lieber was anderes zum Znacht\" → tauschen. \"Was muss ich einkaufen?\" → einkaufsliste.",
+    achtung:
+      "Nach einem Ja zum Wochenplan fragst du in EINER Nachricht nach Ernährungsform, Allergien, was er gar nicht mag, Budget und Kochzeit, und bietest an, den ersten Plan gleich zu erstellen. allergien, allergienText und abneigungen ERSETZEN den bisherigen Wert — Vorhandenes mitgeben. erstellen läuft im Hintergrund: der Plan kommt ein, zwei Minuten später als eigene Nachricht; behaupte nie, er sei schon fertig, und nenne keine Gerichte daraus. tauschen prüft gegen Ernährungsform und Allergien und lehnt ab, was nicht passt. Fragen zum aktuellen Plan beantwortest du aus dem Block '## Ernährungsplan (Woche)', nicht aus dem Gedächtnis.",
+  },
+  {
     gruppe: "Termine",
     name: "manage_races",
     wofuer:

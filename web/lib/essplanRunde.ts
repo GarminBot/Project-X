@@ -1,0 +1,196 @@
+// Der Hintergrund-Durchgang des Wochen-Ernaehrungsplans — aufgerufen vom
+// Cron (app/api/cron/activity-check), einmal je Tick.
+//
+// ── ZWEI DINGE, EINE ABFRAGE ────────────────────────────────────────────────
+//
+// 1. Wer heute seinen Plan bekommt: Versandtag = heute, ab 8 Uhr Ortszeit,
+//    noch kein Plan fuer heute. Der Plan selbst entsteht NICHT hier, sondern in
+//    einer eigenen Invocation (app/api/internal/essplan, 300 s): ein
+//    Modellaufruf mit sieben Tagen Ausgabe gehoert nicht in die 60 Sekunden
+//    dieses Crons, die fuer den Sync aller Athleten reichen muessen.
+// 2. Wer das einmalige Angebot bekommt: nie gefragt, vor dem Start
+//    eingerichtet, ab dem 24.09.2026. Das ist ein fester Text ohne Modell und
+//    geht deshalb direkt von hier raus.
+//
+// Wie bei den Probezeit-Mails laeuft das AUSSERHALB des Athleten-Laufs: dessen
+// Kandidaten brauchen eine Geraeteverbindung, und ein Essplan braucht keine.
+
+import { after } from "next/server";
+import { mitSpur, spurAbschluss } from "./llm/kontext";
+import { publicAppUrl } from "./appUrl";
+import { internerAuthHeader, internesGeheimnis } from "./internalAuth";
+import { darfProaktiv } from "./budget";
+import { claimNotification, confirmNotification, getAthleteProfile, releaseNotification } from "./repo";
+import { zonenTeile } from "./time";
+import { angebotFaellig, essplanFaellig, hatVorlieben, istVersandtag } from "./essplan";
+import { ladeEssplanFuerStart, leseEssplanKandidaten, merkeEssplanSpur, type EssplanKandidat } from "./essplanRepo";
+import { erstelleEssplan, type EssplanQuelle } from "./essplanErstellen";
+import { ANGEBOT_KIND, sendeEssplanAngebot, versendeEssplan } from "./essplanVersand";
+
+/** Reservierung eines automatischen Versuchs — je Starttag und Versuch genau ein Lauf. */
+const ERSTELLEN_KIND = "essplan-erstellen";
+
+export type EssplanAuftrag = {
+  start: string;
+  quelle: EssplanQuelle;
+  /** Nur beim automatischen Lauf: der wievielte Versuch fuer diesen Starttag. */
+  versuch?: number;
+  anweisung?: string | null;
+};
+
+/**
+ * Stoesst die Erstellung in einer EIGENEN Invocation an und wartet nicht.
+ *
+ * Die Route antwortet sofort und arbeitet in after() weiter — der Aufrufer
+ * (Cron, Chat-Werkzeug) verliert hoechstens die Zeit eines kurzen Requests.
+ * Ohne internes Geheimnis gibt es keinen Weg dorthin; dann sagt der
+ * Rueckgabewert das, statt still nichts zu tun.
+ */
+export async function stosseEssplanAn(userId: string, auftrag: EssplanAuftrag): Promise<{ ok: boolean; grund?: string }> {
+  if (!internesGeheimnis()) return { ok: false, grund: "INTERNAL_SECRET fehlt — keine Hintergrund-Erstellung möglich." };
+  try {
+    const r = await fetch(`${publicAppUrl()}/api/internal/essplan`, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...internerAuthHeader() },
+      body: JSON.stringify({ userId, ...auftrag }),
+      signal: AbortSignal.timeout(8_000),
+    });
+    return r.ok ? { ok: true } : { ok: false, grund: `Hintergrund-Route antwortete ${r.status}.` };
+  } catch (err) {
+    return { ok: false, grund: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+/**
+ * Ein Athlet, ein Plan: reservieren (nur automatisch), erstellen, schicken.
+ *
+ * Aufgerufen von der internen Route in after(). Wirft nie.
+ */
+export async function essplanLauf(userId: string, auftrag: EssplanAuftrag): Promise<{ status: string; grund?: string }> {
+  const schluessel = `${auftrag.start}:v${auftrag.versuch ?? 1}`;
+  const automatisch = auftrag.quelle === "automatisch";
+  if (automatisch && !(await claimNotification(userId, ERSTELLEN_KIND, schluessel).catch(() => false))) {
+    return { status: "laeuft-schon" };
+  }
+  // Fuer Seite und Coach-Kontext: es laeuft. Ein Plan braucht 1-3 Minuten;
+  // ohne diese Zeile stuende dort "noch kein Plan", waehrend er entsteht.
+  await merkeEssplanSpur(userId, { status: "laeuft", at: new Date().toISOString(), start: auftrag.start, grund: "", ...(automatisch ? { versuche: auftrag.versuch ?? 1 } : {}) }).catch(() => {});
+  try {
+    const r = await erstelleEssplan(userId, auftrag);
+    if (!r.ok) {
+      if (automatisch) {
+        // Bezahlt ist bezahlt: der Versuch zaehlt (die Spur fuehrt ihn), ein
+        // zweiter bekommt einen eigenen Schluessel. Unbezahlt darf der
+        // naechste Tick denselben Versuch nochmals nehmen.
+        if (r.bezahlt) await confirmNotification(userId, ERSTELLEN_KIND, schluessel);
+        else await releaseNotification(userId, ERSTELLEN_KIND, schluessel).catch(() => {});
+      }
+      return { status: "fehler", grund: r.grund };
+    }
+    if (automatisch) await confirmNotification(userId, ERSTELLEN_KIND, schluessel);
+    // Auch von der Seite angestossen geht die Nachricht raus: der Plan braucht
+    // 1-3 Minuten, und wer die Seite in der Zeit verlaesst, soll erfahren, dass
+    // er steht.
+    const profil = await getAthleteProfile(userId);
+    const m = await versendeEssplan(userId, {
+      plan: r.plan,
+      heute: auftrag.start,
+      ohneAngaben: !hatVorlieben(profil.ernaehrungVorlieben),
+      versandtag: profil.essplanVersandtag,
+    });
+    return { status: m.status === "fehler" ? "erstellt, Versand fehlgeschlagen" : "erstellt", grund: m.grund || undefined };
+  } catch (err) {
+    if (automatisch) await releaseNotification(userId, ERSTELLEN_KIND, schluessel).catch(() => {});
+    const grund = err instanceof Error ? err.message : String(err);
+    console.error(`Essplan-Lauf fuer ${userId} fehlgeschlagen:`, err);
+    return { status: "fehler", grund };
+  }
+}
+
+/**
+ * Fuer die interne Route: antwortet sofort, arbeitet dahinter weiter.
+ *
+ * Die Spur wird IN after() geoeffnet, nicht drumherum: ein Kontext um den
+ * after()-Aufruf waere geschlossen, bevor die Arbeit ueberhaupt beginnt, und
+ * die Modellaufrufe liefen ohne Frist und ohne Kennung.
+ */
+export function essplanImHintergrund(userId: string, auftrag: EssplanAuftrag, budgetMs: number): void {
+  after(() =>
+    mitSpur({ quelle: "intern", userId, budgetMs }, async () => {
+      try {
+        const r = await essplanLauf(userId, auftrag);
+        console.log(`Essplan ${userId} (${auftrag.quelle}, ab ${auftrag.start}): ${r.status}${r.grund ? ` — ${r.grund}` : ""}`);
+      } finally {
+        spurAbschluss();
+      }
+    }),
+  );
+}
+
+export type EssplanRundeErgebnis = { angebote: number; angestossen: number; fehler: string[] };
+
+/**
+ * Der Durchgang je Cron-Tick. Wirft nie.
+ *
+ * `jetzt`, `anstossen` und `kandidaten` nur fuer Tests — so laesst sich der
+ * Montagmorgen pruefen, ohne auf ihn zu warten, ohne echte Route, und ohne
+ * dass ein Testlauf den Entwicklungskonten der lokalen Datenbank ein Angebot
+ * schickt.
+ */
+export async function pruefeEssplaene(
+  opts: {
+    jetzt?: Date;
+    anstossen?: (userId: string, auftrag: EssplanAuftrag) => Promise<{ ok: boolean; grund?: string }>;
+    kandidaten?: EssplanKandidat[];
+  } = {},
+): Promise<EssplanRundeErgebnis> {
+  const jetzt = opts.jetzt ?? new Date();
+  const anstossen = opts.anstossen ?? stosseEssplanAn;
+  const ergebnis: EssplanRundeErgebnis = { angebote: 0, angestossen: 0, fehler: [] };
+
+  let kandidaten: EssplanKandidat[];
+  try {
+    kandidaten = opts.kandidaten ?? (await leseEssplanKandidaten());
+  } catch (err) {
+    ergebnis.fehler.push(`Kandidaten nicht lesbar: ${err instanceof Error ? err.message : String(err)}`);
+    return ergebnis;
+  }
+
+  for (const k of kandidaten) {
+    try {
+      const { iso: heute, hour: stunde } = zonenTeile(jetzt, k.timezone);
+
+      if (k.versandtag == null) {
+        const a = angebotFaellig({ ...k, heute, stunde });
+        if (!a.faellig) continue;
+        // Wer den Coach gerade nicht erreichen kann (Probezeit, Notbremse),
+        // dem ein Angebot zu machen, auf das niemand antworten kann, waere
+        // schlechter als keins.
+        if (!(await darfProaktiv(k.userId, ANGEBOT_KIND)).erlaubt) continue;
+        const r = await sendeEssplanAngebot(k.userId);
+        if (r.status === "fehler") {
+          ergebnis.fehler.push(`${k.userId}: Angebot — ${r.grund}`);
+          continue;
+        }
+        await merkeEssplanSpur(k.userId, { angebotAm: heute });
+        if (r.status !== "schon-gesendet") ergebnis.angebote++;
+        continue;
+      }
+
+      if (!istVersandtag(k.versandtag)) continue;
+      // Erst die reine Rechnung, dann die Datenbank: an sechs von sieben Tagen
+      // und vor 8 Uhr endet es hier ohne Abfrage.
+      const basis = { versandtag: k.versandtag, coachIntroCompleted: k.coachIntroCompleted, heute, stunde, jetztMs: jetzt.getTime(), spur: k.spur };
+      if (!essplanFaellig({ ...basis, planVorhanden: false }).faellig) continue;
+      const vorhanden = await ladeEssplanFuerStart(k.userId, heute);
+      const f = essplanFaellig({ ...basis, planVorhanden: vorhanden != null });
+      if (!f.faellig) continue;
+      const r = await anstossen(k.userId, { start: heute, quelle: "automatisch", versuch: f.versuch });
+      if (r.ok) ergebnis.angestossen++;
+      else ergebnis.fehler.push(`${k.userId}: Plan — ${r.grund}`);
+    } catch (err) {
+      ergebnis.fehler.push(`${k.userId}: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  return ergebnis;
+}

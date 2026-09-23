@@ -1,0 +1,98 @@
+// Was fuer den Wochen-Ernaehrungsplan GERECHNET wird, bevor das Modell plant.
+//
+// Drei Kennzahlen je Tag, alle aus bestehenden Rechnungen — keine neue Formel:
+//   - Energiebedarf: berechneTdee (lib/tdee.ts, Mifflin plus MET der
+//     geplanten Einheiten), derselbe Weg wie der Tagesbedarf auf /ernaehrung.
+//   - Trinkmenge: tagesFluessigkeit (lib/hydration.ts), Basis je kg plus
+//     Zuschlag je Einheit. Ohne Wetter — fuer die kommenden Tage gibt es keins,
+//     der Zuschlag faellt dann auf die unterste Stufe (so steht es dort).
+//   - Proteinziel: das aus den Ernaehrungszielen, sonst 1.8 g je kg (Mitte der
+//     Spanne 1.6-2.0 aus lib/nutritionRules.ts).
+//
+// Das Training der sieben Tage kommt aus ladePlanSicht — der EINEN Aufloesung
+// (CLAUDE.md, Regel 2). Der Plan, den der Athlet auf /plan sieht, ist der, fuer
+// den gegessen wird.
+//
+// Fehlt eine Angabe (Gewicht, Groesse, Geburtsjahr), wird NICHT geraten: die
+// Zahl bleibt leer, und `fehlend` sagt, warum.
+
+import type { EssplanGrundlage } from "@/db/schema";
+import { berechneTdee, type TdeeEinheit } from "./tdee";
+import { tagesFluessigkeit } from "./hydration";
+import { dauerAusText, PROTEIN_G_PRO_KG } from "./nutritionRules";
+import { ladePlanSicht } from "./plan";
+import { getLatestWeight, type AthleteProfile } from "./repo";
+import { planZeitraum } from "./essplan";
+
+/** Ein Ruhetag im Plan: Dauer 0 oder so betitelt. */
+function istRuhe(p: { title: string; durationMin?: number | null }): boolean {
+  return p.durationMin === 0 || /^(ruhetag|ruhe|frei|pause)\b/i.test(p.title.trim());
+}
+
+const PROTEIN_MITTE = (PROTEIN_G_PRO_KG.min + PROTEIN_G_PRO_KG.max) / 2;
+
+export async function ladeEssplanGrundlage(userId: string, profile: AthleteProfile, start: string): Promise<EssplanGrundlage> {
+  const [sicht, gewichtZeile] = await Promise.all([ladePlanSicht(userId, profile), getLatestWeight(userId)]);
+  const gewicht = gewichtZeile?.weightKg ?? null;
+  const fehlend = new Set<string>();
+
+  const tage = planZeitraum(start).map((datum) => {
+    const eintraege = sicht.tage.filter((t) => t.date === datum);
+    const einheiten = eintraege.filter((t) => !istRuhe(t));
+    const wettkaempfe = eintraege.flatMap((t) => t.wettkaempfe.filter((w) => !w.abgesagt));
+
+    const mitDauer = einheiten.map((u) => ({ u, minuten: u.durationMin ?? dauerAusText(u.title, u.detail) }));
+    const teile = mitDauer.map(({ u, minuten }) => `${u.title}${minuten ? ` (${minuten} Min.)` : ""}`);
+    for (const w of wettkaempfe) teile.push(`${w.kind === "trainingslager" ? "Trainingslager" : "Wettkampf"}: ${w.name}`);
+    const training = teile.length > 0 ? teile.join(" + ") : eintraege.length > 0 ? "Ruhetag" : "nichts geplant";
+
+    const tdeeEinheiten: TdeeEinheit[] = mitDauer
+      .filter((x): x is { u: (typeof mitDauer)[number]["u"]; minuten: number } => typeof x.minuten === "number" && x.minuten > 0)
+      .map(({ u, minuten }) => ({ titel: u.title, minuten, typ: u.watchSport ?? u.title }));
+    const tdee = berechneTdee({
+      gewichtKg: gewicht,
+      groesseCm: profile.heightCm,
+      geburtsjahr: profile.birthYear,
+      geschlecht: profile.sex,
+      schritte: null,
+      einheiten: tdeeEinheiten,
+    });
+    if (tdee.kcal == null) for (const f of tdee.fehlend) fehlend.add(f);
+
+    const trinken = tagesFluessigkeit({
+      gewichtKg: gewicht,
+      maxTempC: null,
+      sessions: tdeeEinheiten.map((x) => ({
+        dauerMin: x.minuten,
+        bedingung: { tempC: null, feuchtePct: null, quelle: "unbekannt" as const, indoor: false },
+      })),
+    });
+    if (!trinken) fehlend.add("Gewicht");
+
+    return {
+      datum,
+      training,
+      kcal: tdee.kcal,
+      trinkenMinMl: trinken?.minMl ?? null,
+      trinkenMaxMl: trinken?.maxMl ?? null,
+    };
+  });
+
+  const ausZielen = profile.nutritionTargets?.protein;
+  let proteinZielG: number | null = null;
+  let proteinHerkunft = "";
+  if (typeof ausZielen === "number" && ausZielen > 0) {
+    proteinZielG = Math.round(ausZielen);
+    proteinHerkunft = "aus deinen Ernährungszielen";
+  } else if (gewicht != null) {
+    // Auf 5 g gerundet: eine Zahl wie 131 g taeuscht eine Genauigkeit vor,
+    // die eine g/kg-Spanne nicht hat.
+    proteinZielG = Math.round((gewicht * PROTEIN_MITTE) / 5) * 5;
+    proteinHerkunft = `${PROTEIN_MITTE} g je kg Körpergewicht (${gewicht} kg)`;
+  } else {
+    fehlend.add("Gewicht");
+    proteinHerkunft = "ohne Gewicht nicht berechenbar";
+  }
+
+  return { proteinZielG, proteinHerkunft, tage, fehlend: [...fehlend] };
+}

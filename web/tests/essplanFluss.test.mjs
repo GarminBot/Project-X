@@ -1,0 +1,337 @@
+// Der Wochen-Ernaehrungsplan gegen die lokale Datenbank — mit abgefangenem
+// Netz: OpenRouter (das Modell), Telegram und Resend.
+//
+// Geprueft wird der ECHTE Weg (Grundlage, Routing, strukturierter Aufruf,
+// Pruefung, Speichern, Versand), nicht eine Nachbildung. Die Modellantworten
+// sind so gewaehlt, dass jeder Pfad einen ANDEREN Ausgang hat: ein Plan mit
+// Poulet fuer einen Vegetarier darf nicht gespeichert werden, ein Plan mit
+// Pilzen (die er nicht mag) nur, wenn der zweite Entwurf schlechter ist.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+
+process.env.APP_URL = "https://sniixx.com";
+process.env.ENABLE_OPENROUTER = "1";
+process.env.OPENROUTER_API_KEY = "sk-or-test-nur-fuer-den-mock";
+process.env.LLM_BACKOFF_MS = "10";
+const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
+for (const zeile of ENV.split(String.fromCharCode(10))) {
+  if (zeile.startsWith("DATABASE_URL=")) {
+    process.env.DATABASE_URL = zeile.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
+  }
+}
+if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
+  throw new Error("Dieser Test legt Konten an — nur gegen eine lokale Datenbank.");
+}
+process.env.ENCRYPTION_KEY ??= "0".repeat(64);
+
+const { db } = await import("../db/index.ts");
+const { users, athleteProfiles, coachMessages, connections, ernaehrungsplaene, healthMetrics } = await import("../db/schema.ts");
+const { eq } = await import("drizzle-orm");
+const { planZeitraum } = await import("../lib/essplan.ts");
+const { todayIsoIn } = await import("../lib/time.ts");
+const { erstelleEssplan } = await import("../lib/essplanErstellen.ts");
+const { ladeAktuellenEssplan, leseEssplanKandidaten, speichereEssplan } = await import("../lib/essplanRepo.ts");
+const { versendeEssplan } = await import("../lib/essplanVersand.ts");
+const { essplanLauf, pruefeEssplaene } = await import("../lib/essplanRunde.ts");
+const { executeEssplanTool } = await import("../lib/essplanTool.ts");
+
+// ── Netz ────────────────────────────────────────────────────────────────────
+const echtesFetch = globalThis.fetch;
+let antworten = [];
+let anfragen = [];
+const netz = { telegram: [], resend: [] };
+globalThis.fetch = async (url, init) => {
+  const u = String(url);
+  if (u.includes("openrouter.ai")) {
+    const body = JSON.parse(init?.body ?? "{}");
+    anfragen.push(body);
+    const inhalt = antworten.length > 0 ? antworten.shift() : "{}";
+    return new Response(
+      JSON.stringify({
+        model: body.model,
+        provider: "TestProvider",
+        choices: [{ message: { content: inhalt }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 100, completion_tokens: 50 },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  }
+  if (u.startsWith("https://api.telegram.org/")) {
+    netz.telegram.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ ok: true, result: {} }), { status: 200, headers: { "content-type": "application/json" } });
+  }
+  if (u.startsWith("https://api.resend.com/")) {
+    netz.resend.push(JSON.parse(init.body));
+    return new Response(JSON.stringify({ id: "test" }), { status: 200, headers: { "content-type": "application/json" } });
+  }
+  return echtesFetch(url, init);
+};
+
+const konten = [];
+after(async () => {
+  globalThis.fetch = echtesFetch;
+  for (const id of konten) await db.delete(users).where(eq(users.id, id));
+});
+
+async function konto(profil = {}, name = "Esther Essplan") {
+  const id = randomUUID();
+  konten.push(id);
+  await db.insert(users).values({ id, email: `essplan-${id}@test.invalid`, name });
+  await db.insert(athleteProfiles).values({
+    userId: id,
+    sport: "laufsport",
+    level: "amateur",
+    coachIntroCompleted: true,
+    heightCm: 180,
+    birthYear: 1995,
+    sex: "m",
+    timezone: "Europe/Zurich",
+    ...profil,
+  });
+  await db.insert(healthMetrics).values({ userId: id, date: todayIsoIn("Europe/Zurich"), source: "Manuell", weightKg: 72 });
+  return id;
+}
+
+const heute = todayIsoIn("Europe/Zurich");
+const zeitraum = planZeitraum(heute);
+
+// Protein je Tag 35+40+40+15 = 130 g — genau das Ziel dieser Testkonten
+// (72 kg x 1.8 g/kg). Mit `proteinTag` laesst sich ein Tag darunter bauen.
+function planJson({ abend = "Linsencurry mit Reis", ohneTag = null, proteinTag = null } = {}) {
+  return JSON.stringify({
+    tage: zeitraum
+      .filter((d) => d !== ohneTag)
+      .map((datum, i) => ({
+        datum,
+        fokus: "Normal essen, Kohlenhydrate rund ums Training.",
+        mahlzeiten: [
+          { art: "fruehstueck", gericht: "Overnight Oats mit Beeren", portion: "80 g Haferflocken, 250 ml Milch", proteinG: i === proteinTag ? 10 : 35, zeitpunkt: null },
+          { art: "mittag", gericht: "Reste vom Vorabend", portion: "1 Portion", proteinG: i === proteinTag ? 15 : 40, zeitpunkt: null },
+          { art: "abend", gericht: abend, portion: "80 g Linsen, 90 g Reis", proteinG: 40, zeitpunkt: null },
+          { art: "snack", gericht: "Banane", portion: "1 Stück", proteinG: 15, zeitpunkt: "vor dem Training" },
+        ],
+      })),
+    einkaufsliste: [{ kategorie: "Vorrat", artikel: [{ name: "Linsen", menge: "560 g" }, { name: "Reis", menge: "630 g" }] }],
+    tipps: ["Sonntag Reis vorkochen."],
+  });
+}
+const text = (anfrage) => JSON.stringify(anfrage.messages ?? anfrage);
+const plaene = (id) => db.select().from(ernaehrungsplaene).where(eq(ernaehrungsplaene.userId, id));
+const profil = async (id) => (await db.select().from(athleteProfiles).where(eq(athleteProfiles.userId, id)))[0];
+
+test("Poulet fuer einen Vegetarier: erster Entwurf verworfen, zweiter mit Befund ans Gegenmodell — gespeichert wird der saubere", async () => {
+  const id = await konto({ essplanVersandtag: "Mo", ernaehrungVorlieben: { form: "vegetarisch", allergien: ["nuesse"] } });
+  anfragen = [];
+  antworten = [planJson({ abend: "Pouletbrust mit Reis" }), planJson()];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "seite" });
+  assert.ok(r.ok, r.grund);
+  assert.equal(anfragen.length, 2, "genau zwei Entwuerfe");
+  assert.notEqual(anfragen[0].model, anfragen[1].model, "der zweite geht ans Gegenmodell");
+  assert.doesNotMatch(text(anfragen[0]), /<nachbessern>/);
+  assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*pouletbrust/i, "der zweite Entwurf bekommt den Befund des ersten");
+  // Die Anfrage traegt, was gerechnet wurde, und was er isst.
+  assert.match(text(anfragen[0]), /Proteinziel: \d+ g pro Tag/);
+  assert.match(text(anfragen[0]), /Ernährungsform: Vegetarisch/);
+  assert.match(text(anfragen[0]), /Allergien\/Unverträglichkeiten: Nüsse/);
+
+  const [zeile] = await plaene(id);
+  assert.equal(zeile.startDatum, heute);
+  assert.equal(zeile.quelle, "seite");
+  assert.equal(zeile.inhalt.tage.length, 7);
+  assert.ok(zeile.inhalt.tage.every((t) => t.mahlzeiten.some((m) => m.gericht === "Linsencurry mit Reis")));
+  assert.equal(zeile.grundlage.proteinZielG, 130, "1.8 g je kg bei 72 kg, auf 5 g gerundet");
+  assert.ok(zeile.grundlage.tage.every((t) => t.kcal > 1500 && t.trinkenMinMl > 0), "Energie und Trinken je Tag gerechnet");
+  assert.equal((await profil(id)).essplanSpur.status, "erstellt");
+});
+
+test("Beide Entwuerfe mit Poulet: kein Plan, Grund in der Spur — und der Versuch zaehlt", async () => {
+  const id = await konto({ ernaehrungVorlieben: { form: "vegetarisch" } });
+  anfragen = [];
+  antworten = [planJson({ abend: "Pouletbrust mit Reis" }), planJson({ abend: "Rindsgeschnetzeltes" })];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "automatisch", versuch: 1 });
+  assert.equal(r.ok, false);
+  assert.equal(r.bezahlt, true);
+  assert.match(r.grund, /rindsgeschnetzeltes|pouletbrust/i);
+  assert.equal((await plaene(id)).length, 0, "ein Plan mit Fleisch geht nie in die Datenbank");
+  const spur = (await profil(id)).essplanSpur;
+  assert.equal(spur.status, "fehler");
+  assert.equal(spur.start, heute);
+  assert.equal(spur.versuche, 1);
+});
+
+test("Nur Weiches (Pilze) im ersten, Hartes im zweiten Entwurf: der erste gilt", async () => {
+  const id = await konto({ ernaehrungVorlieben: { form: "vegetarisch", abneigungen: "Pilze" } });
+  antworten = [planJson({ abend: "Pilzrisotto" }), planJson({ abend: "Pouletbrust mit Reis" })];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "seite" });
+  assert.ok(r.ok, r.grund);
+  assert.ok(r.weich.length > 0);
+  const [zeile] = await plaene(id);
+  assert.ok(zeile.inhalt.tage[0].mahlzeiten.some((m) => m.gericht === "Pilzrisotto"));
+});
+
+test("Ein Tag weit unter dem Proteinziel: nachbessern lassen — der Befund nennt Tag und Zahl", async () => {
+  const id = await konto();
+  anfragen = [];
+  antworten = [planJson({ proteinTag: 2 }), planJson()];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "seite" });
+  assert.ok(r.ok, r.grund);
+  assert.equal(anfragen.length, 2);
+  assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*Protein 80 g statt rund 130 g/);
+  assert.deepEqual(r.weich, [], "der zweite Entwurf trifft das Ziel und gilt");
+  const [zeile] = await plaene(id);
+  assert.equal(zeile.inhalt.tage[2].mahlzeiten.reduce((s, m) => s + m.proteinG, 0), 130);
+});
+
+test("Ein fehlender Tag im ersten Entwurf wird nachgebessert, nicht still verschoben", async () => {
+  const id = await konto();
+  anfragen = [];
+  antworten = [planJson({ ohneTag: zeitraum[3] }), planJson()];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "seite" });
+  assert.ok(r.ok, r.grund);
+  assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*fehlt/);
+  assert.equal((await plaene(id))[0].inhalt.tage.length, 7);
+});
+
+test("Versand: Telegram bekommt die Kurzfassung mit Link, der Chat dieselbe — ohne Telegram die Mail mit allem", async () => {
+  process.env.TELEGRAM_BOT_TOKEN = "123:test";
+  process.env.RESEND_API_KEY = "re_test_essplan";
+  const mitTelegram = await konto({ essplanVersandtag: "Mo" });
+  await db.insert(connections).values({ userId: mitTelegram, provider: "telegram", externalId: "4711" });
+  antworten = [planJson()];
+  const r1 = await erstelleEssplan(mitTelegram, { start: heute, quelle: "automatisch" });
+  assert.ok(r1.ok, r1.grund);
+  netz.telegram.length = 0;
+  netz.resend.length = 0;
+  const m1 = await versendeEssplan(mitTelegram, { plan: r1.plan, heute, ohneAngaben: true, versandtag: "Mo" });
+  assert.equal(m1.status, "gesendet", m1.grund);
+  assert.equal(m1.kanal, "telegram");
+  assert.equal(netz.resend.length, 0);
+  const tg = netz.telegram.map((x) => x.text).join("\n");
+  assert.match(tg, /Ernährungsplan für/);
+  assert.match(tg, /https:\/\/sniixx\.com\/ernaehrung#wochenplan/);
+  assert.match(tg, /Heute: Overnight Oats mit Beeren/);
+  assert.match(tg, /noch nicht gesagt, was du isst/, "ohne Angaben fragt er nach");
+  const chat = await db.select().from(coachMessages).where(eq(coachMessages.userId, mitTelegram));
+  assert.equal(chat.length, 1);
+  assert.match(chat[0].content, /Die ganze Woche mit Portionen und Einkaufsliste/);
+  // Derselbe gespeicherte Stand geht nicht zweimal raus.
+  assert.equal((await versendeEssplan(mitTelegram, { plan: r1.plan, heute, ohneAngaben: true, versandtag: "Mo" })).status, "schon-gesendet");
+
+  const perMail = await konto({ essplanVersandtag: "Mi" });
+  antworten = [planJson()];
+  const r2 = await erstelleEssplan(perMail, { start: heute, quelle: "automatisch" });
+  assert.ok(r2.ok, r2.grund);
+  const m2 = await versendeEssplan(perMail, { plan: r2.plan, heute, ohneAngaben: false, versandtag: "Mi" });
+  assert.equal(m2.kanal, "mail", m2.grund);
+  const mail = netz.resend.at(-1);
+  assert.match(mail.subject, /Dein Ernährungsplan für/);
+  assert.match(mail.text, /Einkaufsliste/);
+  assert.match(mail.text, /Linsen \(560 g\)/);
+  for (const d of zeitraum) assert.ok(mail.text.includes(`${d.slice(8, 10)}.${d.slice(5, 7)}.`), `Tag ${d} fehlt in der Mail`);
+  assert.match(mail.text, /jeden Mittwoch/);
+  delete process.env.TELEGRAM_BOT_TOKEN;
+  delete process.env.RESEND_API_KEY;
+});
+
+test("Automatischer Lauf: reservieren, erstellen, schicken — derselbe Versuch laeuft nicht zweimal", async () => {
+  delete process.env.TELEGRAM_BOT_TOKEN;
+  delete process.env.RESEND_API_KEY;
+  const id = await konto({ essplanVersandtag: "Mo", ernaehrungVorlieben: { form: "alles" } });
+  antworten = [planJson()];
+  const r = await essplanLauf(id, { start: heute, quelle: "automatisch", versuch: 1 });
+  assert.equal(r.status, "erstellt", r.grund);
+  assert.equal((await profil(id)).essplanSpur.status, "erstellt", "nach dem Lauf steht nicht mehr 'laeuft'");
+  const chat = await db.select().from(coachMessages).where(eq(coachMessages.userId, id));
+  assert.equal(chat.length, 1, "ohne Telegram und Mail steht er im Chat");
+  assert.doesNotMatch(chat[0].content, /noch nicht gesagt/, "Angaben liegen vor");
+  const nochmal = await essplanLauf(id, { start: heute, quelle: "automatisch", versuch: 1 });
+  assert.equal(nochmal.status, "laeuft-schon");
+});
+
+test("Kandidaten: nie gefragt und mit Versandtag ja — 'aus' und nicht eingerichtet nein", async () => {
+  const nie = await konto();
+  const mo = await konto({ essplanVersandtag: "Mo" });
+  const aus = await konto({ essplanVersandtag: "aus" });
+  const neu = await konto({ coachIntroCompleted: false });
+  const ids = new Set((await leseEssplanKandidaten()).map((k) => k.userId));
+  assert.ok(ids.has(nie));
+  assert.ok(ids.has(mo));
+  assert.ok(!ids.has(aus));
+  assert.ok(!ids.has(neu));
+});
+
+test("Durchgang: am Versandtag ab 8 Uhr angestossen, davor nicht; das Angebot genau einmal und nur an Altkonten", async () => {
+  delete process.env.TELEGRAM_BOT_TOKEN;
+  delete process.env.RESEND_API_KEY;
+  const mo = await konto({ essplanVersandtag: "Mo" });
+  const alt = await konto({ setupCompletedAt: new Date("2026-09-01T10:00:00Z") });
+  const neu = await konto({ setupCompletedAt: new Date("2026-09-24T06:00:00Z") });
+  const kandidaten = async () => (await leseEssplanKandidaten()).filter((k) => [mo, alt, neu].includes(k.userId));
+
+  // Montag, 28.09.2026 — 07:30 und 09:30 in Zuerich (UTC+2).
+  const angestossen = [];
+  const anstossen = async (userId, auftrag) => {
+    angestossen.push({ userId, ...auftrag });
+    return { ok: true };
+  };
+  const frueh = await pruefeEssplaene({ jetzt: new Date("2026-09-28T05:30:00Z"), anstossen, kandidaten: await kandidaten() });
+  assert.equal(frueh.angestossen, 0, "vor 8 Uhr nichts");
+  const spaeter = await pruefeEssplaene({ jetzt: new Date("2026-09-28T07:30:00Z"), anstossen, kandidaten: await kandidaten() });
+  assert.equal(spaeter.angestossen, 1, JSON.stringify(spaeter.fehler));
+  assert.deepEqual(angestossen[0], { userId: mo, start: "2026-09-28", quelle: "automatisch", versuch: 1 });
+  // Das Angebot kam in denselben Laeufen NICHT — erst ab dem 24.09.? Doch: der
+  // 28.09. liegt danach. Also genau einmal, an das Altkonto, nie an das neue.
+  const chatAlt = await db.select().from(coachMessages).where(eq(coachMessages.userId, alt));
+  assert.equal(chatAlt.length, 1, "genau ein Angebot, obwohl zwei Laeufe");
+  assert.match(chatAlt[0].content, /Neu: dein Ernährungsplan für die Woche/);
+  assert.match(chatAlt[0].content, /\[\[antworten: Ja, montags/);
+  assert.equal((await profil(alt)).essplanSpur.angebotAm, "2026-09-28");
+  assert.equal((await db.select().from(coachMessages).where(eq(coachMessages.userId, neu))).length, 0, "wer die Frage in der Einrichtung sah, bekommt kein Angebot");
+  assert.equal(spaeter.angebote + frueh.angebote, 1);
+});
+
+test("Werkzeug: einstellen, tauschen (mit Allergie-Pruefung) und die Einkaufsliste", async () => {
+  const id = await konto();
+  const e1 = await executeEssplanTool(id, { action: "einstellen", versandtag: "So", form: "vegan", allergien: ["soja"], abneigungen: "Pilze" });
+  assert.match(e1, /jeden Sonntag/);
+  assert.match(e1, /vegan · ohne Soja · mag nicht: Pilze/);
+  assert.match(e1, /noch kein Plan vor/);
+  const p = await profil(id);
+  assert.equal(p.essplanVersandtag, "So");
+  assert.deepEqual(p.ernaehrungVorlieben, { form: "vegan", allergien: ["soja"], abneigungen: "Pilze" });
+  // Ein ungueltiger Wert wird gemeldet, nicht still verschluckt.
+  assert.match(await executeEssplanTool(id, { action: "einstellen", versandtag: "Montag" }), /ungültig: versandtag/);
+
+  const { leseEntwurf } = await import("../lib/essplan.ts");
+  const inhalt = leseEntwurf(JSON.parse(planJson({ abend: "Kichererbsen-Curry" })), zeitraum).inhalt;
+  const grundlage = { proteinZielG: 130, proteinHerkunft: "Test", tage: zeitraum.map((datum) => ({ datum, training: "Ruhetag", kcal: 2500, trinkenMinMl: 2200, trinkenMaxMl: 2500 })), fehlend: [] };
+  await speichereEssplan(id, { start: heute, inhalt, grundlage, quelle: "coach" });
+
+  const abgelehnt = await executeEssplanTool(id, { action: "tauschen", datum: heute, mahlzeit: "abend", gericht: "Tofu-Curry", portion: "200 g Tofu, 90 g Reis" });
+  assert.match(abgelehnt, /NICHT getauscht/);
+  assert.match(abgelehnt, /Soja/);
+
+  const ok = await executeEssplanTool(id, {
+    action: "tauschen",
+    datum: heute,
+    mahlzeit: "abend",
+    gericht: "Linsen-Dal mit Reis",
+    portion: "90 g rote Linsen, 90 g Reis",
+    proteinG: 24,
+    einkauf: ["90 g rote Linsen"],
+  });
+  assert.match(ok, /Getauscht/);
+  const jetzt = await ladeAktuellenEssplan(id, heute);
+  const abend = jetzt.inhalt.tage.find((t) => t.datum === heute).mahlzeiten.find((m) => m.art === "abend");
+  assert.equal(abend.gericht, "Linsen-Dal mit Reis");
+  assert.equal(abend.proteinG, 24);
+  assert.ok(jetzt.geaendertAm, "die Aenderung ist vermerkt");
+  // Die anderen Tage bleiben, wie sie waren.
+  assert.equal(jetzt.inhalt.tage.find((t) => t.datum === zeitraum[1]).mahlzeiten.find((m) => m.art === "abend").gericht, "Kichererbsen-Curry");
+
+  const liste = await executeEssplanTool(id, { action: "einkaufsliste" });
+  assert.match(liste, /Ergänzt:\n- 90 g rote Linsen/);
+  assert.match(liste, /Linsen \(560 g\)/);
+});

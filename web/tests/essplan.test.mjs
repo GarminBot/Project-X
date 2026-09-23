@@ -1,0 +1,475 @@
+// Der Wochen-Ernaehrungsplan — die reinen Teile (lib/essplan.ts).
+//
+// Der wichtigste Block ist die Stichwortpruefung gegen Ernaehrungsform und
+// Allergien. Sie muss ZWEI Dinge koennen, und die Faelle sind so gewaehlt,
+// dass eine naive Fassung an ihnen scheitert:
+//   - Verstoesse in Zusammensetzungen finden ("Pouletbrust", "Freilandeier",
+//     "Rahmsauce") — ein reiner Wortvergleich uebersieht sie.
+//   - NICHT anschlagen, wo das Wort nur so aussieht ("Hafermilch",
+//     "Buchweizen", "Eierschwaemmli", "Butternusskuerbis", "Honigmelone") —
+//     ein reiner Teilstring-Vergleich meldet sie alle. Jeder Fehlalarm kostet
+//     einen zweiten Modellaufruf und kann einen korrekten Plan scheitern lassen.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const m = await import("../lib/essplan.ts");
+
+const hart = (text, v) => m.verstoesseImText(text, v).filter((x) => x.art === "hart");
+const weich = (text, v) => m.verstoesseImText(text, v).filter((x) => x.art === "weich");
+const sauber = (texte, v) => {
+  for (const t of texte) assert.deepEqual(hart(t, v), [], `Fehlalarm bei «${t}» (${JSON.stringify(v)})`);
+};
+const verstoss = (texte, v, regel) => {
+  for (const t of texte) {
+    const r = hart(t, v);
+    assert.ok(r.length > 0, `«${t}» haette gegen ${regel} verstossen muessen (${JSON.stringify(v)})`);
+    if (regel) assert.ok(r.some((x) => x.regel === regel), `«${t}»: erwartet ${regel}, bekam ${r.map((x) => x.regel).join(", ")}`);
+  }
+};
+
+test("Angaben: nur, was es gibt — Allergien in fester Reihenfolge, Freitext gekuerzt", () => {
+  const v = m.bereinigeVorlieben({
+    form: "vegetarian",
+    allergien: ["sesam", "nuesse", "katzen", "nuesse", 3],
+    abneigungen: "  Pilze  ",
+    budget: "teuer",
+    kochzeit: "30",
+    allergienText: "x".repeat(500),
+  });
+  assert.equal(v.form, undefined, "englische Form darf nicht durchrutschen");
+  assert.deepEqual(v.allergien, ["nuesse", "sesam"]);
+  assert.equal(v.abneigungen, "Pilze");
+  assert.equal(v.budget, undefined);
+  assert.equal(v.kochzeit, "30");
+  assert.equal(v.allergienText.length, m.MAX_ALLERGIEN_TEXT);
+
+  const neu = m.mergeVorlieben({ form: "vegan", budget: "knapp" }, { budget: "mittel" });
+  assert.deepEqual(neu, { form: "vegan", budget: "mittel" }, "ein Teil ersetzt nur, was er nennt");
+  assert.equal(m.hatVorlieben({}), false);
+  assert.equal(m.hatVorlieben({ allergien: [] }), false);
+  assert.equal(m.hatVorlieben({ kochzeit: "15" }), true);
+});
+
+test("Versandtag: Wochentag, 'aus' oder nichts", () => {
+  assert.equal(m.leseVersandtag("Mo"), "Mo");
+  assert.equal(m.leseVersandtag("aus"), "aus");
+  assert.equal(m.leseVersandtag("Montag"), null);
+  assert.equal(m.leseVersandtag(null), null);
+});
+
+test("Datum: sieben Tage ab dem Starttag, auch ueber die Zeitumstellung", () => {
+  assert.equal(m.wochentagVon("2026-09-28"), "Mo");
+  assert.equal(m.wochentagVon("2026-10-04"), "So");
+  assert.equal(m.zeitraumText("2026-09-28"), "Mo 28.09.–So 04.10.");
+  // 25.10.2026: Ende der Sommerzeit in der Schweiz.
+  assert.deepEqual(m.planZeitraum("2026-10-22"), [
+    "2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25", "2026-10-26", "2026-10-27", "2026-10-28",
+  ]);
+  assert.equal(m.planGiltAm("2026-09-28", "2026-10-04"), true);
+  assert.equal(m.planGiltAm("2026-09-28", "2026-10-05"), false, "Tag 8 gehoert nicht mehr dazu");
+  assert.equal(m.planGiltAm("2026-09-28", "2026-09-27"), false);
+});
+
+test("Faelligkeit: am eigenen Tag, zwischen 8 und 20 Uhr, einmal — und hoechstens zwei Versuche", () => {
+  const basis = {
+    versandtag: "Mo",
+    coachIntroCompleted: true,
+    heute: "2026-09-28",
+    stunde: 9,
+    jetztMs: Date.parse("2026-09-28T07:00:00Z"),
+    planVorhanden: false,
+    spur: null,
+  };
+  assert.deepEqual(m.essplanFaellig(basis), { faellig: true, versuch: 1 });
+  assert.equal(m.essplanFaellig({ ...basis, heute: "2026-09-29" }).faellig, false, "Dienstag ist nicht Montag");
+  assert.equal(m.essplanFaellig({ ...basis, stunde: 7 }).faellig, false, "vor 8 Uhr");
+  assert.equal(m.essplanFaellig({ ...basis, stunde: 8 }).faellig, true, "ab 8 Uhr");
+  assert.equal(m.essplanFaellig({ ...basis, stunde: 20 }).faellig, false, "ab 20 Uhr nicht mehr");
+  assert.equal(m.essplanFaellig({ ...basis, planVorhanden: true }).faellig, false);
+  assert.equal(m.essplanFaellig({ ...basis, versandtag: "aus" }).faellig, false);
+  assert.equal(m.essplanFaellig({ ...basis, versandtag: null }).faellig, false);
+  assert.equal(m.essplanFaellig({ ...basis, coachIntroCompleted: false }).faellig, false);
+
+  // Ein gescheiterter Versuch von heute: der zweite erst nach einer Stunde.
+  const spur = { status: "fehler", start: "2026-09-28", versuche: 1, at: "2026-09-28T06:30:00Z" };
+  assert.equal(m.essplanFaellig({ ...basis, spur }).faellig, false, "30 Minuten nach dem ersten Versuch");
+  assert.deepEqual(m.essplanFaellig({ ...basis, spur, jetztMs: Date.parse("2026-09-28T07:31:00Z") }), { faellig: true, versuch: 2 });
+  assert.equal(
+    m.essplanFaellig({ ...basis, spur: { ...spur, versuche: 2 }, jetztMs: Date.parse("2026-09-28T12:00:00Z") }).faellig,
+    false,
+    "nach zwei Fehlschlaegen ist fuer heute Schluss",
+  );
+  // Ein Fehlschlag von letzter Woche zaehlt nicht.
+  assert.deepEqual(m.essplanFaellig({ ...basis, spur: { ...spur, start: "2026-09-21", versuche: 2 } }), { faellig: true, versuch: 1 });
+});
+
+test("Angebot: nur an Unentschiedene, die vor dem Start eingerichtet waren — ab dem 24.09., 9 bis 20 Uhr", () => {
+  const basis = {
+    versandtag: null,
+    coachIntroCompleted: true,
+    setupCompletedAt: new Date("2026-09-01T10:00:00Z"),
+    heute: "2026-09-24",
+    stunde: 10,
+    spur: null,
+  };
+  assert.equal(m.angebotFaellig(basis).faellig, true);
+  assert.equal(m.angebotFaellig({ ...basis, setupCompletedAt: null }).faellig, true, "Altkonten ohne Datum (Chat-Kennenlernen)");
+  assert.equal(m.angebotFaellig({ ...basis, heute: "2026-09-23" }).faellig, false, "erst morgen");
+  assert.equal(m.angebotFaellig({ ...basis, stunde: 8 }).faellig, false);
+  assert.equal(m.angebotFaellig({ ...basis, stunde: 20 }).faellig, false);
+  assert.equal(m.angebotFaellig({ ...basis, versandtag: "Mo" }).faellig, false);
+  assert.equal(m.angebotFaellig({ ...basis, versandtag: "aus" }).faellig, false);
+  assert.equal(m.angebotFaellig({ ...basis, coachIntroCompleted: false }).faellig, false);
+  assert.equal(m.angebotFaellig({ ...basis, spur: { angebotAm: "2026-09-24" } }).faellig, false, "nur einmal");
+  assert.equal(
+    m.angebotFaellig({ ...basis, setupCompletedAt: new Date("2026-09-24T06:00:00Z") }).faellig,
+    false,
+    "wer nach dem Start eingerichtet ist, hat die Frage gesehen",
+  );
+  assert.equal(m.angebotFaellig({ ...basis, setupCompletedAt: new Date("2026-09-23T21:59:00Z") }).faellig, true, "23.09. 23:59 Zuerich zaehlt noch als vorher");
+});
+
+test("vegetarisch: Fleisch und Fisch in Zusammensetzungen — aber Eier, Pilze und Pflanzenersatz sind erlaubt", () => {
+  const v = { form: "vegetarisch" };
+  verstoss(["Pouletbrust mit Reis", "Rindsgeschnetzeltes", "Hackfleischsauce", "Lammkotelett", "Bratwurst", "Thonsalat", "Räucherlachs", "Crevetten-Curry"], v);
+  sauber(
+    [
+      "Rührei aus 2 Hühnereiern",
+      "Planted Chicken mit Gemüse",
+      "Tofu-Wurst",
+      "vegane Bratwurst",
+      "Muschelnudeln mit Tomatensauce",
+      "Austernpilze aus dem Ofen",
+      "Mango (Fruchtfleisch)",
+      "Flammkuchen mit Zwiebeln",
+      "Studentenfutter",
+    ],
+    v,
+  );
+});
+
+test("pescetarisch: Fisch ja, Fleisch nein", () => {
+  const v = { form: "pescetarisch" };
+  sauber(["Lachsfilet mit Kartoffeln", "Thon aus der Dose", "Crevetten"], v);
+  verstoss(["Pouletbrust", "Rohschinken"], v, "Fleisch");
+});
+
+test("vegan: alles Tierische — Pflanzenmilch, Nussbutter, Honigmelone und Butternuss bleiben erlaubt", () => {
+  const v = { form: "vegan" };
+  verstoss(["Honig", "Butterbrot", "Parmesan", "Emmentaler", "Rührei", "Freilandeier", "Magerquark", "Milchreis", "Fetakäse", "Ghee"], v);
+  sauber(
+    [
+      "Hafermilch",
+      "Sojajoghurt",
+      "Kokosjoghurt",
+      "Soja-Joghurt",
+      "Erdnussbutter",
+      "Butternusskürbis",
+      "Honigmelone",
+      "vegane Mayo",
+      "veganer Käse",
+      "Cashewkäse",
+      "Pasta ohne Käse",
+      "Kichererbsen-Curry mit Kokosmilch",
+    ],
+    v,
+  );
+});
+
+test("Ei-Allergie: Eier in jeder Form — aber Eierschwaemmli, Eiweiss, Brei, Salbei und 'zwei' sind keine", () => {
+  const v = { allergien: ["ei"] };
+  verstoss(["2 Eier", "ein Ei", "Eiernudeln", "Freilandeier", "Spätzli", "Rührei", "Mayonnaise", "Spaghetti Carbonara", "Zopf"], v, "Ei");
+  sauber(["Eierschwämmli-Risotto", "Eiweissreiche Linsen", "Haferbrei", "Salbeibutter", "zwei Scheiben Brot", "Gemüse-Allerlei", "Eisbergsalat", "Eiersatz"], v);
+});
+
+test("Laktose: Milch, Joghurt, Rahm — Hartkaese und laktosefreie Varianten sind in Ordnung", () => {
+  const v = { allergien: ["laktose"] };
+  verstoss(["Joghurt nature", "Rahmsauce", "Buttermilch", "Milchreis", "Mozzarella", "Crème fraîche", "Hüttenkäse", "Skyr"], v, "Laktose");
+  sauber(["Parmesan", "Emmentaler", "Gruyère", "laktosefreier Joghurt", "laktosefreie Milch", "Hafermilch", "Kokosrahm", "Chiapudding mit Hafermilch", "Butternusskürbis"], v);
+});
+
+test("Gluten: Weizen, Dinkel, Hafer, Brot, Pasta — Buchweizen, Reisnudeln, glutenfreie Varianten und Brotaufstrich nicht", () => {
+  const v = { allergien: ["gluten"] };
+  verstoss(["Haferflocken", "Vollkornbrot", "Dinkelnudeln", "Couscous", "Vollkornwrap", "Paniermehl", "Birchermüesli", "Müesli", "Müsli", "Pizza", "Sojasauce"], v, "Gluten");
+  sauber(
+    [
+      "Buchweizen",
+      "Buchweizenmehl",
+      "Reisnudeln",
+      "Linsenpasta",
+      "Kichererbsenmehl",
+      "glutenfreie Haferflocken",
+      "glutenfreies Brot",
+      "Brotaufstrich aus Linsen",
+      "getoastete Kürbiskerne",
+      "Pastinaken",
+      "Tomatenpaste",
+      "Tortilla-Chips",
+      "Maistortilla",
+      "Reiswaffeln",
+      "Zucchinispaghetti",
+    ],
+    v,
+  );
+});
+
+test("Nuesse: Baumnuesse, Mandeln, Pesto — Muskat, Kokos, Butternuss und Erdnuesse gehoeren nicht dazu", () => {
+  const v = { allergien: ["nuesse"] };
+  verstoss(["Haselnüsse", "Baumnüsse", "Mandelmilch", "Cashewkerne", "Pesto", "Studentenfutter", "Pistazien"], v, "Nüsse");
+  sauber(["Muskatnuss", "Kokosnuss", "Butternusskürbis", "Erdnüsse", "nussfreies Pesto", "Kokosflocken"], v);
+  // Die Erdnuss hat ihre eigene Regel.
+  verstoss(["Erdnussbutter", "Satay-Sauce"], { allergien: ["erdnuesse"] }, "Erdnüsse");
+});
+
+test("Sesam, Soja, Fisch, Meeresfruechte", () => {
+  verstoss(["Hummus", "Tahini", "Sesamöl"], { allergien: ["sesam"] }, "Sesam");
+  verstoss(["Tofu", "Edamame", "Sojasauce", "Misosuppe"], { allergien: ["soja"] }, "Soja");
+  verstoss(["Thon", "Egli-Filet", "Fischstäbchen"], { allergien: ["fisch"] }, "Fisch");
+  verstoss(["Crevetten", "Miesmuscheln", "Calamari"], { allergien: ["meeresfruechte"] }, "Meeresfrüchte");
+  sauber(["Muschelnudeln", "Austernpilze"], { allergien: ["meeresfruechte"] });
+});
+
+test("Ohne Angaben prueft nichts — 'alles' auch nicht", () => {
+  assert.deepEqual(m.verstoesseImText("Pouletbrust mit Parmesan", null), []);
+  assert.deepEqual(m.verstoesseImText("Pouletbrust mit Parmesan", { form: "alles" }), []);
+});
+
+test("Abneigungen: Stichworte aus kurzen Listen, weich — Oel und ganze Saetze loesen nichts aus", () => {
+  assert.deepEqual(m.abneigungsStichworte("Pilze, Oliven und Rosenkohl"), ["pilz", "oliv", "rosenkohl"]);
+  assert.deepEqual(m.abneigungsStichworte("Ich mag keine Pilze"), ["pilz"]);
+  assert.deepEqual(m.abneigungsStichworte("ich esse ungern spät am Abend etwas Schweres"), [], "ein Satz ist keine Liste");
+  const v = { abneigungen: "Pilze, Oliven" };
+  assert.equal(weich("Pilzrisotto", v).length, 1);
+  assert.equal(weich("Steinpilze", v).length, 1);
+  assert.deepEqual(weich("Olivenöl", v), [], "Olivenoel ist keine Olive");
+  assert.deepEqual(hart("Pilzrisotto", v), [], "Abneigungen sind weich, nie hart");
+});
+
+const zeitraum = m.planZeitraum("2026-09-28");
+function entwurf(anpassen = (t) => t) {
+  return {
+    tage: zeitraum.map((datum) =>
+      anpassen({
+        datum,
+        fokus: "Locker, normale Portionen.",
+        mahlzeiten: [
+          { art: "abend", gericht: "Linsencurry mit Reis", portion: "80 g Linsen, 90 g Reis", proteinG: 28, zeitpunkt: null },
+          { art: "snack", gericht: "Banane", portion: "1 Stück", proteinG: 1, zeitpunkt: "vor dem Training" },
+          { art: "fruehstueck", gericht: "Overnight Oats", portion: "80 g Haferflocken, 200 g Skyr", proteinG: 30, zeitpunkt: null },
+          { art: "mittag", gericht: "Reste vom Vorabend", portion: "1 Portion", proteinG: 25, zeitpunkt: null },
+        ],
+      }),
+    ),
+    einkaufsliste: [{ kategorie: "Vorrat", artikel: [{ name: "Linsen", menge: "560 g" }, { name: "", menge: "1" }] }],
+    tipps: ["Sonntag Reis vorkochen.", "", "a", "b", "c"],
+  };
+}
+
+test("Entwurf lesen: sieben Tage per Datum, Mahlzeiten sortiert, Leeres weg", () => {
+  const r = m.leseEntwurf(entwurf(), zeitraum);
+  assert.ok(r.ok, JSON.stringify(r.fehler));
+  assert.equal(r.inhalt.tage.length, 7);
+  assert.deepEqual(r.inhalt.tage[0].mahlzeiten.map((x) => x.art), ["fruehstueck", "mittag", "abend", "snack"]);
+  assert.equal(r.inhalt.einkaufsliste[0].artikel.length, 1, "Artikel ohne Namen fallen weg");
+  assert.equal(r.inhalt.tipps.length, 4, "leere Tipps weg, hoechstens vier");
+});
+
+test("Entwurf lesen: ß wird ss, und ein Zeitpunkt, der nur die Mahlzeit wiederholt, faellt weg", () => {
+  const roh = entwurf((t) => ({
+    ...t,
+    mahlzeiten: t.mahlzeiten.map((x) =>
+      x.art === "fruehstueck"
+        ? { ...x, zeitpunkt: "Morgen" }
+        : x.art === "abend"
+          ? { ...x, gericht: "Nudeln mit Rahm-Zitronen-Soße", zeitpunkt: "Abend" }
+          : x.art === "mittag"
+            ? { ...x, zeitpunkt: "ca. 12:00, 3 h vor dem Lauf" }
+            : x,
+    ),
+  }));
+  const r = m.leseEntwurf(roh, zeitraum);
+  assert.ok(r.ok);
+  const [f, mi, ab, sn] = r.inhalt.tage[0].mahlzeiten;
+  assert.equal(f.zeitpunkt, null, "'Morgen' beim Fruehstueck sagt nichts");
+  assert.equal(ab.zeitpunkt, null);
+  assert.equal(ab.gericht, "Nudeln mit Rahm-Zitronen-Sosse");
+  assert.equal(mi.zeitpunkt, "ca. 12:00, 3 h vor dem Lauf", "was etwas sagt, bleibt");
+  assert.equal(sn.zeitpunkt, "vor dem Training");
+});
+
+test("Entwurf lesen: fehlender Tag, fehlende Hauptmahlzeit, fehlende Einkaufsliste", () => {
+  const ohneTag = entwurf();
+  ohneTag.tage = ohneTag.tage.filter((t) => t.datum !== "2026-10-01");
+  const r1 = m.leseEntwurf(ohneTag, zeitraum);
+  assert.equal(r1.ok, false);
+  assert.ok(r1.fehler.some((f) => f.includes("Do 01.10.")));
+
+  // Ein Tag mit falschem Datum ist ein fehlender Tag — nicht still der naechste.
+  const verrutscht = entwurf((t) => (t.datum === "2026-09-30" ? { ...t, datum: "2026-10-30" } : t));
+  assert.equal(m.leseEntwurf(verrutscht, zeitraum).ok, false);
+
+  const ohneMittag = entwurf((t) => ({ ...t, mahlzeiten: t.mahlzeiten.filter((x) => x.art !== "mittag") }));
+  const r2 = m.leseEntwurf(ohneMittag, zeitraum);
+  assert.equal(r2.ok, false);
+  assert.ok(r2.fehler.some((f) => f.includes("Mittag fehlt")));
+
+  const ohneListe = { ...entwurf(), einkaufsliste: [] };
+  assert.equal(m.leseEntwurf(ohneListe, zeitraum).ok, false);
+});
+
+test("Pruefung am ganzen Entwurf: Mahlzeit, Einkaufsliste und Tipps zaehlen", () => {
+  const r = m.leseEntwurf(entwurf(), zeitraum);
+  assert.ok(r.ok);
+  const v = m.verstoesse(r.inhalt, { form: "vegan" });
+  assert.ok(v.some((x) => x.wort === "skyr" && x.wo.startsWith("Mo 28.09.")), "Skyr im Fruehstueck ist nicht vegan");
+  assert.ok(v.every((x) => x.art === "hart"));
+  const tipp = { ...r.inhalt, tage: [], einkaufsliste: [], tipps: ["Am Sonntag Pouletbrust vorkochen."] };
+  assert.equal(m.verstoesse(tipp, { form: "vegetarisch" })[0]?.wo, "Tipps");
+});
+
+const grundlage = {
+  proteinZielG: 130,
+  proteinHerkunft: "aus deinen Ernährungszielen",
+  tage: zeitraum.map((datum, i) => ({ datum, training: i === 5 ? "Longrun 120 Min." : "Ruhetag", kcal: 2600 + i * 10, trinkenMinMl: 2400, trinkenMaxMl: i === 5 ? 3600 : 2800 })),
+  fehlend: [],
+};
+
+test("Anfrage: Tage mit Training, Energie und Trinken, die Angaben — und beim zweiten Versuch die Befunde", () => {
+  const text = m.baueAnfrage({
+    start: "2026-09-28",
+    grundlage,
+    vorlieben: { form: "vegetarisch", allergien: ["nuesse"], abneigungen: "Pilze", budget: "knapp", kochzeit: "15" },
+    anweisung: "mehr Meal Prep",
+    nachbessern: ["Pilzrisotto (mag nicht: pilz)"],
+  });
+  assert.match(text, /Plan für Mo 28\.09\.–So 04\.10\./);
+  assert.match(text, /Sa 03\.10\. \(2026-10-03\): Training: Longrun 120 Min\. · Energiebedarf ~2'650 kcal \(gerechnet\) · Trinken 2\.4–3\.6 l/);
+  assert.match(text, /Proteinziel: 130 g pro Tag/);
+  assert.match(text, /Ernährungsform: Vegetarisch/);
+  assert.match(text, /Allergien\/Unverträglichkeiten: Nüsse/);
+  assert.match(text, /<wunsch>\nmehr Meal Prep/);
+  assert.match(text, /<nachbessern>[\s\S]*Pilzrisotto/);
+
+  const ohne = m.baueAnfrage({ start: "2026-09-28", grundlage, vorlieben: null });
+  assert.match(ohne, /Keine Angaben zu Ernährungsform/);
+  assert.doesNotMatch(ohne, /<wunsch>|<nachbessern>/);
+});
+
+test("Kurznachricht: der heutige Tag, Proteinziel, Link — und die Rueckfrage, wenn Angaben fehlen", () => {
+  const inhalt = m.leseEntwurf(entwurf(), zeitraum).inhalt;
+  const plan = { start: "2026-09-28", inhalt, grundlage, erstelltAm: new Date() };
+  const text = m.kurznachricht({ plan, heute: "2026-09-28", link: "https://sniixx.com/ernaehrung#wochenplan", ohneAngaben: false });
+  assert.match(text, /\*\*Dein Ernährungsplan für Mo 28\.09\.–So 04\.10\. steht\.\*\*/);
+  assert.match(text, /Proteinziel 130 g pro Tag · trinken 2\.4–3\.6 l je nach Training\./);
+  assert.match(text, /Heute: Overnight Oats · Reste vom Vorabend · Linsencurry mit Reis · Snack: Banane\./);
+  assert.match(text, /https:\/\/sniixx\.com\/ernaehrung#wochenplan/);
+  assert.doesNotMatch(text, /noch nicht gesagt/);
+  assert.ok(text.length < 900, `kurz heisst kurz: ${text.length} Zeichen`);
+  assert.match(m.kurznachricht({ plan, heute: "2026-09-28", link: "x", ohneAngaben: true }), /noch nicht gesagt, was du isst/);
+});
+
+test("Kontext-Block: Einstellung, Angaben, nur die Tage ab heute — und der offene Fehlschlag", () => {
+  const inhalt = m.leseEntwurf(entwurf(), zeitraum).inhalt;
+  const plan = { start: "2026-09-28", inhalt, grundlage, erstelltAm: new Date() };
+  const b = m.kontextBlock({ versandtag: "Mo", vorlieben: { form: "vegan" }, spur: null, plan, heute: "2026-09-30" });
+  assert.match(b, /^## Ernährungsplan \(Woche\)/);
+  assert.match(b, /kommt jeden Montag/);
+  assert.match(b, /Was er isst: vegan\./);
+  assert.doesNotMatch(b, /^- Mo 28\.09\./m, "vergangene Tage kosten nur Tokens");
+  assert.match(b, /- Mi 30\.09\. \(heute\) \[Ruhetag\]: F: Overnight Oats/);
+  assert.match(b, /- So 04\.10\./);
+
+  const nie = m.kontextBlock({ versandtag: null, vorlieben: null, spur: null, plan: null, heute: "2026-09-30" });
+  assert.match(nie, /noch nie gefragt/);
+  const angebot = m.kontextBlock({ versandtag: null, vorlieben: null, spur: { angebotAm: "2026-09-24" }, plan: null, heute: "2026-09-30" });
+  assert.match(angebot, /am 2026-09-24 angeboten/);
+  assert.match(angebot, /manage_meal_plan/);
+  const aus = m.kontextBlock({ versandtag: "aus", vorlieben: null, spur: null, plan: null, heute: "2026-09-30" });
+  assert.match(aus, /ausgeschaltet/);
+  const fehler = m.kontextBlock({
+    versandtag: "Mo",
+    vorlieben: null,
+    spur: { status: "fehler", start: "2026-10-05", grund: "Modell nicht erreichbar" },
+    plan,
+    heute: "2026-10-05",
+  });
+  assert.match(fehler, /ab Mo 05\.10\. konnte NICHT erstellt werden \(Modell nicht erreichbar\)/);
+  assert.doesNotMatch(fehler, /Aktueller Plan/, "der alte Plan gilt am 05.10. nicht mehr");
+});
+
+test("Protein: ein Tag unter 80 % oder ueber 135 % des Ziels ist ein weicher Befund — Snacks zaehlen mit", () => {
+  const tag = (datum, werte) => ({
+    datum,
+    fokus: "",
+    mahlzeiten: werte.map((p, i) => ({ art: ["fruehstueck", "mittag", "abend", "snack"][i], gericht: "x", portion: "y", proteinG: p, zeitpunkt: null })),
+  });
+  const inhalt = {
+    tage: [
+      tag("2026-09-28", [30, 30, 30, 0]), // 90 von 130: darunter
+      tag("2026-09-29", [30, 30, 30, 20]), // 110: erst MIT dem Snack ueber 104
+      tag("2026-09-30", [60, 60, 60, 0]), // 180: darueber
+      tag("2026-10-01", [35, 40, 40, 15]), // 130: genau
+    ],
+    einkaufsliste: [],
+    tipps: [],
+  };
+  const b = m.proteinBefunde(inhalt, 130);
+  assert.deepEqual(b.map((x) => x.wo), ["Mo 28.09.", "Mi 30.09."], "der Snack am Dienstag bringt den Tag ins Ziel");
+  assert.ok(b.every((x) => x.art === "weich"));
+  assert.match(b[0].regel, /Protein 90 g statt rund 130 g/);
+  assert.deepEqual(m.proteinBefunde(inhalt, null), [], "ohne Ziel (kein Gewicht) nichts pruefen");
+  assert.deepEqual(m.proteinSpanne(130), { von: 117, bis: 143 });
+});
+
+test("Datum: ISO genau, sonst Tag und Monat — aber nie ueber die Position", () => {
+  assert.equal(m.gleicherTag("2026-09-23", "2026-09-23"), true);
+  assert.equal(m.gleicherTag("23.09.", "2026-09-23"), true);
+  assert.equal(m.gleicherTag("Mi 23.09.2026", "2026-09-23"), true);
+  assert.equal(m.gleicherTag("3.9.", "2026-09-03"), true);
+  assert.equal(m.gleicherTag("24.09.", "2026-09-23"), false);
+  assert.equal(m.gleicherTag("23.10.", "2026-09-23"), false);
+  assert.equal(m.gleicherTag(null, "2026-09-23"), false);
+  // Ein ganzer Entwurf in Schweizer Schreibweise wird gelesen, nicht verworfen.
+  const roh = entwurf();
+  for (const t of roh.tage) t.datum = `${t.datum.slice(8, 10)}.${t.datum.slice(5, 7)}.`;
+  const r = m.leseEntwurf(roh, zeitraum);
+  assert.ok(r.ok, JSON.stringify(r.fehler));
+  assert.deepEqual(r.inhalt.tage.map((t) => t.datum), zeitraum, "gespeichert wird immer ISO");
+});
+
+test("Faelligkeit: laeuft gerade — warten; steht es laenger als zehn Minuten, war es ein abgebrochener Versuch", () => {
+  const basis = { versandtag: "Mo", coachIntroCompleted: true, heute: "2026-09-28", stunde: 9, planVorhanden: false };
+  const spur = { status: "laeuft", start: "2026-09-28", versuche: 1, at: "2026-09-28T06:05:00Z" };
+  assert.equal(m.essplanFaellig({ ...basis, spur, jetztMs: Date.parse("2026-09-28T06:08:00Z") }).faellig, false, "3 Minuten: laeuft noch");
+  assert.equal(m.laeuftGerade(spur, Date.parse("2026-09-28T06:08:00Z")), true);
+  assert.equal(m.laeuftGerade(spur, Date.parse("2026-09-28T06:20:00Z")), false, "nach zehn Minuten nicht mehr");
+  assert.equal(m.essplanFaellig({ ...basis, spur, jetztMs: Date.parse("2026-09-28T06:30:00Z") }).faellig, false, "abgebrochen, aber erst eine Stunde spaeter nochmals");
+  assert.deepEqual(m.essplanFaellig({ ...basis, spur, jetztMs: Date.parse("2026-09-28T07:06:00Z") }), { faellig: true, versuch: 2 });
+  // Ein "laeuft" von letzter Woche haelt nichts auf.
+  assert.deepEqual(m.essplanFaellig({ ...basis, spur: { ...spur, start: "2026-09-21" }, jetztMs: Date.parse("2026-09-28T07:06:00Z") }), { faellig: true, versuch: 1 });
+});
+
+test("Anfrage: Laktose- und Gluten-Hinweise NUR, wenn angegeben — und das Protein als Spanne je Tag", () => {
+  const ohne = m.baueAnfrage({ start: "2026-09-28", grundlage, vorlieben: { form: "vegetarisch" } });
+  assert.doesNotMatch(ohne, /^Laktose:|^Gluten:/m, "sonst schreibt das Modell 'laktosefrei' fuer jeden");
+  assert.match(ohne, /die proteinG der Mahlzeiten EINES Tages ergeben zusammen 117-143 g/);
+  const mit = m.baueAnfrage({ start: "2026-09-28", grundlage, vorlieben: { allergien: ["laktose", "gluten"] } });
+  assert.match(mit, /^Laktose: laktosefreie Milchprodukte/m);
+  assert.match(mit, /^Gluten: glutenfreie Produkte/m);
+  assert.doesNotMatch(m.ESSPLAN_SYSTEM, /Bei Laktose/, "im System-Prompt stand es als Beispiel und wurde fuer alle angewandt");
+});
+
+test("Kontext-Block: ein laufender Plan wird gesagt, damit der Coach keine Gerichte erfindet", () => {
+  const spur = { status: "laeuft", start: "2026-09-28", at: "2026-09-28T06:05:00Z" };
+  const b = m.kontextBlock({ versandtag: "Mo", vorlieben: null, spur, plan: null, heute: "2026-09-28", jetztMs: Date.parse("2026-09-28T06:07:00Z") });
+  assert.match(b, /GERADE erstellt/);
+  const spaeter = m.kontextBlock({ versandtag: "Mo", vorlieben: null, spur, plan: null, heute: "2026-09-28", jetztMs: Date.parse("2026-09-28T07:00:00Z") });
+  assert.doesNotMatch(spaeter, /GERADE erstellt/);
+});
+
+test("Angebot: erste Person, Montag als Vorschlag, Antwort-Chips", () => {
+  const t = m.angebotText();
+  assert.match(t, /\*\*Neu: dein Ernährungsplan für die Woche\*\*/);
+  assert.match(t, /Montagmorgen/);
+  assert.match(t, /\[\[antworten: Ja, montags \| Ja, an einem anderen Tag \| Nein, danke\]\]/);
+});
