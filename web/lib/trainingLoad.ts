@@ -42,7 +42,11 @@ export type SportBucket = "ride" | "run" | "swim" | "other";
 // landete das in "other" — und damit wurde ein Schwimm-Tempo als Lauf-Pace
 // in min/km dargestellt, obwohl es niemand anders liest als in min/100m.
 const RIDE_WORDS = ["bik", "cycl", "ride", "rad", "velo", "mtb", "mountain", "spinning", "handcycl"];
-const RUN_WORDS = ["run", "lauf", "jog", "trail"];
+// Exportiert fuer die SQL-Vorauswahl der eigenen Wettkampfprognose
+// (repo.getLaeufeFuerPrognose): dort filtert eine Regex aus GENAU diesen
+// Woertern vor, classifySport entscheidet danach. Eine eigene Wortliste dort
+// liefe beim naechsten Zusatz hier still auseinander.
+export const RUN_WORDS = ["run", "lauf", "jog", "trail"];
 const SWIM_WORDS = ["swim", "schwimm", "pool", "open_water"];
 
 export function classifySport(type: string): SportBucket {

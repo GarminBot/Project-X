@@ -1370,7 +1370,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // Essen und Erholung reden.
   const { mahlzeitenFenster, mealsToday } = engineState;
   const engineCfg = engineState.settings;
-  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday, geplant: engineState.geplant, mahlzeitenFenster, kalender });
+  const contextBlock = buildAthleteContext({ profile, memory, garmin, eigenePrognose: engineState.eigenePrognose, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday, geplant: engineState.geplant, mahlzeitenFenster, kalender });
 
   // Was zuletzt besprochen wurde — gehoert NICHT in den gecachten
   // Kontextblock darueber: der Verlauf aendert sich, und dieser Pfad laeuft

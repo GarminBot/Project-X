@@ -77,6 +77,8 @@ import Streu from "@/components/analytics/klartext/Streu";
 import Leistungsprofil from "@/components/analytics/klartext/Leistungsprofil";
 import Ernaehrung from "@/components/analytics/klartext/Ernaehrung";
 import PrognoseVerlauf from "@/components/analytics/klartext/PrognoseVerlauf";
+import { ladeEigenePrognose } from "@/lib/eigenePrognoseLaden";
+import { eigenePrognoseGrundlage } from "@/lib/eigenePrognose";
 
 export const metadata = { title: "Analyse" };
 
@@ -105,7 +107,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     getPrimaryActivitySource(user.sub, profile.sourcePriority),
     getPrimaryHealthSource(user.sub, profile.sourcePriority),
   ]);
-  const [healthDays, allActivities, nutrition, garminRow, garminVerlauf, prognoseZeilen, garminVerbindung] = await Promise.all([
+  const [healthDays, allActivities, nutrition, garminRow, garminVerlauf, prognoseZeilen, garminVerbindung, eigene] = await Promise.all([
     // Ohne feste Quelle: dieselbe feldweise Ergaenzung wie auf dem Dashboard.
     // Mindestens 120 Tage, damit die Normen (60 Tage) auch am Fensteranfang
     // eine Grundlage haben.
@@ -121,6 +123,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     // Fuer den Grund, wenn die Ansicht leer bleibt: ist Garmin ueberhaupt
     // verbunden, und was hat das Nachladen ergeben (connections.meta)?
     getConnectionOhneToken(user.sub, "garmin"),
+    // Die eigene Prognose samt Verlauf — derselbe Lader wie im Coach-Kontext
+    // (lib/eigenePrognoseLaden.ts), damit beide fuer heute dieselbe Zahl sehen.
+    ladeEigenePrognose(user.sub, { heute: todayIso, geburtsjahr: profile.birthYear ?? null, verlaufTage: PROGNOSE_MAX_TAGE }),
   ]);
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   // RF-12: Gewicht ausblenden, solange ein Energie-Verdacht nicht aerztlich
@@ -437,16 +442,17 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const gewichtQuellen = [...new Set(gewichte.map((h) => h.herkunft?.weightKg?.quelle ?? h.source))];
 
   // ── Wettkampfprognose ────────────────────────────────────────────────────
-  // Garmins Zahl im Verlauf; ohne Prognose bleibt die Ansicht leer, mit Grund
-  // (Entscheidung vom 15.09.2026: keine eigene Schaetzung daneben).
+  // Zwei Rechnungen, NIE gemeinsam in einem Bild: unsere eigene aus den
+  // Laeufen (lib/eigenePrognose.ts) und Garmins, wenn die Uhr eine liefert.
+  // Umgeschaltet wird per Reiter (Entscheidung vom 23.09.2026; bis dahin
+  // stand hier nur Garmin).
+  const zellenAus = (zeilen: typeof prognoseZeilen): Kennzahl[] =>
+    prognoseKennzahlen(zeilen, todayIso).map((k) => ({ label: k.label, wert: k.wert, notiz: k.notiz, ton: k.ton, leerGrund: "keine Prognose" }));
   const prognose = bauePrognoseVerlauf(prognoseZeilen, todayIso);
-  const prognoseZellen: Kennzahl[] = prognoseKennzahlen(prognoseZeilen, todayIso).map((k) => ({
-    label: k.label,
-    wert: k.wert,
-    notiz: k.notiz,
-    ton: k.ton,
-    leerGrund: "keine Prognose",
-  }));
+  const prognoseZellen = zellenAus(prognoseZeilen);
+  const eigeneVerlauf = bauePrognoseVerlauf(eigene.verlauf, todayIso);
+  const eigeneZellen = zellenAus(eigene.verlauf);
+  const eigeneGrundlage = eigene.lage.ok ? eigenePrognoseGrundlage(eigene.lage.prognose) : [];
   const prognoseGrund = prognose.hatWerte
     ? null
     : prognoseLeerGrund({
@@ -693,23 +699,68 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               id="prognose-titel"
               titel="Wettkampfprognose im Verlauf"
               info={ERKLAERUNG.wettkampfprognose()}
-              meta="laut Garmin · Zeitraum wählbar"
-              satz="Garmins geschätzte Zeiten für 5 km bis Marathon, Tag für Tag. Die Frage ist nicht der heutige Wert, sondern die Richtung."
+              meta={prognose.hatWerte ? "unsere Rechnung oder Garmin · Zeitraum wählbar" : "aus deinen Läufen · Zeitraum wählbar"}
+              satz="Geschätzte Zeiten für 5 km bis Marathon auf flacher Strecke, Tag für Tag. Die Frage ist nicht der heutige Wert, sondern die Richtung."
             >
-              {prognose.hatWerte ? (
-                <>
-                  <Kennzahlen zellen={prognoseZellen} />
-                  <div className="mt-5">
-                    <PrognoseVerlauf tage={prognose.tage} reihen={prognose.reihen} detail={prognose.detail} />
-                  </div>
-                  <p className="mt-2 text-[12px] text-faint">
-                    Garmin rechnet aus VO2max und Trainingshistorie für eine flache Strecke. Springt der Wert zwischen zwei Ständen, melden meist zwei Geräte verschiedene Zahlen. Strava gibt seine Prognose nicht über die
-                    Schnittstelle heraus — deshalb steht hier nur Garmin, und keine eigene Schätzung.
-                  </p>
-                </>
-              ) : (
-                <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">{prognoseGrund}</p>
-              )}
+              {(() => {
+                // Unsere Rechnung: Kennzahlen und Verlauf, sobald es einen Tag
+                // mit Prognose gibt; der Grund, wenn es HEUTE keine gibt (auch
+                // unter einem aelteren Verlauf — "Stand 12.07." allein erklaert
+                // nicht, warum es danach keine mehr gab).
+                const unsere = (
+                  <>
+                    {eigeneVerlauf.hatWerte ? (
+                      <>
+                        {/* Die Kennzahlen nur, wenn es HEUTE eine Prognose gibt: sonst
+                            staende hier die letzte gueltige Zahl ("Stand 06.09."),
+                            waehrend der Coach "keine eigene Prognose" sagt — zwei
+                            Aussagen aus denselben Laeufen. Der aeltere Verlauf bleibt
+                            als Bild, der Grund steht darunter. */}
+                        {eigene.lage.ok ? <Kennzahlen zellen={eigeneZellen} /> : null}
+                        <div className={eigene.lage.ok ? "mt-5" : ""}>
+                          <PrognoseVerlauf tage={eigeneVerlauf.tage} reihen={eigeneVerlauf.reihen} detail={eigeneVerlauf.detail} wer="Unsere Prognose" />
+                        </div>
+                      </>
+                    ) : null}
+                    {eigene.lage.ok ? (
+                      <div className="mt-4">
+                        <p className="mb-1.5 text-[12px] font-medium uppercase tracking-[0.08em] text-muted">Worauf die Rechnung beruht</p>
+                        <ul className="max-w-[80ch] list-disc space-y-1.5 pl-4 text-[13px] leading-snug text-muted marker:text-faint">
+                          {eigeneGrundlage.map((satz) => (
+                            <li key={satz}>{satz}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : (
+                      <p className={["rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted", eigeneVerlauf.hatWerte ? "mt-4" : ""].join(" ")}>
+                        {eigene.lage.grund}
+                      </p>
+                    )}
+                    {!prognose.hatWerte && prognoseGrund ? <p className="mt-3 max-w-[80ch] text-[12px] text-faint">{prognoseGrund}</p> : null}
+                  </>
+                );
+                if (!prognose.hatWerte) return unsere;
+                const garminAnsicht = (
+                  <>
+                    <Kennzahlen zellen={prognoseZellen} />
+                    <div className="mt-5">
+                      <PrognoseVerlauf tage={prognose.tage} reihen={prognose.reihen} detail={prognose.detail} wer="Garmins Prognose" />
+                    </div>
+                    <p className="mt-2 max-w-[80ch] text-[12px] text-faint">
+                      Garmin rechnet aus VO2max und Trainingshistorie für eine flache Strecke. Springt der Wert zwischen zwei Ständen, melden meist zwei Geräte verschiedene Zahlen.
+                    </p>
+                  </>
+                );
+                return (
+                  <Reiter
+                    label="Herkunft der Prognose"
+                    reiter={[
+                      { name: "Unsere Rechnung", inhalt: unsere },
+                      { name: "Garmin", inhalt: garminAnsicht },
+                    ]}
+                  />
+                );
+              })()}
             </Abschnitt>
           </div>
 

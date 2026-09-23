@@ -57,6 +57,8 @@ import { istAthletin } from "../geschlecht";
 import { bewerteEnergieverfuegbarkeit } from "../redsLage";
 import type { RedsVerdict } from "../reds";
 import { ladeMahlzeitenFenster } from "../mahlzeitenFenster";
+import { ladeEigenePrognoseKontext } from "../eigenePrognoseLaden";
+import type { EigenePrognoseKontextDaten } from "../eigenePrognose";
 import type { MahlzeitenFenster } from "../mahlzeitenFenster";
 
 // Wie weit die Lastberechnung zurückschaut. 120 Tage, damit CTL (42-Tage-EWMA)
@@ -84,6 +86,8 @@ export type AthleteState = {
   quellenReihenfolge: string[];
   /** Garmins letzter Tages-Schnappschuss (garmin_metrics.payload), oder null. */
   garmin: GarminSnapshot | null;
+  /** Unsere eigene Wettkampfprognose — dieselbe Rechnung wie /analytics und der Chat. */
+  eigenePrognose: EigenePrognoseKontextDaten | null;
   /** Das ganze Ergebnis von ladePlanSicht — die Plan-Felder unten sind daraus abgeleitet. */
   sicht: Awaited<ReturnType<typeof ladePlanSicht>>;
   healthDays: Awaited<ReturnType<typeof getHealthMetrics>>;
@@ -175,7 +179,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   // kommen, sonst urteilt der Zustand nach einer anderen Reihenfolge als die
   // Anzeige.
   const quellenReihenfolge = await getSourceOrder(userId);
-  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker, geplant, verlauf] = await Promise.all([
+  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker, geplant, verlauf, eigenePrognose] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS, undefined, quellenReihenfolge),
     getRaces(userId),
@@ -199,6 +203,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     // automatischen Nachrichten. Ein Tag reicht: lib/proaktivVerlauf.ts
     // schneidet auf 24 h.
     getCoachMessages(userId, 1, 40),
+    ladeEigenePrognoseKontext(userId, { heute: today, geburtsjahr: profile.birthYear ?? null }),
   ]);
   const activities = mergeDuplicateActivities(rawActivities, quellenReihenfolge);
 
@@ -313,6 +318,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     rawActivities,
     quellenReihenfolge,
     garmin: (garminRow?.payload ?? null) as GarminSnapshot | null,
+    eigenePrognose,
     sicht: ext,
     mealsToday: mahlzeiten.heute,
     geplant,

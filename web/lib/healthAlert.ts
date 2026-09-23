@@ -178,6 +178,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
               profile,
               memory,
               garmin,
+              eigenePrognose: null /* bewusst weggelassen: Gesundheitsalarm, es geht um Krankheit und nicht um Wettkampfzeiten */,
               activities,
               healthDays,
               zyklusTage,

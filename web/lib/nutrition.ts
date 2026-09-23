@@ -250,7 +250,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
     profile.timezone,
   );
 
-  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, geplant, mahlzeitenFenster });
+  const contextBlock = buildAthleteContext({ profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Naehrstoff-Check, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, geplant, mahlzeitenFenster });
   const response = await strukturierterAufruf({
     userId,
     label: "ernaehrung",

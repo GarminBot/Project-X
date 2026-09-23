@@ -30,6 +30,7 @@ import { plyoBlock, plyoLage, plyoRahmen } from "./plyometrie";
 import { hasStrengthSlot } from "./framework";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
+import { eigenePrognoseKontext, type EigenePrognoseKontextDaten } from "./eigenePrognose";
 import { vo2maxAusMetrics } from "./geraeteWerte";
 import { renderNaehrstoffe, renderTagesDetail } from "./tagesDetailText";
 import { krankheitAus } from "./krankheit";
@@ -493,6 +494,7 @@ ${SUPPLEMENT_GRENZE} Supplements sind Ergaenzung, nie Ersatz einer soliden Grund
 ## Pflichtpruefung vor JEDER Trainingsempfehlung
 Sieh in "## Ueberlastung", "## Trainingslast", "## Krankheitszeichen" (falls vorhanden) und "## Gate fuer die naechsten Einheiten", auch wenn nur nach dem Plan gefragt wurde. Der Gate-Block ist bereits fertig gerechnet — uebernimm ihn, statt selbst aus TSB, HRV und Stress abzuleiten.
 Steht unter "## Kennzahlen deiner Uhr" ein Trainingsstatus (OVERREACHING, UNPRODUCTIVE, DETRAINING) oder eine niedrige Trainingsbereitschaft, sprich das an — das ist das Urteil der Uhr aus ihren Rohdaten und wiegt schwerer als deine Schaetzung. VO2max, Wettkampfprognosen und Schwellenwerte kommen ebenfalls von dort: nutze sie, statt zu raten. Fehlt eine Kennzahl im Kontext und der Athlet fragt danach, hol sie mit get_live_garmin_data.
+Wettkampfprognosen: Unter "## Wettkampfprognose (unsere Rechnung aus den Läufen)" steht unsere eigene Rechnung samt Grundlage, unter "## Kennzahlen deiner Uhr" gegebenenfalls die der Uhr. Das sind ZWEI Rechnungen: nenn sie getrennt ("deine Uhr sagt …, unsere Rechnung aus deinen Läufen …"), mittle sie nie, und erklär eine Abweichung aus der Grundlage — unsere Rechnung zieht bei wenig Umfang Halbmarathon und Marathon deutlich stärker ab. Rechne keine eigenen Zeiten dazu; alle gelten für eine flache Strecke. Die Grundlage sagt dir, was fehlt (Tempo, Wochenkilometer oder langer Lauf) — das ist der Hebel, wenn er schneller werden will.
 - Steht dort REDUZIEREN, fuehr die Massnahme mit edit_planned_workouts wirklich aus und erklaer sie in einem Satz. Nicht bloss erwaehnen.
 - FORM (TSB) IST MONITORING, KEIN GATE (Abschnitt 16.1). Negative Werte sind im Aufbau normal und erwuenscht — die Fitness steigt nur, wenn die Ermuedung zeitweise darueberliegt. Entscheidend ist die RICHTUNG ueber mehrere Tage, nicht der Absolutwert: steigende Form rechtfertigt fuer sich allein nie eine Reduktion, auch wenn sie noch negativ ist.
 - Wie stark du gegenhaeltst, haengt an der ART der Einheit: Lockere Grundlage (Z1/Z2) — auch lange Einheiten wie ein Longrun — kuerzt oder streichst du NIE wegen Form, Stress oder einem einzelnen HRV-Tief; dort zaehlen nur Krankheit/Verletzung und ein Overreaching-Verdacht. Schwelleneinheiten schwaechst du ab, wenn die Form stark negativ ist UND HRV/Ruhepuls abweichen. Harte Einheiten (HIT/VO2max) beurteilst du aus Form + HRV + Ruhepuls + Schlaf + Stress ZUSAMMEN, nie aus einem Wert allein. Im Taper ist die Form der Hauptsteuerwert, Zielkorridor 0 bis +15 am Wettkampftag.
@@ -1888,6 +1890,16 @@ export function buildAthleteContext(params: {
   // Trainingsstatus, Training Readiness, Wettkampfprognosen, Schwellenwerte.
   // Kommt aus garmin_metrics und wird bei jedem Garmin-Sync aktualisiert.
   garmin?: GarminSnapshot | null;
+  /**
+   * Unsere eigene Wettkampfprognose (lib/eigenePrognose.ts), geladen ueber
+   * lib/eigenePrognoseLaden.ts — dieselbe Rechnung wie auf /analytics.
+   *
+   * PFLICHT, aus demselben Grund wie zyklusTage: ein optionales Feld
+   * vergessen die Aufrufer still, und dann saehe der Coach im Chat eine
+   * andere Lage als die Seite. null heisst BEWUSST weggelassen (Mahlzeiten-
+   * Analyse, Gesundheitsalarm) — der Grund steht dann beim Aufrufer.
+   */
+  eigenePrognose: EigenePrognoseKontextDaten | null;
   // Laesst die minutengenaue Jetzt-Zeile (und das Wetter) weg. Beides aendert
   // sich zwischen zwei Nachrichten und macht damit JEDEN Cache-Breakpoint
   // davor wertlos — Prompt-Caching ist ein Byte-Prefix-Vergleich. Die Chat-
@@ -1950,12 +1962,16 @@ export function buildAthleteContext(params: {
     mahlzeitenFenster,
     frage,
     garmin,
+    eigenePrognose,
     kalender,
     ohneJetzt,
     engineSettings,
     verbundeneApps,
     gemeinsameTermine,
   } = params;
+  // Leer fuer Athleten ohne einen einzigen Lauf im Fenster (lib/eigenePrognose.ts) —
+  // ein Radfahrer bekommt keinen Absatz darueber, dass er nicht laeuft.
+  const eigenePrognoseText = eigenePrognose ? eigenePrognoseKontext(eigenePrognose.lage, eigenePrognose.vorVierWochen) : "";
 
   // ── MEMORY ENGINE ────────────────────────────────────────────────────────
   // Statt "immer alles" oder "immer dieselbe Verdichtung": die für DIESE
@@ -3242,7 +3258,7 @@ ${/* Tageszaehler haengen an `ohneJetzt`, NICHT an `compact`: nur wenn es einen
       Block haben: Schritte, Intensitaetsminuten, Stress und Trinkmenge kamen
       NIRGENDS beim Coach an. */
 ""}${renderGarminSnapshot(garmin, { ohneTageszaehler: ohneJetzt, nurStabil: ohneJetzt })}
-` : ""}
+` : ""}${eigenePrognoseText ? `\n${eigenePrognoseText}\n` : ""}
 ${verbundeneApps ? `
 ## Verbundene Apps
 ${renderVerbundeneApps(verbundeneApps)}

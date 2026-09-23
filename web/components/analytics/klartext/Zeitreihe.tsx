@@ -65,7 +65,18 @@ export type ZeitreiheSerie = {
   markerWert?: boolean;
 };
 
-export type ZeitreiheAchse = { min?: number; max?: number; format?: Format; einheit?: string };
+export type ZeitreiheAchse = {
+  min?: number;
+  max?: number;
+  format?: Format;
+  einheit?: string;
+  /**
+   * Platz fuer "h:mm:ss" an der Achse reservieren, auch wenn DIESE Reihe keine
+   * Stunde erreicht — damit uebereinander gestapelte Bilder (5 km bis
+   * Marathon) buendig anfangen. Ohne Angabe entscheidet die Reihe selbst.
+   */
+  stunden?: boolean;
+};
 
 /** Waagrechte Farbflaeche (z.B. Readiness-Zonen), auf der linken Achse. */
 export type ZeitreiheBand = { von: number; bis: number; farbe: Farbe; label?: string };
@@ -108,6 +119,10 @@ export default function Zeitreihe(p: Props) {
   // "3:59:17" ist auf der schmalen Zeichnung breiter als der Vorgaberand — ohne
   // das waere der Endwert dort angeschnitten (SVG clippt am viewBox-Rand).
   const endDauer = p.serien.some((s) => s.endWert && s.format === "dauer");
+  // Dasselbe links: "1:44:30" an der Achse ist breiter als der Vorgaberand
+  // (44 bzw. 34) — der viewBox schnitt die Stunde ab, und am Halbmarathon
+  // stand ":44:30" (gesehen am 23.09.2026, bei Garmins Prognose genauso).
+  const stundenLinks = p.links?.format === "dauer" && (p.links.stunden ?? p.serien.some((s) => (s.achse ?? "links") === "links" && s.werte.some((v) => v != null && v >= 3600)));
   const hatEinheit = Boolean(p.links?.einheit || p.rechts?.einheit);
 
   return (
@@ -117,7 +132,7 @@ export default function Zeitreihe(p: Props) {
           {...p}
           breite={1000}
           hoehe={p.hoehe ?? 240}
-          rand={{ l: 44, r: hatEndWerte ? 104 : p.rechts ? 48 : 14, t: hatEinheit ? 24 : 14, b: 26 }}
+          rand={{ l: stundenLinks ? 58 : 44, r: hatEndWerte ? 104 : p.rechts ? 48 : 14, t: hatEinheit ? 24 : 14, b: 26 }}
           maxLabels={8}
           aktiv={aktiv}
           setGewaehlt={setGewaehlt}
@@ -130,7 +145,7 @@ export default function Zeitreihe(p: Props) {
           {...p}
           breite={400}
           hoehe={Math.round((p.hoehe ?? 240) * 0.85)}
-          rand={{ l: 34, r: hatEndWerte ? (endDauer ? 56 : 40) : p.rechts ? 34 : 8, t: 12, b: 22 }}
+          rand={{ l: stundenLinks ? 48 : 34, r: hatEndWerte ? (endDauer ? 56 : 40) : p.rechts ? 34 : 8, t: 12, b: 22 }}
           maxLabels={4}
           aktiv={aktiv}
           setGewaehlt={setGewaehlt}

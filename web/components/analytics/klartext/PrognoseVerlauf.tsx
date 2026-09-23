@@ -27,11 +27,14 @@ export default function PrognoseVerlauf({
   tage,
   reihen,
   detail,
+  wer,
   standard = 1,
 }: {
   tage: string[];
   reihen: Reihe[];
   detail: string[];
+  /** Wessen Zahl das Bild zeigt ("Garmins Prognose", "Unsere Prognose") — fuer Vorleser und die Tabelle hinter dem Bild. */
+  wer: string;
   /** Index in PROGNOSE_FENSTER, mit dem die Ansicht startet (Vorgabe: 1 Monat). */
   standard?: number;
 }) {
@@ -79,9 +82,11 @@ export default function PrognoseVerlauf({
                   { name: r.label, kurz: "", werte: w, art: "linie", farbe: "brand", format: "dauer", einheit: "", endWert: true, markerWert: true },
                   { name: `${r.label} (Punkte)`, kurz: r.label, werte: w, art: "punkte", farbe: "brand", format: "dauer", einheit: "" },
                 ]}
-                links={{ format: "dauer" }}
+                // Alle vier Bilder mit Platz fuer Stunden: sonst begaenne der
+                // Halbmarathon weiter rechts als die 5 km darueber.
+                links={{ format: "dauer", stunden: true }}
                 detail={d}
-                beschreibung={`Garmins Prognose ${r.label} je Tag`}
+                beschreibung={`${wer} ${r.label} je Tag`}
                 heute={t.length - 1}
                 hoehe={190}
                 leer={`In diesem Zeitraum keine Prognose für ${r.label}.`}

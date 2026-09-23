@@ -454,6 +454,7 @@ async function buildContext(userId: string, tiefe: Kontexttiefe): Promise<string
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase } = await ladePlanSicht(userId, profile);
   const { fenster: mahlzeitenFenster } = await ladeMahlzeitenFenster(userId);
   return buildAthleteContext({
+    eigenePrognose: null /* bewusst weggelassen: Ernaehrungsziele, Wettkampfzeiten spielen keine Rolle */,
     // Ohne das Fenster ist die Domaene "energie" des REDs-Screenings blind,
     // und genau dieses Urteil traegt die Progressionssperre (6.1-6.3).
     mahlzeitenFenster,

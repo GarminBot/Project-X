@@ -55,6 +55,7 @@ import { uhrSportFuerStandardplan } from "./watchStepSchema";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { dauerAusText } from "./nutritionRules";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zurichDayKey } from "./time";
+import { ladeEigenePrognoseKontext } from "./eigenePrognoseLaden";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 
@@ -1593,8 +1594,11 @@ async function neuplanungAusfuehren(
     console.error(`Plan ${userId}: gemeinsame Termine fuer den Kontext nicht ladbar:`, err);
     return [] as GemeinsamerTermin[];
   });
+  // Die Prognose gehoert in die Planung: sie sagt, ob Tempo oder Umfang fehlt.
+  const eigenePrognose = await ladeEigenePrognoseKontext(userId, { heute: today, geburtsjahr: profile.birthYear ?? null });
   const basisKontext = buildAthleteContext({
     gemeinsameTermine,
+    eigenePrognose,
     // Ohne das Fenster ist die Domaene "energie" des REDs-Screenings blind,
     // und genau dieses Urteil traegt die Progressionssperre (6.1-6.3).
     mahlzeitenFenster,

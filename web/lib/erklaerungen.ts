@@ -14,6 +14,7 @@
 import type { ErklaerungText } from "@/components/Erklaerung";
 import { AUFBAU_PCT, FLACH_PCT, PAUSE_TAGE, TREND_TAGE, TSB_TREND_TAGE, VERLUST_PCT } from "./trainingsstatus";
 import { NACHLADEN_TAGE, VERGLEICH_TAGE } from "./prognoseVerlauf";
+import { ANKER_TAGE, FADE_MAX, HART_AB, LANG_TAGE, MIN_LAEUFE, PULS_TAGE, WOCHEN_KM_TAGE } from "./eigenePrognose";
 import { PACE_FAKTOR } from "./uhr/zielUmrechnung";
 import { paceMinSek } from "./zeitformat";
 
@@ -248,10 +249,12 @@ export const ERKLAERUNG = {
     return {
       titel: "Wettkampfprognose",
       text:
-        "Garmins eigene Prognose für 5 km, 10 km, Halbmarathon und Marathon, so wie Garmin Connect sie je Tag ausweist — gerechnet von Garmin aus VO2max und Trainingshistorie, für eine flache Strecke. Wir rechnen daran nichts nach und zeigen keine eigene Schätzung daneben.\n\n" +
-        `Der Verlauf kommt einmalig aus Garmins Tagesreihe (bis ${NACHLADEN_TAGE} Tage zurück, ein Abruf), seither aus dem Abgleich bei jedem Garmin-Sync (höchstens alle 45 Minuten). Ein Tag ohne Eintrag ist eine Lücke im Bild, keine Linie.\n\n` +
-        `Die Zahl oben vergleicht den neuesten Wert mit dem letzten von vor mindestens ${VERGLEICH_TAGE} Tagen; unter 5 Sekunden Unterschied gilt als unverändert. Liefert deine Uhr keine Prognose (ältere Modelle rechnen sie nur auf der Uhr), bleibt die Ansicht leer — Strava gibt seine Prognose nicht über die Schnittstelle heraus.`,
-      quelle: "lib/prognoseVerlauf.ts · bauePrognoseVerlauf, prognoseKennzahlen, lib/garminMetrics.ts · ladePrognoseVerlaufNach",
+        `Zwei Rechnungen, nie in einem Bild — umschaltbar, sobald deine Uhr auch eine liefert.\n\n` +
+        `Unsere Rechnung, aus deinen Läufen: (1) Tempo — deine beste Leistung der letzten ${ANKER_TAGE / 7} Wochen, ganze Läufe und zusammenhängende Runden ab 1.5 km auf flacher Strecke, umgerechnet in einen Leistungswert (VDOT nach Daniels/Gilbert). Ältere Leistungen zählen etwas weniger. War keine davon hart gelaufen (Puls ab ${Math.round(HART_AB * 100)} % des Maximalpulses), schätzt der Puls aus dem Verhältnis von Tempo zu Puls der letzten ${PULS_TAGE} Tage. (2) Ausdauer — die Marathonform nach Runalyze: Wochenkilometer der letzten ${WOCHEN_KM_TAGE} Tage und lange Läufe (über 13 km) der letzten ${LANG_TAGE} Tage, gemessen an Zielen, die mit dem Leistungswert wachsen. Fehlt Form, werden Halbmarathon und Marathon langsamer. (3) Was du tatsächlich gelaufen bist, unterbietet die Prognose nicht (mit demselben Altersabzug). (4) Vom Halbmarathon zum Marathon (und zwischen den anderen Distanzen) rechnen wir höchstens mit dem Riegel-Exponenten ${FADE_MAX.toFixed(1)}. Es braucht mindestens ${MIN_LAEUFE} Läufe in ${ANKER_TAGE / 7} Wochen.\n\n` +
+        `Garmin: Garmins eigene Prognose, so wie Garmin Connect sie je Tag ausweist — aus VO2max und Trainingshistorie. Der Verlauf kommt einmalig aus Garmins Tagesreihe (bis ${NACHLADEN_TAGE} Tage zurück), seither aus jedem Garmin-Sync. Ältere Uhren rechnen sie nur auf der Uhr, Strava gibt seine nicht über die Schnittstelle heraus.\n\n` +
+        `Die Zahl oben vergleicht den neuesten Wert mit dem letzten von vor mindestens ${VERGLEICH_TAGE} Tagen; unter 5 Sekunden Unterschied gilt als unverändert. Ein Tag ohne Prognose ist eine Lücke im Bild, keine Linie. Alle Zeiten gelten für eine flache Strecke.`,
+      quelle:
+        "lib/eigenePrognose.ts · berechneEigenePrognose, ausdauerFaktor, vdotAusLeistung, lib/prognoseVerlauf.ts · bauePrognoseVerlauf, prognoseKennzahlen, lib/garminMetrics.ts · ladePrognoseVerlaufNach",
     };
   },
   ernaehrungSchnitt(p: { tage: number }): ErklaerungText {

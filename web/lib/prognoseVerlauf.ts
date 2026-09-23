@@ -2,12 +2,17 @@
 //
 // WAS HIER STEHT UND WAS NICHT: Garmin rechnet fuer 5 km, 10 km, Halbmarathon
 // und Marathon eine Prognose (VO2max plus Trainingshistorie, flache Strecke)
-// und weist sie in Connect je Tag aus. Wir zeigen GENAU DIESE Zahl im Verlauf
-// — keine eigene Schaetzung daneben. Das ist eine Entscheidung vom
-// 15.09.2026: eine Riegel- oder VDOT-Rechnung aus Bestzeiten waere ungenauer
-// als Garmins Modell, und zwei Kurven mit verschiedener Herkunft unter
-// derselben Ueberschrift waeren die Sorte Widerspruch, die dieses Projekt
-// schon bei der Readiness (Uhr gegen Norm) auseinanderhalten musste.
+// und weist sie in Connect je Tag aus. Hier steht, wie DIESE Zahl gelesen,
+// nachgeladen und angezeigt wird. Verlauf und Kennzahlen (bauePrognoseVerlauf,
+// prognoseKennzahlen) lesen seit dem 23.09.2026 auch die EIGENE Prognose
+// (lib/eigenePrognose.ts) — dieselbe Form (PrognoseTag), dieselbe Anzeige.
+//
+// Bis zum 23.09.2026 galt: keine eigene Schaetzung daneben, weil zwei Kurven
+// verschiedener Herkunft unter derselben Ueberschrift die Sorte Widerspruch
+// waeren, die dieses Projekt schon bei der Readiness (Uhr gegen Norm)
+// auseinanderhalten musste. Der Betreiber hat das ueberstimmt, weil Athleten
+// ohne Garmin-Prognose eine leere Ansicht sahen. Der Einwand bleibt geloest:
+// die Seite zeigt die beiden NIE gemeinsam, sondern schaltet um.
 //
 // WOHER DER VERLAUF KOMMT: einmalig aus Garmins Jahres-Endpunkt
 // (`racepredictions/daily`, bis 365 Tage zurueck, EIN Abruf), danach aus dem
@@ -17,8 +22,9 @@
 //
 // STRAVA hat seit April 2025 "Performance Predictions", aber nur in der App
 // (Abo) und NICHT in der API — Referenz, Swagger und Changelog 2025/2026
-// kennen das Wort "prediction" nicht. Deshalb bleibt die Ansicht bei
-// Athleten ohne Garmin-Prognose LEER, mit dem Grund (prognoseLeerGrund).
+// kennen das Wort "prediction" nicht. Bei Athleten ohne Garmin-Prognose
+// steht deshalb nur die eigene Rechnung, darunter der Grund, warum Garmins
+// fehlt (prognoseLeerGrund).
 //
 // Reine Funktionen, kein React, keine Datenbank — damit sie im Test ohne
 // Browser laufen. Datumsarithmetik ueber lib/time.ts (shiftIsoDate), wie im
@@ -344,9 +350,11 @@ export function prognoseKennzahlen(zeilen: PrognoseTag[], heute: string): Progno
 }
 
 /**
- * Warum die Ansicht leer ist — Entscheidung vom 15.09.2026: leer lassen,
- * aber mit Grund. Der Satz zu Strava steht in jedem Fall, weil er die Frage
- * beantwortet, die sich der Athlet als Naechstes stellt.
+ * Warum es keine GARMIN-Prognose gibt. Seit dem 23.09.2026 steht der Satz
+ * unter der eigenen Rechnung (lib/eigenePrognose.ts) statt in einer leeren
+ * Ansicht — er beantwortet, warum der Reiter "Garmin" fehlt. Der Satz zu
+ * Strava steht in jedem Fall, weil er die Frage beantwortet, die sich der
+ * Athlet als Naechstes stellt.
  */
 export function prognoseLeerGrund(p: { garminVerbunden: boolean; stand: PrognoseVerlaufStand | null; zone?: string | null }): string {
   // `am` ist ein UTC-Zeitstempel. Ohne Umrechnung steht bei einem Abruf um
@@ -355,14 +363,14 @@ export function prognoseLeerGrund(p: { garminVerbunden: boolean; stand: Prognose
   // getroffen hat. Ohne Zone bleibt es beim Datumsteil, das ist der alte Stand.
   const amTag = (iso: string) => (p.zone ? zonenTeile(Date.parse(iso), p.zone).iso : iso.slice(0, 10));
   const strava = "Strava zeigt seine Performance Predictions nur in der App und gibt sie nicht über die Schnittstelle heraus.";
-  const keineEigene = "Eine eigene Schätzung zeigen wir bewusst nicht — sie wäre ungenauer als beide.";
+  const nurUnsere = "Deshalb steht hier nur unsere eigene Rechnung.";
   if (!p.garminVerbunden) {
-    return `Diese Ansicht braucht eine Uhr, die die Prognose selbst rechnet — heute ist das nur Garmin (neuere Modelle, in Garmin Connect sichtbar). ${strava} ${keineEigene}`;
+    return `Eine zweite Prognose zum Vergleich gäbe es von einer Uhr, die sie selbst rechnet — heute ist das nur Garmin (neuere Modelle, in Garmin Connect sichtbar). ${strava} ${nurUnsere}`;
   }
   const s = p.stand;
-  if (!s) return `Der Verlauf wird mit dem nächsten Garmin-Abgleich geholt, bis ein Jahr zurück. ${strava}`;
+  if (!s) return `Garmins Verlauf wird mit dem nächsten Garmin-Abgleich geholt, bis ein Jahr zurück. ${strava}`;
   if (s.ergebnis === "leer") {
-    return `Garmin liefert für dein Konto keine Wettkampfprognose (geprüft am ${kurzDatum(amTag(s.am))}). Ältere Uhren wie der Forerunner 645 rechnen sie nur auf der Uhr selbst, nicht in Garmin Connect. ${strava} ${keineEigene}`;
+    return `Garmin liefert für dein Konto keine Wettkampfprognose (geprüft am ${kurzDatum(amTag(s.am))}). Ältere Uhren wie der Forerunner 645 rechnen sie nur auf der Uhr selbst, nicht in Garmin Connect. ${strava} ${nurUnsere}`;
   }
   if (s.ergebnis === "unlesbar") {
     return `Garmin hat einen Verlauf geschickt, aber in einer Form, die wir noch nicht lesen (${s.form ?? "unbekannt"}). Der Abruf wird wöchentlich wiederholt; der heutige Stand kommt trotzdem täglich.`;

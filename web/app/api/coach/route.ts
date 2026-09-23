@@ -39,7 +39,8 @@ import {
   getVerbundeneApps,
 } from "@/lib/repo";
 import type { CoachTurnLog } from "@/db/schema";
-import { todayRangeZurich } from "@/lib/time";
+import { todayIsoZurich, todayRangeZurich } from "@/lib/time";
+import { ladeEigenePrognoseKontext } from "@/lib/eigenePrognoseLaden";
 import { extractTrainingHistoryFromPdf } from "@/lib/trainingHistory";
 import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "@/lib/dokumentWerte";
 import { getWeather, weatherToText } from "@/lib/weather";
@@ -227,7 +228,7 @@ async function beantworteAnfrage(req: Request) {
   }
 
   const todayRange = todayRangeZurich();
-  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine }, mahlzeiten, garminRow, verbundeneApps, geplant] = await Promise.all([
+  const [memory, { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine }, mahlzeiten, garminRow, verbundeneApps, geplant, eigenePrognose] = await Promise.all([
     getMemoryEntries(user.sub),
     ladePlanSicht(user.sub, profile, races),
     ladeMahlzeitenFenster(user.sub),
@@ -240,6 +241,8 @@ async function beantworteAnfrage(req: Request) {
   // schedule_message nicht rufen muss, um nachzusehen — siehe
   // geplanteNachrichtenBlock in lib/coach.ts.
     getOffeneNachrichten(user.sub),
+    // Dieselbe Rechnung wie auf /analytics (lib/eigenePrognoseLaden.ts).
+    ladeEigenePrognoseKontext(user.sub, { heute: todayIsoZurich(), geburtsjahr: profile.birthYear ?? null }),
   ]);
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -394,7 +397,7 @@ async function beantworteAnfrage(req: Request) {
   // Modell tatsaechlich gelesen hat — nicht die Bausteine, aus denen er
   // entstanden ist. Das waere eine Behauptung darueber.
   const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
-  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut });
+  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, eigenePrognose, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut });
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage

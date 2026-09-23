@@ -39,6 +39,8 @@ import {
 import { shiftIsoDate, todayIsoZurich, todayRangeZurich } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
 import type { GarminSnapshot } from "./garminMetrics";
+import { ladeEigenePrognoseKontext } from "./eigenePrognoseLaden";
+import type { EigenePrognoseKontextDaten } from "./eigenePrognose";
 
 export type KontextBausteine = {
   profile: AthleteProfile;
@@ -49,6 +51,8 @@ export type KontextBausteine = {
   /** Abgesagte Termine im Umfeld — reines Gedaechtnis, steuern nichts. */
   abgesagteRaces: Awaited<ReturnType<typeof getAbgesagteRaces>>;
   garmin: GarminSnapshot | null;
+  /** Unsere eigene Wettkampfprognose (lib/eigenePrognose.ts) — null nur, wenn das Laden scheiterte. */
+  eigenePrognose: EigenePrognoseKontextDaten | null;
   mealsToday: Awaited<ReturnType<typeof getMealsForDay>>;
   kalender: Awaited<ReturnType<typeof ladeKalenderFuerKontext>> | null;
   sicht: Awaited<ReturnType<typeof ladePlanSicht>>;
@@ -88,7 +92,7 @@ export async function ladeKontextBausteine(
   const profile = opts.profile ?? (await getAthleteProfile(userId));
   const mahlzeitFenster = todayRangeZurich();
 
-  const [activities, healthDays, races, abgesagteRaces, memory, garminRow, mealsToday, planZeilen, zyklusTage] = await Promise.all([
+  const [activities, healthDays, races, abgesagteRaces, memory, garminRow, mealsToday, planZeilen, zyklusTage, eigenePrognose] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
@@ -102,6 +106,7 @@ export async function ladeKontextBausteine(
     getMealsForDay(userId, mahlzeitFenster.start, mahlzeitFenster.end),
     getPlannedWorkouts(userId),
     getZyklusTage(userId),
+    ladeEigenePrognoseKontext(userId, { heute: todayIsoZurich(), geburtsjahr: profile.birthYear ?? null }),
   ]);
 
   // NACH den Wettkaempfen: die Auflösung braucht sie, und sie hier
@@ -117,6 +122,7 @@ export async function ladeKontextBausteine(
     races,
     abgesagteRaces,
     garmin: (garminRow?.payload ?? null) as GarminSnapshot | null,
+    eigenePrognose,
     mealsToday,
     kalender,
     sicht,

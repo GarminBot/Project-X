@@ -27,6 +27,7 @@ import {
   getRaces,
   getLatestGarminSnapshot, getVerbundeneApps, getZyklusTage } from "@/lib/repo";
 import { todayIsoZurich, todayRangeZurich } from "@/lib/time";
+import { ladeEigenePrognoseKontext } from "@/lib/eigenePrognoseLaden";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { ladeMahlzeitenFenster } from "@/lib/mahlzeitenFenster";
 
@@ -57,6 +58,7 @@ export async function GET(req: Request) {
   const { fenster: mahlzeitenFenster, heute: mealsToday } = await ladeMahlzeitenFenster(userId);
   const ext = await ladePlanSicht(userId, profile);
   const adherence = await getPlanAdherence(userId, activities);
+  const eigenePrognose = await ladeEigenePrognoseKontext(userId, { heute: todayIsoZurich(), geburtsjahr: profile.birthYear ?? null });
   const cfg = await ladeEngineSettings();
   // Die Tiefe haengt am Modell dieses Athleten — sonst misst die Route eine
   // Kontextgroesse, die so nie an ein Modell geht.
@@ -71,7 +73,7 @@ export async function GET(req: Request) {
     // "bewies" damit, dass Schritte fehlen.
     mahlzeitenFenster,
     profile,
-    garmin, memory, activities, healthDays, zyklusTage, races,
+    garmin, eigenePrognose, memory, activities, healthDays, zyklusTage, races,
     plan: ext.plan, roughPlan: ext.roughPlan, macroOutlook: ext.macroOutlook,
     planIsCustom: ext.isCustom, planSource: ext.source, planRoughIsCustom: ext.roughIsCustom,
     planCoverageUntil: ext.customCoverageUntil, currentPhase: ext.currentPhase, adherence,
@@ -131,7 +133,7 @@ export async function GET(req: Request) {
   const planKontext = buildAthleteContext({
     mahlzeitenFenster,
     profile,
-    garmin, memory, activities, healthDays, zyklusTage, races,
+    garmin, eigenePrognose, memory, activities, healthDays, zyklusTage, races,
     plan: ext.plan, roughPlan: ext.roughPlan, macroOutlook: ext.macroOutlook,
     planIsCustom: ext.isCustom, planSource: ext.source, planRoughIsCustom: ext.roughIsCustom,
     planCoverageUntil: ext.customCoverageUntil, currentPhase: ext.currentPhase, adherence,

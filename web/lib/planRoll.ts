@@ -52,6 +52,7 @@ import {
   setPlannedWorkout,
 } from "./repo";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
+import { ladeEigenePrognoseKontext } from "./eigenePrognoseLaden";
 import { WATCH_SPORTS, type WatchPlan, type WatchSport } from "@/db/schema";
 import { SESSION_TYPEN } from "./gating";
 import { LAST_ZEILEN } from "./trainingLoad";
@@ -177,7 +178,10 @@ export async function rollePlanWeiter(
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
   const ext = await ladePlanSicht(userId, profile, undefined, workouts);
   const { fenster: mahlzeitenFenster } = await ladeMahlzeitenFenster(userId);
+  // Die Prognose gehoert in die Planung: sie sagt, ob Tempo oder Umfang fehlt.
+  const eigenePrognose = await ladeEigenePrognoseKontext(userId, { heute: today, geburtsjahr: profile.birthYear ?? null });
   const kontext = buildAthleteContext({
+    eigenePrognose,
     // Ohne das Fenster ist die Domaene "energie" des REDs-Screenings blind,
     // und genau dieses Urteil traegt die Progressionssperre (6.1-6.3).
     mahlzeitenFenster,

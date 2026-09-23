@@ -392,7 +392,10 @@ test("prognoseLeerGrund nennt den tatsaechlichen Grund und immer den Satz zu Str
   const ohneGarmin = prognoseLeerGrund({ garminVerbunden: false, stand: null });
   assert.match(ohneGarmin, /nur Garmin/);
   assert.match(ohneGarmin, /Strava .*nicht über die Schnittstelle/);
-  assert.match(ohneGarmin, /Eine eigene Schätzung zeigen wir bewusst nicht/);
+  // Seit dem 23.09.2026 steht der Satz UNTER der eigenen Rechnung — er sagt,
+  // warum der Reiter "Garmin" fehlt, nicht mehr, dass es keine Prognose gibt.
+  assert.match(ohneGarmin, /nur unsere eigene Rechnung/);
+  assert.doesNotMatch(ohneGarmin, /bewusst nicht/);
   const nochNicht = prognoseLeerGrund({ garminVerbunden: true, stand: null });
   assert.match(nochNicht, /nächsten Garmin-Abgleich/);
   const leer = prognoseLeerGrund({ garminVerbunden: true, stand: { am: "2026-09-15T08:00:00.000Z", ergebnis: "leer" } });
@@ -448,7 +451,7 @@ test("der Sync laedt den Verlauf nach — nicht bei force, nicht ohne durchgekom
 test("die Analyse-Seite liest den Verlauf schlank und rendert den Grund, wenn nichts da ist", () => {
   const seite = readFileSync(new URL("../app/analytics/page.tsx", import.meta.url), "utf8");
   assert.match(seite, /getGarminPrognosen\(user\.sub, shiftIsoDate\(todayIso, -\(PROGNOSE_MAX_TAGE - 1\)\)\)/);
-  assert.match(seite, /<PrognoseVerlauf tage=\{prognose\.tage\} reihen=\{prognose\.reihen\} detail=\{prognose\.detail\} \/>/);
+  assert.match(seite, /<PrognoseVerlauf tage=\{prognose\.tage\} reihen=\{prognose\.reihen\} detail=\{prognose\.detail\} wer="Garmins Prognose" \/>/);
   assert.match(seite, /prognoseLeerGrund\(\{/);
   // Den Grund zu BERECHNEN reicht nicht: die Gegenprobe (Ausgabe durch {null}
   // ersetzen) liess den alten Waechter gruen, waehrend der Athlet vor einer

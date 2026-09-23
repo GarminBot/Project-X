@@ -34,11 +34,13 @@ import {
   type WettkampfDaten,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
-import type { MorgenCheck, MxMessung } from "@/db/schema";
+import type { GarminRunde, MorgenCheck, MxMessung } from "@/db/schema";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
 import type { AboZustand } from "./abo";
 import { BAND as PROGNOSE_BAND, type PrognoseKey, type PrognoseVerlaufStand } from "./prognoseVerlauf";
+import type { PrognoseLauf } from "./eigenePrognose";
+import { RUN_WORDS } from "./trainingLoad";
 import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
 import type {
   CoachTurnLog,
@@ -5475,6 +5477,52 @@ export async function getGarminPrognosen(userId: string, vonIso: string): Promis
     race10kSec: ganz(r.race10kSec, "race10kSec"),
     raceHalfSec: ganz(r.raceHalfSec, "raceHalfSec"),
     raceMarathonSec: ganz(r.raceMarathonSec, "raceMarathonSec"),
+  }));
+}
+
+// --- Eigene Wettkampfprognose (lib/eigenePrognose.ts) ----------------------
+//
+// Nur was die Rechnung liest. Aus garmin_detail kommen Runden und Maximalpuls
+// — nicht das ganze Objekt mit Zonen, Wetter und Kraftsaetzen. Hoehenmeter aus
+// activities.elevation_gain_m (auch Strava), sonst aus dem Detail.
+// Vorausgewaehlt wird per Regex aus RUN_WORDS (trainingLoad.ts), also aus
+// derselben Wortliste wie classifySport: jede Einheit, die classifySport
+// "run" nennt, enthaelt eines dieser Woerter. Die genaue Entscheidung (ein
+// "Laufrad" ist Rad) faellt danach in bereiteLaeufeVor.
+//
+// Die Zahlen aus dem JSON nur, wenn sie dort WIRKLICH Zahlen sind: ein
+// Cast auf float8 wuerde an einem einzigen Textwert die ganze Abfrage
+// scheitern lassen — und damit die Prognose fuer diesen Athleten.
+export async function getLaeufeFuerPrognose(userId: string, vonIso: string): Promise<PrognoseLauf[]> {
+  const detailZahl = (feld: string) =>
+    sql<number | null>`case when jsonb_typeof(${activitiesTable.garminDetail}->${sql.raw(`'${feld}'`)}) = 'number' then (${activitiesTable.garminDetail}->>${sql.raw(`'${feld}'`)})::float8 end`;
+  const rows = await db
+    .select({
+      id: activitiesTable.id,
+      date: activitiesTable.date,
+      title: activitiesTable.title,
+      type: activitiesTable.type,
+      source: activitiesTable.source,
+      distanceKm: activitiesTable.distanceKm,
+      durationMin: activitiesTable.durationMin,
+      avgHr: activitiesTable.avgHr,
+      avgPaceMinPerKm: activitiesTable.avgPaceMinPerKm,
+      maxHr: detailZahl("maxHr"),
+      // Die Spalte zuerst (seit 23.09.2026 die eine Stelle fuer alle Quellen, auch
+      // Strava), das Detail nur als Rueckfall fuer Zeilen, die sie noch nicht tragen.
+      hoehenmeter: sql<number | null>`coalesce(${activitiesTable.elevationGainM}::float8, ${detailZahl("hoehenmeter")})`,
+      runden: sql<unknown>`case when jsonb_typeof(${activitiesTable.garminDetail}->'runden') = 'array' then ${activitiesTable.garminDetail}->'runden' end`,
+    })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), gte(activitiesTable.date, vonIso), sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`))
+    // Stabile Reihenfolge wie in getActivities: gleiche Eingabe, gleiche Rechnung.
+    .orderBy(asc(activitiesTable.date), asc(activitiesTable.id));
+  const zahl = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);
+  return rows.map((row) => ({
+    ...row,
+    maxHr: zahl(row.maxHr),
+    hoehenmeter: zahl(row.hoehenmeter),
+    runden: Array.isArray(row.runden) ? (row.runden as GarminRunde[]) : null,
   }));
 }
 
