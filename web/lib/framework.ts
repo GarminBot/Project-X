@@ -22,7 +22,7 @@ import { mxBibliothekBlock } from "./mxBibliothek";
 import { MX_GUARDRAILS } from "./mxMessung";
 import { kraftSatz, type KraftLage } from "./kraftphase";
 import { hyroxLage, renderHyroxLage } from "./hyrox";
-import type { WettkampfDaten } from "@/db/schema";
+import type { WettkampfDaten, WettkampfEckdaten } from "@/db/schema";
 
 export type Sport =
   | "laufsport"
@@ -77,6 +77,8 @@ export type Race = {
   course?: Streckenprofil | null;
   /** R-60/R-65: Rennresultat, Zeitbudget, Renntaktik (lib/rennDiagnostik.ts). */
   wettkampfDaten?: WettkampfDaten | null;
+  /** Eckdaten der Strecke und Stand der Streckensuche (lib/streckenSuche.ts). */
+  eckdaten?: WettkampfEckdaten | null;
 };
 
 /**

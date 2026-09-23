@@ -16,14 +16,22 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { SPORTS, type RacePriority, type Sport } from "./framework";
 import { istVorbereitungstyp, type Vorbereitungstyp } from "./mx";
-import { addRace, deleteRace, getAthleteProfile, getRaces, setRaceCancelled, setRaceCourse, setRaceDaten, updateRace } from "./repo";
+import { addRace, deleteRace, getAthleteProfile, getRaces, setRaceCancelled, setRaceCourse, setRaceDaten, setRaceEckdaten, updateRace } from "./repo";
 import type { RennSegment, WettkampfDaten } from "@/db/schema";
 import { diagnose, fmtZeit, pruefeZeitbudget, segmentDiagnostikFuer } from "./rennDiagnostik";
 import { deferPlanRegeneration } from "./plan";
+import { pruefeAdresse } from "./fremdAbruf";
+import { streckensucheAngebracht } from "./streckenSuche";
+import { stosseStreckensucheAn, sucheUndSpeichere } from "./streckenSucheAblauf";
+import { todayIsoIn, zeitzoneOderZurich } from "./time";
 
 export type RaceToolInput = {
-  action: "add" | "update" | "delete" | "cancel" | "reinstate" | "clear_course" | "resultat" | "zeitbudget" | "taktik";
+  action: "add" | "update" | "delete" | "cancel" | "reinstate" | "clear_course" | "strecke_suchen" | "resultat" | "zeitbudget" | "taktik";
   id?: string;
+  /** strecke_suchen: die Seite, die der Athlet genannt hat. */
+  url?: string;
+  /** update: Eckdaten, wie der Athlet sie genannt hat. */
+  eckdaten?: { distanzKm?: number; hmAuf?: number; hmAb?: number; hoechsterPunktM?: number };
   name?: string;
   date?: string;
   priority?: RacePriority;
@@ -54,7 +62,9 @@ export const RACE_TOOL: Anthropic.Tool = {
     "cancel = faellt aus (Spiel abgesagt, er startet nicht, 'streich den Match'): der Termin BLEIBT sichtbar und wird als abgesagt gekennzeichnet, " +
     "faellt aber sofort aus Tapering, Makrozyklus und Planung. Das ist der richtige Weg, wenn ein Termin nicht stattfindet — delete nur, wenn er gar nicht haette dastehen sollen. " +
     "Die Einheit des Tages zu ersetzen reicht NICHT: Wettkampf und Einheit sind zwei getrennte Eintraege. reinstate nimmt die Absage zurueck. " +
-    "clear_course entfernt ein hinterlegtes Streckenprofil (GPX) — hochladen geht nur ueber /plan, entfernen hier. " +
+    "clear_course entfernt ein hinterlegtes Streckenprofil (GPX). " +
+    "strecke_suchen holt die offizielle Strecke des Veranstalters selbst: sucht die Veranstalterseite, laedt die GPX-Datei, prueft sie gegen die offiziellen Zahlen (Distanz, Hoehenmeter) und hinterlegt sie samt Eckdaten — mit url die Seite, die der Athlet nennt. Bei A- und B-Rennen laeuft das nach dem Eintragen von selbst; auf Zuruf auch fuer C-Rennen und erneut. Nie Drittseiten, nie ungeprueft. " +
+    "update mit eckdaten = Distanz/Hoehenmeter, die der Athlet nennt (\"das Rennen hat 31 km und 2200 Hm\"), statt sie in die Notiz zu schreiben. " +
     "resultat = Rennresultat mit Segmenten erfassen (Hyrox: 8 Laeufe, 8 Stationen, Roxzone; Triathlon: Swim/T1/Bike/T2/Run; Laufen: km-Splits; MX: Rundenzeiten), je mit Perzentil (Top-x % des Feldes, kleiner = besser) und Penalty — daraus rechnet die Engine Trainingsfokus und Erhaltungsdosis (R-60/R-65). " +
     "zeitbudget = Zielzeit als Summe von Komponenten-Zielen mit Massnahme, als Spanne (Ziel + Stretch); wird gegen das Resultat geprueft. " +
     "taktik = Renntaktik vorab fixieren (Pacing-Korridor, Satzplaene, Penalty-Regeln, Transition), danach nichts Neues in der Wettkampfwoche. " +
@@ -62,8 +72,20 @@ export const RACE_TOOL: Anthropic.Tool = {
   input_schema: {
     type: "object",
     properties: {
-      action: { type: "string", enum: ["add", "update", "delete", "cancel", "reinstate", "clear_course", "resultat", "zeitbudget", "taktik"] },
-      id: { type: "string", description: "Bei update, delete, cancel, reinstate und clear_course: id aus dem Saisonkalender (steht im Wettkampf-Block)." },
+      action: { type: "string", enum: ["add", "update", "delete", "cancel", "reinstate", "clear_course", "strecke_suchen", "resultat", "zeitbudget", "taktik"] },
+      id: { type: "string", description: "Bei update, delete, cancel, reinstate, clear_course und strecke_suchen: id aus dem Saisonkalender (steht im Wettkampf-Block)." },
+      url: { type: "string", description: "Nur strecke_suchen: die Seite des Veranstalters, wenn der Athlet sie nennt." },
+      eckdaten: {
+        type: "object",
+        description: "Nur update: Eckdaten, die der Athlet nennt. Nur angeben, was er genannt hat.",
+        properties: {
+          distanzKm: { type: "number" },
+          hmAuf: { type: "number", description: "Hoehenmeter bergauf." },
+          hmAb: { type: "number", description: "Hoehenmeter bergab." },
+          hoechsterPunktM: { type: "number", description: "Hoechster Punkt der Strecke, m ue. M." },
+        },
+        additionalProperties: false,
+      },
       name: { type: "string" },
       date: { type: "string", description: "YYYY-MM-DD." },
       priority: { type: "string", enum: ["A", "B", "C"], description: "A = Saisonhoehepunkt, B = wichtig, C = Trainingswettkampf." },
@@ -177,7 +199,24 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     const ok = await setRaceCourse(userId, input.id, null);
     if (!ok) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
     revalidatePath("/plan");
-    return "Streckenprofil entfernt. Fueling-Punkte und Abschnitts-Paces dazu fallen damit weg — ein neues GPX kannst du unter Trainingsplan hochladen.";
+    return "Streckenprofil entfernt. Fueling-Punkte und Abschnitts-Paces dazu fallen damit weg — ein neues GPX kannst du unter Trainingsplan hochladen oder mit strecke_suchen holen.";
+  }
+
+  // ── STRECKE SELBST HOLEN (AUFTRAG-STRECKE-UND-HOEHENMETER.md, Phase 2) ──
+  //
+  // Auf Zuruf: auch fuer C-Rennen, auch ein zweites Mal, und mit der Seite,
+  // die der Athlet nennt. Die Suche laeuft hier IM Gespraech (10–30 s) —
+  // der Athlet hat gefragt und wartet auf genau diese Antwort. Geprueft wird
+  // trotzdem: eine Datei, die nicht zu den offiziellen Zahlen passt, wird
+  // nicht hinterlegt, auch wenn er darum bittet.
+  if (input.action === "strecke_suchen") {
+    if (!input.id) return "Zum Suchen der Strecke brauche ich die id des Wettkampfs aus dem Saisonkalender.";
+    if (input.url) {
+      const g = pruefeAdresse(input.url.trim());
+      if (!g.ok) return `Mit dieser Adresse kann ich nichts abrufen (${g.text}). Ich brauche einen https-Link zur Seite des Veranstalters.`;
+    }
+    const a = await sucheUndSpeichere(userId, input.id, { zuruf: true, url: input.url?.trim() || null });
+    return a.text || "Die Streckensuche lieferte nichts.";
   }
 
   // ── ABSAGEN, NICHT LOESCHEN ──────────────────────────────────────────────
@@ -325,7 +364,40 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
       return "Ein Trainingslager braucht ein Enddatum (endDate, YYYY-MM-DD) — sonst hat die Volumenregel aus 18.1 keinen Zeitraum.";
     }
 
-    const ok = await updateRace(userId, input.id, {
+    // ── ECKDATEN, WIE DER ATHLET SIE NENNT ──────────────────────────────────
+    //
+    // Entscheid vom 23.09.2026: als Feld statt als Freitext in der Notiz —
+    // "12.5 km, 550 Hm" stand dort, wo keine Rechnung es lesen konnte. Seine
+    // Angabe gilt vor der des Veranstalters: er weiss, welche Variante er
+    // laeuft. Der Suchvermerk bleibt stehen.
+    let eckdatenText = "";
+    if (input.eckdaten) {
+      const plausibel = (v: number | undefined, max: number) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= max ? v : null);
+      const e = input.eckdaten;
+      const neu = {
+        distanzKm: plausibel(e.distanzKm, 1000),
+        hmAuf: plausibel(e.hmAuf, 20000),
+        hmAb: plausibel(e.hmAb, 20000),
+        hoechsterPunktM: plausibel(e.hoechsterPunktM, 9000),
+      };
+      if (neu.distanzKm == null && neu.hmAuf == null && neu.hmAb == null && neu.hoechsterPunktM == null) {
+        return "Die Eckdaten sind nicht plausibel (Distanz bis 1000 km, Hoehenmeter bis 20'000) — nichts geaendert.";
+      }
+      await setRaceEckdaten(userId, input.id, {
+        ...(bestand.eckdaten?.suche ? { suche: bestand.eckdaten.suche } : {}),
+        ...neu,
+        herkunft: "athlet",
+        url: null,
+        stand: new Date().toISOString(),
+      });
+      eckdatenText =
+        " Eckdaten hinterlegt." +
+        (!bestand.course && bestand.eckdaten?.suche?.ergebnis === "ungeprueft"
+          ? " Eine gefundene Streckendatei konnte ich bisher nicht pruefen — mit strecke_suchen pruefe ich sie jetzt gegen diese Zahlen."
+          : "");
+    }
+
+    const felder = {
       ...(input.name ? { name: input.name } : {}),
       ...(input.date ? { date: input.date } : {}),
       ...(input.priority ? { priority: input.priority } : {}),
@@ -334,7 +406,14 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
       ...(input.kind ? { kind: neuesKind } : {}),
       ...(input.endDate !== undefined ? { endDate: input.endDate } : {}),
       ...(vorb.wert !== undefined ? { vorbereitung: vorb.wert } : {}),
-    });
+    };
+    // Nur Eckdaten genannt: kein leeres UPDATE (Drizzle wirft bei einem
+    // leeren set), und am Plan aendert sich nichts.
+    if (Object.keys(felder).length === 0) {
+      revalidatePath("/plan");
+      return eckdatenText ? `Wettkampf «${bestand.name}»:${eckdatenText}` : "Nichts angegeben, was sich ändern liesse.";
+    }
+    const ok = await updateRace(userId, input.id, felder);
     if (!ok) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
     revalidatePath("/plan");
 
@@ -364,9 +443,9 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
 
     if (planAendertSich) {
       deferPlanRegeneration(userId, "Wettkampf geändert", true);
-      return "Wettkampf aktualisiert. Der Plan wird im Hintergrund darauf ausgerichtet.";
+      return `Wettkampf aktualisiert. Der Plan wird im Hintergrund darauf ausgerichtet.${eckdatenText}`;
     }
-    return "Wettkampf aktualisiert. Am Plan ändert sich nichts — Datum, Priorität und Art sind gleich geblieben.";
+    return `Wettkampf aktualisiert. Am Plan ändert sich nichts — Datum, Priorität und Art sind gleich geblieben.${eckdatenText}`;
   }
 
   // add
@@ -402,14 +481,16 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     return "Einen Hoehen-/Hitzeblock haenge ich an den WETTKAMPF, nicht an das Lager — die Zeitschiene rechnet rueckwaerts vom Wettkampfdatum.";
   }
 
-  const sport = input.sport ?? (await getAthleteProfile(userId)).sport;
-  await addRace(userId, {
+  const profil = await getAthleteProfile(userId);
+  const sport = input.sport ?? profil.sport;
+  const priority = istLager ? "C" : (input.priority ?? "B");
+  const neueId = await addRace(userId, {
     name: input.name,
     date: input.date,
     // Ein Lager hat keine Wettkampf-Prioritaet; "C" ist der Wert, der KEINEN
     // Taper ausloest (lib/framework.ts computeTaper) — genau richtig, und die
     // eigentliche Wirkung kommt ohnehin ueber kind.
-    priority: istLager ? "C" : (input.priority ?? "B"),
+    priority,
     sport,
     note: input.note,
     kind: istLager ? "trainingslager" : "wettkampf",
@@ -418,14 +499,27 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
   });
   revalidatePath("/plan");
   deferPlanRegeneration(userId, `${istLager ? "Trainingslager" : "Wettkampf"} "${input.name}" eingetragen`, true);
+  // Die Strecke gleich suchen (Entscheid b, AUFTRAG-STRECKE-UND-HOEHENMETER.md).
+  // Im Hintergrund: der Athlet bekommt das Ergebnis als eigene Nachricht, und
+  // diese Antwort wartet nicht 10–30 s darauf.
+  const suchtStrecke =
+    !istLager &&
+    streckensucheAngebracht(
+      { id: neueId, name: input.name, date: input.date, sport, priority, kind: "wettkampf" },
+      todayIsoIn(zeitzoneOderZurich(profil.timezone)),
+    );
+  if (suchtStrecke) stosseStreckensucheAn(userId, neueId);
   return istLager
     ? `Trainingslager "${input.name}" vom ${input.date} bis ${input.endDate} eingetragen. ` +
         "Im Lager darf das Volumen 30-50 % ueber dem bisherigen Niveau liegen, danach folgt eine Abklingwoche. " +
         "Die Erholungswerte schaue ich dort ENGER an als sonst, nicht lockerer."
-    : `"${input.name}" am ${input.date} als ${input.priority ?? "B"}-Wettkampf eingetragen. ` +
+    : `"${input.name}" am ${input.date} als ${priority}-Wettkampf eingetragen. ` +
         "Der Plan wird im Hintergrund darauf ausgerichtet (Tapering, Blockstruktur)." +
         (vorb.wert
           ? ` Vorbereitungsblock "${vorb.wert}" hinterlegt (16.3) — die Zeitschiene rechne ich rueckwaerts vom ` +
             "Wettkampfdatum, im Re-Akklimatisationsfenster fallen Tests und B-Rennen weg."
+          : "") +
+        (suchtStrecke
+          ? " Die offizielle Strecke suche ich im Hintergrund und pruefe sie gegen die Angaben des Veranstalters — das Ergebnis kommt als eigene Nachricht."
           : "");
 }

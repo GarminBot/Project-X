@@ -32,6 +32,7 @@ import {
   users,
   watchZiele,
   type WettkampfDaten,
+  type WettkampfEckdaten,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
 import type { GarminRunde, MorgenCheck, MxMessung } from "@/db/schema";
@@ -85,6 +86,7 @@ import {
 import { normalisiereSkelett } from "./skeleton";
 import { loeseZeitraum, type TagesblockAufgeloest } from "./tagesbloecke";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
+import { STRECKENSUCHE_HAENGT_NACH_MS, STRECKENSUCHE_WIEDER_NACH_FEHLER_MS } from "./streckenSucheFristen";
 
 export type AthleteProfile = {
   name: string;
@@ -2657,8 +2659,57 @@ export async function getRaces(userId: string, opts?: { mitAbgesagten?: boolean 
       vorbereitung: istVorbereitungstyp(r.vorbereitung) ? r.vorbereitung : null,
       course: r.course ?? undefined,
       wettkampfDaten: r.wettkampfDaten ?? null,
+      eckdaten: r.eckdaten ?? null,
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Eckdaten und Suchvermerk am Wettkampf setzen (lib/streckenSuche.ts).
+ * Ersetzt das ganze Feld — der Aufrufer hat den Stand gelesen und fuehrt ihn
+ * zusammen. null loescht.
+ */
+export async function setRaceEckdaten(userId: string, id: string, eckdaten: WettkampfEckdaten | null): Promise<boolean> {
+  const r = await db
+    .update(racesTable)
+    .set({ eckdaten })
+    .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id)))
+    .returning({ id: racesTable.id });
+  return r.length > 0;
+}
+
+/**
+ * Die Streckensuche fuer diesen Wettkampf reservieren — atomar.
+ *
+ * Ein bedingtes UPDATE setzt `eckdaten.suche = laeuft`; nur wer es setzen
+ * konnte, sucht. Dieselbe Machart wie beanspruchePlanNeuplanung: zwei
+ * Anstoesse (Anlegen und Athleten-Takt, oder zwei Kalender-Abgleiche) laufen
+ * sonst beide und zahlen doppelt.
+ *
+ * Ohne `zuruf` nur, wenn noch nie gesucht wurde — oder ein Lauf haengt, oder
+ * ein technischer Fehler lange genug her ist. Mit `zuruf` (der Athlet fragt
+ * ausdruecklich) immer, ausser es laeuft gerade einer.
+ */
+export async function beansprucheStreckensuche(userId: string, id: string, zuruf = false): Promise<boolean> {
+  const jetzt = new Date();
+  const haengt = new Date(jetzt.getTime() - STRECKENSUCHE_HAENGT_NACH_MS).toISOString();
+  const fehlerAlt = new Date(jetzt.getTime() - STRECKENSUCHE_WIEDER_NACH_FEHLER_MS).toISOString();
+  const suche = sql`${racesTable.eckdaten} -> 'suche'`;
+  const ergebnis = sql`(${racesTable.eckdaten} -> 'suche' ->> 'ergebnis')`;
+  const am = sql`(${racesTable.eckdaten} -> 'suche' ->> 'am')`;
+  const laeuftFrisch = sql`(${ergebnis} = 'laeuft' and ${am} > ${haengt})`;
+  const bedingung = zuruf
+    ? sql`not coalesce(${laeuftFrisch}, false)`
+    : sql`(${suche} is null
+        or (${ergebnis} = 'laeuft' and ${am} <= ${haengt})
+        or (${ergebnis} = 'fehler' and ${am} <= ${fehlerAlt}))`;
+  const vermerk = JSON.stringify({ am: jetzt.toISOString(), ergebnis: "laeuft", hinweis: null });
+  const r = await db
+    .update(racesTable)
+    .set({ eckdaten: sql`jsonb_set(coalesce(${racesTable.eckdaten}, '{}'::jsonb), '{suche}', ${vermerk}::jsonb, true)` })
+    .where(and(eq(racesTable.userId, userId), eq(racesTable.id, id), bedingung))
+    .returning({ id: racesTable.id });
+  return r.length > 0;
 }
 
 /**

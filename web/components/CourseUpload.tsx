@@ -3,6 +3,49 @@
 import { useState, useTransition } from "react";
 import { deleteRaceCourseAction, uploadRaceCourseAction } from "@/lib/actions";
 import { MAX_ZEICHEN, parseGpxPunkte, verdichte, type Streckenprofil } from "@/lib/gpx";
+import type { WettkampfEckdaten } from "@/db/schema";
+
+function hostVon(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * Eckdaten der Strecke mit Herkunft (AUFTRAG-STRECKE-UND-HOEHENMETER.md,
+ * Phase 2). Die offizielle Zahl steht vorn: sie ist die, die der Athlet vom
+ * Veranstalter kennt — die aus der Datei gerechneten Hoehenmeter liegen
+ * absichtlich etwas darunter.
+ */
+function EckdatenZeile({ e }: { e: WettkampfEckdaten }) {
+  const zahl = (n: number) => n.toLocaleString("de-CH", { maximumFractionDigits: 1 });
+  const teile = [
+    e.distanzKm != null ? `${zahl(e.distanzKm)} km` : null,
+    e.hmAuf != null ? `${zahl(e.hmAuf)} Hm auf` : null,
+    e.hmAb != null ? `${zahl(e.hmAb)} Hm ab` : null,
+    e.hoechsterPunktM != null ? `höchster Punkt ${zahl(e.hoechsterPunktM)} m` : null,
+  ].filter(Boolean);
+  if (teile.length === 0) return null;
+  const herkunft = e.herkunft === "athlet" ? "deine Angabe" : e.url ? `laut ${hostVon(e.url)}` : "laut Veranstalter";
+  return (
+    <p className="mt-1 text-zinc-600 dark:text-zinc-400">
+      {e.herkunft === "athlet" ? "Eckdaten" : "Offiziell"}: {teile.join(" · ")} <span className="text-zinc-500">({herkunft})</span>
+    </p>
+  );
+}
+
+/** Wie die letzte Suche ausging — nur, wenn es dem Athleten etwas sagt. */
+function SuchStand({ e }: { e: WettkampfEckdaten }) {
+  const s = e.suche;
+  if (!s || s.ergebnis === "gespeichert") return null;
+  if (s.ergebnis === "laeuft") return <p className="mt-1 text-zinc-500">Ich suche gerade die offizielle Strecke …</p>;
+  if (s.ergebnis === "nur_eckdaten") {
+    return <p className="mt-1 text-zinc-500">Keine Streckendatei gefunden, die ich prüfen kann — nur die Eckdaten.</p>;
+  }
+  return <p className="mt-1 text-amber-700 dark:text-amber-400">Streckensuche: {s.hinweis ?? "nichts Passendes gefunden."}</p>;
+}
 
 /**
  * Streckenprofil zu einem Wettkampf hinterlegen (Abschnitt 13.5 / 7.3).
@@ -17,7 +60,15 @@ import { MAX_ZEICHEN, parseGpxPunkte, verdichte, type Streckenprofil } from "@/l
  * 40'000 Punkte), der Server rechnet daraus das Profil und prueft die Punkte
  * dabei selbst nach.
  */
-export function CourseUpload({ raceId, profil }: { raceId: string; profil?: Streckenprofil | null }) {
+export function CourseUpload({
+  raceId,
+  profil,
+  eckdaten,
+}: {
+  raceId: string;
+  profil?: Streckenprofil | null;
+  eckdaten?: WettkampfEckdaten | null;
+}) {
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null);
   const [laeuft, setLaeuft] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -74,6 +125,17 @@ export function CourseUpload({ raceId, profil }: { raceId: string; profil?: Stre
             </button>
           </form>
         </div>
+        {profil.fundort ? (
+          <p className="mt-1 text-zinc-600 dark:text-zinc-400">
+            Selbst geholt von{" "}
+            <a href={profil.fundort.seite} target="_blank" rel="noopener noreferrer" className="underline decoration-hairline underline-offset-[3px] hover:text-brand">
+              {hostVon(profil.fundort.seite)}
+            </a>
+            {profil.fundort.jahr != null ? ` · Datei von ${profil.fundort.jahr}` : ""}
+            {profil.fundort.variante ? ` · ${profil.fundort.variante}-Variante` : ""}
+          </p>
+        ) : null}
+        {eckdaten ? <EckdatenZeile e={eckdaten} /> : null}
         {profil.hatHoehen && profil.segmente.length > 1 && (
           <p className="mt-1 text-zinc-600 dark:text-zinc-400">
             {profil.segmente.filter((s) => s.klasse === "anstieg").length} Anstieg(e),{" "}
@@ -91,6 +153,8 @@ export function CourseUpload({ raceId, profil }: { raceId: string; profil?: Stre
 
   return (
     <div className="mt-2 text-xs">
+      {eckdaten ? <EckdatenZeile e={eckdaten} /> : null}
+      {eckdaten ? <SuchStand e={eckdaten} /> : null}
       <label className="inline-flex cursor-pointer items-center gap-2 text-zinc-500 underline hover:text-brand">
         <input
           type="file"

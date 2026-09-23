@@ -27,6 +27,7 @@ import { pruefeQuellenAusfall, type QuellenMeldung } from "@/lib/quellenAusfall"
 import { currentTimeIn, zeitzoneOderZurich } from "@/lib/time";
 import { syncAllProviders } from "@/lib/sync";
 import { runDueProactiveWork, type ProactiveOutcome } from "@/lib/proactive";
+import { stosseOffeneStreckensuchenAn } from "@/lib/streckenSucheAblauf";
 
 export type TickErgebnis = {
   userId: string;
@@ -100,6 +101,16 @@ export async function athletenTick(
     proaktiv = await runDueProactiveWork(userId, budgetEndetUm);
   } catch (err) {
     proaktivFehler = err instanceof Error ? err.message : String(err);
+  }
+
+  // Ganz am Schluss und nur ein Anstoss (eine Abfrage, die eigentliche Suche
+  // laeuft in ihrer eigenen Route): Wettkaempfe, die beim Anlegen keine
+  // Streckensuche bekamen — Bestand von vor dem Bau, ein verpasster Anstoss,
+  // ein Lauf, der haengen blieb (AUFTRAG-STRECKE-UND-HOEHENMETER.md, Phase 2).
+  try {
+    await stosseOffeneStreckensuchenAn(userId);
+  } catch (err) {
+    console.error(`Streckensuche fuer ${userId} nicht angestossen:`, err);
   }
 
   return { userId, syncFehler, proaktiv, quellenMeldungen, proaktivFehler, dauerMs: Date.now() - t0 };

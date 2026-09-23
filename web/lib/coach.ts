@@ -12,7 +12,7 @@ import { HOEHE_LAGER_AB_TAGE, istMxEinheit, istVorbereitungstyp } from "./mx";
 import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } from "./mehrsport";
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
 import { renderRennDiagnostik } from "./rennDiagnostik";
-import type { WettkampfDaten } from "@/db/schema";
+import type { WettkampfDaten, WettkampfEckdaten } from "@/db/schema";
 import { renderHyroxRahmen } from "./hyrox";
 import type { Streckenprofil } from "./gpx";
 import {
@@ -565,6 +565,32 @@ Trainings- und Ernaehrungsempfehlungen, keine Diagnosen. Bei Schmerzen oder Symp
  *    Einheit der Sportart da, und die Dauer ist ausdruecklich als Zeit
  *    beschriftet.
  */
+/**
+ * Die Strecke eines Wettkampfs in einer Zeile fuer die Wettkampfliste
+ * (AUFTRAG-STRECKE-UND-HOEHENMETER.md, Phase 2): Eckdaten mit Herkunft, ob
+ * eine Datei hinterlegt ist — und wenn die Suche nichts Passendes fand,
+ * warum. Ohne das beantwortete der Coach "hast du die Strecke gefunden?" aus
+ * dem Bauch. Leer, wenn es nichts zu sagen gibt.
+ */
+export function streckeZeile(r: { course?: Streckenprofil | null; eckdaten?: WettkampfEckdaten | null }): string {
+  const e = r.eckdaten;
+  const eigene = e?.distanzKm != null || e?.hmAuf != null;
+  const km = e?.distanzKm ?? (r.course ? Math.round(r.course.distanzM / 100) / 10 : null);
+  const auf = e?.hmAuf ?? (r.course?.hatHoehen ? r.course.hmAuf : null);
+  const ab = e?.hmAb ?? (r.course?.hatHoehen ? r.course.hmAb : null);
+  const teile: string[] = [];
+  if (km != null || auf != null) {
+    const zahlen = [km != null ? `${km} km` : null, auf != null ? `+${auf}${ab != null ? `/-${ab}` : ""} Hm` : null].filter(Boolean).join(", ");
+    const herkunft = eigene ? (e?.herkunft === "athlet" ? "laut Athlet" : "laut Veranstalter") : "aus der Streckendatei";
+    teile.push(`${zahlen} ${herkunft}${r.course ? ", Streckendatei hinterlegt" : ", keine Streckendatei"}`);
+  }
+  const s = e?.suche;
+  if (!r.course && s && s.ergebnis !== "gespeichert" && s.ergebnis !== "nur_eckdaten") {
+    teile.push(s.ergebnis === "laeuft" ? "Streckensuche laeuft" : `Streckensuche ohne passende Datei: ${(s.hinweis ?? s.ergebnis).slice(0, 140)}`);
+  }
+  return teile.length ? ` · Strecke: ${teile.join("; ")}` : "";
+}
+
 function aktivitaetsZeile(a: Activity, mitQuelle = false): string {
   const teile = [`${a.distanceKm} km`, `${a.durationMin} Min Dauer`];
   if (a.avgHr) teile.push(`Ø Puls ${a.avgHr} bpm`);
@@ -1764,6 +1790,8 @@ export function buildAthleteContext(params: {
     vorbereitung?: string | null;
     /** R-60/R-65: Rennresultat, Zeitbudget, Renntaktik. */
     wettkampfDaten?: WettkampfDaten | null;
+    /** Eckdaten der Strecke und Stand der Streckensuche (lib/streckenSuche.ts). */
+    eckdaten?: WettkampfEckdaten | null;
   }[];
   /**
    * ABGESAGTE Termine im Umfeld — reines Gedaechtnis, steuern nichts.
@@ -2277,7 +2305,7 @@ export function buildAthleteContext(params: {
       ? races
           .map(
             (r) =>
-              `- ${r.date}: ${r.name} (Prioritaet ${r.priority}${r.note ? " - " + r.note : ""})${r.id ? ` [id ${r.id}]` : ""}`,
+              `- ${r.date}: ${r.name} (Prioritaet ${r.priority}${r.note ? " - " + r.note : ""})${streckeZeile(r)}${r.id ? ` [id ${r.id}]` : ""}`,
           )
           .join("\n")
       : "Keine Wettkaempfe im Kalender. Erwaehnt der Athlet einen Termin, trag ihn mit manage_races ein - ohne Eintrag findet kein Tapering statt.";
@@ -2308,7 +2336,7 @@ export function buildAthleteContext(params: {
             const lager = r.kind === "trainingslager";
             const zeitraum = lager && r.endDate && r.endDate !== r.date ? ` bis ${r.endDate}` : "";
             const art = lager ? "Trainingslager" : `Prio ${r.priority}`;
-            return `- ${r.date}${zeitraum}: ${r.name} (${art})${r.id ? ` [id ${r.id}]` : ""}`;
+            return `- ${r.date}${zeitraum}: ${r.name} (${art})${streckeZeile(r)}${r.id ? ` [id ${r.id}]` : ""}`;
           })
           .join("\n") +
         (kuenftig.length > kompakt.length

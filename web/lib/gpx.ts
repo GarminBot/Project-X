@@ -477,6 +477,26 @@ export type Streckenprofil = {
   unsicher: boolean;
   hinweise: string[];
   erstelltAm: string;
+  /**
+   * Woher die Datei kam, wenn der Coach sie selbst gefunden hat
+   * (lib/streckenSuche.ts). Fehlt bei Upload und Telegram — dort weiss der
+   * Athlet, woher sie ist.
+   *
+   * Das Jahr steht dabei, weil Veranstalter alte Dateien stehen lassen
+   * ("Originalstrecke_2024.gpx" fuer das Rennen 2026): passt sie trotzdem zu
+   * den offiziellen Zahlen, wird sie genommen — aber der Athlet soll es wissen.
+   */
+  fundort?: {
+    /** Die Datei selbst. */
+    url: string;
+    /** Die Seite des Veranstalters, auf der sie verlinkt war. */
+    seite: string;
+    abgerufenAm: string;
+    /** Jahr aus Datei- oder Pfadname, wenn eins darin steht. */
+    jahr: number | null;
+    /** "Schlechtwetter" o.ae., wenn es eine Ersatzstrecke ist. */
+    variante: string | null;
+  };
 };
 
 /** Median dreier Werte — entfernt Einzelspitzen, statt sie wie ein Mittelwert zu verteilen. */

@@ -952,9 +952,9 @@ function Termin({
         ) : null}
         {t.taperNote ? <p className="mt-1 text-[12.5px] text-amber-700 dark:text-amber-400">{t.taperNote}</p> : null}
         {t.vorbereitungText ? <p className="mt-1 text-[12.5px] text-sky-700 dark:text-sky-400">{t.vorbereitungText}</p> : null}
-        {!lager && (r.priority !== "C" || r.course) ? (
+        {!lager && (r.priority !== "C" || r.course || r.eckdaten) ? (
           <div className="mt-1.5">
-            <CourseUpload raceId={r.id} profil={r.course} />
+            <CourseUpload raceId={r.id} profil={r.course} eckdaten={r.eckdaten} />
           </div>
         ) : null}
       </div>

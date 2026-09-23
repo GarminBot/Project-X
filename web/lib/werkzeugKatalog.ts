@@ -159,11 +159,11 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Termine",
     name: "manage_races",
     wofuer:
-      "Trägt einen Wettkampf (steuert das Tapering) oder ein Trainingslager (steuert das Volumen) in den Saisonkalender ein, ändert oder löscht ihn; clear_course entfernt ein hinterlegtes Streckenprofil. resultat erfasst ein Rennresultat mit Segmenten und Perzentilen (Hyrox-Splits, Triathlon-Disziplinen, km-Splits, MX-Rundenzeiten), zeitbudget die Zielzeit als Summe von Komponenten-Zielen mit Massnahme, taktik die vorab fixierte Renntaktik (R-60/R-64/R-65). Felder: name, date, priority A/B/C, sport, note, kind, endDate, vorbereitung (hoehe/hitze_kurz/hitze_lang), segmente, gesamtSek, zielSek, stretchSek, komponenten, punkte.",
+      "Trägt einen Wettkampf (steuert das Tapering) oder ein Trainingslager (steuert das Volumen) in den Saisonkalender ein, ändert oder löscht ihn; clear_course entfernt ein hinterlegtes Streckenprofil, strecke_suchen holt die offizielle Strecke des Veranstalters und prüft sie gegen seine Zahlen (bei A/B-Rennen läuft das nach dem Eintragen von selbst), update mit eckdaten legt Distanz und Höhenmeter ab, die der Athlet nennt. resultat erfasst ein Rennresultat mit Segmenten und Perzentilen (Hyrox-Splits, Triathlon-Disziplinen, km-Splits, MX-Rundenzeiten), zeitbudget die Zielzeit als Summe von Komponenten-Zielen mit Massnahme, taktik die vorab fixierte Renntaktik (R-60/R-64/R-65). Felder: name, date, priority A/B/C, sport, note, kind, endDate, vorbereitung (hoehe/hitze_kurz/hitze_lang), segmente, gesamtSek, zielSek, stretchSek, komponenten, punkte.",
     wann:
       "Ein Renntermin, ein Trainingslager, eine Zielzeit oder eine Änderung daran: \"ich laufe am 12.10. den Marathon\", \"das Rennen fällt aus\", \"im Mai bin ich zwei Wochen im Camp\". Und nach einem Rennen mit Splits: \"hier meine Hyrox-Zeiten\" → resultat, dann zeitbudget, vor dem nächsten Rennen taktik.",
     achtung:
-      "update, delete und clear_course brauchen die id aus dem Saisonkalender. Ein Trainingslager ohne endDate wird abgelehnt. Der Höhen-/Hitzeblock gehört an den Wettkampf, nie an das Lager, und ist für Einsteiger gesperrt. Ein GPX hochladen geht nur über /plan, hier lässt es sich nur entfernen.",
+      "update, delete, clear_course und strecke_suchen brauchen die id aus dem Saisonkalender. Ein Trainingslager ohne endDate wird abgelehnt. Der Höhen-/Hitzeblock gehört an den Wettkampf, nie an das Lager, und ist für Einsteiger gesperrt. strecke_suchen nimmt nur Seiten des Veranstalters (oder die, die der Athlet nennt) und hinterlegt eine Datei nur, wenn sie zu den offiziellen Zahlen passt; eine eigene Datei lädt der Athlet unter /plan hoch.",
   },
   {
     gruppe: "Termine",

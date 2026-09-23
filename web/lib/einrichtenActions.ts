@@ -26,6 +26,7 @@ import {
 import { extractTrainingHistoryFromDokument, type DokumentTeil } from "./trainingHistory";
 import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "./dokumentWerte";
 import { deferPlanRegeneration } from "./plan";
+import { stosseStreckensucheAn } from "./streckenSucheAblauf";
 import { verarbeiteGesundheit, zerlegeFreitext, type GesundheitErgebnis } from "./einrichtenGesundheit";
 import { sendeWillkommen, type WillkommenErgebnis } from "./einrichtenAbschluss";
 import { mergeSkelett } from "./skeleton";
@@ -98,6 +99,9 @@ export async function speichereWettkampf(
   if (doppelt) return { ok: true, id: doppelt.id };
 
   const id = await addRace(user.sub, { ...p.wert, sport, kind: "wettkampf" });
+  // Die Strecke gleich suchen (Entscheid b, AUFTRAG-STRECKE-UND-HOEHENMETER.md);
+  // ob es angebracht ist, entscheidet die Route.
+  stosseStreckensucheAn(user.sub, id);
   return { ok: true, id };
 }
 

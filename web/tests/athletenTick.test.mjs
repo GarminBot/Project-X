@@ -102,9 +102,19 @@ test("die Reihenfolge ist nicht beliebig", async (t) => {
   await t.test("jeder Schritt ist einzeln gekapselt", () => {
     // Ein fehlgeschlagener Sync darf weder den Zeitstempel noch die
     // Ausfall-Pruefung noch den proaktiven Lauf mitreissen — sonst faellt ein
-    // Athlet mit abgelaufenem Token dauerhaft aus der Rotation. Vier Schritte,
-    // vier try-Bloecke (seit 21.09.2026; vorher drei).
-    assert.equal((quelle.match(/try \{/g) ?? []).length, 4);
+    // Athlet mit abgelaufenem Token dauerhaft aus der Rotation. Fuenf Schritte,
+    // fuenf try-Bloecke (seit 23.09.2026 der Anstoss der Streckensuche;
+    // 21.09. vier, davor drei).
+    assert.equal((quelle.match(/try \{/g) ?? []).length, 5);
+  });
+
+  await t.test("der Anstoss der Streckensuche steht ganz am Schluss", () => {
+    // Er ist nur eine Abfrage und ein Anstoss — aber wirft er, darf das den
+    // proaktiven Lauf nicht treffen, und er soll dessen Zeitbudget nicht
+    // vorab anknabbern.
+    const p = i("runDueProactiveWork(userId");
+    const s = i("stosseOffeneStreckensuchenAn(userId)");
+    assert.ok(s > p, "der Anstoss steht vor dem proaktiven Lauf");
   });
 
   await t.test("und der Zeitstempel-Fehler wird bewusst geschluckt", () => {

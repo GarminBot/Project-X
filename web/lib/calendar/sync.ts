@@ -36,6 +36,7 @@ import { fetchIcsFeed, parseIcsEvents } from "./icsFeed";
 import { fetchMicrosoftEvents, microsoftEigeneAdresse, refreshMicrosoftToken } from "./microsoft";
 import { caldavTermine } from "./caldav";
 import { normalisiereTermin, type RohTermin } from "./normalize";
+import { stosseOffeneStreckensuchenAn } from "../streckenSucheAblauf";
 
 /**
  * Wie weit nach vorn geschaut wird.
@@ -233,6 +234,15 @@ export async function syncCalendarForUser(userId: string, provider: CalendarProv
               })),
             { von: heute, bis: suchBis },
           );
+          // Neue Wettkaempfe bekommen ihre Strecke gesucht (Entscheid b,
+          // AUFTRAG-STRECKE-UND-HOEHENMETER.md) — welche es brauchen (A/B,
+          // Strecken-Sportart), entscheidet streckensucheAngebracht. Ein
+          // Fussball-Vereinsabo loest damit nichts aus.
+          if (r.neu > 0) {
+            await stosseOffeneStreckensuchenAn(userId).catch((err) =>
+              console.warn(`Streckensuche nach Kalender-Abgleich fuer ${userId} nicht angestossen:`, err),
+            );
+          }
           if (r.neu + r.aktualisiert + r.entfernt + r.uebernommen + r.abgekoppelt > 0) {
             const teile = [`${r.neu} neu`, `${r.aktualisiert} aktualisiert`, `${r.entfernt} entfernt`];
             if (r.uebernommen > 0) teile.push(`${r.uebernommen} vorhandene übernommen`);

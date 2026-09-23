@@ -136,7 +136,31 @@ export type StrukturAntwort = {
   usage: Anthropic.Usage;
   model: string;
   dauerMs: number;
+  /**
+   * Die Adressen, die die Websuche gefunden hat — aus OpenRouters
+   * `annotations`, also vom SUCHDIENST und nicht aus dem Modelltext. Nur
+   * dort vorhanden, wo `webSuche` lief und nicht gestreamt wurde.
+   *
+   * Gebraucht von der Streckensuche (lib/streckenSuche.ts): eine Adresse, die
+   * das Modell nennt, zaehlt nur, wenn sie hier steht — so kann es keine
+   * erfinden, genau wie bei den Europe-PMC-Fundstellen in lib/recherche.ts.
+   */
+  fundadressen?: { url: string; titel: string }[];
 };
+
+/** Die Fundadressen aus OpenRouters `annotations` (url_citation). */
+export function fundadressenAus(nachricht: unknown): { url: string; titel: string }[] {
+  const liste = (nachricht as { annotations?: unknown } | null)?.annotations;
+  if (!Array.isArray(liste)) return [];
+  const raus: { url: string; titel: string }[] = [];
+  for (const a of liste) {
+    const u = (a as { url_citation?: { url?: unknown; title?: unknown } })?.url_citation;
+    if (typeof u?.url !== "string" || !/^https?:\/\//i.test(u.url)) continue;
+    if (raus.some((r) => r.url === u.url)) continue;
+    raus.push({ url: u.url, titel: typeof u.title === "string" ? u.title.slice(0, 200) : "" });
+  }
+  return raus;
+}
 
 /**
  * Was das gewaehlte Modell mit den Anhaengen anfangen kann.
@@ -502,6 +526,7 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
     // bekam damit eine Fiktion in api_usage.provider, also genau in der
     // Spalte, die es beantworten soll.
     let gemeldeterAnbieter: string | null = null;
+    let fundadressen: { url: string; titel: string }[] | undefined;
     if (a.stream) {
       ({ text, usage, finish, provider: gemeldeterAnbieter } = await leseStrom(res, a.onText));
     } else {
@@ -509,6 +534,7 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
       if (j.error) throw new Error(`OpenRouter: ${JSON.stringify(j.error).slice(0, 300)}`);
       const w = (j.choices as Array<Record<string, unknown>>)[0];
       text = String((w?.message as { content?: string } | undefined)?.content ?? "");
+      if (a.webSuche) fundadressen = fundadressenAus(w?.message);
       usage = j.usage;
       finish = w?.finish_reason ? String(w.finish_reason) : null;
       if (typeof j.provider === "string") gemeldeterAnbieter = j.provider;
@@ -524,7 +550,14 @@ async function ueberOpenRouter(a: StrukturAnfrage): Promise<StrukturAntwort> {
     }
     spurLoggen({ label: a.label, model: a.model, provider: anbieter, dauerMs: Date.now() - t0, stopReason, herkunft: a.herkunft, rueckfallVon: a.rueckfallVon, rueckfallGrund: a.rueckfallGrund });
 
-    return { text: text.trim(), stopReason, usage: usage as Anthropic.Usage, model: a.model, dauerMs: Date.now() - t0 };
+    return {
+      text: text.trim(),
+      stopReason,
+      usage: usage as Anthropic.Usage,
+      model: a.model,
+      dauerMs: Date.now() - t0,
+      ...(fundadressen ? { fundadressen } : {}),
+    };
   } catch (err) {
     spurFehler(a.label, a.model, err);
     // KEIN Rueckfall auf Anthropic (rueckfallModellFuer liefert fuer

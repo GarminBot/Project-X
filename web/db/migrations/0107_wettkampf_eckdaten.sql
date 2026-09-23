@@ -1,0 +1,16 @@
+-- Eckdaten einer Wettkampfstrecke und der Stand der Streckensuche
+-- (AUFTRAG-STRECKE-UND-HOEHENMETER.md, Phase 2). Typ WettkampfEckdaten in
+-- db/schema.ts.
+--
+-- Entscheid vom 23.09.2026: Eckdaten als eigenes Feld statt Freitext in der
+-- Notiz. Bis hierher stand "12.5 km, 550 Hm" nur in races.note, wo es keine
+-- Rechnung lesen konnte.
+--
+-- Rein additiv: Migration ZUERST gegen Produktion, dann Code.
+--
+-- ZUM `when` IM JOURNAL: 30 s nach 0106 und 30 s VOR 0106_ernaehrungsplan aus
+-- dem Worktree essplan (1790189850793), der noch nicht auf main und nicht in
+-- Produktion ist. Der Migrator wendet nur an, was juenger ist als die zuletzt
+-- angewendete Migration — laege dieser Zeitstempel hinter dem von essplan,
+-- wuerde dessen Migration nach dieser hier lautlos uebersprungen.
+ALTER TABLE "races" ADD COLUMN IF NOT EXISTS "eckdaten" jsonb;

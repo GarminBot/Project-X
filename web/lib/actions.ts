@@ -19,6 +19,7 @@ import { istVorbereitungstyp } from "./mx";
 import { baueStreckenprofil } from "./gpx";
 import { deriveNutritionTargets, refreshDailyNutritionTarget } from "./nutritionStore";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
+import { stosseStreckensucheAn } from "./streckenSucheAblauf";
 import { verschiebeQuelle } from "./sourcePriority";
 import { vergissZyklusEinwilligung } from "./llm/zyklusSchutz";
 import { trenneVerbindung } from "./verbindungTrennen";
@@ -972,7 +973,7 @@ export async function addRaceAction(formData: FormData) {
   // Ohne Auswahl (oder bei einem unbekannten Wert) gilt die Hauptsportart.
   const rawSport = String(formData.get("sport") ?? "");
   const sport = istSport(rawSport) && [profile.sport, ...profile.secondarySports].includes(rawSport) ? rawSport : profile.sport;
-  await addRace(user.sub, {
+  const neueId = await addRace(user.sub, {
     name,
     date,
     // "C" loest keinen Taper aus (computeTaper) — richtig fuer ein Lager, dort
@@ -987,6 +988,10 @@ export async function addRaceAction(formData: FormData) {
   // Ein neuer Wettkampf verschiebt Blockstruktur und Tapering — der Plan muss
   // sich daran ausrichten, sonst steht der Termin nur dekorativ im Kalender.
   deferPlanRegeneration(user.sub, `${istLager ? "Trainingslager" : "Wettkampf"} "${name}" eingetragen`, true);
+  // Die Strecke gleich suchen (Entscheid b, AUFTRAG-STRECKE-UND-HOEHENMETER.md).
+  // Ob es angebracht ist (A/B, Strecken-Sportart, kein Lager), entscheidet die
+  // Route selbst — hier wird nur angestossen.
+  if (!istLager) stosseStreckensucheAn(user.sub, neueId);
   revalidatePath("/plan");
 }
 

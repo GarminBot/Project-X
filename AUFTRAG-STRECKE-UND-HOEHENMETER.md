@@ -309,6 +309,81 @@ Diese Punkte sind nicht entschieden, ich würde sie so bauen:
 
 **Nicht verifizierbar:** ob Garmins Übersicht `elevationLoss` wirklich liefert (kein echter Abruf aus dieser Umgebung). Fehlt das Feld, bleibt der Abstieg leer, ohne Schaden. Das zeigt der erste Garmin-Detailabruf nach dem Deploy.
 
+### Phase 2 — gebaut am 23./24.09.2026
+
+**Was jetzt gilt:**
+- **`races.eckdaten`** (jsonb, Migration 0107): Distanz, Hm auf/ab, höchster Punkt, `herkunft`, Seite, Stand — und der Suchvermerk `suche: {am, ergebnis, hinweis}`.
+  - `herkunft` ist „veranstalter" (auf dessen Seite belegt) oder „athlet" (im Gespräch genannt, über `manage_races`).
+- **`lib/fremdAbruf.ts`**, der erste Abruf beliebiger fremder Adressen im Projekt:
+  - Nur `https`, keine Zugangsdaten in der Adresse, kein `localhost`/`.local`/`.internal`.
+  - Die Adressprüfung sitzt im `lookup` des Sockets und verwirft, sobald IRGENDEINE aufgelöste Adresse intern ist. Eine Prüfung vor dem Abruf allein liesse ein DNS-Rebinding zwischen Prüfung und Verbindung durch.
+  - Umleitungen von Hand, höchstens 3, jede neu geprüft; 10 s; Grösse beim Lesen des Stroms begrenzt; `accept-encoding: identity`.
+  - `robots.txt` nach RFC 9309: 4xx heisst erlaubt, 5xx oder Netzfehler heisst verboten.
+- **Fundadressen:** `strukturierterAufruf` gibt bei einer Websuche die `url_citation`-Annotationen zurück (`fundadressenAus`). Nur Adressen aus dieser Liste können offiziell werden, nie eine, die das Modell selbst hinschreibt.
+- **`lib/streckenSuche.ts`** ist der Kern und schreibt nicht in die Datenbank.
+  1. Websuche „*Name* *Jahr* Strecke GPX". Ein quarantäniertes Modell wählt die Veranstalterseite. Angenommen wird sie nur, wenn sie in den Fundadressen steht und keine Sammelseite ist. Nach einer Umleitung zählt das Ziel. Formatnamen, die es an vielen Orten gibt (Backyard Ultra, Stadtlauf), soll das Modell ohne eindeutigen Treffer mit null beantworten.
+  2. Rundgang ohne Modell, höchstens 10 Seiten und 5 Dateien. Er beginnt auf der Startseite, bei einem 4xx auf der Wurzel der Domain. Dazu kommen die Fundadressen derselben Domain und eine Ebene tiefer die Links mit Strecken-Stichworten.
+     - Berücksichtigt: `<base href>` (Contao), Links in Seitendaten (`gpxUrl`, UTMB `track`).
+     - Dieselbe Datei aus mehreren Sprachseiten wird nur einmal geladen. PDFs werden nicht als Seite geholt.
+  3. Eckdaten liest bei UTMB kein Modell, sie kommen aus `track`. Sonst liest ein quarantäniertes Modell, und die Belegpflicht gilt: jede Zahl muss wörtlich auf der Seite stehen.
+  4. Dateiprüfung: Die Distanz darf ±10 % abweichen. Die Höhenmeter müssen im Verhältnis 0.70–1.25 zum offiziellen Wert liegen, gerechnet als Summe im 25-m-Raster ohne Hysterese.
+     - Liegt keine offizielle Zahl vor, gilt die Angabe des Athleten, sonst die Zahl aus seiner Notiz.
+     - Unter mehreren passenden Dateien gilt diese Reihenfolge: keine Variante vor der Variante, dann das neuere Jahr, dann die Wahl des Modells, dann die kleinste Abweichung.
+  5. Steht das Renndatum auf keiner geladenen Seite (Deutsch, Englisch, Französisch, Italienisch, Portugiesisch, Spanisch), sagt der Hinweis das dazu.
+  - Ergebnisse: `gespeichert`, `nur_eckdaten`, `unpassend`, `ungeprueft` (Datei da, aber keine Zahl zum Vergleichen), `nichts`, `fehler`.
+- **`lib/streckenSucheAblauf.ts`** reserviert, sucht, speichert und meldet.
+  - Die Reservierung ist atomar über `suche.ergebnis = "laeuft"`. Hängt ein Lauf länger als 15 min, gilt er als liegen geblieben. Nach einem technischen Fehler wird nach 6 h neu gesucht.
+  - Vor dem Speichern wird die Zeile frisch gelesen: Eine Datei, die der Athlet während der Suche hochgeladen hat, gewinnt.
+  - Die Meldung geht per Telegram, sonst in den Chat, ohne Mail. Sie kommt einmal je Rennen und Ergebnis. Bei Zuruf antwortet der Coach selbst, und bei einem technischen Fehler kommt keine Meldung.
+- **Auslöser:** Formular auf `/plan`, Einrichtung, Chat-Werkzeug beim Anlegen und Kalender-Abgleich. Dazu kommt der **Athleten-Takt als Sicherheitsnetz** mit höchstens 2 Anstössen je Takt.
+  - Die Suche läuft über die interne Route `/api/internal/strecke-suchen` (maxDuration 300), angestossen per `after()` und fetch mit 10-s-Abbruch.
+- **`manage_races`:**
+  - `strecke_suchen`: auch für C-Rennen und ein zweites Mal. Eine Adresse, die der Athlet nennt, gilt als offiziell.
+  - `update` nimmt `eckdaten` an und legt sie mit Herkunft „athlet" ab.
+- **Kontext:** In der Wettkampfliste steht z.B. „· Strecke: 42.1 km, +2609/-2609 Hm laut Veranstalter, Streckendatei hinterlegt", oder warum die Suche nichts fand.
+- **`/plan`:** Die Karte zeigt die Zeile „Offiziell: …", den Stand der Suche und den Fundort („Selbst geholt von *host* · Datei von 2024"). Sie erscheint jetzt auch für ein C-Rennen, sobald es Eckdaten hat.
+
+**Abweichungen vom Plan oben, mit Grund:**
+- **Höhenmeter 0.70–1.25 gegen die Rastersumme** statt 0.75–1.10 gegen die Profil-Hm. Beim Swiss Canyon Trail zählt der Veranstalter jede Welle: 2'632 Hm offiziell gegen 1'738 aus dem Profil mit 10-m-Hysterese (0.66). Die Rastersumme derselben Datei ergibt 0.77. Mit der Plangrenze wäre die richtige Datei durchgefallen.
+- **Datumsprüfung dazu.** Beim Backyard Ultra wählte das Modell zuerst eine Veranstaltung in Loosdorf (AT) mit einer 6.7-km-Runde. Seither gibt es die Formatregel im Prompt, und der Hinweis sagt, wenn das Datum nirgends steht.
+- **Kein Nachlauf von Hand** (Punkt 9). Den Bestand erfasst der Takt von selbst, das gilt auch für jeden künftig verpassten Anstoss.
+- **Herkunft „datei" gestrichen.** Die Zahlen der Datei stehen im Profil selbst.
+- **Ein Suchtext statt einer Sprache je Land.** Die Messung fand die Seiten auch in Portugal und im Wallis. Ein zweiter Suchtext kostet eine zweite Websuche.
+
+**Messung über den echten Pfad** (echte Websuche, echte Veranstalterseiten, lokale Datenbank; 14 Rennen, die neun aus 1.2 plus die fünf aus der Produktion):
+
+| Rennen | Ergebnis | Warum |
+|---|---|---|
+| Eiger Ultra Trail E101 | gespeichert | 6 Dateien verlinkt, zwei passen. Die von 2026 (99.1 km) gewinnt gegen die genauere von 2024 (100.7 km). |
+| Zugspitz Grainau Trail | gespeichert | über die Umleitung auf zugspitz.utmb.world |
+| Jungfrau-Marathon | gespeichert | 42.3 km, +1'837 gegen 42.195 km, 1'953 Hm; „Datei von 2024" dazugesagt |
+| Swissalpine K42 | gespeichert | |
+| Swiss Canyon Trail | gespeichert | 52.9 km gegen 52.7 km; Höhenmeter siehe oben |
+| Swissalpine K23 | nicht übernommen, Nachfrage | Verlinkt ist nur die K12-Datei. Sie wird verworfen, die Nachfrage nennt den Grund. |
+| Sierre-Zinal | nur Eckdaten | 31 km; die Datei gibt es nur bei tracedetrail mit Login |
+| Aletsch-Halbmarathon | nur Eckdaten | |
+| Glacier 3000 Run | nur Eckdaten | |
+| Trail do Aqueduto | nur Eckdaten | 13 km, ±550 Hm; das Datum „11 de Outubro" wird seit den portugiesischen Monatsnamen gefunden |
+| Luzern Swiss City Marathon | nur Eckdaten | 42.195 km, ±190 Hm |
+| Gippingen Stauseelauf | nur Eckdaten | 7.53 km; die gefundene Seite war 404, die Zahlen kamen über die Wurzel |
+| Trail & Tarmac | nichts | Die Seite ist gefunden und das Datum steht dort, aber es gibt weder Datei noch Zahlen. |
+| Backyard Ultra | nichts | keine offizielle Seite unter den Treffern (siehe oben) |
+
+5 Dateien gespeichert, 6 Mal nur Eckdaten, eine richtig abgelehnt, zweimal nichts. **Keine falsche Datei gespeichert.** 4–25 s je Rennen.
+
+**Befunde der Messung, jeder behoben und mit eigenem Test:**
+- Zwei passende Dateien: die neuere gewinnt, nicht die genauere (Eiger).
+- `<base href>` wurde ignoriert, so lösten relative Links auf `/de/de/strecke.html` auf (Jungfrau).
+- Die Höhenmeter-Hysterese gegen das Zählen jeder Welle (Swiss Canyon, siehe oben).
+- Eine tote Fundadresse: Weiter geht es über die Wurzel. Ein 404 ohne Wurzel ist `nichts`, nicht `fehler`, sonst liefe die Suche alle 6 h gegen dieselbe tote Adresse (Gippingen).
+- `?file=…pdf` wurde als Seite geholt: die Panoramakarte des Jungfrau-Marathons, zu gross.
+- `.gpx/` mit Schrägstrich galt als zweiter Link, der Dateiname war leer (UTMB).
+- Dieselbe Datei aus drei Sprachseiten wurde dreimal geladen (Jungfrau).
+- Formatname trifft fremde Veranstaltung (Backyard Ultra).
+- Portugiesisches Datum „11 de Outubro" wurde nicht erkannt (Aqueduto).
+
+**Zur Migration:** 0107 hat `when` 1790189820793, liegt also vor `0106_ernaehrungsplan` aus dem Worktree essplan (1790189850793). Wer essplan mergt, nummeriert auf **0108** um und lässt das `when`. Lokal wurde 0107 von Hand eingespielt.
+
 ---
 
 ## Quellen

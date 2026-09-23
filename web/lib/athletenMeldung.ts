@@ -39,8 +39,15 @@ export type AthletenMeldung = {
   dedupKey: string;
   /** Der Text fuer Telegram und den Chatverlauf. **fett** ist erlaubt. */
   text: string;
-  /** Die Mail, falls kein Telegram da ist. Bekommt den vollen Namen aus dem Konto. */
-  mail: (name: string | null) => { betreff: string; text: string; html?: string };
+  /**
+   * Die Mail, falls kein Telegram da ist. Bekommt den vollen Namen aus dem Konto.
+   *
+   * Fehlt sie, geht die Meldung ohne Telegram nur in den Chat. Fuer Meldungen,
+   * die nicht dringend genug fuer eine Mail sind — etwa "fuer dein Rennen habe
+   * ich keine passende Streckendatei gefunden" (Vorschlag 2 im Strecken-
+   * Auftrag, bestaetigt am 23.09.2026).
+   */
+  mail?: (name: string | null) => { betreff: string; text: string; html?: string };
 };
 
 export type MeldungStatus = "gesendet" | "schon-gesendet" | "nur-chat" | "fehler";
@@ -104,7 +111,7 @@ export async function meldeAthleten(userId: string, m: AthletenMeldung): Promise
     }
   }
 
-  if (weg.email) {
+  if (weg.email && m.mail) {
     const inhalt = m.mail(weg.name);
     const versand = await sendeMail({ an: weg.email, ...inhalt, idempotenzSchluessel: `${m.kind}:${userId}:${m.dedupKey}` });
     if (!versand.ok) {

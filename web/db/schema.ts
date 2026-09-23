@@ -997,6 +997,40 @@ export type WettkampfDaten = {
   taktik?: { punkte: { art: "pacing" | "satzplan" | "technik" | "transition" | "sonstiges"; text: string }[]; fixiertAm: string };
 };
 
+/**
+ * Wie die letzte Streckensuche ausging (lib/streckenSuche.ts).
+ *
+ * "laeuft" ist zugleich die Reservierung: ein bedingtes UPDATE setzt es, und
+ * nur wer es setzen konnte, sucht. Ohne sie suchte ein Kalender-Wettkampf bei
+ * jedem Abgleich neu, und zwei gleichzeitige Anstoesse zahlten doppelt.
+ */
+export type StreckenSuchStand = {
+  am: string;
+  ergebnis: "laeuft" | "gespeichert" | "nur_eckdaten" | "unpassend" | "ungeprueft" | "nichts" | "fehler";
+  /** Klartext: was gefunden wurde und warum es (nicht) passt. */
+  hinweis: string | null;
+};
+
+/**
+ * Eckdaten einer Wettkampfstrecke (AUFTRAG-STRECKE-UND-HOEHENMETER.md,
+ * Phase 2): was der Veranstalter angibt oder der Athlet genannt hat — auch
+ * dann, wenn es keine Streckendatei gibt. Alles optional, weil die Zeile
+ * auch nur den Suchvermerk tragen kann.
+ */
+export type WettkampfEckdaten = {
+  distanzKm?: number | null;
+  hmAuf?: number | null;
+  hmAb?: number | null;
+  hoechsterPunktM?: number | null;
+  /** "veranstalter" = von dessen Seite, belegt; "athlet" = im Gespraech genannt. */
+  herkunft?: "veranstalter" | "athlet";
+  /** Die Seite, auf der die Zahlen stehen. */
+  url?: string | null;
+  /** Wann die Zahlen gesetzt wurden (ISO). */
+  stand?: string;
+  suche?: StreckenSuchStand;
+};
+
 export const WATCH_SPORTS = [
   "running",
   "cycling",
@@ -2455,6 +2489,18 @@ export const races = pgTable(
   cancelledAt: timestamp("cancelled_at", { withTimezone: true }),
   /** Grund der Absage, wie der Athlet ihn genannt hat ("Platz gesperrt"). */
   cancelNote: text("cancel_note"),
+  /**
+   * Eckdaten der Strecke und der Stand der Streckensuche (Typ
+   * WettkampfEckdaten, Migration 0107).
+   *
+   * EIGENE SPALTE, nicht in `course` und nicht in `wettkampf_daten`:
+   * `course` ist das aus einer Datei gerechnete Profil — Eckdaten gibt es auch
+   * ohne Datei, und ein Profil ohne Segmente liesse racePlan eine flache
+   * Strecke pacen. Und `rennBlock` in lib/coach.ts behandelt jede Zeile mit
+   * wettkampf_daten als "Rennen mit Diagnostik". Entscheid vom 23.09.2026:
+   * Eckdaten als eigenes Feld statt Freitext in der Notiz.
+   */
+  eckdaten: jsonb("eckdaten").$type<WettkampfEckdaten | null>(),
   /**
    * R-60 / R-65 (16.5.1, 16.6): Rennresultat mit Segmenten und Perzentilen,
    * das daraus hergeleitete Zeitbudget und die vorab fixierte Renntaktik.

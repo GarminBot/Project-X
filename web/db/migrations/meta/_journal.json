@@ -745,6 +745,13 @@
       "breakpoints": true
     },
     {
+      "idx": 107,
+      "version": "7",
+      "when": 1790189820793,
+      "tag": "0107_wettkampf_eckdaten",
+      "breakpoints": true
+    },
+    {
       "idx": 108,
       "version": "7",
       "when": 1790189800793,
