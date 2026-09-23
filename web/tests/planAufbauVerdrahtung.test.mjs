@@ -3,9 +3,11 @@
 //
 //  1. Der Aufbau kommt aus der EINEN Aufloesung (ladePlanSicht) und aus der
 //     gespeicherten Uhr-Struktur — keine zweite Quelle.
-//  2. NUR DIE HANDY-FASSUNG aendert sich (Regel seit dem 04.09.2026): die
-//     Laptop-Karte zeigt weiter den Text, und das Erzeugen laeuft nur auf
-//     schmalen Bildschirmen.
+//  2. HANDY UND LAPTOP ZEIGEN DENSELBEN AUFBAU. Zuerst nur auf dem Handy
+//     gebaut (Regel seit dem 04.09.2026), am 23.09.2026 vom Betreiber fuer
+//     beide gewollt ("gleich wie auf dem handy"). Die Waechter halten fest,
+//     dass keine Breite ihn wieder ausblendet und das Erzeugen nicht an der
+//     Bildschirmbreite haengt.
 //  3. Erzeugt wird ueber denselben Weg wie beim Push (beschaffeStruktur) —
 //     sonst zeigte die Seite etwas anderes, als spaeter auf der Uhr liegt.
 //  4. Nichts geht an Google, bevor der Athlet tippt.
@@ -41,25 +43,68 @@ test("1: der Aufbau wird in der Aufloesung gerechnet und bis zum Band durchgerei
   assert.match(klartext, /aufbau: p\.aufbau \?\? null/);
 });
 
-test("2: auf dem Laptop bleibt der Text, der Aufbau steht nur hinter md:hidden", () => {
-  const karte = ab(band, "function Karte(", 3500);
-  // Der Text: auf dem Handy aus, ab md sichtbar.
-  const text = ab(karte, "{e.detail ? (", 400);
-  assert.match(text, /className="[^"]*\bhidden\b[^"]*\bmd:block\b[^"]*"/, "der Laptop-Text muss ab md sichtbar bleiben");
-  // Der Aufbau: nur in einem md:hidden-Rahmen.
+/** Die Karte von ihrer Signatur bis zur naechsten Funktion — nicht eine feste Laenge. */
+function karteQuelle() {
+  const start = band.indexOf("function Karte(");
+  assert.ok(start >= 0, "Karte nicht gefunden");
+  const ende = band.indexOf("\nfunction ", start + 1);
+  return band.slice(start, ende > start ? ende : undefined);
+}
+
+/** Alle className-Werte der Elemente, die `stelle` im JSX umschliessen (offene Tags davor). */
+function umschliessendeKlassen(quelle, stelle) {
+  const davor = quelle.slice(0, stelle);
+  const offen = [];
+  for (const m of davor.matchAll(/<(\/?)([a-z][a-z0-9]*)\b([^>]*?)(\/?)>/g)) {
+    const [, zu, tag, attrs, selbst] = m;
+    if (selbst) continue;
+    if (zu) {
+      const i = offen.map((o) => o.tag).lastIndexOf(tag);
+      if (i >= 0) offen.splice(i);
+    } else {
+      offen.push({ tag, klasse: /className="([^"]*)"/.exec(attrs)?.[1] ?? "" });
+    }
+  }
+  return offen.map((o) => o.klasse);
+}
+
+test("2: die Karte zeigt den Aufbau auf jeder Breite — kein Rahmen blendet ihn aus", () => {
+  const karte = karteQuelle();
   const i = karte.indexOf("<EinheitAufbau");
   assert.ok(i >= 0, "die Karte muss den Aufbau zeigen");
-  const davor = karte.slice(Math.max(0, i - 120), i);
-  assert.match(davor, /<div className="md:hidden">\s*$/, "der Aufbau darf nur auf dem Handy stehen");
+  for (const k of umschliessendeKlassen(karte, i)) {
+    assert.doesNotMatch(k, /(^|\s)(hidden|md:hidden|sm:hidden|lg:hidden)(\s|$)/, `ein umschliessendes Element blendet den Aufbau aus: "${k}"`);
+  }
+  // Der Text des Coachs steht EINMAL — im Aufbau unter "Ausfuehrlich vom
+  // Coach", nicht zusaetzlich als eigene Laptop-Fassung in der Karte.
+  assert.doesNotMatch(karte, /\{e\.detail\b/, "e.detail gehoert in den Aufbau, nicht als zweite Fassung in die Karte");
 });
 
-test("2: erzeugt wird nur auf schmalen Bildschirmen — der Laptop ruft nichts auf", () => {
+test("4: der Aufbau haengt an der Einheit — beim Wechsel verfallen Fehler, offenes Video und Einwilligung", () => {
+  // Im Browser gesehen (24.09.2026): die Karte bleibt beim Wechsel innerhalb
+  // einer Woche stehen. Ohne key trug die Krafteinheit die Fehlermeldung der
+  // zuvor geoeffneten Rennrad-Einheit, und "Video laden" fuer Position B haette
+  // in der naechsten Einheit ein anderes Video ohne Einwilligung geladen.
+  const karte = karteQuelle();
+  const tag = /<EinheitAufbau\b[^>]*>/.exec(karte)?.[0];
+  assert.ok(tag, "die Karte muss den Aufbau zeigen");
+  assert.match(tag, /\bkey=\{[^}]*\be\.id\b/, "der Aufbau braucht einen key aus der Einheit");
+});
+
+test("2: erzeugt wird auf jeder Breite — keine Bildschirmpruefung vor dem Aufruf", () => {
   const effekt = ab(aufbauUi, "useEffect(() => {\n    if (aufbau", 700);
-  const pruefung = effekt.indexOf("window.matchMedia(HANDY).matches");
   const aufruf = effekt.indexOf("aufbauAction(");
-  assert.ok(pruefung >= 0 && aufruf >= 0, "Pruefung und Aufruf muessen im Effekt stehen");
-  assert.ok(pruefung < aufruf, "die Bildschirmpruefung muss VOR dem Aufruf stehen");
-  assert.match(aufbauUi, /const HANDY = "\(max-width: 767\.98px\)"/, "md beginnt bei 768 px");
+  assert.ok(aufruf >= 0, "der Aufruf muss im Effekt stehen");
+  assert.doesNotMatch(effekt.slice(0, aufruf), /matchMedia|innerWidth|screen\.width/, "der Laptop braucht denselben Aufbau");
+  assert.doesNotMatch(aufbauUi, /matchMedia/, "keine Breitenweiche in der Komponente");
+});
+
+test("2: der Struktur-Hinweis steht genau einmal — im Aufbau, sonst an der Uhr-Zeile", () => {
+  const uhr = ab(band, "function UhrZeile(", 6000);
+  assert.match(uhr, /\{e\.uhrStrukturHinweis && !e\.aufbau \? \(/, "an der Uhr-Zeile nur ohne Aufbau");
+  const zweig = ab(uhr, "{e.uhrStrukturHinweis && !e.aufbau ? (", 200);
+  assert.doesNotMatch(zweig, /(^|\s|")(hidden|md:block|md:hidden)(\s|")/, "der Rueckfall-Hinweis gilt auf jeder Breite");
+  assert.match(aufbauUi, /\{e\.uhrStrukturHinweis && aufbau \? \(/, "im Aufbau nur mit Aufbau");
 });
 
 test("3: die Aktion geht ueber beschaffeStruktur, nur im genauen Horizont, und markiert eine veraltete Uhr", () => {

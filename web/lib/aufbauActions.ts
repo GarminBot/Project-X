@@ -5,7 +5,7 @@
 // Die Leseansicht zeigt die Schrittfolge, die auch auf die Uhr geht. Die
 // entsteht erst, wenn jemand sie braucht (lib/watchStepGen.ts) — beim Push,
 // beim .fit-Download, und seit dem 23.09.2026 auch, wenn der Athlet die
-// Einheit auf dem Handy oeffnet. Erzeugt wird ueber DENSELBEN Weg wie beim
+// Einheit auf /plan oeffnet (Handy und Laptop). Erzeugt wird ueber DENSELBEN Weg wie beim
 // Push (beschaffeStruktur: Drossel, Speichern, Pruefungen), damit das, was die
 // Seite zeigt, und das, was spaeter auf der Uhr liegt, dasselbe ist.
 

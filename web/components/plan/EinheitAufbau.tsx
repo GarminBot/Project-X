@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * Die Einheit zum Nachmachen — auf dem Handy statt des ganzen Coach-Textes.
+ * Die Einheit zum Nachmachen — statt des ganzen Coach-Textes.
  *
  * Gemeldet am 23.09.2026, mit einem TrainingPeaks-Screenshot daneben: die
  * Beschreibung sei "zwar gut, aber viel zu lange, und gerade bei
@@ -15,10 +15,13 @@
  * gespeichert (lib/aufbauActions.ts) — derselbe Weg wie beim Push, also liegt
  * spaeter auf der Uhr, was hier stand.
  *
- * NUR HANDY. Die Karte ist fuer Band und Agenda dieselbe; die Laptop-Ansicht
- * zeigt weiter den Text (Regel seit dem 04.09.2026: auf /plan nur die
- * Handy-Fassung aendern). Das Erzeugen laeuft deshalb auch nur, wenn der
- * Bildschirm schmal ist — sonst sprang ein unsichtbarer Teil der Seite an.
+ * HANDY UND LAPTOP GLEICH. Zuerst nur auf dem Handy gebaut (Regel seit dem
+ * 04.09.2026: auf /plan nur die Handy-Fassung aendern); am selben Tag vom
+ * Betreiber fuer beide gewollt: "auf dem laptop soll natuerlich auch die
+ * youtube videos sein, gleich wie auf dem handy". Die Karte ist fuer Band und
+ * Agenda dieselbe, also gibt es genau einen Aufbau. Auf dem Laptop ist die
+ * Karte bis zu 1800 px breit — die Hoechstbreite haelt Uebung und
+ * Videokachel beieinander und den Spieler in einer Groesse, die man ansieht.
  */
 
 import { useEffect, useState, useSyncExternalStore, useTransition } from "react";
@@ -27,7 +30,8 @@ import type { AufbauBlock, AufbauZeile } from "@/lib/uhr/aufbau";
 import { aufbauAction } from "@/lib/aufbauActions";
 import { VideoFlaeche, VideoKachel, VideoSuche, abonniereYoutubeErlaubt, leseYoutubeErlaubt, setzeYoutubeErlaubt } from "./UebungVideo";
 
-const HANDY = "(max-width: 767.98px)";
+/** Lesbare Breite auf dem Laptop; auf dem Handy greift sie nie. */
+const BREITE = "max-w-[42rem]";
 
 export default function EinheitAufbau({ e, vergangen }: { e: BandEinheit; vergangen: boolean }) {
   const aufbau = e.aufbau ?? null;
@@ -49,7 +53,6 @@ export default function EinheitAufbau({ e, vergangen }: { e: BandEinheit; vergan
 
   useEffect(() => {
     if (aufbau || !erzeugbar || !e.id) return;
-    if (typeof window === "undefined" || !window.matchMedia(HANDY).matches) return;
     const id = e.id;
     starte(async () => {
       const r = await aufbauAction(id);
@@ -83,14 +86,13 @@ export default function EinheitAufbau({ e, vergangen }: { e: BandEinheit; vergan
   ) : null;
 
   // Wartet auf die Erzeugung — ab dem ersten Rendern, nicht erst, wenn der
-  // Effekt angelaufen ist; sonst blitzte der ganze Text kurz auf. Auf dem
-  // Laptop ist dieser Teil ohnehin ausgeblendet (md:hidden in der Karte).
+  // Effekt angelaufen ist; sonst blitzte der ganze Text kurz auf.
   const wartet = !aufbau && erzeugbar && !fehler;
 
   // Keine Schrittfolge und keine in Aussicht: der Text, wie bisher.
   if (!aufbau && !wartet) {
     return (
-      <div className="mt-2 space-y-2">
+      <div className={`mt-2 space-y-2 ${BREITE}`}>
         {coachText}
         {e.grob && e.watchEligible ? (
           <p className="text-[12px] text-faint">Grobe Vorschau — den genauen Aufbau gibt es, sobald der Tag in die nächsten sieben Tage rückt.</p>
@@ -101,7 +103,7 @@ export default function EinheitAufbau({ e, vergangen }: { e: BandEinheit; vergan
   }
 
   return (
-    <div className="mt-3">
+    <div className={`mt-3 ${BREITE}`}>
       {aufbau?.kurz ? <p className="mb-3 text-[14px] leading-relaxed text-ink">{aufbau.kurz}</p> : null}
 
       {aufbau ? (

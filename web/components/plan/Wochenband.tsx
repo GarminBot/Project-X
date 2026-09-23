@@ -695,19 +695,18 @@ function Karte({
           <span className="mt-0.5 block text-[12.5px] text-faint">So hat der Coach es festgehalten — sag ihm im Chat, wenn es anders war.</span>
         </p>
       ) : null}
-      {/* LAPTOP: der Text, wie bisher (Regel seit 04.09.2026 — auf /plan nur
-          die Handy-Fassung aendern). */}
-      {e.detail ? (
-        <p className="mt-2 hidden max-w-[75ch] text-[13.5px] leading-relaxed text-muted md:block">
-          {e.outcome === "ausgefallen" ? "Geplant war: " : ""}
-          {e.detail}
-        </p>
-      ) : null}
-      {/* HANDY: der Aufbau zum Nachmachen — Block, Uebung, Wiederholungen,
-          Video — und der Text eine Ebene tiefer (23.09.2026). */}
-      <div className="md:hidden">
-        <EinheitAufbau e={e} vergangen={t.vergangen} />
-      </div>
+      {/* Der Aufbau zum Nachmachen — Block, Uebung, Wiederholungen, Video —
+          und der Text des Coachs eine Ebene tiefer. Auf Handy UND Laptop
+          derselbe (23.09.2026, vom Betreiber ausdruecklich so gewollt: "auf
+          dem laptop soll natuerlich auch die youtube videos sein, gleich wie
+          auf dem handy" — eine Ausnahme von der Handy-only-Regel fuer /plan).
+          Der key ist Pflicht: die Karte bleibt beim Wechsel zu einer anderen
+          Einheit DERSELBEN Woche stehen, und ohne key behielt der Aufbau den
+          Zustand der vorigen — deren Fehlermeldung, das offene Video und die
+          einmalige Einwilligung "Video laden" fuer Position B, die dann ein
+          ANDERES Video ohne Einwilligung geladen haette (im Browser gesehen,
+          24.09.2026). */}
+      <EinheitAufbau key={e.id ?? `${t.date}:${e.titel}`} e={e} vergangen={t.vergangen} />
 
       <UhrZeile e={e} garminVerbunden={garminVerbunden} />
     </div>
@@ -809,10 +808,11 @@ function UhrZeile({ e, garminVerbunden }: { e: BandEinheit; garminVerbunden: boo
           Uhrzeit bei Garmin), sondern eine Abweichung von dem, was hier steht.
           Am 19.09.2026 fehlten sechs Antritte, und der Athlet merkte es erst
           auf der Strecke. */}
-      {/* Auf dem Handy steht derselbe Hinweis schon im Aufbau, dort mit dem
-          Knopf, der ihn behebt (components/plan/EinheitAufbau.tsx). */}
-      {e.uhrStrukturHinweis ? (
-        <span className="hidden w-full text-[11.5px] leading-snug text-amber-700 md:block dark:text-amber-400">
+      {/* Gibt es einen Aufbau, steht derselbe Hinweis dort, mit dem Knopf,
+          der ihn behebt (components/plan/EinheitAufbau.tsx) — hier nur, wenn
+          keiner da ist. */}
+      {e.uhrStrukturHinweis && !e.aufbau ? (
+        <span className="w-full text-[11.5px] leading-snug text-amber-700 dark:text-amber-400">
           ⚠ {e.uhrStrukturHinweis} Sag dem Coach Bescheid, dann baut er sie neu.
         </span>
       ) : null}
