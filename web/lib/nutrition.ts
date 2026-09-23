@@ -135,7 +135,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
         // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
         return [p, a, h, r, m, (g?.payload ?? null) as GarminSnapshot | null] as const;
       })();
-  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil } = s
+  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine } = s
     ? s.sicht
     : await ladePlanSicht(userId, profile, races);
   // Dieselbe Quelle wie ueberall: aus dem Zustand, sonst getZyklusTage — nie
@@ -250,7 +250,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
     profile.timezone,
   );
 
-  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, geplant, mahlzeitenFenster });
+  const contextBlock = buildAthleteContext({ profile, memory, garmin, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, geplant, mahlzeitenFenster });
   const response = await strukturierterAufruf({
     userId,
     label: "ernaehrung",

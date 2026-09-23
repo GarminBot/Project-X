@@ -291,12 +291,16 @@ async function gehoertZu(userId: string, verabredungId: string): Promise<Partner
   return p ? row : null;
 }
 
-/** Loescht eine Verabredung (eine Regel nimmt ihre Ausnahmen mit, Cascade). */
-export async function deleteVerabredung(userId: string, id: string): Promise<boolean> {
+/**
+ * Loescht eine Verabredung (eine Regel nimmt ihre Ausnahmen mit, Cascade) und
+ * gibt die geloeschte Zeile zurueck — der Aufrufer braucht ihr Datum bzw. ihre
+ * Wochentage, um zu entscheiden, ob die Plaene neu gerechnet werden muessen.
+ */
+export async function deleteVerabredung(userId: string, id: string): Promise<PartnerVerabredungZeile | null> {
   const row = await gehoertZu(userId, id);
-  if (!row) return false;
+  if (!row) return null;
   await db.delete(partnerVerabredungen).where(eq(partnerVerabredungen.id, id));
-  return true;
+  return row;
 }
 
 /**
@@ -317,9 +321,12 @@ export async function setzeVerabredungStatus(
   const jetzt = new Date();
   if (row.datum && !row.regelId) {
     if (row.datum !== datum) return false;
+    // "gehalten" aendert an der Einheit nichts — der Zeitstempel bleibt, sonst
+    // hielte die Planpflege (planRefreshNeed) die Verabredung fuer neu und
+    // baute in BEIDEN Konten einen bezahlten Neuaufbau, der nichts aendert.
     await db
       .update(partnerVerabredungen)
-      .set({ status, statusVon: userId, updatedAt: jetzt })
+      .set({ status, statusVon: userId, ...(status === "gehalten" ? {} : { updatedAt: jetzt }) })
       .where(eq(partnerVerabredungen.id, verabredungId));
     return true;
   }

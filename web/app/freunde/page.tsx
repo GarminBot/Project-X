@@ -18,7 +18,16 @@ import { getAthleteProfile } from "@/lib/repo";
 import { ladePlanSicht } from "@/lib/plan";
 import { loadOverloadVerdict } from "@/lib/overload";
 import { todayIsoIn } from "@/lib/time";
-import { eigenChecks, fensterText, meinPartnerLink, nachEignung, partnerLink, vergleicheMitPartner } from "@/lib/partner";
+import {
+  PLAN_STAND_TEXT,
+  eigenChecks,
+  fensterText,
+  meinPartnerLink,
+  nachEignung,
+  partnerLink,
+  planStand,
+  vergleicheMitPartner,
+} from "@/lib/partner";
 import { ladePartnerschaften, ladeVerfuegbarkeit, MAX_FREUNDE } from "@/lib/partnerRepo";
 import { STATUS_LABEL, tagLabel, terminKennzahlen, terminTitel } from "@/lib/partnerTermine";
 import { URTEIL_LABEL } from "@/lib/partnerMatch";
@@ -71,6 +80,8 @@ export default async function FreundeSeite({
   const vergleiche = await Promise.all(aktive.map((p) => vergleicheMitPartner(user.sub, p.id)));
   const verabredungen = eigenChecks(sicht, ueberlastung, heute).filter((c) => c.termin.art === "partner");
   const nameVon = new Map(aktive.map((p) => [p.id, p.partnerName]));
+  // Fuer planStand: ist die Anpassung an eine Verabredung noch im Gang?
+  const jetzt = new Date();
   const keineFreunde = aktive.length === 0 && beendete.length === 0;
 
   const einladungsBlock = (
@@ -137,7 +148,12 @@ export default async function FreundeSeite({
           <ul className="space-y-4">
             {aktive.map((p, i) => {
               const v = vergleiche[i];
-              const beste = nachEignung(v.tage).slice(0, 3);
+              // Schon verabredete Tage nicht nochmals vorschlagen — ein Klick
+              // legte sonst dieselbe Einheit ein zweites Mal an.
+              const beste = nachEignung(v.tage)
+                .filter((t) => !t.schonVerabredet)
+                .slice(0, 3);
+              const mitDiesem = verabredungen.filter((c) => c.termin.quelleId === p.id);
               return (
                 <li key={p.id} className="rounded-2xl border border-hairline p-5">
                   <div className="flex items-start gap-4">
@@ -166,6 +182,21 @@ export default async function FreundeSeite({
                           </>
                         ) : null}
                       </p>
+                      {mitDiesem.length > 0 && (
+                        <div className="space-y-1.5">
+                          <p className="text-[12px] uppercase tracking-[0.08em] text-faint">Verabredet</p>
+                          <ul className="space-y-1">
+                            {mitDiesem.slice(0, 4).map(({ termin: t, eigeneEinheit, check }) => (
+                              <li key={`${t.id}-${t.datum}`} className="text-[13.5px] text-ink">
+                                <span className="tnum font-medium">{tagLabel(t.datum)}</span> · {terminKennzahlen(t)}
+                                <span className="ml-2 text-[12px] text-muted">
+                                  {PLAN_STAND_TEXT[planStand({ termin: t, check, eigeneEinheit }, profile, jetzt)].kurz}
+                                </span>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
                       {v.grund ? (
                         <p className="text-[13.5px] leading-relaxed text-muted">{v.grund}</p>
                       ) : beste.length === 0 ? (
@@ -269,14 +300,14 @@ export default async function FreundeSeite({
           <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Verabredungen</h2>
           <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
             Was in den nächsten vier Wochen ansteht. Passt ein Termin nicht mehr zu deinem Plan oder deinem Zustand, steht es
-            dabei — dann entscheidest du: halten, kleiner, absagen. Dein Freund erfährt nur den Status.
+            dabei — dann entscheidest du: halten, kleiner, absagen. Dein Freund erfährt den Status, und beide Pläne passen sich an.
           </p>
         </div>
         {verabredungen.length === 0 ? (
           <p className="text-[14px] text-muted">Noch keine Verabredung. Auf dem Profil eines Freundes wählst du einen Tag.</p>
         ) : (
           <ul className="space-y-3">
-            {verabredungen.map(({ termin: t, check }) => (
+            {verabredungen.map(({ termin: t, check, eigeneEinheit }) => (
               <li key={`${t.id}-${t.datum}`} className="rounded-xl border border-hairline p-4">
                 <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                   <span className="text-[15px] font-medium text-ink">
@@ -289,7 +320,17 @@ export default async function FreundeSeite({
                   Status: {STATUS_LABEL[t.status]}
                   {t.statusVon && t.statusVon !== user.sub ? ` (von ${nameVon.get(t.quelleId) ?? "deinem Freund"})` : ""}
                 </p>
-                {check.grund && (
+                <p className="mt-2 text-[13px] leading-relaxed text-muted">
+                  {eigeneEinheit ? (
+                    <>
+                      <span className="text-brand">✓ In deinem Plan:</span> {eigeneEinheit.title}
+                      {eigeneEinheit.durationMin ? ` (${eigeneEinheit.durationMin} Min)` : ""}
+                    </>
+                  ) : (
+                    PLAN_STAND_TEXT[planStand({ termin: t, check, eigeneEinheit }, profile, jetzt)].lang
+                  )}
+                </p>
+                {check?.grund && (
                   <p className={`mt-2 border-l-2 pl-3 text-[13px] leading-relaxed ${check.konflikt ? "border-amber-500/70 text-ink" : "border-brand/60 text-muted"}`}>
                     {check.grund}
                     {check.konflikt ? ` Empfohlen: ${EMPFEHLUNG_LABEL[check.empfehlung]}.` : ""}

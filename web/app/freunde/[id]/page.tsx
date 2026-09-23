@@ -66,11 +66,15 @@ export default async function PartnerSeite({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ fehler?: string; neu?: string; angelegt?: string; verfuegbarkeit?: string; datum?: string; zeit?: string; typ?: string }>;
+  searchParams: Promise<{ fehler?: string; neu?: string; angelegt?: string; am?: string; verfuegbarkeit?: string; datum?: string; zeit?: string; typ?: string }>;
 }) {
   const user = await requireExistingUser();
   const { id } = await params;
-  const { fehler, neu, angelegt, verfuegbarkeit, datum: datumRoh, zeit: zeitRoh, typ: typRoh } = await searchParams;
+  const { fehler, neu, angelegt, am: amRoh, verfuegbarkeit, datum: datumRoh, zeit: zeitRoh, typ: typRoh } = await searchParams;
+  // "Mi 30.09." bzw. "jeden Mi" — der angelegte Tag, in der Bestaetigung genannt.
+  const angelegtAm = amRoh ? (/^\d{4}-\d{2}-\d{2}$/.test(amRoh) ? tagLabel(amRoh) : amRoh.slice(0, 40)) : "";
+  // "Verabredet für Mi 30.09." — tagLabel endet schon mit einem Punkt.
+  const bestaetigung = `Verabredet${angelegtAm ? ` für ${angelegtAm}` : ""}`.replace(/\.?$/, ".");
   const p = await ladePartnerschaft(user.sub, id);
   if (!p) notFound();
   const profile = await getAthleteProfile(user.sub);
@@ -86,7 +90,9 @@ export default async function PartnerSeite({
   const regeln = zeilen.filter((z) => !z.datum && z.weekdays && z.weekdays.length > 0);
   const namen = new Map([[id, p.partnerName]]);
   const kommende = termineImZeitraum((d) => loeseVerabredungen(zeilen, d, namen), heute, verschiebeTag(heute, 41));
-  const beste = nachEignung(vergleich.tage);
+  // Schon verabredete Tage fallen aus dem Vorschlag — sonst stuende das
+  // Formular auf dem Tag, der gerade eben angelegt wurde.
+  const beste = nachEignung(vergleich.tage).filter((t) => !t.schonVerabredet);
   // Gemeinsame Wochentage — die Schnittmenge der zwei Leisten, in Worten.
   const gemeinsameTage = WOCHENTAGE.map((k, i) => ({ k, f: schnittFenster(vergleich.meineFenster, vergleich.seineFenster, i + 1) })).filter((x) => x.f);
 
@@ -122,13 +128,25 @@ export default async function PartnerSeite({
         </div>
       </header>
 
-      {(fehler || neu === "1" || angelegt === "1" || verfuegbarkeit) && (
+      {(fehler || neu === "1" || angelegt || verfuegbarkeit) && (
         <section className="rise rise-2 space-y-2">
           {fehler && <Hinweis art="warnung">{fehler}</Hinweis>}
           {neu === "1" && <Hinweis>Ihr seid jetzt Trainingspartner. Gib auf der Seite Freunde an, wann du könntest — dann zeigt diese Seite, welche Tage passen.</Hinweis>}
+          {angelegt === "plan" && (
+            <Hinweis>
+              {bestaetigung} Dein Plan wird jetzt darauf angepasst, der von {p.partnerName} gleich oder spätestens bei seiner nächsten
+              Planpflege — euer Coach plant je die eigene Einheit hinein und verschiebt, was an dem Tag sonst lag. Bei dir dauert das ein
+              bis zwei Minuten; danach steht die Einheit auf{" "}
+              <Link href="/plan" className="underline decoration-dotted underline-offset-4">
+                deinem Plan
+              </Link>
+              . {p.partnerName} bekommt eine kurze Nachricht.
+            </Hinweis>
+          )}
           {angelegt === "1" && (
             <Hinweis>
-              Verabredung angelegt. Sie steht jetzt in deinem Plan und in dem von {p.partnerName}; euer Coach plant je die eigene Einheit hinein.
+              {bestaetigung} Der Tag liegt noch hinter eurem Plan — sobald der Plan so weit reicht, plant euer Coach je die eigene Einheit
+              darauf ein. {p.partnerName} bekommt eine kurze Nachricht.
             </Hinweis>
           )}
           {verfuegbarkeit === "gesetzt" && <Hinweis>Gespeichert — gilt nur für {p.partnerName}.</Hinweis>}
@@ -217,7 +235,9 @@ export default async function PartnerSeite({
                     <span className="min-w-0">
                       <span className="tnum text-[15px] font-medium text-ink">{tagLabel(t.datum)}</span>
                       <span className={`ml-2 text-[13px] font-medium ${stil.text}`}>{URTEIL_LABEL[t.urteil]}</span>
-                      {t.schonVerabredet && <span className="ml-2 text-[12px] text-faint">· schon verabredet</span>}
+                      {t.schonVerabredet && (
+                        <span className="ml-2 rounded-full bg-brand/15 px-2 py-0.5 text-[12px] font-medium text-brand">✓ verabredet</span>
+                      )}
                       <span className="block text-[13px] leading-relaxed text-muted">
                         {t.satz} <span className="tnum text-faint">({t.fenster.von}–{t.fenster.bis})</span>
                       </span>
@@ -248,7 +268,15 @@ export default async function PartnerSeite({
             Einmal oder jede Woche. Ihr teilt Termin und Struktur, nicht die Intensität — {GEMEINSAM_TYP_ERKLAERUNG.hart}
           </p>
         </div>
-        <form action={addVerabredungAction} className="space-y-3 rounded-xl border border-hairline p-4">
+        {/*
+          key: ein Klick auf "Verabreden" in der Liste oben aendert nur die
+          Suchparameter, React behaelt das Formular. Ein neuer defaultValue
+          erreicht ein Feld dann nur, solange es niemand angefasst hat — war
+          das Datum einmal geaendert, blieb es beim alten Tag, waehrend der
+          Hinweis darunter schon den neuen nannte (im Browser nachgestellt,
+          23.09.2026). Mit dem Schluessel baut sich das Formular neu auf.
+        */}
+        <form key={`${vorDatum}|${vorZeit}|${vorTyp}`} action={addVerabredungAction} className="space-y-3 rounded-xl border border-hairline p-4">
           <input type="hidden" name="partnerschaftId" value={id} />
           <div className="flex flex-wrap gap-4 text-[13.5px] text-ink">
             <label className="flex items-center gap-2">

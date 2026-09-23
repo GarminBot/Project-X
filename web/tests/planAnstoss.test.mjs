@@ -64,9 +64,13 @@ test("nur der erste Anstoss in 90 s gewinnt — auch von zwei Instanzen gleichze
 
 test("Waechter: deferPlanRegeneration reserviert in der Datenbank, bevor es anstoesst", () => {
   const src = readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8").replace(/\/\/.*$/gm, "");
-  const claim = src.indexOf("beanspruchePlanAnstoss(userId, ANSTOSS_MINDESTABSTAND_MS)");
+  // Seit dem 23.09.2026 mit Parameter: ein Anstoss aus einem fremden Konto
+  // (Trainingspartner) nimmt einen laengeren Abstand. Der Standard bleibt der
+  // 90-Sekunden-Abstand — beides hier festgehalten.
+  const claim = src.indexOf("beanspruchePlanAnstoss(userId, mindestabstandMs)");
   const start = src.indexOf("export function deferPlanRegeneration(");
   const dispatch = src.indexOf("dispatchInternal(userId, { source, forcePush, direktErzwingen })");
   assert.ok(start >= 0 && claim > start, "die Reservierung fehlt in deferPlanRegeneration");
   assert.ok(dispatch > claim, "der Anstoss muss NACH der Reservierung stehen");
+  assert.ok(src.indexOf("mindestabstandMs = ANSTOSS_MINDESTABSTAND_MS,", start) > start, "der Standardabstand ist nicht mehr der 90-s-Abstand");
 });

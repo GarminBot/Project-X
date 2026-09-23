@@ -141,6 +141,9 @@ export function planFelder(sicht: KontextBausteine["sicht"]) {
     planRoughIsCustom: sicht.roughIsCustom,
     planCoverageUntil: sicht.customCoverageUntil,
     currentPhase: sicht.currentPhase,
+    // Die ganze Terminliste, nicht nur die Tage mit Planzeile — sonst fehlt
+    // dem Coach eine Verabredung jenseits des heutigen Planendes.
+    gemeinsameTermine: sicht.gemeinsameTermine,
   };
 }
 

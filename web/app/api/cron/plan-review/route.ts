@@ -219,6 +219,10 @@ async function lauf() {
         overload.nfor,
         acts,
         einheitenProWoche,
+        // Verabredungen, die ein Freund angelegt oder geaendert hat, seit
+        // dieser Plan entstand — die eigene Einheit muss darauf eingeplant
+        // werden (und ein gescheiterter Sofort-Anstoss wird hier nachgeholt).
+        sicht.gemeinsameTermine,
       );
 
       // ── NEUAUFBAU ODER ROLLEN — genau eines von beidem ──────────────────

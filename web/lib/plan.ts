@@ -49,11 +49,11 @@ import {
 import { beanspruchePlanAnstoss } from "./repo";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { ladeGemeinsameTermine } from "./partnerRepo";
-import type { GemeinsamerTermin } from "./partnerTermine";
+import { galtImPlanfenster, gemeinsameTermineAuftrag, type GemeinsamerTermin } from "./partnerTermine";
 import { uhrSportFuerStandardplan } from "./watchStepSchema";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { dauerAusText } from "./nutritionRules";
-import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
+import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zurichDayKey } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 
@@ -644,6 +644,14 @@ export function planRefreshNeed(
    * Wert gilt das bisherige Verhalten (Rebalancing).
    */
   einheitenProWoche?: number,
+  /**
+   * Die gemeinsamen Termine (Verabredungen) im Planfenster — aus ladePlanSicht
+   * (`gemeinsameTermine`). Legt ein Freund eine Verabredung an oder aendert
+   * ihren Status, kennt der Plan DIESES Athleten sie noch nicht: der Ausloeser
+   * unten holt das bei der naechsten Planpflege nach — und er faengt auch
+   * einen gescheiterten Sofort-Anstoss auf.
+   */
+  termine?: { datum: string; geaendertAm?: Date | null; eingetragen: boolean; mit: string }[],
 ): PlanRefreshNeed {
   if (!profile.coachIntroCompleted) return { needed: false, reason: "Kennenlernphase noch nicht abgeschlossen" };
 
@@ -726,6 +734,35 @@ export function planRefreshNeed(
   if (neuerTermin) {
     const was = neuerTermin.kind === "trainingslager" ? "Trainingslager" : `${neuerTermin.priority}-Wettkampf`;
     return { needed: true, reason: `${was} am ${neuerTermin.date} ist neu oder wurde verschoben — Aufbau und Taper müssen darauf zeigen` };
+  }
+
+  // Eine neue oder geaenderte Verabredung im Planfenster (Trainingspartner).
+  // Nur bis zum Planende: dahinter plant der rollende Tag sie ohnehin ein.
+  // Hat die Planung es seit der Aenderung schon versucht (und ist
+  // gescheitert — sonst laege der Anker danach), wartet der naechste Versuch
+  // die Wiederhol-Sperre ab, damit ein dauerhaft scheiternder Neuaufbau nicht
+  // dreimal taeglich bezahlt wird.
+  // Und nur, wenn der Tag schon bei der Aenderung im Planfenster lag (dann hat
+  // planeBeideNeu angestossen): was spaeter hereinrollt, plant der rollende
+  // Tag ein — ein Neuaufbau deswegen waere doppelt bezahlt (Review 23.09.2026).
+  const neueVerabredung = (termine ?? []).find(
+    (t) =>
+      t.eingetragen &&
+      t.datum >= today &&
+      t.datum <= customCoverageUntil &&
+      seitLetzterPlanung(t.geaendertAm) &&
+      galtImPlanfenster(t.datum, zurichDayKey(t.geaendertAm!), PLAN_TAGE),
+  );
+  if (neueVerabredung) {
+    const versuchtSeither = Boolean(
+      profile.planLastAttemptAt && neueVerabredung.geaendertAm && profile.planLastAttemptAt.getTime() > neueVerabredung.geaendertAm.getTime(),
+    );
+    if (!versuchtSeither || stundenSeitLetzter >= PLAN_RETRY_STUNDEN) {
+      return {
+        needed: true,
+        reason: `Gemeinsame Einheit mit ${neueVerabredung.mit} am ${neueVerabredung.datum} ist neu oder geändert — die eigene Einheit muss darauf eingeplant werden`,
+      };
+    }
   }
 
   // Überlastung sticht das Turnus-Intervall: sie soll sich JETZT auf den Plan
@@ -1169,6 +1206,13 @@ export type PlanSicht = Omit<ExtendedPlan, "plan" | "roughPlan"> & {
   /** Getrennt, solange Aufrufer die alte Aufteilung brauchen. */
   plan: PlanSichtTag[];
   roughPlan: PlanSichtTag[];
+  /**
+   * ALLE gemeinsamen Termine im Terminfenster (TERMIN_FENSTER_TAGE) — auch an
+   * Tagen, die der Plan noch gar nicht hat. `gemeinsam` an den Tagen oben
+   * kennt nur Tage MIT Planzeile; eine Verabredung in zwei Wochen fiel dort
+   * durch, und weder /freunde noch der Coach sahen sie (23.09.2026).
+   */
+  gemeinsameTermine: GemeinsamerTermin[];
 };
 
 /**
@@ -1238,7 +1282,7 @@ export async function ladePlanSicht(
 
   const plan = auflösen(ext.plan, false);
   const roughPlan = auflösen(ext.roughPlan, true);
-  return { ...ext, plan, roughPlan, tage: [...plan, ...roughPlan] };
+  return { ...ext, plan, roughPlan, tage: [...plan, ...roughPlan], gemeinsameTermine: gemeinsam };
 }
 
 // Erweitert getActivePlan() um zwei weitere Horizonte — genutzt von /plan
@@ -1494,6 +1538,15 @@ async function neuplanungAusfuehren(
   budgetEndetUm?: number,
   direktErzwingen = false,
 ): Promise<PlanRegenerationResult> {
+  // ── DER ANKER IST DER STAND, DEN DIESER LAUF GELESEN HAT ────────────────
+  //
+  // planLastRegeneratedAt wurde am ENDE gesetzt — Minuten nachdem die
+  // Eingaben gelesen waren. Was dazwischen geschah (eine zweite Verabredung,
+  // eine Korrektur des falschen Tages), galt danach als "schon eingeplant",
+  // obwohl dieser Lauf es nie gesehen hat; der zweite Anstoss war zudem von
+  // der 90-Sekunden-Sperre verworfen worden. Mit dem Stand vom Lesen holt die
+  // Planpflege (planRefreshNeed) solche Aenderungen nach (Review 23.09.2026).
+  const stand = new Date();
   const [profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, LAST_ZEILEN),
@@ -1524,7 +1577,19 @@ async function neuplanungAusfuehren(
   } = await getExtendedPlan(userId, profile, oldWorkouts);
 
   const { fenster: mahlzeitenFenster } = await ladeMahlzeitenFenster(userId);
+  // ── DIE VERABREDUNGEN GEHOEREN IN DIE PLANUNG ───────────────────────────
+  //
+  // getExtendedPlan liefert Tage OHNE Overlay; der Block "Gemeinsame
+  // Einheiten" im Kontext blieb hier deshalb immer leer. Die Neuplanung sah
+  // keine einzige Verabredung, und erst die Normalisierung haengte danach eine
+  // zweite Einheit an den Tag — neben die Schwelle, die dort schon lag
+  // (23.09.2026). Jetzt plant der Coach die gemeinsame Einheit selbst hinein.
+  const gemeinsameTermine = await ladeGemeinsameTermine(userId, today, shiftIsoDate(today, PLAN_TAGE - 1)).catch((err) => {
+    console.error(`Plan ${userId}: gemeinsame Termine fuer den Kontext nicht ladbar:`, err);
+    return [] as GemeinsamerTermin[];
+  });
   const basisKontext = buildAthleteContext({
+    gemeinsameTermine,
     // Ohne das Fenster ist die Domaene "energie" des REDs-Screenings blind,
     // und genau dieses Urteil traegt die Progressionssperre (6.1-6.3).
     mahlzeitenFenster,
@@ -1567,7 +1632,13 @@ async function neuplanungAusfuehren(
   // ueberleben. Er allein reicht aber nicht: die Neuplanung wuesste sonst
   // nichts von ihnen und legte die Woche daneben — zwei harte Einheiten
   // hintereinander, weil sie den vereinbarten Rad-Abend nicht kennt.
-  const context = basisKontext + (await vereinbarteTageBlock(userId, today));
+  // Und die festen gemeinsamen Termine GANZ ans Ende, mit Soll-Typ und Dauer:
+  // mitten im langen Kontext uebersah das Modell die Regel (siehe
+  // gemeinsameTermineAuftrag in lib/partnerTermine.ts).
+  const context =
+    basisKontext +
+    (await vereinbarteTageBlock(userId, today)) +
+    gemeinsameTermineAuftrag(gemeinsameTermine, today, shiftIsoDate(today, PLAN_TAGE - 1));
 
   // ── NOTBREMSE ────────────────────────────────────────────────────────────
   //
@@ -1667,7 +1738,7 @@ async function neuplanungAusfuehren(
     return result;
   }
 
-  return wendePlanAn(userId, result, forcePush, oldWorkouts, today, source);
+  return wendePlanAn(userId, result, forcePush, oldWorkouts, today, source, stand);
 }
 
 // Die Garmin-Phase als eigener Schritt — aufgerufen aus der internen Route im
@@ -1732,6 +1803,8 @@ export async function syncPlanToWatch(userId: string): Promise<void> {
 const letzteAnstoesse = new Map<string, number>();
 /** Naeher als das beieinander ergibt garantiert denselben Plan. */
 const ANSTOSS_MINDESTABSTAND_MS = 90_000;
+/** Anstoss aus einem fremden Konto (Trainingspartner): hoechstens so oft. */
+export const FREMD_ANSTOSS_MINDESTABSTAND_MS = 30 * 60_000;
 
 export function deferPlanRegeneration(
   userId: string,
@@ -1739,9 +1812,17 @@ export function deferPlanRegeneration(
   forcePush = false,
   /** Direkt rechnen statt ueber die Batches API — fuer den Batch-Rueckfall. */
   direktErzwingen = false,
+  /**
+   * Mindestabstand zum letzten Versuch in DIESEM Konto. Der Anstoss aus einem
+   * fremden Konto (Trainingspartner) nimmt einen laengeren: sonst koennte ein
+   * Freund durch Anlegen und Loeschen im 90-s-Takt bezahlte Neuaufbauten auf
+   * das Budget des anderen ausloesen. Was die Sperre verwirft, holt die
+   * Planpflege nach (planRefreshNeed, Ausloeser "gemeinsame Einheit").
+   */
+  mindestabstandMs = ANSTOSS_MINDESTABSTAND_MS,
 ): void {
   const zuletzt = letzteAnstoesse.get(userId);
-  if (zuletzt != null && Date.now() - zuletzt < ANSTOSS_MINDESTABSTAND_MS) {
+  if (zuletzt != null && Date.now() - zuletzt < mindestabstandMs) {
     console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${source}") — vor ${Math.round((Date.now() - zuletzt) / 1000)}s bereits angestossen.`);
     return;
   }
@@ -1814,9 +1895,9 @@ export function deferPlanRegeneration(
       // plan_last_attempt_at gilt ueber Instanzen hinweg: verliert dieser Lauf,
       // hat ein anderer in den letzten 90 s angestossen. Setzt zugleich den
       // Versuchs-Zeitstempel und loescht den letzten Fehler — wie bisher.
-      const frei = await beanspruchePlanAnstoss(userId, ANSTOSS_MINDESTABSTAND_MS);
+      const frei = await beanspruchePlanAnstoss(userId, mindestabstandMs);
       if (!frei) {
-        console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${source}") — laut Datenbank vor <90 s bereits angestossen.`);
+        console.log(`Plan-Neuplanung fuer ${userId} uebersprungen ("${source}") — laut Datenbank vor <${Math.round(mindestabstandMs / 1000)} s bereits angestossen.`);
         return;
       }
     } catch {
@@ -1891,19 +1972,27 @@ async function recordRegenerationOutcome(
   error: string | null,
   currentPhase?: PlanPhase,
   macroOutlook?: MacroWeekOutlook[],
+  /**
+   * Wann der Lauf seine Eingaben las. Bei Erfolg der Anker — und dann auch der
+   * Versuch, sonst hielte planVersuchLage (Versuch juenger als Anker) den Lauf
+   * fuer noch offen. Ohne Wert (Batch-Weg) gilt wie bisher "jetzt".
+   */
+  stand?: Date,
 ): Promise<void> {
+  const jetzt = new Date();
+  const anker = !error && stand ? stand : jetzt;
   try {
     await updateAthleteProfile(userId, {
       // Der VERSUCH wird immer festgehalten — daran haengen die Reihenfolge im
       // Cron und die Wiederhol-Sperre.
-      planLastAttemptAt: new Date(),
+      planLastAttemptAt: anker,
       // Der ANKER nur bei Erfolg. Vorher setzte ihn auch ein Fehlschlag und
       // sogar der blosse Anstoss: damit stellte jeder gescheiterte Lauf die
       // Turnusuhr zurueck (PLAN_MAX_AGE_DAYS) und liess einen Makro-Ausblick
       // wieder aktuell aussehen, den niemand angefasst hatte. Ein dauerhaft
       // scheiternder Neuaufbau wurde so NIE als veraltet erkannt — die
       // Buchfuehrung verdeckte genau den Zustand, den sie sichtbar machen soll.
-      ...(error ? {} : { planLastRegeneratedAt: new Date() }),
+      ...(error ? {} : { planLastRegeneratedAt: anker }),
       planLastRegenerationError: error,
       // Nur bei Erfolg mitgegeben — ein Fehlschlag darf die zuletzt bekannte,
       // vom Coach bestimmte Phase nicht überschreiben/löschen.
@@ -1936,6 +2025,8 @@ export async function wendePlanAn(
   oldWorkouts: Awaited<ReturnType<typeof getPlannedWorkouts>> = [],
   today: string = todayIsoZurich(),
   source = "Neuplanung",
+  /** Wann die Eingaben gelesen wurden — wird bei Erfolg der Anker (siehe neuplanungAusfuehren). */
+  stand?: Date,
 ): Promise<PlanRegenerationResult> {
   // Alte Uhr-Einträge MÜSSEN entfernt werden, BEVOR replacePlannedWorkouts die
   // Zeilen (und damit garminWorkoutId/garminScheduleId) löscht — sonst wären
@@ -2166,7 +2257,7 @@ export async function wendePlanAn(
     return { ok: false, error };
   }
 
-  await recordRegenerationOutcome(userId, null, result.currentPhase, result.macroOutlook);
+  await recordRegenerationOutcome(userId, null, result.currentPhase, result.macroOutlook, stand);
 
   // Push auf die Uhr, wenn entweder der Nutzer Auto-Push auf /verbindungen
   // aktiviert hat, ODER dieser Aufruf explizit "forcePush" ist — genutzt vom

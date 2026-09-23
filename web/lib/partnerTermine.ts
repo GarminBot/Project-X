@@ -74,6 +74,9 @@ export type VerabredungZeile = {
   typ: string;
   status: string | null;
   statusVon?: string | null;
+  /** Zeitstempel der Zeile — daraus wird `geaendertAm` des aufgeloesten Termins. */
+  createdAt?: Date | null;
+  updatedAt?: Date | null;
 };
 
 /** Eine Zeile aus runclub_laeufe. */
@@ -132,7 +135,25 @@ export type GemeinsamerTermin = {
    * — sichtbar, aber nicht erzwungen und nicht im Eigen-Check.
    */
   eingetragen: boolean;
+  /**
+   * Wann dieser Termin zuletzt entstand oder sich aenderte (Regel, Einzeltermin
+   * oder Ausnahme dieses Tages — der juengere Stempel). Daran erkennt die
+   * Planpflege (planRefreshNeed), dass der Plan die Verabredung noch nicht
+   * kennt: auch im Konto des Partners, der sie nicht selbst angelegt hat.
+   * Clublaeufe tragen keinen (null) — dort plant die eigene Eintragung neu.
+   */
+  geaendertAm?: Date | null;
 };
+
+/** Der juengere von zwei Zeilen-Stempeln (updatedAt vor createdAt). */
+function stempel(...zeilen: (VerabredungZeile | undefined)[]): Date | null {
+  let j: Date | null = null;
+  for (const z of zeilen) {
+    const t = z ? (z.updatedAt ?? z.createdAt ?? null) : null;
+    if (t && (!j || t.getTime() > j.getTime())) j = t;
+  }
+  return j;
+}
 
 function typOderLocker(v: unknown): GemeinsamTyp {
   return istGemeinsamTyp(v) ? v : "locker";
@@ -181,6 +202,7 @@ export function loeseVerabredungen(
         treffpunkt: null,
         eigeneAbsage: false,
         eingetragen: true,
+        geaendertAm: stempel(z),
       });
       continue;
     }
@@ -203,6 +225,9 @@ export function loeseVerabredungen(
       treffpunkt: null,
       eigeneAbsage: false,
       eingetragen: true,
+      // Eine "gehalten"-Ausnahme aendert nichts am Termin — ihr Stempel zaehlt
+      // nicht, sonst loeste sie in beiden Konten einen Neuaufbau aus.
+      geaendertAm: stempel(z, a && a.status !== "gehalten" ? a : undefined),
     });
   }
   return heraus.sort(sortiereTermine);
@@ -297,6 +322,54 @@ function sortiereTermine(a: GemeinsamerTermin, b: GemeinsamerTermin): number {
 export function verschiebeTag(iso: string, tage: number): string {
   const [j, m, t] = iso.split("-").map(Number);
   return new Date(Date.UTC(j, m - 1, t + tage)).toISOString().slice(0, 10);
+}
+
+/**
+ * Lag der Termin schon im Planfenster, als er sich aenderte? Nur dann hat die
+ * Aenderung einen Neuaufbau verlangt (planeBeideNeu stoesst genau dann an).
+ * Was spaeter ins Fenster hereinrollt, plant der rollende Tag ein — ein
+ * Neuaufbau deswegen waere doppelt bezahlt (Review 23.09.2026).
+ * `tagDerAenderung` ist der Kalendertag der Aenderung (Zuerich), vom Aufrufer.
+ */
+export function galtImPlanfenster(datum: string, tagDerAenderung: string, tage: number): boolean {
+  return datum >= tagDerAenderung && datum <= verschiebeTag(tagDerAenderung, tage - 1);
+}
+
+/**
+ * Traegt diese Planzeile SICHER den Termin? Strenger als decktTerminAb, das
+ * fuer die Planung grosszuegig sein muss (lieber keine zweite Einheit). Fuer
+ * die Anzeige "✓ In deinem Plan" reichte dort "Max" in "Maximalkraft" oder
+ * eine Schwelle, die zufaellig um dieselbe Uhrzeit beginnt (Review).
+ * Hier: der Name als ganzes Wort, oder dieselbe Startzeit UND ein Hinweis auf
+ * "gemeinsam" bzw. den Club.
+ */
+export function traegtTerminSicher(zeile: { title: string; detail?: string | null; startTime?: string | null }, t: GemeinsamerTermin): boolean {
+  const text = `${zeile.title} ${zeile.detail ?? ""}`;
+  const wort = (w: string) => w.length >= 2 && new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}])`, "iu").test(text);
+  if (wort(t.mit)) return true;
+  const gleicheZeit = Boolean(t.startTime && zeile.startTime && zeile.startTime === t.startTime);
+  return gleicheZeit && /gemeinsam|club|lauftreff/i.test(text);
+}
+
+/**
+ * Faellt eine Verabredung (Einzeltermin oder Regel) in die naechsten `tage`
+ * Tage ab `heute`? Genau dann muss ein Plan neu gerechnet werden — eine
+ * Verabredung in fuenf Wochen aendert am heutigen Plan nichts, sie kommt mit
+ * dem rollenden Tag dran, wenn der Plan so weit reicht.
+ */
+export function betrifftPlanfenster(
+  v: { datum?: string | null; weekdays?: number[] | null },
+  heute: string,
+  tage: number,
+): boolean {
+  const bis = verschiebeTag(heute, tage - 1);
+  if (v.datum) return v.datum >= heute && v.datum <= bis;
+  const wd = v.weekdays ?? [];
+  if (wd.length === 0) return false;
+  for (let d = heute, i = 0; d <= bis && i < tage; d = verschiebeTag(d, 1), i++) {
+    if (wd.includes(wochentagIso(d))) return true;
+  }
+  return false;
 }
 
 /**
@@ -433,6 +506,7 @@ export function renderGemeinsameTermine(
     "REGEL: gleicher Termin, gleiche STRUKTUR, EIGENE Intensitaet. Gib fuer diese Tage die Einheit so vor, dass sie zu zweit funktioniert:",
     '"6x3 Min hart, 2 Min Trab" ist eine gemeinsame Einheit (zusammen starten, jeder sein Tempo, an der Pause treffen) — "6x1000 in 4:00" ist keine.',
     "Locker heisst: Tempo verhandelbar. Lang: nur bei aehnlicher Zieldauer. Schwelle/Tempo zu zweit ist heikel (Zone-3-Falle). Ruhetag und Wettkampf werden nie geteilt.",
+    "PLANEN: Eine eingetragene gemeinsame Einheit ist ein FESTER Termin wie ein Vereinstraining. An diesem Tag IST sie die Einheit des Athleten: Uhrzeit, Dauer und Struktur wie vereinbart, die Intensitaet nach seinen eigenen Zonen, und der Titel nennt den Partner (z.B. \"Locker mit Anna\"). Stand an dem Tag eine andere Einheit (etwa eine Schwelle), verschieb sie in die Woche und halte 48 h Abstand nach Hartem — leg sie NICHT als zweite Einheit daneben. [kleiner] heisst kuerzer und leichter als vereinbart; [abgesagt] heisst, der Tag ist wieder frei.",
     "Du kannst Verabredungen weder anlegen noch absagen — das tut der Athlet selbst auf /freunde. Passt ein Termin nicht zu seinem Zustand, frag IHN und nenn die drei Wege: halten / halten, aber kleiner / absagen. Die App schickt von sich aus nichts an den Partner.",
     ...(imFenster.some((t) => t.art === "runclub" && !t.eingetragen)
       ? [
@@ -441,6 +515,49 @@ export function renderGemeinsameTermine(
       : []),
     ...imFenster.map(terminZeile),
   ].join("\n");
+}
+
+/**
+ * Was an einem Tag mit gemeinsamem Termin im Plan stehen MUSS — eine Zeile fuer
+ * den Planungsauftrag (Neuaufbau und rollender Tag).
+ *
+ * Warum neben dem Kontext-Block noch einmal: im echten Neuaufbau (lokal,
+ * 23.09.2026, 77 000 Eingabe-Tokens) machte das Modell aus "locker, 60 Min,
+ * kleiner" eine "Kraft und Rumpf (gemeinsam, locker)" mit 60 Min — die Regel
+ * stand mitten im langen Kontext. Am Ende des Auftrags, mit Soll-Typ und
+ * Dauer, ist sie nicht zu uebersehen. Die Intensitaet bleibt beim Coach.
+ */
+export function terminAuftragZeile(t: GemeinsamerTermin): string {
+  const soll = sessionTypFuer(t.typ);
+  const dauer = t.dauerMin
+    ? t.status === "kleiner"
+      ? `KUERZER und leichter als die vereinbarten ${t.dauerMin} Min (Status: kleiner)`
+      : `${t.dauerMin} Min`
+    : t.status === "kleiner"
+      ? "kuerzer und leichter als ueblich (Status: kleiner)"
+      : "Dauer nach Plan";
+  const art = t.typ === "lang" ? "lang, aehnliche Zieldauer" : GEMEINSAM_TYP_LABEL[t.typ];
+  return (
+    `- ${t.datum}${t.startTime ? ` um ${t.startTime}` : ""}: ${terminTitel(t)} — sessionTyp "${soll}" (${art}), ${dauer}` +
+    `${t.startTime ? `, startTime "${t.startTime}"` : ""}, der Titel nennt "${t.mit}".`
+  );
+}
+
+/**
+ * Der Block am ENDE des Planungskontexts: alle aktiven gemeinsamen Termine im
+ * Fenster, je eine Zeile nach terminAuftragZeile. Leer, wenn keiner ansteht.
+ */
+export function gemeinsameTermineAuftrag(termine: GemeinsamerTermin[], vonIso: string, bisIso: string): string {
+  const feste = termine.filter((t) => istAktiv(t) && t.datum >= vonIso && t.datum <= bisIso);
+  if (feste.length === 0) return "";
+  return `
+
+## Feste gemeinsame Termine — so muessen diese Tage aussehen
+Mit einem Trainingspartner oder Club vereinbart. An jedem dieser Tage IST diese gemeinsame Einheit die Einheit
+des Athleten: Struktur (sessionTyp) und Dauer wie unten, Uhrzeit wie vereinbart, die Intensitaet nach seinen
+eigenen Zonen. Lag an dem Tag etwas anderes (Schwelle, Kraft, Longrun), verschieb es in die Woche — keine
+zweite Einheit daneben, und die gemeinsame nicht in etwas anderes umdeuten.
+${feste.map(terminAuftragZeile).join("\n")}`;
 }
 
 /** "jeden Mi", "jeden Di, Do" — fuer die Anzeige einer Regel. */

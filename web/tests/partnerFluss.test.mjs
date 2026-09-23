@@ -20,10 +20,9 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, plannedWorkouts, coachMessages, inviteCodes, trainingspartner } = await import("../db/schema.ts");
 const { and, eq, inArray, or } = await import("drizzle-orm");
-const { meinPartnerLink, nachEignung, nimmEinladungAn, vergleicheMitPartner, setzeStatus } = await import("../lib/partner.ts");
-const { addVerfuegbarkeit, addVerabredung, beendePartnerschaft, ersetzeVerfuegbarkeit, ladePartnerschaften, ladeGemeinsameTermine } = await import(
-  "../lib/partnerRepo.ts"
-);
+const { eigenChecks, meinPartnerLink, nachEignung, nimmEinladungAn, vergleicheMitPartner, setzeStatus } = await import("../lib/partner.ts");
+const { addVerfuegbarkeit, addVerabredung, beendePartnerschaft, deleteVerabredung, ersetzeVerfuegbarkeit, ladePartnerschaften, ladeGemeinsameTermine } =
+  await import("../lib/partnerRepo.ts");
 const { ladePlanSicht } = await import("../lib/plan.ts");
 const { buildAthleteContext } = await import("../lib/coach.ts");
 const { fehlenderFixTermin } = await import("../lib/planNormalize.ts");
@@ -195,6 +194,50 @@ test("Trainingspartner: der ganze Weg", async (t) => {
     assert.match(fehlt.titel, /Gemeinsame Einheit mit Anna/);
     // Traegt die Zeile den Namen, fehlt nichts.
     assert.equal(fehlenderFixTermin([{ title: "Lockerer Lauf mit Anna" }], null, "Mi", termine), null);
+  });
+
+  await t.test("Eigen-Check: die eigene Einheit wird erkannt, sobald sie den Termin traegt", async () => {
+    const p = await profil(anna);
+    const vorher = eigenChecks(await ladePlanSicht(anna, p), null, HEUTE).find((c) => c.termin.datum === MI);
+    assert.ok(vorher?.check, "der Mittwoch liegt im Plan");
+    assert.equal(vorher.eigeneEinheit, null, "'Lockerer Dauerlauf' traegt den Termin nicht — der Plan kennt ihn noch nicht");
+    const wo = and(eq(plannedWorkouts.userId, anna), eq(plannedWorkouts.date, MI));
+    try {
+      // Review-Befund: gleiche Uhrzeit allein hiess schon "✓ In deinem Plan".
+      await db.update(plannedWorkouts).set({ title: "Schwelle 4x8", startTime: "18:30" }).where(wo);
+      const zufall = eigenChecks(await ladePlanSicht(anna, p), null, HEUTE).find((c) => c.termin.datum === MI);
+      assert.equal(zufall.eigeneEinheit, null, "eine Schwelle um 18:30 traegt die Verabredung nicht");
+      await db.update(plannedWorkouts).set({ title: "Locker mit Ben", startTime: null }).where(wo);
+      const nachher = eigenChecks(await ladePlanSicht(anna, p), null, HEUTE).find((c) => c.termin.datum === MI);
+      assert.equal(nachher.eigeneEinheit?.title, "Locker mit Ben", "nach der Neuplanung zeigt /freunde die Einheit");
+    } finally {
+      await db.update(plannedWorkouts).set({ title: "Lockerer Dauerlauf", startTime: null }).where(wo);
+    }
+  });
+
+  await t.test("eine Verabredung hinter dem Planende ist trotzdem sichtbar — Plansicht, Planpflege, /freunde", async () => {
+    // Ein Mittwoch hinter dem Planende (Tag 15-21), aber im Vergleich (28 Tage).
+    const spaet = shiftIsoDate(MI, 14);
+    const id = await addVerabredung(anna, pid, { datum: spaet, startTime: "18:30", dauerMin: 45, typ: "locker" });
+    try {
+      const sicht = await ladePlanSicht(anna, await profil(anna));
+      assert.ok(!sicht.tage.some((x) => x.date === spaet), "der Tag hat keine Planzeile");
+      const termin = sicht.gemeinsameTermine.find((x) => x.datum === spaet);
+      assert.ok(termin, "die ganze Liste traegt ihn");
+      assert.ok(termin.geaendertAm instanceof Date, "mit Zeitstempel fuer die Planpflege");
+      const c = eigenChecks(sicht, null, HEUTE).find((x) => x.termin.datum === spaet);
+      assert.ok(c, "/freunde sieht ihn — vorher fehlte er dort ganz");
+      assert.equal(c.check, null, "kein Eigen-Check ohne Plan");
+      // Review-Befund: der Vergleich las "schon verabredet" nur von den
+      // Plantagen — dieser Tag galt als frei und wurde nochmals vorgeschlagen.
+      const v = await vergleicheMitPartner(anna, pid);
+      const tag = v.tage.find((x) => x.datum === spaet);
+      assert.ok(tag, `der Mittwoch ${spaet} ist im Vergleich`);
+      assert.equal(tag.schonVerabredet, true, "hinter dem Planende trotzdem als verabredet erkannt");
+      assert.ok(!nachEignung(v.tage).filter((x) => !x.schonVerabredet).some((x) => x.datum === spaet), "und nicht mehr vorgeschlagen");
+    } finally {
+      assert.ok(await deleteVerabredung(anna, id), "Loeschen gibt die Zeile zurueck");
+    }
   });
 
   await t.test("der Vergleich weiss, dass dieser Tag schon verabredet ist", async () => {

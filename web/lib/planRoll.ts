@@ -35,6 +35,7 @@ import { routeFuerAthlet } from "./llm/modellWahl";
 import { planSystemRahmen } from "./phasePlan";
 import { ladePlanSicht } from "./plan";
 import { ergaenzeFixenTermin } from "./planEditTool";
+import { istAktiv, terminAuftragZeile } from "./partnerTermine";
 import { pruefePlan } from "./planSanity";
 import { kraftPruefKontext } from "./kraftKontext";
 import { berechneTrainingsRealitaet } from "./trainingsRealitaet";
@@ -197,6 +198,10 @@ export async function rollePlanWeiter(
     currentPhase: ext.currentPhase,
     compact: false,
     vergangenePlanzeilen: workouts,
+    // Der neue Tag hat noch keine Planzeile — ohne die ganze Liste stuende
+    // seine Verabredung nicht im Kontext, und ergaenzeFixenTermin haengte sie
+    // hinterher als zweite Einheit an.
+    gemeinsameTermine: ext.gemeinsameTermine,
     // DER TAEGLICHE PFAD PLANTE BLIND GEGEN DEN KALENDER.
     //
     // Genau der Fehler, der fuer den vollstaendigen Neuaufbau schon behoben
@@ -224,6 +229,18 @@ export async function rollePlanWeiter(
           tage.ausbauen,
         )}). Dieser Tag stand bisher nur als grobe Vorschau im Plan und rueckt jetzt in die genauen Tage — er braucht die volle Ausfuehrung, aus der spaeter auch die Uhr-Struktur entsteht.`
       : null,
+    // Gemeinsame Termine GENAU dieser Tage ausdruecklich in den Auftrag: der
+    // Block im Kontext ist lang, und der Zieltag ist der eine, an dem es zaehlt.
+    // Dieselbe Zeile wie im Neuaufbau (terminAuftragZeile) — zwei Fassungen
+    // derselben Regel waeren zwei Stellen, die auseinanderlaufen.
+    ...ziele.flatMap((d) =>
+      ext.gemeinsameTermine
+        .filter((t) => t.datum === d && istAktiv(t))
+        .map(
+          (t) =>
+            `FESTER GEMEINSAMER TERMIN ${terminAuftragZeile(t).replace(/^- /, "")} Die Einheit des Athleten an diesem Tag IST diese gemeinsame Einheit — keine zweite daneben.`,
+        ),
+    ),
   ]
     .filter(Boolean)
     .join("\n");

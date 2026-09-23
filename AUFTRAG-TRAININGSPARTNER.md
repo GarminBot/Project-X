@@ -88,7 +88,7 @@ Entwurf unten öffnet genau eine Stelle: Termine — und keine Gesundheitsdaten.
 | | Frage | Entscheidung |
 |---|---|---|
 | **E1** | Was sieht der andere vom Plan? | **Nur das Ergebnis.** Der Vergleich läuft serverseitig; angezeigt wird „Mi passt gut", „Do nur mit Umplanung". Keiner sieht Plan oder Einheit des anderen. |
-| **E2** | Wo lebt die Verabredung? | **Als Overlay aufgelöst, nicht kopiert** (Weg A, wie Wettkämpfe) — siehe 3.1. Jeder Coach plant seine eigene Einheit hinein. **Kein Eingriff ins fremde Konto, keine ausgelöste Neuplanung dort.** |
+| **E2** | Wo lebt die Verabredung? | **Als Overlay aufgelöst, nicht kopiert** (Weg A, wie Wettkämpfe) — siehe 3.1. Jeder Coach plant seine eigene Einheit hinein. ~~Kein Eingriff ins fremde Konto, keine ausgelöste Neuplanung dort.~~ **Revidiert am 23.09.2026:** Die Verabredung stösst die Neuplanung in beiden Konten an — siehe Nachtrag in Abschnitt 8. Geschrieben wird ins fremde Konto weiterhin nichts. |
 | **E3** | Rhythmus | **Beides** — wiederkehrend („jeden Mittwoch") und einzelne Termine. |
 | **E4** | Verfügbarkeit | **Bewusst angeben** auf `/freunde`, unabhängig von Kalender und Tagesblöcken. |
 | **E5** | Konflikt mit dem eigenen Plan | **Vorne verhindern, nicht hinten absagen** — siehe 3.2. |
@@ -318,6 +318,36 @@ gehen über den Athleten, nicht über das System.
 - **Kopie im Wochenskelett** (3.1).
 - **Gruppen / mehr als zwei Personen.**
 - **Gegenseitige Plan-Ansicht.** Voller rechtlicher Preis, wenig Mehrwert über E1 hinaus.
+
+### Nachtrag 23.09.2026 — die Cross-User-Neuplanung ist revidiert
+
+**Auslöser:** Der Betreiber legte eine Verabredung an einem Tag an, den der Vergleich
+„nur mit Umplanung" nannte — *„es hat nicht funktioniert … der Plan wurde auch nicht
+angepasst, obwohl stand, dass der Plan angepasst werden müsste"*. Nachgemessen: keine
+Aktion stiess eine Neuplanung an, auch nicht im eigenen Konto; und der volle Neuaufbau
+lud den Plan ohne Overlay, sah also keine einzige Verabredung. Die Seite versprach
+„er steht bei beiden im Plan" — das hielt nur als Overlay neben der alten Einheit.
+
+**Was jetzt gilt:** Anlegen, Status (kleiner, abgesagt) und Löschen stossen
+`deferPlanRegeneration` für **beide** Konten an, wenn der Termin in die nächsten 14 Tage
+fällt (`planeBeideNeu` in `lib/partnerActions.ts`); der Partner bekommt dazu eine feste
+Kurznachricht (höchstens sechs je Freundschaft und Tag). Der Coach des anderen plant aus
+**dessen** Kontext — ins fremde Konto wird weiterhin keine Zeile geschrieben, und E1 bleibt:
+niemand sieht die Einheit des anderen. Im fremden Konto gilt **kein erzwungener Uhr-Push**
+(seine eigene Auto-Push-Einstellung entscheidet) und **höchstens ein Anstoss je 30 Minuten**;
+was die Sperre verwirft, holt seine Planpflege nach. Auch „Freund entfernen" plant beide neu.
+
+**Die Sorge von oben, beantwortet:** „scheitert sie beim anderen, erführe niemand davon"
+— `planRefreshNeed` erkennt eine Verabredung, die jünger ist als der Plan, und die
+Planpflege (dreimal täglich) holt den Neuaufbau nach, mit Wiederhol-Sperre. Auf
+`/freunde` steht je Verabredung, ob sie im Plan ist, ob die Anpassung läuft, gescheitert
+ist oder auf die Planpflege wartet.
+
+**Bekannte Lücke:** Löscht einer eine Verabredung, die der andere schon eingeplant hat,
+geht der Anstoss an beide, und der andere bekommt eine Nachricht. Scheitert sein Anstoss
+aber (oder verwirft ihn die 30-Minuten-Sperre), bleibt seine Einheit bis zu seinem nächsten
+Neuaufbau stehen — ohne Zeile gibt es nichts, woran seine Planpflege es erkennen könnte.
+Dasselbe beim Entfernen des Freundes. „Absagen" statt „Löschen" hat das Netz.
 
 ---
 

@@ -1915,6 +1915,16 @@ export function buildAthleteContext(params: {
    */
   fluechtigOut?: { text: string };
   engineSettings?: Required<EngineSettings>;
+  /**
+   * Die gemeinsamen Termine (Verabredungen, Clublaeufe) als ganze Liste — aus
+   * ladePlanSicht (`gemeinsameTermine`) oder, beim Neuaufbau, direkt geladen.
+   *
+   * Ohne sie liest der Block "Gemeinsame Einheiten" die Termine nur von den
+   * Plantagen ab — und die kennen einen Tag erst, wenn er eine Planzeile hat.
+   * Genau der Tag, den die Planung neu fuellen soll, hat noch keine: die
+   * Neuplanung und der rollende Tag planten so an der Verabredung vorbei.
+   */
+  gemeinsameTermine?: GemeinsamerTermin[];
 }): string {
   const {
     profile,
@@ -1944,6 +1954,7 @@ export function buildAthleteContext(params: {
     ohneJetzt,
     engineSettings,
     verbundeneApps,
+    gemeinsameTermine,
   } = params;
 
   // ── MEMORY ENGINE ────────────────────────────────────────────────────────
@@ -3049,7 +3060,7 @@ export function buildAthleteContext(params: {
   // Zustand? Wenn nicht, fragt der Coach SEINEN Athleten (halten / kleiner /
   // absagen) — die App schickt von sich aus nichts an den Partner.
   const gemeinsamBlock = (() => {
-    const termine = [...plan, ...(roughPlan ?? [])].flatMap(gemListe);
+    const termine = gemeinsameTermine ?? [...plan, ...(roughPlan ?? [])].flatMap(gemListe);
     const text = renderGemeinsameTermine(termine, { heute: today, tage: 14 });
     if (!text) return "";
     const checks = termine

@@ -305,6 +305,16 @@ async function istMitglied(userId: string, runclubId: string): Promise<boolean> 
  * Mit \`datum\`: nur dieser eine Tag einer Regel. Ein Datum fuer einen
  * Einzellauf ist sinnlos und wird abgelehnt.
  */
+/** Wann ein Lauf stattfindet — Einzeltermin (datum) oder Regel (weekdays). */
+export async function laufTermin(laufId: string): Promise<{ datum: string | null; weekdays: number[] | null } | null> {
+  const [lauf] = await db
+    .select({ datum: runclubLaeufe.datum, weekdays: runclubLaeufe.weekdays })
+    .from(runclubLaeufe)
+    .where(eq(runclubLaeufe.id, laufId))
+    .limit(1);
+  return lauf ?? null;
+}
+
 export async function setzeTeilnahme(userId: string, laufId: string, dabei: boolean, datum = ""): Promise<boolean> {
   const [lauf] = await db
     .select({ runclubId: runclubLaeufe.runclubId, regelId: runclubLaeufe.regelId, weekdays: runclubLaeufe.weekdays })
