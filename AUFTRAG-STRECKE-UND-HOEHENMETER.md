@@ -1,0 +1,279 @@
+# Auftrag: Der Coach holt die Wettkampfstrecke selbst — und bereitet auf ihre Höhenmeter vor
+
+**Stand: 23.09.2026.** Gefragt: *„wir können ja schon die höhendaten oder das streckenprofil von einem wettkampf hochladen. nun ist es so, dass es cool wäre, wenn das der bot selber machen würde/könnte. online recherchieren kann er ja schon. … auch auf hinsicht auf die vorbereitung, dass man zum beispiel für einen traillauf mehr höhenmeter trainiert etc."*
+
+Dieses Dokument ist der Plan. **Noch kein Code, keine Migration.** Grundlage ist eine Abklärung am selben Tag: Code gelesen, echte Rennseiten so abgerufen, wie es unser Server täte, und die Produktion nur lesend abgefragt.
+
+---
+
+## 0. Entscheidungen (getroffen am 23.09.2026)
+
+| Frage | Entscheid | Folge |
+|---|---|---|
+| Wie selbständig sucht der Coach? | **(b)** Beim Eintragen eines Wettkampfs gleich suchen. Speichern, wenn die Prüfung passt, sonst nachfragen. | Suche als Hintergrundlauf nach jedem Anlegen, siehe Phase 2 |
+| Welche Quellen? | **Nur offizielle**: der Veranstalter und seine offizielle Plattform (z.B. utmb.world) | Drittseiten (Tracedetrail, Blogs, Strava-Routen, Komoot) zählen nie, auch wenn die Suche sie findet |
+| Eckdaten ohne Datei? | **Ja**, als eigenes strukturiertes Feld am Wettkampf statt Freitext in der Notiz | Neue Spalte, Phase 2 |
+| Reihenfolge | **(1)** Strava-Höhenmeter + Hm pro Woche → **(2)** Strecke selbst holen + Eckdaten → **(3)** Anforderung gegen Ist-Stand → **(4)** Regeln im Referenzdokument | Die Phasen unten |
+
+**Was ausdrücklich NICHT Teil davon ist:** Routenplanung. Der Entscheid vom 21.09.2026 (`AUFTRAG-STRECKEN-UND-ROUTEN.md` H.6) bleibt unberührt. Hier gibt es kein Routing und keine neue Strecke, nur die Strecke, die der Veranstalter schon veröffentlicht hat. Auch nicht dabei: konkrete Trainingsrunden aus den eigenen Spuren vorschlagen („nimm die Runde vom 12.08.") — das war Stufe 1 der Routenplanung.
+
+---
+
+## 1. Befund
+
+### 1.1 Produktion (nur lesend, 23.09.2026)
+
+- **19 Wettkämpfe, davon 0 mit Streckenprofil.** Den Upload auf `/plan` benutzt niemand.
+- Zwei Trailrennen stehen an: „Trail & Tarmac" (02.10., B, Athlet 53710169) und „Trail do Aqueduto" (11.10., B, Athlet 485e337f). Beim zweiten steht „12.5 km, 550 Hm, Portugal" nur als Freitext in der Notiz.
+- **53710169 läuft nur über Strava**: 23 Läufe und 5 Wanderungen in 8 Wochen, **alle ohne Höhenmeter**. Der Coach kann bei ihm nicht wissen, wie viel Höhe er trainiert.
+- Zum Vergleich 485e337f über Garmin: 16 Trailläufe in 8 Wochen, rund **1'100 Hm pro Woche**.
+
+### 1.2 Wo die Rennseiten ihre GPX haben (Stichprobe)
+
+Abgerufen ohne JavaScript und ohne Login, also genau so, wie es ein Server kann. Die Dateien liefen durch den echten Parser (`lib/gpx.ts`).
+
+| Rennen | GPX für den Server erreichbar? | offiziell | aus der Datei gerechnet |
+|---|---|---|---|
+| Eiger Ultra Trail E101 | ja: `"gpxUrl"` in den Seitendaten (`__NEXT_DATA__`) | 100.7 km, +6'391 Hm | 99.1 km, +5'994 Hm |
+| Zugspitz Grainau Trail | ja, gleich (UTMB) | 15.9 km, +770 Hm | 15.7 km, +707 Hm |
+| Jungfrau-Marathon | ja, Link `…?file=…/Originalstrecke_2024.gpx` | 42.2 km, 1'953 Hm | 42.3 km, +1'837 Hm |
+| Swissalpine K42 | ja, Link auf `wp-content/uploads/…gpx` | 42.1 km, ±2'609 Hm | 42.3 km, +2'325 Hm |
+| Swissalpine K23 | ja, **aber die falsche Datei**: die Seite verlinkt die K12 | 23.2 km, ±923 Hm | 12.7 km, +304 Hm |
+| Sierre-Zinal | nein, die GPX-Seite baut ihren Inhalt per Skript | | |
+| Aletsch-Halbmarathon | nein, nur eine eingebettete Outdooractive-Karte | | |
+| Swiss Canyon Trail, Glacier 3000, Irontrail | nicht gefunden (eine Ebene tief gesucht) | | |
+
+Alle geladenen Dateien liefen sauber durch (keine als „unsicher" markiert, Profil 5–15 KB). Die Jungfrau-Datei hat 5.2 MB und 67'296 Punkte: zu gross für den Browser-Upload (Vercel-Grenze), für einen Download auf dem Server kein Problem.
+
+**Bei UTMB stehen die offiziellen Zahlen maschinenlesbar daneben**: `"track":{"distance":100726,"gainElevation":6391,"lossElevation":6390}`. Dort braucht es für die Eckdaten kein Modell.
+
+### 1.3 Drei Befunde, die das Design bestimmen
+
+1. **Veranstalter verlinken falsche Dateien.** Ohne Prüfung hätte der Coach für die K23 still die 12.7-km-Strecke hinterlegt. Pacing und Verpflegung wären daraus gerechnet worden. → Die Prüfung gegen die offiziellen Zahlen ist Pflicht, nicht Zierde.
+2. **Das Jahr ist unsicher.** Die Jungfrau-Datei heisst „2024". Sie passt vermutlich noch (Zielhöhe 2'330 m, der Eigergletscher liegt laut Seite auf 2'320 m), wissen kann der Coach das aber nicht. → Jahr aus Datei- oder Pfadname lesen und dazusagen.
+3. **Unsere Höhenmeter liegen 6–11 % unter den offiziellen.** Ursache ist die 10-m-Hysterese (`SCHWELLE_M` in `lib/gpx.ts`), die GPS- und Höhenmodell-Rauschen absichtlich nicht mitzählt. Veranstalter zählen feiner. → Die Toleranz muss asymmetrisch sein, und dem Athleten nennt man die offizielle Zahl.
+
+### 1.4 Was im Code fehlt
+
+- **Die Recherche liefert keine Adressen.** `lib/recherche.ts` gibt dem Coach eine Textzusammenfassung, keine Links, keine Dateien. Das ist Absicht (Quarantäne, siehe `AUFTRAG-RECHERCHE.md`). OpenRouter liefert die Fundadressen laut Doku als `choices[0].message.annotations[].url_citation.url`. `lib/llm/strukturiert.ts` liest im nicht gestreamten Zweig nur `message.content` und wirft den Rest weg.
+- **Strava-Höhenmeter werden verworfen.** `total_elevation_gain` steht in derselben Antwort (SummaryActivity), fehlt aber im Typ `StravaActivity` (`lib/strava.ts`). Das ist dasselbe Muster wie früher bei Watt und Kalorien.
+- **Den Abstieg speichert keine Quelle.** Garmin wird nur mit `elevationGain` gelesen (`lib/garminActivityDetail.ts`), die Sync-App liest nur `HKElevationAscended`, Strava kennt keinen Abstieg.
+- **Hm pro Woche stehen nirgends im Kontext.** Die Werte je Einheit werden geladen (`GARMIN_SKALAR` in `lib/repo.ts`), aber bewusst nicht gerendert (`lib/coach.ts`, Kommentar bei `zonenZeile`).
+- **Die Strecke wirkt nur auf den Renntag**: Pacing und Verpflegung (`lib/racePlan.ts`), und das erst ab 28 Tagen vorher (`STRECKE_DETAIL_TAGE` in `lib/coach.ts`). Davor sieht die Planung eine einzige Zeile.
+- **Im Referenzdokument steht keine Regel zur Höhenmeter-Vorbereitung.** Es gibt GAP (7.3), Verpflegung nach Strecke (13.5) und „Anstiegsintervalle" beim MTB (Abschnitt 4). Zu Höhenmeter-Steigerung, Bergab-Training und Gehpassagen steht nichts. Ob die Planung heute Bergtraining einbaut, hängt am Modellwissen — genau das, was das Projekt vermeiden will.
+
+---
+
+## 2. Randbedingungen für alle Phasen
+
+- **Quarantäne bleibt.** Kein Modell mit Werkzeugen liest je eine fremde Seite. Wo ein Modell etwas aus einer Seite auswählen muss, wählt es per Index aus **unserer** Liste (wie bei Europe PMC), und eine Zahl zählt nur, wenn sie wörtlich im abgerufenen Seitentext steht.
+- **Eine GPX geht nie durch ein Modell.** Der Parser liest nur Koordinaten und Höhen. `<name>`, `<desc>` und Kommentare erreichen den Coach nie. Damit kann eine Datei keine Anweisung einschleusen.
+- **Nur offizielle Quellen** (Entscheid). Die Herkunftskette muss beim Veranstalter beginnen: Die Datei ist direkt auf einer Seite des Veranstalters oder seiner offiziellen Plattform verlinkt. Der Ablageort der Datei selbst darf anders heissen (z.B. `pdf.utmb.world`, `wp-content`).
+- **Migrationsrichtung** (CLAUDE.md): Spalte hinzufügen → Migration ZUERST gegen Produktion, dann Code pushen.
+- **Die Wächter-Tests bleiben grün.** Vor allem `planAufloesung`, `planGleichheit`, `planFrische`, `modulzustand` (kein Zustand im Modulspeicher, also auch kein Seiten-Cache im Speicher) und `oeffentlichePfade` (neue interne Route).
+- **Dateien als UTF-8**, Prüfung wie in CLAUDE.md.
+- **Keine echten Veranstalter-Dateien ins Repo.** Die Test-Fixtures werden synthetisch nachgebaut, mit derselben Struktur (Link-Formen, `__NEXT_DATA__`-Ausschnitt, GPX mit `trkpt`/`rtept`/ohne `ele`). Die Rechte an den Originalen liegen beim Veranstalter.
+- Nach jeder Phase: tsc, Lint, betroffene Tests plus Wächter, UTF-8-Prüfung, Eintrag unter „Zuletzt" in CLAUDE.md, Commit mit dem **Befund** als Nachricht, Push, **Stopp**.
+
+---
+
+## 3. Die Phasen
+
+### Phase 1 — Höhenmeter, die wir schon bekommen, nicht mehr wegwerfen
+
+**Ziel:** Jede Einheit trägt ihre Höhenmeter, egal aus welcher Quelle, und der Coach sieht die Hm pro Woche.
+
+**Bau:**
+1. **Zwei neue Spalten auf `activities`**: `elevation_gain_m` und `elevation_loss_m` (integer, nullable, quellenneutral). Vorbild ist `activities.calories`, das denselben Weg gegangen ist: eigene Spalte, gespiegelt beim Detailabruf, Altbestand per Migration (0091).
+   - **Nicht** ins `garmin_detail` schreiben. `mergeDuplicateActivities` (`lib/analyticsShaping.ts`) übernimmt `garminDetail` von der Zweitquelle nur, wenn die Basis keins hat. Ein Strava-Teilobjekt `{hoehenmeter}` würde also bei einem Athleten mit Strava vorn in der Quellen-Reihenfolge Garmins volles Detail (Zonen, Runden, Trainingseffekt) verdrängen.
+2. **Befüllen:**
+   - Strava: `total_elevation_gain` aus der Summary (0 heisst bei Strava oft „kein Wert", also wie bei Watt nur plausible Werte übernehmen).
+   - Garmin: `elevationGain`, dazu `elevationLoss`, beim Detailabruf. Ob Garmins Übersicht `elevationLoss` wirklich liefert, am echten Abruf prüfen.
+   - Apple Health: `elevationM` (nur Aufstieg). Den Abstieg nur, wenn die Sync-App `HKElevationDescended` später liefert; das ist nicht Teil dieser Phase.
+   - Übrige Quellen (Polar, Suunto, COROS, Wahoo, Google Health): nur, wo die Antwort den Wert ohne zusätzlichen Abruf enthält.
+3. **Altbestand:**
+   - Garmin und Apple Health per SQL in der Migration aus `garmin_detail->'hoehenmeter'`.
+   - Strava füllt sich über das 90-Tage-Fenster des Syncs von selbst, **aber nur, wenn die neue Spalte auch in `setWhere` von `upsertActivities` steht**. Sonst gilt die Zeile als unverändert und wird nie nachgetragen.
+4. **Beide Zusammenführungen ergänzen**: `mergeDuplicateActivities` (`lib/analyticsShaping.ts`) und `mergeGroupForCoaching` (`lib/sync.ts`), je „fehlt → von der Zweitquelle nehmen", wie `calories`. Sonst zählt eine Garmin+Strava-Doppeleinheit entweder doppelt oder gar nicht.
+5. **Kontext:**
+   - In `aktivitaetsZeile` und `compactActivities` ein „· 820 Hm" ab 50 Hm (dieselbe Schwelle wie im Urteil der Uhr).
+   - Unter „## Trainingslast" eine Zeile: „Höhenmeter: Ø X/Woche (4 Wochen), Ø Y/Woche (8 Wochen), grösste Einheit Z Hm". Aus den **zusammengeführten** Einheiten gerechnet (`einheiten`, nicht `activities`).
+   - Die Zeile erscheint nur, wenn in 8 Wochen mindestens eine Einheit Höhenmeter hat, und nur für Ausdauer-Sportarten mit Strecke (Laufen, Rad, MTB, Triathlon, Ski). Für Fussball oder MX wäre sie Rauschen.
+
+**Prüfung:**
+- Strava-Abbildung (Wert, 0 → null, fehlend → null)
+- Zusammenführung: Garmin+Strava-Paar zählt einmal, und der Wert kommt aus der Zweitquelle, wenn die Basis keinen hat
+- Upsert trägt bei einer bestehenden Zeile den Wert nach (der `setWhere`-Fall)
+- Die Kontextzeile erscheint nur mit Daten und nur für die richtigen Sportarten
+
+**Gegenproben**, jede einzeln belegt und danach byte-gleich zurück:
+- Spalte aus `setWhere` nehmen → der Nachtrag-Test wird rot
+- Zeile in einer Zusammenführung streichen → der Doppel-Test wird rot
+
+**Nach dem Deploy nachsehen:** Bei 53710169 tragen die Strava-Läufe nach dem nächsten Sync Höhenmeter.
+
+### Phase 2 — Die Strecke selbst holen, plus Eckdaten
+
+**Ziel:** Wird ein Wettkampf eingetragen, sucht der Coach im Hintergrund die offizielle Strecke. Passt sie, speichert er sie. Findet er keine Datei, speichert er wenigstens die Eckdaten. Passt nichts, fragt er nach.
+
+**Bau:**
+
+1. **`lib/fremdAbruf.ts` — sicherer Abruf fremder Adressen.** Das ist neu im Projekt: bisher ruft der Server nur bekannte APIs ab.
+   - Nur `https`.
+   - Hostname auflösen und verwerfen, was privat, Loopback, Link-Local, CGNAT, ULA oder Multicast ist (inkl. 169.254.169.254).
+   - Umleitungen von Hand folgen, höchstens 3, jede neu prüfen.
+   - Zeitlimit 10 s. Grössenlimit beim Lesen des Stroms: HTML 3 MB, GPX `MAX_ZEICHEN` (8 MB).
+   - Nur GET, keine Cookies, ehrlicher User-Agent mit Kontaktadresse.
+   - `robots.txt` des Hosts beachten (Vorschlag, siehe Abschnitt 4).
+   - Content-Type **nicht** als Kriterium: die Grainau- und die Jungfrau-Datei kamen als `application/octet-stream`. Ob es eine GPX ist, entscheidet der Parser.
+2. **Fundadressen aus der Websuche.** `strukturierterAufruf` gibt im nicht gestreamten OpenRouter-Zweig zusätzlich `annotations` zurück (URL und Titel). An unserem Aufruf zuerst prüfen, ob sie mit Schema-Zwang und GLM wirklich kommen (Gegenprobe wie in `AUFTRAG-RECHERCHE.md`: vor dem Bauen live messen).
+3. **`lib/streckenSuche.ts` — der Ablauf je Wettkampf:**
+   1. Websuche „*Name* *Jahr* Strecke GPX" (Sprache nach Land des Rennens, sonst Deutsch/Englisch). Ergebnis: die Fundadressen.
+   2. **Offizielle Seite bestimmen**: Ein quarantäniertes Modell (ohne Werkzeuge) wählt per Index aus den Fundadressen die Seite des Veranstalters. Dazu kommt eine feste Sperrliste bekannter Sammelseiten (tracedetrail, thepostrace, strava, komoot, outdooractive, wikiloc, alltrails, ahotu, finishers, werun, itra, betrail …). Folgt die Startseite einer Umleitung auf eine Plattform (`zugspitz-ultratrail.com` → `zugspitz.utmb.world`), gilt das Ziel als offiziell. Das hat der Veranstalter selbst so eingerichtet.
+   3. **Kandidaten sammeln, ohne Modell**: die offizielle Seite plus die Fundadressen auf derselben Domain, dazu eine Ebene tiefer die internen Links mit Strecken-Stichworten (strecke, parcours, course, route, percorso, trail, races, distanz). Höchstens 10 Seitenabrufe. GPX-Links per Muster: `href`/`src`/`data-*` mit `.gpx`, dazu `"gpxUrl":"…"` aus Seitendaten.
+   4. **Eckdaten lesen**: bei UTMB deterministisch aus `"track"`. Sonst liest ein quarantäniertes Modell die Textausschnitte rund um „km"/„Hm"/„D+" und gibt Distanz, Hm auf/ab und den höchsten Punkt mit dem Index der Belegseite zurück. **Belegpflicht:** Jede Zahl muss in einer üblichen Schreibweise (2609, 2'609, 2’609, 2.609, 2 609) wörtlich im Text dieser Seite stehen, sonst fällt sie weg. Eine Seite nennt oft mehrere Distanzen (K12, K23, K42) — das Modell muss die zum Wettkampf passende wählen, die Belegpflicht verhindert nur das Erfinden.
+   5. **Dateien prüfen**: höchstens 5 laden, parsen, Profil bauen. Die passende Datei ist die, deren Distanz den offiziellen Wert um höchstens ±10 % verfehlt und deren Hm im Verhältnis 0.75–1.10 zum offiziellen Wert liegen (gemessen: 0.89–0.94, siehe 1.2). Dateinamen mit „schlechtwetter", „bad weather", „mauvais temps", „alternativ", „variante" nur nehmen, wenn nichts anderes passt, und dann dazusagen.
+   6. **Jahr** aus Datei- oder Pfadname lesen (`2024`, `GPX 2026`). Liegt es vor dem Renndatum, trotzdem speichern, aber dazusagen („Datei von 2024").
+4. **Speichern:**
+   - **Neue Spalte `races.eckdaten`** (jsonb): `{ distanzKm, hmAuf, hmAb, hoechsterPunktM, herkunft: "veranstalter" | "athlet" | "datei", url, stand, suche: { am, ergebnis, hinweis } }`.
+     - `suche` ist der Vermerk, dass schon gesucht wurde. Ohne ihn suchte der Kalender-Abgleich bei jedem Lauf neu.
+     - „athlet" heisst: der Athlet hat die Zahl im Gespräch genannt, der Coach trägt sie über `manage_races` ein.
+   - **`Streckenprofil` bekommt ein optionales `fundort`** (`url`, `seite`, `abgerufenAm`, `jahr`). Das ist jsonb, also keine Migration.
+   - Bewusst **nicht** in `wettkampf_daten`: `rennBlock` in `lib/coach.ts` behandelt jede Zeile mit `wettkampfDaten` als „Rennen mit Diagnostik". Eckdaten dort würden dieses Urteil verfälschen.
+5. **Auslöser (Entscheid b):**
+   - Nach jedem Anlegen: Chat-Werkzeug (`lib/raceTool.ts`), Formular auf `/plan` (`lib/actions.ts`), Einrichtung (`lib/einrichtenActions.ts`) und Kalender-Abgleich (`uebernehmeKalenderWettkaempfe`).
+   - Nur für Sportarten mit Strecke (Laufen, Rad, MTB, Triathlon, Ski), nur `kind = wettkampf`, nur ohne vorhandenes Profil und ohne `suche`-Vermerk.
+   - Der Lauf geht über eine **eigene interne Route** (`/api/internal/strecke-suchen`, nach dem Muster von `plan-regenerate`: angestossen per `after()`, eigenes `maxDuration`). So hängt er weder an der Antwortzeit des Chats noch am Zeitbudget der Formular-Aktion.
+6. **Auf Zuruf:** `manage_races` bekommt die Aktion `strecke_suchen` (id, optional `url`).
+   - Damit sucht der Coach neu, holt die Strecke für ein C-Rennen oder nimmt die Seite, die der Athlet ihm schickt („hier ist die Strecke: …").
+   - Eine vom Athleten genannte Adresse zählt als offiziell; er hat sie ausgesucht.
+   - `update` bekommt die Eckdaten-Felder, damit der Coach genannte Zahlen strukturiert ablegt statt in der Notiz.
+7. **Nachfragen, wenn nichts passt:**
+   - Eine feste Coach-Nachricht im Chat, dazu Telegram, falls verbunden. **Keine Mail** (Vorschlag, siehe Abschnitt 4).
+   - Der Text nennt, was gefunden wurde und warum es nicht passt („auf swissalpine.ch liegt für die K23 nur eine 12.7-km-Datei, die K23 hat 23.2 km — schick mir die richtige Datei oder den Link").
+   - Auf `/plan` steht am Wettkampf der Stand der Suche.
+8. **Anzeige auf `/plan`**:
+   - Eckdaten und Fundort am Wettkampf („offiziell 42.1 km · ±2'609 Hm · Strecke von swissalpine.ch, Datei von 2026"), die gerechneten Werte zweitrangig.
+   - Sichtprüfung bei 1440 und 390 px. Klassen ohne Breakpoint wirken auf beide Ansichten — daran sind frühere `/plan`-Umbauten schon hängen geblieben.
+9. **Einmaliger Nachlauf** nach dem Deploy für alle künftigen A/B-Wettkämpfe mit Strecken-Sportart ohne Profil. In der Produktion heute: Trail & Tarmac, Backyard Ultra, Trail do Aqueduto, Luzern Swiss City Marathon, Gippingen Stauseelauf. Zwei davon sind am 02.10., der Nachlauf gehört also direkt hinter den Deploy.
+
+**Kosten und Zeit:** eine Websuche (gemessen rund $0.0075) plus ein kurzer Auswahl-Aufruf auf GLM je Wettkampf. Seitenabrufe kosten nichts. Geschätzt 10–30 s im Hintergrund. Nebenaufruf mit `notwendig: false`, also fällt er bei erschöpftem Budget weg statt etwas anderes zu verdrängen.
+
+**Prüfung** (Fixtures synthetisch, siehe Abschnitt 2):
+- **Link-Extraktion:** Contao-Muster `?file=…gpx`, `wp-content`, `"gpxUrl"` in Seitendaten, relative Pfade.
+- **Auswahl und Prüfung:**
+  - Die K23-Lage (nur die K12-Datei verlinkt) → nicht gespeichert, Nachfrage mit Begründung
+  - K42-Lage (2'325 gegen 2'609 Hm) → angenommen
+  - Schlechtwetter-Variante wird zurückgestellt
+  - Jahr erkannt
+- **Belegpflicht:** eine Zahl, die nicht im Seitentext steht, fällt weg.
+- **Offizielle Quellen:**
+  - GPX von tracedetrail wird verworfen, auch wenn die Suche sie liefert
+  - `pdf.utmb.world`, verlinkt von `eiger.utmb.world`, wird angenommen
+- **Sicherheit:**
+  - `http://`, `127.0.0.1`, `10.x`, `169.254.169.254`, `[::1]` und eine Umleitung dorthin werden verworfen
+  - Grössen- und Zeitlimit greifen
+  - `robots.txt`-Verbot wird befolgt
+- **Auslöser:**
+  - keine Suche für Fussball, Trainingslager, vorhandenes Profil oder vorhandenen Vermerk
+  - der Kalender-Abgleich löst nicht zweimal aus
+
+**Gegenproben**, einzeln belegt:
+- Distanzprüfung entfernen → K23-Test rot
+- `http` zulassen → Sicherheitstest rot
+- eine vom Modell genannte Adresse ausserhalb der Fundliste zulassen → Quellentest rot
+- Belegpflicht entfernen → Zahlentest rot
+
+**Messung vor dem Commit:** Die neun Rennen aus 1.2 laufen über den echten Pfad (Suche, Abruf, Prüfung). Festgehalten wird die Trefferquote und für jedes Rennen, warum es gespeichert, nur Eckdaten oder nachgefragt wurde.
+
+**Nicht verifizierbar:** das Verhalten über den langen Schwanz der Veranstalterseiten. Die Quote aus neun Rennen ist eine Schätzung, keine Zusage.
+
+### Phase 3 — Was das Rennen verlangt, gegen das, was trainiert wird
+
+**Ziel:** Der Coach und die Planung sehen ab Beginn der spezifischen Vorbereitung, was die Strecke verlangt und wo der Athlet steht. Die Entscheidung trifft der Coach aus diesem Abstand, nicht aus dem Bauch.
+
+**Bau:**
+1. **Feinere Einteilung beim Profilbau** (`baueStreckenprofil`, aus dem vollen 25-m-Raster, nicht aus der reduzierten Anzeigekurve): Kilometer je Steigungsklasse bergauf und bergab — laufbar (3–10 %), steil (10–20 %), sehr steil (> 20 %). Die Klassengrenzen sind ein Vorschlag. Phase 4 kann sie aus der Literatur ersetzen, deshalb als benannte Konstanten.
+   - Optionale Felder, `version` bleibt 1. In der Produktion gibt es noch kein einziges Profil, also auch keinen Altbestand.
+2. **`lib/streckenAnforderung.ts` (rein).** Aus Profil oder Eckdaten:
+   - Hm/km
+   - grösster Anstieg und grösste Abfahrt am Stück (Länge, Hm, Ø Steigung)
+   - Kilometer je Steilheitsklasse
+   - höchster Punkt
+
+   Aus den **zusammengeführten** Einheiten der letzten 4 und 8 Wochen: Hm/Woche, Abstieg/Woche (wo bekannt), grösste Einheit in Hm und in Dauer.
+   - „Längster Anstieg am Stück" im Training ist **nicht messbar**: wir haben je Einheit nur Summen, kein Profil. Das fehlt ehrlich, statt geschätzt zu werden.
+3. **Kontextblock** „## Streckenanforderung *Rennen* (in N Wochen)" mit Anforderung und Ist-Stand, drei bis vier Zeilen.
+   - Für das nächste A- oder B-Rennen einer Strecken-Sportart mit Profil oder Eckdaten, ab 16 Wochen vorher (Vorschlag, siehe Abschnitt 4).
+   - Nur Zahlen, keine Urteile wie „zu wenig". Das Urteil ist Sache des Coachs, und ab Phase 4 hat er dafür die Regel.
+   - Rendern in `buildAthleteContext`. Den Baustein in `beschreibeKontext` (`lib/kontextBausteine.ts`) nachtragen, damit `coach_last_turn.kontext` ihn zeigt.
+   - Der Renntag-Block (≤ 28 Tage) bleibt, wie er ist.
+4. **Neuplanung anstossen**, wenn Profil oder Eckdaten für ein Rennen innerhalb des Fensters neu dazukommen (`deferPlanRegeneration`, Grund „Streckenprofil hinterlegt"). Sonst wirkt eine gefundene Strecke erst beim nächsten regulären Lauf.
+
+**Prüfung:**
+- Die reine Funktion mit synthetischen Profilen: bekannte Klassen-Kilometer, grösster Anstieg, Eckdaten ohne Profil
+- Der Block erscheint 16 Wochen vor A/B und nicht davor, nicht für C, nicht für Fussball
+- Doppeleinheiten zählen einmal
+- Die Neuplanung wird angestossen
+- Die Plan-Wächter bleiben unverändert grün
+
+**Gegenprobe:** statt `einheiten` die rohen `activities` nehmen → Doppel-Test rot.
+
+### Phase 4 — Die Regeln: was aus den Höhenmetern fürs Training folgt
+
+**Ziel:** Ein neuer Abschnitt im Referenzdokument, mit Quellen, sodass die Vorbereitung auf eine Bergstrecke hergeleitet ist und nicht Modellwissen.
+
+**Vorgehen:**
+1. **Recherche mit Quellen**, wie für die übrigen Abschnitte: Europe PMC zuerst, Fachdomains als Rückfall. Zu jeder Aussage die Beleglage, und wo die Evidenz dünn ist, als „Best Practice" gekennzeichnet (wie bei MX und Hyrox).
+
+   Die Fragen:
+   - Wie schnell dürfen die Höhenmeter pro Woche steigen (analog zur Volumenregel)?
+   - Wie bereitet man gezielt aufs Bergablaufen vor (Muskelschaden, Wiederholungseffekt), und wie spät vor dem Rennen darf die letzte harte Abfahrt sein?
+   - Bergintervalle als Laufform des HIT (bisher nur beim MTB erwähnt)
+   - Ab welcher Steigung ist Gehen ökonomischer als Laufen, und was bringen Stöcke?
+   - Exzentrische Kraft (Quadrizeps, Waden) in der Kraftperiodisierung (Abschnitt 8)
+   - Ersatz für Flachländer: Laufband mit Steigung, Treppen
+   - Spezifische lange Läufe im renntypischen Gelände in der spezifischen Vorbereitungsperiode (10.1)
+   - Taper bei Bergrennen: Abstiege früher reduzieren?
+2. **Entwurf** des Abschnitts (Arbeitstitel „16.7 Streckenspezifische Vorbereitung: Höhenmeter, Bergab, Gehpassagen").
+   - Neue Regeln ab R-69 im Register (Abschnitt 0), Belege in `lib/regelEvidenz.ts`, damit „warum gilt das" über `consult_framework` mit `regel` beantwortbar ist.
+   - **Fynn entscheidet über den Inhalt, bevor er ins Dokument geht.**
+3. **Die Lücke im Lastmodell**: Bergab bleibt der Puls tief, der Muskelschaden ist aber hoch. Die Belege dafür stehen schon in 15.4. Die pulsbasierte Last (hrTSS) unterschätzt Abstiege also.
+   - Ob und wie Abstiegsmeter als muskuläre Zusatzlast zählen, entscheidet die Recherche (z.B. in Entlastungswochen stärker kürzen).
+   - Wo kein Abstieg gemessen ist: bei Rundläufen Abstieg ≈ Aufstieg, bei Punkt-zu-Punkt unbekannt. Die Regel muss das ehrlich behandeln.
+4. **Verdrahten:**
+   - Die Planung liest den Abschnitt wie die übrigen.
+   - Prüfen, ob die Ausführungskontrolle eine langsame Bergpace als Fehler wertet. 5.7.1 regelt bisher nur das unruhige Wattbild am Berg.
+   - Bergintervalle gehen mit Puls- oder RPE-Ziel auf die Uhr statt mit Pace. Das verlangt 7.3 Punkt 3 schon, prüfen, ob die Schritt-Erzeugung es einhält.
+
+**Prüfung:** je Regel ein Test, der die Zusage prüft und nicht eine Formulierung (siehe „hohle Wächter"). Gegenprobe je Regel.
+
+---
+
+## 4. Vorschläge, die du noch kippen kannst
+
+Diese Punkte sind nicht entschieden, ich würde sie so bauen:
+
+1. **Automatische Suche nur für A- und B-Rennen**, C nur auf Zuruf. Das deckt sich mit `/plan`, wo der Upload heute auch nur bei A/B erscheint.
+2. **Nachfragen ohne Mail**: Telegram, falls verbunden, sonst nur Chat und der Vermerk auf `/plan`. Eine fehlende Strecke ist nicht dringend genug für eine Mail.
+3. **`robots.txt` beachten.** Kostet vielleicht einzelne Treffer, ist aber das, was eine seriöse Anwendung tut. Bei einem Abruf je Rennen fällt es sonst nicht ins Gewicht.
+4. **Der Anforderungsblock ab 16 Wochen vor dem Rennen.** Die spezifische Vorbereitung dauert laut 10.1 sechs bis zehn Wochen. Die Höhenmeter müssen vorher schon langsam steigen können.
+
+---
+
+## 5. Stand der Umsetzung
+
+*(wird je Phase nachgetragen)*
+
+---
+
+## Quellen
+
+- [OpenRouter: Web Search](https://openrouter.ai/docs/features/web-search) — `annotations`, `url_citation`, Engines, Preise
+- [Eiger Ultra Trail E101](https://eiger.utmb.world/races/e101) — `gpxUrl` und `track` in den Seitendaten
+- [Zugspitz Ultratrail: Grainau Trail](https://zugspitz.utmb.world/races/grainau-trail)
+- [Jungfrau-Marathon: Strecke](https://www.jungfrau-marathon.ch/de/strecke.html) — 42.195 km, 1'953 Hm, Ziel Eigergletscher 2'320 m
+- [Swissalpine K42](https://swissalpine.ch/trails/k42/) und [K23](https://swissalpine.ch/trails/k23/) — die K23-Seite verlinkt die K12-Datei
+- [Sierre-Zinal: Parcours](https://www.sierre-zinal.com/fr/parcours-70.html)
+- [Trace de Trail: Sierre-Zinal](https://tracedetrail.fr/fr/trace/25180) — Download nur mit Login
+- `AUFTRAG-RECHERCHE.md` (Quarantäne, Kosten der Websuche), `AUFTRAG-STRECKEN-UND-ROUTEN.md` (H.4 swisstopo, H.6 Routenplanung nie)
