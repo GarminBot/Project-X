@@ -20,8 +20,10 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, plannedWorkouts, coachMessages, inviteCodes, trainingspartner } = await import("../db/schema.ts");
 const { and, eq, inArray, or } = await import("drizzle-orm");
-const { meinPartnerLink, nimmEinladungAn, vergleicheMitPartner, setzeStatus } = await import("../lib/partner.ts");
-const { addVerfuegbarkeit, addVerabredung, beendePartnerschaft, ladePartnerschaften, ladeGemeinsameTermine } = await import("../lib/partnerRepo.ts");
+const { meinPartnerLink, nachEignung, nimmEinladungAn, vergleicheMitPartner, setzeStatus } = await import("../lib/partner.ts");
+const { addVerfuegbarkeit, addVerabredung, beendePartnerschaft, ersetzeVerfuegbarkeit, ladePartnerschaften, ladeGemeinsameTermine } = await import(
+  "../lib/partnerRepo.ts"
+);
 const { ladePlanSicht } = await import("../lib/plan.ts");
 const { buildAthleteContext } = await import("../lib/coach.ts");
 const { fehlenderFixTermin } = await import("../lib/planNormalize.ts");
@@ -120,7 +122,7 @@ test("Trainingspartner: der ganze Weg", async (t) => {
 
   await t.test("nur Tage, die BEIDE anbieten — locker gegen hart heisst Umplanung, ohne die fremde Einheit zu verraten", async () => {
     const v = await vergleicheMitPartner(anna, pid);
-    assert.ok(v.tage.length >= 1 && v.tage.length <= 2, `Mittwoche in 14 Tagen: ${v.tage.length} (${v.grund})`);
+    assert.ok(v.tage.length >= 3 && v.tage.length <= 4, `Mittwoche in vier Wochen: ${v.tage.length} (${v.grund})`);
     for (const tag of v.tage) {
       assert.equal(wochentagIso(tag.datum), 3, "nur Mittwoch");
       assert.deepEqual(tag.fenster, { von: "18:00", bis: "20:00" });
@@ -228,6 +230,41 @@ test("Trainingspartner: der ganze Weg", async (t) => {
     assert.ok(Array.isArray(exp.tabellen.partner_verfuegbarkeit));
     assert.equal(exp.tabellen.partner_verfuegbarkeit.length, 1);
     assert.ok(exp.ausgelassen.some((a) => a.startsWith("trainingspartner.")));
+  });
+
+  // ── Der Vergleich zeigt auch, was NICHT passt — mit Grund ───────────────
+  await t.test("ein Tag, an dem beide Ruhetag haben, steht als 'nein' mit Grund da statt zu fehlen", async () => {
+    // 23.09.2026 in Produktion: beide Ruhetag am einzigen gemeinsamen Mittwoch
+    // — die leere Liste liess das Feature kaputt aussehen.
+    const MI2 = shiftIsoDate(MI, 7);
+    await db.delete(plannedWorkouts).where(and(inArray(plannedWorkouts.userId, [anna, ben]), eq(plannedWorkouts.date, MI2)));
+    await db.insert(plannedWorkouts).values([
+      { userId: anna, date: MI2, day: "Mi", title: "Ruhetag", detail: "", sessionTyp: "ruhe", durationMin: 0 },
+      { userId: ben, date: MI2, day: "Mi", title: "Ruhetag", detail: "", sessionTyp: "ruhe", durationMin: 0 },
+    ]);
+    const v = await vergleicheMitPartner(anna, pid);
+    const tag = v.tage.find((x) => x.datum === MI2);
+    assert.ok(tag, "der Tag steht in der Liste");
+    assert.equal(tag.urteil, "nein");
+    assert.match(tag.satz, /Ruhetag/);
+    assert.equal(nachEignung(v.tage).some((x) => x.datum === MI2), false, "aber er wird nicht zum Verabreden angeboten");
+    assert.equal(v.seineFenster.length, 1, "was der Freund anbietet, ist sichtbar");
+    assert.deepEqual(v.seineFenster[0].weekdays, [3]);
+    assert.ok(v.tage.length >= 3, `vier Wochen voraus: ${v.tage.length} Mittwoche`);
+  });
+
+  await t.test("Verfuegbarkeit ist EINE Angabe je Bereich — ersetzen, nicht anhaengen", async () => {
+    await ersetzeVerfuegbarkeit(anna, null, { weekdays: [3, 6], startTime: "18:00", endTime: "20:00" });
+    await ersetzeVerfuegbarkeit(anna, null, { weekdays: [3], startTime: null, endTime: null });
+    const v = await vergleicheMitPartner(anna, pid);
+    assert.equal(v.meineFenster.length, 1, "die zweite Angabe hat die erste ersetzt");
+    assert.deepEqual(v.meineFenster[0].weekdays, [3]);
+    // Fuer diesen Freund anders: ersetzt die allgemeine Angabe nur hier.
+    await ersetzeVerfuegbarkeit(anna, pid, { weekdays: [3, 7], startTime: null, endTime: null });
+    assert.deepEqual((await vergleicheMitPartner(anna, pid)).meineFenster[0].weekdays, [3, 7]);
+    await ersetzeVerfuegbarkeit(anna, pid, null);
+    assert.deepEqual((await vergleicheMitPartner(anna, pid)).meineFenster[0].weekdays, [3], "zurueckgesetzt: wieder die allgemeine");
+    await ersetzeVerfuegbarkeit(anna, null, { weekdays: [1, 2, 3, 4, 5, 6, 7], startTime: null, endTime: null });
   });
 
   // ── Entfernen (E6) ───────────────────────────────────────────────────────

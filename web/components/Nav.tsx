@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import InstallMenueEintrag from "./InstallMenueEintrag";
 import ThemeSchalter from "./ThemeSchalter";
+import { darfRunclubsSehen } from "@/lib/runclubSichtbarkeit";
 
 /**
  * EINE Navigationsflaeche, nicht vier.
@@ -25,10 +26,6 @@ const LINKS = [
   // Trainingspartner und Runclubs (AUFTRAG-TRAININGSPARTNER.md): der groesste
   // Hebel auf "wird trainiert" ist sozial, nicht analytisch.
   { href: "/freunde", label: "Freunde" },
-  // Ein Runclub ist kein Freund, sondern eine Information (Laeufe, in die man
-  // sich eintraegt) — deshalb ein eigener Eintrag, nicht ein Abschnitt unter
-  // Freunde.
-  { href: "/runclubs", label: "Runclubs" },
   { href: "/analytics", label: "Analyse" },
   { href: "/ernaehrung", label: "Ernährung" },
   { href: "/verbindungen", label: "Verbindungen" },
@@ -60,7 +57,14 @@ export default function Nav({
   // Der Engine-Eintrag erscheint nur für Admins. Die Seite selbst prüft die
   // Rolle noch einmal serverseitig (requireAdmin) — das hier ist reine
   // Anzeige, keine Absicherung.
-  const links = isAdmin ? [...LINKS, { href: "/admin", label: "Engines" }] : LINKS;
+  // Runclubs: ein Angebot (Laeufe, in die man sich eintraegt), kein Freund —
+  // eigener Eintrag. Vorerst nur fuer den Betreiber sichtbar
+  // (lib/runclubSichtbarkeit.ts); die Seiten pruefen das selbst noch einmal.
+  const links = [
+    ...LINKS,
+    ...(darfRunclubsSehen(isAdmin) ? [{ href: "/runclubs", label: "Runclubs" }] : []),
+    ...(isAdmin ? [{ href: "/admin", label: "Engines" }] : []),
+  ];
 
   // Escape schliesst und gibt den Fokus zurueck — sonst haengt die Tastatur
   // in einem Menue fest, das optisch schon zu ist.

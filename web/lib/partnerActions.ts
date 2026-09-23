@@ -10,17 +10,18 @@
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { requireExistingUser } from "./auth";
+import { istAdmin, requireExistingUser } from "./auth";
 import { PARTNER_EINLADUNG_COOKIE, normalisierePartnerCode } from "./partnerEinladungCookie";
 import { erneuerePartnerLink, nimmEinladungAn, setzeStatus } from "./partner";
 import {
   addVerabredung,
-  addVerfuegbarkeit,
   beendePartnerschaft,
   deleteVerabredung,
   deleteVerfuegbarkeit,
+  ersetzeVerfuegbarkeit,
   ladePartnerschaft,
 } from "./partnerRepo";
+import { darfRunclubsSehen } from "./runclubSichtbarkeit";
 import { istGemeinsamTyp, istVerabredungStatus } from "./partnerTermine";
 import { istUhrzeit, normalisiereUhrzeit, parseWochentage, stundeAusUhr } from "./tagesbloecke";
 import { setzeAbsage, setzeTeilnahme, tritteBei, verlasse } from "./runclubRepo";
@@ -75,11 +76,15 @@ export async function entfernePartnerAction(formData: FormData): Promise<void> {
 
 // ── VERFUEGBARKEIT ──────────────────────────────────────────────────────────
 
-export async function addVerfuegbarkeitAction(formData: FormData): Promise<void> {
+/**
+ * "Wann könntest du?" — EINE Angabe je Bereich (alle Freunde oder ein
+ * Freund): Wochentage plus optionales Zeitfenster. Ersetzt, was dort stand.
+ * Ohne Wochentag wird die Angabe des Bereichs geloescht.
+ */
+export async function setzeVerfuegbarkeitAction(formData: FormData): Promise<void> {
   const user = await requireExistingUser();
   const ziel = zurueckZiel(formData, "/freunde");
-  const weekdays = parseWochentage(formData.getAll("wd").map(String));
-  if (!weekdays) mitFehler(ziel, "Wähl mindestens einen Wochentag.");
+  const weekdays = parseWochentage(formData.getAll("wd").map(String)) ?? [];
   const von = String(formData.get("von") ?? "").trim();
   const bis = String(formData.get("bis") ?? "").trim();
   let startTime: string | null = null;
@@ -92,9 +97,10 @@ export async function addVerfuegbarkeitAction(formData: FormData): Promise<void>
   }
   const partnerschaftId = String(formData.get("partnerschaftId") ?? "").trim() || null;
   if (partnerschaftId && !(await ladePartnerschaft(user.sub, partnerschaftId))) mitFehler(ziel, "Diese Freundschaft gibt es nicht.");
-  await addVerfuegbarkeit(user.sub, { partnerschaftId, weekdays, startTime, endTime });
+  await ersetzeVerfuegbarkeit(user.sub, partnerschaftId, weekdays.length > 0 ? { weekdays, startTime, endTime } : null);
+  revalidatePath("/freunde");
   revalidatePath(ziel);
-  redirect(ziel);
+  redirect(`${ziel}?verfuegbarkeit=${weekdays.length > 0 ? "gesetzt" : "geloescht"}`);
 }
 
 export async function deleteVerfuegbarkeitAction(formData: FormData): Promise<void> {
@@ -169,6 +175,7 @@ export async function setzeStatusAction(formData: FormData): Promise<void> {
 
 export async function tritteRunclubBeiAction(formData: FormData): Promise<void> {
   const user = await requireExistingUser();
+  if (!darfRunclubsSehen(await istAdmin())) redirect("/freunde");
   const id = String(formData.get("runclubId") ?? "");
   const ziel = zurueckZiel(formData, `/runclubs/${id}`);
   if (!id || !(await tritteBei(user.sub, id))) mitFehler(ziel, "Dieser Club nimmt gerade niemanden auf.");

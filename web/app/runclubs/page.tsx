@@ -8,7 +8,9 @@
  */
 
 import Link from "next/link";
-import { requireExistingUser } from "@/lib/auth";
+import { notFound } from "next/navigation";
+import { istAdmin, requireExistingUser } from "@/lib/auth";
+import { darfRunclubsSehen } from "@/lib/runclubSichtbarkeit";
 import { getAthleteProfile } from "@/lib/repo";
 import { todayIsoIn } from "@/lib/time";
 import { ladeMitgliedschaften, ladeRunclubs } from "@/lib/runclubRepo";
@@ -27,6 +29,8 @@ const STILL = "text-[12.5px] text-muted underline decoration-dotted underline-of
 
 export default async function RunclubsSeite({ searchParams }: { searchParams: Promise<{ fehler?: string }> }) {
   const user = await requireExistingUser();
+  // Vorerst nur fuer den Betreiber (lib/runclubSichtbarkeit.ts) — 404 wie /admin.
+  if (!darfRunclubsSehen(await istAdmin())) notFound();
   const { fehler } = await searchParams;
   const profile = await getAthleteProfile(user.sub);
   const heute = todayIsoIn(profile.timezone);

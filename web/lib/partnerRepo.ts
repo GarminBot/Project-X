@@ -204,6 +204,32 @@ export async function addVerfuegbarkeit(
   return row;
 }
 
+/**
+ * Die Verfuegbarkeit fuer einen Geltungsbereich (alle Freunde: null, oder eine
+ * Freundschaft) auf EINE Angabe setzen — ersetzt, was dort stand.
+ *
+ * Die Seite zeigt je Bereich eine Wochenleiste und ein Zeitfenster, nicht
+ * eine Liste von Regeln: "Mo, Mi, Fr, 17-21 Uhr" ist, was ein Athlet sagt.
+ * `null` (oder keine Wochentage) loescht die Angabe des Bereichs — bei einer
+ * Freundschaft gelten dann wieder die allgemeinen.
+ */
+export async function ersetzeVerfuegbarkeit(
+  userId: string,
+  partnerschaftId: string | null,
+  werte: { weekdays: number[]; startTime?: string | null; endTime?: string | null } | null,
+): Promise<void> {
+  await db
+    .delete(partnerVerfuegbarkeit)
+    .where(
+      and(
+        eq(partnerVerfuegbarkeit.userId, userId),
+        partnerschaftId ? eq(partnerVerfuegbarkeit.partnerschaftId, partnerschaftId) : isNull(partnerVerfuegbarkeit.partnerschaftId),
+      ),
+    );
+  if (!werte || werte.weekdays.length === 0) return;
+  await addVerfuegbarkeit(userId, { partnerschaftId, ...werte });
+}
+
 export async function deleteVerfuegbarkeit(userId: string, id: string): Promise<boolean> {
   const rows = await db
     .delete(partnerVerfuegbarkeit)

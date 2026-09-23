@@ -40,17 +40,21 @@ import {
   vergleiche,
   verschiebbarkeit,
   URTEIL_RANG,
+  type Fenster,
   type MatchErgebnis,
   type TagLage,
   type Zeitspanne,
 } from "./partnerMatch";
 import { pruefeVerabredung, type EigenCheck } from "./partnerCheck";
 import { istAktiv, type GemeinsamerTermin, type VerabredungStatus } from "./partnerTermine";
-import { WOCHENTAGE } from "./tagesbloecke";
-import { wochentagIso } from "./tagesbloecke";
+import { WOCHENTAGE, wochentageText, wochentagIso } from "./tagesbloecke";
 
-/** Wie viele Tage der Vergleich voraus schaut — die zwei Planungshorizonte. */
-export const VERGLEICH_TAGE = 14;
+/**
+ * Wie viele Tage der Vergleich voraus schaut. Vier Wochen, nicht zwei: wer nur
+ * den Mittwoch anbietet, sieht sonst zwei Kandidaten — und wenn beide nicht
+ * passen, gar nichts. Jenseits des Plans (14 Tage) ist das Urteil "offen".
+ */
+export const VERGLEICH_TAGE = 28;
 
 /** Der Link, den der Athlet selbst verschickt (WhatsApp). Die App verschickt nichts. */
 export function partnerLink(code: string): string {
@@ -171,12 +175,28 @@ export type VergleichTag = {
 };
 
 export type Vergleich = {
+  /**
+   * ALLE Tage, die beide anbieten — auch die mit Urteil "nein". Das Auftragsdokument
+   * wollte sie gar nicht erst anbieten (E5 Fall A); in der Praxis sah der
+   * Athlet dann eine leere Liste und hielt das Feature fuer kaputt (23.09.2026:
+   * beide hatten am einzigen gemeinsamen Mittwoch einen Ruhetag). Jetzt steht
+   * jeder Tag mit Urteil und Grund da; angeboten (verabreden) wird nur, was
+   * nicht "nein" ist — das entscheidet die Seite.
+   */
   tage: VergleichTag[];
   /** Warum die Liste leer ist — oder null. */
   grund: string | null;
   /** Hat der Athlet selbst schon Verfuegbarkeit fuer diesen Freund (oder allgemein)? */
   meineAngabe: boolean;
   seineAngabe: boolean;
+  /** Was ich anbiete (fuer diese Freundschaft geltend). */
+  meineFenster: Fenster[];
+  /**
+   * Was der Freund anbietet. Bewusst sichtbar: die Verfuegbarkeit ist das,
+   * was man dem anderen ausdruecklich anbietet (E4) — ohne sie zu sehen,
+   * versteht niemand, warum ein Tag fehlt.
+   */
+  seineFenster: Fenster[];
 };
 
 /**
@@ -227,7 +247,9 @@ function tagLageAus(
  */
 export async function vergleicheMitPartner(userId: string, partnerschaftId: string): Promise<Vergleich> {
   const p = await ladePartnerschaft(userId, partnerschaftId);
-  if (!p) return { tage: [], grund: "Diese Freundschaft gibt es nicht mehr.", meineAngabe: false, seineAngabe: false };
+  if (!p) {
+    return { tage: [], grund: "Diese Freundschaft gibt es nicht mehr.", meineAngabe: false, seineAngabe: false, meineFenster: [], seineFenster: [] };
+  }
 
   const [meinProfil, seinProfil, meineZeilen, seineZeilen] = await Promise.all([
     getAthleteProfile(userId),
@@ -238,12 +260,19 @@ export async function vergleicheMitPartner(userId: string, partnerschaftId: stri
   const meine = fensterFuer(meineZeilen, partnerschaftId);
   const seine = fensterFuer(seineZeilen, partnerschaftId);
   const heute = todayIsoIn(meinProfil.timezone);
-  const leer = (grund: string): Vergleich => ({ tage: [], grund, meineAngabe: meine.length > 0, seineAngabe: seine.length > 0 });
+  const leer = (grund: string): Vergleich => ({
+    tage: [],
+    grund,
+    meineAngabe: meine.length > 0,
+    seineAngabe: seine.length > 0,
+    meineFenster: meine,
+    seineFenster: seine,
+  });
   if (meine.length === 0) return leer("Gib zuerst an, wann du könntest — dann vergleicht die App.");
   if (seine.length === 0) return leer(`${p.partnerName} hat noch nicht angegeben, wann es passen würde.`);
 
   const kandidaten = gemeinsameTage({ von: heute, tage: VERGLEICH_TAGE, meine, seine });
-  if (kandidaten.length === 0) return leer("In den nächsten zwei Wochen gibt es keinen Tag, den ihr beide anbietet.");
+  if (kandidaten.length === 0) return leer("Es gibt keinen Wochentag, den ihr beide anbietet — oder eure Zeitfenster überschneiden sich keine 30 Minuten.");
 
   // Beide Plaene — serverseitig, nie angezeigt. Dazu je Athlet die
   // Ueberlastungslage: "reduzieren" sperrt heute und morgen die Verhandlung.
@@ -262,7 +291,6 @@ export async function vergleicheMitPartner(userId: string, partnerschaftId: stri
     const ich = tagLageAus(meineSicht.tage, k.datum, meinProfil, gesperrt(meinUrteil, k.datum));
     const er = tagLageAus(seineSicht.tage, k.datum, seinProfil, gesperrt(seinUrteil, k.datum));
     const r = vergleiche(ich, er);
-    if (r.urteil === "nein") continue;
     const schonVerabredet = meineSicht.tage.some(
       (t) => t.date === k.datum && t.gemeinsam.some((g) => g.art === "partner" && g.quelleId === partnerschaftId && istAktiv(g)),
     );
@@ -278,15 +306,22 @@ export async function vergleicheMitPartner(userId: string, partnerschaftId: stri
     });
   }
   tage.sort((a, b) => (a.datum < b.datum ? -1 : 1));
-  if (tage.length === 0) {
-    return leer("An den Tagen, die ihr beide anbietet, passen eure Trainings in den nächsten zwei Wochen nicht zusammen.");
-  }
-  return { tage, grund: null, meineAngabe: true, seineAngabe: true };
+  return { tage, grund: null, meineAngabe: true, seineAngabe: true, meineFenster: meine, seineFenster: seine };
 }
 
-/** Die besten Tage zuerst — fuer die Kurzfassung auf /freunde. */
+/** Die Tage, an denen sich eine Verabredung anbietet — alles ausser "nein", die besten zuerst. */
 export function nachEignung(tage: VergleichTag[]): VergleichTag[] {
-  return [...tage].sort((a, b) => URTEIL_RANG[a.urteil] - URTEIL_RANG[b.urteil] || (a.datum < b.datum ? -1 : 1));
+  return tage
+    .filter((t) => t.urteil !== "nein")
+    .sort((a, b) => URTEIL_RANG[a.urteil] - URTEIL_RANG[b.urteil] || (a.datum < b.datum ? -1 : 1));
+}
+
+/** "Mi 17:15–19:00 · Sa ganztägig" — eine Verfuegbarkeit in Worten. */
+export function fensterText(f: Fenster[]): string {
+  if (f.length === 0) return "noch nichts angegeben";
+  return f
+    .map((x) => `${wochentageText(x.weekdays)} ${x.startTime && x.endTime ? `${x.startTime}–${x.endTime}` : "ganztägig"}`)
+    .join(" · ");
 }
 
 // ── EIGEN-CHECK (E5 Fall B) fuer die Seite ──────────────────────────────────
