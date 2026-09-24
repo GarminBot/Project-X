@@ -69,11 +69,12 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
   Wer eine weitere fremde Adresse abruft, nimmt `holeFremd`, nicht `fetch`.
 - **/admin ist ein Dashboard, die Diagnose steht auf /admin/technik (24.09.2026, Wunsch des Betreibers):** auf `/admin` nur, was er täglich braucht — Modellkosten gesamt und je Konto (`leseKostenJeKonto`, EINE Abfrage), Freischaltung in der Kontozeile, Runclubs, Übungsvideos, Einladungscodes, Gefahrenzone; eine Warnzeile nur bei Takt-Ausfall, Gesamtgrenze ab 80 % oder Notbremse. Alles andere — Live-Stand, Modellwahl mit dem Anthropic-Not-Schalter, Engines, Sync, Webhooks, Umgebung, Passwort-Link — steht auf `/admin/technik`. **Neue Diagnose gehört dorthin, nicht aufs Dashboard.** Die Rechnung hinter den Zahlen liegt in `lib/adminUebersicht.ts`, der Takt-Satz für beide Seiten auch.
 
-- **Einwilligung, Kontakt, Suchindex (24.09.2026, [RELEASE-CHECKLISTE.md](RELEASE-CHECKLISTE.md)):**
+- **Einwilligung, Kontakt, Suchindex, Marke (24.09.2026, [RELEASE-CHECKLISTE.md](RELEASE-CHECKLISTE.md)):**
   - Jedes Konto bestätigt einmal auf `/einwilligung` Gesundheitsdaten samt KI-Auswertung, AGB und Alter 16 (`lib/einwilligung.ts`, Zeitpunkt und Fassung in `athlete_profiles`).
   - Dashboard, Plan, Coach und Einrichtung leiten vorher dorthin, `/profil` nie (Export und Löschen müssen ohne Einwilligung gehen). Wer eine neue Einstiegsseite baut, setzt dieselbe Weiche.
   - Öffentliche Kontaktadresse ist überall `info@sniixx.com`, im Code aus `lib/anbieter.ts`; `tests/anbieter.test.mjs` hält Rechtstexte, Website und `security.txt` gleich.
   - Was die App in den Suchindex lässt, entscheidet `lib/indexierung.ts` an `APP_URL` (heute nur `/start` und die Rechtstexte, nach dem Wechsel nichts).
+  - Name nach aussen: „Sniixx Coach" (Google, Telegram-Bot per `setMyName`, Stripe), „Sniixx Sync" für die iOS-App. Das Zeichen ist überall das „ii": EINE Zeichnung in `web/public/marke/sniixx.svg`, gleich wie `site/public/favicon.svg`, alle Raster über `npm run marke` (auch das iOS-Icon); `tests/marke.test.mjs` prüft Zeichnung und jedes Bild. Kein zweites Zeichen daneben bauen.
 
 ## Arbeitsweise
 
@@ -103,7 +104,7 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 - **Marketing-Website:** eigenes Vercel-Projekt aus `site/`, statischer Export — seit dem 21.09.2026 mit Fotos, Bewegung und genau einem eigenen Skript (Abschnitt 9 des Auftrags) —, unter **neu.sniixx.com** mit `noindex`. Der Wechsel (Website auf `sniixx.com`, App auf `app.sniixx.com`) ist vorbereitet, aber NICHT vollzogen: [WECHSEL-CHECKLISTE.md](WECHSEL-CHECKLISTE.md).
 - **Mail:** Resend, Absender `coach@sniixx.com`, Antworten an `info@sniixx.com`.
 - **Abo:** Stripe, 39 CHF/Monat oder 399 CHF/Jahr, 30 Tage Probezeit. Der Schalter `COACH_PROBEZEIT_AKTIV` steht auf AUS — die Probezeit wird berechnet und angezeigt, sperrt aber nichts.
-- **iOS:** eigene TestFlight-App `ios-sync/` ("AI-Coach Sync") fuer Apple Health. HealthKit hat keine Web-API; das ist der einzige Weg.
+- **iOS:** eigene TestFlight-App `ios-sync/` ("Sniixx Sync", bis 24.09.2026 "AI-Coach Sync") fuer Apple Health. HealthKit hat keine Web-API; das ist der einzige Weg.
 
 **Datenquellen** (Stand: wer tatsaechlich verbunden ist, steht auf `/admin/technik`)
 - In Betrieb: **Garmin** (inoffizieller Login, Passwort + 2FA), **Strava** (OAuth + Webhook), **Apple Health** (ueber die Sync-App), **Telegram**.
@@ -124,7 +125,7 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 - `INTERNAL_SECRET` setzen (der `CRON_SECRET`-Rueckfall laeuft noch).
 - Web Analytics im Vercel-Dashboard einschalten.
 - `YOUTUBE_API_KEY` setzen (DEPLOYMENT.md 10i, kostenlos), wenn die Videosuche direkt in der Karte laufen soll — ohne ihn ersetzt man ein unpassendes Übungsvideo nur über einen eingefügten Link.
-- **Alles weitere bis zum Start steht in [RELEASE-CHECKLISTE.md](RELEASE-CHECKLISTE.md)** (24.09.2026), jeweils mit Wer: DMARC und der alte Resend-MX (Post an `info@` landet teils im Resend-Dashboard), Strava-Kapazität (ohne Review max. 10 Nutzer), Google-Branding und Kalender-Verifizierung, BotFather, Stripe-Profil, Strava-Grafiken, EU-Vertreter, Namensentscheid.
+- **Alles weitere bis zum Start steht in [RELEASE-CHECKLISTE.md](RELEASE-CHECKLISTE.md)** (24.09.2026), jeweils mit Wer, und oben als Anleitung A–K Schritt für Schritt für den Betreiber: der alte Resend-MX (Post an `info@` landet teils im Resend-Dashboard) und DMARC, Strava-Kapazität (ohne Review max. 10 Nutzer), `EXPO_TOKEN` und der Name in App Store Connect, die Sicherung vom 24.09., BotFather, Stripe-Profil, Google-Branding und Kalender-Verifizierung, Strava-Grafiken, EU-Vertreter.
 
 ## Zuletzt
 
@@ -183,7 +184,7 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 ---
 
 **Vor dem Release: was an Hintergrund-Daten fehlte — Google, Suchindex, Mail, Plattformen, Strava, Rechtstexte (2026-09-24):**
-- **Gefragt:** *„solangsam geht es richtung release. da fehlt aber noch einiges auch an hintergrund daten, auch für google etc. was genau?"*, danach *„leg die checkliste an und fang mit dem code an … von punkt 1 abarbeiten bis punkt 6"*. Per Rückfrage entschieden: Kontakt `info@`, Einwilligung als EIN Schritt auch für bestehende Konten, EU ausdrücklich. Offen ist der Name („Sniixx Coach" vorgeschlagen).
+- **Gefragt:** *„solangsam geht es richtung release. da fehlt aber noch einiges auch an hintergrund daten, auch für google etc. was genau?"*, danach *„leg die checkliste an und fang mit dem code an … von punkt 1 abarbeiten bis punkt 6"*. Per Rückfrage entschieden: Kontakt `info@`, Einwilligung als EIN Schritt auch für bestehende Konten, EU ausdrücklich. Am selben Tag entschieden: Name und Zeichen (Nachtrag am Ende).
 - **Live gemessen (DNS, HTTP):**
   - kein DMARC; der alte Resend-MX steht mit Priorität 10 neben iCloud;
   - `app.sniixx.com` ohne Projekt; `www` mit 307;
@@ -203,6 +204,11 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - Live nachgesehen: `robots.txt`, `security.txt`, `X-Robots-Tag`, der Limited-Use-Satz, JSON-LD, Favicon, Bot-Profil und 0110 in Produktion.
   - Volle Suite 4842 Tests: rot nur `stripeWebhook` (DB-Timeout, bekannt) und `alarmDritterZustand` (einzeln grün).
 - **Nicht verifiziert:** die Kasse im Browser (das Testkonto ist freigeschaltet); die Sync-App auf einem Gerät; die Texte juristisch.
+- **Nachtrag, Name und Zeichen (am selben Tag):** *„sniixx sync für die app passt"*, *„das ii zeichen finde ich fast schöner wie das stinknormale S"*, und zu den Betreiber-Schritten *„ich weiss nicht wie man diese macht"*.
+  - Die iOS-App heisst „Sniixx Sync" (Home-Bildschirm, Titel, Health-Dialog, Rechtstexte, Website; Version 0.1.2, wirkt mit dem nächsten Build). Der Telegram-Bot heisst per `setMyName` „Sniixx Coach".
+  - Das ii ersetzt das S überall: `public/marke/sniixx.svg` ist die Zeichnung des Website-Favicons, die Kopfzeile nutzt `components/Zeichen.tsx`, dazu die Offline-Seite und alle Raster samt iOS-Icon. Neu sind zwei Hochlade-Bilder ohne Alphakanal (`sniixx-voll-120/512.png`).
+  - Die Checkliste führt oben die Anleitung A–K mit Klickpfaden, Direktlinks, Werten und Prüfung.
+  - Verifiziert: `tests/marke.test.mjs` (7 Prüfungen, jedes Bild an vier Punkten), 14 Gegenproben am richtigen Test rot; Kopfzeile bei 390 und 1440 px, hell und dunkel (Playwright); volle Suite 4908 von 4908 grün.
 - **Für die nächste Session:**
   - Das lokale Testkonto hat eingewilligt; sonst landet jede Sichtprüfung zuerst auf `/einwilligung`.
   - Die Produktionssicherung vom 24.09. liegt im Klartext in `~/AI-Coach-Sicherung`. Löschen, sobald sie nicht mehr gebraucht wird.

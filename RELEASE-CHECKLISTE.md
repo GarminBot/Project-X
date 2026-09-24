@@ -73,6 +73,7 @@ Beide sind bis in die Ecken gefüllt und ohne Transparenz, weil Telegram und Goo
    - Der Lauf auf GitHub ist nach 1–2 Minuten grün. Er gibt den Bau nur an Expo weiter.
    - Der Bau selbst dauert 20–90 Minuten (expo.dev → Projekt → **Builds**) und geht danach von selbst an App Store Connect.
    - Die Version ist neu (0.1.2), deshalb prüft Apple sie für die externe Testgruppe womöglich kurz (Beta-Review, meist unter einem Tag).
+   - Erscheint der neue Build nicht von selbst bei den Testern: App Store Connect → **TestFlight** → die Gruppe mit dem öffentlichen Link → **Builds** → **+** → den neuen Build wählen.
 7. **Wird der Lauf rot:** den Link zum Lauf an Claude schicken.
 
 ### E. App Store Connect: den Namen ändern (5 Minuten)
