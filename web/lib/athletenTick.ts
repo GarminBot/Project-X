@@ -22,7 +22,7 @@
 // Ausfall, wenn man aufholen will, war der Lauf damit am teuersten und brach
 // am ehesten ab.
 import type { ConnectionProvider } from "@/lib/repo";
-import { getAthleteProfile, updateAthleteProfile } from "@/lib/repo";
+import { ergaenzeStartZiel, getAthleteProfile, updateAthleteProfile } from "@/lib/repo";
 import { pruefeQuellenAusfall, type QuellenMeldung } from "@/lib/quellenAusfall";
 import { currentTimeIn, zeitzoneOderZurich } from "@/lib/time";
 import { syncAllProviders } from "@/lib/sync";
@@ -96,6 +96,11 @@ export async function athletenTick(
   } catch (err) {
     console.error(`Quellen-Ausfall-Pruefung fuer ${userId} fehlgeschlagen:`, err);
   }
+
+  // Abschnitt 19 (R-74d): Start-Ziel-Abstand fuer aeltere Spuren nachtragen,
+  // VOR dem proaktiven Lauf — dessen Kontext soll Rundlaeufe schon erkennen.
+  // Nach dem ersten Durchgang eine leere Abfrage; wirft nie.
+  await ergaenzeStartZiel(userId);
 
   try {
     proaktiv = await runDueProactiveWork(userId, budgetEndetUm);

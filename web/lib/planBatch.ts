@@ -22,7 +22,7 @@ import { starteBatch, batchFertig, leseBatchErgebnisse } from "./llm/batch";
 import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { athleteProfiles } from "@/db/schema";
-import { bauePlanRequest, type PhasePlanResult } from "./phasePlan";
+import { bauePlanRequest, planZuKurz, type PhasePlanResult } from "./phasePlan";
 import { protokolliereNutzung } from "./usage";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { leseBudget } from "./budget";
@@ -272,7 +272,7 @@ export async function holePlanBatch(userId: string): Promise<BatchAbholung> {
         cacheTtl: "5m",
         batch: true,
       });
-      return { status: "fertig", ergebnis: werteAus(msg) };
+      return { status: "fertig", ergebnis: werteAus(msg, z.todayIso) };
     }
   } catch (err) {
     console.error(`Plan-Batch ${z.batchId}: Ergebnis nicht lesbar:`, err);
@@ -282,7 +282,7 @@ export async function holePlanBatch(userId: string): Promise<BatchAbholung> {
 }
 
 /** Dieselbe Auswertung wie beim Direktaufruf. */
-function werteAus(msg: Anthropic.Message): PhasePlanResult {
+function werteAus(msg: Anthropic.Message, todayIso: string): PhasePlanResult {
   if (msg.stop_reason === "refusal") return { ok: false, error: "Die Verarbeitung wurde abgelehnt." };
   const block = msg.content.find((b) => b.type === "text");
   const raw = block && block.type === "text" ? block.text : "";
@@ -318,6 +318,9 @@ function werteAus(msg: Anthropic.Message): PhasePlanResult {
     if (workouts.length === 0 || !currentPhase) {
       return { ok: false, error: "Es konnte kein Trainingsplan erstellt werden." };
     }
+    // Dieselbe Untergrenze wie beim Direktaufruf (phasePlan.ts planZuKurz).
+    const kurz = planZuKurz(workouts, todayIso);
+    if (kurz) return { ok: false, error: kurz };
     return { ok: true, workouts, currentPhase, macroOutlook: parsed?.macroOutlook ?? [] };
   } catch (err) {
     console.error(`Plan-Batch: JSON-Parse fehlgeschlagen (stop_reason=${msg.stop_reason}, len=${raw.length}):`, err);

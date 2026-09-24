@@ -10,7 +10,9 @@ import type { GarminSnapshot } from "./garminMetrics";
 import { after } from "next/server";
 import { internerAuthHeader } from "./internalAuth";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
-import { mesocyclePhase, type MesocycleWeek } from "./framework";
+import { mesocyclePhase, type Level, type MesocycleWeek } from "./framework";
+import { mergeDuplicateActivities } from "./analyticsShaping";
+import { gelaendeAuftrag, gelaendeFuerFuss, gelaendeLageFuer } from "./gelaendeRegeln";
 import { istSessionTyp, sessionTypAusText } from "./gating";
 import { derivedMesocycleWeek, zyklusLage } from "./zyklus";
 import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries, zuRaeumendeUhrZeilen } from "./garminWorkouts";
@@ -1661,11 +1663,23 @@ async function neuplanungAusfuehren(
     gemeinsameTermine,
     [...new Set([...partnerNamen, ...gemeinsameTermine.map((t) => t.mit)])],
   );
+  // Die gerechneten Grenzen aus Abschnitt 19 und 5.4.1 (R-69, R-72, R-73,
+  // R-74, R-81) ebenfalls ans Ende: dieselbe Lage wie der Block
+  // "## Gelaende-Regeln" im Kontext, aus denselben zusammengefuehrten Einheiten.
+  const gelaendeLage = gelaendeLageFuer({
+    einheiten: mergeDuplicateActivities(activities, profile.sourcePriority ?? undefined),
+    races,
+    sport: profile.sport,
+    level: (profile.level ?? "amateur") as Level,
+    heute: today,
+  });
+  const gelaendeGrenzen = gelaendeAuftrag(gelaendeLage, { gelaende: gelaendeFuerFuss(profile.sport, gelaendeLage) });
   const context =
     basisKontext +
     (await vereinbarteTageBlock(userId, today)) +
     gemeinsameTermineAuftrag(gemeinsameTermine, today, shiftIsoDate(today, PLAN_TAGE - 1)) +
-    verwaisteEinheitenAuftrag(verwaist);
+    verwaisteEinheitenAuftrag(verwaist) +
+    gelaendeGrenzen;
 
   // ── NOTBREMSE ────────────────────────────────────────────────────────────
   //

@@ -152,6 +152,24 @@ test("R-80: Tage nach einer belastenden Abfahrt fallen aus dem Trend (R-74c)", (
   );
 });
 
+test("R-80: ohne Vorgabe nimmt efReihe die Tage nach einer belastenden Abfahrt selbst aus", () => {
+  // Gewohnte 200-250 m, dann 650 m am Tag 30 (ueber 300 m und neue Spitze):
+  // die Laeufe an den Tagen 31-33 fallen raus, der an Tag 34 nicht.
+  const einheiten = [
+    flach(0, { elevationLossM: 200 }),
+    flach(10, { elevationLossM: 250 }),
+    flach(20, { elevationLossM: 230 }),
+    flach(30, { elevationLossM: 650, elevationGainM: 80 }),
+    flach(31),
+    flach(33),
+    flach(34),
+  ];
+  const reihe = efReihe(einheiten, null);
+  const raus = reihe.filter((e) => e.ausgeschlossen === "nachAbfahrt").map((e) => e.date);
+  assert.deepEqual(raus, [tag(31), tag(33)]);
+  assert.notEqual(reihe.find((e) => e.date === tag(34)).efficiencyFactor, null);
+});
+
 test("R-80: der Puls-Abgleich nach der Einheit vergleicht nur flach mit flach", async (t) => {
   // Bisher: acht flache Laeufe (EF 0.001111) und vier huegelige (EF 0.000926).
   const bisher = [

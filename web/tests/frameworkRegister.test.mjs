@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 
-import { frameworkSection, frameworkSections } from "../lib/frameworkDoc.ts";
+import { frameworkDocFuerPlanung, frameworkSection, frameworkSections, fullFrameworkDoc } from "../lib/frameworkDoc.ts";
 
 /** Alle Regel-IDs aus den Tabellenzeilen des Registers, in Dokumentreihenfolge. */
 function registerRegeln() {
@@ -160,6 +160,26 @@ test("Abschnitt 19 (Gelaende) und 5.4.1 stehen im Dokument (R-69 bis R-81)", () 
   assert.ok(fuenf.includes("### 5.4.1"), "5.4.1 (R-81) fehlt");
   assert.ok(fuenf.includes("Kein Lauf über 1.10 × dem längsten der letzten 30 Tage"), "R-81 ohne Zahl");
   assert.ok(fuenf.includes("oder eine Einheiten-Spitze in den letzten 7 Tagen (5.4.1)"), "5.4 Kriterium 1 ohne Einheiten-Spitze");
+});
+
+test("der Planer bekommt Abschnitt 19 ohne dessen Quellenliste — und sonst das ganze Dokument", () => {
+  const voll = fullFrameworkDoc();
+  const planung = frameworkDocFuerPlanung();
+  const kopf = "**Gelände: Höhenmeter, Bergab, Bergauf (stützt Abschnitt 19";
+  assert.ok(voll.includes(kopf), "die Quellenliste steht im Dokument (sonst prueft dieser Test nichts)");
+  assert.ok(!planung.includes(kopf), "die Quellenliste steht noch im Planer-Dokument");
+  assert.ok(voll.includes("DOI 10.1136/bjsports-2024-109380"), "Frandsen 2025 steht in der Liste");
+  assert.ok(!planung.includes("DOI 10.1136/bjsports-2024-109380"), "ein Eintrag der Liste blieb stehen");
+  // Alles andere bleibt: die Regeln samt Kurzbeleg, die uebrige Quellenbasis, der Hinweis danach.
+  assert.ok(planung.includes("## 19. Gelände"), "Abschnitt 19 fehlt dem Planer");
+  assert.ok(planung.includes("(Frandsen et al. 2025)"), "der Kurzbeleg im Regeltext fehlt");
+  assert.ok(planung.includes("**Athletik/Krafttraining (stützt 8.5–8.7):**"), "die uebrige Quellenbasis fehlt");
+  assert.ok(planung.includes("**Hinweis für App-Content:**"), "der Hinweis nach der Liste fehlt");
+  const weg = voll.length - planung.length;
+  assert.ok(weg > 8_000 && weg < 15_000, `entfernt: ${weg} Zeichen — mehr als die Liste oder fast nichts`);
+  // Und der Planer liest genau diese Fassung.
+  const phasePlan = readFileSync(new URL("../lib/phasePlan.ts", import.meta.url), "utf8");
+  assert.match(phasePlan, /<trainingswissenschaft>\n\$\{frameworkDocFuerPlanung\(\)\}\n<\/trainingswissenschaft>/);
 });
 
 test("die Struktur des Hauptdokuments bleibt vollstaendig", () => {

@@ -1,0 +1,40 @@
+// 5.4.1 (R-81) im Verletzungsflag: eine Einheit der letzten 7 Tage ueber ihrer
+// Spitzengrenze erfuellt Kriterium 1 wie der Wochensprung (Entscheid vom
+// 24.09.2026, Punkt 4 und 8). Geprueft an detectOverload UND am echten
+// Zusammenbau urteileUeberlastung, der die Spitze aus den Einheiten rechnet —
+// ein Parameter, den niemand setzt, waere ein hohler Wachter.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+
+const { detectOverload, urteileUeberlastung } = await import("../lib/overload.ts");
+
+const HEUTE = "2026-09-24";
+const tag = (n) => new Date(Date.parse(`${HEUTE}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const sig = (v, key) => v.signals.find((s) => s.key === key);
+const ruhig = { days: [], acwr: 1.0, tsbSeries: [-5, -4, -3], weeklyVolumeJumpPct: 2 };
+
+test("detectOverload: eine Einheiten-Spitze erfuellt Kriterium 1, auch ohne Wochensprung", () => {
+  const ohne = detectOverload(ruhig);
+  assert.equal(sig(ohne, "volume").active, false);
+  const mit = detectOverload({ ...ruhig, einheitenSpitze: "2026-09-22 Langer Lauf: 25 km ueber der Grenze 22 km" });
+  assert.equal(sig(mit, "volume").active, true);
+  assert.equal(sig(mit, "volume").bestaetigt, true);
+  assert.match(sig(mit, "volume").detail, /^Einheiten-Spitze \(5\.4\.1\): 2026-09-22 Langer Lauf: 25 km .*; Woche \+2 % vs Vorwoche$/);
+  assert.match(sig(mit, "volume").label, /oder Einheiten-Spitze/);
+});
+
+test("urteileUeberlastung rechnet die Spitze aus den Einheiten — der Wochensprung allein haette nichts gemeldet", () => {
+  // Gleichmaessige Wochen mit je 4 x 60 Minuten: der Wochensprung ist 0 %.
+  const woche = (von) => [0, 2, 4, 6].map((d) => ({ date: tag(von + d), type: "Lauf", title: "Lauf", durationMin: 60, avgHr: 140, distanceKm: 10 }));
+  const basis = [...woche(-41), ...woche(-34), ...woche(-27), ...woche(-20), ...woche(-13)];
+  // Dieselben 60 Minuten, aber 13 km statt 10: ueber 1.10 x dem laengsten der 30 Tage.
+  const letzteWoche = woche(-6).map((a, i) => (i === 3 ? { ...a, distanceKm: 13, title: "Schneller Lauf" } : a));
+  const urteil = (acts) =>
+    urteileUeberlastung({ activities: acts, healthDays: [], performanceSettings: null, today: HEUTE, sex: null });
+  const mitSpitze = urteil([...basis, ...letzteWoche]);
+  assert.equal(sig(mitSpitze, "volume").active, true);
+  assert.match(sig(mitSpitze, "volume").detail, /Schneller Lauf: 13 km ueber der Grenze 11 km/);
+  assert.match(sig(mitSpitze, "volume").detail, /Woche 0 % vs Vorwoche/, "der Wochensprung war 0 %");
+  const ohneSpitze = urteil([...basis, ...woche(-6)]);
+  assert.equal(sig(ohneSpitze, "volume").active, false);
+});

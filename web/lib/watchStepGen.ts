@@ -33,6 +33,7 @@ import { strukturierterAufruf } from "./llm/strukturiert";
 import { WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 import { pruefeKraftStruktur, pruefeStrukturTreue, strukturHinweisOderNull } from "./uhrStrukturTreue";
 import { bereinigeZiele, zielePlausibel } from "./uhr/zielPlausibilitaet";
+import { ohnePaceBergauf } from "./uhr/bergaufZiel";
 import type { Schwellen, Verlust } from "./uhr/abbildung";
 
 // Ein einzelnes Workout ist klein (gemessen 90-280 Output-Tokens). Grosszügig
@@ -70,6 +71,10 @@ export const WATCH_STRUCTURE_RULES =
   "- Bei Kraft/Core/HIIT/Yoga trägt jeder interval-Schritt zusätzlich: uebung = NUR der Übungsname, wie ihn ein Athlet sucht ('Kniebeuge', 'Bulgarian Split Squat', 'Pallof Press'), ohne Zahlen und ohne Zusätze; hinweis = der wichtigste Ausführungshinweis aus dem Text in höchstens 60 Zeichen ('kontrolliert absenken', '2 Wdh. in Reserve'), ohne Wiederholungen, Gewicht oder Dauer — die stehen in eigenen Feldern. 'pro Bein'/'pro Seite' gehört in die description, nicht in den hinweis.\n" +
   "- kurz: EIN Satz, höchstens 110 Zeichen, für den Athleten — worum es in der Einheit geht und wie sie sich anfühlen soll ('Maximalkraft Beine: schwer, aber sauber — zwei Wiederholungen in Reserve.'). Keine Zahlen aus dem Aufbau wiederholen, keine Quellen, keine Regel-Kennungen wie 'R-66'.\n" +
   "- Zielwerte sind IMMER absolute Werte in bpm, Watt oder min/km — nie Zonennummern (3-4), nie Anteile (0.6-0.7), nie Prozent (80-90 % 1RM) und nie 0. Passt kein Wert, dann KEIN target-Feld.\n" +
+  // R-79 (19.11): am Berg sagt das Tempo nichts ueber die Anstrengung. Eine
+  // feste Nachpruefung (lib/uhr/bergaufZiel.ts) nimmt ein Pace-Ziel bergauf
+  // ohnehin weg — die Regel hier soll es gar nicht erst entstehen lassen.
+  "- BERGAUF (Bergintervalle, Anstiege, Hügel): NIE ein pace-Ziel. Leistung (power), wenn Watt-Schwellen fürs Laufen bekannt sind und die Steigung höchstens 10 % ist; sonst heart_rate bei Intervallen ab 2-3 Min; sonst kein target. Die Anstrengung steht dann in der description ('Bergauf 4 Min, RPE 17'). Ausnahme nur das Laufband mit fester Steigung.\n" +
   // Der gemeldete Fehler vom 19.09.2026, woertlich: "10 Min Z1 einlaufen,
   // 28 Min Z2, DARIN 6 Antritte à 50 m mit vollen Pausen, letzte 10 Min
   // auslaufen" wurde zu warmup 10 / interval 28 / cooldown 10 — die sechs
@@ -322,16 +327,20 @@ export async function ensureWatchPlan(
   // Ziele vom 21.09.2026 lagen alle in GESPEICHERTEN Strukturen; nur die
   // Erzeugung zu pruefen liesse sie fuer immer stehen.
   const fertig = (plan: WatchPlan, erzeugt: boolean, strukturHinweis: string | undefined) => {
-    const b = bereinigeZiele(plan, opts?.schwellen);
-    if (b.verluste.length > 0) {
-      console.warn(`ensureWatchPlan: Zielwerte bereinigt fuer "${row.title}" — ${b.verluste.map((v) => v.text).join(" | ")}`);
+    // R-79 zuerst: bergauf nie ein Pace-Ziel — auch fuer Strukturen, die vor
+    // der Regel gespeichert wurden.
+    const berg = ohnePaceBergauf(plan, row.title);
+    const b = bereinigeZiele(berg.plan, opts?.schwellen);
+    const verluste = [...berg.verluste, ...b.verluste];
+    if (verluste.length > 0) {
+      console.warn(`ensureWatchPlan: Zielwerte bereinigt fuer "${row.title}" — ${verluste.map((v) => v.text).join(" | ")}`);
     }
     return {
       ok: true as const,
       watchPlan: b.plan,
       erzeugt,
       ...(strukturHinweis ? { strukturHinweis } : {}),
-      ...(b.verluste.length > 0 ? { verluste: b.verluste } : {}),
+      ...(verluste.length > 0 ? { verluste } : {}),
     };
   };
 

@@ -168,6 +168,24 @@ export function fullFrameworkDoc(): string {
   return DOC;
 }
 
+/**
+ * Das Dokument fuer die Planerstellung: ohne die Quellenliste zu Abschnitt 19
+ * (rund 11'000 Zeichen). Der Planer zitiert keine Arbeiten, er wendet Regeln
+ * an — und die stehen samt Kurzbeleg im Abschnitt selbst. Mit Abschnitt 19
+ * wuchs die Eingabe des Neuaufbaus von 66'572 auf rund 88'000 Tokens, und bei
+ * 77'000 ueberlas das Modell schon Anweisungen in der Mitte (23.09.2026).
+ *
+ * Die uebrige Quellenbasis bleibt: einzelne Eintraege dort tragen Aussagen
+ * ("eine Erhaltungseinheit pro Woche haelt die Kraftgewinne"). Passt das
+ * Muster nicht mehr, bekommt der Planer das ganze Dokument — nie weniger.
+ */
+const GELAENDE_QUELLEN = /\n\*\*Gelände: Höhenmeter, Bergab, Bergauf \(stützt Abschnitt 19[\s\S]*?(?=\n\*\*Hinweis für App-Content:\*\*)/;
+const DOC_PLANUNG = DOC.replace(GELAENDE_QUELLEN, "\n");
+
+export function frameworkDocFuerPlanung(): string {
+  return DOC_PLANUNG;
+}
+
 // ── Athletinnen-Begleitdokument ────────────────────────────────────────────
 //
 // Bewusst eigene Funktionen statt eines Parameters an den bestehenden: die

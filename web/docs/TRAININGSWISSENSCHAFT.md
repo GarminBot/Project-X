@@ -123,13 +123,13 @@
 | R-69 | Planung mit Höhenmetern (Einheit zu Fuss) | Spitze bergauf: höchstens `max(1.10 × grösster Aufstieg der letzten 30 Tage, dieser + 150 Hm)`, nie über das Doppelte, ohne Vorgeschichte 150 Hm; keine Umrechnung in km (der Volumensprung bleibt zeitbasiert); Wochenaufstieg über `max(1.3 × Ø4 Wochen, Ø + 300 Hm)` → Hinweis und Frage nach Achillessehne, Wade, Knie, kein Gate; Einsteiger oder Verletzung in den letzten 12 Monaten: Sockel halbiert (+75 Hm / +50 m) | 19.2 |
 | R-70 | A-Rennen ≥ 20 Hm/km, Training der letzten 8 Wochen unter der Hälfte davon | Flachland-Modus: Laufband, Treppe oder Hügel nach Steilheit der Rennabschnitte; Band über Puls und RPE, Band-Tempo und -Hm/h nie ins Gelände übertragen; ab 40 Hm/km ein Geländeblock von 2–4 Tagen, spätestens 3 Wochen vorher abgeschlossen | 19.3 |
 | R-71 | A-Rennen ≥ 20 Hm/km | Aufbau spätestens 16 Wochen vorher; spezifische Phase 10–3 Wochen vorher: langer Lauf im renntypischen Gelände (≥ 0.75 × Hm/km des Rennens), grösste Einheit bis 3 Wochen vorher 60–75 % des Rennaufstiegs (längere Rennen: zwei Tage zusammen 50–75 %); nicht erreichbar → Konflikt melden wie R-04; über 150 km: Umfang und Durchhaltefähigkeit vor Laborwerten | 19.4 |
-| R-72 | A/B-Rennen mit einer Abfahrt am Stück ≥ 300 m | Abfahrten aufbauen: Beginn 100–150 m locker, 1–2 Einheiten pro Woche, neue Spitze höchstens `max(1.10 ×, +100 m)` über der grössten der 30 Tage, nie über das Doppelte, 72 h zwischen zwei neuen Spitzen; Ziel: halbe Rennabfahrt spätestens 10 Tage vorher und vor dem Taper; nicht aufholen, sondern ehrlich sagen; ab 8 Wochen vorher alle 14 Tage auffrischen; 4 Wochen ohne 200 m Abstieg = ungewohnt, Aufbau von vorn | 19.5 |
+| R-72 | A/B-Rennen mit einer Abfahrt am Stück ≥ 300 m (ohne Streckenprofil vorsorglich ab 20 Hm/km und 300 m Abstieg) | Abfahrten aufbauen: Beginn 100–150 m locker, 1–2 Einheiten pro Woche, neue Spitze höchstens `max(1.10 ×, +100 m)` über der grössten der 30 Tage, nie über das Doppelte, 72 h zwischen zwei neuen Spitzen; Ziel: halbe Rennabfahrt spätestens 10 Tage vorher und vor dem Taper; nicht aufholen, sondern ehrlich sagen; ab 8 Wochen vorher alle 14 Tage auffrischen; 4 Wochen ohne 200 m Abstieg = ungewohnt, Aufbau von vorn | 19.5 |
 | R-73 | Taper und Zeit nach einem Rennen aus R-72 | letzte grosse Abfahrt 10–28 Tage vorher, am besten 14–21; ab Taperbeginn keine neue Abstiegsspitze und keine Einheit mit der halben Rennabfahrt, Wochenabstieg −50–60 %, nicht auf null; 5–9 Tage vorher nur gewohnte Abfahrten bis zur Hälfte des 6-Wochen-Maximums; letzte 4 Tage höchstens 150 m am Stück; Kraft schwer/exzentrisch ≥ 10 Tage vorher, Erhaltung 5–7 Tage vorher; keine automatische isometrische Vorbelastung; nach ≥ 1000 m Rennabstieg 7 Tage (≥ 5000 m oder > 100 km: 10–14 Tage) keine Abstiegsspitze und keine Schlüsseleinheit | 19.6 |
-| R-74 | Jede Fuss-Einheit | Abstieg als eigener Kanal (je Einheit, Woche, 6-Wochen-Maximum, Abdeckung), nie als Faktor auf Minuten oder TSS; Rundlauf (Start–Ziel ≤ 200 m) ⇒ Abstieg = Aufstieg, Laufband ⇒ 0, sonst unbekannt; Abdeckung < 80 % ⇒ die "zu wenig"-Regeln fragen nach statt zu melden; muskulär belastend ab `max(300 m, 1.5 × Median der 6 Wochen)` oder neuer Spitze ⇒ 48 h (neue Spitze 72 h) keine Schlüsseleinheit, die Folgetage nicht als Formverlust lesen; Entlastungswoche: Abstieg höchstens die Hälfte, eine lockere Abfahrt bleibt | 19.7 |
+| R-74 | Jede Fuss-Einheit | Abstieg als eigener Kanal (je Einheit, Woche, 6-Wochen-Maximum, Abdeckung), nie als Faktor auf Minuten oder TSS; Rundlauf (Start–Ziel ≤ 200 m) ⇒ Abstieg = Aufstieg, Laufband ⇒ 0, sonst unbekannt; Abdeckung < 80 % ⇒ die "zu wenig"-Regeln fragen nach statt zu melden; muskulär belastend ab `max(300 m, 1.5 × Median der 6 Wochen)` oder neuer Spitze ab 200 m ⇒ 48 h (neue Spitze 72 h) keine Schlüsseleinheit, die Folgetage nicht als Formverlust lesen; Entlastungswoche: Abstieg höchstens die Hälfte, eine lockere Abfahrt bleibt | 19.7 |
 | R-75 | Rennen aus R-72 oder Trail als Hauptsportart | exzentrische Kraft für Quadrizeps und Waden in jeder Kraftphase (R-66), beidseitig, neue Übung mit kleiner Erstdosis; ≥ 48 h vor Schlüsseleinheiten (neue Übung oder Volumensprung 72 h); Erhaltung nie länger als 10 Tage ohne; Kraft zählt nicht als Bergab-Gewöhnung | 19.8, 8.5 |
 | R-76 | Rennen mit ≥ 1 km über 20 % oder einem Anstieg am Stück ≥ 300 Hm mit ≥ 15 % | über 20 % zügig gehen als Strategie, laufen erst ab ~1'400 Hm/h; 10–20 %: gehen, wenn das Lauftempo unter ~6 km/h fiele, am Steileren früher; letzte ~8 Wochen eine Gehblock-Einheit pro Belastungswoche, Entlastungswoche halbiert; Uhr: Puls in der Rennzone, RPE im Namen, nie Pace | 19.9 |
 | R-77 | Stöcke im Rennen geplant, Strecke mit Abschnitten über 20 % | Stöcke ab ~25 %, unter ~15 % verstauen; kein Energiesparen versprechen; ab 6–8 Wochen vorher die Hälfte der Gehblöcke mit Stöcken, dazu Oberkörper-Kraftausdauer; Uhr mit Stöcken: Puls statt RPE; ohne Abschnitte über 20 % abraten, steile Abstiege gehend: empfehlen | 19.10 |
-| R-78 | Rennen mit ≥ 15 % der Distanz über 3 % oder einem Anstieg am Stück ≥ 300 Hm | letzte 6–10 Wochen: genau ein HIT-Slot pro Belastungswoche als Bergintervall (lang 4–6 × 3–5 min bei 5–10 %, kurz 10–14 × 30 s bei ~10 %, Ultra 2–3 × 8–12 min an der Schwelle), der zweite HIT flach (ausser reinen Bergaufrennen); Pausen bergab gehen | 19.11 |
+| R-78 | A-Rennen mit ≥ 15 % der Distanz über 3 % oder einem Anstieg am Stück ≥ 300 Hm (ohne Streckenprofil vorsorglich ab 20 Hm/km) | letzte 6–10 Wochen: genau ein HIT-Slot pro Belastungswoche als Bergintervall (lang 4–6 × 3–5 min bei 5–10 %, kurz 10–14 × 30 s bei ~10 %, Ultra 2–3 × 8–12 min an der Schwelle), der zweite HIT flach (ausser reinen Bergaufrennen); Pausen bergab gehen | 19.11 |
 | R-79 | Uhr-Schritt bergauf | nie ein Pace-Ziel im Gelände; Leistung, wenn Laufleistungsmesser und ≤ 10 %; Puls ab 2–3 min, gewertet ab der zweiten Hälfte; RPE im Schrittnamen; eine feste Nachprüfung im Code nimmt Anstiegen das Pace-Ziel | 19.11, 17.2 |
 | R-80 | Ökonomie-Trend (EF auf Tempo-Basis), aerobe Drift, Puls-Abgleich nach der Einheit (R-40) | nur Einheiten unter 10 Hm/km; der Watt-Trend bleibt; 1–3 Tage nach einer muskulär belastenden Abfahrt (R-74) raus; leert das Gelände die Reihe, sagt der Kontext "kein Trend" statt einer Zahl | 19.12, 5.7 |
 | R-81 | Jede Laufplanung, jeder Läufer | Einheiten-Spitze Distanz: kein Lauf über 1.10 × dem längsten der letzten 30 Tage (zusätzlich zu R-03/R-07); im Verletzungsflag (5.4) zählt eine Spitze der letzten 7 Tage (Distanz R-81, Aufstieg R-69, Abstieg R-72) als Kriterium 1 wie der Wochensprung | 5.4.1 |
@@ -1642,6 +1642,12 @@ Das Wichtigste vorweg:
 
 Die einzelnen Regeln nennen ihre eigenen Auslöser.
 
+**Ohne Streckenprofil** sind Abfahrt, Anstieg und Steilheit am Stück unbekannt, nicht klein. Das betrifft Rennen mit nur den Eckdaten des Veranstalters, eine Datei ohne Höhen und eine Datei von vor dem 24.09.2026. Dann gilt (Setzung, 24.09.2026):
+- Ab 20 Hm/km gilt R-78 vorsorglich.
+- Ab 20 Hm/km und 300 m Abstieg insgesamt gilt R-72 vorsorglich, mit R-73 und R-75.
+- Eine halbe Rennabfahrt als Zahl gibt es erst mit dem Profil. Bis dahin baut der Coach nur über R-72c auf und fragt nach der Streckendatei oder der längsten Abfahrt.
+- Grund: Unvorbereitet eine grosse Abfahrt zu laufen, kostet mehr als eine vorsorgliche Gewöhnung, die sich als unnötig erweist.
+
 **Begriffe:**
 
 | Begriff | Bedeutung |
@@ -1815,7 +1821,7 @@ Die einzelnen Regeln nennen ihre eigenen Auslöser.
 
 **R-72 — Bergab vorbereiten**
 
-Gilt, wenn ein A- oder B-Rennen eine Abfahrt am Stück von mindestens 300 m hat (Setzung).
+Gilt, wenn ein A- oder B-Rennen eine Abfahrt am Stück von mindestens 300 m hat (Setzung). Ohne Streckenprofil gilt sie vorsorglich ab 20 Hm/km und 300 m Abstieg insgesamt (19.1).
 
 - **(a) Zählweise:**
   - Jeder Abstieg zu Fuss zählt voll, gelaufen oder gegangen. Auch Bergabgehen schädigt und schützt (Maeo 2015, 2017).
@@ -1934,7 +1940,7 @@ Gilt, wenn ein A- oder B-Rennen eine Abfahrt am Stück von mindestens 300 m hat 
   - Abstieg wird nicht in Minuten, TSS oder Puls umgerechnet.
   - Der Volumensprung bleibt zeitbasiert (R-69c).
 - **(b) Muskulär belastende Einheit:**
-  - Eine Einheit ab `max(300 m, 1.5 × Median der letzten 6 Wochen)` Abstieg oder mit neuer 6-Wochen-Spitze gilt als muskulär belastend, auch wenn Puls und TSS locker waren.
+  - Eine Einheit ab `max(300 m, 1.5 × Median der letzten 6 Wochen)` Abstieg oder mit neuer 6-Wochen-Spitze ab 200 m gilt als muskulär belastend, auch wenn Puls und TSS locker waren.
   - Danach 48 h keine Schlüsseleinheit, nach einer neuen Spitze 72 h.
   - Grund: CK und Muskelkater erreichen nach 24–48 h ihren Gipfel, die Kraft ist nach rund 72 h zurück (Bontemps 2020). Die Schwellen sind gesetzt.
 - **(c) Folgetage richtig lesen:**
@@ -2087,7 +2093,7 @@ Am günstigsten steigt man zwischen etwa 20 und 35° (Giovanelli 2016).
   - Selbst gesteuerte Intervalle landen bei einer RPE von etwa 17 und bei rund 92 % der VO2max (Seiler & Sjursen 2004; Seiler & Hetlelid 2005).
 
 **R-78 — Bergintervalle**
-- **Wann:** Das A-Rennen hat mindestens 15 % seiner Distanz über 3 % Steigung, oder sein grösster Anstieg am Stück hat mindestens 300 Hm. Dann ist in den letzten 6–10 Wochen pro Belastungswoche **genau ein** HIT-Slot ein Bergintervall (Setzung).
+- **Wann:** Das A-Rennen hat mindestens 15 % seiner Distanz über 3 % Steigung, oder sein grösster Anstieg am Stück hat mindestens 300 Hm. Ohne Streckenprofil gilt die Regel vorsorglich ab 20 Hm/km (19.1). Dann ist in den letzten 6–10 Wochen pro Belastungswoche **genau ein** HIT-Slot ein Bergintervall (Setzung).
 - **Bei zwei HIT-Slots bleibt der zweite flach.** Ausnahme sind reine Bergaufrennen wie Vertical Kilometer oder Berglauf.
 - **Formate, abwechselnd:**
   - lang: 4–6 × 3–5 Minuten bei 5–10 %, 2–3 Minuten Pause, gehend zurück;

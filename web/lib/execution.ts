@@ -22,6 +22,7 @@
 import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
 import { schwellenleistungFuer } from "./sportreihe";
 import { classifySport, type SportBucket } from "./trainingLoad";
+import { tageNachBelastenderAbfahrt } from "./gelaendeRegeln";
 
 /** VI-Bereich, der auf huegeligem Gelaende laut 5.7.1 NORMAL ist. */
 export const VI_NORMAL_MAX = 1.15;
@@ -404,6 +405,10 @@ export type EfAktivitaet = {
   garminDetail?: GarminActivityDetail | null;
   /** activities.elevation_gain_m — ohne sie greift R-80 nur mit Garmins Detail. */
   elevationGainM?: number | null;
+  /** Abstieg und Spur fuer die Tage nach einer belastenden Abfahrt (R-74, lib/gelaendeRegeln.ts). */
+  elevationLossM?: number | null;
+  routeStartZielM?: number | null;
+  hatSpur?: boolean | null;
 };
 
 /**
@@ -463,6 +468,9 @@ export function efReihe(
     ohneTage?: ReadonlySet<string>;
   } = {},
 ): EfReiheEintrag[] {
+  // Ohne Vorgabe rechnet die Reihe die Tage selbst — aus denselben Einheiten,
+  // damit kein Aufrufer sie vergessen kann (R-74c, R-80).
+  const ohneTage = opts.ohneTage ?? tageNachBelastenderAbfahrt(einheiten);
   return einheiten.map((a) => {
     const k = berechneExecution(
       {
@@ -479,7 +487,7 @@ export function efReihe(
     );
     const gelaende =
       k.efBasis === "tempo" && zuHuegeligFuerTempo(a.elevationGainM ?? a.garminDetail?.hoehenmeter ?? null, a.distanceKm);
-    const nachAbfahrt = opts.ohneTage?.has(a.date) ?? false;
+    const nachAbfahrt = ohneTage.has(a.date);
     return {
       date: a.date,
       sport: classifySport(a.type),

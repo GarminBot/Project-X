@@ -2,7 +2,7 @@
 // ist nach userId gescoped (Row-Level-Trennung, siehe KONZEPT.md §3.2).
 
 import { and, asc, desc, eq, getTableColumns, gt, gte, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
-import type { InferSelectModel } from "drizzle-orm";
+import type { InferSelectModel, SQL } from "drizzle-orm";
 import { cache } from "react";
 import { schlafGuete } from "./engines/schlafGuete";
 import { istZyklusMemo } from "./zyklusMemo";
@@ -62,7 +62,7 @@ import type {
 } from "@/db/schema";
 import { PLANRELEVANTE_RENNFELDER, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
 import type { Streckenprofil } from "./gpx";
-import { hatSpur, type Route } from "./route";
+import { hatSpur, startZielAusRoute, type Route } from "./route";
 import { istVorbereitungstyp } from "./mx";
 import { naechsterRedsMarker } from "./koerperkomposition";
 // Zyklusfrei: lib/engines/wettkampf.ts importiert nur den Sport-Typ aus
@@ -819,6 +819,11 @@ const KONTEXT_SPALTEN = {
   elevationLossM: activitiesTable.elevationLossM,
   createdAt: activitiesTable.createdAt,
   garminDetail: GARMIN_SKALAR,
+  // Abschnitt 19 (R-74d): zwei Zahlen aus der Spur statt der ganzen Spur
+  // (rund 10 KB je Einheit) — ob es einen Rundlauf gibt und ob ueberhaupt
+  // eine Spur da ist (Laufband). Siehe Route.startZielM.
+  routeStartZielM: sql<number | null>`(${activitiesTable.route}->>'startZielM')::int`,
+  hatSpur: sql<boolean>`coalesce((${activitiesTable.route}->>'punkte')::int, 0) > 0`,
   // MX-Messwerte (R-55/R-56). Anders als garmin_detail NICHT beschnitten:
   // die Spalte ist bei jedem Athleten ohne Hand-Dynamometer null und kostet
   // dann nichts. Waere sie hier nicht dabei, saehe die Muster-Erkennung
@@ -828,7 +833,13 @@ const KONTEXT_SPALTEN = {
 };
 
 type AktivitaetVoll = InferSelectModel<typeof activitiesTable>;
-type AktivitaetSchlank = { [K in keyof typeof KONTEXT_SPALTEN]: K extends keyof AktivitaetVoll ? AktivitaetVoll[K] : never };
+type AktivitaetSchlank = {
+  [K in keyof typeof KONTEXT_SPALTEN]: K extends keyof AktivitaetVoll
+    ? AktivitaetVoll[K]
+    : (typeof KONTEXT_SPALTEN)[K] extends SQL<infer T>
+      ? T
+      : never;
+};
 
 /**
  * Eine Zeile aus getActivities.
@@ -890,8 +901,55 @@ export async function getActivities(userId: string, limit = 20, source?: string)
   const voll = await db.select().from(activitiesTable).where(inArray(activitiesTable.id, detailIds));
   const vollNachId = new Map(voll.map((r) => [r.id, r]));
   // Reihenfolge und Zeilenmenge bleiben die der schlanken Abfrage — die
-  // zweite liefert nur mehr Spalten fuer dieselben ids.
-  return schlank.map((r) => vollNachId.get(r.id) ?? r);
+  // zweite liefert nur mehr Spalten fuer dieselben ids. Zusammengelegt statt
+  // ersetzt: die berechneten Felder (routeStartZielM, hatSpur) gibt es nur in
+  // der schlanken Zeile.
+  return schlank.map((r) => {
+    const v = vollNachId.get(r.id);
+    return v ? { ...r, ...v } : r;
+  });
+}
+
+/**
+ * Nachtrag: der Start-Ziel-Abstand fuer Spuren, die vor dem 24.09.2026
+ * gespeichert wurden (Abschnitt 19, R-74d — Rundlauf heisst Abstieg =
+ * Aufstieg). Neue Spuren bekommen ihn in baueRoute; diese hier lagen schon da.
+ *
+ * Nur die letzten `tage` Tage, mehr braucht der Abstiegskanal nicht, und
+ * hoechstens `grenze` Zeilen je Aufruf. Danach findet die Abfrage nichts
+ * mehr, der Aufruf je Takt kostet dann eine leere Abfrage. Wirft nie: ein
+ * fehlender Abstand heisst "Abstieg unbekannt", kein Fehler.
+ */
+export async function ergaenzeStartZiel(userId: string, tage = 60, grenze = 200): Promise<number> {
+  try {
+    const zeilen = await db
+      .select({ id: activitiesTable.id, route: activitiesTable.route })
+      .from(activitiesTable)
+      .where(
+        and(
+          eq(activitiesTable.userId, userId),
+          gte(activitiesTable.date, shiftIsoDate(todayIsoZurich(), -tage)),
+          isNotNull(activitiesTable.route),
+          sql`coalesce((${activitiesTable.route}->>'punkte')::int, 0) > 0`,
+          sql`${activitiesTable.route}->'startZielM' is null`,
+        ),
+      )
+      .limit(grenze);
+    let n = 0;
+    for (const z of zeilen) {
+      const m = z.route ? startZielAusRoute(z.route) : null;
+      if (m == null) continue;
+      await db
+        .update(activitiesTable)
+        .set({ route: sql`jsonb_set(${activitiesTable.route}, '{startZielM}', to_jsonb(${m}::int))` })
+        .where(eq(activitiesTable.id, z.id));
+      n++;
+    }
+    return n;
+  } catch (err) {
+    console.error(`ergaenzeStartZiel fuer ${userId} fehlgeschlagen:`, err);
+    return 0;
+  }
 }
 
 // Für das proaktive Post-Workout-Feedback (lib/postWorkoutFeedback.ts):

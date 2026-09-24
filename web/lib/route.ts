@@ -30,6 +30,15 @@ export type Route = {
   maxLon: number;
   /** Laenge der Spur in Metern — aus den Punkten gerechnet, nicht vom Geraet. */
   laengeM: number;
+  /**
+   * Abstand vom ersten zum letzten Punkt in Metern (Abschnitt 19, R-74d).
+   *
+   * Liegen Start und Ziel hoechstens 200 m auseinander, ist die Einheit ein
+   * Rundlauf, und ihr Abstieg ist ihr Aufstieg — Strava liefert nie einen
+   * Abstieg, die Spur aber fast immer. Optional: Spuren von vor dem
+   * 24.09.2026 bekommen ihn ueber den Nachtrag (repo.ergaenzeStartZiel).
+   */
+  startZielM?: number;
   quelle: "garmin" | "apple" | "coros" | "strava";
 };
 
@@ -103,6 +112,18 @@ export function kodierePolyline(punkte: readonly RoutePunkt[]): string {
   return aus.join("");
 }
 
+/**
+ * Start-Ziel-Abstand einer gespeicherten Spur, fuer den Nachtrag.
+ *
+ * Die Polyline behaelt den ersten und den letzten Rohpunkt (baueRoute
+ * duennt nur dazwischen aus), der Wert ist also derselbe wie beim Bau.
+ */
+export function startZielAusRoute(route: Route): number | null {
+  if (!hatSpur(route)) return null;
+  const p = dekodierePolyline(route.polyline);
+  return p.length >= 2 ? Math.round(abstandM(p[0], p[p.length - 1])) : null;
+}
+
 export function dekodierePolyline(text: string): RoutePunkt[] {
   const punkte: RoutePunkt[] = [];
   let i = 0;
@@ -170,6 +191,7 @@ export function baueRoute(roh: readonly unknown[], quelle: Route["quelle"]): Rou
     minLon: Math.min(...lons),
     maxLon: Math.max(...lons),
     laengeM: Math.round(laengeM),
+    startZielM: Math.round(abstandM(punkte[0], punkte[punkte.length - 1])),
     quelle,
   };
 }

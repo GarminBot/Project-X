@@ -146,7 +146,10 @@ test("Kraft-Pruefung und Zielwert-Plausibilitaet haengen im SELBEN Praedikat wie
 
 test("ensureWatchPlan bereinigt die Ziele auf JEDEM Rueckgabeweg — gespeichert wie erzeugt", () => {
   const fn = watchStepGen.slice(watchStepGen.indexOf("export async function ensureWatchPlan"));
-  assert.match(fn, /bereinigeZiele\(plan, opts\?\.schwellen\)/, "die Bereinigung muss in ensureWatchPlan liegen");
+  // Seit R-79 (24.09.2026) geht der Plan zuerst durch ohnePaceBergauf, die
+  // Bereinigung bekommt dessen Ergebnis — auf demselben einen Weg.
+  assert.match(fn, /const berg = ohnePaceBergauf\(plan, row\.title\);/, "R-79 muss auf jedem Rueckgabeweg greifen");
+  assert.match(fn, /bereinigeZiele\(berg\.plan, opts\?\.schwellen\)/, "die Bereinigung muss in ensureWatchPlan liegen");
   // Kein Rueckgabeweg mit einem rohen Plan: jedes `ok: true` laeuft ueber
   // die Hilfsfunktion, die bereinigt.
   const rohe = fn.match(/return \{\s*ok: true,\s*watchPlan: (?!b\.plan)/g) ?? [];

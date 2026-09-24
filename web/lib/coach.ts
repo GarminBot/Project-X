@@ -84,7 +84,8 @@ import {
   type Zyklusphase,
 } from "./gating";
 import { wochenVolumenSprung } from "./trainingLoad";
-import { STRECKEN_SPORTARTEN, hoehenmeterAuf, hoehenmeterLage, renderHoehenmeter } from "./hoehenmeter";
+import { hoehenmeterAuf, hoehenmeterLage, renderHoehenmeter } from "./hoehenmeter";
+import { gelaendeFuerFuss, gelaendeLageFuer, gelaendeRelevant, renderDistanzSpitze, renderGelaende } from "./gelaendeRegeln";
 import { anforderungsRennen, renderStreckenanforderung, streckenAnforderung } from "./streckenAnforderung";
 import { CALENDAR_PROVIDERS, istVorlaeufigerSchlaf } from "./repo";
 import { MARKER_ANLEITUNG } from "./chatMarker";
@@ -2266,14 +2267,7 @@ export function buildAthleteContext(params: {
   // sie; ohne einen solchen waeren seine 85 Hm pro Woche Rauschen). Aus den
   // ZUSAMMENGEFUEHRTEN Einheiten, sonst zaehlte jede an Strava
   // weitergeleitete Garmin-Einheit doppelt. Leer, wenn es keinen Wert gibt.
-  const hoehenmeterRelevant =
-    STRECKEN_SPORTARTEN.has(profile.sport as Sport) ||
-    races.some(
-      (r) =>
-        r.date >= today &&
-        (r.kind ?? "wettkampf") === "wettkampf" &&
-        STRECKEN_SPORTARTEN.has((r.sport ?? profile.sport) as Sport),
-    );
+  const hoehenmeterRelevant = gelaendeRelevant(profile.sport, races, today);
   const hmLagen = hoehenmeterLage(einheiten, heuteIso);
   const hoehenmeterText = hoehenmeterRelevant ? renderHoehenmeter(hmLagen) : "";
 
@@ -2289,6 +2283,19 @@ export function buildAthleteContext(params: {
   const anforderungBlock = anforderungsZiel
     ? `${renderStreckenanforderung(streckenAnforderung(anforderungsZiel, heuteIso, profile.sport), hmLagen)}\n`
     : "";
+
+  // ── GELAENDE-REGELN (Abschnitt 19, R-69 bis R-81) ────────────────────────
+  //
+  // Die Regeln nennen Formeln (Spitzen gegen das 30-Tage-Maximum, halbe
+  // Rennabfahrt bis 10 Tage vorher, Rundlauf = Abstieg gleich Aufstieg). Die
+  // Zahlen rechnet lib/gelaendeRegeln.ts aus denselben ZUSAMMENGEFUEHRTEN
+  // Einheiten wie die Hoehenmeter-Zeile; die Neuplanung bekommt dieselbe Lage
+  // (lib/plan.ts, gelaendeAuftrag). R-81 gilt fuer jeden Laeufer, also auch
+  // ohne Gelaende — die Zeile steht unter "## Trainingslast".
+  const gelaendeLage = gelaendeLageFuer({ einheiten, races, sport: profile.sport, level: (profile.level ?? "amateur") as Level, heute: heuteIso });
+  // Abschnitt 19 gilt fuer Einheiten zu Fuss — nicht fuer den Radfahrer mit einem einzelnen Lauf.
+  const gelaendeBlock = gelaendeFuerFuss(profile.sport, gelaendeLage) ? renderGelaende(gelaendeLage) : "";
+  const distanzSpitze = renderDistanzSpitze(gelaendeLage);
 
   const raceList =
     races.length > 0
@@ -3269,7 +3276,7 @@ ${
   trainability.score != null
     ? `\nBelastbarkeit heute: ${trainability.score}/100 (${trainability.begruendung}).`
     : ""
-}${hoehenmeterText ? `\n${hoehenmeterText}` : ""}
+}${hoehenmeterText ? `\n${hoehenmeterText}` : ""}${distanzSpitze ? `\n${distanzSpitze}` : ""}
 ${garmin ? `
 ${/* Tageszaehler haengen an `ohneJetzt`, NICHT an `compact`: nur wenn es einen
       fluechtigen Block gibt (Chat), duerfen sie hier fehlen — dort stehen sie
@@ -3454,7 +3461,7 @@ ${
   // dort zaehlt jeder Termin und die Notizen (Zielzeit, Distanz) auch.
   compact ? `## Wettkämpfe\n${raceListKompakt}${abgesagtZeile}\n` : `## Wettkämpfe\n${raceList}${abgesagtZeile}\n`
 }
-${streckenBlock}${anforderungBlock}
+${streckenBlock}${anforderungBlock}${gelaendeBlock}
 ${rennBlock}${hyroxRahmenBlock}
 ${buildFrameworkContext(
   profile.sport,

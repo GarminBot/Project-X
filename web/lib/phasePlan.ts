@@ -12,7 +12,7 @@ import { anbieterVon, HAIKU, SONNET } from "./llm/modelle";
 import { schluesselVorhanden, type SystemBlock } from "./llm/aufruf";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import type { WatchSport } from "@/db/schema";
-import { fullFrameworkDoc } from "./frameworkDoc";
+import { frameworkDocFuerPlanung } from "./frameworkDoc";
 import { leseVerbrauch } from "./pricing";
 import { SESSION_TYPEN, type SessionTyp } from "./gating";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA_NULLABLE } from "./watchStepSchema";
@@ -59,6 +59,30 @@ export type MacroOutlookWeek = { weekOffset: number; label: string; focus: strin
 
 /** Modell der Plan-Erstellung — auch von der Kostenerfassung gebraucht. */
 export const PLAN_MODELL = SONNET;
+
+/**
+ * So viele verschiedene Tage des 14-Tage-Fensters muss ein Plan mindestens
+ * abdecken. Ruhetage stehen als eigene Einträge im Plan (Regel im System-
+ * Prompt); was fehlen darf, sind Tage mit Wettkampf oder einer Vereinbarung,
+ * die der Neuaufbau selbst setzt — nie die Hälfte.
+ */
+export const MIN_PLAN_TAGE = 7;
+
+/**
+ * Ein Plan, der nur wenige Tage abdeckt, ist ein Anbieter-Aussetzer, keine
+ * Planung. Am 24.09.2026 kam in einem echten Neuaufbau (GLM) genau EIN Tag
+ * zurück — mit ok: true. Die Füllung in lib/plan.ts endet mit dem letzten
+ * gelieferten Tag, der Neuaufbau hätte den ganzen 14-Tage-Plan durch diesen
+ * einen ersetzt. Gibt die Fehlermeldung zurück, oder null, wenn der Plan reicht.
+ */
+export function planZuKurz(workouts: readonly { date?: unknown }[], todayIso: string): string | null {
+  const bis = new Date(Date.parse(`${todayIso}T00:00:00Z`) + 13 * 86_400_000).toISOString().slice(0, 10);
+  const tage = new Set(
+    workouts.map((w) => (typeof w.date === "string" ? w.date : "")).filter((d) => d >= todayIso && d <= bis),
+  ).size;
+  if (tage >= MIN_PLAN_TAGE) return null;
+  return `Der neue Plan deckte nur ${tage} der 14 Tage ab — das ist ein Aussetzer, kein Plan. Der bisherige Plan bleibt.`;
+}
 
 export type PhasePlanResult =
   | {
@@ -222,7 +246,7 @@ export function planSystemRahmen(): string {
 
 Verbindliche fachliche Grundlage — halte dich daran, das ist das Trainingskonzept dieses Athleten:
 <trainingswissenschaft>
-${fullFrameworkDoc()}
+${frameworkDocFuerPlanung()}
 </trainingswissenschaft>
 
 Regeln:
@@ -238,6 +262,7 @@ Regeln:
 - ANKEREINHEITEN UND STREICHREIHENFOLGE (R-61, 16.5.2): Nennt das Wochenskelett Ankereinheiten (ANKER) und eine Streichreihenfolge, gelten sie: eine Ankereinheit wird NIE gestrichen, auch nicht bei knapper Woche oder unter einem Gate — dann faellt zuerst, was in der Streichreihenfolge vorne steht. Nennt das Skelett keine Anker, benennst du fuer jede Woche selbst 1-2 Ankereinheiten und schreibst "Ankereinheit" an den Anfang ihres detail; die Opfer-Reihenfolge ist eine Vereinbarung mit dem Athleten, keine Tagesentscheidung. Dichte: ab 8 Einheiten pro Woche wird ein verpasster Einzeltag uebersprungen, nicht umverteilt (die Woche laeuft normal weiter); darunter gilt R-06 (Rest der Woche neu verteilen).
 - KRAFT UEBER DIE SAISON (R-66, 8.5): Der Framework-Block nennt die aktuelle Kraftphase mit Parametern (Anatomische Anpassung 2-3x/Woche 8-12 Wdh. -> Maximalkraft 2x/Woche 3-6 Wdh. @ 80-85 % 1RM -> Umwandlung 1-2x/Woche explosiv oder Kraftausdauer -> In-Season-Erhalt 1x/Woche, gleiche Intensitaet, reduzierter Umfang). Halte dich an die genannte Phase. In der Wettkampfphase und im Taper setzt du den Kraft-Slot NIE auf null: eine Erhaltungseinheit pro Woche haelt die Kraftgewinne nachweislich, null Einheiten fuehren zum Verlust. Im Taper heisst reduzierter Umfang: Saetze halbieren, Gewichte halten.
 - PLYOMETRIE (R-67, 8.6): Steht im Kontext ein Block "## Plyometrie", planst du sie als eigenen Baustein im Kraft-Slot (10-15 Min) und schreibst Stufe UND Bodenkontakte ins detail ("Stufe 2, 50 Bodenkontakte"). Nie ueber der dort genannten hoechsten Stufe, nie ueber der Kontaktzahl der Stufe, ein Stufenwechsel nur, wenn der Block ihn freigibt. Immer frisch: am Einheitenbeginn oder an einem eigenen Tag, nie ans Ende einer harten Einheit.
+- GELAENDE (Abschnitt 19, R-69 bis R-81): Steht im Kontext ein Block "## Gelaende-Regeln" und am Ende "## Gelaende-Grenzen fuer diese Planung" (oder "## Grenzen fuer diese Planung"), sind das GERECHNETE Grenzen aus seinen Daten — keine Einheit darueber, auch nicht knapp. Die Planungsregeln, die dort fuer die Strecke stehen, setzt du KONKRET um: Bergintervalle als genau ein HIT-Slot pro Belastungswoche mit Puls- oder RPE-Ziel, nie Pace (R-78, R-79); Gehbloecke am Steilen (R-76); exzentrische Kraft fuer Quadrizeps und Waden, beidseitig (R-75) — Nordic Curls trainieren die Oberschenkelrueckseite und ersetzen das nicht; Abfahrten nach R-72, im Taper nach R-73. Hat eine Einheit Hoehe, schreib die geplanten Hoehenmeter und die groesste Abfahrt am Stueck ins detail ("~600 Hm, Abfahrt am Stueck ~350 m").
 - VERLETZUNGSSCHUTZ (R-68, 8.7): Der Kraft-Slot ist der staerkste bekannte praeventive Trainingseffekt (Lauersen 2014) — begruende ihn dem Athleten auch so, nicht nur als Leistungsbaustein. Fuer Fussball, Ski, Hyrox und MX gehoeren Nordic Hamstring Curls (progressiv, 1-2x/Woche) fest in den Kraft-Slot; nenn sie im detail. Steht im Gate-Block fuer Kraft "Praeventionsanteil erhoehen" (R-68), streichst du die Krafteinheit NICHT, sondern verschiebst ihren Inhalt Richtung Praevention (Nordic Hamstring, Rumpf, exzentrische Arbeit).
 - UEBERNOMMENER FREMDPLAN: Steht im Gedaechtnis, dass der Athlet nach einem mitgebrachten Plan (anderer Coach/App) trainiert, fuehre GENAU DIESEN weiter — gleiche Struktur, gleiche Einheiten, dort ansetzen, wo er steht. Aenderungen nur schrittweise und klein (hoechstens eine spuerbare Anpassung pro Woche, mit Grund), nie ein kompletter Umbau von einem Tag auf den anderen.
 - HYBRID: Nennt der Athlet mehrere Sportarten (z.B. Laufen + Rad), mische die Einheiten sinnvoll ueber die Woche — die Hauptsportart traegt die Schluesseleinheiten, die weiteren ersetzen vor allem lockere Umfaenge (weniger Aufprall-Last, gleiche aerobe Wirkung).
@@ -603,6 +628,10 @@ export async function generatePlanFromKnowledge(
         wiederholbar: raw.trim().length === 0,
       };
     }
+    // Nur ein paar Tage: ein Aussetzer wie die leere Antwort, also einen
+    // zweiten Anlauf wert — und nie ein Ersatz fuer den ganzen Plan.
+    const kurz = planZuKurz(workouts, todayIso);
+    if (kurz) return { ergebnis: { ok: false, error: kurz }, wiederholbar: true };
     // Verbrauch mit zurueckgeben, damit der Aufrufer ihn protokollieren kann.
     // Ohne das lief ausgerechnet der teuerste Einzelaufruf des Projekts an der
     // Kostenerfassung vorbei — nur der Batch-Weg meldete sich (planBatch.ts),

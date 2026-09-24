@@ -23,6 +23,7 @@ import { getActivities, getHealthMetrics } from "./repo";
 import { istAthletin } from "./geschlecht";
 import { gleicheRhrMethode } from "./restingHrMethod";
 import { activityLoad, computeAcwr, computeLoadSeries, LAST_ZEILEN, lastZeilenWarnung, wochenVolumenSprung, type LoadActivity } from "./trainingLoad";
+import { beschreibeSpitze, einheitenSpitzen } from "./gelaendeRegeln";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { morgenCheckSignal, type MorgenCheckTag } from "./morgenCheck";
 
@@ -186,6 +187,14 @@ export function detectOverload(params: {
    * vorher.
    */
   zweitsignalPflicht?: boolean;
+  /**
+   * 5.4.1 (R-81, Entscheid vom 24.09.2026): eine Einheit der letzten 7 Tage
+   * ueber ihrer Spitzengrenze — Distanz (R-81), Aufstieg (R-69a) oder Abstieg
+   * (R-72c), beschrieben von lib/gelaendeRegeln.ts. Sie erfuellt Kriterium 1
+   * wie der Wochensprung: in der groessten Kohorte (Frandsen et al. 2025) hing
+   * die Einzeleinheit mit Verletzungen zusammen, das Wochenverhaeltnis nicht.
+   */
+  einheitenSpitze?: string | null;
 }): OverloadVerdict {
   const {
     days,
@@ -197,6 +206,7 @@ export function detectOverload(params: {
     morgenTage = [],
     flagWochenInFolge = 0,
     zweitsignalPflicht = false,
+    einheitenSpitze = null,
   } = params;
 
   // Baseline bewusst OHNE die zu prüfenden Tage selbst: sonst zieht ein
@@ -254,7 +264,8 @@ export function detectOverload(params: {
     tail.every((v, i) => i === 0 || v <= tail[i - 1] + 1);
 
   const acwrHigh = acwr != null && acwr > ACWR_THRESHOLD;
-  const volumeJump = weeklyVolumeJumpPct != null && weeklyVolumeJumpPct > VOLUME_JUMP_PCT;
+  const wochenSprung = weeklyVolumeJumpPct != null && weeklyVolumeJumpPct > VOLUME_JUMP_PCT;
+  const volumeJump = wochenSprung || Boolean(einheitenSpitze);
 
   // 5.2, viertes Signal: subjektiver Stress >= 7 an zwei Tagen in Folge.
   const stressTage = stressWerte.slice(0, CONSECUTIVE_DAYS).filter((v): v is number => v != null);
@@ -330,11 +341,12 @@ export function detectOverload(params: {
     },
     {
       key: "volume",
-      label: `Volumensprung >${VOLUME_JUMP_PCT} %`,
+      label: `Volumensprung >${VOLUME_JUMP_PCT} % oder Einheiten-Spitze`,
       detail:
-        weeklyVolumeJumpPct != null
-          ? `${weeklyVolumeJumpPct > 0 ? "+" : ""}${weeklyVolumeJumpPct} % vs Vorwoche`
-          : "nicht berechenbar",
+        (einheitenSpitze ? `Einheiten-Spitze (5.4.1): ${einheitenSpitze}; ` : "") +
+        (weeklyVolumeJumpPct != null
+          ? `Woche ${weeklyVolumeJumpPct > 0 ? "+" : ""}${weeklyVolumeJumpPct} % vs Vorwoche`
+          : "Wochensprung nicht berechenbar"),
       active: volumeJump,
       bestaetigt: volumeJump,
     },
@@ -470,6 +482,29 @@ export function detectOverload(params: {
  * Geprueft werden die Anker heute-7 und heute-14 (also die beiden Vorwochen).
  * Zusammen mit dem heutigen Urteil ergibt das die drei Wochen aus 12.2.
  */
+/**
+ * Eine Einheit, wie das Verletzungsflag sie liest: die Last (LoadActivity) und
+ * fuer 5.4.1 Distanz, Hoehenmeter, Abstieg und Spur — alles optional, wer nur
+ * Last hat, bekommt keine Einheiten-Spitze.
+ */
+export type UeberlastEinheit = LoadActivity & {
+  distanceKm?: number | null;
+  elevationGainM?: number | null;
+  elevationLossM?: number | null;
+  garminDetail?: { hoehenmeter?: number; hoehenmeterAb?: number } | null;
+  routeStartZielM?: number | null;
+  hatSpur?: boolean | null;
+};
+
+/** 5.4.1: die juengste Einheiten-Spitze der 7 Tage bis `bis`, als Satz — oder null. */
+function spitzeBis(activities: readonly UeberlastEinheit[], bis: string): string | null {
+  const s = einheitenSpitzen(
+    activities.map((a) => ({ ...a, title: a.title ?? "" })),
+    bis,
+  );
+  return s.length ? beschreibeSpitze(s[0]) : null;
+}
+
 export function flagWochenRueckblick(params: {
   /** Gesundheitstage, neuester zuerst — dieselbe Liste wie fuer detectOverload. */
   days: OverloadDay[];
@@ -482,7 +517,7 @@ export function flagWochenRueckblick(params: {
    * muskuloskelettal gewichtet (Rad 60 %, Schwimmen 42 %), und dafuer muss die
    * Sportart bekannt sein.
    */
-  activities: LoadActivity[];
+  activities: UeberlastEinheit[];
   today: string;
   /** RF-01.3: bei Athletinnen brauchen HRV und Ruhepuls ein Zweitsignal. */
   zweitsignalPflicht?: boolean;
@@ -514,6 +549,7 @@ export function flagWochenRueckblick(params: {
       acwr: computeAcwr(dailyLoadByDate, anker),
       tsbSeries: tsbBisAnker,
       weeklyVolumeJumpPct: wochenVolumenSprung(activities, anker),
+      einheitenSpitze: spitzeBis(activities, anker),
       // RF-01.3 GILT AUCH RUECKWIRKEND — und hier haerter als in der Gegenwart.
       //
       // Ohne diesen Durchgriff entsteht die NFOR-Eskalation bei einer Athletin
@@ -604,7 +640,7 @@ export async function loadOverloadVerdict(
  * Aufloesung fuer beide Aufrufer statt zweier, die auseinanderlaufen koennen.
  */
 export function urteileUeberlastung(p: {
-  activities: LoadActivity[];
+  activities: UeberlastEinheit[];
   healthDays: {
     date: string;
     hrv: number | null;
@@ -647,6 +683,7 @@ export function urteileUeberlastung(p: {
     acwr: computeAcwr(dailyLoadByDate, today),
     tsbSeries: loadSeries.map((d) => d.tsb),
     weeklyVolumeJumpPct: wochenVolumenSprung(activities, today),
+    einheitenSpitze: spitzeBis(activities, today),
     recentRpe,
     stressWerte: healthDays.map((h) => h.stressScore ?? null),
     zweitsignalPflicht,
