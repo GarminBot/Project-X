@@ -19,7 +19,7 @@ import { istVorbereitungstyp } from "./mx";
 import { baueStreckenprofil } from "./gpx";
 import { deriveNutritionTargets, refreshDailyNutritionTarget } from "./nutritionStore";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
-import { stosseStreckensucheAn } from "./streckenSucheAblauf";
+import { planeNachStreckeNeu, stosseStreckensucheAn } from "./streckenSucheAblauf";
 import { verschiebeQuelle } from "./sourcePriority";
 import { vergissZyklusEinwilligung } from "./llm/zyklusSchutz";
 import { trenneVerbindung } from "./verbindungTrennen";
@@ -1076,11 +1076,17 @@ export async function uploadRaceCourseAction(
 
   await setRaceCourse(user.sub, raceId, profil);
   revalidatePath("/plan");
+  // Phase 3: liegt das Rennen im 16-Wochen-Fenster, plant der Coach auf die
+  // Strecke neu (lib/streckenSucheAblauf.ts).
+  const neuGeplant = await planeNachStreckeNeu(user.sub, raceId);
 
   const hm = profil.hatHoehen ? `, ${profil.hmAuf} Hm auf / ${profil.hmAb} Hm ab` : " (ohne Hoehendaten)";
   return {
     ok: true,
-    text: `Strecke hinterlegt: ${(profil.distanzM / 1000).toFixed(2)} km${hm}.` + (profil.hinweise.length ? ` ${profil.hinweise.join(" ")}` : ""),
+    text:
+      `Strecke hinterlegt: ${(profil.distanzM / 1000).toFixed(2)} km${hm}.` +
+      (profil.hinweise.length ? ` ${profil.hinweise.join(" ")}` : "") +
+      (neuGeplant ? " Der Plan wird im Hintergrund darauf ausgerichtet." : ""),
   };
 }
 

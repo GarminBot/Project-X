@@ -121,19 +121,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 Die letzten Eintraege stehen hier vollstaendig; alles davor in
 [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
-**Die Einheit zum Nachmachen: Aufbau statt Fliesstext, Übungsvideos von YouTube (2026-09-23, seit 24.09. auch Laptop):**
-- **Gefragt, mit TrainingPeaks-Screenshot:** *"die beschreibung des trainings … ist zwar gut, aber viel zu lange und gerade bei krafttrainings verstehe ich teils nicht, was ich machen muss … ich möchte bei uns auch videos hinzufügen, am besten von youtube?"* Zuvor bestätigt: Kraft auf der Uhr "funktionierte jetzt sehr gut".
-- **Der Aufbau ist die Uhr-Struktur, gelesen:** `lib/uhr/aufbau.ts` (rein) macht aus `watch_plan` Blöcke mit Buchstaben — Aufwärmen, je Übung "4 Sätze · 6 Wdh. · 50 kg" mit Pause, Zirkel mit "3 Runden" und "Pause nach jeder Runde", bei Laufen/Rad Einlaufen/Intervalle "5 ×"/Auslaufen mit plausiblem Zielband. Gerechnet in `ladePlanSicht` wie `uhrStrukturHinweis` (PlanDay.aufbau), also EINE Quelle, und weil es dieselbe Schrittfolge ist, sagt die Seite, was die Uhr sagt. Ältere Strukturen werden zerlegt (Doppelpunkt vor Komma, Zahlen mit Einheit in den Rest, "4 Saetze a 8-12 Wdh." → 4 Sätze × 8 Wdh., Reserve bleibt im Hinweis) — Fälle aus Erichs, Noes und Fynns Produktionszeilen. Der Generator liefert seit heute `uebung`, `hinweis` je Schritt und `kurz` (ein Satz, worum es geht), gespeichert im WatchPlan.
-- **Fehlt die Struktur, entsteht sie beim Öffnen** (`lib/aufbauActions.ts`, über `beschaffeStruktur` wie beim Push, nur Tage 0–6, Drossel greift). Eine Struktur mit Befund baut der Knopf "Aufbau neu erstellen" neu; lag die alte schon auf der Uhr, geht die Zeile per `markiereUhrVeraltet` zurück auf "bereit" (IDs bleiben, der nächste Push räumt ab). Rohe Modellfehler bleiben im Log, der Athlet liest einen Satz.
-- **Handy und Laptop gleich — eine bewusste Ausnahme von der Handy-only-Regel für /plan:** zuerst nur auf dem Handy gebaut (Regel vom 04.09.), am 24.09. vom Betreiber für beide gewollt (*"auf dem laptop soll natürlich auch die youtube videos sein, gleich wie auf dem handy"*). Die Karte ist für Band und Agenda dieselbe, also gibt es genau EINEN Aufbau, ohne Breitenweiche und ohne `matchMedia` vor dem Erzeugen. Auf dem Laptop ist die Karte bis 1800 px breit; der Aufbau steht in `max-w-[42rem]`, damit Übung und Videokachel beieinander bleiben (Spieler dann 632×356). Der Coach-Text steht eingeklappt unter "Ausführlich vom Coach" (offen bei Befund); der Struktur-Hinweis steht im Aufbau mit Knopf und an der Uhr-Zeile nur, wenn es keinen Aufbau gibt.
-- **Beim Laptop-Umbau gefunden, bestand seit dem 23.09. auch auf dem Handy:** die Karte bleibt beim Wechsel zu einer anderen Einheit DERSELBEN Woche stehen, und der Aufbau hatte keinen `key`. Die Krafteinheit trug danach die Fehlermeldung der zuvor geöffneten Rennrad-Einheit, und die einmalige Einwilligung "Video laden" hing an der Position (B-0) — in der nächsten Einheit hätte sie ein ANDERES Video ohne Einwilligung geladen. Jetzt `key` aus der Einheit; im Browser belegt (ohne key: fremde Meldung und Spieler kehren zurück, mit key: beides 0).
-- **Videos kuratiert, nicht gesucht:** `lib/uebungVideos.ts` — 41 Übungen, je ein Video, ausgesucht von einem Such-Agenten (Physiotherapie HNL 16×, Swiss Athletics für Kniebeuge und Bankdrücken, SportsAndMedicine für Nordic und Copenhagen, AOK, FIT FOR FUN, Hinge Health, NASM), Titel und Kanal von mir frisch aus oEmbed geholt, alle 41 mit 200 und keine Shorts. **Angesehen hat sie niemand** — eine automatische Suche (YouTube Data API) wäre billiger gewesen, zeigt aber auch falsche Technik. Ohne Eintrag: Link "Auf YouTube suchen". `npm run videos:pruefen` prüft alle gegen oEmbed.
-- **Datenschutz:** nichts lädt von Google, bevor getippt wird (eigene Kachel statt Vorschaubild); "Video laden" gilt für GENAU dieses Video — im Browser gemessen: eine kartenweite Zustimmung lud danach alle Vorschaubilder; "künftig nicht mehr fragen" merkt der Browser (localStorage, `useSyncExternalStore` gegen Hydrierungsfehler), rücknehmbar unter dem Aufbau. youtube-nocookie.com, `referrerPolicy` gegen YouTubes Fehler 153. Neuer Abschnitt "Übungsvideos" in `content/datenschutz.md`; `MarkdownLeicht` gibt h2 jetzt Sprungmarken (`anker()` in lib/markdownLeicht.ts), damit "mehr dazu" auf `#uebungsvideos` springt.
-- **Selbst gefunden beim Bauen:** `s\b` trifft das "S" von "Sätze" (JavaScript zählt "ä" nicht als Wortzeichen) — "3-4 Sätze" wurde "3–4 Sek"; jetzt `(?![a-zäöüß])`. Und die Uhr-Beschriftung neuer Strukturen ("Plank 45 Sek") wurde zum Hinweis "45 Sek" unter der Vorgabe "45 Sek".
-- **Verifiziert:** 69 neue Prüfungen (`tests/uhrAufbau` 17 mit Produktionsstrukturen, `uebungVideos` 43, `planAufbauVerdrahtung` 8 Wächter, 1 zur Datenschutz-Sprungmarke), **fünf Gegenproben einzeln belegt** (md:hidden-Rahmen, Bildschirmprüfung, Vorschaubild bei einmaliger Zustimmung, Umlaut-Wortgrenze, Hinweis aus Beschriftung — je genau der zuständige Test rot, danach byte-gleich zurück). Im Browser (Playwright headless, Testkonto mit gesäten Strukturen, danach zurückgesetzt): 390 px hell und dunkel, 1440 px; Laptop-Karte unverändert mit Text, 0 Anfragen an Google vor dem Tippen, einmalig → nur dieses Video, gemerkt → 7 Vorschaubilder, zurückgenommen → 0; kein seitliches Rollen, keine Konsolenfehler. tsc 0, Lint 0. Volle Suite 4517: drei rot, keiner aus dieser Änderung — `kontoExport` (zwei) wegen der Tabelle `ernaehrungsplaene`, die ein anderer Worktree in die lokale Datenbank migriert hat, `stripeWebhook` (einer) wegen Verbindungs-Timeouts der lokalen Datenbank.
-- **Verifiziert, Laptop (24.09.):** Wächter umgestellt auf die neue Zusage (kein umschliessendes Element blendet den Aufbau aus, keine Breitenprüfung vor dem Erzeugen, Hinweis genau einmal, key aus der Einheit), fünf Gegenproben je am zuständigen Test rot. Playwright bei 1440 hell/dunkel, 1024 und 390: Aufbau, 7 Videokacheln, 0 Anfragen an Google vor dem Tippen, danach nur dieses Video, kein seitliches Rollen, keine Überschneidungen, keine Konsolenfehler; die Einheit ohne Struktur zeigt "wird vorbereitet" und danach den Text mit der freundlichen Meldung (lokal kein Modell). tsc 0, Lint 0. Volle Suite 4613: dieselben drei rot wie am 23.09. (kontoExport zweimal, stripeWebhook einmal), keiner aus dieser Änderung.
-- **Nicht verifiziert:** das Erzeugen beim Öffnen gegen ein echtes Modell — lokal ist das Testkonto auf den ungültigen Anthropic-Schlüssel geroutet (401, der freundliche Fehlerweg ist dabei belegt). Die Videos inhaltlich (siehe oben; der Agent nannte als prüfenswert: Hip Thrust mit Langhantel?, Band Walk ohne Ton, Kettlebell-Swing-Variante, Box-Jump-Einsteigervarianten, Nacken-Video im Reha-Kontext, Nordic 5:14 und Langhantel-Rudern 4:53 lang).
-
 **Eigene Wettkampfprognose: aus den Läufen gerechnet, umschaltbar gegen Garmins (2026-09-23):**
 - **Gefragt:** *„wenn jemand aber keine wettkampfprognosen von garmin hat, wie ich, sieht dort nichts. ich möchte dass du eigene prognosen entwickelst … so dass man, wenn man auch garmin voraussagen hat, umschalten kann"* — dazu Fynns Strava-Zahlen als Massstab: 20:22 / 45:37 / 1:53:10 / 4:21:33. **Überstimmt damit die Entscheidung vom 15.09.** („keine eigene Schätzung daneben", lib/prognoseVerlauf.ts). Deren Einwand, zwei Kurven verschiedener Herkunft unter einer Überschrift, bleibt gelöst: die beiden stehen NIE in einem Bild, die Seite schaltet um («Unsere Rechnung» | «Garmin», Reiter nur, wenn Garmin Werte hat), und der Coach bekommt sie getrennt benannt.
 - **Gerechnet, nicht vom Modell geschätzt:** eine Prognose ist eine Kennzahl — Seite und Chat müssen dieselbe Zahl zeigen, und ein 182-Tage-Verlauf braucht dieselbe Rechnung je Tag (rund 50–200 ms, kein Modellaufruf). Entschieden wird beim Coach: er bekommt die Zahl MIT Grundlage („für den Marathon fehlt der Umfang, nicht das Tempo").
@@ -192,9 +179,14 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Vorfall, mitverursacht:** Meine nur lesenden Prüfskripte setzten `SET default_transaction_read_only = on` am Transaction-Pooler, um 22:36 UTC zweimal und um 22:59 UTC einmal. Die 15 Sync-Schreibfehler um 22:40 passen zeitlich zu den Läufen um 22:36. Um 23:17 UTC waren alle 6 Daten-Backends sauber und jünger als das letzte `SET`. Seither nur noch `BEGIN READ ONLY` (siehe Arbeitsweise, Nachtrag).
 - **Nach dem Deploy nachgesehen (01:31 Ortszeit, nur lesend):**
   - 0107 in Produktion (nach 0108), Live-Stand `859d814`, der erste Takt fehlerfrei.
-  - Noch keine Suche angestossen, richtig so, denn es war nachts. Die fünf A/B-Rennen bekommen sie beim ersten Takt ab 8 Uhr.
-  - **Offen:** deren Ergebnis, die Kosten je Suche (`api_usage`, Label `strecke`) und die Telegram-Zustellung (`sent_notifications`, kind `strecke`).
-- **Nicht verifizierbar:** der lange Schwanz der Veranstalterseiten (14 Rennen sind eine Stichprobe), eine echte Telegram-Zustellung und die Route mit `after()` auf Vercel. Das zeigt der Nachlauf ab 8 Uhr.
+  - Nachts keine Suche angestossen, richtig so.
+  - **Um 08:00 lief der Nachlauf, alle fünf Rennen im ersten Takt des Tagesfensters:**
+    - Backyard Ultra und Trail & Tarmac: nichts.
+    - Aqueduto und Luzern: nur Eckdaten.
+    - Gippingen: nichts. Lokal waren es am Vortag noch 7.53 km; die Websuche liefert je Lauf andere Treffer.
+  - Fünf Meldungen sind rausgegangen, die Telegram-Nachricht hat Fynn bestätigt.
+  - Kosten rund 0.8 Rappen je Suche (9 GLM-Aufrufe, 0.039 $).
+- **Nicht verifizierbar:** der lange Schwanz der Veranstalterseiten; 14 Rennen sind eine Stichprobe.
 
 **Abgesagt heisst abgesagt — Wettkampf, fester Termin, Verabredung; Doppeltag neben einer Verabredung (2026-09-24):**
 - **Gefragt:** *„abgesagt soll auch abgesagt bedeuten. und wenn ich einen tag mit robin etwas mache, kann man ja trotzdem eine doppeleinheit machen … wenn ich einen wettkampf absage, soll das auch so heissen. … das training von heute abend … steht immer noch im plan, es war einmal draussen, aber durch die neugenerierung wegen dem lauf mit robin hat es dies wieder reingenommen."*
@@ -204,6 +196,29 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Bewusste Abwägung:** das Netz folgt der Prosa des Modells. Schreibt es „fällt aus" aus einem alten Plan ab, obwohl der Termin wieder stattfindet, bleibt der Termin draussen — im Test genau so gesehen, weil ich den Ausfall künstlich zurückgenommen hatte. Der gespeicherte Ausfall ist der Hauptweg, das Netz nur der Rückfall.
 - **Nicht angefasst:** die Produktion. Fynns Plan trägt heute Abend noch das Fussballtraining und am 03.10. den Matchtag, bis zur nächsten Neuplanung — der Knopf «Mit dem Coach abgleichen» auf /plan baut ihn mit dem neuen Stand.
 
+**Was die Strecke verlangt, gegen das, was trainiert wird — Phase 3 des Strecken-Auftrags (2026-09-24):**
+- **Gefragt:** *„nächste phase … weiter machen"*. Dazu die Bestätigung, dass die Telegram-Meldung der Streckensuche angekommen ist. Stand, Messung und Prüfung stehen in [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md), Abschnitt 5.
+- **Was jetzt gilt:**
+  - **Block `## Streckenanforderung *Rennen* (in N Wochen, Datum)`** ab 16 Wochen vor dem nächsten A/B-Rennen einer Strecken-Sportart, das Streckendaten hat (`lib/streckenAnforderung.ts`, rein). Er steht im gecachten Teil nach dem Streckenprofil und enthält:
+    - die Strecke: offizielle Zahlen vor der Datei, Hm/km aus einer einzigen Quelle;
+    - den grössten Anstieg und die grösste Abfahrt am Stück;
+    - die Kilometer je Steilheitsklasse;
+    - den Ist-Stand je Bereich aus `hoehenmeterLage`, das jetzt auch den Abstieg rechnet (nur wo gemessen, mit der Zahl dazu) und die längste Einheit nennt.
+
+    Nur Zahlen, das Urteil folgt mit den Regeln aus Phase 4.
+  - **Profilbau aus dem vollen 25-m-Raster:** `steilheit` (laufbar 3–10 %, steil 10–20 %, sehr steil ab 20 %, benannte Konstanten) und `groessterAnstieg`/`groessteAbfahrt`. Die Richtung kehrt erst nach 30 m Gegengefälle; die Länge zählt ab der ersten steigenden Zelle. Die Felder sind optional, `version` bleibt 1.
+  - **`planeNachStreckeNeu`:** Eine neue Datei oder geänderte Zahlen für ein Rennen im Fenster stossen die Neuplanung an. Das gilt für Upload, Telegram, `manage_races` und die Suche; dieselben Zahlen ein zweites Mal kosten nichts.
+- **Beim Durchrechnen der Testfälle gefunden:** Von Wendepunkt zu Wendepunkt gemessen, schloss ein Anstieg die flachen Anläufe ein, 3.5 km wurden zu 5.5 km mit 7 statt 11 %.
+- **Messung gegen Produktion** (nur lesend, echte Funktionen):
+  - 485e337f, Aqueduto: 42 Hm/km gegen Ø 1'113/1'208 Hm pro Woche zu Fuss.
+  - 53710169, Luzern: flach, 5 Hm/km. Das nähere B-Rennen ohne Daten wird übersprungen.
+  - Fynn: kein Block, Gippingen hat keine Daten.
+- **Verifiziert:**
+  - 20 Prüfungen, davon die Flüsse gegen die lokale Datenbank.
+  - **14 Gegenproben**, jede schlägt an. Dabei ist die aus dem Plan: rohe statt zusammengeführte Einheiten macht den Doppel-Test rot.
+  - Die Plan-Wächter und der Importkreis-Wächter sind grün, tsc 0, Lint 0.
+  - Volle Suite 4'757 mit 3 roten Tests, keiner aus dieser Phase: `kontoExport` wegen fremder lokaler Tabellen (`uebung_videos`), `stripeWebhook` wegen des Timeouts.
+- **Nicht verifizierbar:** wie die Planung den Block nutzt (ohne Phase 4 ist das Modellwissen). Ob er ankommt, zeigt `coach_last_turn.kontext` nach dem nächsten Chat von 485e337f oder 53710169.
 
 ---
 

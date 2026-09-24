@@ -63,8 +63,13 @@ export type HmEinheit = {
   type: string;
   title: string;
   elevationGainM?: number | null;
-  garminDetail?: { hoehenmeter?: number } | null;
+  elevationLossM?: number | null;
+  durationMin?: number | null;
+  garminDetail?: { hoehenmeter?: number; hoehenmeterAb?: number } | null;
 };
+
+const plausibleHm = (wert: unknown): number | null =>
+  typeof wert === "number" && Number.isFinite(wert) && wert >= 0 && wert <= 9000 ? Math.round(wert) : null;
 
 /**
  * Hoehenmeter bergauf einer Einheit: die Spalte zuerst, das Detail nur als
@@ -72,8 +77,15 @@ export type HmEinheit = {
  * Nachtrag nicht erfasst hat). Dieselbe Rangfolge wie bei den Kalorien.
  */
 export function hoehenmeterAuf(a: Pick<HmEinheit, "elevationGainM" | "garminDetail">): number | null {
-  const wert = a.elevationGainM ?? a.garminDetail?.hoehenmeter ?? null;
-  return typeof wert === "number" && Number.isFinite(wert) && wert >= 0 && wert <= 9000 ? Math.round(wert) : null;
+  return plausibleHm(a.elevationGainM ?? a.garminDetail?.hoehenmeter ?? null);
+}
+
+/**
+ * Hoehenmeter bergab — dieselbe Rangfolge. Strava liefert keinen Abstieg, nur
+ * Garmin und COROS; bei einem reinen Strava-Konto bleibt er deshalb leer.
+ */
+export function hoehenmeterAb(a: Pick<HmEinheit, "elevationLossM" | "garminDetail">): number | null {
+  return plausibleHm(a.elevationLossM ?? a.garminDetail?.hoehenmeterAb ?? null);
 }
 
 export type HmLage = {
@@ -88,6 +100,16 @@ export type HmLage = {
   einheiten: number;
   /** … und wie viele davon keinen Wert haben. Ein Schnitt darueber waere zu tief. */
   ohneWert: number;
+  /**
+   * Ø Abstieg pro Woche (Phase 3), nur aus Einheiten MIT gemessenem Abstieg —
+   * wie viele das sind, steht in `mitAbstieg`. null wie oben, wenn die
+   * Historie fehlt, und wenn keine einzige Einheit einen Abstieg traegt.
+   */
+  abSchnitt4: number | null;
+  abSchnitt8: number | null;
+  mitAbstieg: number;
+  /** Die laengste Einheit dieses Bereichs in 8 Wochen, nach Dauer (Phase 3). */
+  laengste: { dauerMin: number; date: string; title: string } | null;
 };
 
 const TAG_MS = 86_400_000;
@@ -117,11 +139,24 @@ export function hoehenmeterLage(einheiten: HmEinheit[], heute: string): HmLage[]
     let anzahl = 0;
     let ohneWert = 0;
     let groesste: HmLage["groesste"] = null;
+    let ab4 = 0;
+    let ab8 = 0;
+    let mitAbstieg = 0;
+    let laengste: HmLage["laengste"] = null;
     for (const a of einheiten) {
       if (hmBereich(a.type) !== bereich) continue;
       const alter = tageZwischen(a.date, heute);
       if (alter < 0 || alter >= 56) continue;
       anzahl++;
+      // Dauer und Abstieg zaehlen unabhaengig davon, ob der Anstieg bekannt ist.
+      const dauer = typeof a.durationMin === "number" && Number.isFinite(a.durationMin) && a.durationMin > 0 ? Math.round(a.durationMin) : null;
+      if (dauer != null && (!laengste || dauer > laengste.dauerMin)) laengste = { dauerMin: dauer, date: a.date, title: a.title };
+      const ab = hoehenmeterAb(a);
+      if (ab != null) {
+        mitAbstieg++;
+        ab8 += ab;
+        if (alter < 28) ab4 += ab;
+      }
       const hm = hoehenmeterAuf(a);
       if (hm == null) {
         ohneWert++;
@@ -140,6 +175,10 @@ export function hoehenmeterLage(einheiten: HmEinheit[], heute: string): HmLage[]
       groesste,
       einheiten: anzahl,
       ohneWert,
+      abSchnitt4: mitAbstieg > 0 && historieTage >= 28 ? Math.round(ab4 / 4) : null,
+      abSchnitt8: mitAbstieg > 0 && historieTage >= 56 ? Math.round(ab8 / 8) : null,
+      mitAbstieg,
+      laengste,
     });
   }
   return lagen;

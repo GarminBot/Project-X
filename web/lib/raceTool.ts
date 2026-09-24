@@ -22,7 +22,7 @@ import { diagnose, fmtZeit, pruefeZeitbudget, segmentDiagnostikFuer } from "./re
 import { deferPlanRegeneration } from "./plan";
 import { pruefeAdresse } from "./fremdAbruf";
 import { streckensucheAngebracht } from "./streckenSuche";
-import { stosseStreckensucheAn, sucheUndSpeichere } from "./streckenSucheAblauf";
+import { eckdatenGeaendert, planeNachStreckeNeu, stosseStreckensucheAn, sucheUndSpeichere } from "./streckenSucheAblauf";
 import { todayIsoIn, zeitzoneOderZurich } from "./time";
 
 export type RaceToolInput = {
@@ -371,6 +371,7 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     // Angabe gilt vor der des Veranstalters: er weiss, welche Variante er
     // laeuft. Der Suchvermerk bleibt stehen.
     let eckdatenText = "";
+    let eckdatenNeu = false;
     if (input.eckdaten) {
       const plausibel = (v: number | undefined, max: number) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= max ? v : null);
       const e = input.eckdaten;
@@ -383,6 +384,7 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
       if (neu.distanzKm == null && neu.hmAuf == null && neu.hmAb == null && neu.hoechsterPunktM == null) {
         return "Die Eckdaten sind nicht plausibel (Distanz bis 1000 km, Hoehenmeter bis 20'000) — nichts geaendert.";
       }
+      eckdatenNeu = eckdatenGeaendert(bestand.eckdaten, neu);
       await setRaceEckdaten(userId, input.id, {
         ...(bestand.eckdaten?.suche ? { suche: bestand.eckdaten.suche } : {}),
         ...neu,
@@ -408,10 +410,14 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
       ...(vorb.wert !== undefined ? { vorbereitung: vorb.wert } : {}),
     };
     // Nur Eckdaten genannt: kein leeres UPDATE (Drizzle wirft bei einem
-    // leeren set), und am Plan aendert sich nichts.
+    // leeren set). Neu geplant wird nur, wenn sich die ZAHLEN geaendert haben
+    // und das Rennen im Fenster der Streckenanforderung liegt (Phase 3) —
+    // dieselbe Bestaetigung ein zweites Mal kostet keinen Neuaufbau.
     if (Object.keys(felder).length === 0) {
       revalidatePath("/plan");
-      return eckdatenText ? `Wettkampf «${bestand.name}»:${eckdatenText}` : "Nichts angegeben, was sich ändern liesse.";
+      if (!eckdatenText) return "Nichts angegeben, was sich ändern liesse.";
+      const neuGeplant = eckdatenNeu && (await planeNachStreckeNeu(userId, input.id, { grund: "Eckdaten der Strecke hinterlegt" }));
+      return `Wettkampf «${bestand.name}»:${eckdatenText}${neuGeplant ? " Der Plan wird im Hintergrund darauf ausgerichtet." : ""}`;
     }
     const ok = await updateRace(userId, input.id, felder);
     if (!ok) return "Kein Wettkampf mit dieser id gefunden — nichts geändert.";
@@ -444,6 +450,10 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     if (planAendertSich) {
       deferPlanRegeneration(userId, "Wettkampf geändert", true);
       return `Wettkampf aktualisiert. Der Plan wird im Hintergrund darauf ausgerichtet.${eckdatenText}`;
+    }
+    // Datum, Prio und Art gleich — aber neue Eckdaten im Fenster zaehlen (Phase 3).
+    if (eckdatenNeu && (await planeNachStreckeNeu(userId, input.id, { grund: "Eckdaten der Strecke hinterlegt" }))) {
+      return `Wettkampf aktualisiert. Die Eckdaten der Strecke sind neu — der Plan wird im Hintergrund darauf ausgerichtet.${eckdatenText}`;
     }
     return `Wettkampf aktualisiert. Am Plan ändert sich nichts — Datum, Priorität und Art sind gleich geblieben.${eckdatenText}`;
   }

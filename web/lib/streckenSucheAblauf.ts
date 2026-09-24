@@ -21,9 +21,15 @@ import { revalidatePath } from "next/cache";
 import type { WettkampfEckdaten } from "@/db/schema";
 import { internerAuthHeader } from "./internalAuth";
 import { beansprucheStreckensuche, getAthleteProfile, getRaces, setRaceCourse, setRaceEckdaten } from "./repo";
+import { imAnforderungsfenster } from "./streckenAnforderung";
 import { streckensucheAngebracht, sucheStrecke, type SuchAbhaengigkeiten, type SuchErgebnis, type SuchRennen } from "./streckenSuche";
 import { nachholenErlaubt } from "./streckenSucheFristen";
 import { currentTimeIn, todayIsoIn, zeitzoneOderZurich } from "./time";
+
+/** Die Such-Abhaengigkeiten des Kerns plus der Anstoss der Neuplanung (nur fuer Tests). */
+export type AblaufAbhaengigkeiten = SuchAbhaengigkeiten & {
+  anstoss?: (userId: string, grund: string) => void | Promise<void>;
+};
 
 export type StreckenAntwort = {
   ok: boolean;
@@ -92,7 +98,7 @@ export async function sucheUndSpeichere(
   userId: string,
   raceId: string,
   opts: { zuruf?: boolean; url?: string | null } = {},
-  d: SuchAbhaengigkeiten = {},
+  d: AblaufAbhaengigkeiten = {},
 ): Promise<StreckenAntwort> {
   const rennen = (await getRaces(userId)).find((r) => r.id === raceId);
   if (!rennen) return { ok: false, ergebnis: "nicht_gefunden", text: "Kein Wettkampf mit dieser id gefunden." };
@@ -126,7 +132,8 @@ export async function sucheUndSpeichere(
   // Frisch lesen: waehrend der 10–30 s kann der Athlet selbst eine Datei
   // hochgeladen haben. Die gewinnt.
   const jetzt = (await getRaces(userId, { mitAbgesagten: true })).find((r) => r.id === raceId);
-  if (e.profil && !jetzt?.course) await setRaceCourse(userId, raceId, e.profil);
+  const dateiNeu = Boolean(e.profil && !jetzt?.course);
+  if (dateiNeu) await setRaceCourse(userId, raceId, e.profil!);
   // Neue belegte Zahlen ersetzen die alten; ohne neue bleiben die alten
   // stehen (auch die, die der Athlet genannt hat).
   const { suche: _alterStand, ...bisher } = jetzt?.eckdaten ?? {};
@@ -142,7 +149,14 @@ export async function sucheUndSpeichere(
     // Ausserhalb einer Anfrage (Skript, Test) gibt es nichts aufzufrischen.
   }
 
-  const text = streckenText(rennen.name, e);
+  // Phase 3: eine neue Datei oder geaenderte Zahlen aendern, was die Strecke
+  // verlangt — im Fenster plant der Coach darauf neu.
+  const neuGeplant =
+    dateiNeu || eckdatenGeaendert(bisher, eckdaten)
+      ? await planeNachStreckeNeu(userId, raceId, { grund: dateiNeu ? "Streckenprofil hinterlegt" : "Eckdaten der Strecke hinterlegt", anstoss: d.anstoss })
+      : false;
+
+  const text = streckenText(rennen.name, e) + (neuGeplant ? " Den Trainingsplan richte ich im Hintergrund darauf aus." : "");
   if (!opts.zuruf && e.ergebnis !== "fehler") {
     // Erst hier geladen, nicht oben importiert: athletenMeldung zieht ueber
     // telegram → chatbot die Werkzeugliste (coachTools) nach, und diese Datei
@@ -159,6 +173,52 @@ export async function sucheUndSpeichere(
     );
   }
   return { ok: e.ergebnis === "gespeichert" || e.ergebnis === "nur_eckdaten", ergebnis: e.ergebnis, text };
+}
+
+/** Haben sich die ZAHLEN geaendert? Suchvermerk, Stand und Seite zaehlen nicht. */
+export function eckdatenGeaendert(alt: WettkampfEckdaten | null | undefined, neu: WettkampfEckdaten | null | undefined): boolean {
+  const felder = ["distanzKm", "hmAuf", "hmAb", "hoechsterPunktM"] as const;
+  return felder.some((f) => (alt?.[f] ?? null) !== (neu?.[f] ?? null));
+}
+
+/**
+ * Phase 3 (AUFTRAG-STRECKE-UND-HOEHENMETER.md): Kommt fuer ein Rennen im
+ * Anforderungsfenster (A/B, Strecken-Sportart, hoechstens 16 Wochen) eine
+ * Strecke oder neue Eckdaten dazu, plant der Coach neu. Sonst wirkte eine
+ * gefundene Strecke erst beim naechsten regulaeren Lauf — bei einem Rennen
+ * in drei Wochen zu spaet.
+ *
+ * NUR BEI EINER ECHTEN AENDERUNG: ein voller Neuaufbau kostet 0.12 bis 0.19
+ * USD (tests/ausloeserOhneAenderung.test.mjs). Ob sich etwas geaendert hat,
+ * entscheidet der Aufrufer — nur er kennt den alten Stand. Hier wird nur
+ * geprueft, ob das Rennen im Fenster liegt.
+ *
+ * @param d.anstoss Nur fuer Tests. Sonst deferPlanRegeneration — erst hier
+ *                  geladen, denn lib/plan.ts importiert ueber den Kalender
+ *                  diese Datei (derselbe Grund wie bei athletenMeldung oben).
+ * @returns ob angestossen wurde (fuer den Satz an den Athleten).
+ */
+export async function planeNachStreckeNeu(
+  userId: string,
+  raceId: string,
+  d: { grund?: string; anstoss?: (userId: string, grund: string) => void | Promise<void> } = {},
+): Promise<boolean> {
+  const [profil, rennen] = await Promise.all([getAthleteProfile(userId), getRaces(userId)]);
+  const r = rennen.find((x) => x.id === raceId);
+  if (!r) return false;
+  const heute = todayIsoIn(zeitzoneOderZurich(profil.timezone));
+  if (!imAnforderungsfenster(r, heute, profil.sport)) return false;
+  const grund = d.grund ?? "Streckenprofil hinterlegt";
+  try {
+    if (d.anstoss) await d.anstoss(userId, grund);
+    else (await import("./plan")).deferPlanRegeneration(userId, grund, true);
+  } catch (err) {
+    // Der Anstoss darf das Speichern der Strecke nie mitreissen — die
+    // Planpflege holt es beim naechsten regulaeren Lauf nach.
+    console.error(`[strecke] Neuplanung fuer ${raceId} nicht angestossen:`, err);
+    return false;
+  }
+  return true;
 }
 
 /** Dieselbe Adresse wie dispatchInternal in lib/plan.ts. */

@@ -435,7 +435,110 @@ Diese Punkte sind nicht entschieden, ich würde sie so bauen:
   - ob die Meldungen per Telegram ankommen (`sent_notifications`, kind `strecke`).
 - **Vorfall dabei, mitverursacht:** Die Prüfskripte dieser Session setzten `SET default_transaction_read_only = on` am Transaction-Pooler, um 22:36 UTC zweimal und um 22:59 einmal. Die 15 Sync-Schreibfehler um 22:40 passen zeitlich zu den Läufen um 22:36. Behoben hat sie die essplan-Session um 22:50, siehe CLAUDE.md, Arbeitsweise, „Nie SET". Um 23:17 waren alle 6 Daten-Backends sauber und jünger als das letzte `SET`. Seither nur `BEGIN READ ONLY`.
 
+**Der Nachlauf um 08:00 Ortszeit (24.09.2026, nachgesehen um 09:44, nur lesend):**
+- Alle fünf Rennen wurden im ersten Takt des Tagesfensters gesucht, zwischen 06:00:45 und 06:01:07 UTC.
+
+| Rennen | Ergebnis |
+|---|---|
+| Backyard Ultra | nichts (wie gemessen) |
+| Trail & Tarmac | nichts (wie gemessen) |
+| Trail do Aqueduto | nur Eckdaten: 13 km, ±550 Hm |
+| Luzern Swiss City Marathon | nur Eckdaten: 42.195 km, ±190 Hm |
+| Gippingen Stauseelauf | **nichts**. Lokal hatte die Suche am 23.09. noch 7.53 km als Eckdaten gefunden. |
+
+- Die Suche ist nicht deterministisch: Die Websuche liefert je Lauf andere Treffer, und das Modell wählt daraus.
+- 5 Meldungen in `sent_notifications`. Fynn hat die Telegram-Nachricht für Gippingen bestätigt.
+- Kosten: 9 GLM-Aufrufe für 0.039 $, also **rund 0.8 Rappen je Suche**. Den Grossteil macht die Websuche aus.
+
 **Zur Migration:** 0107 hat `when` 1790189820793. Die essplan-Migration wurde inzwischen als **0108** mit `when` 1790189800793 gemergt und ist in Produktion angewendet (am 24.09. nachgesehen). Der Migrator vergleicht nur mit dem grössten angewendeten `when`, also läuft 0107 danach noch. Im Journal steht sie nach idx (0106, 0107, 0108), damit die nächste generierte Migration 0109 heisst. Lokal wurde 0107 von Hand eingespielt.
+
+### Phase 3 — gebaut am 24.09.2026
+
+**Was jetzt gilt:**
+- **Profilbau** (`baueStreckenprofil`, aus dem vollen 25-m-Raster):
+  - `steilheit` ist die Zahl der Kilometer je Klasse, bergauf und bergab: laufbar 3–10 %, steil 10–20 %, sehr steil ab 20 %. Gemessen wird an derselben 200-m-Steigung wie bei den Segmenten.
+  - Die Grenzen sind benannte Konstanten (`STEIL_AB_PROZENT`, `SEHR_STEIL_AB_PROZENT`). Sie sind ein Vorschlag, Phase 4 ersetzt sie.
+  - `groessterAnstieg` und `groessteAbfahrt` gelten am Stück: Die Richtung kehrt erst, wenn es mehr als 30 m zurückgeht (`AM_STUECK_UNTERBRUCH_M`).
+  - Die Höhe zählt netto von Wendepunkt zu Wendepunkt. Die Länge zählt ab der ersten steigenden Zelle bis zur letzten.
+  - Die Felder sind optional, `version` bleibt 1. Bei einem Profil von vorher steht im Block, dass ein neuer Upload sie ergänzt.
+- **`hoehenmeterLage`** aus Phase 1 rechnet zusätzlich:
+  - den Abstieg je Woche, nur aus Einheiten mit gemessenem Abstieg. Wie viele das sind, steht dabei; Strava liefert keinen.
+  - die längste Einheit nach Dauer.
+
+  Es bleibt eine Rechnung für die Trainingslast-Zeile und den neuen Block.
+- **`lib/streckenAnforderung.ts`** (rein):
+  - Fenster: A/B, Strecken-Sportart, Wettkampf, nicht abgesagt, von heute bis in 16 Wochen.
+  - Rennwahl: das nächste Rennen im Fenster, das Streckendaten hat.
+  - Anforderung: offizielle Zahlen vor der Datei, Hm/km aus einer einzigen Quelle, nie gemischt.
+  - dazu der Text.
+- **Der Block** `## Streckenanforderung *Rennen* (in N Wochen, Datum)` steht im gecachten Teil direkt nach dem Streckenprofil. Er enthält:
+  - die Strecke;
+  - die Anstiege am Stück;
+  - die Steilheit;
+  - den Ist-Stand je Bereich: Lauf zu Fuss, Rad und MTB auf dem Rad, Triathlon beides, Ski zu Fuss;
+  - den Satz, dass Anstiege am Stück im Training nicht messbar sind.
+
+  Nur Zahlen, das Urteil trifft der Coach. `beschreibeKontext` liest Überschriften generisch, der Block steht also ohne eigene Zeile in `coach_last_turn.kontext` (Test belegt).
+- **Neuplanung** `planeNachStreckeNeu` (Grund „Streckenprofil hinterlegt" bzw. „Eckdaten der Strecke hinterlegt"):
+  - Auslöser sind der Upload auf `/plan`, eine GPX-Datei über Telegram, `manage_races update` mit Eckdaten und die Streckensuche.
+  - Neu geplant wird nur bei einer neuen Datei oder geänderten Zahlen (`eckdatenGeaendert`), und nur im Fenster, denn ein Neuaufbau kostet 0.12–0.19 $.
+  - Der Athlet liest dazu, dass der Plan im Hintergrund darauf ausgerichtet wird.
+
+**Abweichungen vom Plan oben, mit Grund:**
+- **Die Länge eines Anstiegs beginnt bei der ersten steigenden Zelle.** Gemessen von Wendepunkt zu Wendepunkt wurde ein 3.5 km langer Anstieg nach einem flachen Kilometer 5.5 km lang, mit 7 % statt 11 %. Gefunden beim Durchrechnen der Testfälle.
+- **Ein näheres A/B-Rennen ohne Streckendaten wird übersprungen**, der Block zeigt das nächste mit Daten. Über eine unbekannte Strecke gibt es nichts zu vergleichen, und dass die Suche nichts fand, steht schon in der Wettkampfliste.
+- **„Neu dazukommen" heisst: eine neue Datei oder geänderte Zahlen.** Ein zweiter Suchlauf mit denselben Zahlen kostet keinen Neuaufbau.
+
+**Messung gegen Produktion** (nur lesend in `BEGIN READ ONLY`, die Zeilen durch die echten Funktionen des Worktrees gerechnet):
+- 485e337f, Trail do Aqueduto in 2 Wochen:
+  - Strecke: 13 km, ±550 Hm, also 42 Hm/km.
+  - Trainiert zu Fuss: Ø 1'113 Hm/Woche über 4 Wochen, Ø 1'208 über 8 Wochen.
+  - Abstieg nicht gemessen, das Konto hat nur Strava.
+  - Grösste Einheit 1'806 Hm, längste 10:34 h (eine Wanderung, sie zählt zu Fuss).
+  - 72 Zeilen ergeben zusammengeführt 38 Einheiten.
+- 53710169, Luzern-Marathon in 4 Wochen:
+  - Strecke: flach, 5 Hm/km.
+  - Trainiert zu Fuss: Ø 535 und 825 Hm/Woche.
+  - Grösste Einheit 2'180 Hm, längste 5:02 h (Sierre-Zinal).
+  - Das nähere B-Rennen Trail & Tarmac hat keine Daten und wird übersprungen.
+- 134c54ba (Fynn): kein Block, Gippingen hat keine Streckendaten.
+- Keines der 15 künftigen Rennen in Produktion hat eine Streckendatei. Steilheit und Anstiege am Stück erscheinen mit der ersten.
+
+**Verifiziert:**
+- 20 Prüfungen in `tests/streckenAnforderung.test.mjs`:
+  - Steilheit auf einer synthetischen Bergstrecke, dazu ein 400-m-Stich mit 25 % auf 100 km. Den zeigt die Anzeigekurve nicht mehr (höchstens 19 % zwischen zwei Punkten), das Raster zählt ihn.
+  - Anstieg und Abfahrt am Stück: Delle gegen Unterbruch, flache Anläufe.
+  - Fenster an beiden Grenzen (112 und 113 Tage), Rennwahl, Quellen, Text, Abstieg und längste Einheit.
+  - Gegen die lokale Datenbank:
+    - der Block im echten Kontext mit einer an Strava weitergeleiteten Garmin-Einheit, die einmal zählt;
+    - kein Block für C, Fussball, 113 Tage oder ein Rennen ohne Daten;
+    - `beschreibeKontext` zeigt den Block;
+    - die Neuplanung über alle vier Wege: Suche, Chat und Telegram über den echten Pfad, der Upload über seine Verdrahtung.
+- **14 Gegenproben**, jede einzeln eingebaut und danach byte-gleich zurück, jede schlägt an:
+  - Steilheit aus der Anzeigekurve → 1 rot
+  - Grenze steil 15 statt 10 % → 2
+  - Länge ungetrimmt → 2
+  - Unterbruch 10 statt 30 m → 1
+  - Fenster 17 Wochen → 3
+  - C zugelassen → 5
+  - **rohe statt zusammengeführte Einheiten → 1** (die Gegenprobe aus dem Plan)
+  - Datei vor den offiziellen Zahlen → 2
+  - Neuplanung ohne Fenster → 3
+  - Suche plant bei denselben Zahlen → 1
+  - Chat plant bei denselben Zahlen → 1
+  - jede Einheit gilt als gemessen → 2
+  - Upload ohne Anstoss → 1
+  - Telegram ohne Anstoss → 1
+- Die Plan-Wächter (`planAufloesung`, `planGleichheit`, `planFrische`, `modulzustand`) sind unverändert grün, ebenso der Importkreis-Wächter.
+- tsc 0, Lint 0 Fehler.
+- Volle Suite 4'757, davon 3 rot, keiner aus dieser Phase:
+  - `kontoExport` (2): die Tabellen `uebung_videos` und `uebung_video_urteile` hat eine andere Session in die gemeinsame lokale Datenbank gelegt. Sie stehen in keinem Schema und keiner Migration dieses Stands.
+  - `stripeWebhook` (1): der bekannte Verbindungs-Timeout.
+
+**Nicht verifizierbar:**
+- Wie die Planung den Block nutzt. Ohne die Regeln aus Phase 4 entscheidet das Modell aus seinem Wissen, und kein echter Neuaufbau lief aus dieser Session.
+- Nach dem Deploy nachsehen: Ob der Block ankommt, zeigt `coach_last_turn.kontext` nach dem nächsten Chat von 485e337f oder 53710169 (Abschnitt „Streckenanforderung …").
+- Skitouren ordnet `hmBereich` nicht ein, ein Skirennen vergleicht deshalb mit dem Training zu Fuss.
 
 ---
 

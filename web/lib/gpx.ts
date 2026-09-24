@@ -425,6 +425,26 @@ export const ANSTIEG_PROZENT = 3;
  */
 export const MIN_SEGMENT_M = 200;
 
+/**
+ * Steilheitsklassen fuer die Streckenanforderung (AUFTRAG-STRECKE-UND-
+ * HOEHENMETER.md, Phase 3): laufbar ab ANSTIEG_PROZENT, steil ab 10 %, sehr
+ * steil ab 20 % — bergauf wie bergab, gemessen an derselben 200-m-Steigung
+ * wie die Segmente. Ein VORSCHLAG, keine Literaturgrenze: Phase 4 ersetzt
+ * sie, sobald die Recherche sagt, ab wo Gehen oekonomischer wird als Laufen.
+ * Deshalb benannt und an einer Stelle.
+ */
+export const STEIL_AB_PROZENT = 10;
+export const SEHR_STEIL_AB_PROZENT = 20;
+
+/**
+ * Ein Anstieg "am Stueck" endet erst, wenn es mehr als so viele Meter wieder
+ * abwaerts geht (und eine Abfahrt, wenn es so viel hinaufgeht). Kleinere
+ * Dellen, eine Querung, ein kurzes Gegengefaelle gehoeren zum selben Berg —
+ * fuer die Beine ist es derselbe Anstieg. Dreimal die Hoehenmeter-Schwelle,
+ * damit das Rauschen des Profils ihn nie teilt. Eigene Setzung.
+ */
+export const AM_STUECK_UNTERBRUCH_M = 30;
+
 /** Steigungsdeckel, deckungsgleich mit dem gemessenen Bereich in lib/gap.ts. */
 const GRADIENT_DECKEL = 0.45;
 
@@ -444,6 +464,12 @@ export type Streckensegment = {
   steigungProzent: number;
   klasse: Streckenklasse;
 };
+
+/** Kilometer je Steilheitsklasse (STEIL_AB_PROZENT, SEHR_STEIL_AB_PROZENT). */
+export type SteilheitKm = { laufbar: number; steil: number; sehrSteil: number };
+
+/** Ein Anstieg oder eine Abfahrt am Stueck; hm und steigungProzent als Betrag. */
+export type AmStueck = { vonM: number; bisM: number; laengeM: number; hm: number; steigungProzent: number };
 
 export type Streckenprofil = {
   version: 1;
@@ -475,6 +501,17 @@ export type Streckenprofil = {
   gedeckeltAnteil: number;
   /** true = das Hoehenprofil ist zu verrauscht, um darauf zu steuern. */
   unsicher: boolean;
+  /**
+   * Kilometer je Steilheitsklasse, bergauf und bergab (Phase 3) — aus dem
+   * VOLLEN 25-m-Raster gezaehlt, nicht aus der Anzeigekurve: die hat rund
+   * 200 Punkte, bei 100 km also einen alle 500 m, und ein 400 m langer
+   * 25-%-Stich faellt darin weg. Fehlt bei Profilen, die vor dem 24.09.2026
+   * gebaut wurden (optional, deshalb bleibt version 1), und ohne Hoehen.
+   */
+  steilheit?: { auf: SteilheitKm; ab: SteilheitKm };
+  /** Groesster Anstieg und groesste Abfahrt am Stueck (AM_STUECK_UNTERBRUCH_M); null = keiner. */
+  groessterAnstieg?: AmStueck | null;
+  groessteAbfahrt?: AmStueck | null;
   hinweise: string[];
   erstelltAm: string;
   /**
@@ -553,6 +590,112 @@ function klassifiziere(gradient: number): Streckenklasse {
   if (p >= ANSTIEG_PROZENT) return "anstieg";
   if (p <= -ANSTIEG_PROZENT) return "abfahrt";
   return "flach";
+}
+
+/**
+ * Kilometer je Steilheitsklasse aus den Zellsteigungen (Bruch, 0.05 = 5 %).
+ * Unter ANSTIEG_PROZENT ist es flach und zaehlt nirgends mit.
+ */
+export function steilheitKm(grad: number[], rasterM: number): { auf: SteilheitKm; ab: SteilheitKm } {
+  const auf = [0, 0, 0];
+  const ab = [0, 0, 0];
+  for (const g of grad) {
+    const p = Math.abs(g) * 100;
+    if (p < ANSTIEG_PROZENT) continue;
+    const klasse = p >= SEHR_STEIL_AB_PROZENT ? 2 : p >= STEIL_AB_PROZENT ? 1 : 0;
+    (g > 0 ? auf : ab)[klasse]++;
+  }
+  const km = (zellen: number) => Math.round((zellen * rasterM) / 100) / 10;
+  const als = (z: number[]): SteilheitKm => ({ laufbar: km(z[0]), steil: km(z[1]), sehrSteil: km(z[2]) });
+  return { auf: als(auf), ab: als(ab) };
+}
+
+/**
+ * Groesster Anstieg und groesste Abfahrt am Stueck — Wendepunkte per
+ * Zickzack mit Hysterese: die Richtung kehrt erst, wenn es von der bisherigen
+ * Spitze (bzw. Senke) mehr als `unterbruchM` zurueckgeht.
+ *
+ * Die HOEHE zaehlt von Wendepunkt zu Wendepunkt, also netto samt Querungen
+ * und kleinen Dellen. Die LAENGE aber erst ab der ersten Zelle, die wirklich
+ * steigt (bzw. faellt, `grad` jenseits von ANSTIEG_PROZENT), bis zur letzten:
+ * der Wendepunkt liegt am tiefsten Punkt, und der kann am Ende eines flachen
+ * Talbodens liegen — oder in dessen Mitte, sobald das Profil ein wenig
+ * rauscht. Ein 3.5 km langer Anstieg nach einem flachen Kilometer war sonst
+ * 4.5 km lang und entsprechend flacher (beim Durchrechnen der Testfaelle
+ * gefunden, 24.09.2026).
+ */
+export function amStueck(
+  ele: number[],
+  grad: number[],
+  rasterM: number,
+  unterbruchM: number,
+): { anstieg: AmStueck | null; abfahrt: AmStueck | null } {
+  if (ele.length < 2) return { anstieg: null, abfahrt: null };
+  const wende: number[] = [];
+  let richtung = 0;
+  let tief = 0;
+  let hoch = 0;
+  let extrem = 0;
+  for (let k = 1; k < ele.length; k++) {
+    if (richtung === 0) {
+      if (ele[k] > ele[hoch]) hoch = k;
+      if (ele[k] < ele[tief]) tief = k;
+      if (ele[hoch] - ele[tief] > unterbruchM) {
+        // Die Richtung ergibt sich aus der Reihenfolge: lag die Senke vorn,
+        // beginnt die Strecke mit einem Anstieg.
+        richtung = hoch > tief ? 1 : -1;
+        wende.push(richtung === 1 ? tief : hoch);
+        extrem = richtung === 1 ? hoch : tief;
+      }
+      continue;
+    }
+    if (richtung === 1) {
+      if (ele[k] >= ele[extrem]) extrem = k;
+      else if (ele[extrem] - ele[k] > unterbruchM) {
+        wende.push(extrem);
+        richtung = -1;
+        extrem = k;
+      }
+    } else {
+      if (ele[k] <= ele[extrem]) extrem = k;
+      else if (ele[k] - ele[extrem] > unterbruchM) {
+        wende.push(extrem);
+        richtung = 1;
+        extrem = k;
+      }
+    }
+  }
+  if (richtung !== 0) wende.push(extrem);
+
+  let anstieg: AmStueck | null = null;
+  let abfahrt: AmStueck | null = null;
+  for (let i = 0; i + 1 < wende.length; i++) {
+    const von = wende[i];
+    const bis = wende[i + 1];
+    const diff = ele[bis] - ele[von];
+    const zieht = (k: number) => (diff > 0 ? grad[k] * 100 >= ANSTIEG_PROZENT : grad[k] * 100 <= -ANSTIEG_PROZENT);
+    let a = von;
+    while (a < bis && !zieht(a)) a++;
+    let b = bis;
+    while (b > a && !zieht(b)) b--;
+    // Nirgends steil genug (ein langer, sanfter Anstieg): dann die ganze Strecke.
+    if (b <= a) {
+      a = von;
+      b = bis;
+    }
+    const laengeM = (b - a) * rasterM;
+    if (laengeM <= 0) continue;
+    const stueck: AmStueck = {
+      vonM: Math.round(a * rasterM),
+      bisM: Math.round(b * rasterM),
+      laengeM: Math.round(laengeM),
+      hm: Math.round(Math.abs(diff)),
+      steigungProzent: Math.round((Math.abs(diff) / laengeM) * 1000) / 10,
+    };
+    if (diff > 0 && (!anstieg || stueck.hm > anstieg.hm)) anstieg = stueck;
+    if (diff < 0 && (!abfahrt || stueck.hm > abfahrt.hm)) abfahrt = stueck;
+  }
+  return { anstieg, abfahrt };
 }
 
 /** Zellen gleicher Klasse zusammenfassen und zu kurze Segmente dem Nachbarn zuschlagen. */
@@ -703,6 +846,10 @@ export function baueStreckenprofil(
   }
 
   const segmente = baueSegmente(grad.map(klassifiziere), geglaettet, RASTER_M, distanzM);
+  // Phase 3: aus dem vollen Raster, solange es noch da ist — gespeichert wird
+  // nur die reduzierte Kurve.
+  const steilheit = steilheitKm(grad, RASTER_M);
+  const { anstieg: groessterAnstieg, abfahrt: groessteAbfahrt } = amStueck(geglaettet, grad, RASTER_M, AM_STUECK_UNTERBRUCH_M);
 
   // Ess-Fenster (13.5): zusammenhaengende Abschnitte, die KEIN Anstieg sind —
   // also flach oder bergab. Genau dieselbe Schwelle wie die Segment-
@@ -745,6 +892,9 @@ export function baueStreckenprofil(
     kurve,
     gedeckeltAnteil: Math.round(gedeckeltAnteil * 1000) / 1000,
     unsicher,
+    steilheit,
+    groessterAnstieg,
+    groessteAbfahrt,
     hinweise,
   };
 }

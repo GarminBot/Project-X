@@ -80,6 +80,11 @@ export async function verarbeiteGpxAnhang(
   const genannt = caption.trim() ? kuenftig.filter((r) => passtZurBildunterschrift(r.name, caption)) : [];
   const ziel = genannt.length === 1 ? genannt[0] : kuenftig[0];
   await setRaceCourse(userId, ziel.id, profil);
+  // Phase 3: im 16-Wochen-Fenster plant der Coach auf die Strecke neu. Erst
+  // hier geladen: diese Datei haengt an telegram.ts, und der Ablauf der
+  // Streckensuche zieht die Suche samt Modellaufruf nach.
+  const { planeNachStreckeNeu } = await import("./streckenSucheAblauf");
+  const neuGeplant = await planeNachStreckeNeu(userId, ziel.id);
 
   const hinweis =
     genannt.length === 1 || kuenftig.length === 1
@@ -89,6 +94,8 @@ export async function verarbeiteGpxAnhang(
 
   return {
     ok: true,
-    text: `Strecke hinterlegt fuer ${ziel.name} (${ziel.date}): ${profilText}.${anmerkung}${hinweis}`,
+    text:
+      `Strecke hinterlegt fuer ${ziel.name} (${ziel.date}): ${profilText}.${anmerkung}${hinweis}` +
+      (neuGeplant ? " Den Trainingsplan richte ich im Hintergrund darauf aus." : ""),
   };
 }

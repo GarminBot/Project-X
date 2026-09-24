@@ -83,6 +83,7 @@ import {
 } from "./gating";
 import { wochenVolumenSprung } from "./trainingLoad";
 import { STRECKEN_SPORTARTEN, hoehenmeterAuf, hoehenmeterLage, renderHoehenmeter } from "./hoehenmeter";
+import { anforderungsRennen, renderStreckenanforderung, streckenAnforderung } from "./streckenAnforderung";
 import { CALENDAR_PROVIDERS, istVorlaeufigerSchlaf } from "./repo";
 import { MARKER_ANLEITUNG } from "./chatMarker";
 import { FORMAT_ANLEITUNG } from "./textFormat";
@@ -2299,7 +2300,21 @@ export function buildAthleteContext(params: {
         (r.kind ?? "wettkampf") === "wettkampf" &&
         STRECKEN_SPORTARTEN.has((r.sport ?? profile.sport) as Sport),
     );
-  const hoehenmeterText = hoehenmeterRelevant ? renderHoehenmeter(hoehenmeterLage(einheiten, heuteIso)) : "";
+  const hmLagen = hoehenmeterLage(einheiten, heuteIso);
+  const hoehenmeterText = hoehenmeterRelevant ? renderHoehenmeter(hmLagen) : "";
+
+  // ── STRECKENANFORDERUNG (AUFTRAG-STRECKE-UND-HOEHENMETER.md, Phase 3) ────
+  //
+  // Ab 16 Wochen vor dem naechsten A/B-Rennen mit bekannter Strecke: was sie
+  // verlangt, neben dem, was trainiert wird — dieselbe Hoehenmeter-Lage wie
+  // die Zeile oben, also aus den ZUSAMMENGEFUEHRTEN Einheiten. Nur Zahlen;
+  // das Urteil faellt der Coach. Im gecachten Teil: innerhalb eines Tages
+  // aendert er sich nur, wenn eine neue Einheit dazukommt — wie die
+  // Trainingslast.
+  const anforderungsZiel = anforderungsRennen(races, heuteIso, profile.sport);
+  const anforderungBlock = anforderungsZiel
+    ? `${renderStreckenanforderung(streckenAnforderung(anforderungsZiel, heuteIso, profile.sport), hmLagen)}\n`
+    : "";
 
   const raceList =
     races.length > 0
@@ -3490,7 +3505,7 @@ ${
   // dort zaehlt jeder Termin und die Notizen (Zielzeit, Distanz) auch.
   compact ? `## Wettkämpfe\n${raceListKompakt}${abgesagtZeile}\n` : `## Wettkämpfe\n${raceList}${abgesagtZeile}\n`
 }
-${streckenBlock}
+${streckenBlock}${anforderungBlock}
 ${rennBlock}${hyroxRahmenBlock}
 ${buildFrameworkContext(
   profile.sport,
