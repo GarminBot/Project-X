@@ -381,7 +381,13 @@ function Woche({
       </ol>
 
       {gewaehlt ? (
-        <Karte t={gewaehlt.t} e={gewaehlt.e} garminVerbunden={garminVerbunden} schliessen={() => setOffen(null)} />
+        <Karte
+          t={gewaehlt.t}
+          e={gewaehlt.e}
+          garminVerbunden={garminVerbunden}
+          videoSucheIntern={Boolean(band.videoSucheIntern)}
+          schliessen={() => setOffen(null)}
+        />
       ) : null}
     </section>
   );
@@ -652,11 +658,14 @@ function Karte({
   t,
   e,
   garminVerbunden,
+  videoSucheIntern,
   schliessen,
 }: {
   t: BandTag;
   e: BandEinheit;
   garminVerbunden: boolean;
+  /** Videosuche in der App eingerichtet (lib/uebungVideoWahl.ts mitVideoWahl). */
+  videoSucheIntern: boolean;
   schliessen: () => void;
 }) {
   return (
@@ -706,7 +715,7 @@ function Karte({
           einmalige Einwilligung "Video laden" fuer Position B, die dann ein
           ANDERES Video ohne Einwilligung geladen haette (im Browser gesehen,
           24.09.2026). */}
-      <EinheitAufbau key={e.id ?? `${t.date}:${e.titel}`} e={e} vergangen={t.vergangen} />
+      <EinheitAufbau key={e.id ?? `${t.date}:${e.titel}`} e={e} vergangen={t.vergangen} videoSucheIntern={videoSucheIntern} />
 
       <UhrZeile e={e} garminVerbunden={garminVerbunden} />
     </div>

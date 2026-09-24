@@ -25,7 +25,7 @@ import { zielText } from "./abbildung";
 import { OHNE_STEUERGROESSE, pruefeZiel } from "./zielPlausibilitaet";
 import { gewichtFuer, repsFuer } from "./garminKraft";
 import { NAMENSPFLICHT } from "../uhrStrukturTreue";
-import { videoFuer, type UebungVideo } from "../uebungVideos";
+import { kuratiertesVideo, uebungsSchluessel, type UebungVideo } from "../uebungVideos";
 
 export type AufbauZeile = {
   /** "Kniebeuge" — ohne Zahlen. */
@@ -34,9 +34,18 @@ export type AufbauZeile = {
   vorgabe: string;
   /** Kurzer Ausfuehrungshinweis, ohne die Zahlen der Vorgabe. */
   hinweis: string | null;
-  /** Kuratiertes Video (lib/uebungVideos.ts), nur bei Uebungen. */
+  /**
+   * Die Uebung als Schluessel fuer die gemeinsame Videowahl — NUR aus dem
+   * Namen (lib/uebungVideos.ts uebungsSchluessel). null bei Ausdauer-Zeilen
+   * und beim Rahmen ("Einwärmen").
+   */
+  schluessel: string | null;
+  /**
+   * Das Video. Hier der Ausgangspunkt aus der Liste; die Seite ersetzt ihn
+   * durch die gemeinsame Wahl (lib/uebungVideoWahl.ts mitVideoWahl).
+   */
   video: UebungVideo | null;
-  /** Suchbegriff fuer YouTube, wenn es kein kuratiertes Video gibt. Nur bei Uebungen. */
+  /** Suchbegriff fuer YouTube, wenn es (noch) kein Video gibt. Nur bei Uebungen. */
   suche: string | null;
 };
 
@@ -206,7 +215,7 @@ function kurzText(text: string | null | undefined): string | null {
 
 // ── Zeilen ────────────────────────────────────────────────────────────────────
 
-type Uebung = { name: string; vorgabe: string; hinweis: string | null; saetze: number | null; beschreibung: string };
+type Uebung = { name: string; vorgabe: string; hinweis: string | null; saetze: number | null };
 
 /** Eine Uebung aus einem Kraft-Schritt — Felder zuerst, sonst die Beschreibung. */
 function uebungAus(s: WatchSingleStep): Uebung {
@@ -246,15 +255,25 @@ function uebungAus(s: WatchSingleStep): Uebung {
     vorgabe: vorgabe || "—",
     hinweis,
     saetze: s.uebung ? null : saetzeAusText(zerlegt.rest),
-    beschreibung,
   };
 }
 
 function uebungsZeile(u: Uebung): AufbauZeile {
-  // Der Name zuerst; findet der nichts ("Plyometrie Stufe 1"), die ganze
-  // Beschreibung desselben Schritts ("… Sprungseil / beidbeinige Sprünge").
-  const video = videoFuer(u.name) ?? videoFuer(u.beschreibung);
-  return { name: u.name, vorgabe: u.vorgabe, hinweis: u.hinweis, video, suche: video ? null : `${u.name} richtige Ausführung` };
+  // NUR der Name. Bis zum 24.09.2026 sprang bei einem Namen ohne Treffer die
+  // Beschreibung ein — "Einwärmen: seichte Kniebeuge …" zeigte so das
+  // Kniebeuge-Video, "Plyometrie … Sprungseil" das Seilspringen-Video. Seit
+  // Videos gemeinsam ersetzt werden, haette ein "passt nicht" an so einer
+  // Zeile das Video der ECHTEN Uebung fuer alle entfernt.
+  const schluessel = uebungsSchluessel(u.name);
+  const video = kuratiertesVideo(schluessel);
+  return {
+    name: u.name,
+    vorgabe: u.vorgabe,
+    hinweis: u.hinweis,
+    schluessel,
+    video,
+    suche: schluessel && !video ? `${u.name} richtige Ausführung` : null,
+  };
 }
 
 const SCHRITT_WORT: Record<WatchSingleStep["stepType"], string> = {
@@ -269,7 +288,7 @@ const SCHRITT_WORT: Record<WatchSingleStep["stepType"], string> = {
 function ausdauerZeile(s: WatchSingleStep, sport: WatchSport): AufbauZeile {
   const name = kurzText(s.description) ?? SCHRITT_WORT[s.stepType];
   const vorgabe = [mass(s), ziel(s, sport)].filter(Boolean).join(" · ") || "—";
-  return { name, vorgabe, hinweis: null, video: null, suche: null };
+  return { name, vorgabe, hinweis: null, schluessel: null, video: null, suche: null };
 }
 
 // ── Bloecke ───────────────────────────────────────────────────────────────────

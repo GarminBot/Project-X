@@ -63,6 +63,8 @@ import Rueckblick, { type RueckblickZeile } from "@/components/plan/Rueckblick";
 import { tempoMitLabel } from "@/lib/analyticsShaping";
 import { nameFuerStil } from "@/lib/coachStil";
 import Wochenband from "@/components/plan/Wochenband";
+import { mitVideoWahl, schluesselIm } from "@/lib/uebungVideoWahl";
+import { ladeVideoLageSicher } from "@/lib/uebungVideoRepo";
 import Saisonstrahl from "@/components/plan/Saisonstrahl";
 import {
   baueSaisonstrahl,
@@ -229,7 +231,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     user.sub,
     tage.map((t) => t.id).filter((id): id is string => Boolean(id)),
   );
-  const band = baueWochenband({ tage, heute: today, budgetStunden: profile.weeklyGoalHours, rueckblick: adherence, heuteErledigt, zielStand });
+  // Die Uebungsvideos waehlen die Athleten gemeinsam (lib/uebungVideoWahl.ts):
+  // ein unpassendes ist fuer alle weg, ein gewaehltes sehen alle. Zwei kleine
+  // Abfragen fuer das ganze Band; scheitern sie, gilt die Liste.
+  const bandRoh = baueWochenband({ tage, heute: today, budgetStunden: profile.weeklyGoalHours, rueckblick: adherence, heuteErledigt, zielStand });
+  const band = mitVideoWahl(bandRoh, await ladeVideoLageSicher(schluesselIm(bandRoh)), Boolean(process.env.YOUTUBE_API_KEY));
   const schlagzeile = planSchlagzeile(band, today, anzeigePhase.label);
   const bilanz = rueckblickBilanz(adherence);
 

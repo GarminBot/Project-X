@@ -67,6 +67,10 @@ export const EXPORT_TABELLEN = [
   "scheduled_messages",
   "sent_notifications",
   "tagesbloecke",
+  // Uebungsvideos (lib/uebungVideoWahl.ts): was er abgespielt, gesperrt und
+  // gewaehlt hat. Die Videos selbst (uebung_videos) haben keinen
+  // Personenbezug und gehoeren keinem Athleten.
+  "uebung_video_urteile",
   "user_model_settings",
   // Welche geplante Einheit auf welchem Geraet liegt, samt der Kennung, unter
   // der sie dort steht. Gehoert dem Athleten wie der Plan selbst.

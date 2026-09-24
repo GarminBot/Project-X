@@ -265,17 +265,32 @@ test("Rad heisst Einfahren und Ausfahren", () => {
 });
 
 // ── Videos und Suche ─────────────────────────────────────────────────────────
-test("jede Uebungszeile hat entweder ein kuratiertes Video oder einen Suchbegriff, nie beides", () => {
+test("jede Uebungszeile hat entweder ein Video oder einen Suchbegriff, nie beides — der Rahmen weder noch", () => {
   const a = baueAufbau({
     sport: "strength",
-    steps: [rep(3, [iv("Kniebeuge 5 Wdh.", 1), pause(2)]), rep(3, [iv("Nacken isometrisch - Flexion: Stirn gegen Hand", 0.75), pause(0.75)])],
+    steps: [
+      iv("Einwärmen: seichte Kniebeuge, Hüftöffner", 5),
+      rep(3, [iv("Kniebeuge 5 Wdh.", 1), pause(2)]),
+      rep(3, [iv("Nacken isometrisch - Flexion: Stirn gegen Hand", 0.75), pause(0.75)]),
+      rep(2, [iv("Plyometrie Stufe 1: Sprungseil", 1), pause(1)]),
+    ],
   });
-  for (const b of a.bloecke) {
-    for (const z of b.zeilen) {
+  const zeilen = a.bloecke.flatMap((b) => b.zeilen);
+  assert.equal(zeilen.length, 4);
+  for (const z of zeilen) {
+    if (z.schluessel) {
       assert.ok((z.video === null) !== (z.suche === null), `${z.name}: genau eins von beiden`);
       if (z.suche) assert.match(z.suche, /richtige Ausführung$/);
+    } else {
+      assert.equal(z.video, null, `${z.name}: Rahmen ohne Video`);
+      assert.equal(z.suche, null, `${z.name}: Rahmen ohne Suche`);
     }
   }
+  assert.deepEqual(
+    zeilen.map((z) => z.schluessel),
+    [null, "kniebeuge", "nacken_isometrisch", "frei:plyometrie stufe"],
+    "der Schluessel kommt NUR aus dem Namen — 'Einwärmen … Kniebeuge' ist nicht die Kniebeuge",
+  );
 });
 
 test("ohne Schrittfolge gibt es keinen Aufbau", () => {

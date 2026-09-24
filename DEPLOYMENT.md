@@ -454,6 +454,18 @@ der es ausprobiert.
 
 **Was NICHT geprüft ist (Stand 21.09.2026):** kein einziger echter Aufruf gegen Google — die Feldnamen stammen aus der REST-Referenz, nicht aus einer Antwort. Beim ersten echten Sync die Sync-Spur auf /verbindungen lesen. Drei Stellen sind ausdrücklich tolerant gebaut, weil die Referenz sie nicht ausbuchstabiert: die Feldnamen des Schritte-Rollups (`count_sum`, `count`, `total`, … — passt keiner, bleibt der Tag ohne Schritte und das Log warnt einmal), die Form der Webhook-Nutzlast (jede healthUserId an bekannten Stellen) und Googles Prüf-Handshake beim Anlegen des Subscribers (GET mit Challenge-Parameter wird beantwortet). Die ECDSA-Signatur der Benachrichtigungen (`GOOGLE-HEALTH-API-SIGNATURE`) wird NICHT geprüft — der öffentliche Schlüssel ist nicht dokumentiert; `pruefeGeheimnis` in `lib/googleHealthWebhook.ts` ist die Stelle, an die es kommt.
 
+## 10i. Videosuche in der App (YouTube Data API, 5 Minuten, kostenlos)
+
+Seit dem 24.09.2026 wählen die Athleten die Übungsvideos gemeinsam (`lib/uebungVideoWahl.ts`): ein unpassendes markieren, ein neues wählen. **Ohne diesen Schlüssel geht das schon** — über einen eingefügten YouTube-Link (geprüft per oEmbed, braucht keinen Schlüssel). Mit dem Schlüssel kommt die Suche direkt in der Karte dazu.
+
+1. Google Cloud Console → ein Projekt (das von 10h geht, ein eigenes auch) → „APIs & Dienste" → Bibliothek → **YouTube Data API v3** aktivieren.
+2. „Anmeldedaten" → „Anmeldedaten erstellen" → **API-Schlüssel**. Danach „Schlüssel einschränken": unter API-Einschränkungen nur **YouTube Data API v3**. Keine Einschränkung nach Website — der Schlüssel wird nur vom Server benutzt und verlässt ihn nie.
+3. In Vercel (Production) als `YOUTUBE_API_KEY` setzen und neu bereitstellen.
+
+**Kontingent:** 10 000 Einheiten am Tag, eine Suche kostet 100 — also rund **100 Suchen am Tag für alle zusammen**, kostenlos. Ist es aufgebraucht, sagt die Karte das und bietet „Link einfügen" an. Erhöhen lässt es sich nur über einen Antrag bei Google (Formular „YouTube API Services — Audit and Quota Extension").
+
+**Nicht geprüft (Stand 24.09.2026):** kein Aufruf gegen die echte Data API — es gab keinen Schlüssel. Die Antwortform (`items[].id.videoId`, `snippet.title` mit HTML-Entitäten) und die Fehlergründe (`quotaExceeded`, `keyInvalid`) stammen aus der Referenz und sind in `tests/youtube.test.mjs` gestellt. Nach dem Setzen: auf /plan bei einer Übung „Passt nicht" → „Anderes Video wählen" → Suchen. Kommt „Die Suche geht gerade nicht", steht im Vercel-Log `YouTube-Suche: der API-Schluessel wird abgelehnt`.
+
 ## 11. Apple Health verbinden (inkl. Cronometer-Ernährung)
 
 **Keine Vercel-Konfiguration nötig**, kein API-Schlüssel — läuft rein über `APP_URL`,

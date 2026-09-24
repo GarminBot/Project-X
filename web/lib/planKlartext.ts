@@ -179,6 +179,12 @@ export type Wochenband = {
   planEnde: string | null;
   /** Wochenbudget in Minuten, wenn der Athlet eines gesetzt hat. */
   budgetMin: number | null;
+  /**
+   * Gibt es die Videosuche in der App (YOUTUBE_API_KEY gesetzt)? Sonst bietet
+   * die Karte nur "Link einfuegen" und die YouTube-Suche im neuen Fenster.
+   * Gesetzt von lib/uebungVideoWahl.ts mitVideoWahl.
+   */
+  videoSucheIntern?: boolean;
 };
 
 const RUHE = /ruhetag|ruhe|pause|regeneration ohne|frei\b/i;

@@ -145,12 +145,75 @@ test("4: der Spieler ist der erweiterte Datenschutzmodus mit Herkunft", () => {
   assert.match(video, /referrerPolicy="strict-origin-when-cross-origin"/, "ohne Herkunft verweigert YouTube die Wiedergabe (Fehler 153)");
 });
 
-test("4: 'Video laden' gilt fuer DIESES Video — Vorschaubilder nur mit gemerkter Einwilligung", () => {
+test("4: 'Video laden' gilt fuer DIESES Video — an seiner ID, nicht an der Position", () => {
   // Im Browser gemessen (23.09.2026): mit einer kartenweiten Zustimmung lud
   // ein einziges "Video laden" die Vorschaubilder aller Uebungen von Google.
-  const zeile = ab(aufbauUi, "function Zeile(", 2500);
-  assert.match(zeile, /const darfSpielen = gemerkt \|\| einmal\.has\(schluessel\)/, "die einmalige Zustimmung haengt am Video");
+  // Seit dem 24.09. wechselt das Video an einer Position, wenn jemand ein
+  // anderes waehlt — eine Einwilligung an der Position haette das NEUE Video
+  // ohne Nachfrage geladen.
+  const regel = ab(aufbauUi, "function darfSpielen(", 300);
+  assert.match(regel, /v\.gemerkt \|\| v\.einmal\.has\(video\.id\)/, "die einmalige Zustimmung haengt an der Video-ID");
+  const erlauben = ab(aufbauUi, "const erlauben = (videoId: string, merken: boolean) =>", 250);
+  assert.match(erlauben, /new Set\(alt\)\.add\(videoId\)/);
+  const zeile = ab(aufbauUi, "function Zeile(", 3000);
   const kachel = ab(zeile, "<VideoKachel", 300);
-  assert.match(kachel, /erlaubt=\{gemerkt\}/, "die Kachel zeigt ein Vorschaubild nur bei gemerkter Einwilligung");
-  assert.match(zeile, /<VideoFlaeche video=\{z\.video\} erlaubt=\{darfSpielen\}/);
+  assert.match(kachel, /erlaubt=\{v\.gemerkt\}/, "die Kachel zeigt ein Vorschaubild nur bei gemerkter Einwilligung");
+  assert.match(zeile, /<VideoBereich z=\{z\} darfSpielen=\{darfSpielen\(z, v\)\}/);
+});
+
+test("4: Suchtreffer zeigen Vorschaubilder nur mit gemerkter Einwilligung", () => {
+  const wahl = ohneKommentare(lies("../components/plan/VideoWahl.tsx"));
+  const i = wahl.indexOf("vorschauAdresse(t.id)");
+  assert.ok(i >= 0, "die Trefferliste zeigt Vorschaubilder");
+  assert.match(wahl.slice(Math.max(0, i - 250), i), /\{gemerkt \? \(/, "das Vorschaubild nur, wenn gemerkt");
+});
+
+test("5: der Spieler steht genau EINMAL im Dokument — auf dem Handy unter der Uebung, auf dem Laptop rechts", () => {
+  // Ein ausgeblendeter <iframe> laedt trotzdem: haette die Karte den Spieler
+  // an beiden Stellen und blendete per CSS aus, ginge das Video zweimal an Google.
+  const zeile = ab(aufbauUi, "function Zeile(", 3000);
+  assert.match(zeile, /\{offen && !v\.breit \? \(\s*<VideoBereich/, "unter der Uebung nur, wenn NICHT breit");
+  const seite = ab(aufbauUi, '<aside className="hidden min-w-0 lg:block"', 800);
+  assert.match(seite, /\{breit && offeneZeile \? \(/, "rechts nur, wenn breit");
+  // Tailwind v4: lg = 64rem. Mit 1024px fielen beide bei geaenderter
+  // Standard-Schrift auseinander (Pruefer-Runde vom 24.09.2026).
+  assert.match(ohneKommentare(lies("../components/plan/breite.ts")), /\(min-width: 64rem\)/, "breit = lg, dieselbe Grenze UND Einheit wie das lg:grid");
+  assert.match(aufbauUi, /lg:grid lg:grid-cols-/, "ab lg zwei Spalten");
+});
+
+test("5: die Breite ordnet nur an — das Erzeugen haengt nicht an ihr", () => {
+  const effekt = ab(aufbauUi, "useEffect(() => {\n    if (aufbau", 500);
+  const ende = effekt.indexOf("}, [e.id]);");
+  assert.ok(ende > 0);
+  assert.doesNotMatch(effekt.slice(0, ende), /breit|matchMedia/);
+});
+
+test("6: jede Video-Aktion prueft zuerst die Anmeldung und reicht die EIGENE ID weiter", () => {
+  const aktionen = ohneKommentare(lies("../lib/uebungVideoActions.ts"));
+  const namen = [...aktionen.matchAll(/export async function (\w+)\(/g)].map((m) => m[1]);
+  assert.deepEqual(namen.sort(), ["ablehnungZuruecknehmenAction", "videoAblehnenAction", "videoGesehenAction", "videoSuchenAction", "videoWaehlenAction"]);
+  for (const n of namen) {
+    const koerper = ab(aktionen, `export async function ${n}(`, 700);
+    const anmeldung = koerper.indexOf("await requireUser()");
+    const kern = koerper.search(/lehneVideoAb|merkeVideoGesehen|nimmAblehnungZurueck|sucheVideos|waehleVideoFuerAlle/);
+    assert.ok(anmeldung >= 0 && kern > anmeldung, `${n}: erst anmelden, dann handeln`);
+    if (n !== "videoSuchenAction") assert.match(koerper, /\(user\.sub, /, `${n}: mit der eigenen ID, nie einer aus der Eingabe`);
+  }
+});
+
+test("6: ein eben ausgeblendetes Video verschwindet sofort — nicht erst mit der Antwort des Servers", () => {
+  // Im Browser gesehen (24.09.2026): unter "ist ausgeblendet" lief das Video
+  // noch eine Sekunde weiter, bis die neue Wahl vom Server kam.
+  const wahl = ohneKommentare(lies("../components/plan/VideoWahl.tsx"));
+  const bereich = ab(wahl, "export function VideoBereich(", 2500);
+  assert.match(bereich, /const video = z\.video && z\.video\.id !== ausgeblendet\?\.id \? z\.video : null;/);
+  const danach = bereich.slice(bereich.indexOf("\n", bereich.indexOf("const video =")));
+  assert.doesNotMatch(danach, /\bz\.video\b/, "danach nur noch `video`, nie wieder z.video");
+});
+
+test("7: /plan zeigt das Band MIT der gemeinsamen Wahl", () => {
+  const seite = ohneKommentare(lies("../app/plan/page.tsx"));
+  assert.match(seite, /const band = mitVideoWahl\(bandRoh, await ladeVideoLageSicher\(schluesselIm\(bandRoh\)\)/);
+  assert.match(seite, /<Wochenband band=\{band\}/);
+  assert.doesNotMatch(seite, /<Wochenband band=\{bandRoh\}/);
 });

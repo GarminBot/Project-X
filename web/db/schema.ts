@@ -2953,6 +2953,76 @@ export const ernaehrungsplaene = pgTable(
   (t) => [unique("ernaehrungsplaene_einmal").on(t.userId, t.startDatum)],
 );
 
+// ── Uebungsvideos, gemeinsam gewaehlt (24.09.2026, lib/uebungVideoWahl.ts) ────
+//
+// Zeigt ein Video bei einer Uebung etwas anderes (gemeldet: Rugby statt Nordic
+// Hamstring Curl), sperrt der Athlet es und waehlt ein neues — und das gilt
+// danach fuer ALLE bei dieser Uebung. Die Liste in lib/uebungVideos.ts ist nur
+// der Ausgangspunkt.
+//
+// ZWEI TABELLEN, GETRENNT NACH PERSONENBEZUG. Die Pruefer-Runde vom 24.09.
+// fand in der ersten Fassung (eine Tabelle mit user_id SET NULL, Sperre nur
+// ueber die persoenlichen Urteile): loescht der Athlet, der das Rugby-Video
+// gesperrt hat, sein Konto, gehen seine Urteile per Kaskade mit — und das
+// Video kam fuer alle zurueck. Deshalb steht die Sperre jetzt am Video selbst,
+// ohne Person, und ueberlebt jede Kontoloeschung. Was eine Person getan hat,
+// steht getrennt und geht mit ihrem Konto.
+
+/**
+ * Die Videos einer Uebung, die die Athleten gewaehlt oder gesperrt haben — OHNE
+ * Personenbezug (kein user_id, gehoert keinem Athleten, kein Konto-Export).
+ * Ein Video aus der Liste steht hier erst, wenn es jemand sperrt.
+ */
+export const uebungVideos = pgTable(
+  "uebung_videos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** "kniebeuge", "nordic_hamstring" oder "frei:plyometrie stufe" (lib/uebungVideos.ts uebungsSchluessel). */
+    schluessel: text("schluessel").notNull(),
+    /** YouTube-Video-ID, 11 Zeichen. */
+    videoId: text("video_id").notNull(),
+    /** Titel und Kanal laut oEmbed (bei einem gesperrten Listen-Video: aus der Liste). */
+    titel: text("titel").notNull(),
+    kanal: text("kanal").notNull().default(""),
+    /** Zuletzt von einem Athleten gewaehlt — die juengste Wahl gewinnt. null: nur gesperrt, nie gewaehlt. */
+    gewaehltAm: timestamp("gewaehlt_am", { withTimezone: true }),
+    /** Gesperrt ("passt nicht" oder ersetzt): diese Uebung zeigt es niemandem mehr. */
+    gesperrtAm: timestamp("gesperrt_am", { withTimezone: true }),
+    /** "andere_uebung" | "schlecht_erklaert" | "anderes" | "ersetzt" */
+    sperrGrund: text("sperr_grund"),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("uebung_videos_einmal").on(t.schluessel, t.videoId)],
+);
+
+/**
+ * Was ein Athlet mit einem Video getan hat: "gesehen" (abgespielt — zaehlt fuer
+ * "geprueft"), "abgelehnt" (gesperrt; nur wer es war, kann es zuruecknehmen)
+ * oder "gewaehlt". Je Athlet, Uebung, Video und Urteil hoechstens eine Zeile,
+ * damit ein Athlet nur einmal zaehlt. Geht mit dem Konto — die Sperre in
+ * uebung_videos bleibt.
+ */
+export const uebungVideoUrteile = pgTable(
+  "uebung_video_urteile",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    schluessel: text("schluessel").notNull(),
+    videoId: text("video_id").notNull(),
+    /** "gesehen" | "abgelehnt" | "gewaehlt" */
+    urteil: text("urteil").notNull(),
+    /** Beim Ablehnen: "andere_uebung" | "schlecht_erklaert" | "ersetzt" | "anderes". */
+    grund: text("grund"),
+    erstelltAm: timestamp("erstellt_am", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique("uebung_video_urteile_einmal").on(t.userId, t.schluessel, t.videoId, t.urteil),
+    index("uebung_video_urteile_schluessel_idx").on(t.schluessel),
+  ],
+);
+
 // Verknüpft Telegram/WhatsApp-Chats mit einem Account: Nutzer generiert im
 // Dashboard einen kurzlebigen Code, bestätigt ihn im jeweiligen Chat.
 export const linkCodes = pgTable("link_codes", {

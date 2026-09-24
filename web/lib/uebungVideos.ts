@@ -15,10 +15,17 @@
 // einzige Anfrage an Google, auch kein Vorschaubild. Beschrieben in
 // content/datenschutz.md, Abschnitt "Übungsvideos".
 //
-// ── AUSTAUSCHEN ──────────────────────────────────────────────────────────────
-// Ein Video ersetzen heisst: die ID in VIDEOS aendern. tests/uebungVideos.test.mjs
-// prueft Form und Zuordnung; ob das Video noch existiert, prueft
-// `npm run videos:pruefen` gegen oEmbed.
+// ── AUSTAUSCHEN: GEMEINSAM, SEIT DEM 24.09.2026 ──────────────────────────────
+// Die Liste hier ist nur der AUSGANGSPUNKT. Zeigt ein Video etwas anderes
+// (gemeldet: beim Nordic Hamstring Curl kam ein Rugby-Video), markiert der
+// Athlet es als unpassend, und es ist fuer ALLE bei dieser Uebung weg; ein
+// neues sucht er in der App oder fuegt einen Link ein, und das sehen dann alle.
+// Wird ein Video von mehreren angesehen und nicht ersetzt, gilt es als
+// geprueft. Die Urteile liegen in der Datenbank (uebung_videos,
+// uebung_video_urteile), die Auswahl trifft EINE Regel
+// (lib/uebungVideoWahl.ts). Diese Liste von Hand zu aendern bleibt moeglich —
+// tests/uebungVideos.test.mjs prueft Form und Zuordnung, `npm run
+// videos:pruefen` die Existenz gegen oEmbed.
 
 import { normiere } from "./uhr/garminKraft";
 
@@ -29,8 +36,14 @@ export type UebungVideo = {
   titel: string;
   /** Kanal laut oEmbed. */
   kanal: string;
-  /** Sprache des Videos: "de", "en", oder "ohne" (reine Vorfuehrung). */
-  sprache: "de" | "en" | "ohne";
+  /** Sprache des Videos: "de", "en", oder "ohne" (reine Vorfuehrung); bei einem Vorschlag unbekannt. */
+  sprache: "de" | "en" | "ohne" | null;
+  /** Aus der gemeinsamen Wahl (lib/uebungVideoWahl.ts): wie viele Athleten es angesehen haben. */
+  gesehenVon?: number;
+  /** Von so vielen angesehen und von niemandem ersetzt (GEPRUEFT_AB). */
+  geprueft?: boolean;
+  /** "kuratiert" = aus dieser Liste, "athlet" = von einem Athleten gewaehlt. */
+  herkunft?: "kuratiert" | "athlet";
 };
 
 /**
@@ -105,7 +118,10 @@ export const VIDEOS: Partial<Record<string, UebungVideo>> = {
   einbeiniges_kreuzheben: { id: "FuUXN7KGcX4", titel: "Einbeinges Kreuzheben - effektive Übung für Beine und Rücken", kanal: "Matthias von HNL Physiotherapie", sprache: "de" },
   hip_thrust: { id: "IxscGTRr5oY", titel: "Hip Thrusts richtig ausführen - Technikcheck", kanal: "Power & Fitness", sprache: "de" },
   glute_bridge: { id: "Frl3QaFCVu8", titel: "Glute Bridge | Beckenheben als Po-Training für zuhause | AOK", kanal: "AOK - Der Gesundheitskanal", sprache: "de" },
-  nordic_hamstring: { id: "kzGXXxDK420", titel: "Muskelverletzungen vorbeugen | Nordic Hamstring Exercise | Ischiokrurale Muskulatur", kanal: "SportsAndMedicine", sprache: "de" },
+  // Ersetzt am 24.09.2026: das vorige (kzGXXxDK420, SportsAndMedicine) zeigte
+  // laut Betreiber ein Rugby-Video. Dieses: 2 Minuten, deutsch, fuer Laeufer
+  // und Radfahrer — Titel und Kanal aus oEmbed, angesehen hat es niemand.
+  nordic_hamstring: { id: "f-kFA7rIbuA", titel: "Nordic Hamstring Curls: Optimales Training für Läufer & Radfahrer", kanal: "MY sport", sprache: "de" },
   copenhagen: { id: "Ba3ayn3I5sM", titel: "Leistenschmerzen vorbeugen mit nur einer Übung | Copenhagen Adduction", kanal: "SportsAndMedicine", sprache: "de" },
   plank: { id: "R0vaZDChk98", titel: "Wie geht die Unterarmstütz? Mit der Plank die Bauchmuskulatur trainieren...", kanal: "Matthias von HNL Physiotherapie", sprache: "de" },
   seitstuetz: { id: "sPCuWyFOjvk", titel: "Seitstütz für Deinen stabilen Rumpf (Sideplank)", kanal: "Matthias von HNL Physiotherapie", sprache: "de" },
@@ -153,6 +169,67 @@ export function videoFuer(name: string | null | undefined): UebungVideo | null {
 
 /** Alle Schluessel, die MUSTER kennt — fuer den Test (jeder braucht ein Video oder einen Grund). */
 export const VIDEO_SCHLUESSEL: readonly string[] = [...new Set(MUSTER.map(([, s]) => s))];
+
+/**
+ * Zeilen, die keine Uebung sind, sondern der Rahmen darum — "Einwärmen",
+ * "Mobilisation", "Ausklang". Sie bekommen kein Video und keine Suche.
+ *
+ * Gesehen am 24.09.2026: "Einwärmen" zeigte das Kniebeuge-Video, weil der
+ * Name nichts fand und die Beschreibung ("seichte Kniebeuge, Hüftöffner …")
+ * herhalten musste. Mit dem gemeinsamen Austausch waere das gefaehrlich: wer
+ * dort "passt nicht" drueckt, haette das Kniebeuge-Video fuer ALLE echten
+ * Kniebeugen entfernt. Deshalb zaehlt nur noch der Name.
+ */
+const RAHMEN = /^(?:auf|ein)waermen|^uebung$|warm ?up|mobilis|lockern|lockerung|einlaufen|auslaufen|ausklang|cool ?down|abwaermen|dehnen|stretching|\bpause\b|erholung/;
+
+/** Ist die Zeile Rahmen statt Uebung? */
+export function istRahmen(name: string | null | undefined): boolean {
+  return !name || RAHMEN.test(normiere(name));
+}
+
+/**
+ * Der Schluessel fuer Uebungen, die MUSTER nicht kennt: "frei:" plus der
+ * normierte Name ohne Zahlen ("Plyometrie Stufe 1" → "frei:plyometrie stufe").
+ * So kann ein Athlet auch fuer sie ein Video waehlen, und der naechste mit
+ * derselben Uebung sieht es.
+ */
+export function freierSchluessel(name: string): string | null {
+  const t = normiere(name)
+    .replace(/[^a-z ]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 60)
+    .trim();
+  return t.length >= 3 ? `frei:${t}` : null;
+}
+
+/**
+ * Der Schluessel einer Uebungszeile — NUR aus dem Namen. Bekannte Uebung →
+ * ihr Schluessel ("kniebeuge"), sonst der freie; Rahmen → null.
+ */
+export function uebungsSchluessel(name: string | null | undefined): string | null {
+  if (!name || istRahmen(name)) return null;
+  return videoSchluessel(name) ?? freierSchluessel(name);
+}
+
+/** Ein Schluessel, wie ihn uebungsSchluessel liefert — fuer die Pruefung von Eingaben. */
+export function istGueltigerSchluessel(s: unknown): s is string {
+  if (typeof s !== "string") return false;
+  if (VIDEO_SCHLUESSEL.includes(s)) return true;
+  return /^frei:[a-z][a-z ]{1,59}$/.test(s) && !s.endsWith(" ");
+}
+
+/** Das Video aus dieser Liste zu einem Schluessel — der Ausgangspunkt der Wahl. */
+export function kuratiertesVideo(schluessel: string | null): UebungVideo | null {
+  if (!schluessel) return null;
+  const v = VIDEOS[schluessel];
+  return v ? { ...v, herkunft: "kuratiert" } : null;
+}
+
+/** 11 Zeichen aus YouTubes Alphabet — alles andere ist keine Video-ID. */
+export function istVideoId(id: unknown): id is string {
+  return typeof id === "string" && /^[A-Za-z0-9_-]{11}$/.test(id);
+}
 
 /** Eingebetteter Spieler im erweiterten Datenschutzmodus. */
 export function einbettAdresse(id: string): string {

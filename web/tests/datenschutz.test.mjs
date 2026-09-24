@@ -80,6 +80,12 @@ test("Übungsvideos (23.09.2026): der Abschnitt steht drin, und der Link aus der
   assert.match(text, /youtube-nocookie\.com/, "der erweiterte Datenschutzmodus muss benannt sein");
   assert.match(text, /nichts\*\* von YouTube/, "dass vor dem Tippen nichts laedt, ist die Zusage");
   assert.match(text, /nur dieser Browser/, "die gemerkte Einwilligung liegt nicht im Konto");
+  // Seit dem 24.09.2026 speichern wir Urteile im Konto und zeigen Gewaehltes allen.
+  assert.match(text, /speichern wir in deinem Konto, welche Übungsvideos du abgespielt, als unpassend markiert oder gewählt hast/);
+  assert.match(text, /\*\*nie deinen Namen\*\*/, "andere sehen nie, wer gewaehlt hat");
+  assert.match(text, /bleibt für die anderen so, wie es ist, ohne Bezug zu dir/, "was beim Loeschen mit Wahl und Sperre passiert");
+  assert.match(text, /nur das Video, nicht wer es gewählt oder gesperrt hat/, "uebung_videos hat keinen Personenbezug");
+  assert.match(text, /„Ansehen" oder „Übernehmen"/, "auch die Videowahl laedt von YouTube — 'erst nach Video laden' allein stimmte nicht");
   // Der Hinweis unter einem Video verlinkt auf die Sprungmarke — sie muss aus
   // der Ueberschrift entstehen, sonst landet der Athlet oben auf der Seite.
   const karte = readFileSync(new URL("../components/plan/UebungVideo.tsx", import.meta.url), "utf8");
