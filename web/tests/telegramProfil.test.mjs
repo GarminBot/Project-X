@@ -41,6 +41,8 @@ function netz({ ablehnen = [] } = {}) {
 }
 
 test("die Texte passen in Telegrams Grenzen, und jeder Befehl wird verstanden", () => {
+  assert.equal(P.BOT_NAME, "Sniixx Coach", "Entscheid vom 24.09.2026");
+  assert.ok([...P.BOT_NAME].length <= 64, "Name ueber 64 Zeichen");
   assert.ok([...P.BOT_BESCHREIBUNG].length <= 512, "Beschreibung ueber 512 Zeichen");
   assert.ok([...P.BOT_KURZBESCHREIBUNG].length <= 120, "Kurzbeschreibung ueber 120 Zeichen");
   assert.ok(P.BOT_BESCHREIBUNG.includes("/datenschutz"), "die Beschreibung nennt die Datenschutzerklaerung");
@@ -60,10 +62,11 @@ test("erster Lauf setzt alles, der zweite ruft Telegram gar nicht erst", async (
   await loeschen();
   const aufrufe = netz();
   assert.deepEqual(await P.pflegeBotProfil(), { art: "gesetzt" });
-  assert.deepEqual(aufrufe.map((a) => a.methode), ["setMyCommands", "setMyDescription", "setMyShortDescription"]);
+  assert.deepEqual(aufrufe.map((a) => a.methode), ["setMyCommands", "setMyDescription", "setMyShortDescription", "setMyName"]);
   assert.deepEqual(aufrufe[0].rumpf.commands, P.BOT_BEFEHLE);
   assert.equal(aufrufe[1].rumpf.description, P.BOT_BESCHREIBUNG);
   assert.equal(aufrufe[2].rumpf.short_description, P.BOT_KURZBESCHREIBUNG);
+  assert.deepEqual(aufrufe[3].rumpf, { name: "Sniixx Coach" });
   assert.ok(aufrufe.every((a) => a.url.startsWith("https://api.telegram.org/bot123:profil/")));
 
   aufrufe.length = 0;
@@ -71,15 +74,19 @@ test("erster Lauf setzt alles, der zweite ruft Telegram gar nicht erst", async (
   assert.equal(aufrufe.length, 0, "ein unveraendertes Profil darf keinen Netzaufruf kosten");
 });
 
-test("ein geaenderter Text wird gesetzt — der Fingerabdruck haengt an allen drei Texten", async () => {
+test("ein geaenderter Text wird gesetzt — der Fingerabdruck haengt an Name und allen drei Texten", async () => {
   process.env.TELEGRAM_BOT_TOKEN = "123:profil";
   await loeschen();
   await db.insert(engineSettings).values({ id: P.BOT_PROFIL_SETTINGS_ID, settings: { fingerabdruck: "alter-stand" }, updatedAt: new Date() });
   const aufrufe = netz();
   assert.deepEqual(await P.pflegeBotProfil(), { art: "gesetzt" });
-  assert.equal(aufrufe.length, 3);
+  assert.equal(aufrufe.length, 4);
   const [row] = await db.select().from(engineSettings).where(eq(engineSettings.id, P.BOT_PROFIL_SETTINGS_ID));
   assert.equal(row.settings.fingerabdruck, P.botProfilFingerabdruck());
+  // Ohne den Namen im Fingerabdruck gaelte ein neuer Name als "unveraendert"
+  // und erreichte Telegram nie.
+  const quelle = readFileSync(new URL("../lib/telegramProfil.ts", import.meta.url), "utf8");
+  assert.match(quelle, /JSON\.stringify\(\[BOT_NAME, BOT_BEFEHLE, BOT_BESCHREIBUNG, BOT_KURZBESCHREIBUNG\]\)/);
 });
 
 test("lehnt Telegram ab: kein Fingerabdruck, dann 30 Minuten Ruhe, danach ein neuer Versuch", async () => {
@@ -100,7 +107,7 @@ test("lehnt Telegram ab: kein Fingerabdruck, dann 30 Minuten Ruhe, danach ein ne
 
   aufrufe = netz();
   assert.deepEqual(await P.pflegeBotProfil(new Date(t0.getTime() + 31 * 60_000)), { art: "gesetzt" });
-  assert.equal(aufrufe.length, 3);
+  assert.equal(aufrufe.length, 4);
 });
 
 test("ohne Token passiert nichts, und der Takt ruft die Pflege auf", async () => {

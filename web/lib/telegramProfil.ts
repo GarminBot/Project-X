@@ -1,4 +1,5 @@
-// Das Profil des Telegram-Bots: Befehlsliste, Beschreibung und Kurztext.
+// Das Profil des Telegram-Bots: Anzeigename, Befehlsliste, Beschreibung und
+// Kurztext.
 //
 // ── WARUM IM CODE ──────────────────────────────────────────────────────────
 // Bis zum 24.09.2026 war im Code nur der Webhook gesetzt. Befehlsliste und
@@ -8,14 +9,15 @@
 // versioniert neben dem Code, der die Befehle versteht (lib/telegram.ts), und
 // der Hintergrund-Takt setzt sie, sobald sie sich aendern.
 //
-// Von Hand bei BotFather bleibt nur, was die Bot-API nicht kann oder was
-// eine Entscheidung ist: das Profilbild (/setuserpic), Gruppen abschalten
-// (/setjoingroups) und der Anzeigename (RELEASE-CHECKLISTE.md, Abschnitt 4).
+// Von Hand bei BotFather bleibt nur, was die Bot-API nicht kann: das
+// Profilbild (/setuserpic) und Gruppen abschalten (/setjoingroups),
+// RELEASE-CHECKLISTE.md, Abschnitt 4. Den Anzeigenamen setzt der Code seit
+// dem 24.09.2026 selbst (Entscheid: „Sniixx Coach").
 //
 // ── WIE OFT ────────────────────────────────────────────────────────────────
 // Der Normalfall ist EIN Lesezugriff auf engine_settings und ein Vergleich
 // von Fingerabdruecken — kein Netzaufruf. Nur wenn sich die Texte geaendert
-// haben, gehen drei Aufrufe an Telegram; scheitert einer, wird hoechstens
+// haben, gehen vier Aufrufe an Telegram; scheitert einer, wird hoechstens
 // alle 30 Minuten neu versucht. Die Funktion wirft nie: das Profil darf den
 // Takt nicht aufhalten.
 import { createHash } from "node:crypto";
@@ -28,6 +30,13 @@ export const BOT_PROFIL_SETTINGS_ID = "telegram-profil";
 
 /** Hoechstens so oft ein neuer Versuch, wenn Telegram ablehnt. */
 export const BOT_PROFIL_WIEDERHOLUNG_MS = 30 * 60 * 1000;
+
+/**
+ * Der Name ueber jedem Chat (Telegram: hoechstens 64 Zeichen). Derselbe Name
+ * wie im Google-Branding und bei Stripe; „Sniixx" allein bleibt Domain und
+ * Kurzname der App. Der Benutzername (@…) laesst sich nicht aendern.
+ */
+export const BOT_NAME = "Sniixx Coach";
 
 /** Die Befehle, die lib/telegram.ts versteht — tests/telegramProfil.test.mjs haelt beide gleich. */
 export const BOT_BEFEHLE: readonly { command: string; description: string }[] = [
@@ -45,7 +54,7 @@ export const BOT_KURZBESCHREIBUNG = "Dein Trainingscoach von Sniixx: Plan, Rück
 
 export function botProfilFingerabdruck(): string {
   return createHash("sha256")
-    .update(JSON.stringify([BOT_BEFEHLE, BOT_BESCHREIBUNG, BOT_KURZBESCHREIBUNG]))
+    .update(JSON.stringify([BOT_NAME, BOT_BEFEHLE, BOT_BESCHREIBUNG, BOT_KURZBESCHREIBUNG]))
     .digest("hex")
     .slice(0, 16);
 }
@@ -100,6 +109,10 @@ export async function pflegeBotProfil(jetzt: Date = new Date()): Promise<ProfilL
       ["setMyCommands", { commands: BOT_BEFEHLE }],
       ["setMyDescription", { description: BOT_BESCHREIBUNG }],
       ["setMyShortDescription", { short_description: BOT_KURZBESCHREIBUNG }],
+      // Zuletzt: Telegram drosselt Namensaenderungen strenger als die Texte.
+      // Scheitert dieser Aufruf, sind die drei davor trotzdem gesetzt, und der
+      // naechste Versuch nach 30 Minuten setzt sie ohne Schaden noch einmal.
+      ["setMyName", { name: BOT_NAME }],
     ];
     for (const [methode, rumpf] of aufrufe) {
       let grund = "";
