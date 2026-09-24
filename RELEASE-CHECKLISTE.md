@@ -114,7 +114,7 @@ Beide sind bis in die Ecken gefüllt und ohne Transparenz, weil Telegram und Goo
 - **Business → Customer emails:** „Successful payments" einschalten.
 - **Payments → Payment methods:** **TWINT** einschalten. Bietet Stripe TWINT für Abos nicht an (bei wiederkehrenden Zahlungen war das lange so), das Claude melden. Dann kommt TWINT aus den vier Texten, die es heute versprechen.
 
-**I. Google (30 Minuten, dazu ein Demovideo).** Erst nach dem Domainwechsel sinnvoll. Google prüft, ob der App-Name auf der Startseite steht; bevor du einreichst, muss dort also „Sniixx Coach" stehen. Das baut Claude ein, wenn du Bescheid sagst.
+**I. Google (30 Minuten, dazu ein Demovideo).** Erst nach dem Domainwechsel sinnvoll. Google prüft, ob der App-Name auf der Startseite steht; „Sniixx Coach" steht seit dem 24.09. auf beiden Startseiten (App und Website).
 Für jedes Projekt in console.cloud.google.com (Anmeldung/Kalender, und Google Health, falls es je kommt):
 1. Oben das Projekt wählen, dann im Menü **Google Auth Platform** → **Branding**:
    - App-Name `Sniixx Coach`
@@ -130,7 +130,7 @@ Für jedes Projekt in console.cloud.google.com (Anmeldung/Kalender, und Google H
 2. **Zielgruppe** (Audience) → **App veröffentlichen** (In production).
 3. **Verifizierungscenter:** Für `calendar.readonly` braucht es eine Begründung auf Englisch und ein Demovideo (YouTube, nicht gelistet), das die Anmeldung und die Nutzung der Termine zeigt. Begründung und Ablauf des Videos schreibt Claude, wenn es so weit ist.
 
-**J. Strava-Grafiken (2 Minuten).** Stravas Richtlinien verlangen die offiziellen Grafiken „Connect with Strava" und „Powered by Strava". Mit einem „lad sie runter" holt Claude sie von developers.strava.com und baut sie ein.
+**J. Strava-Grafiken: erledigt am 24.09.** Claude hat sie von developers.strava.com geholt und eingebaut, du musst nichts tun.
 
 **K. EU-Vertreter (Art. 27 DSGVO).** Sniixx spricht Kunden in der EU an und verarbeitet Gesundheitsdaten, deshalb braucht es eine Vertretung in der EU. Dafür gibt es Dienstleister (Suchbegriff „EU-Vertreter Art. 27 DSGVO"), die das gegen eine Jahresgebühr übernehmen. Nach dem Abschluss Name und Adresse an Claude, dann kommen sie in die Datenschutzerklärung.
 
@@ -157,7 +157,7 @@ Für jedes Projekt in console.cloud.google.com (Anmeldung/Kalender, und Google H
   - autorisierte Domain `sniixx.com`, Entwickler-Kontakt
 
   Google verlangt eine öffentliche Startseite, die die App beschreibt und denselben Namen trägt. Das geht sauber erst nach dem Wechsel.
-- [ ] **Code, vor dem Einreichen:** „Sniixx Coach" sichtbar auf der Startseite (heute steht dort nur „Sniixx").
+- [x] **Code:** „Sniixx Coach" sichtbar auf der Startseite, weil Google den Namen mit dem Anmeldefenster vergleicht. Heute ist `/start` der App die Startseite (Zeile über dem Titel: „Sniixx Coach · Trainingsbegleiter"), nach dem Wechsel die Website (Untertitel „Sniixx Coach verbindet …", dazu `alternateName` in den strukturierten Daten). Wächter: `web/tests/marke.test.mjs`.
 - [ ] **Betreiber:** Kalender-Verifizierung beantragen.
   - `calendar.readonly` gilt als sensibel: keine CASA-Prüfung, aber eine Begründung auf Englisch und ein Demovideo.
   - Veröffentlichungsstatus „In production".
@@ -225,7 +225,11 @@ Das KI-Verbot der API-Policy (5.3) ist am 17.09.2026 bewusst als Risiko getragen
 - [x] **Code:** „Powered by Strava" auch auf dem Handy. Bis zum 24.09. war es unter 640 px ausgeblendet.
 - [x] **Code:** Links zurück zu Strava bei Einheiten, die von Strava stammen (Brand Guidelines; Policy 2.4 verlangt „clear links" zum Strava-Konto). „View on Strava" steht in der Detailansicht jeder Strava-Einheit und in der Strava-Karte auf `/verbindungen` (`lib/stravaMarke.ts`).
 - [x] **Code:** KONZEPT.md §6 sagte noch „KI-Nutzung nicht geregelt". Nachgetragen, dazu der Nachtrag in AUFTRAG-STRECKEN-UND-ROUTEN.md H.1.
-- [ ] **Code, nach einem Ja (Anleitung J):** die offiziellen Grafiken aus Stravas Markenpaket (developers.strava.com/guidelines) nach `web/public/strava/` holen und einbauen: den Knopf „Connect with Strava" (48 px hoch) und das Logo „Powered by Strava". Stravas Richtlinien verlangen die Grafiken, Text allein reicht nicht. Das Herunterladen braucht ein Ja des Betreibers.
+- [x] **Code (24.09., nach dem Ja des Betreibers):** die offiziellen Grafiken aus Stravas Paketen (developers.strava.com/downloads, 1.1 und 1.2) liegen byte-gleich in `web/public/strava/`.
+  - Der Knopf „Connect with Strava" (orange, 48 px) ersetzt auf `/verbindungen` einen Nachbau aus Text in Stravas altem Orange #FC4C02.
+  - Das Logo „Powered by Strava" (schwarz hell, weiss dunkel, 14 px) ersetzt den Text in der verbundenen Strava-Karte, auf jeder Breite.
+  - `web/tests/stravaMarke.test.mjs` prüft die Prüfsummen gegen Stravas Dateien, die 48 px und den Weg zu `oauth/authorize`.
+  - **Korrektur:** Hier stand vorher „Stravas Richtlinien verlangen die Grafiken, Text allein reicht nicht". Das stimmt nicht. Die Richtlinien (Stand 29.09.2025) lassen den Text „Powered by Strava" zu. Grafiken sind freiwillig; wer sie zeigt, darf sie nicht verändern, und der Knopf muss zu Stravas Anmeldung führen.
 
 ## 6. Rechtstexte gegen den Code
 

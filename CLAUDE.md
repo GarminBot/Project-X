@@ -178,6 +178,12 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - Das ii ersetzt das S überall: `public/marke/sniixx.svg` ist die Zeichnung des Website-Favicons, die Kopfzeile nutzt `components/Zeichen.tsx`, dazu die Offline-Seite und alle Raster samt iOS-Icon. Neu sind zwei Hochlade-Bilder ohne Alphakanal (`sniixx-voll-120/512.png`).
   - Die Checkliste führt oben die Anleitung A–K mit Klickpfaden, Direktlinks, Werten und Prüfung.
   - Verifiziert: `tests/marke.test.mjs` (7 Prüfungen, jedes Bild an vier Punkten), 14 Gegenproben am richtigen Test rot; Kopfzeile bei 390 und 1440 px, hell und dunkel (Playwright); volle Suite 4908 von 4908 grün.
+- **Nachtrag, Strava-Grafiken und der Name auf der Startseite (am Abend):** *„lad die strava grafiken runter und mach weiter mit den offenen punkten"*.
+  - Stravas Knopf und das Logo „Powered by Strava" liegen byte-gleich in `web/public/strava/` (Prüfsummen in `tests/stravaMarke.test.mjs`). Sie ersetzen den Nachbau aus Text in Stravas altem Orange und die Textzeile.
+  - **Korrektur einer eigenen Behauptung:** Die Richtlinien (Stand 29.09.2025) verlangen die Grafiken nicht; der Text „Powered by Strava" war zulässig. Wer sie zeigt, darf sie nicht verändern, deshalb keine Transparenz und kein Umfärben.
+  - „Sniixx Coach" steht auf beiden Startseiten, weil Googles Markenprüfung den Namen mit dem Anmeldefenster vergleicht.
+  - Damit ist in RELEASE-CHECKLISTE.md kein Code-Punkt mehr offen, nur noch Betreiber-Schritte und Entscheide.
+  - Verifiziert: 8 plus 2 Gegenproben am richtigen Test rot; Knopf und Logo bei 390 und 1440 px, hell und dunkel, als verbundenes und als unverbundenes Testkonto (Playwright, Test-Login danach entfernt).
 - **Für die nächste Session:**
   - Das lokale Testkonto hat eingewilligt; sonst landet jede Sichtprüfung zuerst auf `/einwilligung`.
   - Die Produktionssicherung vom 24.09. liegt im Klartext in `~/AI-Coach-Sicherung`. Löschen, sobald sie nicht mehr gebraucht wird.
