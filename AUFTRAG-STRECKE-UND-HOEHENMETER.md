@@ -642,7 +642,13 @@ Diese Punkte sind nicht entschieden, ich würde sie so bauen:
 - Der Takt um 14:20 UTC lief mit `angesehen=8 fehler=1`. Der eine Fehler ist die Google-Health-Verbindung von 6fb0cc8c, die seit dem 21.09. scheitert. Er ist älter als diese Phase.
 - Der Nachtrag `ergaenzeStartZiel` ist durch: 446 von 446 Spuren der letzten 60 Tage tragen den Start-Ziel-Abstand, vorher 0.
 - **Im echten Chat angekommen (14:45 UTC nachgesehen):** Der erste Zug nach dem Deploy kam von b3c02e08 um 14:24 UTC. Er trug „Gelaende-Regeln (Abschnitt 19)“ mit 198 Zeichen im Kontext: die eine Zeile „Flach unterwegs“ für einen flachen Läufer, wie vorgesehen.
-- **Noch offen:** der erste echte Neuaufbau mit Abschnitt 19 in Produktion, mit Eingabe-Tokens und Kosten unter dem Label `plan`. Der nächste Plan-Review läuft um 19:30 UTC.
+- **Der erste echte Neuaufbau mit Abschnitt 19** lief bei 134c54ba um 15:22 UTC (GLM-5.3 Flash). Der Plan ist vollständig (14 von 14 Tagen), ohne Fehler.
+  - Derselbe Athlet vorher (19.–23.09., vier Läufe): 76'989 bis 78'476 Eingabe-Tokens, 1.33 bis 1.44 Rappen je Lauf, 59 bis 87 s.
+  - Jetzt: 94'839 Tokens (etwa +21 %), 1.70 Rappen, 124 s.
+- **Nebenbefund zum Planer-Prompt, nicht durch diese Phase verursacht:** Mit GLM wird er praktisch nie gecacht.
+  - In 24 von 25 Neuaufbauten der letzten fünf Tage war `cache_read_tokens` 0. Nur ein Lauf am 23.09. las 53'760 Tokens aus dem Cache.
+  - Die Annahme „byte-gleicher Präfix für alle, also ist das lange Dokument billig“ trägt auf dem Standardweg nicht. Jeder Neuaufbau bezahlt das ganze Dokument: 225'391 Zeichen, davon Abschnitt 19 mit 43'115, die Quellenbasis mit 7'697 und das Trainingslager mit MX und Hyrox mit 33'014.
+  - Eine Kürzung je Sportart würde den Entscheid „der Planer bekommt das volle Dokument“ umstossen. Das entscheidet Fynn. Die Kosten sind klein, es geht um Aufmerksamkeit und Dauer.
 - **Nebenbefund, behoben (`6350c82`):** Wahoo spielte unsere eigenen Plan-Einheiten als erledigte Aktivitäten zurück.
   - Bei 6fb0cc8c sind alle 27 Wahoo-Zeilen solche Echos: 0 km, kein Puls, Start 12:00, bis zu vier Kopien je Tag, sechs davon in der Zukunft.
   - Die Ursache: `/v1/workouts` führt auch Termine, und `leseWahooEinheit` nahm ein Workout ohne `workout_summary` mit der geplanten Dauer.
