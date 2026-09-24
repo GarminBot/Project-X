@@ -43,7 +43,7 @@ import { mailVersandKonfiguriert } from "@/lib/mail";
 import { fehltDerCode } from "@/lib/supabase/mfa";
 import { LoginFormular } from "@/components/LoginFormular";
 
-export const metadata = { title: "Zugang · Sniixx" };
+export const metadata = { title: "Zugang" };
 
 export default async function LoginPage({
   searchParams,

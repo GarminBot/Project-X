@@ -1,0 +1,6 @@
+# Sicherheitsluecke in Sniixx gefunden? Bitte an diese Adresse, ich antworte selbst.
+# Gleiche Datei fuer App (web/public) und Website (site/public); tests/indexierung.test.mjs haelt beide gleich
+# und schlaegt 30 Tage vor dem Ablauf an. Dann Expires um hoechstens ein Jahr vorruecken (RFC 9116).
+Contact: mailto:info@sniixx.com
+Expires: 2027-09-23T22:00:00.000Z
+Preferred-Languages: de, en

@@ -21,8 +21,26 @@ import { fetchMitFrist } from "@/lib/supabase/fetchMitFrist";
 // Waechter-Test sie pruefen kann — diese Datei zieht next/server mit,
 // das der Test-Runner nicht aufloest.
 import { istOeffentlich, istOeffentlicheSeite } from "@/lib/oeffentlichePfade";
+import { publicAppUrl } from "@/lib/appUrl";
+import { robotsKopf } from "@/lib/indexierung";
 
 export default async function proxy(request: NextRequest) {
+  const antwort = await vorabsicht(request);
+  // ── WAS EINE SUCHMASCHINE AUFNEHMEN DARF ────────────────────────────────
+  //
+  // An EINER Stelle fuer jede Antwort des Proxys, statt an jedem der
+  // Rueckgabewege unten: dort sind es sieben, und genau eine vergessene
+  // Stelle haette eine Seite im Index gelassen. Die Regel steht in
+  // lib/indexierung.ts: heute nur /start und die Rechtstexte, nach dem
+  // Wechsel auf app.sniixx.com gar nichts mehr. Gesetzt wird der Kopf auf
+  // dem Objekt, das vorabsicht() liefert — ein neues NextResponse wuerde
+  // die dort erneuerten Sitzungs-Cookies verwerfen.
+  const robots = robotsKopf(request.nextUrl.pathname, publicAppUrl());
+  if (robots) antwort.headers.set("X-Robots-Tag", robots);
+  return antwort;
+}
+
+async function vorabsicht(request: NextRequest): Promise<NextResponse> {
   const { pathname } = request.nextUrl;
 
   // ── OEFFENTLICHE SEITEN WERDEN AUFGEFRISCHT, NUR NICHT UMGELEITET ──────
@@ -163,6 +181,11 @@ export default async function proxy(request: NextRequest) {
 // Manifest OHNE Cookies, und ein Service Worker darf nur von einer Adresse
 // kommen, die 200 antwortet — mit 307 auf /login gaebe es keine Installation
 // und keinen Worker. Sie lesen keine Athletendaten (tests/pwa.test.mjs).
+//
+// robots.txt und /.well-known/security.txt aus demselben Grund: beide werden
+// ohne Cookies abgerufen und leiteten bis zum 24.09.2026 auf /login — eine
+// Suchmaschine las dort die Anmeldeseite als robots.txt, und wer eine
+// Sicherheitsluecke melden wollte, fand keine Adresse (tests/indexierung.test.mjs).
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest|sw\\.js|offline\\.html|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|mov|webm)$).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|manifest\\.webmanifest|sw\\.js|offline\\.html|robots\\.txt$|\\.well-known/security\\.txt$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|mp4|mov|webm)$).*)"],
 };
