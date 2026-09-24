@@ -235,6 +235,18 @@ test("Quelltext: Dashboard und Technik", async (t) => {
     assert.match(dashboard, /href="\/admin\/technik"/);
     assert.match(technik, /href="\/admin"/);
   });
+  await t.test("Links und Formulare der Technik-Seite bleiben auf der Technik-Seite", () => {
+    // Beim Umzug gefunden: "alle Variablen anzeigen" fuehrte zurueck aufs Dashboard.
+    assert.ok(!/pathname: "\/admin"[,\s}]/.test(technik), "ein Link mit pathname /admin fuehrt aufs Dashboard");
+    assert.ok(!/[`"]\/admin\?/.test(technik), "ein Link /admin?… fuehrt aufs Dashboard");
+    const actions = lies("../lib/adminActions.ts");
+    for (const name of ["saveEngineSettingsAction", "resetEngineSettingsAction", "saveModelChoiceAction", "dryRunModelChoiceAction", "saveGlobalModelChoiceAction", "resetAllModelsAction"]) {
+      const a = actions.indexOf(`export async function ${name}(`);
+      const block = actions.slice(a, actions.indexOf("\n}\n", a));
+      assert.ok(!/[`"]\/admin[?`"]/.test(block), `${name} leitet aufs Dashboard statt auf /admin/technik`);
+      assert.match(block, /\/admin\/technik/);
+    }
+  });
   await t.test("was aufs Dashboard gezogen ist, steht auf Technik nicht doppelt", () => {
     for (const weg of ["setzeFreischaltungAction", "deleteAthleteAction", "erzeugeEinladungAction", 'titel="Installation gesamt"', 'titel="Runclubs"']) {
       assert.ok(!technik.includes(weg), `${weg} steht noch auf /admin/technik`);

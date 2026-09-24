@@ -1950,7 +1950,7 @@ export default async function AdminTechnikPage({
         <UmgebungPanel befunde={umgebung} quer={umgebungQuer} nurProbleme={alleVars !== "1"} />
         <p className="mt-3 text-[12px]">
           <Link
-            href={{ pathname: "/admin", query: { ...(u ? { u } : {}), ...(alleVars === "1" ? {} : { alleVars: "1" }) } }}
+            href={{ pathname: "/admin/technik", query: { ...(u ? { u } : {}), ...(alleVars === "1" ? {} : { alleVars: "1" }) } }}
             className="text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink"
           >
             {alleVars === "1" ? "Nur Abweichungen zeigen" : "Alle Variablen zeigen"}

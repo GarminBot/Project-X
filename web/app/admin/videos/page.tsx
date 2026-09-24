@@ -89,7 +89,7 @@ export default async function AdminVideosSeite({ searchParams }: { searchParams:
       <header className="rise rise-1 space-y-3">
         <p className="text-[12.5px]">
           <Link href="/admin" className={STILL}>
-            ← Engines
+            ← Admin
           </Link>
         </p>
         <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-[40px]">
