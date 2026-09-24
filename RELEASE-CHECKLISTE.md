@@ -61,9 +61,9 @@ Gehört neben [WECHSEL-CHECKLISTE.md](WECHSEL-CHECKLISTE.md): die Wechsel-Checkl
   - Heute: `inbound-smtp.eu-west-1.amazonaws.com` hat Priorität 10, gleich wie `mx01`/`mx02.mail.icloud.com`. Ein Teil der Post an `info@` landet dadurch im Resend-Dashboard statt im Postfach.
   - Den Eintrag löschen (DEPLOYMENT.md 15, Schritt 2).
   - Prüfen mit `nslookup -type=MX sniixx.com`: nur noch die iCloud-Einträge.
-- [ ] **Code:** Kontaktadresse überall `info@sniixx.com`. Heute stehen drei Adressen: die private iCloud-Adresse in den Rechtstexten, `info@` als Antwortadresse, `hallo@` auf der Website.
-- [ ] **Code:** Fuss jeder Mail mit Postadresse und Links zu Impressum und Datenschutz.
-- [ ] **Code:** Abmelden mit einem Klick (`List-Unsubscribe`, RFC 8058) für den Wochen-Essplan, die einzige wiederkehrende Mail.
+- [x] **Code:** Kontaktadresse überall `info@sniixx.com`. Heute stehen drei Adressen: die private iCloud-Adresse in den Rechtstexten, `info@` als Antwortadresse, `hallo@` auf der Website.
+- [x] **Code:** Fuss jeder Mail mit Postadresse und Links zu Impressum und Datenschutz.
+- [x] **Code:** Abmelden mit einem Klick (`List-Unsubscribe`, RFC 8058) für den Wochen-Essplan, die einzige wiederkehrende Mail.
 
 ## 4. Profile bei den Plattformen
 

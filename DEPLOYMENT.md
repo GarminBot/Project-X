@@ -1200,13 +1200,26 @@ Post an `@sniixx.com` ist nur im Resend-Dashboard unter „Receiving" lesbar. De
    - **TXT** SPF `v=spf1 include:icloud.com ~all` — steht auf der Wurzel schon ein SPF-Eintrag,
      `include:icloud.com` dort **hineinnehmen** statt einen zweiten anzulegen (es darf nur einen geben),
    - **CNAME** `sig1._domainkey` (DKIM, Wert von Apple).
-3. Zurück bei Apple auf „Fertig", dann die Adressen `coach@sniixx.com` und `hallo@sniixx.com` anlegen.
-4. **Prüfen:** von einem fremden Konto an `hallo@sniixx.com` schreiben — die Mail muss im iCloud-Postfach
+3. Zurück bei Apple auf „Fertig", dann die Adressen `coach@sniixx.com` und `info@sniixx.com` anlegen.
+   `info@` ist seit dem 24.09.2026 die EINE öffentliche Kontaktadresse: Impressum, Datenschutz, AGB,
+   Fuss jeder Mail, Antwortadresse (Reply-To), Website und `/.well-known/security.txt`
+   (`web/lib/anbieter.ts`, `tests/anbieter.test.mjs`). `hallo@` ist nicht mehr nötig.
+4. **Prüfen:** von einem fremden Konto an `info@sniixx.com` schreiben — die Mail muss im iCloud-Postfach
    landen; und der Passwort-Reset der App (Absender `noreply@sniixx.com`) muss weiterhin ankommen.
 
-Was sich damit ändert: Antworten auf Mails der App („Fragen? hallo@sniixx.com") kommen im Postfach an
-statt im Resend-Dashboard. Was sich nicht ändert: Bestätigungs-, Reset- und Einladungsmails gehen
-weiter über Resend raus.
+   > **Stand am 24.09.2026, live gemessen:** die iCloud-Einträge stehen (MX, `apple-domain`, SPF, DKIM),
+   > aber der Resend-MX aus Schritt 2 steht noch **daneben, mit derselben Priorität 10**. Ein Teil der
+   > Post an `info@` landet deshalb im Resend-Dashboard statt im Postfach. Den Eintrag löschen.
+
+Was sich damit ändert: Antworten auf Mails der App kommen im Postfach an statt im Resend-Dashboard.
+Was sich nicht ändert: Bestätigungs-, Reset- und Einladungsmails gehen weiter über Resend raus.
+
+**DMARC (5 Minuten, fehlt Stand 24.09.2026):** in derselben DNS-Zone ein TXT-Eintrag mit dem Namen
+`_dmarc` und dem Wert `v=DMARC1; p=none; rua=mailto:info@sniixx.com; adkim=r; aspf=r`. Er sagt
+empfangenden Servern, was mit Mails geschehen soll, die sich als `@sniixx.com` ausgeben, ohne es zu
+sein, und schickt Berichte darüber an `info@`. Gmail und Yahoo verlangen ihn von Absendern, die
+viele Mails schicken; für alle anderen verbessert er die Zustellung. Nach zwei bis vier Wochen
+ohne Auffälligkeiten in den Berichten auf `p=quarantine` stellen.
 
 ## Mehrbenutzer-Test
 
