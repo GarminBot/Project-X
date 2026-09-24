@@ -403,6 +403,14 @@ der realistische Schaden nicht eine Klage ist, sondern ein Entzug des Zugangs, u
 an der Auffälligkeit. Ein Feld mehr aus einer ohnehin geholten Antwort ist unauffällig; eine
 Segmentsuche je Routenvorschlag wäre es nicht.
 
+**Nachtrag 24.09.2026 (Release-Prüfung, RELEASE-CHECKLISTE.md 5): was die Entscheidung beim Start kostet.**
+Die Policy begrenzt die Stufe „Standard" in 3.3 auf **10 registrierte Strava-Nutzer** ohne Review
+(darüber bis 9'999 erst nach Stravas Prüfung, 7–10 Arbeitstage). Am 24.09. waren 7 verbunden. Ein
+Review legt offen, wofür die Daten verwendet werden; mit dem Risiko aus 5.3 heisst das: Der Status
+quo trägt bis etwa zum zehnten Strava-Athleten, danach steht die Entscheidung erneut an. Dazu
+verlangt 3.3 für die Stufe „Standard" ein aktives Strava-Abo des Entwicklers oder der Endnutzer. Die
+aktuelle Kapazität steht unter strava.com/settings/api („Athlete Capacity").
+
 ### H.2 Der Bestand ist besser als A–F annahmen
 
 Gemessen am Code auf `origin/main` (Commit `2321c48`) und lesend gegen die Produktion:

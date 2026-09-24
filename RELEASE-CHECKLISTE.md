@@ -97,9 +97,10 @@ Das KI-Verbot der API-Policy (5.3) ist am 17.09.2026 bewusst als Risiko getragen
   - Das Standard-Tier ist ohne Review auf **10 registrierte Strava-Nutzer** begrenzt (Policy 3.3, seit 01.06.2026); am 24.09. waren 7 verbunden.
   - Mehr gibt es nur über Stravas Review (7–10 Arbeitstage), und das legt die KI-Nutzung offen.
 - [ ] **Betreiber:** das Strava-Abo des Betreiberkontos aktiv halten. Das Standard-Tier verlangt ein Abo beim Entwickler oder bei den Endnutzern.
-- [ ] **Code:** „Powered by Strava" auch auf dem Handy. Heute ist es unter 640 px ausgeblendet.
-- [ ] **Code:** Links zurück zu Strava bei Einheiten, die von Strava stammen (Brand Guidelines; Policy 2.4 verlangt „clear links" zum Strava-Konto).
-- [ ] **Code:** KONZEPT.md §6 sagt noch „KI-Nutzung nicht geregelt". Das ist veraltet.
+- [x] **Code:** „Powered by Strava" auch auf dem Handy. Bis zum 24.09. war es unter 640 px ausgeblendet.
+- [x] **Code:** Links zurück zu Strava bei Einheiten, die von Strava stammen (Brand Guidelines; Policy 2.4 verlangt „clear links" zum Strava-Konto). „View on Strava" steht in der Detailansicht jeder Strava-Einheit und in der Strava-Karte auf `/verbindungen` (`lib/stravaMarke.ts`).
+- [x] **Code:** KONZEPT.md §6 sagte noch „KI-Nutzung nicht geregelt". Nachgetragen, dazu der Nachtrag in AUFTRAG-STRECKEN-UND-ROUTEN.md H.1.
+- [ ] **Betreiber:** die offiziellen Grafiken aus Stravas Markenpaket (developers.strava.com/guidelines) herunterladen und nach `web/public/strava/` legen: den Knopf „Connect with Strava" (48 px hoch) und das Logo „Powered by Strava". Stravas Richtlinien verlangen die Grafiken, Text allein reicht nicht. Das Einbauen ist danach ein kleiner Code-Schritt.
 
 ## 6. Rechtstexte gegen den Code
 
