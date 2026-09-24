@@ -50,6 +50,7 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 import { aufzaehlung, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext";
 import { verbindungsLage } from "@/lib/verbindungsLage";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
+import { STRAVA_ORANGE, VIEW_ON_STRAVA, stravaAthletUrl } from "@/lib/stravaMarke";
 import { syncAppAblauf, syncAppLage, syncAppStand, zeitspanne } from "@/lib/syncAppStand";
 
 // Welcher Quellenname zu welcher Verbindung gehört — UMGEDREHT aus
@@ -599,14 +600,34 @@ export default async function VerbindungenPage({
               <span className="text-[15px] font-medium text-ink">{p.name}</span>
               <span className={`text-[12.5px] ${stand.ton ? tonKlasse(stand.ton) : "text-faint"}`}>{stand.text}</span>
             </span>
-            <span className="hidden shrink-0 text-[11.5px] text-faint sm:block">
-              {/* Pflicht-Attribution laut Strava Brand Guidelines — auch zugeklappt sichtbar. */}
+            {/*
+              Pflicht-Attribution laut Strava Brand Guidelines — auch zugeklappt
+              sichtbar, und zwar auf JEDER Breite: bis zum 24.09.2026 blendete
+              "hidden sm:block" sie unter 640 px aus, also auf jedem Handy.
+              Das "seit …" der anderen Anbieter darf dort weiter wegfallen.
+            */}
+            <span className={`shrink-0 text-[11.5px] text-faint ${p.id === "strava" ? "" : "hidden sm:block"}`}>
               {p.id === "strava" ? "Powered by Strava" : `seit ${new Date(connection.connectedAt).toLocaleDateString("de-CH")}`}
             </span>
           </summary>
 
           <div className="mt-3 space-y-3 pl-6">
             <p className="text-[13px] leading-snug text-muted">{p.description}</p>
+            {p.id === "strava" && stravaAthletUrl(connection.externalId) && (
+              // Stravas API Policy 2.4: ein klarer Weg zurueck zum eigenen
+              // Strava-Konto, mit dem Text aus den Markenrichtlinien.
+              <p className="text-[13px]">
+                <a
+                  href={stravaAthletUrl(connection.externalId) ?? undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold underline"
+                  style={{ color: STRAVA_ORANGE }}
+                >
+                  {VIEW_ON_STRAVA}
+                </a>
+              </p>
+            )}
 
             {!istApple && (pause || lief?.still || spur) && (
               <div className="space-y-0.5 text-[12px]">

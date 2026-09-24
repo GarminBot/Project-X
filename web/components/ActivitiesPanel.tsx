@@ -10,6 +10,7 @@ import { hatSpur, type Route } from "@/lib/route";
 import { classifySport } from "@/lib/trainingLoad";
 import FormatierterText from "@/components/FormatierterText";
 import { RouteBild } from "@/components/RouteBild";
+import { STRAVA_ORANGE, VIEW_ON_STRAVA, stravaAktivitaetUrl } from "@/lib/stravaMarke";
 
 /**
  * Was zu EINER Einheit gespeichert ist — und ab jetzt auch angezeigt wird.
@@ -34,6 +35,8 @@ type Activity = {
   avgHr: number | null;
   avgPaceMinPerKm: number | null;
   source: string;
+  /** Kennung beim Anbieter; bei Strava die Aktivitaets-ID fuer "View on Strava". */
+  externalId?: string | null;
   coachNote?: string | null;
   startedAt?: string | null;
   avgWatts?: number | null;
@@ -415,6 +418,7 @@ function ActivityDetailModal({
   // Die Spalte zuerst (quellen-agnostisch, seit Migration 0091), das jsonb als
   // Rueckfall fuer aeltere Garmin-Zeilen.
   const kcal = activity.calories ?? d?.kalorien ?? null;
+  const stravaLink = stravaAktivitaetUrl(activity);
   const wetter = d?.wetter;
   const wetterText = wetter
     ? [
@@ -498,6 +502,15 @@ function ActivityDetailModal({
         {wetterText && <Zeile label="Wetter">{wetterText}</Zeile>}
         <Zeile label="Quelle">{activity.source}</Zeile>
       </dl>
+      {stravaLink && (
+        // Stravas Markenrichtlinien: genau dieser Text, als Link erkennbar
+        // (fett, unterstrichen, Strava-Orange) — lib/stravaMarke.ts.
+        <p className="text-sm">
+          <a href={stravaLink} target="_blank" rel="noopener noreferrer" className="font-semibold underline" style={{ color: STRAVA_ORANGE }}>
+            {VIEW_ON_STRAVA}
+          </a>
+        </p>
+      )}
 
       {(activity.rpe != null || activity.feeling) && (
         <Block titel="Deine Einschätzung">
