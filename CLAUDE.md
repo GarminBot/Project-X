@@ -69,6 +69,12 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
   Wer eine weitere fremde Adresse abruft, nimmt `holeFremd`, nicht `fetch`.
 - **/admin ist ein Dashboard, die Diagnose steht auf /admin/technik (24.09.2026, Wunsch des Betreibers):** auf `/admin` nur, was er täglich braucht — Modellkosten gesamt und je Konto (`leseKostenJeKonto`, EINE Abfrage), Freischaltung in der Kontozeile, Runclubs, Übungsvideos, Einladungscodes, Gefahrenzone; eine Warnzeile nur bei Takt-Ausfall, Gesamtgrenze ab 80 % oder Notbremse. Alles andere — Live-Stand, Modellwahl mit dem Anthropic-Not-Schalter, Engines, Sync, Webhooks, Umgebung, Passwort-Link — steht auf `/admin/technik`. **Neue Diagnose gehört dorthin, nicht aufs Dashboard.** Die Rechnung hinter den Zahlen liegt in `lib/adminUebersicht.ts`, der Takt-Satz für beide Seiten auch.
 
+- **Einwilligung, Kontakt, Suchindex (24.09.2026, [RELEASE-CHECKLISTE.md](RELEASE-CHECKLISTE.md)):**
+  - Jedes Konto bestätigt einmal auf `/einwilligung` Gesundheitsdaten samt KI-Auswertung, AGB und Alter 16 (`lib/einwilligung.ts`, Zeitpunkt und Fassung in `athlete_profiles`).
+  - Dashboard, Plan, Coach und Einrichtung leiten vorher dorthin, `/profil` nie (Export und Löschen müssen ohne Einwilligung gehen). Wer eine neue Einstiegsseite baut, setzt dieselbe Weiche.
+  - Öffentliche Kontaktadresse ist überall `info@sniixx.com`, im Code aus `lib/anbieter.ts`; `tests/anbieter.test.mjs` hält Rechtstexte, Website und `security.txt` gleich.
+  - Was die App in den Suchindex lässt, entscheidet `lib/indexierung.ts` an `APP_URL` (heute nur `/start` und die Rechtstexte, nach dem Wechsel nichts).
+
 ## Arbeitsweise
 
 - Deutsch (Schweiz: "ss" statt "ß"), User entwickelt mit — Entscheidungen kurz begründen
@@ -118,53 +124,12 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 - `INTERNAL_SECRET` setzen (der `CRON_SECRET`-Rueckfall laeuft noch).
 - Web Analytics im Vercel-Dashboard einschalten.
 - `YOUTUBE_API_KEY` setzen (DEPLOYMENT.md 10i, kostenlos), wenn die Videosuche direkt in der Karte laufen soll — ohne ihn ersetzt man ein unpassendes Übungsvideo nur über einen eingefügten Link.
+- **Alles weitere bis zum Start steht in [RELEASE-CHECKLISTE.md](RELEASE-CHECKLISTE.md)** (24.09.2026), jeweils mit Wer: DMARC und der alte Resend-MX (Post an `info@` landet teils im Resend-Dashboard), Strava-Kapazität (ohne Review max. 10 Nutzer), Google-Branding und Kalender-Verifizierung, BotFather, Stripe-Profil, Strava-Grafiken, EU-Vertreter, Namensentscheid.
 
 ## Zuletzt
 
 Die letzten Eintraege stehen hier vollstaendig; alles davor in
 [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
-
-**Die Strecke holt der Coach selbst — Phase 2 des Strecken-Auftrags (2026-09-24):**
-- **Gefragt:** *„Weiter mit phase 2"*. Entschieden am 23.09.: automatisch beim Eintragen suchen, nur bei bestandener Prüfung speichern, sonst nachfragen; nur offizielle Quellen; Eckdaten als eigenes Feld; nur A/B automatisch, Nachfrage ohne Mail, `robots.txt` beachten. Stand und Messung ausführlich in [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md) Abschnitt 5; Phase 1 (Höhenmeter je Einheit) steht in der Historie.
-- **Was jetzt gilt:**
-  - `races.eckdaten` (Migration 0107) mit Suchvermerk `suche`.
-  - `lib/fremdAbruf.ts`: der sichere Abruf fremder Adressen. Die Adressprüfung sitzt im `lookup` des Sockets, Umleitungen folgen von Hand, dazu Grössen- und Zeitlimit und `robots.txt`.
-  - Kern `lib/streckenSuche.ts`: Websuche, Veranstalterseite nur aus den Fundadressen, Rundgang ohne Modell, Eckdaten mit Belegpflicht, Dateiprüfung gegen die offiziellen Zahlen.
-  - Ablauf `lib/streckenSucheAblauf.ts`: atomare Reservierung, ein Upload während der Suche gewinnt, Meldung per Telegram sonst Chat.
-  - Auslöser: alle vier Wege des Anlegens, dazu der Athleten-Takt als Netz (höchstens 2 je Takt, erfasst auch den Bestand). `manage_races` hat `strecke_suchen` und `eckdaten`.
-  - **Nachgeholt wird nur von 8 bis 21 Uhr Ortszeit** (`nachholenErlaubt`), weil das Ergebnis per Telegram aufs Telefon geht. Legt der Athlet ein Rennen selbst an, sucht der Coach sofort.
-  - Im Kontext steht die Streckenzeile am Wettkampf, auf `/plan` die Eckdaten, der Stand der Suche und der Fundort.
-- **Messung über den echten Pfad, 14 Rennen:** 5 Dateien gespeichert, 6 Mal nur Eckdaten, K23 richtig abgelehnt (dort ist nur die K12-Datei verlinkt), zweimal nichts. **Keine falsche Datei.** Neun Befunde aus der Messung behoben, jeder mit Test. Die wichtigsten:
-  - Die neuere Datei gewinnt, nicht die genauere (Eiger 2026 statt 2024).
-  - `<base href>` wird beachtet (Jungfrau).
-  - Die Höhenmeter werden gegen die Rastersumme ohne Hysterese verglichen, im Verhältnis 0.70–1.25: Swiss Canyon zählt jede Welle, 2'632 offiziell gegen 1'738 aus dem Profil.
-  - Ein Formatname trifft eine fremde Veranstaltung: Beim Backyard Ultra war es Loosdorf. Dagegen hilft eine Prompt-Regel und die Prüfung, ob das Renndatum auf der Seite steht.
-- **Beim Verifizieren gefunden: ein Importkreis, den weder tsc noch Lint noch die eigenen Tests sahen.** `raceTool` und `calendar/sync` → `streckenSucheAblauf` → `athletenMeldung` → `telegram` → `chatbot` → `coachTools`. Sieben Werkzeuge lagen im Kreis.
-  - Wer eines davon zuerst lud, bekam „Cannot access 'SETTINGS_TOOL' before initialization". Sechs Testdateien waren rot.
-  - Behoben mit `await import()` wie in `quellenAusfall.ts`.
-  - Neuer Wächter `tests/werkzeugImportKreis.test.mjs`: Er liest den Laufzeit-Graphen mit dem TypeScript-Parser und nennt den Pfad.
-  - Nach dem Rebase fand er sofort den zweiten Fall aus dem Wochen-Ernährungsplan (`essplanTool → essplanRunde → essplanVersand → athletenMeldung`). Dort genauso geschnitten.
-  - Belegt am echten Laden: Ohne die Schnitte scheitern `essplanTool`, `settingsTool` und `raceTool` als erstes Modul.
-- **Verifiziert:**
-  - 52 Prüfungen in `tests/streckenSuche.test.mjs`, davon die Flüsse gegen die lokale Datenbank.
-  - **14 Gegenproben**, jede einzeln und danach byte-gleich zurück. Zwei blieben zuerst grün, weil ihre Fälle den Fehler nicht unterscheiden konnten:
-    - Der Wellen-Fall war nur an `pruefeDatei` geprüft, nicht an der Aufrufstelle.
-    - Im Schlechtwetter-Fall war die Originaldatei auch die genauere.
-
-    Beide sind geschärft und schlagen jetzt an.
-  - Sichtprüfung `/plan` bei 1440 und 390 px, hell und dunkel.
-  - tsc 0, Lint 0. Volle Suite nach dem Rebase: 4'706 von 4'706 grün. Danach kam nur noch das Tagesfenster dazu, 93 von 93 in den betroffenen Dateien.
-- **Vorfall, mitverursacht:** Meine nur lesenden Prüfskripte setzten `SET default_transaction_read_only = on` am Transaction-Pooler, um 22:36 UTC zweimal und um 22:59 UTC einmal. Die 15 Sync-Schreibfehler um 22:40 passen zeitlich zu den Läufen um 22:36. Um 23:17 UTC waren alle 6 Daten-Backends sauber und jünger als das letzte `SET`. Seither nur noch `BEGIN READ ONLY` (siehe Arbeitsweise, Nachtrag).
-- **Nach dem Deploy nachgesehen (01:31 Ortszeit, nur lesend):**
-  - 0107 in Produktion (nach 0108), Live-Stand `859d814`, der erste Takt fehlerfrei.
-  - Nachts keine Suche angestossen, richtig so.
-  - **Um 08:00 lief der Nachlauf, alle fünf Rennen im ersten Takt des Tagesfensters:**
-    - Backyard Ultra und Trail & Tarmac: nichts.
-    - Aqueduto und Luzern: nur Eckdaten.
-    - Gippingen: nichts. Lokal waren es am Vortag noch 7.53 km; die Websuche liefert je Lauf andere Treffer.
-  - Fünf Meldungen sind rausgegangen, die Telegram-Nachricht hat Fynn bestätigt.
-  - Kosten rund 0.8 Rappen je Suche (9 GLM-Aufrufe, 0.039 $).
-- **Nicht verifizierbar:** der lange Schwanz der Veranstalterseiten; 14 Rennen sind eine Stichprobe.
 
 **Abgesagt heisst abgesagt — Wettkampf, fester Termin, Verabredung; Doppeltag neben einer Verabredung (2026-09-24):**
 - **Gefragt:** *„abgesagt soll auch abgesagt bedeuten. und wenn ich einen tag mit robin etwas mache, kann man ja trotzdem eine doppeleinheit machen … wenn ich einen wettkampf absage, soll das auch so heissen. … das training von heute abend … steht immer noch im plan, es war einmal draussen, aber durch die neugenerierung wegen dem lauf mit robin hat es dies wieder reingenommen."*
@@ -224,6 +189,31 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Nicht verifiziert:** die Seite mit den Produktionsdaten — gerendert wurde lokal mit markierten Testdaten (danach entfernt).
 
 ---
+
+**Vor dem Release: was an Hintergrund-Daten fehlte — Google, Suchindex, Mail, Plattformen, Strava, Rechtstexte (2026-09-24):**
+- **Gefragt:** *„solangsam geht es richtung release. da fehlt aber noch einiges auch an hintergrund daten, auch für google etc. was genau?"*, danach *„leg die checkliste an und fang mit dem code an … von punkt 1 abarbeiten bis punkt 6"*. Per Rückfrage entschieden: Kontakt `info@`, Einwilligung als EIN Schritt auch für bestehende Konten, EU ausdrücklich. Offen ist der Name („Sniixx Coach" vorgeschlagen).
+- **Live gemessen (DNS, HTTP):**
+  - kein DMARC; der alte Resend-MX steht mit Priorität 10 neben iCloud;
+  - `app.sniixx.com` ohne Projekt; `www` mit 307;
+  - `/robots.txt` der App leitete auf den Login; keine `security.txt`;
+  - auf allen Rechtsseiten stand „\*Stand …\*" mit sichtbaren Sternchen.
+- **Strava:** Die API Policy 3.3 begrenzt das Standard-Tier ohne Review auf 10 Nutzer (7 verbunden) und verlangt ein Abo. Nachgetragen in AUFTRAG-STRECKEN-UND-ROUTEN.md H.1; die Entscheidung vom 17.09. bleibt.
+- **Gebaut, sechs Blöcke, alle deployt:**
+  1. **Google:** Limited-Use-Satz und Abschnitt „Daten aus Google-Diensten"; KI-Hinweis auf den Google-Karten. Die Website hat JSON-LD, `og:url`, `favicon.ico` und `logo.png` (`site/scripts/marke.mjs`); `ohne-js.mjs` lässt genau gültiges JSON-LD stehen.
+  2. **Suchindex:** `lib/indexierung.ts`, der Proxy setzt `X-Robots-Tag` an einer Stelle; `app/robots.ts`; `security.txt` mit Ablauf-Wächter; Vorschaubild der App. `site/wechsel/` entfernt: seine `vercel.json` hätte am Wechseltag alle Unterseiten auf 404 gesetzt.
+  3. **Mail:** `lib/anbieter.ts`, `info@` überall; Absender, Impressum und Datenschutz im Fuss jeder Mail; Abbestellen nach RFC 8058 für den Essplan (`/api/abmelden`: GET fragt, POST stellt ab).
+  4. **Plattformen:** Telegram nur in privaten Chats (Produktion: 6 Kopplungen, 0 Gruppen). Das Bot-Profil kommt aus dem Code (`lib/telegramProfil.ts`, live gesetzt um 10:10 UTC). Die Sync-App hat Umlaute, KI-Hinweis, Datenschutz-Link und ein Icon ohne Alphakanal; das wirkt erst mit dem nächsten Build.
+  5. **Strava:** „View on Strava" in der Detailansicht und in der Karte, „Powered by Strava" auf jeder Breite (`lib/stravaMarke.ts`).
+  6. **Rechtstexte:** `/einwilligung` mit Weiche (Migration 0110, vorher Sicherung mit Probe: 44 Tabellen, 0 Abweichungen; in Produktion angewendet vor dem Push). Die Kasse verlangt „sofort beginnen" und speichert den Nachweis; AGB §7 mit EU-Widerruf und Muster-Formular. Google-Konten löschen sich über eine frische Anmeldung (`lib/kontoLoeschen.ts`). Die Datenschutzerklärung ist nachgezogen.
+- **Verifiziert:**
+  - Je Block Tests mit Gegenproben, über 60 insgesamt; jede am richtigen Test rot, die Datei danach byte-gleich zurück.
+  - Playwright bei 390 und 1440 px: Datenschutz, Mail-Fuss, Strava-Karte und Detailansicht, der Einwilligungsweg.
+  - Live nachgesehen: `robots.txt`, `security.txt`, `X-Robots-Tag`, der Limited-Use-Satz, JSON-LD, Favicon, Bot-Profil und 0110 in Produktion.
+  - Volle Suite 4842 Tests: rot nur `stripeWebhook` (DB-Timeout, bekannt) und `alarmDritterZustand` (einzeln grün).
+- **Nicht verifiziert:** die Kasse im Browser (das Testkonto ist freigeschaltet); die Sync-App auf einem Gerät; die Texte juristisch.
+- **Für die nächste Session:**
+  - Das lokale Testkonto hat eingewilligt; sonst landet jede Sichtprüfung zuerst auf `/einwilligung`.
+  - Die Produktionssicherung vom 24.09. liegt im Klartext in `~/AI-Coach-Sicherung`. Löschen, sobald sie nicht mehr gebraucht wird.
 
 ## Wohin neue Eintraege gehoeren
 

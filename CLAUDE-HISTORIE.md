@@ -3202,3 +3202,45 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
 - **Verifiziert:** 38 Prüfungen: `tests/essplan.test.mjs` (28, rein — Stichwortprüfung mit den Fallen in beide Richtungen, Fälligkeit und Angebot mit gestellter Uhr, Entwurf lesen, Anfrage, Texte) und `tests/essplanFluss.test.mjs` (10, lokale Datenbank, OpenRouter/Telegram/Resend abgefangen: Poulet für Vegetarier → zweiter Entwurf mit Befund; beide mit Fleisch → kein Plan; Protein nachbessern; fehlender Tag; Versand Telegram und Mail; automatischer Lauf genau einmal; Kandidaten; Durchgang Montag 07:30/09:30 mit dem Angebot genau einmal und nur ans Altkonto; Werkzeug mit Allergie-Prüfung). **13 Gegenproben einzeln belegt**, jede byte-gleich zurück. Volle Suite 4478/4479 — rot nur `stripeWebhook` durch einen Verbindungs-Timeout der lokalen Datenbank unter Last (einzeln zweimal 9/9, im Hauptbaum ebenso); nach dem Rebase 344/344 in den betroffenen Dateien und Wächtern, tsc 0, Lint 0 Fehler, `next build` grün. Im Browser (Playwright headless, Bypass danach entfernt): /ernaehrung bei 1440 hell und 390 dunkel (Plan, Einkaufsliste, Formular, „wird erstellt“) und Schritt 2 der Einrichtung — keine Überschneidung, kein seitliches Rollen, keine Konsolenfehler; Speichern Ende-zu-Ende (Vegan → neu laden → bleibt → zurück). **Drei echte Läufe gegen OpenRouter** (lokales Testkonto, danach aufgeräumt): GLM 94 s mit den falschen Tagen → zweiter Entwurf gut, 155 s; GLM in der 120-s-Frist → Rückfall DeepSeek, 196 s; nach den Korrekturen 124 s — und dabei enthielt der zweite Entwurf „Nussmus“ für einen Nussallergiker und wurde verworfen.
 - **Vorfall beim Deploy, selbst verursacht und behoben:** ein `SET default_transaction_read_only = on` aus meinem Prüfskript blieb am Pooler hängen (siehe Arbeitsweise). Folgen: die eigene Migration scheiterte zuerst daran, und um 22:40 UTC 15 Sync-Schreibfehler, die der nächste Lauf um 22:50 vollständig nachholte (Syncs sind idempotent); keine Chat-Nachricht im Fenster. Behoben durch Beenden aller leerlaufenden Pooler-Backends.
 - **Nicht verifizierbar:** die interne Route mit `after()` und 800 s auf Vercel (lokal läuft nach `after()` nichts nach), echte Zustellung per Telegram und Resend, und wie der Coach im Chat auf ein „ja“ reagiert (Werkzeug und Katalog sind geprüft, die Entscheidung des Modells nicht). Der erste echte Beweis ist das Angebot am 24.09. ab 09:00 und die erste Antwort darauf; den ersten automatischen Plan gibt es am gewählten Tag ab 08:00. Nachsehen: `athlete_profiles.essplan_spur` (Status, Grund, Versuche) und die Kosten unter dem Label `ernaehrungsplan`.
+
+**Die Strecke holt der Coach selbst — Phase 2 des Strecken-Auftrags (2026-09-24):**
+- **Gefragt:** *„Weiter mit phase 2"*. Entschieden am 23.09.: automatisch beim Eintragen suchen, nur bei bestandener Prüfung speichern, sonst nachfragen; nur offizielle Quellen; Eckdaten als eigenes Feld; nur A/B automatisch, Nachfrage ohne Mail, `robots.txt` beachten. Stand und Messung ausführlich in [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md) Abschnitt 5; Phase 1 (Höhenmeter je Einheit) steht in der Historie.
+- **Was jetzt gilt:**
+  - `races.eckdaten` (Migration 0107) mit Suchvermerk `suche`.
+  - `lib/fremdAbruf.ts`: der sichere Abruf fremder Adressen. Die Adressprüfung sitzt im `lookup` des Sockets, Umleitungen folgen von Hand, dazu Grössen- und Zeitlimit und `robots.txt`.
+  - Kern `lib/streckenSuche.ts`: Websuche, Veranstalterseite nur aus den Fundadressen, Rundgang ohne Modell, Eckdaten mit Belegpflicht, Dateiprüfung gegen die offiziellen Zahlen.
+  - Ablauf `lib/streckenSucheAblauf.ts`: atomare Reservierung, ein Upload während der Suche gewinnt, Meldung per Telegram sonst Chat.
+  - Auslöser: alle vier Wege des Anlegens, dazu der Athleten-Takt als Netz (höchstens 2 je Takt, erfasst auch den Bestand). `manage_races` hat `strecke_suchen` und `eckdaten`.
+  - **Nachgeholt wird nur von 8 bis 21 Uhr Ortszeit** (`nachholenErlaubt`), weil das Ergebnis per Telegram aufs Telefon geht. Legt der Athlet ein Rennen selbst an, sucht der Coach sofort.
+  - Im Kontext steht die Streckenzeile am Wettkampf, auf `/plan` die Eckdaten, der Stand der Suche und der Fundort.
+- **Messung über den echten Pfad, 14 Rennen:** 5 Dateien gespeichert, 6 Mal nur Eckdaten, K23 richtig abgelehnt (dort ist nur die K12-Datei verlinkt), zweimal nichts. **Keine falsche Datei.** Neun Befunde aus der Messung behoben, jeder mit Test. Die wichtigsten:
+  - Die neuere Datei gewinnt, nicht die genauere (Eiger 2026 statt 2024).
+  - `<base href>` wird beachtet (Jungfrau).
+  - Die Höhenmeter werden gegen die Rastersumme ohne Hysterese verglichen, im Verhältnis 0.70–1.25: Swiss Canyon zählt jede Welle, 2'632 offiziell gegen 1'738 aus dem Profil.
+  - Ein Formatname trifft eine fremde Veranstaltung: Beim Backyard Ultra war es Loosdorf. Dagegen hilft eine Prompt-Regel und die Prüfung, ob das Renndatum auf der Seite steht.
+- **Beim Verifizieren gefunden: ein Importkreis, den weder tsc noch Lint noch die eigenen Tests sahen.** `raceTool` und `calendar/sync` → `streckenSucheAblauf` → `athletenMeldung` → `telegram` → `chatbot` → `coachTools`. Sieben Werkzeuge lagen im Kreis.
+  - Wer eines davon zuerst lud, bekam „Cannot access 'SETTINGS_TOOL' before initialization". Sechs Testdateien waren rot.
+  - Behoben mit `await import()` wie in `quellenAusfall.ts`.
+  - Neuer Wächter `tests/werkzeugImportKreis.test.mjs`: Er liest den Laufzeit-Graphen mit dem TypeScript-Parser und nennt den Pfad.
+  - Nach dem Rebase fand er sofort den zweiten Fall aus dem Wochen-Ernährungsplan (`essplanTool → essplanRunde → essplanVersand → athletenMeldung`). Dort genauso geschnitten.
+  - Belegt am echten Laden: Ohne die Schnitte scheitern `essplanTool`, `settingsTool` und `raceTool` als erstes Modul.
+- **Verifiziert:**
+  - 52 Prüfungen in `tests/streckenSuche.test.mjs`, davon die Flüsse gegen die lokale Datenbank.
+  - **14 Gegenproben**, jede einzeln und danach byte-gleich zurück. Zwei blieben zuerst grün, weil ihre Fälle den Fehler nicht unterscheiden konnten:
+    - Der Wellen-Fall war nur an `pruefeDatei` geprüft, nicht an der Aufrufstelle.
+    - Im Schlechtwetter-Fall war die Originaldatei auch die genauere.
+
+    Beide sind geschärft und schlagen jetzt an.
+  - Sichtprüfung `/plan` bei 1440 und 390 px, hell und dunkel.
+  - tsc 0, Lint 0. Volle Suite nach dem Rebase: 4'706 von 4'706 grün. Danach kam nur noch das Tagesfenster dazu, 93 von 93 in den betroffenen Dateien.
+- **Vorfall, mitverursacht:** Meine nur lesenden Prüfskripte setzten `SET default_transaction_read_only = on` am Transaction-Pooler, um 22:36 UTC zweimal und um 22:59 UTC einmal. Die 15 Sync-Schreibfehler um 22:40 passen zeitlich zu den Läufen um 22:36. Um 23:17 UTC waren alle 6 Daten-Backends sauber und jünger als das letzte `SET`. Seither nur noch `BEGIN READ ONLY` (siehe Arbeitsweise, Nachtrag).
+- **Nach dem Deploy nachgesehen (01:31 Ortszeit, nur lesend):**
+  - 0107 in Produktion (nach 0108), Live-Stand `859d814`, der erste Takt fehlerfrei.
+  - Nachts keine Suche angestossen, richtig so.
+  - **Um 08:00 lief der Nachlauf, alle fünf Rennen im ersten Takt des Tagesfensters:**
+    - Backyard Ultra und Trail & Tarmac: nichts.
+    - Aqueduto und Luzern: nur Eckdaten.
+    - Gippingen: nichts. Lokal waren es am Vortag noch 7.53 km; die Websuche liefert je Lauf andere Treffer.
+  - Fünf Meldungen sind rausgegangen, die Telegram-Nachricht hat Fynn bestätigt.
+  - Kosten rund 0.8 Rappen je Suche (9 GLM-Aufrufe, 0.039 $).
+- **Nicht verifizierbar:** der lange Schwanz der Veranstalterseiten; 14 Rennen sind eine Stichprobe.
