@@ -87,5 +87,6 @@ test("das Hauptdokument im Repo hat seine Ueberschrift '## 6.'", () => {
   // RF-09 und RF-12.
   assert.ok(frameworkSection(6), "Abschnitt 6 fehlt im Hauptdokument");
   assert.ok(nutritionSections().includes("RED-S"), "der RED-S-Abschnitt fehlt in nutritionSections()");
-  assert.equal(frameworkSections().length, 19, "0 bis 18 erwartet");
+  // 0 bis 19: Abschnitt 19 (Gelaende) kam am 24.09.2026 dazu.
+  assert.equal(frameworkSections().length, 20, "0 bis 19 erwartet");
 });

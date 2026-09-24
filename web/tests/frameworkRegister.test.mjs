@@ -139,10 +139,35 @@ test("Abschnitt 5.8 traegt die subjektiven Kurzabfragen (R-59)", () => {
   }
 });
 
+test("Abschnitt 19 (Gelaende) und 5.4.1 stehen im Dokument (R-69 bis R-81)", () => {
+  const neunzehn = frameworkSection(19)?.inhalt ?? "";
+  assert.ok(neunzehn.length > 20_000, `Abschnitt 19 fehlt oder ist abgeschnitten (${neunzehn.length} Zeichen)`);
+  for (let i = 1; i <= 12; i++) {
+    assert.ok(neunzehn.includes(`### 19.${i} `), `Abschnitt 19.${i} fehlt`);
+  }
+  // Je Regel ihre tragende Zahl — ein Import, der Formeln verschluckt, soll auffallen.
+  for (const [regel, wort] of [
+    ["R-69", "1.10 × grösster Aufstieg einer Einheit der letzten 30 Tage, dieser + 150 Hm"],
+    ["R-72", "max(1.10 × grösste Abfahrt der letzten 30 Tage, diese + 100 m)"],
+    ["R-73", "10–28 Tage vor dem Rennen, am besten 14–21"],
+    ["R-74", "höchstens 200 m auseinander"],
+    ["R-80", "unter 10 Hm/km"],
+  ]) {
+    assert.ok(neunzehn.includes(`**${regel} `), `${regel} fehlt als Regelkopf in Abschnitt 19`);
+    assert.ok(neunzehn.includes(wort), `${regel}: "${wort}" fehlt`);
+  }
+  const fuenf = frameworkSection(5)?.inhalt ?? "";
+  assert.ok(fuenf.includes("### 5.4.1"), "5.4.1 (R-81) fehlt");
+  assert.ok(fuenf.includes("Kein Lauf über 1.10 × dem längsten der letzten 30 Tage"), "R-81 ohne Zahl");
+  assert.ok(fuenf.includes("oder eine Einheiten-Spitze in den letzten 7 Tagen (5.4.1)"), "5.4 Kriterium 1 ohne Einheiten-Spitze");
+});
+
 test("die Struktur des Hauptdokuments bleibt vollstaendig", () => {
   const s = frameworkSections();
   const nummern = s.map((x) => x.nummer);
-  // Lueckenlos 0..18 — faengt den Export-Defekt, bei dem "## 6." verschwand
+  // Lueckenlos 0..19 — faengt den Export-Defekt, bei dem "## 6." verschwand
   // (viermal aufgetreten: Session 43, 47, Import vom 11.09.2026 und 14.09.2026).
-  assert.deepEqual(nummern, [...Array(19).keys()]);
+  // 19 (Gelaende) kam am 24.09.2026 dazu, bewusst NACH der Quellenbasis 18:
+  // eine Umnummerierung haette jede Verweisung auf "Quellen in 18" verschoben.
+  assert.deepEqual(nummern, [...Array(20).keys()]);
 });

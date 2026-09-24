@@ -178,6 +178,154 @@ export const REGEL_BELEGE: RegelBeleg[] = [
     grenze:
       "Relativiert die Regel sogar: entscheidend ist nicht allein, wo der Athlet relativ am schwaechsten ist, sondern welchen Zeitanteil die Disziplin auf der Zieldistanz hat.",
   },
+
+  // ── Abschnitt 19 (Gelaende) und 5.4.1, recherchiert und von einem
+  // unabhaengigen Pruefer gegen die Originale gehalten am 24.09.2026
+  // (ENTWURF-ABSCHNITT-19-GELAENDE.md, Teil F). Je Regel die Arbeit, die sie
+  // am meisten traegt; die uebrigen stehen in Abschnitt 19 und 18.
+  {
+    regel: "R-69",
+    wofuer: "Eine Einheit bekommt hoechstens 10 % oder 150 Hm mehr Aufstieg als die groesste der letzten 30 Tage.",
+    quelle: "Frandsen et al. (2025), How much running is too much? Identifying high-risk running sessions in a 5200-person cohort study, Br J Sports Med 59(17)",
+    doi: "10.1136/bjsports-2024-109380",
+    beleglage: "duenn",
+    zeigt:
+      "5'205 Laeufer, 588'071 Einheiten: Ueberlastungsverletzungen wurden haeufiger, sobald eine einzelne Einheit die laengste der letzten 30 Tage um mehr als 10 % uebertraf (10-30 %: Faktor 1.64, 30-100 %: 1.52, ueber 100 %: 2.28). Das Wochenverhaeltnis hing nicht damit zusammen.",
+    grenze:
+      "Gemessen an der DISTANZ, nicht an Hoehenmetern — zur Steigerung von Hoehenmetern fand die Recherche keine einzige Studie. Die Uebertragung auf den Aufstieg und der Sockel von +150 Hm sind Setzungen.",
+  },
+  {
+    regel: "R-70",
+    wofuer: "Wer flach wohnt und ein Bergrennen laeuft, trainiert auf Band und Treppe nach Puls statt nach Tempo.",
+    quelle: "Giovanelli et al. (2022), Energetics and mechanics of steep treadmill versus overground pole walking: a pilot study, Int J Sports Physiol Perform 17(4)",
+    doi: "10.1123/ijspp.2021-0252",
+    beleglage: "duenn",
+    zeigt:
+      "Steiles Gehen mit Stoecken kostete auf dem Laufband rund 8 % weniger Energie je Hoehenmeter als auf einem Bergpfad, bei gleichem Puls.",
+    grenze:
+      "Pilotstudie mit sechs Trailläufern, Gehen mit Stoecken, nicht Laufen. Die Ausloeser (20 Hm/km, weniger als die Haelfte im Training) sind gesetzt.",
+  },
+  {
+    regel: "R-71",
+    wofuer: "Der Hoehenmeter-Aufbau beginnt spaetestens 16 Wochen vor einem Bergrennen, die spezifische Phase 10 Wochen vorher.",
+    quelle: "Bohm et al. (2015), Human tendon adaptation in response to mechanical loading: a systematic review and meta-analysis of exercise intervention studies on healthy adults, Sports Med Open 1",
+    doi: "10.1186/s40798-015-0009-9",
+    beleglage: "duenn",
+    zeigt:
+      "Sehnen passen sich an Belastung schon ab 8 Wochen an; Programme ab 12 Wochen wirkten tendenziell staerker, der Unterschied war nicht signifikant. Die Autoren empfehlen ueber 12 Wochen.",
+    grenze:
+      "Ueberwiegend Krafttraining, kein Laufen. Keine Studie vergleicht lange Laeufe im renntypischen Gelaende mit flachen — die 6-10 Wochen und die 60-75 % des Rennaufstiegs sind Konvention.",
+  },
+  {
+    regel: "R-72",
+    wofuer: "Abfahrten werden bis zur halben Rennabfahrt aufgebaut, spaetestens 10 Tage vor dem Rennen.",
+    quelle: "Maeo et al. (2015), Effect of a prior bout of preconditioning exercise on muscle damage from downhill walking, Appl Physiol Nutr Metab 40(3)",
+    doi: "10.1139/apnm-2014-0390",
+    beleglage: "mittel",
+    zeigt:
+      "20 Minuten Bergabgehen schuetzten eine oder vier Wochen spaeter die folgenden 40 Minuten um 54-61 % (Kraftverlust, CK, Muskelkater) und kosteten selbst nur rund ein Drittel des Schadens.",
+    grenze:
+      "Gehen mit Rucksack bei gesunden jungen Erwachsenen, keine Laeufer. Fuer Laeufer ist die Dosis nicht bestimmt; die halbe Rennabfahrt, 100-150 m Einstieg und 72 h Abstand sind gesetzt.",
+  },
+  {
+    regel: "R-73",
+    wofuer: "Im Taper vor einem Bergrennen sinkt der Abstieg zuerst, die letzte grosse Abfahrt liegt 10-28 Tage vorher.",
+    quelle: "Bosquet et al. (2007), Effects of Tapering on Performance: A Meta-Analysis, Med Sci Sports Exerc 39(8)",
+    doi: "10.1249/mss.0b013e31806010e0",
+    beleglage: "duenn",
+    zeigt:
+      "Der allgemeine Taper wirkt am besten ueber rund zwei Wochen mit 41-60 % weniger Volumen bei gleicher Intensitaet und Haeufigkeit.",
+    grenze:
+      "Einen Taper speziell fuer Berg- oder Trailrennen hat niemand untersucht. Das Fenster folgt aus zwei anderen Befunden: Erholung nach einer Abfahrt 3-4 Tage (Coratella 2024), Schutz 2-4 Wochen (Maeo 2015). Die Zahlen sind gesetzt.",
+  },
+  {
+    regel: "R-74",
+    wofuer: "Abstieg zaehlt als eigene Groesse neben den Minuten — ein lockerer Puls bergab heisst nicht lockere Beine.",
+    quelle: "Schwane et al. (1983), Delayed-onset muscular soreness and plasma CPK and LDH activities after downhill running, Med Sci Sports Exerc 15(1)",
+    doi: "10.1249/00005768-198315010-00010",
+    beleglage: "mittel",
+    zeigt:
+      "45 Minuten bergab bei 57 % VO2max brachten Muskelkater und einen CK-Anstieg um 351 %, 45 Minuten flach bei 78 % VO2max nichts davon.",
+    grenze:
+      "Ein validiertes Lastmodell fuer Abstiegsmeter gibt es nicht; die Schwellen (300 m, 1.5 x Median, 80 % Abdeckung) sind gesetzt. Abstieg = Aufstieg beim Rundlauf ist Geometrie, keine Studie.",
+  },
+  {
+    regel: "R-75",
+    wofuer: "Vor Bergrennen gehoert exzentrische Kraft fuer Oberschenkel und Waden in jede Kraftphase.",
+    quelle: "Boyd et al. (2023), The Effects of Pre-conditioning on Exercise-Induced Muscle Damage: A Systematic Review and Meta-analysis, Sports Med 53(8)",
+    doi: "10.1007/s40279-023-01839-8",
+    beleglage: "duenn",
+    zeigt:
+      "Eine Vorbelastung senkt CK und Muskelkater nach exzentrischer Belastung und erhaelt die Kraft, am besten 2-4 Tage vorher.",
+    grenze:
+      "Nur Untrainierte. Bei trainierten Traillaeufern hing Krafttraining nicht signifikant mit weniger Schaden zusammen, Bergab-Intervalle schon (Martinez-Navarro 2026) — Kraft ergaenzt das Bergablaufen, sie ersetzt es nicht.",
+  },
+  {
+    regel: "R-76",
+    wofuer: "Ueber 20 % Steigung wird zuegig gegangen, und das Gehen wird vor dem Rennen geuebt.",
+    quelle: "Giovanelli et al. (2016), Energetics of vertical kilometer foot races; is steeper cheaper?, J Appl Physiol 120(3)",
+    doi: "10.1152/japplphysiol.00546.2015",
+    beleglage: "mittel",
+    zeigt:
+      "Bei 1'260 Hm/h war Gehen je Hoehenmeter rund 8 % guenstiger als Laufen, ab 15.8 Grad Steigung; am guenstigsten steigt man zwischen etwa 20 und 35 Grad.",
+    grenze:
+      "Die Grenze haengt am Tempo; bei 16.6 % war Gehen noch nicht guenstiger. Die 20 %, die 1'400 Hm/h und das Gehtraining selbst sind gesetzt — ob man das Gehen trainieren muss, hat niemand untersucht.",
+  },
+  {
+    regel: "R-77",
+    wofuer: "Stoecke am Steilen versprechen ein leichteres Gefuehl, keine gesparte Energie.",
+    quelle: "Giovanelli et al. (2019), Do poles save energy during steep uphill walking?, Eur J Appl Physiol 119(7)",
+    doi: "10.1007/s00421-019-04145-2",
+    beleglage: "mittel",
+    zeigt:
+      "Stoecke sparten nur ab etwa 25 Grad Energie, 2-3 % je Hoehenmeter; das Anstrengungsempfinden sank ab 15 Grad um 14-18 %.",
+    grenze:
+      "Ob man mit Stoecken trainieren sollte, hat niemand untersucht. Dass mit Stoecken der Puls statt der RPE das Uhr-Ziel ist, ist daraus abgeleitet, nicht gemessen.",
+  },
+  {
+    regel: "R-78",
+    wofuer: "Vor einem Bergrennen ist genau eine harte Einheit pro Woche ein Bergintervall, die zweite bleibt flach.",
+    quelle: "Tham et al. (2026), Effects of uphill running on muscle strength, jumping performance, running time, and aerobic capacity outcomes: a systematic review and meta-analysis, Medicine 105(31)",
+    doi: "10.1097/md.0000000000049977",
+    beleglage: "duenn",
+    zeigt:
+      "Gepoolt keine signifikanten Effekte des Bergauftrainings gegenueber Kontrollen, bei geringer Sicherheit der Evidenz — Bergintervalle wirken etwa wie flache, besser sind sie nicht nachgewiesen.",
+    grenze:
+      "Die Aufteilung ein Slot bergauf, einer flach ist gesetzt. Der klare Vorteil ist mechanisch: weniger Aufprall bei gleicher Sauerstoffaufnahme (Lemire et al. 2022), weniger Verletzungen sind damit nicht gezeigt.",
+  },
+  {
+    regel: "R-79",
+    wofuer: "Bergauf bekommt die Uhr nie ein Tempo-Ziel, sondern Puls, Leistung oder RPE.",
+    quelle: "Lemire et al. (2024), Peak Oxygen Uptake is Slope Dependent: Insights from Ground Reaction Forces and Muscle Oxygenation in Trained Male Runners, Sports Med Open 10",
+    doi: "10.1186/s40798-024-00746-0",
+    beleglage: "mittel",
+    zeigt:
+      "13 trainierte Laeufer, Stufentests bei -15, -7.5, 0, +7.5 und +15 %: die maximale Sauerstoffaufnahme war zwischen -7.5 % und +15 % gleich, nur bei -15 % tiefer; der Maximalpuls wurde in allen Bedingungen erreicht — die Pulszonen aus dem flachen Test gelten bergauf.",
+    grenze:
+      "Dass Tempo bergauf nichts taugt, folgt aus den Kosten je Meter (Minetti 2002: bei +45 % das 5.6-Fache), nicht aus einem Versuch mit Uhr-Zielen. 'Puls erst ab der zweiten Haelfte werten' ist gesetzt.",
+  },
+  {
+    regel: "R-80",
+    wofuer: "Der Oekonomie-Trend und die aerobe Drift rechnen nur mit flachen Laeufen.",
+    quelle: "Minetti et al. (2002), Energy cost of walking and running at extreme uphill and downhill slopes, J Appl Physiol 93(3)",
+    doi: "10.1152/japplphysiol.01177.2001",
+    beleglage: "mittel",
+    zeigt:
+      "Die Kosten je Meter haengen stark an der Steigung (flach 3.40 J/kg/m, bei -20 % 1.73, bei +45 % rund das 5.6-Fache) — Tempo je Herzschlag misst im Gelaende die Steigung mit.",
+    grenze:
+      "Die 10 Hm/km sind gesetzt. Belegt ist die Verzerrung auch an eigenen Daten: am 24.09.2026 lagen beim Trail-Athleten huegelige lockere Laeufe 21 % unter den flachen, der Trend stand auf 'fallend -18.7 %'.",
+  },
+  {
+    regel: "R-81",
+    wofuer: "Kein Lauf wird laenger als 10 % ueber dem laengsten der letzten 30 Tage geplant.",
+    quelle: "Frandsen et al. (2025), How much running is too much? Identifying high-risk running sessions in a 5200-person cohort study, Br J Sports Med 59(17)",
+    doi: "10.1136/bjsports-2024-109380",
+    beleglage: "gut",
+    zeigt:
+      "Genau diese Aussage wurde geprueft: 5'205 Laeufer, 588'071 Einheiten, Ueberlastungsverletzungen ab einer Einzeleinheit mehr als 10 % ueber der laengsten der 30 Tage (Faktor 1.52-2.28 je nach Groesse); das Wochenverhaeltnis hing nicht damit zusammen.",
+    grenze:
+      "Beobachtung, keine Intervention: dass das Kappen der Einheit die Verletzungen verhindert, ist die naheliegende Umkehrung, geprueft ist sie nicht. Die Verletzungen waren selbst gemeldet.",
+  },
 ];
 
 const NACH_ID = new Map(REGEL_BELEGE.map((b) => [b.regel.toUpperCase(), b]));
@@ -192,7 +340,7 @@ export const belegFuer = (regel: string): RegelBeleg | undefined => NACH_ID.get(
  * Prefix: sie kommen ueber consult_framework, wenn wirklich jemand fragt.
  */
 export const EVIDENZ_HINWEIS =
-  "Die konkreten Schwellen deiner Steuerungsregeln (1,5 SD, zwei Tage, drei Wochen, 50-70 %) sind ueberwiegend KONVENTION und Praxiserfahrung, keine gemessenen Werte — geprueft wurde das fuer alle zehn Regeln, die Entscheidungen treffen: drei werden von ihrer Quelle wirklich getragen, sieben nur im Thema. Wende sie trotzdem an, sie sind die beste verfuegbare Naeherung. Aber wenn er nach dem WARUM oder nach der Studienlage fragt, sag ehrlich, worauf die Zahl beruht, statt eine Sicherheit zu erfinden. Die Quelle samt Einschraenkung holst du mit consult_framework und der Regelnummer.";
+  "Die konkreten Schwellen deiner Steuerungsregeln (1,5 SD, zwei Tage, drei Wochen, 50-70 %) sind ueberwiegend KONVENTION und Praxiserfahrung, keine gemessenen Werte — geprueft wurde das fuer alle zehn Regeln, die Entscheidungen treffen: drei werden von ihrer Quelle wirklich getragen, sieben nur im Thema. Fuer die Gelaende-Regeln aus Abschnitt 19 (R-69 bis R-81) gilt dasselbe: eine traegt ihre Quelle genau (R-81), die uebrigen stuetzen die Richtung, ihre Zahlen sind gesetzt. Wende sie trotzdem an, sie sind die beste verfuegbare Naeherung. Aber wenn er nach dem WARUM oder nach der Studienlage fragt, sag ehrlich, worauf die Zahl beruht, statt eine Sicherheit zu erfinden. Die Quelle samt Einschraenkung holst du mit consult_framework und der Regelnummer.";
 
 /** Fuer das Werkzeug: eine Regel im Klartext, mit ihrer Grenze. */
 export function renderBeleg(b: RegelBeleg): string {

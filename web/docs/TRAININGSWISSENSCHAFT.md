@@ -49,11 +49,11 @@
 | R-49 | MX-Belastung wird berechnet (Training oder Rennen) | RPE × Dauer (Session-RPE-Methode, analog R-20 Krafttraining) statt Zonen-TSS; Rennen erhält Multiplikator +20–30 % ggü. Training. hrTSS nur als Zusatzsignal, nie führend (Anknüpfung 9.3). Fließt in Injury-Risk-Flag (5.4) statt reiner Streckenzeit | 16.4.3 |
 | R-02 | Nach 2 Zyklen (Elite) | Test-/Deload-Woche einplanen, Volumen −30–35 %, differenziert nach muskuloskelettaler Last (Rad/Schwimmen schwächer kürzen als Laufen), gefolgt vom Laktat-Stufentest (3.2) | 1, 15.4, 3.2 |
 | R-39 | Amateur, 4–6 Wochen seit letztem Test | Leichter 20–30-Min-Feldtest **ohne** vorgezogene Deload-Woche – ersetzt die reguläre Einheit an diesem Tag, keine Volumenreduktion der Woche nötig | 3.2 |
-| R-03 | Athlet ist Einsteiger (Level-Flag) | Kein 3:1-Block-Zyklus – lineare Progression, max. +10 %/Woche | 1, 3 |
+| R-03 | Athlet ist Einsteiger (Level-Flag) | Kein 3:1-Block-Zyklus – lineare Progression, max. +10 %/Woche; zusätzlich kein Lauf über 1.10 × dem längsten der letzten 30 Tage (R-81) | 1, 3, 5.4.1 |
 | R-04 | A-Wettkampf angelegt | CTL-Zieltrajektorie vom aktuellen CTL zum geschätzten Ziel-CTL berechnen; bei Konflikt mit +10 %-Regel transparent melden, nicht überschreiben | 10.3 |
 | R-05 | Wöchentlicher CTL-Ist-Check | CTL-Wachstum vs. Zieltrajektorie vergleichen: Athlet läuft voraus + Completion <90 % oder auffällige Recovery-Signale → nächste Zyklus-Woche als Deload klassifizieren/vorziehen; läuft hinterher → Ziel/Zeitplan anpassen, nie Progressionsregel brechen | 10.3.1 |
 | R-06 | Einzelne Einheit verpasst/verändert | Rest der Woche automatisch neu verteilen (anteilig auf verbleibende Tage, innerhalb 10 %-Regel) statt Plan unverändert stehen zu lassen | 5.5 |
-| R-07 | Rückkehr nach Pause (Krankheit >48h/Verletzung/geplante Pause) | Start bei ~50–70 % des Vor-Pause-Volumens, +10 %/Woche zurück zum Ausgangsniveau, Intensität erst nach 1–2 Wochen | 11 |
+| R-07 | Rückkehr nach Pause (Krankheit >48h/Verletzung/geplante Pause) | Start bei ~50–70 % des Vor-Pause-Volumens, +10 %/Woche zurück zum Ausgangsniveau, Intensität erst nach 1–2 Wochen; zusätzlich kein Lauf über 1.10 × dem längsten der letzten 30 Tage (R-81), Höhenmeter erst nach dem flachen Volumen (R-69) | 11, 5.4.1, 19.2 |
 | R-08 | A-Wettkampf rückt in 8–14-Tage-Fenster | 3:1-Zyklus wird durch Taper-Profil überschrieben (Volumen schrittweise −20 % → −60 %, Intensität konstant) | 7 |
 | R-09 | Trainingslager-/Höhen-/Hitze-/MX-Technik-Zeitraum im Kalender markiert | Regulärer Zyklus wird durch das jeweilige Spezialprofil ersetzt (siehe 0.5) | 16, 16.3, 16.4 |
 | R-35 | Athlet/Coach vereinbart explizit eine wiederkehrende Struktur- oder Termin-Präferenz – **jede Form**, nicht nur AM/PM-Kombinationen: z. B. "Di/Do: Lauf morgens + Athletik abends" **oder** "jeden Mittwoch Social Ride" **oder** "Freitag nie Schwelleneinheiten" | Als **dauerhaftes Athleten-Trainingsskelett** speichern (Wochentag→Aktivität/Slot-Zuordnung), nicht nur für die aktuelle Woche anwenden. Bei jeder Wochengenerierung – nah oder fern – zuerst prüfen, ob ein gespeichertes Skelett existiert, und Session-**Typ**-Zuweisung (Abschnitt 1/4) darin einsetzen, statt Struktur pauschal neu abzuleiten. Skelett bleibt gültig, bis Athlet/Coach es explizit ändert – nicht automatisch verwerfen, sobald der Planungshorizont über die unmittelbare Woche hinausgeht, und **nicht nach einer einzelnen Woche stillschweigend fallen lassen** | 8.4, 0 (neu) |
@@ -115,6 +115,24 @@
 | R-33 | Race-Day-Session mit hinterlegtem Streckenprofil | Streckenbasierte statt zeitbasierte Steps generieren, Zielband nach Höhenprofil (GAP) | 7.3, 17.2 |
 | R-34 | Export | FIT (Garmin) / ZWO (Zwift) / kompatible Formate, Push über Plattform-API, Anzeige als Band nicht Einzelwert | 17.3 |
 | R-44 | MX-Fahreinheit oder Fußball-Spielform geplant | RPE als gleichrangige Steuergröße mit HF behandeln, nicht als Rückfalloption bei fehlendem Sensor – abweichend von der generischen Power>Pace>HF-Priorität (9.2) | 9.3 |
+
+### 0.7 Gelände und Einheiten-Spitze (Abschnitt 19, 5.4.1 — neu, 24.09.2026)
+
+| ID | Trigger | Aktion | Referenz |
+|---|---|---|---|
+| R-69 | Planung mit Höhenmetern (Einheit zu Fuss) | Spitze bergauf: höchstens `max(1.10 × grösster Aufstieg der letzten 30 Tage, dieser + 150 Hm)`, nie über das Doppelte, ohne Vorgeschichte 150 Hm; keine Umrechnung in km (der Volumensprung bleibt zeitbasiert); Wochenaufstieg über `max(1.3 × Ø4 Wochen, Ø + 300 Hm)` → Hinweis und Frage nach Achillessehne, Wade, Knie, kein Gate; Einsteiger oder Verletzung in den letzten 12 Monaten: Sockel halbiert (+75 Hm / +50 m) | 19.2 |
+| R-70 | A-Rennen ≥ 20 Hm/km, Training der letzten 8 Wochen unter der Hälfte davon | Flachland-Modus: Laufband, Treppe oder Hügel nach Steilheit der Rennabschnitte; Band über Puls und RPE, Band-Tempo und -Hm/h nie ins Gelände übertragen; ab 40 Hm/km ein Geländeblock von 2–4 Tagen, spätestens 3 Wochen vorher abgeschlossen | 19.3 |
+| R-71 | A-Rennen ≥ 20 Hm/km | Aufbau spätestens 16 Wochen vorher; spezifische Phase 10–3 Wochen vorher: langer Lauf im renntypischen Gelände (≥ 0.75 × Hm/km des Rennens), grösste Einheit bis 3 Wochen vorher 60–75 % des Rennaufstiegs (längere Rennen: zwei Tage zusammen 50–75 %); nicht erreichbar → Konflikt melden wie R-04; über 150 km: Umfang und Durchhaltefähigkeit vor Laborwerten | 19.4 |
+| R-72 | A/B-Rennen mit einer Abfahrt am Stück ≥ 300 m | Abfahrten aufbauen: Beginn 100–150 m locker, 1–2 Einheiten pro Woche, neue Spitze höchstens `max(1.10 ×, +100 m)` über der grössten der 30 Tage, nie über das Doppelte, 72 h zwischen zwei neuen Spitzen; Ziel: halbe Rennabfahrt spätestens 10 Tage vorher und vor dem Taper; nicht aufholen, sondern ehrlich sagen; ab 8 Wochen vorher alle 14 Tage auffrischen; 4 Wochen ohne 200 m Abstieg = ungewohnt, Aufbau von vorn | 19.5 |
+| R-73 | Taper und Zeit nach einem Rennen aus R-72 | letzte grosse Abfahrt 10–28 Tage vorher, am besten 14–21; ab Taperbeginn keine neue Abstiegsspitze und keine Einheit mit der halben Rennabfahrt, Wochenabstieg −50–60 %, nicht auf null; 5–9 Tage vorher nur gewohnte Abfahrten bis zur Hälfte des 6-Wochen-Maximums; letzte 4 Tage höchstens 150 m am Stück; Kraft schwer/exzentrisch ≥ 10 Tage vorher, Erhaltung 5–7 Tage vorher; keine automatische isometrische Vorbelastung; nach ≥ 1000 m Rennabstieg 7 Tage (≥ 5000 m oder > 100 km: 10–14 Tage) keine Abstiegsspitze und keine Schlüsseleinheit | 19.6 |
+| R-74 | Jede Fuss-Einheit | Abstieg als eigener Kanal (je Einheit, Woche, 6-Wochen-Maximum, Abdeckung), nie als Faktor auf Minuten oder TSS; Rundlauf (Start–Ziel ≤ 200 m) ⇒ Abstieg = Aufstieg, Laufband ⇒ 0, sonst unbekannt; Abdeckung < 80 % ⇒ die "zu wenig"-Regeln fragen nach statt zu melden; muskulär belastend ab `max(300 m, 1.5 × Median der 6 Wochen)` oder neuer Spitze ⇒ 48 h (neue Spitze 72 h) keine Schlüsseleinheit, die Folgetage nicht als Formverlust lesen; Entlastungswoche: Abstieg höchstens die Hälfte, eine lockere Abfahrt bleibt | 19.7 |
+| R-75 | Rennen aus R-72 oder Trail als Hauptsportart | exzentrische Kraft für Quadrizeps und Waden in jeder Kraftphase (R-66), beidseitig, neue Übung mit kleiner Erstdosis; ≥ 48 h vor Schlüsseleinheiten (neue Übung oder Volumensprung 72 h); Erhaltung nie länger als 10 Tage ohne; Kraft zählt nicht als Bergab-Gewöhnung | 19.8, 8.5 |
+| R-76 | Rennen mit ≥ 1 km über 20 % oder einem Anstieg am Stück ≥ 300 Hm mit ≥ 15 % | über 20 % zügig gehen als Strategie, laufen erst ab ~1'400 Hm/h; 10–20 %: gehen, wenn das Lauftempo unter ~6 km/h fiele, am Steileren früher; letzte ~8 Wochen eine Gehblock-Einheit pro Belastungswoche, Entlastungswoche halbiert; Uhr: Puls in der Rennzone, RPE im Namen, nie Pace | 19.9 |
+| R-77 | Stöcke im Rennen geplant, Strecke mit Abschnitten über 20 % | Stöcke ab ~25 %, unter ~15 % verstauen; kein Energiesparen versprechen; ab 6–8 Wochen vorher die Hälfte der Gehblöcke mit Stöcken, dazu Oberkörper-Kraftausdauer; Uhr mit Stöcken: Puls statt RPE; ohne Abschnitte über 20 % abraten, steile Abstiege gehend: empfehlen | 19.10 |
+| R-78 | Rennen mit ≥ 15 % der Distanz über 3 % oder einem Anstieg am Stück ≥ 300 Hm | letzte 6–10 Wochen: genau ein HIT-Slot pro Belastungswoche als Bergintervall (lang 4–6 × 3–5 min bei 5–10 %, kurz 10–14 × 30 s bei ~10 %, Ultra 2–3 × 8–12 min an der Schwelle), der zweite HIT flach (ausser reinen Bergaufrennen); Pausen bergab gehen | 19.11 |
+| R-79 | Uhr-Schritt bergauf | nie ein Pace-Ziel im Gelände; Leistung, wenn Laufleistungsmesser und ≤ 10 %; Puls ab 2–3 min, gewertet ab der zweiten Hälfte; RPE im Schrittnamen; eine feste Nachprüfung im Code nimmt Anstiegen das Pace-Ziel | 19.11, 17.2 |
+| R-80 | Ökonomie-Trend (EF auf Tempo-Basis), aerobe Drift, Puls-Abgleich nach der Einheit (R-40) | nur Einheiten unter 10 Hm/km; der Watt-Trend bleibt; 1–3 Tage nach einer muskulär belastenden Abfahrt (R-74) raus; leert das Gelände die Reihe, sagt der Kontext "kein Trend" statt einer Zahl | 19.12, 5.7 |
+| R-81 | Jede Laufplanung, jeder Läufer | Einheiten-Spitze Distanz: kein Lauf über 1.10 × dem längsten der letzten 30 Tage (zusätzlich zu R-03/R-07); im Verletzungsflag (5.4) zählt eine Spitze der letzten 7 Tage (Distanz R-81, Aufstieg R-69, Abstieg R-72) als Kriterium 1 wie der Wochensprung | 5.4.1 |
 
 ---
 
@@ -404,11 +422,17 @@ Das statische 3:1-Grundgerüst (Abschnitt 1) bleibt der Plan – dieser Layer en
 ### 5.4 Injury-Risk-Flag (vereinfachtes Modell)
 
 Kombination aus mehreren Signalen statt Einzelregel, z. B.:
-- Wochenvolumen-Sprung > 10 % **und**
+- Wochenvolumen-Sprung > 10 % **oder eine Einheiten-Spitze in den letzten 7 Tagen (5.4.1)** **und**
 - TSB **fällt** seit > 5 Tagen kontinuierlich (Trend, nicht Absolutwert – siehe 5.1) **und**
 - Session-RPE-Trend steigend bei gleichbleibendem Pensum
 
 → bei Zutreffen von 2 der 3 Kriterien: automatische Volumenreduktion der laufenden Woche um 10–20 %, unabhängig davon, ob LIT- oder HIT-Woche.
+
+### 5.4.1 Einheiten-Spitze statt Wochenregel (R-81, ergänzt 24.09.2026)
+
+- **Befund:** In der grössten Kohorte (5'205 Läufer, 588'071 Einheiten) stieg die Rate an Überlastungsverletzungen, sobald ein einzelner Lauf den längsten der letzten 30 Tage um mehr als 10 % übertraf: um 10–30 % Faktor 1.64, um 30–100 % Faktor 1.52, um mehr als 100 % Faktor 2.28. Das Wochenverhältnis hing dort nicht damit zusammen, die ACWR umgekehrt (Frandsen et al. 2025). Ein Plan nach der +10-%-Wochenregel verhinderte bei Einsteigern keine Verletzungen (Buist et al. 2008, RCT).
+- **Regel (R-81):** Kein Lauf über 1.10 × dem längsten der letzten 30 Tage — für jeden Läufer, zusätzlich zu R-03 und R-07. Bergauf und bergab gelten die Spitzen aus 19.2 (R-69) und 19.5 (R-72).
+- **Im Flag:** Eine solche Spitze in den letzten 7 Tagen erfüllt Kriterium 1 wie der Wochensprung. Der Wochensprung bleibt als zweiter Weg (zeitbasiert, 15.4); belegt ist er schwächer als die Einzeleinheit.
 
 ### 5.5 Entscheidungslogik (Kurzfassung für die Engine – korrigiert, siehe Abschnitt 15)
 
@@ -1475,4 +1499,625 @@ Der Beispiel-Workout "Rad Threshold" würde intern so kompiliert:
 - Chapman et al. (2014, J Appl Physiol) – Timing der Rückkehr von Höhentraining für optimale Meereshöhen-Leistung
 - Saunders et al. (World Athletics, "Special Environments: Altitude and Heat") – Hitzeakklimatisierungsprotokolle (7–14 Tage bzw. 4–6-Wochen-Variante)
 
+**Gelände: Höhenmeter, Bergab, Bergauf (stützt Abschnitt 19 und 5.4.1; recherchiert und gegen die Originale geprüft am 24.09.2026; Kürzel wie im Text, a/b trennen gleichnamige Arbeiten eines Jahres; volle Angaben in ENTWURF-ABSCHNITT-19-GELAENDE.md, Teil E):**
+- Adejuwon et al. 2026, International Journal of Sports Physiology and Performance — DOI 10.1123/ijspp.2025-0579
+- Björklund et al. 2019, Frontiers in Physiology — DOI 10.3389/fphys.2019.00506
+- Bohm et al. 2015, Sports Medicine - Open — DOI 10.1186/s40798-015-0009-9
+- Buist et al. 2008, The American Journal of Sports Medicine — DOI 10.1177/0363546507307505
+- Coates et al. 2021, International Journal of Sports Physiology and Performance — DOI 10.1123/ijspp.2020-0766
+- Damsted et al. 2018, International Journal of Sports Physical Therapy — DOI 10.26603/ijspt20180931
+- de Waal et al. 2021, International Journal of Sports Physiology and Performance — DOI 10.1123/ijspp.2020-0812
+- Espeit et al. 2026, Sports Medicine — DOI 10.1007/s40279-025-02381-5
+- Finiel et al. 2026b, Medicine & Science in Sports & Exercise — DOI 10.1249/mss.0000000000004123
+- Firminger et al. 2018, Gait & Posture — DOI 10.1016/j.gaitpost.2018.04.042
+- Frandsen et al. 2025, British Journal of Sports Medicine — DOI 10.1136/bjsports-2024-109380
+- Fredette et al. 2022, Journal of Athletic Training — DOI 10.4085/1062-6050-0195.21
+- Genitrini et al. 2022, Journal of Functional Morphology and Kinesiology — DOI 10.3390/jfmk7040103
+- Giovanelli et al. 2022a, International Journal of Sports Physiology and Performance — DOI 10.1123/ijspp.2021-0252
+- Gottschall & Kram 2005, Journal of Biomechanics — DOI 10.1016/j.jbiomech.2004.04.023
+- Hespanhol Junior et al. 2017, Sports Medicine — DOI 10.1007/s40279-016-0551-8
+- Ho et al. 2018, Physical Therapy in Sport — DOI 10.1016/j.ptsp.2018.09.010
+- Impellizzeri et al. 2020, International Journal of Sports Physiology and Performance — DOI 10.1123/ijspp.2019-0864
+- Impellizzeri et al. 2021, Sports Medicine — DOI 10.1007/s40279-020-01378-6
+- Lemire et al. 2021a, Frontiers in Physiology — DOI 10.3389/fphys.2021.697315
+- Lloria-Varella et al. 2025, International Journal of Sports Physiology and Performance — DOI 10.1123/ijspp.2025-0307
+- Loy et al. 1993, Medicine & Science in Sports & Exercise — DOI 10.1249/00005768-199311000-00012
+- Marterer et al. 2018, Sportverletzung · Sportschaden — DOI 10.1055/a-0575-2965
+- Matijevich et al. 2019, PLOS ONE — DOI 10.1371/journal.pone.0210000
+- Matos et al. 2020a, International Journal of Environmental Research and Public Health — DOI 10.3390/ijerph17114037
+- Minetti et al. 2002, Journal of Applied Physiology — DOI 10.1152/japplphysiol.01177.2001
+- Sabater Pastor et al. 2022, International Journal of Sports Physiology and Performance — DOI 10.1123/ijspp.2021-0362
+- van Rassel et al. 2026, International Journal of Sports Physiology and Performance — DOI 10.1123/ijspp.2025-0382
+- Viljoen et al. 2021, International Journal of Environmental Research and Public Health — DOI 10.3390/ijerph182312620
+- Viljoen et al. 2022, British Journal of Sports Medicine — DOI 10.1136/bjsports-2021-104858
+- Vincent et al. 2022, Arthroscopy, Sports Medicine, and Rehabilitation — DOI 10.1016/j.asmr.2021.09.032
+- Voloshina & Ferris 2015, Journal of Experimental Biology — DOI 10.1242/jeb.106518
+- Zanini et al. 2026, Medicine & Science in Sports & Exercise — DOI 10.1249/mss.0000000000003840
+- Assumpção et al. 2020, Scientific Reports — DOI 10.1038/s41598-020-76008-2
+- Baggaley et al. 2022, Journal of Biomechanical Engineering — DOI 10.1115/1.4051924
+- Baggaley et al. 2024, Journal of Experimental Biology — DOI 10.1242/jeb.246770
+- Barrett & Maunder 2025, European Journal of Applied Physiology — DOI 10.1007/s00421-025-05792-4
+- Bontemps et al. 2020, Sports Medicine — DOI 10.1007/s40279-020-01355-z
+- Bontemps et al. 2022, European Journal of Applied Physiology — DOI 10.1007/s00421-022-04898-3
+- Bontemps et al. 2024, Journal of Strength & Conditioning Research — DOI 10.1519/jsc.0000000000004617
+- Bontemps et al. 2025, European Journal of Sport Science — DOI 10.1002/ejsc.12240
+- Bosquet et al. 2007, Medicine & Science in Sports & Exercise — DOI 10.1249/mss.0b013e31806010e0
+- Boyd et al. 2023, Sports Medicine — DOI 10.1007/s40279-023-01839-8
+- Braun & Dutto 2003, European Journal of Applied Physiology — DOI 10.1007/s00421-003-0857-8
+- Braun & Paulson 2012, Research in Sports Medicine — DOI 10.1080/15438627.2012.697084
+- Byrnes et al. 1985, Journal of Applied Physiology — DOI 10.1152/jappl.1985.59.3.710
+- Chen et al. 2007, Journal of Sports Sciences — DOI 10.1080/02640410600718228
+- Chen et al. 2008, Journal of Science and Medicine in Sport — DOI 10.1016/j.jsams.2007.02.015
+- Chen et al. 2009, Journal of Sports Sciences — DOI 10.1080/02640410903062027
+- Coratella et al. 2024, European Journal of Applied Physiology — DOI 10.1007/s00421-023-05412-z
+- Easthope et al. 2010, European Journal of Applied Physiology — DOI 10.1007/s00421-010-1597-1
+- Eston et al. 2000, Scandinavian Journal of Medicine & Science in Sports — DOI 10.1034/j.1600-0838.2000.010004199.x
+- Giandolini et al. 2016a, Scandinavian Journal of Medicine & Science in Sports — DOI 10.1111/sms.12583
+- Giandolini et al. 2016b, European Journal of Applied Physiology — DOI 10.1007/s00421-016-3437-4
+- Gravina-Cognetti et al. 2025, Sports — DOI 10.3390/sports13090294
+- Hortobágyi et al. 1993, Medicine & Science in Sports & Exercise — DOI 10.1249/00005768-199308000-00008
+- Impellizzeri et al. 2019, International Journal of Sports Physiology and Performance — DOI 10.1123/ijspp.2018-0935
+- Khassetarash et al. 2022, Journal of Sport and Health Science — DOI 10.1016/j.jshs.2021.06.001
+- Lemire et al. 2018, Research Quarterly for Exercise and Sport — DOI 10.1080/02701367.2018.1510172
+- Lemire et al. 2020, Medicine & Science in Sports & Exercise — DOI 10.1249/mss.0000000000002240
+- Lemire et al. 2021b, Journal of Sports Sciences — DOI 10.1080/02640414.2020.1847502
+- Lima et al. 2018, Human Movement Science — DOI 10.1016/j.humov.2018.05.002
+- Lin et al. 2015, Applied Physiology, Nutrition, and Metabolism — DOI 10.1139/apnm-2015-0107
+- Lindsay et al. 2021, Journal of Strength & Conditioning Research — DOI 10.1519/jsc.0000000000003924
+- Maeo et al. 2015, Applied Physiology, Nutrition, and Metabolism — DOI 10.1139/apnm-2014-0390
+- Maeo et al. 2017, PLOS ONE — DOI 10.1371/journal.pone.0173909
+- Martinez-Navarro et al. 2026a, Sports — DOI 10.3390/sports14010012
+- Matos et al. 2020b, International Journal of Environmental Research and Public Health — DOI 10.3390/ijerph17238902
+- Millet et al. 2011, PLoS ONE — DOI 10.1371/journal.pone.0017059
+- Paquette et al. 2020, Journal of Orthopaedic & Sports Physical Therapy — DOI 10.2519/jospt.2020.9533
+- Paulsen et al. 2012, Exerc Immunol Rev — PMID 22876722
+- Rowlands et al. 2001, Journal of Sports Sciences — DOI 10.1080/02640410152006108
+- Schwane et al. 1983, Medicine & Science in Sports & Exercise — DOI 10.1249/00005768-198315010-00010
+- Schwane et al. 1987, Medicine & Science in Sports & Exercise — DOI 10.1249/00005768-198712000-00008
+- Shaw et al. 2018, European Journal of Sport Science — DOI 10.1080/17461391.2018.1449892
+- Tallis et al. 2024, Sports — DOI 10.3390/sports12060169
+- Toyomura et al. 2018, Applied Physiology, Nutrition, and Metabolism — DOI 10.1139/apnm-2017-0538
+- Vanrenterghem et al. 2017, Sports Medicine — DOI 10.1007/s40279-017-0714-2
+- Wang et al. 2023, PLOS ONE — DOI 10.1371/journal.pone.0282838
+- Westerlind et al. 1992, Journal of Applied Physiology — DOI 10.1152/jappl.1992.72.2.796
+- Blagrove et al. 2018, Sports Medicine — DOI 10.1007/s40279-017-0835-7
+- Doma & Deakin 2013, Applied Physiology, Nutrition, and Metabolism — DOI 10.1139/apnm-2012-0362
+- Doma et al. 2017, Applied Physiology, Nutrition, and Metabolism — DOI 10.1139/apnm-2017-0214
+- Eihara et al. 2022, Sports Medicine - Open — DOI 10.1186/s40798-022-00511-1
+- Eston et al. 1996, Journal of Sports Sciences — DOI 10.1080/02640419608727714
+- Kay et al. 2018, Scandinavian Journal of Medicine & Science in Sports — DOI 10.1111/sms.13251
+- Llanos-Lagos et al. 2024, Sports Medicine — DOI 10.1007/s40279-024-02018-z
+- Marcora & Bosio 2007, Scandinavian Journal of Medicine & Science in Sports — DOI 10.1111/j.1600-0838.2006.00627.x
+- Rønnestad et al. 2010, European Journal of Applied Physiology — DOI 10.1007/s00421-010-1622-4
+- Rønnestad et al. 2011, Journal of Strength and Conditioning Research — DOI 10.1519/jsc.0b013e31822dcd96
+- Balducci et al. 2016, J Sports Sci Med — PMID 27274660
+- Barnes et al. 2013, International Journal of Sports Physiology and Performance — DOI 10.1123/ijspp.8.6.639
+- Brill & Kram 2021, Journal of Experimental Biology — DOI 10.1242/jeb.233056
+- Daviaux et al. 2013, European Journal of Sport Science — DOI 10.1080/17461391.2012.740505
+- Ferley et al. 2013, Journal of Strength and Conditioning Research — DOI 10.1519/jsc.0b013e3182736923
+- Ferley et al. 2014, Journal of Strength and Conditioning Research — DOI 10.1519/jsc.0000000000000274
+- Ferley & Vukovich 2015, Journal of Strength and Conditioning Research — DOI 10.1519/jsc.0000000000000834
+- Finiel et al. 2026a, European Journal of Applied Physiology — DOI 10.1007/s00421-026-06363-x
+- Foissac et al. 2008, Medicine & Science in Sports & Exercise — DOI 10.1249/mss.0b013e318167228a
+- Giovanelli et al. 2016, Journal of Applied Physiology — DOI 10.1152/japplphysiol.00546.2015
+- Giovanelli et al. 2019, European Journal of Applied Physiology — DOI 10.1007/s00421-019-04145-2
+- Giovanelli et al. 2022b, International Journal of Sports Physiology and Performance — DOI 10.1123/ijspp.2021-0274
+- Giovanelli et al. 2023, European Journal of Applied Physiology — DOI 10.1007/s00421-023-05254-9
+- Giovanelli et al. 2026, European Journal of Applied Physiology — DOI 10.1007/s00421-025-05881-4
+- Howatson et al. 2011, Medicine & Science in Sports & Exercise — DOI 10.1249/mss.0b013e3181e4b649
+- Lemire et al. 2022, Sports Medicine - Open — DOI 10.1186/s40798-022-00491-2
+- Lemire et al. 2024, Sports Medicine - Open — DOI 10.1186/s40798-024-00746-0
+- Martinez-Navarro et al. 2026b, International Journal of Sports Medicine — DOI 10.1055/a-2813-3109
+- Ortiz et al. 2017, European Journal of Applied Physiology — DOI 10.1007/s00421-017-3677-y
+- Pellegrini et al. 2015, PLOS ONE — DOI 10.1371/journal.pone.0138906
+- Pellegrini et al. 2018, PLOS ONE — DOI 10.1371/journal.pone.0195438
+- Saunders et al. 2008, Journal of Strength and Conditioning Research — DOI 10.1519/jsc.0b013e31817bd4e8
+- Schwameder et al. 1999, Journal of Sports Sciences — DOI 10.1080/026404199365362
+- Seiler & Hetlelid 2005, Medicine & Science in Sports & Exercise — DOI 10.1249/01.mss.0000177560.18014.d8
+- Seiler & Sjursen 2004, Scandinavian Journal of Medicine & Science in Sports — DOI 10.1046/j.1600-0838.2003.00353.x
+- Tham et al. 2026, Medicine — DOI 10.1097/md.0000000000049977
+- Whiting et al. 2020, European Journal of Applied Physiology — DOI 10.1007/s00421-020-04437-y
+
 **Hinweis für App-Content:** Bei Fußball, MX und Hyrox ist die sportartspezifische Studienlage deutlich schwächer als bei den Ausdauersportarten – dort sollten Inhalte klar als "Best Practice" statt "wissenschaftlich belegt" gekennzeichnet werden.
+
+---
+
+## 19. Gelände: Höhenmeter, Bergab, Bergauf (neu, 24.09.2026)
+
+Dieser Abschnitt regelt, was aus den Höhenmetern für das Training folgt. Die Daten dafür kommen aus drei Stellen:
+- Höhenmeter je Einheit und die Schnitte über 4 und 8 Wochen („## Trainingslast");
+- das Streckenprofil des Rennens mit Steigungsklassen, grösstem Anstieg und grösster Abfahrt am Stück;
+- der Block „## Streckenanforderung" ab 16 Wochen vor dem Rennen.
+
+Das Wichtigste vorweg:
+- **Zur Steigerung von Höhenmetern, zum Taper vor Bergrennen und zum Abstieg als Last gibt es keine direkte Studie.** Belegt sind die Bausteine: Muskelschaden bergab, Wiederholungseffekt, Energiekosten am Steilen und Einheiten-Spitzen bei der Distanz.
+- Die Regeln setzen diese Bausteine zusammen. Ihre Zahlen sind Setzungen (Best Practice, Evidenzgrad C), wo nicht anders vermerkt.
+
+### 19.1 Wann der Abschnitt gilt, Begriffe
+
+**Gilt,** wenn die Hauptsportart Trail- oder Berglauf ist oder wenn ein A- oder B-Rennen in den nächsten 16 Wochen mindestens eines der folgenden hat (Setzung):
+- mindestens 20 Hm/km im Schnitt,
+- einen Anstieg am Stück von mindestens 300 Hm,
+- eine Abfahrt am Stück von mindestens 300 m.
+
+Die einzelnen Regeln nennen ihre eigenen Auslöser.
+
+**Begriffe:**
+
+| Begriff | Bedeutung |
+|---|---|
+| Rennabfahrt (A_R) | grösste Abfahrt am Stück im Rennen (Streckenprofil) |
+| Rennaufstieg | Gesamtaufstieg des Rennens |
+| Abstieg einer Einheit (D_E) | gemessen, oder hergeleitet nach R-74d. Er ist eine **Obergrenze** für die grösste Abfahrt am Stück in dieser Einheit. |
+| 6-Wochen-Maximum | grösster Abstieg einer Einheit in den letzten 6 Wochen |
+| T | Tage bis zum Rennen |
+| Taperbeginn | erster Tag des Tapers nach Abschnitt 7 (8–14 Tage vorher) |
+| Schlüsseleinheit | Intervalle, Schwelle, langer Lauf mit Abstieg, Bergab-Einheit, Rennen |
+
+**Steigungsklassen:** laufbar 3–10 %, steil 10–20 %, sehr steil ab 20 %, bergauf wie bergab. Was die Grenzen stützt:
+- **10 %:**
+  - Ab etwa ±10 % hängt die Ökonomie nur noch schwach mit der flachen zusammen (Espeit et al. 2026).
+  - Bei 12.5 % hängt sie gar nicht mehr damit zusammen (Balducci et al. 2016, 10 Bergläufer).
+  - Bei ±20 % auch in der grösseren Stichprobe nicht (Lemire et al. 2021a, 29 Personen).
+  - Laufleistungsmesser sind bis 8 % (van Rassel et al. 2026) bzw. 10 % (Adejuwon et al. 2026) geprüft.
+- **20 %:**
+  - Darüber gehen die meisten günstiger als sie laufen (19.9).
+  - Bergab sind die Laufkosten bei −20 % am tiefsten, danach steigen sie wieder (Minetti et al. 2002).
+  - Unterhalb von −15 % arbeitet die Muskulatur praktisch nur noch exzentrisch (Minetti 2002).
+- **3 %:** Konvention, keine Studie.
+
+### 19.2 Wie schnell die Höhenmeter steigen dürfen
+
+**Was belegt ist:**
+- **Zur Steigerung von Höhenmetern gibt es keine Studie.** Die beste Evidenz zur Steigerung beim Laufen betrifft die Distanz. Sie spricht **gegen Wochenregeln und für Einheiten-Spitzen**. In einer Kohorte mit 5'205 Läufern und 588'071 Einheiten stieg die Rate an Überlastungsverletzungen, sobald eine **einzelne Einheit** die längste der letzten 30 Tage um mehr als 10 % übertraf (Frandsen et al. 2025):
+  - um 10–30 %: Faktor 1.64,
+  - um 30–100 %: Faktor 1.52,
+  - um mehr als 100 %: Faktor 2.28.
+
+  Das Wochenverhältnis hing dort nicht mit Verletzungen zusammen, die ACWR sogar umgekehrt. Beleglage **gut** für die Distanz.
+- **Die +10-%-Wochenregel ist schwach belegt:**
+  - Ein Plan danach verhinderte bei Einsteigern nicht mehr Verletzungen (Buist et al. 2008, RCT, 20.8 % gegen 20.3 %).
+  - Übersichtsarbeiten finden die Evidenz sehr begrenzt (Damsted et al. 2018) bzw. widersprüchlich (Fredette et al. 2022).
+  - Die ACWR als Steuergrösse ist methodisch kritisiert (Impellizzeri et al. 2020, 2021).
+- **Aufstieg und Abstieg belasten verschiedene Strukturen.**
+  - Bergab steigen bei −9° die Aufprallspitze um 54 % und die Bremskraft um 73 %.
+  - Bergauf sind die Aufprallspitzen kleiner, bei +9° fehlen sie ganz; dafür steigt dort die Vortriebskraft um 75 % (Gottschall & Kram 2005).
+  - Das Kniescheibengelenk ist bergab stärker belastet (Ho et al. 2018).
+
+  Eine einzige „Höhenmeter"-Zahl unterschätzt deshalb den Abstieg (19.5, 19.7).
+- **Wo es im Trail verletzt:** Knie, Unterschenkel, Achillessehne, Fuss und Sprunggelenk (Viljoen et al. 2021, 2022; Hespanhol Junior et al. 2017).
+- **Vorverletzung:** Eine Verletzung in den letzten 12 Monaten war in einer Kohorte mit 152 Trailläufern ein unabhängiger Risikofaktor (OR 2.1). Eine chronische Krankheit war gleich stark (Viljoen et al. 2021). Beleglage **dünn**.
+- **Zeit statt Kilometer:** In der Verletzungswoche von Trailläufern lagen die Kilometer gleich hoch wie sonst, die Zeit aber 12 % und die sRPE 25 % höher (Matos et al. 2020a). Der Volumensprung im Verletzungsflag ist bei uns schon zeitbasiert (Minuten × MSK-Faktor, 15.4), er erfasst Gelände also über die längere Dauer.
+
+**R-69 — Höhenmeter dosieren** (Best Practice, Evidenzgrad C, wo nicht anders vermerkt)
+- **(a) Spitze einer Einheit bergauf:**
+  - Die geplante Einheit überschreitet `max(1.10 × grösster Aufstieg einer Einheit der letzten 30 Tage, dieser + 150 Hm)`. Dann wird sie gekürzt oder auf zwei Tage verteilt, und der Athlet erfährt warum.
+  - Mehr als das Doppelte wird nie geplant.
+  - Die Übertragung stammt aus Frandsen 2025. Der Sockel von +150 Hm ist gesetzt, sonst käme eine flache Basis nie vom Fleck.
+- **(b) Spitze einer Einheit bergab:** gleich gerechnet mit dem Abstieg und einem Sockel von +100 m, dazu 72 h zwischen zwei neuen Spitzen (R-72c).
+- **(c) Keine Umrechnung in Kilometer:** Der Volumensprung (5.4/15.4) bleibt zeitbasiert. Höhenmeter werden nicht in Kilometer umgerechnet („km + Hm/100"), sonst zählte der Anstieg doppelt: einmal über die Minuten, einmal über die Umrechnung.
+- **(d) Wochenhinweis, kein Gate:**
+  - Steigt der Aufstieg einer Woche über `max(1.3 × Ø der letzten 4 Wochen, Ø + 300 Hm)`, nennt der Coach die Steigerung und fragt nach Achillessehne, Wade und Knie.
+  - Es ist nur ein Hinweis, weil das Wochenverhältnis in der grössten Kohorte nicht mit Verletzungen zusammenhing.
+- **(e) Verletzung in den letzten 12 Monaten oder Einsteiger:**
+  - Die Sockel sinken auf +75 Hm bergauf und +50 m bergab.
+  - Nie eine Spitze bei Kilometern und Höhenmetern in derselben Woche.
+- **(f) Rückkehr nach Pause (zu R-07):**
+  - Höhenmeter erst wieder aufbauen, wenn das flache Volumen das alte Niveau erreicht hat.
+  - Nach einer Weichteilverletzung frühestens 4 Wochen nach dem Wiedereinstieg (Vincent et al. 2022, Expertenmeinung).
+  - Die Spitzen rechnen dann vom aktuellen 30-Tage-Maximum.
+- **(g) Verletzungsflag (5.4.1):** Kriterium 1 („Wochenvolumen-Sprung > 10 %") greift auch, wenn in den letzten 7 Tagen eine Spitze nach (a) oder R-72c überschritten wurde.
+- **(h) Aufprallwerte der Uhr** taugen im Gelände nicht als Ersatz für die Knochenlast.
+  - Die Bodenreaktionskräfte, aus denen solche Werte stammen, hingen im Labor über Tempi und Steigungen kaum mit der Last im Schienbein zusammen (Matijevich et al. 2019, n = 10).
+  - Die Übertragung auf Uhren ist die Folgerung der Autoren.
+  - Beleglage **dünn**.
+
+### 19.3 Flachländer: Laufband, Treppe, Hügel
+
+**Was belegt ist:**
+- Das **Laufband mit Steigung** bildet Bergauflaufen biomechanisch hinreichend ab (Firminger et al. 2018).
+- Es ist aber vermutlich „billiger" als ein Bergpfad:
+  - Steiles Gehen mit Stöcken kostete auf dem Band rund 8 % weniger als auf einem Bergpfad, bei gleichem Puls (Giovanelli et al. 2022a, Pilotstudie mit 6 Läufern);
+  - dazu fehlen die rund 5 % Mehrkosten unebenen Untergrunds (Voloshina & Ferris 2015, flach gemessen).
+
+  Beleglage **dünn**.
+- **Treppen** sind erst ab etwa 26° (rund 49 %) günstiger als eine Rampe. Bei 18° kosten sie etwa 6 % mehr (Finiel et al. 2026b).
+- Stepper-Training verbesserte VO2max und einen 2'414-m-Lauf etwas weniger als Lauftraining (Loy et al. 1993, Studentinnen):
+  - VO2max +12 gegen +16 %;
+  - Laufzeit −8 gegen −11 %.
+- Intervalle bergauf wirkten ähnlich wie flache (Marterer et al. 2018).
+- Für Bergrennen ist die Übertragung **dünn** belegt.
+- **Für den Abstieg gibt es im Flachland keinen gleichwertigen Ersatz.**
+
+**R-70 — Flachland-Modus** (Best Practice C)
+- **Wann:** Das A-Rennen hat mindestens 20 Hm/km, und das Training der letzten 8 Wochen hat weniger als die Hälfte davon (Setzung).
+- **Ersatz nach Steilheit der Rennabschnitte:**
+
+  | Steilheit im Rennen | Ersatz |
+  |---|---|
+  | bis ~15 % | Laufband mit Steigung, Hügelwiederholungen |
+  | 15–45 % | Band mit maximaler Steigung, Gehen üben (R-76) |
+  | ab ~26° (rund 49 %) | Treppe oder Stepper, dazu Wadenkraft |
+  | Abstieg | Treppe oder Hügel abwärts, Dosis nach R-72 |
+
+- **Steuerung und Zählung:**
+  - Band-Einheiten werden über Puls und RPE gesteuert, nicht über Tempo. Tempo und Hm/h vom Band werden nicht ins Gelände übertragen.
+  - Band- und Treppen-Höhenmeter zählen 1:1.
+  - Ohne Höhendaten fragt der Coach nach (Band: km × Steigung; Treppe: Stockwerke × 3 m). Sonst liegt die Statistik zu tief, und R-69 bremst zu streng.
+- **Ab 40 Hm/km:** In der spezifischen Phase kommt mindestens ein Geländeblock von 2–4 Tagen im Bergland mit renntypischem Abstieg dazu. Er ist spätestens 3 Wochen vor dem Rennen abgeschlossen.
+
+### 19.4 Spezifische Vorbereitung im renntypischen Gelände
+
+**Was belegt ist:**
+- Am beständigsten sagen **VO2max und vVO2max** die Trailleistung voraus, stärker bei kürzeren Rennen (de Waal et al. 2021; Sabater Pastor et al. 2022; Coates et al. 2021). Beleglage **mittel**.
+  - Um 100 km erklärte die VO2max zusammen mit Kraft und Körperfett noch 92 % der Unterschiede in der Zeit (Sabater Pastor 2022, 101 km). Bei 106 km erklärte die VO2peak allein 79 % (Martinez-Navarro et al. 2026b).
+  - Erst bei sehr langen Ultras sagten Laborwerte die Zeit nicht mehr voraus: über 145 km (Sabater Pastor 2022) bzw. bei 160 km (Coates 2021).
+- **Die Bergab-Fähigkeit unterscheidet die Besseren:**
+  - Bessere Finisher laufen bergab relativ schneller (Genitrini et al. 2022).
+  - Die Leistung streut bergab am stärksten (Björklund et al. 2019).
+- **Lange Läufe** hängen mit Durchhaltefähigkeit zusammen: Nach 90 Minuten verschlechterte sich die Ökonomie um 3.1 statt 6.0 % (Zanini et al. 2026).
+- Bei Trailläufern ging der Leistungsverlust nach 90 Minuten auf die **Bergauf**-Abschnitte zurück (Lloria-Varella et al. 2025).
+- **Keine Studie** vergleicht lange Läufe im renntypischen Gelände mit flachen. Die „6–10 Wochen" spezifische Vorbereitung (10.1) sind Konvention.
+
+**R-71 — Spezifische Vorbereitung** (Best Practice C, Zahlen gesetzt)
+- **(a) Aufbau:** Der Höhenmeter-Aufbau nach R-69 beginnt spätestens 16 Wochen vor einem A-Rennen mit mindestens 20 Hm/km, im Flachland-Modus früher. Grund: Sehnen passen sich schon ab 8 Wochen an. Programme ab 12 Wochen wirkten tendenziell stärker, der Unterschied ist nicht signifikant, und die Autoren empfehlen über 12 Wochen (Bohm et al. 2015, überwiegend Krafttraining).
+- **(b) Spezifische Phase, 10 bis 3 Wochen vorher:**
+  - Der lange Lauf der Woche liegt im renntypischen Gelände, mit mindestens 0.75 × den Hm/km des Rennens.
+  - Jede Steigungsklasse, die mindestens 15 % der Renn-km ausmacht, kommt in mindestens 2 Einheiten mit je mindestens 20 Minuten vor.
+- **(c) Grösste spezifische Einheit bis 3 Wochen vorher:**
+  - Rennen bis etwa 6 Stunden: eine Einheit mit 60–75 % des Rennaufstiegs, samt entsprechendem Abstieg.
+  - Längere Rennen: höchstens 5–6 Stunden am Stück, dafür zwei Tage hintereinander mit zusammen 50–75 %.
+  - Aufgebaut wird nur über R-69 und R-72. Ist das Ziel so nicht erreichbar, meldet der Coach den Konflikt, statt die Regel zu brechen (wie R-04). Optionen: Ziel „ankommen", kürzere Distanz, späteres Rennen.
+- **(d) Intensität halten:** In jeder Phase eine Einheit pro Woche nahe der VO2max, gern bergauf (R-78).
+- **(e) Sehr lange Rennen** (über 150 km, gesetzt nach Sabater Pastor 2022 und Coates 2021):
+  - Der Schwerpunkt liegt auf Umfang, Durchhaltefähigkeit und Häufigkeit.
+  - Der Coach sagt dazu, dass Laborwerte hier wenig vorhersagen.
+  - Bis rund 100 km bleibt die aerobe Kapazität der wichtigste Einzelfaktor.
+
+### 19.5 Bergab vorbereiten
+
+**Was belegt ist:**
+- **Ungewohnter Bergablauf schädigt die Muskulatur, obwohl der Stoffwechsel wenig arbeitet.** Nach einem typischen Laborprotokoll (Median 40 Minuten bei −12 % und 11.3 km/h, rund 900 m Abstieg; die zitierten Studien liegen bei rund 750–1'000 m):
+  - Die Kraft der Kniestrecker fällt sofort um rund 10–35 %.
+  - CK und Muskelkater erreichen nach 24–48 h ihren Gipfel.
+  - Die Kraft ist bei Trainierten nach rund 3 Tagen zurück, bei Ungewohnten oft erst nach 4 oder mehr, in einzelnen Studien auch schon nach 2 (Assumpção et al. 2020).
+
+  Quellen: Bontemps et al. 2020; Schwane et al. 1983; Khassetarash et al. 2022; Coratella et al. 2024; Assumpção et al. 2020. Beleglage **gut**.
+- **Auch im Gelände:** Nach einer schnellen Trail-Abfahrt über 1'264 m fehlten 23 Läufern 2 Tage später noch 9–10 % Kraft (Giandolini et al. 2016a).
+- **Der Wiederholungseffekt:**
+  - Ein früherer Bergablauf halbiert ungefähr den Kraftverlust beim nächsten (Khassetarash 2022: −8.4 statt −16.5 %).
+  - Den CK-Anstieg dämpft er meist stärker (Byrnes et al. 1985: +63 statt rund +300 %).
+  - Der Kraftverlust verschwindet nicht. Beleglage **gut** dafür, dass es ihn gibt, **mittel** für seine Stärke.
+- **Wie lange er hält:**
+  - beim Laufen belegt nach 2–3 Wochen (Rowlands et al. 2001; Khassetarash 2022; Tallis et al. 2024);
+  - beim Bergabgehen nach 4 Wochen, Kraft eingeschlossen (Maeo et al. 2015);
+  - nach 5 Wochen dämpfte ein früherer Lauf Druckschmerz und CK, den Kraftverlust nicht mehr (Eston et al. 2000);
+  - Muskelkater und CK waren nach 6 Wochen noch gedämpft, nach 9 nicht mehr; Kraft wurde dort nicht gemessen (Byrnes 1985).
+
+  Beleglage **mittel** für 2–4 Wochen, **dünn** darüber. Für trainierte Trailläufer gibt es keine Daten.
+- **Kleine Dosen genügen als Einstieg:**
+  - 5 Minuten Bergabgehen (rund 110 m) veränderten selbst nichts Messbares. Eine Woche später dämpften sie die Folgen von 40 Minuten um 47–64 % (Maeo et al. 2017, untrainierte Männer).
+  - Die halbe Dosis, 20 Minuten Bergabgehen mit Rucksack, schützte die ganze um 54–61 %, nach einer und nach vier Wochen gleich stark. Selbst kostete sie nur rund ein Drittel des Schadens (Maeo 2015, gesunde junge Erwachsene).
+  - Die Mindestdosis beim **Laufen** ist nicht bestimmt.
+- **Programme über Wochen:**
+  - Bei Untrainierten brachten sie Kraft (+10 bis +15 %) und Sehnensteifigkeit (+6 %) (Bontemps et al. 2022, 2024, 2025, je 12 junge Erwachsene).
+  - Der Muskelkater sank. Der Kraftverlust direkt nach einem 15-minütigen Standard-Bergablauf blieb gleich.
+  - Aerobe Gewinne und eine bessere Ökonomie bringen sie nicht (Toyomura et al. 2018; Shaw et al. 2018).
+  - Ein dritter Reiz senkt den Kraftverlust nicht weiter als der zweite (Lindsay et al. 2021).
+- **Bei trainierten Trailläufern** hing regelmässiges Bergab-Training mit weniger Schaden zusammen: CK 182 gegen 290 U/L (Martinez-Navarro et al. 2026a, Querschnitt).
+
+**Was nicht belegt ist:**
+- Keine Studie misst Muskelschaden oder Zielzeit **im Rennen** als Endpunkt.
+- Ob die grösste Abfahrt am Stück oder die Summe den Schaden besser vorhersagt, ist nicht untersucht.
+- Gefälle über 15 % und Tempo über 15 km/h sind kaum untersucht (Bontemps 2020).
+
+→ Die Richtung ist belegt, die Zahlen unten sind Setzungen (Best Practice, Evidenzgrad C).
+
+**R-72 — Bergab vorbereiten**
+
+Gilt, wenn ein A- oder B-Rennen eine Abfahrt am Stück von mindestens 300 m hat (Setzung).
+
+- **(a) Zählweise:**
+  - Jeder Abstieg zu Fuss zählt voll, gelaufen oder gegangen. Auch Bergabgehen schädigt und schützt (Maeo 2015, 2017).
+  - Abfahrten mit Rad oder MTB zählen nicht (Setzung).
+- **(b) Ziel:**
+  - Spätestens 10 Tage vor dem Rennen und vor dem Taperbeginn steht mindestens eine Einheit mit einer zusammenhängenden Abfahrt von **mindestens der Hälfte der Rennabfahrt**.
+  - Grund: Beim Bergabgehen schützte die halbe Dosis die ganze um 54–61 % (Maeo 2015, gesunde junge Erwachsene mit Rucksack).
+  - Für Läufer ist die Dosis nicht bestimmt, die Hälfte ist gesetzt.
+  - Am besten liegt sie 14–21 Tage vorher (R-73a).
+- **(c) Aufbau:**
+  - Beginn mit 100–150 m am Stück, locker.
+  - 1, höchstens 2 Einheiten pro Woche mit Abfahrtsteil.
+  - Eine neue Spitze liegt höchstens bei `max(1.10 × grösste Abfahrt der letzten 30 Tage, diese + 100 m)`, nie über dem Doppelten, und mindestens 72 h nach der letzten neuen Spitze.
+  - Gründe:
+    - Klein beginnen und über mehr als 2 Wochen steigern (Schwane et al. 1987).
+    - Die Spitzenregel ist dieselbe wie bergauf (R-69a), übertragen aus der Distanz-Kohorte (Frandsen 2025).
+    - Die Verdoppelung, die die Autoren von Maeo 2017 vorschlagen (5 → 10 → 20 → 40 Minuten, selbst ungeprüft), bleibt die obere Grenze.
+    - Bei Trainierten ist die Kraft nach 72 h zurück (Bontemps 2020).
+- **(d) Zu wenig Zeit:**
+  - Lässt sich das Ziel mit (c) bis 10 Tage vorher nicht erreichen, wird **nicht aufgeholt**.
+  - Der Coach sagt offen, dass die grossen Rennabfahrten Muskelschaden verursachen werden, und rät zu defensivem Pacing bergab (Konfliktmeldung wie R-04).
+  - Wer ganz ungewohnt ist, bekommt etwa 7 Tage vorher eine kleine, schadenfreie Abfahrt (100–150 m, locker). Solche Dosen schützten nach einer Woche (Maeo 2017; Lin et al. 2015), nach zwei nicht mehr (Lin 2015). Das ist die einzige Ausnahme von R-73c.
+- **(e) Auffrischen:** Ab 8 Wochen vor dem Rennen gilt: Gab es in den letzten 14 Tagen keine Einheit mit mindestens `max(200 m, 0.25 × Rennabfahrt)` Abstieg, kommt eine dazu, in gewohnter Grösse und locker. Der Schutz ist für 2–3 Wochen belegt, 14 Tage liegen darin.
+- **(f) Wiedereinstieg:**
+  - Nach 4 Wochen ohne Einheit mit mindestens 200 m Abstieg gilt der Athlet als ungewohnt. Der Aufbau nach (c) beginnt von vorn, nicht beim alten Maximum.
+  - Grund: Den Kraftverlust dämpfte ein früherer Lauf nach 4 Wochen noch (Maeo 2015), nach 5 nicht mehr (Eston 2000). Muskelkater und CK blieben bis 6 Wochen gedämpft (Byrnes 1985).
+  - Die 4 Wochen sind gesetzt.
+- **(g) Steilheit:**
+  - Die Dosis misst sich in Metern, ohne Gewicht je Gefälleklasse.
+  - Liegt mindestens ein Fünftel des Rennabstiegs in Abschnitten über 20 %, kommen Abfahrten ähnlicher Steilheit in die Vorbereitung (Setzung).
+  - Flaches Gehen schützte nicht (Maeo 2017).
+  - Gefälle unter 10 % sind als Schadensreiz kaum untersucht. Als Training verbesserten 8 Wochen bei −5 % die Laufökonomie nicht, Schadensmarker wurden dabei nicht gemessen (Shaw 2018).
+- **(h) Erwartung:**
+  - Der Coach verspricht kein Rennen ohne Muskelkater. Vorbereitung dämpft den Schaden etwa auf die Hälfte, verhindert ihn aber nicht (Maeo 2015, 2017; Khassetarash 2022).
+  - Der Kraftverlust direkt nach einer Abfahrt ändert sich durch Wiederholung kaum (Bontemps 2025, Untrainierte).
+- **(i) Kein Ersatz für aerobe Arbeit:** Bergab-Minuten zählen normal im Volumen. Sie gelten als Reiz für Kraft und Belastbarkeit, nicht für VO2max oder Ökonomie (Toyomura 2018; Shaw 2018).
+
+### 19.6 Taper vor Bergrennen
+
+**Was belegt ist:**
+- Der allgemeine Taper ist **gut** belegt: rund 2 Wochen, Volumen −41 bis −60 %, Intensität und Häufigkeit bleiben (Bosquet et al. 2007; Wang et al. 2023). **R-08 bleibt unverändert.**
+- **Die Erholung nach einem Bergablauf braucht Tage** (Beleglage mittel):
+  - Kraft 3–4 Tage, bei Ungewohnten länger (Coratella et al. 2024; Khassetarash 2022; Bontemps 2020).
+  - Nach einer harten Trail-Abfahrt fehlen nach 2 Tagen noch 9–10 % (Giandolini 2016a).
+  - Die Laufökonomie ist 3 Tage lang schlechter, bei hoher Intensität 5–7 Tage (Chen et al. 2007, 2009, 2008).
+  - Nach schwerer, ungewohnter Exzentrik dauert es mehr als eine Woche (Paulsen et al. 2012).
+- **Der Schutz hält dagegen Wochen:** siehe 19.5.
+- Amateure senken ihre Last vor langen Trails und Ultras deutlich, vor allem in den letzten 1–2 Wochen (Matos et al. 2020b, beschreibend).
+- **Nach dem Rennen:**
+  - 166 km mit 9'500 m auf und ab: Kniestrecker −35 %, Waden −39 %, CK von 144 auf 13'633 U/L. Der grösste Teil der Erholung war bis Tag 9 erreicht, der Ausgangswert an Tag 16 (Millet et al. 2011).
+  - Nach 55 km Trail fehlten 32 % (Junge) und 40 % (Masters) Kraft, Masters erholten sich langsamer (Easthope et al. 2010).
+
+**Was nicht belegt ist:**
+- Einen Taper speziell für Trail-, Berg- oder Ultrarennen hat niemand untersucht.
+- Ob Abstiege im Taper früher sinken sollen als das übrige Volumen, ist ungeprüft. Es folgt aber aus den beiden Befunden oben: Die Erholung braucht Tage, der Schutz hält Wochen.
+
+→ **Best Practice (Evidenzgrad C).**
+
+**R-73 — Abstiege und Kraft vor und nach dem Rennen**
+- **(a) Letzte grosse Abfahrt:**
+  - Die letzte Einheit, die eine neue Abstiegsspitze setzt oder das Ziel aus R-72b erfüllt, liegt **10–28 Tage vor dem Rennen, am besten 14–21**, und vor dem Taperbeginn.
+  - Grund: Die Erholung braucht bis 7 Tage, der Schutz ist nach 2–3 Wochen belegt.
+- **(b) Ab Taperbeginn, spätestens 10 Tage vorher:**
+  - keine neue Abstiegsspitze, keine Einheit mit mindestens der halben Rennabfahrt, keine schnellen Bergab-Intervalle;
+  - der Wochenabstieg sinkt um 50–60 % wie das Volumen, die steilsten Abschnitte fallen zuerst weg;
+  - **nicht auf null:** 1–2 kurze, lockere Bergab-Abschnitte pro Woche.
+- **(c) 5–9 Tage vorher:** nur gewohnte Abfahrten, höchstens die Hälfte des 6-Wochen-Maximums, locker. Ausnahme: R-72d.
+- **(d) Letzte 4 Tage:**
+  - Keine geplante Bergab-Einheit. Unvermeidliche Abfahrten sind höchstens 150 m am Stück, locker.
+  - Grund: 110 m bergab gehend zeigten keine Schadenszeichen (Maeo 2017). Rund 210 m bei −10 % kosteten keine Ökonomie, brachten aber 2 Tage Muskelkater (Braun & Paulson 2012).
+- **(e) Kraft im Taper:**
+  - Die letzte schwere oder exzentrisch betonte Einheit liegt mindestens 10 Tage vor dem Rennen.
+  - 5–7 Tage vorher folgt eine Erhaltungseinheit: gleiche Last, halbe Sätze, keine neue Übung, keine Niedersprünge.
+  - In den letzten 3–4 Tagen nichts Exzentrisches mehr.
+  - Nicht auf null, weil die exzentrische Kraft bei Pausen als Erstes verloren geht (Hortobágyi et al. 1993).
+- **(f) Keine automatische Vorbelastung:** Eine isometrische Vorbelastung 2 Tage vor dem Rennen plant die Engine nicht ein. Sie dämpfte bei Untrainierten den Muskelkater, nicht aber CK und Ökonomie, und vor einem Rennen ist sie nie geprüft worden (Lima et al. 2018; Boyd et al. 2023). Höchstens ein Hinweis.
+- **(g) Fehlende Gewöhnung:** siehe R-72d.
+- **(h) Nach dem Rennen:**
+  - Nach einem Rennen mit mindestens 1'000 m Abstieg: mindestens 7 Tage keine neue Abstiegsspitze und keine Schlüsseleinheit.
+  - Ab 5'000 m Abstieg oder über 100 km: 10–14 Tage.
+  - Die Schwellen sind gesetzt.
+
+### 19.7 Abstieg als Last, und wo er fehlt
+
+**Was belegt ist:**
+- **Bergab arbeitet der Stoffwechsel wenig.** Der Energiebedarf sinkt bis etwa −20 % auf rund die Hälfte: 1.73 statt 3.40 J/kg/m (Minetti 2002). Puls, VO2 und Laktat liegen beim gleichen relativen Tempo tiefer als flach (Tallis 2024). Bei gleicher Geschwindigkeit liegen sie weit tiefer als bergauf (Lemire et al. 2018).
+- **Der Schaden entsteht trotzdem:** 45 Minuten bergab bei 57 % VO2max brachten Muskelkater und CK +351 %, 45 Minuten flach bei 78 % nichts (Schwane 1983). Beleglage **gut**.
+- **Der Puls ist kein Schadensmass:**
+  - Bergab driftet er gleich stark, ob der Schaden gross ist oder klein (Westerlind et al. 1992).
+  - Bei gleicher VO2 liegt er bergab sogar höher (Lemire et al. 2020).
+  - Bei schneller Abfahrt erreicht er das Maximum (Lemire et al. 2021b).
+
+  Die Autoren mahnen, Puls, VO2 und Ventilation bergab nur mit Vorsicht als Intensitätsmass zu lesen (Lemire 2018). Watt folgen dem Stoffwechsel (Gravina-Cognetti et al. 2025, geprüft zwischen −7 und +7 %) und sehen die exzentrische Last deshalb vermutlich ebenso wenig.
+- **Ein validiertes Lastmodell für Abstiegsmeter fand die Recherche nicht.**
+  - Vorgeschlagen ist, mechanische und physiologische Last getrennt zu führen (Vanrenterghem et al. 2017; Paquette et al. 2020). Die Begriffe innere und äussere Last klärt Impellizzeri et al. 2019.
+  - Das ist ein Konzept, keine Validierung.
+- **Nach einer schädigenden Abfahrt** ist das Laufen beim gleichen Tempo teurer:
+  - Sauerstoffverbrauch, Puls und RPE sind bis 3 Tage erhöht, der Sauerstoffverbrauch um 4–7 % (Chen 2007);
+  - bei Trainierten liegen die Energiekosten nach 48 h um 3.2 % höher (Braun & Dutto 2003).
+- **Der Knochen wird bergab bei gleichem Tempo nicht stärker belastet:**
+  - Die Kräfte im Schienbein sind bergab tiefer. Die Dehnung hängt am Tempo, nicht am Gefälle (Baggaley et al. 2022, 2024).
+  - Weil man bergab meist schneller läuft, kann die Knochenlast im echten Lauf trotzdem höher sein.
+  - Beleglage **mittel**, eine Arbeitsgruppe.
+- **Auf gemischtem, hügeligem Gelände bestimmt vor allem die Dauer die Ermüdung** (Giandolini et al. 2016b, Übersicht). 6 × 5 Minuten bei −10 % in einem 120-Minuten-Lauf verstärkten den Kraftverlust nur mässig: −11 statt −6 % (Barrett & Maunder 2025).
+- **Was die Daten hergeben** (Produktion, 90 Tage, gemessen am 24.09.2026):
+  - Den Anstieg haben wir fast immer, den Abstieg fast nie. Strava liefert keinen, Garmin erst mit dem Detailabruf.
+  - Die Spur ist fast immer da; sie traegt den Abstand von Start zu Ziel (`Route.startZielM`), keine Hoehe.
+
+**R-74 — Abstieg als eigene Grösse**
+- **(a) Eigener Kanal statt Faktor:**
+  - Neben Minuten × MSK-Faktor führt die Engine den Abstieg getrennt:
+    - je Einheit,
+    - je Woche,
+    - das 6-Wochen-Maximum,
+    - die **Abdeckung**, also den Anteil der Fuss-Minuten mit bekanntem Abstieg.
+  - Abstieg wird nicht in Minuten, TSS oder Puls umgerechnet.
+  - Der Volumensprung bleibt zeitbasiert (R-69c).
+- **(b) Muskulär belastende Einheit:**
+  - Eine Einheit ab `max(300 m, 1.5 × Median der letzten 6 Wochen)` Abstieg oder mit neuer 6-Wochen-Spitze gilt als muskulär belastend, auch wenn Puls und TSS locker waren.
+  - Danach 48 h keine Schlüsseleinheit, nach einer neuen Spitze 72 h.
+  - Grund: CK und Muskelkater erreichen nach 24–48 h ihren Gipfel, die Kraft ist nach rund 72 h zurück (Bontemps 2020). Die Schwellen sind gesetzt.
+- **(c) Folgetage richtig lesen:**
+  - 1–3 Tage nach einer solchen Einheit ist ein höherer Puls oder ein höheres RPE beim gleichen Tempo **kein Formverlust**. Diese Tage fallen aus dem Ökonomie-Trend (R-80).
+  - Den Muskelkater erfragt der Coach nach 24–48 h beim Athleten, statt ihn aus dem Puls zu schliessen.
+- **(d) Fehlender Abstieg, ehrlich behandelt:**
+  - **Rundlauf:** Start und Ziel der Spur liegen höchstens 200 m auseinander (Setzung). Dann gilt Abstieg = Aufstieg. Das ist Geometrie, keine Schätzung: Summe Aufstieg − Summe Abstieg = Zielhöhe − Starthöhe.
+  - **Laufband ohne Gefälle:** Abstieg = 0.
+  - **Sonst unbekannt**, weder 0 noch gleich dem Aufstieg. Die Spur speichert keine Höhe, eine Punkt-zu-Punkt-Strecke bleibt also offen.
+    - Unbekannte Einheiten zählen nicht in die Summe, und die Abdeckung wird genannt („Abstieg für 9 von 12 Läufen bekannt").
+    - Regeln, die **zu wenig** Abstieg melden (R-72b, e, f), feuern bei einer Abdeckung unter 80 % nicht selbst. Dann fragt der Coach nach.
+    - Regeln, die **zu viel** melden (R-72c, R-73), rechnen mit der bekannten Summe als Untergrenze und nennen die Lücke.
+  - **Bergauf gelaufen, mit Bahn oder Lift hinunter**, und die Fahrt steht in der Spur: Der Rundlauf überschätzt dann den Abstieg. Der Coach fragt nach.
+- **(e) Entlastungswoche:**
+  - Der Wochenabstieg beträgt höchstens die Hälfte des Mittels der Belastungswochen.
+  - Keine Einheit über der Hälfte des 6-Wochen-Maximums.
+  - Eine kurze, lockere Abfahrt bleibt.
+  - Keine Studie dazu. Der Schutz nach einer schädigenden Dosis hält Wochen (19.5).
+  - Kleine, schadenfreie Reize erzeugen selbst einen Schutz, der etwa eine Woche hält (Lin et al. 2015; Maeo 2017). Deshalb bleibt die lockere Abfahrt in jeder Woche.
+  - → Best Practice C.
+- **(f) Knochen getrennt:** Abstieg geht nicht in eine Knochen- oder Stressfraktur-Logik ein. Dort zählen Tempo und Umfang.
+- **(g) Kein Multiplikator auf die Minuten:** Hügelige Dauerläufe zählen wie bisher über ihre Minuten. Der Abstieg ist zusätzliche Information.
+
+### 19.8 Exzentrische Kraft in der Kraftperiodisierung
+
+**Was belegt ist:**
+- Kraft verbessert Laufökonomie und Leistung im Flachen. Die drei Übersichten stimmen in der Richtung überein, die Effekte sind klein. Beleglage **mittel** (Llanos-Lagos et al. 2024; Eihara et al. 2022; Blagrove et al. 2018).
+- Eine Einheit pro Woche hielt die Gewinne, untersucht an Radfahrern und Fussballern, nicht an Läufern. Beleglage **dünn** (Rønnestad et al. 2010, 2011). Das deckt sich mit R-66.
+- Eine **exzentrische oder isometrische Vorbelastung** der Kniestrecker schützt Untrainierte vor den Folgen eines späteren Bergablaufs. Beleglage **mittel** (Eston et al. 1996; Lima et al. 2018; Metaanalyse Boyd et al. 2023; als 6-Wochen-Programm auch Kay et al. 2018).
+  - Danach gibt es weniger Muskelkater, meist weniger CK, und die Kraft kommt schneller zurück.
+  - Die isometrische Vorbelastung senkte die CK nicht, und die **Laufökonomie** nach dem Bergablauf blieb ungeschützt (Lima 2018).
+- **Schwere oder ungewohnte Exzentrik**, Niedersprünge eingeschlossen, verschlechtert Läufe für 24–48 Stunden oder länger. Beleglage **mittel** (Doma & Deakin 2013; Doma et al. 2017; Marcora & Bosio 2007: nach 100 Niedersprüngen war ein 30-Minuten-Lauf 48 Stunden später 4 % langsamer).
+
+**Was nicht belegt ist:**
+- Zu **trainierten Trailläufern** gibt es nur einen Querschnitt mit 36 Personen:
+  - Wer wöchentlich Bergab-Intervalle lief, hatte weniger Schaden.
+  - Krafttraining zweimal pro Woche hing nicht signifikant damit zusammen (Martinez-Navarro et al. 2026a).
+
+  Kraft **ergänzt** den spezifischen Reiz also, sie ersetzt ihn nicht. Beleglage **dünn**.
+- Ob exzentrisches Krafttraining die Leistung bergab oder im Trailrennen verbessert, prüft keine Interventionsstudie.
+
+**R-75 — Exzentrische Kraft**
+
+Gilt, wenn ein A- oder B-Rennen unter R-72 fällt oder Trail die Hauptsportart ist. Ergänzt R-66 und R-67, ersetzt sie nicht.
+- **Anatomische Anpassung:**
+  - 2 Einheiten pro Woche mit exzentrisch betonten, submaximalen Übungen in langer Muskellänge für Quadrizeps und Waden. Beispiele: langsame Step-downs, Split Squats, tiefe isometrische Halte, exzentrische Wadenheber.
+  - Jede neue Übung startet mit einer kleinen Erstdosis: höchstens 2 Sätze, nicht bis zum Versagen, mindestens 72 Stunden vor der nächsten Schlüsseleinheit (Setzung).
+- **Maximalkraft:**
+  - 2 Einheiten pro Woche schwer, bei 80–90 % 1RM.
+  - Jede Einheit enthält mindestens eine Übung mit langsam betonter Exzentrik der Kniestrecker, **für beide Beine**, weil der Schutz lokal ist. Dazu die Waden.
+- **Umwandlung:**
+  - Die schwere Last sinkt auf 1 Einheit pro Woche.
+  - Plyometrie läuft nach R-67. Niedersprünge zählen als schwere Exzentrik.
+  - Den spezifischen Reiz setzt das Bergablaufen selbst (R-72).
+- **Erhaltung:** 1 Einheit pro Woche, nie länger als 10 Tage ohne (Setzung). Eine kleine exzentrische Kniestrecker-Übung bleibt drin.
+- **Abstand:**
+  - Ein Kraft-Slot mit betonter Exzentrik oder Niedersprüngen liegt mindestens 48 Stunden vor einer Schlüsseleinheit.
+  - Geht das nicht, liegt er am selben Tag, mindestens 6 Stunden nach der harten Einheit, oder die Exzentrik fällt weg.
+  - Nach einer neuen Übung oder einem Volumensprung gelten 72 Stunden (Setzung).
+- **Kraft zählt nicht als Bergab-Gewöhnung.** Massgeblich bleiben die Abstiege zu Fuss (R-72).
+
+### 19.9 Bergauf: Gehen, wo es billiger ist
+
+**Was belegt ist:** Am Steilen ist Gehen günstiger als Laufen, um rund 8–9 % je Höhenmeter. Beleglage **gut**, vier Laborarbeiten stimmen überein:
+- Minetti et al. 2002 (bis ±45 %);
+- Giovanelli et al. 2016: bei 1'260 Hm/h spätestens ab rund 28 % Steigung (bei 16.6 % noch nicht);
+- Ortiz et al. 2017: bei 58 % Steigung bis etwa 1'260 Hm/h;
+- Finiel et al. 2026a: bei 800 Hm/h ab rund 13 %.
+
+Am günstigsten steigt man zwischen etwa 20 und 35° (Giovanelli 2016).
+
+**Was das heisst:**
+- Der Wechsel ist im Kern eine **Geschwindigkeitsgrenze** entlang des Wegs, die mit der Steigung sinkt. Bei 800 Hm/h auf 12.6 % liegt sie bei etwa 1.8 m/s (Finiel 2026a).
+- Wer langsam steigt (Ultra, Einsteiger), geht deshalb früher. Wer schnell steigt, läuft auf mittleren Steigungen länger wirtschaftlich. Beleglage **mittel**.
+- **Der Puls ist kein brauchbares Wechselsignal:** Sein Optimum weicht vom energetischen ab (Brill & Kram 2021; Finiel 2026a).
+- Die Pulszonen aus dem flachen Test gelten bergauf unverändert: HFmax und Schwelle sind bei 0, 12.5 und 25 % gleich (Balducci et al. 2016).
+
+**Was nicht belegt ist:**
+- Ob man das Gehen gezielt trainieren muss, hat niemand untersucht.
+- **Dafür spricht:**
+  - Die Ökonomie am Steilen ist eine eigene Grösse. Ab etwa ±10 % hängt sie nur noch schwach mit der flachen zusammen (Espeit 2026; Balducci 2016), bei ±20 % nicht mehr (Lemire 2021a).
+  - Steiles Gehen ist eine andere Gangart als steiles Laufen, und steiles Laufen ähnelt dem flachen (Whiting et al. 2020). Lauftraining übt das steile Gehen also kaum mit.
+- **Dagegen spricht:** Die Gehökonomie ist im Ultra kein unabhängiger Leistungsfaktor neben der VO2peak (Martinez-Navarro et al. 2026b).
+
+→ **Best Practice (Evidenzgrad C).**
+
+**R-76 — Gehen am Steilen**
+- **(a) Strategie im Rennen:**
+  - Abschnitte über 20 % plant der Coach als zügiges Gehen ein und nennt es Strategie, nicht Schwäche.
+  - Ausnahme: Wer dort schneller als etwa 1'400 Hm/h steigt, darf laufen. Das ist gesetzt:
+    - Bei 1'260 Hm/h war Gehen noch billiger (Giovanelli 2016).
+    - Bei 30° und 1'440 Hm/h gab es keinen Unterschied mehr (Ortiz 2017).
+  - Zwischen 10 und 20 % gibt es keine feste Vorgabe. Faustregel: gehen, sobald das Lauftempo auf dem Abschnitt unter etwa 6 km/h fiele, an steileren Abschnitten früher. Das ist gesetzt (Finiel 2026a: 6.3 km/h bei 12.6 % und 800 Hm/h).
+  - Keine Uhr-Regel über den Puls.
+- **(b) Gehtraining:**
+  - **Wann:** Das A-Rennen hat mindestens 1 km über 20 %, oder sein grösster Anstieg am Stück hat im Schnitt mindestens 15 % bei mindestens 300 Hm.
+  - **Umfang:**
+    - In den letzten rund 8 Wochen eine Einheit pro Belastungswoche mit Gehblöcken am Steilen: im Gelände ab 15 %, sonst auf dem Laufband ab 15 % oder auf der Treppe.
+    - Die Blöcke wachsen bis zur Dauer des grössten Rennanstiegs. Mehrere Blöcke dürfen sich summieren.
+    - In der Entlastungswoche wird der Block halbiert.
+- **(c) Uhr:**
+  - Ziel ist der Puls in der Rennzone, die RPE steht im Schrittnamen, **nie eine Pace**.
+  - Höhenmeter pro Stunde vom Laufband oder von der Treppe nicht ins Gelände übertragen. Das Band kostete im Pilotversuch rund 8 % weniger (Giovanelli 2022a), die Treppe ab 26° 6–10 % weniger (Finiel 2026b).
+
+### 19.10 Stöcke
+
+**Was belegt ist:**
+- **Bergauf am Steilen** sparen Stöcke wenig bis keine Energie: 0 bis −3 % je Höhenmeter, und das nur ab etwa 25°. Die Streuung ist grösser als der Mittelwert (Giovanelli et al. 2019).
+- Sie senken aber deutlich das **Anstrengungsempfinden**, um 14–18 % ab etwa 15° (Giovanelli 2019; Beleglage gut). Die **Fusskräfte** sinken um 2–5 % (Giovanelli 2023).
+- Ein kurzer maximaler Anstieg geht etwa 2.5 % schneller (Giovanelli et al. 2022b, 2023).
+- Frisch und submaximal sparen sie keine Energie (Giovanelli 2022b), entlasten die Beine aber leicht (Giovanelli 2023, 2026). Nach einer Rennsimulation über 31 km sparen sie wieder rund 2.5 % Energie (Giovanelli et al. 2026).
+- **Flach bis mässig steil** erhöhen Stöcke meist Sauerstoffaufnahme und Puls, ohne dass die RPE steigt (Saunders et al. 2008; Pellegrini et al. 2015).
+- **Bergab gehend** senken sie die Kniebelastung um 12–25 % (Schwameder et al. 1999) und den Muskelschaden nach einer Bergwanderung (Howatson et al. 2011).
+- Zum Bergablaufen mit Stöcken fand die Recherche nur eine kleine Studie (Daviaux et al. 2013). Sie mass bei 10 Läufern auf −6° und 11.5 km/h nur den Plantardruck. Beleglage dünn.
+
+**Was nicht belegt ist:** Ob man mit Stöcken trainieren sollte, hat niemand untersucht. Einiges spricht dafür, dass es Übung braucht:
+- Stöcke verändern das Schrittbild: Frequenz −6.7 %, Schrittlänge +8.6 % (Giovanelli 2019).
+- Sie verlagern Arbeit auf die Arme, das Arm-EMG steigt um rund 95 % (Foissac et al. 2008).
+- Wie viel die Arme übernehmen, hängt an der Technik. Beim flachen Nordic Walking senkte jede Abweichung Armarbeit und Energieumsatz (Pellegrini et al. 2018). Für steiles Gehen ist das nicht untersucht.
+
+→ **Best Practice (Evidenzgrad C).**
+
+**R-77 — Stöcke**
+- **Wenn der Athlet im Rennen Stöcke nutzen will und die Strecke Abschnitte über 20 % hat:**
+  - Stöcke ab etwa 25 % einsetzen, unter etwa 15 % verstauen.
+  - Der Coach verspricht kein Energiesparen, sondern ein leichteres Gefühl und entlastete Beine.
+  - Ab spätestens 6–8 Wochen vor dem Rennen geht der Athlet etwa die Hälfte der steilen Gehblöcke aus R-76 mit Stöcken. Die andere Hälfte bleibt ohne, sie erhält den Reiz für die Beine.
+  - Dazu Kraftausdauer im Oberkörper (Trizeps, Latissimus) im Kraft-Slot.
+- **Uhr mit Stöcken:** Ziel ist der **Puls, nicht die RPE**. Stöcke senken die RPE, nicht den Puls, ein RPE-Ziel führte also zu mehr Last.
+- **Ohne Abschnitte über 20 %:** Der Coach rät von Stöcken ab, weil sie auf laufbarem Gelände mehr kosten.
+- **Steile Abstiege, gehend oder langsam:** Stöcke empfehlen, besonders bei Kniebeschwerden.
+
+### 19.11 Bergintervalle als Form des hochintensiven Trainings
+
+**Was belegt ist:**
+- Bei trainierten Läufern verbessern Bergintervalle die Laufökonomie und die Leistung (Barnes et al. 2013: 5 km im Mittel +2.0 %, vorher gegen nachher, ohne Kontrollgruppe). Sie wirken ungefähr so wie flache Intervalle (Ferley et al. 2013, 2014; Marterer et al. 2018). Beleglage **mittel**.
+- **Besser als flache Intervalle sind sie nicht nachgewiesen.**
+  - Eine Metaanalyse findet gepoolt keine signifikanten Effekte, bei geringer Sicherheit der Evidenz (Tham et al. 2026).
+  - Flache Intervalle übertragen sich besser auf flache Leistung (Ferley 2013).
+- **Der klare Vorteil ist mechanisch:**
+  - Bei gleicher Sauerstoffaufnahme ist die vertikale Belastungsrate bei 5 % um 27 % und bei 10 % um 54 % kleiner (Lemire et al. 2022, Sports Med Open).
+  - Bei +9° fehlt die Aufprallspitze ganz, dafür steigen die Antriebskräfte um 75 % (Gottschall & Kram 2005).
+  - Beleglage **gut**. Weniger Verletzungen sind damit **nicht** gezeigt.
+- **Steuerung:**
+  - Die Pace taugt draussen nicht: Die Laufkosten steigen bis +45 % Steigung auf das 5.6-Fache (Minetti 2002).
+  - Die Pulszonen aus dem flachen Test gelten bergauf (Balducci 2016; Lemire et al. 2024). Wie schnell der Puls sein Plateau erreicht, hängt bergauf von der Intensität ab (Ferley & Vukovich 2015).
+  - Laufleistung (Stryd) ist auf dem Laufband bis 8–10 % gültig:
+    - bis 8 %, mit 2–4 % Unterschätzung bei 6 und 8 % (van Rassel et al. 2026);
+    - bis 10 % (Adejuwon et al. 2026).
+  - Selbst gesteuerte Intervalle landen bei einer RPE von etwa 17 und bei rund 92 % der VO2max (Seiler & Sjursen 2004; Seiler & Hetlelid 2005).
+
+**R-78 — Bergintervalle**
+- **Wann:** Das A-Rennen hat mindestens 15 % seiner Distanz über 3 % Steigung, oder sein grösster Anstieg am Stück hat mindestens 300 Hm. Dann ist in den letzten 6–10 Wochen pro Belastungswoche **genau ein** HIT-Slot ein Bergintervall (Setzung).
+- **Bei zwei HIT-Slots bleibt der zweite flach.** Ausnahme sind reine Bergaufrennen wie Vertical Kilometer oder Berglauf.
+- **Formate, abwechselnd:**
+  - lang: 4–6 × 3–5 Minuten bei 5–10 %, 2–3 Minuten Pause, gehend zurück;
+  - kurz: 10–14 × 30 Sekunden bei etwa 10 %, sehr hart, Pause 1:3, gehend;
+  - für Ultras optional an der Schwelle: 2–3 × 8–12 Minuten.
+
+  Die Formate folgen den Protokollen der Studien, die Auswahl ist gesetzt.
+- **Belastung:** Ein Bergintervall zählt als volle HIT-Einheit, seine Höhenmeter zählen in die Woche.
+- **Vorgeschichte:**
+  - Bei Aufprall- oder Knochenstress-Vorgeschichte ist bergauf die bevorzugte HIT-Form.
+  - Bei Beschwerden an Wade oder Achillessehne ist Vorsicht geboten, wegen der Antriebskräfte.
+  - Die Pausen bergab werden gegangen, nicht gerannt.
+
+**R-79 — Zielgrösse der Uhr-Schritte bergauf**
+- Bergauf im Gelände **nie ein Pace-Ziel**.
+- **Leistung**, wenn ein Laufleistungsmesser vorhanden ist und die Steigung höchstens 10 % beträgt. Die Werte des flachen Formats werden unverändert übernommen.
+- **Puls** bei Intervallen ab 2–3 Minuten, mit den flachen Zonen. Gewertet wird er erst ab der zweiten Hälfte des Intervalls, davor läuft man nach Gefühl. Das ist gesetzt: Der Puls braucht zu Beginn Zeit bis zum Plateau.
+- **RPE im Schrittnamen** bei kürzeren Intervallen: etwa 17 am Ende langer, 18–19 bei Sprints.
+- **Laufband:** Eine Pace ist nur umgerechnet zulässig, z.B. rund 68 % der flachen vVO2max bei 10 % für 3–5 Minuten (Ferley & Vukovich 2015).
+- **Nachprüfung im Code:** Ein als Anstieg beschrifteter Schritt verliert ein Pace-Ziel, bevor er auf die Uhr geht. Das ist eine feste Regel, keine Bitte ans Modell.
+
+### 19.12 Auswertung im Gelände: Ökonomie und Drift
+
+**Befund (gemessen am 24.09.2026 in Produktion, nur lesend):** Der tempobasierte Effizienzfaktor (Tempo je Herzschlag) und die aerobe Drift sehen das Gelände nicht.
+- Beim Trail-Athleten 485e337f haben hügelige Läufe (ab 25 Hm/km) einen 21 % tieferen Effizienzfaktor als flache. Sein Trend steht auf „fallend −18.7 %", mit der Deutung „Ermüdung, Hitze oder Infekt".
+- Physikalisch ist das zu erwarten: Die Kosten je Meter steigen mit der Steigung (Minetti 2002).
+- Nach einer schädigenden Abfahrt ist das Laufen 2–3 Tage teurer (Chen 2007; Braun & Dutto 2003).
+
+**R-80 — Ökonomie und Drift nur aus flachen Läufen**
+- Der tempobasierte Effizienzfaktor, sein Trend und die aerobe Drift rechnen nur mit Läufen **unter 10 Hm/km** (Setzung, wie die 3-%-Rauschgrenze daneben). Hügelige Läufe fallen aus dem Tempo-Trend, statt ihn zu verfälschen.
+- Der Watt-Trend bleibt: Leistung rechnet die Steigung mit ein, wenn auch nicht die exzentrische Last.
+- Die 3 Tage nach einer muskulär belastenden Einheit (R-74b) fallen ebenfalls aus dem Trend.
+- Ohne genug flache Läufe steht beim Trend „zu wenig flache Läufe", keine Zahl. Das betrifft auch Flaschenhals (6.4), RF-11 und die RED-S-Lage, die diesen Trend lesen.

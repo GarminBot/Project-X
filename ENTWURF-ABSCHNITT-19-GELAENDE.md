@@ -1,8 +1,8 @@
 # Entwurf: Abschnitt 19 — Gelände (Höhenmeter, Bergab, Bergauf)
 
-**Status:** Entwurf zur Entscheidung, Phase 4 von [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md). Stand 24.09.2026.
+**Status:** Entschieden am 24.09.2026, alle neun Punkte aus Teil D wie vorgeschlagen, Punkt 8 (Einheiten-Spitze fuer alle Laeufer) sofort statt spaeter. Der Wortlaut aus Teil B steht seither als Abschnitt 19 in `web/docs/TRAININGSWISSENSCHAFT.md`, das Register als 0.7 (R-69 bis R-81), R-81 als 5.4.1. Phase 4 von [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md).
 
-Nichts davon steht im Referenzdokument und nichts davon im Code. Der Wortlaut in Teil B ist der Vorschlag für `web/docs/TRAININGSWISSENSCHAFT.md`. **Fynn entscheidet über den Inhalt, bevor er ins Dokument geht** (Auftrag, Phase 4 Punkt 2).
+Dieses Dokument bleibt als Entscheidungsgrundlage stehen: Teil D (was entschieden wurde), Teil E (die vollen Quellenangaben, auf die Abschnitt 18 verweist) und Teil F (die Pruefung).
 
 ## Kurz
 
