@@ -464,7 +464,7 @@ Seit dem 24.09.2026 wählen die Athleten die Übungsvideos gemeinsam (`lib/uebun
 
 **Kontingent:** 10 000 Einheiten am Tag, eine Suche kostet 100 — also rund **100 Suchen am Tag für alle zusammen**, kostenlos. Ist es aufgebraucht, sagt die Karte das und bietet „Link einfügen" an. Erhöhen lässt es sich nur über einen Antrag bei Google (Formular „YouTube API Services — Audit and Quota Extension").
 
-**Nicht geprüft (Stand 24.09.2026):** kein Aufruf gegen die echte Data API — es gab keinen Schlüssel. Die Antwortform (`items[].id.videoId`, `snippet.title` mit HTML-Entitäten) und die Fehlergründe (`quotaExceeded`, `keyInvalid`) stammen aus der Referenz und sind in `tests/youtube.test.mjs` gestellt. Nach dem Setzen: auf /plan bei einer Übung „Passt nicht" → „Anderes Video wählen" → Suchen. Kommt „Die Suche geht gerade nicht", steht im Vercel-Log `YouTube-Suche: der API-Schluessel wird abgelehnt`.
+**Stand 24.09.2026: eingerichtet und in Produktion bestätigt.** Der Betreiber hat den Schlüssel gesetzt, die Suche lief; die erste Wahl (bei „Plyometrie Stufe 1") steht in `uebung_videos` mit Titel und Kanal aus oEmbed. Die Fehlergründe (`quotaExceeded`, `keyInvalid`) sind weiterhin nur in `tests/youtube.test.mjs` gestellt, nicht echt ausgelöst. Kommt auf der Karte „Die Suche geht gerade nicht", steht im Vercel-Log `YouTube-Suche: der API-Schluessel wird abgelehnt`; „für heute ausgeschöpft" heisst: das Tageskontingent ist aufgebraucht.
 
 ## 11. Apple Health verbinden (inkl. Cronometer-Ernährung)
 
