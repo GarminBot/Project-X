@@ -25,7 +25,7 @@ Was ankommt: Trainings mit Runden, Zonen und Garmins eigenem Urteil zur Einheit,
 
 ## Apple Health — die Sync-App
 
-Apple Health hat keine Schnittstelle nach aussen; Daten verlassen das iPhone nur, wenn eine App auf dem Gerät sie schickt. Deshalb gibt es die Sniixx-Sync-App „AI-Coach Sync": Du installierst sie über TestFlight (Beta), koppelst sie mit einem QR-Code aus der App, und sie schickt von selbst, was du freigibst — Schlaf mit Phasen, Ruhepuls, HRV, Trainings von der Apple Watch, Schritte, Gewicht, und die Tagesbilanz aus Cronometer, wenn du Cronometer an Apple Health angebunden hast.
+Apple Health hat keine Schnittstelle nach aussen; Daten verlassen das iPhone nur, wenn eine App auf dem Gerät sie schickt. Deshalb gibt es die App „Sniixx Sync": Du installierst sie über TestFlight (Beta), koppelst sie mit einem QR-Code aus der App, und sie schickt von selbst, was du freigibst — Schlaf mit Phasen, Ruhepuls, HRV, Trainings von der Apple Watch, Schritte, Gewicht, und die Tagesbilanz aus Cronometer, wenn du Cronometer an Apple Health angebunden hast.
 
 Zwei Grenzen, die Apple setzt: Bei gesperrtem iPhone liest keine App Gesundheitsdaten — die Nacht kommt beim ersten Entsperren am Morgen an, nicht während du schläfst. Und geplante Trainings auf die Apple Watch übertragen geht heute nicht.
 

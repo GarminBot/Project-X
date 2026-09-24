@@ -42,7 +42,7 @@ function warnungen(z: Zustand, hkOk: boolean): string[] {
   const letzter = z.protokoll[z.protokoll.length - 1];
   if (letzter && /fehlgeschlagen|nicht erreichbar|Zeit(?:ue|ü)berschreitung/.test(letzter.ergebnis)) w.push(`Letzter Lauf: ${letzter.ergebnis}`);
   if (z.letzterErfolgAt && z.gesamtSamples === 0 && z.typesWanted.length > 0) {
-    w.push("Verbunden, aber noch kein einziger Wert angekommen — Freigabe prüfen: Einstellungen › Datenschutz & Sicherheit › Health › AI-Coach Sync.");
+    w.push("Verbunden, aber noch kein einziger Wert angekommen — Freigabe prüfen: Einstellungen › Datenschutz & Sicherheit › Health › Sniixx Sync.");
   }
   return w;
 }
@@ -153,7 +153,7 @@ export default function App() {
     <SafeAreaView style={[s.seite, { backgroundColor: c.bg }]}>
       <StatusBar style={dunkel ? "light" : "dark"} />
       <ScrollView contentContainerStyle={s.inhalt}>
-        <Text style={[s.titel, { color: c.text }]}>AI-Coach Sync</Text>
+        <Text style={[s.titel, { color: c.text }]}>Sniixx Sync</Text>
 
         {!kopplung ? (
           <View>

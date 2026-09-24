@@ -1,6 +1,6 @@
-# AI-Coach Sync (iOS)
+# Sniixx Sync (iOS)
 
-Die Sync-App: liest Apple Health auf dem iPhone und schickt alles an den eigenen AI-Coach-Server (`web/`). Nur Transport — gerechnet wird auf dem Server. Der Plan und die Entscheidungen stehen in [../AUFTRAG-IOS-SYNC-APP.md](../AUFTRAG-IOS-SYNC-APP.md).
+Die Sync-App: liest Apple Health auf dem iPhone und schickt alles an den eigenen Sniixx-Server (`web/`). Nur Transport — gerechnet wird auf dem Server. Der Plan und die Entscheidungen stehen in [../AUFTRAG-IOS-SYNC-APP.md](../AUFTRAG-IOS-SYNC-APP.md).
 
 ## Was hier liegt
 

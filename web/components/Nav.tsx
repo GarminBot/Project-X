@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import InstallMenueEintrag from "./InstallMenueEintrag";
 import ThemeSchalter from "./ThemeSchalter";
+import Zeichen from "./Zeichen";
 import { darfRunclubsSehen } from "@/lib/runclubSichtbarkeit";
 
 /**
@@ -96,9 +97,7 @@ export default function Nav({
             der oeffentlichen Seite waere das ein Sprung ins Formular statt
             zurueck zum Anfang. */}
         <Link href={user ? "/" : "/start"} className="flex shrink-0 items-center gap-2">
-          <span className="grid h-7 w-7 place-items-center rounded-lg bg-brand text-[13px] font-bold text-[color:var(--brand-foreground)]">
-            S
-          </span>
+          <Zeichen className="h-7 w-7 shrink-0" />
           <span className="font-[family-name:var(--font-display)] text-[15px] font-semibold tracking-tight">
             Sniixx
           </span>

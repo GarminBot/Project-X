@@ -8,7 +8,7 @@ Stand: 24. September 2026
 
 ## 1. Wer mit wem
 
-Diese Bedingungen gelten zwischen dir und **Sniixx Intelligence**, Einzelfirma, Inhaber Fynn Zumstein, Haltenstrasse 10, 5444 Künten, Schweiz (im Folgenden „Sniixx"). Sie gelten für die Website sniixx.com, die Web-App Sniixx, die iOS-App „AI-Coach Sync" und alle damit verbundenen Leistungen. Mit dem Anlegen eines Kontos nimmst du sie an; beim Abschluss eines Abos bestätigst du sie noch einmal ausdrücklich.
+Diese Bedingungen gelten zwischen dir und **Sniixx Intelligence**, Einzelfirma, Inhaber Fynn Zumstein, Haltenstrasse 10, 5444 Künten, Schweiz (im Folgenden „Sniixx"). Sie gelten für die Website sniixx.com, die Web-App Sniixx, die iOS-App „Sniixx Sync" und alle damit verbundenen Leistungen. Mit dem Anlegen eines Kontos nimmst du sie an; beim Abschluss eines Abos bestätigst du sie noch einmal ausdrücklich.
 
 ## 2. Was Sniixx leistet
 

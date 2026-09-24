@@ -62,7 +62,7 @@ Die Nutzung und Weitergabe von Informationen, die Sniixx über Google-Schnittste
 
 Sniixx's use and transfer to any other app of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
-## Die iOS-App „AI-Coach Sync" und Apple Health
+## Die iOS-App „Sniixx Sync" und Apple Health
 
 Die App liest die Health-Daten, die du im Apple-Dialog freigibst, und schickt sie an deinen Sniixx-Server. Sie speichert auf dem iPhone **keine Gesundheitsdaten** — nur den Kopplungsschlüssel (im Schlüsselbund) und Lesezeiger, damit sie weiss, was schon übertragen ist. Sie schreibt nichts nach Apple Health.
 

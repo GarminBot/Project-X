@@ -11,7 +11,8 @@
   ist. Sie darf NICHTS von aussen laden — keine Schrift, kein Stylesheet,
   kein Bild: offline kaeme davon nichts an. Alles steht inline. Die Farben
   sind die Tokens aus app/globals.css (tests/pwa.test.mjs prueft, dass jede
-  hier verwendete Farbe dort vorkommt). Dasselbe Theme-Skript wie in
+  hier verwendete Farbe dort vorkommt); ausgenommen das Zeichen, das seine
+  Farben aus public/marke/sniixx.svg mitbringt. Dasselbe Theme-Skript wie in
   app/layout.tsx, damit eine dunkle Wahl auch hier dunkel bleibt.
 -->
 <script>try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
@@ -32,9 +33,12 @@
 <body>
 <main>
   <div class="karte">
-    <svg class="marke" viewBox="0 0 1000 1000" aria-hidden="true">
-      <rect x="0" y="0" width="1000" height="1000" rx="220" ry="220" fill="var(--brand)"/>
-      <path d="M 640 360 A 140 140 0 1 0 500 500 A 140 140 0 1 1 360 640" fill="none" stroke="var(--brand-fg)" stroke-width="112" stroke-linecap="round" stroke-linejoin="round"/>
+    <svg class="marke" viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" rx="10" fill="#121615"/>
+      <rect x="19" y="27" width="9" height="23" rx="1.5" fill="#8bd4ab"/>
+      <rect x="36" y="27" width="9" height="23" rx="1.5" fill="#8bd4ab"/>
+      <rect x="19" y="14" width="9" height="9" rx="1.5" fill="#8bd4ab"/>
+      <rect x="36" y="14" width="9" height="9" rx="1.5" fill="#8bd4ab"/>
     </svg>
     <h1>Gerade keine Verbindung</h1>
     <p>Dein Plan, deine Trainings und der Coach liegen auf dem Server, nicht auf dem Gerät. Sobald du wieder online bist, geht es dort weiter, wo du warst.</p>

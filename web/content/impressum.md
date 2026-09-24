@@ -17,7 +17,7 @@ Schweiz
 
 E-Mail: [info@sniixx.com](mailto:info@sniixx.com)
 
-Sniixx Intelligence betreibt die Website sniixx.com, die Web-App Sniixx und die iOS-App „AI-Coach Sync". Vertragspartner für alle Abos ist Fynn Zumstein, Sniixx Intelligence. Sniixx Intelligence ist nicht im Handelsregister eingetragen.
+Sniixx Intelligence betreibt die Website sniixx.com, die Web-App Sniixx und die iOS-App „Sniixx Sync". Vertragspartner für alle Abos ist Fynn Zumstein, Sniixx Intelligence. Sniixx Intelligence ist nicht im Handelsregister eingetragen.
 
 ## Was Sniixx ist — und was nicht
 

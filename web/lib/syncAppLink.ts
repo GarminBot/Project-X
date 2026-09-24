@@ -10,7 +10,7 @@
 // mit demselben Code wieder zerlegen kann (Phase 2).
 
 export const SYNC_APP_SCHEMA = "aicoach-sync";
-export const SYNC_APP_NAME = "AI-Coach Sync";
+export const SYNC_APP_NAME = "Sniixx Sync";
 
 /**
  * Der oeffentliche TestFlight-Einladungslink der externen Gruppe, angelegt

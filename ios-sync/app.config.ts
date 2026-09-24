@@ -19,19 +19,23 @@ const BUNDLE_ID = process.env.SYNC_APP_BUNDLE_ID ?? "com.sniixx.sync";
 // Der Text im HealthKit-Freigabedialog. Bewusst konkret: die Freigabe deckt
 // ALLE Typen ab, und wer sie erteilt, soll wissen, wohin die Daten gehen.
 const HEALTH_HINWEIS =
-  "AI-Coach Sync liest deine Health-Daten (Training, Schlaf, Puls, Aktivität, Körperwerte) " +
+  "Sniixx Sync liest deine Health-Daten (Training, Schlaf, Puls, Aktivität, Körperwerte) " +
   "und schickt sie an dein Sniixx-Konto, wo dein Coach sie auswertet, auch mit einem KI-Sprachmodell. " +
   "Auf dem iPhone wird nichts davon gespeichert.";
 
 const config: ExpoConfig = {
-  name: "AI-Coach Sync",
+  name: "Sniixx Sync",
   // Slug und Owner benennen das EAS-Projekt: @sniixx-intelligence/sniixx-intelligence
   // (bestehendes Projekt der Organisation, am 05.09.2026 so entschieden).
   // Der Slug ist nur die Adresse im Expo-Dashboard; der Name der App auf dem
-  // iPhone bleibt "AI-Coach Sync".
+  // iPhone ist `name` (umbenannt am 24.09.2026). Den Namen in
+  // TestFlight setzt App Store Connect, nicht dieser Wert
+  // (RELEASE-CHECKLISTE.md, Abschnitt 4).
   slug: "sniixx-intelligence",
   owner: "sniixx-intelligence",
   // 0.1.1: das Hintergrund-Budget (sync.ts) ist umverteilt — Upload 6 -> 12 s.
+  // 0.1.2 (24.09.2026): Name "Sniixx Sync", Icon ii, Umlaute im Health-Dialog,
+  // KI-Hinweis und Datenschutz-Link — gebaut mit dem ersten Lauf nach EXPO_TOKEN.
   //
   // WARUM DIE VERSION MITWAECHST UND NICHT NUR DIE BUILD-NUMMER: der Server
   // vermerkt den Build unter meta.syncApp.builds[app.version]
@@ -39,7 +43,7 @@ const config: ExpoConfig = {
   // gleich, waere von aussen nicht zu unterscheiden, ob ein Athlet den alten
   // oder den neuen Build hat. Genau das ist die Frage, die nach einem Fix
   // beantwortbar sein muss.
-  version: "0.1.1",
+  version: "0.1.2",
   orientation: "portrait",
   icon: "./assets/icon.png",
   scheme: "aicoach-sync",
@@ -67,7 +71,7 @@ const config: ExpoConfig = {
         // string in Info.plist", erster TestFlight-Upload 07.09.2026. Der
         // Text sagt deshalb ehrlich, dass nichts geschrieben wird.
         NSHealthUpdateUsageDescription:
-          "AI-Coach Sync schreibt keine Daten nach Apple Health. Dieser Hinweis ist nur nötig, " +
+          "Sniixx Sync schreibt keine Daten nach Apple Health. Dieser Hinweis ist nur nötig, " +
           "weil die verwendete Bibliothek auch Schreibfunktionen enthält.",
         background: true,
       },

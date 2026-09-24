@@ -64,8 +64,12 @@ test("Manifest: das maskable-Icon ist bis in die Ecken gefuellt (Android schneid
   assert.ok(maskable, "kein maskable-Icon — Android zeigt sonst einen Rand um die Kachel");
   const ecke = await pixel("public" + maskable.src, 0, 0);
   assert.equal(ecke[3], 255, "Ecke des maskable-Icons ist durchsichtig");
-  // Markengruen der hellen Fassung (globals.css --brand): #0e7a4b
-  assert.deepEqual(ecke.slice(0, 3), [14, 122, 75], "Ecke des maskable-Icons ist nicht das Markengruen");
+  // Die Farbe der Kachel aus dem Zeichen (public/marke/sniixx.svg, seit dem
+  // 24.09.2026 das ii auf #121615).
+  const kachel = lies("public/marke/sniixx.svg").match(/<rect width="64" height="64" rx="[\d.]+" fill="#([0-9a-f]{6})"/i);
+  assert.ok(kachel, "Kachel in sniixx.svg nicht gefunden");
+  const soll = [0, 2, 4].map((i) => parseInt(kachel[1].slice(i, i + 2), 16));
+  assert.deepEqual(ecke.slice(0, 3), soll, "Ecke des maskable-Icons hat nicht die Farbe der Kachel");
 });
 
 test("Farben: Manifest und theme-color sind die Grundflaeche aus globals.css, nicht erfunden", () => {
@@ -241,10 +245,12 @@ test("Offline-Seite laedt nichts von aussen und nutzt nur Farben aus globals.css
   assert.doesNotMatch(html, /src=["']https?:/i, "externe Quelle");
   assert.doesNotMatch(html, /@import|url\(/i, "externe Schrift oder Grafik im Stylesheet");
   assert.match(html, /Nochmals versuchen/);
-  const css = lies("app/globals.css").toLowerCase();
+  // Erlaubt: die Tokens aus globals.css und die Farben des Zeichens, das auf
+  // der Seite steht (public/marke/sniixx.svg) — sonst nichts Erfundenes.
+  const erlaubt = (lies("app/globals.css") + lies("public/marke/sniixx.svg")).toLowerCase();
   const farben = new Set([...html.matchAll(/#[0-9a-fA-F]{6}\b/g)].map((m) => m[0].toLowerCase()));
   assert.ok(farben.size >= 6, "die Offline-Seite hat ihre Farben verloren");
-  for (const f of farben) assert.ok(css.includes(f), `Farbe ${f} in offline.html kommt in globals.css nicht vor`);
+  for (const f of farben) assert.ok(erlaubt.includes(f), `Farbe ${f} in offline.html kommt weder in globals.css noch im Zeichen vor`);
 });
 
 // ── Layout-Verdrahtung ────────────────────────────────────────────────────

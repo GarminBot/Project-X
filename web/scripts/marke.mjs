@@ -3,7 +3,9 @@
 // Anlass: Partner-Antraege (COROS verlangt 144/102/120/300 px) und die
 // App-Icons fuer die installierbare Web-App (Manifest, iOS-Home-Bildschirm,
 // Favicon). Die SVG ist die einzige Quelle — eine Groesse nachzureichen ist
-// ein Eintrag in GROESSEN, kein neues Bild.
+// ein Eintrag in GROESSEN, kein neues Bild. Seit dem 24.09.2026 ist das
+// Zeichen das ii der Website (vorher ein S), tests/marke.test.mjs haelt die
+// SVG gleich mit site/public/favicon.svg.
 //
 // ── ZWEI FASSUNGEN, WEIL DIE PLATTFORMEN VERSCHIEDEN RUNDEN ─────────────
 //
@@ -16,9 +18,9 @@
 // ist. Die durchsichtigen Ecken der Kachel wuerden auf dem iPhone SCHWARZ
 // (Safari legt Transparenz auf schwarz), auf Android bliebe ein sichtbarer
 // Rand zwischen unserer Rundung und der des Systems. Deshalb die "voll"-
-// Fassung: dieselbe Zeichnung, aber ohne Eckradius. Das S liegt bei 40 % der
-// Kantenlaenge und damit sicher in der 80-%-Sicherheitszone, die Android fuer
-// maskable verlangt.
+// Fassung: dieselbe Zeichnung, aber ohne Eckradius. Die Ecken der beiden i
+// liegen hoechstens 35 % der Kantenlaenge von der Mitte entfernt und damit
+// sicher im Kreis von 40 %, den Android fuer maskable freihaelt.
 //
 // Aufruf: npm run marke   (aus web/)
 import { readFile, mkdir, writeFile } from "node:fs/promises";
@@ -31,15 +33,40 @@ const ziel = path.resolve("public/marke");
 const app = path.resolve("app");
 
 const svg = await readFile(quelle);
+const svgText = svg.toString("utf8");
 await mkdir(ziel, { recursive: true });
 
+// Die Kachel ist das erste Rechteck ueber die ganze Flaeche. Ihr Eckradius
+// macht den Unterschied zwischen den beiden Fassungen, ihre Farbe ist der
+// Grund, auf den das iOS-Icon geflacht wird.
+const KACHEL = /<rect width="(\d+)" height="\1" rx="([\d.]+)" fill="(#[0-9a-f]{6})"\/>/i;
+const kachel = svgText.match(KACHEL);
+if (!kachel) {
+  // Wer die Kachel in der SVG anders schreibt, muss das Muster hier mitziehen —
+  // sonst entstuende die "volle" Fassung still MIT Ecken, und das iPhone
+  // zeigte schwarze Ecken. Lieber laut scheitern.
+  throw new Error("sniixx.svg: Kachel <rect width=… height=… rx=… fill=…/> nicht gefunden — scripts/marke.mjs anpassen");
+}
+const [kachelZeile, kante, , KACHEL_FARBE] = kachel;
+
 // density hebt die Raster-Aufloesung der SVG auf die Zielgroesse, damit die
-// Kanten nicht aus einem kleineren Bild hochskaliert werden.
-const dichte = (px) => Math.max(72, Math.round((72 * px) / 1000) * 4);
+// Kanten nicht aus einem kleineren Bild hochskaliert werden. Die SVG hat
+// keine Breite, ihre Eigengroesse ist die Kantenlaenge der Kachel (72 dpi).
+const dichte = (px) => Math.max(72, Math.ceil((72 * px) / Number(kante)));
 
 async function png(quelleSvg, px) {
   return sharp(quelleSvg, { density: dichte(px) })
     .resize(px, px, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
+    .png({ compressionLevel: 9 })
+    .toBuffer();
+}
+
+/** Bis in die Ecken gefuellt und OHNE Alphakanal — fuer alles, was selbst rundet. */
+async function flach(quelleSvg, px) {
+  return sharp(quelleSvg, { density: dichte(px) })
+    .resize(px, px)
+    .flatten({ background: KACHEL_FARBE })
+    .removeAlpha()
     .png({ compressionLevel: 9 })
     .toBuffer();
 }
@@ -58,33 +85,31 @@ for (const px of GROESSEN) {
 await schreibe(path.join(app, "icon.png"), await png(svg, 192));
 
 // ── Volle Kachel ohne Eckradius: iOS und Android runden selbst ───────────
-const ECKE = 'rx="220" ry="220"';
-const svgText = svg.toString("utf8");
-if (!svgText.includes(ECKE)) {
-  // Wer den Radius in der SVG aendert, muss ihn hier mitziehen — sonst
-  // entstuende die "volle" Fassung still MIT Ecken, und das iPhone zeigte
-  // schwarze Ecken. Lieber laut scheitern.
-  throw new Error(`sniixx.svg: Eckradius ${ECKE} nicht gefunden — scripts/marke.mjs anpassen`);
-}
-const voll = Buffer.from(svgText.replace(ECKE, 'rx="0" ry="0"'), "utf8");
+const voll = Buffer.from(svgText.replace(kachelZeile, kachelZeile.replace(/rx="[\d.]+"/, 'rx="0"')), "utf8");
 await schreibe(path.join(ziel, "sniixx-maskable-512.png"), await png(voll, 512));
 // app/apple-icon.png → <link rel="apple-touch-icon"> (Dateikonvention). 180 px
 // ist die Groesse, die iOS fuer den Home-Bildschirm verlangt.
 await schreibe(path.join(app, "apple-icon.png"), await png(voll, 180));
+
+// ── Zum Hochladen bei Google, Telegram und Stripe ────────────────────────
+//
+// Alle drei zeigen das Bild rund oder mit eigener Rundung, und nicht jeder
+// behandelt Transparenz gleich (Telegram macht aus einem durchsichtigen
+// Profilbild ein JPEG mit schwarzem Grund). Deshalb die volle Kachel ohne
+// Alphakanal. 120 px verlangt Google fuer das Logo im Anmeldefenster, 512 px
+// reicht Telegram (/setuserpic) und Stripe (Branding, Icon mindestens 128).
+// Welches Bild wohin gehoert: RELEASE-CHECKLISTE.md.
+for (const px of [120, 512]) {
+  await schreibe(path.join(ziel, `sniixx-voll-${px}.png`), await flach(voll, px));
+}
 
 // ── Icon der iOS-Sync-App (ios-sync/assets/icon.png) ─────────────────────
 //
 // Bis zum 24.09.2026 lag dort Expos Platzhalter. App Store Connect lehnt ein
 // Icon mit Alphakanal ab ("Invalid App Store Icon ... can't be transparent
 // nor contain an alpha channel"), deshalb die volle Kachel, auf die
-// Markenfarbe geflacht und OHNE Alphakanal; iOS rundet selbst.
-const iosIcon = await sharp(voll, { density: dichte(1024) })
-  .resize(1024, 1024)
-  .flatten({ background: "#0e7a4b" })
-  .removeAlpha()
-  .png({ compressionLevel: 9 })
-  .toBuffer();
-await schreibe(path.resolve("../ios-sync/assets/icon.png"), iosIcon);
+// Kachelfarbe geflacht und OHNE Alphakanal; iOS rundet selbst.
+await schreibe(path.resolve("../ios-sync/assets/icon.png"), await flach(voll, 1024));
 
 // ── Favicon: PNG-in-ICO (16, 32, 48) ─────────────────────────────────────
 //

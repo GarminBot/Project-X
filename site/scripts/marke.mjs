@@ -4,8 +4,9 @@
 // Seite es nennt — live lieferte das bis zum 24.09.2026 einen 404. Und die
 // strukturierten Daten der Startseite (lib/metadaten.ts) nennen ein Logo,
 // das Google mindestens 112 px gross verlangt. Beides aus der EINEN Quelle
-// der Website, der Kurzform "ii" — nicht aus dem S-Zeichen der App
-// (web/public/marke/), das ein anderes Zeichen ist.
+// der Website, der Kurzform "ii". Seit dem 24.09.2026 traegt die App
+// dasselbe Zeichen (web/public/marke/sniixx.svg, vorher ein S);
+// web/tests/marke.test.mjs haelt beide Zeichnungen gleich.
 //
 // Das ICO traegt 16, 32 und 48 px als PNG-Eintraege: 48 ist die Groesse,
 // die Google fuer das Suchergebnis verlangt (ein Vielfaches von 48). Das

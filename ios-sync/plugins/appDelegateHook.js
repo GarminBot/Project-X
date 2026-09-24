@@ -42,7 +42,7 @@ const AUFRUF = [
   '       let hkManager = (hkKlasse as AnyObject).perform(NSSelectorFromString("shared"))?.takeUnretainedValue() as? NSObject {',
   '      _ = hkManager.perform(NSSelectorFromString("setupBackgroundObservers"))',
   "    } else {",
-  '      NSLog("[AI-Coach Sync] BackgroundDeliveryManager nicht gefunden — kein Hintergrund-Start")',
+  '      NSLog("[Sniixx Sync] BackgroundDeliveryManager nicht gefunden — kein Hintergrund-Start")',
   "    }",
   "",
   "",
