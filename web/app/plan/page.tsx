@@ -24,6 +24,7 @@ import { hartBudget } from "@/lib/skeleton";
 import Link from "next/link";
 import { slotLabel, type SkelettRolle } from "@/db/schema";
 import { redirect } from "next/navigation";
+import { einwilligungsAdresse } from "@/lib/einwilligung";
 import { raceStatus, sportLabel, taperFensterTage } from "@/lib/framework";
 import { requireExistingUser } from "@/lib/auth";
 import {
@@ -125,6 +126,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // Fuer JEDES Konto ohne abgeschlossene Einrichtung: sie laeuft auf
   // /einrichten (AUFTRAG-ONBOARDING.md); ohne Sportart, Level und Ziel gibt
   // es hier keinen Plan zu zeigen.
+  // Die Einwilligung (lib/einwilligung.ts) kommt VOR allem anderen, auch vor
+  // der Einrichtung: ohne sie arbeitet Sniixx nicht mit Gesundheitsdaten.
+  const einwilligung = einwilligungsAdresse(profile, "/plan");
+  if (einwilligung) redirect(einwilligung);
   if (!profile.coachIntroCompleted) {
     redirect("/einrichten");
   }

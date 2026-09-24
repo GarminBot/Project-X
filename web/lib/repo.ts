@@ -104,6 +104,11 @@ export type AthleteProfile = {
    * Anbieter-Pinning (siehe db/schema.ts und lib/llm/zyklusSchutz.ts).
    */
   cycleConsentAt: Date | null;
+  /**
+   * Wann in Gesundheitsdaten samt KI-Auswertung, AGB und Mindestalter
+   * eingewilligt wurde (/einwilligung, lib/einwilligung.ts) — null = noch nie.
+   */
+  einwilligungAm: Date | null;
   /** Koerperdaten fuer den Grundumsatz (6.5). Optional — ohne sie wird nicht gerechnet. */
   birthYear: number | null;
   heightCm: number | null;
@@ -253,6 +258,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     city: profile.city,
     timezone: profile.timezone,
     cycleConsentAt: profile.cycleConsentAt ?? null,
+    einwilligungAm: profile.einwilligungAm ?? null,
     birthYear: profile.birthYear ?? null,
     heightCm: profile.heightCm ?? null,
     sex: profile.sex ?? null,
@@ -1803,6 +1809,26 @@ export type HealthTag = MergeHealthTag<typeof healthMetrics.$inferSelect>;
  * Der Cache in lib/llm/zyklusSchutz.ts wird vom Aufrufer geleert (dort, wo
  * auch revalidatePath laeuft) — diese Datei kennt die LLM-Schicht nicht.
  */
+/**
+ * Die Einwilligung vor der Nutzung festhalten (lib/einwilligung.ts): Zeitpunkt
+ * und Fassung der Texte. Wird nur gesetzt, nie geloescht — ein Widerruf ist
+ * das Loeschen des Kontos, und dann ist die Zeile ohnehin weg.
+ */
+export async function setzeEinwilligung(userId: string, fassung: string): Promise<void> {
+  await db
+    .update(athleteProfiles)
+    .set({ einwilligungAm: new Date(), einwilligungFassung: fassung })
+    .where(eq(athleteProfiles.userId, userId));
+}
+
+/** AGB und sofortigen Beginn beim Abschluss eines Abos festhalten (lib/aboActions.ts). */
+export async function setzeKassenBestaetigung(userId: string, fassung: string): Promise<void> {
+  await db
+    .update(athleteProfiles)
+    .set({ kasseBestaetigtAm: new Date(), kasseFassung: fassung })
+    .where(eq(athleteProfiles.userId, userId));
+}
+
 export async function setzeZyklusEinwilligung(userId: string, erteilt: boolean): Promise<void> {
   if (erteilt) {
     await db

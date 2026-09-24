@@ -68,10 +68,13 @@ export default async function ProfilPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const user = await requireExistingUser();
-  const [profile, memory, mfa] = await Promise.all([
+  const [profile, memory, mfa, anmeldung] = await Promise.all([
     getAthleteProfile(user.sub),
     getMemoryEntries(user.sub),
     (await import("@/lib/supabase/mfa")).mfaLage(),
+    // Mit Passwort oder nur Google? Das Loeschformular fragt danach
+    // (lib/kontoLoeschen.ts); ohne Antwort gilt wie bisher das Passwort.
+    (await import("@/lib/supabase/konto")).anmeldeArt(user.sub),
   ]);
   const { error } = await searchParams;
 
@@ -452,7 +455,7 @@ export default async function ProfilPage({
       {/* ── KONTO ──────────────────────────────────────────────────────── */}
       <div className="rise rise-4 space-y-6">
         <MfaPanel lage={mfa} pflicht={profile.role === "admin"} />
-        <KontoPanel email={user.email} name={user.name} />
+        <KontoPanel email={user.email} name={user.name} mitPasswort={anmeldung?.mitPasswort ?? true} />
 
         {/* Installierbar als App (PWA): Knopf oder Anleitung je Plattform,
             Texte in lib/pwa.ts. Das Menue verlinkt hierher (#app). */}

@@ -18,6 +18,7 @@
  * Geraetedaten, und dann steht es dabei.
  */
 import { redirect } from "next/navigation";
+import { einwilligungsAdresse } from "@/lib/einwilligung";
 import { requireExistingUser } from "@/lib/auth";
 import { getActivities, getAthleteProfile, getLatestWeight, getRaces } from "@/lib/repo";
 import { dispatchProactiveCheck } from "@/lib/proactive";
@@ -94,6 +95,10 @@ export default async function EinrichtenPage({ searchParams }: { searchParams: P
 
   // Fertig eingerichtet? Dann gehoert der Athlet aufs Dashboard, nicht in den
   // Ablauf — auch ueber einen alten Link.
+  // Die Einwilligung (lib/einwilligung.ts) kommt VOR allem anderen, auch vor
+  // der Einrichtung: ohne sie arbeitet Sniixx nicht mit Gesundheitsdaten.
+  const einwilligung = einwilligungsAdresse(profile, "/einrichten");
+  if (einwilligung) redirect(einwilligung);
   if (profile.coachIntroCompleted) redirect("/");
 
   const schritt = aktuellerSchritt(profile.setupSchritt, params.schritt ?? null);

@@ -14,7 +14,9 @@ import { revalidatePath } from "next/cache";
 import { redirect, unstable_rethrow } from "next/navigation";
 import { requireExistingUser } from "./auth";
 import { fordereCodeAn, loeseGuthabenEin } from "./empfehlungen";
-import { leseAbo, leseProbezeitAnker, setzeStripeCustomerId } from "./repo";
+import { leseAbo, leseProbezeitAnker, setzeKassenBestaetigung, setzeStripeCustomerId } from "./repo";
+import { agbFassung } from "./einwilligung";
+import { inhaltsSeite } from "./landingDoc";
 import { probezeitLage } from "./probezeit";
 import { erstelleCheckoutUrl, erstellePortalUrl, findeOderErstelleKunde, stripeKonfiguriert } from "./stripe";
 import { ABO_REGEL, pruefeUndZaehle } from "./rateLimit";
@@ -33,9 +35,17 @@ export async function starteCheckoutAction(formData: FormData): Promise<void> {
   // Die AGB werden auf UNSERER Seite bestaetigt — ein Pflichtfeld vor dem
   // Knopf, kein Stripe-Haekchen. Ohne Bestaetigung keine Weiterleitung.
   if (formData.get("agb") !== "on") zurueck("agb");
+  // Der ausdrueckliche Wunsch nach sofortigem Beginn (AGB §7, Widerrufsrecht
+  // in der EU) ist eine eigene Erklaerung — seit 24.09.2026 ein eigenes Haekchen.
+  if (formData.get("sofortbeginn") !== "on") zurueck("agb");
   if (!stripeKonfiguriert().ok) zurueck("konfiguration");
   const limit = await pruefeUndZaehle("abo", user.sub, ABO_REGEL);
   if (!limit.erlaubt) zurueck("zuoft");
+  // Beide Bestaetigungen MIT Nachweis: bis zum 24.09.2026 wurde das Haekchen
+  // geprueft und dann vergessen. Festgehalten vor der Weiterleitung zu
+  // Stripe — bricht der Athlet dort ab, steht der Nachweis trotzdem, und das
+  // ist richtig: bestaetigt hat er ihn.
+  await setzeKassenBestaetigung(user.sub, agbFassung(inhaltsSeite("agb").text));
 
   let url: string;
   try {

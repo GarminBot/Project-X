@@ -764,6 +764,13 @@
       "when": 1790189840793,
       "tag": "0109_uebung_videos",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1790189860793,
+      "tag": "0110_einwilligung",
+      "breakpoints": true
     }
   ]
 }

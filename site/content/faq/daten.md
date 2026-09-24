@@ -4,7 +4,7 @@ titel: Daten und Sicherheit
 
 ## Wer sieht meine Daten? [start]
 
-Du und der Betreiber, der die Datenbank wartet. Sonst niemand — keine Werbung, kein Tracking, kein Verkauf. Damit der Coach antworten kann, gehen deine Trainings- und Gesundheitsdaten an ein Sprachmodell eines Drittanbieters; die Anbieter sind so gewählt, dass sie nicht mit den Daten trainieren. Welche das sind, steht in der [Datenschutzerklärung](/datenschutz).
+Du, und der Betreiber, soweit es für Betrieb und Support nötig ist. Dazu die Dienstleister, die Sniixx betreiben — Datenbank, Hosting, Mailversand, Zahlung —, jeder nur für seinen Teil. Keine Werbung, kein Tracking, kein Verkauf. Damit der Coach antworten kann, gehen Ausschnitte deiner Trainings- und Gesundheitsdaten an ein Sprachmodell eines Drittanbieters; die Anbieter sind so gewählt, dass sie nicht mit den Daten trainieren. Welche das sind, steht in der [Datenschutzerklärung](/datenschutz).
 
 ## Wo liegen die Daten?
 

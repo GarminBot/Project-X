@@ -3,6 +3,7 @@ import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { einheitenAmTag } from "@/lib/planner";
 import { slotLabel } from "@/db/schema";
 import { redirect } from "next/navigation";
+import { einwilligungsAdresse } from "@/lib/einwilligung";
 import { cookies } from "next/headers";
 import { after } from "next/server";
 import { dispatchProactiveCheck } from "@/lib/proactive";
@@ -82,6 +83,10 @@ export default async function Dashboard({
   // Fuer JEDES Konto ohne abgeschlossene Einrichtung: sie laeuft als eigener
   // Ablauf auf /einrichten (AUFTRAG-ONBOARDING.md) — vorher im Chat, davor
   // im Profil-Formular. Das Flag bleibt dasselbe.
+  // Die Einwilligung (lib/einwilligung.ts) kommt VOR allem anderen, auch vor
+  // der Einrichtung: ohne sie arbeitet Sniixx nicht mit Gesundheitsdaten.
+  const einwilligung = einwilligungsAdresse(profile, "/");
+  if (einwilligung) redirect(einwilligung);
   if (!profile.coachIntroCompleted) {
     redirect("/einrichten");
   }

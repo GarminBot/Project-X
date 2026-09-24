@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { einwilligungsAdresse } from "@/lib/einwilligung";
 import CoachChat from "@/components/CoachChat";
 import { requireExistingUser } from "@/lib/auth";
 import { dispatchProactiveCheck } from "@/lib/proactive";
@@ -44,6 +45,10 @@ export default async function CoachPage({
   // Coach kennt weder Sportart noch Ziel noch Charakter. Das Kennenlernen lief
   // frueher in diesem Chat (Fragenkatalog im System-Prompt) und ist seit
   // AUFTRAG-ONBOARDING.md ein eigener Ablauf in Code — /einrichten.
+  // Die Einwilligung (lib/einwilligung.ts) kommt VOR allem anderen, auch vor
+  // der Einrichtung: ohne sie arbeitet Sniixx nicht mit Gesundheitsdaten.
+  const einwilligung = einwilligungsAdresse(profile, "/coach");
+  if (einwilligung) redirect(einwilligung);
   if (!profile.coachIntroCompleted) redirect("/einrichten");
 
   // Begrüssung ist reine Anzeige (nicht gespeichert, kein Modellaufruf) —

@@ -31,7 +31,7 @@ export const metadata = { title: "Abo" };
 
 const FEHLER_TEXT: Record<AboFehler, string> = {
   plan: "Bitte wähl eines der zwei Abos.",
-  agb: "Bitte bestätige die AGB, bevor es zur Zahlung geht.",
+  agb: "Bitte bestätige die AGB und den sofortigen Beginn, bevor es zur Zahlung geht.",
   konfiguration: "Die Zahlung ist noch nicht eingerichtet — der Betreiber muss Stripe zuerst freischalten. Dein Zugang bleibt unverändert.",
   zuoft: "Du hast das in der letzten Stunde sehr oft versucht. Bitte in einer Stunde nochmals.",
   stripe: "Stripe hat gerade nicht geantwortet. Nichts wurde belastet — bitte in ein paar Minuten nochmals versuchen.",
@@ -188,6 +188,25 @@ export default async function AboSeite({
                   Datenschutzerklärung
                 </Link>{" "}
                 gelesen und bin einverstanden. Sniixx ist keine medizinische Beratung.
+              </span>
+            </label>
+
+            {/*
+              Der ausdrueckliche Wunsch nach sofortigem Beginn (AGB §7): fuer
+              Kundinnen und Kunden in der EU laeuft ein Widerrufsrecht von 14
+              Tagen, und die Leistung beginnt, bevor es abgelaufen ist. Das
+              verlangt eine eigene Erklaerung, nicht nur das AGB-Haekchen.
+              Gespeichert mit Zeitpunkt und AGB-Fassung (lib/aboActions.ts).
+            */}
+            <label className="flex items-start gap-2 text-[13.5px] leading-relaxed text-muted">
+              <input type="checkbox" name="sofortbeginn" className="accent-brand mt-1" required />
+              <span>
+                Ich verlange ausdrücklich, dass Sniixx sofort mit der Leistung beginnt. Wohne ich in der EU und widerrufe
+                innert 14 Tagen, bezahle ich den Anteil bis dahin (
+                <Link href="/agb#7-widerrufsrecht" className="text-ink underline decoration-dotted underline-offset-4">
+                  AGB §7
+                </Link>
+                ).
               </span>
             </label>
 

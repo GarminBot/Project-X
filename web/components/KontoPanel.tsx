@@ -37,7 +37,7 @@ function Meldung({ state }: { state: KontoState }) {
  * Alle drei gab es nicht — bei einem Session-Cookie mit 30 Tagen Laufzeit und
  * Gesundheitsdaten dahinter. Löschen konnte bis hierher nur der Admin.
  */
-export default function KontoPanel({ email, name }: { email: string; name?: string | null }) {
+export default function KontoPanel({ email, name, mitPasswort = true }: { email: string; name?: string | null; mitPasswort?: boolean }) {
   const [pwState, pwAction] = useActionState(wechslePasswortAction, null);
   const [abState, abAction] = useActionState(alleGeraeteAbmeldenAction, null);
   const [delState, delAction] = useActionState(loescheEigenesKontoAction, null);
@@ -120,7 +120,16 @@ export default function KontoPanel({ email, name }: { email: string; name?: stri
               <strong>Nicht</strong> mitgelöscht: Trainings, die schon auf deiner Uhr liegen, die App-Freigaben bei
               Strava und Garmin, und dein Telegram-Verlauf — die räumst du dort selbst ab.
             </p>
-            <input name="passwort" type="password" placeholder="Passwort" required className={FELD} />
+            {mitPasswort ? (
+              <input name="passwort" type="password" placeholder="Passwort" required className={FELD} />
+            ) : (
+              // Nur Google, kein Passwort (lib/kontoLoeschen.ts): der Beweis ist
+              // eine frische Anmeldung statt eines Passworts, das es nicht gibt.
+              <p className="max-w-[80ch] text-[11.5px] leading-snug text-faint">
+                Du meldest dich mit Google an und hast kein Passwort. Zur Sicherheit geht das Löschen nur, wenn du dich
+                in den letzten 15 Minuten angemeldet hast — sonst melde dich einmal ab und wieder mit Google an.
+              </p>
+            )}
             <input name="bestaetigung" placeholder={`Zum Bestätigen: ${email}`} required className={FELD} />
             <div className="flex gap-2">
               <SubmitButton pendingText="Lösche…" className="rounded-full border border-rose-300 px-4 py-1.5 text-[13px] font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-60 dark:border-rose-900 dark:text-rose-400">Endgültig löschen</SubmitButton>

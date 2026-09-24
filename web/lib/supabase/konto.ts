@@ -387,6 +387,37 @@ export async function passwortStimmt(email: string, passwort: string): Promise<b
 }
 
 /**
+ * Wie meldet sich dieses Konto an — mit Passwort, oder nur ueber Google? Und
+ * wann zuletzt? Gebraucht vom Loeschen (lib/kontoLoeschen.ts): ein Konto ohne
+ * Passwort beweist sich dort ueber eine frische Anmeldung statt ueber ein
+ * Passwort, das es nicht hat.
+ *
+ * null, wenn Supabase nicht eingerichtet ist oder nichts liefert — der
+ * Aufrufer faellt dann auf das Passwort zurueck, wie vor dem 24.09.2026.
+ */
+export async function anmeldeArt(userId: string): Promise<{ mitPasswort: boolean; letzteAnmeldung: Date | null } | null> {
+  if (!supabaseAktiv()) return null;
+  try {
+    const { data, error } = await supabaseAdmin().auth.admin.getUserById(userId);
+    if (error || !data?.user) return null;
+    const identitaeten = data.user.identities ?? [];
+    return {
+      // Ein Konto mit E-Mail und Passwort traegt die Identitaet "email" —
+      // auch dann, wenn Google spaeter dazugekommen ist.
+      mitPasswort: identitaeten.length === 0 || identitaeten.some((i) => i.provider === "email"),
+      letzteAnmeldung: data.user.last_sign_in_at ? new Date(data.user.last_sign_in_at) : null,
+    };
+  } catch (err) {
+    // Wie ueberall in dieser Datei: den Prerender-Bailout des Frameworks
+    // nicht verschlucken (tests/supabaseAuth.test.mjs), alles andere heisst
+    // "unbekannt" und der Aufrufer faellt aufs Passwort zurueck.
+    const { unstable_rethrow } = await import("next/navigation");
+    unstable_rethrow?.(err);
+    return null;
+  }
+}
+
+/**
  * Loescht das Konto auf BEIDEN Seiten.
  *
  * Wird nur eine Seite geloescht, entsteht eine Leiche:

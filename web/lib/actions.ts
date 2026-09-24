@@ -1530,11 +1530,21 @@ export async function loescheEigenesKontoAction(_prev: KontoState, formData: For
     return { ok: false, text: "Zum Bestätigen bitte die eigene E-Mail-Adresse eintippen." };
   }
   // Geprueft wird gegen Supabase — dort liegen die Zugangsdaten.
-  // public.users.password_hash traegt nur noch einen Platzhalter.
-  const { passwortStimmt } = await import("./supabase/konto");
-  if (!(await passwortStimmt(user.email, passwort))) {
-    return { ok: false, text: "Das Passwort stimmt nicht." };
-  }
+  // public.users.password_hash traegt nur noch einen Platzhalter. Ein Konto
+  // ohne Passwort (nur Google) beweist sich ueber eine frische Anmeldung
+  // (lib/kontoLoeschen.ts) — bis zum 24.09.2026 konnte es sich gar nicht
+  // selbst loeschen.
+  const { anmeldeArt, passwortStimmt } = await import("./supabase/konto");
+  const { pruefeLoeschFreigabe } = await import("./kontoLoeschen");
+  const art = await anmeldeArt(user.sub);
+  const mitPasswort = art?.mitPasswort ?? true;
+  const freigabe = pruefeLoeschFreigabe({
+    mitPasswort,
+    passwortStimmt: mitPasswort ? await passwortStimmt(user.email, passwort) : null,
+    letzteAnmeldung: art?.letzteAnmeldung ?? null,
+    jetzt: new Date(),
+  });
+  if (!freigabe.ok) return { ok: false, text: freigabe.text };
   // BEIDE Seiten. Bliebe die auth.users-Zeile stehen, koennte sich die
   // Person weiterhin anmelden — mit gueltigem Token, am Proxy vorbei, nur
   // ohne Daten. Ein geloeschtes Konto, das sich noch anmelden kann, ist

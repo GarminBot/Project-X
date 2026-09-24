@@ -20,7 +20,7 @@ Der Funktionsumfang entwickelt sich weiter. Sniixx darf Funktionen ergänzen, ä
 
 ## 3. Konto
 
-Ein Konto ist persönlich und nicht übertragbar. Du hältst deine Zugangsdaten geheim und meldest Sniixx, wenn du einen Missbrauch vermutest. Du bist mindestens 16 Jahre alt; ein Abo abschliessen darfst du ab 18 Jahren oder mit Zustimmung deiner Erziehungsberechtigten. Du gibst richtige Angaben zu dir und deinem Training und hältst sie aktuell — die Trainingssteuerung ist nur so gut wie die Daten, auf denen sie beruht.
+Ein Konto ist persönlich und nicht übertragbar. Du hältst deine Zugangsdaten geheim und meldest Sniixx, wenn du einen Missbrauch vermutest. Du bist mindestens 16 Jahre alt; ein Abo abschliessen darfst du ab 18 Jahren oder mit Zustimmung deiner Erziehungsberechtigten. Das Alter und diese Bedingungen bestätigst du vor der ersten Nutzung, zusammen mit deiner Einwilligung in die Verarbeitung deiner Gesundheitsdaten. Du gibst richtige Angaben zu dir und deinem Training und hältst sie aktuell — die Trainingssteuerung ist nur so gut wie die Daten, auf denen sie beruht.
 
 Nicht erlaubt sind: das Konto Dritten zu überlassen, die App automatisiert oder in einer Weise zu nutzen, die den Betrieb stört, sowie Inhalte, die gegen Gesetze oder Rechte Dritter verstossen. Bei einem Verstoss darf Sniixx das Konto sperren oder kündigen.
 
@@ -72,7 +72,21 @@ Sniixx kann das Abo mit einer Frist von 30 Tagen zum Ende einer Periode kündige
 
 Für Kundinnen und Kunden mit Wohnsitz in der **Schweiz** besteht kein gesetzliches Widerrufsrecht für online abgeschlossene Abos. Dafür gibt es die kostenlose Probezeit: du hast Sniixx 30 Tage lang vollständig ausprobiert, bevor du etwas bezahlst.
 
-Für Kundinnen und Kunden mit Wohnsitz in der **Europäischen Union** gilt das gesetzliche Widerrufsrecht von 14 Tagen ab Abschluss des Abos. Da die Leistung sofort beginnt, verlangst du mit dem Abschluss ausdrücklich, dass Sniixx vor Ablauf der Widerrufsfrist mit der Leistung beginnt, und nimmst zur Kenntnis, dass du bei einem Widerruf den Wert der bis dahin erbrachten Leistung anteilig schuldest. Für den Widerruf genügt eine E-Mail an die Adresse im Impressum.
+Für Kundinnen und Kunden mit Wohnsitz in der **Europäischen Union** gilt das gesetzliche Widerrufsrecht:
+
+**Widerrufsrecht.** Du kannst den Vertrag über dein Abo binnen 14 Tagen ohne Angabe von Gründen widerrufen. Die Frist beginnt mit dem Abschluss des Abos. Um zu widerrufen, teilst du Sniixx Intelligence, Haltenstrasse 10, 5444 Künten, Schweiz, E-Mail [info@sniixx.com](mailto:info@sniixx.com), mit einer eindeutigen Erklärung mit, dass du den Vertrag widerrufst, zum Beispiel per E-Mail. Du kannst dafür das Muster-Widerrufsformular unten verwenden, musst aber nicht. Die Frist ist gewahrt, wenn du die Erklärung vor ihrem Ablauf absendest.
+
+**Folgen des Widerrufs.** Widerrufst du, erstattet Sniixx dir alle Zahlungen, die du für das Abo geleistet hast, unverzüglich und spätestens binnen 14 Tagen ab dem Tag, an dem der Widerruf eingegangen ist — über dasselbe Zahlungsmittel, das du bei der Zahlung verwendet hast, und ohne Entgelte. Die Leistung beginnt sofort: Beim Abschluss verlangst du mit einem eigenen Häkchen ausdrücklich, dass Sniixx vor Ablauf der Widerrufsfrist mit der Leistung beginnt. Widerrufst du danach, bezahlst du einen angemessenen Betrag für den Teil der Leistung, der bis zum Widerruf erbracht wurde.
+
+**Muster-Widerrufsformular.** Wenn du den Vertrag widerrufen willst, kannst du diese Angaben ausfüllen und an die Adresse oben schicken:
+
+- An: Sniixx Intelligence, Haltenstrasse 10, 5444 Künten, Schweiz, [info@sniixx.com](mailto:info@sniixx.com)
+- Hiermit widerrufe ich den von mir abgeschlossenen Vertrag über die Erbringung der folgenden Dienstleistung: Abo von Sniixx (monatlich oder jährlich)
+- Abgeschlossen am:
+- Name:
+- Anschrift:
+- Unterschrift (nur bei einer Mitteilung auf Papier):
+- Datum:
 
 ## 8. Verfügbarkeit
 

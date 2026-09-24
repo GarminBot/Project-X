@@ -92,6 +92,21 @@ export const athleteProfiles = pgTable("athlete_profiles", {
    * entfernen, nicht nur die Anzeige.
    */
   cycleConsentAt: timestamp("cycle_consent_at", { withTimezone: true }),
+  // ── Einwilligung und AGB mit Nachweis (24.09.2026, Migration 0110) ─────────
+  //
+  // Die Datenschutzerklaerung behauptete bis dahin eine Einwilligung "mit dem
+  // Verbinden eines Geraets", die die App nirgends einholte. Jetzt EIN Schritt
+  // (/einwilligung, lib/einwilligung.ts) vor der Einrichtung, fuer neue und
+  // bestehende Konten: Gesundheitsdaten (Art. 9 DSGVO) samt Auswertung durch
+  // KI-Anbieter, AGB und Mindestalter 16. Die Fassung haelt fest, WELCHE Texte
+  // galten — der Zeitpunkt allein belegt nur, DASS zugestimmt wurde.
+  einwilligungAm: timestamp("einwilligung_am", { withTimezone: true }),
+  einwilligungFassung: text("einwilligung_fassung"),
+  // Beim Abschluss eines Abos: AGB bestaetigt und ausdruecklich verlangt, dass
+  // die Leistung vor Ablauf der Widerrufsfrist beginnt (Kunden in der EU).
+  // Vorher wurde das Haekchen geprueft, aber nicht gespeichert.
+  kasseBestaetigtAm: timestamp("kasse_bestaetigt_am", { withTimezone: true }),
+  kasseFassung: text("kasse_fassung"),
   // ── Koerperdaten fuer den Grundumsatz (Abschnitt 6.5, R-36) ───────────────
   //
   // Mifflin-St Jeor braucht Gewicht, GROESSE, ALTER und GESCHLECHT. Das
