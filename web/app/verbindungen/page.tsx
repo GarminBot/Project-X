@@ -110,6 +110,15 @@ async function ladeKalenderAnzeige(userId: string): Promise<KalenderAnzeige[]> {
 
 export const metadata = { title: "Verbindungen" };
 
+/**
+ * Der Satz, den Googles Verifizierung vor dem Verbinden sehen will: dass
+ * Daten aus Google-Diensten an ein Sprachmodell gehen und dort nicht zum
+ * Training dienen. Deckt sich mit „Daten aus Google-Diensten" in
+ * content/datenschutz.md; steht bei Google Health und Google Kalender.
+ */
+const KI_HINWEIS_GOOGLE =
+  "Ausschnitte davon gehen, wie alle deine Daten, an ein Sprachmodell, damit der Coach antworten kann — zum Training von Modellen dürfen sie nicht verwendet werden.";
+
 type Provider = {
   id: ConnectionProvider;
   name: string;
@@ -741,9 +750,19 @@ export default async function VerbindungenPage({
           <span className="mt-0.5 block text-[12px] text-faint">
             Sniixx liest über Google Health deine Trainings, Schlaf, Ruhepuls, HRV, SpO2, Gewicht, Schritte und die
             Liste deiner Geräte, um deinen Trainingsplan zu steuern, deine Erholung einzuschätzen und dir nach dem
-            Training eine Rückmeldung zu geben. Beim Trennen werden diese Daten gelöscht. Beim Verbinden alle Haken
-            setzen; für Zepp, Samsung oder Xiaomi vorher die Google-Health-App auf dem Telefon mit Health Connect
-            verbinden.
+            Training eine Rückmeldung zu geben. {KI_HINWEIS_GOOGLE} Beim Trennen werden diese Daten gelöscht. Beim
+            Verbinden alle Haken setzen; für Zepp, Samsung oder Xiaomi vorher die Google-Health-App auf dem Telefon mit
+            Health Connect verbinden.
+          </span>
+        )}
+        {p.id === "google_calendar" && (
+          // Dieselbe Offenlegung für den Kalender (Scope calendar.readonly, bei
+          // Google „sensibel"): die Verifizierung prüft, ob die App VOR dem
+          // Verbinden sagt, was sie liest und dass es an ein Sprachmodell geht.
+          <span className="mt-0.5 block text-[12px] text-faint">
+            Sniixx liest über Google Kalender deine Termine, ohne etwas zu ändern, um Trainings in freie Fenster zu
+            legen. Titel und Ort nur, wenn du sie pro Kalender freigibst. {KI_HINWEIS_GOOGLE} Beim Trennen werden diese
+            Daten gelöscht.
           </span>
         )}
       </span>

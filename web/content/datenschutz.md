@@ -4,7 +4,7 @@ untertitel: Was Sniixx über dich speichert, wo es liegt, wer es sieht und wie d
 beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesundheits- und Trainingsdaten, Speicherort, Sprachmodelle, Löschung.
 ---
 
-*Stand: 21. September 2026*
+Stand: 24. September 2026
 
 ## Wer verantwortlich ist
 
@@ -34,7 +34,7 @@ Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Er liest dein
 
 **Gespräche.** Alles, was du dem Coach schreibst oder als Sprachnachricht schickst, samt seinen Antworten. Sprachnachrichten werden in Text umgewandelt; die Audiodatei wird danach nicht aufbewahrt. Der Coach legt sich ein Gedächtnis mit einzelnen Fakten aus den Gesprächen an, das du auf deiner Profilseite Eintrag für Eintrag einsehen und löschen kannst.
 
-**Kalender.** Wenn du einen Kalender verbindest, liest und speichert Sniixx die Termine der nächsten drei Wochen, um Trainings um sie herum zu legen. Standardmässig nur, *dass* eine Zeit belegt ist; Titel und Ort nur, wenn du das pro Kalender freigibst. Gibst du die Titel frei, durchsucht Sniixx zusätzlich die Termine der nächsten 400 Tage nach Wettkämpfen — aus dieser Suche wird nur gespeichert, was als Wettkampf erkannt wurde (Name und Datum), damit der Coach den Saisonaufbau darauf ausrichten kann; stufst du einen Kalender ausdrücklich als Wettkampfkalender ein, gilt jeder Termin darin als Wettkampf. Einladungen von Dritten ohne Titel bleiben in jedem Fall ohne Titel.
+**Kalender.** Wenn du einen Kalender verbindest, liest und speichert Sniixx die Termine der nächsten drei Wochen, um Trainings um sie herum zu legen. Standardmässig nur, dass eine Zeit belegt ist; Titel und Ort nur, wenn du das pro Kalender freigibst. Gibst du die Titel frei, durchsucht Sniixx zusätzlich die Termine der nächsten 400 Tage nach Wettkämpfen — aus dieser Suche wird nur gespeichert, was als Wettkampf erkannt wurde (Name und Datum), damit der Coach den Saisonaufbau darauf ausrichten kann; stufst du einen Kalender ausdrücklich als Wettkampfkalender ein, gilt jeder Termin darin als Wettkampf. Einladungen von Dritten ohne Titel bleiben in jedem Fall ohne Titel.
 
 **Ort.** Dein Wohnort (als Ortsname) und der Standort deiner Trainings dienen der Wettereinordnung. Eine laufende Ortung findet nicht statt.
 
@@ -44,7 +44,21 @@ Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Er liest dein
 
 ## Woher die Daten kommen
 
-Nur aus Quellen, die du selbst verbindest: Garmin, Strava, WHOOP, Oura, Polar, Suunto, Wahoo, Zwift, MyWhoosh, Apple Health (über die Sniixx-Sync-App auf dem iPhone), Cronometer über Apple Health, Google-, Microsoft- und Apple-Kalender sowie Kalender-Abos, Telegram. Für jede Verbindung speichert Sniixx nur die Zugangsschlüssel, die der jeweilige Dienst ausstellt — **verschlüsselt** (AES-256-GCM) und nie dein Passwort. Ausnahme Garmin, Zwift und MyWhoosh: dort gibt es keinen offiziellen Weg, das Passwort wird einmalig für die Anmeldung verwendet und nicht gespeichert; darauf wirst du beim Verbinden ausdrücklich hingewiesen.
+Nur aus Quellen, die du selbst verbindest: Garmin, Strava, WHOOP, Oura, Polar, Suunto, Wahoo, Zwift, MyWhoosh, Google Health, Apple Health (über die Sniixx-Sync-App auf dem iPhone), Cronometer über Apple Health, Google-, Microsoft- und Apple-Kalender sowie Kalender-Abos, Telegram. Für jede Verbindung speichert Sniixx nur die Zugangsschlüssel, die der jeweilige Dienst ausstellt — **verschlüsselt** (AES-256-GCM) und nie dein Passwort. Ausnahme Garmin, Zwift und MyWhoosh: dort gibt es keinen offiziellen Weg, das Passwort wird einmalig für die Anmeldung verwendet und nicht gespeichert; darauf wirst du beim Verbinden ausdrücklich hingewiesen.
+
+## Daten aus Google-Diensten
+
+Mit Google kommt Sniixx an drei Stellen in Berührung, jede nur, wenn du sie selbst wählst:
+
+- **Anmeldung mit Google.** Google teilt Sniixx deinen Namen und deine E-Mail-Adresse mit (dazu einen Link auf dein Profilbild, den Sniixx nicht verwendet). Sniixx braucht sie, um dein Konto anzulegen und dich anzumelden.
+- **Google Kalender**, nur lesend: deine Termine, wie oben unter „Kalender" beschrieben.
+- **Google Health**, nur lesend: Trainings, Schlaf, Ruhepuls, Herzratenvariabilität, Sauerstoffsättigung, Atemfrequenz, Gewicht, Körperfett, Schritte, VO2max und die Liste deiner Geräte.
+
+Sniixx verwendet diese Daten für dieselben Zwecke wie alle anderen: Trainingsplan, Tagesform, Rückmeldungen und damit der Coach antworten kann. Dafür gehen Ausschnitte davon an die Sprachmodelle, die unten unter „Sprachmodelle" stehen, ausschliesslich um deine Anfrage zu beantworten; die Anbieter dürfen sie nicht zum Training verwenden. Sniixx verwendet Daten aus Google-Diensten **nicht für Werbung**, verkauft sie nicht, gibt sie nicht an Datenhändler weiter und nutzt sie nicht, um KI-Modelle zu entwickeln oder zu trainieren. Menschen lesen sie nur, wenn du es ausdrücklich erlaubst (etwa für den Support), wenn es für die Sicherheit nötig ist oder das Gesetz es verlangt. Trennst du eine Verbindung, löscht Sniixx die Daten dieser Quelle; den Zugriff kannst du zusätzlich in deinem Google-Konto unter „Drittanbieter-Apps" entziehen.
+
+Die Nutzung und Weitergabe von Informationen, die Sniixx über Google-Schnittstellen erhält, hält sich an die Google API Services User Data Policy, einschliesslich der Anforderungen zur eingeschränkten Nutzung („Limited Use"). Im Wortlaut, den Google dafür vorsieht:
+
+Sniixx's use and transfer to any other app of information received from Google APIs will adhere to the [Google API Services User Data Policy](https://developers.google.com/terms/api-services-user-data-policy), including the Limited Use requirements.
 
 ## Die iOS-App „AI-Coach Sync" und Apple Health
 

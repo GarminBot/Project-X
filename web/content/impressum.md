@@ -4,7 +4,7 @@ untertitel: Wer hinter Sniixx steht, wer dein Vertragspartner ist und wie du den
 beschreibung: Impressum von Sniixx — Sniixx Intelligence, Einzelfirma, Inhaber Fynn Zumstein, Künten, Schweiz.
 ---
 
-*Stand: 8. September 2026*
+Stand: 8. September 2026
 
 ## Anbieter und Vertragspartner
 

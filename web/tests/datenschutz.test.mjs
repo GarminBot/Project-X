@@ -89,3 +89,41 @@ test("Übungsvideos (23.09.2026): der Abschnitt steht drin, und der Link aus der
   const marken = [...text.matchAll(/^## (.+)$/gm)].map((m) => anker(m[1]));
   assert.ok(marken.includes(ziel), `keine Ueberschrift ergibt #${ziel}`);
 });
+
+test("Google (24.09.2026): der Limited-Use-Satz steht im Wortlaut, als Link, und die Zusagen dazu", async () => {
+  // Ohne diesen Satz verifiziert Google weder den Kalender (calendar.readonly,
+  // sensibel) noch Google Health (eingeschraenkt). Geprueft wird die
+  // GERENDERTE Form: der Satz muss als Absatz mit echtem Link ankommen, nicht
+  // nur in der Datei stehen.
+  const { parseMarkdown, nurText } = await import("../lib/markdownLeicht.ts");
+  const { text } = trenneKopf(ROH);
+  const bloecke = parseMarkdown(text);
+  const RICHTLINIE = "https://developers.google.com/terms/api-services-user-data-policy";
+  const absatz = bloecke.find((b) => b.art === "p" && b.inhalt.some((i) => i.art === "link" && i.ziel === RICHTLINIE));
+  assert.ok(absatz, "kein Absatz mit dem Link auf die Google API Services User Data Policy");
+  assert.equal(
+    nurText(absatz.inhalt),
+    "Sniixx's use and transfer to any other app of information received from Google APIs will adhere to the Google API Services User Data Policy, including the Limited Use requirements.",
+  );
+
+  // Der Abschnitt nennt, was Google in der Pruefung liest: welche Daten,
+  // dass sie an ein Sprachmodell gehen, und was damit NICHT geschieht.
+  const abschnitt = text.split(/^## /m).find((s) => s.startsWith("Daten aus Google-Diensten"));
+  assert.ok(abschnitt, "Abschnitt „Daten aus Google-Diensten“ fehlt");
+  for (const s of ["Anmeldung mit Google", "Google Kalender", "Google Health", "Sprachmodelle", "nicht für Werbung", "KI-Modelle zu entwickeln oder zu trainieren"]) {
+    assert.ok(abschnitt.includes(s), `Google-Abschnitt ohne „${s}“`);
+  }
+  assert.match(text.split(/^## /m).find((s) => s.startsWith("Woher die Daten kommen")) ?? "", /Google Health/);
+});
+
+test("die Rechtstexte kommen ohne einzelne Sternchen aus — der Leser kennt keine Kursivschrift", () => {
+  // Bis zum 24.09.2026 stand auf allen drei Seiten sichtbar „*Stand: …*“:
+  // lib/markdownLeicht.ts kennt **fett**, aber kein *kursiv*, und laesst ein
+  // einzelnes Sternchen absichtlich als Text stehen.
+  const EINZELN = /(?<![*\w])\*(?!\*)(?!\s)[^*\n]+?(?<!\s)\*(?!\*)/;
+  for (const datei of ["datenschutz.md", "agb.md", "impressum.md"]) {
+    const zeilen = readFileSync(new URL(`../content/${datei}`, import.meta.url), "utf8").split("\n");
+    const funde = zeilen.filter((z) => !/^\s*\* /.test(z) && EINZELN.test(z));
+    assert.deepEqual(funde, [], `${datei}: Sternchen, die auf der Seite sichtbar blieben`);
+  }
+});
