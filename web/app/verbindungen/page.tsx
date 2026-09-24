@@ -50,7 +50,7 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 import { aufzaehlung, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext";
 import { verbindungsLage } from "@/lib/verbindungsLage";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
-import { STRAVA_ORANGE, VIEW_ON_STRAVA, stravaAthletUrl } from "@/lib/stravaMarke";
+import { STRAVA_GRAFIK, STRAVA_ORANGE, VIEW_ON_STRAVA, stravaAthletUrl } from "@/lib/stravaMarke";
 import { syncAppAblauf, syncAppLage, syncAppStand, zeitspanne } from "@/lib/syncAppStand";
 
 // Welcher Quellenname zu welcher Verbindung gehört — UMGEDREHT aus
@@ -601,14 +601,25 @@ export default async function VerbindungenPage({
               <span className={`text-[12.5px] ${stand.ton ? tonKlasse(stand.ton) : "text-faint"}`}>{stand.text}</span>
             </span>
             {/*
-              Pflicht-Attribution laut Strava Brand Guidelines — auch zugeklappt
-              sichtbar, und zwar auf JEDER Breite: bis zum 24.09.2026 blendete
-              "hidden sm:block" sie unter 640 px aus, also auf jedem Handy.
-              Das "seit …" der anderen Anbieter darf dort weiter wegfallen.
+              "Powered by Strava" — auch zugeklappt sichtbar, und zwar auf JEDER
+              Breite: bis zum 24.09.2026 blendete "hidden sm:block" es unter
+              640 px aus, also auf jedem Handy. Seit dem 24.09. als Stravas
+              Logo, schwarz im hellen und weiss im dunklen Modus (dark: folgt
+              auch der Wahl im Theme-Schalter). Das "seit …" der anderen
+              Anbieter darf dort weiter wegfallen.
             */}
-            <span className={`shrink-0 text-[11.5px] text-faint ${p.id === "strava" ? "" : "hidden sm:block"}`}>
-              {p.id === "strava" ? "Powered by Strava" : `seit ${new Date(connection.connectedAt).toLocaleDateString("de-CH")}`}
-            </span>
+            {p.id === "strava" ? (
+              <span className="shrink-0">
+                {/* eslint-disable-next-line @next/next/no-img-element -- Stravas SVG unveraendert aus public/strava, ohne Bildoptimierung */}
+                <img src={STRAVA_GRAFIK.poweredHell.src} alt={STRAVA_GRAFIK.poweredHell.alt} width={138} height={14} className="block h-3.5 w-auto dark:hidden" />
+                {/* eslint-disable-next-line @next/next/no-img-element -- dito, weisse Fassung */}
+                <img src={STRAVA_GRAFIK.poweredDunkel.src} alt={STRAVA_GRAFIK.poweredDunkel.alt} width={138} height={14} className="hidden h-3.5 w-auto dark:block" />
+              </span>
+            ) : (
+              <span className="hidden shrink-0 text-[11.5px] text-faint sm:block">
+                seit {new Date(connection.connectedAt).toLocaleDateString("de-CH")}
+              </span>
+            )}
           </summary>
 
           <div className="mt-3 space-y-3 pl-6">
@@ -792,14 +803,19 @@ export default async function VerbindungenPage({
       p.kind === "apple-health" ? (
         <AppleHealthConnect zustand={inEinrichtung(p) ? "einrichtung" : "neu"} />
       ) : p.id === "strava" ? (
-        // Offizieller "Connect with Strava"-Button laut Brand Guidelines
-        // (developers.strava.com/guidelines): Markenfarbe #FC4C02, ca. 48 px hoch.
-        <a
-          href={p.authorizeHref}
-          style={{ backgroundColor: "#FC4C02" }}
-          className="inline-flex shrink-0 items-center rounded px-5 py-3 text-[13px] font-semibold tracking-wide text-white hover:opacity-90"
-        >
-          Connect with Strava
+        // Stravas eigener Knopf, unveraendert (lib/stravaMarke.ts): 48 px hoch
+        // wie in den Richtlinien. Er fuehrt ueber unsere Route zu Stravas
+        // oauth/authorize. Bis zum 24.09.2026 stand hier ein Nachbau aus Text in
+        // Stravas altem Orange.
+        <a href={p.authorizeHref} className="inline-flex shrink-0 rounded-[6px] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+          {/* eslint-disable-next-line @next/next/no-img-element -- Stravas SVG unveraendert aus public/strava, ohne Bildoptimierung */}
+          <img
+            src={STRAVA_GRAFIK.verbinden.src}
+            alt={STRAVA_GRAFIK.verbinden.alt}
+            width={STRAVA_GRAFIK.verbinden.breite}
+            height={STRAVA_GRAFIK.verbinden.hoehe}
+            className="block h-12 w-auto"
+          />
         </a>
       ) : p.kind === "oauth" ? (
         // DER KNOPF SAGT, WAS PASSIERT (11.09.2026). Vorher stand auf allen
