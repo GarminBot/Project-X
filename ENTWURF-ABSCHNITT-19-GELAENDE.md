@@ -1,6 +1,6 @@
 # Entwurf: Abschnitt 19 — Gelände (Höhenmeter, Bergab, Bergauf)
 
-**Status:** Entschieden am 24.09.2026, alle neun Punkte aus Teil D wie vorgeschlagen, Punkt 8 (Einheiten-Spitze fuer alle Laeufer) sofort statt spaeter. Der Wortlaut aus Teil B steht seither als Abschnitt 19 in `web/docs/TRAININGSWISSENSCHAFT.md`, das Register als 0.7 (R-69 bis R-81), R-81 als 5.4.1. Phase 4 von [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md).
+**Status:** Entschieden am 24.09.2026, alle neun Punkte aus Teil D wie vorgeschlagen, Punkt 8 (Einheiten-Spitze fuer alle Laeufer) sofort statt spaeter. Der Wortlaut aus Teil B steht seither als Abschnitt 19 in `web/docs/TRAININGSWISSENSCHAFT.md`, das Register als 0.7 (R-69 bis R-81), R-81 als 5.4.1. Phase 4 von [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md). **Seither nur im Referenzdokument geaendert, dieser Entwurf bleibt Stand des Entscheids:** R-74b zaehlt eine neue Spitze erst ab 200 m als belastend, und fuer Rennen ohne Streckenprofil gelten R-72 und R-78 vorsorglich (19.1), beides nach Tests bzw. der Messung gegen Produktion am 24.09.2026. Der Stand der Umsetzung steht im Auftrag, Abschnitt 5.
 
 Dieses Dokument bleibt als Entscheidungsgrundlage stehen: Teil D (was entschieden wurde), Teil E (die vollen Quellenangaben, auf die Abschnitt 18 verweist) und Teil F (die Pruefung).
 

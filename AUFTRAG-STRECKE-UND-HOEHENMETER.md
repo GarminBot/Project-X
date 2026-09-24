@@ -309,6 +309,11 @@ Diese Punkte sind nicht entschieden, ich würde sie so bauen:
 
 **Nicht verifizierbar:** ob Garmins Übersicht `elevationLoss` wirklich liefert (kein echter Abruf aus dieser Umgebung). Fehlt das Feld, bleibt der Abstieg leer, ohne Schaden. Das zeigt der erste Garmin-Detailabruf nach dem Deploy.
 
+**Nachgesehen am 24.09. (nur lesend): Garmin liefert den Abstieg.**
+- Beide Garmin-Einheiten zu Fuss, die nach dem Deploy (23.09., 20:53 UTC) angelegt wurden, tragen ihn, in der Spalte und im Detail.
+- Die zwei davor haben ihn nicht, darunter die 614 Hm von 485e337f am 23.09. um 18:37 UTC.
+- Ältere Einheiten bleiben ohne Abstieg. Strava liefert ihn nie. Für beides schliesst Phase 4 die Lücke über den Rundlauf aus der Spur.
+
 ### Phase 2 — gebaut am 23./24.09.2026
 
 **Was jetzt gilt:**
@@ -544,44 +549,105 @@ Diese Punkte sind nicht entschieden, ich würde sie so bauen:
 - Live-Stand `dbd7da2` ab dem Takt um 08:40 UTC. Dieser erste Takt mit dem neuen Code lief durch, keine Sync-Spur zeigt einen Fehler.
 - Eine Migration gab es nicht: Die neuen Profilfelder liegen im bestehenden jsonb `course`.
 - **Noch offen:** Seit dem Deploy lief kein Coach-Zug. Der Block muss beim nächsten Chat von 485e337f (Aqueduto) in `coach_last_turn.kontext` stehen. 53710169 hat noch nie mit dem Coach geschrieben. Am 24.09. um 11:50 Ortszeit nachgesehen, nur lesend: Der letzte Zug von 485e337f ist weiterhin vom 23.09., 22:55.
+- **Erledigt (nachgesehen am 24.09., nur lesend):** Im Chat von 485e337f um 10:50 UTC stand der Block „Streckenanforderung Trail do Aqueduto (in 2 Wochen, 2026-10-11)“ mit 612 Zeichen in `coach_last_turn.kontext`.
 
-### Phase 4 — Entwurf am 24.09.2026, wartet auf den Entscheid
+### Phase 4 — entschieden und gebaut am 24.09.2026
 
-**Stand:** Recherche und Entwurf sind fertig. Nichts davon steht im Referenzdokument und nichts im Code, so verlangt es Punkt 2.
+**Entscheid (Fynn, 24.09.):** alle neun Punkte aus Teil D des Entwurfs wie vorgeschlagen, Punkt 8 (Einheiten-Spitze für alle Läufer) sofort statt später. Danach ohne Stopp durchgebaut: Dokument `3f96962`, R-80 `da45a90`, alles Weitere `9176e73`.
 
-- **Entwurf:** [ENTWURF-ABSCHNITT-19-GELAENDE.md](ENTWURF-ABSCHNITT-19-GELAENDE.md). Er enthält:
-  - die Entscheidungsliste (Teil D),
-  - die Platzierung (Teil A),
-  - den Wortlaut mit zwölf Regeln R-69 bis R-80 (Teil B),
-  - die Code-Befunde (Teil C),
-  - 117 Quellen aus Crossref und PubMed (Teil E),
-  - die Quellenprüfung (Teil F).
-- **Recherche:** vier Blöcke zu den acht Fragen. Europe PMC zuerst, Zahlen aus Abstract oder PMC-Volltext, jede DOI gegen Crossref.
-  - Dosierung, Flachland, spezifische Vorbereitung: 80 Arbeiten
-  - Bergab, Wiederholungseffekt, Taper-Zeitpunkt, Abstieg als Last: 69
-  - Gehen, Stöcke, Bergintervalle: 59
-  - exzentrische Kraft, Taper: 54
-- **Prüfung:** Ein unabhängiger Prüfer hat jede Quellenangabe im Entwurf gegen die Originale gehalten. 146 Stellen, 116 bestätigt. 30 Befunde: 7 abweichende Zahlen, 8 falsche Zuordnungen, 12 Übertreibungen, 3 nicht prüfbar. Alle sind eingearbeitet, dadurch haben sich sechs Regelteile geändert (Teil F des Entwurfs).
-- **Abweichung vom Auftrag, vorgeschlagen:** ein eigener Hauptabschnitt **19** statt „16.7". Der Chat holt Abschnitte nach Hauptnummer. Als 16.7 käme bei jeder Bergfrage auch Trainingslager, MX und Hyrox mit.
-- **Die Lücke im Lastmodell (Punkt 3):**
-  - Vorgeschlagen ist ein eigener Abstiegskanal (R-74) statt eines Faktors. Für ein Gewicht „Abstiegsmeter = Minuten" gibt es keinen Beleg.
-  - Fehlt der Abstieg, gilt beim Rundlauf aus der Spur Abstieg = Aufstieg (Geometrie). Sonst ist er „unbekannt", mit ausgewiesener Abdeckung.
-  - Die Spur speichert keine Höhe. Eine Punkt-zu-Punkt-Strecke bleibt deshalb offen.
-- **Verdrahten (Punkt 4), geprüft, nur lesend:**
-  - Die Planung liest einen neuen Abschnitt ohne Zutun.
-  - **Die Ausführungskontrolle wertet Bergtempo heute schon als schlechtere Form.** Effizienzfaktor-Trend und Drift mischen hügelige und flache Läufe. Beim Trail-Athleten 485e337f steht der Trend auf „fallend −18.7 %", mit Folgen für Flaschenhals, RF-11 und RED-S. Das ist R-80, vorgeschlagen als erster Schritt.
-  - Der Schritt-Generator verbietet kein Pace-Ziel bergauf (R-79). In Produktion gibt es noch keine Bergintervall-Einheit.
-- **Nebenbefund ausserhalb von 19:** Die grösste Kohorte (Frandsen et al. 2025, 5'205 Läufer) findet das Verletzungsrisiko bei der **Einzeleinheit**, die über die längste der letzten 30 Tage hinausgeht, nicht beim Wochensprung. Das betrifft 5.4 und R-03/R-07 für alle Läufer und ist als eigener Auftrag vorgeschlagen (Teil D, Punkt 8).
+**Was jetzt gilt:**
+- **Abschnitt 19** im Referenzdokument (19.1–19.12, R-69 bis R-80). Dazu 5.4.1 mit R-81, das Register 0.7, 117 Quellen kompakt in 18 und je Regel der Beleg in `lib/regelEvidenz.ts`. Die vollen Quellen und die Prüfung stehen in [ENTWURF-ABSCHNITT-19-GELAENDE.md](ENTWURF-ABSCHNITT-19-GELAENDE.md).
+- **R-80 zuerst** (`da45a90`, live):
+  - `efReihe` in `lib/execution.ts` ist die eine Eingabe für den Ökonomie-Trend. Vorher bauten Kontext, Flaschenhals, RED-S und /analytics sie viermal fast wortgleich.
+  - Tempo-EF ab 10 Hm/km fällt raus, ebenso die Tage nach einer belastenden Abfahrt.
+  - Drift am Berg wird nicht bewertet.
+  - Der Puls-Abgleich nach der Einheit vergleicht nur flach mit flach.
+  - Gemessen: Trail-Athlet vorher „fallend −18.7 %", jetzt kein Trend mit Grund; flache Läufer unverändert.
+- **Rechnende Regeln** in `lib/gelaendeRegeln.ts` (rein), eine Lage für Kontext und Neuaufbau (`gelaendeLageFuer`):
+  - Spitzen einer Einheit: bergauf R-69a, bergab R-72c, Distanz R-81.
+  - Abstiegskanal R-74: gemessen, Rundlauf aus der Spur (Start–Ziel ≤ 200 m), Laufband, sonst unbekannt; Abdeckung nach Minuten; belastende Abfahrten.
+  - Abfahrts-Ziel und Fenster (R-72b, R-73a), Auffrischen und Wiedereinstieg (R-72e/f), Taper-Deckel (R-73b–d), nach dem Rennen (R-73h), Wochenhinweis (R-69d).
+  - Welche Planungsregeln die Strecke auslöst (R-70, R-71, R-75–R-78).
+- **Im Kontext:** Block „## Gelaende-Regeln" hinter der Streckenanforderung; R-81 als Zeile unter „## Trainingslast" für jeden Läufer.
+- **Am Ende des Neuaufbau-Kontexts** die harten Zahlen („## Gelaende-Grenzen fuer diese Planung", ohne Gelände nur R-81); im Plan-System-Prompt eine Regelzeile GELAENDE.
+- **Spur:** `Route.startZielM` beim Bau. Ältere Spuren der letzten 60 Tage ergänzt der Athleten-Takt einmalig (`ergaenzeStartZiel`). Die schlanke Kontextabfrage trägt nur `routeStartZielM` und `hatSpur`, nicht die ganze Spur.
+- **Verletzungsflag 5.4:** Kriterium 1 greift auch bei einer Einheiten-Spitze der letzten 7 Tage, rückwirkend für die NFOR-Wochen genauso.
+- **R-79:** `lib/uhr/bergaufZiel.ts` nimmt Anstiegen das Pace-Ziel, auf jedem Weg zur Uhr (`ensureWatchPlan`), auch gespeicherten Strukturen. Die Laufband-Ausnahme bleibt, die RPE steht im Schrittnamen. Dazu die Regel für den Generator.
+- **Setzung nachgeschärft:** R-74b zählt eine neue Spitze erst ab 200 m als belastend. Nach dem Wortlaut wäre sonst „210 statt 200 m" eine belastende Einheit gewesen, und ein Test hat genau das gezeigt. Dokument und Register sind angepasst.
+- **Recherche und Prüfung (vor dem Entscheid):** vier Recherche-Blöcke, 117 Quellen aus Crossref und PubMed. Ein unabhängiger Prüfer hielt 146 Quellenangaben gegen die Originale, 30 Befunde sind eingearbeitet (Teil F des Entwurfs).
 
-**Nach dem Entscheid (nächster Block):**
-1. R-80.
-2. Abschnitt 19 mit Register, Belegen und Quellen.
-3. Abstiegskanal.
-4. Rechnende Regeln.
-5. Nachprüfung der Uhr-Schritte.
-6. Je Regel ein Test und eine Gegenprobe.
+**Aus der Messung gegen Produktion korrigiert, vor dem Deploy** (nur lesend, echte Funktionen, 24.09.2026):
+- **Ein Rennen nur mit Eckdaten bekam keine einzige Bergab-Regel.**
+  - Betroffen: Aqueduto, 42 Hm/km, keine Datei, 17 Tage vor dem Rennen.
+  - Ohne Profil sind Abfahrt und Anstieg am Stück jetzt unbekannt, nicht klein.
+  - Ab 20 Hm/km gilt R-78 vorsorglich (wie immer nur für das A-Rennen), ab 300 m Abstieg auch R-72 mit R-73 und R-75.
+  - Die halbe Rennabfahrt als Zahl gibt es erst mit dem Profil, bis dahin fragt der Coach nach der Datei.
+  - Als Setzung in 19.1, bei R-72, bei R-78 und im Register.
+- **Ein Radfahrer bekam Fuss-Regeln:** „höchstens 359 Hm", abgeleitet aus einem einzelnen Lauf.
+  - Abschnitt 19 gilt jetzt, wenn die Hauptsportart zu Fuss ist (Laufsport, Triathlon) oder ein Rennen zu Fuss ansteht (`gelaendeFuerFuss`).
+- **Das Verletzungsflag meldete bei demselben Lauf eine Spitze ohne Vergleich.**
+  - Bergauf und bergab zählt eine Spitze jetzt nur mit einer Vergleichseinheit in den 30 Tagen davor.
+  - Die erste hügelige Einheit nach Wochen ist ein Wiedereinstieg (R-07).
+- **Flache Läufer ohne Bergrennen bekamen den ganzen Block:** Abdeckungszahlen und „höchstens 160 Hm".
+  - Jetzt steht dort die eine Zeile „Flach unterwegs", am Ende des Neuaufbaus nur R-81.
+  - Den ganzen Block gibt es bei einem Rennen im Gelände (19.1) oder ab einer Einheit mit 150 Hm bergauf oder 150 m bergab (`imGelaende`).
+- **Beim Nachlesen der Auslöser gefunden:**
+  - R-70, R-71 und R-78 nennen im Dokument das A-Rennen, der Code wandte sie auch auf B-Rennen an.
+  - R-75 verlangt R-72, also 300 m am Stück. Der Code nahm 300 m insgesamt.
+  - Ein flaches B-Rennen vor dem Bergrennen verdeckte dessen Bergab-Aufbau.
+  - Jetzt gilt das nächste Rennen im Gelände vor einem flachen, und das A-Rennen wird gesondert geführt.
+- **Beim Testen gefunden:** 17 Tage vor dem Rennen stand „am besten zwischen So 20.09. und So 27.09.". Der Anfang lag in der Vergangenheit, und R-71 empfahl noch die „grösste Einheit bis 3 Wochen vorher".
+  - Das Fenster nennt jetzt nur, was noch vor uns liegt.
+  - R-71 sagt in den letzten drei Wochen „keine grössere mehr".
+- **Der Planer bekommt Abschnitt 19 ohne dessen Quellenliste** (11'246 Zeichen, `frameworkDocFuerPlanung`).
+  - Die Regeln tragen ihren Kurzbeleg selbst.
+  - Die Eingabe des Neuaufbaus war mit Abschnitt 19 von 66'572 auf rund 88'000 Tokens gewachsen.
 
-Die Reihenfolge steht in Teil C.5 des Entwurfs.
+**Verifiziert:**
+- **Tests:**
+  - `gelaendeRegeln` 23, rein: jede Regel mit einem Fall, der die Zusage prüft; die heiklen Fälle rechnen die falsche Fassung daneben.
+  - `gelaendeKontext` 3, gegen die lokale Datenbank: Spur → Rundlauf → Block im echten `buildAthleteContext`. Dazu der Radfahrer und der flache Läufer und der Nachtrag für alte Spuren.
+  - `einheitenSpitzeFlag` 2, `bergaufZiel` 6, `planZuKurz` 5. Den Modellaufruf fängt dort ein gestellter OpenRouter ab.
+  - Geschärft: `efGelaende`, `frameworkRegister` (der Planer liest Abschnitt 19 ohne die Quellenliste), `uhrSchritteVerdrahtung`, `abgesagtHeisstAbgesagt`, `sportreihe`.
+- **66 Gegenproben**, jede einzeln eingebaut, jede mit mindestens einem roten Test samt Namen, jede byte-gleich zurück:
+  - 14 für R-80, 25 für die rechnenden Regeln und die Verdrahtung, 20 für die Befunde aus der Produktion, 7 für den zu kurzen Plan.
+  - Eine war zuerst hohl: `+= 0` änderte nichts. Sie ist durch einen Defekt ersetzt, der wirklich zählt.
+- tsc 0, Lint 0 Fehler. Volle Suite 4'936 von 4'937 grün, rot nur `stripeWebhook` (Verbindungs-Timeout der lokalen Datenbank unter Last, einzeln 9 von 9). Nach dem Rebase 174 von 174 in den betroffenen Dateien und den Plan-Wächtern.
+- **Ein echter Neuaufbau vorher und nachher** (GLM, lokales Testkonto mit Swissalpine K42 in 56 Tagen, 860 m Abfahrt am Stück, danach gelöscht):
+  - Vorher: keine Bergintervalle, die Schwelle mit Pace-Ziel, als Exzentrik nur Nordic Curls.
+  - Nachher:
+    - Bergintervalle 6 × 3 Minuten bei 5–10 % mit Puls- und RPE-Ziel statt Pace (R-78, R-79).
+    - Die flache Schwelle behält ihr Pace-Ziel „nur weil die Strecke flach ist".
+    - Step-downs und exzentrische Wadenheber (R-75).
+    - Der lange Lauf mit „550–600 Hm auf, Abfahrt am Stück max. ~350 m, keine neue Abstiegsspitze; R-81-Grenze 23,1 km".
+  - Die Eingabe wuchs von 66'572 auf rund 88'000 Tokens. Darum bekommt der Planer jetzt die Quellenliste nicht mehr.
+- **Der erste Lauf dieses Vergleichs lieferte genau einen Tag, mit `ok: true`.**
+  - Das war ein Aussetzer des Anbieters. Die Füllung endet mit dem letzten gelieferten Tag, der Neuaufbau hätte also den ganzen Plan durch diesen einen Tag ersetzt.
+  - Jetzt gilt ein Plan mit weniger als 7 der 14 Tage als Aussetzer (`planZuKurz`, Direkt- und Batch-Weg). Er wird einmal wiederholt, der bisherige Plan bleibt.
+- **Gegen Produktion gemessen, nur lesend, mit den echten Funktionen, 8 Athleten:**
+  - Nach den Korrekturen bekommt der Radfahrer keinen Block mehr, nur R-81 für seine Läufe.
+  - Die vier flachen Läufer bekommen je eine Zeile.
+  - Aqueduto: R-72 gilt vorsorglich, mit der Frage nach der GPX-Datei. Das Rennen ist ein B-Rennen, also ohne R-71 und R-78.
+  - Luzern ist flach, der Athlet läuft aber selbst bis 924 Hm. Er bekommt deshalb den Block, ohne Rennen im Kopf.
+  - Genau eine Einheiten-Spitze der letzten 7 Tage: 485e337f, 15.13 km gegen 13.03 km. Das ist ein echter Fall für R-81.
+- **Der offene Punkt aus Phase 3 ist erledigt:** Im Chat von 485e337f am 24.09. um 10:50 UTC stand der Block „Streckenanforderung Trail do Aqueduto" (612 Zeichen) im Kontext (`coach_last_turn.kontext`).
+
+**Nicht verifizierbar:**
+- Wie der Coach die Regeln im Chat anwendet. Die Zahlen stehen im Kontext, das Urteil ist Modellwissen mit Abschnitt 19.
+- Wie hoch die Abdeckung nach dem Nachtrag wirklich ist. Garmin liefert den Abstieg seit Phase 1 (nachgesehen, siehe dort). Ältere Einheiten und Strava bekommen ihn nur über den Rundlauf aus der Spur. Die Abdeckung steht im Block.
+- Der Nachtrag `ergaenzeStartZiel` für alte Spuren läuft erst mit dem Athleten-Takt in Produktion. Nach dem Deploy nachsehen.
+
+**Nach dem Deploy nachgesehen (24.09.2026, 14:25 UTC, nur lesend):**
+- Live-Stand `0026846`. Er enthält `9176e73`, eine andere Session hat darüber gepusht.
+- Der Takt um 14:20 UTC lief mit `angesehen=8 fehler=1`. Der eine Fehler ist die Google-Health-Verbindung von 6fb0cc8c, die seit dem 21.09. scheitert. Er ist älter als diese Phase.
+- Der Nachtrag `ergaenzeStartZiel` ist durch: 446 von 446 Spuren der letzten 60 Tage tragen den Start-Ziel-Abstand, vorher 0.
+- **Noch offen:**
+  - Der Block „Gelaende-Regeln" im echten Chat: nach dem nächsten Zug von 485e337f in `coach_last_turn.kontext` nachsehen.
+  - Der erste echte Neuaufbau mit Abschnitt 19 in Produktion: die Eingabe-Tokens und Kosten unter dem Label `plan`.
+- **Nebenbefund, als eigene Aufgabe angelegt:** Wahoo spielt unsere eigenen Plan-Einheiten als erledigte Aktivitäten zurück.
+  - Bei 6fb0cc8c sind alle 27 Wahoo-Zeilen solche Echos: 0 km, kein Puls, Start 12:00, bis zu drei Kopien je Tag, sechs davon in der Zukunft.
+  - `leseWahooEinheit` nimmt auch Workouts ohne `workout_summary`.
+  - Für Abschnitt 19 zählen sie nicht (0 km, keine Höhenmeter). In der Trainingslast zählen sie.
 
 ---
 

@@ -132,35 +132,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 Die letzten Eintraege stehen hier vollstaendig; alles davor in
 [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
-**Was die Strecke verlangt, gegen das, was trainiert wird — Phase 3 des Strecken-Auftrags (2026-09-24):**
-- **Gefragt:** *„nächste phase … weiter machen"*. Dazu die Bestätigung, dass die Telegram-Meldung der Streckensuche angekommen ist. Stand, Messung und Prüfung stehen in [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md), Abschnitt 5.
-- **Was jetzt gilt:**
-  - **Block `## Streckenanforderung *Rennen* (in N Wochen, Datum)`** ab 16 Wochen vor dem nächsten A/B-Rennen einer Strecken-Sportart, das Streckendaten hat (`lib/streckenAnforderung.ts`, rein). Er steht im gecachten Teil nach dem Streckenprofil und enthält:
-    - die Strecke: offizielle Zahlen vor der Datei, Hm/km aus einer einzigen Quelle;
-    - den grössten Anstieg und die grösste Abfahrt am Stück;
-    - die Kilometer je Steilheitsklasse;
-    - den Ist-Stand je Bereich aus `hoehenmeterLage`, das jetzt auch den Abstieg rechnet (nur wo gemessen, mit der Zahl dazu) und die längste Einheit nennt.
-
-    Nur Zahlen, das Urteil folgt mit den Regeln aus Phase 4.
-  - **Profilbau aus dem vollen 25-m-Raster:** `steilheit` (laufbar 3–10 %, steil 10–20 %, sehr steil ab 20 %, benannte Konstanten) und `groessterAnstieg`/`groessteAbfahrt`. Die Richtung kehrt erst nach 30 m Gegengefälle; die Länge zählt ab der ersten steigenden Zelle. Die Felder sind optional, `version` bleibt 1.
-  - **`planeNachStreckeNeu`:** Eine neue Datei oder geänderte Zahlen für ein Rennen im Fenster stossen die Neuplanung an. Das gilt für Upload, Telegram, `manage_races` und die Suche; dieselben Zahlen ein zweites Mal kosten nichts.
-- **Beim Durchrechnen der Testfälle gefunden:** Von Wendepunkt zu Wendepunkt gemessen, schloss ein Anstieg die flachen Anläufe ein, 3.5 km wurden zu 5.5 km mit 7 statt 11 %.
-- **Messung gegen Produktion** (nur lesend, echte Funktionen):
-  - 485e337f, Aqueduto: 42 Hm/km gegen Ø 1'113/1'208 Hm pro Woche zu Fuss.
-  - 53710169, Luzern: flach, 5 Hm/km. Das nähere B-Rennen ohne Daten wird übersprungen.
-  - Fynn: kein Block, Gippingen hat keine Daten.
-- **Verifiziert:**
-  - 20 Prüfungen, davon die Flüsse gegen die lokale Datenbank.
-  - **14 Gegenproben**, jede schlägt an. Dabei ist die aus dem Plan: rohe statt zusammengeführte Einheiten macht den Doppel-Test rot.
-  - Die Plan-Wächter und der Importkreis-Wächter sind grün, tsc 0, Lint 0.
-  - Volle Suite 4'757 mit 3 roten Tests, keiner aus dieser Phase: `kontoExport` wegen fremder lokaler Tabellen (`uebung_videos`), `stripeWebhook` wegen des Timeouts.
-- **Nach dem Deploy:** Live-Stand `dbd7da2` ab 08:40 UTC, der erste Takt lief ohne Fehler. Eine Migration war nicht nötig.
-- **Nicht verifizierbar:** wie die Planung den Block nutzt (ohne Phase 4 ist das Modellwissen). **Offen:** Ob der Block ankommt, zeigt `coach_last_turn.kontext` nach dem nächsten Chat von 485e337f; seit dem Deploy lief keiner (auch am 24.09. um 11:50 noch nicht).
-- **Phase 4 (24.09.):**
-  - Der Entwurf [ENTWURF-ABSCHNITT-19-GELAENDE.md](ENTWURF-ABSCHNITT-19-GELAENDE.md) liegt vor: zwölf Regeln R-69 bis R-80, 117 Quellen, unabhängig gegen die Originale geprüft.
-  - Er **wartet auf Fynns Entscheid** (Teil D). Ins Referenzdokument und in den Code kommt vorher nichts.
-  - R-80 ist ein heute wirkender Fehler: Der Ökonomie-Trend mischt hügelige und flache Läufe, bei 485e337f steht er auf „fallend −18.7 %".
-
 **Übungsvideos gemeinsam wählen, und die Karte auf dem Laptop in zwei Spalten (2026-09-24):**
 - **Gefragt, mit Screenshot:** *„auf dem laptop ist alles noch sehr linkslastig … und wenn ein video nicht das gewünschte zeigt, zum beispiel bei mir beim nordic hamstring kommt ein rugby video, soll es die möglichkeit geben, ein neues zu suchen. es sollte dann auch intern in der app und zwischen allen nutzern gespeichert werden … dass dieses rugby video nicht mehr angezeigt wird, und wenn die anderen nicht geändert werden, sollen diese als gut abgestuft werden … plus sind es ‚geprüfte' videos nach einer weile."*
 - **Laptop:** ab lg zwei Spalten — links der Aufbau, rechts das geöffnete Video (mit Übung und „3 Sätze · 4 Wdh." als Kopf) und darunter „Vom Coach". Der Spieler steht genau EINMAL im Dokument (`components/plan/breite.ts`, `useBreit` mit `(min-width: 64rem)` — dieselbe Einheit wie Tailwinds lg, sonst fallen beide bei geänderter Standard-Schrift auseinander); ein per CSS ausgeblendeter iframe lüde trotzdem. Handy unverändert.
@@ -180,8 +151,6 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Was jetzt gilt:** `/admin` = Kacheln (Modellkosten gegen die Gesamtgrenze, Hochrechnung auf Monatsende mit Vormonat, Schnitt je Konto, Runclubs), eine Zeile je Konto (Balken, Betrag, Aufrufe, Kurzstatus; ein Klick öffnet die Freischaltung), dann Runclubs mit dem nächsten Lauf, Übungsvideos, Einladungen, Gefahrenzone (Konto wählen, Adresse eintippen). Rückmeldungen einer Aktion stehen oben. `/admin/technik` = die 23 übrigen Abschnitte unverändert; ihre Aktionen leiten dorthin zurück. Die Navigation heisst „Admin".
 - **Verifiziert:** `tests/adminUebersicht` (36 Prüfungen), die zwölf Quelltext-Wächter auf die neue Seite umgestellt; **20 Gegenproben** einzeln rot, byte-gleich zurück. Beim Nachlesen gefunden: „alle Variablen anzeigen" führte von der Technik-Seite zurück aufs Dashboard — behoben, mit Wächter. tsc 0, Lint 0 Fehler. Volle Suite 4'871/4'872, rot nur `stripeWebhook` (Verbindungs-Timeout der lokalen Datenbank; auf dem Stand ohne diese Änderung, `5d697d6`, genauso rot). Playwright headless 320/390/768/1440, hell und dunkel: keine Überschneidungen, kein seitliches Rollen, keine Konsolenfehler; Ende-zu-Ende Freischaltung setzen und aufheben, Code erzeugen und zurückziehen, Gefahrenzone mit falscher Adresse (nichts gelöscht, Konto bleibt vorgewählt).
 - **Nicht verifiziert:** die Seite mit den Produktionsdaten — gerendert wurde lokal mit markierten Testdaten (danach entfernt).
-
----
 
 **Vor dem Release: was an Hintergrund-Daten fehlte — Google, Suchindex, Mail, Plattformen, Strava, Rechtstexte (2026-09-24):**
 - **Gefragt:** *„solangsam geht es richtung release. da fehlt aber noch einiges auch an hintergrund daten, auch für google etc. was genau?"*, danach *„leg die checkliste an und fang mit dem code an … von punkt 1 abarbeiten bis punkt 6"*. Per Rückfrage entschieden: Kontakt `info@`, Einwilligung als EIN Schritt auch für bestehende Konten, EU ausdrücklich. Am selben Tag entschieden: Name und Zeichen (Nachtrag am Ende).
@@ -219,6 +188,40 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Ein Wettkampf, eine Nennung:** `stehtFuerWettkampf` (lib/essplan.ts) — zwei Drittel der Kernwörter des Wettkampfnamens stehen im Titel der Einheit (ohne Klammerzusatz, Kürzel wie „FC“/„2b“, Zahlen, Füllwörter; auch als Wortteil). Der Typ der Einheit sagt es nicht: das Spiel ist „fix“, nicht „wettkampf“. Eine als „wettkampf“ markierte Einheit zählt nur, wenn es an dem Tag genau einen gibt. Gespeicherte Pläne bereinigt `zeile()` in essplanRepo beim Lesen (`ohneDoppeltenWettkampf`), damit Seite, Coach und Werkzeug dieselbe Zeile sehen. Alle vier Paare aus der Produktion werden erkannt.
 - **Verifiziert:** 5 neue Prüfungen (rein, Fluss über `ladePlanSicht` samt gespeichertem Altplan, Routing), **18 Gegenproben** einzeln rot und byte-gleich zurück; volle Suite 4'845/4'846 (rot nur `stripeWebhook`, Datenbank-Timeout unter Last, einzeln 9/9), tsc 0, Lint 0, `next build` grün; /ernaehrung im Browser mit einem Altplan bei 1440 hell und 390 dunkel — die Zeile steht einmal da. Beim Rückwechsel 4 weitere Gegenproben rot (Vorgabe, Aufgabe, Grenze, Wahl); der Flusstest prüft jetzt auch, dass die 12'000 Tokens beim Aufruf ankommen.
 - **Warum zurück (Messung):** zwei echte Läufe mit DeepSeek zuerst (lokales Testkonto) brauchten beide den zweiten Entwurf (96 s, 118 s). Im ersten schrieb DeepSeek an 5 von 7 Tagen 60–71 g Protein bei 110 g Ziel und stellenweise „Aepfel“, „fuellst“; GLMs Nachbesserung hatte Mandeln (Nussallergie), also blieb der DeepSeek-Entwurf. Im zweiten ersetzte GLMs Entwurf ihn (96–106 g); der Grund war nicht protokolliert, dafür steht jetzt eine Logzeile („nur weiche Befunde“). Zum Vergleich Fynns Plan in Produktion (GLM, ein Aufruf): 120–146 g bei 113 g. DeepSeek unterschätzte dazu das Protein seiner eigenen Mahlzeiten („80 g Haferflocken, 300 ml Milch, 1 EL Erdnussbutter · 12 g“, eher 24 g).
+
+**Gelände-Regeln: Abschnitt 19 im Dokument und im Code — Phase 4 des Strecken-Auftrags (2026-09-24):**
+- **Gefragt:** Fynns Entscheid zu den neun Punkten des Entwurfs, Punkt 8 (Einheiten-Spitze für alle Läufer) *„jetzt, nicht später"*, danach *„immer weiter. nicht stoppen."* Stand, Messung und Prüfung stehen in [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md), Abschnitt 5.
+- **Was jetzt gilt:**
+  - **Abschnitt 19** (R-69 bis R-80) und **5.4.1** mit R-81 im Referenzdokument. Die Quellen stehen kompakt in 18, voll in [ENTWURF-ABSCHNITT-19-GELAENDE.md](ENTWURF-ABSCHNITT-19-GELAENDE.md). Der Planer bekommt das Dokument ohne diese Quellenliste (`frameworkDocFuerPlanung`).
+  - **Rechnen tut `lib/gelaendeRegeln.ts`, entscheiden tut der Coach.**
+    - Es gibt EINE Lage für Kontext und Neuaufbau: `gelaendeLageFuer`.
+    - Ob die Lage gilt, entscheidet `gelaendeFuerFuss`: Einheiten zu Fuss, nicht der Radfahrer mit einem Lauf.
+    - `imGelaende` wählt zwischen dem ganzen Block und einer Zeile „Flach unterwegs".
+  - **Abstieg ist ein eigener Kanal, nie ein Faktor.** Beim Rundlauf (Start–Ziel ≤ 200 m, `Route.startZielM`) ist er gleich dem Aufstieg, auf dem Laufband 0, sonst unbekannt — weder 0 noch der Aufstieg.
+  - **R-80:** `efReihe` ist die eine Eingabe des Ökonomie-Trends. Tempo-EF ab 10 Hm/km fällt raus, ebenso die drei Tage nach einer belastenden Abfahrt.
+  - **R-81 für jeden Läufer:** kein Lauf über 1.10 × dem längsten der 30 Tage. Das Verletzungsflag zählt Einheiten-Spitzen der letzten 7 Tage, bergauf und bergab nur mit einer Vergleichseinheit.
+  - **R-79:** `ohnePaceBergauf` in `ensureWatchPlan` nimmt Anstiegen das Pace-Ziel, auf jedem Weg zur Uhr.
+  - **Ohne Streckenprofil** (nur Eckdaten) gelten R-72 und R-78 vorsorglich (19.1). R-70, R-71 und R-78 gelten nur für das A-Rennen.
+- **Aus der Messung gegen Produktion korrigiert, vor dem Deploy:**
+  - Aqueduto (nur Eckdaten) bekam keine Bergab-Regel.
+  - Ein Radfahrer bekam Fuss-Regeln, dazu eine Flag-Spitze ohne Vergleich.
+  - Flache Läufer bekamen den ganzen Block.
+  - R-70/R-71/R-78 galten auch für B-Rennen, R-75 schon ab 300 m insgesamt, und ein flaches Rennen davor verdeckte das Bergrennen.
+- **Beim echten Neuaufbau gefunden:** Ein Anbieter-Aussetzer lieferte EINEN Tag mit `ok: true`, die Füllung hätte den ganzen Plan ersetzt. `planZuKurz` (unter 7 von 14 Tagen) wiederholt einmal, der bisherige Plan bleibt.
+- **Verifiziert:**
+  - 66 Gegenproben rot mit Testnamen, byte-gleich zurück.
+  - Volle Suite 4'936/4'937, rot nur `stripeWebhook` (Timeout, einzeln 9/9). tsc 0, Lint 0.
+  - Echter Neuaufbau vorher/nachher (GLM, Testkonto mit Swissalpine K42): nachher Bergintervalle mit Puls/RPE statt Pace, Step-downs und exzentrische Waden, der lange Lauf mit Hm und Abfahrts-Grenze.
+  - Produktion nachgemessen, nur lesend: alle vier Befunde behoben.
+  - Garmin liefert den Abstieg seit Phase 1 (2 von 2 Einheiten nach dem Deploy).
+- **Nach dem Deploy (nur lesend, 14:25 UTC):**
+  - Live in `0026846`, das `9176e73` enthält; eine andere Session hat darüber gepusht.
+  - Der Takt um 14:20 lief mit dem bekannten einen Fehler: die Google-Health-Verbindung von 6fb0cc8c, die seit dem 21.09. scheitert.
+  - Der Nachtrag hat 446 von 446 Spuren den Start-Ziel-Abstand gegeben.
+  - **Offen:** der Block im echten Chat, und der erste echte Neuaufbau mit Abschnitt 19 in Produktion (Eingabe-Tokens und Kosten unter dem Label `plan`).
+- **Nebenbefund, als eigene Aufgabe angelegt:** Wahoo spielt unsere eigenen Plan-Einheiten als erledigte Aktivitäten zurück — bei 6fb0cc8c alle 27 Wahoo-Zeilen (0 km, kein Puls, 12:00, bis zu drei Kopien je Tag). `leseWahooEinheit` nimmt auch Workouts ohne `workout_summary`.
+
+---
 
 ## Wohin neue Eintraege gehoeren
 

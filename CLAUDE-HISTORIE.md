@@ -3252,3 +3252,30 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
 - **Verifiziert:** `tests/abgesagtHeisstAbgesagt.test.mjs` (30 Prüfungen, davon ein Fluss über das echte Werkzeug gegen die lokale Datenbank: ohne Flag wie bisher, mit Flag gespeichert und auch in der Normalisierung respektiert), **14 Gegenproben** einzeln rot, byte-gleich zurück; 430 Nachbartests grün. **Zwei echte Neuaufbauten (GLM) lokal:** Ausfall am Di → „Lockerer Dauerlauf — der Lauftreff fällt heute aus", kein Lauftreff angehängt; Verabredung am harten Tag → Schwelle am Morgen plus „Locker mit …" um 17:15 (Doppeltag); eine Freundschaft ohne Verabredung → beide alten „Locker mit …" weg. Volle Suite 4'681/4'681 grün, tsc und Lint sauber.
 - **Bewusste Abwägung:** das Netz folgt der Prosa des Modells. Schreibt es „fällt aus" aus einem alten Plan ab, obwohl der Termin wieder stattfindet, bleibt der Termin draussen — im Test genau so gesehen, weil ich den Ausfall künstlich zurückgenommen hatte. Der gespeicherte Ausfall ist der Hauptweg, das Netz nur der Rückfall.
 - **Nicht angefasst:** die Produktion. Fynns Plan trägt heute Abend noch das Fussballtraining und am 03.10. den Matchtag, bis zur nächsten Neuplanung — der Knopf «Mit dem Coach abgleichen» auf /plan baut ihn mit dem neuen Stand.
+
+**Was die Strecke verlangt, gegen das, was trainiert wird — Phase 3 des Strecken-Auftrags (2026-09-24):**
+- **Gefragt:** *„nächste phase … weiter machen"*. Dazu die Bestätigung, dass die Telegram-Meldung der Streckensuche angekommen ist. Stand, Messung und Prüfung stehen in [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md), Abschnitt 5.
+- **Was jetzt gilt:**
+  - **Block `## Streckenanforderung *Rennen* (in N Wochen, Datum)`** ab 16 Wochen vor dem nächsten A/B-Rennen einer Strecken-Sportart, das Streckendaten hat (`lib/streckenAnforderung.ts`, rein). Er steht im gecachten Teil nach dem Streckenprofil und enthält:
+    - die Strecke: offizielle Zahlen vor der Datei, Hm/km aus einer einzigen Quelle;
+    - den grössten Anstieg und die grösste Abfahrt am Stück;
+    - die Kilometer je Steilheitsklasse;
+    - den Ist-Stand je Bereich aus `hoehenmeterLage`, das jetzt auch den Abstieg rechnet (nur wo gemessen, mit der Zahl dazu) und die längste Einheit nennt.
+
+    Nur Zahlen, das Urteil folgt mit den Regeln aus Phase 4.
+  - **Profilbau aus dem vollen 25-m-Raster:** `steilheit` (laufbar 3–10 %, steil 10–20 %, sehr steil ab 20 %, benannte Konstanten) und `groessterAnstieg`/`groessteAbfahrt`. Die Richtung kehrt erst nach 30 m Gegengefälle; die Länge zählt ab der ersten steigenden Zelle. Die Felder sind optional, `version` bleibt 1.
+  - **`planeNachStreckeNeu`:** Eine neue Datei oder geänderte Zahlen für ein Rennen im Fenster stossen die Neuplanung an. Das gilt für Upload, Telegram, `manage_races` und die Suche; dieselben Zahlen ein zweites Mal kosten nichts.
+- **Beim Durchrechnen der Testfälle gefunden:** Von Wendepunkt zu Wendepunkt gemessen, schloss ein Anstieg die flachen Anläufe ein, 3.5 km wurden zu 5.5 km mit 7 statt 11 %.
+- **Messung gegen Produktion** (nur lesend, echte Funktionen):
+  - 485e337f, Aqueduto: 42 Hm/km gegen Ø 1'113/1'208 Hm pro Woche zu Fuss.
+  - 53710169, Luzern: flach, 5 Hm/km. Das nähere B-Rennen ohne Daten wird übersprungen.
+  - Fynn: kein Block, Gippingen hat keine Daten.
+- **Verifiziert:**
+  - 20 Prüfungen, davon die Flüsse gegen die lokale Datenbank.
+  - **14 Gegenproben**, jede schlägt an. Dabei ist die aus dem Plan: rohe statt zusammengeführte Einheiten macht den Doppel-Test rot.
+  - Die Plan-Wächter und der Importkreis-Wächter sind grün, tsc 0, Lint 0.
+  - Volle Suite 4'757 mit 3 roten Tests, keiner aus dieser Phase: `kontoExport` wegen fremder lokaler Tabellen (`uebung_videos`), `stripeWebhook` wegen des Timeouts.
+- **Nach dem Deploy:** Live-Stand `dbd7da2` ab 08:40 UTC, der erste Takt lief ohne Fehler. Eine Migration war nicht nötig.
+- **Nicht verifizierbar:** wie die Planung den Block nutzt (ohne Phase 4 ist das Modellwissen).
+- **Nachgesehen, erledigt:** Der Block kommt an. Im Chat von 485e337f am 24.09. um 10:50 UTC stand „Streckenanforderung Trail do Aqueduto" (612 Zeichen) in `coach_last_turn.kontext`.
+- **Phase 4:** am selben Tag entschieden und gebaut, siehe den Eintrag „Gelände-Regeln: Abschnitt 19 im Dokument und im Code".
