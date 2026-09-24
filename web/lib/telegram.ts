@@ -239,7 +239,8 @@ export async function downloadTelegramFile(
 export type TgUpdate = {
   update_id: number;
   message?: {
-    chat: { id: number; first_name?: string };
+    /** type: "private" | "group" | "supergroup" | "channel" — nur "private" wird bedient. */
+    chat: { id: number; first_name?: string; type?: string };
     text?: string;
     // Bildunterschrift: sagt der Athlet beim Foto dazu, worum es geht
     // ("mein alter Plan", "Mittagessen"), ist das die beste Information, die
@@ -520,6 +521,26 @@ export async function handleTelegramUpdate(update: TgUpdate) {
   if (!msg) return;
   const chatId = msg.chat.id;
   const text = msg.text?.trim();
+
+  // ── NUR PRIVATE CHATS (24.09.2026) ──────────────────────────────────────
+  //
+  // Bis hierher las der Code den Chattyp nie. Wer den Bot in eine Gruppe
+  // holte und dort /link CODE schickte, haette die GRUPPE mit seinem Konto
+  // verknuepft — und der Coach haette Plan, Gesundheitswerte und Gespraeche
+  // in einen Chat geschrieben, den jedes Mitglied liest. In Produktion war
+  // keine Gruppe gekoppelt (gemessen: 6 Kopplungen, keine negative Chat-ID).
+  //
+  // Nur auf einen Befehl hin ein kurzer Satz, warum nichts passiert; jede
+  // andere Nachricht in einer Gruppe bleibt unbeantwortet, sonst redet der
+  // Bot in jedes Gespraech hinein. Fehlt der Typ (aeltere Nutzlast, lokaler
+  // Polling-Bot), gilt der Chat wie bisher als privat — Telegram setzt ihn
+  // bei jeder echten Nachricht.
+  if (msg.chat.type && msg.chat.type !== "private") {
+    if (text?.startsWith("/")) {
+      await sendMessage(chatId, "Ich arbeite nur im privaten Chat — dort sieht niemand sonst, was ich über dein Training weiss. Schreib mir direkt.");
+    }
+    return;
+  }
 
   if (text?.startsWith("/start")) {
     // Deep-Link (t.me/<bot>?start=CODE) schickt den Code als Parameter direkt
