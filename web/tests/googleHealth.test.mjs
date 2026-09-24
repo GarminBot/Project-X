@@ -398,7 +398,12 @@ test("Fehlertexte: 401, 403 mit Scope, 403 ohne API, 429 — deutsch und auf /ve
     [403, '{"error":{"message":"Google Health API has not been used in project 123 before or it is disabled."}}', /nicht aktiviert/],
     [403, "{}", /100-Nutzer-Deckel/],
     [429, "", /bremst/],
-    [500, "", /Fehler 500/],
+    [500, "", /Fehler 500\.$/],
+    // Googles Begruendung muss mit: ein nacktes "Fehler 400" war in Produktion nicht zu deuten.
+    [400, '{"error":{"code":400,"status":"INVALID_ARGUMENT","message":"Invalid filter: unknown field."}}', /Fehler 400 \(INVALID_ARGUMENT: Invalid filter: unknown field\.\)\.$/],
+    // Gekuerzt auf 240 Zeichen: "FAILED_PRECONDITION: " (21) plus genau 219 x.
+    [400, '{"error":{"status":"FAILED_PRECONDITION","message":"' + "x".repeat(400) + '"}}', /Fehler 400 \(FAILED_PRECONDITION: x{219}\)\.$/],
+    [400, "<html>kaputt</html>", /Fehler 400\.$/],
   ];
   t.after(() => (globalThis.fetch = echtesFetch));
   for (const [status, rumpf, muster] of faelle) {

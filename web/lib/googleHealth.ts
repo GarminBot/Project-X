@@ -196,7 +196,27 @@ function fehlerText(status: number, pfad: string, rumpf: string): string {
     return "Google verweigert den Zugriff (Kontingent, fehlende Verifizierung oder der 100-Nutzer-Deckel).";
   }
   if (status === 429) return "Google bremst (zu viele Anfragen) — der nächste automatische Abruf versucht es erneut.";
-  return `Google Health antwortete auf ${pfad} mit Fehler ${status}.`;
+  const grund = googleGrund(rumpf);
+  return `Google Health antwortete auf ${pfad} mit Fehler ${status}${grund ? ` (${grund})` : ""}.`;
+}
+
+/**
+ * Googles eigene Begründung aus dem Fehlerrumpf ({error: {status, message}}),
+ * gekürzt. Ohne sie war ein 400 nicht zu deuten: in Produktion scheiterte ein
+ * Konto vom 21.09.2026 an bei jedem Abruf mit "Fehler 400", und weder die
+ * Sync-Spur noch sonst etwas nannte den Grund. Der Rumpf nennt nur, was an der
+ * Anfrage oder am Konto nicht stimmt — keine Gesundheitsdaten.
+ */
+function googleGrund(rumpf: string): string | null {
+  try {
+    const j = JSON.parse(rumpf) as { error?: { status?: unknown; message?: unknown } };
+    const teile = [j.error?.status, j.error?.message]
+      .filter((x): x is string => typeof x === "string" && x.trim() !== "")
+      .map((x) => x.trim());
+    return teile.length ? teile.join(": ").slice(0, 240) : null;
+  } catch {
+    return null;
+  }
 }
 
 async function antwort<T>(res: Response, pfad: string): Promise<T | null> {
