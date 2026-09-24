@@ -4,10 +4,10 @@
 //
 // ── ZWEI ENTWUERFE, NICHT MEHR ──────────────────────────────────────────────
 //
-// Der erste mit dem gewaehlten Modell (route("essplan"), seit dem 24.09.2026
-// DeepSeek V4 Flash, vorher GLM). Faellt er durch — Tag fehlt, Allergen drin,
-// etwas, das er nicht mag —, geht ein ZWEITER an das Gegenmodell (GLM), und
-// zwar mit den Befunden des ersten
+// Der erste mit dem gewaehlten Modell (route("essplan"), GLM — DeepSeek war
+// es am 24.09. fuer ein paar Stunden, siehe dort). Faellt er durch — Tag
+// fehlt, Allergen drin, etwas, das er nicht mag —, geht ein ZWEITER an das
+// Gegenmodell (DeepSeek), und zwar mit den Befunden des ersten
 // (<nachbessern>): "nochmals dasselbe" haette dieselbe Chance, denselben
 // Fehler zu machen. Danach ist Schluss; ein dritter Aufruf wuerde eine
 // Kostenschleife, und ein Plan mit Allergen geht nie raus.
@@ -18,11 +18,11 @@
 //
 // ── WIE LANGE DAS DAUERT ────────────────────────────────────────────────────
 //
-// Gemessen am 23.09.2026 mit echten Aufrufen, damals GLM zuerst: GLM 94 s
-// bzw. 120 s bis zur Frist, der Rueckfall (DeepSeek Flash) 60-76 s — ein Plan
-// sind also 1-3 Minuten, im schlechtesten Fall (Frist, Rueckfall, zweiter
-// Entwurf) rund fuenf. Deshalb laeuft das nie im Takt einer Seite oder des
-// Crons, sondern in einer eigenen Invocation (app/api/internal/essplan, 800 s).
+// Gemessen am 23.09.2026 mit echten Aufrufen: GLM 94 s bzw. 120 s bis zur
+// Frist, der Rueckfall (DeepSeek Flash) 60-76 s — ein Plan sind also 1-3
+// Minuten, im schlechtesten Fall (Frist, Rueckfall, zweiter Entwurf) rund
+// fuenf. Deshalb laeuft das nie im Takt einer Seite oder des Crons, sondern
+// in einer eigenen Invocation (app/api/internal/essplan, 800 s).
 
 import type { EssplanInhalt } from "@/db/schema";
 import { strukturierterAufruf } from "./llm/strukturiert";
@@ -150,8 +150,8 @@ export async function erstelleEssplan(
     if (weiche.length > 0) {
       if (!nurWeich || weiche.length < nurWeich.weich.length) nurWeich = { inhalt: gelesen.inhalt, weich: weiche };
       nachbessern = beschreibe(weiche);
-      // Sonst steht nirgends, warum ein zweiter Aufruf rausging (lokal am
-      // 24.09. zweimal gesehen: DeepSeek verfehlte das Protein, GLM besserte nach).
+      // Sonst steht nirgends, warum ein zweiter Aufruf rausging — am 24.09.
+      // lokal gesehen, als der erste Entwurf nur das Protein verfehlte.
       console.warn(`Essplan ${userId} mit ${model}: nur weiche Befunde: ${nachbessern.slice(0, 3).join("; ")}`);
       continue;
     }

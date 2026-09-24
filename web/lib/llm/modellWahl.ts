@@ -74,9 +74,9 @@ export const FELD_AUFGABEN: Record<ModellFeld, TaskTyp[]> = {
   // getrennte Felder waeren zwei Stellen, an denen sie auseinanderlaeuft.
   plan: ["plan", "plan-roll"],
   proaktiv: ["proaktiv", "proaktiv-kurz"],
-  // Seit dem 24.09.2026 zwei Aufgaben mit verschiedener Vorgabe, wie
-  // "proaktiv": die Umformungen auf GLM, der Wochen-Ernaehrungsplan auf
-  // DeepSeek Flash. Eine Wahl hier gilt fuer beide.
+  // Seit dem 24.09.2026 zwei Aufgaben: die Umformungen und der
+  // Wochen-Ernaehrungsplan (eigene Grenze), beide mit Vorgabe GLM. Eine Wahl
+  // hier gilt fuer beide.
   intern: ["profile_update", "essplan"],
 };
 
@@ -97,7 +97,7 @@ export const FELD_TEXTE: Record<ModellFeld, { label: string; hilfe: string }> = 
   intern: {
     label: "Interne Ableitungen",
     hilfe:
-      "Uhr-Schrittfolge, Naehrwertziele, die Auswertung hochgeladener Dokumente (PDF) und der Wochen-Ernaehrungsplan (Vorgabe DeepSeek Flash, die anderen GLM). Bei Schrittfolge und Zielen wird ein Fehlgriff maschinell erkannt und mit dem starken Modell wiederholt, beim Ernaehrungsplan mit dem Gegenmodell.",
+      "Uhr-Schrittfolge, Naehrwertziele, die Auswertung hochgeladener Dokumente (PDF) und der Wochen-Ernaehrungsplan. Bei Schrittfolge und Zielen wird ein Fehlgriff maschinell erkannt und mit dem starken Modell wiederholt, beim Ernaehrungsplan mit dem Gegenmodell.",
   },
   proaktiv: {
     label: "Ungefragte Nachrichten",

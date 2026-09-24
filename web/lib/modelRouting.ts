@@ -1,8 +1,6 @@
 // Wer beantwortet was — seit dem GLM-Umbau (Phasen 0-5, 28.08.2026):
 // im Normalbetrieb (ENABLE_OPENROUTER=1) laeuft der CHAT auf DeepSeek V4
-// Flash und ALLES ANDERE auf GLM 5.3 Flash — seit dem 24.09.2026 mit einer
-// Ausnahme: der Wochen-Ernaehrungsplan ("essplan") laeuft ebenfalls auf
-// DeepSeek, auf Wunsch des Betreibers. Anthropic (Haiku/Sonnet) ist nur
+// Flash und ALLES ANDERE auf GLM 5.3 Flash. Anthropic (Haiku/Sonnet) ist nur
 // noch der Rueckfall OHNE OpenRouter und der manuelle Not-Schalter — der
 // Guard-Test in tests/routing.test.mjs nagelt fest, dass bei aktivem
 // OpenRouter KEIN Task-Default auf ein Anthropic-Modell zeigt.
@@ -130,12 +128,14 @@ export type TaskTyp =
    * Mahlzeiten nach Schema, danach maschinell gegen Ernaehrungsform und
    * Allergien geprueft.
    *
-   * EIGENE AUFGABE seit dem 24.09.2026, weil er ein anderes Modell hat als
-   * die uebrigen internen Ableitungen: DeepSeek V4 Flash statt GLM, auf
-   * ausdruecklichen Wunsch des Betreibers ("modell ändern auf deepseek").
-   * Gemessen am 23.09.: GLM 94-120 s (einmal in der 120-s-Frist), DeepSeek
-   * als Rueckfall 60-76 s. Gesteuert vom /admin-Feld "intern" — so wie
-   * "proaktiv" zwei Aufgaben mit verschiedener Vorgabe speist.
+   * EIGENE AUFGABE seit dem 24.09.2026, mit eigener Grenze (12'000 Tokens
+   * statt der 4'000 einer Umformung) und einem Modell, das sich an EINER
+   * Stelle umstellen laesst. Vorgabe GLM, wie die uebrigen internen
+   * Ableitungen — DeepSeek war es am 24.09. fuer ein paar Stunden (Wunsch
+   * des Betreibers) und ging zurueck: in zwei echten Laeufen fiel sein
+   * Entwurf beide Male durch, einmal mit 60-71 g Protein bei 110 g Ziel an
+   * fuenf von sieben Tagen; GLM traf im Plan des Betreibers 120-146 g bei
+   * 113 g. Gesteuert vom /admin-Feld "intern", wie "profile_update".
    */
   | "essplan";
 
@@ -584,24 +584,25 @@ export function route(
   }
 
   if (aufgabe === "essplan") {
-    // VORGABE FLASH (24.09.2026, ausdrueckliche Entscheidung des Betreibers).
-    // Der Rueckfall ueber Kreuz (lib/llm/modelle.ts) macht GLM zum zweiten
-    // Entwurf. Ohne OpenRouter Haiku, wie bei den internen Ableitungen — eine
+    // VORGABE GLM (24.09.2026: nach einem Versuch mit DeepSeek auf Wunsch des
+    // Betreibers zurueck, Begruendung am Aufgabentyp oben). Der Rueckfall
+    // ueber Kreuz (lib/llm/modelle.ts) macht DeepSeek zum zweiten Entwurf.
+    // Ohne OpenRouter Haiku, wie bei den internen Ableitungen — eine
     // Vorgabe, die der Aufruf nicht erreichen kann, liesse den Plan lautlos
     // ausfallen.
-    const essplanVorgabe = opts.fremdErlaubt && openrouterAktiv() ? FLASH : HAIKU;
+    const essplanVorgabe = opts.fremdErlaubt && openrouterAktiv() ? GLM : HAIKU;
     const w = waehleModell(essplanVorgabe, opts.wahl?.intern, fremd, opts.wahlHerkunft?.intern);
     return {
       model: w.model,
       // Sieben Tage mit je vier bis fuenf Mahlzeiten, Einkaufsliste und Tipps
-      // — und beim Rueckfall auf GLM dessen Pflicht-Reasoning obendrauf, das
-      // gegen dieselbe Grenze zaehlt. Abgerechnet wird, was entsteht.
+      // — und GLMs Pflicht-Reasoning obendrauf, das gegen dieselbe Grenze
+      // zaehlt. Abgerechnet wird, was entsteht.
       maxTokens: 12_000,
       thinking: { type: "disabled" },
       kontextVoll: kontextVollFuer(w.model),
       // Gilt nur fuer GLM (Pflicht-Reasoning): DeepSeek bekommt im
       // strukturierten Aufruf `reasoning: {enabled: false}`
-      // (lib/llm/openrouterBody.ts), so auch am 23.09. gemessen.
+      // (lib/llm/openrouterBody.ts).
       reasoning: istFremdesModell(w.model) ? "low" : undefined,
       batch: false,
       grund: `Wochen-Ernaehrungsplan: ${modellKurz(w.model)}` + w.hinweis,

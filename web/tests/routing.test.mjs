@@ -158,8 +158,8 @@ test("Regression: ohne jede Einstellung bleibt alles wie vorher", () => {
 // Normalbetrieb.
 test("die eingestellte Modellwahl gilt", async (t) => {
   const erwartet = {
-    chat: FLASH, // laut Betreiber-Entscheid auf DeepSeek (22.08.)
-    essplan: FLASH, // Wochen-Ernaehrungsplan — laut Betreiber-Entscheid auf DeepSeek (24.09.)
+    chat: FLASH, // die EINE Aufgabe, die laut Betreiber-Entscheid auf DeepSeek bleibt
+    essplan: GLM, // Wochen-Ernaehrungsplan — am 24.09. kurz DeepSeek, nach zwei echten Laeufen zurueck
     proaktiv: GLM, // Morgengruss — seit Phase 2
     "proaktiv-kurz": GLM, // Post-Workout, Gesundheitsalarm, Naehrstoff-Hinweis — seit Phase 2
     "plan-roll": GLM, // die taegliche Fortschreibung — seit Phase 2
@@ -214,25 +214,26 @@ test("Phase-5-Guard: KEIN Task-Default zeigt bei aktivem OpenRouter auf ein Anth
 
 // ── Der Wochen-Ernaehrungsplan (24.09.2026) ────────────────────────────────
 //
-// Ausdruecklicher Wunsch des Betreibers: "modell ändern auf deepseek". Der
-// Plan lief bis dahin als "profile_update" auf GLM — eine eigene Aufgabe,
-// damit die uebrigen internen Ableitungen (Uhr-Schrittfolge, Naehrwertziele,
-// PDF) NICHT mitwandern.
-test("Wochen-Ernaehrungsplan: DeepSeek zuerst, GLM im zweiten Entwurf — die uebrigen internen Ableitungen bleiben auf GLM", async () => {
+// Eine eigene Aufgabe, damit sein Modell an EINER Stelle wechselt, ohne dass
+// die uebrigen internen Ableitungen (Uhr-Schrittfolge, Naehrwertziele, PDF)
+// mitwandern. Am 24.09. auf Wunsch des Betreibers kurz DeepSeek — nach zwei
+// echten Laeufen (Proteinziel an fuenf von sieben Tagen verfehlt) zurueck
+// auf GLM, ebenfalls auf seinen Wunsch.
+test("Wochen-Ernaehrungsplan: GLM zuerst, DeepSeek im zweiten Entwurf — mit eigener Grenze", async () => {
   const { rueckfallModellFuer } = await import("../lib/llm/modelle.ts");
   const r = route("essplan", undefined, { fremdErlaubt: true });
-  assert.equal(r.model, FLASH);
+  assert.equal(r.model, GLM);
   assert.equal(r.entscheidung.herkunft, "code_default");
-  assert.equal(rueckfallModellFuer(r.model), GLM, "der zweite Entwurf geht ans Gegenmodell");
-  assert.equal(r.maxTokens, 12_000, "sieben Tage, Einkaufsliste und GLMs Reasoning im Rueckfall");
+  assert.equal(rueckfallModellFuer(r.model), FLASH, "der zweite Entwurf geht ans Gegenmodell");
+  assert.equal(r.maxTokens, 12_000, "sieben Tage, Einkaufsliste und GLMs Pflicht-Reasoning");
+  assert.equal(r.reasoning, "low");
   assert.equal(r.batch, false);
-  assert.equal(route("profile_update", undefined, { fremdErlaubt: true }).model, GLM);
 });
 
 test("Wochen-Ernaehrungsplan: eine Wahl im Feld 'intern' gilt auch fuer ihn — und jede Aufgabe haengt an genau einem Feld", async () => {
   const { FELD_AUFGABEN, MODELL_FELDER } = await import("../lib/llm/modellWahl.ts");
-  const gewaehlt = route("essplan", undefined, { fremdErlaubt: true, wahl: { intern: GLM }, wahlHerkunft: { intern: "global_default" } });
-  assert.equal(gewaehlt.model, GLM);
+  const gewaehlt = route("essplan", undefined, { fremdErlaubt: true, wahl: { intern: FLASH }, wahlHerkunft: { intern: "global_default" } });
+  assert.equal(gewaehlt.model, FLASH);
   assert.equal(gewaehlt.entscheidung.herkunft, "global_default");
   // Eine Aufgabe ohne Feld stuende auf /admin nirgends, eine mit zwei Feldern
   // haette zwei Wahlen, von denen nur eine wirkt.
