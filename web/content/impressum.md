@@ -4,7 +4,7 @@ untertitel: Wer hinter Sniixx steht, wer dein Vertragspartner ist und wie du den
 beschreibung: Impressum von Sniixx — Sniixx Intelligence, Einzelfirma, Inhaber Fynn Zumstein, Künten, Schweiz.
 ---
 
-Stand: 8. September 2026
+Stand: 24. September 2026
 
 ## Anbieter und Vertragspartner
 
@@ -15,7 +15,7 @@ Haltenstrasse 10
 5444 Künten
 Schweiz
 
-E-Mail: [fynn.zumstein@icloud.com](mailto:fynn.zumstein@icloud.com)
+E-Mail: [info@sniixx.com](mailto:info@sniixx.com)
 
 Sniixx Intelligence betreibt die Website sniixx.com, die Web-App Sniixx und die iOS-App „AI-Coach Sync". Vertragspartner für alle Abos ist Fynn Zumstein, Sniixx Intelligence. Sniixx Intelligence ist nicht im Handelsregister eingetragen.
 

@@ -173,7 +173,7 @@ test("Waechter: die Rechtstexte sind oeffentlich, /abo und der Rest nicht", () =
 test("Waechter: Impressum und AGB tragen, was Stripe fuer die TWINT-Freischaltung prueft", () => {
   const imp = inhaltsSeite("impressum");
   assert.equal(imp.kopf.titel, "Impressum");
-  for (const s of ["Sniixx Intelligence", "Einzelfirma", "Fynn Zumstein", "Haltenstrasse 10", "5444 Künten", "Schweiz", "fynn.zumstein@icloud.com", "Stripe", "TWINT"]) {
+  for (const s of ["Sniixx Intelligence", "Einzelfirma", "Fynn Zumstein", "Haltenstrasse 10", "5444 Künten", "Schweiz", "info@sniixx.com", "Stripe", "TWINT"]) {
     assert.ok(imp.text.includes(s), `Impressum ohne "${s}"`);
   }
   const agb = inhaltsSeite("agb");

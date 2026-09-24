@@ -175,7 +175,13 @@ test("Bausteine: der Knopf wird im Text zu Beschriftung plus Adresse", () => {
   assert.match(text, /Jetzt tun:\nhttps:\/\/x\.test\/tun/);
   assert.match(text, /- Erstens\n- Zweitens/);
   assert.match(text, /Dein Code: ABC123/);
-  assert.match(text, /Warum diese Mail kam\.$/);
+  // Seit 24.09.2026 folgt auf die Fussnote der Absender: Firma, Adresse und
+  // die Links auf Impressum und Datenschutz (lib/anbieter.ts, APP_URL).
+  assert.match(
+    text,
+    /Warum diese Mail kam\.\n\nSniixx Intelligence, Haltenstrasse 10, 5444 Künten, Schweiz\nImpressum: https:\/\/sniixx\.example\/impressum · Datenschutz: https:\/\/sniixx\.example\/datenschutz$/,
+  );
+  assert.ok(!text.includes("Abbestellen"), "ohne abmelden kein Abmeldelink — eine Bestaetigung bestellt man nicht ab");
   assert.ok(html.includes("<strong"), "fett wird im HTML nicht ausgezeichnet");
   assert.ok(html.includes("Vorschau"), "die Vorschauzeile fehlt im HTML");
 });
@@ -185,4 +191,18 @@ test("Waechter: jede Mail-Funktion geht durch baueMail — keine baut HTML selbs
     const src = readFileSync(new URL(`../${datei}`, import.meta.url), "utf8");
     assert.doesNotMatch(src, /<(table|div|p|a)[\s>]/, `${datei}: baut HTML an der Huelle vorbei`);
   }
+});
+
+test("Absender unter JEDER Mail, und ein Abmeldelink nur dort, wo er mitgegeben wird", () => {
+  for (const [name, m] of alleMails()) {
+    assert.ok(m.text.includes("Sniixx Intelligence, Haltenstrasse 10, 5444 Künten, Schweiz"), `${name}: Absender fehlt im Text`);
+    assert.ok(m.html.includes('href="https://sniixx.example/impressum"'), `${name}: kein Link auf das Impressum`);
+    assert.ok(m.html.includes('href="https://sniixx.example/datenschutz"'), `${name}: kein Link auf den Datenschutz`);
+    assert.ok(!m.text.includes("Abbestellen"), `${name}: Konto- und Abo-Mails bestellt man nicht ab`);
+    assert.equal(m.kopfzeilen, undefined, `${name}: traegt Kopfzeilen, die nur der Essplan braucht`);
+  }
+  const link = "https://sniixx.example/api/abmelden?u=x&z=essplan&t=y";
+  const { text, html } = baueMail({ titel: "T", vorschau: "V", bloecke: [{ art: "text", inhalt: "A" }], fussnote: "F", abmelden: link });
+  assert.ok(text.includes(`F\nAbbestellen: ${link}\n`), "im Text steht der Link direkt unter der Fussnote");
+  assert.ok(html.includes(`href="${link.replace(/&/g, "&amp;")}"`), "im HTML ist er anklickbar");
 });

@@ -14,7 +14,7 @@ Sniixx wird betrieben von:
 Inhaber: **Fynn Zumstein**
 Haltenstrasse 10
 5444 Künten, Schweiz
-E-Mail: [fynn.zumstein@icloud.com](mailto:fynn.zumstein@icloud.com)
+E-Mail: [info@sniixx.com](mailto:info@sniixx.com)
 
 Sniixx befindet sich im Aufbau; die Registrierung ist offen. Lädst du jemanden ein oder wirst du eingeladen, speichert Sniixx, **wer wen geworben hat** — nötig, um die Prämie zuzuordnen und Missbrauch zu erkennen. Diese Verknüpfung sieht nur der Betreiber; die eingeladene Person erfährt nicht mehr, als dass die Einladung von dir stammt. Nach 30 Tagen Probezeit ist Sniixx kostenpflichtig — die Bedingungen stehen in den [AGB](/agb), die vollständigen Angaben zum Anbieter im [Impressum](/impressum). Es gelten das Schweizer Datenschutzgesetz (DSG) und, soweit du in der EU lebst, die DSGVO.
 

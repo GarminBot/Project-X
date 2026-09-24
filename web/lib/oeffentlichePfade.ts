@@ -80,6 +80,11 @@ export const OEFFENTLICH_EXAKT = [
   // Die Nutzlast ist nur der AUSLOESER (welche healthUserId) — die Daten holt
   // der eigene Sync mit dem Athleten-Token, wie bei Strava, WHOOP und COROS.
   "/api/webhooks/google-health",
+  // Abbestellen aus einer Mail (RFC 8058): wer auf den Link tippt, ist oft
+  // nicht angemeldet, und der Knopf des Postfachs schickt keinen Cookie mit.
+  // Die Route prueft das HMAC-Token in der Adresse selbst (lib/abmelden.ts),
+  // ein GET fragt nur, erst ein POST stellt ab.
+  "/api/abmelden",
   // Uptime-Monitoring: ein externer Dienst ruft die Adresse im Minutentakt
   // ohne Cookie. Sie liest keine Athletendaten — nur einen Datenbank-Ping und
   // das Alter des letzten Cron-Ticks (lib/health.ts nennt, was NICHT drinsteht).

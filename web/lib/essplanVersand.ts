@@ -13,6 +13,7 @@
 import type { MailBlock } from "./mailLayout";
 import { anrede, baueMail } from "./mailLayout";
 import { publicAppUrl } from "./appUrl";
+import { abmeldeKopf, abmeldeLink } from "./abmelden";
 // meldeAthleten wird erst im Versand geladen (await import unten):
 // athletenMeldung zieht ueber telegram → chatbot die Werkzeugliste nach, und
 // essplanTool → essplanRunde → diese Datei schloss damit einen Kreis mit
@@ -39,11 +40,18 @@ export function essplanLink(): string {
   return `${publicAppUrl()}/ernaehrung#wochenplan`;
 }
 
-/** Die volle Fassung als Mail — jeder Tag, die Einkaufsliste, die Tipps. */
+/**
+ * Die volle Fassung als Mail — jeder Tag, die Einkaufsliste, die Tipps.
+ *
+ * Mit `userId` bekommt sie einen Abmeldelink (Fuss) und die Kopfzeilen nach
+ * RFC 8058: der Essplan ist die einzige Mail, die regelmaessig kommt, ohne
+ * dass jemand sie einzeln anstoesst (lib/abmelden.ts).
+ */
 export function essplanMail(
   name: string | null,
-  p: { plan: GespeicherterPlan; ohneAngaben: boolean; versandtag: string | null },
-): { betreff: string; text: string; html: string } {
+  p: { plan: GespeicherterPlan; ohneAngaben: boolean; versandtag: string | null; userId?: string },
+): { betreff: string; text: string; html: string; kopfzeilen?: Record<string, string> } {
+  const abmelden = p.userId ? abmeldeLink(publicAppUrl(), p.userId, "essplan") : null;
   const { plan } = p;
   const g = plan.grundlage;
   const bloecke: MailBlock[] = [
@@ -92,8 +100,10 @@ export function essplanMail(
         ? `Du bekommst den Plan jeden ${VERSANDTAG_NAMEN[tag]}, weil du ihn eingeschaltet hast. `
         : "Du bekommst diesen Plan, weil du ihn angefordert hast. ") +
       "Ändern oder abschalten: in der App unter Ernährung → Wochenplan, oder sag es deinem Coach im Chat. Antworten auf diese Mail erreichen ihn nicht.",
+    ...(abmelden ? { abmelden } : {}),
   });
-  return { betreff: `Dein Ernährungsplan für ${zeitraumText(plan.start)}`, ...inhalt };
+  const kopfzeilen = abmeldeKopf(abmelden);
+  return { betreff: `Dein Ernährungsplan für ${zeitraumText(plan.start)}`, ...inhalt, ...(kopfzeilen ? { kopfzeilen } : {}) };
 }
 
 /** Schickt den gespeicherten Plan. Wirft nie (meldeAthleten faengt alles ab). */
@@ -108,7 +118,7 @@ export async function versendeEssplan(
     // denselben Starttag ist ein neuer Anlass, derselbe Stand nicht.
     dedupKey: `${p.plan.start}@${p.plan.erstelltAm.toISOString()}`,
     text: kurznachricht({ plan: p.plan, heute: p.heute, link: essplanLink(), ohneAngaben: p.ohneAngaben }),
-    mail: (name) => essplanMail(name, p),
+    mail: (name) => essplanMail(name, { ...p, userId }),
   });
 }
 

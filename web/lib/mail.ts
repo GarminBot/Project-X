@@ -29,6 +29,7 @@
 // versuchen. Eine Warteschlange waere Zustand ausserhalb der Datenbank und
 // braeuchte nach der Projektregel eine eigene Begruendung.
 import { publicAppUrl } from "./appUrl";
+import { ANBIETER } from "./anbieter";
 import { anrede, baueMail } from "./mailLayout";
 import { vorname } from "./vorname";
 import { PROBEZEIT_TAGE } from "./probezeit";
@@ -67,7 +68,7 @@ function absender(): string {
  * "Antworten", und die Mail geht an das Postfach, das gelesen wird.
  */
 function antwortAn(): string {
-  return process.env.MAIL_ANTWORT_AN?.trim() || "info@sniixx.com";
+  return process.env.MAIL_ANTWORT_AN?.trim() || ANBIETER.mail;
 }
 
 /**
@@ -96,6 +97,12 @@ export type Mail = {
    * das gerade nicht der Fall, denn der alte Token gilt dann nicht mehr.
    */
   idempotenzSchluessel?: string;
+  /**
+   * Zusaetzliche Kopfzeilen der Mail, heute nur List-Unsubscribe und
+   * List-Unsubscribe-Post fuer den Wochen-Essplan (lib/abmelden.ts). Resend
+   * reicht sie unveraendert weiter.
+   */
+  kopfzeilen?: Record<string, string>;
 };
 
 /**
@@ -134,6 +141,7 @@ export async function sendeMail(mail: Mail): Promise<MailErgebnis> {
           subject: mail.betreff,
           text: mail.text,
           ...(mail.html ? { html: mail.html } : {}),
+          ...(mail.kopfzeilen && Object.keys(mail.kopfzeilen).length > 0 ? { headers: mail.kopfzeilen } : {}),
         }),
         signal: AbortSignal.timeout(15_000),
       });

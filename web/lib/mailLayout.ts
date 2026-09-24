@@ -46,6 +46,8 @@
 // dunkle Fassung waere ein zweites Design, das sich in Gmail ohnehin nicht
 // zuverlaessig ansteuern laesst — das ist bewusst nicht gebaut.
 
+import { anbieterZeile } from "./anbieter";
+import { publicAppUrl } from "./appUrl";
 import { vorname } from "./vorname";
 
 /** Die Markenfarbe, wie in web/app/globals.css (Token `brand`, helle Fassung). */
@@ -96,6 +98,12 @@ export type MailInhalt = {
   bloecke: MailBlock[];
   /** Warum diese Mail kam, und was zu tun ist, wenn sie nicht erwartet war. */
   fussnote: string;
+  /**
+   * Adresse zum Abbestellen (lib/abmelden.ts) — nur bei Mails, die
+   * regelmaessig kommen. Steht im Fuss als Link, dazu gehoert der Kopf
+   * List-Unsubscribe beim Versand.
+   */
+  abmelden?: string;
 };
 
 /** `&`, `<`, `>` und `"` unschaedlich machen. */
@@ -179,12 +187,22 @@ function blockAlsHtml(b: MailBlock): string {
  * Pflicht, `html` kommt daneben.
  */
 export function baueMail(inhalt: MailInhalt): { text: string; html: string } {
+  // Der Absender unter JEDER Mail: wer schreibt, und wo Impressum und
+  // Datenschutz stehen. Bis zum 24.09.2026 stand dort nur, warum die Mail
+  // kam. Die Angaben kommen aus lib/anbieter.ts, die Adressen aus APP_URL.
+  const basis = publicAppUrl();
   const text = [
     inhalt.titel,
     "",
     ...inhalt.bloecke.flatMap((b) => [blockAlsText(b), ""]),
     inhalt.fussnote,
+    ...(inhalt.abmelden ? [`Abbestellen: ${inhalt.abmelden}`] : []),
+    "",
+    anbieterZeile(),
+    `Impressum: ${basis}/impressum · Datenschutz: ${basis}/datenschutz`,
   ].join("\n");
+  const fussLink = (href: string, beschriftung: string) => `<a href="${esc(href)}" style="color:${FUSS};">${beschriftung}</a>`;
+  const abmelden = inhalt.abmelden ? `<br>${fussLink(inhalt.abmelden, "Abbestellen")}` : "";
 
   const html = `<!doctype html>
 <html lang="de">
@@ -209,7 +227,7 @@ export function baueMail(inhalt: MailInhalt): { text: string; html: string } {
 ${inhalt.bloecke.map(blockAlsHtml).join("\n")}
 </td></tr>
 
-<tr><td style="padding:14px 28px 22px;border-top:1px solid #eceeec;font-family:${SCHRIFT};font-size:12px;line-height:1.5;color:${FUSS};">${reich(inhalt.fussnote)}</td></tr>
+<tr><td style="padding:14px 28px 22px;border-top:1px solid #eceeec;font-family:${SCHRIFT};font-size:12px;line-height:1.5;color:${FUSS};">${reich(inhalt.fussnote)}${abmelden}<br><br>${esc(anbieterZeile())}<br>${fussLink(`${basis}/impressum`, "Impressum")} · ${fussLink(`${basis}/datenschutz`, "Datenschutz")}</td></tr>
 
 </table>
 <!--[if mso]></td></tr></table><![endif]-->

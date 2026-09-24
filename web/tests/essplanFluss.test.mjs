@@ -235,6 +235,50 @@ test("Versand: Telegram bekommt die Kurzfassung mit Link, der Chat dieselbe — 
   delete process.env.RESEND_API_KEY;
 });
 
+test("Abbestellen aus der Mail (RFC 8058, 24.09.2026): Kopf und Fuss nennen denselben Link, GET fragt nur, POST stellt ab", async () => {
+  delete process.env.TELEGRAM_BOT_TOKEN;
+  process.env.RESEND_API_KEY = "re_test_abmelden";
+  const id = await konto({ essplanVersandtag: "Do" });
+  antworten = [planJson()];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "automatisch" });
+  assert.ok(r.ok, r.grund);
+  netz.resend.length = 0;
+  const m = await versendeEssplan(id, { plan: r.plan, heute, ohneAngaben: false, versandtag: "Do" });
+  assert.equal(m.kanal, "mail", m.grund);
+  const mail = netz.resend.at(-1);
+  const kopf = mail.headers?.["List-Unsubscribe"];
+  assert.ok(kopf?.startsWith("<https://sniixx.com/api/abmelden?"), `kein List-Unsubscribe an Resend: ${JSON.stringify(mail.headers)}`);
+  assert.equal(mail.headers["List-Unsubscribe-Post"], "List-Unsubscribe=One-Click");
+  const link = kopf.slice(1, -1);
+  assert.ok(mail.text.includes(`Abbestellen: ${link}`), "Kopf und Fuss nennen verschiedene Links");
+
+  const { GET, POST } = await import("../app/api/abmelden/route.ts");
+  // GET fragt nur: Mailprogramme und Virenscanner rufen Links vorab auf.
+  const g = await GET(new Request(link));
+  assert.equal(g.status, 200);
+  assert.match(await g.text(), /<form method="post">/);
+  assert.equal((await profil(id)).essplanVersandtag, "Do", "ein GET hat abbestellt");
+
+  // Ein falsches Token und ein fremdes Konto mit meinem Token: nichts passiert.
+  const falsch = new URL(link);
+  falsch.searchParams.set("t", "x".repeat(43));
+  assert.equal((await POST(new Request(falsch, { method: "POST", body: "List-Unsubscribe=One-Click" }))).status, 400);
+  const anderes = await konto({ essplanVersandtag: "Fr" });
+  const fremd = new URL(link);
+  fremd.searchParams.set("u", anderes);
+  assert.equal((await POST(new Request(fremd, { method: "POST", body: "List-Unsubscribe=One-Click" }))).status, 400);
+  assert.equal((await profil(id)).essplanVersandtag, "Do");
+  assert.equal((await profil(anderes)).essplanVersandtag, "Fr");
+
+  // Der Knopf des Postfachs: POST mit dem Rumpf aus RFC 8058.
+  const p = await POST(
+    new Request(link, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "List-Unsubscribe=One-Click" }),
+  );
+  assert.equal(p.status, 200);
+  assert.equal((await profil(id)).essplanVersandtag, "aus", "der POST hat nicht abbestellt");
+  delete process.env.RESEND_API_KEY;
+});
+
 test("Automatischer Lauf: reservieren, erstellen, schicken — derselbe Versuch laeuft nicht zweimal", async () => {
   delete process.env.TELEGRAM_BOT_TOKEN;
   delete process.env.RESEND_API_KEY;

@@ -4,7 +4,7 @@ untertitel: Was du bekommst, was es kostet, wie du kündigst — und was Sniixx 
 beschreibung: AGB von Sniixx — Probezeit, Abo für 39 CHF pro Monat oder 399 CHF pro Jahr, Kündigung, Zahlung über Stripe, Haftung, Schweizer Recht.
 ---
 
-Stand: 8. September 2026
+Stand: 24. September 2026
 
 ## 1. Wer mit wem
 
@@ -98,4 +98,4 @@ Es gilt **Schweizer Recht** unter Ausschluss des UN-Kaufrechts. Gerichtsstand is
 
 ## 13. Kontakt
 
-Fragen zu Abo, Rechnung oder Kündigung: [fynn.zumstein@icloud.com](mailto:fynn.zumstein@icloud.com). Die vollständigen Angaben zum Anbieter stehen im [Impressum](/impressum).
+Fragen zu Abo, Rechnung oder Kündigung: [info@sniixx.com](mailto:info@sniixx.com). Die vollständigen Angaben zum Anbieter stehen im [Impressum](/impressum).

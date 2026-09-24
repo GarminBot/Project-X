@@ -47,7 +47,7 @@ export type AthletenMeldung = {
    * ich keine passende Streckendatei gefunden" (Vorschlag 2 im Strecken-
    * Auftrag, bestaetigt am 23.09.2026).
    */
-  mail?: (name: string | null) => { betreff: string; text: string; html?: string };
+  mail?: (name: string | null) => { betreff: string; text: string; html?: string; kopfzeilen?: Record<string, string> };
 };
 
 export type MeldungStatus = "gesendet" | "schon-gesendet" | "nur-chat" | "fehler";
