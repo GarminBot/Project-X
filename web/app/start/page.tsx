@@ -64,7 +64,10 @@ export default function StartSeite() {
     // unterschiedlich weit. 46rem ist die gemeinsame Breite.
     <div className="mx-auto w-full max-w-[46rem] space-y-9">
       <header className="rise rise-1 space-y-5">
-        <p className="text-[12.5px] text-muted">Sniixx · Trainingsbegleiter</p>
+        {/* "Sniixx Coach" ist der Name nach aussen (24.09.2026). Googles
+            Markenpruefung verlangt ihn auf der Startseite, gleich wie im
+            Anmeldefenster; tests/marke.test.mjs haelt beide Startseiten dabei. */}
+        <p className="text-[12.5px] text-muted">Sniixx Coach · Trainingsbegleiter</p>
         {kopf.titel && (
           <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:max-w-[30ch] sm:text-[44px]">
             {kopf.titel}

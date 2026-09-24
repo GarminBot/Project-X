@@ -108,6 +108,19 @@ test("favicon.ico traegt das ii (48 px)", async () => {
   await zeigtDasZeichen(b.subarray(e48.versatz, e48.versatz + e48.laenge), "favicon.ico 48 px");
 });
 
+// ── Der Name nach aussen ─────────────────────────────────────────────────
+
+test("„Sniixx Coach“ steht auf beiden Startseiten — Googles Markenpruefung vergleicht ihn mit dem Anmeldefenster", async () => {
+  const { BOT_NAME } = await import("../lib/telegramProfil.ts");
+  const name = "Sniixx Coach";
+  assert.equal(BOT_NAME, name, "Telegram heisst anders als Google und die Startseite");
+  // Heute ist /start der App die Startseite von sniixx.com, nach dem Wechsel
+  // die Website — beide muessen den Namen sichtbar tragen.
+  assert.match(lies("app/start/page.tsx"), />Sniixx Coach · Trainingsbegleiter</);
+  assert.match(lies("../site/content/start/hero.md"), /^untertitel: Sniixx Coach /m);
+  assert.match(lies("../site/lib/metadaten.ts"), /alternateName: "Sniixx Coach"/);
+});
+
 // ── Der Name der iOS-App ─────────────────────────────────────────────────
 
 test("die iOS-App heisst Sniixx Sync — auf dem iPhone, in der App, im Health-Dialog und in den Texten", () => {

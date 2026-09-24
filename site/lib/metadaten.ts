@@ -49,7 +49,9 @@ export function strukturdaten(): Record<string, unknown>[] {
   const url = kanonisch("/");
   const mail = inhalt("kontakt.md").kopf.mail?.trim();
   return [
-    { "@context": "https://schema.org", "@type": "WebSite", name: "Sniixx", url },
+    // alternateName: der Name nach aussen (Google-Anmeldung, Telegram, Stripe),
+    // entschieden am 24.09.2026; "Sniixx" bleibt der Seitenname.
+    { "@context": "https://schema.org", "@type": "WebSite", name: "Sniixx", alternateName: "Sniixx Coach", url },
     {
       "@context": "https://schema.org",
       "@type": "Organization",
