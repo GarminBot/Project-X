@@ -219,7 +219,9 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - Der Takt um 14:20 lief mit dem bekannten einen Fehler: die Google-Health-Verbindung von 6fb0cc8c, die seit dem 21.09. scheitert.
   - Der Nachtrag hat 446 von 446 Spuren den Start-Ziel-Abstand gegeben.
   - **Offen:** der Block im echten Chat, und der erste echte Neuaufbau mit Abschnitt 19 in Produktion (Eingabe-Tokens und Kosten unter dem Label `plan`).
-- **Nebenbefund, als eigene Aufgabe angelegt:** Wahoo spielt unsere eigenen Plan-Einheiten als erledigte Aktivitäten zurück — bei 6fb0cc8c alle 27 Wahoo-Zeilen (0 km, kein Puls, 12:00, bis zu drei Kopien je Tag). `leseWahooEinheit` nimmt auch Workouts ohne `workout_summary`.
+- **Nebenbefunde aus der Messung, behoben:**
+  - **Wahoo (`6350c82`):** Unsere eigenen Plan-Einheiten kamen als erledigtes Training zurück. Bei 6fb0cc8c war es die ganze Historie: 27 Zeilen, 0 km, kein Puls, bis zu vier Kopien je Tag. `/v1/workouts` führt auch Termine, und `leseWahooEinheit` nahm ein Workout ohne `workout_summary` mit der geplanten Dauer. Jetzt gilt: ohne Messung ein Termin, keine Einheit. Live belegt, der Sync meldet „keine neuen Daten“. **Die 27 alten Zeilen warten auf Fynns OK zum Löschen** (Skript mit Sicherung und Probelauf vorbereitet). Nur Wahoo mischt Termine und Aufzeichnungen in einer Liste; Garmin und COROS lesen nur Aufzeichnungen.
+  - **Google Health (`a0fba97`, `736c933`):** Die einzige Verbindung scheiterte seit dem 21.09. mit einem nackten „Fehler 400“, den Grund warf der Code weg. Er lautet `ACCOUNT_NOT_LINKED`: Das Google-Konto hat kein Fitbit- bzw. Google-Health-Konto. Das ist kein Code-Fehler. Die Spur nennt jetzt Googles Begründung und für diesen Fall den Schritt, der hilft.
 
 ---
 

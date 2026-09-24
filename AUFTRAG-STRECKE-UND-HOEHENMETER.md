@@ -644,10 +644,15 @@ Diese Punkte sind nicht entschieden, ich würde sie so bauen:
 - **Noch offen:**
   - Der Block „Gelaende-Regeln" im echten Chat: nach dem nächsten Zug von 485e337f in `coach_last_turn.kontext` nachsehen.
   - Der erste echte Neuaufbau mit Abschnitt 19 in Produktion: die Eingabe-Tokens und Kosten unter dem Label `plan`.
-- **Nebenbefund, als eigene Aufgabe angelegt:** Wahoo spielt unsere eigenen Plan-Einheiten als erledigte Aktivitäten zurück.
-  - Bei 6fb0cc8c sind alle 27 Wahoo-Zeilen solche Echos: 0 km, kein Puls, Start 12:00, bis zu drei Kopien je Tag, sechs davon in der Zukunft.
-  - `leseWahooEinheit` nimmt auch Workouts ohne `workout_summary`.
-  - Für Abschnitt 19 zählen sie nicht (0 km, keine Höhenmeter). In der Trainingslast zählen sie.
+- **Nebenbefund, behoben (`6350c82`):** Wahoo spielte unsere eigenen Plan-Einheiten als erledigte Aktivitäten zurück.
+  - Bei 6fb0cc8c sind alle 27 Wahoo-Zeilen solche Echos: 0 km, kein Puls, Start 12:00, bis zu vier Kopien je Tag, sechs davon in der Zukunft.
+  - Die Ursache: `/v1/workouts` führt auch Termine, und `leseWahooEinheit` nahm ein Workout ohne `workout_summary` mit der geplanten Dauer.
+  - Für Abschnitt 19 zählten sie nicht (0 km, keine Höhenmeter), in der Trainingslast schon.
+  - Jetzt gilt: ohne Messung ein Termin, keine Einheit. Live belegt um 14:40 UTC: Der Sync meldet „keine neuen Daten“, es bleibt bei 27 Zeilen.
+  - Die 27 alten Zeilen löscht ein vorbereitetes Skript mit Sicherung erst nach Fynns Bestätigung.
+- **Nebenbefund, geklärt (`a0fba97`, `736c933`):** Die einzige Google-Health-Verbindung scheiterte seit dem 21.09. mit „Fehler 400“, ohne Grund.
+  - Sichtbar gemacht lautet er `FAILED_PRECONDITION: The account is not linked to Google Health`. Im Fehlerkatalog heisst das `ACCOUNT_NOT_LINKED`.
+  - Das ist kein Code-Fehler, das Google-Konto hat kein Fitbit-Konto. Auf /verbindungen steht jetzt der Schritt, der hilft.
 
 ---
 
