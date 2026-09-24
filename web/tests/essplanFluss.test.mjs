@@ -27,7 +27,7 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 
 const { db } = await import("../db/index.ts");
-const { users, athleteProfiles, coachMessages, connections, ernaehrungsplaene, healthMetrics } = await import("../db/schema.ts");
+const { users, athleteProfiles, coachMessages, connections, ernaehrungsplaene, healthMetrics, plannedWorkouts, races } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
 const { planZeitraum } = await import("../lib/essplan.ts");
 const { todayIsoIn } = await import("../lib/time.ts");
@@ -36,6 +36,8 @@ const { ladeAktuellenEssplan, leseEssplanKandidaten, speichereEssplan } = await 
 const { versendeEssplan } = await import("../lib/essplanVersand.ts");
 const { essplanLauf, pruefeEssplaene } = await import("../lib/essplanRunde.ts");
 const { executeEssplanTool } = await import("../lib/essplanTool.ts");
+const { ladeEssplanGrundlage } = await import("../lib/essplanGrundlage.ts");
+const { getAthleteProfile } = await import("../lib/repo.ts");
 
 // ── Netz ────────────────────────────────────────────────────────────────────
 const echtesFetch = globalThis.fetch;
@@ -129,6 +131,9 @@ test("Poulet fuer einen Vegetarier: erster Entwurf verworfen, zweiter mit Befund
   assert.ok(r.ok, r.grund);
   assert.equal(anfragen.length, 2, "genau zwei Entwuerfe");
   assert.notEqual(anfragen[0].model, anfragen[1].model, "der zweite geht ans Gegenmodell");
+  // Seit dem 24.09.2026 auf Wunsch des Betreibers: DeepSeek zuerst, GLM danach.
+  assert.equal(anfragen[0].model, "deepseek/deepseek-v4-flash-0731", "der erste Entwurf kommt von DeepSeek");
+  assert.equal(anfragen[1].model, "z-ai/glm-5.3-flash", "der zweite vom Gegenmodell GLM");
   assert.doesNotMatch(text(anfragen[0]), /<nachbessern>/);
   assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*pouletbrust/i, "der zweite Entwurf bekommt den Befund des ersten");
   // Die Anfrage traegt, was gerechnet wurde, und was er isst.
@@ -378,4 +383,54 @@ test("Werkzeug: einstellen, tauschen (mit Allergie-Pruefung) und die Einkaufslis
   const liste = await executeEssplanTool(id, { action: "einkaufsliste" });
   assert.match(liste, /Ergänzt:\n- 90 g rote Linsen/);
   assert.match(liste, /Linsen \(560 g\)/);
+});
+
+// Gemeldet am 24.09.2026 mit Screenshot: "ich hab nicht ein match + ein
+// wettkampf, das ist das selbe". Geprueft ueber den echten Weg — Zeilen in
+// planned_workouts und races, aufgeloest von ladePlanSicht — und am
+// gespeicherten Plan von vorher, der sieben Tage lang gilt.
+test("Wettkampftag: ist die Einheit das Spiel, steht es nur einmal da — auch im Plan, der vorher gespeichert wurde", async () => {
+  const id = await konto();
+  const [spieltag, renntag, zweiDinge, zweiRennen] = [zeitraum[1], zeitraum[3], zeitraum[5], zeitraum[6]];
+  await db.insert(races).values([
+    { userId: id, name: "FC Muri 2b (4.) - FC Tägerig 1a (4.)", date: spieltag, priority: "C", kind: "wettkampf", sport: "fussball" },
+    { userId: id, name: "Gippinger Lauf", date: renntag, priority: "B", kind: "wettkampf", sport: "laufsport" },
+    { userId: id, name: "Aarelauf", date: zweiDinge, priority: "C", kind: "wettkampf", sport: "laufsport" },
+    { userId: id, name: "Bahnmeeting 800 m", date: zweiRennen, priority: "C", kind: "wettkampf", sport: "laufsport" },
+    { userId: id, name: "Staffel 4x400 m", date: zweiRennen, priority: "C", kind: "wettkampf", sport: "laufsport" },
+  ]);
+  await db.insert(plannedWorkouts).values([
+    // So in der Produktion: das Spiel ist ein fester Termin ("fix"), kein "wettkampf".
+    { userId: id, date: spieltag, day: "X", title: "Fussballspiel (Meisterschaft) FC Muri 2b - FC Tägerig 1a", sessionTyp: "fix", durationMin: 90 },
+    { userId: id, date: renntag, day: "X", title: "Rennen", sessionTyp: "wettkampf", durationMin: 50 },
+    { userId: id, date: zweiDinge, day: "X", title: "Lockerer Lauf", sessionTyp: "z1z2", durationMin: 30 },
+    { userId: id, date: zweiRennen, day: "X", title: "Rennen", sessionTyp: "wettkampf", durationMin: 20 },
+  ]);
+
+  const g = await ladeEssplanGrundlage(id, await getAthleteProfile(id), heute);
+  const training = (datum) => g.tage.find((t) => t.datum === datum).training;
+  assert.equal(training(spieltag), "Fussballspiel (Meisterschaft) FC Muri 2b - FC Tägerig 1a (90 Min.)");
+  assert.equal(training(renntag), "Rennen (50 Min.)", "als wettkampf markiert und der einzige an dem Tag");
+  assert.equal(training(zweiDinge), "Lockerer Lauf (30 Min.) + Wettkampf: Aarelauf", "zwei verschiedene Dinge bleiben zwei");
+  // Zwei Rennen und eine Einheit "Rennen": welches es ist, wird nicht geraten.
+  assert.deepEqual(
+    training(zweiRennen).split(" + ").sort(),
+    ["Rennen (20 Min.)", "Wettkampf: Bahnmeeting 800 m", "Wettkampf: Staffel 4x400 m"],
+  );
+  // Die Energie rechnet die Einheit — der Wettkampf kam nie dazu, daran aendert sich nichts.
+  assert.ok(g.tage.find((t) => t.datum === spieltag).kcal > g.tage.find((t) => t.datum === zeitraum[0]).kcal);
+
+  // Ein Plan von vorher: gespeichert mit dem Wettkampf doppelt.
+  const doppelt = "Fussballspiel (Meisterschaft) FC Muri 2b - FC Tägerig 1a (90 Min.) + Wettkampf: FC Muri 2b (4.) - FC Tägerig 1a (4.)";
+  await speichereEssplan(id, {
+    start: heute,
+    inhalt: JSON.parse(planJson()),
+    grundlage: { ...g, tage: g.tage.map((t) => (t.datum === spieltag ? { ...t, training: doppelt } : t)) },
+    quelle: "seite",
+  });
+  const [roh] = await plaene(id);
+  assert.equal(roh.grundlage.tage.find((t) => t.datum === spieltag).training, doppelt, "Voraussetzung: gespeichert steht er doppelt");
+  const gelesen = await ladeAktuellenEssplan(id, heute);
+  assert.equal(gelesen.grundlage.tage.find((t) => t.datum === spieltag).training, "Fussballspiel (Meisterschaft) FC Muri 2b - FC Tägerig 1a (90 Min.)");
+  assert.equal(gelesen.grundlage.tage.find((t) => t.datum === zweiDinge).training, "Lockerer Lauf (30 Min.) + Wettkampf: Aarelauf");
 });

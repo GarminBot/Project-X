@@ -22,7 +22,7 @@ import { tagesFluessigkeit } from "./hydration";
 import { dauerAusText, PROTEIN_G_PRO_KG } from "./nutritionRules";
 import { ladePlanSicht } from "./plan";
 import { getLatestWeight, type AthleteProfile } from "./repo";
-import { planZeitraum } from "./essplan";
+import { planZeitraum, stehtFuerWettkampf } from "./essplan";
 
 /** Ein Ruhetag im Plan: Dauer 0 oder so betitelt. */
 function istRuhe(p: { title: string; durationMin?: number | null }): boolean {
@@ -43,7 +43,17 @@ export async function ladeEssplanGrundlage(userId: string, profile: AthleteProfi
 
     const mitDauer = einheiten.map((u) => ({ u, minuten: u.durationMin ?? dauerAusText(u.title, u.detail) }));
     const teile = mitDauer.map(({ u, minuten }) => `${u.title}${minuten ? ` (${minuten} Min.)` : ""}`);
-    for (const w of wettkaempfe) teile.push(`${w.kind === "trainingslager" ? "Trainingslager" : "Wettkampf"}: ${w.name}`);
+    // Ist eine Einheit des Tages der Wettkampf selbst, steht er nur einmal da
+    // (lib/essplan.ts, stehtFuerWettkampf). Hat der Coach eine Einheit als
+    // "wettkampf" markiert und gibt es genau einen, ist sie es auch ohne
+    // gemeinsamen Namen ("Rennen" neben dem "Gippinger Lauf").
+    const rennen = wettkaempfe.filter((w) => w.kind !== "trainingslager");
+    for (const w of wettkaempfe) {
+      const gedeckt =
+        einheiten.some((u) => stehtFuerWettkampf(u.title, w.name)) ||
+        (w.kind !== "trainingslager" && rennen.length === 1 && einheiten.some((u) => u.sessionTyp === "wettkampf"));
+      if (!gedeckt) teile.push(`${w.kind === "trainingslager" ? "Trainingslager" : "Wettkampf"}: ${w.name}`);
+    }
     const training = teile.length > 0 ? teile.join(" + ") : eintraege.length > 0 ? "Ruhetag" : "nichts geplant";
 
     const tdeeEinheiten: TdeeEinheit[] = mitDauer

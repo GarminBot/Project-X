@@ -201,7 +201,7 @@ export const MAX_VERSUCHE_JE_TAG = 2;
 export const ZWEITER_VERSUCH_NACH_MIN = 60;
 /**
  * Wie lange "laeuft" als laufend gilt. Ein Plan braucht gemessen 1-3 Minuten
- * (GLM 94-120 s, der Rueckfall 60-76 s, 23.09.2026); was nach zehn Minuten
+ * (GLM 94-120 s, DeepSeek 60-76 s, 23.09.2026); was nach zehn Minuten
  * noch "laeuft", ist ein abgebrochener Lauf (harter Abbruch umgeht jedes
  * finally) und zaehlt wie ein Fehlschlag.
  */
@@ -920,6 +920,66 @@ export function leseEntwurf(roh: unknown, zeitraum: string[]): { ok: true; inhal
   const tipps = (Array.isArray(r.tipps) ? r.tipps : []).map((x) => text(x, 240)).filter(Boolean).slice(0, 4);
 
   return fehler.length > 0 ? { ok: false, fehler } : { ok: true, inhalt: { tage, einkaufsliste, tipps } };
+}
+
+// ── TRAININGSZEILE: EIN WETTKAMPF STEHT NUR EINMAL DA ──────────────────────
+//
+// Ein Wettkampf kommt aus `races` und wird pro Tag aufgeloest (CLAUDE.md,
+// Regel 4); die Einheit, die der Coach fuer diesen Tag plant, ist meistens
+// der Wettkampf SELBST. Die Zeile nannte beides mit "+" — "Fussballspiel
+// (Meisterschaft) FC Muri 2b - FC Tägerig 1a (90 Min.) + Wettkampf: FC Muri
+// 2b (4.) - FC Tägerig 1a (4.)" las sich wie zwei Termine (24.09.2026).
+//
+// Erkannt wird das am Namen, weil der Typ der Einheit es nicht sagt: das
+// Spiel oben ist sessionTyp "fix", nicht "wettkampf" (so in Produktion, wie
+// "Backyard Ultra (Wettkampf, Prio C)"). Was in Klammern steht, ist Zusatz
+// ("(4.)" = Tabellenplatz, "(Heimspiel 18:00)"), nicht der Name.
+
+/** Woerter, die zwei Namen gemeinsam haben, ohne dass sie etwas sagen. */
+const NAMENS_FUELLWOERTER = new Set(["der", "die", "das", "den", "dem", "des", "und", "von", "vom", "zum", "zur", "mit", "auf", "bei", "ins", "the", "and"]);
+
+/** Die Woerter, an denen man einen Namen erkennt: ohne Klammerzusatz, reine Zahlen, Kuerzel wie "FC" oder "2b". */
+function kernwoerter(s: string): string[] {
+  const woerter = normalisiere(s.replace(/\([^)]*\)/g, " ").replace(/-/g, " ")).split(/[^a-z0-9]+/);
+  return [...new Set(woerter.filter((w) => w.length >= 3 && !/^\d+$/.test(w) && !NAMENS_FUELLWOERTER.has(w)))];
+}
+
+/**
+ * Steht diese Einheit fuer diesen Wettkampf? Ja, wenn mindestens zwei Drittel
+ * der Kernwoerter seines Namens im Titel der Einheit stehen — auch als Teil
+ * eines Wortes ("Hallwilerseelauf" deckt "Lauf um den Hallwilersee").
+ *
+ * Bewusst nur in dieser Richtung: dass "lauf" in "Aarelauf" steckt, macht den
+ * lockeren "Lauf" am Renntag nicht zum Rennen. Und zwei Drittel, weil ein
+ * einzelnes gemeinsames Wort bei zwei Woertern nicht reicht ("Lockerer Lauf"
+ * neben dem "Gippinger Lauf").
+ */
+export function stehtFuerWettkampf(einheit: string, wettkampf: string): boolean {
+  const name = kernwoerter(wettkampf);
+  if (name.length === 0) return false;
+  const titel = kernwoerter(einheit);
+  const treffer = name.filter((w) => titel.some((t) => t.includes(w))).length;
+  return treffer >= Math.ceil((name.length * 2) / 3);
+}
+
+/**
+ * Dieselbe Regel fuer eine GESPEICHERTE Trainingszeile: ein Teil
+ * "Wettkampf: …" oder "Trainingslager: …", den ein Teil davor schon nennt,
+ * faellt weg.
+ *
+ * Gebraucht fuer Plaene, die vor dem 24.09.2026 gespeichert sind — ihre Zeile
+ * traegt den Wettkampf doppelt, und ein Plan gilt sieben Tage. Neue Zeilen
+ * entstehen in lib/essplanGrundlage.ts schon ohne; auf ihnen aendert diese
+ * Funktion nichts. Nur Teile DAVOR zaehlen: dort stehen die Einheiten, danach
+ * die Wettkaempfe — so faellt bei zwei gleichen Teilen der hintere weg.
+ */
+export function ohneDoppeltenWettkampf(training: string): string {
+  const teile = training.split(" + ");
+  const bleiben = teile.filter((teil, i) => {
+    const m = /^(?:Wettkampf|Trainingslager): (.+)$/.exec(teil);
+    return !m || !teile.slice(0, i).some((davor) => stehtFuerWettkampf(davor, m[1]));
+  });
+  return bleiben.join(" + ");
 }
 
 // ── PROMPT UND SCHEMA ───────────────────────────────────────────────────────

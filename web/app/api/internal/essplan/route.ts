@@ -7,7 +7,7 @@
 //
 // 800 statt 300 Sekunden, wie app/api/internal/plan-regenerate (Pro-Tarif):
 // gemessen am 23.09.2026 braucht ein Plan 1-3 Minuten, und der schlechteste
-// Fall — GLM laeuft in seine 120-s-Frist, der Rueckfall antwortet, der Entwurf
+// Fall — ein Modell laeuft in seine 120-s-Frist, das andere antwortet, der Entwurf
 // muss ein zweites Mal — liegt bei rund fuenf. Mit 300 stuende genau dieser
 // Fall am Beil, und ein harter Abbruch umgeht jedes catch.
 //

@@ -4,9 +4,10 @@
 //
 // ── ZWEI ENTWUERFE, NICHT MEHR ──────────────────────────────────────────────
 //
-// Der erste mit dem gewaehlten Modell (route("profile_update"), heute GLM).
-// Faellt er durch — Tag fehlt, Allergen drin, etwas, das er nicht mag —, geht
-// ein ZWEITER an das Gegenmodell, und zwar mit den Befunden des ersten
+// Der erste mit dem gewaehlten Modell (route("essplan"), seit dem 24.09.2026
+// DeepSeek V4 Flash, vorher GLM). Faellt er durch — Tag fehlt, Allergen drin,
+// etwas, das er nicht mag —, geht ein ZWEITER an das Gegenmodell (GLM), und
+// zwar mit den Befunden des ersten
 // (<nachbessern>): "nochmals dasselbe" haette dieselbe Chance, denselben
 // Fehler zu machen. Danach ist Schluss; ein dritter Aufruf wuerde eine
 // Kostenschleife, und ein Plan mit Allergen geht nie raus.
@@ -17,11 +18,11 @@
 //
 // ── WIE LANGE DAS DAUERT ────────────────────────────────────────────────────
 //
-// Gemessen am 23.09.2026 mit echten Aufrufen: GLM 94 s bzw. 120 s bis zur
-// Frist, der Rueckfall (DeepSeek Flash) 60-76 s — ein Plan sind also 1-3
-// Minuten, im schlechtesten Fall (Frist, Rueckfall, zweiter Entwurf) rund
-// fuenf. Deshalb laeuft das nie im Takt einer Seite oder des Crons, sondern
-// in einer eigenen Invocation (app/api/internal/essplan, 800 s).
+// Gemessen am 23.09.2026 mit echten Aufrufen, damals GLM zuerst: GLM 94 s
+// bzw. 120 s bis zur Frist, der Rueckfall (DeepSeek Flash) 60-76 s — ein Plan
+// sind also 1-3 Minuten, im schlechtesten Fall (Frist, Rueckfall, zweiter
+// Entwurf) rund fuenf. Deshalb laeuft das nie im Takt einer Seite oder des
+// Crons, sondern in einer eigenen Invocation (app/api/internal/essplan, 800 s).
 
 import type { EssplanInhalt } from "@/db/schema";
 import { strukturierterAufruf } from "./llm/strukturiert";
@@ -49,9 +50,6 @@ export type ErstellErgebnis =
 
 /** Label in api_usage — dieselbe Zeile, unter der /admin die Kosten zeigt. */
 export const ESSPLAN_LABEL = "ernaehrungsplan";
-
-/** Obergrenze fuer die Antwort: 7 Tage mit je 4-5 Mahlzeiten plus Liste, dazu GLMs Pflicht-Reasoning. */
-const MAX_TOKENS = 12_000;
 
 function beschreibe(v: Verstoss[]): string[] {
   const gesehen = new Set<string>();
@@ -90,7 +88,7 @@ export async function erstelleEssplan(
   const entscheid = await darfProaktiv(userId, ESSPLAN_LABEL);
   if (!entscheid.erlaubt) return fehlschlag(entscheid.nachricht ?? "Budget erreicht.", false);
 
-  const routing = await routeFuerAthlet(userId, "profile_update", entscheid.budget, { fremdErlaubt: true });
+  const routing = await routeFuerAthlet(userId, "essplan", entscheid.budget, { fremdErlaubt: true });
   if (!schluesselVorhanden(routing.model)) return fehlschlag(`Kein Zugang zum Modell (${routing.model}).`, false);
 
   const [grundlage, kontext] = await Promise.all([
@@ -113,7 +111,7 @@ export async function erstelleEssplan(
         userId,
         label: ESSPLAN_LABEL,
         model,
-        maxTokens: Math.max(routing.maxTokens, MAX_TOKENS),
+        maxTokens: routing.maxTokens,
         reasoningEffort: routing.reasoning || undefined,
         system: ESSPLAN_SYSTEM,
         schema: ESSPLAN_SCHEMA as unknown as Record<string, unknown>,
@@ -152,6 +150,9 @@ export async function erstelleEssplan(
     if (weiche.length > 0) {
       if (!nurWeich || weiche.length < nurWeich.weich.length) nurWeich = { inhalt: gelesen.inhalt, weich: weiche };
       nachbessern = beschreibe(weiche);
+      // Sonst steht nirgends, warum ein zweiter Aufruf rausging (lokal am
+      // 24.09. zweimal gesehen: DeepSeek verfehlte das Protein, GLM besserte nach).
+      console.warn(`Essplan ${userId} mit ${model}: nur weiche Befunde: ${nachbessern.slice(0, 3).join("; ")}`);
       continue;
     }
     return speichern(userId, opts, gelesen.inhalt, grundlage, []);

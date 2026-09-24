@@ -473,3 +473,67 @@ test("Angebot: erste Person, Montag als Vorschlag, Antwort-Chips", () => {
   assert.match(t, /Montagmorgen/);
   assert.match(t, /\[\[antworten: Ja, montags \| Ja, an einem anderen Tag \| Nein, danke\]\]/);
 });
+
+// ── Ein Wettkampf steht nur einmal da (24.09.2026) ─────────────────────────
+//
+// Gemeldet mit Screenshot: "Fussballspiel (Meisterschaft) FC Muri 2b - FC
+// Tägerig 1a (90 Min.) + Wettkampf: FC Muri 2b (4.) - FC Tägerig 1a (4.)" —
+// "ich hab nicht ein match + ein wettkampf, das ist das selbe". Die positiven
+// Faelle sind die Paare, die am 24.09. in der Produktion standen.
+test("Wettkampf und Einheit: am Namen erkannt — Klammern, Kuerzel und Zahlen zaehlen nicht, ein gemeinsames Wort allein auch nicht", () => {
+  for (const [einheit, wettkampf] of [
+    // Die vier Paare aus der Produktion.
+    ["Fussballspiel (Meisterschaft) FC Muri 2b - FC Tägerig 1a", "FC Muri 2b (4.) - FC Tägerig 1a (4.)"],
+    ["Wettkampf: FC Tägerig 1a - FC Mellingen 2 (Heimspiel 18:00)", "FC Tägerig 1a (4.) - FC Mellingen 2 (4.)"],
+    ["Backyard Ultra (Wettkampf, Prio C)", "Backyard Ultra"],
+    ["WETTKAMPF: Trail & Tarmac", "Trail & Tarmac"],
+    // Kuerzel und Mannschaftsnummern zaehlen nicht mit, sonst fehlten hier zwei von vier.
+    ["Meisterschaft Muri - Tägerig", "FC Muri 2b (4.) - FC Tägerig 1a (4.)"],
+    // Die Jahreszahl auch nicht.
+    ["City Marathon Luzern", "Swiss City Marathon 2026"],
+    // Was im NAMEN in Klammern steht, ist Zusatz.
+    ["Backyard Ultra", "Backyard Ultra (Schweizer Meisterschaft)"],
+    // Bindestrich im Namen trennt.
+    ["Spiel FC Muri gegen FC Tägerig", "Muri-Tägerig Derby"],
+    // Als Teil eines Wortes, und Fuellwoerter zaehlen nicht.
+    ["Hallwilerseelauf", "Lauf um den Hallwilersee"],
+    ["Hallwil-Seelauf", "Lauf um den See von Hallwil"],
+  ]) {
+    assert.equal(m.stehtFuerWettkampf(einheit, wettkampf), true, `«${einheit}» ist «${wettkampf}»`);
+  }
+  for (const [einheit, wettkampf] of [
+    ["Lockerer Lauf", "Gippinger Lauf"],
+    ["Lauf locker", "Aarelauf"],
+    ["Lockerer Lauf (vor dem Gippinger Lauf)", "Gippinger Lauf"],
+    ["Aktivierung vor dem Spiel", "FC Muri 2b - FC Tägerig 1a"],
+    ["Fussballtraining FC Tägerig", "FC Muri 2b - FC Tägerig 1a"],
+    ["Rennen", "10 km"],
+  ]) {
+    assert.equal(m.stehtFuerWettkampf(einheit, wettkampf), false, `«${einheit}» ist nicht «${wettkampf}»`);
+  }
+});
+
+test("Gespeicherte Trainingszeile: der doppelte Wettkampf faellt weg, alles andere bleibt Wort fuer Wort", () => {
+  const f = m.ohneDoppeltenWettkampf;
+  // Fynns Freitag, so gespeichert am 24.09.2026.
+  assert.equal(
+    f("Fussballspiel (Meisterschaft) FC Muri 2b - FC Tägerig 1a (90 Min.) + Wettkampf: FC Muri 2b (4.) - FC Tägerig 1a (4.)"),
+    "Fussballspiel (Meisterschaft) FC Muri 2b - FC Tägerig 1a (90 Min.)",
+  );
+  // Die Einheit heisst selbst "Wettkampf: …" — weg faellt der hintere Teil.
+  assert.equal(
+    f("Wettkampf: FC Tägerig 1a - FC Mellingen 2 (Heimspiel 18:00) (90 Min.) + Wettkampf: FC Tägerig 1a (4.) - FC Mellingen 2 (4.)"),
+    "Wettkampf: FC Tägerig 1a - FC Mellingen 2 (Heimspiel 18:00) (90 Min.)",
+  );
+  // Zwei verschiedene Dinge bleiben zwei.
+  assert.equal(f("Lockerer Lauf (30 Min.) + Wettkampf: Gippinger Lauf"), "Lockerer Lauf (30 Min.) + Wettkampf: Gippinger Lauf");
+  assert.equal(f("Grundlage 3h (180 Min.) + Trainingslager: Mallorca"), "Grundlage 3h (180 Min.) + Trainingslager: Mallorca");
+  // Nennt die Einheit das Lager schon, steht es auch nur einmal da.
+  assert.equal(f("Trainingslager Mallorca: Grundlage (180 Min.) + Trainingslager: Trainingslager Mallorca"), "Trainingslager Mallorca: Grundlage (180 Min.)");
+  // Ohne Doppel: unveraendert — auch ein "+" im Titel einer Einheit.
+  for (const s of ["Ruhetag", "nichts geplant", "Kraft + Mobility (45 Min.)", "Wettkampf: Gippinger Lauf", ""]) assert.equal(f(s), s);
+  // Zweimal angewendet wie einmal: neue Zeilen entstehen schon ohne Doppel.
+  const einmal = f("Backyard Ultra (Wettkampf, Prio C) (90 Min.) + Wettkampf: Backyard Ultra");
+  assert.equal(einmal, "Backyard Ultra (Wettkampf, Prio C) (90 Min.)");
+  assert.equal(f(einmal), einmal);
+});

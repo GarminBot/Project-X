@@ -1,6 +1,8 @@
 // Wer beantwortet was — seit dem GLM-Umbau (Phasen 0-5, 28.08.2026):
 // im Normalbetrieb (ENABLE_OPENROUTER=1) laeuft der CHAT auf DeepSeek V4
-// Flash und ALLES ANDERE auf GLM 5.3 Flash. Anthropic (Haiku/Sonnet) ist nur
+// Flash und ALLES ANDERE auf GLM 5.3 Flash — seit dem 24.09.2026 mit einer
+// Ausnahme: der Wochen-Ernaehrungsplan ("essplan") laeuft ebenfalls auf
+// DeepSeek, auf Wunsch des Betreibers. Anthropic (Haiku/Sonnet) ist nur
 // noch der Rueckfall OHNE OpenRouter und der manuelle Not-Schalter — der
 // Guard-Test in tests/routing.test.mjs nagelt fest, dass bei aktivem
 // OpenRouter KEIN Task-Default auf ein Anthropic-Modell zeigt.
@@ -122,13 +124,26 @@ export type TaskTyp =
    * Interne Ableitung ohne Nutzertext, die in den Datensatz des Athleten
    * schreibt: Uhr-Schrittfolge, Naehrwertziele, Auswertung eines Dokuments.
    */
-  | "profile_update";
+  | "profile_update"
+  /**
+   * Der Wochen-Ernaehrungsplan (lib/essplanErstellen.ts): sieben Tage
+   * Mahlzeiten nach Schema, danach maschinell gegen Ernaehrungsform und
+   * Allergien geprueft.
+   *
+   * EIGENE AUFGABE seit dem 24.09.2026, weil er ein anderes Modell hat als
+   * die uebrigen internen Ableitungen: DeepSeek V4 Flash statt GLM, auf
+   * ausdruecklichen Wunsch des Betreibers ("modell ändern auf deepseek").
+   * Gemessen am 23.09.: GLM 94-120 s (einmal in der 120-s-Frist), DeepSeek
+   * als Rueckfall 60-76 s. Gesteuert vom /admin-Feld "intern" — so wie
+   * "proaktiv" zwei Aufgaben mit verschiedener Vorgabe speist.
+   */
+  | "essplan";
 
 /**
  * Alle Typen in einer Liste — fuer den Trockenlauf auf /admin und die Tests.
  * Wer einen Typ ergaenzt und ihn hier vergisst, sieht ihn dort nicht.
  */
-export const ALLE_TASK_TYPEN: TaskTyp[] = ["chat", "vision", "plan", "plan-roll", "proaktiv", "proaktiv-kurz", "profile_update"];
+export const ALLE_TASK_TYPEN: TaskTyp[] = ["chat", "vision", "plan", "plan-roll", "proaktiv", "proaktiv-kurz", "profile_update", "essplan"];
 
 /** Alter Name, damit bestehende Signaturen lesbar bleiben. */
 export type Aufgabe = TaskTyp;
@@ -565,6 +580,32 @@ export function route(
       batch: false,
       grund: `Interne Umformung: ${modellKurz(w.model)} ohne Denken` + w.hinweis,
       entscheidung: entscheidungAus(aufgabe, w, "Interne Ableitung"),
+    };
+  }
+
+  if (aufgabe === "essplan") {
+    // VORGABE FLASH (24.09.2026, ausdrueckliche Entscheidung des Betreibers).
+    // Der Rueckfall ueber Kreuz (lib/llm/modelle.ts) macht GLM zum zweiten
+    // Entwurf. Ohne OpenRouter Haiku, wie bei den internen Ableitungen — eine
+    // Vorgabe, die der Aufruf nicht erreichen kann, liesse den Plan lautlos
+    // ausfallen.
+    const essplanVorgabe = opts.fremdErlaubt && openrouterAktiv() ? FLASH : HAIKU;
+    const w = waehleModell(essplanVorgabe, opts.wahl?.intern, fremd, opts.wahlHerkunft?.intern);
+    return {
+      model: w.model,
+      // Sieben Tage mit je vier bis fuenf Mahlzeiten, Einkaufsliste und Tipps
+      // — und beim Rueckfall auf GLM dessen Pflicht-Reasoning obendrauf, das
+      // gegen dieselbe Grenze zaehlt. Abgerechnet wird, was entsteht.
+      maxTokens: 12_000,
+      thinking: { type: "disabled" },
+      kontextVoll: kontextVollFuer(w.model),
+      // Gilt nur fuer GLM (Pflicht-Reasoning): DeepSeek bekommt im
+      // strukturierten Aufruf `reasoning: {enabled: false}`
+      // (lib/llm/openrouterBody.ts), so auch am 23.09. gemessen.
+      reasoning: istFremdesModell(w.model) ? "low" : undefined,
+      batch: false,
+      grund: `Wochen-Ernaehrungsplan: ${modellKurz(w.model)}` + w.hinweis,
+      entscheidung: entscheidungAus(aufgabe, w, "Wochen-Ernaehrungsplan"),
     };
   }
 

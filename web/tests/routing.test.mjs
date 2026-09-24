@@ -140,6 +140,7 @@ test("Regression: ohne jede Einstellung bleibt alles wie vorher", () => {
     proaktiv: SONNET,
     "proaktiv-kurz": HAIKU,
     profile_update: HAIKU,
+    essplan: HAIKU, // wie die internen Ableitungen: ohne OpenRouter nicht auf DeepSeek
   };
   for (const typ of ALLE_TASK_TYPEN) assert.equal(route(typ).model, erwartet[typ], `${typ} hat sich geändert`);
 });
@@ -157,7 +158,8 @@ test("Regression: ohne jede Einstellung bleibt alles wie vorher", () => {
 // Normalbetrieb.
 test("die eingestellte Modellwahl gilt", async (t) => {
   const erwartet = {
-    chat: FLASH, // die EINE Aufgabe, die laut Betreiber-Entscheid auf DeepSeek bleibt
+    chat: FLASH, // laut Betreiber-Entscheid auf DeepSeek (22.08.)
+    essplan: FLASH, // Wochen-Ernaehrungsplan — laut Betreiber-Entscheid auf DeepSeek (24.09.)
     proaktiv: GLM, // Morgengruss — seit Phase 2
     "proaktiv-kurz": GLM, // Post-Workout, Gesundheitsalarm, Naehrstoff-Hinweis — seit Phase 2
     "plan-roll": GLM, // die taegliche Fortschreibung — seit Phase 2
@@ -207,5 +209,40 @@ test("Phase-5-Guard: KEIN Task-Default zeigt bei aktivem OpenRouter auf ein Anth
       "anthropic",
       `${typ}: die Vorgabe zeigt auf ${r.model} — Anthropic darf nur noch bewusste Wahl sein`,
     );
+  }
+});
+
+// ── Der Wochen-Ernaehrungsplan (24.09.2026) ────────────────────────────────
+//
+// Ausdruecklicher Wunsch des Betreibers: "modell ändern auf deepseek". Der
+// Plan lief bis dahin als "profile_update" auf GLM — eine eigene Aufgabe,
+// damit die uebrigen internen Ableitungen (Uhr-Schrittfolge, Naehrwertziele,
+// PDF) NICHT mitwandern.
+test("Wochen-Ernaehrungsplan: DeepSeek zuerst, GLM im zweiten Entwurf — die uebrigen internen Ableitungen bleiben auf GLM", async () => {
+  const { rueckfallModellFuer } = await import("../lib/llm/modelle.ts");
+  const r = route("essplan", undefined, { fremdErlaubt: true });
+  assert.equal(r.model, FLASH);
+  assert.equal(r.entscheidung.herkunft, "code_default");
+  assert.equal(rueckfallModellFuer(r.model), GLM, "der zweite Entwurf geht ans Gegenmodell");
+  assert.equal(r.maxTokens, 12_000, "sieben Tage, Einkaufsliste und GLMs Reasoning im Rueckfall");
+  assert.equal(r.batch, false);
+  assert.equal(route("profile_update", undefined, { fremdErlaubt: true }).model, GLM);
+});
+
+test("Wochen-Ernaehrungsplan: eine Wahl im Feld 'intern' gilt auch fuer ihn — und jede Aufgabe haengt an genau einem Feld", async () => {
+  const { FELD_AUFGABEN, MODELL_FELDER } = await import("../lib/llm/modellWahl.ts");
+  const gewaehlt = route("essplan", undefined, { fremdErlaubt: true, wahl: { intern: GLM }, wahlHerkunft: { intern: "global_default" } });
+  assert.equal(gewaehlt.model, GLM);
+  assert.equal(gewaehlt.entscheidung.herkunft, "global_default");
+  // Eine Aufgabe ohne Feld stuende auf /admin nirgends, eine mit zwei Feldern
+  // haette zwei Wahlen, von denen nur eine wirkt.
+  for (const typ of ALLE_TASK_TYPEN) {
+    const felder = MODELL_FELDER.filter((f) => FELD_AUFGABEN[f].includes(typ));
+    assert.equal(felder.length, 1, `${typ} haengt an ${felder.length} Feldern`);
+  }
+  // Und umgekehrt: /admin sucht jede Aufgabe eines Feldes im Trockenlauf
+  // ueber ALLE_TASK_TYPEN (`find(...)!`) — fehlt sie dort, bricht die Seite.
+  for (const f of MODELL_FELDER) {
+    for (const typ of FELD_AUFGABEN[f]) assert.ok(ALLE_TASK_TYPEN.includes(typ), `${typ} (Feld ${f}) fehlt in ALLE_TASK_TYPEN`);
   }
 });

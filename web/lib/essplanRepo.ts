@@ -13,7 +13,7 @@
 import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { athleteProfiles, ernaehrungsplaene, type EssplanGrundlage, type EssplanInhalt, type EssplanSpur, type ErnaehrungVorlieben } from "@/db/schema";
-import { VERSANDTAGE, verschiebe, type GespeicherterPlan } from "./essplan";
+import { ohneDoppeltenWettkampf, VERSANDTAGE, verschiebe, type GespeicherterPlan } from "./essplan";
 
 export type EssplanZeile = GespeicherterPlan & { id: string; quelle: string; anweisung: string | null };
 
@@ -22,7 +22,10 @@ function zeile(r: typeof ernaehrungsplaene.$inferSelect): EssplanZeile {
     id: r.id,
     start: r.startDatum,
     inhalt: r.inhalt,
-    grundlage: r.grundlage,
+    // Plaene vor dem 24.09.2026 nennen einen Wettkampf doppelt, wenn die
+    // Einheit des Tages er selbst ist — hier gelesen, damit Seite, Coach und
+    // Werkzeug dieselbe Zeile sehen (lib/essplan.ts, ohneDoppeltenWettkampf).
+    grundlage: { ...r.grundlage, tage: (r.grundlage?.tage ?? []).map((t) => ({ ...t, training: typeof t.training === "string" ? ohneDoppeltenWettkampf(t.training) : t.training })) },
     erstelltAm: r.erstelltAm,
     geaendertAm: r.geaendertAm ?? null,
     quelle: r.quelle,
