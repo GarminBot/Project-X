@@ -69,8 +69,8 @@ Gehört neben [WECHSEL-CHECKLISTE.md](WECHSEL-CHECKLISTE.md): die Wechsel-Checkl
 
 - [ ] **Entscheid:** Name nach aussen. Vorschlag: „Sniixx Coach" für das Google-Branding, den Telegram-Bot und den Stripe-Kontoauszug, „Sniixx Sync" für die iOS-App. „Sniixx" bleibt Domain und Kurzname, „Sniixx Intelligence" nur der Rechtsträger. Google will den Namen auch auf der Startseite sehen. Heute kursieren „Sniixx", „sniixx", „Sniixx Intelligence" und „AI-Coach".
   Dazu gibt es zwei Zeichen: Die Website trägt das „ii" (`site/public/favicon.svg`, auch `logo.png` und `favicon.ico`), die App das grüne „S" (`web/public/marke/sniixx.svg`). Für das Google-Logo, das App-Icon und das Bot-Bild eines davon wählen.
-- [ ] **Code:** Telegram nimmt nur private Chats an. Heute prüft der Code den Chattyp nicht, also liesse sich ein Gruppenchat mit einem Konto koppeln.
-- [ ] **Code:** Telegram-Befehlsliste und Beschreibungen setzt der Code selbst (`setMyCommands`, `setMyDescription`, `setMyShortDescription`). Bisher ist nur der Webhook gesetzt.
+- [x] **Code:** Telegram nimmt nur private Chats an. Heute prüft der Code den Chattyp nicht, also liesse sich ein Gruppenchat mit einem Konto koppeln.
+- [x] **Code:** Telegram-Befehlsliste und Beschreibungen setzt der Code selbst (`setMyCommands`, `setMyDescription`, `setMyShortDescription`). Bisher ist nur der Webhook gesetzt.
 - [ ] **Betreiber (BotFather):**
   - `/setuserpic` mit `web/public/marke/sniixx-512.png`
   - `/setjoingroups` → Disable
@@ -82,10 +82,11 @@ Gehört neben [WECHSEL-CHECKLISTE.md](WECHSEL-CHECKLISTE.md): die Wechsel-Checkl
   - Kundenportal mit Links zu AGB und Datenschutz.
   - Belege per Mail einschalten.
   - **TWINT aktivieren.** Es steht in vier Texten und im Google-Snippet der Preisseite, fehlt aber an der Kasse.
-- [ ] **Code:** Sync-App.
+- [x] **Code:** Sync-App.
   - Der Health-Dialog kommt ohne Umlaute („Aktivitaet", „Koerperwerte", „noetig") und spricht vom „AI-Coach-Server".
   - Es fehlen ein Link auf die Datenschutzerklärung und ein Hinweis auf die KI-Auswertung (Apple 5.1.1(i), 5.1.2(i)).
   - Das Icon ist Expos Platzhalter.
+  - Erledigt am 24.09. im Code: Umlaute, „dein Sniixx-Konto“, KI-Hinweis und Datenschutz-Link in beiden Ansichten, Icon (grünes S, ohne Alphakanal). **Wirkt erst mit dem nächsten Build** (`EXPO_TOKEN`, unten). Der App-Name „AI-Coach Sync“ bleibt bis zum Namensentscheid.
 - [ ] **Betreiber:** `EXPO_TOKEN` als Repo-Secret setzen. Der Build vom 16.09. läuft um den 15.12.2026 ab, und ohne das Secret baut nichts nach.
 - [ ] **Entscheid, später:** App Store statt TestFlight. TestFlight ist auf 90 Tage je Build begrenzt und als Dauerweg für zahlende Kunden heikel. Für den App Store braucht es Screenshots, eine Support-URL, den Datenschutz-Fragebogen, eine Altersfreigabe und einen Prüferzugang (Demo-Konto plus Kopplungslink).
 
