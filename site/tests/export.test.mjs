@@ -373,3 +373,10 @@ test("Seitenkopf und Sitemap nennen dieselbe Adresse", { skip: ohneBau }, () => 
   assert.equal(sitemap.length, canonicals.length, `Sitemap: ${sitemap.length} Adressen, Export: ${canonicals.length} Seiten`);
   assert.equal(new Set(sitemap).size, sitemap.length, "eine Adresse steht zweimal in der Sitemap");
 });
+
+test("security.txt liegt im Export, byte-gleich mit public/ (und damit mit der App)", { skip: ohneBau }, () => {
+  // Next kopiert public/ samt Punkt-Ordnern; gemessen, nicht angenommen.
+  const aus = readFileSync(path.join(OUT, ".well-known", "security.txt"));
+  const quelle = readFileSync(path.join(SITE, "public", ".well-known", "security.txt"));
+  assert.ok(aus.equals(quelle), "out/.well-known/security.txt weicht von public/ ab");
+});

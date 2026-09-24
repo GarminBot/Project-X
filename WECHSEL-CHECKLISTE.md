@@ -99,6 +99,13 @@ curl -s https://sniixx.com/datenschutz | grep -o "<title>[^<]*"
 
 # Die App antwortet unter der neuen Adresse
 curl -sI https://app.sniixx.com/login | head -1
+
+# ... und will dort nicht mehr in den Index — auch nicht mit /start und den
+# Rechtstexten, die jetzt die Website traegt (lib/indexierung.ts liest das
+# an APP_URL ab; steht hier kein noindex, ist APP_URL nicht umgestellt)
+curl -sI https://app.sniixx.com/start | grep -i x-robots-tag
+curl -s https://app.sniixx.com/robots.txt
+curl -s https://sniixx.com/.well-known/security.txt | head -4
 ```
 
 Dann von Hand, mit einem echten Konto:
@@ -110,6 +117,9 @@ Dann von Hand, mit einem echten Konto:
 - [ ] Eine Testzahlung im Stripe-Testmodus, damit ein Webhook-Ereignis ankommt
 - [ ] Auf dem iPhone: die Sync-App **neu koppeln** (Abschnitt 4 sagt, warum)
 - [ ] `app.sniixx.com/manifest.webmanifest`, `/sw.js`, `/offline.html` antworten ohne Anmeldung mit 200 — und die installierte App (PWA) einmal **von der neuen Adresse neu installieren**; die alte hängt an `sniixx.com` und öffnet nur noch die Weiterleitung (DEPLOYMENT.md 13f)
+- [ ] **Search Console:** die Sitemap `https://sniixx.com/sitemap.xml` einreichen (die Domain-Property ist per DNS bestätigt) und nach ein paar Tagen den Bericht „Seiten" ansehen — dort steht, ob Google die Website statt der alten App-Seiten führt
+
+**Wenn alles läuft (Tage danach, siehe RELEASE-CHECKLISTE.md 2):** `www.sniixx.com` in Vercel auf eine **dauerhafte** Weiterleitung (308) stellen — sie lief bis zum 24.09. mit 307 — und `neu.sniixx.com` nicht mehr parallel ausliefern, sondern mit 308 auf `sniixx.com` weiterleiten. Beides erst, wenn kein Rückweg mehr gebraucht wird.
 
 ---
 

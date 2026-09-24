@@ -127,3 +127,22 @@ test("keine Weiterleitung ist dauerhaft — der Wechsel bleibt umkehrbar", { ski
     assert.equal(r.permanent, false, `${r.source} ist dauerhaft — das ueberlebt eine Ruecknahme im Browser-Cache`);
   }
 });
+
+test("es gibt genau eine vercel.json — die Regeln fuer den Wechsel stehen darin, keine Ersatzdatei daneben", () => {
+  // Bis zum 24.09.2026 lag site/wechsel/vercel.json aus Phase 0 im Repo, und
+  // ihr README sagte, sie ersetze am Wechseltag site/vercel.json. Ihr fehlten
+  // cleanUrls, trailingSlash, framework und outputDirectory: jede Unterseite
+  // waere auf 404 gelaufen, genau am Abend des Wechsels. Die Regeln stehen
+  // laengst hier, mit `has` auf den Host (siehe oben).
+  const funde = [];
+  const lauf = (dir) => {
+    for (const n of readdirSync(dir)) {
+      if (["node_modules", "out", ".next"].includes(n)) continue;
+      const p = path.join(dir, n);
+      if (statSync(p).isDirectory()) lauf(p);
+      else if (n === "vercel.json") funde.push(path.relative(SITE, p));
+    }
+  };
+  lauf(SITE);
+  assert.deepEqual(funde, ["vercel.json"]);
+});
