@@ -165,7 +165,7 @@ test("Merkmale nur einmal am Tag, geloeschte Samples gehen mit dem ersten Stueck
   const r = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: z0, hk, upload: up, app: APP, device: DEVICE, jetzt: () => new Date("2026-09-05T10:00:00Z") });
   assert.deepEqual(up.batches[0].deleted, ["ALT1", "ALT2"]);
   assert.equal(up.batches[0].samples.length, 0, "Merkmale sind frisch — nicht nochmals");
-  assert.match(r.eintrag.ergebnis, /2 geloescht/);
+  assert.match(r.eintrag.ergebnis, /2 gelöscht/);
   assert.equal(r.zustand.anker.HKQuantityTypeIdentifierHeartRate, "A9");
 });
 
@@ -174,7 +174,7 @@ test("HealthKit nicht verfuegbar: kein Upload, Eintrag im Protokoll", async () =
   const up = uploadFake();
   const r = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: leererZustand(), hk, upload: up, app: APP, device: DEVICE });
   assert.equal(up.batches.length, 0);
-  assert.match(r.eintrag.ergebnis, /nicht verfuegbar/);
+  assert.match(r.eintrag.ergebnis, /nicht verfügbar/);
 });
 
 test("Hintergrund-Budget: alte Typenliste wird NICHT aufgefrischt, Merkmale bleiben weg — genau ein Upload", async () => {

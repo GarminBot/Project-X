@@ -126,7 +126,7 @@ export async function upload(k: Kopplung, batch: WireBatch, fristMs = 60_000): P
     return { ok: true, antwort };
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
-    return { ok: false, fehler: ctrl.signal.aborted ? `Zeitueberschreitung nach ${Math.round(fristMs / 1000)} s` : m.slice(0, 160) };
+    return { ok: false, fehler: ctrl.signal.aborted ? `Zeitüberschreitung nach ${Math.round(fristMs / 1000)} s` : m.slice(0, 160) };
   } finally {
     clearTimeout(timer);
   }

@@ -21,7 +21,7 @@ const VORDERGRUND_ABSTAND_MS = 5 * 60 * 1000;
 const FAMILIEN: { key: WireFamilie; label: string }[] = [
   { key: "workout", label: "Trainings" },
   { key: "quantity", label: "Messwerte" },
-  { key: "category", label: "Schlaf, Zyklus, Zustaende" },
+  { key: "category", label: "Schlaf, Zyklus, Zustände" },
   { key: "characteristic", label: "Merkmale" },
 ];
 
@@ -37,12 +37,12 @@ function zeit(iso: string | null | undefined): string {
 
 function warnungen(z: Zustand, hkOk: boolean): string[] {
   const w: string[] = [];
-  if (!hkOk) w.push("HealthKit ist auf diesem Geraet nicht verfuegbar.");
-  if (z.tokenUngueltig) w.push("Der Server hat das Token abgewiesen — bitte auf /verbindungen neu koppeln.");
+  if (!hkOk) w.push("HealthKit ist auf diesem Gerät nicht verfügbar.");
+  if (z.tokenUngueltig) w.push("Sniixx hat das Token abgewiesen — bitte in Sniixx unter Verbindungen neu koppeln.");
   const letzter = z.protokoll[z.protokoll.length - 1];
-  if (letzter && /fehlgeschlagen|nicht erreichbar|Zeitueberschreitung/.test(letzter.ergebnis)) w.push(`Letzter Lauf: ${letzter.ergebnis}`);
+  if (letzter && /fehlgeschlagen|nicht erreichbar|Zeit(?:ue|ü)berschreitung/.test(letzter.ergebnis)) w.push(`Letzter Lauf: ${letzter.ergebnis}`);
   if (z.letzterErfolgAt && z.gesamtSamples === 0 && z.typesWanted.length > 0) {
-    w.push("Verbunden, aber noch kein einziger Wert angekommen — Freigabe pruefen: Einstellungen › Datenschutz & Sicherheit › Health › AI-Coach Sync.");
+    w.push("Verbunden, aber noch kein einziger Wert angekommen — Freigabe prüfen: Einstellungen › Datenschutz & Sicherheit › Health › AI-Coach Sync.");
   }
   return w;
 }
@@ -109,7 +109,7 @@ export default function App() {
   async function koppeln(link: string) {
     const k = kopplungAus(link);
     if (!k) {
-      setMeldung("Das ist kein gueltiger Kopplungs-Link. Er beginnt mit aicoach-sync://pair?…");
+      setMeldung("Das ist kein gültiger Kopplungs-Link. Er beginnt mit aicoach-sync://pair?…");
       return;
     }
     await speichereKopplung(link);
@@ -123,7 +123,7 @@ export default function App() {
   }
 
   function entkoppelnFragen() {
-    Alert.alert("Entkoppeln?", "Die App schickt danach nichts mehr. Was schon beim Server ist, bleibt dort — loeschen kannst du es auf /verbindungen.", [
+    Alert.alert("Entkoppeln?", "Die App schickt danach nichts mehr. Was schon bei Sniixx ist, bleibt dort — löschen kannst du es in Sniixx unter Verbindungen.", [
       { text: "Abbrechen", style: "cancel" },
       {
         text: "Entkoppeln",
@@ -157,8 +157,8 @@ export default function App() {
 
         {!kopplung ? (
           <View>
-            <Text style={[s.absatz, { color: c.text }]}>Diese App schickt deine Health-Daten an deinen AI-Coach. Zum Koppeln oeffnest du auf dem iPhone die Seite /verbindungen deines Coachs und tippst dort auf „Auf diesem iPhone koppeln“.</Text>
-            <Text style={[s.absatz, { color: c.leise }]}>Oder du fuegst den Kopplungs-Link hier ein:</Text>
+            <Text style={[s.absatz, { color: c.text }]}>Diese App schickt deine Health-Daten an dein Sniixx-Konto. Dort wertet dein Coach sie aus, auch mit einem KI-Sprachmodell. Zum Koppeln öffnest du auf dem iPhone in Sniixx die Seite Verbindungen und tippst dort auf „Auf diesem iPhone koppeln“.</Text>
+            <Text style={[s.absatz, { color: c.leise }]}>Oder du fügst den Kopplungs-Link hier ein:</Text>
             <TextInput
               value={linkEingabe}
               onChangeText={setLinkEingabe}
@@ -170,12 +170,13 @@ export default function App() {
             />
             <Knopf label="Koppeln" onPress={() => void koppeln(linkEingabe)} farbe={c.brand} deaktiviert={!linkEingabe.trim()} />
             {meldung ? <Text style={[s.meldung, { color: c.warn }]}>{meldung}</Text> : null}
-            <Text style={[s.klein, { color: c.leise }]}>Auf dem iPhone bleibt nur das Zugangs-Token im Schluesselbund dieses Geraets. Gesundheitsdaten werden gelesen und gesendet, nie gespeichert.</Text>
+            <Text style={[s.klein, { color: c.leise }]}>Auf dem iPhone bleibt nur das Zugangs-Token im Schlüsselbund dieses Geräts. Gesundheitsdaten werden gelesen und gesendet, nie gespeichert.</Text>
+            <DatenschutzLink c={c} />
           </View>
         ) : ansicht === "protokoll" ? (
           <View>
             <Zeile label="Server" wert={kopplungKurz(kopplung)} c={c} />
-            <Text style={[s.abschnitt, { color: c.leise }]}>Die letzten Laeufe</Text>
+            <Text style={[s.abschnitt, { color: c.leise }]}>Die letzten Läufe</Text>
             {zustand.protokoll.length === 0 ? <Text style={[s.absatz, { color: c.leise }]}>Noch kein Lauf.</Text> : null}
             {[...zustand.protokoll].reverse().map((e, i) => (
               <View key={`${e.at}-${i}`} style={[s.eintrag, { borderColor: c.linie }]}>
@@ -189,13 +190,13 @@ export default function App() {
                 </Text>
               </View>
             ))}
-            <Knopf label="Zurueck" onPress={() => setAnsicht("status")} farbe={c.brand} />
+            <Knopf label="Zurück" onPress={() => setAnsicht("status")} farbe={c.brand} />
           </View>
         ) : (
           <View>
             <Zeile label="Server" wert={kopplungKurz(kopplung)} c={c} />
             <Zeile label="Letzter Lauf" wert={zustand.protokoll.length ? `${zeit(zustand.protokoll[zustand.protokoll.length - 1].at)} — ${zustand.protokoll[zustand.protokoll.length - 1].ergebnis}` : "noch nie"} c={c} />
-            <Zeile label="Zuletzt bestaetigt" wert={zeit(zustand.letzterErfolgAt)} c={c} />
+            <Zeile label="Zuletzt bestätigt" wert={zeit(zustand.letzterErfolgAt)} c={c} />
             <Zeile label="Angenommen gesamt" wert={String(zustand.gesamtSamples)} c={c} />
             <Zeile label="Typen vom Server" wert={zustand.typesWanted.length ? `${zustand.typesWanted.length}${zustand.consentCycle ? " (inkl. Zyklus)" : ""}` : "noch keine"} c={c} />
             <Zeile
@@ -223,11 +224,28 @@ export default function App() {
             <Knopf label={beschaeftigt ? "Synchronisiert …" : "Jetzt synchronisieren"} onPress={() => void starte("manuell")} farbe={c.brand} deaktiviert={beschaeftigt} />
             <Knopf label="Protokoll" onPress={() => setAnsicht("protokoll")} farbe={c.leise} leicht />
             <Knopf label="Entkoppeln" onPress={entkoppelnFragen} farbe={c.warn} leicht />
-            <Text style={[s.klein, { color: c.leise }]}>Die App liest beim Oeffnen, was seit dem letzten Lauf neu ist, und schickt es an deinen Server. Im Hintergrund weckt iOS sie bei neuen Health-Daten — aber nur, solange das iPhone entsperrt war und die App nicht weggewischt wurde. Auf dem iPhone bleibt nichts davon.</Text>
+            <Text style={[s.klein, { color: c.leise }]}>Die App liest beim Öffnen, was seit dem letzten Lauf neu ist, und schickt es an dein Sniixx-Konto; dort wertet dein Coach es aus, auch mit einem KI-Sprachmodell. Im Hintergrund weckt iOS sie bei neuen Health-Daten — aber nur, solange das iPhone entsperrt war und die App nicht weggewischt wurde. Auf dem iPhone bleibt nichts davon.</Text>
+            <DatenschutzLink c={c} />
           </View>
         )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/**
+ * Die Datenschutzerklaerung, einen Tipp entfernt — Apple verlangt sie IN der
+ * App, nicht nur im Store-Eintrag (Richtlinie 5.1.1(i)), und dass die
+ * Auswertung durch ein KI-Modell offen gesagt wird (5.1.2(i)). Die Adresse
+ * gilt vor und nach dem Domainwechsel: die Rechtstexte liegen auf sniixx.com.
+ */
+const DATENSCHUTZ_URL = "https://sniixx.com/datenschutz";
+
+function DatenschutzLink({ c }: { c: Farben }) {
+  return (
+    <Pressable onPress={() => void Linking.openURL(DATENSCHUTZ_URL)} accessibilityRole="link" hitSlop={8}>
+      <Text style={[s.klein, s.link, { color: c.brand }]}>Datenschutz: was mit deinen Daten geschieht</Text>
+    </Pressable>
   );
 }
 
@@ -262,6 +280,7 @@ const s = StyleSheet.create({
   titel: { fontSize: 26, fontWeight: "700", marginBottom: 12 },
   absatz: { fontSize: 15, lineHeight: 21, marginBottom: 8 },
   klein: { fontSize: 12, lineHeight: 17, marginTop: 16 },
+  link: { textDecorationLine: "underline", marginTop: 10 },
   abschnitt: { fontSize: 12, letterSpacing: 1, textTransform: "uppercase", marginTop: 18, marginBottom: 4 },
   eingabe: { borderWidth: 1, borderRadius: 8, padding: 12, fontSize: 14, marginBottom: 10 },
   meldung: { fontSize: 14, lineHeight: 20, marginTop: 8 },

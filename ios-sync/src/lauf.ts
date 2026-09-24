@@ -174,7 +174,7 @@ export async function lauf(o: LaufOptionen): Promise<LaufErgebnis> {
 
   if (!o.kopplung) return ende("nicht gekoppelt", null);
   if (z.tokenUngueltig) return ende("Token abgewiesen — bitte neu koppeln", null);
-  if (!o.hk.verfuegbar()) return ende("HealthKit auf diesem Geraet nicht verfuegbar", null);
+  if (!o.hk.verfuegbar()) return ende("HealthKit auf diesem Gerät nicht verfügbar", null);
 
   const basis = (samples: WireSample[], deleted: string[], mitProtokoll: boolean): WireBatch => ({
     app: o.app,
@@ -314,7 +314,7 @@ export async function lauf(o: LaufOptionen): Promise<LaufErgebnis> {
 
   const teile = [`${angenommen} angenommen`];
   if (abgelehnt > 0) teile.push(`${abgelehnt} abgelehnt`);
-  if (deleted.length > 0) teile.push(`${deleted.length} geloescht`);
+  if (deleted.length > 0) teile.push(`${deleted.length} gelöscht`);
   if (mehrDa) teile.push("mehr da");
   return ende(teile.join(", "), samples.length, mehrDa);
 }

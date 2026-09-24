@@ -72,6 +72,20 @@ await schreibe(path.join(ziel, "sniixx-maskable-512.png"), await png(voll, 512))
 // ist die Groesse, die iOS fuer den Home-Bildschirm verlangt.
 await schreibe(path.join(app, "apple-icon.png"), await png(voll, 180));
 
+// ── Icon der iOS-Sync-App (ios-sync/assets/icon.png) ─────────────────────
+//
+// Bis zum 24.09.2026 lag dort Expos Platzhalter. App Store Connect lehnt ein
+// Icon mit Alphakanal ab ("Invalid App Store Icon ... can't be transparent
+// nor contain an alpha channel"), deshalb die volle Kachel, auf die
+// Markenfarbe geflacht und OHNE Alphakanal; iOS rundet selbst.
+const iosIcon = await sharp(voll, { density: dichte(1024) })
+  .resize(1024, 1024)
+  .flatten({ background: "#0e7a4b" })
+  .removeAlpha()
+  .png({ compressionLevel: 9 })
+  .toBuffer();
+await schreibe(path.resolve("../ios-sync/assets/icon.png"), iosIcon);
+
 // ── Favicon: PNG-in-ICO (16, 32, 48) ─────────────────────────────────────
 //
 // Bis zum 21.09.2026 lag hier das Standard-Favicon von create-next-app (das
