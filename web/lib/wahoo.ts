@@ -247,6 +247,27 @@ function zahl(obj: Record<string, unknown> | null | undefined, ...kandidaten: st
   return null;
 }
 
+const MESSFELDER = [
+  "duration_active_accum",
+  "duration_total_accum",
+  "distance_accum",
+  "heart_rate_avg",
+  "power_avg",
+  "calories_accum",
+] as const;
+
+/**
+ * Hat Wahoo zu diesem Workout etwas GEMESSEN? Ein Termin (auch einer, den wir
+ * selbst angelegt haben) hat keine Zusammenfassung oder eine ohne Werte.
+ * Eine gemessene Null zaehlt nicht: sie ist bei einem Termin genauso leer.
+ */
+function hatMessung(s: Record<string, unknown> | null): boolean {
+  return MESSFELDER.some((k) => {
+    const v = zahl(s, k);
+    return v != null && v > 0;
+  });
+}
+
 function text(obj: Record<string, unknown> | null | undefined, ...kandidaten: string[]): string | null {
   if (!obj) return null;
   for (const k of kandidaten) {
@@ -354,9 +375,22 @@ export type WahooActivity = {
  * Ortszeit) sind genau die Stellen, an denen ein Fehler still bleibt.
  *
  * `zeitzoneFallback` ist die Zeitzone des Athleten. Sie greift nur, wenn die
- * Einheit selbst keine mitbringt (workout_summary fehlt oder ist leer) — dann
- * ist die Zone des Athleten die beste verfuegbare Annahme, und sie ist fuer
- * jemanden, der zu Hause trainiert, die richtige.
+ * Zusammenfassung keine nennt — dann ist die Zone des Athleten die beste
+ * verfuegbare Annahme, und sie ist fuer jemanden, der zu Hause trainiert, die
+ * richtige.
+ *
+ * OHNE MESSUNG KEINE EINHEIT. `/v1/workouts` fuehrt nicht nur, was gefahren
+ * oder gelaufen wurde, sondern auch jeden TERMIN — und seit dem 09.09.2026
+ * legen wir selbst welche an (lib/uhr/wahooZiel.ts: POST /v1/workouts mit
+ * plan_id, workout_token "sniixx-…"). Frueher galt ein Workout ohne
+ * Zusammenfassung als "noch nicht fertig gewertet" und kam mit der
+ * geplanten Dauer (`minutes`) herein. In Produktion (24.09.2026) bestand
+ * dadurch die GANZE Historie eines Athleten aus unseren eigenen Plan-Einheiten:
+ * 27 Zeilen, 0 km, kein Puls, Start 12:00, je Push eine weitere Kopie, sechs
+ * davon in der Zukunft — und alle zaehlten als erledigtes Training. Ein
+ * echtes Workout, dessen Zusammenfassung noch fehlt, geht dabei nicht
+ * verloren: jeder Sync holt das ganze Fenster neu, und der Webhook meldet sich,
+ * sobald die Zusammenfassung da ist.
  */
 export function leseWahooEinheit(w: unknown, zeitzoneFallback: string | null): WahooActivity | null {
   if (!w || typeof w !== "object") return null;
@@ -373,6 +407,7 @@ export function leseWahooEinheit(w: unknown, zeitzoneFallback: string | null): W
   const s = (roh.workout_summary && typeof roh.workout_summary === "object"
     ? (roh.workout_summary as Record<string, unknown>)
     : null);
+  if (!hatMessung(s)) return null;
 
   // DAS DATUM KOMMT AUS DER ZONE DER EINHEIT, nicht aus dem UTC-Stempel.
   // Wahoo nennt sie im Sommaire; fehlt sie, gilt die des Athleten.

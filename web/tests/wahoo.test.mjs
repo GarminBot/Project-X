@@ -90,13 +90,39 @@ test("ohne Zone in der Einheit gilt die des Athleten", () => {
   assert.equal(a.startedAt, "2026-08-30T01:42:00");
 });
 
-test("ganz ohne Zusammenfassung bleibt die Einheit lesbar", () => {
-  // workout_summary ist null, solange die Einheit nicht fertig gewertet ist.
-  const a = leseWahooEinheit(einheit({ workout_summary: null }), "Europe/Zurich");
-  assert.equal(a.durationMin, 77, "Rueckfall auf das Feld minutes");
-  assert.equal(a.distanceKm, 0);
-  assert.equal(a.avgHr, null);
-  assert.equal(a.avgPaceMinPerKm, null, "ohne Distanz kein Tempo");
+test("ohne Messung ist es ein Termin, keine Einheit — auch unsere eigenen Plan-Einheiten", () => {
+  // Frueher: "workout_summary ist null, solange die Einheit nicht fertig
+  // gewertet ist" — und die Einheit kam mit der geplanten Dauer herein. Seit
+  // wir selbst Termine anlegen (POST /v1/workouts mit plan_id), waren das in
+  // Produktion (24.09.2026) 27 Echos unserer eigenen Plan-Einheiten, die als
+  // erledigtes Training zaehlten.
+  assert.equal(leseWahooEinheit(einheit({ workout_summary: null }), "Europe/Zurich"), null);
+  assert.equal(leseWahooEinheit(einheit({ workout_summary: {} }), "Europe/Zurich"), null, "leere Zusammenfassung");
+  assert.equal(
+    leseWahooEinheit(einheit({ workout_summary: { time_zone: "Europe/Zurich", distance_accum: "0.0", duration_active_accum: "" } }), "Europe/Zurich"),
+    null,
+    "nur Nullen und Leeres",
+  );
+  // Genau die Form, in der unser Push in Produktion zurueckkam.
+  const echo = {
+    id: 497986863,
+    starts: "2026-09-25T10:00:00.000Z",
+    minutes: 45,
+    name: "Lockere Grundlage",
+    workout_token: "sniixx-5d0c9a1e-0000-4000-8000-000000000000",
+    workout_type_id: 1,
+    plan_id: 88123,
+    workout_summary: null,
+  };
+  assert.equal(leseWahooEinheit(echo, "Europe/Zurich"), null);
+  // Fuehrt der Athlet den Termin aus und Wahoo haengt die Messung daran, ist es eine Einheit.
+  const ausgefuehrt = leseWahooEinheit(
+    { ...echo, workout_summary: { duration_active_accum: "2700.0", distance_accum: "7400.0", heart_rate_avg: "138.0", time_zone: "Europe/Zurich" } },
+    "Europe/Zurich",
+  );
+  assert.equal(ausgefuehrt.durationMin, 45);
+  assert.equal(ausgefuehrt.distanceKm, 7.4);
+  assert.equal(ausgefuehrt.title, "Lockere Grundlage");
 });
 
 test("Dauer bevorzugt die aktive Zeit, faellt aber sauber zurueck", () => {
@@ -197,6 +223,22 @@ test("dieselbe Einheit auf zwei Seiten wird nicht doppelt uebernommen", async ()
     const ids = out.map((a) => a.externalId);
     assert.equal(new Set(ids).size, ids.length, "keine doppelten Kennungen");
     assert.equal(out.length, 51);
+  } finally {
+    global.fetch = echt;
+  }
+});
+
+test("im Blaettern bleiben nur gemessene Einheiten — Termine fallen heraus", async () => {
+  const echt = global.fetch;
+  try {
+    const termin = (id, tag) => ({ id, starts: `2026-09-${tag}T10:00:00Z`, minutes: 50, name: "Lockere Grundlage", workout_type_id: 1, plan_id: 7, workout_summary: null });
+    stubFetch([[termin(1, "28"), einheit({ id: 2, starts: "2026-09-21T06:00:00Z" }), termin(3, "21"), termin(4, "21")]]);
+    const out = await fetchWahooWorkouts("token", Date.parse("2026-09-01T00:00:00Z"), "Europe/Zurich");
+    assert.deepEqual(
+      out.map((a) => a.externalId),
+      ["2"],
+      "drei Termine (davon zwei Kopien desselben Tages) sind kein Training",
+    );
   } finally {
     global.fetch = echt;
   }
