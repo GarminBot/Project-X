@@ -540,6 +540,11 @@ Diese Punkte sind nicht entschieden, ich würde sie so bauen:
 - Nach dem Deploy nachsehen: Ob der Block ankommt, zeigt `coach_last_turn.kontext` nach dem nächsten Chat von 485e337f oder 53710169 (Abschnitt „Streckenanforderung …").
 - Skitouren ordnet `hmBereich` nicht ein, ein Skirennen vergleicht deshalb mit dem Training zu Fuss.
 
+**Nach dem Deploy nachgesehen (24.09.2026, 10:44 Ortszeit, nur lesend):**
+- Live-Stand `dbd7da2` ab dem Takt um 08:40 UTC. Dieser erste Takt mit dem neuen Code lief durch, keine Sync-Spur zeigt einen Fehler.
+- Eine Migration gab es nicht: Die neuen Profilfelder liegen im bestehenden jsonb `course`.
+- **Noch offen:** Seit dem Deploy lief kein Coach-Zug. Der Block muss beim nächsten Chat von 485e337f (Aqueduto) in `coach_last_turn.kontext` stehen. 53710169 hat noch nie mit dem Coach geschrieben.
+
 ---
 
 ## Quellen

@@ -218,7 +218,8 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - **14 Gegenproben**, jede schlägt an. Dabei ist die aus dem Plan: rohe statt zusammengeführte Einheiten macht den Doppel-Test rot.
   - Die Plan-Wächter und der Importkreis-Wächter sind grün, tsc 0, Lint 0.
   - Volle Suite 4'757 mit 3 roten Tests, keiner aus dieser Phase: `kontoExport` wegen fremder lokaler Tabellen (`uebung_videos`), `stripeWebhook` wegen des Timeouts.
-- **Nicht verifizierbar:** wie die Planung den Block nutzt (ohne Phase 4 ist das Modellwissen). Ob er ankommt, zeigt `coach_last_turn.kontext` nach dem nächsten Chat von 485e337f oder 53710169.
+- **Nach dem Deploy:** Live-Stand `dbd7da2` ab 08:40 UTC, der erste Takt lief ohne Fehler. Eine Migration war nicht nötig.
+- **Nicht verifizierbar:** wie die Planung den Block nutzt (ohne Phase 4 ist das Modellwissen). **Offen:** Ob der Block ankommt, zeigt `coach_last_turn.kontext` nach dem nächsten Chat von 485e337f; seit dem Deploy lief keiner.
 
 ---
 
