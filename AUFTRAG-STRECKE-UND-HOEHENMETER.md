@@ -543,7 +543,45 @@ Diese Punkte sind nicht entschieden, ich würde sie so bauen:
 **Nach dem Deploy nachgesehen (24.09.2026, 10:44 Ortszeit, nur lesend):**
 - Live-Stand `dbd7da2` ab dem Takt um 08:40 UTC. Dieser erste Takt mit dem neuen Code lief durch, keine Sync-Spur zeigt einen Fehler.
 - Eine Migration gab es nicht: Die neuen Profilfelder liegen im bestehenden jsonb `course`.
-- **Noch offen:** Seit dem Deploy lief kein Coach-Zug. Der Block muss beim nächsten Chat von 485e337f (Aqueduto) in `coach_last_turn.kontext` stehen. 53710169 hat noch nie mit dem Coach geschrieben.
+- **Noch offen:** Seit dem Deploy lief kein Coach-Zug. Der Block muss beim nächsten Chat von 485e337f (Aqueduto) in `coach_last_turn.kontext` stehen. 53710169 hat noch nie mit dem Coach geschrieben. Am 24.09. um 11:50 Ortszeit nachgesehen, nur lesend: Der letzte Zug von 485e337f ist weiterhin vom 23.09., 22:55.
+
+### Phase 4 — Entwurf am 24.09.2026, wartet auf den Entscheid
+
+**Stand:** Recherche und Entwurf sind fertig. Nichts davon steht im Referenzdokument und nichts im Code, so verlangt es Punkt 2.
+
+- **Entwurf:** [ENTWURF-ABSCHNITT-19-GELAENDE.md](ENTWURF-ABSCHNITT-19-GELAENDE.md). Er enthält:
+  - die Entscheidungsliste (Teil D),
+  - die Platzierung (Teil A),
+  - den Wortlaut mit zwölf Regeln R-69 bis R-80 (Teil B),
+  - die Code-Befunde (Teil C),
+  - 117 Quellen aus Crossref und PubMed (Teil E),
+  - die Quellenprüfung (Teil F).
+- **Recherche:** vier Blöcke zu den acht Fragen. Europe PMC zuerst, Zahlen aus Abstract oder PMC-Volltext, jede DOI gegen Crossref.
+  - Dosierung, Flachland, spezifische Vorbereitung: 80 Arbeiten
+  - Bergab, Wiederholungseffekt, Taper-Zeitpunkt, Abstieg als Last: 69
+  - Gehen, Stöcke, Bergintervalle: 59
+  - exzentrische Kraft, Taper: 54
+- **Prüfung:** Ein unabhängiger Prüfer hat jede Quellenangabe im Entwurf gegen die Originale gehalten. 146 Stellen, 116 bestätigt. 30 Befunde: 7 abweichende Zahlen, 8 falsche Zuordnungen, 12 Übertreibungen, 3 nicht prüfbar. Alle sind eingearbeitet, dadurch haben sich sechs Regelteile geändert (Teil F des Entwurfs).
+- **Abweichung vom Auftrag, vorgeschlagen:** ein eigener Hauptabschnitt **19** statt „16.7". Der Chat holt Abschnitte nach Hauptnummer. Als 16.7 käme bei jeder Bergfrage auch Trainingslager, MX und Hyrox mit.
+- **Die Lücke im Lastmodell (Punkt 3):**
+  - Vorgeschlagen ist ein eigener Abstiegskanal (R-74) statt eines Faktors. Für ein Gewicht „Abstiegsmeter = Minuten" gibt es keinen Beleg.
+  - Fehlt der Abstieg, gilt beim Rundlauf aus der Spur Abstieg = Aufstieg (Geometrie). Sonst ist er „unbekannt", mit ausgewiesener Abdeckung.
+  - Die Spur speichert keine Höhe. Eine Punkt-zu-Punkt-Strecke bleibt deshalb offen.
+- **Verdrahten (Punkt 4), geprüft, nur lesend:**
+  - Die Planung liest einen neuen Abschnitt ohne Zutun.
+  - **Die Ausführungskontrolle wertet Bergtempo heute schon als schlechtere Form.** Effizienzfaktor-Trend und Drift mischen hügelige und flache Läufe. Beim Trail-Athleten 485e337f steht der Trend auf „fallend −18.7 %", mit Folgen für Flaschenhals, RF-11 und RED-S. Das ist R-80, vorgeschlagen als erster Schritt.
+  - Der Schritt-Generator verbietet kein Pace-Ziel bergauf (R-79). In Produktion gibt es noch keine Bergintervall-Einheit.
+- **Nebenbefund ausserhalb von 19:** Die grösste Kohorte (Frandsen et al. 2025, 5'205 Läufer) findet das Verletzungsrisiko bei der **Einzeleinheit**, die über die längste der letzten 30 Tage hinausgeht, nicht beim Wochensprung. Das betrifft 5.4 und R-03/R-07 für alle Läufer und ist als eigener Auftrag vorgeschlagen (Teil D, Punkt 8).
+
+**Nach dem Entscheid (nächster Block):**
+1. R-80.
+2. Abschnitt 19 mit Register, Belegen und Quellen.
+3. Abstiegskanal.
+4. Rechnende Regeln.
+5. Nachprüfung der Uhr-Schritte.
+6. Je Regel ein Test und eine Gegenprobe.
+
+Die Reihenfolge steht in Teil C.5 des Entwurfs.
 
 ---
 

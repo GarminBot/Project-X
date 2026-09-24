@@ -210,7 +210,11 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - Die Plan-Wächter und der Importkreis-Wächter sind grün, tsc 0, Lint 0.
   - Volle Suite 4'757 mit 3 roten Tests, keiner aus dieser Phase: `kontoExport` wegen fremder lokaler Tabellen (`uebung_videos`), `stripeWebhook` wegen des Timeouts.
 - **Nach dem Deploy:** Live-Stand `dbd7da2` ab 08:40 UTC, der erste Takt lief ohne Fehler. Eine Migration war nicht nötig.
-- **Nicht verifizierbar:** wie die Planung den Block nutzt (ohne Phase 4 ist das Modellwissen). **Offen:** Ob der Block ankommt, zeigt `coach_last_turn.kontext` nach dem nächsten Chat von 485e337f; seit dem Deploy lief keiner.
+- **Nicht verifizierbar:** wie die Planung den Block nutzt (ohne Phase 4 ist das Modellwissen). **Offen:** Ob der Block ankommt, zeigt `coach_last_turn.kontext` nach dem nächsten Chat von 485e337f; seit dem Deploy lief keiner (auch am 24.09. um 11:50 noch nicht).
+- **Phase 4 (24.09.):**
+  - Der Entwurf [ENTWURF-ABSCHNITT-19-GELAENDE.md](ENTWURF-ABSCHNITT-19-GELAENDE.md) liegt vor: zwölf Regeln R-69 bis R-80, 117 Quellen, unabhängig gegen die Originale geprüft.
+  - Er **wartet auf Fynns Entscheid** (Teil D). Ins Referenzdokument und in den Code kommt vorher nichts.
+  - R-80 ist ein heute wirkender Fehler: Der Ökonomie-Trend mischt hügelige und flache Läufe, bei 485e337f steht er auf „fallend −18.7 %".
 
 **Übungsvideos gemeinsam wählen, und die Karte auf dem Laptop in zwei Spalten (2026-09-24):**
 - **Gefragt, mit Screenshot:** *„auf dem laptop ist alles noch sehr linkslastig … und wenn ein video nicht das gewünschte zeigt, zum beispiel bei mir beim nordic hamstring kommt ein rugby video, soll es die möglichkeit geben, ein neues zu suchen. es sollte dann auch intern in der app und zwischen allen nutzern gespeichert werden … dass dieses rugby video nicht mehr angezeigt wird, und wenn die anderen nicht geändert werden, sollen diese als gut abgestuft werden … plus sind es ‚geprüfte' videos nach einer weile."*
