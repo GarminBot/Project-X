@@ -21,9 +21,8 @@
 
 import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
 import type { ZyklusMarker } from "./zyklusMarker";
-import { berechneExecution, efTrend } from "./execution";
+import { efReihe, efTrend } from "./execution";
 import { hauptSportBucket } from "./sportreihe";
-import { classifySport } from "./trainingLoad";
 import { computeTaper, taperAnkerRennen, type Level, type TaperPhase } from "./framework";
 import { screenEnergieverfuegbarkeit, ZUFUHR_FENSTER_TAGE, type RedsTag, type RedsVerdict } from "./reds";
 import { baueZufuhrTage, type ZufuhrMahlzeit } from "./redsZufuhr";
@@ -45,6 +44,8 @@ export type RedsEinheit = {
   /** activities.calories — gemessen schlaegt geschaetzt (lib/tdee.ts). */
   calories?: number | null;
   garminDetail?: GarminActivityDetail | null;
+  /** activities.elevation_gain_m — fuer die Gelaende-Grenze im Oekonomie-Trend (R-80). */
+  elevationGainM?: number | null;
   /** Quelle — Apple meldet aktive, Garmin/Strava Gesamtkalorien (lib/tdee.ts kcalOhneGrundumsatz). */
   source?: string | null;
 };
@@ -116,34 +117,8 @@ export function oekonomieAus(
   hauptSport?: string | null,
 ): ReturnType<typeof efTrend> {
   const schwellen = sichtbareSchwellen(settings);
-  return efTrend(
-    einheiten.map((a) => {
-      const k = berechneExecution(
-        {
-          type: a.type,
-          durationMin: a.durationMin,
-          distanceKm: a.distanceKm,
-          avgHr: a.avgHr,
-          avgWatts: a.avgWatts ?? null,
-          normalizedWatts: a.normalizedWatts ?? null,
-          garminDetail: a.garminDetail ?? null,
-        },
-        schwellen,
-      );
-      return {
-        date: a.date,
-        // Sportart-Grenze fuer die Reihe: Laufwatt gehoeren nicht in die
-        // Rad-Reihe (lib/sportreihe.ts, 07.09.2026).
-        sport: classifySport(a.type),
-        efficiencyFactor: k.efficiencyFactor,
-        efBasis: k.efBasis,
-        lockereEinheit:
-          (a.garminDetail?.trainingseffektAnaerob ?? 0) < 1.5 &&
-          !/interval|tempo|schwelle|hit|wettkampf|rennen/i.test(a.title),
-      };
-    }),
-    hauptSportBucket(hauptSport),
-  );
+  // efReihe: dieselbe Reihe wie buildAthleteContext, samt Gelaende-Grenze (R-80).
+  return efTrend(efReihe(einheiten, schwellen), hauptSportBucket(hauptSport));
 }
 
 function taperPhaseAus(races: RedsLageEingabe["races"], level: Level, today: string): TaperPhase {

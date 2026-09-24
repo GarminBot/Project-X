@@ -17,8 +17,10 @@ import { renderHyroxRahmen } from "./hyrox";
 import type { Streckenprofil } from "./gpx";
 import {
   berechneExecution,
+  efReihe,
   efTrend,
   erkenneFlaschenhals,
+  renderEfOhneTrend,
   renderEfTrend,
   stagniertTrotzAdhaerenz,
 } from "./execution";
@@ -70,7 +72,7 @@ import { pruefePlan } from "./planSanity";
 import { reizFenster, QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { berechneTrainingsRealitaet, renderTrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeChecklist, renderChecklist } from "./planChecklist";
-import { activityLoad, classifySport, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate, lastZeilenWarnung } from "./trainingLoad";
+import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate, lastZeilenWarnung } from "./trainingLoad";
 import { hauptSportBucket } from "./sportreihe";
 import {
   computeTrainability,
@@ -779,39 +781,11 @@ function zonenZeile(activities: Activity[], settings?: PerformanceSettings | nul
     : [];
 
   // Der EF-Trend ist die LONGITUDINALE Aussage (5.7): steigende aerobe
-  // Oekonomie zwischen zwei Tests. Nur lockere Einheiten, sonst bildet er nur
-  // die Verteilung der Trainingsarten ab.
-  const trend = renderEfTrend(
-    efTrend(
-      activities.map((a) => {
-        const k = berechneExecution(
-          {
-            type: a.type,
-            durationMin: a.durationMin,
-            distanceKm: a.distanceKm,
-            avgHr: a.avgHr,
-            avgWatts: a.avgWatts,
-            normalizedWatts: a.normalizedWatts,
-            garminDetail: a.garminDetail ?? null,
-          },
-          settings ?? null,
-        );
-        return {
-          date: a.date,
-          sport: classifySport(a.type),
-          efficiencyFactor: k.efficiencyFactor,
-          efBasis: k.efBasis,
-          // "Locker" heisst hier: kein hoher Trainingseffekt und kein
-          // Intervall-Titel. Ohne Garmins Trainingseffekt faellt die Einheit
-          // vorsichtshalber raus statt hineingeraten zu werden.
-          lockereEinheit:
-            (a.garminDetail?.trainingseffektAnaerob ?? 0) < 1.5 &&
-            !/interval|tempo|schwelle|hit|wettkampf|rennen/i.test(a.title),
-        };
-      }),
-      hauptSport,
-    ),
-  );
+  // Oekonomie zwischen zwei Tests. Nur lockere, flache Einheiten (efReihe,
+  // R-80), sonst bildet er die Trainingsarten oder das Gelaende ab.
+  const efEintraege = efReihe(activities, settings ?? null);
+  const efLage = efTrend(efEintraege, hauptSport);
+  const trend = renderEfTrend(efLage) || renderEfOhneTrend(efLage, efEintraege);
 
   const zeilen = [zeile, urteil, rundenZeile, segmente, ohneSegmente, ...ausfuehrung, trend].filter(Boolean);
   return zeilen.length ? `\n${zeilen.join("\n")}` : "";
@@ -2774,32 +2748,7 @@ export function buildAthleteContext(params: {
   // aerobe Oekonomie-Trend (5.7) ist hier der KPI: er misst genau das, was
   // sich bei funktionierendem Training verbessern sollte, und er liegt
   // zwischen den formalen Tests vor.
-  const oekonomie = efTrend(
-    einheiten.map((a) => {
-      const k = berechneExecution(
-        {
-          type: a.type,
-          durationMin: a.durationMin,
-          distanceKm: a.distanceKm,
-          avgHr: a.avgHr,
-          avgWatts: a.avgWatts,
-          normalizedWatts: a.normalizedWatts,
-          garminDetail: a.garminDetail ?? null,
-        },
-        schwellen,
-      );
-      return {
-        date: a.date,
-        sport: classifySport(a.type),
-        efficiencyFactor: k.efficiencyFactor,
-        efBasis: k.efBasis,
-        lockereEinheit:
-          (a.garminDetail?.trainingseffektAnaerob ?? 0) < 1.5 &&
-          !/interval|tempo|schwelle|hit|wettkampf|rennen/i.test(a.title),
-      };
-    }),
-    hauptSportBucket(profile.sport),
-  );
+  const oekonomie = efTrend(efReihe(einheiten, schwellen), hauptSportBucket(profile.sport));
   const bewertet = (adherence ?? []).filter((a) => a.outcome !== "ruhetag");
   const erledigt = bewertet.filter((a) => a.outcome === "gemacht" || a.outcome === "erledigt").length;
 

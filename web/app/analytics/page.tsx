@@ -44,7 +44,7 @@ import {
 } from "@/lib/trainingLoad";
 import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsReadiness";
 import { computeMonthlyVolume, computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
-import { berechneExecution, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
+import { efReihe, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
 import { hauptSportBucket, nurSportart } from "@/lib/sportreihe";
 import { paceBereiche, paceZonenGrenzen, paceZonenZeit } from "@/lib/paceZonen";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
@@ -349,20 +349,10 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   );
   const vo2Pruefhinweis = vo2VsEfDivergenz(
     vo2Reihe,
+    // Nur Tempo-Basis (die Geraete-VO2max ist eine Lauf- bzw. Radgroesse ohne
+    // Watt), und dieselbe Reihe wie im Coach, samt Gelaende-Grenze (R-80).
     efTrend(
-      activities.map((a) => {
-        const k = berechneExecution(
-          { type: a.type, durationMin: a.durationMin, distanceKm: a.distanceKm, avgHr: a.avgHr, avgWatts: null, normalizedWatts: null, garminDetail: a.garminDetail ?? null },
-          schwellen,
-        );
-        return {
-          date: a.date,
-          sport: classifySport(a.type),
-          efficiencyFactor: k.efficiencyFactor,
-          efBasis: k.efBasis,
-          lockereEinheit: (a.garminDetail?.trainingseffektAnaerob ?? 0) < 1.5 && !/interval|tempo|schwelle|hit|wettkampf|rennen/i.test(a.title),
-        };
-      }),
+      efReihe(activities, schwellen, { ohneWatt: true }),
       // Der VO2max-Wert kommt je Hauptsportart (Rad oder Laufen) — der
       // Oekonomie-Trend daneben muss DIESELBE Sportart meinen.
       hauptSportBucket(profile.sport) ?? (profile.sport === "radsport" || profile.sport === "mtb" ? "ride" : "run"),

@@ -21,7 +21,7 @@
 
 import type { GarminActivityDetail, PerformanceSettings } from "@/db/schema";
 import { schwellenleistungFuer } from "./sportreihe";
-import type { SportBucket } from "./trainingLoad";
+import { classifySport, type SportBucket } from "./trainingLoad";
 
 /** VI-Bereich, der auf huegeligem Gelaende laut 5.7.1 NORMAL ist. */
 export const VI_NORMAL_MAX = 1.15;
@@ -29,6 +29,38 @@ export const VI_NORMAL_MAX = 1.15;
 export const VI_AUFFAELLIG = 1.2;
 /** 5.7: "Ein Anstieg von >5 % gilt als spuerbare aerobe Drift". */
 export const DECOUPLING_SCHWELLE_PCT = 5;
+
+// ── R-80 (19.12): Tempo je Herzschlag und Drift nur aus flachen Einheiten ──
+//
+// Beide Groessen haengen am Tempo, und das Tempo sieht das Gelaende nicht: am
+// Berg kostet jeder Meter mehr (Minetti 2002), der Quotient faellt, ohne dass
+// sich die Form geaendert hat. Gemessen am 24.09.2026 in Produktion (nur
+// lesend): beim Trail-Athleten lagen huegelige lockere Laeufe (ab 25 Hm/km)
+// 21 % unter den flachen, der Oekonomie-Trend stand deshalb auf "fallend
+// -18.7 %" — und genau dieser Trend speist den Flaschenhals (6.4), RF-11
+// (Eisen) und die RED-S-Lage. Ohne diese Grenze meldete ausgerechnet der
+// Hoehenmeter-Aufbau aus Abschnitt 19 "Oekonomie faellt — Ermuedung, Infekt".
+//
+// Watt rechnen die Steigung mit ein; der Watt-Trend bleibt deshalb, wie er
+// ist. Die 10 Hm/km sind gesetzt, wie die 3-%-Rauschgrenze im Trend.
+export const FLACH_BIS_HM_PRO_KM = 10;
+
+/** Hoehenmeter je Kilometer, oder null ohne Hoehe oder Distanz. */
+export function hmProKm(hoehenmeter: number | null | undefined, distanceKm: number): number | null {
+  if (hoehenmeter == null || !Number.isFinite(hoehenmeter) || hoehenmeter < 0 || !(distanceKm > 0)) return null;
+  return hoehenmeter / distanceKm;
+}
+
+/**
+ * Zu huegelig fuer eine Aussage aus dem Tempo (EF auf Tempo-Basis, Drift)?
+ *
+ * Unbekannte Hoehe zaehlt als flach: sonst fiele bei Quellen ohne Hoehenmeter
+ * der ganze Trend weg, und die flachen Laeufe waren nie das Problem.
+ */
+export function zuHuegeligFuerTempo(hoehenmeter: number | null | undefined, distanceKm: number): boolean {
+  const q = hmProKm(hoehenmeter, distanceKm);
+  return q != null && q >= FLACH_BIS_HM_PRO_KM;
+}
 
 export type ExecutionEingabe = {
   type: string;
@@ -188,9 +220,19 @@ export function berechneExecution(
     }
   }
 
-  const decouplingPct = berechneDecoupling(a.garminDetail);
+  // R-80: am Berg sagt die Drift aus Pace und Puls nichts ueber die Form. Liegt
+  // der Anstieg in der zweiten Haelfte, "driftet" jede Einheit.
+  const hoehe = a.hoehenmeter ?? a.garminDetail?.hoehenmeter ?? null;
+  const gelaende = zuHuegeligFuerTempo(hoehe, a.distanceKm);
+  const decouplingPct = gelaende ? null : berechneDecoupling(a.garminDetail);
 
   const hinweise: string[] = [];
+  if (gelaende && berechneDecoupling(a.garminDetail) != null) {
+    const q = Math.round(hmProKm(hoehe, a.distanceKm) ?? 0);
+    hinweise.push(
+      `Aerobe Drift bei ${q} Hm/km nicht bewertet — im Gelaende sagt Tempo je Herzschlag nichts ueber die Form (19.12, R-80).`,
+    );
+  }
   if (variabilityIndex != null) {
     // 5.7.1: der SPIKE ist nicht das Problem. Ein VI von 1.05-1.15 ist auf
     // huegeligem Gelaende erwartbar und ausdruecklich KEIN Fehlverhalten —
@@ -198,7 +240,6 @@ export function berechneExecution(
     // Anstrengung zu halten. Erst deutlich darueber, UND zusammen mit einem
     // zweiten Signal, wird es eine Aussage.
     if (variabilityIndex >= VI_AUFFAELLIG) {
-      const hoehe = a.hoehenmeter ?? a.garminDetail?.hoehenmeter;
       hinweise.push(
         `Leistung sehr unruhig (VI ${variabilityIndex.toFixed(2)})` +
           (hoehe != null && hoehe > 300
@@ -348,6 +389,106 @@ export function efTrend(
     vonDatum: reihe[0].date,
     bisDatum: reihe[reihe.length - 1].date,
   };
+}
+
+/** Was efReihe von einer Einheit braucht — die Spalten, die jeder Aufrufer ohnehin hat. */
+export type EfAktivitaet = {
+  date: string;
+  type: string;
+  title: string;
+  durationMin: number;
+  distanceKm: number;
+  avgHr: number | null;
+  avgWatts?: number | null;
+  normalizedWatts?: number | null;
+  garminDetail?: GarminActivityDetail | null;
+  /** activities.elevation_gain_m — ohne sie greift R-80 nur mit Garmins Detail. */
+  elevationGainM?: number | null;
+};
+
+/**
+ * "Locker" fuer den EF-Trend: kein hoher Trainingseffekt und kein
+ * Intervall-Titel. Ohne Garmins Trainingseffekt entscheidet der Titel allein.
+ */
+export function istLockereEinheit(a: Pick<EfAktivitaet, "title" | "garminDetail">): boolean {
+  return (a.garminDetail?.trainingseffektAnaerob ?? 0) < 1.5 && !/interval|tempo|schwelle|hit|wettkampf|rennen/i.test(a.title);
+}
+
+/** Ein Eintrag der Reihe — efTrend liest davon nur die ersten fuenf Felder. */
+export type EfReiheEintrag = Parameters<typeof efTrend>[0][number] & {
+  /** Warum der EF fehlt, obwohl er rechenbar waere (R-80, R-74c). */
+  ausgeschlossen?: "gelaende" | "nachAbfahrt";
+};
+
+/**
+ * Kein Trend, WEIL das Gelaende die Reihe leert — das gehoert gesagt.
+ *
+ * Ohne diesen Satz saehe der Coach bei einem Trail-Athleten gar nichts zur
+ * Oekonomie und rechnete womoeglich selbst aus den Runden einen Trend, genau
+ * den, den R-80 verhindert. Nur wenn es ohne die Grenze eine Reihe gegeben
+ * haette (mindestens sechs lockere Einheiten mit EF) und mindestens eine
+ * wegen des Gelaendes fehlt.
+ */
+export function renderEfOhneTrend(t: ReturnType<typeof efTrend>, reihe: readonly EfReiheEintrag[]): string {
+  if (t) return "";
+  const locker = reihe.filter((e) => e.lockereEinheit && e.efBasis != null && (e.efficiencyFactor != null || e.ausgeschlossen));
+  const gelaende = locker.filter((e) => e.ausgeschlossen === "gelaende").length;
+  if (locker.length < 6 || gelaende === 0) return "";
+  return (
+    `Oekonomie-Trend: keiner — zu wenig flache lockere Laeufe (${gelaende} von ${locker.length} ab ${FLACH_BIS_HM_PRO_KM} Hm/km). ` +
+    `Am Berg sagt Tempo je Herzschlag nichts ueber die Form (19.12, R-80); rechne keinen eigenen Trend aus huegeligen Einheiten.`
+  );
+}
+
+/**
+ * Die Eingabe fuer efTrend — EINE Stelle fuer Kontext, Flaschenhals, RED-S
+ * und /analytics.
+ *
+ * Vorher baute jeder der vier Aufrufer die Reihe selbst, fast wortgleich. Die
+ * Gelaende-Grenze aus R-80 haette dann viermal eingebaut werden muessen, und
+ * wer eine Stelle vergisst, bekommt zwei Oekonomie-Trends fuer denselben
+ * Athleten — auf der Seite einen anderen als im Coach.
+ *
+ * Eine huegelige Einheit auf Tempo-Basis bekommt hier keinen EF; efTrend
+ * laesst sie dann aus, statt sie mit den flachen zu mitteln. Dasselbe gilt fuer
+ * die Tage in `ohneTage` (19.7, R-74c: 1-3 Tage nach einer muskulaer
+ * belastenden Abfahrt ist das Laufen messbar teurer, Chen et al. 2007).
+ */
+export function efReihe(
+  einheiten: readonly EfAktivitaet[],
+  settings: PerformanceSettings | null,
+  opts: {
+    /** Nur Tempo-Basis — /analytics vergleicht mit der Geraete-VO2max. */
+    ohneWatt?: boolean;
+    ohneTage?: ReadonlySet<string>;
+  } = {},
+): EfReiheEintrag[] {
+  return einheiten.map((a) => {
+    const k = berechneExecution(
+      {
+        type: a.type,
+        durationMin: a.durationMin,
+        distanceKm: a.distanceKm,
+        avgHr: a.avgHr,
+        avgWatts: opts.ohneWatt ? null : (a.avgWatts ?? null),
+        normalizedWatts: opts.ohneWatt ? null : (a.normalizedWatts ?? null),
+        garminDetail: a.garminDetail ?? null,
+        hoehenmeter: a.elevationGainM ?? null,
+      },
+      settings,
+    );
+    const gelaende =
+      k.efBasis === "tempo" && zuHuegeligFuerTempo(a.elevationGainM ?? a.garminDetail?.hoehenmeter ?? null, a.distanceKm);
+    const nachAbfahrt = opts.ohneTage?.has(a.date) ?? false;
+    return {
+      date: a.date,
+      sport: classifySport(a.type),
+      efficiencyFactor: gelaende || nachAbfahrt ? null : k.efficiencyFactor,
+      efBasis: k.efBasis,
+      lockereEinheit: istLockereEinheit(a),
+      ausgeschlossen: gelaende ? ("gelaende" as const) : nachAbfahrt ? ("nachAbfahrt" as const) : undefined,
+    };
+  });
 }
 
 /**
@@ -529,6 +670,62 @@ export function autonomKonsistenz(p: {
     : `Konvergentes Signal (5.7.2): HRV unter und Ruhepuls ueber seiner Baseline heute Morgen, und ${was} (${Math.abs(abweichungPct).toFixed(1)} % vom eigenen Schnitt). Formuliere das VORSICHTIG — "das spricht fuer", nicht "das ist". Ein einzelner Tag ist kein Muster; sag ausdruecklich dazu, dass es keins sein muss.`;
 
   return { richtung, abweichungPct, wiederholt, text };
+}
+
+/** Was der Abgleich nach einer Einheit von ihr und den bisherigen braucht. */
+type AutonomEinheit = {
+  type: string;
+  date: string;
+  distanceKm: number;
+  durationMin: number;
+  avgHr: number | null;
+  elevationGainM?: number | null;
+  garminDetail?: GarminActivityDetail | null;
+};
+
+/**
+ * R-40 / 5.7.2 nach einer Einheit: ihr EF (Tempo je Herzschlag) gegen den
+ * eigenen Schnitt DERSELBEN Sportart. Der Aufrufer hat HRV und Ruhepuls schon
+ * geprueft; hier geht es nur noch um die Einheit.
+ *
+ * R-80: Eine Einheit am Berg hat bei gleichem Puls ein tieferes Tempo, ohne
+ * dass etwas mit dem Athleten ist. Sie wird deshalb gar nicht bewertet, und
+ * die Vergleichsgrundlage besteht nur aus flachen Einheiten — sonst zoege ein
+ * Trail-Wochenende den Schnitt nach unten und liesse den naechsten flachen
+ * Lauf "unterdrueckt" aussehen.
+ */
+export function autonomBefundNachEinheit(p: {
+  einheit: AutonomEinheit;
+  /** Die bisherigen Einheiten, neueste zuerst (wie der Athleten-Zustand sie fuehrt). */
+  bisher: readonly AutonomEinheit[];
+  settings: PerformanceSettings | null;
+}): AutonomBefund | null {
+  const huegelig = (a: AutonomEinheit) =>
+    zuHuegeligFuerTempo(a.elevationGainM ?? a.garminDetail?.hoehenmeter ?? null, a.distanceKm);
+  if (huegelig(p.einheit)) return null;
+  const efVon = (a: AutonomEinheit) =>
+    berechneExecution(
+      { type: a.type, durationMin: a.durationMin, distanceKm: a.distanceKm, avgHr: a.avgHr, avgWatts: null, normalizedWatts: null, garminDetail: null },
+      p.settings,
+    );
+  const heute = efVon(p.einheit);
+  // Vergleichsgrundlage nur aus DERSELBEN Sportart — ein Lauf-EF gegen einen
+  // Rad-EF waere eine Zahl ohne Bedeutung, unabhaengig von der Basis.
+  const vergleich = p.bisher
+    .filter((a) => a.type === p.einheit.type && a.date !== p.einheit.date && a.avgHr && a.durationMin > 20 && !huegelig(a))
+    .slice(0, 20)
+    .map((a) => {
+      const e = efVon(a);
+      return { date: a.date, efficiencyFactor: e.efficiencyFactor, efBasis: e.efBasis, lockereEinheit: true };
+    });
+  const basis = efBaseline(vergleich);
+  return autonomKonsistenz({
+    hrvUnterBaseline: true,
+    rhrUeberBaseline: true,
+    ef: heute.efficiencyFactor,
+    efBasis: heute.efBasis,
+    baseline: basis ? { wert: basis.wert, basis: basis.basis } : null,
+  });
 }
 
 // ─────────────────────────────────────────────────────────────────────────

@@ -122,14 +122,27 @@ test("Sportart-Grenze fuer Watt-Reihen und Schwellen", async (t) => {
   });
 
   await t.test("jeder efTrend-Aufrufer gibt die Sportart je Einheit mit", () => {
-    for (const f of ["../lib/coach.ts", "../app/analytics/page.tsx"]) {
+    // Seit R-80 (24.09.2026) baut EINE Funktion die Reihe: efReihe. Die Zusage
+    // ist dieselbe wie vorher — jede Einheit traegt ihre Sportart —, nur haelt
+    // sie jetzt efReihe, und kein Aufrufer baut die Reihe mehr selbst.
+    const exe = readFileSync(new URL("../lib/execution.ts", import.meta.url), "utf8");
+    const i = exe.indexOf("export function efReihe(");
+    assert.ok(i >= 0, "efReihe fehlt — Waechter ins Leere");
+    const ende = exe.indexOf("\n}\n", i);
+    assert.ok(ende > i, "Ende von efReihe nicht gefunden");
+    assert.match(exe.slice(i, ende), /sport: classifySport\(a\.type\)/, "efReihe setzt die Sportart nicht");
+    for (const f of ["../lib/coach.ts", "../app/analytics/page.tsx", "../lib/redsLage.ts"]) {
       const src = readFileSync(new URL(f, import.meta.url), "utf8");
       let from = 0;
       let n = 0;
       while ((from = src.indexOf("efTrend(", from)) >= 0) {
         n++;
-        const block = src.slice(from, from + 900);
-        assert.match(block, /sport: classifySport\(a\.type\)/, `${f}: efTrend-Aufruf ohne Sportart`);
+        const danach = src.slice(from + "efTrend(".length).trimStart();
+        // Entweder direkt efReihe(...) oder eine Variable, die in derselben
+        // Datei aus efReihe(...) entsteht.
+        const name = /^([A-Za-z_$][\w$]*)\s*[,)]/.exec(danach)?.[1];
+        const ausEfReihe = name != null && new RegExp(`const ${name} = efReihe\\(`).test(src);
+        assert.ok(danach.startsWith("efReihe(") || ausEfReihe, `${f}: efTrend bekommt eine selbst gebaute Reihe statt efReihe`);
         from += 8;
       }
       assert.ok(n > 0, `${f}: kein efTrend-Aufruf gefunden — Waechter ins Leere`);

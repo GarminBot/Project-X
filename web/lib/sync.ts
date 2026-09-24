@@ -69,7 +69,7 @@ import {
 } from "./stravaSegments";
 import { syncRuhtFuer } from "./probezeit";
 import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
-import { autonomKonsistenz, berechneExecution, efBaseline } from "./execution";
+import { autonomBefundNachEinheit, berechneExecution } from "./execution";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
 import { activityLoad, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
@@ -1130,28 +1130,10 @@ async function postWorkoutZusatz(p: {
   const hrvSignal = state.overload.signals.find((s) => s.key === "hrv")?.bestaetigt ?? false;
   const rhrSignal = state.overload.signals.find((s) => s.key === "rhr")?.bestaetigt ?? false;
   if (morgen && hrvSignal && rhrSignal) {
-    const efVon = (a: { type: string; distanceKm: number; durationMin: number; avgHr: number | null; date: string }) =>
-      berechneExecution(
-        { type: a.type, durationMin: a.durationMin, distanceKm: a.distanceKm, avgHr: a.avgHr, avgWatts: null, normalizedWatts: null, garminDetail: null },
-        profile.performanceSettings ?? null,
-      );
-    const heute = efVon(primary);
-    // Vergleichsgrundlage nur aus DERSELBEN Sportart — ein Lauf-EF gegen einen
-    // Rad-EF waere eine Zahl ohne Bedeutung, unabhaengig von der Basis.
-    const vergleich = state.activities
-      .filter((a) => a.type === primary.type && a.date !== primary.date && a.avgHr && a.durationMin > 20)
-      .slice(0, 20)
-      .map((a) => {
-        const e = efVon(a);
-        return { date: a.date, efficiencyFactor: e.efficiencyFactor, efBasis: e.efBasis, lockereEinheit: true };
-      });
-    const basis = efBaseline(vergleich);
-    const befund = autonomKonsistenz({
-      hrvUnterBaseline: true,
-      rhrUeberBaseline: true,
-      ef: heute.efficiencyFactor,
-      efBasis: heute.efBasis,
-      baseline: basis ? { wert: basis.wert, basis: basis.basis } : null,
+    const befund = autonomBefundNachEinheit({
+      einheit: { ...primary, garminDetail: detail },
+      bisher: state.activities,
+      settings: profile.performanceSettings ?? null,
     });
     if (befund) zusatz.push(befund.text);
   }
