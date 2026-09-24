@@ -3,7 +3,7 @@
 # mit den Karten in content/start/funktionen.md uebereinstimmen (Anker).
 titel: Funktionen
 untertitel: Was Sniixx macht, Bereich für Bereich. Die Bilder stammen aus einem Demo-Konto mit erfundenen Daten.
-beschreibung: Trainingsplan auf die Uhr, Coach im Chat und auf Telegram, Analyse, Morgennachricht, Ernährung, Überlastung, Athletinnen, Kalender — was Sniixx im Einzelnen kann.
+beschreibung: Trainingsplan auf die Uhr, Coach im Chat und auf Telegram, Analyse, Morgennachricht, Ernährung, Überlastung, Kalender — was Sniixx im Einzelnen kann.
 ---
 
 ## Trainingsplan

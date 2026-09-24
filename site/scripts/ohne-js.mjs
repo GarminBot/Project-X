@@ -43,6 +43,36 @@ function dateien(wurzel, endung, treffer = []) {
 }
 
 /**
+ * Wie viele Skripte eine exportierte Seite laedt, die nicht erlaubt sind —
+ * Tag UND Vorladen zaehlen.
+ *
+ * Erlaubt sind genau zwei Formen:
+ * - das eigene /bewegung.js (Einblenden, Zaehler; app/layout.tsx),
+ * - strukturierte Daten fuer die Suche (<script type="application/ld+json">,
+ *   lib/metadaten.ts, seit 24.09.2026). Die fuehrt kein Browser aus, sie
+ *   sind Daten. Sie gelten nur als erlaubt, wenn der Inhalt gueltiges JSON
+ *   ist und das Tag kein weiteres Attribut traegt; ein `src` daran wuerde
+ *   wieder etwas nachladen.
+ *
+ * Eine Funktion fuer den Stripper und fuer tests/export.test.mjs, damit
+ * beide dieselbe Grenze ziehen.
+ */
+export function fremdeSkripte(html) {
+  const eigene = (html.match(/<script src="\/bewegung\.js" defer(?:="")?><\/script>/g) ?? []).length;
+  const daten = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].filter((m) => {
+    try {
+      JSON.parse(m[1]);
+      return true;
+    } catch {
+      return false;
+    }
+  }).length;
+  const tags = (html.match(/<script/g) ?? []).length;
+  const vorladen = (html.match(/as="script"/g) ?? []).length;
+  return tags - eigene - daten + vorladen;
+}
+
+/**
  * Wirft bei jedem Grund, aus dem der Export nicht skriptfrei werden kann —
  * ein stiller Fehlschlag waere hier das Schlimmste: die Seite saehe gleich
  * aus, waere aber wieder 172 KB schwer.
@@ -113,16 +143,13 @@ export function ohneJs() {
   // Seit dem Umbau vom 21.09.2026 darf GENAU EIN Skript bleiben: das eigene,
   // handgeschriebene /bewegung.js (Einblenden beim Scrollen, Zahlen-Zaehler;
   // unter 6 KB, kein Framework, kein Zustand). Es haengt in app/layout.tsx
-  // als <script defer> und hat mit Next nichts zu tun. Alles andere — Chunks,
-  // RSC-Nutzlast, Vorladen — bleibt verboten; tests/export.test.mjs und
+  // als <script defer> und hat mit Next nichts zu tun. Daneben seit dem
+  // 24.09.2026 die strukturierten Daten der Startseite (JSON, nicht
+  // ausfuehrbar; siehe fremdeSkripte). Alles andere — Chunks, RSC-Nutzlast,
+  // Vorladen — bleibt verboten; tests/export.test.mjs und
   // tests/design.test.mjs halten beide Seiten der Zusage fest.
-  const eigenes = /<script src="\/bewegung\.js" defer(?:="")?><\/script>/g;
   const rest = seiten
-    .map((p) => {
-      const t = readFileSync(p, "utf8");
-      const fremd = (t.match(/<script/g) ?? []).length - (t.match(eigenes) ?? []).length + (t.match(/as="script"/g) ?? []).length;
-      return [path.relative(SITE, p), fremd];
-    })
+    .map((p) => [path.relative(SITE, p), fremdeSkripte(readFileSync(p, "utf8"))])
     .filter(([, n]) => n > 0);
   if (rest.length) {
     throw new Error("ohne-js: in diesen Seiten wird noch ein fremdes Skript geladen: " + rest.map(([p, n]) => `${p} (${n})`).join(", "));

@@ -1,7 +1,7 @@
 ---
 titel: Geräte
 untertitel: Was sich verbinden lässt, was heute läuft — und was das jeweils bedeutet.
-beschreibung: Welche Uhren, Dienste und Kalender Sniixx liest, mit ehrlichem Stand je Gerät: im Einsatz, vorbereitet oder beantragt. Und wie geplante Trainings auf die Uhr kommen.
+beschreibung: Welche Uhren, Dienste und Kalender Sniixx liest, mit ehrlichem Stand je Gerät — und wie geplante Trainings auf die Uhr kommen.
 ---
 
 | Quelle | Stand | Was ankommt |

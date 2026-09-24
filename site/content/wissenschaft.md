@@ -1,7 +1,7 @@
 ---
 titel: Die Wissenschaft dahinter
 untertitel: Ein Referenzdokument, {{regeln}} nummerierte Regeln, und eine klare Grenze zwischen dem, was gerechnet wird, und dem, was das Modell formuliert.
-beschreibung: Das sportwissenschaftliche Referenzdokument hinter Sniixx — was in Code gerechnet wird (Trainingslast, Überlastung, der Tag), was das Sprachmodell darf und was nicht.
+beschreibung: Das sportwissenschaftliche Referenzdokument hinter Sniixx: was gerechnet wird (Trainingslast, Überlastung, der Tag) und was das Sprachmodell darf.
 ---
 
 ## Das Dokument

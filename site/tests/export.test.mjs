@@ -226,7 +226,102 @@ test("keine kanonische Adresse endet auf einem Schraegstrich", () => {
 
 // --- Der Beweis am gebauten Export. Ohne out/ gibt es nichts zu messen; die
 // --- Zusagen darueber gelten trotzdem, sie sind oben am Quelltext gehalten.
-test("der Export laedt genau ein Skript, das eigene — kein fremdes, auch nicht auf Vorrat, in keinem der beiden Verzeichnisse", { skip: ohneBau }, () => {
+test("fremdeSkripte: strukturierte Daten sind erlaubt, ein ausfuehrbares Skript nie", async () => {
+  // Die Grenze, die Stripper und Export-Test gemeinsam ziehen (seit
+  // 24.09.2026: JSON-LD fuer die Suche). Jeder Fall unten ist so gewaehlt,
+  // dass eine zu grosszuegige Fassung ihn durchliesse.
+  const { fremdeSkripte } = await import("../scripts/ohne-js.mjs");
+  const eigenes = '<script src="/bewegung.js" defer=""></script>';
+  const daten = '<script type="application/ld+json">{"@type":"WebSite","name":"Sniixx"}</script>';
+  assert.equal(fremdeSkripte(eigenes + daten), 0, "das eigene Skript und gueltige Daten sind erlaubt");
+  assert.equal(fremdeSkripte(eigenes + "<script>alert(1)</script>"), 1, "ein Inline-Skript ist fremd");
+  assert.equal(fremdeSkripte('<script type="application/ld+json">alert(1)</script>'), 1, "unter dem Daten-Typ, aber kein JSON: fremd");
+  assert.equal(fremdeSkripte('<script type="application/ld+json" src="/x.js"></script>'), 1, "Daten-Typ mit src laedt nach: fremd");
+  assert.equal(fremdeSkripte('<script type="module">import "/x.js"</script>'), 1, "ein Modul ist fremd");
+  assert.equal(fremdeSkripte('<link rel="preload" as="script" href="/x.js">'), 1, "Vorladen zaehlt wie ein Tag");
+});
+
+test("die Startseite traegt strukturierte Daten: Seitenname, Logo, Kontakt aus content/kontakt.md", { skip: ohneBau }, () => {
+  const html = readFileSync(path.join(OUT, "index.html"), "utf8");
+  const bloecke = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  assert.equal(bloecke.length, 1, "genau ein Datenblock auf der Startseite");
+  const daten = bloecke[0];
+  const website = daten.find((d) => d["@type"] === "WebSite");
+  const organisation = daten.find((d) => d["@type"] === "Organization");
+  assert.ok(website && organisation, "WebSite und Organization stehen drin");
+
+  // Dieselbe Adresse wie das canonical der Startseite — sonst sind es zwei.
+  const kanon = /rel="canonical" href="([^"]+)"/.exec(html)?.[1];
+  assert.ok(kanon, "die Startseite hat ein canonical");
+  assert.equal(website.url, kanon);
+  assert.equal(organisation.url, kanon);
+  assert.equal(website.name, "Sniixx");
+
+  // Das Logo muss es im Export geben, sonst zeigt Google ein totes Bild.
+  assert.ok(organisation.logo.startsWith(`${kanon}/`), "Logo liegt unter derselben Adresse");
+  const logoDatei = path.join(OUT, organisation.logo.slice(kanon.length + 1));
+  assert.ok(existsSync(logoDatei), `${organisation.logo} fehlt im Export`);
+
+  // Der Kontakt ist derselbe wie in der Fusszeile.
+  const kontakt = /^mail:\s*(\S+)\s*$/m.exec(lies("content/kontakt.md"))?.[1];
+  assert.ok(kontakt, "content/kontakt.md nennt eine Adresse");
+  assert.equal(organisation.email, kontakt);
+
+  // Unterseiten tragen keine: die Angaben gelten der Website, nicht der Seite.
+  for (const n of ["preise.html", "faq.html", "datenschutz.html"]) {
+    assert.ok(!readFileSync(path.join(OUT, n), "utf8").includes("application/ld+json"), `${n} traegt Daten, die zur Startseite gehoeren`);
+  }
+});
+
+test("jede Seite nennt ihre Adresse auch in der Vorschaukarte (og:url = canonical)", { skip: ohneBau }, () => {
+  // Next fuellt og:title und og:description aus den Seitenmetadaten nach,
+  // og:url nicht. Bis zum 24.09.2026 fehlte es deshalb ueberall.
+  const seiten = readdirSync(OUT).filter((n) => n.endsWith(".html") && n !== "404.html" && n !== "_not-found.html");
+  assert.ok(seiten.length >= 10, `nur ${seiten.length} Seiten im Export`);
+  const falsch = seiten.flatMap((n) => {
+    const t = readFileSync(path.join(OUT, n), "utf8");
+    const kanon = /rel="canonical" href="([^"]+)"/.exec(t)?.[1];
+    const og = /property="og:url" content="([^"]+)"/.exec(t)?.[1];
+    // Das Vorschaubild darf dabei nicht verloren gehen: eine Seite mit eigenem
+    // openGraph ersetzt den des Layouts ganz.
+    const bild = /property="og:image" content="([^"]+)"/.test(t);
+    return og === kanon && og && bild ? [] : [`${n}: og:url=${og ?? "-"}, canonical=${kanon ?? "-"}, og:image=${bild}`];
+  });
+  assert.deepEqual(falsch, []);
+});
+
+test("Titel nennen die Marke einmal, Beschreibungen passen ins Suchergebnis", { skip: ohneBau }, () => {
+  // Gemessen am Export, also nach der Titelvorlage "%s · Sniixx" und nach dem
+  // Fuellen der Platzhalter: "Über Sniixx · Sniixx" stand so im Reiter und
+  // im Suchergebnis, und drei Beschreibungen waren laenger, als Google zeigt.
+  const seiten = readdirSync(OUT).filter((n) => n.endsWith(".html") && n !== "_not-found.html");
+  const funde = seiten.flatMap((n) => {
+    const t = readFileSync(path.join(OUT, n), "utf8");
+    const titel = /<title>([^<]*)<\/title>/.exec(t)?.[1] ?? "";
+    const beschreibung = /<meta name="description" content="([^"]*)"/.exec(t)?.[1];
+    const f = [];
+    if ((titel.match(/Sniixx/g) ?? []).length > 1) f.push(`${n}: Titel „${titel}"`);
+    if (beschreibung && [...beschreibung.replace(/&amp;/g, "&")].length > 160) f.push(`${n}: Beschreibung ${[...beschreibung].length} Zeichen`);
+    return f;
+  });
+  assert.deepEqual(funde, []);
+});
+
+test("favicon.ico und Logo liegen im Export — Browser und Google fragen danach, ohne dass eine Seite sie nennt", { skip: ohneBau }, () => {
+  const ico = readFileSync(path.join(OUT, "favicon.ico"));
+  assert.equal(ico.readUInt16LE(2), 1, "Typ 1 = Icon");
+  const groessen = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico.readUInt8(6 + 16 * i));
+  // Google verlangt fuer das Suchergebnis ein Vielfaches von 48 px.
+  assert.ok(groessen.includes(48), `favicon.ico ohne 48 px: ${groessen.join("/")}`);
+  const png = readFileSync(path.join(OUT, "logo.png"));
+  assert.equal(png.toString("ascii", 1, 4), "PNG");
+  const breite = png.readUInt32BE(16);
+  const hoehe = png.readUInt32BE(20);
+  assert.equal(breite, hoehe, "das Logo ist quadratisch");
+  assert.ok(breite >= 112, `Google verlangt mindestens 112 px, das Logo hat ${breite}`);
+});
+
+test("der Export laedt genau ein Skript, das eigene — kein fremdes, auch nicht auf Vorrat, in keinem der beiden Verzeichnisse", { skip: ohneBau }, async () => {
   // Beides zaehlt: ein <script>-Tag fuehrt es aus, ein <link as="script">
   // holt es nur — kostet aber dieselbe Bandbreite fuer etwas, das niemand
   // je ausfuehrt. Genau daran hat Lighthouse 17 KB gemessen, nachdem die
@@ -238,6 +333,9 @@ test("der Export laedt genau ein Skript, das eigene — kein fremdes, auch nicht
   // Seit dem 21.09.2026 bleibt GENAU EINES: /bewegung.js aus public/, das
   // handgeschriebene Skript fuer Einblenden und Zaehler (tests/design.test.mjs
   // misst seine Groesse und Reinheit). Es steht einmal je Seite, als defer.
+  // Daneben seit dem 24.09.2026 die strukturierten Daten der Startseite —
+  // JSON, nicht ausfuehrbar; die Grenze zieht fremdeSkripte (Test oben).
+  const { fremdeSkripte } = await import("../scripts/ohne-js.mjs");
   const eigenes = /<script src="\/bewegung\.js" defer(?:="")?><\/script>/g;
   // _global-error.html ist Nexts eigene Notseite fuer einen Fehler IM
   // Layout — sie wird ohne unser Layout gerendert, traegt also weder Kopf
@@ -250,8 +348,7 @@ test("der Export laedt genau ein Skript, das eigene — kein fremdes, auch nicht
         .map((n) => {
           const t = readFileSync(path.join(w, n), "utf8");
           const eigene = (t.match(eigenes) ?? []).length;
-          const fremde = (t.match(/<script/g) ?? []).length - eigene + (t.match(/as="script"/g) ?? []).length;
-          return { seite: `${path.basename(w)}/${n}`, eigene, fremde };
+          return { seite: `${path.basename(w)}/${n}`, eigene, fremde: fremdeSkripte(t) };
         }),
     );
   const mitFremden = seiten.filter((s) => s.fremde > 0);

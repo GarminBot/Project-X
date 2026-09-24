@@ -19,6 +19,7 @@ import type { BildName } from "@/lib/bilder";
 import { startFragen } from "@/lib/faq";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
+import { alsJsonLd, strukturdaten, vorschau } from "@/lib/metadaten";
 import { MORGEN } from "@/lib/nachrichten";
 import { slug } from "@/lib/slug";
 import { ZAHLEN } from "@/lib/zahlen";
@@ -41,6 +42,7 @@ export function generateMetadata(): Metadata {
     title: { absolute: kopf.titel ? `Sniixx — ${kopf.titel}` : "Sniixx" },
     description: kopf.beschreibung || kopf.untertitel || undefined,
     alternates: { canonical: kanonisch("/") },
+    openGraph: vorschau("/"),
   };
 }
 
@@ -130,6 +132,12 @@ export default function StartSeite() {
 
   return (
     <>
+      {/*
+        Strukturierte Daten fuer die Suche (lib/metadaten.ts): Seitenname,
+        Logo, Kontakt. Kein ausfuehrbares Skript — scripts/ohne-js.mjs laesst
+        genau diese Form stehen, solange sie gueltiges JSON ist.
+      */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: alsJsonLd(strukturdaten()) }} />
       {/* 2. Hero: das Foto traegt, der Text steht unten links, das Handy rechts. */}
       <section className="relative overflow-hidden">
         <Foto name="hero" hoch="hero-hoch" sofort schleier="stark" sizes="100vw" className="absolute inset-0" bildKlasse="parallax" />

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Markdown from "./Markdown";
 import { kanonisch } from "@/lib/app";
 import { rechtstext, type Rechtstext as Name } from "@/lib/inhalte";
+import { vorschau } from "@/lib/metadaten";
 
 /**
  * Datenschutz, Impressum, AGB — dieselbe Datei wie in der App, hier nur
@@ -14,6 +15,7 @@ export function rechtstextMetadata(name: Name): Metadata {
     title: kopf.titel || name,
     description: kopf.beschreibung || kopf.untertitel || undefined,
     alternates: { canonical: kanonisch(`/${name}`) },
+    openGraph: vorschau(`/${name}`),
   };
 }
 

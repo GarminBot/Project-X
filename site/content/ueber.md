@@ -4,6 +4,8 @@
 # die Startseite und diese Seite den Abschnitt nicht — er wartet, statt dass
 # ein erfundener Text dort steht. Der Kontakt kommt aus content/kontakt.md.
 titel: Über Sniixx
+# Tab-Titel: "Über Sniixx" ergaebe mit der Vorlage "%s · Sniixx" den Namen doppelt.
+seitentitel: Wer dahinter steht
 untertitel: Wer dahinter steht, wo es steht, und wie du mich erreichst.
 beschreibung: Sniixx Intelligence, Einzelfirma in Künten AG, Inhaber Fynn Zumstein — wer Sniixx baut und wo das Projekt heute steht.
 ---

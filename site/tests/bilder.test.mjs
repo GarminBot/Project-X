@@ -101,7 +101,11 @@ test("kein Bild traegt einen echten Namen — die Serie kommt aus dem Demo-Konto
 
 test("Vorschaukarte und Icons liegen in den Massen vor, die das Layout nennt", () => {
   const layout = readFileSync(path.join(SITE, "app", "layout.tsx"), "utf8");
-  assert.ok(layout.includes('url: "/og.png", width: 1200, height: 630'), "das Layout nennt og.png nicht mit 1200x630");
+  // Seit dem 24.09.2026 steht die Karte in lib/metadaten.ts (vorschau()), weil
+  // jede Seite sie mit ihrer eigenen Adresse traegt; das Layout nimmt sie von dort.
+  const metadaten = readFileSync(path.join(SITE, "lib", "metadaten.ts"), "utf8");
+  assert.ok(metadaten.includes('url: "/og.png", width: 1200, height: 630'), "vorschau() nennt og.png nicht mit 1200x630");
+  assert.ok(layout.includes("openGraph: vorschau()"), "das Layout nimmt die Karte nicht aus vorschau()");
   assert.deepEqual(pngMasse(readFileSync(path.join(SITE, "public", "og.png"))), { breite: 1200, hoehe: 630 });
   assert.deepEqual(pngMasse(readFileSync(path.join(SITE, "public", "apple-touch-icon.png"))), { breite: 180, hoehe: 180 });
   assert.deepEqual(pngMasse(readFileSync(path.join(SITE, "public", "favicon-32.png"))), { breite: 32, hoehe: 32 });

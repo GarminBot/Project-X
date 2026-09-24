@@ -4,6 +4,7 @@ import "./globals.css";
 import Fuss from "@/components/Fuss";
 import Kopf from "@/components/Kopf";
 import { indexieren, siteUrl } from "@/lib/app";
+import { vorschau } from "@/lib/metadaten";
 
 /**
  * Schibsted Grotesk, die eine Schrift der Website (Richtung A). next/font
@@ -21,19 +22,16 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
   title: { default: "Sniixx", template: "%s · Sniixx" },
   description:
-    "Ein Trainingsplan, der weiss, was gestern war. Sniixx verbindet Uhr, Kalender und Training zu einem Plan, der sich anpasst — nach Regeln, die du nachlesen kannst.",
+    "Ein Trainingsplan, der weiss, was gestern war. Sniixx verbindet Uhr, Kalender und Training zu einem Plan, der sich anpasst — nach Regeln zum Nachlesen.",
   // Bis zum Wechsel auf die Hauptdomain bleibt die Seite aus dem Index —
   // dieselbe Entscheidung wie in robots.txt, aus derselben Funktion.
   robots: indexieren() ? undefined : { index: false, follow: false },
   // Vorschaukarte fuer Messenger und soziale Netze: 1200x630 in den Tokens
   // der Seite (Wortmarke, Titel des Heros, Adresse). Ein Bild fuer alle
-  // Seiten — der Titel je Seite kommt aus deren Metadaten.
-  openGraph: {
-    type: "website",
-    locale: "de_CH",
-    siteName: "Sniixx",
-    images: [{ url: "/og.png", width: 1200, height: 630, alt: "Sniixx — Ein Trainingsplan, der weiss, was gestern war." }],
-  },
+  // Seiten — der Titel je Seite kommt aus deren Metadaten, die Adresse
+  // (og:url) aus vorschau(pfad) auf jeder Seite; hier nur die Grundform
+  // fuer Seiten ohne eigene Adresse (404).
+  openGraph: vorschau(),
   twitter: { card: "summary_large_image" },
   // SVG fuer moderne Browser, 32px PNG fuer die, die keins koennen, und das
   // Touch-Icon fuer den Home-Bildschirm — alle drei aus derselben Kurzform "ii".

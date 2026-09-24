@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Faq from "@/components/Faq";
 import { kanonisch } from "@/lib/app";
 import { faqGruppen } from "@/lib/faq";
+import { vorschau } from "@/lib/metadaten";
 import { slug } from "@/lib/slug";
 
 export const metadata: Metadata = {
   title: "Fragen und Antworten",
   description: "Geräte, Coach, Daten und Sicherheit, Probezeit und Abo, Gesundheit — die Fragen, die vor dem ersten Konto kommen, mit ehrlichen Antworten.",
   alternates: { canonical: kanonisch("/faq") },
+  openGraph: vorschau("/faq"),
 };
 
 /**

@@ -3,6 +3,7 @@ import Foto from "./Foto";
 import { kanonisch } from "@/lib/app";
 import type { FotoName } from "@/lib/fotos";
 import { inhalt, type Inhalt } from "@/lib/inhalte";
+import { vorschau } from "@/lib/metadaten";
 
 /**
  * Was alle Unterseiten teilen: Titel und Beschreibung aus dem Kopf der
@@ -20,6 +21,7 @@ export function unterseiteMetadata(datei: string, pfad: string): Metadata {
     title: kopf.seitentitel || kopf.titel || pfad,
     description: kopf.beschreibung || kopf.untertitel || undefined,
     alternates: { canonical: kanonisch(pfad) },
+    openGraph: vorschau(pfad),
   };
 }
 
