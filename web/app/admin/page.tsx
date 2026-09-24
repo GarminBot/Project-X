@@ -75,6 +75,7 @@ import {
   listAthletes,
 } from "@/lib/repo";
 import type { BackendUeberblick } from "@/lib/repo";
+import { zaehleVideoAenderungen } from "@/lib/uebungVideoRepo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { lesePrognoseVerlaufStand } from "@/lib/prognoseVerlauf";
 import { currentTimeIn, todayIsoIn, zonenTeile } from "@/lib/time";
@@ -369,6 +370,9 @@ export default async function AdminPage({
 
   const meta = await engineSettingsMeta();
   const ueberblick = await getBackendUeberblick();
+  // Uebungsvideos (/admin/videos): nur die Zahlen fuer die Karte. Scheitert
+  // die Abfrage, bleibt die Seite stehen und die Karte sagt es.
+  const videoAenderungen = await zaehleVideoAenderungen().catch(() => null);
   // Kostenprotokoll des gewaehlten Athleten (laufender Monat).
   const nutzung = gewaehlt ? await leseNutzungsReport(gewaehlt.userId) : null;
   // Installation als Ganzes plus die Einladungscodes — beides gehoert
@@ -1462,6 +1466,24 @@ export default async function AdminPage({
             )}
           </div>
         </div>
+      </Karte>
+
+      <Karte
+        titel="Übungsvideos"
+        id="uebungsvideos"
+        unter={
+          videoAenderungen
+            ? `${videoAenderungen.gesperrt} gesperrt, ${videoAenderungen.gewaehlt} von Athleten gewählt — Sperren aufheben oder eine schlechte Wahl selbst sperren.`
+            : "Die Übersicht liess sich gerade nicht laden."
+        }
+      >
+        <p className="text-[13.5px] leading-relaxed text-muted">
+          Die Athleten wählen die Videos gemeinsam; ein Athlet kann nur seine eigene Sperre zurücknehmen. Alle Änderungen, ohne Namen:{" "}
+          <Link href="/admin/videos" className="text-ink underline decoration-dotted underline-offset-4 hover:text-brand">
+            /admin/videos
+          </Link>
+          .
+        </p>
       </Karte>
 
       <Karte

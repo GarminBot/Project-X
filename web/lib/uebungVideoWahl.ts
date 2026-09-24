@@ -66,7 +66,10 @@ export function waehleVideo(schluessel: string, lage: VideoLage): UebungVideo | 
   let video: UebungVideo | null = null;
   if (athleten[0]) {
     const g = athleten[0];
-    video = { id: g.videoId, titel: g.titel, kanal: g.kanal, sprache: null, herkunft: "athlet" };
+    // Wieder gewaehlt, aber das Video aus der Liste (z.B. vom Betreiber
+    // "entsperrt und gezeigt"): Herkunft bleibt die Liste.
+    const ausListe = liste?.id === g.videoId;
+    video = ausListe ? { ...liste } : { id: g.videoId, titel: g.titel, kanal: g.kanal, sprache: null, herkunft: "athlet" };
   } else if (liste && !istGesperrt(schluessel, liste.id, lage)) {
     video = liste;
   }

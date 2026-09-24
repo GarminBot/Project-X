@@ -163,6 +163,76 @@ export async function istBekanntesVideo(schluessel: string, videoId: string): Pr
 }
 
 /**
+ * Alles, was die Athleten an den Videos geaendert haben — fuer die
+ * Betreiber-Ansicht (/admin/videos). Bewusst OHNE Personen: je Video nur, wie
+ * viele verschiedene Athleten es abgelehnt bzw. abgespielt haben. Die
+ * Datenschutzerklaerung sagt, andere sehen "nie deinen Namen" — der Betreiber
+ * braucht ihn fuer diese Entscheidung auch nicht.
+ */
+export type VideoUebersichtZeile = {
+  schluessel: string;
+  videoId: string;
+  titel: string;
+  kanal: string;
+  gewaehltAm: Date | null;
+  gesperrtAm: Date | null;
+  sperrGrund: string | null;
+  abgelehntVon: number;
+  gesehenVon: number;
+};
+
+export async function ladeVideoUebersicht(): Promise<VideoUebersichtZeile[]> {
+  // AUSDRUECKLICHES SQL MIT ALIASEN. Die erste Fassung baute die Zaehlung aus
+  // Drizzle-Spalten — und Drizzle schreibt sie in einer Abfrage ueber EINE
+  // Tabelle ohne Tabellennamen: aus `u.schluessel = ${uebungVideos.schluessel}`
+  // wurde `u.schluessel = "schluessel"`, also die Spalte mit sich selbst
+  // verglichen. Gezaehlt wurde jede Ablehnung jeder Uebung (im Browser
+  // gesehen: "abgelehnt von 1 Athlet" an einem Video, das niemand abgelehnt
+  // hatte). Mit v. und u. ist die Beziehung eindeutig.
+  const r = await db.execute<{
+    schluessel: string;
+    video_id: string;
+    titel: string;
+    kanal: string;
+    gewaehlt_am: Date | string | null;
+    gesperrt_am: Date | string | null;
+    sperr_grund: string | null;
+    abgelehnt_von: number;
+    gesehen_von: number;
+  }>(sql`
+    select v.schluessel, v.video_id, v.titel, v.kanal, v.gewaehlt_am, v.gesperrt_am, v.sperr_grund,
+      (select count(distinct u.user_id)::int from uebung_video_urteile u
+        where u.schluessel = v.schluessel and u.video_id = v.video_id and u.urteil = 'abgelehnt') as abgelehnt_von,
+      (select count(distinct u.user_id)::int from uebung_video_urteile u
+        where u.schluessel = v.schluessel and u.video_id = v.video_id and u.urteil = 'gesehen') as gesehen_von
+    from uebung_videos v
+    order by v.schluessel, coalesce(v.gesperrt_am, v.gewaehlt_am) desc nulls last`);
+  const datum = (d: Date | string | null) => (d === null ? null : d instanceof Date ? d : new Date(d));
+  return r.rows.map((z) => ({
+    schluessel: z.schluessel,
+    videoId: z.video_id,
+    titel: z.titel,
+    kanal: z.kanal,
+    gewaehltAm: datum(z.gewaehlt_am),
+    gesperrtAm: datum(z.gesperrt_am),
+    sperrGrund: z.sperr_grund,
+    abgelehntVon: Number(z.abgelehnt_von),
+    gesehenVon: Number(z.gesehen_von),
+  }));
+}
+
+/** Fuer die Karte auf /admin: wie viele gesperrt, wie viele von Athleten gewaehlt. */
+export async function zaehleVideoAenderungen(): Promise<{ gesperrt: number; gewaehlt: number }> {
+  const [r] = await db
+    .select({
+      gesperrt: sql<number>`count(*) filter (where ${uebungVideos.gesperrtAm} is not null)::int`,
+      gewaehlt: sql<number>`count(*) filter (where ${uebungVideos.gewaehltAm} is not null and ${uebungVideos.gesperrtAm} is null)::int`,
+    })
+    .from(uebungVideos);
+  return { gesperrt: r?.gesperrt ?? 0, gewaehlt: r?.gewaehlt ?? 0 };
+}
+
+/**
  * Wie oft hat der Athlet in den letzten 24 Stunden gesperrt oder gewaehlt?
  * Die Grenze schuetzt alle anderen: beides wirkt sofort fuer jeden.
  */

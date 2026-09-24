@@ -171,6 +171,73 @@ export function videoFuer(name: string | null | undefined): UebungVideo | null {
 export const VIDEO_SCHLUESSEL: readonly string[] = [...new Set(MUSTER.map(([, s]) => s))];
 
 /**
+ * Lesbare Namen der Schluessel — fuer die Betreiber-Ansicht (/admin/videos),
+ * wo nur der Schluessel gespeichert ist. Jeder Schluessel aus MUSTER braucht
+ * einen (tests/uebungVideoAdmin.test.mjs).
+ */
+const UEBUNG_NAMEN: Record<string, string> = {
+  bulgarian_split_squat: "Bulgarian Split Squat",
+  split_squat: "Split Squat",
+  seitlicher_ausfallschritt: "Seitlicher Ausfallschritt",
+  ausfallschritt: "Ausfallschritt",
+  goblet_squat: "Goblet Squat",
+  sprungkniebeuge: "Sprungkniebeuge",
+  wandsitz: "Wandsitz",
+  kniebeuge: "Kniebeuge",
+  einbeiniges_kreuzheben: "Einbeiniges Kreuzheben",
+  rumaenisches_kreuzheben: "Rumänisches Kreuzheben",
+  kreuzheben: "Kreuzheben",
+  hip_thrust: "Hip Thrust",
+  glute_bridge: "Glute Bridge",
+  nordic_hamstring: "Nordic Hamstring Curl",
+  copenhagen: "Copenhagen Plank",
+  seitstuetz: "Seitstütz",
+  plank: "Plank",
+  dead_bug: "Dead Bug",
+  bird_dog: "Bird Dog",
+  pallof_press: "Pallof Press",
+  wadenheben: "Wadenheben",
+  step_up: "Step-up",
+  box_jump: "Box Jump",
+  seilspringen: "Seilspringen",
+  kettlebell_swing: "Kettlebell Swing",
+  suitcase_carry: "Suitcase Carry",
+  farmers_carry: "Farmer's Carry",
+  dead_hang: "Dead Hang",
+  liegestuetz: "Liegestütz",
+  klimmzug: "Klimmzug",
+  rudern_langhantel: "Rudern mit Langhantel",
+  rudern_kurzhantel: "Rudern mit Kurzhantel",
+  schulterdruecken: "Schulterdrücken",
+  bankdruecken: "Bankdrücken",
+  russian_twist: "Russian Twist",
+  rueckenstrecker: "Rückenstrecker",
+  mountain_climber: "Mountain Climber",
+  burpee: "Burpee",
+  band_walk: "Band Walk",
+  clamshell: "Clamshell",
+  nacken_isometrisch: "Nacken isometrisch",
+};
+
+/**
+ * Der Name zu einem Schluessel. Freie Schluessel sind der normierte Name
+ * ohne Umlaute ("frei:plyometrie stufe") — sie bekommen nur Grossbuchstaben
+ * zurueck, KEINE Umlaute: aus "querstuetz" wuerde sonst "Qürstütz".
+ */
+export function uebungsName(schluessel: string): string {
+  if (UEBUNG_NAMEN[schluessel]) return UEBUNG_NAMEN[schluessel];
+  if (schluessel.startsWith("frei:")) {
+    return schluessel
+      .slice(5)
+      .split(" ")
+      .filter(Boolean)
+      .map((w) => w[0].toUpperCase() + w.slice(1))
+      .join(" ");
+  }
+  return schluessel;
+}
+
+/**
  * Zeilen, die keine Uebung sind, sondern der Rahmen darum — "Einwärmen",
  * "Mobilisation", "Ausklang". Sie bekommen kein Video und keine Suche.
  *

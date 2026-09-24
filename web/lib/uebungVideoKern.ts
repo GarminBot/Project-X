@@ -18,7 +18,7 @@
 //     neues gespeichert ist.
 
 import { db } from "@/db";
-import { istGueltigerSchluessel, istVideoId } from "./uebungVideos";
+import { istGueltigerSchluessel, istVideoId, kuratiertesVideo } from "./uebungVideos";
 import { istGesperrt, waehleVideo, youtubeIdAus } from "./uebungVideoWahl";
 import {
   ablehnendeAthleten,
@@ -111,6 +111,46 @@ export async function sucheVideos(
   }
   const lage = await ladeVideoLage([schluessel]);
   return { ok: true, treffer: r.treffer.filter((t) => !istGesperrt(schluessel, t.id, lage)) };
+}
+
+// ── Der Betreiber (/admin/videos) ────────────────────────────────────────────
+//
+// Ein Athlet kann nur seine EIGENE Sperre zuruecknehmen. Sperrt jemand aus
+// Versehen ein gutes Video, oder hat er sein Konto inzwischen geloescht, hebt
+// nur der Betreiber die Sperre auf. Die Rolle prueft die Server Action
+// (requireAdmin); hier nur, was mit den Daten passiert.
+
+/**
+ * Sperre aufheben. `zeigen`: das Video gleich wieder zum gezeigten machen
+ * (als juengste Wahl) — sonst gewinnt eine neuere Wahl weiter, und das
+ * entsperrte Video waere nur wieder ein Kandidat.
+ */
+export async function entsperreAlsBetreiber(schluessel: string, videoId: string, zeigen: boolean): Promise<Ergebnis> {
+  if (!istGueltigerSchluessel(schluessel) || !istVideoId(videoId)) return { ok: false, error: UNGUELTIG };
+  const lage = await ladeVideoLage([schluessel]);
+  const zeile = lage.videos.find((v) => v.schluessel === schluessel && v.videoId === videoId);
+  if (!zeile || !zeile.gesperrt) return { ok: false, error: "Dieses Video ist bei dieser Übung nicht gesperrt." };
+  await db.transaction(async (tx) => {
+    await entsperreVideo(schluessel, videoId, tx);
+    if (zeigen) await merkeWahl(schluessel, videoId, zeile.titel, zeile.kanal, tx);
+  });
+  return { ok: true };
+}
+
+/**
+ * Sperren als Betreiber — jedes Video, das zu dieser Uebung gehoert (aus der
+ * Liste oder gewaehlt), nicht nur das gezeigte. Zaehlt fuer keine Tagesgrenze
+ * und steht unter keiner Person.
+ */
+export async function sperreAlsBetreiber(schluessel: string, videoId: string): Promise<Ergebnis> {
+  if (!istGueltigerSchluessel(schluessel) || !istVideoId(videoId)) return { ok: false, error: UNGUELTIG };
+  const lage = await ladeVideoLage([schluessel]);
+  const zeile = lage.videos.find((v) => v.schluessel === schluessel && v.videoId === videoId);
+  const liste = kuratiertesVideo(schluessel);
+  const video = zeile ?? (liste?.id === videoId ? { titel: liste.titel, kanal: liste.kanal } : null);
+  if (!video) return { ok: false, error: "Dieses Video gehört nicht zu dieser Übung." };
+  await sperreVideo(schluessel, videoId, video.titel, video.kanal, "betreiber");
+  return { ok: true };
 }
 
 /**
