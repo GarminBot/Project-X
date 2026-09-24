@@ -404,6 +404,9 @@ test("Fehlertexte: 401, 403 mit Scope, 403 ohne API, 429 — deutsch und auf /ve
     // Gekuerzt auf 240 Zeichen: "FAILED_PRECONDITION: " (21) plus genau 219 x.
     [400, '{"error":{"status":"FAILED_PRECONDITION","message":"' + "x".repeat(400) + '"}}', /Fehler 400 \(FAILED_PRECONDITION: x{219}\)\.$/],
     [400, "<html>kaputt</html>", /Fehler 400\.$/],
+    // Wortgleich die Antwort aus Produktion (24.09.2026), und die Form aus Googles Fehlerkatalog.
+    [400, '{"error":{"code":400,"message":"The account is not linked to Google Health.","status":"FAILED_PRECONDITION"}}', /mit keinem Fitbit- bzw\. Google-Health-Konto verknüpft/],
+    [400, '{"error":{"status":"FAILED_PRECONDITION","details":[{"reason":"ACCOUNT_NOT_LINKED"}],"message":"The Google account is not linked to a Fitbit account."}}', /mit genau diesem Google-Konto anmelden/],
   ];
   t.after(() => (globalThis.fetch = echtesFetch));
   for (const [status, rumpf, muster] of faelle) {

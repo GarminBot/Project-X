@@ -196,6 +196,13 @@ function fehlerText(status: number, pfad: string, rumpf: string): string {
     return "Google verweigert den Zugriff (Kontingent, fehlende Verifizierung oder der 100-Nutzer-Deckel).";
   }
   if (status === 429) return "Google bremst (zu viele Anfragen) — der nächste automatische Abruf versucht es erneut.";
+  // Googles Fehlerkatalog: ACCOUNT_NOT_LINKED, "The Google account is not linked
+  // to a Fitbit account." (400). Die Antwort selbst sagt "not linked to Google
+  // Health". So stand es am 24.09.2026 bei der einzigen Verbindung in
+  // Produktion — kein Fehler im Code, nur der Athlet kann es beheben.
+  if (status === 400 && /ACCOUNT_NOT_LINKED|not linked to (Google Health|a Fitbit)/i.test(rumpf)) {
+    return "Dieses Google-Konto ist mit keinem Fitbit- bzw. Google-Health-Konto verknüpft, deshalb hat Google dazu keine Daten. In der Fitbit- bzw. Google-Health-App mit genau diesem Google-Konto anmelden — danach klappt der nächste Abruf von selbst.";
+  }
   const grund = googleGrund(rumpf);
   return `Google Health antwortete auf ${pfad} mit Fehler ${status}${grund ? ` (${grund})` : ""}.`;
 }
