@@ -1,0 +1,243 @@
+// Das Dashboard auf /admin (seit 24.09.2026) und seine Rechnung.
+//
+// Die Seite selbst braucht fuer einen Render eine Datenbank; was sie als Zahl
+// oder Satz zeigt, entsteht in lib/adminUebersicht.ts und wird hier ohne
+// Datenbank geprueft. Dazu wenige Quelltext-Waechter: dieselbe Takt-Regel auf
+// beiden Seiten, eine Abfrage fuer alle Konten, jede Rueckmeldung sichtbar.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const {
+  prognoseMonatsende,
+  tageImMonat,
+  vormonatsStart,
+  monatsName,
+  betrag,
+  ungefaehr,
+  kostenZeilen,
+  mitZusatz,
+  taktLage,
+  warnungen,
+  kurzStatus,
+  laufText,
+  GESAMT_WARNANTEIL,
+} = await import("../lib/adminUebersicht.ts");
+
+const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+const SEPT = new Date("2026-09-01T00:00:00Z");
+
+test("Hochrechnung auf den Monatsletzten", async (t) => {
+  await t.test("rechnet den bisherigen Verbrauch auf die Tage des Monats hoch", () => {
+    // 24 volle Tage, 5.716 $ -> 5.716 / 24 * 30 = 7.145
+    const p = prognoseMonatsende(5.716, SEPT, new Date("2026-09-25T00:00:00Z"));
+    assert.ok(Math.abs(p - 7.145) < 1e-9, `erwartet 7.145, bekam ${p}`);
+  });
+  await t.test("vor dem ersten vollen Tag gibt es keine Zahl", () => {
+    assert.equal(prognoseMonatsende(0.2, SEPT, new Date("2026-09-01T10:00:00Z")), null);
+  });
+  await t.test("am Monatsende ist die Prognose der Stand selbst", () => {
+    assert.ok(Math.abs(prognoseMonatsende(9, SEPT, new Date("2026-10-01T00:00:00Z")) - 9) < 1e-9);
+    // Eine Uhr, die schon im Folgemonat steht, streckt nicht weiter.
+    assert.ok(Math.abs(prognoseMonatsende(9, SEPT, new Date("2026-10-03T00:00:00Z")) - 9) < 1e-9);
+  });
+  await t.test("kennt kurze und lange Monate", () => {
+    assert.equal(tageImMonat(SEPT), 30);
+    assert.equal(tageImMonat(new Date("2026-02-01T00:00:00Z")), 28);
+    assert.equal(tageImMonat(new Date("2028-02-01T00:00:00Z")), 29);
+    assert.equal(tageImMonat(new Date("2026-08-01T00:00:00Z")), 31);
+  });
+  await t.test("Vormonat und Monatsnamen — auch ueber den Jahreswechsel", () => {
+    assert.equal(vormonatsStart(SEPT).toISOString(), "2026-08-01T00:00:00.000Z");
+    assert.equal(vormonatsStart(new Date("2027-01-01T00:00:00Z")).toISOString(), "2026-12-01T00:00:00.000Z");
+    assert.equal(monatsName(SEPT), "September");
+    assert.equal(monatsName(vormonatsStart(new Date("2027-01-01T00:00:00Z"))), "Dezember");
+  });
+});
+
+test("Betraege stehen buendig", () => {
+  assert.equal(betrag(5.716), "$5.72");
+  assert.equal(betrag(0.086), "$0.09");
+  assert.equal(betrag(0), "$0.00");
+  assert.equal(betrag(0.004), "< $0.01");
+  assert.equal(betrag(Number.NaN), "$0.00");
+  assert.equal(ungefaehr(7.145), "≈ $7.1");
+  assert.equal(ungefaehr(42.7), "≈ $43");
+});
+
+test("jede Zeile ein Konto, die teuersten zuerst", async (t) => {
+  const konten = [
+    { userId: "a", name: "Glen" },
+    { userId: "b", name: "Erich" },
+    { userId: "c", name: "Oscar" },
+    { userId: "d", name: "Neu" },
+  ];
+  const kosten = new Map([
+    ["a", { usd: 0.086, aufrufe: 13, chatUsd: 0 }],
+    ["b", { usd: 1.358, aufrufe: 449, chatUsd: 0.806 }],
+    ["c", { usd: 0.18, aufrufe: 56, chatUsd: 0.054 }],
+  ]);
+  const z = kostenZeilen(konten, kosten);
+
+  await t.test("auch ein Konto ohne Aufruf bekommt eine Zeile", () => {
+    assert.deepEqual(
+      z.map((x) => x.name),
+      ["Erich", "Oscar", "Glen", "Neu"],
+    );
+    assert.equal(z[3].usd, 0);
+    assert.equal(z[3].anteil, 0);
+  });
+  await t.test("der Balken ist relativ zum teuersten Konto", () => {
+    assert.equal(z[0].anteil, 1);
+    assert.ok(Math.abs(z[1].anteil - 0.18 / 1.358) < 1e-9);
+  });
+  await t.test("bei Gleichstand entscheidet der Name — nichts springt", () => {
+    const g = kostenZeilen(
+      [
+        { userId: "x", name: "Zora" },
+        { userId: "y", name: "Anna" },
+      ],
+      new Map(),
+    );
+    assert.deepEqual(
+      g.map((x) => x.name),
+      ["Anna", "Zora"],
+    );
+  });
+});
+
+test("doppelte Namen bekommen die Adresse dazu, alle anderen nicht", () => {
+  const k = mitZusatz([
+    { userId: "1", name: "Fynn", email: "fynn@a.ch" },
+    { userId: "2", name: "fynn ", email: "test@b.ch" },
+    { userId: "3", name: "Noe", email: "noe@c.ch" },
+  ]);
+  assert.deepEqual(
+    k.map((x) => x.zusatz),
+    ["fynn@a.ch", "test@b.ch", null],
+  );
+});
+
+test("Takt: tot erst ueber der Grenze, das Alter lesbar", () => {
+  assert.deepEqual(taktLage(null, 60), { tot: true, text: "Es ist noch nie ein Tick angekommen." });
+  assert.deepEqual(taktLage(61, 60), { tot: true, text: "Letzter Tick vor 61 Minuten (erwartet: höchstens 60 Minuten)." });
+  assert.deepEqual(taktLage(60, 60), { tot: false, text: "läuft — letzter Tick vor 60 Min." });
+  // Gemessen an der lokalen Datenbank: "vor 43155 Minuten" stand in der Warnzeile.
+  assert.match(taktLage(300, 60).text, /Letzter Tick vor 5 Stunden/);
+  assert.match(taktLage(43155, 60).text, /Letzter Tick vor 30 Tagen/);
+});
+
+test("die Warnzeile erscheint nur, wenn etwas Handeln verlangt", async (t) => {
+  const ruhig = { takt: taktLage(4, 60), gesamtUsd: 5.7, gesamtGrenzeUsd: 100, notbremseUsd: 50, kontenUeberNotbremse: [] };
+
+  await t.test("im Normalfall ist sie leer — dann steht nur der gruene Punkt", () => {
+    assert.deepEqual(warnungen(ruhig), []);
+  });
+  await t.test("der Takt ist tot", () => {
+    const w = warnungen({ ...ruhig, takt: taktLage(95, 60) });
+    assert.equal(w.length, 1);
+    assert.equal(w[0].art, "gefahr");
+    assert.match(w[0].text, /Hintergrund-Takt liefert nicht\. Letzter Tick vor 95 Minuten/);
+  });
+  await t.test("ab 80 % der Gesamtgrenze eine Warnung, ab 100 % Gefahr", () => {
+    assert.equal(warnungen({ ...ruhig, gesamtUsd: 79.9 }).length, 0);
+    const knapp = warnungen({ ...ruhig, gesamtUsd: GESAMT_WARNANTEIL * 100 });
+    assert.equal(knapp[0].art, "warnung");
+    assert.match(knapp[0].text, /80 % der Gesamtgrenze \(\$80\.00 von \$100\)/);
+    const voll = warnungen({ ...ruhig, gesamtUsd: 100 });
+    assert.equal(voll.length, 1, "bei 100 % nicht zusaetzlich die 80-%-Warnung");
+    assert.equal(voll[0].art, "gefahr");
+    assert.match(voll[0].text, /kein Modellaufruf mehr/);
+  });
+  await t.test("die Notbremse einzelner Konten nennt die Namen", () => {
+    const w = warnungen({ ...ruhig, kontenUeberNotbremse: ["Erich", "Robin"] });
+    assert.equal(w[0].art, "gefahr");
+    assert.match(w[0].text, /Notbremse greift bei Erich, Robin \(über \$50 im Monat\)/);
+  });
+});
+
+test("der naechste Clublauf", () => {
+  assert.equal(laufText("2026-09-24", "18:30:00", "2026-09-24"), "heute, 18:30");
+  assert.equal(laufText("2026-09-25", "07:00", "2026-09-24"), "morgen, 07:00");
+  assert.equal(laufText("2026-09-30", "18:30", "2026-09-24"), "Mi 30.09., 18:30");
+  // Ueber den Monatswechsel ist "morgen" trotzdem morgen.
+  assert.equal(laufText("2026-10-01", null, "2026-09-30"), "morgen");
+});
+
+test("Kurzstatus je Konto", async (t) => {
+  const aboLage = (x) => ({ aktiv: true, status: "active", plan: "monat", bis: "2026-10-24", kuendigt: false, verzug: false, verzugBis: null, text: "", ...x });
+  await t.test("Einrichtung offen geht vor allem anderen", () => {
+    assert.deepEqual(kurzStatus({ status: "freigeschaltet", bis: null, verbleibend: null, hinweis: false }, false), { text: "Einrichtung offen", ton: "warn" });
+  });
+  await t.test("freigeschaltet, dauerhaft oder befristet", () => {
+    assert.deepEqual(kurzStatus({ status: "freigeschaltet", bis: null, verbleibend: null, hinweis: false }, true), { text: "freigeschaltet", ton: "gut" });
+    assert.deepEqual(kurzStatus({ status: "freigeschaltet", bis: "2026-11-23", verbleibend: 60, hinweis: false }, true), {
+      text: "frei bis 23.11.2026",
+      ton: "gut",
+    });
+    assert.equal(kurzStatus({ status: "freigeschaltet", bis: "2026-09-26", verbleibend: 2, hinweis: true }, true).ton, "warn");
+  });
+  await t.test("Probezeit laeuft oder ist abgelaufen", () => {
+    assert.deepEqual(kurzStatus({ status: "laeuft", tag: 4, verbleibend: 26, endetAm: "2026-10-20", hinweis: false, laenge: 30 }, true), {
+      text: "Probezeit · Tag 4/30",
+      ton: "neutral",
+    });
+    assert.deepEqual(kurzStatus({ status: "abgelaufen", tag: 40, seitTagen: 10, endetAm: "x", syncBis: "x", syncLaeuft: true, laenge: 30 }, true), {
+      text: "Probezeit abgelaufen",
+      ton: "schlecht",
+    });
+  });
+  await t.test("Abo: Plan, Kuendigung, offene Zahlung", () => {
+    assert.deepEqual(kurzStatus({ status: "abo", abo: aboLage({}) }, true), { text: "Abo monatlich", ton: "gut" });
+    assert.deepEqual(kurzStatus({ status: "abo", abo: aboLage({ plan: "jahr", kuendigt: true }) }, true), { text: "Abo jährlich · gekündigt", ton: "gut" });
+    assert.deepEqual(kurzStatus({ status: "abo", abo: aboLage({ verzug: true }) }, true), { text: "Abo · Zahlung offen", ton: "schlecht" });
+  });
+});
+
+test("Quelltext: Dashboard und Technik", async (t) => {
+  const dashboard = lies("../app/admin/page.tsx");
+  const technik = lies("../app/admin/technik/page.tsx");
+  const usage = lies("../lib/usage.ts");
+
+  await t.test("die Kosten je Konto kommen aus EINER Abfrage, nicht aus einem Report je Athlet", () => {
+    assert.match(dashboard, /leseKostenJeKonto\(\)/);
+    assert.ok(!dashboard.includes("leseNutzungsReport"), "das Dashboard laedt den Einzel-Report je Athlet");
+    const fn = usage.slice(usage.indexOf("export async function leseKostenJeKonto("));
+    assert.match(fn.slice(0, fn.indexOf("\n}\n")), /\.groupBy\(apiUsage\.userId\)/);
+    // Derselbe Monatsschnitt wie die Gesamtsumme — sonst summieren sich die Zeilen nicht zur Kachel.
+    assert.match(fn.slice(0, fn.indexOf("\n}\n")), /gte\(apiUsage\.createdAt, monatsStart\(\)\)/);
+  });
+  await t.test("beide Seiten rechnen den Takt mit derselben Funktion", () => {
+    assert.match(dashboard, /taktLage\(alterMinuten\(taktPuls\), TAKT_GRENZE_MIN\)/);
+    assert.match(technik, /taktLageAus\(alterMinuten\(taktPuls\), TAKT_GRENZE_MIN\)/);
+    assert.ok(!/Es ist noch nie ein Tick angekommen/.test(technik), "die Technik-Seite hat wieder eine eigene Kopie");
+  });
+  await t.test("die Warnzeile kommt aus warnungen(), nicht aus einer Rechnung in der Seite", () => {
+    assert.match(dashboard, /const warn = warnungen\(\{/);
+    assert.match(dashboard, /warn\.map\(\(w\) =>/);
+  });
+  await t.test("jede Rueckmeldung einer Aktion erscheint oben auf dem Dashboard", () => {
+    const m = /searchParams: Promise<\{([^}]*)\}>/.exec(dashboard);
+    assert.ok(m, "searchParams-Typ nicht gefunden");
+    const parameter = [...m[1].matchAll(/(\w+)\?: string/g)].map((x) => x[1]).filter((p) => p !== "u");
+    assert.ok(parameter.length >= 5, `nur ${parameter.length} Parameter`);
+    const von = dashboard.indexOf("const rueckmeldungen");
+    const block = dashboard.slice(von, dashboard.indexOf("return (", von));
+    assert.ok(block.length > 0, "Block der Rueckmeldungen nicht gefunden");
+    for (const p of parameter) assert.match(block, new RegExp(`if \\(${p}\\) rueckmeldungen\\.push`), `"${p}" wird nie angezeigt`);
+  });
+  await t.test("die Gefahrenzone schuetzt das eigene Konto und verlangt die Adresse", () => {
+    assert.match(dashboard, /const loeschbar = zeilen\.filter\(\(z\) => z\.userId !== admin\.sub\)/);
+    assert.match(dashboard, /<form action=\{deleteAthleteAction\}/);
+    assert.match(dashboard, /name="confirmEmail"/);
+  });
+  await t.test("die Technik-Seite ist ueber das Dashboard erreichbar und fuehrt zurueck", () => {
+    assert.match(dashboard, /href="\/admin\/technik"/);
+    assert.match(technik, /href="\/admin"/);
+  });
+  await t.test("was aufs Dashboard gezogen ist, steht auf Technik nicht doppelt", () => {
+    for (const weg of ["setzeFreischaltungAction", "deleteAthleteAction", "erzeugeEinladungAction", 'titel="Installation gesamt"', 'titel="Runclubs"']) {
+      assert.ok(!technik.includes(weg), `${weg} steht noch auf /admin/technik`);
+    }
+  });
+});

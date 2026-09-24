@@ -119,7 +119,7 @@ test("Register: genau ein Modell hoert, und es ist nicht als Chat-Modell waehlba
   assert.equal(w.ok, false);
   assert.match(w.fehler, /Transkription/);
   assert.equal(pruefeWahl({ chat: GLM }).ok, true);
-  assert.match(lies("../app/admin/page.tsx"), /m\.waehlbar !== false/, "die Auswahl auf /admin muss es ausblenden");
+  assert.match(lies("../app/admin/technik/page.tsx"), /m\.waehlbar !== false/, "die Auswahl auf /admin muss es ausblenden");
   // Umgebungs-Override: nur ein bekanntes, hoerendes Modell darf greifen.
   assert.equal(transkriptionsModell(), TRANSKRIPTION);
   process.env.COACH_TRANSKRIPTIONS_MODELL = GLM;

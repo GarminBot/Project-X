@@ -63,7 +63,7 @@ export default function Nav({
   const links = [
     ...LINKS,
     ...(darfRunclubsSehen(isAdmin) ? [{ href: "/runclubs", label: "Runclubs" }] : []),
-    ...(isAdmin ? [{ href: "/admin", label: "Engines" }] : []),
+    ...(isAdmin ? [{ href: "/admin", label: "Admin" }] : []),
   ];
 
   // Escape schliesst und gibt den Fokus zurueck — sonst haengt die Tastatur

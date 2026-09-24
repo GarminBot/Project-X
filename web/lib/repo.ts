@@ -4448,6 +4448,74 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
   });
 }
 
+/** Ein Konto, wie es das Dashboard auf /admin braucht — Name, Adresse, Rolle und die Probezeit-Anker. */
+export type KontoFuerAdmin = Pick<
+  BackendUeberblick,
+  | "userId"
+  | "name"
+  | "zeitzone"
+  | "eingerichtet"
+  | "setupSchritt"
+  | "setupCompletedAt"
+  | "probezeitFreiDauerhaft"
+  | "probezeitFreiBis"
+  | "probezeitBonusTage"
+  | "aboStatus"
+  | "aboBis"
+  | "aboPlan"
+  | "aboKuendigt"
+> & { email: string; role: string };
+
+/**
+ * Die Konten fuer das Dashboard auf /admin: EINE Abfrage, nur die Spalten,
+ * die dort stehen.
+ *
+ * Nicht getBackendUeberblick: das laedt zusaetzlich den letzten Wortwechsel
+ * und den letzten Hintergrund-Lauf jedes Kontos (jsonb) plus alle
+ * Verbindungen — fuer die Diagnose auf /admin/technik richtig, fuer eine
+ * Kostenliste mit Freischaltung Ballast, der mit jedem Konto waechst.
+ */
+export async function ladeKontenFuerAdmin(): Promise<KontoFuerAdmin[]> {
+  const rows = await db
+    .select({
+      userId: users.id,
+      name: users.name,
+      email: users.email,
+      role: athleteProfiles.role,
+      zeitzone: athleteProfiles.timezone,
+      setupSchritt: athleteProfiles.setupSchritt,
+      eingerichtet: athleteProfiles.coachIntroCompleted,
+      setupCompletedAt: athleteProfiles.setupCompletedAt,
+      probezeitFreiDauerhaft: athleteProfiles.probezeitFreiDauerhaft,
+      probezeitBonusTage: athleteProfiles.probezeitBonusTage,
+      probezeitFreiBis: athleteProfiles.probezeitFreiBis,
+      aboStatus: athleteProfiles.aboStatus,
+      aboBis: athleteProfiles.aboBis,
+      aboPlan: athleteProfiles.aboPlan,
+      aboKuendigt: athleteProfiles.aboKuendigt,
+    })
+    .from(users)
+    .leftJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
+    .orderBy(users.createdAt);
+  return rows.map((p) => ({
+    userId: p.userId,
+    name: p.name?.trim() || p.email,
+    email: p.email,
+    role: p.role ?? "user",
+    zeitzone: p.zeitzone ?? null,
+    setupSchritt: p.setupSchritt ?? null,
+    eingerichtet: p.eingerichtet ?? false,
+    setupCompletedAt: p.setupCompletedAt ? p.setupCompletedAt.toISOString() : null,
+    probezeitFreiDauerhaft: p.probezeitFreiDauerhaft ?? false,
+    probezeitBonusTage: p.probezeitBonusTage ?? 0,
+    probezeitFreiBis: p.probezeitFreiBis ? p.probezeitFreiBis.toISOString() : null,
+    aboStatus: p.aboStatus ?? null,
+    aboBis: p.aboBis ? p.aboBis.toISOString() : null,
+    aboPlan: p.aboPlan ?? null,
+    aboKuendigt: p.aboKuendigt ?? false,
+  }));
+}
+
 export async function getConnection(userId: string, provider: ConnectionProvider) {
   const [row] = await db
     .select()

@@ -287,7 +287,7 @@ test("Phase 4: kein Kennenlernen mehr im Chat", async (t) => {
     assert.equal(einrichtungsStand(null), "noch nicht begonnen");
     assert.equal(einrichtungsStand("koerper"), "Schritt 2 von 10 erledigt");
     assert.equal(einrichtungsStand("abschluss"), "Schritt 10 von 10 erledigt");
-    assert.match(lies("../app/admin/page.tsx"), /einrichtungsStand\(a\.setupSchritt\)/);
+    assert.match(lies("../app/admin/technik/page.tsx"), /einrichtungsStand\(a\.setupSchritt\)/);
     assert.match(lies("../lib/repo.ts"), /eingerichtet: athleteProfiles\.coachIntroCompleted/);
   });
 

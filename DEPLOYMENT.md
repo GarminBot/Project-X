@@ -508,7 +508,7 @@ Der Ingest-Endpunkt `/api/connections/apple-health/ingest` (GET mit Platzhaltern
 mit Payload) bleibt serverseitig bestehen, damit eine noch laufende Automation eines
 Bestandsathleten weiter ankommt — die Karte sagt in dem Fall, dass Daten "über den
 früheren Weg" kommen. Der Parser (`web/lib/appleHealthPayload.ts`) ist unverändert;
-`/admin` zeigt die Ingest-Adresse ohne Token weiterhin zur Diagnose.
+`/admin/technik` zeigt die Ingest-Adresse ohne Token weiterhin zur Diagnose.
 
 ### 11a. Zyklusdaten (optional, ausdrückliche Einwilligung nötig)
 
@@ -743,7 +743,7 @@ OpenRouter: der **Chat auf DeepSeek V4 Flash**, **alles andere** (Trainingsplan,
 rollender Plantag, Morgengruss, Post-Workout, Gesundheitsalarm, Nährstoff-Hinweis,
 Bilder, PDF-Auswertung, interne Ableitungen) auf **GLM 5.3 Flash** — gemessen rund
 ein Fünfzehntel des Sonnet-Preises bei höherem AA-Index (57 gegen 53-55). Die Wahl
-bleibt **pro Konto und pro Aufgabe** einstellbar unter `/admin` → "Modellwahl".
+bleibt **pro Konto und pro Aufgabe** einstellbar unter `/admin/technik` → "Modellwahl".
 
 | Variable | Bedeutung |
 | --- | --- |
@@ -759,7 +759,7 @@ fällt auch das Gegenmodell, gibt es einen ehrlichen Fehler (im Chat sichtbar,
 proaktiv wiederholt der nächste Tick). Ein Foto fällt nie auf Flash (kein
 Bildverständnis) — dann lieber der Fehler als eine erfundene Analyse.
 
-**Not-Schalter (manuell, ohne Deploy):** `/admin` → "Modellwahl" → betroffene
+**Not-Schalter (manuell, ohne Deploy):** `/admin/technik` → "Modellwahl" → betroffene
 Aufgabe auf ein Claude-Modell stellen (für den Chat zusätzlich per
 `COACH_CHAT_MODEL`-Umgebungsvariable). Dafür muss `ANTHROPIC_API_KEY` gesetzt
 sein — er bleibt bis **11.09.2026** in Vercel und kann danach entfernt werden,
@@ -769,7 +769,7 @@ Anthropic-Schlüssel) und den *Anbieter* tauschen (`OPENROUTER_PROVIDER`, siehe
 Tabelle — funktioniert auch nach dem 11.09. ohne Anthropic-Schlüssel); beide
 wirken ohne Deploy, die Env-Varianten nach einem Redeploy der Variablen.
 
-**Beobachtungswoche (nach dem Umbau):** täglich `/admin` → "Kosten und
+**Beobachtungswoche (nach dem Umbau):** täglich `/admin/technik` → "Kosten und
 Modellverteilung" (Erwartung ~$0.15-0.25/Tag gesamt statt ~$0.95; Haiku-Anteil 0)
 und "Letzter Hintergrund-Lauf"; Morgennachrichten auf Namens-/Rechtschreib-Wackler
 prüfen. Rückfall-Anteil ablesbar in `api_usage` an `fallback_from` (Erwartung:
@@ -777,10 +777,10 @@ unter ~10 % der Chat-Zeilen). Beim ersten echten **Essensfoto** und
 **Fremdplan-PDF** nach dem Deploy die Qualität prüfen — beides konnte autonom nur
 mit synthetischen Proben getestet werden.
 
-**Prüfen, ob es wirkt:** `/admin` → "Kosten und Modellverteilung". Steht dort nach
+**Prüfen, ob es wirkt:** `/admin/technik` → "Kosten und Modellverteilung". Steht dort nach
 dem nächsten Morgengruss ein `claude-*`-Modell, fehlt `ENABLE_OPENROUTER=1`.
 
-**Notausgang für Einstellungen:** `/admin` → "Alle zurück auf die Code-Vorgabe"
+**Notausgang für Einstellungen:** `/admin/technik` → "Alle zurück auf die Code-Vorgabe"
 setzt sämtliche Konten und die globale Vorgabe in einem Schritt zurück.
 
 ---
@@ -932,12 +932,12 @@ bei der Domain, egal was im Branding steht.
 4. **Webhook-Endpunkt** (Developers → Webhooks → Add endpoint): URL `https://sniixx.com/api/webhooks/stripe`, Ereignisse genau diese acht: `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid`, `invoice.payment_failed`, `charge.refunded`, `charge.dispute.closed`. Das **Signing Secret** (`whsec_…`) ist `STRIPE_WEBHOOK_SECRET`. Die API-Version des Endpunkts ist egal — der Code liest das Periodenende an beiden Stellen, an denen Stripe es je geführt hat.
 
    > **Steht der Endpunkt schon?** Dann die letzten zwei nachträglich hinzufügen (Webhooks → den Endpunkt öffnen → *Update details* → Events). Sie sind seit dem 09.09.2026 dazugekommen und ziehen bei einer Rückerstattung oder verlorenen Rückbuchung die Empfehlungs-Prämie wieder ein. Fehlen sie, stellt Stripe sie schlicht nicht zu — es gibt keinen Fehler, keine leere Antwort, nur eine Prämie, die stehen bleibt. Der Wächter in `tests/stripeWebhook.test.mjs` hält diese Liste gegen `RELEVANTE_EREIGNISSE`, damit die Anleitung nicht wieder zurückfällt.
-5. **Vercel-Variablen**: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONAT`, `STRIPE_PRICE_JAHR` — **Production mit Live-Werten, Preview mit Testmodus-Werten** (ein Preview-Deploy darf nie echtes Geld bewegen). Danach neu deployen. `/admin` zeigt unter „Umgebung" die Gruppe „Zahlung" grün, sobald alle vier stehen.
+5. **Vercel-Variablen**: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MONAT`, `STRIPE_PRICE_JAHR` — **Production mit Live-Werten, Preview mit Testmodus-Werten** (ein Preview-Deploy darf nie echtes Geld bewegen). Danach neu deployen. `/admin/technik` zeigt unter „Umgebung" die Gruppe „Zahlung" grün, sobald alle vier stehen.
 6. **Scharf schalten**: erst wenn Schritt 1–5 im Testmodus geprüft sind (unten), `COACH_PROBEZEIT_AKTIV=1` setzen und deployen. Ab da ruht der Coach nach Tag 30 ohne Abo — für alle Konten ohne Freischaltung.
 
 ### Danach prüfen (10 Minuten, im Testmodus)
 
-- Auf `/abo` mit einem Wegwerf-Konto ein Monatsabo abschliessen, Testkarte `4242 4242 4242 4242`, beliebiges Datum in der Zukunft. Erwartung: zurück auf `/abo?erfolg=1`, „Danke — dein Abo ist aktiv", und auf `/admin` steht beim Konto „Monatlich aktiv — verlängert sich am …".
+- Auf `/abo` mit einem Wegwerf-Konto ein Monatsabo abschliessen, Testkarte `4242 4242 4242 4242`, beliebiges Datum in der Zukunft. Erwartung: zurück auf `/abo?erfolg=1`, „Danke — dein Abo ist aktiv", und auf `/admin` steht beim Konto „Abo monatlich" (aufgeklappt: „Monatlich aktiv — verlängert sich am …").
 - Im Stripe-Dashboard unter Webhooks: das Ereignis `checkout.session.completed` mit Antwort **200**. Ein 400 heisst falsches Secret, ein 503 heisst fehlende Variable.
 - Im Kundenportal kündigen. Erwartung: `/abo` sagt „gekündigt — läuft noch bis …", der Coach arbeitet bis dahin weiter.
 - Im Dashboard die Subscription sofort beenden (Cancel now). Erwartung: mit `COACH_PROBEZEIT_AKTIV=1` schweigt der Coach ab dem nächsten Aufruf (Probezeit des Wegwerf-Kontos ist vorbei), der Dashboard-Hinweis zeigt „Zum Abo".
@@ -996,7 +996,7 @@ und damit **kein Extra mehr, sondern Teil der Einrichtung**:
    und lässt Tageswerte, Schlaf, Zyklus und Workouts unangetastet
    (`AUFTRAG-IOS-SYNC-APP.md`, Abschnitt 2.1). Ohne den Job wächst der Tresor um rund 1 MB
    pro Tag und Athlet mit Apple Watch; es geht nichts kaputt, es wird nur voll. Das Ergebnis
-   steht auf `/admin` unter den Cron-Läufen.
+   steht auf `/admin/technik` unter den Cron-Läufen.
 
 **Vercels eigene Crons (seit dem Pro-Tarif, 07.09.2026):** `web/vercel.json` führt sechs Einträge
 mit echten Intervallen — Morgengruss (06/09/10 UTC), Planpflege (03:30/11:30/19:30 UTC),
@@ -1016,7 +1016,7 @@ Build damit fehl**, das ist beabsichtigt (lieber rot als still auf 300 gedeckelt
 
 **Drossel auf allen Wegen zum Modell** (`web/lib/rateLimit.ts`, gezählt in der Datenbank, je Athlet): Chat 30 Nachrichten in 10 Minuten (Web und Messenger zusammen), Essensfoto 20 in 10 Minuten, PDF-Auswertung 5 pro Stunde (Web-Anhang, Telegram und `/profil` teilen sich den Zähler; auf `/profil` höchstens 5 Dateien à 10 MB je Anfrage), Sprachnachricht 30 in 10 Minuten, Nährwert-Ableitung 5 in 10 Minuten, Plan-Neuerstellung einmal je 90 Sekunden (atomar in der Datenbank, über Vercel-Instanzen hinweg). Eine Nachricht hat höchstens 8'000 Zeichen. Wer eine Grenze reisst, liest „Kurze Pause …" und ist nach 10 Minuten (PDF: 60) wieder frei. Die Zahlen treffen niemanden, der tippt — gemessen sind 8.4 Nachrichten je Athlet und **Tag**. Meldet ein Tester diese Nachricht, ist das der Grund. Die Grenzen gelten für JEDES Konto, auch die vom Abo-Modell freigeschalteten: Missbrauchsschutz ist keine Sparstufe.
 
-**Zwei Notbremsen dahinter, keine Drosselung** (`web/lib/budget.ts`, Entscheid 07.09.2026): je Athlet stoppt der Coach ab dem Zehnfachen des Monatsbudgets (`COACH_BUDGET_USD`, Standard 5 $, mal `COACH_NOTBREMSE_FAKTOR`, Standard 10, also 50 $ im Monat) — danach eine Antwort am Tag, keine ungefragten Nachrichten. Für die ganze Installation stoppt ab `COACH_GESAMT_BUDGET_USD` (Standard 100 $ im Monat) JEDER Modellaufruf auf jedem Weg — Chat, Nachrichten, Bilder, Recherche, Plan; die drei Modell-Transporte in `web/lib/llm` prüfen das selbst. Beide gelten für alle Konten, auch das des Betreibers (bis zum 07.09.2026 waren drei Konten über `ohne_budgetlimit` ausgenommen). Es gibt keine Sparstufen dazwischen: entweder läuft alles normal, oder es steht. Was die Notbremsen NICHT können: einen gestohlenen API-Schlüssel schützen — wer `OPENROUTER_API_KEY` besitzt, ruft OpenRouter direkt. Dagegen helfen nur das Ausgabenlimit beim Anbieter (bei OpenRouter gesetzt; für den Anthropic-Not-Schalter in der Console setzen oder den Schlüssel am 11.09.2026 entfernen), die serverseitige Ablage (kein `NEXT_PUBLIC_`) und Rotation bei Verdacht. Der Stand beider Grenzen steht auf `/admin` unter „Kosten und Modellverteilung“.
+**Zwei Notbremsen dahinter, keine Drosselung** (`web/lib/budget.ts`, Entscheid 07.09.2026): je Athlet stoppt der Coach ab dem Zehnfachen des Monatsbudgets (`COACH_BUDGET_USD`, Standard 5 $, mal `COACH_NOTBREMSE_FAKTOR`, Standard 10, also 50 $ im Monat) — danach eine Antwort am Tag, keine ungefragten Nachrichten. Für die ganze Installation stoppt ab `COACH_GESAMT_BUDGET_USD` (Standard 100 $ im Monat) JEDER Modellaufruf auf jedem Weg — Chat, Nachrichten, Bilder, Recherche, Plan; die drei Modell-Transporte in `web/lib/llm` prüfen das selbst. Beide gelten für alle Konten, auch das des Betreibers (bis zum 07.09.2026 waren drei Konten über `ohne_budgetlimit` ausgenommen). Es gibt keine Sparstufen dazwischen: entweder läuft alles normal, oder es steht. Was die Notbremsen NICHT können: einen gestohlenen API-Schlüssel schützen — wer `OPENROUTER_API_KEY` besitzt, ruft OpenRouter direkt. Dagegen helfen nur das Ausgabenlimit beim Anbieter (bei OpenRouter gesetzt; für den Anthropic-Not-Schalter in der Console setzen oder den Schlüssel am 11.09.2026 entfernen), die serverseitige Ablage (kein `NEXT_PUBLIC_`) und Rotation bei Verdacht. Der Stand beider Grenzen steht auf `/admin` (Kachel „Modellkosten“, ab 80 % eine Warnzeile) und je Athlet auf `/admin/technik` unter „Kosten und Modellverteilung“.
 
 **Sicherheitsheader** (`web/lib/sicherheitsHeader.ts`, auf jeder Antwort): HSTS zwei Jahre mit `includeSubDomains`, `X-Frame-Options: DENY`, `frame-ancestors 'none'`, `nosniff`, `Referrer-Policy`, `Permissions-Policy` (nur Mikrofon, für die Sprachaufnahme). **Vor dem Umzug auf eine eigene Domain** entscheiden, ob alle künftigen Unterdomänen HTTPS können — `includeSubDomains` bindet jeden Browser, der die App einmal gesehen hat, zwei Jahre lang daran; sonst dort weglassen. **Nach jedem Deploy einmal messen** (Vercel setzt die Header über seine eigene Routing-Schicht, nicht über Nexts Server — offline nicht belegbar): `curl -sI https://<domain>/login`, `curl -sI https://<domain>/api/coach` (401) und ein `/_next/static/…`-Chunk müssen alle sechs Header tragen.
 
@@ -1036,7 +1036,7 @@ stehen in seiner Antwort unter `aufgeraeumt`.
 
 **Wohin die Meldung geht:** per Telegram an jedes Konto mit `role = admin` und verknüpftem
 Telegram. **VORAUSSETZUNG: du musst selbst Telegram verknüpft haben** (`/verbindungen`), sonst
-gibt es nur das Banner auf `/admin`. Höchstens eine Meldung pro Art und Tag.
+gibt es nur die Warnzeile auf `/admin`. Höchstens eine Meldung pro Art und Tag.
 
 **Gegenseitig:** der Wächter prüft den 10-Minuten-Takt, und der 10-Minuten-Takt prüft den Wächter
 (Grenze 6 Stunden 30 — `WATCHDOG_GRENZE_MIN` in `web/lib/heartbeat.ts`, und

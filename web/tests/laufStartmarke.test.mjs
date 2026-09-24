@@ -141,7 +141,7 @@ test("sofortAnnehmen setzt die Marke auf beiden Wegen", async (t) => {
 });
 
 test("/admin erkennt den Abbruch an der Marke", async (t) => {
-  const seite = readFileSync(new URL("../app/admin/page.tsx", import.meta.url), "utf8");
+  const seite = readFileSync(new URL("../app/admin/technik/page.tsx", import.meta.url), "utf8");
 
   await t.test("die Marke ist das Kriterium, nicht mehr der Umweg ueber den Tick", () => {
     assert.match(seite, /puls\?\.note\?\.startsWith\("laeuft seit"\)/);

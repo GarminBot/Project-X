@@ -55,7 +55,7 @@ async function meldeKostenlage(): Promise<{ gesamtAnteil: number | null; stufe: 
     const g = await gesamtlage();
     const stufe = budgetAlarmStufe(g.anteil);
     const prozent = Math.round(g.anteil * 100);
-    const admin = `${publicAppUrl()}/admin → Kosten und Modellverteilung`;
+    const admin = `${publicAppUrl()}/admin → Kosten pro Athlet`;
     if (stufe === "stopp") {
       await sendeOpsAlarm(
         "budget-stopp",
@@ -154,7 +154,7 @@ export async function GET(req: Request) {
         `Das trennt zwei Ursachen, die sonst gleich aussehen: der Takt ist NICHT das Problem. ` +
         `Zu prüfen sind die Arbeiter — INTERNAL_SECRET (bzw. CRON_SECRET, solange INTERNAL_SECRET fehlt), ob /api/internal/athlete-tick deployt ist, ` +
         `und die Datenbankverbindung.\n\n` +
-        `Nachsehen: ${publicAppUrl()}/admin → Hintergrund-Läufe.`,
+        `Nachsehen: ${publicAppUrl()}/admin/technik → Hintergrund-Läufe.`,
     );
   } else if (warAlarm) {
     gemeldet = await sendeOpsAlarm("takt-wieder-da", "✅ Der Hintergrund-Takt läuft wieder.");

@@ -134,7 +134,7 @@ test("die Aufrufstellen warten auf das Schreiben", async (t) => {
 });
 
 test("/admin zeigt den Stand neben den Lauf-Zahlen", async (t) => {
-  const seite = readFileSync(new URL("../app/admin/page.tsx", import.meta.url), "utf8");
+  const seite = readFileSync(new URL("../app/admin/technik/page.tsx", import.meta.url), "utf8");
 
   await t.test("die Zeile wird geladen", () => {
     assert.match(seite, /lesePuls\("kontingent-strava"\)/);

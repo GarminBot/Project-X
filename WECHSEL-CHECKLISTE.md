@@ -113,7 +113,7 @@ Dann von Hand, mit einem echten Konto:
 - [ ] Anmelden auf `app.sniixx.com` — inklusive Google-Anmeldung (prüft 2.3, Site URL)
 - [ ] `/verbindungen`: eine OAuth-Verbindung **trennen und neu verbinden** (prüft die Rückadressen)
 - [ ] Eine Telegram-Nachricht schicken und eine Antwort bekommen
-- [ ] `/admin` → „Läuft es?" — der Hintergrund-Takt darf nicht altern
+- [ ] `/admin/technik` → „Läuft es?" — der Hintergrund-Takt darf nicht altern
 - [ ] Eine Testzahlung im Stripe-Testmodus, damit ein Webhook-Ereignis ankommt
 - [ ] Auf dem iPhone: die Sync-App **neu koppeln** (Abschnitt 4 sagt, warum)
 - [ ] `app.sniixx.com/manifest.webmanifest`, `/sw.js`, `/offline.html` antworten ohne Anmeldung mit 200 — und die installierte App (PWA) einmal **von der neuen Adresse neu installieren**; die alte hängt an `sniixx.com` und öffnet nur noch die Weiterleitung (DEPLOYMENT.md 13f)

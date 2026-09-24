@@ -9,6 +9,7 @@
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { apiUsage } from "@/db/schema";
+import { vormonatsStart } from "./adminUebersicht";
 import { kosten, leseVerbrauch, type Verbrauch } from "./pricing";
 import { dayRangeZurich, todayIsoZurich } from "./time";
 
@@ -83,7 +84,12 @@ export async function protokolliereNutzung(e: NutzungsEintrag): Promise<number> 
   return betrag;
 }
 
-function monatsStart(): Date {
+/**
+ * Der Schnitt, ab dem "dieser Monat" zaehlt — fuer Budget, Notbremse und
+ * /admin derselbe. Exportiert, weil das Dashboard seine Hochrechnung durch
+ * genau diese Zeitspanne teilt (lib/adminUebersicht.ts).
+ */
+export function monatsStart(): Date {
   const heute = todayIsoZurich();
   return new Date(`${heute.slice(0, 7)}-01T00:00:00Z`);
 }
@@ -136,6 +142,40 @@ export async function leseKontenUeberGrenze(grenzeUsd: number): Promise<{ userId
   return rows
     .filter((r): r is { userId: string; s: number } => typeof r.userId === "string" && r.userId.length > 0)
     .map((r) => ({ userId: r.userId, monatUsd: Number(r.s) }));
+}
+
+/**
+ * Was jedes Konto im laufenden Monat gekostet hat — die Liste auf dem
+ * Dashboard (/admin).
+ *
+ * Bis zum 24.09.2026 gab es die Kosten nur fuer EINEN Athleten (den oben
+ * gewaehlten), eine Uebersicht ueber alle Konten fehlte. EINE Abfrage mit
+ * group by, derselbe Monatsschnitt wie leseGesamtkosten: da `user_id` NOT
+ * NULL ist, summieren sich die Zeilen genau zur Gesamtzahl darueber.
+ */
+export async function leseKostenJeKonto(): Promise<Map<string, { usd: number; aufrufe: number; chatUsd: number }>> {
+  const rows = await db
+    .select({
+      userId: apiUsage.userId,
+      usd: sql<number>`coalesce(sum(${apiUsage.costUsd}), 0)`,
+      aufrufe: sql<number>`count(*)`,
+      chatUsd: sql<number>`coalesce(sum(${apiUsage.costUsd}) filter (where ${apiUsage.label} = 'chat'), 0)`,
+    })
+    .from(apiUsage)
+    .where(gte(apiUsage.createdAt, monatsStart()))
+    .groupBy(apiUsage.userId);
+  return new Map(rows.map((r) => [r.userId, { usd: Number(r.usd), aufrufe: Number(r.aufrufe), chatUsd: Number(r.chatUsd) }]));
+}
+
+/** Die Summe des Vormonats — derselbe Schnitt wie monatsStart, einen Monat frueher. */
+export async function leseVormonatsKosten(): Promise<number> {
+  const bis = monatsStart();
+  const von = vormonatsStart(bis);
+  const [r] = await db
+    .select({ s: sql<number>`coalesce(sum(${apiUsage.costUsd}), 0)` })
+    .from(apiUsage)
+    .where(and(gte(apiUsage.createdAt, von), sql`${apiUsage.createdAt} < ${bis}`));
+  return Number(r?.s ?? 0);
 }
 
 export async function leseKostenlage(userId: string): Promise<Kostenlage> {

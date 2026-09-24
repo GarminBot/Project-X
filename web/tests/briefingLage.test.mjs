@@ -115,7 +115,7 @@ test("das Datum wird in der Zone des Athleten verglichen", async (t) => {
 });
 
 test("beide Seiten rufen dieselbe Funktion", async (t) => {
-  const admin = readFileSync(new URL("../app/admin/page.tsx", import.meta.url), "utf8");
+  const admin = readFileSync(new URL("../app/admin/technik/page.tsx", import.meta.url), "utf8");
   // Seit dem 15.09.2026 zeigt der Coach-Chat den Zustand, nicht mehr /profil.
   const coach = readFileSync(new URL("../app/coach/page.tsx", import.meta.url), "utf8");
 

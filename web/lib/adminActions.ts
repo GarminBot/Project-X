@@ -52,12 +52,12 @@ export async function saveEngineSettingsAction(formData: FormData) {
   // steht der Admin vor einer weissen Seite und weiss nicht, welches Feld
   // gemeint war.
   if (fehler.length > 0) {
-    redirect(`/admin?fehler=${encodeURIComponent(fehler.join("; "))}`);
+    redirect(`/admin/technik?fehler=${encodeURIComponent(fehler.join("; "))}`);
   }
 
   await speichereEngineSettings(patch, user.sub);
-  revalidatePath("/admin");
-  redirect("/admin?gespeichert=1");
+  revalidatePath("/admin/technik");
+  redirect("/admin/technik?gespeichert=1");
 }
 
 /**
@@ -119,8 +119,8 @@ export async function setzeFreischaltungAction(formData: FormData) {
 export async function resetEngineSettingsAction() {
   const user = await requireAdmin();
   await leereEngineSettings(user.sub);
-  revalidatePath("/admin");
-  redirect("/admin?gespeichert=1");
+  revalidatePath("/admin/technik");
+  redirect("/admin/technik?gespeichert=1");
 }
 
 /**
@@ -316,7 +316,7 @@ export async function probeGarminAction(_prev: GarminProbeState, formData: FormD
 export async function saveModelChoiceAction(formData: FormData) {
   const admin = await requireAdmin();
   const userId = String(formData.get("userId") ?? "");
-  if (!userId) redirect("/admin?fehler=Kein+Athlet+gewaehlt");
+  if (!userId) redirect("/admin/technik?fehler=Kein+Athlet+gewaehlt");
 
   const wahl: ModellWahl = {};
   for (const feld of MODELL_FELDER) {
@@ -324,11 +324,11 @@ export async function saveModelChoiceAction(formData: FormData) {
     wahl[feld] = roh || null;
   }
   const geprueft = pruefeWahl(wahl);
-  if (!geprueft.ok) redirect(`/admin?u=${userId}&fehler=${encodeURIComponent(geprueft.fehler)}`);
+  if (!geprueft.ok) redirect(`/admin/technik?u=${userId}&fehler=${encodeURIComponent(geprueft.fehler)}`);
 
   await speichereAthletenWahl(userId, wahl, admin.sub);
-  revalidatePath("/admin");
-  redirect(`/admin?u=${userId}&gespeichert=1`);
+  revalidatePath("/admin/technik");
+  redirect(`/admin/technik?u=${userId}&gespeichert=1`);
 }
 
 /**
@@ -342,7 +342,7 @@ export async function saveModelChoiceAction(formData: FormData) {
 export async function dryRunModelChoiceAction(formData: FormData) {
   await requireAdmin();
   const userId = String(formData.get("userId") ?? "");
-  if (!userId) redirect("/admin?fehler=Kein+Athlet+gewaehlt");
+  if (!userId) redirect("/admin/technik?fehler=Kein+Athlet+gewaehlt");
 
   const teile: string[] = [];
   for (const feld of MODELL_FELDER) {
@@ -350,7 +350,7 @@ export async function dryRunModelChoiceAction(formData: FormData) {
     if (roh) teile.push(`${feld}:${roh}`);
   }
   const probe = teile.join(",");
-  redirect(`/admin?u=${userId}&probe=${encodeURIComponent(probe)}#modellwahl`);
+  redirect(`/admin/technik?u=${userId}&probe=${encodeURIComponent(probe)}#modellwahl`);
 }
 
 /** Globale Vorgabe fuer alle Athleten ohne eigenen Wert. */
@@ -362,11 +362,11 @@ export async function saveGlobalModelChoiceAction(formData: FormData) {
     wahl[feld] = roh || null;
   }
   const geprueft = pruefeWahl(wahl);
-  if (!geprueft.ok) redirect(`/admin?fehler=${encodeURIComponent(geprueft.fehler)}`);
+  if (!geprueft.ok) redirect(`/admin/technik?fehler=${encodeURIComponent(geprueft.fehler)}`);
 
   await speichereGlobaleWahl(wahl, admin.sub);
-  revalidatePath("/admin");
-  redirect("/admin?gespeichert=1");
+  revalidatePath("/admin/technik");
+  redirect("/admin/technik?gespeichert=1");
 }
 
 /**
@@ -380,8 +380,8 @@ export async function saveGlobalModelChoiceAction(formData: FormData) {
 export async function resetAllModelsAction() {
   await requireAdmin();
   const { athleten } = await setzeAlleZurueck();
-  revalidatePath("/admin");
-  redirect(`/admin?gespeichert=${encodeURIComponent(`Zurueckgesetzt: ${athleten} Athleten und die globale Vorgabe.`)}`);
+  revalidatePath("/admin/technik");
+  redirect(`/admin/technik?gespeichert=${encodeURIComponent(`Zurueckgesetzt: ${athleten} Athleten und die globale Vorgabe.`)}`);
 }
 
 // ── EINLADUNGSCODES ─────────────────────────────────────────────────────────
@@ -502,7 +502,7 @@ export async function sichereTelegramWebhookAction(_prev: TelegramState, _formDa
     // Geheimnisses nicht erkennen — und dann bliebe der Kanal dauerhaft tot
     // (siehe lib/telegramWebhook.ts).
     await merkeWebhookGesichert(geheimnisFingerabdruck(geheimnis), url);
-    revalidatePath("/admin");
+    revalidatePath("/admin/technik");
     return { ok: true, text: `Webhook auf ${url} registriert. Ab jetzt werden fremde Aufrufe abgewiesen.` };
   } catch (err) {
     return { ok: false, text: `Telegram nicht erreichbar: ${err instanceof Error ? err.message : "unbekannt"}` };

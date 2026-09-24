@@ -159,6 +159,7 @@ test("einladungNoetig und COACH_INVITE_REQUIRED werden nirgends mehr AUFGERUFEN"
     "app/api/auth/signup/route.ts",
     "lib/willkommenAction.ts",
     "app/admin/page.tsx",
+    "app/admin/technik/page.tsx",
     "app/willkommen/page.tsx",
     "components/LoginFormular.tsx",
   ]) {

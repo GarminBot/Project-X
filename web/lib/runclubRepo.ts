@@ -23,7 +23,7 @@ import {
   type Runclub,
   type RunclubLauf,
 } from "@/db/schema";
-import { loeseRunclubLaeufe, termineImZeitraum, type GemeinsamerTermin, type GemeinsamTyp } from "./partnerTermine";
+import { loeseRunclubLaeufe, termineImZeitraum, verschiebeTag, type GemeinsamerTermin, type GemeinsamTyp } from "./partnerTermine";
 
 /** Hoechstens so viele Bilder je Club — mehr liest niemand, und jedes liegt in der Datenbank. */
 export const MAX_BILDER = 8;
@@ -367,6 +367,32 @@ export async function ladeRunclubTermine(userId: string, vonIso: string, bisIso:
 export async function ladeRunclubsFuerAdmin(): Promise<RunclubMitBildern[]> {
   const alle = await ladeRunclubs();
   return alle.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+}
+
+/**
+ * Der naechste Lauf je Club ab `vonIso`, hoechstens `tage` Tage voraus — fuer
+ * die Runclub-Kachel auf dem Dashboard (/admin).
+ *
+ * Dieselbe Aufloesung wie fuer die Athleten (loeseRunclubLaeufe), nur aus der
+ * Sicht des Betreibers: ohne Eintragungen und Absagen, also jeder Lauf als
+ * Information. Eine Abfrage fuer alle Clubs; ein Club ohne Lauf im Fenster
+ * fehlt in der Map.
+ */
+export async function ladeNaechsteClubLaeufe(clubIds: string[], vonIso: string, tage = 14): Promise<Map<string, GemeinsamerTermin>> {
+  if (clubIds.length === 0) return new Map();
+  const laeufe = await db.select().from(runclubLaeufe).where(inArray(runclubLaeufe.runclubId, clubIds));
+  const leer = new Set<string>();
+  const termine = termineImZeitraum(
+    (d) => loeseRunclubLaeufe(laeufe, d, { teilnahmen: leer, absagen: leer, clubNamen: new Map() }),
+    vonIso,
+    verschiebeTag(vonIso, tage),
+  );
+  const naechste = new Map<string, GemeinsamerTermin>();
+  // termineImZeitraum liefert Tag fuer Tag; innerhalb eines Tages entscheidet die Uhrzeit.
+  for (const t of [...termine].sort((a, b) => a.datum.localeCompare(b.datum) || (a.startTime ?? "").localeCompare(b.startTime ?? ""))) {
+    if (!naechste.has(t.quelleId)) naechste.set(t.quelleId, t);
+  }
+  return naechste;
 }
 
 /** Regeln eines Clubs (fuer die Anzeige "jede Woche"), ohne Ausnahmen. */

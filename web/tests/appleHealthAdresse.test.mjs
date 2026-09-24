@@ -61,7 +61,7 @@ test("beide Wege bauen aus derselben Funktion", async (t) => {
   });
 
   await t.test("/admin rechnet die Ansicht vom Server aus, ohne Token — /verbindungen braucht sie nicht mehr", () => {
-    const admin = lies("../app/admin/page.tsx");
+    const admin = lies("../app/admin/technik/page.tsx");
     assert.ok(admin.includes("appleHealthAdresseOhneToken(publicAppUrl())"), "/admin: Adresse ohne Token aus publicAppUrl()");
     assert.ok(admin.includes("appleHealthAdresse.ingestUrl"), "/admin zeigt den Endpunkt");
     // Auf /verbindungen gibt es seit dem 08.09.2026 nur noch die Sync-App, und

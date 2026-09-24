@@ -84,7 +84,7 @@ test("Zugangsdaten gehen NICHT in die Anzeige", async (t) => {
 });
 
 test("/admin zeigt es an", async (t) => {
-  const s = readFileSync(new URL("../app/admin/page.tsx", import.meta.url), "utf8");
+  const s = readFileSync(new URL("../app/admin/technik/page.tsx", import.meta.url), "utf8");
   await t.test("Host, Port und Art", () => {
     assert.match(s, /verbindungsArt\(\)/);
     assert.match(s, /\{v\.host\}:\{v\.port\} \(\{v\.art\}\)/);

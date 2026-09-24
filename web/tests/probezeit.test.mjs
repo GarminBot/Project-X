@@ -367,8 +367,8 @@ test("Verdrahtung (Waechter)", async (t) => {
     const a = ohne("../app/admin/page.tsx");
     assert.match(a, /probezeitText\(pz\)/);
     assert.match(a, /probezeitAktiv\(\)/);
-    assert.match(a, /freiBis: a\.probezeitFreiBis/);
-    assert.match(a, /freiDauerhaft: a\.probezeitFreiDauerhaft/);
+    assert.match(a, /freiBis: \w+\.probezeitFreiBis/);
+    assert.match(a, /freiDauerhaft: \w+\.probezeitFreiDauerhaft/);
     assert.match(a, /setzeFreischaltungAction/);
   });
   await t.test("DEPLOYMENT.md kennt den Schalter", () => {

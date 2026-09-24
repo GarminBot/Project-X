@@ -111,7 +111,7 @@ test("alle vier Routen schreiben ihre Spur", async (t) => {
 });
 
 test("/admin zeigt die Spur und erkennt einen abgeschnittenen Lauf", async (t) => {
-  const s = readFileSync(new URL("../app/admin/page.tsx", import.meta.url), "utf8");
+  const s = readFileSync(new URL("../app/admin/technik/page.tsx", import.meta.url), "utf8");
 
   await t.test("alle vier Routen werden geladen", () => {
     assert.match(s, /lauf-\$\{r\}/);

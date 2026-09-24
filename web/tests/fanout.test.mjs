@@ -118,7 +118,7 @@ test("Anzeige und Bremse lesen dieselbe Zeile", async (t) => {
     assert.equal(kontingentProzent(undefined), null);
   });
   await t.test("dieselbe Funktion nutzt auch /admin", () => {
-    const s = readFileSync(new URL("../app/admin/page.tsx", import.meta.url), "utf8");
+    const s = readFileSync(new URL("../app/admin/technik/page.tsx", import.meta.url), "utf8");
     assert.match(s, /kontingentProzent\(/, "/admin hat eine eigene Kopie der Regex");
   });
 });
