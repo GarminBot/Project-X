@@ -104,15 +104,18 @@ Das KI-Verbot der API-Policy (5.3) ist am 17.09.2026 bewusst als Risiko getragen
 
 ## 6. Rechtstexte gegen den Code
 
-- [ ] **Code:** Einwilligung als eigener Schritt: Gesundheitsdaten (Art. 9 DSGVO), Auswertung durch KI-Anbieter, AGB, Mindestalter 16.
-  - Mit Zeitstempel und Fassung gespeichert (Migration).
-  - Neue Konten beantworten ihn in der Einrichtung, das deckt auch die Google-Anmeldung ab. Bestehende Konten sehen ihn einmal beim nächsten Öffnen.
-  - Heute behauptet die Datenschutzerklärung eine Einwilligung „mit dem Verbinden", die die App nirgends einholt.
-- [ ] **Code:** Das AGB-Häkchen an der Kasse wird gespeichert. Für EU-Kunden kommt der ausdrückliche Wunsch nach sofortigem Beginn dazu (Widerrufsrecht), dazu ein Muster-Widerrufsformular in den AGB.
-- [ ] **Code:** Konten, die nur mit Google angemeldet sind, können sich selbst löschen. Heute verlangt das Löschen ein Passwort, das sie nicht haben.
-- [ ] **Code, Datenschutzerklärung:**
-  - Empfänger nachtragen: Google-Anmeldung, Mistral (PDF), Websuche, Europe PMC, Intervals.icu, COROS, Google Health, WhatsApp, Sentry.
-  - Korrigieren: Rohwerte aus Apple Health 7 Tage statt 30, Sicherungen erwähnen, Cookies vollständig aufzählen, den Mailversand richtig beschreiben, Stand-Datum anpassen.
-  - Website-FAQ „Sonst niemand" ebenfalls korrigieren.
+- [x] **Code:** Einwilligung als eigener Schritt `/einwilligung` (lib/einwilligung.ts): Gesundheitsdaten (Art. 9 DSGVO) samt Auswertung durch KI-Anbieter, dazu AGB und Mindestalter 16, als zwei getrennte Pflicht-Häkchen.
+  - Zeitpunkt und Fassung (Stand von AGB und Datenschutz) werden gespeichert (Migration 0110).
+  - Die Seite kommt vor der Einrichtung, das deckt auch die Google-Anmeldung ab. Bestehende Konten landen einmal dort, wenn sie Dashboard, Plan oder Coach öffnen.
+  - Das Profil (Export, Löschen) bleibt ohne Einwilligung erreichbar.
+  - Ohne Einwilligung laufen Telegram und Hintergrund weiter (Entscheid „beim nächsten Öffnen").
+- [x] **Code:** An der Kasse ist der sofortige Beginn ein eigenes Pflicht-Häkchen; beide Bestätigungen werden mit AGB-Fassung gespeichert. AGB §7 hat das volle EU-Widerrufsrecht samt Folgen und dem Muster-Widerrufsformular.
+- [x] **Code:** Konten nur mit Google löschen sich selbst nach einer frischen Anmeldung (höchstens 15 Minuten her, lib/kontoLoeschen.ts), statt an einem Passwort zu scheitern, das sie nicht haben.
+- [x] **Code, Datenschutzerklärung:**
+  - Nachgetragen: die Einwilligung, Mistral (PDF), Websuche und Europe PMC, Intervals.icu, COROS, WhatsApp, Sentry (nur wenn eingeschaltet), wohin Sniixx schreibt (Uhr, Dienste, Kalender), der Live-Kalender bis ein Jahr, der Wochen-Ernährungsplan mit Allergien, der feste Anbieter bei Zyklusdaten.
+  - Korrigiert: Rohwerte aus Apple Health 7 statt 30 Tage, Sicherungen, Cookies und Browser-Speicher vollständig, der Mailversand, die Rechtsgrundlagen für das Abo, der Widerruf.
+  - Die Website-FAQ nennt die Dienstleister statt „sonst niemand".
 - [ ] **Betreiber:** einen Vertreter in der EU nach Art. 27 DSGVO bestellen (dafür gibt es Dienstleister) und ihn danach in der Datenschutzerklärung nennen.
+- [ ] **Betreiber:** lokale Sicherungen der Datenbank (`npm run db:sicherung`) enthalten alle Gesundheitsdaten im Klartext. Nur auf einem verschlüsselten Datenträger ablegen (BitLocker) und nach Gebrauch löschen; so steht es auch im Kopf von `web/scripts/db-sicherung.ts`. Die Datenschutzerklärung sagt nur, dass es sie gibt.
+- [ ] **Entscheid, empfohlen:** die geänderten Rechtstexte (Einwilligung, AGB §7, Datenschutz) einmal juristisch prüfen lassen. Sie folgen dem gesetzlichen Muster, sind aber nicht geprüft.
 - **Bleibt so:** AGB §4 („nach der Probezeit pausiert der Coach"). Das ist ein Recht, keine Pflicht. Solange `COACH_PROBEZEIT_AKTIV` aus ist, verzichtet Sniixx darauf.
