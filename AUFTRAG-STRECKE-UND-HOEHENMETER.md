@@ -641,9 +641,8 @@ Diese Punkte sind nicht entschieden, ich würde sie so bauen:
 - Live-Stand `0026846`. Er enthält `9176e73`, eine andere Session hat darüber gepusht.
 - Der Takt um 14:20 UTC lief mit `angesehen=8 fehler=1`. Der eine Fehler ist die Google-Health-Verbindung von 6fb0cc8c, die seit dem 21.09. scheitert. Er ist älter als diese Phase.
 - Der Nachtrag `ergaenzeStartZiel` ist durch: 446 von 446 Spuren der letzten 60 Tage tragen den Start-Ziel-Abstand, vorher 0.
-- **Noch offen:**
-  - Der Block „Gelaende-Regeln" im echten Chat: nach dem nächsten Zug von 485e337f in `coach_last_turn.kontext` nachsehen.
-  - Der erste echte Neuaufbau mit Abschnitt 19 in Produktion: die Eingabe-Tokens und Kosten unter dem Label `plan`.
+- **Im echten Chat angekommen (14:45 UTC nachgesehen):** Der erste Zug nach dem Deploy kam von b3c02e08 um 14:24 UTC. Er trug „Gelaende-Regeln (Abschnitt 19)“ mit 198 Zeichen im Kontext: die eine Zeile „Flach unterwegs“ für einen flachen Läufer, wie vorgesehen.
+- **Noch offen:** der erste echte Neuaufbau mit Abschnitt 19 in Produktion, mit Eingabe-Tokens und Kosten unter dem Label `plan`. Der nächste Plan-Review läuft um 19:30 UTC.
 - **Nebenbefund, behoben (`6350c82`):** Wahoo spielte unsere eigenen Plan-Einheiten als erledigte Aktivitäten zurück.
   - Bei 6fb0cc8c sind alle 27 Wahoo-Zeilen solche Echos: 0 km, kein Puls, Start 12:00, bis zu vier Kopien je Tag, sechs davon in der Zukunft.
   - Die Ursache: `/v1/workouts` führt auch Termine, und `leseWahooEinheit` nahm ein Workout ohne `workout_summary` mit der geplanten Dauer.
