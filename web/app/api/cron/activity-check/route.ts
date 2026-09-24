@@ -44,6 +44,7 @@ import { schuetteFaelligeAus } from "@/lib/empfehlungen";
 import { pruefeRegistrierungen } from "@/lib/registrierungen";
 import { pruefeProbezeitMails } from "@/lib/probezeitMail";
 import { pruefeEssplaene } from "@/lib/essplanRunde";
+import { pflegeBotProfil } from "@/lib/telegramProfil";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
 import { alterMinuten, lesePuls, merkePuls, WATCHDOG_GRENZE_MIN, merkeLauf } from "@/lib/heartbeat";
 import { meldeLaufLage, sendeOpsAlarm } from "@/lib/opsAlarm";
@@ -149,6 +150,13 @@ async function lauf(anfrageUrl: string) {
   // Funktion wirft nie — eine Diagnose darf den Hintergrund-Takt nicht
   // aufhalten.
   await pruefeRegistrierungen();
+  // Befehlsliste und Beschreibung des Telegram-Bots (lib/telegramProfil.ts):
+  // im Normalfall ein Vergleich ohne Netzaufruf, nur nach einer Textaenderung
+  // drei Aufrufe an Telegram. Wirft nie.
+  const botProfil = await pflegeBotProfil();
+  if (botProfil.art === "gesetzt" || botProfil.art === "fehlgeschlagen") {
+    console.warn("Telegram-Bot-Profil:", JSON.stringify(botProfil));
+  }
 
   // Die zwei Mails zum Ende des freien Zugangs (lib/probezeitMail.ts).
   //
