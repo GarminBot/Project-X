@@ -43,11 +43,11 @@ Gehört neben [WECHSEL-CHECKLISTE.md](WECHSEL-CHECKLISTE.md): die Wechsel-Checkl
 
 ## 2. Die App gegenüber Suchmaschinen und Linkvorschauen
 
-- [ ] **Code:** `robots.txt` der App (heute leitet `/robots.txt` auf den Login weiter).
-- [ ] **Code:** `noindex` für alles, was nicht das öffentliche Gesicht ist (Login, Passwort, Einladung, alles hinter dem Login). Nach dem Wechsel gilt es für die ganze App, sonst stünden `/start` und die Rechtstexte doppelt im Index.
-- [ ] **Code:** Vorschaubild für geteilte Links der App (heute: keines); Titel „Zugang · Sniixx — Sniixx" ohne Doppelung.
-- [ ] **Code:** `/.well-known/security.txt` für App und Website, mit einem Wächter gegen das Ablaufdatum.
-- [ ] **Code:** `site/wechsel/README.md` korrigieren. Es sagt, `wechsel/vercel.json` ersetze `site/vercel.json`. Der fehlen aber `cleanUrls`, `trailingSlash`, `framework` und `outputDirectory`, alle Unterseiten liefen auf 404. Die Regeln stehen längst in `site/vercel.json` (WECHSEL-CHECKLISTE 2.1).
+- [x] **Code:** `robots.txt` der App (heute leitet `/robots.txt` auf den Login weiter).
+- [x] **Code:** `noindex` für alles, was nicht das öffentliche Gesicht ist (Login, Passwort, Einladung, alles hinter dem Login). Nach dem Wechsel gilt es für die ganze App, sonst stünden `/start` und die Rechtstexte doppelt im Index.
+- [x] **Code:** Vorschaubild für geteilte Links der App (heute: keines); Titel „Zugang · Sniixx — Sniixx" ohne Doppelung.
+- [x] **Code:** `/.well-known/security.txt` für App und Website, mit einem Wächter gegen das Ablaufdatum.
+- [x] **Code:** `site/wechsel/` entfernt (README und veraltete `vercel.json` aus Phase 0). Das README sagte, `wechsel/vercel.json` ersetze `site/vercel.json`. Der fehlen aber `cleanUrls`, `trailingSlash`, `framework` und `outputDirectory`, alle Unterseiten liefen auf 404. Die Regeln stehen längst in `site/vercel.json` (WECHSEL-CHECKLISTE 2.1).
 - [ ] **Betreiber:** `app.sniixx.com` dem App-Projekt zuweisen (live: `DEPLOYMENT_NOT_FOUND`, WECHSEL-CHECKLISTE 1.1).
 - [ ] **Betreiber:** `www.sniixx.com` leitet heute mit **307** weiter und sollte **308** senden (Vercel → Domains → www → Redirect → Permanent).
 - [ ] **Betreiber, nach dem Wechsel:** `neu.sniixx.com` mit 308 auf `sniixx.com` weiterleiten, statt sie parallel laufen zu lassen.
