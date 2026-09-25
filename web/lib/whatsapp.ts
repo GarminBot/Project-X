@@ -9,6 +9,7 @@
 import { askCoach, coachNameFuer, linkCodeEinloesen } from "./chatbot";
 import { getUserIdByExternalId } from "./repo";
 import { strippeMarker } from "./chatMarker";
+import { publicAppUrl } from "./appUrl";
 import { teileText, zuWhatsApp } from "./textFormat";
 import { anbieterFetch } from "./anbieterFetch";
 
@@ -57,7 +58,9 @@ export async function sendWhatsAppMessage(to: string, rohtext: string) {
   // Ein zu langer Text wurde hier bisher stillschweigend bei 4096 Zeichen
   // ABGESCHNITTEN — jetzt wird er wie bei Telegram in mehrere Nachrichten
   // geteilt, bevorzugt an einem Zeilenumbruch.
-  const text = strippeMarker(rohtext);
+  // Mit der App-Adresse: Verweise ([[link: …]]) sind in Telegram Knoepfe,
+  // hier stehen sie als Adresse da.
+  const text = strippeMarker(rohtext, publicAppUrl());
   for (const stueck of teileText(text, WHATSAPP_ROH_MAX)) {
     await sendeStueck(to, stueck);
   }

@@ -5339,6 +5339,37 @@ export async function getCoachMessages(userId: string, sinceDays = 4, maxMessage
 }
 
 /**
+ * Kam nach diesem Zeitpunkt noch eine Nachricht — vom Coach ODER vom Athleten?
+ *
+ * Fuer die Knoepfe in Telegram (lib/telegram.ts, handleKnopf): eine Antwort
+ * gilt nur fuer die juengste Frage, wie die Chips im Web-Chat.
+ */
+export async function hatNachrichtNach(userId: string, seit: Date): Promise<boolean> {
+  const [row] = await db
+    .select({ id: coachMessages.id })
+    .from(coachMessages)
+    .where(and(eq(coachMessages.userId, userId), gt(coachMessages.createdAt, seit)))
+    .limit(1);
+  return Boolean(row);
+}
+
+/**
+ * Das Empfinden der Einheiten, nach denen der Chatverlauf fragt ([[rpe: …]]).
+ *
+ * Die Skala im Web-Chat zeigt damit, was schon gewaehlt ist — auch wenn es
+ * per Telegram oder von der Uhr kam. Nur EIGENE Einheiten; eine geloeschte
+ * fehlt im Ergebnis, und die Skala faellt dann weg.
+ */
+export async function getRpeStand(userId: string, ids: string[]): Promise<Record<string, { rpe: number | null; titel: string }>> {
+  if (ids.length === 0) return {};
+  const rows = await db
+    .select({ id: activitiesTable.id, rpe: activitiesTable.rpe, titel: activitiesTable.title })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.id, ids)));
+  return Object.fromEntries(rows.map((r) => [r.id, { rpe: r.rpe, titel: r.titel }]));
+}
+
+/**
  * Anzeigename aendern.
  *
  * NUR der Name. E-Mail und Passwort-Hash liegen in derselben Tabelle, sind

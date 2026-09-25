@@ -23,15 +23,27 @@ import { CHAT_REGEL, DOKUMENT_REGEL, pruefeUndZaehle, sperrText } from "./rateLi
 import { dispatchProactiveCheck } from "./proactive";
 import { publicAppUrl } from "./appUrl";
 
-/** Was ein verknuepfter, aber noch nicht eingerichteter Athlet per Messenger liest. */
+/**
+ * Was ein verknuepfter, aber noch nicht eingerichteter Athlet per Messenger liest.
+ * Der Weg in die App ist ein Knopf (Telegram) bzw. eine Adresse (WhatsApp).
+ */
 export function einrichtungHinweis(): string {
-  return `Bevor wir loslegen, richte dich kurz in der App ein — das dauert etwa fünf Minuten: ${publicAppUrl()}/einrichten\n\nDanach schreibe ich dir hier.`;
+  return "Bevor wir loslegen, richte dich kurz in der App ein — das dauert etwa fünf Minuten.\n\nDanach schreibe ich dir hier.\n\n[[link: Einrichtung öffnen | /einrichten]]";
 }
-import { addMemoryEntry, getAthleteProfile, getUserIdByExternalId } from "./repo";
+import {
+  addMemoryEntry,
+  beanspruecheUpdate,
+  getAthleteProfile,
+  getUserIdByExternalId,
+  hatNachrichtNach,
+  updateActivityFeedback,
+} from "./repo";
 import { chatBefehleNachVerknuepfen } from "./telegramProfil";
 import { hilfeText } from "./engines/quickReply";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { strippeMarker } from "./chatMarker";
+import { leseTastenDaten, nachWahl, ohneAntworten, tastenText, telegramFassung, type Tastatur } from "./telegramTasten";
+import { rpeBestaetigung } from "./rpeSkala";
 import { entferneFormat, teileText, zuTelegramHtml } from "./textFormat";
 import { audioFormatAus, bildTypFuer, dokumentArt, SPRACH_MARKER, type TgBildTyp, type TgMediaType } from "./telegramDatei";
 import { MAX_AUDIO_BYTES, MAX_SPRACH_SEKUNDEN, sprachFehlerText, transkribiere } from "./transkription";
@@ -108,47 +120,64 @@ const TELEGRAM_ROH_MAX = 3000;
  * wuerden die Last verdoppeln, ohne etwas retten zu koennen — die
  * Wiederholung liegt in lib/deliver.ts.
  */
-async function sendeStueck(chatId: number, roh: string) {
+async function sendeStueck(chatId: number, roh: string, tastatur: Tastatur | null = null, zusatzOhneTastatur = "") {
   const klartext = entferneFormat(roh);
   // Ein leeres Stueck lehnt Telegram mit 400 ab. Frueher lief die Schleife
   // fuer einen leeren Text gar nicht erst — ohne diese Zeile wuerden daraus
   // zwei sichere Fehlschlaege.
   if (!klartext.trim()) return;
+  const knoepfe = tastatur ? { reply_markup: tastatur } : {};
 
   const html = zuTelegramHtml(roh);
   // Gibt es gar nichts zu uebersetzen (kein Marker, nichts zu maskieren),
   // dann waere ein Rueckfall wortgleich — also gleich schlicht senden.
   if (html !== klartext) {
     try {
-      await tg("sendMessage", { chat_id: chatId, text: html, parse_mode: "HTML" });
+      await tg("sendMessage", { chat_id: chatId, text: html, parse_mode: "HTML", ...knoepfe });
       return;
     } catch (err) {
       if (!(err instanceof TelegramApiError) || err.status !== 400) throw err;
       console.error("Telegram: formatierte Nachricht abgelehnt (400), sende sie unformatiert:", err.description);
     }
   }
-  await tg("sendMessage", { chat_id: chatId, text: klartext });
+  try {
+    await tg("sendMessage", { chat_id: chatId, text: klartext, ...knoepfe });
+    return;
+  } catch (err) {
+    // Ohne Knoepfe gibt es nichts mehr wegzulassen — der Fehler geht nach
+    // oben wie bisher (lib/deliver.ts wiederholt).
+    if (!tastatur || !(err instanceof TelegramApiError) || err.status !== 400) throw err;
+    console.error("Telegram: Nachricht mit Knoepfen abgelehnt (400), sende sie ohne:", err.description);
+  }
+  // Der letzte Rueckfall, wieder NUR nach einem 400: ohne Knoepfe, die
+  // Antworten ausgeschrieben wie vor dem 25.09.2026 — lieber abtippen als gar
+  // keine Nachricht.
+  await tg("sendMessage", { chat_id: chatId, text: zusatzOhneTastatur ? `${klartext}\n\n${zusatzOhneTastatur}` : klartext });
 }
 
 export async function sendMessage(chatId: number, rohtext: string) {
-  // Steuermarker des Coachs ([[antworten: …]], [[verbinden]]) hier entfernen,
-  // nicht beim Aufrufer.
+  // Steuermarker des Coachs ([[antworten: …]], [[verbinden]], dazu die vom
+  // Code gesetzten [[rpe: …]] und [[link: …]]) werden HIER aufgeloest, nicht
+  // beim Aufrufer.
   //
-  // Sie sind für die Web-Oberfläche gedacht, die daraus Knöpfe baut — bei
-  // Telegram stünde der Rohtext wörtlich in der Nachricht. Es gibt mehrere
-  // Ausgänge (Chat-Antwort, proaktive Nachrichten über lib/deliver.ts, die
-  // Antworten des eingehenden Webhooks), und ein einzelner vergessener wäre
-  // sofort beim Athleten sichtbar. Diese Funktion ist die Stelle, an der ALLE
-  // zusammenlaufen — deshalb steht die Regel hier.
+  // Seit dem 25.09.2026 werden sie in Telegram Knoepfe unter der Nachricht
+  // (lib/telegramTasten.ts) statt einer ausgeschriebenen Zeile. Es gibt
+  // mehrere Ausgaenge (Chat-Antwort, proaktive Nachrichten ueber
+  // lib/deliver.ts, die Antworten des eingehenden Webhooks), und ein einzelner
+  // vergessener waere sofort beim Athleten sichtbar. Diese Funktion ist die
+  // Stelle, an der ALLE zusammenlaufen — deshalb steht die Regel hier.
   //
   // Aus demselben Grund steht auch die Formatierung hier: **fett**, __kursiv__
   // und ~~unterstrichen~~ werden nach Telegram-HTML uebersetzt (lib/textFormat.ts).
   // Geteilt wird der ROHE Text und erst danach uebersetzt — ein Schnitt im
   // fertigen HTML koennte mitten in einem <b> landen, und unbalanciertes
-  // Markup lehnt Telegram komplett ab.
-  const text = strippeMarker(rohtext);
-  for (const stueck of teileText(text, TELEGRAM_ROH_MAX)) {
-    await sendeStueck(chatId, stueck);
+  // Markup lehnt Telegram komplett ab. Die Knoepfe haengen am LETZTEN Stueck:
+  // sie gehoeren unter die Frage, und die steht am Ende.
+  const fassung = telegramFassung(rohtext, publicAppUrl());
+  const stuecke = teileText(fassung.text, TELEGRAM_ROH_MAX);
+  for (let i = 0; i < stuecke.length; i++) {
+    const letztes = i === stuecke.length - 1;
+    await sendeStueck(chatId, stuecke[i], letztes ? fassung.tastatur : null, letztes ? fassung.zusatzOhneTastatur : "");
   }
 }
 
@@ -264,12 +293,31 @@ export type TgUpdate = {
     /** Eine Audiodatei (Player-Darstellung), z.B. ein weitergeleitetes Memo. */
     audio?: { file_id: string; duration: number; mime_type?: string; file_size?: number; file_name?: string };
   };
+  /**
+   * Ein Tipp auf einen Knopf unter einer unserer Nachrichten (seit dem
+   * 25.09.2026, lib/telegramTasten.ts). Kommt nur an, weil der Webhook
+   * `callback_query` abonniert (lib/telegramWebhook.ts, TELEGRAM_UPDATES).
+   * `message` ist UNSERE Nachricht mit ihren Knoepfen — daraus kommt der Text
+   * der Antwort zurueck.
+   */
+  callback_query?: {
+    id: string;
+    from?: { id: number };
+    data?: string;
+    message?: {
+      message_id: number;
+      /** Unix-Sekunden, wann Telegram die Nachricht verschickt hat. */
+      date: number;
+      chat: { id: number; type?: string };
+      reply_markup?: Tastatur;
+    };
+  };
 };
 
 async function linkAndReply(chatId: number, code: string) {
   const userId = await linkCodeEinloesen("telegram", code, String(chatId), { chatId });
   if (!userId) {
-    await sendMessage(chatId, "Dieser Code ist ungültig oder abgelaufen. Hol dir im Coach-Chat unter „Telegram“ einen neuen.");
+    await sendMessage(chatId, "Dieser Code ist ungültig oder abgelaufen. Hol dir im Coach-Chat unter „Telegram“ einen neuen.\n\n[[link: Coach-Chat öffnen | /coach]]");
     return;
   }
   // Der Bot heisst fuer alle "Sniixx" — der Coach dahinter stellt sich mit
@@ -514,7 +562,103 @@ async function handleSprachnachricht(
   }
 }
 
+/**
+ * Spiel zwischen "unsere Nachricht ging raus" (Telegrams Zeitstempel, ganze
+ * Sekunden) und "danach kam etwas Neues" (unsere Datenbank). Zwei Uhren —
+ * ohne das Spiel koennte die eigene Nachricht als "neuer" zaehlen.
+ */
+const UEBERHOLT_SPIEL_MS = 5_000;
+
+/**
+ * Ein Tipp auf einen Knopf (lib/telegramTasten.ts).
+ *
+ * Telegram zeigt am Knopf einen Ladekreis, bis wir antworten
+ * (answerCallbackQuery) — deshalb zuerst die Quittung, dann die Arbeit.
+ *
+ * DIE REGEL VOM WEB-CHAT: Antwort-Knoepfe gelten nur fuer die JUENGSTE
+ * Nachricht (components/CoachChat.tsx), weil eine Antwort auf eine alte Frage
+ * den Gespraechsfaden zerreisst. Kam seither etwas Neues — vom Coach oder vom
+ * Athleten —, gibt es keinen Modellaufruf: die Knoepfe verschwinden, ein
+ * kurzer Hinweis erscheint. Die Skala nach dem Training gilt dagegen, bis sie
+ * beantwortet ist: sie gehoert zu EINER Einheit, nicht zum Gespraech.
+ */
+async function handleKnopf(k: NonNullable<TgUpdate["callback_query"]>) {
+  const quittiere = (text?: string) =>
+    tg("answerCallbackQuery", { callback_query_id: k.id, ...(text ? { text } : {}) }).catch((err) =>
+      console.warn("Telegram: answerCallbackQuery fehlgeschlagen:", err instanceof Error ? err.message : err),
+    );
+  const nachricht = k.message;
+  const daten = leseTastenDaten(k.data);
+  // Nur private Chats, wie bei Nachrichten — und nur Knoepfe, die von uns stammen.
+  if (!nachricht || (nachricht.chat.type && nachricht.chat.type !== "private") || !daten || !k.data) {
+    await quittiere();
+    return;
+  }
+  const chatId = nachricht.chat.id;
+  if (daten.art === "erledigt") {
+    await quittiere("Schon erledigt.");
+    return;
+  }
+  const userId = await getUserIdByExternalId("telegram", String(chatId));
+  if (!userId) {
+    await quittiere("Dieser Chat ist mit keinem Konto mehr verknüpft.");
+    return;
+  }
+  try {
+    dispatchProactiveCheck(userId);
+  } catch {
+    // ausserhalb eines Request-Kontexts (lokaler Polling-Bot): bewusst still
+  }
+  const stand = await getAthleteProfile(userId).catch(() => null);
+  if (stand && !stand.coachIntroCompleted) {
+    await quittiere();
+    await sendMessage(chatId, einrichtungHinweis());
+    return;
+  }
+  const knoepfeNeu = (reply_markup: Tastatur) =>
+    tg("editMessageReplyMarkup", { chat_id: chatId, message_id: nachricht.message_id, reply_markup }).catch((err) =>
+      console.warn("Telegram: Knoepfe liessen sich nicht aendern:", err instanceof Error ? err.message : err),
+    );
+
+  if (daten.art === "rpe") {
+    // Ueber userId gefiltert: bewerten laesst sich nur eine EIGENE Einheit.
+    if (!(await updateActivityFeedback(userId, daten.activityId, { rpe: daten.wert }))) {
+      await quittiere("Diese Einheit gibt es nicht mehr.");
+      return;
+    }
+    await quittiere(`Notiert: ${daten.wert}/10`);
+    await knoepfeNeu(nachWahl(nachricht.reply_markup, "rpe", rpeBestaetigung(daten.wert)));
+    return;
+  }
+
+  const antwort = tastenText(nachricht.reply_markup, k.data);
+  if (!antwort) {
+    await quittiere();
+    return;
+  }
+  if (await hatNachrichtNach(userId, new Date(nachricht.date * 1000 + UEBERHOLT_SPIEL_MS))) {
+    await quittiere("Diese Frage ist schon weiter — schreib mir einfach.");
+    await knoepfeNeu(ohneAntworten(nachricht.reply_markup));
+    return;
+  }
+  // Zwei Tipps kurz hintereinander (auch auf zwei verschiedene Knoepfe)
+  // duerfen nur EINE Antwort ausloesen — sonst zwei bezahlte Modellaufrufe.
+  if (!(await beanspruecheUpdate("telegram-knopf", `${chatId}:${nachricht.message_id}`))) {
+    await quittiere();
+    return;
+  }
+  await quittiere();
+  await knoepfeNeu(nachWahl(nachricht.reply_markup, "antwort", antwort));
+  // Ab hier wie eine getippte Nachricht: derselbe Weg, derselbe Verlauf.
+  const reply = await mitTippanzeige(chatId, () => askCoach(userId, antwort));
+  await sendMessage(chatId, reply);
+}
+
 export async function handleTelegramUpdate(update: TgUpdate) {
+  if (update.callback_query) {
+    await handleKnopf(update.callback_query);
+    return;
+  }
   const msg = update.message;
   if (!msg) return;
   const chatId = msg.chat.id;
@@ -560,7 +704,7 @@ export async function handleTelegramUpdate(update: TgUpdate) {
     }
     await sendMessage(
       chatId,
-      `Hey ${msg.chat.first_name ?? "du"}! Hier schreibt dir dein Sniixx-Coach.\n\nUm mich mit deinem Konto zu verknüpfen: öffne in der App den Coach-Chat → „Telegram verknüpfen“ und tippe auf den Link, der dort erscheint.`,
+      `Hey ${msg.chat.first_name ?? "du"}! Hier schreibt dir dein Sniixx-Coach.\n\nUm mich mit deinem Konto zu verknüpfen: öffne in der App den Coach-Chat → „Telegram verknüpfen“ und tippe auf den Link, der dort erscheint.\n\n[[link: Coach-Chat öffnen | /coach]]`,
     );
     return;
   }
@@ -593,7 +737,7 @@ export async function handleTelegramUpdate(update: TgUpdate) {
     if (text || (msg.photo && msg.photo.length > 0) || msg.document || msg.voice || msg.audio) {
       await sendMessage(
         chatId,
-        "Dieser Chat ist noch nicht mit einem Konto verknüpft. Öffne in der App den Coach-Chat → „Telegram verknüpfen“, dann erscheint dort ein Link — oder schick mir /link DEINCODE.",
+        "Dieser Chat ist noch nicht mit einem Konto verknüpft. Öffne in der App den Coach-Chat → „Telegram verknüpfen“, dann erscheint dort ein Link — oder schick mir /link DEINCODE.\n\n[[link: Coach-Chat öffnen | /coach]]",
       );
     }
     return;

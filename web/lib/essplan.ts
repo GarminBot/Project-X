@@ -1197,7 +1197,7 @@ function mahlzeitKurz(m: EssplanMahlzeit): string {
  * vier. Entscheid des Betreibers (23.09.2026): die Seite traegt den Plan, die
  * Nachricht das Wichtigste und den Link.
  */
-export function kurznachricht(p: { plan: GespeicherterPlan; heute: string; link: string; ohneAngaben: boolean }): string {
+export function kurznachricht(p: { plan: GespeicherterPlan; heute: string; ohneAngaben: boolean }): string {
   const { plan } = p;
   const tag = plan.inhalt.tage.find((x) => x.datum === p.heute) ?? plan.inhalt.tage[0];
   const zeilen = [`**Dein Ernährungsplan für ${zeitraumText(plan.start)} steht.**`];
@@ -1219,15 +1219,23 @@ export function kurznachricht(p: { plan: GespeicherterPlan; heute: string; link:
     );
     if (tag.fokus) zeilen.push(tag.fokus);
   }
-  zeilen.push("", `Die ganze Woche mit Portionen und Einkaufsliste: ${p.link}`);
+  zeilen.push("", "Die ganze Woche mit Portionen und Einkaufsliste steht in der App.");
   if (p.ohneAngaben) {
     zeilen.push("", "Du hast mir noch nicht gesagt, was du isst und was nicht — vegi, vegan, Allergien, was du gar nicht magst. Sag es mir, dann passe ich den Plan an.");
   }
+  // Seit dem 25.09.2026 ein Knopf statt der Adresse im Text (Telegram).
+  zeilen.push("", ESSPLAN_VERWEIS);
   return zeilen.join("\n");
 }
 
 /** Wo der Plan in der App steht — fuer den Link in Mail, Nachricht und /essplan. */
 export const ESSPLAN_PFAD = "/ernaehrung#wochenplan";
+
+/**
+ * Der Verweis darauf in Nachrichten: in Telegram ein Knopf, im Web-Chat ein
+ * Link, bei WhatsApp die Adresse (lib/chatMarker.ts, [[link: …]]).
+ */
+export const ESSPLAN_VERWEIS = `[[link: Ganzer Essplan | ${ESSPLAN_PFAD}]]`;
 
 /**
  * Die Antwort auf /essplan im Messenger (lib/engines/quickReply.ts).
@@ -1242,7 +1250,6 @@ export const ESSPLAN_PFAD = "/ernaehrung#wochenplan";
 export function essplanHeuteText(p: {
   plan: GespeicherterPlan | null;
   heute: string;
-  link: string;
   versandtag: string | null;
   spur: EssplanSpur | null;
   /** Nur fuer Tests — sonst die Uhr. */
@@ -1266,7 +1273,7 @@ export function essplanHeuteText(p: {
     if (p.plan.inhalt.einkaufsliste.length > 0) {
       zeilen.push("", `**Einkaufsliste ${zeitraumText(p.plan.start)}**`, einkaufslisteText(p.plan.inhalt));
     }
-    zeilen.push("", `Die ganze Woche: ${p.link}`);
+    zeilen.push("", ESSPLAN_VERWEIS);
     return { text: zeilen.join("\n"), angebot: false };
   }
   if (laeuftGerade(p.spur, p.jetztMs ?? Date.now())) {
@@ -1278,7 +1285,7 @@ export function essplanHeuteText(p: {
   }
   if (versandtag) {
     return {
-      text: `Für heute liegt kein Essplan vor. Der nächste kommt am ${VERSANDTAG_NAMEN[versandtag]} ab ${VERSAND_AB_STUNDE} Uhr — wenn du ihn schon jetzt willst, sag es mir.\n\n${p.link}`,
+      text: `Für heute liegt kein Essplan vor. Der nächste kommt am ${VERSANDTAG_NAMEN[versandtag]} ab ${VERSAND_AB_STUNDE} Uhr — wenn du ihn schon jetzt willst, sag es mir.\n\n${ESSPLAN_VERWEIS}`,
       angebot: false,
     };
   }

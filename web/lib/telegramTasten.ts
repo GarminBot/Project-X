@@ -1,0 +1,144 @@
+// Knoepfe unter einer Telegram-Nachricht (Inline-Tastatur) — gebaut aus den
+// Markern der Nachricht (lib/chatMarker.ts). Rein: kein Netz, keine Datenbank.
+//
+// ── WARUM ─────────────────────────────────────────────────────────────────
+// Entscheid vom 25.09.2026 (Etappe 2 des Telegram-Menues): was der Coach im
+// Web-Chat als Knopf anbietet, ist auch in Telegram ein Knopf. Vorher stand
+// dort die Zeile «Ja, montags · Ja, an einem anderen Tag · Nein, danke», die
+// man abtippen musste — 96 solche Nachrichten in 30 Tagen, 94 davon an
+// Athleten mit Telegram. Dazu die Skala 1–10 nach dem Training und Verweise
+// in die App ("Plan öffnen").
+//
+// ── WAS IN callback_data STEHT ────────────────────────────────────────────
+// Telegram erlaubt 64 Byte. Eine Antwort kann laenger sein (bis 60 Zeichen,
+// Umlaute zaehlen doppelt) — deshalb steht dort nur ihre Nummer, und der Text
+// kommt beim Tipp aus der Nachricht selbst zurueck
+// (callback_query.message.reply_markup). Kein Zustand bei uns.
+//   a:<n>              die Antwort Nummer n
+//   r:<uuid>:<1..10>   das Empfinden fuer diese Einheit (41 Byte)
+//   x                  schon gewaehlt — tut nichts
+import { leseMarker, markerAlsText, type MarkerErgebnis } from "./chatMarker";
+import { istRpe, RPE_HINWEIS } from "./rpeSkala";
+
+export type Taste = { text: string; callback_data?: string; url?: string };
+export type Tastatur = { inline_keyboard: Taste[][] };
+
+/** Kurze Antworten ("Ja", "Nein") stehen nebeneinander, lange je in einer eigenen Zeile. */
+const NEBENEINANDER_BIS = 12;
+const JE_ZEILE = 3;
+
+/**
+ * Verweise nur ueber https. Telegram lehnt eine Tastatur mit
+ * "http://localhost:3000/plan" ab — und damit die GANZE Nachricht. Lokal
+ * (Polling-Bot) stehen Verweise deshalb als Text da, die Antwort-Knoepfe
+ * funktionieren trotzdem.
+ */
+function verweiseAlsKnopf(appUrl: string): boolean {
+  return appUrl.startsWith("https://");
+}
+
+/** Die Tastatur zu einer Nachricht — oder null, wenn es nichts zu tippen gibt. */
+export function baueTastatur(m: MarkerErgebnis, appUrl: string): Tastatur | null {
+  const zeilen: Taste[][] = [];
+
+  // Antworten zuerst — sie sind die Frage. Vorschlaege ([[vorschlaege: …]])
+  // schicken in Telegram ebenfalls sofort: ein Eingabefeld vorzufuellen geht
+  // dort nur ueber den Inline-Modus ("@Botname Text"), und anpassen kann der
+  // Athlet in seiner naechsten Nachricht.
+  const antworten = m.chips.map((c, i) => ({ text: c.text, callback_data: `a:${i}` }));
+  if (antworten.length > 0) {
+    if (antworten.every((t) => t.text.length <= NEBENEINANDER_BIS)) {
+      for (let i = 0; i < antworten.length; i += JE_ZEILE) zeilen.push(antworten.slice(i, i + JE_ZEILE));
+    } else {
+      for (const t of antworten) zeilen.push([t]);
+    }
+  }
+
+  if (m.rpe) {
+    const reihe = (von: number): Taste[] =>
+      Array.from({ length: 5 }, (_, k) => ({ text: String(von + k), callback_data: `r:${m.rpe}:${von + k}` }));
+    zeilen.push(reihe(1), reihe(6));
+  }
+
+  if (verweiseAlsKnopf(appUrl)) {
+    if (m.verbinden) zeilen.push([{ text: "Geräte verbinden", url: `${appUrl}/verbindungen` }]);
+    for (const v of m.verweise) zeilen.push([{ text: v.text, url: `${appUrl}${v.pfad}` }]);
+  }
+  return zeilen.length > 0 ? { inline_keyboard: zeilen } : null;
+}
+
+export type TelegramFassung = {
+  /** Der Text der Nachricht — ohne Marker, bei Knoepfen ohne die ausgeschriebenen Antworten. */
+  text: string;
+  tastatur: Tastatur | null;
+  /**
+   * Was unter das LETZTE Stueck kommt, falls Telegram die Tastatur ablehnt:
+   * die Antworten, die Skala und die Verweise ausgeschrieben (wie WhatsApp).
+   */
+  zusatzOhneTastatur: string;
+};
+
+const mitZusatz = (text: string, zusatz: string[]) => (zusatz.length > 0 ? `${text}\n\n${zusatz.join("\n")}`.trim() : text);
+
+/** Was an Telegram geht: Text, Knoepfe und der Rueckfall ohne Knoepfe. */
+export function telegramFassung(roh: string, appUrl: string): TelegramFassung {
+  const m = leseMarker(roh);
+  const ausgeschrieben = markerAlsText(m, appUrl);
+  const tastatur = baueTastatur(m, appUrl);
+  if (!tastatur) return { text: mitZusatz(m.text, ausgeschrieben), tastatur: null, zusatzOhneTastatur: "" };
+  const zusatz: string[] = [];
+  // Die Skala braucht ihre Bedeutung als Satz: Knoepfe tragen nur Ziffern.
+  if (m.rpe) zusatz.push(RPE_HINWEIS);
+  if (!verweiseAlsKnopf(appUrl)) {
+    if (m.verbinden) zusatz.push(`Geräte verbinden: ${appUrl}/verbindungen`);
+    for (const v of m.verweise) zusatz.push(`${v.text}: ${appUrl}${v.pfad}`);
+  }
+  return { text: mitZusatz(m.text, zusatz), tastatur, zusatzOhneTastatur: ausgeschrieben.join("\n") };
+}
+
+// ── BEIM TIPP ──────────────────────────────────────────────────────────────
+
+export type TastenDaten =
+  | { art: "antwort"; nummer: number }
+  | { art: "rpe"; activityId: string; wert: number }
+  | { art: "erledigt" };
+
+/** Was ein Knopf meldet — oder null, wenn die Daten nicht von uns stammen. */
+export function leseTastenDaten(daten: string | undefined): TastenDaten | null {
+  if (!daten) return null;
+  if (daten === "x") return { art: "erledigt" };
+  const antwort = /^a:(\d{1,2})$/.exec(daten);
+  if (antwort) return { art: "antwort", nummer: Number(antwort[1]) };
+  const rpe = /^r:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(\d{1,2})$/.exec(daten);
+  if (rpe && istRpe(Number(rpe[2]))) return { art: "rpe", activityId: rpe[1], wert: Number(rpe[2]) };
+  return null;
+}
+
+/** Die Beschriftung des getippten Knopfs — aus der Nachricht, die Telegram mitschickt. */
+export function tastenText(t: Tastatur | undefined, daten: string): string | null {
+  for (const zeile of t?.inline_keyboard ?? []) {
+    for (const taste of zeile) if (taste.callback_data === daten) return taste.text;
+  }
+  return null;
+}
+
+const istArt = (praefix: "a:" | "r:") => (zeile: Taste[]) => zeile.some((t) => t.callback_data?.startsWith(praefix));
+
+/**
+ * Nach der Wahl: die Knoepfe dieser Art werden EINE Zeile "✓ …", die nichts
+ * mehr ausloest. Der Rest (Verweise, die jeweils andere Art) bleibt stehen.
+ */
+export function nachWahl(t: Tastatur | undefined, art: "antwort" | "rpe", bestaetigung: string): Tastatur {
+  const betroffen = istArt(art === "antwort" ? "a:" : "r:");
+  const zeilen = t?.inline_keyboard ?? [];
+  const erste = zeilen.findIndex(betroffen);
+  const rest = zeilen.filter((z) => !betroffen(z));
+  const haken: Taste[] = [{ text: `✓ ${bestaetigung}`, callback_data: "x" }];
+  if (erste < 0) return { inline_keyboard: [haken, ...rest] };
+  return { inline_keyboard: [...rest.slice(0, erste), haken, ...rest.slice(erste)] };
+}
+
+/** Eine ueberholte Frage: ihre Antwort-Knoepfe verschwinden, alles andere bleibt. */
+export function ohneAntworten(t: Tastatur | undefined): Tastatur {
+  return { inline_keyboard: (t?.inline_keyboard ?? []).filter((z) => !istArt("a:")(z)) };
+}

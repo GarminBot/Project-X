@@ -1627,13 +1627,24 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       await markActivityCoached(a.id, feedback);
     }
 
+    // ── DIE SKALA 1–10 DARUNTER (25.09.2026) ────────────────────────────────
+    //
+    // In Telegram Knoepfe, im Web-Chat eine Skala (lib/chatMarker.ts, rpe).
+    // Gemessen: in 30 Tagen fragte der Coach 22 Mal nach 1–10, und nur 46 von
+    // 282 Einheiten hatten danach ein Empfinden. Ein Tipp schreibt es direkt
+    // an DIESE Einheit, ohne Modell. Nur wenn noch keine Kopie der Einheit
+    // eines traegt (die Uhr liefert es oft schon, und dann fragt auch der
+    // Coach nicht). NICHT in coachNote: die steht im Aktivitaets-Popup, und
+    // der Marker gehoert nur in die Nachricht.
+    const nachricht = group.activities.some((a) => a.rpe != null) ? feedback : `${feedback}\n\n[[rpe: ${primary.id}]]`;
+
     try {
-      await repo.addCoachMessage(userId, "assistant", feedback);
+      await repo.addCoachMessage(userId, "assistant", nachricht);
     } catch (err) {
       console.error(`Post-Workout-Feedback: Speichern im Chatverlauf fehlgeschlagen für ${primary.id}:`, err);
     }
 
-    const zustellung = await zustellen(wege, feedback, `Post-Workout ${userId}`);
+    const zustellung = await zustellen(wege, nachricht, `Post-Workout ${userId}`);
     if (!zustellung.ok) {
       // Die Einheit bleibt als erledigt markiert (der Aufruf ist bezahlt), aber
       // der Fehlschlag muss sichtbar sein — vorher wurde das Ergebnis verworfen

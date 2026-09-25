@@ -49,6 +49,29 @@ import {
 export const TELEGRAM_SETTINGS_ID = "telegram";
 
 /**
+ * Was Telegram uns schicken soll: Nachrichten und — seit dem 25.09.2026 —
+ * Tipps auf die Knoepfe unter unseren Nachrichten (lib/telegramTasten.ts).
+ *
+ * EINE Liste fuer alle drei Registrierungen (Selbstheilung, Adresspruefung,
+ * Knopf auf /admin). Und sie steht mit im gemerkten Stand: aendert sie sich,
+ * gilt die Registrierung als unbestaetigt und der naechste Takt setzt sie neu.
+ * Ohne das bliebe eine reine Code-Aenderung wirkungslos — die Pruefung
+ * verglich nur die Adresse, und die war ja dieselbe.
+ */
+export const TELEGRAM_UPDATES = ["message", "callback_query"] as const;
+const UPDATES_KENNUNG = TELEGRAM_UPDATES.join(",");
+
+/**
+ * Deckt das, was Telegram gemeldet hat, alle unsere Arten ab? Fehlt die
+ * Angabe oder ist sie leer, gilt Telegrams Vorgabe: alles ausser
+ * chat_member und Reaktionen — also auch callback_query.
+ */
+export function abonniertAlles(liste: readonly string[] | undefined): boolean {
+  if (!liste || liste.length === 0) return true;
+  return TELEGRAM_UPDATES.every((t) => liste.includes(t));
+}
+
+/**
  * Mindestabstand zwischen zwei Selbst-Registrierungen.
  *
  * PERSISTIERT, nicht im Prozessspeicher: auf Vercel hat jede Invocation ihren
@@ -72,6 +95,12 @@ type TelegramZustand = {
    * erkennen: passt sie noch zu publicAppUrl(), ist nichts zu tun.
    */
   registrierteUrl?: string;
+  /**
+   * Welche Update-Arten mit dieser Adresse registriert wurden
+   * (TELEGRAM_UPDATES, mit Komma verbunden). Fehlt die Angabe oder weicht sie
+   * ab, gilt die Adresse als unbestaetigt — siehe TELEGRAM_UPDATES.
+   */
+  registrierteUpdates?: string;
   /** Zeitpunkt der letzten Abfrage bei Telegram (ms seit Epoche). */
   letzteAbfrage?: number;
 };
@@ -130,7 +159,9 @@ export async function merkeWebhookGesichert(fingerabdruck?: string, registrierte
   await schreibeZustand({
     gesichert: true,
     ...(fingerabdruck ? { fingerabdruck } : {}),
-    ...(registrierteUrl ? { registrierteUrl } : {}),
+    // Jede Registrierung hier setzt TELEGRAM_UPDATES — also gehoert die
+    // Kennung zur Adresse dazu.
+    ...(registrierteUrl ? { registrierteUrl, registrierteUpdates: UPDATES_KENNUNG } : {}),
   });
 }
 
@@ -166,7 +197,7 @@ async function sichereWebhookSelbst(): Promise<void> {
   const res = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ url, secret_token: geheimnis, allowed_updates: ["message"] }),
+    body: JSON.stringify({ url, secret_token: geheimnis, allowed_updates: [...TELEGRAM_UPDATES] }),
     signal: AbortSignal.timeout(10_000),
   });
   const j = (await res.json()) as { ok?: boolean; description?: string };
@@ -174,7 +205,7 @@ async function sichereWebhookSelbst(): Promise<void> {
   // Die Adresse mitschreiben, nicht nur den Zeitstempel: nur so erkennt
   // pruefeWebhookAdresse() spaeter einen Domainwechsel, ohne Telegram zu
   // fragen.
-  await schreibeZustand({ registrierteUrl: url });
+  await schreibeZustand({ registrierteUrl: url, registrierteUpdates: UPDATES_KENNUNG });
   console.warn(`Telegram-Webhook selbst nachregistriert (${url}) — ab dem naechsten Aufruf gilt das Geheimnis.`);
 }
 
@@ -257,6 +288,8 @@ export async function istEchterTelegramAufruf(req: Request): Promise<boolean> {
 export type WebhookInfo = {
   url: string;
   pending_update_count: number;
+  /** Die abonnierten Update-Arten — fehlt, wenn Telegrams Vorgabe gilt. */
+  allowed_updates?: string[];
   last_error_date?: number;
   last_error_message?: string;
 };
@@ -347,7 +380,10 @@ export async function pruefeWebhookAdresse(): Promise<AdressPruefung> {
     token: Boolean(token),
     geheimnis: Boolean(geheimnis),
     erwartet,
-    gemerkt: zustand.registrierteUrl,
+    // Die Adresse gilt nur als gemerkt, wenn sie mit UNSEREN Update-Arten
+    // registriert wurde. Sonst wird gefragt — so kam callback_query nach dem
+    // 25.09.2026 von selbst dazu, ohne dass jemand auf /admin klicken musste.
+    gemerkt: zustand.registrierteUpdates === UPDATES_KENNUNG ? zustand.registrierteUrl : undefined,
     letzteAbfrage: zustand.letzteAbfrage,
     jetzt: Date.now(),
   });
@@ -360,16 +396,19 @@ export async function pruefeWebhookAdresse(): Promise<AdressPruefung> {
   const info = await holeWebhookInfo();
   const danach = entscheideNachAbfrage(erwartet, info ? info.url : null);
   if (danach.art === "fehlgeschlagen") return danach;
-  if (danach.art === "bestaetigt") {
-    await schreibeZustand({ registrierteUrl: erwartet });
+  if (danach.art === "bestaetigt" && abonniertAlles(info?.allowed_updates)) {
+    await schreibeZustand({ registrierteUrl: erwartet, registrierteUpdates: UPDATES_KENNUNG });
     return { art: "bestaetigt", url: erwartet };
   }
+  // Richtige Adresse, aber ohne unsere Update-Arten: dieselbe Adresse neu setzen.
+  const alt =
+    danach.art === "registrieren" ? danach.alt : `${erwartet} (nur ${(info?.allowed_updates ?? []).join(", ") || "?"})`;
 
   try {
     const res = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ url: erwartet, secret_token: geheimnis, allowed_updates: ["message"] }),
+      body: JSON.stringify({ url: erwartet, secret_token: geheimnis, allowed_updates: [...TELEGRAM_UPDATES] }),
       signal: AbortSignal.timeout(10_000),
     });
     const j = (await res.json()) as { ok?: boolean; description?: string };
@@ -378,8 +417,8 @@ export async function pruefeWebhookAdresse(): Promise<AdressPruefung> {
     // Geheimnis, also darf der gesicherte Zustand nicht auf einen alten
     // Abdruck zeigen und dauernd nachregistrieren wollen.
     await merkeWebhookGesichert(geheimnisFingerabdruck(geheimnis), erwartet);
-    console.warn(`Telegram-Webhook umgezogen: ${danach.alt} -> ${erwartet}`);
-    return { art: "neu-registriert", alt: danach.alt, neu: erwartet };
+    console.warn(`Telegram-Webhook neu registriert: ${alt} -> ${erwartet} (${UPDATES_KENNUNG})`);
+    return { art: "neu-registriert", alt, neu: erwartet };
   } catch (err) {
     return { art: "fehlgeschlagen", grund: err instanceof Error ? err.message : "unbekannt" };
   }

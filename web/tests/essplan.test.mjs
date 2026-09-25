@@ -358,14 +358,16 @@ test("Anfrage: Tage mit Training, Energie und Trinken, die Angaben — und beim 
 test("Kurznachricht: der heutige Tag, Proteinziel, Link — und die Rueckfrage, wenn Angaben fehlen", () => {
   const inhalt = m.leseEntwurf(entwurf(), zeitraum).inhalt;
   const plan = { start: "2026-09-28", inhalt, grundlage, erstelltAm: new Date() };
-  const text = m.kurznachricht({ plan, heute: "2026-09-28", link: "https://sniixx.com/ernaehrung#wochenplan", ohneAngaben: false });
+  const text = m.kurznachricht({ plan, heute: "2026-09-28", ohneAngaben: false });
   assert.match(text, /\*\*Dein Ernährungsplan für Mo 28\.09\.–So 04\.10\. steht\.\*\*/);
   assert.match(text, /Proteinziel 130 g pro Tag · trinken 2\.4–3\.6 l je nach Training\./);
   assert.match(text, /Heute: Overnight Oats · Reste vom Vorabend · Linsencurry mit Reis · Snack: Banane\./);
-  assert.match(text, /https:\/\/sniixx\.com\/ernaehrung#wochenplan/);
+  // Seit dem 25.09.2026 ein Verweis (in Telegram ein Knopf), keine Adresse im Text.
+  assert.match(text, /\[\[link: Ganzer Essplan \| \/ernaehrung#wochenplan\]\]$/);
+  assert.doesNotMatch(text, /https?:\/\//);
   assert.doesNotMatch(text, /noch nicht gesagt/);
   assert.ok(text.length < 900, `kurz heisst kurz: ${text.length} Zeichen`);
-  assert.match(m.kurznachricht({ plan, heute: "2026-09-28", link: "x", ohneAngaben: true }), /noch nicht gesagt, was du isst/);
+  assert.match(m.kurznachricht({ plan, heute: "2026-09-28", ohneAngaben: true }), /noch nicht gesagt, was du isst/);
 });
 
 test("Kontext-Block: Einstellung, Angaben, nur die Tage ab heute — und der offene Fehlschlag", () => {

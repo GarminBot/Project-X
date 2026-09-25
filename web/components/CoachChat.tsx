@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { leseMarker } from "@/lib/chatMarker";
+import RpeSkala from "@/components/coach/RpeSkala";
 import ChatVerbindungen, { type VerbindungsStatus } from "@/components/ChatVerbindungen";
 import FormatierterText from "@/components/FormatierterText";
 import AutoTextarea from "@/components/AutoTextarea";
@@ -106,7 +108,14 @@ export default function CoachChat({
   whatsappNumber,
   coachName,
   einstellungen,
+  rpeStand,
 }: {
+  /**
+   * Das Empfinden der Einheiten, nach denen der Verlauf fragt ([[rpe: …]]) —
+   * von /coach geladen (lib/repo.ts getRpeStand). Fehlt eine Einheit, faellt
+   * ihre Skala weg (geloescht oder nicht die eigene).
+   */
+  rpeStand?: Record<string, { rpe: number | null; titel: string }>;
   /**
    * Das Einstellungs-Panel (Telegram, Auftreten, Morgennachricht) — als
    * fertiger Knoten von der Server-Seite, weil es Server Actions und
@@ -411,6 +420,29 @@ export default function CoachChat({
                     <span className="animate-pulse text-muted">{name} denkt nach…</span>
                   ) : null}
                 </div>
+                {/* Was der Code an eine Nachricht haengt (lib/chatMarker.ts):
+                    Verweise in die App und die Skala nach dem Training. Anders
+                    als die Chips unten gelten sie auch weiter oben im Verlauf —
+                    ein Verweis veraltet nicht, und das Empfinden gehoert zu
+                    einer Einheit, nicht zum Gespraech. */}
+                {!du && !(istLetzte && busy) && (() => {
+                  const marker = leseMarker(m.content);
+                  const stand = marker.rpe ? rpeStand?.[marker.rpe] : undefined;
+                  return (
+                    <>
+                      {marker.verweise.length > 0 && (
+                        <div className="flex flex-wrap gap-2 pt-1.5">
+                          {marker.verweise.map((v) => (
+                            <Link key={v.pfad} href={v.pfad} className={chip}>
+                              {v.text} →
+                            </Link>
+                          ))}
+                        </div>
+                      )}
+                      {marker.rpe && stand && <RpeSkala activityId={marker.rpe} anfang={stand.rpe} />}
+                    </>
+                  );
+                })()}
                 {zeigeUhr && <span className="tnum mt-1 px-1 text-[10.5px] text-faint">{m.uhr}</span>}
               </div>
             </div>

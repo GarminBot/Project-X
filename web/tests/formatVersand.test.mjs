@@ -70,12 +70,34 @@ test("Telegram bekommt HTML mit parse_mode", async (t) => {
     assert.equal(gesendet[0].rumpf.chat_id, 42);
   });
 
-  await t.test("Steuermarker fliegen weiterhin raus", async () => {
-    // strippeMarker laeuft VOR der Uebersetzung — sonst stuende
-    // "[[antworten: …]]" woertlich in der Nachricht.
+  await t.test("Steuermarker fliegen weiterhin raus — die Antworten werden Knoepfe (25.09.2026)", async () => {
+    // Die Marker werden VOR der Uebersetzung aufgeloest — sonst stuende
+    // "[[antworten: …]]" woertlich in der Nachricht. Seit Etappe 2 des
+    // Telegram-Menues stehen die Antworten nicht mehr als Zeile «Laufen · Rad»
+    // im Text, sondern als Knoepfe darunter.
     const gesendet = await fange(() => sendMessage(42, "Welche Sportart?\n[[antworten: Laufen | Rad]]"));
-    assert.doesNotMatch(gesendet[0].rumpf.text, /\[\[/);
-    assert.match(gesendet[0].rumpf.text, /Laufen · Rad/);
+    assert.equal(gesendet.length, 1);
+    assert.equal(gesendet[0].rumpf.text, "Welche Sportart?");
+    assert.deepEqual(gesendet[0].rumpf.reply_markup, {
+      inline_keyboard: [[{ text: "Laufen", callback_data: "a:0" }, { text: "Rad", callback_data: "a:1" }]],
+    });
+  });
+
+  await t.test("RUECKFALL bei 400 auf die Knoepfe: die Nachricht kommt ohne, die Antworten ausgeschrieben", async () => {
+    const gesendet = await fange(() => sendMessage(42, "Welche **Sportart**?\n[[antworten: Laufen | Rad]]"), {
+      ablehnen: (r) => Boolean(r.reply_markup),
+    });
+    assert.equal(gesendet.length, 3, "formatiert mit Knoepfen, unformatiert mit Knoepfen, dann ohne");
+    assert.equal(gesendet[2].rumpf.reply_markup, undefined);
+    assert.equal(gesendet[2].rumpf.text, "Welche Sportart?\n\nLaufen · Rad");
+  });
+
+  await t.test("die Knoepfe haengen am LETZTEN Stueck einer langen Nachricht", async () => {
+    const lang = `${"Ein langer Absatz über das Training. ".repeat(120)}\n\nPasst dir das?\n[[antworten: Ja | Nein]]`;
+    const gesendet = await fange(() => sendMessage(42, lang));
+    assert.ok(gesendet.length >= 2, "die Nachricht wird geteilt");
+    assert.ok(gesendet.slice(0, -1).every((g) => g.rumpf.reply_markup === undefined));
+    assert.deepEqual(gesendet.at(-1).rumpf.reply_markup.inline_keyboard.flat().map((k) => k.text), ["Ja", "Nein"]);
   });
 
   await t.test("RUECKFALL bei 400: lehnt Telegram das Markup ab, geht der Text unformatiert raus", async () => {

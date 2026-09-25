@@ -480,7 +480,7 @@ export async function sichereTelegramWebhookAction(_prev: TelegramState, _formDa
   await requireAdmin();
   const token = process.env.TELEGRAM_BOT_TOKEN;
   if (!token) return { ok: false, text: "TELEGRAM_BOT_TOKEN ist nicht gesetzt — ohne den geht gar nichts." };
-  const { telegramWebhookGeheimnis, merkeWebhookGesichert, geheimnisFingerabdruck } =
+  const { telegramWebhookGeheimnis, merkeWebhookGesichert, geheimnisFingerabdruck, TELEGRAM_UPDATES } =
     await import("./telegramWebhook");
   const geheimnis = telegramWebhookGeheimnis();
   if (!geheimnis) return { ok: false, text: "Kein Geheimnis ableitbar — SESSION_SECRET fehlt." };
@@ -490,7 +490,7 @@ export async function sichereTelegramWebhookAction(_prev: TelegramState, _formDa
     const res = await fetch(`https://api.telegram.org/bot${token}/setWebhook`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ url, secret_token: geheimnis, allowed_updates: ["message"] }),
+      body: JSON.stringify({ url, secret_token: geheimnis, allowed_updates: [...TELEGRAM_UPDATES] }),
       signal: AbortSignal.timeout(15_000),
     });
     const j = (await res.json()) as { ok?: boolean; description?: string };

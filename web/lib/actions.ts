@@ -32,6 +32,7 @@ import {
   deleteRace,
   setRaceCancelled,
   getRaces,
+  updateActivityFeedback,
   setRaceCourse,
   merkeSyncSpur,
   type ConnectionProvider,
@@ -1609,4 +1610,30 @@ export async function connectIntervalsAction(formData: FormData) {
   });
   revalidatePath("/verbindungen");
   redirect(ziel.fertig);
+}
+
+/**
+ * Das Empfinden nach dem Training aus dem Web-Chat (components/coach/RpeSkala.tsx).
+ *
+ * Dieselbe Skala wie die Knoepfe in Telegram (lib/telegramTasten.ts): ein
+ * Tipp schreibt die Zahl direkt an die Einheit, ohne Modell. Entscheid vom
+ * 25.09.2026: die Skala in beiden Kanaelen gleich.
+ *
+ * Ueber userId gefiltert (updateActivityFeedback): eine fremde oder geloeschte
+ * Einheit laesst sich nicht bewerten, und der Athlet erfaehrt es.
+ */
+export async function bewerteEinheitAction(activityId: string, wert: number): Promise<{ ok: boolean; text: string }> {
+  const user = await requireUser();
+  const { istRpe, rpeBestaetigung } = await import("./rpeSkala");
+  if (!istRpe(wert)) return { ok: false, text: "Bitte eine Zahl von 1 bis 10." };
+  if (typeof activityId !== "string" || !/^[0-9a-f-]{36}$/i.test(activityId)) {
+    return { ok: false, text: "Diese Einheit gibt es nicht." };
+  }
+  if (!(await updateActivityFeedback(user.sub, activityId, { rpe: wert }))) {
+    return { ok: false, text: "Diese Einheit gibt es nicht mehr." };
+  }
+  // Das Empfinden fliesst in Belastung und Ueberlastungspruefung ein.
+  revalidatePath("/");
+  revalidatePath("/analytics");
+  return { ok: true, text: rpeBestaetigung(wert) };
 }

@@ -155,7 +155,8 @@ test("/heute: der Tag mit Titel und dem Text des Coachs, wenn es keinen Aufbau g
   assert.equal(a.art, "heute");
   assert.match(a.text, /^\*\*Heute, Fr 25\.09\.\*\*/);
   assert.match(a.text, /\*\*Ruhetag\*\*\nAuf Wunsch freigehalten\./, "ohne Aufbau steht der Text des Coachs da — und keine Kennzahl «Ruhetag» zweimal");
-  assert.match(a.text, /Mit Videos: .*\/plan$/);
+  // Ein Verweis — in Telegram ein Knopf, im Web-Chat ein Link (Etappe 2).
+  assert.match(a.text, /\[\[link: Plan mit Videos öffnen \| \/plan\]\]$/);
   ohneModellsprache(a.text);
 });
 
@@ -289,7 +290,7 @@ test("/essplan mit Plan: das Essen von heute, Protein und Trinken, dann die Eink
   assert.match(a.text, /^\*\*Dein Essen heute, Fr 25\.09\.\*\*\nProtein 120 g · 2\.5–3\.0 l\nRuhetag: weniger Kohlenhydrate/);
   assert.match(a.text, /Frühstück: Birchermüesli — 80 g Haferflocken, 200 g Joghurt · 22 g Protein/);
   assert.match(a.text, /\*\*Einkaufsliste Mo 21\.09\.–So 27\.09\.\*\*\nGemüse:\n- Brokkoli \(500 g\)/);
-  assert.match(a.text, /Die ganze Woche: .*\/ernaehrung#wochenplan$/);
+  assert.match(a.text, /\[\[link: Ganzer Essplan \| \/ernaehrung#wochenplan\]\]$/);
 });
 
 test("/essplan ohne gueltigen Plan: wann der naechste kommt, abbestellt, gerade in Arbeit — nie ein alter Plan", () => {

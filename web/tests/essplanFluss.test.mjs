@@ -218,7 +218,13 @@ test("Versand: Telegram bekommt die Kurzfassung mit Link, der Chat dieselbe — 
   assert.equal(netz.resend.length, 0);
   const tg = netz.telegram.map((x) => x.text).join("\n");
   assert.match(tg, /Ernährungsplan für/);
-  assert.match(tg, /https:\/\/sniixx\.com\/ernaehrung#wochenplan/);
+  // Seit dem 25.09.2026 ein Knopf unter der Nachricht statt der Adresse im Text.
+  const knoepfe = netz.telegram.flatMap((x) => x.reply_markup?.inline_keyboard?.flat() ?? []);
+  assert.deepEqual(
+    knoepfe.find((k) => k.url),
+    { text: "Ganzer Essplan", url: "https://sniixx.com/ernaehrung#wochenplan" },
+  );
+  assert.doesNotMatch(tg, /\[\[|https:\/\//, "weder Marker noch Adresse im Text");
   assert.match(tg, /Heute: Overnight Oats mit Beeren/);
   assert.match(tg, /noch nicht gesagt, was du isst/, "ohne Angaben fragt er nach");
   const chat = await db.select().from(coachMessages).where(eq(coachMessages.userId, mitTelegram));

@@ -21,6 +21,8 @@
 // derselben Rolle werden zu EINER zusammengefasst, es geht also kein Inhalt
 // verloren.
 
+import { ohneCodeMarker } from "./chatMarker";
+
 export type StoredMessage = { role: "user" | "assistant"; content: string };
 
 /**
@@ -82,7 +84,11 @@ export function begrenzeVerlauf<T extends StoredMessage>(
 }
 
 export function toAlternatingMessages(history: StoredMessage[]): StoredMessage[] {
-  const cleaned = history.filter((m) => m.content.trim().length > 0);
+  // Ohne die Marker, die nur der Code setzt ([[rpe: …]], [[link: …]]) — das
+  // Modell soll sie nicht nachahmen (lib/chatMarker.ts, ohneCodeMarker).
+  const cleaned = history
+    .map((m) => ({ ...m, content: ohneCodeMarker(m.content) }))
+    .filter((m) => m.content.trim().length > 0);
   const merged: StoredMessage[] = [];
 
   for (const message of cleaned) {

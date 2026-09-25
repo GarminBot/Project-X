@@ -9,14 +9,19 @@
 // Antwort ist. Der Preis: er muss ueberall entfernt werden, wo Text nach
 // aussen geht.
 //
-// ES GIBT GENAU EINE STELLE, DIE ENTFERNT: strippeMarker(). Sie wird benutzt
-// von der Chat-Anzeige (Verlauf und Streaming) und von zustellen() in
-// lib/deliver.ts, dem gemeinsamen Ausgang aller Messenger-Nachrichten. Wer
-// einen neuen Ausgabeweg baut, muss sie aufrufen — sonst steht bei Telegram
-// woertlich "[[antworten: ...]]" in der Nachricht.
+// ES GIBT GENAU EINE STELLE, DIE LIEST: leseMarker(). Der Web-Chat baut
+// daraus Chips, Telegram seit dem 25.09.2026 Knoepfe (lib/telegramTasten.ts),
+// und strippeMarker() schreibt alles als Text aus — fuer WhatsApp und als
+// Rueckfall. Wer einen neuen Ausgabeweg baut, muss durch eine der beiden —
+// sonst steht woertlich "[[antworten: ...]]" in der Nachricht.
+
+import { RPE_HINWEIS } from "./rpeSkala";
 
 /** Antwort-Chip. `senden` = ein Tipp schickt sofort, sonst wird vorgefuellt. */
 export type Antwortchip = { text: string; senden: boolean };
+
+/** Ein Verweis in die App — Beschriftung und Pfad, nie eine fremde Adresse. */
+export type ChatVerweis = { text: string; pfad: string };
 
 export type MarkerErgebnis = {
   /** Der Text ohne jeden Marker, so wie er angezeigt oder verschickt wird. */
@@ -24,6 +29,14 @@ export type MarkerErgebnis = {
   chips: Antwortchip[];
   /** true, wenn die Verbindungs-Karte eingeblendet werden soll. */
   verbinden: boolean;
+  /**
+   * Die Einheit, nach deren Empfinden die Nachricht fragt ([[rpe: <id>]]) —
+   * darunter steht die Skala 1–10. Setzt der CODE (die Rueckmeldung nach dem
+   * Training, lib/sync.ts), nicht das Modell.
+   */
+  rpe: string | null;
+  /** Verweise in die App ([[link: Plan öffnen | /plan]]) — setzt ebenfalls der Code. */
+  verweise: ChatVerweis[];
 };
 
 // Tolerant gegenueber Gross-/Kleinschreibung und Leerzeichen, weil das Modell
@@ -44,6 +57,25 @@ const RE_ANTWORTEN = /\[\[\s*antworten\s*:([^\]]{0,300}?)\]\]/gi;
 // Form (a + U+0308) gleich mit.
 const RE_VORSCHLAEGE = /\[\[\s*vorschl(?:ae|\u00e4|a\u0308)ge\s*:([^\]]{0,300}?)\]\]/gi;
 const RE_VERBINDEN = /\[\[\s*verbinden\s*\]\]/gi;
+
+// Seit dem 25.09.2026 (Knoepfe in Telegram, Etappe 2): die Skala nach dem
+// Training und Verweise in die App. Beide setzt nur der Code — das Modell
+// kennt sie nicht, die Anleitung unten nennt sie bewusst nicht.
+const RE_RPE = /\[\[\s*rpe\s*:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*\]\]/gi;
+const RE_VERWEIS = /\[\[\s*link\s*:([^\]]{0,300}?)\]\]/gi;
+
+/**
+ * Ein Pfad der eigenen App: genau ein "/" am Anfang, nur harmlose Zeichen.
+ *
+ * WARUM SO STRENG: ein Verweis wird in Telegram ein Knopf mit Adresse. Schafft
+ * es "[[link: … | https://…]]" ueber ein hochgeladenes Dokument in eine
+ * Antwort des Modells, waere das ein Knopf auf eine fremde Seite im Namen des
+ * Coachs. Ein Pfad ohne Schema und ohne "//" kann nirgendwohin ausser in die
+ * App fuehren.
+ */
+export function istAppPfad(pfad: string): boolean {
+  return pfad.length <= 200 && /^\/(?!\/)[A-Za-z0-9/_\-#?=&.%]*$/.test(pfad);
+}
 
 /** Alles Uebrige, das wie ein Marker aussieht — unbekannter Name, Tippfehler. */
 const RE_RESTMARKER = /\[\[[^\]]{0,300}?\]\]/g;
@@ -73,7 +105,7 @@ function zerlege(roh: string, senden: boolean): Antwortchip[] {
  * waehrend des Streamings — dann wird ein angefangener Marker mit abgeschnitten.
  */
 export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
-  if (!inhalt) return { text: "", chips: [], verbinden: false };
+  if (!inhalt) return { text: "", chips: [], verbinden: false, rpe: null, verweise: [] };
 
   const chips: Antwortchip[] = [];
   for (const m of inhalt.matchAll(RE_ANTWORTEN)) chips.push(...zerlege(m[1], true));
@@ -82,7 +114,23 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
   const verbinden = RE_VERBINDEN.test(inhalt);
   RE_VERBINDEN.lastIndex = 0; // test() auf einem /g-Regex merkt sich die Position
 
-  let text = inhalt.replace(RE_ANTWORTEN, "").replace(RE_VORSCHLAEGE, "").replace(RE_VERBINDEN, "");
+  // Eine Nachricht fragt nach EINER Einheit; stehen zwei da, gilt die letzte.
+  let rpe: string | null = null;
+  for (const m of inhalt.matchAll(RE_RPE)) rpe = m[1].toLowerCase();
+
+  const verweise: ChatVerweis[] = [];
+  for (const m of inhalt.matchAll(RE_VERWEIS)) {
+    const [beschriftung, pfad] = m[1].split("|").map((t) => t.replace(/\[\[|\]\]/g, "").trim());
+    // Was kein Pfad der App ist, faellt stillschweigend weg — siehe istAppPfad.
+    if (beschriftung && pfad && istAppPfad(pfad)) verweise.push({ text: beschriftung.slice(0, MAX_LAENGE), pfad });
+  }
+
+  let text = inhalt
+    .replace(RE_ANTWORTEN, "")
+    .replace(RE_VORSCHLAEGE, "")
+    .replace(RE_VERBINDEN, "")
+    .replace(RE_RPE, "")
+    .replace(RE_VERWEIS, "");
 
   // AUFFANGNETZ. Alles, was noch wie ein Marker aussieht, fliegt raus — auch
   // wenn wir den Namen nicht kennen ([[options: …]], [[connect]]) oder das
@@ -126,7 +174,7 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
     return true;
   });
 
-  return { text: text.trimEnd(), chips: eindeutig.slice(0, MAX_CHIPS), verbinden };
+  return { text: text.trimEnd(), chips: eindeutig.slice(0, MAX_CHIPS), verbinden, rpe, verweise };
 }
 
 /**
@@ -138,15 +186,42 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
  * Verbindungs-Karte tritt ein Verweis auf die Seite an ihre Stelle — der
  * Fragenkatalog sagt dem Coach woertlich, die Karte erscheine "direkt hier im
  * Chat", und das stimmt bei Telegram nicht.
+ *
+ * Telegram baut seit dem 25.09.2026 Knoepfe daraus (lib/telegramTasten.ts) und
+ * braucht diese Fassung nur noch als Rueckfall, wenn es die Knoepfe ablehnt.
+ * WhatsApp hat keine — dort bleibt es bei dieser Form.
  */
 export function strippeMarker(inhalt: string, appUrl?: string): string {
-  const { text, chips, verbinden } = leseMarker(inhalt);
+  const m = leseMarker(inhalt);
+  const zusatz = markerAlsText(m, appUrl);
+  return zusatz.length > 0 ? `${m.text}\n\n${zusatz.join("\n")}`.trim() : m.text;
+}
+
+/**
+ * Der Verlauf fuer das MODELL: ohne die Marker, die nur der Code setzt
+ * ([[rpe: …]], [[link: …]]).
+ *
+ * Das Modell kennt sie nicht und soll sie nicht nachahmen: eine erfundene
+ * Einheiten-Kennung ergaebe eine Skala, die ins Leere zeigt. [[antworten: …]]
+ * bleibt stehen — die kennt es aus seiner Anleitung, und es soll sehen, was es
+ * zuletzt angeboten hat.
+ */
+export function ohneCodeMarker(inhalt: string): string {
+  return inhalt.replace(RE_RPE, "").replace(RE_VERWEIS, "").trimEnd();
+}
+
+/** Die Zeilen, die strippeMarker unter den Text schreibt — Antworten, Skala, Verweise. */
+export function markerAlsText(m: MarkerErgebnis, appUrl?: string): string[] {
   const zusatz: string[] = [];
-  if (chips.length > 0) zusatz.push(chips.map((c) => c.text).join(" · "));
-  if (verbinden) {
+  if (m.chips.length > 0) zusatz.push(m.chips.map((c) => c.text).join(" · "));
+  // "1 bis 10" im Satz: daran erkennt die Schnellantwort eine getippte Zahl
+  // als Antwort (lib/engines/quickReply.ts), auch ohne Knoepfe.
+  if (m.rpe) zusatz.push(`Wie anstrengend war es? Antworte mit einer Zahl von 1 bis 10 (${RPE_HINWEIS}).`);
+  if (m.verbinden) {
     zusatz.push(`Geräte verbinden: ${appUrl ? `${appUrl}/verbindungen` : "unter Verbindungen in der App"}`);
   }
-  return zusatz.length > 0 ? `${text}\n\n${zusatz.join("\n")}`.trim() : text;
+  for (const v of m.verweise) zusatz.push(appUrl ? `${v.text}: ${appUrl}${v.pfad}` : v.text);
+  return zusatz;
 }
 
 /**

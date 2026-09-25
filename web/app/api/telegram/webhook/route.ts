@@ -66,7 +66,8 @@ export async function POST(req: Request) {
       // GAR KEINE Antwort und muesste raten, ob seine Nachricht angekommen ist
       // (live genau so passiert). Eine kurze Rückmeldung ist ehrlicher als
       // Stille — der eigentliche Fehler steht im Log.
-      const chatId = update.message?.chat.id;
+      // Auch bei einem Tipp auf einen Knopf: der Chat steht dann an der Nachricht mit den Knoepfen.
+      const chatId = update.message?.chat.id ?? update.callback_query?.message?.chat.id;
       if (chatId != null) {
         try {
           await sendMessage(chatId, "Da ist bei mir gerade etwas schiefgelaufen — deine Nachricht ist angekommen, aber ich konnte sie nicht verarbeiten. Schick sie mir bitte nochmal.");

@@ -3,7 +3,8 @@ import { einwilligungsAdresse } from "@/lib/einwilligung";
 import CoachChat from "@/components/CoachChat";
 import { requireExistingUser } from "@/lib/auth";
 import { dispatchProactiveCheck } from "@/lib/proactive";
-import { getAthleteProfile, getCoachMessages, getConnections } from "@/lib/repo";
+import { getAthleteProfile, getCoachMessages, getConnections, getRpeStand } from "@/lib/repo";
+import { leseMarker } from "@/lib/chatMarker";
 import { verbindungsStatusFuer } from "@/lib/verbindungsStatus";
 import { nameFuerStil } from "@/lib/coachStil";
 import { todayIsoIn } from "@/lib/time";
@@ -69,6 +70,14 @@ export default async function CoachPage({
   // Kontexts jeder künftigen Coach-Anfrage werden und diese pauschal
   // ablehnen lassen ("text content blocks must be non-empty").
   const filteredHistory = history.filter((m) => m.content.trim().length > 0);
+
+  // Die Skala nach dem Training (components/coach/RpeSkala.tsx) zeigt, was
+  // schon gewaehlt ist — auch per Telegram oder von der Uhr. Eine Abfrage fuer
+  // alle Einheiten, nach denen der Verlauf fragt.
+  const rpeIds = [
+    ...new Set(filteredHistory.flatMap((m) => (m.role === "assistant" ? [leseMarker(m.content).rpe].filter((x): x is string => Boolean(x)) : []))),
+  ];
+  const rpeStand = await getRpeStand(user.sub, rpeIds);
 
   // Zeit und Tag je Nachricht in der Zeitzone des Athleten — der Client zieht
   // daraus die Tages-Trenner ("Heute", "Gestern", "Mi 03.09.") und die Uhrzeit
@@ -144,6 +153,7 @@ export default async function CoachPage({
       botUsername={process.env.TELEGRAM_BOT_USERNAME}
       whatsappNumber={process.env.WHATSAPP_DISPLAY_NUMBER}
       coachName={nameFuerStil(profile.coachStyle)}
+      rpeStand={rpeStand}
     />
     </>
   );

@@ -58,6 +58,7 @@
 // getCoachMessages) — sonst zoege jeder Test dieses Moduls repo → db mit.
 
 import { zonenTeile } from "./time";
+import { ohneCodeMarker } from "./chatMarker";
 
 /** Wie weit die proaktiven Pfade zurueckschauen. */
 export const PROAKTIV_VERLAUF_STUNDEN = 24;
@@ -123,7 +124,7 @@ export function renderProaktivVerlauf(
     const wann = teile.iso === heute ? uhr : `gestern ${uhr}`;
     const wer = z.role === "user" ? "Er" : "Du";
     const max = z.role === "user" ? MAX_ZEICHEN_ATHLET : MAX_ZEICHEN_COACH;
-    return `[${wann}] ${wer}: ${kuerze(z.content.trim().replace(/\s+/g, " "), max)}`;
+    return `[${wann}] ${wer}: ${kuerze(ohneCodeMarker(z.content).trim().replace(/\s+/g, " "), max)}`;
   });
   return `<letzte_wortwechsel>\nWas ihr zuletzt geschrieben habt, juengste Zeile zuletzt (Ortszeit, "Du" bist du selbst):\n${rendered.join("\n")}\n</letzte_wortwechsel>`;
 }

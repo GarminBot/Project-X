@@ -19,8 +19,9 @@ import type { AthleteState } from "./state";
 import { ohneSprachMarker } from "../telegramDatei";
 import { einheitNachricht, tagKurzText, type PlanNachrichtEingabe } from "../planRender";
 import { shiftIsoDate, weekdayShortZurich } from "../time";
-import { publicAppUrl } from "../appUrl";
-import { ESSPLAN_PFAD, essplanHeuteText, type GespeicherterPlan } from "../essplan";
+import { essplanHeuteText, type GespeicherterPlan } from "../essplan";
+import { leseMarker } from "../chatMarker";
+import { rpeWort } from "../rpeSkala";
 
 export type QuickReply = {
   /** Fertiger Text an den Athleten. */
@@ -118,7 +119,9 @@ const DANK_EMOJI = ["👍", "👌", "🙏", "💪", "🔥", "✅", "😊", "🙂
  * eine uebersehene Frage verschluckt die Antwort.
  */
 export function fragtNach(letzteCoachNachricht: string): boolean {
-  if (/\[\[\s*(antworten|vorschl)/i.test(letzteCoachNachricht)) return true;
+  // Die Skala nach dem Training ([[rpe: …]]) ist ebenfalls eine Frage: ein
+  // „gut" darauf beschreibt das Empfinden und gehoert zum Coach.
+  if (/\[\[\s*(antworten|vorschl|rpe)/i.test(letzteCoachNachricht)) return true;
   const text = letzteCoachNachricht.replace(/\[\[[\s\S]*?\]\]/g, "").trim();
   return text.slice(-160).includes("?");
 }
@@ -164,7 +167,8 @@ function tagAntwort(state: AthleteState, datum: string, wort: string): string {
   if (einheiten.length === 0) {
     return `${kopf}\nNichts geplant. Willst du etwas machen, sag es mir — dann plane ich es ein.`;
   }
-  return [kopf, ...einheiten.map((e) => einheitNachricht(e, false)), `Mit Videos: ${publicAppUrl()}/plan`].join("\n\n");
+  // Der Verweis wird in Telegram ein Knopf (lib/telegramTasten.ts), im Web-Chat ein Link.
+  return [kopf, ...einheiten.map((e) => einheitNachricht(e, false)), "[[link: Plan mit Videos öffnen | /plan]]"].join("\n\n");
 }
 
 /** /woche und /plan: je Tag eine Zeile, eine zweite Einheit darunter mit "+". */
@@ -217,7 +221,7 @@ function befehlsAntwort(befehl: Kurzbefehl, state: AthleteState, zusatz: Schnell
     case "woche":
       return {
         art: "woche",
-        text: ["**Deine nächsten 7 Tage**", ...tageZeilen(state, 7), "", `Mit Aufbau: /heute und /morgen · ganzer Plan: ${publicAppUrl()}/plan`].join("\n"),
+        text: ["**Deine nächsten 7 Tage**", ...tageZeilen(state, 7), "", "Mit Aufbau: /heute und /morgen", "[[link: Plan öffnen | /plan]]"].join("\n"),
       };
     case "plan":
       return { art: "plan", text: ["**Das steht an**", ...tageZeilen(state, 2)].join("\n") };
@@ -227,7 +231,6 @@ function befehlsAntwort(befehl: Kurzbefehl, state: AthleteState, zusatz: Schnell
       const r = essplanHeuteText({
         plan: zusatz.essplan ?? null,
         heute: state.today,
-        link: `${publicAppUrl()}${ESSPLAN_PFAD}`,
         versandtag: state.profile.essplanVersandtag ?? null,
         spur: state.profile.essplanSpur ?? null,
       });
@@ -289,17 +292,21 @@ export function schnellAntwort(
   const wert = alsRpe(roh);
   if (wert != null) {
     const gefragt = /gefühlt|gefuehlt|anstrengend|1 bis 10|1-10|rpe/i.test(letzteCoachNachricht);
-    // Nur Einheiten der letzten zwei Tage, die noch keine Bewertung haben —
-    // sonst landet eine Zahl auf einer beliebigen alten Aktivität.
+    // Fragt die Nachricht nach EINER bestimmten Einheit ([[rpe: …]], die
+    // Rueckmeldung nach dem Training), gilt die Zahl ihr — auch als Korrektur
+    // eines schon gesetzten Werts. Sonst wie bisher: nur Einheiten der letzten
+    // zwei Tage ohne Bewertung, damit eine Zahl nicht auf einer beliebigen
+    // alten Aktivitaet landet.
+    const markiert = leseMarker(letzteCoachNachricht).rpe;
     const grenze = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
-    const offen = state.activities.find((a) => a.date >= grenze && a.rpe == null);
+    const offen =
+      (markiert ? state.activities.find((a) => a.id === markiert) : undefined) ??
+      state.activities.find((a) => a.date >= grenze && a.rpe == null);
     if (gefragt && offen) {
-      const einordnung =
-        wert <= 3 ? "locker" : wert <= 5 ? "moderat" : wert <= 7 ? "fordernd" : wert <= 9 ? "hart" : "am Limit";
       return {
         art: "rpe",
         rpe: { activityId: offen.id, wert },
-        text: `Notiert: ${wert}/10 für ${offen.title} — ${einordnung}. Fliesst ab jetzt in deine Belastungsrechnung ein.`,
+        text: `Notiert: ${wert}/10 für ${offen.title} — ${rpeWort(wert)}. Fliesst ab jetzt in deine Belastungsrechnung ein.`,
       };
     }
     return null; // Zahl ohne passenden Zusammenhang: normal beantworten lassen.

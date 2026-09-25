@@ -93,6 +93,12 @@ export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T
       // Quelle die echte Spur der anderen.
       if (!hatSpur(base.route) && hatSpur(other.route)) base.route = other.route;
       if (base.stravaSegments == null && other.stravaSegments != null) base.stravaSegments = other.stravaSegments;
+      // Das Empfinden gilt der realen Einheit, nicht einer Quelle: die Skala
+      // nach dem Training schreibt es an die Zeile, nach der gefragt wurde
+      // (lib/sync.ts), die Uhr an ihre eigene. Fuehrt eine andere Kopie,
+      // fehlte es sonst in Belastungsrechnung und Kontext (25.09.2026).
+      if (base.rpe == null && other.rpe != null) base.rpe = other.rpe;
+      if (base.feeling == null && other.feeling != null) base.feeling = other.feeling;
     }
     if (base.avgPaceMinPerKm == null && base.distanceKm > 0 && base.durationMin > 0) {
       base.avgPaceMinPerKm = Math.round((base.durationMin / base.distanceKm) * 100) / 100;
@@ -436,6 +442,9 @@ export type LoggedActivity = {
   avgHr: number | null;
   avgPaceMinPerKm: number | null;
   source: string;
+  /** Empfinden 1–10 und Gefuehl — wie der Puls aus der Zweitquelle ergaenzt (siehe unten). */
+  rpe?: number | null;
+  feeling?: string | null;
   /**
    * Optional, damit reine Anzeige-Aufrufer unberuehrt bleiben.
    *

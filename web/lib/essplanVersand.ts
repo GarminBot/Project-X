@@ -118,7 +118,7 @@ export async function versendeEssplan(
     // Je gespeichertem Stand genau einmal: ein neu erstellter Plan fuer
     // denselben Starttag ist ein neuer Anlass, derselbe Stand nicht.
     dedupKey: `${p.plan.start}@${p.plan.erstelltAm.toISOString()}`,
-    text: kurznachricht({ plan: p.plan, heute: p.heute, link: essplanLink(), ohneAngaben: p.ohneAngaben }),
+    text: kurznachricht({ plan: p.plan, heute: p.heute, ohneAngaben: p.ohneAngaben }),
     mail: (name) => essplanMail(name, { ...p, userId }),
   });
 }
