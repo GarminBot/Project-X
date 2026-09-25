@@ -8,6 +8,11 @@ import { readFileSync } from "node:fs";
 
 import { WEB } from "./pfade.mjs";
 const U = "b43e90d9-17be-4f98-9ada-660250b03c84";
+
+// Zeitstempel aus JavaScript, nicht mit now() der Datenbank: mit zeitreise.cjs
+// laeuft die JS-Uhr auf dem Demo-Tag, Postgres bliebe beim echten Datum — und
+// "vor 6 Minuten" hiesse dann "in 10 Tagen". Ohne Zeitreise dasselbe wie now().
+const JETZT = () => `'${new Date().toISOString()}'::timestamptz`;
 const require = createRequire(WEB + "/package.json");
 const { Pool } = require("pg");
 const env = Object.fromEntries(
@@ -21,8 +26,8 @@ const pool = new Pool({ connectionString: env.DATABASE_URL });
 const was = process.argv[2];
 try {
   if (was === "kalender") {
-    const a = await pool.query("update calendars set last_error=null, last_synced_at=now() where user_id=$1", [U]);
-    const b = await pool.query("update connections set last_synced_at=now(), meta='{}' where user_id=$1 and provider='ics_feed'", [U]);
+    const a = await pool.query(`update calendars set last_error=null, last_synced_at=${JETZT()} where user_id=$1`, [U]);
+    const b = await pool.query(`update connections set last_synced_at=${JETZT()}, meta='{}' where user_id=$1 and provider='ics_feed'`, [U]);
     console.log("Kalender zurueckgesetzt:", a.rowCount, "Kalender,", b.rowCount, "Verbindung");
   } else if (was === "einrichten-an") {
     await pool.query("update athlete_profiles set coach_intro_completed=false, setup_schritt='plan' where user_id=$1", [U]);

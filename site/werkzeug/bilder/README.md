@@ -18,25 +18,49 @@ sieht anders aus, ein Bild fehlt), lässt die Serie laufen. Rund zehn Minuten.
    Commit (der pre-commit-Hook weist ihn ab).
 4. Einmalig in diesem Ordner: `npm install` (Playwright samt Chromium).
 
+## Der Demo-Tag und die Zeitreise
+
+Die Geschichte der Bilder spielt am **Dienstag, 15.09.2026** (`HEUTE` in
+`seed-demo.mjs`): Morgenlauf erledigt, Lauftreff am Abend, Sitzung um 14 Uhr —
+Morgennachricht, Chat und Bildbeschreibungen der Website erzählen genau diesen
+Tag. Die App nimmt „heute" aber von der Uhr. Damit die Serie an JEDEM Tag
+entstehen kann, laufen Saat, Tagesziel, App-Server und Browser mit derselben
+verschobenen Uhr (`zeitreise.cjs`, seit dem 25.09.2026 — vorher ging es nur an
+einem echten Dienstag). Der Versatz wird einmal gerechnet und allen gegeben:
+
+```bash
+export ZEITREISE_MS=$(node -e "console.log(Date.parse('2026-09-15T17:08:00Z') - Date.now())")   # 19:08 in Zürich
+export ZR="--require $(pwd)/zeitreise.cjs"   # absoluter Pfad, der App-Server startet in web/
+```
+
+Die Datenbank reist nicht mit: Postgres rechnet `now()` mit der echten Uhr.
+Die Ansichten der App vergleichen Daten mit Parametern aus JavaScript, und die
+Saat schreibt ihre Zeitstempel aus JavaScript (`JETZT()`), nicht mit `now()`.
+Wer die Saat erweitert, schreibt Zeitpunkte ebenso — sonst steht im Bild „in
+10 Tagen" statt „vor 6 Minuten".
+
 ## Ablauf
 
 ```bash
 cd site/werkzeug/bilder
-node seed-demo.mjs               # Demo-Konto neu säen (wiederholbar, löscht und schreibt)
-cd ../../../web && node --import ./tests/register.mjs ../site/werkzeug/bilder/tageskey.mjs && cd ../site/werkzeug/bilder
+NODE_OPTIONS="$ZR" node seed-demo.mjs   # Demo-Konto neu säen (wiederholbar, löscht und schreibt) — OHNE laufenden App-Server
+cd ../../../web && NODE_OPTIONS="$ZR" node --import ./tests/register.mjs ../site/werkzeug/bilder/tageskey.mjs && cd ../site/werkzeug/bilder
                                  # Tagesziel mit gültigem Fingerabdruck, sonst „Tagesziel fehlt"
 node serie.mjs                   # Auftragslisten erzeugen (serie.json, einrichten.json)
+# App-Server mit derselben Uhr: in web/  NODE_OPTIONS="$ZR" npm run dev -- -p 3011
+#   (vorher `rm -rf web/.next`, wenn dort zuletzt gebaut wurde — sonst 404 auf Unterseiten)
 node demo-db.mjs einrichten-an && node shot.mjs einrichten.json; node demo-db.mjs einrichten-aus
-node demo-db.mjs kalender        # Fehlspur des Demo-Kalenders löschen (Adresse ist erfunden)
-node shot.mjs serie.json         # alle Ausschnitte, hell und dunkel, direkt als WebP
+NODE_OPTIONS="$ZR" node demo-db.mjs kalender   # Fehlspur des Demo-Kalenders löschen (Adresse ist erfunden)
+node shot.mjs serie.json         # alle Ausschnitte, hell und dunkel, direkt als WebP (setzt die Browseruhr aus ZEITREISE_MS)
 node bilder-manifest.mjs         # lib/bilder.ts aus den Dateien erzeugen
 node og.mjs                      # Vorschaukarte og.png und die Icons
 cd ../.. && npm test && npm run build
 node werkzeug/bilder/statik.mjs & node werkzeug/bilder/pruefe.mjs   # Export prüfen: rollt nichts, kein Bild kaputt, keine Überschneidung
 ```
 
-`seed-demo.mjs` trägt das Datum HEUTE fest ein (die Bildserie zeigt „heute" —
-Uhrzeit ist die des Rechners). Vor einem neuen Lauf das Datum anpassen.
+Ohne `ZEITREISE_MS` laufen alle Schritte mit der echten Uhr — dann muss
+`HEUTE` in `seed-demo.mjs` das heutige Datum sein, und die Texte der Website
+stimmen nur an einem Dienstag.
 
 ## Was die Bilder sein müssen
 

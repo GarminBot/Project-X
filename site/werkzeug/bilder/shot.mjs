@@ -40,6 +40,14 @@ for (const a of auftraege) {
     locale: "de-CH",
     timezoneId: "Europe/Zurich",
   });
+  // Zeitreise (zeitreise.cjs): die Browseruhr auf denselben Zeitpunkt wie der
+  // App-Server — sonst zeigte die Live-Uhr im Bild das echte Datum neben dem
+  // Demo-Tag. setFixedTime friert nur Date ein, Zeitgeber laufen weiter.
+  const versatz = Number(process.env.ZEITREISE_MS) || 0;
+  if (versatz) {
+    const schonVerschoben = globalThis.__zeitreise?.versatz === versatz;
+    await ctx.clock.setFixedTime(new Date(schonVerschoben ? Date.now() : Date.now() + versatz));
+  }
   const p = await ctx.newPage();
   try {
     await p.goto(a.url, { waitUntil: "networkidle", timeout: 120000 });

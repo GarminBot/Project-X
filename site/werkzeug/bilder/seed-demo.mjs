@@ -22,6 +22,11 @@ if (!/localhost|127\.0\.0\.1/.test(env.DATABASE_URL)) throw new Error("Nur gegen
 const pool = new Pool({ connectionString: env.DATABASE_URL });
 const U = "b43e90d9-17be-4f98-9ada-660250b03c84";
 const HEUTE = "2026-09-15"; // Dienstag — das einzige Datum, das von Hand gesetzt wird
+
+// Zeitstempel aus JavaScript, nicht mit now() der Datenbank: mit zeitreise.cjs
+// laeuft die JS-Uhr auf dem Demo-Tag, Postgres bliebe beim echten Datum — und
+// "vor 6 Minuten" hiesse dann "in 10 Tagen". Ohne Zeitreise dasselbe wie now().
+const JETZT = () => `'${new Date().toISOString()}'::timestamptz`;
 // Alles, was am Kalender haengt, leitet sich davon ab: der Donnerstag mit der
 // Erkaeltung, das Plauschturnier am Samstag der Folgewoche. Sonst aendert wer
 // HEUTE anpasst eine Stelle und uebersieht vier.
@@ -91,8 +96,8 @@ async function run() {
          weekly_goal_hours=6, sport='laufsport', secondary_sports=$4, level='amateur', coach_style='partner',
          morning_briefing_enabled=true, morning_briefing_time='06:30', morning_briefing_last_sent_date=$5,
          nutrition_check_last_sent_date=$5, performance_settings=$6, nutrition_targets=$7,
-         plan_phase_label='Aufbau', plan_phase_focus=$8, plan_last_regenerated_at=now() - interval '20 hours',
-         plan_last_attempt_at=now() - interval '20 hours', plan_last_regeneration_error=null,
+         plan_phase_label='Aufbau', plan_phase_focus=$8, plan_last_regenerated_at=${JETZT()} - interval '20 hours',
+         plan_last_attempt_at=${JETZT()} - interval '20 hours', plan_last_regeneration_error=null,
          training_skeleton=$9, setup_completed_at='2026-08-01 07:40:00', setup_schritt=null,
          coach_intro_completed=true, probezeit_frei_dauerhaft=true, cycle_consent_at=null,
          wake_state=null, race_candidates=null, plan_batch=null, coach_last_turn=null, proactive_last_run=null,
@@ -121,7 +126,7 @@ async function run() {
 
     // ---- Verbindungen ----------------------------------------------------
     await c.query(
-      `update connections set last_synced_at = now() - interval '6 minutes', external_id='demo-garmin',
+      `update connections set last_synced_at = ${JETZT()} - interval '6 minutes', external_id='demo-garmin',
          meta = $2 where user_id=$1 and provider='garmin'`,
       [U, JSON.stringify({ letzteLieferung: { at: new Date(Date.now() - 6 * 60000).toISOString(), anzahl: 1 }, letzterSync: { at: new Date(Date.now() - 6 * 60000).toISOString(), teile: [{ name: "Aktivitäten", fehler: false, ergebnis: "1 neue Einheit" }, { name: "Gesundheit", fehler: false, ergebnis: "Schlaf, Ruhepuls, HRV für heute" }] } })],
     );
@@ -129,7 +134,7 @@ async function run() {
     if (!stravaVorhanden) {
       await c.query(
         `insert into connections (id, user_id, provider, access_token_enc, refresh_token_enc, expires_at, external_id, meta, connected_at, last_synced_at)
-         values ($1,$2,'strava','demo','demo', now() + interval '5 hours', '7788123', $3, '2026-08-01 08:05:00', now() - interval '12 minutes')`,
+         values ($1,$2,'strava','demo','demo', ${JETZT()} + interval '5 hours', '7788123', $3, '2026-08-01 08:05:00', ${JETZT()} - interval '12 minutes')`,
         [randomUUID(), U, JSON.stringify({ letzteLieferung: { at: new Date(Date.now() - 12 * 60000).toISOString(), anzahl: 1 } })],
       );
     }
@@ -308,7 +313,7 @@ async function run() {
     ];
     for (const r of races) {
       await c.query(
-        `insert into races (id, user_id, name, date, priority, sport, kind, end_date, note, created_at, updated_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,now(),now())`,
+        `insert into races (id, user_id, name, date, priority, sport, kind, end_date, note, created_at, updated_at) values ($1,$2,$3,$4,$5,$6,$7,$8,$9,${JETZT()},${JETZT()})`,
         [randomUUID(), U, r[0], r[1], r[2], r[3], r[4], r[5], r[6]],
       );
     }
@@ -319,13 +324,13 @@ async function run() {
     const kalConn = randomUUID();
     await c.query(
       `insert into connections (id, user_id, provider, access_token_enc, refresh_token_enc, expires_at, external_id, meta, connected_at, last_synced_at)
-       values ($1,$2,'ics_feed','','',null,null,'{}','2026-08-01 08:10:00', now() - interval '9 minutes')`,
+       values ($1,$2,'ics_feed','','',null,null,'{}','2026-08-01 08:10:00', ${JETZT()} - interval '9 minutes')`,
       [kalConn, U],
     );
     const kal = randomUUID();
     await c.query(
       `insert into calendars (id, user_id, provider, connection_id, external_id, name, timezone, writable, read_enabled, include_titles, write_target, race_source, last_synced_at, created_at)
-       values ($1,$2,'ics_feed',$3,'https://kalender.demo.invalid/arbeit.ics','Arbeit','Europe/Zurich',false,true,true,false,false,now() - interval '9 minutes','2026-08-01 08:10:00')`,
+       values ($1,$2,'ics_feed',$3,'https://kalender.demo.invalid/arbeit.ics','Arbeit','Europe/Zurich',false,true,true,false,false,${JETZT()} - interval '9 minutes','2026-08-01 08:10:00')`,
       [kal, U, kalConn],
     );
     const ev = [
@@ -337,14 +342,14 @@ async function run() {
     for (const e of ev) {
       await c.query(
         `insert into calendar_events (id, user_id, calendar_id, external_id, start_date, start_time, end_date, end_time, all_day, busy, title, location, owned_by_us, updated_at)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,true,$10,$11,false,now())`,
+         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,true,$10,$11,false,${JETZT()})`,
         [randomUUID(), U, kal, `demo-ev-${e[0]}-${e[1] ?? "tag"}`, e[0], e[1], e[2], e[3], e[4], e[5], e[6]],
       );
     }
     for (const [von, bisZ] of [["08:30", "12:00"], ["13:30", "17:00"]]) {
       await c.query(
         `insert into tagesbloecke (id, user_id, date, weekdays, regel_id, entfaellt, start_time, end_time, all_day, title, quelle, created_at, updated_at)
-         values ($1,$2,null,$3,null,false,$4,$5,false,'Arbeit','chat',now(),now())`,
+         values ($1,$2,null,$3,null,false,$4,$5,false,'Arbeit','chat',${JETZT()},${JETZT()})`,
         [randomUUID(), U, JSON.stringify([1, 2, 3, 4, 5]), von, bisZ],
       );
     }
@@ -439,7 +444,7 @@ async function run() {
       erfolgreich: ["Trainingsstatus", "VO2max", "Fitnessalter", "Training Readiness", "Wettkampfprognosen", "Laktatschwelle", "Tagesübersicht"],
       fehlgeschlagen: [], leer: ["Hill Score"],
     };
-    await c.query(`insert into garmin_metrics (id, user_id, date, payload, fetched_at) values ($1,$2,$3,$4, now() - interval '18 minutes')`, [randomUUID(), U, HEUTE, JSON.stringify(snap)]);
+    await c.query(`insert into garmin_metrics (id, user_id, date, payload, fetched_at) values ($1,$2,$3,$4, ${JETZT()} - interval '18 minutes')`, [randomUUID(), U, HEUTE, JSON.stringify(snap)]);
 
     // ---- Gedaechtnis, Dedup -------------------------------------------------
     for (const [q, text] of [
@@ -447,10 +452,10 @@ async function run() {
       ["coach-memo", "Verträgt keine Gels. Verpflegung im Wettkampf mit Riegeln und Bananen."],
       ["chat", "Lauftreff dienstags 19:00 ist fix, Vereinstermin."],
     ]) {
-      await c.query(`insert into memory_entries (id, user_id, content, source, created_at) values ($1,$2,$3,$4, now() - interval '20 days')`, [randomUUID(), U, text, q]);
+      await c.query(`insert into memory_entries (id, user_id, content, source, created_at) values ($1,$2,$3,$4, ${JETZT()} - interval '20 days')`, [randomUUID(), U, text, q]);
     }
     for (const kind of ["morning", "zweitmeinung", "nutrition", "alarm"]) {
-      await c.query(`insert into sent_notifications (id, user_id, kind, dedup_key, created_at, confirmed_at) values ($1,$2,$3,$4, now(), now())`, [randomUUID(), U, kind, HEUTE]);
+      await c.query(`insert into sent_notifications (id, user_id, kind, dedup_key, created_at, confirmed_at) values ($1,$2,$3,$4, ${JETZT()}, ${JETZT()})`, [randomUUID(), U, kind, HEUTE]);
     }
 
     // Was im Bild steht, steht auch in lib/demoZahlen.ts: die

@@ -13,13 +13,13 @@ export const BILDER = {
   "chat-zahl": { breite: 1200, hoehe: 320 },
   "coach-chat": { breite: 1200, hoehe: 900 },
   "dashboard-handy": { breite: 780, hoehe: 1386 },
-  "dashboard-zahlen": { breite: 1200, hoehe: 344 },
-  "einrichten-zeit": { breite: 1200, hoehe: 830 },
+  "dashboard-zahlen": { breite: 1200, hoehe: 332 },
+  "einrichten-zeit": { breite: 1200, hoehe: 824 },
   "ernaehrung-heute": { breite: 1200, hoehe: 900 },
-  "kalender-freigaben": { breite: 1200, hoehe: 260 },
+  "kalender-freigaben": { breite: 1200, hoehe: 261 },
   "plan-saison": { breite: 1200, hoehe: 900 },
   "plan-woche": { breite: 1200, hoehe: 900 },
-  "profil-zyklus": { breite: 1200, hoehe: 265 },
+  "profil-zyklus": { breite: 1200, hoehe: 288 },
   "verbindungen": { breite: 1200, hoehe: 900 },
 } as const;
 
