@@ -431,7 +431,7 @@ der es ausprobiert.
 
 1. **Eigenes Projekt** auf [console.cloud.google.com](https://console.cloud.google.com) anlegen, z.B. "sniixx Google Health" — bewusst NICHT das Projekt des Google-Kalenders: die spätere Sicherheitsprüfung gilt pro Projekt.
 2. **API aktivieren:** [console.developers.google.com/apis/library/health.googleapis.com](https://console.developers.google.com/apis/library/health.googleapis.com) → "Google Health API". Keine Warteliste, kein Antragsformular.
-3. **Branding** (Google Auth Platform): App-Name "sniixx", Support-Mail `info@sniixx.com`, Startseite `https://sniixx.com`, Datenschutz `https://sniixx.com/datenschutz`, autorisierte Domain `sniixx.com`.
+3. **Branding** (Google Auth Platform): App-Name "Sniixx Coach" (Entscheid vom 24.09.2026), Support-Mail `info@sniixx.com`, Startseite `https://sniixx.com`, Datenschutz `https://sniixx.com/datenschutz`, autorisierte Domain `sniixx.com`.
 4. **Zielgruppe:** Nutzertyp "Extern". Googles Anleitung sagt Status "Testing" — **nicht tun:** im Testmodus stellt Google Refresh-Tokens aus, die nach 7 Tagen ablaufen, jeder Athlet müsste wöchentlich neu verbinden (dieselbe Falle wie beim Kalender, 12c). Stattdessen "App veröffentlichen" → "In Produktion". Ohne Verifizierung zeigt Google dann beim Verbinden "Google hat diese App nicht überprüft" (weiter über "Erweitert"), und es gilt ein Deckel von 100 Nutzern.
 5. **Scopes** ([console.developers.google.com/auth/scopes](https://console.developers.google.com/auth/scopes), nach "Google Health API" filtern), **genau diese vier**, alle `readonly`: `activity_and_fitness` (Trainings, Schritte, VO2max), `health_metrics_and_measurements` (Puls, Ruhepuls, HRV, SpO2, Atmung, Gewicht, Körperfett), `sleep` (Nächte mit Phasen), `settings` (Geräteliste für das Coach-Werkzeug). **Nicht** dazunehmen: `profile` (die Identität kommt über jeden der vier), `location` (kein TCX-Export gebaut), `nutrition` (Ernährung kommt aus der eigenen Foto-Analyse) und keine `writeonly`-Scopes — die App schreibt nichts zurück. Jeder Health-Scope ist "restricted": in der Verifizierung braucht jeder eine eigene Begründung und muss im Demovideo in Verwendung zu sehen sein; ein Scope ohne Verwendung ist ein Ablehnungsgrund. Die Liste steht wortgleich in `lib/googleHealth.ts` (`GOOGLE_HEALTH_SCOPES`); der Callback prüft, dass der Athlet alle Haken gesetzt hat, und nennt sonst die fehlenden.
 6. **OAuth-Client** ([console.developers.google.com/apis/credentials](https://console.developers.google.com/apis/credentials)): Typ "Webanwendung", Redirect-URIs `https://sniixx.com/api/connections/google-health/callback`, `https://app.sniixx.com/api/connections/google-health/callback` und `http://localhost:3000/api/connections/google-health/callback`.
@@ -1116,9 +1116,10 @@ auf dem iPhone in Safari Teilen → „Zum Home-Bildschirm" mit dem Sniixx-Symbo
 
 **Beim Domain-Wechsel** (WECHSEL-CHECKLISTE.md): eine installierte App hängt an ihrer Herkunft.
 Wer Sniixx unter `sniixx.com` installiert hat, behält die Installation; nach dem Umzug öffnet sie
-die Weiterleitung auf `app.sniixx.com` in einem Fenster mit sichtbarer Adressleiste („ausserhalb
-der App"). Neu installieren von der neuen Adresse ist ein Klick — Daten gehen keine verloren, sie
-liegen auf dem Server.
+die **Startseite der Website** (die Startadresse ist `/`, und die Wurzel leitet die Website nicht
+weiter; korrigiert am 25.09.2026 — vorher stand hier, sie öffne die Weiterleitung). Deshalb löscht
+jeder Athlet das alte Symbol und installiert von `app.sniixx.com` neu (WECHSEL-CHECKLISTE, Schritt 14
+kündigt es an). Daten gehen keine verloren, sie liegen auf dem Server.
 
 ## 14. Sicherung und Wiederherstellung (vor jedem Datenbank-Eingriff)
 
@@ -1166,13 +1167,14 @@ Datei, zwei Leser. Bis sie fertig ist, bleibt die App auf `sniixx.com`; die Webs
 3. **Settings → Build & Deployment → „Include source files outside of the Root Directory": AN.**
    Ohne das findet der Build `../web/content` nicht und bricht ab — mit Absicht laut, statt leere
    Rechtstexte zu liefern.
-4. Umgebungsvariablen (Production **und** Preview):
+4. Umgebungsvariablen (die ersten zwei für Production **und** Preview, `NEXT_PUBLIC_SITE_INDEXIEREN`
+   **nur Production** — sonst wird jede Vorschau indexierbar):
 
    | Variable | Heute | Nach dem Wechsel |
    |---|---|---|
    | `NEXT_PUBLIC_APP_URL` | `https://sniixx.com` | `https://app.sniixx.com` |
    | `NEXT_PUBLIC_SITE_URL` | `https://neu.sniixx.com` | `https://sniixx.com` |
-   | `NEXT_PUBLIC_SITE_INDEXIEREN` | (nicht setzen) | `1` |
+   | `NEXT_PUBLIC_SITE_INDEXIEREN` | (nicht setzen) | `1`, nur Production |
 
    Jeder Knopf ins Konto liest `NEXT_PUBLIC_APP_URL` — es gibt im Code keine zweite Adresse.
 5. **Domains → `neu.sniixx.com`** hinzufügen. Die Zone liegt bei Vercel, der DNS-Eintrag entsteht von selbst.

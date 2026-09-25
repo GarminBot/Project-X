@@ -75,6 +75,7 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
   - Öffentliche Kontaktadresse ist überall `info@sniixx.com`, im Code aus `lib/anbieter.ts`; `tests/anbieter.test.mjs` hält Rechtstexte, Website und `security.txt` gleich.
   - Was die App in den Suchindex lässt, entscheidet `lib/indexierung.ts` an `APP_URL` (heute nur `/start` und die Rechtstexte, nach dem Wechsel nichts).
   - Name nach aussen: „Sniixx Coach" (Google, Telegram-Bot per `setMyName`, Stripe), „Sniixx Sync" für die iOS-App. Das Zeichen ist überall das „ii": EINE Zeichnung in `web/public/marke/sniixx.svg`, gleich wie `site/public/favicon.svg`, alle Raster über `npm run marke` (auch das iOS-Icon); `tests/marke.test.mjs` prüft Zeichnung und jedes Bild. Kein zweites Zeichen daneben bauen.
+  - **Der Umzug auf app.sniixx.com hängt allein an `APP_URL`** (25.09.2026): `lib/wechsel.ts` (Wurzel ohne Sitzung, Rechtstext-Links in Fusszeile und Mail) und `lib/indexierung.ts` (noindex). Kein Wechsel-Zweig mehr; wer am Umzug etwas ändert, macht es dort oder in `site/vercel.json`. Die Website reicht die Sync-App-Uploads und `/api/abmelden` per Rewrite durch statt weiterzuleiten: React Native auf iOS verliert bei jeder Weiterleitung den Bearer-Kopf, und den Ein-Klick-Abbestell-POST darf man laut RFC 8058 nicht weiterleiten. Die Betreiber-Schritte stehen als Anleitung in 32 Schritten in [WECHSEL-CHECKLISTE.md](WECHSEL-CHECKLISTE.md).
 
 ## Arbeitsweise
 
@@ -101,7 +102,7 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 **Betrieb**
 - **Datenbank:** Supabase Postgres (eu-central-2, Zuerich), Transaction-Pooler auf Port 6543. RLS auf allen Tabellen, dazu ein Rechte-Entzug fuer `anon`/`authenticated` — RLS allein deckt `TRUNCATE` nicht ab.
 - **Hosting:** Vercel Pro, Region `fra1` (dieselbe Seite wie die Datenbank). App unter **sniixx.com**.
-- **Marketing-Website:** eigenes Vercel-Projekt aus `site/`, statischer Export — seit dem 21.09.2026 mit Fotos, Bewegung und genau einem eigenen Skript (Abschnitt 9 des Auftrags) —, unter **neu.sniixx.com** mit `noindex`. Der Wechsel (Website auf `sniixx.com`, App auf `app.sniixx.com`) ist vorbereitet, aber NICHT vollzogen: [WECHSEL-CHECKLISTE.md](WECHSEL-CHECKLISTE.md).
+- **Marketing-Website:** eigenes Vercel-Projekt aus `site/`, statischer Export — seit dem 21.09.2026 mit Fotos, Bewegung und genau einem eigenen Skript (Abschnitt 9 des Auftrags) —, unter **neu.sniixx.com** mit `noindex`. Der Wechsel (Website auf `sniixx.com`, App auf `app.sniixx.com`) ist vorbereitet, aber NICHT vollzogen: [WECHSEL-CHECKLISTE.md](WECHSEL-CHECKLISTE.md), seit dem 25.09.2026 eine Anleitung in 32 Schritten bis zum Start.
 - **Mail:** Resend, Absender `coach@sniixx.com`, Antworten an `info@sniixx.com`.
 - **Abo:** Stripe, 39 CHF/Monat oder 399 CHF/Jahr, 30 Tage Probezeit. Der Schalter `COACH_PROBEZEIT_AKTIV` steht auf AUS — die Probezeit wird berechnet und angezeigt, sperrt aber nichts.
 - **iOS:** eigene TestFlight-App `ios-sync/` ("Sniixx Sync", bis 24.09.2026 "AI-Coach Sync") fuer Apple Health. HealthKit hat keine Web-API; das ist der einzige Weg.
@@ -171,6 +172,20 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - „Sniixx Coach" steht auf beiden Startseiten, weil Googles Markenprüfung den Namen mit dem Anmeldefenster vergleicht.
   - Damit ist in RELEASE-CHECKLISTE.md kein Code-Punkt mehr offen, nur noch Betreiber-Schritte und Entscheide.
   - Verifiziert: 8 plus 2 Gegenproben am richtigen Test rot; Knopf und Logo bei 390 und 1440 px, hell und dunkel, als verbundenes und als unverbundenes Testkonto (Playwright, Test-Login danach entfernt).
+- **Nachtrag 25.09., der Umzug als Anleitung:** *„mach eine schritt für schritt anleitung, wie ich alles transverieren muss, dass nach der abgearbeiteten anleitung, alles transveriert und ready to go ist“*.
+  - Drei unabhängige Suchen (Code, Anbieter, bei Dritten gespeicherte Adressen) fanden 96 Befunde. Die alte Checkliste lag mehrfach falsch:
+    - Der zweite Stripe-Endpunkt lief nicht parallel, weil die App nur ein Secret kennt.
+    - Die Sync-App verliert bei jeder Weiterleitung den Bearer-Kopf (RN 0.86, `RCTHTTPRequestHandler.mm`) und sperrt sich; Neukoppeln hob die Sperre nicht auf.
+    - Die installierte PWA öffnet danach die Website, nicht die Weiterleitung.
+    - Die `/start`-Regel der Website griff nie.
+  - Ein vierter Prüfer las die fertige Anleitung gegen und fand 24 Punkte, darunter: Der Handtest „Strava trennen“ hätte die Strava-Historie gelöscht (neu geholt werden nur 90 Tage), und die voreingestellte www-Richtung in Vercel hätte alle Host-Regeln ausgehebelt.
+  - Gebaut:
+    - `lib/wechsel.ts` statt Zweig
+    - Rewrites in `site/vercel.json`
+    - `nachNeuerKopplung` in der Sync-App (kommt mit 0.1.2)
+    - Mail-Fuss, Firefox-Hinweis und Probezeit-Text ohne festes `sniixx.com`
+  - Gemessen: Strava akzeptiert `redirect_uri` auf `app.sniixx.com` schon heute (fremde Domain 400). Produktion: 8 Konten, 4 iPhones, kein Abo.
+  - Verifiziert: 12 Gegenproben am richtigen Test rot. Nicht verifizierbar vor dem Abend: ob Vercels Rewrite den Bearer-Kopf durchreicht (Schritt 25 und 26 der Anleitung prüfen es).
 - **Für die nächste Session:**
   - Das lokale Testkonto hat eingewilligt; sonst landet jede Sichtprüfung zuerst auf `/einwilligung`.
   - Die Produktionssicherung vom 24.09. liegt im Klartext in `~/AI-Coach-Sicherung`. Löschen, sobald sie nicht mehr gebraucht wird.
