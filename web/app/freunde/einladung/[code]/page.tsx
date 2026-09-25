@@ -24,8 +24,8 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 export const metadata = { title: "Einladung" };
 
 const PRIMAER =
-  "inline-flex items-center rounded-full bg-brand px-5 py-2 text-[14px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
-const LEISE = "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13.5px] text-ink transition-colors hover:bg-surface-2";
+  "knopf";
+const LEISE = "knopf-zweit";
 
 export default async function EinladungSeite({
   params,
@@ -42,8 +42,8 @@ export default async function EinladungSeite({
   return (
     <div className="mx-auto w-full max-w-[40rem] space-y-8">
       <header className="rise rise-1 space-y-3">
-        <p className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Trainingspartner</p>
-        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-[40px]">
+        <p className="text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Trainingspartner</p>
+        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">
           {einladung ? `${einladung.vonName} möchte mit dir trainieren` : "Diese Einladung gilt nicht mehr"}
         </h1>
         <p className="max-w-[60ch] text-[15px] leading-relaxed text-muted">
@@ -60,8 +60,8 @@ export default async function EinladungSeite({
       )}
 
       {einladung && (
-        <section className="rise rise-2 space-y-4 rounded-2xl border border-hairline p-5">
-          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Was du damit erlaubst</h2>
+        <section className="rise rise-2 space-y-4 rounded-2xl bg-surface border border-hairline p-5">
+          <h2 className="abschnitt-titel">Was du damit erlaubst</h2>
           <p className="text-[15px] leading-relaxed text-ink">
             An den Tagen, die ihr beide anbietet, prüft die App, ob eure Trainings zusammenpassen. Der andere sieht deinen Plan
             nicht — nur, ob der Tag passt.

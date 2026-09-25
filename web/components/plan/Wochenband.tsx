@@ -96,11 +96,15 @@ function blockKlasse(e: BandEinheit): string {
   if (offen) return "border border-dashed border-brand/70 bg-brand/[0.06] text-ink";
   switch (e.typ) {
     case "wettkampf":
-      return "bg-amber-500 text-white dark:text-[#1a1200]";
+      // Dunkle Schrift in BEIDEN Fassungen: Weiss auf amber-500 hat 2.1:1.
+      return "bg-amber-500 text-[#1a1200]";
     case "hit":
-      return "bg-brand text-[color:var(--brand-foreground)]";
+      // Die Flaeche eines Knopfs: Signalrot mit Weiss, auch dunkel.
+      return "bg-brand-fill text-[color:var(--brand-foreground)]";
     case "schwelle":
-      return "bg-brand/65 text-[color:var(--brand-foreground)]";
+      // Eine Stufe heller: Hellrot mit Tinte. Weiss auf 65 % Signalrot
+      // hatte nur 2.9:1.
+      return "bg-rose-400 text-[#1c1414]";
     case "kraft":
       return "bg-brand/12 text-ink ring-1 ring-inset ring-brand/35";
     case "fix":
@@ -120,10 +124,12 @@ function streifenKlasse(e: BandEinheit): string {
   switch (e.typ) {
     case "wettkampf":
       return "bg-amber-500";
+    // Dieselben zwei Rot wie die Bloecke: dunkel waere bg-brand schon
+    // Hellrot und damit von "schwelle" nicht mehr zu unterscheiden.
     case "hit":
-      return "bg-brand";
+      return "bg-brand-fill";
     case "schwelle":
-      return "bg-brand/70";
+      return "bg-rose-400";
     case "kraft":
       return offen ? "bg-brand/30" : "bg-brand/45";
     case "fix":
@@ -262,7 +268,7 @@ function Woche({
             key={t.date}
             className={[
               "min-w-0",
-              t.heute ? "-mx-1 rounded-[6px] bg-[color:var(--brand-tint)] px-1 pb-1 ring-1 ring-inset ring-[color:var(--brand-line)]" : "",
+              t.heute ? "-mx-1 rounded-[10px] bg-[color:var(--brand-tint)] px-1 pb-1 ring-1 ring-inset ring-[color:var(--brand-line)]" : "",
             ].join(" ")}
           >
             <div
@@ -603,7 +609,7 @@ function RueckblickZeile({ t }: { t: BandTag }) {
   if (!wort) return <span className="block py-1.5 text-[12.5px] text-faint">—</span>;
   const [streifen, farbe] =
     t.rueckblick === "gemacht"
-      ? ["bg-brand", "text-muted"]
+      ? ["bg-emerald-500", "text-muted"]
       : t.rueckblick === "ausgefallen"
         ? ["bg-rose-500", "text-rose-600 dark:text-rose-400"]
         : t.rueckblick === "ruhetag"
@@ -636,7 +642,7 @@ function Rueckblickmarke({ t }: { t: BandTag }) {
   if (!wort) return <div className="py-2 text-[11.5px] text-faint">—</div>;
   const [punkt, farbe] =
     t.rueckblick === "gemacht"
-      ? ["bg-brand", "text-muted"]
+      ? ["bg-emerald-500", "text-muted"]
       : t.rueckblick === "ausgefallen"
         ? ["bg-rose-500", "text-rose-600 dark:text-rose-400"]
         : t.rueckblick === "ruhetag"
@@ -669,10 +675,10 @@ function Karte({
   schliessen: () => void;
 }) {
   return (
-    <div className="mt-3 rounded-[8px] border border-hairline bg-surface px-4 py-3.5">
+    <div className="mt-3 rounded-[10px] border border-hairline bg-surface px-4 py-3.5">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <p className="text-[11.5px] uppercase tracking-[0.08em] text-faint">
+          <p className="text-[11.5px] uppercase tracking-[0.06em] text-faint">
             {tagMitDatum(t.date)}
             {t.heute ? " · heute" : ""}
           </p>
@@ -682,7 +688,7 @@ function Karte({
               {r.kind === "trainingslager" ? "" : ` · Prio ${r.priority}`}
             </p>
           ))}
-          <h4 className="mt-1 font-[family-name:var(--font-display)] text-[20px] font-medium leading-tight text-ink">{e.titel}</h4>
+          <h4 className="mt-1 font-[family-name:var(--font-display)] text-[20px] font-bold leading-tight text-ink">{e.titel}</h4>
           <p className="tnum mt-1 text-[12.5px] text-muted">{kennzahlen(e).join(" · ")}</p>
         </div>
         <button
@@ -737,7 +743,7 @@ function UhrZeile({ e, garminVerbunden }: { e: BandEinheit; garminVerbunden: boo
       {e.watchStatus === "pushed" ? (
         <>
           <span className="flex items-center gap-1.5 text-ink">
-            {punkt("bg-brand")}
+            {punkt("bg-emerald-500")}
             Auf der Uhr
           </span>
           {e.watchPushError ? <span className="text-rose-600 dark:text-rose-400">Entfernen fehlgeschlagen: {e.watchPushError}</span> : null}

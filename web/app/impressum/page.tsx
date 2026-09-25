@@ -28,7 +28,7 @@ export default function ImpressumSeite() {
     <div className="mx-auto w-full max-w-[46rem] space-y-9">
       <header className="rise rise-1 space-y-4">
         <p className="text-[12.5px] text-muted">Sniixx · Rechtliches</p>
-        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-[40px]">
+        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">
           {kopf.titel || "Impressum"}
         </h1>
         {kopf.untertitel && <p className="max-w-[68ch] text-[15px] leading-relaxed text-muted">{kopf.untertitel}</p>}

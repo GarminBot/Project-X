@@ -5,7 +5,8 @@
 // iOS-App) — zwei Zeichen fuer eine Firma, und fuer Google-Logo, App-Icon und
 // Bot-Bild haette jemand raten muessen, welches gilt. Die Sync-App hiess
 // „AI-Coach Sync", der Rest „Sniixx". Jetzt: das ii ueberall, die iOS-App
-// heisst „Sniixx Sync".
+// heisst „Sniixx Sync". Seit dem 25.09.2026 in Signalrot (Vorlage „B2 ·
+// Signalrot"); die App zuerst, Website und Sync-App in einer zweiten Runde.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -16,37 +17,62 @@ import { SYNC_APP_NAME } from "../lib/syncAppLink.ts";
 const pfad = (rel) => fileURLToPath(new URL(`../${rel}`, import.meta.url));
 const lies = (rel) => readFileSync(pfad(rel), "utf8");
 
-/** Die Rechtecke einer Zeichnung, Leerraum vereinheitlicht. */
-const rechtecke = (text) => [...text.matchAll(/<rect\b[^>]*\/>/g)].map((m) => m[0].replace(/\s+/g, " ").replace(/\s*\/>$/, "/>"));
+/** Kachel und Pfade einer Zeichnung, Leerraum vereinheitlicht — in Reihenfolge. */
+const zeichnung = (text) =>
+  [...text.matchAll(/<(rect|path)\b[^>]*\/>/g)].map((m) =>
+    m[0].replace(/\s+/g, " ").replace(/\s*\/>$/, "/>").replace(/fill-rule=|fillRule=/g, "fill-rule="),
+  );
 
+// Seit dem 25.09.2026 (Vorlage „B2 · Signalrot"): Kachel in Signalrot, die
+// beiden i weiss und geneigt (Form 3 „Schräg"), 100er-Raster statt 64er.
 const ZEICHEN = lies("public/marke/sniixx.svg");
 const farbe = (hex) => [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16));
-const KACHEL = farbe(ZEICHEN.match(/<rect width="64" height="64" rx="[\d.]+" fill="#([0-9a-f]{6})"/i)[1]);
-const I_FARBE = farbe(ZEICHEN.match(/<rect x="19" y="27"[^>]* fill="#([0-9a-f]{6})"/i)[1]);
+const KACHEL = farbe(ZEICHEN.match(/<rect width="100" height="100" rx="[\d.]+" fill="#([0-9a-f]{6})"/i)[1]);
+const I_FARBE = farbe(ZEICHEN.match(/<path d="[^"]+" fill="#([0-9a-f]{6})"/i)[1]);
 
-test("ein Zeichen: App, Website, Kopfzeile und Offline-Seite zeichnen dieselben Rechtecke", () => {
-  const soll = rechtecke(ZEICHEN);
-  assert.equal(soll.length, 5, "Kachel und vier Teile der beiden i");
-  for (const datei of ["../site/public/favicon.svg", "components/Zeichen.tsx", "public/offline.html"]) {
-    assert.deepEqual(rechtecke(lies(datei)), soll, `${datei} zeichnet ein anderes Zeichen als public/marke/sniixx.svg`);
+test("das Zeichen ist Signalrot mit weissen i, Form Schräg", () => {
+  assert.deepEqual(KACHEL, farbe("d92b20"), "die Kachel ist nicht Signalrot");
+  assert.deepEqual(I_FARBE, farbe("ffffff"), "die i sind nicht weiss");
+  // Die Neigung: die Unterkante des linken Stamms liegt links von der Oberkante.
+  assert.match(ZEICHEN, /M32\.39 47L45\.39 47L39\.36 78L26\.36 78Z/,"Stamm des linken i nicht in der Form Schräg");
+});
+
+test("ein Zeichen: SVG, Kopfzeile und Offline-Seite zeichnen dieselbe Kachel und dieselben Pfade", () => {
+  const soll = zeichnung(ZEICHEN);
+  assert.equal(soll.length, 3, "Kachel, Staemme, Punkte");
+  for (const datei of ["components/Zeichen.tsx", "public/offline.html"]) {
+    assert.deepEqual(zeichnung(lies(datei)), soll, `${datei} zeichnet ein anderes Zeichen als public/marke/sniixx.svg`);
   }
 });
 
-test("das S ist weg: die Kopfzeile zeigt das Zeichen, nirgends mehr der S-Bogen", () => {
+test(
+  "die Website zeichnet dasselbe Zeichen",
+  { todo: "Runde 2 (25.09.2026): erst die App, danach Website und Sync-App" },
+  () => {
+    assert.deepEqual(zeichnung(lies("../site/public/favicon.svg")), zeichnung(ZEICHEN));
+  },
+);
+
+test("die Kopfzeile zeigt Zeichen und Wortmarke, nirgends mehr der S-Bogen", () => {
   const nav = lies("components/Nav.tsx");
   assert.match(nav, /import Zeichen from "\.\/Zeichen";/);
+  assert.match(nav, /import Wortmarke from "\.\/Wortmarke";/);
   assert.match(nav, /<Zeichen className="[^"]*h-7 w-7/);
-  assert.doesNotMatch(nav, /^\s*S\s*$/m, "der Buchstabe S steht noch als Kachel in der Kopfzeile");
+  assert.match(nav, /<Wortmarke className="/);
+  assert.doesNotMatch(nav, /^\s*S\s*$/m,"der Buchstabe S steht noch als Kachel in der Kopfzeile");
   for (const datei of ["components/Nav.tsx", "components/Zeichen.tsx", "public/offline.html", "public/marke/sniixx.svg"]) {
     assert.doesNotMatch(lies(datei), /A 140 140/, `${datei}: der Bogen des alten S`);
   }
+  // Die i der Wortmarke sind Signalrot in BEIDEN Fassungen — so steht es in
+  // der Vorlage auf hellem wie auf dunklem Grund.
+  assert.match(lies("components/Wortmarke.tsx"), /fill="#d92b20"/);
 });
 
-/** Ein Pixel an einer Stelle der 64er-Zeichnung, als [r,g,b]. */
-async function punkt(datei, x64, y64) {
+/** Ein Pixel an einer Stelle der 100er-Zeichnung, als [r,g,b]. */
+async function punkt(datei, x100, y100) {
   const { data, info } = await sharp(datei).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  const x = Math.floor((x64 / 64) * info.width);
-  const y = Math.floor((y64 / 64) * info.height);
+  const x = Math.floor((x100 / 100) * info.width);
+  const y = Math.floor((y100 / 100) * info.height);
   const i = (y * info.width + x) * info.channels;
   return Array.from(data.subarray(i, i + 3));
 }
@@ -55,10 +81,10 @@ const nah = (ist, soll) => ist.every((v, i) => Math.abs(v - soll[i]) <= 6);
 /** Prueft an vier Stellen, dass das Bild das ii zeigt und nicht veraltet ist. */
 async function zeigtDasZeichen(datei, name) {
   for (const [x, y, soll, was] of [
-    [23.5, 38.5, I_FARBE, "Stamm des linken i"],
-    [40.5, 18.5, I_FARBE, "Punkt des rechten i"],
-    [32, 38, KACHEL, "zwischen den beiden i"],
-    [32, 8, KACHEL, "ueber den Punkten"],
+    [35.9, 62.5, I_FARBE, "Stamm des linken i"],
+    [65.9, 26.5, I_FARBE, "Punkt des rechten i"],
+    [47.4, 62.5, KACHEL, "zwischen den beiden i"],
+    [50, 10, KACHEL, "ueber den Punkten"],
   ]) {
     const ist = await punkt(datei, x, y);
     assert.ok(nah(ist, soll), `${name}: ${was} ist ${ist.join(",")} statt ${soll.join(",")} — Bild veraltet? (npm run marke)`);
@@ -72,12 +98,19 @@ const RASTER = [
   "public/marke/sniixx-maskable-512.png",
   "public/marke/sniixx-voll-120.png",
   "public/marke/sniixx-voll-512.png",
-  "../ios-sync/assets/icon.png",
 ];
 
-test("jede Rasterfassung zeigt das ii in den Farben der SVG — auch das Icon der iOS-App", async () => {
+test("jede Rasterfassung der App zeigt das ii in den Farben der SVG", async () => {
   for (const rel of RASTER) await zeigtDasZeichen(pfad(rel), rel);
 });
+
+test(
+  "das Icon der iOS-App zeigt dasselbe ii",
+  { todo: "Runde 2 (25.09.2026): npm run marke schreibt es, der naechste Build der Sync-App traegt es" },
+  async () => {
+    await zeigtDasZeichen(pfad("../ios-sync/assets/icon.png"), "../ios-sync/assets/icon.png");
+  },
+);
 
 test("die Bilder zum Hochladen sind quadratisch, ohne Alphakanal, und die Checkliste nennt sie", async () => {
   const liste = readFileSync(new URL("../../RELEASE-CHECKLISTE.md", import.meta.url), "utf8");

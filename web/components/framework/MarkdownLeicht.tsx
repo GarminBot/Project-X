@@ -115,7 +115,7 @@ function BlockAnsicht({ block }: { block: Block }) {
   switch (block.art) {
     case "h1":
       return (
-        <h1 className="max-w-[28ch] pt-2 font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:max-w-[36ch] sm:text-[40px]">
+        <h1 className="max-w-[28ch] pt-2 font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:max-w-[36ch] sm:text-[40px]">
           <Text teile={block.inhalt} />
         </h1>
       );
@@ -125,7 +125,7 @@ function BlockAnsicht({ block }: { block: Block }) {
         // Hinweis unter einem Uebungsvideo verlinkt genau dorthin.
         <h2
           id={anker(nurText(block.inhalt))}
-          className="max-w-[40ch] scroll-mt-20 pt-7 font-[family-name:var(--font-display)] text-[22px] font-medium leading-tight tracking-[-0.01em] text-ink"
+          className="max-w-[40ch] scroll-mt-20 pt-7 font-[family-name:var(--font-display)] text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink"
         >
           <Text teile={block.inhalt} />
         </h2>
@@ -148,7 +148,7 @@ function BlockAnsicht({ block }: { block: Block }) {
       return <Tabelle kopf={block.kopf} zeilen={block.zeilen} />;
     case "code":
       return (
-        <pre className="overflow-x-auto rounded-[6px] bg-surface-2 p-3 font-[family-name:var(--font-mono)] text-[12.5px] leading-relaxed text-ink">
+        <pre className="overflow-x-auto rounded-[10px] bg-surface-2 p-3 font-[family-name:var(--font-mono)] text-[12.5px] leading-relaxed text-ink">
           {block.text}
         </pre>
       );

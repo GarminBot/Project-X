@@ -149,7 +149,7 @@ test("beobachten allein aendert die Schlagzeile NICHT", () => {
     ...LEER,
     ueberlastung: { level: "beobachten", massnahme: "Im Auge behalten." },
   });
-  assert.equal(u.kopf, "Grünes Fenster");
+  assert.equal(u.kopf, "Freies Fenster");
 });
 
 test("Ruhetag und trotzdem trainiert wird benannt, nicht als 'gemacht' verkauft", () => {
@@ -204,13 +204,13 @@ test("REGRESSION: ist die offene Einheit ohne feste Zeit, bleibt das Fenster —
     achse({ jetzt: 12.97, bloecke: [gemacht(7, 7.75, "Shakeout"), geplant(15, 16.5, "Krafttraining", true)] }),
     LEER,
   );
-  assert.equal(u.kopf, "Grünes Fenster", "das Krafttraining hat noch keinen Platz");
+  assert.equal(u.kopf, "Freies Fenster", "das Krafttraining hat noch keinen Platz");
   assert.ok(u.fenster);
 });
 
 test("REGRESSION: ohne absolvierte Einheit bleibt das Fenster vor dem festen Training", () => {
   const u = bestimmeUrteil(achse({ jetzt: 12.97, bloecke: [geplant(19.5, 21, "Fussballtraining (fix)")] }), LEER);
-  assert.equal(u.kopf, "Grünes Fenster");
+  assert.equal(u.kopf, "Freies Fenster");
   assert.match(u.rest, /ab 13 Uhr/);
 });
 
@@ -236,7 +236,7 @@ test("das gruene Fenster bleibt der Normalfall", () => {
     achse({ jetzt: 16.7, bloecke: [belegt(9, 11.5), geplant(19.5, 21, "Fussball")] }),
     LEER,
   );
-  assert.equal(u.kopf, "Grünes Fenster");
+  assert.equal(u.kopf, "Freies Fenster");
   assert.match(u.rest, /ab 17 Uhr/);
   assert.ok(u.fenster && u.fenster.von === 17, "die Achse faerbt genau diese Strecke ein");
 });
@@ -253,7 +253,7 @@ test("das Fenster endet am festen Termin, auch wenn die offene Einheit keine Uhr
     }),
     LEER,
   );
-  assert.equal(u.kopf, "Grünes Fenster");
+  assert.equal(u.kopf, "Freies Fenster");
   assert.ok(u.fenster, "es gibt Platz vor dem Training");
   assert.equal(u.fenster.bis, 19.5, "und der endet, wenn das Training beginnt");
 });

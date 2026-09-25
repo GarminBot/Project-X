@@ -262,7 +262,7 @@ export default function TagesAchse({
               if (e.typ === "jetzt") {
                 return (
                   <li key={`jetzt-${i}`} className="relative flex shrink-0 items-center gap-4 py-1">
-                    <span className="tnum w-16 shrink-0 text-right font-mono text-[11px] font-medium leading-tight text-ink">
+                    <span className="tnum w-16 shrink-0 text-right text-[11px] font-medium leading-tight text-ink">
                       jetzt
                       <br />
                       {uhrzeit(e.von)}
@@ -288,7 +288,7 @@ export default function TagesAchse({
                       aria-hidden="true"
                       className="absolute bottom-1 left-[4.25rem] top-1 w-[5px] -translate-x-[2px] bg-[radial-gradient(var(--tick)_1px,transparent_1.2px)] [background-size:5px_5px]"
                     />
-                    <span className="tnum font-mono text-[11px] uppercase tracking-[0.06em] text-muted">{nachtText}</span>
+                    <span className="tnum text-[11px] uppercase tracking-[0.06em] text-muted">{nachtText}</span>
                   </li>
                 );
               }
@@ -300,7 +300,7 @@ export default function TagesAchse({
                     className="relative flex items-center gap-4 py-1.5"
                   >
                     <span className="w-16 shrink-0" />
-                    <span className="tnum font-mono text-[11px] uppercase tracking-[0.06em] text-faint">{e.s.label}</span>
+                    <span className="tnum text-[11px] uppercase tracking-[0.06em] text-faint">{e.s.label}</span>
                   </li>
                 );
               }
@@ -312,7 +312,7 @@ export default function TagesAchse({
                   {/* Ohne feste Uhrzeit bleibt die Spalte leer — das Wort
                       "nachmittags" ist breiter als sie und stand sonst halb
                       ausserhalb. Es steht dafuer in der Beschreibung. */}
-                  <span className="tnum w-16 shrink-0 pt-0.5 text-right font-mono text-[11px] text-faint">
+                  <span className="tnum w-16 shrink-0 pt-0.5 text-right text-[11px] text-faint">
                     {b.unscharf ? "" : uhrzeit(b.von)}
                   </span>
                   <span
@@ -385,7 +385,7 @@ export default function TagesAchse({
             <span
               style={{ left: `${pct(fenster.von)}%`, width: `${breite(fenster.von, fenster.bis)}%` }}
               className={[
-                "absolute top-[5.9rem] flex h-[1.7rem] items-center overflow-hidden rounded-[3px] bg-brand/[0.07] px-1.5 text-[11px] font-medium text-brand",
+                "absolute top-[5.9rem] flex h-[1.7rem] items-center overflow-hidden rounded-[3px] bg-brand/[0.07] px-1.5 text-[11px] font-semibold text-rose-700 dark:text-brand",
                 fensterLinks ? "justify-start" : "justify-end",
               ].join(" ")}
             >
@@ -410,7 +410,7 @@ export default function TagesAchse({
                 <span className="flex items-baseline gap-2">
                   <span className="truncate text-[12.5px] font-medium text-ink">{karte.titel}</span>
                   {karte.marke && (
-                    <span className="ml-auto shrink-0 whitespace-nowrap rounded-full bg-brand/[0.08] px-2 py-[2px] text-[10.5px] font-medium text-brand">
+                    <span className="ml-auto shrink-0 whitespace-nowrap rounded-full bg-brand-tint px-2 py-[2px] text-[10.5px] font-semibold text-ink">
                       {karte.marke}
                     </span>
                   )}
@@ -494,7 +494,7 @@ export default function TagesAchse({
                 className="absolute top-[5.95rem] flex h-[1.6rem] items-center gap-2 overflow-hidden border-x border-tick text-[11px] text-faint"
               >
                 <span className="h-px flex-1 bg-tick" />
-                {w >= 13 && <span className="tnum shrink-0 whitespace-nowrap font-mono">{s.label}</span>}
+                {w >= 13 && <span className="tnum shrink-0 whitespace-nowrap">{s.label}</span>}
                 <span className="h-px flex-1 bg-tick" />
               </span>
             );
@@ -521,7 +521,7 @@ export default function TagesAchse({
                     ? "bg-surface-2 text-muted line-through decoration-1 ring-1 ring-inset ring-hairline"
                     : b.unscharf
                       ? "border border-dashed border-brand bg-surface text-brand"
-                      : "bg-brand text-[color:var(--brand-foreground)]",
+                      : "bg-brand-fill text-[color:var(--brand-foreground)]",
                   istOffen(b) ? "ring-2 ring-ink ring-offset-1 ring-offset-[color:var(--background)]" : "",
                 ].join(" ")}
               >
@@ -538,7 +538,7 @@ export default function TagesAchse({
               <span style={{ left: `${pct(jetztLive)}%` }} className="absolute top-[4.1rem] -ml-[3px] h-[7px] w-[7px] rounded-full bg-ink" />
               <span
                 style={{ left: `${pct(jetztLive)}%` }}
-                className="tnum absolute top-[3.15rem] -translate-x-full whitespace-nowrap pr-2 font-mono text-[11px] text-ink"
+                className="tnum absolute top-[3.15rem] -translate-x-full whitespace-nowrap pr-2 text-[11px] text-ink"
                 suppressHydrationWarning
               >
                 jetzt {uhrzeit(jetztLive)}
@@ -556,7 +556,7 @@ export default function TagesAchse({
                 {h % 2 === 0 && (
                   <span
                     style={{ left: `${pct(h)}%` }}
-                    className="tnum absolute top-[8px] -translate-x-1/2 font-mono text-[10px] text-faint"
+                    className="tnum absolute top-[8px] -translate-x-1/2 text-[10px] text-faint"
                   >
                     {uhrzeit(h)}
                   </span>
@@ -598,7 +598,7 @@ function BlockKarte({ b, inline, schliessen }: { b: AchsenBlock; inline?: boolea
       role="group"
       aria-label={`Details: ${b.titel}`}
       className={[
-        "rounded-[6px] border border-hairline bg-surface px-3 py-2.5 text-[12.5px] leading-relaxed text-ink",
+        "rounded-[10px] border border-hairline bg-surface px-3 py-2.5 text-[12.5px] leading-relaxed text-ink",
         inline ? "mt-2" : "shadow-[0_8px_24px_-12px_rgba(0,0,0,0.25)]",
       ].join(" ")}
     >

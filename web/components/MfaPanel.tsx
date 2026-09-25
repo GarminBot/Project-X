@@ -13,9 +13,9 @@ import type { MfaState } from "@/lib/mfaActions";
 // Klartext-Sprache: Haarlinien statt Flaechen, eine gefuellte Farbe nur dort,
 // wo etwas angestossen wird.
 const KNOPF =
-  "rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-brand-foreground hover:opacity-90 disabled:opacity-50";
+  "knopf-klein";
 const KNOPF_GRAU =
-  "rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink hover:border-rule disabled:opacity-50";
+  "knopf-zweit-klein";
 
 export default function MfaPanel({ lage, pflicht }: { lage: MfaLage; pflicht: boolean }) {
   const [start, starteAction, startBusy] = useActionState<MfaState, FormData>(starteMfaAction, {});
@@ -41,7 +41,7 @@ export default function MfaPanel({ lage, pflicht }: { lage: MfaLage; pflicht: bo
 
       {aktiv && !inEinrichtung ? (
         <>
-          <p className="text-[13.5px] text-emerald-600 dark:text-emerald-400">
+          <p className="text-[13.5px] text-emerald-700 dark:text-emerald-400">
             Aktiv. Bei der Anmeldung fragt der Coach nach einem Code aus deiner App.
           </p>
           {lage.anzahl < 2 && (
@@ -85,7 +85,7 @@ export default function MfaPanel({ lage, pflicht }: { lage: MfaLage; pflicht: bo
               placeholder="123456"
               maxLength={6}
               required
-              className="w-32 rounded-lg border border-hairline bg-surface px-3 py-2 text-center tracking-widest text-ink outline-none focus:border-brand"
+              className="feld-klein w-32 text-center tracking-widest"
             />
             <button type="submit" disabled={bestBusy} className={KNOPF}>
               {bestBusy ? "Wird geprüft …" : "Aktivieren"}
@@ -108,7 +108,7 @@ export default function MfaPanel({ lage, pflicht }: { lage: MfaLage; pflicht: bo
       )}
 
       {start.text && start.ok === false && <p className="mt-2 text-[13px] text-rose-600 dark:text-rose-400">{start.text}</p>}
-      {best.ok && <p className="text-[13.5px] text-emerald-600 dark:text-emerald-400">{best.text}</p>}
+      {best.ok && <p className="text-[13.5px] text-emerald-700 dark:text-emerald-400">{best.text}</p>}
     </section>
   );
 }

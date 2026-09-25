@@ -139,7 +139,7 @@ function Bild({ W, H, punkte, xMin, xMax, yMin, yMax, gerade, xLabel, yLabel, xE
       {yT.map((v) => (
         <g key={`y${v}`}>
           <line x1={l} x2={W - r} y1={y(v)} y2={y(v)} stroke="var(--hairline)" />
-          <text x={l - 6} y={y(v) + 3.5} textAnchor="end" fontSize={schrift} fill="var(--faint)" fontFamily="var(--font-mono, ui-monospace, monospace)">
+          <text x={l - 6} y={y(v) + 3.5} textAnchor="end" fontSize={schrift} fill="var(--faint)" fontFamily="var(--font-sans, system-ui, sans-serif)">
             {formatWert(v, yFormat)}
           </text>
         </g>
@@ -147,7 +147,7 @@ function Bild({ W, H, punkte, xMin, xMax, yMin, yMax, gerade, xLabel, yLabel, xE
       {xT.map((v) => (
         <g key={`x${v}`}>
           <line x1={x(v)} x2={x(v)} y1={H - b} y2={H - b + 4} stroke="var(--tick)" />
-          <text x={x(v)} y={H - b + (gross ? 15 : 13)} textAnchor="middle" fontSize={schrift} fill="var(--faint)" fontFamily="var(--font-mono, ui-monospace, monospace)">
+          <text x={x(v)} y={H - b + (gross ? 15 : 13)} textAnchor="middle" fontSize={schrift} fill="var(--faint)" fontFamily="var(--font-sans, system-ui, sans-serif)">
             {formatWert(v, xFormat)}
           </text>
         </g>
@@ -166,7 +166,7 @@ function Bild({ W, H, punkte, xMin, xMax, yMin, yMax, gerade, xLabel, yLabel, xE
           <line x1={l} x2={W - r} y1={ay} y2={ay} stroke="var(--ink)" strokeWidth={1} opacity={0.35} />
           <circle cx={ax} cy={ay} r={gross ? 6 : 5} fill="var(--surface)" stroke="currentColor" strokeWidth={2} />
           <rect x={lx} y={ly - schrift * 0.75} width={bw} height={schrift + 4} rx={2} fill="var(--surface)" opacity={0.92} />
-          <text x={lx + 4} y={ly + 3.5} fontSize={schrift} fill="currentColor" fontFamily="var(--font-mono, ui-monospace, monospace)" fontWeight={600}>
+          <text x={lx + 4} y={ly + 3.5} fontSize={schrift} fill="currentColor" fontFamily="var(--font-sans, system-ui, sans-serif)" fontWeight={600}>
             {wertText}
           </text>
         </g>
@@ -213,7 +213,7 @@ export default function Streu({
   const [gewaehlt, setGewaehlt] = useState<number | null>(null);
   const [fest, setFest] = useState(false);
   if (punkte.length === 0) {
-    return <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">{leer ?? "Noch keine Einheit mit Puls und Tempo."}</p>;
+    return <p className="rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">{leer ?? "Noch keine Einheit mit Puls und Tempo."}</p>;
   }
   const sortiert = [...punkte].sort((a, b) => a.date.localeCompare(b.date));
   const [xMin, xMax] = spanne(sortiert.map((p) => p.x), 0.1);
@@ -234,7 +234,7 @@ export default function Streu({
         <Bild W={400} H={240} {...gemeinsam} />
       </div>
       <p aria-live="polite" className="mt-2 min-h-[1.5rem] text-[12.5px] leading-snug text-muted">
-        <span className="tnum font-mono text-[11px] text-ink">{datumPunkt(a.date)}</span>
+        <span className="tnum text-[11px] text-ink">{datumPunkt(a.date)}</span>
         <span className="mx-1.5 text-faint">·</span>
         {a.titel ? <span className="text-ink">{a.titel}</span> : null}
         {a.titel ? <span className="mx-1.5 text-faint">·</span> : null}

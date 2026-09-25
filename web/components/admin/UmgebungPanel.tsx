@@ -19,9 +19,9 @@ function Zeile({ b }: { b: Befund }) {
   const zeichen = b.urteil === "ok" ? "✓" : b.urteil === "form" ? "⚠" : schlimm ? "✕" : "–";
   const farbe =
     b.urteil === "ok"
-      ? "text-brand"
+      ? "text-emerald-700 dark:text-emerald-400"
       : b.urteil === "form" || schlimm
-        ? "text-rose-500"
+        ? "text-rose-600 dark:text-rose-400"
         : "text-faint";
 
   return (
@@ -73,7 +73,7 @@ export default function UmgebungPanel({
       {quer.map((q) => (
         <p
           key={q.titel}
-          className={`border-l-2 pl-3 text-[12.5px] text-ink ${q.ok ? "border-brand" : "border-rose-500"}`}
+          className={`border-l-2 pl-3 text-[12.5px] text-ink ${q.ok ? "border-emerald-500" : "border-rose-500"}`}
         >
           <span className="font-medium">
             {q.ok ? "✓" : "⚠️"} {q.titel}
@@ -116,7 +116,7 @@ export default function UmgebungPanel({
       ) : (
         gruppen.map((g) => (
           <div key={g}>
-            <p className="mb-1 text-[11px] uppercase tracking-[0.08em] text-faint">{g}</p>
+            <p className="mb-1 text-[11px] uppercase tracking-[0.06em] text-faint">{g}</p>
             {gezeigt
               .filter((b) => b.gruppe === g)
               .map((b) => (

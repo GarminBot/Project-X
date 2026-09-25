@@ -67,7 +67,7 @@ export default function RunclubBilder({ runclubId, anzahl, max }: { runclubId: s
 
   return (
     <div className="space-y-2">
-      <label className={`inline-flex cursor-pointer items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:bg-surface-2 ${voll || laeuft ? "pointer-events-none opacity-50" : ""}`}>
+      <label className={`knopf-zweit-klein ${voll || laeuft ? "pointer-events-none opacity-50" : ""}`}>
         {laeuft ? "Lade hoch…" : voll ? `Höchstens ${max} Bilder` : "Bilder hinzufügen"}
         <input ref={feld} type="file" accept="image/*" multiple className="sr-only" disabled={voll || laeuft} onChange={(e) => void hochladen(e.target.files)} />
       </label>

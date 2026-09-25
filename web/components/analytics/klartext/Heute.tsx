@@ -129,7 +129,7 @@ export default function Heute({
         </Zelle>
         <Zelle s={0} z={3} className="md:pt-3">
           {readiness.hinweis ? <p className="text-[12px] text-faint">{readiness.hinweis}</p> : null}
-          {readiness.eingeschraenkt ? <p className="mt-1 text-[12px] text-amber-600 dark:text-amber-400">Ohne Vergleich zu deiner Norm beruht der Wert fast nur auf dem Schlaf.</p> : null}
+          {readiness.eingeschraenkt ? <p className="mt-1 text-[12px] text-amber-700 dark:text-amber-400">Ohne Vergleich zu deiner Norm beruht der Wert fast nur auf dem Schlaf.</p> : null}
           {garminReadiness ? (
             <p className="mt-1 text-[12.5px] text-muted">
               <span className="text-ink">Deine Uhr sagt {garminReadiness.score} von 100</span>
@@ -156,10 +156,10 @@ export default function Heute({
                 <li key={d.name} className="text-[12.5px]">
                   <span className="mb-1 flex items-baseline justify-between gap-3">
                     <span className="text-muted">{treiberText(d.name)}</span>
-                    <span className="tnum font-mono text-[11px] text-faint">{Math.round(d.severity)} von 100</span>
+                    <span className="tnum text-[11px] text-faint">{Math.round(d.severity)} von 100</span>
                   </span>
                   <span className="block h-1.5 overflow-hidden rounded-full bg-surface-2">
-                    <span className={`block h-full rounded-full ${d.severity >= 50 ? "bg-rose-500/80" : d.severity >= 25 ? "bg-amber-500/80" : "bg-brand"}`} style={{ width: `${Math.max(2, Math.min(100, d.severity))}%` }} />
+                    <span className={`block h-full rounded-full ${d.severity >= 50 ? "bg-rose-500/80" : d.severity >= 25 ? "bg-amber-500/80" : "bg-emerald-500/80"}`} style={{ width: `${Math.max(2, Math.min(100, d.severity))}%` }} />
                   </span>
                 </li>
               ))}
@@ -212,7 +212,7 @@ export default function Heute({
                 <span style={{ width: `${sportSplit.ridePct}%` }} className="bg-brand" />
                 <span style={{ width: `${sportSplit.runPct}%` }} className="bg-brand opacity-45" />
               </div>
-              <p className="tnum mt-1 flex justify-between font-mono text-[10.5px] text-faint">
+              <p className="tnum mt-1 flex justify-between text-[10.5px] text-faint">
                 <span>Rad {sportSplit.ridePct} %</span>
                 <span>Laufen {sportSplit.runPct} %</span>
               </p>

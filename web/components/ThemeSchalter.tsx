@@ -80,7 +80,7 @@ export default function ThemeSchalter({ imMenue = false }: { imMenue?: boolean }
     // Im Menue die vollstaendige Wahl, inklusive Rueckweg zur Systemvorgabe.
     return (
       <div className="mt-1 border-t border-hairline px-3 pb-1 pt-2">
-        <p className="mb-1.5 text-[11px] uppercase tracking-[0.09em] text-faint">Darstellung</p>
+        <p className="mb-1.5 text-[11px] uppercase tracking-[0.06em] text-faint">Darstellung</p>
         <div className="flex gap-1" role="radiogroup" aria-label="Farbschema">
           {(
             [
@@ -96,7 +96,7 @@ export default function ThemeSchalter({ imMenue = false }: { imMenue?: boolean }
               aria-checked={wahl === w}
               onClick={() => setze(w)}
               className={`flex-1 rounded-full px-2 py-1.5 text-[12px] transition-transform duration-150 ease-out active:scale-[0.97] ${
-                wahl === w ? "bg-brand text-[color:var(--brand-foreground)]" : "bg-surface-2 text-muted hover:text-ink"
+                wahl === w ? "bg-brand-fill font-semibold text-[color:var(--brand-foreground)]" : "bg-surface-2 text-muted hover:text-ink"
               }`}
             >
               {label}

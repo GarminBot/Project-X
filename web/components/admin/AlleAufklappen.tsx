@@ -26,7 +26,7 @@ export default function AlleAufklappen() {
         });
         setAlleOffen(naechst);
       }}
-      className="inline-flex shrink-0 items-center rounded-full border border-hairline px-3.5 py-1.5 text-[13px] text-muted transition-transform duration-150 ease-out hover:border-rule hover:text-ink active:scale-[0.97]"
+      className="knopf-zweit-klein shrink-0"
     >
       {alleOffen ? "Alle zuklappen" : "Alle aufklappen"}
     </button>

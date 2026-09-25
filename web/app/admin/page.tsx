@@ -49,18 +49,18 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 
 export const metadata = { title: "Admin" };
 
-const KARTE = "min-w-0 rounded-[8px] border border-hairline bg-surface px-4 py-3.5 sm:px-5";
+const KARTE = "min-w-0 rounded-[10px] border border-hairline bg-surface px-4 py-3.5 sm:px-5";
 const KARTEN_TITEL = "text-[14px] font-medium text-ink";
 const TEXTLINK = "text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink";
 const EINGABE =
-  "w-full min-w-0 rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none";
+  "feld-klein";
 const KNOPF_PRIMAER =
-  "inline-flex items-center justify-center rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+  "knopf-klein";
 const KNOPF_KLEIN =
-  "rounded-full border border-hairline px-2.5 py-0.5 text-[12px] text-ink transition-colors hover:bg-surface-2";
+  "inline-flex h-7 items-center rounded-[8px] border border-rule bg-surface px-2.5 text-[12px] font-semibold text-ink transition-colors hover:border-ink";
 
 const TON_KLASSE: Record<StatusTon, string> = {
-  gut: "text-brand",
+  gut: "text-emerald-700 dark:text-emerald-400",
   neutral: "text-muted",
   warn: "text-amber-700 dark:text-amber-400",
   schlecht: "text-rose-700 dark:text-rose-400",
@@ -68,11 +68,11 @@ const TON_KLASSE: Record<StatusTon, string> = {
 
 /** Eine Kennzahl oben: Beschriftung, Zahl, eine Zeile Zusammenhang — optional ein Messbalken. */
 function Kachel({ label, wert, unter, meter }: { label: string; wert: string; unter: string; meter?: number }) {
-  const farbe = meter == null ? "" : meter >= 1 ? "bg-rose-500" : meter >= 0.8 ? "bg-amber-500" : "bg-brand";
+  const farbe = meter == null ? "" : meter >= 1 ? "bg-rose-500" : meter >= 0.8 ? "bg-amber-500" : "bg-emerald-500";
   return (
-    <div className="min-w-0 rounded-[8px] bg-surface-2 px-3.5 py-3">
+    <div className="min-w-0 rounded-[10px] bg-surface-2 px-3.5 py-3">
       <p className="text-[12px] leading-snug text-muted">{label}</p>
-      <p className="tnum mt-0.5 truncate font-[family-name:var(--font-display)] text-[24px] font-medium leading-tight tracking-[-0.01em] text-ink sm:text-[26px]">
+      <p className="tnum mt-0.5 truncate font-[family-name:var(--font-display)] text-[24px] font-bold leading-tight tracking-[-0.02em] text-ink sm:text-[26px]">
         {wert}
       </p>
       {meter != null && (
@@ -156,12 +156,12 @@ export default async function AdminDashboard({
     <div className="mx-auto w-full max-w-[64rem] space-y-5">
       <header className="rise rise-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="font-[family-name:var(--font-display)] text-[28px] font-medium leading-none tracking-[-0.015em] text-ink sm:text-[32px]">
+          <h1 className="font-[family-name:var(--font-display)] text-[28px] font-extrabold leading-none tracking-[-0.03em] text-ink sm:text-[32px]">
             Admin
           </h1>
           {warn.length === 0 ? (
             <span
-              className="inline-flex items-center gap-1.5 rounded-full bg-brand/10 px-2.5 py-1 text-[12px] text-brand"
+              className="inline-flex items-center gap-1.5 rounded-full bg-brand-tint px-2.5 py-1 text-[12px] font-semibold text-ink"
               title={`Hintergrund-Takt ${takt.text}; Kosten bei ${Math.round(gesamt.anteil * 100)} % der Gesamtgrenze; keine Notbremse aktiv.`}
             >
               <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-brand" />
@@ -292,7 +292,7 @@ export default async function AdminDashboard({
                       <path d="M4 2l4 4-4 4" />
                     </svg>
                   </summary>
-                  <div className="mb-2.5 space-y-2 rounded-[6px] bg-surface-2 px-3 py-2.5 text-[12.5px]">
+                  <div className="mb-2.5 space-y-2 rounded-[10px] bg-surface-2 px-3 py-2.5 text-[12.5px]">
                     <p className="text-muted">
                       {z.eingerichtet ? probezeitText(pz) : `Einrichtung offen — ${einrichtungsStand(z.setupSchritt)}.`}
                     </p>
@@ -391,13 +391,13 @@ export default async function AdminDashboard({
           {videos ? (
             <>
               <dl className="grid grid-cols-2 gap-2.5">
-                <div className="rounded-[6px] bg-surface-2 px-3 py-2">
+                <div className="rounded-[10px] bg-surface-2 px-3 py-2">
                   <dt className="text-[12px] text-muted">gesperrt</dt>
-                  <dd className="tnum font-[family-name:var(--font-display)] text-[22px] font-medium leading-tight text-ink">{videos.gesperrt}</dd>
+                  <dd className="tnum font-[family-name:var(--font-display)] text-[22px] font-bold leading-tight text-ink">{videos.gesperrt}</dd>
                 </div>
-                <div className="rounded-[6px] bg-surface-2 px-3 py-2">
+                <div className="rounded-[10px] bg-surface-2 px-3 py-2">
                   <dt className="text-[12px] text-muted">von Athleten gewählt</dt>
-                  <dd className="tnum font-[family-name:var(--font-display)] text-[22px] font-medium leading-tight text-ink">{videos.gewaehlt}</dd>
+                  <dd className="tnum font-[family-name:var(--font-display)] text-[22px] font-bold leading-tight text-ink">{videos.gewaehlt}</dd>
                 </div>
               </dl>
               <p className="mt-2 text-[12.5px] leading-relaxed text-muted">
@@ -458,7 +458,7 @@ export default async function AdminDashboard({
           )}
         </section>
 
-        <section aria-labelledby="gefahrenzone" className="min-w-0 rounded-[8px] border border-rose-500/40 bg-surface px-4 py-3.5 sm:px-5">
+        <section aria-labelledby="gefahrenzone" className="min-w-0 rounded-[10px] border border-rose-500/40 bg-surface px-4 py-3.5 sm:px-5">
           <KartenKopf id="gefahrenzone" titel={<span className="text-rose-700 dark:text-rose-400">Gefahrenzone</span>} />
           <p className="mb-2.5 text-[12.5px] leading-relaxed text-muted">
             Löscht ein Konto komplett und unwiderruflich — Profil, Verbindungen samt Tokens, Aktivitäten, Gesundheitsdaten, Pläne,
@@ -493,7 +493,7 @@ export default async function AdminDashboard({
               />
               <button
                 type="submit"
-                className="w-full rounded-full bg-rose-600 px-4 py-2 text-[13px] font-medium text-white transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.98]"
+                className="knopf w-full"
               >
                 Konto endgültig löschen
               </button>

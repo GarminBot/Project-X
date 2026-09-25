@@ -64,7 +64,7 @@ function Kaestchen({
         type="checkbox"
         checked={an}
         onChange={(e) => onChange(e.target.checked)}
-        className="size-4 accent-[var(--brand)]"
+        className="size-4 accent-brand-fill"
       />
       {children}
     </label>
@@ -108,7 +108,7 @@ export function MorgenSchalter({ aktiv, zeit }: { aktiv: boolean; zeit: string }
             setUhrzeit(e.target.value);
             sende(an, e.target.value);
           }}
-          className="rounded-lg border border-hairline bg-surface px-2 py-1 text-[13.5px] text-ink outline-none focus:border-brand"
+          className="feld-klein w-auto"
         />
       </label>
 

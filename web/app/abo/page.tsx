@@ -41,8 +41,8 @@ const FEHLER_TEXT: Record<AboFehler, string> = {
 };
 
 const PRIMAER =
-  "inline-flex items-center rounded-full bg-brand px-5 py-2 text-[14px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
-const SEKUNDAER = "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13.5px] text-ink transition-colors hover:bg-surface-2";
+  "knopf";
+const SEKUNDAER = "knopf-zweit";
 
 /** Frisch von Stripe, wenn es einen Grund gibt — sonst das Gespeicherte. */
 async function abgleichen(userId: string, abo: AboZustand, nachCheckout: boolean): Promise<AboZustand> {
@@ -89,7 +89,7 @@ export default async function AboSeite({
     <div className="mx-auto w-full max-w-[46rem] space-y-9">
       <header className="rise rise-1 space-y-4">
         <p className="text-[12.5px] text-muted">Sniixx · Konto</p>
-        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-[40px]">
+        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">
           Abo
         </h1>
         <p className="max-w-[68ch] text-[15px] leading-relaxed text-muted">
@@ -113,7 +113,7 @@ export default async function AboSeite({
       )}
 
       <section className="rise rise-2 space-y-3 border-t border-hairline pt-6">
-        <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Dein Stand</h2>
+        <h2 className="abschnitt-titel">Dein Stand</h2>
         <p className="text-[15px] leading-relaxed text-ink">{probezeitText(lage)}</p>
         {!scharf && (lage.status === "laeuft" || lage.status === "abgelaufen") && (
           <p className="text-[13px] text-muted">
@@ -134,7 +134,7 @@ export default async function AboSeite({
 
       {!abgeschlossen && !brauchtKeins && (
         <section className="rise rise-3 space-y-5 border-t border-hairline pt-6">
-          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Abo abschliessen</h2>
+          <h2 className="abschnitt-titel">Abo abschliessen</h2>
 
           {!konfiguration.ok && (
             <Hinweis art="warnung">
@@ -149,7 +149,7 @@ export default async function AboSeite({
                 return (
                   <label
                     key={plan}
-                    className="flex cursor-pointer flex-col gap-2 rounded-xl border border-hairline p-4 transition-colors hover:bg-surface-2 has-[:checked]:border-brand"
+                    className="flex cursor-pointer flex-col gap-2 rounded-2xl border border-hairline bg-surface p-4 transition-colors hover:border-rule has-[:checked]:border-brand has-[:checked]:shadow-[inset_0_0_0_1px_var(--brand)]"
                   >
                     <span className="flex items-center gap-2">
                       {/*
@@ -159,10 +159,10 @@ export default async function AboSeite({
                         versehentlich fuer ein Jahr binden. Das Jahresabo steht
                         gleichberechtigt daneben und nennt seinen Vorteil selbst.
                       */}
-                      <input type="radio" name="plan" value={plan} defaultChecked={plan === "monat"} className="accent-brand" />
+                      <input type="radio" name="plan" value={plan} defaultChecked={plan === "monat"} className="accent-brand-fill" />
                       <span className="text-[14px] font-medium text-ink">{p.name}</span>
                     </span>
-                    <span className="font-[family-name:var(--font-display)] text-[28px] font-medium leading-none tracking-[-0.01em] text-ink">
+                    <span className="font-[family-name:var(--font-display)] text-[28px] font-extrabold leading-none tracking-[-0.03em] text-ink">
                       {p.chf} CHF
                       <span className="ml-1 text-[13px] font-normal text-muted">{p.laufzeit}</span>
                     </span>
@@ -177,7 +177,7 @@ export default async function AboSeite({
             </div>
 
             <label className="flex items-start gap-2 text-[13.5px] leading-relaxed text-muted">
-              <input type="checkbox" name="agb" className="accent-brand mt-1" required />
+              <input type="checkbox" name="agb" className="accent-brand-fill mt-1" required />
               <span>
                 Ich habe die{" "}
                 <Link href="/agb" className="text-ink underline decoration-dotted underline-offset-4">
@@ -199,7 +199,7 @@ export default async function AboSeite({
               Gespeichert mit Zeitpunkt und AGB-Fassung (lib/aboActions.ts).
             */}
             <label className="flex items-start gap-2 text-[13.5px] leading-relaxed text-muted">
-              <input type="checkbox" name="sofortbeginn" className="accent-brand mt-1" required />
+              <input type="checkbox" name="sofortbeginn" className="accent-brand-fill mt-1" required />
               <span>
                 Ich verlange ausdrücklich, dass Sniixx sofort mit der Leistung beginnt. Wohne ich in der EU und widerrufe
                 innert 14 Tagen, bezahle ich den Anteil bis dahin (
@@ -239,7 +239,7 @@ export default async function AboSeite({
 
       <section className="rise rise-4 space-y-4 border-t border-hairline pt-6">
         <div>
-          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Freunde einladen</h2>
+          <h2 className="abschnitt-titel">Freunde einladen</h2>
           <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
             Wer über deine Einladung kommt, bekommt {BONUS_TAGE} Tage extra — {PROBEZEIT_TAGE + BONUS_TAGE} statt{" "}
             {PROBEZEIT_TAGE}. Schliesst er danach ein Abo ab, bekommst du einen Monat gratis.

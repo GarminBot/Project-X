@@ -63,11 +63,11 @@ function Reihe({ titel, meta, zellen, spalten, info }: { titel: string; meta: st
       <ol className={`grid gap-x-2 gap-y-2 sm:gap-x-3 ${SPALTEN[spalten] ?? SPALTEN[7]}`}>
         {zellen.map((c, i) => (
           <li key={c.z} className={i > 0 ? "border-l border-hairline pl-2 sm:pl-3" : ""}>
-            <span className="tnum block font-mono text-[10.5px] uppercase tracking-[0.06em] text-faint">
+            <span className="tnum block text-[10.5px] uppercase tracking-[0.06em] text-faint">
               {c.z}
               <span className="hidden lg:inline"> · {c.name}</span>
             </span>
-            <span className="tnum block font-[family-name:var(--font-display)] text-[15px] font-medium leading-tight text-ink sm:text-[17px]">{c.bereich}</span>
+            <span className="tnum block font-[family-name:var(--font-display)] text-[15px] font-semibold leading-tight text-ink sm:text-[17px]">{c.bereich}</span>
           </li>
         ))}
         {Array.from({ length: leer }, (_, i) => (
@@ -105,7 +105,7 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
 
   if (!rad && !lauf && !paceZellen && !leistungZellen) {
     return (
-      <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">
+      <p className="rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">
         Noch keine Schwellenwerte — sie kommen beim nächsten Sync aus dem Garmin-Profil oder werden aus deinen Trainings geschätzt. Oben kannst du sie selbst eintragen; die Zonen erscheinen dann hier.
       </p>
     );

@@ -32,7 +32,7 @@ export default function Wochenbalken({ ansichten, beschreibung, leer }: { ansich
   const n = a.gruppen.length;
   const summen = a.gruppen.map((g) => g.segmente.reduce((s, x) => s + x.wert, 0));
   if (n === 0 || summen.every((s) => s === 0)) {
-    return <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">{leer ?? "Noch keine Einheiten in diesem Zeitraum."}</p>;
+    return <p className="rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">{leer ?? "Noch keine Einheiten in diesem Zeitraum."}</p>;
   }
   let standard = n - 1;
   while (standard > 0 && summen[standard] === 0) standard--;
@@ -176,7 +176,7 @@ function Bild(p: {
       {ticks.map((v) => (
         <g key={v}>
           <line x1={l} x2={W - r} y1={y(v)} y2={y(v)} stroke="var(--hairline)" />
-          <text x={l - 5} y={y(v) + 3.5} textAnchor="end" fontSize={schrift} fill="var(--faint)" fontFamily="var(--font-mono, ui-monospace, monospace)">
+          <text x={l - 5} y={y(v) + 3.5} textAnchor="end" fontSize={schrift} fill="var(--faint)" fontFamily="var(--font-sans, system-ui, sans-serif)">
             {fmt(v, v % 1 === 0 ? 0 : 1)}
           </text>
         </g>
@@ -195,12 +195,12 @@ function Bild(p: {
               return <rect key={s.name} x={x} y={y1} width={bw} height={Math.max(1, y0 - y1)} className={farbKlasse(s.farbe)} fill="currentColor" stroke="var(--surface)" strokeWidth={1} />;
             })}
             {summen[i] > 0 && (gross || i === p.aktiv) ? (
-              <text x={xMitte(i)} y={y(summen[i]) - 4} textAnchor="middle" fontSize={schrift} fill="var(--muted)" fontFamily="var(--font-mono, ui-monospace, monospace)">
+              <text x={xMitte(i)} y={y(summen[i]) - 4} textAnchor="middle" fontSize={schrift} fill="var(--muted)" fontFamily="var(--font-sans, system-ui, sans-serif)">
                 {fmt(summen[i], a.nachkomma)}
               </text>
             ) : null}
             {i % labelJede === 0 || i === n - 1 ? (
-              <text x={xMitte(i)} y={H - b + (gross ? 15 : 13)} textAnchor="middle" fontSize={schrift} fill="var(--faint)" fontFamily="var(--font-mono, ui-monospace, monospace)">
+              <text x={xMitte(i)} y={H - b + (gross ? 15 : 13)} textAnchor="middle" fontSize={schrift} fill="var(--faint)" fontFamily="var(--font-sans, system-ui, sans-serif)">
                 {g.kurz}
               </text>
             ) : null}

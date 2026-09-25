@@ -139,7 +139,7 @@ export default async function ToolsPage() {
     <div className="mx-auto w-full max-w-[64rem] space-y-9">
       <header className="rise rise-1 space-y-3">
         <p className="text-[12.5px] text-muted">Tools · {sportLabel(profile.sport)}</p>
-        <h1 className="max-w-[28ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:max-w-[36ch] sm:text-[40px]">
+        <h1 className="max-w-[28ch] font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:max-w-[36ch] sm:text-[40px]">
           <span className="text-brand underline decoration-dotted decoration-[color:var(--brand-line)] underline-offset-[6px]">
             {eigene} Rechner
           </span>

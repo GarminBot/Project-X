@@ -19,7 +19,7 @@ import { SCHWELLEN_GRENZEN, schwellenHerkunft, type SchwellenFeld } from "@/lib/
 import { paceMinSek } from "@/lib/zeitformat";
 import SubmitButton from "@/components/SubmitButton";
 
-const FELD = "tnum w-full rounded-[6px] border border-hairline bg-surface px-3 py-2 text-[13px] text-ink outline-none focus:border-brand";
+const FELD = "feld-klein tnum";
 
 function Beschriftung({ htmlFor, children }: { htmlFor: string; children: React.ReactNode }) {
   return (
@@ -100,7 +100,7 @@ export default function PerformanceThresholdsForm({ settings }: { settings: Perf
         </div>
 
         <label className="flex items-center gap-2 text-[12.5px] text-muted">
-          <input type="checkbox" name="preferPowerTargets" defaultChecked={settings?.preferPowerTargets ?? false} className="accent-brand" />
+          <input type="checkbox" name="preferPowerTargets" defaultChecked={settings?.preferPowerTargets ?? false} className="accent-brand-fill" />
           Auf der Uhr wenn möglich nach Watt trainieren (Rad: FTP, Lauf: Stryd CP) statt Puls/Pace
         </label>
 
@@ -113,7 +113,7 @@ export default function PerformanceThresholdsForm({ settings }: { settings: Perf
         </div>
 
         {showCustomZones && (
-          <div className="space-y-4 rounded-[6px] bg-surface-2 p-4">
+          <div className="space-y-4 rounded-[10px] bg-surface-2 p-4">
             <p className="text-[12.5px] leading-relaxed text-muted">
               Trag die Zonen-Obergrenzen aus deinem Labor-Report ein (Z5 ist alles über der Z4-Obergrenze). Sie ersetzen die aus dem Schwellenpuls abgeleiteten Zonen überall — in den Zonen unten, in der
               Zeit je Zone und in den Zielen auf der Uhr. Feld leer lassen, um für diese Sportart bei den Prozent-Zonen zu bleiben.
@@ -139,7 +139,7 @@ export default function PerformanceThresholdsForm({ settings }: { settings: Perf
           </div>
         )}
 
-        <SubmitButton pendingText="Speichert…" className="rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-brand-foreground transition-transform duration-150 hover:opacity-90 active:scale-[0.97]">
+        <SubmitButton pendingText="Speichert…" className="knopf">
           Speichern
         </SubmitButton>
       </form>

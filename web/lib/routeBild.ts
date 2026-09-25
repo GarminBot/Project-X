@@ -27,9 +27,11 @@ import { SCHRIFT_FAMILIE, schriftBereitstellen } from "./schrift";
  * eigener, gedeckter Hintergrund macht die Darstellung in beiden Faellen
  * gleich — und nimmt dem Bild das Ausgeschnittene.
  */
-const HINTERGRUND = "#0b1210";
-const LINIE = "#3ba676";
-const TEXT = "#8fa39b";
+// Russ, Hellrot ("auf dunkel") und der gedaempfte Text der dunklen
+// Fassung aus app/globals.css — seit Signalrot (25.09.2026).
+const HINTERGRUND = "#1a0f0e";
+const LINIE = "#ff5a4f";
+const TEXT = "#bba9a6";
 
 export const BILD_BREITE = 900;
 export const BILD_HOEHE = 560;
@@ -68,7 +70,7 @@ export function routeAlsSvg(route: Route, titel?: string, untertitel?: string): 
   const zeilen: string[] = [];
   if (titel) {
     zeilen.push(
-      `<text x="28" y="${textOben}" fill="#e8f0ec" font-family="${SCHRIFT_FAMILIE}, sans-serif" font-size="22" font-weight="600">${sicher(titel)}</text>`,
+      `<text x="28" y="${textOben}" fill="#f7efee" font-family="${SCHRIFT_FAMILIE}, sans-serif" font-size="22" font-weight="600">${sicher(titel)}</text>`,
     );
   }
   const rechts = [laengeText(route.laengeM), z.rundkurs ? "Rundkurs" : null, untertitel ?? null]
@@ -104,12 +106,19 @@ export function routeAlsSvg(route: Route, titel?: string, untertitel?: string): 
  * Trainingsrunden verlaufen.
  *
  * Deshalb ZWEI Striche statt einem: ein breiter weisser darunter, ein
- * dunkelgruener darueber. Gemessen traegt auf der hellen Landeskarte die
- * dunkle Linie (4.07:1, nur 32 % der Flaeche darunter), auf dem dunklen
- * Luftbild der weisse Saum (6.12:1, 12 %). Zusammen ist die Spur auf beidem
- * lesbar — einzeln auf jeweils einem von beiden nicht.
+ * dunkler darueber. Gemessen (mit dem Gruen #1f6f4e bis zum 25.09.2026)
+ * traegt auf der hellen Landeskarte die dunkle Linie (4.07:1, nur 32 % der
+ * Flaeche darunter), auf dem dunklen Luftbild der weisse Saum (6.12:1, 12 %).
+ * Zusammen ist die Spur auf beidem lesbar — einzeln auf jeweils einem von
+ * beiden nicht.
+ *
+ * Seit Signalrot ist die Linie das DUNKLE Signalrot (rose-700 in
+ * globals.css), nicht Signalrot selbst: #b0231a hat die Leuchtdichte 0.105
+ * gegen 0.122 beim alten Gruen, der Kontrast zur hellen Karte ist also
+ * mindestens so gut; Signalrot (0.166) laege darunter. Gegen echte
+ * Ausschnitte neu gemessen ist das nicht.
  */
-const KARTE_LINIE = "#1f6f4e";
+const KARTE_LINIE = "#b0231a";
 const KARTE_SAUM = "#ffffff";
 /**
  * Wie gross die Quellenangabe im Bild steht — zwei Faelle, und der Unterschied

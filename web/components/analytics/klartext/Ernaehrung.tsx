@@ -15,7 +15,7 @@ export default function Ernaehrung({ tage, ziel, gewichtKg }: { tage: Ernaehrung
   const mit = tage.filter((d) => d.entries > 0);
   if (mit.length === 0) {
     return (
-      <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">
+      <p className="rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">
         Noch keine Mahlzeiten erfasst. Ein Foto im Chat oder ein Satz an den Coach reicht — oder Cronometer über Apple Health.
       </p>
     );
@@ -75,7 +75,7 @@ export default function Ernaehrung({ tage, ziel, gewichtKg }: { tage: Ernaehrung
             .slice(0, 7)
             .map((d) => (
               <tr key={d.date} className="border-t border-hairline">
-                <td className="tnum py-1.5 font-mono text-[11.5px] text-muted">{datumPunkt(d.date)}</td>
+                <td className="tnum py-1.5 text-[11.5px] text-muted">{datumPunkt(d.date)}</td>
                 <td className="tnum py-1.5 text-right text-ink">{d.calories.toLocaleString("de-CH")}</td>
                 <td className="tnum hidden py-1.5 text-right text-muted sm:table-cell">
                   {Math.round(d.protein)} / {Math.round(d.carbs)} / {Math.round(d.fat)}

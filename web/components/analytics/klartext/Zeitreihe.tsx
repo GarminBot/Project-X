@@ -108,7 +108,7 @@ export default function Zeitreihe(p: Props) {
   const [fest, setFest] = useState(false);
 
   if (p.tage.length === 0 || !hatWerte) {
-    return <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">{p.leer ?? "Noch keine Daten in diesem Zeitraum."}</p>;
+    return <p className="rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">{p.leer ?? "Noch keine Daten in diesem Zeitraum."}</p>;
   }
 
   // Ohne Zeiger: der letzte Tag, an dem irgendeine Reihe einen Wert hat.
@@ -156,7 +156,7 @@ export default function Zeitreihe(p: Props) {
 
       {/* DIE ERKLAERUNG — fertig vom Server, ein Satz je Tag. */}
       <p aria-live="polite" className="mt-2 min-h-[1.5rem] text-[12.5px] leading-snug text-muted">
-        <span className="tnum font-mono text-[11px] text-ink">{datumPunkt(p.tage[aktiv])}</span>
+        <span className="tnum text-[11px] text-ink">{datumPunkt(p.tage[aktiv])}</span>
         <span className="mx-1.5 text-faint">·</span>
         {p.detail[aktiv] || "kein Wert"}
         {fest ? <span className="ml-1.5 text-faint">· festgehalten, nochmals antippen</span> : null}
@@ -417,13 +417,13 @@ function Bild(
       {ticksL.map((t) => (
         <g key={`tl${t}`}>
           <line x1={plotL} x2={plotR} y1={yL(t)} y2={yL(t)} stroke="var(--hairline)" strokeWidth={1} />
-          <text x={plotL - 6} y={yL(t) + 3.5} textAnchor="end" fontSize={schrift} fill="var(--faint)" fontFamily="var(--font-mono, ui-monospace, monospace)">
+          <text x={plotL - 6} y={yL(t) + 3.5} textAnchor="end" fontSize={schrift} fill="var(--faint)" fontFamily="var(--font-sans, system-ui, sans-serif)">
             {fmtL(t)}
           </text>
         </g>
       ))}
       {ticksR.map((t) => (
-        <text key={`tr${t}`} x={plotR + 6} y={yR(t) + 3.5} textAnchor="start" fontSize={schrift} fill="var(--faint)" fontFamily="var(--font-mono, ui-monospace, monospace)">
+        <text key={`tr${t}`} x={plotR + 6} y={yR(t) + 3.5} textAnchor="start" fontSize={schrift} fill="var(--faint)" fontFamily="var(--font-sans, system-ui, sans-serif)">
           {fmtR(t)}
         </text>
       ))}
@@ -541,7 +541,7 @@ function Bild(
         return (
           <g key={`e${k}`} className={farbKlasse(e.s.farbe)}>
             <line x1={x(e.i)} x2={plotR + 4} y1={e.y} y2={yy} stroke="currentColor" strokeWidth={0.8} opacity={0.5} />
-            <text x={plotR + 6} y={yy + 3.5} fontSize={schrift} fill="currentColor" fontFamily="var(--font-mono, ui-monospace, monospace)" fontWeight={600}>
+            <text x={plotR + 6} y={yy + 3.5} fontSize={schrift} fill="currentColor" fontFamily="var(--font-sans, system-ui, sans-serif)" fontWeight={600}>
               {text}
             </text>
           </g>
@@ -577,7 +577,7 @@ function Bild(
         return (
           <g key={`mw${k}`} className={farbKlasse(m.s.farbe)}>
             <rect x={xr} y={yy - schrift * 0.75} width={bw} height={schrift + 4} rx={2} fill="var(--surface)" opacity={0.92} />
-            <text x={xr + 4} y={yy + 3.5} fontSize={schrift} fill="currentColor" fontFamily="var(--font-mono, ui-monospace, monospace)" fontWeight={600}>
+            <text x={xr + 4} y={yy + 3.5} fontSize={schrift} fill="currentColor" fontFamily="var(--font-sans, system-ui, sans-serif)" fontWeight={600}>
               {text}
             </text>
           </g>
@@ -595,7 +595,7 @@ function Bild(
             textAnchor={t.index === 0 ? "start" : t.index === n - 1 ? "end" : "middle"}
             fontSize={schrift}
             fill="var(--faint)"
-            fontFamily="var(--font-mono, ui-monospace, monospace)"
+            fontFamily="var(--font-sans, system-ui, sans-serif)"
           >
             {t.label}
           </text>

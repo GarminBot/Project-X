@@ -73,7 +73,7 @@ function useSpeichern(feld: ProfilFeld) {
 }
 
 const FELD_KLASSE =
-  "w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-[14px] text-ink outline-none transition-colors placeholder:text-faint focus:border-brand";
+  "feld";
 
 /**
  * Ein Textfeld, das beim Verlassen speichert — und nur dann, wenn sich
@@ -210,10 +210,10 @@ export function AutoWahl({
             <label
               key={o.id}
               className={[
-                "cursor-pointer rounded-lg border px-3 py-2 text-[13.5px] transition-colors",
+                "cursor-pointer rounded-[10px] border px-3 py-2 text-[13.5px] transition-colors",
                 aktiv
                   ? "border-[color:var(--brand-line)] bg-[color:var(--brand-tint)] text-ink"
-                  : "border-hairline text-muted hover:border-rule",
+                  : "border-hairline bg-surface text-muted hover:border-rule",
               ].join(" ")}
             >
               <input

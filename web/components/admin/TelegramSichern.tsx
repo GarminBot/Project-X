@@ -53,7 +53,7 @@ export default function TelegramSichern({
           unserer eigenen Aufzeichnung, nicht von Telegram.
         </p>
       ) : passt ? (
-        <p className="border-l-2 border-brand pl-3 text-[12.5px] text-ink">
+        <p className="border-l-2 border-emerald-500 pl-3 text-[12.5px] text-ink">
           ✓ Telegram schickt an <span className="font-[family-name:var(--font-mono)]">{erwartet}</span>
           {typeof wartend === "number" && wartend > 0 && (
             <> — aber {wartend} Update{wartend === 1 ? "" : "s"} warten noch.</>
@@ -98,7 +98,7 @@ export default function TelegramSichern({
 
       {/* ── Weist die Route fremde Aufrufe ab? ── */}
       {gesichert ? (
-        <p className="border-l-2 border-brand pl-3 text-[12.5px] text-ink">
+        <p className="border-l-2 border-emerald-500 pl-3 text-[12.5px] text-ink">
           ✓ Gesichert — Aufrufe ohne gültiges Geheimnis werden abgewiesen.
         </p>
       ) : (
@@ -118,7 +118,7 @@ export default function TelegramSichern({
         also keine weitere Variable zu pflegen. Danach weist die Route fremde Aufrufe ab.
       </p>
       {state && (
-        <p className={`border-l-2 pl-3 text-[12.5px] text-ink ${state.ok ? "border-brand" : "border-rose-500"}`}>
+        <p className={`border-l-2 pl-3 text-[12.5px] text-ink ${state.ok ? "border-emerald-500" : "border-rose-500"}`}>
           {state.text}
         </p>
       )}

@@ -30,8 +30,8 @@ function EckdatenZeile({ e }: { e: WettkampfEckdaten }) {
   if (teile.length === 0) return null;
   const herkunft = e.herkunft === "athlet" ? "deine Angabe" : e.url ? `laut ${hostVon(e.url)}` : "laut Veranstalter";
   return (
-    <p className="mt-1 text-zinc-600 dark:text-zinc-400">
-      {e.herkunft === "athlet" ? "Eckdaten" : "Offiziell"}: {teile.join(" · ")} <span className="text-zinc-500">({herkunft})</span>
+    <p className="mt-1 text-muted">
+      {e.herkunft === "athlet" ? "Eckdaten" : "Offiziell"}: {teile.join(" · ")} <span className="text-faint">({herkunft})</span>
     </p>
   );
 }
@@ -40,9 +40,9 @@ function EckdatenZeile({ e }: { e: WettkampfEckdaten }) {
 function SuchStand({ e }: { e: WettkampfEckdaten }) {
   const s = e.suche;
   if (!s || s.ergebnis === "gespeichert") return null;
-  if (s.ergebnis === "laeuft") return <p className="mt-1 text-zinc-500">Ich suche gerade die offizielle Strecke …</p>;
+  if (s.ergebnis === "laeuft") return <p className="mt-1 text-faint">Ich suche gerade die offizielle Strecke …</p>;
   if (s.ergebnis === "nur_eckdaten") {
-    return <p className="mt-1 text-zinc-500">Keine Streckendatei gefunden, die ich prüfen kann — nur die Eckdaten.</p>;
+    return <p className="mt-1 text-faint">Keine Streckendatei gefunden, die ich prüfen kann — nur die Eckdaten.</p>;
   }
   return <p className="mt-1 text-amber-700 dark:text-amber-400">Streckensuche: {s.hinweis ?? "nichts Passendes gefunden."}</p>;
 }
@@ -105,7 +105,7 @@ export function CourseUpload({
 
   if (profil) {
     return (
-      <div className="mt-2 rounded-xl border border-surface-border bg-surface-muted px-3 py-2 text-xs">
+      <div className="mt-2 rounded-[10px] border border-hairline bg-surface-2 px-3 py-2 text-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span>
             📈 Strecke hinterlegt: <strong>{(profil.distanzM / 1000).toFixed(2)} km</strong>
@@ -113,20 +113,20 @@ export function CourseUpload({
               <>
                 {" "}
                 · {profil.hmAuf} Hm auf / {profil.hmAb} Hm ab{" "}
-                <span className="text-zinc-500">(Schwelle {profil.schwelleM} m, Raster {profil.rasterM} m)</span>
+                <span className="text-faint">(Schwelle {profil.schwelleM} m, Raster {profil.rasterM} m)</span>
               </>
             ) : (
               <span className="text-amber-700 dark:text-amber-400"> · ohne Hoehendaten</span>
             )}
           </span>
           <form action={deleteRaceCourseAction.bind(null, raceId)}>
-            <button type="submit" className="text-zinc-400 underline hover:text-rose-500">
+            <button type="submit" className="text-faint underline hover:text-rose-500">
               Strecke entfernen
             </button>
           </form>
         </div>
         {profil.fundort ? (
-          <p className="mt-1 text-zinc-600 dark:text-zinc-400">
+          <p className="mt-1 text-muted">
             Selbst geholt von{" "}
             <a href={profil.fundort.seite} target="_blank" rel="noopener noreferrer" className="underline decoration-hairline underline-offset-[3px] hover:text-brand">
               {hostVon(profil.fundort.seite)}
@@ -137,7 +137,7 @@ export function CourseUpload({
         ) : null}
         {eckdaten ? <EckdatenZeile e={eckdaten} /> : null}
         {profil.hatHoehen && profil.segmente.length > 1 && (
-          <p className="mt-1 text-zinc-600 dark:text-zinc-400">
+          <p className="mt-1 text-muted">
             {profil.segmente.filter((s) => s.klasse === "anstieg").length} Anstieg(e),{" "}
             {profil.essFenster.length} Ess-Fenster für die Verpflegung.
           </p>
@@ -155,7 +155,7 @@ export function CourseUpload({
     <div className="mt-2 text-xs">
       {eckdaten ? <EckdatenZeile e={eckdaten} /> : null}
       {eckdaten ? <SuchStand e={eckdaten} /> : null}
-      <label className="inline-flex cursor-pointer items-center gap-2 text-zinc-500 underline hover:text-brand">
+      <label className="inline-flex cursor-pointer items-center gap-2 text-faint underline hover:text-brand">
         <input
           type="file"
           accept=".gpx,application/gpx+xml,application/xml,text/xml"
@@ -169,11 +169,11 @@ export function CourseUpload({
         />
         {laeuft || pending ? "Strecke wird gelesen…" : "📈 Streckendatei (GPX) hinterlegen"}
       </label>
-      <p className="mt-1 text-zinc-500">
+      <p className="mt-1 text-faint">
         Damit plane ich Verpflegung <em>vor</em> den Anstiegen statt mittendrin und gebe dir Zielpaces je Abschnitt.
       </p>
       {meldung && (
-        <p className={`mt-1 ${meldung.ok ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}`}>
+        <p className={`mt-1 ${meldung.ok ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"}`}>
           {meldung.text}
         </p>
       )}

@@ -521,12 +521,12 @@ export default async function VerbindungenPage({
   const eyebrow = `${verbundene.length} ${verbundene.length === 1 ? "Verbindung" : "Verbindungen"}`;
 
   const knopfPrimaer =
-    "inline-flex items-center rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
-  const knopfLeise = "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink hover:border-rule disabled:opacity-60";
-  const knopfAus = "inline-flex cursor-not-allowed items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-faint";
+    "knopf";
+  const knopfLeise = "knopf-zweit";
+  const knopfAus = "knopf-zweit-klein cursor-not-allowed text-faint";
   const textlink = "text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink";
   const eingabe =
-    "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none";
+    "feld";
   const feldLabel = "mb-1 block text-[12px] text-muted";
   const aufklapperKopf = "flex cursor-pointer list-none items-start gap-3 [&::-webkit-details-marker]:hidden";
   // Sync-Aktionen an einer Stelle statt achtmal dasselbe Formular.
@@ -546,7 +546,7 @@ export default async function VerbindungenPage({
   const zeilenKlasse = (id: ConnectionProvider) =>
     [
       "py-3",
-      fokus === id ? "-mx-3 rounded-[6px] bg-[color:var(--brand-tint)] px-3 ring-1 ring-inset ring-[color:var(--brand-line)]" : "",
+      fokus === id ? "-mx-3 rounded-[10px] bg-[color:var(--brand-tint)] px-3 ring-1 ring-inset ring-[color:var(--brand-line)]" : "",
     ].join(" ");
 
   /** Eine VERBUNDENE Quelle: eine Zeile mit Kurzstand, alles Weitere im Aufklapper. */
@@ -733,7 +733,7 @@ export default async function VerbindungenPage({
             {p.id === "garmin" && (
               <form action={updateGarminAutoPushAction} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-hairline pt-3">
                 <label className="flex items-center gap-2 text-[13px] text-ink">
-                  <input type="checkbox" name="garminAutoPush" defaultChecked={garminAutoPush} className="accent-brand" />
+                  <input type="checkbox" name="garminAutoPush" defaultChecked={garminAutoPush} className="accent-brand-fill" />
                   Trainings automatisch auf die Uhr
                 </label>
                 <span className="text-[12px] text-faint">
@@ -807,7 +807,7 @@ export default async function VerbindungenPage({
         // wie in den Richtlinien. Er fuehrt ueber unsere Route zu Stravas
         // oauth/authorize. Bis zum 24.09.2026 stand hier ein Nachbau aus Text in
         // Stravas altem Orange.
-        <a href={p.authorizeHref} className="inline-flex shrink-0 rounded-[6px] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+        <a href={p.authorizeHref} className="inline-flex shrink-0 rounded-[10px] hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
           {/* eslint-disable-next-line @next/next/no-img-element -- Stravas SVG unveraendert aus public/strava, ohne Bildoptimierung */}
           <img
             src={STRAVA_GRAFIK.verbinden.src}
@@ -823,7 +823,10 @@ export default async function VerbindungenPage({
         // wegspringen, aufklappen, Anleitung zeigen, Code erzeugen. Der Pfeil
         // ist das uebliche Zeichen dafuer, dass man die Seite verlaesst — und
         // genau das unterscheidet diesen Weg vom Aufklapper daneben.
-        <a href={p.authorizeHref} className={knopfPrimaer}>
+        // In der Liste steht bei jedem Anbieter ein Knopf. Als Umriss, nicht
+        // als Signalrot-Flaeche: fuenf rote Flaechen untereinander waren eine
+        // Wand, und Rot bleibt der EINEN Hauptaktion (im Formular darunter).
+        <a href={p.authorizeHref} className={knopfLeise}>
           Anmelden
           <span aria-hidden="true" className="ml-2 text-[11px]">
             ↗
@@ -837,7 +840,7 @@ export default async function VerbindungenPage({
           <details open={fokus === p.id || undefined} className="group">
             <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-6 gap-y-2 [&::-webkit-details-marker]:hidden">
               {kopfZeile}
-              <span className={knopfPrimaer}>
+              <span className={knopfLeise}>
                 {/* "Einrichten" statt "Verbinden": hier oeffnet sich ein
                     Formular auf DIESER Seite, es springt nichts weg. Das
                     Chevron dreht sich beim Aufklappen. */}
@@ -1002,7 +1005,7 @@ export default async function VerbindungenPage({
       {/* ── KOPF ─────────────────────────────────────────────────────────── */}
       <header className="rise rise-1">
         <p className="mb-2 text-[12.5px] text-muted">{eyebrow}</p>
-        <h1 className="font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.06] tracking-[-0.025em] text-ink sm:text-[40px]">
+        <h1 className="font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">
           <span className="text-brand [text-decoration-color:color-mix(in_srgb,var(--brand)_45%,transparent)] [text-decoration-line:underline] [text-decoration-style:dotted] [text-decoration-thickness:2px] [text-underline-offset:7px]">
             {kopf.kopf}
           </span>{" "}
@@ -1088,7 +1091,7 @@ export default async function VerbindungenPage({
           <details className="group border-t border-hairline pt-4">
             <summary className={aufklapperKopf}>
               <Chevron />
-              <span className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">
+              <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">
                 Noch nicht verfügbar · {gesperrte.length + PLANNED_PROVIDERS.length}
               </span>
             </summary>
@@ -1099,7 +1102,7 @@ export default async function VerbindungenPage({
                     {p.name} <span className="text-muted">— {p.description}</span>
                   </p>
                   {istAdmin ? (
-                    <p className="mt-0.5 max-w-[80ch] text-[12px] leading-snug text-amber-600 dark:text-amber-400">
+                    <p className="mt-0.5 max-w-[80ch] text-[12px] leading-snug text-amber-700 dark:text-amber-400">
                       Betreiber: {p.setupNote}
                     </p>
                   ) : (
@@ -1130,7 +1133,7 @@ export default async function VerbindungenPage({
           <details open={taktStale || undefined} className="group border-t border-hairline pt-4">
             <summary className={aufklapperKopf}>
               <Chevron />
-              <span className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Hintergrund-Takt · Betreiber</span>
+              <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Hintergrund-Takt · Betreiber</span>
             </summary>
             <div className="mt-3 pl-6">
               <BackgroundCheckStatus

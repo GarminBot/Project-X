@@ -16,7 +16,7 @@ export default function ResetCoachButton({ action }: { action: () => void }) {
     >
       <button
         type="submit"
-        className="rounded-full border border-rose-300 px-4 py-1.5 text-[13px] font-medium text-rose-600 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-400 dark:hover:bg-rose-950/40"
+        className="knopf-zweit-klein border-[color:var(--brand-line)] text-brand"
       >
         Coach-Wissen löschen & neu starten
       </button>

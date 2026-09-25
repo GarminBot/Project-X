@@ -14,7 +14,7 @@ export default function StravaPushSetup() {
 
   return (
     <div className="mt-3 border-t border-hairline pt-3">
-      <p className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Sofort-Benachrichtigung · Betreiber</p>
+      <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Sofort-Benachrichtigung · Betreiber</p>
       <p className="mt-1 text-[13px] leading-snug text-muted">
         Gilt für die ganze App: Strava meldet neue Trainings sofort statt erst beim nächsten Hintergrund-Lauf.
       </p>
@@ -23,7 +23,7 @@ export default function StravaPushSetup() {
           <button
             type="submit"
             disabled={enabling}
-            className="inline-flex items-center rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60"
+            className="knopf-klein"
           >
             {enabling ? "Melde an…" : "Aktivieren"}
           </button>
@@ -32,7 +32,7 @@ export default function StravaPushSetup() {
           <button
             type="submit"
             disabled={checking}
-            className="rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink hover:border-rule disabled:opacity-60"
+            className="knopf-zweit-klein"
           >
             {checking ? "Prüfe…" : "Status prüfen"}
           </button>

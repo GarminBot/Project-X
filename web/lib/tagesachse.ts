@@ -446,12 +446,14 @@ function fasseZusammen(bloecke: AchsenBlock[], stille: AchsenStille[], nachtBis:
 
    Die Schlagzeile des Entwurfs ist NICHT der Trainingstitel, sondern die
    Antwort auf die Frage, mit der jemand das Dashboard oeffnet: wann habe ich
-   heute Platz. "Gruenes Fenster ab 17 Uhr." Das Fenster ist eine gerechnete
+   heute Platz. "Freies Fenster ab 17 Uhr." Das Fenster ist eine gerechnete
    Groesse — die laengste freie Strecke zwischen jetzt und der naechsten
    geplanten Einheit, an den Kalenderterminen vorbei.
 
-   Der Ton ist Teil der Aussage: gruen heisst "du hast Platz". Ein "kein
-   Fenster" gruen zu setzen waere eine Luege in der Farbe.
+   Der Ton ist Teil der Aussage: die Akzentfarbe heisst "du hast Platz".
+   Ein "kein Fenster" in der Akzentfarbe zu setzen waere eine Luege in der
+   Farbe. Bis zum 25.09.2026 hiess der Kopf "Gruenes Fenster" — mit
+   Signalrot als Akzent haette dort ein rotes "Gruenes" gestanden.
    ══════════════════════════════════════════════════════════════════════════ */
 
 export type Fenster = { von: number; bis: number };
@@ -608,7 +610,7 @@ export function bestimmeUrteil(achse: Achse, lage: Tageslage | boolean): Urteil 
   }
 
   // ── 3. SICHERHEIT VOR ANGEBOT ───────────────────────────────────────────
-  // Ein gruenes Fenster neben "reduzieren" waere ein Widerspruch in der Farbe.
+  // Ein freies Fenster neben "reduzieren" waere ein Widerspruch in der Farbe.
   if (l.ueberlastung && (l.ueberlastung.level === "reduzieren" || l.ueberlastung.nfor)) {
     return ohne({
       kopf: l.ueberlastung.nfor ? "Entlastungswoche nötig" : "Heute zurückschrauben",
@@ -734,7 +736,7 @@ export function bestimmeUrteil(achse: Achse, lage: Tageslage | boolean): Urteil 
   // Viertelstunde.
   const offen = beginn <= jetzt + 1 / 60;
   return {
-    kopf: "Grünes Fenster",
+    kopf: "Freies Fenster",
     rest: offen ? `bis ${uhrzeit(fenster.bis)}.` : `ab ${zeitWort(beginn)}.`,
     ton: "brand",
     fenster,

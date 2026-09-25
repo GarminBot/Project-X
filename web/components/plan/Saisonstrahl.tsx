@@ -188,7 +188,7 @@ export default function Saisonstrahl({ strahl }: { strahl: StrahlDaten }) {
               ) : lager ? (
                 <rect x={px - 5} y={y - 5} width={10} height={10} rx={2} className="fill-sky-500" />
               ) : m.priority === "A" ? (
-                <circle cx={px} cy={y} r={8} className="fill-brand" />
+                <circle cx={px} cy={y} r={8} className="fill-brand-fill" />
               ) : m.priority === "B" ? (
                 <circle cx={px} cy={y} r={6.5} fill="var(--background)" strokeWidth={2.2} className="stroke-brand" />
               ) : (
@@ -331,12 +331,12 @@ function TerminZeile({
 function Karte({ m, schliessen }: { m: StrahlMarker; schliessen: () => void }) {
   const lager = m.kind === "trainingslager";
   return (
-    <div className="mt-2 rounded-[8px] border border-hairline bg-surface px-4 py-3">
+    <div className="mt-2 rounded-[10px] border border-hairline bg-surface px-4 py-3">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h4
             className={[
-              "font-[family-name:var(--font-display)] text-[18px] font-medium leading-tight",
+              "font-[family-name:var(--font-display)] text-[18px] font-semibold leading-tight",
               m.abgesagt ? "text-muted line-through decoration-1" : "text-ink",
             ].join(" ")}
           >

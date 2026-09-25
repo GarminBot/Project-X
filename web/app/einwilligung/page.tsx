@@ -23,7 +23,7 @@ export const metadata: Metadata = { title: "Einwilligung" };
 
 const LINK = "text-ink underline decoration-dotted underline-offset-4 hover:text-brand";
 const PRIMAER =
-  "inline-flex items-center rounded-full bg-brand px-5 py-2 text-[14px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+  "knopf";
 
 export default async function EinwilligungSeite({ searchParams }: { searchParams: Promise<{ weiter?: string; fehler?: string }> }) {
   const user = await requireExistingUser();
@@ -35,8 +35,8 @@ export default async function EinwilligungSeite({ searchParams }: { searchParams
   return (
     <div className="mx-auto w-full max-w-[40rem] space-y-8 py-6">
       <header className="rise rise-1 space-y-3">
-        <p className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">{neu ? "Bevor es losgeht" : "Einmal kurz"}</p>
-        <h1 className="font-[family-name:var(--font-display)] text-[30px] font-medium leading-[1.1] tracking-[-0.015em] text-ink">
+        <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">{neu ? "Bevor es losgeht" : "Einmal kurz"}</p>
+        <h1 className="font-[family-name:var(--font-display)] text-[30px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink">
           Deine Einwilligung
         </h1>
         <p className="max-w-[60ch] text-[15px] leading-relaxed text-muted">
@@ -47,7 +47,7 @@ export default async function EinwilligungSeite({ searchParams }: { searchParams
       </header>
 
       <section className="rise rise-2 space-y-3 border-t border-hairline pt-6 text-[14.5px] leading-relaxed text-ink">
-        <h2 className="text-[12px] font-medium uppercase tracking-[0.1em] text-faint">Was mit deinen Daten geschieht</h2>
+        <h2 className="abschnitt-titel">Was mit deinen Daten geschieht</h2>
         <ul className="list-disc space-y-2 pl-5 marker:text-faint">
           <li>
             Sniixx liest deine Trainings, Schlaf, Puls, Herzratenvariabilität, Gewicht und deine eigenen Angaben zu Befinden,
@@ -74,7 +74,7 @@ export default async function EinwilligungSeite({ searchParams }: { searchParams
       <form action={gibEinwilligungAction} className="rise rise-3 space-y-4 border-t border-hairline pt-6">
         <input type="hidden" name="weiter" value={weiter} />
         <label className="flex items-start gap-3 text-[14.5px] leading-relaxed text-ink">
-          <input type="checkbox" name="gesundheit" value="ja" required className="mt-1.5 accent-brand" />
+          <input type="checkbox" name="gesundheit" value="ja" required className="mt-1.5 accent-brand-fill" />
           <span>
             Ich willige ein, dass Sniixx meine Trainings- und Gesundheitsdaten verarbeitet und dafür Ausschnitte an
             KI-Sprachmodelle übermittelt, wie in der Datenschutzerklärung beschrieben. Widerrufen kann ich jederzeit, indem
@@ -82,7 +82,7 @@ export default async function EinwilligungSeite({ searchParams }: { searchParams
           </span>
         </label>
         <label className="flex items-start gap-3 text-[14.5px] leading-relaxed text-ink">
-          <input type="checkbox" name="agb" value="ja" required className="mt-1.5 accent-brand" />
+          <input type="checkbox" name="agb" value="ja" required className="mt-1.5 accent-brand-fill" />
           <span>
             Ich akzeptiere die{" "}
             <Link href="/agb" target="_blank" className={LINK}>

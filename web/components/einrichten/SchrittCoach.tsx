@@ -56,14 +56,14 @@ export default function SchrittCoach({
                   // flex-col, weil ein <button> seinen Inhalt sonst vertikal zentriert: bei drei
                   // verschieden langen Karten stand "Kai" auf halber Hoehe, "Ruben" oben.
                   "flex flex-col rounded-2xl border px-4 py-4 text-left transition-colors",
-                  aktiv ? "border-[color:var(--brand-line)] bg-[color:var(--brand-tint)]" : "border-hairline hover:border-rule",
+                  aktiv ? "border-[color:var(--brand-line)] bg-[color:var(--brand-tint)]" : "border-hairline bg-surface hover:border-rule",
                 ].join(" ")}
               >
                 <p className="font-display text-lg font-semibold text-ink">{s.name}</p>
                 <p className="mt-1 text-[12.5px] leading-snug text-muted">{s.beschreibung}</p>
                 <div className="mt-3 space-y-2">
                   {s.beispiele.map((b) => (
-                    <p key={b.lage} className="rounded-xl bg-surface-2 px-3 py-2 text-[12.5px] leading-snug text-ink">
+                    <p key={b.lage} className="rounded-[10px] bg-surface-2 px-3 py-2 text-[12.5px] leading-snug text-ink">
                       {b.text}
                     </p>
                   ))}
@@ -96,7 +96,7 @@ export default function SchrittCoach({
         ) : !telegram.konfiguriert ? (
           <p className="text-[12.5px] text-faint">Telegram ist auf dieser Instanz nicht eingerichtet.</p>
         ) : telegram.code ? (
-          <div className="rounded-2xl border border-hairline px-4 py-3 text-[13px]">
+          <div className="rounded-2xl bg-surface border border-hairline px-4 py-3 text-[13px]">
             <p className="text-muted">
               Dein Code: <span className="font-mono font-semibold text-ink">{telegram.code}</span> — 15 Minuten gültig.
             </p>
@@ -105,7 +105,7 @@ export default function SchrittCoach({
                 href={`https://t.me/${telegram.botUsername}?start=${telegram.code}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-2 inline-flex rounded-full bg-[#26A5E4] px-3 py-1.5 text-xs font-medium text-white hover:opacity-90"
+                className="knopf-klein mt-2"
               >
                 Telegram öffnen
               </a>
@@ -115,7 +115,7 @@ export default function SchrittCoach({
           </div>
         ) : (
           <form action={generateLinkCode.bind(null, "telegram", "/einrichten")}>
-            <button type="submit" className="rounded-full border border-hairline px-4 py-1.5 text-[13px] text-muted hover:text-ink">
+            <button type="submit" className="knopf-zweit-klein">
               Auf Telegram verknüpfen
             </button>
             <p className="mt-2 max-w-[80ch] text-[11.5px] leading-snug text-faint">

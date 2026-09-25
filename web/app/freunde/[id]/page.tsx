@@ -42,16 +42,16 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 export const metadata = { title: "Trainingspartner" };
 
 const eingabe =
-  "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none";
-const LEISE = "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:bg-surface-2";
+  "feld";
+const LEISE = "knopf-zweit";
 const PRIMAER =
-  "inline-flex items-center rounded-full bg-brand px-5 py-2 text-[14px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+  "knopf";
 const STILL = "text-[12.5px] text-muted underline decoration-dotted underline-offset-4 hover:text-ink";
 
 /** Farbe und Zeichen je Urteil — dieselbe Reihenfolge wie URTEIL_RANG. */
 const URTEIL_STIL: Record<string, { punkt: string; text: string; zeichen: string }> = {
-  passt: { punkt: "bg-brand", text: "text-brand", zeichen: "●" },
-  knapp: { punkt: "bg-brand/60", text: "text-brand", zeichen: "◐" },
+  passt: { punkt: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400", zeichen: "●" },
+  knapp: { punkt: "bg-emerald-500/60", text: "text-emerald-700 dark:text-emerald-400", zeichen: "◐" },
   umplanen: { punkt: "bg-amber-500", text: "text-amber-700 dark:text-amber-400", zeichen: "◐" },
   offen: { punkt: "bg-rule", text: "text-muted", zeichen: "○" },
   nein: { punkt: "bg-rule", text: "text-faint", zeichen: "✕" },
@@ -112,16 +112,16 @@ export default async function PartnerSeite({
         <div className="flex items-center gap-4">
           <span
             aria-hidden="true"
-            className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand/15 font-[family-name:var(--font-display)] text-[20px] font-medium text-brand"
+            className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-brand-tint font-[family-name:var(--font-display)] text-[20px] font-bold text-ink"
           >
             {p.partnerName.slice(0, 1).toUpperCase()}
           </span>
           <div className="min-w-0">
-            <h1 className="font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-[40px]">
+            <h1 className="font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">
               {p.partnerName}
             </h1>
             <p className="mt-1 text-[13.5px] text-muted">
-              <span className="font-medium text-brand">✓ Trainingspartner</span> seit {tagLabel(p.seit.toISOString().slice(0, 10))} ·{" "}
+              <span className="font-medium text-emerald-700 dark:text-emerald-400">✓ Trainingspartner</span> seit {tagLabel(p.seit.toISOString().slice(0, 10))} ·{" "}
               {p.eingeladenVon === user.sub ? "hat deine Einladung angenommen" : "du hast die Einladung angenommen"}
             </p>
           </div>
@@ -155,7 +155,7 @@ export default async function PartnerSeite({
       )}
 
       <section className="rise rise-2 space-y-4 border-t border-hairline pt-6">
-        <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Wann ihr könnt</h2>
+        <h2 className="abschnitt-titel">Wann ihr könnt</h2>
         <div className="grid gap-4 sm:grid-cols-[6rem_1fr] sm:items-center">
           <span className="text-[13.5px] font-medium text-ink">Du</span>
           <div className="space-y-1">
@@ -185,7 +185,7 @@ export default async function PartnerSeite({
               : gemeinsameTage.map((x) => `${x.k} ${x.f!.von}–${x.f!.bis}`).join(" · ")}
           </p>
         </div>
-        <details className="rounded-xl border border-hairline p-4">
+        <details className="rounded-2xl bg-surface border border-hairline p-4">
           <summary className="cursor-pointer text-[13.5px] text-ink">
             Für {p.partnerName} anders angeben {fuerDiesen.length > 0 ? "(gesetzt)" : ""}
           </summary>
@@ -216,7 +216,7 @@ export default async function PartnerSeite({
 
       <section className="rise rise-3 space-y-4 border-t border-hairline pt-6">
         <div>
-          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Die nächsten vier Wochen</h2>
+          <h2 className="abschnitt-titel">Die nächsten vier Wochen</h2>
           <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
             Jeder Tag, den ihr beide anbietet, verglichen mit euren Plänen. {p.partnerName} sieht deinen Plan nicht — nur, ob der Tag
             passt; du seinen auch nicht.
@@ -236,7 +236,7 @@ export default async function PartnerSeite({
                       <span className="tnum text-[15px] font-medium text-ink">{tagLabel(t.datum)}</span>
                       <span className={`ml-2 text-[13px] font-medium ${stil.text}`}>{URTEIL_LABEL[t.urteil]}</span>
                       {t.schonVerabredet && (
-                        <span className="ml-2 rounded-full bg-brand/15 px-2 py-0.5 text-[12px] font-medium text-brand">✓ verabredet</span>
+                        <span className="ml-2 rounded-full bg-brand-tint px-2 py-0.5 text-[12px] font-semibold text-ink">✓ verabredet</span>
                       )}
                       <span className="block text-[13px] leading-relaxed text-muted">
                         {t.satz} <span className="tnum text-faint">({t.fenster.von}–{t.fenster.bis})</span>
@@ -263,7 +263,7 @@ export default async function PartnerSeite({
 
       <section id="verabreden" className="rise rise-4 space-y-4 border-t border-hairline pt-6">
         <div>
-          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Verabreden</h2>
+          <h2 className="abschnitt-titel">Verabreden</h2>
           <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
             Einmal oder jede Woche. Ihr teilt Termin und Struktur, nicht die Intensität — {GEMEINSAM_TYP_ERKLAERUNG.hart}
           </p>
@@ -276,14 +276,14 @@ export default async function PartnerSeite({
           Hinweis darunter schon den neuen nannte (im Browser nachgestellt,
           23.09.2026). Mit dem Schluessel baut sich das Formular neu auf.
         */}
-        <form key={`${vorDatum}|${vorZeit}|${vorTyp}`} action={addVerabredungAction} className="space-y-3 rounded-xl border border-hairline p-4">
+        <form key={`${vorDatum}|${vorZeit}|${vorTyp}`} action={addVerabredungAction} className="space-y-3 rounded-2xl bg-surface border border-hairline p-4">
           <input type="hidden" name="partnerschaftId" value={id} />
           <div className="flex flex-wrap gap-4 text-[13.5px] text-ink">
             <label className="flex items-center gap-2">
-              <input type="radio" name="rhythmus" value="einmal" defaultChecked className="accent-[color:var(--brand)]" /> einmal
+              <input type="radio" name="rhythmus" value="einmal" defaultChecked className="accent-brand-fill" /> einmal
             </label>
             <label className="flex items-center gap-2">
-              <input type="radio" name="rhythmus" value="regel" className="accent-[color:var(--brand)]" /> jede Woche
+              <input type="radio" name="rhythmus" value="regel" className="accent-brand-fill" /> jede Woche
             </label>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -329,7 +329,7 @@ export default async function PartnerSeite({
 
       {(regeln.length > 0 || kommende.length > 0) && (
         <section className="rise rise-5 space-y-3 border-t border-hairline pt-6">
-          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Eure Verabredungen</h2>
+          <h2 className="abschnitt-titel">Eure Verabredungen</h2>
           {regeln.map((r) => (
             <div key={r.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-[13.5px]">
               <span className="text-ink">
@@ -378,7 +378,7 @@ export default async function PartnerSeite({
       )}
 
       <section className="rise rise-6 space-y-3 border-t border-hairline pt-6">
-        <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Freund entfernen</h2>
+        <h2 className="abschnitt-titel">Freund entfernen</h2>
         <p className="text-[13.5px] leading-relaxed text-muted">
           Sofort wirksam: künftige Verabredungen verfallen, vergangene bleiben in der Historie. {p.partnerName} sieht dich als
           «nicht mehr verfügbar» — ohne Grund. Das ist zugleich der Widerruf der Einwilligung zum Vergleich.
@@ -386,7 +386,7 @@ export default async function PartnerSeite({
         <form action={entfernePartnerAction} className="flex flex-wrap items-center gap-3">
           <input type="hidden" name="partnerschaftId" value={id} />
           <label className="flex items-center gap-2 text-[13.5px] text-ink">
-            <input type="checkbox" required className="accent-[color:var(--brand)]" /> Ja, entfernen
+            <input type="checkbox" required className="accent-brand-fill" /> Ja, entfernen
           </label>
           <SubmitButton className={`${LEISE} text-rose-600 dark:text-rose-400`} pendingText="Entferne…">
             {p.partnerName} entfernen

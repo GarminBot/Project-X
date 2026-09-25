@@ -99,7 +99,7 @@ export function SkalaBalken({
           Wert, nicht eine Beschriftung der Position. */}
       <div className="flex items-center gap-3">
         {anteil != null ? (
-          <span className="tnum shrink-0 font-[family-name:var(--font-display)] text-[30px] font-medium leading-none text-ink">
+          <span className="tnum shrink-0 font-[family-name:var(--font-display)] text-[30px] font-bold leading-none text-ink">
             {anzeige ?? Math.round(wert as number)}
           </span>
         ) : (
@@ -126,7 +126,10 @@ export function SkalaBalken({
               // transition koennte hier nie feuern.
               <span
                 style={{ width: `${Math.max(1.5, anteil * 100)}%` }}
-                className="absolute inset-y-0 left-0 rounded-full bg-brand"
+                // Tinte statt Signalrot (25.09.2026): Rot heisst in der App
+                // "Achtung" — ein roter Balken bei Bereitschaft 96 hiesse das
+                // Gegenteil von dem, was er misst.
+                className="absolute inset-y-0 left-0 rounded-full bg-ink"
               />
             )}
             {/* Teilstriche AUF dem Balken. Innerhalb der Fuellung hell, davor
@@ -139,15 +142,15 @@ export function SkalaBalken({
                   key={i}
                   style={{ left: `${p}%` }}
                   className={`absolute inset-y-0 w-px ${
-                    drin ? "bg-[color:var(--brand-foreground)] opacity-45" : "bg-tick"
+                    drin ? "bg-[color:var(--background)] opacity-45" : "bg-tick"
                   }`}
                 />
               );
             })}
           </div>
           <div className="mt-1 flex justify-between">
-            <span className="tnum font-mono text-[10px] text-faint">{linksLabel}</span>
-            <span className="tnum font-mono text-[10px] text-faint">{rechtsLabel}</span>
+            <span className="tnum text-[10px] text-faint">{linksLabel}</span>
+            <span className="tnum text-[10px] text-faint">{rechtsLabel}</span>
           </div>
         </div>
       </div>
@@ -240,12 +243,12 @@ export function BelegZeile({ titel, zellen }: { titel: string; zellen: BelegZell
                 <span className="flex flex-wrap items-baseline gap-x-1">
                   <span
                     className={[
-                      "font-[family-name:var(--font-display)] font-medium",
+                      "font-[family-name:var(--font-display)] font-bold",
                       z.art === "wort" ? "text-[19px] leading-tight" : "tnum text-[26px] leading-none",
                       z.ton === "gut"
-                        ? "text-emerald-600 dark:text-emerald-400"
+                        ? "text-emerald-700 dark:text-emerald-400"
                         : z.ton === "warn"
-                          ? "text-amber-600 dark:text-amber-400"
+                          ? "text-amber-700 dark:text-amber-400"
                           : z.ton === "schlecht"
                             ? "text-rose-600 dark:text-rose-400"
                             : "text-ink",

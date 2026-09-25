@@ -49,10 +49,10 @@ export type KalenderAnzeige = {
 // Dieselben wie auf /profil und /analytics, damit ein Feld hier nicht anders
 // aussieht als eines dort.
 const FELD =
-  "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none";
+  "feld-klein";
 const KNOPF_PRIMAER =
-  "inline-flex items-center rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
-const KNOPF_LEISE = "rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink hover:border-rule disabled:opacity-60";
+  "knopf";
+const KNOPF_LEISE = "knopf-zweit-klein";
 const TEXTLINK = "text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink";
 const FEHLER = "text-rose-600 dark:text-rose-400";
 // Auswahl-Pillen (Prioritaet, Sportart): dieselbe Optik wie die Mehrfachwahl
@@ -147,7 +147,7 @@ function Schalter({
         <span
           aria-hidden="true"
           className={`flex size-4 items-center justify-center rounded-[3px] border transition-colors ${
-            an ? "border-brand bg-brand" : "border-rule bg-transparent"
+            an ? "border-brand-fill bg-brand-fill" : "border-rule bg-transparent"
           }`}
         >
           {an ? (

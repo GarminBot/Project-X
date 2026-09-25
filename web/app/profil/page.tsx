@@ -126,7 +126,7 @@ export default async function ProfilPage({
           {zweit ? ` + ${zweit}` : ""} · {levelLabel} ·{" "}
           {profile.weeklyGoalHours ? `${dauerText(profile.weeklyGoalHours * 60)} pro Woche` : "Umfang offen"}
         </p>
-        <h1 className="font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.06] tracking-[-0.025em] text-ink sm:text-[40px]">
+        <h1 className="font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">
           <span className="text-brand [text-decoration-color:color-mix(in_srgb,var(--brand)_45%,transparent)] [text-decoration-line:underline] [text-decoration-style:dotted] [text-decoration-thickness:2px] [text-underline-offset:7px]">
             {kopf.kopf}
           </span>{" "}
@@ -364,7 +364,7 @@ export default async function ProfilPage({
               {memory.map((m) => (
                 <li key={m.id} className="flex items-start justify-between gap-4 border-b border-hairline py-2.5">
                   <div className="min-w-0">
-                    <p className="text-[11px] uppercase tracking-[0.08em] text-faint">
+                    <p className="text-[11px] uppercase tracking-[0.06em] text-faint">
                       {sourceLabel(m.source)} · {new Date(m.createdAt).toLocaleDateString("de-CH")}
                     </p>
                     <p className="mt-0.5 whitespace-pre-wrap text-[13px] leading-snug text-muted">{m.content}</p>
@@ -398,11 +398,11 @@ export default async function ProfilPage({
                 name="trainingHistoryText"
                 rows={3}
                 placeholder="z.B. Ich habe jetzt eine 10-km-Anmeldung und will strukturierter trainieren…"
-                className="w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-[14px] leading-snug text-ink outline-none placeholder:text-faint focus:border-brand"
+                className="feld leading-snug"
               />
               <SubmitButton
                 pendingText="Wird gemerkt…"
-                className="mt-2 rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink hover:border-rule disabled:opacity-60"
+                className="knopf-zweit-klein mt-2"
               >
                 Merken
               </SubmitButton>

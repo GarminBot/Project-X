@@ -159,6 +159,7 @@ test("die Hilfsfunktionen", async (t) => {
     assert.match(tonKlasse("gut"), /emerald/);
     assert.match(tonKlasse("warn"), /amber/);
     assert.match(tonKlasse("schlecht"), /rose/);
-    assert.match(tonKlasse(undefined), /zinc/);
+    // Neutral ist seit Signalrot (25.09.2026) das warme Token, nicht mehr zinc.
+    assert.match(tonKlasse(undefined), /text-faint/);
   });
 });

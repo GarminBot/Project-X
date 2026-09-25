@@ -1,45 +1,63 @@
 @import "tailwindcss";
 
 /* =====================================================================
-   KLARTEXT — die Farb- und Schriftsprache des Dashboard-Entwurfs.
+   SIGNALROT — die Farb- und Schriftsprache der Marke (Richtung B, Farbe 2,
+   Form 3 „Schräg", entschieden am 25.09.2026; Vorlage „B2 · Signalrot").
 
-   Ein einziger Akzent (Moos-Gruen), ein kuehler Off-White-Grund, und eine
-   Skala von Haarlinien statt Karten-Raendern. Bewusst KEIN Cream/Serif/
-   Terrakotta und kein Lila-Verlauf: das ist der generische AI-App-Default.
+   Fünf Farben tragen alles:
+     Signalrot #D92B20   Kachel, Knöpfe — in HELL und DUNKEL dieselbe Fläche
+     Hellrot   #FF5A4F   Rot auf dunklem Grund (Text, Linien, Marken)
+     Russ      #1A0F0E   Grund dunkel
+     Tinte     #1C1414   Text
+     Papier    #FAF7F6   Grund hell
+   Dazu aus der Vorlage: Linie #E8DEDC, gedämpfter Text #62585A, die Tönung
+   #FBE4E1 unter Chips („Heute") und Weiss für Karten.
 
-   Die alten Namen (--background, --surface, --brand ...) bleiben, damit die
-   noch nicht umgebauten Seiten weiterlaufen. Sie zeigen nur auf die neuen,
-   praeziseren Werte. Neu dazu kommen die Klartext-Tokens darunter.
+   Die Schrift ist EINE Familie, Schibsted Grotesk (app/layout.tsx): 800 für
+   Schlagzeilen, 600 für Knöpfe und Chips, 400 für Fliesstext.
+
+   Bis zum 25.09.2026 stand hier „Klartext" mit Moos-Grün und Geist/Space
+   Grotesk. Die Namen der Tokens (--background, --surface, --brand ...) sind
+   geblieben, damit jede Seite über dieselben Namen umschaltet.
+
+   ── DREI ROT-TOKENS, WEIL EIN ROT NICHT ÜBERALL LESBAR IST ─────────────
+   --brand        Rot als Text, Linie, Punkt, Balken. Hell Signalrot, dunkel
+                  Hellrot: Signalrot als Text auf Russ hat nur 3.86:1, Hellrot
+                  6.1:1. (scratchpad-Rechnung im Commit, WCAG 2.x)
+   --brand-fill   Die Fläche eines Knopfs. IMMER Signalrot mit weisser Schrift
+                  (4.86:1) — so steht es in der Vorlage („Kachel, Knöpfe").
+                  Hellrot mit weisser Schrift hätte nur 3.1:1.
+   --brand-tint   Die Tönung unter einem Chip. Darauf steht Tinte, NICHT Rot:
+                  Signalrot auf #FBE4E1 hat nur 4.0:1.
    ===================================================================== */
 :root {
   /* --- Grundflaechen --- */
-  --background: #f4f6f3;
-  --background-alt: #eef1ee;
+  --background: #faf7f6;
+  --background-alt: #f4efee;
   --surface: #ffffff;
-  --surface-2: #eef1ee;
-  --surface-border: #e4e8e4;
+  --surface-2: #f5f0ef;
+  --surface-border: #e8dedc;
 
   /* --- Schrift --- */
-  --foreground: #0b0e0c;
-  --ink: #0b0e0c;
-  --ink-soft: #232824;
-  --muted: #525753;
-  --faint: #6b716c;
+  --foreground: #1c1414;
+  --ink: #1c1414;
+  --ink-soft: #3b3132;
+  --muted: #62585a;
+  --faint: #756a6c;
 
   /* --- Akzent --- */
-  --brand: #0e7a4b;
+  --brand: #d92b20;
+  --brand-fill: #d92b20;
+  --brand-fill-hover: #bf241a;
   --brand-foreground: #ffffff;
-  /* Flaechige Ableitungen des Akzents. Als eigene Tokens, damit sie in Hell
-     und Dunkel verschieden stark sein duerfen: dieselbe Deckkraft wirkt auf
-     dunklem Grund deutlich lauter. */
-  --brand-tint: rgba(14, 122, 75, 0.09);
-  --brand-line: rgba(14, 122, 75, 0.28);
+  --brand-tint: #fbe4e1;
+  --brand-line: rgba(217, 43, 32, 0.3);
 
   /* --- Linien und Marken --- */
-  --hairline: #e4e8e4;
-  --rule: #d3d9d3;
-  --tick: #a9b0aa;
-  --abschnitt-linie: #c3cbc4;
+  --hairline: #e8dedc;
+  --rule: #dacdca;
+  --tick: #b0a2a0;
+  --abschnitt-linie: #d2c3c0;
 
   /* --- Bewegung. Die eingebauten CSS-Kurven sind zu weich; diese haben
          den Anschlag, der eine Bewegung absichtlich wirken laesst. --- */
@@ -47,62 +65,65 @@
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
 }
 
-/* Die dunkle Fassung ist ENTWORFEN, nicht invertiert: der Grund ist ein
-   moosstichiges Fast-Schwarz statt #000, und das Gruen wird heller, weil
-   #0e7a4b auf dunklem Grund unter 3:1 faellt und als Text unlesbar waere. */
+/* Die dunkle Fassung ist ENTWORFEN, nicht invertiert: der Grund ist Russ,
+   ein rotstichiges Fast-Schwarz statt #000, und Rot als Text wird Hellrot. */
 @media (prefers-color-scheme: dark) {
   /* :not([data-theme="light"]) — eine ausdrueckliche helle Wahl schlaegt die
      dunkle Systemvorgabe. Ohne das koennte man im Dunkelmodus nicht auf hell
      stellen. */
   :root:not([data-theme="light"]) {
-    --background: #0e1210;
-    --background-alt: #161b18;
-    --surface: #151a17;
-    --surface-2: #1b211d;
-    --surface-border: #262c28;
+    --background: #1a0f0e;
+    --background-alt: #211514;
+    --surface: #231715;
+    --surface-2: #2b1e1c;
+    --surface-border: #3a2a28;
 
-    --foreground: #e9ede9;
-    --ink: #e9ede9;
-    --ink-soft: #ccd3cd;
-    --muted: #a3aca5;
-    --faint: #939c95;
+    --foreground: #f7efee;
+    --ink: #f7efee;
+    --ink-soft: #e2d4d2;
+    --muted: #bba9a6;
+    --faint: #a69491;
 
-    --brand: #4dbe86;
-    --brand-foreground: #05130c;
-    --brand-tint: rgba(77, 190, 134, 0.13);
-    --brand-line: rgba(77, 190, 134, 0.34);
+    --brand: #ff5a4f;
+    --brand-fill: #d92b20;
+    --brand-fill-hover: #e8392d;
+    --brand-foreground: #ffffff;
+    --brand-tint: #3f1c19;
+    --brand-line: rgba(255, 90, 79, 0.36);
 
-    --hairline: #262c28;
-    --rule: #323932;
-    --tick: #616b63;
-    --abschnitt-linie: #3b433c;
+    --hairline: #3a2a28;
+    --rule: #4a3835;
+    --tick: #7a6663;
+    --abschnitt-linie: #54403d;
   }
 }
 
 /* Dieselben Werte noch einmal fuer die AUSDRUECKLICHE Wahl — damit der
    Umschalter in beide Richtungen gewinnt, auch auf einem hellen System. */
 :root[data-theme="dark"] {
-    --background: #0e1210;
-    --background-alt: #161b18;
-    --surface: #151a17;
-    --surface-2: #1b211d;
-    --surface-border: #262c28;
+    --background: #1a0f0e;
+    --background-alt: #211514;
+    --surface: #231715;
+    --surface-2: #2b1e1c;
+    --surface-border: #3a2a28;
 
-    --foreground: #e9ede9;
-    --ink: #e9ede9;
-    --ink-soft: #ccd3cd;
-    --muted: #a3aca5;
-    --faint: #939c95;
+    --foreground: #f7efee;
+    --ink: #f7efee;
+    --ink-soft: #e2d4d2;
+    --muted: #bba9a6;
+    --faint: #a69491;
 
-    --brand: #4dbe86;
-    --brand-foreground: #05130c;
-    --brand-tint: rgba(77, 190, 134, 0.13);
-    --brand-line: rgba(77, 190, 134, 0.34);
+    --brand: #ff5a4f;
+    --brand-fill: #d92b20;
+    --brand-fill-hover: #e8392d;
+    --brand-foreground: #ffffff;
+    --brand-tint: #3f1c19;
+    --brand-line: rgba(255, 90, 79, 0.36);
 
-    --hairline: #262c28;
-    --rule: #323932;
-    --tick: #616b63;
-    --abschnitt-linie: #3b433c;
+    --hairline: #3a2a28;
+    --rule: #4a3835;
+    --tick: #7a6663;
+    --abschnitt-linie: #54403d;
   }
 
 /* ── DARK ALS ATTRIBUT-VARIANTE ───────────────────────────────────────────
@@ -134,6 +155,8 @@
   --color-surface-2: var(--surface-2);
   --color-surface-border: var(--surface-border);
   --color-brand: var(--brand);
+  --color-brand-fill: var(--brand-fill);
+  --color-brand-tint: var(--brand-tint);
   --color-brand-foreground: var(--brand-foreground);
   --color-ink: var(--ink);
   --color-ink-soft: var(--ink-soft);
@@ -143,9 +166,32 @@
   --color-rule: var(--rule);
   --color-tick: var(--tick);
   --color-abschnitt-linie: var(--abschnitt-linie);
-  --font-sans: var(--font-geist-sans);
+  /* Eine Familie fuer alles: Schibsted Grotesk traegt Fliesstext UND
+     Schlagzeilen (app/layout.tsx setzt --font-display). Geist Mono bleibt
+     nur fuer Code, Schluessel und Kennungen (font-mono) — Uhrzeiten, Daten
+     und Achsen stehen in der Grotesk mit Ziffern gleicher Breite (.tnum). */
+  --font-sans: var(--font-display);
   --font-mono: var(--font-geist-mono);
   --font-display: var(--font-display);
+
+  /* ROT FÜR "SCHLECHT" IST DAS ROT DER MARKE. Tailwinds rose-Skala (rosa-
+     stichig, #e11d48) stand an rund 170 Stellen für Fehler, Warnbalken und
+     "Formverlust" — neben Signalrot wären das zwei Rot, die sich beissen.
+     Statt jede Stelle umzuschreiben, zeigt die Skala selbst jetzt auf
+     Signalrot: rose-600 IST Signalrot (Text auf Papier 4.56:1), rose-400 IST
+     Hellrot (Text auf Russ 6.1:1) — genau die Paare, die im Code als
+     "text-rose-600 dark:text-rose-400" stehen. */
+  --color-rose-50: #fdf2f1;
+  --color-rose-100: #fbe4e1;
+  --color-rose-200: #f6c8c2;
+  --color-rose-300: #eea299;
+  --color-rose-400: #ff5a4f;
+  --color-rose-500: #e8392d;
+  --color-rose-600: #d92b20;
+  --color-rose-700: #b0231a;
+  --color-rose-800: #8a1c15;
+  --color-rose-900: #5e1510;
+  --color-rose-950: #3a0f0c;
 }
 
 body {
@@ -154,11 +200,179 @@ body {
   font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Messwerte tragen Ziffern gleicher Breite. Ohne das springt eine Zahl beim
-   Aktualisieren seitlich, weil die 1 schmaler ist als die 8. */
+/* Kästchen, Optionsknöpfe und Schieber in Signalrot — auch die, die keine
+   eigene Klasse tragen (sonst Browser-Blau). Die Fläche eines Bedienelements
+   ist --brand-fill wie bei den Knöpfen, nicht Hellrot. */
+:root {
+  accent-color: var(--brand-fill);
+}
+::selection {
+  background: var(--brand-tint);
+  color: var(--ink);
+}
+
+/* ── KNÖPFE UND CHIPS — EINE Stelle statt einer Klassenkette je Seite ─────
+   Vorlage: 48 px hoch, 20 px Polster, Radius 10, Signalrot, weiss, 15 px,
+   Gewicht 600. Bis zum 25.09.2026 stand dieselbe Kette als Konstante in
+   rund dreissig Dateien, als Pille. Im Components-Layer, damit eine
+   Hilfsklasse daneben (w-full, mt-3) gewinnt.
+
+   .knopf          die Hauptaktion einer Seite oder eines Formulars
+   .knopf-klein    dieselbe Aktion in dichter Umgebung (Admin, Listen)
+   .knopf-zweit    daneben die zweite Wahl: Linie statt Fläche
+   .knopf-zweit-klein
+   .chip           „Heute": Pille, Tönung, Tinte, 13 px, 600 */
+@layer components {
+  .knopf,
+  .knopf-klein,
+  .knopf-zweit,
+  .knopf-zweit-klein {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    font-weight: 600;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      background-color 150ms var(--ease-out),
+      border-color 150ms var(--ease-out),
+      color 150ms var(--ease-out),
+      transform 150ms var(--ease-out);
+  }
+  .knopf,
+  .knopf-zweit {
+    height: 3rem;
+    padding: 0 1.25rem;
+    border-radius: 10px;
+    font-size: 15px;
+  }
+  .knopf-klein,
+  .knopf-zweit-klein {
+    height: 2.25rem;
+    padding: 0 0.875rem;
+    border-radius: 8px;
+    font-size: 13.5px;
+  }
+  .knopf,
+  .knopf-klein {
+    border: 0;
+    background: var(--brand-fill);
+    color: var(--brand-foreground);
+  }
+  .knopf-zweit,
+  .knopf-zweit-klein {
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    color: var(--ink);
+  }
+  @media (hover: hover) {
+    .knopf:hover,
+    .knopf-klein:hover {
+      background: var(--brand-fill-hover);
+    }
+    .knopf-zweit:hover,
+    .knopf-zweit-klein:hover {
+      border-color: var(--ink);
+    }
+  }
+  .knopf:active,
+  .knopf-klein:active,
+  .knopf-zweit:active,
+  .knopf-zweit-klein:active {
+    transform: scale(0.97);
+  }
+  .knopf:disabled,
+  .knopf-klein:disabled,
+  .knopf-zweit:disabled,
+  .knopf-zweit-klein:disabled,
+  .knopf[aria-disabled="true"],
+  .knopf-klein[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+  }
+  .knopf:focus-visible,
+  .knopf-klein:focus-visible,
+  .knopf-zweit:focus-visible,
+  .knopf-zweit-klein:focus-visible {
+    outline: 2px solid var(--brand);
+    outline-offset: 2px;
+  }
+
+  /* Eingabefelder in derselben Form wie die Knöpfe daneben: .feld ist so
+     hoch wie .knopf (48 px, Radius 10), .feld-klein wie .knopf-klein. Weiss
+     auf Papier mit der Linie der Vorlage — ein durchsichtiges Feld mit
+     Haarlinie war auf dem Grund kaum als Feld zu erkennen. 16 px Schrift im
+     grossen Feld: darunter zoomt Safari auf dem iPhone beim Antippen hinein.
+     Ohne feste Höhe, damit dieselbe Klasse auch ein <textarea> trägt. */
+  .feld,
+  .feld-klein {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    border: 1px solid var(--rule);
+    background: var(--surface);
+    color: var(--ink);
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    transition:
+      border-color 150ms var(--ease-out),
+      box-shadow 150ms var(--ease-out);
+  }
+  .feld {
+    padding: 0.6875rem 0.875rem;
+    border-radius: 10px;
+    font-size: 16px;
+    line-height: 1.5rem;
+  }
+  .feld-klein {
+    padding: 0.4375rem 0.75rem;
+    border-radius: 8px;
+    font-size: 13.5px;
+    line-height: 1.25rem;
+  }
+  .feld::placeholder,
+  .feld-klein::placeholder {
+    color: var(--faint);
+  }
+  .feld:focus,
+  .feld-klein:focus {
+    outline: none;
+    border-color: var(--ink);
+    box-shadow: 0 0 0 3px var(--brand-tint);
+  }
+  .feld:disabled,
+  .feld-klein:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    height: 1.75rem;
+    padding: 0 0.75rem;
+    border-radius: 999px;
+    background: var(--brand-tint);
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+}
+
+/* Messwerte. Bis zum 25.09.2026 trugen sie Ziffern gleicher Breite (tnum),
+   damit eine Zahl beim Aktualisieren nicht seitlich springt. Schibsted
+   Grotesk setzt unter tnum aber auch Punkt, Doppelpunkt und Komma auf volle
+   Ziffernbreite (gemessen bei 100 px: "." 28 → 63, "7.7" 115 → 190,
+   "12:07" 231 → 317) — "7.7 h" und jede Uhrzeit fielen auseinander. Ein
+   Pixel Sprung bei der Live-Uhr ist das kleinere Übel. Die Klasse bleibt als
+   Kennzeichen eines Messwerts und setzt ausdrücklich proportionale
+   Versalziffern; tabular-nums gehört mit dieser Schrift nirgends hin
+   (tests/signalrot.test.mjs). */
 .tnum {
-  font-variant-numeric: tabular-nums;
-  font-feature-settings: "tnum";
+  font-variant-numeric: lining-nums proportional-nums;
 }
 
 /* Weicher Radial-Glow — bleibt fuer die noch nicht umgebauten Seiten. */
@@ -171,16 +385,17 @@ body {
    war auf dem Grund kaum zu sehen: die Abschnitte liefen ineinander. Die
    Linie ist deshalb dunkler als die Haarlinie der Unterteilungen DARIN
    (das ist die Hierarchie), der Titel eine Stufe groesser und dunkler, mit
-   einer kurzen Marke in der Akzentfarbe davor. */
+   einer kurzen Marke in der Akzentfarbe davor. Seit Signalrot (25.09.2026)
+   wie die Kennzeile der Vorlage: Versalien, Laufweite 0.06em, gedämpft. */
 .abschnitt {
   border-top: 1px solid var(--abschnitt-linie);
   padding-top: 1.25rem;
 }
 .abschnitt-titel {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   color: var(--muted);
 }
 .abschnitt-titel::before {

@@ -65,8 +65,8 @@ test("Manifest: das maskable-Icon ist bis in die Ecken gefuellt (Android schneid
   const ecke = await pixel("public" + maskable.src, 0, 0);
   assert.equal(ecke[3], 255, "Ecke des maskable-Icons ist durchsichtig");
   // Die Farbe der Kachel aus dem Zeichen (public/marke/sniixx.svg, seit dem
-  // 24.09.2026 das ii auf #121615).
-  const kachel = lies("public/marke/sniixx.svg").match(/<rect width="64" height="64" rx="[\d.]+" fill="#([0-9a-f]{6})"/i);
+  // 25.09.2026 das ii auf Signalrot #d92b20, im 100er-Raster).
+  const kachel = lies("public/marke/sniixx.svg").match(/<rect width="100" height="100" rx="[\d.]+" fill="#([0-9a-f]{6})"/i);
   assert.ok(kachel, "Kachel in sniixx.svg nicht gefunden");
   const soll = [0, 2, 4].map((i) => parseInt(kachel[1].slice(i, i + 2), 16));
   assert.deepEqual(ecke.slice(0, 3), soll, "Ecke des maskable-Icons hat nicht die Farbe der Kachel");

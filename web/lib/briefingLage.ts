@@ -75,10 +75,10 @@ export function briefingLage(a: BriefingEingabe, heute: string, jetzt = Date.now
 
 export function tonKlasse(ton: Ton): string {
   return ton === "gut"
-    ? "text-emerald-600 dark:text-emerald-400"
+    ? "text-emerald-700 dark:text-emerald-400"
     : ton === "warn"
-      ? "text-amber-600 dark:text-amber-400"
+      ? "text-amber-700 dark:text-amber-400"
       : ton === "schlecht"
         ? "text-rose-600 dark:text-rose-400"
-        : "text-zinc-500";
+        : "text-faint";
 }

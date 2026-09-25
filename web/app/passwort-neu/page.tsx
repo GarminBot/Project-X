@@ -10,9 +10,9 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 export const metadata = { title: "Neues Passwort" };
 
 const knopfPrimaer =
-  "inline-flex items-center rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+  "knopf";
 const eingabe =
-  "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none";
+  "feld";
 const textlink = "text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink";
 
 export default async function PasswortNeuPage({
@@ -25,7 +25,7 @@ export default async function PasswortNeuPage({
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col justify-center px-5 py-10">
       <p className="text-[12.5px] text-muted">Sniixx · Zugang</p>
-      <h1 className="mt-2 font-[family-name:var(--font-display)] text-[28px] font-medium leading-[1.1] tracking-[-0.015em] text-ink">
+      <h1 className="mt-2 font-[family-name:var(--font-display)] text-[28px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink">
         {ok ? "Passwort gesetzt" : "Neues Passwort"}
       </h1>
 

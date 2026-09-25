@@ -186,7 +186,7 @@ export function WattZonenRechner({ ftpStart, herkunft }: { ftpStart: number | nu
                     </span>
                     <span className="block text-[12.5px] text-muted">{z.desc}</span>
                   </div>
-                  <span className="tnum font-[family-name:var(--font-display)] text-[17px] font-medium text-ink">
+                  <span className="tnum font-[family-name:var(--font-display)] text-[17px] font-semibold text-ink">
                     {von == null ? `bis ${bis}` : bis == null ? `ab ${von}` : `${von}–${bis}`}
                     <span className="ml-1 text-[12px] font-normal text-muted">W</span>
                   </span>

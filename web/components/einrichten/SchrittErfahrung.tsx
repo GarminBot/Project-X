@@ -149,8 +149,8 @@ export default function SchrittErfahrung({
       </label>
 
       {genug ? (
-        <div className="rounded-2xl border border-hairline px-4 py-4">
-          <p className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Dein Level</p>
+        <div className="rounded-2xl bg-surface border border-hairline px-4 py-4">
+          <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Dein Level</p>
           <p className="mt-2 max-w-[70ch] text-[14.5px] leading-snug text-ink">{satz}</p>
           {vorschlag.fehlend.length > 0 ? (
             <p className="mt-2 text-[11.5px] text-faint">Sicherer wäre die Einstufung mit: {vorschlag.fehlend.join(", ")}.</p>

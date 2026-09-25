@@ -277,7 +277,7 @@ export function RouteKarte({
           <path
             d={z.pfad}
             fill="none"
-            stroke="#1f6f4e"
+            stroke="#b0231a"
             strokeWidth={4}
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -288,7 +288,7 @@ export function RouteKarte({
             cx={z.start.x}
             cy={z.start.y}
             r={8 / massstabX}
-            fill="#1f6f4e"
+            fill="#b0231a"
             stroke="#ffffff"
             strokeWidth={3}
             vectorEffect="non-scaling-stroke"
@@ -299,7 +299,7 @@ export function RouteKarte({
               cy={z.ende.y}
               r={8 / massstabX}
               fill="#ffffff"
-              stroke="#1f6f4e"
+              stroke="#b0231a"
               strokeWidth={3}
               vectorEffect="non-scaling-stroke"
             />
@@ -324,7 +324,7 @@ export function RouteKarte({
               aria-pressed={angefordert.stil === wert}
               className={`rounded px-2 py-1 text-[11px] font-medium shadow-sm transition ${
                 angefordert.stil === wert
-                  ? "bg-[var(--brand)] text-white"
+                  ? "bg-brand-fill text-white"
                   : "bg-white/90 text-neutral-800 hover:bg-white"
               }`}
             >

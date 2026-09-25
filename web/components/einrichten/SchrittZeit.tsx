@@ -70,7 +70,7 @@ export default function SchrittZeit({ stundenId, raster }: { stundenId: string |
           <span className="text-[12.5px] text-muted">Feste Tage — Vereinstraining, Kurs, Familie, dein fester Ruhetag</span>
           <Quittung zustand={rasterQ.zustand} text={rasterQ.fehler} />
         </div>
-        <ul className="divide-y divide-hairline rounded-2xl border border-hairline">
+        <ul className="divide-y divide-hairline rounded-2xl bg-surface border border-hairline">
           {tage.map((t) => (
             <li key={t.tag} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2">
               <span className="w-24 text-[13.5px] text-ink">{TAG_NAMEN[t.tag]}</span>

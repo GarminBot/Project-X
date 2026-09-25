@@ -100,7 +100,7 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
                   </div>
                 )}
               </div>
-              <p className={["mt-1.5 truncate text-center font-mono text-[10px] uppercase tracking-[0.06em]", istHeute ? "text-ink" : "text-faint"].join(" ")}>
+              <p className={["mt-1.5 truncate text-center text-[10.5px] font-medium uppercase tracking-[0.06em]", istHeute ? "text-ink" : "text-faint"].join(" ")}>
                 {wochentagKurz(t.date)}
                 {/* "heute" nur, wo Platz ist — auf dem Handy traegt die Farbe die Aussage */}
                 {istHeute ? <span className="hidden sm:inline"> · heute</span> : null}
@@ -156,15 +156,15 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
             <dd>
               {k.wert != null ? (
                 <span className="flex items-baseline gap-1">
-                  <span className="tnum font-[family-name:var(--font-display)] text-[24px] font-medium leading-none text-ink">{k.wert}</span>
+                  <span className="tnum font-[family-name:var(--font-display)] text-[24px] font-bold leading-none text-ink">{k.wert}</span>
                   {k.einheit ? <span className="text-[12px] text-muted">{k.einheit}</span> : null}
                 </span>
               ) : (
-                <span className="tnum font-[family-name:var(--font-display)] text-[24px] font-medium leading-none text-faint">—</span>
+                <span className="tnum font-[family-name:var(--font-display)] text-[24px] font-bold leading-none text-faint">—</span>
               )}
               <span className="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-[11.5px] leading-snug">
                 {k.vorher ? <span className="text-muted">{k.vorher}</span> : k.wert == null ? <span className="text-faint">kein Lauf</span> : null}
-                {k.delta && <span className={`tnum font-mono ${k.deltaTon === "gut" ? "text-brand" : "text-faint"}`}>{k.delta}</span>}
+                {k.delta && <span className={`tnum ${k.deltaTon === "gut" ? "text-emerald-700 dark:text-emerald-400" : "text-faint"}`}>{k.delta}</span>}
               </span>
             </dd>
           </div>
@@ -173,7 +173,7 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
           <dt className="mb-1 text-[12px] text-muted">Trainingstage</dt>
           <dd>
             <span className="flex items-baseline gap-1">
-              <span className="tnum font-[family-name:var(--font-display)] text-[24px] font-medium leading-none text-ink">{vergleich.trainingstage}</span>
+              <span className="tnum font-[family-name:var(--font-display)] text-[24px] font-bold leading-none text-ink">{vergleich.trainingstage}</span>
               <span className="text-[12px] text-muted">von 7</span>
             </span>
             {/* Umbruch ZWISCHEN Punkten und "war 6", nie mitten im Wort: bei
@@ -198,7 +198,7 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
             {vergleich.laengste ? (
               <>
                 <span className="flex items-baseline gap-1">
-                  <span className="tnum font-[family-name:var(--font-display)] text-[24px] font-medium leading-none text-ink">{vergleich.laengste.minuten}</span>
+                  <span className="tnum font-[family-name:var(--font-display)] text-[24px] font-bold leading-none text-ink">{vergleich.laengste.minuten}</span>
                   <span className="text-[12px] text-muted">Min</span>
                 </span>
                 <span className="mt-1.5 block truncate text-[11.5px] text-muted" title={vergleich.laengste.titel}>
@@ -206,7 +206,7 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
                 </span>
               </>
             ) : (
-              <span className="tnum font-[family-name:var(--font-display)] text-[24px] font-medium leading-none text-faint">—</span>
+              <span className="tnum font-[family-name:var(--font-display)] text-[24px] font-bold leading-none text-faint">—</span>
             )}
           </dd>
         </div>

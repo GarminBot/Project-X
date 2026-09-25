@@ -66,9 +66,9 @@ const MESSENGER = [
 ] as const;
 
 const KNOPF =
-  "inline-flex shrink-0 items-center rounded-full border border-hairline px-3 py-1 text-[12px] text-ink transition-colors hover:border-rule";
+  "knopf-zweit-klein shrink-0";
 const KNOPF_PRIMAER =
-  "inline-flex items-center rounded-full bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97]";
+  "knopf-klein";
 const LEISE = "shrink-0 text-[11.5px] text-faint";
 
 function Zeile({
@@ -87,7 +87,7 @@ function Zeile({
       <div className="min-w-0">
         <p className="flex items-baseline gap-2 text-[13px] text-ink">
           <span className="truncate">{name}</span>
-          {verbunden && <span className="shrink-0 text-[11px] text-brand">verbunden</span>}
+          {verbunden && <span className="shrink-0 text-[11px] text-emerald-700 dark:text-emerald-400">verbunden</span>}
         </p>
         <p className="truncate text-[11.5px] text-muted">{was}</p>
       </div>
@@ -98,7 +98,7 @@ function Zeile({
 
 function CodeBox({ code, oeffnen, hinweis }: { code: string; oeffnen: { href: string; label: string } | null; hinweis: string }) {
   return (
-    <div className="mt-3 rounded-[8px] border border-hairline bg-surface p-3">
+    <div className="mt-3 rounded-[10px] border border-hairline bg-surface p-3">
       <p className="text-[12.5px] text-muted">
         Dein Code: <span className="font-[family-name:var(--font-mono)] text-[13px] font-medium text-ink">{code}</span> — 15 Minuten gültig.
       </p>

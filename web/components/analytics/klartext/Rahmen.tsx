@@ -50,7 +50,7 @@ export function Abschnitt({
 export function Kapitel({ titel, satz }: { titel: string; satz?: string }) {
   return (
     <div className="pt-6">
-      <h2 className="font-[family-name:var(--font-display)] text-[22px] font-medium leading-tight tracking-[-0.01em] text-ink">{titel}</h2>
+      <h2 className="font-[family-name:var(--font-display)] text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink">{titel}</h2>
       {satz ? <p className="mt-1 max-w-[80ch] text-[13px] text-muted">{satz}</p> : null}
     </div>
   );
@@ -60,9 +60,9 @@ export type Ton = "gut" | "warn" | "schlecht";
 
 export function tonKlasse(ton?: Ton | null): string {
   return ton === "gut"
-    ? "text-emerald-600 dark:text-emerald-400"
+    ? "text-emerald-700 dark:text-emerald-400"
     : ton === "warn"
-      ? "text-amber-600 dark:text-amber-400"
+      ? "text-amber-700 dark:text-amber-400"
       : ton === "schlecht"
         ? "text-rose-600 dark:text-rose-400"
         : "text-ink";
@@ -202,7 +202,7 @@ export function Kennzahlen({ zellen, klein = false }: { zellen: Kennzahl[]; klei
                 <span className="flex items-baseline gap-1">
                   <span
                     className={[
-                      "font-[family-name:var(--font-display)] font-medium",
+                      "font-[family-name:var(--font-display)] font-bold",
                       z.art === "wort" ? "text-[19px] leading-tight" : klein ? "tnum text-[22px] leading-none" : "tnum text-[26px] leading-none",
                       tonKlasse(z.ton),
                     ].join(" ")}
@@ -237,7 +237,7 @@ export function farbKlasse(f: Farbe | undefined): string {
     case "tick":
       return "text-tick";
     case "amber":
-      return "text-amber-600 dark:text-amber-400";
+      return "text-amber-700 dark:text-amber-400";
     case "rose":
       return "text-rose-600 dark:text-rose-400";
     case "sky":
@@ -275,5 +275,5 @@ export function Legende({ eintraege }: { eintraege: { farbe: Farbe; label: strin
 
 /** Der ehrliche Leerzustand: sagt, was fehlt und woher es kaeme. */
 export function Leer({ text }: { text: string }) {
-  return <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">{text}</p>;
+  return <p className="rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">{text}</p>;
 }

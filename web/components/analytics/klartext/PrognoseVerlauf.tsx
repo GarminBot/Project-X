@@ -69,7 +69,7 @@ export default function PrognoseVerlauf({
           const w = r.werte.slice(von);
           return (
             <div key={r.key}>
-              <p className="mb-1 text-[12px] font-medium uppercase tracking-[0.08em] text-muted">{r.label}</p>
+              <p className="mb-1 text-[12px] font-medium uppercase tracking-[0.06em] text-muted">{r.label}</p>
               <Zeitreihe
                 tage={t}
                 serien={[

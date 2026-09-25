@@ -55,7 +55,7 @@ export function FluessigkeitRechner({ gewichtStart, hitze }: { gewichtStart: num
         </Feld>
         <div className="flex flex-col gap-2 self-end pb-1">
           <label className="flex items-center gap-2 text-[13px] text-ink">
-            <input type="checkbox" checked={indoor} onChange={(e) => setIndoor(e.target.checked)} className="h-4 w-4 accent-[color:var(--brand)]" />
+            <input type="checkbox" checked={indoor} onChange={(e) => setIndoor(e.target.checked)} className="h-4 w-4 accent-brand-fill" />
             Indoor
           </label>
           {!indoor && t != null && t > HITZE_AB_GRAD ? (

@@ -51,15 +51,21 @@ import { rechtstextAbsolut } from "./wechsel";
 import { publicAppUrl } from "./appUrl";
 import { vorname } from "./vorname";
 
-/** Die Markenfarbe, wie in web/app/globals.css (Token `brand`, helle Fassung). */
-const GRUEN = "#0e7a4b";
-const GRUND = "#eef1ee";
+/**
+ * Die Farben der Marke, wie in web/app/globals.css (helle Fassung): Signalrot
+ * fuer Knopf, Linie und die ii der Wortmarke, Papier als Grund, Weiss als
+ * Brief, Tinte als Schrift (Vorlage "B2 · Signalrot", 25.09.2026).
+ */
+const SIGNALROT = "#d92b20";
+const GRUND = "#faf7f6";
 const PAPIER = "#ffffff";
-const RAND = "#e3e7e4";
-const TEXT = "#333935";
-const UEBERSCHRIFT = "#151916";
-const LEISE = "#5d645f";
-const FUSS = "#737a75";
+const RAND = "#e8dedc";
+const TEXT = "#3b3132";
+const UEBERSCHRIFT = "#1c1414";
+const LEISE = "#62585a";
+const FUSS = "#756a6c";
+const FLAECHE = "#f5f0ef";
+const LINIE = "#dacdca";
 
 /**
  * Keine Webfonts: Google Fonts laedt in Mails nicht (Gmail entfernt den Link,
@@ -167,17 +173,17 @@ function blockAlsHtml(b: MailBlock): string {
       return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 15px;">${b.punkte
         .map(
           (p) =>
-            `<tr><td style="padding:8px 0 8px 14px;border-left:2px solid #d7ded9;font-family:${SCHRIFT};font-size:15px;line-height:1.5;color:${TEXT};">${reich(p)}</td></tr>`,
+            `<tr><td style="padding:8px 0 8px 14px;border-left:2px solid ${LINIE};font-family:${SCHRIFT};font-size:15px;line-height:1.5;color:${TEXT};">${reich(p)}</td></tr>`,
         )
         .join("")}</table>`;
     case "kasten":
-      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;"><tr><td style="padding:13px 16px;background:#f3f5f3;border-radius:6px;font-family:${SCHRIFT};font-size:14px;line-height:1.5;color:${TEXT};">${reich(b.inhalt)}</td></tr></table>`;
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;"><tr><td style="padding:13px 16px;background:${FLAECHE};border-radius:10px;font-family:${SCHRIFT};font-size:14px;line-height:1.5;color:${TEXT};">${reich(b.inhalt)}</td></tr></table>`;
     case "code":
-      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;"><tr><td align="center" style="padding:14px 16px;background:#f3f5f3;border:1px dashed #c9d2cc;border-radius:6px;"><div style="font-family:${SCHRIFT};font-size:11px;letter-spacing:0.09em;text-transform:uppercase;color:${LEISE};font-weight:600;">${esc(b.label)}</div><div style="margin-top:4px;font-family:Consolas,'Courier New',monospace;font-size:19px;letter-spacing:0.12em;color:${UEBERSCHRIFT};">${esc(b.wert)}</div></td></tr></table>`;
+      return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px;"><tr><td align="center" style="padding:14px 16px;background:${FLAECHE};border:1px dashed ${LINIE};border-radius:10px;"><div style="font-family:${SCHRIFT};font-size:11px;letter-spacing:0.09em;text-transform:uppercase;color:${LEISE};font-weight:600;">${esc(b.label)}</div><div style="margin-top:4px;font-family:Consolas,'Courier New',monospace;font-size:19px;letter-spacing:0.12em;color:${UEBERSCHRIFT};">${esc(b.wert)}</div></td></tr></table>`;
     case "knopf":
       // Ein <a> mit Innenabstand reicht in Outlook nicht — dort traegt die
       // TABELLENZELLE die Flaeche, und das <a> nur den Text darin.
-      return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:2px 0 18px;"><tr><td align="center" bgcolor="${GRUEN}" style="border-radius:6px;"><a href="${esc(b.href)}" style="display:inline-block;padding:13px 26px;font-family:${SCHRIFT};font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:6px;">${esc(b.text)}</a></td></tr></table>`;
+      return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:2px 0 18px;"><tr><td align="center" bgcolor="${SIGNALROT}" style="border-radius:10px;"><a href="${esc(b.href)}" style="display:inline-block;padding:14px 20px;font-family:${SCHRIFT};font-size:15px;line-height:20px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:10px;">${esc(b.text)}</a></td></tr></table>`;
   }
 }
 
@@ -220,16 +226,16 @@ export function baueMail(inhalt: MailInhalt): { text: string; html: string } {
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${GRUND};">
 <tr><td align="center" style="padding:24px 12px 32px;">
 <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:${PAPIER};border:1px solid ${RAND};border-radius:8px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;background:${PAPIER};border:1px solid ${RAND};border-radius:16px;">
 
-<tr><td style="padding:20px 28px;border-bottom:3px solid ${GRUEN};font-family:${SCHRIFT};font-size:15px;font-weight:700;letter-spacing:-0.01em;color:${UEBERSCHRIFT};">sn<span style="color:${GRUEN};">ii</span>xx</td></tr>
+<tr><td style="padding:20px 28px;border-bottom:3px solid ${SIGNALROT};font-family:${SCHRIFT};font-size:20px;line-height:24px;font-weight:800;letter-spacing:-0.035em;color:${UEBERSCHRIFT};">sn<span style="color:${SIGNALROT};font-style:italic;">ii</span>xx</td></tr>
 
 <tr><td style="padding:26px 28px 10px;">
-<h1 style="margin:0 0 14px;font-family:${SCHRIFT};font-size:21px;line-height:1.25;letter-spacing:-0.02em;font-weight:700;color:${UEBERSCHRIFT};">${reich(inhalt.titel)}</h1>
+<h1 style="margin:0 0 14px;font-family:${SCHRIFT};font-size:22px;line-height:1.2;letter-spacing:-0.03em;font-weight:800;color:${UEBERSCHRIFT};">${reich(inhalt.titel)}</h1>
 ${inhalt.bloecke.map(blockAlsHtml).join("\n")}
 </td></tr>
 
-<tr><td style="padding:14px 28px 22px;border-top:1px solid #eceeec;font-family:${SCHRIFT};font-size:12px;line-height:1.5;color:${FUSS};">${reich(inhalt.fussnote)}${abmelden}<br><br>${esc(anbieterZeile())}<br>${fussLink(rechtstextAbsolut("/impressum", basis), "Impressum")} · ${fussLink(rechtstextAbsolut("/datenschutz", basis), "Datenschutz")}</td></tr>
+<tr><td style="padding:14px 28px 22px;border-top:1px solid ${RAND};font-family:${SCHRIFT};font-size:12px;line-height:1.5;color:${FUSS};">${reich(inhalt.fussnote)}${abmelden}<br><br>${esc(anbieterZeile())}<br>${fussLink(rechtstextAbsolut("/impressum", basis), "Impressum")} · ${fussLink(rechtstextAbsolut("/datenschutz", basis), "Datenschutz")}</td></tr>
 
 </table>
 <!--[if mso]></td></tr></table><![endif]-->

@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import InstallMenueEintrag from "./InstallMenueEintrag";
 import ThemeSchalter from "./ThemeSchalter";
+import Wortmarke from "./Wortmarke";
 import Zeichen from "./Zeichen";
 import { darfRunclubsSehen } from "@/lib/runclubSichtbarkeit";
 
@@ -96,11 +97,11 @@ export default function Nav({
         {/* Ohne Sitzung fuehrt "/" auf die Anmeldemaske — fuer einen Besucher
             der oeffentlichen Seite waere das ein Sprung ins Formular statt
             zurueck zum Anfang. */}
-        <Link href={user ? "/" : "/start"} className="flex shrink-0 items-center gap-2">
+        <Link href={user ? "/" : "/start"} className="flex shrink-0 items-center gap-2 text-ink">
+          {/* Zeichen und Wortmarke wie in der Vorlage nebeneinander; die
+              Wortmarke ist knapp so hoch wie das Zeichen (53 zu 60). */}
           <Zeichen className="h-7 w-7 shrink-0" />
-          <span className="font-[family-name:var(--font-display)] text-[15px] font-semibold tracking-tight">
-            Sniixx
-          </span>
+          <Wortmarke className="h-6 w-auto shrink-0" />
         </Link>
 
         {!user && (
@@ -113,7 +114,7 @@ export default function Nav({
             <ThemeSchalter />
             <Link
               href="/login"
-              className="rounded-full border border-surface-border px-3 py-1.5 text-[13px] font-medium text-ink transition-transform duration-150 ease-out hover:border-brand hover:text-brand active:scale-[0.97]"
+              className="knopf-zweit-klein"
             >
               Anmelden
             </Link>
@@ -133,7 +134,7 @@ export default function Nav({
               onClick={() => setOffen((v) => !v)}
               aria-expanded={offen}
               aria-haspopup="menu"
-              className="flex items-center gap-1.5 rounded-full border border-surface-border px-3 py-1.5 text-[13px] font-medium text-ink transition-transform duration-150 ease-out hover:border-brand hover:text-brand active:scale-[0.97]"
+              className="knopf-zweit-klein gap-1.5"
             >
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true">
                 <path d="M4 7h16M4 12h16M4 17h16" />
@@ -173,7 +174,12 @@ export default function Nav({
                         // Render-Kaskade aus.
                         onClick={() => setOffen(false)}
                         className={`block px-3 py-2 text-[13.5px] ${
-                          aktiv ? "bg-brand/10 font-medium text-brand" : "text-ink hover:bg-surface-2"
+                          // Tönung und Tinte wie der Chip der Vorlage, dazu ein roter
+                          // Strich — Signalrot als Schrift auf der Tönung
+                          // hätte nur 4.0:1.
+                          aktiv
+                            ? "bg-brand-tint font-semibold text-ink shadow-[inset_3px_0_0_var(--brand)]"
+                            : "text-ink hover:bg-surface-2"
                         }`}
                       >
                         {l.label}

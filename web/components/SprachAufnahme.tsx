@@ -172,20 +172,20 @@ export default function SprachAufnahme({
   if (zustand === "aufnahme") {
     return (
       <span
-        className={`flex shrink-0 items-center gap-1.5 rounded-full border border-rose-400 bg-rose-50 pl-3 pr-1 text-rose-700 dark:border-rose-500/70 dark:bg-rose-950/40 dark:text-rose-300 ${
-          kompakt ? "h-8 text-[12px]" : "py-1.5 text-sm"
+        className={`flex shrink-0 items-center gap-1.5 rounded-[10px] border border-rose-400 bg-rose-50 pl-3 pr-1 text-rose-700 dark:border-rose-500/70 dark:bg-rose-950/40 dark:text-rose-300 ${
+          kompakt ? "h-10 text-[12.5px]" : "py-1.5 text-sm"
         }`}
         role="group"
         aria-label="Aufnahme läuft"
       >
         <span className="h-2 w-2 animate-pulse rounded-full bg-rose-500" aria-hidden="true" />
-        <span className="tabular-nums" aria-live="polite">
+        <span className="tnum" aria-live="polite">
           {formatDauer(sekunden)}
         </span>
         <button
           type="button"
           onClick={stoppen}
-          className="rounded-full bg-rose-600 px-2.5 py-1 font-medium text-white hover:bg-rose-700"
+          className="rounded-[10px] bg-brand-fill px-2.5 py-1.5 font-semibold text-[color:var(--brand-foreground)] hover:bg-rose-700"
           aria-label="Aufnahme beenden und senden"
           title="Beenden und senden"
         >
@@ -197,7 +197,7 @@ export default function SprachAufnahme({
             verwerfen.current = true;
             stoppen();
           }}
-          className="px-1.5 py-1 text-rose-500 hover:text-rose-800 dark:hover:text-rose-200"
+          className="px-1.5 py-1 text-rose-700 hover:text-rose-900 dark:text-rose-300 dark:hover:text-rose-100"
           aria-label="Aufnahme verwerfen"
           title="Verwerfen"
         >
@@ -210,12 +210,12 @@ export default function SprachAufnahme({
   if (zustand === "verarbeitung") {
     return (
       <span
-        className={`flex shrink-0 items-center gap-1.5 rounded-full border border-zinc-300 px-3 text-zinc-500 dark:border-zinc-700 dark:text-zinc-400 ${
-          kompakt ? "h-8 text-[12px]" : "py-2 text-sm"
+        className={`flex shrink-0 items-center gap-1.5 rounded-[10px] border border-rule px-3 text-muted ${
+          kompakt ? "h-10 text-[12.5px]" : "py-2 text-sm"
         }`}
         aria-live="polite"
       >
-        <span className="h-2 w-2 animate-pulse rounded-full bg-zinc-400" aria-hidden="true" />
+        <span className="h-2 w-2 animate-pulse rounded-full bg-tick" aria-hidden="true" />
         wird verstanden…
       </span>
     );

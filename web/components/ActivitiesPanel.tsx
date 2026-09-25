@@ -144,8 +144,8 @@ export default function ActivitiesPanel({
       {!nurListe && (
       <div>
         <div className="flex items-baseline justify-between">
-          <span className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Belastung · Trainingsdauer</span>
-          <span className="tnum font-mono text-[12px] text-muted">{latest ? `${Math.round(latest)} Min` : "—"}</span>
+          <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Belastung · Trainingsdauer</span>
+          <span className="tnum text-[12px] text-muted">{latest ? `${Math.round(latest)} Min` : "—"}</span>
         </div>
         <div className="mt-3 flex h-16 items-end gap-1">
           {last7Dates.map((d, i) => {
@@ -169,7 +169,7 @@ export default function ActivitiesPanel({
         </div>
         <div className="flex gap-1 border-t border-rule pt-1">
           {last7Dates.map((d) => (
-            <span key={d} className="tnum flex-1 text-center font-mono text-[10px] text-faint">
+            <span key={d} className="tnum flex-1 text-center text-[10px] text-faint">
               {weekdayShort(d)}
             </span>
           ))}
@@ -247,12 +247,12 @@ function ModalShell({ title, onClose, children }: { title: string; onClose: () =
           Der Innenabstand wandert mit nach innen: sonst laege die Leiste
           5 Pixel vom Rand entfernt mitten in der Flaeche. */}
       <div
-        className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-xl dark:bg-zinc-900"
+        className="flex max-h-[85vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-surface shadow-xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="min-h-0 overflow-y-auto p-5">
           <div className="mb-3 flex items-center justify-between">
-            <h3 className="font-[family-name:var(--font-display)] text-lg font-medium">{title}</h3>
+            <h3 className="font-[family-name:var(--font-display)] text-lg font-semibold">{title}</h3>
             <button type="button" onClick={onClose} className="text-faint hover:text-ink" aria-label="Schliessen">
               ✕
             </button>
@@ -283,7 +283,7 @@ function DayModal({
             <button
               type="button"
               onClick={() => onSelectActivity(a)}
-              className="w-full rounded-xl border border-surface-border p-3 text-left text-sm hover:border-brand"
+              className="w-full rounded-2xl bg-surface border border-surface-border p-3 text-left text-sm hover:border-brand"
             >
               <div className="flex items-baseline justify-between">
                 <span className="font-medium">{a.title}</span>
@@ -320,7 +320,7 @@ function Zeile({ label, children }: { label: string; children: React.ReactNode }
   return (
     <>
       <dt className="text-faint">{label}</dt>
-      <dd className="tabular-nums">{children}</dd>
+      <dd className="tnum">{children}</dd>
     </>
   );
 }
@@ -328,7 +328,7 @@ function Zeile({ label, children }: { label: string; children: React.ReactNode }
 function Block({ titel, children }: { titel: string; children: React.ReactNode }) {
   return (
     <section className="mt-4 border-t border-surface-border pt-3">
-      <h4 className="mb-2 text-[11px] font-medium uppercase tracking-wide text-faint">{titel}</h4>
+      <h4 className="mb-2 text-[11px] font-medium uppercase tracking-[0.06em] text-faint">{titel}</h4>
       {children}
     </section>
   );
@@ -353,13 +353,13 @@ function Zonen({ zonen, einheitLabel }: { zonen: NonNullable<GarminActivityDetai
         return (
           <div key={z.zone} className="flex items-center gap-2 text-xs">
             <span className="w-6 shrink-0 font-medium">Z{z.zone}</span>
-            <div className="h-3 flex-1 overflow-hidden rounded bg-zinc-100 dark:bg-zinc-800">
+            <div className="h-3 flex-1 overflow-hidden rounded bg-surface-2">
               <div className="h-full rounded bg-brand/70" style={{ width: `${Math.max(2, (z.minuten / max) * 100)}%` }} />
             </div>
-            <span className="w-24 shrink-0 text-right tabular-nums text-muted">
+            <span className="w-24 shrink-0 text-right tnum text-muted">
               {Math.round(z.minuten)} Min · {anteil}%
             </span>
-            {grenzen && <span className="hidden w-24 shrink-0 text-right tabular-nums text-faint sm:block">{grenzen}</span>}
+            {grenzen && <span className="hidden w-24 shrink-0 text-right tnum text-faint sm:block">{grenzen}</span>}
           </div>
         );
       })}
@@ -446,7 +446,7 @@ function ActivityDetailModal({
           der Rahmen drumherum wurde bis zum 17.09.2026 trotzdem gerendert, und
           jede Indoor-Einheit trug einen leeren grauen Kasten. */}
       {hatSpur(activity.route) ? (
-        <div className="mb-4 overflow-hidden rounded-xl bg-surface-2 p-2">
+        <div className="mb-4 overflow-hidden rounded-[10px] bg-surface-2 p-2">
           <RouteBild route={activity.route} aktivitaetId={activity.id} />
         </div>
       ) : null}
@@ -516,7 +516,7 @@ function ActivityDetailModal({
         <Block titel="Deine Einschätzung">
           {activity.rpe != null && (
             <p className="text-sm">
-              <span className="font-medium tabular-nums">RPE {activity.rpe}/10</span>
+              <span className="font-medium tnum">RPE {activity.rpe}/10</span>
               <span className="ml-2 text-faint">
                 {activity.rpe <= 3 ? "sehr locker" : activity.rpe <= 5 ? "locker" : activity.rpe <= 7 ? "fordernd" : "hart"}
               </span>
@@ -564,7 +564,7 @@ function ActivityDetailModal({
         <Block titel={`Runden (${runden.length})`}>
           <details>
             <summary className="cursor-pointer text-xs text-brand hover:underline">Runden anzeigen</summary>
-            <table className="mt-2 w-full text-xs tabular-nums">
+            <table className="mt-2 w-full text-xs tnum">
               <thead className="text-faint">
                 <tr>
                   <th className="py-1 text-left font-medium">#</th>
@@ -602,12 +602,12 @@ function ActivityDetailModal({
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="font-medium">{s.name}</span>
                     {s.prRang != null && s.prRang <= 3 && (
-                      <span className="shrink-0 rounded-full bg-brand/10 px-2 py-0.5 text-[10px] font-medium text-brand">
+                      <span className="shrink-0 rounded-full bg-brand-tint px-2 py-0.5 text-[10px] font-semibold text-ink">
                         {s.prRang === 1 ? "Bestzeit" : `${s.prRang}. beste`}
                       </span>
                     )}
                   </div>
-                  <div className="tabular-nums text-muted">
+                  <div className="tnum text-muted">
                     {(s.distanzM / 1000).toFixed(2)} km · {dauerText(s.sekunden)}
                     {s.steigungProzent != null ? ` · ${s.steigungProzent.toFixed(1)} %` : ""}
                     {s.puls != null ? ` · ${s.puls} bpm` : ""}
@@ -628,7 +628,7 @@ function ActivityDetailModal({
         <Block titel={`Sätze (${kraft.length})`}>
           <details>
             <summary className="cursor-pointer text-xs text-brand hover:underline">Sätze anzeigen</summary>
-            <ul className="mt-2 space-y-1 text-xs tabular-nums">
+            <ul className="mt-2 space-y-1 text-xs tnum">
               {kraft.map((s, i) => (
                 <li key={i} className="flex justify-between gap-2">
                   <span>{s.uebung ?? `Satz ${i + 1}`}</span>
@@ -649,8 +649,8 @@ function ActivityDetailModal({
       )}
 
       {activity.coachNote && (
-        <div className="mt-4 rounded-xl border border-brand/20 bg-brand/5 p-3 text-sm">
-          <p className="mb-1 text-[11px] font-medium uppercase tracking-wide text-brand">Rückmeldung vom Coach</p>
+        <div className="mt-4 rounded-2xl border border-[color:var(--brand-line)] bg-brand-tint p-3 text-sm text-ink">
+          <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-brand">Rückmeldung vom Coach</p>
           <p className="whitespace-pre-wrap">
             <FormatierterText text={activity.coachNote} />
           </p>
@@ -665,13 +665,13 @@ function ActivityDetailModal({
             onChange={(e) => setQuestion(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && askCoach()}
             placeholder="z.B. War das Tempo passend für meine Vorbereitung?"
-            className="flex-1 rounded-full border border-zinc-300 bg-white px-3 py-2 text-sm outline-none focus:border-brand dark:border-zinc-700 dark:bg-zinc-900"
+            className="feld flex-1"
           />
           <button
             type="button"
             onClick={askCoach}
             disabled={!question.trim()}
-            className="rounded-full bg-brand px-4 py-2 text-sm font-medium text-brand-foreground disabled:opacity-40"
+            className="knopf"
           >
             Fragen
           </button>

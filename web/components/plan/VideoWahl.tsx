@@ -36,9 +36,9 @@ const GRUENDE: readonly [string, string][] = [
 
 const LINK = "underline decoration-hairline underline-offset-[3px] hover:text-ink hover:decoration-ink disabled:opacity-60";
 const KNOPF =
-  "inline-flex items-center rounded-full bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+  "knopf-klein";
 const FELD =
-  "min-w-0 flex-1 rounded-[6px] border border-hairline bg-surface px-2.5 py-1.5 text-[13px] text-ink placeholder:text-faint focus:border-ink focus:outline-none";
+  "feld-klein flex-1";
 
 export function VideoBereich({
   z,
@@ -126,7 +126,7 @@ export function VideoBereich({
     <div className="mt-2 space-y-2">
       {kopf ? (
         <div>
-          <p className="text-[11.5px] uppercase tracking-[0.08em] text-faint">Video zur Übung</p>
+          <p className="text-[11.5px] uppercase tracking-[0.06em] text-faint">Video zur Übung</p>
           <p className="mt-0.5 text-[15px] font-medium leading-snug text-ink">{z.name}</p>
           <p className="tnum text-[12.5px] text-muted">
             {vorne ? `${vorne} · ` : ""}
@@ -136,7 +136,7 @@ export function VideoBereich({
       ) : null}
 
       {ausgeblendet ? (
-        <p className="rounded-[6px] bg-surface-2 px-3 py-2 text-[12.5px] leading-snug text-muted" role="status">
+        <p className="rounded-[10px] bg-surface-2 px-3 py-2 text-[12.5px] leading-snug text-muted" role="status">
           „{ausgeblendet.titel}“ ist ausgeblendet — bei dieser Übung zeigt es niemandem mehr.{" "}
           <button type="button" onClick={zuruecknehmen} disabled={laeuft} className={LINK}>
             Rückgängig
@@ -217,7 +217,7 @@ function VideoMeta({
         ) : null}
       </p>
       {modus === "fragen" ? (
-        <div className="rounded-[6px] border border-hairline px-3 py-2.5 text-[12.5px]">
+        <div className="rounded-[10px] border border-hairline px-3 py-2.5 text-[12.5px]">
           <p className="text-ink">Dieses Video bei „{name}“ für alle ausblenden?</p>
           <p className="mt-0.5 text-muted">Danach zeigt diese Übung es niemandem mehr, und du kannst ein anderes wählen.</p>
           <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -227,7 +227,7 @@ function VideoMeta({
                 type="button"
                 onClick={() => ablehnen(grund)}
                 disabled={laeuft}
-                className="rounded-full border border-hairline px-3 py-1 text-[12.5px] text-ink hover:border-ink disabled:opacity-60"
+                className="knopf-zweit-klein"
               >
                 {text}
               </button>
@@ -301,7 +301,7 @@ function VideoSuchen({
   };
 
   return (
-    <div className="rounded-[6px] border border-hairline px-3 py-3 text-[12.5px] leading-snug">
+    <div className="rounded-[10px] border border-hairline px-3 py-3 text-[12.5px] leading-snug">
       <p className="font-medium text-ink">{ersetzt ? "Anderes Video wählen" : "Video vorschlagen"}</p>
       <p className="mt-0.5 text-muted">
         {ersetzt

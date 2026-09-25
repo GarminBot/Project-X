@@ -105,9 +105,9 @@ const RUECKBLICK_ZEILEN = 7;
 export const metadata = { title: "Trainingsplan" };
 
 const eingabe =
-  "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none";
+  "feld";
 const knopfPrimaer =
-  "inline-flex items-center rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+  "knopf";
 const knopfLeise = "text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink hover:decoration-ink";
 
 // Ohne searchParams war der raceError, auf den lib/actions.ts bei ungültiger
@@ -410,7 +410,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 ? `vom Coach geplant${customCoverageUntil ? ` bis ${kurzDatum(customCoverageUntil)}` : ""}${source && !/coach/i.test(source) ? ` · aus ${source}` : ""}`
                 : "Standardplan aus dem Trainings-Wissenschafts-Framework"}
             </p>
-            <h1 className="font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.06] tracking-[-0.025em] text-ink sm:text-[40px] lg:text-[44px]">
+            <h1 className="font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px] lg:text-[44px]">
               <span className="text-brand [text-decoration-color:color-mix(in_srgb,var(--brand)_45%,transparent)] [text-decoration-line:underline] [text-decoration-style:dotted] [text-decoration-thickness:2px] [text-underline-offset:7px]">
                 {schlagzeile.kopf}
               </span>{" "}
@@ -729,7 +729,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                       <span>
                         {t.r.name} <span className="text-faint">· {t.r.kind === "trainingslager" ? "Lager" : `Prio ${t.r.priority}`}</span>
                       </span>
-                      <span className="tnum font-mono text-[11px] text-faint">{kurzDatum(t.r.date)}</span>
+                      <span className="tnum text-[11px] text-faint">{kurzDatum(t.r.date)}</span>
                     </li>
                   ))}
                 </ol>
@@ -871,11 +871,11 @@ function LegendeFelder({ feld }: { feld: string }) {
         Grundlage
       </span>
       <span className="flex items-center gap-1.5">
-        <span className={`${feld} bg-brand/65`} />
+        <span className={`${feld} bg-rose-400`} />
         Schwelle
       </span>
       <span className="flex items-center gap-1.5">
-        <span className={`${feld} bg-brand`} />
+        <span className={`${feld} bg-brand-fill`} />
         Intervalle
       </span>
       <span className="flex items-center gap-1.5">
@@ -925,13 +925,13 @@ function Termin({
       <span
         aria-label={abgesagt ? "Abgesagt" : lager ? "Trainingslager" : `Priorität ${r.priority}`}
         className={[
-          "font-[family-name:var(--font-display)] mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-medium",
+          "font-[family-name:var(--font-display)] mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full text-[13px] font-semibold",
           abgesagt
             ? "border border-hairline text-faint"
             : lager
             ? "bg-sky-500/15 text-sky-700 dark:text-sky-300"
             : r.priority === "A"
-              ? "bg-brand text-[color:var(--brand-foreground)]"
+              ? "bg-brand-fill text-[color:var(--brand-foreground)]"
               : r.priority === "B"
                 ? "border-2 border-brand text-brand"
                 : "border border-hairline text-muted",

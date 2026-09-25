@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Offline — Sniixx</title>
-<meta name="theme-color" content="#f4f6f3" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#0e1210" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#faf7f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a0f0e" media="(prefers-color-scheme: dark)">
 <!--
   Die Seite, die der Service Worker (public/sw.js) zeigt, wenn das Netz weg
   ist. Sie darf NICHTS von aussen laden — keine Schrift, kein Stylesheet,
@@ -17,28 +17,26 @@
 -->
 <script>try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t)}catch(e){}</script>
 <style>
-  :root{--bg:#f4f6f3;--ink:#0b0e0c;--muted:#525753;--brand:#0e7a4b;--brand-fg:#ffffff;--line:#e4e8e4}
-  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#0e1210;--ink:#e9ede9;--muted:#a3aca5;--brand:#4dbe86;--brand-fg:#05130c;--line:#262c28}}
-  :root[data-theme="dark"]{--bg:#0e1210;--ink:#e9ede9;--muted:#a3aca5;--brand:#4dbe86;--brand-fg:#05130c;--line:#262c28}
+  :root{--bg:#faf7f6;--ink:#1c1414;--muted:#62585a;--brand-fill:#d92b20;--brand-fg:#ffffff;--line:#e8dedc}
+  @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#1a0f0e;--ink:#f7efee;--muted:#bba9a6;--brand-fill:#d92b20;--brand-fg:#ffffff;--line:#3a2a28}}
+  :root[data-theme="dark"]{--bg:#1a0f0e;--ink:#f7efee;--muted:#bba9a6;--brand-fill:#d92b20;--brand-fg:#ffffff;--line:#3a2a28}
   html,body{height:100%;margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
   main{min-height:100%;display:grid;place-items:center;padding:24px 16px;box-sizing:border-box}
   .karte{max-width:28rem;text-align:center}
   .marke{width:64px;height:64px;margin:0 auto 20px;display:block}
-  h1{font-size:24px;line-height:1.15;letter-spacing:-.02em;margin:0 0 10px;font-weight:600}
+  h1{font-size:26px;line-height:1.1;letter-spacing:-.03em;margin:0 0 10px;font-weight:800}
   p{margin:0 0 8px;color:var(--muted)}
-  button{margin-top:18px;border:0;border-radius:999px;background:var(--brand);color:var(--brand-fg);font:inherit;font-weight:600;padding:10px 18px;cursor:pointer}
+  button{margin-top:18px;height:48px;border:0;border-radius:10px;background:var(--brand-fill);color:var(--brand-fg);font:inherit;font-size:15px;font-weight:600;padding:0 20px;cursor:pointer}
   .klein{font-size:12.5px;margin-top:22px;padding-top:14px;border-top:1px solid var(--line)}
 </style>
 </head>
 <body>
 <main>
   <div class="karte">
-    <svg class="marke" viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="10" fill="#121615"/>
-      <rect x="19" y="27" width="9" height="23" rx="1.5" fill="#8bd4ab"/>
-      <rect x="36" y="27" width="9" height="23" rx="1.5" fill="#8bd4ab"/>
-      <rect x="19" y="14" width="9" height="9" rx="1.5" fill="#8bd4ab"/>
-      <rect x="36" y="14" width="9" height="9" rx="1.5" fill="#8bd4ab"/>
+    <svg class="marke" viewBox="0 0 100 100" aria-hidden="true">
+      <rect width="100" height="100" rx="22" fill="#d92b20"/>
+      <path d="M32.39 47L45.39 47L39.36 78L26.36 78ZM57.14 38L70.14 38L62.36 78L49.36 78Z" fill="#ffffff"/>
+      <path d="M35.89 29L48.89 29L46.36 42L33.36 42ZM60.64 20L73.64 20L71.11 33L58.11 33Z" fill="#ffffff"/>
     </svg>
     <h1>Gerade keine Verbindung</h1>
     <p>Dein Plan, deine Trainings und der Coach liegen auf dem Server, nicht auf dem Gerät. Sobald du wieder online bist, geht es dort weiter, wo du warst.</p>

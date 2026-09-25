@@ -105,7 +105,7 @@ export default function FotoErfassung() {
     <div className="space-y-4">
       <label
         className={[
-          "flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[6px] border border-dashed px-4 py-8 text-center transition-colors",
+          "flex cursor-pointer flex-col items-center justify-center gap-1 rounded-[10px] border border-dashed px-4 py-8 text-center transition-colors",
           busy ? "border-hairline opacity-60" : "border-hairline hover:border-rule",
         ].join(" ")}
       >
@@ -129,7 +129,7 @@ export default function FotoErfassung() {
 
       {preview && (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={preview} alt="Dein Essen" className="max-h-64 rounded-[6px] object-cover" />
+        <img src={preview} alt="Dein Essen" className="max-h-64 rounded-[10px] object-cover" />
       )}
 
       {error && <Hinweis art="gefahr">{error}</Hinweis>}
@@ -148,7 +148,7 @@ export default function FotoErfassung() {
             ].map(([label, wert]) => (
               <div key={String(label)}>
                 <dt className="text-[12px] text-muted">{label}</dt>
-                <dd className="tnum font-[family-name:var(--font-display)] text-[20px] font-medium leading-none text-ink">
+                <dd className="tnum font-[family-name:var(--font-display)] text-[20px] font-bold leading-none text-ink">
                   {wert} <span className="text-[12px] font-normal text-muted">g</span>
                 </dd>
               </div>

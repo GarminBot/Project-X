@@ -21,9 +21,9 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 
 export const metadata = { title: "Runclub" };
 
-const LEISE = "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:bg-surface-2";
+const LEISE = "knopf-zweit-klein";
 const PRIMAER =
-  "inline-flex items-center rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+  "knopf-klein";
 const STILL = "text-[12.5px] text-muted underline decoration-dotted underline-offset-4 hover:text-ink";
 
 function typLabel(typ: string): string {
@@ -72,7 +72,7 @@ export default async function RunclubSeite({
             ← Runclubs
           </Link>
         </p>
-        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-[40px]">
+        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">
           {club.name}
         </h1>
         <p className="text-[13.5px] text-muted">{facts.join(" · ")}</p>
@@ -137,7 +137,7 @@ export default async function RunclubSeite({
         <div className="flex flex-wrap items-center gap-3">
           {dabei ? (
             <>
-              <span className="text-[14px] font-medium text-brand">Du bist im Club</span>
+              <span className="text-[14px] font-medium text-emerald-700 dark:text-emerald-400">Du bist im Club</span>
               <form action={verlasseRunclubAction}>
                 <input type="hidden" name="runclubId" value={id} />
                 <input type="hidden" name="zurueck" value={zurueck} />
@@ -164,7 +164,7 @@ export default async function RunclubSeite({
 
       <section className="rise rise-4 space-y-4 border-t border-hairline pt-6">
         <div>
-          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Läufe</h2>
+          <h2 className="abschnitt-titel">Läufe</h2>
           <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
             {dabei
               ? "Regelmässige Läufe: «jede Woche dabei» trägt dich für alle Termine ein — oder du wählst unten einzelne Tage."
@@ -211,7 +211,7 @@ export default async function RunclubSeite({
       {termine.length > 0 && (
         <section className="rise rise-5 space-y-4 border-t border-hairline pt-6">
           <div>
-            <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Die nächsten vier Wochen</h2>
+            <h2 className="abschnitt-titel">Die nächsten vier Wochen</h2>
             <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
               {dabei
                 ? "Trag dich für einzelne Tage ein — nur eingetragene Läufe stehen als Termin in deinem Plan. Bist du für die ganze Regel eingetragen, kannst du dich hier für einzelne Tage abmelden."
@@ -230,7 +230,7 @@ export default async function RunclubSeite({
                   <span className={abgesagt || (dabei && !eingetragen) ? "text-muted" : "text-ink"}>
                     <span className="tnum">{tagLabel(t.datum)}</span>
                     {t.startTime ? ` ${t.startTime}` : ""} · {t.titel}
-                    {dabei && eingetragen && !abgesagt ? <span className="ml-2 text-[12px] font-medium text-brand">eingetragen</span> : null}
+                    {dabei && eingetragen && !abgesagt ? <span className="ml-2 text-[12px] font-medium text-emerald-700 dark:text-emerald-400">eingetragen</span> : null}
                     {abgesagt ? <span className="ml-2 text-[12px] text-rose-600 dark:text-rose-400">abgemeldet</span> : null}
                   </span>
                   {dabei && ganz && t.regelId && (

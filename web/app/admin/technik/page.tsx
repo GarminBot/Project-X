@@ -273,7 +273,7 @@ function Karte({
           <path d="M4 2l4 4-4 4" />
         </svg>
         <span className="min-w-0">
-          <h2 className="text-[12px] font-semibold uppercase tracking-[0.12em] text-muted transition-colors group-hover:text-ink">
+          <h2 className="text-[12px] font-semibold uppercase tracking-[0.06em] text-muted transition-colors group-hover:text-ink">
             {titel}
           </h2>
           {unter ? (
@@ -289,9 +289,9 @@ function Karte({
 function Zeile({ k, v, ton }: { k: string; v: string; ton?: "gut" | "warn" | "schlecht" }) {
   const farbe =
     ton === "gut"
-      ? "text-brand"
+      ? "text-emerald-700 dark:text-emerald-400"
       : ton === "warn"
-        ? "text-amber-600 dark:text-amber-400"
+        ? "text-amber-700 dark:text-amber-400"
         : ton === "schlecht"
           ? "text-rose-600 dark:text-rose-400"
           : "";
@@ -577,7 +577,7 @@ export default async function AdminTechnikPage({
           </Link>{" "}
           · Betrieb · nur für Admins
         </p>
-        <h1 className="max-w-[28ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:max-w-[36ch] sm:text-[40px]">
+        <h1 className="max-w-[28ch] font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:max-w-[36ch] sm:text-[40px]">
           <span className="text-brand underline decoration-dotted decoration-[color:var(--brand-line)] underline-offset-[6px]">Technik</span>
           <span className="text-muted">
             {" "}— was im Hintergrund entschieden wird, und wann überhaupt die KI gerufen wird. Alles auf dieser Seite
@@ -593,7 +593,7 @@ export default async function AdminTechnikPage({
                 aria-current={a.userId === gewaehlt.userId ? "page" : undefined}
                 className={`inline-flex items-center rounded-full px-3.5 py-1.5 text-[13px] transition-transform duration-150 ease-out active:scale-[0.97] ${
                   a.userId === gewaehlt.userId
-                    ? "bg-brand font-medium text-[color:var(--brand-foreground)]"
+                    ? "border border-transparent bg-brand-tint font-semibold text-ink"
                     : "border border-hairline text-muted hover:border-rule hover:text-ink"
                 }`}
               >
@@ -610,7 +610,7 @@ export default async function AdminTechnikPage({
           className={
             taktLage.tot
               ? "border-l-2 border-rose-500 pl-3 text-[13.5px] leading-relaxed text-ink"
-              : "border-l-2 border-brand pl-3 text-[13.5px] leading-relaxed text-ink"
+              : "border-l-2 border-emerald-500 pl-3 text-[13.5px] leading-relaxed text-ink"
           }
         >
           {taktLage.tot ? (
@@ -621,7 +621,7 @@ export default async function AdminTechnikPage({
             </>
           ) : (
             <>
-              <span className="text-brand">●</span> Hintergrund-Takt {taktLage.text}
+              <span className="text-emerald-700 dark:text-emerald-400">●</span> Hintergrund-Takt {taktLage.text}
             </>
           )}
         </div>
@@ -782,7 +782,7 @@ export default async function AdminTechnikPage({
                         {a.name}
                       </Link>
                       {!a.eingerichtet && (
-                        <div className="mt-0.5 text-[12.5px] text-amber-600 dark:text-amber-400">
+                        <div className="mt-0.5 text-[12.5px] text-amber-700 dark:text-amber-400">
                           {/* Der Trichter: ein Konto, das hier haengt, bekommt weder
                               Morgennachricht noch Plan — das ist kein Ausfall,
                               sondern ein Athlet, der die Einrichtung nicht zu Ende
@@ -862,7 +862,7 @@ export default async function AdminTechnikPage({
           <div key={d.kind} className="border-b border-hairline py-2 last:border-0">
             <div className="flex items-center justify-between text-[13.5px]">
               <span className="font-medium">{d.kind}</span>
-              <span className={d.needsLlm ? "text-amber-600 dark:text-amber-400" : "text-muted"}>
+              <span className={d.needsLlm ? "text-amber-700 dark:text-amber-400" : "text-muted"}>
                 {d.needsLlm ? "Modell" : "Regel"}
               </span>
             </div>
@@ -905,7 +905,7 @@ export default async function AdminTechnikPage({
             <div key={a.key} className="border-b border-hairline py-2 text-[13.5px] last:border-0">
               <div className="flex items-center justify-between gap-3">
                 <span className="font-medium">{a.titel}</span>
-                <span className={a.level === "alarm" ? "text-rose-600 dark:text-rose-400" : "text-amber-600 dark:text-amber-400"}>
+                <span className={a.level === "alarm" ? "text-rose-600 dark:text-rose-400" : "text-amber-700 dark:text-amber-400"}>
                   {a.level === "alarm" ? "Alarm" : "Hinweis"}
                 </span>
               </div>
@@ -960,9 +960,9 @@ export default async function AdminTechnikPage({
             name="frage"
             defaultValue={frage ?? ""}
             placeholder="Testfrage, z.B. mein Knie zwickt beim Laufen"
-            className="min-w-0 flex-1 rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
+            className="feld-klein flex-1"
           />
-          <button type="submit" className="inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:border-rule disabled:opacity-60">
+          <button type="submit" className="knopf-zweit-klein">
             Auswahl prüfen
           </button>
         </form>
@@ -975,7 +975,7 @@ export default async function AdminTechnikPage({
         />
         <details className="mt-2">
           <summary className="cursor-pointer text-[12.5px] text-brand">Ausgewählte Einträge ansehen</summary>
-          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-[6px] bg-surface-2 p-3 font-[family-name:var(--font-mono)] text-[12px] leading-relaxed text-ink">
+          <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap rounded-[10px] bg-surface-2 p-3 font-[family-name:var(--font-mono)] text-[12px] leading-relaxed text-ink">
             {memory.text}
           </pre>
         </details>
@@ -993,9 +993,9 @@ export default async function AdminTechnikPage({
             name="nachricht"
             defaultValue={nachricht ?? ""}
             placeholder="z.B. ok, danke, /status oder 7"
-            className="min-w-0 flex-1 rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
+            className="feld-klein flex-1"
           />
-          <button type="submit" className="inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:border-rule disabled:opacity-60">
+          <button type="submit" className="knopf-zweit-klein">
             Prüfen
           </button>
         </form>
@@ -1003,7 +1003,7 @@ export default async function AdminTechnikPage({
           schnell ? (
             <>
               <Zeile k="Ohne Modell beantwortbar" v={`ja (${schnell.art})`} ton="gut" />
-              <pre className="mt-2 whitespace-pre-wrap rounded-[6px] bg-surface-2 p-3 text-[12.5px] leading-relaxed text-ink">{schnell.text}</pre>
+              <pre className="mt-2 whitespace-pre-wrap rounded-[10px] bg-surface-2 p-3 text-[12.5px] leading-relaxed text-ink">{schnell.text}</pre>
               {schnell.rpe && (
                 <p className="mt-1 text-[12.5px] text-muted">
                   Würde ausserdem RPE {schnell.rpe.wert} auf der Einheit {schnell.rpe.activityId.slice(0, 8)}… speichern.
@@ -1377,7 +1377,7 @@ export default async function AdminTechnikPage({
             const prozent = Math.round(lage.anteil * 100);
             // Gelb ab 80 % der NOTBREMSE — nicht des Budgets: das Budget ist die
             // Bezugsgroesse der Anzeige, gesperrt wird erst beim Zehnfachen.
-            const farbe = lage.erschoepft ? "bg-rose-500" : lage.anteil >= NOTBREMSE_FAKTOR * 0.8 ? "bg-amber-500" : "bg-brand";
+            const farbe = lage.erschoepft ? "bg-rose-500" : lage.anteil >= NOTBREMSE_FAKTOR * 0.8 ? "bg-amber-500" : "bg-emerald-500";
             return (
               <div className="space-y-4 text-[13.5px]">
                 <div>
@@ -1402,7 +1402,7 @@ export default async function AdminTechnikPage({
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
-                    <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.11em] text-muted">Nach Modell</p>
+                    <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-muted">Nach Modell</p>
                     {nutzung.proModell.length === 0 ? (
                       <p className="text-[12.5px] text-faint">Noch keine Aufrufe diesen Monat.</p>
                     ) : (
@@ -1419,7 +1419,7 @@ export default async function AdminTechnikPage({
                     )}
                   </div>
                   <div>
-                    <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.11em] text-muted">Nach Zweck</p>
+                    <p className="mb-1 text-[11px] font-medium uppercase tracking-[0.06em] text-muted">Nach Zweck</p>
                     {nutzung.proEtikett.length === 0 ? (
                       <p className="text-[12.5px] text-faint">—</p>
                     ) : (
@@ -1548,7 +1548,7 @@ export default async function AdminTechnikPage({
             <ul className="space-y-1 text-[13.5px]">
               {recherche.zeilen.map((z, i) => (
                 <li key={i} className="flex flex-wrap items-baseline gap-x-2 border-b border-hairline pb-1">
-                  <span className="font-mono text-[12.5px] text-muted">{z.art === "wissenschaft" ? "Lit." : "Web"}</span>
+                  <span className="text-[12.5px] text-muted">{z.art === "wissenschaft" ? "Lit." : "Web"}</span>
                   <span className="flex-1">{z.suchbegriff}</span>
                   <span className="text-[12.5px] text-muted">
                     {z.treffer > 0 ? `${z.treffer}× genutzt` : "noch nicht wiederverwendet"}
@@ -1703,7 +1703,7 @@ export default async function AdminTechnikPage({
                             ? "rounded-[4px] bg-amber-500/15 px-1.5 py-0.5 text-amber-700 dark:text-amber-400"
                             : r.entscheidung.herkunft === "code_default"
                               ? "text-muted"
-                              : "rounded-[4px] bg-[color:var(--brand-tint)] px-1.5 py-0.5 text-brand"
+                              : "rounded-[4px] bg-brand-tint px-1.5 py-0.5 font-semibold text-ink"
                         }
                       >
                         {r.entscheidung.herkunft}
@@ -1754,7 +1754,7 @@ export default async function AdminTechnikPage({
                     id={`modell_${feld}`}
                     name={`modell_${feld}`}
                     defaultValue={eigen}
-                    className="w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
+                    className="feld-klein"
                   >
                     <option value="">
                       {wahlGlobal[feld] ? `Global: ${modellLabel(wahlGlobal[feld]!)}` : "Vorgabe aus dem Code"}
@@ -1787,7 +1787,7 @@ export default async function AdminTechnikPage({
           <div className="flex flex-wrap items-center gap-2">
             <SubmitButton
               pendingText="Wird gespeichert…"
-              className="inline-flex items-center rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60"
+              className="knopf-klein"
             >
               Für diesen Athleten speichern
             </SubmitButton>
@@ -1796,7 +1796,7 @@ export default async function AdminTechnikPage({
             <button
               type="submit"
               formAction={dryRunModelChoiceAction}
-              className="inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:border-rule disabled:opacity-60"
+              className="knopf-zweit-klein"
             >
               Ohne zu speichern prüfen
             </button>
@@ -1820,7 +1820,7 @@ export default async function AdminTechnikPage({
                   id={`global_${feld}`}
                   name={`global_${feld}`}
                   defaultValue={wahlGlobal[feld] ?? ""}
-                  className="w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
+                  className="feld-klein"
                 >
                   <option value="">Vorgabe aus dem Code</option>
                   {MODELLE.filter((m) => m.waehlbar !== false && (feld !== "bild" || m.bilder)).map((m) => (
@@ -1834,7 +1834,7 @@ export default async function AdminTechnikPage({
           </div>
           <SubmitButton
             pendingText="Wird gespeichert…"
-            className="inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:border-rule disabled:opacity-60"
+            className="knopf-zweit-klein"
           >
             Globale Vorgabe speichern
           </SubmitButton>
@@ -1861,7 +1861,7 @@ export default async function AdminTechnikPage({
           </p>
           <SubmitButton
             pendingText="Wird zurückgesetzt…"
-            className="inline-flex items-center rounded-full bg-rose-600 px-4 py-1.5 text-[13px] font-medium text-white transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60"
+            className="knopf-klein"
           >
             Alle zurück auf die Code-Vorgabe
           </SubmitButton>
@@ -1875,7 +1875,7 @@ export default async function AdminTechnikPage({
           </p>
         )}
         {gespeichert && !fehler && (
-          <p className="mb-3 border-l-2 border-brand pl-3 text-[13px] text-ink">
+          <p className="mb-3 border-l-2 border-emerald-500 pl-3 text-[13px] text-ink">
             Gespeichert. Gilt ab dem nächsten Hintergrund-Lauf.
           </p>
         )}
@@ -1896,7 +1896,7 @@ export default async function AdminTechnikPage({
                     type="number"
                     step="any"
                     defaultValue={aktuell}
-                    className="w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
+                    className="feld-klein"
                   />
                   <p className="mt-0.5 text-[11px] text-muted">
                     {t.hilfe}
@@ -1909,7 +1909,7 @@ export default async function AdminTechnikPage({
           <div className="flex items-center gap-3">
             <SubmitButton
               pendingText="Wird gespeichert…"
-              className="inline-flex items-center rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60"
+              className="knopf-klein"
             >
               Speichern
             </SubmitButton>
@@ -1937,7 +1937,7 @@ export default async function AdminTechnikPage({
             statt gelesen wird. Steht sie falsch, laeuft jede Google-Anmeldung
             auf eine fremde Domain und der Athlet sieht nur die Startseite. */}
         <div className="mb-4 border-b border-hairline pb-4">
-          <p className="text-[12.5px] uppercase tracking-[0.08em] text-faint">Anmeldung gegen Supabase</p>
+          <p className="text-[12.5px] uppercase tracking-[0.06em] text-faint">Anmeldung gegen Supabase</p>
           <p
             className={`mt-1 text-[13px] ${tonKlasse(
               anmeldewege.stimmt === false ? "schlecht" : anmeldewege.stimmt === true ? "gut" : "warn",

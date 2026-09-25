@@ -136,7 +136,7 @@ export function HyroxGewichteRechner({ geschlecht, divisionStart }: { geschlecht
           {HYROX_RENNGEWICHTE.stationen.map((s) => (
             <li key={s.name} className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 py-2">
               <span className="text-[13.5px] text-ink">{s.name}</span>
-              <span className="tnum font-[family-name:var(--font-display)] text-[16px] font-medium text-ink">
+              <span className="tnum font-[family-name:var(--font-display)] text-[16px] font-semibold text-ink">
                 {s[key]}
                 <span className="ml-1 text-[12px] font-normal text-muted">{s.einheit}</span>
               </span>

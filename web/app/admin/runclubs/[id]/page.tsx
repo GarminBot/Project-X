@@ -27,10 +27,10 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 export const metadata = { title: "Runclub (Admin)" };
 
 const eingabe =
-  "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none";
+  "feld-klein";
 const PRIMAER =
-  "inline-flex items-center rounded-full bg-brand px-5 py-2 text-[14px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
-const LEISE = "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:bg-surface-2";
+  "knopf";
+const LEISE = "knopf-zweit-klein";
 const STILL = "text-[12.5px] text-muted underline decoration-dotted underline-offset-4 hover:text-ink";
 
 export default async function AdminRunclubSeite({
@@ -63,7 +63,7 @@ export default async function AdminRunclubSeite({
             Athleten-Ansicht
           </Link>
         </p>
-        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-[40px]">
+        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">
           {club.name}
         </h1>
         <p className="text-[13.5px] text-muted">
@@ -81,7 +81,7 @@ export default async function AdminRunclubSeite({
       )}
 
       <section className="rise rise-2 space-y-4 border-t border-hairline pt-6">
-        <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Angaben</h2>
+        <h2 className="abschnitt-titel">Angaben</h2>
         <form action={aktualisiereRunclubAction} className="grid gap-3 sm:grid-cols-2">
           <input type="hidden" name="runclubId" value={id} />
           <label className="sm:col-span-2">
@@ -136,7 +136,7 @@ export default async function AdminRunclubSeite({
           </label>
           <label className="flex items-center gap-2 text-[13.5px] text-ink sm:col-span-2">
             <input type="hidden" name="aktiv" value="0" />
-            <input type="checkbox" name="aktiv" value="1" defaultChecked={club.aktiv} className="accent-[color:var(--brand)]" /> nimmt neue Mitglieder auf
+            <input type="checkbox" name="aktiv" value="1" defaultChecked={club.aktiv} className="accent-brand-fill" /> nimmt neue Mitglieder auf
           </label>
           <div className="sm:col-span-2">
             <SubmitButton className={PRIMAER} pendingText="Speichere…">
@@ -147,13 +147,13 @@ export default async function AdminRunclubSeite({
       </section>
 
       <section className="rise rise-3 space-y-4 border-t border-hairline pt-6">
-        <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Bilder</h2>
+        <h2 className="abschnitt-titel">Bilder</h2>
         {club.bildIds.length > 0 && (
           <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4">
             {club.bildIds.map((b) => (
               <li key={b} className="space-y-1">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={`/api/runclubs/bild/${b}`} alt="" className="h-28 w-full rounded-lg object-cover" />
+                <img src={`/api/runclubs/bild/${b}`} alt="" className="h-28 w-full rounded-[10px] object-cover" />
                 <form action={loescheRunclubBildAction}>
                   <input type="hidden" name="runclubId" value={id} />
                   <input type="hidden" name="bildId" value={b} />
@@ -170,7 +170,7 @@ export default async function AdminRunclubSeite({
 
       <section className="rise rise-4 space-y-4 border-t border-hairline pt-6">
         <div>
-          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Läufe und Termine</h2>
+          <h2 className="abschnitt-titel">Läufe und Termine</h2>
           <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
             Wöchentlich (jeden Dienstag 18:30) oder einmalig (der Longrun am Samstag) — jederzeit nachtragbar. Mitglieder sehen die
             Läufe als Info; in ihren Plan kommt ein Lauf erst, wenn sie sich dafür eintragen oder ihn mit dem Coach abmachen.
@@ -201,7 +201,7 @@ export default async function AdminRunclubSeite({
             ))}
           </ul>
         )}
-        <form action={addRunclubLaufAction} className="space-y-3 rounded-xl border border-hairline p-4">
+        <form action={addRunclubLaufAction} className="space-y-3 rounded-2xl bg-surface border border-hairline p-4">
           <input type="hidden" name="runclubId" value={id} />
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="sm:col-span-2">
@@ -210,10 +210,10 @@ export default async function AdminRunclubSeite({
             </label>
             <div className="flex flex-wrap gap-4 text-[13.5px] text-ink sm:col-span-2">
               <label className="flex items-center gap-2">
-                <input type="radio" name="rhythmus" value="regel" defaultChecked className="accent-[color:var(--brand)]" /> jede Woche
+                <input type="radio" name="rhythmus" value="regel" defaultChecked className="accent-brand-fill" /> jede Woche
               </label>
               <label className="flex items-center gap-2">
-                <input type="radio" name="rhythmus" value="einmal" className="accent-[color:var(--brand)]" /> einmalig
+                <input type="radio" name="rhythmus" value="einmal" className="accent-brand-fill" /> einmalig
               </label>
             </div>
             <div>
@@ -264,7 +264,7 @@ export default async function AdminRunclubSeite({
       {termine.length > 0 && (
         <section className="rise rise-5 space-y-4 border-t border-hairline pt-6">
           <div>
-            <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Die nächsten vier Wochen</h2>
+            <h2 className="abschnitt-titel">Die nächsten vier Wochen</h2>
             <p className="mt-2 text-[13.5px] leading-relaxed text-muted">Fällt ein Tag aus (Feiertag, Wetter): hier absagen — der Tag verschwindet aus den Plänen aller Mitglieder.</p>
           </div>
           <ul className="divide-y divide-hairline">
@@ -310,7 +310,7 @@ export default async function AdminRunclubSeite({
       )}
 
       <section className="rise rise-6 space-y-3 border-t border-hairline pt-6">
-        <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Club löschen</h2>
+        <h2 className="abschnitt-titel">Club löschen</h2>
         <p className="text-[13.5px] leading-relaxed text-muted">Unwiderruflich: Bilder, Läufe und Mitgliedschaften gehen mit. Die Pläne der Mitglieder verlieren die Termine beim nächsten Aufruf.</p>
         <form action={loescheRunclubAction} className="flex flex-wrap items-end gap-3">
           <input type="hidden" name="runclubId" value={id} />

@@ -10,16 +10,16 @@ import {
 import PasswortFeld from "@/components/PasswortFeld";
 import SubmitButton from "@/components/SubmitButton";
 
-const KNOPF = "rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink hover:border-rule disabled:opacity-60";
+const KNOPF = "knopf-zweit-klein";
 
 const FELD =
-  "w-full max-w-md rounded-lg border border-hairline bg-surface px-3 py-2 text-[14px] text-ink outline-none placeholder:text-faint focus:border-brand";
+  "feld-klein max-w-md";
 
 function Meldung({ state }: { state: KontoState }) {
   if (!state) return null;
   return (
     <p
-      className={`mt-2 rounded-lg p-2 text-[12.5px] ${
+      className={`mt-2 rounded-[10px] p-2 text-[12.5px] ${
         state.ok
           ? "bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
           : "bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300"
@@ -94,7 +94,7 @@ export default function KontoPanel({ email, name, mitPasswort = true }: { email:
         </p>
         <a
           href="/api/konto/export"
-          className="inline-block rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink hover:border-rule"
+          className="knopf-zweit-klein"
         >
           Export herunterladen
         </a>
@@ -132,7 +132,7 @@ export default function KontoPanel({ email, name, mitPasswort = true }: { email:
             )}
             <input name="bestaetigung" placeholder={`Zum Bestätigen: ${email}`} required className={FELD} />
             <div className="flex gap-2">
-              <SubmitButton pendingText="Lösche…" className="rounded-full border border-rose-300 px-4 py-1.5 text-[13px] font-medium text-rose-600 hover:bg-rose-50 disabled:opacity-60 dark:border-rose-900 dark:text-rose-400">Endgültig löschen</SubmitButton>
+              <SubmitButton pendingText="Lösche…" className="knopf-zweit-klein border-[color:var(--brand-line)] text-brand disabled:opacity-60">Endgültig löschen</SubmitButton>
               <button
                 type="button"
                 onClick={() => setLoeschenOffen(false)}

@@ -27,7 +27,7 @@ export default function BackgroundCheckStatus({ lastCheckAtIso }: { lastCheckAtI
   const code = "rounded-[4px] border border-hairline px-1 font-mono text-[11.5px]";
 
   return (
-    <div className={`border-l-2 py-0.5 pl-3 text-[13.5px] leading-relaxed text-muted ${healthy ? "border-brand/60" : "border-amber-500/70"}`}>
+    <div className={`border-l-2 py-0.5 pl-3 text-[13.5px] leading-relaxed text-muted ${healthy ? "border-emerald-500/60" : "border-amber-500/70"}`}>
       {!lastCheckAtIso ? (
         <p>Noch nie gelaufen — Rückmeldungen nach dem Training kommen so nur, wenn jemand die App öffnet.</p>
       ) : minutesAgo == null ? (

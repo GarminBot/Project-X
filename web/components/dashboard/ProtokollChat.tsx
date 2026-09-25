@@ -147,7 +147,7 @@ export default function ProtokollChat({
           return (
             <li key={`live-${m.id}`} className="relative flex gap-3">
               <span className="w-[2.6rem] shrink-0 pt-[3px] text-right">
-                <span className="tnum block font-mono text-[10.5px] leading-tight text-faint">{m.zeit}</span>
+                <span className="tnum block text-[10.5px] leading-tight text-faint">{m.zeit}</span>
               </span>
               <span className="min-w-0 flex-1 pl-2">
                 <span
@@ -191,20 +191,20 @@ export default function ProtokollChat({
           placeholder={`${coachName} schreiben`}
           maxRows={5}
           disabled={busy}
-          className="min-w-0 flex-1 rounded-[18px] border border-hairline bg-surface px-3.5 py-2 text-[13px] text-ink placeholder:text-faint focus:border-brand focus:outline-none disabled:opacity-60"
+          className="min-w-0 flex-1 rounded-[10px] border border-rule bg-surface px-3.5 py-[9px] text-[16px] text-ink placeholder:text-faint focus:border-ink focus:shadow-[0_0_0_3px_var(--brand-tint)] focus:outline-none disabled:opacity-60"
         />
         <SprachAufnahme
           disabled={busy}
           onText={(t) => void senden(`${SPRACH_MARKER}${t}`)}
           onFehler={zeigeFehler}
           kompakt
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-hairline text-[15px] text-faint transition-colors hover:border-brand hover:text-ink disabled:opacity-40"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] border border-rule bg-surface text-[15px] text-muted transition-colors hover:border-ink hover:text-ink disabled:opacity-40"
         />
         <button
           type="submit"
           disabled={busy || !eingabe.trim()}
           aria-label="Abschicken"
-          className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-ink text-[color:var(--background)] transition-transform duration-150 ease-out active:scale-[0.94] disabled:opacity-40"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-brand-fill text-[17px] font-semibold text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out active:scale-[0.94] disabled:opacity-40"
         >
           <span aria-hidden="true">↑</span>
         </button>

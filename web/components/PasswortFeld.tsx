@@ -19,7 +19,7 @@ import { useId, useState } from "react";
 import { pruefePasswort, type PasswortPunkt } from "@/lib/passwortRegeln";
 
 const eingabeStandard =
-  "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 pr-11 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none disabled:opacity-60";
+  "feld pr-11";
 
 function Auge({ offen }: { offen: boolean }) {
   return (
@@ -38,7 +38,7 @@ function Zeile({ punkt, beruehrt }: { punkt: PasswortPunkt; beruehrt: boolean })
   const farbe = !beruehrt
     ? "text-faint"
     : punkt.erfuellt
-      ? "text-emerald-600 dark:text-emerald-400"
+      ? "text-emerald-700 dark:text-emerald-400"
       : punkt.pflicht
         ? "text-rose-600 dark:text-rose-400"
         : // Eine offene EMPFEHLUNG ist nicht rot — sie blockiert nichts, und

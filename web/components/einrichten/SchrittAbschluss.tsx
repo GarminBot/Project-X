@@ -52,7 +52,7 @@ export default function SchrittAbschluss({
 
   return (
     <div className="space-y-6">
-      <dl className="divide-y divide-hairline rounded-2xl border border-hairline">
+      <dl className="divide-y divide-hairline rounded-2xl bg-surface border border-hairline">
         {zeilen.map((z) => (
           <div key={z.schritt + z.label} className="flex flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5">
             <dt className="w-32 shrink-0 text-[12.5px] text-muted">{z.label}</dt>
@@ -67,7 +67,7 @@ export default function SchrittAbschluss({
       {gemerkt.length > 0 || dokumente.length > 0 ? (
         <div>
           <p className="mb-1.5 text-[12.5px] text-muted">Das hat sich {coachName} gemerkt</p>
-          <ul className="divide-y divide-hairline rounded-2xl border border-hairline px-4">
+          <ul className="divide-y divide-hairline rounded-2xl bg-surface border border-hairline px-4">
             {[...gemerkt, ...dokumente].map((e) => (
               <li key={e.id} className="flex items-start justify-between gap-3 py-2 text-[13.5px]">
                 <span className="text-ink">

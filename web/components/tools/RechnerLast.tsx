@@ -63,7 +63,7 @@ export function SessionRpeRechner({ motos, rennen, titel }: { motos: boolean; re
             </Feld>
             {rennen ? (
               <label className="flex items-center gap-2 self-end pb-2 text-[13px] text-ink">
-                <input type="checkbox" checked={z.rennen} onChange={(e) => setze(i, { rennen: e.target.checked })} className="h-4 w-4 accent-[color:var(--brand)]" />
+                <input type="checkbox" checked={z.rennen} onChange={(e) => setze(i, { rennen: e.target.checked })} className="h-4 w-4 accent-brand-fill" />
                 Rennen (+{Math.round((MX_RENNEN_FAKTOR.mitte - 1) * 100)} %)
               </label>
             ) : null}

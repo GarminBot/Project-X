@@ -71,7 +71,7 @@ export default function Protokoll({
             {eintraege.map((e, i) => {
               const zeit =
                 e.typ === "jetzt" ? (
-                  <span className="tnum block font-mono text-[10.5px] font-medium leading-tight text-ink">
+                  <span className="tnum block text-[10.5px] font-medium leading-tight text-ink">
                     jetzt
                     <br />
                     <LiveUhr initial={uhrzeit(e.zeit)} zeitzone={zeitzone} />
@@ -79,7 +79,7 @@ export default function Protokoll({
                 ) : e.zeit == null || (e.typ === "einheit" && e.unscharf) ? (
                   <span aria-hidden="true" />
                 ) : (
-                  <span className="tnum block font-mono text-[10.5px] leading-tight text-faint">{uhrzeit(e.zeit)}</span>
+                  <span className="tnum block text-[10.5px] leading-tight text-faint">{uhrzeit(e.zeit)}</span>
                 );
 
               // Auf dem Handy steht der Tag direkt darueber schon als Liste,
@@ -120,13 +120,13 @@ function Inhalt({ e, coachName }: { e: ProtokollEintrag; coachName: string }) {
   }
 
   if (e.typ === "notiz") {
-    return <span className="tnum block font-mono text-[11px] leading-relaxed text-faint">{e.text}</span>;
+    return <span className="tnum block text-[11px] leading-relaxed text-faint">{e.text}</span>;
   }
 
   if (e.typ === "luecke") {
     return (
       <span className="block">
-        <span className="tnum block font-mono text-[11px] uppercase tracking-[0.05em] text-faint">{e.label}</span>
+        <span className="tnum block text-[11px] uppercase tracking-[0.06em] text-faint">{e.label}</span>
         {e.text && <span className="mt-[1px] block truncate text-[12px] text-muted">{e.text}</span>}
       </span>
     );

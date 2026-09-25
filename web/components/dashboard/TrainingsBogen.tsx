@@ -276,7 +276,7 @@ function BogenBreit({ bogen }: { bogen: Trainingsbogen }) {
       <div className="mt-3 overflow-x-auto overscroll-x-contain">
         {/* touch-action pan-y: senkrecht scrollt die Seite weiter, waagrecht
             ueber dem Bild gehoert der Finger dem Bogen. */}
-        <svg aria-hidden="true" viewBox={`0 0 ${W} ${H}`} className="block w-full min-w-[40rem]" style={{ fontFamily: "var(--font-mono)", touchAction: "pan-y" }}>
+        <svg aria-hidden="true" viewBox={`0 0 ${W} ${H}`} className="block w-full min-w-[40rem]" style={{ fontFamily: "var(--font-sans)", touchAction: "pan-y" }}>
           <defs>
             <pattern id="bogen-offen" patternUnits="userSpaceOnUse" width="7" height="7">
               <path d="M0,7 L7,0" style={{ stroke: "var(--tick)" }} strokeWidth={0.8} />
@@ -598,9 +598,9 @@ function TagZelle({ tag, heute, markiert }: { tag: BogenTagDetail; heute: string
   const ruhetag = tag.einheiten.some((e) => e.sessionTyp === "ruhe");
   return (
     <li
-      className={["min-w-0 rounded-[6px] px-1.5 py-1 text-[11.5px] leading-snug transition-colors duration-150", markiert ? "bg-brand/8" : ""].join(" ")}
+      className={["min-w-0 rounded-[10px] px-1.5 py-1 text-[11.5px] leading-snug transition-colors duration-150", markiert ? "bg-brand/8" : ""].join(" ")}
     >
-      <p className={["tnum font-mono text-[10px] uppercase tracking-[0.08em]", istHeute ? "text-ink" : "text-faint"].join(" ")}>
+      <p className={["tnum text-[10px] uppercase tracking-[0.06em]", istHeute ? "text-ink" : "text-faint"].join(" ")}>
         {wochentagKurz(tag.date)} {kurzDatum(tag.date)}
         {istHeute ? " · heute" : ""}
       </p>
@@ -627,7 +627,7 @@ function TagZelle({ tag, heute, markiert }: { tag: BogenTagDetail; heute: string
             <p className="tnum mt-1 text-muted">
               Fitness <span className="text-ink">{tag.ctl.toFixed(1)}</span>
               {tag.deltaCtl != null && (
-                <span className={tag.deltaCtl > 0 ? "text-brand" : tag.deltaCtl < 0 ? "text-faint" : "text-faint"}> {vorzeichen(tag.deltaCtl)}</span>
+                <span className={tag.deltaCtl > 0 ? "text-emerald-700 dark:text-emerald-400" : "text-faint"}> {vorzeichen(tag.deltaCtl)}</span>
               )}
             </p>
           )}
@@ -727,7 +727,7 @@ function BogenMobil({ bogen }: { bogen: Trainingsbogen }) {
     <>
       {/* touch-action pan-y: senkrecht scrollt die Seite weiter, waagrecht
           ueber dem Bild gehoert der Finger dem Bogen. */}
-      <svg aria-hidden="true" viewBox={`0 0 ${MW} ${MH}`} className="mt-3 block w-full" style={{ fontFamily: "var(--font-mono)", touchAction: "pan-y" }}>
+      <svg aria-hidden="true" viewBox={`0 0 ${MW} ${MH}`} className="mt-3 block w-full" style={{ fontFamily: "var(--font-sans)", touchAction: "pan-y" }}>
         <defs>
           <pattern id="bogen-offen-m" patternUnits="userSpaceOnUse" width="6" height="6">
             <path d="M0,6 L6,0" style={{ stroke: "var(--tick)" }} strokeWidth={0.8} />
@@ -904,7 +904,7 @@ function BogenMobil({ bogen }: { bogen: Trainingsbogen }) {
                   {w.ctlBis != null && (
                     <span className="block text-[11px]">
                       Fitness <span className="text-ink">{w.ctlBis.toFixed(1)}</span>
-                      {wirkung != null && <span className={wirkung > 0 ? " text-brand" : " text-faint"}> {vorzeichen(wirkung)}</span>}
+                      {wirkung != null && <span className={wirkung > 0 ? " text-emerald-700 dark:text-emerald-400" : " text-faint"}> {vorzeichen(wirkung)}</span>}
                     </span>
                   )}
                 </span>
@@ -929,8 +929,8 @@ function TagZeile({ tag, heute, markiert }: { tag: BogenTagDetail; heute: string
   const einheiten = tag.einheiten.filter((e) => e.sessionTyp !== "ruhe");
   const ruhetag = tag.einheiten.some((e) => e.sessionTyp === "ruhe");
   return (
-    <li className={["flex items-baseline gap-2 rounded-[6px] px-1.5 py-1 text-[12px] leading-snug transition-colors duration-150", markiert ? "bg-brand/8" : ""].join(" ")}>
-      <span className={["tnum w-[4.6rem] shrink-0 font-mono text-[10px] uppercase tracking-[0.06em]", istHeute ? "text-ink" : "text-faint"].join(" ")}>
+    <li className={["flex items-baseline gap-2 rounded-[10px] px-1.5 py-1 text-[12px] leading-snug transition-colors duration-150", markiert ? "bg-brand/8" : ""].join(" ")}>
+      <span className={["tnum w-[4.6rem] shrink-0 text-[10px] uppercase tracking-[0.06em]", istHeute ? "text-ink" : "text-faint"].join(" ")}>
         {wochentagKurz(tag.date)} {kurzDatum(tag.date)}
       </span>
       <span className="min-w-0 flex-1">
@@ -954,7 +954,7 @@ function TagZeile({ tag, heute, markiert }: { tag: BogenTagDetail; heute: string
       {tag.ctl != null && (
         <span className="tnum shrink-0 text-right text-muted">
           <span className="text-ink">{tag.ctl.toFixed(1)}</span>
-          {tag.deltaCtl != null && <span className={tag.deltaCtl > 0 ? " text-brand" : " text-faint"}> {vorzeichen(tag.deltaCtl)}</span>}
+          {tag.deltaCtl != null && <span className={tag.deltaCtl > 0 ? " text-emerald-700 dark:text-emerald-400" : " text-faint"}> {vorzeichen(tag.deltaCtl)}</span>}
         </span>
       )}
     </li>

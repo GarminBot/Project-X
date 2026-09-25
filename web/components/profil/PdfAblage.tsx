@@ -24,7 +24,7 @@ export default function PdfAblage({ name }: { name: string }) {
       onChange={(e) => {
         if (e.target.files?.length) e.target.form?.requestSubmit();
       }}
-      className="block w-full text-[13px] text-muted file:mr-3 file:rounded-full file:border file:border-hairline file:bg-surface file:px-3 file:py-1.5 file:text-[13px] file:text-ink hover:file:border-rule"
+      className="block w-full text-[13px] text-muted file:mr-3 file:h-9 file:cursor-pointer file:rounded-[8px] file:border file:border-solid file:border-rule file:bg-surface file:px-3.5 file:text-[13.5px] file:font-semibold file:text-ink hover:file:border-ink"
     />
   );
 }

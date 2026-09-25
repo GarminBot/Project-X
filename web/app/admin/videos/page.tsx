@@ -92,7 +92,7 @@ export default async function AdminVideosSeite({ searchParams }: { searchParams:
             ← Admin
           </Link>
         </p>
-        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-[40px]">
+        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">
           Übungsvideos
         </h1>
         <p className="max-w-[68ch] text-[15px] leading-relaxed text-muted">
@@ -149,7 +149,7 @@ function Uebung({
       </h2>
 
       <div className="text-[13.5px] leading-relaxed">
-        <p className="text-[11.5px] uppercase tracking-[0.08em] text-faint">Zeigt jetzt</p>
+        <p className="text-[11.5px] uppercase tracking-[0.06em] text-faint">Zeigt jetzt</p>
         {aktuell ? (
           <div className="mt-0.5 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
             <p className="min-w-0">
@@ -158,7 +158,7 @@ function Uebung({
                 {aktuell.kanal ? ` · ${aktuell.kanal}` : ""} · {aktuell.herkunft === "athlet" ? "von einem Athleten gewählt" : "aus der Liste"} · abgespielt von{" "}
                 {aktuell.gesehenVon ?? 0}
               </span>
-              {aktuell.geprueft ? <span className="text-brand"> · ✓ geprüft</span> : null}
+              {aktuell.geprueft ? <span className="text-emerald-700 dark:text-emerald-400"> · ✓ geprüft</span> : null}
             </p>
             <form action={videoSperrenAdminAction}>
               <Versteckt schluessel={schluessel} videoId={aktuell.id} />
@@ -174,10 +174,10 @@ function Uebung({
 
       {gesperrte.length > 0 ? (
         <div>
-          <p className="text-[11.5px] uppercase tracking-[0.08em] text-faint">Gesperrt</p>
+          <p className="text-[11.5px] uppercase tracking-[0.06em] text-faint">Gesperrt</p>
           <ul className="mt-1 space-y-2.5">
             {gesperrte.map((z) => (
-              <li key={z.videoId} className="rounded-[6px] border border-hairline px-3 py-2.5 text-[13px] leading-snug">
+              <li key={z.videoId} className="rounded-[10px] border border-hairline px-3 py-2.5 text-[13px] leading-snug">
                 <p className="min-w-0">
                   <YoutubeLink id={z.videoId} titel={z.titel} />
                   {z.kanal ? <span className="text-muted"> · {z.kanal}</span> : null}
@@ -214,7 +214,7 @@ function Uebung({
 
       {weitere.length > 0 ? (
         <div>
-          <p className="text-[11.5px] uppercase tracking-[0.08em] text-faint">Ebenfalls gewählt, nicht gezeigt</p>
+          <p className="text-[11.5px] uppercase tracking-[0.06em] text-faint">Ebenfalls gewählt, nicht gezeigt</p>
           <ul className="mt-1 space-y-1.5">
             {weitere.map((z) => (
               <li key={z.videoId} className="flex flex-wrap items-baseline justify-between gap-x-4 text-[13px]">

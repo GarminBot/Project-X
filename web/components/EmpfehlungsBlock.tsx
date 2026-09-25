@@ -14,8 +14,8 @@
 import { useState } from "react";
 
 const KNOPF =
-  "inline-flex items-center rounded-full bg-brand px-5 py-2 text-[14px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
-const LEISE = "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:bg-surface-2";
+  "knopf";
+const LEISE = "knopf-zweit";
 
 export function EmpfehlungsBlock({
   codes,
@@ -61,9 +61,9 @@ export function EmpfehlungsBlock({
       ) : (
         <ul className="space-y-3">
           {codes.map((code) => (
-            <li key={code} className="rounded-xl border border-hairline p-3">
+            <li key={code} className="rounded-2xl bg-surface border border-hairline p-3">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <code className="font-[family-name:var(--font-display)] text-[19px] tracking-[0.08em] text-ink">{code}</code>
+                <code className="font-[family-name:var(--font-display)] font-semibold text-[19px] tracking-[0.08em] text-ink">{code}</code>
                 <button type="button" onClick={() => void kopiere(code)} className={LEISE}>
                   {kopiert === code ? "Link kopiert" : "Link kopieren"}
                 </button>

@@ -32,8 +32,8 @@ export type MessengerZeile = {
 };
 
 const KNOPF =
-  "inline-flex items-center rounded-full bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97]";
-const KNOPF_LEISE = "inline-flex items-center rounded-full border border-hairline px-3.5 py-1.5 text-[12.5px] text-ink hover:border-rule";
+  "knopf-klein";
+const KNOPF_LEISE = "knopf-zweit-klein";
 const TEXTLINK = "text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink";
 const TITEL = "abschnitt-titel";
 
@@ -107,15 +107,14 @@ export default function CoachEinstellungen({
         </div>
 
         {code && codeKanal === "telegram" && (
-          <div className="mt-3 rounded-[8px] border border-hairline bg-surface p-3">
+          <div className="mt-3 rounded-[10px] border border-hairline bg-surface p-3">
             {botUsername ? (
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                 <a
                   href={`https://t.me/${botUsername}?start=${code}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  style={{ backgroundColor: "#26A5E4" }}
-                  className="inline-flex items-center rounded-full px-4 py-2 text-[13px] font-medium text-white hover:opacity-90"
+                  className="knopf"
                 >
                   In Telegram öffnen →
                 </a>
@@ -124,7 +123,7 @@ export default function CoachEinstellungen({
             ) : (
               <p className="text-[13px] text-muted">
                 Öffne den Bot in Telegram und schick ihm:{" "}
-                <code className="rounded-[6px] border border-hairline px-2 py-0.5 font-mono text-[13px] text-ink">/link {code}</code>
+                <code className="rounded-[10px] border border-hairline px-2 py-0.5 font-mono text-[13px] text-ink">/link {code}</code>
               </p>
             )}
             <p className="mt-2 text-[11.5px] text-faint">Der Code ist 15 Minuten gültig.</p>

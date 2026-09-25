@@ -34,7 +34,7 @@ export default function SourcePriorityPanel({
   const sichtbar = reihenfolge.filter((q) => verbunden.has(q) || mitDaten.has(q));
   if (sichtbar.length < 2) return null;
 
-  const pfeil = "rounded-full border border-hairline px-2.5 py-0.5 text-[12px] text-muted hover:border-rule hover:text-ink disabled:opacity-30";
+  const pfeil = "inline-flex h-7 min-w-7 items-center justify-center rounded-[8px] border border-rule bg-surface px-2 text-[12px] text-muted hover:border-ink hover:text-ink disabled:opacity-30";
 
   return (
     <Abschnitt
@@ -47,7 +47,7 @@ export default function SourcePriorityPanel({
         {sichtbar.map((quelle, i) => (
           <li key={quelle} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2">
             <span className="flex min-w-0 items-baseline gap-2">
-              <span className="tnum w-5 shrink-0 font-mono text-[11.5px] text-faint">{i + 1}.</span>
+              <span className="tnum w-5 shrink-0 text-[11.5px] text-faint">{i + 1}.</span>
               <span className="text-[14px] font-medium text-ink">{quelle}</span>
               {!mitDaten.has(quelle) && <span className="text-[12px] text-faint">noch keine Daten</span>}
               {!verbunden.has(quelle) && mitDaten.has(quelle) && (

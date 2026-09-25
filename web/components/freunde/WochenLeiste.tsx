@@ -21,7 +21,7 @@ export default function WochenLeiste({
     const text = f.startTime && f.endTime ? `${f.startTime}–${f.endTime}` : "ganztägig";
     for (const wd of f.weekdays) zeiten.set(wd, zeiten.has(wd) && zeiten.get(wd) !== text ? `${zeiten.get(wd)}, ${text}` : text);
   }
-  const aktivKlasse = ton === "brand" ? "border-brand bg-brand text-[color:var(--brand-foreground)]" : "border-ink bg-ink text-[color:var(--background)]";
+  const aktivKlasse = ton === "brand" ? "border-brand-fill bg-brand-fill text-[color:var(--brand-foreground)]" : "border-ink bg-ink text-[color:var(--background)]";
   return (
     <div className="flex flex-wrap gap-1.5">
       {WOCHENTAGE.map((kuerzel, i) => {

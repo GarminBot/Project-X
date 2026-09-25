@@ -22,9 +22,9 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 
 export const metadata = { title: "Runclubs" };
 
-const LEISE = "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:bg-surface-2";
+const LEISE = "knopf-zweit-klein";
 const PRIMAER =
-  "inline-flex items-center rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+  "knopf-klein";
 const STILL = "text-[12.5px] text-muted underline decoration-dotted underline-offset-4 hover:text-ink";
 
 export default async function RunclubsSeite({ searchParams }: { searchParams: Promise<{ fehler?: string }> }) {
@@ -45,7 +45,7 @@ export default async function RunclubsSeite({ searchParams }: { searchParams: Pr
             ← Freunde
           </Link>
         </p>
-        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-[40px]">
+        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">
           Runclubs
         </h1>
         <p className="max-w-[68ch] text-[15px] leading-relaxed text-muted">
@@ -69,7 +69,7 @@ export default async function RunclubsSeite({ searchParams }: { searchParams: Pr
             const dabei = mitglied.includes(c.id);
             const naechste = termine.filter((t) => t.quelleId === c.id).slice(0, 3);
             return (
-              <li key={c.id} className="overflow-hidden rounded-2xl border border-hairline">
+              <li key={c.id} className="overflow-hidden rounded-2xl bg-surface border border-hairline">
                 {c.bildIds[0] && (
                   <Link href={`/runclubs/${c.id}`} className="block">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -78,7 +78,7 @@ export default async function RunclubsSeite({ searchParams }: { searchParams: Pr
                 )}
                 <div className="space-y-3 p-5">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-                    <Link href={`/runclubs/${c.id}`} className="font-[family-name:var(--font-display)] text-[22px] font-medium leading-tight text-ink hover:text-brand">
+                    <Link href={`/runclubs/${c.id}`} className="font-[family-name:var(--font-display)] text-[22px] font-bold leading-tight text-ink hover:text-brand">
                       {c.name}
                     </Link>
                     <span className="text-[12.5px] text-faint">
@@ -106,7 +106,7 @@ export default async function RunclubsSeite({ searchParams }: { searchParams: Pr
                   <div className="flex flex-wrap items-center gap-3 pt-1">
                     {dabei ? (
                       <>
-                        <span className="text-[13px] font-medium text-brand">Du bist im Club</span>
+                        <span className="text-[13px] font-medium text-emerald-700 dark:text-emerald-400">Du bist im Club</span>
                         <Link href={`/runclubs/${c.id}`} className={LEISE}>
                           Für Läufe eintragen
                         </Link>

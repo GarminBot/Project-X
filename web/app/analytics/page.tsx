@@ -473,7 +473,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           <p className="mb-2 text-[12.5px] text-muted">
             {sportLabel(profile.sport)} · {standText}
           </p>
-          <h1 className="font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.06] tracking-[-0.025em] text-ink sm:text-[40px]">Analyse</h1>
+          <h1 className="font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">Analyse</h1>
           <p className="mt-2 max-w-[70ch] text-[13.5px] text-muted">
             Oben dein heutiger Stand, ab der Trainingslast die Entwicklung über den Zeitraum, den du dort wählst. Gerechnet aus{" "}
             {quellenZeile.length ? quellenZeile.join(", ") : "deinen Daten"} — dieselben Zahlen, die auch der Coach sieht.
@@ -493,7 +493,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       </header>
 
       {leerSeite ? (
-        <p className="rounded-[6px] border border-dashed border-hairline px-4 py-6 text-[13.5px] text-muted">
+        <p className="rounded-[10px] border border-dashed border-hairline px-4 py-6 text-[13.5px] text-muted">
           Noch keine Trainings- oder Gesundheitsdaten.{" "}
           <Link href="/verbindungen" className="text-brand underline underline-offset-2">
             Gerät verbinden
@@ -568,7 +568,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
               serien={[
                 { name: "Tageslast", werte: loadSeries.map((d) => (d.load > 0 ? Math.round(d.load) : null)), art: "balken", farbe: "tick", achse: "eigen", format: "zahl" },
                 { name: "Fitness (CTL)", kurz: "Fitness", werte: loadSeries.map((d) => d.ctl), art: "linie", farbe: "brand", glatt: true, format: "eine", einheit: "", endWert: true, markerWert: true },
-                { name: "Ermüdung (ATL)", kurz: "Ermüdung", werte: loadSeries.map((d) => d.atl), art: "linie", farbe: "rose", glatt: true, format: "eine", einheit: "", endWert: true, markerWert: true },
+                { name: "Ermüdung (ATL)", kurz: "Ermüdung", werte: loadSeries.map((d) => d.atl), art: "linie", farbe: "ink", glatt: true, format: "eine", einheit: "", endWert: true, markerWert: true },
                 { name: "Form (TSB)", kurz: "Form", werte: loadSeries.map((d) => d.tsb), art: "linie", farbe: "sky", format: "eine", einheit: "", endWert: true, markerWert: true },
               ]}
               links={{ einheit: "Punkte" }}
@@ -580,7 +580,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             <Legende
               eintraege={[
                 { farbe: "brand", label: "Fitness (CTL)" },
-                { farbe: "rose", label: "Ermüdung (ATL)" },
+                { farbe: "ink", label: "Ermüdung (ATL)" },
                 { farbe: "sky", label: "Form (TSB)" },
                 { farbe: "tick", label: "Tageslast (eigener Massstab, Wert in der Zeile)", art: "balken" },
               ]}
@@ -683,7 +683,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 ]}
               />
               <p className="mt-2 text-[12px] text-faint">Wandern die Punkte mit der Zeit nach links oben (schneller bei weniger Puls), wird die Grundlage besser.</p>
-              {vo2Pruefhinweis ? <p className="mt-2 text-[12px] text-amber-600 dark:text-amber-400">{vo2Pruefhinweis}</p> : null}
+              {vo2Pruefhinweis ? <p className="mt-2 text-[12px] text-amber-700 dark:text-amber-400">{vo2Pruefhinweis}</p> : null}
             </Abschnitt>
             <Abschnitt
               id="prognose-titel"
@@ -714,7 +714,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                     ) : null}
                     {eigene.lage.ok ? (
                       <div className="mt-4">
-                        <p className="mb-1.5 text-[12px] font-medium uppercase tracking-[0.08em] text-muted">Worauf die Rechnung beruht</p>
+                        <p className="mb-1.5 text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Worauf die Rechnung beruht</p>
                         <ul className="max-w-[80ch] list-disc space-y-1.5 pl-4 text-[13px] leading-snug text-muted marker:text-faint">
                           {eigeneGrundlage.map((satz) => (
                             <li key={satz}>{satz}</li>
@@ -722,7 +722,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                         </ul>
                       </div>
                     ) : (
-                      <p className={["rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted", eigeneVerlauf.hatWerte ? "mt-4" : ""].join(" ")}>
+                      <p className={["rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted", eigeneVerlauf.hatWerte ? "mt-4" : ""].join(" ")}>
                         {eigene.lage.grund}
                       </p>
                     )}

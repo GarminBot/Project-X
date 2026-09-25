@@ -62,7 +62,7 @@ export default function SchrittPlan({ dokumente }: { dokumente: Dokument[] }) {
       />
 
       {antwort === "ja" ? (
-        <div className="space-y-5 rounded-2xl border border-hairline px-4 py-4">
+        <div className="space-y-5 rounded-2xl bg-surface border border-hairline px-4 py-4">
           <div>
             <p className="mb-1.5 text-[12.5px] text-muted">PDF oder Foto</p>
             <input
@@ -74,7 +74,7 @@ export default function SchrittPlan({ dokumente }: { dokumente: Dokument[] }) {
                 const f = e.target.files?.[0];
                 if (f) void hochladen(f);
               }}
-              className="block w-full text-[13px] text-muted file:mr-3 file:rounded-full file:border file:border-hairline file:bg-transparent file:px-3 file:py-1.5 file:text-[13px] file:text-muted hover:file:text-ink"
+              className="block w-full text-[13px] text-muted file:mr-3 file:h-9 file:cursor-pointer file:rounded-[8px] file:border file:border-solid file:border-rule file:bg-surface file:px-3.5 file:text-[13.5px] file:font-semibold file:text-ink hover:file:border-ink"
             />
             {laedt ? (
               <p role="status" className="mt-2 flex items-center gap-2 text-[12.5px] text-muted">

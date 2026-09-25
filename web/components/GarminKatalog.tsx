@@ -29,7 +29,7 @@ const STATUS_TEXT: Record<KatalogStatus, string> = {
 };
 
 const STATUS_FARBE: Record<KatalogStatus, string> = {
-  eingebunden: "bg-[color:var(--brand-tint)] text-brand",
+  eingebunden: "bg-brand-tint font-semibold text-ink",
   teilweise: "bg-amber-500/10 text-amber-700 dark:text-amber-400",
   offen: "bg-sky-500/10 text-sky-700 dark:text-sky-400",
   verzichtet: "bg-surface-2 text-muted",
@@ -73,7 +73,7 @@ export default function GarminKatalog({ katalog, userId }: { katalog: KatalogEin
             type="button"
             onClick={() => setFilter(f)}
             className={`rounded-full px-3 py-1 text-[12.5px] transition-colors ${
-              filter === f ? "bg-brand text-[color:var(--brand-foreground)]" : "border border-hairline text-muted hover:border-rule hover:text-ink"
+              filter === f ? "border border-transparent bg-brand-fill text-[color:var(--brand-foreground)]" : "border border-hairline text-muted hover:border-rule hover:text-ink"
             }`}
           >
             {f === "alle" ? `alle (${katalog.length})` : `${STATUS_TEXT[f]} (${zaehle(f)})`}
@@ -83,7 +83,7 @@ export default function GarminKatalog({ katalog, userId }: { katalog: KatalogEin
           value={suche}
           onChange={(e) => setSuche(e.target.value)}
           placeholder="suchen…"
-          className="ml-auto rounded-[6px] border border-hairline bg-transparent px-3 py-1.5 text-[13px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
+          className="feld-klein ml-auto w-auto"
         />
         <label className="flex items-center gap-2 text-muted">
           Datum
@@ -91,7 +91,7 @@ export default function GarminKatalog({ katalog, userId }: { katalog: KatalogEin
             type="date"
             value={datum}
             onChange={(e) => setDatum(e.target.value)}
-            className="rounded-[6px] border border-hairline bg-transparent px-3 py-1.5 text-[13px] text-ink placeholder:text-faint focus:border-ink focus:outline-none"
+            className="feld-klein w-auto"
           />
         </label>
       </div>
@@ -111,7 +111,7 @@ export default function GarminKatalog({ katalog, userId }: { katalog: KatalogEin
             {sichtbar
               .filter((e) => e.kategorie === kat)
               .map((e) => (
-                <details key={e.id} className="rounded-[8px] bg-surface-2 px-3 py-2">
+                <details key={e.id} className="rounded-[10px] bg-surface-2 px-3 py-2">
                   <summary className="flex cursor-pointer items-center gap-2 text-[13.5px]">
                     <Abzeichen status={e.status} />
                     <span className="truncate">{e.titel}</span>
@@ -149,7 +149,7 @@ export default function GarminKatalog({ katalog, userId }: { katalog: KatalogEin
                         <button
                           type="submit"
                           disabled={laeuft}
-                          className="inline-flex items-center rounded-full border border-hairline px-3 py-1 text-[12.5px] text-ink transition-colors hover:border-rule disabled:opacity-50"
+                          className="knopf-zweit-klein"
                         >
                           {laeuft && ergebnis.id === e.id ? "läuft…" : "Jetzt bei Garmin abrufen"}
                         </button>

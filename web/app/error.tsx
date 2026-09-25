@@ -48,9 +48,9 @@ export default function ErrorPage({
 
   return (
     <div className="mx-auto max-w-md py-12 text-center">
-      <p className="font-display text-4xl font-bold text-brand">Ups</p>
+      <p className="font-display text-4xl font-extrabold tracking-[-0.03em] text-brand">Ups</p>
       <h1 className="mt-4 text-xl font-semibold">Da ist etwas schiefgelaufen</h1>
-      <p className="mt-2 text-sm text-zinc-600 dark:text-zinc-400">
+      <p className="mt-2 text-sm text-muted">
         Diese Seite konnte nicht geladen werden. Deine Trainings- und Gesundheitsdaten sind davon
         nicht betroffen — es ist nur die Anzeige.
       </p>
@@ -58,20 +58,20 @@ export default function ErrorPage({
       <div className="mt-6 flex flex-wrap justify-center gap-2">
         <button
           onClick={() => unstable_retry()}
-          className="rounded-full bg-brand px-4 py-1.5 text-xs font-medium text-brand-foreground hover:opacity-90"
+          className="knopf"
         >
           Nochmal versuchen
         </button>
         <Link
           href="/"
-          className="rounded-full border border-surface-border px-4 py-1.5 text-xs font-medium hover:bg-background-alt"
+          className="knopf-zweit"
         >
           Zum Dashboard
         </Link>
       </div>
 
       {error.digest ? (
-        <p className="mt-6 text-xs text-zinc-500">
+        <p className="mt-6 text-xs text-faint">
           Kommt es wieder, schick mir diese Kennung — damit finde ich den Fehler im Protokoll:
           <br />
           <code className="mt-1 inline-block rounded bg-background-alt px-2 py-1 font-mono">

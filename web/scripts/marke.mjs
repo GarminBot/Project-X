@@ -4,8 +4,12 @@
 // App-Icons fuer die installierbare Web-App (Manifest, iOS-Home-Bildschirm,
 // Favicon). Die SVG ist die einzige Quelle — eine Groesse nachzureichen ist
 // ein Eintrag in GROESSEN, kein neues Bild. Seit dem 24.09.2026 ist das
-// Zeichen das ii der Website (vorher ein S), tests/marke.test.mjs haelt die
-// SVG gleich mit site/public/favicon.svg.
+// Zeichen das ii der Website (vorher ein S), seit dem 25.09.2026 in Signalrot
+// und der Form „Schräg". Die App ist zuerst umgestellt; Website
+// (site/public/favicon.svg) und Sync-App (ios-sync/assets/icon.png) folgen in
+// einer zweiten Runde — tests/marke.test.mjs fuehrt beide bis dahin als
+// „todo". Wer dieses Skript vorher laufen laesst, schreibt das iOS-Icon schon
+// mit; das wirkt erst mit dem naechsten Build der Sync-App.
 //
 // ── ZWEI FASSUNGEN, WEIL DIE PLATTFORMEN VERSCHIEDEN RUNDEN ─────────────
 //
@@ -19,8 +23,9 @@
 // (Safari legt Transparenz auf schwarz), auf Android bliebe ein sichtbarer
 // Rand zwischen unserer Rundung und der des Systems. Deshalb die "voll"-
 // Fassung: dieselbe Zeichnung, aber ohne Eckradius. Die Ecken der beiden i
-// liegen hoechstens 35 % der Kantenlaenge von der Mitte entfernt und damit
-// sicher im Kreis von 40 %, den Android fuer maskable freihaelt.
+// liegen hoechstens 38.2 % der Kantenlaenge von der Mitte entfernt (der Punkt
+// des rechten i oben rechts, 73.64/20 in der 100er-Zeichnung) und damit im
+// Kreis von 40 %, den Android fuer maskable freihaelt.
 //
 // Aufruf: npm run marke   (aus web/)
 import { readFile, mkdir, writeFile } from "node:fs/promises";

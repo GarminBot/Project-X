@@ -146,7 +146,7 @@ export default function Erklaerung({ zu, text, quelle, titel }: { zu: string } &
         className={[
           "flex flex-col overflow-hidden border border-surface-border bg-surface text-left text-[12.5px] leading-snug text-ink",
           // Deutlich abgesetzt: auf hellem Grund traegt der Schatten, auf
-          // dunklem der Rand — weiss auf #f4f6f3 bzw. #151a17 auf #0e1210 ist
+          // dunklem der Rand — weiss auf #faf7f6 bzw. #231715 auf #1a0f0e ist
           // fuer sich genommen kaum ein Unterschied.
           "shadow-[0_10px_36px_rgba(0,0,0,0.24)] ring-1 ring-black/5 dark:ring-white/10",
           lage.art === "blatt" ? "rounded-t-[14px]" : "rounded-[10px]",
@@ -170,7 +170,7 @@ export default function Erklaerung({ zu, text, quelle, titel }: { zu: string } &
               {abs}
             </p>
           ))}
-          {quelle ? <p className="mt-2 font-mono text-[10.5px] text-faint">{quelle}</p> : null}
+          {quelle ? <p className="mt-2 text-[11px] text-faint">{quelle}</p> : null}
         </div>
       </div>
     </>

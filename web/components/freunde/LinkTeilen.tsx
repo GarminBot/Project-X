@@ -10,9 +10,9 @@
 
 import { useState } from "react";
 
-const LEISE = "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-colors hover:bg-surface-2";
+const LEISE = "knopf-zweit-klein";
 const KNOPF =
-  "inline-flex items-center rounded-full bg-brand px-4 py-1.5 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97]";
+  "knopf-klein";
 
 export default function LinkTeilen({ link, vonName }: { link: string; vonName: string }) {
   const [kopiert, setKopiert] = useState(false);

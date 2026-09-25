@@ -1,17 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Sniixx">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" role="img" aria-label="Sniixx">
   <!--
-    Das Sniixx-Zeichen: die beiden i der Wortmarke auf einer Kachel.
-    Dieselbe Zeichnung wie das Favicon der Website (site/public/favicon.svg);
-    tests/marke.test.mjs haelt beide gleich. Bis zum 24.09.2026 trug die App
-    ein eigenes Zeichen, ein geometrisches S, und die Website das ii; am
-    24.09. entschieden: das ii fuer alles.
-    Geometrisch gezeichnet statt als Text: Text in SVG haengt beim Rastern an
-    installierten Schriften, ein Rechteck rendert ueberall gleich. Quelle fuer
-    alle PNG-Groessen, das Favicon und das Icon der iOS-App (scripts/marke.mjs).
+    Das Sniixx-Zeichen: die beiden i der Wortmarke auf einer Kachel —
+    Signalrot, Form 3 „Schräg" (Vorlage „B2 · Signalrot", 25.09.2026).
+    Stamm 1 auf Mittellänge, Stamm 2 höher, beide wie die i der Wortmarke
+    geneigt; die Punkte folgen derselben Neigung.
+    Geometrisch gezeichnet statt als Text: Text in SVG hängt beim Rastern an
+    installierten Schriften, ein Pfad rendert überall gleich. Quelle für alle
+    PNG-Grössen und das Favicon (scripts/marke.mjs); components/Zeichen.tsx
+    und public/offline.html zeichnen dieselben Pfade (tests/marke.test.mjs).
+    Bis zum 25.09.2026 stand hier das ii in Moos-Grün auf Fast-Schwarz.
   -->
-  <rect width="64" height="64" rx="10" fill="#121615"/>
-  <rect x="19" y="27" width="9" height="23" rx="1.5" fill="#8bd4ab"/>
-  <rect x="36" y="27" width="9" height="23" rx="1.5" fill="#8bd4ab"/>
-  <rect x="19" y="14" width="9" height="9" rx="1.5" fill="#8bd4ab"/>
-  <rect x="36" y="14" width="9" height="9" rx="1.5" fill="#8bd4ab"/>
+  <rect width="100" height="100" rx="22" fill="#d92b20"/>
+  <path d="M32.39 47L45.39 47L39.36 78L26.36 78ZM57.14 38L70.14 38L62.36 78L49.36 78Z" fill="#ffffff"/>
+  <path d="M35.89 29L48.89 29L46.36 42L33.36 42ZM60.64 20L73.64 20L71.11 33L58.11 33Z" fill="#ffffff"/>
 </svg>

@@ -19,7 +19,7 @@ import { fmtZeit, parseDezimal, parseZeit } from "@/lib/werkzeuge";
  */
 
 export const eingabe =
-  "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none";
+  "feld-klein";
 
 export function Feld({ label, hilfe, children }: { label: string; hilfe?: string; children: React.ReactNode }) {
   return (
@@ -159,7 +159,7 @@ export function ZonenRechner({ disziplinen }: { disziplinen: ZonenDisziplin[] })
                   </span>
                   <span className="block text-[12.5px] text-muted">{ZONEN[i].desc}</span>
                 </div>
-                <span className="tnum font-[family-name:var(--font-display)] text-[17px] font-medium text-ink">
+                <span className="tnum font-[family-name:var(--font-display)] text-[17px] font-semibold text-ink">
                   {g.von == null ? `bis ${g.bis}` : g.bis == null ? `ab ${g.von}` : `${g.von}–${g.bis}`}
                   <span className="ml-1 text-[12px] font-normal text-muted">bpm</span>
                 </span>

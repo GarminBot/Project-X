@@ -363,7 +363,7 @@ test("ohne Karte bleibt es bei der bisherigen Darstellung", async () => {
   assert.ok(ergebnis, "gar kein Bild — der Rueckfall fehlt");
   // PNG statt JPEG: der Kartenzweig liefert JPEG, der alte Zweig PNG.
   assert.equal(ergebnis[0], 0x89, "kein PNG — der alte Zweig ist nicht gelaufen");
-  assert.ok(routeAlsSvg(CH, "Testlauf").includes("#3ba676"), "die alte Darstellung nutzt weiterhin die Markenfarbe");
+  assert.ok(routeAlsSvg(CH, "Testlauf").includes("#ff5a4f"), "die alte Darstellung nutzt weiterhin die Markenfarbe (Hellrot auf Russ)");
 });
 
 // ── 6. Waechter ────────────────────────────────────────────────────────────

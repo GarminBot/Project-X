@@ -966,12 +966,12 @@ export default async function Dashboard({
           <p className="text-[15px] text-muted">
             {tagesgruss} {vorname(profile.name) || profile.name}.
           </p>
-          <p className="tnum font-mono text-[12px] text-faint">
+          <p className="tnum text-[12px] text-faint">
             {datumLang(todayIso)} · <LiveUhr initial={jetztText} zeitzone={profile.timezone} />
           </p>
         </div>
 
-        <h1 className="font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.06] tracking-[-0.025em] text-ink sm:text-[42px] lg:text-[48px]">
+        <h1 className="font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[42px] lg:text-[48px]">
           <span
             className={
               urteil.ton === "brand"
@@ -1122,7 +1122,7 @@ export default async function Dashboard({
             Fliesstext: der Phasen-Fokus des Coachs ist ein ganzer Absatz, und
             in 12 px neben drei anderen Angaben war er nicht mehr lesbar. */}
         <dl className="grid gap-x-6 gap-y-2 border-t border-hairline pt-4 text-[13.5px] leading-relaxed sm:grid-cols-[auto_minmax(0,1fr)]">
-          <dt className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint sm:pt-[3px]">Sportart</dt>
+          <dt className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint sm:pt-[3px]">Sportart</dt>
           <dd className="text-ink">
             {sportLabel(profile.sport)}
             {zyklusAnzeige(profile) ? (
@@ -1132,12 +1132,12 @@ export default async function Dashboard({
               </span>
             ) : null}
           </dd>
-          <dt className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint sm:pt-[3px]">Phase</dt>
+          <dt className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint sm:pt-[3px]">Phase</dt>
           <dd>
             <span className="font-medium text-ink">{anzeigePhase.label}</span>
             {anzeigePhase.focus ? <p className="mt-0.5 max-w-[80ch] text-muted">{anzeigePhase.focus}</p> : null}
           </dd>
-          <dt className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint sm:pt-[3px]">Plan</dt>
+          <dt className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint sm:pt-[3px]">Plan</dt>
           <dd className="text-muted">
             {hasCustomPlan
               ? `Von ${coachName} erstellt${customPlanSource ? ` (${customPlanSource})` : ""}.`

@@ -23,11 +23,11 @@ import { loginFehlerText } from "@/lib/loginFehler";
 // nicht mit einer Sitzung, sondern im Postfach.
 
 const eingabe =
-  "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none disabled:opacity-60";
+  "feld";
 const knopfPrimaer =
-  "inline-flex w-full items-center justify-center rounded-full bg-brand px-4 py-2.5 text-[13.5px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+  "knopf w-full";
 const knopfLeise =
-  "inline-flex w-full items-center justify-center rounded-full border border-hairline px-4 py-2.5 text-[13.5px] text-ink transition-colors hover:border-rule";
+  "knopf-zweit w-full";
 const textlink = "text-[12.5px] text-muted underline decoration-hairline underline-offset-[3px] hover:text-ink";
 
 function Feld({ label, hilfe, children }: { label: string; hilfe?: string; children: React.ReactNode }) {
@@ -220,7 +220,7 @@ export function LoginFormular({
     <div className="mx-auto flex min-h-[70vh] w-full max-w-sm flex-col justify-center">
       <header className="mb-6">
         <p className="text-[12.5px] text-muted">Sniixx · Zugang</p>
-        <h1 className="mt-2 font-[family-name:var(--font-display)] text-[28px] font-medium leading-[1.1] tracking-[-0.015em] text-ink">
+        <h1 className="mt-2 font-[family-name:var(--font-display)] text-[28px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink">
           {titel}
         </h1>
         <p className="mt-2 text-[13.5px] leading-relaxed text-muted">{satz}</p>
@@ -290,7 +290,7 @@ export function LoginFormular({
               autoComplete="one-time-code"
               autoFocus
               required
-              className={`${eingabe} tnum text-center font-[family-name:var(--font-display)] text-[24px] tracking-[0.35em]`}
+              className={`${eingabe} tnum text-center font-[family-name:var(--font-display)] font-bold text-[24px] tracking-[0.35em]`}
             />
           </Feld>
           {error && <Hinweis art="gefahr">{error}</Hinweis>}

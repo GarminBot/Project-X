@@ -40,7 +40,7 @@
  * Tags: der Rahmen des App-Fensters soll mit der Kopfzeile verschmelzen,
  * nicht in Markengruen daneben stehen.
  */
-export const HINTERGRUND = { hell: "#f4f6f3", dunkel: "#0e1210" } as const;
+export const HINTERGRUND = { hell: "#faf7f6", dunkel: "#1a0f0e" } as const;
 
 /** Das Ereignis, mit dem das Kopf-Skript eine festgehaltene Aufforderung meldet. */
 export const INSTALLIERBAR_EREIGNIS = "sniixx-installierbar";

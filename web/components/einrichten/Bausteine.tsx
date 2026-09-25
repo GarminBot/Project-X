@@ -16,7 +16,7 @@ export type Option = { id: string; name: string; beschreibung?: string };
 export type Zustand = "ruht" | "laeuft" | "fertig" | "fehler";
 
 export const FELD =
-  "w-full rounded-lg border border-hairline bg-surface px-3 py-2 text-[14px] text-ink outline-none transition-colors placeholder:text-faint focus:border-brand";
+  "feld";
 
 export function Quittung({ zustand, text }: { zustand: Zustand; text?: string }) {
   if (zustand === "ruht") return null;
@@ -108,10 +108,10 @@ export function Kacheln({
               aria-checked={aktiv}
               onClick={() => onWahl(o.id)}
               className={[
-                "rounded-lg border px-3 py-2 text-left text-[13.5px] transition-colors",
+                "rounded-[10px] border px-3 py-2 text-left text-[13.5px] transition-colors",
                 aktiv
                   ? "border-[color:var(--brand-line)] bg-[color:var(--brand-tint)] text-ink"
-                  : "border-hairline text-muted hover:border-rule",
+                  : "border-hairline bg-surface text-muted hover:border-rule",
               ].join(" ")}
             >
               <span className={aktiv ? "font-medium text-ink" : ""}>{o.name}</span>
@@ -180,7 +180,7 @@ export function Pillen({
 /** Kleiner Hinweis auf eine Vorbelegung aus Geraetedaten — nie eine stille Vorauswahl. */
 export function Vorbelegung({ children }: { children: ReactNode }) {
   return (
-    <p className="rounded-lg border border-dashed border-hairline px-3 py-2 text-[12.5px] leading-snug text-muted">
+    <p className="rounded-[10px] border border-dashed border-hairline px-3 py-2 text-[12.5px] leading-snug text-muted">
       <span className="font-medium text-ink">Laut deinen Daten:</span> {children}
     </p>
   );

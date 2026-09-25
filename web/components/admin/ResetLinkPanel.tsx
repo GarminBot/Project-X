@@ -26,7 +26,7 @@ export default function ResetLinkPanel({ userId, email }: { userId: string; emai
         </p>
       )}
       {state && "link" in state && (
-        <div className="rounded-[6px] border border-hairline p-2.5">
+        <div className="rounded-[10px] border border-hairline p-2.5">
           <p className="mb-1 text-[11.5px] text-muted">
             Einmal gültig, eine Stunde lang. Schick ihn {state.email} über einen Kanal, den du für sicher hältst — er
             wird hier nicht noch einmal angezeigt.

@@ -28,7 +28,7 @@ export default function ActivityLogPanel({ groups }: { groups: ActivityLogGroup[
   const [alle, setAlle] = useState(false);
   const sichtbar = alle ? groups : groups.slice(0, 20);
 
-  if (groups.length === 0) return <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">Noch keine Einheiten.</p>;
+  if (groups.length === 0) return <p className="rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">Noch keine Einheiten.</p>;
 
   return (
     <div>
@@ -39,7 +39,7 @@ export default function ActivityLogPanel({ groups }: { groups: ActivityLogGroup[
           const zeilen = zusammen ? [group.activities[0]] : group.activities;
           return zeilen.map((a, i) => (
             <li key={`${key}-${a.id}`} className="grid grid-cols-[4.5rem_minmax(0,1fr)_auto] items-baseline gap-x-3 border-t border-hairline py-2 first:border-t-0">
-              <span className="tnum font-mono text-[11px] text-faint">{i === 0 ? tagText(a.date) : ""}</span>
+              <span className="tnum text-[11px] text-faint">{i === 0 ? tagText(a.date) : ""}</span>
               <span className="min-w-0">
                 <span className="block truncate text-[13px] font-medium text-ink">{a.title}</span>
                 <span className="tnum block text-[12px] text-muted">

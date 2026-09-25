@@ -24,9 +24,9 @@ import { landingSeite } from "@/lib/landingDoc";
 import { zielErlaubt } from "@/lib/markdownLeicht";
 
 const knopfPrimaer =
-  "inline-flex items-center justify-center rounded-full bg-brand px-5 py-2.5 text-[13.5px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97]";
+  "knopf";
 const knopfLeise =
-  "inline-flex items-center justify-center rounded-full border border-hairline px-5 py-2.5 text-[13.5px] text-ink transition-colors hover:border-rule";
+  "knopf-zweit";
 
 export function generateMetadata(): Metadata {
   const { kopf } = landingSeite();
@@ -69,7 +69,7 @@ export default function StartSeite() {
             Anmeldefenster; tests/marke.test.mjs haelt beide Startseiten dabei. */}
         <p className="text-[12.5px] text-muted">Sniixx Coach · Trainingsbegleiter</p>
         {kopf.titel && (
-          <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:max-w-[30ch] sm:text-[44px]">
+          <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:max-w-[30ch] sm:text-[44px]">
             {kopf.titel}
           </h1>
         )}

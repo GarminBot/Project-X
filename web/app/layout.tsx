@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Space_Grotesk } from "next/font/google";
+import { Geist_Mono, Schibsted_Grotesk } from "next/font/google";
 // Vercel Web Analytics: Seitenaufrufe, Land, Geraetetyp, Browser — cookielos
 // und ohne persoenliche Kennung (die IP wird bei Vercel gehasht, nicht
 // gespeichert). Sammelt NUR, wenn Web Analytics im Vercel-Projekt eingeschaltet
@@ -15,22 +15,23 @@ import { publicAppUrl } from "@/lib/appUrl";
 import { rechtstextAdresse } from "@/lib/wechsel";
 import { HINTERGRUND, INSTALLIERBAR_EREIGNIS } from "@/lib/pwa";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
+// EINE Familie fuer die ganze App (Marke „Signalrot", 25.09.2026): Schibsted
+// Grotesk traegt Fliesstext, Knoepfe und Schlagzeilen (800). Als variable
+// Schrift geladen, damit jedes Gewicht zwischen 400 und 900 ohne eigene Datei
+// verfuegbar ist. Die Variable heisst weiter --font-display, weil rund siebzig
+// Stellen font-[family-name:var(--font-display)] schreiben; globals.css legt
+// --font-sans auf dieselbe Schrift. Bis dahin: Geist fuer Text, Space Grotesk
+// fuer Ueberschriften.
+const schibsted = Schibsted_Grotesk({
+  variable: "--font-display",
+  subsets: ["latin", "latin-ext"],
 });
 
+// Nur noch fuer Code, Schluessel und Kennungen (font-mono) — nicht fuer
+// Uhrzeiten und Achsen, die stehen in der Grotesk mit .tnum.
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
-});
-
-// Eigene Display-Schrift für Überschriften & grosse Kennzahlen — sonst sieht
-// jede Seite wie derselbe Fliesstext aus (das "generische AI-App"-Signal).
-const displayFont = Space_Grotesk({
-  variable: "--font-display",
-  subsets: ["latin"],
-  weight: ["500", "700"],
 });
 
 export const metadata: Metadata = {
@@ -93,7 +94,7 @@ export default async function RootLayout({
   return (
     <html
       lang="de"
-      className={`${geistSans.variable} ${geistMono.variable} ${displayFont.variable} h-full antialiased`}
+      className={`${schibsted.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
         {/*

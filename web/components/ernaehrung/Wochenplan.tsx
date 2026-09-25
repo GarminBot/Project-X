@@ -30,7 +30,7 @@ export default function Wochenplan({ plan, heute }: { plan: EssplanZeile; heute:
             <li key={tag.datum}>
               <details className="group" open={istHeute}>
                 <summary className="flex cursor-pointer list-none items-baseline gap-3 py-2.5 [&::-webkit-details-marker]:hidden">
-                  <span className="tnum w-[4.6rem] shrink-0 font-mono text-[11.5px] text-faint">{datumKurz(tag.datum)}</span>
+                  <span className="tnum w-[4.6rem] shrink-0 text-[11.5px] text-faint">{datumKurz(tag.datum)}</span>
                   <span className={`min-w-0 flex-1 text-[13.5px] ${vorbei ? "text-muted" : "text-ink"}`}>
                     {grund?.training ?? "—"}
                     {istHeute ? <span className="ml-2 text-[11px] uppercase tracking-[0.06em] text-brand">heute</span> : null}

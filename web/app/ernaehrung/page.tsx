@@ -40,8 +40,8 @@ export const metadata = { title: "Ernährung" };
 export const maxDuration = 300;
 
 const knopfPrimaer =
-  "inline-flex items-center rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
-const knopfLeise = "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink hover:border-rule disabled:opacity-60";
+  "knopf";
+const knopfLeise = "knopf-zweit";
 
 /**
  * "Samstag, 5. September" fuer den Kopf, "Sa 05.09." fuer die Tagesliste.
@@ -80,7 +80,7 @@ export default async function ErnaehrungPage() {
           {tagText(heuteIso, true)} · {summary.today.entries} {summary.today.entries === 1 ? "Mahlzeit" : "Mahlzeiten"}
           {quellen.length > 0 ? ` · aus ${quellen.join(", ")}` : ""}
         </p>
-        <h1 className="font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.06] tracking-[-0.025em] text-ink sm:text-[40px]">
+        <h1 className="font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">
           <span className="text-brand [text-decoration-color:color-mix(in_srgb,var(--brand)_45%,transparent)] [text-decoration-line:underline] [text-decoration-style:dotted] [text-decoration-thickness:2px] [text-underline-offset:7px]">
             {kopf.kopf}
           </span>{" "}
@@ -303,7 +303,7 @@ function Bilanz({
             </dt>
             <dd>
               <span className="flex items-baseline gap-1">
-                <span className="tnum font-[family-name:var(--font-display)] text-[26px] font-medium leading-none text-ink">
+                <span className="tnum font-[family-name:var(--font-display)] text-[26px] font-bold leading-none text-ink">
                   {z.einheit === "kcal" ? tausender(z.wert) : z.wert}
                 </span>
                 <span className="text-[12.5px] text-muted">
@@ -314,7 +314,7 @@ function Bilanz({
               {anteil != null && (
                 <span aria-hidden="true" className="mt-2 block h-1.5 overflow-hidden rounded-full bg-surface-2">
                   <span
-                    className={`block h-full rounded-full ${ueber ? "bg-amber-500" : "bg-brand"}`}
+                    className={`block h-full rounded-full ${ueber ? "bg-amber-500" : "bg-ink"}`}
                     style={{ width: `${Math.min(100, anteil * 100)}%` }}
                   />
                 </span>
@@ -347,7 +347,7 @@ function EintragsListe({ eintraege }: { eintraege: NutritionSummary["days"][numb
           <li key={e.id} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2">
             <span className="min-w-0 flex-1 basis-[12rem]">
               <span className="flex flex-wrap items-baseline gap-x-2">
-                <span className="tnum font-mono text-[11.5px] text-faint">{e.zeit}</span>
+                <span className="tnum text-[11.5px] text-faint">{e.zeit}</span>
                 <span className="text-[13.5px] text-ink">{e.gericht}</span>
                 <span className="text-[10.5px] uppercase tracking-[0.06em] text-faint">{e.quelle}</span>
               </span>
@@ -379,7 +379,7 @@ function WochenTage({ days, massstab }: { days: NutritionSummary["days"]; massst
                 d.eintraege.length > 0 ? "cursor-pointer" : "cursor-default",
               ].join(" ")}
             >
-              <span className="tnum w-[4.6rem] shrink-0 font-mono text-[11.5px] text-faint">{tagText(d.date)}</span>
+              <span className="tnum w-[4.6rem] shrink-0 text-[11.5px] text-faint">{tagText(d.date)}</span>
               <span aria-hidden="true" className="relative block h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-surface-2">
                 <span className="block h-full rounded-full bg-brand" style={{ width: `${(d.totals.calories / max) * 100}%` }} />
                 {massstab != null && massstab < max && (
@@ -400,7 +400,7 @@ function WochenTage({ days, massstab }: { days: NutritionSummary["days"]; massst
                 {d.eintraege.map((e) => (
                   <li key={e.id} className="flex justify-between gap-3">
                     <span className="min-w-0 truncate">
-                      <span className="tnum font-mono text-[11px] text-faint">{e.zeit}</span> {e.gericht}
+                      <span className="tnum text-[11px] text-faint">{e.zeit}</span> {e.gericht}
                     </span>
                     <span className="tnum shrink-0">{e.calories} kcal</span>
                   </li>

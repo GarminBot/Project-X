@@ -81,7 +81,7 @@ export type RueckblickZeile = {
  * NUR fuer den Handy-Zweig: das Raster ab sm bleibt unveraendert.
  */
 const STREIFEN: Record<string, string> = {
-  gemacht: "bg-brand",
+  gemacht: "bg-emerald-500",
   ausgefallen: "bg-rule",
   teilweise: "bg-amber-500",
   "trotzdem trainiert": "bg-amber-500",
@@ -126,7 +126,7 @@ export default function Rueckblick({ zeilen }: { zeilen: RueckblickZeile[] }) {
 
                 Das Raster ab sm bleibt davon unberuehrt. */}
             <span className="flex w-full items-start gap-3 text-left sm:hidden">
-              <span className="tnum w-[3.4rem] shrink-0 pt-[3px] font-mono text-[11px] leading-4 text-faint">
+              <span className="tnum w-[3.4rem] shrink-0 pt-[3px] text-[11px] leading-4 text-faint">
                 {ersterDesTages ? a.datumKurz : ""}
               </span>
               <span
@@ -148,7 +148,7 @@ export default function Rueckblick({ zeilen }: { zeilen: RueckblickZeile[] }) {
 
             {/* ── AB sm: das Raster, in dem die Daten eine Spalte bilden ────── */}
             <span className="hidden w-full grid-cols-[4.6rem_minmax(0,1fr)_auto] items-start gap-x-3 text-left sm:grid">
-              <span className="tnum font-mono text-[11px] leading-5 text-faint">
+              <span className="tnum text-[11px] leading-5 text-faint">
                 {ersterDesTages ? a.datumLabel : ""}
               </span>
               <span className="min-w-0">
@@ -192,10 +192,10 @@ export default function Rueckblick({ zeilen }: { zeilen: RueckblickZeile[] }) {
 
 function Karte({ e }: { e: RueckblickEinheit }) {
   return (
-    <div className="rounded-[8px] border border-hairline bg-surface px-4 py-3">
-      <h4 className="font-[family-name:var(--font-display)] text-[16px] font-medium leading-tight text-ink">{e.titel}</h4>
+    <div className="rounded-[10px] border border-hairline bg-surface px-4 py-3">
+      <h4 className="font-[family-name:var(--font-display)] text-[16px] font-semibold leading-tight text-ink">{e.titel}</h4>
       {e.route ? (
-        <div className="mt-2 overflow-hidden rounded-[6px] bg-surface-2 p-2">
+        <div className="mt-2 overflow-hidden rounded-[10px] bg-surface-2 p-2">
           <RouteBild route={e.route} aktivitaetId={e.aktivitaetId} hoehe={220} />
         </div>
       ) : null}

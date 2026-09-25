@@ -75,7 +75,7 @@ export function VideoKachel({
       aria-expanded={offen}
       aria-label={`${offen ? "Video schliessen" : "Video ansehen"}: ${name}`}
       className={[
-        "relative grid h-[54px] w-[96px] shrink-0 place-items-center overflow-hidden rounded-[6px] border border-hairline bg-surface-2 text-muted transition-colors hover:text-ink",
+        "relative grid h-[54px] w-[96px] shrink-0 place-items-center overflow-hidden rounded-[10px] border border-hairline bg-surface-2 text-muted transition-colors hover:text-ink",
         offen ? "ring-2 ring-ink ring-offset-1 ring-offset-[color:var(--background)]" : "",
       ].join(" ")}
     >
@@ -119,7 +119,7 @@ export function VideoFlaeche({
 }) {
   if (!erlaubt) {
     return (
-      <div className="mt-2 rounded-[6px] border border-hairline bg-surface-2 px-3 py-2.5 text-[12.5px] leading-snug text-muted">
+      <div className="mt-2 rounded-[10px] border border-hairline bg-surface-2 px-3 py-2.5 text-[12.5px] leading-snug text-muted">
         <p>
           Das Video kommt von YouTube{video.kanal ? ` (${video.kanal})` : ""}. Beim Abspielen verbindet sich dein Gerät mit Google —{" "}
           <Link href="/datenschutz#uebungsvideos" className="underline decoration-hairline underline-offset-[3px] hover:text-ink">
@@ -131,7 +131,7 @@ export function VideoFlaeche({
           <button
             type="button"
             onClick={() => erlauben(false)}
-            className="inline-flex items-center rounded-full bg-brand px-3.5 py-1.5 text-[12.5px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97]"
+            className="knopf-klein"
           >
             Video laden
           </button>
@@ -147,7 +147,7 @@ export function VideoFlaeche({
     );
   }
   return (
-    <div className="mt-2 aspect-video w-full overflow-hidden rounded-[6px] bg-black">
+    <div className="mt-2 aspect-video w-full overflow-hidden rounded-[10px] bg-black">
       <iframe
         src={einbettAdresse(video.id)}
         title={video.titel}

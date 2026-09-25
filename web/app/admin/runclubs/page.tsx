@@ -20,9 +20,9 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 export const metadata = { title: "Runclubs (Admin)" };
 
 const eingabe =
-  "w-full rounded-[6px] border border-hairline bg-transparent px-3 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-ink focus:outline-none";
+  "feld-klein";
 const PRIMAER =
-  "inline-flex items-center rounded-full bg-brand px-5 py-2 text-[14px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+  "knopf";
 const STILL = "text-[12.5px] text-muted underline decoration-dotted underline-offset-4 hover:text-ink";
 
 export default async function AdminRunclubsSeite({ searchParams }: { searchParams: Promise<{ fehler?: string; geloescht?: string }> }) {
@@ -38,7 +38,7 @@ export default async function AdminRunclubsSeite({ searchParams }: { searchParam
             ← Admin
           </Link>
         </p>
-        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:text-[40px]">
+        <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">
           Runclubs
         </h1>
         <p className="max-w-[68ch] text-[15px] leading-relaxed text-muted">
@@ -56,7 +56,7 @@ export default async function AdminRunclubsSeite({ searchParams }: { searchParam
       )}
 
       <section className="rise rise-2 space-y-3 border-t border-hairline pt-6">
-        <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Bestehende Clubs</h2>
+        <h2 className="abschnitt-titel">Bestehende Clubs</h2>
         {clubs.length === 0 ? (
           <p className="text-[14px] text-muted">Noch keiner.</p>
         ) : (
@@ -79,7 +79,7 @@ export default async function AdminRunclubsSeite({ searchParams }: { searchParam
 
       <section className="rise rise-3 space-y-4 border-t border-hairline pt-6">
         <div>
-          <h2 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Neuer Club</h2>
+          <h2 className="abschnitt-titel">Neuer Club</h2>
           <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
             Der Name reicht zum Anlegen. Alles andere — Bilder, weitere Läufe, Einzeltermine — kommt danach auf der Club-Seite dazu.
           </p>
@@ -138,9 +138,9 @@ export default async function AdminRunclubsSeite({ searchParams }: { searchParam
             </label>
           </div>
 
-          <div className="space-y-3 rounded-xl border border-hairline p-4">
+          <div className="space-y-3 rounded-2xl bg-surface border border-hairline p-4">
             <div>
-              <h3 className="text-[12px] font-medium uppercase tracking-[0.12em] text-muted">Regelmässiger Lauf (optional)</h3>
+              <h3 className="text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Regelmässiger Lauf (optional)</h3>
               <p className="mt-1 text-[13px] text-muted">
                 Der wöchentliche Clublauf gleich mit — ohne Wochentag wird keiner angelegt. Weitere Läufe und Einzeltermine trägst du
                 auf der Club-Seite ein.

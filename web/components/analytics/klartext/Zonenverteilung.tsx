@@ -36,7 +36,9 @@ export type ZonenGruppe = {
 export type PaceAnsicht = { gruppen: ZonenGruppe[]; leer: string; hinweis?: string };
 
 const NAMEN = ["Erholung", "Grundlage", "Tempo", "Schwelle", "VO2max"];
-const FARBE = ["bg-tick", "bg-brand opacity-55", "bg-brand", "bg-amber-500", "bg-rose-500"];
+// Eine steigende Rot-Skala wie in Leistungsprofil.tsx: je haerter, desto
+// voller; Z1 grau.
+const FARBE = ["bg-tick", "bg-brand/30", "bg-brand/55", "bg-brand/80", "bg-brand-fill"];
 const RASTER: Record<number, string> = { 1: "", 2: "md:grid-cols-2", 3: "md:grid-cols-2 xl:grid-cols-3" };
 
 function dauer(min: number): string {
@@ -51,7 +53,7 @@ const anzahl = (n: number, einzahl: string, mehrzahl: string) => `${n} ${n === 1
 function Bild({ gruppen, zeitLabel, quelle, info, leer }: { gruppen: ZonenGruppe[]; zeitLabel: string; quelle: (g: ZonenGruppe) => string; info: ErklaerungText; leer: string }) {
   const sichtbar = gruppen.filter((g) => g.minuten.some((m) => m > 0));
   if (sichtbar.length === 0) {
-    return <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">{leer}</p>;
+    return <p className="rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">{leer}</p>;
   }
   const alle = sichtbar[0];
   const gesamt = alle.minuten.reduce((s, m) => s + m, 0);
@@ -86,14 +88,14 @@ function Bild({ gruppen, zeitLabel, quelle, info, leer }: { gruppen: ZonenGruppe
                   return (
                     <li key={i} className="flex items-center gap-3 text-[12px]">
                       <span className="w-[7rem] shrink-0 leading-tight">
-                        <span className="tnum font-mono text-[10.5px] uppercase text-faint">Z{i + 1} </span>
+                        <span className="tnum text-[10.5px] uppercase text-faint">Z{i + 1} </span>
                         <span className="text-muted">{NAMEN[i]}</span>
-                        {g.grenzen?.[i] ? <span className="tnum block font-mono text-[10px] text-faint">{g.grenzen[i]}</span> : null}
+                        {g.grenzen?.[i] ? <span className="tnum block text-[10px] text-faint">{g.grenzen[i]}</span> : null}
                       </span>
                       <span className="h-3.5 min-w-0 flex-1 overflow-hidden rounded-[2px] bg-surface-2">
                         <span className={`block h-full rounded-[2px] ${FARBE[i]}`} style={{ width: `${Math.max(m > 0 ? 2 : 0, (m / max) * 100)}%` }} />
                       </span>
-                      <span className="tnum w-[4.6rem] shrink-0 whitespace-nowrap text-right font-mono text-[11px] text-muted">
+                      <span className="tnum w-[4.6rem] shrink-0 whitespace-nowrap text-right text-[11px] text-muted">
                         {pct} %<span className="block text-[9.5px] text-faint">{dauer(m)}</span>
                       </span>
                     </li>

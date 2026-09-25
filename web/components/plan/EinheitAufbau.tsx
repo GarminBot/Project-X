@@ -215,7 +215,7 @@ export default function EinheitAufbau({
       <aside className="hidden min-w-0 lg:block" aria-label="Video und Beschreibung">
         <div className="space-y-5 lg:sticky lg:top-20">
           {breit && offeneZeile ? (
-            <div className="rounded-[8px] border border-hairline px-4 py-3.5">
+            <div className="rounded-[10px] border border-hairline px-4 py-3.5">
               <VideoBereich
                 key={offenesVideo}
                 z={offeneZeile}
@@ -235,13 +235,13 @@ export default function EinheitAufbau({
               </button>
             </div>
           ) : mitVideos ? (
-            <p className="rounded-[8px] border border-dashed border-hairline px-4 py-3 text-[12.5px] text-faint">
+            <p className="rounded-[10px] border border-dashed border-hairline px-4 py-3 text-[12.5px] text-faint">
               ▶ Tipp bei einer Übung auf das Video — es erscheint hier.
             </p>
           ) : null}
           {coachText ? (
             <section aria-label="Ausführlich vom Coach">
-              <p className="text-[11.5px] uppercase tracking-[0.08em] text-faint">Vom Coach</p>
+              <p className="text-[11.5px] uppercase tracking-[0.06em] text-faint">Vom Coach</p>
               <div className="mt-1.5">{coachText}</div>
             </section>
           ) : null}
@@ -260,7 +260,7 @@ function Block({ b, v }: { b: AufbauBlock; v: VideoKontext }) {
     <li className="flex items-start gap-3">
       <span
         aria-hidden="true"
-        className="mt-[1px] grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand text-[12.5px] font-medium text-[color:var(--brand-foreground)]"
+        className="mt-[1px] grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-fill text-[12.5px] font-semibold text-[color:var(--brand-foreground)]"
       >
         {b.buchstabe}
       </span>

@@ -59,7 +59,7 @@ export default async function FrameworkPage({ searchParams }: { searchParams: Pr
     <div className="mx-auto w-full max-w-[64rem] space-y-9">
       <header className="rise rise-1 space-y-4">
         <p className="text-[12.5px] text-muted">{doc.eyebrow}</p>
-        <h1 className="max-w-[28ch] font-[family-name:var(--font-display)] text-[32px] font-medium leading-[1.08] tracking-[-0.015em] text-ink sm:max-w-[36ch] sm:text-[40px]">
+        <h1 className="max-w-[28ch] font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:max-w-[36ch] sm:text-[40px]">
           <span className="text-brand underline decoration-dotted decoration-[color:var(--brand-line)] underline-offset-[6px]">
             {regeln} Regeln
           </span>
@@ -76,7 +76,7 @@ export default async function FrameworkPage({ searchParams }: { searchParams: Pr
                 className={[
                   "inline-flex items-center rounded-full px-4 py-1.5 text-[13px] transition-transform duration-150 ease-out active:scale-[0.97]",
                   ist
-                    ? "bg-brand text-[color:var(--brand-foreground)]"
+                    ? "border border-transparent bg-brand-tint font-semibold text-ink"
                     : "border border-hairline text-muted hover:border-rule hover:text-ink",
                 ].join(" ")}
               >
@@ -112,7 +112,7 @@ export default async function FrameworkPage({ searchParams }: { searchParams: Pr
         {sections.map((s) => (
           <section key={s.nummer} id={`abschnitt-${s.nummer}`} className="scroll-mt-24 border-t border-hairline pt-6">
             <p className="text-[12.5px] text-muted">Abschnitt {s.nummer}</p>
-            <h2 className="mt-1 max-w-[40ch] font-[family-name:var(--font-display)] text-[22px] font-medium leading-tight tracking-[-0.01em] text-ink">
+            <h2 className="mt-1 max-w-[40ch] font-[family-name:var(--font-display)] text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink">
               {s.titel}
             </h2>
             <div className="mt-4">

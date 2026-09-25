@@ -118,7 +118,7 @@ export default async function EinrichtenPage({ searchParams }: { searchParams: P
     <div className="mx-auto max-w-2xl py-6">
       <header className="mb-6">
         <div className="flex items-baseline justify-between gap-4">
-          <p className="text-[11px] font-medium uppercase tracking-[0.11em] text-faint">Einrichtung</p>
+          <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Einrichtung</p>
           <p className="text-[11px] text-faint" aria-label={`Schritt ${nummer} von ${SCHRITTE.length}`}>
             Schritt {nummer} von {SCHRITTE.length}
           </p>
@@ -128,7 +128,7 @@ export default async function EinrichtenPage({ searchParams }: { searchParams: P
             <li key={s.id} className={["h-1 flex-1 rounded-full", i < nummer ? "bg-brand" : "bg-hairline"].join(" ")} />
           ))}
         </ol>
-        <h1 className="mt-5 font-display text-2xl font-semibold tracking-tight">{info.titel}</h1>
+        <h1 className="mt-5 font-display text-2xl font-bold tracking-tight">{info.titel}</h1>
         <p className="mt-2 max-w-[60ch] text-[14px] leading-snug text-muted">{info.satz}</p>
       </header>
 

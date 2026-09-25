@@ -36,7 +36,7 @@ export default function AppInstallieren() {
         <button
           type="button"
           onClick={klick}
-          className="mt-3 inline-flex items-center gap-2 rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out active:scale-[0.97]"
+          className="knopf mt-3"
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 3v12M6 9l6 6 6-6M4 19h16" />

@@ -44,14 +44,16 @@ export default function GlobalError({
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#f6f7f5",
-          color: "#141713",
+          // Papier und Tinte aus app/globals.css — hier ohne Stylesheet, weil
+          // genau das Layout gescheitert ist, das es laedt.
+          background: "#faf7f6",
+          color: "#1c1414",
           fontFamily: "system-ui, -apple-system, Segoe UI, Roboto, sans-serif",
         }}
       >
         <main style={{ maxWidth: "28rem", padding: "2rem", textAlign: "center" }}>
-          <h1 style={{ fontSize: "1.25rem", margin: "0 0 0.75rem" }}>Die App konnte nicht starten</h1>
-          <p style={{ fontSize: "0.875rem", lineHeight: 1.5, color: "#4a4f47", margin: 0 }}>
+          <h1 style={{ fontSize: "1.5rem", lineHeight: 1.15, letterSpacing: "-0.03em", fontWeight: 800, margin: "0 0 0.75rem" }}>Die App konnte nicht starten</h1>
+          <p style={{ fontSize: "0.875rem", lineHeight: 1.5, color: "#62585a", margin: 0 }}>
             Das ist ein Fehler auf meiner Seite, nicht bei dir. Deine Daten sind davon nicht
             betroffen.
           </p>
@@ -60,10 +62,12 @@ export default function GlobalError({
             style={{
               marginTop: "1.5rem",
               border: 0,
-              borderRadius: "9999px",
-              padding: "0.5rem 1.25rem",
-              fontSize: "0.8125rem",
-              background: "#1f6b4d",
+              borderRadius: "10px",
+              height: "48px",
+              padding: "0 20px",
+              fontSize: "15px",
+              fontWeight: 600,
+              background: "#d92b20",
               color: "#ffffff",
               cursor: "pointer",
             }}
@@ -71,7 +75,7 @@ export default function GlobalError({
             Nochmal versuchen
           </button>
           {error.digest ? (
-            <p style={{ marginTop: "1.5rem", fontSize: "0.75rem", color: "#6b7066" }}>
+            <p style={{ marginTop: "1.5rem", fontSize: "0.75rem", color: "#756a6c" }}>
               Kennung fuer das Protokoll: <code>{error.digest}</code>
             </p>
           ) : null}

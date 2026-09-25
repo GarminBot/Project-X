@@ -12,9 +12,9 @@ import { MAX_ANWEISUNG } from "@/lib/essplan";
 import { FELD } from "@/components/einrichten/Bausteine";
 
 const KNOPF =
-  "inline-flex items-center rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+  "knopf";
 const KNOPF_LEISE =
-  "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink transition-transform duration-150 ease-out hover:border-rule active:scale-[0.97] disabled:opacity-60";
+  "knopf-zweit-klein";
 
 /** Wie oft nachgeladen wird, solange ein Plan entsteht. */
 const NACHLADEN_MS = 15_000;

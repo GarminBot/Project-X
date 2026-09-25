@@ -23,9 +23,9 @@ import { merkeSchritt } from "@/lib/einrichtenActions";
 import { vorherigerSchritt, type SchrittId } from "@/lib/einrichten";
 
 export const KNOPF_PRIMAER =
-  "inline-flex items-center justify-center rounded-full bg-brand px-5 py-2.5 text-sm font-medium text-white hover:opacity-90 disabled:opacity-50";
+  "knopf";
 export const KNOPF_LEISE =
-  "inline-flex items-center justify-center rounded-full border border-hairline px-5 py-2.5 text-sm font-medium text-muted hover:text-foreground";
+  "knopf-zweit";
 
 export default function Navigation({
   schritt,

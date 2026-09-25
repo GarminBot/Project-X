@@ -21,9 +21,11 @@ import { tonKlasse } from "@/components/analytics/klartext/Rahmen";
 // wird er nicht mehr. Kommt ueber ihn noch etwas, sagt die Karte das.
 
 const KNOPF_VOLL =
-  "inline-flex items-center rounded-full bg-brand px-4 py-2 text-[13px] font-medium text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out hover:opacity-90 active:scale-[0.97] disabled:opacity-60";
+  "knopf";
+// Der Einstieg steht in der Anbieterliste neben den anderen — als Umriss wie
+// dort (app/verbindungen/page.tsx), Signalrot bleibt der Hauptaktion.
 const KNOPF_LEISE =
-  "inline-flex items-center rounded-full border border-hairline px-4 py-1.5 text-[13px] text-ink hover:border-rule disabled:opacity-60";
+  "knopf-zweit";
 const AKTIONEN = "mt-2 flex flex-wrap items-center gap-x-3 gap-y-2";
 
 /** Letzter Eingang am ALTEN Endpunkt (Kurzbefehl) — nur als Rueckfall, wenn die App nichts geliefert hat. */
@@ -181,7 +183,7 @@ export default function AppleHealthConnect({
         </p>
       )}
       <form action={formAction} className={zustand === "neu" ? undefined : "mt-2"}>
-        <button type="submit" disabled={pending} className={zustand === "neu" ? KNOPF_VOLL : KNOPF_LEISE}>
+        <button type="submit" disabled={pending} className={KNOPF_LEISE}>
           {/* "Einrichten" wie bei den anderen Wegen, die auf DIESER Seite
               weitergehen — im Unterschied zu "Anmelden ↗", das wegspringt. */}
           {pending ? "…" : zustand === "neu" ? "Einrichten" : zustand === "einrichtung" ? "Neuen Code anzeigen" : "Neu koppeln"}

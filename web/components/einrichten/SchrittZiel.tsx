@@ -149,7 +149,7 @@ export default function SchrittZiel({
         ) : null}
 
         {formOffen ? (
-          <div className="mt-3 space-y-3 rounded-2xl border border-hairline px-4 py-4">
+          <div className="mt-3 space-y-3 rounded-2xl bg-surface border border-hairline px-4 py-4">
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, z.B. Zürich Marathon" className={FELD} />
             <div className="grid grid-cols-2 gap-3">
               <input type="date" value={datum} min={heute} onChange={(e) => setDatum(e.target.value)} className={FELD} />

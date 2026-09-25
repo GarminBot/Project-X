@@ -33,7 +33,9 @@ export type LeistungsEinheit = {
 /** Coggan-Leistungszonen als Anteil der FTP (Obergrenzen) — dieselben wie in ZonenHeute. */
 const PCT_FTP = [0.55, 0.75, 0.9, 1.05, 1.2, 1.5];
 const ZONEN_NAMEN = ["Erholung", "Grundlage", "Tempo", "Schwelle", "VO2max", "Anaerob", "Neuromuskulär"];
-const ZONEN_FARBE = ["bg-tick", "bg-brand opacity-55", "bg-brand", "bg-amber-500", "bg-rose-500", "bg-rose-600", "bg-ink"];
+// Eine steigende Rot-Skala: je haerter, desto voller. Vorher Gruen (Z2/Z3),
+// Gelb, Rosa — mit Signalrot als Akzent waeren Z3 und Z5 dasselbe Rot.
+const ZONEN_FARBE = ["bg-tick", "bg-brand/25", "bg-brand/45", "bg-brand/65", "bg-brand/85", "bg-brand-fill", "bg-ink"];
 
 function dauer(min: number): string {
   const h = Math.floor(min / 60);
@@ -70,7 +72,7 @@ export default function Leistungsprofil({
 
   if (ftpWatts == null && gemessen.length === 0) {
     return (
-      <p className="rounded-[6px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">
+      <p className="rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">
         Noch keine Leistungsdaten. Sobald eine Radfahrt mit Leistungsmesser synchronisiert ist oder Garmin eine FTP kennt, steht sie hier.
         {geschaetzt > 0 ? ` ${geschaetzt} Fahrten haben nur von Strava geschätzte Watt — die zählen bewusst nicht.` : ""}
       </p>
@@ -122,7 +124,7 @@ export default function Leistungsprofil({
   const obere = Math.ceil(Math.max(ftpWatts != null ? ftpWatts * 1.25 : 0, ...werte.map((w) => w * 1.1), 100) / 25) * 25;
   const baender = ftpWatts != null
     ? [
-        { von: ftpWatts * 0.55, bis: ftpWatts * 0.75, farbe: "brand" as const, label: "Grundlage" },
+        { von: ftpWatts * 0.55, bis: ftpWatts * 0.75, farbe: "ink" as const, label: "Grundlage" },
         { von: ftpWatts * 0.9, bis: ftpWatts * 1.05, farbe: "amber" as const, label: "Schwelle" },
         { von: ftpWatts * 1.05, bis: obere, farbe: "rose" as const, label: "über der FTP" },
       ]
@@ -162,7 +164,7 @@ export default function Leistungsprofil({
             ...(ftpWatts != null
               ? [
                   { farbe: "ink" as const, label: `FTP ${ftpWatts} W`, art: "gestrichelt" as const },
-                  { farbe: "brand" as const, label: "Band Grundlage (55–75 %)", art: "balken" as const },
+                  { farbe: "ink" as const, label: "Band Grundlage (55–75 %)", art: "balken" as const },
                   { farbe: "amber" as const, label: "Band Schwelle (90–105 %)", art: "balken" as const },
                   { farbe: "rose" as const, label: "über der FTP", art: "balken" as const },
                 ]
@@ -186,14 +188,14 @@ export default function Leistungsprofil({
               return (
                 <li key={i} className="flex items-center gap-3 text-[12px]">
                   <span className="w-[8.5rem] shrink-0 leading-tight">
-                    <span className="tnum font-mono text-[10.5px] uppercase text-faint">Z{i + 1} </span>
+                    <span className="tnum text-[10.5px] uppercase text-faint">Z{i + 1} </span>
                     <span className="text-muted">{ZONEN_NAMEN[i]}</span>
-                    {grenze ? <span className="tnum block font-mono text-[10px] text-faint">{grenze}</span> : null}
+                    {grenze ? <span className="tnum block text-[10px] text-faint">{grenze}</span> : null}
                   </span>
                   <span className="h-3.5 min-w-0 flex-1 overflow-hidden rounded-[2px] bg-surface-2">
                     <span className={`block h-full rounded-[2px] ${ZONEN_FARBE[i]}`} style={{ width: `${Math.max(m > 0 ? 2 : 0, (m / zonenMax) * 100)}%` }} />
                   </span>
-                  <span className="tnum w-[4.6rem] shrink-0 whitespace-nowrap text-right font-mono text-[11px] text-muted">
+                  <span className="tnum w-[4.6rem] shrink-0 whitespace-nowrap text-right text-[11px] text-muted">
                     {pct} %<span className="block text-[9.5px] text-faint">{dauer(m)}</span>
                   </span>
                 </li>

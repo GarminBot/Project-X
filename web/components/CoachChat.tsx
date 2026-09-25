@@ -41,8 +41,10 @@ const MAX_IMAGE_DIMENSION = 1568; // Anthropic skaliert intern ohnehin nicht hö
 
 const chip =
   "rounded-full border border-hairline px-3 py-1.5 text-[12.5px] text-muted transition-colors hover:border-rule hover:text-ink disabled:opacity-40";
+// 40 px, Radius 10 — die Form der Knoepfe aus der Vorlage, eine Stufe
+// kleiner, so hoch wie das Eingabefeld daneben.
 const rundKnopf =
-  "grid h-9 w-9 shrink-0 place-items-center rounded-full border border-hairline text-[15px] text-faint transition-colors hover:border-brand hover:text-ink disabled:opacity-40";
+  "grid h-10 w-10 shrink-0 place-items-center rounded-[10px] border border-rule bg-surface text-[15px] text-muted transition-colors hover:border-ink hover:text-ink disabled:opacity-40";
 
 function arrayBufferToBase64(buf: ArrayBuffer): string {
   let binary = "";
@@ -530,14 +532,14 @@ export default function CoachChat({
             placeholder={`${name} schreiben`}
             maxRows={5}
             ariaLabel={`Nachricht an ${name}`}
-            className="rounded-[18px] border border-hairline bg-surface px-3.5 py-2 text-[13.5px] text-ink placeholder:text-faint focus:border-brand focus:outline-none disabled:opacity-60"
+            className="rounded-[10px] border border-rule bg-surface px-3.5 py-[9px] text-[16px] text-ink placeholder:text-faint focus:border-ink focus:shadow-[0_0_0_3px_var(--brand-tint)] focus:outline-none disabled:opacity-60"
           />
         </div>
         <button
           type="submit"
           disabled={busy || (!input.trim() && pendingAttachments.length === 0)}
           aria-label="Abschicken"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-ink text-[color:var(--background)] transition-transform duration-150 ease-out active:scale-[0.94] disabled:opacity-40"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-[10px] bg-brand-fill text-[17px] font-semibold text-[color:var(--brand-foreground)] transition-transform duration-150 ease-out active:scale-[0.94] disabled:opacity-40"
         >
           <span aria-hidden="true">↑</span>
         </button>

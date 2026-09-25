@@ -12,7 +12,7 @@ export default function WochentagWahl({ vorgewaehlt = [], name = "wd" }: { vorge
         return (
           <label key={wert} className="cursor-pointer">
             <input type="checkbox" name={name} value={wert} defaultChecked={vorgewaehlt.includes(wert)} className="peer sr-only" />
-            <span className="inline-flex h-8 min-w-[2.6rem] items-center justify-center rounded-full border border-hairline px-3 text-[13px] text-muted transition-colors peer-checked:border-brand peer-checked:bg-brand peer-checked:text-[color:var(--brand-foreground)] peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40 hover:text-ink">
+            <span className="inline-flex h-8 min-w-[2.6rem] items-center justify-center rounded-full border border-hairline px-3 text-[13px] text-muted transition-colors peer-checked:border-brand-fill peer-checked:bg-brand-fill peer-checked:text-[color:var(--brand-foreground)] peer-focus-visible:ring-2 peer-focus-visible:ring-brand/40 hover:text-ink">
               {kuerzel}
             </span>
           </label>

@@ -95,7 +95,7 @@ function DichtesRaster({ zellen }: { zellen: Dicht[] }) {
         <div key={z.label} className={i === 0 ? "min-w-0 [grid-column:var(--gpb,auto)]" : "min-w-0"}>
           <dt className="truncate text-[12px] text-muted">{z.label}</dt>
           <dd className="leading-tight">
-            <span className={`tnum font-[family-name:var(--font-display)] text-[20px] font-medium ${tonKlasse(z.ton)}`}>{z.wert}</span>
+            <span className={`tnum font-[family-name:var(--font-display)] text-[20px] font-bold ${tonKlasse(z.ton)}`}>{z.wert}</span>
             {z.einheit ? <span className="ml-1 text-[12px] text-muted">{z.einheit}</span> : null}
             {z.notiz ? <span className="mt-0.5 block truncate text-[11px] text-faint">{z.notiz}</span> : null}
           </dd>
@@ -109,7 +109,7 @@ function Block({ titel, meta, children }: { titel: string; meta?: string | null;
   return (
     <div className="border-t border-hairline pt-2.5">
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
-        <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-faint">{titel}</span>
+        <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">{titel}</span>
         {meta ? <span className="text-[11px] text-faint">{meta}</span> : null}
       </div>
       {children}
@@ -315,7 +315,7 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
               ("HIGH_RT_HIGHEST_SS_AVAILABLE") und kein Satz — so gezeigt sagt
               er dem Athleten nichts. Nur, wenn Garmin wirklich Fliesstext liefert. */}
           {s.readinessFeedback && istFliesstext(s.readinessFeedback) ? <p className="text-[12px] text-muted">Garmin dazu: {s.readinessFeedback}</p> : null}
-          {pruefhinweis ? <p className="text-[12px] text-amber-600 dark:text-amber-400">{pruefhinweis}</p> : null}
+          {pruefhinweis ? <p className="text-[12px] text-amber-700 dark:text-amber-400">{pruefhinweis}</p> : null}
 
           {tag.length > 0 ? (
             // ZWISCHENSTAND, kein Tageswert: diese Zaehler wachsen ueber den
@@ -351,9 +351,9 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
                         <span className="block text-[11px] text-faint">{schuh ? "Schuh" : "Rad"}</span>
                       </span>
                       <span className="h-1.5 overflow-hidden rounded-full bg-surface-2">
-                        <span className={`block h-full rounded-full ${warn ? "bg-rose-500/80" : "bg-brand"}`} style={{ width: `${Math.max(g.km ? 2 : 0, Math.round(anteil * 100))}%` }} />
+                        <span className={`block h-full rounded-full ${warn ? "bg-rose-500/80" : "bg-ink"}`} style={{ width: `${Math.max(g.km ? 2 : 0, Math.round(anteil * 100))}%` }} />
                       </span>
-                      <span className={`tnum text-right font-mono text-[11px] ${warn ? "text-rose-600 dark:text-rose-400" : "text-muted"}`}>{g.km != null ? `${Math.round(g.km).toLocaleString("de-CH")} km` : "keine Angabe"}</span>
+                      <span className={`tnum text-right text-[11px] ${warn ? "text-rose-600 dark:text-rose-400" : "text-muted"}`}>{g.km != null ? `${Math.round(g.km).toLocaleString("de-CH")} km` : "keine Angabe"}</span>
                     </li>
                   );
                 })}
