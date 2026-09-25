@@ -22,7 +22,7 @@
 - **Vercel hat zweimal „Domains“.** Einmal im **Projekt** (Settings → Domains), einmal für das ganze **Konto** (oberer Reiter Domains). Im Konto liegt die DNS-Zone von `sniixx.com` mit Mail, DKIM und der Google-Bestätigung. **Dort nie die Domain löschen.** Umgezogen wird nur in den Projekt-Einstellungen.
 - **„Redeploy“ heisst in dieser Anleitung immer:** Projekt → **Deployments** → den Eintrag mit den Etiketten **Production** und **Current** wählen (nicht einen mit „Preview“) → ⋯ → **Redeploy** → im Dialog steht „Production“ → **Redeploy**. Warten, bis der neue Eintrag oben **Ready** und **Current** zeigt.
 
-**Die Bilder zum Hochladen** (Telegram, Stripe, Google) liegen im Repo unter `web/public/marke/`. Ab Schritt 3 auch unter `https://app.sniixx.com/marke/sniixx-voll-512.png` und `…/sniixx-voll-120.png`.
+**Die Bilder zum Hochladen** (Telegram, Stripe, Google) liegen im Repo unter `web/public/marke/`. Ab Schritt 3 auch unter `https://app.sniixx.com/marke/sniixx-voll-512.png` und `…/sniixx-voll-120.png`. Seit dem 25.09.2026 zeigen sie das Zeichen in Signalrot (weisse schräge i) — wer vorher das grüne hochgeladen hat, lädt es neu hoch.
 
 ---
 
@@ -285,7 +285,7 @@ dashboard.stripe.com → **Settings**:
   - Datenschutz `https://sniixx.com/datenschutz`
   - AGB `https://sniixx.com/agb`
   - Statement Descriptor `SNIIXX COACH`
-- **Business → Branding:** Icon `sniixx-voll-512.png`, Markenfarbe `#121615`, Akzentfarbe `#0e7a4b`.
+- **Business → Branding:** Icon `sniixx-voll-512.png`, Markenfarbe `#1A0F0E` (Russ, der dunkle Grund, auf dem das rote Zeichen steht), Akzentfarbe `#D92B20` (Signalrot, die Farbe der Knöpfe). Bis zum 25.09.2026 standen hier die grünen Werte.
 - **Billing → Customer portal:** die Links zu AGB und Datenschutz.
 - **Business → Customer emails:** „Successful payments“ einschalten.
 - **Payments → Payment methods:** **TWINT** einschalten. Bietet Stripe TWINT für Abos nicht an, Claude melden; dann kommt TWINT aus den vier Texten, die es versprechen.
