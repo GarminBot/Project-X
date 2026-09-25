@@ -3,8 +3,9 @@
 // der Server den Upload bestaetigt hat.
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
-const { freigabeTypen, lauf, leererZustand, seitFuer } = await import("../src/lauf.ts");
+const { freigabeTypen, lauf, leererZustand, nachNeuerKopplung, seitFuer } = await import("../src/lauf.ts");
 
 const KOPPLUNG = { token: "abcdefghijklmnopqrstuvwx", url: "https://coach.example" };
 const APP = { version: "0.1.0", build: "1", ios: "18.0" };
@@ -115,6 +116,25 @@ test("401 vom Server sperrt bis zur Neukopplung — kein weiterer Versuch mit de
   const r2 = await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: r.zustand, hk, upload: up2, app: APP, device: DEVICE });
   assert.equal(up2.batches.length, 0);
   assert.match(r2.eintrag.ergebnis, /neu koppeln/);
+});
+
+test("eine neue Kopplung hebt die Sperre auf und behaelt die Anker — der Umzug auf app.sniixx.com braucht kein Entkoppeln", async () => {
+  const hk = hkFake({ HKQuantityTypeIdentifierHeartRate: [q(1)] });
+  const z0 = { ...leererZustand(), typesWanted: antwort().typesWanted, typesAktualisiertAt: "2026-09-05T09:00:00Z", freigabeGefragt: antwort().typesWanted, anker: { HKQuantityTypeIdentifierHeartRate: "A1" } };
+  const gesperrt = (await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: z0, hk, upload: uploadFake([{ fehler: "401", status: 401 }]), app: APP, device: DEVICE, jetzt: () => new Date("2026-09-05T10:00:00Z") })).zustand;
+  assert.equal(gesperrt.tokenUngueltig, true);
+  const neu = nachNeuerKopplung(gesperrt);
+  assert.equal(neu.tokenUngueltig, false);
+  assert.equal(neu.anker.HKQuantityTypeIdentifierHeartRate, gesperrt.anker.HKQuantityTypeIdentifierHeartRate, "die Anker gingen verloren — dann laedt das iPhone alles nochmals");
+  const up = uploadFake();
+  await lauf({ trigger: "vordergrund", kopplung: KOPPLUNG, zustand: neu, hk, upload: up, app: APP, device: DEVICE, jetzt: () => new Date("2026-09-05T10:05:00Z") });
+  assert.ok(up.batches.length > 0, "nach der neuen Kopplung wird wieder hochgeladen");
+  // Und die App ruft es beim Koppeln auf, bevor der erste Lauf startet.
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  const k = app.slice(app.indexOf("async function koppeln("));
+  const reset = k.indexOf("await speichereZustand(nachNeuerKopplung(await ladeZustand()));");
+  const start = k.indexOf('await starte("manuell");');
+  assert.ok(reset > 0 && start > reset, "koppeln() hebt die Sperre nicht vor dem ersten Lauf auf");
 });
 
 test("Erst-Sync ueber Jahre: innerhalb eines Typs wird weitergelesen, bis die Abfrage nicht mehr voll ist", async () => {

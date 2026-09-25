@@ -95,6 +95,21 @@ export function leererZustand(): Zustand {
   };
 }
 
+/**
+ * Der Zustand nach einer NEUEN Kopplung: die Sperre nach einem 401 faellt,
+ * die Anker bleiben (derselbe Server, dasselbe iPhone; Doppeltes entdoppelt
+ * der Server an der UUID).
+ *
+ * Bis zum 25.09.2026 schrieb Koppeln nur den Schluesselbund. Nach einem 401
+ * blieb tokenUngueltig stehen, und jeder Lauf brach vor dem Upload ab — der
+ * Hinweis "bitte neu koppeln" half also nicht, nur "Entkoppeln" und dann
+ * koppeln. Beim Umzug der App auf app.sniixx.com trifft genau das jedes
+ * gekoppelte iPhone.
+ */
+export function nachNeuerKopplung(z: Zustand): Zustand {
+  return { ...z, tokenUngueltig: false };
+}
+
 export type Abfrage = { samples: WireSample[]; deleted: string[]; anker: string | null; fehler?: string };
 
 export type HkAdapter = {

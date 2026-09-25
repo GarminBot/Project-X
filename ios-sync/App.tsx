@@ -8,8 +8,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from "react-native";
 import { beendeHintergrund, starteHintergrund } from "./src/hintergrund";
 import { kopplungAus, kopplungKurz, type Kopplung } from "./src/kopplung";
-import { leererZustand, type Zustand } from "./src/lauf";
-import { entkoppeln, ladeKopplung, ladeZustand, speichereKopplung } from "./src/speicher";
+import { leererZustand, nachNeuerKopplung, type Zustand } from "./src/lauf";
+import { entkoppeln, ladeKopplung, ladeZustand, speichereKopplung, speichereZustand } from "./src/speicher";
 import { nachLauf, sync, syncLaeuft } from "./src/sync";
 import type { WireFamilie } from "./src/wire";
 
@@ -113,6 +113,10 @@ export default function App() {
       return;
     }
     await speichereKopplung(link);
+    // Eine neue Kopplung hebt die Sperre nach einem abgewiesenen Token auf
+    // (lauf.ts, nachNeuerKopplung) — sonst liefe der Start gleich darunter
+    // wieder in "bitte neu koppeln".
+    await speichereZustand(nachNeuerKopplung(await ladeZustand()));
     setKopplung(k);
     setLinkEingabe("");
     setMeldung(null);
