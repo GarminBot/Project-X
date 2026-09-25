@@ -21,6 +21,7 @@ import type { SessionTyp } from "./gating";
 import { GEMEINSAM_TYP_LABEL, STATUS_LABEL, type GemeinsamTyp } from "./partnerTermine";
 import { slotLabel } from "@/db/schema";
 import { todayIsoZurich } from "./time";
+import type { Aufbau } from "./uhr/aufbau";
 
 /**
  * "heute" oder "geplant" — ABGELEITET aus dem Datum, nie gespeichert.
@@ -184,6 +185,111 @@ export function planZeileText(p: PlanZeileEingabe, kurz: boolean): string {
   // Ohne Tagesabschnitt entstuende "(Mo) :" — bei einer Einheit pro Tag bleibt
   // die Zeile damit Zeichen fuer Zeichen die bisherige.
   return zeile.replace(") :", "):");
+}
+
+// ── Für den Athleten im Messenger ───────────────────────────────────────────
+//
+// Die Kurzbefehle in Telegram (/heute, /morgen, /woche — lib/engines/
+// quickReply.ts) zeigen denselben Plan wie /plan und der Coach-Kontext. Die
+// Zeile oben ist fuer das Modell geschrieben: "z1z2", "[geplant]",
+// "⚑ WETTKAMPF". Ein Athlet liest dieselben Fakten in Worten — Dauer und Art
+// ueber planTagFakten, der Tagesabschnitt ueber slotLabel, Wettkampf und
+// gemeinsame Termine aus der Aufloesung. WAS dasteht, entscheidet damit
+// weiterhin diese Datei; tests/telegramBefehle.test.mjs prueft die Fakten wie
+// tests/planGleichheit.test.mjs die von Seite und Kontext.
+
+/** Eine Einheit aus der Plansicht — mit dem, was nur der Athlet braucht. */
+export type PlanNachrichtEingabe = PlanZeileEingabe & {
+  startTime?: string | null;
+  /** Rueckmeldung zur Einheit ("erledigt", "ausgefallen", "teilweise"). */
+  outcome?: string | null;
+  /** Der Aufbau zum Lesen (lib/uhr/aufbau.ts) — derselbe wie auf /plan. */
+  aufbau?: Aufbau | null;
+};
+
+/** "2026-09-26" und "Sa" → "Sa 26.09." */
+export function tagKurzText(p: { date: string; day: string }): string {
+  const [, m, d] = p.date.split("-");
+  return `${p.day} ${d}.${m}.`;
+}
+
+/** "55 Min, Grundlage" — die Art faellt weg, wenn der Titel sie schon nennt ("Ruhetag"). */
+function kennzahlenWorte(p: PlanNachrichtEingabe): string {
+  const f = planTagFakten(p);
+  const teile: string[] = [];
+  if (f.dauerMin) teile.push(`${f.dauerMin} Min`);
+  if (f.typLabel && !p.title.toLowerCase().includes(f.typLabel.toLowerCase())) teile.push(f.typLabel);
+  return teile.join(", ");
+}
+
+/** Wettkampf und gemeinsame Termine des Tages, je ein Satz. */
+function tagesTermineWorte(p: PlanNachrichtEingabe): string[] {
+  const rennen = (p.wettkaempfe ?? [])
+    // Abgesagtes gibt die Aufloesung nur /plan mit; hier gilt: abgesagt heisst abgesagt.
+    .filter((r) => !(r as { abgesagt?: boolean }).abgesagt)
+    .map((r) => (r.kind === "trainingslager" ? `Trainingslager: ${r.name}` : `Wettkampf: ${r.name} (Prio ${r.priority})`));
+  const gemeinsam = (p.gemeinsam ?? []).map((g) => {
+    const kenn = [g.startTime ? `um ${g.startTime}` : null, g.dauerMin ? `${g.dauerMin} Min` : null, GEMEINSAM_TYP_LABEL[g.typ]]
+      .filter(Boolean)
+      .join(", ");
+    const status = g.status === "offen" || g.status === "gehalten" ? "" : ` — ${STATUS_LABEL[g.status]}`;
+    if (g.art === "runclub") {
+      return `Clublauf ${g.mit}: ${g.titel}${kenn ? ` (${kenn})` : ""}${status}${g.eingetragen === false ? " — nur zur Info" : ""}`;
+    }
+    return `Mit ${g.mit}${kenn ? ` (${kenn})` : ""}${status}`;
+  });
+  return [...rennen, ...gemeinsam];
+}
+
+/** Der Aufbau als Zeilen — Block fuer Block wie auf /plan (components/plan/EinheitAufbau.tsx). */
+function aufbauWorte(a: Aufbau): string[] {
+  const z: string[] = [];
+  if (a.kurz) z.push(a.kurz);
+  for (const b of a.bloecke) {
+    // Eine einzelne Uebung steht in EINER Zeile mit dem Buchstaben, wie auf der Seite.
+    const einzeln = b.zeilen.length === 1 && b.titel === b.zeilen[0].name;
+    if (einzeln) {
+      const u = b.zeilen[0];
+      const vorgabe = [b.runden, u.vorgabe].filter(Boolean).join(" · ");
+      z.push(`${b.buchstabe}  ${u.name}${vorgabe ? ` — ${vorgabe}` : ""}`);
+      if (u.hinweis) z.push(`     ${u.hinweis}`);
+    } else {
+      const kopf = [b.runden, b.vorgabe].filter(Boolean).join(" · ");
+      z.push(`${b.buchstabe}  ${b.titel}${kopf ? ` — ${kopf}` : ""}`);
+      if (b.text) z.push(`     ${b.text}`);
+      for (const u of b.zeilen) {
+        z.push(`     · ${u.name}${u.vorgabe ? `: ${u.vorgabe}` : ""}${u.hinweis ? ` (${u.hinweis})` : ""}`);
+      }
+    }
+    if (b.pause) z.push(`     ${b.pause}`);
+  }
+  return z;
+}
+
+/**
+ * Eine Einheit, wie der Athlet sie im Messenger liest.
+ *
+ * `kurz` (fuer /woche): eine Zeile ohne Datum — Tagesabschnitt, Titel,
+ * Kennzahlen. Sonst (fuer /heute, /morgen): Kopfzeile, Kennzahlen, dann der
+ * Aufbau wie auf /plan — und nur wenn es keinen gibt, der Text des Coachs.
+ * Wettkampf und gemeinsame Termine stehen in beiden Formen, wie im Kontext.
+ */
+export function einheitNachricht(p: PlanNachrichtEingabe, kurz: boolean): string {
+  const abschnitt = slotLabel(p.slot ?? undefined);
+  const zeit = [abschnitt, p.startTime ? `um ${p.startTime}` : null].filter(Boolean).join(" ");
+  const kenn = kennzahlenWorte(p);
+  const ausgang = p.outcome ? ` (${p.outcome})` : "";
+  const termine = tagesTermineWorte(p);
+  if (kurz) {
+    return `${zeit ? `${zeit}: ` : ""}${p.title}${kenn ? ` · ${kenn}` : ""}${ausgang}${termine.length > 0 ? ` — ${termine.join("; ")}` : ""}`;
+  }
+  const zeilen = [`**${zeit ? `${zeit[0].toUpperCase()}${zeit.slice(1)}: ` : ""}${p.title}**${ausgang}`];
+  const unter = [kenn, p.watchStatus === "pushed" ? "auf der Uhr" : null].filter(Boolean).join(" · ");
+  if (unter) zeilen.push(unter);
+  zeilen.push(...termine);
+  if (p.aufbau && p.aufbau.bloecke.length > 0) zeilen.push(...aufbauWorte(p.aufbau));
+  else if (p.detail?.trim()) zeilen.push(p.detail.trim());
+  return zeilen.join("\n");
 }
 
 /**

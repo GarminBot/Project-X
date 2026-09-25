@@ -17,14 +17,84 @@
 
 import type { AthleteState } from "./state";
 import { ohneSprachMarker } from "../telegramDatei";
+import { einheitNachricht, tagKurzText, type PlanNachrichtEingabe } from "../planRender";
+import { shiftIsoDate, weekdayShortZurich } from "../time";
+import { publicAppUrl } from "../appUrl";
+import { ESSPLAN_PFAD, essplanHeuteText, type GespeicherterPlan } from "../essplan";
 
 export type QuickReply = {
   /** Fertiger Text an den Athleten. */
   text: string;
   /** Was die Regel getan hat — für die Diagnose auf /admin. */
-  art: "rpe" | "quittung" | "plan" | "status" | "hilfe";
+  art: "rpe" | "quittung" | "plan" | "status" | "hilfe" | "heute" | "morgen" | "woche" | "essplan" | "kalibrieren";
   /** Falls gesetzt: dieses RPE für diese Aktivität speichern. */
   rpe?: { activityId: string; wert: number };
+  /** Falls gesetzt: das Referenzmass fuer Essensfotos loeschen (/kalibrieren). */
+  referenzmassZuruecksetzen?: true;
+  /** Falls gesetzt: das Wochenplan-Angebot stand in der Antwort — merken wie der Cron (essplan_spur.angebotAm). */
+  essplanAngebot?: true;
+};
+
+// ── KURZBEFEHLE ─────────────────────────────────────────────────────────────
+//
+// EINE Liste fuer drei Stellen: das Menue in Telegram (lib/telegramProfil.ts
+// setzt es je verknuepftem Chat), /hilfe und die Erkennung unten. Die
+// Reihenfolge ist die im Menue.
+//
+// Entscheid vom 25.09.2026: ins Menue gehoert, was ein Athlet nachschlagen
+// will — Plan, Zustand, Essen, Hilfe. Bis dahin standen dort /start, /link
+// und /kalibrieren: die ersten zwei braucht nur, wer noch nicht verknuepft
+// ist (alle sechs Telegram-Konten waren es), und das Referenzmass, das
+// /kalibrieren loescht, hatte kein einziger Athlet hinterlegt. /plan, /status
+// und /hilfe verstand der Bot dagegen laengst — sie standen nur nirgends.
+//
+// Jede Antwort kommt ohne Modell aus denselben Daten wie die App: der Plan aus
+// ladePlanSicht (im Athletenzustand), gerendert von lib/planRender.ts; der
+// Essplan aus ladeAktuellenEssplan. Sekunden statt der gemessenen 17-25 s
+// einer Coach-Antwort, und kostenlos.
+export const KURZBEFEHLE = [
+  { befehl: "heute", menue: "Dein Training heute, mit Aufbau" },
+  { befehl: "morgen", menue: "Dein Training morgen" },
+  { befehl: "woche", menue: "Die nächsten 7 Tage" },
+  { befehl: "status", menue: "Erholung, Form und Belastung" },
+  { befehl: "essplan", menue: "Dein Essen heute und die Einkaufsliste" },
+  { befehl: "hilfe", menue: "Was ich alles kann" },
+] as const;
+
+/**
+ * Verstanden, aber nicht im Menue. /kalibrieren steht in /hilfe; /plan
+ * (heute und morgen in einer Zeile) und /help bleiben fuer alle, die sie
+ * schon kennen.
+ */
+export const WEITERE_BEFEHLE = [
+  { befehl: "kalibrieren", hilfe: "Referenzmass für Essensfotos zurücksetzen" },
+  { befehl: "plan", hilfe: null },
+  { befehl: "help", hilfe: null },
+] as const;
+
+export type Kurzbefehl = (typeof KURZBEFEHLE)[number]["befehl"] | (typeof WEITERE_BEFEHLE)[number]["befehl"];
+
+const ALLE_BEFEHLE: readonly string[] = [...KURZBEFEHLE, ...WEITERE_BEFEHLE].map((b) => b.befehl);
+
+/**
+ * "/heute", "/Heute ", "/heute@SniixxBot" → "heute". Alles andere → null.
+ *
+ * Den Zusatz "@Botname" haengt Telegram an, wenn ein Befehl aus einer Liste
+ * kommt, die mehrere Bots kennt. Ohne ihn zu erkennen ginge die Nachricht als
+ * Frage ans Modell. Ein Befehl mit Text dahinter ("/heute bitte kuerzer") ist
+ * eine Frage und bleibt beim Modell.
+ */
+export function leseKurzbefehl(text: string): Kurzbefehl | null {
+  const m = /^\/([a-z]+)(?:@[a-z0-9_]+)?$/i.exec(ohneSprachMarker(text).trim());
+  if (!m) return null;
+  const befehl = m[1].toLowerCase();
+  return ALLE_BEFEHLE.includes(befehl) ? (befehl as Kurzbefehl) : null;
+}
+
+/** Was nicht im Athletenzustand steht und nur ein Befehl braucht — der Aufrufer laedt es gezielt. */
+export type SchnellZusatz = {
+  /** Fuer /essplan: der Plan, der heute gilt (ladeAktuellenEssplan), oder null. */
+  essplan?: GespeicherterPlan | null;
 };
 
 const QUITTUNGEN = [
@@ -77,8 +147,99 @@ function alsRpe(text: string): number | null {
   return n >= 1 && n <= 10 ? n : null;
 }
 
-function formatiereTag(tag: { day: string; date: string; title: string; detail: string }): string {
-  return `${tag.day} ${tag.date}: ${tag.title}${tag.detail ? ` — ${tag.detail}` : ""}`;
+// ── Die Antworten der Befehle ───────────────────────────────────────────────
+
+function einheitenAm(state: AthleteState, datum: string): PlanNachrichtEingabe[] {
+  return state.sicht.tage.filter((t) => t.date === datum);
+}
+
+function datumText(datum: string): string {
+  return tagKurzText({ date: datum, day: weekdayShortZurich(datum) });
+}
+
+/** /heute und /morgen: jede Einheit mit Aufbau, wie auf /plan. */
+function tagAntwort(state: AthleteState, datum: string, wort: string): string {
+  const einheiten = einheitenAm(state, datum);
+  const kopf = `**${wort}, ${datumText(datum)}**`;
+  if (einheiten.length === 0) {
+    return `${kopf}\nNichts geplant. Willst du etwas machen, sag es mir — dann plane ich es ein.`;
+  }
+  return [kopf, ...einheiten.map((e) => einheitNachricht(e, false)), `Mit Videos: ${publicAppUrl()}/plan`].join("\n\n");
+}
+
+/** /woche und /plan: je Tag eine Zeile, eine zweite Einheit darunter mit "+". */
+function tageZeilen(state: AthleteState, anzahl: number): string[] {
+  const zeilen: string[] = [];
+  for (let i = 0; i < anzahl; i++) {
+    const datum = shiftIsoDate(state.today, i);
+    const [erste, ...weitere] = einheitenAm(state, datum);
+    zeilen.push(`**${datumText(datum)}** ${erste ? einheitNachricht(erste, true) : "nichts geplant"}`);
+    for (const e of weitere) zeilen.push(`+ ${einheitNachricht(e, true)}`);
+  }
+  return zeilen;
+}
+
+/** Was der Bot kann — auch fuer /start in einem schon verknuepften Chat (lib/telegram.ts). */
+export function hilfeText(): string {
+  return [
+    "Schreib mir einfach normal — ich kenne dein Training, deinen Plan und deine Werte. Fotos gehen auch (Essen, ein abfotografierter Plan, ein Uhren-Display), dazu Sprachnachrichten, PDFs und GPX-Strecken.",
+    "",
+    "Kurzbefehle — die Antwort kommt sofort, aus denselben Daten wie die App:",
+    ...KURZBEFEHLE.filter((b) => b.befehl !== "hilfe").map((b) => `/${b.befehl} — ${b.menue}`),
+    ...WEITERE_BEFEHLE.flatMap((b) => (b.hilfe ? [`/${b.befehl} — ${b.hilfe}`] : [])),
+  ].join("\n");
+}
+
+function statusText(state: AthleteState): string {
+  const teile: string[] = [];
+  if (state.readiness.hasData) teile.push(`Erholung ${state.readiness.score}/100 (${state.readiness.label})`);
+  if (state.load) teile.push(`Form ${state.load.tsb > 0 ? "+" : ""}${state.load.tsb}, Fitness ${state.load.ctl}`);
+  if (state.acwr != null) teile.push(`Belastungsverhältnis ${state.acwr}`);
+  const kern = teile.length > 0 ? teile.join(" · ") : "Für eine Einschätzung fehlen mir noch Daten — verbinde deine Uhr oder trag ein Training ein.";
+  const zusatz =
+    state.overload.level === "reduzieren"
+      ? "\n\nAchtung: mehrere Zeichen für Überlastung. Nimm die nächste harte Einheit raus."
+      : state.overload.level === "beobachten"
+        ? "\n\nEin Auge drauf — noch kein Grund zur Sorge."
+        : "";
+  return kern + zusatz;
+}
+
+function befehlsAntwort(befehl: Kurzbefehl, state: AthleteState, zusatz: SchnellZusatz): QuickReply {
+  switch (befehl) {
+    case "hilfe":
+    case "help":
+      return { art: "hilfe", text: hilfeText() };
+    case "heute":
+      return { art: "heute", text: tagAntwort(state, state.today, "Heute") };
+    case "morgen":
+      return { art: "morgen", text: tagAntwort(state, shiftIsoDate(state.today, 1), "Morgen") };
+    case "woche":
+      return {
+        art: "woche",
+        text: ["**Deine nächsten 7 Tage**", ...tageZeilen(state, 7), "", `Mit Aufbau: /heute und /morgen · ganzer Plan: ${publicAppUrl()}/plan`].join("\n"),
+      };
+    case "plan":
+      return { art: "plan", text: ["**Das steht an**", ...tageZeilen(state, 2)].join("\n") };
+    case "status":
+      return { art: "status", text: statusText(state) };
+    case "essplan": {
+      const r = essplanHeuteText({
+        plan: zusatz.essplan ?? null,
+        heute: state.today,
+        link: `${publicAppUrl()}${ESSPLAN_PFAD}`,
+        versandtag: state.profile.essplanVersandtag ?? null,
+        spur: state.profile.essplanSpur ?? null,
+      });
+      return r.angebot ? { art: "essplan", text: r.text, essplanAngebot: true } : { art: "essplan", text: r.text };
+    }
+    case "kalibrieren":
+      return {
+        art: "kalibrieren",
+        text: "Referenzmass zurückgesetzt — beim nächsten Essensfoto frage ich wieder nach der Portionsgrösse.",
+        referenzmassZuruecksetzen: true,
+      };
+  }
 }
 
 /**
@@ -95,8 +256,7 @@ export function istSchnellKandidat(text: string): boolean {
   // aushebeln, sonst liefe jede gesprochene Zahl ins Modell.
   const roh = ohneSprachMarker(text).trim();
   if (!roh) return false;
-  const klein = roh.toLowerCase();
-  if (["/hilfe", "/help", "/plan", "/status"].includes(klein)) return true;
+  if (leseKurzbefehl(roh)) return true;
   if (alsRpe(roh) != null) return true;
   return istNurQuittung(roh);
 }
@@ -107,55 +267,23 @@ export function istSchnellKandidat(text: string): boolean {
  *
  * `letzteCoachNachricht` wird gebraucht, um eine blanke Zahl richtig zu
  * deuten: nur wenn der Coach zuletzt selbst nach dem Empfinden gefragt hat,
- * ist „7" ein RPE.
+ * ist „7" ein RPE. Und ein „ja" ist nach einer Frage die Antwort (fragtNach).
+ *
+ * `zusatz` traegt, was nur ein Befehl braucht (/essplan) — der Aufrufer laedt
+ * es, wenn leseKurzbefehl diesen Befehl erkennt.
  */
 export function schnellAntwort(
   text: string,
   state: AthleteState,
   letzteCoachNachricht = "",
+  zusatz: SchnellZusatz = {},
 ): QuickReply | null {
   const roh = ohneSprachMarker(text).trim();
   if (!roh) return null;
-  const klein = roh.toLowerCase();
 
-  // ── /hilfe ──────────────────────────────────────────────────────────────
-  if (klein === "/hilfe" || klein === "/help") {
-    return {
-      art: "hilfe",
-      text:
-        "Schreib mir einfach normal — ich kenne dein Training, deinen Plan und deine Werte.\n\n" +
-        "Kurzbefehle:\n" +
-        "/plan — was heute und morgen ansteht\n" +
-        "/status — Form, Belastung und Erholung\n" +
-        "/kalibrieren — Referenzmass für Essensfotos zurücksetzen\n\n" +
-        "Fotos gehen auch: Essen, ein abfotografierter Plan, ein Uhren-Display. Und Sprachnachrichten — ich lese mit und antworte in Text.",
-    };
-  }
-
-  // ── /plan ───────────────────────────────────────────────────────────────
-  if (klein === "/plan") {
-    const naechste = state.plan.slice(0, 2);
-    if (naechste.length === 0) {
-      return { art: "plan", text: "Für die nächsten Tage ist noch nichts eingetragen. Schau unter Trainingsplan oder frag mich, dann stelle ich etwas zusammen." };
-    }
-    return { art: "plan", text: `Das steht an:\n${naechste.map(formatiereTag).join("\n")}` };
-  }
-
-  // ── /status ─────────────────────────────────────────────────────────────
-  if (klein === "/status") {
-    const teile: string[] = [];
-    if (state.readiness.hasData) teile.push(`Erholung ${state.readiness.score}/100 (${state.readiness.label})`);
-    if (state.load) teile.push(`Form ${state.load.tsb > 0 ? "+" : ""}${state.load.tsb}, Fitness ${state.load.ctl}`);
-    if (state.acwr != null) teile.push(`Belastungsverhältnis ${state.acwr}`);
-    const kern = teile.length > 0 ? teile.join(" · ") : "Für eine Einschätzung fehlen mir noch Daten — verbinde deine Uhr oder trag ein Training ein.";
-    const zusatz =
-      state.overload.level === "reduzieren"
-        ? "\n\nAchtung: mehrere Zeichen für Überlastung. Nimm die nächste harte Einheit raus."
-        : state.overload.level === "beobachten"
-          ? "\n\nEin Auge drauf — noch kein Grund zur Sorge."
-          : "";
-    return { art: "status", text: kern + zusatz };
-  }
+  // ── Kurzbefehle (/heute, /woche, /essplan …) ────────────────────────────
+  const befehl = leseKurzbefehl(roh);
+  if (befehl) return befehlsAntwort(befehl, state, zusatz);
 
   // ── Blanke Zahl als RPE ─────────────────────────────────────────────────
   const wert = alsRpe(roh);

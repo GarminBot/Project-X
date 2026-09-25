@@ -27,13 +27,9 @@ import { publicAppUrl } from "./appUrl";
 export function einrichtungHinweis(): string {
   return `Bevor wir loslegen, richte dich kurz in der App ein — das dauert etwa fünf Minuten: ${publicAppUrl()}/einrichten\n\nDanach schreibe ich dir hier.`;
 }
-import {
-  addMemoryEntry,
-  clearPendingMealCalibration,
-  getAthleteProfile,
-  getUserIdByExternalId,
-  updateAthleteProfile,
-} from "./repo";
+import { addMemoryEntry, getAthleteProfile, getUserIdByExternalId } from "./repo";
+import { chatBefehleNachVerknuepfen } from "./telegramProfil";
+import { hilfeText } from "./engines/quickReply";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { strippeMarker } from "./chatMarker";
 import { entferneFormat, teileText, zuTelegramHtml } from "./textFormat";
@@ -283,8 +279,10 @@ async function linkAndReply(chatId: number, code: string) {
   const name = await coachNameFuer(userId).catch(() => "");
   await sendMessage(
     chatId,
-    `${name ? `Hey, ich bin ${name} — dein Coach. ` : "Verbunden! "}Ab jetzt schreibe ich dir hier: morgens, nach dem Training, und wenn etwas auffällt. Du kannst mir jederzeit schreiben, Fotos oder Sprachnachrichten schicken — ich kenne dein Training, deinen Plan und deine Daten.`,
+    `${name ? `Hey, ich bin ${name} — dein Coach. ` : "Verbunden! "}Ab jetzt schreibe ich dir hier: morgens, nach dem Training, und wenn etwas auffällt. Du kannst mir jederzeit schreiben, Fotos oder Sprachnachrichten schicken — ich kenne dein Training, deinen Plan und deine Daten.\n\nIm Menü unten links stehen Kurzbefehle wie /heute und /woche — die Antwort kommt sofort.`,
   );
+  // Ab jetzt das Menue des Athleten statt /start und /link (lib/telegramProfil.ts).
+  await chatBefehleNachVerknuepfen(userId, chatId);
 }
 
 // Ein Foto kann ALLES sein: Essen, ein abfotografierter Trainingsplan, ein
@@ -551,6 +549,15 @@ export async function handleTelegramUpdate(update: TgUpdate) {
       await linkAndReply(chatId, payload);
       return;
     }
+    // Schon verknuepft (z.B. nach "Verlauf leeren" zeigt Telegram wieder den
+    // START-Knopf): keine Anleitung zum Verknuepfen, sondern was geht — und
+    // das Menue gleich richtig setzen, falls der Takt es noch nicht getan hat.
+    const verknuepft = await getUserIdByExternalId("telegram", String(chatId));
+    if (verknuepft) {
+      await sendMessage(chatId, `Wir sind schon verbunden — schreib mir einfach.\n\n${hilfeText()}`);
+      await chatBefehleNachVerknuepfen(verknuepft, chatId);
+      return;
+    }
     await sendMessage(
       chatId,
       `Hey ${msg.chat.first_name ?? "du"}! Hier schreibt dir dein Sniixx-Coach.\n\nUm mich mit deinem Konto zu verknüpfen: öffne in der App den Coach-Chat → „Telegram verknüpfen“ und tippe auf den Link, der dort erscheint.`,
@@ -605,12 +612,8 @@ export async function handleTelegramUpdate(update: TgUpdate) {
     return;
   }
 
-  if (text?.startsWith("/kalibrieren")) {
-    await updateAthleteProfile(userId, { indexFingerCm: null });
-    await clearPendingMealCalibration(userId);
-    await sendMessage(chatId, "Referenzmass zurückgesetzt — beim nächsten Essensfoto frage ich wieder nach der Portionsgrösse.");
-    return;
-  }
+  // /kalibrieren, /heute, /woche … beantwortet lib/engines/quickReply.ts —
+  // ueber askCoach unten, damit der Web-Chat denselben Verlauf zeigt.
 
   if (msg.photo && msg.photo.length > 0) {
     // Telegram liefert dasselbe Foto in mehreren Auflösungen, kleinste

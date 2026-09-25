@@ -1226,6 +1226,65 @@ export function kurznachricht(p: { plan: GespeicherterPlan; heute: string; link:
   return zeilen.join("\n");
 }
 
+/** Wo der Plan in der App steht — fuer den Link in Mail, Nachricht und /essplan. */
+export const ESSPLAN_PFAD = "/ernaehrung#wochenplan";
+
+/**
+ * Die Antwort auf /essplan im Messenger (lib/engines/quickReply.ts).
+ *
+ * Gewaehlt am 25.09.2026: „das Essen von heute und die Einkaufsliste" — also
+ * der Tag mit Portionen, Protein und Trinkmenge, danach die Liste fuer die
+ * ganze Woche. Ohne gueltigen Plan sagt sie ehrlich, wie es steht: er wird
+ * gerade erstellt, er kommt am Versandtag, er ist abbestellt — oder, wenn nie
+ * gefragt wurde, das Angebot (`angebot: true`, damit der Aufrufer es sich
+ * merkt wie der Cron).
+ */
+export function essplanHeuteText(p: {
+  plan: GespeicherterPlan | null;
+  heute: string;
+  link: string;
+  versandtag: string | null;
+  spur: EssplanSpur | null;
+  /** Nur fuer Tests — sonst die Uhr. */
+  jetztMs?: number;
+}): { text: string; angebot: boolean } {
+  if (p.plan && planGiltAm(p.plan.start, p.heute)) {
+    const tag = p.plan.inhalt.tage.find((x) => x.datum === p.heute);
+    const grund = p.plan.grundlage.tage.find((x) => x.datum === p.heute);
+    const zeilen = [`**Dein Essen heute, ${datumKurz(p.heute)}**`];
+    const kopf = [
+      p.plan.grundlage.proteinZielG != null ? `Protein ${p.plan.grundlage.proteinZielG} g` : null,
+      grund ? literText(grund.trinkenMinMl, grund.trinkenMaxMl) : null,
+    ].filter(Boolean);
+    if (kopf.length > 0) zeilen.push(kopf.join(" · "));
+    if (tag) {
+      if (tag.fokus) zeilen.push(tag.fokus);
+      zeilen.push("", ...tagZeilen(tag));
+    } else {
+      zeilen.push("", "Für heute steht nichts im Plan.");
+    }
+    if (p.plan.inhalt.einkaufsliste.length > 0) {
+      zeilen.push("", `**Einkaufsliste ${zeitraumText(p.plan.start)}**`, einkaufslisteText(p.plan.inhalt));
+    }
+    zeilen.push("", `Die ganze Woche: ${p.link}`);
+    return { text: zeilen.join("\n"), angebot: false };
+  }
+  if (laeuftGerade(p.spur, p.jetztMs ?? Date.now())) {
+    return { text: "Dein Essplan wird gerade erstellt — er kommt in ein, zwei Minuten als eigene Nachricht.", angebot: false };
+  }
+  const versandtag = leseVersandtag(p.versandtag);
+  if (versandtag === KEIN_PLAN) {
+    return { text: "Den Wochen-Essplan hast du abbestellt. Willst du ihn wieder? Sag mir, an welchem Tag er kommen soll.", angebot: false };
+  }
+  if (versandtag) {
+    return {
+      text: `Für heute liegt kein Essplan vor. Der nächste kommt am ${VERSANDTAG_NAMEN[versandtag]} ab ${VERSAND_AB_STUNDE} Uhr — wenn du ihn schon jetzt willst, sag es mir.\n\n${p.link}`,
+      angebot: false,
+    };
+  }
+  return { text: angebotText(), angebot: true };
+}
+
 /** Die Einkaufsliste als Text — fuer das Werkzeug und die Mail. */
 export function einkaufslisteText(inhalt: EssplanInhalt): string {
   return inhalt.einkaufsliste

@@ -24,6 +24,7 @@ import {
   ANGEBOT_SCHLUESSEL,
   angebotText,
   datumKurz,
+  ESSPLAN_PFAD,
   kurznachricht,
   literText,
   leseVersandtag,
@@ -37,7 +38,7 @@ export const ESSPLAN_KIND = "essplan";
 export const ANGEBOT_KIND = "essplan-angebot";
 
 export function essplanLink(): string {
-  return `${publicAppUrl()}/ernaehrung#wochenplan`;
+  return `${publicAppUrl()}${ESSPLAN_PFAD}`;
 }
 
 /**

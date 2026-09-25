@@ -118,3 +118,110 @@ test("ohne Token passiert nichts, und der Takt ruft die Pflege auf", async () =>
   const route = readFileSync(new URL("../app/api/cron/activity-check/route.ts", import.meta.url), "utf8");
   assert.match(route, /await pflegeBotProfil\(\)/, "activity-check ruft die Pflege nicht auf");
 });
+
+// ── Das Menue je verknuepftem Chat (25.09.2026) ────────────────────────────
+//
+// Vorher sahen alle sechs verknuepften Athleten /start, /link, /kalibrieren
+// — und nicht einen der Befehle, die der Bot beantwortet. Jetzt: /start und
+// /link nur VOR dem Verknuepfen, danach das Menue aus lib/engines/quickReply.ts.
+
+const { users, connections } = await import("../db/schema.ts");
+const Q = await import("../lib/engines/quickReply.ts");
+const { trenneVerbindung } = await import("../lib/verbindungTrennen.ts");
+
+async function athletMitTelegram(chatId, meta = { chatId }) {
+  const [u] = await db
+    .insert(users)
+    .values({ email: `menue-${chatId}-${Date.now()}@example.invalid`, name: "Menue" })
+    .returning({ id: users.id });
+  const [c] = await db.insert(connections).values({ userId: u.id, provider: "telegram", externalId: String(chatId), meta }).returning({ id: connections.id });
+  return { userId: u.id, verbindungId: c.id };
+}
+const metaVon = async (id) => (await db.select({ meta: connections.meta }).from(connections).where(eq(connections.id, id)))[0]?.meta;
+
+test("das Menue eines verknuepften Chats ist die Liste, die quickReply beantwortet — und nichts von vorher", () => {
+  assert.deepEqual(
+    P.ATHLETEN_BEFEHLE.map((b) => b.command),
+    Q.KURZBEFEHLE.map((b) => b.befehl),
+  );
+  assert.deepEqual(P.ATHLETEN_BEFEHLE.map((b) => b.command), ["heute", "morgen", "woche", "status", "essplan", "hilfe"], "Entscheid vom 25.09.2026");
+  for (const b of P.ATHLETEN_BEFEHLE) {
+    assert.match(b.command, /^[a-z0-9_]{1,32}$/, `${b.command}: Telegram erlaubt nur a-z, 0-9 und _`);
+    assert.ok(b.description.length >= 3 && b.description.length <= 256, `${b.command}: Beschreibung ausserhalb 3..256`);
+    assert.equal(Q.leseKurzbefehl(`/${b.command}`), b.command, `/${b.command} steht im Menue, aber niemand beantwortet ihn`);
+  }
+  // Nur vor dem Verknuepfen: /start und /link — /kalibrieren steht in keinem Menue mehr.
+  assert.deepEqual(P.BOT_BEFEHLE.map((b) => b.command), ["start", "link"]);
+  assert.equal(P.ATHLETEN_BEFEHLE.some((b) => ["start", "link", "kalibrieren"].includes(b.command)), false);
+  // Verstanden wird /kalibrieren weiterhin, und /hilfe nennt ihn.
+  assert.equal(Q.leseKurzbefehl("/kalibrieren"), "kalibrieren");
+  assert.match(Q.hilfeText(), /\/kalibrieren/);
+});
+
+test("der Takt setzt das Menue je Chat genau einmal, mit dem Chat als Geltungsbereich", async (t) => {
+  process.env.TELEGRAM_BOT_TOKEN = "123:profil";
+  const soll = P.chatBefehleFingerabdruck();
+  const a = await athletMitTelegram(990001);
+  const b = await athletMitTelegram(990002, { chatId: 990002, befehle: soll });
+  t.after(async () => {
+    for (const x of [a, b]) await db.delete(users).where(eq(users.id, x.userId));
+  });
+  // Andere Telegram-Verbindungen der lokalen Datenbank duerfen mitlaufen —
+  // gezaehlt wird nur, was an UNSERE Chats geht.
+  const aufrufe = netz();
+  await P.pflegeChatBefehle();
+  const an = (id) => aufrufe.filter((x) => x.rumpf.scope?.chat_id === id);
+  assert.equal(an(990001).length, 1, "der Chat ohne Stand bekommt sein Menue");
+  assert.equal(an(990001)[0].methode, "setMyCommands");
+  assert.deepEqual(an(990001)[0].rumpf.commands, P.ATHLETEN_BEFEHLE);
+  assert.deepEqual(an(990001)[0].rumpf.scope, { type: "chat", chat_id: 990001 });
+  assert.equal(an(990002).length, 0, "ein Chat mit aktuellem Stand kostet keinen Aufruf");
+  const m = await metaVon(a.verbindungId);
+  assert.equal(m.befehle, soll);
+  assert.equal(m.chatId, 990001, "die chatId in meta bleibt stehen");
+
+  aufrufe.length = 0;
+  await P.pflegeChatBefehle();
+  assert.equal(an(990001).length, 0, "zweiter Takt: nichts mehr zu tun");
+});
+
+test("lehnt Telegram einen Chat ab, wird er erst nach sechs Stunden wieder versucht", async (t) => {
+  process.env.TELEGRAM_BOT_TOKEN = "123:profil";
+  const a = await athletMitTelegram(990003);
+  t.after(async () => db.delete(users).where(eq(users.id, a.userId)));
+  const t0 = new Date("2026-09-25T10:00:00Z");
+  let aufrufe = netz({ ablehnen: ["setMyCommands"] });
+  await P.pflegeChatBefehle(t0);
+  const an = () => aufrufe.filter((x) => x.rumpf.scope?.chat_id === 990003);
+  assert.equal(an().length, 1);
+  const m = await metaVon(a.verbindungId);
+  assert.equal(m.befehle, undefined, "abgelehnt heisst nicht gesetzt");
+  assert.match(m.befehleVersuch.fehler, /Bad Request/);
+
+  aufrufe.length = 0;
+  await P.pflegeChatBefehle(new Date(t0.getTime() + 60 * 60_000));
+  assert.equal(an().length, 0, "nach einer Stunde noch kein neuer Versuch");
+
+  aufrufe = netz();
+  await P.pflegeChatBefehle(new Date(t0.getTime() + 6 * 60 * 60_000 + 1));
+  assert.equal(an().length, 1, "nach sechs Stunden wieder");
+  assert.equal((await metaVon(a.verbindungId)).befehle, P.chatBefehleFingerabdruck());
+});
+
+test("Verknuepfen setzt das Menue sofort, Trennen nimmt es wieder weg", async (t) => {
+  process.env.TELEGRAM_BOT_TOKEN = "123:profil";
+  const a = await athletMitTelegram(990004);
+  t.after(async () => db.delete(users).where(eq(users.id, a.userId)));
+  const aufrufe = netz();
+  await P.chatBefehleNachVerknuepfen(a.userId, 990004);
+  assert.deepEqual(aufrufe.map((x) => [x.methode, x.rumpf.scope?.chat_id]), [["setMyCommands", 990004]]);
+  assert.equal((await metaVon(a.verbindungId)).befehle, P.chatBefehleFingerabdruck(), "der Takt muss es nicht nochmal setzen");
+
+  aufrufe.length = 0;
+  await trenneVerbindung(a.userId, "telegram");
+  assert.deepEqual(aufrufe.map((x) => [x.methode, x.rumpf.scope]), [["deleteMyCommands", { type: "chat", chat_id: 990004 }]]);
+  assert.equal(await metaVon(a.verbindungId), undefined, "die Verbindung ist weg");
+  // Und der Takt ruft die Pflege der Chat-Menues auf.
+  const route = readFileSync(new URL("../app/api/cron/activity-check/route.ts", import.meta.url), "utf8");
+  assert.match(route, /await pflegeChatBefehle\(\)/);
+});

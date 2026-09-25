@@ -8,7 +8,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
-import { istSchnellKandidat, schnellAntwort } from "./engines/quickReply";
+import { istSchnellKandidat, leseKurzbefehl, schnellAntwort, type SchnellZusatz } from "./engines/quickReply";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
 import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
@@ -44,6 +44,8 @@ import {
   getRaces,
   recordCoachTurn,
   updateActivityFeedback,
+  updateAthleteProfile,
+  clearPendingMealCalibration,
   type ConnectionProvider,
   upsertConnection,
   getLatestGarminSnapshot,
@@ -52,7 +54,7 @@ import {
 import type { CoachTurnLog } from "@/db/schema";
 import { todayIsoIn, todayIsoZurich, todayRangeZurich } from "./time";
 import { ladeEigenePrognoseKontext } from "./eigenePrognoseLaden";
-import { ladeAktuellenEssplan } from "./essplanRepo";
+import { ladeAktuellenEssplan, merkeEssplanSpur } from "./essplanRepo";
 import { getWeather, weatherToText } from "./weather";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
@@ -122,12 +124,24 @@ async function beantworteOhneModell(userId: string, userText: string): Promise<s
     const state = await loadAthleteState(userId);
     // Die letzte Coach-Nachricht entscheidet, ob eine blanke Zahl ein RPE ist.
     const letzte = (await getCoachMessages(userId, 2, 10)).filter((m) => m.role === "assistant").at(-1)?.content ?? "";
-    const antwort = schnellAntwort(userText, state, letzte);
+    // Was nur ein Befehl braucht, wird nur fuer ihn geladen: der Essplan steht
+    // nicht im Athletenzustand, und jede andere Schnellantwort kaeme ohne aus.
+    const zusatz: SchnellZusatz = {};
+    if (leseKurzbefehl(userText) === "essplan") zusatz.essplan = await ladeAktuellenEssplan(userId, state.today);
+    const antwort = schnellAntwort(userText, state, letzte, zusatz);
     if (!antwort) return null;
 
     if (antwort.rpe) {
       await updateActivityFeedback(userId, antwort.rpe.activityId, { rpe: antwort.rpe.wert });
     }
+    if (antwort.referenzmassZuruecksetzen) {
+      await updateAthleteProfile(userId, { indexFingerCm: null });
+      await clearPendingMealCalibration(userId);
+    }
+    // Wie der Cron beim einmaligen Angebot (lib/essplanRunde.ts): der Coach
+    // liest im Kontext "angeboten am …" und weiss, worauf ein "Ja, montags"
+    // antwortet.
+    if (antwort.essplanAngebot) await merkeEssplanSpur(userId, { angebotAm: state.today });
     await addCoachMessage(userId, "user", userText);
     await addCoachMessage(userId, "assistant", antwort.text);
     await recordCoachTurn(userId, {

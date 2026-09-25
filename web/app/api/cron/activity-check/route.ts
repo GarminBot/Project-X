@@ -44,7 +44,7 @@ import { schuetteFaelligeAus } from "@/lib/empfehlungen";
 import { pruefeRegistrierungen } from "@/lib/registrierungen";
 import { pruefeProbezeitMails } from "@/lib/probezeitMail";
 import { pruefeEssplaene } from "@/lib/essplanRunde";
-import { pflegeBotProfil } from "@/lib/telegramProfil";
+import { pflegeBotProfil, pflegeChatBefehle } from "@/lib/telegramProfil";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
 import { alterMinuten, lesePuls, merkePuls, WATCHDOG_GRENZE_MIN, merkeLauf } from "@/lib/heartbeat";
 import { meldeLaufLage, sendeOpsAlarm } from "@/lib/opsAlarm";
@@ -156,6 +156,13 @@ async function lauf(anfrageUrl: string) {
   const botProfil = await pflegeBotProfil();
   if (botProfil.art === "gesetzt" || botProfil.art === "fehlgeschlagen") {
     console.warn("Telegram-Bot-Profil:", JSON.stringify(botProfil));
+  }
+  // Das Menue je verknuepftem Chat (/heute, /woche, /essplan …): gesetzt beim
+  // Verknuepfen, hier nachgezogen — fuer Chats, die schon vorher verknuepft
+  // waren, und nach jeder Aenderung der Liste. Normalfall: kein Netzaufruf.
+  const chatMenues = await pflegeChatBefehle();
+  if (chatMenues.gesetzt > 0 || chatMenues.fehlgeschlagen > 0 || chatMenues.grund) {
+    console.warn("Telegram-Menues je Chat:", JSON.stringify(chatMenues));
   }
 
   // Die zwei Mails zum Ende des freien Zugangs (lib/probezeitMail.ts).

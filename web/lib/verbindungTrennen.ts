@@ -237,6 +237,22 @@ export async function trenneVerbindung(
     }
   }
 
+  // Telegram: das Menue des Athleten (/heute, /woche …) aus dem Chat nehmen —
+  // danach sieht er wieder /start und /link, wie jeder unverknuepfte Chat.
+  // Best-effort wie oben: das Trennen muss in jedem Fall wirken.
+  if (provider === "telegram") {
+    try {
+      const conn = await getConnection(userId, "telegram");
+      if (conn?.externalId) {
+        const { entferneChatBefehle } = await import("./telegramProfil");
+        const grund = await entferneChatBefehle(conn.externalId);
+        if (grund) console.warn("Telegram-Menue beim Trennen nicht entfernt:", grund);
+      }
+    } catch (err) {
+      console.warn("Telegram-Menue beim Trennen nicht entfernt:", err);
+    }
+  }
+
   await deleteConnection(userId, provider);
   const source = SOURCE_BY_PROVIDER[provider];
   if (source) {
