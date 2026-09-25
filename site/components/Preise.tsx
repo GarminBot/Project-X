@@ -28,8 +28,8 @@ export default function Preise({ kompakt = false }: { kompakt?: boolean }) {
   return (
     <div className="staffel grid gap-4 sm:grid-cols-2 lg:gap-6">
       {karten.map((k) => (
-        <div key={k.name} className={["hebe hebt-sich flex flex-col rounded-[18px] border p-7 sm:p-9", k.betont ? "border-akzent bg-toenung" : "border-linie bg-papier"].join(" ")}>
-          <p className="text-[13px] font-semibold uppercase tracking-[0.1em] text-grau">{k.name}</p>
+        <div key={k.name} className={["hebe hebt-sich flex flex-col rounded-[16px] border p-5 min-[360px]:p-7 sm:p-9", k.betont ? "border-akzent bg-toenung" : "border-linie bg-papier"].join(" ")}>
+          <p className="text-[13px] font-semibold uppercase tracking-[0.06em] text-grau">{k.name}</p>
           <p className="ziffern mt-6 text-[56px] font-extrabold leading-none tracking-[-0.04em] text-tinte sm:text-[64px]">
             {k.preis}
             <span className="ml-2 text-[16px] font-medium tracking-normal text-grau">{k.einheit}</span>

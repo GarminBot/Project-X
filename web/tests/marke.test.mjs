@@ -45,13 +45,20 @@ test("ein Zeichen: SVG, Kopfzeile und Offline-Seite zeichnen dieselbe Kachel und
   }
 });
 
-test(
-  "die Website zeichnet dasselbe Zeichen",
-  { todo: "Runde 2 (25.09.2026): erst die App, danach Website und Sync-App" },
-  () => {
-    assert.deepEqual(zeichnung(lies("../site/public/favicon.svg")), zeichnung(ZEICHEN));
-  },
-);
+// Die Website ist seit der zweiten Runde (25.09.2026) umgestellt; ihr Logo
+// (site/components/Wortmarke.tsx) zeichnet Kachel und i mit denselben Pfaden.
+test("die Website zeichnet dasselbe Zeichen — Favicon und Logo der Kopfzeile", () => {
+  assert.deepEqual(zeichnung(lies("../site/public/favicon.svg")), zeichnung(ZEICHEN));
+  const logo = lies("../site/components/Wortmarke.tsx");
+  for (const teil of zeichnung(ZEICHEN)) {
+    assert.ok(zeichnung(logo).includes(teil), `site/components/Wortmarke.tsx zeichnet ${teil.slice(0, 60)} nicht`);
+  }
+  // Und die Wortmarke selbst: dieselben Pfade wie in der App.
+  const pfade = (t) => [...t.matchAll(/d="([^"]+)"/g)].map((m) => m[1]);
+  const app = pfade(lies("components/Wortmarke.tsx"));
+  assert.equal(app.length, 3);
+  for (const d of app) assert.ok(pfade(logo).includes(d), "die Wortmarke der Website weicht von der der App ab");
+});
 
 test("die Kopfzeile zeigt Zeichen und Wortmarke, nirgends mehr der S-Bogen", () => {
   const nav = lies("components/Nav.tsx");

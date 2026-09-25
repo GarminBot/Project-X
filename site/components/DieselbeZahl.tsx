@@ -23,7 +23,7 @@ export default function DieselbeZahl({ className = "", thema, nebeneinander = fa
     <figure className={className}>
       <div className={nebeneinander ? "staffel grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-end lg:gap-8" : "staffel space-y-5"}>
         <div className="hebe">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-grau">Auf der Startseite</p>
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-grau">Auf der Startseite</p>
           <Bild
             name="dashboard-zahlen"
             thema={thema}
@@ -32,7 +32,7 @@ export default function DieselbeZahl({ className = "", thema, nebeneinander = fa
           />
         </div>
         <div className="hebe">
-          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-grau">Im Chat</p>
+          <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-grau">Im Chat</p>
           <Bild
             name="chat-zahl"
             thema={thema}

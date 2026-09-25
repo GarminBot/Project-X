@@ -5,7 +5,8 @@
 // strukturierten Daten der Startseite (lib/metadaten.ts) nennen ein Logo,
 // das Google mindestens 112 px gross verlangt. Beides aus der EINEN Quelle
 // der Website, der Kurzform "ii". Seit dem 24.09.2026 traegt die App
-// dasselbe Zeichen (web/public/marke/sniixx.svg, vorher ein S);
+// dasselbe Zeichen (web/public/marke/sniixx.svg, vorher ein S), seit dem
+// 25.09.2026 in Signalrot und der Form „Schräg";
 // web/tests/marke.test.mjs haelt beide Zeichnungen gleich.
 //
 // Das ICO traegt 16, 32 und 48 px als PNG-Eintraege: 48 ist die Groesse,
@@ -23,10 +24,11 @@ import sharp from "sharp";
 const SITE = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const svg = await readFile(path.join(SITE, "public", "favicon.svg"));
 
-// Die SVG hat einen viewBox von 64; density hebt das Raster auf die
-// Zielgroesse, damit nichts aus einem kleineren Bild hochskaliert wird.
+// Die SVG hat einen viewBox von 100 (seit Signalrot, 25.09.2026; vorher 64);
+// density hebt das Raster auf die Zielgroesse, damit nichts aus einem
+// kleineren Bild hochskaliert wird.
 async function png(px) {
-  return sharp(svg, { density: Math.max(72, Math.ceil((72 * px) / 64)) })
+  return sharp(svg, { density: Math.max(72, Math.ceil((72 * px) / 100)) })
     .resize(px, px, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .png({ compressionLevel: 9 })
     .toBuffer();

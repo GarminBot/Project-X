@@ -1,9 +1,9 @@
 /**
- * Der Knopf der Website: eine Pille, der Pfeil in seinem eigenen Kreis,
- * beim Klick ein Druckpunkt (globals.css, .knopf). Zwei Staerken: `voll`
- * (Akzent, der eine Weg ins Konto) und `leise` (Haarlinie, alles andere).
- * Innerhalb von .nacht wird der volle Knopf von selbst hell — die Tokens
- * drehen sich, die Komponente nicht.
+ * Der Knopf der Website, wie in der Vorlage „B2 · Signalrot": 48 px hoch,
+ * Radius 10, der Pfeil in einem eigenen Feld, beim Klick ein Druckpunkt
+ * (globals.css, .knopf). Zwei Staerken: `voll` (Signalrot, der eine Weg ins
+ * Konto) und `leise` (Haarlinie, alles andere). Der volle Knopf bleibt auch
+ * in der Nacht und dunkel Signalrot mit Weiss (--akzent-flaeche).
  *
  * Immer ein <a>: jeder Knopf dieser Website fuehrt irgendwohin.
  */
@@ -21,7 +21,7 @@ export default function Knopf({
   children: React.ReactNode;
 }) {
   return (
-    <a href={href} className={["knopf", art === "voll" ? "knopf-voll" : "knopf-leise", ohnePfeil ? "px-4 py-2.5" : "", "text-[15px]", className].join(" ")}>
+    <a href={href} className={["knopf", art === "voll" ? "knopf-voll" : "knopf-leise", ohnePfeil ? "px-5" : "", "text-[15px]", className].join(" ")}>
       <span className="py-1">{children}</span>
       {!ohnePfeil && (
         <span aria-hidden="true" className="knopf-pfeil">

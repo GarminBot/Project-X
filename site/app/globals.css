@@ -29,26 +29,40 @@
   Schicht gewinnt jede eigene Regel gegen jede Utility - .foto {position:
   relative} haette dann "absolute inset-0" im Hero still ausgehebelt.
 */
-:root {
-  --papier: #fcfdfc;
-  --tinte: #121615;
-  --grau: #505854;
-  --linie: #dadfdb;
-  --akzent: #1e5c3f;
-  --akzent-text: #ffffff;
-  --toenung: #e7efea;
+/*
+  SIGNALROT (seit 25.09.2026, Vorlage „B2 · Signalrot", dieselbe Marke wie die
+  App — web/app/globals.css): Papier, Tinte, Signalrot hell; Russ und Hellrot
+  dunkel. Die Nacht ist Russ statt Tannengruen. Bis dahin stand hier das
+  Tannengruen der Richtung A.
 
-  /* Die Nacht: das Tannengruen als Grund. Wirkt nur ueber .nacht / .nacht-text. */
-  --nacht: #0e2419;
-  --nacht-tinte: #eef4f0;
-  --nacht-grau: #a7bdb0;
-  --nacht-linie: rgba(238, 244, 240, 0.16);
-  --nacht-toenung: rgba(238, 244, 240, 0.07);
-  --nacht-akzent: #8bd4ab;
-  --nacht-akzent-text: #05130c;
+  Wie in der App ZWEI Rot-Tokens, weil ein Rot nicht ueberall lesbar ist:
+    --akzent          Rot als Schrift, Linie, Marke. Auf dunklem Grund
+                      Hellrot: Signalrot als Text auf Russ hat nur 3.86:1.
+    --akzent-flaeche  Die Flaeche eines Knopfs: IMMER Signalrot mit Weiss
+                      (4.86:1). Hellrot mit Weiss haette nur 3.1:1.
+  Auf der Toenung steht Tinte, nicht Rot (Signalrot darauf: 4.0:1).
+*/
+:root {
+  --papier: #faf7f6;
+  --tinte: #1c1414;
+  --grau: #62585a;
+  --linie: #e8dedc;
+  --akzent: #d92b20;
+  --akzent-flaeche: #d92b20;
+  --akzent-text: #ffffff;
+  --toenung: #fbe4e1;
+
+  /* Die Nacht: Russ als Grund. Wirkt nur ueber .nacht / .nacht-text. */
+  --nacht: #1a0f0e;
+  --nacht-tinte: #f7efee;
+  --nacht-grau: #bba9a6;
+  --nacht-linie: rgba(247, 239, 238, 0.16);
+  --nacht-toenung: rgba(247, 239, 238, 0.07);
+  --nacht-akzent: #ff5a4f;
+  --nacht-akzent-text: #ffffff;
 
   /* Ein Schatten, in der Tinte getoent, fuer das, was ueber dem Papier schwebt. */
-  --schatten: 0 32px 70px -28px rgba(18, 22, 21, 0.38), 0 2px 6px -2px rgba(18, 22, 21, 0.08);
+  --schatten: 0 32px 70px -28px rgba(28, 20, 20, 0.38), 0 2px 6px -2px rgba(28, 20, 20, 0.08);
 
   /* Bewegung: zwei Kurven, drei Dauern. Keine weitere, sonst zerfaellt es. */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -60,15 +74,17 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --papier: #0f1311;
-    --tinte: #edf0ed;
-    --grau: #a9b1ab;
-    --linie: #2c332e;
-    --akzent: #8bd4ab;
-    --akzent-text: #05130c;
-    --toenung: #17251d;
-    --nacht: #061a10;
-    --nacht-linie: rgba(238, 244, 240, 0.14);
+    --papier: #1a0f0e;
+    --tinte: #f7efee;
+    --grau: #bba9a6;
+    --linie: #3a2a28;
+    --akzent: #ff5a4f;
+    --akzent-flaeche: #d92b20;
+    --akzent-text: #ffffff;
+    --toenung: #3f1c19;
+    /* Dunkel ist das Papier schon Russ — die Nacht eine Stufe tiefer. */
+    --nacht: #110807;
+    --nacht-linie: rgba(247, 239, 238, 0.14);
     --schatten: 0 32px 70px -28px rgba(0, 0, 0, 0.75), 0 2px 6px -2px rgba(0, 0, 0, 0.4);
   }
 }
@@ -79,6 +95,7 @@
   --color-grau: var(--grau);
   --color-linie: var(--linie);
   --color-akzent: var(--akzent);
+  --color-akzent-flaeche: var(--akzent-flaeche);
   --color-akzent-text: var(--akzent-text);
   --color-toenung: var(--toenung);
   --color-nacht: var(--nacht);
@@ -105,6 +122,19 @@
   h2,
   h3 {
     text-wrap: balance;
+  }
+
+  /* Unter 360 px passen lange Zusammensetzungen in 34-px-Titeln nicht mehr
+     auf eine Zeile — gemessen am 25.09.2026: Startseite 334 px breit bei
+     320 px Fenster, die Seite rollte seitlich. Nur hier trennen, damit
+     breitere Titel nie ein Trennzeichen bekommen. */
+  @media (max-width: 359px) {
+    h1,
+    h2,
+    h3 {
+      hyphens: auto;
+      overflow-wrap: break-word;
+    }
   }
 
   p {
@@ -139,8 +169,8 @@
     left: -999px;
     top: 0.75rem;
     z-index: 60;
-    border-radius: 9999px;
-    background: var(--akzent);
+    border-radius: 10px;
+    background: var(--akzent-flaeche);
     color: var(--akzent-text);
     padding: 0.6rem 1rem;
     font-weight: 700;
@@ -242,7 +272,7 @@
     inset: 0;
     z-index: 1;
     pointer-events: none;
-    background: linear-gradient(to top, rgba(7, 26, 16, 0.8) 0%, rgba(7, 26, 16, 0.44) 38%, rgba(7, 26, 16, 0.08) 72%, rgba(7, 26, 16, 0) 100%);
+    background: linear-gradient(to top, rgba(26, 15, 14, 0.8) 0%, rgba(26, 15, 14, 0.44) 38%, rgba(26, 15, 14, 0.08) 72%, rgba(26, 15, 14, 0) 100%);
   }
   /* Fuer Titel ueber einem Foto: dunkler und bis oben, damit Weiss auch ueber Nebel liest. */
   .schleier-stark::after {
@@ -251,7 +281,7 @@
     inset: 0;
     z-index: 1;
     pointer-events: none;
-    background: linear-gradient(to top, rgba(7, 26, 16, 0.88) 0%, rgba(7, 26, 16, 0.56) 42%, rgba(7, 26, 16, 0.3) 78%, rgba(7, 26, 16, 0.22) 100%);
+    background: linear-gradient(to top, rgba(26, 15, 14, 0.88) 0%, rgba(26, 15, 14, 0.56) 42%, rgba(26, 15, 14, 0.3) 78%, rgba(26, 15, 14, 0.22) 100%);
   }
   .schleier-links::after {
     content: "";
@@ -259,7 +289,7 @@
     inset: 0;
     z-index: 1;
     pointer-events: none;
-    background: linear-gradient(to right, rgba(7, 26, 16, 0.76) 0%, rgba(7, 26, 16, 0.5) 34%, rgba(7, 26, 16, 0.12) 68%, rgba(7, 26, 16, 0) 100%);
+    background: linear-gradient(to right, rgba(26, 15, 14, 0.76) 0%, rgba(26, 15, 14, 0.5) 34%, rgba(26, 15, 14, 0.12) 68%, rgba(26, 15, 14, 0) 100%);
   }
   .ueber-foto {
     position: relative;
@@ -407,15 +437,19 @@
   }
 
   /* ----------------------------------------------------------------------
-     Knoepfe: Pille, Pfeil im eigenen Kreis, Druckpunkt beim Klick. Nur
-     Farbe und transform werden animiert.
+     Knoepfe wie in der Vorlage „B2 · Signalrot" und in der App: 48 px hoch,
+     Radius 10, Gewicht 600, der volle Knopf IMMER Signalrot mit Weiss (auch
+     in der Nacht und dunkel). Der Pfeil sitzt in einem eigenen Feld mit
+     Radius 6 — konzentrisch zum Knopf. Bis zum 25.09.2026 eine Pille mit
+     Pfeil im Kreis. Nur Farbe und transform werden animiert.
      ---------------------------------------------------------------------- */
   .knopf {
     display: inline-flex;
     align-items: center;
     gap: 0.75rem;
-    border-radius: 9999px;
-    font-weight: 700;
+    min-height: 3rem;
+    border-radius: 10px;
+    font-weight: 600;
     line-height: 1;
     white-space: nowrap;
     transition:
@@ -429,20 +463,20 @@
   }
   .knopf-pfeil {
     display: inline-flex;
-    width: 1.75rem;
-    height: 1.75rem;
+    width: 2.25rem;
+    height: 2.25rem;
     flex: none;
     align-items: center;
     justify-content: center;
-    border-radius: 9999px;
+    border-radius: 6px;
     transition:
       transform var(--dauer) var(--ease-out),
       background-color var(--dauer) var(--ease-out);
   }
   .knopf-voll {
-    background: var(--akzent);
-    color: var(--akzent-text);
-    padding: 0.5rem 0.5rem 0.5rem 1.4rem;
+    background: var(--akzent-flaeche);
+    color: #ffffff;
+    padding: 0.375rem 0.375rem 0.375rem 1.25rem;
   }
   .knopf-voll .knopf-pfeil {
     background: rgba(255, 255, 255, 0.18);
@@ -450,14 +484,15 @@
   .knopf-leise {
     border: 1px solid var(--linie);
     color: var(--tinte);
-    padding: 0.5rem 0.5rem 0.5rem 1.2rem;
+    padding: 0.375rem 0.375rem 0.375rem 1.25rem;
   }
   .knopf-leise .knopf-pfeil {
     background: var(--toenung);
   }
   @media (hover: hover) and (pointer: fine) {
+    /* Dunkler gemischt mit Schwarz, nicht mit der Tinte: die ist dunkel hell. */
     .knopf-voll:hover {
-      background: color-mix(in srgb, var(--akzent) 86%, var(--tinte));
+      background: color-mix(in srgb, var(--akzent-flaeche) 88%, #000000);
     }
     .knopf-leise:hover {
       border-color: var(--grau);

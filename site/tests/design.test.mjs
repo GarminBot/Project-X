@@ -106,7 +106,9 @@ test("die Tokens stehen in globals.css, hell und dunkel — dazu die Nacht und d
     const vorkommen = CSS.split(`${t}:`).length - 1;
     assert.ok(vorkommen >= 2, `${t} muss hell UND dunkel definiert sein`);
   }
-  assert.ok(CSS.includes("#1e5c3f"), "das Tannengruen der App fehlt");
+  // Seit Signalrot (25.09.2026) dasselbe Rot wie die App (web/app/globals.css).
+  assert.ok(CSS.includes("#d92b20"), "das Signalrot der App fehlt");
+  assert.ok(!CSS.includes("#1e5c3f"), "das Tannengruen von vorher steht noch in globals.css");
   assert.ok(/Schibsted Grotesk/.test(CSS), "die Schrift der Richtung A fehlt");
   // Die Nacht setzt nur Tokens neu — sie ist kein zweites Thema.
   const nacht = CSS.slice(CSS.indexOf(".nacht {"), CSS.indexOf("}", CSS.indexOf(".nacht {")));

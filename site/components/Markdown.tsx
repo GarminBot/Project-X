@@ -73,7 +73,7 @@ function Tabelle({ kopf, zeilen }: { kopf: Inline[][]; zeilen: Inline[][][] }) {
               {kopf.map((z, i) => (
                 <th
                   key={i}
-                  className="border-b border-tinte py-2 pr-6 text-left align-bottom text-[12px] font-semibold uppercase tracking-[0.08em] text-grau"
+                  className="border-b border-tinte py-2 pr-6 text-left align-bottom text-[12px] font-semibold uppercase tracking-[0.06em] text-grau"
                 >
                   <Text teile={z} />
                 </th>
@@ -91,7 +91,7 @@ function Tabelle({ kopf, zeilen }: { kopf: Inline[][]; zeilen: Inline[][][] }) {
                   className={[
                     "block align-top text-grau [overflow-wrap:anywhere] md:table-cell md:py-3 md:pr-6",
                     labels[j]
-                      ? "py-1 before:block before:text-[11px] before:uppercase before:tracking-[0.08em] before:text-grau md:before:hidden before:content-[attr(data-label)]"
+                      ? "py-1 before:block before:text-[11px] before:uppercase before:tracking-[0.06em] before:text-grau md:before:hidden before:content-[attr(data-label)]"
                       : "py-0.5",
                     j === 0 ? "font-bold text-tinte md:w-[24%]" : "",
                   ].join(" ")}

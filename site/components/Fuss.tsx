@@ -32,7 +32,7 @@ export default function Fuss() {
             )}
           </div>
           <nav aria-label="Seiten" className="space-y-2.5 text-[15px]">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-grau">Seiten</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-grau">Seiten</p>
             {[...HAUPT_SEITEN, ...WEITERE_SEITEN].map((s) => (
               <Link key={s.pfad} href={s.pfad} className="block text-tinte hover:text-akzent">
                 {s.titel}
@@ -43,7 +43,7 @@ export default function Fuss() {
             </a>
           </nav>
           <nav aria-label="Rechtliches" className="space-y-2.5 text-[15px]">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-grau">Rechtliches</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-grau">Rechtliches</p>
             {RECHTS_SEITEN.map((s) => (
               <Link key={s.pfad} href={s.pfad} className="block text-tinte hover:text-akzent">
                 {s.titel}

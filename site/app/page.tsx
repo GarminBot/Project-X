@@ -144,8 +144,8 @@ export default function StartSeite() {
         <div className="nacht-text ueber-foto mx-auto flex min-h-[660px] w-full max-w-[1280px] flex-col justify-end px-5 pb-12 pt-32 sm:px-8 sm:pb-16 lg:min-h-[min(88svh,940px)]">
           <div className="grid gap-10 md:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] md:items-end md:gap-14">
             <div>
-              {/* Weiss statt Akzent: das helle Gruen steht hier ueber Nebel und Himmel, wo es nicht traegt. */}
-              {hero.kopf.kicker && <p className="auftritt mb-5 text-[13px] font-semibold uppercase tracking-[0.1em] text-tinte/85">{hero.kopf.kicker}</p>}
+              {/* Weiss statt Akzent: das Hellrot steht hier ueber Nebel und Himmel, wo es nicht traegt. */}
+              {hero.kopf.kicker && <p className="auftritt mb-5 text-[13px] font-semibold uppercase tracking-[0.06em] text-tinte/85">{hero.kopf.kicker}</p>}
               <h1 className="auftritt max-w-[13ch] text-[44px] font-extrabold leading-[0.95] tracking-[-0.035em] text-tinte sm:text-[64px] lg:text-[84px]" style={VERZUG(80)}>
                 {hero.kopf.titel}
               </h1>
@@ -199,7 +199,7 @@ export default function StartSeite() {
             <div className="hebe">
               <Markdown text={problem.text} />
             </div>
-            <Foto name="problem" sizes="(min-width: 1024px) 42vw, 100vw" className="hebe aspect-[3/2] rounded-[12px]" />
+            <Foto name="problem" sizes="(min-width: 1024px) 42vw, 100vw" className="hebe aspect-[3/2] rounded-[16px]" />
           </div>
           <Beispielwoche className="self-start lg:pt-1" />
         </div>
@@ -351,7 +351,7 @@ export default function StartSeite() {
             </Knopf>
           </div>
           <figure className="hebe">
-            <Foto name="zuerich" sizes="(min-width: 1024px) 50vw, 100vw" className="aspect-[3/2] rounded-[12px]" />
+            <Foto name="zuerich" sizes="(min-width: 1024px) 50vw, 100vw" className="aspect-[3/2] rounded-[16px]" />
             <figcaption className="mt-3 text-[13px] text-grau">Bürkliplatz, Zürich. Die Datenbank steht in der Region Zürich.</figcaption>
           </figure>
         </div>

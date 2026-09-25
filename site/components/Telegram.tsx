@@ -24,9 +24,9 @@ export default function Telegram({
 }) {
   return (
     <figure className={`w-full max-w-[420px] ${className}`}>
-      <div className="schwebt rounded-[22px] border border-linie bg-papier">
+      <div className="schwebt rounded-[16px] border border-linie bg-papier">
         <div className="flex items-center gap-3 border-b border-linie px-4 py-3">
-          <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-akzent text-[15px] font-extrabold text-akzent-text">
+          <span aria-hidden="true" className="flex h-9 w-9 items-center justify-center rounded-full bg-akzent-flaeche text-[15px] font-extrabold text-akzent-text">
             {name.slice(0, 1)}
           </span>
           <span className="leading-tight">

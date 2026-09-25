@@ -30,7 +30,7 @@ const WOCHE: Zeile[] = [
   { tag: "So", vorher: "Longrun 90 Min", nachher: "Longrun 90 Min" },
 ];
 
-const KOPF = "text-[11px] font-semibold uppercase tracking-[0.1em] text-grau";
+const KOPF = "text-[11px] font-semibold uppercase tracking-[0.06em] text-grau";
 
 export default function Beispielwoche({ className = "" }: { className?: string }) {
   return (

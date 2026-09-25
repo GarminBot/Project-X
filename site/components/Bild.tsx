@@ -45,7 +45,7 @@ export default function Bild({
       loading={sofort ? "eager" : "lazy"}
       fetchPriority={sofort ? "high" : undefined}
       decoding="async"
-      className={["block h-auto w-full", rahmen === "haarlinie" ? "rounded-[8px] border border-linie" : ""].join(" ")}
+      className={["block h-auto w-full", rahmen === "haarlinie" ? "rounded-[10px] border border-linie" : ""].join(" ")}
     />
   );
   const bild = thema ? (
@@ -63,5 +63,5 @@ export default function Bild({
       </div>
     );
   }
-  return <div className={`${schwebt ? "schwebt rounded-[8px]" : ""} ${className}`}>{bild}</div>;
+  return <div className={`${schwebt ? "schwebt rounded-[10px]" : ""} ${className}`}>{bild}</div>;
 }

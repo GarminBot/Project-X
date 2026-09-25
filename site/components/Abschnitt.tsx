@@ -31,7 +31,7 @@ export default function Abschnitt({
       <div className={["mx-auto w-full max-w-[1280px] px-5 sm:px-8", eng ? "py-14 sm:py-20" : "py-16 sm:py-24 lg:py-28"].join(" ")}>
         {(kicker || titel) && (
           <header className="hebe mb-12 max-w-[64ch] sm:mb-16">
-            {kicker && <p className="mb-4 text-[13px] font-semibold uppercase tracking-[0.1em] text-akzent">{kicker}</p>}
+            {kicker && <p className="mb-4 text-[13px] font-semibold uppercase tracking-[0.06em] text-akzent">{kicker}</p>}
             {titel && (
               <h2 className="text-[34px] font-extrabold leading-[1.0] tracking-[-0.035em] text-tinte sm:text-[48px] lg:text-[58px]">{titel}</h2>
             )}

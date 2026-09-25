@@ -27,7 +27,7 @@ export default function Kette({ kaesten, spalten, className = "" }: { kaesten: K
           {i > 0 && <Pfeil />}
           {/* min-w-0 und Silbentrennung: ein Kasten darf schmaler werden als sein laengstes Wort, sonst rollt die Seite. */}
           <div className={["hebe min-w-0 hyphens-auto break-words rounded-[10px] border px-4 py-4", k.betont ? "border-akzent bg-toenung" : "border-linie"].join(" ")}>
-            {k.kicker && <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-grau">{k.kicker}</p>}
+            {k.kicker && <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.06em] text-grau">{k.kicker}</p>}
             <p className="text-[15px] font-bold leading-snug text-tinte">{k.titel}</p>
             <ul className="mt-2 space-y-1">
               {k.zeilen.map((z) => (
