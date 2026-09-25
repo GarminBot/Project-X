@@ -34,6 +34,25 @@ const QUITTUNGEN = [
 
 const DANK_EMOJI = ["👍", "👌", "🙏", "💪", "🔥", "✅", "😊", "🙂"];
 
+/**
+ * Wartet die letzte Coach-Nachricht auf eine Antwort?
+ *
+ * Dann ist ein „ja" oder „ok" die ANTWORT und keine Quittung. Bis zum
+ * 25.09.2026 fehlte diese Pruefung: das Essplan-Angebot sagt woertlich „sag
+ * einfach **ja**", und genau dieses „ja" bekam ein 👍 zurueck — der Coach sah
+ * es nie. Gemessen an der Produktion traf es ALLE acht Quittungen der
+ * letzten 60 Tage: jede stand direkt nach einer Frage, drei davon nach
+ * Antwort-Knoepfen („Soll ich dir die Bestzeit holen?" — „Ja" — 👍).
+ *
+ * Bewusst grosszuegig: eine Frage, die keine war, kostet einen Modellaufruf;
+ * eine uebersehene Frage verschluckt die Antwort.
+ */
+export function fragtNach(letzteCoachNachricht: string): boolean {
+  if (/\[\[\s*(antworten|vorschl)/i.test(letzteCoachNachricht)) return true;
+  const text = letzteCoachNachricht.replace(/\[\[[\s\S]*?\]\]/g, "").trim();
+  return text.slice(-160).includes("?");
+}
+
 /** Nur Ziffern/Satzzeichen/Emoji — kein echter Satz. */
 function istNurQuittung(text: string): boolean {
   const roh = text.trim().toLowerCase();
@@ -159,7 +178,8 @@ export function schnellAntwort(
   }
 
   // ── Reine Quittung ──────────────────────────────────────────────────────
-  if (istNurQuittung(roh)) {
+  // Nur wenn der Coach nichts gefragt hat — sonst ist „ja" die Antwort.
+  if (istNurQuittung(roh) && !fragtNach(letzteCoachNachricht)) {
     return { art: "quittung", text: "👍" };
   }
 
