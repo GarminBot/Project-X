@@ -41,6 +41,7 @@
 
 import { shiftIsoDate, todayIsoIn, zonenTeile } from "./time";
 import { aboAktiv, aboLage, LEERES_ABO, type AboLage, type AboZustand } from "./abo";
+import { publicAppUrl } from "./appUrl";
 
 /** D2a/E5: Laenge der Probezeit in Kalendertagen (Tag 1 = Abschluss der Einrichtung). */
 export const PROBEZEIT_TAGE = 30;
@@ -225,8 +226,10 @@ export function hinweisAnzeigen(lage: ProbezeitLage, env: NodeJS.ProcessEnv = pr
  * Log (proaktiv). Der Weg zum Abo steht dabei: in der App unter „Abo“ (/abo)
  * — auch per Telegram gelesen muss der Satz sagen, wo es weitergeht.
  */
-export const PROBEZEIT_SPERRTEXT =
-  "Deine 30 Tage Probezeit sind vorbei. Dein Plan, deine Daten und die Auswertungen bleiben lesbar — der Coach pausiert, bis ein Abo aktiv ist. Abschliessen kannst du es in der App unter „Abo“ (sniixx.com/abo).";
+// Die Adresse aus APP_URL, nicht fest "sniixx.com": nach dem Wechsel liegt
+// dort die Website, das Abo auf app.sniixx.com (lib/wechsel.ts). Nur auf dem
+// Server gelesen (lib/budget.ts), dort ist APP_URL gesetzt.
+export const PROBEZEIT_SPERRTEXT = `Deine 30 Tage Probezeit sind vorbei. Dein Plan, deine Daten und die Auswertungen bleiben lesbar — der Coach pausiert, bis ein Abo aktiv ist. Abschliessen kannst du es in der App unter „Abo“ (${new URL(publicAppUrl()).host}/abo).`;
 
 /** "7 Tage" — Nominativ (noch 7 Tage). */
 function tagText(n: number): string {

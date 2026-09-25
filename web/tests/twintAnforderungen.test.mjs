@@ -20,6 +20,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { istOeffentlich } from "../lib/oeffentlichePfade.ts";
+import { wurzelOhneSitzung } from "../lib/wechsel.ts";
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 
@@ -40,18 +41,20 @@ test("die Wurzel zeigt Ausgeloggten die Startseite, nicht die Anmeldemaske", () 
   assert.ok(wurzelStart > 0, 'kein eigener Zweig fuer die Wurzel — dann faellt sie auf /login');
   assert.ok(rueckfallStart > wurzelStart, 'der /login-Rueckfall steht vor dem Wurzel-Zweig und ueberholt ihn');
 
+  // Der Regelfall haengt seit dem 25.09.2026 an APP_URL (lib/wechsel.ts):
+  // solange die App auf sniixx.com liegt, fuehrt er auf /start. Nach dem
+  // Wechsel liegt auf sniixx.com die Website und erfuellt die Zusage selbst;
+  // die App auf app.sniixx.com fuehrt dann auf die Anmeldung.
   const wurzelBlock = proxy.slice(wurzelStart, rueckfallStart);
-  assert.ok(
-    wurzelBlock.includes('new URL("/start"'),
-    'der Wurzel-Zweig leitet nicht auf /start — sniixx.com zeigt dann das Login',
-  );
+  assert.equal(wurzelOhneSitzung("https://sniixx.com"), "/start", "sniixx.com zeigt Ausgeloggten das Login");
+  assert.equal(wurzelOhneSitzung("https://app.sniixx.com"), "/login");
 
-  // /start muss der LETZTE Weg im Zweig sein: jeder Sonderfall davor, sonst
-  // greift der Regelfall zuerst und die Sonderfaelle nie.
+  // Der Regelfall muss der LETZTE Weg im Zweig sein: jeder Sonderfall davor,
+  // sonst greift der Regelfall zuerst und die Sonderfaelle nie.
   const letzterWeg = wurzelBlock.slice(wurzelBlock.lastIndexOf('return'));
   assert.ok(
-    letzterWeg.includes('new URL("/start"'),
-    'der Wurzel-Zweig endet nicht auf /start — ein Sonderfall dahinter waere unerreichbar',
+    letzterWeg.includes("new URL(wurzelOhneSitzung(publicAppUrl()), request.url)"),
+    'der Wurzel-Zweig endet nicht auf dem Regelfall — ein Sonderfall dahinter waere unerreichbar',
   );
 
   // Und nur die Wurzel: wer /plan aufruft, gehoert weiter auf die Anmeldung.

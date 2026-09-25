@@ -126,7 +126,7 @@ export const INSTALL_TEXTE: Record<InstallLage, { titel: string; text: string }>
   },
   firefox: {
     titel: "In Firefox nicht möglich",
-    text: "Firefox kann Web-Apps nicht als eigenes Fenster installieren. Öffne sniixx.com in Chrome, Edge oder Safari — dort steht «Installieren» im Menü.",
+    text: "Firefox kann Web-Apps nicht als eigenes Fenster installieren. Öffne diese Seite in Chrome, Edge oder Safari — dort steht «Installieren» im Menü.",
   },
   "browser-menue": {
     titel: "Über das Browser-Menü",

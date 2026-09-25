@@ -23,6 +23,7 @@ import { fetchMitFrist } from "@/lib/supabase/fetchMitFrist";
 import { istOeffentlich, istOeffentlicheSeite } from "@/lib/oeffentlichePfade";
 import { publicAppUrl } from "@/lib/appUrl";
 import { robotsKopf } from "@/lib/indexierung";
+import { wurzelOhneSitzung } from "@/lib/wechsel";
 
 export default async function proxy(request: NextRequest) {
   const antwort = await vorabsicht(request);
@@ -158,7 +159,10 @@ async function vorabsicht(request: NextRequest): Promise<NextResponse> {
       console.error("OAuth-Rueckweg auf der Wurzel gescheitert:", request.nextUrl.search);
       return NextResponse.redirect(new URL("/login?fehler=google", request.url));
     }
-    return NextResponse.redirect(new URL("/start", request.url));
+    // Der Regelfall haengt an APP_URL (lib/wechsel.ts): solange die App auf
+    // sniixx.com liegt, die Startseite; nach dem Wechsel auf app.sniixx.com
+    // die Anmeldung, weil die Startseite dann die Website ist.
+    return NextResponse.redirect(new URL(wurzelOhneSitzung(publicAppUrl()), request.url));
   }
 
   const loginUrl = new URL("/login", request.url);

@@ -47,6 +47,7 @@
 // zuverlaessig ansteuern laesst — das ist bewusst nicht gebaut.
 
 import { anbieterZeile } from "./anbieter";
+import { rechtstextAbsolut } from "./wechsel";
 import { publicAppUrl } from "./appUrl";
 import { vorname } from "./vorname";
 
@@ -189,7 +190,8 @@ function blockAlsHtml(b: MailBlock): string {
 export function baueMail(inhalt: MailInhalt): { text: string; html: string } {
   // Der Absender unter JEDER Mail: wer schreibt, und wo Impressum und
   // Datenschutz stehen. Bis zum 24.09.2026 stand dort nur, warum die Mail
-  // kam. Die Angaben kommen aus lib/anbieter.ts, die Adressen aus APP_URL.
+  // kam. Die Angaben kommen aus lib/anbieter.ts, die Adressen aus APP_URL —
+  // nach dem Wechsel die Fassung der Website (lib/wechsel.ts).
   const basis = publicAppUrl();
   const text = [
     inhalt.titel,
@@ -199,7 +201,7 @@ export function baueMail(inhalt: MailInhalt): { text: string; html: string } {
     ...(inhalt.abmelden ? [`Abbestellen: ${inhalt.abmelden}`] : []),
     "",
     anbieterZeile(),
-    `Impressum: ${basis}/impressum · Datenschutz: ${basis}/datenschutz`,
+    `Impressum: ${rechtstextAbsolut("/impressum", basis)} · Datenschutz: ${rechtstextAbsolut("/datenschutz", basis)}`,
   ].join("\n");
   const fussLink = (href: string, beschriftung: string) => `<a href="${esc(href)}" style="color:${FUSS};">${beschriftung}</a>`;
   const abmelden = inhalt.abmelden ? `<br>${fussLink(inhalt.abmelden, "Abbestellen")}` : "";
@@ -227,7 +229,7 @@ export function baueMail(inhalt: MailInhalt): { text: string; html: string } {
 ${inhalt.bloecke.map(blockAlsHtml).join("\n")}
 </td></tr>
 
-<tr><td style="padding:14px 28px 22px;border-top:1px solid #eceeec;font-family:${SCHRIFT};font-size:12px;line-height:1.5;color:${FUSS};">${reich(inhalt.fussnote)}${abmelden}<br><br>${esc(anbieterZeile())}<br>${fussLink(`${basis}/impressum`, "Impressum")} · ${fussLink(`${basis}/datenschutz`, "Datenschutz")}</td></tr>
+<tr><td style="padding:14px 28px 22px;border-top:1px solid #eceeec;font-family:${SCHRIFT};font-size:12px;line-height:1.5;color:${FUSS};">${reich(inhalt.fussnote)}${abmelden}<br><br>${esc(anbieterZeile())}<br>${fussLink(rechtstextAbsolut("/impressum", basis), "Impressum")} · ${fussLink(rechtstextAbsolut("/datenschutz", basis), "Datenschutz")}</td></tr>
 
 </table>
 <!--[if mso]></td></tr></table><![endif]-->

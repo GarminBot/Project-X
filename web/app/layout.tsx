@@ -12,6 +12,7 @@ import PwaStart from "@/components/PwaStart";
 import { getCurrentUser } from "@/lib/auth";
 import { isAdmin } from "@/lib/repo";
 import { publicAppUrl } from "@/lib/appUrl";
+import { rechtstextAdresse } from "@/lib/wechsel";
 import { HINTERGRUND, INSTALLIERBAR_EREIGNIS } from "@/lib/pwa";
 
 const geistSans = Geist({
@@ -132,16 +133,18 @@ export default async function RootLayout({
         <main className="w-full flex-1 px-4 py-6 sm:px-6 lg:px-8">{children}</main>
         <footer className="border-t border-surface-border py-4 text-center text-xs text-muted">
           Sniixx — keine medizinische Beratung, keine Diagnose. Bei Schmerzen oder Symptomen: Arzt konsultieren.
+          {/* Solange die App auf sniixx.com liegt, die eigenen Seiten; nach dem
+              Wechsel die Fassung der Website (lib/wechsel.ts, an APP_URL). */}
           {" · "}
-          <a href="/impressum" className="underline decoration-dotted underline-offset-2 hover:text-ink">
+          <a href={rechtstextAdresse("/impressum", publicAppUrl())} className="underline decoration-dotted underline-offset-2 hover:text-ink">
             Impressum
           </a>
           {" · "}
-          <a href="/agb" className="underline decoration-dotted underline-offset-2 hover:text-ink">
+          <a href={rechtstextAdresse("/agb", publicAppUrl())} className="underline decoration-dotted underline-offset-2 hover:text-ink">
             AGB
           </a>
           {" · "}
-          <a href="/datenschutz" className="underline decoration-dotted underline-offset-2 hover:text-ink">
+          <a href={rechtstextAdresse("/datenschutz", publicAppUrl())} className="underline decoration-dotted underline-offset-2 hover:text-ink">
             Datenschutz
           </a>
         </footer>

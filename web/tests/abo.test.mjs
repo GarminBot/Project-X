@@ -26,6 +26,7 @@ const { aboAktiv, aboLage, zustandAusSubscription, planAusPreisId, idVon, datumT
 const { probezeitLage, probezeitText, hinweisAnzeigen, probezeitFuer, probezeitCacheLeeren, PROBEZEIT_SPERRTEXT } = await import("../lib/probezeit.ts");
 const { istOeffentlich, OEFFENTLICH_EXAKT } = await import("../lib/oeffentlichePfade.ts");
 const { inhaltsSeite } = await import("../lib/landingDoc.ts");
+const { publicAppUrl } = await import("../lib/appUrl.ts");
 const { stripeKonfiguriert, stripePreise } = await import("../lib/stripe.ts");
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
@@ -145,7 +146,8 @@ test("hinweisAnzeigen beim Abo: nur bei offener Zahlung — und der Sperrtext ne
   assert.equal(hinweisAnzeigen(probezeitLage({ ...anker, abo: abo("active", 20) }), AN), false);
   assert.equal(hinweisAnzeigen(probezeitLage({ ...anker, abo: abo("past_due", -1) }), AN), true, "der Athlet soll vom Verzug erfahren, BEVOR der Zugang auslaeuft");
   assert.equal(hinweisAnzeigen(probezeitLage({ ...anker, abo: abo("past_due", -1) }), {}), false, "ohne Schalter nichts");
-  assert.match(PROBEZEIT_SPERRTEXT, /sniixx\.com\/abo/);
+  // Die Adresse kommt aus APP_URL (heute sniixx.com, nach dem Wechsel app.sniixx.com).
+  assert.ok(PROBEZEIT_SPERRTEXT.includes(`(${new URL(publicAppUrl()).host}/abo)`), PROBEZEIT_SPERRTEXT);
 });
 
 test("Preise: 39 CHF im Monat, 399 CHF im Jahr — wie in den AGB und im Impressum", () => {
@@ -192,7 +194,9 @@ test("Waechter: Impressum und AGB tragen, was Stripe fuer die TWINT-Freischaltun
 
 test("Waechter: Fusszeile verlinkt Impressum, AGB und Datenschutz; die zwei Seiten rufen keine Athletendaten", () => {
   const layout = lies("../app/layout.tsx");
-  for (const p of ["/impressum", "/agb", "/datenschutz"]) assert.ok(layout.includes(`href="${p}"`), `Fusszeile ohne ${p}`);
+  // Seit dem 25.09.2026 ueber lib/wechsel.ts: heute die eigene Seite, nach
+  // dem Wechsel die Fassung der Website (tests/wechsel.test.mjs).
+  for (const p of ["/impressum", "/agb", "/datenschutz"]) assert.ok(layout.includes(`href={rechtstextAdresse("${p}", publicAppUrl())}`), `Fusszeile ohne ${p}`);
   for (const seite of ["impressum", "agb"]) {
     const src = ohne(`../app/${seite}/page.tsx`);
     assert.equal(/requireExistingUser|getCurrentUser|repo/.test(src), false, `${seite}: liest keine Athletendaten`);

@@ -75,13 +75,17 @@ test("das Einladungsfeld ist keine Aufgabe ohne Loesung", () => {
 });
 
 // ── 3) Ein OAuth-Fehler an der Wurzel geht nicht in der Startseite unter ────
-test("Proxy leitet die Wurzel mit ?error= auf die Anmeldung, sonst auf /start", () => {
+test("Proxy leitet die Wurzel mit ?error= auf die Anmeldung, sonst auf den Regelfall (heute /start)", () => {
   const p = lies("../proxy.ts");
   const block = p.slice(p.indexOf('if (pathname === "/")'));
   assert.match(block, /searchParams\.get\("error"\)/, "der Fehlerparameter wird nicht gelesen");
   assert.match(block, /searchParams\.get\("error_code"\)/, "error_code wird nicht gelesen");
   assert.match(block, /\/login\?fehler=google/, "es fuehrt kein Weg zur Anmeldung mit Meldung");
-  assert.match(block, /new URL\("\/start", request\.url\)/, "die normale Wurzel zeigt nicht mehr die Startseite");
+  // Der Regelfall kommt aus lib/wechsel.ts: /start, solange die App auf
+  // sniixx.com liegt, /login nach dem Wechsel (tests/wechsel.test.mjs).
+  assert.match(block, /new URL\(wurzelOhneSitzung\(publicAppUrl\(\)\), request\.url\)/, "die normale Wurzel folgt nicht mehr dem Regelfall");
+  const regelfall = block.slice(block.lastIndexOf("return"));
+  assert.ok(!regelfall.includes("fehler=google"), "der Regelfall traegt die Fehlermeldung — dann saehe jeder Besucher sie");
 });
 
 // ── 4) KEIN sichtbarer Text VERLANGT einen Einladungscode ───────────────────

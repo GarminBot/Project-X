@@ -179,7 +179,9 @@ test("Bausteine: der Knopf wird im Text zu Beschriftung plus Adresse", () => {
   // die Links auf Impressum und Datenschutz (lib/anbieter.ts, APP_URL).
   assert.match(
     text,
-    /Warum diese Mail kam\.\n\nSniixx Intelligence, Haltenstrasse 10, 5444 Künten, Schweiz\nImpressum: https:\/\/sniixx\.example\/impressum · Datenschutz: https:\/\/sniixx\.example\/datenschutz$/,
+    // APP_URL ist hier nicht die Hauptdomain — wie nach dem Wechsel zeigen die
+    // Rechtstexte deshalb auf die Fassung der Website (lib/wechsel.ts).
+    /Warum diese Mail kam\.\n\nSniixx Intelligence, Haltenstrasse 10, 5444 Künten, Schweiz\nImpressum: https:\/\/sniixx\.com\/impressum · Datenschutz: https:\/\/sniixx\.com\/datenschutz$/,
   );
   assert.ok(!text.includes("Abbestellen"), "ohne abmelden kein Abmeldelink — eine Bestaetigung bestellt man nicht ab");
   assert.ok(html.includes("<strong"), "fett wird im HTML nicht ausgezeichnet");
@@ -196,8 +198,8 @@ test("Waechter: jede Mail-Funktion geht durch baueMail — keine baut HTML selbs
 test("Absender unter JEDER Mail, und ein Abmeldelink nur dort, wo er mitgegeben wird", () => {
   for (const [name, m] of alleMails()) {
     assert.ok(m.text.includes("Sniixx Intelligence, Haltenstrasse 10, 5444 Künten, Schweiz"), `${name}: Absender fehlt im Text`);
-    assert.ok(m.html.includes('href="https://sniixx.example/impressum"'), `${name}: kein Link auf das Impressum`);
-    assert.ok(m.html.includes('href="https://sniixx.example/datenschutz"'), `${name}: kein Link auf den Datenschutz`);
+    assert.ok(m.html.includes('href="https://sniixx.com/impressum"'), `${name}: kein Link auf das Impressum`);
+    assert.ok(m.html.includes('href="https://sniixx.com/datenschutz"'), `${name}: kein Link auf den Datenschutz`);
     assert.ok(!m.text.includes("Abbestellen"), `${name}: Konto- und Abo-Mails bestellt man nicht ab`);
     assert.equal(m.kopfzeilen, undefined, `${name}: traegt Kopfzeilen, die nur der Essplan braucht`);
   }
