@@ -39,4 +39,4 @@ Die FAQ liegt unter `content/faq/`, eine Datei je Gruppe, jede Frage als `## Fra
 
 ## Der Wechsel auf die Hauptdomain (später, eigener Termin)
 
-Vorbereitet unter `wechsel/`: die Weiterleitungsregeln für alte App-Links (Mails, Telegram, Webhooks, COROS-Antrag), die erst wirken, wenn dieses Projekt `sniixx.com` trägt. Der Ablauf steht in [AUFTRAG-MARKETING-SEITE.md](../AUFTRAG-MARKETING-SEITE.md), Abschnitt 6.
+Die Regeln für alte App-Links (Mails, Telegram, Webhooks) stehen in `vercel.json`, jede mit `has` auf den Host `sniixx.com`. Sie wirken also erst, wenn dieses Projekt `sniixx.com` trägt. Zwei Wege reicht die Website durch statt weiterzuleiten: die Uploads der Sync-App und das Ein-Klick-Abbestellen. Der Ablauf Schritt für Schritt steht in [WECHSEL-CHECKLISTE.md](../WECHSEL-CHECKLISTE.md); `tests/wechsel.test.mjs` hält die Regeln vollständig.

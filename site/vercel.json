@@ -7,7 +7,7 @@
   "trailingSlash": false,
   "redirects": [
     {
-      "source": "/:pfad(abo|admin|analytics|coach|einrichten|einwilligung|ernaehrung|framework|freunde|kennenlernen|login|passwort-neu|plan|profil|runclubs|start|tools|verbindungen|willkommen)",
+      "source": "/:pfad(abo|admin|analytics|coach|einrichten|einwilligung|ernaehrung|framework|freunde|kennenlernen|login|passwort-neu|plan|profil|runclubs|tools|verbindungen|willkommen)",
       "has": [
         {
           "type": "host",
@@ -18,7 +18,7 @@
       "permanent": false
     },
     {
-      "source": "/:pfad(abo|admin|analytics|coach|einrichten|einwilligung|ernaehrung|framework|freunde|kennenlernen|login|passwort-neu|plan|profil|runclubs|start|tools|verbindungen|willkommen)/:rest*",
+      "source": "/:pfad(abo|admin|analytics|coach|einrichten|einwilligung|ernaehrung|framework|freunde|kennenlernen|login|passwort-neu|plan|profil|runclubs|tools|verbindungen|willkommen)/:rest*",
       "has": [
         {
           "type": "host",
@@ -29,7 +29,7 @@
       "permanent": false
     },
     {
-      "source": "/api/:rest*",
+      "source": "/api/:rest((?!abmelden|connections/apple-health/).*)",
       "has": [
         {
           "type": "host",
@@ -80,6 +80,28 @@
           "value": "frame-ancestors 'none'"
         }
       ]
+    }
+  ],
+  "rewrites": [
+    {
+      "source": "/api/abmelden",
+      "has": [
+        {
+          "type": "host",
+          "value": "sniixx.com"
+        }
+      ],
+      "destination": "https://app.sniixx.com/api/abmelden"
+    },
+    {
+      "source": "/api/connections/apple-health/:rest*",
+      "has": [
+        {
+          "type": "host",
+          "value": "sniixx.com"
+        }
+      ],
+      "destination": "https://app.sniixx.com/api/connections/apple-health/:rest*"
     }
   ]
 }

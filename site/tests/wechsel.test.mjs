@@ -46,11 +46,13 @@ function seiten(wurzel) {
 
 const vercel = JSON.parse(readFileSync(path.join(SITE, "vercel.json"), "utf8"));
 const regeln = vercel.redirects ?? [];
+const durchreichen = vercel.rewrites ?? [];
 const ohneApp = existsSync(path.join(WEB, "app")) ? false : "web/app fehlt — kein Monorepo-Checkout";
 
 /** Welche Pfade eine Regel abdeckt, als rohe Gruppe aus der source. */
 const abgedeckt = new Set(
-  regeln.flatMap((r) => {
+  // Die /api-Regel traegt einen regulaeren Ausdruck, keine Seitengruppe.
+  regeln.filter((r) => !(r.source ?? "").startsWith("/api/")).flatMap((r) => {
     const m = /\(([^)]+)\)/.exec(r.source ?? "");
     if (m) return m[1].split("|");
     const fest = /^\/([a-z-]+)$/.exec(r.source ?? "");
@@ -108,12 +110,40 @@ test("alles unter /api geht zur App", { skip: ohneApp }, () => {
   const api = regeln.find((r) => (r.source ?? "").startsWith("/api/"));
   assert.ok(api, "keine Regel fuer /api/ — Webhooks und OAuth-Rueckwege liefen ins Leere");
   assert.match(api.destination, /^https:\/\/app\.sniixx\.com\/api\//);
+
+  // ── ZWEI WEGE WERDEN DURCHGEREICHT, NICHT WEITERGELEITET (25.09.2026) ──
+  // Die Sync-App (React Native auf iOS) ersetzt beim Folgen einer
+  // Weiterleitung ALLE Kopfzeilen durch die Cookies — der Bearer-Token geht
+  // verloren, jeder Upload endet mit 401, und die App sperrt sich. Und den
+  // Ein-Klick-Abbestell-POST alter Mails darf der Absender laut RFC 8058 nicht
+  // weiterleiten. Beides reicht die Website deshalb unveraendert an die App
+  // durch (Vercel-Rewrite auf eine fremde Adresse, Redirects kommen zuerst).
+  // Nachgebildet wie Vercel die Regel liest: ":rest(ausdruck)" ist die Gruppe.
+  const muster = new RegExp("^" + api.source.replace(/:rest\(/, "(") + "$");
+  for (const p of ["/api/webhooks/stripe", "/api/cron/activity-check", "/api/connections/strava/callback", "/api/health", "/api/connections/apple-health"]) {
+    assert.ok(muster.test(p), `${p} wuerde nicht mehr zur App geleitet`);
+  }
+  for (const p of ["/api/abmelden", "/api/connections/apple-health/sync", "/api/connections/apple-health/ingest"]) {
+    assert.equal(muster.test(p), false, `${p} wird weitergeleitet statt durchgereicht — die Weiterleitung kaeme vor dem Rewrite`);
+  }
+  const ziele = Object.fromEntries(durchreichen.map((r) => [r.source, r.destination]));
+  assert.equal(ziele["/api/abmelden"], "https://app.sniixx.com/api/abmelden");
+  assert.equal(ziele["/api/connections/apple-health/:rest*"], "https://app.sniixx.com/api/connections/apple-health/:rest*");
+});
+
+test("/start fuehrt auf die Startseite der Website, nicht in die App", { skip: ohneApp }, () => {
+  // Google fuehrt sniixx.com/start (die Startseite der App bis zum Wechsel).
+  // Bis zum 25.09.2026 stand "start" auch in den App-Gruppen davor, und die
+  // eigene Regel darunter griff nie: Vercel nimmt die erste passende.
+  const erste = regeln.find((r) => new RegExp("^" + (r.source ?? "").replace(/:pfad\(([^)]+)\)/, "($1)").replace(/\/:rest\*$/, "/.*") + "$").test("/start"));
+  assert.ok(erste, "keine Regel fuer /start");
+  assert.equal(erste.destination, "/", `/start landet bei ${erste.destination}`);
 });
 
 test("die Weiterleitungen greifen erst auf der Hauptdomain", { skip: ohneApp }, () => {
   // Ohne diese Bedingung wuerde schon die Uebergangsadresse auf
   // app.sniixx.com zeigen — eine Adresse, die es bis zum Wechsel nicht gibt.
-  for (const r of regeln) {
+  for (const r of [...regeln, ...durchreichen]) {
     const hat = (r.has ?? []).some((h) => h.type === "host" && h.value === "sniixx.com");
     assert.ok(hat, `Regel ohne has-host: ${r.source} — waere schon auf neu.sniixx.com wirksam`);
   }
