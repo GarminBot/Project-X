@@ -209,7 +209,7 @@ Die Seite prüft mit deinem Schlüssel direkt bei Meta. Jeder Block ist grün, g
 
 **Prüfen:** Der Block zeigt rechts «registriert», in der Zeile steht `CLOUD_API`.
 
-### Schritt 11: Die Vorlage einreichen (2 Minuten, dazu Metas Prüfung)
+### Schritt 11: Die Vorlagen einreichen (2 Minuten, dazu Metas Prüfung)
 
 **Warum:** Schweigt ein Athlet länger als 24 Stunden, erlaubt Meta nur noch vorab geprüfte Vorlagen. Unsere heisst `coach_nachricht`. Ihr Text steht im Code, damit er genau zu dem passt, was die App verschickt:
 
@@ -261,10 +261,10 @@ Die Seite prüft mit deinem Schlüssel direkt bei Meta. Jeder Block ist grün, g
 | Der Name fehlt, WhatsApp zeigt die Nummer | So ist es ohne Unternehmens-Verifizierung | Nummer als Kontakt speichern |
 | Die Athleten sehen kein WhatsApp | `WHATSAPP_FREIGEGEBEN` fehlt | Schritt 13 |
 
-**Was du nicht tun musst:** Keine Unternehmens-Verifizierung, kein Metas-Vorlagen-Editor, kein Terminal.
+**Was du nicht tun musst:** keine Unternehmens-Verifizierung, keinen Vorlagen-Editor bei Meta, kein Terminal.
 
 **Was im Code dazugehört** (seit dem 26.09.2026):
-- `lib/whatsapp.ts` für Versand und Eingang.
+- `lib/whatsapp.ts` für den Eingang, `lib/whatsappVersand.ts` für den Versand, `lib/whatsappApi.ts` für die Leitung zu Meta.
 - `lib/whatsappFenster.ts` für das 24-Stunden-Fenster und die wartenden Nachrichten.
 - `lib/whatsappVorlage.ts` mit dem Text der Vorlagen.
 - `app/admin/whatsapp` für die Prüfseite.
