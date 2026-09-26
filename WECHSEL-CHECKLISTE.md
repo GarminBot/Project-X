@@ -70,7 +70,7 @@ Welche Anbieter eingerichtet sind, zeigt `/admin/technik` → Karte **Umgebungsv
 
 - **Wahoo** (in Betrieb): developers.wahooligan.com → die **produktive** App → Webhook-URL `https://app.sniixx.com/api/webhooks/wahoo`. Ein Token darin bleibt, wie es ist.
 - **WHOOP** (✓ bei `WHOOP_CLIENT_ID`): developer-dashboard.whoop.com → Webhook-URL `https://app.sniixx.com/api/webhooks/whoop`.
-- **WhatsApp** (✓ bei `WHATSAPP_TOKEN`): Meta App Dashboard → WhatsApp → Webhooks → `https://app.sniixx.com/api/whatsapp/webhook`.
+- **WhatsApp** (✓ bei `WHATSAPP_TOKEN`): developers.facebook.com/apps → `Sniixx Coach` → **Anwendungsfälle** → bei WhatsApp **Anpassen** → **Konfiguration** → Rückruf-URL `https://app.sniixx.com/api/whatsapp/webhook` → **Bestätigen und speichern**. Der Verifizierungstoken bleibt derselbe ([ANLEITUNG-WHATSAPP.md](ANLEITUNG-WHATSAPP.md), Schritt 8).
 - **Google-Health-Subscriber** (✓ bei `GOOGLE_HEALTH_WEBHOOK_SECRET`): er ist per API angelegt; für die Umstellung Claude fragen.
 
 ### Schritt 6: Supabase die neue Rückadresse erlauben (2 Minuten)

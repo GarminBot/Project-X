@@ -20,7 +20,7 @@ Server) funktionieren genauso; nur die Verbindungsstrings sehen anders aus.
 | Telegram-Bot | Coach-Chat per Messenger | Kostenlos, sofort |
 | Garmin-Entwickler-Zugang | Gesundheitsdaten | Kostenlos, aber Bewerbung + Prüfung durch Garmin (Vorlauf einplanen) |
 | Whoop-/Oura-Entwickler-App | Recovery/HRV/Schlaf | Kostenlos, sofortige Selbstregistrierung (kein Bewerbungsprozess wie Garmin) |
-| WhatsApp (Meta Cloud API) | Coach-Chat per WhatsApp | Kostenlos im Test-Tier, Business-Verifizierung für den produktiven Einsatz |
+| WhatsApp (Meta Cloud API) | Coach-Chat per WhatsApp | Keine Grundgebühr: Antworten gratis, nach 24 h Stille eine Vorlage für 0.0142 €. Eigene Nummer (Prepaid-SIM) nötig, Unternehmens-Verifizierung nicht. Siehe [ANLEITUNG-WHATSAPP.md](ANLEITUNG-WHATSAPP.md) |
 | Externer Cron-Dienst (z.B. cron-job.org) | Hintergrund-Takt: Sync, Morgengruss, Rückmeldung nach dem Training | Kostenlos — siehe Abschnitt 13, **die einzige harte Taktgarantie** |
 
 ## 1. Datenbank hosten
@@ -263,13 +263,21 @@ auch ohne Erneuerung.
 
 ## 7. WhatsApp verbinden (optional)
 
-1. Auf [developers.facebook.com](https://developers.facebook.com) eine App anlegen, Produkt **WhatsApp** hinzufügen.
-2. Ein permanentes System-User-Token erzeugen (dauerhaft statt der 24h-Test-Tokens) → `WHATSAPP_TOKEN`.
-3. Die Telefonnummer-ID aus dem Dashboard → `WHATSAPP_PHONE_NUMBER_ID`.
-4. Ein beliebiges eigenes Token wählen → `WHATSAPP_VERIFY_TOKEN`. Neu deployen.
-5. **App-Geheimnis** (App-Einstellungen → Grundlegendes → „Anzeigen") → `WHATSAPP_APP_SECRET`. **Pflicht**: der Webhook prüft damit Metas Signatur (`X-Hub-Signature-256`) und lehnt ohne gesetztes Geheimnis JEDEN eingehenden Aufruf ab. Das ist Absicht — ohne Prüfung könnte jeder, der die URL kennt, Nachrichten im Namen eines verknüpften Athleten einschleusen, und der Coach hat Werkzeuge mit Schreibzugriff (Plan ändern, Mahlzeiten erfassen).
-6. Im Meta-Dashboard unter **Webhooks**: URL `<APP_URL>/api/whatsapp/webhook`, Verify-Token = derselbe Wert wie oben.
-7. Für den produktiven Einsatz über den Test-Kreis hinaus verlangt Meta eine Business-Verifizierung — das kann ich nicht stellvertretend erledigen.
+Die ganze Einrichtung mit Klickpfaden steht in **[ANLEITUNG-WHATSAPP.md](ANLEITUNG-WHATSAPP.md)** (13 Schritte, seit 26.09.2026). Sie ersetzt die sieben Zeilen, die hier standen: Die nannten weder die eigene Nummer noch das Zahlungsmittel, die Registrierung, den Live-Modus oder die Vorlage. Ausserdem behaupteten sie, Meta verlange eine Business-Verifizierung; das stimmt bis 250 Empfänger am Tag nicht.
+
+Kurz, was die App erwartet:
+
+| Variable | Wofür |
+|---|---|
+| `WHATSAPP_TOKEN` | Systembenutzer-Token, läuft nie ab |
+| `WHATSAPP_APP_SECRET` | **Pflicht**. Der Webhook prüft damit Metas Signatur (`X-Hub-Signature-256`) und lehnt ohne ihn JEDEN Aufruf ab. Sonst könnte jeder, der die URL kennt, im Namen eines Athleten schreiben, und der Coach hat Werkzeuge mit Schreibzugriff. |
+| `WHATSAPP_PHONE_NUMBER_ID` | Metas ID der Absendernummer (nicht die Nummer selbst) |
+| `WHATSAPP_WABA_ID` | Das WhatsApp-Business-Konto: für die Vorlagen und die Prüfung auf `/admin/whatsapp` |
+| `WHATSAPP_VERIFY_TOKEN` | Selbst gewählt, gleich wie bei Meta. Nur für die Bestätigung der Webhook-Adresse |
+| `WHATSAPP_DISPLAY_NUMBER` | Die Nummer als `41791234567`, für den Ein-Klick-Link `wa.me` |
+| `WHATSAPP_FREIGEGEBEN` | `1` = alle Athleten können verknüpfen; ohne = nur Admins (zum Testen) |
+
+Webhook: `<APP_URL>/api/whatsapp/webhook`, Feld `messages`.
 
 ## 8. Garmin verbinden (sobald genehmigt)
 
