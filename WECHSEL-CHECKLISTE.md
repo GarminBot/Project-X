@@ -57,8 +57,8 @@ Keiner dieser Schritte ändert etwas für die Athleten. Schritt 3 muss vor 4 bis
 
 **Warum:** cron-job.org weckt die App alle 10 Minuten. Nach dem Wechsel antwortet `sniixx.com` mit einer Weiterleitung, und nach wiederholten Fehlern schaltet cron-job.org den Job ab. Seit Schritt 3 geht die Umstellung ohne Lücke.
 
-1. cron-job.org → **Cronjobs**. Es gibt drei: `activity-check`, `plan-review` und `healthkit-compact`.
-2. Bei jedem **Edit** → in der URL `https://sniixx.com/` durch `https://app.sniixx.com/` ersetzen, das `?secret=…` bleibt → **Save**.
+1. cron-job.org → **Cronjobs**. Der eine, der zählt, ruft `…/api/cron/activity-check?secret=…` alle 10 Minuten auf. DEPLOYMENT.md empfiehlt dazu zwei weitere (`plan-review`, `healthkit-compact`), die aber auch Vercel selbst mehrmals täglich startet. Wer nur den einen hat (Stand 26.09.), braucht keine weiteren.
+2. Bei jedem vorhandenen Job **Edit** → in der URL `https://sniixx.com/` durch `https://app.sniixx.com/` ersetzen, das `?secret=…` bleibt → **Save**.
 3. Beim nächsten Lauf zeigt jeder Job einen grünen Status (200).
 4. Falls du einen Erreichbarkeits-Monitor hast (UptimeRobot oder BetterStack): dort ebenso `https://app.sniixx.com/api/health` eintragen.
 
