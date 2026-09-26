@@ -2,6 +2,8 @@
 
 **Stand:** 2026-09-21 · **Umbau vom 21.09.2026:** die Seite hat jetzt Fotos, Bewegung und ein eigenes, kleines Skript — auf ausdruecklichen Wunsch, gegen die Entscheide M3 und M11 vom 15.09., die damit revidiert sind. Was genau, warum und was es kostet, steht in **Abschnitt 9**. Der Rest dieses Dokuments beschreibt den Stand davor und bleibt als Begruendung stehen.
 
+**Nachtrag 26.09.2026:** alle Fotos in der Schweiz aufgenommen (Ort im Manifest, Wächter), ein Panorama-Band als Bildpause, und die Parallaxe läuft wieder. Sie stand seit dem 21.09. still, **Abschnitt 10**.
+
 **Stand davor:** 2026-09-16 · **Status:** Phase 0 bis 4 gebaut und abgenommen. Geruest, Texte, Bilder, Feinschliff und die Wechsel-Vorbereitung. **Der offene Punkt aus Phase 3 ist geloest:** mit `"framework": null` faellt Vercels Next-Builder weg, der den Export nach unserem Build Command neu erzeugt hatte — die Startseite liefert jetzt 66'560 statt 172'413 Zeichen und kein einziges Skript aus. 54 Waechter gruen. **Offen ist nur noch eine Einstellung:** `app.sniixx.com` dem App-Projekt zuweisen (Punkt 1.1 der [WECHSEL-CHECKLISTE.md](WECHSEL-CHECKLISTE.md)). Danach ist der Wechsel ein Abend.
 
 **Entschieden am 15.09.2026:** Richtung A mit Schibsted Grotesk und der Wortmarke „sniixx" (die beiden i in Grün) als Logo. Keine Fotos, kein Video, kein fremdes Logo — Bilder sind ausschliesslich Screenshots aus einem Demo-Konto und selbst gesetzte Grafiken (als HTML, nicht als SVG — Abschnitt 4 sagt warum). Die Vorschau der zwei Richtungen liegt als Artefakt vor (claude.ai/artifact/VrwhehNPeCDfJF1XZ2hhsE).
@@ -185,3 +187,38 @@ Offen ist noch **M9** (dein Text, fünf bis acht Sätze — kann auch später ko
 - Groessen: Startseite 75 KB HTML (14 KB gz), CSS 35 KB (8 KB gz), Skript 2.4 KB (1.1 KB gz), Hero-AVIF 61 KB.
 - **Nicht verifizierbar hier:** eine Lighthouse-Zahl (kein Lighthouse in der Umgebung; der vorherige Stand hatte 98–100, und die Seite ist jetzt schwerer — Fotos, laengeres HTML, kein content-visibility), Firefox (dort keine Scroll-Animationen, nur der Endzustand), echte Geraete. Die erste Messung nach dem Deploy ist der Beweis.
 - **Nebenbefund am Repo, behoben:** `tests/wechsel.test.mjs` fiel, weil die App inzwischen `/freunde` und `/runclubs` hat, die in den Weiterleitungen von `site/vercel.json` fehlten — sie sind aufgenommen.
+
+## 10. Schweizer Fotos und eine Bildpause (26.09.2026)
+
+**Auftrag, woertlich:** „ich möchte alle bilder, welche auf der marketing seite sind, dass es schweizer bilder sind (nur die, wo personen zu sehen sind, die screenshots natürlich nicht) überabreite das mal und vielleicht kannst du es noch ein wenig cooler gestalten und noch ein zwei bilder mehr benutzen."
+
+**Per Rückfrage entschieden (nicht neu aufrollen):** Zwei Entwürfe lagen als Screenshot vor, einmal das Panorama-Band, einmal ein Bildstreifen, der beim Scrollen seitwärts fährt. Dazu die Frage nach Ortsmarken auf den Fotos. Gewählt:
+1. **Nur das Panorama-Band.** Der Bildstreifen ist verworfen.
+2. **Keine Ortsmarken im Bild.** Der Ort steht nur in den Bildnachweisen auf `/ueber`.
+3. **Hyrox und Fitness bleiben** beim Sprung in Basel und beim Kletterer bei Nendaz. Unter rund 4'000 Gym-Fotos auf Unsplash waren nur zwei in der Schweiz aufgenommen. Eigene Fotos ersetzen sie später unter demselben Namen.
+4. **Der Satz** auf dem Band: „Der Berg bleibt, wie er ist. Der Plan passt sich an." (`content/start/panorama.md`).
+
+### 10.1 Alle Fotos sind in der Schweiz aufgenommen
+
+- **Der Nachweis ist die Ortsangabe der Fotoseite** (`location` auf Unsplash), nicht der Eindruck vom Bild. Gesucht wurde in der Browser-Pane. `napi/search` antwortet dort ohne Schlüssel, liefert aber höchstens 20 Treffer je Seite. Danach wurde für jeden Kandidaten `napi/photos/<id>` einzeln abgefragt, um den Ort zu lesen. Insgesamt waren es rund 9'300 Fotos, behalten wurden die mit Land Schweiz.
+- **Ein Foto hat zwei Orte:** `uq2E2V4LhCY` (Hero) nennt als Ort Guttannen und in der Beschreibung Mürren. Beide liegen im Berner Oberland, deshalb steht „Berner Oberland" da. Steht auf der Fotoseite nur das Land, heisst der Ort „Schweiz" (Schwimmer, Pass).
+- **Neu im Manifest:** das Feld `ort` (Ort plus Kanton). Es steht in `lib/fotos.ts`, in `QUELLEN.md` und auf `/ueber#bildnachweise`. Das Werkzeug bricht ohne Ort ab. Der Wächter in `tests/fotos.test.mjs` verlangt ein Kantonskürzel oder eine der wenigen Angaben ohne Kanton, ein Foto aus Chamonix fällt dort auf (Gegenprobe belegt).
+- **Belegung:** Hero Berner Oberland · Problem Zürich (S-Bahn) · Schluss Tremola am Gotthard · Sportarten Martigny, Zürich, Leysin, Schweiz, Basel, Nendaz, Bronschhofen, Luzern, Bern · Zürich-Foto unverändert · Köpfe Spiez, Bern (Hand mit Sportuhr), Beringen (Hochsprung), Hirzel unverändert · Panorama Balmeregghorn, Hasliberg.
+- **Budget:** Die Schweizer Fotos haben mehr feines Muster (Laub, Fels, Wasser), der Hero wuchs von 61 auf 156 KB AVIF. Dagegen hilft zweierlei. AVIF läuft jetzt mit 4:2:0 statt 4:4:4, das spart rund 10 %. Und `qualitaet` je Foto, gesetzt nur bei den fünf mit viel Muster. Die Startseite liegt mit Panorama bei rund 1'320 KB (Grenze 1'400).
+
+### 10.2 Das Panorama-Band
+
+- `components/Panorama.tsx`, zwischen „Vier Schritte" und der Nacht. Ein Foto im Format 2.4:1 über die volle Breite, darauf ein Satz. Beim Hereinrollen zieht es vom gerahmten Bild zur vollen Breite auf (`.aufziehen`, `clip-path` über `animation-timeline: view()`, hinter `@supports` und `no-preference`). Unter „weniger Bewegung" steht es gleich voll da, gemessen: `clip-path: none`.
+- Der Fokus liegt auf 30 % der Breite, damit auf dem Handy der Fahrer im Bild bleibt. Bei 50 % zeigte das Handy nur Wiese und Wolken.
+
+### 10.3 Beim Messen gefunden: die Parallaxe stand seit dem 21.09. still
+
+- `.foto { overflow: hidden }` macht den Rahmen zum Scroll-Container. `view()` nimmt den nächsten Scroll-Container als Zeitleiste, also einen Rahmen, der sich nie bewegt. Auf neu.sniixx.com blieb die Transformation des Hero-Fotos bei 0, 300 und 600 px Scroll dieselbe, dasselbe galt für den langsamen Zoom der Fotoköpfe.
+- **Behoben mit `overflow: clip`:** Es beschneidet genauso, ist aber kein Scroll-Container. Geändert an `.foto` und an den Abschnitten um Hero, Schluss, Panorama und Fotoköpfe. Nachher lief die Parallaxe mit 1, 22 und 43 px.
+- Wächter in `tests/design.test.mjs`: `.foto` muss `overflow: clip` haben, und keine Datei mit `parallax`, `zoom-langsam` oder `aufziehen` darf `overflow-hidden` enthalten. Zwei Gegenproben sind am richtigen Test rot.
+
+### 10.4 Verifiziert, und was nicht
+
+- Website-Tests 73 von 73 grün nach `npm run build` (vorher 10 übersprungen ohne Export), tsc 0, Lint 0 Fehler (die bekannte `<img>`-Warnung). Drei Gegenproben für die neuen Wächter, jede rot und danach byte-gleich zurück.
+- Playwright gegen den Export: 7 Seiten bei 1440 hell und dunkel, 390 hell und dunkel und 320. Kein seitliches Rollen, keine Konsolenfehler, keine 4xx, alle Fotos geladen. Sichtprüfung der Köpfe, des Panoramas (Handy, dunkel, weniger Bewegung) und der Kacheln.
+- **Nicht verifizierbar hier:** Lighthouse (die Seite ist durch die detailreicheren Fotos schwerer), Firefox (dort zeigen Scroll-Animationen den Endzustand), echte Geräte.
