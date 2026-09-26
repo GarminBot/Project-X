@@ -98,6 +98,10 @@ test("Anriss fuer die Vorlage: eine Zeile, ohne Marker und Format, ganze Saetze 
   assert.ok(a.length <= V.ANRISS_MAX, `${a.length}`);
   // "8.4 km" ist kein Satzende.
   assert.ok(!a.endsWith("8."), a);
+  // Ein EINZELNER Umbruch oder Tabulator — den faengt die Regel fuer
+  // mehrfachen Leerraum nicht ab (die Gegenprobe blieb ohne diese Zeilen gruen).
+  assert.equal(V.anriss("Erste Zeile\nzweite Zeile"), "Erste Zeile zweite Zeile");
+  assert.equal(V.anriss("Links\trechts"), "Links rechts");
   // Ein zu kurzer erster Satz ("Hey!") reicht nicht; dann an einer Wortgrenze mit Auslassungszeichen.
   const hey = `Hey! ${"Heute steht ein langer Lauf an und danach gibt es viel zu essen ".repeat(3)}`;
   const b = V.anriss(hey);

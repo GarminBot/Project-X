@@ -394,3 +394,12 @@ test("eine Absage von Meta steht danach auf /admin/whatsapp", async () => {
   assert.equal(stand.letzterFehler?.code, 131042);
   assert.equal(stand.letzterFehler?.titel, "Kein Zahlungsmittel");
 });
+
+test("bezahlt ist, was Meta so meldet: billable, sonst type=regular", async () => {
+  const { istBezahlt } = await import("../lib/whatsappKosten.ts");
+  assert.equal(istBezahlt({ billable: true, category: "utility" }), true);
+  assert.equal(istBezahlt({ billable: false, type: "regular" }), false, "billable geht vor");
+  assert.equal(istBezahlt({ type: "regular", category: "marketing" }), true, "ohne billable zaehlt type");
+  assert.equal(istBezahlt({ type: "free_customer_service" }), false);
+  assert.equal(istBezahlt(undefined), false);
+});

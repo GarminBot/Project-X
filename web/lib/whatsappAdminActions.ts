@@ -79,8 +79,12 @@ export async function whatsappVorlagenEinreichenAction() {
   zurueck({ ok: !fehler, text: berichte.join(" · ") });
 }
 
+// Die Knoepfe sind Kurzbefehle: ein Tipp beantwortet die Schnellantwort
+// (lib/engines/quickReply.ts) sofort, ohne Modellaufruf — und ohne dass der
+// Coach auf eine Testnachricht antwortet, die er nie gesehen hat (sie steht
+// nicht im Verlauf).
 const TESTTEXT =
-  "Test aus /admin/whatsapp: Die Nachricht kommt an, und die Knöpfe funktionieren.\n\nSo sieht eine Nachricht vom Coach aus — mit **fett** und __kursiv__.\n\n[[antworten: Passt | Nochmals]]";
+  "Test aus /admin/whatsapp: Die Nachricht ist angekommen.\n\nSo sieht eine Nachricht vom Coach aus — mit **fett** und __kursiv__. Tipp auf einen Knopf, die Antwort kommt sofort.\n\n[[antworten: /heute | /woche]]";
 
 /**
  * Schritt 12: eine Nachricht an die eigene verknuepfte Nummer.

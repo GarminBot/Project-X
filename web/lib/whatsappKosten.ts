@@ -35,6 +35,18 @@ export function whatsappPreis(kategorie: string | undefined): number {
   return WHATSAPP_PREIS_USD[k] ?? WHATSAPP_PREIS_UNBEKANNT_USD;
 }
 
+/**
+ * Bezahlt? `billable`, solange Meta es liefert; sonst `type: "regular"`.
+ * Meta fuehrt neben `billable` den `type` ein (regular, free_customer_service,
+ * free_entry_point) — faellt `billable` weg, soll die Buchung nicht still
+ * aufhoeren.
+ */
+export function istBezahlt(p: WhatsAppStatus["pricing"]): boolean {
+  if (!p) return false;
+  if (typeof p.billable === "boolean") return p.billable;
+  return p.type === "regular";
+}
+
 export type WhatsAppStatus = {
   id?: string;
   status?: string;
@@ -52,7 +64,7 @@ export type WhatsAppStatus = {
  */
 export async function verbucheWhatsAppStatus(s: WhatsAppStatus): Promise<boolean> {
   try {
-    if (!s.id || !s.recipient_id || s.pricing?.billable !== true) return false;
+    if (!s.id || !s.recipient_id || !istBezahlt(s.pricing)) return false;
     const userId = await getUserIdByExternalId("whatsapp", s.recipient_id);
     // Ohne Konto keine Zeile: api_usage.user_id ist Pflicht, und ein
     // gescheiterter Insert wuerde still geschluckt (siehe Kostenprotokoll).
@@ -61,7 +73,7 @@ export async function verbucheWhatsAppStatus(s: WhatsAppStatus): Promise<boolean
       return false;
     }
     if (!(await beanspruecheUpdate("whatsapp-kosten", s.id))) return false;
-    const kategorie = (s.pricing.category ?? "unbekannt").toLowerCase();
+    const kategorie = (s.pricing?.category ?? "unbekannt").toLowerCase();
     if (!(kategorie in WHATSAPP_PREIS_USD)) console.warn(`WhatsApp-Kosten: unbekannte Kategorie "${kategorie}" — verbucht zum Marketing-Preis.`);
     await protokolliereFestbetrag({
       userId,
