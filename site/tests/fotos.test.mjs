@@ -17,8 +17,8 @@ const MANIFEST = path.join(SITE, "lib", "fotos.ts");
 function manifest() {
   const ts = readFileSync(MANIFEST, "utf8");
   const m = {};
-  for (const t of ts.matchAll(/"([a-z0-9-]+)": \{ breiten: \[([\d, ]+)\] as const, seiten: ([\d.]+), fokus: "([^"]+)", alt: "((?:[^"\\]|\\.)*)", fotograf: "((?:[^"\\]|\\.)*)", unsplash: "([^"]+)" \}/g)) {
-    m[t[1]] = { breiten: t[2].split(",").map((s) => Number(s.trim())), seiten: Number(t[3]), fokus: t[4], alt: t[5], fotograf: t[6], unsplash: t[7] };
+  for (const t of ts.matchAll(/"([a-z0-9-]+)": \{ breiten: \[([\d, ]+)\] as const, seiten: ([\d.]+), fokus: "([^"]+)", alt: "((?:[^"\\]|\\.)*)", fotograf: "((?:[^"\\]|\\.)*)", ort: "((?:[^"\\]|\\.)*)", unsplash: "([^"]+)" \}/g)) {
+    m[t[1]] = { breiten: t[2].split(",").map((s) => Number(s.trim())), seiten: Number(t[3]), fokus: t[4], alt: t[5], fotograf: t[6], ort: t[7], unsplash: t[8] };
   }
   return m;
 }
@@ -86,6 +86,22 @@ test("jedes Foto hat einen Bildtext, der etwas sagt, und einen genannten Urheber
     assert.ok(e.fotograf.length > 2 && e.fotograf !== "?", `${name}: kein Fotograf genannt`);
     assert.ok(quellen.includes(`\`${name}\`: ${e.fotograf}`), `QUELLEN.md nennt ${name} nicht mit ${e.fotograf}`);
     assert.ok(quellen.includes(`https://unsplash.com/photos/${e.unsplash}`), `QUELLEN.md nennt die Adresse von ${name} nicht`);
+  }
+});
+
+test("jedes Foto nennt seinen Aufnahmeort, und der liegt in der Schweiz", () => {
+  // Seit dem 26.09.2026 (Wunsch: „alle Bilder mit Personen Schweizer
+  // Bilder"): der Ort kommt von der Fotoseite auf Unsplash (location), nicht
+  // aus dem Bild geraten. Steht dort nur das Land, heisst er "Schweiz". Die
+  // Liste der Kantone ist die Probe, dass niemand einen Ort ohne Kanton oder
+  // ausserhalb eintraegt — ein neues Foto aus Chamonix faellt hier auf.
+  const KANTONE = /\b(AG|AI|AR|BE|BL|BS|FR|GE|GL|GR|JU|LU|NE|NW|OW|SG|SH|SO|SZ|TG|TI|UR|VD|VS|ZG|ZH)$/;
+  const STAEDTE = new Set(["Schweiz", "Zürich", "Bern", "Basel", "Luzern", "Berner Oberland"]);
+  const quellen = readFileSync(path.join(FOTOS, "QUELLEN.md"), "utf8");
+  for (const [name, e] of Object.entries(manifest())) {
+    assert.ok(e.ort.length > 3, `${name}: kein Aufnahmeort`);
+    assert.ok(KANTONE.test(e.ort) || STAEDTE.has(e.ort), `${name}: „${e.ort}" ist kein Ort mit Kanton und keine der bekannten Schweizer Angaben`);
+    assert.ok(quellen.includes(`\`${name}\`: ${e.fotograf} auf Unsplash, ${e.ort},`), `QUELLEN.md nennt den Ort von ${name} nicht`);
   }
 });
 

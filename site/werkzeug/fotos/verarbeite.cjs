@@ -10,7 +10,17 @@
 //                   laesst vorhandene Bilder stehen.
 // Ein eigenes Foto statt eines Stockfotos: die Originaldatei als <unsplash-kennung>.jpg
 // in den Roh-Ordner legen (FOTOS_ROH oder das Temp-Verzeichnis) und den Eintrag in
-// fotos.json anpassen (fotograf, alt) - die Seite kennt nur den Namen.
+// fotos.json anpassen (fotograf, alt, ort) - die Seite kennt nur den Namen.
+//
+// `ort` ist der Aufnahmeort, wie ihn die Fotoseite auf Unsplash nennt
+// (location), gekuerzt auf Ort und Kanton. Seit dem 26.09.2026 ist jedes Foto
+// mit Menschen in der Schweiz aufgenommen; tests/fotos.test.mjs verlangt den
+// Ort bei jedem Foto. Steht auf Unsplash nur das Land, heisst er "Schweiz" —
+// nie ein geratener Ort.
+//
+// `qualitaet` (AVIF, 1-100, Vorgabe 52) nur fuer Fotos mit viel feinem Muster
+// (Laub, Fels, Wasser): dort frisst die Textur das Budget, und unter dem
+// Schleier sieht niemand den Unterschied. WebP folgt im selben Abstand.
 const fs = require("fs");
 const path = require("path");
 // sharp aus den Abhaengigkeiten der App: die Website selbst braucht es nicht,
@@ -58,19 +68,25 @@ function fokusZuPosition(fokus) {
     const roh = await hole(f);
     const meta = await sharp(roh).metadata();
     const seiten = f.seiten || (f.hoch ? 4 / 5 : 3 / 2); // Seitenverhaeltnis Breite/Hoehe
-    const eintrag = { breiten: f.breiten, seiten: Math.round(seiten * 1000) / 1000, fokus: f.fokus || "50% 50%", alt: f.alt, fotograf: f.fotograf, unsplash: f.unsplash };
+    if (!f.ort) throw new Error(`${f.name}: kein Aufnahmeort (ort) — steht auf der Fotoseite unter location`);
+    const eintrag = { breiten: f.breiten, seiten: Math.round(seiten * 1000) / 1000, fokus: f.fokus || "50% 50%", alt: f.alt, fotograf: f.fotograf, ort: f.ort, unsplash: f.unsplash };
+    const qAvif = f.qualitaet || 52;
+    const qWebp = Math.min(90, qAvif + 22);
     for (const b of f.breiten) {
       const h = Math.round(b / seiten);
       const basis = sharp(roh).rotate().resize(b, h, { fit: "cover", position: fokusZuPosition(f.fokus) });
       const avif = path.join(ZIEL, `${f.name}-${b}.avif`);
       const webp = path.join(ZIEL, `${f.name}-${b}.webp`);
-      if (!nurManifest || !fs.existsSync(avif)) await basis.clone().avif({ quality: 52, effort: 5 }).toFile(avif);
-      if (!nurManifest || !fs.existsSync(webp)) await basis.clone().webp({ quality: 74 }).toFile(webp);
+      // 4:2:0 statt der Vorgabe 4:4:4: rund 10 % kleiner, und halbe Farbaufloesung
+      // sieht man bei Fotos nicht (bei Screenshots mit roter Schrift schon —
+      // die laufen ueber ein anderes Werkzeug).
+      if (!nurManifest || !fs.existsSync(avif)) await basis.clone().avif({ quality: qAvif, effort: 5, chromaSubsampling: "4:2:0" }).toFile(avif);
+      if (!nurManifest || !fs.existsSync(webp)) await basis.clone().webp({ quality: qWebp }).toFile(webp);
       const kb = (p) => Math.round(fs.statSync(p).size / 1024);
       console.log(`${f.name}-${b}: ${b}x${h}  avif ${kb(avif)} KB  webp ${kb(webp)} KB  (roh ${meta.width}x${meta.height})`);
     }
     manifest[f.name] = eintrag;
-    quellen.push(`- \`${f.name}\`: ${f.fotograf} auf Unsplash, https://unsplash.com/photos/${f.unsplash} (Unsplash-Lizenz, geladen am ${new Date().toISOString().slice(0, 10)})`);
+    quellen.push(`- \`${f.name}\`: ${f.fotograf} auf Unsplash, ${f.ort}, https://unsplash.com/photos/${f.unsplash} (Unsplash-Lizenz, geladen am ${new Date().toISOString().slice(0, 10)})`);
   }
 
   const ts = [
@@ -86,7 +102,7 @@ function fokusZuPosition(fokus) {
     " */",
     "export const FOTOS = {",
     ...Object.entries(manifest).map(
-      ([n, e]) => `  "${n}": { breiten: [${e.breiten.join(", ")}] as const, seiten: ${e.seiten}, fokus: "${e.fokus}", alt: ${JSON.stringify(e.alt)}, fotograf: ${JSON.stringify(e.fotograf)}, unsplash: "${e.unsplash}" },`,
+      ([n, e]) => `  "${n}": { breiten: [${e.breiten.join(", ")}] as const, seiten: ${e.seiten}, fokus: "${e.fokus}", alt: ${JSON.stringify(e.alt)}, fotograf: ${JSON.stringify(e.fotograf)}, ort: ${JSON.stringify(e.ort)}, unsplash: "${e.unsplash}" },`,
     ),
     "} as const;",
     "",
@@ -102,6 +118,8 @@ function fokusZuPosition(fokus) {
       "",
       "Alle Fotos stammen von Unsplash und stehen unter der Unsplash-Lizenz (frei fuer",
       "kommerzielle Nutzung, keine Namensnennung verlangt). Wir nennen die Namen trotzdem.",
+      "Alle sind in der Schweiz aufgenommen; der Ort hinter dem Namen steht so auf der",
+      "Fotoseite (location), steht dort nur das Land, heisst er \"Schweiz\".",
       "Ein eigenes Foto ersetzt ein Stockfoto, indem man es unter demselben Namen in",
       "das Werkzeug gibt - die Seite kennt nur den Namen.",
       "",

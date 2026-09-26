@@ -30,7 +30,7 @@ const VERZUG = (ms: number) => ({ "--verzug": `${ms}ms` }) as React.CSSPropertie
 export function UnterseiteKopf({ kopf, foto }: { kopf: Inhalt["kopf"]; foto?: FotoName }) {
   if (foto) {
     return (
-      <header className="relative overflow-hidden">
+      <header className="relative overflow-clip">
         <Foto name={foto} schleier="stark" sizes="100vw" className="absolute inset-0" bildKlasse="zoom-langsam" />
         <div className="nacht-text ueber-foto mx-auto flex min-h-[440px] w-full max-w-[1280px] flex-col justify-end px-5 pb-12 pt-36 sm:min-h-[540px] sm:px-8 sm:pb-16">
           <div className="max-w-[62ch]">

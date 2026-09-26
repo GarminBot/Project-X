@@ -1,168 +1,187 @@
 [
  {
   "name": "hero",
-  "unsplash": "MFCzJQoFXzc",
-  "fotograf": "Lucas Canino",
+  "unsplash": "uq2E2V4LhCY",
+  "fotograf": "Fabio Comparelli",
+  "ort": "Berner Oberland",
   "seiten": 1.6,
   "breiten": [
    2000,
    1400,
    900
   ],
-  "fokus": "50% 45%",
-  "alt": "Ein Läufer in roter Jacke läuft einen Wiesenpfad zwischen nebelverhangenen grünen Bergflanken hinunter."
+  "fokus": "50% 55%",
+  "alt": "Ein Läufer in gelber Jacke rennt über eine Hängebrücke im Berner Oberland, vor ihm Tannenwald, Fels und die tief stehende Sonne.",
+  "qualitaet": 46
  },
  {
   "name": "hero-hoch",
-  "unsplash": "MFCzJQoFXzc",
-  "fotograf": "Lucas Canino",
+  "unsplash": "uq2E2V4LhCY",
+  "fotograf": "Fabio Comparelli",
+  "ort": "Berner Oberland",
   "seiten": 0.8,
   "breiten": [
    900,
    600
   ],
-  "fokus": "50% 45%",
-  "alt": "Ein Läufer in roter Jacke läuft einen Wiesenpfad zwischen nebelverhangenen grünen Bergflanken hinunter."
+  "fokus": "50% 50%",
+  "alt": "Ein Läufer in gelber Jacke rennt über eine Hängebrücke im Berner Oberland, vor ihm Tannenwald, Fels und die tief stehende Sonne.",
+  "qualitaet": 46
  },
  {
   "name": "schluss",
-  "unsplash": "VfUN94cUy4o",
-  "fotograf": "Urban Vintage",
+  "unsplash": "_JfxcCWBlAY",
+  "fotograf": "Adrian Schledorn",
+  "ort": "Gotthardpass TI",
   "seiten": 2,
   "breiten": [
    2000,
    1400,
    900
   ],
-  "fokus": "50% 55%",
-  "alt": "Ein Rennrad auf einer leeren Strasse durch grüne Hügel, darüber Wolken im Morgenlicht."
+  "fokus": "50% 50%",
+  "alt": "Die Tremola am Gotthardpass von oben: Kehre um Kehre über grüne Hänge, auf der Strasse zwei Radfahrer.",
+  "qualitaet": 46
  },
  {
   "name": "problem",
-  "unsplash": "XOzA_9zvOXA",
-  "fotograf": "Robert V. Ruggiero",
+  "unsplash": "fSJmzixS1Z8",
+  "fotograf": "Cheng Lin",
+  "ort": "Zürich",
   "seiten": 1.5,
   "breiten": [
    1400,
    900,
    600
   ],
-  "fokus": "50% 50%",
-  "alt": "Eine Läuferin am frühen Morgen am Seeufer einer Stadt, die Skyline spiegelt sich in einer Pfütze."
+  "fokus": "50% 55%",
+  "alt": "Jemand rennt am Bahnsteig in Zürich neben einer roten S-Bahn her, in der Bewegung verwischt."
  },
  {
   "name": "sport-laufsport",
-  "unsplash": "nmWQ2SKvj5M",
-  "fotograf": "Brian Metzler",
+  "unsplash": "f7ewIFSg96Y",
+  "fotograf": "Alain Rouiller",
+  "ort": "Martigny VS",
   "seiten": 0.8,
   "breiten": [
    1200,
    800,
    500
   ],
-  "fokus": "40% 50%",
-  "alt": "Ein Trailrunner auf einem Bergpfad, im Hintergrund Gletscher und Felsgipfel."
+  "fokus": "72% 50%",
+  "alt": "Zwei Menschen joggen auf einem Schotterweg an der Dranse bei Martigny, unter Kiefern und im Sommerlicht.",
+  "qualitaet": 34
  },
  {
   "name": "sport-radsport",
-  "unsplash": "Gi0OMNguFaw",
-  "fotograf": "Viktor Bystrov",
+  "unsplash": "rmYiwuuQ7NY",
+  "fotograf": "Rapha Wilde",
+  "ort": "Zürich",
   "seiten": 0.8,
   "breiten": [
    800,
    500
   ],
-  "fokus": "60% 50%",
-  "alt": "Ein Rennradfahrer in einer Kurve auf einer Forststrasse im dunklen Nadelwald."
+  "fokus": "42% 50%",
+  "alt": "Ein Radfahrer mit Helm auf einem Rennrad, mitgezogen fotografiert auf dem Turbinenplatz in Zürich, der Hintergrund verwischt."
  },
  {
   "name": "sport-mountainbike",
-  "unsplash": "qrIy8dBzCVU",
-  "fotograf": "Tim Foster",
+  "unsplash": "Nvvmuwm5hUw",
+  "fotograf": "Nathanaël Desmeules",
+  "ort": "Leysin VD",
   "seiten": 0.8,
   "breiten": [
    800,
    500
   ],
-  "fokus": "50% 50%",
-  "alt": "Ein Mountainbiker auf einem Waldweg, Licht fällt durch die Bäume."
+  "fokus": "50% 38%",
+  "alt": "Ein Mountainbiker in roter Jacke springt über eine Kante, unter ihm das Tal und verschneite Gipfel bei Leysin."
  },
  {
   "name": "sport-triathlon",
-  "unsplash": "E9PJO_vL3E8",
-  "fotograf": "Todd Quackenbush",
+  "unsplash": "1qHcXlmMdtw",
+  "fotograf": "Nathanaël Desmeules",
+  "ort": "Schweiz",
   "seiten": 0.8,
   "breiten": [
    800,
    500
   ],
-  "fokus": "35% 50%",
-  "alt": "Ein Schwimmer im Kraulzug auf einem dunklen See, dahinter Berge unter Wolken."
+  "fokus": "50% 62%",
+  "alt": "Ein Schwimmer im Kraulzug holt Luft, mit Brille und Badekappe, das Wasser spritzt um ihn."
  },
  {
   "name": "sport-hyrox",
-  "unsplash": "AkEr0jc5Lvs",
-  "fotograf": "Alora Griffiths",
+  "unsplash": "qsYRwpM-S58",
+  "fotograf": "Emanuel Kionke",
+  "ort": "Basel",
   "seiten": 0.8,
   "breiten": [
    800,
    500
   ],
-  "fokus": "40% 50%",
-  "alt": "Eine Athletin schiebt einen beladenen Schlitten über den Hallenboden."
+  "fokus": "50% 42%",
+  "alt": "Ein Athlet in Shorts und Laufschuhen springt weit in die Luft, über ihm Wolken, unter ihm eine Betonmauer in Basel."
  },
  {
   "name": "sport-fitness",
-  "unsplash": "78E-sY8mVsM",
-  "fotograf": "Rodrigo Rodrigues",
+  "unsplash": "st6wsr25wOI",
+  "fotograf": "Yente Van Eynde",
+  "ort": "Nendaz VS",
   "seiten": 0.8,
   "breiten": [
    800,
    500
   ],
-  "fokus": "50% 50%",
-  "alt": "Eine Athletin hebt eine schwere Langhantel in einer dunklen Halle."
+  "fokus": "62% 55%",
+  "alt": "Ein Kletterer mit freiem Oberkörper zieht sich an einer sonnigen Felswand bei Nendaz hoch, das Seil läuft neben ihm.",
+  "qualitaet": 36
  },
  {
   "name": "sport-fussball",
-  "unsplash": "Z0KjmjxUsKs",
-  "fotograf": "Sven Kucinic",
+  "unsplash": "i8XiabUW3mw",
+  "fotograf": "Janosch Jost",
+  "ort": "Bronschhofen SG",
   "seiten": 0.8,
   "breiten": [
    800,
    500
   ],
-  "fokus": "45% 45%",
-  "alt": "Ein Fussballer trifft den Ball im Volley, dahinter ein dramatischer Himmel."
+  "fokus": "45% 50%",
+  "alt": "Zwei Fussballer in blauem und orangem Trikot sprinten nebeneinander über den Rasen eines Sportplatzes."
  },
  {
   "name": "sport-motocross",
-  "unsplash": "vywvUvgCw58",
-  "fotograf": "Davide Zanotti",
-  "seiten": 0.8,
-  "breiten": [
-   800,
-   500
-  ],
-  "fokus": "50% 50%",
-  "alt": "Ein Motocross-Fahrer in roter Ausrüstung auf einem Felsvorsprung über einem Bergsee."
- },
- {
-  "name": "sport-langlauf",
-  "unsplash": "y1thcIL8p6Y",
-  "fotograf": "Greg Rosenke",
+  "unsplash": "6XRB4ULpt40",
+  "fotograf": "Leon Z.",
+  "ort": "Luzern",
   "seiten": 0.8,
   "breiten": [
    800,
    500
   ],
   "fokus": "50% 55%",
-  "alt": "Zwei Langläufer in der Loipe durch einen verschneiten Wald, mit langen Schatten."
+  "alt": "Ein Motocross-Fahrer in orange-schwarzer Ausrüstung am dunklen Waldrand, dahinter verschneite Berge."
+ },
+ {
+  "name": "sport-langlauf",
+  "unsplash": "08lyoyhqxnE",
+  "fotograf": "Stéphane Fellay",
+  "ort": "Bern",
+  "seiten": 0.8,
+  "breiten": [
+   800,
+   500
+  ],
+  "fokus": "58% 50%",
+  "alt": "Langlauf in roter Jacke auf einer frisch gespurten Loipe, links und rechts verschneite Tannen."
  },
  {
   "name": "zuerich",
   "unsplash": "7mkBkcnrxnc",
   "fotograf": "Tomi Blasic",
+  "ort": "Zürich",
   "seiten": 1.5,
   "breiten": [
    1400,
@@ -174,8 +193,38 @@
  },
  {
   "name": "funktionen",
-  "unsplash": "aWq5OYs59-o",
-  "fotograf": "Harry Gillen",
+  "unsplash": "XGAT-0KpnkU",
+  "fotograf": "Alin Andersen",
+  "ort": "Spiez BE",
+  "seiten": 2.2,
+  "breiten": [
+   2000,
+   1400,
+   900
+  ],
+  "fokus": "35% 55%",
+  "alt": "Ein Läufer mit Rucksack auf einem Uferweg bei Spiez, unter Bäumen, daneben der Thunersee und die Berge.",
+  "qualitaet": 46
+ },
+ {
+  "name": "geraete",
+  "unsplash": "hSQ3DFK3auU",
+  "fotograf": "Oliver Schwendener",
+  "ort": "Bern",
+  "seiten": 2.2,
+  "breiten": [
+   2000,
+   1400,
+   900
+  ],
+  "fokus": "55% 85%",
+  "alt": "Eine Hand greift eine raue Felskante, am Handgelenk eine Sportuhr, im Hintergrund unscharf die Strasse."
+ },
+ {
+  "name": "wissenschaft",
+  "unsplash": "PEyvTV1K5JE",
+  "fotograf": "Andri Aeschlimann",
+  "ort": "Beringen SH",
   "seiten": 2.2,
   "breiten": [
    2000,
@@ -183,38 +232,13 @@
    900
   ],
   "fokus": "50% 40%",
-  "alt": "Ein Läufer in der Abenddämmerung in der Stadt, der Blick geht zur Uhr am Handgelenk."
- },
- {
-  "name": "geraete",
-  "unsplash": "8ySE4_fmy5Y",
-  "fotograf": "Muskan Bhan",
-  "seiten": 2.2,
-  "breiten": [
-   2000,
-   1400,
-   900
-  ],
-  "fokus": "50% 45%",
-  "alt": "Ein Läufer in orangefarbener Jacke stellt die Sportuhr am Handgelenk ein."
- },
- {
-  "name": "wissenschaft",
-  "unsplash": "atSaEOeE8Nk",
-  "fotograf": "Steven Lelham",
-  "seiten": 2.2,
-  "breiten": [
-   2000,
-   1400,
-   900
-  ],
-  "fokus": "50% 50%",
-  "alt": "Läuferinnen und Läufer von oben auf einer roten Bahn, mit langen Schatten in den Bahnen."
+  "alt": "Ein Hochspringer liegt rücklings über der Latte, unter ihm die rote Anlage eines Sportplatzes in Beringen."
  },
  {
   "name": "ueber",
   "unsplash": "EcHGbi8Lakc",
   "fotograf": "Ricardo Gomez Angel",
+  "ort": "Hirzel ZH",
   "seiten": 2.2,
   "breiten": [
    2000,
@@ -223,5 +247,20 @@
   ],
   "fokus": "50% 55%",
   "alt": "Grüne Hügel bei Hirzel im Morgennebel, einzelne Bäume ragen heraus."
+ },
+ {
+  "name": "panorama",
+  "unsplash": "hQnexAhuf-E",
+  "fotograf": "Kay Liedl",
+  "ort": "Hasliberg BE",
+  "seiten": 2.4,
+  "breiten": [
+   2000,
+   1400,
+   900
+  ],
+  "fokus": "30% 50%",
+  "alt": "Mountainbiker hintereinander auf einem schmalen Weg am steilen Grashang des Balmeregghorns, unter ihnen ein Wolkenmeer.",
+  "qualitaet": 46
  }
 ]

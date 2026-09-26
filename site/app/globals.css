@@ -249,9 +249,18 @@
      fuer Text darueber. Im Dunkelmodus werden Fotos leicht abgedunkelt,
      damit sie nicht als Leuchtkasten auf dunklem Papier stehen.
      ---------------------------------------------------------------------- */
+  /*
+    overflow: clip, nicht hidden. hidden macht den Rahmen zum Scroll-Container,
+    und eine Scroll-Animation mit view() haengt sich an den NAECHSTEN
+    Scroll-Container — also an diesen Rahmen, der sich nie bewegt. So stand
+    die Parallaxe bis zum 26.09.2026 auf der Live-Seite still (gemessen: die
+    Transformation blieb bei 0, 300 und 600 px Scroll dieselbe). clip
+    beschneidet genauso, ist aber kein Scroll-Container. Dasselbe gilt fuer
+    jeden Vorfahren eines .parallax/.zoom-langsam/.aufziehen.
+  */
   .foto {
     position: relative;
-    overflow: hidden;
+    overflow: clip;
     isolation: isolate;
     background: var(--toenung);
   }
@@ -295,6 +304,7 @@
     position: relative;
     z-index: 2;
   }
+
 
   /* Was ueber dem Papier schwebt: das Handy im Hero, herausgehobene Bilder. */
   .schwebt {
@@ -381,6 +391,20 @@
         animation-timeline: view();
         animation-range: entry 0% exit 100%;
       }
+      /* Das Panorama zieht sich beim Hereinrollen vom gerahmten Bild zur vollen Breite auf. */
+      .aufziehen {
+        animation: aufziehen linear both;
+        animation-timeline: view();
+        animation-range: entry 0% cover 45%;
+      }
+    }
+  }
+  @keyframes aufziehen {
+    from {
+      clip-path: inset(0 5% round 18px);
+    }
+    to {
+      clip-path: inset(0 0 round 0);
     }
   }
   @keyframes parallax {
@@ -541,6 +565,7 @@
     .parallax,
     .zieh-linie,
     .zoom-langsam,
+    .aufziehen,
     details > :not(summary),
     details[open] .staffel-auf > * {
       animation: none;

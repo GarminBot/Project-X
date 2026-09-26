@@ -13,8 +13,8 @@ export function generateMetadata(): Metadata {
 /**
  * Sniixx Intelligence, Kuenten, der Text des Gruenders (sobald er da ist,
  * M9), der Kontakt aus content/kontakt.md — und die Bildnachweise: die
- * Fotos der Website kommen von Unsplash, die Namen aus lib/fotos.ts, ein
- * Name je Foto, auch wenn es in zwei Beschnitten vorliegt.
+ * Fotos der Website kommen von Unsplash, die Namen und Aufnahmeorte aus
+ * lib/fotos.ts, ein Name je Foto, auch wenn es in zwei Beschnitten vorliegt.
  */
 export default function UeberSeite() {
   const { kopf, text } = inhalt("ueber.md");
@@ -52,7 +52,7 @@ export default function UeberSeite() {
           <h2 className="text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">Bildnachweise</h2>
           <div className="mt-5 max-w-[62ch] space-y-4 md:mt-0">
             <p className="text-[17px] leading-[1.55] text-grau">
-              Die Screenshots stammen aus einem Demo-Konto mit erfundenen Daten. Die Fotos stammen von Unsplash und stehen unter der Unsplash-Lizenz; die Lizenz verlangt keine Namensnennung, wir nennen die Namen trotzdem.
+              Die Screenshots stammen aus einem Demo-Konto mit erfundenen Daten. Die Fotos stammen von Unsplash und stehen unter der Unsplash-Lizenz; die Lizenz verlangt keine Namensnennung, wir nennen die Namen trotzdem. Alle Fotos sind in der Schweiz aufgenommen — der Ort steht so auf der jeweiligen Fotoseite.
             </p>
             <ul className="flex flex-wrap gap-x-5 gap-y-2 text-[15px] text-grau">
               {fotografen.map((f) => (
@@ -60,6 +60,7 @@ export default function UeberSeite() {
                   <a href={`https://unsplash.com/photos/${f.unsplash}`} rel="noreferrer" className="link text-tinte">
                     {f.fotograf}
                   </a>
+                  , {f.ort}
                 </li>
               ))}
             </ul>

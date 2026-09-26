@@ -165,3 +165,22 @@ test("jede Bewegung hat einen Grund: keine Endlosschleife in einer Komponente", 
   }
   assert.ok(!/\binfinite\b/.test(CSS), "globals.css enthaelt eine Endlos-Animation");
 });
+
+test("Scroll-Animationen haengen am Fenster, nicht an einem Rahmen: kein overflow-hidden ueber ihnen", () => {
+  // view() nimmt den naechsten Scroll-Container als Zeitleiste — und
+  // overflow: hidden MACHT einen Rahmen zum Scroll-Container, der sich nie
+  // bewegt. So stand die Parallaxe bis zum 26.09.2026 auf der Live-Seite
+  // still (die Transformation blieb bei 0, 300 und 600 px Scroll gleich).
+  // overflow: clip beschneidet genauso und ist keiner.
+  // Die Regel am Zeilenanfang — ".foto {position: relative}" steht auch im Kopfkommentar.
+  const foto = (CSS.match(/\n\s*\.foto \{[^}]*\}/) ?? [""])[0];
+  assert.ok(foto.length > 0, "die Regel .foto fehlt in globals.css");
+  assert.ok(/overflow:\s*clip/.test(foto), ".foto muss overflow: clip haben, nicht hidden");
+  assert.ok(!/overflow:\s*hidden/.test(foto), ".foto hat overflow: hidden — dann steht jede Parallaxe darin still");
+  const scroll = /\b(parallax|zoom-langsam|aufziehen)\b/;
+  const mit = KOMPONENTEN.filter((f) => scroll.test(readFileSync(f, "utf8")));
+  assert.ok(mit.length >= 3, `nur ${mit.length} Dateien mit Scroll-Animation gefunden — Klassennamen geaendert?`);
+  for (const f of mit) {
+    assert.ok(!/\boverflow-hidden\b/.test(readFileSync(f, "utf8")), `${path.relative(SITE, f)} hat eine Scroll-Animation und overflow-hidden — overflow-clip benutzen`);
+  }
+});

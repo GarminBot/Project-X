@@ -12,6 +12,7 @@ import Datenfluss from "@/components/grafik/Datenfluss";
 import Regelkette from "@/components/grafik/Regelkette";
 import Sportarten from "@/components/grafik/Sportarten";
 import Markdown from "@/components/Markdown";
+import Panorama from "@/components/Panorama";
 import Preise from "@/components/Preise";
 import Telegram from "@/components/Telegram";
 import { kanonisch, registrierenUrl } from "@/lib/app";
@@ -33,8 +34,9 @@ import { ZAHLEN } from "@/lib/zahlen";
  *
  * Rhythmus der Flaechen, damit die Seite beim Scrollen nicht wie eine Liste
  * wirkt: Foto (Hero) — Zahlen — Text mit Raster — Schritte in zwei Spalten —
- * Nacht mit drei Beweisen — Tagesfahrplan an der Linie — Fotowand — Kette —
- * Text mit Foto — Tafeln — Aufklapper — Foto (Schluss).
+ * Foto als Pause (Panorama) — Nacht mit drei Beweisen — Tagesfahrplan an der
+ * Linie — Fotowand — Kette — Text mit Foto — Tafeln — Aufklapper — Foto
+ * (Schluss).
  */
 export function generateMetadata(): Metadata {
   const { kopf } = inhalt("start/hero.md");
@@ -118,6 +120,7 @@ export default function StartSeite() {
   const fakten = abschnitte(inhalt("start/fakten.md").text);
   const problem = inhalt("start/problem.md");
   const schritte = inhalt("start/schritte.md");
+  const panorama = inhalt("start/panorama.md").kopf;
   const unterschiede = inhalt("start/unterschiede.md");
   const funktionen = inhalt("start/funktionen.md");
   const sportarten = inhalt("start/sportarten.md");
@@ -139,7 +142,7 @@ export default function StartSeite() {
       */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: alsJsonLd(strukturdaten()) }} />
       {/* 2. Hero: das Foto traegt, der Text steht unten links, das Handy rechts. */}
-      <section className="relative overflow-hidden">
+      <section className="relative overflow-clip">
         <Foto name="hero" hoch="hero-hoch" sofort schleier="stark" sizes="100vw" className="absolute inset-0" bildKlasse="parallax" />
         <div className="nacht-text ueber-foto mx-auto flex min-h-[660px] w-full max-w-[1280px] flex-col justify-end px-5 pb-12 pt-32 sm:px-8 sm:pb-16 lg:min-h-[min(88svh,940px)]">
           <div className="grid gap-10 md:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] md:items-end md:gap-14">
@@ -228,6 +231,9 @@ export default function StartSeite() {
           ))}
         </ol>
       </Abschnitt>
+
+      {/* 5b. Atempause: ein Foto ueber die volle Breite, ein Satz darauf. */}
+      <Panorama name="panorama" satz={panorama.satz} />
 
       {/* 6. Die Nacht: was anders ist — drei Fakten, drei Beweise. Nicht als Zickzack: Text/Grafik, breit, Grafik/Text. */}
       <Abschnitt id="was-anders-ist" titel={unterschiede.kopf.titel} nacht>
@@ -399,7 +405,7 @@ export default function StartSeite() {
       )}
 
       {/* 14. Schluss: noch einmal ein Foto, noch einmal der eine Knopf */}
-      <section className="relative overflow-hidden">
+      <section className="relative overflow-clip">
         <Foto name="schluss" schleier="stark" sizes="100vw" className="absolute inset-0" bildKlasse="parallax" />
         <div className="nacht-text ueber-foto mx-auto flex min-h-[560px] w-full max-w-[1280px] flex-col justify-end px-5 pb-16 pt-36 sm:min-h-[660px] sm:px-8 sm:pb-24">
           <h2 className="hebe max-w-[18ch] text-[40px] font-extrabold leading-[0.98] tracking-[-0.035em] text-tinte sm:text-[64px]">{schluss.titel}</h2>
