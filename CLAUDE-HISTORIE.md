@@ -3299,3 +3299,53 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
 - **Was jetzt gilt:** `/admin` = Kacheln (Modellkosten gegen die Gesamtgrenze, Hochrechnung auf Monatsende mit Vormonat, Schnitt je Konto, Runclubs), eine Zeile je Konto (Balken, Betrag, Aufrufe, Kurzstatus; ein Klick öffnet die Freischaltung), dann Runclubs mit dem nächsten Lauf, Übungsvideos, Einladungen, Gefahrenzone (Konto wählen, Adresse eintippen). Rückmeldungen einer Aktion stehen oben. `/admin/technik` = die 23 übrigen Abschnitte unverändert; ihre Aktionen leiten dorthin zurück. Die Navigation heisst „Admin".
 - **Verifiziert:** `tests/adminUebersicht` (36 Prüfungen), die zwölf Quelltext-Wächter auf die neue Seite umgestellt; **20 Gegenproben** einzeln rot, byte-gleich zurück. Beim Nachlesen gefunden: „alle Variablen anzeigen" führte von der Technik-Seite zurück aufs Dashboard — behoben, mit Wächter. tsc 0, Lint 0 Fehler. Volle Suite 4'871/4'872, rot nur `stripeWebhook` (Verbindungs-Timeout der lokalen Datenbank; auf dem Stand ohne diese Änderung, `5d697d6`, genauso rot). Playwright headless 320/390/768/1440, hell und dunkel: keine Überschneidungen, kein seitliches Rollen, keine Konsolenfehler; Ende-zu-Ende Freischaltung setzen und aufheben, Code erzeugen und zurückziehen, Gefahrenzone mit falscher Adresse (nichts gelöscht, Konto bleibt vorgewählt).
 - **Nicht verifiziert:** die Seite mit den Produktionsdaten — gerendert wurde lokal mit markierten Testdaten (danach entfernt).
+
+**Vor dem Release: was an Hintergrund-Daten fehlte — Google, Suchindex, Mail, Plattformen, Strava, Rechtstexte (2026-09-24):**
+- **Gefragt:** *„solangsam geht es richtung release. da fehlt aber noch einiges auch an hintergrund daten, auch für google etc. was genau?"*, danach *„leg die checkliste an und fang mit dem code an … von punkt 1 abarbeiten bis punkt 6"*. Per Rückfrage entschieden: Kontakt `info@`, Einwilligung als EIN Schritt auch für bestehende Konten, EU ausdrücklich. Am selben Tag entschieden: Name und Zeichen (Nachtrag am Ende).
+- **Live gemessen (DNS, HTTP):**
+  - kein DMARC; der alte Resend-MX steht mit Priorität 10 neben iCloud;
+  - `app.sniixx.com` ohne Projekt; `www` mit 307;
+  - `/robots.txt` der App leitete auf den Login; keine `security.txt`;
+  - auf allen Rechtsseiten stand „\*Stand …\*" mit sichtbaren Sternchen.
+- **Strava:** Die API Policy 3.3 begrenzt das Standard-Tier ohne Review auf 10 Nutzer (7 verbunden) und verlangt ein Abo. Nachgetragen in AUFTRAG-STRECKEN-UND-ROUTEN.md H.1; die Entscheidung vom 17.09. bleibt.
+- **Gebaut, sechs Blöcke, alle deployt:**
+  1. **Google:** Limited-Use-Satz und Abschnitt „Daten aus Google-Diensten"; KI-Hinweis auf den Google-Karten. Die Website hat JSON-LD, `og:url`, `favicon.ico` und `logo.png` (`site/scripts/marke.mjs`); `ohne-js.mjs` lässt genau gültiges JSON-LD stehen.
+  2. **Suchindex:** `lib/indexierung.ts`, der Proxy setzt `X-Robots-Tag` an einer Stelle; `app/robots.ts`; `security.txt` mit Ablauf-Wächter; Vorschaubild der App. `site/wechsel/` entfernt: seine `vercel.json` hätte am Wechseltag alle Unterseiten auf 404 gesetzt.
+  3. **Mail:** `lib/anbieter.ts`, `info@` überall; Absender, Impressum und Datenschutz im Fuss jeder Mail; Abbestellen nach RFC 8058 für den Essplan (`/api/abmelden`: GET fragt, POST stellt ab).
+  4. **Plattformen:** Telegram nur in privaten Chats (Produktion: 6 Kopplungen, 0 Gruppen). Das Bot-Profil kommt aus dem Code (`lib/telegramProfil.ts`, live gesetzt um 10:10 UTC). Die Sync-App hat Umlaute, KI-Hinweis, Datenschutz-Link und ein Icon ohne Alphakanal; das wirkt erst mit dem nächsten Build.
+  5. **Strava:** „View on Strava" in der Detailansicht und in der Karte, „Powered by Strava" auf jeder Breite (`lib/stravaMarke.ts`).
+  6. **Rechtstexte:** `/einwilligung` mit Weiche (Migration 0110, vorher Sicherung mit Probe: 44 Tabellen, 0 Abweichungen; in Produktion angewendet vor dem Push). Die Kasse verlangt „sofort beginnen" und speichert den Nachweis; AGB §7 mit EU-Widerruf und Muster-Formular. Google-Konten löschen sich über eine frische Anmeldung (`lib/kontoLoeschen.ts`). Die Datenschutzerklärung ist nachgezogen.
+- **Verifiziert:**
+  - Je Block Tests mit Gegenproben, über 60 insgesamt; jede am richtigen Test rot, die Datei danach byte-gleich zurück.
+  - Playwright bei 390 und 1440 px: Datenschutz, Mail-Fuss, Strava-Karte und Detailansicht, der Einwilligungsweg.
+  - Live nachgesehen: `robots.txt`, `security.txt`, `X-Robots-Tag`, der Limited-Use-Satz, JSON-LD, Favicon, Bot-Profil und 0110 in Produktion.
+  - Volle Suite 4842 Tests: rot nur `stripeWebhook` (DB-Timeout, bekannt) und `alarmDritterZustand` (einzeln grün).
+- **Nicht verifiziert:** die Kasse im Browser (das Testkonto ist freigeschaltet); die Sync-App auf einem Gerät; die Texte juristisch.
+- **Nachtrag, Name und Zeichen (am selben Tag):** *„sniixx sync für die app passt"*, *„das ii zeichen finde ich fast schöner wie das stinknormale S"*, und zu den Betreiber-Schritten *„ich weiss nicht wie man diese macht"*.
+  - Die iOS-App heisst „Sniixx Sync" (Home-Bildschirm, Titel, Health-Dialog, Rechtstexte, Website; Version 0.1.2, wirkt mit dem nächsten Build). Der Telegram-Bot heisst per `setMyName` „Sniixx Coach".
+  - Das ii ersetzt das S überall: `public/marke/sniixx.svg` ist die Zeichnung des Website-Favicons, die Kopfzeile nutzt `components/Zeichen.tsx`, dazu die Offline-Seite und alle Raster samt iOS-Icon. Neu sind zwei Hochlade-Bilder ohne Alphakanal (`sniixx-voll-120/512.png`).
+  - Die Checkliste führt oben die Anleitung A–K mit Klickpfaden, Direktlinks, Werten und Prüfung.
+  - Verifiziert: `tests/marke.test.mjs` (7 Prüfungen, jedes Bild an vier Punkten), 14 Gegenproben am richtigen Test rot; Kopfzeile bei 390 und 1440 px, hell und dunkel (Playwright); volle Suite 4908 von 4908 grün.
+- **Nachtrag, Strava-Grafiken und der Name auf der Startseite (am Abend):** *„lad die strava grafiken runter und mach weiter mit den offenen punkten"*.
+  - Stravas Knopf und das Logo „Powered by Strava" liegen byte-gleich in `web/public/strava/` (Prüfsummen in `tests/stravaMarke.test.mjs`). Sie ersetzen den Nachbau aus Text in Stravas altem Orange und die Textzeile.
+  - **Korrektur einer eigenen Behauptung:** Die Richtlinien (Stand 29.09.2025) verlangen die Grafiken nicht; der Text „Powered by Strava" war zulässig. Wer sie zeigt, darf sie nicht verändern, deshalb keine Transparenz und kein Umfärben.
+  - „Sniixx Coach" steht auf beiden Startseiten, weil Googles Markenprüfung den Namen mit dem Anmeldefenster vergleicht.
+  - Damit ist in RELEASE-CHECKLISTE.md kein Code-Punkt mehr offen, nur noch Betreiber-Schritte und Entscheide.
+  - Verifiziert: 8 plus 2 Gegenproben am richtigen Test rot; Knopf und Logo bei 390 und 1440 px, hell und dunkel, als verbundenes und als unverbundenes Testkonto (Playwright, Test-Login danach entfernt).
+- **Nachtrag 25.09., der Umzug als Anleitung:** *„mach eine schritt für schritt anleitung, wie ich alles transverieren muss, dass nach der abgearbeiteten anleitung, alles transveriert und ready to go ist“*.
+  - Drei unabhängige Suchen (Code, Anbieter, bei Dritten gespeicherte Adressen) fanden 96 Befunde. Die alte Checkliste lag mehrfach falsch:
+    - Der zweite Stripe-Endpunkt lief nicht parallel, weil die App nur ein Secret kennt.
+    - Die Sync-App verliert bei jeder Weiterleitung den Bearer-Kopf (RN 0.86, `RCTHTTPRequestHandler.mm`) und sperrt sich; Neukoppeln hob die Sperre nicht auf.
+    - Die installierte PWA öffnet danach die Website, nicht die Weiterleitung.
+    - Die `/start`-Regel der Website griff nie.
+  - Ein vierter Prüfer las die fertige Anleitung gegen und fand 24 Punkte, darunter: Der Handtest „Strava trennen“ hätte die Strava-Historie gelöscht (neu geholt werden nur 90 Tage), und die voreingestellte www-Richtung in Vercel hätte alle Host-Regeln ausgehebelt.
+  - Gebaut:
+    - `lib/wechsel.ts` statt Zweig
+    - Rewrites in `site/vercel.json`
+    - `nachNeuerKopplung` in der Sync-App (kommt mit 0.1.2)
+    - Mail-Fuss, Firefox-Hinweis und Probezeit-Text ohne festes `sniixx.com`
+  - Gemessen: Strava akzeptiert `redirect_uri` auf `app.sniixx.com` schon heute (fremde Domain 400). Produktion: 8 Konten, 4 iPhones, kein Abo.
+  - Verifiziert: 12 Gegenproben am richtigen Test rot. Nicht verifizierbar vor dem Abend: ob Vercels Rewrite den Bearer-Kopf durchreicht (Schritt 25 und 26 der Anleitung prüfen es).
+- **Für die nächste Session:**
+  - Das lokale Testkonto hat eingewilligt; sonst landet jede Sichtprüfung zuerst auf `/einwilligung`.
+  - Die Produktionssicherung vom 24.09. liegt im Klartext in `~/AI-Coach-Sicherung`. Löschen, sobald sie nicht mehr gebraucht wird.

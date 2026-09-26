@@ -165,7 +165,7 @@
 
 **Nicht:** `WHATSAPP_FREIGEGEBEN` jetzt schon setzen. Solange er fehlt, kannst nur du als Admin WhatsApp verknüpfen; die Athleten sehen es erst nach Schritt 13.
 
-**Prüfen:** `https://sniixx.com/admin/whatsapp` → der Block **Werte in Vercel** ist grün. Steht dort „sollte nur Ziffern enthalten“, ist statt der ID die Telefonnummer eingetragen.
+**Prüfen:** `https://sniixx.com/admin/whatsapp` → Block 1 **Werte in Vercel** zeigt rechts «vollständig». Steht bei einem Wert „sollte nur Ziffern enthalten“, ist statt der ID die Telefonnummer eingetragen. `WHATSAPP_FREIGEGEBEN` darf dort noch „fehlt“ heissen.
 
 ### Schritt 8: Den Webhook eintragen (5 Minuten)
 
@@ -201,13 +201,13 @@ Die Seite prüft mit deinem Schlüssel direkt bei Meta. Jeder Block ist grün, g
 
 **Warum:** Eine eingetragene und bestätigte Nummer ist für die Schnittstelle noch nicht angemeldet. Ohne diese Anmeldung scheitert jeder Versand mit „Account not registered“.
 
-1. `https://sniixx.com/admin/whatsapp` → Block **Nummer bei Meta**. Dort stehen die Nummer, der Anzeigename und dessen Prüfstand.
-2. Steht beim Namen **freigegeben** (APPROVED): eine **PIN aus sechs Ziffern** ausdenken, im Passwortmanager speichern, ins Feld eintragen → **Nummer registrieren**. Steht dort noch **in Prüfung**, warten; vorher zu registrieren wirkt nicht.
+1. `https://sniixx.com/admin/whatsapp` → Block 2 **Nummer bei Meta**. Dort stehen die Nummer, der Anzeigename und dessen Prüfstand (`APPROVED` heisst freigegeben).
+2. Steht rechts «bereit zum Registrieren»: eine **PIN aus sechs Ziffern** ausdenken, im Passwortmanager speichern, ins Feld eintragen → **Nummer registrieren**. Steht dort «Name in Prüfung», warten; vorher zu registrieren wirkt nicht.
 3. Die PIN ist ab jetzt der Schutz der Nummer (zweistufige Verifizierung). Wer die Nummer je woanders anmelden will, braucht sie.
 
 **Nicht:** Mehrmals hintereinander drücken. Meta erlaubt 10 Versuche in 72 Stunden.
 
-**Prüfen:** Der Block zeigt **registriert** (CLOUD_API).
+**Prüfen:** Der Block zeigt rechts «registriert», in der Zeile steht `CLOUD_API`.
 
 ### Schritt 11: Die Vorlage einreichen (2 Minuten, dazu Metas Prüfung)
 
@@ -219,27 +219,27 @@ Die Seite prüft mit deinem Schlüssel direkt bei Meta. Jeder Block ist grün, g
 >
 > [ Ganze Nachricht ]
 
-1. `/admin/whatsapp` → Block **Vorlagen** → **Vorlagen einreichen**. Das reicht zwei ein: `coach_nachricht` wie oben und `coach_nachricht_kurz` ohne Vorschau („Dein Coach hat dir geschrieben.“). Die kurze ist der Rückfall, falls Meta die lange ablehnt; die App nimmt sie nur dann.
+1. `/admin/whatsapp` → Block 4 **Vorlagen** → **Vorlagen einreichen**. Das reicht zwei ein: `coach_nachricht` wie oben und `coach_nachricht_kurz` ohne Vorschau („Dein Coach hat dir geschrieben.“). Die kurze ist der Rückfall, falls Meta die lange ablehnt; die App nimmt sie nur dann.
 2. Meta prüft in Minuten bis 24 Stunden. Die Seite neu laden zeigt den Stand.
 
-**Prüfen:** Der Block zeigt **freigegeben** und die Kategorie. **UTILITY** heisst 0.0142 € je Vorlage, **MARKETING** heisst 0.049 €; funktionieren tun beide. Lehnt Meta ab, steht der Grund im Block. Dann „prüf mal WhatsApp-Schritt 11“ an Claude schreiben, der Text lässt sich im Code anpassen.
+**Prüfen:** Der Block zeigt bei beiden `APPROVED` und die Kategorie. **UTILITY** heisst 0.0142 € je Vorlage, **MARKETING** heisst 0.049 €; funktionieren tun beide. Lehnt Meta ab, steht der Grund im Block. Dann „prüf mal WhatsApp-Schritt 11“ an Claude schreiben, der Text lässt sich im Code anpassen.
 
 ### Schritt 12: Selbst testen (10 Minuten)
 
-1. `/admin/whatsapp` → Block **Webhook-Abo** zeigt grün. Wenn nicht: **Abo setzen**.
+1. `/admin/whatsapp` → Block 3 **Webhook** zeigt rechts «abonniert». Steht dort «kein Abo»: **Abo setzen**.
 2. Auf `https://sniixx.com/coach` den Abschnitt **Telegram und WhatsApp** suchen: auf dem Laptop rechts neben dem Chat, auf dem Handy darunter. Dort **WhatsApp verknüpfen** → **In WhatsApp öffnen →**. WhatsApp öffnet sich mit `LINK …`; abschicken.
 3. Der Coach meldet sich mit Namen. Die Nummer als Kontakt speichern, z.B. als „Sniixx Coach“.
 4. Eine Frage schreiben, ein Foto (etwa vom Essen) und eine Sprachnachricht schicken. Auf alles kommt eine Antwort.
-5. `/admin/whatsapp` → **Vorlage an mich senden**. In WhatsApp kommt die Vorlage; **Ganze Nachricht** antippen, dann folgt der Text.
+5. `/admin/whatsapp` → Block 5 → **Vorlage an mich**. In WhatsApp kommt die Vorlage; **Ganze Nachricht** antippen, dann folgt die Testnachricht mit zwei Knöpfen. Ein Tipp auf `/heute` bringt sofort den heutigen Plan.
 
-**Prüfen:** Alle fünf Punkte kamen an, und `/admin/whatsapp` zeigt bei **Letzte eingehende Nachricht** die Zeit deines Tests.
+**Prüfen:** Alle fünf Punkte kamen an, und `/admin/whatsapp` zeigt oben bei „letzte eingehende Nachricht“ die Zeit deines Tests.
 
 ### Schritt 13: Für alle freigeben (3 Minuten)
 
 1. Vercel → App-Projekt → **Settings** → **Environment Variables** → `WHATSAPP_FREIGEGEBEN` = `1` für **Production und Preview**.
 2. **Redeploy** wie in Schritt 7.
 
-**Prüfen:** `/admin/whatsapp` zeigt beim Block **Freigabe** „für alle“. Ein Athlet ohne Admin-Rechte sieht im Coach-Chat jetzt **WhatsApp verknüpfen** unter Telegram.
+**Prüfen:** Oben auf `/admin/whatsapp` steht „Freigabe: für alle“. Ein Athlet ohne Admin-Rechte sieht im Coach-Chat jetzt **WhatsApp verknüpfen** unter Telegram.
 
 ---
 

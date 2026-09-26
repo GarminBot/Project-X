@@ -66,6 +66,7 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
 
 - **Wochen-Ernährungsplan (24.09.2026):** der Plan gilt 7 Tage ab dem Versandtag; `ladeAktuellenEssplan` (lib/essplanRepo.ts) ist die EINE Auflösung für Seite, Coach und Werkzeug; `verstoesse()` (lib/essplan.ts) prüft jeden Entwurf und jeden Tausch gegen Ernährungsform und Allergien und wird nicht umgangen — ein Plan mit Allergen geht nie raus. Vorgewählt ist nichts: Versandtag NULL heisst nie gefragt, und ohne Antwort kommt kein Plan.
 - **Übungsvideos wählen die Athleten gemeinsam (24.09.2026):** `lib/uebungVideoWahl.ts` ist die EINE Regel (gesperrt = für alle weg je Übung, jüngste Wahl vor der Liste, „geprüft" ab 3), angewendet auf /plan über `mitVideoWahl`. Der Schlüssel einer Übung kommt NUR aus ihrem Namen, nie aus der Beschreibung — sonst sperrt ein „passt nicht" an „Einwärmen … Kniebeuge" das Video der echten Kniebeuge für alle. Die Sperre steht ohne Person in `uebung_videos` und überlebt jede Kontolöschung; persönlich ist nur `uebung_video_urteile`. Einwilligung je Video-ID, der Spieler genau einmal im Dokument.
+- **WhatsApp von sich aus nur über `sendeWhatsAppVonSichAus` (26.09.2026):** Meta nimmt freien Text nur 24 h nach der letzten Nachricht des Athleten an. Wer für eine Nachricht von sich aus `sendWhatsAppMessage` direkt nimmt, verliert sie nach einem stillen Tag (131047). Die Funktion prüft das Fenster und schickt sonst die Vorlage aus lib/whatsappVorlage.ts; die wartende Nachricht liegt in `connections.meta`.
 - **Fremde Adressen nur über `lib/fremdAbruf.ts` (24.09.2026):** Die Streckensuche ruft als erster Code Adressen ab, die kein fester Anbieter sind. Sie kommen aus einer Websuche oder vom Athleten. Deshalb gilt:
   - nur https;
   - die Prüfung auf interne Adressen sitzt im `lookup` des Sockets und gilt für jede aufgelöste Adresse, sonst schlüpft ein DNS-Rebinding zwischen Prüfung und Verbindung durch;
@@ -115,6 +116,7 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
 **Datenquellen** (Stand: wer tatsaechlich verbunden ist, steht auf `/admin/technik`)
 - In Betrieb: **Garmin** (inoffizieller Login, Passwort + 2FA), **Strava** (OAuth + Webhook), **Apple Health** (ueber die Sync-App), **Telegram**.
+- Gebaut, wartet auf die Einrichtung: **WhatsApp** (seit 26.09.2026 mit 24-h-Fenster, Vorlagen und Medien; [ANLEITUNG-WHATSAPP.md](ANLEITUNG-WHATSAPP.md), Prüfseite `/admin/whatsapp`).
 - Gebaut, aber bei niemandem verbunden: WHOOP, Oura, Polar, Suunto, **Google Health** (seit 21.09.2026: Fitbit, Pixel Watch und ueber die Google-Health-App mit Health Connect die Android-Fremdgeraete Zepp/Samsung/Xiaomi; braucht ein eigenes Google-Cloud-Projekt, DEPLOYMENT.md 10h).
 - Beantragt/offen: **COROS** (Partner-Antrag laeuft; Lesen, Empfangen und Pushen sind gebaut, aber nie gegen echte Server gelaufen).
 - Geplante Einheiten gehen auf: Garmin (direkt), **Intervals.icu**, **Wahoo**, `.fit`-Datei, Kalender.
@@ -131,6 +133,7 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 - `EXPO_TOKEN` als Repo-Secret, sonst laeuft die Sync-App nach 90 Tagen stumm aus.
 - `INTERNAL_SECRET` setzen (der `CRON_SECRET`-Rueckfall laeuft noch).
 - Web Analytics im Vercel-Dashboard einschalten.
+- WhatsApp einrichten ([ANLEITUNG-WHATSAPP.md](ANLEITUNG-WHATSAPP.md), 13 Schritte): eigene Prepaid-Nummer, Meta-App, Kreditkarte, sieben Werte in Vercel. Kosten gemessen 2–4 € im Monat für alle.
 - `YOUTUBE_API_KEY` setzen (DEPLOYMENT.md 10i, kostenlos), wenn die Videosuche direkt in der Karte laufen soll — ohne ihn ersetzt man ein unpassendes Übungsvideo nur über einen eingefügten Link.
 - **Alles weitere bis zum Start steht in [RELEASE-CHECKLISTE.md](RELEASE-CHECKLISTE.md)** (24.09.2026), jeweils mit Wer, und oben als Anleitung A–K Schritt für Schritt für den Betreiber: der alte Resend-MX (Post an `info@` landet teils im Resend-Dashboard) und DMARC, Strava-Kapazität (ohne Review max. 10 Nutzer), `EXPO_TOKEN` und der Name in App Store Connect, die Sicherung vom 24.09., BotFather, Stripe-Profil, Google-Branding und Kalender-Verifizierung, Strava-Grafiken, EU-Vertreter.
 
@@ -138,56 +141,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
 Die letzten Eintraege stehen hier vollstaendig; alles davor in
 [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
-
-**Vor dem Release: was an Hintergrund-Daten fehlte — Google, Suchindex, Mail, Plattformen, Strava, Rechtstexte (2026-09-24):**
-- **Gefragt:** *„solangsam geht es richtung release. da fehlt aber noch einiges auch an hintergrund daten, auch für google etc. was genau?"*, danach *„leg die checkliste an und fang mit dem code an … von punkt 1 abarbeiten bis punkt 6"*. Per Rückfrage entschieden: Kontakt `info@`, Einwilligung als EIN Schritt auch für bestehende Konten, EU ausdrücklich. Am selben Tag entschieden: Name und Zeichen (Nachtrag am Ende).
-- **Live gemessen (DNS, HTTP):**
-  - kein DMARC; der alte Resend-MX steht mit Priorität 10 neben iCloud;
-  - `app.sniixx.com` ohne Projekt; `www` mit 307;
-  - `/robots.txt` der App leitete auf den Login; keine `security.txt`;
-  - auf allen Rechtsseiten stand „\*Stand …\*" mit sichtbaren Sternchen.
-- **Strava:** Die API Policy 3.3 begrenzt das Standard-Tier ohne Review auf 10 Nutzer (7 verbunden) und verlangt ein Abo. Nachgetragen in AUFTRAG-STRECKEN-UND-ROUTEN.md H.1; die Entscheidung vom 17.09. bleibt.
-- **Gebaut, sechs Blöcke, alle deployt:**
-  1. **Google:** Limited-Use-Satz und Abschnitt „Daten aus Google-Diensten"; KI-Hinweis auf den Google-Karten. Die Website hat JSON-LD, `og:url`, `favicon.ico` und `logo.png` (`site/scripts/marke.mjs`); `ohne-js.mjs` lässt genau gültiges JSON-LD stehen.
-  2. **Suchindex:** `lib/indexierung.ts`, der Proxy setzt `X-Robots-Tag` an einer Stelle; `app/robots.ts`; `security.txt` mit Ablauf-Wächter; Vorschaubild der App. `site/wechsel/` entfernt: seine `vercel.json` hätte am Wechseltag alle Unterseiten auf 404 gesetzt.
-  3. **Mail:** `lib/anbieter.ts`, `info@` überall; Absender, Impressum und Datenschutz im Fuss jeder Mail; Abbestellen nach RFC 8058 für den Essplan (`/api/abmelden`: GET fragt, POST stellt ab).
-  4. **Plattformen:** Telegram nur in privaten Chats (Produktion: 6 Kopplungen, 0 Gruppen). Das Bot-Profil kommt aus dem Code (`lib/telegramProfil.ts`, live gesetzt um 10:10 UTC). Die Sync-App hat Umlaute, KI-Hinweis, Datenschutz-Link und ein Icon ohne Alphakanal; das wirkt erst mit dem nächsten Build.
-  5. **Strava:** „View on Strava" in der Detailansicht und in der Karte, „Powered by Strava" auf jeder Breite (`lib/stravaMarke.ts`).
-  6. **Rechtstexte:** `/einwilligung` mit Weiche (Migration 0110, vorher Sicherung mit Probe: 44 Tabellen, 0 Abweichungen; in Produktion angewendet vor dem Push). Die Kasse verlangt „sofort beginnen" und speichert den Nachweis; AGB §7 mit EU-Widerruf und Muster-Formular. Google-Konten löschen sich über eine frische Anmeldung (`lib/kontoLoeschen.ts`). Die Datenschutzerklärung ist nachgezogen.
-- **Verifiziert:**
-  - Je Block Tests mit Gegenproben, über 60 insgesamt; jede am richtigen Test rot, die Datei danach byte-gleich zurück.
-  - Playwright bei 390 und 1440 px: Datenschutz, Mail-Fuss, Strava-Karte und Detailansicht, der Einwilligungsweg.
-  - Live nachgesehen: `robots.txt`, `security.txt`, `X-Robots-Tag`, der Limited-Use-Satz, JSON-LD, Favicon, Bot-Profil und 0110 in Produktion.
-  - Volle Suite 4842 Tests: rot nur `stripeWebhook` (DB-Timeout, bekannt) und `alarmDritterZustand` (einzeln grün).
-- **Nicht verifiziert:** die Kasse im Browser (das Testkonto ist freigeschaltet); die Sync-App auf einem Gerät; die Texte juristisch.
-- **Nachtrag, Name und Zeichen (am selben Tag):** *„sniixx sync für die app passt"*, *„das ii zeichen finde ich fast schöner wie das stinknormale S"*, und zu den Betreiber-Schritten *„ich weiss nicht wie man diese macht"*.
-  - Die iOS-App heisst „Sniixx Sync" (Home-Bildschirm, Titel, Health-Dialog, Rechtstexte, Website; Version 0.1.2, wirkt mit dem nächsten Build). Der Telegram-Bot heisst per `setMyName` „Sniixx Coach".
-  - Das ii ersetzt das S überall: `public/marke/sniixx.svg` ist die Zeichnung des Website-Favicons, die Kopfzeile nutzt `components/Zeichen.tsx`, dazu die Offline-Seite und alle Raster samt iOS-Icon. Neu sind zwei Hochlade-Bilder ohne Alphakanal (`sniixx-voll-120/512.png`).
-  - Die Checkliste führt oben die Anleitung A–K mit Klickpfaden, Direktlinks, Werten und Prüfung.
-  - Verifiziert: `tests/marke.test.mjs` (7 Prüfungen, jedes Bild an vier Punkten), 14 Gegenproben am richtigen Test rot; Kopfzeile bei 390 und 1440 px, hell und dunkel (Playwright); volle Suite 4908 von 4908 grün.
-- **Nachtrag, Strava-Grafiken und der Name auf der Startseite (am Abend):** *„lad die strava grafiken runter und mach weiter mit den offenen punkten"*.
-  - Stravas Knopf und das Logo „Powered by Strava" liegen byte-gleich in `web/public/strava/` (Prüfsummen in `tests/stravaMarke.test.mjs`). Sie ersetzen den Nachbau aus Text in Stravas altem Orange und die Textzeile.
-  - **Korrektur einer eigenen Behauptung:** Die Richtlinien (Stand 29.09.2025) verlangen die Grafiken nicht; der Text „Powered by Strava" war zulässig. Wer sie zeigt, darf sie nicht verändern, deshalb keine Transparenz und kein Umfärben.
-  - „Sniixx Coach" steht auf beiden Startseiten, weil Googles Markenprüfung den Namen mit dem Anmeldefenster vergleicht.
-  - Damit ist in RELEASE-CHECKLISTE.md kein Code-Punkt mehr offen, nur noch Betreiber-Schritte und Entscheide.
-  - Verifiziert: 8 plus 2 Gegenproben am richtigen Test rot; Knopf und Logo bei 390 und 1440 px, hell und dunkel, als verbundenes und als unverbundenes Testkonto (Playwright, Test-Login danach entfernt).
-- **Nachtrag 25.09., der Umzug als Anleitung:** *„mach eine schritt für schritt anleitung, wie ich alles transverieren muss, dass nach der abgearbeiteten anleitung, alles transveriert und ready to go ist“*.
-  - Drei unabhängige Suchen (Code, Anbieter, bei Dritten gespeicherte Adressen) fanden 96 Befunde. Die alte Checkliste lag mehrfach falsch:
-    - Der zweite Stripe-Endpunkt lief nicht parallel, weil die App nur ein Secret kennt.
-    - Die Sync-App verliert bei jeder Weiterleitung den Bearer-Kopf (RN 0.86, `RCTHTTPRequestHandler.mm`) und sperrt sich; Neukoppeln hob die Sperre nicht auf.
-    - Die installierte PWA öffnet danach die Website, nicht die Weiterleitung.
-    - Die `/start`-Regel der Website griff nie.
-  - Ein vierter Prüfer las die fertige Anleitung gegen und fand 24 Punkte, darunter: Der Handtest „Strava trennen“ hätte die Strava-Historie gelöscht (neu geholt werden nur 90 Tage), und die voreingestellte www-Richtung in Vercel hätte alle Host-Regeln ausgehebelt.
-  - Gebaut:
-    - `lib/wechsel.ts` statt Zweig
-    - Rewrites in `site/vercel.json`
-    - `nachNeuerKopplung` in der Sync-App (kommt mit 0.1.2)
-    - Mail-Fuss, Firefox-Hinweis und Probezeit-Text ohne festes `sniixx.com`
-  - Gemessen: Strava akzeptiert `redirect_uri` auf `app.sniixx.com` schon heute (fremde Domain 400). Produktion: 8 Konten, 4 iPhones, kein Abo.
-  - Verifiziert: 12 Gegenproben am richtigen Test rot. Nicht verifizierbar vor dem Abend: ob Vercels Rewrite den Bearer-Kopf durchreicht (Schritt 25 und 26 der Anleitung prüfen es).
-- **Für die nächste Session:**
-  - Das lokale Testkonto hat eingewilligt; sonst landet jede Sichtprüfung zuerst auf `/einwilligung`.
-  - Die Produktionssicherung vom 24.09. liegt im Klartext in `~/AI-Coach-Sicherung`. Löschen, sobald sie nicht mehr gebraucht wird.
 
 **Wochen-Ernährungsplan: ein Wettkampf steht nur einmal da; DeepSeek ausprobiert, zurück auf GLM (2026-09-24):**
 - **Gefragt, mit Screenshot:** *„es gefällt mir sehr. modell ändern auf deepseek … ich hab nicht ein match + ein wettkampf, das ist das selbe. ändere das“* — die Zeile lautete „Fussballspiel (Meisterschaft) FC Muri 2b - FC Tägerig 1a (90 Min.) + Wettkampf: FC Muri 2b (4.) - FC Tägerig 1a (4.)“. Nach den Messwerten unten: *„Zurück auf glm wechseln“*. Der Eintrag zum Feature selbst steht in der Historie (2026-09-23).
@@ -272,6 +225,23 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Nach dem Deploy (von aussen nachgesehen):** live ab 12:00 UTC mit `0dc8e3b` — `sniixx.com/marke/sniixx.svg` ist die rote Kachel, `/login` liefert die Wortmarke und die neuen Tokens (`--brand-fill:#d92b20`, `--background:#faf7f6`, Schibsted). `app.sniixx.com` ist noch nicht zugewiesen, dort nichts zu prüfen.
 - **Runde 2, die Website (am selben Tag):** Tokens, Knöpfe (48 px, Radius 10, Pfeil im Feld), Nacht in Russ, Schleier in Russ, Logo als Pfade, Favicon/ICO/Logo/Touch-Icon/Vorschaubild neu. Beim Prüfen gefunden und behoben: bei 320 px rollten `/` und `/preise` seitlich (334/330 px, schon vorher) — lange Zusammensetzungen in 34-px-Titeln und die Preiskarten; jetzt Silbentrennung nur unter 360 px, alle zehn Seiten 320 px. Website-Tests 71/71, tsc 0, Lint 0 Fehler, Bau grün; `pruefe.mjs` gegen die alte Fassung verglichen (die „kaputt“-Meldungen sind Bilder, die direkt nach dem Rollen noch laden — vorher gleich viele). Die App-Screenshots zuerst auf Di 29.09. vertagt, dann auf Fynns Wunsch am selben Tag geschossen: mit der Zeitreise (siehe oben) auf dem Demo-Dienstag 15.09., 19:08–19:20 — die Saat lieferte dieselben Daten (`site/lib/demoZahlen.ts` byte-gleich), also stimmen Zahlen und Texte der Website weiter. 28 Bilder, 26+2 ohne Fehler, Website-Tests 71/71.
 - **Nicht in dieser Runde (bewusst):** `ios-sync/assets/icon.png`. Die Hochlade-Bilder `sniixx-voll-120/512.png` sind schon rot — wer das grüne bei Telegram, Stripe oder Google hochgeladen hat, muss es neu hochladen. Die eingebrannte Schrift der Streckenbilder bleibt Geist (lib/schrift.ts): Schibsted gäbe es nur als Download, und den habe ich nicht ungefragt geholt.
+
+**WhatsApp: vom Preis gebremst, am 24-Stunden-Fenster gescheitert — jetzt gebaut, wartet auf die Einrichtung (2026-09-26):**
+- **Gefragt:** *„wir haben ja auch die möglichkeit mit whatsapp mit dem bot zu schreiben … was man dafür alles braucht? und ob und wieviel es kosten würde?“*, dann *„bau zu erst die ganz genaue anleitung, nachher direkt das was noch offen ist“*.
+- **Befund (Produktion nur lesend, 30 Tage, 7 echte Konten):** 803 Coach-Nachrichten; 538 Antworten, 145 aus eigenem Antrieb im 24-h-Fenster, 120 ausserhalb. Das Abschalten vom 31.08. („zu teuer“, „jede Konversation einzeln“) stützte sich auf ein Preismodell, das Meta am 01.07.2025 abgeschafft hat. Heute kosten nur Vorlagen: 0.0142 € (Utility) bzw. 0.049 € (Marketing), für alle zusammen **1.70–3.76 € im Monat**. Die echten Hürden lagen im Code:
+  - Der Versand schickte immer freien Text, den Meta nach 24 h Stille ablehnt (131047) — also genau bei denen, die selten schreiben.
+  - `zustellen()` wiederholte Telegram mit, wenn WhatsApp scheiterte (bis dreimal dieselbe Nachricht).
+  - Der Eingang verstand nur Text, ohne Einrichtungs-Riegel und ohne Schutz gegen doppelte Webhooks.
+- **Was jetzt gilt:**
+  - [ANLEITUNG-WHATSAPP.md](ANLEITUNG-WHATSAPP.md), 13 Schritte von der Prepaid-SIM bis zur Freigabe. DEPLOYMENT.md §7 verweist nur noch darauf.
+  - Die Schritte 10–13 laufen auf `/admin/whatsapp`: fragt Meta mit dem eigenen Schlüssel, registriert die Nummer (PIN), setzt das Webhook-Abo, reicht die Vorlagen ein, schickt Tests an die eigene Nummer.
+  - **`sendeWhatsAppVonSichAus` (lib/whatsappVersand.ts) ist der EINE Weg für Nachrichten von sich aus** (deliver, athletenMeldung, Admin-Test): Fenster offen → freier Text; zu → Vorlage `coach_nachricht` mit Anriss und Knopf «Ganze Nachricht», der Rest wartet in `connections.meta.ausstehend`; 132001 → `coach_nachricht_kurz`. Die Vorlagen stehen nur in lib/whatsappVorlage.ts.
+  - Der Eingang folgt dem Telegram-Weg mit denselben Regel-Funktionen: Fotos, Sprache, PDF, GPX, Antwort-Knöpfe (bis 3) bzw. Liste (bis 10), Skala, Morgen-Karte, Reservierung je Nachricht, „überholte Frage“.
+  - Kosten nach Metas Kategorie aus dem Status-Webhook, in `api_usage` (Label `whatsapp_vorlage`).
+  - Freigabe: eingerichtet → nur Admins; `WHATSAPP_FREIGEGEBEN=1` → alle. Der Browser bekommt `verbindbar` vom Server.
+  - Graph-API v21 → v25. Keine Migration.
+- **Verifiziert:** 32 neue Prüfungen (`whatsappFassung` 9, `whatsappFluss` 16 gegen die lokale DB mit abgefangenem Netz, `whatsappFreigabe` 7 statt `whatsappAus`). **15 Gegenproben** einzeln rot, byte-gleich zurück. Eine blieb zuerst grün (Anriss mit einzelnem Umbruch — die Regel für mehrfachen Leerraum fing die Fälle im Test schon ab), Test geschärft. tsc 0, Lint 0 Fehler.
+- **Nicht verifizierbar ohne Metas Konto:** ob Meta die Vorlagen freigibt und als UTILITY einstuft, die Registrierung, Medien-Downloads und die Tipp-Anzeige gegen echte Server. Der erste echte Beweis ist Schritt 12 der Anleitung.
 
 ---
 
