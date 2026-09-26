@@ -1,6 +1,6 @@
 # Anleitung: WhatsApp einrichten
 
-**Stand:** 26.09.2026. Ersetzt die sieben Zeilen in DEPLOYMENT.md, Abschnitt 7.
+**Stand:** 26.09.2026, nach dem Umzug der App auf `app.sniixx.com`. Ersetzt die sieben Zeilen in DEPLOYMENT.md, Abschnitt 7.
 
 **Danach:** Athleten verknüpfen WhatsApp im Coach-Chat wie heute Telegram. Der Coach antwortet dort und schreibt von sich aus (Morgennachricht, Rückmeldung nach dem Training, Meldungen). Fotos, Sprachnachrichten, PDFs und GPX-Dateien gehen wie bei Telegram, Antworten lassen sich antippen.
 
@@ -165,7 +165,7 @@
 
 **Nicht:** `WHATSAPP_FREIGEGEBEN` jetzt schon setzen. Solange er fehlt, kannst nur du als Admin WhatsApp verknüpfen; die Athleten sehen es erst nach Schritt 13.
 
-**Prüfen:** `https://sniixx.com/admin/whatsapp` → Block 1 **Werte in Vercel** zeigt rechts «vollständig». Steht bei einem Wert „sollte nur Ziffern enthalten“, ist statt der ID die Telefonnummer eingetragen. `WHATSAPP_FREIGEGEBEN` darf dort noch „fehlt“ heissen.
+**Prüfen:** `https://app.sniixx.com/admin/whatsapp` → Block 1 **Werte in Vercel** zeigt rechts «vollständig». Steht bei einem Wert „sollte nur Ziffern enthalten“, ist statt der ID die Telefonnummer eingetragen. `WHATSAPP_FREIGEGEBEN` darf dort noch „fehlt“ heissen.
 
 ### Schritt 8: Den Webhook eintragen (5 Minuten)
 
@@ -173,7 +173,7 @@
 
 1. [developers.facebook.com/apps](https://developers.facebook.com/apps) → `Sniixx Coach` → **Anwendungsfälle** → bei WhatsApp **Anpassen** → **Konfiguration** (Configuration).
 2. Beim Webhook **Bearbeiten** (Edit):
-   - **Rückruf-URL** (Callback URL): `https://sniixx.com/api/whatsapp/webhook`. Nach dem Umzug auf `app.sniixx.com` ändert sich diese Adresse (siehe unten); `/admin/whatsapp` zeigt immer die richtige zum Kopieren.
+   - **Rückruf-URL** (Callback URL): `https://app.sniixx.com/api/whatsapp/webhook`. Nicht `sniixx.com`: dort liegt seit dem Umzug die Website, und die Weiterleitung von dort nimmt Meta nicht. `/admin/whatsapp` zeigt die richtige Adresse zum Kopieren.
    - **Verifizierungstoken** (Verify token): derselbe Wert wie `WHATSAPP_VERIFY_TOKEN` in Vercel.
    - **Bestätigen und speichern** (Verify and save).
 3. Darunter bei **Webhook-Felder** (Webhook fields) die Zeile `messages` → **Abonnieren** (Subscribe). Nur diese eine Zeile.
@@ -201,7 +201,7 @@ Die Seite prüft mit deinem Schlüssel direkt bei Meta. Jeder Block ist grün, g
 
 **Warum:** Eine eingetragene und bestätigte Nummer ist für die Schnittstelle noch nicht angemeldet. Ohne diese Anmeldung scheitert jeder Versand mit „Account not registered“.
 
-1. `https://sniixx.com/admin/whatsapp` → Block 2 **Nummer bei Meta**. Dort stehen die Nummer, der Anzeigename und dessen Prüfstand (`APPROVED` heisst freigegeben).
+1. `https://app.sniixx.com/admin/whatsapp` → Block 2 **Nummer bei Meta**. Dort stehen die Nummer, der Anzeigename und dessen Prüfstand (`APPROVED` heisst freigegeben).
 2. Steht rechts «bereit zum Registrieren»: eine **PIN aus sechs Ziffern** ausdenken, im Passwortmanager speichern, ins Feld eintragen → **Nummer registrieren**. Steht dort «Name in Prüfung», warten; vorher zu registrieren wirkt nicht.
 3. Die PIN ist ab jetzt der Schutz der Nummer (zweistufige Verifizierung). Wer die Nummer je woanders anmelden will, braucht sie.
 
@@ -227,7 +227,7 @@ Die Seite prüft mit deinem Schlüssel direkt bei Meta. Jeder Block ist grün, g
 ### Schritt 12: Selbst testen (10 Minuten)
 
 1. `/admin/whatsapp` → Block 3 **Webhook** zeigt rechts «abonniert». Steht dort «kein Abo»: **Abo setzen**.
-2. Auf `https://sniixx.com/coach` den Abschnitt **Telegram und WhatsApp** suchen: auf dem Laptop rechts neben dem Chat, auf dem Handy darunter. Dort **WhatsApp verknüpfen** → **In WhatsApp öffnen →**. WhatsApp öffnet sich mit `LINK …`; abschicken.
+2. Auf `https://app.sniixx.com/coach` den Abschnitt **Telegram und WhatsApp** suchen: auf dem Laptop rechts neben dem Chat, auf dem Handy darunter. Dort **WhatsApp verknüpfen** → **In WhatsApp öffnen →**. WhatsApp öffnet sich mit `LINK …`; abschicken.
 3. Der Coach meldet sich mit Namen. Die Nummer als Kontakt speichern, z.B. als „Sniixx Coach“.
 4. Eine Frage schreiben, ein Foto (etwa vom Essen) und eine Sprachnachricht schicken. Auf alles kommt eine Antwort.
 5. `/admin/whatsapp` → Block 5 → **Vorlage an mich**. In WhatsApp kommt die Vorlage; **Ganze Nachricht** antippen, dann folgt die Testnachricht mit zwei Knöpfen. Ein Tipp auf `/heute` bringt sofort den heutigen Plan.
@@ -247,7 +247,7 @@ Die Seite prüft mit deinem Schlüssel direkt bei Meta. Jeder Block ist grün, g
 
 **Kosten ansehen:** Im [WhatsApp Manager](https://business.facebook.com/wa/manage/insights/) unter **Insights** stehen die bezahlten Nachrichten; die Kreditkarte wird monatlich belastet. Die App zählt jede verschickte Vorlage zusätzlich unter dem Kostenlabel `whatsapp_vorlage`, so erscheint WhatsApp in denselben Kostenzeilen wie die Modellaufrufe.
 
-**Umzug auf `app.sniixx.com`** ([WECHSEL-CHECKLISTE.md](WECHSEL-CHECKLISTE.md), Schritt 5): Meta nimmt nur eine Rückruf-URL. Schritt 8 dieser Anleitung mit `https://app.sniixx.com/api/whatsapp/webhook` wiederholen; Verifizierungstoken und `messages` bleiben.
+**Adressen:** Die App liegt seit dem Umzug unter `app.sniixx.com`, die Website unter `sniixx.com`. Meta bekommt die App-Adresse (Schritt 8); Datenschutz, AGB und Website in den Schritten 3 und 6 zeigen auf die Website, die dieselben Texte trägt.
 
 **Wenn etwas nicht geht:**
 
