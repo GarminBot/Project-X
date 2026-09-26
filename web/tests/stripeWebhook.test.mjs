@@ -236,6 +236,16 @@ const { db } = await import("../db/index.ts");
 const { users, athleteProfiles } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
 const repo = await import("../lib/repo.ts");
+// Die Route (fuer den Handler-Test weiter unten) VOR dem ersten Datenbank-Test
+// laden: ihr Importbaum (ueber sendeOpsAlarm bis in lib/telegram.ts) braucht
+// 9-11 s, und node:test startet einen registrierten Test schon, waehrend das
+// Modul an einem spaeteren await haengt. Lief der Import mitten in den ersten
+// Verbindungsaufbau, blockierte er ihn ueber das Zeitlimit des Pools (10 s)
+// hinaus — "Connection terminated due to connection timeout", seit Wochen
+// als wackeliger Test bekannt, am 26.09.2026 durch einen groesseren
+// Telegram-Baum durchgehend rot.
+const Stripe = (await import("stripe")).default;
+const { POST } = await import("../app/api/webhooks/stripe/route.ts");
 const TAG = 86_400_000;
 
 async function konto(extra = {}) {
@@ -282,9 +292,8 @@ test("repo: Reservierung und Freigabe eines Ereignisses", async () => {
 });
 
 // ── Der Handler mit einem ECHT signierten Rumpf ────────────────────────────
+// (Stripe und POST sind oben geladen, vor dem ersten Datenbank-Test.)
 
-const Stripe = (await import("stripe")).default;
-const { POST } = await import("../app/api/webhooks/stripe/route.ts");
 const SECRET = "whsec_test_" + randomUUID().replace(/-/g, "");
 
 function signiert(payload, secret = SECRET, extra = {}) {
