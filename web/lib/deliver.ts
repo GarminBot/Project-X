@@ -21,7 +21,8 @@
 // bezahlten Vorgang rueckgaengig machen.
 import { getConnectionOhneToken, hatAthletKuerzlichGeschrieben } from "./repo";
 import { sendMessage as sendTelegramMessage } from "./telegram";
-import { sendWhatsAppMessage } from "./whatsapp";
+import { whatsappSendebereit } from "./messengerKanaele";
+import { neueWarteId, sendeWhatsAppVonSichAus } from "./whatsappVersand";
 
 /**
  * Wie lange nach der letzten Chat-Aktivitaet ein Konto ohne Messenger noch
@@ -31,6 +32,8 @@ import { sendWhatsAppMessage } from "./whatsapp";
 export const WEB_AKTIV_TAGE = 14;
 
 export type Zustellwege = {
+  /** Wessen Nachricht — WhatsApp braucht den Athleten fuer das 24-Stunden-Fenster. */
+  userId: string;
   /** Kann mindestens ein Kanal die Nachricht wirklich ausliefern? */
   moeglich: boolean;
   /** true = kein Messenger, aber das Konto ist in Benutzung -> nur Web-Chat. */
@@ -60,9 +63,7 @@ export async function zustellwege(userId: string): Promise<Zustellwege> {
   ]);
 
   const telegramOk = Boolean(telegramConn?.externalId && process.env.TELEGRAM_BOT_TOKEN);
-  const whatsappOk = Boolean(
-    whatsappConn?.externalId && process.env.WHATSAPP_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID,
-  );
+  const whatsappOk = Boolean(whatsappConn?.externalId && whatsappSendebereit());
 
   const verbunden = Boolean(telegramConn?.externalId || whatsappConn?.externalId);
   const messengerOk = telegramOk || whatsappOk;
@@ -74,6 +75,7 @@ export async function zustellwege(userId: string): Promise<Zustellwege> {
   // wird weiterhin kein Modellaufruf bezahlt.
   const webAktiv = !messengerOk && athletAktiv;
   return {
+    userId,
     moeglich: messengerOk || webAktiv,
     nurWebChat: webAktiv,
     grund: messengerOk
@@ -126,17 +128,44 @@ export async function zustellen(
     return { ok: true, fehler: null, kanal: "web" };
   }
 
+  // JEDER KANAL FUER SICH (26.09.2026). Vorher lagen beide Sendungen in EINER
+  // Wiederholungsschleife: scheiterte WhatsApp, schickte der naechste Versuch
+  // die Telegram-Nachricht noch einmal — wer beides verknuepft hatte, bekam
+  // sie bis zu dreimal. Unsichtbar, solange WhatsApp abgeschaltet war.
+  const ergebnisse: { kanal: string; fehler: string | null }[] = [];
+  if (wege.telegramChatId != null) {
+    const chatId = wege.telegramChatId;
+    ergebnisse.push({ kanal: "Telegram", fehler: await mitWiederholung(() => sendTelegramMessage(chatId, text), `${etikett} (Telegram)`) });
+  }
+  if (wege.whatsappTo != null) {
+    const to = wege.whatsappTo;
+    // Dieselbe Kennung ueber alle Versuche: faellt der erste nach dem Ablegen
+    // der wartenden Nachricht aus, legt der zweite sie nicht noch einmal ab.
+    const warteId = neueWarteId();
+    ergebnisse.push({
+      kanal: "WhatsApp",
+      fehler: await mitWiederholung(() => sendeWhatsAppVonSichAus(wege.userId, to, text, { warteId }), `${etikett} (WhatsApp)`),
+    });
+  }
+  const gescheitert = ergebnisse.filter((e) => e.fehler != null);
+  const fehler = gescheitert.length > 0 ? gescheitert.map((e) => `${e.kanal}: ${e.fehler}`).join(" · ") : null;
+  // Angekommen ist die Nachricht, sobald EIN Kanal sie angenommen hat. Der
+  // andere Fehlschlag steht trotzdem in `fehler` und im Log.
+  return { ok: gescheitert.length < ergebnisse.length, fehler, kanal: "messenger" };
+}
+
+/** Bis zu ZUSTELL_VERSUCHE Versuche mit wachsender Pause. Gibt den letzten Fehler zurueck, null = angekommen. */
+async function mitWiederholung(senden: () => Promise<unknown>, etikett: string): Promise<string | null> {
   let fehler: string | null = null;
   for (let versuch = 1; versuch <= ZUSTELL_VERSUCHE; versuch++) {
     try {
-      if (wege.telegramChatId != null) await sendTelegramMessage(wege.telegramChatId, text);
-      if (wege.whatsappTo != null) await sendWhatsAppMessage(wege.whatsappTo, text);
-      return { ok: true, fehler: null, kanal: "messenger" };
+      await senden();
+      return null;
     } catch (err) {
       fehler = err instanceof Error ? err.message : String(err);
       console.error(`${etikett}: Zustellung ${versuch}/${ZUSTELL_VERSUCHE} fehlgeschlagen:`, err);
       if (versuch < ZUSTELL_VERSUCHE) await new Promise((r) => setTimeout(r, 400 * versuch));
     }
   }
-  return { ok: false, fehler, kanal: "messenger" };
+  return fehler;
 }

@@ -1,4 +1,5 @@
-// Eine FESTE Nachricht an den Athleten — Telegram, sonst Mail, immer im Chat.
+// Eine FESTE Nachricht an den Athleten — Telegram, sonst WhatsApp, sonst Mail,
+// immer im Chat.
 //
 // ── WOFUER ──────────────────────────────────────────────────────────────────
 // Meldungen, die kein Modellaufruf sind und die den Athleten auch dann
@@ -23,7 +24,9 @@
 //
 // ── REIHENFOLGE ────────────────────────────────────────────────────────────
 // Reservieren (claimNotification, atomar ueber Invocations hinweg) →
-// Telegram, sonst Mail → in den Chat schreiben → bestaetigen. Scheitert der
+// Telegram, sonst WhatsApp, sonst Mail → in den Chat schreiben → bestaetigen.
+// WhatsApp kam am 26.09.2026 dazu: wer nur WhatsApp verknuepft hat, bekam
+// eine tote Datenquelle vorher nur per Mail gemeldet. Scheitert der
 // Versand auf dem gewaehlten Weg, wird die Reservierung zurueckgegeben, damit
 // der naechste Lauf es erneut versucht — und der Chat-Eintrag entsteht erst
 // mit dem gelungenen Versand, sonst stuende er nach jedem Fehlversuch ein
@@ -31,6 +34,8 @@
 import { addCoachMessage, claimNotification, confirmNotification, getConnectionOhneToken, getUserMailKontakt, releaseNotification } from "./repo";
 import { mailVersandKonfiguriert, sendeMail } from "./mail";
 import { sendMessage as sendTelegramMessage } from "./telegram";
+import { whatsappSendebereit } from "./messengerKanaele";
+import { sendeWhatsAppVonSichAus } from "./whatsappVersand";
 
 export type AthletenMeldung = {
   /** Art der Meldung — der `kind` in sent_notifications. */
@@ -54,19 +59,26 @@ export type MeldungStatus = "gesendet" | "schon-gesendet" | "nur-chat" | "fehler
 
 export type MeldungErgebnis = {
   status: MeldungStatus;
-  kanal: "telegram" | "mail" | "chat" | null;
+  kanal: "telegram" | "whatsapp" | "mail" | "chat" | null;
   grund: string;
 };
 
 /**
- * Welcher Weg steht offen? Telegram vor Mail — reine Entscheidung ueber
- * Verbindung und Konfiguration, ohne etwas zu senden.
+ * Welcher Weg steht offen? Telegram vor WhatsApp vor Mail — reine
+ * Entscheidung ueber Verbindung und Konfiguration, ohne etwas zu senden.
  */
-export async function meldungsweg(userId: string): Promise<{ telegramChatId: number | null; email: string | null; name: string | null }> {
-  const [telegram, kontakt] = await Promise.all([getConnectionOhneToken(userId, "telegram"), getUserMailKontakt(userId).catch(() => null)]);
+export async function meldungsweg(
+  userId: string,
+): Promise<{ telegramChatId: number | null; whatsappTo: string | null; email: string | null; name: string | null }> {
+  const [telegram, whatsapp, kontakt] = await Promise.all([
+    getConnectionOhneToken(userId, "telegram"),
+    getConnectionOhneToken(userId, "whatsapp"),
+    getUserMailKontakt(userId).catch(() => null),
+  ]);
   const telegramOk = Boolean(telegram?.externalId && process.env.TELEGRAM_BOT_TOKEN?.trim());
   return {
     telegramChatId: telegramOk ? Number(telegram!.externalId) : null,
+    whatsappTo: whatsapp?.externalId && whatsappSendebereit() ? whatsapp.externalId : null,
     email: kontakt?.email && mailVersandKonfiguriert() ? kontakt.email : null,
     name: kontakt?.name ?? null,
   };
@@ -111,6 +123,22 @@ export async function meldeAthleten(userId: string, m: AthletenMeldung): Promise
     }
   }
 
+  if (weg.whatsappTo != null) {
+    try {
+      // Nach 24 h Stille geht eine Vorlage mit dem Anfang raus; der Rest
+      // kommt mit einem Tipp (lib/whatsappVersand.ts).
+      await sendeWhatsAppVonSichAus(userId, weg.whatsappTo, m.text);
+      await inDenChat();
+      await confirmNotification(userId, m.kind, m.dedupKey);
+      return { status: "gesendet", kanal: "whatsapp", grund: "" };
+    } catch (err) {
+      await releaseNotification(userId, m.kind, m.dedupKey).catch(() => {});
+      const fehler = err instanceof Error ? err.message : String(err);
+      console.error(`${etikett} WhatsApp fehlgeschlagen:`, err);
+      return { status: "fehler", kanal: "whatsapp", grund: fehler };
+    }
+  }
+
   if (weg.email && m.mail) {
     const inhalt = m.mail(weg.name);
     const versand = await sendeMail({ an: weg.email, ...inhalt, idempotenzSchluessel: `${m.kind}:${userId}:${m.dedupKey}` });
@@ -129,5 +157,5 @@ export async function meldeAthleten(userId: string, m: AthletenMeldung): Promise
   // Messenger bekommt beim naechsten Lauf nicht dieselbe Zeile noch einmal.
   await inDenChat();
   await confirmNotification(userId, m.kind, m.dedupKey);
-  return { status: "nur-chat", kanal: "chat", grund: "Kein Telegram verbunden und kein Mailversand moeglich — die Meldung steht nur im Chat." };
+  return { status: "nur-chat", kanal: "chat", grund: "Kein Messenger verbunden und kein Mailversand moeglich — die Meldung steht nur im Chat." };
 }

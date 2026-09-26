@@ -20,7 +20,6 @@ import Link from "next/link";
 import { disconnectProviderAction, generateLinkCode } from "@/lib/actions";
 import { COACH_STIL_ANZEIGE, REPLY_LENGTH_ANZEIGE } from "@/lib/coachStil";
 import { tonKlasse, type Lage } from "@/lib/briefingLage";
-import { kanalVerbindbar } from "@/lib/messengerKanaele";
 import { AutoText, AutoWahl } from "@/components/profil/Auto";
 import { MorgenSchalter } from "@/components/profil/Schalter";
 
@@ -29,6 +28,12 @@ export type MessengerZeile = {
   seit: string | null;
   /** Serverseitig eingerichtet (Bot-Token vorhanden). Sonst waere der Knopf eine Sackgasse. */
   konfiguriert: boolean;
+  /**
+   * Darf man sich NEU verknuepfen? Fuer WhatsApp entscheidet das
+   * lib/messengerKanaele.ts (eingerichtet und freigegeben, oder Admin) — die
+   * Seite rechnet es aus und gibt es hier herein. Fehlt es, gilt ja.
+   */
+  verbindbar?: boolean;
 };
 
 const KNOPF =
@@ -54,7 +59,7 @@ export default function CoachEinstellungen({
 }: {
   coachName: string;
   telegram: MessengerZeile;
-  /** Nur sichtbar, wenn bereits verknuepft — neu verbinden geht dort nicht mehr (lib/messengerKanaele.ts). */
+  /** Sichtbar, wenn verknuepft oder verknuepfbar (lib/messengerKanaele.ts). */
   whatsapp: MessengerZeile;
   /** Frisch erzeugter Verknuepfungs-Code (kommt als ?code= zurueck). */
   code?: string;
@@ -68,22 +73,22 @@ export default function CoachEinstellungen({
   morgenZeit: string;
   morgenLage: Lage;
 }) {
-  // Ein WhatsApp-Eintrag erscheint nur, solange etwas verknuepft ist: ohne
-  // ihn waere eine bestehende Nummer nicht mehr loesbar. Neu verknuepfen ist
-  // dort abgeschaltet (Kostengrund), der Riegel sitzt in generateLinkCode.
-  const zeigeWhatsapp = whatsapp.seit != null || kanalVerbindbar("whatsapp");
+  // Der WhatsApp-Eintrag erscheint, sobald man sich verknuepfen darf — und
+  // immer, solange etwas verknuepft ist: ohne ihn waere eine bestehende Nummer
+  // nicht mehr loesbar. Der Riegel selbst sitzt in generateLinkCode.
+  const zeigeWhatsapp = whatsapp.seit != null || whatsapp.verbindbar === true;
 
   return (
     <div className="space-y-6">
       {/* ── TELEGRAM ──────────────────────────────────────────────────── */}
       <section aria-labelledby="coach-telegram">
         <h2 id="coach-telegram" className={TITEL}>
-          Telegram
+          {zeigeWhatsapp ? "Telegram und WhatsApp" : "Telegram"}
         </h2>
         <p className="mt-1 max-w-[70ch] text-[13px] leading-snug text-muted">
-          {telegram.seit
+          {telegram.seit || whatsapp.seit
             ? `${coachName} schreibt dir dort — Morgennachricht, Rückmeldung nach dem Training, und du kannst ihm Fotos und Sprachnachrichten schicken.`
-            : `Verknüpft, schreibt ${coachName} dir dort von sich aus — Morgennachricht, Rückmeldung nach dem Training. Ohne Telegram stehen die Nachrichten nur hier im Chat.`}
+            : `Verknüpft, schreibt ${coachName} dir dort von sich aus — Morgennachricht, Rückmeldung nach dem Training. Ohne ${zeigeWhatsapp ? "Messenger" : "Telegram"} stehen die Nachrichten nur hier im Chat.`}
         </p>
         <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
           {telegram.seit ? (
@@ -142,19 +147,39 @@ export default function CoachEinstellungen({
                   </button>
                 </form>
               </>
+            ) : whatsapp.verbindbar ? (
+              <form action={generateLinkCode.bind(null, "whatsapp", "/coach")}>
+                <button type="submit" className={KNOPF_LEISE}>
+                  WhatsApp verknüpfen
+                </button>
+              </form>
             ) : (
               <span className="text-[12.5px] text-faint">vorerst nicht verfügbar</span>
             )}
-            {code && codeKanal === "whatsapp" && whatsappNumber && (
-              <a
-                href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`LINK ${code}`)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={KNOPF_LEISE}
-              >
-                In WhatsApp öffnen →
-              </a>
+          </div>
+        )}
+
+        {code && codeKanal === "whatsapp" && (
+          <div className="mt-3 rounded-[10px] border border-hairline bg-surface p-3">
+            {whatsappNumber ? (
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <a
+                  href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`LINK ${code}`)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="knopf"
+                >
+                  In WhatsApp öffnen →
+                </a>
+                <p className="text-[13px] text-muted">Die Nachricht «LINK {code}» steht schon da — nur noch abschicken.</p>
+              </div>
+            ) : (
+              <p className="text-[13px] text-muted">
+                Schick der Coach-Nummer auf WhatsApp:{" "}
+                <code className="rounded-[10px] border border-hairline px-2 py-0.5 font-mono text-[13px] text-ink">LINK {code}</code>
+              </p>
             )}
+            <p className="mt-2 text-[11.5px] text-faint">Der Code ist 15 Minuten gültig.</p>
           </div>
         )}
       </section>

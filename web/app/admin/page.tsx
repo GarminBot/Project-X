@@ -174,12 +174,18 @@ export default async function AdminDashboard({
             </span>
           )}
         </div>
-        <Link href="/admin/technik" className="inline-flex items-center gap-1.5 text-[13px] text-muted transition-colors hover:text-ink">
-          <svg aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-3.5 w-3.5">
-            <path d="M9.5 2.5a3.5 3.5 0 0 0-3.2 4.9L2.5 11.2v2.3h2.3l3.8-3.8a3.5 3.5 0 0 0 4.9-3.2l-1.9 1.9-2.3-.6-.6-2.3z" strokeLinejoin="round" />
-          </svg>
-          Technik
-        </Link>
+        <div className="flex items-center gap-4">
+          {/* Die Einrichtung von WhatsApp (ANLEITUNG-WHATSAPP.md, Schritte 10-13). */}
+          <Link href="/admin/whatsapp" className="text-[13px] text-muted transition-colors hover:text-ink">
+            WhatsApp
+          </Link>
+          <Link href="/admin/technik" className="inline-flex items-center gap-1.5 text-[13px] text-muted transition-colors hover:text-ink">
+            <svg aria-hidden viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} className="h-3.5 w-3.5">
+              <path d="M9.5 2.5a3.5 3.5 0 0 0-3.2 4.9L2.5 11.2v2.3h2.3l3.8-3.8a3.5 3.5 0 0 0 4.9-3.2l-1.9 1.9-2.3-.6-.6-2.3z" strokeLinejoin="round" />
+            </svg>
+            Technik
+          </Link>
+        </div>
       </header>
 
       {/* Die Warnzeile: nur, was sofort Handeln verlangt (Takt, Gesamtgrenze, Notbremse). */}

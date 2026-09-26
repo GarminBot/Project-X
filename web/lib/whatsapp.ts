@@ -1,118 +1,423 @@
-// WhatsApp Cloud API (Meta) — Webhook-basiert, gleiches Verknüpfungsprinzip
-// wie Telegram (lib/chatbot.ts). Setup: https://developers.facebook.com/ →
-// App anlegen → Produkt "WhatsApp" hinzufügen → Cloud API. WHATSAPP_TOKEN
-// (permanentes System-User-Token empfohlen), WHATSAPP_PHONE_NUMBER_ID und
-// einen selbst gewählten WHATSAPP_VERIFY_TOKEN in web/.env.local eintragen,
-// dann im Meta-Dashboard als Webhook-URL <APP_URL>/api/whatsapp/webhook mit
-// demselben Verify-Token registrieren.
+// WhatsApp Cloud API (Meta) — der Eingang: was ein Athlet uns schickt.
+//
+// Einrichtung: ANLEITUNG-WHATSAPP.md. Verknuepft wird wie bei Telegram ueber
+// einen Code aus dem Coach-Chat ("LINK ABC123", vorausgefuellt per wa.me).
+//
+// ── STAND 26.09.2026 ──────────────────────────────────────────────────────
+// Bis hierher verstand dieser Eingang nur Text, und jede andere Nachricht
+// verschwand ohne Antwort — dieselbe Klasse wie das PDF, das bis zum 18.08.
+// ueber Telegram verschwand. Er kannte weder die offene Einrichtung
+// (einrichtungHinweis) noch doppelte Zustellungen (Meta wiederholt einen
+// Webhook, bis er bestaetigt ist). Jetzt folgt er Schritt fuer Schritt dem
+// Telegram-Eingang (lib/telegram.ts): Fotos gehen als Bild an den Coach,
+// Sprachnachrichten werden transkribiert, PDFs gelesen und gemerkt,
+// GPX-Dateien als Strecke genommen, und Antworten lassen sich antippen.
+// Die Regeln dahinter (Groessen, Drosseln, Dateiarten, der Foto-Hinweis) sind
+// dieselben Funktionen wie dort, nicht Kopien davon.
+//
+// Der Ausgang liegt in lib/whatsappVersand.ts, die Leitung in
+// lib/whatsappApi.ts, das 24-Stunden-Fenster in lib/whatsappFenster.ts.
 
 import { askCoach, coachNameFuer, linkCodeEinloesen } from "./chatbot";
-import { getUserIdByExternalId } from "./repo";
-import { strippeMarker } from "./chatMarker";
-import { publicAppUrl } from "./appUrl";
-import { teileText, zuWhatsApp } from "./textFormat";
-import { anbieterFetch } from "./anbieterFetch";
+import {
+  addMemoryEntry,
+  beanspruecheUpdate,
+  getAthleteProfile,
+  getUserIdByExternalId,
+  hatNachrichtNach,
+  updateActivityFeedback,
+} from "./repo";
+import { CHAT_REGEL, DOKUMENT_REGEL, pruefeUndZaehle, sperrText } from "./rateLimit";
+import { dispatchProactiveCheck } from "./proactive";
+import { einrichtungHinweis, fotoNachrichtFuerCoach, MAX_DOKUMENT_BYTES } from "./telegram";
+import { audioFormatAus, bildTypFuer, dokumentArt, SPRACH_MARKER } from "./telegramDatei";
+import { MAX_AUDIO_BYTES, sprachFehlerText, transkribiere } from "./transkription";
+import { extractTrainingHistoryFromPdf } from "./trainingHistory";
+import { verarbeiteGpxAnhang } from "./gpxAnhang";
+import { morgenFertig } from "./telegramTasten";
+import { rpeBestaetigung } from "./rpeSkala";
+import { MORGEN_KARTE, morgenKarteOffen } from "./morgenCheck";
+import { speichereMorgenItem } from "./morgenKarteSpeichern";
+import { todayIsoIn } from "./time";
+import { zuWhatsApp } from "./textFormat";
+import { gelesenUndSchreibt, ladeMedium, listenNachricht, MediumZuGross, sendeNachricht } from "./whatsappApi";
+import { leseWhatsAppTipp, morgenSchritt, MORGEN_KNOPF } from "./whatsappFassung";
+import { merkeEingang, merkeZustellFehler, nimmAusstehend, ladeWhatsAppStand } from "./whatsappFenster";
+import { idAusPayload } from "./whatsappVorlage";
+import { sendWhatsAppMessage } from "./whatsappVersand";
+import { verbucheWhatsAppStatus, type WhatsAppStatus } from "./whatsappKosten";
 
-const GRAPH_VERSION = "v21.0";
+// Der Ausgang bleibt unter dem alten Namen erreichbar (Tests, Skripte).
+export { sendWhatsAppMessage } from "./whatsappVersand";
 
-function phoneNumberId(): string {
-  const id = process.env.WHATSAPP_PHONE_NUMBER_ID;
-  if (!id) throw new Error("WHATSAPP_PHONE_NUMBER_ID fehlt (siehe web/.env.local).");
-  return id;
-}
+type Medium = { id: string; mime_type?: string; caption?: string; filename?: string; voice?: boolean };
 
-function accessToken(): string {
-  const t = process.env.WHATSAPP_TOKEN;
-  if (!t) throw new Error("WHATSAPP_TOKEN fehlt (siehe web/.env.local).");
-  return t;
-}
-
-/** WhatsApps Textgrenze. Geteilt wird der ROHE Text (siehe teileText). */
-const WHATSAPP_ROH_MAX = 3900;
-
-async function sendeStueck(to: string, roh: string) {
-  // WhatsApp nimmt dieselben drei Auszeichnungen wie Telegram entgegen, nur
-  // mit je EINEM Zeichen (*fett*, _kursiv_, ~…~). Die Uebersetzung steht in
-  // lib/textFormat.ts, samt der ehrlichen Einschraenkung, dass ~ dort
-  // durchgestrichen und nicht unterstrichen bedeutet.
-  const text = zuWhatsApp(roh);
-  // Ein leeres Stueck lehnt Meta ab — und frueher lief die Schleife fuer
-  // einen leeren Text gar nicht erst (dieselbe Regel wie in lib/telegram.ts).
-  if (!text.trim()) return;
-  const res = await anbieterFetch(`https://graph.facebook.com/${GRAPH_VERSION}/${phoneNumberId()}/messages`, {
-    method: "POST",
-    headers: { Authorization: `Bearer ${accessToken()}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ messaging_product: "whatsapp", to, type: "text", text: { body: text.slice(0, 4096) } }),
-  });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`WhatsApp-Sendefehler ${res.status}: ${body}`);
-  }
-}
-
-export async function sendWhatsAppMessage(to: string, rohtext: string) {
-  // Marker hier entfernen, aus demselben Grund wie in lib/telegram.ts
-  // sendMessage(): das ist der einzige Ausgang zu WhatsApp, und ein
-  // vergessener Aufrufer wäre für den Athleten sofort sichtbar.
-  //
-  // Ein zu langer Text wurde hier bisher stillschweigend bei 4096 Zeichen
-  // ABGESCHNITTEN — jetzt wird er wie bei Telegram in mehrere Nachrichten
-  // geteilt, bevorzugt an einem Zeilenumbruch.
-  // Mit der App-Adresse: Verweise ([[link: …]]) sind in Telegram Knoepfe,
-  // hier stehen sie als Adresse da.
-  const text = strippeMarker(rohtext, publicAppUrl());
-  for (const stueck of teileText(text, WHATSAPP_ROH_MAX)) {
-    await sendeStueck(to, stueck);
-  }
-}
+export type WhatsAppEingang = {
+  id?: string;
+  from?: string;
+  type?: string;
+  text?: { body?: string };
+  image?: Medium;
+  audio?: Medium;
+  document?: Medium;
+  sticker?: Medium;
+  video?: Medium;
+  /** Tipp auf den Knopf einer VORLAGE (Schnellantwort). */
+  button?: { payload?: string; text?: string };
+  /** Tipp auf einen Knopf oder eine Listenzeile unter einer normalen Nachricht. */
+  interactive?: {
+    type?: string;
+    button_reply?: { id?: string; title?: string };
+    list_reply?: { id?: string; title?: string; description?: string };
+  };
+  /** Worauf sich die Nachricht bezieht — bei einem Tipp: unsere Nachricht. */
+  context?: { id?: string; from?: string };
+};
 
 export type WhatsAppWebhookBody = {
   entry?: {
     changes?: {
       value?: {
-        messages?: { from: string; type: string; text?: { body: string } }[];
+        messages?: WhatsAppEingang[];
+        statuses?: WhatsAppStatus[];
       };
     }[];
   }[];
 };
 
-export async function handleWhatsAppUpdate(body: WhatsAppWebhookBody) {
-  const messages = body.entry?.flatMap((e) => e.changes?.flatMap((c) => c.value?.messages ?? []) ?? []) ?? [];
+/** Spiel zwischen "unsere Frage ging raus" (Sekunden) und "danach kam etwas Neues" — wie bei Telegram. */
+const UEBERHOLT_SPIEL_MS = 5_000;
 
-  for (const message of messages) {
-    if (message.type !== "text" || !message.text?.body) continue;
-    const from = message.from; // Telefonnummer im internationalen Format, ohne "+"
-    const text = message.text.body.trim();
+const NICHT_VERKNUEPFT =
+  "Diese Nummer ist noch nicht mit einem Konto verknüpft. Öffne in der App den Coach-Chat → „WhatsApp verknüpfen“ und schick mir den Code, der dort erscheint.\n\n[[link: Coach-Chat öffnen | /coach]]";
 
-    if (/^link\b/i.test(text)) {
-      const code = text.replace(/^link/i, "").trim();
-      const userId = code ? await linkCodeEinloesen("whatsapp", code, from) : null;
-      if (!userId) {
-        await sendWhatsAppMessage(
-          from,
-          "Dieser Code ist ungültig oder abgelaufen (oder fehlt). Hol dir im Coach-Chat der App einen neuen und schick: LINK DEINCODE",
-        );
-        continue;
-      }
-      // Wie bei Telegram: EIN Bot, der Coach stellt sich mit seinem Namen vor.
-      const name = await coachNameFuer(userId).catch(() => "");
-      await sendWhatsAppMessage(
-        from,
-        `${name ? `Hey, ich bin ${name} — dein Coach. ` : "Verbunden! "}Ab jetzt schreibe ich dir hier. Du kannst mir jederzeit schreiben — ich kenne dein Training, deinen Plan und deine Daten.`,
-      );
-      continue;
+const NICHT_GEFUNDEN =
+  "Diese Nachricht finde ich nicht mehr — alles, was ich dir geschrieben habe, steht im Coach-Chat der App.\n\n[[link: Coach-Chat öffnen | /coach]]";
+
+/**
+ * "schreibt …" anzeigen, solange `arbeit` laeuft. WhatsApp blendet die Anzeige
+ * nach 25 Sekunden aus; eine Modellantwort dauert gemessene 30 bis 55 — also
+ * alle 20 Sekunden erneuern. Der Timer stoppt in jedem Fall (finally), sonst
+ * haelt er die Vercel-Function offen.
+ */
+async function mitSchreibanzeige<T>(messageId: string, arbeit: () => Promise<T>): Promise<T> {
+  void gelesenUndSchreibt(messageId);
+  const timer = setInterval(() => void gelesenUndSchreibt(messageId), 20_000);
+  try {
+    return await arbeit();
+  } finally {
+    clearInterval(timer);
+  }
+}
+
+/** Ein Tipp auf "Ganze Nachricht" in einer Vorlage: die wartende Nachricht holen. */
+async function holeWartendeNachricht(userId: string, from: string, payload: string | undefined): Promise<void> {
+  const id = idAusPayload(payload);
+  const eintrag = id ? await nimmAusstehend(userId, id) : null;
+  if (!eintrag) {
+    await sendWhatsAppMessage(from, NICHT_GEFUNDEN);
+    return;
+  }
+  await sendWhatsAppMessage(from, eintrag.text);
+  // Warten noch aeltere? Dann ein Satz dazu, statt sie still liegen zu lassen.
+  const rest = (await ladeWhatsAppStand(userId)).ausstehend.length;
+  if (rest > 0) {
+    await sendWhatsAppMessage(
+      from,
+      rest === 1
+        ? "Eine ältere Nachricht wartet noch — tipp dort auf «Ganze Nachricht», oder lies sie im Coach-Chat."
+        : `${rest} ältere Nachrichten warten noch — tipp dort jeweils auf «Ganze Nachricht», oder lies sie im Coach-Chat.`,
+    );
+  }
+}
+
+/** Ein Tipp auf einen Knopf oder eine Listenzeile unter einer unserer Nachrichten. */
+async function handleTipp(userId: string, from: string, msg: WhatsAppEingang, zeitzone: string | null | undefined): Promise<void> {
+  const tipp = msg.interactive?.button_reply ?? msg.interactive?.list_reply;
+  const gelesen = leseWhatsAppTipp(tipp?.id);
+  if (!gelesen) {
+    // Nicht von uns (oder eine alte Form): der Titel ist, was der Athlet
+    // gewaehlt hat — wie eine getippte Nachricht behandeln.
+    if (tipp?.title) await antworte(userId, from, msg.id!, tipp.title);
+    return;
+  }
+  const { daten, gesendetSek } = gelesen;
+
+  if (daten.art === "erledigt") return;
+
+  if (daten.art === "rpe") {
+    // Derselbe Tipp zweimal (die Liste bleibt tippbar): nur einmal bestaetigen.
+    if (!(await beanspruecheUpdate("whatsapp-rpe", `${from}:${tipp!.id}`))) return;
+    // Ueber userId gefiltert: bewerten laesst sich nur eine EIGENE Einheit.
+    const ok = await updateActivityFeedback(userId, daten.activityId, { rpe: daten.wert });
+    await sendWhatsAppMessage(from, ok ? `✓ ${rpeBestaetigung(daten.wert)}` : "Diese Einheit gibt es nicht mehr.");
+    return;
+  }
+
+  if (daten.art === "morgen") {
+    if (!(await beanspruecheUpdate("whatsapp-morgen", `${userId}:${tipp!.id}`))) return;
+    if (!morgenKarteOffen(daten.datum, todayIsoIn(zeitzone))) {
+      await sendWhatsAppMessage(from, "Dieser Morgen ist vorbei.");
+      return;
     }
-
-    const userId = await getUserIdByExternalId("whatsapp", from);
-    if (!userId) {
-      await sendWhatsAppMessage(
-        from,
-        "Diese Nummer ist noch nicht mit einem Konto verknüpft. Hol dir im Coach-Chat der App einen Code und schick mir dann: LINK DEINCODE",
-      );
-      continue;
+    const schritt = daten.werte.length - 1;
+    const r = await speichereMorgenItem(userId, daten.datum, MORGEN_KARTE[schritt].schluessel, daten.werte[schritt]);
+    if (!r.ok) {
+      await sendWhatsAppMessage(from, r.fehler);
+      return;
     }
+    if (daten.werte.length >= MORGEN_KARTE.length) {
+      await sendWhatsAppMessage(from, morgenFertig(daten.werte));
+      return;
+    }
+    const s = morgenSchritt(daten.datum, daten.werte);
+    await sendeNachricht(from, listenNachricht(zuWhatsApp(s.text), MORGEN_KNOPF, s.zeilen));
+    return;
+  }
 
-    const reply = await askCoach(userId, text);
+  // Eine Antwort. DIE REGEL VOM WEB-CHAT: sie gilt nur fuer die JUENGSTE Frage.
+  const antwort = tipp?.title?.trim();
+  if (!antwort) return;
+  if (gesendetSek != null && (await hatNachrichtNach(userId, new Date(gesendetSek * 1000 + UEBERHOLT_SPIEL_MS)))) {
+    await sendWhatsAppMessage(from, "Diese Frage ist schon weiter — schreib mir einfach.");
+    return;
+  }
+  // Zwei Tipps kurz hintereinander (auch auf zwei verschiedene Knoepfe) duerfen
+  // nur EINE Antwort ausloesen — sonst zwei bezahlte Modellaufrufe.
+  if (!(await beanspruecheUpdate("whatsapp-knopf", msg.context?.id ?? `${from}:${gesendetSek}`))) return;
+  await antworte(userId, from, msg.id!, antwort);
+}
+
+/** Wie eine getippte Nachricht: derselbe Weg, derselbe Verlauf. */
+async function antworte(userId: string, from: string, messageId: string, text: string): Promise<void> {
+  const reply = await mitSchreibanzeige(messageId, () => askCoach(userId, text));
+  await sendWhatsAppMessage(from, reply);
+}
+
+/** Ein Foto — geht als BILD an den Coach, der selbst entscheidet, worum es geht (wie bei Telegram). */
+async function handleBild(userId: string, from: string, messageId: string, bild: Medium, indexFingerCm: number | null | undefined): Promise<void> {
+  try {
+    const { daten } = await ladeMedium(bild.id, MAX_DOKUMENT_BYTES);
+    const typ = bildTypFuer(bild.mime_type);
+    const reply = await mitSchreibanzeige(messageId, () =>
+      askCoach(userId, fotoNachrichtFuerCoach(bild.caption ?? "", indexFingerCm), [{ data: daten.toString("base64"), mediaType: typ }]),
+    );
     await sendWhatsAppMessage(from, reply);
+  } catch (err) {
+    console.error(`WhatsApp-Foto: Verarbeitung fehlgeschlagen für User ${userId}:`, err);
+    await sendWhatsAppMessage(
+      from,
+      err instanceof MediumZuGross ? "Das Foto ist zu gross (max. 10 MB)." : "Das Foto konnte ich gerade nicht verarbeiten — versuch's nochmal.",
+    );
+  }
+}
+
+/** Eine Sprachnachricht: holen, transkribieren, als Text an den Coach (wie bei Telegram, ohne Sprachausgabe). */
+async function handleSprache(userId: string, from: string, messageId: string, ton: Medium): Promise<void> {
+  const format = audioFormatAus(ton.mime_type, ton.filename);
+  if (!format) {
+    await sendWhatsAppMessage(from, `Dieses Audioformat (${ton.mime_type ?? "unbekannt"}) kann ich nicht lesen — eine normale Sprachnachricht geht.`);
+    return;
+  }
+  // Derselbe Zaehler wie bei Telegram und im Web — VOR dem Download.
+  const drossel = await pruefeUndZaehle("transkription", userId, CHAT_REGEL);
+  if (!drossel.erlaubt) {
+    await sendWhatsAppMessage(from, sperrText(drossel.sperreSekunden));
+    return;
+  }
+  try {
+    await mitSchreibanzeige(messageId, async () => {
+      const { daten } = await ladeMedium(ton.id, MAX_AUDIO_BYTES);
+      // WhatsApp nennt keine Dauer — die Grenze setzt hier die Dateigroesse.
+      const t = await transkribiere(userId, { base64: daten.toString("base64"), format: format.format });
+      if (!t.ok) {
+        await sendWhatsAppMessage(from, sprachFehlerText(t));
+        return;
+      }
+      const reply = await askCoach(userId, `${SPRACH_MARKER}${t.text}`);
+      await sendWhatsAppMessage(from, reply);
+    });
+  } catch (err) {
+    console.error(`WhatsApp-Sprachnachricht: Verarbeitung fehlgeschlagen für User ${userId}:`, err);
+    await sendWhatsAppMessage(
+      from,
+      err instanceof MediumZuGross
+        ? "Die Aufnahme ist zu gross. Sag es mir in zwei Teilen."
+        : "Die Sprachnachricht konnte ich gerade nicht verarbeiten — schreib es mir kurz als Text.",
+    );
+  }
+}
+
+/** Ein Dokument: Bild wie ein Foto, PDF lesen und merken, GPX als Strecke, sonst eine ehrliche Absage. */
+async function handleDokument(userId: string, from: string, messageId: string, doc: Medium, indexFingerCm: number | null | undefined): Promise<void> {
+  const art = dokumentArt(doc.mime_type, doc.filename);
+  const name = doc.filename ?? "Dokument";
+  const caption = doc.caption ?? "";
+
+  if (art === "bild") {
+    await handleBild(userId, from, messageId, doc, indexFingerCm);
+    return;
+  }
+  if (art === "unbekannt") {
+    await sendWhatsAppMessage(
+      from,
+      `${name} kann ich nicht lesen — ich verstehe PDFs, Fotos, GPX-Streckendateien und Sprachnachrichten. Text schreibst du mir am besten direkt hier rein.`,
+    );
+    return;
+  }
+  if (art === "pdf") {
+    // Eigener Zaehler VOR dem Download: die PDF-Auswertung ist der teuerste
+    // Einzelaufruf des Projekts. Derselbe Bucket wie Telegram und das Web.
+    const drossel = await pruefeUndZaehle("dokument", userId, DOKUMENT_REGEL);
+    if (!drossel.erlaubt) {
+      await sendWhatsAppMessage(from, sperrText(drossel.sperreSekunden));
+      return;
+    }
+  }
+  try {
+    await mitSchreibanzeige(messageId, async () => {
+      const { daten } = await ladeMedium(doc.id, MAX_DOKUMENT_BYTES);
+      if (art === "gpx") {
+        const ergebnis = await verarbeiteGpxAnhang(userId, name, daten.toString("utf8"), caption);
+        await sendWhatsAppMessage(from, (ergebnis.ok ? "🗺️ " : "") + ergebnis.text);
+        return;
+      }
+      const ergebnis = await extractTrainingHistoryFromPdf(daten.toString("base64"), userId);
+      if (!ergebnis.ok) {
+        await sendWhatsAppMessage(from, `${name} konnte ich nicht lesen: ${ergebnis.error}`);
+        return;
+      }
+      await addMemoryEntry(userId, `${name}:\n${ergebnis.summary}`, `pdf:${name}`);
+      // Die Bestaetigung zuerst und fuer sich — sie haengt damit an nichts,
+      // was beim folgenden Coach-Aufruf noch schiefgehen kann.
+      await sendWhatsAppMessage(from, `📄 ${name} gelesen — ${ergebnis.summary.length} Zeichen liegen jetzt dauerhaft in meinem Gedaechtnis.`);
+      const reply = await askCoach(userId, caption.trim() || `(Ich habe dir "${name}" geschickt — es steht jetzt in deinem Gedaechtnis.)`);
+      await sendWhatsAppMessage(from, reply);
+    });
+  } catch (err) {
+    console.error(`WhatsApp-Dokument: Verarbeitung fehlgeschlagen für User ${userId}:`, err);
+    await sendWhatsAppMessage(
+      from,
+      err instanceof MediumZuGross ? `${name} ist zu gross (max. 10 MB).` : `${name} konnte ich gerade nicht verarbeiten — versuch es nochmal.`,
+    );
+  }
+}
+
+async function verknuepfe(from: string, code: string): Promise<void> {
+  // Die Verknuepfung beginnt mit einer Nachricht des Athleten — das Fenster ist offen.
+  const userId = code ? await linkCodeEinloesen("whatsapp", code, from, { letzteEingehende: new Date().toISOString() }) : null;
+  if (!userId) {
+    await sendWhatsAppMessage(
+      from,
+      "Dieser Code ist ungültig oder abgelaufen (oder fehlt). Hol dir im Coach-Chat der App einen neuen — „WhatsApp verknüpfen“ — und schick ihn mir.\n\n[[link: Coach-Chat öffnen | /coach]]",
+    );
+    return;
+  }
+  // Wie bei Telegram: EIN Absender, der Coach stellt sich mit seinem Namen vor.
+  const name = await coachNameFuer(userId).catch(() => "");
+  await sendWhatsAppMessage(
+    from,
+    `${name ? `Hey, ich bin ${name} — dein Coach. ` : "Verbunden! "}Ab jetzt schreibe ich dir hier: morgens, nach dem Training, und wenn etwas auffällt. Du kannst mir jederzeit schreiben, Fotos oder Sprachnachrichten schicken — ich kenne dein Training, deinen Plan und deine Daten.\n\nSpeichere diese Nummer als Kontakt, zum Beispiel als «Sniixx Coach» — sonst zeigt WhatsApp nur die Nummer.\n\nHast du einen Tag lang nicht geschrieben, kommt meine nächste Nachricht als kurzer Hinweis mit dem Knopf «Ganze Nachricht». Ein Tipp darauf, und sie ist da.`,
+  );
+}
+
+async function handleNachricht(msg: WhatsAppEingang): Promise<void> {
+  if (!msg.id || !msg.from) return;
+  // Meta wiederholt einen Webhook, bis er bestaetigt ist — und bestaetigt
+  // heisst bei uns "200 nach dem Lesen", nicht "fertig verarbeitet". Ohne
+  // Reservierung kostete eine Wiederholung einen zweiten Modellaufruf.
+  if (!(await beanspruecheUpdate("whatsapp", msg.id))) return;
+  const from = msg.from;
+  // Jede Nachricht des Athleten oeffnet das 24-Stunden-Fenster.
+  await merkeEingang(from).catch((err) => console.error("WhatsApp: Eingang nicht gemerkt:", err));
+
+  const text = msg.type === "text" ? (msg.text?.body ?? "").trim() : "";
+  if (text && /^link\b/i.test(text)) {
+    await verknuepfe(from, text.replace(/^link/i, "").trim());
+    return;
+  }
+
+  const userId = await getUserIdByExternalId("whatsapp", from);
+  if (!userId) {
+    // Eine Reaktion oder ein Sticker einer fremden Nummer verdient keine Antwort.
+    if (msg.type !== "reaction" && msg.type !== "sticker") await sendWhatsAppMessage(from, NICHT_VERKNUEPFT);
+    return;
+  }
+  // Jede eingehende Nachricht ist ein Lebenszeichen — Gelegenheit, einen
+  // liegengebliebenen Hintergrund-Sync nachzuholen (wie bei Telegram).
+  try {
+    dispatchProactiveCheck(userId);
+  } catch {
+    // ausserhalb eines Request-Kontexts: bewusst still
+  }
+
+  // Einrichtung noch offen: kein Coach-Gespraech, nur der Weg in die App.
+  const profil = await getAthleteProfile(userId).catch(() => null);
+  if (profil && !profil.coachIntroCompleted) {
+    await sendWhatsAppMessage(from, einrichtungHinweis());
+    return;
+  }
+
+  switch (msg.type) {
+    case "text":
+      if (text) await antworte(userId, from, msg.id, text);
+      return;
+    case "button":
+      await holeWartendeNachricht(userId, from, msg.button?.payload);
+      return;
+    case "interactive":
+      await handleTipp(userId, from, msg, profil?.timezone);
+      return;
+    case "image":
+      if (msg.image) await handleBild(userId, from, msg.id, msg.image, profil?.indexFingerCm);
+      return;
+    case "audio":
+      if (msg.audio) await handleSprache(userId, from, msg.id, msg.audio);
+      return;
+    case "document":
+      if (msg.document) await handleDokument(userId, from, msg.id, msg.document, profil?.indexFingerCm);
+      return;
+    case "reaction":
+    case "sticker":
+      // Wie bei Telegram: ein Daumen hoch ist keine Frage.
+      return;
+    case "video":
+      await sendWhatsAppMessage(from, "Videos kann ich nicht ansehen. Schick mir ein Foto oder beschreib kurz, was du zeigen willst.");
+      return;
+    default:
+      await sendWhatsAppMessage(from, "Das kann ich nicht lesen — ich verstehe Text, Fotos, Sprachnachrichten, PDFs und GPX-Dateien.");
+  }
+}
+
+/** Metas Status zu einer unserer Nachrichten: Kosten verbuchen, Absagen merken. */
+async function handleStatus(s: WhatsAppStatus): Promise<void> {
+  await verbucheWhatsAppStatus(s);
+  if (s.status === "failed" && s.recipient_id) {
+    const f = s.errors?.[0];
+    const titel = f?.error_data?.details ?? f?.message ?? f?.title ?? "Zustellung fehlgeschlagen";
+    console.warn(`WhatsApp: Nachricht ${s.id} an ${s.recipient_id.slice(0, 4)}… nicht zugestellt (${f?.code ?? "?"}): ${titel}`);
+    await merkeZustellFehler(s.recipient_id, { code: f?.code ?? null, titel }).catch(() => {});
+  }
+}
+
+export async function handleWhatsAppUpdate(body: WhatsAppWebhookBody): Promise<void> {
+  for (const eintrag of body.entry ?? []) {
+    for (const aenderung of eintrag.changes ?? []) {
+      for (const s of aenderung.value?.statuses ?? []) {
+        try {
+          await handleStatus(s);
+        } catch (err) {
+          console.error("WhatsApp-Status: Verarbeitung fehlgeschlagen:", err);
+        }
+      }
+      for (const msg of aenderung.value?.messages ?? []) {
+        // Eine kaputte Nachricht darf die naechste im selben Webhook nicht mitreissen.
+        try {
+          await handleNachricht(msg);
+        } catch (err) {
+          console.error("WhatsApp-Eingang: Verarbeitung fehlgeschlagen:", err);
+        }
+      }
+    }
   }
 }

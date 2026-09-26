@@ -8,6 +8,7 @@ import { leseMarker } from "@/lib/chatMarker";
 import { morgenKarteOffen } from "@/lib/morgenCheck";
 import { ladeMorgenStand } from "@/lib/morgenKarteSpeichern";
 import { verbindungsStatusFuer } from "@/lib/verbindungsStatus";
+import { kanalVerbindbar } from "@/lib/messengerKanaele";
 import { nameFuerStil } from "@/lib/coachStil";
 import { todayIsoIn } from "@/lib/time";
 import { briefingLage } from "@/lib/briefingLage";
@@ -106,11 +107,17 @@ export default async function CoachPage({
   // Lag vorher auf /verbindungen (Telegram) und /profil (der Rest). Alles
   // drei betrifft, wie und wo der Coach spricht — also hierher.
   const coachName = nameFuerStil(profile.coachStyle);
+  // WhatsApp vor der Freigabe: ein Admin darf es schon verknuepfen, um es zu
+  // testen (ANLEITUNG-WHATSAPP.md, Schritt 12). Dieselbe Regel fuer das Panel
+  // und die Karte im Chat — sie steht in lib/messengerKanaele.ts.
+  const admin = profile.role === "admin";
+  status.whatsapp = { ...status.whatsapp, verbindbar: kanalVerbindbar("whatsapp", { admin }) };
   const messenger = (id: "telegram" | "whatsapp"): MessengerZeile => {
     const c = connections.find((x) => x.provider === id);
     return {
       seit: c ? new Date(c.connectedAt).toLocaleDateString("de-CH") : null,
       konfiguriert: status[id]?.konfiguriert ?? false,
+      verbindbar: id === "telegram" ? true : kanalVerbindbar("whatsapp", { admin }),
     };
   };
   // Ortsdatum, nicht Serverdatum — dieselbe Regel wie frueher auf /profil.

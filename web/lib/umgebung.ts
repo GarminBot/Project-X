@@ -266,18 +266,30 @@ export const VARIABLEN = [
   ),
 
   // ── WhatsApp ─────────────────────────────────────────────────────────────
-  eintrag("WHATSAPP_TOKEN", "WhatsApp", "kanal", "Ohne ihn geht über WhatsApp nichts hinaus."),
+  // Einrichtung: ANLEITUNG-WHATSAPP.md. Pruefen: /admin/whatsapp.
+  eintrag("WHATSAPP_TOKEN", "WhatsApp", "kanal", "Ohne ihn geht über WhatsApp nichts hinaus.", beginntMit("EAA")),
   eintrag("WHATSAPP_PHONE_NUMBER_ID", "WhatsApp", "kanal", "Die Nummer, von der aus gesendet wird — ohne sie kein Versand.", (w) =>
     /^\d+$/.test(w) ? null : "sollte nur Ziffern enthalten (die ID, nicht die Telefonnummer)",
   ),
-  eintrag("WHATSAPP_VERIFY_TOKEN", "WhatsApp", "kanal", "Ohne ihn lässt sich der Webhook bei Meta nicht bestätigen."),
+  eintrag("WHATSAPP_VERIFY_TOKEN", "WhatsApp", "kanal", "Ohne ihn lässt sich der Webhook bei Meta nicht bestätigen.", (w) =>
+    /^[A-Za-z0-9]+$/.test(w) ? null : "nur Buchstaben und Ziffern, sonst verstümmelt die Adresse der Bestätigung ihn",
+  ),
   eintrag(
     "WHATSAPP_APP_SECRET",
     "WhatsApp",
     "kanal",
     "Prüft Metas Signatur an jedem eingehenden Aufruf — ohne ihn weist der Webhook alles ab. Pflicht, sobald WhatsApp verbunden ist.",
+    (w) => (/^[0-9a-f]{32}$/i.test(w) ? null : "sieht nicht aus wie ein App-Geheimcode (32 Hex-Zeichen)"),
   ),
-  eintrag("WHATSAPP_DISPLAY_NUMBER", "WhatsApp", "feinjustierung", "Nur Anzeige: die Nummer, die der Athlet anschreiben soll."),
+  eintrag("WHATSAPP_WABA_ID", "WhatsApp", "feinjustierung", "Ohne sie kann /admin/whatsapp keine Vorlagen einreichen und das Webhook-Abo nicht prüfen.", (w) =>
+    /^\d+$/.test(w) ? null : "sollte nur Ziffern enthalten (die WhatsApp-Business-Konto-ID)",
+  ),
+  eintrag("WHATSAPP_DISPLAY_NUMBER", "WhatsApp", "feinjustierung", "Ohne sie fehlt der Ein-Klick-Link zum Verknüpfen; der Athlet tippt den Code dann selbst ab.", (w) =>
+    /^[1-9]\d{7,14}$/.test(w) ? null : 'nur Ziffern mit Ländervorwahl, ohne "+" und ohne Leerzeichen (z.B. 41791234567)',
+  ),
+  eintrag("WHATSAPP_FREIGEGEBEN", "WhatsApp", "feinjustierung", "Ohne sie können nur Admins WhatsApp verknüpfen (zum Testen).", (w) =>
+    w === "1" ? null : 'nur "1" schaltet frei',
+  ),
 
   // ── Feinjustierung ───────────────────────────────────────────────────────
   eintrag(

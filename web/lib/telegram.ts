@@ -402,20 +402,30 @@ async function mitTippanzeige<T>(chatId: number, arbeit: () => Promise<T>): Prom
   }
 }
 
+/**
+ * Was der Coach zu einem Foto aus dem Messenger mitbekommt — die Bildunterschrift
+ * und das Referenzmass. Geteilt mit WhatsApp (lib/whatsapp.ts), damit beide
+ * Kanaele dem Coach dasselbe sagen.
+ *
+ * Das Referenzmass wandert als Hinweis in die Nachricht statt in einen eigenen
+ * Zustandsautomaten: fehlt es und geht es um Essen, fragt der Coach von sich
+ * aus nach der Portionsgrösse — das ist natürlicher als eine feste Rückfrage
+ * vor jeder ersten Analyse.
+ */
+export function fotoNachrichtFuerCoach(caption: string, indexFingerCm: number | null | undefined): string {
+  const hint =
+    indexFingerCm != null
+      ? `\n\n(Hinweis für dich: Referenzmass für Portionsgrössen — der Zeigefinger des Athleten ist ${indexFingerCm} cm lang.)`
+      : "\n\n(Hinweis für dich: Es ist kein Referenzmass für Portionsgrössen hinterlegt. Falls das ein Essensfoto ist und die Menge unklar bleibt, frag kurz nach der Portionsgrösse.)";
+  return `${caption || "(Foto ohne Text geschickt)"}${hint}`;
+}
+
 async function handlePhoto(userId: string, chatId: number, fileId: string, caption: string, typ: TgBildTyp = "image/jpeg") {
   try {
     const { data } = await downloadTelegramFile(fileId, typ);
     const profile = await getAthleteProfile(userId);
-    // Das Referenzmass wandert als Hinweis in die Nachricht statt in einen
-    // eigenen Zustandsautomaten: fehlt es und geht es um Essen, fragt der
-    // Coach von sich aus nach der Portionsgrösse — das ist natürlicher als
-    // eine feste Rückfrage vor jeder ersten Analyse.
-    const hint =
-      profile.indexFingerCm != null
-        ? `\n\n(Hinweis für dich: Referenzmass für Portionsgrössen — der Zeigefinger des Athleten ist ${profile.indexFingerCm} cm lang.)`
-        : "\n\n(Hinweis für dich: Es ist kein Referenzmass für Portionsgrössen hinterlegt. Falls das ein Essensfoto ist und die Menge unklar bleibt, frag kurz nach der Portionsgrösse.)";
     const reply = await mitTippanzeige(chatId, () =>
-      askCoach(userId, `${caption || "(Foto ohne Text geschickt)"}${hint}`, [{ data, mediaType: typ }]),
+      askCoach(userId, fotoNachrichtFuerCoach(caption, profile.indexFingerCm), [{ data, mediaType: typ }]),
     );
     await sendMessage(chatId, reply);
   } catch (err) {
@@ -436,7 +446,7 @@ async function handlePhoto(userId: string, chatId: number, fileId: string, capti
  * Payload-Limit fuer die eingehende Anfrage, hier laedt der Server die Datei
  * selbst herunter.
  */
-const MAX_DOKUMENT_BYTES = 10 * 1024 * 1024;
+export const MAX_DOKUMENT_BYTES = 10 * 1024 * 1024;
 
 /**
  * Ein "als Datei" geschicktes Dokument.

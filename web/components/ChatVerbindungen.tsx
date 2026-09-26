@@ -29,9 +29,13 @@
 
 import Link from "next/link";
 import { generateLinkCode } from "@/lib/actions";
-import { kanalVerbindbar } from "@/lib/messengerKanaele";
 
-type Status = { verbunden: boolean; konfiguriert: boolean };
+/**
+ * `verbindbar`: darf man sich NEU verknuepfen? Kommt fertig vom Server
+ * (lib/verbindungsStatus.ts → lib/messengerKanaele.ts) — diese Karte laeuft
+ * im Browser und kennt die Umgebungsvariablen nicht. Fehlt es, gilt ja.
+ */
+type Status = { verbunden: boolean; konfiguriert: boolean; verbindbar?: boolean };
 
 export type VerbindungsStatus = Record<string, Status>;
 
@@ -62,7 +66,7 @@ const MIT_UMWEG = [
 
 const MESSENGER = [
   { id: "telegram", name: "Telegram", was: "Nachrichten vom Coach, Fotos schicken" },
-  { id: "whatsapp", name: "WhatsApp", was: "Nachrichten vom Coach" },
+  { id: "whatsapp", name: "WhatsApp", was: "Nachrichten vom Coach, Fotos schicken" },
 ] as const;
 
 const KNOPF =
@@ -166,11 +170,11 @@ export default function ChatVerbindungen({
             — dann bleibt er sichtbar, damit der Athlet weiss, woher seine
             Nachrichten kommen. Der eigentliche Riegel sitzt in der Server
             Action (lib/actions.ts generateLinkCode), nicht hier. */}
-        {MESSENGER.filter((p) => kanalVerbindbar(p.id) || st(p.id).verbunden).map((p) => {
-          const { verbunden, konfiguriert } = st(p.id);
+        {MESSENGER.filter((p) => st(p.id).verbindbar !== false || st(p.id).verbunden).map((p) => {
+          const { verbunden, konfiguriert, verbindbar } = st(p.id);
           return (
             <Zeile key={p.id} name={p.name} was={p.was} verbunden={verbunden}>
-              {!kanalVerbindbar(p.id) ? (
+              {verbindbar === false ? (
                 <span className={LEISE}>vorerst nicht verfügbar</span>
               ) : !konfiguriert ? (
                 <span className={LEISE}>nicht eingerichtet</span>

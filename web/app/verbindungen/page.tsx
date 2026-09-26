@@ -1107,7 +1107,7 @@ export default async function VerbindungenPage({
                     </p>
                   ) : (
                     <p className="mt-0.5 text-[12px] text-faint">
-                      {p.id === "whatsapp" ? "Vorerst abgeschaltet." : "Noch nicht freigeschaltet."}
+                      Noch nicht freigeschaltet.
                     </p>
                   )}
                 </li>

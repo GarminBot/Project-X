@@ -13,8 +13,12 @@ const WURZEL = pfad(dirname(fileURLToPath(import.meta.url)), "..");
 const ERSATZ = {
   // usage.ts spricht die Datenbank an. Der Ersatz liefert genau das, was
   // lib/budget.ts daraus importiert — damit laedt budget.ts selbst ECHT.
+  // protokolliereFestbetrag (WhatsApp-Kosten, lib/whatsappKosten.ts) legt
+  // jeden Aufruf in globalThis.__festbetraege ab — so pruefen die Tests, was
+  // verbucht wuerde, ohne dass der Ersatz eine Datenbank braucht.
   "/lib/usage.ts":
     "export async function protokolliereNutzung(){}" +
+    "export async function protokolliereFestbetrag(e){(globalThis.__festbetraege??=[]).push(e)}" +
     "export async function leseKostenlage(){return {monatUsd:0,tagUsd:0,chatHeute:0}}" +
     "export async function leseGesamtkosten(){return 0}" +
     "export async function leseKontenUeberGrenze(){return []}",

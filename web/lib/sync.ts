@@ -14,6 +14,7 @@ import { zustellen, zustellwege } from "./deliver";
 import { routeAlsPng } from "./routeBild";
 import { hatSpur, leereRoute, type Route } from "./route";
 import { sendPhoto } from "./telegram";
+import { sendeWhatsAppBild } from "./whatsappVersand";
 import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
 import type { GarminActivityDetail, healthMetrics, StravaSegmentErgebnis } from "@/db/schema";
@@ -1655,11 +1656,13 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
 
     // Die Strecke als Bild hinterher — NACH der Nachricht, nie statt ihr.
     //
-    // Nur bei Telegram und nur, wenn die Nachricht ankam: ein Bild ohne den
+    // Nur im Messenger und nur, wenn die Nachricht ankam: ein Bild ohne den
     // Text daneben ist wertlos, und im Web-Chat gibt es die Karte ohnehin
     // (components/RouteBild.tsx). Scheitert es, bleibt es folgenlos —
-    // sendPhoto wirft nicht und die Einheit gilt weiterhin als kommentiert.
-    if (zustellung.ok && zustellung.kanal === "messenger" && wege.telegramChatId != null) {
+    // sendPhoto und sendeWhatsAppBild werfen nicht, und die Einheit gilt
+    // weiterhin als kommentiert. WhatsApp bekommt es nur bei offenem
+    // 24-Stunden-Fenster: sonst kam eben nur die Vorlage mit dem Anfang an.
+    if (zustellung.ok && zustellung.kanal === "messenger" && (wege.telegramChatId != null || wege.whatsappTo != null)) {
       try {
         // Die Spur FRISCH lesen, nicht aus `primary`. Die Zeile wurde geladen,
         // bevor der Detail-Abruf sie geschrieben hat — live um 203 ms verpasst
@@ -1682,9 +1685,9 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
         const bild = route ? await routeAlsPng(route) : null;
         if (bild && route) {
           const km = route.laengeM / 1000;
-          await sendPhoto(wege.telegramChatId, bild, {
-            caption: `${primary.title} · ${km.toFixed(1)} km`,
-          });
+          const caption = `${primary.title} · ${km.toFixed(1)} km`;
+          if (wege.telegramChatId != null) await sendPhoto(wege.telegramChatId, bild, { caption });
+          if (wege.whatsappTo != null) await sendeWhatsAppBild(userId, wege.whatsappTo, bild, caption);
         }
       } catch (err) {
         console.warn(`Post-Workout ${primary.id}: Streckenbild fehlgeschlagen —`, err);

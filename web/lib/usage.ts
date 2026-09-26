@@ -85,6 +85,19 @@ export async function protokolliereNutzung(e: NutzungsEintrag): Promise<number> 
 }
 
 /**
+ * Ein fester Betrag ohne Tokens — heute eine bezahlte WhatsApp-Vorlage
+ * (lib/whatsappKosten.ts). Dieselbe Tabelle wie die Modellaufrufe, damit
+ * Budget, Notbremse und /admin sie ohne eigenen Weg mitzaehlen. Wirft nie.
+ */
+export async function protokolliereFestbetrag(e: { userId: string; model: string; label: string; costUsd: number; provider?: string }): Promise<void> {
+  try {
+    await db.insert(apiUsage).values({ userId: e.userId, model: e.model, label: e.label, costUsd: e.costUsd, provider: e.provider ?? null });
+  } catch (err) {
+    console.error("protokolliereFestbetrag fehlgeschlagen:", err);
+  }
+}
+
+/**
  * Der Schnitt, ab dem "dieser Monat" zaehlt — fuer Budget, Notbremse und
  * /admin derselbe. Exportiert, weil das Dashboard seine Hochrechnung durch
  * genau diese Zeitspanne teilt (lib/adminUebersicht.ts).

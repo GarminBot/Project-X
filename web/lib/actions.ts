@@ -353,11 +353,15 @@ export async function generateLinkCode(channel: "telegram" | "whatsapp", zurueck
   // DER EIGENTLICHE RIEGEL. Die Oberflaeche zeigt den Knopf nicht mehr, aber
   // ein abgeschickter Formular-POST kommt auch ohne sichtbaren Knopf an — und
   // ein Code, der hier entsteht, laesst sich im Messenger einloesen.
-  if (!kanalVerbindbar(channel)) {
+  // Vor der Freigabe duerfen Admins schon verknuepfen, um zu testen
+  // (lib/messengerKanaele.ts). istAdmin nur fuer WhatsApp: Telegram braucht
+  // die Rolle nicht, und jeder Aufruf kostet eine Abfrage.
+  const admin = channel === "whatsapp" ? await istAdmin() : false;
+  if (!kanalVerbindbar(channel, { admin })) {
     const zielAus = istErlaubterRueckweg(zurueck) ? zurueck : "/verbindungen";
     redirect(
       `${zielAus}?error=${encodeURIComponent(
-        "WhatsApp ist vorerst abgeschaltet. Nimm Telegram — der Coach kann dort alles, was er über WhatsApp auch könnte.",
+        "WhatsApp ist noch nicht freigeschaltet. Nimm Telegram — der Coach kann dort alles, was er über WhatsApp auch könnte.",
       )}`,
     );
   }

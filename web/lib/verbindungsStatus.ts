@@ -8,8 +8,13 @@
 
 import type { VerbindungsStatus } from "@/components/ChatVerbindungen";
 import { getConnections } from "./repo";
+import { kanalVerbindbar, whatsappKonfiguriert } from "./messengerKanaele";
 
-export async function verbindungsStatusFuer(userId: string): Promise<VerbindungsStatus> {
+/**
+ * `admin`: fuer WhatsApp vor der Freigabe (ANLEITUNG-WHATSAPP.md, Schritt 12)
+ * — ein Admin darf es schon verknuepfen, um es zu testen.
+ */
+export async function verbindungsStatusFuer(userId: string, opts: { admin?: boolean } = {}): Promise<VerbindungsStatus> {
   const verbindungen = await getConnections(userId);
   const verbunden = new Set(verbindungen.map((c) => c.provider));
   const gesetzt = (...namen: string[]) => namen.every((n) => Boolean(process.env[n]));
@@ -38,8 +43,14 @@ export async function verbindungsStatusFuer(userId: string): Promise<Verbindungs
     mywhoosh: { verbunden: verbunden.has("mywhoosh"), konfiguriert: true },
     apple_health: { verbunden: verbunden.has("apple_health"), konfiguriert: true },
     apple_calendar: { verbunden: verbunden.has("apple_calendar"), konfiguriert: true },
-    telegram: { verbunden: verbunden.has("telegram"), konfiguriert: gesetzt("TELEGRAM_BOT_TOKEN") },
-    whatsapp: { verbunden: verbunden.has("whatsapp"), konfiguriert: gesetzt("WHATSAPP_TOKEN", "WHATSAPP_PHONE_NUMBER_ID") },
+    telegram: { verbunden: verbunden.has("telegram"), konfiguriert: gesetzt("TELEGRAM_BOT_TOKEN"), verbindbar: true },
+    // Die Karte im Chat laeuft im Browser und kennt die Umgebung nicht — die
+    // Freigabe kommt deshalb fertig vom Server (lib/messengerKanaele.ts).
+    whatsapp: {
+      verbunden: verbunden.has("whatsapp"),
+      konfiguriert: whatsappKonfiguriert(),
+      verbindbar: kanalVerbindbar("whatsapp", opts),
+    },
   };
 }
 
