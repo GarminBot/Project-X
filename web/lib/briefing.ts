@@ -92,8 +92,8 @@ So baust du sie:
    - Portionen als HAND-MASS, nie in Gramm: 1 Faust Kohlenhydratquelle, 1 Handflaeche Proteinquelle, 1 Handvoll Gemuese, 1 Daumen Fett. Das kann er beim Kochen anwenden, ohne Waage.
    - Das Hand-Mass meint IMMER den fertigen Teller, nie das rohe Ausgangsgewicht. Reis und Pasta ziehen beim Kochen das Zwei- bis Dreifache an Wasser — "eine Faust Reis" heisst gekochter Reis.
    - Nenne Kategorien und Beispiele, keine Diaetvorschrift, und rechne ihm keine Gramm vor (6.3/14.3).
-6. Steht unter [zahlen] "Morgen-Items heute noch nicht erfasst", haeng EINE kurze Zeile an, die nach allen vier auf einmal fragt (R-59, Abschnitt 5.8): Muedigkeit, Muskelkater, Stress, Motivation, je 1-5 — z.B. "Und kurz in Zahlen von 1 bis 5: Muedigkeit, Muskelkater, Stress, Motivation?". Es sind zusammen fuenf Sekunden, deshalb eine Zeile und keine vier Fragen. Antwortet er, trag alle vier mit log_health_metric ein (Feld morgenCheck) — den Stress gibst du dort ebenfalls als 1-5, die Umrechnung mache ich. Steht dort dagegen schon eine Zeile mit seinen Werten, frag NICHT nochmal, sondern nimm sie in deine Einschaetzung auf.
-7. Eine kurze, echte Rueckfrage, WENN sie etwas bringt: wie sich die Beine anfuehlen, ob die geplante Zeit passt, wie ein Training gestern war, das noch keine Bewertung hat. Hat er gerade nichts zu beantworten, lass sie weg — eine Pflichtfrage jeden Morgen nervt. Wenn du schon nach den vier Zahlen fragst, reicht das als Rueckfrage: nicht beides.
+6. Steht unter [zahlen] "Morgen-Items heute noch nicht erfasst", frag NICHT selbst danach: unter deiner Nachricht erscheint eine Karte, auf der er Muedigkeit, Muskelkater, Stress und Motivation (je 1-5) antippt (R-59, Abschnitt 5.8) — eine Frage im Text staende doppelt da. Schreibt er die Zahlen trotzdem, trag alle mit log_health_metric ein (Feld morgenCheck) — den Stress gibst du dort ebenfalls als 1-5, die Umrechnung mache ich. Steht dort dagegen schon eine Zeile mit seinen Werten, nimm sie in deine Einschaetzung auf.
+7. Eine kurze, echte Rueckfrage, WENN sie etwas bringt: wie sich die Beine anfuehlen, ob die geplante Zeit passt, wie ein Training gestern war, das noch keine Bewertung hat. Hat er gerade nichts zu beantworten, lass sie weg — eine Pflichtfrage jeden Morgen nervt. Steht die Karte mit den vier Zahlen darunter, reicht das als Rueckfrage: nicht beides.
 
 Regeln:
 - Steht im "## Kalender"-Block unter "Erkannte Abwesenheiten" etwas, das INNERHALB DER NAECHSTEN DREI TAGE beginnt, sprich es genau EINMAL an — als Rueckfrage, nicht als Feststellung ("Ab Donnerstag bist du drei Tage unterwegs, oder? Soll ich den Longrun vorziehen?"). Frag mit, ob er die Laufschuhe dabei hat. Beginnt es spaeter oder steht dort nichts, erwaehne es gar nicht. Behaupte NIE, dass er verreist — die Erkennung kann sich irren, er weiss es besser als du.
@@ -402,6 +402,9 @@ export async function sendMorningBriefing(
   // fachliche Bewertung ist reproduzierbar statt von der Tagesform des
   // Modells abhängig.
   let befunde = "";
+  // Fehlen die vier Morgen-Items heute, haengt unter der Nachricht die Karte
+  // zum Antippen (unten, [[morgencheck: …]]) — gesetzt, wo die Zeile dazu entsteht.
+  let morgenKarte = false;
   try {
     const engineState = vorhandenerState ?? (await loadAthleteState(userId));
     const decisions = entscheideTageslage(engineState).filter((d) => d.fakten.length > 0);
@@ -447,6 +450,7 @@ export async function sendMorningBriefing(
     // geantwortet hat. Eine Pflichtfrage, die sich wiederholt, ist genau
     // die Benachrichtigungsmuedigkeit, die 5.12 vermeiden will.
     const heutigerCheck = engineState.healthDays.find((h) => h.date === todayIso)?.morgenCheck;
+    morgenKarte = !hatMorgenCheck(heutigerCheck);
     zeilen.push(
       hatMorgenCheck(heutigerCheck)
         ? morgenCheckZeile(heutigerCheck)
@@ -650,6 +654,13 @@ export async function sendMorningBriefing(
     await releaseMorningBriefing(userId);
     return { ok: false, error: "Leere Antwort vom Modell." };
   }
+
+  // Die Karte fuer die vier Morgen-Items (26.09.2026, R-59): in Telegram eine
+  // eigene kurze Nachricht mit Knoepfen, im Web-Chat eine Karte unter der
+  // Nachricht (lib/chatMarker.ts, morgencheck). Vorher fragte der Coach die
+  // vier Zahlen in einem Satz, und man musste sie abtippen — 57 Mal in 30
+  // Tagen gefragt, an 6 Tagen beantwortet.
+  if (morgenKarte) text = `${text}\n\n[[morgencheck: ${todayIso}]]`;
 
   try {
     await addCoachMessage(userId, "assistant", text);

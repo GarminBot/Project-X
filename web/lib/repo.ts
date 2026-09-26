@@ -2143,6 +2143,15 @@ export async function addManualHealthMetric(
   ]);
 }
 
+/** Die selbst eingetragenen Werte bestimmter Tage — fuer die Morgen-Karte (lib/morgenKarteSpeichern.ts). */
+export async function getManualHealthMetricsFor(userId: string, daten: string[]) {
+  if (daten.length === 0) return [];
+  return db
+    .select({ date: healthMetrics.date, morgenCheck: healthMetrics.morgenCheck, stressScore: healthMetrics.stressScore })
+    .from(healthMetrics)
+    .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, MANUAL_SOURCE), inArray(healthMetrics.date, daten)));
+}
+
 export async function deleteManualHealthMetric(userId: string, dateIso: string): Promise<boolean> {
   const rows = await db
     .delete(healthMetrics)

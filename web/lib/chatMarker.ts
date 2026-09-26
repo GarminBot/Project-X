@@ -37,6 +37,12 @@ export type MarkerErgebnis = {
   rpe: string | null;
   /** Verweise in die App ([[link: Plan öffnen | /plan]]) — setzt ebenfalls der Code. */
   verweise: ChatVerweis[];
+  /**
+   * Der Tag, fuer den die Morgennachricht die vier Items abfragt
+   * ([[morgencheck: 2026-09-26]], lib/briefing.ts) — darunter steht die Karte
+   * zum Antippen. Setzt der Code, seit dem 26.09.2026.
+   */
+  morgenCheck: string | null;
 };
 
 // Tolerant gegenueber Gross-/Kleinschreibung und Leerzeichen, weil das Modell
@@ -63,6 +69,10 @@ const RE_VERBINDEN = /\[\[\s*verbinden\s*\]\]/gi;
 // kennt sie nicht, die Anleitung unten nennt sie bewusst nicht.
 const RE_RPE = /\[\[\s*rpe\s*:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*\]\]/gi;
 const RE_VERWEIS = /\[\[\s*link\s*:([^\]]{0,300}?)\]\]/gi;
+const RE_MORGEN = /\[\[\s*morgencheck\s*:\s*(\d{4}-\d{2}-\d{2})\s*\]\]/gi;
+
+/** Wie der Coach die vier Items frueher selbst fragte — fuer WhatsApp und den Rueckfall ohne Karte. */
+export const MORGEN_FRAGE_TEXT = "Kurz in Zahlen von 1 bis 5: Müdigkeit, Muskelkater, Stress, Motivation?";
 
 /**
  * Ein Pfad der eigenen App: genau ein "/" am Anfang, nur harmlose Zeichen.
@@ -105,7 +115,7 @@ function zerlege(roh: string, senden: boolean): Antwortchip[] {
  * waehrend des Streamings — dann wird ein angefangener Marker mit abgeschnitten.
  */
 export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
-  if (!inhalt) return { text: "", chips: [], verbinden: false, rpe: null, verweise: [] };
+  if (!inhalt) return { text: "", chips: [], verbinden: false, rpe: null, verweise: [], morgenCheck: null };
 
   const chips: Antwortchip[] = [];
   for (const m of inhalt.matchAll(RE_ANTWORTEN)) chips.push(...zerlege(m[1], true));
@@ -125,12 +135,16 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
     if (beschriftung && pfad && istAppPfad(pfad)) verweise.push({ text: beschriftung.slice(0, MAX_LAENGE), pfad });
   }
 
+  let morgenCheck: string | null = null;
+  for (const m of inhalt.matchAll(RE_MORGEN)) morgenCheck = m[1];
+
   let text = inhalt
     .replace(RE_ANTWORTEN, "")
     .replace(RE_VORSCHLAEGE, "")
     .replace(RE_VERBINDEN, "")
     .replace(RE_RPE, "")
-    .replace(RE_VERWEIS, "");
+    .replace(RE_VERWEIS, "")
+    .replace(RE_MORGEN, "");
 
   // AUFFANGNETZ. Alles, was noch wie ein Marker aussieht, fliegt raus — auch
   // wenn wir den Namen nicht kennen ([[options: …]], [[connect]]) oder das
@@ -174,7 +188,7 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
     return true;
   });
 
-  return { text: text.trimEnd(), chips: eindeutig.slice(0, MAX_CHIPS), verbinden, rpe, verweise };
+  return { text: text.trimEnd(), chips: eindeutig.slice(0, MAX_CHIPS), verbinden, rpe, verweise, morgenCheck };
 }
 
 /**
@@ -207,7 +221,7 @@ export function strippeMarker(inhalt: string, appUrl?: string): string {
  * zuletzt angeboten hat.
  */
 export function ohneCodeMarker(inhalt: string): string {
-  return inhalt.replace(RE_RPE, "").replace(RE_VERWEIS, "").trimEnd();
+  return inhalt.replace(RE_RPE, "").replace(RE_VERWEIS, "").replace(RE_MORGEN, "").trimEnd();
 }
 
 /** Die Zeilen, die strippeMarker unter den Text schreibt — Antworten, Skala, Verweise. */
@@ -217,6 +231,8 @@ export function markerAlsText(m: MarkerErgebnis, appUrl?: string): string[] {
   // "1 bis 10" im Satz: daran erkennt die Schnellantwort eine getippte Zahl
   // als Antwort (lib/engines/quickReply.ts), auch ohne Knoepfe.
   if (m.rpe) zusatz.push(`Wie anstrengend war es? Antworte mit einer Zahl von 1 bis 10 (${RPE_HINWEIS}).`);
+  // Ohne Karte (WhatsApp) die Frage wie frueher — getippte Zahlen traegt der Coach ein.
+  if (m.morgenCheck) zusatz.push(MORGEN_FRAGE_TEXT);
   if (m.verbinden) {
     zusatz.push(`Geräte verbinden: ${appUrl ? `${appUrl}/verbindungen` : "unter Verbindungen in der App"}`);
   }

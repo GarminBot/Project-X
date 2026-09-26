@@ -119,9 +119,10 @@ const DANK_EMOJI = ["👍", "👌", "🙏", "💪", "🔥", "✅", "😊", "🙂
  * eine uebersehene Frage verschluckt die Antwort.
  */
 export function fragtNach(letzteCoachNachricht: string): boolean {
-  // Die Skala nach dem Training ([[rpe: …]]) ist ebenfalls eine Frage: ein
-  // „gut" darauf beschreibt das Empfinden und gehoert zum Coach.
-  if (/\[\[\s*(antworten|vorschl|rpe)/i.test(letzteCoachNachricht)) return true;
+  // Die Skala nach dem Training ([[rpe: …]]) und die Morgen-Karte
+  // ([[morgencheck: …]]) sind ebenfalls Fragen: ein „gut" darauf beschreibt
+  // das Befinden und gehoert zum Coach.
+  if (/\[\[\s*(antworten|vorschl|rpe|morgencheck)/i.test(letzteCoachNachricht)) return true;
   const text = letzteCoachNachricht.replace(/\[\[[\s\S]*?\]\]/g, "").trim();
   return text.slice(-160).includes("?");
 }

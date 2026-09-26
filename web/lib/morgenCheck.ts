@@ -261,3 +261,65 @@ export function cmjAbweichung(
     normCm: Math.round(norm * 10) / 10,
   };
 }
+
+// ── DIE KARTE ZUM ANTIPPEN (26.09.2026) ─────────────────────────────────────
+//
+// Die vier Items als Karte unter der Morgennachricht: in Telegram Schritt
+// fuer Schritt (lib/telegramTasten.ts), im Web-Chat vier Zeilen
+// (components/coach/MorgenKarte.tsx). Vorher fragte der Coach sie in einem
+// Satz ab, und man musste tippen — 57 Mal in 30 Tagen gefragt, an 6 Tagen
+// beantwortet. Die Enden der Skala stehen dabei, weil die Richtung nicht
+// ueberall dieselbe ist: bei Motivation ist 5 gut, bei den anderen schlecht.
+
+export const MORGEN_KARTE = [
+  { schluessel: "muedigkeit", name: "Müdigkeit", skala: "1 = ausgeruht · 5 = erschöpft" },
+  { schluessel: "muskelkater", name: "Muskelkater", skala: "1 = keiner · 5 = stark" },
+  { schluessel: "stress", name: "Stress", skala: "1 = entspannt · 5 = extrem" },
+  { schluessel: "motivation", name: "Motivation", skala: "1 = keine Lust · 5 = brennt" },
+] as const;
+
+export type MorgenKartenSchluessel = (typeof MORGEN_KARTE)[number]["schluessel"];
+
+/** Was auf der Karte schon gewaehlt ist, je Item 1-5. */
+export type MorgenStand = Partial<Record<MorgenKartenSchluessel, number>>;
+
+/**
+ * Der Stand eines Tages fuer die Karte. Stress steht nicht im Morgen-Check,
+ * sondern als Stress-Wert 1-10 (stressAusItem) — fuer die Anzeige wird er
+ * zurueckgerechnet, gerundet, falls er getippt und nicht angetippt wurde.
+ */
+export function morgenStand(check: MorgenCheck | null | undefined, stressScore: number | null | undefined): MorgenStand {
+  const s: MorgenStand = {};
+  const m = check?.muedigkeit;
+  const k = check?.muskelkater;
+  const mo = check?.motivation;
+  if (istItem(m)) s.muedigkeit = m;
+  if (istItem(k)) s.muskelkater = k;
+  if (istItem(mo)) s.motivation = mo;
+  if (typeof stressScore === "number" && Number.isFinite(stressScore)) {
+    s.stress = Math.min(ITEM_MAX, Math.max(ITEM_MIN, Math.round(stressScore / 2)));
+  }
+  return s;
+}
+
+/** So viele Tage zurueck laesst sich eine Karte noch beantworten (heute zaehlt als 0). */
+export const MORGEN_KARTE_TAGE_ZURUECK = 2;
+
+/**
+ * Laesst sich die Karte fuer diesen Tag noch beantworten? Heute und die zwei
+ * Tage davor, in der Zeitzone des Athleten (`heute`). Eine Karte von letzter
+ * Woche waere eine Aussage ueber einen Morgen, an den sich niemand erinnert.
+ * EINE Regel fuer Telegram und Web-Chat.
+ */
+export function morgenKarteOffen(datum: string, heute: string): boolean {
+  const tag = (iso: string) => Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1, Number(iso.slice(8, 10)));
+  const abstand = (tag(heute) - tag(datum)) / 86_400_000;
+  return Number.isFinite(abstand) && abstand >= 0 && abstand <= MORGEN_KARTE_TAGE_ZURUECK;
+}
+
+/** "Müdigkeit 2 · Muskelkater 3 · Stress 2 · Motivation 4" — nur Gewaehltes, in der Reihenfolge der Karte. */
+export function morgenZusammenfassung(s: MorgenStand): string {
+  return MORGEN_KARTE.filter((k) => s[k.schluessel] != null)
+    .map((k) => `${k.name} ${s[k.schluessel]}`)
+    .join(" · ");
+}

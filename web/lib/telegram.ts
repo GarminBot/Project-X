@@ -42,8 +42,21 @@ import { chatBefehleNachVerknuepfen } from "./telegramProfil";
 import { hilfeText } from "./engines/quickReply";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { strippeMarker } from "./chatMarker";
-import { leseTastenDaten, nachWahl, ohneAntworten, tastenText, telegramFassung, type Tastatur } from "./telegramTasten";
+import {
+  leseTastenDaten,
+  morgenFertig,
+  morgenFrage,
+  morgenTasten,
+  nachWahl,
+  ohneAntworten,
+  tastenText,
+  telegramFassung,
+  type Tastatur,
+} from "./telegramTasten";
 import { rpeBestaetigung } from "./rpeSkala";
+import { MORGEN_KARTE, morgenKarteOffen } from "./morgenCheck";
+import { speichereMorgenItem } from "./morgenKarteSpeichern";
+import { todayIsoIn } from "./time";
 import { entferneFormat, teileText, zuTelegramHtml } from "./textFormat";
 import { audioFormatAus, bildTypFuer, dokumentArt, SPRACH_MARKER, type TgBildTyp, type TgMediaType } from "./telegramDatei";
 import { MAX_AUDIO_BYTES, MAX_SPRACH_SEKUNDEN, sprachFehlerText, transkribiere } from "./transkription";
@@ -178,6 +191,30 @@ export async function sendMessage(chatId: number, rohtext: string) {
   for (let i = 0; i < stuecke.length; i++) {
     const letztes = i === stuecke.length - 1;
     await sendeStueck(chatId, stuecke[i], letztes ? fassung.tastatur : null, letztes ? fassung.zusatzOhneTastatur : "");
+  }
+  if (fassung.morgenDatum) await sendeMorgenKarte(chatId, fassung.morgenDatum);
+}
+
+/**
+ * Die Karte fuer die vier Morgen-Items — eine eigene kurze Nachricht direkt
+ * unter der Morgennachricht (26.09.2026). Eigene Nachricht, weil jeder Tipp
+ * sie zum naechsten Schritt umschreibt; die Morgennachricht selbst bleibt
+ * unangetastet.
+ *
+ * WIRFT NIE: lib/deliver.ts wiederholt bei einem Fehler die GANZE Zustellung
+ * — scheiterte hier nur die Karte, kaeme die Morgennachricht doppelt. Ohne
+ * Karte bleibt die Karte im Web-Chat, und getippte Zahlen traegt der Coach ein.
+ */
+async function sendeMorgenKarte(chatId: number, datum: string): Promise<void> {
+  try {
+    await tg("sendMessage", {
+      chat_id: chatId,
+      text: zuTelegramHtml(morgenFrage([])),
+      parse_mode: "HTML",
+      reply_markup: morgenTasten(datum, []),
+    });
+  } catch (err) {
+    console.warn(`Telegram: Morgen-Karte nicht zugestellt (${datum}):`, err instanceof Error ? err.message : err);
   }
 }
 
@@ -619,6 +656,33 @@ async function handleKnopf(k: NonNullable<TgUpdate["callback_query"]>) {
     tg("editMessageReplyMarkup", { chat_id: chatId, message_id: nachricht.message_id, reply_markup }).catch((err) =>
       console.warn("Telegram: Knoepfe liessen sich nicht aendern:", err instanceof Error ? err.message : err),
     );
+
+  if (daten.art === "morgen") {
+    // Die Morgen-Karte: das eben getippte Item speichern, dann die Nachricht
+    // zum naechsten Schritt umschreiben — nach dem vierten zum Haken.
+    const schritt = daten.werte.length - 1;
+    // Heute und die zwei Tage davor — ein Morgen von letzter Woche ist vorbei.
+    if (!morgenKarteOffen(daten.datum, todayIsoIn(stand?.timezone))) {
+      await quittiere("Dieser Morgen ist vorbei.");
+      await knoepfeNeu({ inline_keyboard: [] });
+      return;
+    }
+    const r = await speichereMorgenItem(userId, daten.datum, MORGEN_KARTE[schritt].schluessel, daten.werte[schritt]);
+    if (!r.ok) {
+      await quittiere(r.fehler.slice(0, 190));
+      return;
+    }
+    await quittiere(`${MORGEN_KARTE[schritt].name}: ${daten.werte[schritt]}`);
+    const fertig = daten.werte.length >= MORGEN_KARTE.length;
+    await tg("editMessageText", {
+      chat_id: chatId,
+      message_id: nachricht.message_id,
+      ...(fertig
+        ? { text: morgenFertig(daten.werte), reply_markup: { inline_keyboard: [] } }
+        : { text: zuTelegramHtml(morgenFrage(daten.werte)), parse_mode: "HTML", reply_markup: morgenTasten(daten.datum, daten.werte) }),
+    }).catch((err) => console.warn("Telegram: Morgen-Karte liess sich nicht weiterschalten:", err instanceof Error ? err.message : err));
+    return;
+  }
 
   if (daten.art === "rpe") {
     // Ueber userId gefiltert: bewerten laesst sich nur eine EIGENE Einheit.

@@ -16,9 +16,13 @@
 // (callback_query.message.reply_markup). Kein Zustand bei uns.
 //   a:<n>              die Antwort Nummer n
 //   r:<uuid>:<1..10>   das Empfinden fuer diese Einheit (41 Byte)
+//   m:<datum>:<ziffern> die Morgen-Karte: bisher gewaehlte Items, die letzte
+//                      Ziffer ist der Tipp (m:2026-09-26:23 = Muedigkeit 2,
+//                      jetzt Muskelkater 3) — der Fortschritt steht im Knopf
 //   x                  schon gewaehlt — tut nichts
 import { leseMarker, markerAlsText, type MarkerErgebnis } from "./chatMarker";
 import { istRpe, RPE_HINWEIS } from "./rpeSkala";
+import { MORGEN_KARTE, morgenZusammenfassung, type MorgenStand } from "./morgenCheck";
 
 export type Taste = { text: string; callback_data?: string; url?: string };
 export type Tastatur = { inline_keyboard: Taste[][] };
@@ -76,16 +80,22 @@ export type TelegramFassung = {
    * die Antworten, die Skala und die Verweise ausgeschrieben (wie WhatsApp).
    */
   zusatzOhneTastatur: string;
+  /** Fuer diesen Tag folgt die Morgen-Karte als eigene Nachricht (siehe morgenKarte). */
+  morgenDatum: string | null;
 };
 
 const mitZusatz = (text: string, zusatz: string[]) => (zusatz.length > 0 ? `${text}\n\n${zusatz.join("\n")}`.trim() : text);
 
 /** Was an Telegram geht: Text, Knoepfe und der Rueckfall ohne Knoepfe. */
 export function telegramFassung(roh: string, appUrl: string): TelegramFassung {
-  const m = leseMarker(roh);
+  const gelesen = leseMarker(roh);
+  // Die Morgen-Karte kommt als eigene Nachricht — ihre Frage gehoert nicht
+  // noch einmal ausgeschrieben unter den Text.
+  const m = { ...gelesen, morgenCheck: null };
+  const morgenDatum = gelesen.morgenCheck;
   const ausgeschrieben = markerAlsText(m, appUrl);
   const tastatur = baueTastatur(m, appUrl);
-  if (!tastatur) return { text: mitZusatz(m.text, ausgeschrieben), tastatur: null, zusatzOhneTastatur: "" };
+  if (!tastatur) return { text: mitZusatz(m.text, ausgeschrieben), tastatur: null, zusatzOhneTastatur: "", morgenDatum };
   const zusatz: string[] = [];
   // Die Skala braucht ihre Bedeutung als Satz: Knoepfe tragen nur Ziffern.
   if (m.rpe) zusatz.push(RPE_HINWEIS);
@@ -93,7 +103,42 @@ export function telegramFassung(roh: string, appUrl: string): TelegramFassung {
     if (m.verbinden) zusatz.push(`Geräte verbinden: ${appUrl}/verbindungen`);
     for (const v of m.verweise) zusatz.push(`${v.text}: ${appUrl}${v.pfad}`);
   }
-  return { text: mitZusatz(m.text, zusatz), tastatur, zusatzOhneTastatur: ausgeschrieben.join("\n") };
+  return { text: mitZusatz(m.text, zusatz), tastatur, zusatzOhneTastatur: ausgeschrieben.join("\n"), morgenDatum };
+}
+
+// ── DIE MORGEN-KARTE ───────────────────────────────────────────────────────
+//
+// Eine eigene kurze Nachricht nach der Morgennachricht (26.09.2026): vier
+// Schritte, je fuenf Knoepfe. Jeder Tipp speichert sein Item sofort — wer
+// nach zwei aufhoert, hat zwei gespeichert — und die Nachricht wird zum
+// naechsten Schritt umgeschrieben. Die bisherigen Werte stehen in den
+// Knoepfen selbst, nicht bei uns.
+
+/** Die bisherigen Werte als Stand der Karte, in der Reihenfolge von MORGEN_KARTE. */
+function alsStand(werte: number[]): MorgenStand {
+  const s: MorgenStand = {};
+  werte.forEach((w, i) => (s[MORGEN_KARTE[i].schluessel] = w));
+  return s;
+}
+
+/** Der Text zum naechsten Schritt: welche Frage, die Skala, was schon gewaehlt ist. */
+export function morgenFrage(werte: number[]): string {
+  const k = MORGEN_KARTE[werte.length];
+  const bisher = morgenZusammenfassung(alsStand(werte));
+  return `Kurz in Zahlen (${werte.length + 1}/4): **${k.name}?**\n${k.skala}${bisher ? `\n\n${bisher}` : ""}`;
+}
+
+/** Fuenf Knoepfe fuer den naechsten Schritt. */
+export function morgenTasten(datum: string, werte: number[]): Tastatur {
+  const bisher = werte.join("");
+  return {
+    inline_keyboard: [Array.from({ length: 5 }, (_, i) => ({ text: String(i + 1), callback_data: `m:${datum}:${bisher}${i + 1}` }))],
+  };
+}
+
+/** Nach dem vierten Tipp. */
+export function morgenFertig(werte: number[]): string {
+  return `✓ Notiert: ${morgenZusammenfassung(alsStand(werte))}`;
 }
 
 // ── BEIM TIPP ──────────────────────────────────────────────────────────────
@@ -101,6 +146,8 @@ export function telegramFassung(roh: string, appUrl: string): TelegramFassung {
 export type TastenDaten =
   | { art: "antwort"; nummer: number }
   | { art: "rpe"; activityId: string; wert: number }
+  /** `werte`: alle bisher gewaehlten Items samt dem jetzigen Tipp (der letzte). */
+  | { art: "morgen"; datum: string; werte: number[] }
   | { art: "erledigt" };
 
 /** Was ein Knopf meldet — oder null, wenn die Daten nicht von uns stammen. */
@@ -111,6 +158,8 @@ export function leseTastenDaten(daten: string | undefined): TastenDaten | null {
   if (antwort) return { art: "antwort", nummer: Number(antwort[1]) };
   const rpe = /^r:([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}):(\d{1,2})$/.exec(daten);
   if (rpe && istRpe(Number(rpe[2]))) return { art: "rpe", activityId: rpe[1], wert: Number(rpe[2]) };
+  const morgen = /^m:(\d{4}-\d{2}-\d{2}):([1-5]{1,4})$/.exec(daten);
+  if (morgen) return { art: "morgen", datum: morgen[1], werte: [...morgen[2]].map(Number) };
   return null;
 }
 

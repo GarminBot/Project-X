@@ -4,6 +4,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { leseMarker } from "@/lib/chatMarker";
 import RpeSkala from "@/components/coach/RpeSkala";
+import MorgenKarte from "@/components/coach/MorgenKarte";
+import type { MorgenStand } from "@/lib/morgenCheck";
 import ChatVerbindungen, { type VerbindungsStatus } from "@/components/ChatVerbindungen";
 import FormatierterText from "@/components/FormatierterText";
 import AutoTextarea from "@/components/AutoTextarea";
@@ -109,7 +111,13 @@ export default function CoachChat({
   coachName,
   einstellungen,
   rpeStand,
+  morgenKarten,
 }: {
+  /**
+   * Die Morgen-Karten im Verlauf ([[morgencheck: …]]) je Tag: was gewaehlt
+   * ist und ob sie sich noch beantworten laesst (lib/morgenCheck.ts).
+   */
+  morgenKarten?: Record<string, { stand: MorgenStand; offen: boolean }>;
   /**
    * Das Empfinden der Einheiten, nach denen der Verlauf fragt ([[rpe: …]]) —
    * von /coach geladen (lib/repo.ts getRpeStand). Fehlt eine Einheit, faellt
@@ -440,6 +448,13 @@ export default function CoachChat({
                         </div>
                       )}
                       {marker.rpe && stand && <RpeSkala activityId={marker.rpe} anfang={stand.rpe} />}
+                      {marker.morgenCheck && morgenKarten?.[marker.morgenCheck] && (
+                        <MorgenKarte
+                          datum={marker.morgenCheck}
+                          anfang={morgenKarten[marker.morgenCheck].stand}
+                          offen={morgenKarten[marker.morgenCheck].offen}
+                        />
+                      )}
                     </>
                   );
                 })()}

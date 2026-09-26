@@ -5,6 +5,8 @@ import { requireExistingUser } from "@/lib/auth";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import { getAthleteProfile, getCoachMessages, getConnections, getRpeStand } from "@/lib/repo";
 import { leseMarker } from "@/lib/chatMarker";
+import { morgenKarteOffen } from "@/lib/morgenCheck";
+import { ladeMorgenStand } from "@/lib/morgenKarteSpeichern";
 import { verbindungsStatusFuer } from "@/lib/verbindungsStatus";
 import { nameFuerStil } from "@/lib/coachStil";
 import { todayIsoIn } from "@/lib/time";
@@ -85,6 +87,18 @@ export default async function CoachPage({
   const zone = profile.timezone || "Europe/Zurich";
   const heuteIso = todayIsoIn(zone);
 
+  // Die Morgen-Karte (components/coach/MorgenKarte.tsx): was je Tag gewaehlt
+  // ist — auch per Telegram — und ob sie sich noch beantworten laesst.
+  const morgenDaten = [
+    ...new Set(
+      filteredHistory.flatMap((m) => (m.role === "assistant" ? [leseMarker(m.content).morgenCheck].filter((x): x is string => Boolean(x)) : [])),
+    ),
+  ];
+  const morgenStaende = await ladeMorgenStand(user.sub, morgenDaten);
+  const morgenKarten = Object.fromEntries(
+    morgenDaten.map((d) => [d, { stand: morgenStaende[d] ?? {}, offen: morgenKarteOffen(d, heuteIso) }]),
+  );
+
   // Status fuer die Verbindungs-Karte im Chat — dieselbe Auflösung wie im
   // ersten Schritt der Einrichtung (lib/verbindungsStatus.ts).
 
@@ -154,6 +168,7 @@ export default async function CoachPage({
       whatsappNumber={process.env.WHATSAPP_DISPLAY_NUMBER}
       coachName={nameFuerStil(profile.coachStyle)}
       rpeStand={rpeStand}
+      morgenKarten={morgenKarten}
     />
     </>
   );

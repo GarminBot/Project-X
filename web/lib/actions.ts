@@ -1637,3 +1637,27 @@ export async function bewerteEinheitAction(activityId: string, wert: number): Pr
   revalidatePath("/analytics");
   return { ok: true, text: rpeBestaetigung(wert) };
 }
+
+/**
+ * Ein Item der Morgen-Karte aus dem Web-Chat (components/coach/MorgenKarte.tsx).
+ *
+ * Dieselbe Karte wie in Telegram (26.09.2026), dieselbe Regel, welcher Morgen
+ * noch offen ist (morgenKarteOffen), und derselbe Schreibweg wie das Werkzeug
+ * des Coachs (lib/morgenKarteSpeichern.ts) — ohne Modell.
+ */
+export async function setzeMorgenItemAction(datum: string, schluessel: string, wert: number): Promise<{ ok: boolean; text: string }> {
+  const user = await requireUser();
+  const { MORGEN_KARTE, morgenKarteOffen } = await import("./morgenCheck");
+  const karte = MORGEN_KARTE.find((k) => k.schluessel === schluessel);
+  if (!karte || typeof datum !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(datum)) return { ok: false, text: "Unbekannte Frage." };
+  const { todayIsoIn } = await import("./time");
+  const profil = await getAthleteProfile(user.sub);
+  if (!morgenKarteOffen(datum, todayIsoIn(profil.timezone))) return { ok: false, text: "Dieser Morgen ist vorbei." };
+  const { speichereMorgenItem } = await import("./morgenKarteSpeichern");
+  const r = await speichereMorgenItem(user.sub, datum, karte.schluessel, wert);
+  if (!r.ok) return { ok: false, text: r.fehler };
+  // Die Items fliessen in Bereitschaft und Ueberlastungspruefung ein.
+  revalidatePath("/");
+  revalidatePath("/analytics");
+  return { ok: true, text: `${karte.name}: ${wert}` };
+}
