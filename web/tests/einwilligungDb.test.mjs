@@ -53,5 +53,9 @@ test("die Migration 0110 ist additiv und steht im Journal nach 0109", () => {
   const e = journal.entries.find((x) => x.tag === "0110_einwilligung");
   const v = journal.entries.find((x) => x.tag === "0109_uebung_videos");
   assert.ok(e && v, "Journal-Eintrag fehlt");
-  assert.ok(e.when > Math.max(...journal.entries.filter((x) => x !== e).map((x) => x.when)), "`when` muss nach ALLEN angewendeten liegen, sonst ueberspringt der Migrator sie");
+  // Nach allen, die VOR ihr angewendet wurden — nicht nach allen im Journal:
+  // bis zum 28.09.2026 stand hier "nach allen anderen", und das galt nur,
+  // solange 0110 die letzte war (0111 hat es gekippt, ohne dass sich an 0110
+  // etwas geaendert haette).
+  assert.ok(e.when > Math.max(...journal.entries.filter((x) => x.idx < e.idx).map((x) => x.when)), "`when` muss nach ALLEN vorher angewendeten liegen, sonst ueberspringt der Migrator sie");
 });

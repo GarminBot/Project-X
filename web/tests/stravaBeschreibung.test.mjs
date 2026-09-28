@@ -181,6 +181,26 @@ test("der Webhook schreibt die Zeile nach dem Abruf und VOR der Rueckmeldung", (
   assert.ok(stellen.abruf < stellen.zeile && stellen.zeile < stellen.rueckmeldung, "Reihenfolge: Abruf, Zeile, Rueckmeldung");
 });
 
+test("die Migration 0111 ist additiv und steht im Journal nach allen frueheren", () => {
+  // Additiv heisst hier: kein DROP, und jedes NOT NULL mit einer Vorgabe —
+  // sonst scheitert das ALTER an den bestehenden Zeilen, oder der alte Code
+  // (der die Spalte nicht kennt) kann keine Zeile mehr anlegen.
+  const sql = readFileSync(new URL("../db/migrations/0111_strava_beschreibung.sql", import.meta.url), "utf8")
+    .split("\n")
+    .filter((z) => !z.startsWith("--"))
+    .join("\n");
+  assert.doesNotMatch(sql, /DROP/i);
+  for (const anweisung of sql.split("--> statement-breakpoint")) {
+    if (/NOT NULL/i.test(anweisung)) assert.match(anweisung, /DEFAULT/i, `NOT NULL ohne Vorgabe: ${anweisung.trim()}`);
+  }
+  assert.match(sql, /"activities" ADD COLUMN IF NOT EXISTS "strava_beschreibung" jsonb/);
+  assert.match(sql, /"athlete_profiles" ADD COLUMN IF NOT EXISTS "strava_beschreibung_an" boolean DEFAULT true NOT NULL/);
+  const journal = JSON.parse(readFileSync(new URL("../db/migrations/meta/_journal.json", import.meta.url), "utf8"));
+  const e = journal.entries.find((x) => x.tag === "0111_strava_beschreibung");
+  assert.ok(e, "Journal-Eintrag fehlt");
+  assert.ok(e.when > Math.max(...journal.entries.filter((x) => x.idx < e.idx).map((x) => x.when)), "`when` nach allen frueheren, sonst ueberspringt der Migrator sie");
+});
+
 test("wir bitten Strava um das Schreibrecht, und der Rueckgabewert wird beschnitten", () => {
   assert.ok(STRAVA_SCOPE.split(",").includes("activity:write"));
   assert.ok(STRAVA_SCOPE.split(",").includes("activity:read_all"), "Nur-ich-Aktivitaeten lesen und bearbeiten braucht read_all");
