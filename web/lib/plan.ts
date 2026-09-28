@@ -1154,6 +1154,38 @@ export async function getHeuteErledigt(
   );
 }
 
+/**
+ * Welche geplante Einheit hat DIESE Aktivitaet erfuellt? — fuer die
+ * Strava-Beschreibung (lib/stravaBeschreibungAblauf.ts).
+ *
+ * Dieselbe Zuordnung wie getPlanAdherence und getHeuteErledigt
+ * (comparePlanToActual: Sportart zuerst, am Doppeltag die Startzeit), nur von
+ * der Aktivitaet aus gefragt statt vom Plan. Eine eigene Zuordnung waere die
+ * zweite Antwort auf dieselbe Frage — und auf Strava stuende dann eine andere
+ * Einheit, als /plan abhakt.
+ *
+ * null, wenn es keine eindeutige gibt: kein Plan an dem Tag, ein Ruhetag
+ * ("trotzdem trainiert" ist keine Einheit, die man nennen koennte), eine
+ * andere Sportart, eine vom Athleten als ausgefallen gemeldete Einheit — oder
+ * zwei, die dieselbe Aktivitaet beanspruchen.
+ */
+export async function erfuellteEinheit(
+  userId: string,
+  a: { date: string; title: string; distanceKm: number; durationMin: number; startedAt?: string | null; type?: string | null },
+): Promise<{ title: string } | null> {
+  const amTag = await getPastPlannedWorkouts(userId, a.date, a.date);
+  if (amTag.length === 0) return null;
+  const urteil = comparePlanToActual(
+    amTag.map((p) => ({ ...p, watchSport: p.watchPlan?.sport ?? null })),
+    [{ ...a, startZeit: a.startedAt ?? null }],
+  );
+  // comparePlanToActual antwortet je Planzeile in derselben Reihenfolge.
+  const treffer = amTag.filter(
+    (_, i) => (urteil[i]?.outcome === "gemacht" || urteil[i]?.outcome === "teilweise") && urteil[i]?.actual != null,
+  );
+  return treffer.length === 1 ? { title: treffer[0].title } : null;
+}
+
 export type MacroWeekOutlook = { weekOffset: number; label: string; focus: string };
 export type ExtendedPlan = ActivePlan & {
   roughPlan: PlanDay[];

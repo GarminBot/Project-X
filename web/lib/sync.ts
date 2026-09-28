@@ -57,6 +57,7 @@ import { frischesToken } from "./anbieterZugang";
 import { DEFAULT_SOURCE_PRIORITY, mitManuell, sortiereNachQuelle } from "./sourcePriority";
 import { todayIsoZurich, todayRangeZurich } from "./time";
 import { fetchStravaActivities, StravaLimitError } from "./strava";
+import { schreibeStravaBeschreibungen } from "./stravaBeschreibungAblauf";
 import { syncGoogleHealthForUser } from "./googleHealth";
 import { merkePuls } from "./heartbeat";
 import { fehlerText } from "./fehlerText";
@@ -791,6 +792,13 @@ export async function syncAllProviders(
       await fuelleSchwellenAuf(userId);
     } catch (err) {
       console.error("Schwellenwerte konnten nicht bestimmt werden:", err);
+    }
+
+    // Die Zeile in der Strava-Beschreibung nach dem Training — nur, wer
+    // Strava verbunden hat. Vor der Rueckmeldung, weil sie kein Modell
+    // braucht; wirft nie (lib/stravaBeschreibungAblauf.ts).
+    if (connections.some((c) => c.provider === "strava")) {
+      await schreibeStravaBeschreibungen(userId);
     }
 
     // Fehler hier dürfen den Sync selbst nicht als fehlgeschlagen markieren

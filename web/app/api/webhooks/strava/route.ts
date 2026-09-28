@@ -27,6 +27,7 @@ import { after } from "next/server";
 import { syncGarminActivitiesForUser } from "@/lib/garminConnect";
 import { deleteConnection, getUserIdByExternalId } from "@/lib/repo";
 import { stravaVerifyToken } from "@/lib/stravaWebhook";
+import { schreibeStravaBeschreibungen } from "@/lib/stravaBeschreibungAblauf";
 import { mitSyncSperre, sendPostWorkoutFeedback, syncStravaForUser } from "@/lib/sync";
 import { STRAVA_WEBHOOK_REGEL, pruefeUndZaehle } from "@/lib/rateLimit";
 
@@ -124,6 +125,12 @@ export async function POST(req: Request) {
         } catch (err) {
           console.warn("Strava-Webhook: Garmin-Aktivitäten konnten nicht ergänzt werden:", err);
         }
+
+        // Die Zeile in der Strava-Beschreibung VOR der Rueckmeldung: sie
+        // braucht zwei kurze Strava-Aufrufe und kein Modell, die Rueckmeldung
+        // dagegen bis zu einer halben Minute — und after() teilt sich das
+        // Zeitbudget dieser Function. Wirft nie (lib/stravaBeschreibungAblauf.ts).
+        await schreibeStravaBeschreibungen(userId);
 
         await sendPostWorkoutFeedback(userId);
       } catch (err) {

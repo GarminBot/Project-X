@@ -530,6 +530,13 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // das Angebot rausging. Sichtbar auf /ernaehrung und im Coach-Kontext:
   // ein gescheiterter Plan darf nicht still ausfallen.
   essplanSpur: jsonb("essplan_spur").$type<EssplanSpur>(),
+  // Schreibt Sniixx nach dem Training eine Zeile in die Beschreibung der
+  // Strava-Aktivitaet (lib/stravaBeschreibung.ts)? Der Schalter auf
+  // /verbindungen, Vorgabe AN (entschieden am 28.09.2026). Hier und nicht in
+  // connections.meta wie der Garmin-Uhrschalter: der Strava-Callback ersetzt
+  // meta bei jedem Verbinden, und das Schreibrecht verlangt ein neues
+  // Verbinden — ein "aus" waere genau dann verloren gegangen.
+  stravaBeschreibungAn: boolean("strava_beschreibung_an").notNull().default(true),
 });
 
 /** Ernaehrungs-Angaben fuer den Wochenplan — die erlaubten Werte stehen in lib/essplan.ts. */
@@ -1607,6 +1614,17 @@ export const activities = pgTable(
      * Abruf stattgefunden hat, steht in garminDetailAt.
      */
     route: jsonb("route").$type<Route>(),
+    /**
+     * Was Sniixx in die Beschreibung DIESER Strava-Aktivitaet geschrieben hat
+     * (lib/stravaBeschreibung.ts) — nur an Zeilen mit source 'Strava', denn
+     * nur die gibt es bei Strava.
+     *
+     * Der genaue Text steht hier, weil wir unseren Block beim Aendern oder
+     * Entfernen nur daran wiedererkennen: die Beschreibung gehoert dem
+     * Athleten, und was er oder eine andere App dazugeschrieben hat, fassen
+     * wir nie an. NULL = nie bearbeitet.
+     */
+    stravaBeschreibung: jsonb("strava_beschreibung").$type<StravaBeschreibungStand>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   // NULL externalId (manuell erfasste Aktivitäten) kollidiert nie — Postgres
@@ -1644,6 +1662,28 @@ export type WorkoutVerlauf = {
 // Anstieg ist ein Formsignal, das aus Gesamtdistanz und Ø-Puls nicht
 // hervorgeht — der Athlet vergleicht sich hier mit SICH SELBST auf identischer
 // Strecke, unter Ausschluss von Streckenprofil und Laenge.
+/**
+ * Stand der Strava-Beschreibung einer Aktivitaet (activities.strava_beschreibung).
+ *
+ *   laeuft       ein Lauf schreibt gerade (reserviert; nach 10 Minuten wieder frei)
+ *   geschrieben  unser Block steht auf Strava — genau `text`
+ *   entfernt     der Athlet hat ihn entfernen lassen; der automatische Lauf
+ *                schreibt hier nie wieder
+ *   fehler       Strava hat abgelehnt; nach drei Versuchen aufgegeben
+ *   weg          die Aktivitaet gibt es bei Strava nicht mehr (404)
+ */
+export type StravaBeschreibungStand = {
+  stand: "laeuft" | "geschrieben" | "entfernt" | "fehler" | "weg";
+  /** Genau der Block, der auf Strava steht — nur daran erkennen wir ihn wieder. */
+  text?: string | null;
+  /** Vom Athleten ergaenzter Text (Chat oder Aktivitaets-Ansicht), steht ueber der Signatur. */
+  zusatz?: string | null;
+  /** ISO-Zeitstempel des letzten Schritts. */
+  am: string;
+  versuche?: number;
+  fehler?: string | null;
+};
+
 export type StravaSegmentErgebnis = {
   name: string;
   /** Reine Zeit auf dem Segment, in Sekunden. */

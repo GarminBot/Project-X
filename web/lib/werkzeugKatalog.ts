@@ -117,6 +117,16 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
   },
   {
     gruppe: "Erfassen",
+    name: "edit_strava_description",
+    wofuer:
+      "Die Zeile, die Sniixx nach jedem Training in die Strava-Beschreibung schreibt ('Longrun Zone 1-2 · Trainingsplan von Sniixx Coach' und 'sniixx.com'): anzeigen, ergaenzen (eigener Text des Athleten über der Signatur), standard (nur die Signatur, auch zum ersten Schreiben), entfernen, und mit automatik das Schreiben nach jedem Training an- oder abschalten.",
+    wann:
+      "\"Schreib auf Strava noch dazu, dass ich mit Robin gelaufen bin\", \"nimm das bei der Radfahrt wieder raus\", \"was steht da auf Strava?\", \"schreib gar nichts mehr auf Strava\".",
+    achtung:
+      "Nur unser eigener Block wird angefasst, nie was der Athlet oder andere Apps geschrieben haben. Die Beschreibung ist öffentlich, soweit seine Aktivität es ist: bei ergaenzen nur seinen Text in seinen Worten, nie Puls, Gewicht, Schlaf oder Krankheit von dir aus. Ohne activityId nimmt es die eine Strava-Aktivität am Datum; sind es mehrere, kommt eine Liste zurück — dann nachfragen. Fehlt das Schreibrecht, muss er Strava auf /verbindungen einmal neu verbinden.",
+  },
+  {
+    gruppe: "Erfassen",
     name: "log_health_metric",
     wofuer:
       "Trägt für einen Tag Schlafdauer, Ruhepuls, HRV, Körpergewicht, subjektiven Stress (1-10) oder die vier Morgen-Items (Müdigkeit, Muskelkater, Stress, Motivation, je 1-5) von Hand nach (add) oder entfernt die selbst eingetragenen Werte eines Tages (delete).",

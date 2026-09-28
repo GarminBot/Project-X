@@ -59,6 +59,7 @@ import type {
   Naehrstoffe,
   ErnaehrungVorlieben,
   EssplanSpur,
+  StravaBeschreibungStand,
 } from "@/db/schema";
 import { PLANRELEVANTE_RENNFELDER, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
 import type { Streckenprofil } from "./gpx";
@@ -5850,6 +5851,157 @@ export async function merkeStravaHoehenmeterNachtrag(userId: string): Promise<vo
       meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify({ hoehenmeterNachtrag: new Date().toISOString() })}::jsonb`,
     })
     .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, "strava")));
+}
+
+// ── Strava-Beschreibung nach dem Training (lib/stravaBeschreibungAblauf.ts) ──
+
+/** Der Schalter und was der automatische Lauf ausserdem wissen muss — eine schmale Abfrage statt des ganzen Profils. */
+export async function getStravaBeschreibungLage(userId: string): Promise<{
+  an: boolean;
+  coachIntroCompleted: boolean;
+  setupCompletedAt: Date | null;
+  timezone: string;
+} | null> {
+  const [row] = await db
+    .select({
+      an: athleteProfiles.stravaBeschreibungAn,
+      coachIntroCompleted: athleteProfiles.coachIntroCompleted,
+      setupCompletedAt: athleteProfiles.setupCompletedAt,
+      timezone: athleteProfiles.timezone,
+    })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId))
+    .limit(1);
+  return row ?? null;
+}
+
+export async function setStravaBeschreibungAn(userId: string, an: boolean): Promise<void> {
+  await db.update(athleteProfiles).set({ stravaBeschreibungAn: an }).where(eq(athleteProfiles.userId, userId));
+}
+
+/** Strava hat trotz erteiltem Scope abgelehnt: bis zum naechsten Verbinden nicht wieder versuchen. */
+export async function merkeStravaSchreibrechtFehlt(userId: string): Promise<void> {
+  await db
+    .update(connectionsTable)
+    .set({
+      meta: sql`coalesce(${connectionsTable.meta}, '{}'::jsonb) || ${JSON.stringify({ schreibrechtFehlt: new Date().toISOString() })}::jsonb`,
+    })
+    .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, "strava")));
+}
+
+/** Die Felder, die der Ablauf von einer Aktivitaet braucht. */
+const STRAVA_ZEILE = {
+  id: activitiesTable.id,
+  date: activitiesTable.date,
+  title: activitiesTable.title,
+  type: activitiesTable.type,
+  distanceKm: activitiesTable.distanceKm,
+  durationMin: activitiesTable.durationMin,
+  avgHr: activitiesTable.avgHr,
+  avgPaceMinPerKm: activitiesTable.avgPaceMinPerKm,
+  startedAt: activitiesTable.startedAt,
+  source: activitiesTable.source,
+  externalId: activitiesTable.externalId,
+  stravaBeschreibung: activitiesTable.stravaBeschreibung,
+};
+
+export type StravaZeile = {
+  id: string;
+  date: string;
+  title: string;
+  type: string;
+  distanceKm: number;
+  durationMin: number;
+  avgHr: number | null;
+  avgPaceMinPerKm: number | null;
+  startedAt: string | null;
+  source: string;
+  externalId: string | null;
+  stravaBeschreibung: StravaBeschreibungStand | null;
+};
+
+/**
+ * Strava-Aktivitaeten, die der automatische Lauf beschreiben darf.
+ *
+ * Nur die juengsten (ab `seitIso`, Ortszeit) und nur, was nach Abschluss der
+ * Einrichtung angelegt wurde — dieselbe Grenze wie bei der Rueckmeldung nach
+ * dem Training (getUncoachedRecentActivities): der Erst-Sync holt 90 Tage, und
+ * die bekommen weder eine Nachricht noch eine Zeile auf Strava.
+ *
+ * Die Vorauswahl hier ist grob (nie bearbeitet, haengengeblieben oder ein
+ * Fehler mit weniger als drei Versuchen); ob eine Zeile wirklich dran ist,
+ * entscheidet darfReservieren in lib/stravaBeschreibungAblauf.ts, und die
+ * Reservierung selbst ist atomar (tauscheStravaBeschreibung).
+ */
+export async function getStravaOhneBeschreibung(
+  userId: string,
+  seitIso: string,
+  nichtVor: Date | null,
+  limit: number,
+): Promise<StravaZeile[]> {
+  const t = activitiesTable;
+  const rows = await db
+    .select(STRAVA_ZEILE)
+    .from(t)
+    .where(
+      and(
+        eq(t.userId, userId),
+        eq(t.source, "Strava"),
+        isNotNull(t.externalId),
+        gte(t.date, seitIso),
+        ...(nichtVor ? [gte(t.createdAt, nichtVor)] : []),
+        or(
+          isNull(t.stravaBeschreibung),
+          sql`${t.stravaBeschreibung}->>'stand' in ('laeuft', 'fehler')`,
+        ),
+      ),
+    )
+    .orderBy(desc(t.date), desc(t.startedAt))
+    .limit(limit);
+  return rows as StravaZeile[];
+}
+
+/** Eine Aktivitaet des Athleten mit den Feldern fuer die Strava-Beschreibung. */
+export async function getStravaZeile(userId: string, activityId: string): Promise<StravaZeile | null> {
+  const [row] = await db
+    .select(STRAVA_ZEILE)
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, activityId)))
+    .limit(1);
+  return (row as StravaZeile | undefined) ?? null;
+}
+
+/** Alle Aktivitaeten eines Tages — um die Strava-Kopie einer Garmin-Einheit zu finden. */
+export async function getStravaZeilenAmTag(userId: string, datum: string): Promise<StravaZeile[]> {
+  const rows = await db
+    .select(STRAVA_ZEILE)
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.date, datum)));
+  return rows as StravaZeile[];
+}
+
+/**
+ * Den Stand atomar tauschen — nur wenn noch `vorher` dasteht.
+ *
+ * Das ist die ganze Reservierung: zwei Laeufe (Webhook und Cron, beide von
+ * derselben neuen Aktivitaet ausgeloest) lesen denselben Stand, aber nur einer
+ * kann ihn tauschen. jsonb-Gleichheit ist inhaltlich (Reihenfolge der
+ * Schluessel egal), `is not distinct from` deckt NULL ab.
+ */
+export async function tauscheStravaBeschreibung(
+  userId: string,
+  activityId: string,
+  vorher: StravaBeschreibungStand | null,
+  nachher: StravaBeschreibungStand | null,
+): Promise<boolean> {
+  const t = activitiesTable;
+  const vorherSql = vorher == null ? sql`null::jsonb` : sql`${JSON.stringify(vorher)}::jsonb`;
+  const rows = await db
+    .update(t)
+    .set({ stravaBeschreibung: nachher })
+    .where(and(eq(t.userId, userId), eq(t.id, activityId), sql`${t.stravaBeschreibung} is not distinct from ${vorherSql}`))
+    .returning({ id: t.id });
+  return rows.length === 1;
 }
 
 export async function merkePrognoseVerlaufStand(userId: string, stand: PrognoseVerlaufStand): Promise<void> {

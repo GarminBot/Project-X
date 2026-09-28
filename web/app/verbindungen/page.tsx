@@ -24,6 +24,7 @@ import {
   syncZwiftAction,
   syncWhoopAction,
   updateGarminAutoPushAction,
+  updateStravaBeschreibungAction,
 } from "@/lib/actions";
 import { requireExistingUser } from "@/lib/auth";
 import { getPendingGarminMfa } from "@/lib/garminConnect";
@@ -36,6 +37,7 @@ import {
   getConnections,
   getGarminAutoPush,
   getHealthMetricSources,
+  getStravaBeschreibungLage,
   leseLieferung,
   leseSyncSpur,
   SYNCABLE_PROVIDERS,
@@ -51,6 +53,7 @@ import { aufzaehlung, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext
 import { verbindungsLage } from "@/lib/verbindungsLage";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
 import { STRAVA_GRAFIK, STRAVA_ORANGE, VIEW_ON_STRAVA, stravaAthletUrl } from "@/lib/stravaMarke";
+import { baueBlock, hatSchreibrecht } from "@/lib/stravaBeschreibung";
 import { syncAppAblauf, syncAppLage, syncAppStand, zeitspanne } from "@/lib/syncAppStand";
 
 // Welcher Quellenname zu welcher Verbindung gehört — UMGEDREHT aus
@@ -137,7 +140,10 @@ const PROVIDERS: Provider[] = [
   {
     id: "strava",
     name: "Strava",
-    description: "Aktivitäten automatisch importieren",
+    // Die Beschreibung nach dem Training steht schon VOR dem Verbinden da:
+    // Strava fragt beim Verbinden nach dem Schreibrecht, und der Athlet soll
+    // wissen, wofuer (lib/stravaBeschreibung.ts).
+    description: "Aktivitäten automatisch importieren. Nach dem Training nennt Sniixx die Einheit in der Strava-Beschreibung (abschaltbar).",
     kind: "oauth",
     envReady: Boolean(process.env.STRAVA_CLIENT_ID && process.env.STRAVA_CLIENT_SECRET),
     authorizeHref: "/api/connections/strava/authorize",
@@ -419,14 +425,16 @@ export default async function VerbindungenPage({
   // Aus dem Chat oder der Einrichtung hierher gesprungen? Dann fuehrt ein
   // sichtbarer Weg zurueck, und die betroffene Zeile steht offen.
   const rueckweg = istErlaubterRueckweg(zurueck) ? zurueck : null;
-  const [connections, garminAutoPush, garminMfaPending, profile, activitySources, healthSources] = await Promise.all([
+  const [connections, garminAutoPush, garminMfaPending, profile, activitySources, healthSources, stravaLage] = await Promise.all([
     getConnections(user.sub),
     getGarminAutoPush(user.sub),
     getPendingGarminMfa(user.sub),
     getAthleteProfile(user.sub),
     getActivitySources(user.sub),
     getHealthMetricSources(user.sub),
+    getStravaBeschreibungLage(user.sub),
   ]);
+  const stravaBeschreibungAn = stravaLage?.an ?? true;
   const byProvider = new Map(connections.map((c) => [c.provider, c]));
   // Zeile da UND Einrichtung durch (lib/verbindungsLage.ts). Eine reine
   // Existenzpruefung reicht nicht: Apple Health hat seine Zeile schon, sobald
@@ -742,6 +750,40 @@ export default async function VerbindungenPage({
                 <SubmitButton pendingText="Speichere…" className={`${knopfLeise} ml-auto`}>
                   Speichern
                 </SubmitButton>
+              </form>
+            )}
+
+            {p.id === "strava" && (
+              // Die Zeile in der Strava-Beschreibung nach dem Training
+              // (lib/stravaBeschreibung.ts). Vorgabe an; ohne Schreibrecht
+              // passiert trotzdem nichts — dann steht darunter, was fehlt.
+              <form action={updateStravaBeschreibungAction} className="space-y-2 border-t border-hairline pt-3">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <label className="flex items-center gap-2 text-[13px] text-ink">
+                    <input type="checkbox" name="stravaBeschreibungAn" defaultChecked={stravaBeschreibungAn} className="accent-brand-fill" />
+                    Nach dem Training in die Strava-Beschreibung
+                  </label>
+                  <SubmitButton pendingText="Speichere…" className={`${knopfLeise} ml-auto`}>
+                    Speichern
+                  </SubmitButton>
+                </div>
+                <div className="max-w-[80ch] space-y-1 text-[12px] leading-snug text-faint">
+                  <p>So steht es danach unter deiner Aktivität, auf Strava bearbeitbar wie jede Beschreibung:</p>
+                  <p className="whitespace-pre-line border-l-2 border-hairline pl-2 text-muted">{baueBlock("Longrun Zone 1-2")}</p>
+                  <p>
+                    Nur der Name der Einheit, nie Puls oder andere Messwerte. Was du selbst dazuschreibst, bleibt stehen;
+                    ändern oder entfernen kannst du es in der Karte einer Einheit auf dem Dashboard oder im Chat.
+                  </p>
+                </div>
+                {!hatSchreibrecht(meta) && (
+                  <p className={`max-w-[80ch] text-[12px] leading-snug ${tonKlasse("warn")}`}>
+                    Dafür braucht Sniixx bei Strava das Recht, deine Aktivitäten zu bearbeiten — das fehlt noch.{" "}
+                    <a href={p.authorizeHref} className="font-medium underline underline-offset-2">
+                      Strava neu verbinden
+                    </a>{" "}
+                    und dabei alle Haken setzen. Nicht vorher trennen: Trennen löscht deine Strava-Trainings bei Sniixx.
+                  </p>
+                )}
               </form>
             )}
 

@@ -43,6 +43,7 @@ import {
   replacePlannedWorkouts,
   resetCoachKnowledge,
   setGarminAutoPush,
+  setStravaBeschreibungAn,
   setzeZyklusEinwilligung,
   updateAthleteProfile,
   upsertConnection,
@@ -1148,6 +1149,13 @@ export async function updateGarminAutoPushAction(formData: FormData) {
   const user = await requireUser();
   const enabled = formData.get("garminAutoPush") === "on";
   await setGarminAutoPush(user.sub, enabled);
+  revalidatePath("/verbindungen");
+}
+
+/** Der Schalter "nach dem Training in die Strava-Beschreibung" (lib/stravaBeschreibung.ts). */
+export async function updateStravaBeschreibungAction(formData: FormData) {
+  const user = await requireUser();
+  await setStravaBeschreibungAn(user.sub, formData.get("stravaBeschreibungAn") === "on");
   revalidatePath("/verbindungen");
 }
 

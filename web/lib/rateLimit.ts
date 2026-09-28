@@ -92,6 +92,13 @@ export const ERNAEHRUNG_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 10
 export const ESSPLAN_REGEL: LimitRegel = { maxVersuche: 4, fensterMinuten: 60, sperreMinuten: 60 };
 
 /**
+ * Strava-Beschreibung von Hand schreiben oder entfernen (Aktivitaets-Karte).
+ * Jeder Klick kostet zwei Strava-Aufrufe gegen das Kontingent der GANZEN
+ * Anwendung — zwanzig in zehn Minuten reichen fuer jedes Hin und Her.
+ */
+export const STRAVA_TEXT_REGEL: LimitRegel = { maxVersuche: 20, fensterMinuten: 10, sperreMinuten: 10 };
+
+/**
  * Mailversand aus einem OEFFENTLICHEN Formular (Passwort vergessen).
  *
  * Eigener Bucket, gezaehlt nach IP — NICHT nach E-Mail und NICHT im

@@ -4,7 +4,7 @@ untertitel: Was Sniixx über dich speichert, wo es liegt, wer es sieht und wie d
 beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesundheits- und Trainingsdaten, Speicherort, Sprachmodelle, Löschung.
 ---
 
-Stand: 24. September 2026
+Stand: 28. September 2026
 
 ## Wer verantwortlich ist
 
@@ -103,6 +103,12 @@ Wählst du „Laden und künftig nicht mehr fragen", merkt sich das **nur dieser
 **Videos gemeinsam auswählen.** Zeigt ein Video nicht die Übung, kannst du es als unpassend markieren; dann zeigt Sniixx es bei dieser Übung niemandem mehr. Ein anderes Video wählst du, indem du einen Link von YouTube einfügst oder, falls eingerichtet, in Sniixx suchst. Was du wählst, sehen danach alle bei dieser Übung. Damit ein Video mit der Zeit als „geprüft" gelten kann, speichern wir in deinem Konto, welche Übungsvideos du abgespielt, als unpassend markiert oder gewählt hast. Andere Athletinnen und Athleten sehen nur das Video und wie viele es angesehen haben, **nie deinen Namen**. Die Suche und die Prüfung eines eingefügten Links laufen über unseren Server: an Google geht dabei nur der Suchbegriff bzw. die Video-Adresse, nicht deine IP-Adresse. Löschst du dein Konto, löschen wir deine Angaben dazu. Was du an der Übung geändert hast — ein gewähltes oder ein gesperrtes Video —, bleibt für die anderen so, wie es ist, ohne Bezug zu dir: gespeichert ist dort nur das Video, nicht wer es gewählt oder gesperrt hat.
 
 Für Übungen ohne Video steht ein Link „Auf YouTube suchen". Er öffnet YouTube in einem neuen Fenster; was dort geschieht, liegt bei YouTube.
+
+## Die Zeile in deiner Strava-Beschreibung
+
+Hast du Strava verbunden und Sniixx dabei erlaubt, deine Aktivitäten zu bearbeiten, schreibt Sniixx nach dem Training eine Zeile in die Beschreibung der Strava-Aktivität: den Namen der geplanten Einheit und „Trainingsplan von Sniixx Coach · sniixx.com" — ohne passende Einheit nur „Trainiert mit Sniixx Coach". Dazu kommt, was du selbst im Chat oder in der Karte einer Einheit ergänzt. **Messwerte und Gesundheitsdaten schreibt Sniixx dort nie hin**; ein Plan-Titel, der etwas über Krankheit oder Verletzung verrät, wird durch die allgemeine Zeile ersetzt.
+
+Wer die Zeile sieht, bestimmst du bei Strava: sie ist so sichtbar wie die Aktivität selbst. Sniixx liest dafür die Beschreibung, die dort steht, und hängt seine Zeile an, ohne etwas anderes zu verändern; bei uns gespeichert wird nur der Text, den Sniixx selbst geschrieben hat. Abschalten kannst du das auf der Seite Verbindungen, eine einzelne Zeile entfernen in der Karte der Einheit oder im Chat.
 
 ## Wo die Daten liegen
 

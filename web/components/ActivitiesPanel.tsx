@@ -11,6 +11,7 @@ import { classifySport } from "@/lib/trainingLoad";
 import FormatierterText from "@/components/FormatierterText";
 import { RouteBild } from "@/components/RouteBild";
 import { STRAVA_ORANGE, VIEW_ON_STRAVA, stravaAktivitaetUrl } from "@/lib/stravaMarke";
+import StravaBeschreibungBlock from "@/components/StravaBeschreibungBlock";
 
 /**
  * Was zu EINER Einheit gespeichert ist — und ab jetzt auch angezeigt wird.
@@ -656,6 +657,12 @@ function ActivityDetailModal({
           </p>
         </div>
       )}
+
+      {/* Was Sniixx in die Strava-Beschreibung geschrieben hat — laedt sich
+          selbst und zeigt nichts, wenn die Einheit nicht auf Strava liegt.
+          Den Link "View on Strava" nur, wenn die Karte ihn oben nicht schon
+          traegt (dort nur fuer Zeilen, die selbst von Strava stammen). */}
+      <StravaBeschreibungBlock key={activity.id} activityId={activity.id} zeigeLink={!stravaLink} />
 
       <div className="mt-4 border-t border-surface-border pt-4">
         <label className="mb-1 block text-xs text-faint">Frage zu dieser Einheit an den Coach</label>

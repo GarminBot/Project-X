@@ -32,6 +32,7 @@ import { ESSPLAN_TOOL, executeEssplanTool, type EssplanToolInput } from "./esspl
 import { CALENDAR_TOOL, executeCalendarTool, type CalendarToolInput } from "./calendarTool";
 import { DAY_BLOCK_TOOL, executeDayBlockTool, type DayBlockToolInput } from "./tagesblockTool";
 import { HEALTH_SAMPLES_TOOL, executeHealthSamplesTool, type HealthSamplesToolInput } from "./healthSamplesTool";
+import { STRAVA_TEXT_TOOL, executeStravaTextTool, type StravaTextToolInput } from "./stravaTextTool";
 import { LIVE_PROVIDER, LIVE_TOOLS, fuehreLiveWerkzeugAus } from "./live";
 import { CALENDAR_PROVIDERS } from "./repo";
 
@@ -58,6 +59,8 @@ const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   DAY_BLOCK_TOOL,
   // Rohwerte aus dem HealthKit-Tresor der iOS-Sync-App (175 Typen ohne Spalte).
   HEALTH_SAMPLES_TOOL,
+  // Die Zeile in der Strava-Beschreibung nach dem Training (28.09.2026).
+  STRAVA_TEXT_TOOL,
   // Phase 10: Live-Abrufe bei den verbundenen Apps. Definition, Suchbegriffe
   // und Ausfuehrung liegen je Werkzeug beieinander (lib/live/).
   ...LIVE_TOOLS,
@@ -92,6 +95,9 @@ const BRAUCHT_APP: Record<string, readonly string[]> = {
   // Export-App schreiben nur die abgebildeten Spalten) — ohne apple_health
   // gaebe es nichts zu lesen.
   get_health_samples: ["apple_health"],
+  // Schreibt in die Beschreibung einer Strava-Aktivitaet — ohne Strava gibt
+  // es keine.
+  edit_strava_description: ["strava"],
 };
 
 /**
@@ -390,6 +396,9 @@ export async function dispatchCoachTool(
     }
     if (toolUse.name === HEALTH_SAMPLES_TOOL.name) {
       return await executeHealthSamplesTool(userId, toolUse.input as HealthSamplesToolInput);
+    }
+    if (toolUse.name === STRAVA_TEXT_TOOL.name) {
+      return await executeStravaTextTool(userId, toolUse.input as StravaTextToolInput);
     }
     const live = await fuehreLiveWerkzeugAus(userId, toolUse.name, toolUse.input);
     if (live !== null) return live;

@@ -9,6 +9,9 @@ function appUrl(): string {
   return process.env.APP_URL ?? "http://localhost:3000";
 }
 
+/** Die Rechte, um die wir Strava beim Verbinden bitten. */
+export const STRAVA_SCOPE = "read,activity:read_all,activity:write,profile:read_all";
+
 export function stravaAuthorizeUrl(state: string): string {
   const params = new URLSearchParams({
     client_id: process.env.STRAVA_CLIENT_ID ?? "",
@@ -25,7 +28,12 @@ export function stravaAuthorizeUrl(state: string): string {
     //
     // ACHTUNG: Strava schreibt den Scope beim Verbinden fest. Wer bereits
     // verbunden ist, behaelt den alten und muss EINMAL neu verbinden.
-    scope: "read,activity:read_all,profile:read_all",
+    //
+    // activity:write seit dem 28.09.2026: die Beschreibung nach dem Training
+    // (lib/stravaBeschreibung.ts). Strava laesst den Athleten diesen Haken
+    // abwaehlen — welche Rechte er wirklich erteilt hat, steht danach in
+    // connections.meta.scope (Callback), nicht hier.
+    scope: STRAVA_SCOPE,
     state,
   });
   return `https://www.strava.com/oauth/authorize?${params.toString()}`;
@@ -342,6 +350,81 @@ export async function fetchStravaActivities(accessToken: string, afterUnix: numb
  */
 /** Fehlende Strava-Freigabe — behebbar nur durch erneutes Verbinden, nicht durch Warten. */
 export class StravaScopeError extends Error {}
+
+/**
+ * Strava hat das Schreiben abgelehnt (401/403): das Schreibrecht fehlt.
+ *
+ * Eigene Klasse, weil die Folge eine andere ist als bei einem Lesefehler: der
+ * Ablauf vermerkt es an der Verbindung und versucht es bis zum naechsten
+ * Verbinden nicht wieder — sonst fragte jeder Takt erneut und bekaeme
+ * dieselbe Absage.
+ */
+export class StravaSchreibrechtError extends Error {
+  constructor() {
+    super(
+      "Strava hat das Schreiben abgelehnt — das Schreibrecht fehlt. Strava auf /verbindungen einmal neu verbinden und dabei " +
+        "das Hochladen/Bearbeiten von Aktivitäten erlauben.",
+    );
+    this.name = "StravaSchreibrechtError";
+  }
+}
+
+/** Nur Ziffern: die Kennung landet im Pfad der Anfrage. */
+const STRAVA_ID = /^\d{1,20}$/;
+
+/**
+ * Die Beschreibung einer Aktivitaet, so wie sie JETZT bei Strava steht.
+ *
+ * Direkt vor dem Schreiben gelesen, nicht aus dem Detailabruf des Syncs
+ * uebernommen: zwischen beiden liegen Sekunden bis Minuten, und andere Apps
+ * (Wetter, Hoehenprofil) schreiben ihre Zeile genau in diesem Fenster dazu.
+ * Wer mit dem alten Stand schreibt, loescht ihre.
+ *
+ * null = die Aktivitaet gibt es bei Strava nicht (mehr).
+ */
+export async function holeStravaBeschreibung(accessToken: string, stravaId: string): Promise<{ beschreibung: string } | null> {
+  if (!STRAVA_ID.test(stravaId)) throw new Error(`Keine Strava-Kennung: ${stravaId}`);
+  const res = await anbieterFetch(`https://www.strava.com/api/v3/activities/${stravaId}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  await protokolliereLimit(res, "Beschreibung lesen");
+  pruefeLimit(res, "Beschreibung lesen");
+  if (res.status === 404) return null;
+  if (res.status === 401 || res.status === 403) {
+    throw new StravaScopeError("Strava gibt diese Aktivität nicht heraus — Strava auf /verbindungen einmal neu verbinden.");
+  }
+  if (!res.ok) throw new Error(`Strava-Aktivität ${stravaId} nicht lesbar: ${res.status}`);
+  const data = (await res.json()) as { description?: string | null };
+  return { beschreibung: typeof data.description === "string" ? data.description : "" };
+}
+
+/**
+ * Die Beschreibung einer Aktivitaet ersetzen (PUT /activities/{id}).
+ *
+ * Schickt NUR `description` — Titel, Sportart, Sichtbarkeit und Ausruestung
+ * bleiben, wie sie sind. Verlangt activity:write (und activity:read_all fuer
+ * "Nur ich"-Aktivitaeten, das haben wir seit jeher).
+ *
+ * "weg" = die Aktivitaet gibt es bei Strava nicht mehr.
+ */
+export async function schreibeStravaBeschreibungRoh(
+  accessToken: string,
+  stravaId: string,
+  beschreibung: string,
+): Promise<"ok" | "weg"> {
+  if (!STRAVA_ID.test(stravaId)) throw new Error(`Keine Strava-Kennung: ${stravaId}`);
+  const res = await anbieterFetch(`https://www.strava.com/api/v3/activities/${stravaId}`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ description: beschreibung }),
+  });
+  await protokolliereLimit(res, "Beschreibung schreiben");
+  pruefeLimit(res, "Beschreibung schreiben");
+  if (res.status === 404) return "weg";
+  if (res.status === 401 || res.status === 403) throw new StravaSchreibrechtError();
+  if (!res.ok) throw new Error(`Strava hat die Beschreibung abgelehnt: ${res.status}`);
+  return "ok";
+}
 
 export async function stravaRawGet<T>(pfad: string, accessToken: string, wo: string): Promise<T | null> {
   const res = await anbieterFetch(`https://www.strava.com/api/v3${pfad}`, {

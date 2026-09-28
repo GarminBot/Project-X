@@ -41,6 +41,8 @@ const APP_WERKZEUGE = new Set([
   "manage_calendar",
   // Der HealthKit-Tresor wird nur von der iOS-Sync-App gefuellt.
   "get_health_samples",
+  // Schreibt in die Beschreibung einer Strava-Aktivitaet (28.09.2026).
+  "edit_strava_description",
 ]);
 
 test("Apple Health schaltet den Tresor-Zugriff frei, sonst bleibt er weg", () => {
@@ -64,6 +66,7 @@ test("nur Garmin: Garmin-Werkzeuge bleiben, die anderen Apps fallen weg", () => 
     "get_strava_gear",
     "get_strava_zones",
     "get_strava_segment",
+    "edit_strava_description",
     "get_whoop_recovery",
     "get_whoop_strain",
     "get_oura_readiness",
@@ -79,7 +82,7 @@ test("nur Garmin: Garmin-Werkzeuge bleiben, die anderen Apps fallen weg", () => 
 
 test("Garmin + Strava: beide da, der Rest weg", () => {
   const t = namen(coachTools(new Set(["garmin", "strava"])));
-  for (const da of ["get_live_garmin_data", "get_strava_gear", "get_strava_zones", "get_strava_segment"]) {
+  for (const da of ["get_live_garmin_data", "get_strava_gear", "get_strava_zones", "get_strava_segment", "edit_strava_description"]) {
     assert.ok(t.includes(da), `${da} fehlt`);
   }
   for (const weg of ["get_whoop_recovery", "get_oura_readiness", "get_polar_recharge", "get_suunto_workouts"]) {
