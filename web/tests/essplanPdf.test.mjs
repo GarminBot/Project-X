@@ -55,6 +55,7 @@ const { askCoach } = await import("../lib/chatbot.ts");
 const { PROAKTIV_WERKZEUGE } = await import("../lib/proaktivRunde.ts");
 const { getAthleteProfile } = await import("../lib/repo.ts");
 const { todayIsoIn } = await import("../lib/time.ts");
+const { erstelleEssplan } = await import("../lib/essplanErstellen.ts");
 
 // ── Netz ────────────────────────────────────────────────────────────────────
 
@@ -570,6 +571,22 @@ test("ladeEssplanPdf: nur der eigene Plan — ein fremder Starttag ergibt nichts
   assert.equal(eigen.beschriftung, `Einkaufsliste ${D.zeitraumKurz(start)} · 7 Artikel`);
   assert.equal((await ladeEssplanPdf(a, "essensplan")).start, start, "ohne Starttag der Plan, der heute gilt");
   assert.equal(pdfBeschriftung("essensplan", { ...eigen, start, inhalt: inhalt(), grundlage: grundlage(2) }), `Essensplan ${D.zeitraumKurz(start)} · für 2 Personen`);
+});
+
+test("Plan erstellen fuer drei: die Anfrage nennt den Haushalt, gespeichert werden Personenzahl und Mengen fuer alle", async () => {
+  const uid = await athlet({ personen: 3 });
+  const start = heute();
+  const tage = E.planZeitraum(start);
+  const roh = inhalt({ personen: 3 });
+  modellAnfragen = [];
+  modellAntworten = [{ content: JSON.stringify({ ...roh, tage: roh.tage.map((t, k) => ({ ...t, datum: tage[k] })) }) }];
+  const r = await erstelleEssplan(uid, { start, quelle: "coach" });
+  assert.ok(r.ok, r.grund);
+  assert.match(JSON.stringify(modellAnfragen[0].messages), /<haushalt>\\nEs essen 3 Personen mit/);
+  assert.equal(r.plan.grundlage.personen, 3, "der Plan merkt sich, fuer wie viele er gerechnet ist");
+  assert.equal(r.plan.inhalt.tage[0].mahlzeiten[0].fuerAlle, "240 g Haferflocken, 900 ml Milch, 3 Bananen");
+  const datei = await ladeEssplanPdf(uid, "einkaufsliste");
+  assert.ok(pdfTexte(datei.bytes).includes("Einkaufsliste für 3 Personen"));
 });
 
 let updateId = 7_700_000;
