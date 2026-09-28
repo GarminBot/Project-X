@@ -1,0 +1,28 @@
+{
+  "name": "sniixx-launch-video",
+  "private": true,
+  "type": "module",
+  "description": "Das Launch-Video von Sniixx: Remotion-Kompositionen (quer 16:9, hoch 9:16), Aufnahmen aus einem lokalen Testkonto, Musik und Klaenge aus eigenem Code.",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render:quer": "remotion render src/index.ts Quer out/sniixx-launch-quer.mp4",
+    "render:hoch": "remotion render src/index.ts Hoch out/sniixx-launch-hoch.mp4"
+  },
+  "dependencies": {
+    "remotion": "4.0.529",
+    "@remotion/cli": "4.0.529",
+    "@remotion/renderer": "4.0.529",
+    "@remotion/bundler": "4.0.529",
+    "@remotion/paths": "4.0.529",
+    "@remotion/shapes": "4.0.529",
+    "@remotion/noise": "4.0.529",
+    "@remotion/motion-blur": "4.0.529",
+    "@fontsource-variable/schibsted-grotesk": "5.3.0",
+    "react": "19.1.0",
+    "react-dom": "19.1.0"
+  },
+  "devDependencies": {
+    "@types/react": "19.1.8",
+    "typescript": "5.8.3"
+  }
+}

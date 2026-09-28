@@ -1,0 +1,8 @@
+node_modules/
+out/
+aufnahme/roh/
+aufnahme/sichtung/
+aufnahme/versatz.txt
+*.log
+# Der Ton entsteht deterministisch aus ton/synth.js (node ton/baue-ton.mjs), 19 MB
+public/ton/
