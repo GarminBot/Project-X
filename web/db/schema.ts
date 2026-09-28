@@ -553,6 +553,12 @@ export type ErnaehrungVorlieben = {
   budget?: string;
   /** "15" | "30" | "60" — Minuten Kochzeit pro Tag, grob. */
   kochzeit?: string;
+  /**
+   * Fuer wie viele Personen eingekauft wird (1-6, fehlt = 1). Der Plan bleibt
+   * auf den Athleten abgestimmt; Einkaufsliste und Mengen gelten fuer alle
+   * (28.09.2026, wie in der Vorlage "Mengen auf 3 Personen hochgerechnet").
+   */
+  personen?: number;
 };
 
 export type EssplanSpur = {
@@ -579,6 +585,13 @@ export type EssplanMahlzeit = {
   proteinG: number | null;
   /** Wann sie hingehoert, falls es darauf ankommt ("nach dem Training"). */
   zeitpunkt: string | null;
+  /**
+   * Die Mengen fuer ALLE, wenn mehr als eine Person mitisst ("240 g
+   * Haferflocken, 900 ml Milch" bei dreien) — `portion` bleibt die des
+   * Athleten. Fehlt bei Plaenen fuer eine Person und bei allen vor dem
+   * 28.09.2026.
+   */
+  fuerAlle?: string | null;
 };
 
 export type EssplanTag = {
@@ -616,6 +629,12 @@ export type EssplanGrundlage = {
   }[];
   /** Angaben, die fuer eine Rechnung fehlten ("Gewicht"). */
   fehlend: string[];
+  /**
+   * Fuer wie viele Personen Einkaufsliste und Mengen gerechnet sind — so, wie
+   * es beim Planen galt, nicht die heutige Einstellung. Fehlt = 1 (alle Plaene
+   * vor dem 28.09.2026).
+   */
+  personen?: number;
 };
 
 export type WakeState = {

@@ -19,7 +19,9 @@
 // Zahl nennt.
 
 import { askCoach, coachNameFuer, linkCodeEinloesen } from "./chatbot";
-import { CHAT_REGEL, DOKUMENT_REGEL, pruefeUndZaehle, sperrText } from "./rateLimit";
+import { CHAT_REGEL, DOKUMENT_REGEL, PDF_REGEL, pruefeUndZaehle, sperrText } from "./rateLimit";
+import { ESSPLAN_VERWEIS } from "./essplan";
+import { PDF_NAMEN, type PdfArt } from "./essplanDatei";
 import { dispatchProactiveCheck } from "./proactive";
 import { publicAppUrl } from "./appUrl";
 
@@ -193,6 +195,66 @@ export async function sendMessage(chatId: number, rohtext: string) {
     await sendeStueck(chatId, stuecke[i], letztes ? fassung.tastatur : null, letztes ? fassung.zusatzOhneTastatur : "");
   }
   if (fassung.morgenDatum) await sendeMorgenKarte(chatId, fassung.morgenDatum);
+  if (fassung.pdfSofort.length > 0) {
+    // Die Datei gehoert dem Athleten dieses Chats — aufgeloest ueber die
+    // Verknuepfung, wie bei jedem Knopf. Ohne Verknuepfung gibt es keine.
+    const userId = await getUserIdByExternalId("telegram", String(chatId)).catch(() => null);
+    for (const p of fassung.pdfSofort) if (userId) await sendeEssplanPdf(chatId, userId, p.art, p.start);
+  }
+}
+
+/**
+ * Ein PDF zum Essplan als eigene Nachricht (28.09.2026) — nach der Antwort,
+ * zu der es gehoert, oder auf einen Tipp auf "Einkaufsliste (PDF)".
+ *
+ * WIRFT NIE, aus demselben Grund wie die Morgen-Karte: lib/deliver.ts
+ * wiederholt bei einem Fehler die GANZE Zustellung. Scheitert die Datei,
+ * kommt stattdessen ein Satz mit dem Weg zur Seite — der Athlet hat danach
+ * gefragt und soll nicht im Leeren stehen.
+ */
+async function sendeEssplanPdf(chatId: number, userId: string, art: PdfArt, start: string): Promise<boolean> {
+  try {
+    const drossel = await pruefeUndZaehle("pdf", userId, PDF_REGEL);
+    if (!drossel.erlaubt) {
+      await sendeStueck(chatId, sperrText(drossel.sperreSekunden));
+      return false;
+    }
+    // Erst hier geladen: pdf-lib soll nicht bei jeder Telegram-Nachricht mit.
+    const { ladeEssplanPdf } = await import("./essplanPdfLaden");
+    const datei = await ladeEssplanPdf(userId, art, start);
+    if (!datei) {
+      await sendMessage(chatId, "Diesen Essplan gibt es nicht mehr — der aktuelle steht in der App.\n\n" + ESSPLAN_VERWEIS);
+      return false;
+    }
+    if (await sendDocument(chatId, datei.bytes, datei.dateiname, datei.beschriftung)) return true;
+  } catch (err) {
+    console.warn(`Telegram: PDF ${art} ${start} nicht zugestellt:`, err instanceof Error ? err.message : err);
+  }
+  await sendMessage(chatId, `Die Datei konnte ich gerade nicht schicken — in der App liegt sie bereit.\n\n${ESSPLAN_VERWEIS}`).catch(() => {});
+  return false;
+}
+
+/**
+ * Eine Datei in den Chat. Multipart wie sendPhoto — tg() schickt JSON, und
+ * eine neue Datei nimmt Telegram nur als multipart/form-data an. Wirft nicht.
+ */
+async function sendDocument(chatId: number, bytes: Uint8Array, dateiname: string, caption?: string): Promise<boolean> {
+  try {
+    const form = new FormData();
+    form.set("chat_id", String(chatId));
+    if (caption) form.set("caption", strippeMarker(caption).slice(0, 1000));
+    form.set("document", new Blob([new Uint8Array(bytes)], { type: "application/pdf" }), dateiname);
+    const res = await anbieterFetch(`https://api.telegram.org/bot${token()}/sendDocument`, { method: "POST", body: form });
+    const data = (await res.json()) as { ok: boolean; description?: string };
+    if (!data.ok) {
+      console.warn(`[telegram] sendDocument abgelehnt: ${data.description ?? res.status}`);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.warn(`[telegram] sendDocument fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
+    return false;
+  }
 }
 
 /**
@@ -666,6 +728,14 @@ async function handleKnopf(k: NonNullable<TgUpdate["callback_query"]>) {
     tg("editMessageReplyMarkup", { chat_id: chatId, message_id: nachricht.message_id, reply_markup }).catch((err) =>
       console.warn("Telegram: Knoepfe liessen sich nicht aendern:", err instanceof Error ? err.message : err),
     );
+
+  if (daten.art === "pdf") {
+    // Der Knopf bleibt stehen: wer die Datei verlegt hat, tippt nochmal. Die
+    // Drossel in sendeEssplanPdf haelt das in Grenzen.
+    await quittiere(`${PDF_NAMEN[daten.datei]} kommt …`);
+    await sendeEssplanPdf(chatId, userId, daten.datei, daten.start);
+    return;
+  }
 
   if (daten.art === "morgen") {
     // Die Morgen-Karte: das eben getippte Item speichern, dann die Nachricht

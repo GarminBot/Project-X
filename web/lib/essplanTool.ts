@@ -14,6 +14,11 @@
 //                 Allergien geprueft wie jeder Entwurf.
 //   einkaufsliste lesen — sie steht bewusst nicht im Kontext (so lang wie der
 //                 ganze Rest des Blocks).
+//   pdf           die Einkaufsliste und/oder den Essensplan als Datei
+//                 (28.09.2026). Das Ergebnis traegt einen Marker, den die
+//                 Werkzeug-Schleife herausnimmt und an die Antwort haengt
+//                 (lib/chatMarker.ts, trenneBeilagen) — Telegram schickt die
+//                 Datei, der Web-Chat zeigt einen Link.
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
@@ -36,7 +41,11 @@ import {
   MAHLZEIT_NAMEN,
   MAX_ANWEISUNG,
   mergeVorlieben,
+  PERSONEN_MAX,
+  PERSONEN_MIN,
+  personenText,
   planGiltAm,
+  planPersonen,
   tagZeilen,
   VERSAND_AB_STUNDE,
   VERSANDTAG_NAMEN,
@@ -47,11 +56,16 @@ import {
   type MahlzeitArt,
 } from "./essplan";
 import { aendereEssplanInhalt, ladeAktuellenEssplan, speichereEssplanEinstellung } from "./essplanRepo";
+import { pdfMarker } from "./chatMarker";
+import { istPdfArt, PDF_ARTEN, PDF_NAMEN, type PdfArt } from "./essplanDatei";
 import { stosseEssplanAn } from "./essplanRunde";
 import { erstelleEssplan } from "./essplanErstellen";
 
 export type EssplanToolInput = {
-  action: "einstellen" | "erstellen" | "tauschen" | "einkaufsliste";
+  action: "einstellen" | "erstellen" | "tauschen" | "einkaufsliste" | "pdf";
+  datei?: string;
+  personen?: number;
+  fuerAlle?: string;
   versandtag?: string;
   form?: string;
   allergien?: string[];
@@ -72,11 +86,13 @@ export type EssplanToolInput = {
 export const ESSPLAN_TOOL: Anthropic.Tool = {
   name: "manage_meal_plan",
   description:
-    "Wochen-Ernaehrungsplan: einstellen (Versandtag, Ernaehrungsform, Allergien, Abneigungen, Budget, Kochzeit), erstellen (neu, im Hintergrund), tauschen (eine Mahlzeit ersetzen), einkaufsliste (lesen).",
+    "Wochen-Ernaehrungsplan: einstellen (Versandtag, Ernaehrungsform, Allergien, Abneigungen, Budget, Kochzeit, Personen), erstellen (neu, im Hintergrund), tauschen (eine Mahlzeit ersetzen), einkaufsliste (lesen), pdf (Einkaufsliste oder Essensplan als Datei schicken).",
   input_schema: {
     type: "object",
     properties: {
-      action: { type: "string", enum: ["einstellen", "erstellen", "tauschen", "einkaufsliste"] },
+      action: { type: "string", enum: ["einstellen", "erstellen", "tauschen", "einkaufsliste", "pdf"] },
+      datei: { type: "string", enum: ["einkaufsliste", "essensplan", "beide"], description: "pdf: welche Datei. Ohne Angabe die Einkaufsliste." },
+      personen: { type: "integer", minimum: PERSONEN_MIN, maximum: PERSONEN_MAX, description: "Fuer wie viele Personen eingekauft wird (er mitgezaehlt)." },
       versandtag: { type: "string", enum: [...VERSANDTAGE, KEIN_PLAN], description: "Tag, an dem der Plan kommt; 'aus' = kein Plan." },
       form: { type: "string", enum: ERNAEHRUNGSFORMEN.map((f) => f.id) },
       allergien: { type: "array", items: { type: "string", enum: ALLERGIEN.map((a) => a.id) }, description: "ERSETZT die Liste." },
@@ -91,6 +107,7 @@ export const ESSPLAN_TOOL: Anthropic.Tool = {
       gericht: { type: "string" },
       portion: { type: "string", description: "Ungefaehre Mengen." },
       proteinG: { type: "integer" },
+      fuerAlle: { type: "string", description: "tauschen, wenn der Plan fuer mehrere Personen gilt: die Mengen fuer alle zusammen." },
       einkauf: { type: "array", items: { type: "string" }, description: "tauschen: was zusaetzlich auf die Einkaufsliste gehoert, z.B. '200 g Tofu'." },
     },
     required: ["action"],
@@ -98,7 +115,7 @@ export const ESSPLAN_TOOL: Anthropic.Tool = {
   },
 };
 
-const VORLIEBEN_FELDER = ["form", "allergien", "allergienText", "abneigungen", "budget", "kochzeit"] as const;
+const VORLIEBEN_FELDER = ["form", "allergien", "allergienText", "abneigungen", "budget", "kochzeit", "personen"] as const;
 
 export async function executeEssplanTool(userId: string, input: EssplanToolInput): Promise<string> {
   const profile = await getAthleteProfile(userId);
@@ -129,12 +146,19 @@ export async function executeEssplanTool(userId: string, input: EssplanToolInput
     const jetzt = vorlieben ?? profile.ernaehrungVorlieben;
     teile.push(`Was er isst: ${vorliebenZeile(jetzt)}.`);
     if (abgelehnt.length > 0) teile.push(`NICHT gespeichert (ungültiger Wert): ${abgelehnt.join(", ")}.`);
+    const aktuell = await ladeAktuellenEssplan(userId, heute);
     if (tag && tag !== KEIN_PLAN) {
       if (!hatVorlieben(jetzt)) {
         teile.push("Frag ihn jetzt in EINER Nachricht nach Ernährungsform (alles/pescetarisch/vegetarisch/vegan), Allergien, was er gar nicht mag, Budget und Kochzeit — und trag die Antworten hier ein.");
       }
-      const aktuell = await ladeAktuellenEssplan(userId, heute);
       if (!aktuell) teile.push("Für diese Woche liegt noch kein Plan vor — biete an, ihn gleich zu erstellen (action erstellen), statt bis zum Versandtag zu warten.");
+    }
+    // Die Personenzahl wirkt erst im naechsten Plan: der gespeicherte ist
+    // fuer die Zahl gerechnet, die beim Planen galt (grundlage.personen).
+    if (input.personen !== undefined && sauber.personen != null && aktuell && planPersonen(aktuell.grundlage) !== sauber.personen) {
+      teile.push(
+        `Der aktuelle Plan ist für ${personenText(planPersonen(aktuell.grundlage))} gerechnet — Einkaufsliste und Mengen für ${personenText(sauber.personen)} gibt es mit einem neuen Plan. Biete an, ihn gleich zu erstellen (action erstellen).`,
+      );
     }
     return teile.join(" ");
   }
@@ -161,7 +185,22 @@ export async function executeEssplanTool(userId: string, input: EssplanToolInput
   if (input.action === "einkaufsliste") {
     const plan = await ladeAktuellenEssplan(userId, heute);
     if (!plan) return "Es gibt gerade keinen gültigen Wochenplan — also auch keine Einkaufsliste.";
-    return `Einkaufsliste für ${zeitraumText(plan.start)}:\n${einkaufslisteText(plan.inhalt)}`;
+    const personen = planPersonen(plan.grundlage);
+    return `Einkaufsliste für ${zeitraumText(plan.start)}${personen > 1 ? ` (${personen} Personen)` : ""}:\n${einkaufslisteText(plan.inhalt)}\n(Als Datei: action pdf.)`;
+  }
+
+  if (input.action === "pdf") {
+    const plan = await ladeAktuellenEssplan(userId, heute);
+    if (!plan) return "Es gibt gerade keinen gültigen Wochenplan — also auch keine Datei. Biete an, einen zu erstellen (action erstellen).";
+    const arten: PdfArt[] = input.datei === "beide" ? [...PDF_ARTEN] : [istPdfArt(input.datei) ? input.datei : "einkaufsliste"];
+    const personen = planPersonen(plan.grundlage);
+    const namen = arten.map((a) => PDF_NAMEN[a]).join(" und ");
+    // Der Marker am Ende geht NICHT ans Modell: die Werkzeug-Schleife nimmt
+    // ihn heraus und haengt ihn an die fertige Antwort (trenneBeilagen).
+    return [
+      `${namen} für ${zeitraumText(plan.start)}${personen > 1 ? ` (${personen} Personen)` : ""} hängt als PDF an deiner Antwort — in Telegram kommt die Datei direkt, im Web-Chat ein Link zum Herunterladen. Sag das in einem Satz; schreib die Liste NICHT ab.`,
+      ...arten.map((a) => pdfMarker(a, plan.start, false)),
+    ].join("\n");
   }
 
   if (input.action === "tauschen") {
@@ -175,9 +214,14 @@ export async function executeEssplanTool(userId: string, input: EssplanToolInput
     const portion = input.portion?.trim().slice(0, 240);
     if (!gericht || !portion) return "Für den Tausch braucht es gericht UND portion.";
 
+    // Bei mehreren Personen die Mengen fuer alle — sonst stuende im PDF bei
+    // genau dieser Mahlzeit "pro Person".
+    const fuerAlle = planPersonen(plan.grundlage) > 1 ? input.fuerAlle?.trim().slice(0, 240) || null : null;
     // Dieselbe Pruefung wie bei jedem Entwurf: ein Tausch darf nicht
     // hineinbringen, was der erste Plan nicht durfte.
-    const harte = verstoesseImText(`${gericht} — ${portion}`, profile.ernaehrungVorlieben).filter((v) => v.art === "hart");
+    const harte = verstoesseImText(`${gericht} — ${portion}${fuerAlle ? ` — ${fuerAlle}` : ""}`, profile.ernaehrungVorlieben).filter(
+      (v) => v.art === "hart",
+    );
     if (harte.length > 0) {
       return `NICHT getauscht: «${harte[0].wort}» passt nicht zu seinen Angaben (${harte.map((v) => v.regel).join(", ")}). Schlag etwas anderes vor.`;
     }
@@ -194,6 +238,7 @@ export async function executeEssplanTool(userId: string, input: EssplanToolInput
       portion,
       proteinG: typeof input.proteinG === "number" && input.proteinG >= 0 && input.proteinG <= 150 ? Math.round(input.proteinG) : null,
       zeitpunkt: ziel?.m.zeitpunkt ?? null,
+      ...(fuerAlle ? { fuerAlle } : {}),
     };
     // Kein Snack an dieser Stelle: dann ist es ein zusaetzlicher.
     if (ziel) tag.mahlzeiten[ziel.i] = neu;

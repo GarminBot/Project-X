@@ -22,7 +22,7 @@ import { tagesFluessigkeit } from "./hydration";
 import { dauerAusText, PROTEIN_G_PRO_KG } from "./nutritionRules";
 import { ladePlanSicht } from "./plan";
 import { getLatestWeight, type AthleteProfile } from "./repo";
-import { planZeitraum, stehtFuerWettkampf } from "./essplan";
+import { lesePersonen, planZeitraum, stehtFuerWettkampf } from "./essplan";
 
 /** Ein Ruhetag im Plan: Dauer 0 oder so betitelt. */
 function istRuhe(p: { title: string; durationMin?: number | null }): boolean {
@@ -104,5 +104,9 @@ export async function ladeEssplanGrundlage(userId: string, profile: AthleteProfi
     proteinHerkunft = "ohne Gewicht nicht berechenbar";
   }
 
-  return { proteinZielG, proteinHerkunft, tage, fehlend: [...fehlend] };
+  // Wie viele mitessen, so wie es JETZT eingestellt ist — mit dem Plan
+  // gespeichert, damit Seite und PDF spaeter die Zahl zeigen, fuer die er
+  // gerechnet wurde, auch wenn die Einstellung sich inzwischen aendert.
+  const personen = lesePersonen(profile.ernaehrungVorlieben?.personen) ?? 1;
+  return { proteinZielG, proteinHerkunft, tage, fehlend: [...fehlend], ...(personen > 1 ? { personen } : {}) };
 }

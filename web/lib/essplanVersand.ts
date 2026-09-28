@@ -28,6 +28,7 @@ import {
   kurznachricht,
   literText,
   leseVersandtag,
+  planPersonen,
   tagZeilen,
   VERSANDTAG_NAMEN,
   zeitraumText,
@@ -75,7 +76,8 @@ export function essplanMail(
     bloecke.push({ art: "punkte", punkte: zeilen });
   }
 
-  bloecke.push({ art: "text", inhalt: "**Einkaufsliste**" });
+  const personen = planPersonen(g);
+  bloecke.push({ art: "text", inhalt: personen > 1 ? `**Einkaufsliste für ${personen} Personen**` : "**Einkaufsliste**" });
   bloecke.push({
     art: "punkte",
     punkte: plan.inhalt.einkaufsliste.map((k) => `**${k.kategorie}:** ${k.artikel.map((x) => (x.menge ? `${x.name} (${x.menge})` : x.name)).join(", ")}`),

@@ -290,7 +290,12 @@ test("/essplan mit Plan: das Essen von heute, Protein und Trinken, dann die Eink
   assert.match(a.text, /^\*\*Dein Essen heute, Fr 25\.09\.\*\*\nProtein 120 g · 2\.5–3\.0 l\nRuhetag: weniger Kohlenhydrate/);
   assert.match(a.text, /Frühstück: Birchermüesli — 80 g Haferflocken, 200 g Joghurt · 22 g Protein/);
   assert.match(a.text, /\*\*Einkaufsliste Mo 21\.09\.–So 27\.09\.\*\*\nGemüse:\n- Brokkoli \(500 g\)/);
-  assert.match(a.text, /\[\[link: Ganzer Essplan \| \/ernaehrung#wochenplan\]\]$/);
+  // Der Link und seit dem 28.09. die zwei PDFs als Knoepfe (in Telegram ein
+  // Tipp, und die Datei kommt).
+  assert.match(
+    a.text,
+    /\[\[link: Ganzer Essplan \| \/ernaehrung#wochenplan\]\]\n\[\[pdfknopf: einkaufsliste 2026-09-21\]\]\n\[\[pdfknopf: essensplan 2026-09-21\]\]$/,
+  );
 });
 
 test("/essplan ohne gueltigen Plan: wann der naechste kommt, abbestellt, gerade in Arbeit — nie ein alter Plan", () => {

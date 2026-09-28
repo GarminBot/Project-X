@@ -19,7 +19,8 @@ import { schluesselVorhanden } from "@/lib/llm/aufruf";
 import { mitSpur, spurAbschluss } from "@/lib/llm/kontext";
 import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
 import { ladePlanSicht, getPlanAdherence } from "@/lib/plan";
-import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "@/lib/coachTools";
+import { appendUserNote, coachTools, dispatchMitBeilagen, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "@/lib/coachTools";
+import { mitBeilagen } from "@/lib/chatMarker";
 import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
 import {
   addCoachMessage,
@@ -483,6 +484,8 @@ ${ernaehrungOut.text}</jetzt>` },
   const encoder = new TextEncoder();
   /** Nur was das MODELL geliefert hat — siehe die Pruefungen weiter unten. */
   let fullReply = "";
+  /** Dateien, die ein Werkzeug an die Antwort haengt (manage_meal_plan, pdf) — lib/chatMarker.ts. */
+  const beilagen: string[] = [];
   /** Datei-Rueckmeldungen: gehen an den Athleten und in den Verlauf, zaehlen
    *  aber nicht als Antwort des Modells. */
   const vorspann = dateiMeldungen.map((m) => m + "\n\n").join("");
@@ -689,7 +692,7 @@ ${ernaehrungOut.text}</jetzt>` },
             toolUses.map(async (toolUse) => ({
               type: "tool_result" as const,
               tool_use_id: toolUse.id,
-              content: await dispatchCoachTool(user.sub, toolUse, lastUserMessage?.content ?? ""),
+              content: await dispatchMitBeilagen(user.sub, toolUse, lastUserMessage?.content ?? "", beilagen),
             })),
           );
           revalidatePath("/");
@@ -818,6 +821,13 @@ ${ernaehrungOut.text}</jetzt>` },
           fullReply =
             "Da ist bei mir gerade etwas schiefgelaufen — ich konnte deine Nachricht nicht zu Ende verarbeiten. Sie ist angekommen: schick sie mir bitte nochmal.";
           controller.enqueue(encoder.encode(fullReply));
+        }
+        // Beilagen (die PDFs) erst jetzt und nur als Nachsatz: gestreamt ist
+        // bereits alles davor, mitBeilagen haengt nur an.
+        const mitDateien = mitBeilagen(fullReply, beilagen);
+        if (mitDateien !== fullReply) {
+          controller.enqueue(encoder.encode(mitDateien.slice(fullReply.length)));
+          fullReply = mitDateien;
         }
         await addCoachMessage(user.sub, "assistant", vorspann + fullReply);
         turnLog.replyChars = fullReply.length;

@@ -28,6 +28,7 @@ import { TRAINING_LOG_TOOL, executeTrainingLogTool, type TrainingLogToolInput } 
 import { MEMORY_TOOL, executeMemoryTool, type MemoryToolInput } from "./memoryTool";
 import { HEALTH_LOG_TOOL, executeHealthLogTool, type HealthLogToolInput } from "./healthLogTool";
 import { NUTRITION_TOOL, executeNutritionTool, type NutritionToolInput } from "./nutritionTool";
+import { trenneBeilagen } from "./chatMarker";
 import { ESSPLAN_TOOL, executeEssplanTool, type EssplanToolInput } from "./essplanTool";
 import { CALENDAR_TOOL, executeCalendarTool, type CalendarToolInput } from "./calendarTool";
 import { DAY_BLOCK_TOOL, executeDayBlockTool, type DayBlockToolInput } from "./tagesblockTool";
@@ -333,6 +334,25 @@ export const TRUNCATION_HINT =
  * wissen, ob der Athlet eine Loeschung ueberhaupt verlangt hat. Siehe
  * lib/mealTool.ts und lib/engines/essAbsicht.ts.
  */
+/**
+ * dispatchCoachTool fuer die beiden Chat-Schleifen (lib/chatbot.ts,
+ * app/api/coach/route.ts): nimmt die Beilagen ([[pdf: …]]) aus dem Ergebnis,
+ * BEVOR das Modell es liest, und sammelt sie in `beilagen` — die Schleife
+ * haengt sie an die fertige Antwort (mitBeilagen, lib/chatMarker.ts). Die
+ * proaktive Runde braucht das nicht: manage_meal_plan gehoert nicht zu ihren
+ * Werkzeugen (PROAKTIV_WERKZEUGE, Waechter in tests/essplanPdf.test.mjs).
+ */
+export async function dispatchMitBeilagen(
+  userId: string,
+  toolUse: Anthropic.ToolUseBlock,
+  athletenText: string | undefined,
+  beilagen: string[],
+): Promise<string> {
+  const { text, beilagen: neu } = trenneBeilagen(await dispatchCoachTool(userId, toolUse, athletenText));
+  beilagen.push(...neu);
+  return text;
+}
+
 export async function dispatchCoachTool(
   userId: string,
   toolUse: Anthropic.ToolUseBlock,

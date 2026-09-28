@@ -31,6 +31,8 @@
 // Server-Aktionen, Werkzeug, Cron und Tests lesen dasselbe.
 
 import type { ErnaehrungVorlieben, EssplanGrundlage, EssplanInhalt, EssplanMahlzeit, EssplanSpur, EssplanTag } from "@/db/schema";
+import { pdfMarker } from "./chatMarker";
+import { PDF_ARTEN } from "./essplanDatei";
 
 // ── OPTIONEN ────────────────────────────────────────────────────────────────
 
@@ -82,6 +84,30 @@ export const KOCHZEITEN = [
   { id: "60", name: "Gerne länger", beschreibung: "Kochen macht Spass" },
 ] as const;
 
+/**
+ * Fuer wie viele Personen eingekauft wird (28.09.2026, gewuenscht mit der
+ * Vorlage "Einkaufsliste … 3 Personen"). Der Plan bleibt auf den Athleten
+ * abgestimmt; Einkaufsliste und Mengen (fuerAlle) gelten fuer alle.
+ */
+export const PERSONEN_MIN = 1;
+export const PERSONEN_MAX = 6;
+
+/** Eine gueltige Personenzahl — oder null. Nimmt auch "3" aus einem Formular. */
+export function lesePersonen(v: unknown): number | null {
+  const n = typeof v === "string" && /^\s*\d+\s*$/.test(v) ? Number(v) : v;
+  return typeof n === "number" && Number.isInteger(n) && n >= PERSONEN_MIN && n <= PERSONEN_MAX ? n : null;
+}
+
+/** Fuer wie viele Personen ein gespeicherter Plan gerechnet ist — alte Plaene: eine. */
+export function planPersonen(g: { personen?: number } | null | undefined): number {
+  return lesePersonen(g?.personen) ?? 1;
+}
+
+/** "1 Person" / "3 Personen" */
+export function personenText(n: number): string {
+  return n === 1 ? "1 Person" : `${n} Personen`;
+}
+
 export const MAHLZEIT_ARTEN = ["fruehstueck", "mittag", "abend", "snack"] as const;
 export type MahlzeitArt = (typeof MAHLZEIT_ARTEN)[number];
 
@@ -130,6 +156,8 @@ export function bereinigeVorlieben(roh: unknown): ErnaehrungVorlieben {
   if (typeof r.abneigungen === "string") out.abneigungen = r.abneigungen.trim().slice(0, MAX_ABNEIGUNGEN);
   if (typeof r.budget === "string" && ids(BUDGETS).includes(r.budget)) out.budget = r.budget;
   if (typeof r.kochzeit === "string" && ids(KOCHZEITEN).includes(r.kochzeit)) out.kochzeit = r.kochzeit;
+  const personen = lesePersonen(r.personen);
+  if (personen != null) out.personen = personen;
   return out;
 }
 
@@ -755,7 +783,9 @@ export type Verstoss = { art: "hart" | "weich"; regel: string; wort: string; wo:
 function pruefTexte(inhalt: EssplanInhalt): { wo: string; text: string }[] {
   const out: { wo: string; text: string }[] = [];
   for (const tag of inhalt.tage) {
-    for (const m of tag.mahlzeiten) out.push({ wo: `${datumKurz(tag.datum)} ${MAHLZEIT_NAMEN[m.art]}`, text: `${m.gericht} — ${m.portion}` });
+    for (const m of tag.mahlzeiten) {
+      out.push({ wo: `${datumKurz(tag.datum)} ${MAHLZEIT_NAMEN[m.art]}`, text: `${m.gericht} — ${m.portion}${m.fuerAlle ? ` — ${m.fuerAlle}` : ""}` });
+    }
   }
   for (const k of inhalt.einkaufsliste) for (const x of k.artikel) out.push({ wo: "Einkaufsliste", text: x.name });
   for (const tipp of inhalt.tipps) out.push({ wo: "Tipps", text: tipp });
@@ -870,7 +900,12 @@ function zeitpunkt(x: unknown): string | null {
  * Modell, das einen Tag auslaesst, soll auffallen, statt dass die Mahlzeiten
  * still um einen Tag verrutschen.
  */
-export function leseEntwurf(roh: unknown, zeitraum: string[]): { ok: true; inhalt: EssplanInhalt } | { ok: false; fehler: string[] } {
+export function leseEntwurf(
+  roh: unknown,
+  zeitraum: string[],
+  /** Fuer wie viele Personen geplant wurde — bei einer faellt fuerAlle weg, was immer das Modell schrieb. */
+  personen = 1,
+): { ok: true; inhalt: EssplanInhalt } | { ok: false; fehler: string[] } {
   const fehler: string[] = [];
   const r = (roh && typeof roh === "object" ? roh : {}) as Record<string, unknown>;
   const tageRoh = Array.isArray(r.tage) ? r.tage : [];
@@ -884,12 +919,20 @@ export function leseEntwurf(roh: unknown, zeitraum: string[]): { ok: true; inhal
       continue;
     }
     const mahlzeiten: EssplanMahlzeit[] = (Array.isArray(tag.mahlzeiten) ? tag.mahlzeiten : [])
-      .map((m) => {
+      .map((m): EssplanMahlzeit | null => {
         const x = (m && typeof m === "object" ? m : {}) as Record<string, unknown>;
         const art = MAHLZEIT_ARTEN.find((k) => k === x.art);
         const protein = typeof x.proteinG === "number" && Number.isFinite(x.proteinG) && x.proteinG >= 0 && x.proteinG <= 150 ? Math.round(x.proteinG) : null;
+        const fuerAlle = personen > 1 ? text(x.fuerAlle, 240) : "";
         return art
-          ? { art, gericht: text(x.gericht, 140), portion: text(x.portion, 240), proteinG: protein, zeitpunkt: zeitpunkt(x.zeitpunkt) }
+          ? {
+              art,
+              gericht: text(x.gericht, 140),
+              portion: text(x.portion, 240),
+              proteinG: protein,
+              zeitpunkt: zeitpunkt(x.zeitpunkt),
+              ...(fuerAlle ? { fuerAlle } : {}),
+            }
           : null;
       })
       .filter((m): m is EssplanMahlzeit => m != null && m.gericht.length > 0);
@@ -1005,8 +1048,12 @@ export const ESSPLAN_SCHEMA = {
                 portion: { type: "string", description: "Ungefaehre Mengen in Alltagseinheiten (g, ml, Stueck, EL)." },
                 proteinG: { type: ["integer", "null"], description: "Geschaetztes Protein dieser Mahlzeit in g." },
                 zeitpunkt: { type: ["string", "null"], description: "Nur wenn es zaehlt, z.B. 'vor dem Training', '2 h vor dem Longrun'." },
+                fuerAlle: {
+                  type: ["string", "null"],
+                  description: "Nur wenn mehr als eine Person mitisst (<haushalt>): die Mengen dieser Mahlzeit fuer ALLE zusammen. Sonst null.",
+                },
               },
-              required: ["art", "gericht", "portion", "proteinG", "zeitpunkt"],
+              required: ["art", "gericht", "portion", "proteinG", "zeitpunkt", "fuerAlle"],
               additionalProperties: false,
             },
           },
@@ -1017,7 +1064,7 @@ export const ESSPLAN_SCHEMA = {
     },
     einkaufsliste: {
       type: "array",
-      description: "Alles fuer die sieben Tage, eine Person, nach Kategorien, Mengen zusammengezaehlt.",
+      description: "Alles fuer die sieben Tage, fuer alle Personen aus <haushalt> (ohne Angabe eine), nach Kategorien, Mengen zusammengezaehlt.",
       items: {
         type: "object",
         properties: {
@@ -1074,7 +1121,8 @@ export const ESSPLAN_SYSTEM = [
   "- Budget und Kochzeit ernst nehmen: bei «knapp» Hülsenfrüchte, Haferflocken, saisonales Gemüse, Eigenmarken; bei «bis 15 Min.» nichts, was länger als 15 Minuten aktiv dauert — lieber vorkochen.",
   "- Training: vor einer harten oder langen Einheit leicht verdauliche Kohlenhydrate (2-3 h vorher eine Mahlzeit, sonst ein Snack), danach Protein plus Kohlenhydrate. Im Feld zeitpunkt steht, wann eine Mahlzeit zum Training gehört.",
   "",
-  "EINKAUFSLISTE: alles für die sieben Tage für eine Person, nach Kategorien (z.B. Gemüse & Früchte, Brot & Getreide, Milchprodukte & Eier oder die passenden Alternativen, Proteinquellen, Vorrat, Tiefkühl). Jede Zutat über ALLE Tage zusammengezählt: vier Frühstücke mit je 300 ml Milch sind 1.2 l, nicht 300 ml.",
+  "EINKAUFSLISTE: alles für die sieben Tage — für eine Person, ausser <haushalt> nennt mehr, dann für alle zusammen. Nach Kategorien (z.B. Gemüse & Früchte, Brot & Getreide, Milchprodukte & Eier oder die passenden Alternativen, Proteinquellen, Vorrat, Tiefkühl). Jede Zutat über ALLE Tage zusammengezählt: vier Frühstücke mit je 300 ml Milch sind 1.2 l, nicht 300 ml.",
+  "MEHRERE PERSONEN (nur wenn <haushalt> es sagt): die Gerichte bleiben auf den Athleten abgestimmt — portion und proteinG gelten für IHN, die anderen essen dieselben Gerichte mit. In fuerAlle stehen die Mengen der Mahlzeit für alle zusammen: ungefähr seine Mengen mal die Personenzahl, in Alltagsmengen gerundet. Ohne <haushalt> ist fuerAlle immer null.",
   "TIPPS: höchstens drei kurze, praktische Hinweise (Vorkochen, Aufbewahren, Tausch-Optionen) — keine Wiederholung der Regeln.",
   "FOKUS je Tag: ein Satz, worauf es ankommt, mit Bezug auf sein Training («Morgen Longrun: heute Abend die grosse Portion Pasta»).",
 ].join("\n");
@@ -1083,9 +1131,17 @@ function formName(id: string | undefined): string | null {
   return ERNAEHRUNGSFORMEN.find((f) => f.id === id)?.name ?? null;
 }
 
-/** "vegetarisch · ohne Nüsse, Laktose · mag nicht: Pilze · Budget mittel · ~30 Min. kochen" */
+/**
+ * "vegetarisch · ohne Nüsse, Laktose · mag nicht: Pilze · Budget mittel · ~30 Min. kochen"
+ *
+ * Die Personenzahl haengt hinten an, sobald es mehr als eine ist — sie ist
+ * keine Vorliebe (hatVorlieben zaehlt sie nicht), gehoert aber in dieselbe
+ * Zeile, damit der Coach sie im Kontext und im Werkzeug-Ergebnis sieht.
+ */
 export function vorliebenZeile(v: ErnaehrungVorlieben | null | undefined): string {
-  if (!hatVorlieben(v)) return "keine Angaben";
+  const personen = lesePersonen(v?.personen) ?? 1;
+  const einkauf = personen > 1 ? `Einkauf für ${personen} Personen` : null;
+  if (!hatVorlieben(v)) return einkauf ? `keine Angaben zum Essen · ${einkauf}` : "keine Angaben";
   const teile: string[] = [];
   const form = formName(v!.form);
   if (form) teile.push(form.toLowerCase() === "alles" ? "isst alles" : form.toLowerCase());
@@ -1099,6 +1155,7 @@ export function vorliebenZeile(v: ErnaehrungVorlieben | null | undefined): strin
   if (budget) teile.push(`Budget ${budget.name.toLowerCase()}`);
   const koch = KOCHZEITEN.find((k) => k.id === v!.kochzeit);
   if (koch) teile.push(koch.id === "60" ? "kocht gerne länger" : `${koch.name.replace("Bis", "bis").replace("Etwa", "etwa")} kochen`);
+  if (einkauf) teile.push(einkauf);
   return teile.join(" · ");
 }
 
@@ -1162,9 +1219,13 @@ export function baueAnfrage(p: {
       ]
     : ["Keine Angaben zu Ernährungsform, Allergien, Budget oder Kochzeit — ausgewogene Mischkost mit gängigen Zutaten, mittleres Budget, etwa 30 Minuten Kochzeit."];
 
+  const personen = planPersonen(g);
   return [
     `<woche>\n${zeilen.join("\n")}\n</woche>`,
     `<vorlieben>\n${vorlieben.join("\n")}\n</vorlieben>`,
+    personen > 1
+      ? `<haushalt>\nEs essen ${personen} Personen mit: der Athlet und ${personen - 1} weitere. Einkaufsliste und fuerAlle gelten für alle ${personen}; portion, proteinG, Energie und Proteinziel für den Athleten.\n</haushalt>`
+      : "",
     p.anweisung?.trim() ? `<wunsch>\n${p.anweisung.trim().slice(0, MAX_ANWEISUNG)}\n</wunsch>` : "",
     p.nachbessern && p.nachbessern.length > 0
       ? `<nachbessern>\nDer erste Entwurf verstiess dagegen — diesmal NICHT:\n${p.nachbessern.map((x) => `- ${x}`).join("\n")}\n</nachbessern>`
@@ -1219,13 +1280,26 @@ export function kurznachricht(p: { plan: GespeicherterPlan; heute: string; ohneA
     );
     if (tag.fokus) zeilen.push(tag.fokus);
   }
-  zeilen.push("", "Die ganze Woche mit Portionen und Einkaufsliste steht in der App.");
+  const personen = planPersonen(plan.grundlage);
+  zeilen.push(
+    "",
+    `Die ganze Woche mit Portionen und Einkaufsliste${personen > 1 ? ` für ${personen} Personen` : ""} steht in der App — und als PDF zum Ausdrucken.`,
+  );
   if (p.ohneAngaben) {
     zeilen.push("", "Du hast mir noch nicht gesagt, was du isst und was nicht — vegi, vegan, Allergien, was du gar nicht magst. Sag es mir, dann passe ich den Plan an.");
   }
-  // Seit dem 25.09.2026 ein Knopf statt der Adresse im Text (Telegram).
-  zeilen.push("", ESSPLAN_VERWEIS);
+  // Seit dem 25.09.2026 ein Knopf statt der Adresse im Text (Telegram), seit
+  // dem 28.09. dazu die zwei PDFs (lib/essplanPdf.ts).
+  zeilen.push("", ESSPLAN_VERWEIS, pdfKnoepfe(plan.start));
   return zeilen.join("\n");
+}
+
+/**
+ * Die zwei PDFs als Knoepfe: in Telegram ein Tipp und die Datei kommt, im
+ * Web-Chat ein Link zum Herunterladen (lib/chatMarker.ts, [[pdfknopf: …]]).
+ */
+export function pdfKnoepfe(start: string): string {
+  return PDF_ARTEN.map((art) => pdfMarker(art, start, true)).join("\n");
 }
 
 /** Wo der Plan in der App steht — fuer den Link in Mail, Nachricht und /essplan. */
@@ -1271,9 +1345,10 @@ export function essplanHeuteText(p: {
       zeilen.push("", "Für heute steht nichts im Plan.");
     }
     if (p.plan.inhalt.einkaufsliste.length > 0) {
-      zeilen.push("", `**Einkaufsliste ${zeitraumText(p.plan.start)}**`, einkaufslisteText(p.plan.inhalt));
+      const personen = planPersonen(p.plan.grundlage);
+      zeilen.push("", `**Einkaufsliste ${zeitraumText(p.plan.start)}${personen > 1 ? ` · für ${personen} Personen` : ""}**`, einkaufslisteText(p.plan.inhalt));
     }
-    zeilen.push("", ESSPLAN_VERWEIS);
+    zeilen.push("", ESSPLAN_VERWEIS, pdfKnoepfe(p.plan.start));
     return { text: zeilen.join("\n"), angebot: false };
   }
   if (laeuftGerade(p.spur, p.jetztMs ?? Date.now())) {
@@ -1303,7 +1378,7 @@ export function einkaufslisteText(inhalt: EssplanInhalt): string {
 export function tagZeilen(tag: EssplanTag): string[] {
   return tag.mahlzeiten.map(
     (m) =>
-      `${MAHLZEIT_NAMEN[m.art]}${m.zeitpunkt ? ` (${m.zeitpunkt})` : ""}: ${m.gericht} — ${m.portion}${m.proteinG != null ? ` · ${m.proteinG} g Protein` : ""}`,
+      `${MAHLZEIT_NAMEN[m.art]}${m.zeitpunkt ? ` (${m.zeitpunkt})` : ""}: ${m.gericht} — ${m.portion}${m.proteinG != null ? ` · ${m.proteinG} g Protein` : ""}${m.fuerAlle ? ` · für alle: ${m.fuerAlle}` : ""}`,
   );
 }
 
@@ -1343,9 +1418,11 @@ export function kontextBlock(p: {
   }
   if (p.plan && planGiltAm(p.plan.start, p.heute)) {
     const g = p.plan.grundlage;
+    const personen = planPersonen(g);
     zeilen.push(
       `Aktueller Plan ${zeitraumText(p.plan.start)}` +
         (g.proteinZielG != null ? `, Proteinziel ${g.proteinZielG} g/Tag` : "") +
+        (personen > 1 ? `, Einkaufsliste und Mengen für ${personen} Personen` : "") +
         (p.plan.geaendertAm ? ", seither von dir angepasst" : "") +
         ":",
     );
@@ -1354,7 +1431,13 @@ export function kontextBlock(p: {
       const mahlzeiten = tagInhalt.mahlzeiten.map((m) => `${MAHLZEIT_NAMEN[m.art].slice(0, 1)}: ${m.gericht} (${m.portion})`).join(" | ");
       zeilen.push(`- ${datumKurz(tagInhalt.datum)}${tagInhalt.datum === p.heute ? " (heute)" : ""}${grund ? ` [${grund.training}]` : ""}: ${mahlzeiten}`);
     }
-    zeilen.push("Fragen zum Essplan beantwortest du NUR aus diesem Block. Die Einkaufsliste holst du mit manage_meal_plan (einkaufsliste).");
+    zeilen.push(
+      "Fragen zum Essplan beantwortest du NUR aus diesem Block. Die Einkaufsliste holst du mit manage_meal_plan (einkaufsliste). Will er die Einkaufsliste oder den Essensplan als PDF, Datei oder zum Ausdrucken: manage_meal_plan (pdf) — die Datei hängt der Code an deine Antwort.",
+    );
+    const eingestellt = lesePersonen(p.vorlieben?.personen) ?? 1;
+    if (eingestellt !== personen) {
+      zeilen.push(`Eingestellt sind inzwischen ${personenText(eingestellt)}, der Plan ist für ${personenText(personen)} gerechnet — Liste und Mengen passen erst mit einem neuen Plan (erstellen).`);
+    }
   } else if (tag && tag !== KEIN_PLAN) {
     zeilen.push("Für heute liegt noch kein Plan vor.");
   }

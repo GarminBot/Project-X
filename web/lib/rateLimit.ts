@@ -92,6 +92,14 @@ export const ERNAEHRUNG_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 10
 export const ESSPLAN_REGEL: LimitRegel = { maxVersuche: 4, fensterMinuten: 60, sperreMinuten: 60 };
 
 /**
+ * Einkaufsliste und Essensplan als PDF (Seite, Chat, Telegram-Knopf). Kostet
+ * kein Modell, aber jede Datei in Telegram ist eine Nachricht — und ein Knopf
+ * laesst sich beliebig oft tippen. Zwanzig in zehn Minuten reichen fuer jedes
+ * Hin und Her zwischen Handy und Drucker.
+ */
+export const PDF_REGEL: LimitRegel = { maxVersuche: 20, fensterMinuten: 10, sperreMinuten: 10 };
+
+/**
  * Strava-Beschreibung von Hand schreiben oder entfernen (Aktivitaets-Karte).
  * Jeder Klick kostet zwei Strava-Aufrufe gegen das Kontingent der GANZEN
  * Anwendung — zwanzig in zehn Minuten reichen fuer jedes Hin und Her.

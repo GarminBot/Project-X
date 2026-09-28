@@ -30,7 +30,18 @@ import Wochenplan from "@/components/ernaehrung/Wochenplan";
 import EssplanAngaben from "@/components/ernaehrung/EssplanAngaben";
 import EssplanErstellen from "@/components/ernaehrung/EssplanErstellen";
 import { ladeAktuellenEssplan } from "@/lib/essplanRepo";
-import { datumKurz, hatVorlieben, KEIN_PLAN, laeuftGerade, leseVersandtag, VERSAND_AB_STUNDE, VERSANDTAG_NAMEN, vorliebenZeile, zeitraumText } from "@/lib/essplan";
+import {
+  datumKurz,
+  hatVorlieben,
+  KEIN_PLAN,
+  laeuftGerade,
+  lesePersonen,
+  leseVersandtag,
+  VERSAND_AB_STUNDE,
+  VERSANDTAG_NAMEN,
+  vorliebenZeile,
+  zeitraumText,
+} from "@/lib/essplan";
 
 export const metadata = { title: "Ernährung" };
 // Der Knopf "Wochenplan erstellen" stoesst im Hintergrund an. Nur ohne
@@ -150,7 +161,7 @@ export default async function ErnaehrungPage() {
             </div>
           ) : null}
           {essplan ? (
-            <Wochenplan plan={essplan} heute={heuteIso} />
+            <Wochenplan plan={essplan} heute={heuteIso} personenEingestellt={lesePersonen(profile.ernaehrungVorlieben?.personen) ?? 1} />
           ) : (
             <Leer text="Noch kein Plan für diese Woche." />
           )}

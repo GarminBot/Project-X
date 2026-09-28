@@ -362,8 +362,12 @@ test("Kurznachricht: der heutige Tag, Proteinziel, Link — und die Rueckfrage, 
   assert.match(text, /\*\*Dein Ernährungsplan für Mo 28\.09\.–So 04\.10\. steht\.\*\*/);
   assert.match(text, /Proteinziel 130 g pro Tag · trinken 2\.4–3\.6 l je nach Training\./);
   assert.match(text, /Heute: Overnight Oats · Reste vom Vorabend · Linsencurry mit Reis · Snack: Banane\./);
-  // Seit dem 25.09.2026 ein Verweis (in Telegram ein Knopf), keine Adresse im Text.
-  assert.match(text, /\[\[link: Ganzer Essplan \| \/ernaehrung#wochenplan\]\]$/);
+  // Seit dem 25.09.2026 ein Verweis (in Telegram ein Knopf), keine Adresse im
+  // Text — seit dem 28.09. gefolgt von den zwei PDFs als Knoepfe.
+  assert.match(
+    text,
+    /\[\[link: Ganzer Essplan \| \/ernaehrung#wochenplan\]\]\n\[\[pdfknopf: einkaufsliste 2026-09-28\]\]\n\[\[pdfknopf: essensplan 2026-09-28\]\]$/,
+  );
   assert.doesNotMatch(text, /https?:\/\//);
   assert.doesNotMatch(text, /noch nicht gesagt/);
   assert.ok(text.length < 900, `kurz heisst kurz: ${text.length} Zeichen`);

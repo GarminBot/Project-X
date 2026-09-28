@@ -23,6 +23,8 @@ import {
   KOCHZEITEN,
   MAX_ABNEIGUNGEN,
   MAX_ALLERGIEN_TEXT,
+  PERSONEN_MAX,
+  PERSONEN_MIN,
   VERSAND_AB_STUNDE,
   VERSANDTAG_NAMEN,
   VERSANDTAGE,
@@ -45,8 +47,11 @@ export default function EssplanAngaben({
   const [abneigungen, setAbneigungen] = useState(vorlieben?.abneigungen ?? "");
   const [budget, setBudget] = useState<string | null>(vorlieben?.budget ?? null);
   const [kochzeit, setKochzeit] = useState<string | null>(vorlieben?.kochzeit ?? null);
+  // Nie gewaehlt = keine Wahl dargestellt; gerechnet wird dann fuer einen.
+  const [personen, setPersonen] = useState<number | null>(vorlieben?.personen ?? null);
 
   const tagQ = useAktion();
+  const personenQ = useAktion();
   const formQ = useAktion();
   const allergienQ = useAktion();
   const allergienTextQ = useAktion();
@@ -148,6 +153,46 @@ export default function EssplanAngaben({
         }}
         quittung={<Quittung zustand={kochzeitQ.zustand} text={kochzeitQ.fehler} />}
       />
+
+      <div>
+        <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-x-3">
+          <span id="ep-personen" className="text-[12.5px] text-muted">
+            Für wie viele Personen kaufst du ein?
+          </span>
+          <Quittung zustand={personenQ.zustand} text={personenQ.fehler} />
+        </div>
+        <div className="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="ep-personen">
+          {Array.from({ length: PERSONEN_MAX - PERSONEN_MIN + 1 }, (_, i) => PERSONEN_MIN + i).map((n) => {
+            const aktiv = personen === n;
+            return (
+              <button
+                key={n}
+                type="button"
+                role="radio"
+                aria-checked={aktiv}
+                aria-label={n === 1 ? "Nur für mich" : `${n} Personen`}
+                onClick={() => {
+                  setPersonen(n);
+                  speichere(personenQ, { personen: n });
+                }}
+                className={[
+                  "min-w-[2.25rem] rounded-full border px-3 py-1 text-[13px] transition-colors",
+                  aktiv
+                    ? "border-[color:var(--brand-line)] bg-[color:var(--brand-tint)] font-medium text-ink"
+                    : "border-hairline text-muted hover:border-rule",
+                ].join(" ")}
+              >
+                {n}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-2 max-w-[80ch] text-[11.5px] leading-snug text-faint">
+          {personen != null && personen > 1
+            ? `Dein Plan bleibt auf dich abgestimmt. Einkaufsliste und Mengen gelten für alle ${personen} — ab dem nächsten Plan.`
+            : "Dein Plan bleibt auf dich abgestimmt. Kochst du für mehrere, rechnen Einkaufsliste und Mengen für alle — ohne Angabe für dich allein."}
+        </p>
+      </div>
 
       {mitVersandtag ? (
         <div>

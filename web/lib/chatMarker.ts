@@ -16,12 +16,21 @@
 // sonst steht woertlich "[[antworten: ...]]" in der Nachricht.
 
 import { RPE_HINWEIS } from "./rpeSkala";
+import { istPdfArt, PDF_NAMEN, type PdfArt } from "./essplanDatei";
 
 /** Antwort-Chip. `senden` = ein Tipp schickt sofort, sonst wird vorgefuellt. */
 export type Antwortchip = { text: string; senden: boolean };
 
 /** Ein Verweis in die App — Beschriftung und Pfad, nie eine fremde Adresse. */
 export type ChatVerweis = { text: string; pfad: string };
+
+/**
+ * Ein PDF zum Wochen-Essplan (28.09.2026). `knopf: false` = die Datei gehoert
+ * zu DIESER Nachricht (der Athlet hat danach gefragt) — Telegram schickt sie
+ * gleich mit. `knopf: true` = sie wird angeboten — Telegram zeigt einen Knopf.
+ * Im Web-Chat ist beides ein Link zum Herunterladen.
+ */
+export type ChatPdf = { art: PdfArt; start: string; knopf: boolean };
 
 export type MarkerErgebnis = {
   /** Der Text ohne jeden Marker, so wie er angezeigt oder verschickt wird. */
@@ -43,6 +52,8 @@ export type MarkerErgebnis = {
    * zum Antippen. Setzt der Code, seit dem 26.09.2026.
    */
   morgenCheck: string | null;
+  /** PDFs zum Essplan ([[pdf: einkaufsliste 2026-09-28]], [[pdfknopf: …]]) — setzt der Code. */
+  pdfs: ChatPdf[];
 };
 
 // Tolerant gegenueber Gross-/Kleinschreibung und Leerzeichen, weil das Modell
@@ -70,6 +81,15 @@ const RE_VERBINDEN = /\[\[\s*verbinden\s*\]\]/gi;
 const RE_RPE = /\[\[\s*rpe\s*:\s*([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\s*\]\]/gi;
 const RE_VERWEIS = /\[\[\s*link\s*:([^\]]{0,300}?)\]\]/gi;
 const RE_MORGEN = /\[\[\s*morgencheck\s*:\s*(\d{4}-\d{2}-\d{2})\s*\]\]/gi;
+// Seit dem 28.09.2026: die Einkaufsliste und der Essensplan als PDF. Die Art
+// wird erst beim Lesen geprueft (istPdfArt) — ein unbekannter Name faellt so
+// trotzdem aus dem Text.
+const RE_PDF = /\[\[\s*pdf(knopf)?\s*:\s*([a-z]{1,20})\s+(\d{4}-\d{2}-\d{2})\s*\]\]/gi;
+
+/** Der Marker zu einem PDF — gebaut nur hier, gelesen nur in leseMarker(). */
+export function pdfMarker(art: PdfArt, start: string, knopf: boolean): string {
+  return `[[pdf${knopf ? "knopf" : ""}: ${art} ${start}]]`;
+}
 
 /** Wie der Coach die vier Items frueher selbst fragte — fuer WhatsApp und den Rueckfall ohne Karte. */
 export const MORGEN_FRAGE_TEXT = "Kurz in Zahlen von 1 bis 5: Müdigkeit, Muskelkater, Stress, Motivation?";
@@ -115,7 +135,7 @@ function zerlege(roh: string, senden: boolean): Antwortchip[] {
  * waehrend des Streamings — dann wird ein angefangener Marker mit abgeschnitten.
  */
 export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
-  if (!inhalt) return { text: "", chips: [], verbinden: false, rpe: null, verweise: [], morgenCheck: null };
+  if (!inhalt) return { text: "", chips: [], verbinden: false, rpe: null, verweise: [], morgenCheck: null, pdfs: [] };
 
   const chips: Antwortchip[] = [];
   for (const m of inhalt.matchAll(RE_ANTWORTEN)) chips.push(...zerlege(m[1], true));
@@ -138,13 +158,26 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
   let morgenCheck: string | null = null;
   for (const m of inhalt.matchAll(RE_MORGEN)) morgenCheck = m[1];
 
+  // Je Art und Plan einmal; steht eine Datei als Beilage UND als Knopf da,
+  // gilt die Beilage — sie wird ohnehin geschickt.
+  const pdfs: ChatPdf[] = [];
+  for (const m of inhalt.matchAll(RE_PDF)) {
+    const art = m[2].toLowerCase();
+    if (!istPdfArt(art)) continue;
+    const pdf: ChatPdf = { art, start: m[3], knopf: Boolean(m[1]) };
+    const da = pdfs.findIndex((x) => x.art === pdf.art && x.start === pdf.start);
+    if (da < 0) pdfs.push(pdf);
+    else if (!pdf.knopf) pdfs[da] = pdf;
+  }
+
   let text = inhalt
     .replace(RE_ANTWORTEN, "")
     .replace(RE_VORSCHLAEGE, "")
     .replace(RE_VERBINDEN, "")
     .replace(RE_RPE, "")
     .replace(RE_VERWEIS, "")
-    .replace(RE_MORGEN, "");
+    .replace(RE_MORGEN, "")
+    .replace(RE_PDF, "");
 
   // AUFFANGNETZ. Alles, was noch wie ein Marker aussieht, fliegt raus — auch
   // wenn wir den Namen nicht kennen ([[options: …]], [[connect]]) oder das
@@ -188,7 +221,7 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
     return true;
   });
 
-  return { text: text.trimEnd(), chips: eindeutig.slice(0, MAX_CHIPS), verbinden, rpe, verweise, morgenCheck };
+  return { text: text.trimEnd(), chips: eindeutig.slice(0, MAX_CHIPS), verbinden, rpe, verweise, morgenCheck, pdfs };
 }
 
 /**
@@ -221,7 +254,33 @@ export function strippeMarker(inhalt: string, appUrl?: string): string {
  * zuletzt angeboten hat.
  */
 export function ohneCodeMarker(inhalt: string): string {
-  return inhalt.replace(RE_RPE, "").replace(RE_VERWEIS, "").replace(RE_MORGEN, "").trimEnd();
+  return inhalt.replace(RE_RPE, "").replace(RE_VERWEIS, "").replace(RE_MORGEN, "").replace(RE_PDF, "").trimEnd();
+}
+
+// ── BEILAGEN AUS WERKZEUGEN ─────────────────────────────────────────────────
+//
+// Ein Werkzeug kann eine Datei an die Antwort haengen (manage_meal_plan, pdf).
+// Es gibt sie als Marker in seinem Ergebnis zurueck; die Werkzeug-Schleifen
+// (lib/chatbot.ts, app/api/coach/route.ts, lib/proaktivRunde.ts) nehmen sie
+// dort heraus, BEVOR das Modell das Ergebnis liest, und haengen sie an die
+// fertige Antwort. Das Modell sieht den Marker nie — es soll ihn nicht
+// nachahmen — und kann ihn nicht vergessen, weil der Code ihn anhaengt.
+
+/** Nimmt die Beilagen ([[pdf: …]]) aus einem Werkzeug-Ergebnis. */
+export function trenneBeilagen(ergebnis: string): { text: string; beilagen: string[] } {
+  const beilagen = [...ergebnis.matchAll(RE_PDF)].map((m) => m[0]);
+  if (beilagen.length === 0) return { text: ergebnis, beilagen };
+  return { text: ergebnis.replace(RE_PDF, "").trimEnd(), beilagen };
+}
+
+/**
+ * Haengt Beilagen an die fertige Antwort — jede einmal, keine, die schon
+ * dasteht. Nur ANGEHAENGT, der Text davor bleibt Zeichen fuer Zeichen gleich:
+ * der Web-Chat hat ihn schon gestreamt und schickt nur noch den Rest.
+ */
+export function mitBeilagen(antwort: string, beilagen: string[]): string {
+  const neu = [...new Set(beilagen)].filter((b) => !antwort.includes(b));
+  return neu.length > 0 ? `${antwort}\n\n${neu.join("\n")}` : antwort;
 }
 
 /** Die Zeilen, die strippeMarker unter den Text schreibt — Antworten, Skala, Verweise. */
@@ -237,6 +296,12 @@ export function markerAlsText(m: MarkerErgebnis, appUrl?: string): string[] {
     zusatz.push(`Geräte verbinden: ${appUrl ? `${appUrl}/verbindungen` : "unter Verbindungen in der App"}`);
   }
   for (const v of m.verweise) zusatz.push(appUrl ? `${v.text}: ${appUrl}${v.pfad}` : v.text);
+  // Ohne Knopf und ohne Dateiversand (WhatsApp, Rueckfall): die Seite, auf der
+  // die Knoepfe stehen. Kein direkter Link auf die Datei — der oeffnet sich im
+  // Browser des Telefons, und ohne Anmeldung dort kaeme nur eine Absage.
+  for (const p of m.pdfs) {
+    zusatz.push(`${PDF_NAMEN[p.art]} als PDF: ${appUrl ? `${appUrl}/ernaehrung#wochenplan` : "in der App unter Ernährung"}`);
+  }
   return zusatz;
 }
 

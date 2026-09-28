@@ -6,20 +6,48 @@
 //
 // Ein Tag je Zeile zum Aufklappen, heute offen. Die Einkaufsliste darunter,
 // ebenfalls zum Aufklappen — sie ist so lang wie der Rest zusammen.
+//
+// Seit dem 28.09.2026 oben die zwei PDFs (lib/essplanPdf.ts) und, wenn der
+// Plan fuer mehrere Personen gerechnet ist, je Mahlzeit die Mengen fuer alle.
 
 import type { EssplanZeile } from "@/lib/essplanRepo";
-import { datumKurz, literText, MAHLZEIT_NAMEN } from "@/lib/essplan";
+import { datumKurz, literText, MAHLZEIT_NAMEN, personenText, planPersonen } from "@/lib/essplan";
+import { PDF_ARTEN, pdfKnopfText, pdfPfad } from "@/lib/essplanDatei";
 
 function tausender(n: number): string {
   return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "'");
 }
 
-export default function Wochenplan({ plan, heute }: { plan: EssplanZeile; heute: string }) {
+export default function Wochenplan({
+  plan,
+  heute,
+  personenEingestellt = 1,
+}: {
+  plan: EssplanZeile;
+  heute: string;
+  /** Die heutige Einstellung — weicht sie vom Plan ab, sagt die Seite, dass erst ein neuer Plan sie uebernimmt. */
+  personenEingestellt?: number;
+}) {
   const g = plan.grundlage;
   const artikel = plan.inhalt.einkaufsliste.reduce((n, k) => n + k.artikel.length, 0);
+  const personen = planPersonen(g);
 
   return (
     <div>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {PDF_ARTEN.map((art) => (
+          <a key={art} href={pdfPfad(art, plan.start)} download className="knopf-zweit-klein">
+            {pdfKnopfText(art)}
+          </a>
+        ))}
+        {personen > 1 ? <span className="text-[12px] text-muted">Mengen für {personen} Personen</span> : null}
+      </div>
+      {personenEingestellt !== personen ? (
+        <p className="mb-3 max-w-[70ch] text-[12px] leading-snug text-muted">
+          Dieser Plan ist für {personenText(personen)} gerechnet, eingestellt {personenEingestellt === 1 ? "ist" : "sind"} {personenText(personenEingestellt)}.
+          „Neu erstellen“ rechnet Einkaufsliste und Mengen neu.
+        </p>
+      ) : null}
       <ol className="divide-y divide-hairline border-y border-hairline">
         {plan.inhalt.tage.map((tag) => {
           const grund = g.tage.find((x) => x.datum === tag.datum);
@@ -53,6 +81,11 @@ export default function Wochenplan({ plan, heute }: { plan: EssplanZeile; heute:
                             {m.proteinG != null ? ` · ${m.proteinG} g Protein` : ""}
                             {m.zeitpunkt ? ` · ${m.zeitpunkt}` : ""}
                           </span>
+                          {personen > 1 && m.fuerAlle ? (
+                            <span className="block text-[12px] leading-snug text-muted">
+                              Für alle {personen}: {m.fuerAlle}
+                            </span>
+                          ) : null}
                         </span>
                       </li>
                     ))}
@@ -76,7 +109,7 @@ export default function Wochenplan({ plan, heute }: { plan: EssplanZeile; heute:
 
       <details className="group mt-4">
         <summary className="flex cursor-pointer list-none items-baseline justify-between gap-3 [&::-webkit-details-marker]:hidden">
-          <span className="text-[13.5px] font-medium text-ink">Einkaufsliste</span>
+          <span className="text-[13.5px] font-medium text-ink">Einkaufsliste{personen > 1 ? ` für ${personen} Personen` : ""}</span>
           <span className="text-[12px] text-muted">
             {artikel} Artikel <span aria-hidden="true" className="inline-block text-faint transition-transform group-open:rotate-90">›</span>
           </span>

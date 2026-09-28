@@ -34,7 +34,7 @@ import { buildContext } from "./nutritionStore";
 import { getAthleteProfile } from "./repo";
 import { ladeEssplanGrundlage } from "./essplanGrundlage";
 import { merkeEssplanSpur, speichereEssplan, type EssplanZeile } from "./essplanRepo";
-import { baueAnfrage, ESSPLAN_SCHEMA, ESSPLAN_SYSTEM, leseEntwurf, planZeitraum, proteinBefunde, verstoesse, type Verstoss } from "./essplan";
+import { baueAnfrage, ESSPLAN_SCHEMA, ESSPLAN_SYSTEM, leseEntwurf, planPersonen, planZeitraum, proteinBefunde, verstoesse, type Verstoss } from "./essplan";
 
 export type EssplanQuelle = "automatisch" | "seite" | "coach";
 
@@ -130,7 +130,7 @@ export async function erstelleEssplan(
       continue;
     }
 
-    const gelesen = leseEntwurf(roh, zeitraum);
+    const gelesen = leseEntwurf(roh, zeitraum, planPersonen(grundlage));
     if (!gelesen.ok) {
       grund = `Der Entwurf war unvollständig: ${gelesen.fehler.slice(0, 3).join(" ")}`;
       nachbessern = gelesen.fehler.slice(0, 8);

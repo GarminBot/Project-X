@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { leseMarker } from "@/lib/chatMarker";
+import { pdfKnopfText, pdfPfad } from "@/lib/essplanDatei";
 import RpeSkala from "@/components/coach/RpeSkala";
 import MorgenKarte from "@/components/coach/MorgenKarte";
 import type { MorgenStand } from "@/lib/morgenCheck";
@@ -438,12 +439,21 @@ export default function CoachChat({
                   const stand = marker.rpe ? rpeStand?.[marker.rpe] : undefined;
                   return (
                     <>
-                      {marker.verweise.length > 0 && (
+                      {(marker.verweise.length > 0 || marker.pdfs.length > 0) && (
                         <div className="flex flex-wrap gap-2 pt-1.5">
                           {marker.verweise.map((v) => (
                             <Link key={v.pfad} href={v.pfad} className={chip}>
                               {v.text} →
                             </Link>
+                          ))}
+                          {/* Die PDFs zum Essplan: ein Link zum Herunterladen, ob
+                              der Athlet danach gefragt hat oder sie angeboten
+                              werden (in Telegram: Datei bzw. Knopf). Ein <a>,
+                              kein <Link> — die Antwort ist eine Datei. */}
+                          {marker.pdfs.map((p) => (
+                            <a key={`${p.art}-${p.start}`} href={pdfPfad(p.art, p.start)} download className={chip}>
+                              {pdfKnopfText(p.art)} ↓
+                            </a>
                           ))}
                         </div>
                       )}

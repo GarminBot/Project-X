@@ -26,7 +26,8 @@ import { ladePlanSicht, getPlanAdherence } from "./plan";
 import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "./engines/planAbsicht";
 import { ESS_NACHFASSEN, mussEssenNachfassen } from "./engines/essAbsicht";
 import { FORMAT_KURZ } from "./textFormat";
-import { appendUserNote, coachTools, dispatchCoachTool, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
+import { appendUserNote, coachTools, dispatchMitBeilagen, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
+import { mitBeilagen } from "./chatMarker";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
 import { WERKZEUG_AUSFALL_HINWEIS } from "./coach";
 import { stilFuer, stilSuffix } from "./coachStil";
@@ -426,6 +427,9 @@ ${ernaehrungOut.text}</jetzt>` },
   );
   let currentMessages = chatMessages;
   let reply = "";
+  // Dateien, die ein Werkzeug an die Antwort haengt (manage_meal_plan, pdf) —
+  // der Code haengt sie an, nicht das Modell (lib/chatMarker.ts).
+  const beilagen: string[] = [];
   // Text einer einzelnen Runde, zwischengepuffert — siehe die ausfuehrliche
   // Begruendung im Zwilling app/api/coach/route.ts. Kurz: der Text VOR einem
   // Werkzeug-Aufruf ist vorlaeufig und wurde frueher ungetrennt mit der
@@ -589,7 +593,7 @@ ${ernaehrungOut.text}</jetzt>` },
       toolUses.map(async (toolUse) => ({
         type: "tool_result" as const,
         tool_use_id: toolUse.id,
-        content: await dispatchCoachTool(userId, toolUse, userText),
+        content: await dispatchMitBeilagen(userId, toolUse, userText, beilagen),
       })),
     );
 
@@ -706,6 +710,7 @@ ${ernaehrungOut.text}</jetzt>` },
       "Da ist bei mir gerade etwas schiefgelaufen — ich konnte deine Nachricht nicht zu Ende verarbeiten. Sie ist aber angekommen: schick sie mir bitte nochmal, am besten in einem Satz pro Änderung.";
   }
 
+  reply = mitBeilagen(reply, beilagen);
   await addCoachMessage(userId, "assistant", reply);
   turnLog.replyChars = reply.length;
   await recordCoachTurn(userId, turnLog);
