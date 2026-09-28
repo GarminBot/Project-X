@@ -38,7 +38,7 @@ const { eq, sql } = await import("drizzle-orm");
 const { encrypt } = await import("../lib/vault.ts");
 const { todayIsoIn, shiftIsoDate } = await import("../lib/time.ts");
 const ablauf = await import("../lib/stravaBeschreibungAblauf.ts");
-const { schreibeStravaBeschreibungen, beschreibeVonHand, darfReservieren, stravaSicht, MAX_VERSUCHE } = ablauf;
+const { schreibeStravaBeschreibungen, beschreibeVonHand, darfReservieren, stravaSicht, fuehreAus, findeStravaZeile, MAX_VERSUCHE } = ablauf;
 const { executeStravaTextTool } = await import("../lib/stravaTextTool.ts");
 const { syncAllProviders } = await import("../lib/sync.ts");
 
@@ -49,6 +49,8 @@ const strava = {
   beschreibung: new Map(),
   /** "PUT 123" oder "123" -> { status } */
   stoerung: new Map(),
+  /** Kennung -> Millisekunden, die das LESEN dauert (fuer den Gleichzeitigkeits-Fall). */
+  langsam: new Map(),
   anfragen: [],
   /** Was die Liste /athlete/activities liefert (fuer den Sync-Durchgang). */
   liste: [],
@@ -70,7 +72,9 @@ globalThis.fetch = async (url, init) => {
       strava.beschreibung.set(id, b.description);
       return Response.json({ id: Number(id), description: b.description });
     }
-    return Response.json({ id: Number(id), description: strava.beschreibung.get(id) || null });
+    const beschreibung = strava.beschreibung.get(id) || null;
+    if (strava.langsam.has(id)) await new Promise((r) => setTimeout(r, strava.langsam.get(id)));
+    return Response.json({ id: Number(id), description: beschreibung });
   }
   if (u.startsWith("https://www.strava.com/api/v3/athlete/activities")) {
     const seite = Number(new URL(u).searchParams.get("page") ?? "1");
@@ -169,6 +173,10 @@ test("darfReservieren: automatisch nie ueber eine Entscheidung des Athleten, von
   assert.equal(darfReservieren({ stand: "weg", am: alt }, jetzt, "automatisch"), false);
   assert.equal(darfReservieren({ stand: "laeuft", am: frisch }, jetzt, "automatisch"), false);
   assert.equal(darfReservieren({ stand: "laeuft", am: alt }, jetzt, "automatisch"), true, "liegengeblieben");
+  // Liegengeblieben MIT Text: ein Eingriff von Hand (vielleicht ein Entfernen)
+  // brach ab — das nimmt der automatische Lauf nicht auf, der Athlet schon.
+  assert.equal(darfReservieren({ stand: "laeuft", text: "Longrun · …", am: alt }, jetzt, "automatisch"), false);
+  assert.equal(darfReservieren({ stand: "laeuft", text: "Longrun · …", am: alt }, jetzt, "hand"), true);
   assert.equal(darfReservieren({ stand: "fehler", am: frisch, versuche: 1 }, jetzt, "automatisch"), false, "nicht jeden Takt");
   assert.equal(darfReservieren({ stand: "fehler", am: alt, versuche: 1 }, jetzt, "automatisch"), true);
   assert.equal(darfReservieren({ stand: "fehler", am: alt, versuche: MAX_VERSUCHE }, jetzt, "automatisch"), false, "aufgegeben");
@@ -204,12 +212,54 @@ test("der naechste Takt schreibt nichts mehr — und zwei gleichzeitige Laeufe g
   const id = await konto();
   await geplant(id, { title: "Longrun Zone 1-2" });
   const e = await stravaEinheit(id);
-  // Webhook und Cron werden von derselben neuen Aktivitaet ausgeloest.
+  // Webhook und Cron werden von derselben neuen Aktivitaet ausgeloest. Das
+  // Lesen dauert hier absichtlich: ohne Reservierung laesen beide Laeufe die
+  // leere Beschreibung, bevor einer schreibt — ohne Verzoegerung hinge das am
+  // Zufall der Reihenfolge, und der Test waere auch ohne Reservierung gruen.
+  strava.langsam.set(e.externalId, 150);
   const [a, b] = await Promise.all([schreibeStravaBeschreibungen(id), schreibeStravaBeschreibungen(id)]);
+  strava.langsam.delete(e.externalId);
   assert.equal(a + b, 1, "genau ein Lauf hat geschrieben");
   assert.equal(await schreibeStravaBeschreibungen(id), 0);
   assert.equal(puts(e.externalId), 1, "ein PUT, nicht zwei");
   assert.equal(strava.beschreibung.get(e.externalId).split("sniixx.com").length - 1, 1, "ein Block, nicht zwei");
+});
+
+test("zwei Laeufe mit demselben Stand: die Reservierung laesst genau einen schreiben", async () => {
+  // Der Test darueber geht durch schreibeStravaBeschreibungen, und dort
+  // entscheidet der Zufall der Reihenfolge, ob der zweite Lauf die Liste noch
+  // VOR der Reservierung des ersten liest — die Gegenprobe ohne Reservierung
+  // blieb dort gruen. Hier bekommen beide denselben Stand in die Hand, und das
+  // langsame Lesen haelt beide vor dem Schreiben auf: ohne Reservierung
+  // schreiben zwingend beide.
+  const id = await konto();
+  await geplant(id, { title: "Longrun Zone 1-2" });
+  const e = await stravaEinheit(id);
+  const zeile = await findeStravaZeile(id, e.id);
+  assert.equal(zeile.stravaBeschreibung, null);
+  strava.langsam.set(e.externalId, 150);
+  const [a, b] = await Promise.all([fuehreAus(id, zeile, "t", { art: "automatisch" }), fuehreAus(id, zeile, "t", { art: "automatisch" })]);
+  strava.langsam.delete(e.externalId);
+  assert.deepEqual([a.status, b.status].sort(), ["belegt", "geschrieben"]);
+  assert.equal(puts(e.externalId), 1);
+  assert.equal(strava.beschreibung.get(e.externalId), BLOCK("Longrun Zone 1-2"));
+});
+
+test("ein abgebrochenes Entfernen von Hand: der automatische Lauf schreibt den Block nicht zurueck", async () => {
+  const id = await konto();
+  await geplant(id, { title: "Longrun Zone 1-2" });
+  const e = await stravaEinheit(id, { beschreibung: "Eigene Notiz." });
+  await schreibeStravaBeschreibungen(id);
+  // So sieht es aus, wenn das Entfernen bei Strava durchging, die Function
+  // aber vor dem Vermerk abgebrochen wurde: Strava ohne Block, bei uns eine
+  // liegengebliebene Reservierung mit dem alten Text.
+  strava.beschreibung.set(e.externalId, "Eigene Notiz.");
+  const alt = await stand(e.id);
+  await db.update(activities).set({ stravaBeschreibung: { ...alt, stand: "laeuft", am: "2026-01-01T00:00:00.000Z" } }).where(eq(activities.id, e.id));
+  const vorher = puts(e.externalId);
+  assert.equal(await schreibeStravaBeschreibungen(id), 0);
+  assert.equal(puts(e.externalId), vorher, "kein PUT");
+  assert.equal(strava.beschreibung.get(e.externalId), "Eigene Notiz.");
 });
 
 test("Schalter aus, Einrichtung laeuft, kein Schreibrecht: kein einziger Abruf bei Strava", async () => {

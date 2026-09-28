@@ -85,7 +85,12 @@ export function darfReservieren(
 ): boolean {
   if (vorher == null) return true;
   const alt = jetztMs - new Date(vorher.am).getTime() > RESERVIERUNG_FRIST_MS || Number.isNaN(new Date(vorher.am).getTime());
-  if (vorher.stand === "laeuft") return alt;
+  // Eine liegengebliebene Reservierung MIT Text stammt von einem Eingriff von
+  // Hand an einem schon geschriebenen Block — womoeglich von einem "entfernen",
+  // das nach dem Schreiben bei Strava abbrach. Die nimmt der automatische Lauf
+  // nicht auf: er wuerde den Block sonst wieder hinschreiben. Wiederholen kann
+  // es der Athlet selbst.
+  if (vorher.stand === "laeuft") return alt && (art === "hand" || !vorher.text);
   if (art === "hand") return true;
   if (vorher.stand === "fehler") return alt && (vorher.versuche ?? 0) < MAX_VERSUCHE;
   return false;

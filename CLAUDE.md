@@ -66,6 +66,7 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
 
 - **Wochen-Ernährungsplan (24.09.2026):** der Plan gilt 7 Tage ab dem Versandtag; `ladeAktuellenEssplan` (lib/essplanRepo.ts) ist die EINE Auflösung für Seite, Coach und Werkzeug; `verstoesse()` (lib/essplan.ts) prüft jeden Entwurf und jeden Tausch gegen Ernährungsform und Allergien und wird nicht umgangen — ein Plan mit Allergen geht nie raus. Vorgewählt ist nichts: Versandtag NULL heisst nie gefragt, und ohne Antwort kommt kein Plan.
 - **Übungsvideos wählen die Athleten gemeinsam (24.09.2026):** `lib/uebungVideoWahl.ts` ist die EINE Regel (gesperrt = für alle weg je Übung, jüngste Wahl vor der Liste, „geprüft" ab 3), angewendet auf /plan über `mitVideoWahl`. Der Schlüssel einer Übung kommt NUR aus ihrem Namen, nie aus der Beschreibung — sonst sperrt ein „passt nicht" an „Einwärmen … Kniebeuge" das Video der echten Kniebeuge für alle. Die Sperre steht ohne Person in `uebung_videos` und überlebt jede Kontolöschung; persönlich ist nur `uebung_video_urteile`. Einwilligung je Video-ID, der Spieler genau einmal im Dokument.
+- **Strava-Beschreibung nach dem Training (28.09.2026):** Sniixx schreibt „<Einheit> · Trainingsplan von Sniixx Coach / sniixx.com" in die Beschreibung der Strava-Aktivität — nur diese Signatur (so entschieden), nie Messwerte, der Titel bleibt. Die Beschreibung gehört dem Athleten: ersetzt wird nur unser eigener Block, Zeichen für Zeichen wiedererkannt (`activities.strava_beschreibung.text`), gelesen direkt vor dem Schreiben. Alle drei Wege (Sync, Aktivitäts-Karte, Werkzeug `edit_strava_description`) gehen durch `fuehreAus` in lib/stravaBeschreibungAblauf.ts; welche Einheit es war, sagt `erfuellteEinheit` (dieselbe Zuordnung wie der Soll-Ist-Abgleich). Schreiben nur mit `activity:write` in `connections.meta.scope` — jede Verbindung von vor dem 28.09. hat es nicht und muss neu verbinden (nie vorher trennen: Trennen löscht die Strava-Trainings).
 - **WhatsApp von sich aus nur über `sendeWhatsAppVonSichAus` (26.09.2026):** Meta nimmt freien Text nur 24 h nach der letzten Nachricht des Athleten an. Wer für eine Nachricht von sich aus `sendWhatsAppMessage` direkt nimmt, verliert sie nach einem stillen Tag (131047). Die Funktion prüft das Fenster und schickt sonst die Vorlage aus lib/whatsappVorlage.ts; die wartende Nachricht liegt in `connections.meta`.
 - **Fremde Adressen nur über `lib/fremdAbruf.ts` (24.09.2026):** Die Streckensuche ruft als erster Code Adressen ab, die kein fester Anbieter sind. Sie kommen aus einer Websuche oder vom Athleten. Deshalb gilt:
   - nur https;
@@ -142,42 +143,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 Die letzten Eintraege stehen hier vollstaendig; alles davor in
 [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
-**Gelände-Regeln: Abschnitt 19 im Dokument und im Code — Phase 4 des Strecken-Auftrags (2026-09-24):**
-- **Gefragt:** Fynns Entscheid zu den neun Punkten des Entwurfs, Punkt 8 (Einheiten-Spitze für alle Läufer) *„jetzt, nicht später"*, danach *„immer weiter. nicht stoppen."* Stand, Messung und Prüfung stehen in [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md), Abschnitt 5.
-- **Was jetzt gilt:**
-  - **Abschnitt 19** (R-69 bis R-80) und **5.4.1** mit R-81 im Referenzdokument. Die Quellen stehen kompakt in 18, voll in [ENTWURF-ABSCHNITT-19-GELAENDE.md](ENTWURF-ABSCHNITT-19-GELAENDE.md). Der Planer bekommt das Dokument ohne diese Quellenliste (`frameworkDocFuerPlanung`).
-  - **Rechnen tut `lib/gelaendeRegeln.ts`, entscheiden tut der Coach.**
-    - Es gibt EINE Lage für Kontext und Neuaufbau: `gelaendeLageFuer`.
-    - Ob die Lage gilt, entscheidet `gelaendeFuerFuss`: Einheiten zu Fuss, nicht der Radfahrer mit einem Lauf.
-    - `imGelaende` wählt zwischen dem ganzen Block und einer Zeile „Flach unterwegs".
-  - **Abstieg ist ein eigener Kanal, nie ein Faktor.** Beim Rundlauf (Start–Ziel ≤ 200 m, `Route.startZielM`) ist er gleich dem Aufstieg, auf dem Laufband 0, sonst unbekannt — weder 0 noch der Aufstieg.
-  - **R-80:** `efReihe` ist die eine Eingabe des Ökonomie-Trends. Tempo-EF ab 10 Hm/km fällt raus, ebenso die drei Tage nach einer belastenden Abfahrt.
-  - **R-81 für jeden Läufer:** kein Lauf über 1.10 × dem längsten der 30 Tage. Das Verletzungsflag zählt Einheiten-Spitzen der letzten 7 Tage, bergauf und bergab nur mit einer Vergleichseinheit.
-  - **R-79:** `ohnePaceBergauf` in `ensureWatchPlan` nimmt Anstiegen das Pace-Ziel, auf jedem Weg zur Uhr.
-  - **Ohne Streckenprofil** (nur Eckdaten) gelten R-72 und R-78 vorsorglich (19.1). R-70, R-71 und R-78 gelten nur für das A-Rennen.
-- **Aus der Messung gegen Produktion korrigiert, vor dem Deploy:**
-  - Aqueduto (nur Eckdaten) bekam keine Bergab-Regel.
-  - Ein Radfahrer bekam Fuss-Regeln, dazu eine Flag-Spitze ohne Vergleich.
-  - Flache Läufer bekamen den ganzen Block.
-  - R-70/R-71/R-78 galten auch für B-Rennen, R-75 schon ab 300 m insgesamt, und ein flaches Rennen davor verdeckte das Bergrennen.
-- **Beim echten Neuaufbau gefunden:** Ein Anbieter-Aussetzer lieferte EINEN Tag mit `ok: true`, die Füllung hätte den ganzen Plan ersetzt. `planZuKurz` (unter 7 von 14 Tagen) wiederholt einmal, der bisherige Plan bleibt.
-- **Verifiziert:**
-  - 66 Gegenproben rot mit Testnamen, byte-gleich zurück.
-  - Volle Suite 4'936/4'937, rot nur `stripeWebhook` (Timeout, einzeln 9/9). tsc 0, Lint 0.
-  - Echter Neuaufbau vorher/nachher (GLM, Testkonto mit Swissalpine K42): nachher Bergintervalle mit Puls/RPE statt Pace, Step-downs und exzentrische Waden, der lange Lauf mit Hm und Abfahrts-Grenze.
-  - Produktion nachgemessen, nur lesend: alle vier Befunde behoben.
-  - Garmin liefert den Abstieg seit Phase 1 (2 von 2 Einheiten nach dem Deploy).
-- **Nach dem Deploy (nur lesend, 14:25 UTC):**
-  - Live in `0026846`, das `9176e73` enthält; eine andere Session hat darüber gepusht.
-  - Der Takt um 14:20 lief mit dem bekannten einen Fehler: die Google-Health-Verbindung von 6fb0cc8c, die seit dem 21.09. scheitert.
-  - Der Nachtrag hat 446 von 446 Spuren den Start-Ziel-Abstand gegeben.
-  - Im echten Chat angekommen: b3c02e08 um 14:24 UTC, „Gelaende-Regeln (Abschnitt 19)“ mit 198 Zeichen, die eine Zeile für einen flachen Läufer.
-  - Erster echter Neuaufbau mit Abschnitt 19: 134c54ba um 15:22 UTC, 14 von 14 Tagen, 94'839 statt rund 77'500 Eingabe-Tokens, 1.70 statt rund 1.4 Rappen, 124 s.
-  - **Nebenbefund:** GLM cacht den Planer-Prompt praktisch nie. `cache_read_tokens` war in 24 von 25 Läufen der letzten fünf Tage 0, jeder Neuaufbau bezahlt das ganze Dokument (225'391 Zeichen). Ob der Planer je Sportart nur seine Abschnitte bekommt, entscheidet Fynn; heute gilt „das volle Dokument“.
-- **Nebenbefunde aus der Messung, behoben:**
-  - **Wahoo (`6350c82`):** Unsere eigenen Plan-Einheiten kamen als erledigtes Training zurück. Bei 6fb0cc8c war es die ganze Historie: 27 Zeilen, 0 km, kein Puls, bis zu vier Kopien je Tag. `/v1/workouts` führt auch Termine, und `leseWahooEinheit` nahm ein Workout ohne `workout_summary` mit der geplanten Dauer. Jetzt gilt: ohne Messung ein Termin, keine Einheit. Live belegt, der Sync meldet „keine neuen Daten“. **Die 27 alten Zeilen warten auf Fynns OK zum Löschen** (Skript mit Sicherung und Probelauf vorbereitet). Nur Wahoo mischt Termine und Aufzeichnungen in einer Liste; Garmin und COROS lesen nur Aufzeichnungen.
-  - **Google Health (`a0fba97`, `736c933`):** Die einzige Verbindung scheiterte seit dem 21.09. mit einem nackten „Fehler 400“, den Grund warf der Code weg. Er lautet `ACCOUNT_NOT_LINKED`: Das Google-Konto hat kein Fitbit- bzw. Google-Health-Konto. Das ist kein Code-Fehler. Die Spur nennt jetzt Googles Begründung und für diesen Fall den Schritt, der hilft.
-
 **Telegram-Menü und Knöpfe: Kurzbefehle je verknüpftem Chat, Antworten und Skala als Knöpfe — und ein „ja“ auf eine Frage kam nie beim Coach an (2026-09-25):**
 - **Gefragt:** *„es gibt telegram menüs?? wie können wir das sinnvoll einbauen? … was macht sinn, dort rein zu tun??“* Drei Entwürfe mit den echten Zahlen gezeigt (Befehlsmenü, Knöpfe unter Antworten, Morgen-Check in Tipps). **Entschieden (nicht neu aufrollen):** im Menü /heute, /morgen, /woche, /status, /essplan, /hilfe; /start und /link nur VOR dem Verknüpfen, /kalibrieren nur noch in /hilfe; Knöpfe für die Antworten des Coachs, RPE nach dem Training und Links — die RPE-Knöpfe auch im Web-Chat. Morgen-Check in Tipps: nicht gewählt. Mini App: nicht jetzt (Google sperrt die Anmeldung in eingebetteten Browsern, es bräuchte ein eigenes Login über Telegram).
 - **Befund (Produktion, nur lesend, 30 Tage):** das Menü hatte /start, /link, /kalibrieren — alle 6 Telegram-Konten waren verknüpft, ein Referenzmass hatte niemand (0 von 8). /plan, /status und /hilfe verstand der Bot, sie standen nur nirgends (2 Befehle in 525 Nachrichten). 96 Coach-Nachrichten mit Antwort-Knöpfen, 94 davon an Telegram-Athleten, dort als Text «A · B · C». Morgen-Items 57 Mal gefragt, an 6 Tagen beantwortet; 22 Mal nach dem Empfinden 1–10 gefragt.
@@ -246,6 +211,15 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Beim Suchen gelernt:** `napi/search` antwortet in der Browser-Pane ohne Schlüssel, liefert aber **höchstens 20 Treffer je Seite**. Mein Abbruch bei weniger als 30 las deshalb nur Seite 1. Den Ort liefert `napi/photos/<id>`, einzeln je Foto. Direkt von der Shell blockt Unsplash mit einer Anubis-Prüfung, der CDN und `/download` gehen aber.
 - **Verifiziert:** Website-Tests 73/73 nach `npm run build`, tsc 0, Lint 0 Fehler. Drei Gegenproben rot. Playwright gegen den Export: 7 Seiten × 1440/390 × hell/dunkel plus 320, kein seitliches Rollen, keine Konsolenfehler, alle Fotos geladen; das Panorama zusätzlich unter „weniger Bewegung" geprüft (`clip-path: none`).
 - **Nicht verifizierbar:** Lighthouse und Firefox (dort zeigen Scroll-Animationen den Endzustand).
+
+**Strava-Beschreibung nach dem Training — und bisher hatten wir bei Strava nur Leserechte (2026-09-28):**
+- **Gefragt:** *„als ich mit athlete data trainiert hatte, hat es mir nach dem training das strava angepasst mit einer beschreibung … ich möchte bei uns auch die beschreibung anpassen können, bzw es soll natürlich automatisch nach dem training passieren.“* Drei Entwürfe mit seinen echten Einheiten gezeigt (Plan-Karte mit Soll-Ist und Kernblock, Satz vom Modell, nur Signatur). **Entschieden (nicht neu aufrollen):** nur die Signatur `<Einheit> · Trainingsplan von Sniixx Coach` / `sniixx.com`, der Titel bleibt („Morning Run“ wird NICHT umbenannt), für alle an mit Schalter, anpassen im Chat und in der Karte einer Einheit. Vor der Wahl offen gesagt: die Zeile ist das Sichtbarste, was die App bei Strava tut (API Policy 5.3, KONZEPT.md 6.1).
+- **Was jetzt gilt:** die Regel steht oben unter den Entscheidungen. Dazu:
+  - Migration 0111: `activities.strava_beschreibung` (Stand, genauer Text, Zusatz) und `athlete_profiles.strava_beschreibung_an` (Vorgabe an).
+  - Ausgelöst im Strava-Webhook nach dem Abruf und VOR der Rückmeldung (after() teilt sich das Zeitbudget) und in `syncAllProviders`; nur Einheiten von heute und gestern, nur nach Abschluss der Einrichtung, höchstens 3 je Lauf.
+  - Kein Puls, keine Messwerte (Strava lässt den Puls vor anderen verbergen), ein Titel mit Krankheit oder Verletzung wird zur allgemeinen Zeile „Trainiert mit Sniixx Coach“ — ebenso Ruhetag, andere Sportart oder zwei mögliche Einheiten.
+  - Fehler: 429 gibt die Reservierung zurück, 401 vermerkt `schreibrechtFehlt` an der Verbindung (bis zum nächsten Verbinden), 404 → „weg“, sonst drei Versuche mit Abstand.
+  - Werkzeug `edit_strava_description` (anzeigen, ergaenzen, standard, entfernen, automatik), nur mit Strava; Block „Auf Strava“ in der Aktivitäts-Karte (`app/api/activities/[id]/strava`); Schalter und Neuverbinden-Hinweis auf /verbindungen; Abschnitt in der Datenschutzerklärung.
 
 ---
 

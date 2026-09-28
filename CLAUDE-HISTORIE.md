@@ -3356,3 +3356,39 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
 - **Ein Wettkampf, eine Nennung:** `stehtFuerWettkampf` (lib/essplan.ts) — zwei Drittel der Kernwörter des Wettkampfnamens stehen im Titel der Einheit (ohne Klammerzusatz, Kürzel wie „FC“/„2b“, Zahlen, Füllwörter; auch als Wortteil). Der Typ der Einheit sagt es nicht: das Spiel ist „fix“, nicht „wettkampf“. Eine als „wettkampf“ markierte Einheit zählt nur, wenn es an dem Tag genau einen gibt. Gespeicherte Pläne bereinigt `zeile()` in essplanRepo beim Lesen (`ohneDoppeltenWettkampf`), damit Seite, Coach und Werkzeug dieselbe Zeile sehen. Alle vier Paare aus der Produktion werden erkannt.
 - **Verifiziert:** 5 neue Prüfungen (rein, Fluss über `ladePlanSicht` samt gespeichertem Altplan, Routing), **18 Gegenproben** einzeln rot und byte-gleich zurück; volle Suite 4'845/4'846 (rot nur `stripeWebhook`, Datenbank-Timeout unter Last, einzeln 9/9), tsc 0, Lint 0, `next build` grün; /ernaehrung im Browser mit einem Altplan bei 1440 hell und 390 dunkel — die Zeile steht einmal da. Beim Rückwechsel 4 weitere Gegenproben rot (Vorgabe, Aufgabe, Grenze, Wahl); der Flusstest prüft jetzt auch, dass die 12'000 Tokens beim Aufruf ankommen.
 - **Warum zurück (Messung):** zwei echte Läufe mit DeepSeek zuerst (lokales Testkonto) brauchten beide den zweiten Entwurf (96 s, 118 s). Im ersten schrieb DeepSeek an 5 von 7 Tagen 60–71 g Protein bei 110 g Ziel und stellenweise „Aepfel“, „fuellst“; GLMs Nachbesserung hatte Mandeln (Nussallergie), also blieb der DeepSeek-Entwurf. Im zweiten ersetzte GLMs Entwurf ihn (96–106 g); der Grund war nicht protokolliert, dafür steht jetzt eine Logzeile („nur weiche Befunde“). Zum Vergleich Fynns Plan in Produktion (GLM, ein Aufruf): 120–146 g bei 113 g. DeepSeek unterschätzte dazu das Protein seiner eigenen Mahlzeiten („80 g Haferflocken, 300 ml Milch, 1 EL Erdnussbutter · 12 g“, eher 24 g).
+
+**Gelände-Regeln: Abschnitt 19 im Dokument und im Code — Phase 4 des Strecken-Auftrags (2026-09-24):**
+- **Gefragt:** Fynns Entscheid zu den neun Punkten des Entwurfs, Punkt 8 (Einheiten-Spitze für alle Läufer) *„jetzt, nicht später"*, danach *„immer weiter. nicht stoppen."* Stand, Messung und Prüfung stehen in [AUFTRAG-STRECKE-UND-HOEHENMETER.md](AUFTRAG-STRECKE-UND-HOEHENMETER.md), Abschnitt 5.
+- **Was jetzt gilt:**
+  - **Abschnitt 19** (R-69 bis R-80) und **5.4.1** mit R-81 im Referenzdokument. Die Quellen stehen kompakt in 18, voll in [ENTWURF-ABSCHNITT-19-GELAENDE.md](ENTWURF-ABSCHNITT-19-GELAENDE.md). Der Planer bekommt das Dokument ohne diese Quellenliste (`frameworkDocFuerPlanung`).
+  - **Rechnen tut `lib/gelaendeRegeln.ts`, entscheiden tut der Coach.**
+    - Es gibt EINE Lage für Kontext und Neuaufbau: `gelaendeLageFuer`.
+    - Ob die Lage gilt, entscheidet `gelaendeFuerFuss`: Einheiten zu Fuss, nicht der Radfahrer mit einem Lauf.
+    - `imGelaende` wählt zwischen dem ganzen Block und einer Zeile „Flach unterwegs".
+  - **Abstieg ist ein eigener Kanal, nie ein Faktor.** Beim Rundlauf (Start–Ziel ≤ 200 m, `Route.startZielM`) ist er gleich dem Aufstieg, auf dem Laufband 0, sonst unbekannt — weder 0 noch der Aufstieg.
+  - **R-80:** `efReihe` ist die eine Eingabe des Ökonomie-Trends. Tempo-EF ab 10 Hm/km fällt raus, ebenso die drei Tage nach einer belastenden Abfahrt.
+  - **R-81 für jeden Läufer:** kein Lauf über 1.10 × dem längsten der 30 Tage. Das Verletzungsflag zählt Einheiten-Spitzen der letzten 7 Tage, bergauf und bergab nur mit einer Vergleichseinheit.
+  - **R-79:** `ohnePaceBergauf` in `ensureWatchPlan` nimmt Anstiegen das Pace-Ziel, auf jedem Weg zur Uhr.
+  - **Ohne Streckenprofil** (nur Eckdaten) gelten R-72 und R-78 vorsorglich (19.1). R-70, R-71 und R-78 gelten nur für das A-Rennen.
+- **Aus der Messung gegen Produktion korrigiert, vor dem Deploy:**
+  - Aqueduto (nur Eckdaten) bekam keine Bergab-Regel.
+  - Ein Radfahrer bekam Fuss-Regeln, dazu eine Flag-Spitze ohne Vergleich.
+  - Flache Läufer bekamen den ganzen Block.
+  - R-70/R-71/R-78 galten auch für B-Rennen, R-75 schon ab 300 m insgesamt, und ein flaches Rennen davor verdeckte das Bergrennen.
+- **Beim echten Neuaufbau gefunden:** Ein Anbieter-Aussetzer lieferte EINEN Tag mit `ok: true`, die Füllung hätte den ganzen Plan ersetzt. `planZuKurz` (unter 7 von 14 Tagen) wiederholt einmal, der bisherige Plan bleibt.
+- **Verifiziert:**
+  - 66 Gegenproben rot mit Testnamen, byte-gleich zurück.
+  - Volle Suite 4'936/4'937, rot nur `stripeWebhook` (Timeout, einzeln 9/9). tsc 0, Lint 0.
+  - Echter Neuaufbau vorher/nachher (GLM, Testkonto mit Swissalpine K42): nachher Bergintervalle mit Puls/RPE statt Pace, Step-downs und exzentrische Waden, der lange Lauf mit Hm und Abfahrts-Grenze.
+  - Produktion nachgemessen, nur lesend: alle vier Befunde behoben.
+  - Garmin liefert den Abstieg seit Phase 1 (2 von 2 Einheiten nach dem Deploy).
+- **Nach dem Deploy (nur lesend, 14:25 UTC):**
+  - Live in `0026846`, das `9176e73` enthält; eine andere Session hat darüber gepusht.
+  - Der Takt um 14:20 lief mit dem bekannten einen Fehler: die Google-Health-Verbindung von 6fb0cc8c, die seit dem 21.09. scheitert.
+  - Der Nachtrag hat 446 von 446 Spuren den Start-Ziel-Abstand gegeben.
+  - Im echten Chat angekommen: b3c02e08 um 14:24 UTC, „Gelaende-Regeln (Abschnitt 19)“ mit 198 Zeichen, die eine Zeile für einen flachen Läufer.
+  - Erster echter Neuaufbau mit Abschnitt 19: 134c54ba um 15:22 UTC, 14 von 14 Tagen, 94'839 statt rund 77'500 Eingabe-Tokens, 1.70 statt rund 1.4 Rappen, 124 s.
+  - **Nebenbefund:** GLM cacht den Planer-Prompt praktisch nie. `cache_read_tokens` war in 24 von 25 Läufen der letzten fünf Tage 0, jeder Neuaufbau bezahlt das ganze Dokument (225'391 Zeichen). Ob der Planer je Sportart nur seine Abschnitte bekommt, entscheidet Fynn; heute gilt „das volle Dokument“.
+- **Nebenbefunde aus der Messung, behoben:**
+  - **Wahoo (`6350c82`):** Unsere eigenen Plan-Einheiten kamen als erledigtes Training zurück. Bei 6fb0cc8c war es die ganze Historie: 27 Zeilen, 0 km, kein Puls, bis zu vier Kopien je Tag. `/v1/workouts` führt auch Termine, und `leseWahooEinheit` nahm ein Workout ohne `workout_summary` mit der geplanten Dauer. Jetzt gilt: ohne Messung ein Termin, keine Einheit. Live belegt, der Sync meldet „keine neuen Daten“. **Die 27 alten Zeilen warten auf Fynns OK zum Löschen** (Skript mit Sicherung und Probelauf vorbereitet). Nur Wahoo mischt Termine und Aufzeichnungen in einer Liste; Garmin und COROS lesen nur Aufzeichnungen.
+  - **Google Health (`a0fba97`, `736c933`):** Die einzige Verbindung scheiterte seit dem 21.09. mit einem nackten „Fehler 400“, den Grund warf der Code weg. Er lautet `ACCOUNT_NOT_LINKED`: Das Google-Konto hat kein Fitbit- bzw. Google-Health-Konto. Das ist kein Code-Fehler. Die Spur nennt jetzt Googles Begründung und für diesen Fall den Schritt, der hilft.
