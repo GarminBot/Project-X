@@ -294,3 +294,94 @@ test("der Chat liest den Longrun von Garmin und Strava als EINE Einheit", async 
   assert.match(zeilen[0], /Künten - Longrun Zone 1-2/, "die Zeile der fuehrenden Quelle");
   assert.match(zeilen[0], /bereits eingeordnet: Sauber im Z2 gelaufen\./, "die Einordnung einer anderen Zeile geht nicht verloren");
 });
+
+// ── Grundumsatz aus dem Koerperfett (29.09.2026, auf Fynns Wunsch) ─────────
+// Cunningham (1980): BMR = 500 + 22 x fettfreie Masse. Fynns Hume-Waage ueber
+// Apple Health: 20.09. 71 kg / 10.8 %, 22.09. 70.3 kg / 12.2 %.
+
+test("fettfreie Masse: Median der frischen Messungen, nicht die juengste", async () => {
+  const { fettfreieMasse } = await import("../lib/tdee.ts");
+  const heute = "2026-09-29";
+  const zwei = fettfreieMasse(
+    [
+      { date: "2026-09-22", weightKg: 70.3, bodyFatPct: 12.2 },
+      { date: "2026-09-20", weightKg: 71, bodyFatPct: 10.8 },
+    ],
+    heute,
+    70.3,
+  );
+  assert.ok(Math.abs(zwei.kg - (70.3 * 0.878 + 71 * 0.892) / 2) < 1e-9, `Mittel der zwei: ${zwei.kg}`);
+  assert.equal(zwei.koerperfettPct, 12.2, "angezeigt wird die juengste Messung");
+  assert.equal(zwei.datum, "2026-09-22");
+  assert.equal(zwei.messungen, 2);
+  // Eine Messung nach einem langen Lauf (entwaessert: 14.5 %) verschiebt den
+  // Median nicht — die juengste allein haette es getan.
+  const drei = fettfreieMasse(
+    [
+      { date: "2026-09-27", weightKg: 70.5, bodyFatPct: 14.5 },
+      { date: "2026-09-22", weightKg: 70.3, bodyFatPct: 12.2 },
+      { date: "2026-09-20", weightKg: 71, bodyFatPct: 10.8 },
+    ],
+    heute,
+    70.5,
+  );
+  assert.ok(Math.abs(drei.kg - 70.3 * 0.878) < 1e-9, `der Median ist die mittlere Messung (${drei.kg})`);
+  assert.equal(drei.datum, "2026-09-27");
+});
+
+test("fettfreie Masse: nur frisch, nur plausibel, Gewicht notfalls vom juengsten Tag", async () => {
+  const { fettfreieMasse, KOERPERFETT_FRISCH_TAGE } = await import("../lib/tdee.ts");
+  assert.equal(KOERPERFETT_FRISCH_TAGE, 30);
+  const heute = "2026-09-29";
+  assert.equal(fettfreieMasse([{ date: "2026-08-29", weightKg: 70, bodyFatPct: 12 }], heute, 70), null, "31 Tage alt ist nicht frisch");
+  assert.ok(fettfreieMasse([{ date: "2026-08-30", weightKg: 70, bodyFatPct: 12 }], heute, 70), "30 Tage alt gilt noch");
+  assert.equal(fettfreieMasse([{ date: "2026-09-28", weightKg: 70, bodyFatPct: 0.12 }], heute, 70), null, "ein Anteil statt Prozent ist kein Messwert");
+  assert.equal(fettfreieMasse([{ date: "2026-09-28", weightKg: 70, bodyFatPct: 75 }], heute, 70), null);
+  assert.equal(fettfreieMasse([{ date: "2026-09-28", weightKg: 70 }], heute, 70), null, "ohne Koerperfett keine fettfreie Masse");
+  const ohneGewicht = fettfreieMasse([{ date: "2026-09-28", weightKg: null, bodyFatPct: 12 }], heute, 70.3);
+  assert.ok(Math.abs(ohneGewicht.kg - 70.3 * 0.88) < 1e-9, "das juengste Gewicht springt ein");
+  assert.equal(fettfreieMasse([{ date: "2026-09-28", weightKg: null, bodyFatPct: 12 }], heute, null), null);
+});
+
+test("Grundumsatz nach Cunningham, wenn die fettfreie Masse da ist", async () => {
+  const { fettfreieMasse } = await import("../lib/tdee.ts");
+  const ffm = fettfreieMasse([{ date: "2026-09-22", weightKg: 70.3, bodyFatPct: 12.2 }], "2026-09-29", 70.3);
+  const mit = berechneTdee({ ...KOERPER, schritte: 828, fettfreieMasse: ffm, einheiten: [] });
+  const ohne = berechneTdee({ ...KOERPER, schritte: 828, einheiten: [] });
+  assert.equal(mit.grundumsatzFormel, "cunningham");
+  assert.equal(mit.grundumsatz, Math.round(500 + 22 * 70.3 * 0.878), "500 + 22 x 61.7 kg");
+  assert.equal(mit.grundumsatz, 1858);
+  assert.equal(ohne.grundumsatzFormel, "mifflin");
+  assert.equal(ohne.grundumsatz, 1747);
+  assert.match(mit.herleitung, /Grundumsatz 1858 kcal \(Cunningham: 61\.7 kg fettfreie Masse, 12\.2 % Körperfett vom 2026-09-22\)/);
+  // Alltag und Grundumsatz-Abzug im Training folgen demselben Grundumsatz.
+  assert.equal(mit.alltag, Math.round((500 + 22 * 70.3 * 0.878) * 0.25));
+  // Ohne Geschlecht: Cunningham braucht es nicht — keine geweitete Spanne, keine Annahme.
+  const ohneGeschlecht = berechneTdee({ ...KOERPER, geschlecht: null, schritte: 828, fettfreieMasse: ffm, einheiten: [] });
+  assert.equal(ohneGeschlecht.kcal, mit.kcal);
+  assert.equal(ohneGeschlecht.von, mit.von);
+  assert.deepEqual(ohneGeschlecht.annahmen, mit.annahmen);
+});
+
+test("REDs rechnet denselben Grundumsatz wie /ernaehrung", () => {
+  const heute = "2026-09-29";
+  const gestern = "2026-09-28";
+  const lage = (bodyFatPct) =>
+    bewerteEnergieverfuegbarkeit({
+      einheiten: [],
+      healthDays: [
+        { date: heute, sleepHours: null, weightKg: 70.3, steps: null, activeKcal: null, bodyFatPct },
+        { date: gestern, sleepHours: null, weightKg: null, steps: null, activeKcal: null },
+      ],
+      mahlzeitenFenster: [{ createdAt: `${gestern}T11:00:00.000Z`, calories: 2200, source: "Foto", dish: "Mittag" }],
+      races: [],
+      profile: { birthYear: 2005, heightCm: 183, sex: "m", memberSince: new Date("2026-01-01T00:00:00Z"), level: "amateur", sport: "laufsport" },
+      today: heute,
+      tsbSeries: [0],
+    }).zufuhrTage.find((t) => t.date === gestern).bedarfMitteKcal;
+  const cunningham = lage(12.2);
+  const mifflin = lage(null);
+  const erwartet = berechneTdee({ ...KOERPER, fettfreieMasse: { kg: 70.3 * 0.878, koerperfettPct: 12.2, datum: heute, messungen: 1 }, einheiten: [] }).kcal;
+  assert.equal(cunningham, erwartet, "dieselbe Zahl wie berechneTdee mit der fettfreien Masse");
+  assert.ok(cunningham > mifflin, `Cunningham ${cunningham} gegen Mifflin ${mifflin}`);
+});

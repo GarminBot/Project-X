@@ -153,7 +153,7 @@ export const HK_TYPEN: readonly HkTyp[] = [
   werkzeug(hf("DistanceSkatingSports", "m"), "Distanz steckt in der Einheit (Workout, distanceM) und in den Stundenwerten; als eigener Tageswert waere sie eine zweite Zaehlung."),
   werkzeug(hf("DistanceCrossCountrySkiing", "m"), "Distanz steckt in der Einheit (Workout, distanceM) und in den Stundenwerten; als eigener Tageswert waere sie eine zweite Zaehlung."),
   hf("ActiveEnergyBurned", "kcal", "activeKcal"),
-  werkzeug(hf("BasalEnergyBurned", "kcal"), "Grundumsatz wird aus Mifflin-St Jeor gerechnet (lib/tdee.ts, 6.5); Apples Schaetzung daneben waere eine zweite Wahrheit fuer dieselbe Zahl."),
+  werkzeug(hf("BasalEnergyBurned", "kcal"), "Grundumsatz wird gerechnet (lib/tdee.ts, 6.5: Cunningham aus dem gemessenen Koerperfett, sonst Mifflin-St Jeor); Apples Schaetzung daneben waere eine zweite Wahrheit fuer dieselbe Zahl."),
   werkzeug(hf("FlightsClimbed", "count"), "Alltagszaehler ohne Trainingsbezug (Bewegen/Stehen-Ringe, Stockwerke); Trainingslast rechnet aus Einheiten und Puls."),
   werkzeug(hf("PushCount", "count"), "Alltagszaehler ohne Trainingsbezug (Bewegen/Stehen-Ringe, Stockwerke); Trainingslast rechnet aus Einheiten und Puls."),
   werkzeug(hf("SwimmingStrokeCount", "count"), "Zuege je Laenge sind Technik-Feedback im Becken; ohne Bahnlaenge je Sample nicht als Kennzahl verwertbar."),

@@ -24,6 +24,7 @@ import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
 import type { Level, Sport } from "./framework";
 import { leseGeschlecht } from "./geschlecht";
 import { sportFamilie } from "./sportFamilie";
+import { shiftIsoDate } from "./time";
 
 /**
  * Der gespeicherte Tageswert — aber nur, wenn er von `heute` ist.
@@ -40,8 +41,70 @@ export function tageswertVonHeute(targets: NutritionTargets | null | undefined, 
   return tag && tag.date === heute ? tag : null;
 }
 
-/** Mifflin-St Jeor liegt laut Quelle bei ±10 % gegenueber indirekter Kalorimetrie. */
+/**
+ * Mifflin-St Jeor liegt laut Quelle bei ±10 % gegenueber indirekter
+ * Kalorimetrie. Dieselbe Spanne gilt fuer Cunningham: ten Haaf & Weijs (2014)
+ * messen die Treffsicherheit genau an diesem Band (±10 %).
+ */
 export const MIFFLIN_UNSICHERHEIT = 0.1;
+
+// ── Grundumsatz aus der fettfreien Masse (6.5, Punkt 1b) ───────────────────
+//
+// Auf Fynns Wunsch (29.09.2026): liegt eine frische Koerperfettmessung vor
+// (bei ihm die Hume-Waage ueber Apple Health), wird der Grundumsatz aus der
+// fettfreien Masse gerechnet statt aus Gewicht, Groesse und Alter.
+//
+// CUNNINGHAM (1980), nicht Katch-McArdle: BMR = 500 + 22 x fettfreie Masse.
+// Die beiden Studien an Sportlern pruefen genau diese Formel — Thompson &
+// Manore (1996, Ausdauersportler): die genaueste, innerhalb 158 kcal/Tag bei
+// Maennern; ten Haaf & Weijs (2014, 90 Freizeitsportler, 18-35 J.): 84.9 % der
+// Maenner und 78.4 % der Frauen auf ±10 %, Mifflin und die uebrigen
+// gaengigen Formeln unter 50 %. Bestaetigt ist dort Cunningham 1980;
+// Katch-McArdle (370 + 21.6 x FFM) laege fuer Fynn 155 kcal tiefer.
+
+/** Eine Koerperfettmessung gilt so lange als frisch. Die fettfreie Masse aendert sich um Gramm je Woche, nicht um Kilo. */
+export const KOERPERFETT_FRISCH_TAGE = 30;
+
+/** Was eine Tageszeile dafuer mitbringen muss — getHealthMetrics liefert es. */
+export type KoerperTag = { date: string; weightKg?: number | null; bodyFatPct?: number | null };
+
+export type FettfreieMasse = {
+  /** Median ueber die frischen Messungen. */
+  kg: number;
+  /** Die juengste Messung — fuer die Herleitung. */
+  koerperfettPct: number;
+  datum: string;
+  /** Wie viele Messungen im Median stecken. */
+  messungen: number;
+};
+
+/**
+ * Die fettfreie Masse aus den Koerperfettmessungen der letzten
+ * KOERPERFETT_FRISCH_TAGE Tage — oder null, wenn es keine frische gibt.
+ *
+ * DER MEDIAN, NICHT DIE JUENGSTE: eine Waage misst das Koerperfett ueber den
+ * elektrischen Widerstand, und der haengt am Wasserhaushalt. Fynns zwei
+ * Messungen lagen zwei Tage auseinander bei 10.8 und 12.2 % — mit der
+ * juengsten allein sprang der Grundumsatz mit jeder Messung um 35 kcal, ohne
+ * dass sich am Koerper etwas geaendert hat. Je Messung zaehlt das Gewicht
+ * desselben Tages, sonst das juengste bekannte (`gewichtRueckfallKg`).
+ */
+export function fettfreieMasse(tage: KoerperTag[], heute: string, gewichtRueckfallKg: number | null): FettfreieMasse | null {
+  const ab = shiftIsoDate(heute, -KOERPERFETT_FRISCH_TAGE);
+  const messungen = tage
+    .filter((t) => t.date >= ab && t.date <= heute && t.bodyFatPct != null && t.bodyFatPct >= 3 && t.bodyFatPct <= 60)
+    .map((t) => {
+      const kg = t.weightKg != null && t.weightKg >= 25 && t.weightKg <= 250 ? t.weightKg : gewichtRueckfallKg;
+      return { datum: t.date, pct: t.bodyFatPct!, ffm: kg != null ? kg * (1 - t.bodyFatPct! / 100) : null };
+    })
+    .filter((m): m is { datum: string; pct: number; ffm: number } => m.ffm != null && m.ffm >= 25 && m.ffm <= 120)
+    .sort((a, b) => b.datum.localeCompare(a.datum));
+  if (messungen.length === 0) return null;
+  const werte = messungen.map((m) => m.ffm).sort((a, b) => a - b);
+  const mitte = Math.floor(werte.length / 2);
+  const median = werte.length % 2 === 1 ? werte[mitte] : (werte[mitte - 1] + werte[mitte]) / 2;
+  return { kg: median, koerperfettPct: messungen[0].pct, datum: messungen[0].datum, messungen: messungen.length };
+}
 
 /**
  * Zusaetzliche Unsicherheit, wenn das Geschlecht fehlt.
@@ -103,6 +166,12 @@ export type TdeeEingabe = {
    * naeher an der Wahrheit als zwei Schaetzungen, die sich addieren.
    */
   aktivKcalTag?: number | null;
+  /**
+   * Die fettfreie Masse aus einer frischen Koerperfettmessung (fettfreieMasse
+   * oben). Liegt sie vor, rechnet der Grundumsatz nach Cunningham statt nach
+   * Mifflin-St Jeor.
+   */
+  fettfreieMasse?: FettfreieMasse | null;
   /** Strukturierte Einheiten des Tages (absolviert ODER geplant). */
   einheiten: TdeeEinheit[];
   /** Fuer die Altersberechnung; Vorgabe ist das laufende Jahr. */
@@ -199,6 +268,8 @@ export type TdeeErgebnis = {
   von: number;
   bis: number;
   grundumsatz: number;
+  /** Aus der fettfreien Masse (frische Koerperfettmessung) oder aus Gewicht, Groesse und Alter. */
+  grundumsatzFormel: "cunningham" | "mifflin";
   alltag: number;
   training: number;
   tef: number;
@@ -358,7 +429,7 @@ export function berechneTdee(e: TdeeEingabe): TdeeErgebnis | TdeeNichtBerechenba
   const jahr = e.jahr ?? new Date().getFullYear();
   const alter = Math.max(10, Math.min(100, jahr - e.geburtsjahr!));
 
-  // ── 1. Grundumsatz (Mifflin-St Jeor) ─────────────────────────────────────
+  // ── 1. Grundumsatz: Cunningham aus der fettfreien Masse, sonst Mifflin ───
   const basis = 10 * kg + 6.25 * cm - 5 * alter;
   // Ueber lib/geschlecht.ts statt zweier lokaler Listen: dieselbe Lesart
   // entscheidet seit RF-01 auch ueber Trainingsregeln, und zwei Lesarten
@@ -369,7 +440,18 @@ export function berechneTdee(e: TdeeEingabe): TdeeErgebnis | TdeeNichtBerechenba
   const annahmen: string[] = [];
   let bmr: number;
   let geschlechtUnsicherheit = 0;
-  if (istMann) bmr = basis + 5;
+  const ffm = e.fettfreieMasse;
+  const cunningham = ffm != null && ffm.kg >= 25 && ffm.kg <= 120;
+  let grundumsatzText = `Mifflin-St Jeor: ${kg} kg, ${cm} cm, ${alter} Jahre`;
+  if (cunningham) {
+    // Geschlecht und Alter braucht die Formel nicht — sie stecken in der
+    // fettfreien Masse (Cunningham 1980: "add little to this estimation").
+    // Deshalb auch keine geweitete Spanne, wenn das Geschlecht fehlt.
+    bmr = 500 + 22 * ffm.kg;
+    grundumsatzText =
+      `Cunningham: ${ffm.kg.toFixed(1)} kg fettfreie Masse, ${ffm.koerperfettPct} % Körperfett vom ${ffm.datum}` +
+      (ffm.messungen > 1 ? `, Median aus ${ffm.messungen} Messungen der letzten ${KOERPERFETT_FRISCH_TAGE} Tage` : "");
+  } else if (istMann) bmr = basis + 5;
   else if (istFrau) bmr = basis - 161;
   else {
     // Mitte beider Varianten, Spanne entsprechend geweitet — statt eines
@@ -499,7 +581,7 @@ export function berechneTdee(e: TdeeEingabe): TdeeErgebnis | TdeeNichtBerechenba
   const runde = (n: number) => Math.round(n / 50) * 50;
 
   const herleitung =
-    `Grundumsatz ${Math.round(bmr)} kcal (Mifflin-St Jeor: ${kg} kg, ${cm} cm, ${alter} Jahre)` +
+    `Grundumsatz ${Math.round(bmr)} kcal (${grundumsatzText})` +
     bewegungText +
     ` + Verdauung ${Math.round(tefMitte)} kcal`;
 
@@ -508,6 +590,7 @@ export function berechneTdee(e: TdeeEingabe): TdeeErgebnis | TdeeNichtBerechenba
     von: runde(kcal - spanne),
     bis: runde(kcal + spanne),
     grundumsatz: Math.round(bmr),
+    grundumsatzFormel: cunningham ? "cunningham" : "mifflin",
     alltag: Math.round(alltagAus),
     training: Math.round(trainingAus),
     tef: Math.round(tefMitte),

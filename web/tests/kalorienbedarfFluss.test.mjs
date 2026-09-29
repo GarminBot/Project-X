@@ -162,3 +162,59 @@ test("Longrun von Garmin und Strava, Abendtraining im Plan: der Bedarf zaehlt je
     assert.equal((await tdeeFuerHeute(id)).kcal, 4034);
   });
 });
+
+// ── Grundumsatz aus dem Koerperfett: Tagesbedarf und Wochen-Essplan ────────
+// Dieselbe Messung muss an beiden Stellen denselben Grundumsatz ergeben —
+// sonst stuende auf /ernaehrung eine andere Zahl als im Essplan daneben.
+test("Koerperfett aus Apple Health: Tagesbedarf und Wochen-Essplan rechnen beide nach Cunningham", async (t) => {
+  const { shiftIsoDate } = await import("../lib/time.ts");
+  const { planZeitraum } = await import("../lib/essplan.ts");
+  const { ladeEssplanGrundlage } = await import("../lib/essplanGrundlage.ts");
+  const { getAthleteProfile } = await import("../lib/repo.ts");
+
+  const id = randomUUID();
+  konten.push(id);
+  await db.insert(users).values({ id, email: `kalorien-${id}@test.invalid`, name: "Kai Koerperfett" });
+  await db.insert(athleteProfiles).values({
+    userId: id,
+    sport: "laufsport",
+    level: "amateur",
+    coachIntroCompleted: true,
+    heightCm: 183,
+    birthYear: 2005,
+    sex: "m",
+    timezone: "Europe/Zurich",
+  });
+  // Die Hume-Waage schreibt Gewicht und Koerperfett zusammen nach Apple Health.
+  await db.insert(healthMetrics).values({ userId: id, date: shiftIsoDate(heute, -7), source: "Apple Health", weightKg: 70.3, bodyFatPct: 12.2 });
+  // Eine Woche Ruhetage: dann ist der Bedarf Grundumsatz x 1.34 x 1.09, und
+  // die Formel ist an der Zahl ablesbar.
+  const woche = planZeitraum(heute);
+  await db.insert(plannedWorkouts).values(woche.map((date) => ({ userId: id, date, day: "X", title: "Ruhetag", sessionTyp: "ruhe", durationMin: 0 })));
+  const cunningham = 500 + 22 * 70.3 * (1 - 0.122);
+  const ruhetag = Math.round(cunningham * 1.34 * 1.09);
+
+  await t.test("tdeeFuerHeute", async () => {
+    const r = await tdeeFuerHeute(id);
+    assert.equal(r.grundumsatzFormel, "cunningham", r.herleitung);
+    assert.equal(r.grundumsatz, Math.round(cunningham));
+    assert.equal(r.kcal, ruhetag, r.herleitung);
+  });
+
+  await t.test("ladeEssplanGrundlage: jeder Tag mit demselben Grundumsatz", async () => {
+    const g = await ladeEssplanGrundlage(id, await getAthleteProfile(id), heute);
+    assert.equal(g.tage.length, 7);
+    for (const tag of g.tage) assert.equal(tag.kcal, ruhetag, `${tag.datum}: ${tag.kcal} statt ${ruhetag}`);
+  });
+
+  await t.test("eine Messung aelter als 30 Tage: Mifflin, und die Herleitung sagt warum", async () => {
+    await db.update(healthMetrics).set({ date: shiftIsoDate(heute, -40) }).where(eq(healthMetrics.userId, id));
+    const r = await tdeeFuerHeute(id);
+    assert.equal(r.grundumsatzFormel, "mifflin");
+    assert.equal(r.grundumsatz, 1747);
+    assert.ok(
+      r.annahmen.some((a) => a.includes(`Körperfett zuletzt am ${shiftIsoDate(heute, -40)} gemessen — älter als 30 Tage`)),
+      r.annahmen.join(" | "),
+    );
+  });
+});

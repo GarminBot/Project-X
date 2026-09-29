@@ -24,7 +24,7 @@
 // testbar.
 
 import { wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
-import { berechneTdee, kcalOhneGrundumsatz, type TdeeEinheit } from "./tdee";
+import { berechneTdee, kcalOhneGrundumsatz, type FettfreieMasse, type TdeeEinheit } from "./tdee";
 import { zurichDayKey } from "./time";
 import type { RedsTag } from "./reds";
 
@@ -62,6 +62,8 @@ export type ZufuhrKoerper = {
   groesseCm: number | null;
   geburtsjahr: number | null;
   geschlecht: string | null;
+  /** Aus einer frischen Koerperfettmessung (lib/tdee.ts) — derselbe Grundumsatz wie auf /ernaehrung. */
+  fettfreieMasse?: FettfreieMasse | null;
 };
 
 /**
@@ -134,6 +136,7 @@ export function baueZufuhrTage(p: {
       groesseCm: p.koerper.groesseCm,
       geburtsjahr: p.koerper.geburtsjahr,
       geschlecht: p.koerper.geschlecht,
+      fettfreieMasse: p.koerper.fettfreieMasse ?? null,
       schritte: p.schritteProTag?.get(datum) ?? null,
       // Nur fuer abgeschlossene Tage: tage[0] ist der laufende, dessen Ring
       // ist zum Rechenzeitpunkt nie fertig gezaehlt.

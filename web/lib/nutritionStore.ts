@@ -42,6 +42,8 @@ import { schritteHeute } from "./geraeteWerte";
 import {
   berechneTdee,
   bindeAnBedarf,
+  fettfreieMasse,
+  KOERPERFETT_FRISCH_TAGE,
   renderTdee,
   type TdeeErgebnis,
   type TdeeNichtBerechenbar,
@@ -327,7 +329,7 @@ const SYSTEM =
   // Kontext, ist er verbindlich — das ist der Kern des Bugfixes. Ohne diesen
   // Satz wuerde das Modell weiterhin frei schaetzen und die gerechnete Zahl
   // bestenfalls als Anregung behandeln.
-  "WICHTIG: Steht unter <bedarf> ein gerechneter Tagesbedarf, ist dieser VERBINDLICH — er kommt aus Mifflin-St-Jeor plus MET-Werten der tatsächlichen Einheiten (Abschnitt 6.5), nicht aus einer Schätzung. Verteile diese Kalorien auf die Makros, statt eine eigene Summe zu bilden. " +
+  "WICHTIG: Steht unter <bedarf> ein gerechneter Tagesbedarf, ist dieser VERBINDLICH — er kommt aus dem Grundumsatz (Cunningham aus der fettfreien Masse, sonst Mifflin-St Jeor) plus den gemessenen oder MET-geschätzten Einheiten (Abschnitt 6.5), nicht aus einer Schätzung. Verteile diese Kalorien auf die Makros, statt eine eigene Summe zu bilden. " +
   "Die g/kg-Spannen aus dem Referenzdokument (13/14) sind Richtwerte für hochvolumige Tage; an einem moderaten Tag liegst du am unteren Rand oder darunter. Protein hältst du bei mindestens 1.6 g/kg, Fett bei mindestens 0.8 g/kg, den Rest tragen die Kohlenhydrate. " +
   "Steht dort KEIN gerechneter Bedarf, sag in der Begründung ehrlich, dass die Angabe geschätzt ist und welche Angabe dafür fehlt. Lieber ein ehrlicher Richtwert als eine Scheingenauigkeit.";
 
@@ -381,6 +383,10 @@ export async function tdeeFuerHeute(userId: string, stand?: TrainingHeute): Prom
   // Quellen zaehlt einmal, und ihre Schritte stehen dabei, damit die
   // Alltagsstufe sie nicht ein zweites Mal zaehlt.
   const { einheiten, ohneDauer } = training;
+  // Frische Koerperfettmessung -> Grundumsatz aus der fettfreien Masse
+  // (lib/tdee.ts, fettfreieMasse). healthDays reicht dafuer: 30 Zeilen je
+  // Quelle decken die 30-Tage-Frist mindestens ab.
+  const ffm = fettfreieMasse(healthDays, heute, gewicht);
 
   const ergebnis = berechneTdee({
     gewichtKg: gewicht,
@@ -389,7 +395,15 @@ export async function tdeeFuerHeute(userId: string, stand?: TrainingHeute): Prom
     geschlecht: profile.sex ?? null,
     schritte,
     einheiten,
+    fettfreieMasse: ffm,
   });
+  // Eine Messung, die es gibt, aber zu alt ist, bleibt nicht still liegen.
+  const letzteFettmessung = healthDays.find((h) => h.bodyFatPct != null)?.date ?? null;
+  if (ergebnis.kcal != null && ffm == null && letzteFettmessung != null) {
+    ergebnis.annahmen.push(
+      `Körperfett zuletzt am ${letzteFettmessung} gemessen — älter als ${KOERPERFETT_FRISCH_TAGE} Tage, Grundumsatz deshalb nach Mifflin-St Jeor`,
+    );
+  }
   // Eine Einheit ohne erkennbare Dauer faellt aus der Rechnung. Das MUSS
   // sichtbar sein: sonst ist der Bedarf zu niedrig, und niemand merkt warum.
   if (ergebnis.kcal != null && ohneDauer.length > 0) {

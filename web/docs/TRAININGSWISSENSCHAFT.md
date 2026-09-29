@@ -93,7 +93,7 @@
 | R-23 | Taper-Start / Return-Start / NFOR-Eskalation / Lager-Start-Ende / Test fällig | Feste Beispieltexte je Trigger ausgeben (siehe Tabelle) | 5.10 |
 | R-24 | Kalorienzufuhr mehrfach unter Bedarf / Schlaf mehrfach unter Norm / kombiniertes Muster | Konkrete Handlungsanweisung statt stillem Flag (Wortlaut siehe 6.3) | 6.3 |
 | R-25 | Adhärenz >85 % **und** KPI stagniert 2 Testzyklen **und** Ernährungs-/Schlafsignale auffällig | "Nicht das Training, sondern Ernährung/Schlaf ist aktuell dein Flaschenhals" | 6.4 |
-| R-36 | Täglicher Kalorien-/Makro-Zielwert wird berechnet | **Reine Berechnung, deterministischer Code:** TDEE = Mifflin-St-Jeor-BMR + MET×Gewicht×Dauer je strukturierter Einheit + NEAT/PAL (nicht doppelt zählen) + TEF. g/kg-Vorgaben aus 13/14 gegen dieses TDEE gegenchecken (max. ±10–15 % Abweichung), sonst an tatsächliche Tagesbelastung anpassen. Ausgabe als Spanne, nicht als Einzelwert | 6.5 |
+| R-36 | Täglicher Kalorien-/Makro-Zielwert wird berechnet | **Reine Berechnung, deterministischer Code:** TDEE = BMR (Mifflin-St-Jeor; mit frischer Körperfettmessung Cunningham aus der fettfreien Masse, 6.5 Punkt 1b) + MET×Gewicht×Dauer je strukturierter Einheit + NEAT/PAL (nicht doppelt zählen) + TEF. g/kg-Vorgaben aus 13/14 gegen dieses TDEE gegenchecken (max. ±10–15 % Abweichung), sonst an tatsächliche Tagesbelastung anpassen. Ausgabe als Spanne, nicht als Einzelwert | 6.5 |
 | R-45 | Täglicher Flüssigkeitsbedarf wird berechnet | **Reine Berechnung:** 30–35 ml/kg Basis + Hitze-Zuschlag nach stundenaufgelösten Bedingungen + Trainingszuschlag aus **GPS+Zeitstempel der Session gegen historische Wetter-API** (Temperatur/Luftfeuchtigkeit am exakten Ort/Zeitfenster, nicht Tageshöchsttemperatur), Fallback auf gestaffelte Richtwerte bei Indoor/kein GPS. Individuelle Schweißratenmessung bevorzugen wo vorhanden. Ausgabe als Spanne | 14.2.1 |
 | R-26 | Alle Kommunikation an den Athleten, unabhängig vom Trigger | Nie Gerätemarke nennen (Garmin/Polar/etc.) – device-agnostische Formulierung | 5.6 |
 | R-27 | Alle Trend-/Ziel-Kommunikation (CTL-Zielpfad etc.) | Vorsichtige Tonalität ("im Plan" statt exakter Zahlen-Prognose) | 10.3.2 |
@@ -657,6 +657,13 @@ Kein Einzelsignal reicht – die App soll **Muster über Zeit**, nicht Einzelwer
    - Männer: `BMR = 10 × Gewicht(kg) + 6,25 × Größe(cm) − 5 × Alter + 5`
    - Frauen: `BMR = 10 × Gewicht(kg) + 6,25 × Größe(cm) − 5 × Alter − 161`
    - **Wichtig:** Alter ist damit ein Pflichtfeld im Athletenprofil – bisher in unserem Framework nirgends explizit als benötigter Parameter gelistet, hier nachgetragen.
+
+1b. **BMR aus der fettfreien Masse (Cunningham), sobald eine frische Körperfettmessung vorliegt** (nicht älter als 30 Tage; nachgetragen am 29.09.2026):
+   - `BMR = 500 + 22 × fettfreie Masse (kg)`, fettfreie Masse = Gewicht × (1 − Körperfett).
+   - Für Sportler besser belegt als Mifflin: Thompson & Manore (1996, 37 Ausdauersportler) – von den geprüften Formeln die genaueste, innerhalb 158 kcal/Tag bei Männern und 103 kcal/Tag bei Frauen. ten Haaf & Weijs (2014, 90 Freizeitsportler, 18–35 Jahre, fettfreie Masse per Luftverdrängung, Grundumsatz per indirekter Kalorimetrie) – Cunningham traf 84,9 % der Männer und 78,4 % der Frauen auf ±10 %; Harris-Benedict, WHO, Schofield, Mifflin und Owen lagen alle unter 50 %.
+   - Geschlecht und Alter braucht die Formel nicht: sie tragen neben der fettfreien Masse kaum etwas bei (Cunningham 1980).
+   - Eine Waage misst das Körperfett über den elektrischen Widerstand, der mit dem Wasserhaushalt schwankt. Deshalb zählt der Median der Messungen im Fenster, nicht die letzte.
+   - Ohne frische Messung bleibt es bei Mifflin-St Jeor (Punkt 1).
 
 2. **Strukturierte Trainingseinheiten (MET-basiert, Compendium of Physical Activities):** `kcal = MET × Gewicht(kg) × Dauer(h)`. Richtwerte: Laufen je nach Tempo ~6,5–10,5+ MET (langsames Z1/Z2 eher am unteren Ende), Krafttraining ~3,5 MET (klassisches Mehrsatztraining) bis ~6 MET (intensiv/zirkelartig), Radfahren analog sportartspezifisch gestaffelt.
 
@@ -1470,6 +1477,9 @@ Der Beispiel-Workout "Rad Threshold" würde intern so kompiliert:
 - Jones, A.M. et al. – Diätetisches Nitrat (Rote-Bete) und Sauerstoffkosten der Belastung/Bewegungsökonomie via Stickstoffmonoxid-Weg
 - Foster, C. et al. (2001, J Strength Cond Res) – Session-RPE als Belastungsmonitoring-Methode, ursprünglich für Mannschaftssportarten entwickelt und validiert
 - Mifflin, M.D. & St Jeor, S.T. et al. (1990, Am J Clin Nutr) – BMR-Referenzformel, ±10 % Genauigkeit ggü. indirekter Kalorimetrie, Goldstandard gegenüber älteren Formeln (z. B. Harris-Benedict)
+- Cunningham, J.J. (1980, Am J Clin Nutr 33:2372–2374) – BMR = 500 + 22 × fettfreie Masse; Geschlecht und Alter tragen daneben kaum bei (6.5, Punkt 1b)
+- Thompson, J. & Manore, M.M. (1996, J Am Diet Assoc 96(1):30–34) – Cunningham bei Ausdauersportlern die genaueste der geprüften Formeln (Männer innerhalb 158, Frauen 103 kcal/Tag)
+- ten Haaf, T. & Weijs, P.J.M. (2014, PLoS ONE 9(10):e108460) – 90 Freizeitsportler: Cunningham 84,9 % (M) bzw. 78,4 % (F) auf ±10 %, Mifflin und die übrigen gängigen Formeln unter 50 %
 - Herrmann, S. et al. / Ainsworth, B. et al. – 2024 Compendium of Physical Activities, MET-Werte für Lauf-, Kraft- und weitere Trainingsformen
 
 - Seiler, S. – 80/20-Intensitätsverteilung (Polarized Training)

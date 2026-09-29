@@ -11,7 +11,7 @@
 // ── WER HIER WAS ENTSCHEIDET ───────────────────────────────────────────────
 //
 // Gerechnet wird, was eine Kennzahl ist: das Proteinziel, der Energiebedarf
-// je Tag (derselbe Mifflin-plus-MET-Weg wie der Tagesbedarf auf /ernaehrung,
+// je Tag (derselbe Grundumsatz-plus-MET-Weg wie der Tagesbedarf auf /ernaehrung,
 // lib/tdee.ts) und die Trinkmenge (lib/hydration.ts). Die Mahlzeiten stellt
 // der Coach zusammen — aus diesen Zahlen, dem Trainingsplan und den Angaben
 // des Athleten, nicht aus einem festen Menueplan.

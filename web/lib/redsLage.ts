@@ -27,6 +27,7 @@ import { computeTaper, taperAnkerRennen, type Level, type TaperPhase } from "./f
 import { screenEnergieverfuegbarkeit, ZUFUHR_FENSTER_TAGE, type RedsTag, type RedsVerdict } from "./reds";
 import { baueZufuhrTage, type ZufuhrMahlzeit } from "./redsZufuhr";
 import { sichtbareSchwellen } from "./thresholds";
+import { fettfreieMasse } from "./tdee";
 import { shiftIsoDate } from "./time";
 import { lagerLage, zyklusLage } from "./zyklus";
 
@@ -59,6 +60,8 @@ export type RedsGesundheitstag = {
   /** Gemessene aktive Kalorien des Tages (Apple) — fuer abgeschlossene Tage die Bedarfsgrundlage (lib/tdee.ts). */
   activeKcal?: number | null;
   menstrualFlow?: string | null;
+  /** Koerperfett in % — fuer den Grundumsatz aus der fettfreien Masse (lib/tdee.ts). */
+  bodyFatPct?: number | null;
   /** Aus welcher Quelle der Wert stammt (lib/healthMerge.ts) — siehe aktivKcalProTag unten. */
   herkunft?: { activeKcal?: { abweichend: boolean } };
 };
@@ -200,6 +203,11 @@ export function bewerteEnergieverfuegbarkeit(p: RedsLageEingabe): RedsLage {
           groesseCm: profile.heightCm ?? null,
           geburtsjahr: profile.birthYear ?? null,
           geschlecht: profile.sex ?? null,
+          // Derselbe Grundumsatz wie auf /ernaehrung: frisch gemessenes
+          // Koerperfett -> Cunningham (lib/tdee.ts). Fuer die Tage des
+          // Fensters gilt die Messung von heute; die fettfreie Masse aendert
+          // sich in zwei Wochen um Gramm.
+          fettfreieMasse: fettfreieMasse(healthDays, today, healthDays.find((h) => h.weightKg != null)?.weightKg ?? null),
         },
         schritteProTag: new Map(healthDays.map((h) => [h.date, h.steps ?? null])),
         // Der Bewegen-Ring zaehlt nur als ganzer Tag, wenn er vom Geraet des

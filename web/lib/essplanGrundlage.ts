@@ -1,8 +1,10 @@
 // Was fuer den Wochen-Ernaehrungsplan GERECHNET wird, bevor das Modell plant.
 //
 // Drei Kennzahlen je Tag, alle aus bestehenden Rechnungen — keine neue Formel:
-//   - Energiebedarf: berechneTdee (lib/tdee.ts, Mifflin plus MET der
-//     geplanten Einheiten), derselbe Weg wie der Tagesbedarf auf /ernaehrung.
+//   - Energiebedarf: berechneTdee (lib/tdee.ts, Grundumsatz plus MET der
+//     geplanten Einheiten), derselbe Weg wie der Tagesbedarf auf /ernaehrung —
+//     auch beim Grundumsatz: mit frischer Koerperfettmessung Cunningham aus
+//     der fettfreien Masse, sonst Mifflin-St Jeor.
 //   - Trinkmenge: tagesFluessigkeit (lib/hydration.ts), Basis je kg plus
 //     Zuschlag je Einheit. Ohne Wetter — fuer die kommenden Tage gibt es keins,
 //     der Zuschlag faellt dann auf die unterste Stufe (so steht es dort).
@@ -17,11 +19,11 @@
 // Zahl bleibt leer, und `fehlend` sagt, warum.
 
 import type { EssplanGrundlage } from "@/db/schema";
-import { berechneTdee, type TdeeEinheit } from "./tdee";
+import { berechneTdee, fettfreieMasse, type TdeeEinheit } from "./tdee";
 import { tagesFluessigkeit } from "./hydration";
 import { dauerAusText, PROTEIN_G_PRO_KG } from "./nutritionRules";
 import { ladePlanSicht } from "./plan";
-import { getLatestWeight, type AthleteProfile } from "./repo";
+import { getHealthMetrics, getLatestWeight, type AthleteProfile } from "./repo";
 import { lesePersonen, planZeitraum, stehtFuerWettkampf } from "./essplan";
 
 /** Ein Ruhetag im Plan: Dauer 0 oder so betitelt. */
@@ -32,8 +34,15 @@ function istRuhe(p: { title: string; durationMin?: number | null }): boolean {
 const PROTEIN_MITTE = (PROTEIN_G_PRO_KG.min + PROTEIN_G_PRO_KG.max) / 2;
 
 export async function ladeEssplanGrundlage(userId: string, profile: AthleteProfile, start: string): Promise<EssplanGrundlage> {
-  const [sicht, gewichtZeile] = await Promise.all([ladePlanSicht(userId, profile), getLatestWeight(userId)]);
+  const [sicht, gewichtZeile, gesundheitsTage] = await Promise.all([
+    ladePlanSicht(userId, profile),
+    getLatestWeight(userId),
+    getHealthMetrics(userId, 30),
+  ]);
   const gewicht = gewichtZeile?.weightKg ?? null;
+  // Frisch gemessen am ersten Plantag — fuer alle sieben Tage dieselbe
+  // fettfreie Masse, sie aendert sich in einer Woche nicht messbar.
+  const ffm = fettfreieMasse(gesundheitsTage, start, gewicht);
   const fehlend = new Set<string>();
 
   const tage = planZeitraum(start).map((datum) => {
@@ -64,6 +73,7 @@ export async function ladeEssplanGrundlage(userId: string, profile: AthleteProfi
       groesseCm: profile.heightCm,
       geburtsjahr: profile.birthYear,
       geschlecht: profile.sex,
+      fettfreieMasse: ffm,
       schritte: null,
       einheiten: tdeeEinheiten,
     });
