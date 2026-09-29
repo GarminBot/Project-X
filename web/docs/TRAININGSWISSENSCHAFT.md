@@ -660,7 +660,7 @@ Kein Einzelsignal reicht – die App soll **Muster über Zeit**, nicht Einzelwer
 
 1b. **BMR aus der fettfreien Masse (Cunningham), sobald eine frische Körperfettmessung vorliegt** (nicht älter als 30 Tage; nachgetragen am 29.09.2026):
    - `BMR = 500 + 22 × fettfreie Masse (kg)`, fettfreie Masse = Gewicht × (1 − Körperfett).
-   - Für Sportler besser belegt als Mifflin: Thompson & Manore (1996, 37 Ausdauersportler) – von den geprüften Formeln die genaueste, innerhalb 158 kcal/Tag bei Männern und 103 kcal/Tag bei Frauen. ten Haaf & Weijs (2014, 90 Freizeitsportler, 18–35 Jahre, fettfreie Masse per Luftverdrängung, Grundumsatz per indirekter Kalorimetrie) – Cunningham traf 84,9 % der Männer und 78,4 % der Frauen auf ±10 %; Harris-Benedict, WHO, Schofield, Mifflin und Owen lagen alle unter 50 %.
+   - Für Sportler besser belegt als Mifflin: Thompson & Manore (1996, 37 Ausdauersportler) – von den geprüften Formeln die genaueste, innerhalb 158 kcal/Tag bei Männern und 103 kcal/Tag bei Frauen. ten Haaf & Weijs (2014, 90 Freizeitsportler, 18–35 Jahre, fettfreie Masse per Luftverdrängung, Grundumsatz per indirekter Kalorimetrie) – Cunningham traf 84,9 % der Männer und 78,4 % der Frauen auf ±10 %; Harris-Benedict, WHO, Schofield, Mifflin und Owen lagen alle unter 50 %. Auch bei älteren Sportlern und mit einer Waage gemessen: Frings-Meuthen et al. (2021, 113 Master-Athleten, 35–84 Jahre, fettfreie Masse per Bioimpedanz) – Cunningham im Mittel 4 % (Männer) bzw. 6 % (Frauen) neben dem gemessenen Grundumsatz, nur De Lorenzo genauer.
    - Geschlecht und Alter braucht die Formel nicht: sie tragen neben der fettfreien Masse kaum etwas bei (Cunningham 1980).
    - Eine Waage misst das Körperfett über den elektrischen Widerstand, der mit dem Wasserhaushalt schwankt. Deshalb zählt der Median der Messungen im Fenster, nicht die letzte.
    - Ohne frische Messung bleibt es bei Mifflin-St Jeor (Punkt 1).
@@ -1480,6 +1480,7 @@ Der Beispiel-Workout "Rad Threshold" würde intern so kompiliert:
 - Cunningham, J.J. (1980, Am J Clin Nutr 33:2372–2374) – BMR = 500 + 22 × fettfreie Masse; Geschlecht und Alter tragen daneben kaum bei (6.5, Punkt 1b)
 - Thompson, J. & Manore, M.M. (1996, J Am Diet Assoc 96(1):30–34) – Cunningham bei Ausdauersportlern die genaueste der geprüften Formeln (Männer innerhalb 158, Frauen 103 kcal/Tag)
 - ten Haaf, T. & Weijs, P.J.M. (2014, PLoS ONE 9(10):e108460) – 90 Freizeitsportler: Cunningham 84,9 % (M) bzw. 78,4 % (F) auf ±10 %, Mifflin und die übrigen gängigen Formeln unter 50 %
+- Frings-Meuthen, P. et al. (2021, Front Physiol 12:641455) – 113 Master-Athleten (35–84 J.), fettfreie Masse per Bioimpedanz: Cunningham im Mittel 4 % (M) bzw. 6 % (F) neben dem gemessenen Grundumsatz, nach De Lorenzo die zweitgenaueste Formel
 - Herrmann, S. et al. / Ainsworth, B. et al. – 2024 Compendium of Physical Activities, MET-Werte für Lauf-, Kraft- und weitere Trainingsformen
 
 - Seiler, S. – 80/20-Intensitätsverteilung (Polarized Training)

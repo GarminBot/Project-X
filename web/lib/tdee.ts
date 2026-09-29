@@ -61,6 +61,14 @@ export const MIFFLIN_UNSICHERHEIT = 0.1;
 // Maenner und 78.4 % der Frauen auf ±10 %, Mifflin und die uebrigen
 // gaengigen Formeln unter 50 %. Bestaetigt ist dort Cunningham 1980;
 // Katch-McArdle (370 + 21.6 x FFM) laege fuer Fynn 155 kcal tiefer.
+//
+// AUCH FUER AELTERE UND MIT EINER WAAGE: die beiden Studien oben waren an
+// Juengeren. Frings-Meuthen et al. (2021) massen 113 Master-Athleten
+// (35-84 J.), die fettfreie Masse per Bioimpedanz wie eine Hume-Waage:
+// Cunningham lag bei Maennern im Mittel 4 % neben dem gemessenen Wert. In
+// Produktion betrifft das ein Konto Anfang 50 mit 9 % Koerperfett: Mifflin
+// sieht nur Alter, Groesse und Gewicht und rechnet 1'572 kcal, Cunningham
+// aus der fettfreien Masse 1'928.
 
 /** Eine Koerperfettmessung gilt so lange als frisch. Die fettfreie Masse aendert sich um Gramm je Woche, nicht um Kilo. */
 export const KOERPERFETT_FRISCH_TAGE = 30;
