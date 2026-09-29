@@ -261,3 +261,28 @@ test("Morgennachricht und Ernaehrungs-Rueckfall lesen den Tageswert nur mit Datu
   assert.match(coach, /const tageswertHeute = tageswertVonHeute\(profile\.nutritionTargets, today\)/);
   assert.doesNotMatch(coach, /nutritionTargets\.day\.calories \* 0\.7/, "der Rueckfall vergleicht nicht mit einem Tageswert ohne Datum");
 });
+
+test("der Chat liest den Longrun von Garmin und Strava als EINE Einheit", async () => {
+  const { jetztBlock } = await import("../lib/coach.ts");
+  const { todayIsoIn } = await import("../lib/time.ts");
+  const heute = todayIsoIn("Europe/Zurich");
+  const note = "Sauber im Z2 gelaufen.";
+  const block = jetztBlock(
+    { timezone: "Europe/Zurich" },
+    null,
+    undefined,
+    null,
+    null,
+    null,
+    null,
+    [
+      { ...garminLauf, date: heute, coachNote: null },
+      { ...stravaLauf, date: heute, coachNote: note },
+    ],
+    null,
+  );
+  const zeilen = block.split("\n").filter((z) => z.startsWith("- ") && /Longrun|Morning Run/.test(z));
+  assert.equal(zeilen.length, 1, `eine Einheit, eine Zeile:\n${zeilen.join("\n")}`);
+  assert.match(zeilen[0], /Künten - Longrun Zone 1-2/, "die Zeile der fuehrenden Quelle");
+  assert.match(zeilen[0], /bereits eingeordnet: Sauber im Z2 gelaufen\./, "die Einordnung einer anderen Zeile geht nicht verloren");
+});

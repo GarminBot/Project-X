@@ -6,7 +6,7 @@ import { leseVerbrauch, type Verbrauch } from "./pricing";
 // bewusst importfrei, es kann also kein Zyklus entstehen.
 import { ansatzZeile, stilFuer } from "./coachStil";
 import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
-import { formatPace, mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
+import { formatPace, groupLikelyDuplicateActivities, mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type Level, type Sport, type TaperPhase } from "./framework";
 import { HOEHE_LAGER_AB_TAGE, istMxEinheit, istVorbereitungstyp } from "./mx";
 import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } from "./mehrsport";
@@ -1273,7 +1273,15 @@ function heuteAufgezeichnet(activities: Activity[] | null | undefined, timezone?
   // In der Zone des Athleten, nicht fest Zurich: sonst gilt "heute" fuer
   // jemanden in New York ab 18 Uhr Ortszeit schon als morgen.
   const heute = todayIsoIn(timezone);
-  const list = (activities ?? []).filter((a) => a.date === heute);
+  // EINE Zeile je Training. Web-Chat und Telegram geben hier die rohen Zeilen
+  // hinein — bei Garmin plus Strava stand der Longrun vom 28.09. zweimal da
+  // ("Künten - Longrun" und "Morning Run"), und der Coach las zwei Laeufe.
+  // Die Einordnung haengt sync.ts an jede Zeile der Gruppe; die erste
+  // vorhandene gilt.
+  const list = groupLikelyDuplicateActivities((activities ?? []).filter((a) => a.date === heute)).map((g) => {
+    const basis = mergeDuplicateActivities(g.activities)[0];
+    return { ...basis, coachNote: g.activities.find((a) => a.coachNote?.trim())?.coachNote ?? basis.coachNote };
+  });
   if (list.length === 0) {
     return "Heute ist noch KEINE Einheit aufgezeichnet. Trainiert er trotzdem gerade oder eben, hol sie mit get_live_garmin_data.";
   }
