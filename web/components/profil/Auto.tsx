@@ -99,7 +99,8 @@ export function AutoText({
   hinweis?: ReactNode;
   /** Ab 2 wird daraus ein mehrzeiliges Feld. */
   zeilen?: number;
-  typ?: "text" | "number";
+  /** "date" liefert JJJJ-MM-TT — so, wie die Server-Aktion es prueft. */
+  typ?: "text" | "number" | "date";
   liste?: string;
   optionen?: string[];
 }) {

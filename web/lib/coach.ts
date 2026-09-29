@@ -132,6 +132,7 @@ import { CARDIO_VORLAST_TAGE, mxSessionHinweis } from "./mxBibliothek";
 import { limiterProfil } from "./mxLimiter";
 import { rundenKennzahlen, werteGripAus } from "./mxMessung";
 import { istKraftEinheit } from "./garminActivityDetail";
+import { geburtstagsZeile } from "./geburtstag";
 
 /**
  * Erst das guenstige Modell, bei unbrauchbarem Ergebnis automatisch das zweite.
@@ -3148,6 +3149,9 @@ ${[
       ? ` + ${profile.secondarySports!.map(sportLabel).join(" + ")} (hybrid)`
       : ""
   }/${levelLabel(profile.level)}, ${profile.city}`,
+  // Nur am Geburtstag, sonst leer. In SEINER Zone, wie der Gruss selbst
+  // (lib/geburtstagsgruss.ts): der Tag gehoert ihm, nicht dem Server.
+  geburtstagsZeile(profile.birthDate, todayIsoIn(profile.timezone)),
   // NULL heisst "nie gefragt" und ist eine Aufforderung, 0 heisst "bewusst
   // offen" — vorher war beides dasselbe und der Coach konnte die Luecke nicht
   // von einer Entscheidung unterscheiden.

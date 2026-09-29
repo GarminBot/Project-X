@@ -112,6 +112,13 @@ export type AthleteProfile = {
   einwilligungAm: Date | null;
   /** Koerperdaten fuer den Grundumsatz (6.5). Optional — ohne sie wird nicht gerechnet. */
   birthYear: number | null;
+  /**
+   * Volles Geburtsdatum (JJJJ-MM-TT) oder null — aelteren Konten fehlt es, sie
+   * haben nur den Jahrgang. Seit dem 29.09.2026 im Profil, weil der
+   * Geburtstagsgruss und die Kontextzeile am Tag selbst es brauchen
+   * (lib/geburtstag.ts). Fuer den Kalorienbedarf bleibt birthYear die Groesse.
+   */
+  birthDate: string | null;
   heightCm: number | null;
   sex: string | null;
   /** Jahre systematisches Training (§2). null = nie gefragt. */
@@ -208,6 +215,10 @@ export type AthleteProfile = {
  * nutrition_targets sind groesser, werden aber vom haeufigsten Aufrufer (dem
  * Athletenkontext) gelesen — sie wegzulassen hiesse, den Coach blind zu
  * machen, nicht Egress zu sparen.
+ *
+ * birth_date stand bis zum 29.09.2026 ebenfalls hier (zehn Byte je Zeile).
+ * Seither ist es gemappt: der Geburtstagsgruss und die Kontextzeile am Tag
+ * selbst lesen es (lib/geburtstag.ts).
  */
 function ohneSpalten<T extends Record<string, unknown>, K extends keyof T>(spalten: T, weg: readonly K[]): Omit<T, K> {
   const kopie: Record<string, unknown> = { ...spalten };
@@ -220,7 +231,6 @@ const PROFIL_SPALTEN = ohneSpalten(getTableColumns(athleteProfiles), [
   "nutritionCheckLastSentDate",
   "ohneBudgetlimit",
   "planBatch",
-  "birthDate",
 ] as const);
 
 export async function getAthleteProfile(userId: string): Promise<AthleteProfile> {
@@ -261,6 +271,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     cycleConsentAt: profile.cycleConsentAt ?? null,
     einwilligungAm: profile.einwilligungAm ?? null,
     birthYear: profile.birthYear ?? null,
+    birthDate: profile.birthDate ?? null,
     heightCm: profile.heightCm ?? null,
     sex: profile.sex ?? null,
     trainingAgeYears: profile.trainingAgeYears ?? null,

@@ -701,6 +701,8 @@ export type ProactiveRunLog = {
   zweitmeinung?: string;
   /** Screening-Angebot (RF-09 LEAF-Q, RF-10 Eisen): was dieser Lauf getan hat. */
   screening?: string;
+  /** Geburtstagsgruss (lib/geburtstagsgruss.ts) — nur am Geburtstag gesetzt, "status (grund)". */
+  geburtstag?: string;
 };
 
 /**

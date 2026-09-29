@@ -163,6 +163,11 @@ test("NUR die bekannten Stellen lesen den Stil", () => {
     // wird. Die Zusammenfassung (Schritt 10) zeigt nur den NAMEN.
     "lib/einrichtenAbschluss.ts",
     "app/einrichten/page.tsx",
+    // Der Geburtstagsgruss (29.09.2026): zwei Saetze Glueckwunsch im Ton des
+    // Charakters, ueber dieselben System-Bloecke (stilSuffix). Es gibt dort
+    // nichts zu entscheiden — kein Training, kein Plan; das Modell sieht nur
+    // den Vornamen, und der Zeitpunkt haengt am Aufstehen, nie am Ton.
+    "lib/geburtstagsgruss.ts",
   ]);
 
   const treffer = [];

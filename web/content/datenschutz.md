@@ -4,7 +4,7 @@ untertitel: Was Sniixx über dich speichert, wo es liegt, wer es sieht und wie d
 beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesundheits- und Trainingsdaten, Speicherort, Sprachmodelle, Löschung.
 ---
 
-Stand: 28. September 2026
+Stand: 29. September 2026
 
 ## Wer verantwortlich ist
 
@@ -24,7 +24,7 @@ Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Er liest dein
 
 ## Welche Daten anfallen
 
-**Konto.** E-Mail-Adresse, Name, Passwort (nur als Hash bei unserem Anmeldedienst, siehe unten), Zeitzone, Sportart, Niveau, Ziele, Geburtsjahr, Grösse, Gewicht und Geschlecht, soweit du sie angibst.
+**Konto.** E-Mail-Adresse, Name, Passwort (nur als Hash bei unserem Anmeldedienst, siehe unten), Zeitzone, Sportart, Niveau, Ziele, Geburtsdatum, Grösse, Gewicht und Geschlecht, soweit du sie angibst.
 
 **Trainings- und Gesundheitsdaten.** Das ist der Kern von Sniixx und zugleich die empfindlichste Kategorie (besonders schützenswerte Personendaten nach DSG, Gesundheitsdaten nach Art. 9 DSGVO): Trainingseinheiten mit Dauer, Distanz, Puls, Leistung, Runden; Schlaf mit Phasen; Ruhepuls, Herzratenvariabilität, Körpertemperatur, Sauerstoffsättigung, Atemfrequenz; Schritte, Energieumsatz; Gewicht und Körperzusammensetzung; deine eigenen Angaben zu Anstrengung, Befinden, Verletzungen und Krankheit, auch aus Dokumenten wie einem Laborbericht, die du hochlädst. Diese Daten verarbeitet Sniixx **nur mit deiner ausdrücklichen Einwilligung**. Du erteilst sie in einem eigenen Schritt, bevor du Sniixx nutzt, zusammen mit der Auswertung durch KI-Sprachmodelle (siehe „Sprachmodelle"); Sniixx speichert dazu den Zeitpunkt und die Fassung dieser Erklärung. Widerrufen kannst du sie jederzeit, indem du dein Konto löschst oder an die Adresse oben schreibst. Trennst du eine einzelne Verbindung, kommen von dort keine Daten mehr, und was von ihr stammt, wird gelöscht.
 
@@ -70,7 +70,7 @@ Nach Apples Richtlinien und unserer eigenen Regel gilt: Health-Daten werden **ni
 
 ## Wofür die Daten verwendet werden
 
-Ausschliesslich, um dir zu dienen: Trainingsplan, Tagesform, Belastungssteuerung, Erholungs- und Ernährungshinweise, Rückmeldungen nach dem Training, die Morgennachricht — und damit der Coach im Gespräch weiss, wovon du sprichst. Grundlage ist deine Einwilligung (Art. 6 Abs. 1 a und Art. 9 Abs. 2 a DSGVO; Art. 31 DSG); für Abo und Abrechnung zusätzlich der Vertrag mit dir (Art. 6 Abs. 1 b DSGVO) und die gesetzliche Aufbewahrungspflicht für Buchungsbelege (Art. 6 Abs. 1 c DSGVO). Sniixx trifft keine automatisierten Entscheidungen mit Rechtswirkung.
+Ausschliesslich, um dir zu dienen: Trainingsplan, Tagesform, Belastungssteuerung, Erholungs- und Ernährungshinweise, Rückmeldungen nach dem Training, die Morgennachricht, ein kurzer Gruss an deinem Geburtstag — und damit der Coach im Gespräch weiss, wovon du sprichst. Grundlage ist deine Einwilligung (Art. 6 Abs. 1 a und Art. 9 Abs. 2 a DSGVO; Art. 31 DSG); für Abo und Abrechnung zusätzlich der Vertrag mit dir (Art. 6 Abs. 1 b DSGVO) und die gesetzliche Aufbewahrungspflicht für Buchungsbelege (Art. 6 Abs. 1 c DSGVO). Sniixx trifft keine automatisierten Entscheidungen mit Rechtswirkung.
 
 ## Sprachmodelle
 

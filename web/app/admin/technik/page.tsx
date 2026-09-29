@@ -1219,6 +1219,16 @@ export default async function AdminTechnikPage({
                   ton={l.ernaehrung === "gesendet" || l.ernaehrung === "schon-gesendet" ? "gut" : "warn"}
                 />
                 {l.ernaehrungGrund && <Zeile k="→ Grund" v={l.ernaehrungGrund} />}
+                {/* Nur am Geburtstag des Athleten gesetzt (lib/geburtstagsgruss.ts).
+                    "wartet" nennt die Uhrzeit, ab der er kommt, und woran
+                    das Aufstehen erkannt wurde. */}
+                {l.geburtstag && (
+                  <Zeile
+                    k="Geburtstagsgruss"
+                    v={l.geburtstag}
+                    ton={/^(gesendet|schon-gesendet|entfaellt)/.test(l.geburtstag) ? "gut" : /^(fehler|verpasst)/.test(l.geburtstag) ? "schlecht" : "warn"}
+                  />
+                )}
                 {/* Die taegliche Musteranalyse der rohen 60-Tage-Serie
                     (lib/zweitmeinung.ts). "erstellt"/"schon-da" ist der
                     Normalfall; ein dauerhaftes "fehler" oder "budget" heisst,

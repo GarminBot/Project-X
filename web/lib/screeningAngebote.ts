@@ -265,10 +265,17 @@ export function darfScreeningRaus(e: {
   ruheBisStunde: number;
   /** Ging in DIESEM Lauf schon eine ungefragte Nachricht raus? */
   schonGesendet: boolean;
+  /**
+   * Hat er heute Geburtstag (lib/geburtstag.ts)? Dann kein Fragebogen zu
+   * Zyklus oder Eisenwerten — das Angebot hat keine Eile, sein Turnus-
+   * Schluessel bleibt offen, und morgen kommt es wie sonst auch.
+   */
+  geburtstag: boolean;
 }): { erlaubt: boolean; grund: string } {
   if (e.stunde >= e.ruheAbStunde || e.stunde < e.ruheBisStunde) {
     return { erlaubt: false, grund: "verschoben (Nachtruhe)" };
   }
+  if (e.geburtstag) return { erlaubt: false, grund: "verschoben (Geburtstag)" };
   if (e.schonGesendet) return { erlaubt: false, grund: "verschoben (heute kam schon eine Nachricht)" };
   return { erlaubt: true, grund: "" };
 }

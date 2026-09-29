@@ -79,7 +79,7 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     gruppe: "Profil",
     name: "update_athlete_settings",
     wofuer:
-      "Schreibt Stammdaten und Einstellungen: Sportart, Level, Saisonziel, Anzeigename, Wohnort, Zeitzone, Geburtsjahr/Grösse/Geschlecht, Trainingsalter, Wochenbudget in Stunden, Hybrid-Sportarten, Rahmenbedingungen, Vorlieben, dauerhafte Anweisungen, Auftreten, Antwortlänge und Trainingsansatz, Wochenskelett samt Intensitäts-Ausschlüssen, Ankereinheiten und Streichreihenfolge (R-61), Morgen-Briefing, Uhr-Auto-Push, Zeigefinger-Referenzmass, Quellen-Reihenfolge, Kalender-Freigaben (lesen/titel/aktiv/Priorität). Trennt ausserdem eine Verbindung.",
+      "Schreibt Stammdaten und Einstellungen: Sportart, Level, Saisonziel, Anzeigename, Wohnort, Zeitzone, Geburtsdatum/Grösse/Geschlecht, Trainingsalter, Wochenbudget in Stunden, Hybrid-Sportarten, Rahmenbedingungen, Vorlieben, dauerhafte Anweisungen, Auftreten, Antwortlänge und Trainingsansatz, Wochenskelett samt Intensitäts-Ausschlüssen, Ankereinheiten und Streichreihenfolge (R-61), Morgen-Briefing, Uhr-Auto-Push, Zeigefinger-Referenzmass, Quellen-Reihenfolge, Kalender-Freigaben (lesen/titel/aktiv/Priorität). Trennt ausserdem eine Verbindung.",
     wann:
       "Der Athlet nennt oder ändert etwas Grundsätzliches: \"ich trainiere neu Triathlon\", \"ich hab nur 6 Stunden pro Woche\", \"dienstags ist immer Vereinstraining\", \"freitags nie was Hartes\", \"ich bin 1996 geboren, 178 cm\", \"ich bin diese Woche in New York\", \"trenn Strava\", \"du darfst meine Kalendertermine sehen\", \"sei ruhig direkter mit mir\", \"fass dich kürzer\".",
     achtung:

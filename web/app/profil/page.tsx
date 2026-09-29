@@ -279,15 +279,22 @@ export default async function ProfilPage({
           <div className="mt-6 border-t border-hairline pt-4">
             <p className="mb-3 max-w-[80ch] text-[12.5px] text-muted">
               Für den Kalorienbedarf. Fehlt etwas davon, schätzt der Coach — mit diesen drei Angaben
-              rechnet er stattdessen.
+              rechnet er stattdessen. Am Geburtstag gratuliert er dir.
             </p>
             <div className="grid gap-5 sm:grid-cols-3">
+              {/* Das volle Datum statt nur des Jahrgangs (29.09.2026): Konten von
+                  vor der Datumsfrage in der Registrierung hatten sonst keinen
+                  Weg, ihren Geburtstag nachzutragen. */}
               <AutoText
-                feld="birthYear"
-                label="Geburtsjahr"
-                typ="number"
-                wert={profile.birthYear != null ? String(profile.birthYear) : ""}
-                platzhalter="1996"
+                feld="birthDate"
+                label="Geburtsdatum"
+                typ="date"
+                wert={profile.birthDate ?? ""}
+                hinweis={
+                  !profile.birthDate && profile.birthYear != null
+                    ? `Gespeichert: Jahrgang ${profile.birthYear}. Mit dem ganzen Datum weiss dein Coach auch, wann du Geburtstag hast.`
+                    : undefined
+                }
               />
               <AutoText
                 feld="heightCm"

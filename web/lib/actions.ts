@@ -24,6 +24,7 @@ import { verschiebeQuelle } from "./sourcePriority";
 import { vergissZyklusEinwilligung } from "./llm/zyklusSchutz";
 import { trenneVerbindung } from "./verbindungTrennen";
 import { todayIsoZurich } from "./time";
+import { speichereKoerperdaten } from "./koerperdaten";
 import {
   addMemoryEntry,
   clearPins,
@@ -175,7 +176,7 @@ export type ProfilFeld =
   | "coachStyle"
   | "replyLength"
   | "trainingApproach"
-  | "birthYear"
+  | "birthDate"
   | "heightCm"
   | "sex"
   | "trainingAgeYears";
@@ -263,12 +264,21 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
     // Grenzen sind dieselben wie in lib/tdee.ts: was ausserhalb liegt, ist
     // ein Tippfehler und wird als "nicht gesetzt" geschrieben, statt eine
     // unmoegliche Zahl in die Rechnung zu tragen.
-    case "birthYear": {
-      const jahr = Number(text);
-      const heuer = new Date().getUTCFullYear();
-      await updateAthleteProfile(user.sub, {
-        birthYear: text && Number.isFinite(jahr) && jahr >= heuer - 100 && jahr <= heuer - 10 ? Math.round(jahr) : null,
-      });
+    // Bis zum 29.09.2026 stand hier nur das Geburtsjahr. Konten von vor der
+    // Datumsfrage in der Registrierung hatten damit keinen Weg, ihren
+    // Geburtstag nachzutragen — und bekaemen nie einen Geburtstagsgruss
+    // (lib/geburtstag.ts). Jetzt das volle Datum, ueber DENSELBEN Schreibweg
+    // wie die Einrichtung: er prueft den Kalendertag und setzt das Jahr mit,
+    // das die Rechengroesse fuer den Kalorienbedarf bleibt.
+    case "birthDate": {
+      if (!text) {
+        // Geleert heisst geloescht — beides, sonst stuende ein Jahrgang
+        // weiter in der Rechnung, den der Athlet eben entfernt hat.
+        await updateAthleteProfile(user.sub, { birthDate: null, birthYear: null });
+        break;
+      }
+      const r = await speichereKoerperdaten(user.sub, { birthDate: text });
+      if (!r.ok) return { ok: false, text: r.text };
       break;
     }
     case "heightCm": {

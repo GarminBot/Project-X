@@ -12,6 +12,7 @@
 
 import { getAthleteProfile, updateAthleteProfile, upsertHealthMetrics } from "./repo";
 import { todayIsoIn, zeitzoneOderZurich } from "./time";
+import { pruefeGeburtsdatum } from "./geburtstag";
 
 export type KoerperEingabe = {
   /** ISO-Tag. Leer = nicht angegeben. */
@@ -25,10 +26,10 @@ export type KoerperErgebnis = { ok: true; gespeichert: string[] } | { ok: false;
 
 export function pruefeKoerperEingabe(e: KoerperEingabe): { ok: true } | { ok: false; text: string } {
   if (e.birthDate) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(e.birthDate)) return { ok: false, text: "Geburtsdatum bitte als Datum angeben." };
-    const jahr = Number(e.birthDate.slice(0, 4));
-    const heuer = new Date().getUTCFullYear();
-    if (jahr < heuer - 100 || jahr > heuer - 10) return { ok: false, text: "Das Geburtsdatum sieht nicht plausibel aus." };
+    // Dieselbe Pruefung wie /profil und der Coach (lib/geburtstag.ts) — mit
+    // echtem Kalendertag, "2005-02-30" kommt nicht mehr bis zur Datenbank.
+    const g = pruefeGeburtsdatum(e.birthDate, new Date().toISOString().slice(0, 10));
+    if (!g.ok) return g;
   }
   if (e.weightKg != null && (!Number.isFinite(e.weightKg) || e.weightKg < 25 || e.weightKg > 250)) {
     return { ok: false, text: "Das Gewicht sieht nicht plausibel aus (25 bis 250 kg)." };

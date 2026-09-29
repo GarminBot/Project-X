@@ -9,6 +9,7 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { todayIsoZurich, zeitzoneOderZurich } from "./time";
+import { datumImJahr, pruefeGeburtsdatum } from "./geburtstag";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
@@ -92,7 +93,8 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
         },
         additionalProperties: false,
       },
-      birthYear: { type: "integer", description: "Vierstellig. Zusammen mit heightCm/sex Pflicht fuer den Kalorienbedarf (6.5)." },
+      birthYear: { type: "integer", description: "Vierstellig. Zusammen mit heightCm/sex Pflicht fuer den Kalorienbedarf (6.5). Nennt er das ganze Datum, birthDate nehmen." },
+      birthDate: { type: "string", description: "Geburtsdatum JJJJ-MM-TT, setzt das Jahr mit. Nur, was er selbst nennt — nie ein Datum erraten." },
       heightCm: { type: "integer" },
       sex: { type: "string", enum: ["m", "w"], description: "Nie annehmen, immer fragen." },
       koerperkompositionGeklaertAm: {
@@ -230,6 +232,7 @@ export type SettingsToolInput = {
   timezone?: string;
   name?: string;
   birthYear?: number;
+  birthDate?: string;
   heightCm?: number;
   sex?: string;
   koerperkompositionGeklaertAm?: string;
@@ -338,6 +341,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     city: string;
     timezone: string;
     birthYear: number | null;
+    birthDate: string | null;
     heightCm: number | null;
     sex: string | null;
     trainingAgeYears: number | null;
@@ -482,6 +486,25 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     }
     patch.birthYear = input.birthYear;
     changed.push(`Geburtsjahr → ${input.birthYear}`);
+    // Jahr und Datum bleiben EINE Angabe (db/schema.ts: "Wer das Datum setzt,
+    // setzt das Jahr mit" — hier die Gegenrichtung). Korrigiert er nur den
+    // Jahrgang, bleibt sein Geburtstag, wo er war, und nur das Jahr wandert.
+    if (input.birthDate == null) {
+      const bisher = (await getAthleteProfile(userId).catch(() => null))?.birthDate ?? null;
+      const neu = bisher ? datumImJahr(bisher, input.birthYear) : null;
+      if (neu && neu !== bisher) patch.birthDate = neu;
+    }
+  }
+  // Das ganze Datum (seit 29.09.2026): nur damit weiss der Coach, wann er
+  // Geburtstag hat (lib/geburtstag.ts). Der Kommentar in lib/coach.ts
+  // behauptete das schon lange — das Schema kannte bis dahin nur das Jahr.
+  if (input.birthDate != null) {
+    const datum = input.birthDate.trim();
+    const g = pruefeGeburtsdatum(datum, todayIsoZurich());
+    if (!g.ok) return `"${input.birthDate}": ${g.text.replace(/\.$/, "")} — nichts geändert.`;
+    patch.birthDate = datum;
+    patch.birthYear = Number(datum.slice(0, 4));
+    changed.push(`Geburtsdatum → ${datum.split("-").reverse().join(".")}`);
   }
   if (input.heightCm != null) {
     if (input.heightCm < 100 || input.heightCm > 250) {

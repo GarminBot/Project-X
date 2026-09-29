@@ -48,6 +48,7 @@ import {
   updateAthleteProfile,
 } from "./repo";
 import { raeumeWatchWaisen } from "./garminWorkouts";
+import { pruefeGeburtstagsgruss } from "./geburtstagsgruss";
 import { currentTimeIn, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
 
 const NUTRITION_CHECK_HOUR = 18;
@@ -148,6 +149,8 @@ export type ProactiveOutcome = {
   zweitmeinung?: string;
   /** Screening-Angebot (RF-09 LEAF-Q, RF-10 Eisen): was dieser Lauf getan hat. */
   screening?: string;
+  /** Geburtstagsgruss (lib/geburtstagsgruss.ts): nur am Geburtstag gesetzt, "status (grund)". */
+  geburtstag?: string;
 };
 
 /**
@@ -542,6 +545,25 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     }
   }
 
+  // ── Geburtstagsgruss (lib/geburtstag.ts) ─────────────────────────────────
+  //
+  // NACH Morgengruss und Alarm: die zwei haben Vorrang im Zeitbudget, und ging
+  // eine von ihnen in DIESEM Lauf raus, wartet der Gruss zehn Minuten — er
+  // soll fuer sich allein ankommen, nicht als Anhang an Schlafzahlen. An jedem
+  // anderen Tag gibt die Funktion sofort null zurueck, ohne Abfrage.
+  const geburtstag = await pruefeGeburtstagsgruss({
+    userId,
+    profile,
+    heuteIso: todayIso,
+    jetztMin: aktuelleStunde * 60 + aktuelleMinute,
+    heutigerWert: heutigerWert ?? null,
+    morgenzeitMin: wunschZeit ? wunschZeit.stunde * 60 + wunschZeit.minute : null,
+    gesundheitsTage: state?.healthDays ?? null,
+    schlafNormStunden: norm,
+    schonEineNachricht: out.briefing === "gesendet" || out.alarm === "gesendet" || out.korrektur === "gesendet",
+  });
+  if (geburtstag) out.geburtstag = `${geburtstag.status} (${geburtstag.grund})`;
+
   // ── Nährstoff-Hinweis am Abend ───────────────────────────────────────────
   if (aktuelleStunde >= NUTRITION_CHECK_HOUR) {
     const key = `nutrition-${todayIso}`;
@@ -612,7 +634,11 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
       out.briefing === "gesendet" ||
       out.alarm === "gesendet" ||
       out.korrektur === "gesendet" ||
-      out.ernaehrung === "gesendet",
+      out.ernaehrung === "gesendet" ||
+      geburtstag?.status === "gesendet",
+    // Gesetzt heisst: heute ist sein Geburtstag — der Rueckgabewert ist nur
+    // an diesem Tag nicht null.
+    geburtstag: geburtstag != null,
   });
   if (!darf.erlaubt) {
     out.screening = darf.grund;
