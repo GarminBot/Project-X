@@ -47,11 +47,15 @@ test("Quelle der geplanten Dauer", async (t) => {
     );
   });
 
-  await t.test("lib/nutritionStore.ts nimmt die Spalte zuerst", () => {
-    const code = ohneKommentare("../lib/nutritionStore.ts");
+  // Der Tagesbedarf loest die geplanten Einheiten seit dem 29.09.2026 in
+  // lib/bedarfTraining.ts auf (nutritionStore ruft nur noch diese eine
+  // Aufloesung) — dort muss die Spalte zuerst stehen. Das Verhalten pruefen
+  // tests/kalorienbedarf.test.mjs ("Ruhetage und Einheiten ohne Dauer").
+  await t.test("der Tagesbedarf (lib/bedarfTraining.ts) nimmt die Spalte zuerst", () => {
+    const code = ohneKommentare("../lib/bedarfTraining.ts");
     assert.ok(
-      /const minuten = p\.durationMin \?\? dauerAusText\(/.test(code),
-      "nutritionStore.ts uebersetzt die Dauer weiterhin nur aus dem Text zurueck",
+      /const minuten = u\.durationMin \?\? dauerAusText\(/.test(code),
+      "bedarfTraining.ts uebersetzt die Dauer weiterhin nur aus dem Text zurueck",
     );
   });
 

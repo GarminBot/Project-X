@@ -171,6 +171,14 @@ test("Ruhetage und Einheiten ohne Dauer", () => {
   assert.equal(t.geplant.length, 1, "der Ruhetag ist keine Einheit");
   assert.deepEqual(t.ohneDauer, ["Intervalle 6x800m"], "ohne Dauer wird genannt statt geraten (6x800m sind keine 800 Minuten)");
   assert.equal(t.einheiten.length, 0);
+  // Steht die Dauer in der Spalte, gilt sie — auch wenn der Text keine nennt.
+  const mitSpalte = trainingFuerBedarf({
+    datum: TAG,
+    aktivitaeten: [],
+    plan: plan([{ title: "Intervalle 6x800m", detail: "Bahn, dazwischen 2 Min Trab", durationMin: 50, watchSport: "running" }]),
+  });
+  assert.deepEqual(mitSpalte.ohneDauer, []);
+  assert.equal(mitSpalte.einheiten[0].minuten, 50, "die Spalte schlaegt die Rueckuebersetzung aus dem Text");
 });
 
 test("die Kalorien kommen mit der Regel IHRER Quelle", () => {
