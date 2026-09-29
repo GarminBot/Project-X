@@ -42,6 +42,7 @@ import type { FeldHerkunft, HealthFeld } from "./healthMerge";
 import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "./overload";
 import { renderReds } from "./reds";
 import { bewerteEnergieverfuegbarkeit } from "./redsLage";
+import { tageswertVonHeute } from "./tdee";
 import { koerperkompositionAusgeblendet } from "./koerperkomposition";
 import { renderSaison, saisonLage } from "./saison";
 import { RHR_ESTIMATED, RHR_POLAR_NIGHTLY } from "./restingHrMethod";
@@ -2838,6 +2839,7 @@ export function buildAthleteContext(params: {
         : null,
   });
 
+  const tageswertHeute = tageswertVonHeute(profile.nutritionTargets, today);
   const flaschenhals = erkenneFlaschenhals({
     adhaerenz: bewertet.length > 0 ? erledigt / bewertet.length : null,
     geplanteTage: bewertet.length,
@@ -2855,13 +2857,18 @@ export function buildAthleteContext(params: {
     // Zweig koennte der Ernaehrungspfad von 6.4 fuer KEIN Konto mehr ausloesen,
     // weil die Zufuhr-Reihe heute bei allen vier blind ist. Das waere eine
     // strikte Verschlechterung.
+    //
+    // Der Tageswert nur, wenn er von HEUTE ist — ein Bedarf von einem
+    // frueheren Trainingstag gegen das heute Gegessene waere ein Vergleich
+    // zweier verschiedener Tage (renderNutritionTargets unterdrueckt ihn aus
+    // demselben Grund).
     ernaehrungAuffaellig:
       reds.ernaehrung === "auffaellig" ||
       (reds.ernaehrung === "unbekannt" &&
-        profile.nutritionTargets?.day?.calories != null &&
+        tageswertHeute != null &&
         mealsToday != null &&
         mealsToday.length > 0 &&
-        mealsToday.reduce((s, m) => s + (m.calories ?? 0), 0) < profile.nutritionTargets.day.calories * 0.7),
+        mealsToday.reduce((s, m) => s + (m.calories ?? 0), 0) < tageswertHeute.calories * 0.7),
   });
 
   // 16.2: Belastbarkeit als EIN Wert, phasenabhaengig gewichtet. Der

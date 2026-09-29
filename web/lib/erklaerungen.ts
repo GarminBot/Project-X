@@ -317,8 +317,9 @@ export const ERKLAERUNG = {
       titel: "Bedarf heute",
       text:
         "Der Coach leitet den Tagesbedarf aus dem Basiswert und dem heutigen Training ab (absolviert und laut Plan noch offen). Er wird neu gerechnet, sobald sich eine Einheit oder der Plan des Tages ändert.\n\n" +
-        "Geprüft wird das Ergebnis in Code: Plausibilitätsgrenzen (1200–8000 kcal, Brennwertprobe der Makros ±35 %) und — wenn Gewicht, Grösse und Geburtsjahr im Profil stehen — gegen den gerechneten Bedarf: Grundumsatz nach Mifflin-St Jeor, Alltag nach Schrittzahl, Training aus gemessenen Kalorien der Uhr oder MET × Gewicht × Stunden, plus 9 % Verdauung. Weicht die Summe um mehr als 15 % ab, werden die Kohlenhydrate angeglichen, Protein und Fett bleiben. Fehlt eine der drei Profilangaben, bleibt der Modellwert ungeprüft.",
-      quelle: "lib/nutritionStore.ts · refreshDailyNutritionTarget, lib/tdee.ts · berechneTdee, pruefeKonsistenz",
+        "Die Kalorienzahl ist gerechnet, sobald Gewicht, Grösse und Geburtsjahr im Profil stehen: Grundumsatz nach Mifflin-St Jeor, Alltag nach Schrittzahl ohne die Schritte der Einheiten, Training aus den gemessenen Kalorien der Uhr abzüglich des Grundumsatzes dieser Zeit (sonst MET × Gewicht × Stunden), plus 9 % Verdauung. Dieselbe Einheit von Garmin und Strava zählt einmal, eine geplante zählt, bis sie absolviert ist.\n\n" +
+        "Nennt der Coach eine andere Zahl, gilt die gerechnete, und die Kohlenhydrate tragen die Differenz — Protein und Fett bleiben, wie er sie verteilt hat (mindestens 1.6 bzw. 0.8 g je kg). Fehlt eine der drei Profilangaben, bleibt es beim Modellwert innerhalb der Plausibilitätsgrenzen (1200–8000 kcal, Brennwertprobe der Makros ±35 %).",
+      quelle: "lib/nutritionStore.ts · refreshDailyNutritionTarget, lib/bedarfTraining.ts · trainingFuerBedarf, lib/tdee.ts · berechneTdee, bindeAnBedarf",
     };
   },
   bedarfRuhig(): ErklaerungText {

@@ -38,20 +38,18 @@ import {
   getRaces,
   updateAthleteProfile,
 } from "./repo";
-import { dauerAusText } from "./nutritionRules";
 import { schritteHeute } from "./geraeteWerte";
 import {
   berechneTdee,
-  kcalOhneGrundumsatz,
-  pruefeKonsistenz,
+  bindeAnBedarf,
   renderTdee,
-  type TdeeEinheit,
   type TdeeErgebnis,
   type TdeeNichtBerechenbar,
 } from "./tdee";
 import { lastDaysZurich, todayIsoZurich, zonenTeile, zurichDayKey } from "./time";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
+import { offenText, trainingFuerBedarf } from "./bedarfTraining";
 
 export type NutritionTotals = { calories: number; carbs: number; protein: number; fat: number; entries: number };
 /**
@@ -114,19 +112,36 @@ function add(a: NutritionTotals, m: { calories: number; carbs: number; protein: 
   };
 }
 
-// Beschreibt das Training des heutigen Tages im Klartext — einmal für den
-// Prompt, einmal (gehasht) als Erkennungsmerkmal für Änderungen.
-export async function describeTrainingToday(userId: string): Promise<{ text: string; key: string }> {
-  const today = todayIsoZurich();
+/**
+ * Das heutige Training, EINMAL geladen und aufgeloest (lib/bedarfTraining.ts):
+ * dieselbe Einheit aus Garmin und Strava zaehlt einmal, und geplant zaehlt nur,
+ * was noch offen ist. Text, Fingerabdruck und gerechneter Bedarf lesen alle
+ * diese eine Aufloesung — vorher nahm jeder die rohen Zeilen selbst, und der
+ * Text an das Modell nannte denselben Lauf zweimal.
+ */
+async function ladeTrainingHeute(userId: string) {
+  const heute = todayIsoZurich();
   const profile = await getAthleteProfile(userId);
   const [activities, { plan }] = await Promise.all([getActivities(userId, LAST_ZEILEN), ladePlanSicht(userId, profile)]);
+  const training = trainingFuerBedarf({
+    datum: heute,
+    aktivitaeten: activities,
+    plan: einheitenAmTag(plan, heute),
+    quellenReihenfolge: profile.sourcePriority,
+  });
+  return { heute, profile, plan, training };
+}
+type TrainingHeute = Awaited<ReturnType<typeof ladeTrainingHeute>>;
 
-  const done = activities.filter((a) => a.date === today);
+// Beschreibt das Training des heutigen Tages im Klartext — einmal für den
+// Prompt, einmal (gehasht) als Erkennungsmerkmal für Änderungen.
+export async function describeTrainingToday(userId: string, stand?: TrainingHeute): Promise<{ text: string; key: string }> {
+  const { heute: today, plan, training } = stand ?? (await ladeTrainingHeute(userId));
   // ALLE Einheiten des Tages (8.4): der Tagesbedarf ist die Summe. Mit nur
   // der ersten waere er bei einem AM/PM-Tag systematisch zu niedrig — und
   // genau daran haengt die abendliche Naehrstoff-Nachricht.
   const geplantHeute = einheitenAmTag(plan, today);
-  const plannedText = einheitenText(plan, today) ?? "keine Einheit im Plan";
+  const done = training.erledigt;
 
   const doneText =
     done.length > 0
@@ -134,16 +149,32 @@ export async function describeTrainingToday(userId: string): Promise<{ text: str
           .map((a) => `${a.title} (${a.type}, ${a.distanceKm > 0 ? `${a.distanceKm} km, ` : ""}${a.durationMin} Min${a.avgHr ? `, Ø Puls ${a.avgHr}` : ""})`)
           .join("; ")
       : "bisher nichts absolviert";
+  // Nach der ersten Einheit nur noch das, was OFFEN ist: stand hier weiter der
+  // ganze Plan, las das Modell den absolvierten Longrun einmal als erledigt und
+  // einmal als geplant.
+  const planText =
+    done.length === 0
+      ? `Laut Plan heute vorgesehen: ${einheitenText(plan, today) ?? "keine Einheit im Plan"}.`
+      : `Laut Plan heute noch offen: ${offenText(training.offen) ?? "nichts mehr"}.`;
 
   return {
-    text: `Heute bereits absolviert: ${doneText}.\nLaut Plan heute vorgesehen: ${plannedText}.`,
+    text: `Heute bereits absolviert: ${doneText}.\n${planText}`,
     // Der Fingerabdruck enthält bewusst Dauer und Distanz: wird eine geplante
     // Einheit tatsächlich absolviert, ändert sich der Bedarf, und der
-    // Tageswert muss neu bestimmt werden.
+    // Tageswert muss neu bestimmt werden. Die ZUSAMMENGEFUEHRTEN Einheiten:
+    // kommt die Strava-Kopie eines Garmin-Laufs nach, aendert sich am Bedarf
+    // nichts, und dafuer soll auch kein neuer Modellaufruf laufen.
     key: createHash("sha256")
       // ALLE geplanten Titel des Tages in den Fingerabdruck: wird die zweite
       // Einheit hinzugefuegt oder gestrichen, aendert sich der Tagesbedarf.
-      .update(JSON.stringify({ today, done: done.map((a) => [a.id, a.durationMin, a.distanceKm]), planned: geplantHeute.map((p) => p.title) }))
+      .update(
+        JSON.stringify({
+          today,
+          done: done.map((a) => [a.id, a.durationMin, a.distanceKm]),
+          planned: geplantHeute.map((p) => p.title),
+          offen: training.offen.map((p) => p.title),
+        }),
+      )
       .digest("hex")
       .slice(0, 16),
   };
@@ -307,16 +338,13 @@ const SYSTEM =
  * und Schrittzahl aus den Geraetedaten, und die Einheiten des Tages —
  * absolvierte UND noch geplante, weil der Bedarf fuer den GANZEN Tag gilt.
  */
-export async function tdeeFuerHeute(userId: string): Promise<TdeeErgebnis | TdeeNichtBerechenbar> {
-  const heute = todayIsoZurich();
-  const profile = await getAthleteProfile(userId);
-  const [healthDays, snapRow, activities, letztesGewicht] = await Promise.all([
+export async function tdeeFuerHeute(userId: string, stand?: TrainingHeute): Promise<TdeeErgebnis | TdeeNichtBerechenbar> {
+  const [{ heute, profile, training }, healthDays, snapRow, letztesGewicht] = await Promise.all([
+    stand ?? ladeTrainingHeute(userId),
     getHealthMetrics(userId, 30),
     getLatestGarminSnapshot(userId),
-    getActivities(userId, LAST_ZEILEN),
     getLatestWeight(userId),
   ]);
-  const { plan } = await ladePlanSicht(userId, profile);
 
   // Gewicht: der jüngste vorhandene Wert, nicht zwingend der von heute — eine
   // Waage wird nicht täglich benutzt, und das Gewicht ändert sich langsam.
@@ -346,42 +374,13 @@ export async function tdeeFuerHeute(userId: string): Promise<TdeeErgebnis | Tdee
   const schritte =
     schritteHeute(snapRow ? { date: snapRow.date, steps: snap?.steps ?? null } : null, heute, healthDays)?.wert ?? null;
 
-  // Absolvierte Einheiten von heute plus alles, was laut Plan noch aussteht.
-  // Doppelt gezählt wird nichts: eine bereits absolvierte Einheit taucht im
-  // Plan zwar auf, aber der Abgleich läuft über die tatsächlichen Aktivitäten
-  // — steht für heute schon eine Aktivität, gilt der Plan als erledigt.
-  const ohneDauer: string[] = [];
-  const heuteAktiv = activities.filter((a) => a.date === heute);
-  const einheiten: TdeeEinheit[] = heuteAktiv.map((a) => ({
-    titel: a.title,
-    minuten: a.durationMin,
-    typ: a.type,
-    paceMinProKm: a.avgPaceMinPerKm,
-    distanzKm: a.distanceKm,
-    // Was die Uhr gemessen hat, schlaegt jede MET-Schaetzung — an 25 echten
-    // Einheiten lag die Schaetzung im Mittel 34 % daneben (siehe lib/tdee.ts).
-    gemesseneKcal: a.calories ?? a.garminDetail?.kalorien ?? null,
-    // Apple meldet AKTIVE Kalorien (lib/healthkit/abbildung.ts) — kein
-    // zweiter Abzug des Grundumsatzes.
-    kcalOhneGrundumsatz: kcalOhneGrundumsatz(a.source),
-  }));
-  if (heuteAktiv.length === 0) {
-    for (const p of einheitenAmTag(plan, heute)) {
-      if (/ruhetag|ruhe|frei/i.test(p.title)) continue;
-      // Der gespeicherte Wert zuerst — er ist die Angabe des Plans, nicht eine
-      // Rueckuebersetzung aus dessen Prosa.
-      //
-      // dauerAusText bleibt der Rueckfall und ist bewusst streng: ohne
-      // erkennbare Zeiteinheit gibt es null statt einer geratenen Zahl
-      // ("6x800m" waere sonst 800 Minuten). Genau dieser Fall ist der Grund
-      // fuer die Reihenfolge — eine Intervalleinheit fiel bisher aus dem
-      // Tagesbedarf, obwohl ihre Dauer in der Spalte steht. Bleibt beides
-      // leer, wird die Einheit unten vermerkt statt still weggelassen.
-      const minuten = p.durationMin ?? dauerAusText(p.title, p.detail);
-      if (minuten) einheiten.push({ titel: p.title, minuten, typ: p.title });
-      else ohneDauer.push(p.title);
-    }
-  }
+  // Absolvierte Einheiten von heute plus alles, was laut Plan noch aussteht —
+  // aufgeloest in lib/bedarfTraining.ts. Was die Uhr gemessen hat, schlaegt
+  // dort jede MET-Schaetzung (an 25 echten Einheiten lag die Schaetzung im
+  // Mittel 34 % daneben, siehe lib/tdee.ts), dieselbe Einheit aus zwei
+  // Quellen zaehlt einmal, und ihre Schritte stehen dabei, damit die
+  // Alltagsstufe sie nicht ein zweites Mal zaehlt.
+  const { einheiten, ohneDauer } = training;
 
   const ergebnis = berechneTdee({
     gewichtKg: gewicht,
@@ -418,13 +417,18 @@ function bedarfBlock(t: TdeeErgebnis | TdeeNichtBerechenbar): string {
   );
 }
 
-/** Wendet die 6.5-Konsistenzregel auf einen Modellvorschlag an. */
-function angleichen(
+/**
+ * Bindet einen Modellvorschlag an den gerechneten Bedarf (lib/tdee.ts,
+ * bindeAnBedarf): die Makros wie bisher nach der 6.5-Konsistenzregel, und
+ * jetzt auch die genannte Kalorienzahl selbst — sie ist die Zahl, die der
+ * Athlet auf /ernaehrung sieht, und die wurde bisher gar nicht verglichen.
+ */
+export function angleichen(
   werte: { calories: number; carbs: number; protein: number; fat: number },
   tdee: TdeeErgebnis | TdeeNichtBerechenbar,
 ): { werte: { calories: number; carbs: number; protein: number; fat: number }; zusatz: string } {
   if (tdee.kcal == null) return { werte, zusatz: "" };
-  const k = pruefeKonsistenz(werte, tdee.kcal, null);
+  const k = bindeAnBedarf(werte, tdee.kcal, null);
   if (!k.angepasst) return { werte, zusatz: "" };
   return { werte: k.makros, zusatz: ` ${k.hinweis}` };
 }
@@ -514,10 +518,13 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
     const routing = await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true });
     // Am gewaehlten Modell statt pauschal ANTHROPIC_API_KEY — siehe watchStepGen.
     if (!schluesselVorhanden(routing.model)) return null;
+    // Das Training EINMAL laden — Text, Fingerabdruck und gerechneter Bedarf
+    // lesen dieselbe Aufloesung (ladeTrainingHeute).
+    const stand = await ladeTrainingHeute(userId);
     const [context, training, tdee] = await Promise.all([
       buildContext(userId, routing.kontextVoll ? "voll" : "knapp"),
-      describeTrainingToday(userId),
-      tdeeFuerHeute(userId),
+      describeTrainingToday(userId, stand),
+      tdeeFuerHeute(userId, stand),
     ]);
     // Guenstiges Modell mit Netz: Naehrwertziele sind schema-gebunden und die
     // Zahlen sind maschinell auf Plausibilitaet pruefbar. Faellt die Pruefung
@@ -606,14 +613,15 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
   try {
     const routing = await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true });
     if (!schluesselVorhanden(routing.model)) return null;
+    const stand = await ladeTrainingHeute(userId);
     const [context, training] = await Promise.all([
       buildContext(userId, routing.kontextVoll ? "voll" : "knapp"),
-      describeTrainingToday(userId),
+      describeTrainingToday(userId, stand),
     ]);
     if (base.day?.date === todayIsoZurich() && base.day.trainingKey === training.key) return base.day;
     // Erst NACH dem Frische-Kurzschluss rechnen: an einem unveraenderten Tag
     // spart das drei Datenbankabfragen, die niemand liest.
-    const tdee = await tdeeFuerHeute(userId);
+    const tdee = await tdeeFuerHeute(userId, stand);
 
     const response = await mitSparModell(
       // stark = Gegenmodell statt SONNET — siehe lib/watchStepGen.ts, gleicher Review-Befund.

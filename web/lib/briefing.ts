@@ -29,6 +29,7 @@ import { proaktiveWerkzeugRunde, PROAKTIV_WERKZEUG_HINWEIS } from "./proaktivRun
 import { buildAthleteContext, COACH_PROACTIVE_MAX_TOKENS, coachSystemBlocks, HEALTH_CONTEXT_DAYS, kappeAmSatzende, merkeTokens } from "./coach";
 import { zustellen, zustellwege } from "./deliver";
 import { tdeeFuerHeute } from "./nutritionStore";
+import { tageswertVonHeute } from "./tdee";
 import { ladePlanSicht, getPlanAdherence } from "./plan";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import { ladeEngineSettings } from "./engines/settings";
@@ -517,7 +518,12 @@ export async function sendMorningBriefing(
     // der Vorschlag stillschweigend — geraten wird nichts.
     try {
       const tdee = await tdeeFuerHeute(userId);
-      const ziel = profile.nutritionTargets?.day ?? profile.nutritionTargets ?? null;
+      // Der Tageswert nur, wenn er von HEUTE ist. Hier stand
+      // `day ?? Basiswert` ohne Datum — die Morgennachricht nannte damit die
+      // Zielwerte irgendeines frueheren Tages als die von heute (in Fynns Konto
+      // am 29.09. die vom 24.09.). Ein Basiswert ist der ruhige Tag und kein
+      // Ziel fuer heute; ohne frischen Tageswert steht nur der gerechnete Bedarf.
+      const ziel = tageswertVonHeute(profile.nutritionTargets, todayIsoZurich());
       const teile: string[] = [];
       if (tdee.kcal != null) teile.push(`Gerechneter Tagesbedarf: ${tdee.von}-${tdee.bis} kcal`);
       if (ziel?.calories) {

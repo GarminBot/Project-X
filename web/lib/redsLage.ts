@@ -59,6 +59,8 @@ export type RedsGesundheitstag = {
   /** Gemessene aktive Kalorien des Tages (Apple) — fuer abgeschlossene Tage die Bedarfsgrundlage (lib/tdee.ts). */
   activeKcal?: number | null;
   menstrualFlow?: string | null;
+  /** Aus welcher Quelle der Wert stammt (lib/healthMerge.ts) — siehe aktivKcalProTag unten. */
+  herkunft?: { activeKcal?: { abweichend: boolean } };
 };
 
 export type RedsLageEingabe = {
@@ -200,7 +202,16 @@ export function bewerteEnergieverfuegbarkeit(p: RedsLageEingabe): RedsLage {
           geschlecht: profile.sex ?? null,
         },
         schritteProTag: new Map(healthDays.map((h) => [h.date, h.steps ?? null])),
-        aktivKcalProTag: new Map(healthDays.map((h) => [h.date, h.activeKcal ?? null])),
+        // Der Bewegen-Ring zaehlt nur als ganzer Tag, wenn er vom Geraet des
+        // Athleten kommt. Traegt er eine Garmin und Apple Health liefert nur
+        // das iPhone, zaehlt der "Ring" die Schritte mit dem Telefon in der
+        // Tasche: bei Fynn 9-256 kcal am Tag, im Mittel 56 (21 Tage bis
+        // 29.09.2026). An Tagen ohne Training ersetzte dieser Wert den ganzen
+        // Alltag — der Bedarf lag rund 380 kcal zu tief, und das Screening
+        // sah ein Defizit erst viel spaeter. Kommt der Wert aus einer anderen
+        // Quelle als die fuehrende (herkunft.abweichend), bleibt es bei der
+        // Schaetzung.
+        aktivKcalProTag: new Map(healthDays.map((h) => [h.date, h.herkunft?.activeKcal?.abweichend ? null : (h.activeKcal ?? null)])),
       })
     : [];
 

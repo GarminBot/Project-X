@@ -20,8 +20,25 @@
 // (lib/gating.ts) — und aus demselben Grund: eine Zahl, die das Modell
 // herleiten soll, leitet es irgendwann falsch her.
 
+import type { NutritionDayTarget, NutritionTargets } from "@/db/schema";
 import type { Level, Sport } from "./framework";
 import { leseGeschlecht } from "./geschlecht";
+import { sportFamilie } from "./sportFamilie";
+
+/**
+ * Der gespeicherte Tageswert — aber nur, wenn er von `heute` ist.
+ *
+ * nutrition_targets.day wird ueberschrieben, nicht geloescht: liegt er ein
+ * paar Tage zurueck, steht dort der Bedarf irgendeines frueheren Tages. Die
+ * Morgennachricht nannte ihn trotzdem als "Zielwerte" fuer heute (in Fynns
+ * Konto am 29.09. die Werte vom 24.09.), und der Ernaehrungs-Rueckfall im
+ * Kontext verglich das heute Gegessene damit. /ernaehrung und der Chat
+ * pruefen das Datum laengst (nutritionStore, renderNutritionTargets).
+ */
+export function tageswertVonHeute(targets: NutritionTargets | null | undefined, heute: string): NutritionDayTarget | null {
+  const tag = targets?.day;
+  return tag && tag.date === heute ? tag : null;
+}
 
 /** Mifflin-St Jeor liegt laut Quelle bei ±10 % gegenueber indirekter Kalorimetrie. */
 export const MIFFLIN_UNSICHERHEIT = 0.1;
@@ -49,10 +66,16 @@ const TEF_ANTEIL_MAX = 0.1;
  * Ein PAL von 1.9 waere ein Bauarbeiter, der zusaetzlich noch trainiert; fuer
  * einen Athleten mit Buerojob liegt der Alltagsanteil eher bei 1.3-1.4.
  *
- * Die Schrittzahl waehlt nur den EIMER, sie wird nicht aufsummiert. Das ist
- * Absicht: Garmin zaehlt Laufschritte mit, eine Summe wuerde die Laufeinheit
- * ein zweites Mal berechnen. Eine grobe Zuordnung kann diesen Fehler
- * konstruktionsbedingt nicht machen.
+ * Die Schrittzahl waehlt nur den EIMER, sie wird nicht aufsummiert. Garmin
+ * zaehlt die Laufschritte aber mit — und dann waehlt auch der Eimer die
+ * Laufeinheit ein zweites Mal. Hier stand, eine grobe Zuordnung koenne diesen
+ * Fehler "konstruktionsbedingt nicht machen". Sie macht ihn: am 28.09.2026
+ * zeigte Fynns Uhr 12'969 Schritte, davon rund 12'200 aus dem 74-Minuten-
+ * Longrun. Der Rest des Tages lag bei gut 700 Schritten ("ueberwiegend
+ * sitzend", 1.25), gerechnet wurde mit "aktiver Alltag" (1.42) — 297 kcal
+ * Alltag, die in Wahrheit der Lauf waren, und der war schon als Training
+ * drin. Deshalb zieht berechneTdee die Schritte der absolvierten Einheiten ab
+ * (`schritteImZaehler`), BEVOR die Stufe gewaehlt wird.
  */
 const PAL_STUFEN: { abSchritte: number; pal: number; label: string }[] = [
   { abSchritte: 15000, pal: 1.5, label: "sehr aktiver Alltag" },
@@ -111,7 +134,51 @@ export type TdeeEinheit = {
    * Garmin und Strava melden Gesamtkalorien: false / weggelassen.
    */
   kcalOhneGrundumsatz?: boolean;
+  /**
+   * Schritte DIESER Einheit, die bereits in `TdeeEingabe.schritte` stecken.
+   *
+   * Nur fuer absolvierte Einheiten, die ein Geraet aufgezeichnet hat — eine
+   * geplante Einheit ist noch nicht im Zaehler, und eine von Hand nachgetragene
+   * lief meist ohne Uhr (Fynns Matches: 2'286 Schritte am ganzen Matchtag).
+   * Geschaetzt mit `geschaetzteSchritte`. Fehlt der Wert, wird nichts
+   * abgezogen — das ist das bisherige Verhalten.
+   */
+  schritteImZaehler?: number | null;
 };
+
+/**
+ * Wie viele Schritte eine absolvierte Einheit in den Tageszaehler der Uhr
+ * gebracht hat.
+ *
+ * Gemessen ist nur die Kadenz (Schritte je Minute, Garmins Detail), die
+ * Minuten sind die Dauer der Einheit — das ueberschaetzt die Schritte leicht,
+ * weil Pausen mitzaehlen, und das ist die vorsichtige Richtung: abgezogen wird
+ * eher etwas zu viel Alltag als die Einheit ein zweites Mal gezaehlt.
+ *
+ * Ohne Kadenz ein Richtwert je Sportart: Laufen 165 je Minute (Freizeitlaeufer
+ * liegen bei 155-175), Gehen und Wandern 105, Fussball 110 (ein Match mit
+ * rund 10 km ergibt 9'000-12'000 Schritte). Rad, Schwimmen, Kraft und alles
+ * andere: 0 — dort zaehlt die Uhr keine oder kaum Schritte.
+ */
+export function geschaetzteSchritte(e: { titel: string; typ?: string | null; minuten: number; kadenz?: number | null }): number {
+  if (!(e.minuten > 0)) return 0;
+  // Die Sportart ueber dieselbe Familie wie der Soll-Ist-Abgleich
+  // (lib/sportFamilie.ts, je Wort statt im Fliesstext): "Langlauf" ist Ski,
+  // "Grundlage" enthaelt kein "run". Gehen und Wandern kennt sie nicht als
+  // Familie — die stehen deshalb einzeln hier.
+  const familie = sportFamilie(e.titel, e.typ);
+  let jeMinute: number | null = null;
+  if (familie === "lauf") jeMinute = 165;
+  else if (familie === "fussball") jeMinute = 110;
+  else if (familie == null && /\b(wander\w*|hike|hiking|gehen|walk\w*|spazier\w*)\b/i.test(`${e.titel} ${e.typ ?? ""}`)) jeMinute = 105;
+  if (jeMinute == null) return 0;
+  // Die gemessene Kadenz nur in einem plausiblen Band. Unter 120 je Minute
+  // laeuft niemand — ein solcher Wert zaehlt je Bein (so meldet Strava die
+  // Laufkadenz) und ergaebe die Haelfte der Schritte.
+  const untergrenze = familie === "lauf" ? 120 : 60;
+  const kadenz = e.kadenz != null && e.kadenz >= untergrenze && e.kadenz <= 230 ? e.kadenz : jeMinute;
+  return Math.round(kadenz * e.minuten);
+}
 
 /**
  * Meldet diese Quelle die Trainingskalorien OHNE Grundumsatzanteil?
@@ -313,12 +380,24 @@ export function berechneTdee(e: TdeeEingabe): TdeeErgebnis | TdeeNichtBerechenba
   }
 
   // ── 2. Alltag (NEAT) ueber den PAL-Faktor ─────────────────────────────────
+  //
+  // Die Stufe waehlt der ALLTAG, nicht der Tageszaehler: die Schritte der
+  // absolvierten Einheiten sind schon als Training gezaehlt (siehe
+  // PAL_STUFEN). Weniger als null bleibt nicht uebrig — dann war der Rest des
+  // Tages eben sitzend.
+  const hatSchritte = e.schritte != null && e.schritte > 0;
+  const trainingsSchritte = e.einheiten.reduce((s, x) => s + (x.schritteImZaehler != null && x.schritteImZaehler > 0 ? x.schritteImZaehler : 0), 0);
+  const alltagsSchritte = hatSchritte ? Math.max(0, e.schritte! - trainingsSchritte) : null;
   const stufe =
-    e.schritte != null && e.schritte > 0
-      ? PAL_STUFEN.find((s) => e.schritte! >= s.abSchritte) ?? PAL_STUFEN[PAL_STUFEN.length - 1]
+    alltagsSchritte != null
+      ? PAL_STUFEN.find((s) => alltagsSchritte >= s.abSchritte) ?? PAL_STUFEN[PAL_STUFEN.length - 1]
       : null;
   const pal = stufe?.pal ?? PAL_OHNE_DATEN;
-  const palLabel = stufe ? `${stufe.label} (${e.schritte} Schritte)` : "normaler Alltag (keine Schrittzahl)";
+  const palLabel = stufe
+    ? trainingsSchritte > 0 && hatSchritte
+      ? `${stufe.label} (${alltagsSchritte} Schritte ohne Training — ${e.schritte} gezählt, rund ${Math.min(trainingsSchritte, e.schritte!)} davon in den Einheiten)`
+      : `${stufe.label} (${e.schritte} Schritte)`
+    : "normaler Alltag (keine Schrittzahl)";
   if (!stufe) annahmen.push("Keine Schrittzahl vorhanden — Alltagsanteil mit dem mittleren Richtwert gerechnet");
   const alltag = bmr * (pal - 1);
 
@@ -479,22 +558,58 @@ export function pruefeKonsistenz(makros: Makros, tdeeKcal: number, gewichtKg: nu
     return { makros, angepasst: false, hinweis: "" };
   }
 
-  // Protein und Fett halten (mit ihren Untergrenzen), Kohlenhydrate tragen die
-  // Differenz.
+  const richtung = abweichung > 0 ? "zu hoch" : "zu niedrig";
+  return {
+    makros: kohlenhydrateTragenRest(makros, tdeeKcal, gewichtKg),
+    angepasst: true,
+    hinweis:
+      `Die g/kg-Vorgabe lag ${Math.abs(Math.round(abweichung * 100))} % ${richtung} gegenüber dem gerechneten Tagesbedarf ` +
+      `(${Math.round(brennwert)} statt ${Math.round(tdeeKcal)} kcal) und wurde über die Kohlenhydrate an die tatsächliche Tagesbelastung angepasst.`,
+  };
+}
+
+/** Protein und Fett halten (mit ihren Untergrenzen), die Kohlenhydrate tragen die Differenz zum Bedarf. */
+function kohlenhydrateTragenRest(makros: Makros, tdeeKcal: number, gewichtKg: number | null): Makros {
   const proteinMin = gewichtKg ? Math.round(PROTEIN_MIN_G_PRO_KG * gewichtKg) : 0;
   const fettMin = gewichtKg ? Math.round(FETT_MIN_G_PRO_KG * gewichtKg) : 0;
   const protein = Math.max(makros.protein, proteinMin);
   const fett = Math.max(makros.fat, fettMin);
   const restKcal = tdeeKcal - protein * 4 - fett * 9;
   const carbs = Math.max(0, Math.round(restKcal / 4));
+  return { calories: Math.round(tdeeKcal), carbs, protein, fat: fett };
+}
 
-  const richtung = abweichung > 0 ? "zu hoch" : "zu niedrig";
+/**
+ * Wie weit die GENANNTE Kalorienzahl vom gerechneten Bedarf abweichen darf —
+ * nur Rundung. Die Zahl ist eine Kennzahl, keine Abwaegung.
+ */
+export const KALORIEN_TOLERANZ = 0.02;
+
+/**
+ * Der Tageswert, den der Athlet sieht, IST der gerechnete Bedarf.
+ *
+ * pruefeKonsistenz schaut nur auf die Makros: sie durften bis 15 % neben dem
+ * Bedarf liegen, und die Kalorienzahl selbst wurde gar nicht verglichen. Das
+ * Modell konnte also 3'600 kcal nennen, Makros fuer 3'100 liefern, und bei
+ * einem gerechneten Bedarf von 2'900 blieb alles stehen — angezeigt wurden die
+ * 3'600. Der Prompt sagt dem Modell zwar "verbindlich", aber ein Satz im
+ * Prompt ist keine Pruefung.
+ *
+ * Deshalb zuerst die bisherige Makro-Regel, dann die Zahl selbst: liegt sie
+ * mehr als die Rundung daneben, gilt die gerechnete, Protein und Fett bleiben
+ * (mit ihren Untergrenzen), die Kohlenhydrate tragen die Differenz — wie bei
+ * den Makros. Die Verteilung bleibt damit beim Modell, die Summe nicht.
+ */
+export function bindeAnBedarf(makros: Makros, tdeeKcal: number, gewichtKg: number | null): KonsistenzErgebnis {
+  const k = pruefeKonsistenz(makros, tdeeKcal, gewichtKg);
+  if (k.angepasst || !(tdeeKcal > 0)) return k;
+  if (Math.abs(makros.calories - tdeeKcal) <= tdeeKcal * KALORIEN_TOLERANZ) return k;
   return {
-    makros: { calories: Math.round(tdeeKcal), carbs, protein, fat: fett },
+    makros: kohlenhydrateTragenRest(makros, tdeeKcal, gewichtKg),
     angepasst: true,
     hinweis:
-      `Die g/kg-Vorgabe lag ${Math.abs(Math.round(abweichung * 100))} % ${richtung} gegenüber dem gerechneten Tagesbedarf ` +
-      `(${Math.round(brennwert)} statt ${Math.round(tdeeKcal)} kcal) und wurde über die Kohlenhydrate an die tatsächliche Tagesbelastung angepasst.`,
+      `Genannt waren ${Math.round(makros.calories)} kcal, gerechnet sind ${Math.round(tdeeKcal)} kcal — es gilt die gerechnete Zahl, ` +
+      "die Kohlenhydrate tragen die Differenz.",
   };
 }
 

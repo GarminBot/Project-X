@@ -228,7 +228,11 @@ test("mergeGroupForCoaching ergaenzt Kalorien wie den Puls", () => {
 
 test("die Verbraucher lesen die Spalte (Waechter)", () => {
   assert.match(lies("../lib/sync.ts"), /Energieumsatz laut Aufzeichnung/, "die Post-Workout-Fakten nennen die Kalorien nicht");
-  assert.match(lies("../lib/nutritionStore.ts"), /a\.calories \?\? a\.garminDetail\?\.kalorien/, "nutritionStore liest die Spalte nicht zuerst");
+  // Der Tagesbedarf loest das Training seit dem 29.09.2026 in
+  // lib/bedarfTraining.ts auf (eine Einheit je Training statt je Quelle) —
+  // dort muss die Spalte zuerst stehen. Das Verhalten selbst pruefen
+  // tests/kalorienbedarf.test.mjs.
+  assert.match(lies("../lib/bedarfTraining.ts"), /a\.calories \?\? zahlAusDetail\(a\.garminDetail, "kalorien"\)/, "der Tagesbedarf liest die Spalte nicht zuerst");
   assert.match(lies("../components/ActivitiesPanel.tsx"), /activity\.calories \?\? d\?\.kalorien/, "die Detailkarte liest die Spalte nicht zuerst");
   // Die Zufuhr-Reihe des Screenings entsteht seit RF-12 in lib/redsLage.ts
   // (Kontext UND Zustand rufen dieselbe Funktion) — dort muss die Spalte hin.
