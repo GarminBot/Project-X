@@ -18,6 +18,7 @@ import {
   getFitzpatrickSkinType,
   getWheelchairUse,
   isHealthDataAvailable,
+  isProtectedDataAvailable,
   queryCategorySamplesWithAnchor,
   queryCorrelationSamplesWithAnchor,
   queryQuantitySamplesWithAnchor,
@@ -242,6 +243,17 @@ export const hkAdapter: HkAdapter = {
       return isHealthDataAvailable();
     } catch {
       return false;
+    }
+  },
+
+  // UIApplication.isProtectedDataAvailable — false bei gesperrtem iPhone.
+  // Im Zweifel lesbar: lieber einmal vergeblich lesen als einen echten Lauf
+  // als gesperrt ausgeben.
+  lesbar() {
+    try {
+      return isProtectedDataAvailable();
+    } catch {
+      return true;
     }
   },
 

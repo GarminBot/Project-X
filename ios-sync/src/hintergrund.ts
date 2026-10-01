@@ -50,13 +50,24 @@ export const AUFGABE = "aicoach-sync";
 /** Nach dem ersten Ereignis so lange sammeln — ein Uhr-Sync weckt Dutzende Typen. */
 const ENTPRELL_MS = 1500;
 /**
- * Ein Nachlauf braucht dieselben Budgets wie der erste Lauf (bis ~14 s).
- * Er lohnt nur, wenn der erste sehr schnell war — sonst endet er ausserhalb
- * des Fensters und wird suspendiert (kein Verlust, nur Doppelarbeit).
+ * Ein Nachlauf, wenn waehrend eines Laufs ein Ereignis hereinfiel und das
+ * JUENGSTE hoechstens so alt ist.
+ *
+ * Bis zum 01.10.2026 hiess die Regel "hoechstens 5 s nach dem ERSTEN Ereignis
+ * des Schubs" — und HealthKit hat jedes Ereignis beim Zustellen sofort
+ * quittiert (BackgroundDeliveryManager.swift: completionHandler() direkt nach
+ * dem Weiterreichen). Kam die Nacht also waehrend des Laufs beim ersten
+ * Entsperren herein (06:02), fiel sie durch: kein Nachlauf, und HealthKit
+ * stellt ein quittiertes Ereignis nicht noch einmal zu. Tagsueber weckt danach
+ * oft nichts mehr — die Nacht kam erst beim Oeffnen der App.
+ *
+ * Jedes Ereignis oeffnet nativ sein eigenes 25-s-Fenster. Ab dem juengsten
+ * bleiben bei 10 s noch rund 15 s. Reicht das nicht, wird der Lauf suspendiert:
+ * kein Verlust (der Anker steht erst nach der Bestaetigung), nur Doppelarbeit.
  */
-const NACHLAUF_BIS_MS = 5_000;
-/** Ereignisse, die ein Kaltstart in dieser Zeit nach dem Modul-Laden liefert, gehoeren zu diesem Start. */
-const KALTSTART_MS = 3_000;
+const NACHLAUF_FENSTER_MS = 10_000;
+/** Bis zu so vielen weckenden Typen werden sie zuerst gelesen (siehe starte). */
+const VORRANG_BIS_TYPEN = 30;
 /** Nach einer Neukonfiguration feuert jeder Observer einmal — diese Ereignisse sind kein Anlass. */
 const STUMM_NACH_KONFIGURATION_MS = 5_000;
 
@@ -66,8 +77,13 @@ const STUMM_NACH_KONFIGURATION_MS = 5_000;
  * "Wecker nach X s" ist damit eine Untergrenze fuer den echten Abstand.
  */
 const MODUL_START = Date.now();
-let fensterStart = 0;
 let stummBis = 0;
+/**
+ * Was seit dem letzten Lauf an Ereignissen kam — fuer das Protokoll. Ohne
+ * diese Zahlen liess sich am 01.10. nicht sagen, ob iOS nach 06:02 nicht mehr
+ * geweckt hat oder ob unser JS die Ereignisse verworfen hat.
+ */
+const zaehler = { stumm: 0, mitFehler: 0, verworfenGemeldet: 0 };
 let gestartet = false;
 
 type Id = never;
@@ -75,22 +91,28 @@ const abos = new Map<string, { remove: () => boolean }>();
 
 const anstoss = erzeugeAnstoss({
   verzoegerungMs: ENTPRELL_MS,
-  darfNachlaufen: () => Date.now() - fensterStart < NACHLAUF_BIS_MS,
+  nachlaufFensterMs: NACHLAUF_FENSTER_MS,
   starte: async (typen) => {
+    const ereignisse = ereignisZusatz(typen);
+    // Zuerst lesen, was geweckt hat. Feuern (fast) alle Observer — Kaltstart
+    // oder Neukonfiguration —, sagt die Liste nichts; dann gilt der Rundlauf,
+    // sonst kaeme bei knappem Budget immer derselbe Rest zu kurz.
+    const vorrang = typen.length <= VORRANG_BIS_TYPEN ? typen : [];
     // Laeuft die App gerade sichtbar, sind das die Initial-Ereignisse eines
     // Starts oder einer Neukonfiguration — ein Vordergrund-Lauf mit vollem
     // Budget, und kein Wecker fuer den Zaehler. Die Sperre in sync.ts sorgt
     // dafuer, dass er sich mit dem Lauf aus App.tsx nicht doppelt.
     if (AppState.currentState === "active") {
-      await sync("vordergrund", { zusatz: `${typen.length} Typen gemeldet` });
+      await sync("vordergrund", { zusatz: `${typen.length} Typen gemeldet${ereignisse}`, vorrang });
       return;
     }
     const seitStart = ((Date.now() - MODUL_START) / 1000).toFixed(1);
     await sync("hintergrund", {
       wecker: true,
+      vorrang,
       // Die Messung aus dem Plan (Phase 3 e): wie lange nach dem JS-Start der
       // Lauf begann, und wie viele Typen weckten. Untergrenze, siehe MODUL_START.
-      zusatz: `Wecker nach ${seitStart} s JS-Start, ${typen.length} Typen`,
+      zusatz: `Wecker nach ${seitStart} s JS-Start, ${typen.length} Typen${ereignisse}`,
     });
   },
 });
@@ -110,17 +132,32 @@ function beobachtbar(types: string[]): string[] {
   }))].sort();
 }
 
-function ereignis(typ: string): void {
-  const jetzt = Date.now();
-  if (jetzt < stummBis) return;
-  const s = anstoss.stand();
-  // Ein neuer Schub beginnt, wenn nichts wartet und nichts laeuft — oder wenn
-  // iOS einen suspendierten Lauf in einem NEUEN Fenster fortsetzt (dann ist
-  // das alte Fenster laengst zu, und der Nachlauf muss neu gerechnet werden).
-  if (fensterStart === 0 || (!s.laeuft && !s.wartet) || jetzt - fensterStart > 25_000) {
-    // Kurz nach dem Kaltstart gehoert das Ereignis zum Fenster, das der
-    // native Observer VOR dem JS-Start geoeffnet hat.
-    fensterStart = jetzt - MODUL_START < KALTSTART_MS ? MODUL_START : jetzt;
+const SCHLAF = "HKCategoryTypeIdentifierSleepAnalysis";
+
+/**
+ * Der Protokoll-Zusatz zu den Ereignissen seit dem letzten Lauf: kam die
+ * Nacht mit, wie viele fielen ohne Nachlauf durch, wie viele meldeten einen
+ * Fehler (gesperrt?). Leer, wenn es nichts zu sagen gibt.
+ */
+function ereignisZusatz(typen: string[]): string {
+  const teile: string[] = [];
+  if (typen.includes(SCHLAF)) teile.push("Schlaf dabei");
+  const verworfen = anstoss.stand().verworfen;
+  const neuVerworfen = verworfen - zaehler.verworfenGemeldet;
+  zaehler.verworfenGemeldet = verworfen;
+  if (neuVerworfen > 0) teile.push(`${neuVerworfen} ohne Nachlauf`);
+  if (zaehler.stumm > 0) teile.push(`${zaehler.stumm} stumm verworfen`);
+  if (zaehler.mitFehler > 0) teile.push(`${zaehler.mitFehler} mit Fehler`);
+  zaehler.stumm = 0;
+  zaehler.mitFehler = 0;
+  return teile.length ? `, ${teile.join(", ")}` : "";
+}
+
+function ereignis(typ: string, fehler?: string): void {
+  if (fehler) zaehler.mitFehler++;
+  if (Date.now() < stummBis) {
+    zaehler.stumm++;
+    return;
   }
   anstoss.melde(typ);
 }
@@ -129,7 +166,7 @@ function abonniere(types: string[]): void {
   for (const t of types) {
     if (abos.has(t)) continue;
     try {
-      abos.set(t, subscribeToChanges(t as Id, () => ereignis(t)));
+      abos.set(t, subscribeToChanges(t as Id, (a) => ereignis(t, a?.errorMessage)));
     } catch {
       // Ein Typ, den die Bibliothek nicht kennt — kein Abo, kein Fehler.
     }

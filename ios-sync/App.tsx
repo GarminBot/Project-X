@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from "react-native";
 import { beendeHintergrund, starteHintergrund } from "./src/hintergrund";
 import { kopplungAus, kopplungKurz, type Kopplung } from "./src/kopplung";
-import { leererZustand, nachNeuerKopplung, type Zustand } from "./src/lauf";
+import { leererZustand, letzterLesenderLauf, nachNeuerKopplung, type Zustand } from "./src/lauf";
 import { entkoppeln, ladeKopplung, ladeZustand, speichereKopplung, speichereZustand } from "./src/speicher";
 import { nachLauf, sync, syncLaeuft } from "./src/sync";
 import type { WireFamilie } from "./src/wire";
@@ -33,6 +33,19 @@ function zeit(iso: string | null | undefined): string {
   const gleicherTag = d.toDateString() === heute.toDateString();
   const uhr = d.toLocaleTimeString("de-CH", { hour: "2-digit", minute: "2-digit" });
   return gleicherTag ? `heute ${uhr}` : `${d.toLocaleDateString("de-CH", { day: "2-digit", month: "2-digit" })} ${uhr}`;
+}
+
+/**
+ * Der letzte Lauf, der lesen konnte — und ob danach nur noch gesperrte
+ * Versuche kamen. Bis zum 01.10.2026 stand hier der letzte Versuch ueberhaupt:
+ * morgens "05:53 — nichts Neues", obwohl das iPhone um 05:53 gesperrt war und
+ * gar nichts lesen konnte. Das las sich als "um 5 Uhr synchronisiert".
+ */
+function letzterLaufText(z: Zustand): string {
+  const { eintrag, danachGesperrt } = letzterLesenderLauf(z);
+  const gesperrt = danachGesperrt > 0 ? ` · danach ${danachGesperrt}× gesperrt (iPhone gesperrt, nichts lesbar)` : "";
+  if (!eintrag) return danachGesperrt > 0 ? `noch keiner${gesperrt}` : "noch nie";
+  return `${zeit(eintrag.at)} — ${eintrag.ergebnis}${gesperrt}`;
 }
 
 function warnungen(z: Zustand, hkOk: boolean): string[] {
@@ -91,7 +104,9 @@ export default function App() {
   useEffect(() => {
     const sub = AppState.addEventListener("change", (s) => {
       if (s !== "active" || !kopplung) return;
-      const letzter = zustand.protokoll[zustand.protokoll.length - 1];
+      // Ein gesperrter Versuch zaehlt nicht: er konnte nichts lesen. Sonst
+      // verhinderte die Aufgabe um 05:53 den Lauf beim Oeffnen um 05:56.
+      const letzter = letzterLesenderLauf(zustand).eintrag;
       const alt = !letzter || Date.now() - new Date(letzter.at).getTime() > VORDERGRUND_ABSTAND_MS;
       if (alt) void starte("vordergrund");
     });
@@ -199,7 +214,7 @@ export default function App() {
         ) : (
           <View>
             <Zeile label="Server" wert={kopplungKurz(kopplung)} c={c} />
-            <Zeile label="Letzter Lauf" wert={zustand.protokoll.length ? `${zeit(zustand.protokoll[zustand.protokoll.length - 1].at)} — ${zustand.protokoll[zustand.protokoll.length - 1].ergebnis}` : "noch nie"} c={c} />
+            <Zeile label="Letzter Lauf" wert={letzterLaufText(zustand)} c={c} />
             <Zeile label="Zuletzt bestätigt" wert={zeit(zustand.letzterErfolgAt)} c={c} />
             <Zeile label="Angenommen gesamt" wert={String(zustand.gesamtSamples)} c={c} />
             <Zeile label="Typen vom Server" wert={zustand.typesWanted.length ? `${zustand.typesWanted.length}${zustand.consentCycle ? " (inkl. Zyklus)" : ""}` : "noch keine"} c={c} />

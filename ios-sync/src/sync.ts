@@ -162,6 +162,8 @@ export type SyncOptionen = {
   zusatz?: string;
   /** Der Lauf kommt von einem Hintergrund-Wecker — zaehlt ihn. */
   wecker?: boolean;
+  /** Typen, die zuerst gelesen werden (die, deren Ereignis geweckt hat). */
+  vorrang?: readonly string[];
 };
 
 /**
@@ -192,6 +194,7 @@ export function sync(trigger: Trigger, opt: SyncOptionen = {}): Promise<LaufErge
         typenAuffrischen: b.typenAuffrischen,
         merkmale: b.merkmale,
         zusatz: opt.zusatz,
+        vorrang: opt.vorrang,
       });
       let z = ergebnis.zustand;
       if (nachbereiter) {

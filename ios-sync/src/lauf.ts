@@ -114,6 +114,13 @@ export type Abfrage = { samples: WireSample[]; deleted: string[]; anker: string 
 
 export type HkAdapter = {
   verfuegbar(): boolean;
+  /**
+   * Sind Health-Daten JETZT lesbar? Bei gesperrtem iPhone nicht: jede Abfrage
+   * scheitert dann (errorDatabaseInaccessible), und was die Watch waehrenddessen
+   * schreibt, liegt bis zum Entsperren in einer temporaeren Datei. Fehlt die
+   * Methode (Attrappen), gilt: lesbar.
+   */
+  lesbar?(): boolean;
   /** Fragt die Leserechte an; false = abgelehnt (die Abfragen liefern dann leer). */
   freigabe(types: string[]): Promise<boolean>;
   /** `seit`: Startdatum-Filter (Erst-Sync-Fenster der Hochfrequenz-Typen), sonst null. */
@@ -155,7 +162,51 @@ export type LaufOptionen = {
   merkmale?: boolean;
   /** Wird ans Protokoll-Ergebnis gehaengt (z.B. "Wecker nach 1.8 s Start"). */
   zusatz?: string;
+  /**
+   * Typen, die zuerst gelesen werden — die, deren Ereignis die App geweckt
+   * hat. Im 25-Sekunden-Fenster entscheidet die Reihenfolge, was es noch
+   * zum Server schafft.
+   */
+  vorrang?: readonly string[];
 };
+
+/**
+ * Immer vorn, vor dem Rundlauf: zuerst die Nacht — klein (20-40 Samples) und am
+ * Morgen das, worauf die Morgennachricht wartet —, dann die Workouts (ihr
+ * Verlauf braucht am laengsten und darf nicht als letztes am Budget
+ * scheitern). Bis zum 01.10.2026 standen nur die Workouts vorn; ein Workout mit
+ * langem Pulsverlauf konnte im 5-s-Fenster beim ersten Entsperren die Nacht
+ * verdraengen.
+ */
+export const IMMER_VORN = ["HKCategoryTypeIdentifierSleepAnalysis", "HKWorkoutTypeIdentifier"] as const;
+
+/**
+ * Das Protokoll-Ergebnis eines Laufs bei gesperrtem iPhone. Bis zum 01.10.2026
+ * stand dort "nichts Neues": 14 Laeufe pro Nacht, jeder ohne jede Chance,
+ * etwas zu lesen — und die App zeigte morgens "Letzter Lauf 05:53" als waere
+ * um 05:53 synchronisiert worden.
+ */
+export const GESPERRT = "gesperrt — iPhone gesperrt, Health-Daten erst nach dem Entsperren lesbar";
+
+export function istGesperrt(e: Pick<WireProtokoll, "ergebnis"> | undefined | null): boolean {
+  return !!e && e.ergebnis.startsWith("gesperrt");
+}
+
+/**
+ * Der letzte Lauf, der HealthKit wirklich lesen konnte — fuer die Anzeige und
+ * fuer die Frage "ist der letzte Lauf alt genug fuer einen neuen?". Ein
+ * gesperrter Versuch um 05:53 darf den Lauf beim Oeffnen um 05:56 nicht
+ * verhindern.
+ */
+export function letzterLesenderLauf(z: Pick<Zustand, "protokoll">): { eintrag: WireProtokoll | null; danachGesperrt: number } {
+  let danachGesperrt = 0;
+  for (let i = z.protokoll.length - 1; i >= 0; i--) {
+    const e = z.protokoll[i];
+    if (!istGesperrt(e)) return { eintrag: e, danachGesperrt };
+    danachGesperrt++;
+  }
+  return { eintrag: null, danachGesperrt };
+}
 
 export type LaufErgebnis = {
   zustand: Zustand;
@@ -190,6 +241,12 @@ export async function lauf(o: LaufOptionen): Promise<LaufErgebnis> {
   if (!o.kopplung) return ende("nicht gekoppelt", null);
   if (z.tokenUngueltig) return ende("Token abgewiesen — bitte neu koppeln", null);
   if (!o.hk.verfuegbar()) return ende("HealthKit auf diesem Gerät nicht verfügbar", null);
+  // Gesperrt: nichts lesen, nichts hochladen, keinen Zeitstempel als Erfolg
+  // fortschreiben. Vorher scheiterte hier jede Abfrage einzeln, der Lauf hiess
+  // "nichts Neues", und alle sechs Stunden zaehlte ein leerer Upload als
+  // "zuletzt bestaetigt". Die Anker bleiben, wo sie sind — der erste Lauf nach
+  // dem Entsperren liest alles nach.
+  if (o.hk.lesbar && !o.hk.lesbar()) return ende(GESPERRT, null);
 
   const basis = (samples: WireSample[], deleted: string[], mitProtokoll: boolean): WireBatch => ({
     app: o.app,
@@ -230,15 +287,17 @@ export async function lauf(o: LaufOptionen): Promise<LaufErgebnis> {
   const neueAnker: Record<string, string> = {};
   let mehrDa = false;
   const typen = z.typesWanted.filter((t) => familieAus(t) !== null && familieAus(t) !== "characteristic");
-  const workoutDabei = typen.includes("HKWorkoutTypeIdentifier");
-  const reihenfolge = [...typen.filter((t) => t !== "HKWorkoutTypeIdentifier")];
-  // Workouts zuerst: die wertvollste Zeile, und ihr Verlauf braucht die
-  // meiste Zeit — sie darf nicht als letzte am Budget scheitern.
-  if (workoutDabei) reihenfolge.unshift("HKWorkoutTypeIdentifier");
-  const startIndex = Math.min(z.naechsterTypIndex, Math.max(0, reihenfolge.length - 1));
+  // ZUERST, unabhaengig vom Rundlauf: die Nacht und die Workouts (IMMER_VORN),
+  // dann die Typen, deren Ereignis die App geweckt hat. Bis zum 01.10.2026
+  // standen nur die Workouts vorn — und auch das nur, wenn der Rundlauf
+  // zufaellig bei 0 begann; sonst kam die Nacht dran, wann sie eben dran war.
+  const vorn = [...new Set([...IMMER_VORN, ...(o.vorrang ?? [])])].filter((t) => typen.includes(t));
+  const rundlauf = typen.filter((t) => !vorn.includes(t));
+  const startIndex = Math.min(z.naechsterTypIndex, Math.max(0, rundlauf.length - 1));
+  const reihenfolge = [...vorn, ...rundlauf.map((_, k) => rundlauf[(startIndex + k) % rundlauf.length])];
   let i = 0;
   for (; i < reihenfolge.length; i++) {
-    const t = reihenfolge[(startIndex + i) % reihenfolge.length];
+    const t = reihenfolge[i];
     if (jetzt().getTime() - start.getTime() > budget || samples.length >= maxSamples) {
       mehrDa = true;
       break;
@@ -269,7 +328,11 @@ export async function lauf(o: LaufOptionen): Promise<LaufErgebnis> {
     }
     if (mehrDa) break;
   }
-  const naechsterTypIndex = i >= reihenfolge.length ? 0 : (startIndex + i) % Math.max(1, reihenfolge.length);
+  // Der Rundlauf merkt sich, wo er stand; die Vorn-Typen zaehlen nicht mit.
+  // Brach der Lauf schon bei ihnen ab, faengt der naechste Rundlauf wieder
+  // an derselben Stelle an.
+  const naechsterTypIndex =
+    i >= reihenfolge.length ? 0 : i < vorn.length ? startIndex : (startIndex + (i - vorn.length)) % Math.max(1, rundlauf.length);
 
   // 4) Merkmale einmal am Tag — sie aendern sich praktisch nie.
   const merkmalTypen = z.typesWanted.filter((t) => familieAus(t) === "characteristic");

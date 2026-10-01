@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { freigabeTypen, lauf, leererZustand, nachNeuerKopplung, seitFuer } = await import("../src/lauf.ts");
+const { GESPERRT, freigabeTypen, lauf, leererZustand, letzterLesenderLauf, nachNeuerKopplung, seitFuer } = await import("../src/lauf.ts");
 
 const KOPPLUNG = { token: "abcdefghijklmnopqrstuvwx", url: "https://coach.example" };
 const APP = { version: "0.1.0", build: "1", ios: "18.0" };
@@ -79,8 +79,9 @@ test("erster Lauf: leerer Handshake holt die Typenliste, dann Freigabe, Abfragen
   // Einheit aus typeUnits kam bei der Puls-Abfrage an.
   const puls = hk.aufrufe.find((a) => a.type === "HKQuantityTypeIdentifierHeartRate");
   assert.ok(puls);
-  // Workouts zuerst, weil ihr Verlauf am meisten Zeit braucht.
-  assert.equal(hk.aufrufe[0].type, "HKWorkoutTypeIdentifier");
+  // Die Nacht zuerst (klein, am Morgen das Wichtigste), dann die Workouts,
+  // weil ihr Verlauf am meisten Zeit braucht (IMMER_VORN).
+  assert.deepEqual(hk.aufrufe.slice(0, 2).map((a) => a.type), ["HKCategoryTypeIdentifierSleepAnalysis", "HKWorkoutTypeIdentifier"]);
   assert.equal(r.zustand.anker.HKQuantityTypeIdentifierHeartRate, "A2");
   assert.equal(r.zustand.anker.HKCategoryTypeIdentifierSleepAnalysis, "A1");
   assert.equal(r.zustand.gesamtSamples, 4);
@@ -294,4 +295,76 @@ test("Protokoll bleibt bei 50 Eintraegen, der Handshake traegt die letzten 20 mi
   const up = uploadFake();
   await lauf({ trigger: "t", kopplung: KOPPLUNG, zustand: { ...z, typesAktualisiertAt: null }, hk, upload: up, app: APP, device: DEVICE });
   assert.equal(up.batches[0].protokoll.length, 20);
+});
+
+// ── 01.10.2026: die Nacht kam erst beim Oeffnen der App ─────────────────────
+//
+// Nachts lief die Aufgabe alle 30 Minuten bei GESPERRTEM iPhone — jede Abfrage
+// scheiterte, der Lauf hiess "nichts Neues", und die App zeigte morgens
+// "Letzter Lauf 05:53". Und im Lauf beim ersten Entsperren kam die Nacht nur
+// dran, wenn der Rundlauf zufaellig bei ihr stand.
+
+test("gesperrtes iPhone: keine Abfrage, kein Upload, kein Erfolg — und die Anker bleiben", async () => {
+  const hk = { ...hkFake({ HKQuantityTypeIdentifierHeartRate: [q(1)] }), lesbar: () => false };
+  const z0 = {
+    ...leererZustand(),
+    typesWanted: ["HKQuantityTypeIdentifierHeartRate"],
+    typesAktualisiertAt: "2026-09-30T20:00:00Z",
+    freigabeGefragt: ["HKQuantityTypeIdentifierHeartRate"],
+    anker: { HKQuantityTypeIdentifierHeartRate: "A0" },
+    // Laenger als 6 h her: frueher ging hier ein leerer "Lebenszeichen"-Upload
+    // raus, und "zuletzt bestaetigt" rueckte auf 05:53 vor.
+    letzterErfolgAt: "2026-09-30T20:00:00Z",
+  };
+  const up = uploadFake();
+  const r = await lauf({ trigger: "aufgabe", kopplung: KOPPLUNG, zustand: z0, hk, upload: up, app: APP, device: DEVICE, jetzt: () => new Date("2026-10-01T03:53:00Z") });
+  assert.equal(r.eintrag.ergebnis, GESPERRT);
+  assert.equal(hk.aufrufe.length, 0, "nichts abgefragt");
+  assert.equal(up.batches.length, 0, "nichts hochgeladen, auch kein Lebenszeichen");
+  assert.equal(r.zustand.letzterErfolgAt, "2026-09-30T20:00:00Z");
+  assert.deepEqual(r.zustand.anker, z0.anker);
+  // Entsperrt: derselbe Zustand liest normal.
+  const offen = await lauf({ trigger: "hintergrund", kopplung: KOPPLUNG, zustand: r.zustand, hk: { ...hkFake({ HKQuantityTypeIdentifierHeartRate: [q(1)] }), lesbar: () => true }, upload: uploadFake(), app: APP, device: DEVICE, jetzt: () => new Date("2026-10-01T04:02:00Z") });
+  assert.match(offen.eintrag.ergebnis, /1 angenommen/);
+});
+
+test("Reihenfolge: die Nacht, die Workouts, dann was geweckt hat — erst danach der Rundlauf", async () => {
+  const T = {
+    hr: "HKQuantityTypeIdentifierHeartRate",
+    steps: "HKQuantityTypeIdentifierStepCount",
+    energie: "HKQuantityTypeIdentifierActiveEnergyBurned",
+    schlaf: "HKCategoryTypeIdentifierSleepAnalysis",
+    workout: "HKWorkoutTypeIdentifier",
+  };
+  const typen = [T.hr, T.steps, T.schlaf, T.energie, T.workout];
+  const hk = hkFake({});
+  // Der Rundlauf steht NICHT bei 0 — frueher kamen Workouts dann nicht zuerst
+  // und die Nacht irgendwann.
+  const z0 = { ...leererZustand(), typesWanted: typen, typesAktualisiertAt: "2026-10-01T03:00:00Z", freigabeGefragt: typen, naechsterTypIndex: 1, letzterErfolgAt: "2026-10-01T03:59:00Z" };
+  await lauf({ trigger: "hintergrund", kopplung: KOPPLUNG, zustand: z0, hk, upload: uploadFake(), app: APP, device: DEVICE, vorrang: [T.steps], jetzt: () => new Date("2026-10-01T04:02:00Z") });
+  // Rundlauf ueber [hr, energie] ab Index 1: energie, dann hr.
+  assert.deepEqual(hk.aufrufe.map((a) => a.type), [T.schlaf, T.workout, T.steps, T.energie, T.hr]);
+});
+
+test("Rundlauf: bricht das Budget schon bei den Vorn-Typen, beginnt der naechste Rundlauf an derselben Stelle", async () => {
+  const typen = ["HKCategoryTypeIdentifierSleepAnalysis", "HKWorkoutTypeIdentifier", "HKQuantityTypeIdentifierHeartRate", "HKQuantityTypeIdentifierStepCount"];
+  const hk = hkFake({ HKCategoryTypeIdentifierSleepAnalysis: [{ ...q(1, "HKCategoryTypeIdentifierSleepAnalysis"), categoryValue: 3 }] });
+  const z0 = { ...leererZustand(), typesWanted: typen, typesAktualisiertAt: "2026-10-01T03:00:00Z", freigabeGefragt: typen, naechsterTypIndex: 1 };
+  // Jeder Blick auf die Uhr kostet 400 ms, das Budget ist 500: die Nacht kommt
+  // noch dran, vor den Workouts ist es vorbei.
+  let t = new Date("2026-10-01T04:02:00Z").getTime();
+  const r = await lauf({ trigger: "hintergrund", kopplung: KOPPLUNG, zustand: z0, hk, upload: uploadFake(), app: APP, device: DEVICE, zeitbudgetMs: 500, jetzt: () => new Date((t += 400)) });
+  assert.deepEqual(hk.aufrufe.map((a) => a.type), ["HKCategoryTypeIdentifierSleepAnalysis"], "die Nacht schafft es noch");
+  assert.equal(r.mehrDa, true);
+  assert.equal(r.zustand.naechsterTypIndex, 1, "der Rundlauf hat nicht begonnen — er bleibt, wo er war");
+});
+
+test("letzter lesender Lauf: gesperrte Versuche zaehlen nicht, werden aber genannt", () => {
+  const e = (at, ergebnis) => ({ at, trigger: "aufgabe", dauerMs: 1300, samples: 0, ergebnis });
+  const z = { protokoll: [e("2026-10-01T04:02:00Z", "131 angenommen"), e("2026-10-01T04:23:00Z", GESPERRT), e("2026-10-01T04:53:00Z", GESPERRT)] };
+  const r = letzterLesenderLauf(z);
+  assert.equal(r.eintrag.at, "2026-10-01T04:02:00Z");
+  assert.equal(r.danachGesperrt, 2);
+  assert.deepEqual(letzterLesenderLauf({ protokoll: [] }), { eintrag: null, danachGesperrt: 0 });
+  assert.deepEqual(letzterLesenderLauf({ protokoll: [e("x", GESPERRT)] }), { eintrag: null, danachGesperrt: 1 });
 });
