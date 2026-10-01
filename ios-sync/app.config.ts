@@ -34,21 +34,21 @@ const config: ExpoConfig = {
   slug: "sniixx-intelligence",
   owner: "sniixx-intelligence",
   // 0.1.1: das Hintergrund-Budget (sync.ts) ist umverteilt — Upload 6 -> 12 s.
-  // 0.1.2 (24.09.2026): Name "Sniixx Sync", Icon ii, Umlaute im Health-Dialog,
-  // KI-Hinweis und Datenschutz-Link — gebaut mit dem ersten Lauf nach EXPO_TOKEN.
-  // 0.1.3 (01.10.2026): gesperrte Laeufe heissen "gesperrt" statt "nichts Neues"
-  // und zaehlen nicht als Sync; die Nacht wird zuerst gelesen; ein Ereignis
-  // waehrend eines Laufs bekommt seinen Nachlauf; Ereignisse im Protokoll.
-  // Der Tester lief am 01.10. noch mit 0.1.1 — ob 0.1.2 je gebaut wurde, war
-  // nicht nachzusehen; die eigene Nummer haelt den Fix trotzdem unterscheidbar.
   //
-  // WARUM DIE VERSION MITWAECHST UND NICHT NUR DIE BUILD-NUMMER: der Server
-  // vermerkt den Build unter meta.syncApp.builds[app.version]
-  // (lib/healthkit/verarbeite.ts). Der Schluessel ist die VERSION — bliebe sie
-  // gleich, waere von aussen nicht zu unterscheiden, ob ein Athlet den alten
-  // oder den neuen Build hat. Genau das ist die Frage, die nach einem Fix
-  // beantwortbar sein muss.
-  version: "0.1.3",
+  // BEWUSST WEITER 0.1.1 (Entscheid Fynn, 01.10.2026): Apple prueft fuer
+  // externe TestFlight-Tester den ERSTEN Build jeder Versionsnummer; weitere
+  // Builds derselben Nummer gehen meist ohne volle Pruefung durch. Die Nummern
+  // 0.1.2 (Name "Sniixx Sync", Icon ii, Health-Dialog) und 0.1.3 (gesperrte
+  // Laeufe, Nacht zuerst, Nachlauf) standen hier schon, gebaut wurde keine —
+  // der erste Build danach (#5, 01.10.) traegt beides und bleibt bei 0.1.1.
+  //
+  // DER PREIS: der Server vermerkt Builds unter meta.syncApp.builds[app.version]
+  // (lib/healthkit/verarbeite.ts) — an der Version allein ist #5 nicht von #4
+  // zu unterscheiden. Erkennbar ist er am Protokoll: nur er schreibt
+  // "gesperrt", "Schlaf dabei", "ohne Nachlauf". Braucht eine kuenftige
+  // Aenderung den sauberen Nachweis, ist eine neue Nummer der Weg (dann mit
+  // einer Beta-Pruefung rechnen).
+  version: "0.1.1",
   orientation: "portrait",
   icon: "./assets/icon.png",
   scheme: "aicoach-sync",
