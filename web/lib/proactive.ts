@@ -29,6 +29,7 @@ import { RUHE_AB_STUNDE, RUHE_BIS_STUNDE } from "./scheduleTool";
 import { leseGeschlecht } from "./geschlecht";
 import { pruefeAufwachen } from "./engines/wake";
 import { schlafNorm } from "./engines/schlafGuete";
+import { MANUAL_SOURCE } from "./sourcePriority";
 import { pruefeKorrektur, nachKorrektur } from "./schlafKorrektur";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
@@ -379,6 +380,9 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     sleepHours: heutigerWert?.sleepHours ?? null,
     sleepStatus: heutigerWert?.sleepStatus ?? null,
     sleepEndAt: heutigerWert?.sleepEndAt ?? null,
+    // Die Quellenkette setzt "Manuell" vorn: steht dort ein Wert, ist er der,
+    // den der Athlet genannt hat — und der gilt.
+    schlafVonHand: heutigerWert?.quellen.sleepHours === MANUAL_SOURCE,
     vorher: profile.wakeState,
     todayIso,
     aktuelleStunde,

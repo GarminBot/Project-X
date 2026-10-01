@@ -20,6 +20,10 @@
 //     bleibt die Näherung: der Wert muss sich zwischen zwei Beobachtungen
 //     nicht mehr verändert haben (`stabilMinuten`).
 //
+// Signale 2-4 gelten nur für GERÄTEWERTE. Hat der Athlet seine Nacht selbst
+// genannt (`schlafVonHand`), ist sie fertig und er wach — dann zählt nur noch
+// die Uhrzeit (Signal 1 und das Morgenfenster).
+//
 // OHNE WUNSCHZEIT ("Uhrzeit löschen" auf /profil) gilt: Nachricht, sobald die
 // Signale 2-4 stehen — frühestens ab `fruehestensStunde` (Standard 6). Für
 // echte Frühaufsteher gibt es eine AUSNAHME unterhalb dieser Grenze: ab
@@ -71,6 +75,19 @@ export function pruefeAufwachen(params: {
   sleepStatus?: string | null;
   /** Ende der Nacht laut Gerät — Basis der Wach-Dauer. */
   sleepEndAt?: Date | string | null;
+  /**
+   * Der heutige Schlafwert kam VON HAND: der Athlet hat ihn genannt, im Chat
+   * (der Coach traegt ihn ein) oder auf /profil.
+   *
+   * Dann ist die Zahl fertig — es gibt kein Geraet, das sie spaeter noch
+   * korrigiert — und er ist wach, sonst haette er sie nicht nennen koennen.
+   * Bis zum 01.10.2026 sah diese Pruefung nur "kein Status, kein Nachtende"
+   * und wartete auf ein Nachtende, das von Hand nie kommt: ein Apple-Watch-
+   * Athlet schrieb um 07:58 "6 h 45 geschlafen", der Coach trug es ein, und
+   * die Morgennachricht wartete bis zur Notbremse um 11:00 (so auch am 24.09.
+   * und 13.09.).
+   */
+  schlafVonHand?: boolean;
   /** Bisher beobachteter Zustand aus dem Profil. */
   vorher: WakeState | null | undefined;
   todayIso: string;
@@ -177,12 +194,19 @@ export function pruefeAufwachen(params: {
   const wachSeitMin =
     Number.isFinite(endeMs) && sleepHours != null ? Math.max(0, (jetzt.getTime() - endeMs) / 60_000) : null;
 
+  // Von Hand genannt: fertig und wach (siehe Parameter). Nur mit Wert — ein
+  // Morgen-Check ohne Schlafzahl sagt nichts ueber die Nacht.
+  const vonHand = params.schlafVonHand === true && sleepHours != null;
+
   const guete = schlafGuete(sleepStatus);
   const geraetSagtVorlaeufig = guete === "vorlaeufig";
   // Teil-Scan-Verdacht: kurzer Wert PLUS nicht bestaetigter Status. Genau der
   // Zustand einer Uhr, die die Verbindung verloren hat — der Wert ist maximal
   // stabil, weil nichts mehr nachkommt, und die Naeherung liest ihn als fertig.
-  const verdacht = teilscanVerdacht({ stunden: sleepHours, status: sleepStatus, norm: params.schlafNormStunden ?? null });
+  // Ein von Hand genannter Wert ist kein Scan: kurz ist dann eine kurze Nacht.
+  const verdacht = vonHand
+    ? { verdacht: false, grund: "Von Hand genannt." }
+    : teilscanVerdacht({ stunden: sleepHours, status: sleepStatus, norm: params.schlafNormStunden ?? null });
   // Steht UNSER Sync still, sagt "der Wert bewegt sich nicht" ebenfalls nichts
   // aus. Deckt den Teil-Scan NICHT ab (siehe schlafGuete.ts), aber den Ausfall
   // des eigenen Takts.
@@ -225,8 +249,8 @@ export function pruefeAufwachen(params: {
     sleepHours != null &&
     !geraetSagtVorlaeufig &&
     !verdacht.verdacht &&
-    (geraetSagtFinal || (!wertGeaendert && stabilSeit >= STABIL_AB_MINUTEN && !syncVeraltet));
-  const langGenugWach = wachSeitMin != null ? wachSeitMin >= WACH_MINUTEN : stabilSeit >= WACH_MINUTEN;
+    (geraetSagtFinal || vonHand || (!wertGeaendert && stabilSeit >= STABIL_AB_MINUTEN && !syncVeraltet));
+  const langGenugWach = vonHand || (wachSeitMin != null ? wachSeitMin >= WACH_MINUTEN : stabilSeit >= WACH_MINUTEN);
 
   // ── Regel 1: nie vor der Wunschzeit / Untergrenze ────────────────────────
   const untergrenzeMin = wunschStunde != null ? wunschStunde * 60 + (params.wunschMinute ?? 0) : FRUEHESTENS_STUNDE * 60;
@@ -248,9 +272,11 @@ export function pruefeAufwachen(params: {
     ) {
       return {
         bereit: true,
-        grund: `Früh auf den Beinen: Nacht abgeschlossen (${sleepHours} h), seit ${
-          wachSeitMin != null ? Math.round(wachSeitMin) : Math.round(stabilSeit)
-        } Min wach.`,
+        grund: vonHand
+          ? `Früh auf den Beinen: Nacht von Hand genannt (${sleepHours} h).`
+          : `Früh auf den Beinen: Nacht abgeschlossen (${sleepHours} h), seit ${
+              wachSeitMin != null ? Math.round(wachSeitMin) : Math.round(stabilSeit)
+            } Min wach.`,
         neuerZustand,
       };
     }
@@ -339,6 +365,19 @@ export function pruefeAufwachen(params: {
     return geduldAbgelaufen
       ? { bereit: true, grund: "Kein Schlafwert, aber Wartezeit abgelaufen — Nachricht ohne Schlafzahlen.", neuerZustand }
       : { bereit: false, grund: "Noch kein Schlafwert für heute — der Athlet schläft vermutlich noch.", neuerZustand };
+  }
+
+  // ── Von Hand genannt: fertig, und er ist wach ────────────────────────────
+  //
+  // Alles ab hier fragt, ob ein GERAET die Nacht fertig geschrieben hat und ob
+  // der Athlet schon aufgestanden ist. Bei einer Zahl, die er selbst genannt
+  // hat, ist beides beantwortet: kein Geraet korrigiert sie noch, und schlafend
+  // nennt man keine. Die Sperre "kein Status, kein Nachtende" weiter unten
+  // wartete hier auf ein Nachtende, das von Hand nie kommt — bis zur Notbremse.
+  // Und kein Vorbehalt: es ist seine eigene Angabe, keine Messung, die der
+  // Coach relativieren muesste.
+  if (vonHand) {
+    return { bereit: true, grund: `Schlaf ${sleepHours} h vom Athleten selbst genannt — fertig, und er ist wach.`, neuerZustand };
   }
 
   if (geraetSagtVorlaeufig) {
