@@ -1219,6 +1219,16 @@ export default async function AdminTechnikPage({
                   ton={l.ernaehrung === "gesendet" || l.ernaehrung === "schon-gesendet" ? "gut" : "warn"}
                 />
                 {l.ernaehrungGrund && <Zeile k="→ Grund" v={l.ernaehrungGrund} />}
+                {/* Nur gesetzt, wenn die Nacht ausschliesslich ueber die
+                    Sync-App kommt und noch fehlt (lib/syncAnstoss.ts):
+                    "wartet" nennt, woran es haengt (oft: kein Wach-Beleg). */}
+                {l.syncAnstoss && (
+                  <Zeile
+                    k="Sync-Anstoss"
+                    v={l.syncAnstoss}
+                    ton={/^(gesendet|schon-gesendet)/.test(l.syncAnstoss) ? "gut" : /^fehler/.test(l.syncAnstoss) ? "schlecht" : "warn"}
+                  />
+                )}
                 {/* Nur am Geburtstag des Athleten gesetzt (lib/geburtstagsgruss.ts).
                     "wartet" nennt die Uhrzeit, ab der er kommt, und woran
                     das Aufstehen erkannt wurde. */}

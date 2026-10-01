@@ -30,6 +30,8 @@ import { leseGeschlecht } from "./geschlecht";
 import { pruefeAufwachen } from "./engines/wake";
 import { schlafNorm } from "./engines/schlafGuete";
 import { MANUAL_SOURCE } from "./sourcePriority";
+import { APPLE_HEALTH_QUELLE } from "./syncAnstoss";
+import { pruefeSyncAnstoss } from "./syncAnstossLauf";
 import { pruefeKorrektur, nachKorrektur } from "./schlafKorrektur";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState, type AthleteState } from "./engines/state";
@@ -152,6 +154,8 @@ export type ProactiveOutcome = {
   screening?: string;
   /** Geburtstagsgruss (lib/geburtstagsgruss.ts): nur am Geburtstag gesetzt, "status (grund)". */
   geburtstag?: string;
+  /** Sync-Anstoss (lib/syncAnstoss.ts): nur gesetzt, wenn die Nacht nur ueber die Sync-App kommen kann und fehlt. */
+  syncAnstoss?: string;
 };
 
 /**
@@ -383,6 +387,9 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     // Die Quellenkette setzt "Manuell" vorn: steht dort ein Wert, ist er der,
     // den der Athlet genannt hat — und der gilt.
     schlafVonHand: heutigerWert?.quellen.sleepHours === MANUAL_SOURCE,
+    // Die Apple Watch schreibt die Nacht am Stueck nach dem Aufwachen — sie
+    // waechst danach nicht mehr, die Stabilitaets-Wartezeit entfaellt.
+    nachtAmStueck: heutigerWert?.quellen.sleepHours === APPLE_HEALTH_QUELLE,
     vorher: profile.wakeState,
     todayIso,
     aktuelleStunde,
@@ -530,6 +537,30 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     }
   }
 
+  // ── Sync-Anstoss (lib/syncAnstoss.ts) ────────────────────────────────────
+  //
+  // Wartet die Morgennachricht auf eine Nacht, die nur die Sync-App bringen
+  // kann, und ist er nachweislich wach: zur Morgenzeit EIN kurzer Anstoss,
+  // die App zu oeffnen. Die volle Nachricht kommt, sobald die Nacht da ist.
+  // In allen anderen Faellen null — ohne eine einzige Abfrage.
+  try {
+    const anstoss = await pruefeSyncAnstoss({
+      userId,
+      profile,
+      heuteIso: todayIso,
+      jetztMin: aktuelleStunde * 60 + aktuelleMinute,
+      untergrenzeMin: wunschZeit ? wunschZeit.stunde * 60 + wunschZeit.minute : cfg.wakeFruehestensStunde * 60,
+      schlafHeute: heutigerWert?.sleepHours ?? null,
+      morgennachrichtBereit: wake.bereit,
+      fensterZu: wake.fensterZu === true,
+      schonEineNachricht: out.briefing === "gesendet" || out.korrektur === "gesendet",
+    });
+    if (anstoss) out.syncAnstoss = `${anstoss.status} (${anstoss.grund})`;
+  } catch (err) {
+    out.syncAnstoss = "fehler";
+    console.error(`Sync-Anstoss für ${userId} fehlgeschlagen:`, err);
+  }
+
   // ── Gesundheits-Alarm ────────────────────────────────────────────────────
   const alarmDarf = darfAlarmRaus({
     wachBereit: wake.bereit,
@@ -639,7 +670,8 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
       out.alarm === "gesendet" ||
       out.korrektur === "gesendet" ||
       out.ernaehrung === "gesendet" ||
-      geburtstag?.status === "gesendet",
+      geburtstag?.status === "gesendet" ||
+      (out.syncAnstoss ?? "").startsWith("gesendet"),
     // Gesetzt heisst: heute ist sein Geburtstag — der Rueckgabewert ist nur
     // an diesem Tag nicht null.
     geburtstag: geburtstag != null,

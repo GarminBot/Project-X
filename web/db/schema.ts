@@ -703,6 +703,8 @@ export type ProactiveRunLog = {
   screening?: string;
   /** Geburtstagsgruss (lib/geburtstagsgruss.ts) — nur am Geburtstag gesetzt, "status (grund)". */
   geburtstag?: string;
+  /** Sync-Anstoss (lib/syncAnstoss.ts) — nur gesetzt, wenn die Nacht nur ueber die Sync-App kommt und fehlt. */
+  syncAnstoss?: string;
 };
 
 /**

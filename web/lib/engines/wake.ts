@@ -22,7 +22,9 @@
 //
 // Signale 2-4 gelten nur für GERÄTEWERTE. Hat der Athlet seine Nacht selbst
 // genannt (`schlafVonHand`), ist sie fertig und er wach — dann zählt nur noch
-// die Uhrzeit (Signal 1 und das Morgenfenster).
+// die Uhrzeit (Signal 1 und das Morgenfenster). Schreibt das Geraet die Nacht
+// am Stueck nach dem Aufwachen (`nachtAmStueck`, Apple Watch), entfaellt
+// Signal 4: mit einem Nachtende von heute, das lange genug her ist, ist sie fertig.
 //
 // OHNE WUNSCHZEIT ("Uhrzeit löschen" auf /profil) gilt: Nachricht, sobald die
 // Signale 2-4 stehen — frühestens ab `fruehestensStunde` (Standard 6). Für
@@ -88,6 +90,16 @@ export function pruefeAufwachen(params: {
    * und 13.09.).
    */
   schlafVonHand?: boolean;
+  /**
+   * Die Quelle schreibt die Nacht AM STUECK, erst nach dem Aufwachen — die
+   * Apple Watch ueber Apple Health (Apple DTS: Schlafanalyse ist "not available
+   * in real time"). Dann waechst der Wert nicht mehr, sobald er da ist: mit
+   * einem Nachtende von heute, das mindestens `wachMinuten` zurueckliegt, ist
+   * die Nacht fertig, ohne Stabilitaets-Wartezeit. Die kostete beim
+   * Apple-Watch-Athleten 20-30 Minuten an jedem Morgen (Nacht 09:17 da,
+   * Nachricht 09:41; 08:32 -> 09:01; 07:58 -> 08:20).
+   */
+  nachtAmStueck?: boolean;
   /** Bisher beobachteter Zustand aus dem Profil. */
   vorher: WakeState | null | undefined;
   todayIso: string;
@@ -197,6 +209,14 @@ export function pruefeAufwachen(params: {
   // Von Hand genannt: fertig und wach (siehe Parameter). Nur mit Wert — ein
   // Morgen-Check ohne Schlafzahl sagt nichts ueber die Nacht.
   const vonHand = params.schlafVonHand === true && sleepHours != null;
+  // Am Stueck geschrieben und das Nachtende ist HEUTE und lange genug her: die
+  // Nacht ist fertig. Ein Nachtende von gestern zaehlt nicht — dann gehoert der
+  // Wert nicht zu dieser Nacht.
+  const amStueckFertig =
+    params.nachtAmStueck === true &&
+    wachSeitMin != null &&
+    wachSeitMin >= WACH_MINUTEN &&
+    zonenTeile(endeMs, params.zeitzone).iso === todayIso;
 
   const guete = schlafGuete(sleepStatus);
   const geraetSagtVorlaeufig = guete === "vorlaeufig";
@@ -249,7 +269,7 @@ export function pruefeAufwachen(params: {
     sleepHours != null &&
     !geraetSagtVorlaeufig &&
     !verdacht.verdacht &&
-    (geraetSagtFinal || vonHand || (!wertGeaendert && stabilSeit >= STABIL_AB_MINUTEN && !syncVeraltet));
+    (geraetSagtFinal || vonHand || amStueckFertig || (!wertGeaendert && stabilSeit >= STABIL_AB_MINUTEN && !syncVeraltet));
   const langGenugWach = vonHand || (wachSeitMin != null ? wachSeitMin >= WACH_MINUTEN : stabilSeit >= WACH_MINUTEN);
 
   // ── Regel 1: nie vor der Wunschzeit / Untergrenze ────────────────────────
@@ -419,7 +439,8 @@ export function pruefeAufwachen(params: {
   // `wertGeaendert` ist beim ERSTEN Lauf eines Tages zwangsläufig wahr — der
   // Wert hat sich nicht bewegt, wir haben ihn nur zum ersten Mal gesehen. Sagt
   // das Gerät die Nacht als final, ist das kein Grund zu warten.
-  if (wertGeaendert && !geraetSagtFinal) {
+  // Am Stueck geschrieben (Apple Watch): der Wert waechst nicht weiter.
+  if (wertGeaendert && !geraetSagtFinal && !amStueckFertig) {
     return geduldAbgelaufen
       ? { bereit: true, grund: "Schlafwert noch in Bewegung, aber Wartezeit abgelaufen.", neuerZustand }
       : {
@@ -432,7 +453,7 @@ export function pruefeAufwachen(params: {
   // Die Stabilitätsdauer ist nur eine NÄHERUNG für "die Nacht ist fertig
   // gewertet". Sagt das Gerät das selbst, braucht es die Näherung nicht —
   // sonst wartet der erste Lauf eines Tages zwangsläufig (stabilSeit = 0).
-  if (!geraetSagtFinal && stabilSeit < STABIL_AB_MINUTEN && !geduldAbgelaufen) {
+  if (!geraetSagtFinal && !amStueckFertig && stabilSeit < STABIL_AB_MINUTEN && !geduldAbgelaufen) {
     return {
       bereit: false,
       grund: `Schlafwert ${sleepHours} h ist erst seit ${Math.round(stabilSeit)} Min unverändert (nötig: ${STABIL_AB_MINUTEN}).`,

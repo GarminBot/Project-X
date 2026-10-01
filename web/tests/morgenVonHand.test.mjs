@@ -32,73 +32,6 @@ const robin = {
   schlafNormStunden: 6.6,
 };
 
-test("Von Hand genannter Schlaf: fertig, und der Athlet ist wach", async (t) => {
-  await t.test("der Produktionsfall vom 01.10.: 6.75 h genannt, seit 08:00 gesehen — um 08:10 geht die Nachricht", () => {
-    const vorher = { date: HEUTE, sleepHours: 6.75, sleepStatus: null, seenAt: `${HEUTE}T06:00:29Z` };
-    const r = pruefeAufwachen({ ...robin, ...um(8, 10), sleepHours: 6.75, vorher, schlafVonHand: true });
-    assert.equal(r.bereit, true, r.grund);
-    assert.match(r.grund, /selbst genannt/);
-    assert.equal(r.vorbehalt, undefined, "seine eigene Angabe braucht keinen Vorbehalt");
-  });
-
-  await t.test("derselbe Stand OHNE die Herkunft wartet bis zur Notbremse — so lief es bis heute", () => {
-    // Der Lauf um 10:00 in der Produktion, wortgleich mit diesem Grund.
-    const vorher = { date: HEUTE, sleepHours: 6.75, sleepStatus: null, seenAt: `${HEUTE}T06:00:29Z` };
-    const r = pruefeAufwachen({ ...robin, ...um(10, 0), sleepHours: 6.75, vorher });
-    assert.equal(r.bereit, false);
-    assert.match(r.grund, /kein Nachtende/);
-    const notbremse = pruefeAufwachen({ ...robin, ...um(11, 0), sleepHours: 6.75, vorher });
-    assert.equal(notbremse.bereit, true, "erst um 11:00");
-  });
-
-  await t.test("beim ERSTEN Sehen kein 'waechst noch' — eine genannte Zahl waechst nicht", () => {
-    const r = pruefeAufwachen({ ...robin, ...um(8, 0), sleepHours: 6.75, vorher: null, schlafVonHand: true });
-    assert.equal(r.bereit, true, r.grund);
-    assert.equal(r.neuerZustand?.sleepHours, 6.75, "der Zustand wird trotzdem fortgeschrieben");
-  });
-
-  await t.test("eine kurze genannte Nacht ist eine kurze Nacht, kein Teil-Scan", () => {
-    const r = pruefeAufwachen({ ...robin, ...um(8, 0), sleepHours: 3.5, vorher: null, schlafVonHand: true });
-    assert.equal(r.bereit, true, r.grund);
-    assert.equal(r.vorbehalt, undefined);
-  });
-
-  await t.test("vor der eingestellten Morgenzeit bleibt es still", () => {
-    const r = pruefeAufwachen({ ...robin, ...um(6, 40), sleepHours: 6.75, vorher: null, schlafVonHand: true });
-    assert.equal(r.bereit, false);
-    assert.match(r.grund, /eingestellten Zeit \(07:15\)/);
-  });
-
-  await t.test("nach dem Morgenfenster bleibt es still", () => {
-    const r = pruefeAufwachen({ ...robin, ...um(13, 30), sleepHours: 6.75, vorher: null, schlafVonHand: true });
-    assert.equal(r.bereit, false);
-    assert.equal(r.fensterZu, true);
-  });
-
-  await t.test("ein Morgen-Check ohne Schlafzahl sagt nichts ueber die Nacht", () => {
-    const r = pruefeAufwachen({ ...robin, ...um(8, 0), sleepHours: null, vorher: null, schlafVonHand: true });
-    assert.equal(r.bereit, false);
-    assert.match(r.grund, /Noch kein Schlafwert/);
-  });
-
-  await t.test("ohne Morgenzeit: Fruehstart ab 04 Uhr, auch wenn die Zahl unter der Norm liegt", () => {
-    // 5.2 h bei einer Norm von 9 h waere als Geraetewert ein Teil-Scan-Verdacht
-    // (unter 60 % der Norm) — genannt ist es seine Nacht.
-    const basis = { ...robin, wunschStunde: null, wunschMinute: 0, schlafNormStunden: 9 };
-    const r = pruefeAufwachen({ ...basis, ...um(5, 30), sleepHours: 5.2, vorher: null, schlafVonHand: true });
-    assert.equal(r.bereit, true, r.grund);
-    assert.match(r.grund, /von Hand genannt/);
-    const nachts = pruefeAufwachen({ ...basis, ...um(3, 30), sleepHours: 5.2, vorher: null, schlafVonHand: true });
-    assert.equal(nachts.bereit, false, "vor der Nachtschutz-Grenze nie");
-  });
-
-  await t.test("ein Geraetewert ohne Nachtende wartet weiterhin (Garmin-Teilwert, 10.08.)", () => {
-    const vorher = { date: HEUTE, sleepHours: 3.2, sleepStatus: "enhanced_confirmed", seenAt: `${HEUTE}T05:00:00Z` };
-    const r = pruefeAufwachen({ ...robin, ...um(8, 10), sleepHours: 3.2, sleepStatus: "enhanced_confirmed", vorher, schlafVonHand: false });
-    assert.equal(r.bereit, false);
-  });
-});
-
 // ── Der echte Lauf gegen die lokale Datenbank ──────────────────────────────
 
 const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
@@ -180,6 +113,83 @@ async function konto({ quelle, status }) {
   await db.insert(healthMetrics).values({ userId: id, date: heute, source: quelle, sleepHours: 6.75, sleepStatus: status });
   return { id, zone };
 }
+
+
+// Alle top-level awaits (Importe, Netz-Faenger, after) stehen VOR dem ersten
+// test(): sonst laufen die reinen Tests schon, waehrend das Modul noch wartet,
+// die Wurzel gilt als fertig, und ein spaeter registriertes after() laeuft
+// sofort — es stellte das echte fetch wieder her und loeschte keine Konten.
+
+// ── Die reinen Regeln ──────────────────────────────────────────────────────
+
+test("Von Hand genannter Schlaf: fertig, und der Athlet ist wach", async (t) => {
+  await t.test("der Produktionsfall vom 01.10.: 6.75 h genannt, seit 08:00 gesehen — um 08:10 geht die Nachricht", () => {
+    const vorher = { date: HEUTE, sleepHours: 6.75, sleepStatus: null, seenAt: `${HEUTE}T06:00:29Z` };
+    const r = pruefeAufwachen({ ...robin, ...um(8, 10), sleepHours: 6.75, vorher, schlafVonHand: true });
+    assert.equal(r.bereit, true, r.grund);
+    assert.match(r.grund, /selbst genannt/);
+    assert.equal(r.vorbehalt, undefined, "seine eigene Angabe braucht keinen Vorbehalt");
+  });
+
+  await t.test("derselbe Stand OHNE die Herkunft wartet bis zur Notbremse — so lief es bis heute", () => {
+    // Der Lauf um 10:00 in der Produktion, wortgleich mit diesem Grund.
+    const vorher = { date: HEUTE, sleepHours: 6.75, sleepStatus: null, seenAt: `${HEUTE}T06:00:29Z` };
+    const r = pruefeAufwachen({ ...robin, ...um(10, 0), sleepHours: 6.75, vorher });
+    assert.equal(r.bereit, false);
+    assert.match(r.grund, /kein Nachtende/);
+    const notbremse = pruefeAufwachen({ ...robin, ...um(11, 0), sleepHours: 6.75, vorher });
+    assert.equal(notbremse.bereit, true, "erst um 11:00");
+  });
+
+  await t.test("beim ERSTEN Sehen kein 'waechst noch' — eine genannte Zahl waechst nicht", () => {
+    const r = pruefeAufwachen({ ...robin, ...um(8, 0), sleepHours: 6.75, vorher: null, schlafVonHand: true });
+    assert.equal(r.bereit, true, r.grund);
+    assert.equal(r.neuerZustand?.sleepHours, 6.75, "der Zustand wird trotzdem fortgeschrieben");
+  });
+
+  await t.test("eine kurze genannte Nacht ist eine kurze Nacht, kein Teil-Scan", () => {
+    const r = pruefeAufwachen({ ...robin, ...um(8, 0), sleepHours: 3.5, vorher: null, schlafVonHand: true });
+    assert.equal(r.bereit, true, r.grund);
+    assert.equal(r.vorbehalt, undefined);
+  });
+
+  await t.test("vor der eingestellten Morgenzeit bleibt es still", () => {
+    const r = pruefeAufwachen({ ...robin, ...um(6, 40), sleepHours: 6.75, vorher: null, schlafVonHand: true });
+    assert.equal(r.bereit, false);
+    assert.match(r.grund, /eingestellten Zeit \(07:15\)/);
+  });
+
+  await t.test("nach dem Morgenfenster bleibt es still", () => {
+    const r = pruefeAufwachen({ ...robin, ...um(13, 30), sleepHours: 6.75, vorher: null, schlafVonHand: true });
+    assert.equal(r.bereit, false);
+    assert.equal(r.fensterZu, true);
+  });
+
+  await t.test("ein Morgen-Check ohne Schlafzahl sagt nichts ueber die Nacht", () => {
+    const r = pruefeAufwachen({ ...robin, ...um(8, 0), sleepHours: null, vorher: null, schlafVonHand: true });
+    assert.equal(r.bereit, false);
+    assert.match(r.grund, /Noch kein Schlafwert/);
+  });
+
+  await t.test("ohne Morgenzeit: Fruehstart ab 04 Uhr, auch wenn die Zahl unter der Norm liegt", () => {
+    // 5.2 h bei einer Norm von 9 h waere als Geraetewert ein Teil-Scan-Verdacht
+    // (unter 60 % der Norm) — genannt ist es seine Nacht.
+    const basis = { ...robin, wunschStunde: null, wunschMinute: 0, schlafNormStunden: 9 };
+    const r = pruefeAufwachen({ ...basis, ...um(5, 30), sleepHours: 5.2, vorher: null, schlafVonHand: true });
+    assert.equal(r.bereit, true, r.grund);
+    assert.match(r.grund, /von Hand genannt/);
+    const nachts = pruefeAufwachen({ ...basis, ...um(3, 30), sleepHours: 5.2, vorher: null, schlafVonHand: true });
+    assert.equal(nachts.bereit, false, "vor der Nachtschutz-Grenze nie");
+  });
+
+  await t.test("ein Geraetewert ohne Nachtende wartet weiterhin (Garmin-Teilwert, 10.08.)", () => {
+    const vorher = { date: HEUTE, sleepHours: 3.2, sleepStatus: "enhanced_confirmed", seenAt: `${HEUTE}T05:00:00Z` };
+    const r = pruefeAufwachen({ ...robin, ...um(8, 10), sleepHours: 3.2, sleepStatus: "enhanced_confirmed", vorher, schlafVonHand: false });
+    assert.equal(r.bereit, false);
+  });
+});
+
+// ── Gegen die Datenbank ────────────────────────────────────────────────────
 
 test("Proaktiver Lauf: die Herkunft 'Manuell' kommt bei der Aufwach-Pruefung an", async (t) => {
   await t.test("vom Athleten genannt (Quelle Manuell): bereit", async () => {

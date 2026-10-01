@@ -5452,6 +5452,42 @@ export async function deleteCoachMessagesByIds(userId: string, ids: string[]): P
  * ab der ersten verschickten Nachricht für immer wahr — die Nachricht würde
  * ihre eigene Voraussetzung erzeugen und der Kosten-Riegel wäre wirkungslos.
  */
+/**
+ * Wann der Athlet in den letzten Stunden selbst geschrieben hat — nur die
+ * Zeitpunkte, kein Inhalt. Fuer den Wach-Beleg des Sync-Anstosses
+ * (lib/syncAnstoss.ts): wer heute geschrieben hat, ist wach.
+ */
+export async function getEigeneNachrichtenZeiten(userId: string, stunden: number): Promise<Date[]> {
+  const seit = new Date(Date.now() - stunden * 3_600_000);
+  const rows = await db
+    .select({ at: coachMessages.createdAt })
+    .from(coachMessages)
+    .where(and(eq(coachMessages.userId, userId), eq(coachMessages.role, "user"), gte(coachMessages.createdAt, seit)))
+    .orderBy(asc(coachMessages.createdAt))
+    .limit(50);
+  return rows.map((r) => r.at);
+}
+
+/**
+ * Welche GERAETE in den letzten Tagen Schlaf geliefert haben (ohne "Manuell").
+ * Liefert nur Apple Health, kommt die Nacht ausschliesslich ueber die
+ * Sync-App aufs Konto — dann hilft es, sie zu oeffnen.
+ */
+export async function getSchlafQuellenSeit(userId: string, seitIso: string): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ source: healthMetrics.source })
+    .from(healthMetrics)
+    .where(
+      and(
+        eq(healthMetrics.userId, userId),
+        gte(healthMetrics.date, seitIso),
+        isNotNull(healthMetrics.sleepHours),
+        ne(healthMetrics.source, MANUAL_SOURCE),
+      ),
+    );
+  return rows.map((r) => r.source).sort();
+}
+
 export async function hatAthletKuerzlichGeschrieben(userId: string, tage: number): Promise<boolean> {
   const seit = new Date();
   seit.setDate(seit.getDate() - tage);
