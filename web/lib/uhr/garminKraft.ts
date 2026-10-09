@@ -303,6 +303,29 @@ function bereichereEinzeln(roh: RohSchritt, step: WatchSingleStep): RohSchritt {
   return neu;
 }
 
+const istPause = (s: WatchSingleStep | undefined) => s?.stepType === "rest" || s?.stepType === "recovery";
+
+/**
+ * Darf die Uhr die Pause nach dem LETZTEN Satz des Blocks `i` weglassen?
+ *
+ * Garmins `skipLastRestStep` streicht genau diese eine Pause, nicht die
+ * zwischen den Saetzen. Bis zum 09.10.2026 stand es an JEDEM Block mit Pause
+ * am Ende — die Uhr sprang nach dem letzten Satz einer Uebung sofort in den
+ * ersten Satz der naechsten, und die Zeit zum Umbauen und Erholen lief als
+ * Satz mit. Bei Fynns Einheit vom 05.10. (je 2 Saetze) fehlte so nach jeder
+ * Uebung die Pause; Garmin meldete den ersten Satz von Bulgarian Split Squat
+ * mit 297 s und den der Nordic Curls mit 200 s, den zweiten je mit 64 s.
+ *
+ * Wegfallen darf sie nur, wo sie nichts trennt: am Ende, wenn hoechstens noch
+ * der Ausklang folgt, und vor einer eigenen Pause, sonst stuenden zwei
+ * hintereinander.
+ */
+export function letztePauseEntfaellt(steps: WatchStep[], i: number): boolean {
+  const danach = steps.slice(i + 1).flatMap((s) => (s.kind === "repeat" ? (s.steps ?? []) : [s]));
+  if (istPause(danach[0])) return true;
+  return !danach.some((s) => !istPause(s) && s.stepType !== "cooldown");
+}
+
 /**
  * Reichert das vom SDK gebaute Roh-Payload mit Garmins Kraft-Feldern an —
  * Schritt fuer Schritt parallel zum Plan, dessen Reihenfolge und
@@ -321,12 +344,14 @@ export function bereichereKraftPayload<T extends { workoutSegments?: unknown }>(
     if (!step) return r;
     if (step.kind === "repeat") {
       const kinder = (r.workoutSteps ?? []).map((k, j) => (step.steps[j] ? bereichereEinzeln(k, step.steps[j]) : k));
-      const letzter = step.steps[step.steps.length - 1];
       return {
         ...r,
         workoutSteps: kinder,
-        // Nach dem letzten Satz keine Pause mehr — Garmins eigenes Feld dafuer.
-        ...(letzter && (letzter.stepType === "rest" || letzter.stepType === "recovery") ? { skipLastRestStep: true } : {}),
+        // Auch false ausdruecklich, statt das Feld wegzulassen: laut Garmins
+        // Forum laesst der Workout-Editor die letzte Pause bei neuen Workouts
+        // inzwischen von selbst weg. Ob der Server ein fehlendes Feld genauso
+        // liest, ist nicht belegt.
+        ...(istPause(step.steps[step.steps.length - 1]) ? { skipLastRestStep: letztePauseEntfaellt(plan.steps, i) } : {}),
       };
     }
     return bereichereEinzeln(r, step);

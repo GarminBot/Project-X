@@ -139,7 +139,7 @@ function rohPayload(plan) {
   });
 }
 
-test("Erichs Kniebeuge: Uebung aus dem Katalog, 4 Wiederholungen statt 2:00, 55 kg, Pause als rest, keine Pause nach dem letzten Satz", () => {
+test("Erichs Kniebeuge: Uebung aus dem Katalog, 4 Wiederholungen statt 2:00, 55 kg, Pause als rest, keine Pause nach dem letzten Satz der Einheit", () => {
   const roh = rohPayload(ERICH);
   const neu = bereichereKraftPayload(roh, ERICH);
   const gruppe = neu.workoutSegments[0].workoutSteps[1];
@@ -166,6 +166,57 @@ test("Erichs Kniebeuge: Uebung aus dem Katalog, 4 Wiederholungen statt 2:00, 55 
   // Das Eingangs-Payload ist unangetastet.
   assert.equal(roh.workoutSegments[0].workoutSteps[1].workoutSteps[0].category, undefined);
   assert.equal(roh.workoutSegments[0].workoutSteps[1].skipLastRestStep, undefined);
+});
+
+// ── Die Pause nach dem letzten Satz: Fynns Einheit vom 05.10.2026, so gespeichert ──
+// Gepusht mit skipLastRestStep an jedem Block. Garmin meldete danach den ersten
+// Satz jeder folgenden Uebung mit der Umbauzeit darin (Bulgarian Split Squat
+// 297 s, Nordic Curls 200 s; der zweite Satz je 64 s) — die Uhr sprang nach
+// dem letzten Satz sofort in die naechste Uebung.
+const FYNN = {
+  sport: "strength",
+  steps: [
+    { kind: "repeat", iterations: 1, steps: [{ kind: "single", stepType: "interval", durationMinutes: 5, uebung: "Plyometrie", description: "Plyo Stufe 1: 30 Bodenkontakte, weiche Landungen" }] },
+    { kind: "repeat", iterations: 2, steps: [{ kind: "single", stepType: "interval", durationMinutes: 1.5, reps: 4, gewichtKg: 0, uebung: "Kniebeuge", description: "Kniebeuge, 4 Wdh., 80-85% 1RM" }, { kind: "single", stepType: "rest", durationMinutes: 2, description: "Pause" }] },
+    { kind: "repeat", iterations: 2, steps: [{ kind: "single", stepType: "interval", durationMinutes: 1.5, reps: 5, gewichtKg: 0, uebung: "Bulgarian Split Squat", description: "Bulgarian Split Squat, 5 Wdh. pro Bein" }, { kind: "single", stepType: "rest", durationMinutes: 2, description: "Pause" }] },
+    { kind: "repeat", iterations: 2, steps: [{ kind: "single", stepType: "interval", durationMinutes: 1, reps: 5, gewichtKg: 0, uebung: "Nordic Curls", description: "Nordic Curls, 5 Wdh. progressiv" }, { kind: "single", stepType: "rest", durationMinutes: 2, description: "Pause" }] },
+    { kind: "repeat", iterations: 2, steps: [{ kind: "single", stepType: "interval", durationMinutes: 1, reps: 8, uebung: "Dead Bug", description: "Dead Bug, 8 Wdh. pro Seite" }, { kind: "single", stepType: "rest", durationMinutes: 1, description: "Pause" }] },
+    { kind: "repeat", iterations: 2, steps: [{ kind: "single", stepType: "interval", durationMinutes: 0.5, uebung: "Side Plank", description: "Side Plank, 30s pro Seite" }, { kind: "single", stepType: "rest", durationMinutes: 1, description: "Pause" }] },
+  ],
+};
+
+test("Fynns Einheit vom 05.10.: nach dem letzten Satz einer Uebung bleibt die Pause, nur nach der letzten Uebung entfaellt sie", () => {
+  const bloecke = bereichereKraftPayload(rohPayload(FYNN), FYNN).workoutSegments[0].workoutSteps;
+  // Block 1 hat keine Pause am Ende, also kein Feld; Side Plank ist die letzte Uebung.
+  assert.deepEqual(
+    bloecke.map((b) => b.skipLastRestStep),
+    [undefined, false, false, false, false, true],
+  );
+  // Die Pause selbst steht in jedem Block, als rest mit ihrer Zeit.
+  assert.deepEqual(
+    bloecke.slice(1).map((b) => [b.workoutSteps[1].stepType.stepTypeKey, b.workoutSteps[1].endConditionValue]),
+    [["rest", 120], ["rest", 120], ["rest", 120], ["rest", 60], ["rest", 60]],
+  );
+});
+
+test("die letzte Pause entfaellt nur, wo sie nichts trennt: am Ende, vor dem Ausklang und vor einer eigenen Pause", () => {
+  const satz = (text) => ({ kind: "single", stepType: "interval", durationMinutes: 1, description: text });
+  const pause = (min) => ({ kind: "single", stepType: "rest", durationMinutes: min, description: "Pause" });
+  const block = (n, ...steps) => ({ kind: "repeat", iterations: n, steps });
+  const felder = (steps) => {
+    const plan = { sport: "strength", steps };
+    return bereichereKraftPayload(rohPayload(plan), plan).workoutSegments[0].workoutSteps.map((s) => s.skipLastRestStep);
+  };
+  // Eine eigene Pause danach: sonst stuenden zwei hintereinander.
+  assert.deepEqual(felder([block(3, satz("Kniebeuge 5 Wdh."), pause(2)), pause(3), block(3, satz("Kreuzheben 5 Wdh."), pause(2))]), [true, undefined, true]);
+  // Danach nur noch der Ausklang: keine Pause vor dem Dehnen.
+  assert.deepEqual(felder([block(3, satz("Kniebeuge 5 Wdh."), pause(2)), { kind: "single", stepType: "cooldown", durationMinutes: 5, description: "Dehnen" }]), [true, undefined]);
+  // Ein Zirkel vor der naechsten Uebung behaelt die Pause nach der letzten Runde.
+  assert.deepEqual(felder([block(3, satz("Liegestütze 10 Wdh."), satz("Kniebeuge 10 Wdh."), pause(1.5)), satz("Plank 45 Sek")]), [false, undefined]);
+  // Ein einzelner Satz mit Pause: ohne sie gaebe es zwischen den Uebungen gar keine.
+  assert.deepEqual(felder([block(1, satz("Kniebeuge 5 Wdh."), pause(2)), block(1, satz("Kreuzheben 5 Wdh."), pause(2))]), [false, true]);
+  // Ohne Pause am Ende des Blocks gibt es nichts zu streichen — kein Feld.
+  assert.deepEqual(felder([block(3, pause(1), satz("Kniebeuge 5 Wdh.")), satz("Plank 45 Sek")]), [undefined, undefined]);
 });
 
 test("recovery in einem Kraft-Workout wird zu rest — als recovery zeigt die App '--'", () => {
