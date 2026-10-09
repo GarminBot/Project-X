@@ -20,6 +20,7 @@ const { users, marketingHerkunft, marketingRueckmeldungen, marketingZahlungen } 
 const { eq, inArray } = await import("drizzle-orm");
 const R = await import("../lib/marketing/herkunftRepo.ts");
 const H = await import("../lib/marketing/herkunft.ts");
+const { baueKontoExport } = await import("../lib/kontoExport.ts");
 
 const konten = [];
 async function neuesKonto() {
@@ -109,9 +110,15 @@ test("Zahlung: Kanal kopiert, Abo-Rueckmeldung mit Wert — und die Bilanz ueber
   const [e] = await db.select().from(marketingZahlungen).where(eq(marketingZahlungen.id, "erstattung:ch_fluss"));
   assert.equal(e.betragRappen, -2500);
 
+  // Solange das Konto besteht, sind es seine Zahlungen — im Export, ueber den eigenen Abschnitt.
+  const exp = await baueKontoExport(id);
+  assert.deepEqual(exp.zahlungen.map((r) => r.id).sort(), ["erstattung:ch_fluss", "in_fluss_1"]);
+  assert.equal(exp.zahlungen.find((r) => r.id === "in_fluss_1").kanal, "google-ads");
+  assert.ok(!("marketing_zahlungen" in exp.tabellen), "nicht zusaetzlich roh");
+
   await db.delete(users).where(eq(users.id, id));
   const [nachher] = await db.select().from(marketingZahlungen).where(eq(marketingZahlungen.id, "in_fluss_1"));
-  assert.equal(nachher.userId, null, "kein Personenbezug mehr");
+  assert.equal(nachher.zahlerId, null, "kein Personenbezug mehr");
   assert.equal(nachher.kanal, "google-ads", "die Bilanz bleibt");
   assert.equal((await db.select().from(marketingHerkunft).where(eq(marketingHerkunft.userId, id))).length, 0, "Herkunft mit dem Konto weg");
   assert.equal((await db.select().from(marketingRueckmeldungen).where(eq(marketingRueckmeldungen.userId, id))).length, 0, "nach der Loeschung geht nichts mehr hinaus");

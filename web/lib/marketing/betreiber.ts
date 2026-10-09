@@ -10,6 +10,11 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { athleteProfiles, users } from "@/db/schema";
 
+// Zwischenspeicher im Modulscope, bewusst: eine Invocation (ein Takt mit bis
+// zu fuenf Rollen) fragt das Betreiber-Konto dutzendfach ab, und es aendert
+// sich praktisch nie. Auf Vercel lebt er nur in der warmen Instanz und
+// verfaellt nach zehn Minuten — schlimmstenfalls wird ein neuer Admin zehn
+// Minuten spaeter bemerkt. Die Wahrheit bleibt die Datenbank.
 let gemerkt: { at: number; id: string | null } | null = null;
 
 /** Das aelteste Admin-Konto. null, wenn es keins gibt — dann laeuft keine Rolle. */

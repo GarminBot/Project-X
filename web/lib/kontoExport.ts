@@ -52,6 +52,12 @@ export const EXPORT_TABELLEN = [
   "healthkit_series",
   "healthkit_sync_state",
   "link_codes",
+  // Marketing-Zentrale (AUFTRAG-MARKETING-AGENTUR.md): woher das Konto kam
+  // (Kampagne, Klick-Kennung, seine Antwort, die Einwilligung) und welche
+  // Rueckmeldungen an Google/Meta vorgemerkt oder gesendet sind. Seine
+  // Zahlungen stehen unter zahler_id und gehen ueber KontoExport.zahlungen.
+  "marketing_herkunft",
+  "marketing_rueckmeldungen",
   "meals",
   "memory_entries",
   // Wann der Athlet fuer Trainingspartner Zeit haette (AUFTRAG-TRAININGSPARTNER.md).
@@ -132,6 +138,13 @@ export type KontoExport = {
     /** Alle Verabredungen dieser Freundschaften — Termindaten, Freund als Nummer. */
     verabredungen: unknown[];
   };
+  /**
+   * Seine Zahlungen in der Marketing-Bilanz — NICHT ueber EXPORT_TABELLEN,
+   * weil die Spalte zahler_id heisst und nicht user_id: die Zeile bleibt bei
+   * einer Kontoloeschung als Buchfuehrung stehen (ohne Person). Solange das
+   * Konto besteht, sind es seine Angaben.
+   */
+  zahlungen: unknown[];
   /** Was absichtlich fehlt — damit niemand es fuer einen Fehler haelt. */
   ausgelassen: string[];
 };
@@ -225,6 +238,11 @@ export async function baueKontoExport(userId: string): Promise<KontoExport> {
     "partner_verabredungen.erstellt_von / status_von (die andere Person — nur als \"von mir\" ja/nein)",
   );
 
+  // ── ZAHLUNGEN IN DER MARKETING-BILANZ ─────────────────────────────────────
+  const zahlungen = await db.execute(sql`
+    select id, kanal, kampagne, registriert_am, art, plan, betrag_rappen, waehrung, bezahlt_am
+    from marketing_zahlungen where zahler_id = ${userId} order by bezahlt_am`);
+
   const konto = await db.execute<Record<string, unknown>>(sql`
     select id, email, name, created_at from users where id = ${userId}`);
 
@@ -242,6 +260,7 @@ export async function baueKontoExport(userId: string): Promise<KontoExport> {
       freunde: freunde.rows.map((r) => ({ ...r, partnerschaft_id: undefined })),
       verabredungen: verabredungen.rows,
     },
+    zahlungen: zahlungen.rows,
     ausgelassen: [...new Set(ausgelassen)].sort(),
   };
 }

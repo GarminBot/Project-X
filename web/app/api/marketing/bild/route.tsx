@@ -31,6 +31,10 @@ const FARBE = {
   grau: "#5C5250",
 };
 
+// Schriftschnitte von Google Fonts im Modulscope, bewusst: ein Karussell hat
+// bis zu zehn Folien, jede ein eigener Aufruf dieser Route, und jede braucht
+// dieselben zwei bis drei Schnitte. Nur in der warmen Instanz; eine kalte
+// laedt neu. Schluessel ist Gewicht plus Zeichenvorrat, nichts Persoenliches.
 const schriftCache = new Map<string, ArrayBuffer>();
 
 async function schrift(gewicht: 400 | 600 | 800, text: string): Promise<ArrayBuffer> {
@@ -134,8 +138,8 @@ function Inhalt({ f, bild, breite, hoehe }: { f: Folie; bild: string | null; bre
         <div style={{ display: "flex", flexDirection: "column", gap: 26 }}>
           {zeilenAus(f.text ?? "").map((z, i) => (
             <div key={i} style={{ display: "flex", gap: 24, alignItems: "flex-start" }}>
-              <div style={{ fontSize: 34, fontWeight: 800, color: FARBE.signalrot, width: 44 }}>{i + 1}</div>
-              <div style={{ fontSize: 36, lineHeight: 1.28, color: FARBE.tinte, flex: 1 }}>{z}</div>
+              <div style={{ display: "flex", fontSize: 34, fontWeight: 800, color: FARBE.signalrot, width: 44 }}>{String(i + 1)}</div>
+              <div style={{ display: "flex", fontSize: 36, lineHeight: 1.28, color: FARBE.tinte, flex: 1 }}>{z}</div>
             </div>
           ))}
         </div>

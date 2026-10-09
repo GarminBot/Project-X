@@ -28,6 +28,16 @@ import { verbindungen } from "./zugaenge";
 
 export const MAX_RUNDEN = 8;
 export const LAUF_FRIST_MS = 150_000;
+/**
+ * Nach so viel Zeit startet ein Lauf keine neue Runde mehr. Gemessen am
+ * 09.10.2026 mit dem echten Modell: eine Runde auf DeepSeek V4 Pro dauerte bis
+ * 108 s; der SEO-Experte schreibt einen ganzen Artikel in EINEM Werkzeugaufruf
+ * und brauchte 273 s samt Rueckfall. Er bekommt deshalb mehr Zeit — der Takt
+ * startet ihn nur, solange genug uebrig ist (TAKT_ROLLEN_FRIST_MS).
+ */
+export function laufFrist(rolle: RolleId): number {
+  return rolle === "seo" ? 240_000 : LAUF_FRIST_MS;
+}
 
 export type Anlass = WerkzeugKontext["anlass"];
 
@@ -134,7 +144,7 @@ export async function fuehreRolleAus(a: {
     const chat = a.chat ?? chatAufruf;
     const start = Date.now();
     for (let runde = 0; runde < MAX_RUNDEN; runde++) {
-      if (Date.now() - start > LAUF_FRIST_MS) {
+      if (Date.now() - start > laufFrist(a.rolle)) {
         schluss = schluss || "Zeit für diesen Lauf abgelaufen.";
         break;
       }

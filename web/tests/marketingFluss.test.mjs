@@ -46,7 +46,7 @@ const { entscheideUndFuehreAus, machAktionRueckgaengig } = await import("../lib/
 const E = await import("../lib/marketing/einstellungen.ts");
 const { fuehreRolleAus, ladeLagebild } = await import("../lib/marketing/lauf.ts");
 const { baueSystem } = await import("../lib/marketing/prompt.ts");
-const { marketingTakt } = await import("../lib/marketing/takt.ts");
+const { marketingTakt, TAKT_SETTINGS_ID } = await import("../lib/marketing/takt.ts");
 const { vergissBetreiber, betreiberId } = await import("../lib/marketing/betreiber.ts");
 const { gte, and } = await import("drizzle-orm");
 const TEST_START = new Date();
@@ -58,11 +58,16 @@ const freigeben = async () => ({ urteil: "freigeben", gruende: [], aenderung: ""
 const MARKER = `MARKER-${randomUUID().slice(0, 8)}`;
 const angelegt = { aktionen: [], users: [], laeufe: [] };
 let altEinst = null;
+// Der Takt schreibt sein Ergebnis nach engine_settings (marketing-takt) — ohne
+// Wiederherstellen zeigte /admin/marketing danach die Notbremsen dieses Tests.
+let altTakt = null;
 let adminId = null;
 
 before(async () => {
   const [z] = await db.select().from(S.engineSettings).where(eq(S.engineSettings.id, E.MARKETING_SETTINGS_ID));
   altEinst = z ?? null;
+  const [t] = await db.select().from(S.engineSettings).where(eq(S.engineSettings.id, TAKT_SETTINGS_ID));
+  altTakt = t ?? null;
   // Ein Admin fuer die Kostenbuchung — eigens angelegt, mit unverwechselbarem Namen.
   adminId = randomUUID();
   await db.insert(S.users).values({ id: adminId, email: `${MARKER.toLowerCase()}@test.local`, name: `Admin ${MARKER}` });
@@ -82,6 +87,8 @@ after(async () => {
   await db.delete(S.users).where(inArray(S.users.id, angelegt.users));
   await db.delete(S.engineSettings).where(eq(S.engineSettings.id, E.MARKETING_SETTINGS_ID));
   if (altEinst) await db.insert(S.engineSettings).values(altEinst);
+  await db.delete(S.engineSettings).where(eq(S.engineSettings.id, TAKT_SETTINGS_ID));
+  if (altTakt) await db.insert(S.engineSettings).values(altTakt);
   globalThis.fetch = echtesFetch;
 });
 
@@ -121,9 +128,19 @@ test("Vorschlag: Budget-Verteilung ueber dem Werbebudget wird vom Code gestoppt"
   assert.equal(passt.status, "freigegeben", "Stufe 2 bei Autonomie 2 — selbst");
 });
 
+test("Vorschlag: eine Kampagne, die ueber den Monat mehr kostet als das Werbebudget, entsteht gar nicht erst", async () => {
+  const e = { ...EINST, werbungFreigegeben: true };
+  const zuTeuer = await R.schlageVor({ rolle: "meta", laufId: null, typ: "meta.kampagne", nutzlast: { name: `Teuer ${MARKER}`, tagesbudgetChf: 4 }, begruendung: "x", einst: e, geld: GELD });
+  angelegt.aktionen.push(zuTeuer.id);
+  assert.equal(zuTeuer.status, "blockiert", "4 CHF × 30 = 120 CHF > 100 CHF");
+  const passt = await R.schlageVor({ rolle: "meta", laufId: null, typ: "meta.kampagne", nutzlast: { name: `Passt ${MARKER}`, tagesbudgetChf: 3 }, begruendung: "x", einst: e, geld: GELD });
+  angelegt.aktionen.push(passt.id);
+  assert.equal(passt.status, "wartet", "3 CHF × 30 = 90 CHF — Stufe 4, dein Ja");
+});
+
 test("Vorschlag: Wachstum ohne Kapazitaet ist blockiert", async () => {
   const e = { ...EINST, werbungFreigegeben: true };
-  const r = await R.schlageVor({ rolle: "meta", laufId: null, typ: "meta.kampagne", nutzlast: { name: `Test ${MARKER}`, tagesbudgetChf: 5 }, begruendung: "x", einst: e, geld: { werbebudgetRappen: 10000, kapazitaet: { ok: false, grund: "bei Strava sind nur noch 1 Plätze frei" } } });
+  const r = await R.schlageVor({ rolle: "meta", laufId: null, typ: "meta.kampagne", nutzlast: { name: `Test ${MARKER}`, tagesbudgetChf: 3 }, begruendung: "x", einst: e, geld: { werbebudgetRappen: 10000, kapazitaet: { ok: false, grund: "bei Strava sind nur noch 1 Plätze frei" } } });
   angelegt.aktionen.push(r.id);
   assert.equal(r.status, "blockiert");
   assert.match(r.text, /Strava/);
@@ -192,6 +209,19 @@ test("Ausfuehren: zwei gleichzeitige Takte fuehren eine Aktion genau EINMAL aus"
   assert.equal(a.length + b.length, 1);
   const [z] = await db.select().from(S.marketingAktionen).where(eq(S.marketingAktionen.id, r.id));
   assert.equal(z.status, "ausgefuehrt");
+});
+
+test("Schloss: wer eine freigegebene Aktion schon gelesen hat, bekommt sie beim zweiten Beanspruchen NICHT", async () => {
+  // Direkt an der Sperre geprueft (Erinnerung „Hohle Waechter“): ueber den
+  // ganzen Ablauf entscheidet das Timing des Verbindungspools, ob der zweite
+  // Takt die Aktion ueberhaupt noch als freigegeben liest — die Gegenprobe
+  // ohne Schloss blieb dort gruen.
+  const r = await vorschlag({ rolle: "lebenszyklus", typ: "aufgabe.produkt", nutzlast: { was: `Schloss ${MARKER}`, warum: "Test des Schlosses direkt an der Sperre.", entwurf: "" } });
+  await R.entscheide(r.id, "ja");
+  const erster = await R.beanspruche(r.id);
+  const zweiter = await R.beanspruche(r.id);
+  assert.equal(erster?.status, "ausfuehrung");
+  assert.equal(zweiter, null, "der zweite Takt fuehrt nicht noch einmal aus");
 });
 
 test("Ausfuehren: ein geplanter Beitrag wartet auf seinen Zeitpunkt", async () => {

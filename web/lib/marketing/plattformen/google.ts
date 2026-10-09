@@ -44,6 +44,12 @@ export function googleClient(): { id: string; secret: string } | null {
   return id && secret ? { id, secret } : null;
 }
 
+// Das Zugangs-Token (eine Stunde gueltig) im Modulscope, bewusst: ein Takt
+// ruft die Google-Ads-API mehrmals hintereinander, und jedes Mal ein neues
+// Token zu holen kostet einen Rundlauf. Gilt nur in der warmen Instanz; eine
+// kalte holt sich ein frisches aus dem Refresh-Token in der Datenbank (Google
+// erneuert hier — anders als WHOOP — nicht einweg, zwei Instanzen stoeren
+// sich also nicht). Das Token verlaesst den Prozess nie.
 let tokenCache: { token: string; bis: number } | null = null;
 
 export function vergissGoogleToken(): void {

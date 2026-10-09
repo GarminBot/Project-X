@@ -4063,7 +4063,14 @@ export const marketingZahlungen = pgTable(
   {
     /** Stripe-Rechnung (in_…) oder Erstattung ("erstattung:ch_…") — macht jeden Eintrag einmalig. */
     id: text("id").primaryKey(),
-    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    /**
+     * Wer bezahlt hat. Bleibt bei einer Kontoloeschung als NULL stehen: die
+     * Zeile ist Buchfuehrung ueber eine Geldbewegung (wie empfehlungen.werber_id),
+     * danach ohne Person — nur Kanal, Betrag, Tag. Bewusst NICHT user_id: diese
+     * Spalte kaskadiert im ganzen Schema (tests/kaskade.test.mjs). Im Export
+     * ueber KontoExport.zahlungen.
+     */
+    zahlerId: uuid("zahler_id").references(() => users.id, { onDelete: "set null" }),
     kanal: text("kanal").notNull(),
     kampagne: text("kampagne"),
     /** Registrierung des Kontos — der Anker der Kohorte. */

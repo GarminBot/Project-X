@@ -18,7 +18,8 @@ import SubmitButton from "@/components/SubmitButton";
 import { Karte, Kopf, Meldungen, StatusChip } from "@/components/marketing/Teile";
 
 export const metadata = { title: "Team · Marketing" };
-export const maxDuration = 300;
+// 800 (Pro-Tarif): ein Lauf mit dem echten Modell dauerte bis 273 s (09.10.2026).
+export const maxDuration = 800;
 
 /** Wie viele Vorschläge in Folge (die jüngsten zuerst) du ohne Änderung freigegeben hast. */
 function serieOhneAenderung(zeilen: { status: string; entschiedenVon: string | null; aenderungswunsch: string | null }[]): number {

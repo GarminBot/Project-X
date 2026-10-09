@@ -61,7 +61,7 @@ export async function ladeRohdaten(seit: Date): Promise<Rohdaten> {
       eingerichtetAm: r.eingerichtetAm ?? null,
     }));
   const zahlungen: ZahlZeile[] = (await db.select().from(marketingZahlungen).where(gte(marketingZahlungen.bezahltAm, seit))).map((z) => ({
-    userId: z.userId,
+    userId: z.zahlerId,
     kanal: z.kanal,
     kampagne: z.kampagne,
     art: z.art,

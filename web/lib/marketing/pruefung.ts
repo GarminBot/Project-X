@@ -46,20 +46,29 @@ export const VERBOTEN = [
 ];
 
 /** Heilversprechen und Diagnosen — Gesundheitswerbung, die keine Plattform und kein Gesetz durchlaesst. */
-const GESUNDHEIT: { muster: RegExp; regel: string }[] = [
-  { muster: /\bheil(t|en|ung)\b/i, regel: "Heilversprechen" },
+const GESUNDHEIT: { muster: RegExp; regel: string; nichtImArtikel?: boolean }[] = [
+  // „heilt“ und „Diagnose“ nur, wenn WIR es behaupten (Sniixx, der Coach, die
+  // App, der Plan) oder ein Satz damit beginnt. Ein Wissensartikel darf
+  // schreiben, dass eine Stressfraktur in acht Wochen heilt und dass die
+  // Diagnose nur eine Fachperson stellt — das ist Aufklaerung, kein
+  // Versprechen. Gefunden am 09.10.2026 im ersten echten SEO-Lauf: die alte,
+  // wortweise Regel sperrte genau diesen verantwortungsvollen Satz.
+  { muster: /\b(sniixx|coach|app|plan|training|programm)\b[^.!?\n]{0,60}\bheil(t|en)\b|(^|[.!?]\s+)heilt\b/i, regel: "Heilversprechen" },
   { muster: /verhinder\w*\s+(jede\s+|alle\s+)?verletzung/i, regel: "Versprechen, Verletzungen zu verhindern" },
   { muster: /ohne\s+(jedes\s+)?verletzungsrisiko/i, regel: "Versprechen ohne Risiko" },
   { muster: /ersetzt\s+(den|deinen|einen)\s+(arzt|ärztin|physio\w*|trainer\w*)/i, regel: "„ersetzt den Arzt/Trainer“" },
-  { muster: /\b(diagnose|diagnostiziert)\b/i, regel: "Diagnose" },
+  { muster: /\b(sniixx|coach|app|wir)\b[^.!?\n]{0,60}\b(diagnostizier\w*|stell\w*\s+(eine\s+|die\s+|deine\s+)?diagnose\w*)|\bdiagnose\s+(per|via|mit|durch)\s+(sniixx|app|coach)/i, regel: "Diagnose" },
   { muster: /\b\d+\s*(kg|kilo)\s+(weniger|abnehmen|verlieren)/i, regel: "Abnehm-Versprechen mit Zahl" },
-  { muster: /\b(abnehm|fett\s*weg|bauchfett)/i, regel: "Abnehmwerbung (Körperbild)" },
+  { muster: /\b(abnehm|fett\s*weg|bauchfett)/i, regel: "Abnehmwerbung (Körperbild)", nichtImArtikel: true },
   { muster: /\bbist du (zu )?(dick|übergewichtig|unsportlich)/i, regel: "persönliches Merkmal (Meta-Richtlinie)" },
   { muster: /vorher[\s-]+nachher/i, regel: "Vorher-nachher" },
 ];
 
 /** Superlative und Vergleiche, die einen Beleg braeuchten, den wir nicht haben. */
-const SUPERLATIV = /\b(der|die|das)\s+(beste|bester|bestes|einzige|einzigartige|schnellste|klügste|genaueste|erste)\b|\bnr\.?\s*1\b|\bnummer\s+(1|eins)\b|\b#1\b|\bbesser als\s+(garmin|strava|runna|2peak|athletica|trainingpeaks|whoop)/i;
+// „erste“ und „einzige“ nur vor einem Produktwort: „der erste Schritt“ ist
+// Sprache, „die erste App, die …“ ist eine Behauptung (zweiter echter
+// SEO-Lauf, 09.10.2026: die alte Regel sperrte „Der erste Schritt“ zweimal).
+const SUPERLATIV = /\b(der|die|das)\s+(beste|bester|bestes|schnellste|klügste|genaueste)\b|\b(der|die|das)\s+(einzige|einzigartige|erste)\s+(app|coach|trainingsplan|plan|plattform|anbieter|trainingsbegleiter|ki)\b|\bnr\.?\s*1\b|\bnummer\s+(1|eins)\b|\b#1\b|\bbesser als\s+(garmin|strava|runna|2peak|athletica|trainingpeaks|whoop)/i;
 
 /** Eigene Adressen — ein Link anderswohin geht nie hinaus. */
 const EIGENE_HOSTS = /^(?:[a-z0-9-]+\.)*sniixx\.com$/;
@@ -85,6 +94,9 @@ export function pruefeText(
   if (anzahl) befunde.push({ stufe: "sperren", regel: "eine Anzahl Athleten/Kunden — es gibt keine solche Zahl, die stimmt", stelle: anzahl[0] });
 
   for (const g of GESUNDHEIT) {
+    // Ein Artikel ueber Energieverfuegbarkeit darf das Wort „abnehmen“ enthalten;
+    // eine Anzeige oder ein Beitrag nicht (Koerperbild, Meta-Richtlinien).
+    if (g.nichtImArtikel && opts.art === "artikel") continue;
     const m = g.muster.exec(text);
     if (m) befunde.push({ stufe: "sperren", regel: g.regel, stelle: stelle(m.index, m[0].length) });
   }

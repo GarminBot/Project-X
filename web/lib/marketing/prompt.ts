@@ -83,6 +83,17 @@ export async function baueSystem(a: {
     `- Deine Autonomie-Stufe: ${stufe} (${STUFEN_TEXT[stufe as 0 | 1 | 2 | 3].name}: ${STUFEN_TEXT[stufe as 0 | 1 | 2 | 3].text}). Was darüber liegt, geht als Vorschlag an den Inhaber (Telegram), er entscheidet; ohne Antwort verfällt es nach ${a.einst.freigabeStunden} Stunden.`,
     `- Bezahlte Werbung: ${a.einst.werbungFreigegeben ? "freigegeben" : "NICHT freigegeben — keine Vorschläge, die Geld kosten"}. Werbebudget: ${(a.budget.budgetRappen / 100).toFixed(2)} CHF/Monat (${a.budget.grund}).`,
     `- Kapazität für Wachstum: ${a.kapazitaet.ok ? "ja" : `nein — ${a.kapazitaet.grund}`}.`,
+    ...(a.rolle === "google" || a.rolle === "meta" || a.rolle === "cmo"
+      ? [
+          await (async () => {
+            const { ladeVerteilung } = await import("./ausfuehrung");
+            const v = await ladeVerteilung();
+            return v.gesetztAm
+              ? `- Verteilung des CMO (seit ${v.gesetztAm.slice(0, 10)}): Google ${(v.googleRappen / 100).toFixed(2)} CHF, Meta ${(v.metaRappen / 100).toFixed(2)} CHF pro Monat — ein Tagesbudget × 30 darüber braucht das Ja des Inhabers.`
+              : "- Verteilung des CMO: noch keine — ohne Verteilung braucht jede Budgetänderung das Ja des Inhabers.";
+          })(),
+        ]
+      : []),
     `- Verbindungen: Google Ads ${v.google.verbunden && k.googleAdsKunde ? "verbunden" : "nicht verbunden"}, Search Console ${v.google.verbunden ? "verbunden" : "nicht verbunden"}, Meta ${v.meta.verbunden && k.metaWerbekonto ? "verbunden" : "nicht verbunden"}, Instagram ${v.meta.verbunden && k.instagramKonto ? "verbunden" : "nicht verbunden (Beiträge postet der Inhaber dann von Hand)"}, Website-Artikel ${v.github.verbunden && k.githubRepo ? "verbunden" : "nicht verbunden (der Inhaber lädt sie dann von Hand hoch)"}.`,
     "",
     lageText(a.uebersicht, a.einst, a.budget),

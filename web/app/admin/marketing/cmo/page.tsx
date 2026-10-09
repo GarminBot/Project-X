@@ -15,7 +15,8 @@ import SubmitButton from "@/components/SubmitButton";
 import { Karte, Kopf, Leer, Meldungen } from "@/components/marketing/Teile";
 
 export const metadata = { title: "Frag den CMO · Marketing" };
-export const maxDuration = 300;
+// 800 (Pro-Tarif): ein Lauf mit dem echten Modell dauerte bis 273 s (09.10.2026).
+export const maxDuration = 800;
 
 export default async function FragDenCmo({ searchParams }: { searchParams: Promise<{ meldung?: string; fehler?: string }> }) {
   await requireAdmin();

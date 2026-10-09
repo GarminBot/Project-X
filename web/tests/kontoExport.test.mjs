@@ -79,6 +79,8 @@ const EIGENER_WEG = {
     "zwei Rollen (a_id/b_id) plus eingeladen_von/beendet_von, und in JEDER Zeile steht eine zweite Person. Exportiert wird rollenbasiert über KontoExport.trainingspartner.freunde (Freund als laufende Nummer).",
   partner_verabredungen:
     "gehört BEIDEN (partnerschaft_id statt user_id; erstellt_von/status_von sind Personen). Exportiert über KontoExport.trainingspartner.verabredungen — Termindaten, Freund als Nummer, Personen nur als \"von mir\" ja/nein.",
+  marketing_zahlungen:
+    "zahler_id statt user_id, weil die Zeile eine Kontolöschung als Buchführung ohne Person überlebt. Solange das Konto besteht, exportiert über KontoExport.zahlungen.",
 };
 
 test("auch rollenbasierte Verweise auf users sind geregelt", async () => {

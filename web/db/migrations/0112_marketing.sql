@@ -120,7 +120,7 @@ CREATE TABLE IF NOT EXISTS "marketing_wissen" (
 );--> statement-breakpoint
 CREATE TABLE IF NOT EXISTS "marketing_zahlungen" (
 	"id" text PRIMARY KEY NOT NULL,
-	"user_id" uuid,
+	"zahler_id" uuid,
 	"kanal" text NOT NULL,
 	"kampagne" text,
 	"registriert_am" timestamp with time zone,
@@ -153,7 +153,7 @@ EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;--> statement-breakpoint
 DO $$
 BEGIN
-  ALTER TABLE "marketing_zahlungen" ADD CONSTRAINT "marketing_zahlungen_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
+  ALTER TABLE "marketing_zahlungen" ADD CONSTRAINT "marketing_zahlungen_zahler_id_users_id_fk" FOREIGN KEY ("zahler_id") REFERENCES "public"."users"("id") ON DELETE set null ON UPDATE no action;
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "marketing_aktionen_status" ON "marketing_aktionen" USING btree ("status");--> statement-breakpoint

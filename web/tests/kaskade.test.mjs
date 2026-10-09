@@ -61,7 +61,7 @@ function spalteZu(index) {
  *               (lib/empfehlungen.ts). Mit cascade waere dieser Zweig
  *               unerreichbar und der Grund der Ablehnung verloren.
  */
-const ERLAUBT_SET_NULL = ["updated_by", "created_by", "used_by", "werber_id", "geworbener_id"];
+const ERLAUBT_SET_NULL = ["updated_by", "created_by", "used_by", "werber_id", "geworbener_id", "zahler_id"];
 
 test("jede Spalte, die auf users zeigt, ist geregelt", async (t) => {
   // Jede Zeile, die users.id referenziert, mit ihrer onDelete-Klausel.

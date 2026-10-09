@@ -109,6 +109,12 @@ export async function schlageVor(v: Vorschlag): Promise<VorschlagErgebnis> {
         return blockiere(`Die Verteilung (${(summe / 100).toFixed(2)} CHF) übersteigt das Werbebudget der Leitplanken (${(v.geld.werbebudgetRappen / 100).toFixed(2)} CHF pro Monat).`);
       }
     }
+    // Eine neue Kampagne, deren Tagesbudget ueber einen Monat mehr kostet, als
+    // die Werbung insgesamt haben darf, zoege sonst am naechsten Tag die
+    // Notbremse — besser gar nicht erst anlegen.
+    if ((p.eintrag.typ === "google.kampagne" || p.eintrag.typ === "meta.kampagne") && Math.round((p.nutzlast.tagesbudgetChf as number) * 100) * 30 > v.geld.werbebudgetRappen) {
+      return blockiere(`${(p.nutzlast.tagesbudgetChf as number).toFixed(2)} CHF pro Tag sind über einen Monat mehr als das Werbebudget (${(v.geld.werbebudgetRappen / 100).toFixed(2)} CHF).`);
+    }
     const waechst =
       WACHSTUM.has(p.eintrag.typ) ||
       ((p.eintrag.typ === "google.status" || p.eintrag.typ === "meta.status") && p.nutzlast.status === "einschalten") ||
@@ -141,7 +147,7 @@ export async function schlageVor(v: Vorschlag): Promise<VorschlagErgebnis> {
       }
       pruefung.zweiteMeinung = zweite;
       if (zweite?.urteil === "sperren") {
-        const r = await blockiere("Marke & Recht (zweite Meinung)", { ...pruefung, urteil: "sperren" });
+        const r = await blockiere("Marke & Recht (zweite Meinung)", pruefung);
         return { ...r, text: `Marke & Recht hat gesperrt:\n${zweite.gruende.map((g) => `- ${g}`).join("\n")}${zweite.aenderung ? `\nVorschlag: ${zweite.aenderung}` : ""}` };
       }
     }
@@ -214,6 +220,21 @@ export async function verfalle(jetzt = new Date()): Promise<number> {
   return r.length;
 }
 
+/**
+ * Das Schloss: freigegeben → ausfuehrung, als EIN bedingtes UPDATE. Wer es
+ * gewinnt, bekommt die Zeile; jeder weitere Versuch (zweiter Takt, Telegram-
+ * Knopf waehrend des Takts) bekommt null — auch wenn er die Aktion vorher
+ * noch als „freigegeben“ gelesen hat.
+ */
+export async function beanspruche(id: string, jetzt = new Date()) {
+  const [a] = await db
+    .update(marketingAktionen)
+    .set({ status: "ausfuehrung", updatedAt: jetzt })
+    .where(and(eq(marketingAktionen.id, id), eq(marketingAktionen.status, "freigegeben")))
+    .returning();
+  return a ?? null;
+}
+
 /** Die Ausfuehrung einer Aktion — eingesteckt (lib/marketing/ausfuehrung.ts im Betrieb, eine Attrappe im Test). */
 export type Ausfuehrer = (a: { id: string; typ: string; nutzlast: Record<string, unknown>; rolle: string }) => Promise<{ ergebnis: unknown; rueckgaengig?: unknown }>;
 
@@ -237,11 +258,7 @@ export async function fuehreFaelligeAus(ausfuehrer: Ausfuehrer, opts: { jetzt?: 
     .limit(opts.max ?? 10);
   const raus: { id: string; status: string; fehler?: string }[] = [];
   for (const k of kandidaten) {
-    const [a] = await db
-      .update(marketingAktionen)
-      .set({ status: "ausfuehrung", updatedAt: jetzt })
-      .where(and(eq(marketingAktionen.id, k.id), eq(marketingAktionen.status, "freigegeben")))
-      .returning();
+    const a = await beanspruche(k.id, jetzt);
     if (!a) continue;
     try {
       const r = await ausfuehrer({ id: a.id, typ: a.typ, nutzlast: a.nutzlast as Record<string, unknown>, rolle: a.rolle });

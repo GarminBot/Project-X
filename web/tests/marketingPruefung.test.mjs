@@ -43,6 +43,25 @@ test("Gesperrt: Heilversprechen, Abnehmwerbung, Koerperbild, Vorher-nachher", ()
   }
 });
 
+test("Aufklaerung ist kein Versprechen: ein Artikel darf ueber Heilung und Diagnose schreiben, wir duerfen sie nicht versprechen", () => {
+  // Erster echter SEO-Lauf (09.10.2026): die wortweise Regel sperrte genau den
+  // verantwortungsvollen Satz „die Diagnose stellt nur eine Fachperson“.
+  assert.equal(urteil("Es gibt keinen einzelnen Messwert dafür; die Diagnose stellt nur eine Fachperson durch Ausschluss.", "artikel"), "freigeben");
+  assert.equal(urteil("Eine Stressfraktur heilt in sechs bis acht Wochen.", "artikel"), "freigeben");
+  assert.equal(urteil("Wer im Training abnehmen will, riskiert eine zu geringe Energieverfügbarkeit.", "artikel"), "freigeben");
+  for (const t of ["Sniixx diagnostiziert dein Übertraining.", "Der Coach stellt eine Diagnose aus deinen Daten.", "Diagnose per App", "Der Plan heilt dein Knie.", "Heilt Verletzungen schneller."]) {
+    assert.equal(urteil(t, "artikel"), "sperren", t);
+  }
+  assert.equal(urteil("Wer im Training abnehmen will, ist hier richtig.", "instagram"), "sperren", "in einem Beitrag bleibt es gesperrt");
+});
+
+test("„erste“ ist Sprache, „die erste App“ eine Behauptung", () => {
+  assert.equal(urteil("Der erste Schritt: Ruhepuls und Schlaf über mehrere Tage ansehen.", "artikel"), "freigeben");
+  assert.equal(urteil("Die erste Reaktion auf Überlastung ist oft Trotz.", "artikel"), "freigeben");
+  assert.equal(urteil("Sniixx ist die erste App, die deinen Kalender einrechnet.", "instagram"), "sperren");
+  assert.equal(urteil("Der einzige Coach, der nachrechnet.", "instagram"), "sperren");
+});
+
 test("Angebote nur aus der Preisliste: Preise, Probetage, kein Rabatt", () => {
   assert.equal(urteil(`Nur ${PREISLISTE.monatChf} CHF im Monat`, "allgemein"), "freigeben");
   assert.equal(urteil(`Ein Jahr für Fr. ${PREISLISTE.jahrChf}.–`, "allgemein"), "freigeben");

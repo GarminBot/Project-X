@@ -166,7 +166,7 @@ export async function merkeZahlung(z: ZahlungEingang): Promise<void> {
     const [u] = await db.select({ am: users.createdAt }).from(users).where(eq(users.id, z.userId)).limit(1);
     const werte = {
       id: z.id,
-      userId: z.userId,
+      zahlerId: z.userId,
       kanal: h?.kanal ?? "unbekannt",
       kampagne: h?.kampagne ?? null,
       registriertAm: u?.am ?? null,

@@ -159,7 +159,7 @@ export default async function Einstellungen({ searchParams }: { searchParams: Pr
               </div>
             ) : (
               <p className="text-[12.5px] text-muted">
-                Zuerst MARKETING_GOOGLE_CLIENT_ID und MARKETING_GOOGLE_CLIENT_SECRET in Vercel setzen. Rückadresse im Google-Cloud-Projekt: <span className="font-mono">{publicAppUrl()}/api/admin/marketing/google</span>
+                Zuerst MARKETING_GOOGLE_CLIENT_ID und MARKETING_GOOGLE_CLIENT_SECRET in Vercel setzen. Rückadresse im Google-Cloud-Projekt: <span className="break-all font-mono">{publicAppUrl()}/api/admin/marketing/google</span>
               </p>
             )}
           </div>

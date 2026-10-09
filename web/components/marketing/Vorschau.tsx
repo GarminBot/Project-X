@@ -1,20 +1,23 @@
 // Die Vorschau einer Aktion — so, wie sie hinausginge: Bilder aus denselben
 // signierten Adressen, die Instagram und Meta abholen, Texte wortgleich.
+//
+// Die Bildadresse ist hier RELATIV (gleicher Pfad, gleiche Signatur, nur ohne
+// Host): die Seite laeuft auf demselben Server wie die Bild-Route. Mit
+// APP_URL davor zeigte jede Vorschau, die nicht unter genau dieser Adresse
+// geoeffnet wird (Vercel-Vorschau, lokaler Port), nur kaputte Bilder.
 
-import { publicAppUrl } from "@/lib/appUrl";
 import { bildUrl, type Folie } from "@/lib/marketing/bilder";
 
 const KASTEN = "rounded-[10px] border border-hairline bg-surface-2 px-3 py-2.5 text-[13px] leading-relaxed text-ink";
 
 function Bilder({ folien, format }: { folien: Folie[]; format: "hoch" | "quadrat" }) {
-  const app = publicAppUrl();
   return (
     <div className="-mx-1 flex gap-2 overflow-x-auto pb-1">
       {folien.map((f, i) => (
         // eslint-disable-next-line @next/next/no-img-element -- signierte, dynamische Vorschau aus unserem eigenen Endpunkt
         <img
           key={i}
-          src={bildUrl(app, f, format)}
+          src={bildUrl("", f, format)}
           alt={`Folie ${i + 1}: ${f.titel}`}
           loading="lazy"
           className={`shrink-0 rounded-[10px] border border-hairline ${format === "hoch" ? "h-[240px] w-[192px]" : "h-[200px] w-[200px]"}`}

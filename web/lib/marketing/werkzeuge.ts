@@ -43,7 +43,17 @@ export type WerkzeugKontext = {
   jetzt: Date;
   /** Zaehlt mit — der Code begrenzt die Vorschlaege je Lauf, nicht der Prompt. */
   vorschlaege: number;
+  /** Wie oft das Referenzdokument in diesem Lauf gelesen wurde (Grenze: MAX_LESUNGEN). */
+  lesungen?: number;
 };
+
+/**
+ * Hoechstens so viele Abschnitte des Referenzdokuments je Lauf. Im ersten
+ * echten SEO-Lauf las die Rolle sechs Abschnitte — jeder geht bei jeder
+ * weiteren Runde wieder mit, und am Ende fehlte die Zeit fuer die Korrektur
+ * eines gesperrten Artikels.
+ */
+export const MAX_LESUNGEN = 4;
 
 type Werkzeug = {
   definition: Anthropic.Tool;
@@ -162,11 +172,14 @@ const regelnLesen: Werkzeug = {
     description: "Das sportwissenschaftliche Referenzdokument von Sniixx: ohne Angaben das Register aller Regeln (R-Nummern), mit suche die passenden Regeln, mit abschnitt den Text eines Abschnitts.",
     input_schema: obj({ suche: { type: "string" }, abschnitt: { type: "integer", minimum: 1, maximum: 40 } }),
   },
-  ausfuehren: async (e) => {
+  ausfuehren: async (e, k) => {
     const { fullFrameworkDoc, frameworkSection, frameworkTableOfContents } = await import("../frameworkDoc");
+    k.lesungen = (k.lesungen ?? 0) + 1;
+    if (k.lesungen > MAX_LESUNGEN) return `Genug gelesen (${MAX_LESUNGEN} Abschnitte in diesem Lauf) — arbeite mit dem, was du hast.`;
     if (e.abschnitt) {
       const s = frameworkSection(Number(e.abschnitt));
-      return s ? `## ${s.nummer}. ${s.titel}\n${s.inhalt.slice(0, 9000)}` : "Diesen Abschnitt gibt es nicht.";
+      // inhalt beginnt selbst mit der Ueberschrift — sie stand frueher doppelt da.
+      return s ? s.inhalt.slice(0, 6000) : "Diesen Abschnitt gibt es nicht.";
     }
     const register = fullFrameworkDoc()
       .split("\n")
@@ -515,7 +528,6 @@ function vorschlagWerkzeug(eintrag: KatalogEintrag): Werkzeug {
       }
       const ausfuehrenAb = typeof nutzlast.geplantFuer === "string" ? new Date(nutzlast.geplantFuer) : null;
       if (ausfuehrenAb && ausfuehrenAb.getTime() < k.jetzt.getTime() - 60_000) return "Der geplante Zeitpunkt liegt in der Vergangenheit.";
-      k.vorschlaege++;
       const r = await schlageVor({
         rolle: k.rolle,
         laufId: k.laufId,
@@ -530,6 +542,9 @@ function vorschlagWerkzeug(eintrag: KatalogEintrag): Werkzeug {
         zweiteMeinung: k.zweiteMeinung,
         jetzt: k.jetzt,
       });
+      // Ein ungueltiger Versuch (falsches Schema) zaehlt nicht gegen die Grenze —
+      // er hat keine Zeile erzeugt, und die Rolle soll ihn verbessern koennen.
+      if (r.status !== "ungueltig") k.vorschlaege++;
       return `${r.status.toUpperCase()}${"id" in r ? ` (${r.id.slice(0, 8)})` : ""}: ${r.text}`;
     },
   };
