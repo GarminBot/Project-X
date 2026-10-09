@@ -121,8 +121,8 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
 **Betrieb**
 - **Datenbank:** Supabase Postgres (eu-central-2, Zuerich), Transaction-Pooler auf Port 6543. RLS auf allen Tabellen, dazu ein Rechte-Entzug fuer `anon`/`authenticated` — RLS allein deckt `TRUNCATE` nicht ab.
-- **Hosting:** Vercel Pro, Region `fra1` (dieselbe Seite wie die Datenbank). App unter **sniixx.com**.
-- **Marketing-Website:** eigenes Vercel-Projekt aus `site/`, statischer Export — seit dem 21.09.2026 mit Fotos, Bewegung und genau einem eigenen Skript (Abschnitt 9 des Auftrags) —, unter **neu.sniixx.com** mit `noindex`. Der Wechsel (Website auf `sniixx.com`, App auf `app.sniixx.com`) ist vorbereitet, aber NICHT vollzogen: [WECHSEL-CHECKLISTE.md](WECHSEL-CHECKLISTE.md), seit dem 25.09.2026 eine Anleitung in 32 Schritten bis zum Start.
+- **Hosting:** Vercel Pro, Region `fra1` (dieselbe Seite wie die Datenbank). App unter **app.sniixx.com** (alte App-Pfade auf sniixx.com leiten mit 307 dorthin).
+- **Marketing-Website:** eigenes Vercel-Projekt aus `site/`, statischer Export — seit dem 21.09.2026 mit Fotos, Bewegung und genau einem eigenen Skript (Abschnitt 9 des Auftrags) —, unter **sniixx.com**, indexierbar (robots.txt erlaubt alles, Sitemap gesetzt); neu.sniixx.com leitet dorthin. Der Wechsel ist vollzogen (gemessen am 09.10.2026); die Schritte standen in [WECHSEL-CHECKLISTE.md](WECHSEL-CHECKLISTE.md).
 - **Mail:** Resend, Absender `coach@sniixx.com`, Antworten an `info@sniixx.com`.
 - **Abo:** Stripe, 39 CHF/Monat oder 399 CHF/Jahr, 30 Tage Probezeit. Der Schalter `COACH_PROBEZEIT_AKTIV` steht auf AUS — die Probezeit wird berechnet und angezeigt, sperrt aber nichts.
 - **iOS:** eigene TestFlight-App `ios-sync/` ("Sniixx Sync", bis 24.09.2026 "AI-Coach Sync") fuer Apple Health. HealthKit hat keine Web-API; das ist der einzige Weg.
@@ -135,7 +135,7 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 - Geplante Einheiten gehen auf: Garmin (direkt), **Intervals.icu**, **Wahoo**, `.fit`-Datei, Kalender.
 
 **Womit zu rechnen ist**
-- Rund 4'900 Tests (`cd web && npm test`). Migrationen bis `0110`.
+- Rund 5'350 Tests (`cd web && npm test`). Migrationen bis `0112`.
 - Kosten je Athlet und Monat: gemessen rund **1.20 $** seit dem GLM-Umbau.
 - Harte Grenzen: 50 $/Monat je Athlet (Notbremse), 100 $/Monat gesamt (harter Stopp fuer alle).
 
@@ -154,18 +154,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
 Die letzten Eintraege stehen hier vollstaendig; alles davor in
 [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
-
-**Launch-Video: quer und hoch, 68 s, Ton selbst gebaut (2026-09-28):**
-- **Gefragt (per /goal):** *„ein launch video … mit allem drum und dran … querformat und … hochformat für instagram/tiktok … keine privaten dinge … erstelle ein testkonto für die scenen … erst einen plan … am schluss passende sounds … entscheidungen fällst du alle selber“*. Alles in [video/](video/README.md), Drehplan samt Abweichungen in [video/PLAN.md](video/PLAN.md).
-- **Was jetzt gilt:**
-  - Remotion-Projekt `video/` (eigenes Paket, weder web/ noch site/): Kompositionen `Quer` 1920×1080 und `Hoch` 1080×1920 aus denselben Szenen. Im Hochformat bleiben die unteren 300 px und die Knopfspalte von TikTok/Reels frei. 34 Takte bei 120 BPM, jeder Schnitt auf dem Schlag.
-  - **`video/src/cues.ts` ist die EINE Quelle für jeden Zeitpunkt**, an dem im Bild etwas passiert — Szenen und Ton lesen nur sie. Wer eine Szene umbaut, verschiebt dort, nicht in der Szene; beide Formate teilen den Ton, also liegen ihre Ereignisse auf denselben Bildern.
-  - Ton selbst synthetisiert (`video/ton/synth.js`, Web Audio offline in Chromium): d-Moll, Herzschlag als roter Faden, keine Samples, keine Fremdrechte. Gemessen mit `ton/analyse.mjs` (BS.1770): −13.6 LUFS, Spitze −1 dBFS. An jedem Einschlag ein Bassdrum-Anstieg von +8.6 bis +13.7 dB, die Spitze 17–31 ms nach dem Bild.
-  - Testkonto **„Lea Brunner“** nur lokal, erzeugt aus der Website-Saat (`video/aufnahme/baue-saat.mjs`, Zeitreise-Uhr Di 29.09. 16:30); nichts aus einem echten Konto im Bild. Das Konto ist danach aus der lokalen DB gelöscht, `saat-lea.mjs` legt es neu an.
-  - **Jede Aussage im Bild gegen die Website** (site/content) geprüft. Korrigiert: „Deine Daten bleiben in Zürich“ → „Die Datenbank steht in Zürich“ (Trainingsdaten gehen für die Antworten an ein Sprachmodell eines Drittanbieters); Suunto und Wahoo raus (nicht auf der Website), WHOOP/Oura/Polar gestrichelt als „vorbereitet“; „die Strecke holt der Coach“ → „sucht“ (die Suche findet nicht immer etwas).
-- **Verifiziert:** beide fertigen MP4 durchgesehen (zwei Bilder je Sekunde, `werkzeug/durchsicht.mjs` — mit `-ss` je Bild, `-r 2` zog mit 0.6 s Versatz); ein unabhängiger Prüfer (1 Agent) für Fakten, Sprache, Lesbarkeit, Sicherheitszonen, 22 von 25 Punkten übernommen; die Wächter, die das Repo über web/ hinaus lesen (u. a. `zeilenenden`), 78/78 mit dem neuen Ordner. **Nicht verifizierbar:** wie der Ton klingt — gemessen sind Pegel, Spektrum, Gleichanteil und Timing, nicht der Geschmack.
-- **Nebenbefund für die App (eigene Aufgabe, nicht hier gebaut):** englische Rohwerte in der Oberfläche — „running“ auf der Tagesachse und im Ernährungstext, „HIGH“ bei der Bereitschaft.
-- **Ausgeliefert:** `C:/Users/fynnz/Videos/Sniixx Launch/` — je Format ein Master (H.264 CRF 16, ~110 MB) für den Upload, eine kleine Fassung (~26 MB) zum Verschicken, Titelbilder, `QUELLEN.txt` mit den Fotografinnen und Fotografen.
 
 **Einkaufsliste und Essensplan als PDF — auf Wunsch im Chat, per Knopf, für 1–6 Personen (2026-09-28):**
 - **Gefragt:** *„es soll auch möglich sein, dass man sagen kann, dass man den menüplan als einkaufslieste herunterladen kann.“* Dazu zwei Vorlagen als PDF (Einkaufsliste A4 hoch: Kopfband, Kategorien als Balken, Kästchen, Mengen fett rechts, Hinweis unten; Essensplan A4 quer, eine Karte je Tag mit „So gehts“) und die Frage nach einer Coop- oder Migros-API für Preise und Aktionen.
@@ -231,6 +219,22 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - Der erste echte Anstoss: am nächsten Morgen, an dem die Nacht um 07:15 noch fehlt — nachsehen in `proactive_last_run->>'syncAnstoss'` und `sent_notifications` (kind `sync-anstoss`).
   - **Testdateien: alle top-level awaits VOR dem ersten `test()`.** Sonst laufen die reinen Tests schon, während das Modul noch wartet, die Wurzel gilt als fertig, und ein später registriertes `after()` läuft sofort — in `syncAnstoss` stellte es das echte `fetch` wieder her (Telegram antwortete echt „Unauthorized"), in `morgenVonHand` löschte es keine Konten (12 lokale Testkonten liegengeblieben, entfernt).
   - Verwandt, nicht angefasst: 0240b3d0 (Morgenzeit 07:00, Nachricht um 11:00, `hasEverReportedSleep` gilt für eine Uhr, die seit dem 21.08. keinen Schlaf liefert).
+
+**Marketing-Zentrale: zehn KI-Rollen, die das Marketing machen und sich über Abos tragen sollen (2026-10-09):**
+- **Gefragt (per /goal):** *„eine plattform/unternehmen von ai agenten … das komplette marketing für sniixx … cmo, designer, social media experte, google seo experte, google ads experte … autonom … mehr geld durch die abos generieren als für marketing ausgegeben wird … am schluss soll ich darüber mein marketing steuern“*. Plan: [AUFTRAG-MARKETING-AGENTUR.md](AUFTRAG-MARKETING-AGENTUR.md), Betreiber-Schritte: [ANLEITUNG-MARKETING.md](ANLEITUNG-MARKETING.md).
+- **Befund vorher (Produktion nur lesend):** kein einziges Konto wusste, woher es kam, und es gab 0 Abos — kein Werbefranken hätte zurückkommen können. Deshalb zuerst die Messung (Phase 1), dann das Team.
+- **Per Rückfrage entschieden (nicht neu aufrollen):** so bauen; Startbudget **100 CHF/Monat ab Phase 4**; alle Rollen auf **Stufe 1** (alles vorschlagen), Aufstieg nach Bilanz (20 Vorschläge in Folge ohne Änderung); die Probezeit soll sperren (nach 30 Tagen kein Chat, keine Aktualisierung, nur ansehen). Das ist gebaut, wirkt aber erst mit `COACH_PROBEZEIT_AKTIV=1` (Anleitung Schritt 4).
+- **Was jetzt gilt:** die Regel steht oben unter den Entscheidungen. Rollen und Takt: Analyst ab 06, CMO ab 07 (wartet bis 10 Uhr auf den Analysten), SEO Mo/Do, Social Mo/Mi/Fr, Community Di, Lebenszyklus Mi; Google/Meta erst mit Verbindung; nach 22 Uhr keine Rolle. Bilder: signierte Route `/api/marketing/bild` (sechs Vorlagen, zwei Formate). Website: `/wissen` (ohne Artikel nur die Übersicht und `/wissen/bald`, noindex). **Abweichung vom Plan:** Texte und CMO auf DeepSeek V4 Pro statt Sonnet — der Phase-5-Wächter verbietet Anthropic als Code-Vorgabe; Sonnet ist in den Einstellungen wählbar.
+- **Aus den Probeläufen mit echtem Modell (lokal):** Marke & Recht sperrte einwandfreie Texte („Diagnose“, „erste“) — Regeln an Subjekt und Produktnomen gebunden; die zweite Meinung überschrieb das Urteil des Codes; ein SEO-Lauf braucht bis 273 s (eigene Frist 240 s, Takt startet Rollen bis 300 s, hängende Läufe nach 20 Min als Fehler).
+- **Aus der Sichtprüfung:** die Vorlage „liste“ brach beim Rendern ab (Satori: `div` mit mehreren Kindern ohne `display: flex`) — **jede Listen-Folie wäre bei Instagram gescheitert**, und weder tsc, Lint noch `next build` sehen das. `tests/marketingBild` rendert jetzt jede Vorlage über die echte Route (Helfer unter `node --import tsx`, weil der Test-Lader kein JSX kann). Dazu Vorschaubilder relativ statt über `APP_URL` und eine lange Rückadresse, die bei 320 px seitlich rollte.
+- **`marketing_zahlungen.zahler_id` statt `user_id`:** die Zeile überlebt eine Kontolöschung als Buchführung ohne Person; `tests/kaskade` verlangt für jede `user_id` ein cascade. Export über `KontoExport.zahlungen`.
+- **Verifiziert:** 106 Marketing-Prüfungen (Herkunft 18, Messung 6, Regeln 18, Prüfung 22, Fluss 22, Plattformen 11, Bild 9). Gegenproben: Phase 1 8/8, Phase 2 21/22, heute 9/9 einzeln rot mit Testnamen, byte-gleich zurück — zwei davon waren erst falsch gebaut und wurden neu gemacht. Volle Suite 5'343 von 5'344 grün (1 `todo`, 0 rot), tsc 0, Lint 0, `next build` grün, Website 73/73. Sichtprüfung (Playwright headless, Testkonto, Bypass danach entfernt): 8 Seiten bei 1440 hell, 390 dunkel und 320 hell, nach den drei Korrekturen 24 von 24 ohne Befund. **Produktion:** `0112` zuerst (112/112, RLS auf allen neun Tabellen, `anon`/`authenticated` 0 von 18 Rechten), Live-Stand `e17ba83 (main)`. Live: Bild ohne Signatur 403, `/wissen` 200 und in der Sitemap, `sx_herkunft` nur mit Kampagnen-Angaben (30 Tage, HttpOnly), Herkunftsfrage in der Registrierung. Erster Takt 23:05:38: 470 ms, 30 Wissenseinträge gesät, kein Fehler, keine Rolle (Nachtruhe).
+- **Nicht verifizierbar:**
+  - Die echten Plattformkonten (Google Ads, Meta/Instagram, GitHub, Search Console) — die Adapter liefen nur gegen aufgezeichnete Antworten. Erst mit Fynns Schritten 1–7.
+  - Die Kosten echter Läufe in Produktion (im Test ist `usage.ts` eine Attrappe) — ab morgen auf /admin/marketing unter „Agentenkosten“.
+  - Ein signiertes Bild aus Produktion (der Schlüssel liegt nur bei Vercel) und der Stand des Probezeit-Schalters.
+- **Erster echter Rollenlauf:** Sa 10.10.2026 ab 06:05 (Analyst), 07:05 (CMO); die Vorschläge kommen als Freigabe an Fynns Telegram. Nachsehen in `marketing_laeufe`, `marketing_aktionen` und `api_usage` (`label like 'marketing:%'`).
+- **Offen für Fynn:** [ANLEITUNG-MARKETING.md](ANLEITUNG-MARKETING.md) Schritte 1–7. Vor Schritt 4: cd5e720e (Apple-Watch-Tester) hat keine Freischaltung, die Probezeit endet am 10.10.
 
 ---
 
