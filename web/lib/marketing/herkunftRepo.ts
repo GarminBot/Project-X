@@ -50,6 +50,8 @@ export type NeueHerkunft = {
   empfohlen: boolean;
   /** Das Haekchen bei der Registrierung — zaehlt nur, wenn es etwas zurueckzumelden gibt. */
   einwilligung: boolean;
+  /** Der User-Agent der Registrierung — gespeichert NUR mit Einwilligung (Meta verlangt ihn fuer Website-Ereignisse). */
+  userAgent?: string | null;
   jetzt?: Date;
 };
 
@@ -83,6 +85,7 @@ export async function legeHerkunftAn(n: NeueHerkunft): Promise<void> {
         empfohlen: n.empfohlen,
         werbeEinwilligung: einwilligung,
         einwilligungAm: einwilligung ? jetzt : null,
+        userAgent: einwilligung && typeof n.userAgent === "string" && n.userAgent.trim() ? n.userAgent.trim().slice(0, 400) : null,
       })
       .onConflictDoNothing();
     if (einwilligung) await vormerkeRueckmeldung(n.userId, "registrierung", null, jetzt);

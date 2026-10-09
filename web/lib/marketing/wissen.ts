@@ -1,0 +1,129 @@
+// Das gemeinsame Wissen der Firma — und die Saat, mit der es beginnt.
+//
+// Jede Rolle liest es vor jeder Arbeit (lib/marketing/prompt.ts). Deine
+// Eintraege („du“) und Vorgaben stehen zuoberst und gelten vor allem anderen.
+// Rollen schreiben nur Erkenntnisse, Experimente und Berichte — Marke,
+// belegte Aussagen und Vorgaben aendert nur du.
+//
+// ── DIE SAAT ───────────────────────────────────────────────────────────────
+//
+// Beim ersten Lauf ist die Tabelle leer. Dann legt saeeWissen() an, was das
+// Repo belegt: das Markenbuch (Signalrot, Ton), die Aussagen der Website
+// (site/content — jede mit Abschnitt als Quelle), Zielgruppen und Konkurrenz
+// als ANNAHMEN markiert, und deine Entscheidungen vom 09.10.2026. Zahlen, die
+// sich aendern koennen (Regeln, Sportarten), kommen aus dem Code.
+
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { marketingWissen } from "@/db/schema";
+import { SPORTS } from "../framework";
+import { fullFrameworkDoc } from "../frameworkDoc";
+import { PREISLISTE } from "./preisliste";
+
+export const WISSEN_ARTEN = ["vorgabe", "marke", "aussage", "zielgruppe", "konkurrenz", "erkenntnis", "experiment", "bericht", "auftrag", "kreativ"] as const;
+export type WissenArt = (typeof WISSEN_ARTEN)[number];
+
+export const WISSEN_NAMEN: Record<WissenArt, string> = {
+  vorgabe: "Deine Vorgaben",
+  marke: "Marke",
+  aussage: "Belegte Aussagen",
+  zielgruppe: "Zielgruppen",
+  konkurrenz: "Konkurrenz",
+  erkenntnis: "Erkenntnisse",
+  experiment: "Experimente",
+  bericht: "Berichte",
+  auftrag: "Aufträge",
+  kreativ: "Kreativ-Vorschläge",
+};
+
+/** Die Regeln des Referenzdokuments zaehlen wie die Website (site/lib/zahlen.ts). */
+export function regelAnzahl(): number {
+  try {
+    return new Set([...fullFrameworkDoc().matchAll(/^\| (R-\d{2}) \|/gm)].map((m) => m[1])).size;
+  } catch {
+    return 0;
+  }
+}
+
+type Saat = { art: WissenArt; titel: string; text: string; quelle: string };
+
+export function saatEintraege(): Saat[] {
+  const regeln = regelAnzahl();
+  const sportarten = SPORTS.map((s) => s.label).join(", ");
+  const p = PREISLISTE;
+  return [
+    // ── Vorgaben (Entscheidungen vom 09.10.2026) ────────────────────────────
+    { art: "vorgabe", titel: "Zielgrösse", text: "Gewinn aus Marketing maximieren, nicht den ROAS. Jede Kundengruppe zahlt ihre Werbekosten innert der eingestellten Frist zurück; entscheidend ist der nächste Franken.", quelle: "Entscheid 09.10.2026 (A1)" },
+    { art: "vorgabe", titel: "Organisch zuerst", text: "Solange kein Abo gemessen ist: SEO aus dem Referenzdokument, Instagram, Empfehlungen und Runclubs. Bezahlte Werbung nur als kleines, sauber gemessenes Experiment (Startbudget 100 CHF/Monat, sobald freigegeben).", quelle: "Entscheid 09.10.2026 (A2, A4)" },
+    { art: "vorgabe", titel: "Region", text: "Werbung und Inhalte für die Deutschschweiz. Keine Kampagnen für Deutschland oder Österreich.", quelle: "Entscheid 09.10.2026 (A7)" },
+    { art: "vorgabe", titel: "Keine erfundenen Menschen und Ergebnisse", text: "Keine KI-generierten Personen, keine erfundenen Kundenstimmen, keine erfundenen Vorher-nachher-Ergebnisse. Bilder sind echte App-Screenshots aus dem Demo-Konto oder lizenzierte Schweizer Fotos.", quelle: "AUFTRAG-MARKETING-AGENTUR.md Abschnitt 11" },
+    { art: "vorgabe", titel: "Keine Kaltakquise", text: "Keine Massen-Nachrichten an Fremde. Jede Nachricht an einen Menschen ist ein Entwurf, den der Inhaber selbst verschickt.", quelle: "AUFTRAG-MARKETING-AGENTUR.md Abschnitt 11" },
+    { art: "vorgabe", titel: "Kapazität vor Wachstum", text: "Strava nimmt ohne Review nur eine begrenzte Zahl Athleten; das Modell-Gesamtbudget stoppt bei 100 % den Coach aller Athleten. Kein Wachstum, das die App lahmlegt — die Leitplanken prüfen das.", quelle: "CLAUDE.md, Release-Checkliste" },
+
+    // ── Marke ───────────────────────────────────────────────────────────────
+    { art: "marke", titel: "Name", text: "„Sniixx“ bzw. „Sniixx Coach“ für die App, „Sniixx Sync“ für die iOS-App. Nie anders geschrieben.", quelle: "CLAUDE.md, Einwilligung/Marke 24.09.2026" },
+    { art: "marke", titel: "Ton", text: "Du-Form, Schweizer Schreibweise (ss statt ß), direkt, sachkundig, ruhig. Keine Superlative, keine Ausrufezeichen-Ketten, höchstens ein Emoji. Ehrlich, auch wo es weniger glänzt („Im Alltag getestet sind heute Laufen, Rad und Motocross“).", quelle: "site/content, Entscheid M6/M11" },
+    { art: "marke", titel: "Farben und Schrift (Signalrot)", text: "Signalrot #D92B20 (Fläche, Knopf), Hellrot #FF5A4F (Rot auf dunklem Grund), Russ #1A0F0E (dunkler Grund), Tinte #1C1414 (Text), Papier #FAF7F6 (heller Grund). Eine Schrift: Schibsted Grotesk (800 Titel, 600 Knöpfe). Rot heisst nie „gut“ — positive Zahlen nicht rot.", quelle: "CLAUDE.md, Design Signalrot 25.09.2026" },
+    { art: "marke", titel: "Kernsatz", text: "„Ein Trainingsplan, der weiss, was gestern war.“ Untertitel: Sniixx Coach verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich anpasst — nach Regeln, die du nachlesen kannst.", quelle: "site/content/start/hero.md" },
+
+    // ── Belegte Aussagen (Website) ──────────────────────────────────────────
+    { art: "aussage", titel: "Regeln als Dokument", text: `Hinter Sniixx liegt ein sportwissenschaftliches Referenzdokument mit ${regeln} nummerierten Regeln (Periodisierung, Zonen, Tapering, Erholung, Ernährung), jede mit Begründung. Sie werden in Code gerechnet; das Sprachmodell formuliert, es erfindet nicht.`, quelle: "site/content/start/unterschiede.md, fakten.md" },
+    { art: "aussage", titel: "Eine Zahl, eine Quelle", text: "App und Coach lesen dieselbe Zeile: was du im Chat fragst, stimmt mit dem überein, was die App zeigt.", quelle: "site/content/start/fakten.md" },
+    { art: "aussage", titel: "Der Coach ändert den Plan", text: "Sagt man dem Coach, dass ein Match dazugekommen ist, trägt er es ein und passt die Woche an — danach steht es so in der App, nicht als Vorschlag im Chat. Dasselbe für Mahlzeiten, Gesundheitswerte, Termine, Einstellungen.", quelle: "site/content/start/unterschiede.md" },
+    { art: "aussage", titel: "Trainingsplan", text: "Zwei Wochen im Voraus, Tag für Tag, mit Dauer, Typ und Ziel. Auf Wunsch als strukturiertes Training auf die Garmin-Uhr.", quelle: "site/content/start/funktionen.md" },
+    { art: "aussage", titel: "Coach-Kanäle", text: "Im Browser und auf Telegram, per Text, Sprachnachricht oder Foto.", quelle: "site/content/start/funktionen.md" },
+    { art: "aussage", titel: "Morgennachricht", text: "Nach dem Aufwachen, nicht zu einer fixen Uhrzeit: wie die Nacht war, was heute ansteht, worauf zu achten ist.", quelle: "site/content/start/funktionen.md" },
+    { art: "aussage", titel: "Ernährung", text: "Ein Foto vom Teller, ein Satz im Chat oder die Tagesbilanz aus Cronometer. Der Bedarf wird aus Grundumsatz und Training gerechnet, nicht geschätzt.", quelle: "site/content/start/funktionen.md" },
+    { art: "aussage", titel: "Überlastung", text: "Erholungswerte gegen die eigene Norm, über mehrere Tage. Kippt etwas, wird die harte Einheit zurückgestuft, bevor man sie macht.", quelle: "site/content/start/funktionen.md" },
+    { art: "aussage", titel: "Geräte", text: "Im Einsatz: Garmin, Strava, Apple Health (über die Sync-App), Kalender, Telegram, Intervals.icu. Vorbereitet: WHOOP, Oura, Polar. Nichts anderes behaupten (kein Suunto, kein Wahoo, kein WhatsApp in der Werbung).", quelle: "site/content/start/geraete.md, Verbotsliste" },
+    { art: "aussage", titel: "Sportarten", text: `${sportarten}. Für jede ist die Trainingslogik real. Ehrlich: im Alltag getestet sind heute Laufen, Rad und Motocross. Mehrere Sportarten zugleich gehen ausdrücklich.`, quelle: "lib/framework.ts SPORTS, site/content/start/sportarten.md" },
+    { art: "aussage", titel: "Einrichtung", text: "Zehn Schritte, etwa fünf Minuten; der erste Abgleich holt die letzten Wochen.", quelle: "site/content/start/schritte.md" },
+    { art: "aussage", titel: "Daten", text: "Die Datenbank steht in Zürich. Zugangsdaten liegen verschlüsselt, Export und Löschung macht man selbst. Ehrlich: Trainings- und Gesundheitsdaten gehen an ein Sprachmodell eines Drittanbieters. NICHT sagen: „Deine Daten bleiben in Zürich“.", quelle: "site/content/start/daten.md, Launch-Video 28.09.2026" },
+    { art: "aussage", titel: "Keine Medizin", text: "Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.", quelle: "site/content/start/daten.md" },
+    { art: "aussage", titel: "Probezeit", text: `${p.probezeitTage} Tage kostenlos, ohne Karte, ab Abschluss der Einrichtung. Mit einer Einladung ${p.probezeitTage + p.bonusTage} Tage.`, quelle: "lib/probezeit.ts, lib/empfehlungen.ts" },
+
+    // ── Zielgruppen (Annahmen — der Analyst ersetzt sie durch Messungen) ────
+    { art: "zielgruppe", titel: "Läuferin/Läufer mit Wettkampfziel", text: "Halbmarathon oder Marathon in der Schweiz (Zürich, Luzern, Lausanne, Jungfrau), Garmin am Handgelenk, Job und Familie. Will einen Plan, der Termine und schlechte Nächte einrechnet. Einwand: „Ich habe doch Garmin Coach gratis.“ Antwort: der Plan rechnet täglich nach und kennt den Kalender.", quelle: "Saat (Annahme)" },
+    { art: "zielgruppe", titel: "Hyrox", text: "Hybrid aus Laufen und Kraft, schnell wachsende Szene in der Schweiz. Will Lauf- und Krafteinheiten in EINEM Plan. Einwand: „Ist das nicht nur für Läufer?“ Antwort: Hyrox ist eine der Sportarten mit eigener Logik.", quelle: "Saat (Annahme)" },
+    { art: "zielgruppe", titel: "Triathlon (Amateur)", text: "Drei Sportarten, wenig Zeit, viele Termine. Will Belastung über alle drei Sportarten steuern. Einwand: Preis gegenüber einem menschlichen Trainer — Antwort ist der Preis selbst, nicht ein Vergleich.", quelle: "Saat (Annahme)" },
+    { art: "zielgruppe", titel: "Rad und Mountainbike", text: "Ausfahrten am Wochenende, Höhenmeter, Wetter. Will wissen, wann hart und wann locker.", quelle: "Saat (Annahme)" },
+    { art: "zielgruppe", titel: "Mannschaftssport plus Ausdauer", text: "Fussball im Verein und Laufen daneben. Will, dass Matchtage und Trainings im Plan zählen.", quelle: "Saat (Annahme)" },
+
+    // ── Konkurrenz (nie in Werbung nennen — keine Vergleiche ohne Beleg) ───
+    { art: "konkurrenz", titel: "Überblick", text: "2PEAK (adaptive Trainingspläne aus der Schweiz), Runna (Lauf-App mit Plänen), TrainingPeaks (Plattform, oft mit menschlichem Trainer), Garmin Coach (kostenlose Pläne in Garmin Connect), Athletica, Humango. Nur zur Einordnung — in keinem Text nennen oder vergleichen (UWG).", quelle: "Saat (Annahme, nicht geprüft)" },
+  ];
+}
+
+/** Legt die Saat an, wenn die Tabelle leer ist. Gibt die Zahl neuer Eintraege zurueck. */
+export async function saeeWissen(): Promise<number> {
+  const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(marketingWissen);
+  if (n > 0) return 0;
+  const zeilen = saatEintraege().map((s) => ({ ...s, von: "saat" }));
+  await db.insert(marketingWissen).values(zeilen);
+  return zeilen.length;
+}
+
+export type WissenZeile = typeof marketingWissen.$inferSelect;
+
+export async function ladeWissen(arten?: WissenArt[], nurAktiv = true): Promise<WissenZeile[]> {
+  return db
+    .select()
+    .from(marketingWissen)
+    .where(and(arten ? inArray(marketingWissen.art, arten) : undefined, nurAktiv ? eq(marketingWissen.aktiv, true) : undefined))
+    .orderBy(asc(marketingWissen.art), desc(marketingWissen.updatedAt));
+}
+
+export async function neuesWissen(w: { art: WissenArt; titel: string; text: string; quelle?: string | null; daten?: unknown; von: string }): Promise<string> {
+  const [r] = await db
+    .insert(marketingWissen)
+    .values({
+      art: w.art,
+      titel: w.titel.trim().slice(0, 160),
+      text: w.text.trim().slice(0, 8000),
+      quelle: w.quelle?.trim().slice(0, 300) || null,
+      daten: (w.daten ?? null) as never,
+      von: w.von,
+    })
+    .returning({ id: marketingWissen.id });
+  return r.id;
+}

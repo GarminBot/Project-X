@@ -50,6 +50,11 @@ export const OEFFENTLICH_EXAKT = [
   "/api/freunde/einladung/merken",
   "/api/telegram/webhook",
   "/api/whatsapp/webhook",
+  // Die Bilder der Marketing-Zentrale: Instagram und Meta holen sie ohne
+  // Anmeldung ab. Die Route rendert nur mit gueltiger Signatur
+  // (lib/marketing/bilder.ts) und liest keine Athletendaten — nur feste
+  // Vorlagen, Screenshots aus dem Demo-Konto und Fotos der Website.
+  "/api/marketing/bild",
   // Strava schickt Push-Events ohne Session-Cookie; der Handshake prüft
   // stattdessen das verify_token (siehe lib/stravaWebhook.ts).
   "/api/webhooks/strava",

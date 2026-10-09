@@ -178,6 +178,7 @@ export async function POST(req: Request) {
       selbstauskunftText: quelleText,
       empfohlen: Boolean(codeDaten),
       einwilligung: werbung === true,
+      userAgent: req.headers.get("user-agent"),
     });
     await vergissHerkunftCookie();
 

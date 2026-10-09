@@ -86,6 +86,7 @@ export async function schliesseRegistrierungAb(
       selbstauskunftText: formData.get("quelleText")?.toString(),
       empfohlen: Boolean(codeDaten),
       einwilligung: formData.get("werbung") === "ja",
+      userAgent: kopf.get("user-agent"),
     });
     await vergissHerkunftCookie();
   } catch (err) {

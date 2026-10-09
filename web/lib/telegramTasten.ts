@@ -162,6 +162,8 @@ export type TastenDaten =
   /** `werte`: alle bisher gewaehlten Items samt dem jetzigen Tipp (der letzte). */
   | { art: "morgen"; datum: string; werte: number[] }
   | { art: "pdf"; datei: PdfArt; start: string }
+  /** Freigabe eines Vorschlags der Marketing-Zentrale — nur fuer Admin-Chats (lib/telegram.ts prueft). */
+  | { art: "marketing"; entscheid: "ja" | "nein"; aktionId: string }
   | { art: "erledigt" };
 
 /** Was ein Knopf meldet — oder null, wenn die Daten nicht von uns stammen. */
@@ -176,6 +178,8 @@ export function leseTastenDaten(daten: string | undefined): TastenDaten | null {
   if (morgen) return { art: "morgen", datum: morgen[1], werte: [...morgen[2]].map(Number) };
   const pdf = /^pdf:([a-z]{1,20}):(\d{4}-\d{2}-\d{2})$/.exec(daten);
   if (pdf && istPdfArt(pdf[1]) && istIsoTag(pdf[2])) return { art: "pdf", datei: pdf[1], start: pdf[2] };
+  const mk = /^mk:([jn]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(daten);
+  if (mk) return { art: "marketing", entscheid: mk[1] === "j" ? "ja" : "nein", aktionId: mk[2] };
   return null;
 }
 

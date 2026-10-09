@@ -38,6 +38,7 @@ CREATE TABLE IF NOT EXISTS "marketing_herkunft" (
 	"empfohlen" boolean DEFAULT false NOT NULL,
 	"werbe_einwilligung" boolean DEFAULT false NOT NULL,
 	"einwilligung_am" timestamp with time zone,
+	"user_agent" text,
 	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
 	"updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );--> statement-breakpoint

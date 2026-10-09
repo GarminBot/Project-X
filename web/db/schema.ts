@@ -4039,6 +4039,12 @@ export const marketingHerkunft = pgTable(
      */
     werbeEinwilligung: boolean("werbe_einwilligung").notNull().default(false),
     einwilligungAm: timestamp("einwilligung_am", { withTimezone: true }),
+    /**
+     * Die Browser-Kennung (User-Agent) der Registrierung — NUR mit Einwilligung
+     * gespeichert: Meta verlangt sie fuer jedes Website-Ereignis der
+     * Conversions API. Ohne Haekchen bleibt sie leer.
+     */
+    userAgent: text("user_agent"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

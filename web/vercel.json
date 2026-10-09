@@ -26,6 +26,10 @@
     {
       "path": "/api/cron/healthkit-compact",
       "schedule": "30 4 * * *"
+    },
+    {
+      "path": "/api/cron/marketing",
+      "schedule": "5 * * * *"
     }
   ]
 }

@@ -49,7 +49,10 @@
     } else merk = sessionStorage.getItem("sx_herkunft") || "";
     if (merk && app) {
       d.querySelectorAll("a[href]").forEach(function (a) {
-        if (a.href.indexOf(app + "/") !== 0) return;
+        // Nur Knoepfe in die App — nie ein Link innerhalb der Website, auch
+        // dann nicht, wenn die App-Adresse (Bau ohne NEXT_PUBLIC_APP_URL)
+        // auf dieselbe Domain zeigt.
+        if (a.href.indexOf(app + "/") !== 0 || a.host === location.host) return;
         a.href += (a.href.indexOf("?") < 0 ? "?" : "&") + merk;
       });
     }

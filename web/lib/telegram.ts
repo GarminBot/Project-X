@@ -108,6 +108,16 @@ async function tg(method: string, params?: Record<string, unknown>) {
 }
 
 /**
+ * Ein roher Bot-Aufruf fuer die Marketing-Zentrale (lib/marketing/freigabeTelegram.ts):
+ * Freigaben mit eigenen Knoepfen senden und nach der Entscheidung umschreiben.
+ * Bewusst NICHT ueber sendMessage — deren Marker-Logik gehoert zum Coach,
+ * und eine Freigabe an den Betreiber ist keine Coach-Nachricht.
+ */
+export async function telegramAufruf(method: "sendMessage" | "editMessageText" | "editMessageReplyMarkup", params: Record<string, unknown>) {
+  return tg(method, params);
+}
+
+/**
  * Wie gross ein ROHES Stueck sein darf, bevor es uebersetzt wird.
  *
  * Telegrams Grenze liegt bei 4096 Zeichen — gemeint ist die FERTIGE
@@ -711,6 +721,19 @@ async function handleKnopf(k: NonNullable<TgUpdate["callback_query"]>) {
   const userId = await getUserIdByExternalId("telegram", String(chatId));
   if (!userId) {
     await quittiere("Dieser Chat ist mit keinem Konto mehr verknüpft.");
+    return;
+  }
+  if (daten.art === "marketing") {
+    // Freigaben der Marketing-Zentrale: NUR ein Admin entscheidet. Ein Knopf
+    // aus einer weitergeleiteten Nachricht in einem fremden Chat bewirkt nichts.
+    const profil = await getAthleteProfile(userId).catch(() => null);
+    if (profil?.role !== "admin") {
+      await quittiere("Nur der Betreiber kann das freigeben.");
+      return;
+    }
+    const { entscheideUndFuehreAus } = await import("./marketing/entscheiden");
+    const r = await entscheideUndFuehreAus(daten.aktionId, daten.entscheid);
+    await quittiere(r.kurz.slice(0, 190));
     return;
   }
   try {

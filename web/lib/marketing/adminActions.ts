@@ -1,0 +1,216 @@
+"use server";
+
+// Die Server-Aktionen von /admin/marketing. Jede ruft zuerst requireAdmin()
+// (Rolle admin UND zweiter Faktor, lib/auth.ts) — Server Actions laufen nicht
+// zwingend durch den Proxy (CLAUDE.md), die Pruefung gehoert also hierher.
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { marketingAktionen, marketingKosten, marketingNachrichten, marketingWissen } from "@/db/schema";
+import { requireAdmin } from "../auth";
+import { entscheideUndFuehreAus, machAktionRueckgaengig } from "./entscheiden";
+import { ladeEinstellungen, speichereEinstellungen, type MarketingEinstellungen, type Stufe } from "./einstellungen";
+import { istRolle, ROLLEN_IDS } from "./rollen";
+import { neuesWissen, type WissenArt } from "./wissen";
+import { speichereGeheimnis, trenne, type Plattform } from "./zugaenge";
+
+const zurueck = (pfad: string, meldung: string, art: "ok" | "fehler" = "ok"): never => {
+  revalidatePath("/admin/marketing", "layout");
+  redirect(`${pfad}?${art === "ok" ? "meldung" : "fehler"}=${encodeURIComponent(meldung.slice(0, 400))}`);
+};
+
+const feld = (f: FormData, n: string) => String(f.get(n) ?? "").trim();
+
+export async function entscheideAction(f: FormData): Promise<void> {
+  await requireAdmin();
+  const id = feld(f, "id");
+  const e = feld(f, "entscheid");
+  if (!/^[0-9a-f-]{36}$/.test(id) || !["ja", "nein", "aendern"].includes(e)) zurueck("/admin/marketing/freigaben", "Ungültige Anfrage.", "fehler");
+  if (e === "aendern" && !feld(f, "wunsch")) zurueck("/admin/marketing/freigaben", "Schreib dazu, was die Rolle ändern soll.", "fehler");
+  const r = await entscheideUndFuehreAus(id, e as "ja" | "nein" | "aendern", feld(f, "wunsch"));
+  zurueck("/admin/marketing/freigaben", r.kurz, r.ok ? "ok" : "fehler");
+}
+
+export async function rueckgaengigAction(f: FormData): Promise<void> {
+  await requireAdmin();
+  const r = await machAktionRueckgaengig(feld(f, "id"));
+  zurueck("/admin/marketing/freigaben", r.text, r.ok ? "ok" : "fehler");
+}
+
+/** Ein fehlgeschlagener Beitrag oder Artikel, den du selbst gepostet bzw. hochgeladen hast. */
+export async function vonHandErledigtAction(f: FormData): Promise<void> {
+  await requireAdmin();
+  const id = feld(f, "id");
+  const r = await db
+    .update(marketingAktionen)
+    .set({ status: "ausgefuehrt", ausgefuehrtAm: new Date(), ergebnis: { vonHand: true }, updatedAt: new Date() })
+    .where(and(eq(marketingAktionen.id, id), eq(marketingAktionen.status, "fehlgeschlagen")))
+    .returning({ id: marketingAktionen.id });
+  zurueck("/admin/marketing/freigaben", r.length ? "Als von Hand erledigt vermerkt." : "Nur fehlgeschlagene Aktionen lassen sich so abschliessen.", r.length ? "ok" : "fehler");
+}
+
+const zahl = (f: FormData, n: string, vorgabe: number) => {
+  const roh = feld(f, n).replace(/'/g, "").replace(",", ".");
+  const v = Number(roh);
+  return roh && Number.isFinite(v) ? v : vorgabe;
+};
+
+export async function speichereEinstellungenAction(f: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const alt = await ladeEinstellungen();
+  const neu: MarketingEinstellungen = {
+    ...alt,
+    aktiv: f.get("aktiv") === "on",
+    werbungFreigegeben: f.get("werbungFreigegeben") === "on",
+    startbudgetChf: zahl(f, "startbudgetChf", alt.startbudgetChf),
+    reinvestQuote: zahl(f, "reinvestProzent", alt.reinvestQuote * 100) / 100,
+    deckelMonatChf: zahl(f, "deckelMonatChf", alt.deckelMonatChf),
+    rueckzahlTage: zahl(f, "rueckzahlTage", alt.rueckzahlTage),
+    zielCacChf: zahl(f, "zielCacChf", alt.zielCacChf),
+    tagesAenderungMax: zahl(f, "tagesAenderungProzent", alt.tagesAenderungMax * 100) / 100,
+    notbremseFaktor: zahl(f, "notbremseFaktor", alt.notbremseFaktor),
+    agentenBudgetUsd: zahl(f, "agentenBudgetUsd", alt.agentenBudgetUsd),
+    usdChf: zahl(f, "usdChf", alt.usdChf),
+    modellUsdJeAthletMonat: zahl(f, "modellUsdJeAthletMonat", alt.modellUsdJeAthletMonat),
+    freigabeStunden: zahl(f, "freigabeStunden", alt.freigabeStunden),
+    modellStark: feld(f, "modellStark") || null,
+    konten: {
+      ...alt.konten,
+      googleAdsKunde: feld(f, "googleAdsKunde") || undefined,
+      googleAdsManager: feld(f, "googleAdsManager") || undefined,
+      googleAdsConversionRegistrierung: feld(f, "googleAdsConversionRegistrierung") || undefined,
+      googleAdsConversionEinrichtung: feld(f, "googleAdsConversionEinrichtung") || undefined,
+      googleAdsConversionAbo: feld(f, "googleAdsConversionAbo") || undefined,
+      metaWerbekonto: feld(f, "metaWerbekonto") || undefined,
+      metaPixel: feld(f, "metaPixel") || undefined,
+      metaSeite: feld(f, "metaSeite") || undefined,
+      instagramKonto: feld(f, "instagramKonto") || undefined,
+      searchConsoleSeite: feld(f, "searchConsoleSeite") || undefined,
+      githubRepo: feld(f, "githubRepo") || undefined,
+      githubZweig: feld(f, "githubZweig") || undefined,
+    },
+  };
+  await speichereEinstellungen(neu, admin.sub);
+  zurueck("/admin/marketing/einstellungen", "Einstellungen gespeichert.");
+}
+
+export async function setzeRolleAction(f: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const rolle = feld(f, "rolle");
+  if (!istRolle(rolle)) zurueck("/admin/marketing/team", "Unbekannte Rolle.", "fehler");
+  const stufe = Number(feld(f, "stufe"));
+  const e = await ladeEinstellungen();
+  const neu = {
+    ...e,
+    autonomie: { ...e.autonomie, ...(stufe >= 0 && stufe <= 3 ? { [rolle]: stufe as Stufe } : {}) },
+    rollenAktiv: { ...e.rollenAktiv, [rolle]: f.get("aktiv") === "on" },
+  };
+  await speichereEinstellungen(neu, admin.sub);
+  zurueck("/admin/marketing/team", "Gespeichert.");
+}
+
+export async function rolleJetztAction(f: FormData): Promise<void> {
+  await requireAdmin();
+  const rolle = feld(f, "rolle");
+  if (!istRolle(rolle)) zurueck("/admin/marketing/team", "Unbekannte Rolle.", "fehler");
+  const { fuehreRolleAus } = await import("./lauf");
+  const r = await fuehreRolleAus({ rolle: rolle as (typeof ROLLEN_IDS)[number], anlass: "manuell" });
+  const { meldeWartende } = await import("./freigabeTelegram");
+  await meldeWartende().catch(() => null);
+  zurueck("/admin/marketing/team", `${rolle}: ${r.status} — ${r.text.slice(0, 300)}`, r.status === "fehler" ? "fehler" : "ok");
+}
+
+export async function taktJetztAction(): Promise<void> {
+  await requireAdmin();
+  const { marketingTakt } = await import("./takt");
+  const r = await marketingTakt({ mitRollen: false });
+  zurueck("/admin/marketing", `Takt ohne Rollen gelaufen (${Math.round(r.dauerMs / 1000)} s): ${r.schritte.map((s) => `${s.schritt} ${s.ok ? "ok" : "FEHLER"}`).join(", ") || "nichts zu tun"}.`);
+}
+
+const WISSEN_VON_DIR: WissenArt[] = ["vorgabe", "marke", "aussage", "zielgruppe", "konkurrenz"];
+
+export async function wissenNeuAction(f: FormData): Promise<void> {
+  await requireAdmin();
+  const art = feld(f, "art") as WissenArt;
+  if (!WISSEN_VON_DIR.includes(art)) zurueck("/admin/marketing/wissen", "Diese Art legen nur die Rollen an.", "fehler");
+  const titel = feld(f, "titel");
+  const text = feld(f, "text");
+  if (!titel || !text) zurueck("/admin/marketing/wissen", "Titel und Text fehlen.", "fehler");
+  await neuesWissen({ art, titel, text, quelle: feld(f, "quelle") || "Inhaber", von: "du" });
+  zurueck(`/admin/marketing/wissen`, "Gespeichert — gilt ab dem nächsten Lauf für alle Rollen.");
+}
+
+export async function wissenAusAction(f: FormData): Promise<void> {
+  await requireAdmin();
+  await db.update(marketingWissen).set({ aktiv: false, updatedAt: new Date() }).where(eq(marketingWissen.id, feld(f, "id")));
+  zurueck("/admin/marketing/wissen", "Ausgeblendet — die Rollen sehen den Eintrag nicht mehr.");
+}
+
+export async function cmoFrageAction(f: FormData): Promise<void> {
+  await requireAdmin();
+  const text = feld(f, "text").slice(0, 3000);
+  if (!text) zurueck("/admin/marketing/cmo", "Schreib eine Frage oder Anweisung.", "fehler");
+  await db.insert(marketingNachrichten).values({ von: "du", text });
+  const { fuehreRolleAus } = await import("./lauf");
+  const r = await fuehreRolleAus({ rolle: "cmo", anlass: "chat", nachricht: text });
+  await db.insert(marketingNachrichten).values({
+    von: "cmo",
+    text: r.status === "fertig" ? r.text || "(keine Antwort)" : `Ich konnte gerade nicht antworten: ${r.text}`,
+    laufId: r.laufId,
+  });
+  const { meldeWartende } = await import("./freigabeTelegram");
+  await meldeWartende().catch(() => null);
+  revalidatePath("/admin/marketing/cmo");
+  redirect("/admin/marketing/cmo#ende");
+}
+
+export async function zugangAction(f: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const plattform = feld(f, "plattform") as Plattform;
+  const geheim = feld(f, "geheimnis");
+  if (!["meta", "github"].includes(plattform) || geheim.length < 20) zurueck("/admin/marketing/einstellungen", "Der Zugang fehlt oder ist zu kurz.", "fehler");
+  await speichereGeheimnis(plattform, geheim, admin.sub);
+  // Gleich pruefen: ein falscher Schluessel soll HIER auffallen, nicht beim ersten Beitrag.
+  try {
+    if (plattform === "meta") {
+      const { metaIch } = await import("./plattformen/meta");
+      const ich = await metaIch();
+      await speichereGeheimnis("meta", geheim, admin.sub, `System-Benutzer ${ich.name} (${ich.id})`);
+    } else {
+      const e = await ladeEinstellungen();
+      if (!e.konten.githubRepo) throw new Error("Zuerst das Repo (besitzer/name) in den Konten eintragen und speichern.");
+      const r = await fetch(`https://api.github.com/repos/${e.konten.githubRepo}`, { headers: { authorization: `Bearer ${geheim}`, accept: "application/vnd.github+json", "user-agent": "sniixx-marketing" } });
+      if (!r.ok) throw new Error(`GitHub antwortet ${r.status} für ${e.konten.githubRepo}`);
+      await speichereGeheimnis("github", geheim, admin.sub, `Repo ${e.konten.githubRepo}`);
+    }
+  } catch (err) {
+    await trenne(plattform, admin.sub);
+    zurueck("/admin/marketing/einstellungen", `Nicht gespeichert — die Prüfung schlug fehl: ${err instanceof Error ? err.message : String(err)}`, "fehler");
+  }
+  zurueck("/admin/marketing/einstellungen", `${plattform === "meta" ? "Meta" : "GitHub"} verbunden und geprüft.`);
+}
+
+export async function trenneAction(f: FormData): Promise<void> {
+  const admin = await requireAdmin();
+  const plattform = feld(f, "plattform") as Plattform;
+  if (!["google", "meta", "github"].includes(plattform)) zurueck("/admin/marketing/einstellungen", "Unbekannte Plattform.", "fehler");
+  await trenne(plattform, admin.sub);
+  if (plattform === "google") (await import("./plattformen/google")).vergissGoogleToken();
+  zurueck("/admin/marketing/einstellungen", "Getrennt. Der Zugang ist gelöscht.");
+}
+
+/** Kosten ausserhalb der Plattformen (z. B. eine Zahlung an einen Creator) — zaehlen fuer die Bilanz wie Werbung. */
+export async function kostenManuellAction(f: FormData): Promise<void> {
+  await requireAdmin();
+  const datum = feld(f, "datum");
+  const chf = zahl(f, "chf", NaN);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(datum) || !Number.isFinite(chf) || chf <= 0) zurueck("/admin/marketing/einstellungen", "Datum und Betrag fehlen.", "fehler");
+  const notiz = feld(f, "notiz").slice(0, 200);
+  await db
+    .insert(marketingKosten)
+    .values({ datum, plattform: "manuell", kampagneId: `manuell-${Date.now()}`, kampagneName: notiz || "von Hand", kostenRappen: Math.round(chf * 100), notiz })
+    .onConflictDoNothing();
+  zurueck("/admin/marketing/einstellungen", `${chf.toFixed(2)} CHF am ${datum} eingetragen.`);
+}

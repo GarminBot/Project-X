@@ -1,0 +1,166 @@
+// Die Bilder der Marketing-Zentrale: Vorlagen, Bibliothek, signierte Adressen.
+//
+// ── NUR ECHTES MATERIAL ────────────────────────────────────────────────────
+//
+// Ein Bild entsteht aus einer festen Vorlage (Signalrot, Schibsted Grotesk)
+// mit Text und — wenn gewuenscht — einem Bild aus der Bibliothek:
+//   - Screenshots der App aus dem Demo-Konto (site/public/bilder, 28 Stueck,
+//     hell und dunkel) — erfundene Daten, nie ein echter Athlet
+//   - Schweizer Fotos von Unsplash (site/public/fotos, Ort im Manifest)
+// Ein Bildgenerator ist bewusst NICHT dabei: keine KI-Menschen, keine
+// erfundenen Ergebnisse, und damit auch keine Kennzeichnungspflicht nach
+// Art. 50 AI Act.
+//
+// ── SIGNIERTE ADRESSEN ─────────────────────────────────────────────────────
+//
+// Instagram und Meta holen die Bilder selbst, ohne Anmeldung. Der Endpunkt
+// (app/api/marketing/bild) ist deshalb oeffentlich — rendert aber nur, was
+// diese Datei signiert hat. Ohne gueltige Signatur gibt es kein Bild, und
+// niemand kann ueber unsere Adresse beliebige Texte im Sniixx-Design erzeugen.
+
+import { createHmac, timingSafeEqual } from "node:crypto";
+
+export const VORLAGEN = ["titel", "zahl", "liste", "zitat", "screenshot", "foto"] as const;
+export type Vorlage = (typeof VORLAGEN)[number];
+
+export const VORLAGEN_TEXT: Record<Vorlage, string> = {
+  titel: "Grosser Titel auf Papier, Unterzeile darunter, rote Kante links. Für Aussagen und Fragen.",
+  zahl: "Eine grosse Zahl oder ein kurzes Wort (Titel) mit Erklärung (Text). Zahl in Tinte, nie rot.",
+  liste: "Titel und bis zu 5 Punkte (Text, Punkte mit Zeilenumbruch getrennt). Für Tipps und Schritte.",
+  zitat: "Satz auf dunklem Grund (Russ), helles Anführungszeichen. Für einen Gedanken, nie ein erfundenes Kundenzitat.",
+  screenshot: "Titel oben, darunter ein echter App-Screenshot (bild = Screenshot-Name). Für Funktionen.",
+  foto: "Schweizer Foto über die ganze Fläche mit dunklem Schleier, Titel und Text in Weiss (bild = Foto-Name).",
+};
+
+/** Die Screenshots der App (site/public/bilder/<name>-hell.webp bzw. -dunkel.webp). */
+export const SCREENSHOTS = {
+  "analyse-heute": "Analyse: Form und Erholung heute",
+  "analyse-last": "Analyse: Trainingslast über Wochen",
+  "chat-planaenderung": "Chat: der Coach ändert den Plan",
+  "chat-zahl": "Chat: eine Zahl mit Quelle",
+  "coach-chat": "Chat mit dem Coach",
+  "dashboard-handy": "Dashboard auf dem Handy",
+  "dashboard-zahlen": "Dashboard mit Kennzahlen",
+  "einrichten-zeit": "Einrichtung: Zeit und feste Termine",
+  "ernaehrung-heute": "Ernährung: Bedarf und Mahlzeiten heute",
+  "kalender-freigaben": "Kalender: was der Coach sehen darf",
+  "plan-saison": "Plan: die Saison bis zum Wettkampf",
+  "plan-woche": "Plan: die Woche Tag für Tag",
+  "profil-zyklus": "Profil: Zyklus (nur mit Einwilligung)",
+  verbindungen: "Verbindungen: Uhr, Strava, Kalender",
+} as const;
+
+/** Die Schweizer Fotos (site/public/fotos/<name>-<breite>.webp) mit Ort — Bildtext steht im Manifest der Website. */
+export const FOTOS = {
+  hero: "Läufer auf einer Hängebrücke, Berner Oberland",
+  schluss: "Tremola am Gotthardpass mit zwei Radfahrern",
+  problem: "Jemand rennt am Bahnsteig in Zürich",
+  "sport-laufsport": "Zwei Läufer an der Dranse bei Martigny",
+  "sport-radsport": "Rennradfahrer in Zürich",
+  "sport-mountainbike": "Mountainbiker über Leysin",
+  "sport-triathlon": "Schwimmer im Kraulzug",
+  "sport-hyrox": "Athlet im Sprung in Basel",
+  "sport-fitness": "Kletterer bei Nendaz",
+  "sport-fussball": "Zwei Fussballer im Sprint",
+  "sport-langlauf": "Langlauf auf frisch gespurter Loipe",
+  zuerich: "Radfahrer am Bürkliplatz, Zürich",
+  funktionen: "Läufer am Thunersee bei Spiez",
+  geraete: "Hand mit Sportuhr an einer Felskante",
+  wissenschaft: "Hochspringer über der Latte in Beringen",
+  ueber: "Hügel bei Hirzel im Morgennebel",
+  panorama: "Mountainbiker am Balmeregghorn über dem Wolkenmeer",
+} as const;
+
+/** Breite, in der jedes Foto vorliegt (site/lib/fotos.ts: alle haben 800 oder mehr, die meisten 1400). */
+const FOTO_BREITE: Record<string, number> = {
+  "sport-laufsport": 1200,
+  "sport-radsport": 800,
+  "sport-mountainbike": 800,
+  "sport-triathlon": 800,
+  "sport-hyrox": 800,
+  "sport-fitness": 800,
+  "sport-fussball": 800,
+  "sport-langlauf": 800,
+  problem: 1400,
+  zuerich: 1400,
+  "hero-hoch": 900,
+};
+
+export function istScreenshot(name: unknown): name is keyof typeof SCREENSHOTS {
+  return typeof name === "string" && name.replace(/-(hell|dunkel)$/, "") in SCREENSHOTS;
+}
+export function istFoto(name: unknown): name is keyof typeof FOTOS {
+  return typeof name === "string" && name in FOTOS;
+}
+
+/** Die oeffentliche Adresse eines Bibliotheksbilds auf der Website. */
+export function bibliothekUrl(vorlage: Vorlage, name: string, website = "https://sniixx.com"): string | null {
+  if (vorlage === "screenshot" && istScreenshot(name)) {
+    const variante = /-(hell|dunkel)$/.test(name) ? name : `${name}-hell`;
+    return `${website}/bilder/${variante}.webp`;
+  }
+  if (vorlage === "foto" && istFoto(name)) return `${website}/fotos/${name}-${FOTO_BREITE[name] ?? 1400}.webp`;
+  return null;
+}
+
+export type Folie = { vorlage: Vorlage; titel: string; text?: string; bild?: string };
+export type Format = "hoch" | "quadrat";
+
+export const FORMATE: Record<Format, { breite: number; hoehe: number }> = {
+  hoch: { breite: 1080, hoehe: 1350 },
+  quadrat: { breite: 1080, hoehe: 1080 },
+};
+
+function schluessel(): string {
+  const basis = process.env.MARKETING_BILD_SCHLUESSEL || process.env.ENCRYPTION_KEY;
+  if (!basis) throw new Error("Weder MARKETING_BILD_SCHLUESSEL noch ENCRYPTION_KEY gesetzt — Bilder lassen sich nicht signieren");
+  return createHmac("sha256", basis).update("sniixx-marketing-bild").digest("hex");
+}
+
+function kanon(f: Folie, format: Format): string {
+  return JSON.stringify([f.vorlage, f.titel, f.text ?? "", f.bild ?? "", format]);
+}
+
+export function signiere(f: Folie, format: Format): string {
+  return createHmac("sha256", schluessel()).update(kanon(f, format)).digest("base64url").slice(0, 32);
+}
+
+export function signaturGueltig(f: Folie, format: Format, sig: string | null | undefined): boolean {
+  if (!sig) return false;
+  const soll = Buffer.from(signiere(f, format));
+  const ist = Buffer.from(sig);
+  return soll.length === ist.length && timingSafeEqual(soll, ist);
+}
+
+/** Die Adresse des gerenderten Bilds — oeffentlich, aber nur mit Signatur gueltig. */
+export function bildUrl(appUrl: string, f: Folie, format: Format): string {
+  const q = new URLSearchParams({ v: f.vorlage, t: f.titel, f: format });
+  if (f.text) q.set("x", f.text);
+  if (f.bild) q.set("b", f.bild);
+  q.set("s", signiere(f, format));
+  return `${appUrl.replace(/\/+$/, "")}/api/marketing/bild?${q.toString()}`;
+}
+
+export function folieAusAdresse(q: URLSearchParams): { folie: Folie; format: Format } | null {
+  const v = q.get("v");
+  if (!v || !(VORLAGEN as readonly string[]).includes(v)) return null;
+  const titel = (q.get("t") ?? "").slice(0, 80);
+  if (!titel) return null;
+  const format: Format = q.get("f") === "quadrat" ? "quadrat" : "hoch";
+  const folie: Folie = { vorlage: v as Vorlage, titel, ...(q.get("x") ? { text: (q.get("x") ?? "").slice(0, 300) } : {}), ...(q.get("b") ? { bild: (q.get("b") ?? "").slice(0, 120) } : {}) };
+  return { folie, format };
+}
+
+/** Fuer die Rollen: was es gibt. */
+export function vorlagenText(): string {
+  return [
+    "## Bildvorlagen (Signalrot)",
+    ...VORLAGEN.map((v) => `- ${v}: ${VORLAGEN_TEXT[v]}`),
+    "",
+    "## Screenshots (bild = Name, mit -dunkel für die dunkle Ansicht)",
+    ...Object.entries(SCREENSHOTS).map(([k, t]) => `- ${k}: ${t}`),
+    "",
+    "## Schweizer Fotos (bild = Name)",
+    ...Object.entries(FOTOS).map(([k, t]) => `- ${k}: ${t}`),
+  ].join("\n");
+}

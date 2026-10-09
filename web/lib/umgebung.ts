@@ -69,6 +69,9 @@ const absoluteUrl: Form = (w) => {
 const beginntMit = (praefix: string): Form => (w) =>
   w.startsWith(praefix) ? null : `sollte mit "${praefix}" beginnen`;
 
+const endetMit = (suffix: string): Form => (w) =>
+  w.endsWith(suffix) ? null : `sollte auf "${suffix}" enden`;
+
 const postgres: Form = (w) => {
   if (!/^postgres(ql)?:\/\//.test(w)) return 'sollte mit "postgresql://" beginnen';
   try {
@@ -361,6 +364,50 @@ export const VARIABLEN = [
     "Zahlung",
     "feinjustierung",
     "Nicht gesetzt = Probezeit ohne Wirkung. Erst mit 1 ruhen Coach und Nachrichten nach Tag 30 ohne Abo — nur zusammen mit den Stripe-Schlüsseln setzen.",
+  ),
+  // ── Marketing-Zentrale (AUFTRAG-MARKETING-AGENTUR.md) ───────────────────
+  eintrag(
+    "MARKETING_GOOGLE_CLIENT_ID",
+    "Marketing",
+    "kanal",
+    "OAuth-Client des eigenen Cloud-Projekts „Sniixx Marketing“. Ohne ihn lässt sich Google (Ads, Search Console) auf /admin/marketing nicht verbinden — die Rollen arbeiten dann ohne Suchdaten.",
+    endetMit(".apps.googleusercontent.com"),
+  ),
+  eintrag(
+    "MARKETING_GOOGLE_CLIENT_SECRET",
+    "Marketing",
+    "kanal",
+    "Gehört zu MARKETING_GOOGLE_CLIENT_ID; ohne ihn scheitert das Verbinden und jede Erneuerung des Zugangs.",
+  ),
+  eintrag(
+    "GOOGLE_ADS_DEVELOPER_TOKEN",
+    "Marketing",
+    "feinjustierung",
+    "Seit 09.09.2026 von Google ignoriert (der Zugang hängt am Cloud-Projekt) — wird mitgeschickt, falls Google es wieder verlangt.",
+  ),
+  eintrag(
+    "GOOGLE_ADS_API_VERSION",
+    "Marketing",
+    "feinjustierung",
+    "Vorgabe v25 (Sunset August 2027). Nur setzen, um auf eine neue Version zu wechseln — vorher die Release Notes lesen.",
+  ),
+  eintrag(
+    "META_GRAPH_VERSION",
+    "Marketing",
+    "feinjustierung",
+    "Vorgabe v26.0. Nur setzen, um zu wechseln — Meta entfernt mit jeder Version Felder.",
+  ),
+  eintrag(
+    "MARKETING_BILD_SCHLUESSEL",
+    "Marketing",
+    "feinjustierung",
+    "Signiert die Bild-Adressen für Instagram und Meta. Ohne ihn wird aus ENCRYPTION_KEY abgeleitet — ein Wechsel macht alle alten Bild-Adressen ungültig.",
+  ),
+  eintrag(
+    "STRAVA_KAPAZITAET",
+    "Marketing",
+    "feinjustierung",
+    "Wie viele Athleten Strava ohne Review zulässt (Vorgabe 10). 0 = unbegrenzt, sobald die Review durch ist. Die Marketing-Zentrale bremst Wachstum, wenn weniger als 3 Plätze frei sind.",
   ),
   eintrag(
     "SENTRY_DSN",
