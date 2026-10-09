@@ -4,7 +4,7 @@ untertitel: Was Sniixx über dich speichert, wo es liegt, wer es sieht und wie d
 beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesundheits- und Trainingsdaten, Speicherort, Sprachmodelle, Löschung.
 ---
 
-Stand: 29. September 2026
+Stand: 9. Oktober 2026
 
 ## Wer verantwortlich ist
 
@@ -40,7 +40,7 @@ Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Er liest dein
 
 **Zahlung.** Schliesst du ein Abo ab, gibst du deine Zahlungsdaten (Karte oder TWINT) direkt bei unserem Zahlungsdienstleister **Stripe** ein — Sniixx sieht und speichert sie nie. Bei uns liegen nur deine Stripe-Kundennummer, der Zustand des Abos (aktiv, gekündigt, Zahlung offen), der gewählte Plan und das Ende der bezahlten Periode. Stripe erhält von uns deine E-Mail-Adresse, deinen Namen und eine interne Kontonummer.
 
-**Technisches.** Beim Aufruf der Website entstehen die üblichen Zugriffsdaten (IP-Adresse, Zeitpunkt, aufgerufene Seite) bei unserem Hosting-Anbieter. Zur Reichweitenmessung nutzt Sniixx **Vercel Web Analytics** (Vercel Inc., USA): gezählt werden Seitenaufrufe, Land, Gerätetyp und Browser — **cookielos** und ohne persönliche Kennung; die IP-Adresse wird von Vercel nur gehasht verwendet und nicht gespeichert, ein Profil über Websites hinweg entsteht nicht. **Werbe-Tracker setzt Sniixx keine** ein. Cookies setzt Sniixx nur, wo es für die Funktion nötig ist: die Sitzungs-Cookies unseres Anmeldedienstes Supabase, die dich angemeldet halten (samt Zwei-Faktor-Stand); kurzlebige Cookies, die beim Verbinden eines Dienstes den Rückweg sichern (bei Garmin auch den Zwischenstand der Zwei-Faktor-Anmeldung, 10 Minuten); und den Code einer Trainingspartner-Einladung, bis du dich registriert hast (höchstens 7 Tage). Im Browser selbst merkt sich Sniixx nur, ob du die helle oder dunkle Ansicht gewählt hast, und bei Übungsvideos deine Wahl „nicht mehr fragen". Keines davon dient der Verfolgung.
+**Technisches.** Beim Aufruf der Website entstehen die üblichen Zugriffsdaten (IP-Adresse, Zeitpunkt, aufgerufene Seite) bei unserem Hosting-Anbieter. Zur Reichweitenmessung nutzt Sniixx **Vercel Web Analytics** (Vercel Inc., USA): gezählt werden Seitenaufrufe, Land, Gerätetyp und Browser — **cookielos** und ohne persönliche Kennung; die IP-Adresse wird von Vercel nur gehasht verwendet und nicht gespeichert, ein Profil über Websites hinweg entsteht nicht. **Werbe-Tracker setzt Sniixx keine** ein — kein Pixel, kein Skript einer Werbeplattform. Woher du gekommen bist, merkt sich Sniixx nur aus der Adresse selbst (siehe „Woher du zu Sniixx kamst“). Cookies setzt Sniixx nur, wo es für die Funktion nötig ist: die Sitzungs-Cookies unseres Anmeldedienstes Supabase, die dich angemeldet halten (samt Zwei-Faktor-Stand); kurzlebige Cookies, die beim Verbinden eines Dienstes den Rückweg sichern (bei Garmin auch den Zwischenstand der Zwei-Faktor-Anmeldung, 10 Minuten); den Code einer Trainingspartner-Einladung, bis du dich registriert hast (höchstens 7 Tage); und — nur wenn die Adresse Kampagnen-Angaben trägt — diese Angaben, bis du dich registriert hast (höchstens 30 Tage). Im Browser selbst merkt sich Sniixx nur, ob du die helle oder dunkle Ansicht gewählt hast, und bei Übungsvideos deine Wahl „nicht mehr fragen". Keines davon dient der Verfolgung.
 
 ## Woher die Daten kommen
 
@@ -67,6 +67,15 @@ Sniixx's use and transfer to any other app of information received from Google A
 Die App liest die Health-Daten, die du im Apple-Dialog freigibst, und schickt sie an deinen Sniixx-Server. Sie speichert auf dem iPhone **keine Gesundheitsdaten** — nur den Kopplungsschlüssel (im Schlüsselbund) und Lesezeiger, damit sie weiss, was schon übertragen ist. Sie schreibt nichts nach Apple Health.
 
 Nach Apples Richtlinien und unserer eigenen Regel gilt: Health-Daten werden **nicht für Werbung verwendet, nicht verkauft und nicht an Datenhändler weitergegeben**. Sie dienen ausschliesslich der Trainingssteuerung für dich selbst. Für Typen, die sehr häufig anfallen (Puls, Schritte, Energie, Distanz), liest die App höchstens 90 Tage zurück.
+
+## Woher du zu Sniixx kamst
+
+Sniixx möchte wissen, welche Wege zu einer Registrierung führen, damit nur Werbung bezahlt wird, die etwas bringt. Dafür gilt:
+
+- **Kampagnen-Angaben aus der Adresse.** Kommst du über einen Link mit Kampagnen-Kennzeichnung (`utm_…`) oder über eine Anzeige, hängt die Werbeplattform eine Klick-Kennung an die Adresse (`gclid` bei Google, `fbclid` bei Meta, `ttclid` bei TikTok). Die Website sniixx.com merkt sich diese Angaben, die Seite, auf der du angekommen bist, und den Namen der Website, von der du kamst (nur den Namen, nicht die Adresse), für die Dauer des Browser-Tabs (Session Storage) und gibt sie an die Knöpfe in die App weiter. Die App merkt sich dieselben Angaben in einem Cookie, bis du dich registriert hast, höchstens 30 Tage.
+- **Bei der Registrierung** speichert Sniixx daraus den Kanal (z. B. „Google-Suche“, „Instagram“, „Empfehlung“), die Kampagne und die Angaben selbst — zusammen mit deiner Antwort auf die freiwillige Frage „Wie hast du von Sniixx erfahren?“. Das Cookie wird danach gelöscht.
+- **Rückmeldung an die Werbeplattform nur mit deinem Häkchen.** Bist du über eine Anzeige gekommen, fragt die Registrierung, ob Sniixx der Plattform (Google Ireland Ltd. bzw. Meta Platforms Ireland Ltd.) melden darf, dass deine Anmeldung über ihre Anzeige kam. Nur wenn du zustimmst, meldet Sniixx der Plattform die Klick-Kennung, die Art des Ereignisses (Registrierung, Einrichtung abgeschlossen, Abo abgeschlossen), den Zeitpunkt und beim Abo den Betrag — **keine E-Mail-Adresse, keinen Namen und keine Trainings- oder Gesundheitsdaten**. Die Plattform kann die Meldung ihrer Anzeige zuordnen und verarbeitet sie nach ihren eigenen Regeln, auch in den USA. Ohne Häkchen erfährt sie nichts. Widerrufen kannst du jederzeit per Mail; bereits gesendete Meldungen lassen sich bei der Plattform nicht zurückholen.
+- **Auswertung.** Die Marketing-Auswertung von Sniixx — auch die KI-Rollen, die das Marketing planen — sieht nur zusammengezählte Werte (etwa „12 Registrierungen über Instagram im September“), nie dein Konto, deine Trainingsdaten oder deine Gesundheitswerte.
 
 ## Wofür die Daten verwendet werden
 
@@ -127,6 +136,7 @@ Alle Anbieter, die Daten in unserem Auftrag verarbeiten oder speichern, sind Auf
 - Zugriffsdaten beim Hosting: nach den Fristen des Anbieters, in der Regel wenige Wochen.
 - Sicherungen: Supabase sichert die Datenbank täglich und überschreibt die Sicherungen nach sieben Tagen. Vor Eingriffen an der Datenbank legt der Betreiber zusätzlich eine eigene Sicherung an. Gelöschte Daten verschwinden aus einer Sicherung erst, wenn diese abläuft oder gelöscht wird.
 - Einwilligung und AGB-Bestätigung: Zeitpunkt und Fassung, solange das Konto besteht.
+- Herkunft deiner Registrierung (Kampagnen-Angaben, Klick-Kennung, deine Antwort) und vorgemerkte Rückmeldungen an Werbeplattformen: bis zur Löschung des Kontos. Für die Bilanz des Marketings bleibt danach nur, über welchen Kanal ein Betrag bezahlt wurde — ohne Bezug zu dir.
 
 ## Trainingspartner und Runclubs
 

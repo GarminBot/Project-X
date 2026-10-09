@@ -78,7 +78,40 @@ export type WebhookAbhaengigkeiten = {
    * unserer Frist. Wirft nie; der Rueckgabewert landet nur im Ergebnis-Text.
    */
   meldeZahlungsverzug: (userId: string, rechnung: VerzugRechnung, zustand: AboZustand) => Promise<{ status: string; grund: string }>;
+  /**
+   * Marketing-Bilanz (lib/marketing/herkunftRepo.ts): jede echte Zahlung und
+   * jede Erstattung, mit dem Kanal des Kontos. Wirft nie. Optional, damit ein
+   * Aufrufer ohne Marketing (Tests) nichts nachreichen muss.
+   */
+  merkeZahlung?: (z: ZahlungFuerBilanz) => Promise<void>;
 };
+
+/** Was die Bilanz von einer Zahlung braucht — aus der Rechnung bzw. der Charge gelesen. */
+export type ZahlungFuerBilanz = {
+  id: string;
+  userId: string;
+  art: "erst" | "verlaengerung" | "sonstige" | "erstattung";
+  plan: string | null;
+  betragRappen: number;
+  waehrung: string;
+  bezahltAm: Date;
+};
+
+/**
+ * Die Zahlung einer bezahlten Rechnung fuer die Bilanz — null bei 0 Franken
+ * (100-%-Gutschein, Probe-Rechnung): die hat kein Geld bewegt.
+ */
+export function zahlungAusRechnung(rechnung: unknown, userId: string, plan: string | null, eventZeit: Date): ZahlungFuerBilanz | null {
+  const r = obj(rechnung);
+  const id = str(r.id);
+  const betrag = typeof r.amount_paid === "number" ? r.amount_paid : 0;
+  if (!id || betrag <= 0) return null;
+  const grund = str(r.billing_reason);
+  const art = grund === "subscription_create" ? "erst" : grund === "subscription_cycle" ? "verlaengerung" : "sonstige";
+  const transitions = obj(r.status_transitions);
+  const bezahlt = typeof transitions.paid_at === "number" ? new Date(transitions.paid_at * 1000) : eventZeit;
+  return { id, userId, art, plan, betragRappen: betrag, waehrung: str(r.currency) ?? "chf", bezahltAm: bezahlt };
+}
 
 export type WebhookErgebnis =
   | { ok: true; typ: string; ergebnis: string; userId?: string }
@@ -190,6 +223,10 @@ async function verarbeite(event: EventAehnlich, deps: WebhookAbhaengigkeiten): P
       if (event.type === "invoice.paid" && r.userId && istErsteEchteZahlung(o)) {
         await deps.merkeErsteZahlung(r.userId);
       }
+      if (event.type === "invoice.paid" && r.userId && deps.merkeZahlung) {
+        const zahlung = zahlungAusRechnung(o, r.userId, r.zustand?.plan ?? null, eventZeit);
+        if (zahlung) await deps.merkeZahlung(zahlung);
+      }
       // ── DIE ABBUCHUNG IST FEHLGESCHLAGEN ──────────────────────────────
       //
       // Nur wenn die Subscription danach wirklich auf past_due steht: eine
@@ -218,6 +255,27 @@ async function verarbeite(event: EventAehnlich, deps: WebhookAbhaengigkeiten): P
       const userId = await deps.findeUserIdZuStripeCustomer(customerId);
       if (!userId) return { ergebnis: "ignoriert: kein Konto zu dieser Kundennummer" };
       const grund = event.type === "charge.refunded" ? "Zahlung zurueckerstattet" : "Rueckbuchung verloren";
+      // Fuer die Marketing-Bilanz: Stripe meldet die SUMME aller Erstattungen
+      // dieser Charge (amount_refunded) — ein Eintrag je Charge, ueberschrieben.
+      // Eine verlorene Rueckbuchung kostet den vollen Betrag.
+      const chargeId = str(o.id);
+      if (chargeId && deps.merkeZahlung) {
+        const zurueck =
+          event.type === "charge.refunded"
+            ? typeof o.amount_refunded === "number" ? o.amount_refunded : 0
+            : typeof o.amount === "number" ? o.amount : 0;
+        if (zurueck > 0) {
+          await deps.merkeZahlung({
+            id: `erstattung:${chargeId}`,
+            userId,
+            art: "erstattung",
+            plan: null,
+            betragRappen: -zurueck,
+            waehrung: str(o.currency) ?? "chf",
+            bezahltAm: eventZeit,
+          });
+        }
+      }
       const zahl = await deps.holeEmpfehlungZurueck(userId, grund);
       return { ergebnis: `${zahl} Empfehlung(en) zurueckgeholt (${grund})`, userId };
     }

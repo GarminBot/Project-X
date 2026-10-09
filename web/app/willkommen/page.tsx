@@ -10,6 +10,8 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { getCurrentUser } from "@/lib/auth";
 import WillkommenForm from "@/components/WillkommenForm";
+import { einwilligungsPlattform } from "@/lib/marketing/herkunft";
+import { herkunftAusCookie } from "@/lib/marketing/herkunftRepo";
 
 export const metadata = { title: "Fast geschafft" };
 
@@ -35,7 +37,7 @@ export default async function WillkommenPage() {
           Probetage. Ohne Code geht es genauso weiter.
         </p>
       </header>
-      <WillkommenForm codeNoetig={false} />
+      <WillkommenForm codeNoetig={false} werbePlattform={einwilligungsPlattform(await herkunftAusCookie())} />
     </div>
   );
 }

@@ -76,6 +76,18 @@ export async function schliesseRegistrierungAb(
         geworbenerId: user.sub,
       });
     }
+    // Woher das Konto kam — dieselbe Stelle wie bei der E-Mail-Registrierung
+    // (app/api/auth/signup/route.ts). Wirft nie.
+    const { herkunftAusCookie, legeHerkunftAn, vergissHerkunftCookie } = await import("./marketing/herkunftRepo");
+    await legeHerkunftAn({
+      userId: user.sub,
+      herkunft: await herkunftAusCookie(),
+      selbstauskunft: formData.get("quelle")?.toString(),
+      selbstauskunftText: formData.get("quelleText")?.toString(),
+      empfohlen: Boolean(codeDaten),
+      einwilligung: formData.get("werbung") === "ja",
+    });
+    await vergissHerkunftCookie();
   } catch (err) {
     console.error("Konto aus OAuth anlegen fehlgeschlagen:", err);
     if (eingeloest) await gibEinladungZurueck(eingeloest);

@@ -288,6 +288,10 @@ export async function schliesseEinrichtungAb(): Promise<{ ok: boolean; text?: st
       // massgeblich (kein forcePush): das hier ist kein ausdruecklicher
       // "jetzt auf die Uhr"-Moment.
       deferPlanRegeneration(user.sub, "Einrichtung abgeschlossen");
+      // Das Ereignis, auf das die Werbung optimiert (lib/marketing/herkunftRepo.ts
+      // sagt warum) — nur mit Einwilligung, wirft nie.
+      const { vormerkeRueckmeldung } = await import("./marketing/herkunftRepo");
+      await vormerkeRueckmeldung(user.sub, "einrichtung", null, new Date());
     }
     // Inline, mit eigener Frist: der Athlet landet auf dem Dashboard und
     // liest die Nachricht dort sofort — ein Hintergrundlauf haette sie erst

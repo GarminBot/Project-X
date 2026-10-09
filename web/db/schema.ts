@@ -3993,3 +3993,268 @@ export const runclubAbsagen = pgTable(
   },
   (t) => [unique("runclub_absagen_einmal").on(t.userId, t.laufId, t.datum)],
 );
+
+// ── MARKETING-ZENTRALE (AUFTRAG-MARKETING-AGENTUR.md) ───────────────────────
+//
+// Neun Tabellen fuer das Team aus KI-Rollen unter /admin/marketing. Zwei
+// Regeln tragen alles:
+//
+//   1. Die Zahlen rechnet der Code (lib/marketing/kennzahlen.ts), nicht das
+//      Modell. Diese Tabellen sind die Rohdaten dafuer: woher ein Konto kam,
+//      was es bezahlt hat, was die Werbung gekostet hat.
+//   2. Was ein Agent TUT, ist eine Zeile in marketing_aktionen mit einer Stufe,
+//      die der Code festlegt (lib/marketing/aktionen.ts). Ausgefuehrt wird nur,
+//      was diese Stufe erlaubt — eine Anweisung im Prompt ist keine Grenze.
+
+/**
+ * Woher ein Konto kam — genau eine Zeile je Konto, geschrieben bei der
+ * Registrierung (E-Mail und Google) aus dem Herkunfts-Cookie, das proxy.ts aus
+ * den Kampagnen-Parametern setzt (lib/marketing/herkunft.ts).
+ *
+ * Geloescht mit dem Konto: die Klick-IDs sind Personenbezug. Was die Bilanz
+ * ueberdauern muss (Kanal, Kampagne), kopiert marketing_zahlungen beim
+ * Schreiben.
+ */
+export const marketingHerkunft = pgTable(
+  "marketing_herkunft",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Der zugeordnete Kanal (kanalAus) — "google-ads", "instagram", "empfehlung", "unbekannt" … */
+    kanal: text("kanal").notNull(),
+    /** utm_campaign bzw. die Kampagnen-ID der Plattform — nur bei Werbung gesetzt. */
+    kampagne: text("kampagne"),
+    /** Erster und letzter Kontakt mit Kampagnen-Parametern (lib/marketing/herkunft.ts, Kontakt). */
+    erster: jsonb("erster"),
+    letzter: jsonb("letzter"),
+    /** Antwort auf „Wie hast du von Sniixx erfahren?“ — freiwillig. */
+    selbstauskunft: text("selbstauskunft"),
+    selbstauskunftText: text("selbstauskunft_text"),
+    /** Mit einem Empfehlungscode registriert. */
+    empfohlen: boolean("empfohlen").notNull().default(false),
+    /**
+     * Darf die Anmeldung an Google/Meta zurueckgemeldet werden? Nur gefragt,
+     * wenn eine Klick-ID da ist; nie vorausgewaehlt. Ohne Ja geht nichts raus.
+     */
+    werbeEinwilligung: boolean("werbe_einwilligung").notNull().default(false),
+    einwilligungAm: timestamp("einwilligung_am", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("marketing_herkunft_kanal").on(t.kanal)],
+);
+
+/**
+ * Jede Zahlung (und Erstattung) aus Stripe, mit dem Kanal des Kontos KOPIERT.
+ *
+ * Die Kopie ist Absicht: loescht jemand sein Konto, verschwindet die Herkunft
+ * (Personenbezug), die Bilanz des Marketings aber muss bleiben. Nach einer
+ * Loeschung steht hier nur noch: Kanal, Betrag, Tag — ohne Person.
+ */
+export const marketingZahlungen = pgTable(
+  "marketing_zahlungen",
+  {
+    /** Stripe-Rechnung (in_…) oder Erstattung ("erstattung:ch_…") — macht jeden Eintrag einmalig. */
+    id: text("id").primaryKey(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    kanal: text("kanal").notNull(),
+    kampagne: text("kampagne"),
+    /** Registrierung des Kontos — der Anker der Kohorte. */
+    registriertAm: timestamp("registriert_am", { withTimezone: true }),
+    /** erst | verlaengerung | erstattung */
+    art: text("art").notNull(),
+    /** monat | jahr */
+    plan: text("plan"),
+    /** In Rappen; eine Erstattung ist negativ. */
+    betragRappen: integer("betrag_rappen").notNull(),
+    waehrung: text("waehrung").notNull().default("chf"),
+    bezahltAm: timestamp("bezahlt_am", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("marketing_zahlungen_bezahlt").on(t.bezahltAm), index("marketing_zahlungen_kanal").on(t.kanal)],
+);
+
+/** Werbekosten je Tag, Plattform und Kampagne — aus den Plattform-APIs oder von Hand (plattform "manuell"). */
+export const marketingKosten = pgTable(
+  "marketing_kosten",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    datum: date("datum").notNull(),
+    /** google | meta | tiktok | manuell */
+    plattform: text("plattform").notNull(),
+    /** "" fuer Kosten ohne Kampagne (z. B. eine Zahlung an einen Partner). */
+    kampagneId: text("kampagne_id").notNull().default(""),
+    kampagneName: text("kampagne_name"),
+    kostenRappen: integer("kosten_rappen").notNull().default(0),
+    impressionen: integer("impressionen").notNull().default(0),
+    klicks: integer("klicks").notNull().default(0),
+    /** Was die PLATTFORM als Conversion zaehlt — nur zum Vergleich, nie die Wahrheit. */
+    conversions: doublePrecision("conversions").notNull().default(0),
+    notiz: text("notiz"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [unique("marketing_kosten_tag").on(t.datum, t.plattform, t.kampagneId)],
+);
+
+/** Ein Lauf einer Rolle — Takt, Chat oder Auftrag. Die Spur, was sie gelesen und getan hat. */
+export const marketingLaeufe = pgTable(
+  "marketing_laeufe",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    rolle: text("rolle").notNull(),
+    /** takt | chat | auftrag | manuell */
+    anlass: text("anlass").notNull(),
+    /** laeuft | fertig | fehler | uebersprungen */
+    status: text("status").notNull().default("laeuft"),
+    zusammenfassung: text("zusammenfassung"),
+    fehler: text("fehler"),
+    /** Je Werkzeugaufruf: Name, kurze Eingabe, kurzes Ergebnis. */
+    schritte: jsonb("schritte").notNull().default([]),
+    kostenUsd: doublePrecision("kosten_usd").notNull().default(0),
+    startAm: timestamp("start_am", { withTimezone: true }).notNull().defaultNow(),
+    endeAm: timestamp("ende_am", { withTimezone: true }),
+  },
+  (t) => [index("marketing_laeufe_rolle").on(t.rolle, t.startAm), index("marketing_laeufe_start").on(t.startAm)],
+);
+
+/**
+ * Was eine Rolle tun will oder getan hat. Der einzige Weg nach aussen:
+ * Werbekonten, Instagram, Website — alles geht durch eine Zeile hier.
+ */
+export const marketingAktionen = pgTable(
+  "marketing_aktionen",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    rolle: text("rolle").notNull(),
+    laufId: uuid("lauf_id").references(() => marketingLaeufe.id, { onDelete: "set null" }),
+    /** Ein Eintrag aus dem Katalog (lib/marketing/aktionen.ts) — sonst gibt es die Aktion nicht. */
+    typ: text("typ").notNull(),
+    nutzlast: jsonb("nutzlast").notNull(),
+    /** Eine Zeile fuer Menschen: was passiert, wenn du Ja sagst. */
+    titel: text("titel").notNull(),
+    begruendung: text("begruendung").notNull(),
+    erwartung: text("erwartung"),
+    /** Welche Autonomie-Stufe die Aktion braucht — vom Code bestimmt, nie vom Agenten. */
+    stufe: integer("stufe").notNull(),
+    /**
+     * pruefung    — wartet auf Marke & Recht
+     * wartet      — wartet auf dein Ja
+     * freigegeben — darf ausgefuehrt werden (von dir oder im Rahmen der Stufe)
+     * abgelehnt | verfallen (48 h ohne Antwort) | blockiert (Pruefung oder Leitplanke)
+     * ausgefuehrt | fehlgeschlagen | rueckgaengig
+     */
+    status: text("status").notNull(),
+    /** Befund von Marke & Recht (Code + zweite Meinung). */
+    pruefung: jsonb("pruefung"),
+    /** "du" | "rolle:<id>" | "code" */
+    entschiedenVon: text("entschieden_von"),
+    entschiedenAm: timestamp("entschieden_am", { withTimezone: true }),
+    /** Dein „ändern: …“ — die Rolle nimmt es im naechsten Lauf auf. */
+    aenderungswunsch: text("aenderungswunsch"),
+    faelligBis: timestamp("faellig_bis", { withTimezone: true }),
+    /** Frueheste Ausfuehrung (geplante Beitraege). */
+    ausfuehrenAb: timestamp("ausfuehren_ab", { withTimezone: true }),
+    ausgefuehrtAm: timestamp("ausgefuehrt_am", { withTimezone: true }),
+    ergebnis: jsonb("ergebnis"),
+    /** Was es braucht, um die Aktion rueckgaengig zu machen — fehlt es, geht es nicht. */
+    rueckgaengig: jsonb("rueckgaengig"),
+    /** Die Telegram-Nachricht mit den Knoepfen, damit sie nach der Entscheidung aktualisiert wird. */
+    telegram: jsonb("telegram"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("marketing_aktionen_status").on(t.status), index("marketing_aktionen_rolle").on(t.rolle, t.createdAt)],
+);
+
+/** Inhalte: Beitraege, Artikel, Anzeigen — vom Entwurf bis zur gemessenen Leistung. */
+export const marketingInhalte = pgTable(
+  "marketing_inhalte",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    rolle: text("rolle").notNull(),
+    /** instagram-beitrag | artikel | google-anzeige | meta-anzeige | reel-drehbuch | nachricht-entwurf */
+    art: text("art").notNull(),
+    kanal: text("kanal").notNull(),
+    titel: text("titel").notNull(),
+    text: text("text").notNull(),
+    /** Struktur je Art: Folien, Ueberschriften, Suchbegriffe, Slug … */
+    daten: jsonb("daten").notNull().default({}),
+    /** entwurf | freigegeben | geplant | veroeffentlicht | abgelehnt | archiviert */
+    status: text("status").notNull().default("entwurf"),
+    geplantFuer: timestamp("geplant_fuer", { withTimezone: true }),
+    veroeffentlichtAm: timestamp("veroeffentlicht_am", { withTimezone: true }),
+    externeId: text("externe_id"),
+    externeUrl: text("externe_url"),
+    /** Zuletzt gemessene Leistung (Reichweite, Klicks …) mit Zeitpunkt. */
+    leistung: jsonb("leistung"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("marketing_inhalte_status").on(t.status, t.geplantFuer)],
+);
+
+/** Das gemeinsame Wissen der Firma: Marke, belegte Aussagen, Zielgruppen, Konkurrenz, deine Vorgaben, Erkenntnisse. */
+export const marketingWissen = pgTable(
+  "marketing_wissen",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** marke | aussage | zielgruppe | konkurrenz | vorgabe | erkenntnis | experiment | bericht */
+    art: text("art").notNull(),
+    titel: text("titel").notNull(),
+    text: text("text").notNull(),
+    /** Beleg: Website-Abschnitt, Code-Konstante, Messung … */
+    quelle: text("quelle"),
+    daten: jsonb("daten"),
+    /** du | saat | <rolle> */
+    von: text("von").notNull(),
+    aktiv: boolean("aktiv").notNull().default(true),
+    gueltigBis: date("gueltig_bis"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("marketing_wissen_art").on(t.art, t.aktiv)],
+);
+
+/**
+ * Rueckmeldungen an Google/Meta: „diese Anmeldung kam ueber deine Anzeige“.
+ * Nur mit Einwilligung, je Ereignis genau einmal (der Schluessel), und mit dem
+ * Konto geloescht — nach einer Loeschung geht nichts mehr hinaus.
+ */
+export const marketingRueckmeldungen = pgTable(
+  "marketing_rueckmeldungen",
+  {
+    /** "<plattform>:<ereignis>:<userId>" */
+    schluessel: text("schluessel").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** google | meta */
+    plattform: text("plattform").notNull(),
+    /** registrierung | einrichtung | abo */
+    ereignis: text("ereignis").notNull(),
+    wertRappen: integer("wert_rappen"),
+    ereignisAm: timestamp("ereignis_am", { withTimezone: true }).notNull(),
+    /** wartet | gesendet | fehler | uebersprungen */
+    status: text("status").notNull().default("wartet"),
+    versuche: integer("versuche").notNull().default(0),
+    antwort: text("antwort"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    gesendetAm: timestamp("gesendet_am", { withTimezone: true }),
+  },
+  (t) => [index("marketing_rueckmeldungen_status").on(t.status)],
+);
+
+/** „Frag den CMO“ — der Verlauf zwischen dir und dem CMO. */
+export const marketingNachrichten = pgTable(
+  "marketing_nachrichten",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** du | cmo */
+    von: text("von").notNull(),
+    text: text("text").notNull(),
+    laufId: uuid("lauf_id").references(() => marketingLaeufe.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("marketing_nachrichten_zeit").on(t.createdAt)],
+);

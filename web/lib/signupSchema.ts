@@ -19,6 +19,15 @@ export const SignupSchema = z
     password: z.string().max(PASSWORT_MAX_LAENGE),
     /** Optional im Schema, verlangt wird er in der Route — nur wenn die Schranke aktiv ist. */
     invite: z.string().trim().max(40).optional(),
+    /**
+     * „Wie hast du von Sniixx erfahren?“ und die Einwilligung zur Rueckmeldung
+     * an Google/Meta (components/HerkunftFelder.tsx). Alles freiwillig — ein
+     * unbekannter Wert wird spaeter verworfen (istSelbstauskunft), nie
+     * abgewiesen: an einer Marketing-Frage darf keine Registrierung scheitern.
+     */
+    quelle: z.string().max(40).optional(),
+    quelleText: z.string().max(400).optional(),
+    werbung: z.boolean().optional(),
   })
   // ── DIE PASSWORTREGEL STEHT AM OBJEKT, NICHT AM FELD ────────────────────
   // Sie braucht Name und Adresse: ein Passwort, das den eigenen Namen

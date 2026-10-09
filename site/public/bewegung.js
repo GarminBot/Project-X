@@ -17,9 +17,43 @@
 
   Bei prefers-reduced-motion bleibt das Einblenden (globals.css macht daraus
   ein blosses Ueberblenden), das Zaehlen entfaellt.
+
+  4. Reicht Kampagnen-Parameter (utm_*, Klick-IDs der Werbeplattformen) und
+     den Host der verweisenden Seite an jeden Knopf in die App weiter
+     (AUFTRAG-MARKETING-AGENTUR.md, Abschnitt 7). Kein Cookie, kein Dritter:
+     gemerkt fuer den Tab in sessionStorage, damit es auch nach einem Klick
+     auf /preise noch da ist. Die App liest es in proxy.ts. Die Liste ist
+     dieselbe wie in web/lib/marketing/herkunft.ts (Test haelt sie gleich).
 */
 (function () {
   var d = document;
+  try {
+    var NAMEN = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "gbraid", "wbraid", "fbclid", "ttclid"];
+    var app = d.documentElement.getAttribute("data-app") || "";
+    var q = new URLSearchParams(location.search);
+    var teile = [];
+    NAMEN.forEach(function (n) {
+      var w = q.get(n);
+      if (w) teile.push(n + "=" + encodeURIComponent(w.slice(0, 200)));
+    });
+    var von = "";
+    try {
+      von = d.referrer ? new URL(d.referrer).hostname : "";
+    } catch (e) {}
+    if (von && !/(^|\.)sniixx\.com$/.test(von)) teile.push("h_ref=" + encodeURIComponent(von));
+    var merk = "";
+    if (teile.length) {
+      teile.push("h_seite=" + encodeURIComponent(location.pathname));
+      merk = teile.join("&");
+      sessionStorage.setItem("sx_herkunft", merk);
+    } else merk = sessionStorage.getItem("sx_herkunft") || "";
+    if (merk && app) {
+      d.querySelectorAll("a[href]").forEach(function (a) {
+        if (a.href.indexOf(app + "/") !== 0) return;
+        a.href += (a.href.indexOf("?") < 0 ? "?" : "&") + merk;
+      });
+    }
+  } catch (e) {}
   if (!("IntersectionObserver" in window)) return;
   var ruhig = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var hoehe = window.innerHeight || d.documentElement.clientHeight;

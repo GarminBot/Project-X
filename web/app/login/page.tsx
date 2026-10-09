@@ -42,6 +42,8 @@
 import { mailVersandKonfiguriert } from "@/lib/mail";
 import { fehltDerCode } from "@/lib/supabase/mfa";
 import { LoginFormular } from "@/components/LoginFormular";
+import { einwilligungsPlattform } from "@/lib/marketing/herkunft";
+import { herkunftAusCookie } from "@/lib/marketing/herkunftRepo";
 
 export const metadata = { title: "Zugang" };
 
@@ -63,6 +65,10 @@ export default async function LoginPage({
   // kann — die Sackgasse waere dann nur verschoben.
   const startImCode = schritt === "code" && (await fehltDerCode());
 
+  // Kam jemand ueber eine Anzeige, fragt die Registrierung, ob die Plattform
+  // davon erfahren darf (AUFTRAG-MARKETING-AGENTUR.md, Abschnitt 7).
+  const werbePlattform = einwilligungsPlattform(await herkunftAusCookie());
+
   return (
     <LoginFormular
       mailAktiv={mailVersandKonfiguriert()}
@@ -70,6 +76,7 @@ export default async function LoginPage({
       einladung={codeAusLink || null}
       startInRegistrierung={neu === "1"}
       startImCode={startImCode}
+      werbePlattform={werbePlattform}
     />
   );
 }

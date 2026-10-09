@@ -24,6 +24,7 @@ import { holeZurueck, merkeErsteZahlung } from "@/lib/empfehlungen";
 import { meldeZahlungsverzug } from "@/lib/verzugMail";
 import { verarbeiteStripeEvent, type WebhookAbhaengigkeiten } from "@/lib/stripeWebhook";
 import { sendeOpsAlarm } from "@/lib/opsAlarm";
+import { merkeZahlung } from "@/lib/marketing/herkunftRepo";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -44,6 +45,7 @@ function standardAbhaengigkeiten(): WebhookAbhaengigkeiten {
     merkeErsteZahlung,
     holeEmpfehlungZurueck: holeZurueck,
     meldeZahlungsverzug,
+    merkeZahlung,
   };
 }
 

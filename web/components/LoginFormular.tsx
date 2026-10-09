@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import PasswortFeld from "@/components/PasswortFeld";
+import HerkunftFelder from "@/components/HerkunftFelder";
 import { loginFehlerText } from "@/lib/loginFehler";
 
 // Die Registrierung hat ZWEI Schritte:
@@ -54,6 +55,7 @@ export function LoginFormular({
   einladung,
   startInRegistrierung = false,
   startImCode = false,
+  werbePlattform = null,
 }: {
   mailAktiv: boolean;
   fehler: string | null;
@@ -77,6 +79,11 @@ export function LoginFormular({
    * und alles Weitere aus der bestehenden Sitzung kommt.
    */
   startImCode?: boolean;
+  /**
+   * Kam jemand ueber eine Anzeige (Herkunfts-Cookie mit Klick-ID), nennt das die
+   * Plattform fuer die Einwilligungsfrage — sonst null, und die Frage entfaellt.
+   */
+  werbePlattform?: string | null;
 }) {
   const router = useRouter();
   // Wer aus einer Einladungsmail kommt, will sich registrieren, nicht
@@ -106,8 +113,16 @@ export function LoginFormular({
   /** Nur wahr, wenn der Server `email_not_confirmed` gemeldet hat. */
   const [unbestaetigt, setUnbestaetigt] = useState(false);
 
-  async function zugangAbsenden(e: React.FormEvent) {
+  async function zugangAbsenden(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // Die Herkunftsfragen sind unkontrolliert (HerkunftFelder) — gelesen wie in
+    // WillkommenForm, ueber die Felder des Formulars.
+    const felder = new FormData(e.currentTarget);
+    const herkunft = {
+      quelle: String(felder.get("quelle") ?? ""),
+      quelleText: String(felder.get("quelleText") ?? ""),
+      werbung: felder.get("werbung") === "ja",
+    };
     setError(null);
     setUnbestaetigt(false);
     setBusy(true);
@@ -115,7 +130,7 @@ export function LoginFormular({
       const res = await fetch(`/api/auth/${mode}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(mode === "signup" ? { name, email, password, invite } : { email, password }),
+        body: JSON.stringify(mode === "signup" ? { name, email, password, invite, ...herkunft } : { email, password }),
       });
       // Kein nacktes res.json(): ein 429 oder ein 502 von Vercel kommt als
       // Text, und "Unexpected token" waere die Meldung an den Athleten gewesen.
@@ -377,6 +392,8 @@ export function LoginFormular({
                 />
               </Feld>
             )}
+
+            {mode === "signup" && <HerkunftFelder werbePlattform={werbePlattform} />}
 
             {error && <Hinweis art="gefahr">{error}</Hinweis>}
 

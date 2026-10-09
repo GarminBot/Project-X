@@ -3,7 +3,7 @@ import { Schibsted_Grotesk } from "next/font/google";
 import "./globals.css";
 import Fuss from "@/components/Fuss";
 import Kopf from "@/components/Kopf";
-import { indexieren, siteUrl } from "@/lib/app";
+import { appUrl, indexieren, siteUrl } from "@/lib/app";
 import { vorschau } from "@/lib/metadaten";
 
 /**
@@ -60,7 +60,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     // suppressHydrationWarning: /bewegung.js haengt `bewegt` an <html>, bevor
     // React im Entwicklungsserver hydriert — im Export gibt es keine
     // Hydrierung mehr (ohne-js.mjs), der Hinweis waere dort gegenstandslos.
-    <html lang="de-CH" className={schrift.variable} suppressHydrationWarning>
+    <html lang="de-CH" className={schrift.variable} data-app={appUrl()} suppressHydrationWarning>
       <head>
         <meta name="x-bau" content={BAU} />
         {/*

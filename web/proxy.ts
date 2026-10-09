@@ -24,6 +24,14 @@ import { istOeffentlich, istOeffentlicheSeite } from "@/lib/oeffentlichePfade";
 import { publicAppUrl } from "@/lib/appUrl";
 import { robotsKopf } from "@/lib/indexierung";
 import { wurzelOhneSitzung } from "@/lib/wechsel";
+import {
+  HERKUNFT_COOKIE,
+  HERKUNFT_COOKIE_SEKUNDEN,
+  codiereHerkunft,
+  dekodiereHerkunft,
+  fuehreZusammen,
+  kontaktAus,
+} from "@/lib/marketing/herkunft";
 
 export default async function proxy(request: NextRequest) {
   const antwort = await vorabsicht(request);
@@ -38,7 +46,30 @@ export default async function proxy(request: NextRequest) {
   // die dort erneuerten Sitzungs-Cookies verwerfen.
   const robots = robotsKopf(request.nextUrl.pathname, publicAppUrl());
   if (robots) antwort.headers.set("X-Robots-Tag", robots);
+  merkeHerkunft(request, antwort);
   return antwort;
+}
+
+// ── WOHER JEMAND KAM (AUFTRAG-MARKETING-AGENTUR.md, Abschnitt 7) ──────────
+//
+// Traegt die Adresse Kampagnen-Parameter (die Website reicht sie an jeden
+// Knopf in die App weiter), merkt sich das Cookie den ersten und den letzten
+// Kontakt — 30 Tage, nur diese Parameter, keine Person. Gelesen wird es bei
+// der Registrierung (lib/marketing/herkunftRepo.ts). Ebenfalls an EINER
+// Stelle fuer alle Rueckgabewege: ein Werbeklick landet oft auf einer
+// Umleitung (/ → /login), und auch die muss das Cookie tragen.
+function merkeHerkunft(request: NextRequest, antwort: NextResponse): void {
+  if (request.method !== "GET") return;
+  const kontakt = kontaktAus(request.nextUrl.searchParams, new Date());
+  if (!kontakt) return;
+  const alt = dekodiereHerkunft(request.cookies.get(HERKUNFT_COOKIE)?.value);
+  antwort.cookies.set(HERKUNFT_COOKIE, codiereHerkunft(fuehreZusammen(alt, kontakt)), {
+    httpOnly: true,
+    secure: request.nextUrl.protocol === "https:",
+    sameSite: "lax",
+    path: "/",
+    maxAge: HERKUNFT_COOKIE_SEKUNDEN,
+  });
 }
 
 async function vorabsicht(request: NextRequest): Promise<NextResponse> {

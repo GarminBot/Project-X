@@ -2,6 +2,7 @@ import { db } from "@/db";
 import { athleteProfiles, users } from "@/db/schema";
 import { findUserByEmail } from "@/lib/auth";
 import { verarbeiteRegistrierung } from "@/lib/empfehlungen";
+import { herkunftAusCookie, legeHerkunftAn, vergissHerkunftCookie } from "@/lib/marketing/herkunftRepo";
 import { gibEinladungZurueck, loeseEinladungEin, merkeEinloeser } from "@/lib/invites";
 import { bestaetigungsLink, bestaetigungsMail, kontoBestehtMail, mailVersandKonfiguriert, sendeMail } from "@/lib/mail";
 import { SIGNUP_REGEL, ipAus, pruefeUndZaehle } from "@/lib/rateLimit";
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
     if (!parsed.success) {
       return Response.json({ error: parsed.error.issues[0]?.message ?? "Ungültige Eingabe" }, { status: 400 });
     }
-    const { name, email, password, invite } = parsed.data;
+    const { name, email, password, invite, quelle, quelleText, werbung } = parsed.data;
 
     // Drossel VOR allem anderen: sonst laesst sich ueber die Antwortzeit
     // ablesen, welche Adressen ein Konto haben, und ein Skript legt beliebig
@@ -166,6 +167,19 @@ export async function POST(req: Request) {
         geworbenerId: user.id,
       });
     }
+
+    // Woher das Konto kam (lib/marketing/herkunftRepo.ts). Wirft nie — an der
+    // Messung darf keine Registrierung scheitern. Scheitert unten die Mail,
+    // loescht loescheKontoUeberall die Zeile mit dem Konto (cascade).
+    await legeHerkunftAn({
+      userId: user.id,
+      herkunft: await herkunftAusCookie(),
+      selbstauskunft: quelle,
+      selbstauskunftText: quelleText,
+      empfohlen: Boolean(codeDaten),
+      einwilligung: werbung === true,
+    });
+    await vergissHerkunftCookie();
 
     // ── MIT MAILVERSAND: BESTAETIGEN, BEVOR ES WEITERGEHT ─────────────────
     //
