@@ -18,6 +18,8 @@ import { marketingAktionen } from "@/db/schema";
 import { publicAppUrl } from "../appUrl";
 import { getAdminTelegramZiele } from "../repo";
 import { telegramAufruf } from "../telegram";
+import { eigeneBilder } from "./aktionen";
+import { bildUrl, type Folie } from "./bilder";
 import { ROLLE_VON, type RolleId } from "./rollen";
 
 export const FREIGABEN_JE_TAKT = 5;
@@ -51,16 +53,27 @@ export function freigabeText(a: {
   return zeilen.join("\n");
 }
 
-function knoepfe(id: string) {
+function knoepfe(id: string, mitJa = true) {
   return {
     inline_keyboard: [
-      [
-        { text: "✓ Ja", callback_data: `mk:j:${id}` },
-        { text: "✗ Nein", callback_data: `mk:n:${id}` },
-      ],
-      [{ text: "Ansehen oder ändern", url: `${publicAppUrl()}/admin/marketing/freigaben#${id}` }],
+      mitJa ? [{ text: "✓ Ja", callback_data: `mk:j:${id}` }, { text: "✗ Nein", callback_data: `mk:n:${id}` }] : [{ text: "✗ Nein", callback_data: `mk:n:${id}` }],
+      [{ text: mitJa ? "Ansehen oder ändern" : "Ansehen und freigeben", url: `${publicAppUrl()}/admin/marketing/freigaben#${id}` }],
     ],
   };
+}
+
+/**
+ * Die Bilder einer Aktion mit selbst gestalteten Folien, als JPEG-Adressen
+ * (dieselben, die Instagram bekaeme). Leer, wenn keine Folie eigen ist —
+ * Vorlagen-Folien rendert der Code aus dem geprueften Text, dort reicht er.
+ */
+export function bilderZumZeigen(a: { typ: string; nutzlast: unknown }): string[] {
+  const n = (a.nutzlast ?? {}) as Record<string, unknown>;
+  if (!eigeneBilder(a.typ, n).length) return [];
+  const app = publicAppUrl();
+  if (a.typ === "instagram.beitrag") return ((n.folien as Folie[]) ?? []).slice(0, 10).map((f) => bildUrl(app, f, "hoch", { jpeg: true }));
+  if (a.typ === "meta.anzeige") return [bildUrl(app, n.bild as Folie, "quadrat", { jpeg: true })];
+  return [];
 }
 
 /** Schickt die noch nicht gemeldeten wartenden Aktionen. Gibt die Zahl gesendeter Nachrichten zurueck. */
@@ -76,8 +89,35 @@ export async function meldeWartende(): Promise<{ gesendet: number; offen: number
   let gesendet = 0;
   for (const a of neu.slice(0, FREIGABEN_JE_TAKT)) {
     try {
-      const r = (await telegramAufruf("sendMessage", { chat_id: ziel.chatId, text: freigabeText(a), reply_markup: knoepfe(a.id), disable_web_page_preview: true })) as { message_id?: number };
-      await db.update(marketingAktionen).set({ telegram: { chatId: ziel.chatId, messageId: r?.message_id ?? null } }).where(eq(marketingAktionen.id, a.id));
+      // Selbst gestaltete Folien: erst die Bilder, dann die Nachricht. Nur
+      // wenn sie wirklich angekommen sind, gibt es den Ja-Knopf — den Text im
+      // Bild liest der Code nicht, also muss ihn dein Blick lesen.
+      const bilder = bilderZumZeigen(a);
+      let gezeigt = false;
+      if (bilder.length) {
+        try {
+          if (bilder.length === 1) await telegramAufruf("sendPhoto", { chat_id: ziel.chatId, photo: bilder[0] });
+          else await telegramAufruf("sendMediaGroup", { chat_id: ziel.chatId, media: bilder.map((u) => ({ type: "photo", media: u })) });
+          gezeigt = true;
+        } catch (err) {
+          console.warn(`[Marketing] Bilder der Freigabe ${a.id} nicht gesendet:`, err instanceof Error ? err.message : err);
+        }
+      }
+      const zusatz = bilder.length
+        ? gezeigt
+          ? "\n\nDie Bilder oben sind selbst gestaltet (Claude Code). Den Text darin liest der Code nicht — erst ansehen, dann Ja."
+          : "\n\nSelbst gestaltete Bilder liessen sich hier nicht zeigen — freigeben nur auf der Seite, dort stehen sie."
+        : "";
+      const r = (await telegramAufruf("sendMessage", {
+        chat_id: ziel.chatId,
+        text: freigabeText(a) + zusatz,
+        reply_markup: knoepfe(a.id, !bilder.length || gezeigt),
+        disable_web_page_preview: true,
+      })) as { message_id?: number };
+      await db
+        .update(marketingAktionen)
+        .set({ telegram: { chatId: ziel.chatId, messageId: r?.message_id ?? null, ...(bilder.length ? { bilderGezeigt: gezeigt } : {}) } })
+        .where(eq(marketingAktionen.id, a.id));
       gesendet++;
     } catch (err) {
       console.error(`[Marketing] Freigabe ${a.id} nicht per Telegram gesendet:`, err);

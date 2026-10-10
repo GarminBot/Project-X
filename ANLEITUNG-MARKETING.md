@@ -284,6 +284,8 @@ Danach mache ich den Rest: Werkzeugkasten in die Repos, vier Routinen anlegen, j
 | Designer | täglich 10:30 (endet sofort, wenn kein Auftrag offen ist) | Opus 5.5 | xhigh |
 
 **Ehrlich dazu:**
+- **Selbst gestaltete Folien kommen in Telegram als Bilder** über der Freigabe-Nachricht. Lassen sie sich nicht zeigen, fehlt der Ja-Knopf — dann gibst du auf der Seite frei, wo die Bilder stehen. Den Text im Bild liest der Code nicht; dein Blick ist hier die Prüfung.
+- Je Rolle höchstens 4 Läufe am Tag. Stürzt eine Routine ab, löst der nächste Start den verwaisten Lauf nach 30 Minuten ab.
 - `xhigh` ist die höchste Denkstufe, die eine Routine bekommen kann — `max` nimmt Claude Code nur interaktiv an.
 - Routinen planen in UTC. Ab der Umstellung auf Winterzeit (25.10.) laufen sie eine Stunde früher (CMO 06:30), bis ich die Zeiten nachziehe.
 - Wie viel Kontingent ein Opus-Lauf frisst, steht nirgends. Ich messe es beim ersten Lauf. Wird es eng: CMO auf Montag, Mittwoch, Freitag.

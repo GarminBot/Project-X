@@ -29,7 +29,7 @@
 // wird deshalb aus der Datenbank, nicht aus dem Speicher.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, count, eq, gt, sql } from "drizzle-orm";
+import { and, count, eq, gt, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { engineSettings, marketingAktionen, marketingBilder, marketingLaeufe } from "@/db/schema";
 import { EIGEN, FORMATE, type Format } from "./bilder";
@@ -124,7 +124,7 @@ export function aboHinweis(rolle: RolleId, mitBildern: boolean): string {
   return [
     "## So arbeitest du hier (Claude Code, über die Schnittstelle)",
     "- Werkzeuge rufst du über POST /api/marketing/arbeiter/werkzeug mit {laufId, name, eingabe} auf — dieselben Namen und Eingaben wie unten aufgeführt. Die Antwort ist {text, fehler}.",
-    `- Höchstens ${MAX_VORSCHLAEGE_JE_LAUF} Vorschläge, ${MAX_LESUNGEN} Abschnitte des Referenzdokuments und ${MAX_SCHRITTE_JE_LAUF} Werkzeugaufrufe je Lauf. Ein Lauf schliesst sich nach ${LAUF_HOECHSTENS_MS / 3_600_000} Stunden.`,
+    `- Höchstens ${MAX_VORSCHLAEGE_JE_LAUF} Vorschläge, ${MAX_LESUNGEN} Aufrufe von regeln_lesen (Register und Suche zählen mit) und ${MAX_SCHRITTE_JE_LAUF} Werkzeugaufrufe je Lauf. Ein Lauf schliesst sich nach ${LAUF_HOECHSTENS_MS / 3_600_000} Stunden; je Rolle höchstens ${MAX_LAEUFE_JE_ROLLE_TAG} Läufe am Tag.`,
     "- Du veröffentlichst nie selbst. Jeder Vorschlag geht durch Marke & Recht und wartet auf das Ja des Inhabers (Telegram).",
     ...(mitBildern
       ? [
@@ -150,12 +150,34 @@ export type StartAntwort =
     }
   | { ok: false; nichtsZuTun: true; grund: string };
 
-/** Rollen, die eigene Bilder hochladen duerfen — wer Instagram-Beitraege oder Meta-Anzeigen vorschlaegt, und wer sie gestaltet. */
-const MIT_BILDERN = new Set<RolleId>(["designer", "social", "meta"]);
+/** Rollen, die eigene Bilder hochladen duerfen — wer Folien gestaltet (Designer) und wer Instagram-Beitraege vorschlaegt (Social). */
+const MIT_BILDERN = new Set<RolleId>(["designer", "social"]);
 
 async function offeneAuftraege(rolle: RolleId): Promise<number> {
   const a = await ladeWissen(["auftrag"]);
   return a.filter((w) => (w.daten as { an?: string } | null)?.an === rolle).length;
+}
+
+/** Hoechstens so viele Laeufe je Rolle und Tag (Zuercher Tag) — eine Routine, die sich neu startet, bleibt damit begrenzt. */
+export const MAX_LAEUFE_JE_ROLLE_TAG = 4;
+/** Hoechstens so viele hochgeladene Bilder je Tag, alle Rollen zusammen (je bis 4 MB in der Datenbank). */
+export const MAX_BILDER_JE_TAG = 60;
+/** Ohne neuen Schritt so lange gilt ein Lauf als verwaist — ein neuer Start loest ihn dann ab, statt drei Stunden zu warten. */
+export const VERWAIST_NACH_MS = 30 * 60_000;
+
+type Schritt = { werkzeug?: string; am?: string };
+
+/** Ein Verstoss gegen einen eindeutigen Index (Postgres 23505) — Drizzle reicht ihn mal direkt, mal als cause weiter. */
+export function istDoppelt(err: unknown): boolean {
+  const e = err as { code?: string; cause?: { code?: string } } | null;
+  return e?.code === "23505" || e?.cause?.code === "23505";
+}
+
+/** Wann im Lauf zuletzt etwas geschah — der juengste Schritt oder der Start. */
+export function letzteAktivitaet(lauf: { startAm: Date; schritte: unknown }): Date {
+  const schritte = Array.isArray(lauf.schritte) ? (lauf.schritte as Schritt[]) : [];
+  const zeiten = schritte.map((s) => (s.am ? new Date(s.am).getTime() : 0)).filter((t) => Number.isFinite(t) && t > 0);
+  return new Date(Math.max(lauf.startAm.getTime(), ...zeiten));
 }
 
 export async function starteLauf(rolleRoh: unknown, jetzt = new Date()): Promise<StartAntwort> {
@@ -165,6 +187,17 @@ export async function starteLauf(rolleRoh: unknown, jetzt = new Date()): Promise
   if (einst.motor[rolle] !== "abo") {
     throw new ArbeiterFehler(409, `${ROLLE_VON[rolle].name} läuft in der App. Auf /admin/marketing/team den Motor auf „Claude Code“ stellen.`);
   }
+  // Ein Schluessel fuer alle Abo-Rollen, BEWUSST: je Rolle eine eigene
+  // Cloud-Umgebung waere viermal so viel Einrichtung. Was eine Routine, die
+  // sich als andere Rolle ausgibt, anrichten kann, bleibt klein — jeder
+  // Vorschlag wartet auf dein Ja, und je Rolle gibt es hoechstens
+  // MAX_LAEUFE_JE_ROLLE_TAG Laeufe am Tag (Pruefung vom 10.10.2026).
+  const { tagesbeginnZuerich } = await import("./takt");
+  const [{ n: heute }] = await db
+    .select({ n: count() })
+    .from(marketingLaeufe)
+    .where(and(eq(marketingLaeufe.rolle, rolle), eq(marketingLaeufe.anlass, "abo"), ne(marketingLaeufe.status, "uebersprungen"), gt(marketingLaeufe.startAm, tagesbeginnZuerich(jetzt))));
+  if (Number(heute) >= MAX_LAEUFE_JE_ROLLE_TAG) throw new ArbeiterFehler(429, `${ROLLE_VON[rolle].name} lief heute schon ${heute}-mal (höchstens ${MAX_LAEUFE_JE_ROLLE_TAG}).`);
   const l = await ladeLagebild(jetzt, einst);
   const grund = await sperrgrund(rolle, l, jetzt);
   const auftraege = await offeneAuftraege(rolle);
@@ -176,20 +209,41 @@ export async function starteLauf(rolleRoh: unknown, jetzt = new Date()): Promise
     await db.insert(marketingLaeufe).values({ rolle, anlass: "abo", status: "uebersprungen", zusammenfassung: grund ?? nichts, endeAm: jetzt });
     return { ok: false, nichtsZuTun: true, grund: (grund ?? nichts) as string };
   }
+  // Ein laufender Lauf derselben Rolle: arbeitet er noch, wartet der neue.
+  // Steht er seit VERWAIST_NACH_MS still (die Routine ist abgestuerzt, ohne
+  // /ende), loest der neue ihn ab — sonst sperrte er die Rolle drei Stunden.
   const [laeuft] = await db
-    .select({ id: marketingLaeufe.id })
+    .select({ id: marketingLaeufe.id, startAm: marketingLaeufe.startAm, schritte: marketingLaeufe.schritte })
     .from(marketingLaeufe)
-    .where(and(eq(marketingLaeufe.rolle, rolle), eq(marketingLaeufe.anlass, "abo"), eq(marketingLaeufe.status, "laeuft"), gt(marketingLaeufe.startAm, new Date(jetzt.getTime() - LAUF_HOECHSTENS_MS))))
+    .where(and(eq(marketingLaeufe.rolle, rolle), eq(marketingLaeufe.anlass, "abo"), eq(marketingLaeufe.status, "laeuft")))
     .limit(1);
-  if (laeuft) throw new ArbeiterFehler(409, `Für ${ROLLE_VON[rolle].name} läuft schon ein Lauf (${laeuft.id.slice(0, 8)}).`);
+  if (laeuft) {
+    const still = jetzt.getTime() - letzteAktivitaet(laeuft).getTime();
+    if (still < VERWAIST_NACH_MS) {
+      throw new ArbeiterFehler(409, `Für ${ROLLE_VON[rolle].name} läuft schon ein Lauf (${laeuft.id.slice(0, 8)}, letzter Schritt vor ${Math.round(still / 60_000)} Min).`);
+    }
+    await db
+      .update(marketingLaeufe)
+      .set({ status: "fehler", fehler: `Abgelöst: seit ${Math.round(still / 60_000)} Minuten ohne Schritt, ein neuer Lauf hat begonnen.`, endeAm: jetzt })
+      .where(and(eq(marketingLaeufe.id, laeuft.id), eq(marketingLaeufe.status, "laeuft")));
+  }
 
   const anlass = auftraege > 0 && PLAN[rolle].tage.length === 0 ? "auftrag" : "takt";
-  const [lauf] = await db.insert(marketingLaeufe).values({ rolle, anlass: "abo", status: "laeuft", startAm: jetzt }).returning({ id: marketingLaeufe.id });
+  // Zwei gleichzeitige Starts: der eindeutige Index marketing_laeufe_abo_einer
+  // (Migration 0113) laesst nur einen laufenden Abo-Lauf je Rolle zu.
+  let laufId: string;
+  try {
+    const [lauf] = await db.insert(marketingLaeufe).values({ rolle, anlass: "abo", status: "laeuft", startAm: jetzt }).returning({ id: marketingLaeufe.id });
+    laufId = lauf.id;
+  } catch (err) {
+    if (istDoppelt(err)) throw new ArbeiterFehler(409, `Für ${ROLLE_VON[rolle].name} hat gerade ein anderer Lauf begonnen.`);
+    throw err;
+  }
   const stufe = einst.autonomie[rolle] ?? 1;
   const system = await baueSystem({ rolle, anlass, einst, uebersicht: l.uebersicht, budget: l.budget, kapazitaet: l.kapazitaet, jetzt });
   return {
     ok: true,
-    laufId: lauf.id,
+    laufId,
     rolle,
     stufe,
     system,
@@ -200,10 +254,26 @@ export async function starteLauf(rolleRoh: unknown, jetzt = new Date()): Promise
 }
 
 // ── Ein offener Lauf ───────────────────────────────────────────────────────
+//
+// GLEICHZEITIGKEIT: Der CMO arbeitet mit Ultracode, also mit parallelen
+// Agenten, die dieselbe laufId nutzen. Liest jeder Aufruf erst die Zaehler
+// und schreibt danach, kommen zwei gleichzeitige Vorschlaege beide an der
+// Grenze vorbei (Pruefung vom 10.10.2026). Deshalb laeuft jeder Werkzeug-
+// und Bild-Aufruf in einer Transaktion, die die Zeile des Laufs sperrt —
+// Aufrufe desselben Laufs warten aufeinander, andere Laeufe nicht.
+//
+// FOR NO KEY UPDATE, nicht FOR UPDATE: ein Vorschlag fuegt in
+// marketing_aktionen ein, deren Fremdschluessel auf diesen Lauf zeigt, und
+// die Pruefung des Fremdschluessels nimmt FOR KEY SHARE. FOR UPDATE wuerde
+// genau damit kollidieren — der Vorschlag (eigene Verbindung) wartete auf
+// unsere Transaktion, die auf den Vorschlag wartet.
 
-async function offenerLauf(laufIdRoh: unknown, jetzt: Date) {
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function offenerLauf(laufIdRoh: unknown, jetzt: Date, tx?: Tx) {
   if (typeof laufIdRoh !== "string" || !UUID.test(laufIdRoh)) throw new ArbeiterFehler(400, "laufId fehlt oder ist keine gültige ID.");
-  const [lauf] = await db.select().from(marketingLaeufe).where(eq(marketingLaeufe.id, laufIdRoh)).limit(1);
+  const abfrage = (tx ?? db).select().from(marketingLaeufe).where(eq(marketingLaeufe.id, laufIdRoh));
+  const [lauf] = tx ? await abfrage.for("no key update") : await abfrage.limit(1);
   if (!lauf || lauf.anlass !== "abo") throw new ArbeiterFehler(404, "Diesen Lauf gibt es nicht.");
   if (lauf.status !== "laeuft") throw new ArbeiterFehler(409, `Der Lauf ist ${lauf.status === "fertig" ? "schon beendet" : lauf.status}.`);
   if (jetzt.getTime() - lauf.startAm.getTime() > LAUF_HOECHSTENS_MS) throw new ArbeiterFehler(409, "Der Lauf ist abgelaufen (drei Stunden). Starte einen neuen.");
@@ -211,11 +281,11 @@ async function offenerLauf(laufIdRoh: unknown, jetzt: Date) {
   return { ...lauf, rolle: lauf.rolle as RolleId };
 }
 
-/** Haengt einen Schritt an — atomar in SQL, damit zwei gleichzeitige Aufrufe sich nicht ueberschreiben. */
-async function merkeSchritt(laufId: string, s: { werkzeug: string; eingabe: string; ergebnis: string }) {
-  await db
+/** Haengt einen Schritt an (mit Zeit — daran erkennt starteLauf einen verwaisten Lauf). */
+async function merkeSchritt(tx: Tx, laufId: string, s: { werkzeug: string; eingabe: string; ergebnis: string }, jetzt: Date) {
+  await tx
     .update(marketingLaeufe)
-    .set({ schritte: sql`${marketingLaeufe.schritte} || ${JSON.stringify([s])}::jsonb` })
+    .set({ schritte: sql`${marketingLaeufe.schritte} || ${JSON.stringify([{ ...s, am: jetzt.toISOString() }])}::jsonb` })
     .where(eq(marketingLaeufe.id, laufId));
 }
 
@@ -232,50 +302,49 @@ export async function rufeWerkzeug(
   /** Fuer Tests: die zweite Meinung von Marke & Recht (im Betrieb ein Modellaufruf in der App). */
   deps: { zweiteMeinung?: WerkzeugKontext["zweiteMeinung"] } = {},
 ): Promise<{ text: string; fehler: boolean }> {
-  const lauf = await offenerLauf(a.laufId, jetzt);
   if (typeof a.name !== "string" || !/^[a-z0-9_]{2,80}$/.test(a.name)) throw new ArbeiterFehler(400, "name fehlt oder ist ungültig.");
-  const schritte = Array.isArray(lauf.schritte) ? (lauf.schritte as { werkzeug?: string }[]) : [];
-  if (schritte.length >= MAX_SCHRITTE_JE_LAUF) throw new ArbeiterFehler(429, `Höchstens ${MAX_SCHRITTE_JE_LAUF} Werkzeugaufrufe je Lauf — schliess den Lauf mit /ende ab.`);
-  const einst = await ladeEinstellungen();
-  nochErlaubt(lauf.rolle, einst);
-  const stufe = einst.autonomie[lauf.rolle] ?? 1;
-  const werkzeuge = werkzeugeFuer(lauf.rolle, stufe, "takt");
-  // Die Grenzen zaehlen aus der Datenbank, nicht aus dem Speicher: jede
-  // Anfrage ist eine eigene Invocation.
-  const [{ n: vorschlaege }] = await db.select({ n: count() }).from(marketingAktionen).where(eq(marketingAktionen.laufId, lauf.id));
-  // Das Werbebudget und die Kapazitaet braucht nur ein Vorschlag — das
-  // Lagebild ist teuer (mehrere Abfragen), fuer ein Lese-Werkzeug unnoetig.
-  const brauchtGeld = a.name.startsWith("vorschlag_");
-  const l = brauchtGeld ? await ladeLagebild(jetzt, einst) : null;
-  const kontext: WerkzeugKontext = {
-    rolle: lauf.rolle,
-    laufId: lauf.id,
-    anlass: "takt",
-    einst,
-    geld: { werbebudgetRappen: l?.budget.budgetRappen ?? 0, kapazitaet: l?.kapazitaet ?? { ok: false, grund: "nicht gelesen" } },
-    zweiteMeinung: deps.zweiteMeinung ?? zweiteMeinungFuer(einst),
-    jetzt,
-    vorschlaege: Number(vorschlaege),
-    lesungen: schritte.filter((s) => s.werkzeug === "regeln_lesen").length,
-    motor: "abo",
-  };
-  const e = await fuehreWerkzeugAus(werkzeuge, a.name, a.eingabe, kontext);
-  await merkeSchritt(lauf.id, { werkzeug: a.name, eingabe: JSON.stringify(a.eingabe ?? {}).slice(0, 400), ergebnis: e.text.slice(0, 600) });
-  return e;
+  const name = a.name;
+  return db.transaction(async (tx) => {
+    const lauf = await offenerLauf(a.laufId, jetzt, tx);
+    const schritte = Array.isArray(lauf.schritte) ? (lauf.schritte as Schritt[]) : [];
+    if (schritte.length >= MAX_SCHRITTE_JE_LAUF) throw new ArbeiterFehler(429, `Höchstens ${MAX_SCHRITTE_JE_LAUF} Werkzeugaufrufe je Lauf — schliess den Lauf mit /ende ab.`);
+    const einst = await ladeEinstellungen();
+    nochErlaubt(lauf.rolle, einst);
+    const stufe = einst.autonomie[lauf.rolle] ?? 1;
+    const werkzeuge = werkzeugeFuer(lauf.rolle, stufe, "takt");
+    // Die Grenzen zaehlen aus der Datenbank, nicht aus dem Speicher: jede
+    // Anfrage ist eine eigene Invocation. Die Sperre oben haelt sie ehrlich.
+    const [{ n: vorschlaege }] = await tx.select({ n: count() }).from(marketingAktionen).where(eq(marketingAktionen.laufId, lauf.id));
+    // Das Werbebudget und die Kapazitaet braucht nur ein Vorschlag — das
+    // Lagebild ist teuer (mehrere Abfragen), fuer ein Lese-Werkzeug unnoetig.
+    const l = name.startsWith("vorschlag_") ? await ladeLagebild(jetzt, einst) : null;
+    const kontext: WerkzeugKontext = {
+      rolle: lauf.rolle,
+      laufId: lauf.id,
+      anlass: "takt",
+      einst,
+      geld: { werbebudgetRappen: l?.budget.budgetRappen ?? 0, kapazitaet: l?.kapazitaet ?? { ok: false, grund: "nicht gelesen" } },
+      zweiteMeinung: deps.zweiteMeinung ?? zweiteMeinungFuer(einst),
+      jetzt,
+      vorschlaege: Number(vorschlaege),
+      lesungen: schritte.filter((s) => s.werkzeug === "regeln_lesen").length,
+      motor: "abo",
+    };
+    const e = await fuehreWerkzeugAus(werkzeuge, name, a.eingabe, kontext);
+    await merkeSchritt(tx, lauf.id, { werkzeug: name, eingabe: JSON.stringify(a.eingabe ?? {}).slice(0, 400), ergebnis: e.text.slice(0, 600) }, jetzt);
+    return e;
+  });
 }
 
 // ── Bilder ─────────────────────────────────────────────────────────────────
 
 export async function speichereBild(a: { laufId: unknown; format: unknown; daten: Uint8Array }, jetzt = new Date()): Promise<{ bildId: string; format: Format; bytes: number }> {
-  const lauf = await offenerLauf(a.laufId, jetzt);
-  nochErlaubt(lauf.rolle, await ladeEinstellungen());
-  if (!MIT_BILDERN.has(lauf.rolle)) throw new ArbeiterFehler(403, `${ROLLE_VON[lauf.rolle].name} lädt keine Bilder hoch.`);
   if (a.format !== "hoch" && a.format !== "quadrat") throw new ArbeiterFehler(400, "format muss hoch oder quadrat sein.");
   const format = a.format as Format;
   if (a.daten.byteLength === 0) throw new ArbeiterFehler(400, "Kein Bild im Rumpf.");
   if (a.daten.byteLength > MAX_BILD_BYTES) throw new ArbeiterFehler(413, `Höchstens ${MAX_BILD_BYTES / 1024 / 1024} MB.`);
-  const [{ n }] = await db.select({ n: count() }).from(marketingBilder).where(eq(marketingBilder.laufId, lauf.id));
-  if (Number(n) >= MAX_BILDER_JE_LAUF) throw new ArbeiterFehler(429, `Höchstens ${MAX_BILDER_JE_LAUF} Bilder je Lauf.`);
+  // Erst das Bild pruefen und neu kodieren (rechenintensiv), dann die Sperre
+  // fuer die Zaehler und das Einfuegen — so wartet niemand auf sharp.
   const sharp = (await import("sharp")).default;
   let meta: { format?: string; width?: number; height?: number };
   try {
@@ -288,15 +357,24 @@ export async function speichereBild(a: { laufId: unknown; format: unknown; daten
   if (meta.width !== soll.breite || meta.height !== soll.hoehe) {
     throw new ArbeiterFehler(422, `Das Bild ist ${meta.width}×${meta.height}, das Format ${format} braucht genau ${soll.breite}×${soll.hoehe}.`);
   }
-  // Neu kodiert: ohne Metadaten (sharp nimmt sie ohne withMetadata nicht mit),
-  // und Instagram bekommt immer ein sauberes PNG.
-  const png = await sharp(a.daten).png({ compressionLevel: 9 }).toBuffer();
-  const [b] = await db
-    .insert(marketingBilder)
-    .values({ laufId: lauf.id, rolle: lauf.rolle, format, png, bytes: png.byteLength, sha256: createHash("sha256").update(png).digest("hex"), createdAt: jetzt })
-    .returning({ id: marketingBilder.id });
-  await merkeSchritt(lauf.id, { werkzeug: "bild_hochladen", eingabe: `${format} ${a.daten.byteLength} Bytes`, ergebnis: b.id });
-  return { bildId: b.id, format, bytes: png.byteLength };
+  // Neu kodiert: ohne Metadaten (sharp nimmt sie ohne withMetadata nicht mit).
+  const png = await sharp(a.daten, { limitInputPixels: 4096 * 4096 }).png({ compressionLevel: 9 }).toBuffer();
+  return db.transaction(async (tx) => {
+    const lauf = await offenerLauf(a.laufId, jetzt, tx);
+    nochErlaubt(lauf.rolle, await ladeEinstellungen());
+    if (!MIT_BILDERN.has(lauf.rolle)) throw new ArbeiterFehler(403, `${ROLLE_VON[lauf.rolle].name} lädt keine Bilder hoch.`);
+    const [{ n }] = await tx.select({ n: count() }).from(marketingBilder).where(eq(marketingBilder.laufId, lauf.id));
+    if (Number(n) >= MAX_BILDER_JE_LAUF) throw new ArbeiterFehler(429, `Höchstens ${MAX_BILDER_JE_LAUF} Bilder je Lauf.`);
+    const { tagesbeginnZuerich } = await import("./takt");
+    const [{ n: tag }] = await tx.select({ n: count() }).from(marketingBilder).where(gt(marketingBilder.createdAt, tagesbeginnZuerich(jetzt)));
+    if (Number(tag) >= MAX_BILDER_JE_TAG) throw new ArbeiterFehler(429, `Heute schon ${tag} Bilder hochgeladen (höchstens ${MAX_BILDER_JE_TAG} je Tag).`);
+    const [b] = await tx
+      .insert(marketingBilder)
+      .values({ laufId: lauf.id, rolle: lauf.rolle, format, png, bytes: png.byteLength, sha256: createHash("sha256").update(png).digest("hex"), createdAt: jetzt })
+      .returning({ id: marketingBilder.id });
+    await merkeSchritt(tx, lauf.id, { werkzeug: "bild_hochladen", eingabe: `${format} ${a.daten.byteLength} Bytes`, ergebnis: b.id }, jetzt);
+    return { bildId: b.id, format, bytes: png.byteLength };
+  });
 }
 
 /** Das PNG einer eigenen Folie (lib/marketing/bilderSpeicher.ts — schmal, damit die oeffentliche Bild-Route nicht den halben Coach laedt). */

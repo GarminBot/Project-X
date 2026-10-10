@@ -1,5 +1,5 @@
 -- Marketing-Zentrale: Folien, die eine Claude-Code-Routine selbst gestaltet
--- (lib/marketing/arbeiter.ts). Nur HINZUFUEGEN — also zuerst gegen
+-- (lib/marketing/arbeiter.ts), und ein eindeutiger Index fuer laufende Abo-Laeufe. Nur HINZUFUEGEN — also zuerst gegen
 -- Produktion, dann der Code. Von Hand geschrieben wie 0112 (der Snapshot liegt
 -- hinter dem Schema).
 CREATE TABLE IF NOT EXISTS "marketing_bilder" (
@@ -19,6 +19,9 @@ EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "marketing_bilder_zeit" ON "marketing_bilder" USING btree ("created_at");--> statement-breakpoint
 CREATE INDEX IF NOT EXISTS "marketing_bilder_lauf" ON "marketing_bilder" USING btree ("lauf_id");--> statement-breakpoint
+-- Hoechstens EIN laufender Abo-Lauf je Rolle — zwei gleichzeitige Starts einer
+-- Routine legen sonst zwei an (lib/marketing/arbeiter.ts starteLauf).
+CREATE UNIQUE INDEX IF NOT EXISTS "marketing_laeufe_abo_einer" ON "marketing_laeufe" USING btree ("rolle") WHERE "anlass" = 'abo' AND "status" = 'laeuft';--> statement-breakpoint
 -- ── RLS wie in 0075_rls_riegel ───────────────────────────────────────────────
 DO $$
 DECLARE

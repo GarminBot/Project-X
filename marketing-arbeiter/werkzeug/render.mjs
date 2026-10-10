@@ -59,7 +59,14 @@ try {
     await Promise.all([...document.images].map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; }))));
   });
   const befund = await seite.evaluate(({ width, height }) => {
-    const schrift = document.fonts.check('800 64px "Schibsted Grotesk"') && document.fonts.check('400 34px "Schibsted Grotesk"');
+    // NICHT document.fonts.check(): das meldet true, wenn gar keine passende
+    // Schrift im Satz liegt (Spezifikation) — also genau dann, wenn
+    // signalrot.css fehlt oder fonts.googleapis.com gesperrt ist.
+    // Der Browser laedt nur die Schnitte, die auf der Folie vorkommen — also:
+    // mindestens einer geladen, und die Folie benutzt die Schrift auch.
+    const geladen = [...document.fonts].filter((f) => f.family.replace(/["']/g, "") === "Schibsted Grotesk" && f.status === "loaded");
+    const benutzt = getComputedStyle(document.body).fontFamily.includes("Schibsted Grotesk");
+    const schrift = geladen.length > 0 && benutzt;
     const ueber = [...document.querySelectorAll("body *")]
       .filter((e) => {
         const r = e.getBoundingClientRect();

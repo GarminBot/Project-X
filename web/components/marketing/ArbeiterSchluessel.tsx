@@ -31,7 +31,7 @@ export default function ArbeiterSchluessel({ vorhanden }: { vorhanden: boolean }
           <button type="button" onClick={() => kopieren(ergebnis.schluessel)} className="knopf-zweit-klein">
             {kopiert ? "Kopiert" : "Kopieren"}
           </button>
-          <span className="text-[12px] text-muted">Als „Network Secret“ in die Cloud-Umgebung der Routinen (Anleitung Schritt 9). Nirgends sonst ablegen.</span>
+          <span className="text-[12px] text-muted">Als „Network Secret“ in die Cloud-Umgebung der Routinen (ANLEITUNG-MARKETING.md, Schritt 11). Nirgends sonst ablegen.</span>
         </div>
       </div>
     );
@@ -40,8 +40,9 @@ export default function ArbeiterSchluessel({ vorhanden }: { vorhanden: boolean }
     <form action={aktion} className="space-y-2">
       {ergebnis && "fehler" in ergebnis && <p className="text-[12.5px] text-rose-700 dark:text-rose-400">{ergebnis.fehler}</p>}
       <button type="submit" disabled={laeuft} className="knopf-zweit-klein">
-        {laeuft ? "…" : vorhanden ? "Neuen Schlüssel erzeugen (der alte gilt dann nicht mehr)" : "Schlüssel erzeugen"}
+        {laeuft ? "…" : vorhanden ? "Neuen Schlüssel erzeugen" : "Schlüssel erzeugen"}
       </button>
+      {vorhanden && <p className="text-[12px] text-muted">Der alte gilt danach nicht mehr — die Routinen brauchen dann den neuen.</p>}
     </form>
   );
 }

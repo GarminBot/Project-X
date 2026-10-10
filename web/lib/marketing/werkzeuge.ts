@@ -460,6 +460,17 @@ const kreativVorschlagen: Werkzeug = {
     ),
   },
   ausfuehren: async (e, k) => {
+    // Eigene Folien gleich hier pruefen (gibt es das Bild, passt das Format?)
+    // — sonst merkt es erst der Vorschlag von Social oder Meta, Tage spaeter.
+    const varianten = Array.isArray(e.varianten) ? (e.varianten as { vorlage?: unknown; bild?: unknown }[]) : [];
+    const eigene = varianten.filter((v) => v.vorlage === "eigen").map((v) => String(v.bild ?? ""));
+    if (eigene.length) {
+      const format = e.fuer === "meta" ? "quadrat" : "hoch";
+      const { ladeEigenesBild } = await import("./bilderSpeicher");
+      for (const id of eigene) {
+        if (!(await ladeEigenesBild(id, format))) return `Die eigene Folie ${id || "(ohne bild)"} gibt es nicht im Format ${format} — erst hochladen, dann die Bild-ID verwenden.`;
+      }
+    }
     const id = await neuesWissen({
       art: "kreativ",
       titel: `Kreativ für ${text(e.fuer, 20)}`,

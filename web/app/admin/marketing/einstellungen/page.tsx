@@ -195,7 +195,7 @@ export default async function Einstellungen({ searchParams }: { searchParams: Pr
         </div>
       </Karte>
 
-      <Karte titel="Claude Code (dein Abo)" id="claude-code">
+      <Karte titel="Claude Code (dein Abo)" id="abo-zugang">
         <div className="space-y-3 text-[13px] leading-relaxed">
           <p className="text-muted">
             Rollen mit dem Motor „Claude Code“ arbeiten in einer Routine unter deinem Claude-Abo (Opus 5.5) und holen sich ihren Auftrag hier ab. Die App ruft Claude dabei nie mit deinem Abo auf — sie

@@ -98,6 +98,19 @@ export function faelligeRollen(a: {
   return raus;
 }
 
+/**
+ * Welche Rollen heute (Zuercher Tag) schon gelaufen sind — auch ueber eine
+ * Claude-Code-Routine (anlass "abo"). Ohne die Routinen-Laeufe liefe eine
+ * Rolle, die heute ueber das Abo lief und danach zurueck in die App gestellt
+ * wurde, am selben Tag ein zweites Mal (Pruefung vom 10.10.2026).
+ */
+export async function heuteGelaufen(jetzt: Date): Promise<{ rolle: string; status: string }[]> {
+  return db
+    .select({ rolle: marketingLaeufe.rolle, status: marketingLaeufe.status })
+    .from(marketingLaeufe)
+    .where(and(gte(marketingLaeufe.startAm, tagesbeginnZuerich(jetzt)), inArray(marketingLaeufe.anlass, ["takt", "auftrag", "abo"])));
+}
+
 export type TaktErgebnis = {
   am: string;
   aus?: string;
@@ -210,6 +223,8 @@ export async function marketingTakt(opts: { jetzt?: Date; mitRollen?: boolean } 
   await schritt("Aufräumen", async () => {
     const b = await belebeOhneVerbindung(jetzt);
     const v = await verfalle(jetzt);
+    const { raeumeBilderAuf } = await import("./bilderSpeicher");
+    const bilder = await raeumeBilderAuf(jetzt);
     const h = await raeumeHaengendeAuf(jetzt);
     // Ein Lauf, den Vercel mitten in der Arbeit beendet hat, bliebe sonst fuer
     // immer „laeuft“ — und zaehlte als „heute gelaufen“, ohne etwas zu sagen.
@@ -226,7 +241,7 @@ export async function marketingTakt(opts: { jetzt?: Date; mitRollen?: boolean } 
       .where(and(eq(marketingLaeufe.status, "laeuft"), eq(marketingLaeufe.anlass, "abo"), lt(marketingLaeufe.startAm, new Date(jetzt.getTime() - LAUF_HOECHSTENS_MS))))
       .returning({ id: marketingLaeufe.id });
     l.push(...abo);
-    return b || v || h || l.length ? `${b} zurück zur Verbindung, ${v} verfallen, ${h} hängende Ausführungen, ${l.length} abgebrochene Läufe` : undefined;
+    return b || v || h || l.length || bilder ? `${b} zurück zur Verbindung, ${v} verfallen, ${h} hängende Ausführungen, ${l.length} abgebrochene Läufe, ${bilder} alte Bilder` : undefined;
   });
   ergebnis.schritte.push(...(await kostenAbgleich(einst, jetzt).catch((err) => [{ schritt: "Kosten", ok: false, text: String(err) }])));
 
@@ -257,11 +272,7 @@ export async function marketingTakt(opts: { jetzt?: Date; mitRollen?: boolean } 
 
   if (opts.mitRollen !== false) {
     await schritt("Rollen", async () => {
-      const heute = tagesbeginnZuerich(jetzt);
-      const gelaufen = await db
-        .select({ rolle: marketingLaeufe.rolle, status: marketingLaeufe.status })
-        .from(marketingLaeufe)
-        .where(and(gte(marketingLaeufe.startAm, heute), inArray(marketingLaeufe.anlass, ["takt", "auftrag"])));
+      const gelaufen = await heuteGelaufen(jetzt);
       const auftraege = (await ladeWissen(["auftrag"])).map((w) => (w.daten as { an?: string } | null)?.an).filter(Boolean) as RolleId[];
       const faellig = faelligeRollen({
         jetzt,

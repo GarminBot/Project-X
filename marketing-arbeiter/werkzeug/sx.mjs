@@ -51,13 +51,17 @@ function rufe(pfad, { methode = "POST", json, datei, typ } = {}) {
   if (datei) args.push("-H", `content-type: ${typ}`, "--data-binary", `@${datei}`);
   args.push(`${BASIS}${pfad}`);
   let aus;
+  let fehler = null;
   try {
     aus = execFileSync("curl", args, { input, encoding: "utf8", maxBuffer: 20 * 1024 * 1024 });
   } catch (err) {
-    stopp(`Die App ist nicht erreichbar (${APP}): ${String(err.stderr ?? err.message).trim().slice(0, 300)}`);
+    fehler = err;
   } finally {
+    // Zuerst die Datei mit dem Schluessel weg — stopp() beendet den Prozess
+    // sofort, ein finally danach liefe nicht mehr.
     if (kopf) rmSync(kopf, { force: true });
   }
+  if (fehler) stopp(`Die App ist nicht erreichbar (${APP}): ${String(fehler.stderr ?? fehler.message).trim().slice(0, 300)}`);
   const i = aus.lastIndexOf("\n");
   const status = Number(aus.slice(i + 1));
   const rumpf = aus.slice(0, i);

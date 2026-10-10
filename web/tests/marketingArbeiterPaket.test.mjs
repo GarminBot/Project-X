@@ -192,6 +192,20 @@ test("Jeder Werkzeugname in der Anleitung gibt es in der App", () => {
   assert.deepEqual(genannt.filter((n) => !alle.has(n)), [], "in der Anleitung genannt, in der App unbekannt");
 });
 
+test("Jede Rollen-Anleitung nennt nur Werkzeuge, die genau diese Rolle hat", () => {
+  const werkzeugName = /`([a-z]+(?:_[a-z]+)+)`/g;
+  const istWerkzeug = (n) => /_(lesen|vorschlagen|erteilen|schreiben|festhalten|erledigt|ideen)$|^vorschlag_/.test(n);
+  const fremd = [];
+  for (const datei of readdirSync(join(PAKET, "rollen"))) {
+    const rolle = datei.replace(/\.md$/, "");
+    assert.ok(ROLLEN_IDS.includes(rolle), `rollen/${datei} gehoert zu keiner Rolle`);
+    const eigene = new Set(werkzeugeFuer(rolle, 3, "takt").map((w) => w.definition.name));
+    const text = readFileSync(join(PAKET, "rollen", datei), "utf8");
+    for (const m of text.matchAll(werkzeugName)) if (istWerkzeug(m[1]) && !eigene.has(m[1])) fremd.push(`${rolle}: ${m[1]}`);
+  }
+  assert.deepEqual(fremd, [], "eine Anleitung schickt die Rolle zu einem Werkzeug, das sie nicht hat");
+});
+
 test("Jeder Endpunkt, den der Client ruft, gibt es als Route", () => {
   const quelle = readFileSync(SX, "utf8");
   const pfade = [...new Set([...quelle.matchAll(/rufe\(`?"?(\/[a-z]+)/g)].map((m) => m[1]))];
@@ -221,4 +235,32 @@ test("Veroeffentlichen: CLAUDE.md entsteht erst im Ziel — im App-Repo gibt es 
     assert.equal(einst.effortLevel, "xhigh");
     assert.equal(einst.ultracode === true, variante === "cmo", "Ultracode nur fuer den CMO");
   }
+});
+
+// ── Aus der Pruefung vom 10.10.2026 ────────────────────────────────────────
+
+test("Client: ist die App nicht erreichbar, bleibt die Datei mit dem Schluessel trotzdem nicht liegen", async () => {
+  const r = await (async () => {
+    try {
+      await ausfuehren(process.execPath, [SX, "lage"], { cwd: ordner, encoding: "utf8", timeout: 60_000, env: { ...process.env, SNIIXX_APP: "http://127.0.0.1:9", SNIIXX_SCHLUESSEL: schluessel } });
+      return { code: 0, aus: "" };
+    } catch (err) {
+      return { code: err.code ?? 1, aus: `${err.stdout ?? ""}${err.stderr ?? ""}` };
+    }
+  })();
+  assert.equal(r.code, 1);
+  assert.match(r.aus, /nicht erreichbar/);
+  const sx = join(ordner, ".sx");
+  assert.equal(existsSync(sx) ? readdirSync(sx).filter((d) => d.startsWith("kopf-")).length : 0, 0, "keine Datei mit dem Schluessel");
+});
+
+test("Renderer: ohne Signalrot-CSS warnt er, dass die Schrift fehlt — statt «geladen» zu melden", { skip: playwrightOrt ? false : "Playwright nicht gefunden (SX_PLAYWRIGHT setzen)" }, async () => {
+  const html = join(ordner, "ohne-css.html");
+  writeFileSync(html, '<!doctype html><html><head><meta charset="utf-8"></head><body style="width:1080px;height:1350px"><h1 style="font-size:80px">Ohne CSS</h1></body></html>');
+  const aus = execFileSync(process.execPath, [join(PAKET, "werkzeug", "render.mjs"), html, "hoch", join(ordner, "ohne-css.png")], {
+    encoding: "utf8",
+    env: { ...process.env, SX_PLAYWRIGHT: playwrightOrt },
+    timeout: 120_000,
+  });
+  assert.match(aus, /NICHT geladen/);
 });

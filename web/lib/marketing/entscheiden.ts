@@ -7,6 +7,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { marketingAktionen } from "@/db/schema";
+import { eigeneBilder } from "./aktionen";
 import { entscheide, fuehreFaelligeAus, WARTEN_AUF_VERBINDUNG_TAGE, type Entscheid } from "./aktionenRepo";
 import { machRueckgaengig, standardAusfuehrer } from "./ausfuehrung";
 import { schliesseNachricht } from "./freigabeTelegram";
@@ -22,7 +23,22 @@ const STATUS_TEXT: Record<string, string> = {
   rueckgaengig: "rückgängig gemacht",
 };
 
-export async function entscheideUndFuehreAus(id: string, e: Entscheid, wunsch?: string): Promise<{ ok: boolean; kurz: string }> {
+export async function entscheideUndFuehreAus(
+  id: string,
+  e: Entscheid,
+  wunsch?: string,
+  /** ueberTelegram: der Knopf in Telegram — dort zaehlt ein Ja fuer eigene Folien nur, wenn die Bilder nachweislich gezeigt wurden. */
+  opts: { ueberTelegram?: boolean } = {},
+): Promise<{ ok: boolean; kurz: string }> {
+  if (e === "ja" && opts.ueberTelegram) {
+    // Eine selbst gestaltete Folie geht nie ohne deinen Blick hinaus
+    // (schlageVor). In Telegram heisst das: die Bilder standen ueber der
+    // Nachricht (freigabeTelegram.ts meldeWartende). Sonst nur auf der Seite.
+    const [a] = await db.select({ typ: marketingAktionen.typ, nutzlast: marketingAktionen.nutzlast, telegram: marketingAktionen.telegram }).from(marketingAktionen).where(eq(marketingAktionen.id, id)).limit(1);
+    if (a && eigeneBilder(a.typ, a.nutzlast as Record<string, unknown>).length && (a.telegram as { bilderGezeigt?: boolean } | null)?.bilderGezeigt !== true) {
+      return { ok: false, kurz: "Selbst gestaltete Bilder — bitte auf der Seite ansehen und dort freigeben." };
+    }
+  }
   const r = await entscheide(id, e, wunsch);
   if (!r.ok) return { ok: false, kurz: `Schon entschieden: ${STATUS_TEXT[r.status] ?? r.status}.` };
   if (e !== "ja") {

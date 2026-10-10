@@ -113,7 +113,7 @@ async function tg(method: string, params?: Record<string, unknown>) {
  * Bewusst NICHT ueber sendMessage — deren Marker-Logik gehoert zum Coach,
  * und eine Freigabe an den Betreiber ist keine Coach-Nachricht.
  */
-export async function telegramAufruf(method: "sendMessage" | "editMessageText" | "editMessageReplyMarkup", params: Record<string, unknown>) {
+export async function telegramAufruf(method: "sendMessage" | "editMessageText" | "editMessageReplyMarkup" | "sendPhoto" | "sendMediaGroup", params: Record<string, unknown>) {
   return tg(method, params);
 }
 
@@ -732,7 +732,7 @@ async function handleKnopf(k: NonNullable<TgUpdate["callback_query"]>) {
       return;
     }
     const { entscheideUndFuehreAus } = await import("./marketing/entscheiden");
-    const r = await entscheideUndFuehreAus(daten.aktionId, daten.entscheid);
+    const r = await entscheideUndFuehreAus(daten.aktionId, daten.entscheid, undefined, { ueberTelegram: true });
     await quittiere(r.kurz.slice(0, 190));
     return;
   }

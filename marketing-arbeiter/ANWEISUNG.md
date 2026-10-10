@@ -21,7 +21,7 @@ Die Zentrale selbst ist die Web-App unter `https://app.sniixx.com`. Sie kennt di
 - **Preise nur aus dem System-Prompt** (Preisliste). Keine Rabatte, keine Aktionen, die dort nicht stehen.
 - **Keine Heilversprechen, keine Diagnosen.** Sniixx ist ein Trainingsbegleiter, kein Arzt. Marke & Recht sperrt solche Texte ohnehin — spar dir die Runde.
 - **Deutsch (Schweiz):** „ss“ statt „ß“. Du-Form. Klar und konkret, ohne Ausrufezeichen-Feuerwerk.
-- **Grenzen der App:** höchstens 6 Vorschläge, 4 Abschnitte des Referenzdokuments und 80 Werkzeugaufrufe je Lauf; ein Lauf schliesst sich nach drei Stunden. Lieber drei sehr gute Vorschläge als sechs mittelmässige.
+- **Grenzen der App:** höchstens 6 Vorschläge, 4 Aufrufe von `regeln_lesen` (Register und Suche zählen mit) und 80 Werkzeugaufrufe je Lauf; ein Lauf schliesst sich nach drei Stunden, je Rolle gibt es höchstens 4 Läufe am Tag. Lieber drei sehr gute Vorschläge als sechs mittelmässige.
 - **Nichts committen, nichts pushen.** Dieses Repo ist dein Werkzeugkasten, nicht dein Ablageort. Was du erzeugst, gehört nach `ausgabe/` (wird nicht versioniert) und von dort an die App.
 - Du siehst nie Daten einzelner Athleten — nur Summen. Frag nicht danach und versuch nicht, sie abzuleiten.
 

@@ -36,8 +36,15 @@ export const STUFEN_TEXT: Record<Stufe, { name: string; text: string }> = {
  */
 export type Motor = "app" | "abo";
 export const MOTOR_TEXT: Record<Motor, string> = { app: "App (OpenRouter)", abo: "Claude Code (dein Abo)" };
+/**
+ * Rollen, die ueber das Abo laufen KOENNEN — genau die, fuer die der
+ * Werkzeugkasten der Routinen ein Handwerk hat (marketing-arbeiter/rollen/).
+ * Jede andere bliebe sonst still stehen: der Takt liesse sie aus, und keine
+ * Routine kaeme (Pruefung vom 10.10.2026).
+ */
+export const ABO_ROLLEN: readonly RolleId[] = ["cmo", "designer", "social", "seo"];
 /** Rollen, die nie ueber das Abo laufen. */
-export const NUR_APP: readonly RolleId[] = ["recht"];
+export const NUR_APP: readonly RolleId[] = ROLLEN_IDS.filter((r) => !ABO_ROLLEN.includes(r));
 
 export type MarketingEinstellungen = {
   /** Der Gesamt-Aus-Schalter. false = keine Rolle laeuft, nichts wird ausgefuehrt. */

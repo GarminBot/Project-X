@@ -2,7 +2,7 @@
 // lokale Datenbank — ueber die echten Routen, wo es geht: Schluessel, Drossel,
 // Start, Werkzeuge mit den Grenzen der App, eigene Bilder, Abschluss. Und dass
 // die App dabei nie selbst ein Modell ruft, ausser der zweiten Meinung.
-import { test, before, after } from "node:test";
+import { test, before, beforeEach, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -14,13 +14,24 @@ for (const zeile of ENV.split(String.fromCharCode(10))) {
 }
 if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) throw new Error("Nur gegen eine lokale Datenbank.");
 
-// Telegram abfangen — /ende meldet neue Freigaben sofort.
+// Telegram abfangen — /ende meldet neue Freigaben sofort. Ein Platzhalter-Token, damit der
+// Versand bis zum abgefangenen Netzaufruf kommt.
+process.env.TELEGRAM_BOT_TOKEN ||= "123456:test-token";
 const echtesFetch = globalThis.fetch;
-const netz = { telegram: [], fremd: [] };
+const netz = { telegram: [], fremd: [], fotoFehler: false };
 globalThis.fetch = async (u, init) => {
   const url = String(u);
   if (url.includes("api.telegram.org")) {
-    netz.telegram.push(url);
+    let body = {};
+    try {
+      body = JSON.parse(init?.body ?? "{}");
+    } catch {
+      body = {};
+    }
+    netz.telegram.push({ url, body });
+    if (netz.fotoFehler && (url.endsWith("/sendPhoto") || url.endsWith("/sendMediaGroup"))) {
+      return new Response(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request: wrong file identifier/HTTP URL specified" }), { status: 400, headers: { "content-type": "application/json" } });
+    }
     return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { headers: { "content-type": "application/json" } });
   }
   netz.fremd.push(url);
@@ -30,10 +41,13 @@ globalThis.fetch = async (u, init) => {
 // Alle Importe VOR dem ersten test() (CLAUDE.md, Morgennachricht 01.10.).
 const { db } = await import("../db/index.ts");
 const S = await import("../db/schema.ts");
-const { eq, inArray, like } = await import("drizzle-orm");
+const { count, eq, inArray, like } = await import("drizzle-orm");
 const A = await import("../lib/marketing/arbeiter.ts");
 const E = await import("../lib/marketing/einstellungen.ts");
-const { faelligeRollen, marketingTakt, TAKT_SETTINGS_ID } = await import("../lib/marketing/takt.ts");
+const { faelligeRollen, heuteGelaufen, marketingTakt, TAKT_SETTINGS_ID } = await import("../lib/marketing/takt.ts");
+const { raeumeBilderAuf } = await import("../lib/marketing/bilderSpeicher.ts");
+const { meldeWartende } = await import("../lib/marketing/freigabeTelegram.ts");
+const { entscheideUndFuehreAus } = await import("../lib/marketing/entscheiden.ts");
 const { vergissBetreiber } = await import("../lib/marketing/betreiber.ts");
 const { neuesWissen } = await import("../lib/marketing/wissen.ts");
 const { bildUrl } = await import("../lib/marketing/bilder.ts");
@@ -74,12 +88,23 @@ before(async () => {
   await db.insert(S.users).values({ id: admin, email: `${MARKER.toLowerCase()}@test.local`, name: `Admin ${MARKER}` });
   await db.insert(S.athleteProfiles).values({ userId: admin, role: "admin" });
   angelegt.users.push(admin);
+  // Telegram fuer die Freigaben: der Test-Admin bekommt eine Verknuepfung.
+  await db.insert(S.connections).values({ userId: admin, provider: "telegram", externalId: "987650" }).onConflictDoNothing();
   vergissBetreiber();
   await E.speichereEinstellungen(
-    { ...E.VORGABEN, motor: { ...E.VORGABEN.motor, social: "abo", designer: "abo", seo: "abo", recht: "abo" }, autonomie: { ...E.VORGABEN.autonomie, social: 3 } },
+    { ...E.VORGABEN, motor: { ...E.VORGABEN.motor, social: "abo", designer: "abo", seo: "abo", recht: "abo", analyst: "abo" }, autonomie: { ...E.VORGABEN.autonomie, social: 3 } },
     null,
   );
   SCHLUESSEL = await A.erzeugeSchluessel(null);
+});
+
+/** Vor jedem Test ohne Abo-Laeufe — sonst stoesst die Tagesgrenze (4 je Rolle) an Laeufe der Tests davor. Lokal sind es nur Testdaten. */
+beforeEach(async () => {
+  const ids = (await db.select({ id: S.marketingLaeufe.id }).from(S.marketingLaeufe).where(eq(S.marketingLaeufe.anlass, "abo"))).map((r) => r.id);
+  if (!ids.length) return;
+  await db.delete(S.marketingAktionen).where(inArray(S.marketingAktionen.laufId, ids));
+  await db.delete(S.marketingBilder).where(inArray(S.marketingBilder.laufId, ids));
+  await db.delete(S.marketingLaeufe).where(inArray(S.marketingLaeufe.id, ids));
 });
 
 after(async () => {
@@ -110,7 +135,7 @@ test("Ohne oder mit falschem Schluessel kein Zugang — gespeichert ist nur der 
   assert.equal((await routeLage.GET(anfrage("/lage", { methode: "GET", schluessel: `sxm_${"x".repeat(43)}`, ip: "10.1.0.1" }))).status, 401);
   const ok = await antwort(await routeLage.GET(anfrage("/lage", { methode: "GET", ip: "10.1.0.1" })));
   assert.equal(ok.status, 200);
-  assert.deepEqual(ok.daten.ueberClaudeCode.sort(), ["designer", "seo", "social"], "recht laeuft nie ueber das Abo, auch wenn es gespeichert ist");
+  assert.deepEqual(ok.daten.ueberClaudeCode.sort(), ["designer", "seo", "social"], "recht und analyst laufen nie ueber das Abo, auch wenn es gespeichert ist — nur die vier Rollen mit Werkzeugkasten");
   const [z] = await db.select().from(S.engineSettings).where(eq(S.engineSettings.id, A.ARBEITER_SETTINGS_ID));
   assert.ok(!JSON.stringify(z.settings).includes(SCHLUESSEL), "der Schluessel steht nicht in der Datenbank");
   assert.equal(z.settings.hash.length, 64);
@@ -291,4 +316,159 @@ test("Takt: Rollen ueber Claude Code startet er nicht — und ihre Laeufe gelten
 
 test("Kein Modellaufruf der App ausser der zweiten Meinung — der Zugang selbst ruft kein Modell", () => {
   assert.equal(netz.fremd.filter((u) => /openrouter|anthropic/.test(u)).length, 0, netz.fremd.join(", "));
+});
+
+// ── Aus der Pruefung vom 10.10.2026 ────────────────────────────────────────
+
+const beitragMit = (i, folie) => ({
+  folien: [folie ?? { vorlage: "titel", titel: `Plan ${i}`, text: `Dein Plan passt sich an, Woche ${i}.` }],
+  beschriftung: `Beitrag ${i}: dein Plan kennt deine Nacht und deinen Kalender.`,
+  geplantFuer: new Date(Date.now() + (3 + i) * 86_400_000).toISOString(),
+  begruendung: `Test ${i}`,
+});
+
+test("Gleichzeitig: neun Vorschlaege auf einmal, genau sechs kommen durch — die Sperre auf dem Lauf haelt die Grenze", async () => {
+  const s = await A.starteLauf("social");
+  const langsam = async () => {
+    await new Promise((r) => setTimeout(r, 40));
+    return { urteil: "freigeben", gruende: [], aenderung: "" };
+  };
+  const r = await Promise.all(
+    Array.from({ length: 9 }, (_, i) => A.rufeWerkzeug({ laufId: s.laufId, name: "vorschlag_instagram_beitrag", eingabe: beitragMit(i) }, new Date(), { zweiteMeinung: langsam })),
+  );
+  const abgewiesen = r.filter((x) => /Höchstens 6 Vorschläge/.test(x.text));
+  assert.equal(abgewiesen.length, 3, r.map((x) => x.text.slice(0, 40)).join(" | "));
+  const [{ n }] = await db.select({ n: count() }).from(S.marketingAktionen).where(eq(S.marketingAktionen.laufId, s.laufId));
+  assert.equal(Number(n), 6);
+  assert.equal((await lauf(s.laufId)).schritte.length, 9, "jeder Aufruf ein Schritt, keiner verloren");
+});
+
+test("Gleichzeitig: zwei Starts derselben Rolle — genau einer laeuft", async () => {
+  const [a, b] = await Promise.allSettled([A.starteLauf("seo"), A.starteLauf("seo")]);
+  const gut = [a, b].filter((x) => x.status === "fulfilled" && x.value.ok);
+  const nein = [a, b].filter((x) => x.status === "rejected");
+  assert.equal(gut.length, 1);
+  assert.equal(nein.length, 1);
+  assert.equal(nein[0].reason.status, 409);
+  assert.match(nein[0].reason.message, /gerade ein anderer Lauf|läuft schon/);
+});
+
+test("Abgestuerzte Routine: ein still stehender Lauf wird nach 30 Minuten abgeloest, ein arbeitender nicht", async () => {
+  const s = await A.starteLauf("seo");
+  const vor = (min) => new Date(Date.now() - min * 60_000);
+  await db.update(S.marketingLaeufe).set({ startAm: vor(50), schritte: [{ werkzeug: "inhalte_lesen", eingabe: "", ergebnis: "", am: vor(5).toISOString() }] }).where(eq(S.marketingLaeufe.id, s.laufId));
+  await assert.rejects(() => A.starteLauf("seo"), /läuft schon/);
+  await db.update(S.marketingLaeufe).set({ schritte: [{ werkzeug: "inhalte_lesen", eingabe: "", ergebnis: "", am: vor(40).toISOString() }] }).where(eq(S.marketingLaeufe.id, s.laufId));
+  const neu = await A.starteLauf("seo");
+  assert.equal(neu.ok, true);
+  const alt = await lauf(s.laufId);
+  assert.equal(alt.status, "fehler");
+  assert.match(alt.fehler, /Abgelöst/);
+});
+
+test("Tagesgrenzen: hoechstens 4 Laeufe je Rolle und 60 Bilder am Tag", async () => {
+  for (let i = 0; i < 4; i++) await db.insert(S.marketingLaeufe).values({ rolle: "seo", anlass: "abo", status: "fertig", startAm: new Date(Date.now() - (i + 1) * 60_000) });
+  await assert.rejects(() => A.starteLauf("seo"), (err) => err.status === 429 && /4-mal/.test(err.message));
+  const s = await A.starteLauf("social");
+  const klein = await png(10, 10);
+  await db.insert(S.marketingBilder).values(Array.from({ length: 60 }, () => ({ rolle: `test-${MARKER}`, format: "hoch", png: klein, bytes: klein.byteLength, sha256: "x" })));
+  const gross = await png(1080, 1350);
+  await assert.rejects(() => A.speichereBild({ laufId: s.laufId, format: "hoch", daten: gross }), (err) => err.status === 429 && /60 je Tag/.test(err.message));
+  await db.delete(S.marketingBilder).where(eq(S.marketingBilder.rolle, `test-${MARKER}`));
+});
+
+test("Aufraeumen: unbenutzte Bilder nach 30 Tagen weg — verwendete und junge bleiben", async () => {
+  const klein = await png(10, 10);
+  const alt = new Date(Date.now() - 31 * 86_400_000);
+  const [weg] = await db.insert(S.marketingBilder).values({ rolle: `test-${MARKER}`, format: "hoch", png: klein, bytes: 1, sha256: "x", createdAt: alt }).returning();
+  const [benutzt] = await db.insert(S.marketingBilder).values({ rolle: `test-${MARKER}`, format: "hoch", png: klein, bytes: 1, sha256: "x", createdAt: alt }).returning();
+  const [jung] = await db.insert(S.marketingBilder).values({ rolle: `test-${MARKER}`, format: "hoch", png: klein, bytes: 1, sha256: "x" }).returning();
+  const [aktion] = await db
+    .insert(S.marketingAktionen)
+    .values({ rolle: "social", typ: "instagram.beitrag", nutzlast: { folien: [{ vorlage: "eigen", bild: benutzt.id, titel: "T" }] }, titel: `Aufraeumen ${MARKER}`, begruendung: "x", stufe: 3, status: "ausgefuehrt" })
+    .returning();
+  try {
+    assert.ok((await raeumeBilderAuf()) >= 1);
+    const da = new Set((await db.select({ id: S.marketingBilder.id }).from(S.marketingBilder).where(eq(S.marketingBilder.rolle, `test-${MARKER}`))).map((b) => b.id));
+    assert.ok(!da.has(weg.id), "das alte, unbenutzte ist weg");
+    assert.ok(da.has(benutzt.id), "das verwendete bleibt");
+    assert.ok(da.has(jung.id), "das junge bleibt");
+  } finally {
+    await db.delete(S.marketingAktionen).where(eq(S.marketingAktionen.id, aktion.id));
+    await db.delete(S.marketingBilder).where(eq(S.marketingBilder.rolle, `test-${MARKER}`));
+  }
+});
+
+test("Telegram: eigene Folien kommen als Bilder vor der Freigabe — ohne Bilder kein Ja-Knopf, und der Ja-Weg prueft das", async () => {
+  const s = await A.starteLauf("social");
+  const b = await A.speichereBild({ laufId: s.laufId, format: "hoch", daten: await png(1080, 1350) });
+  const eigen = (i) => ({ vorlage: "eigen", bild: b.bildId, titel: `Eigene Folie ${i}`, text: "Dein Plan kennt deine Nacht." });
+  await A.rufeWerkzeug({ laufId: s.laufId, name: "vorschlag_instagram_beitrag", eingabe: beitragMit(1, eigen(1)) }, new Date(), { zweiteMeinung: freigeben });
+  netz.telegram.length = 0;
+  await meldeWartende();
+  const [z1] = await db.select().from(S.marketingAktionen).where(eq(S.marketingAktionen.laufId, s.laufId));
+  const fotos = netz.telegram.filter((t) => t.url.endsWith("/sendPhoto") || t.url.endsWith("/sendMediaGroup"));
+  assert.equal(fotos.length, 1, "die Bilder gehen vor der Nachricht hinaus");
+  assert.match(JSON.stringify(fotos[0].body), /a=jpg/);
+  const nachricht = netz.telegram.find((t) => t.url.endsWith("/sendMessage") && JSON.stringify(t.body.reply_markup ?? {}).includes(z1.id));
+  assert.ok(nachricht, "die Freigabe-Nachricht kam");
+  assert.ok(JSON.stringify(nachricht.body.reply_markup).includes(`mk:j:${z1.id}`), "mit gezeigten Bildern gibt es das Ja");
+  assert.match(nachricht.body.text, /selbst gestaltet/);
+  assert.equal(z1.telegram.bilderGezeigt, true);
+
+  netz.fotoFehler = true;
+  try {
+    await A.rufeWerkzeug({ laufId: s.laufId, name: "vorschlag_instagram_beitrag", eingabe: beitragMit(2, eigen(2)) }, new Date(), { zweiteMeinung: freigeben });
+    netz.telegram.length = 0;
+    await meldeWartende();
+  } finally {
+    netz.fotoFehler = false;
+  }
+  const z2 = (await db.select().from(S.marketingAktionen).where(eq(S.marketingAktionen.laufId, s.laufId))).find((a) => a.id !== z1.id);
+  const ohne = netz.telegram.find((t) => t.url.endsWith("/sendMessage") && JSON.stringify(t.body.reply_markup ?? {}).includes(z2.id));
+  assert.ok(ohne);
+  assert.ok(!JSON.stringify(ohne.body.reply_markup).includes(`mk:j:${z2.id}`), "ohne Bilder kein Ja-Knopf");
+  assert.equal(z2.telegram.bilderGezeigt, false);
+  const e = await entscheideUndFuehreAus(z2.id, "ja", undefined, { ueberTelegram: true });
+  assert.equal(e.ok, false);
+  assert.match(e.kurz, /auf der Seite/);
+  assert.equal((await db.select().from(S.marketingAktionen).where(eq(S.marketingAktionen.id, z2.id)))[0].status, "wartet", "das Ja ueber Telegram zaehlt nicht");
+});
+
+test("Heute gelaufen: auch Laeufe einer Routine zaehlen — eine zurueckgestellte Rolle laeuft nicht zweimal", async () => {
+  await db.insert(S.marketingLaeufe).values({ rolle: "cmo", anlass: "abo", status: "fertig", startAm: new Date() });
+  assert.ok((await heuteGelaufen(new Date())).some((g) => g.rolle === "cmo"));
+});
+
+test("Designer: eine eigene Folie im Kreativ-Vorschlag muss es geben, im Format ihres Einsatzes", async () => {
+  const w = await neuesWissen({ art: "auftrag", titel: `Kreativ ${MARKER}`, text: "Drei Folien.", daten: { an: "designer", von: "cmo" }, von: "cmo" });
+  angelegt.wissen.push(w);
+  const s = await A.starteLauf("designer");
+  const b = await A.speichereBild({ laufId: s.laufId, format: "hoch", daten: await png(1080, 1350) });
+  const variante = (bild) => ({ fuer: "instagram", varianten: [{ vorlage: "eigen", titel: "Folie", text: "Text", bild }], begruendung: "Test" });
+  const erfunden = await A.rufeWerkzeug({ laufId: s.laufId, name: "kreativ_vorschlagen", eingabe: variante(randomUUID()) });
+  assert.match(erfunden.text, /gibt es nicht im Format hoch/);
+  const meta = await A.rufeWerkzeug({ laufId: s.laufId, name: "kreativ_vorschlagen", eingabe: { ...variante(b.bildId), fuer: "meta" } });
+  assert.match(meta.text, /gibt es nicht im Format quadrat/, "ein Hochformat-Bild taugt nicht fuer eine Meta-Anzeige");
+  const gut = await A.rufeWerkzeug({ laufId: s.laufId, name: "kreativ_vorschlagen", eingabe: variante(b.bildId) });
+  assert.match(gut.text, /abgelegt/);
+  const kreativ = (await db.select().from(S.marketingWissen).where(eq(S.marketingWissen.art, "kreativ"))).filter((k) => JSON.stringify(k.daten).includes(b.bildId));
+  assert.equal(kreativ.length, 1);
+  angelegt.wissen.push(kreativ[0].id);
+});
+
+test("Der eindeutige Index laesst nur einen laufenden Abo-Lauf je Rolle zu — und starteLauf erkennt den Verstoss", async () => {
+  await db.insert(S.marketingLaeufe).values({ rolle: "seo", anlass: "abo", status: "laeuft" });
+  let fehler = null;
+  try {
+    await db.insert(S.marketingLaeufe).values({ rolle: "seo", anlass: "abo", status: "laeuft" });
+  } catch (err) {
+    fehler = err;
+  }
+  assert.ok(fehler, "die Datenbank nimmt keinen zweiten laufenden Abo-Lauf derselben Rolle");
+  assert.equal(A.istDoppelt(fehler), true, "und starteLauf macht daraus ein 409");
+  await db.insert(S.marketingLaeufe).values({ rolle: "seo", anlass: "takt", status: "laeuft" });
+  await db.insert(S.marketingLaeufe).values({ rolle: "social", anlass: "abo", status: "laeuft" });
+  assert.equal(A.istDoppelt(new Error("irgendwas")), false);
+  await db.delete(S.marketingLaeufe).where(eq(S.marketingLaeufe.anlass, "takt"));
 });

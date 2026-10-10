@@ -16,6 +16,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
   customType,
   type AnyPgColumn,
@@ -4128,7 +4129,12 @@ export const marketingLaeufe = pgTable(
     startAm: timestamp("start_am", { withTimezone: true }).notNull().defaultNow(),
     endeAm: timestamp("ende_am", { withTimezone: true }),
   },
-  (t) => [index("marketing_laeufe_rolle").on(t.rolle, t.startAm), index("marketing_laeufe_start").on(t.startAm)],
+  (t) => [
+    index("marketing_laeufe_rolle").on(t.rolle, t.startAm),
+    index("marketing_laeufe_start").on(t.startAm),
+    // Hoechstens ein laufender Abo-Lauf je Rolle (Migration 0113, lib/marketing/arbeiter.ts).
+    uniqueIndex("marketing_laeufe_abo_einer").on(t.rolle).where(sql`${t.anlass} = 'abo' and ${t.status} = 'laeuft'`),
+  ],
 );
 
 /**
