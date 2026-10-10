@@ -51,6 +51,7 @@ const { vergissBetreiber, betreiberId } = await import("../lib/marketing/betreib
 const { gte, and } = await import("drizzle-orm");
 const TEST_START = new Date();
 const { saeeWissen } = await import("../lib/marketing/wissen.ts");
+const { NichtVerbunden } = await import("../lib/marketing/zugaenge.ts");
 
 const EINST = { ...E.VORGABEN, aktiv: true };
 const GELD = { werbebudgetRappen: 10000, kapazitaet: { ok: true, grund: "" } };
@@ -235,13 +236,118 @@ test("Ausfuehren: ein geplanter Beitrag wartet auf seinen Zeitpunkt", async () =
   assert.equal(aufrufe, 1);
 });
 
-test("Ausfuehren: ein Fehler wird Status und Text, kein Absturz — und ohne Verbindung sagt er das", async () => {
+test("Ausfuehren: ein Fehler der Plattform wird Status und Text, kein Absturz", async () => {
   const r = await vorschlag({ rolle: "lebenszyklus", typ: "aufgabe.produkt", nutzlast: { was: `Fehler ${MARKER}`, warum: "Test eines Fehlers bei der Ausfuehrung.", entwurf: "" } });
   await R.entscheide(r.id, "ja");
   const [x] = await R.fuehreFaelligeAus(async () => { throw new Error("Instagram ist nicht verbunden"); }, { nurId: r.id });
   assert.equal(x.status, "fehlgeschlagen");
   const [z] = await db.select().from(S.marketingAktionen).where(eq(S.marketingAktionen.id, r.id));
   assert.match(z.ergebnis.fehler, /nicht verbunden/);
+});
+
+// ── Freigegeben, aber der Zugang fehlt (10.10.2026: der erste Artikel ging so verloren) ──
+
+const NICHT_VERBUNDEN_ALT = "GitHub (Repo „besitzer/name“ fehlt in den Einstellungen) ist nicht verbunden — verbinden unter /admin/marketing/einstellungen";
+
+async function zeile(werte) {
+  const [z] = await db
+    .insert(S.marketingAktionen)
+    .values({
+      rolle: "seo",
+      typ: "website.artikel",
+      nutzlast: { slug: "test-artikel", titel: "Test", beschreibung: "Test.", suchbegriff: "test", markdown: "## Test", regeln: [] },
+      titel: `Zeile ${MARKER}`,
+      begruendung: "Test",
+      stufe: 3,
+      status: "wartet",
+      ...werte,
+    })
+    .returning();
+  angelegt.aktionen.push(z.id);
+  return z;
+}
+const lies = async (id) => (await db.select().from(S.marketingAktionen).where(eq(S.marketingAktionen.id, id)))[0];
+
+test("Ohne Verbindung bleibt dein Ja stehen: die Aktion wartet und geht hinaus, sobald der Zugang da ist", async () => {
+  const r = await vorschlag({ rolle: "lebenszyklus", typ: "aufgabe.produkt", nutzlast: { was: `Warten ${MARKER}`, warum: "Test der fehlenden Verbindung.", entwurf: "" } });
+  await R.entscheide(r.id, "ja");
+  const ohne = async () => {
+    throw new NichtVerbunden("GitHub");
+  };
+  const [x] = await R.fuehreFaelligeAus(ohne, { nurId: r.id });
+  assert.equal(x.status, "wartet-verbindung");
+  const z = await lies(r.id);
+  assert.equal(z.status, "freigegeben", "nicht fehlgeschlagen");
+  assert.equal(z.ergebnis.wartetAuf, "GitHub");
+  await R.fuehreFaelligeAus(ohne, { nurId: r.id, jetzt: new Date(Date.now() + 3_600_000) });
+  assert.equal((await lies(r.id)).ergebnis.seit, z.ergebnis.seit, "die Frist zaehlt ab dem ersten Versuch, nicht ab dem letzten");
+  let aufrufe = 0;
+  const [y] = await R.fuehreFaelligeAus(async () => ((aufrufe++), { ergebnis: { ok: true } }), { nurId: r.id });
+  assert.equal(y.status, "ausgefuehrt");
+  assert.equal(aufrufe, 1);
+  assert.equal((await lies(r.id)).status, "ausgefuehrt");
+});
+
+test("Ja per Telegram ohne GitHub: die echte Ausfuehrung wartet, die Nachricht sagt worauf", async () => {
+  const z = await zeile({ telegram: { chatId: 1, messageId: 9 } });
+  netz.telegram.length = 0;
+  const e = await entscheideUndFuehreAus(z.id, "ja");
+  assert.equal(e.ok, true, e.kurz);
+  assert.match(e.kurz, /wartet auf die Verbindung/);
+  const nachher = await lies(z.id);
+  assert.equal(nachher.status, "freigegeben");
+  assert.match(nachher.ergebnis.wartetAuf, /^GitHub/);
+  assert.equal(nachher.entschiedenVon, "du");
+  assert.ok(netz.telegram.some((t) => t.url.endsWith("/editMessageText") && /wartet auf die Verbindung/.test(t.body.text)), "Telegram sagt, dass es wartet");
+  assert.equal(netz.fremd.filter((u) => /github/.test(u)).length, 0, "GitHub wurde gar nicht angesprochen");
+});
+
+test("Altfall: was vor dem Fix an der Verbindung scheiterte, wartet wieder — andere Fehler nicht", async () => {
+  const vorher = new Date(Date.now() - 3 * 3_600_000);
+  const alt = await zeile({ status: "fehlgeschlagen", entschiedenVon: "du", ergebnis: { fehler: NICHT_VERBUNDEN_ALT }, updatedAt: vorher });
+  const echt = await zeile({ status: "fehlgeschlagen", entschiedenVon: "du", ergebnis: { fehler: "GitHub antwortet mit HTTP 500" } });
+  const draussen = await zeile({ status: "fehlgeschlagen", entschiedenVon: "du", ausgefuehrtAm: new Date(), ergebnis: { fehler: NICHT_VERBUNDEN_ALT } });
+  assert.ok((await R.belebeOhneVerbindung()) >= 1);
+  const a = await lies(alt.id);
+  assert.equal(a.status, "freigegeben");
+  assert.equal(a.ergebnis.wartetAuf, "GitHub (Repo „besitzer/name“ fehlt in den Einstellungen)");
+  assert.equal(new Date(a.ergebnis.seit).getTime(), vorher.getTime(), "die Frist beginnt beim alten Versuch");
+  assert.equal((await lies(echt.id)).status, "fehlgeschlagen", "ein echter Plattformfehler bleibt fehlgeschlagen");
+  assert.equal((await lies(draussen.id)).status, "fehlgeschlagen", "was einmal hinausging, wird nie wiederholt");
+});
+
+test("Verfall beim Warten: nach 14 Tagen, ein geplanter Beitrag schon 2 Tage nach seinem Termin", async () => {
+  const tag = 86_400_000;
+  const warte = (seitTage) => ({ wartetAuf: "GitHub", hinweis: "x", seit: new Date(Date.now() - seitTage * tag).toISOString() });
+  const lang = await zeile({ status: "freigegeben", entschiedenVon: "du", ergebnis: warte(15) });
+  const frisch = await zeile({ status: "freigegeben", entschiedenVon: "du", ergebnis: warte(1) });
+  const verpasst = await zeile({ status: "freigegeben", entschiedenVon: "du", ergebnis: warte(1), ausfuehrenAb: new Date(Date.now() - 3 * tag) });
+  const geplant = await zeile({ status: "freigegeben", entschiedenVon: "du", ausfuehrenAb: new Date(Date.now() - 3 * tag) });
+  await R.verfalle();
+  const l = await lies(lang.id);
+  assert.equal(l.status, "verfallen");
+  assert.equal(l.entschiedenVon, "du", "dein Ja bleibt sichtbar — verfallen ist es an der Verbindung");
+  assert.match(l.ergebnis.verfallen, /nichts wurde veröffentlicht/);
+  assert.equal((await lies(frisch.id)).status, "freigegeben");
+  assert.equal((await lies(verpasst.id)).status, "verfallen");
+  assert.equal((await lies(geplant.id)).status, "freigegeben", "ohne Warten auf eine Verbindung entscheidet der Termin nichts");
+});
+
+test("Takt fuehrt etwas Freigegebenes aus: die Telegram-Nachricht sagt es — ein weiteres Warten schreibt sie nicht um", async () => {
+  const r = await vorschlag({ rolle: "lebenszyklus", typ: "aufgabe.produkt", nutzlast: { was: `Takt ${MARKER}`, warum: "Test der Nachricht nach dem Takt.", entwurf: "" } });
+  await R.entscheide(r.id, "ja");
+  await db.update(S.marketingAktionen).set({ telegram: { chatId: 1, messageId: 11 } }).where(eq(S.marketingAktionen.id, r.id));
+  const w = await zeile({ status: "freigegeben", entschiedenVon: "du", telegram: { chatId: 1, messageId: 12 }, ergebnis: { wartetAuf: "GitHub", hinweis: "x", seit: new Date().toISOString() } });
+  const alt = await zeile({ status: "fehlgeschlagen", entschiedenVon: "du", ergebnis: { fehler: NICHT_VERBUNDEN_ALT } });
+  netz.telegram.length = 0;
+  const t = await marketingTakt({ mitRollen: false });
+  assert.equal((await lies(alt.id)).status, "freigegeben", "der Takt holt den Altfall zurueck");
+  assert.ok(t.ausgefuehrt.some((x) => x.id === alt.id && x.status === "wartet-verbindung"), "und versucht ihn im selben Takt — ohne GitHub wartet er");
+  assert.ok(t.ausgefuehrt.some((x) => x.id === r.id && x.status === "ausgefuehrt"), JSON.stringify(t.ausgefuehrt));
+  assert.ok(t.ausgefuehrt.some((x) => x.id === w.id && x.status === "wartet-verbindung"), "der Artikel wartet weiter");
+  const edits = netz.telegram.filter((x) => x.url.endsWith("/editMessageText"));
+  assert.ok(edits.some((x) => x.body.message_id === 11 && /Ausgeführt/.test(x.body.text)));
+  assert.ok(!edits.some((x) => x.body.message_id === 12), "kein stuendliches Umschreiben beim Warten");
 });
 
 test("Ja per Telegram-Weg: Aufgabe wird ausgefuehrt, die Nachricht umgeschrieben", async () => {

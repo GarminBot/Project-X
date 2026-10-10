@@ -16,7 +16,7 @@
 // Rolle bekommt bei jeder Ablehnung den Grund zurueck und kann es besser
 // machen — aber nie um die Grenze herum.
 
-import { and, desc, eq, inArray, isNull, lt, lte, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { marketingAktionen } from "@/db/schema";
 import { darfSelbst, lesePruefbar, type Kontext, type Pruefbare } from "./aktionen";
@@ -217,7 +217,29 @@ export async function verfalle(jetzt = new Date()): Promise<number> {
     .set({ status: "verfallen", entschiedenVon: "code", entschiedenAm: jetzt, updatedAt: jetzt })
     .where(and(eq(marketingAktionen.status, "wartet"), lt(marketingAktionen.faelligBis, jetzt)))
     .returning({ id: marketingAktionen.id });
-  return r.length;
+  // Freigegeben, aber der Zugang kam nie: nach 14 Tagen weg, ein geplanter
+  // Beitrag schon 2 Tage nach seinem Termin. Wer entschieden hat (du), bleibt
+  // stehen — verfallen ist sie, weil die Verbindung fehlte, nicht dein Ja.
+  const tag = 86_400_000;
+  const w = await db
+    .update(marketingAktionen)
+    .set({
+      status: "verfallen",
+      ergebnis: sql`${marketingAktionen.ergebnis} || jsonb_build_object('verfallen', ${"Die Verbindung kam nicht rechtzeitig — nichts wurde veröffentlicht."}::text)`,
+      updatedAt: jetzt,
+    })
+    .where(
+      and(
+        eq(marketingAktionen.status, "freigegeben"),
+        sql`${marketingAktionen.ergebnis} ? 'wartetAuf'`,
+        or(
+          sql`(${marketingAktionen.ergebnis} ->> 'seit')::timestamptz < ${new Date(jetzt.getTime() - WARTEN_AUF_VERBINDUNG_TAGE * tag)}`,
+          and(isNotNull(marketingAktionen.ausfuehrenAb), lt(marketingAktionen.ausfuehrenAb, new Date(jetzt.getTime() - GEPLANT_HOECHSTENS_SPAETER_TAGE * tag))),
+        ),
+      ),
+    )
+    .returning({ id: marketingAktionen.id });
+  return r.length + w.length;
 }
 
 /**
@@ -269,6 +291,24 @@ export async function fuehreFaelligeAus(ausfuehrer: Ausfuehrer, opts: { jetzt?: 
       raus.push({ id: a.id, status: "ausgefuehrt" });
     } catch (err) {
       const fehler = err instanceof Error ? err.message : String(err);
+      // OHNE VERBINDUNG IST NOCH NICHTS HINAUSGEGANGEN. Die Adapter werfen
+      // NichtVerbunden (lib/marketing/zugaenge.ts), BEVOR sie die Plattform
+      // ansprechen — ein zweiter Versuch ist also gefahrlos. Die Aktion bleibt
+      // freigegeben und geht hinaus, sobald der Zugang steht. Vorher wurde sie
+      // „fehlgeschlagen“, und dein Ja samt der Arbeit der Rolle war verloren,
+      // nur weil du freigegeben hattest, bevor GitHub verbunden war
+      // (10.10.2026, der erste Wissensartikel).
+      const ohne = ohneVerbindung(err);
+      if (ohne) {
+        const vorher = a.ergebnis as WarteAufVerbindung | null;
+        const ergebnis: WarteAufVerbindung = { wartetAuf: ohne, hinweis: fehler.slice(0, 500), seit: vorher?.wartetAuf && vorher.seit ? vorher.seit : jetzt.toISOString() };
+        await db
+          .update(marketingAktionen)
+          .set({ status: "freigegeben", ergebnis: ergebnis as never, updatedAt: new Date() })
+          .where(eq(marketingAktionen.id, a.id));
+        raus.push({ id: a.id, status: "wartet-verbindung", fehler });
+        continue;
+      }
       await db
         .update(marketingAktionen)
         .set({ status: "fehlgeschlagen", ergebnis: { fehler: fehler.slice(0, 2000) } as never, updatedAt: new Date() })
@@ -277,6 +317,56 @@ export async function fuehreFaelligeAus(ausfuehrer: Ausfuehrer, opts: { jetzt?: 
     }
   }
   return raus;
+}
+
+/** Was im Ergebnis einer freigegebenen Aktion steht, solange ihr Zugang fehlt. */
+export type WarteAufVerbindung = { wartetAuf: string; hinweis: string; seit: string };
+
+/**
+ * Die Plattform, wenn der Fehler „nicht verbunden“ heisst — sonst null.
+ * Am Namen erkannt statt mit instanceof: so muss dieses Modul den Tresor
+ * (zugaenge.ts → vault.ts) nicht laden, und eine zweite Kopie der Klasse
+ * (Bundler, Test-Lader) fiele nicht durch.
+ */
+export function ohneVerbindung(err: unknown): string | null {
+  if (!(err instanceof Error) || err.name !== "NichtVerbunden") return null;
+  const p = (err as Error & { plattform?: unknown }).plattform;
+  return typeof p === "string" && p ? p : "Plattform";
+}
+
+/** Wie lange eine freigegebene Aktion auf ihren Zugang wartet, bevor sie verfaellt. */
+export const WARTEN_AUF_VERBINDUNG_TAGE = 14;
+/** Ein geplanter Beitrag verfaellt schon so lange nach seinem Termin — ein „Montags“-Post am Donnerstag waere schlimmer als keiner. */
+export const GEPLANT_HOECHSTENS_SPAETER_TAGE = 2;
+
+/** Der Text, mit dem NichtVerbunden endet (lib/marketing/zugaenge.ts) — nur fuer die Zeilen von vor dem 10.10.2026. */
+const NICHT_VERBUNDEN_ENDE = " ist nicht verbunden — verbinden unter /admin/marketing/einstellungen";
+
+/**
+ * Holt zurueck, was vor dem 10.10.2026 an einer fehlenden Verbindung
+ * „fehlgeschlagen“ ist: erkannt am woertlichen Ende der Meldung von
+ * NichtVerbunden, nie ausgefuehrt. Danach wartet es wie jede neue Aktion.
+ * Gefahrlos aus demselben Grund wie oben — bis zu dieser Meldung hatte der
+ * Adapter die Plattform nicht angesprochen.
+ */
+export async function belebeOhneVerbindung(jetzt = new Date()): Promise<number> {
+  const fehler = sql`${marketingAktionen.ergebnis} ->> 'fehler'`;
+  const r = await db
+    .update(marketingAktionen)
+    .set({
+      status: "freigegeben",
+      ergebnis: sql`jsonb_build_object('wartetAuf', left(${fehler}, ${-NICHT_VERBUNDEN_ENDE.length}::int), 'hinweis', ${fehler}, 'seit', to_jsonb(${marketingAktionen.updatedAt}))`,
+      updatedAt: jetzt,
+    })
+    .where(
+      and(
+        eq(marketingAktionen.status, "fehlgeschlagen"),
+        isNull(marketingAktionen.ausgefuehrtAm),
+        sql`right(${fehler}, ${NICHT_VERBUNDEN_ENDE.length}::int) = ${NICHT_VERBUNDEN_ENDE}`,
+      ),
+    )
+    .returning({ id: marketingAktionen.id });
+  return r.length;
 }
 
 /**

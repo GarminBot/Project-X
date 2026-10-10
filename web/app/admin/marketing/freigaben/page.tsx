@@ -12,6 +12,7 @@ import { requireAdmin } from "@/lib/auth";
 import { entscheideAction, rueckgaengigAction, vonHandErledigtAction } from "@/lib/marketing/adminActions";
 import { ROLLE_VON, type RolleId } from "@/lib/marketing/rollen";
 import { offeneFreigaben, zeit } from "@/lib/marketing/seite";
+import { WARTEN_AUF_VERBINDUNG_TAGE, type WarteAufVerbindung } from "@/lib/marketing/aktionenRepo";
 import SubmitButton from "@/components/SubmitButton";
 import Vorschau from "@/components/marketing/Vorschau";
 import { Karte, Kopf, Leer, Meldungen, StatusChip } from "@/components/marketing/Teile";
@@ -38,6 +39,12 @@ function Pruefung({ p }: { p: unknown }) {
       )}
     </div>
   );
+}
+
+/** Freigegeben, aber der Zugang fehlt noch — dann steht im Ergebnis, worauf sie wartet. */
+function wartetAuf(a: Zeile): WarteAufVerbindung | null {
+  const e = a.ergebnis as Partial<WarteAufVerbindung> | null;
+  return a.status === "freigegeben" && e?.wartetAuf && e.seit ? (e as WarteAufVerbindung) : null;
 }
 
 const rolleName = (r: string) => ROLLE_VON[r as RolleId]?.name ?? (r === "notbremse" ? "Notbremse (Code)" : r);
@@ -158,9 +165,18 @@ export default async function Freigaben({ searchParams }: { searchParams: Promis
                     {rolleName(a.rolle)} · {a.entschiedenVon === "du" ? "von dir" : a.entschiedenVon?.startsWith("rolle:") ? "im Rahmen der Stufe" : a.entschiedenVon ?? ""} · {zeit(a.updatedAt)}
                   </span>
                   {a.aenderungswunsch && <span className="block text-[12px] text-muted">Dein Wunsch: „{a.aenderungswunsch}“</span>}
+                  {wartetAuf(a) && (
+                    <span className="block text-[12px] text-muted">
+                      {wartetAuf(a)!.wartetAuf} ist noch nicht verbunden — geht von selbst hinaus, sobald die Verbindung steht (spätestens bis{" "}
+                      {zeit(new Date(new Date(wartetAuf(a)!.seit).getTime() + WARTEN_AUF_VERBINDUNG_TAGE * 86_400_000))}).{" "}
+                      <a href="/admin/marketing/einstellungen" className="underline">
+                        Verbinden
+                      </a>
+                    </span>
+                  )}
                 </span>
                 <span className="flex items-center gap-2">
-                  <StatusChip status={a.status} />
+                  <StatusChip status={wartetAuf(a) ? "wartet-verbindung" : a.status} />
                   {a.status === "ausgefuehrt" && a.rueckgaengig ? (
                     <form action={rueckgaengigAction}>
                       <input type="hidden" name="id" value={a.id} />

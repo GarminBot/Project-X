@@ -58,6 +58,7 @@ export function StatusChip({ status }: { status: string }) {
   const text: Record<string, string> = {
     wartet: "wartet auf dich",
     freigegeben: "freigegeben",
+    "wartet-verbindung": "wartet auf Verbindung",
     ausfuehrung: "läuft",
     ausgefuehrt: "ausgeführt",
     fehlgeschlagen: "fehlgeschlagen",
@@ -75,7 +76,7 @@ export function StatusChip({ status }: { status: string }) {
       ? "text-emerald-700 dark:text-emerald-400"
       : status === "fehlgeschlagen" || status === "fehler" || status === "blockiert"
         ? "text-rose-700 dark:text-rose-400"
-        : status === "wartet"
+        : status === "wartet" || status === "wartet-verbindung"
           ? "text-ink"
           : "text-muted";
   return <span className={`inline-flex items-center rounded-full bg-surface-2 px-2 py-0.5 text-[11.5px] font-semibold ${ton}`}>{text[status] ?? status}</span>;

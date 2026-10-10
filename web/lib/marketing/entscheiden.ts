@@ -7,7 +7,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { marketingAktionen } from "@/db/schema";
-import { entscheide, fuehreFaelligeAus, type Entscheid } from "./aktionenRepo";
+import { entscheide, fuehreFaelligeAus, WARTEN_AUF_VERBINDUNG_TAGE, type Entscheid } from "./aktionenRepo";
 import { machRueckgaengig, standardAusfuehrer } from "./ausfuehrung";
 import { schliesseNachricht } from "./freigabeTelegram";
 
@@ -43,6 +43,14 @@ export async function entscheideUndFuehreAus(id: string, e: Entscheid, wunsch?: 
   if (ergebnis.status === "ausgefuehrt") {
     await schliesseNachricht(id, "✓ Freigegeben und ausgeführt.");
     return { ok: true, kurz: "Freigegeben und ausgeführt." };
+  }
+  if (ergebnis.status === "wartet-verbindung") {
+    const plattform = ergebnis.fehler?.split(" ist nicht verbunden")[0] ?? "Die Plattform";
+    await schliesseNachricht(
+      id,
+      `✓ Freigegeben — wartet auf die Verbindung: ${plattform} ist noch nicht verbunden. Geht von selbst hinaus, sobald sie steht (höchstens ${WARTEN_AUF_VERBINDUNG_TAGE} Tage).`,
+    );
+    return { ok: true, kurz: `Freigegeben — wartet auf die Verbindung (${plattform}).` };
   }
   await schliesseNachricht(id, `✓ Freigegeben, aber fehlgeschlagen: ${(ergebnis.fehler ?? "").slice(0, 300)}`);
   return { ok: false, kurz: `Fehlgeschlagen: ${ergebnis.fehler ?? "unbekannt"}` };

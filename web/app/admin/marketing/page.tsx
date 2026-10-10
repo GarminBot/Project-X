@@ -7,7 +7,7 @@
 // Rollen sehen.
 
 import Link from "next/link";
-import { count, eq } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { marketingAktionen } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
@@ -29,11 +29,15 @@ const kanalName = (k: string) => KANAL_NAMEN[k as Kanal] ?? k;
 export default async function MarketingUebersicht({ searchParams }: { searchParams: Promise<{ meldung?: string; fehler?: string }> }) {
   await requireAdmin();
   const { meldung, fehler } = await searchParams;
-  const [lage, takt, v, [{ n: offen }]] = await Promise.all([
+  const [lage, takt, v, [{ n: offen }], wartendAufVerbindung] = await Promise.all([
     ladeLagebild(),
     letzterTakt(),
     verbindungen(),
     db.select({ n: count() }).from(marketingAktionen).where(eq(marketingAktionen.status, "wartet")),
+    db
+      .select({ wartetAuf: sql<string>`${marketingAktionen.ergebnis} ->> 'wartetAuf'` })
+      .from(marketingAktionen)
+      .where(and(eq(marketingAktionen.status, "freigegeben"), sql`${marketingAktionen.ergebnis} ? 'wartetAuf'`)),
   ]);
   const e = lage.einst;
   const b = lage.uebersicht.monat.bilanz;
@@ -44,6 +48,15 @@ export default async function MarketingUebersicht({ searchParams }: { searchPara
   if (!e.aktiv) hinweise.push({ art: "gefahr", text: "Die Marketing-Zentrale ist ausgeschaltet — keine Rolle läuft, nichts wird ausgeführt." });
   if (!e.werbungFreigegeben) hinweise.push({ art: "info", text: "Bezahlte Werbung ist nicht freigegeben. Das Team arbeitet organisch (SEO, Instagram, Empfehlungen, Runclubs)." });
   if (!lage.kapazitaet.ok) hinweise.push({ art: "warnung", text: `Kein Wachstum möglich: ${lage.kapazitaet.grund}.` });
+  if (wartendAufVerbindung.length) {
+    // Nur der Name der Plattform — der Zusatz („Repo fehlt …“) steht auf der Freigaben-Seite.
+    const wo = [...new Set(wartendAufVerbindung.map((w) => w.wartetAuf.split(" (")[0]))].join(" und ");
+    const eine = wartendAufVerbindung.length === 1;
+    hinweise.push({
+      art: "warnung",
+      text: `${eine ? "Eine freigegebene Aktion wartet" : `${wartendAufVerbindung.length} freigegebene Aktionen warten`} auf die Verbindung zu ${wo} — ${eine ? "sie geht" : "sie gehen"} von selbst hinaus, sobald die Verbindung unter Einstellungen steht.`,
+    });
+  }
   if (!v.google.verbunden && !v.meta.verbunden && !v.github.verbunden) hinweise.push({ art: "warnung", text: "Noch keine Plattform verbunden — die Rollen können nur vorschlagen, was du von Hand umsetzt." });
 
   return (

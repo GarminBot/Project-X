@@ -17,11 +17,11 @@
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { engineSettings, marketingAktionen, marketingLaeufe } from "@/db/schema";
-import { fuehreFaelligeAus, raeumeHaengendeAuf, verfalle } from "./aktionenRepo";
+import { belebeOhneVerbindung, fuehreFaelligeAus, raeumeHaengendeAuf, verfalle } from "./aktionenRepo";
 import { standardAusfuehrer } from "./ausfuehrung";
 import { kostenAbgleich, leistungAbgleich, rueckmeldungenSenden, type Abgleich } from "./datenAbgleich";
 import { ladeEinstellungen, speichereEinstellungen, type MarketingEinstellungen } from "./einstellungen";
-import { meldeWartende, sendeBerichtAnBetreiber } from "./freigabeTelegram";
+import { meldeWartende, schliesseNachricht, sendeBerichtAnBetreiber } from "./freigabeTelegram";
 import { ladeRohdaten } from "./kennzahlenLaden";
 import { fuehreRolleAus, ladeLagebild, type LaufErgebnis } from "./lauf";
 import { notbremsen, type Notbremse } from "./leitplanken";
@@ -204,6 +204,7 @@ export async function marketingTakt(opts: { jetzt?: Date; mitRollen?: boolean } 
     return n ? `${n} Einträge angelegt` : undefined;
   });
   await schritt("Aufräumen", async () => {
+    const b = await belebeOhneVerbindung(jetzt);
     const v = await verfalle(jetzt);
     const h = await raeumeHaengendeAuf(jetzt);
     // Ein Lauf, den Vercel mitten in der Arbeit beendet hat, bliebe sonst fuer
@@ -213,7 +214,7 @@ export async function marketingTakt(opts: { jetzt?: Date; mitRollen?: boolean } 
       .set({ status: "fehler", fehler: "Abgebrochen (Zeitlimit der Funktion) — der nächste Takt holt nach, was fehlt.", endeAm: jetzt })
       .where(and(eq(marketingLaeufe.status, "laeuft"), lt(marketingLaeufe.startAm, new Date(jetzt.getTime() - 20 * 60_000))))
       .returning({ id: marketingLaeufe.id });
-    return v || h || l.length ? `${v} verfallen, ${h} hängende Ausführungen, ${l.length} abgebrochene Läufe` : undefined;
+    return b || v || h || l.length ? `${b} zurück zur Verbindung, ${v} verfallen, ${h} hängende Ausführungen, ${l.length} abgebrochene Läufe` : undefined;
   });
   ergebnis.schritte.push(...(await kostenAbgleich(einst, jetzt).catch((err) => [{ schritt: "Kosten", ok: false, text: String(err) }])));
 
@@ -231,6 +232,14 @@ export async function marketingTakt(opts: { jetzt?: Date; mitRollen?: boolean } 
 
   await schritt("Ausführen", async () => {
     ergebnis.ausgefuehrt = await fuehreFaelligeAus(standardAusfuehrer(einst), { jetzt, max: 10 });
+    // Was der Takt ausfuehrt, hattest du frueher freigegeben (geplanter
+    // Zeitpunkt, oder es wartete auf eine Verbindung) — die Telegram-Nachricht
+    // sagt sonst fuer immer „geht am … hinaus“ bzw. „wartet“. Ein weiteres
+    // „wartet“ schreibt sie nicht um: das waere jede Stunde dieselbe Nachricht.
+    for (const x of ergebnis.ausgefuehrt) {
+      if (x.status === "ausgefuehrt") await schliesseNachricht(x.id, "✓ Ausgeführt.");
+      else if (x.status === "fehlgeschlagen") await schliesseNachricht(x.id, `✗ Fehlgeschlagen: ${(x.fehler ?? "").slice(0, 300)}`);
+    }
     return ergebnis.ausgefuehrt.length ? `${ergebnis.ausgefuehrt.length} Aktionen` : undefined;
   });
 
