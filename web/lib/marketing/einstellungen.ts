@@ -26,6 +26,19 @@ export const STUFEN_TEXT: Record<Stufe, { name: string; text: string }> = {
   3: { name: "Autonom im Rahmen", text: "auch Neues selbst — nie über Deckel, neue Kanäle, Angebote oder Nachrichten an Menschen" },
 };
 
+/**
+ * Wer die Arbeit einer Rolle rechnet. "app": der Takt ruft das Modell ueber
+ * OpenRouter (Kosten auf /admin/marketing). "abo": eine Claude-Code-Routine
+ * unter dem Abo des Inhabers holt sich den Auftrag ueber
+ * /api/marketing/arbeiter und reicht Vorschlaege ein (lib/marketing/arbeiter.ts)
+ * — die App ruft Claude dabei NIE mit dem Abo auf. Marke & Recht bleibt
+ * immer in der App: wer schreibt, prueft nicht.
+ */
+export type Motor = "app" | "abo";
+export const MOTOR_TEXT: Record<Motor, string> = { app: "App (OpenRouter)", abo: "Claude Code (dein Abo)" };
+/** Rollen, die nie ueber das Abo laufen. */
+export const NUR_APP: readonly RolleId[] = ["recht"];
+
 export type MarketingEinstellungen = {
   /** Der Gesamt-Aus-Schalter. false = keine Rolle laeuft, nichts wird ausgefuehrt. */
   aktiv: boolean;
@@ -59,6 +72,7 @@ export type MarketingEinstellungen = {
   freigabeStunden: number;
   autonomie: Record<RolleId, Stufe>;
   rollenAktiv: Record<RolleId, boolean>;
+  motor: Record<RolleId, Motor>;
   /** Modell fuer die "starken" Rollen — null = Vorgabe aus lib/modelRouting.ts (routeMarketing). */
   modellStark: string | null;
   /** Kennungen der verbundenen Konten (keine Geheimnisse — die liegen verschluesselt in lib/marketing/zugaenge.ts). */
@@ -94,6 +108,7 @@ export const VORGABEN: MarketingEinstellungen = {
   freigabeStunden: 48,
   autonomie: Object.fromEntries(ROLLEN_IDS.map((r) => [r, 1])) as Record<RolleId, Stufe>,
   rollenAktiv: Object.fromEntries(ROLLEN_IDS.map((r) => [r, true])) as Record<RolleId, boolean>,
+  motor: Object.fromEntries(ROLLEN_IDS.map((r) => [r, "app"])) as Record<RolleId, Motor>,
   modellStark: null,
   konten: { githubZweig: "main", searchConsoleSeite: "sc-domain:sniixx.com" },
 };
@@ -107,6 +122,7 @@ export function saeubere(roh: unknown): MarketingEinstellungen {
   const r = (roh && typeof roh === "object" ? roh : {}) as Record<string, unknown>;
   const a = (r.autonomie && typeof r.autonomie === "object" ? r.autonomie : {}) as Record<string, unknown>;
   const ak = (r.rollenAktiv && typeof r.rollenAktiv === "object" ? r.rollenAktiv : {}) as Record<string, unknown>;
+  const mo = (r.motor && typeof r.motor === "object" ? r.motor : {}) as Record<string, unknown>;
   const k = (r.konten && typeof r.konten === "object" ? r.konten : {}) as Record<string, unknown>;
   const konten: MarketingEinstellungen["konten"] = { ...VORGABEN.konten };
   for (const feld of Object.keys({
@@ -147,6 +163,7 @@ export function saeubere(roh: unknown): MarketingEinstellungen {
       }),
     ) as Record<RolleId, Stufe>,
     rollenAktiv: Object.fromEntries(ROLLEN_IDS.map((id) => [id, typeof ak[id] === "boolean" ? ak[id] : true])) as Record<RolleId, boolean>,
+    motor: Object.fromEntries(ROLLEN_IDS.map((id) => [id, mo[id] === "abo" && !NUR_APP.includes(id) ? "abo" : "app"])) as Record<RolleId, Motor>,
     modellStark: text(r.modellStark) ?? null,
     konten,
   };

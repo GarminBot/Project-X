@@ -5,7 +5,10 @@
 // verschluesselt abgelegt und nie wieder angezeigt — nur ob sie da sind.
 
 import { requireAdmin } from "@/lib/auth";
-import { kostenManuellAction, speichereEinstellungenAction, trenneAction, zugangAction } from "@/lib/marketing/adminActions";
+import { kostenManuellAction, schluesselWiderrufenAction, speichereEinstellungenAction, trenneAction, zugangAction } from "@/lib/marketing/adminActions";
+import { schluesselLage } from "@/lib/marketing/arbeiter";
+import { ROLLEN } from "@/lib/marketing/rollen";
+import ArbeiterSchluessel from "@/components/marketing/ArbeiterSchluessel";
 import { ladeEinstellungen } from "@/lib/marketing/einstellungen";
 import { googleClient } from "@/lib/marketing/plattformen/google";
 import { offeneFreigaben, zeit } from "@/lib/marketing/seite";
@@ -41,7 +44,8 @@ function Text({ name, label, wert, hilfe }: { name: string; label: string; wert?
 export default async function Einstellungen({ searchParams }: { searchParams: Promise<{ meldung?: string; fehler?: string }> }) {
   await requireAdmin();
   const { meldung, fehler } = await searchParams;
-  const [offen, e, v] = await Promise.all([offeneFreigaben(), ladeEinstellungen(), verbindungen()]);
+  const [offen, e, v, schluessel] = await Promise.all([offeneFreigaben(), ladeEinstellungen(), verbindungen(), schluesselLage()]);
+  const ueberAbo = ROLLEN.filter((r) => e.motor[r.id] === "abo");
   const k = e.konten;
   const vorgabe = routeMarketing("stark", null);
   const waehlbar = MODELLE.filter((m) => m.waehlbar !== false && m.werkzeuge);
@@ -188,6 +192,46 @@ export default async function Einstellungen({ searchParams }: { searchParams: Pr
               )}
             </div>
           ))}
+        </div>
+      </Karte>
+
+      <Karte titel="Claude Code (dein Abo)" id="claude-code">
+        <div className="space-y-3 text-[13px] leading-relaxed">
+          <p className="text-muted">
+            Rollen mit dem Motor „Claude Code“ arbeiten in einer Routine unter deinem Claude-Abo (Opus 5.5) und holen sich ihren Auftrag hier ab. Die App ruft Claude dabei nie mit deinem Abo auf — sie
+            nimmt nur die Vorschläge entgegen, prüft sie wie alle anderen und legt sie dir vor. Welche Rolle wie läuft, stellst du auf der{" "}
+            <a href="/admin/marketing/team" className="underline">
+              Team-Seite
+            </a>{" "}
+            ein.
+          </p>
+          <p>
+            <span className="font-semibold text-ink">Über Claude Code:</span> {ueberAbo.length ? ueberAbo.map((r) => r.name).join(", ") : <span className="text-muted">noch keine Rolle</span>}
+          </p>
+          <p>
+            <span className="font-semibold text-ink">Schlüssel:</span>{" "}
+            {schluessel.vorhanden ? (
+              <span className="text-emerald-700 dark:text-emerald-400">
+                vorhanden ({schluessel.anfang}…) seit {zeit(schluessel.erstelltAm)}
+                {schluessel.zuletzt ? ` · zuletzt benutzt ${zeit(schluessel.zuletzt)}` : " · noch nie benutzt"}
+              </span>
+            ) : (
+              <span className="text-muted">keiner — ohne Schlüssel kommt keine Routine herein</span>
+            )}
+          </p>
+          <p className="text-[12.5px] text-muted">
+            Adresse für die Routinen: <span className="break-all font-mono">{publicAppUrl()}/api/marketing/arbeiter/</span>
+          </p>
+          <div className="flex flex-wrap items-start gap-2">
+            <ArbeiterSchluessel vorhanden={schluessel.vorhanden} />
+            {schluessel.vorhanden && (
+              <form action={schluesselWiderrufenAction}>
+                <SubmitButton pendingText="…" className="knopf-zweit-klein">
+                  Widerrufen
+                </SubmitButton>
+              </form>
+            )}
+          </div>
         </div>
       </Karte>
 

@@ -19,6 +19,24 @@
 import { z } from "zod";
 import type { RolleId } from "./rollen";
 
+// Wie lib/marketing/bilder.ts istBildId — hier nachgebaut, damit der Katalog
+// (rein, ohne node:crypto) im Browser und im Test ohne Schluessel laedt.
+const BILD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const OHNE_BILD_ID = "Eine eigene Folie (vorlage eigen) braucht bild = die Bild-ID aus dem Hochladen.";
+
+/** Bild-IDs der eigenen Folien einer Nutzlast — fuer die Pruefung in schlageVor. */
+export function eigeneBilder(typ: string, nutzlast: Record<string, unknown>): { id: string; format: "hoch" | "quadrat" }[] {
+  if (typ === "instagram.beitrag") {
+    const folien = Array.isArray(nutzlast.folien) ? (nutzlast.folien as { vorlage?: unknown; bild?: unknown }[]) : [];
+    return folien.filter((f) => f.vorlage === "eigen" && typeof f.bild === "string").map((f) => ({ id: f.bild as string, format: "hoch" as const }));
+  }
+  if (typ === "meta.anzeige") {
+    const b = nutzlast.bild as { vorlage?: unknown; bild?: unknown } | undefined;
+    return b?.vorlage === "eigen" && typeof b.bild === "string" ? [{ id: b.bild, format: "quadrat" }] : [];
+  }
+  return [];
+}
+
 export type StufeNoetig = 1 | 2 | 3 | 4;
 
 export type Kontext = {
@@ -88,11 +106,11 @@ const instagramBeitrag = def({
     folien: z
       .array(
         z.object({
-          vorlage: z.enum(["titel", "zahl", "liste", "zitat", "screenshot", "foto"]),
+          vorlage: z.enum(["titel", "zahl", "liste", "zitat", "screenshot", "foto", "eigen"]),
           titel: z.string().trim().min(1).max(60),
           text: z.string().trim().max(240).default(""),
           bild: z.string().trim().max(120).optional(),
-        }),
+        }).refine((f) => f.vorlage !== "eigen" || BILD_ID.test(f.bild ?? ""), { message: OHNE_BILD_ID }),
       )
       .min(1)
       .max(10),
@@ -380,11 +398,11 @@ const metaAnzeige = def({
     anzeigengruppeId: id,
     name: z.string().trim().min(3).max(80),
     bild: z.object({
-      vorlage: z.enum(["titel", "zahl", "liste", "zitat", "screenshot", "foto"]),
+      vorlage: z.enum(["titel", "zahl", "liste", "zitat", "screenshot", "foto", "eigen"]),
       titel: z.string().trim().min(1).max(40),
       text: z.string().trim().max(90).default(""),
       bild: z.string().trim().max(120).optional(),
-    }),
+    }).refine((f) => f.vorlage !== "eigen" || BILD_ID.test(f.bild ?? ""), { message: OHNE_BILD_ID }),
     haupttext: z.string().trim().min(10).max(500),
     titel: z.string().trim().min(3).max(40),
     url: sniixxUrl,

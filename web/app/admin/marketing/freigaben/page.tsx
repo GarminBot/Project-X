@@ -23,10 +23,20 @@ export const maxDuration = 300;
 type Zeile = typeof marketingAktionen.$inferSelect;
 
 function Pruefung({ p }: { p: unknown }) {
-  const x = p as { urteil?: string; befunde?: { regel: string; stelle: string }[]; zweiteMeinung?: { urteil: string; gruende: string[]; aenderung: string } | null } | null;
+  const x = p as {
+    urteil?: string;
+    befunde?: { regel: string; stelle: string }[];
+    zweiteMeinung?: { urteil: string; gruende: string[]; aenderung: string } | null;
+    eigeneBilder?: number;
+  } | null;
   if (!x) return null;
   return (
     <div className="text-[12.5px] leading-relaxed text-muted">
+      {x.eigeneBilder ? (
+        <p className="mb-1 text-ink">
+          {x.eigeneBilder === 1 ? "Eine Folie ist" : `${x.eigeneBilder} Folien sind`} selbst gestaltet (Claude Code). Den Text im Bild liest der Code nicht — nur Titel und Text der Folie. Bitte die Bilder selbst ansehen.
+        </p>
+      ) : null}
       <span className="font-semibold text-ink">Marke &amp; Recht:</span> Code {x.urteil === "freigeben" ? "ok" : x.urteil}
       {x.befunde?.length ? ` — ${x.befunde.map((b) => `${b.regel}${b.stelle ? ` („${b.stelle}“)` : ""}`).join("; ")}` : ""}
       {x.zweiteMeinung && (

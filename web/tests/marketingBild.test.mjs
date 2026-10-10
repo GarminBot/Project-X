@@ -21,7 +21,7 @@ const roh = execFileSync(process.execPath, ["--import", "tsx", "tests/marketingB
   timeout: 240_000,
   stdio: ["ignore", "pipe", "pipe"],
 });
-const { ergebnis, ohneSignatur, abrufe } = JSON.parse(roh.trim().split("\n").at(-1));
+const { ergebnis, ohneSignatur, abrufe, vorlageJpeg, eigen } = JSON.parse(roh.trim().split("\n").at(-1));
 
 const MASSE = { hoch: [1080, 1350], quadrat: [1080, 1080] };
 
@@ -50,4 +50,18 @@ test("Screenshot und Foto holen ihr Bild von der Website (der Weg ueber sharp la
 
 test("ohne gueltige Signatur kein Bild", () => {
   assert.equal(ohneSignatur, 403);
+});
+
+test("Fuer Instagram als JPEG — Instagram nimmt nichts anderes", () => {
+  assert.equal(vorlageJpeg.status, 200);
+  assert.equal(vorlageJpeg.typ, "image/jpeg");
+  assert.equal(vorlageJpeg.jpeg, true, "die Bytes sind ein JPEG, nicht nur der Kopf");
+});
+
+test("Eigene Folie (Claude Code): genau das hochgeladene PNG, als JPEG fuer Instagram, nur in ihrem Format", () => {
+  assert.ok(eigen, "der Render-Helfer lief ohne lokale Datenbank");
+  assert.equal(eigen.png, true, "byte-gleich das gespeicherte PNG");
+  assert.equal(eigen.jpeg, true);
+  assert.equal(eigen.jpegTyp, "image/jpeg");
+  assert.equal(eigen.falschesFormat, 404, "ein Hochformat-Bild gibt es nicht als Quadrat");
 });

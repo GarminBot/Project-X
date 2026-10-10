@@ -9,7 +9,7 @@ import { db } from "@/db";
 import { apiUsage, marketingAktionen, marketingLaeufe } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { rolleJetztAction, setzeRolleAction } from "@/lib/marketing/adminActions";
-import { ladeEinstellungen, STUFEN_TEXT, type Stufe } from "@/lib/marketing/einstellungen";
+import { ladeEinstellungen, MOTOR_TEXT, NUR_APP, STUFEN_TEXT, type Motor, type Stufe } from "@/lib/marketing/einstellungen";
 import { monatsAnfang, MARKETING_LABEL_PRAEFIX } from "@/lib/marketing/kennzahlenLaden";
 import { ROLLEN } from "@/lib/marketing/rollen";
 import { offeneFreigaben, zeit } from "@/lib/marketing/seite";
@@ -65,6 +65,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ m
           const stufe = e.autonomie[r.id];
           const serie = serieOhneAenderung(aktionen.filter((a) => a.rolle === r.id));
           const plan = PLAN[r.id];
+          const motor = e.motor[r.id];
           return (
             <Karte
               key={r.id}
@@ -79,8 +80,18 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ m
               <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
                 <div className="space-y-1 text-[12.5px] leading-relaxed text-muted">
                   <p>
-                    <span className="text-ink">Takt:</span> {r.taktText}
-                    {plan.tage.length ? ` (${plan.tage.map((t) => tage[t]).join(", ")} ab ${plan.abStunde} Uhr)` : ""}
+                    <span className="text-ink">Takt:</span>{" "}
+                    {motor === "abo" ? (
+                      "nach dem Zeitplan deiner Claude-Code-Routine (claude.ai/code/routines)"
+                    ) : (
+                      <>
+                        {r.taktText}
+                        {plan.tage.length ? ` (${plan.tage.map((t) => tage[t]).join(", ")} ab ${plan.abStunde} Uhr)` : ""}
+                      </>
+                    )}
+                  </p>
+                  <p>
+                    <span className="text-ink">Motor:</span> {MOTOR_TEXT[motor]}
                   </p>
                   <p>
                     <span className="text-ink">Gemessen an:</span> {r.kennzahl}
@@ -110,6 +121,18 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ m
                           ))}
                         </select>
                       </label>
+                      {!NUR_APP.includes(r.id) && (
+                        <label className="block text-[12px] text-muted">
+                          Motor
+                          <select name="motor" defaultValue={motor} className="feld-klein mt-1 block">
+                            {(["app", "abo"] as Motor[]).map((m) => (
+                              <option key={m} value={m}>
+                                {MOTOR_TEXT[m]}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                       <label className="flex items-center gap-1.5 pb-2 text-[12.5px] text-muted">
                         <input type="checkbox" name="aktiv" defaultChecked={e.rollenAktiv[r.id]} className="h-4 w-4 accent-[var(--brand-fill)]" />
                         aktiv
@@ -118,12 +141,18 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ m
                         Speichern
                       </SubmitButton>
                     </form>
-                    <form action={rolleJetztAction}>
-                      <input type="hidden" name="rolle" value={r.id} />
-                      <SubmitButton pendingText="Läuft (bis 2 Min.) …" className="knopf-zweit-klein">
-                        Jetzt laufen lassen
-                      </SubmitButton>
-                    </form>
+                    {motor === "abo" ? (
+                      <a href="https://claude.ai/code/routines" target="_blank" rel="noreferrer" className="knopf-zweit-klein">
+                        Routine öffnen
+                      </a>
+                    ) : (
+                      <form action={rolleJetztAction}>
+                        <input type="hidden" name="rolle" value={r.id} />
+                        <SubmitButton pendingText="Läuft (bis 2 Min.) …" className="knopf-zweit-klein">
+                          Jetzt laufen lassen
+                        </SubmitButton>
+                      </form>
+                    )}
                   </div>
                 ) : (
                   <p className="max-w-[16rem] text-[12.5px] text-muted">Prüft jeden Text vor dem Hinausgehen. Berichtet an dich, nicht an den CMO.</p>
@@ -136,7 +165,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ m
                       <div className="flex flex-wrap items-center gap-2">
                         <StatusChip status={l.status} />
                         <span className="text-faint">
-                          {zeit(l.startAm)} · {l.anlass} · {l.kostenUsd.toFixed(3)} $
+                          {zeit(l.startAm)} · {l.anlass === "abo" ? "Claude Code (Abo)" : l.anlass} · {l.anlass === "abo" ? "über dein Abo" : `${l.kostenUsd.toFixed(3)} $`}
                         </span>
                       </div>
                       {l.zusammenfassung && <p className="mt-1 whitespace-pre-wrap text-ink">{l.zusammenfassung.slice(0, 900)}</p>}

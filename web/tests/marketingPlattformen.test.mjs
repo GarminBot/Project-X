@@ -29,6 +29,7 @@ const M = await import("../lib/marketing/plattformen/meta.ts");
 const GH = await import("../lib/marketing/plattformen/github.ts");
 const { rueckmeldungenSenden } = await import("../lib/marketing/datenAbgleich.ts");
 const { VORGABEN } = await import("../lib/marketing/einstellungen.ts");
+const { standardAusfuehrer } = await import("../lib/marketing/ausfuehrung.ts");
 
 const E = { ...VORGABEN, konten: { googleAdsKunde: "123-456-7890", googleAdsManager: "111-222-3333", googleAdsConversionAbo: "555", googleAdsConversionEinrichtung: "556", metaWerbekonto: "act_42", metaPixel: "777", metaSeite: "888", instagramKonto: "999", githubRepo: "fynn/sniixx", githubZweig: "main" } };
 const GOOGLE_REFRESH = "1//refresh-geheim-xyz";
@@ -202,6 +203,39 @@ test("Instagram: Karussell = Kinder-Container, dann Karussell-Container, dann Ve
   const karussell = new URLSearchParams(aufrufe[4].init.body);
   assert.deepEqual([karussell.get("media_type"), karussell.get("children"), karussell.get("caption")], ["CAROUSEL", "k1,k2", "Text"]);
   assert.equal(new URLSearchParams(aufrufe[6].init.body).get("creation_id"), "karussell");
+});
+
+test("Instagram ueber die Ausfuehrung: jede Folie als JPEG-Adresse — Instagram nimmt nur JPEG", async () => {
+  // Bis zum 10.10.2026 gingen hier PNG-Adressen hinaus (next/og), und der erste
+  // echte Beitrag waere an Instagram gescheitert („JPEG is the only image
+  // format supported“). Geprueft dort, wo die Adressen entstehen.
+  netzMit([
+    json({ id: "k1" }),
+    json({ id: "k2" }),
+    json({ status_code: "FINISHED" }),
+    json({ status_code: "FINISHED" }),
+    json({ id: "karussell" }),
+    json({ status_code: "FINISHED" }),
+    json({ id: "media-2" }),
+    json({ permalink: "https://www.instagram.com/p/def/" }),
+  ]);
+  const aktionId = randomUUID();
+  try {
+    await standardAusfuehrer(E)({
+      id: aktionId,
+      typ: "instagram.beitrag",
+      rolle: "social",
+      nutzlast: { folien: [{ vorlage: "titel", titel: "Eins", text: "" }, { vorlage: "liste", titel: "Zwei", text: "a; b" }], beschriftung: "Text", geplantFuer: new Date().toISOString() },
+    });
+    const adressen = aufrufe.slice(0, 2).map((a) => new URLSearchParams(a.init.body).get("image_url"));
+    assert.equal(adressen.length, 2);
+    for (const u of adressen) {
+      assert.ok(new URL(u).pathname === "/api/marketing/bild", u);
+      assert.equal(new URL(u).searchParams.get("a"), "jpg", u);
+    }
+  } finally {
+    await db.delete(S.marketingInhalte).where(eq(S.marketingInhalte.externeId, "media-2"));
+  }
 });
 
 test("Fehler der Plattform: kein Token im Fehlertext", async () => {

@@ -94,7 +94,7 @@ export function istFoto(name: unknown): name is keyof typeof FOTOS {
 }
 
 /** Die oeffentliche Adresse eines Bibliotheksbilds auf der Website. */
-export function bibliothekUrl(vorlage: Vorlage, name: string, website = "https://sniixx.com"): string | null {
+export function bibliothekUrl(vorlage: FolienArt, name: string, website = "https://sniixx.com"): string | null {
   if (vorlage === "screenshot" && istScreenshot(name)) {
     const variante = /-(hell|dunkel)$/.test(name) ? name : `${name}-hell`;
     return `${website}/bilder/${variante}.webp`;
@@ -103,7 +103,21 @@ export function bibliothekUrl(vorlage: Vorlage, name: string, website = "https:/
   return null;
 }
 
-export type Folie = { vorlage: Vorlage; titel: string; text?: string; bild?: string };
+/**
+ * "eigen": eine Folie, die eine Claude-Code-Routine selbst gestaltet und
+ * hochgeladen hat (marketing_bilder, lib/marketing/arbeiter.ts). bild ist
+ * dann die Bild-ID; titel und text muessen den Text tragen, der IM Bild
+ * steht — nur diesen kann Marke & Recht lesen. Deshalb geht eine Aktion mit
+ * eigener Folie nie ohne dein Ja hinaus (schlageVor).
+ */
+export const EIGEN = "eigen";
+export type FolienArt = Vorlage | typeof EIGEN;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export function istBildId(v: unknown): v is string {
+  return typeof v === "string" && UUID.test(v);
+}
+
+export type Folie = { vorlage: FolienArt; titel: string; text?: string; bild?: string };
 export type Format = "hoch" | "quadrat";
 
 export const FORMATE: Record<Format, { breite: number; hoehe: number }> = {
@@ -132,35 +146,51 @@ export function signaturGueltig(f: Folie, format: Format, sig: string | null | u
   return soll.length === ist.length && timingSafeEqual(soll, ist);
 }
 
-/** Die Adresse des gerenderten Bilds — oeffentlich, aber nur mit Signatur gueltig. */
-export function bildUrl(appUrl: string, f: Folie, format: Format): string {
+/**
+ * Die Adresse des gerenderten Bilds — oeffentlich, aber nur mit Signatur gueltig.
+ *
+ * jpeg: Instagram nimmt fuer image_url NUR JPEG an („JPEG is the only image
+ * format supported“, developers.facebook.com/docs/instagram-platform/
+ * content-publishing, geprueft 10.10.2026). next/og liefert PNG — bis zum
+ * 10.10. haette deshalb jeder Instagram-Beitrag beim Veroeffentlichen
+ * versagt. Die Kodierung steht ausserhalb der Signatur: derselbe Inhalt,
+ * nur anders verpackt.
+ */
+export function bildUrl(appUrl: string, f: Folie, format: Format, opts: { jpeg?: boolean } = {}): string {
   const q = new URLSearchParams({ v: f.vorlage, t: f.titel, f: format });
   if (f.text) q.set("x", f.text);
   if (f.bild) q.set("b", f.bild);
   q.set("s", signiere(f, format));
+  if (opts.jpeg) q.set("a", "jpg");
   return `${appUrl.replace(/\/+$/, "")}/api/marketing/bild?${q.toString()}`;
 }
 
 export function folieAusAdresse(q: URLSearchParams): { folie: Folie; format: Format } | null {
   const v = q.get("v");
-  if (!v || !(VORLAGEN as readonly string[]).includes(v)) return null;
+  if (!v || !((VORLAGEN as readonly string[]).includes(v) || v === EIGEN)) return null;
+  if (v === EIGEN && !istBildId(q.get("b"))) return null;
   const titel = (q.get("t") ?? "").slice(0, 80);
   if (!titel) return null;
   const format: Format = q.get("f") === "quadrat" ? "quadrat" : "hoch";
-  const folie: Folie = { vorlage: v as Vorlage, titel, ...(q.get("x") ? { text: (q.get("x") ?? "").slice(0, 300) } : {}), ...(q.get("b") ? { bild: (q.get("b") ?? "").slice(0, 120) } : {}) };
+  const folie: Folie = { vorlage: v as FolienArt, titel, ...(q.get("x") ? { text: (q.get("x") ?? "").slice(0, 300) } : {}), ...(q.get("b") ? { bild: (q.get("b") ?? "").slice(0, 120) } : {}) };
   return { folie, format };
 }
 
-/** Fuer die Rollen: was es gibt. */
-export function vorlagenText(): string {
+/** Fuer die Rollen: was es gibt. Eigene Folien nur fuer Rollen, die ueber Claude Code laufen — nur sie koennen hochladen. */
+export function vorlagenText(mitEigenen = false): string {
   return [
     "## Bildvorlagen (Signalrot)",
     ...VORLAGEN.map((v) => `- ${v}: ${VORLAGEN_TEXT[v]}`),
+    ...(mitEigenen
+      ? [`- ${EIGEN}: deine selbst gestaltete Folie (hochgeladen, bild = Bild-ID). titel und text tragen GENAU den Text, der im Bild steht — nur diesen prüft Marke & Recht. Instagram: Format hoch (1080×1350), Meta-Anzeige: quadrat (1080×1080).`]
+      : []),
     "",
     "## Screenshots (bild = Name, mit -dunkel für die dunkle Ansicht)",
-    ...Object.entries(SCREENSHOTS).map(([k, t]) => `- ${k}: ${t}`),
+    // Wer eigene Folien baut, bindet die Bilder selbst ein und braucht die
+    // genaue Adresse — die Fotos liegen nicht alle in derselben Breite.
+    ...Object.entries(SCREENSHOTS).map(([k, t]) => `- ${k}: ${t}${mitEigenen ? ` — ${bibliothekUrl("screenshot", k)}` : ""}`),
     "",
     "## Schweizer Fotos (bild = Name)",
-    ...Object.entries(FOTOS).map(([k, t]) => `- ${k}: ${t}`),
+    ...Object.entries(FOTOS).map(([k, t]) => `- ${k}: ${t}${mitEigenen ? ` — ${bibliothekUrl("foto", k)}` : ""}`),
   ].join("\n");
 }

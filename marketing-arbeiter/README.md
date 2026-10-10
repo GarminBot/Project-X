@@ -1,0 +1,40 @@
+# marketing-arbeiter
+
+Der Werkzeugkasten der Claude-Code-Routinen der Marketing-Zentrale
+(Rollen mit dem Motor „Claude Code“, `/admin/marketing/team`).
+
+**Hier ist die Quelle.** Die Routinen klonen nicht dieses Repo, sondern zwei
+kleine eigene (ein grosses Repo mit `ultracode` in `.claude/settings.json`
+wuerde jede lokale Session mitstellen, und ein Prompt koennte auf `main`
+pushen und damit deployen). `veroeffentlichen.mjs` schreibt den Inhalt in
+diese Repos:
+
+```
+node marketing-arbeiter/veroeffentlichen.mjs https://github.com/<besitzer>/sniixx-marketing.git kreativ
+node marketing-arbeiter/veroeffentlichen.mjs https://github.com/<besitzer>/sniixx-marketing-cmo.git cmo
+```
+
+| Variante | Rollen | `.claude/settings.json` |
+|---|---|---|
+| `kreativ` | Designer, Social-Media-Manager, SEO-Experte | `effortLevel: xhigh` |
+| `cmo` | CMO | `effortLevel: xhigh`, `ultracode: true` |
+
+`xhigh` ist die hoechste Stufe, die eine Routine ueber `settings.json` bekommen
+kann; `max` nimmt die Datei nicht an (code.claude.com/docs, model-config).
+
+- `ANWEISUNG.md` — was jede Rolle tut, Ablauf, Design. Wird in den Routinen-Repos zur `CLAUDE.md` (die Routine liest sie zuerst). Hier bewusst NICHT `CLAUDE.md`: die laedt Claude Code sonst auch in jeder Entwicklungs-Session, die in diesem Ordner arbeitet.
+- `rollen/<rolle>.md` — das Handwerk je Rolle.
+- `werkzeug/sx.mjs` — der Draht zur App (`/api/marketing/arbeiter/…`), ueber curl.
+- `werkzeug/render.mjs` — HTML → PNG in den Massen der App.
+- `design/` — Signalrot als CSS, drei Beispielfolien.
+- `setup.sh` — das Setup-Skript der Cloud-Umgebung.
+
+Die App-Seite: `web/lib/marketing/arbeiter.ts`. Die Einrichtung fuer den
+Betreiber: `ANLEITUNG-MARKETING.md`, Teil „Claude Code“.
+
+Lokal ausprobieren (gegen den Dev-Server):
+
+```
+SNIIXX_APP=http://localhost:3000 SNIIXX_SCHLUESSEL=sxm_… node werkzeug/sx.mjs lage
+SX_PLAYWRIGHT=<pfad>/node_modules node werkzeug/render.mjs design/beispiele/titel.html hoch
+```

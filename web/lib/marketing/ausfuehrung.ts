@@ -36,9 +36,9 @@ async function speichereVerteilung(v: Verteilung): Promise<void> {
 type N = Record<string, unknown>;
 const s = (v: unknown) => String(v ?? "");
 
-/** Die Bilder einer Folienliste als signierte, oeffentliche Adressen. */
-export function folienUrls(folien: Folie[], format: Format, appUrl = publicAppUrl()): string[] {
-  return folien.map((f) => bildUrl(appUrl, f, format));
+/** Die Bilder einer Folienliste als signierte, oeffentliche Adressen. jpeg fuer Instagram (nimmt nur JPEG, lib/marketing/bilder.ts). */
+export function folienUrls(folien: Folie[], format: Format, appUrl = publicAppUrl(), opts: { jpeg?: boolean } = {}): string[] {
+  return folien.map((f) => bildUrl(appUrl, f, format, opts));
 }
 
 export function standardAusfuehrer(einstVorgabe?: MarketingEinstellungen): Ausfuehrer {
@@ -61,7 +61,7 @@ export function standardAusfuehrer(einstVorgabe?: MarketingEinstellungen): Ausfu
       case "instagram.beitrag": {
         const { instagramVeroeffentlichen } = await import("./plattformen/meta");
         const folien = n.folien as Folie[];
-        const urls = folienUrls(folien, "hoch");
+        const urls = folienUrls(folien, "hoch", undefined, { jpeg: true });
         const r = await instagramVeroeffentlichen(e, urls, s(n.beschriftung));
         await db.insert(marketingInhalte).values({
           rolle: a.rolle,

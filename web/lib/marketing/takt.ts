@@ -14,10 +14,11 @@
 // Jeder Schritt faengt seine Fehler; das Ergebnis steht in engine_settings
 // (marketing-takt) und damit auf /admin/marketing.
 
-import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { engineSettings, marketingAktionen, marketingLaeufe } from "@/db/schema";
 import { belebeOhneVerbindung, fuehreFaelligeAus, raeumeHaengendeAuf, verfalle } from "./aktionenRepo";
+import { LAUF_HOECHSTENS_MS } from "./arbeiter";
 import { standardAusfuehrer } from "./ausfuehrung";
 import { kostenAbgleich, leistungAbgleich, rueckmeldungenSenden, type Abgleich } from "./datenAbgleich";
 import { ladeEinstellungen, speichereEinstellungen, type MarketingEinstellungen } from "./einstellungen";
@@ -78,12 +79,15 @@ export function faelligeRollen(a: {
   heuteGelaufen: Set<RolleId>;
   mitAuftrag: Set<RolleId>;
   analystHeuteFertig: boolean;
+  /** Rollen, die ueber eine Claude-Code-Routine laufen (Motor "abo") — die startet ihr eigener Zeitplan, nicht der Takt. */
+  ueberAbo?: ReadonlySet<RolleId>;
 }): { rolle: RolleId; anlass: "takt" | "auftrag" }[] {
   const tag = wochentagZuerich(a.jetzt);
   const stunde = stundeZuerich(a.jetzt);
   const raus: { rolle: RolleId; anlass: "takt" | "auftrag" }[] = [];
   for (const rolle of REIHENFOLGE) {
     if (a.heuteGelaufen.has(rolle)) continue;
+    if (a.ueberAbo?.has(rolle)) continue;
     const p = PLAN[rolle];
     if (stunde < p.abStunde || stunde >= 22) continue;
     // Der CMO wartet auf die Lage des Analysten — spaetestens ab 10 Uhr laeuft er trotzdem.
@@ -212,8 +216,16 @@ export async function marketingTakt(opts: { jetzt?: Date; mitRollen?: boolean } 
     const l = await db
       .update(marketingLaeufe)
       .set({ status: "fehler", fehler: "Abgebrochen (Zeitlimit der Funktion) — der nächste Takt holt nach, was fehlt.", endeAm: jetzt })
-      .where(and(eq(marketingLaeufe.status, "laeuft"), lt(marketingLaeufe.startAm, new Date(jetzt.getTime() - 20 * 60_000))))
+      .where(and(eq(marketingLaeufe.status, "laeuft"), ne(marketingLaeufe.anlass, "abo"), lt(marketingLaeufe.startAm, new Date(jetzt.getTime() - 20 * 60_000))))
       .returning({ id: marketingLaeufe.id });
+    // Eine Claude-Code-Routine arbeitet laenger (Opus, hohe Denkstufe) — ihr
+    // Lauf gilt erst nach drei Stunden ohne /ende als abgebrochen.
+    const abo = await db
+      .update(marketingLaeufe)
+      .set({ status: "fehler", fehler: "Die Claude-Code-Routine hat den Lauf nicht abgeschlossen (/ende fehlt nach drei Stunden) — im Protokoll der Routine auf claude.ai/code nachsehen.", endeAm: jetzt })
+      .where(and(eq(marketingLaeufe.status, "laeuft"), eq(marketingLaeufe.anlass, "abo"), lt(marketingLaeufe.startAm, new Date(jetzt.getTime() - LAUF_HOECHSTENS_MS))))
+      .returning({ id: marketingLaeufe.id });
+    l.push(...abo);
     return b || v || h || l.length ? `${b} zurück zur Verbindung, ${v} verfallen, ${h} hängende Ausführungen, ${l.length} abgebrochene Läufe` : undefined;
   });
   ergebnis.schritte.push(...(await kostenAbgleich(einst, jetzt).catch((err) => [{ schritt: "Kosten", ok: false, text: String(err) }])));
@@ -256,6 +268,7 @@ export async function marketingTakt(opts: { jetzt?: Date; mitRollen?: boolean } 
         heuteGelaufen: new Set(gelaufen.map((g) => g.rolle as RolleId)),
         mitAuftrag: new Set(auftraege),
         analystHeuteFertig: gelaufen.some((g) => g.rolle === "analyst" && g.status !== "laeuft"),
+        ueberAbo: new Set(ROLLEN_IDS.filter((r) => einst.motor[r] === "abo")),
       });
       if (!faellig.length) return;
       let lage = await ladeLagebild(jetzt, einst);

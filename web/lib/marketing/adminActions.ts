@@ -11,7 +11,7 @@ import { db } from "@/db";
 import { marketingAktionen, marketingKosten, marketingNachrichten, marketingWissen } from "@/db/schema";
 import { requireAdmin } from "../auth";
 import { entscheideUndFuehreAus, machAktionRueckgaengig } from "./entscheiden";
-import { ladeEinstellungen, speichereEinstellungen, type MarketingEinstellungen, type Stufe } from "./einstellungen";
+import { ladeEinstellungen, NUR_APP, speichereEinstellungen, type MarketingEinstellungen, type Stufe } from "./einstellungen";
 import { istRolle, ROLLEN_IDS } from "./rollen";
 import { neuesWissen, type WissenArt } from "./wissen";
 import { speichereGeheimnis, trenne, type Plattform } from "./zugaenge";
@@ -102,10 +102,12 @@ export async function setzeRolleAction(f: FormData): Promise<void> {
   if (!istRolle(rolle)) zurueck("/admin/marketing/team", "Unbekannte Rolle.", "fehler");
   const stufe = Number(feld(f, "stufe"));
   const e = await ladeEinstellungen();
+  const motor = feld(f, "motor");
   const neu = {
     ...e,
     autonomie: { ...e.autonomie, ...(stufe >= 0 && stufe <= 3 ? { [rolle]: stufe as Stufe } : {}) },
     rollenAktiv: { ...e.rollenAktiv, [rolle]: f.get("aktiv") === "on" },
+    motor: { ...e.motor, ...((motor === "abo" || motor === "app") && !NUR_APP.includes(rolle as (typeof ROLLEN_IDS)[number]) ? { [rolle]: motor } : {}) },
   };
   await speichereEinstellungen(neu, admin.sub);
   zurueck("/admin/marketing/team", "Gespeichert.");
@@ -115,6 +117,9 @@ export async function rolleJetztAction(f: FormData): Promise<void> {
   await requireAdmin();
   const rolle = feld(f, "rolle");
   if (!istRolle(rolle)) zurueck("/admin/marketing/team", "Unbekannte Rolle.", "fehler");
+  if ((await ladeEinstellungen()).motor[rolle as (typeof ROLLEN_IDS)[number]] === "abo") {
+    zurueck("/admin/marketing/team", "Diese Rolle läuft über deine Claude-Code-Routine — starte sie dort mit „Run now“ (claude.ai/code/routines).", "fehler");
+  }
   const { fuehreRolleAus } = await import("./lauf");
   const r = await fuehreRolleAus({ rolle: rolle as (typeof ROLLEN_IDS)[number], anlass: "manuell" });
   const { meldeWartende } = await import("./freigabeTelegram");
@@ -213,4 +218,29 @@ export async function kostenManuellAction(f: FormData): Promise<void> {
     .values({ datum, plattform: "manuell", kampagneId: `manuell-${Date.now()}`, kampagneName: notiz || "von Hand", kostenRappen: Math.round(chf * 100), notiz })
     .onConflictDoNothing();
   zurueck("/admin/marketing/einstellungen", `${chf.toFixed(2)} CHF am ${datum} eingetragen.`);
+}
+
+/**
+ * Ein neuer Schluessel fuer die Claude-Code-Routinen. Der Schluessel geht als
+ * Rueckgabewert an die Seite (useActionState) — nie in eine Adresse, ein
+ * Cookie oder ein Protokoll. Gespeichert ist danach nur sein SHA-256.
+ */
+export async function schluesselErzeugenAction(): Promise<{ schluessel: string } | { fehler: string }> {
+  const admin = await requireAdmin();
+  try {
+    const { erzeugeSchluessel } = await import("./arbeiter");
+    const schluessel = await erzeugeSchluessel(admin.sub);
+    revalidatePath("/admin/marketing/einstellungen");
+    return { schluessel };
+  } catch (err) {
+    console.error("[Marketing] Schluessel nicht erzeugt:", err);
+    return { fehler: "Der Schlüssel liess sich nicht erzeugen." };
+  }
+}
+
+export async function schluesselWiderrufenAction(): Promise<void> {
+  await requireAdmin();
+  const { widerrufeSchluessel } = await import("./arbeiter");
+  await widerrufeSchluessel();
+  zurueck("/admin/marketing/einstellungen", "Schlüssel widerrufen — keine Routine kommt mehr herein, bis du einen neuen erzeugst.");
 }

@@ -22,7 +22,7 @@ import { athleteProfiles, empfehlungen, inviteCodes, marketingInhalte, marketing
 import { aktionenFuer, type KatalogEintrag } from "./aktionen";
 import { schlageVor, type Geldlage, type ZweiteMeinung } from "./aktionenRepo";
 import { vorlagenText } from "./bilder";
-import type { MarketingEinstellungen } from "./einstellungen";
+import type { MarketingEinstellungen, Motor } from "./einstellungen";
 import { chf, kanalTabelle, prozent, SICHERHEIT_TEXT } from "./kennzahlen";
 import { ladeRohdaten } from "./kennzahlenLaden";
 import { KANAL_NAMEN, type Kanal } from "./herkunft";
@@ -45,6 +45,8 @@ export type WerkzeugKontext = {
   vorschlaege: number;
   /** Wie oft das Referenzdokument in diesem Lauf gelesen wurde (Grenze: MAX_LESUNGEN). */
   lesungen?: number;
+  /** "abo": der Lauf kommt von einer Claude-Code-Routine (lib/marketing/arbeiter.ts) — nur sie kann eigene Folien hochladen. */
+  motor?: Motor;
 };
 
 /**
@@ -163,7 +165,7 @@ const bildVorlagenLesen: Werkzeug = {
     description: "Welche Bildvorlagen, App-Screenshots und Schweizer Fotos es gibt (Namen für die Felder vorlage und bild).",
     input_schema: obj({}),
   },
-  ausfuehren: async () => vorlagenText(),
+  ausfuehren: async (_e, k) => vorlagenText(k.motor === "abo"),
 };
 
 const regelnLesen: Werkzeug = {
@@ -433,17 +435,18 @@ const berichtSchreiben: Werkzeug = {
 const kreativVorschlagen: Werkzeug = {
   definition: {
     name: "kreativ_vorschlagen",
-    description: "Bildvarianten für Social oder Meta vorschlagen (je Variante: vorlage, titel, text, bild). Sie liegen danach für die anderen Rollen bereit.",
+    description:
+      "Bildvarianten für Social oder Meta vorschlagen (je Variante: vorlage, titel, text, bild). Sie liegen danach für die anderen Rollen bereit. Eine eigene, hochgeladene Folie: vorlage eigen, bild = Bild-ID.",
     input_schema: obj(
       {
         fuer: { type: "string", enum: ["instagram", "meta"] },
         varianten: {
           type: "array",
           minItems: 1,
-          maxItems: 4,
+          maxItems: 10,
           items: obj(
             {
-              vorlage: { type: "string", enum: ["titel", "zahl", "liste", "zitat", "screenshot", "foto"] },
+              vorlage: { type: "string", enum: ["titel", "zahl", "liste", "zitat", "screenshot", "foto", "eigen"] },
               titel: { type: "string", maxLength: 60 },
               text: { type: "string", maxLength: 240 },
               bild: { type: "string", maxLength: 120 },

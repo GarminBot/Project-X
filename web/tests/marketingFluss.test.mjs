@@ -51,6 +51,8 @@ const { vergissBetreiber, betreiberId } = await import("../lib/marketing/betreib
 const { gte, and } = await import("drizzle-orm");
 const TEST_START = new Date();
 const { saeeWissen } = await import("../lib/marketing/wissen.ts");
+const { marketingExklusiv } = await import("./marketingSperre.mjs");
+let sperreFrei = null;
 const { NichtVerbunden } = await import("../lib/marketing/zugaenge.ts");
 
 const EINST = { ...E.VORGABEN, aktiv: true };
@@ -65,6 +67,7 @@ let altTakt = null;
 let adminId = null;
 
 before(async () => {
+  sperreFrei = await marketingExklusiv();
   const [z] = await db.select().from(S.engineSettings).where(eq(S.engineSettings.id, E.MARKETING_SETTINGS_ID));
   altEinst = z ?? null;
   const [t] = await db.select().from(S.engineSettings).where(eq(S.engineSettings.id, TAKT_SETTINGS_ID));
@@ -91,6 +94,7 @@ after(async () => {
   await db.delete(S.engineSettings).where(eq(S.engineSettings.id, TAKT_SETTINGS_ID));
   if (altTakt) await db.insert(S.engineSettings).values(altTakt);
   globalThis.fetch = echtesFetch;
+  await sperreFrei?.();
 });
 
 const beitrag = (titel = `Plan, der nachrechnet ${MARKER}`) => ({

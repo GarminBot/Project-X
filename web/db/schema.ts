@@ -4116,7 +4116,7 @@ export const marketingLaeufe = pgTable(
   {
     id: uuid("id").primaryKey().defaultRandom(),
     rolle: text("rolle").notNull(),
-    /** takt | chat | auftrag | manuell */
+    /** takt | chat | auftrag | manuell | abo (Claude-Code-Routine, lib/marketing/arbeiter.ts) */
     anlass: text("anlass").notNull(),
     /** laeuft | fertig | fehler | uebersprungen */
     status: text("status").notNull().default("laeuft"),
@@ -4270,4 +4270,32 @@ export const marketingNachrichten = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("marketing_nachrichten_zeit").on(t.createdAt)],
+);
+
+/**
+ * Folien, die eine Claude-Code-Routine selbst gestaltet und hochgeladen hat
+ * (lib/marketing/arbeiter.ts). Instagram und Meta holen sie ueber die
+ * signierte Bild-Route ab (Vorlage "eigen").
+ *
+ * In der Datenbank statt in einem Bucket — dieselbe Begruendung wie bei
+ * runclub_bilder oben: kein zweiter Speicher, die Sicherung nimmt sie mit.
+ * Die Route wandelt jedes Bild beim Hochladen neu nach PNG (ohne Metadaten)
+ * und nimmt nur die genauen Masse der Formate (1080×1350, 1080×1080) —
+ * eine Folie liegt damit bei 0.2-2 MB, und ein Lauf darf hoechstens 20.
+ * Kein Personenbezug: die Bilder gehoeren dem Marketing, nicht einem Konto.
+ */
+export const marketingBilder = pgTable(
+  "marketing_bilder",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    laufId: uuid("lauf_id").references(() => marketingLaeufe.id, { onDelete: "set null" }),
+    rolle: text("rolle").notNull(),
+    /** hoch (1080×1350, Instagram) | quadrat (1080×1080, Meta-Anzeige) */
+    format: text("format").notNull(),
+    png: bytea("png").notNull(),
+    bytes: integer("bytes").notNull(),
+    sha256: text("sha256").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("marketing_bilder_zeit").on(t.createdAt), index("marketing_bilder_lauf").on(t.laufId)],
 );

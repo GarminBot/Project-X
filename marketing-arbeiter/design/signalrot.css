@@ -1,0 +1,161 @@
+/* Design „Signalrot“ für Folien — dieselben Farben und dieselbe Schrift wie
+   die App (web/app/globals.css) und die Website. Einbinden mit
+   <link rel="stylesheet" href="../design/signalrot.css"> (Pfad relativ zur Folie).
+
+   Regeln, die man sonst verletzt:
+   - Rot heisst nie „gut“: positive Zahlen in Tinte, nicht in Rot.
+   - Eine Schrift: Schibsted Grotesk (800 Schlagzeile, 600 Hervorhebung, 400 Text).
+   - Keine tabellarischen Ziffern (Schibsted setzt sonst „7 . 7“).
+   - Die Wortmarke „sniixx“ klein auf jede Folie, die ii in Signalrot
+     (auf dunklem Grund in Hellrot). */
+
+@import url("https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=block");
+
+:root {
+  --signalrot: #d92b20;
+  --hellrot: #ff5a4f;
+  --russ: #1a0f0e;
+  --tinte: #1c1414;
+  --papier: #faf7f6;
+  --linie: #e8dedc;
+  --grau: #5c5250;
+  --rand: 84px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 1080px;
+  font-family: "Schibsted Grotesk", system-ui, sans-serif;
+  font-variant-numeric: proportional-nums;
+  color: var(--tinte);
+  background: var(--papier);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Die Folie: hoch (Instagram) oder .quadrat (Meta-Anzeige). */
+.folie {
+  position: relative;
+  width: 1080px;
+  height: 1350px;
+  padding: var(--rand);
+  display: flex;
+  flex-direction: column;
+  gap: 40px;
+  overflow: hidden;
+  background: var(--papier);
+}
+.folie.quadrat {
+  height: 1080px;
+}
+.folie.dunkel {
+  background: var(--russ);
+  color: var(--papier);
+}
+
+/* Kopf: rote Kante und Wortmarke. */
+.kopf {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.kante {
+  width: 14px;
+  height: 64px;
+  border-radius: 3px;
+  background: var(--signalrot);
+}
+.marke {
+  font-size: 40px;
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+.marke .ii {
+  color: var(--signalrot);
+}
+.dunkel .marke .ii {
+  color: var(--hellrot);
+}
+
+.schlagzeile {
+  font-size: 76px;
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -2.5px;
+}
+.unterzeile {
+  font-size: 38px;
+  line-height: 1.3;
+  color: var(--grau);
+}
+.dunkel .unterzeile {
+  color: var(--papier);
+  opacity: 0.85;
+}
+.text {
+  font-size: 36px;
+  line-height: 1.3;
+}
+
+/* Grosse Zahl — in Tinte, nie in Rot. */
+.zahl {
+  font-size: 180px;
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -6px;
+}
+
+/* Liste mit roten Ziffern (Ziffer = Reihenfolge, keine Wertung). */
+.liste {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 26px;
+  counter-reset: punkt;
+}
+.liste li {
+  display: flex;
+  gap: 24px;
+  font-size: 36px;
+  line-height: 1.28;
+  counter-increment: punkt;
+}
+.liste li::before {
+  content: counter(punkt);
+  width: 44px;
+  flex: none;
+  font-size: 34px;
+  font-weight: 800;
+  color: var(--signalrot);
+}
+
+/* Karte für einen App-Screenshot. */
+.bildkarte {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+.bildkarte img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: 16px;
+  border: 2px solid var(--linie);
+}
+
+.fuss {
+  margin-top: auto;
+  font-size: 28px;
+  color: var(--grau);
+}
+.dunkel .fuss {
+  color: var(--papier);
+  opacity: 0.7;
+}

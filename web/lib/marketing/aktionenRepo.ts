@@ -18,8 +18,8 @@
 
 import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { marketingAktionen } from "@/db/schema";
-import { darfSelbst, lesePruefbar, type Kontext, type Pruefbare } from "./aktionen";
+import { marketingAktionen, marketingBilder } from "@/db/schema";
+import { darfSelbst, eigeneBilder, lesePruefbar, type Kontext, type Pruefbare } from "./aktionen";
 import { pruefeText, urteil, type Befund } from "./pruefung";
 import type { MarketingEinstellungen } from "./einstellungen";
 import type { RolleId } from "./rollen";
@@ -29,6 +29,8 @@ export type Pruefung = {
   befunde: Befund[];
   /** Die zweite Meinung der Rolle „Marke & Recht“ — fehlt, wenn schon der Code gesperrt hat oder nichts oeffentlich ist. */
   zweiteMeinung?: { urteil: "freigeben" | "aendern" | "sperren"; gruende: string[]; aenderung: string } | null;
+  /** Wie viele Folien selbst gestaltet sind — deren Bild prueft der Code nicht, nur titel/text (Freigaben zeigt den Hinweis). */
+  eigeneBilder?: number;
 };
 
 /** Die zweite Meinung — eingesteckt, damit Tests sie ersetzen koennen (lib/marketing/rechtMeinung.ts im Betrieb). */
@@ -74,6 +76,21 @@ export async function schlageVor(v: Vorschlag): Promise<VorschlagErgebnis> {
   const gelesen = lesePruefbar(v.rolle, v.typ, v.nutzlast, kontext);
   if (!gelesen.ok) return { status: "ungueltig", text: gelesen.fehler };
   const p = gelesen.p;
+  // Eigene Folien (Claude Code): das Bild muss es geben, im Format seines
+  // Einsatzes. Ein erfundenes oder falsch geschnittenes Bild ist ein Fehler
+  // der Rolle — keine Zeile, nur der Grund, damit sie es richtig hochlaedt.
+  const eigene = eigeneBilder(p.eintrag.typ, p.nutzlast);
+  if (eigene.length) {
+    const da = await db
+      .select({ id: marketingBilder.id, format: marketingBilder.format })
+      .from(marketingBilder)
+      .where(inArray(marketingBilder.id, [...new Set(eigene.map((b) => b.id))]));
+    const format = new Map(da.map((b) => [b.id, b.format]));
+    for (const b of eigene) {
+      if (!format.has(b.id)) return { status: "ungueltig", text: `Das Bild ${b.id} gibt es nicht — erst hochladen (POST /api/marketing/arbeiter/bild), dann die Bild-ID verwenden.` };
+      if (format.get(b.id) !== b.format) return { status: "ungueltig", text: `Das Bild ${b.id} ist im Format ${format.get(b.id)} hochgeladen, hier braucht es ${b.format}.` };
+    }
+  }
   const begruendung = String(v.begruendung ?? "").trim().slice(0, 2000) || "(keine Begründung)";
   const erwartung = v.erwartung ? String(v.erwartung).trim().slice(0, 1000) : null;
 
@@ -130,7 +147,7 @@ export async function schlageVor(v: Vorschlag): Promise<VorschlagErgebnis> {
   let pruefung: Pruefung | null = null;
   if (p.eintrag.oeffentlich) {
     const befunde = p.texte.flatMap((t) => pruefeText(t.text, { art: t.art, jetzt }));
-    pruefung = { urteil: urteil(befunde), befunde };
+    pruefung = { urteil: urteil(befunde), befunde, ...(eigene.length ? { eigeneBilder: eigene.length } : {}) };
     if (pruefung.urteil !== "freigeben") {
       const r = await blockiere("Marke & Recht (Prüfung im Code)", pruefung);
       return { ...r, text: `Marke & Recht hat den Vorschlag ${pruefung.urteil === "sperren" ? "gesperrt" : "zur Änderung zurückgegeben"}:\n${befundText(befunde)}\nÜberarbeite ihn und schlag ihn neu vor.` };
@@ -157,7 +174,9 @@ export async function schlageVor(v: Vorschlag): Promise<VorschlagErgebnis> {
   const autonomie = v.einst.autonomie[v.rolle] ?? 1;
   // Eine zweite Meinung mit „aendern“ nimmt der Rolle die Selbstfreigabe —
   // dann liest du es, egal welche Stufe eingestellt ist.
-  const selbst = darfSelbst(p.stufe, autonomie) && pruefung?.zweiteMeinung?.urteil !== "aendern";
+  // Ein selbst gestaltetes Bild kann der Code nicht lesen (nur titel/text) —
+  // es geht deshalb nie ohne deinen Blick hinaus, egal welche Stufe.
+  const selbst = darfSelbst(p.stufe, autonomie) && pruefung?.zweiteMeinung?.urteil !== "aendern" && eigene.length === 0;
   const status = selbst ? "freigegeben" : "wartet";
   const [row] = await db
     .insert(marketingAktionen)

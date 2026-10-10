@@ -112,6 +112,13 @@ export const OEFFENTLICH_PRAEFIX = [
   // Sync-Endpunkt der iOS-App (…/sync) darunter liegt.
   "/api/connections/apple-health/",
   "/api/cron/",
+  // Claude-Code-Routinen der Marketing-Zentrale (lib/marketing/arbeiter.ts):
+  // eine Cloud-Session ohne Browser und ohne Sitzung. JEDE Route darunter
+  // prueft selbst den Schluessel (Bearer, nur dessen SHA-256 liegt in der
+  // Datenbank) ueber lib/marketing/arbeiterAnfrage.ts, mit Drossel je IP —
+  // kein offener Endpoint. Als Praefix aus demselben Grund wie /api/internal/:
+  // eine neue Route darunter waere sonst still auf /login umgeleitet.
+  "/api/marketing/arbeiter/",
   // Server-zu-Server-Aufrufe (Plan-Neuerstellung, Nachhol-Lauf für die
   // proaktiven Nachrichten) ohne Browser/Session dahinter. JEDE Route unter
   // diesem Präfix prüft selbst den INTERNAL_SECRET-Bearer

@@ -4,6 +4,8 @@
 
 Die Reihenfolge ist absichtlich. Die Schritte 1–3 machen das Team **organisch** arbeitsfähig (SEO, Instagram, Empfehlungen), ohne einen Franken Werbung. Die Schritte 4–7 brauchst du erst für **bezahlte Werbung** (Phase 4). Lass dir dafür Zeit.
 
+**Teil B (Schritte 8–12)** stellt CMO, Designer, Social-Media-Manager und SEO-Experte auf dein Claude-Abo um (Opus 5.5, als Routinen in Claude Code) — unabhängig von den Schritten 4–7.
+
 | Schritt | Was | Wofür | Dauer |
 |---|---|---|---|
 | 1 | GitHub-Schlüssel | Wissensartikel auf sniixx.com/wissen | 5 Min. |
@@ -182,3 +184,108 @@ Danach verteilt der CMO das Budget (Vorschlag an dich), und Google- und Meta-Exp
 - **Strava-Review** beantragen, bevor das Wachstum kommt: Ohne Review nimmt Strava 10 Athleten, heute sind es 6. Die App bremst Wachstum, sobald weniger als 3 Plätze frei sind. Nach der Review in Vercel `STRAVA_KAPAZITAET=0` setzen.
 - **Modell-Gesamtbudget** (`COACH_GESAMT_BUDGET_USD`, heute 100 $) anheben, sobald die ersten Abos laufen. Die Marketing-Rollen ruhen ab 80 %, damit der Coach der Athleten Vorrang hat.
 - **TikTok:** Ohne Audit sind über die API nur private Beiträge möglich. Der Social-Media-Manager bereitet Videos als Aufgabe für dich vor.
+
+---
+
+# Teil B: Rollen über dein Claude-Abo (Claude Code, Opus 5.5)
+
+**Warum:** CMO, Designer, Social-Media-Manager und SEO-Experte sollen mit Opus 5.5 arbeiten — über dein Max-Abo statt über die API. Das geht nur in dieser Richtung: Eine **Routine in Claude Code** (Anthropics eigene App, unter deinem Login) holt sich ihren Auftrag in der App ab, arbeitet und reicht Vorschläge ein. Die App ruft Claude dabei **nie** mit deinem Abo auf. Alles andere bleibt, wie es ist: Marke & Recht prüft in der App, jeder Vorschlag wartet auf dein Ja in Telegram.
+
+Die Routinen laufen in Anthropics Cloud — dein PC muss dafür **nicht** an sein. Sie zählen auf dein Abo-Kontingent (dieselben 5-Stunden- und Wochenlimits wie deine Arbeit in Claude Code).
+
+| Schritt | Was | Dauer |
+|---|---|---|
+| 8 | Zwei leere Repos auf GitHub | 3 Min. |
+| 9 | Claude-GitHub-App: Zugriff auf die zwei Repos | 2 Min. |
+| 10 | Schlüssel in der App erzeugen | 1 Min. |
+| 11 | Cloud-Umgebung „Sniixx Marketing“ in Claude Code | 10 Min. |
+| 12 | Motor der Rollen umstellen | 1 Min. |
+
+Danach mache ich den Rest: Werkzeugkasten in die Repos, vier Routinen anlegen, je einen Probelauf, Protokolle prüfen.
+
+## 8. Zwei leere Repos auf GitHub
+
+**Warum zwei:** Jede Routine klont ein Repo und liest dessen Einstellungen. Der CMO braucht **Ultracode** (er plant mit mehreren Agenten), die anderen nicht — und diese Einstellung gilt pro Repo. Ins App-Repo gehört sie nicht: Dort würde sie jede deiner eigenen Claude-Code-Sessions mitstellen.
+
+1. Öffne https://github.com/new
+2. **Owner:** `GarminBot` (dort liegt auch Project-X). **Repository name:** `sniixx-marketing`
+3. **Private** wählen.
+4. **Nichts** ankreuzen (kein README, keine .gitignore, keine Lizenz) — das Repo muss leer sein.
+5. **Create repository**.
+6. Dasselbe noch einmal mit dem Namen `sniixx-marketing-cmo`.
+
+**Nicht anfassen:** Project-X. **Prüfen:** Beide Repos sind leer und privat (Schloss neben dem Namen).
+
+## 9. Claude-GitHub-App: Zugriff auf die zwei Repos
+
+**Warum:** Die Routine muss ihr Repo klonen dürfen.
+
+1. Öffne https://github.com/organizations/GarminBot/settings/installations (oder, falls die App an deinem persönlichen Konto hängt: https://github.com/settings/installations).
+2. Bei **Claude** → **Configure**.
+3. **Repository access:** Steht dort „Only select repositories“, füge `sniixx-marketing` und `sniixx-marketing-cmo` hinzu. Steht „All repositories“, ist nichts zu tun.
+4. **Save**.
+
+**Nicht anfassen:** die übrigen Rechte der App. **Prüfen:** Beide Repos stehen in der Liste.
+
+## 10. Schlüssel in der App erzeugen
+
+1. Öffne https://app.sniixx.com/admin/marketing/einstellungen → Karte **Claude Code (dein Abo)**.
+2. **Schlüssel erzeugen** → **Kopieren**. Er erscheint **nur jetzt** — lass das Fenster offen, bis Schritt 11 fertig ist.
+
+**Nicht anfassen:** Leg den Schlüssel nirgends sonst ab (keine Notiz, kein Chat). Geht er verloren: einfach einen neuen erzeugen, der alte gilt dann nicht mehr. **Prüfen:** Die Karte zeigt „vorhanden (sxm_…)“.
+
+## 11. Cloud-Umgebung „Sniixx Marketing“ in Claude Code
+
+**Warum:** Die Umgebung bestimmt, wohin die Routine ins Netz darf, welche Werkzeuge installiert sind und wie der Schlüssel mitkommt — als **Network Secret**: Der Proxy der Umgebung hängt ihn an jede Anfrage an `app.sniixx.com` an, Claude selbst sieht ihn nie.
+
+1. Öffne https://claude.ai/code → links unten bei der Umgebung → **Neue Umgebung** (bzw. Einstellungen → Environments → **Add environment**).
+2. **Name:** `Sniixx Marketing`
+3. **Network access:** **Custom**. Diese Domains eintragen, je eine Zeile:
+   ```
+   app.sniixx.com
+   sniixx.com
+   fonts.googleapis.com
+   fonts.gstatic.com
+   cdn.playwright.dev
+   playwright.download.prss.microsoft.com
+   playwright.azureedge.net
+   ```
+   Und **„Also include default list“** anhaken (sonst kommt npm nicht durch).
+4. **Network secrets → Add:**
+   - **Host:** `app.sniixx.com`
+   - **Header name:** `Authorization`
+   - **Prefix:** `Bearer`
+   - **Value:** der Schlüssel aus Schritt 10
+5. **Setup script:** genau diese drei Zeilen:
+   ```
+   set -euo pipefail
+   npm install -g playwright@1.62.1
+   playwright install --with-deps chromium
+   ```
+6. **Umgebungsvariablen:** keine. **Speichern**.
+7. Kopier mir die **Adresse der Umgebung** oder ihre ID (steht in der Adresszeile oder in den Details der Umgebung) — die brauche ich für die Routinen.
+
+**Nicht anfassen:** die Umgebung „Project-X“. **Prüfen:** Sag „prüf mal“ — ich lege eine Routine an und lasse sie einmal laufen.
+
+## 12. Motor der Rollen umstellen
+
+1. Öffne https://app.sniixx.com/admin/marketing/team
+2. Bei **CMO**, **SEO-Experte**, **Social-Media-Manager** und **Designer**: **Motor** = **Claude Code (dein Abo)** → **Speichern**.
+
+**Erst nach Schritt 11** — ab dem Speichern lässt der stündliche Takt diese Rollen aus und wartet auf die Routine. **Prüfen:** Bei den vier Rollen steht „Motor: Claude Code (dein Abo)“ und statt „Jetzt laufen lassen“ der Knopf „Routine öffnen“.
+
+## Was dann läuft
+
+| Rolle | Zeitplan (Zürich) | Modell | Denkstufe |
+|---|---|---|---|
+| CMO | täglich 07:30 | Opus 5.5 | xhigh + Ultracode |
+| Social-Media-Manager | Mo, Mi, Fr 08:30 | Opus 5.5 | xhigh |
+| SEO-Experte | Mo, Do 09:30 | Opus 5.5 | xhigh |
+| Designer | täglich 10:30 (endet sofort, wenn kein Auftrag offen ist) | Opus 5.5 | xhigh |
+
+**Ehrlich dazu:**
+- `xhigh` ist die höchste Denkstufe, die eine Routine bekommen kann — `max` nimmt Claude Code nur interaktiv an.
+- Routinen planen in UTC. Ab der Umstellung auf Winterzeit (25.10.) laufen sie eine Stunde früher (CMO 06:30), bis ich die Zeiten nachziehe.
+- Wie viel Kontingent ein Opus-Lauf frisst, steht nirgends. Ich messe es beim ersten Lauf. Wird es eng: CMO auf Montag, Mittwoch, Freitag.
+- **Usage Credits** (claude.ai/settings/usage) nicht einschalten — die kosten echtes Geld zusätzlich zum Abo.
+- Das läuft unter den Consumer Terms deines Abos, wie deine übrige Arbeit in Claude Code. Ganz sauber für geschäftliche Nutzung wäre der Team-Plan.

@@ -17,7 +17,7 @@ import { ImageResponse } from "next/og";
 import sharp from "sharp";
 
 /* eslint-disable @next/next/no-img-element -- Satori (next/og) kennt nur <img>, next/image gibt es dort nicht. */
-import { bibliothekUrl, folieAusAdresse, FORMATE, signaturGueltig, type Folie } from "@/lib/marketing/bilder";
+import { bibliothekUrl, EIGEN, folieAusAdresse, FORMATE, signaturGueltig, type Folie } from "@/lib/marketing/bilder";
 
 export const runtime = "nodejs";
 
@@ -178,12 +178,29 @@ export async function GET(req: Request) {
     return new Response("Ungültige oder fehlende Signatur", { status: 403 });
   }
   const { folie, format } = gelesen;
+  // Instagram nimmt nur JPEG (lib/marketing/bilder.ts bildUrl) — dann wird
+  // das fertige PNG umkodiert, Hintergrund Papier statt Transparenz.
+  const alsJpeg = q.get("a") === "jpg";
+  const ausliefern = async (png: Uint8Array): Promise<Response> => {
+    const daten = alsJpeg ? await sharp(png).flatten({ background: FARBE.papier }).jpeg({ quality: 92, mozjpeg: true }).toBuffer() : png;
+    return new Response(new Uint8Array(daten), {
+      headers: { "content-type": alsJpeg ? "image/jpeg" : "image/png", "cache-control": "public, max-age=31536000, immutable" },
+    });
+  };
+  if (folie.vorlage === EIGEN) {
+    // Selbst gestaltet (Claude Code): genau das hochgeladene PNG, kein Rendern.
+    // Erst hier geladen, damit die Vorlagen ohne Datenbank auskommen (Test).
+    const { ladeEigenesBild } = await import("@/lib/marketing/bilderSpeicher");
+    const png = await ladeEigenesBild(folie.bild as string, format);
+    if (!png) return new Response("Bild nicht gefunden", { status: 404 });
+    return ausliefern(png);
+  }
   const { breite, hoehe } = FORMATE[format];
   const url = folie.bild ? bibliothekUrl(folie.vorlage, folie.bild) : null;
   const bild = url ? await bildAlsPng(url, folie.vorlage === "foto" ? breite : breite - 168) : null;
   const text = `${folie.titel}${folie.text ?? ""}sniixx.com„123456789`;
   const [w400, w600, w800] = await Promise.all([schrift(400, text), schrift(600, text), schrift(800, text)]);
-  return new ImageResponse(<Inhalt f={folie} bild={bild} breite={breite} hoehe={hoehe} />, {
+  const gerendert = new ImageResponse(<Inhalt f={folie} bild={bild} breite={breite} hoehe={hoehe} />, {
     width: breite,
     height: hoehe,
     fonts: [
@@ -193,4 +210,5 @@ export async function GET(req: Request) {
     ],
     headers: { "cache-control": "public, max-age=31536000, immutable" },
   });
+  return alsJpeg ? ausliefern(new Uint8Array(await gerendert.arrayBuffer())) : gerendert;
 }
