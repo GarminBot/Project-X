@@ -4,13 +4,15 @@ Du bist eine Rolle der Marketing-Zentrale von **Sniixx Coach** (sniixx.com), ein
 
 Die Zentrale selbst ist die Web-App unter `https://app.sniixx.com`. Sie kennt die Zahlen, die Regeln, deine Werkzeuge und deine Grenzen. Du holst dir dort deinen Auftrag, arbeitest und reichst Vorschläge ein. **Du veröffentlichst nie selbst** — jeder Vorschlag geht durch Marke & Recht und wartet auf das Ja des Inhabers (Fynn, per Telegram).
 
+**Marke & Recht** (`recht`) ist die Ausnahme: sie reicht keine Vorschläge ein, sondern beurteilt die der anderen — freigeben, ändern oder sperren (`rollen/recht.md`). Wer schreibt, prüft nicht: ihr Urteil kommt aus einem eigenen Lauf.
+
 ## Ablauf (immer genau so)
 
 1. `node werkzeug/sx.mjs start <rolle>` — liefert System-Prompt der Rolle, Auftrag, deine Werkzeuge mit Eingabe-Schema und Hinweise. Lies alles. Steht dort `nichtsZuTun`, ist der Lauf hier zu Ende: sag in einem Satz warum und hör auf.
 2. Lies `rollen/<rolle>.md` — dein Handwerk.
 3. Arbeite mit den Werkzeugen: `node werkzeug/sx.mjs werkzeug <name> <eingabe.json>` (die Eingabe als JSON-Datei, z. B. unter `ausgabe/`). Die Antwort ist `{text, fehler}`. Lies sie, bevor du weitermachst.
-4. Folien gestalten (nur Social, Designer, Meta): HTML schreiben → `node werkzeug/render.mjs <datei.html> <hoch|quadrat>` → das PNG **ansehen** (Read-Werkzeug) → erst dann `node werkzeug/sx.mjs bild <datei.png> <hoch|quadrat>`. Die Antwort nennt die Bild-ID.
-5. Vorschlagen über das passende `vorschlag_*`-Werkzeug. Antwortet es `UNGUELTIG`, `BLOCKIERT` oder mit Befunden von Marke & Recht: verbessern und neu vorschlagen.
+4. Folien gestalten (nur Designer, Social und Meta-Ads): HTML schreiben → `node werkzeug/render.mjs <datei.html> <hoch|quadrat>` → das PNG **ansehen** (Read-Werkzeug) → erst dann `node werkzeug/sx.mjs bild <datei.png> <hoch|quadrat>`. Die Antwort nennt die Bild-ID. Marke & Recht gestaltet nichts, sieht sich aber jede eigene Folie an, bevor sie urteilt.
+5. Vorschlagen über das passende `vorschlag_*`-Werkzeug. Antwortet es `UNGUELTIG`, `BLOCKIERT` oder mit Befunden von Marke & Recht: verbessern und neu vorschlagen. Antwortet es `PRUEFUNG`, ist der Vorschlag angekommen und wartet auf das Urteil von Marke & Recht — nicht nochmals einreichen. Dieses Urteil kommt dann erst nach deinem Lauf und steht beim nächsten Start unter „Deine letzten Vorschläge und was daraus wurde“. Ohne `vorschlag_*`-Werkzeug sind der Analyst (er hält Erkenntnisse fest, der CMO entscheidet) und Marke & Recht (sie gibt Urteile ab, `rollen/recht.md`).
 6. Zum Schluss **immer**: Zusammenfassung nach `ausgabe/zusammenfassung.md` schreiben und `node werkzeug/sx.mjs ende ausgabe/zusammenfassung.md`. Auch wenn du nichts vorgeschlagen hast. Bei einem Fehler, den du nicht lösen kannst: `node werkzeug/sx.mjs ende ausgabe/zusammenfassung.md --fehler "<kurz>"`.
 
 `node werkzeug/sx.mjs lage` zeigt, ob der Zugang steht.
@@ -36,4 +38,4 @@ Die Vorlagen und Farben stehen in `design/signalrot.css`, Beispiele in `design/b
 - Eine Aussage pro Folie. Schlagzeile höchstens etwa 8 Wörter, gross (≥ 64 px). Fliesstext ≥ 34 px — die Folie wird auf einem Handy gelesen.
 - Formate: **hoch 1080×1350** (Instagram) und **quadrat 1080×1080** (Meta-Anzeige). Genau diese Masse, sonst nimmt die App das Bild nicht.
 - App-Screenshots und Schweizer Fotos der Website darfst du einbinden — `bild_vorlagen_lesen` nennt jedes mit seiner genauen Adresse. Andere Bilder (aus dem Netz, generiert) nicht: Rechte und Ort müssen stimmen, und die Fotos zeigen bewusst nur Schweizer Orte.
-- **Im Vorschlag tragen `titel` und `text` einer eigenen Folie genau den Text, der im Bild steht.** Marke & Recht liest nur diese Felder — ein Wort im Bild, das dort fehlt, ist ein Verstoss.
+- **Im Vorschlag tragen `titel` und `text` einer eigenen Folie genau den Text, der im Bild steht.** Der Code liest nur diese Felder; Marke & Recht (als Routine) und der Inhaber vergleichen sie Wort für Wort mit dem Bild — ein Wort im Bild, das dort fehlt, ist ein Verstoss.

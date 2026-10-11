@@ -176,13 +176,21 @@ export function folieAusAdresse(q: URLSearchParams): { folie: Folie; format: For
   return { folie, format };
 }
 
+/**
+ * Wer den Text einer eigenen Folie prueft — EIN Satz fuer den Start-Hinweis
+ * der Routinen (arbeiter.ts) und die Vorlagenliste (vorlagenText). Der Code
+ * liest nur titel/text; das Bild sieht Marke & Recht nur als Routine (die
+ * zweite Meinung der App bekommt keine Bilder) — und immer der Inhaber.
+ */
+export const EIGENE_FOLIE_PRUEFUNG = "der Code prüft nur diese Felder; Marke & Recht (als Routine) und der Inhaber vergleichen sie Wort für Wort mit dem Bild.";
+
 /** Fuer die Rollen: was es gibt. Eigene Folien nur fuer Rollen, die ueber Claude Code laufen — nur sie koennen hochladen. */
 export function vorlagenText(mitEigenen = false): string {
   return [
     "## Bildvorlagen (Signalrot)",
     ...VORLAGEN.map((v) => `- ${v}: ${VORLAGEN_TEXT[v]}`),
     ...(mitEigenen
-      ? [`- ${EIGEN}: deine selbst gestaltete Folie (hochgeladen, bild = Bild-ID). titel und text tragen GENAU den Text, der im Bild steht — nur diesen prüft Marke & Recht. Instagram: Format hoch (1080×1350), Meta-Anzeige: quadrat (1080×1080).`]
+      ? [`- ${EIGEN}: deine selbst gestaltete Folie (hochgeladen, bild = Bild-ID). titel und text tragen GENAU den Text, der im Bild steht — ${EIGENE_FOLIE_PRUEFUNG} Instagram: Format hoch (1080×1350), Meta-Anzeige: quadrat (1080×1080).`]
       : []),
     "",
     "## Screenshots (bild = Name, mit -dunkel für die dunkle Ansicht)",

@@ -19,6 +19,7 @@ import { publicAppUrl } from "../appUrl";
 import { getAdminTelegramZiele } from "../repo";
 import { telegramAufruf } from "../telegram";
 import { eigeneBilder } from "./aktionen";
+import { RECHT_AUSFALL_TEXT } from "./aktionenRepo";
 import { bildUrl, type Folie } from "./bilder";
 import { ROLLE_VON, type RolleId } from "./rollen";
 
@@ -35,7 +36,11 @@ export function freigabeText(a: {
   pruefung: unknown;
   faelligBis: Date | null;
 }): string {
-  const p = a.pruefung as { urteil?: string; zweiteMeinung?: { urteil?: string; gruende?: string[] } | null } | null;
+  const p = a.pruefung as {
+    urteil?: string;
+    zweiteMeinung?: { urteil?: string; gruende?: string[]; aenderung?: string; ueber?: string } | null;
+    rechtAusgefallen?: boolean;
+  } | null;
   const rolle = ROLLE_VON[a.rolle as RolleId]?.name ?? a.rolle;
   const zeilen = [
     `Freigabe · ${rolle}`,
@@ -45,9 +50,15 @@ export function freigabeText(a: {
     `Warum: ${kurz(a.begruendung, 600)}`,
     ...(a.erwartung ? [`Erwartung: ${kurz(a.erwartung, 300)}`] : []),
   ];
-  if (p) {
+  if (p?.rechtAusgefallen) {
+    // Die Routine von Marke & Recht kam nicht (aktionenRepo.ts rechtAusfall) — das muss oben stehen, nicht im Kleingedruckten.
+    zeilen.push(`⚠️ ${RECHT_AUSFALL_TEXT} — nur der Code hat geprüft (${p.urteil === "freigeben" ? "ok" : p.urteil ?? "–"}). Bitte selbst lesen.`);
+  } else if (p) {
     const zm = p.zweiteMeinung;
-    zeilen.push(`Marke & Recht: Code ${p.urteil === "freigeben" ? "ok" : p.urteil ?? "–"}${zm ? `, zweite Meinung ${zm.urteil}${zm.gruende?.length ? ` (${kurz(zm.gruende.join("; "), 200)})` : ""}` : ""}`);
+    const wer = zm?.ueber === "abo" ? "Urteil (Routine)" : "zweite Meinung";
+    zeilen.push(
+      `Marke & Recht: Code ${p.urteil === "freigeben" ? "ok" : p.urteil ?? "–"}${zm ? `, ${wer} ${zm.urteil}${zm.gruende?.length ? ` (${kurz(zm.gruende.join("; "), 200)})` : ""}${zm.aenderung ? ` — Vorschlag: ${kurz(zm.aenderung, 300)}` : ""}` : ""}`,
+    );
   }
   zeilen.push(`Stufe ${a.stufe}${a.stufe === 4 ? " (immer dein Ja)" : ""}${a.faelligBis ? ` · verfällt ${a.faelligBis.toISOString().slice(0, 16).replace("T", " ")} UTC` : ""}`);
   return zeilen.join("\n");
@@ -68,11 +79,21 @@ function knoepfe(id: string, mitJa = true) {
  * Vorlagen-Folien rendert der Code aus dem geprueften Text, dort reicht er.
  */
 export function bilderZumZeigen(a: { typ: string; nutzlast: unknown }): string[] {
+  return folienMitBild(a).map((f) => f.url);
+}
+
+/**
+ * Die Folien einer Aktion mit eigenen Bildern — je Folie ihr titel/text und
+ * die Bild-Adresse (JPEG, wie sie hinausginge). Dieselbe Liste fuer Telegram
+ * (bilderZumZeigen) und fuer Marke & Recht (werkzeuge.ts pruefungen_lesen),
+ * damit die Routine jedes Bild mit dem Text DERSELBEN Folie vergleicht.
+ */
+export function folienMitBild(a: { typ: string; nutzlast: unknown }): { nr: number; folie: Folie; url: string }[] {
   const n = (a.nutzlast ?? {}) as Record<string, unknown>;
   if (!eigeneBilder(a.typ, n).length) return [];
   const app = publicAppUrl();
-  if (a.typ === "instagram.beitrag") return ((n.folien as Folie[]) ?? []).slice(0, 10).map((f) => bildUrl(app, f, "hoch", { jpeg: true }));
-  if (a.typ === "meta.anzeige") return [bildUrl(app, n.bild as Folie, "quadrat", { jpeg: true })];
+  if (a.typ === "instagram.beitrag") return ((n.folien as Folie[]) ?? []).slice(0, 10).map((f, i) => ({ nr: i + 1, folie: f, url: bildUrl(app, f, "hoch", { jpeg: true }) }));
+  if (a.typ === "meta.anzeige") return [{ nr: 1, folie: n.bild as Folie, url: bildUrl(app, n.bild as Folie, "quadrat", { jpeg: true }) }];
   return [];
 }
 

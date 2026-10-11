@@ -3,10 +3,14 @@
 // Reihenfolge und warum:
 //   1. Aufraeumen (verfallen, haengende Ausfuehrungen) — vor allem anderen,
 //      damit keine Rolle einen „wartet“ sieht, der laengst verfallen ist.
+//      Danach, was zu lange auf die Routine von Marke & Recht wartete (nur
+//      mit Motor „abo“, gezaehlt im Fenster der Routine, rechtFenster.ts).
 //   2. Abgleich ohne Modell: Werbekosten holen.
 //   3. Notbremsen — VOR jeder Rolle und ohne Modell. Eine Kampagne, die Geld
 //      verbrennt, wird angehalten, bevor jemand darueber nachdenkt.
-//   4. Rueckmeldungen an die Plattformen, Leistung der Beitraege.
+//   4. Rueckmeldungen an die Plattformen, Leistung der Beitraege. Laeuft
+//      Marke & Recht (wieder) in der App: die zweite Meinung fuer
+//      liegengebliebene Pruefungen nachholen.
 //   5. Freigegebenes ausfuehren (auch geplante Beitraege, deren Zeit da ist).
 //   6. Faellige Rollen laufen lassen (Analyst zuerst, CMO zuletzt).
 //   7. Neue Freigaben per Telegram melden.
@@ -17,7 +21,7 @@
 import { and, desc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { engineSettings, marketingAktionen, marketingLaeufe } from "@/db/schema";
-import { belebeOhneVerbindung, fuehreFaelligeAus, raeumeHaengendeAuf, verfalle } from "./aktionenRepo";
+import { belebeOhneVerbindung, fuehreFaelligeAus, pruefeWartendeInApp, raeumeHaengendeAuf, rechtAusfall, RECHT_AUSFALL_STUNDEN, verfalle, type ZweiteMeinung } from "./aktionenRepo";
 import { LAUF_HOECHSTENS_MS } from "./arbeiter";
 import { standardAusfuehrer } from "./ausfuehrung";
 import { kostenAbgleich, leistungAbgleich, rueckmeldungenSenden, type Abgleich } from "./datenAbgleich";
@@ -196,7 +200,14 @@ async function zieheNotbremse(n: Notbremse, e: MarketingEinstellungen, jetzt: Da
   return titel;
 }
 
-export async function marketingTakt(opts: { jetzt?: Date; mitRollen?: boolean } = {}): Promise<TaktErgebnis> {
+export async function marketingTakt(
+  opts: {
+    jetzt?: Date;
+    mitRollen?: boolean;
+    /** Fuer Tests: die zweite Meinung von Marke & Recht (im Betrieb ein Modellaufruf, rechtMeinung.ts). */
+    zweiteMeinung?: ZweiteMeinung;
+  } = {},
+): Promise<TaktErgebnis> {
   const jetzt = opts.jetzt ?? new Date();
   const t0 = Date.now();
   const ergebnis: TaktErgebnis = { am: jetzt.toISOString(), schritte: [], notbremsen: [], ausgefuehrt: [], laeufe: [], freigaben: { gesendet: 0, offen: 0 }, dauerMs: 0 };
@@ -243,6 +254,18 @@ export async function marketingTakt(opts: { jetzt?: Date; mitRollen?: boolean } 
     l.push(...abo);
     return b || v || h || l.length || bilder ? `${b} zurück zur Verbindung, ${v} verfallen, ${h} hängende Ausführungen, ${l.length} abgebrochene Läufe, ${bilder} alte Bilder` : undefined;
   });
+  // Marke & Recht als Routine: kam sie RECHT_AUSFALL_STUNDEN in ihrem Fenster
+  // (07:45–21:45) nicht, geht die Aktion trotzdem an dich (wie ein „aendern“,
+  // mit Vermerk) — „Freigaben melden“ am Ende dieses Takts schickt sie per
+  // Telegram. Laeuft recht inzwischen wieder in der App, holt der Schritt
+  // „Marke & Recht (App)“ unten die zweite Meinung nach — nach den
+  // Notbremsen, weil er ein Modell ruft.
+  if (einst.motor.recht === "abo") {
+    await schritt("Marke & Recht", async () => {
+      const n = await rechtAusfall(einst, jetzt);
+      return n ? `${n} ${n === 1 ? "Vorschlag" : "Vorschläge"} nach ${RECHT_AUSFALL_STUNDEN} h im Fenster der Routine ohne Prüfung an dich (Routine lief nicht)` : undefined;
+    });
+  }
   ergebnis.schritte.push(...(await kostenAbgleich(einst, jetzt).catch((err) => [{ schritt: "Kosten", ok: false, text: String(err) }])));
 
   await schritt("Notbremsen", async () => {
@@ -256,6 +279,18 @@ export async function marketingTakt(opts: { jetzt?: Date; mitRollen?: boolean } 
 
   ergebnis.schritte.push(...(await rueckmeldungenSenden(einst, jetzt).catch((err) => [{ schritt: "Rückmeldungen", ok: false, text: String(err) }])));
   if (stundeZuerich(jetzt) === 6) ergebnis.schritte.push(...(await leistungAbgleich(jetzt).catch((err) => [{ schritt: "Leistung", ok: false, text: String(err) }])));
+
+  // Marke & Recht laeuft in der App, aber vom Abo-Weg warten noch Aktionen
+  // („pruefung“): die zweite Meinung der App nachholen, wie schlageVor sie
+  // geholt haette — vor „Ausführen“, damit ein Vorschlag im Rahmen der Stufe
+  // in diesem Takt hinausgeht wie sonst auch.
+  if (einst.motor.recht === "app") {
+    await schritt("Marke & Recht (App)", async () => {
+      const zweite = opts.zweiteMeinung ?? (await import("./rechtMeinung")).zweiteMeinungFuer(einst);
+      const r = await pruefeWartendeInApp(einst, zweite, jetzt);
+      return r.beurteilt ? `${r.beurteilt} liegengebliebene ${r.beurteilt === 1 ? "Prüfung" : "Prüfungen"} der Routine nachgeholt (${r.selbst} selbst freigegeben, ${r.gesperrt} gesperrt)` : undefined;
+    });
+  }
 
   await schritt("Ausführen", async () => {
     ergebnis.ausgefuehrt = await fuehreFaelligeAus(standardAusfuehrer(einst), { jetzt, max: 10 });

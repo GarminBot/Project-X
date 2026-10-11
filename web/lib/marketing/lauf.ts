@@ -79,12 +79,18 @@ export async function ladeLagebild(jetzt = new Date(), einst?: MarketingEinstell
   return { einst: e, uebersicht, budget, kapazitaet, modellAnteil };
 }
 
-/** Darf die Rolle jetzt laufen? null = ja, sonst der Grund. */
-export async function sperrgrund(rolle: RolleId, l: Lagebild, jetzt: Date): Promise<string | null> {
+/**
+ * Darf die Rolle jetzt laufen? null = ja, sonst der Grund.
+ * ueberAbo: der Start kommt von einer Claude-Code-Routine (lib/marketing/arbeiter.ts).
+ */
+export async function sperrgrund(rolle: RolleId, l: Lagebild, jetzt: Date, opts: { ueberAbo?: boolean } = {}): Promise<string | null> {
   const e = l.einst;
   if (!e.aktiv) return "Die Marketing-Zentrale ist ausgeschaltet.";
   if (!e.rollenAktiv[rolle]) return "Diese Rolle ist ausgeschaltet.";
-  if (rolle === "recht") return "Marke & Recht läuft nur als Prüfung vor jeder Veröffentlichung.";
+  // In der App ist Marke & Recht kein eigener Lauf, sondern die zweite
+  // Meinung in schlageVor. Als Routine (Motor „abo“) holt sie sich, was auf
+  // sie wartet (werkzeuge.ts pruefungen_lesen / urteil_abgeben).
+  if (rolle === "recht" && !opts.ueberAbo) return "Marke & Recht läuft nur als Prüfung vor jeder Veröffentlichung.";
   const braucht = ROLLE_VON[rolle].braucht;
   if (braucht) {
     const v = await verbindungen();

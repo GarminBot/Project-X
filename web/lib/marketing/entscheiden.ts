@@ -39,8 +39,10 @@ export async function entscheideUndFuehreAus(
       return { ok: false, kurz: "Selbst gestaltete Bilder — bitte auf der Seite ansehen und dort freigeben." };
     }
   }
-  const r = await entscheide(id, e, wunsch);
-  if (!r.ok) return { ok: false, kurz: `Schon entschieden: ${STATUS_TEXT[r.status] ?? r.status}.` };
+  // Auf der Seite auch, solange Marke & Recht (Routine) noch nicht geurteilt
+  // hat — dein Ja ist die letzte Instanz. Telegram kennt diese Aktionen nicht.
+  const r = await entscheide(id, e, wunsch, new Date(), { auchInPruefung: !opts.ueberTelegram });
+  if (!r.ok) return { ok: false, kurz: r.status === "pruefung" ? "Wartet noch auf Marke & Recht — auf der Seite entscheiden." : `Schon entschieden: ${STATUS_TEXT[r.status] ?? r.status}.` };
   if (e !== "ja") {
     const zusatz = e === "aendern" ? `✎ Zurück an die Rolle: „${(wunsch ?? "").slice(0, 200)}“` : "✗ Abgelehnt";
     await schliesseNachricht(id, zusatz);

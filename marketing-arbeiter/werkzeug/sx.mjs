@@ -26,7 +26,7 @@ const APP = (process.env.SNIIXX_APP ?? "https://app.sniixx.com").replace(/\/+$/,
 const BASIS = `${APP}/api/marketing/arbeiter`;
 const ZUSTAND = join(process.cwd(), ".sx");
 const LAUF = join(ZUSTAND, "lauf.json");
-const ROLLEN = ["cmo", "analyst", "google", "meta", "seo", "social", "designer", "community", "lebenszyklus"];
+const ROLLEN = ["cmo", "analyst", "google", "meta", "seo", "social", "designer", "recht", "community", "lebenszyklus"];
 
 function stopp(text, code = 1) {
   process.stderr.write(`${text}\n`);

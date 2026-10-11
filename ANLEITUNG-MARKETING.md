@@ -4,7 +4,7 @@
 
 Die Reihenfolge ist absichtlich. Die Schritte 1–3 machen das Team **organisch** arbeitsfähig (SEO, Instagram, Empfehlungen), ohne einen Franken Werbung. Die Schritte 4–7 brauchst du erst für **bezahlte Werbung** (Phase 4). Lass dir dafür Zeit.
 
-**Teil B (Schritte 8–12)** stellt CMO, Designer, Social-Media-Manager und SEO-Experte auf dein Claude-Abo um (Opus 5.5, als Routinen in Claude Code) — unabhängig von den Schritten 4–7.
+**Teil B (Schritte 8–12)** stellt die Rollen auf dein Claude-Abo um (Opus 5.5, als Routinen in Claude Code) — seit dem 11.10.2026 alle zehn, auch Marke & Recht, damit keine Rolle mehr über OpenRouter läuft. Unabhängig von den Schritten 4–7.
 
 | Schritt | Was | Wofür | Dauer |
 |---|---|---|---|
@@ -189,7 +189,11 @@ Danach verteilt der CMO das Budget (Vorschlag an dich), und Google- und Meta-Exp
 
 # Teil B: Rollen über dein Claude-Abo (Claude Code, Opus 5.5)
 
-**Warum:** CMO, Designer, Social-Media-Manager und SEO-Experte sollen mit Opus 5.5 arbeiten — über dein Max-Abo statt über die API. Das geht nur in dieser Richtung: Eine **Routine in Claude Code** (Anthropics eigene App, unter deinem Login) holt sich ihren Auftrag in der App ab, arbeitet und reicht Vorschläge ein. Die App ruft Claude dabei **nie** mit deinem Abo auf. Alles andere bleibt, wie es ist: Marke & Recht prüft in der App, jeder Vorschlag wartet auf dein Ja in Telegram.
+**Warum:** Alle zehn Rollen sollen mit Opus 5.5 arbeiten — über dein Max-Abo statt über OpenRouter (dein Wunsch vom 11.10.2026: keine Rolle mehr über OpenRouter). Das geht nur in dieser Richtung: Eine **Routine in Claude Code** (Anthropics eigene App, unter deinem Login) holt sich ihren Auftrag in der App ab, arbeitet und reicht Vorschläge ein. Die App ruft Claude dabei **nie** mit deinem Abo auf. Jeder Vorschlag wartet weiter auf dein Ja in Telegram.
+
+**Marke & Recht** ist auch eine Routine, aber eine besondere: Sie schlägt nichts vor, sondern prüft stündlich von 07:45 bis 21:45, was der Code bei den anderen durchgelassen hat. Bis sie geurteilt hat, steht ein Vorschlag auf „wartet auf Marke & Recht“ (kein Telegram, auf der Seite Freigaben darfst du trotzdem schon entscheiden). Ihr Urteil geht immer an dich — es gibt nie etwas selbst frei, auch nicht auf Stufe 2 oder 3, weil alle Routinen denselben Schlüssel haben. Prüft sie drei Stunden **in ihrem Fenster** nicht (Routine aus, Kontingent leer), kommt der Vorschlag trotzdem zu dir, mit dem Vermerk „Marke & Recht hat nicht geprüft (Routine lief nicht)“. Ein Vorschlag von 22:30 kommt also frühestens am nächsten Morgen nach 10:45 so zu dir, nicht mitten in der Nacht.
+
+**„Frag den CMO“** ruft mit Motor „Claude Code“ ebenfalls kein Modell mehr: Deine Frage wartet auf den nächsten Lauf der CMO-Routine, deren Zusammenfassung erscheint dann als Antwort auf der Seite. Sofort geht es mit **Routine öffnen → Run now**.
 
 Die Routinen laufen in Anthropics Cloud — dein PC muss dafür **nicht** an sein. Sie zählen auf dein Abo-Kontingent (dieselben 5-Stunden- und Wochenlimits wie deine Arbeit in Claude Code).
 
@@ -202,7 +206,9 @@ Die Routinen laufen in Anthropics Cloud — dein PC muss dafür **nicht** an sei
 | — | **mir „Teil B fertig“ schreiben** → ich pushe den Werkzeugkasten in beide Repos | — |
 | 12 | Motor umstellen, erste Routine (CMO) anlegen | 6 Min. |
 
-Danach mache ich den Rest: die drei anderen Routinen anlegen, je einen Probelauf, Protokolle prüfen.
+Danach mache ich den Rest: die übrigen neun Routinen anlegen (Zeitplan unten unter „Was dann läuft“), je einen Probelauf, Protokolle prüfen.
+
+**Connectors entfernst du:** Eine Routine, die ich über die Schnittstelle anlege, bekommt ALLE deine claude.ai-Connectors (Claude Docs, GarminConnect, Expo, Claude Code Remote) — auch mit leerer Liste, und entfernen lässt sich das nur in der Oberfläche (geprüft am 11.10.2026; die Doku nennt keinen anderen Weg). Ich lege sie deshalb **ausgeschaltet** an. Du: claude.ai/code/routines → Routine → Menü neben dem Namen → **Edit** → ganz unten **Connectors** alle entfernen → speichern → oben einschalten. Erst danach ist sie scharf.
 
 **Geprüft an der Doku (11.10.2026, code.claude.com/docs/en/cloud-environments und /routines):** Umgebungen erreicht man nur über das Wolken-Symbol über dem Eingabefeld (claude.ai/code oder Code-Tab der Desktop-App) — es gibt keine eigene Seite und keine Adresse, also auch keine ID zum Kopieren. Network Secrets erscheinen erst im Dialog einer **bestehenden** Umgebung. Deshalb legt Fynn die erste Routine selbst an; ihre `environment_id` lese ich per RemoteTrigger ab.
 
@@ -279,12 +285,14 @@ Jetzt **„Teil B fertig“** an mich: Ich schreibe den Werkzeugkasten in beide 
 
 ## 12. Motor umstellen, erste Routine (CMO) anlegen
 
-**Motor zuerst:** Steht eine Rolle noch auf „App (OpenRouter)“, weist die App ihre Routine mit 409 ab. Ab dem Speichern lässt der stündliche Takt diese Rollen aus und wartet auf die Routinen.
+**Motor zuerst:** Steht eine Rolle noch auf „App (OpenRouter)“, weist die App ihre Routine mit 409 ab. Ab dem Speichern lässt der stündliche Takt diese Rollen aus und wartet auf die Routinen — **eine umgestellte Rolle ohne Routine läuft also gar nicht mehr.** Stell deshalb nur um, wofür die Routine steht oder gleich angelegt wird.
 
 1. Öffne https://app.sniixx.com/admin/marketing/team
 2. Bei **CMO**, **SEO-Experte**, **Social-Media-Manager** und **Designer**: **Motor** = **Claude Code (dein Abo)** → **Speichern** (je Rolle).
+3. **Analyst**, **Google-Ads-Experte**, **Meta-Ads-Experte**, **Community & Partner** und **Lebenszyklus** genauso — aber erst, wenn ich ihre Routinen angelegt habe (oder im selben Zug).
+4. **Marke & Recht** als Letzte, und nur, wenn ihre Routine steht: Ohne Routine wartet jeder Vorschlag bis zu drei Stunden im Fenster 07:45–21:45 und kommt dann **ungeprüft** zu dir (mit Vermerk). Stellst du sie später zurück auf „App“, holt der stündliche Takt die Prüfung für das, was noch wartet, in der App nach.
 
-**Prüfen:** Bei den vier Rollen steht statt „Jetzt laufen lassen“ der Knopf „Routine öffnen“.
+**Prüfen:** Bei jeder umgestellten Rolle steht statt „Jetzt laufen lassen“ der Knopf „Routine öffnen“ (Marke & Recht hat in der App keinen eigenen Lauf, nur diesen Knopf).
 
 **Dann die erste Routine** (die Umgebung lässt sich nur in der Oberfläche wählen; an dieser Routine lese ich ihre ID ab):
 
@@ -305,16 +313,25 @@ Jetzt **„Teil B fertig“** an mich: Ich schreibe den Werkzeugkasten in beide 
 
 ## Was dann läuft
 
-| Rolle | Zeitplan (Zürich) | Modell | Denkstufe |
-|---|---|---|---|
-| CMO | täglich 07:30 | Opus 5.5 | xhigh + Ultracode |
-| Social-Media-Manager | Mo, Mi, Fr 08:30 | Opus 5.5 | xhigh |
-| SEO-Experte | Mo, Do 09:30 | Opus 5.5 | xhigh |
-| Designer | täglich 10:30 (endet sofort, wenn kein Auftrag offen ist) | Opus 5.5 | xhigh |
+| Rolle (`start <rolle>`) | Zeitplan (Zürich) | Repo | Modell | Denkstufe |
+|---|---|---|---|---|
+| Analyst (`analyst`) | täglich 06:30 — vor dem CMO, damit er die Lage kennt | `sniixx-marketing` | Opus 5.5 | xhigh |
+| Google-Ads-Experte (`google`) | täglich 06:45 (endet sofort, solange Google Ads nicht verbunden ist) | `sniixx-marketing` | Opus 5.5 | xhigh |
+| Meta-Ads-Experte (`meta`) | täglich 07:05 (endet sofort, solange Meta nicht verbunden ist) | `sniixx-marketing` | Opus 5.5 | xhigh |
+| CMO (`cmo`) | täglich 07:30 | `sniixx-marketing-cmo` | Opus 5.5 | xhigh + Ultracode |
+| Social-Media-Manager (`social`) | Mo, Mi, Fr 08:30 | `sniixx-marketing` | Opus 5.5 | xhigh |
+| SEO-Experte (`seo`) | Mo, Do 09:30 | `sniixx-marketing` | Opus 5.5 | xhigh |
+| Designer (`designer`) | täglich 10:30 (endet sofort, wenn kein Auftrag offen ist) | `sniixx-marketing` | Opus 5.5 | xhigh |
+| Community & Partner (`community`) | Di 11:30 | `sniixx-marketing` | Opus 5.5 | xhigh |
+| Lebenszyklus (`lebenszyklus`) | Mi 11:30 | `sniixx-marketing` | Opus 5.5 | xhigh |
+| Marke & Recht (`recht`) | **stündlich, mindestens 07:45–21:45** (16 Läufe; endet sofort, wenn nichts wartet) | `sniixx-marketing` | Opus 5.5 | xhigh |
+
+Marke & Recht braucht einen eigenen Zeitplan: In der Oberfläche gibt es nur „Hourly“ rund um die Uhr; ich setze den Cron `45 5-20 * * *` (UTC) über die Schnittstelle — im Sommer 07:45–22:45, im Winter 06:45–21:45, das Fenster der App ist so in beiden Zeiten abgedeckt (kleinster Abstand laut Anthropic eine Stunde). Anthropic erlaubt 100 geplante Läufe pro Stunde je Konto — die rund 25 Läufe am Tag liegen weit darunter; sie zählen aber auf dein Abo-Kontingent.
 
 **Ehrlich dazu:**
 - **Selbst gestaltete Folien kommen in Telegram als Bilder** über der Freigabe-Nachricht. Lassen sie sich nicht zeigen, fehlt der Ja-Knopf — dann gibst du auf der Seite frei, wo die Bilder stehen. Den Text im Bild liest der Code nicht; dein Blick ist hier die Prüfung.
-- Je Rolle höchstens 4 Läufe am Tag. Stürzt eine Routine ab, löst der nächste Start den verwaisten Lauf nach 30 Minuten ab.
+- Je Rolle höchstens 4 Läufe am Tag, Marke & Recht 16 (Läufe, die sofort mit „nichts zu prüfen“ enden, zählen nicht). Stürzt eine Routine ab, löst der nächste Start den verwaisten Lauf nach 30 Minuten ab.
+- Wird das Kontingent knapp, zuerst Analyst, Community und Lebenszyklus seltener laufen lassen oder ihnen ein kleineres Modell geben — nicht Marke & Recht: Fällt sie aus, kommen die Vorschläge ungeprüft zu dir.
 - `xhigh` ist die höchste Denkstufe, die eine Routine bekommen kann — `max` nimmt Claude Code nur interaktiv an.
 - Routinen planen in UTC. Ab der Umstellung auf Winterzeit (25.10.) laufen sie eine Stunde früher (CMO 06:30), bis ich die Zeiten nachziehe.
 - Wie viel Kontingent ein Opus-Lauf frisst, steht nirgends. Ich messe es beim ersten Lauf. Wird es eng: CMO auf Montag, Mittwoch, Freitag.

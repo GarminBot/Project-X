@@ -14,10 +14,14 @@ node marketing-arbeiter/veroeffentlichen.mjs https://github.com/<besitzer>/sniix
 node marketing-arbeiter/veroeffentlichen.mjs https://github.com/<besitzer>/sniixx-marketing-cmo.git cmo
 ```
 
-| Variante | Rollen | `.claude/settings.json` |
+| Variante | Rollen (`start <rolle>`) | `.claude/settings.json` |
 |---|---|---|
-| `kreativ` | Designer, Social-Media-Manager, SEO-Experte | `effortLevel: xhigh` |
-| `cmo` | CMO | `effortLevel: xhigh`, `ultracode: true` |
+| `kreativ` | Designer (`designer`), Social-Media-Manager (`social`), SEO-Experte (`seo`), Analyst (`analyst`), Google-Ads-Experte (`google`), Meta-Ads-Experte (`meta`), Community & Partner (`community`), Lebenszyklus (`lebenszyklus`), Marke & Recht (`recht`) | `effortLevel: xhigh` |
+| `cmo` | CMO (`cmo`) | `effortLevel: xhigh`, `ultracode: true` |
+
+Ein Repo, viele Routinen: jede Rolle ist eine eigene Routine auf dem Repo ihrer
+Variante, die Rolle steht in ihrem Prompt (`node werkzeug/sx.mjs start <rolle>`).
+Ultracode bleibt beim CMO — nur er plant mit mehreren Agenten.
 
 `xhigh` ist die hoechste Stufe, die eine Routine ueber `settings.json` bekommen
 kann; `max` nimmt die Datei nicht an (code.claude.com/docs, model-config).

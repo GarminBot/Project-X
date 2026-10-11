@@ -4,11 +4,12 @@
 // Das System schlägt einen Aufstieg vor, wenn eine Rolle 20 Vorschläge in
 // Folge ohne Änderung durchgebracht hat — den Aufstieg selbst machst du.
 
-import { and, desc, gte, inArray, like, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, like, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { apiUsage, marketingAktionen, marketingLaeufe } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
 import { rolleJetztAction, setzeRolleAction } from "@/lib/marketing/adminActions";
+import { RECHT_AUSFALL_STUNDEN, RECHT_FENSTER_TEXT } from "@/lib/marketing/rechtFenster";
 import { ladeEinstellungen, MOTOR_TEXT, NUR_APP, STUFEN_TEXT, type Motor, type Stufe } from "@/lib/marketing/einstellungen";
 import { monatsAnfang, MARKETING_LABEL_PRAEFIX } from "@/lib/marketing/kennzahlenLaden";
 import { ROLLEN } from "@/lib/marketing/rollen";
@@ -36,10 +37,14 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ m
   await requireAdmin();
   const { meldung, fehler } = await searchParams;
   const jetzt = new Date();
-  const [offen, e, laeufe, kosten, aktionen] = await Promise.all([
+  const [offen, e, laeufeTeam, laeufeRecht, kosten, aktionen] = await Promise.all([
     offeneFreigaben(),
     ladeEinstellungen(),
-    db.select().from(marketingLaeufe).orderBy(desc(marketingLaeufe.startAm)).limit(150),
+    // Marke & Recht als Routine laeuft stuendlich und endet meist mit „nichts
+    // zu pruefen“ — ihre Laeufe getrennt, sonst verdraengten sie die der
+    // woechentlichen Rollen aus diesen 150 Zeilen.
+    db.select().from(marketingLaeufe).where(ne(marketingLaeufe.rolle, "recht")).orderBy(desc(marketingLaeufe.startAm)).limit(150),
+    db.select().from(marketingLaeufe).where(eq(marketingLaeufe.rolle, "recht")).orderBy(desc(marketingLaeufe.startAm)).limit(3),
     db
       .select({ label: apiUsage.label, usd: sql<number>`coalesce(sum(${apiUsage.costUsd}), 0)` })
       .from(apiUsage)
@@ -52,6 +57,7 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ m
       .orderBy(desc(marketingAktionen.updatedAt))
       .limit(500),
   ]);
+  const laeufe = [...laeufeTeam, ...laeufeRecht];
   const kostenVon = new Map(kosten.map((k) => [k.label.slice(MARKETING_LABEL_PRAEFIX.length), Number(k.usd)]));
   const tage = ["So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"];
 
@@ -106,11 +112,20 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ m
                       {serie} Vorschläge in Folge ohne Änderung freigegeben — ein Aufstieg auf Stufe {stufe + 1} wäre vertretbar.
                     </p>
                   )}
+                  {r.id === "recht" && (
+                    <p>
+                      {motor === "abo"
+                        ? `Die Routine prüft stündlich ${RECHT_FENSTER_TEXT}, was der Code durchgelassen hat. Ihr Urteil geht immer an dich — es gibt nie etwas selbst frei. Kommt sie ${RECHT_AUSFALL_STUNDEN} Stunden in diesem Fenster nicht, geht der Vorschlag ungeprüft an dich.`
+                        : "Prüft jeden Text vor dem Hinausgehen, sofort als zweite Meinung in der App."}{" "}
+                      Berichtet an dich, nicht an den CMO.
+                    </p>
+                  )}
                 </div>
-                {r.id !== "recht" ? (
-                  <div className="flex flex-wrap items-end gap-2">
-                    <form action={setzeRolleAction} className="flex flex-wrap items-end gap-2">
-                      <input type="hidden" name="rolle" value={r.id} />
+                <div className="flex flex-wrap items-end gap-2">
+                  <form action={setzeRolleAction} className="flex flex-wrap items-end gap-2">
+                    <input type="hidden" name="rolle" value={r.id} />
+                    {/* Marke & Recht schlaegt nichts vor — eine Stufe hat sie nicht, und ausschalten laesst sie sich nicht. */}
+                    {r.id !== "recht" && (
                       <label className="block text-[12px] text-muted">
                         Stufe
                         <select name="stufe" defaultValue={String(stufe)} className="feld-klein mt-1 block">
@@ -121,42 +136,44 @@ export default async function Team({ searchParams }: { searchParams: Promise<{ m
                           ))}
                         </select>
                       </label>
-                      {!NUR_APP.includes(r.id) && (
-                        <label className="block text-[12px] text-muted">
-                          Motor
-                          <select name="motor" defaultValue={motor} className="feld-klein mt-1 block">
-                            {(["app", "abo"] as Motor[]).map((m) => (
-                              <option key={m} value={m}>
-                                {MOTOR_TEXT[m]}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                      )}
+                    )}
+                    {!NUR_APP.includes(r.id) && (
+                      <label className="block text-[12px] text-muted">
+                        Motor
+                        <select name="motor" defaultValue={motor} className="feld-klein mt-1 block">
+                          {(["app", "abo"] as Motor[]).map((m) => (
+                            <option key={m} value={m}>
+                              {MOTOR_TEXT[m]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    {r.id === "recht" ? (
+                      <input type="hidden" name="aktiv" value="on" />
+                    ) : (
                       <label className="flex items-center gap-1.5 pb-2 text-[12.5px] text-muted">
                         <input type="checkbox" name="aktiv" defaultChecked={e.rollenAktiv[r.id]} className="h-4 w-4 accent-[var(--brand-fill)]" />
                         aktiv
                       </label>
-                      <SubmitButton pendingText="…" className="knopf-zweit-klein">
-                        Speichern
+                    )}
+                    <SubmitButton pendingText="…" className="knopf-zweit-klein">
+                      Speichern
+                    </SubmitButton>
+                  </form>
+                  {motor === "abo" ? (
+                    <a href="https://claude.ai/code/routines" target="_blank" rel="noreferrer" className="knopf-zweit-klein">
+                      Routine öffnen
+                    </a>
+                  ) : r.id !== "recht" ? (
+                    <form action={rolleJetztAction}>
+                      <input type="hidden" name="rolle" value={r.id} />
+                      <SubmitButton pendingText="Läuft (bis 2 Min.) …" className="knopf-zweit-klein">
+                        Jetzt laufen lassen
                       </SubmitButton>
                     </form>
-                    {motor === "abo" ? (
-                      <a href="https://claude.ai/code/routines" target="_blank" rel="noreferrer" className="knopf-zweit-klein">
-                        Routine öffnen
-                      </a>
-                    ) : (
-                      <form action={rolleJetztAction}>
-                        <input type="hidden" name="rolle" value={r.id} />
-                        <SubmitButton pendingText="Läuft (bis 2 Min.) …" className="knopf-zweit-klein">
-                          Jetzt laufen lassen
-                        </SubmitButton>
-                      </form>
-                    )}
-                  </div>
-                ) : (
-                  <p className="max-w-[16rem] text-[12.5px] text-muted">Prüft jeden Text vor dem Hinausgehen. Berichtet an dich, nicht an den CMO.</p>
-                )}
+                  ) : null}
+                </div>
               </div>
               {eigene.length > 0 && (
                 <ul className="mt-3 space-y-2 border-t border-hairline pt-3">

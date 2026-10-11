@@ -11,6 +11,7 @@ import { and, count, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { marketingAktionen } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
+import { RECHT_AUSFALL_STUNDEN, RECHT_FENSTER_TEXT } from "@/lib/marketing/rechtFenster";
 import { KANAL_NAMEN, type Kanal } from "@/lib/marketing/herkunft";
 import { chf, prozent, SICHERHEIT_TEXT } from "@/lib/marketing/kennzahlen";
 import { ladeLagebild } from "@/lib/marketing/lauf";
@@ -29,11 +30,12 @@ const kanalName = (k: string) => KANAL_NAMEN[k as Kanal] ?? k;
 export default async function MarketingUebersicht({ searchParams }: { searchParams: Promise<{ meldung?: string; fehler?: string }> }) {
   await requireAdmin();
   const { meldung, fehler } = await searchParams;
-  const [lage, takt, v, [{ n: offen }], wartendAufVerbindung] = await Promise.all([
+  const [lage, takt, v, [{ n: offen }], [{ n: beiRecht }], wartendAufVerbindung] = await Promise.all([
     ladeLagebild(),
     letzterTakt(),
     verbindungen(),
     db.select({ n: count() }).from(marketingAktionen).where(eq(marketingAktionen.status, "wartet")),
+    db.select({ n: count() }).from(marketingAktionen).where(eq(marketingAktionen.status, "pruefung")),
     db
       .select({ wartetAuf: sql<string>`${marketingAktionen.ergebnis} ->> 'wartetAuf'` })
       .from(marketingAktionen)
@@ -48,6 +50,17 @@ export default async function MarketingUebersicht({ searchParams }: { searchPara
   if (!e.aktiv) hinweise.push({ art: "gefahr", text: "Die Marketing-Zentrale ist ausgeschaltet — keine Rolle läuft, nichts wird ausgeführt." });
   if (!e.werbungFreigegeben) hinweise.push({ art: "info", text: "Bezahlte Werbung ist nicht freigegeben. Das Team arbeitet organisch (SEO, Instagram, Empfehlungen, Runclubs)." });
   if (!lage.kapazitaet.ok) hinweise.push({ art: "warnung", text: `Kein Wachstum möglich: ${lage.kapazitaet.grund}.` });
+  if (Number(beiRecht) > 0) {
+    const n = Number(beiRecht);
+    hinweise.push({
+      art: "info",
+      text: `${n === 1 ? "Ein Vorschlag wartet" : `${n} Vorschläge warten`} auf Marke & Recht${
+        e.motor.recht === "abo"
+          ? ` — die Routine prüft stündlich ${RECHT_FENSTER_TEXT}. Prüft sie ${RECHT_AUSFALL_STUNDEN} Stunden in diesem Fenster nicht, ${n === 1 ? "kommt er" : "kommen sie"} trotzdem zu dir`
+          : " — Marke & Recht läuft wieder in der App und holt die Prüfung im nächsten Takt nach"
+      }. Entscheiden kannst du schon jetzt unter Freigaben.`,
+    });
+  }
   if (wartendAufVerbindung.length) {
     // Nur der Name der Plattform — der Zusatz („Repo fehlt …“) steht auf der Freigaben-Seite.
     const wo = [...new Set(wartendAufVerbindung.map((w) => w.wartetAuf.split(" (")[0]))].join(" und ");

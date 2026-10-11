@@ -483,6 +483,22 @@ export function lesePruefbar(rolle: RolleId, typ: string, roh: unknown, k: Konte
   };
 }
 
+/**
+ * Die Texte, die Marke & Recht an einer GESPEICHERTEN Aktion prueft —
+ * dieselben, die lesePruefbar beim Vorschlag lieferte (die Nutzlast in der
+ * Zeile ist schon die gesaeuberte des Schemas). Fuer die Routine von Marke &
+ * Recht (Werkzeug pruefungen_lesen), die erst Stunden spaeter urteilt.
+ */
+export function texteVon(typ: string, nutzlast: unknown): { text: string; art: TextArt }[] {
+  const e = eintragVon(typ);
+  if (!e || !nutzlast || typeof nutzlast !== "object") return [];
+  try {
+    return (e.texte as (n: never) => { text: string; art: TextArt }[])(nutzlast as never);
+  } catch {
+    return [];
+  }
+}
+
 /** Darf die Rolle es ohne dich? Nur bis Stufe 3, und nur wenn du sie mindestens so hoch gestellt hast. */
 export function darfSelbst(noetig: StufeNoetig, autonomie: number): boolean {
   return noetig <= 3 && autonomie >= noetig;

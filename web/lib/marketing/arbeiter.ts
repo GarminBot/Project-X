@@ -16,10 +16,14 @@
 //
 // Die Routine bekommt genau die Werkzeuge der Rolle (werkzeugeFuer) auf
 // derselben Stufe. Jeder Vorschlag laeuft durch schlageVor: Katalog,
-// Leitplanken, Marke & Recht im Code UND die zweite Meinung — die bleibt in
-// der App, damit nicht prueft, wer geschrieben hat. Eine Routine kann nicht
-// ausfuehren, keine Einstellung aendern und keine Person sehen (die Werkzeuge
-// liefern nur Summen). Ihr Schluessel taugt nur fuer /api/marketing/arbeiter.
+// Leitplanken, Marke & Recht im Code UND die zweite Meinung — in der App
+// oder, mit Motor „abo“ fuer recht (seit 11.10.2026), als eigene Routine, die
+// stuendlich urteilt (pruefungen_lesen / urteil_abgeben). Wer schreibt, prueft
+// nicht. Weil alle Routinen einen Schluessel teilen, gibt ein Urteil ueber
+// diesen Weg nie selbst frei (aktionenRepo.ts beurteileAusRoutine). Eine
+// Routine kann nicht ausfuehren, keine Einstellung aendern und keine Person
+// sehen (die Werkzeuge liefern nur Summen). Ihr Schluessel taugt nur fuer
+// /api/marketing/arbeiter.
 //
 // ── ZUSTAND ────────────────────────────────────────────────────────────────
 //
@@ -32,7 +36,8 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { and, count, eq, gt, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { engineSettings, marketingAktionen, marketingBilder, marketingLaeufe } from "@/db/schema";
-import { EIGEN, FORMATE, type Format } from "./bilder";
+import { anzahlAufRecht } from "./aktionenRepo";
+import { EIGEN, EIGENE_FOLIE_PRUEFUNG, FORMATE, type Format } from "./bilder";
 import { ladeEinstellungen, type MarketingEinstellungen } from "./einstellungen";
 import { ladeLagebild, sperrgrund } from "./lauf";
 import { anlassText, baueSystem } from "./prompt";
@@ -121,16 +126,31 @@ export async function pruefeSchluessel(authorization: string | null, jetzt = new
 
 /** Was die Routine zusaetzlich zum System-Prompt der Rolle wissen muss — EINE Quelle, die Routine liest sie bei jedem Start. */
 export function aboHinweis(rolle: RolleId, mitBildern: boolean): string {
+  if (rolle === "recht") {
+    return [
+      "## So arbeitest du hier (Claude Code, über die Schnittstelle)",
+      "- Werkzeuge rufst du über POST /api/marketing/arbeiter/werkzeug mit {laufId, name, eingabe} auf — dieselben Namen und Eingaben wie unten aufgeführt. Die Antwort ist {text, fehler}.",
+      "- pruefungen_lesen nennt, was auf dich wartet; urteil_abgeben nimmt dein Urteil zu genau einer Aktion (die volle aktionId). Eine Aktion, die schon beurteilt ist oder über die der Inhaber schon entschieden hat, meldet einen Fehler — dann ist nichts geändert, mach mit der nächsten weiter.",
+      "- Bild-Adressen aus pruefungen_lesen lädst du herunter (curl) und siehst sie an, bevor du urteilst. Den Text im Bild liest der Code nicht — nur du.",
+      "- Freigeben und aendern gehen sofort per Telegram an den Inhaber; er entscheidet. Kein Urteil über diesen Weg gibt etwas von selbst frei. Sperren hält die Aktion an.",
+      `- Höchstens ${MAX_SCHRITTE_JE_LAUF} Werkzeugaufrufe je Lauf, höchstens ${maxLaeufeJeTag(rolle)} Läufe am Tag. Wartet nichts, endet /start sofort mit „nichtsZuTun“ — dann ist dein Lauf schon fertig.`,
+      "- Zum Schluss: POST /api/marketing/arbeiter/ende mit {laufId, zusammenfassung} — wie viele Aktionen du beurteilt hast und wie. Ohne diesen Schritt zählt der Lauf nach drei Stunden als abgebrochen.",
+      `- Rolle: ${ROLLE_VON[rolle].name}. Schreib Deutsch (Schweiz: „ss“ statt „ß“).`,
+    ].join("\n");
+  }
   return [
     "## So arbeitest du hier (Claude Code, über die Schnittstelle)",
     "- Werkzeuge rufst du über POST /api/marketing/arbeiter/werkzeug mit {laufId, name, eingabe} auf — dieselben Namen und Eingaben wie unten aufgeführt. Die Antwort ist {text, fehler}.",
-    `- Höchstens ${MAX_VORSCHLAEGE_JE_LAUF} Vorschläge, ${MAX_LESUNGEN} Aufrufe von regeln_lesen (Register und Suche zählen mit) und ${MAX_SCHRITTE_JE_LAUF} Werkzeugaufrufe je Lauf. Ein Lauf schliesst sich nach ${LAUF_HOECHSTENS_MS / 3_600_000} Stunden; je Rolle höchstens ${MAX_LAEUFE_JE_ROLLE_TAG} Läufe am Tag.`,
+    `- Höchstens ${MAX_VORSCHLAEGE_JE_LAUF} Vorschläge, ${MAX_LESUNGEN} Aufrufe von regeln_lesen (Register und Suche zählen mit) und ${MAX_SCHRITTE_JE_LAUF} Werkzeugaufrufe je Lauf. Ein Lauf schliesst sich nach ${LAUF_HOECHSTENS_MS / 3_600_000} Stunden; je Rolle höchstens ${maxLaeufeJeTag(rolle)} Läufe am Tag.`,
     "- Du veröffentlichst nie selbst. Jeder Vorschlag geht durch Marke & Recht und wartet auf das Ja des Inhabers (Telegram).",
     ...(mitBildern
       ? [
           `- Eigene Folien: gestalte sie im Design Signalrot (design/ im Repo), rendere sie genau auf 1080×1350 (hoch, Instagram) oder 1080×1080 (quadrat, Meta-Anzeige) und lade sie mit POST /api/marketing/arbeiter/bild?laufId=…&format=hoch|quadrat hoch (Rumpf: das PNG). Die Antwort nennt die Bild-ID.`,
-          `- Im Vorschlag ist eine eigene Folie {"vorlage": "${EIGEN}", "bild": "<Bild-ID>", "titel": …, "text": …}. titel und text tragen GENAU den Text, der im Bild steht — Marke & Recht liest nur diesen. Eine Aktion mit eigener Folie wartet immer auf das Ja des Inhabers.`,
+          `- Im Vorschlag ist eine eigene Folie {"vorlage": "${EIGEN}", "bild": "<Bild-ID>", "titel": …, "text": …}. titel und text tragen GENAU den Text, der im Bild steht — ${EIGENE_FOLIE_PRUEFUNG} Eine Aktion mit eigener Folie wartet immer auf das Ja des Inhabers.`,
         ]
+      : []),
+    ...(rolle === "cmo"
+      ? ["- Fragen des Inhabers aus „Frag den CMO“ stehen im System-Prompt, wenn welche offen sind. Beantworte sie in deiner Zusammenfassung (/ende) — sie erscheint ihm auf /admin/marketing/cmo als Antwort."]
       : []),
     "- Zum Schluss: POST /api/marketing/arbeiter/ende mit {laufId, zusammenfassung} — was du getan hast und warum, mit Zahlen. Ohne diesen Schritt zählt der Lauf nach drei Stunden als abgebrochen.",
     `- Rolle: ${ROLLE_VON[rolle].name}. Schreib Deutsch (Schweiz: „ss“ statt „ß“).`,
@@ -150,8 +170,14 @@ export type StartAntwort =
     }
   | { ok: false; nichtsZuTun: true; grund: string };
 
-/** Rollen, die eigene Bilder hochladen duerfen — wer Folien gestaltet (Designer) und wer Instagram-Beitraege vorschlaegt (Social). */
-const MIT_BILDERN = new Set<RolleId>(["designer", "social"]);
+/**
+ * Rollen, die eigene Bilder hochladen duerfen — wer Folien gestaltet
+ * (Designer, kreativ_vorschlagen) und wer Aktionen mit Folien vorschlaegt:
+ * Social (instagram.beitrag, Format hoch) und Meta (meta.anzeige, Format
+ * quadrat; aktionen.ts eigeneBilder). Marke & Recht laedt nichts hoch, sie
+ * sieht die Bilder nur an.
+ */
+export const MIT_BILDERN: ReadonlySet<RolleId> = new Set<RolleId>(["designer", "social", "meta"]);
 
 async function offeneAuftraege(rolle: RolleId): Promise<number> {
   const a = await ladeWissen(["auftrag"]);
@@ -160,6 +186,15 @@ async function offeneAuftraege(rolle: RolleId): Promise<number> {
 
 /** Hoechstens so viele Laeufe je Rolle und Tag (Zuercher Tag) — eine Routine, die sich neu startet, bleibt damit begrenzt. */
 export const MAX_LAEUFE_JE_ROLLE_TAG = 4;
+/**
+ * Marke & Recht laeuft stuendlich von 07:45 bis 21:45 (15 Laeufe) und endet
+ * sofort, wenn nichts wartet — solche Laeufe („uebersprungen“) zaehlen nicht.
+ * 16 echte Laeufe lassen einen Neustart Luft, mehr nicht.
+ */
+export const MAX_LAEUFE_RECHT_TAG = 16;
+export function maxLaeufeJeTag(rolle: RolleId): number {
+  return rolle === "recht" ? MAX_LAEUFE_RECHT_TAG : MAX_LAEUFE_JE_ROLLE_TAG;
+}
 /** Hoechstens so viele hochgeladene Bilder je Tag, alle Rollen zusammen (je bis 4 MB in der Datenbank). */
 export const MAX_BILDER_JE_TAG = 60;
 /** Ohne neuen Schritt so lange gilt ein Lauf als verwaist — ein neuer Start loest ihn dann ab, statt drei Stunden zu warten. */
@@ -191,20 +226,30 @@ export async function starteLauf(rolleRoh: unknown, jetzt = new Date()): Promise
   // Cloud-Umgebung waere viermal so viel Einrichtung. Was eine Routine, die
   // sich als andere Rolle ausgibt, anrichten kann, bleibt klein — jeder
   // Vorschlag wartet auf dein Ja, und je Rolle gibt es hoechstens
-  // MAX_LAEUFE_JE_ROLLE_TAG Laeufe am Tag (Pruefung vom 10.10.2026).
+  // maxLaeufeJeTag Laeufe am Tag (Pruefung vom 10.10.2026). Das gilt auch fuer
+  // Marke & Recht: wer sich als recht ausgibt, kann urteilen, aber nichts
+  // selbst freigeben (aktionenRepo.ts beurteileAusRoutine) — dafuer braeuchte
+  // recht einen eigenen Schluessel.
   const { tagesbeginnZuerich } = await import("./takt");
   const [{ n: heute }] = await db
     .select({ n: count() })
     .from(marketingLaeufe)
     .where(and(eq(marketingLaeufe.rolle, rolle), eq(marketingLaeufe.anlass, "abo"), ne(marketingLaeufe.status, "uebersprungen"), gt(marketingLaeufe.startAm, tagesbeginnZuerich(jetzt))));
-  if (Number(heute) >= MAX_LAEUFE_JE_ROLLE_TAG) throw new ArbeiterFehler(429, `${ROLLE_VON[rolle].name} lief heute schon ${heute}-mal (höchstens ${MAX_LAEUFE_JE_ROLLE_TAG}).`);
+  const hoechstens = maxLaeufeJeTag(rolle);
+  if (Number(heute) >= hoechstens) throw new ArbeiterFehler(429, `${ROLLE_VON[rolle].name} lief heute schon ${heute}-mal (höchstens ${hoechstens}).`);
   const l = await ladeLagebild(jetzt, einst);
-  const grund = await sperrgrund(rolle, l, jetzt);
+  const grund = await sperrgrund(rolle, l, jetzt, { ueberAbo: true });
   const auftraege = await offeneAuftraege(rolle);
   const { PLAN } = await import("./takt");
   // Nur auf Auftrag (Designer): ohne offenen Auftrag gibt es nichts zu tun —
-  // die Routine endet dann sofort und verbraucht kaum Kontingent.
-  const nichts = !grund && PLAN[rolle].tage.length === 0 && auftraege === 0 ? `Kein offener Auftrag für ${ROLLE_VON[rolle].name}.` : null;
+  // die Routine endet dann sofort und verbraucht kaum Kontingent. Marke &
+  // Recht ebenso, solange keine Aktion auf ihr Urteil wartet.
+  let nichts: string | null = null;
+  if (!grund && rolle === "recht") {
+    if ((await anzahlAufRecht()) === 0) nichts = "Nichts zu prüfen — keine Aktion wartet auf Marke & Recht.";
+  } else if (!grund && PLAN[rolle].tage.length === 0 && auftraege === 0) {
+    nichts = `Kein offener Auftrag für ${ROLLE_VON[rolle].name}.`;
+  }
   if (grund || nichts) {
     await db.insert(marketingLaeufe).values({ rolle, anlass: "abo", status: "uebersprungen", zusammenfassung: grund ?? nichts, endeAm: jetzt });
     return { ok: false, nichtsZuTun: true, grund: (grund ?? nichts) as string };
@@ -391,6 +436,12 @@ export async function beendeLauf(a: { laufId: unknown; zusammenfassung: unknown;
     .set({ status: fehler ? "fehler" : "fertig", zusammenfassung: text || "(ohne Schlusswort)", fehler, endeAm: jetzt })
     .where(and(eq(marketingLaeufe.id, lauf.id), eq(marketingLaeufe.status, "laeuft")));
   const [{ n }] = await db.select({ n: count() }).from(marketingAktionen).where(eq(marketingAktionen.laufId, lauf.id));
+  // Hatte die CMO-Routine Fragen des Inhabers im System-Prompt („Frag den
+  // CMO“), ist ihre Zusammenfassung die Antwort auf der Seite (cmoFrage.ts).
+  if (lauf.rolle === "cmo" && text) {
+    const { antworteAusRoutine } = await import("./cmoFrage");
+    await antworteAusRoutine({ laufId: lauf.id, startAm: lauf.startAm, zusammenfassung: text }).catch((err) => console.error("[Marketing] Antwort der CMO-Routine nicht abgelegt:", err));
+  }
   // Die Freigaben gleich an Telegram — sonst warten sie bis zum naechsten Takt.
   const { meldeWartende } = await import("./freigabeTelegram");
   const m = await meldeWartende().catch(() => ({ gesendet: 0 }));

@@ -8,7 +8,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { marketingAktionen, marketingKosten, marketingNachrichten, marketingWissen } from "@/db/schema";
+import { marketingAktionen, marketingKosten, marketingWissen } from "@/db/schema";
 import { requireAdmin } from "../auth";
 import { entscheideUndFuehreAus, machAktionRueckgaengig } from "./entscheiden";
 import { ladeEinstellungen, NUR_APP, speichereEinstellungen, type MarketingEinstellungen, type Stufe } from "./einstellungen";
@@ -100,7 +100,10 @@ export async function setzeRolleAction(f: FormData): Promise<void> {
   const admin = await requireAdmin();
   const rolle = feld(f, "rolle");
   if (!istRolle(rolle)) zurueck("/admin/marketing/team", "Unbekannte Rolle.", "fehler");
-  const stufe = Number(feld(f, "stufe"));
+  // Marke & Recht hat keine Stufe (sie schlaegt nichts vor) — ihr Formular
+  // schickt das Feld nicht, und Number("") waere 0.
+  const stufeRoh = feld(f, "stufe");
+  const stufe = stufeRoh ? Number(stufeRoh) : NaN;
   const e = await ladeEinstellungen();
   const motor = feld(f, "motor");
   const neu = {
@@ -120,6 +123,7 @@ export async function rolleJetztAction(f: FormData): Promise<void> {
   if ((await ladeEinstellungen()).motor[rolle as (typeof ROLLEN_IDS)[number]] === "abo") {
     zurueck("/admin/marketing/team", "Diese Rolle läuft über deine Claude-Code-Routine — starte sie dort mit „Run now“ (claude.ai/code/routines).", "fehler");
   }
+  if (rolle === "recht") zurueck("/admin/marketing/team", "Marke & Recht läuft in der App nur als Prüfung vor jeder Veröffentlichung — kein eigener Lauf.", "fehler");
   const { fuehreRolleAus } = await import("./lauf");
   const r = await fuehreRolleAus({ rolle: rolle as (typeof ROLLEN_IDS)[number], anlass: "manuell" });
   const { meldeWartende } = await import("./freigabeTelegram");
@@ -157,16 +161,13 @@ export async function cmoFrageAction(f: FormData): Promise<void> {
   await requireAdmin();
   const text = feld(f, "text").slice(0, 3000);
   if (!text) zurueck("/admin/marketing/cmo", "Schreib eine Frage oder Anweisung.", "fehler");
-  await db.insert(marketingNachrichten).values({ von: "du", text });
-  const { fuehreRolleAus } = await import("./lauf");
-  const r = await fuehreRolleAus({ rolle: "cmo", anlass: "chat", nachricht: text });
-  await db.insert(marketingNachrichten).values({
-    von: "cmo",
-    text: r.status === "fertig" ? r.text || "(keine Antwort)" : `Ich konnte gerade nicht antworten: ${r.text}`,
-    laufId: r.laufId,
-  });
-  const { meldeWartende } = await import("./freigabeTelegram");
-  await meldeWartende().catch(() => null);
+  // Mit Motor „abo“ ruft die App kein Modell: die Frage wartet auf den
+  // naechsten Lauf der CMO-Routine (lib/marketing/cmoFrage.ts).
+  const { frageDenCmo } = await import("./cmoFrage");
+  const r = await frageDenCmo(text);
+  if (r.ueberAbo) {
+    zurueck("/admin/marketing/cmo", "Abgelegt. Die CMO-Routine antwortet bei ihrem nächsten Lauf hier — sofort: Routine öffnen → „Run now“.");
+  }
   revalidatePath("/admin/marketing/cmo");
   redirect("/admin/marketing/cmo#ende");
 }

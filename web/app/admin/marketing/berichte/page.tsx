@@ -1,6 +1,6 @@
 // /admin/marketing/berichte — die Berichte des CMO an dich und das Protokoll aller Läufe.
 
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, not, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { marketingLaeufe, marketingWissen } from "@/db/schema";
 import { requireAdmin } from "@/lib/auth";
@@ -15,7 +15,14 @@ export default async function Berichte() {
   const [offen, berichte, laeufe] = await Promise.all([
     offeneFreigaben(),
     db.select().from(marketingWissen).where(eq(marketingWissen.art, "bericht")).orderBy(desc(marketingWissen.createdAt)).limit(12),
-    db.select().from(marketingLaeufe).orderBy(desc(marketingLaeufe.startAm)).limit(60),
+    // Ohne die „nichts zu prüfen“ der stuendlichen Routine von Marke & Recht —
+    // sie sagen nichts und fuellten sonst die 60 Zeilen.
+    db
+      .select()
+      .from(marketingLaeufe)
+      .where(not(and(eq(marketingLaeufe.rolle, "recht"), eq(marketingLaeufe.status, "uebersprungen")) as SQL))
+      .orderBy(desc(marketingLaeufe.startAm))
+      .limit(60),
   ]);
   return (
     <div className="mx-auto w-full max-w-[64rem] space-y-5">

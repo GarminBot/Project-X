@@ -32,7 +32,7 @@ const { eq, inArray, like } = await import("drizzle-orm");
 const A = await import("../lib/marketing/arbeiter.ts");
 const E = await import("../lib/marketing/einstellungen.ts");
 const { werkzeugeFuer } = await import("../lib/marketing/werkzeuge.ts");
-const { ROLLEN_IDS } = await import("../lib/marketing/rollen.ts");
+const { ROLLEN_IDS, ROLLE_VON } = await import("../lib/marketing/rollen.ts");
 const { FORMATE } = await import("../lib/marketing/bilder.ts");
 const { vergissBetreiber } = await import("../lib/marketing/betreiber.ts");
 const { baue, DATEIEN } = await import("../../marketing-arbeiter/veroeffentlichen.mjs");
@@ -187,14 +187,14 @@ test("Renderer: die Beispielfolien in genau den Massen der App, Schrift geladen,
 test("Jeder Werkzeugname in der Anleitung gibt es in der App", () => {
   const alle = new Set(ROLLEN_IDS.flatMap((r) => werkzeugeFuer(r, 3, "takt").map((w) => w.definition.name)));
   const texte = [readFileSync(join(PAKET, "ANWEISUNG.md"), "utf8"), ...readdirSync(join(PAKET, "rollen")).map((d) => readFileSync(join(PAKET, "rollen", d), "utf8"))].join("\n");
-  const genannt = [...new Set([...texte.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]).filter((n) => /_(lesen|vorschlagen|erteilen|schreiben|festhalten|erledigt|ideen)$|^vorschlag_/.test(n)))];
+  const genannt = [...new Set([...texte.matchAll(/`([a-z]+(?:_[a-z]+)+)`/g)].map((m) => m[1]).filter((n) => /_(lesen|vorschlagen|erteilen|schreiben|festhalten|erledigt|ideen|abgeben)$|^vorschlag_/.test(n)))];
   assert.ok(genannt.length >= 10, `nur ${genannt.length} Werkzeugnamen gefunden — greift die Suche noch?`);
   assert.deepEqual(genannt.filter((n) => !alle.has(n)), [], "in der Anleitung genannt, in der App unbekannt");
 });
 
 test("Jede Rollen-Anleitung nennt nur Werkzeuge, die genau diese Rolle hat", () => {
   const werkzeugName = /`([a-z]+(?:_[a-z]+)+)`/g;
-  const istWerkzeug = (n) => /_(lesen|vorschlagen|erteilen|schreiben|festhalten|erledigt|ideen)$|^vorschlag_/.test(n);
+  const istWerkzeug = (n) => /_(lesen|vorschlagen|erteilen|schreiben|festhalten|erledigt|ideen|abgeben)$|^vorschlag_/.test(n);
   const fremd = [];
   for (const datei of readdirSync(join(PAKET, "rollen"))) {
     const rolle = datei.replace(/\.md$/, "");
@@ -204,6 +204,49 @@ test("Jede Rollen-Anleitung nennt nur Werkzeuge, die genau diese Rolle hat", () 
     for (const m of text.matchAll(werkzeugName)) if (istWerkzeug(m[1]) && !eigene.has(m[1])) fremd.push(`${rolle}: ${m[1]}`);
   }
   assert.deepEqual(fremd, [], "eine Anleitung schickt die Rolle zu einem Werkzeug, das sie nicht hat");
+});
+
+test("Der Auftrag jeder Rolle (rollen.ts, Anfang jedes System-Prompts) nennt nur Werkzeuge, die diese Rolle hat", () => {
+  // Der Auftrag steht vor allem anderen im System-Prompt — App wie Routine.
+  // Ein Name, den es nicht gibt (`kampagnen_lesen` statt
+  // `google_kampagnen_lesen`), kostet die Routine einen ihrer 80 Schritte
+  // mit „Unbekanntes Werkzeug“ und widerspricht dem Handbuch (Pruefung vom 11.10.2026).
+  // Gesucht wird JEDES Wort in snake_case, nicht nur die bekannten Endungen —
+  // sonst rutschten genau `beitrag_planen` oder `nachricht_entwerfen` durch.
+  const fremd = [];
+  let gesamt = 0;
+  for (const r of ROLLEN_IDS) {
+    const namen = new Set([...werkzeugeFuer(r, 3, "takt"), ...werkzeugeFuer(r, 3, "chat")].map((w) => w.definition.name));
+    const genannt = [...new Set([...ROLLE_VON[r].auftrag.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map((m) => m[0]).filter((n) => !n.startsWith("utm_")))];
+    gesamt += genannt.length;
+    for (const n of genannt) if (!namen.has(n)) fremd.push(`${r}: ${n}`);
+  }
+  assert.ok(gesamt >= 8, `nur ${gesamt} Werkzeugnamen in den Auftraegen — greift die Suche noch?`);
+  assert.deepEqual(fremd, [], "im Auftrag genannt, aber kein Werkzeug dieser Rolle");
+});
+
+test("Jede Rolle, die ueber das Abo laufen kann, hat ihre Anleitung in marketing-arbeiter/rollen/", () => {
+  // Ohne Anleitung kaeme die Routine ohne Handwerk — und die Rolle stuende
+  // still, weil der Takt sie auslaesst (einstellungen.ts ABO_ROLLEN).
+  const fehlt = E.ABO_ROLLEN.filter((r) => !existsSync(join(PAKET, "rollen", `${r}.md`)));
+  assert.deepEqual(fehlt, [], "in ABO_ROLLEN, aber ohne marketing-arbeiter/rollen/<id>.md");
+});
+
+test("Marke & Recht speichert die Bilder als .jpg — die Adressen aus pruefungen_lesen liefern JPEG", () => {
+  // bilderZumZeigen/folienMitBild setzen a=jpg, die Bild-Route antwortet mit
+  // image/jpeg. Eine Datei „.png“ mit JPEG-Inhalt kann das Read-Werkzeug mit
+  // falschem Medientyp schicken — dann gibt es kein Urteil (Pruefung vom 11.10.2026).
+  const text = readFileSync(join(PAKET, "rollen", "recht.md"), "utf8");
+  const ziele = [...text.matchAll(/curl[^\n]*?-o\s+(\S+)/g)].map((m) => m[1]);
+  assert.ok(ziele.length >= 1, "kein curl -o in rollen/recht.md — greift die Suche noch?");
+  assert.deepEqual(ziele.filter((z) => !z.endsWith(".jpg")), [], "rollen/recht.md speichert ein JPEG unter einer anderen Endung");
+});
+
+test("Marke & Recht: die Anleitung nennt beide Werkzeuge der Routine", () => {
+  const datei = join(PAKET, "rollen", "recht.md");
+  assert.ok(existsSync(datei), "rollen/recht.md fehlt");
+  const text = readFileSync(datei, "utf8");
+  for (const name of ["pruefungen_lesen", "urteil_abgeben"]) assert.ok(text.includes(name), `rollen/recht.md nennt ${name} nicht`);
 });
 
 test("Jeder Endpunkt, den der Client ruft, gibt es als Route", () => {

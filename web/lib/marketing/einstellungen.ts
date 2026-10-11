@@ -31,8 +31,14 @@ export const STUFEN_TEXT: Record<Stufe, { name: string; text: string }> = {
  * OpenRouter (Kosten auf /admin/marketing). "abo": eine Claude-Code-Routine
  * unter dem Abo des Inhabers holt sich den Auftrag ueber
  * /api/marketing/arbeiter und reicht Vorschlaege ein (lib/marketing/arbeiter.ts)
- * — die App ruft Claude dabei NIE mit dem Abo auf. Marke & Recht bleibt
- * immer in der App: wer schreibt, prueft nicht.
+ * — die App ruft Claude dabei NIE mit dem Abo auf.
+ *
+ * Marke & Recht kann seit dem 11.10.2026 ebenfalls eine Routine sein (Wunsch
+ * des Inhabers: keine Rolle mehr ueber OpenRouter). Dann wartet jeder
+ * Vorschlag, den der Code durchlaesst, im Status "pruefung", bis die Routine
+ * stuendlich urteilt (lib/marketing/aktionenRepo.ts beurteileAusRoutine).
+ * Wer schreibt, prueft weiterhin nicht — aber alle Routinen teilen EINEN
+ * Schluessel, deshalb gibt ein Urteil ueber diesen Weg nie selbst frei.
  */
 export type Motor = "app" | "abo";
 export const MOTOR_TEXT: Record<Motor, string> = { app: "App (OpenRouter)", abo: "Claude Code (dein Abo)" };
@@ -40,10 +46,12 @@ export const MOTOR_TEXT: Record<Motor, string> = { app: "App (OpenRouter)", abo:
  * Rollen, die ueber das Abo laufen KOENNEN — genau die, fuer die der
  * Werkzeugkasten der Routinen ein Handwerk hat (marketing-arbeiter/rollen/).
  * Jede andere bliebe sonst still stehen: der Takt liesse sie aus, und keine
- * Routine kaeme (Pruefung vom 10.10.2026).
+ * Routine kaeme (Pruefung vom 10.10.2026). Seit dem 11.10.2026 alle zehn;
+ * tests/marketingArbeiterPaket.test.mjs scheitert, sobald einer Rolle hier
+ * die Anleitung marketing-arbeiter/rollen/<id>.md fehlt.
  */
-export const ABO_ROLLEN: readonly RolleId[] = ["cmo", "designer", "social", "seo"];
-/** Rollen, die nie ueber das Abo laufen. */
+export const ABO_ROLLEN: readonly RolleId[] = ROLLEN_IDS;
+/** Rollen, die nie ueber das Abo laufen — seit dem 11.10.2026 keine mehr; bleibt als Schalter, falls eine Rolle wieder zurueck muss. */
 export const NUR_APP: readonly RolleId[] = ROLLEN_IDS.filter((r) => !ABO_ROLLEN.includes(r));
 
 export type MarketingEinstellungen = {

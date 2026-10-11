@@ -19,15 +19,15 @@ import { z } from "zod";
 import { and, count, desc, eq, gte, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { athleteProfiles, empfehlungen, inviteCodes, marketingInhalte, marketingWissen, runclubMitglieder, runclubs } from "@/db/schema";
-import { aktionenFuer, type KatalogEintrag } from "./aktionen";
-import { schlageVor, type Geldlage, type ZweiteMeinung } from "./aktionenRepo";
+import { aktionenFuer, eintragVon, texteVon, type KatalogEintrag } from "./aktionen";
+import { beurteileAusRoutine, schlageVor, wartendAufRecht, type Geldlage, type Pruefung, type ZweiteMeinung } from "./aktionenRepo";
 import { vorlagenText } from "./bilder";
 import type { MarketingEinstellungen, Motor } from "./einstellungen";
 import { chf, kanalTabelle, prozent, SICHERHEIT_TEXT } from "./kennzahlen";
 import { ladeRohdaten } from "./kennzahlenLaden";
 import { KANAL_NAMEN, type Kanal } from "./herkunft";
 import { modellRappenJeMonat } from "./einstellungen";
-import { ROLLEN_IDS, type RolleId } from "./rollen";
+import { ROLLE_VON, ROLLEN_IDS, type RolleId } from "./rollen";
 import { ladeWissen, neuesWissen, WISSEN_ARTEN, type WissenArt } from "./wissen";
 import { verbindungen } from "./zugaenge";
 
@@ -60,6 +60,8 @@ export const MAX_LESUNGEN = 4;
 type Werkzeug = {
   definition: Anthropic.Tool;
   ausfuehren: (eingabe: Record<string, unknown>, k: WerkzeugKontext) => Promise<string>;
+  /** Laengste Antwort in Zeichen (Vorgabe 12 000). Laenger nur, wo ein abgeschnittener Text falsch beurteilt wuerde. */
+  grenze?: number;
 };
 
 const obj = (properties: Record<string, unknown>, required: string[] = []): Anthropic.Tool["input_schema"] => ({
@@ -495,6 +497,129 @@ const vorgabeFesthalten: Werkzeug = {
   },
 };
 
+// ── Marke & Recht als Routine (Motor „abo“, seit 11.10.2026) ───────────────
+//
+// Nur fuer die Rolle recht. Die Routine liest, was der Code durchgelassen hat
+// und nun auf sie wartet (Status „pruefung“), und urteilt je Aktion. Den
+// Bezugsrahmen (Auftrag, Preisliste, belegte Aussagen, Marke, Vorgaben)
+// bekommt sie EINMAL im System-Prompt (prompt.ts → rechtRahmen.ts), nicht
+// hier — sonst stuende er bei jedem Aufruf ein zweites Mal im Kontext.
+
+const UUID_MUSTER = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+/** Hoechstens so viele wartende Aktionen je Aufruf — der Rest kommt beim naechsten Aufruf. */
+export const PRUEFUNGEN_JE_AUFRUF = 10;
+/** Antwort von pruefungen_lesen: ein Artikel hat bis 20 000 Zeichen und darf nie abgeschnitten beurteilt werden. */
+const PRUEFUNGEN_GRENZE = 60_000;
+const PRUEFUNGEN_FUELLE = 50_000;
+
+const pruefungenLesen: Werkzeug = {
+  definition: {
+    name: "pruefungen_lesen",
+    description:
+      "Die Aktionen, die auf dein Urteil warten (die ältesten zuerst): aktionId, Rolle, Typ, Titel, Ziel-URL, die Texte, die hinausgehen würden, die Befunde der Prüfung im Code und bei selbst gestalteten Folien je Folie titel/text mit der Bild-Adresse (JPEG) — lade jedes Bild herunter und sieh es an, den Text im Bild liest der Code nicht.",
+    input_schema: obj({}),
+  },
+  grenze: PRUEFUNGEN_GRENZE,
+  ausfuehren: async () => {
+    const zeilen = await wartendAufRecht(PRUEFUNGEN_JE_AUFRUF + 1);
+    if (!zeilen.length) return "Nichts wartet auf Marke & Recht. Schliess den Lauf mit /ende ab.";
+    const { folienMitBild } = await import("./freigabeTelegram");
+    const bloecke: string[] = [];
+    let laenge = 0;
+    for (const a of zeilen.slice(0, PRUEFUNGEN_JE_AUFRUF)) {
+      const p = a.pruefung as Pruefung | null;
+      const n = (a.nutzlast ?? {}) as Record<string, unknown>;
+      const folien = folienMitBild(a);
+      const block = [
+        `## ${a.titel}`,
+        `aktionId: ${a.id}`,
+        `Rolle: ${ROLLE_VON[a.rolle as RolleId]?.name ?? a.rolle} · Typ: ${a.typ}${eintragVon(a.typ) ? ` — ${eintragVon(a.typ)?.beschreibung}` : ""}`,
+        // Die Ziel-URL prueft der Code (nur sniixx.com, Schema) — hier steht sie, damit das Urteil weiss, wohin der Text fuehrt.
+        ...(typeof n.url === "string" ? [`Ziel-URL: ${n.url} (dass sie auf sniixx.com zeigt, hat der Code geprüft)`] : []),
+        ...(typeof n.geplantFuer === "string" ? [`Geplant für: ${n.geplantFuer}`] : []),
+        `Befunde der Prüfung im Code: ${p?.befunde?.length ? p.befunde.map((b) => `${b.regel}${b.stelle ? ` („${b.stelle}“)` : ""}`).join("; ") : "keine"}`,
+        ...texteVon(a.typ, a.nutzlast).map((t, i) => `### Text ${i + 1} (${t.art})\n${t.text}`),
+        // Je Folie titel/text direkt ueber ihrem Bild — die Nummern der Texte
+        // oben zaehlen anders (bei Instagram ist Text 1 die Beschriftung).
+        ...(folien.length
+          ? [
+              "### Folien mit Bild (JPEG, so wie sie hinausgingen) — vergleiche jedes Bild mit titel und text DERSELBEN Folie",
+              ...folien.map(
+                ({ nr, folie, url }) =>
+                  `#### Folie ${nr}${a.typ === "meta.anzeige" ? " (Anzeigenbild)" : ""} — ${folie.vorlage === "eigen" ? "selbst gestaltet" : `Vorlage ${folie.vorlage}`}\ntitel: «${folie.titel}»\ntext: «${folie.text ?? ""}»\nBild: ${url}`,
+              ),
+            ]
+          : []),
+      ].join("\n");
+      // Immer mindestens eine ganze Aktion; danach nur, was noch ganz hineinpasst.
+      if (bloecke.length && laenge + block.length > PRUEFUNGEN_FUELLE) break;
+      bloecke.push(block);
+      laenge += block.length + 2;
+    }
+    const mehr = zeilen.length > PRUEFUNGEN_JE_AUFRUF;
+    const rest = Math.min(zeilen.length, PRUEFUNGEN_JE_AUFRUF) - bloecke.length;
+    return [
+      ...bloecke,
+      rest > 0 || mehr ? `Weitere warten${mehr ? "" : ` (${rest})`} — urteile über diese, dann ruf pruefungen_lesen noch einmal auf.` : "",
+    ]
+      .filter(Boolean)
+      .join("\n\n");
+  },
+};
+
+const STATUS_NACH_URTEIL: Record<string, string> = {
+  wartet: "wartet auf den Inhaber",
+  blockiert: "gesperrt",
+  freigegeben: "freigegeben",
+  abgelehnt: "abgelehnt",
+  verfallen: "verfallen",
+  ausgefuehrt: "ausgeführt",
+};
+
+const urteilAbgeben: Werkzeug = {
+  definition: {
+    name: "urteil_abgeben",
+    description:
+      "Dein Urteil zu EINER wartenden Aktion (aktionId aus pruefungen_lesen): freigeben, aendern (mit der genauen Umformulierung in aenderung) oder sperren (mit Grund). Freigeben und aendern gehen an den Inhaber, er entscheidet — auch ein freigeben gibt nichts von selbst frei. Sperren hält die Aktion an; die Rolle bekommt deine Gründe.",
+    input_schema: obj(
+      {
+        aktionId: { type: "string", description: "die volle ID aus pruefungen_lesen" },
+        urteil: { type: "string", enum: ["freigeben", "aendern", "sperren"] },
+        gruende: { type: "array", items: { type: "string", maxLength: 500 }, maxItems: 8 },
+        aenderung: { type: "string", maxLength: 2000, description: "die konkrete Umformulierung — leer, wenn du freigibst" },
+      },
+      ["aktionId", "urteil", "gruende", "aenderung"],
+    ),
+  },
+  ausfuehren: async (e, k) => {
+    if (k.rolle !== "recht") throw new Error("Nur Marke & Recht urteilt.");
+    const id = text(e.aktionId, 40).toLowerCase();
+    if (!UUID_MUSTER.test(id)) throw new Error("aktionId fehlt oder ist keine gültige ID — nimm die volle ID aus pruefungen_lesen.");
+    const u = e.urteil;
+    if (u !== "freigeben" && u !== "aendern" && u !== "sperren") throw new Error("urteil muss freigeben, aendern oder sperren sein.");
+    const gruende = (Array.isArray(e.gruende) ? e.gruende : []).map((g) => text(g, 500)).filter(Boolean).slice(0, 8);
+    const aenderung = text(e.aenderung, 2000);
+    if (u === "sperren" && !gruende.length) throw new Error("Ein „sperren“ braucht mindestens einen Grund — die Rolle soll es besser machen können.");
+    if (u === "aendern" && !aenderung && !gruende.length) throw new Error("Ein „aendern“ braucht die genaue Umformulierung (aenderung) oder einen Grund.");
+    const r = await beurteileAusRoutine(id, { urteil: u, gruende, aenderung }, { einst: k.einst, laufId: k.laufId, jetzt: k.jetzt });
+    if (!r.ok) {
+      if (r.status === null) throw new Error(`Die Aktion ${id} gibt es nicht.`);
+      throw new Error(`Die Aktion ${id.slice(0, 8)} wartet nicht auf Marke & Recht (${STATUS_NACH_URTEIL[r.status] ?? r.status}) — schon beurteilt oder vom Inhaber entschieden. Nichts geändert.`);
+    }
+    if (r.status === "blockiert") return `Gesperrt: „${r.titel}“ geht nicht hinaus. ${ROLLE_VON[r.rolle as RolleId]?.name ?? r.rolle} sieht deine Gründe bei ihrem nächsten Lauf.`;
+    // Derselbe Weg wie nach der zweiten Meinung in der App: die Freigabe per
+    // Telegram (mit den Bildern bei eigenen Folien) — gleich jetzt, nicht erst
+    // mit /ende oder dem naechsten Takt.
+    try {
+      const { meldeWartende } = await import("./freigabeTelegram");
+      await meldeWartende();
+    } catch (err) {
+      console.error("[Marketing] Freigabe nach dem Urteil von Marke & Recht nicht gemeldet:", err);
+    }
+    return `Beurteilt (${u}): „${r.titel}“ geht an den Inhaber (Telegram) — er entscheidet.`;
+  },
+};
+
 // ── Vorschlaege aus dem Katalog ────────────────────────────────────────────
 
 export function werkzeugName(typ: string): string {
@@ -582,9 +707,12 @@ const LESEN: Record<RolleId, Werkzeug[]> = {
 const EXTRA: Partial<Record<RolleId, Werkzeug[]>> = {
   cmo: [auftragErteilen, berichtSchreiben, vorgabeFesthalten],
   designer: [kreativVorschlagen],
+  // Die Routine von Marke & Recht. In der App urteilt recht nicht ueber
+  // Werkzeuge, sondern als zweite Meinung in schlageVor (rechtMeinung.ts).
+  recht: [pruefungenLesen, urteilAbgeben],
 };
 
-/** Die Werkzeuge einer Rolle. Auf Stufe 0 (Beobachten) gibt es keine Vorschlaege. */
+/** Die Werkzeuge einer Rolle. Auf Stufe 0 (Beobachten) gibt es keine Vorschlaege; das Urteil von Marke & Recht ist keiner. */
 export function werkzeugeFuer(rolle: RolleId, stufe: number, anlass: WerkzeugKontext["anlass"]): Werkzeug[] {
   const liste = [wissenLesen, ...LESEN[rolle], erkenntnisFesthalten, auftragErledigt, ...(EXTRA[rolle] ?? [])].filter(
     (w) => w !== vorgabeFesthalten || anlass === "chat",
@@ -599,7 +727,7 @@ export async function fuehreWerkzeugAus(liste: Werkzeug[], name: string, eingabe
   if (!w) return { text: `Unbekanntes Werkzeug ${name}.`, fehler: true };
   try {
     const e = eingabe && typeof eingabe === "object" ? (eingabe as Record<string, unknown>) : {};
-    return { text: (await w.ausfuehren(e, k)).slice(0, 12_000), fehler: false };
+    return { text: (await w.ausfuehren(e, k)).slice(0, w.grenze ?? 12_000), fehler: false };
   } catch (err) {
     return { text: `Fehler: ${err instanceof Error ? err.message : String(err)}`.slice(0, 1500), fehler: true };
   }

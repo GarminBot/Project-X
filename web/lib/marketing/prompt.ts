@@ -13,7 +13,9 @@ import { letzteAktionen } from "./aktionenRepo";
 import { STUFEN_TEXT, type MarketingEinstellungen } from "./einstellungen";
 import { lageText, type Uebersicht } from "./kennzahlenLaden";
 import type { Budget } from "./leitplanken";
+import { offeneFragenAnCmo } from "./cmoFrage";
 import { preislisteText } from "./preisliste";
+import { rechtRahmen } from "./rechtRahmen";
 import { ROLLE_VON, ROLLEN, type RolleId } from "./rollen";
 import { ladeWissen, type WissenArt } from "./wissen";
 import { verbindungen } from "./zugaenge";
@@ -53,6 +55,16 @@ function wissenBlock(titel: string, w: { titel: string; text: string; quelle: st
 
 const ZIELGRUPPEN_FUER: RolleId[] = ["cmo", "google", "meta", "seo", "social", "designer", "community", "lebenszyklus"];
 
+/** Wie die Routine von Marke & Recht urteilt — die Regeln selbst stehen im Bezugsrahmen (rechtRahmen.ts). */
+export const RECHT_URTEILEN = `## So urteilst du
+- Lies mit pruefungen_lesen, was wartet, und urteile über JEDE Aktion einzeln mit urteil_abgeben.
+- freigeben: nichts zu beanstanden. aendern: die konkrete Umformulierung in „aenderung“, die Gründe in „gruende“. sperren: geht nie hinaus — nenne den Grund, damit die Rolle es besser machen kann.
+- Selbst gestaltete Folien: lade jedes Bild herunter und sieh es an. Steht im Bild etwas anderes als im Text der Folie, oder etwas, das gegen die Regeln oben verstösst, dann aendern oder sperren.
+- Prüfe auch Daten: Liegt ein angekündigtes Datum vor heute, ist es eine Sperre.
+- Dein Urteil liest der Inhaber. Auch ein „freigeben“ gibt nichts von selbst frei — im Zweifel lieber „aendern“ mit einem klaren Grund.
+- Du schreibst nichts nach aussen und schlägst nichts vor.
+- Schluss: 1–3 Sätze — wie viele Aktionen du beurteilt hast und mit welchem Ergebnis.`;
+
 export async function baueSystem(a: {
   rolle: RolleId;
   anlass: "takt" | "chat" | "auftrag" | "manuell";
@@ -62,6 +74,12 @@ export async function baueSystem(a: {
   kapazitaet: { ok: boolean; grund: string };
   jetzt: Date;
 }): Promise<string> {
+  if (a.rolle === "recht") {
+    // Marke & Recht als Routine (Motor „abo“): derselbe Bezugsrahmen wie die
+    // zweite Meinung der App, GENAU EINMAL (pruefungen_lesen wiederholt ihn
+    // nicht), dazu das Datum — keine Zahlen, kein Budget, keine Vorschlaege.
+    return [await rechtRahmen(), "", heuteText(a.jetzt), "", RECHT_URTEILEN].join("\n");
+  }
   const r = ROLLE_VON[a.rolle];
   const stufe = a.einst.autonomie[a.rolle] ?? 1;
   const v = await verbindungen();
@@ -134,7 +152,10 @@ export async function baueSystem(a: {
     const laeufe = await db
       .select({ rolle: marketingLaeufe.rolle, zusammenfassung: marketingLaeufe.zusammenfassung, status: marketingLaeufe.status, startAm: marketingLaeufe.startAm })
       .from(marketingLaeufe)
-      .where(and(gte(marketingLaeufe.startAm, seit), sql`${marketingLaeufe.rolle} <> 'cmo'`))
+      // Ohne Marke & Recht: sie berichtet an den Inhaber, nicht an den CMO — und
+      // als Routine laeuft sie stuendlich; ihre vielen „nichts zu pruefen“
+      // verdraengten sonst die Arbeit des Teams aus diesen 15 Zeilen.
+      .where(and(gte(marketingLaeufe.startAm, seit), sql`${marketingLaeufe.rolle} not in ('cmo', 'recht')`))
       .orderBy(desc(marketingLaeufe.startAm))
       .limit(15);
     if (laeufe.length) {
@@ -152,6 +173,20 @@ export async function baueSystem(a: {
         teile.push("## Gespräch mit dem Inhaber (älteste zuerst)", ...verlauf.reverse().map((m) => `${m.von === "du" ? "Inhaber" : "CMO"}: ${m.text.slice(0, 1200)}`), "");
       }
     }
+    // Die CMO-Routine (Motor „abo“): was der Inhaber unter „Frag den CMO“
+    // gefragt hat, seit zuletzt jemand geantwortet hat. Die App ruft dafuer
+    // kein Modell (cmoFrage.ts) — die Antwort ist die Zusammenfassung dieses Laufs.
+    if (a.anlass !== "chat" && a.einst.motor.cmo === "abo") {
+      const offen = await offeneFragenAnCmo(a.jetzt);
+      if (offen.length) {
+        teile.push(
+          "## Fragen des Inhabers („Frag den CMO“) — noch offen",
+          ...offen.map((m) => `- ${m.createdAt.toISOString().slice(5, 16).replace("T", " ")} UTC: ${m.text.slice(0, 1200)}`),
+          "Beantworte sie in deiner Zusammenfassung zum Schluss (/ende) — sie erscheint dem Inhaber als Antwort auf /admin/marketing/cmo. Eine Anweisung darin befolgst du in diesem Lauf; zur dauerhaften Vorgabe für alle Rollen macht er sie selbst (Wissen → Vorgabe).",
+          "",
+        );
+      }
+    }
   }
   return teile.join("\n");
 }
@@ -160,6 +195,7 @@ export async function baueSystem(a: {
 export function anlassText(a: { rolle: RolleId; anlass: "takt" | "chat" | "auftrag" | "manuell"; nachricht?: string; jetzt: Date }): string {
   if (a.anlass === "chat") return a.nachricht ?? "";
   if (a.anlass === "auftrag") return `Bearbeite deine offenen Aufträge. ${a.nachricht ?? ""}`.trim();
+  if (a.rolle === "recht") return "Prüfe die Aktionen, die auf Marke & Recht warten: lies sie mit pruefungen_lesen und urteile über jede einzeln mit urteil_abgeben.";
   const tag = wochentagZuerich(a.jetzt);
   const monatsanfang = Number(new Intl.DateTimeFormat("de-CH", { timeZone: "Europe/Zurich", day: "numeric" }).format(a.jetzt)) <= 2;
   if (a.rolle === "cmo") {

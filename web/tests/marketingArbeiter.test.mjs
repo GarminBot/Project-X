@@ -91,8 +91,11 @@ before(async () => {
   // Telegram fuer die Freigaben: der Test-Admin bekommt eine Verknuepfung.
   await db.insert(S.connections).values({ userId: admin, provider: "telegram", externalId: "987650" }).onConflictDoNothing();
   vergissBetreiber();
+  // Marke & Recht bleibt hier in der App (zweite Meinung sofort) — die
+  // Vorschlaege dieser Datei sollen auf dich warten, nicht auf die Routine.
+  // Marke & Recht als Routine: tests/marketingRecht.test.mjs.
   await E.speichereEinstellungen(
-    { ...E.VORGABEN, motor: { ...E.VORGABEN.motor, social: "abo", designer: "abo", seo: "abo", recht: "abo", analyst: "abo" }, autonomie: { ...E.VORGABEN.autonomie, social: 3 } },
+    { ...E.VORGABEN, motor: { ...E.VORGABEN.motor, social: "abo", designer: "abo", seo: "abo", recht: "app", analyst: "abo" }, autonomie: { ...E.VORGABEN.autonomie, social: 3 } },
     null,
   );
   SCHLUESSEL = await A.erzeugeSchluessel(null);
@@ -135,7 +138,9 @@ test("Ohne oder mit falschem Schluessel kein Zugang — gespeichert ist nur der 
   assert.equal((await routeLage.GET(anfrage("/lage", { methode: "GET", schluessel: `sxm_${"x".repeat(43)}`, ip: "10.1.0.1" }))).status, 401);
   const ok = await antwort(await routeLage.GET(anfrage("/lage", { methode: "GET", ip: "10.1.0.1" })));
   assert.equal(ok.status, 200);
-  assert.deepEqual(ok.daten.ueberClaudeCode.sort(), ["designer", "seo", "social"], "recht und analyst laufen nie ueber das Abo, auch wenn es gespeichert ist — nur die vier Rollen mit Werkzeugkasten");
+  // Seit dem 11.10.2026 koennen alle zehn Rollen ueber das Abo laufen (ABO_ROLLEN):
+  // der Analyst, hier auf „abo“ gestellt, zaehlt mit; recht steht hier auf „app“.
+  assert.deepEqual(ok.daten.ueberClaudeCode.sort(), ["analyst", "designer", "seo", "social"]);
   const [z] = await db.select().from(S.engineSettings).where(eq(S.engineSettings.id, A.ARBEITER_SETTINGS_ID));
   assert.ok(!JSON.stringify(z.settings).includes(SCHLUESSEL), "der Schluessel steht nicht in der Datenbank");
   assert.equal(z.settings.hash.length, 64);

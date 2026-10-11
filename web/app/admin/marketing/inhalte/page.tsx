@@ -19,7 +19,7 @@ export default async function Inhalte() {
     db
       .select()
       .from(marketingAktionen)
-      .where(and(inArray(marketingAktionen.typ, INHALT_TYPEN), inArray(marketingAktionen.status, ["wartet", "freigegeben"])))
+      .where(and(inArray(marketingAktionen.typ, INHALT_TYPEN), inArray(marketingAktionen.status, ["pruefung", "wartet", "freigegeben"])))
       .orderBy(marketingAktionen.ausfuehrenAb)
       .limit(40),
     db.select().from(marketingInhalte).where(isNotNull(marketingInhalte.veroeffentlichtAm)).orderBy(desc(marketingInhalte.veroeffentlichtAm)).limit(40),

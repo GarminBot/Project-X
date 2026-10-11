@@ -12,7 +12,9 @@ import { requireAdmin } from "@/lib/auth";
 import { entscheideAction, rueckgaengigAction, vonHandErledigtAction } from "@/lib/marketing/adminActions";
 import { ROLLE_VON, type RolleId } from "@/lib/marketing/rollen";
 import { offeneFreigaben, zeit } from "@/lib/marketing/seite";
-import { WARTEN_AUF_VERBINDUNG_TAGE, type WarteAufVerbindung } from "@/lib/marketing/aktionenRepo";
+import { RECHT_AUSFALL_TEXT, WARTEN_AUF_VERBINDUNG_TAGE, type WarteAufVerbindung } from "@/lib/marketing/aktionenRepo";
+import { ladeEinstellungen, type Motor } from "@/lib/marketing/einstellungen";
+import { RECHT_FENSTER_TEXT, rechtAusfallAb } from "@/lib/marketing/rechtFenster";
 import SubmitButton from "@/components/SubmitButton";
 import Vorschau from "@/components/marketing/Vorschau";
 import { Karte, Kopf, Leer, Meldungen, StatusChip } from "@/components/marketing/Teile";
@@ -22,12 +24,21 @@ export const maxDuration = 300;
 
 type Zeile = typeof marketingAktionen.$inferSelect;
 
-function Pruefung({ p }: { p: unknown }) {
+/** Was mit einer Aktion geschieht, die noch auf Marke & Recht wartet — je nachdem, wer gerade prüft. */
+function wartetAufRechtText(a: Zeile, motorRecht: Motor): string {
+  return motorRecht === "abo"
+    ? `Der Code hat nichts gefunden. Marke & Recht (Routine) prüft stündlich ${RECHT_FENSTER_TEXT} — prüft sie nicht, kommt der Vorschlag spätestens ${zeit(rechtAusfallAb(a.createdAt))} trotzdem zu dir. Entscheiden kannst du schon jetzt.`
+    : "Der Code hat nichts gefunden. Marke & Recht läuft wieder in der App und holt die Prüfung im nächsten Takt (stündlich) nach. Entscheiden kannst du schon jetzt.";
+}
+
+function Pruefung({ p, status, wartetText }: { p: unknown; status?: string; wartetText?: string }) {
   const x = p as {
     urteil?: string;
     befunde?: { regel: string; stelle: string }[];
-    zweiteMeinung?: { urteil: string; gruende: string[]; aenderung: string } | null;
+    zweiteMeinung?: { urteil: string; gruende: string[]; aenderung: string; ueber?: string } | null;
     eigeneBilder?: number;
+    rechtAusgefallen?: boolean;
+    inhaberVorRecht?: boolean;
   } | null;
   if (!x) return null;
   return (
@@ -37,16 +48,20 @@ function Pruefung({ p }: { p: unknown }) {
           {x.eigeneBilder === 1 ? "Eine Folie ist" : `${x.eigeneBilder} Folien sind`} selbst gestaltet (Claude Code). Den Text im Bild liest der Code nicht — nur Titel und Text der Folie. Bitte die Bilder selbst ansehen.
         </p>
       ) : null}
+      {x.rechtAusgefallen ? <p className="mb-1 font-semibold text-ink">{RECHT_AUSFALL_TEXT} — nur der Code hat geprüft. Bitte selbst lesen.</p> : null}
+      {status === "pruefung" && wartetText ? <p className="mb-1 text-ink">{wartetText}</p> : null}
       <span className="font-semibold text-ink">Marke &amp; Recht:</span> Code {x.urteil === "freigeben" ? "ok" : x.urteil}
       {x.befunde?.length ? ` — ${x.befunde.map((b) => `${b.regel}${b.stelle ? ` („${b.stelle}“)` : ""}`).join("; ")}` : ""}
-      {x.zweiteMeinung && (
+      {x.zweiteMeinung && !x.rechtAusgefallen && (
         <>
           {" "}
-          · zweite Meinung <span className={x.zweiteMeinung.urteil === "freigeben" ? "text-emerald-700 dark:text-emerald-400" : "text-ink"}>{x.zweiteMeinung.urteil}</span>
+          · {x.zweiteMeinung.ueber === "abo" ? "Urteil der Routine" : "zweite Meinung"}{" "}
+          <span className={x.zweiteMeinung.urteil === "freigeben" ? "text-emerald-700 dark:text-emerald-400" : "text-ink"}>{x.zweiteMeinung.urteil}</span>
           {x.zweiteMeinung.gruende.length ? ` — ${x.zweiteMeinung.gruende.join("; ")}` : ""}
           {x.zweiteMeinung.aenderung ? ` Vorschlag: ${x.zweiteMeinung.aenderung}` : ""}
         </>
       )}
+      {x.inhaberVorRecht ? " · von dir entschieden, bevor Marke & Recht geurteilt hat" : ""}
     </div>
   );
 }
@@ -59,14 +74,17 @@ function wartetAuf(a: Zeile): WarteAufVerbindung | null {
 
 const rolleName = (r: string) => ROLLE_VON[r as RolleId]?.name ?? (r === "notbremse" ? "Notbremse (Code)" : r);
 
-function Wartend({ a }: { a: Zeile }) {
+function Wartend({ a, motorRecht }: { a: Zeile; motorRecht: Motor }) {
   return (
     <article id={a.id} className="scroll-mt-20 space-y-3 border-t border-hairline pt-4 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h3 className="text-[14.5px] font-semibold text-ink">{a.titel}</h3>
-        <span className="text-[12px] text-faint">
-          {rolleName(a.rolle)} · Stufe {a.stufe}
-          {a.stufe === 4 ? " (immer dein Ja)" : ""} · verfällt {zeit(a.faelligBis)}
+        <span className="flex flex-wrap items-center gap-2 text-[12px] text-faint">
+          {a.status === "pruefung" && <StatusChip status="pruefung" />}
+          <span>
+            {rolleName(a.rolle)} · Stufe {a.stufe}
+            {a.stufe === 4 ? " (immer dein Ja)" : ""} · verfällt {zeit(a.faelligBis)}
+          </span>
         </span>
       </div>
       <Vorschau typ={a.typ} nutzlast={a.nutzlast as Record<string, unknown>} />
@@ -78,7 +96,7 @@ function Wartend({ a }: { a: Zeile }) {
           <span className="font-semibold text-ink">Erwartung:</span> {a.erwartung}
         </p>
       )}
-      <Pruefung p={a.pruefung} />
+      <Pruefung p={a.pruefung} status={a.status} wartetText={a.status === "pruefung" ? wartetAufRechtText(a, motorRecht) : undefined} />
       <div className="flex flex-wrap items-start gap-2">
         <form action={entscheideAction}>
           <input type="hidden" name="id" value={a.id} />
@@ -113,9 +131,11 @@ function Wartend({ a }: { a: Zeile }) {
 export default async function Freigaben({ searchParams }: { searchParams: Promise<{ meldung?: string; fehler?: string }> }) {
   await requireAdmin();
   const { meldung, fehler } = await searchParams;
-  const [offen, wartend, fehlgeschlagen, zuletzt, blockiert] = await Promise.all([
+  const [offen, einst, wartend, fehlgeschlagen, zuletzt, blockiert] = await Promise.all([
     offeneFreigaben(),
-    db.select().from(marketingAktionen).where(inArray(marketingAktionen.status, ["wartet"])).orderBy(desc(marketingAktionen.createdAt)).limit(40),
+    ladeEinstellungen(),
+    // Auch, was noch auf Marke & Recht (Routine) wartet: du darfst schon entscheiden.
+    db.select().from(marketingAktionen).where(inArray(marketingAktionen.status, ["wartet", "pruefung"])).orderBy(desc(marketingAktionen.createdAt)).limit(40),
     db.select().from(marketingAktionen).where(inArray(marketingAktionen.status, ["fehlgeschlagen"])).orderBy(desc(marketingAktionen.updatedAt)).limit(15),
     db
       .select()
@@ -130,8 +150,16 @@ export default async function Freigaben({ searchParams }: { searchParams: Promis
       <Kopf titel="Freigaben" unter="Schweigen heisst Nein: was du nicht beantwortest, verfällt nach der eingestellten Frist." aktiv="freigaben" offen={offen} />
       <Meldungen meldung={meldung} fehler={fehler} />
 
-      <Karte titel={`Wartet auf dich (${wartend.length})`} id="wartet">
-        {wartend.length === 0 ? <Leer>Nichts offen.</Leer> : <div className="space-y-4">{wartend.map((a) => <Wartend key={a.id} a={a} />)}</div>}
+      <Karte
+        titel={`Wartet auf dich (${wartend.length})`}
+        id="wartet"
+        rechts={
+          wartend.some((a) => a.status === "pruefung") ? (
+            <span className="text-[12px] text-faint">davon {wartend.filter((a) => a.status === "pruefung").length} noch bei Marke &amp; Recht</span>
+          ) : undefined
+        }
+      >
+        {wartend.length === 0 ? <Leer>Nichts offen.</Leer> : <div className="space-y-4">{wartend.map((a) => <Wartend key={a.id} a={a} motorRecht={einst.motor.recht} />)}</div>}
       </Karte>
 
       {fehlgeschlagen.length > 0 && (
@@ -175,6 +203,10 @@ export default async function Freigaben({ searchParams }: { searchParams: Promis
                     {rolleName(a.rolle)} · {a.entschiedenVon === "du" ? "von dir" : a.entschiedenVon?.startsWith("rolle:") ? "im Rahmen der Stufe" : a.entschiedenVon ?? ""} · {zeit(a.updatedAt)}
                   </span>
                   {a.aenderungswunsch && <span className="block text-[12px] text-muted">Dein Wunsch: „{a.aenderungswunsch}“</span>}
+                  {(a.pruefung as { inhaberVorRecht?: boolean } | null)?.inhaberVorRecht && (
+                    <span className="block text-[12px] text-muted">Von dir entschieden, bevor Marke &amp; Recht geurteilt hat.</span>
+                  )}
+                  {(a.pruefung as { rechtAusgefallen?: boolean } | null)?.rechtAusgefallen && <span className="block text-[12px] text-muted">{RECHT_AUSFALL_TEXT}.</span>}
                   {wartetAuf(a) && (
                     <span className="block text-[12px] text-muted">
                       {wartetAuf(a)!.wartetAuf} ist noch nicht verbunden — geht von selbst hinaus, sobald die Verbindung steht (spätestens bis{" "}
@@ -210,7 +242,7 @@ export default async function Freigaben({ searchParams }: { searchParams: Promis
                 <p className="text-ink">
                   {a.titel} <span className="text-[12px] text-faint">· {rolleName(a.rolle)} · {zeit(a.createdAt)}</span>
                 </p>
-                <Pruefung p={a.pruefung} />
+                <Pruefung p={a.pruefung} status={a.status} />
               </li>
             ))}
           </ul>

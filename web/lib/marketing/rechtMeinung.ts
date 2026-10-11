@@ -6,6 +6,10 @@
 // gesperrt wurde, kostet keinen Modellaufruf. Das Urteil ist schemagebunden —
 // freigeben, aendern oder sperren —, und „aendern“ nimmt der Rolle die
 // Selbstfreigabe (lib/marketing/aktionenRepo.ts): dann liest du es.
+//
+// Mit Motor „abo“ fuer recht (seit 11.10.2026) wird diese Datei nicht
+// gerufen: dann urteilt die Claude-Code-Routine (werkzeuge.ts urteil_abgeben)
+// am selben Bezugsrahmen (rechtRahmen.ts).
 
 import { frageModell } from "../llm/aufruf";
 import { routeMarketing } from "../modelRouting";
@@ -13,9 +17,7 @@ import type { Pruefbare } from "./aktionen";
 import { betreiberId } from "./betreiber";
 import type { MarketingEinstellungen } from "./einstellungen";
 import { MARKETING_LABEL_PRAEFIX } from "./kennzahlenLaden";
-import { preislisteText } from "./preisliste";
-import { ROLLE_VON } from "./rollen";
-import { ladeWissen } from "./wissen";
+import { rechtRahmen } from "./rechtRahmen";
 
 const SCHEMA = {
   type: "object",
@@ -33,14 +35,8 @@ export function zweiteMeinungFuer(einst: MarketingEinstellungen) {
     const userId = await betreiberId();
     if (!userId) throw new Error("kein Betreiber-Konto für die Kostenbuchung");
     const r = routeMarketing("stark", einst.modellStark);
-    const wissen = await ladeWissen(["marke", "aussage", "vorgabe"]);
     const system = [
-      ROLLE_VON.recht.auftrag,
-      "",
-      preislisteText(),
-      "",
-      "## Belegte Aussagen, Marke und Vorgaben",
-      ...wissen.map((w) => `- [${w.art}] ${w.titel}: ${w.text}`),
+      await rechtRahmen(),
       "",
       "Antworte als JSON nach dem Schema. „aenderung“ ist die konkrete Umformulierung (leer, wenn du freigibst).",
     ].join("\n");
