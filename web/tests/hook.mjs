@@ -64,8 +64,10 @@ const NEXT_ERSATZ = {
   // also wird der Rueckruf bewusst NICHT ausgefuehrt — sonst liefe bei jedem
   // Import von lib/plan.ts eine Hintergrund-Neuplanung samt Datenbank an.
   // Ein Test, der auf die Wirkung von after() angewiesen ist, muesste die
-  // Funktion darin direkt aufrufen.
-  "next/server": "export function after(){}",
+  // Funktion darin direkt aufrufen — oder sie sich holen: liegt
+  // globalThis.__nachAntwort als Liste bereit, landet der Rueckruf dort
+  // (tests/marketingTelegramBot.test.mjs). Ausgefuehrt wird er auch dann nicht.
+  "next/server": "export function after(f){if(Array.isArray(globalThis.__nachAntwort))globalThis.__nachAntwort.push(f)}",
   "server-only": "",
   // cookies()/headers() und redirect()/notFound() gibt es ausserhalb eines
   // Requests nicht. Die Ersaetze WERFEN, statt still nichts zu tun: ein

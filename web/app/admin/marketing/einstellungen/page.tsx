@@ -5,8 +5,18 @@
 // verschluesselt abgelegt und nie wieder angezeigt — nur ob sie da sind.
 
 import { requireAdmin } from "@/lib/auth";
-import { kostenManuellAction, schluesselWiderrufenAction, speichereEinstellungenAction, trenneAction, zugangAction } from "@/lib/marketing/adminActions";
+import {
+  kostenManuellAction,
+  marketingBotTestAction,
+  marketingBotVerbindenAction,
+  schluesselWiderrufenAction,
+  speichereEinstellungenAction,
+  trenneAction,
+  zugangAction,
+} from "@/lib/marketing/adminActions";
 import { schluesselLage } from "@/lib/marketing/arbeiter";
+import { marketingBotLage, type MarketingBotLage } from "@/lib/marketing/telegramBotAblauf";
+import { GLEICHER_SCHLUESSEL } from "@/lib/marketing/telegramBot";
 import { ROLLEN } from "@/lib/marketing/rollen";
 import ArbeiterSchluessel from "@/components/marketing/ArbeiterSchluessel";
 import { ladeEinstellungen } from "@/lib/marketing/einstellungen";
@@ -41,10 +51,95 @@ function Text({ name, label, wert, hilfe }: { name: string; label: string; wert?
   );
 }
 
+const GUT = "text-emerald-700 dark:text-emerald-400";
+const SCHLECHT = "text-rose-700 dark:text-rose-400";
+
+/** Die Karte „Marketing-Bot (Telegram)“ — Lage aus getMe/getWebhookInfo, zwei Knoepfe. Zeigt nie den Schluessel. */
+function MarketingBotKarte({ bot }: { bot: MarketingBotLage }) {
+  const w = bot.webhook;
+  // Derselbe Schluessel wie der Coach: kein eigener Bot, keine Knoepfe (verbinden biegt sonst den Coach um).
+  const eigen = bot.gesetzt && !bot.gleichWieCoach;
+  return (
+    <Karte titel="Marketing-Bot (Telegram)" id="marketing-bot">
+      <div className="space-y-3 text-[13px] leading-relaxed">
+        <p className="text-muted">
+          Freigaben, Bilder und Rückmeldungen kommen über einen eigenen Bot statt im Chat deines Coachs. Ohne Schlüssel läuft alles wie bisher über den Coach-Bot. Darf der Marketing-Bot dir noch nicht
+          schreiben, geht eine Freigabe ersatzweise über den Coach-Bot — mit dem Hinweis, im Marketing-Bot „Start“ zu drücken.
+        </p>
+        <p>
+          <span className="font-semibold text-ink">Schlüssel:</span>{" "}
+          {bot.gleichWieCoach ? (
+            <span className={SCHLECHT}>{GLEICHER_SCHLUESSEL}</span>
+          ) : bot.gesetzt ? (
+            <span className={GUT}>gesetzt</span>
+          ) : (
+            <span className="text-muted">nicht gesetzt — MARKETING_TELEGRAM_BOT_TOKEN in Vercel eintragen (Production), dann neu bereitstellen</span>
+          )}
+        </p>
+        {eigen && (
+          <p>
+            <span className="font-semibold text-ink">Bot:</span>{" "}
+            {bot.name ? <span className="break-all">@{bot.name}</span> : <span className={SCHLECHT}>nicht abfragbar — {bot.botFehler ?? "unbekannt"}</span>}
+          </p>
+        )}
+        {eigen && (
+          <p>
+            <span className="font-semibold text-ink">Webhook:</span>{" "}
+            {!w ? (
+              <span className={SCHLECHT}>nicht abfragbar — {bot.webhookFehler ?? "unbekannt"}</span>
+            ) : !w.url ? (
+              <span className="text-muted">nicht gesetzt — „Marketing-Bot verbinden“ drücken</span>
+            ) : !w.richtig ? (
+              <span className={SCHLECHT}>
+                zeigt auf <span className="break-all font-mono">{w.url}</span> statt auf diese App — „Marketing-Bot verbinden“ drücken
+              </span>
+            ) : !w.mitKnoepfen ? (
+              <span className={SCHLECHT}>gesetzt, aber ohne Knöpfe — „Marketing-Bot verbinden“ drücken</span>
+            ) : !w.geheimnisPasst ? (
+              <span className={SCHLECHT}>
+                nicht mit dem Geheimnis von heute verbunden (neuer Schlüssel, neues SESSION_SECRET oder nie über diese Seite) — Tipps auf die Knöpfe kämen nicht an. „Marketing-Bot verbinden“ drücken
+              </span>
+            ) : w.fehlerAktuell ? (
+              <span className={SCHLECHT}>Telegram meldet seit dem Verbinden einen Fehler — „Marketing-Bot verbinden“ drücken</span>
+            ) : w.verbunden ? (
+              <span className={GUT}>verbunden</span>
+            ) : (
+              <span className={SCHLECHT}>nicht bestätigt — „Marketing-Bot verbinden“ drücken</span>
+            )}
+            {w?.offen ? <span className="text-muted"> · {w.offen} Updates warten</span> : null}
+            {w?.letzterFehler ? <span className="text-muted"> · letzter Fehler: {w.letzterFehler}</span> : null}
+          </p>
+        )}
+        <p>
+          <span className="font-semibold text-ink">Empfänger:</span>{" "}
+          {bot.empfaenger ? <span>dein Telegram-Konto (dasselbe wie für die Betriebsalarme)</span> : <span className={SCHLECHT}>kein Admin-Konto hat Telegram verknüpft — zuerst im Coach-Chat verknüpfen</span>}
+        </p>
+        <p className="text-[12.5px] text-muted">
+          Adresse für Telegram: <span className="break-all font-mono">{bot.erwartet}</span>
+        </p>
+        {eigen && (
+          <div className="flex flex-wrap gap-2">
+            <form action={marketingBotVerbindenAction}>
+              <SubmitButton pendingText="Verbindet …" className="knopf-zweit-klein">
+                Marketing-Bot verbinden
+              </SubmitButton>
+            </form>
+            <form action={marketingBotTestAction}>
+              <SubmitButton pendingText="Sendet …" className="knopf-zweit-klein">
+                Testnachricht senden
+              </SubmitButton>
+            </form>
+          </div>
+        )}
+      </div>
+    </Karte>
+  );
+}
+
 export default async function Einstellungen({ searchParams }: { searchParams: Promise<{ meldung?: string; fehler?: string }> }) {
   await requireAdmin();
   const { meldung, fehler } = await searchParams;
-  const [offen, e, v, schluessel] = await Promise.all([offeneFreigaben(), ladeEinstellungen(), verbindungen(), schluesselLage()]);
+  const [offen, e, v, schluessel, bot] = await Promise.all([offeneFreigaben(), ladeEinstellungen(), verbindungen(), schluesselLage(), marketingBotLage()]);
   const ueberAbo = ROLLEN.filter((r) => e.motor[r.id] === "abo");
   const k = e.konten;
   const vorgabe = routeMarketing("stark", null);
@@ -194,6 +289,8 @@ export default async function Einstellungen({ searchParams }: { searchParams: Pr
           ))}
         </div>
       </Karte>
+
+      <MarketingBotKarte bot={bot} />
 
       <Karte titel="Claude Code (dein Abo)" id="abo-zugang">
         <div className="space-y-3 text-[13px] leading-relaxed">

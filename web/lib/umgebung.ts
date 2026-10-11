@@ -27,6 +27,10 @@
  * ausschliesslich: gesetzt ja/nein, und ob die FORM stimmt.
  */
 
+// Rein (vergleicht nur zwei Werte) — dieselbe Regel, nach der die
+// Marketing-Zentrale einen eigenen Bot annimmt oder nicht.
+import { gleicherTelegramBot } from "./marketing/telegramBot";
+
 /** Wie schlimm ist es, wenn der Wert fehlt? */
 export type Stufe =
   /** Ohne das laeuft die Anwendung nicht oder verliert Daten. */
@@ -398,6 +402,13 @@ export const VARIABLEN = [
     "Vorgabe v26.0. Nur setzen, um zu wechseln — Meta entfernt mit jeder Version Felder.",
   ),
   eintrag(
+    "MARKETING_TELEGRAM_BOT_TOKEN",
+    "Marketing",
+    "feinjustierung",
+    "Eigener Telegram-Bot für Freigaben, Bilder und Rückmeldungen der Marketing-Zentrale. Ohne ihn kommt das alles wie bisher über den Bot des Coachs. Nach dem Setzen auf /admin/marketing/einstellungen „Marketing-Bot verbinden“.",
+    telegramToken,
+  ),
+  eintrag(
     "MARKETING_BILD_SCHLUESSEL",
     "Marketing",
     "feinjustierung",
@@ -501,6 +512,19 @@ export function querbezuege(
       text: getrennt
         ? "Zwei verschiedene Geheimnisse — richtig so."
         : "Beide sind gleich. CRON_SECRET steht per Bauart in URLs (der externe Cron-Dienst ruft mit ?secret=… auf) und landet damit in fremden Protokollen; INTERNAL_SECRET schützt Routen mit Schreibzugriff. Sie gehören getrennt.",
+    });
+  }
+
+  const tgCoach = env.TELEGRAM_BOT_TOKEN?.trim();
+  const tgMarketing = env.MARKETING_TELEGRAM_BOT_TOKEN?.trim();
+  if (tgCoach && tgMarketing) {
+    const getrennt = !gleicherTelegramBot(tgMarketing, tgCoach);
+    aus.push({
+      titel: "MARKETING_TELEGRAM_BOT_TOKEN und TELEGRAM_BOT_TOKEN getrennt",
+      ok: getrennt,
+      text: getrennt
+        ? "Zwei verschiedene Bots — richtig so."
+        : "Beide gehören zum selben Bot, dem des Coachs. Dann gibt es keinen eigenen Marketing-Bot: alles läuft weiter über den Coach, und „Marketing-Bot verbinden“ ist gesperrt — sonst zeigte der Webhook des Coachs auf die Marketing-Route, und der Coach wäre für alle Athleten stumm. In MARKETING_TELEGRAM_BOT_TOKEN gehört der Schlüssel des neuen Bots von BotFather.",
     });
   }
 

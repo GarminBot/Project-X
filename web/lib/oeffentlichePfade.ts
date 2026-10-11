@@ -55,6 +55,12 @@ export const OEFFENTLICH_EXAKT = [
   // (lib/marketing/bilder.ts) und liest keine Athletendaten — nur feste
   // Vorlagen, Screenshots aus dem Demo-Konto und Fotos der Website.
   "/api/marketing/bild",
+  // Der eigene Telegram-Bot der Marketing-Zentrale: Telegram ruft ohne
+  // Sitzung. Die Route weist jeden Aufruf ohne das abgeleitete Geheimnis im
+  // Kopf X-Telegram-Bot-Api-Secret-Token mit 401 ab (lib/marketing/telegramBot.ts,
+  // konstante Zeit, kein offener Anfangszustand); ein Knopf entscheidet nur,
+  // wenn er vom Telegram-Konto eines Admins kommt.
+  "/api/marketing/telegram",
   // Strava schickt Push-Events ohne Session-Cookie; der Handshake prüft
   // stattdessen das verify_token (siehe lib/stravaWebhook.ts).
   "/api/webhooks/strava",

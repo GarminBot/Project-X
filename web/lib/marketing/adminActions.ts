@@ -207,6 +207,26 @@ export async function trenneAction(f: FormData): Promise<void> {
   zurueck("/admin/marketing/einstellungen", "Getrennt. Der Zugang ist gelöscht.");
 }
 
+/**
+ * Der eigene Telegram-Bot: Webhook mit Geheimnis setzen. Die Meldung geht als
+ * Adresse zurueck (?meldung=…) — sie enthaelt nie den Schluessel
+ * (telegramBotAblauf.ts bereinigt jeden Fehlertext).
+ */
+export async function marketingBotVerbindenAction(): Promise<void> {
+  await requireAdmin();
+  const { verbindeMarketingBot } = await import("./telegramBotAblauf");
+  const r = await verbindeMarketingBot();
+  zurueck("/admin/marketing/einstellungen", r.text, r.ok ? "ok" : "fehler");
+}
+
+/** Testnachricht ueber den eigenen Bot an den Chat des Admins — ein 403 heisst: dort erst „Start“ druecken. */
+export async function marketingBotTestAction(): Promise<void> {
+  await requireAdmin();
+  const { sendeMarketingTestnachricht } = await import("./telegramBotAblauf");
+  const r = await sendeMarketingTestnachricht();
+  zurueck("/admin/marketing/einstellungen", r.text, r.ok ? "ok" : "fehler");
+}
+
 /** Kosten ausserhalb der Plattformen (z. B. eine Zahlung an einen Creator) — zaehlen fuer die Bilanz wie Werbung. */
 export async function kostenManuellAction(f: FormData): Promise<void> {
   await requireAdmin();

@@ -65,10 +65,61 @@ import { MAX_AUDIO_BYTES, MAX_SPRACH_SEKUNDEN, sprachFehlerText, transkribiere }
 import { verarbeiteGpxAnhang } from "./gpxAnhang";
 import { anbieterFetch } from "./anbieterFetch";
 
-function token(): string {
+/**
+ * Welcher Bot spricht: der des Coachs (TELEGRAM_BOT_TOKEN) oder der eigene
+ * der Marketing-Zentrale (MARKETING_TELEGRAM_BOT_TOKEN). WELCHER fuer das
+ * Marketing gilt, entscheidet nur lib/marketing/telegramBot.ts (marketingBot);
+ * hier steht bloss, welcher Schluessel zu welchem Bot gehoert.
+ */
+export type TelegramBot = "coach" | "marketing";
+
+function token(bot: TelegramBot = "coach"): string {
+  if (bot === "marketing") {
+    const m = process.env.MARKETING_TELEGRAM_BOT_TOKEN?.trim();
+    if (!m) throw new Error("MARKETING_TELEGRAM_BOT_TOKEN fehlt.");
+    return m;
+  }
   const t = process.env.TELEGRAM_BOT_TOKEN;
   if (!t) throw new Error("TELEGRAM_BOT_TOKEN fehlt (siehe web/.env.local).");
   return t;
+}
+
+const VERBORGEN = "<Bot-Schlüssel>";
+
+/**
+ * Entfernt jeden Bot-Schluessel aus einem Text.
+ *
+ * Der Schluessel steht in JEDER Telegram-Adresse (api.telegram.org/bot<TOKEN>/…).
+ * Ein Fehler, der die Adresse nennt — am greifbarsten „Failed to parse URL
+ * from https://api.telegram.org/bot…“, wenn in Vercel ein Leerzeichen oder
+ * Zeilenumbruch mitkopiert wurde —, truege ihn sonst ins Protokoll, in eine
+ * Meldung auf /admin oder in eine Adresse (?fehler=…). Ersetzt werden die
+ * beiden gesetzten Schluessel (roh, getrimmt, URL-kodiert) und alles, was
+ * die Form eines BotFather-Schluessels hat.
+ */
+export function ohneTelegramSchluessel(text: string): string {
+  let s = text;
+  for (const roh of [process.env.TELEGRAM_BOT_TOKEN, process.env.MARKETING_TELEGRAM_BOT_TOKEN]) {
+    for (const w of new Set([roh, roh?.trim(), roh ? encodeURIComponent(roh.trim()) : undefined])) {
+      if (w && w.length >= 8) s = s.split(w).join(VERBORGEN);
+    }
+  }
+  return s.replace(/\d{5,}(?::|%3A)[A-Za-z0-9_-]{20,}/gi, VERBORGEN);
+}
+
+/** Bereinigt einen geworfenen Fehler AN ORT UND STELLE — die Klasse bleibt (TelegramApiError, AnbieterTimeoutError). */
+function ohneSchluesselImFehler(err: unknown): unknown {
+  let e: unknown = err;
+  for (let tiefe = 0; tiefe < 3 && e instanceof Error; tiefe++) {
+    try {
+      e.message = ohneTelegramSchluessel(e.message);
+      if (e.stack) e.stack = ohneTelegramSchluessel(e.stack);
+    } catch {
+      // eingefrorenes Fehlerobjekt: dann bleibt es, wie es ist
+    }
+    e = e.cause;
+  }
+  return err;
 }
 
 /**
@@ -96,25 +147,51 @@ export class TelegramApiError extends Error {
   }
 }
 
-async function tg(method: string, params?: Record<string, unknown>) {
-  const res = await anbieterFetch(`https://api.telegram.org/bot${token()}/${method}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: params ? JSON.stringify(params) : undefined,
-  });
-  const data = (await res.json()) as { ok: boolean; result?: unknown; description?: string };
-  if (!data.ok) throw new TelegramApiError(`Telegram ${method}: ${data.description}`, res.status, data.description ?? "");
+async function tg(method: string, params?: Record<string, unknown>, bot: TelegramBot = "coach") {
+  let res: Response;
+  let data: { ok: boolean; result?: unknown; description?: string };
+  try {
+    res = await anbieterFetch(`https://api.telegram.org/bot${token(bot)}/${method}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: params ? JSON.stringify(params) : undefined,
+    });
+    data = (await res.json()) as typeof data;
+  } catch (err) {
+    throw ohneSchluesselImFehler(err);
+  }
+  if (!data.ok) {
+    const grund = ohneTelegramSchluessel(data.description ?? "");
+    throw new TelegramApiError(`Telegram ${method}: ${grund}`, res.status, grund);
+  }
   return data.result;
 }
 
 /**
- * Ein roher Bot-Aufruf fuer die Marketing-Zentrale (lib/marketing/freigabeTelegram.ts):
- * Freigaben mit eigenen Knoepfen senden und nach der Entscheidung umschreiben.
+ * Ein roher Bot-Aufruf fuer die Marketing-Zentrale (lib/marketing/freigabeTelegram.ts,
+ * lib/marketing/telegramBotAblauf.ts): Freigaben mit eigenen Knoepfen senden,
+ * nach der Entscheidung umschreiben, den eigenen Bot verbinden.
  * Bewusst NICHT ueber sendMessage — deren Marker-Logik gehoert zum Coach,
  * und eine Freigabe an den Betreiber ist keine Coach-Nachricht.
+ *
+ * `bot`: welcher Bot spricht. Dieselbe Aufruflogik fuer beide — eine zweite
+ * Kopie liefe auseinander (wie die Token-Beschaffung vor anbieterZugang.ts).
  */
-export async function telegramAufruf(method: "sendMessage" | "editMessageText" | "editMessageReplyMarkup" | "sendPhoto" | "sendMediaGroup", params: Record<string, unknown>) {
-  return tg(method, params);
+export async function telegramAufruf(
+  method:
+    | "sendMessage"
+    | "editMessageText"
+    | "editMessageReplyMarkup"
+    | "sendPhoto"
+    | "sendMediaGroup"
+    | "answerCallbackQuery"
+    | "getMe"
+    | "getWebhookInfo"
+    | "setWebhook",
+  params: Record<string, unknown>,
+  bot: TelegramBot = "coach",
+) {
+  return tg(method, params, bot);
 }
 
 /**
@@ -726,13 +803,10 @@ async function handleKnopf(k: NonNullable<TgUpdate["callback_query"]>) {
   if (daten.art === "marketing") {
     // Freigaben der Marketing-Zentrale: NUR ein Admin entscheidet. Ein Knopf
     // aus einer weitergeleiteten Nachricht in einem fremden Chat bewirkt nichts.
-    const profil = await getAthleteProfile(userId).catch(() => null);
-    if (profil?.role !== "admin") {
-      await quittiere("Nur der Betreiber kann das freigeben.");
-      return;
-    }
-    const { entscheideUndFuehreAus } = await import("./marketing/entscheiden");
-    const r = await entscheideUndFuehreAus(daten.aktionId, daten.entscheid, undefined, { ueberTelegram: true });
+    // Dieselbe Regel wie im eigenen Marketing-Bot (marketingKnopf) — hier
+    // landen die Knoepfe alter Nachrichten und die des Ersatzwegs.
+    const { marketingKnopf } = await import("./marketing/telegramBotAblauf");
+    const r = await marketingKnopf(chatId, daten.aktionId, daten.entscheid);
     await quittiere(r.kurz.slice(0, 190));
     return;
   }

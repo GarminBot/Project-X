@@ -162,7 +162,7 @@ export type TastenDaten =
   /** `werte`: alle bisher gewaehlten Items samt dem jetzigen Tipp (der letzte). */
   | { art: "morgen"; datum: string; werte: number[] }
   | { art: "pdf"; datei: PdfArt; start: string }
-  /** Freigabe eines Vorschlags der Marketing-Zentrale — nur fuer Admin-Chats (lib/telegram.ts prueft). */
+  /** Freigabe eines Vorschlags der Marketing-Zentrale — nur fuer Admins (marketingKnopf in lib/marketing/telegramBotAblauf.ts prueft, fuer beide Bots). */
   | { art: "marketing"; entscheid: "ja" | "nein"; aktionId: string }
   | { art: "erledigt" };
 

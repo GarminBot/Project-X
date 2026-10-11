@@ -6,6 +6,8 @@ Die Reihenfolge ist absichtlich. Die Schritte 1–3 machen das Team **organisch*
 
 **Teil B (Schritte 8–12)** stellt die Rollen auf dein Claude-Abo um (Opus 5.5, als Routinen in Claude Code) — seit dem 11.10.2026 alle zehn, auch Marke & Recht, damit keine Rolle mehr über OpenRouter läuft. Unabhängig von den Schritten 4–7.
 
+**Teil C (ganz unten)** holt Freigaben, Folien und Rückmeldungen aus dem Chat deines Coachs in einen eigenen Telegram-Bot. Unabhängig von allem anderen, rund 10 Minuten.
+
 | Schritt | Was | Wofür | Dauer |
 |---|---|---|---|
 | 1 | GitHub-Schlüssel | Wissensartikel auf sniixx.com/wissen | 5 Min. |
@@ -337,3 +339,54 @@ Marke & Recht braucht einen eigenen Zeitplan: In der Oberfläche gibt es nur „
 - Wie viel Kontingent ein Opus-Lauf frisst, steht nirgends. Ich messe es beim ersten Lauf. Wird es eng: CMO auf Montag, Mittwoch, Freitag.
 - **Usage Credits** (claude.ai/settings/usage) nicht einschalten — die kosten echtes Geld zusätzlich zum Abo.
 - Das läuft unter den Consumer Terms deines Abos, wie deine übrige Arbeit in Claude Code. Ganz sauber für geschäftliche Nutzung wäre der Team-Plan.
+
+---
+
+# Teil C: Eigener Telegram-Bot für das Marketing
+
+**Warum:** Bisher kommen Freigaben, selbst gestaltete Folien, „ausgeführt/fehlgeschlagen“, der Wochenbericht und Notbremsen über den Bot deines Coachs — mitten in deinen Trainingschat. Mit einem eigenen Bot steht das Marketing in einem eigenen Chat. Ohne ihn läuft alles weiter wie bisher; nichts geht verloren, wenn du einen Schritt auslässt.
+
+Du hast den Bot bei BotFather schon angelegt. Es bleiben vier Schritte.
+
+### C1. Schlüssel erneuern, falls er je geteilt wurde (1 Min.)
+
+**Warum:** Wer den Schlüssel kennt, kann im Namen des Bots schreiben und den Webhook umbiegen. Stand er je in einem Chat, einer Mail oder auf einem Bildschirmfoto, ist er verbraucht.
+
+1. Telegram → **@BotFather** öffnen → `/revoke` senden.
+2. Den Marketing-Bot wählen. BotFather schickt einen **neuen** Schlüssel (Form `1234567890:AA…`); der alte gilt ab sofort nicht mehr.
+3. Den neuen Schlüssel nur in den Passwortmanager kopieren — nirgends sonst.
+
+**Nicht anfassen:** den Bot des Coachs (Sniixx Coach). `/revoke` dort würde den Coach für alle Athleten stummschalten.
+
+### C2. Im Marketing-Bot „Start“ drücken (1 Min.)
+
+**Warum:** Telegram lässt einen Bot erst schreiben, wenn du ihm einmal geschrieben hast. Ohne das antwortet Telegram mit „bot can't initiate conversation“ — dann kommen die Freigaben ersatzweise über den Coach-Bot, mit der Zeile „Drück im Marketing-Bot einmal Start, dann kommen die Freigaben dort.“
+
+1. In Telegram mit **demselben Konto**, das mit deinem Coach verknüpft ist, den Marketing-Bot öffnen (`t.me/<name des Bots>`).
+2. Unten **Start** drücken. Eine Antwort kommt jetzt noch nicht — der Bot ist erst nach C4 mit der App verbunden. Gezählt hat der Druck trotzdem: ab jetzt darf er dir schreiben.
+
+### C3. Den Schlüssel in Vercel eintragen (3 Min.)
+
+**Warum:** Die App liest den Schlüssel aus Vercel und kennt ihn erst nach einem Redeploy.
+
+1. Vercel → **App-Projekt** (nicht die Website) → **Settings** → **Environment Variables** → **Add New**.
+2. **Key:** `MARKETING_TELEGRAM_BOT_TOKEN` · **Value:** der Schlüssel aus C1 · **Environments:** nur **Production**.
+3. **Redeploy:** Projekt → **Deployments** → den Eintrag mit **Production** und **Current** → ⋯ → **Redeploy**. Warten, bis der neue Eintrag **Ready** zeigt.
+
+**Nicht:** für **Preview** setzen. Eine Vorschau mit dem Schlüssel könnte den Webhook auf ihre eigene Adresse umbiegen, und der echte Bot wäre stumm.
+
+**Nicht:** den Schlüssel des Coach-Bots (`TELEGRAM_BOT_TOKEN`) hineinkopieren. Die App erkennt das: die Karte zeigt in Rot „In MARKETING_TELEGRAM_BOT_TOKEN steht der Schlüssel des Coach-Bots …“, die Knöpfe fehlen, und alles läuft weiter über den Coach. Dann den richtigen Schlüssel eintragen und neu bereitstellen.
+
+### C4. Verbinden und testen (2 Min.)
+
+1. https://app.sniixx.com/admin/marketing/einstellungen → Karte **Marketing-Bot (Telegram)**. Dort steht jetzt „Schlüssel: gesetzt“ und der Name des Bots. Beim Webhook steht noch „nicht gesetzt“ — das ist richtig, verbunden ist erst nach dem nächsten Klick.
+2. **Marketing-Bot verbinden** → oben erscheint „Marketing-Bot verbunden …“, in der Karte grün „Webhook: verbunden“.
+3. **Testnachricht senden** → die Nachricht kommt im Marketing-Bot an. Steht stattdessen „Der Marketing-Bot darf dir noch nicht schreiben …“, fehlt Schritt C2.
+
+**Prüfen:**
+- Im Marketing-Bot `/start` schreiben → Antwort „Hier kommen die Freigaben der Marketing-Zentrale.“
+- Die nächste Freigabe kommt im Marketing-Bot, und ein Tipp auf **✓ Ja** oder **✗ Nein** schreibt die Nachricht dort um.
+- Knöpfe unter **älteren** Freigaben im Coach-Chat funktionieren weiter — die bearbeitet der Coach-Bot, der sie geschickt hat.
+- Sag „prüf mal“, dann sehe ich nach, mit welchem Bot die letzten Freigaben gesendet wurden.
+
+**Später den Schlüssel wechseln:** `/revoke` bei BotFather → neuen Wert in Vercel → Redeploy → **Marketing-Bot verbinden** (das Geheimnis des Webhooks hängt am Schlüssel und wird dabei neu gesetzt). Dasselbe nach einem neuen `SESSION_SECRET`: die Karte zeigt dann Rot („nicht mit dem Geheimnis von heute verbunden“), bis du **Marketing-Bot verbinden** drückst — vorher kämen Tipps auf die Knöpfe nicht an.

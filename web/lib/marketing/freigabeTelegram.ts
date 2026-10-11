@@ -10,22 +10,79 @@
 // Reflex-Klick (AUFTRAG Abschnitt 3).
 //
 // Die Knoepfe tragen "mk:j:<id>" bzw. "mk:n:<id>" (lib/telegramTasten.ts);
-// beim Tipp prueft lib/telegram.ts, dass der Chat einem Admin gehoert.
+// beim Tipp prueft marketingKnopf (lib/marketing/telegramBotAblauf.ts), dass
+// er von einem Admin kommt — im eigenen Marketing-Bot wie im Coach-Bot.
+//
+// WELCHER BOT: neue Nachrichten nimmt marketingBot() (lib/marketing/telegramBot.ts),
+// umgeschrieben wird mit dem Bot, der gesendet hat (telegram.bot an der Aktion,
+// alte Zeilen ohne Feld = Coach). Darf der Marketing-Bot noch nicht schreiben
+// (403, der Inhaber hat nie „Start“ gedrueckt), geht dieselbe Nachricht ueber
+// den Coach-Bot hinaus, mit der Zeile START_HINWEIS — nichts geht verloren.
+// Alles Marketing-Telegram laeuft durch diese Datei; wer anderswo
+// telegramAufruf fuer das Marketing nimmt, umgeht beides.
 
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { marketingAktionen } from "@/db/schema";
 import { publicAppUrl } from "../appUrl";
 import { getAdminTelegramZiele } from "../repo";
-import { telegramAufruf } from "../telegram";
+import { TelegramApiError, telegramAufruf, type TelegramBot } from "../telegram";
 import { eigeneBilder } from "./aktionen";
 import { RECHT_AUSFALL_TEXT } from "./aktionenRepo";
 import { bildUrl, type Folie } from "./bilder";
 import { ROLLE_VON, type RolleId } from "./rollen";
+import { marketingBot, SCHLUESSEL_HINWEIS, START_HINWEIS } from "./telegramBot";
 
 export const FREIGABEN_JE_TAKT = 5;
 
 const kurz = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** Mit welchem Bot eine schon gesendete Nachricht umgeschrieben wird — nur der Absender kann es. Alte Vermerke ohne Feld stammen vom Coach-Bot. */
+export function senderBot(t: { bot?: unknown } | null | undefined): TelegramBot {
+  return t?.bot === "marketing" ? "marketing" : "coach";
+}
+
+/**
+ * Darf der Ersatzweg ueber den Coach-Bot? Nur wenn Telegram selbst geantwortet
+ * hat — dann steht fest, dass NICHTS zugestellt wurde (wie in lib/telegram.ts
+ * sendeStueck). Bei einem Netzfehler oder einer Zeitueberschreitung koennte
+ * die Nachricht angekommen sein; ein zweiter Weg schickte sie doppelt.
+ *
+ * 403 heisst „bot can't initiate conversation“ (nie Start gedrueckt) oder
+ * „bot was blocked“; ein nie gesehener Chat kommt als 400 „chat not found“.
+ * 401/404: der Schluessel selbst ist falsch — dann ein anderer Hinweis.
+ */
+export function ersatzGrund(err: unknown): string | null {
+  if (!(err instanceof TelegramApiError)) return null;
+  if (err.status === 403 || (err.status === 400 && /chat not found/i.test(err.description))) return START_HINWEIS;
+  if (err.status === 401 || err.status === 404) return SCHLUESSEL_HINWEIS;
+  return null;
+}
+
+/** Ein Versand an den Inhaber: mit welchem Bot er gerade laeuft, und welcher Hinweis unter umgeleitete Nachrichten gehoert. */
+type Versand = { bot: TelegramBot; hinweis: string | null };
+
+const neuerVersand = (): Versand => ({ bot: marketingBot(), hinweis: null });
+
+/**
+ * Ein Aufruf an den Inhaber. Kann der Marketing-Bot nicht schreiben, geht
+ * DIESER und jeder weitere Aufruf desselben Versands ueber den Coach-Bot —
+ * Bilder und Freigabe landen so im selben Chat (das Ja fuer eigene Folien
+ * setzt voraus, dass die Bilder ueber der Nachricht stehen).
+ */
+async function anInhaber(v: Versand, method: "sendMessage" | "sendPhoto" | "sendMediaGroup", params: Record<string, unknown>) {
+  const mitHinweis = (p: Record<string, unknown>) => (v.hinweis && typeof p.text === "string" ? { ...p, text: `${p.text}\n\n${v.hinweis}` } : p);
+  try {
+    return await telegramAufruf(method, mitHinweis(params), v.bot);
+  } catch (err) {
+    const grund = v.bot === "marketing" ? ersatzGrund(err) : null;
+    if (!grund) throw err;
+    console.warn(`[Marketing] Marketing-Bot durfte nicht schreiben (${(err as TelegramApiError).status}) — ersatzweise über den Coach-Bot.`);
+    v.bot = "coach";
+    v.hinweis = grund;
+    return telegramAufruf(method, mitHinweis(params), "coach");
+  }
+}
 
 export function freigabeText(a: {
   titel: string;
@@ -107,6 +164,9 @@ export async function meldeWartende(): Promise<{ gesendet: number; offen: number
     .orderBy(marketingAktionen.createdAt);
   if (!ziele.length || !neu.length) return { gesendet: 0, offen: neu.length };
   const ziel = ziele[0];
+  // EIN Versand fuer den ganzen Takt: hat der Marketing-Bot einmal 403
+  // bekommen, gehen die weiteren Freigaben gleich ueber den Coach-Bot.
+  const v = neuerVersand();
   let gesendet = 0;
   for (const a of neu.slice(0, FREIGABEN_JE_TAKT)) {
     try {
@@ -117,8 +177,8 @@ export async function meldeWartende(): Promise<{ gesendet: number; offen: number
       let gezeigt = false;
       if (bilder.length) {
         try {
-          if (bilder.length === 1) await telegramAufruf("sendPhoto", { chat_id: ziel.chatId, photo: bilder[0] });
-          else await telegramAufruf("sendMediaGroup", { chat_id: ziel.chatId, media: bilder.map((u) => ({ type: "photo", media: u })) });
+          if (bilder.length === 1) await anInhaber(v, "sendPhoto", { chat_id: ziel.chatId, photo: bilder[0] });
+          else await anInhaber(v, "sendMediaGroup", { chat_id: ziel.chatId, media: bilder.map((u) => ({ type: "photo", media: u })) });
           gezeigt = true;
         } catch (err) {
           console.warn(`[Marketing] Bilder der Freigabe ${a.id} nicht gesendet:`, err instanceof Error ? err.message : err);
@@ -129,15 +189,16 @@ export async function meldeWartende(): Promise<{ gesendet: number; offen: number
           ? "\n\nDie Bilder oben sind selbst gestaltet (Claude Code). Den Text darin liest der Code nicht — erst ansehen, dann Ja."
           : "\n\nSelbst gestaltete Bilder liessen sich hier nicht zeigen — freigeben nur auf der Seite, dort stehen sie."
         : "";
-      const r = (await telegramAufruf("sendMessage", {
+      const r = (await anInhaber(v, "sendMessage", {
         chat_id: ziel.chatId,
         text: freigabeText(a) + zusatz,
         reply_markup: knoepfe(a.id, !bilder.length || gezeigt),
         disable_web_page_preview: true,
       })) as { message_id?: number };
+      // `bot`: wer gesendet hat — nur der kann die Nachricht spaeter umschreiben.
       await db
         .update(marketingAktionen)
-        .set({ telegram: { chatId: ziel.chatId, messageId: r?.message_id ?? null, ...(bilder.length ? { bilderGezeigt: gezeigt } : {}) } })
+        .set({ telegram: { chatId: ziel.chatId, messageId: r?.message_id ?? null, bot: v.bot, ...(bilder.length ? { bilderGezeigt: gezeigt } : {}) } })
         .where(eq(marketingAktionen.id, a.id));
       gesendet++;
     } catch (err) {
@@ -146,38 +207,42 @@ export async function meldeWartende(): Promise<{ gesendet: number; offen: number
   }
   const rest = neu.length - FREIGABEN_JE_TAKT;
   if (rest > 0) {
-    await telegramAufruf("sendMessage", {
+    await anInhaber(v, "sendMessage", {
       chat_id: ziel.chatId,
       text: `Und ${rest} weitere Vorschläge warten auf dich: ${publicAppUrl()}/admin/marketing/freigaben`,
       disable_web_page_preview: true,
     }).catch(() => {});
     // Als gemeldet markieren, damit die Sammelzeile nicht jede Stunde wiederkommt.
     for (const a of neu.slice(FREIGABEN_JE_TAKT)) {
-      await db.update(marketingAktionen).set({ telegram: { chatId: ziel.chatId, messageId: null, sammel: true } }).where(eq(marketingAktionen.id, a.id));
+      await db.update(marketingAktionen).set({ telegram: { chatId: ziel.chatId, messageId: null, sammel: true, bot: v.bot } }).where(eq(marketingAktionen.id, a.id));
     }
   }
   return { gesendet, offen: neu.length };
 }
 
-/** Nach einer Entscheidung: Nachricht umschreiben, Knoepfe weg. */
+/** Nach einer Entscheidung: Nachricht umschreiben, Knoepfe weg — mit dem Bot, der sie geschickt hat. */
 export async function schliesseNachricht(aktionId: string, zusatz: string): Promise<void> {
   const [a] = await db.select().from(marketingAktionen).where(eq(marketingAktionen.id, aktionId)).limit(1);
-  const t = a?.telegram as { chatId?: number; messageId?: number | null } | null;
+  const t = a?.telegram as { chatId?: number; messageId?: number | null; bot?: string } | null;
   if (!a || !t?.chatId || !t.messageId) return;
-  await telegramAufruf("editMessageText", {
-    chat_id: t.chatId,
-    message_id: t.messageId,
-    text: `${freigabeText(a)}\n\n${zusatz}`,
-    reply_markup: { inline_keyboard: [] },
-    disable_web_page_preview: true,
-  }).catch((err) => console.warn("[Marketing] Freigabe-Nachricht liess sich nicht umschreiben:", err instanceof Error ? err.message : err));
+  await telegramAufruf(
+    "editMessageText",
+    {
+      chat_id: t.chatId,
+      message_id: t.messageId,
+      text: `${freigabeText(a)}\n\n${zusatz}`,
+      reply_markup: { inline_keyboard: [] },
+      disable_web_page_preview: true,
+    },
+    senderBot(t),
+  ).catch((err) => console.warn("[Marketing] Freigabe-Nachricht liess sich nicht umschreiben:", err instanceof Error ? err.message : err));
 }
 
 /** Der Wochenbericht des CMO, und Alarme der Notbremse. */
 export async function sendeBerichtAnBetreiber(titel: string, text: string): Promise<boolean> {
   const ziele = await getAdminTelegramZiele().catch(() => []);
   if (!ziele.length) return false;
-  await telegramAufruf("sendMessage", {
+  await anInhaber(neuerVersand(), "sendMessage", {
     chat_id: ziele[0].chatId,
     text: kurz(`${titel}\n\n${text}\n\n${publicAppUrl()}/admin/marketing`, 4000),
     disable_web_page_preview: true,
