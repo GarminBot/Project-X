@@ -197,50 +197,47 @@ Die Routinen laufen in Anthropics Cloud — dein PC muss dafür **nicht** an sei
 |---|---|---|
 | 8 | Zwei leere Repos auf GitHub | 3 Min. |
 | 9 | Claude-GitHub-App: Zugriff auf die zwei Repos | 2 Min. |
-| 10 | Schlüssel in der App erzeugen | 1 Min. |
-| 11 | Cloud-Umgebung „Sniixx Marketing“ in Claude Code | 10 Min. |
-| 12 | Motor der Rollen umstellen | 1 Min. |
+| 10 | Cloud-Umgebung „Sniixx Marketing“ anlegen | 5 Min. |
+| 11 | Schlüssel erzeugen und als Network Secret eintragen | 3 Min. |
+| — | **mir „Teil B fertig“ schreiben** → ich pushe den Werkzeugkasten in beide Repos | — |
+| 12 | Motor umstellen, erste Routine (CMO) anlegen | 6 Min. |
 
-Danach mache ich den Rest: Werkzeugkasten in die Repos, vier Routinen anlegen, je einen Probelauf, Protokolle prüfen.
+Danach mache ich den Rest: die drei anderen Routinen anlegen, je einen Probelauf, Protokolle prüfen.
+
+**Geprüft an der Doku (11.10.2026, code.claude.com/docs/en/cloud-environments und /routines):** Umgebungen erreicht man nur über das Wolken-Symbol über dem Eingabefeld (claude.ai/code oder Code-Tab der Desktop-App) — es gibt keine eigene Seite und keine Adresse, also auch keine ID zum Kopieren. Network Secrets erscheinen erst im Dialog einer **bestehenden** Umgebung. Deshalb legt Fynn die erste Routine selbst an; ihre `environment_id` lese ich per RemoteTrigger ab.
 
 ## 8. Zwei leere Repos auf GitHub
 
 **Warum zwei:** Jede Routine klont ein Repo und liest dessen Einstellungen. Der CMO braucht **Ultracode** (er plant mit mehreren Agenten), die anderen nicht — und diese Einstellung gilt pro Repo. Ins App-Repo gehört sie nicht: Dort würde sie jede deiner eigenen Claude-Code-Sessions mitstellen.
 
-1. Öffne https://github.com/new
+1. Öffne https://github.com/new (angemeldet als GarminBot — ein persönliches Konto, keine Organisation).
 2. **Owner:** `GarminBot` (dort liegt auch Project-X). **Repository name:** `sniixx-marketing`
 3. **Private** wählen.
 4. **Nichts** ankreuzen (kein README, keine .gitignore, keine Lizenz) — das Repo muss leer sein.
 5. **Create repository**.
 6. Dasselbe noch einmal mit dem Namen `sniixx-marketing-cmo`.
 
-**Nicht anfassen:** Project-X. **Prüfen:** Beide Repos sind leer und privat (Schloss neben dem Namen).
+**Nicht anfassen:** Project-X. **Prüfen:** Beide Repos zeigen „Quick setup“ (leer) und „Private“ neben dem Namen.
 
 ## 9. Claude-GitHub-App: Zugriff auf die zwei Repos
 
 **Warum:** Die Routine muss ihr Repo klonen dürfen.
 
-1. Öffne https://github.com/organizations/GarminBot/settings/installations (oder, falls die App an deinem persönlichen Konto hängt: https://github.com/settings/installations).
-2. Bei **Claude** → **Configure**.
+1. Öffne https://github.com/settings/installations
+2. Bei **Claude** → **Configure**. Fehlt die App: https://github.com/apps/claude → **Install** → Konto `GarminBot`.
 3. **Repository access:** Steht dort „Only select repositories“, füge `sniixx-marketing` und `sniixx-marketing-cmo` hinzu. Steht „All repositories“, ist nichts zu tun.
 4. **Save**.
 
 **Nicht anfassen:** die übrigen Rechte der App. **Prüfen:** Beide Repos stehen in der Liste.
 
-## 10. Schlüssel in der App erzeugen
+## 10. Cloud-Umgebung „Sniixx Marketing“ anlegen
 
-1. Öffne https://app.sniixx.com/admin/marketing/einstellungen → Karte **Claude Code (dein Abo)**.
-2. **Schlüssel erzeugen** → **Kopieren**. Er erscheint **nur jetzt** — lass das Fenster offen, bis Schritt 11 fertig ist.
+**Warum:** Die Umgebung bestimmt, wohin die Routine ins Netz darf und welche Werkzeuge vor dem Start installiert sind (Playwright, damit der Designer seine Folien rendern und ansehen kann).
 
-**Nicht anfassen:** Leg den Schlüssel nirgends sonst ab (keine Notiz, kein Chat). Geht er verloren: einfach einen neuen erzeugen, der alte gilt dann nicht mehr. **Prüfen:** Die Karte zeigt „vorhanden (sxm_…)“.
-
-## 11. Cloud-Umgebung „Sniixx Marketing“ in Claude Code
-
-**Warum:** Die Umgebung bestimmt, wohin die Routine ins Netz darf, welche Werkzeuge installiert sind und wie der Schlüssel mitkommt — als **Network Secret**: Der Proxy der Umgebung hängt ihn an jede Anfrage an `app.sniixx.com` an, Claude selbst sieht ihn nie.
-
-1. Öffne https://claude.ai/code → links unten bei der Umgebung → **Neue Umgebung** (bzw. Einstellungen → Environments → **Add environment**).
-2. **Name:** `Sniixx Marketing`
-3. **Network access:** **Custom**. Diese Domains eintragen, je eine Zeile:
+1. Öffne https://claude.ai/code (oder den Code-Tab der Desktop-App).
+2. In der Zeile über dem Eingabefeld das **Wolken-Symbol** mit dem Namen der aktuellen Umgebung (meist „Default“) → **Cloud** → **Add cloud environment**.
+3. **Name:** `Sniixx Marketing`
+4. **Network access:** **Custom**. In **Allowed domains** je eine Zeile:
    ```
    app.sniixx.com
    sniixx.com
@@ -250,29 +247,61 @@ Danach mache ich den Rest: Werkzeugkasten in die Repos, vier Routinen anlegen, j
    playwright.download.prss.microsoft.com
    playwright.azureedge.net
    ```
-   Und **„Also include default list“** anhaken (sonst kommt npm nicht durch).
-4. **Network secrets → Add:**
-   - **Host:** `app.sniixx.com`
-   - **Header name:** `Authorization`
-   - **Prefix:** `Bearer`
-   - **Value:** der Schlüssel aus Schritt 10
-5. **Setup script:** genau diese drei Zeilen:
+   Und **„Also include default list of common package managers“** anhaken — sonst kommen npm und die Ubuntu-Pakete für Playwright nicht durch, und das Setup scheitert.
+5. **Environment variables:** keine.
+6. **Setup script:** genau diese vier Zeilen:
    ```
+   #!/bin/bash
    set -euo pipefail
    npm install -g playwright@1.62.1
    playwright install --with-deps chromium
    ```
-6. **Umgebungsvariablen:** keine. **Speichern**.
-7. Kopier mir die **Adresse der Umgebung** oder ihre ID (steht in der Adresszeile oder in den Details der Umgebung) — die brauche ich für die Routinen.
+7. **Create environment**.
 
-**Nicht anfassen:** die Umgebung „Project-X“. **Prüfen:** Sag „prüf mal“ — ich lege eine Routine an und lasse sie einmal laufen.
+**Nicht anfassen:** „Default“ und jede andere bestehende Umgebung. **Prüfen:** Im Wolken-Menü steht unter **Cloud** „Sniixx Marketing“.
 
-## 12. Motor der Rollen umstellen
+## 11. Schlüssel erzeugen und als Network Secret eintragen
+
+**Warum:** Mit dem Schlüssel weist sich die Routine bei der App aus. Als **Network Secret** hängt Anthropics Proxy ihn an jede Anfrage an `app.sniixx.com` an — Claude selbst sieht ihn nie. Ein Network Secret lässt sich erst bei einer bestehenden Umgebung eintragen, deshalb ein eigener Schritt nach Schritt 10.
+
+1. Zweiter Tab: https://app.sniixx.com/admin/marketing/einstellungen → Karte **Claude Code (dein Abo)** → **Schlüssel erzeugen** → **Kopieren**. Er erscheint **nur jetzt** — lass den Tab offen, bis Punkt 4 erledigt ist.
+2. Zurück in claude.ai/code → Wolken-Symbol → **Cloud** → mit der Maus über **Sniixx Marketing** → rechts das **Zahnrad**.
+3. Im Dialog **Edit environment** → Abschnitt **Network secrets** → **Add secret**:
+   - **Credential type:** `Bearer` (so lassen)
+   - **Name:** `Sniixx App`
+   - **Allowed websites:** `app.sniixx.com`
+   - **Custom headers:** Name `Authorization` und Prefix `Bearer` stehen schon da; bei **Value** den Schlüssel einfügen.
+4. **Connect** (speichert das Secret, ohne **Save changes**).
+
+**Nicht anfassen:** Leg den Schlüssel nirgends sonst ab (keine Notiz, kein Chat). Geht er verloren: neuen erzeugen, altes Secret löschen, neu anlegen — ändern lässt sich ein Secret nicht. **Prüfen:** Das Secret steht mit `app.sniixx.com` in der Liste, ohne **Not sent**; die Karte in der App zeigt „vorhanden (sxm_…) · noch nie benutzt“.
+
+Jetzt **„Teil B fertig“** an mich: Ich schreibe den Werkzeugkasten in beide Repos (`node marketing-arbeiter/veroeffentlichen.mjs …`) und melde mich.
+
+## 12. Motor umstellen, erste Routine (CMO) anlegen
+
+**Motor zuerst:** Steht eine Rolle noch auf „App (OpenRouter)“, weist die App ihre Routine mit 409 ab. Ab dem Speichern lässt der stündliche Takt diese Rollen aus und wartet auf die Routinen.
 
 1. Öffne https://app.sniixx.com/admin/marketing/team
-2. Bei **CMO**, **SEO-Experte**, **Social-Media-Manager** und **Designer**: **Motor** = **Claude Code (dein Abo)** → **Speichern**.
+2. Bei **CMO**, **SEO-Experte**, **Social-Media-Manager** und **Designer**: **Motor** = **Claude Code (dein Abo)** → **Speichern** (je Rolle).
 
-**Erst nach Schritt 11** — ab dem Speichern lässt der stündliche Takt diese Rollen aus und wartet auf die Routine. **Prüfen:** Bei den vier Rollen steht „Motor: Claude Code (dein Abo)“ und statt „Jetzt laufen lassen“ der Knopf „Routine öffnen“.
+**Prüfen:** Bei den vier Rollen steht statt „Jetzt laufen lassen“ der Knopf „Routine öffnen“.
+
+**Dann die erste Routine** (die Umgebung lässt sich nur in der Oberfläche wählen; an dieser Routine lese ich ihre ID ab):
+
+1. https://claude.ai/code/routines → **New routine** (Desktop-App: Code-Tab → **Routines** → **New routine** → **Cloud**, nicht Local).
+2. **Name:** `Sniixx CMO`
+3. **Prompt:**
+   ```
+   Du bist die Rolle cmo der Marketing-Zentrale von Sniixx. Arbeite den Ablauf in CLAUDE.md genau so ab, mit der Rolle cmo. Rückfragen beantwortet niemand – entscheide selbst im Rahmen der Anleitung.
+   ```
+4. Modellwahl im Prompt-Feld: **Opus 5.5**.
+5. **Repository:** nur `GarminBot/sniixx-marketing-cmo`.
+6. Wolken-Symbol unter dem Prompt → **Sniixx Marketing**.
+7. **Select a trigger** → **Schedule** → **Daily** → `07:30` (Ortszeit, die Seite rechnet um).
+8. **Connectors:** alle entfernen (jeder eingeschlossene Connector dürfte im Lauf ohne Rückfrage schreiben).
+9. **Create** → **Run now**, dann „Routine steht“ an mich.
+
+**Prüfen:** Ich lese den Lauf mit `get_run_log`. Auf der Team-Seite erscheint er als „Claude Code (Abo)“, die Schlüssel-Karte zeigt „zuletzt benutzt …“.
 
 ## Was dann läuft
 
