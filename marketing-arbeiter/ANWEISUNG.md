@@ -11,7 +11,7 @@ Die Zentrale selbst ist die Web-App unter `https://app.sniixx.com`. Sie kennt di
 1. `node werkzeug/sx.mjs start <rolle>` — liefert System-Prompt der Rolle, Auftrag, deine Werkzeuge mit Eingabe-Schema und Hinweise. Lies alles. Steht dort `nichtsZuTun`, ist der Lauf hier zu Ende: sag in einem Satz warum und hör auf.
 2. Lies `rollen/<rolle>.md` — dein Handwerk.
 3. Arbeite mit den Werkzeugen: `node werkzeug/sx.mjs werkzeug <name> <eingabe.json>` (die Eingabe als JSON-Datei, z. B. unter `ausgabe/`). Die Antwort ist `{text, fehler}`. Lies sie, bevor du weitermachst.
-4. Folien gestalten (nur Designer, Social und Meta-Ads): HTML schreiben → `node werkzeug/render.mjs <datei.html> <hoch|quadrat>` → das PNG **ansehen** (Read-Werkzeug) → erst dann `node werkzeug/sx.mjs bild <datei.png> <hoch|quadrat>`. Die Antwort nennt die Bild-ID. Marke & Recht gestaltet nichts, sieht sich aber jede eigene Folie an, bevor sie urteilt.
+4. Folien gestalten (nur Designer, Social und Meta-Ads): HTML aus einer Vollbild-Vorlage schreiben (unten, „Design“) → `node werkzeug/render.mjs <datei.html> <hoch|quadrat>` → jede `WARNUNG` beheben und neu rendern → das PNG **ansehen** (Read-Werkzeug) → erst dann `node werkzeug/sx.mjs bild <datei.png> <hoch|quadrat>`. Die Antwort nennt die Bild-ID. Marke & Recht gestaltet nichts, sieht sich aber jede eigene Folie an, bevor sie urteilt.
 5. Vorschlagen über das passende `vorschlag_*`-Werkzeug. Antwortet es `UNGUELTIG`, `BLOCKIERT` oder mit Befunden von Marke & Recht: verbessern und neu vorschlagen. Antwortet es `PRUEFUNG`, ist der Vorschlag angekommen und wartet auf das Urteil von Marke & Recht — nicht nochmals einreichen. Dieses Urteil kommt dann erst nach deinem Lauf und steht beim nächsten Start unter „Deine letzten Vorschläge und was daraus wurde“. Ohne `vorschlag_*`-Werkzeug sind der Analyst (er hält Erkenntnisse fest, der CMO entscheidet) und Marke & Recht (sie gibt Urteile ab, `rollen/recht.md`).
 6. Zum Schluss **immer**: Zusammenfassung nach `ausgabe/zusammenfassung.md` schreiben und `node werkzeug/sx.mjs ende ausgabe/zusammenfassung.md`. Auch wenn du nichts vorgeschlagen hast. Bei einem Fehler, den du nicht lösen kannst: `node werkzeug/sx.mjs ende ausgabe/zusammenfassung.md --fehler "<kurz>"`.
 
@@ -29,13 +29,39 @@ Die Zentrale selbst ist die Web-App unter `https://app.sniixx.com`. Sie kennt di
 
 ## Design „Signalrot“ (für jede Folie)
 
-Die Vorlagen und Farben stehen in `design/signalrot.css`, Beispiele in `design/beispiele/`. Kurz:
+**Der Vollbild-Stil gilt für jede Folie** (vom Inhaber am 11.10.2026 gewählt). Sein Massstab, wörtlich: *„wenn schon dennschon auf die ganze Seite“*.
 
-- Farben: Signalrot `#D92B20` (Flächen, Kante), Hellrot `#FF5A4F` (Rot auf dunklem Grund), Russ `#1A0F0E` (dunkler Grund), Tinte `#1C1414` (Text), Papier `#FAF7F6` (heller Grund), Linie `#E8DEDC`, Grau `#5C5250`.
-- Schrift: **Schibsted Grotesk** — 800 für Schlagzeilen, 600 für Hervorhebungen, 400 für Fliesstext. Keine zweite Schrift.
+- **Nur eigene Folien.** Jede Folie gestaltest du selbst (HTML → `render.mjs` → `sx.mjs bild`) und schlägst sie als `{vorlage: "eigen", bild: "<Bild-ID>", …}` vor. Die fertigen Vorlagen der App (`titel`, `zahl`, `liste`, `zitat`, `screenshot`, `foto`) verwendest du nicht — sie zeichnen genau den abgelehnten Stil (kleine Schrift auf leerer Fläche, Screenshot mit Rand), und an ihnen prüft `render.mjs` nichts. `bild_vorlagen_lesen` brauchst du für die Adressen der Screenshots und Fotos.
+- **Jede Folie randlos:** ein Foto oder eine App-Ansicht über die ganze Fläche, unten ein Russ-Verlauf, darauf die Schrift. Keine 2/3-Layouts, keine Bildchen mit Rand, keine leere Fläche.
+- **Eine Aussage pro Folie.** Schlagzeile rund 100 px (104, quadrat 88), höchstens drei Zeilen, Umbrüche von Hand, **die Antwort in Hellrot** (`.akzent`). Ihre erste Zeile steht auf ruhigem Russ, nicht auf dem Bild.
+- **Unterzeile höchstens ein Satz**, 38 px (nie unter 36 px).
+- **App-Ansichten auf das Wesentliche zoomen, nie verkleinern:** lieber drei Tage gross als sieben klein; ihr Haupttext (Kartentitel, Chat-Text) hat auf der Folie mindestens etwa 24 px — `render.mjs` nennt den Mindestmassstab jeder Ansicht (`plan-woche` 1.6×, die übrigen Desktop-Ansichten 1.4–1.5×, Chats und `dashboard-handy` 1×). Daneben immer „App-Ansicht aus dem Demo-Konto“ (`.demo-hinweis`).
+- **Scharf bleiben:** Fotos immer in der -2000-Fassung (in der Adresse aus `bild_vorlagen_lesen` die Breite durch `2000` ersetzen, mit `curl -sI` prüfen: 200 = gibt es, sonst die genannte Adresse) und **nie über 1.5-fach** hochrechnen, auch nicht mit `.scharf`. App-Ausschnitte über 1.5-fach nur mit `.scharf`, höchstens 1.8-fach.
+- **Chat-Blasen:** eine Blase nur am Satzende kürzen, kein Wort ändern — und die sichtbare Antwort beantwortet die sichtbare Frage. Endet der passende Satz mitten in einer Zeile, nimm die ganze Antwort.
+
+**Zuerst eine Vorlage kopieren** (aus `design/beispiele/`) und nur Bild, Ausschnitt und Text ändern:
+
+| Vorlage | wofür |
+|---|---|
+| `vollbild-foto.html` | Haken (Folie 1): Schweizer Foto, Person über der Schrift |
+| `vollbild-app.html` | eine Funktion: Ausschnitte einer App-Ansicht, gross |
+| `vollbild-chat.html` | der Coach in Aktion: Foto mit echten Chat-Blasen |
+| `vollbild-schluss.html` | letzte Folie: Aussage, Angebot, Knopf „sniixx.com“ |
+
+Die Bausteine (`.vollbild-bild`, `.verlauf-unten`, `.ausschnitt`, `.schlagzeile-gross` …) erklärt `design/signalrot.css`. Die älteren Beispiele `titel.html`, `liste.html` und `zahl-dunkel.html` hat der Inhaber abgelehnt (viel leere Fläche, kleine Schrift, winzige Screenshots) — **kein Vorbild**, sie bleiben nur für die Tests.
+
+**`render.mjs` prüft das mit, und jede Zeile mit `WARNUNG` behebst du, bevor du hochlädst** — nicht wegerklären:
+- *Fläche:* das grösste Bild deckt mindestens 85 % der Folie. Ein Foto, das nur oben steht, zählt ganz, wenn es über die volle Breite ab dem **oberen** Rand läuft, mindestens die halbe Folie deckt und in `.verlauf-unten` zu Russ ausläuft: der Verlauf steht im HTML nach dem Foto, `--verlauf-bis` höchstens 20 px unter dem Bildende, `--verlauf-von` mindestens 150 px davor — und `render.mjs` misst im Bild nach, ob am Bildende eine Kante zu sehen ist. Ein Foto, das unten steht, zählt nur mit seiner eigenen Fläche. Eine App-Ansicht zählt ganz, wenn sie dunkel auf Russ steht, in ihrem Mindestmassstab, über 70 % der Breite und 40 % der Höhe (so die Vorlagen). Eine bewusst reine Farbfläche ohne Bild markierst du mit `data-ohne-bild` auf `.folie` — die Ausnahme, nicht der Ausweg.
+- *Schärfe:* kein Bild über 1.5-fach (nur App-Ansichten als `.ausschnitt.scharf` bis 1.8-fach).
+- *App-Ansicht zu klein:* jede App-Ansicht mindestens in ihrem Mindestmassstab (steht in der Ausgabe hinter dem Bild).
+- *Pflichten:* neben jeder App-Ansicht „App-Ansicht aus dem Demo-Konto“, auf jeder Folie die Wortmarke (`svg.wortmarke`).
+- *Rand:* nichts läuft über den Rand, ausser einem Bild, das du absichtlich so legst (`.vollbild-bild` oder `data-randlos`). Text nie.
+- *Schrift:* kein Text der Folie unter 36 px, ausser `.demo-hinweis` und der Wortmarke (Text in einem Screenshot zählt hier nicht).
+
+- Farben: Signalrot `#D92B20` (Knopf-Fläche), Hellrot `#FF5A4F` (Rot auf dunklem Grund, das Akzentwort), Russ `#1A0F0E` (dunkler Grund), Tinte `#1C1414` (Text auf hell), Papier `#FAF7F6` (Text auf dunkel), Linie `#E8DEDC`, Grau `#5C5250`.
+- Schrift: **Schibsted Grotesk** — 800 für Schlagzeilen, 600 für Angebot und Knopf, 400 für Fliesstext. Keine zweite Schrift.
 - **Rot heisst nie „gut“**: eine positive Zahl in Tinte, nicht in Rot. Messbalken in Tinte.
-- Die Wortmarke „sniixx“ mit den beiden **ii in Signalrot** (auf dunklem Grund Hellrot) gehört auf jede Folie, klein.
-- Eine Aussage pro Folie. Schlagzeile höchstens etwa 8 Wörter, gross (≥ 64 px). Fliesstext ≥ 34 px — die Folie wird auf einem Handy gelesen.
-- Formate: **hoch 1080×1350** (Instagram) und **quadrat 1080×1080** (Meta-Anzeige). Genau diese Masse, sonst nimmt die App das Bild nicht.
-- App-Screenshots und Schweizer Fotos der Website darfst du einbinden — `bild_vorlagen_lesen` nennt jedes mit seiner genauen Adresse. Andere Bilder (aus dem Netz, generiert) nicht: Rechte und Ort müssen stimmen, und die Fotos zeigen bewusst nur Schweizer Orte.
+- Die Wortmarke „sniixx“ (als Zeichnung, aus der Vorlage kopieren) oben links auf jeder Folie, die **ii** in Hellrot auf dunklem Grund.
+- Formate: **hoch 1080×1350** (Instagram) und **quadrat 1080×1080** (Meta-Anzeige). Genau diese Masse, sonst nimmt die App das Bild nicht. Für quadrat gilt alles hier sinngemäss: dieselbe Vorlage mit `class="folie vollbild quadrat"`, `--bild-hoehe` und den Verlauf etwa 200 px höher setzen.
+- App-Screenshots und Schweizer Fotos der Website darfst du einbinden — `bild_vorlagen_lesen` nennt jedes mit seiner genauen Adresse. Andere Bilder (aus dem Netz, generiert) nicht: Rechte und Ort müssen stimmen, und die Fotos zeigen bewusst nur Schweizer Orte. Ausschnitte nie so legen, dass etwas anderes behauptet wird, als die App-Ansicht zeigt; eine Chat-Blase nur am Satzende kürzen, kein Wort ändern, und nie so, dass die Antwort an der Frage vorbeigeht.
 - **Im Vorschlag tragen `titel` und `text` einer eigenen Folie genau den Text, der im Bild steht.** Der Code liest nur diese Felder; Marke & Recht (als Routine) und der Inhaber vergleichen sie Wort für Wort mit dem Bild — ein Wort im Bild, das dort fehlt, ist ein Verstoss.

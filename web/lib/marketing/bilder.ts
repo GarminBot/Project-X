@@ -184,14 +184,24 @@ export function folieAusAdresse(q: URLSearchParams): { folie: Folie; format: For
  */
 export const EIGENE_FOLIE_PRUEFUNG = "der Code prüft nur diese Felder; Marke & Recht (als Routine) und der Inhaber vergleichen sie Wort für Wort mit dem Bild.";
 
-/** Fuer die Rollen: was es gibt. Eigene Folien nur fuer Rollen, die ueber Claude Code laufen — nur sie koennen hochladen. */
+/**
+ * Fuer die Rollen: was es gibt. Eigene Folien nur fuer Rollen, die ueber
+ * Claude Code laufen — nur sie koennen hochladen. Diesen Rollen nennt die
+ * Liste die fertigen Vorlagen nur noch als abgelehnt: der Inhaber hat am
+ * 11.10.2026 genau diesen Stil zurueckgewiesen (kleine Schrift auf leerer
+ * Flaeche, Screenshot mit Rand) und den Vollbild-Stil gewaehlt, und eine
+ * Vorlage der App laeuft an render.mjs vorbei. Die Rollen mit Motor „app“
+ * sehen die Liste unveraendert — sie koennen keine eigene Folie bauen.
+ */
 export function vorlagenText(mitEigenen = false): string {
   return [
     "## Bildvorlagen (Signalrot)",
-    ...VORLAGEN.map((v) => `- ${v}: ${VORLAGEN_TEXT[v]}`),
     ...(mitEigenen
-      ? [`- ${EIGEN}: deine selbst gestaltete Folie (hochgeladen, bild = Bild-ID). titel und text tragen GENAU den Text, der im Bild steht — ${EIGENE_FOLIE_PRUEFUNG} Instagram: Format hoch (1080×1350), Meta-Anzeige: quadrat (1080×1080).`]
-      : []),
+      ? [
+          `- ${EIGEN}: deine selbst gestaltete Folie im Vollbild-Stil (hochgeladen, bild = Bild-ID) — für dich die einzige Vorlage. titel und text tragen GENAU den Text, der im Bild steht — ${EIGENE_FOLIE_PRUEFUNG} Instagram: Format hoch (1080×1350), Meta-Anzeige: quadrat (1080×1080).`,
+          `- ${VORLAGEN.join(", ")}: die fertigen Vorlagen der App — ABGELEHNT, nicht verwenden. Der Inhaber hat diesen Stil am 11.10.2026 zurückgewiesen (kleine Schrift auf leerer Fläche, Screenshot mit Rand); gestalte jede Folie selbst (ANWEISUNG.md, „Design“).`,
+        ]
+      : VORLAGEN.map((v) => `- ${v}: ${VORLAGEN_TEXT[v]}`)),
     "",
     "## Screenshots (bild = Name, mit -dunkel für die dunkle Ansicht)",
     // Wer eigene Folien baut, bindet die Bilder selbst ein und braucht die

@@ -2,12 +2,22 @@
    die App (web/app/globals.css) und die Website. Einbinden mit
    <link rel="stylesheet" href="../design/signalrot.css"> (Pfad relativ zur Folie).
 
+   ERSTE WAHL ist der Vollbild-Stil (Abschnitt 1, seit 11.10.2026 Standard):
+   ein Foto oder eine App-Ansicht randlos über die ganze Folie, unten ein
+   Russ-Verlauf, darauf eine grosse Schlagzeile. Vorlagen dazu:
+   design/beispiele/vollbild-foto.html, vollbild-app.html, vollbild-chat.html,
+   vollbild-schluss.html. Der ältere Textstil (Abschnitt 2: kleine Schrift auf
+   viel leerer Fläche) wurde abgelehnt und ist kein Vorbild mehr.
+
    Regeln, die man sonst verletzt:
    - Rot heisst nie „gut“: positive Zahlen in Tinte, nicht in Rot.
-   - Eine Schrift: Schibsted Grotesk (800 Schlagzeile, 600 Hervorhebung, 400 Text).
+   - Eine Schrift: Schibsted Grotesk (800 Schlagzeile, 600 Hervorhebung und
+     Knopf, 400 Text).
    - Keine tabellarischen Ziffern (Schibsted setzt sonst „7 . 7“).
-   - Die Wortmarke „sniixx“ klein auf jede Folie, die ii in Signalrot
-     (auf dunklem Grund in Hellrot). */
+   - Die Wortmarke „sniixx“ auf jede Folie, die ii in Signalrot
+     (auf dunklem Grund in Hellrot).
+   - Rot auf dunklem Grund ist Hellrot (.akzent), eine Knopf-Fläche ist
+     IMMER Signalrot mit Weiss (.knopf-signalrot). */
 
 @import url("https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;600;800&display=block");
 
@@ -37,6 +47,270 @@ body {
   background: var(--papier);
   -webkit-font-smoothing: antialiased;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   1. VOLLBILD (Standard)
+
+   <div class="folie vollbild">            hoch 1080×1350 (… vollbild quadrat: 1080×1080)
+     <img class="vollbild-bild" …>         Foto randlos (oder .ausschnitt für App-Ansichten)
+     <div class="verlauf-oben"></div>      ruhiger Grund für Wortmarke und Hinweis
+     <div class="verlauf-unten"></div>     ruhiger Grund für die Schrift
+     <svg class="wortmarke" …>             die echte Zeichnung (aus einer Vorlage kopieren)
+     <p class="demo-hinweis">              Pflicht, sobald eine App-Ansicht zu sehen ist
+     <div class="textblock">               unten, bündig mit dem Rand
+       <h1 class="schlagzeile-gross">… <span class="akzent">…</span></h1>
+       <p class="unterzeile">…</p>
+
+   Alles liegt absolut, nichts läuft über den Rand (render.mjs warnt sonst).
+   Masse sind Pixel auf 1080 Breite; auf dem Handy wird die Folie etwa auf
+   ein Drittel verkleinert — darum so gross.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.folie.vollbild {
+  --rand: 76px;
+  --schlagzeile: 104px;
+  --unten: 80px;
+  display: block;
+  padding: 0;
+  background: var(--russ);
+  color: var(--papier);
+}
+.folie.vollbild.quadrat {
+  --schlagzeile: 88px;
+  --unten: 64px;
+}
+
+/* Foto randlos. Das Bild füllt seine Box (cover); die Box ist die ganze
+   Folie, oder mit --bild-hoehe nur ihr oberer Teil (darunter Russ — so steht
+   die Schrift auf ruhigem Grund und das Bild wird nicht unnötig vergrössert).
+   Massstab = max(1080 / Bildbreite, Boxhöhe / Bildhöhe); render.mjs nennt
+   ihn. Fotos nie über 1.5-fach (sonst weich, render.mjs warnt): die
+   -2000-Fassung nehmen. Die Box muss nicht die ganze Folie sein: ein Foto
+   über die volle Breite ab dem OBEREN Rand, das mindestens die halbe Folie
+   deckt und in .verlauf-unten zu Russ ausläuft, zählt für render.mjs als
+   Vollbild — wenn .verlauf-unten im HTML NACH dem Foto steht, spätestens
+   20 px unter dem Bildende voll Russ ist (--verlauf-bis) und mindestens
+   150 px lang (--verlauf-von). render.mjs misst danach im Bild nach, ob am
+   Bildende eine Kante zu sehen ist. Ein Foto unten zählt so nicht.
+   --bild-x / --bild-y wählen den Ausschnitt: 0% = linker/oberer Rand des
+   Bilds, 100% = rechter/unterer. */
+.vollbild-bild {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: block;
+  width: 100%;
+  height: var(--bild-hoehe, 100%);
+  object-fit: cover;
+  object-position: var(--bild-x, 50%) var(--bild-y, 50%);
+}
+
+/* Russ-Verläufe. Unten: bis --verlauf-von ganz durchsichtig, ab --verlauf-bis
+   voll Russ. Die erste Zeile der Schlagzeile gehört auf mindestens 85 % Russ
+   — sonst kämpft sie mit dem Bild. Werte in px oder %, gemessen von oben.
+   Im HTML nach dem Foto (sonst liegt er dahinter). */
+.verlauf-unten,
+.verlauf-oben {
+  position: absolute;
+  left: 0;
+  right: 0;
+  pointer-events: none;
+}
+.verlauf-unten {
+  --verlauf-von: 50%;
+  --verlauf-bis: 72%;
+  top: 0;
+  bottom: 0;
+  background: linear-gradient(
+    to bottom,
+    rgba(26, 15, 14, 0) var(--verlauf-von),
+    rgba(26, 15, 14, 0.5) calc(var(--verlauf-von) + (var(--verlauf-bis) - var(--verlauf-von)) * 0.4),
+    rgba(26, 15, 14, 0.86) calc(var(--verlauf-von) + (var(--verlauf-bis) - var(--verlauf-von)) * 0.72),
+    var(--russ) var(--verlauf-bis)
+  );
+}
+/* Oben: hinter Wortmarke und Hinweis, damit beide auf jedem Foto lesbar sind. */
+.verlauf-oben {
+  top: 0;
+  height: var(--verlauf-hoehe, 300px);
+  background: linear-gradient(to bottom, rgba(26, 15, 14, var(--verlauf-staerke, 0.55)), rgba(26, 15, 14, 0));
+}
+
+/* Die Wortmarke als Zeichnung (dieselben Pfade wie site/components/Wortmarke.tsx).
+   Auf dunklem Grund Papier mit Hellrot-ii; .auf-hell: Tinte mit Signalrot-ii. */
+.wortmarke {
+  position: absolute;
+  left: var(--rand);
+  top: 72px;
+  display: block;
+  height: 48px;
+  width: auto;
+  color: var(--papier);
+  /* hält sie auf unruhigem Foto lesbar; auf Russ unsichtbar */
+  filter: drop-shadow(0 1px 10px rgba(26, 15, 14, 0.55));
+}
+.wortmarke .ii {
+  fill: var(--hellrot);
+}
+.wortmarke.auf-hell {
+  color: var(--tinte);
+  filter: none;
+}
+.wortmarke.auf-hell .ii {
+  fill: var(--signalrot);
+}
+
+/* „App-Ansicht aus dem Demo-Konto“ — Pflicht neben jeder App-Ansicht.
+   Klein, aber lesbar: 25 px, Papier zu 82 %, auf Russ oder dem Verlauf. */
+.demo-hinweis {
+  position: absolute;
+  right: var(--rand);
+  top: 82px;
+  font-size: 25px;
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: 0.01em;
+  color: rgba(250, 247, 246, 0.82);
+  text-shadow: 0 1px 10px rgba(26, 15, 14, 0.7);
+}
+
+/* Der Textblock unten, bündig mit dem Rand. */
+.textblock {
+  position: absolute;
+  left: var(--rand);
+  right: var(--rand);
+  bottom: var(--unten);
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+
+/* Schlagzeile: 104 px (quadrat 88), höchstens drei Zeilen, Umbrüche von Hand
+   (<br>) setzen, damit kein Wort allein steht. */
+.schlagzeile-gross {
+  font-size: var(--schlagzeile, 104px);
+  font-weight: 800;
+  line-height: 0.98;
+  letter-spacing: -0.035em;
+  color: var(--papier);
+}
+/* Rot als Akzent in der Schlagzeile — auf dunklem Grund immer Hellrot. */
+.folie.vollbild .akzent {
+  color: var(--hellrot);
+  font-style: normal;
+}
+/* Unterzeile: mindestens 36 px, ein bis zwei Zeilen. */
+.folie.vollbild .unterzeile {
+  font-size: 38px;
+  font-weight: 400;
+  line-height: 1.28;
+  letter-spacing: -0.005em;
+  color: rgba(250, 247, 246, 0.88);
+  opacity: 1;
+}
+.folie.vollbild.quadrat .unterzeile {
+  font-size: 36px;
+}
+/* Das Angebot auf der Schlussfolie (nur Preise und Bedingungen aus dem System-Prompt). */
+.angebot {
+  margin-top: 18px;
+  font-size: 38px;
+  font-weight: 600;
+  line-height: 1.28;
+  color: var(--papier);
+}
+
+/* Der Knopf wie auf der Website (site/components/Knopf.tsx): Signalrot mit
+   Weiss, Radius 10 (hier doppelt so gross gezeichnet), Gewicht 600, der Pfeil
+   im eigenen Feld. Keine Pille. */
+.knopf-signalrot {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 28px;
+  margin-top: 6px;
+  padding: 14px 14px 14px 44px;
+  border-radius: 22px;
+  background: var(--signalrot);
+  color: #ffffff;
+  font-size: 46px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+.knopf-signalrot .pfeil {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  flex: none;
+  border-radius: 13px;
+  background: rgba(255, 255, 255, 0.18);
+}
+.knopf-signalrot .pfeil svg {
+  width: 32px;
+  height: 32px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Ausschnitt einer App-Ansicht (Screenshot von sniixx.com/bilder/…):
+   <img class="ausschnitt" src="…" style="--x: 515; --y: 58; --w: 504; --h: 170; --s: 1.75; left: 66px; top: 150px">
+   --x/--y/--w/--h: das Rechteck im Screenshot in dessen Pixeln (die Screenshots
+   sind 1200 breit), --s: der Massstab auf der Folie. Nichts ragt über den Rand.
+   Den Massstab so wählen, dass der Haupttext der App-Ansicht (Kartentitel,
+   Chat-Text) auf der Folie mindestens etwa 24 px hat — vergrössern, nie
+   verkleinern. render.mjs kennt dafür den Mindestmassstab jeder Ansicht
+   (plan-woche 1.6×, die übrigen Desktop-Ansichten 1.4–1.5×, die Chats und
+   dashboard-handy 1×) und warnt darunter. Über 1.5-fach nur mit .scharf,
+   höchstens 1.8-fach — beides nur für App-Ansichten, ein Foto bleibt bei
+   1.5-fach (render.mjs warnt). Eine dunkle App-Ansicht (…-dunkel) auf Russ
+   geht nahtlos in den Grund über und zählt als Vollbild, wenn jeder
+   Ausschnitt in seinem Mindestmassstab steht und alle zusammen über 70 % der
+   Breite und 40 % der Höhe reichen (vollbild-app.html).
+   Ausschnitte nie so legen, dass etwas anderes behauptet wird, als die
+   App-Ansicht zeigt: Teile derselben Ansicht dürfen näher zusammenrücken
+   (die Überschrift einer Woche über ihre Tage, vollbild-app.html), aber nie
+   Teile verschiedener Ansichten oder Tage gemischt und nie etwas verändert. */
+.ausschnitt {
+  position: absolute;
+  display: block;
+  max-width: none;
+  width: calc(var(--w) * var(--s, 1) * 1px);
+  height: calc(var(--h) * var(--s, 1) * 1px);
+  object-fit: fill;
+  object-view-box: xywh(calc(var(--x) * 1px) calc(var(--y) * 1px) calc(var(--w) * 1px) calc(var(--h) * 1px));
+}
+/* Leicht nachschärfen, wenn der Ausschnitt vergrössert ist (ab etwa 1.4-fach,
+   über 1.5-fach Pflicht). */
+.ausschnitt.scharf {
+  filter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='s'%3E%3CfeConvolveMatrix order='3' kernelMatrix='0 -0.3 0 -0.3 2.2 -0.3 0 -0.3 0' preserveAlpha='true'/%3E%3C/filter%3E%3C/svg%3E#s");
+}
+/* Unten weich in den Grund auslaufen lassen (wo der Ausschnitt mitten durch
+   eine Karte schneidet). Länge mit --auslauf. */
+.ausschnitt.auslaufen {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--auslauf, 48px)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--auslauf, 48px)), transparent);
+}
+/* Eine Chat-Blase als eigener Ausschnitt, mit Schatten über dem Foto. */
+.ausschnitt.blase {
+  border-radius: calc(21px * var(--s, 1));
+  box-shadow:
+    0 24px 60px rgba(0, 0, 0, 0.5),
+    0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   2. ÄLTERER TEXTSTIL — kein Vorbild mehr (am 11.10.2026 abgelehnt: viel
+   leere Fläche, kleine Schrift, Screenshots winzig). Bleibt nur, damit
+   bestehende Folien und die Tests des Renderers weiter funktionieren
+   (design/beispiele/titel.html, liste.html, zahl-dunkel.html).
+   ═══════════════════════════════════════════════════════════════════════ */
 
 /* Die Folie: hoch (Instagram) oder .quadrat (Meta-Anzeige). */
 .folie {

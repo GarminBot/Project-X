@@ -37,6 +37,24 @@ export function eigeneBilder(typ: string, nutzlast: Record<string, unknown>): { 
   return [];
 }
 
+/**
+ * Die fertigen Vorlagen der App (titel, zahl, liste, zitat, screenshot, foto),
+ * die ein Vorschlag benutzt. Am 11.10.2026 vom Inhaber abgelehnt (leer, klein,
+ * „wenn schon dennschon auf die ganze Seite“) — eine Rolle ueber das Abo darf
+ * nur eigene Folien im Vollbild-Stil vorschlagen (lib/marketing/werkzeuge.ts).
+ */
+export function appVorlagen(typ: string, nutzlast: Record<string, unknown>): string[] {
+  if (typ === "instagram.beitrag") {
+    const folien = Array.isArray(nutzlast.folien) ? (nutzlast.folien as { vorlage?: unknown }[]) : [];
+    return folien.map((f) => f.vorlage).filter((v): v is string => typeof v === "string" && v !== "eigen");
+  }
+  if (typ === "meta.anzeige") {
+    const b = nutzlast.bild as { vorlage?: unknown } | undefined;
+    return typeof b?.vorlage === "string" && b.vorlage !== "eigen" ? [b.vorlage] : [];
+  }
+  return [];
+}
+
 export type StufeNoetig = 1 | 2 | 3 | 4;
 
 export type Kontext = {

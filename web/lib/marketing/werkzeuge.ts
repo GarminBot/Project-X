@@ -19,7 +19,7 @@ import { z } from "zod";
 import { and, count, desc, eq, gte, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { athleteProfiles, empfehlungen, inviteCodes, marketingInhalte, marketingWissen, runclubMitglieder, runclubs } from "@/db/schema";
-import { aktionenFuer, eintragVon, texteVon, type KatalogEintrag } from "./aktionen";
+import { aktionenFuer, appVorlagen, eintragVon, texteVon, type KatalogEintrag } from "./aktionen";
 import { beurteileAusRoutine, schlageVor, wartendAufRecht, type Geldlage, type Pruefung, type ZweiteMeinung } from "./aktionenRepo";
 import { vorlagenText } from "./bilder";
 import type { MarketingEinstellungen, Motor } from "./einstellungen";
@@ -664,6 +664,13 @@ function vorschlagWerkzeug(eintrag: KatalogEintrag): Werkzeug {
         }
       } catch (err) {
         return `Das heutige Budget liess sich nicht lesen (${err instanceof Error ? err.message : String(err)}) — ohne diese Zahl kein Budget-Vorschlag.`;
+      }
+      // Ueber das Abo nur eigene Folien im Vollbild-Stil: die fertigen Vorlagen
+      // der App hat der Inhaber am 11.10.2026 abgelehnt. Im Code, weil eine
+      // Grenze im Prompt keine ist; zaehlt nicht gegen die Grenze (wie ungueltig).
+      const alt = k.motor === "abo" ? appVorlagen(eintrag.typ, nutzlast) : [];
+      if (alt.length) {
+        return `UNGUELTIG: Die Vorlagen ${[...new Set(alt)].join(", ")} sind abgelehnt — nur eigene Folien (vorlage "eigen") im Vollbild-Stil: design/beispiele/vollbild-*.html kopieren, rendern, ansehen, hochladen.`;
       }
       const ausfuehrenAb = typeof nutzlast.geplantFuer === "string" ? new Date(nutzlast.geplantFuer) : null;
       if (ausfuehrenAb && ausfuehrenAb.getTime() < k.jetzt.getTime() - 60_000) return "Der geplante Zeitpunkt liegt in der Vergangenheit.";

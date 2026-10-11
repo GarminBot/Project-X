@@ -29,8 +29,8 @@ kann; `max` nimmt die Datei nicht an (code.claude.com/docs, model-config).
 - `ANWEISUNG.md` — was jede Rolle tut, Ablauf, Design. Wird in den Routinen-Repos zur `CLAUDE.md` (die Routine liest sie zuerst). Hier bewusst NICHT `CLAUDE.md`: die laedt Claude Code sonst auch in jeder Entwicklungs-Session, die in diesem Ordner arbeitet.
 - `rollen/<rolle>.md` — das Handwerk je Rolle.
 - `werkzeug/sx.mjs` — der Draht zur App (`/api/marketing/arbeiter/…`), ueber curl.
-- `werkzeug/render.mjs` — HTML → PNG in den Massen der App.
-- `design/` — Signalrot als CSS, drei Beispielfolien.
+- `werkzeug/render.mjs` — HTML → PNG in den Massen der App; warnt bei Schrift, die nicht geladen ist, bei Inhalt über dem Rand, wenn kein Bild die Folie deckt (unter 85 %; ein Foto, das in den Verlauf ausläuft, wird an seiner Kante im Bild nachgemessen), bei Bildern über 1.5-fach (App-Ansichten mit .scharf 1.8-fach), bei App-Ansichten unter ihrem Mindestmassstab (APP_MINDESTMASSSTAB, je Screenshot), ohne Demo-Hinweis oder Wortmarke und bei Text unter 36 px.
+- `design/` — Signalrot als CSS; vier Vorlagen im Vollbild-Stil (`beispiele/vollbild-*.html`, Standard seit 11.10.2026) und drei ältere Beispiele, die nur noch die Tests des Renderers brauchen.
 - `setup.sh` — das Setup-Skript der Cloud-Umgebung.
 
 Die App-Seite: `web/lib/marketing/arbeiter.ts`. Die Einrichtung fuer den
@@ -40,5 +40,5 @@ Lokal ausprobieren (gegen den Dev-Server):
 
 ```
 SNIIXX_APP=http://localhost:3000 SNIIXX_SCHLUESSEL=sxm_… node werkzeug/sx.mjs lage
-SX_PLAYWRIGHT=<pfad>/node_modules node werkzeug/render.mjs design/beispiele/titel.html hoch
+SX_PLAYWRIGHT=<pfad>/node_modules node werkzeug/render.mjs design/beispiele/vollbild-foto.html hoch ausgabe/vollbild-foto.png
 ```

@@ -264,6 +264,21 @@ test("Vorschlag mit eigener Folie: ohne Bild ungueltig, im falschen Format ungue
   assert.equal((await lauf(s.laufId)).status, "fertig");
 });
 
+test("Ueber das Abo nur eigene Folien: eine fertige App-Vorlage (abgelehnt am 11.10.) ist ungueltig und erzeugt keine Zeile", async () => {
+  const s = await A.starteLauf("social");
+  const hoch = await A.speichereBild({ laufId: s.laufId, format: "hoch", daten: await png(1080, 1350) });
+  const folien = [
+    { vorlage: "eigen", bild: hoch.bildId, titel: "Dein Plan kennt deine Nacht", text: "Schlechte Nacht? Der Plan passt sich an." },
+    { vorlage: "liste", titel: "So reagiert Sniixx", text: "Erholung gegen deine eigene Norm" },
+  ];
+  const eingabe = { folien, beschriftung: "Schlechte Nacht? Bei Sniixx nicht.", geplantFuer: new Date(Date.now() + 3 * 86_400_000).toISOString(), begruendung: "Test" };
+  const r = await A.rufeWerkzeug({ laufId: s.laufId, name: "vorschlag_instagram_beitrag", eingabe }, new Date(), { zweiteMeinung: freigeben });
+  assert.match(r.text, /^UNGUELTIG: Die Vorlagen liste sind abgelehnt/, r.text);
+  assert.equal((await db.select().from(S.marketingAktionen).where(eq(S.marketingAktionen.laufId, s.laufId))).length, 0, "keine Zeile");
+  const nurEigen = await A.rufeWerkzeug({ laufId: s.laufId, name: "vorschlag_instagram_beitrag", eingabe: { ...eingabe, folien: [folien[0]] } }, new Date(), { zweiteMeinung: freigeben });
+  assert.match(nurEigen.text, /^WARTET/, "mit nur eigenen Folien geht es — die Sperre trifft nur die alten Vorlagen");
+});
+
 test("Grenzen zaehlen aus der Datenbank: hoechstens 6 Vorschlaege und 80 Schritte je Lauf", async () => {
   const s = await A.starteLauf("social");
   for (let i = 0; i < 6; i++) {
@@ -334,18 +349,26 @@ const beitragMit = (i, folie) => ({
 
 test("Gleichzeitig: neun Vorschlaege auf einmal, genau sechs kommen durch — die Sperre auf dem Lauf haelt die Grenze", async () => {
   const s = await A.starteLauf("social");
+  // Ueber das Abo nur eigene Folien (seit 11.10.) — sonst waeren alle neun ungueltig und die Grenze ungeprueft.
+  const b = await A.speichereBild({ laufId: s.laufId, format: "hoch", daten: await png(1080, 1350) });
   const langsam = async () => {
     await new Promise((r) => setTimeout(r, 40));
     return { urteil: "freigeben", gruende: [], aenderung: "" };
   };
   const r = await Promise.all(
-    Array.from({ length: 9 }, (_, i) => A.rufeWerkzeug({ laufId: s.laufId, name: "vorschlag_instagram_beitrag", eingabe: beitragMit(i) }, new Date(), { zweiteMeinung: langsam })),
+    Array.from({ length: 9 }, (_, i) =>
+      A.rufeWerkzeug(
+        { laufId: s.laufId, name: "vorschlag_instagram_beitrag", eingabe: beitragMit(i, { vorlage: "eigen", bild: b.bildId, titel: `Plan ${i}`, text: `Dein Plan passt sich an, Woche ${i}.` }) },
+        new Date(),
+        { zweiteMeinung: langsam },
+      ),
+    ),
   );
   const abgewiesen = r.filter((x) => /Höchstens 6 Vorschläge/.test(x.text));
   assert.equal(abgewiesen.length, 3, r.map((x) => x.text.slice(0, 40)).join(" | "));
   const [{ n }] = await db.select({ n: count() }).from(S.marketingAktionen).where(eq(S.marketingAktionen.laufId, s.laufId));
   assert.equal(Number(n), 6);
-  assert.equal((await lauf(s.laufId)).schritte.length, 9, "jeder Aufruf ein Schritt, keiner verloren");
+  assert.equal((await lauf(s.laufId)).schritte.length, 10, "jeder Aufruf ein Schritt, keiner verloren (9 Vorschlaege + 1 Bild)");
 });
 
 test("Gleichzeitig: zwei Starts derselben Rolle — genau einer laeuft", async () => {
