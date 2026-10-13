@@ -4,6 +4,8 @@ beschreibung: "Drei Zonen statt fünf Farben: was ruhig, Grauzone und hart beim 
 suchbegriff: "Trainingszonen Laufen"
 regeln: "R-51, R-03, R-02, R-39, R-52, R-11, R-12, R-13"
 datum: "2026-10-12"
+bild: "funktionen"
+appBild: "plan-woche"
 ---
 
 Fünf Pulszonen auf der Uhr, drei Zonen im Lehrbuch, dazu Begriffe wie Grundlage, Schwelle und VO₂max: Wer sich mit Trainingszonen beim Laufen beschäftigt, findet schnell mehr Farben als Antworten. Dabei ist das Prinzip einfach. Es gibt ein Tempo, das dein Fundament baut, ein Tempo, das einen echten Reiz setzt — und dazwischen einen Bereich, in den man im Alltag leicht hineinrutscht.
@@ -97,4 +99,4 @@ Für dich heisst das: Ein einzelner auffälliger Wert ist allein kein Grund, den
 
 Hinter Sniixx Coach liegt das Referenzdokument mit seinen nummerierten Regeln. Sie werden in Code gerechnet; das Sprachmodell formuliert, es erfindet nicht. Dein Trainingsplan steht zwei Wochen im Voraus, Tag für Tag, mit Dauer, Typ und Ziel, und auf Wunsch kommt er als strukturiertes Training auf deine Garmin-Uhr. Deine Erholungswerte werden über mehrere Tage gegen deine eigene Norm gelesen. Kippt etwas, wird die harte Einheit zurückgestuft, bevor du sie machst. Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.
 
-Du kannst Sniixx Coach 30 Tage kostenlos testen, ohne Karte. Die Probezeit beginnt nach Abschluss der Einrichtung.
+Du kannst Sniixx Coach {{probezeit_tage}} Tage kostenlos testen, ohne Karte. Die Probezeit beginnt nach Abschluss der Einrichtung.

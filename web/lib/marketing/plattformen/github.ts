@@ -7,6 +7,9 @@
 // dieser Adapter schreibt ausschliesslich unter site/content/wissen/.
 
 import { holeJson } from "./netz";
+import { ARTIKEL_APP_ANSICHTEN, ARTIKEL_FOTOS } from "../artikelBilder";
+import { artikelTextFehler } from "../artikelText";
+import { PREISLISTE } from "../preisliste";
 import { geheimnis, NichtVerbunden } from "../zugaenge";
 import type { MarketingEinstellungen } from "../einstellungen";
 
@@ -24,9 +27,44 @@ async function kopf(): Promise<Record<string, string>> {
   return { authorization: `Bearer ${t}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "sniixx-marketing" };
 }
 
-/** Der Artikel als Markdown-Datei mit Kopf — dieselbe Form, die site/lib/wissen.ts liest. */
-export function artikelDatei(a: { titel: string; beschreibung: string; suchbegriff: string; regeln: string[]; markdown: string; datum: string }): string {
+/**
+ * Der Artikel als Markdown-Datei mit Kopf — dieselbe Form, die site/lib/wissen.ts liest.
+ *
+ * bild (Kopffoto) und appBild (App-Ansicht nach dem ersten Absatz) seit dem
+ * 13.10.2026. Nur Namen aus der festen Liste (lib/marketing/artikelBilder.ts)
+ * kommen in den Kopf; fehlt bild (eine Aktion von vorher), waehlt die Website
+ * das Foto nach dem Thema — ohne Foto erscheint kein Artikel.
+ *
+ * Wirft, wenn die Website den Text nicht naehme (lib/marketing/artikelText.ts):
+ * lieber eine gescheiterte Aktion als ein Commit, der sniixx.com anhaelt.
+ */
+export function artikelDatei(a: {
+  titel: string;
+  beschreibung: string;
+  suchbegriff: string;
+  regeln: string[];
+  markdown: string;
+  datum: string;
+  bild?: string;
+  appBild?: string;
+}): string {
   const zeile = (s: string) => s.replace(/\r?\n/g, " ").replace(/"/g, "'").trim();
+  // Die Probezeit steht auf der Website nur als Platzhalter und kommt beim
+  // Bauen aus dem Code (site/lib/zahlen.ts, Waechter site/tests/zusagen).
+  // Seit dem 13.10.2026 lehnt der Katalog eine getippte Zahl schon beim
+  // Vorschlag ab (lib/marketing/artikelText.ts) — das Modell lernt dort den
+  // Satz. Eine Aktion, die vorher freigegeben wurde, kann sie noch tragen
+  // (die zwei ersten Artikel hatten „30 Tage kostenlos“): genau die heutige
+  // Zahl vor „Tage kostenlos“ wird verlustfrei zum Platzhalter, sonst nichts.
+  const markdown = a.markdown.trim().replace(new RegExp(`(?<![\\d'.])${PREISLISTE.probezeitTage}(\\s*Tage\\s+kostenlos)`, "gi"), "{{probezeit_tage}}$1");
+  // Zuletzt dieselbe Pruefung wie beim Vorschlag. Was hier noch durchfaellt,
+  // braeche den Build von sniixx.com (unbekannter Platzhalter) oder ihren
+  // Waechter (getippter Preis) — dann geht der Artikel nicht hinaus, und die
+  // Aktion scheitert mit dem Grund, statt die Website anzuhalten.
+  const fehler = [a.titel, a.beschreibung, markdown].flatMap(artikelTextFehler);
+  if (fehler.length) throw new Error(`Artikel nicht geschrieben, die Website nähme ihn nicht: ${fehler.join(" ")}`);
+  const bild = a.bild && Object.hasOwn(ARTIKEL_FOTOS, a.bild) ? a.bild : null;
+  const appBild = a.appBild && Object.hasOwn(ARTIKEL_APP_ANSICHTEN, a.appBild) ? a.appBild : null;
   return [
     "---",
     `titel: "${zeile(a.titel)}"`,
@@ -34,9 +72,11 @@ export function artikelDatei(a: { titel: string; beschreibung: string; suchbegri
     `suchbegriff: "${zeile(a.suchbegriff)}"`,
     `regeln: "${a.regeln.join(", ")}"`,
     `datum: "${a.datum}"`,
+    ...(bild ? [`bild: "${bild}"`] : []),
+    ...(appBild ? [`appBild: "${appBild}"`] : []),
     "---",
     "",
-    a.markdown.trim(),
+    markdown,
     "",
   ].join("\n");
 }

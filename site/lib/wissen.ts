@@ -4,7 +4,10 @@
  * (web/lib/marketing/plattformen/github.ts) oder von Hand.
  *
  * Kopf: titel, beschreibung, suchbegriff, regeln (R-Nummern aus dem
- * Referenzdokument, mit Komma getrennt), datum (JJJJ-MM-TT). Ohne titel oder
+ * Referenzdokument, mit Komma getrennt), datum (JJJJ-MM-TT), bild (ein Foto
+ * aus public/fotos) und freiwillig appBild (eine App-Ansicht aus
+ * public/bilder). Das Bild waehlt lib/wissenBild.ts — fehlt es, nach dem
+ * Thema; einen Artikel ohne Foto gibt es nicht. Ohne titel oder
  * datum wird eine Datei nicht veroeffentlicht — lieber kein Artikel als einer,
  * dessen Kopf ein Tippfehler zerlegt hat.
  *
@@ -13,7 +16,10 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { extraPlatzhalter } from "./inhalte";
 import { trenneKopf } from "./kopf";
+import { artikelAppBild, artikelFoto, type ArtikelAppBild, type ArtikelFoto } from "./wissenBild";
+import { fuelle } from "./zahlen";
 
 export const WISSEN_ORDNER = path.join(process.cwd(), "content", "wissen");
 
@@ -24,12 +30,19 @@ export type Artikel = {
   suchbegriff: string;
   regeln: string[];
   datum: string;
+  /** Immer gesetzt: das genannte Foto oder das nach dem Thema (lib/wissenBild.ts). */
+  foto: ArtikelFoto;
+  /** Die App-Ansicht nach dem ersten Absatz, falls der Kopf eine nennt. */
+  appBild: { name: ArtikelAppBild; alt: string } | null;
   text: string;
 };
 
 export function alleArtikel(): Artikel[] {
   if (!existsSync(WISSEN_ORDNER)) return [];
   const raus: Artikel[] = [];
+  // Wie jeder Text der Website: Probezeit und Preise stehen als Platzhalter
+  // ({{probezeit_tage}}) und kommen aus dem Code der App (lib/zahlen.ts).
+  const extra = extraPlatzhalter();
   for (const datei of readdirSync(WISSEN_ORDNER)) {
     const m = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/.exec(datei);
     if (!m) continue;
@@ -37,15 +50,18 @@ export function alleArtikel(): Artikel[] {
     if (!kopf.titel || !/^\d{4}-\d{2}-\d{2}$/.test(kopf.datum ?? "") || !text) continue;
     raus.push({
       slug: m[1],
-      titel: kopf.titel,
-      beschreibung: kopf.beschreibung ?? "",
+      titel: fuelle(kopf.titel, extra),
+      beschreibung: fuelle(kopf.beschreibung ?? "", extra),
       suchbegriff: kopf.suchbegriff ?? "",
       regeln: (kopf.regeln ?? "")
         .split(",")
         .map((r) => r.trim())
         .filter((r) => /^R-\d{1,3}$/.test(r)),
       datum: kopf.datum,
-      text,
+      foto: artikelFoto({ bild: kopf.bild, suchbegriff: kopf.suchbegriff, titel: kopf.titel, slug: m[1] }),
+      // trenneKopf schreibt Feldnamen klein: appBild heisst hier appbild.
+      appBild: artikelAppBild(kopf.appbild),
+      text: fuelle(text, extra),
     });
   }
   return raus.sort((a, b) => b.datum.localeCompare(a.datum) || a.titel.localeCompare(b.titel, "de"));

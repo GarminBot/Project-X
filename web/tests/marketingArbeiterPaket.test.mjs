@@ -519,7 +519,11 @@ test("Der Auftrag jeder Rolle (rollen.ts, Anfang jedes System-Prompts) nennt nur
   let gesamt = 0;
   for (const r of ROLLEN_IDS) {
     const namen = new Set([...werkzeugeFuer(r, 3, "takt"), ...werkzeugeFuer(r, 3, "chat")].map((w) => w.definition.name));
-    const genannt = [...new Set([...ROLLE_VON[r].auftrag.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map((m) => m[0]).filter((n) => !n.startsWith("utm_")))];
+    // Ein Platzhalter der Website ({{probezeit_tage}}, seit 13.10.2026 im
+    // Auftrag von SEO und Marke & Recht) ist kein Werkzeug — nur er faellt
+    // weg, mit seinen Klammern; ein nacktes probezeit_tage zaehlt weiter.
+    const auftrag = ROLLE_VON[r].auftrag.replace(/\{\{[a-z0-9_]+\}\}/g, "");
+    const genannt = [...new Set([...auftrag.matchAll(/\b[a-z]+(?:_[a-z]+)+\b/g)].map((m) => m[0]).filter((n) => !n.startsWith("utm_")))];
     gesamt += genannt.length;
     for (const n of genannt) if (!namen.has(n)) fremd.push(`${r}: ${n}`);
   }

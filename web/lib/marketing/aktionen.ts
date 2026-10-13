@@ -17,6 +17,8 @@
 // lib/marketing/ausfuehrung.ts.
 
 import { z } from "zod";
+import { ANSICHT_AUSWAHL, ARTIKEL_APP_ANSICHT_NAMEN, ARTIKEL_FOTO_NAMEN, FOTO_AUSWAHL } from "./artikelBilder";
+import { artikelTextFehler, PROBEZEIT_SATZ } from "./artikelText";
 import type { RolleId } from "./rollen";
 
 // Wie lib/marketing/bilder.ts istBildId — hier nachgebaut, damit der Katalog
@@ -147,22 +149,46 @@ const instagramBeitrag = def({
   plattform: "instagram" as const,
 });
 
+/**
+ * Ein Text des Artikels, wie ihn die Website nimmt (lib/marketing/artikelText.ts):
+ * kein unbekannter Platzhalter — der braeche den ganzen Build von sniixx.com —,
+ * kein Preis, die Probezeit nur als Platzhalter. Abgelehnt beim Vorschlag,
+ * mit dem Satz, den das Modell schreiben soll, statt spaeter still umgeschrieben.
+ */
+const artikelText = (s: z.ZodString) =>
+  s.superRefine((t, ctx) => {
+    for (const message of artikelTextFehler(t)) ctx.addIssue({ code: "custom", message });
+  });
+
 const artikel = def({
   typ: "website.artikel",
   rollen: ["seo"] as const,
   beschreibung:
-    "Einen Wissensartikel auf sniixx.com/wissen veröffentlichen (oder einen bestehenden ersetzen). Markdown, Schweizer Schreibweise, jede Fachaussage mit Regel-Nummer aus dem Referenzdokument.",
+    "Einen Wissensartikel auf sniixx.com/wissen veröffentlichen (oder einen bestehenden ersetzen). Markdown, Schweizer Schreibweise, jede Fachaussage mit Regel-Nummer aus dem Referenzdokument. Jeder Artikel hat ein Kopffoto (bild) und darf nach dem ersten Absatz eine App-Ansicht zeigen (appBild).",
   schema: z.object({
     slug: z
       .string()
       .trim()
       .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "nur Kleinbuchstaben, Ziffern und Bindestriche")
       .max(80),
-    titel: z.string().trim().min(10).max(60),
-    beschreibung: z.string().trim().min(50).max(155),
+    titel: artikelText(z.string().trim().min(10).max(60)),
+    beschreibung: artikelText(z.string().trim().min(50).max(155)),
     suchbegriff: z.string().trim().min(2).max(80),
-    markdown: z.string().trim().min(2500).max(20_000),
+    markdown: artikelText(z.string().trim().min(2500).max(20_000)).describe(
+      `Der Artikel in Markdown. Die Probezeit nur so: „${PROBEZEIT_SATZ}“ — nie als Zahl, die Website setzt sie aus dem Code ein. Kein Preis, keine anderen {{…}}.`,
+    ),
     regeln: z.array(z.string().regex(/^R-\d{1,3}$/)).min(1).max(30),
+    // Seit 13.10.2026 Pflicht: die ersten zwei Artikel standen live ohne Bild.
+    // Feste Liste (lib/marketing/artikelBilder.ts) — ein erfundener Name kommt
+    // nicht durch das Schema, statt auf der Website still durch ein Foto nach
+    // dem Thema ersetzt zu werden.
+    bild: z
+      .enum(ARTIKEL_FOTO_NAMEN)
+      .describe(`Das Kopffoto, randlos mit Titel darauf — das Motiv, das zum Thema passt. Breitbilder zuerst, Hochformat nur, wenn das Thema die Sportart ist: ${FOTO_AUSWAHL}`),
+    appBild: z
+      .enum(ARTIKEL_APP_ANSICHT_NAMEN)
+      .optional()
+      .describe(`Freiwillig: eine App-Ansicht aus dem Demo-Konto nach dem ersten Absatz, wenn sie zeigt, wovon der Artikel spricht: ${ANSICHT_AUSWAHL}`),
   }),
   stufe: () => 3 as StufeNoetig,
   oeffentlich: true,
@@ -171,7 +197,7 @@ const artikel = def({
     { text: n.beschreibung, art: "allgemein" as const },
     { text: n.markdown, art: "artikel" as const },
   ],
-  titel: (n: { titel: string; slug: string }) => `Artikel „${kurz(n.titel, 50)}“ auf sniixx.com/wissen/${n.slug}`,
+  titel: (n: { titel: string; slug: string; bild: string }) => `Artikel „${kurz(n.titel, 50)}“ auf sniixx.com/wissen/${n.slug} (Foto ${n.bild})`,
   kostetGeld: false,
   plattform: "github" as const,
 });

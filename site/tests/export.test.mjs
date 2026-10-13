@@ -51,6 +51,17 @@ const ALLE_QUELLEN = ["app", "components", "lib"].flatMap((d) => quellen(path.jo
 const lies = (rel) => readFileSync(path.join(SITE, rel), "utf8");
 const kurz = (p) => path.relative(SITE, p).split(path.sep).join("/");
 
+/**
+ * Die HTML-Seiten des Exports, auch in Unterordnern (wissen/<slug>.html), als
+ * Pfad relativ zu out/. Bis zum 13.10.2026 zaehlte nur die oberste Ebene —
+ * seit dem ersten Wissensartikel stand die Sitemap scheinbar zwei Adressen
+ * zu weit, und Titel und Vorschaukarte der Artikel prueft niemand.
+ */
+const htmlSeiten = () =>
+  readdirSync(OUT, { recursive: true })
+    .map((n) => String(n).split(path.sep).join("/"))
+    .filter((n) => n.endsWith(".html") && !n.startsWith("_next/") && n !== "_not-found.html");
+
 test("keine Komponente braucht den Browser — sonst nimmt ohne-js.mjs ihr die Hydrierung", () => {
   const client = ALLE_QUELLEN.filter((p) => /^\s*["']use client["']/m.test(readFileSync(p, "utf8"))).map(kurz);
   assert.deepEqual(
@@ -276,7 +287,7 @@ test("die Startseite traegt strukturierte Daten: Seitenname, Logo, Kontakt aus c
 test("jede Seite nennt ihre Adresse auch in der Vorschaukarte (og:url = canonical)", { skip: ohneBau }, () => {
   // Next fuellt og:title und og:description aus den Seitenmetadaten nach,
   // og:url nicht. Bis zum 24.09.2026 fehlte es deshalb ueberall.
-  const seiten = readdirSync(OUT).filter((n) => n.endsWith(".html") && n !== "404.html" && n !== "_not-found.html");
+  const seiten = htmlSeiten().filter((n) => n !== "404.html");
   assert.ok(seiten.length >= 10, `nur ${seiten.length} Seiten im Export`);
   const falsch = seiten.flatMap((n) => {
     const t = readFileSync(path.join(OUT, n), "utf8");
@@ -294,7 +305,7 @@ test("Titel nennen die Marke einmal, Beschreibungen passen ins Suchergebnis", { 
   // Gemessen am Export, also nach der Titelvorlage "%s · Sniixx" und nach dem
   // Fuellen der Platzhalter: "Über Sniixx · Sniixx" stand so im Reiter und
   // im Suchergebnis, und drei Beschreibungen waren laenger, als Google zeigt.
-  const seiten = readdirSync(OUT).filter((n) => n.endsWith(".html") && n !== "_not-found.html");
+  const seiten = htmlSeiten();
   const funde = seiten.flatMap((n) => {
     const t = readFileSync(path.join(OUT, n), "utf8");
     const titel = /<title>([^<]*)<\/title>/.exec(t)?.[1] ?? "";
@@ -359,7 +370,7 @@ test("der Export laedt genau ein Skript, das eigene — kein fremdes, auch nicht
 
 test("Seitenkopf und Sitemap nennen dieselbe Adresse", { skip: ohneBau }, () => {
   const sitemap = [...readFileSync(path.join(OUT, "sitemap.xml"), "utf8").matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1]);
-  const seiten = readdirSync(OUT).filter((n) => n.endsWith(".html") && n !== "404.html" && n !== "_not-found.html");
+  const seiten = htmlSeiten().filter((n) => n !== "404.html");
 
   const canonicals = seiten.map((n) => {
     const m = /rel="canonical" href="([^"]+)"/.exec(readFileSync(path.join(OUT, n), "utf8"));

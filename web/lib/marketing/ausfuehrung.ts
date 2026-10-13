@@ -88,6 +88,8 @@ export function standardAusfuehrer(einstVorgabe?: MarketingEinstellungen): Ausfu
           regeln: (n.regeln as string[]) ?? [],
           markdown: s(n.markdown),
           datum,
+          bild: typeof n.bild === "string" ? n.bild : undefined,
+          appBild: typeof n.appBild === "string" ? n.appBild : undefined,
         });
         const r = await artikelSchreiben(e, s(n.slug), datei, `Wissen: ${s(n.titel)} (Marketing-Zentrale, SEO)`);
         const url = `https://sniixx.com/wissen/${s(n.slug)}`;
@@ -97,7 +99,7 @@ export function standardAusfuehrer(einstVorgabe?: MarketingEinstellungen): Ausfu
           kanal: "seo",
           titel: s(n.titel),
           text: s(n.beschreibung),
-          daten: { slug: n.slug, suchbegriff: n.suchbegriff, regeln: n.regeln, commit: r.commit, aktionId: a.id },
+          daten: { slug: n.slug, suchbegriff: n.suchbegriff, regeln: n.regeln, bild: n.bild ?? null, appBild: n.appBild ?? null, commit: r.commit, aktionId: a.id },
           status: "veroeffentlicht",
           veroeffentlichtAm: new Date(),
           externeId: r.commit,

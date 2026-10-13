@@ -4,9 +4,11 @@ beschreibung: "Periodisierung für Halbmarathon und Marathon einfach erklärt: 3
 suchbegriff: "halbmarathon trainingsplan"
 regeln: "R-01, R-51, R-52, R-02, R-39, R-03, R-04, R-05, R-06, R-07, R-08, R-12, R-13, R-14, R-16"
 datum: "2026-10-11"
+bild: "hero"
+appBild: "plan-saison"
 ---
 
-Ein trainingsplan, der nur eine Liste von Einheiten ist, hat einen schwachen Punkt: Er weiss nicht, was gestern war. Dabei entscheidet genau das, ob die nächste Einheit etwas bringt oder dich zurückwirft. In diesem Artikel erklären wir die Grundlagen der Trainingsplanung für Halbmarathon und Marathon — aus dem sportwissenschaftlichen Referenzdokument, das hinter Sniixx Coach liegt. Jede Aussage trägt eine Regelnummer, die du nachlesen kannst.
+Ein Trainingsplan, der nur eine Liste von Einheiten ist, hat einen schwachen Punkt: Er weiss nicht, was gestern war. Dabei entscheidet genau das, ob die nächste Einheit etwas bringt oder dich zurückwirft. In diesem Artikel erklären wir die Grundlagen der Trainingsplanung für Halbmarathon und Marathon — aus dem sportwissenschaftlichen Referenzdokument, das hinter Sniixx Coach liegt. Jede Aussage trägt eine Regelnummer, die du nachlesen kannst.
 
 ## Warum ein Plan nachrechnen muss
 
@@ -81,4 +83,4 @@ Der Grundsatz: Der Plan ändert sich, bevor du die Einheit machst — nicht erst
 
 Periodisierung ist kein Hexenwerk, aber sie hat klare Regeln: ein Vier-Wochen-Rhythmus, eine volumentabhängige Intensitätsverteilung, ein sauberes Zonenmodell, ein Taper vor dem Wettkampf und eine geduldige Progression für Einsteiger und nach Pausen. Entscheidend ist, dass der Plan diese Regeln täglich auf deine echten Daten anwendet — und anpasst, wenn dein Körper es braucht.
 
-Sniixx Coach rechnet genau diese Regeln in Code: ein Trainingsplan, der weiss, was gestern war. Du kannst die ersten 30 Tage kostenlos testen, ohne Karte — die Probezeit beginnt nach Abschluss der Einrichtung.
+Sniixx Coach rechnet genau diese Regeln in Code: ein Trainingsplan, der weiss, was gestern war. Du kannst die ersten {{probezeit_tage}} Tage kostenlos testen, ohne Karte — die Probezeit beginnt nach Abschluss der Einrichtung.

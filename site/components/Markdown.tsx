@@ -10,6 +10,7 @@
  *
  * Server-tauglich: keine Zustaende, keine Effekte.
  */
+import { Fragment } from "react";
 import type { Block, Inline, Liste } from "@/lib/markdownLeicht";
 import { nurText, parseMarkdown } from "@/lib/markdownLeicht";
 
@@ -154,12 +155,30 @@ function BlockAnsicht({ block }: { block: Block }) {
   }
 }
 
-export default function Markdown({ text, className = "space-y-4" }: { text: string; className?: string }) {
+/**
+ * `nachErstemAbsatz` setzt etwas zwischen die Bloecke — eine Abbildung nach
+ * dem ersten Absatz (Wissensartikel). Ohne Absatz steht es vor dem Text, nie
+ * still weg.
+ */
+export default function Markdown({
+  text,
+  className = "space-y-4",
+  nachErstemAbsatz,
+}: {
+  text: string;
+  className?: string;
+  nachErstemAbsatz?: React.ReactNode;
+}) {
   const bloecke = parseMarkdown(text);
+  const nach = nachErstemAbsatz ? bloecke.findIndex((b) => b.art === "p") : -1;
   return (
     <div className={className}>
+      {nachErstemAbsatz && nach < 0 && nachErstemAbsatz}
       {bloecke.map((b, i) => (
-        <BlockAnsicht key={i} block={b} />
+        <Fragment key={i}>
+          <BlockAnsicht block={b} />
+          {i === nach && nachErstemAbsatz}
+        </Fragment>
       ))}
     </div>
   );

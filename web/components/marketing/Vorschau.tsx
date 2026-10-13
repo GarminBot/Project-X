@@ -6,6 +6,7 @@
 // APP_URL davor zeigte jede Vorschau, die nicht unter genau dieser Adresse
 // geoeffnet wird (Vercel-Vorschau, lokaler Port), nur kaputte Bilder.
 
+import { artikelAnsichtUrl, artikelFotoUrl } from "@/lib/marketing/artikelBilder";
 import { bildUrl, type Folie } from "@/lib/marketing/bilder";
 
 const KASTEN = "rounded-[10px] border border-hairline bg-surface-2 px-3 py-2.5 text-[13px] leading-relaxed text-ink";
@@ -23,6 +24,36 @@ function Bilder({ folien, format }: { folien: Folie[]; format: "hoch" | "quadrat
           className={`shrink-0 rounded-[10px] border border-hairline ${format === "hoch" ? "h-[240px] w-[192px]" : "h-[200px] w-[200px]"}`}
         />
       ))}
+    </div>
+  );
+}
+
+/**
+ * Kopffoto und App-Ansicht eines Wissensartikels, so wie sie auf sniixx.com
+ * liegen. Ohne bild (eine Aktion von vor dem 13.10.2026) sagt die Zeile, dass
+ * die Website nach dem Thema waehlt — einen Artikel ohne Foto gibt es nicht.
+ */
+function ArtikelBilder({ bild, appBild }: { bild: string; appBild: string }) {
+  const foto = artikelFotoUrl(bild);
+  const ansicht = artikelAnsichtUrl(appBild);
+  return (
+    <div className="flex flex-wrap items-start gap-3">
+      {foto ? (
+        <figure>
+          {/* eslint-disable-next-line @next/next/no-img-element -- Foto der Website, feste Liste */}
+          <img src={foto} alt={`Kopffoto ${bild}`} loading="lazy" className="h-[96px] w-[160px] rounded-[10px] border border-hairline object-cover" />
+          <figcaption className="mt-1 text-[12px] text-muted">Kopffoto: {bild}</figcaption>
+        </figure>
+      ) : (
+        <p className="text-[12.5px] text-muted">Kein Kopffoto genannt — die Website wählt es nach dem Thema.</p>
+      )}
+      {ansicht && (
+        <figure>
+          {/* eslint-disable-next-line @next/next/no-img-element -- App-Ansicht der Website, feste Liste */}
+          <img src={ansicht} alt={`App-Ansicht ${appBild}`} loading="lazy" className="h-[96px] w-[128px] rounded-[10px] border border-hairline object-cover object-top" />
+          <figcaption className="mt-1 text-[12px] text-muted">Nach dem ersten Absatz: {appBild}</figcaption>
+        </figure>
+      )}
     </div>
   );
 }
@@ -73,6 +104,7 @@ export default function Vorschau({ typ, nutzlast }: { typ: string; nutzlast: Rec
             <span className="font-semibold">{String(n.titel ?? "")}</span> · <span className="text-muted">sniixx.com/wissen/{String(n.slug ?? "")}</span>
           </p>
           <p className="text-muted">{String(n.beschreibung ?? "")}</p>
+          <ArtikelBilder bild={String(n.bild ?? "")} appBild={String(n.appBild ?? "")} />
           <details>
             <summary className="cursor-pointer text-[12.5px] text-muted hover:text-ink">Ganzen Text lesen</summary>
             <pre className={`${KASTEN} mt-2 max-h-[28rem] overflow-auto whitespace-pre-wrap font-[family-name:var(--font-display)]`}>{String(n.markdown ?? "")}</pre>

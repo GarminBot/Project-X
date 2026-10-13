@@ -1,9 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Fragment } from "react";
+import Bild from "@/components/Bild";
 import Knopf from "@/components/Knopf";
 import Markdown from "@/components/Markdown";
+import { LESESPALTE, UnterseiteKopf } from "@/components/Unterseite";
 import { kanonisch, registrierenUrl, siteUrl } from "@/lib/app";
+import { FOTOS } from "@/lib/fotos";
 import { alsJsonLd, vorschau } from "@/lib/metadaten";
 import { alleArtikel, artikel, datumText } from "@/lib/wissen";
 import { ZAHLEN } from "@/lib/zahlen";
@@ -36,16 +40,20 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 /**
- * Ein Wissensartikel. Unten die Regeln, auf denen er steht, und genau ein
- * Aufruf zur Probezeit — die Zahl kommt aus dem Code (lib/zahlen.ts).
+ * Ein Wissensartikel: oben das Foto als Band mit Titel und Beschreibung (wie
+ * jede Unterseite mit Motiv), darunter der Text in EINER Spalte in der Mitte,
+ * nach dem ersten Absatz die App-Ansicht, falls der Kopf eine nennt. Unten
+ * die Regeln, auf denen er steht, und genau ein Aufruf zur Probezeit — die
+ * Zahl kommt aus dem Code (lib/zahlen.ts). Welches Foto, entscheidet
+ * lib/wissenBild.ts; ohne Foto gibt es keinen Artikel.
  */
 export default async function ArtikelSeite({ params }: { params: Promise<{ slug: string }> }) {
   const slug = (await params).slug;
   const a = artikel(slug);
   if (!a && slug === PLATZHALTER) {
     return (
-      <div className="mx-auto w-full max-w-[1280px] px-5 pb-20 pt-14 sm:px-8 sm:pt-20">
-        <p className="max-w-[62ch] text-[18px] leading-relaxed text-grau">
+      <div className={`${LESESPALTE} pb-20 pt-14 sm:pt-20`}>
+        <p className="text-[18px] leading-relaxed text-grau">
           Die ersten Artikel erscheinen bald.{" "}
           <Link href="/wissen" className="link">
             Zur Übersicht
@@ -61,42 +69,65 @@ export default async function ArtikelSeite({ params }: { params: Promise<{ slug:
     headline: a.titel,
     description: a.beschreibung,
     datePublished: a.datum,
+    image: `${siteUrl()}/fotos/${a.foto}-${FOTOS[a.foto].breiten[0]}.webp`,
     inLanguage: "de-CH",
     mainEntityOfPage: kanonisch(`/wissen/${a.slug}`),
     author: { "@type": "Organization", name: "Sniixx", url: siteUrl() },
     publisher: { "@type": "Organization", name: "Sniixx", url: siteUrl() },
   };
+  const handy = a.appBild?.name === "dashboard-handy";
+  // Auf grossen Bildschirmen ragt eine Breitbild-Ansicht links und rechts um
+  // 8.5rem ueber die Spalte hinaus (sonst ist sie zu klein zum Lesen); die
+  // Unterschrift bleibt in der Flucht des Texts.
+  const abbildung = a.appBild && (
+    <figure className={handy ? "py-4" : "py-4 lg:-mx-[8.5rem]"}>
+      <Bild name={a.appBild.name} alt={a.appBild.alt} rahmen={handy ? "handy" : "haarlinie"} className={handy ? "max-w-[300px]" : ""} />
+      <figcaption className={`mt-3 text-[14px] text-grau${handy ? "" : " lg:px-[8.5rem]"}`}>App-Ansicht aus dem Demo-Konto</figcaption>
+    </figure>
+  );
   return (
-    <article className="mx-auto w-full max-w-[1280px] px-5 pb-20 pt-14 sm:px-8 sm:pt-20">
+    <article>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: alsJsonLd(daten) }} />
-      <header className="max-w-[62ch] space-y-4">
-        <p className="text-[14px] text-grau">
-          <Link href="/wissen" className="link">
-            Wissen
-          </Link>{" "}
-          · {datumText(a.datum)}
-        </p>
-        <h1 className="auftritt hyphens-auto text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-tinte sm:text-[52px]">{a.titel}</h1>
-        {a.beschreibung && <p className="auftritt text-[18px] leading-[1.5] text-grau sm:text-[20px]">{a.beschreibung}</p>}
-      </header>
-      <div className="mt-10 max-w-[70ch]">
-        <Markdown text={a.text} />
+      <UnterseiteKopf
+        kopf={{ titel: a.titel, untertitel: a.beschreibung }}
+        foto={a.foto}
+        lesespalte
+        oben={
+          <>
+            <Link href="/wissen" className="link">
+              Wissen
+            </Link>{" "}
+            · {datumText(a.datum)}
+          </>
+        }
+      />
+      <div className={`${LESESPALTE} pb-20 pt-12 sm:pt-16`}>
+        {/* Die Absaetze fuellen die Spalte: ihre eigene Leseweite (62ch) liesse rechts eine Kante stehen. */}
+        <Markdown text={a.text} nachErstemAbsatz={abbildung} className="space-y-4 [&>ol]:max-w-none [&>p]:max-w-none [&>pre]:max-w-none [&>ul]:max-w-none" />
+        <footer className="mt-14 space-y-6 border-t border-linie pt-8">
+          {a.regeln.length > 0 && (
+            <p className="text-[15px] leading-relaxed text-grau">
+              Steht auf {a.regeln.length === 1 ? "der Regel" : "den Regeln"}{" "}
+              {/* Je Nummer ohne Umbruch: sonst trennt der Browser am Bindestrich („R-“ / „14“). */}
+              {a.regeln.map((r, i) => (
+                <Fragment key={r}>
+                  {i > 0 && ", "}
+                  <span className="whitespace-nowrap">{r}</span>
+                </Fragment>
+              ))}{" "}
+              des Referenzdokuments von Sniixx —{" "}
+              <Link href="/wissenschaft" className="link">
+                so ist es aufgebaut
+              </Link>
+              .
+            </p>
+          )}
+          <div className="space-y-3">
+            <p className="text-[20px] font-extrabold leading-tight tracking-[-0.02em] text-tinte">Ein Plan, der das jeden Tag für dich nachrechnet.</p>
+            <Knopf href={registrierenUrl()}>{ZAHLEN.probezeit_tage} Tage kostenlos testen</Knopf>
+          </div>
+        </footer>
       </div>
-      <footer className="mt-14 max-w-[70ch] space-y-6 border-t border-linie pt-8">
-        {a.regeln.length > 0 && (
-          <p className="text-[15px] leading-relaxed text-grau">
-            Steht auf {a.regeln.length === 1 ? "der Regel" : "den Regeln"} {a.regeln.join(", ")} des Referenzdokuments von Sniixx —{" "}
-            <Link href="/wissenschaft" className="link">
-              so ist es aufgebaut
-            </Link>
-            .
-          </p>
-        )}
-        <div className="space-y-3">
-          <p className="text-[20px] font-extrabold leading-tight tracking-[-0.02em] text-tinte">Ein Plan, der das jeden Tag für dich nachrechnet.</p>
-          <Knopf href={registrierenUrl()}>{ZAHLEN.probezeit_tage} Tage kostenlos testen</Knopf>
-        </div>
-      </footer>
     </article>
   );
 }
