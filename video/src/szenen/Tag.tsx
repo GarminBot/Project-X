@@ -18,14 +18,15 @@ const k = (f: number, a: number, b: number, e = AUS) => interpolate(f, [a, b], [
 const QUELLEN = ["Garmin", "Strava", "Apple Health", "Kalender", "Telegram", "Intervals.icu", "WHOOP", "Oura", "Polar"];
 const VORBEREITET = 6;
 
-export const Verbinden: React.FC = () => {
+/** `unter`: die Unterzeile (der Reel nimmt die kurze — fuer elf Woerter steht die Szene dort zu kurz). */
+export const Verbinden: React.FC<{ unter?: string }> = ({ unter = "Uhr, Strava, Kalender, Telegram. Der erste Abgleich holt die letzten Wochen." }) => {
   const dauer = laenge("verbinden");
   return (
     <Kapitel
       dach="Einmal verbinden"
       titel="Verbindet, was|du *schon trägst.*"
       titelGroesse={[90, 92]}
-      unter="Uhr, Strava, Kalender, Telegram. Der erste Abgleich holt die letzten Wochen."
+      unter={unter}
       dauer={dauer}
       bild={({ hoch, box, f }) => {
         const cx = box.x + box.w / 2 + (hoch ? 0 : -10);

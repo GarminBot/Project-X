@@ -1,6 +1,9 @@
 // Baut den Ton des Videos: Ereignisse aus src/cues.ts, Musik und Klaenge aus
 // ton/synth.js, offline gerendert in Chromium. Ergebnis: public/ton/ton.wav
 //   node ton/baue-ton.mjs
+// Der Reel (REEL.md): Ereignisse aus src/reel/cues.ts, Arrangement aus
+// ton/reel.js, eigenes Tempo. Ergebnis: public/ton/reel.wav
+//   node ton/baue-ton.mjs --reel [--spitze=-1.6]
 import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
@@ -10,11 +13,28 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("C:/Users/fynnz/.claude/skills/playwright-skill/node_modules/playwright");
 const HIER = path.dirname(fileURLToPath(import.meta.url));
 const WURZEL = path.join(HIER, "..");
-const { alleCues } = await import(new URL("../src/cues.ts", import.meta.url).href);
-const { DAUER, FPS } = await import(new URL("../src/takt.ts", import.meta.url).href);
+const reel = process.argv.includes("--reel");
+// Der Reel auf -1.6 dBFS Spitze: so liegt er bei -14 LUFS (REEL.md)
+const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (reel ? -1.6 : -1.0));
 
-const cues = alleCues();
-const sekunden = DAUER / FPS;
+let cues, sekunden, opt, name, ausgleich = 0;
+if (reel) {
+  const { alleReelCues } = await import(new URL("../src/reel/cues.ts", import.meta.url).href);
+  const { DAUER, FPS, BPM, SZENEN, SCHLAEGE_GESAMT } = await import(new URL("../src/reel/takt.ts", import.meta.url).href);
+  cues = alleReelCues();
+  sekunden = DAUER / FPS;
+  // Die Szenen kommen aus der Taktkarte des Bildes, nicht aus einer Kopie in ton/reel.js
+  opt = { bpm: BPM, arrangement: "reelArrangement", szenen: SZENEN, schlaege: SCHLAEGE_GESAMT };
+  name = "reel.wav";
+  ausgleich = 0.012; // Vorschau der zwei Kompressoren (synth.js speichere)
+} else {
+  const { alleCues } = await import(new URL("../src/cues.ts", import.meta.url).href);
+  const { DAUER, FPS } = await import(new URL("../src/takt.ts", import.meta.url).href);
+  cues = alleCues();
+  sekunden = DAUER / FPS;
+  opt = undefined;
+  name = "ton.wav";
+}
 const t0 = Date.now();
 const browser = await chromium.launch({ args: ["--autoplay-policy=no-user-gesture-required"] });
 const ctx = await browser.newContext({ acceptDownloads: true });
@@ -23,13 +43,14 @@ page.on("console", (m) => { if (m.type() === "error") console.log("Browser:", m.
 page.on("pageerror", (e) => console.log("Seitenfehler:", String(e)));
 await page.setContent("<!doctype html><html><body></body></html>");
 await page.addScriptTag({ path: path.join(HIER, "synth.js") });
-const werte = await page.evaluate(async ({ cues, sekunden }) => window.baue(cues, sekunden), { cues, sekunden });
+if (reel) await page.addScriptTag({ path: path.join(HIER, "reel.js") });
+const werte = await page.evaluate(async ({ cues, sekunden, opt }) => window.baue(cues, sekunden, opt), { cues, sekunden, opt });
 console.log(`gerendert: ${werte.sekunden.toFixed(2)} s, Spitze ${werte.peakDb.toFixed(2)} dBFS, RMS ${werte.rmsDb.toFixed(2)} dBFS (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 
 mkdirSync(path.join(WURZEL, "public", "ton"), { recursive: true });
-const ziel = path.join(WURZEL, "public", "ton", "ton.wav");
-const [download] = await Promise.all([page.waitForEvent("download"), page.evaluate(() => window.speichere(-1.0, "ton.wav"))]);
+const ziel = path.join(WURZEL, "public", "ton", name);
+const [download] = await Promise.all([page.waitForEvent("download"), page.evaluate(([z, a]) => window.speichere(z, "ton.wav", a), [spitze, ausgleich])]);
 await download.saveAs(ziel);
-const g = 20 * Math.log10(Math.pow(10, -1 / 20) / werte.peak);
+const g = 20 * Math.log10(Math.pow(10, spitze / 20) / werte.peak);
 console.log(`gespeichert: ${ziel} (Normierung ${g >= 0 ? "+" : ""}${g.toFixed(2)} dB, RMS danach ${(werte.rmsDb + g).toFixed(2)} dBFS)`);
 await browser.close();

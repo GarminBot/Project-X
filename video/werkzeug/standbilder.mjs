@@ -1,6 +1,7 @@
 // Standbilder zum Ansehen: einmal buendeln, dann beliebig viele Bilder rendern
 // und je Format einen Kontaktbogen schreiben.
-//   node werkzeug/standbilder.mjs 60 170 260 [--nur=Quer|Hoch] [--breite=640]
+//   node werkzeug/standbilder.mjs 60 170 260 [--nur=Quer|Hoch|Reel] [--breite=640]
+// Der Reel (--nur=Reel) schreibt nach out/reel-standbilder und rendert ohne Ton.
 import { bundle } from "@remotion/bundler";
 import { renderStill, selectComposition } from "@remotion/renderer";
 import { createRequire } from "node:module";
@@ -12,26 +13,25 @@ const require = createRequire(import.meta.url);
 const sharp = require("C:/Users/fynnz/dev/aicoach/launchvideo/web/node_modules/sharp");
 const HIER = path.dirname(fileURLToPath(import.meta.url));
 const WURZEL = path.join(HIER, "..");
-const OUT = path.join(WURZEL, "out", "standbilder");
-mkdirSync(OUT, { recursive: true });
-
 const args = process.argv.slice(2);
 const bilder = args.filter((a) => /^\d+$/.test(a)).map(Number);
 const nur = args.find((a) => a.startsWith("--nur="))?.slice(6);
 const breite = Number(args.find((a) => a.startsWith("--breite="))?.slice(9) ?? 640);
+const OUT = path.join(WURZEL, "out", nur === "Reel" ? "reel-standbilder" : "standbilder");
+mkdirSync(OUT, { recursive: true });
 const SHELL = "C:/Users/fynnz/AppData/Local/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-win64/chrome-headless-shell.exe";
 
 const t0 = Date.now();
 const serveUrl = await bundle({ entryPoint: path.join(WURZEL, "src", "index.ts"), publicDir: path.join(WURZEL, "public") });
 console.log(`gebuendelt in ${((Date.now() - t0) / 1000).toFixed(1)} s`);
 
-for (const id of ["Quer", "Hoch"]) {
-  if (nur && nur !== id) continue;
-  const comp = await selectComposition({ serveUrl, id, browserExecutable: SHELL });
+for (const id of nur ? [nur] : ["Quer", "Hoch"]) {
+  const inputProps = id === "Reel" ? { ton: false } : {};
+  const comp = await selectComposition({ serveUrl, id, browserExecutable: SHELL, inputProps });
   const dateien = [];
   for (const frame of bilder) {
     const aus = path.join(OUT, `${id}-${String(frame).padStart(4, "0")}.jpg`);
-    await renderStill({ composition: comp, serveUrl, frame, output: aus, imageFormat: "jpeg", jpegQuality: 88, browserExecutable: SHELL, chromiumOptions: { gl: "angle" } });
+    await renderStill({ composition: comp, serveUrl, frame, output: aus, inputProps, imageFormat: "jpeg", jpegQuality: 88, browserExecutable: SHELL, chromiumOptions: { gl: "angle" } });
     dateien.push(aus);
   }
   // Kontaktbogen

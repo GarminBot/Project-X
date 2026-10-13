@@ -58,7 +58,8 @@ const WOCHE: Tag[] = [
   { tag: "So", block: { typ: "grundlage", oben: "09:00", titel: "Rennrad", zeile: "1 Std 30", min: 90 }, ereignis: { text: "Regen", bei: LEBEN_EREIGNISSE[4] } },
 ];
 
-export const LebenBruch: React.FC = () => {
+/** `mitSatz`: der Satz zum Bruch (der Reel schneidet ohne ihn direkt in den Drop). */
+export const LebenBruch: React.FC<{ mitSatz?: boolean }> = ({ mitSatz = true }) => {
   const f = useCurrentFrame();
   const { hoch } = useFormat();
   const BRUCH = laenge("leben"); // 120: ab hier faellt alles
@@ -149,11 +150,13 @@ export const LebenBruch: React.FC = () => {
       </AbsoluteFill>
 
       {/* Der Satz zum Bruch */}
-      <div style={{ position: "absolute", left: hoch ? 80 : 160, top: hoch ? 1180 : 330, opacity: 1 - schwarz }}>
-        <Zeile text="Ein Plan hält," start={BRUCH + 2} groesse={hoch ? 112 : 136} />
-        <Zeile text="bis das Leben" start={BRUCH + 12} groesse={hoch ? 112 : 136} />
-        <Zeile text="*dazwischenkommt.*" start={BRUCH + 22} groesse={hoch ? 112 : 136} />
-      </div>
+      {mitSatz && (
+        <div style={{ position: "absolute", left: hoch ? 80 : 160, top: hoch ? 1180 : 330, opacity: 1 - schwarz }}>
+          <Zeile text="Ein Plan hält," start={BRUCH + 2} groesse={hoch ? 112 : 136} />
+          <Zeile text="bis das Leben" start={BRUCH + 12} groesse={hoch ? 112 : 136} />
+          <Zeile text="*dazwischenkommt.*" start={BRUCH + 22} groesse={hoch ? 112 : 136} />
+        </div>
+      )}
       {/* Nulllinie: der alte Plan steht still */}
       <AbsoluteFill style={{ opacity: schwarz * (1 - k(f, FLATLINE + 10, FLATLINE + 14, (x) => x)) }}>
         <div style={{ position: "absolute", left: 0, right: 0, top: hoch ? 1180 : 690, height: hoch ? 4 : 5, background: F.hellrot, transform: `scaleX(${k(f, FLATLINE, FLATLINE + 6)})` }} />
@@ -163,7 +166,8 @@ export const LebenBruch: React.FC = () => {
 };
 
 /* ───────────── 4  DROP: das Zeichen (Takt 5-7) ───────────── */
-export const Drop: React.FC = () => {
+/** `satzGroesse`: der Satz unter dem Zeichen (der Reel setzt ihn groesser — dort steht er auf einem Drittel des Bildes allein). */
+export const Drop: React.FC<{ satzGroesse?: number }> = ({ satzGroesse }) => {
   const f = useCurrentFrame();
   const { hoch, W, H } = useFormat();
   const kachel = hoch ? 170 : 200;
@@ -207,7 +211,7 @@ export const Drop: React.FC = () => {
         <div style={{ position: "absolute", left: 0, right: 0, top: cy + kachel / 2 + (hoch ? 110 : 90), display: "flex", justifyContent: "center" }}>
           <Zeile
             text={hoch ? "Ein Trainingsplan,|der weiss,|*was gestern war.*" : "Ein Trainingsplan, der weiss, *was gestern war.*"}
-            start={40} groesse={hoch ? 70 : 64} gewicht={700} farbe={F.tinte} ausrichtung="center" stagger={2.6}
+            start={40} groesse={satzGroesse ?? (hoch ? 70 : 64)} gewicht={700} farbe={F.tinte} ausrichtung="center" stagger={2.6}
           />
         </div>
       </AbsoluteFill>

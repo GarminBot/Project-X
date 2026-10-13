@@ -1,6 +1,7 @@
 # Launch-Video
 
-Das Launch-Video von Sniixx, quer (1920×1080) und hoch (1080×1920), 68 s.
+Das Launch-Video von Sniixx, quer (1920×1080) und hoch (1080×1920), 68 s —
+und der 30-Sekunden-Reel für Instagram (1080×1920, [REEL.md](REEL.md)).
 Gebaut mit [Remotion](https://www.remotion.dev) (Lizenz: frei für Einzelpersonen
 und Firmen bis drei Personen). Der Drehplan steht in [PLAN.md](PLAN.md).
 
@@ -15,6 +16,8 @@ und Firmen bis drei Personen). Der Drehplan steht in [PLAN.md](PLAN.md).
 | `ton/synth.js` | Musik und Klänge, synthetisiert mit Web Audio (d-Moll, 120 BPM). Keine Samples, keine Lizenzfrage. |
 | `ton/baue-ton.mjs` | Rendert `synth.js` offline in Chromium → `public/ton/ton.wav`. |
 | `ton/analyse.mjs` | Prüft den Ton ohne Ohren: LUFS (BS.1770), Spitze, Gleichanteil, Spektrogramm, Einschläge gegen die Bild-Ereignisse. |
+| `src/reel/` | Der Reel: eigene Taktkarte (128.57 BPM, 14 Bilder je Schlag) mit Zeitkarten je Szene (`takt.ts`), eigene Cues (`cues.ts`), Haken, Chat-Anordnung und Titelbild. Die Szenen der langen Fassung laufen über `<Freeze>` je Bild in der Zeit des Reels. |
+| `ton/reel.js` | Das Arrangement des Reels; Instrumente und Busse kommen aus `synth.js` (`baue(…, { bpm, arrangement })`). |
 | `aufnahme/` | Testkonto „Lea Brunner“ säen (`saat-lea.mjs`, erzeugt aus der Website-Saat), App-Screens aufnehmen (`aufnahme.cjs`), zuschneiden, Fotos übernehmen. |
 | `public/screens/` | Die Aufnahmen der App (dunkel, Handy DPR 3, Desktop DPR 2). |
 | `public/fotos/` | Dieselben Unsplash-Fotos wie auf der Website (Quellen: `site/public/fotos/QUELLEN.md`). |
@@ -39,8 +42,15 @@ und `node aufnahme/zuschnitt.cjs`. Der Bypass liegt wie alle Bypass-Werkzeuge
 unversioniert in `.local/sichtpruefung/` (`launchvideo-bypass.mjs an|aus`,
 im Worktree-Wurzelverzeichnis aufrufen); der pre-commit-Hook weist ihn ab.
 
+Den Reel bauen: `node ton/baue-ton.mjs --reel`, `node ton/analyse.mjs --reel`,
+`node werkzeug/standbilder.mjs 0 120 --nur=Reel`, `node werkzeug/rendern.mjs Reel`
+(Video und Titelbild). Ton tauschen ohne Neurendern:
+`node werkzeug/mischen.mjs out/sniixx-reel.mp4 --ton=public/ton/reel.wav`.
+
 `public/ton/` ist nicht versioniert: `node ton/baue-ton.mjs` erzeugt das WAV
-deterministisch (fester Zufallskeim), rund 7 Minuten.
+deterministisch (fester Zufallskeim), rund 7 Minuten — bis auf Rundung:
+Chromium rendert offline nicht bitgenau, zwei Läufe weichen um rund −80 dB
+voneinander ab (gemessen 13.10.2026). Byte-Vergleiche taugen deshalb nicht als Beweis.
 
 ## Was im Bild steht, ist erfunden
 

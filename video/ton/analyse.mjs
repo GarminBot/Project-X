@@ -1,6 +1,7 @@
 // Prueft den Ton ohne Ohren: Lautheit ueber die Zeit, Spektrogramm, Knackser,
 // Gleichanteil, Stereo — und ob die Einschlaege auf den Bild-Ereignissen liegen.
 //   node ton/analyse.mjs [datei.wav]  -> out/ton-analyse.png + Befunde auf der Konsole
+//   node ton/analyse.mjs --reel        -> public/ton/reel.wav gegen die Cues des Reels, out/reel-ton-analyse.png
 import { readFileSync, mkdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -10,9 +11,20 @@ const require = createRequire(import.meta.url);
 const sharp = require("C:/Users/fynnz/dev/aicoach/launchvideo/web/node_modules/sharp");
 const HIER = path.dirname(fileURLToPath(import.meta.url));
 const WURZEL = path.join(HIER, "..");
-const datei = process.argv[2] ?? path.join(WURZEL, "public", "ton", "ton.wav");
-const { alleCues } = await import(new URL("../src/cues.ts", import.meta.url).href);
-const { SZENEN, TAKT_F } = await import(new URL("../src/takt.ts", import.meta.url).href);
+const reel = process.argv.includes("--reel");
+const datei = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? path.join(WURZEL, "public", "ton", reel ? "reel.wav" : "ton.wav");
+// Szenen: die lange Fassung zaehlt in Takten, der Reel in Schlaegen
+const { alleCues, SZENEN, EINHEIT_F, TAKT_F } = reel
+  ? await (async () => {
+      const c = await import(new URL("../src/reel/cues.ts", import.meta.url).href);
+      const t = await import(new URL("../src/reel/takt.ts", import.meta.url).href);
+      return { alleCues: c.alleReelCues, SZENEN: t.SZENEN, EINHEIT_F: t.SCHLAG_F, TAKT_F: t.TAKT_F };
+    })()
+  : await (async () => {
+      const c = await import(new URL("../src/cues.ts", import.meta.url).href);
+      const t = await import(new URL("../src/takt.ts", import.meta.url).href);
+      return { alleCues: c.alleCues, SZENEN: t.SZENEN, EINHEIT_F: t.TAKT_F, TAKT_F: t.TAKT_F };
+    })();
 
 // WAV lesen (PCM 16/24 bit)
 const buf = readFileSync(datei);
@@ -72,7 +84,7 @@ for (let i = 0; i + fenster <= n; i += fenster) {
 }
 // Lautheit je Szene
 for (const [name, [a, b]] of Object.entries(SZENEN)) {
-  const v = laut.slice(Math.round((a * TAKT_F) / 30 / 0.05), Math.round(((a + b) * TAKT_F) / 30 / 0.05));
+  const v = laut.slice(Math.round((a * EINHEIT_F) / 30 / 0.05), Math.round(((a + b) * EINHEIT_F) / 30 / 0.05));
   const m = 10 * Math.log10(v.reduce((x, y) => x + Math.pow(10, y / 10), 0) / v.length);
   console.log(`  ${name.padEnd(10)} ${m.toFixed(1)} dB`);
 }
@@ -90,14 +102,14 @@ console.log(`Knackser-Verdacht (2. Ableitung > 0.35): ${gruppen.length}${gruppen
 
 // Einschlaege gegen die Bild-Ereignisse: Onset = Anstieg der Kurzzeit-Energie
 const hop = Math.round(sr * 0.005), onsets = [];
-let vor = 0;
+let vor = -120; // vor dem Anfang der Datei ist Stille: ein Einsatz auf Probe 0 zaehlt auch
 for (let i = 0; i + hop <= n; i += hop) {
   let s = 0; for (let j = i; j < i + hop; j++) s += L[j] * L[j] + R[j] * R[j];
   const e = 10 * Math.log10(s / (2 * hop) + 1e-12);
   if (e - vor > 9 && e > -40) onsets.push(i / sr);
   vor = e * 0.6 + vor * 0.4;
 }
-const cues = alleCues().filter((c) => ["einschlag", "schnitt", "zeit", "stempel", "herz"].includes(c.art));
+const cues = alleCues().filter((c) => ["einschlag", "drop", "schnitt", "zeit", "stempel", "herz"].includes(c.art));
 let treffer = 0, versatz = [];
 for (const c of cues) {
   const t = c.bild / 30;
@@ -145,9 +157,11 @@ for (let x = 0; x < W; x++) {
   for (let y = 0; y < h; y++) setz(x, HS + 20 + HL - y, 240, 90, 80);
 }
 // Takte und Szenen
-for (let b = 0; b <= 34; b++) { const x = Math.round((b * 2 / dauer) * W); for (let y = 0; y < H; y += 2) setz(x, y, 90, 90, 90); }
-for (const [, [a]] of Object.entries(SZENEN)) { const x = Math.round((a * 2 / dauer) * W); for (let y = 0; y < H; y++) { setz(x, y, 255, 255, 255); } }
+const taktS = TAKT_F / 30;
+for (let b = 0; b <= Math.ceil(dauer / taktS); b++) { const x = Math.round((b * taktS / dauer) * W); for (let y = 0; y < H; y += 2) setz(x, y, 90, 90, 90); }
+for (const [, [a]] of Object.entries(SZENEN)) { const x = Math.round(((a * EINHEIT_F) / 30 / dauer) * W); for (let y = 0; y < H; y++) { setz(x, y, 255, 255, 255); } }
 for (const c of alleCues()) { const x = Math.round((c.bild / 30 / dauer) * W); for (let y = HS; y < HS + 16; y++) setz(x, y, 80, 200, 255); }
 mkdirSync(path.join(WURZEL, "out"), { recursive: true });
-await sharp(px, { raw: { width: W, height: H, channels: 3 } }).png().toFile(path.join(WURZEL, "out", "ton-analyse.png"));
-console.log("Bild: out/ton-analyse.png");
+const bildName = reel ? "reel-ton-analyse.png" : "ton-analyse.png";
+await sharp(px, { raw: { width: W, height: H, channels: 3 } }).png().toFile(path.join(WURZEL, "out", bildName));
+console.log(`Bild: out/${bildName}`);

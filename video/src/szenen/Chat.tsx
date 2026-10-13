@@ -117,7 +117,7 @@ const HochAnsicht: React.FC<{ f: number }> = ({ f }) => (
   </>
 );
 
-const GrosseBlase: React.FC<{ von: "du" | "coach"; start: number; children: React.ReactNode }> = ({ von, start, children }) => {
+export const GrosseBlase: React.FC<{ von: "du" | "coach"; start: number; children: React.ReactNode; groesse?: number }> = ({ von, start, children, groesse = 32 }) => {
   const f = useCurrentFrame();
   const p = k(f, start, start + 12);
   if (f < start) return null;
@@ -126,7 +126,7 @@ const GrosseBlase: React.FC<{ von: "du" | "coach"; start: number; children: Reac
     <div style={{ display: "flex", justifyContent: du ? "flex-end" : "flex-start" }}>
       <div
         style={{
-          maxWidth: 820, padding: "18px 24px", fontFamily: SCHRIFT, fontSize: 32, lineHeight: 1.36, color: F.tinte,
+          maxWidth: 820, padding: "18px 24px", fontFamily: SCHRIFT, fontSize: groesse, lineHeight: 1.36, color: F.tinte,
           background: du ? F.toenung : F.flaeche2, borderRadius: du ? "28px 28px 8px 28px" : "28px 28px 28px 8px",
           transform: `translateY(${(1 - p) * 30}px) scale(${0.94 + 0.06 * p})`, transformOrigin: du ? "100% 100%" : "0 100%", opacity: p,
           boxShadow: "0 20px 40px -24px rgba(0,0,0,0.8)",
@@ -231,7 +231,7 @@ const Band: React.FC<{ f: number }> = ({ f }) => {
 };
 
 /** Hoch: die Woche als Tagesliste wie auf dem Handy, dieselben Aenderungen auf denselben Bildern. */
-const Agenda: React.FC<{ f: number }> = ({ f }) => {
+export const Agenda: React.FC<{ f: number }> = ({ f }) => {
   const ein = k(f, B + 8, B + 24, INOUT);
   const x0 = 80, y0 = 600, zeile = 104, lx = 215, bw = 785, bh = 88, s = 1.2;
   const Y = (i: number) => y0 + i * zeile;

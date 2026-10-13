@@ -19,7 +19,7 @@ const name = path.basename(video, ".mp4");
 const ORDNER = path.join(WURZEL, "out", "durchsicht", name);
 rmSync(ORDNER, { recursive: true, force: true });
 mkdirSync(ORDNER, { recursive: true });
-const hoch = /hoch/.test(name);
+const hoch = /hoch|reel/.test(name);
 const breite = hoch ? 270 : 480;
 // Je Zeitpunkt ein exakter Sprung (-ss vor -i): "-r 2" als Ausgaberate zog die
 // Bilder mit rund 0.6 s Versatz — der Einschlag bei 10.0 s stand dann bei 10.6 s.

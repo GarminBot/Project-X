@@ -6,12 +6,17 @@
  * d-Moll, 120 BPM: ein Schlag 0.5 s, ein Takt 2 s — dieselbe Taktkarte wie
  * das Bild (src/takt.ts). Keine Samples, keine Lizenzfrage: jeder Klang ist
  * hier gebaut.
+ *
+ * Der Reel (REEL.md) nutzt dieselben Instrumente mit eigenem Tempo und eigenem
+ * Arrangement: baue(cues, sekunden, { bpm, arrangement: "reelArrangement" })
+ * reicht Instrumente und Busse an window.reelArrangement (ton/reel.js) weiter.
+ * Ohne drittes Argument laeuft alles wie bisher.
  */
 (function () {
   const SR = 48000;
-  const BPM = 120;
-  const SCHLAG = 60 / BPM;
-  const TAKT = SCHLAG * 4;
+  let BPM = 120;
+  let SCHLAG = 60 / BPM;
+  let TAKT = SCHLAG * 4;
   const FPS = 30;
   const T = (bild) => bild / FPS;
   const tb = (takt, schlag = 0) => takt * TAKT + schlag * SCHLAG;
@@ -27,12 +32,13 @@
   const FOLGE = ["Dm", "Bb", "F", "C"];
   const akkordImTakt = (b) => FOLGE[(((b - 5) % 4) + 4) % 4];
 
-  window.baue = async function (cues, sekunden) {
+  window.baue = async function (cues, sekunden, opt = {}) {
+    if (opt.bpm) { BPM = opt.bpm; SCHLAG = 60 / BPM; TAKT = SCHLAG * 4; }
     const ctx = new OfflineAudioContext(2, Math.ceil(sekunden * SR), SR);
     const rnd = (() => { let s = 12345; return () => ((s = (s * 1103515245 + 12345) % 2147483648) / 2147483648); })();
 
     // ── Busse ─────────────────────────────────────────────
-    const PEGEL = 0.7; // vor dem Limiter: weniger Begrenzung, mehr Punch, rund -14 LUFS
+    const PEGEL = opt.pegel ?? 0.7; // vor dem Limiter: weniger Begrenzung, mehr Punch, rund -14 LUFS
     const master = ctx.createGain(); master.gain.value = PEGEL;
     const glue = ctx.createDynamicsCompressor();
     glue.threshold.value = -16; glue.ratio.value = 2.5; glue.attack.value = 0.01; glue.release.value = 0.18; glue.knee.value = 8;
@@ -322,8 +328,17 @@
       whoosh(t, 0.45, 0.6, 1);
     }
 
-    // ── Arrangement ───────────────────────────────────────
     const ende = sekunden;
+    if (opt.arrangement) {
+      // Ein anderes Arrangement (der Reel, ton/reel.js) bekommt Instrumente und Busse
+      window[opt.arrangement]({
+        ctx, SR, SCHLAG, TAKT, T, mtof, rnd, hk, an, send, panner, saett, rauschQuelle, AKK,
+        master, musik, musikFilter, pump, drums, sfx, hallRein, echoRein,
+        kick, klatsch, hat, becken, wirbel, bass, pad, pluck, stab, glocke, herz, einschlag, riser, rueckwaerts, whoosh, klick, pop,
+        stempel, klappen, zeitSchlag, ding, senden, empfangen, tippen, piep, ausloeser, alarm, runter, schimmer, zeichnen, schnitt, sog,
+      }, cues, sekunden, opt);
+    } else {
+    // ── Arrangement ───────────────────────────────────────
     // Takt 0-1: Puls. Dunkle Flaeche, tiefe Drohne
     pad(tb(0), 4, AKK.Dm.pad, 0.38, 380, 700);
     {
@@ -462,6 +477,7 @@
         default: break;
       }
     }
+    } // Ende des langen Arrangements
 
     // Ende: sanft auf null in den letzten 0.4 s
     master.gain.setValueAtTime(PEGEL, ende - 0.45);
@@ -477,10 +493,19 @@
     return { peak, peakDb: 20 * Math.log10(peak), rmsDb: 20 * Math.log10(rms), sekunden: buf.duration };
   };
 
-  /** Normiert auf `zielDb` Spitze und schreibt ein 24-bit-WAV (Download). */
-  window.speichere = function (zielDb, name) {
+  /**
+   * Normiert auf `zielDb` Spitze und schreibt ein 24-bit-WAV (Download).
+   * `ausgleichS`: so viele Sekunden am Anfang weglassen (hinten mit Stille
+   * auffuellen). Die zwei DynamicsCompressor der Summe (Glue, Limiter) schauen
+   * in Chromium je 6 ms voraus und verzoegern damit alles um 12.0 ms (gemessen:
+   * Sprung bei 0.100 s kommt bei 0.112 s an). Der Reel gleicht das aus; die
+   * lange Fassung bleibt, wie sie ist (0).
+   */
+  window.speichere = function (zielDb, name, ausgleichS = 0) {
     const buf = window.__puffer;
-    const L = buf.getChannelData(0), R = buf.getChannelData(1);
+    const roh = [buf.getChannelData(0), buf.getChannelData(1)];
+    const k = Math.round(ausgleichS * SR);
+    const [L, R] = k > 0 ? roh.map((c) => { const x = new Float32Array(c.length); x.set(c.subarray(k)); return x; }) : roh;
     let peak = 0;
     for (let i = 0; i < L.length; i++) peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i]));
     const g = Math.pow(10, zielDb / 20) / peak;

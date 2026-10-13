@@ -25,7 +25,20 @@ const SPORT = [
   { name: "Langlauf", src: "langlauf", q: "50% 40%", h: "50% 45%" },
 ];
 
-export const Sport: React.FC = () => {
+/**
+ * Die Schalter fuer den Reel (Vorgaben = das Bild der langen Fassung):
+ * `nameUnten`: Abstand des Sportnamens vom unteren Rand (der Reel braucht ihn hoeher).
+ * `blitz`: "stoss" statt des hellen Schnittblitzes — das erste Bild jedes Schnitts
+ * schlaegt mit 8 % Zoom ein (ein heller Schleier ueber einem Foto wirkt wie Nebel).
+ * `raster`: Satzgroesse und Mitte des Satzes (der Reel haelt den rechten Rand frei),
+ * `namen` laesst die Sportnamen klein auf den Kacheln stehen, `schub` (0..1, in
+ * Reel-Zeit) zoomt die Fotos in ihren Kacheln langsam heran und den Satz mit.
+ */
+export const Sport: React.FC<{
+  nameUnten?: number;
+  blitz?: "hell" | "stoss";
+  raster?: { groesse?: number; mitteX?: number; namen?: boolean; schub?: number };
+}> = ({ nameUnten, blitz = "hell", raster: rasterOpt }) => {
   const f = useCurrentFrame();
   const { hoch, W, H } = useFormat();
   const dauer = laenge("sport");
@@ -38,11 +51,11 @@ export const Sport: React.FC = () => {
     <AbsoluteFill style={{ background: F.russTief, overflow: "hidden" }}>
       {!raster && (
         <AbsoluteFill>
-          <AbsoluteFill style={{ transform: `scale(${1.12 - 0.07 * k(lokal, 0, SPORT_SCHNITT_F, (v) => v)})` }}>
+          <AbsoluteFill style={{ transform: `scale(${(1.12 - 0.07 * k(lokal, 0, SPORT_SCHNITT_F, (v) => v)) * (blitz === "stoss" ? 1 + 0.08 * Math.max(0, 1 - lokal / 5) : 1)})` }}>
             <Img src={staticFile(`fotos/${SPORT[idx].src}.jpg`)} style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: hoch ? SPORT[idx].h : SPORT[idx].q }} />
           </AbsoluteFill>
           <AbsoluteFill style={{ background: "linear-gradient(180deg, rgba(18,10,9,0.1) 35%, rgba(18,10,9,0.78) 100%)" }} />
-          <div style={{ position: "absolute", left: hoch ? 70 : 120, bottom: hoch ? 390 : 110, fontFamily: SCHRIFT, color: F.weiss }}>
+          <div style={{ position: "absolute", left: hoch ? 70 : 120, bottom: nameUnten ?? (hoch ? 390 : 110), fontFamily: SCHRIFT, color: F.weiss }}>
             <div style={{ fontSize: hoch ? 42 : 40, fontWeight: 800, color: F.hellrot, letterSpacing: "0.08em", marginBottom: 6, textShadow: "0 2px 18px rgba(0,0,0,0.7)" }}>
               {String(idx + 1).padStart(2, "0")} / 09
             </div>
@@ -51,16 +64,18 @@ export const Sport: React.FC = () => {
             </div>
           </div>
           {/* Schnittblitz */}
-          <AbsoluteFill style={{ background: F.weiss, opacity: lokal < 2 ? 0.16 * (2 - lokal) : 0 }} />
+          {blitz === "hell" && <AbsoluteFill style={{ background: F.weiss, opacity: lokal < 2 ? 0.16 * (2 - lokal) : 0 }} />}
         </AbsoluteFill>
       )}
-      {raster && <Raster f={f - SPORT_RASTER} hoch={hoch} W={W} H={H} />}
+      {raster && <Raster f={f - SPORT_RASTER} hoch={hoch} W={W} H={H} {...rasterOpt} />}
       <AbsoluteFill style={{ background: F.russTief, opacity: aus }} />
     </AbsoluteFill>
   );
 };
 
-const Raster: React.FC<{ f: number; hoch: boolean; W: number; H: number }> = ({ f, hoch, W, H }) => {
+const Raster: React.FC<{ f: number; hoch: boolean; W: number; H: number; groesse?: number; mitteX?: number; namen?: boolean; schub?: number }> = ({
+  f, hoch, W, H, groesse, mitteX, namen = false, schub = 0,
+}) => {
   const sp = 3, ze = 3;
   const gap = 8;
   const top = hoch ? 330 : 0;
@@ -76,15 +91,27 @@ const Raster: React.FC<{ f: number; hoch: boolean; W: number; H: number }> = ({ 
         const y = top + Math.floor(i / sp) * (chh + gap);
         return (
           <div key={s.name} style={{ position: "absolute", left: x, top: y, width: cw, height: chh, overflow: "hidden", opacity: p, transform: `scale(${0.85 + 0.15 * p})` }}>
-            <Img src={staticFile(`fotos/${s.src}.jpg`)} style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: s.q, filter: "grayscale(0.3)" }} />
+            <Img src={staticFile(`fotos/${s.src}.jpg`)} style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: s.q, filter: "grayscale(0.3)", transform: schub ? `scale(${1 + 0.12 * schub})` : undefined }} />
             <div style={{ position: "absolute", inset: 0, background: "rgba(18,10,9,0.35)" }} />
-            <div style={{ position: "absolute", left: 18, bottom: 14, fontFamily: SCHRIFT, fontSize: 30, fontWeight: 700, color: F.weiss, opacity: 1 - text }}>{s.name}</div>
+            {!namen && <div style={{ position: "absolute", left: 18, bottom: 14, fontFamily: SCHRIFT, fontSize: 30, fontWeight: 700, color: F.weiss, opacity: 1 - text }}>{s.name}</div>}
           </div>
         );
       })}
       <AbsoluteFill style={{ background: `rgba(18,10,9,${0.72 * text})` }} />
-      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center" }}>
-        <Zeile text={hoch ? "9 Sportarten.|*Echte Logik für jede.*" : "9 Sportarten. *Echte Logik für jede.*"} start={6} groesse={hoch ? 96 : 104} ausrichtung="center" stagger={2} />
+      {/* Die Namen bleiben klein oben auf den Kacheln stehen, ueber der Abdunkelung */}
+      {namen && SPORT.map((s, i) => (
+        <div
+          key={s.name}
+          style={{
+            position: "absolute", left: (i % sp) * (cw + gap) + 18, top: top + Math.floor(i / sp) * (chh + gap) + 14, fontFamily: SCHRIFT, fontSize: 28, fontWeight: 700,
+            color: F.tinteWeich, opacity: k(f, i * 0.9, i * 0.9 + 8, SCHLAG), textShadow: "0 2px 12px rgba(0,0,0,0.8)",
+          }}
+        >
+          {s.name}
+        </div>
+      ))}
+      <AbsoluteFill style={{ alignItems: "center", justifyContent: "center", paddingRight: mitteX === undefined ? 0 : 2 * (W / 2 - mitteX), transform: schub ? `scale(${1 + 0.03 * schub})` : undefined, transformOrigin: `${mitteX ?? W / 2}px 50%` }}>
+        <Zeile text={hoch ? "9 Sportarten.|*Echte Logik für jede.*" : "9 Sportarten. *Echte Logik für jede.*"} start={6} groesse={groesse ?? (hoch ? 96 : 104)} ausrichtung="center" stagger={2} />
       </AbsoluteFill>
     </AbsoluteFill>
   );
@@ -150,7 +177,13 @@ const Unterzeile: React.FC<{ text: string; f: number; hoch: boolean }> = ({ text
 
 /* ───────────── FINALE ───────────── */
 
-export const Finale: React.FC = () => {
+/**
+ * `bio`: fuer den Reel — eine Adresse im Reel kann man nicht antippen. Statt
+ * "sniixx.com · Ohne Karte." steht dann gross "Link in Bio" (so viele Bilder
+ * nach dem Knopf) und die Adresse klein darunter. `satzGroesse`: der Satz unter
+ * dem Zeichen (der Reel setzt ihn kleiner, damit er vor dem rechten Rand endet).
+ */
+export const Finale: React.FC<{ bio?: number; satzGroesse?: number }> = ({ bio, satzGroesse }) => {
   const f = useCurrentFrame();
   const { hoch, W, H } = useFormat();
   const E = FINALE.einschlag;
@@ -191,9 +224,9 @@ export const Finale: React.FC = () => {
             </div>
           </div>
           <div style={{ position: "absolute", left: 0, right: 0, top: cy + kachel / 2 + (hoch ? 70 : 56), display: "flex", justifyContent: "center" }}>
-            <Zeile text={hoch ? "Ein Trainingsplan,|der weiss, *was gestern war.*" : "Ein Trainingsplan, der weiss, *was gestern war.*"} start={E + 18} groesse={hoch ? 66 : 64} gewicht={700} ausrichtung="center" stagger={2.2} />
+            <Zeile text={hoch ? "Ein Trainingsplan,|der weiss, *was gestern war.*" : "Ein Trainingsplan, der weiss, *was gestern war.*"} start={E + 18} groesse={satzGroesse ?? (hoch ? 66 : 64)} gewicht={700} ausrichtung="center" stagger={2.2} />
           </div>
-          <Knopf f={f - FINALE.knopf} hoch={hoch} y={cy + kachel / 2 + (hoch ? 330 : 200)} />
+          <Knopf f={f - FINALE.knopf} hoch={hoch} y={cy + kachel / 2 + (hoch ? 330 : 200)} bio={bio} />
           {/* Der Herzschlag kehrt zurueck: zwei Schlaege unter dem Aufruf, dann Ruhe */}
           <Ekg f={f} breite={W} hoehe={H} kopfX={W * 0.86} mitteY={hoch ? 1530 : 985} schlaege={FINALE.herz} tempo={hoch ? 16 : 24} amp={hoch ? 60 : 52} dicke={3} deckkraft={k(f, 150, 172) * 0.85} kopf={f > 150} />
         </AbsoluteFill>
@@ -202,7 +235,22 @@ export const Finale: React.FC = () => {
   );
 };
 
-const Knopf: React.FC<{ f: number; hoch: boolean; y: number }> = ({ f, hoch, y }) => {
+/** "Link in Bio" schlaegt ein, die Adresse steht klein darunter. */
+const LinkInBio: React.FC<{ f: number }> = ({ f }) => {
+  const p = k(f, 0, 10, SCHLAG);
+  const q = k(f, 8, 20);
+  if (f < 0) return null;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 14 }}>
+      <div style={{ fontSize: 68, fontWeight: 800, color: F.tinte, letterSpacing: "-0.03em", lineHeight: 1, transform: `scale(${1.35 - 0.35 * p})`, opacity: Math.min(1, p * 2) }}>
+        Link in <span style={{ color: F.hellrot }}>Bio</span>
+      </div>
+      <div style={{ fontSize: 34, fontWeight: 600, color: F.grau, opacity: q }}>sniixx.com · Ohne Karte.</div>
+    </div>
+  );
+};
+
+const Knopf: React.FC<{ f: number; hoch: boolean; y: number; bio?: number }> = ({ f, hoch, y, bio }) => {
   const p = k(f, 0, 14, SCHLAG);
   const q = k(f, 8, 22);
   const glanz = k(f, 30, 60, INOUT);
@@ -219,10 +267,14 @@ const Knopf: React.FC<{ f: number; hoch: boolean; y: number }> = ({ f, hoch, y }
         30 Tage kostenlos testen
         <div style={{ position: "absolute", top: 0, bottom: 0, width: 120, left: `${-20 + glanz * 140}%`, background: "linear-gradient(100deg, transparent, rgba(255,255,255,0.25), transparent)", transform: "skewX(-18deg)" }} />
       </div>
-      <div style={{ display: "flex", gap: 22, alignItems: "baseline", opacity: q, transform: `translateY(${(1 - q) * 12}px)` }}>
-        <span style={{ fontSize: hoch ? 52 : 50, fontWeight: 800, color: F.tinte, letterSpacing: "-0.02em" }}>sniixx.com</span>
-        <span style={{ fontSize: 40, color: F.tinte, fontWeight: 600 }}>Ohne Karte.</span>
-      </div>
+      {bio === undefined ? (
+        <div style={{ display: "flex", gap: 22, alignItems: "baseline", opacity: q, transform: `translateY(${(1 - q) * 12}px)` }}>
+          <span style={{ fontSize: hoch ? 52 : 50, fontWeight: 800, color: F.tinte, letterSpacing: "-0.02em" }}>sniixx.com</span>
+          <span style={{ fontSize: 40, color: F.tinte, fontWeight: 600 }}>Ohne Karte.</span>
+        </div>
+      ) : (
+        <LinkInBio f={f - bio} />
+      )}
     </div>
   );
 };
