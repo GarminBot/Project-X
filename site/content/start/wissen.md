@@ -4,6 +4,6 @@
 # Code; ohne Artikel gibt es den Abschnitt nicht.
 kicker: Aus dem Wissen
 titel: Was hinter dem Plan steht.
-untertitel: Artikel aus dem Referenzdokument von Sniixx, jede Aussage mit der Regel, aus der sie kommt.
+untertitel: Periodisierung, Zonen, Tapering, Erholung, Ernährung — erklärt fürs eigene Training, und so, wie Sniixx damit plant.
 link: Alle Artikel
 ---
