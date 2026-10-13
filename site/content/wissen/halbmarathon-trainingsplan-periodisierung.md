@@ -4,7 +4,7 @@ beschreibung: "Periodisierung für Halbmarathon und Marathon einfach erklärt: 3
 suchbegriff: "halbmarathon trainingsplan"
 regeln: "R-01, R-51, R-52, R-02, R-39, R-03, R-04, R-05, R-06, R-07, R-08, R-12, R-13, R-14, R-16"
 datum: "2026-10-11"
-bild: "hero"
+bild: "wissenschaft"
 appBild: "plan-saison"
 ---
 

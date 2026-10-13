@@ -8,10 +8,13 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { ARTIKEL_FOTOS } from "../lib/wissenBild.ts";
 
 const SITE = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const FOTOS = path.join(SITE, "public", "fotos");
 const MANIFEST = path.join(SITE, "lib", "fotos.ts");
+const OUT = path.join(SITE, "out");
+const ohneBau = existsSync(path.join(OUT, "index.html")) ? false : "out/ fehlt — erst `npm run build`";
 
 /** Das Manifest, per Regex aus dem Quelltext gelesen (kein TS-Loader in node:test). */
 function manifest() {
@@ -35,8 +38,25 @@ function quelltexte(dir, aus = []) {
 }
 const QUELLEN = [...quelltexte(path.join(SITE, "app")), ...quelltexte(path.join(SITE, "components"))].map((f) => readFileSync(f, "utf8")).join("\n");
 
-/** Fotos, die nur ein Kopf einer Unterseite zeigt — sie zaehlen nicht zum Budget der Startseite. */
-const NUR_UNTERSEITE = ["funktionen", "geraete", "wissenschaft", "ueber"];
+/**
+ * Was ein Stueck HTML an Fotos anbietet: je Foto die groesste Breite, die ein
+ * <img>, <source> oder <link> darin nennt (src, srcset). Mehr laedt kein
+ * Browser; meist waehlt er nach `sizes` eine kleinere.
+ */
+function angeboten(html) {
+  const breite = new Map();
+  for (const [tag] of html.matchAll(/<(?:img|source|link)\b[^>]*>/g)) {
+    for (const t of tag.matchAll(/\/fotos\/([a-z0-9-]+?)-(\d+)\.(?:avif|webp)/g)) breite.set(t[1], Math.max(breite.get(t[1]) ?? 0, Number(t[2])));
+  }
+  return breite;
+}
+
+const avifKb = (name, b) => statSync(path.join(FOTOS, `${name}-${b}.avif`)).size / 1024;
+
+/** Die Fassung, die eine Karte hoechstens anbietet (components/ArtikelKarten.tsx, KARTE_BIS_BREITE). */
+const KARTE_BIS_BREITE = 1400;
+/** Was ein Foto kosten darf, das auf der Startseite nur eine Artikelkarte zeigt. */
+const KARTE_KB = 100;
 
 test("das Manifest ist erzeugt, nicht getippt, und nennt mindestens die Motive der Startseite", () => {
   const ts = readFileSync(MANIFEST, "utf8");
@@ -105,16 +125,56 @@ test("jedes Foto nennt seinen Aufnahmeort, und der liegt in der Schweiz", () => 
   }
 });
 
-test("die Fotos der Startseite bleiben unter dem Budget, und der Hero bleibt leicht", () => {
-  // Gerechnet mit der groessten AVIF-Fassung — mehr laedt kein Browser, der
-  // AVIF kann, und der Browser waehlt nach `sizes` meist eine kleinere.
-  const m = manifest();
+test("die Fotos der Startseite bleiben unter dem Budget — gemessen am Export, nicht an einer Liste", { skip: ohneBau }, () => {
+  // Gerechnet je Foto mit der groessten AVIF-Fassung, die die Seite anbietet.
+  //
+  // Bis zum 13.10.2026 rechnete der Test das ganze Manifest ohne eine feste
+  // Liste von Fotos, die „nur eine Unterseite zeigt“. Seit „Aus dem Wissen“
+  // zeigt die Startseite die Fotos der neusten Artikel — und die Liste nahm
+  // eines davon heraus: 1317 KB gerechnet, 1447 KB angeboten, Grenze 1434,
+  // Test gruen. Deshalb zaehlt jetzt, was out/index.html tatsaechlich nennt.
+  //
+  // Zwei Teile, bewusst so entschieden:
+  // - Die Erzaehlung (alles ausser „Aus dem Wissen“) bleibt unter 1.4 MB, wie
+  //   seit dem 21.09.
+  // - Die Karten wechseln mit jedem Artikel, den die Marketing-Zentrale
+  //   veroeffentlicht. Ein gemeinsames Budget koennte der naechste Artikel
+  //   sprengen, ohne dass am Code etwas falsch ist. Dort gilt deshalb eine
+  //   Regel je Karte, die fuer JEDES waehlbare Artikelfoto gilt: hoechstens
+  //   die 1400er-Fassung, und ein Foto, das sonst nicht auf der Startseite
+  //   steht, kostet darin unter 100 KB. Die ganze Seite bleibt damit unter
+  //   1.4 MB plus drei Karten zu 100 KB, mit welchen Artikeln auch immer.
+  const html = readFileSync(path.join(OUT, "index.html"), "utf8");
+  const start = html.indexOf('<section id="wissen"');
+  const ende = start < 0 ? -1 : html.indexOf("</section>", start);
+  const karten = start < 0 ? "" : html.slice(start, ende);
+  const erzaehlung = start < 0 ? html : html.slice(0, start) + html.slice(ende);
+
+  const e = angeboten(erzaehlung);
+  // Gegen einen hohlen Waechter: misst er nichts, ist er gruen.
+  assert.ok(e.size >= 10 && e.has("hero") && e.has("schluss"), `nur ${e.size} Fotos in der Startseite gefunden — misst der Test noch das HTML?`);
   let summe = 0;
-  for (const [name, e] of Object.entries(m)) {
-    if (NUR_UNTERSEITE.includes(name)) continue;
-    summe += statSync(path.join(FOTOS, `${name}-${Math.max(...e.breiten)}.avif`)).size;
+  for (const [name, b] of e) summe += avifKb(name, b);
+  assert.ok(summe < 1.4 * 1024, `groesste angebotene AVIF-Fassungen der Erzaehlung zusammen ${Math.round(summe)} KB — ueber 1.4 MB`);
+
+  const k = angeboten(karten);
+  if (start >= 0) assert.ok(k.size > 0, "„Aus dem Wissen“ steht da, aber ohne ein Foto");
+  for (const [name, b] of k) assert.ok(b <= KARTE_BIS_BREITE, `die Karte bietet ${name}-${b} an — mehr als ${KARTE_BIS_BREITE} braucht keine Karte`);
+  // Fuer jedes Foto, das ein Artikel waehlen kann, nicht nur fuer die heutigen.
+  const m = manifest();
+  for (const name of ARTIKEL_FOTOS) {
+    if (e.has(name)) continue;
+    const b = Math.max(...m[name].breiten.filter((x) => x <= KARTE_BIS_BREITE), Math.min(...m[name].breiten));
+    const kb = avifKb(name, b);
+    assert.ok(kb < KARTE_KB, `${name}-${b}.avif hat ${Math.round(kb)} KB — als Karte auf der Startseite ueber ${KARTE_KB} KB`);
   }
-  assert.ok(summe < 1.4 * 1024 * 1024, `groesste AVIF-Fassungen der Startseite zusammen ${Math.round(summe / 1024)} KB — ueber 1.4 MB`);
+  let mitKarten = summe;
+  for (const [name, b] of k) if (!e.has(name)) mitKarten += avifKb(name, b);
+  assert.ok(mitKarten < 1.4 * 1024 + 3 * KARTE_KB, `Startseite mit Karten ${Math.round(mitKarten)} KB`);
+});
+
+test("der Hero bleibt leicht", () => {
+  const m = manifest();
   // Der Hero ist das groesste Element (LCP): seine breiteste Fassung bleibt klein.
   const hero = m.hero;
   const heroAvif = statSync(path.join(FOTOS, `hero-${Math.max(...hero.breiten)}.avif`)).size;

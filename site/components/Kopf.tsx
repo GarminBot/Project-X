@@ -2,7 +2,7 @@ import Link from "next/link";
 import Knopf from "./Knopf";
 import Wortmarke from "./Wortmarke";
 import { anmeldenUrl, registrierenUrl } from "@/lib/app";
-import { HAUPT_SEITEN } from "@/lib/navigation";
+import { menueSeiten } from "@/lib/wissen";
 import { ZAHLEN } from "@/lib/zahlen";
 
 /**
@@ -10,22 +10,28 @@ import { ZAHLEN } from "@/lib/zahlen";
  * globals.css — die eine Stelle mit Glas). Wortmarke links, die Hauptseiten
  * in der Mitte, rechts der Weg ins Konto: "Anmelden" leise, der Probezeit-
  * Knopf voll. Beide zeigen auf die App-Adresse aus lib/app.ts, die Zahl
- * kommt aus lib/zahlen.ts.
+ * kommt aus lib/zahlen.ts. Die Seiten liefert `menueSeiten()` (lib/wissen.ts):
+ * die Hauptseiten, dazu „Wissen“, sobald es einen Artikel gibt — dieselbe
+ * Liste wie in der Fusszeile. Mit sechs Punkten rueckt das Menue unter
+ * 1280 px enger (gap-4 statt gap-7) — sonst schob es bei 768 und 1024 px die
+ * Knoepfe ueber den Rand (gemessen am 13.10.2026: 13 und 21 px seitliches
+ * Rollen; mit gap-5 noch 4 und 13 px im Seitenrand).
  *
  * Auf dem Handy stehen die Hauptseiten hinter einem nativen Aufklapper —
  * kein Skript, kein Zustand, per Tastatur bedienbar. Die Eintraege kommen
  * gestaffelt herein (.staffel-auf), das Plus dreht sich zum Kreuz.
  */
 export default function Kopf() {
+  const seiten = menueSeiten();
   return (
     <header className="kopf">
       <div className="mx-auto flex w-full max-w-[1280px] items-center justify-between gap-4 px-5 py-3.5 sm:px-8">
         <Link href="/" className="shrink-0 rounded-sm" aria-label="Sniixx, zur Startseite">
           <Wortmarke />
         </Link>
-        {HAUPT_SEITEN.length > 0 && (
-          <nav aria-label="Hauptnavigation" className="hidden items-center gap-7 text-[15px] font-medium text-grau md:flex">
-            {HAUPT_SEITEN.map((s) => (
+        {seiten.length > 0 && (
+          <nav aria-label="Hauptnavigation" className="hidden items-center gap-4 text-[15px] font-medium text-grau md:flex xl:gap-7">
+            {seiten.map((s) => (
               <Link key={s.pfad} href={s.pfad} className="link-nav">
                 {s.titel}
               </Link>
@@ -41,7 +47,7 @@ export default function Kopf() {
           </Knopf>
         </div>
       </div>
-      {HAUPT_SEITEN.length > 0 && (
+      {seiten.length > 0 && (
         <details className="border-t border-linie md:hidden">
           <summary className="mx-auto flex w-full max-w-[1280px] cursor-pointer list-none items-center justify-between px-5 py-3 text-[15px] font-medium text-tinte [&::-webkit-details-marker]:hidden">
             Menü
@@ -50,7 +56,7 @@ export default function Kopf() {
             </span>
           </summary>
           <nav aria-label="Hauptnavigation" className="staffel staffel-auf mx-auto w-full max-w-[1280px] px-5 pb-4">
-            {HAUPT_SEITEN.map((s) => (
+            {seiten.map((s) => (
               <Link key={s.pfad} href={s.pfad} className="block border-t border-linie py-3.5 text-[18px] font-semibold text-tinte">
                 {s.titel}
               </Link>

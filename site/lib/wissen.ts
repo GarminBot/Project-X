@@ -11,13 +11,18 @@
  * datum wird eine Datei nicht veroeffentlicht — lieber kein Artikel als einer,
  * dessen Kopf ein Tippfehler zerlegt hat.
  *
- * Gibt es keinen Artikel, gibt es auch keine Seite /wissen in Fusszeile und
- * Sitemap: eine leere Rubrik waere Fuellung.
+ * Gibt es keinen Artikel, steht /wissen weder im Menue noch in der
+ * Fusszeile, und Startseite, Artikelseite und /wissenschaft zeigen keinen
+ * Abschnitt dazu: eine leere Rubrik waere Fuellung. Fuer Menue und Fusszeile
+ * steht die Bedingung EINMAL, in `menueSeiten()`. Die Seite /wissen selbst
+ * gibt es immer (mit einem ehrlichen Satz), deshalb steht sie in der Sitemap.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { extraPlatzhalter } from "./inhalte";
 import { trenneKopf } from "./kopf";
+import { menue, type Seite } from "./navigation";
+import { neuste, ordne, weitere } from "./wissenAuswahl";
 import { artikelAppBild, artikelFoto, type ArtikelAppBild, type ArtikelFoto } from "./wissenBild";
 import { fuelle } from "./zahlen";
 
@@ -64,11 +69,30 @@ export function alleArtikel(): Artikel[] {
       text: fuelle(text, extra),
     });
   }
-  return raus.sort((a, b) => b.datum.localeCompare(a.datum) || a.titel.localeCompare(b.titel, "de"));
+  return ordne(raus);
 }
 
 export function artikel(slug: string): Artikel | null {
   return alleArtikel().find((a) => a.slug === slug) ?? null;
+}
+
+/**
+ * Das Menue der Kopf- und Fusszeile: die Hauptseiten, dazu /wissen, sobald es
+ * mindestens einen Artikel gibt. Die EINE Stelle fuer diese Bedingung — Kopf
+ * und Fuss fragen hier, nicht selbst.
+ */
+export function menueSeiten(): Seite[] {
+  return menue(alleArtikel().length > 0);
+}
+
+/** Die neusten Artikel, neuste zuerst — fuer „Aus dem Wissen“ auf der Startseite. */
+export function neusteArtikel(anzahl = 3): Artikel[] {
+  return neuste(alleArtikel(), anzahl);
+}
+
+/** Die anderen Artikel unter einem Artikel („Weiterlesen“): ohne ihn selbst, neuste zuerst (lib/wissenAuswahl.ts). */
+export function weitereArtikel(slug: string, anzahl = 3): Artikel[] {
+  return weitere(alleArtikel(), slug, anzahl);
 }
 
 /** „9. Oktober 2026“ */

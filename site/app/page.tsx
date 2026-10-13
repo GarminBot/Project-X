@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Abschnitt from "@/components/Abschnitt";
+import ArtikelKarten from "@/components/ArtikelKarten";
 import Bild from "@/components/Bild";
 import DieselbeZahl from "@/components/DieselbeZahl";
 import Faq from "@/components/Faq";
@@ -23,6 +24,7 @@ import { abschnitte } from "@/lib/kopf";
 import { alsJsonLd, strukturdaten, vorschau } from "@/lib/metadaten";
 import { MORGEN } from "@/lib/nachrichten";
 import { slug } from "@/lib/slug";
+import { neusteArtikel } from "@/lib/wissen";
 import { ZAHLEN } from "@/lib/zahlen";
 
 /**
@@ -35,8 +37,8 @@ import { ZAHLEN } from "@/lib/zahlen";
  * Rhythmus der Flaechen, damit die Seite beim Scrollen nicht wie eine Liste
  * wirkt: Foto (Hero) — Zahlen — Text mit Raster — Schritte in zwei Spalten —
  * Foto als Pause (Panorama) — Nacht mit drei Beweisen — Tagesfahrplan an der
- * Linie — Fotowand — Kette — Text mit Foto — Tafeln — Aufklapper — Foto
- * (Schluss).
+ * Linie — Fotowand — Kette — Text mit Foto — Tafeln — Bildkarten (die
+ * neusten Artikel, sobald es welche gibt) — Aufklapper — Foto (Schluss).
  */
 export function generateMetadata(): Metadata {
   const { kopf } = inhalt("start/hero.md");
@@ -127,6 +129,8 @@ export default function StartSeite() {
   const wissenschaft = inhalt("start/wissenschaft.md");
   const daten = inhalt("start/daten.md");
   const preise = inhalt("preise.md");
+  const wissen = inhalt("start/wissen.md").kopf;
+  const neuste = neusteArtikel(3);
   const fragen = startFragen();
   const gruender = abschnitte(inhalt("ueber.md").text).teile.find((t) => t.titel === "Wer dahinter steht" && t.text.trim().length > 0);
   const schluss = inhalt("start/schluss.md").kopf;
@@ -374,6 +378,25 @@ export default function StartSeite() {
           </div>
         </div>
       </Abschnitt>
+
+      {/*
+        11b. Aus dem Wissen: die neusten drei Artikel, dieselbe Karte wie auf
+        /wissen. Nach den Preisen und vor den Fragen — wer bis hier gelesen hat
+        und noch zoegert, liest nach, was hinter dem Plan steht. Ohne Artikel
+        kein Abschnitt.
+      */}
+      {neuste.length > 0 && (
+        <Abschnitt id="wissen" kicker={wissen.kicker} titel={wissen.titel} einleitung={wissen.untertitel}>
+          <div className="space-y-12">
+            <ArtikelKarten liste={neuste} reihe ebene={3} />
+            <div className="hebe">
+              <Knopf href="/wissen" art="leise">
+                {wissen.link || "Alle Artikel"}
+              </Knopf>
+            </div>
+          </div>
+        </Abschnitt>
+      )}
 
       {/* 12. FAQ, die acht haeufigsten */}
       <Abschnitt id="fragen" titel="Was vorher gefragt wird.">
