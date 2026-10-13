@@ -44,10 +44,9 @@ const KEINE_ARTIKELANSICHT = {
 const NUTZLAST = {
   slug: "tapering-marathon",
   titel: "Tapering vor dem Marathon: so viel, so wenig",
-  beschreibung: "Wie lange, wie stark und mit welcher Intensität du vor dem Marathon reduzierst — aus dem Referenzdokument, mit Regel-Nummern und Beispielwoche.",
+  beschreibung: "Wie lange, wie stark und mit welcher Intensität du vor dem Marathon reduzierst — mit Beispielwoche und den Zahlen, die Sniixx rechnet.",
   suchbegriff: "tapering marathon",
   markdown: "Erster Absatz. ".repeat(200),
-  regeln: ["R-31"],
 };
 
 test("die Fotos der Liste liegen alle unter site/public/fotos, und jedes Motiv dort ist gewaehlt oder begruendet ausgenommen", () => {
@@ -125,7 +124,9 @@ test("vom Vorschlag bis zur Seite: github.ts schreibt bild und appBild in den Ko
   const fremd = trenneKopf(artikelDatei({ ...NUTZLAST, datum: "2026-10-13", bild: 'hero"\nregeln: "R-99', appBild: "chat-zahl" })).kopf;
   assert.equal(fremd.bild, undefined);
   assert.equal(fremd.appbild, undefined);
-  assert.equal(fremd.regeln, "R-31");
+  // Seit dem 13.10.2026 traegt kein Artikel Regelnummern (web/lib/internesWissen.ts) —
+  // ein Feld regeln im Kopf koennte also nur aus dem Zeilenumbruch im bild stammen.
+  assert.equal(fremd.regeln, undefined);
 });
 
 test("die Anleitung der Routine sagt, wie man waehlt — und wo man die Fotos ansieht", () => {

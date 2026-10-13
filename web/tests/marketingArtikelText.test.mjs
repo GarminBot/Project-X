@@ -45,10 +45,9 @@ const SCHLUSS = `Du kannst Sniixx Coach ${T.PROBEZEIT_SATZ} testen, ohne Karte. 
 const NUTZLAST = {
   slug: "tapering-marathon",
   titel: "Tapering vor dem Marathon: so viel, so wenig",
-  beschreibung: "Wie lange, wie stark und mit welcher Intensität du vor dem Marathon reduzierst — aus dem Referenzdokument, mit Regel-Nummern und Beispielwoche.",
+  beschreibung: "Wie lange, wie stark und mit welcher Intensität du vor dem Marathon reduzierst — mit Beispielwoche und den Zahlen, die Sniixx rechnet.",
   suchbegriff: "tapering marathon",
   markdown: `${"Zehn Tage vor dem Rennen sinkt der Umfang, die Intensität bleibt. ".repeat(45)}\n\n${SCHLUSS}`,
-  regeln: ["R-31"],
   bild: "hero",
 };
 const schema = () => eintragVon("website.artikel").schema;

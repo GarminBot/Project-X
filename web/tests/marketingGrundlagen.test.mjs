@@ -90,7 +90,7 @@ test("die Rollen duerfen lesen — und wissen, dass nichts davon hinausgeht", ()
 
 test("ein Artikel traegt keine Regelnummern mehr — weder im Schema noch in der Datei", () => {
   const artikel = eintragVon("website.artikel");
-  const roh = { slug: "test-artikel", titel: "Ein Titel mit genug Zeichen", beschreibung: "B".repeat(60), suchbegriff: "test", markdown: "x".repeat(2600), regeln: ["R-14"] };
+  const roh = { slug: "test-artikel", titel: "Ein Titel mit genug Zeichen", beschreibung: "B".repeat(60), suchbegriff: "test", markdown: "x".repeat(2600), bild: "hero", regeln: ["R-14"] };
   const geprueft = artikel.schema.parse(roh);
   assert.equal("regeln" in geprueft, false, "ein mitgeschicktes Feld faellt weg");
   const datei = artikelDatei({ titel: "T", beschreibung: "B", suchbegriff: "s", markdown: "# M", datum: "2026-10-13" });
