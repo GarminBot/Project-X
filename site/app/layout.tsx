@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl()),
   title: { default: "Sniixx", template: "%s · Sniixx" },
   description:
-    "Ein Trainingsplan, der weiss, was gestern war. Sniixx verbindet Uhr, Kalender und Training zu einem Plan, der sich anpasst — nach Regeln zum Nachlesen.",
+    "Ein Trainingsplan, der weiss, was gestern war. Sniixx verbindet Uhr, Kalender und Training zu einem Plan, der sich anpasst — nach Regeln, nicht nach Gefühl.",
   // Bis zum Wechsel auf die Hauptdomain bleibt die Seite aus dem Index —
   // dieselbe Entscheidung wie in robots.txt, aus derselben Funktion.
   robots: indexieren() ? undefined : { index: false, follow: false },

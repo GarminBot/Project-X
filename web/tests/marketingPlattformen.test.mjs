@@ -249,7 +249,7 @@ test("Fehler der Plattform: kein Token im Fehlertext", async () => {
 
 test("GitHub: Artikel nur unter site/content/wissen, bestehender mit sha ersetzt, Inhalt als Base64", async () => {
   netzMit([json({ sha: "alt123" }), json({ commit: { sha: "neu456" } })]);
-  const inhalt = GH.artikelDatei({ titel: 'Tapering "richtig"', beschreibung: "B", suchbegriff: "tapering marathon", regeln: ["R-31"], markdown: "# Text", datum: "2026-10-09" });
+  const inhalt = GH.artikelDatei({ titel: 'Tapering "richtig"', beschreibung: "B", suchbegriff: "tapering marathon", markdown: "# Text", datum: "2026-10-09" });
   const r = await GH.artikelSchreiben(E, "tapering-marathon", inhalt, "Wissen: Tapering");
   assert.deepEqual(r, { commit: "neu456", pfad: "site/content/wissen/tapering-marathon.md", vorher: "alt123" });
   assert.equal(aufrufe[1].url, "https://api.github.com/repos/fynn/sniixx/contents/site/content/wissen/tapering-marathon.md");
@@ -258,6 +258,8 @@ test("GitHub: Artikel nur unter site/content/wissen, bestehender mit sha ersetzt
   assert.equal(body.branch, "main");
   assert.equal(Buffer.from(body.content, "base64").toString("utf8"), inhalt);
   assert.match(inhalt, /titel: "Tapering 'richtig'"/, "Anfuehrungszeichen brechen den Kopf nicht");
+  // Seit dem 13.10.2026 traegt kein Artikel mehr Regelnummern im Kopf (lib/internesWissen.ts).
+  assert.doesNotMatch(inhalt, /^regeln:/m);
   await assert.rejects(() => GH.artikelSchreiben(E, "../../web/proxy", "x", "y"), /Slug/);
 });
 

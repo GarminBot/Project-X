@@ -11,14 +11,27 @@
 // Repo belegt: das Markenbuch (Signalrot, Ton), die Aussagen der Website
 // (site/content — jede mit Abschnitt als Quelle), Zielgruppen und Konkurrenz
 // als ANNAHMEN markiert, und deine Entscheidungen vom 09.10.2026. Zahlen, die
-// sich aendern koennen (Regeln, Sportarten), kommen aus dem Code.
+// sich aendern koennen (Sportarten, Preise), kommen aus dem Code.
+//
+// ── NACHFUEHREN (bereinigeWissen) ────────────────────────────────────────────
+//
+// Die Saat greift nur bei leerer Tabelle — in Produktion lagen deshalb am
+// 13.10.2026 noch die Eintraege vom 09.10., die das Dokument als Verkaufsargument
+// nannten ("Referenzdokument mit 81 nummerierten Regeln", "SEO aus dem
+// Referenzdokument", "Regeln, die du nachlesen kannst"), dazu fuenf Notizen der
+// Rollen mit Regel- und Abschnittsnummern. Seit die Trainingsgrundlagen intern
+// sind (lib/internesWissen.ts), fuehrt jeder Takt nach: ein Saat-Eintrag, der
+// sie nennt, bekommt den Text der aktuellen Saat; eine Notiz wird gefiltert und,
+// wenn danach noch etwas darauf zeigt, abgeschaltet (aktiv = false, nicht
+// geloescht — du siehst sie weiter).
 
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { marketingWissen } from "@/db/schema";
 import { SPORTS } from "../framework";
-import { fullFrameworkDoc } from "../frameworkDoc";
+import { nenntGrundlagen, ohneDokumentVerweise } from "../internesWissen";
 import { PREISLISTE } from "./preisliste";
+import { WOERTLICH_AB } from "./grundlagenSchutz";
 
 export const WISSEN_ARTEN = ["vorgabe", "marke", "aussage", "zielgruppe", "konkurrenz", "erkenntnis", "experiment", "bericht", "auftrag", "kreativ"] as const;
 export type WissenArt = (typeof WISSEN_ARTEN)[number];
@@ -36,25 +49,18 @@ export const WISSEN_NAMEN: Record<WissenArt, string> = {
   kreativ: "Kreativ-Vorschläge",
 };
 
-/** Die Regeln des Referenzdokuments zaehlen wie die Website (site/lib/zahlen.ts). */
-export function regelAnzahl(): number {
-  try {
-    return new Set([...fullFrameworkDoc().matchAll(/^\| (R-\d{2}) \|/gm)].map((m) => m[1])).size;
-  } catch {
-    return 0;
-  }
-}
-
 type Saat = { art: WissenArt; titel: string; text: string; quelle: string };
 
 export function saatEintraege(): Saat[] {
-  const regeln = regelAnzahl();
   const sportarten = SPORTS.map((s) => s.label).join(", ");
   const p = PREISLISTE;
   return [
     // ── Vorgaben (Entscheidungen vom 09.10.2026) ────────────────────────────
     { art: "vorgabe", titel: "Zielgrösse", text: "Gewinn aus Marketing maximieren, nicht den ROAS. Jede Kundengruppe zahlt ihre Werbekosten innert der eingestellten Frist zurück; entscheidend ist der nächste Franken.", quelle: "Entscheid 09.10.2026 (A1)" },
-    { art: "vorgabe", titel: "Organisch zuerst", text: "Solange kein Abo gemessen ist: SEO aus dem Referenzdokument, Instagram, Empfehlungen und Runclubs. Bezahlte Werbung nur als kleines, sauber gemessenes Experiment (Startbudget 100 CHF/Monat, sobald freigegeben).", quelle: "Entscheid 09.10.2026 (A2, A4)" },
+    { art: "vorgabe", titel: "Organisch zuerst", text: "Solange kein Abo gemessen ist: SEO mit eigenem Fachwissen, Instagram, Empfehlungen und Runclubs. Bezahlte Werbung nur als kleines, sauber gemessenes Experiment (Startbudget 100 CHF/Monat, sobald freigegeben).", quelle: "Entscheid 09.10.2026 (A2, A4)" },
+    // Bewusst ohne die Woerter, die nenntGrundlagen sucht — sonst schaltete
+    // bereinigeWissen genau diese Vorgabe ab.
+    { art: "vorgabe", titel: INTERNE_GRUNDLAGEN_TITEL, text: `Die Trainingsgrundlagen von Sniixx sind intern. Nutze sie als Quelle, damit jede Fachaussage stimmt — aber nach aussen nennst du sie nie: weder als Dokument noch mit ihren Nummern oder ihrer Anzahl, und nie im Wortlaut (ab ${WOERTLICH_AB} Wörtern am Stück sperrt der Code). Erkläre in eigenen Worten, als Sportwissenschaft, die Sniixx in Code rechnet.`, quelle: "Entscheid des Inhabers 13.10.2026" },
     { art: "vorgabe", titel: "Region", text: "Werbung und Inhalte für die Deutschschweiz. Keine Kampagnen für Deutschland oder Österreich.", quelle: "Entscheid 09.10.2026 (A7)" },
     { art: "vorgabe", titel: "Keine erfundenen Menschen und Ergebnisse", text: "Keine KI-generierten Personen, keine erfundenen Kundenstimmen, keine erfundenen Vorher-nachher-Ergebnisse. Bilder sind echte App-Screenshots aus dem Demo-Konto oder lizenzierte Schweizer Fotos.", quelle: "AUFTRAG-MARKETING-AGENTUR.md Abschnitt 11" },
     { art: "vorgabe", titel: "Keine Kaltakquise", text: "Keine Massen-Nachrichten an Fremde. Jede Nachricht an einen Menschen ist ein Entwurf, den der Inhaber selbst verschickt.", quelle: "AUFTRAG-MARKETING-AGENTUR.md Abschnitt 11" },
@@ -64,10 +70,10 @@ export function saatEintraege(): Saat[] {
     { art: "marke", titel: "Name", text: "„Sniixx“ bzw. „Sniixx Coach“ für die App, „Sniixx Sync“ für die iOS-App. Nie anders geschrieben.", quelle: "CLAUDE.md, Einwilligung/Marke 24.09.2026" },
     { art: "marke", titel: "Ton", text: "Du-Form, Schweizer Schreibweise (ss statt ß), direkt, sachkundig, ruhig. Keine Superlative, keine Ausrufezeichen-Ketten, höchstens ein Emoji. Ehrlich, auch wo es weniger glänzt („Im Alltag getestet sind heute Laufen, Rad und Motocross“).", quelle: "site/content, Entscheid M6/M11" },
     { art: "marke", titel: "Farben und Schrift (Signalrot)", text: "Signalrot #D92B20 (Fläche, Knopf), Hellrot #FF5A4F (Rot auf dunklem Grund), Russ #1A0F0E (dunkler Grund), Tinte #1C1414 (Text), Papier #FAF7F6 (heller Grund). Eine Schrift: Schibsted Grotesk (800 Titel, 600 Knöpfe). Rot heisst nie „gut“ — positive Zahlen nicht rot.", quelle: "CLAUDE.md, Design Signalrot 25.09.2026" },
-    { art: "marke", titel: "Kernsatz", text: "„Ein Trainingsplan, der weiss, was gestern war.“ Untertitel: Sniixx Coach verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich anpasst — nach Regeln, die du nachlesen kannst.", quelle: "site/content/start/hero.md" },
+    { art: "marke", titel: "Kernsatz", text: "„Ein Trainingsplan, der weiss, was gestern war.“ Untertitel: Sniixx Coach verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich anpasst — nach sportwissenschaftlichen Regeln, nicht nach Gefühl.", quelle: "site/content/start/hero.md" },
 
     // ── Belegte Aussagen (Website) ──────────────────────────────────────────
-    { art: "aussage", titel: "Regeln als Dokument", text: `Hinter Sniixx liegt ein sportwissenschaftliches Referenzdokument mit ${regeln} nummerierten Regeln (Periodisierung, Zonen, Tapering, Erholung, Ernährung), jede mit Begründung. Sie werden in Code gerechnet; das Sprachmodell formuliert, es erfindet nicht.`, quelle: "site/content/start/unterschiede.md, fakten.md" },
+    { art: "aussage", titel: "Regeln im Code", text: "Hinter Sniixx steckt Sportwissenschaft (Periodisierung, Zonen, Tapering, Erholung, Ernährung), in Code gerechnet; das Sprachmodell formuliert, es erfindet nicht. Die Grundlagen selbst sind intern — keine Zahl, kein Dokument, keine Nummern.", quelle: "site/content/start/unterschiede.md, fakten.md" },
     { art: "aussage", titel: "Eine Zahl, eine Quelle", text: "App und Coach lesen dieselbe Zeile: was du im Chat fragst, stimmt mit dem überein, was die App zeigt.", quelle: "site/content/start/fakten.md" },
     { art: "aussage", titel: "Der Coach ändert den Plan", text: "Sagt man dem Coach, dass ein Match dazugekommen ist, trägt er es ein und passt die Woche an — danach steht es so in der App, nicht als Vorschlag im Chat. Dasselbe für Mahlzeiten, Gesundheitswerte, Termine, Einstellungen.", quelle: "site/content/start/unterschiede.md" },
     { art: "aussage", titel: "Trainingsplan", text: "Zwei Wochen im Voraus, Tag für Tag, mit Dauer, Typ und Ziel. Auf Wunsch als strukturiertes Training auf die Garmin-Uhr.", quelle: "site/content/start/funktionen.md" },
@@ -92,6 +98,44 @@ export function saatEintraege(): Saat[] {
     // ── Konkurrenz (nie in Werbung nennen — keine Vergleiche ohne Beleg) ───
     { art: "konkurrenz", titel: "Überblick", text: "2PEAK (adaptive Trainingspläne aus der Schweiz), Runna (Lauf-App mit Plänen), TrainingPeaks (Plattform, oft mit menschlichem Trainer), Garmin Coach (kostenlose Pläne in Garmin Connect), Athletica, Humango. Nur zur Einordnung — in keinem Text nennen oder vergleichen (UWG).", quelle: "Saat (Annahme, nicht geprüft)" },
   ];
+}
+
+/** Saat-Eintraege, die frueher anders hiessen — damit der alte Eintrag seinen neuen Text findet. */
+const FRUEHERE_TITEL: Record<string, string> = { "Regeln als Dokument": "Regeln im Code" };
+
+/** Die Vorgabe vom 13.10.2026 — in Produktion nachgetragen, weil die Saat dort nicht mehr greift. */
+export const INTERNE_GRUNDLAGEN_TITEL = "Interne Trainingsgrundlagen";
+
+/**
+ * Fuehrt das Wissen nach, wo es die internen Trainingsgrundlagen nennt (siehe
+ * Kopf). Gibt die Zahl geaenderter Eintraege zurueck. Laeuft in jedem Takt;
+ * ohne Fund ist es eine Leseabfrage.
+ */
+export async function bereinigeWissen(): Promise<number> {
+  const saat = new Map(saatEintraege().map((e) => [e.titel, e]));
+  let geaendert = 0;
+  // Die Vorgabe genau einmal nachtragen — auch nicht wieder, wenn du sie
+  // abgeschaltet hast (gesucht wird ohne Blick auf aktiv).
+  const [vorhanden] = await db.select({ id: marketingWissen.id }).from(marketingWissen).where(eq(marketingWissen.titel, INTERNE_GRUNDLAGEN_TITEL)).limit(1);
+  const vorgabe = saat.get(INTERNE_GRUNDLAGEN_TITEL);
+  if (!vorhanden && vorgabe) {
+    await db.insert(marketingWissen).values({ ...vorgabe, von: "saat" });
+    geaendert++;
+  }
+  const zeilen = await db.select().from(marketingWissen).where(eq(marketingWissen.aktiv, true));
+  for (const z of zeilen) {
+    if (!nenntGrundlagen(z.titel) && !nenntGrundlagen(z.text)) continue;
+    const neu = z.von === "saat" ? saat.get(FRUEHERE_TITEL[z.titel] ?? z.titel) : undefined;
+    const titel = neu?.titel ?? ohneDokumentVerweise(z.titel, { streng: true });
+    const text = neu?.text ?? ohneDokumentVerweise(z.text, { streng: true });
+    const bleibt = !nenntGrundlagen(titel) && !nenntGrundlagen(text);
+    await db
+      .update(marketingWissen)
+      .set(bleibt ? { titel, text, updatedAt: new Date() } : { aktiv: false, updatedAt: new Date() })
+      .where(eq(marketingWissen.id, z.id));
+    geaendert++;
+  }
+  return geaendert;
 }
 
 /** Legt die Saat an, wenn die Tabelle leer ist. Gibt die Zahl neuer Eintraege zurueck. */

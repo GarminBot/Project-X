@@ -12,7 +12,7 @@ beschreibung: Sniixx Intelligence, Einzelfirma in Künten AG, Inhaber Fynn Zumst
 
 ## Was Sniixx ist
 
-Ein Trainingsbegleiter für Ausdauer- und Fitnesssport, gebaut in Künten im Aargau. Sniixx verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich täglich anpasst — nach Regeln, die in einem Dokument stehen und in Code gerechnet werden. Das Sprachmodell formuliert; es erfindet nicht.
+Ein Trainingsbegleiter für Ausdauer- und Fitnesssport, gebaut in Künten im Aargau. Sniixx verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich täglich anpasst — nach Regeln, die in Code gerechnet werden. Das Sprachmodell formuliert; es erfindet nicht.
 
 ## Wo Sniixx heute steht
 

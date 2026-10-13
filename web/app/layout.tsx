@@ -49,7 +49,7 @@ export const metadata: Metadata = {
     template: "%s — Sniixx",
   },
   description:
-    "Trainingsbegleiter für Ausdauer- und Fitness-Sportarten. Die Trainingsregeln stehen als Dokument im Produkt und werden gerechnet — das Sprachmodell formuliert.",
+    "Trainingsbegleiter für Ausdauer- und Fitness-Sportarten. Die Trainingsregeln werden in Code gerechnet — das Sprachmodell formuliert.",
   openGraph: {
     siteName: "Sniixx",
     locale: "de_CH",

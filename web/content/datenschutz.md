@@ -4,7 +4,7 @@ untertitel: Was Sniixx über dich speichert, wo es liegt, wer es sieht und wie d
 beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesundheits- und Trainingsdaten, Speicherort, Sprachmodelle, Löschung.
 ---
 
-Stand: 9. Oktober 2026
+Stand: 13. Oktober 2026
 
 ## Wer verantwortlich ist
 
@@ -20,7 +20,7 @@ Sniixx befindet sich im Aufbau; die Registrierung ist offen. Lädst du jemanden 
 
 ## Was Sniixx ist
 
-Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Er liest deine Trainings- und Gesundheitsdaten aus den Geräten und Diensten, die du selbst verbindest, rechnet daraus nach festen, nachlesbaren Regeln einen Trainingsplan und Hinweise, und lässt ein Sprachmodell diese in Worte fassen. Sniixx ist **keine medizinische Anwendung**, stellt keine Diagnosen und ersetzt keinen Arzt.
+Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Er liest deine Trainings- und Gesundheitsdaten aus den Geräten und Diensten, die du selbst verbindest, rechnet daraus nach festen Regeln einen Trainingsplan und Hinweise, und lässt ein Sprachmodell diese in Worte fassen. Sniixx ist **keine medizinische Anwendung**, stellt keine Diagnosen und ersetzt keinen Arzt.
 
 ## Welche Daten anfallen
 

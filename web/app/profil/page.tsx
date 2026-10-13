@@ -151,16 +151,7 @@ export default async function ProfilPage({
         <Abschnitt
           id="sport"
           titel="Dein Sport"
-          satz={
-            <>
-              Sportart und Level bestimmen, wie dein Coach Zonen, Inhalte, Tapering und Ernährung
-              herleitet — nach dem{" "}
-              <Link href="/framework" className="underline decoration-hairline underline-offset-2 hover:text-ink">
-                Trainings-Wissenschafts-Framework
-              </Link>
-              .
-            </>
-          }
+          satz="Sportart und Level bestimmen, wie dein Coach Zonen, Inhalte, Tapering und Ernährung herleitet."
         >
           <div className="space-y-5">
             <AutoWahl
@@ -444,8 +435,8 @@ export default async function ProfilPage({
             <div className="mt-3 max-w-[80ch] space-y-2 border-t border-hairline pt-3 text-[12.5px] leading-relaxed text-muted">
               <p>
                 <span className="text-ink">Was ich damit nicht mache:</span> dein Training nach
-                Zyklusphase steuern. Dazu steht im Trainingswissenschafts-Dokument nichts und die
-                Studienlage ist umstritten — ich würde mir die Regel also ausdenken.
+                Zyklusphase steuern. Die Studienlage dazu ist umstritten — ich würde mir die Regel
+                also ausdenken.
               </p>
               <p>
                 Das sind besonders geschützte Gesundheitsdaten. Ohne deine Zustimmung werden sie{" "}

@@ -1,9 +1,9 @@
 ---
 kicker: Die Wissenschaft dahinter
-titel: Ein Dokument, das man nachlesen kann.
+titel: Sportwissenschaft, in Code gerechnet.
 link: Mehr zur Wissenschaft
 ---
 
-Achtzehn Abschnitte, {{regeln}} nummerierte Regeln mit Auslöser, Aktion und Verweis. Trainingslast nach dem Modell von Banister, Überlastung nach festen Schwellen gegen deine eigene Norm, Tapering vor A-Wettkämpfen, Kraft als fester Wochenbestandteil. Dazu eine Ergänzung für Athletinnen mit {{regeln_athletinnen}} eigenen Regeln.
+Trainingslast nach dem Modell von Banister, Überlastung nach festen Schwellen gegen deine eigene Norm, Tapering vor A-Wettkämpfen, Kraft als fester Wochenbestandteil — und eigene Regeln für Athletinnen.
 
-Das Dokument liegt in der App und wird beim Planen mitgegeben. Was es nicht hergibt, sagt es selbst: Wo die Studienlage dünn ist, steht das dabei — statt einer Zahl, die sicher klingt.
+Das Sprachmodell bekommt das fertige Urteil und plant innerhalb dieser Grenzen. Wo die Studienlage dünn ist, rechnet Sniixx vorsichtig — statt einer Zahl, die sicher klingt.

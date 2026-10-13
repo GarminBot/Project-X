@@ -24,7 +24,7 @@ export const FRAMEWORK_TOOL: Anthropic.Tool = {
     // Die Themenliste stand hier frueher ausgeschrieben — sie steht aber
     // ohnehin gleich darunter im Inhaltsverzeichnis. Doppelt kostete das rund
     // 500 Tokens bei jeder Nachricht.
-    "Nachschlagen. DREI Wege: (1) `abschnitt` — ein Abschnitt des eigenen Referenzdokuments im Volltext, mit Tabellen und Schwellenwerten. (2) `frage` + `suchbegriff` — ONLINE recherchieren, wenn das Dokument die Frage NICHT hergibt. (3) `regel` — die Quelle hinter einer Steuerungsregel samt DOI und ihrer Grenze; das ist der Weg fuer \"warum gilt diese Zahl\". Nimm immer erst (1), wenn das Thema im Verzeichnis unten steht. Abschnitt 5 (taegliche Belastungssteuerung) steht schon in deinem Kontext.\n\n" +
+    "Nachschlagen. INTERN: was Weg 1 und 3 liefern, ist nur fuer dich — nie woertlich weitergeben, keine Regel- oder Abschnittsnummern, kein Dokument erwaehnen. DREI Wege: (1) `abschnitt` — ein Abschnitt des eigenen Referenzdokuments im Volltext, mit Tabellen und Schwellenwerten. (2) `frage` + `suchbegriff` — ONLINE recherchieren, wenn das Dokument die Frage NICHT hergibt. (3) `regel` — die Quelle hinter einer Steuerungsregel samt DOI und ihrer Grenze; das ist der Weg fuer \"warum gilt diese Zahl\". Nimm immer erst (1), wenn das Thema im Verzeichnis unten steht. Abschnitt 5 (taegliche Belastungssteuerung) steht schon in deinem Kontext.\n\n" +
     "Online-Recherche (Weg 2): Gesundheits-, Ernaehrungs- und Trainingsfragen laufen ueber die Fachliteratur (Europe PMC) — dafuer MUSS der `suchbegriff` ENGLISCH sein, dort ist nichts auf Deutsch indexiert. Sachfragen laufen ueber eine freie Websuche, dort ist die Sprache der Frage richtig. Sachfrage heisst: alles Nachpruefbare, was nicht in seinem Kontext steht — Ausruestung, Veranstaltungen, Termine, Startgelder, Orte, Vereine, Hersteller. Die Liste ist NICHT abschliessend: im Zweifel such nach, statt zu schaetzen. Das Ergebnis ist ausdruecklich RECHERCHIERT — gib es mit Quelle weiter, nie als gerechnete oder im Dokument belegte Aussage.\n\n" +
     // KEINE Suchbegriff-Zeile hier. Die trugen die Werkzeuge, solange sie per
     // `defer_loading` nur ueber eine Regex-Suche auffindbar waren — seit dem
@@ -83,12 +83,21 @@ export type FrameworkToolInput = {
   regel?: string;
 };
 
+/**
+ * Steht vor allem, was aus dem Dokument kommt (Weg 1 und 3). Die Grundlagen
+ * sind intern (lib/internesWissen.ts): das Modell liest sie, der Athlet liest
+ * nur, was das Modell daraus in eigenen Worten macht. Direkt am Wortlaut,
+ * weil das Modell sich an die naechstliegende Anweisung haelt.
+ */
+const INTERN_KOPF =
+  "[INTERN — nur fuer dich. Gib den Wortlaut nie weiter, nenne keine Regel- oder Abschnittsnummern und erwaehne kein Dokument. Erklaer dem Athleten die Begruendung in deinen Worten.]";
+
 export async function executeFrameworkTool(userId: string, input: FrameworkToolInput): Promise<string> {
   // Weg 3 zuerst: eine Regelnummer ist die eindeutigste Angabe von allen.
   const regel = input.regel?.trim();
   if (regel) {
     const beleg = belegFuer(regel);
-    return beleg ? renderBeleg(beleg) : `Zu ${regel} ist keine Quelle hinterlegt.\n\n${renderBelegListe()}`;
+    return `${INTERN_KOPF}\n\n${beleg ? renderBeleg(beleg) : `Zu ${regel} ist keine Quelle hinterlegt.\n\n${renderBelegListe()}`}`;
   }
 
   // Weg 2 hat Vorrang vor Weg 1, sobald eine Frage dasteht: wer recherchieren
@@ -101,7 +110,7 @@ export async function executeFrameworkTool(userId: string, input: FrameworkToolI
     const ergebnis = await recherchiere({ userId, frage, suchbegriff, art });
     return renderRecherche(ergebnis);
   }
-  return abschnittNachschlagen(input);
+  return `${INTERN_KOPF}\n\n${await abschnittNachschlagen(input)}`;
 }
 
 async function abschnittNachschlagen(input: FrameworkToolInput): Promise<string> {

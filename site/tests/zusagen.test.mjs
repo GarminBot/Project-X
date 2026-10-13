@@ -181,13 +181,74 @@ test("die Sportarten auf der Website sind die der App, vollstaendig", () => {
   assert.equal(PLATZHALTER.sportarten_anzahl, String(SPORTS.length));
 });
 
-test("die Anzahl Regeln kommt aus dem Referenzdokument", () => {
-  const doc = readFileSync(path.join(WEB, "docs", "TRAININGSWISSENSCHAFT.md"), "utf8");
-  const zeilen = new Set([...doc.matchAll(/^\| (R-\d{2}) \|/gm)].map((m) => m[1]));
-  assert.equal(ZAHLEN.regeln, zeilen.size);
-  assert.ok(ZAHLEN.regeln >= 50, "das Register ist kleiner als erwartet — Tabellenformat geaendert?");
-  const start = gerendert(path.join(SITE, "content", "start", "fakten.md"));
-  assert.ok(start.includes(`${zeilen.size} nummerierte Regeln`), "fakten.md nennt die Regelzahl nicht aus dem Dokument");
+test("wie weit der Plan reicht, kommt aus dem Code", () => {
+  assert.equal(ZAHLEN.plan_tage, Number(konstante("plan.ts", /export const PLAN_TAGE\s*=\s*(\d+)/)));
+  assert.ok(ZAHLEN.plan_tage >= 7, "der Plan reicht weniger als eine Woche — Definition verschoben?");
+});
+
+// Die Trainingsgrundlagen sind seit dem 13.10.2026 intern (web/lib/
+// internesWissen.ts): die Website nennt sie nicht, verlinkt sie nicht und
+// zitiert keine ihrer Nummern — weder in den Texten noch in den Seiten und
+// Grafiken, noch in einem Wissensartikel der Marketing-Zentrale.
+const DOKUMENT_VERWEISE = [
+  /Referenzdokument/i,
+  /Trainings-?wissenschafts?-?(Framework|Dokument)/i,
+  /Regelwerk/i,
+  /(?<![\w-])RF?-\d{2}[a-z]?(?!\w)/,
+  /Abschnitt(e|s)? \d/,
+  /\/framework\b/,
+  /\bFramework\b/,
+  /nummerierte Regeln/i,
+  /\{\{regeln/,
+  /Regelnummer/i,
+  // "nach Regeln, die du nachlesen kannst" stand bis zum 13.10. im Untertitel und im Vorschaubild.
+  /nachles|nachzules|zum Nachlesen/i,
+  /(als|einem) Dokument (im Produkt|stehen)|das Dokument vorsieht/i,
+];
+
+function quellen(dir, aus = []) {
+  for (const name of readdirSync(dir)) {
+    const p = path.join(dir, name);
+    if (statSync(p).isDirectory()) quellen(p, aus);
+    else if (/\.(md|tsx?|txt|xml|json)$/.test(name)) aus.push(p);
+  }
+  return aus;
+}
+
+/** Kommentare raus: was im Quelltext erklaert wird, sieht kein Besucher. */
+function ohneKommentare(text) {
+  return text
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, "")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "")
+    .replace(/^#.*$/gm, "");
+}
+
+test("keine Seite, kein Text und keine Grafik der Website nennt die Trainingsgrundlagen", () => {
+  const funde = [];
+  const dateien = [
+    ...alleTexte(),
+    ...quellen(path.join(SITE, "app")),
+    ...quellen(path.join(SITE, "components")),
+    ...quellen(path.join(SITE, "public")).filter((p) => !p.includes(`${path.sep}bilder${path.sep}`) && !p.includes(`${path.sep}fotos${path.sep}`)),
+  ];
+  for (const datei of dateien) {
+    const text = ohneKommentare(datei.endsWith(".md") ? gerendert(datei) : roh(datei));
+    for (const muster of DOKUMENT_VERWEISE) {
+      const m = text.match(muster);
+      if (m) funde.push(`${rel(datei)}: „${m[0]}" — …${text.slice(Math.max(0, m.index - 40), m.index + 40).replace(/\s+/g, " ")}…`);
+    }
+  }
+  assert.deepEqual(funde, []);
+});
+
+test("kein Wissensartikel traegt mehr Regelnummern im Kopf", () => {
+  const dir = path.join(SITE, "content", "wissen");
+  if (!existsSync(dir)) return;
+  for (const name of readdirSync(dir).filter((n) => n.endsWith(".md"))) {
+    const { kopf } = trenneKopf(roh(path.join(dir, name)));
+    assert.equal(kopf.regeln, undefined, `wissen/${name}: Feld "regeln" im Kopf`);
+  }
 });
 
 test("jeder Abschnitt aus AUFTRAG-MARKETING-SEITE.md, Abschnitt 3, existiert als Datei", () => {

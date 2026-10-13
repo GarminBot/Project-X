@@ -21,6 +21,7 @@ import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
 import { ladePlanSicht, getPlanAdherence } from "@/lib/plan";
 import { appendUserNote, coachTools, dispatchMitBeilagen, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "@/lib/coachTools";
 import { mitBeilagen } from "@/lib/chatMarker";
+import { ohneDokumentVerweise, verweisFilter } from "@/lib/internesWissen";
 import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
 import {
   addCoachMessage,
@@ -506,7 +507,10 @@ ${ernaehrungOut.text}</jetzt>` },
   const uebernehmen = (controller: ReadableStreamDefaultController<Uint8Array>) => {
     if (!rundenText) return;
     fullReply += rundenText;
-    controller.enqueue(encoder.encode(rundenText));
+    // Ohne Verweis auf die internen Grundlagen (lib/internesWissen.ts).
+    // fullReply bleibt roh: gespeichert wird ueber addCoachMessage, und das
+    // filtert dieselbe Fassung noch einmal.
+    controller.enqueue(encoder.encode(ohneDokumentVerweise(rundenText)));
     rundenText = "";
   };
 
@@ -724,6 +728,10 @@ ${ernaehrungOut.text}</jetzt>` },
         // Kontext auf und wuesste von den Aenderungen nichts.
         if (toolLoopFailed && !toolsPending && !fullReply.trim()) {
           zaehleAufruf(turnLog);
+          // Gestreamt wird Stueck fuer Stueck — der Filter haelt das Ende
+          // zurueck, bis klar ist, ob dort ein Verweis auf die internen
+          // Grundlagen beginnt (lib/internesWissen.ts).
+          const strom = verweisFilter();
           const fallbackFinal = await chatAufruf({
             model: routing.model,
         herkunft: routing.entscheidung.herkunft,
@@ -747,7 +755,8 @@ ${ernaehrungOut.text}</jetzt>` },
             messages: chatMessages,
             onText: (delta) => {
               fullReply += delta;
-              controller.enqueue(encoder.encode(delta));
+              const raus = strom.schreib(delta);
+              if (raus) controller.enqueue(encoder.encode(raus));
             },
             // Bricht der Stream nach den ersten Tokens ab und ein neuer Versuch
             // startet (Wiederholung oder Kreuz-Rueckfall), waere der Halbsatz
@@ -756,13 +765,18 @@ ${ernaehrungOut.text}</jetzt>` },
             // Fragment als Abbruch erkennbar, und der Puffer startet leer.
             onNeustart: () => {
               fullReply = "";
+              strom.neustart();
               controller.enqueue(encoder.encode("\n\n(Der erste Anlauf brach ab — neuer Versuch:)\n\n"));
             },
           });
+          const fallbackRest = strom.ende();
+          if (fallbackRest) controller.enqueue(encoder.encode(fallbackRest));
           merkeVerbrauch(turnLog, fallbackFinal.usage);
           await protokolliereNutzung({ userId: user.sub, model: fallbackFinal.model, label: "chat", usage: fallbackFinal.usage, fallbackFrom: fallbackFinal.rueckfall ? routing.model : null, fallbackGrund: fallbackFinal.rueckfallGrund ?? null, provider: fallbackFinal.provider, durationMs: fallbackFinal.dauerMs, ...(fallbackFinal.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
         } else if (toolsPending || !fullReply.trim()) {
           turnLog.closingUsed = true;
+          // Wie beim Rueckfall oben: Stueck fuer Stueck, mit Rueckhalt am Ende.
+          const strom = verweisFilter();
           // ABSCHLUSS OHNE TOOLS: nutzte das Modell in JEDER erlaubten Runde
           // ein Werkzeug, endete die Schleife, ohne je nach der Antwort an den
           // Athleten zu fragen — übrig blieb nur der (meist leere) Text neben
@@ -796,11 +810,13 @@ ${ernaehrungOut.text}</jetzt>` },
               messages: withClosingRequest(currentMessages),
               onText: (delta) => {
                 fullReply += delta;
-                controller.enqueue(encoder.encode(delta));
+                const raus = strom.schreib(delta);
+                if (raus) controller.enqueue(encoder.encode(raus));
               },
               // Siehe den Rueckfall-Zweig oben — gleicher Review-Befund.
               onNeustart: () => {
                 fullReply = "";
+                strom.neustart();
                 controller.enqueue(encoder.encode("\n\n(Der erste Anlauf brach ab — neuer Versuch:)\n\n"));
               },
             });
@@ -810,6 +826,10 @@ ${ernaehrungOut.text}</jetzt>` },
             console.error("Abschluss-Antwort nach Tool-Nutzung fehlgeschlagen:", err);
             turnLog.error = `Abschluss: ${err instanceof Error ? err.message : String(err)}`;
           }
+          // Auch nach einem Abbruch: was zurueckgehalten wurde, gehoert zur
+          // Antwort und steht ohnehin in fullReply.
+          const abschlussRest = strom.ende();
+          if (abschlussRest) controller.enqueue(encoder.encode(abschlussRest));
         }
 
         // IMMER eine Antwort speichern — auch wenn nichts Brauchbares kam.

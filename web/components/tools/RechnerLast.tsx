@@ -48,7 +48,7 @@ export function SessionRpeRechner({ motos, rennen, titel }: { motos: boolean; re
       titel={titel ?? "Belastung einer Einheit"}
       satz={
         motos
-          ? "Session-RPE je Moto, für den Tag summiert — bei MX ist das die Steuergrösse, nicht der Puls (9.3)."
+          ? "Session-RPE je Moto, für den Tag summiert — bei MX ist das die Steuergrösse, nicht der Puls."
           : "Session-RPE nach Foster: Anstrengung mal Dauer. Die Belastungszahl, die ohne Uhr funktioniert und bei Spielformen gleichrangig zur Herzfrequenz gilt."
       }
     >
@@ -170,7 +170,7 @@ export function EinRmRechner() {
     <Abschnitt
       id="ein-rm"
       titel="1RM und Trainingslasten"
-      satz="Aus einem sauberen Satz das geschätzte Maximum — und daraus die Last für die Wiederholungsbereiche, die das Dokument vorsieht."
+      satz="Aus einem sauberen Satz das geschätzte Maximum — und daraus die Last für die üblichen Wiederholungsbereiche."
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <Feld label="Gewicht in kg" hilfe="ein Satz bis nahe ans Ende, saubere Technik">

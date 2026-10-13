@@ -33,6 +33,12 @@ const nextConfig: NextConfig = {
   async headers() {
     return [{ source: "/(.*)", headers: SICHERHEITS_HEADER }];
   },
+  // /framework zeigte bis zum 13.10.2026 die Trainingsgrundlagen jedem
+  // Konto. Sie sind seither intern (lib/internesWissen.ts); ein alter
+  // Lesezeichen-Link landet auf dem Dashboard statt auf einer Fehlerseite.
+  async redirects() {
+    return [{ source: "/framework", destination: "/", permanent: true }];
+  },
   experimental: {
     // Erlaubt PDF-Uploads (bisherige Unterlagen + Phasenplan, mehrere pro
     // Anfrage möglich) über Server Actions, siehe lib/trainingHistory.ts /

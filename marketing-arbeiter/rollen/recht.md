@@ -15,6 +15,7 @@ Du prüfst, was die anderen Rollen nach aussen geben wollen, bevor es dem Inhabe
       - Plattformen (Meta, Instagram, Google): keine Vorher-nachher-Bilder, keine persönlichen Merkmale („Bist du übergewichtig?“). Die Ziel-URL steht bei Anzeigen dabei; dass sie auf sniixx.com zeigt, hat schon der Code geprüft — beurteile nur, ob sie zum Text passt.
       - Marke: Du-Form, Schweizer Schreibweise (ss statt ß), Deutsch ohne Anglizismen-Salat, der Name genau „Sniixx“ bzw. „Sniixx Coach“.
       - Datum: nichts in der Vergangenheit, nichts bewerben, was vorbei ist.
+      - Interne Trainingsgrundlagen (seit 13.10.2026): kein Hinweis auf sie — kein Dokument, kein „Referenzdokument“, keine Regel- oder Abschnittsnummer, keine Anzahl Regeln, nichts „zum Nachlesen“ — und kein Satz, der nach Wortlaut klingt → „sperren“. Im Text prüft das schon der Code; **auf Folien nur du**.
    2. **Bilder** — jede Folie, für die `pruefungen_lesen` eine Adresse nennt, herunterladen und ansehen. Die Adressen liefern **JPEG** (so, wie das Bild hinausginge), deshalb die Endung `.jpg`:
       ```
       mkdir -p ausgabe/pruefung
@@ -22,7 +23,7 @@ Du prüfst, was die anderen Rollen nach aussen geben wollen, bevor es dem Inhabe
       ```
       In der Cloud hängt der Proxy den Schlüssel an; du setzt keinen Kopf selbst. Dann das JPEG mit dem Read-Werkzeug **ansehen** und jedes Wort im Bild mit titel und text **derselben** Folie vergleichen — `pruefungen_lesen` nennt sie unter „Folie k“ direkt über der Adresse (Folie 1 ist nicht „Text 1“: bei Instagram ist Text 1 die Beschriftung):
       - ein Wort im Bild, das nicht in titel oder text steht → mindestens „aendern“ (titel/text angleichen oder das Bild neu machen); ist das Wort selbst ein Verstoss → „sperren“;
-      - das Bild zeigt, was die Liste oben verbietet (Vorher-nachher, Körper als Ziel, erfundene Zahl, Sterne, Logo einer anderen Firma) → „sperren“;
+      - das Bild zeigt, was die Liste oben verbietet (Vorher-nachher, Körper als Ziel, erfundene Zahl, Sterne, Logo einer anderen Firma, ein Hinweis auf die internen Trainingsgrundlagen) → „sperren“;
       - das Bild lädt nicht oder ist keine Bilddatei → „aendern“ mit dem Grund „Bild nicht prüfbar“.
       Folien aus Vorlagen zeichnet die App selbst aus titel und text — dort zählt der Text. Nennt `pruefungen_lesen` auch für sie eine Adresse, sieh sie dir genauso an.
    3. **Urteil** mit `urteil_abgeben` (Eingabe als Datei, z. B. `ausgabe/urteil-1.json`):

@@ -1,6 +1,6 @@
 /**
- * Ein kleiner Markdown-Leser fuer die Referenzdokumente auf /framework und
- * fuer die oeffentliche Startseite (content/landing.md).
+ * Ein kleiner Markdown-Leser fuer die oeffentliche Startseite
+ * (content/landing.md) und die Rechtstexte.
  *
  * Bewusst keine Bibliothek: die Dokumente benutzen eine Handvoll Formen
  * (Ueberschriften, Listen mit Einrueckung, nummerierte Listen, Tabellen mit

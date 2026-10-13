@@ -173,24 +173,27 @@ const bildVorlagenLesen: Werkzeug = {
 const regelnLesen: Werkzeug = {
   definition: {
     name: "regeln_lesen",
-    description: "Das sportwissenschaftliche Referenzdokument von Sniixx: ohne Angaben das Register aller Regeln (R-Nummern), mit suche die passenden Regeln, mit abschnitt den Text eines Abschnitts.",
+    description: "Die internen Trainingsgrundlagen von Sniixx: ohne Angaben das Register aller Regeln, mit suche die passenden Regeln, mit abschnitt den Text eines Abschnitts. INTERN — die Quelle deiner Fachaussagen, nie ihr Inhalt: nach aussen weder Dokument noch Nummern noch Wortlaut (ab acht Wörtern am Stück sperrt der Code).",
     input_schema: obj({ suche: { type: "string" }, abschnitt: { type: "integer", minimum: 1, maximum: 40 } }),
   },
   ausfuehren: async (e, k) => {
     const { fullFrameworkDoc, frameworkSection, frameworkTableOfContents } = await import("../frameworkDoc");
     k.lesungen = (k.lesungen ?? 0) + 1;
     if (k.lesungen > MAX_LESUNGEN) return `Genug gelesen (${MAX_LESUNGEN} Abschnitte in diesem Lauf) — arbeite mit dem, was du hast.`;
+    // Direkt vor dem Wortlaut steht, was damit geschehen darf — das Modell
+    // haelt sich an die naechstliegende Anweisung (wie consult_framework).
+    const intern = "[INTERN — Quelle, nicht Inhalt. Nach aussen kein Dokument, keine Regel- oder Abschnittsnummer, kein Satz im Wortlaut.]\n\n";
     if (e.abschnitt) {
       const s = frameworkSection(Number(e.abschnitt));
       // inhalt beginnt selbst mit der Ueberschrift — sie stand frueher doppelt da.
-      return s ? s.inhalt.slice(0, 6000) : "Diesen Abschnitt gibt es nicht.";
+      return s ? intern + s.inhalt.slice(0, 6000) : "Diesen Abschnitt gibt es nicht.";
     }
     const register = fullFrameworkDoc()
       .split("\n")
       .filter((z) => /^\| R-\d{2} \|/.test(z));
     const suche = text(e.suche, 80).toLowerCase();
     const treffer = suche ? register.filter((z) => z.toLowerCase().includes(suche)) : register;
-    return [`Inhalt:\n${frameworkTableOfContents()}`, "", `Regeln${suche ? ` mit „${suche}“` : ""} (${treffer.length}):`, ...treffer.slice(0, 60).map((z) => z.slice(0, 300))].join("\n");
+    return [intern + `Inhalt:\n${frameworkTableOfContents()}`, "", `Regeln${suche ? ` mit „${suche}“` : ""} (${treffer.length}):`, ...treffer.slice(0, 60).map((z) => z.slice(0, 300))].join("\n");
   },
 };
 
@@ -223,7 +226,7 @@ const suchdatenLesen: Werkzeug = {
   },
   ausfuehren: async (e, k) => {
     const v = await verbindungen();
-    if (!v.google.verbunden) return "Search Console ist nicht verbunden (Google-Zugang fehlt). Arbeite mit dem Referenzdokument und den Keyword-Ideen, sobald verfügbar.";
+    if (!v.google.verbunden) return "Search Console ist nicht verbunden (Google-Zugang fehlt). Arbeite mit den internen Grundlagen und den Keyword-Ideen, sobald verfügbar.";
     const { suchanalyse } = await import("./plattformen/google");
     const tage = [7, 28, 90].includes(Number(e.tage)) ? Number(e.tage) : 28;
     const bis = new Date(k.jetzt.getTime() - 2 * 86_400_000).toISOString().slice(0, 10);

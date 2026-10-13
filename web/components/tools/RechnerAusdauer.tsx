@@ -66,7 +66,7 @@ export function FeldtestRechner({
     <Abschnitt
       id="feldtest"
       titel="Feldtest auswerten"
-      satz="Aus einem Feldtest die Schwelle — nach den Regeln aus 3.2 des Referenzdokuments, damit du sie so einträgst, wie die Analyse sie liest."
+      satz="Aus einem Feldtest die Schwelle — so ausgewertet, wie die Analyse sie liest, damit du sie passend einträgst."
     >
       <div className="grid gap-4 sm:grid-cols-3">
         {disziplinen.length > 1 ? (

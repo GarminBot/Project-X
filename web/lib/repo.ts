@@ -35,6 +35,7 @@ import {
   type WettkampfEckdaten,
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
+import { ohneDokumentVerweise } from "./internesWissen";
 import type { GarminRunde, MorgenCheck, MxMessung } from "@/db/schema";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
@@ -332,6 +333,38 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
 
 type RaceCandidateRow = { name: string; datum: string; endDatum: string; signal: string; sport: string | null; sicherheit: string };
 
+/**
+ * Phase, Vorschau und Ernaehrungs-Begruendung ohne Verweis auf die internen
+ * Grundlagen (lib/internesWissen.ts) — Dashboard, /plan und /ernaehrung
+ * zeigen sie wortwoertlich. Felder, die nicht im Patch stehen, bleiben weg.
+ */
+function profilTexteIntern<
+  P extends {
+    planPhaseLabel?: string | null;
+    planPhaseFocus?: string | null;
+    planMacroOutlook?: { weekOffset: number; label: string; focus: string }[] | null;
+    nutritionTargets?: NutritionTargets | null;
+  },
+>(patch: P): P {
+  const neu = { ...patch };
+  if (typeof neu.planPhaseLabel === "string") neu.planPhaseLabel = ohneDokumentVerweise(neu.planPhaseLabel);
+  if (typeof neu.planPhaseFocus === "string") neu.planPhaseFocus = ohneDokumentVerweise(neu.planPhaseFocus);
+  if (Array.isArray(neu.planMacroOutlook)) {
+    neu.planMacroOutlook = neu.planMacroOutlook.map((w) => ({ ...w, label: ohneDokumentVerweise(w.label), focus: ohneDokumentVerweise(w.focus) }));
+  }
+  const n = neu.nutritionTargets;
+  if (n) {
+    neu.nutritionTargets = {
+      ...n,
+      ...(typeof n.rationale === "string" ? { rationale: ohneDokumentVerweise(n.rationale) } : {}),
+      ...(n.day
+        ? { day: { ...n.day, rationale: ohneDokumentVerweise(n.day.rationale), trainingSummary: ohneDokumentVerweise(n.day.trainingSummary) } }
+        : {}),
+    };
+  }
+  return neu;
+}
+
 export async function updateAthleteProfile(
   userId: string,
   patch: Partial<{
@@ -414,6 +447,10 @@ export async function updateAthleteProfile(
   // innerhalb der Baender und wirkt damit auf den naechsten Plan. Ueber das
   // Werkzeug loest er sofort eine Neuplanung aus; ueber das Formular greift
   // der Zeitstempel, und plan-review holt es beim naechsten Lauf nach.
+  // Was der Athlet auf Dashboard, /plan und /ernaehrung liest, ohne Verweis
+  // auf die internen Grundlagen (lib/internesWissen.ts). Hier, weil das der
+  // einzige Schreibweg ist — Planung, Werkzeug und Tagesbedarf laufen durch.
+  patch = profilTexteIntern(patch);
   const PLAN_RELEVANT = ["sport", "level", "secondarySports", "weeklyGoalHours", "goal", "trainingApproach"] as const;
   // `undefined` zaehlt nicht: Drizzle laesst solche Felder beim Schreiben weg,
   // es kann sich also nichts aendern.
@@ -1050,7 +1087,7 @@ export async function getCoachTurn(userId: string): Promise<CoachTurnLog | null>
 }
 
 export async function markActivityCoached(activityId: string, note: string) {
-  await db.update(activitiesTable).set({ coachNote: note }).where(eq(activitiesTable.id, activityId));
+  await db.update(activitiesTable).set({ coachNote: ohneDokumentVerweise(note) }).where(eq(activitiesTable.id, activityId));
 }
 
 // Aktivitäten der letzten `days` Tage inklusive der bereits kommentierten —
@@ -3485,6 +3522,7 @@ export async function setPlannedWorkout(
     note?: string | null;
   },
 ) {
+  values = planTexteIntern(values);
   const pinned = values.vereinbart === true;
   const slot = istWorkoutSlot(values.slot) ? values.slot : "ganztags";
   const watchPlan = values.watchPlan ?? null;
@@ -3611,6 +3649,21 @@ export async function setPlannedWorkout(
 // gesamten Verlauf, wodurch ein Soll-Ist-Vergleich unmoeglich war - der Coach
 // konnte gar nicht bemerken, dass eine Einheit ausgefallen ist, weil sie nach
 // der naechsten Regenerierung nicht mehr existierte.
+/**
+ * Titel, Beschreibung und Herkunftsnotiz einer Planzeile ohne Verweis auf die
+ * internen Grundlagen (lib/internesWissen.ts). Sie gehen nicht nur auf /plan,
+ * sondern auch auf die Uhr, in den Kalender und in die Strava-Beschreibung —
+ * deshalb hier beim Schreiben, an allen drei Schreibwegen.
+ */
+function planTexteIntern<T extends { title: string; detail: string; note?: string | null }>(w: T): T {
+  return {
+    ...w,
+    title: ohneDokumentVerweise(w.title),
+    detail: ohneDokumentVerweise(w.detail),
+    ...(typeof w.note === "string" ? { note: ohneDokumentVerweise(w.note) } : {}),
+  };
+}
+
 export async function replacePlannedWorkouts(
   userId: string,
   workouts: {
@@ -3671,7 +3724,7 @@ export async function replacePlannedWorkouts(
   // widerspruchsfrei — der Slot-Vergleich genuegt.
   const einzufuegen = workouts.filter((w) => !geschuetzt.has(`${w.date}|${w.slot ?? "ganztags"}`));
   if (einzufuegen.length > 0) {
-    await db.insert(plannedWorkouts).values(einzufuegen.map((w) => ({ userId, ...w })));
+    await db.insert(plannedWorkouts).values(einzufuegen.map((w) => ({ userId, ...planTexteIntern(w) })));
   }
 }
 
@@ -3733,7 +3786,7 @@ export async function saeeStandardZeilen(
   if (einzufuegen.length === 0) return 0;
 
   await db.insert(plannedWorkouts).values(
-    einzufuegen.map((w) => ({
+    einzufuegen.map(planTexteIntern).map((w) => ({
       userId,
       date: w.date,
       day: w.day,
@@ -5402,7 +5455,10 @@ export async function updateUserName(userId: string, name: string): Promise<void
 }
 
 export async function addCoachMessage(userId: string, role: "user" | "assistant", content: string) {
-  await db.insert(coachMessages).values({ userId, role, content });
+  // Was der Coach schreibt, ohne Verweis auf die internen Grundlagen
+  // (lib/internesWissen.ts). Was der Athlet schreibt, bleibt Wort fuer Wort.
+  const text = role === "assistant" ? ohneDokumentVerweise(content) : content;
+  await db.insert(coachMessages).values({ userId, role, content: text });
 }
 
 /**

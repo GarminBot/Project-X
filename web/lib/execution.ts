@@ -231,7 +231,7 @@ export function berechneExecution(
   if (gelaende && berechneDecoupling(a.garminDetail) != null) {
     const q = Math.round(hmProKm(hoehe, a.distanceKm) ?? 0);
     hinweise.push(
-      `Aerobe Drift bei ${q} Hm/km nicht bewertet — im Gelaende sagt Tempo je Herzschlag nichts ueber die Form (19.12, R-80).`,
+      `Aerobe Drift bei ${q} Hm/km nicht bewertet — im Gelaende sagt Tempo je Herzschlag nichts ueber die Form.`,
     );
   }
   if (variabilityIndex != null) {

@@ -62,7 +62,7 @@ export function ohnePaceBergauf(plan: WatchPlan, titel: string): { plan: WatchPl
     verluste: [
       {
         art: "ziel-entfaellt",
-        text: `${entfernt === 1 ? "1 Pace-Ziel" : `${entfernt} Pace-Ziele`} bergauf entfernt — am Berg sagt das Tempo nichts ueber die Anstrengung; die Vorgabe steht als RPE im Schrittnamen (19.11, R-79).`,
+        text: `${entfernt === 1 ? "1 Pace-Ziel" : `${entfernt} Pace-Ziele`} bergauf entfernt — am Berg sagt das Tempo nichts ueber die Anstrengung; die Vorgabe steht als RPE im Schrittnamen.`,
       },
     ],
   };

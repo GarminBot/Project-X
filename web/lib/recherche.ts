@@ -616,7 +616,7 @@ export function renderRecherche(r: Rechercheergebnis): string {
         ? " Heute nachgeschlagen."
         : ` Nachgeschlagen vor ${r.ausSpeicherTage} Tag${r.ausSpeicherTage === 1 ? "" : "en"} — sag das dazu, wenn es zeitkritisch ist.`;
   const zeilen = [
-    `RECHERCHIERT (${r.art === "wissenschaft" ? "Fachliteratur" : "Web"}, Belastbarkeit ${r.belastbarkeit}) — das ist weder gerechnet noch aus dem Referenzdokument. Sag dem Athleten, woher es kommt.${alter}`,
+    `RECHERCHIERT (${r.art === "wissenschaft" ? "Fachliteratur" : "Web"}, Belastbarkeit ${r.belastbarkeit}) — das ist weder gerechnet noch aus deinen internen Grundlagen. Sag dem Athleten, woher es kommt.${alter}`,
     "",
     r.antwort,
   ];

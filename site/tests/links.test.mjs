@@ -25,7 +25,7 @@ function dateien(dir, endung, aus = []) {
   return aus;
 }
 
-const APP_PFADE = ["/login", "/einrichten", "/plan", "/coach", "/profil", "/analytics", "/ernaehrung", "/verbindungen", "/abo", "/admin", "/passwort-neu", "/willkommen", "/tools", "/framework", "/api/"];
+const APP_PFADE = ["/login", "/einrichten", "/plan", "/coach", "/profil", "/analytics", "/ernaehrung", "/verbindungen", "/abo", "/admin", "/passwort-neu", "/willkommen", "/tools", "/api/"];
 
 test("kein Quelltext verlinkt relativ in die App", () => {
   for (const f of [...dateien(path.join(SITE, "app"), /\.tsx?$/), ...dateien(path.join(SITE, "components"), /\.tsx?$/)]) {

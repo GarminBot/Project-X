@@ -89,7 +89,7 @@ export function HyroxSplitsRechner() {
           <Hinweistext>Alle Zeiten als mm:ss eingeben.</Hinweistext>
         )}
         <Fussnote>
-          Run 1 wird bewusst gedeckelt — „fühlt sich zu langsam an, das ist genau richtig“ (16.5.5). Eine Spreizung über {HYROX_RUN_SPREIZUNG_ZIEL_SEK} Sekunden ist verschenktes Pacing, nicht fehlende Form. Stärken bekommen Erhaltungsdosis, die Zeit geht in die schwächste Komponente (R-43).
+          Run 1 wird bewusst gedeckelt: Er fühlt sich zu langsam an, und genau das ist richtig. Eine Spreizung über {HYROX_RUN_SPREIZUNG_ZIEL_SEK} Sekunden ist verschenktes Pacing, nicht fehlende Form. Stärken bekommen Erhaltungsdosis, die Zeit geht in die schwächste Komponente.
         </Fussnote>
       </div>
     </Abschnitt>
@@ -163,7 +163,7 @@ export function HyroxGewichteRechner({ geschlecht, divisionStart }: { geschlecht
           </div>
         ) : null}
         <Fussnote>
-          Über-Renngewicht-Prinzip (16.5.4): Referenz Sled Push 170–180 kg bei 152 kg Renngewicht, also +{UEBER_RENNGEWICHT_PCT.min}–{UEBER_RENNGEWICHT_PCT.max} %. Deload heisst Sätze halbieren, Gewichte halten — nicht Gewichte senken.
+          Über-Renngewicht-Prinzip: Referenz Sled Push 170–180 kg bei 152 kg Renngewicht, also +{UEBER_RENNGEWICHT_PCT.min}–{UEBER_RENNGEWICHT_PCT.max} %. Deload heisst Sätze halbieren, Gewichte halten — nicht Gewichte senken.
         </Fussnote>
       </div>
     </Abschnitt>

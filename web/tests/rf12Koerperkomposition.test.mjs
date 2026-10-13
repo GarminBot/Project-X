@@ -305,7 +305,10 @@ test("das Screening wird an genau einer Stelle zusammengestellt", async (t) => {
     assert.match(analytics, /KOERPERKOMPOSITION_HINWEIS/);
     assert.match(analytics, /ohneGewicht=\{koerperAus\}/, "das Garmin-Panel bekommt den Schalter nicht");
     assert.match(ohneKommentare("../components/GarminPanel.tsx"), /!ohneGewicht/);
-    assert.ok(KOERPERKOMPOSITION_HINWEIS.includes("RF-12"));
+    assert.match(KOERPERKOMPOSITION_HINWEIS, /ärztlich geklärt/);
+    // Der Satz steht vor der Athletin — ohne Regelnummer, seit die
+    // Trainingsgrundlagen intern sind (13.10.2026, lib/internesWissen.ts).
+    assert.doesNotMatch(KOERPERKOMPOSITION_HINWEIS, /RF-\d/);
   });
 });
 

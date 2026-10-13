@@ -144,7 +144,7 @@ export default function SchrittErfahrung({
         />
         <span>
           Ich trainiere laktatgesteuert nach einem Stufentest.
-          <span className="block text-[11.5px] text-faint">Nur dann kommt die Elite-Steuerung in Frage — das Referenzdokument koppelt sie an die Messung.</span>
+          <span className="block text-[11.5px] text-faint">Nur dann kommt die Elite-Steuerung in Frage — sie setzt eine Laktatmessung voraus.</span>
         </span>
       </label>
 

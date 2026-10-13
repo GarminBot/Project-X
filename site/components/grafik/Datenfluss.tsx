@@ -13,7 +13,7 @@ export default function Datenfluss({ className = "" }: { className?: string }) {
         kaesten={[
           { kicker: "Quellen", titel: "Uhr, Kalender, Teller", zeilen: ["Garmin, Apple Health, Polar, Strava", "Kalender-Abo, Google, Outlook", "Foto vom Teller, Cronometer", "Und du, im Chat"] },
           { kicker: "Tresor", titel: "Eine Datenbank", zeilen: ["Jede Einheit, jede Nacht, jede Mahlzeit ist eine Zeile.", "App und Coach lesen dieselbe."], betont: true },
-          { kicker: "Regeln", titel: "In Code gerechnet", zeilen: ["Trainingslast, Überlastung, das Tages-Urteil, dein Bedarf", "Aus dem Referenzdokument, nicht aus dem Modell"] },
+          { kicker: "Regeln", titel: "In Code gerechnet", zeilen: ["Trainingslast, Überlastung, das Tages-Urteil, dein Bedarf", "Aus der Sportwissenschaft, nicht aus dem Modell"] },
           { kicker: "Coach", titel: "Das Sprachmodell", zeilen: ["Bekommt Zahlen und Urteil, formuliert, fragt nach", "Und trägt ein, was du ihm sagst"] },
           { kicker: "Zu dir", titel: "App und Telegram", zeilen: ["Startseite, Plan, Analyse", "Morgens von selbst", "Trainings zurück auf die Uhr"] },
         ]}

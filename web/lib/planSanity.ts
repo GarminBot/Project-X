@@ -536,7 +536,7 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
         datum: tage.map((t) => t.date).sort()[0],
         art: "struktur",
         stufe: "hinweis",
-        text: `Woche ab ${woche}: keine Ankereinheit benannt — R-61 verlangt 1-2 Ankereinheiten (werden nie gestrichen) und eine vorab vereinbarte Streichreihenfolge. Vereinbar sie mit dem Athleten (update_athlete_settings: anker, streichreihenfolge).`,
+        text: `Woche ab ${woche}: keine Ankereinheit benannt — jede Woche braucht 1-2 Ankereinheiten (R-61; werden nie gestrichen) und eine vorab vereinbarte Streichreihenfolge. Vereinbar sie mit dem Athleten (update_athlete_settings: anker, streichreihenfolge).`,
       });
     }
 
@@ -707,7 +707,7 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext): Befund
         art: "intensitaet",
         stufe: "hinweis",
         text:
-          `Woche ab ${woche}: ${anzahl === 0 ? "keine" : anzahl} harte Einheit${anzahl === 1 ? "" : "en"} (Schwelle oder HIT), R-51 sieht bei deinem Wochenvolumen ${r.min} vor. ` +
+          `Woche ab ${woche}: ${anzahl === 0 ? "keine" : anzahl} harte Einheit${anzahl === 1 ? "" : "en"} (Schwelle oder HIT) — bei deinem Wochenvolumen sind ${r.min} vorgesehen (R-51). ` +
           `Bei wenig Wochenstunden STEIGT die Mindestanzahl, weil sich das Verhältnis sonst unter den 65:35-Floor verschiebt. ` +
           `Ist es Absicht (Erholung, Krankheit, Wiedereinstieg), passt es so.`,
       },

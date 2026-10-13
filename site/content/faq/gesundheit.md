@@ -8,7 +8,7 @@ Keinen Arzt. Sniixx stellt keine Diagnosen und gibt keine ärztliche Beratung; d
 
 ## Was passiert bei Verletzung oder Krankheit?
 
-Sag es dem Coach, oder deine Uhr meldet Symptome. Bei Fieber oder Symptomen unterhalb des Halses schlägt er Ruhe vor, bis du zwei Tage symptomfrei bist; bei einer Erkältung oberhalb bleibt lockeres Training, harte Einheiten werden zurückgestuft. Nach einer Pause startet der Plan reduziert und steigert langsam — so steht es im Referenzdokument.
+Sag es dem Coach, oder deine Uhr meldet Symptome. Bei Fieber oder Symptomen unterhalb des Halses schlägt er Ruhe vor, bis du zwei Tage symptomfrei bist; bei einer Erkältung oberhalb bleibt lockeres Training, harte Einheiten werden zurückgestuft. Nach einer Pause startet der Plan reduziert und steigert langsam.
 
 ## Kann ich mehrere Sportarten machen?
 

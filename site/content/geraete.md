@@ -53,4 +53,4 @@ WHOOP, Oura und Polar sind gebaut und gegen die Dokumentation der Hersteller gep
 
 ## Ohne Uhr
 
-Geht auch. Trainings kommen dann über Strava, Apple Health oder von Hand im Chat; die Belastung wird über dein Empfinden nach dem Training gerechnet — das Referenzdokument sieht das für Athleten ohne Wearable ausdrücklich vor. Was fehlt, sind Schlaf, Ruhepuls und HRV, und damit ein Teil der Überlastungs-Erkennung.
+Geht auch. Trainings kommen dann über Strava, Apple Health oder von Hand im Chat; die Belastung wird über dein Empfinden nach dem Training gerechnet — Sniixx ist für Athleten ohne Wearable ausdrücklich darauf ausgelegt. Was fehlt, sind Schlaf, Ruhepuls und HRV, und damit ein Teil der Überlastungs-Erkennung.

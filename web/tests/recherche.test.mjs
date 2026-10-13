@@ -146,7 +146,7 @@ const ERGEBNIS = {
 test("das Ergebnis ist als RECHERCHIERT gekennzeichnet", () => {
   const s = renderRecherche(ERGEBNIS);
   assert.match(s, /RECHERCHIERT/, "ohne Kennzeichnung wird ein Suchtreffer zu Projektwissen");
-  assert.match(s, /weder gerechnet noch aus dem Referenzdokument/);
+  assert.match(s, /weder gerechnet noch aus deinen internen Grundlagen/);
   assert.match(s, /Belastbarkeit mittel/);
   assert.match(s, /DOI 10\.1\/x/, "die Fundstelle muss nachpruefbar sein");
   assert.match(s, /Die Spanne schwankt/);

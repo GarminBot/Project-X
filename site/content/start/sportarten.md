@@ -10,4 +10,4 @@ titel: {{sportarten_anzahl_wort}} Sportarten, drei Stufen, auch kombiniert.
 
 Mehrere Sportarten zugleich gehen ausdrücklich: Laufen und Rad, Fussball und Laufen, Motocross und Rad. Eine führt, die anderen ergänzen — mit einem Kontingent harter Einheiten für alle zusammen, weil ein harter Reiz den ganzen Körper belastet.
 
-Ehrlich dazu: Im Alltag getestet sind heute Laufen, Rad und Motocross. Für die übrigen ist die Logik gebaut und gegen das Referenzdokument geprüft, aber noch von niemandem eine Saison lang gefahren.
+Ehrlich dazu: Im Alltag getestet sind heute Laufen, Rad und Motocross. Für die übrigen ist die Logik gebaut und geprüft, aber noch von niemandem eine Saison lang gefahren.

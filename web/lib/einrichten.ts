@@ -217,7 +217,7 @@ export function distanzOptionenFuer(sport: string | null | undefined): { id: str
  */
 export function levelSatz(level: Level, e: LevelEingaben): string {
   if (level === "elite") {
-    return "Wir führen dich als Elite — du trainierst nach Laktatwerten aus einem Stufentest. Das ist die Steuerung, die das Referenzdokument für diese Stufe vorsieht.";
+    return "Wir führen dich als Elite — du trainierst nach Laktatwerten aus einem Stufentest. Das ist die Steuerung, die für diese Stufe vorgesehen ist.";
   }
   if (level === "einsteiger") {
     const gruende: string[] = [];

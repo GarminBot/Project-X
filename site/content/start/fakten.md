@@ -4,9 +4,9 @@
 # Dokument des Repos belegt ist.
 ---
 
-## Regeln als Dokument
+## Regeln im Code
 
-{{regeln}} nummerierte Regeln, in Code gerechnet. Das Sprachmodell formuliert, es erfindet nicht.
+Trainingslast, Überlastung, Tapering: in Code gerechnet. Das Sprachmodell formuliert, es erfindet nicht.
 
 ## Eine Zahl, eine Quelle
 

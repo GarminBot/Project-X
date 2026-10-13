@@ -1,6 +1,8 @@
-// Der Markdown-Leser fuer /framework — geprueft an genau den Formen, die
-// in den beiden Referenzdokumenten vorkommen, plus den Fallen, die ein
-// Trainingsdokument stellt ("3 * 4 Runden" ist kein Kursiv-Marker).
+// Der Markdown-Leser fuer /start und die Rechtstexte — geprueft an den
+// Formen, die dort und in Trainingstexten vorkommen, plus den Fallen, die ein
+// Trainingstext stellt ("3 * 4 Runden" ist kein Kursiv-Marker). Bis zum
+// 13.10.2026 las er auch die Trainingsgrundlagen auf /framework; die sind
+// seither intern (lib/internesWissen.ts).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -138,25 +140,4 @@ test("zielErlaubt laesst nur die vier vorgesehenen Formen durch", () => {
 
 test("Code schlaegt Link: eine Linkschreibweise in Backticks bleibt Code", () => {
   assert.deepEqual(inline("`[a](/b)`"), [{ art: "code", text: "[a](/b)" }]);
-});
-
-test("REGRESSION /framework: die gerenderten Abschnitte erzeugen keine h1 und keine h2", async () => {
-  // Geprueft wird GENAU das, was die Seite rendert: die Abschnitte aus
-  // frameworkDoc, jeweils ohne ihre eigene "## N. Titel"-Zeile
-  // (app/framework/page.tsx). Der Vorspann des Dokuments (Titelzeile,
-  // Vorwort) gehoert bewusst NICHT dazu — er wird nie gerendert. Ein Test,
-  // der das Dokument selbst zerlegt, misst deshalb das Falsche und schlaegt
-  // an einer Stelle an, die kein Besucher je sieht.
-  const { frameworkSections, athletinnenSections } = await import("../lib/frameworkDoc.ts");
-  for (const [datei, abschnitte] of [
-    ["TRAININGSWISSENSCHAFT.md", frameworkSections()],
-    ["TRAININGSWISSENSCHAFT-ATHLETINNEN.md", athletinnenSections()],
-  ]) {
-    assert.ok(abschnitte.length > 0, `${datei}: keine Abschnitte`);
-    for (const s of abschnitte) {
-      const arten = parseMarkdown(s.inhalt.replace(/^\s*##\s.*\n/, "").trim()).map((b) => b.art);
-      const neu = arten.filter((a) => a === "h1" || a === "h2");
-      assert.deepEqual(neu, [], `${datei} Abschnitt ${s.nummer}: unerwartet ${neu.join(",")}`);
-    }
-  }
 });

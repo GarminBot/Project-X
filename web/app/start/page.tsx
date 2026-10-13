@@ -7,7 +7,7 @@
  * ihn direkt auf GitHub im Browser aendern, ohne Code anzufassen und ohne
  * einen Baukasten daneben zu stellen.
  *
- * Gerendert wird mit demselben Markdown-Leser wie /framework
+ * Gerendert wird mit demselben Markdown-Leser wie die Rechtstexte
  * (lib/markdownLeicht.ts) — bewusst kein zweiter Renderer. Zwei Aufloesungen
  * derselben Sache laufen in diesem Projekt regelmaessig auseinander, und der
  * Fehler faellt dann nur auf einer der beiden Seiten auf.

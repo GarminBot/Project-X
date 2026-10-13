@@ -52,6 +52,7 @@ import { lastDaysZurich, todayIsoZurich, zonenTeile, zurichDayKey } from "./time
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 import { offenText, trainingFuerBedarf } from "./bedarfTraining";
+import { INTERNE_GRUNDLAGEN_KURZ } from "./internesWissen";
 
 export type NutritionTotals = { calories: number; carbs: number; protein: number; fat: number; entries: number };
 /**
@@ -329,9 +330,10 @@ const SYSTEM =
   // Kontext, ist er verbindlich — das ist der Kern des Bugfixes. Ohne diesen
   // Satz wuerde das Modell weiterhin frei schaetzen und die gerechnete Zahl
   // bestenfalls als Anregung behandeln.
-  "WICHTIG: Steht unter <bedarf> ein gerechneter Tagesbedarf, ist dieser VERBINDLICH — er kommt aus dem Grundumsatz (Cunningham aus der fettfreien Masse, sonst Mifflin-St Jeor) plus den gemessenen oder MET-geschätzten Einheiten (Abschnitt 6.5), nicht aus einer Schätzung. Verteile diese Kalorien auf die Makros, statt eine eigene Summe zu bilden. " +
-  "Die g/kg-Spannen aus dem Referenzdokument (13/14) sind Richtwerte für hochvolumige Tage; an einem moderaten Tag liegst du am unteren Rand oder darunter. Protein hältst du bei mindestens 1.6 g/kg, Fett bei mindestens 0.8 g/kg, den Rest tragen die Kohlenhydrate. " +
-  "Steht dort KEIN gerechneter Bedarf, sag in der Begründung ehrlich, dass die Angabe geschätzt ist und welche Angabe dafür fehlt. Lieber ein ehrlicher Richtwert als eine Scheingenauigkeit.";
+  "WICHTIG: Steht unter <bedarf> ein gerechneter Tagesbedarf, ist dieser VERBINDLICH — er kommt aus dem Grundumsatz (Cunningham aus der fettfreien Masse, sonst Mifflin-St Jeor) plus den gemessenen oder MET-geschätzten Einheiten, nicht aus einer Schätzung. Verteile diese Kalorien auf die Makros, statt eine eigene Summe zu bilden. " +
+  "Die üblichen g/kg-Spannen für Kohlenhydrate sind Richtwerte für hochvolumige Tage; an einem moderaten Tag liegst du am unteren Rand oder darunter. Protein hältst du bei mindestens 1.6 g/kg, Fett bei mindestens 0.8 g/kg, den Rest tragen die Kohlenhydrate. " +
+  "Steht dort KEIN gerechneter Bedarf, sag in der Begründung ehrlich, dass die Angabe geschätzt ist und welche Angabe dafür fehlt. Lieber ein ehrlicher Richtwert als eine Scheingenauigkeit. " +
+  INTERNE_GRUNDLAGEN_KURZ;
 
 /**
  * Der gerechnete Tagesbedarf (Abschnitt 6.5, R-36).

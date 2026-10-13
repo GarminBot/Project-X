@@ -32,7 +32,7 @@ import { fuehreRolleAus, ladeLagebild, type LaufErgebnis } from "./lauf";
 import { notbremsen, type Notbremse } from "./leitplanken";
 import { wochentagZuerich } from "./prompt";
 import { ROLLEN_IDS, type RolleId } from "./rollen";
-import { ladeWissen, saeeWissen } from "./wissen";
+import { bereinigeWissen, ladeWissen, saeeWissen } from "./wissen";
 
 export const TAKT_SETTINGS_ID = "marketing-takt";
 /**
@@ -229,7 +229,12 @@ export async function marketingTakt(
 
   await schritt("Wissen säen", async () => {
     const n = await saeeWissen();
-    return n ? `${n} Einträge angelegt` : undefined;
+    // Nach der Saat: was die internen Trainingsgrundlagen nennt, nachfuehren
+    // (lib/marketing/wissen.ts bereinigeWissen) — sonst lesen die Rollen es
+    // weiter und schlagen vor, was die Pruefung dann sperrt.
+    const b = await bereinigeWissen();
+    const teile = [n ? `${n} Einträge angelegt` : "", b ? `${b} nachgeführt (interne Grundlagen)` : ""].filter(Boolean);
+    return teile.length ? teile.join(", ") : undefined;
   });
   await schritt("Aufräumen", async () => {
     const b = await belebeOhneVerbindung(jetzt);

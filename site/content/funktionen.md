@@ -10,7 +10,7 @@ beschreibung: Trainingsplan auf die Uhr, Coach im Chat und auf Telegram, Analyse
 
 Der Plan reicht zwei Wochen voraus, Tag für Tag: Titel, Dauer, Typ (locker, Schwelle, Intervalle, Kraft, Ruhe), ein Ziel in Puls, Tempo oder Watt. Die erste Woche genau, die zweite grob — und sie wird jeden Tag ein Stück weitergeschrieben, damit der Plan nie ausläuft.
 
-Feste Termine sind fest: Vereinstraining am Dienstag, Ruhetag am Montag, Longrun am Sonntag stehen als Struktur hinter jeder Woche und werden nicht weggeplant. Zwei Einheiten an einem Tag gehen, mit Reihenfolge und Abstand nach den Regeln des Referenzdokuments.
+Feste Termine sind fest: Vereinstraining am Dienstag, Ruhetag am Montag, Longrun am Sonntag stehen als Struktur hinter jeder Woche und werden nicht weggeplant. Zwei Einheiten an einem Tag gehen, mit Reihenfolge und Abstand nach festen Regeln.
 
 Wettkämpfe stehen im Kalender mit Priorität A, B oder C. Vor einem A-Wettkampf wird getapert, vor einem C-Termin nicht. Lädst du die Strecke als GPX hoch, rechnet Sniixx das Pacing je Abschnitt und die Verpflegungspunkte auf der Strecke — und legt sie in flache Stücke statt in den Anstieg. Ein Trainingslager erhöht das Volumen, eine Absage nimmt den Termin aus der Planung, ohne ihn zu verstecken.
 
@@ -50,17 +50,17 @@ Dein Bedarf wird gerechnet, nicht geschätzt: Grundumsatz aus Geburtsjahr, Grös
 
 HRV und Ruhepuls gegen deine Norm der letzten Wochen, Schlaf, dein Empfinden nach dem Training, die Form über mehrere Tage. Zwei von drei Kriterien lösen aus; ein einzelner schlechter Morgen tut das nicht. Kippt etwas, wird die harte Einheit zurückgestuft oder der Tag zum Ruhetag — im Plan, nicht nur als Hinweis.
 
-Das ist gerechnet, nicht geraten: Die Schwellen stehen im Referenzdokument, der Code prüft sie vor jeder Empfehlung, und das Sprachmodell bekommt das Urteil fertig. Dazu kommt einmal am Tag eine zweite Meinung des Modells über die rohe Reihe der letzten Wochen — für Muster, die eine Schwelle nicht sieht, ausdrücklich als Meinung gekennzeichnet.
+Das ist gerechnet, nicht geraten: Die Schwellen sind fest, der Code prüft sie vor jeder Empfehlung, und das Sprachmodell bekommt das Urteil fertig. Dazu kommt einmal am Tag eine zweite Meinung des Modells über die rohe Reihe der letzten Wochen — für Muster, die eine Schwelle nicht sieht, ausdrücklich als Meinung gekennzeichnet.
 
 ## Gesundheit und Krankheit
 
-Meldet deine Uhr Symptome oder Fieber, oder sagst du es dem Coach, greift die Regel aus dem Referenzdokument: bei Fieber oder Symptomen unterhalb des Halses Ruhe, bis du zwei Tage symptomfrei bist; bei einer Erkältung oberhalb bleibt lockeres Training, harte Einheiten werden zurückgestuft. Nach einer Pause startet der Plan reduziert und steigert langsam.
+Meldet deine Uhr Symptome oder Fieber, oder sagst du es dem Coach, greift eine feste Regel: bei Fieber oder Symptomen unterhalb des Halses Ruhe, bis du zwei Tage symptomfrei bist; bei einer Erkältung oberhalb bleibt lockeres Training, harte Einheiten werden zurückgestuft. Nach einer Pause startet der Plan reduziert und steigert langsam.
 
 Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt. Bei Schmerzen oder Krankheitszeichen gehört die Entscheidung dorthin.
 
 ## Athletinnen
 
-Der Zyklus wird nur berücksichtigt, wenn du es ausdrücklich einschaltest — und dann so, wie es die Studienlage hergibt: In der zweiten Zyklushälfte sind HRV und Ruhepuls systematisch verschoben; ohne Korrektur gäbe es dort jede zweite Woche Fehlalarme. Trainingsplanung nach Zyklusphase macht Sniixx nicht, weil die Evidenz dafür nicht reicht. Beides steht in einer eigenen Ergänzung zum Referenzdokument mit {{regeln_athletinnen}} Regeln.
+Der Zyklus wird nur berücksichtigt, wenn du es ausdrücklich einschaltest — und dann so, wie es die Studienlage hergibt: In der zweiten Zyklushälfte sind HRV und Ruhepuls systematisch verschoben; ohne Korrektur gäbe es dort jede zweite Woche Fehlalarme. Trainingsplanung nach Zyklusphase macht Sniixx nicht, weil die Evidenz dafür nicht reicht.
 
 Die Einwilligung lässt sich jederzeit widerrufen; dann werden die Zyklusdaten gelöscht, auch aus dem Gedächtnis des Coachs.
 

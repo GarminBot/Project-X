@@ -1,13 +1,13 @@
 /**
  * Die Zahlen der Website kommen aus dem Code der App — beim Bauen gelesen,
- * nie getippt: Probezeit, Preise, Bonus-Tage, die Anzahl Regeln im
- * Referenzdokument, die Liste der Sportarten. Steht in einer Textdatei
+ * nie getippt: Probezeit, Preise, Bonus-Tage, wie weit der Plan reicht, die
+ * Liste der Sportarten. Steht in einer Textdatei
  * `{{preis_monat}}`, setzt fuelle() den Wert ein. Ein unbekannter Platzhalter
  * bricht den Build laut ab — eine Seite mit "{{preis_monat}} CHF" darf es
  * nicht geben, und eine mit einer getippten Zahl auch nicht (der Waechter
  * in tests/zusagen.test.mjs verlangt fuer Preise und Probezeit Platzhalter).
  *
- * Gelesen wird per Regex aus dem QUELLTEXT (web/lib/*.ts, web/docs/*.md):
+ * Gelesen wird per Regex aus dem QUELLTEXT (web/lib/*.ts):
  * die Module der App haengen an Datenbank und Next-Laufzeit und lassen sich
  * hier nicht importieren. Faellt eine Definition weg oder aendert sie die
  * Form, scheitert der Build — statt dass die Website eine alte Zahl nennt.
@@ -57,16 +57,10 @@ function leseZahlen() {
   const haltefrist_tage = zahl("lib/empfehlungen.ts", /export const HALTEFRIST_TAGE\s*=\s*(\d+)/);
   const max_belohnungen_jahr = zahl("lib/empfehlungen.ts", /export const MAX_BELOHNUNGEN_PRO_JAHR\s*=\s*(\d+)/);
 
-  // Die Regeln: Tabellenzeilen des Registers (Abschnitt 0) im Hauptdokument,
-  // im Athletinnen-Dokument alle RF-Nummern. Distinct, damit ein Verweis auf
-  // eine Regel im Fliesstext nicht doppelt zaehlt.
-  const doc = quelle("docs/TRAININGSWISSENSCHAFT.md");
-  const regeln = new Set([...doc.matchAll(/^\| (R-\d{2}) \|/gm)].map((m) => m[1])).size;
-  const docF = quelle("docs/TRAININGSWISSENSCHAFT-ATHLETINNEN.md");
-  const regeln_athletinnen = new Set([...docF.matchAll(/\b(RF-\d{2})\b/g)].map((m) => m[1])).size;
-  if (regeln < 50 || regeln_athletinnen < 10) {
-    throw new Error(`Regel-Register unerwartet klein: ${regeln} / ${regeln_athletinnen} — Tabellenformat geaendert?`);
-  }
+  // Bis zum 13.10.2026 stand hier die Anzahl Regeln aus den Trainings-
+  // grundlagen. Die sind seither intern (web/lib/internesWissen.ts) — die
+  // Website nennt weder sie noch ihre Zahl, und sie liest sie auch nicht mehr.
+  const plan_tage = zahl("lib/plan.ts", /export const PLAN_TAGE\s*=\s*(\d+)/);
 
   const sportBlock = konstante("lib/framework.ts", /export const SPORTS[^=]*=\s*\[([\s\S]*?)\n\];/);
   const sportarten = [...sportBlock.matchAll(/label:\s*"([^"]+)"/g)].map((m) => m[1]);
@@ -86,8 +80,7 @@ function leseZahlen() {
     haltefrist_tage,
     belohnung_chf: preis_monat,
     max_belohnungen_jahr,
-    regeln,
-    regeln_athletinnen,
+    plan_tage,
     sportarten,
     sportarten_anzahl: sportarten.length,
   };
@@ -109,8 +102,7 @@ export const PLATZHALTER: Record<string, string> = {
   haltefrist_tage: String(ZAHLEN.haltefrist_tage),
   belohnung_chf: chf(ZAHLEN.belohnung_chf),
   max_belohnungen_jahr: String(ZAHLEN.max_belohnungen_jahr),
-  regeln: String(ZAHLEN.regeln),
-  regeln_athletinnen: String(ZAHLEN.regeln_athletinnen),
+  plan_tage: String(ZAHLEN.plan_tage),
   sportarten: ZAHLEN.sportarten.join(", "),
   sportarten_anzahl: String(ZAHLEN.sportarten_anzahl),
   // Als Wort, gross geschrieben — steht in Titeln am Satzanfang.

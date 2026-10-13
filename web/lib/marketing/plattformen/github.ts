@@ -42,7 +42,6 @@ export function artikelDatei(a: {
   titel: string;
   beschreibung: string;
   suchbegriff: string;
-  regeln: string[];
   markdown: string;
   datum: string;
   bild?: string;
@@ -70,7 +69,6 @@ export function artikelDatei(a: {
     `titel: "${zeile(a.titel)}"`,
     `beschreibung: "${zeile(a.beschreibung)}"`,
     `suchbegriff: "${zeile(a.suchbegriff)}"`,
-    `regeln: "${a.regeln.join(", ")}"`,
     `datum: "${a.datum}"`,
     ...(bild ? [`bild: "${bild}"`] : []),
     ...(appBild ? [`appBild: "${appBild}"`] : []),

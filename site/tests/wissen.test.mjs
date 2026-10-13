@@ -97,10 +97,9 @@ test("der Export: jede Artikelseite mit ihrem Foto im Kopf und der Lesespalte, d
     assert.match(html, /<h1[^>]*>/, `${a.slug}: kein Titel`);
     // Die Lesespalte in der Mitte — nicht wieder links im Raster.
     assert.ok(html.includes("mx-auto w-full max-w-[47rem]"), `${a.slug}: der Text steht nicht in der Lesespalte`);
-    // Jede Regelnummer bleibt ganz — sonst trennt der Browser am Bindestrich („R-“ / „14“).
-    for (const r of (a.kopf.regeln ?? "").split(",").map((x) => x.trim()).filter((x) => /^R-\d{1,3}$/.test(x))) {
-      assert.ok(html.includes(`<span class="whitespace-nowrap">${r}</span>`), `${a.slug}: ${r} kann umbrechen`);
-    }
+    // Keine Regelnummer, kein Dokument: die Trainingsgrundlagen sind seit dem
+    // 13.10.2026 intern (tests/zusagen.test.mjs prueft die Quellen, hier der Export).
+    assert.doesNotMatch(html, /(?<![\w-])RF?-\d{2}[a-z]?(?!\w)|Referenzdokument/, `${a.slug}: nennt die internen Grundlagen`);
     const app = artikelAppBild(a.kopf.appbild);
     if (app) {
       assert.ok(html.includes(`/bilder/${app.name}-hell.webp`) && html.includes(`/bilder/${app.name}-dunkel.webp`), `${a.slug}: die App-Ansicht ${app.name} fehlt`);

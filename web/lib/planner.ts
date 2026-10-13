@@ -284,7 +284,7 @@ function wendeSkelettAn(
         ...beschreibung(effektiv, ctx),
         ...(effektiv === "z1z2" && (typ === "hit" || typ === "schwelle")
           ? {
-              detail: `${ctx.cocktail.lit} — diese Woche locker: die harte Einheit dieser Woche liegt woanders (Abschnitt 1).`,
+              detail: `${ctx.cocktail.lit} — diese Woche locker: die harte Einheit dieser Woche liegt woanders.`,
             }
           : {}),
         sessionTyp: effektiv,

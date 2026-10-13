@@ -164,7 +164,7 @@ const artikel = def({
   typ: "website.artikel",
   rollen: ["seo"] as const,
   beschreibung:
-    "Einen Wissensartikel auf sniixx.com/wissen veröffentlichen (oder einen bestehenden ersetzen). Markdown, Schweizer Schreibweise, jede Fachaussage mit Regel-Nummer aus dem Referenzdokument. Jeder Artikel hat ein Kopffoto (bild) und darf nach dem ersten Absatz eine App-Ansicht zeigen (appBild).",
+    "Einen Wissensartikel auf sniixx.com/wissen veröffentlichen (oder einen bestehenden ersetzen). Markdown, Schweizer Schreibweise. Fachlich aus den internen Trainingsgrundlagen, aber nie mit Dokument, Regel- oder Abschnittsnummer und nie im Wortlaut — der Code sperrt beides. Jeder Artikel hat ein Kopffoto (bild) und darf nach dem ersten Absatz eine App-Ansicht zeigen (appBild).",
   schema: z.object({
     slug: z
       .string()
@@ -177,7 +177,9 @@ const artikel = def({
     markdown: artikelText(z.string().trim().min(2500).max(20_000)).describe(
       `Der Artikel in Markdown. Die Probezeit nur so: „${PROBEZEIT_SATZ}“ — nie als Zahl, die Website setzt sie aus dem Code ein. Kein Preis, keine anderen {{…}}.`,
     ),
-    regeln: z.array(z.string().regex(/^R-\d{1,3}$/)).min(1).max(30),
+    // Bis zum 13.10.2026 stand hier "regeln" (R-Nummern, mindestens eine) —
+    // sie landeten im Kopf der Datei und unter dem Artikel. Die Grundlagen
+    // sind seither intern; ein mitgeschicktes Feld wirft zod still weg.
     // Seit 13.10.2026 Pflicht: die ersten zwei Artikel standen live ohne Bild.
     // Feste Liste (lib/marketing/artikelBilder.ts) — ein erfundener Name kommt
     // nicht durch das Schema, statt auf der Website still durch ein Foto nach

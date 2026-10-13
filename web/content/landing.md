@@ -1,7 +1,7 @@
 ---
 titel: Ein Trainingsplan, der weiss, was gestern war
-untertitel: Sniixx verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich anpasst — nach Regeln, die du nachlesen kannst.
-beschreibung: Trainingsbegleiter für Ausdauer- und Fitness-Sportarten. Die Trainingsregeln stehen als Dokument im Produkt und werden gerechnet, das Sprachmodell formuliert.
+untertitel: Sniixx verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich anpasst — nach sportwissenschaftlichen Regeln, nicht nach Gefühl.
+beschreibung: Trainingsbegleiter für Ausdauer- und Fitness-Sportarten. Die Trainingsregeln werden in Code gerechnet, das Sprachmodell formuliert.
 knopf: Konto erstellen
 # ?neu=1 startet direkt in der Registrierung. Ohne das landet ein neuer
 # Athlet auf dem ANMELDE-Formular und muss den kleinen Knopf ganz unten
@@ -17,11 +17,9 @@ Ein Plan hält so lange, bis das Leben dazwischenkommt. Am Dienstag ein Match, a
 
 Sniixx rechnet ihn nach. Jeden Tag.
 
-## Die Regeln stehen in einem Dokument, nicht im Modell
+## Die Regeln stehen im Code, nicht im Modell
 
-Hinter Sniixx liegt ein sportwissenschaftliches Referenzdokument: Periodisierung, Trainingszonen, Tapering, Erholung, Ernährung. Rund fünfzig nummerierte Regeln, jede mit Begründung.
-
-Dieses Dokument ist keine Fussnote. Die Regeln daraus werden **in Code gerechnet** — Trainingslast, Überlastungssignale, ob eine harte Einheit heute vertretbar ist. Das Sprachmodell bekommt das fertige Urteil und formuliert es. Es darf die Regeln anwenden, aber nicht erfinden.
+Hinter Sniixx steckt Sportwissenschaft: Periodisierung, Trainingszonen, Tapering, Erholung, Ernährung. Die Regeln dafür werden **in Code gerechnet** — Trainingslast, Überlastungssignale, ob eine harte Einheit heute vertretbar ist. Das Sprachmodell bekommt das fertige Urteil und formuliert es. Es darf die Regeln anwenden, aber nicht erfinden.
 
 Das ist der Unterschied zu einem Chatbot, dem man Trainingsdaten vorlegt: Bei dem hängt jede Antwort davon ab, woran er sich gerade erinnert.
 

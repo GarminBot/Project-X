@@ -19,7 +19,7 @@ export const BILDER = {
   "kalender-freigaben": { breite: 1200, hoehe: 261 },
   "plan-saison": { breite: 1200, hoehe: 900 },
   "plan-woche": { breite: 1200, hoehe: 900 },
-  "profil-zyklus": { breite: 1200, hoehe: 288 },
+  "profil-zyklus": { breite: 1200, hoehe: 265 },
   "verbindungen": { breite: 1200, hoehe: 900 },
 } as const;
 

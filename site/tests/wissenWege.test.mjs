@@ -182,7 +182,7 @@ test("die Karten sind EINE Komponente: Uebersicht, Startseite und Weiterlesen", 
   }
 });
 
-test("im Export: /wissenschaft verweist auf die Artikel, die auf dem Dokument aufbauen, mit ihren Regeln", { skip: ohneBau }, () => {
+test("im Export: /wissenschaft verweist auf die neusten Artikel — ohne Regelnummern", { skip: ohneBau }, () => {
   const liste = artikel();
   const html = readFileSync(path.join(OUT, "wissenschaft.html"), "utf8");
   const teil = abschnitt(html, "artikel");
@@ -194,11 +194,8 @@ test("im Export: /wissenschaft verweist auf die Artikel, die auf dem Dokument au
   assert.ok(teil.includes('href="/wissen"'), "kein Verweis auf /wissen");
   const erwartet = neuste(liste, 5);
   assert.deepEqual(verlinkt(teil), erwartet.map((a) => a.slug), "nicht die neusten fuenf, neuste zuerst");
-  for (const a of erwartet) {
-    for (const r of (a.kopf.regeln ?? "").split(",").map((x) => x.trim()).filter((x) => /^R-\d{1,3}$/.test(x))) {
-      assert.ok(teil.includes(`<span class="whitespace-nowrap">${r}</span>`), `${a.slug}: ${r} fehlt oder kann umbrechen`);
-    }
-  }
+  // Die Trainingsgrundlagen sind seit dem 13.10.2026 intern: keine Regelnummer, kein Dokument.
+  assert.doesNotMatch(teil, /(?<![\w-])RF?-\d{2}[a-z]?(?!\w)|Referenzdokument|Dokument/, "der Abschnitt nennt die internen Grundlagen");
 });
 
 test("im Export: die Sitemap nennt /wissen und jeden Artikel, nie den Platzhalter", { skip: ohneBau }, () => {

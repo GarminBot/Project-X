@@ -12,6 +12,8 @@
 // tests/marketingPruefung.test.mjs haelt beide Listen gleich.
 
 import { erlaubteBetraege, erlaubteTage, PREISLISTE, type Preisliste } from "./preisliste";
+import { nenntGrundlagen } from "../internesWissen";
+import { WOERTLICH_AB, woertlichAusGrundlagen } from "./grundlagenSchutz";
 
 export type Befund = { stufe: "sperren" | "aendern"; regel: string; stelle: string };
 
@@ -128,6 +130,28 @@ export function pruefeText(
   // ── Links ───────────────────────────────────────────────────────────────
   for (const m of text.matchAll(/https?:\/\/([^\s/?#)"']+)/gi)) {
     if (!EIGENE_HOSTS.test(m[1].toLowerCase())) befunde.push({ stufe: "sperren", regel: `Link auf eine fremde Seite (${m[1]})`, stelle: m[0] });
+  }
+
+  // ── Interne Trainingsgrundlagen ─────────────────────────────────────────
+  // Die Rollen lesen sie (regeln_lesen) und sollen es auch — nach aussen geht
+  // aber weder ein Verweis darauf noch ihr Wortlaut (Entscheid des Inhabers,
+  // 13.10.2026; lib/internesWissen.ts, lib/marketing/grundlagenSchutz.ts).
+  // Hier im Code, weil eine Grenze im Prompt keine ist.
+  const nennung = nenntGrundlagen(text);
+  if (nennung) {
+    befunde.push({
+      stufe: "sperren",
+      regel: "nennt die internen Trainingsgrundlagen (Dokument, Regel- oder Abschnittsnummer) — in eigenen Worten erklären, ohne Quelle",
+      stelle: stelle(nennung.index, nennung.treffer.length),
+    });
+  }
+  try {
+    const kopie = woertlichAusGrundlagen(text);
+    if (kopie) {
+      befunde.push({ stufe: "sperren", regel: `übernimmt ${WOERTLICH_AB} oder mehr Wörter am Stück wörtlich aus den internen Trainingsgrundlagen — in eigenen Worten schreiben`, stelle: kopie });
+    }
+  } catch {
+    befunde.push({ stufe: "sperren", regel: "die Trainingsgrundlagen sind nicht lesbar — ob der Text sie wörtlich übernimmt, lässt sich nicht prüfen", stelle: "" });
   }
 
   // ── Marke ───────────────────────────────────────────────────────────────

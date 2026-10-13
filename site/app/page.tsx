@@ -181,7 +181,7 @@ export default function StartSeite() {
       {/* 3. Drei Zahlen aus dem Code und die Geraete mit Stand. */}
       <section className="border-b border-linie">
         <div className="staffel mx-auto grid w-full max-w-[1280px] gap-10 px-5 py-12 sm:grid-cols-2 sm:px-8 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-8">
-          <Zahl wert={ZAHLEN.regeln} text="nummerierte Regeln, in Code gerechnet. Das Sprachmodell formuliert, es erfindet nicht." />
+          <Zahl wert={ZAHLEN.plan_tage} einheit="Tage" text="im Voraus geplant, Tag für Tag — und jeden Tag nachgerechnet." />
           <Zahl wert={ZAHLEN.sportarten_anzahl} text="Sportarten mit echter Trainingslogik, einzeln oder kombiniert." />
           <Zahl wert={ZAHLEN.probezeit_tage} einheit="Tage" text="Probezeit ohne Karte. Sie beginnt, wenn die Einrichtung fertig ist." />
           <div className="hebe self-end space-y-2 text-[14px] leading-[1.55] text-grau lg:border-l lg:border-linie lg:pl-8">

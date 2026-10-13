@@ -19,6 +19,7 @@ import { strukturierterAufruf } from "./llm/strukturiert";
 import { leseVerbrauch } from "./pricing";
 import { berechneNaehrwerte, ZUTATEN_SCHEMA, type Zutat } from "./foodDb";
 import { nutritionSections } from "./frameworkDoc";
+import { INTERNE_GRUNDLAGEN_KURZ } from "./internesWissen";
 import { ladePlanSicht } from "./plan";
 import { ladeEngineSettings } from "./engines/settings";
 import { addMeal, getActivities, getAthleteProfile, getHealthMetrics, getMealsForDay, getMemoryEntries, getRaces,
@@ -182,7 +183,7 @@ export async function analyzeMealPhoto(
           // die dort aber gar nicht enthalten waren (buildAthleteContext
           // bettet nur Abschnitt 5 ein). Die Fueling-Zahlen kamen damit aus
           // allgemeinem Modellwissen, genau das soll dieses Projekt vermeiden.
-          `Verbindliche Grundlage (aus dem Referenzdokument des Projekts):\n${nutritionSections()}`,
+          `Verbindliche Grundlage:\n${nutritionSections()}\n\n${INTERNE_GRUNDLAGEN_KURZ}`,
         cache_control: { type: "ephemeral" },
       },
     ],

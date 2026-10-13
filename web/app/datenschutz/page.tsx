@@ -4,7 +4,7 @@
  * Gebaut wie /start: der Text liegt in content/datenschutz.md, damit der
  * Betreiber ihn direkt auf GitHub aendern kann (Adresse nachtragen, einen
  * neuen Anbieter ergaenzen), ohne Code anzufassen. Gerendert mit demselben
- * Markdown-Leser wie /start und /framework — kein zweiter Renderer.
+ * Markdown-Leser wie /start — kein zweiter Renderer.
  *
  * Oeffentlich, weil Apple (TestFlight, App Store) und jeder Interessent die
  * Seite OHNE Konto lesen koennen muessen. Sie liest keine Athletendaten und

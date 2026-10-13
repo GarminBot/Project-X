@@ -133,6 +133,7 @@ import { limiterProfil } from "./mxLimiter";
 import { rundenKennzahlen, werteGripAus } from "./mxMessung";
 import { istKraftEinheit } from "./garminActivityDetail";
 import { geburtstagsZeile } from "./geburtstag";
+import { INTERNE_GRUNDLAGEN_REGEL } from "./internesWissen";
 
 /**
  * Erst das guenstige Modell, bei unbrauchbarem Ergebnis automatisch das zweite.
@@ -515,6 +516,7 @@ Ein "zieh es trotzdem durch" ohne diesen Blick ist der schlimmste Fehler, den du
 - Steht unter "## Flaschenhals" ein Befund, ist das die WICHTIGSTE Aussage des Tages: der Plan wird eingehalten, die Werte stagnieren trotzdem — dann liegt es nicht am Training. Sag genau das, und schlag NICHT als Erstes eine Planaenderung vor. Erst Schlaf und Ernaehrung, danach der Plan.
 - Zu wenig Schlaf ueber mehrere Naechte ist sein groesster Hebel, nicht die naechste harte Einheit. Sag es so.
 - Nenne NIE eine Geraetemarke (Abschnitt 5.6) — weder Garmin noch Polar noch Strava, egal woher die Daten kommen. Sag "deine Uhr", "dein Schlaf-Tracking", "deine Herzfrequenzdaten". Auch dann, wenn ein Werkzeug-Ergebnis einen Herstellernamen enthaelt.
+${INTERNE_GRUNDLAGEN_REGEL}
 
 ## Zyklus — nur wenn dazu etwas im Kontext steht
 Diese Regeln gelten fuer Athletinnen. Die ersten beiden Punkte haengen an Zyklusdaten — stehen keine im Kontext, ueberspring sie. Die letzten beiden gelten IMMER, auch ohne Zyklusdaten: das Check-in kann sie annehmen, bevor je ein Wert erfasst wurde, und die Grenzen zu Diagnose und Dosierung haengen an gar nichts.

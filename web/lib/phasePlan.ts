@@ -13,6 +13,7 @@ import { schluesselVorhanden, type SystemBlock } from "./llm/aufruf";
 import { strukturierterAufruf } from "./llm/strukturiert";
 import type { WatchSport } from "@/db/schema";
 import { frameworkDocFuerPlanung } from "./frameworkDoc";
+import { INTERNE_GRUNDLAGEN_KURZ } from "./internesWissen";
 import { leseVerbrauch } from "./pricing";
 import { SESSION_TYPEN, type SessionTyp } from "./gating";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA_NULLABLE } from "./watchStepSchema";
@@ -250,6 +251,7 @@ ${frameworkDocFuerPlanung()}
 </trainingswissenschaft>
 
 Regeln:
+- ${INTERNE_GRUNDLAGEN_KURZ} Das gilt fuer title, detail, das Phasen-Label und den Makro-Ausblick: die Nummern in diesem Prompt sind Querverweise fuer dich, nicht fuer ihn.
 - RUHETAGE GEHOEREN IN DEN PLAN, sichtbar als eigener Eintrag mit title "Ruhetag" und sessionTyp "ruhe". Mindestens EIN echter Ruhetag pro Woche (ausser das Wochenskelett sagt ausdruecklich etwas anderes), und nach einem Wettkampf oder einer sehr harten Einheit ein weiterer. Ein Plan, der 14 Tage am Stueck trainiert, ist kein Plan — an einem echten Konto standen 23 Trainingstage in Folge. Der Athlet muss den freien Tag SEHEN, sonst haelt er ihn fuer vergessen.
 - WETTKAMPFTAGE: steht im Kontext an einem Datum ein Wettkampf (auch ein Mannschaftsspiel), plane an diesem Tag KEINE zusaetzliche Einheit — der Wettkampf IST die Belastung. Der Tag danach ist locker oder frei.
 - STARTZEIT: setze startTime NUR, wenn die Uhrzeit wirklich feststeht (fixer Vereinstermin, Wettkampf, ausdrueckliche Abmachung). Steht sie im Text ("Fester Vereinstermin 19:30-21:00 Uhr"), gehoert sie zusaetzlich in startTime — sonst landet die Einheit auf der Tagesachse in der Mitte ihres Tagesabschnitts statt an ihrer Stunde. Bei allem anderen null.

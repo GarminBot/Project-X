@@ -81,4 +81,4 @@ export function naechsterRedsMarker(p: {
 
 /** Der Satz, der an der Stelle des Gewichts steht. Einmal formuliert, ueberall gleich. */
 export const KOERPERKOMPOSITION_HINWEIS =
-  "Gewicht und Körperzusammensetzung sind ausgeblendet, bis der Energie-Verdacht ärztlich geklärt ist (RF-12). Der Bedarf wird intern weiter damit gerechnet — melde die Klärung dem Coach, dann erscheint die Anzeige wieder.";
+  "Gewicht und Körperzusammensetzung sind ausgeblendet, bis der Energie-Verdacht ärztlich geklärt ist. Der Bedarf wird intern weiter damit gerechnet — melde die Klärung dem Coach, dann erscheint die Anzeige wieder.";

@@ -23,6 +23,7 @@
 //                      (pdf:einkaufsliste:2026-09-28, 28 Byte) — seit 28.09.
 //   x                  schon gewaehlt — tut nichts
 import { leseMarker, markerAlsText, type ChatPdf, type MarkerErgebnis } from "./chatMarker";
+import { ohneDokumentVerweise } from "./internesWissen";
 import { istIsoTag, istPdfArt, pdfKnopfText, type PdfArt } from "./essplanDatei";
 import { istRpe, RPE_HINWEIS } from "./rpeSkala";
 import { MORGEN_KARTE, morgenZusammenfassung, type MorgenStand } from "./morgenCheck";
@@ -99,7 +100,11 @@ const mitZusatz = (text: string, zusatz: string[]) => (zusatz.length > 0 ? `${te
 
 /** Was an Telegram geht: Text, Knoepfe und der Rueckfall ohne Knoepfe. */
 export function telegramFassung(roh: string, appUrl: string): TelegramFassung {
-  const gelesen = leseMarker(roh);
+  // Jede Telegram-Nachricht laeuft hier durch (lib/telegram.ts sendMessage) —
+  // deshalb auch der Filter gegen Verweise auf die internen Grundlagen
+  // (lib/internesWissen.ts): ein verschickter Verweis laesst sich nicht
+  // zuruecknehmen.
+  const gelesen = leseMarker(ohneDokumentVerweise(roh));
   // Die Morgen-Karte kommt als eigene Nachricht — ihre Frage gehoert nicht
   // noch einmal ausgeschrieben unter den Text. Ebenso die Dateien, die der
   // Athlet verlangt hat: sie kommen selbst, ein Verweis darauf waere doppelt.

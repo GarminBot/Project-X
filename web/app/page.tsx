@@ -1141,7 +1141,7 @@ export default async function Dashboard({
           <dd className="text-muted">
             {hasCustomPlan
               ? `Von ${coachName} erstellt${customPlanSource ? ` (${customPlanSource})` : ""}.`
-              : "Standardplan nach dem Framework — noch nicht vom Coach angepasst."}
+              : "Standardplan — noch nicht vom Coach angepasst."}
           </dd>
         </dl>
       </div>

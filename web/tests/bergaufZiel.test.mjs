@@ -31,7 +31,10 @@ test("R-79: ein Intervall bergauf verliert sein Pace-Ziel und bekommt die RPE", 
   assert.match(intervall.description, /Hart, RPE ~17, Puls zaehlt ab der zweiten Haelfte/);
   assert.equal(r.plan.steps[0].target, pace, "das flache Einlaufen behaelt sein Ziel");
   assert.equal(r.verluste.length, 1);
-  assert.match(r.verluste[0].text, /1 Pace-Ziel bergauf entfernt .*R-79/);
+  assert.match(r.verluste[0].text, /1 Pace-Ziel bergauf entfernt .*als RPE im Schrittnamen/);
+  // Der Hinweis geht an den Athleten (Uhr-Export) — ohne Regelnummer, seit
+  // die Trainingsgrundlagen intern sind (lib/internesWissen.ts).
+  assert.doesNotMatch(r.verluste[0].text, /R-\d|19\.11/);
 });
 
 test("R-79: kurze Bergsprints bekommen RPE 18-19, ein Puls-Ziel bleibt stehen", () => {
@@ -99,7 +102,7 @@ test("R-79: ensureWatchPlan bereinigt auch eine GESPEICHERTE Struktur, ohne Mode
   assert.equal(r.ok, true);
   assert.equal(r.erzeugt, false, "kein Modellaufruf");
   assert.equal(r.watchPlan.steps[0].steps[0].target, undefined);
-  assert.ok(r.verluste.some((v) => /R-79/.test(v.text)));
+  assert.ok(r.verluste.some((v) => /Pace-Ziel bergauf entfernt/.test(v.text)));
 });
 
 test("R-79: der Generator bekommt die Regel mit", () => {

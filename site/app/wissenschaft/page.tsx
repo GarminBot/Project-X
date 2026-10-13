@@ -3,7 +3,6 @@ import Link from "next/link";
 import Datenfluss from "@/components/grafik/Datenfluss";
 import Knopf from "@/components/Knopf";
 import Markdown from "@/components/Markdown";
-import RegelNummern from "@/components/RegelNummern";
 import { UnterseiteKopf, unterseiteMetadata } from "@/components/Unterseite";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
@@ -15,12 +14,13 @@ export function generateMetadata(): Metadata {
 }
 
 /**
- * Das Referenzdokument erklaert — kein Auszug daraus, das bleibt in der
- * App. Nach dem ersten Abschnitt der Datenfluss, als HTML gesetzt.
+ * Die Methode erklaert: was gerechnet wird, was das Modell darf. Die
+ * Trainingsgrundlagen selbst sind intern (seit 13.10.2026, siehe
+ * web/lib/internesWissen.ts) — diese Seite nennt sie nicht, auch nicht ihre
+ * Nummern oder ihren Aufbau. Nach dem ersten Abschnitt der Datenfluss.
  *
- * Am Ende die Artikel, die auf dem Dokument aufbauen (die neusten fuenf, je
- * mit ihren Regelnummern) und der Weg zu allen unter /wissen. Ohne Artikel
- * kein Abschnitt.
+ * Am Ende die neusten Artikel (hoechstens fuenf) und der Weg zu allen unter
+ * /wissen. Ohne Artikel kein Abschnitt.
  */
 export default function WissenschaftSeite() {
   const { kopf, text } = inhalt("wissenschaft.md");
@@ -46,11 +46,11 @@ export default function WissenschaftSeite() {
           <section id="artikel" aria-labelledby="artikel-titel" className="scroll-mt-24 border-t border-linie py-12">
             <div className="hebe md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
               <h2 id="artikel-titel" className="max-w-[20ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">
-                Artikel, die darauf aufbauen
+                Zum Weiterlesen
               </h2>
               <div className="mt-5 space-y-7 md:mt-0">
                 <p className="max-w-[62ch] text-[17px] leading-[1.55] text-grau">
-                  Einzelne Teile des Dokuments, ausgeführt für das eigene Training. Jeder Artikel nennt die Regeln, auf denen er steht.
+                  Einzelne Themen dieser Seite, ausgeführt für das eigene Training.
                 </p>
                 <ul className="space-y-5 border-t border-linie pt-5">
                   {artikel.map((a) => (
@@ -58,11 +58,6 @@ export default function WissenschaftSeite() {
                       <Link href={`/wissen/${a.slug}`} className="link text-[18px] font-bold leading-snug text-tinte">
                         {a.titel}
                       </Link>
-                      {a.regeln.length > 0 && (
-                        <p className="mt-1.5 text-[15px] leading-relaxed text-grau">
-                          {a.regeln.length === 1 ? "Regel" : "Regeln"} <RegelNummern regeln={a.regeln} />
-                        </p>
-                      )}
                     </li>
                   ))}
                 </ul>

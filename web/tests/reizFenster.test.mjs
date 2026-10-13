@@ -100,7 +100,7 @@ test("die Untergrenze ist die wichtigere Haelfte", async (t) => {
     const b = pruefePlan(woche(LIT_WOCHE), LEER, ctx(4)).filter((x) => x.art === "intensitaet");
     assert.equal(b.length, 1);
     assert.equal(b[0].stufe, "hinweis");
-    assert.match(b[0].text, /R-51 sieht bei deinem Wochenvolumen 2 vor/);
+    assert.match(b[0].text, /bei deinem Wochenvolumen sind 2 vorgesehen \(R-51\)/);
     assert.match(b[0].text, /65:35-Floor/);
   });
 

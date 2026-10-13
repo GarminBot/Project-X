@@ -56,7 +56,7 @@ const html = `<!doctype html>
   </div>
   <div>
     <h1>Ein Trainingsplan, der weiss, was gestern war.</h1>
-    <p>Uhr, Kalender und Training in einem Plan, der sich anpasst — nach Regeln, die du nachlesen kannst.</p>
+    <p>Uhr, Kalender und Training in einem Plan, der sich anpasst — nach sportwissenschaftlichen Regeln, nicht nach Gefühl.</p>
   </div>
   <div class="fuss"><b>sniixx.com</b><span>Laufsport, Rad, Triathlon, Hyrox, Fussball und mehr · Schweiz</span></div>
 </div></body></html>`;

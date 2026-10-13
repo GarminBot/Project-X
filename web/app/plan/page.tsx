@@ -51,6 +51,7 @@ import { saisonLage } from "@/lib/saison";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
 import { befundeZeile, planUnvollstaendig, pruefePlan } from "@/lib/planSanity";
+import { ohneDokumentVerweise } from "@/lib/internesWissen";
 import { kraftPruefKontext } from "@/lib/kraftKontext";
 import { normalisiereSkelett } from "@/lib/skeleton";
 import SubmitButton from "@/components/SubmitButton";
@@ -408,7 +409,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               {zyklusAnzeige(profile)} ·{" "}
               {isCustom
                 ? `vom Coach geplant${customCoverageUntil ? ` bis ${kurzDatum(customCoverageUntil)}` : ""}${source && !/coach/i.test(source) ? ` · aus ${source}` : ""}`
-                : "Standardplan aus dem Trainings-Wissenschafts-Framework"}
+                : "Standardplan, noch nicht vom Coach angepasst"}
             </p>
             <h1 className="font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px] lg:text-[44px]">
               <span className="text-brand [text-decoration-color:color-mix(in_srgb,var(--brand)_45%,transparent)] [text-decoration-line:underline] [text-decoration-style:dotted] [text-decoration-thickness:2px] [text-underline-offset:7px]">
@@ -827,7 +828,11 @@ function Befunde({ befunde, unvollstaendig }: { befunde: { stufe: string; text: 
       <ul className="mt-2 space-y-1.5 pl-3 text-[12.5px] leading-snug text-muted">
         {befunde.map((b, i) => (
           <li key={i} className={b.stufe === "fehler" ? "text-rose-600 dark:text-rose-400" : ""}>
-            {b.text}
+            {/* Die Befunde sprechen auch das Modell an und tragen dafuer Regel-
+                und Abschnittsnummern — der Athlet liest sie ohne
+                (lib/internesWissen.ts, in diesen Texten ist jede nackte Zahl
+                in Klammern ein Abschnitt). */}
+            {ohneDokumentVerweise(b.text, { nackteAbschnitte: true })}
           </li>
         ))}
       </ul>

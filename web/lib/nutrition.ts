@@ -25,6 +25,7 @@ import { strukturierterAufruf } from "./llm/strukturiert";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS } from "./proaktivVerlauf";
 import { leseVerbrauch } from "./pricing";
 import { nutritionSections } from "./frameworkDoc";
+import { INTERNE_GRUNDLAGEN_KURZ } from "./internesWissen";
 import { refreshDailyNutritionTarget } from "./nutritionStore";
 import { getPlanAdherence, ladePlanSicht } from "./plan";
 import {
@@ -278,7 +279,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
           "Du bist Sporternährungsberater. Beurteile, ob die bisher HEUTE geloggten Mahlzeiten für das heutige Training des Athleten ausreichen (Kohlenhydrate/Protein/Fett/Kalorien gesamt). Sei grosszügig: setze sufficient=false NUR bei einer klaren, relevanten Lücke (z.B. hartes/langes Training heute, aber kaum Kohlenhydrate geloggt) — nicht bei jeder kleinen Abweichung. Der Athlet hat womöglich noch nicht jede Mahlzeit fotografiert, das ist kein Grund zur Sorge.\n\n" +
           // Siehe lib/meal.ts: der frühere Verweis auf Framework-Abschnitte
           // ging ins Leere, weil diese nie im Kontext standen.
-          `Verbindliche Grundlage (aus dem Referenzdokument des Projekts):\n${nutritionSections()}`,
+          `Verbindliche Grundlage:\n${nutritionSections()}\n\n${INTERNE_GRUNDLAGEN_KURZ}`,
         cache_control: { type: "ephemeral" },
       },
       // Das Auftreten als EIGENER Block, damit der Breakpoint oben weiter für

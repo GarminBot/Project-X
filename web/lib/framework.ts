@@ -374,7 +374,7 @@ const MESOCYCLE_PHASES: Record<MesocycleWeek, { label: string; focus: string }> 
 
 export function mesocyclePhase(week: MesocycleWeek, level: Level) {
   if (level === "einsteiger") {
-    return { label: "Lineare Progression", focus: "Kein Block-Zyklus — stetige Steigerung nach Abschnitt 3" };
+    return { label: "Lineare Progression", focus: "Kein Block-Zyklus — stetige Steigerung" };
   }
   return MESOCYCLE_PHASES[week];
 }

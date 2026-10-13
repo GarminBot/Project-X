@@ -3,8 +3,7 @@
  * content/wissen/, geschrieben vom SEO-Experten der Marketing-Zentrale
  * (web/lib/marketing/plattformen/github.ts) oder von Hand.
  *
- * Kopf: titel, beschreibung, suchbegriff, regeln (R-Nummern aus dem
- * Referenzdokument, mit Komma getrennt), datum (JJJJ-MM-TT), bild (ein Foto
+ * Kopf: titel, beschreibung, suchbegriff, datum (JJJJ-MM-TT), bild (ein Foto
  * aus public/fotos) und freiwillig appBild (eine App-Ansicht aus
  * public/bilder). Das Bild waehlt lib/wissenBild.ts — fehlt es, nach dem
  * Thema; einen Artikel ohne Foto gibt es nicht. Ohne titel oder
@@ -16,6 +15,11 @@
  * Abschnitt dazu: eine leere Rubrik waere Fuellung. Fuer Menue und Fusszeile
  * steht die Bedingung EINMAL, in `menueSeiten()`. Die Seite /wissen selbst
  * gibt es immer (mit einem ehrlichen Satz), deshalb steht sie in der Sitemap.
+ *
+ * Bis zum 13.10.2026 trug der Kopf auch die Regelnummern, auf denen ein
+ * Artikel stand, und die Seite nannte sie. Die Trainingsgrundlagen sind seither
+ * intern (web/lib/internesWissen.ts): ein Artikel nennt weder sie noch ihre
+ * Nummern, und ein altes Feld "regeln" wird nicht mehr gelesen.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -33,7 +37,6 @@ export type Artikel = {
   titel: string;
   beschreibung: string;
   suchbegriff: string;
-  regeln: string[];
   datum: string;
   /** Immer gesetzt: das genannte Foto oder das nach dem Thema (lib/wissenBild.ts). */
   foto: ArtikelFoto;
@@ -58,10 +61,6 @@ export function alleArtikel(): Artikel[] {
       titel: fuelle(kopf.titel, extra),
       beschreibung: fuelle(kopf.beschreibung ?? "", extra),
       suchbegriff: kopf.suchbegriff ?? "",
-      regeln: (kopf.regeln ?? "")
-        .split(",")
-        .map((r) => r.trim())
-        .filter((r) => /^R-\d{1,3}$/.test(r)),
       datum: kopf.datum,
       foto: artikelFoto({ bild: kopf.bild, suchbegriff: kopf.suchbegriff, titel: kopf.titel, slug: m[1] }),
       // trenneKopf schreibt Feldnamen klein: appBild heisst hier appbild.

@@ -4,7 +4,7 @@ untertitel: Was du bekommst, was es kostet, wie du kündigst — und was Sniixx 
 beschreibung: AGB von Sniixx — Probezeit, Abo für 39 CHF pro Monat oder 399 CHF pro Jahr, Kündigung, Zahlung über Stripe, Haftung, Schweizer Recht.
 ---
 
-Stand: 24. September 2026
+Stand: 13. Oktober 2026
 
 ## 1. Wer mit wem
 
@@ -12,7 +12,7 @@ Diese Bedingungen gelten zwischen dir und **Sniixx Intelligence**, Einzelfirma, 
 
 ## 2. Was Sniixx leistet
 
-Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Die App liest die Trainings- und Gesundheitsdaten aus den Geräten und Diensten, die du selbst verbindest, rechnet daraus nach festen, nachlesbaren Regeln einen Trainingsplan, Tagesform, Belastungs-, Erholungs- und Ernährungshinweise, und lässt ein Sprachmodell diese in Worte fassen — im Chat, per Messenger und in ungefragten Nachrichten wie der Morgennachricht oder der Rückmeldung nach dem Training.
+Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Die App liest die Trainings- und Gesundheitsdaten aus den Geräten und Diensten, die du selbst verbindest, rechnet daraus nach festen Regeln einen Trainingsplan, Tagesform, Belastungs-, Erholungs- und Ernährungshinweise, und lässt ein Sprachmodell diese in Worte fassen — im Chat, per Messenger und in ungefragten Nachrichten wie der Morgennachricht oder der Rückmeldung nach dem Training.
 
 **Sniixx ist keine medizinische Anwendung.** Die App stellt keine Diagnosen, ersetzt keine ärztliche Beratung und ist kein Medizinprodukt. Alle Hinweise sind Vorschläge für gesunde, erwachsene Sportlerinnen und Sportler. Ob du ein Training ausführst, entscheidest du selbst und auf eigene Verantwortung. Bei Schmerzen, Krankheitszeichen, bekannten Vorerkrankungen oder Schwangerschaft klärst du dein Training mit einer Ärztin oder einem Arzt ab, nicht mit der App.
 

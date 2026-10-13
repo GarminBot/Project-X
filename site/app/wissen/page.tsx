@@ -7,7 +7,7 @@ import { alleArtikel } from "@/lib/wissen";
 
 export const metadata: Metadata = {
   title: "Wissen",
-  description: "Trainingswissen aus dem Referenzdokument von Sniixx: Periodisierung, Zonen, Tapering, Erholung, Ernährung — jede Aussage mit ihrer Regel.",
+  description: "Trainingswissen von Sniixx: Periodisierung, Zonen, Tapering, Erholung, Ernährung — und wie die App damit plant.",
   alternates: { canonical: kanonisch("/wissen") },
   openGraph: vorschau("/wissen"),
 };
@@ -28,7 +28,7 @@ export default function WissenSeite() {
       <UnterseiteKopf
         kopf={{
           titel: "Wissen",
-          untertitel: "Was hinter einem Plan steht, der nachrechnet — aus dem Referenzdokument von Sniixx, jede Aussage mit der Regel, aus der sie kommt.",
+          untertitel: "Was hinter einem Plan steht, der nachrechnet: Periodisierung, Zonen, Tapering, Erholung, Ernährung — und wie Sniixx damit plant.",
         }}
       />
       <div className="mx-auto w-full max-w-[1280px] px-5 pb-20 sm:px-8">

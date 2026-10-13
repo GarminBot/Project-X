@@ -6,7 +6,7 @@ titel: Geräte
 
 ## Brauche ich eine Uhr? [start]
 
-Nein. Ohne Uhr fehlen Schlaf, Ruhepuls und HRV, und damit ein Teil der Überlastungs-Erkennung. Trainings kannst du über Strava, Apple Health oder von Hand im Chat erfassen; die Belastung wird dann über dein Empfinden nach dem Training gerechnet — dafür ist das Referenzdokument ausgelegt. Mit Uhr ist die Einschätzung genauer.
+Nein. Ohne Uhr fehlen Schlaf, Ruhepuls und HRV, und damit ein Teil der Überlastungs-Erkennung. Trainings kannst du über Strava, Apple Health oder von Hand im Chat erfassen; die Belastung wird dann über dein Empfinden nach dem Training gerechnet — dafür ist Sniixx ausgelegt. Mit Uhr ist die Einschätzung genauer.
 
 ## Welche Geräte funktionieren heute? [start]
 

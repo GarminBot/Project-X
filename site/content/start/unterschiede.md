@@ -3,9 +3,9 @@ kicker: Was anders ist
 titel: Drei Dinge, die ein Chatbot mit deinen Daten nicht kann.
 ---
 
-## Die Regeln stehen in einem Dokument
+## Die Regeln stehen im Code
 
-Hinter Sniixx liegt ein sportwissenschaftliches Referenzdokument: Periodisierung, Zonen, Tapering, Erholung, Ernährung. {{regeln}} nummerierte Regeln, jede mit Begründung. Sie werden in Code gerechnet — Trainingslast, Überlastung, ob eine harte Einheit heute vertretbar ist. Das Sprachmodell bekommt das fertige Urteil und formuliert es. Es darf die Regeln anwenden, nicht erfinden.
+Hinter Sniixx steckt Sportwissenschaft: Periodisierung, Zonen, Tapering, Erholung, Ernährung. Die Regeln dafür werden in Code gerechnet — Trainingslast, Überlastung, ob eine harte Einheit heute vertretbar ist. Das Sprachmodell bekommt das fertige Urteil und formuliert es. Es darf die Regeln anwenden, nicht erfinden.
 
 ## Eine Zahl hat eine Quelle
 

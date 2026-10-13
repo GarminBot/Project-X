@@ -206,7 +206,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     // Als Std/Min statt "5.3 h": eine Dezimalstunde rechnet niemand im Kopf um.
     { label: "Volumen, 7 Tage", info: ERKLAERUNG.volumen7(), wert: dauerText(woche7Min), art: "wort", notiz: `${letzte7.length} ${letzte7.length === 1 ? "Einheit" : "Einheiten"}` },
     koerperAus
-      ? { label: "Gewicht", wert: null, einheit: "kg", leerGrund: "ausgeblendet", notiz: "bis zur ärztlichen Klärung (RF-12)" }
+      ? { label: "Gewicht", wert: null, einheit: "kg", leerGrund: "ausgeblendet", notiz: "bis zur ärztlichen Klärung" }
       : {
           label: "Gewicht",
           wert: gewichtZeile?.weightKg != null ? gewichtZeile.weightKg.toFixed(1) : null,

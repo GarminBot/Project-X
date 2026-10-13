@@ -86,7 +86,7 @@ export function FluessigkeitRechner({ gewichtStart, hitze }: { gewichtStart: num
         <Fussnote>
           {hitze
             ? "In der Schutzausrüstung staut sich die Hitze — deshalb ist „über 4 Stunden“ vorbelegt, sobald es über 30 °C hat. Nachtrinken heisst nicht den ganzen Schweiss ersetzen: ein Teil kommt über das Essen."
-            : "Nachtrinken heisst nicht den ganzen Schweiss ersetzen — ein Teil kommt über das Essen, und mehr als 800 ml je Stunde nimmt der Körper nicht auf. Bei Einheiten über 90 Minuten in der Wärme gehört Natrium dazu (14.2)."}
+            : "Nachtrinken heisst nicht den ganzen Schweiss ersetzen — ein Teil kommt über das Essen, und mehr als 800 ml je Stunde nimmt der Körper nicht auf. Bei Einheiten über 90 Minuten in der Wärme gehört Natrium dazu."}
         </Fussnote>
       </div>
     </Abschnitt>
@@ -124,7 +124,7 @@ export function EnergieRechner({ gewichtStart, arten }: { gewichtStart: number |
     <Abschnitt
       id="energie"
       titel="Energieumsatz"
-      satz="Was eine Einheit kostet — mit derselben MET-Tabelle, aus der der Coach deinen Tagesbedarf rechnet (6.5)."
+      satz="Was eine Einheit kostet — mit derselben MET-Tabelle, aus der der Coach deinen Tagesbedarf rechnet."
     >
       <div className="grid gap-4 sm:grid-cols-4">
         {arten.length > 1 ? (

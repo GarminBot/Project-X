@@ -259,7 +259,7 @@ async function zeile(werte) {
     .values({
       rolle: "seo",
       typ: "website.artikel",
-      nutzlast: { slug: "test-artikel", titel: "Test", beschreibung: "Test.", suchbegriff: "test", markdown: "## Test", regeln: [] },
+      nutzlast: { slug: "test-artikel", titel: "Test", beschreibung: "Test.", suchbegriff: "test", markdown: "## Test" },
       titel: `Zeile ${MARKER}`,
       begruendung: "Test",
       stufe: 3,

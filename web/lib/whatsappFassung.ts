@@ -27,6 +27,7 @@
 // Der TEXT der Antwort kommt beim Tipp als Titel zurueck — kein Zustand bei uns.
 
 import { leseMarker, markerAlsText, type Antwortchip } from "./chatMarker";
+import { ohneDokumentVerweise } from "./internesWissen";
 import { teileText } from "./textFormat";
 import { RPE_HINWEIS, RPE_MAX, RPE_MIN, rpeWort } from "./rpeSkala";
 import { MORGEN_KARTE } from "./morgenCheck";
@@ -69,7 +70,9 @@ function antwortenFuer(chips: Antwortchip[]): Antworten | null {
 
 /** Die Nachricht, zerlegt in das, was WhatsApp bekommt. */
 export function whatsappFassung(roh: string, appUrl: string): WhatsAppFassung {
-  const m = leseMarker(roh);
+  // Wie bei Telegram: hier laeuft jede Nachricht durch, also auch der Filter
+  // gegen Verweise auf die internen Grundlagen (lib/internesWissen.ts).
+  const m = leseMarker(ohneDokumentVerweise(roh));
   const antworten = antwortenFuer(m.chips);
   // Skala und Morgen-Karte kommen als eigene Nachrichten — ihre Frage gehoert
   // nicht zusaetzlich ausgeschrieben unter den Text. Genauso die Antworten,

@@ -5,7 +5,6 @@ import ArtikelKarten from "@/components/ArtikelKarten";
 import Bild from "@/components/Bild";
 import Knopf from "@/components/Knopf";
 import Markdown from "@/components/Markdown";
-import RegelNummern from "@/components/RegelNummern";
 import { LESESPALTE, UnterseiteKopf } from "@/components/Unterseite";
 import { kanonisch, registrierenUrl, siteUrl } from "@/lib/app";
 import { FOTOS } from "@/lib/fotos";
@@ -44,9 +43,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
  * Ein Wissensartikel: oben das Foto als Band mit Titel und Beschreibung (wie
  * jede Unterseite mit Motiv), darunter der Text in EINER Spalte in der Mitte,
  * nach dem ersten Absatz die App-Ansicht, falls der Kopf eine nennt. Unten
- * die Regeln, auf denen er steht, und genau ein Aufruf zur Probezeit — die
- * Zahl kommt aus dem Code (lib/zahlen.ts). Welches Foto, entscheidet
- * lib/wissenBild.ts; ohne Foto gibt es keinen Artikel.
+ * genau ein Aufruf zur Probezeit — die Zahl kommt aus dem Code
+ * (lib/zahlen.ts). Welches Foto, entscheidet lib/wissenBild.ts; ohne Foto
+ * gibt es keinen Artikel. Die Regeln, auf denen ein Artikel steht, nennt die
+ * Seite seit dem 13.10.2026 nicht mehr (web/lib/internesWissen.ts).
  *
  * Danach „Weiterlesen“: die anderen Artikel (hoechstens drei, neuste zuerst)
  * mit derselben Karte wie auf /wissen — bis zum 13.10.2026 endete jeder
@@ -112,17 +112,6 @@ export default async function ArtikelSeite({ params }: { params: Promise<{ slug:
           {/* Die Absaetze fuellen die Spalte: ihre eigene Leseweite (62ch) liesse rechts eine Kante stehen. */}
           <Markdown text={a.text} nachErstemAbsatz={abbildung} className="space-y-4 [&>ol]:max-w-none [&>p]:max-w-none [&>pre]:max-w-none [&>ul]:max-w-none" />
           <footer className="mt-14 space-y-6 border-t border-linie pt-8">
-            {a.regeln.length > 0 && (
-              <p className="text-[15px] leading-relaxed text-grau">
-                Steht auf {a.regeln.length === 1 ? "der Regel" : "den Regeln"}{" "}
-                <RegelNummern regeln={a.regeln} />{" "}
-                des Referenzdokuments von Sniixx —{" "}
-                <Link href="/wissenschaft" className="link">
-                  so ist es aufgebaut
-                </Link>
-                .
-              </p>
-            )}
             <div className="space-y-3">
               <p className="text-[20px] font-extrabold leading-tight tracking-[-0.02em] text-tinte">Ein Plan, der das jeden Tag für dich nachrechnet.</p>
               <Knopf href={registrierenUrl()}>{ZAHLEN.probezeit_tage} Tage kostenlos testen</Knopf>

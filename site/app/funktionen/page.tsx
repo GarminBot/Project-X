@@ -28,7 +28,7 @@ const BILDER: Record<string, { name: BildName; alt: string } | { nachrichten: Na
   Morgennachricht: { nachrichten: MORGEN, hinweis: "Die Morgennachricht des Demo-Kontos, wie sie ankommt." },
   Ernährung: { name: "ernaehrung-heute", alt: "Heute erfasst: 1'460 Kalorien aus drei Mahlzeiten mit Kohlenhydraten, Protein und Fett, darunter der Weg zum Erfassen per Foto" },
   Überlastung: { name: "analyse-heute", alt: "Drei Urteile aus den Daten: Abweichung von der eigenen Norm, Verletzungsrisiko und Belastungs-Balance aus Load Ratio und Rampe, darunter die Pulszonen" },
-  "Gesundheit und Krankheit": { nachrichten: KRANKHEIT, hinweis: "Nachgestellt. Die Regel dahinter steht in Abschnitt 11.2 des Referenzdokuments." },
+  "Gesundheit und Krankheit": { nachrichten: KRANKHEIT, hinweis: "Nachgestellt. Die Regel dahinter rechnet die App, nicht das Modell." },
   Athletinnen: { name: "profil-zyklus", alt: "Die Einstellung auf der Profilseite: Zyklusdaten einbeziehen, mit dem Hinweis, was damit nicht gemacht wird und dass ein Widerruf die Daten löscht" },
   Kalender: { name: "kalender-freigaben", alt: "Ein Kalender-Abo mit vier Schaltern: der Coach darf ihn sehen, Titel und Ort mitschicken, als Wettkampfkalender einstufen, Trainings hineinschreiben" },
 };

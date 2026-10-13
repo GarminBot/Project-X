@@ -70,7 +70,7 @@ export function schlageLevelVor(e: LevelEingaben): LevelVorschlag {
     return {
       level: "amateur",
       begruendung:
-        "Elite steuert im Referenzdokument ueber Laktatwerte aus einem Stufentest. Ohne die " +
+        "Elite steuert ueber Laktatwerte aus einem Stufentest. Ohne die " +
         "Messung fuehre ich dich als Amateur — das aendert nichts an deinem Volumen, nur an der Steuergroesse.",
       fehlend: ["ob du nach Laktatwerten aus einem Stufentest trainierst"],
     };
