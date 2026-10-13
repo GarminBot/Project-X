@@ -74,6 +74,20 @@ test("Messwerte, Daten und Streckenabschnitte bleiben stehen — byte-gleich", (
   }
 });
 
+test("steht ein Verweis daneben, bleiben die Messwerte trotzdem stehen", () => {
+  // Der Fall, den die Saetze oben nicht unterscheiden koennen: ohne Verweis
+  // steigt der Filter vorher aus. Mit Verweis im selben Satz entscheidet die
+  // Klammer-Regel — und die darf eine nackte Zahl im Modelltext nie nehmen.
+  assert.equal(
+    ohneDokumentVerweise("Der Reiz rotiert (R-52), die HRV (50.2) und der Schlaf (6.72) passen."),
+    "Der Reiz rotiert, die HRV (50.2) und der Schlaf (6.72) passen.",
+  );
+  assert.equal(
+    ohneDokumentVerweise("Drei Nächte unter 7 h (6.6, 6.2, 6.1) — Entlastungswoche (R-05)."),
+    "Drei Nächte unter 7 h (6.6, 6.2, 6.1) — Entlastungswoche.",
+  );
+});
+
 test("Texte aus unserem Code: dort ist eine nackte Zahl in Klammern ein Abschnitt", () => {
   const code = { nackteAbschnitte: true };
   assert.equal(
