@@ -203,7 +203,11 @@ const DOKUMENT_VERWEISE = [
   /Regelnummer/i,
   // "nach Regeln, die du nachlesen kannst" stand bis zum 13.10. im Untertitel und im Vorschaubild.
   /nachles|nachzules|zum Nachlesen/i,
-  /(als|einem) Dokument (im Produkt|stehen)|das Dokument vorsieht/i,
+  // Jedes alleinstehende "Dokument" — "Einzelne Teile des Dokuments" kam am
+  // 13.10. ohne "Referenzdokument" durch. "Dokumentation" und "dokumentiert" bleiben frei.
+  /\bDokument(s|e|en)?\b/,
+  // "die Regeln, auf denen er steht", "der Regel, aus der sie kommt" (Artikel und Startseite, 13.10.).
+  /Regeln?, (auf|aus) (der|denen) (er|sie|es)\b/i,
 ];
 
 function quellen(dir, aus = []) {

@@ -220,6 +220,9 @@ const SICHTBARE_VERWEISE = [
   // "Regeln, die du nachlesen kannst" stand bis zum 13.10. in Beschreibung, AGB und Impressum.
   /nachles|nachzules|zum Nachlesen/i,
   /(als|einem) Dokument (im Produkt|stehen)|das Dokument vorsieht/i,
+  // "die Regeln, auf denen er steht" (Website, 13.10.). Ein breites "Dokument" geht hier nicht:
+  // in der App ist es auch das, was der Athlet hochlaedt (Datenschutz, Einrichtung).
+  /Regeln?, (auf|aus) (der|denen) (er|sie|es)\b/i,
 ];
 
 test("keine Seite, keine Komponente und kein Inhalt der App nennt das Dokument", () => {
