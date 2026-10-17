@@ -1,16 +1,20 @@
 // VO2max fuer Laufen und Rad GETRENNT (17.10.2026).
 //
 // Gemeldet: "bei Noe ist nur Laufen, obwohl er mehr Fahrrad faehrt". Befund in
-// Produktion (nur lesend, garmin_metrics): bei zwei Rad-Konten war die
-// "Lauf"-VO2max an jedem Tag mit einer Rad-Messung GENAU die Rad-Zahl
-// (55.3/55.3, 55.4/55.4, 55.7/55.7 …) und bewegte sich mit den Fahrten, obwohl
-// seit Wochen kein Lauf aufgezeichnet war. Beim Athleten, der beides macht,
-// waren die Zahlen verschieden (50.6 / 47.8).
+// Produktion (nur lesend, garmin_metrics): die Rad-VO2max stand nur an Tagen
+// mit einer Fahrt-Messung da (sie kam nur ueber maxmet), an allen anderen nur
+// "VO2max Laufen".
 //
-// Ursache: lib/garminMetrics.ts las die VO2max aus dem Trainingsstatus mit
+// Code-Ursache: lib/garminMetrics.ts las die VO2max aus dem Trainingsstatus mit
 // einer Suche ueber die GANZE Antwort, die den ersten Treffer nimmt. Garmin
 // legt Laufen (mostRecentVO2Max.generic) und Rad (mostRecentVO2Max.cycling)
-// nebeneinander ab; ist generic leer, fand die Suche die Rad-Zahl.
+// nebeneinander ab: die Rad-Zahl dort wurde nie gelesen, und bei leerer
+// generic waere sie als Laufwert gelandet.
+//
+// KORREKTUR NACH DEM DEPLOY (17.10.2026, 12:40 UTC): dass Lauf und Rad bei Noe
+// gleich sind (55.4/55.4), kommt von Garmin selbst — die getrennte Lesung
+// lieferte auch im Lauf-Teil 55.4. Die Tests unten halten die Lesung je Teil
+// fest, nicht die Behauptung, Garmin liefere fuer Nicht-Laeufer kein generic.
 //
 // Was hier festgehalten wird:
 //  1. die Lesung je Sportart (vo2maxAusTrainingsstatus) — mit der ALTEN Suche

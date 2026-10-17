@@ -532,15 +532,22 @@ function findeText(quelle: unknown, keys: string[], tiefe = 5): string | null {
  * maxmet-Endpunkt weiter unten). Bis zum 17.10.2026 stand hier
  * `findeZahl(status, …)` ueber die GANZE Antwort. Die Suche nimmt den ersten
  * Treffer, und eine leere `generic` (kein Objekt) ueberspringt sie — dann
- * fand sie die Rad-VO2max und legte sie als LAUFWERT ab.
+ * haette sie die Rad-VO2max als LAUFWERT abgelegt, und die Rad-VO2max selbst
+ * blieb aus dieser Antwort ganz ungelesen.
  *
- * Belegt in Produktion an zwei Rad-Konten: der "Lauf"-Wert war an jedem Tag,
- * an dem Garmin auch eine Rad-VO2max lieferte, genau dieselbe Zahl (55.3/55.3,
- * 55.4/55.4, 55.7/55.7 …) und bewegte sich mit den Fahrten, obwohl seit
- * Wochen kein Lauf aufgezeichnet war. Beim Athleten, der beides macht, waren
- * die Zahlen verschieden (50.6 / 47.8) — dort ist `generic` belegt und kam
- * zuerst. Die Rad-VO2max stand nur an Tagen mit einer Fahrt-Messung da, der
- * Coach schrieb dem Athleten deshalb, seine Uhr rechne fuers Rad keine.
+ * Was davon in Produktion belegt ist — und was NICHT (Stand 17.10.2026):
+ *  - Belegt ist der Rad-Teil: die Rad-VO2max kam vorher nur ueber maxmet, also
+ *    nur an Tagen mit einer Fahrt-Messung. Ein Rad-Athlet sah an den anderen
+ *    Tagen nur "VO2max Laufen", und der Coach schrieb ihm, seine Uhr rechne
+ *    fuers Rad keine.
+ *  - NICHT belegt ist, dass die gleichen Zahlen fuer Lauf und Rad (55.4/55.4)
+ *    von der Suche kamen. Mit dieser getrennten Lesung lieferte Garmin am
+ *    17.10. fuer denselben Athleten (faehrt, laeuft praktisch nie) auch im
+ *    Lauf-Teil 55.4: Garmin fuehrt `generic` dort offenbar mit der Rad-Zahl
+ *    nach. Nur in den vier Wochen nach seinem einzigen Lauf (23.08.) stand
+ *    generic eigenstaendig bei 55.3. Ein "VO2max Laufen" gleich der Rad-Zahl
+ *    ist bei einem Nicht-Laeufer also Garmins Zahl, nicht unser Etikett.
+ *  Beim Athleten, der beides macht, sind die Zahlen verschieden (50.9 / 49.6).
  *
  * Fehlt der Block ganz, gibt es KEINEN Wert statt einer Suche durch die ganze
  * Antwort: dann fuellt der maxmet-Endpunkt, was er hat. Lieber kein Wert als
@@ -560,10 +567,10 @@ export type Vo2maxZelle = { label: "VO2max Laufen" | "VO2max Rad"; wert: number 
 /**
  * Die VO2max-Zellen fuer Garmins Block auf /analytics: BEIDE, sobald Garmin
  * eine der zwei liefert (Wunsch vom 17.10.2026, "dass beides angezeigt
- * wird"). Bis dahin stand bei Rad-Athleten nur "VO2max Laufen" da — und das
- * war die Rad-VO2max unter falschem Etikett (vo2maxAusTrainingsstatus). Steht
- * nur EINE Zahl da, sieht man nicht, welche es ist; erst die leere Nachbarzelle
- * macht das sichtbar.
+ * wird"). Bis dahin stand bei Rad-Athleten an den meisten Tagen nur "VO2max
+ * Laufen" da, weil die Rad-VO2max nur an Messtagen ankam
+ * (vo2maxAusTrainingsstatus). Steht nur EINE Zahl da, sieht man nicht, welche
+ * es ist; erst die Nachbarzelle macht das sichtbar.
  *
  * Das Dashboard nimmt das bewusst NICHT: dort kostet ein Feld ohne Wert keinen
  * Platz (lib/belegAuswahl.ts, Regel 2). Dort sorgt garminVo2maxRaenge dafuer,
