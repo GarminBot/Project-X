@@ -44,7 +44,7 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
       strydCpWatts: {
         type: "number",
         description:
-          "NUR LAUFEN: Critical Power eines Laufleistungsmessers (Stryd o. ä.), nur falls sich das ändert. Nie eine Rad-FTP — die gehoert in ftpWatts. Ein Rad-Protokoll (20min_rad) wird hier abgelehnt.",
+          "NUR LAUFEN: Critical Power eines Laufleistungsmessers (Stryd o. ä.), nur falls sich das ändert. Nie eine Rad-FTP — die gehoert in ftpWatts. Ein Rad-Protokoll (20min_rad) wird hier abgelehnt; ohne Lauf-Protokoll nur, wenn der Athlet laeuft oder ein Lauf mit Watt aufgezeichnet ist.",
       },
       // ALS TEXT "m:ss", nicht als Zahl: eine Dezimalzahl ist hier mehrdeutig
       // (4.32 = 4:19 oder 4:32?) und hat am 19.09.2026 eine um 13 s/km zu
@@ -188,19 +188,21 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
   // protokollWiderspruch faengt den Vorfall nur, wenn das Modell das
   // Rad-Protokoll mitschickt. Derselbe Fehler mit "rampentest" (ein
   // Zwift-Rampentest) oder ganz ohne Protokoll ginge sonst weiter durch —
-  // und machte einen Radfahrer zum Laeufer mit Laufleistungsmesser. Belegt
-  // ist ein Laufleistungsmesser, wenn der Athlet laut Profil laeuft
-  // (Haupt- oder Zweitsportart mit Lauf-Reihe, hauptSportBucket) oder schon
-  // ein Lauf mit Watt aufgezeichnet ist. Sonst nachfragen; eintragen kann
-  // der Athlet den Wert auf /analytics jederzeit selbst.
+  // und machte einen Radfahrer zum Laeufer mit Laufleistungsmesser.
+  // Zugelassen wird sie, wenn der Athlet laut Profil laeuft (Haupt- oder
+  // Zweitsportart mit Lauf-Reihe, hauptSportBucket — dann ist ein Stryd
+  // plausibel, auch vor dem ersten Lauf damit) oder ein Lauf mit Watt
+  // aufgezeichnet ist. Bei einem Laeufer prueft das also NICHT, ob er
+  // wirklich einen Stryd hat; es schliesst die Klasse aus dem Vorfall (ein
+  // Nicht-Laeufer wird zum Laeufer mit Laufleistungsmesser). Sonst nachfragen;
+  // eintragen kann der Athlet den Wert auf /analytics jederzeit selbst.
   let strydCpWatts = input.strydCpWatts;
+  let strydOhneBeleg = false;
   if (strydCpWatts != null && (input.testProtokoll ? TEST_PROTOKOLLE[input.testProtokoll]?.sport : null) == null) {
     const profil = await getAthleteProfile(userId);
     const laeuft = [profil.sport, ...(profil.secondarySports ?? [])].some((sp) => hauptSportBucket(sp) === "run");
     if (!laeuft && !(await hatLaufMitLeistung(userId))) {
-      widersprueche.push(
-        "strydCpWatts ohne Lauf-Protokoll, und der Athlet laeuft weder laut Profil, noch ist ein Lauf mit Leistungsmessung aufgezeichnet — eine Rad-FTP gehoert in ftpWatts. Frag, ob er wirklich einen Laufleistungsmesser hat; eintragen kann er den Wert auf /analytics selbst",
-      );
+      strydOhneBeleg = true;
       nichtUebernommen.push("strydCpWatts");
       strydCpWatts = undefined;
     }
@@ -254,10 +256,18 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
     widersprueche.length > 0
       ? ` NICHT uebernommen, weil Testprotokoll und Feld nicht zusammenpassen: ${widersprueche.join("; ")}. Ein Rad-Test gehoert nie in ein Lauf-Feld und umgekehrt — strydCpWatts ist NUR die Laufleistung mit einem Laufleistungsmesser. Sag dem Athleten, welcher Wert nicht gespeichert wurde, und klaer mit ihm, ob es ein Rad- oder ein Lauftest war.`
       : "";
+  // EIGENER Text, nicht "Protokoll passt nicht": hier passt das Protokoll
+  // (keines oder ein neutrales), es fehlt der Beleg fuer einen
+  // Laufleistungsmesser. Unter dem allgemeinen Satz ("klaer, ob Rad- oder
+  // Lauftest") versuchte das Modell sonst ein Lauf-Protokoll — und
+  // "20min_lauf" haette 2 % abgezogen fuer einen Test, den es nie gab.
+  const strydText = strydOhneBeleg
+    ? " NICHT uebernommen: strydCpWatts — kein Laufleistungsmesser belegt (der Athlet laeuft laut Profil nicht, und kein Lauf mit Watt ist aufgezeichnet). Eine Rad-FTP gehoert in ftpWatts. Frag, ob er wirklich einen Stryd o. ae. hat; wenn ja, traegt er die CP auf /analytics selbst ein. Ruf das Werkzeug NICHT mit einem anderen Protokoll erneut auf."
+    : "";
 
   if (changed.length === 0) {
-    return abgelehnt.length > 0 || widersprueche.length > 0
-      ? `Nichts geaendert.${ablehnung}${widerspruchText}`
+    return abgelehnt.length > 0 || widersprueche.length > 0 || strydOhneBeleg
+      ? `Nichts geaendert.${ablehnung}${widerspruchText}${strydText}`
       : "Keine konkreten Werte angegeben — nichts geändert.";
   }
 
@@ -304,7 +314,7 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
       umgerechnet.length > 0
         ? ` Umgerechnet nach Testprotokoll (Framework 3.2): ${umgerechnet.join("; ")}. Sag dem Athleten, dass du seinen Rohwert auf die Schwelle umgerechnet hast, und nenn beide Zahlen.`
         : "";
-    return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.${umrechnung}${ablehnung}${widerspruchText}`;
+    return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.${umrechnung}${ablehnung}${widerspruchText}${strydText}`;
   } catch (err) {
     console.error(`executePerformanceTool: fehlgeschlagen für User ${userId}:`, err);
     return `Leistungsschwellen konnten nicht gespeichert werden: ${err instanceof Error ? err.message : "unbekannter Fehler"}`;

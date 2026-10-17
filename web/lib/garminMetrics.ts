@@ -20,6 +20,7 @@
 // und HRV monatelang gescheitert (Session 16).
 
 import { paceIstPlausibel } from "./thresholds";
+import type { PerformanceSettings } from "@/db/schema";
 import { GarminRateLimitError } from "garmin-connect-sdk";
 import { garminRawGetAny } from "./garminConnect";
 import { fetchGarminWeekly, gewichtKgAusGarmin, renderSchuhWarnung, type GarminWochenblock } from "./garminWeekly";
@@ -1434,7 +1435,7 @@ export async function ladePrognoseVerlaufNach(
  * Fall bereits behandeln.
  */
 export async function syncGarminSnapshot(userId: string, opts: { force?: boolean } = {}): Promise<GarminSnapshot | null> {
-  const { getLatestGarminSnapshot, upsertGarminSnapshot, getAthleteProfile, updateAthleteProfile, upsertHealthMetrics, getLetzterLauf } =
+  const { getLatestGarminSnapshot, upsertGarminSnapshot, getAthleteProfile, upsertHealthMetrics, getLetzterLauf, aendereLeistungsschwellen } =
     await import("./repo");
   const { todayIsoIn, zeitzoneOderZurich } = await import("./time");
 
@@ -1467,6 +1468,10 @@ export async function syncGarminSnapshot(userId: string, opts: { force?: boolean
   const zusammen = vorher?.date === heute && alt?.version === SNAPSHOT_VERSION
     ? verschmelze(alt, snap)
     : snap;
+  // letzterLauf: ein ERMITTELTES null ("kein Lauf") gilt auch gegen den
+  // Morgenwert — verschmelze traegt sonst jedes null aus der alten Zeile auf.
+  // Nur ein gescheiterter Abruf (undefined) behaelt den bisherigen Stand.
+  if (snap.letzterLauf !== undefined) zusammen.letzterLauf = snap.letzterLauf;
 
   // SOFORT ablegen, VOR dem Wochenblock.
   //
@@ -1488,7 +1493,7 @@ export async function syncGarminSnapshot(userId: string, opts: { force?: boolean
   //     wieder von vorn. Genau die Fehlerklasse, die dieses Projekt bei der
   //     Plan-Neuerstellung dreimal beschaeftigt hat.
   await upsertGarminSnapshot(userId, heute, zusammen as unknown as Record<string, unknown>);
-  await uebernehmeSchwellenwerte(userId, zusammen, profile.performanceSettings ?? {}, updateAthleteProfile);
+  await uebernehmeSchwellenwerte(userId, zusammen, aendereLeistungsschwellen);
 
   // --- Wettkampfprognose: den Verlauf EINMAL nachladen, danach taeglich ---
   //
@@ -1667,42 +1672,53 @@ function verschmelze(alt: GarminSnapshot, neu: GarminSnapshot): GarminSnapshot {
 async function uebernehmeSchwellenwerte(
   userId: string,
   snap: GarminSnapshot,
-  aktuell: Record<string, unknown>,
-  updateAthleteProfile: (userId: string, patch: Record<string, unknown>) => Promise<unknown>,
+  aendereLeistungsschwellen: (userId: string, aendern: (alt: PerformanceSettings | null) => PerformanceSettings | null) => Promise<unknown>,
 ): Promise<void> {
-  const neu: Record<string, unknown> = { ...aktuell };
+  // ── UNTER DER SPERRE, AUS DEM STAND IM MOMENT DES SCHREIBENS ────────────
+  //
+  // Bis zum 17.10.2026 rechnete diese Funktion aus dem Profil, das
+  // syncGarminSnapshot GANZ AM ANFANG gelesen hatte — vor rund 17
+  // Garmin-Anfragen — und schrieb die ganzen performance_settings daraus
+  // zurueck. Lief in derselben Antwort update_performance_settings (die
+  // Chat-Schleifen fuehren Werkzeugaufrufe parallel aus, get_live_garmin_data
+  // ruft diesen Sync), war dessen Wert danach wieder weg, obwohl der Coach ihn
+  // bestaetigt hatte. Jetzt rechnet sie in aendereLeistungsschwellen aus dem
+  // gesperrten, aktuellen Stand.
   let geaendert = false;
-  // Was Garmin bei der letzten Uebernahme geschrieben hat. Ohne diese Notiz
-  // liesse sich "der Athlet hat den Wert selbst gesetzt" nicht von "wir haben
-  // ihn irgendwann aus Garmin uebernommen" unterscheiden — und der Code
-  // uebersprang deshalb JEDES belegte Feld. Folge: Garmin passt FTP und
-  // Laktatschwelle laufend an, wir haben den erstbesten Wert eingefroren.
-  const zuletztVonGarmin = (aktuell.__garmin as Record<string, number> | undefined) ?? {};
-  const garminNeu: Record<string, number> = { ...zuletztVonGarmin };
+  await aendereLeistungsschwellen(userId, (bisher) => {
+    const aktuell = (bisher ?? {}) as Record<string, unknown>;
+    const neu: Record<string, unknown> = { ...aktuell };
+    // Was Garmin bei der letzten Uebernahme geschrieben hat. Ohne diese Notiz
+    // liesse sich "der Athlet hat den Wert selbst gesetzt" nicht von "wir haben
+    // ihn irgendwann aus Garmin uebernommen" unterscheiden — und der Code
+    // uebersprang deshalb JEDES belegte Feld. Folge: Garmin passt FTP und
+    // Laktatschwelle laufend an, wir haben den erstbesten Wert eingefroren.
+    const zuletztVonGarmin = (aktuell.__garmin as Record<string, number> | undefined) ?? {};
+    const garminNeu: Record<string, number> = { ...zuletztVonGarmin };
 
-  const setze = (feld: string, wert: number | null) => {
-    if (wert == null || !Number.isFinite(wert) || wert <= 0) return;
-    const jetzt = neu[feld];
-    // Belegt UND nicht von uns aus Garmin uebernommen = der Athlet (oder der
-    // Coach ueber update_performance_settings) hat ihn gesetzt. Der bleibt.
-    if (jetzt != null && jetzt !== zuletztVonGarmin[feld]) {
-      garminNeu[feld] = wert; // trotzdem mitschreiben, sonst waere der naechste Vergleich blind
-      return;
-    }
-    garminNeu[feld] = wert;
-    if (jetzt === wert) return;
-    neu[feld] = wert;
-    geaendert = true;
-  };
-  setze("ftpWatts", snap.ftpWatts);
-  setze("lthrRun", snap.lactateThresholdHr);
-  setze("thresholdPaceMinPerKm", snap.lactateThresholdPace);
-  const merkeGeaendert = JSON.stringify(garminNeu) !== JSON.stringify(zuletztVonGarmin);
-  if (geaendert || merkeGeaendert) {
+    const setze = (feld: string, wert: number | null) => {
+      if (wert == null || !Number.isFinite(wert) || wert <= 0) return;
+      const jetzt = neu[feld];
+      // Belegt UND nicht von uns aus Garmin uebernommen = der Athlet (oder der
+      // Coach ueber update_performance_settings) hat ihn gesetzt. Der bleibt.
+      if (jetzt != null && jetzt !== zuletztVonGarmin[feld]) {
+        garminNeu[feld] = wert; // trotzdem mitschreiben, sonst waere der naechste Vergleich blind
+        return;
+      }
+      garminNeu[feld] = wert;
+      if (jetzt === wert) return;
+      neu[feld] = wert;
+      geaendert = true;
+    };
+    setze("ftpWatts", snap.ftpWatts);
+    setze("lthrRun", snap.lactateThresholdHr);
+    setze("thresholdPaceMinPerKm", snap.lactateThresholdPace);
+    const merkeGeaendert = JSON.stringify(garminNeu) !== JSON.stringify(zuletztVonGarmin);
+    if (!geaendert && !merkeGeaendert) return null; // nichts zu schreiben
     neu.__garmin = garminNeu;
-    await updateAthleteProfile(userId, { performanceSettings: neu });
-    if (geaendert) console.log(`syncGarminSnapshot: Schwellenwerte aus Garmin aktualisiert für User ${userId}.`);
-  }
+    return neu as PerformanceSettings;
+  });
+  if (geaendert) console.log(`syncGarminSnapshot: Schwellenwerte aus Garmin aktualisiert für User ${userId}.`);
 }
 
 /**

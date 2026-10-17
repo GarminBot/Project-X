@@ -501,11 +501,12 @@ export async function updateAthleteProfile(
  *
  * Nur performance_settings wird geschrieben; die Plan-Zeitstempel und
  * Textfilter in updateAthleteProfile betreffen dieses Feld nicht.
- * null = es gibt kein Profil.
+ * Gibt `aendern` null zurueck, wird nichts geschrieben (nichts zu tun).
+ * Rueckgabe: der Stand danach; null = es gibt kein Profil.
  */
 export async function aendereLeistungsschwellen(
   userId: string,
-  aendern: (alt: PerformanceSettings | null) => PerformanceSettings,
+  aendern: (alt: PerformanceSettings | null) => PerformanceSettings | null,
 ): Promise<PerformanceSettings | null> {
   return db.transaction(async (tx) => {
     const [zeile] = await tx
@@ -515,6 +516,7 @@ export async function aendereLeistungsschwellen(
       .for("no key update");
     if (!zeile) return null;
     const neu = aendern(zeile.s ?? null);
+    if (neu == null) return zeile.s ?? {};
     await tx.update(athleteProfiles).set({ performanceSettings: neu }).where(eq(athleteProfiles.userId, userId));
     return neu;
   });

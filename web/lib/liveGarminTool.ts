@@ -679,6 +679,18 @@ async function profileSettings(userId: string): Promise<string> {
   const payload = await garminRawGet(userId, `/userprofile-service/userprofile/settings`);
   if (!payload) return `Von deiner Uhr liegen keine Profileinstellungen vor.`;
   const daten = (istObj(payload.userData) ? payload.userData : payload) as Record<string, unknown>;
+  // Derselbe Hinweis wie im Kontext und auf den Seiten (vo2maxLaufHinweis):
+  // fuehrt Garmin die Lauf-VO2max mit der Rad-Zahl, sagt es das dazu. Der
+  // letzte Lauf kommt aus unseren Aktivitaeten; scheitert die Abfrage, steht
+  // nur "gleich wie Rad". Dynamisch geladen wie die uebrigen Repo-Zugriffe
+  // der Werkzeuge (Importkreis, tests/werkzeugImportKreis.test.mjs).
+  const laufZahl = zahl(daten.vo2MaxRunning);
+  const radZahl = zahl(daten.vo2MaxCycling);
+  let laufHinweis: string | null = null;
+  if (laufZahl != null && laufZahl === radZahl) {
+    const letzterLauf = await import("./repo").then((r) => r.getLetzterLauf(userId)).catch(() => undefined);
+    laufHinweis = vo2maxLaufHinweis({ vo2maxRunning: laufZahl, vo2maxCycling: radZahl, date: todayIso(), letzterLauf });
+  }
   const teile = [
     zahl(daten.birthDate) == null && daten.birthDate ? `Geburtsdatum ${String(daten.birthDate)}` : null,
     zahl(daten.height) != null ? `Grösse ${Math.round(zahl(daten.height)!)} cm` : null,
@@ -686,7 +698,7 @@ async function profileSettings(userId: string): Promise<string> {
     // waere ein bereits in Kilogramm geliefertes Feld hier "0 kg". Dieselbe
     // Regel wie in garminMetrics.ts und garminWeekly.ts, hier fehlte sie.
     gewichtKg(zahl(daten.weight)) != null ? `Gewicht ${gewichtKg(zahl(daten.weight))} kg` : null,
-    zahl(daten.vo2MaxRunning) != null ? `VO2max Lauf ${zahl(daten.vo2MaxRunning)}` : null,
+    zahl(daten.vo2MaxRunning) != null ? `VO2max Lauf ${zahl(daten.vo2MaxRunning)}${laufHinweis ? ` (${laufHinweis})` : ""}` : null,
     // Die Rad-VO2max steht im selben Profil — fehlte sie hier, hiess es fuer
     // einen Rad-Athleten wieder "nur Laufen" (17.10.2026).
     zahl(daten.vo2MaxCycling) != null ? `VO2max Rad ${zahl(daten.vo2MaxCycling)}` : null,

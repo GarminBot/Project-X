@@ -188,9 +188,14 @@ test("Werkzeug: Stryd-CP per Rampentest oder ohne Protokoll — beim Radfahrer a
   try {
     // Der Vorfall in seiner zweiten Form: Zwift-Rampe, falsches Feld.
     const a = await executePerformanceTool(rad, { strydCpWatts: 250, testProtokoll: "rampentest", reasoning: "Rampentest 250 W" });
-    assert.match(a, /Nichts geaendert\..*strydCpWatts ohne Lauf-Protokoll/);
+    assert.match(a, /Nichts geaendert\..*strydCpWatts — kein Laufleistungsmesser belegt/);
+    // Der Grund ist der fehlende Beleg, nicht das Protokoll — und das Modell
+    // soll es nicht mit einem erfundenen Lauf-Protokoll erneut versuchen.
+    assert.doesNotMatch(a, /Testprotokoll und Feld nicht zusammenpassen/);
+    assert.match(a, /NICHT mit einem anderen Protokoll erneut/);
+    assert.match(a, /\/analytics/);
     const b = await executePerformanceTool(rad, { strydCpWatts: 250, reasoning: "Stryd 250" });
-    assert.match(b, /Nichts geaendert\..*strydCpWatts ohne Lauf-Protokoll/);
+    assert.match(b, /Nichts geaendert\..*strydCpWatts — kein Laufleistungsmesser belegt/);
     assert.equal((await stand(rad))?.strydCpWatts, undefined);
     assert.deepEqual(await gedaechtnis(rad), []);
 

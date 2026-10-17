@@ -237,6 +237,12 @@ test("Live-Werkzeug: Garmins Profil nennt auch die Rad-VO2max", async () => {
     globalThis.__garminRoh = async () => ({ userData: { vo2MaxRunning: 51, vo2MaxCycling: 48 } });
     const beide = await executeLiveGarminTool("00000000-0000-4000-8000-0000000000ac", { category: "profile_settings" });
     assert.match(beide, /VO2max Lauf 51.*VO2max Rad 48/);
+    assert.doesNotMatch(beide, /gleich wie Rad/);
+    // Garmin fuehrt die Lauf-Zahl mit der Rad-Zahl: derselbe Hinweis wie im
+    // Kontext (dieses Konto hat keine Aktivitaeten, also "kein Lauf").
+    globalThis.__garminRoh = async () => ({ userData: { vo2MaxRunning: 55, vo2MaxCycling: 55 } });
+    const gleich = await executeLiveGarminTool("00000000-0000-4000-8000-0000000000ac", { category: "profile_settings" });
+    assert.ok(gleich.includes("VO2max Lauf 55 (gleich wie Rad · kein Lauf aufgezeichnet)"), gleich);
   } finally {
     delete globalThis.__garminSitzung;
     delete globalThis.__garminRoh;
@@ -389,6 +395,46 @@ test("Sync schreibt den letzten Lauf in den Schnappschuss — und der Hinweis ko
     assert.equal(snap?.vo2maxRunning, 55.5);
     assert.equal(snap?.vo2maxCycling, 55.5);
     assert.ok(renderGarminSnapshot(snap).includes("VO2max Lauf 55.5 (gleich wie Rad · letzter Lauf 23.08.)"));
+
+    // Derselbe Tag, der einzige Lauf ist weg (z.B. Strava getrennt): ein
+    // ermitteltes "kein Lauf" gilt — verschmelze darf das Morgendatum nicht
+    // wieder aufsetzen.
+    await db.delete(activities).where(eq(activities.userId, id));
+    await db.update(garminMetrics).set({ fetchedAt: new Date(Date.now() - 2 * 3600 * 1000) }).where(eq(garminMetrics.userId, id));
+    const spaeter = await syncGarminSnapshot(id);
+    assert.equal(spaeter?.letzterLauf, null, "nicht das alte 2026-08-23 aus der Morgenzeile");
+    assert.ok(renderGarminSnapshot(spaeter).includes("(gleich wie Rad · kein Lauf aufgezeichnet)"));
+  } finally {
+    delete globalThis.__garminRohAny;
+    await db.delete(users).where(eq(users.id, id));
+  }
+});
+
+test("Garmin-Abgleich und Werkzeug in derselben Antwort: der Wert des Coachs bleibt (Sperre statt alter Kopie)", async () => {
+  const { executePerformanceTool } = await import("../lib/performanceTool.ts");
+  const id = randomUUID();
+  await db.insert(users).values({ id, email: `abgleich-${id}@test.invalid`, name: "Abgleich-Test" });
+  await db.insert(athleteProfiles).values({ userId: id, sport: "radsport", level: "amateur", performanceSettings: { ftpWatts: 230, __garmin: { ftpWatts: 230 } } });
+  try {
+    // Die Reihenfolge wird ERZWUNGEN, nicht dem Zufall ueberlassen: der Sync
+    // hat das Profil schon gelesen, waehrend Garmin noch antwortet, schreibt
+    // der Coach — genau das Fenster, in dem die alte Kopie den Wert verlor.
+    let werkzeug = null;
+    globalThis.__garminRohAny = async (_u, pfad) => {
+      if (pfad.includes("socialProfile")) return { displayName: "abgleich" };
+      if (pfad.includes("latestFunctionalThresholdPower")) {
+        werkzeug = await executePerformanceTool(id, { ftpWatts: 260, lthrRide: 165, testProtokoll: "20min_rad", reasoning: "Rad-Test 260" });
+        return { functionalThresholdPower: 245 };
+      }
+      return null;
+    };
+    await syncGarminSnapshot(id);
+    assert.match(werkzeug ?? "", /FTP → 247W/, "das Werkzeug lief mitten im Abgleich");
+    const s = (await db.select({ s: athleteProfiles.performanceSettings }).from(athleteProfiles).where(eq(athleteProfiles.userId, id)))[0]?.s;
+    assert.equal(s?.ftpWatts, 247, "Garmins 245 ueberschreibt den Wert des Coachs nicht");
+    // 165 × 0.95 (20-min-Test Rad gilt fuer den Puls genauso) = 157.
+    assert.equal(s?.lthrRide, 157, "und der Schwellenpuls aus demselben Aufruf ist nicht weg");
+    assert.equal(s?.__garmin?.ftpWatts, 245, "Garmins Wert ist vermerkt, damit der naechste Vergleich nicht blind ist");
   } finally {
     delete globalThis.__garminRohAny;
     await db.delete(users).where(eq(users.id, id));
