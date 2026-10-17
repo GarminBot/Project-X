@@ -23,7 +23,7 @@
 import type { CSSProperties } from "react";
 import { spaltenAufteilung } from "@/lib/belegAuswahl";
 import type { GarminBestleistung, GarminSnapshot } from "@/lib/garminMetrics";
-import { formatDauer } from "@/lib/garminMetrics";
+import { formatDauer, garminVo2maxZellen } from "@/lib/garminMetrics";
 import { SCHUH_WARNSCHWELLE_KM, istSchuh } from "@/lib/garminWeekly";
 import type { GeraeteWert, Vo2Aktuell } from "@/lib/geraeteWerte";
 import { statusText } from "@/lib/garminStatus";
@@ -64,7 +64,15 @@ function pace(minProKm: number): string {
  * Trennlinien), aber gross genug zum Lesen — die erste kompakte Fassung mit
  * 15 px war dem Nutzer "extrem klein".
  */
-type Dicht = { label: string; wert: string; einheit?: string; notiz?: string | null; ton?: Ton | null };
+type Dicht = {
+  label: string;
+  wert: string;
+  einheit?: string;
+  notiz?: string | null;
+  ton?: Ton | null;
+  /** Kein Wert da: der Strich steht blass, nicht wie eine Zahl. */
+  leer?: boolean;
+};
 
 /**
  * Die Spaltenzahl folgt der Zellenzahl, nicht nur der Fensterbreite.
@@ -95,7 +103,7 @@ function DichtesRaster({ zellen }: { zellen: Dicht[] }) {
         <div key={z.label} className={i === 0 ? "min-w-0 [grid-column:var(--gpb,auto)]" : "min-w-0"}>
           <dt className="truncate text-[12px] text-muted">{z.label}</dt>
           <dd className="leading-tight">
-            <span className={`tnum font-[family-name:var(--font-display)] text-[20px] font-bold ${tonKlasse(z.ton)}`}>{z.wert}</span>
+            <span className={`tnum font-[family-name:var(--font-display)] text-[20px] font-bold ${z.leer ? "text-faint" : tonKlasse(z.ton)}`}>{z.wert}</span>
             {z.einheit ? <span className="ml-1 text-[12px] text-muted">{z.einheit}</span> : null}
             {z.notiz ? <span className="mt-0.5 block truncate text-[11px] text-faint">{z.notiz}</span> : null}
           </dd>
@@ -249,8 +257,11 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
       notiz: [s.readinessLevel ? s.readinessLevel.toLowerCase() : null, s.recoveryTimeHours ? `noch ${Math.round(s.recoveryTimeHours)} h Erholung` : null].filter(Boolean).join(" · ") || null,
     });
   }
-  if (s.vo2maxRunning != null) haupt.push({ label: "VO2max Laufen", wert: String(s.vo2maxRunning), einheit: "ml/kg/min" });
-  if (s.vo2maxCycling != null) haupt.push({ label: "VO2max Rad", wert: String(s.vo2maxCycling), einheit: "ml/kg/min" });
+  // Beide VO2max, sobald Garmin eine liefert — die fehlende als "—" mit Grund
+  // (garminVo2maxZellen in lib/garminMetrics.ts).
+  for (const z of garminVo2maxZellen(s)) {
+    haupt.push(z.wert != null ? { label: z.label, wert: String(z.wert), einheit: "ml/kg/min" } : { label: z.label, wert: "—", notiz: z.leerGrund, leer: true });
+  }
   // Garmin ohne eigene VO2max, aber ein zweites Geraet liefert eine (Apple
   // "Cardio Fitness"): zeigen, mit Quelle — nie unter dem Garmin-Etikett.
   if (s.vo2maxRunning == null && s.vo2maxCycling == null && altVo2) haupt.push({ label: `VO2max (${altVo2.quelle})`, wert: String(altVo2.wert), einheit: "ml/kg/min" });

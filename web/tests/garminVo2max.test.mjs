@@ -1,0 +1,212 @@
+// VO2max fuer Laufen und Rad GETRENNT (17.10.2026).
+//
+// Gemeldet: "bei Noe ist nur Laufen, obwohl er mehr Fahrrad faehrt". Befund in
+// Produktion (nur lesend, garmin_metrics): bei zwei Rad-Konten war die
+// "Lauf"-VO2max an jedem Tag mit einer Rad-Messung GENAU die Rad-Zahl
+// (55.3/55.3, 55.4/55.4, 55.7/55.7 …) und bewegte sich mit den Fahrten, obwohl
+// seit Wochen kein Lauf aufgezeichnet war. Beim Athleten, der beides macht,
+// waren die Zahlen verschieden (50.6 / 47.8).
+//
+// Ursache: lib/garminMetrics.ts las die VO2max aus dem Trainingsstatus mit
+// einer Suche ueber die GANZE Antwort, die den ersten Treffer nimmt. Garmin
+// legt Laufen (mostRecentVO2Max.generic) und Rad (mostRecentVO2Max.cycling)
+// nebeneinander ab; ist generic leer, fand die Suche die Rad-Zahl.
+//
+// Was hier festgehalten wird:
+//  1. die Lesung je Sportart (vo2maxAusTrainingsstatus) — mit der ALTEN Suche
+//     daneben gerechnet, damit belegt ist, dass die Faelle den Fehler
+//     ueberhaupt unterscheiden (hohle-waechter);
+//  2. der ganze Schnappschuss (fetchGarminSnapshot) bis in den Coach-Kontext;
+//  3. die Anzeige: beide Zellen auf /analytics, auch gerendert;
+//  4. das Live-Werkzeug nennt die Rad-VO2max aus Garmins Profil.
+//
+// Die Antwortform ist aus dem Katalog (lib/garminCatalog.ts,
+// "mostRecentVO2Max.generic.fitnessAge") und den Produktionswerten
+// nachgebaut, keine aufgezeichnete Antwort.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+for (const z of readFileSync(new URL("../.env.local", import.meta.url), "utf8").split("\n")) {
+  if (z.startsWith("DATABASE_URL=")) process.env.DATABASE_URL = z.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
+}
+
+// Alle Importe VOR dem ersten test() — sonst laufen reine Tests schon, waehrend
+// ein Modul noch laedt, und ein spaeter registriertes after() feuert zu frueh.
+const { vo2maxAusTrainingsstatus, garminVo2maxZellen, fetchGarminSnapshot, renderGarminSnapshot } = await import("../lib/garminMetrics.ts");
+const { executeLiveGarminTool } = await import("../lib/liveGarminTool.ts");
+
+const HEUTE = "2026-10-17";
+
+/** Garmins Trainingsstatus fuer einen Athleten, der nur Rad faehrt (Noe). */
+function statusNurRad() {
+  return {
+    userId: 4711,
+    mostRecentVO2Max: {
+      userId: 4711,
+      generic: null,
+      cycling: { calendarDate: "2026-10-13", vo2MaxPreciseValue: 55.5, vo2MaxValue: 56.0, fitnessAge: null, fitnessAgeDescription: null, maxMetCategory: 0 },
+      heatAltitudeAcclimation: null,
+    },
+    mostRecentTrainingStatus: {
+      latestTrainingStatusData: {
+        3412: { calendarDate: HEUTE, trainingStatus: 7, trainingStatusKey: "PRODUCTIVE", trainingStatusFeedbackPhrase: "PRODUCTIVE_1", acuteTrainingLoadDTO: { dailyTrainingLoadAcute: 612 } },
+      },
+    },
+  };
+}
+
+/** Lauf UND Rad belegt — und cycling steht absichtlich VOR generic. */
+function statusBeide() {
+  return {
+    userId: 4712,
+    mostRecentVO2Max: {
+      userId: 4712,
+      cycling: { calendarDate: "2026-10-11", vo2MaxPreciseValue: 47.8, vo2MaxValue: 48.0 },
+      generic: { calendarDate: "2026-10-14", vo2MaxPreciseValue: 50.6, vo2MaxValue: 51.0, fitnessAge: 44 },
+    },
+  };
+}
+
+/**
+ * Die ALTE Lesung, nachgebaut: Tiefensuche ueber die ganze Antwort, erster
+ * Treffer gewinnt (wie findeZahl). Nur dafuer da, zu belegen, dass die
+ * Testfaelle den Fehler unterscheiden — siehe den ersten Test.
+ */
+function alteSuche(quelle, tiefe = 5) {
+  if (!quelle || typeof quelle !== "object" || Array.isArray(quelle) || tiefe < 0) return null;
+  for (const k of ["vo2MaxPreciseValue", "vo2MaxValue"]) if (typeof quelle[k] === "number") return quelle[k];
+  for (const v of Object.values(quelle)) {
+    const t = alteSuche(v, tiefe - 1);
+    if (t != null) return t;
+  }
+  return null;
+}
+
+test("Rad-Athlet ohne Lauf-VO2max: die Rad-Zahl steht beim Rad, nicht beim Laufen", () => {
+  // Der Fall unterscheidet den Fehler: die alte Suche gab hier 55.5 als LAUFwert.
+  assert.equal(alteSuche(statusNurRad()), 55.5);
+  assert.deepEqual(vo2maxAusTrainingsstatus(statusNurRad()), { lauf: null, rad: 55.5 });
+});
+
+test("Lauf und Rad belegt: jede Zahl unter ihrem Etikett, egal in welcher Reihenfolge Garmin sie schickt", () => {
+  // cycling steht vorn — die alte Suche haette auch hier die Rad-Zahl genommen.
+  assert.equal(alteSuche(statusBeide()), 47.8);
+  assert.deepEqual(vo2maxAusTrainingsstatus(statusBeide()), { lauf: 50.6, rad: 47.8 });
+});
+
+test("nur Lauf belegt: kein Rad-Wert erfunden", () => {
+  const s = { mostRecentVO2Max: { generic: { vo2MaxPreciseValue: 52.9 }, cycling: null } };
+  assert.deepEqual(vo2maxAusTrainingsstatus(s), { lauf: 52.9, rad: null });
+});
+
+test("die genaue Zahl vor der gerundeten", () => {
+  const s = { mostRecentVO2Max: { generic: { vo2MaxValue: 53, vo2MaxPreciseValue: 52.7 }, cycling: { vo2MaxValue: 51 } } };
+  assert.deepEqual(vo2maxAusTrainingsstatus(s), { lauf: 52.7, rad: 51 });
+});
+
+test("ohne mostRecentVO2Max kein Wert — auch wenn tiefer in der Antwort eine VO2max steht", () => {
+  const s = { mostRecentTrainingStatus: { latestTrainingStatusData: { 1: { vo2MaxPreciseValue: 49.9 } } } };
+  assert.equal(alteSuche(s), 49.9, "die alte Suche haette sie genommen");
+  assert.deepEqual(vo2maxAusTrainingsstatus(s), { lauf: null, rad: null });
+  for (const unbrauchbar of [null, undefined, [], "x", 5, { mostRecentVO2Max: [] }, { mostRecentVO2Max: "x" }]) {
+    assert.deepEqual(vo2maxAusTrainingsstatus(unbrauchbar), { lauf: null, rad: null }, JSON.stringify(unbrauchbar));
+  }
+});
+
+/** Garmin-Attrappe: Antworten je Pfad, alles andere null (wie "nichts fuer diesen Tag"). */
+function garmin(antworten) {
+  const rufe = [];
+  globalThis.__garminRohAny = async (_u, pfad) => {
+    rufe.push(pfad);
+    for (const [muster, antwort] of Object.entries(antworten)) if (pfad.includes(muster)) return antwort;
+    return null;
+  };
+  return rufe;
+}
+
+test("ganzer Schnappschuss: Noes Antwort ergibt VO2max Rad, keine Lauf-VO2max — auch im Coach-Kontext", async () => {
+  try {
+    const rufe = garmin({ socialProfile: { displayName: "noe" }, "trainingstatus/aggregated": statusNurRad(), "maxmet/daily": [] });
+    const snap = await fetchGarminSnapshot("00000000-0000-4000-8000-0000000000aa", HEUTE);
+    assert.ok(rufe.some((p) => p.includes("trainingstatus/aggregated")), "der Trainingsstatus wurde abgefragt");
+    assert.equal(snap.vo2maxRunning, null);
+    assert.equal(snap.vo2maxCycling, 55.5, "ohne Rad-Messung am Tag kam die Rad-VO2max vorher NIE an");
+    const kontext = renderGarminSnapshot(snap);
+    assert.match(kontext, /VO2max Rad 55\.5/);
+    assert.doesNotMatch(kontext, /VO2max Lauf/);
+  } finally {
+    delete globalThis.__garminRohAny;
+  }
+});
+
+test("ganzer Schnappschuss: fehlt der Block im Trainingsstatus, fuellt der maxmet-Endpunkt beide", async () => {
+  try {
+    garmin({
+      socialProfile: { displayName: "fynn" },
+      // Trainingsstatus ohne VO2max-Block, aber mit einer verirrten Zahl tiefer drin.
+      "trainingstatus/aggregated": { mostRecentTrainingStatus: { latestTrainingStatusData: { 1: { vo2MaxPreciseValue: 49.9, trainingStatusKey: "MAINTAINING" } } } },
+      "maxmet/daily": [{ userId: 1, generic: { calendarDate: HEUTE, vo2MaxPreciseValue: 52.2 }, cycling: { calendarDate: HEUTE, vo2MaxPreciseValue: 50.9 } }],
+    });
+    const snap = await fetchGarminSnapshot("00000000-0000-4000-8000-0000000000ab", HEUTE);
+    assert.equal(snap.vo2maxRunning, 52.2, "aus maxmet, nicht die verirrte 49.9");
+    assert.equal(snap.vo2maxCycling, 50.9);
+  } finally {
+    delete globalThis.__garminRohAny;
+  }
+});
+
+test("garminVo2maxZellen: beide, sobald eine da ist — die fehlende sagt warum", () => {
+  assert.deepEqual(garminVo2maxZellen(null), []);
+  assert.deepEqual(garminVo2maxZellen({ vo2maxRunning: null, vo2maxCycling: null }), []);
+  const nurRad = garminVo2maxZellen({ vo2maxRunning: null, vo2maxCycling: 55.5 });
+  assert.deepEqual(
+    nurRad.map((z) => [z.label, z.wert]),
+    [
+      ["VO2max Laufen", null],
+      ["VO2max Rad", 55.5],
+    ],
+  );
+  assert.match(nurRad[0].leerGrund, /Läufe/);
+  const nurLauf = garminVo2maxZellen({ vo2maxRunning: 52.9, vo2maxCycling: null });
+  assert.deepEqual(nurLauf.map((z) => z.wert), [52.9, null]);
+  assert.match(nurLauf[1].leerGrund, /Watt/);
+});
+
+test("GarminPanel (gerendert): beide Zellen, die leere mit Grund; ohne VO2max keine", () => {
+  const web = fileURLToPath(new URL("..", import.meta.url));
+  const html = JSON.parse(
+    execFileSync(process.execPath, ["--import", "tsx", "tests/garminPanelRender.mjs"], { cwd: web, encoding: "utf8", maxBuffer: 20 * 1024 * 1024 }),
+  );
+  const text = (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+  const nurRad = text(html.nurRad);
+  assert.match(nurRad, /VO2max Laufen — braucht Läufe draussen/);
+  assert.match(nurRad, /VO2max Rad 55\.5 ml\/kg\/min/);
+  const nurLauf = text(html.nurLauf);
+  assert.match(nurLauf, /VO2max Laufen 52\.9 ml\/kg\/min/);
+  assert.match(nurLauf, /VO2max Rad — braucht Fahrten mit Watt/);
+  const beide = text(html.beide);
+  assert.match(beide, /VO2max Laufen 50\.6/);
+  assert.match(beide, /VO2max Rad 47\.8/);
+  assert.doesNotMatch(beide, /braucht/);
+  assert.doesNotMatch(text(html.keine), /VO2max/);
+});
+
+test("Live-Werkzeug: Garmins Profil nennt auch die Rad-VO2max", async () => {
+  globalThis.__garminSitzung = async () => ({ sdk: {} });
+  globalThis.__garminRoh = async (_u, pfad) =>
+    pfad.includes("userprofile/settings") ? { userData: { vo2MaxRunning: null, vo2MaxCycling: 55, lactateThresholdHeartRate: 170 } } : null;
+  try {
+    const nurRad = await executeLiveGarminTool("00000000-0000-4000-8000-0000000000ac", { category: "profile_settings" });
+    assert.match(nurRad, /VO2max Rad 55/);
+    assert.doesNotMatch(nurRad, /VO2max Lauf/);
+    globalThis.__garminRoh = async () => ({ userData: { vo2MaxRunning: 51, vo2MaxCycling: 48 } });
+    const beide = await executeLiveGarminTool("00000000-0000-4000-8000-0000000000ac", { category: "profile_settings" });
+    assert.match(beide, /VO2max Lauf 51.*VO2max Rad 48/);
+  } finally {
+    delete globalThis.__garminSitzung;
+    delete globalThis.__garminRoh;
+  }
+});

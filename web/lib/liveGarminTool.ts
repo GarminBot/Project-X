@@ -687,6 +687,9 @@ async function profileSettings(userId: string): Promise<string> {
     // Regel wie in garminMetrics.ts und garminWeekly.ts, hier fehlte sie.
     gewichtKg(zahl(daten.weight)) != null ? `Gewicht ${gewichtKg(zahl(daten.weight))} kg` : null,
     zahl(daten.vo2MaxRunning) != null ? `VO2max Lauf ${zahl(daten.vo2MaxRunning)}` : null,
+    // Die Rad-VO2max steht im selben Profil — fehlte sie hier, hiess es fuer
+    // einen Rad-Athleten wieder "nur Laufen" (17.10.2026).
+    zahl(daten.vo2MaxCycling) != null ? `VO2max Rad ${zahl(daten.vo2MaxCycling)}` : null,
     zahl(daten.lactateThresholdHeartRate) != null ? `Laktatschwelle ${zahl(daten.lactateThresholdHeartRate)} bpm` : null,
     daten.measurementSystem ? `Einheiten ${String(daten.measurementSystem)}` : null,
   ].filter(Boolean);

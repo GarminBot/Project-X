@@ -520,6 +520,61 @@ function findeText(quelle: unknown, keys: string[], tiefe = 5): string | null {
 }
 
 /**
+ * Lauf- und Rad-VO2max aus Garmins Trainingsstatus — GETRENNT gelesen.
+ *
+ * Die Antwort legt beide nebeneinander ab: `mostRecentVO2Max.generic` ist
+ * Laufen, `mostRecentVO2Max.cycling` das Rad (dieselbe Trennung wie beim
+ * maxmet-Endpunkt weiter unten). Bis zum 17.10.2026 stand hier
+ * `findeZahl(status, …)` ueber die GANZE Antwort. Die Suche nimmt den ersten
+ * Treffer, und eine leere `generic` (kein Objekt) ueberspringt sie — dann
+ * fand sie die Rad-VO2max und legte sie als LAUFWERT ab.
+ *
+ * Belegt in Produktion an zwei Rad-Konten: der "Lauf"-Wert war an jedem Tag,
+ * an dem Garmin auch eine Rad-VO2max lieferte, genau dieselbe Zahl (55.3/55.3,
+ * 55.4/55.4, 55.7/55.7 …) und bewegte sich mit den Fahrten, obwohl seit
+ * Wochen kein Lauf aufgezeichnet war. Beim Athleten, der beides macht, waren
+ * die Zahlen verschieden (50.6 / 47.8) — dort ist `generic` belegt und kam
+ * zuerst. Die Rad-VO2max stand nur an Tagen mit einer Fahrt-Messung da, der
+ * Coach schrieb dem Athleten deshalb, seine Uhr rechne fuers Rad keine.
+ *
+ * Fehlt der Block ganz, gibt es KEINEN Wert statt einer Suche durch die ganze
+ * Antwort: dann fuellt der maxmet-Endpunkt, was er hat. Lieber kein Wert als
+ * einer unter dem falschen Etikett.
+ */
+export function vo2maxAusTrainingsstatus(status: unknown): { lauf: number | null; rad: number | null } {
+  const block = istObj(status) ? status.mostRecentVO2Max : null;
+  if (!istObj(block)) return { lauf: null, rad: null };
+  const felder = ["vo2MaxPreciseValue", "vo2MaxValue"];
+  // Tiefe 1: die Werte stehen direkt in generic/cycling. Tiefer zu suchen
+  // hiesse wieder, irgendeinen Treffer unter dem eigenen Etikett zu nehmen.
+  return { lauf: findeZahl(block.generic, felder, 1), rad: findeZahl(block.cycling, felder, 1) };
+}
+
+export type Vo2maxZelle = { label: "VO2max Laufen" | "VO2max Rad"; wert: number | null; leerGrund: string };
+
+/**
+ * Die VO2max-Zellen fuer Garmins Block auf /analytics: BEIDE, sobald Garmin
+ * eine der zwei liefert (Wunsch vom 17.10.2026, "dass beides angezeigt
+ * wird"). Bis dahin stand bei Rad-Athleten nur "VO2max Laufen" da — und das
+ * war die Rad-VO2max unter falschem Etikett (vo2maxAusTrainingsstatus). Steht
+ * nur EINE Zahl da, sieht man nicht, welche es ist; erst die leere Nachbarzelle
+ * macht das sichtbar.
+ *
+ * Das Dashboard nimmt das bewusst NICHT: dort kostet ein Feld ohne Wert keinen
+ * Platz (lib/belegAuswahl.ts, Regel 2).
+ */
+export function garminVo2maxZellen(s: Pick<GarminSnapshot, "vo2maxRunning" | "vo2maxCycling"> | null | undefined): Vo2maxZelle[] {
+  if (!s || (s.vo2maxRunning == null && s.vo2maxCycling == null)) return [];
+  return [
+    // Kurz, weil die Notiz in der Zelle einzeilig abgeschnitten wird. Garmin
+    // rechnet die Lauf-VO2max aus Laeufen draussen mit Puls, die Rad-VO2max
+    // nur aus Fahrten mit Leistungsmesser.
+    { label: "VO2max Laufen", wert: s.vo2maxRunning, leerGrund: "braucht Läufe draussen" },
+    { label: "VO2max Rad", wert: s.vo2maxCycling, leerGrund: "braucht Fahrten mit Watt" },
+  ];
+}
+
+/**
  * Eine Distanz als Kilometer lesen, egal ob Garmin sie in Metern oder in
  * Kilometern liefert. Der Endpunkt zur Belastungsvertraeglichkeit ist
  * undokumentiert und die Einheit deshalb nicht belegt; ein Wochenumfang ueber
@@ -673,7 +728,10 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
     // die Diagnose zwei Ebenen tief geht. Deshalb wird hier NICHTS geraten.
     const status = await hole("Trainingsstatus", `/metrics-service/metrics/trainingstatus/aggregated/${date}`);
     if (status) {
-      snap.vo2maxRunning = findeZahl(status, ["vo2MaxPreciseValue", "vo2MaxValue"]);
+      // Lauf und Rad je aus ihrem eigenen Teil — siehe vo2maxAusTrainingsstatus.
+      const vo2 = vo2maxAusTrainingsstatus(status);
+      snap.vo2maxRunning = vo2.lauf;
+      snap.vo2maxCycling = vo2.rad;
       // trainingStatusKey ZUERST: die Feedback-Phrase ist eine Textbaustein-
       // Kennung mit angehaengter Variantennummer. In Produktion stand dadurch
       // "MAINTAINING_6" als Trainingsstatus im Coach-Kontext — der Status
@@ -748,6 +806,9 @@ export async function fetchGarminSnapshot(userId: string, date: string): Promise
     }
 
     // --- VO2max und Fitnessalter ---
+    // Der Trainingsstatus oben liefert den JUENGSTEN Stand je Sportart; maxmet
+    // kennt nur Tage mit einer Messung und fuellt deshalb nur, was dort fehlt
+    // (??=).
     const maxMet = await hole("VO2max", `/metrics-service/metrics/maxmet/daily/${date}/${date}`);
     const maxListe = Array.isArray(maxMet) ? maxMet : maxMet ? [maxMet] : [];
     for (const eintrag of maxListe) {
