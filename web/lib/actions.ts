@@ -7,13 +7,13 @@ import { publicAppUrl } from "./appUrl";
 import { syncAppQrSvg } from "./syncAppQr";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { SCHWELLEN_GRENZEN, schwelleIstPlausibel, schwellenpaceAusEingabe, type SchwellenFeld } from "./thresholds";
+import { speichereSchwellenFormular } from "./schwellenFormular";
 import { istAdmin, requireExistingUser, requireUser } from "./auth";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach, laengeFuerStil } from "./coachStil";
 import { zeitzoneOderZurich } from "./time";
 import { fehlerText } from "./fehlerText";
 import { db } from "@/db";
-import { linkCodes, type PerformanceSettings } from "@/db/schema";
+import { linkCodes } from "@/db/schema";
 import { LEVELS, SPORTS, istSport, type Level, type Sport } from "./framework";
 import { istVorbereitungstyp } from "./mx";
 import { baueStreckenprofil } from "./gpx";
@@ -1281,82 +1281,12 @@ export async function updateZyklusEinwilligungAction(formData: FormData) {
   revalidatePath("/profil");
 }
 
-// Speist lib/trainingLoad.ts (CTL/ATL/TSB, Zonen) — leere Felder werden zu
-// undefined statt 0, damit die Engine sauber auf "nicht gesetzt" statt auf
-// einen (falschen) Nullwert zurückfällt.
-function numOrUndefined(formData: FormData, key: string): number | undefined {
-  const raw = formData.get(key)?.toString().trim();
-  if (!raw) return undefined;
-  const n = Number(raw);
-  return Number.isFinite(n) ? n : undefined;
-}
-
-/**
- * Wie numOrUndefined, aber verwirft, was kein Schwellenwert sein kann.
- *
- * Das Formular auf /analytics und das Coach-Werkzeug waren die zwei von vier
- * Schreibwegen ohne Pruefung — ausgerechnet die zwei, an denen ein Mensch bzw.
- * das Modell eine Zahl setzt. Ein Tippfehler (50 statt 5.0 min/km) landete
- * damit ungebremst in derselben Spalte, aus der die Zonen kommen.
- *
- * Die Eingabefelder tragen dieselben Grenzen als min/max, der Browser meldet
- * es also direkt am Feld. Das hier ist der Riegel dahinter — fuer den Fall,
- * dass jemand die HTML-Pruefung umgeht.
- */
-function schwelleAusFormular(formData: FormData, feld: SchwellenFeld): number | undefined {
-  const n = numOrUndefined(formData, feld);
-  if (n == null) return undefined;
-  if (schwelleIstPlausibel(feld, n)) return n;
-  console.warn(`savePerformanceSettings: ${feld}=${n} liegt ausserhalb ${SCHWELLEN_GRENZEN[feld].join("-")} — nicht gespeichert.`);
-  return undefined;
-}
-
 export async function savePerformanceSettingsAction(formData: FormData) {
   const user = await requireUser();
-
-  // ── WAS DAS FORMULAR NICHT KENNT, DARF ES NICHT LOESCHEN ───────────────
-  //
-  // Hier stand ein vollstaendiges Ersetzen. performance_settings traegt aber
-  // mehr als die Formularfelder: `__garmin` merkt sich, welche Schwellen von
-  // Garmin uebernommen wurden — genau die Notiz, an der haengt, ob ein Wert
-  // beim naechsten Snapshot aktualisiert werden darf oder als selbst gesetzt
-  // gilt. Sie verschwand bei JEDEM Speichern auf /analytics.
-  //
-  // Die Folge ist tueckisch: danach gilt jeder Wert als manuell gepflegt, und
-  // Garmin aktualisiert ihn nie wieder. Der Athlet merkt nur, dass seine
-  // Schwelle einfriert.
-  //
-  // Dasselbe Merge-Muster wie in lib/performanceTool.ts — dort war es von
-  // Anfang an richtig, nur dieser zweite Schreibweg zog nicht mit.
-  const bisher = (await getAthleteProfile(user.sub)).performanceSettings ?? {};
-
-  const settings: PerformanceSettings = {
-    ...bisher,
-    ftpWatts: schwelleAusFormular(formData, "ftpWatts"),
-    lthrRide: schwelleAusFormular(formData, "lthrRide"),
-    lthrRun: schwelleAusFormular(formData, "lthrRun"),
-    strydCpWatts: schwelleAusFormular(formData, "strydCpWatts"),
-    // Als "m:ss" gelesen, nicht als Zahl (lib/thresholds.ts paceAusText) — und
-    // ein Tippfehler loescht den bisherigen Wert nicht, nur ein leeres Feld.
-    thresholdPaceMinPerKm: schwellenpaceAusEingabe(formData.get("thresholdPaceMinPerKm") as string | null, bisher.thresholdPaceMinPerKm),
-    customZones: {
-      ride: {
-        z1Max: numOrUndefined(formData, "rideZ1Max"),
-        z2Max: numOrUndefined(formData, "rideZ2Max"),
-        z3Max: numOrUndefined(formData, "rideZ3Max"),
-        z4Max: numOrUndefined(formData, "rideZ4Max"),
-      },
-      run: {
-        z1Max: numOrUndefined(formData, "runZ1Max"),
-        z2Max: numOrUndefined(formData, "runZ2Max"),
-        z3Max: numOrUndefined(formData, "runZ3Max"),
-        z4Max: numOrUndefined(formData, "runZ4Max"),
-      },
-    },
-    preferPowerTargets: formData.get("preferPowerTargets") === "on",
-  };
-
-  await updateAthleteProfile(user.sub, { performanceSettings: settings });
+  // Lesen, pruefen und unter der Sperre schreiben steht in
+  // lib/schwellenFormular.ts — dort laesst es sich gegen die Datenbank
+  // pruefen. Hier bleibt, wer angemeldet ist.
+  await speichereSchwellenFormular(user.sub, formData);
   revalidatePath("/analytics");
 }
 

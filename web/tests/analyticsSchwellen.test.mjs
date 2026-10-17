@@ -21,6 +21,9 @@ const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
 const seite = lies("../app/analytics/page.tsx");
 const formular = lies("../components/analytics/PerformanceThresholdsForm.tsx");
 const aktionen = lies("../lib/actions.ts");
+// Seit dem 17.10.2026 liest und schreibt die Action das Formular nicht mehr
+// selbst, sondern ueber lib/schwellenFormular.ts (unter der Sperre).
+const formularLogik = lies("../lib/schwellenFormular.ts");
 const verteilung = lies("../components/analytics/klartext/Zonenverteilung.tsx");
 const zonenHeute = lies("../components/analytics/klartext/ZonenHeute.tsx");
 
@@ -66,8 +69,9 @@ test("die Schwellenpace als m:ss", async (t) => {
   });
 
   await t.test("die Aktion liest das Feld ueber die m:ss-Regel", () => {
-    assert.match(aktionen, /thresholdPaceMinPerKm: schwellenpaceAusEingabe\(/, "die Aktion nutzt schwellenpaceAusEingabe");
-    assert.doesNotMatch(aktionen, /schwelleAusFormular\(formData, "thresholdPaceMinPerKm"\)/, "und nicht mehr die Zahlenlesung");
+    assert.match(aktionen, /await speichereSchwellenFormular\(user\.sub, formData\)/, "die Aktion gibt das Formular an lib/schwellenFormular.ts");
+    assert.match(formularLogik, /thresholdPaceMinPerKm: schwellenpaceAusEingabe\(/, "die Aktion nutzt schwellenpaceAusEingabe");
+    assert.doesNotMatch(formularLogik, /schwelleAusFormular\(formData, "thresholdPaceMinPerKm"\)/, "und nicht mehr die Zahlenlesung");
   });
 
   await t.test('"4:45" wird 4.75, "4.45" ist die Tipp-Schreibweise fuer dasselbe, "4:45 min/km" auch', () => {

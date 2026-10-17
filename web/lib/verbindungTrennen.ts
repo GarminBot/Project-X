@@ -12,6 +12,7 @@
 // OAuth-Weiterleitungsablauf oder ein Passwort (Garmin) — beides gehört in den
 // Browser und nicht in einen Chatverlauf.
 
+import type { PerformanceSettings } from "@/db/schema";
 import {
   deleteActivitiesBySource,
   deleteConnection,
@@ -76,24 +77,32 @@ export type TrennErgebnis = { uhrReste: number };
  * Selbst gesetzte Werte bleiben unangetastet: entfernt wird nur, was in
  * __garmin steht UND heute noch denselben Wert traegt. Hat der Athlet einen
  * uebernommenen Wert inzwischen ueberschrieben, ist es seiner.
+ *
+ * "Heute" heisst: im Moment des Schreibens, unter der Sperre von
+ * aendereLeistungsschwellen. Bis zum 17.10.2026 wurde das Profil vorher
+ * gelesen und das Ergebnis danach zurueckgeschrieben. Der Coach trennt Garmin
+ * ueber update_athlete_settings (verbindungTrennen) — setzte er in derselben
+ * Antwort eine Schwelle (update_performance_settings, die Werkzeugaufrufe
+ * laufen parallel), war sie nach dem Trennen weg.
  */
 async function entferneGarminSchwellen(userId: string): Promise<void> {
   try {
     // Dynamisch wie im Garmin-Zweig unten: lib/repo.ts zieht das halbe Schema
     // mit, und diese Datei wird auch aus Pfaden importiert, die es nicht
     // brauchen.
-    const { getAthleteProfile, updateAthleteProfile } = await import("./repo");
-    const profil = await getAthleteProfile(userId);
-    const settings = profil.performanceSettings as Record<string, unknown> | null;
-    const vonGarmin = settings?.__garmin as Record<string, number> | undefined;
-    if (!settings || !vonGarmin) return;
+    const { aendereLeistungsschwellen } = await import("./repo");
+    await aendereLeistungsschwellen(userId, (bisher) => {
+      const settings = bisher as Record<string, unknown> | null;
+      const vonGarmin = settings?.__garmin as Record<string, number> | undefined;
+      if (!settings || !vonGarmin) return null;
 
-    const neu: Record<string, unknown> = { ...settings };
-    delete neu.__garmin;
-    for (const [feld, wert] of Object.entries(vonGarmin)) {
-      if (neu[feld] === wert) delete neu[feld];
-    }
-    await updateAthleteProfile(userId, { performanceSettings: neu });
+      const neu: Record<string, unknown> = { ...settings };
+      delete neu.__garmin;
+      for (const [feld, wert] of Object.entries(vonGarmin)) {
+        if (neu[feld] === wert) delete neu[feld];
+      }
+      return neu as PerformanceSettings;
+    });
   } catch (err) {
     // Nur die Aufraeumarbeit, nie das Trennen selbst.
     console.error("Garmin-Schwellenwerte konnten nicht entfernt werden:", err);

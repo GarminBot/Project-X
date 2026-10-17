@@ -25,9 +25,10 @@
 // gesetzt" lassen das Feld leer, weil lib/geschlecht.ts nur m/w kennt und ein
 // drittes Etikett dort zu "unbekannt" wuerde.
 //
-// Der reine Teil (stammdatenAus) ist ohne Datenbank testbar.
+// Der reine Teil (stammdatenAus, profilPatch, ftpAusApple) ist ohne Datenbank
+// testbar.
 
-import { getAthleteProfile, updateAthleteProfile } from "@/lib/repo";
+import { aendereLeistungsschwellen, getAthleteProfile, updateAthleteProfile } from "@/lib/repo";
 import type { PerformanceSettings } from "@/db/schema";
 import type { SyncSample } from "./batch";
 
@@ -100,11 +101,13 @@ export function stammdatenAus(samples: SyncSample[], jetzt = new Date()): Stammd
 
 /**
  * Was davon ins Profil geschrieben wird — rein, damit die Ergaenzen-nie-
- * Ueberschreiben-Regel ohne Datenbank pruefbar ist.
+ * Ueberschreiben-Regel ohne Datenbank pruefbar ist. Ohne die FTP: die gehoert
+ * zu den Leistungsschwellen und wird unter deren Sperre entschieden
+ * (ftpAusApple).
  */
 export function profilPatch(
   vorschlag: StammdatenVorschlag,
-  profil: { heightCm: number | null; birthYear: number | null; sex: string | null; performanceSettings: PerformanceSettings | null },
+  profil: { heightCm: number | null; birthYear: number | null; sex: string | null },
 ): { patch: Record<string, unknown>; gesetzt: string[] } {
   const patch: Record<string, unknown> = {};
   const gesetzt: string[] = [];
@@ -121,20 +124,25 @@ export function profilPatch(
     patch.sex = vorschlag.sex;
     gesetzt.push(`Geschlecht ${vorschlag.sex}`);
   }
-  if (vorschlag.ftpWatts != null) {
-    const ps: PerformanceSettings = { ...(profil.performanceSettings ?? {}) };
-    const zuletztVonApple = (ps.__apple as Record<string, number> | undefined)?.ftpWatts ?? null;
-    // Leer, oder zuletzt von uns aus Apple gesetzt: dann darf Apple nachziehen.
-    // Ein selbst getippter Wert (oder einer aus Garmin) bleibt.
-    const darf = ps.ftpWatts == null || ps.ftpWatts === zuletztVonApple;
-    if (darf && ps.ftpWatts !== vorschlag.ftpWatts) {
-      ps.ftpWatts = vorschlag.ftpWatts;
-      ps.__apple = { ...(ps.__apple ?? {}), ftpWatts: vorschlag.ftpWatts };
-      patch.performanceSettings = ps;
-      gesetzt.push(`FTP ${vorschlag.ftpWatts} W`);
-    }
-  }
   return { patch, gesetzt };
+}
+
+/**
+ * Die FTP aus Apple Health: der neue Stand der Leistungsschwellen, oder null,
+ * wenn es nichts zu schreiben gibt. Rein — laeuft im Rueckruf von
+ * aendereLeistungsschwellen, also auf dem gesperrten Stand im Moment des
+ * Schreibens.
+ */
+export function ftpAusApple(ftpWatts: number, bisher: PerformanceSettings | null): PerformanceSettings | null {
+  const ps: PerformanceSettings = { ...(bisher ?? {}) };
+  const zuletztVonApple = (ps.__apple as Record<string, number> | undefined)?.ftpWatts ?? null;
+  // Leer, oder zuletzt von uns aus Apple gesetzt: dann darf Apple nachziehen.
+  // Ein selbst getippter Wert (oder einer aus Garmin) bleibt.
+  const darf = ps.ftpWatts == null || ps.ftpWatts === zuletztVonApple;
+  if (!darf || ps.ftpWatts === ftpWatts) return null;
+  ps.ftpWatts = ftpWatts;
+  ps.__apple = { ...(ps.__apple ?? {}), ftpWatts };
+  return ps;
 }
 
 /** Schreibt, was fehlt. Wirft nie — eine Stammdaten-Notiz darf den Batch nicht kippen. */
@@ -148,10 +156,26 @@ export async function ergaenzeStammdaten(userId: string, samples: SyncSample[]):
       heightCm: profil.heightCm ?? null,
       birthYear: profil.birthYear ?? null,
       sex: profil.sex ?? null,
-      performanceSettings: profil.performanceSettings ?? null,
     });
+    if (gesetzt.length > 0) await updateAthleteProfile(userId, patch as Parameters<typeof updateAthleteProfile>[1]);
+    // ── DIE FTP UNTER DER SPERRE ────────────────────────────────────────────
+    //
+    // Bis zum 17.10.2026 stand sie im selben Patch, gerechnet aus dem Profil
+    // oben, und ging mit den ganzen performance_settings zurueck. Trug der
+    // Athlet in diesem Moment auf /analytics seine FTP ein (oder setzte der
+    // Coach eine Schwelle), war der Wert danach weg — die FTP sogar durch
+    // Apples ersetzt, obwohl die Regel in ftpAusApple genau das ausschliesst.
+    const ftp = vorschlag.ftpWatts;
+    if (ftp != null) {
+      let uebernommen = false;
+      await aendereLeistungsschwellen(userId, (bisher) => {
+        const neu = ftpAusApple(ftp, bisher);
+        uebernommen = neu != null;
+        return neu;
+      });
+      if (uebernommen) gesetzt.push(`FTP ${ftp} W`);
+    }
     if (gesetzt.length === 0) return [];
-    await updateAthleteProfile(userId, patch as Parameters<typeof updateAthleteProfile>[1]);
     console.log(`HealthKit: Stammdaten aus Apple Health ergaenzt fuer ${userId}: ${gesetzt.join(", ")}`);
     return gesetzt;
   } catch (err) {

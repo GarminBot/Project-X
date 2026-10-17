@@ -104,12 +104,18 @@ test("das Formular loescht nicht mehr, was es nicht kennt", () => {
   // Wert beim naechsten Snapshot aktualisiert werden darf. Ein vollstaendiges
   // Ersetzen liess ihn bei JEDEM Speichern verschwinden — danach galt jeder
   // Wert als manuell gepflegt und fror ein.
-  const s = readFileSync(new URL("../lib/actions.ts", import.meta.url), "utf8");
-  const i = s.indexOf("export async function savePerformanceSettingsAction");
-  assert.ok(i > 0, "die Action ist weg");
+  //
+  // Seit dem 17.10.2026 steht das in lib/schwellenFormular.ts, und der
+  // bisherige Stand kommt unter der Sperre (tests/schwellenSchreibwege.test.mjs
+  // erzwingt den Fall gegen die Datenbank).
+  const a = readFileSync(new URL("../lib/actions.ts", import.meta.url), "utf8");
+  assert.ok(a.includes("export async function savePerformanceSettingsAction"), "die Action ist weg");
+  const s = readFileSync(new URL("../lib/schwellenFormular.ts", import.meta.url), "utf8");
+  const i = s.indexOf("export async function speichereSchwellenFormular");
+  assert.ok(i > 0, "die Formular-Logik ist weg");
   const block = s.slice(i, s.indexOf("\n}", i));
   assert.match(block, /\.\.\.bisher/, "das Formular ersetzt das Objekt wieder vollstaendig");
-  assert.match(block, /performanceSettings\s*\?\?\s*\{\}/, "der bisherige Stand wird nicht geladen");
+  assert.match(block, /aendereLeistungsschwellen\(userId, \(alt\) => \{\s*const bisher = alt \?\? \{\};/, "der bisherige Stand wird nicht unter der Sperre geladen");
 });
 
 test("die Plausibilitaetsgrenze konnte den Fehler nie fangen", () => {
