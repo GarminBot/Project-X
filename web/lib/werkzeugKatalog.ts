@@ -93,7 +93,7 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
     wann:
       "Ein Testergebnis (\"260 Watt im 20-Minuten-Test\", \"Laktattest ergab 168\"), ein belegter Formtrend, eine eigene Zonengrenze (\"meine Zone 2 geht bis 155\") oder der Wunsch nach Watt-Zielen auf der Uhr.",
     achtung:
-      "reasoning ist Pflicht und wird als Gedächtnis-Eintrag gespeichert. Immer den ROHWERT plus testProtokoll melden — die Umrechnung passiert im Werkzeug; selbst umgerechnet wird der Faktor zweimal angewandt. Ist das Protokoll unbekannt, vorher fragen. Unplausible Werte werden abgelehnt statt gespeichert. Es werden nur die genannten Felder geändert, Zonen verschachtelt gemergt.",
+      "reasoning ist Pflicht und wird als Gedächtnis-Eintrag gespeichert, sobald etwas übernommen wurde (Abgelehntes steht dabei). Immer den ROHWERT plus testProtokoll melden — die Umrechnung passiert im Werkzeug; selbst umgerechnet wird der Faktor zweimal angewandt. Ist das Protokoll unbekannt, vorher fragen. Unplausible Werte werden abgelehnt statt gespeichert, ebenso ein Protokoll der falschen Sportart (20min_rad nur für ftpWatts/lthrRide, die Lauf-Protokolle nur für Lauf-Felder). Stryd-CP ist nur die Laufleistung, nie eine Rad-FTP. Es werden nur die genannten Felder geändert, Zonen verschachtelt gemergt.",
   },
   {
     gruppe: "Profil",

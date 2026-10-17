@@ -16,6 +16,7 @@ import {
   schwelleAusTest,
   type TestProtokoll,
   paceAusText,
+  protokollWiderspruch,
 } from "./thresholds";
 // Die Rueckmeldung nennt die Pace so, wie der Coach sie dem Athleten sagt —
 // "Schwellenpace → 4.53min/km" waere genau die Schreibweise, die den Fehler
@@ -35,10 +36,14 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
         description:
           "Wie der Wert zustande kam. Melde den ROHWERT aus dem Test und das Protokoll — die Umrechnung auf die Schwelle passiert hier (Framework 3.2: 20-min-Test Rad 95 %, Lauf 98 %; Rampentest, Laktattest und 30-min-Test mit Auswertung der letzten 20 Minuten brauchen keinen Faktor). Rechne NICHT selbst um, sonst wird der Faktor zweimal angewandt. Weisst du das Protokoll nicht, frag danach, bevor du speicherst.",
       },
-      ftpWatts: { type: "number", description: "FTP in Watt (Rad) — ROHWERT aus dem Test, siehe testProtokoll." },
+      ftpWatts: { type: "number", description: "FTP in Watt fuers RAD — jeder Rad-Leistungstest gehoert hierher. ROHWERT aus dem Test, siehe testProtokoll." },
       lthrRide: { type: "number", description: "Neuer Schwellenpuls Rad (bpm), nur falls sich das ändert." },
       lthrRun: { type: "number", description: "Neuer Schwellenpuls Lauf (bpm), nur falls sich das ändert." },
-      strydCpWatts: { type: "number", description: "Neue Laufleistung/Critical Power in Watt (Stryd), nur falls sich das ändert." },
+      strydCpWatts: {
+        type: "number",
+        description:
+          "NUR LAUFEN: Critical Power eines Laufleistungsmessers (Stryd o. ä.), nur falls sich das ändert. Nie eine Rad-FTP — die gehoert in ftpWatts. Ein Rad-Protokoll (20min_rad) wird hier abgelehnt.",
+      },
       // ALS TEXT "m:ss", nicht als Zahl: eine Dezimalzahl ist hier mehrdeutig
       // (4.32 = 4:19 oder 4:32?) und hat am 19.09.2026 eine um 13 s/km zu
       // schnelle Schwelle erzeugt. Siehe paceAusText in lib/thresholds.ts.
@@ -115,13 +120,21 @@ export type PerformanceToolInput = {
 // Tool-Aufruf überschreibt versehentlich Felder, die er gar nicht meinte.
 // customZones werden dabei eine Ebene tiefer gemergt (siehe unten).
 export async function executePerformanceTool(userId: string, input: PerformanceToolInput): Promise<string> {
+  // Der Gedaechtnis-Eintrag kommt erst NACH dem Speichern (unten) und nur,
+  // wenn etwas gespeichert wurde. Vorher stand er hier am Anfang: auch ein
+  // komplett abgelehnter Aufruf hinterliess "Anpassung der
+  // Leistungsschwellen: … 212 W", und der Coach las das danach als Tatsache
+  // im Kontext, waehrend die Einstellungen etwas anderes sagten.
   const reasoning = input.reasoning?.trim();
-  if (reasoning) {
-    await addMemoryEntry(userId, `Anpassung der Leistungsschwellen: ${reasoning}`, "chat");
-  }
 
   const changed: string[] = [];
   const abgelehnt: string[] = [];
+  // Testprotokoll und Feld passen nicht zusammen (protokollWiderspruch) —
+  // eigene Liste, weil der Grund ein anderer ist als "unplausibel".
+  const widersprueche: string[] = [];
+  // Welche Felder NICHT uebernommen wurden, egal warum — fuer den
+  // Gedaechtnis-Eintrag, damit er nichts behauptet, was nicht gilt.
+  const nichtUebernommen: string[] = [];
   const patch: Partial<PerformanceSettings> = {};
 
   // ── UNSINN WIRD ABGELEHNT UND GEMELDET, NICHT GESPEICHERT ───────────────
@@ -145,10 +158,19 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
   const umgerechnet: string[] = [];
   const setzeZahl = (feld: SchwellenFeld, roh: number | undefined, text: (v: number) => string) => {
     if (roh == null) return;
+    // ZUERST: misst das Protokoll ueberhaupt diese Sportart? Ein Rad-Test im
+    // Lauf-Feld (Vorfall 15.10.2026) wird gar nicht erst umgerechnet.
+    const widerspruch = protokollWiderspruch(feld, input.testProtokoll);
+    if (widerspruch) {
+      widersprueche.push(widerspruch);
+      nichtUebernommen.push(feld);
+      return;
+    }
     const k = schwelleAusTest(feld, roh, input.testProtokoll);
     if (!schwelleIstPlausibel(feld, k.wert)) {
       const [min, max] = SCHWELLEN_GRENZEN[feld];
       abgelehnt.push(`${feld}=${k.wert} (erlaubt ${min}–${max})`);
+      nichtUebernommen.push(feld);
       return;
     }
     patch[feld] = k.wert;
@@ -165,7 +187,10 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
   setzeZahl("strydCpWatts", input.strydCpWatts, (v) => `Stryd CP → ${v}W`);
   if (input.thresholdPaceMinPerKm != null) {
     const gelesen = paceAusText(input.thresholdPaceMinPerKm);
-    if (!gelesen.ok) abgelehnt.push(`thresholdPaceMinPerKm: ${gelesen.grund}`);
+    if (!gelesen.ok) {
+      abgelehnt.push(`thresholdPaceMinPerKm: ${gelesen.grund}`);
+      nichtUebernommen.push("thresholdPaceMinPerKm");
+    }
     // Der Testfaktor (20-min-Lauf 98 %) greift danach wie bei jedem anderen
     // Feld — gemeldet wird der ROHWERT aus dem Test, gespeichert die Schwelle.
     else setzeZahl("thresholdPaceMinPerKm", gelesen.minProKm, (v) => `Schwellenpace → ${formatPace(v)}`);
@@ -197,10 +222,17 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
     abgelehnt.length > 0
       ? ` NICHT uebernommen, weil ausserhalb des physiologisch Moeglichen: ${abgelehnt.join("; ")}. Sag dem Athleten, welcher Wert nicht gespeichert wurde, und frag nach dem richtigen — nicht schaetzen.`
       : "";
+  // Ein Widerspruch zwischen Protokoll und Feld ist KEIN Tippfehler, sondern
+  // meist die falsche Sportart — der Coach soll klaeren, was es fuer ein Test
+  // war, und nicht einfach ein anderes Feld ausprobieren.
+  const widerspruchText =
+    widersprueche.length > 0
+      ? ` NICHT uebernommen, weil Testprotokoll und Feld nicht zusammenpassen: ${widersprueche.join("; ")}. Ein Rad-Test gehoert nie in ein Lauf-Feld und umgekehrt — strydCpWatts ist NUR die Laufleistung mit einem Laufleistungsmesser. Sag dem Athleten, welcher Wert nicht gespeichert wurde, und klaer mit ihm, ob es ein Rad- oder ein Lauftest war.`
+      : "";
 
   if (changed.length === 0) {
-    return abgelehnt.length > 0
-      ? `Nichts geaendert.${ablehnung}`
+    return abgelehnt.length > 0 || widersprueche.length > 0
+      ? `Nichts geaendert.${ablehnung}${widerspruchText}`
       : "Keine konkreten Werte angegeben — nichts geändert.";
   }
 
@@ -222,13 +254,25 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
       };
     }
     await updateAthleteProfile(userId, { performanceSettings: merged });
+    if (reasoning) {
+      // Was abgelehnt wurde, steht dabei — sonst behauptet der Eintrag, den das
+      // Modell vor der Pruefung formuliert hat, einen Wert, der nicht gilt.
+      const nicht = nichtUebernommen.length > 0 ? ` (nicht übernommen: ${nichtUebernommen.join(", ")})` : "";
+      // Eigener Fang: scheitert nur der Eintrag, sind die Schwellen trotzdem
+      // gespeichert — die Antwort darf dann nicht "nicht gespeichert" sagen.
+      try {
+        await addMemoryEntry(userId, `Anpassung der Leistungsschwellen: ${reasoning}${nicht}`, "chat");
+      } catch (err) {
+        console.error(`executePerformanceTool: Gedaechtnis-Eintrag fehlgeschlagen für User ${userId}:`, err);
+      }
+    }
     // Der Rechenweg geht MIT zurueck, wenn ein Faktor gegriffen hat. Ohne das
     // meldet der Coach dem Athleten eine Zahl, die er nie genannt hat.
     const umrechnung =
       umgerechnet.length > 0
         ? ` Umgerechnet nach Testprotokoll (Framework 3.2): ${umgerechnet.join("; ")}. Sag dem Athleten, dass du seinen Rohwert auf die Schwelle umgerechnet hast, und nenn beide Zahlen.`
         : "";
-    return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.${umrechnung}${ablehnung}`;
+    return `Leistungsschwellen aktualisiert: ${changed.join(", ")}. Wirkt sich sofort auf Zonen und Trainingslast (/analytics) aus.${umrechnung}${ablehnung}${widerspruchText}`;
   } catch (err) {
     console.error(`executePerformanceTool: fehlgeschlagen für User ${userId}:`, err);
     return `Leistungsschwellen konnten nicht gespeichert werden: ${err instanceof Error ? err.message : "unbekannter Fehler"}`;

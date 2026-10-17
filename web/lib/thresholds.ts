@@ -231,16 +231,54 @@ export type SchwellenFeld = keyof typeof SCHWELLEN_GRENZEN;
  *   Rampentest:        KEIN Faktor, das Format liefert die Schwelle direkt
  *   Laktat-Stufentest: KEIN Faktor, gemessen statt geschaetzt
  */
+//
+// `sport` sagt, WAS das Protokoll misst — siehe protokollWiderspruch. Rampe
+// und Laktattest gibt es auf dem Rad und auf dem Laufband, sie bleiben offen.
 export const TEST_PROTOKOLLE = {
-  rampentest: { faktor: 1, label: "Rampentest" },
-  laktat_stufentest: { faktor: 1, label: "Laktat-Stufentest" },
-  "30min_lauf_letzte20": { faktor: 1, label: "30-min-Zeitfahren, letzte 20 Minuten gewertet" },
-  "20min_rad": { faktor: 0.95, label: "20-min-Test Rad" },
-  "20min_lauf": { faktor: 0.98, label: "20-min-Test Lauf" },
-  unbekannt: { faktor: 1, label: "ohne Protokollangabe" },
+  rampentest: { faktor: 1, label: "Rampentest", sport: null },
+  laktat_stufentest: { faktor: 1, label: "Laktat-Stufentest", sport: null },
+  "30min_lauf_letzte20": { faktor: 1, label: "30-min-Zeitfahren, letzte 20 Minuten gewertet", sport: "lauf" },
+  "20min_rad": { faktor: 0.95, label: "20-min-Test Rad", sport: "rad" },
+  "20min_lauf": { faktor: 0.98, label: "20-min-Test Lauf", sport: "lauf" },
+  unbekannt: { faktor: 1, label: "ohne Protokollangabe", sport: null },
 } as const;
 
 export type TestProtokoll = keyof typeof TEST_PROTOKOLLE;
+
+/** Zu welcher Sportart jedes Schwellenfeld gehoert. */
+export const FELD_SPORT: Record<SchwellenFeld, "rad" | "lauf"> = {
+  ftpWatts: "rad",
+  lthrRide: "rad",
+  strydCpWatts: "lauf",
+  lthrRun: "lauf",
+  thresholdPaceMinPerKm: "lauf",
+};
+
+/**
+ * Passt das Testprotokoll zum Feld? null = ja, sonst der Satz, warum nicht.
+ *
+ * Der Vorfall (15.10.2026): ein Athlet, der praktisch nie laeuft, meldete nach
+ * einem 20-Minuten-RAD-Test 223 W. Das Modell rief update_performance_settings
+ * mit `strydCpWatts: 223` und `testProtokoll: "20min_rad"` — die
+ * Rad-Umrechnung (95 %) griff, und 212 W standen als Lauf-Critical-Power da.
+ * Seither galt er als Laeufer mit Laufleistungsmesser
+ * (trainingsRealitaet.hardware.laufLeistung), und Lauf-Workouts auf der Uhr
+ * haetten Watt-Ziele gegen 212 W bekommen. Die spaetere Korrektur ging in die
+ * FTP, die 212 blieben liegen.
+ *
+ * Der Widerspruch stand im Aufruf selbst: ein Rad-Protokoll fuer ein
+ * Lauf-Feld. Die Plausibilitaetsgrenze sieht ihn nicht (212 liegt mitten im
+ * Band), die Werkzeugbeschreibung hatte ihn nicht verhindert — deshalb Code.
+ * Offen bleiben Protokolle ohne Sportart (Rampe, Laktattest, keine Angabe):
+ * dort entscheidet weiter das Feld, das das Modell waehlt.
+ */
+export function protokollWiderspruch(feld: SchwellenFeld, protokoll: TestProtokoll | undefined): string | null {
+  const eintrag = protokoll ? TEST_PROTOKOLLE[protokoll] : undefined;
+  const misst = eintrag?.sport ?? null;
+  if (!eintrag || !misst || misst === FELD_SPORT[feld]) return null;
+  const passend = (Object.keys(FELD_SPORT) as SchwellenFeld[]).filter((f) => FELD_SPORT[f] === misst);
+  return `${feld} ist ein ${FELD_SPORT[feld] === "lauf" ? "Lauf" : "Rad"}wert, der ${eintrag.label} misst ${misst === "lauf" ? "Laufen" : "Rad"} — dafuer gibt es ${passend.join(", ")}`;
+}
 
 /**
  * Rohwert eines Tests in die Schwelle umrechnen.
