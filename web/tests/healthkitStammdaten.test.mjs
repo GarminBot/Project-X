@@ -6,7 +6,7 @@
 // weiter "Fuer den Grundumsatz fehlt: Koerpergroesse".
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stammdatenAus, profilPatch, groesseCm, geschlechtAus } from "../lib/healthkit/stammdaten.ts";
+import { stammdatenAus, profilPatch, ftpAusApple, groesseCm, geschlechtAus } from "../lib/healthkit/stammdaten.ts";
 
 const Q = "HKQuantityTypeIdentifier";
 const X = "HKCharacteristicTypeIdentifier";
@@ -64,31 +64,35 @@ test("stammdatenAus liest den neuesten Wert je Typ und prueft Plausibilitaet", (
 
 test("profilPatch: ergaenzt Luecken, ueberschreibt nie", () => {
   const v = { heightCm: 178, birthDate: "1996-04-12", birthYear: 1996, sex: "m", ftpWatts: 244 };
-  const leer = profilPatch(v, { heightCm: null, birthYear: null, sex: null, performanceSettings: null });
+  const leer = profilPatch(v, { heightCm: null, birthYear: null, sex: null });
   assert.equal(leer.patch.heightCm, 178);
   assert.equal(leer.patch.birthYear, 1996);
   assert.equal(leer.patch.birthDate, "1996-04-12");
   assert.equal(leer.patch.sex, "m");
-  assert.equal(leer.patch.performanceSettings.ftpWatts, 244);
-  assert.deepEqual(leer.patch.performanceSettings.__apple, { ftpWatts: 244 });
-  assert.equal(leer.gesetzt.length, 4);
+  // Die FTP gehoert nicht in diesen Patch: sie wird unter der Sperre der
+  // Leistungsschwellen entschieden (ftpAusApple, tests/schwellenSchreibwege).
+  assert.equal("performanceSettings" in leer.patch, false);
+  assert.equal(leer.gesetzt.length, 3);
 
   // Alles schon da: NICHTS wird angefasst — auch nicht, wenn Apple anders sagt.
-  const voll = profilPatch(v, { heightCm: 180, birthYear: 1990, sex: "w", performanceSettings: { ftpWatts: 260 } });
+  const voll = profilPatch(v, { heightCm: 180, birthYear: 1990, sex: "w" });
   assert.deepEqual(voll.patch, {});
   assert.deepEqual(voll.gesetzt, []);
 });
 
 test("FTP: ein zuvor aus Apple uebernommener Wert darf nachziehen, ein eigener nicht", () => {
-  const nachziehen = profilPatch({ ftpWatts: 250 }, { heightCm: 1, birthYear: 1, sex: "m", performanceSettings: { ftpWatts: 244, __apple: { ftpWatts: 244 } } });
-  assert.equal(nachziehen.patch.performanceSettings.ftpWatts, 250);
-  assert.equal(nachziehen.patch.performanceSettings.__apple.ftpWatts, 250);
-  const eigener = profilPatch({ ftpWatts: 250 }, { heightCm: 1, birthYear: 1, sex: "m", performanceSettings: { ftpWatts: 260, __apple: { ftpWatts: 244 } } });
-  assert.deepEqual(eigener.patch, {}, "der Athlet hat 260 selbst gesetzt — Apple bleibt draussen");
+  const leer = ftpAusApple(244, null);
+  assert.equal(leer.ftpWatts, 244, "ohne FTP: Apple fuellt die Luecke");
+  assert.deepEqual(leer.__apple, { ftpWatts: 244 });
+  const nachziehen = ftpAusApple(250, { ftpWatts: 244, __apple: { ftpWatts: 244 } });
+  assert.equal(nachziehen.ftpWatts, 250);
+  assert.equal(nachziehen.__apple.ftpWatts, 250);
+  const eigener = ftpAusApple(250, { ftpWatts: 260, __apple: { ftpWatts: 244 } });
+  assert.equal(eigener, null, "der Athlet hat 260 selbst gesetzt — Apple bleibt draussen");
   // Unveraendert: kein Schreibvorgang.
-  const gleich = profilPatch({ ftpWatts: 244 }, { heightCm: 1, birthYear: 1, sex: "m", performanceSettings: { ftpWatts: 244, __apple: { ftpWatts: 244 } } });
-  assert.deepEqual(gleich.patch, {});
+  assert.equal(ftpAusApple(244, { ftpWatts: 244, __apple: { ftpWatts: 244 } }), null);
   // Ein von Garmin gesetzter Wert (__garmin, nicht __apple) bleibt ebenfalls.
-  const garmin = profilPatch({ ftpWatts: 250 }, { heightCm: 1, birthYear: 1, sex: "m", performanceSettings: { ftpWatts: 244, __garmin: { ftpWatts: 244 } } });
-  assert.deepEqual(garmin.patch, {});
+  assert.equal(ftpAusApple(250, { ftpWatts: 244, __garmin: { ftpWatts: 244 } }), null);
+  // Was sonst in den Leistungsschwellen steht, geht unveraendert mit.
+  assert.deepEqual(ftpAusApple(250, { lthrRide: 160, __garmin: { lthrRun: 170 } }), { lthrRide: 160, __garmin: { lthrRun: 170 }, ftpWatts: 250, __apple: { ftpWatts: 250 } });
 });

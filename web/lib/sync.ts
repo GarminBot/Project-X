@@ -27,6 +27,7 @@ import { bestimmeSchwellen, ergaenzeSchwellen } from "./thresholds";
 import { loadAthleteState, type AthleteState } from "./engines/state";
 import { entscheideNachTraining } from "./engines/decision";
 import {
+  aendereLeistungsschwellen,
   getActivities,
   getAthleteProfile,
   getConnection,
@@ -43,7 +44,6 @@ import {
   type SyncSpur,
   upsertActivities,
   upsertConnection,
-  updateAthleteProfile,
   upsertHealthMetrics,
   type ConnectionProvider,
   hasActivitiesFromSource,
@@ -865,10 +865,21 @@ async function fuelleSchwellenAuf(userId: string): Promise<void> {
         }
       : undefined,
   );
-  const { settings, veraendert } = ergaenzeSchwellen(s, schaetzung);
-  if (veraendert) {
-    await updateAthleteProfile(userId, { performanceSettings: settings });
-  }
+  if (!schaetzung) return;
+  // ── AUS DEM STAND IM MOMENT DES SCHREIBENS ──────────────────────────────
+  //
+  // Bis zum 17.10.2026 rechnete ergaenzeSchwellen aus `s` — dem Profil von
+  // VOR der Garmin-Abfrage — und schrieb die ganzen performance_settings
+  // daraus zurueck. Der Sync laeuft im Hintergrund, waehrend der Athlet
+  // chattet: was der Coach (update_performance_settings), das Formular auf
+  // /analytics oder der Garmin-Abgleich in dieser Zeit gesetzt hatte, war
+  // danach wieder weg. Jetzt fuellt ergaenzeSchwellen die Luecken des
+  // gesperrten, aktuellen Stands; `s` entscheidet nur noch, ob sich die
+  // Schaetzung ueberhaupt lohnt.
+  await aendereLeistungsschwellen(userId, (bisher) => {
+    const { settings, veraendert } = ergaenzeSchwellen(bisher, schaetzung);
+    return veraendert ? settings : null;
+  });
 }
 
 type CoachableActivity = {

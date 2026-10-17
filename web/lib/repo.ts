@@ -391,7 +391,10 @@ export async function updateAthleteProfile(
     trainingApproach: TrainingApproach;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
-    performanceSettings: PerformanceSettings;
+    // performanceSettings fehlt hier ABSICHTLICH (seit 17.10.2026): wer die
+    // Leistungsschwellen schreibt, nimmt aendereLeistungsschwellen. Ueber
+    // diesen Weg las jeder Aufrufer vorher das Profil und schrieb das ganze
+    // Objekt zurueck — was dazwischen ein anderer Weg gesetzt hatte, war weg.
     indexFingerCm: number | null;
     planLastRegeneratedAt: Date;
     planLastAttemptAt: Date;
@@ -498,6 +501,11 @@ export async function updateAthleteProfile(
  * zweite schrieb den ersten wieder weg, waehrend beide "aktualisiert"
  * meldeten. Mit FOR NO KEY UPDATE wartet der zweite, bis der erste
  * geschrieben hat, und baut auf dessen Stand auf.
+ *
+ * Der EINZIGE Schreibweg der App in dieses Feld: Werkzeug, Garmin-Abgleich,
+ * Schaetzung im Sync, Formular auf /analytics, FTP aus Apple Health und das
+ * Trennen von Garmin gehen alle hierueber; updateAthleteProfile nimmt das Feld
+ * nicht mehr an. Die Faelle stehen in tests/schwellenSchreibwege.test.mjs.
  *
  * Nur performance_settings wird geschrieben; die Plan-Zeitstempel und
  * Textfilter in updateAthleteProfile betreffen dieses Feld nicht.
