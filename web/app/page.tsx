@@ -49,7 +49,8 @@ import LiveUhr from "@/components/LiveUhr";
 import LiveAktualisierung from "@/components/LiveAktualisierung";
 import { getCalendarEvents, getCoachMessages, getTagesbloeckeAufgeloest } from "@/lib/repo";
 import { zonenTeile } from "@/lib/time";
-import type { GarminSnapshot } from "@/lib/garminMetrics";
+import { garminVo2maxRaenge, type GarminSnapshot } from "@/lib/garminMetrics";
+import { hauptSportBucket } from "@/lib/sportreihe";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 import { nameFuerStil } from "@/lib/coachStil";
 import { tempoMitLabel } from "@/lib/analyticsShaping";
@@ -737,6 +738,7 @@ export default async function Dashboard({
   // RANGFOLGE UND ANZEIGE SIND GETRENNT (lib/belegAuswahl.ts): die Liste steht
   // in der Reihenfolge, in der sie gelesen wird, `rang` sagt, was als erstes
   // weicht, wenn das Budget nicht reicht.
+  const vo2Rang = garminVo2maxRaenge(garmin, hauptSportBucket(profile.sport));
   const belege: BelegZelle[] = [
     {
       label: "Ruhepuls",
@@ -829,12 +831,15 @@ export default async function Dashboard({
     // VO2max gehoert zu den Zahlen, nicht in eine eigene Karte darunter — dort
     // sah sie aus wie ein Fremdkoerper. Je Sportart eine Zelle, sobald die
     // Uhr eine liefert; ein zweites Geraet (Apple Health) kommt mit seiner
-    // Quelle dazu, nie unter dem Garmin-Etikett.
+    // Quelle dazu, nie unter dem Garmin-Etikett. Den Rang bestimmt
+    // garminVo2maxRaenge: die vorhandene Zahl, bei beiden die der
+    // Hauptsportart, steht vorn — sonst fiel die Rad-VO2max als erste aus der
+    // Zeile.
     ...(garmin?.vo2maxRunning != null
       ? [
           {
             label: "VO2max Laufen",
-            rang: 7,
+            rang: vo2Rang.lauf,
             wert: String(garmin.vo2maxRunning),
             einheit: "ml/kg/min",
             notiz: zusatz("laut Garmin", garmin.date !== todayIso && garminStand ? `Stand ${garminStand}` : null),
@@ -845,7 +850,7 @@ export default async function Dashboard({
       ? [
           {
             label: "VO2max Rad",
-            rang: 10,
+            rang: vo2Rang.rad,
             wert: String(garmin.vo2maxCycling),
             einheit: "ml/kg/min",
             notiz: zusatz("laut Garmin", garmin.date !== todayIso && garminStand ? `Stand ${garminStand}` : null),

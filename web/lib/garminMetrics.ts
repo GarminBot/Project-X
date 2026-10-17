@@ -289,6 +289,11 @@ export type GarminSnapshot = {
  * unterschiedlichem Stand werden nicht mehr verschmolzen — sonst ueberlebt
  * ein alter Fehlwert jede Korrektur.
  */
+// Stand 5 (17.10.2026): vo2maxRunning kommt nur noch aus
+// mostRecentVO2Max.generic (vo2maxAusTrainingsstatus). In einer Stand-4-Zeile
+// kann dort die Rad-VO2max stehen — verschmolzen, setzte `verschmelze` sie am
+// Deploy-Tag ueber das jetzt richtige null wieder als Laufwert ein.
+//
 // Stand 4: Die Bestenliste hat eine andere FORM (`bestleistungen` als Liste
 // mit mitgefuehrter Einheit statt `personalRecords` als Label->Zahl-Objekt),
 // und das Gewicht wird aus `dateWeightList` gelesen statt aus einem Feld, das
@@ -297,7 +302,7 @@ export type GarminSnapshot = {
 //
 // Stand 3: Gewicht, Belastungsvertraeglichkeit, Trinkmenge und der
 // Wochenblock sind dazugekommen.
-const SNAPSHOT_VERSION = 4;
+const SNAPSHOT_VERSION = 5;
 
 /**
  * Untergrenze zwischen zwei Wochenblock-Laeufen — die ZWEITE Sperre, nicht die
@@ -545,9 +550,9 @@ export function vo2maxAusTrainingsstatus(status: unknown): { lauf: number | null
   const block = istObj(status) ? status.mostRecentVO2Max : null;
   if (!istObj(block)) return { lauf: null, rad: null };
   const felder = ["vo2MaxPreciseValue", "vo2MaxValue"];
-  // Tiefe 1: die Werte stehen direkt in generic/cycling. Tiefer zu suchen
-  // hiesse wieder, irgendeinen Treffer unter dem eigenen Etikett zu nehmen.
-  return { lauf: findeZahl(block.generic, felder, 1), rad: findeZahl(block.cycling, felder, 1) };
+  // Tiefe 0: die Werte stehen direkt in generic/cycling, ohne Abstieg in
+  // Unterobjekte — dort waere ein Treffer schon wieder geraten.
+  return { lauf: findeZahl(block.generic, felder, 0), rad: findeZahl(block.cycling, felder, 0) };
 }
 
 export type Vo2maxZelle = { label: "VO2max Laufen" | "VO2max Rad"; wert: number | null; leerGrund: string };
@@ -561,7 +566,8 @@ export type Vo2maxZelle = { label: "VO2max Laufen" | "VO2max Rad"; wert: number 
  * macht das sichtbar.
  *
  * Das Dashboard nimmt das bewusst NICHT: dort kostet ein Feld ohne Wert keinen
- * Platz (lib/belegAuswahl.ts, Regel 2).
+ * Platz (lib/belegAuswahl.ts, Regel 2). Dort sorgt garminVo2maxRaenge dafuer,
+ * dass die vorhandene Zahl ihren Platz behaelt.
  */
 export function garminVo2maxZellen(s: Pick<GarminSnapshot, "vo2maxRunning" | "vo2maxCycling"> | null | undefined): Vo2maxZelle[] {
   if (!s || (s.vo2maxRunning == null && s.vo2maxCycling == null)) return [];
@@ -572,6 +578,31 @@ export function garminVo2maxZellen(s: Pick<GarminSnapshot, "vo2maxRunning" | "vo
     { label: "VO2max Laufen", wert: s.vo2maxRunning, leerGrund: "braucht Läufe draussen" },
     { label: "VO2max Rad", wert: s.vo2maxCycling, leerGrund: "braucht Fahrten mit Watt" },
   ];
+}
+
+/** Rang der VO2max-Zellen in der Belegzeile (kleiner = wichtiger, lib/belegAuswahl.ts). */
+const VO2_RANG_VORN = 7;
+const VO2_RANG_HINTEN = 10;
+
+/**
+ * Die Raenge der zwei VO2max-Zellen auf dem Dashboard.
+ *
+ * Die Belegzeile hat acht Plaetze und streicht nach Rang (lib/belegAuswahl.ts).
+ * Fest vergeben stand "VO2max Laufen" auf 7 und "VO2max Rad" auf 10 — dem
+ * schlechtesten Rang aller Garmin-Zellen. Solange die Rad-Zahl faelschlich als
+ * Laufwert ankam, fiel das nicht auf; nach der Korrektur haette ein
+ * Rad-Athlet mit HRV, Schritten und Stress von heute (neun Kandidaten) seine
+ * EINZIGE VO2max verloren. Deshalb: die vorhandene Zahl steht vorn; sind
+ * beide da, die der Hauptsportart (hauptSportBucket, lib/sportreihe.ts).
+ */
+export function garminVo2maxRaenge(
+  s: Pick<GarminSnapshot, "vo2maxRunning" | "vo2maxCycling"> | null | undefined,
+  hauptSport: "run" | "ride" | undefined,
+): { lauf: number; rad: number } {
+  const lauf = s?.vo2maxRunning != null;
+  const rad = s?.vo2maxCycling != null;
+  const radVorn = rad && (!lauf || hauptSport === "ride");
+  return radVorn ? { lauf: VO2_RANG_HINTEN, rad: VO2_RANG_VORN } : { lauf: VO2_RANG_VORN, rad: VO2_RANG_HINTEN };
 }
 
 /**

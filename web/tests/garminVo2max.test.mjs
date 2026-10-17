@@ -29,14 +29,26 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+import { randomUUID } from "node:crypto";
+
 for (const z of readFileSync(new URL("../.env.local", import.meta.url), "utf8").split("\n")) {
   if (z.startsWith("DATABASE_URL=")) process.env.DATABASE_URL = z.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
+}
+if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
+  throw new Error("Dieser Test legt ein Konto an — nur gegen eine lokale Datenbank.");
 }
 
 // Alle Importe VOR dem ersten test() — sonst laufen reine Tests schon, waehrend
 // ein Modul noch laedt, und ein spaeter registriertes after() feuert zu frueh.
-const { vo2maxAusTrainingsstatus, garminVo2maxZellen, fetchGarminSnapshot, renderGarminSnapshot } = await import("../lib/garminMetrics.ts");
+const { vo2maxAusTrainingsstatus, garminVo2maxZellen, garminVo2maxRaenge, fetchGarminSnapshot, renderGarminSnapshot, syncGarminSnapshot } =
+  await import("../lib/garminMetrics.ts");
 const { executeLiveGarminTool } = await import("../lib/liveGarminTool.ts");
+const { waehleBelege } = await import("../lib/belegAuswahl.ts");
+const { hauptSportBucket } = await import("../lib/sportreihe.ts");
+const { todayIsoIn, zeitzoneOderZurich } = await import("../lib/time.ts");
+const { db } = await import("../db/index.ts");
+const { users, athleteProfiles, garminMetrics } = await import("../db/schema.ts");
+const { eq, and } = await import("drizzle-orm");
 
 const HEUTE = "2026-10-17";
 
@@ -100,6 +112,11 @@ test("Lauf und Rad belegt: jede Zahl unter ihrem Etikett, egal in welcher Reihen
 test("nur Lauf belegt: kein Rad-Wert erfunden", () => {
   const s = { mostRecentVO2Max: { generic: { vo2MaxPreciseValue: 52.9 }, cycling: null } };
   assert.deepEqual(vo2maxAusTrainingsstatus(s), { lauf: 52.9, rad: null });
+});
+
+test("nur direkt in generic/cycling — ein Wert in einem Unterobjekt zaehlt nicht", () => {
+  const s = { mostRecentVO2Max: { generic: { irgendwas: { vo2MaxPreciseValue: 40.1 } }, cycling: { vo2MaxPreciseValue: 55.5 } } };
+  assert.deepEqual(vo2maxAusTrainingsstatus(s), { lauf: null, rad: 55.5 });
 });
 
 test("die genaue Zahl vor der gerundeten", () => {
@@ -211,5 +228,84 @@ test("Live-Werkzeug: Garmins Profil nennt auch die Rad-VO2max", async () => {
   } finally {
     delete globalThis.__garminSitzung;
     delete globalThis.__garminRoh;
+  }
+});
+
+test("Dashboard-Rang: die vorhandene VO2max steht vorn, bei beiden die der Hauptsportart", () => {
+  const ride = hauptSportBucket("radsport");
+  const run = hauptSportBucket("laufsport");
+  assert.equal(ride, "ride");
+  assert.equal(run, "run");
+  assert.deepEqual(garminVo2maxRaenge({ vo2maxRunning: null, vo2maxCycling: 55.5 }, run), { lauf: 10, rad: 7 }, "nur Rad: vorn, egal welche Hauptsportart");
+  assert.deepEqual(garminVo2maxRaenge({ vo2maxRunning: 52.9, vo2maxCycling: null }, ride), { lauf: 7, rad: 10 }, "nur Lauf: vorn");
+  assert.deepEqual(garminVo2maxRaenge({ vo2maxRunning: 50.6, vo2maxCycling: 47.8 }, ride), { lauf: 10, rad: 7 }, "beide, Rad-Athlet");
+  assert.deepEqual(garminVo2maxRaenge({ vo2maxRunning: 50.6, vo2maxCycling: 47.8 }, run), { lauf: 7, rad: 10 }, "beide, Laeufer");
+  assert.deepEqual(garminVo2maxRaenge({ vo2maxRunning: 50.6, vo2maxCycling: 47.8 }, undefined), { lauf: 7, rad: 10 }, "beide, ohne Ausdauer-Hauptsport");
+  assert.deepEqual(garminVo2maxRaenge(null, ride), { lauf: 7, rad: 10 });
+});
+
+test("Dashboard-Auswahl: Noes einzige VO2max (Rad) bleibt bei neun Kandidaten in der Zeile", () => {
+  // Die Zellen, die bei einem Garmin-Athleten mit HRV, Schritten und Stress
+  // von heute immer Kandidat sind (app/page.tsx), mit ihren Raengen.
+  const fest = [
+    { label: "Ruhepuls", wert: "48", rang: 1 },
+    { label: "HRV", wert: "71", rang: 2 },
+    { label: "Schlaf", wert: "7.4", rang: 3 },
+    { label: "Load Ratio", wert: "1.05", rang: 4 },
+    { label: "Trainingsstatus", wert: "Formaufbau", rang: 5 },
+    { label: "Woche", wert: "6:10", rang: 6 },
+    { label: "Schritte heute", wert: "8400", rang: 8 },
+    { label: "Stress", wert: "28", rang: 9 },
+  ];
+  const noe = { vo2maxRunning: null, vo2maxCycling: 55.5 };
+  const rang = garminVo2maxRaenge(noe, hauptSportBucket("radsport"));
+  const mit = (radRang) => waehleBelege([...fest, { label: "VO2max Rad", wert: "55.5", rang: radRang }]).map((z) => z.label);
+  // Der Fall unterscheidet: mit dem alten festen Rang 10 fiel die Zelle weg.
+  assert.ok(!mit(10).includes("VO2max Rad"), "Rang 10: gestrichen (der Fehler)");
+  assert.ok(mit(rang.rad).includes("VO2max Rad"), "mit garminVo2maxRaenge: in der Zeile");
+  assert.equal(mit(rang.rad).length, 8);
+});
+
+test("Dashboard nimmt den Rang aus garminVo2maxRaenge, an beiden Zellen", () => {
+  const seite = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.match(seite, /const vo2Rang = garminVo2maxRaenge\(garmin, hauptSportBucket\(profile\.sport\)\);/);
+  assert.match(seite, /label: "VO2max Laufen",\s*rang: vo2Rang\.lauf,/);
+  assert.match(seite, /label: "VO2max Rad",\s*rang: vo2Rang\.rad,/);
+  // Kein zweiter Ort mit festem Rang daneben.
+  assert.equal((seite.match(/label: "VO2max (Laufen|Rad)"/g) ?? []).length, 2);
+});
+
+test("Deploy-Tag: eine Stand-4-Zeile vom selben Tag setzt die Rad-Zahl NICHT wieder als Laufwert ein", async () => {
+  const id = randomUUID();
+  await db.insert(users).values({ id, email: `vo2-${id}@test.invalid`, name: "VO2-Test" });
+  await db.insert(athleteProfiles).values({ userId: id, sport: "radsport", level: "amateur" });
+  const heute = todayIsoIn(zeitzoneOderZurich(null));
+  const vorZweiStunden = new Date(Date.now() - 2 * 3600 * 1000);
+  const altZeile = async (payload) => {
+    await db.delete(garminMetrics).where(eq(garminMetrics.userId, id));
+    await db.insert(garminMetrics).values({ userId: id, date: heute, payload, fetchedAt: vorZweiStunden });
+  };
+  const gespeichert = async () => (await db.select({ p: garminMetrics.payload }).from(garminMetrics).where(and(eq(garminMetrics.userId, id), eq(garminMetrics.date, heute))))[0]?.p;
+  try {
+    garmin({ socialProfile: { displayName: "noe" }, "trainingstatus/aggregated": statusNurRad(), "maxmet/daily": [] });
+
+    // 1) Die Zeile von heute frueh, geschrieben vom ALTEN Code (Stand 4): die
+    //    Rad-Zahl steht als Laufwert drin.
+    await altZeile({ version: 4, date: heute, vo2maxRunning: 55.5, vo2maxCycling: null, readinessScore: 61, erfolgreich: ["Trainingsstatus"], fehlgeschlagen: [], leer: [] });
+    const neu = await syncGarminSnapshot(id);
+    assert.equal(neu?.vo2maxRunning, null, "nicht aus der Stand-4-Zeile verschmolzen");
+    assert.equal(neu?.vo2maxCycling, 55.5);
+    assert.equal((await gespeichert())?.vo2maxRunning, null, "auch in der Datenbank");
+
+    // 2) Gegenstueck: eine Zeile im AKTUELLEN Stand wird weiter verschmolzen —
+    //    sonst haette Schritt 1 nur bewiesen, dass gar nichts verschmilzt.
+    const aktuell = (await gespeichert())?.version;
+    assert.ok(typeof aktuell === "number" && aktuell > 4, `Stand hochgezaehlt (${aktuell})`);
+    await altZeile({ version: aktuell, date: heute, vo2maxRunning: null, vo2maxCycling: 55.5, readinessScore: 61, erfolgreich: ["Trainingsstatus"], fehlgeschlagen: [], leer: [] });
+    const weiter = await syncGarminSnapshot(id);
+    assert.equal(weiter?.readinessScore, 61, "derselbe Stand: der Morgenwert bleibt");
+  } finally {
+    delete globalThis.__garminRohAny;
+    await db.delete(users).where(eq(users.id, id));
   }
 });
