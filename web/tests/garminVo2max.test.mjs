@@ -183,6 +183,9 @@ test("GarminPanel (gerendert): beide Zellen, die leere mit Grund; ohne VO2max ke
   const text = (h) => h.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
   const nurRad = text(html.nurRad);
   assert.match(nurRad, /VO2max Laufen — braucht Läufe draussen/);
+  // Der Strich steht blass, die Zahl daneben nicht — sonst liest sich "—" wie ein Messwert.
+  assert.match(html.nurRad, /font-bold text-faint">—</);
+  assert.match(html.nurRad, /font-bold text-ink">55\.5</);
   assert.match(nurRad, /VO2max Rad 55\.5 ml\/kg\/min/);
   const nurLauf = text(html.nurLauf);
   assert.match(nurLauf, /VO2max Laufen 52\.9 ml\/kg\/min/);
