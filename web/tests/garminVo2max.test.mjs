@@ -44,14 +44,15 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 
 // Alle Importe VOR dem ersten test() — sonst laufen reine Tests schon, waehrend
 // ein Modul noch laedt, und ein spaeter registriertes after() feuert zu frueh.
-const { vo2maxAusTrainingsstatus, garminVo2maxZellen, garminVo2maxRaenge, fetchGarminSnapshot, renderGarminSnapshot, syncGarminSnapshot } =
+const { vo2maxAusTrainingsstatus, garminVo2maxZellen, garminVo2maxRaenge, vo2maxLaufHinweis, fetchGarminSnapshot, renderGarminSnapshot, syncGarminSnapshot } =
   await import("../lib/garminMetrics.ts");
 const { executeLiveGarminTool } = await import("../lib/liveGarminTool.ts");
 const { waehleBelege } = await import("../lib/belegAuswahl.ts");
 const { hauptSportBucket } = await import("../lib/sportreihe.ts");
 const { todayIsoIn, zeitzoneOderZurich } = await import("../lib/time.ts");
 const { db } = await import("../db/index.ts");
-const { users, athleteProfiles, garminMetrics } = await import("../db/schema.ts");
+const { users, athleteProfiles, garminMetrics, activities } = await import("../db/schema.ts");
+const { getLetzterLauf } = await import("../lib/repo.ts");
 const { eq, and } = await import("drizzle-orm");
 
 const HEUTE = "2026-10-17";
@@ -216,6 +217,13 @@ test("GarminPanel (gerendert): beide Zellen, die leere mit Grund; ohne VO2max ke
   assert.match(beide, /VO2max Rad 47\.8/);
   assert.doesNotMatch(beide, /braucht/);
   assert.doesNotMatch(text(html.keine), /VO2max/);
+  // Lauf gleich Rad: Garmins Zahl bleibt, darunter der Hinweis — und er bricht
+  // um statt abgeschnitten zu werden.
+  const gleich = text(html.gleich);
+  assert.match(gleich, /VO2max Laufen 55\.4 ml\/kg\/min gleich wie Rad · letzter Lauf 23\.08\./);
+  assert.match(gleich, /VO2max Rad 55\.4 ml\/kg\/min/);
+  assert.match(html.gleich, /text-faint leading-snug">gleich wie Rad/);
+  assert.doesNotMatch(beide, /gleich wie Rad/);
 });
 
 test("Live-Werkzeug: Garmins Profil nennt auch die Rad-VO2max", async () => {
@@ -308,6 +316,79 @@ test("Deploy-Tag: eine Stand-4-Zeile vom selben Tag setzt die Rad-Zahl NICHT wie
     await altZeile({ version: aktuell, date: heute, vo2maxRunning: null, vo2maxCycling: 55.5, readinessScore: 61, erfolgreich: ["Trainingsstatus"], fehlgeschlagen: [], leer: [] });
     const weiter = await syncGarminSnapshot(id);
     assert.equal(weiter?.readinessScore, 61, "derselbe Stand: der Morgenwert bleibt");
+  } finally {
+    delete globalThis.__garminRohAny;
+    await db.delete(users).where(eq(users.id, id));
+  }
+});
+
+test("vo2maxLaufHinweis: nur bei gleicher Zahl, mit dem Datum des letzten Laufs", () => {
+  const gleich = { date: "2026-10-17", vo2maxRunning: 55.4, vo2maxCycling: 55.4 };
+  assert.equal(vo2maxLaufHinweis({ ...gleich, letzterLauf: "2026-08-23" }), "gleich wie Rad · letzter Lauf 23.08.");
+  assert.equal(vo2maxLaufHinweis({ ...gleich, letzterLauf: "2025-11-02" }), "gleich wie Rad · letzter Lauf 02.11.2025", "anderes Jahr: mit Jahr");
+  assert.equal(vo2maxLaufHinweis({ ...gleich, letzterLauf: null }), "gleich wie Rad · kein Lauf aufgezeichnet");
+  assert.equal(vo2maxLaufHinweis(gleich), "gleich wie Rad", "nicht ermittelt (alte Zeile): nur der erste Teil");
+  // Verschieden oder eine fehlt: kein Hinweis — dann gibt es nichts zu erklaeren.
+  assert.equal(vo2maxLaufHinweis({ ...gleich, vo2maxCycling: 49.6, letzterLauf: "2026-10-16" }), null);
+  assert.equal(vo2maxLaufHinweis({ ...gleich, vo2maxCycling: null, letzterLauf: null }), null);
+  assert.equal(vo2maxLaufHinweis({ ...gleich, vo2maxRunning: null, letzterLauf: null }), null);
+  assert.equal(vo2maxLaufHinweis(null), null);
+});
+
+test("der Hinweis steht an der Lauf-Zelle und im Coach-Kontext", () => {
+  const noe = { date: "2026-10-17", vo2maxRunning: 55.4, vo2maxCycling: 55.4, letzterLauf: "2026-08-23", erfolgreich: [], fehlgeschlagen: [], leer: [] };
+  const [lauf, rad] = garminVo2maxZellen(noe);
+  assert.equal(lauf.hinweis, "gleich wie Rad · letzter Lauf 23.08.");
+  assert.equal(rad.hinweis, null);
+  assert.ok(renderGarminSnapshot(noe).includes("VO2max Lauf 55.4 (gleich wie Rad · letzter Lauf 23.08.)"));
+  assert.match(renderGarminSnapshot(noe), /VO2max Rad 55\.4(?! \()/);
+  // Erich: verschiedene Zahlen, kein Zusatz im Kontext.
+  assert.doesNotMatch(renderGarminSnapshot({ ...noe, vo2maxRunning: 50.9, vo2maxCycling: 49.6 }), /gleich wie Rad/);
+});
+
+test("Dashboard: die Lauf-Zelle traegt denselben Hinweis", () => {
+  const seite = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const i = seite.indexOf('label: "VO2max Laufen"');
+  assert.ok(i > 0, "Lauf-Zelle nicht gefunden");
+  const zelle = seite.slice(i, seite.indexOf("}", i));
+  assert.ok(zelle.includes('notiz: zusatz("laut Garmin", vo2maxLaufHinweis(garmin),'), "die Lauf-Zelle nimmt den Hinweis nicht");
+});
+
+test("getLetzterLauf: der juengste Lauf, Rad und andere Sportarten zaehlen nicht", async () => {
+  const id = randomUUID();
+  await db.insert(users).values({ id, email: `lauf-${id}@test.invalid`, name: "Lauf-Test" });
+  await db.insert(athleteProfiles).values({ userId: id, sport: "radsport", level: "amateur" });
+  try {
+    assert.equal(await getLetzterLauf(id), null, "ohne Aktivitaeten: null");
+    await db.insert(activities).values([
+      { userId: id, date: "2026-10-16", title: "Ausfahrt", type: "cycling", source: "Garmin", durationMin: 90 },
+      { userId: id, date: "2026-10-15", title: "Kraft", type: "strength_training", source: "Garmin", durationMin: 50 },
+      // "trail" und "run" stehen in RUN_WORDS — das Rad-Wort gewinnt aber in
+      // classifySport, darum zaehlt diese Fahrt NICHT als Lauf.
+      { userId: id, date: "2026-10-14", title: "Trail-Bike", type: "mountain_biking_trail", source: "Garmin", durationMin: 80 },
+      { userId: id, date: "2026-08-23", title: "Lauf", type: "running", source: "Garmin", durationMin: 40 },
+      { userId: id, date: "2026-07-01", title: "Alter Lauf", type: "trail_running", source: "Garmin", durationMin: 60 },
+    ]);
+    assert.equal(await getLetzterLauf(id), "2026-08-23");
+  } finally {
+    await db.delete(users).where(eq(users.id, id));
+  }
+});
+
+test("Sync schreibt den letzten Lauf in den Schnappschuss — und der Hinweis kommt an", async () => {
+  const id = randomUUID();
+  await db.insert(users).values({ id, email: `sync-${id}@test.invalid`, name: "Sync-Test" });
+  await db.insert(athleteProfiles).values({ userId: id, sport: "radsport", level: "amateur" });
+  await db.insert(activities).values({ userId: id, date: "2026-08-23", title: "Lauf", type: "running", source: "Garmin", durationMin: 40 });
+  const gleich = statusNurRad();
+  gleich.mostRecentVO2Max.generic = { calendarDate: "2026-10-13", vo2MaxPreciseValue: 55.5 };
+  try {
+    garmin({ socialProfile: { displayName: "noe" }, "trainingstatus/aggregated": gleich, "maxmet/daily": [] });
+    const snap = await syncGarminSnapshot(id);
+    assert.equal(snap?.letzterLauf, "2026-08-23");
+    assert.equal(snap?.vo2maxRunning, 55.5);
+    assert.equal(snap?.vo2maxCycling, 55.5);
+    assert.ok(renderGarminSnapshot(snap).includes("VO2max Lauf 55.5 (gleich wie Rad · letzter Lauf 23.08.)"));
   } finally {
     delete globalThis.__garminRohAny;
     await db.delete(users).where(eq(users.id, id));

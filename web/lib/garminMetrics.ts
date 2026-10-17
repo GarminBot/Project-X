@@ -124,6 +124,13 @@ export type GarminSnapshot = {
   /** VO2max Laufen / Radfahren, Fitnessalter. */
   vo2maxRunning: number | null;
   vo2maxCycling: number | null;
+  /**
+   * NICHT von Garmin: das Datum des juengsten Laufs in UNSEREN Aktivitaeten
+   * (repo.getLetzterLauf), beim Sync dazugeschrieben. Nur fuer den Hinweis
+   * neben der Lauf-VO2max (vo2maxLaufHinweis). undefined = nicht ermittelt
+   * (aeltere Zeile oder Abruf ohne Sync), null = es gibt keinen Lauf.
+   */
+  letzterLauf?: string | null;
   fitnessAge: number | null;
   /** Garmins eigenes Urteil: PRODUCTIVE, MAINTAINING, OVERREACHING, UNPRODUCTIVE, DETRAINING, RECOVERY, PEAKING. */
   trainingStatus: string | null;
@@ -562,7 +569,39 @@ export function vo2maxAusTrainingsstatus(status: unknown): { lauf: number | null
   return { lauf: findeZahl(block.generic, felder, 0), rad: findeZahl(block.cycling, felder, 0) };
 }
 
-export type Vo2maxZelle = { label: "VO2max Laufen" | "VO2max Rad"; wert: number | null; leerGrund: string };
+/** "23.08." im selben Jahr wie der Bezug, sonst "23.08.2025". */
+function tagKurz(iso: string, bezugIso: string): string {
+  const [j, m, t] = iso.split("-");
+  return j === bezugIso.slice(0, 4) ? `${t}.${m}.` : `${t}.${m}.${j}`;
+}
+
+/**
+ * Der Hinweis neben Garmins Lauf-VO2max, wenn sie GENAU der Rad-Zahl
+ * entspricht — "gleich wie Rad · letzter Lauf 23.08.".
+ *
+ * Garmin fuehrt die Lauf-VO2max (generic) bei einem Athleten, der nicht laeuft,
+ * offenbar mit der Rad-Zahl nach (belegt am 17.10.2026, siehe
+ * vo2maxAusTrainingsstatus). Entschieden (Fynn, 17.10.2026): Garmins Zahl
+ * bleibt stehen, darunter zwei TATSACHEN statt einer Deutung — dass sie der
+ * Rad-Zahl gleicht, und wann der letzte Lauf war. Gilt auf /analytics, dem
+ * Dashboard und im Coach-Kontext; alle lesen ihn hier.
+ *
+ * `letzterLauf` kommt aus dem Schnappschuss (beim Sync gesetzt): undefined =
+ * nicht ermittelt, dann nur der erste Teil; null = es gibt keinen Lauf.
+ */
+export function vo2maxLaufHinweis(s: Pick<GarminSnapshot, "vo2maxRunning" | "vo2maxCycling" | "date" | "letzterLauf"> | null | undefined): string | null {
+  if (!s || s.vo2maxRunning == null || s.vo2maxCycling == null || s.vo2maxRunning !== s.vo2maxCycling) return null;
+  if (s.letzterLauf === undefined) return "gleich wie Rad";
+  return s.letzterLauf ? `gleich wie Rad · letzter Lauf ${tagKurz(s.letzterLauf, s.date)}` : "gleich wie Rad · kein Lauf aufgezeichnet";
+}
+
+export type Vo2maxZelle = {
+  label: "VO2max Laufen" | "VO2max Rad";
+  wert: number | null;
+  leerGrund: string;
+  /** Nur an der Lauf-Zelle: vo2maxLaufHinweis. */
+  hinweis: string | null;
+};
 
 /**
  * Die VO2max-Zellen fuer Garmins Block auf /analytics: BEIDE, sobald Garmin
@@ -576,14 +615,16 @@ export type Vo2maxZelle = { label: "VO2max Laufen" | "VO2max Rad"; wert: number 
  * Platz (lib/belegAuswahl.ts, Regel 2). Dort sorgt garminVo2maxRaenge dafuer,
  * dass die vorhandene Zahl ihren Platz behaelt.
  */
-export function garminVo2maxZellen(s: Pick<GarminSnapshot, "vo2maxRunning" | "vo2maxCycling"> | null | undefined): Vo2maxZelle[] {
+export function garminVo2maxZellen(
+  s: Pick<GarminSnapshot, "vo2maxRunning" | "vo2maxCycling" | "date" | "letzterLauf"> | null | undefined,
+): Vo2maxZelle[] {
   if (!s || (s.vo2maxRunning == null && s.vo2maxCycling == null)) return [];
   return [
     // Kurz, weil die Notiz in der Zelle einzeilig abgeschnitten wird. Garmin
     // rechnet die Lauf-VO2max aus Laeufen draussen mit Puls, die Rad-VO2max
     // nur aus Fahrten mit Leistungsmesser.
-    { label: "VO2max Laufen", wert: s.vo2maxRunning, leerGrund: "braucht Läufe draussen" },
-    { label: "VO2max Rad", wert: s.vo2maxCycling, leerGrund: "braucht Fahrten mit Watt" },
+    { label: "VO2max Laufen", wert: s.vo2maxRunning, leerGrund: "braucht Läufe draussen", hinweis: vo2maxLaufHinweis(s) },
+    { label: "VO2max Rad", wert: s.vo2maxCycling, leerGrund: "braucht Fahrten mit Watt", hinweis: null },
   ];
 }
 
@@ -1153,7 +1194,12 @@ export function renderGarminSnapshot(
   const zeilen: string[] = [];
 
   const leistung: string[] = [];
-  if (snap.vo2maxRunning != null) leistung.push(`VO2max Lauf ${snap.vo2maxRunning}`);
+  if (snap.vo2maxRunning != null) {
+    // Mit Hinweis, wenn Garmin die Rad-Zahl auch als Laufwert fuehrt — sonst
+    // liest der Coach daraus eine Laufform, die nie gemessen wurde.
+    const hinweis = vo2maxLaufHinweis(snap);
+    leistung.push(`VO2max Lauf ${snap.vo2maxRunning}${hinweis ? ` (${hinweis})` : ""}`);
+  }
   if (snap.vo2maxCycling != null) leistung.push(`VO2max Rad ${snap.vo2maxCycling}`);
   // Gerundet: Garmin liefert das Fitnessalter mit voller Gleitkomma-Genauigkeit,
   // im Kontext stand deshalb "Fitnessalter 44.85482415530478". Das ist eine
@@ -1388,7 +1434,7 @@ export async function ladePrognoseVerlaufNach(
  * Fall bereits behandeln.
  */
 export async function syncGarminSnapshot(userId: string, opts: { force?: boolean } = {}): Promise<GarminSnapshot | null> {
-  const { getLatestGarminSnapshot, upsertGarminSnapshot, getAthleteProfile, updateAthleteProfile, upsertHealthMetrics } =
+  const { getLatestGarminSnapshot, upsertGarminSnapshot, getAthleteProfile, updateAthleteProfile, upsertHealthMetrics, getLetzterLauf } =
     await import("./repo");
   const { todayIsoIn, zeitzoneOderZurich } = await import("./time");
 
@@ -1405,6 +1451,14 @@ export async function syncGarminSnapshot(userId: string, opts: { force?: boolean
   }
 
   const snap = await fetchGarminSnapshot(userId, heute);
+  // Fuer den Hinweis neben der Lauf-VO2max (vo2maxLaufHinweis): hier und nicht
+  // auf jeder Seite, damit Dashboard, /analytics, Coach-Kontext und
+  // Live-Werkzeug dasselbe Datum sehen. Scheitert die Abfrage, bleibt es offen.
+  try {
+    snap.letzterLauf = await getLetzterLauf(userId);
+  } catch (err) {
+    console.error(`syncGarminSnapshot: letzter Lauf nicht ermittelt für User ${userId}:`, err);
+  }
   // Ein TEILWEISE geglueckter Durchlauf darf nichts loeschen: die Zeile wird
   // pro Tag ersetzt, nicht ergaenzt. Liefert Garmin um 14 Uhr keine Readiness
   // mehr, die um 9 Uhr noch da war, stand danach null im Kontext — und der

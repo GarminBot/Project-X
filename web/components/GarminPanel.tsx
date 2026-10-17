@@ -72,6 +72,8 @@ type Dicht = {
   ton?: Ton | null;
   /** Kein Wert da: der Strich steht blass, nicht wie eine Zahl. */
   leer?: boolean;
+  /** Die Notiz bricht um statt abgeschnitten zu werden. */
+  umbrechen?: boolean;
 };
 
 /**
@@ -105,7 +107,7 @@ function DichtesRaster({ zellen }: { zellen: Dicht[] }) {
           <dd className="leading-tight">
             <span className={`tnum font-[family-name:var(--font-display)] text-[20px] font-bold ${z.leer ? "text-faint" : tonKlasse(z.ton)}`}>{z.wert}</span>
             {z.einheit ? <span className="ml-1 text-[12px] text-muted">{z.einheit}</span> : null}
-            {z.notiz ? <span className="mt-0.5 block truncate text-[11px] text-faint">{z.notiz}</span> : null}
+            {z.notiz ? <span className={`mt-0.5 block text-[11px] text-faint ${z.umbrechen ? "leading-snug" : "truncate"}`}>{z.notiz}</span> : null}
           </dd>
         </div>
       ))}
@@ -260,7 +262,13 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
   // Beide VO2max, sobald Garmin eine liefert — die fehlende als "—" mit Grund
   // (garminVo2maxZellen in lib/garminMetrics.ts).
   for (const z of garminVo2maxZellen(s)) {
-    haupt.push(z.wert != null ? { label: z.label, wert: String(z.wert), einheit: "ml/kg/min" } : { label: z.label, wert: "—", notiz: z.leerGrund, leer: true });
+    // Der Hinweis ("gleich wie Rad · letzter Lauf 23.08.") darf umbrechen:
+    // abgeschnitten waere genau die zweite Tatsache weg.
+    haupt.push(
+      z.wert != null
+        ? { label: z.label, wert: String(z.wert), einheit: "ml/kg/min", notiz: z.hinweis, umbrechen: z.hinweis != null }
+        : { label: z.label, wert: "—", notiz: z.leerGrund, leer: true },
+    );
   }
   // Garmin ohne eigene VO2max, aber ein zweites Geraet liefert eine (Apple
   // "Cardio Fitness"): zeigen, mit Quelle — nie unter dem Garmin-Etikett.

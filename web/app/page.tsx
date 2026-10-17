@@ -49,7 +49,7 @@ import LiveUhr from "@/components/LiveUhr";
 import LiveAktualisierung from "@/components/LiveAktualisierung";
 import { getCalendarEvents, getCoachMessages, getTagesbloeckeAufgeloest } from "@/lib/repo";
 import { zonenTeile } from "@/lib/time";
-import { garminVo2maxRaenge, type GarminSnapshot } from "@/lib/garminMetrics";
+import { garminVo2maxRaenge, vo2maxLaufHinweis, type GarminSnapshot } from "@/lib/garminMetrics";
 import { hauptSportBucket } from "@/lib/sportreihe";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 import { nameFuerStil } from "@/lib/coachStil";
@@ -842,7 +842,9 @@ export default async function Dashboard({
             rang: vo2Rang.lauf,
             wert: String(garmin.vo2maxRunning),
             einheit: "ml/kg/min",
-            notiz: zusatz("laut Garmin", garmin.date !== todayIso && garminStand ? `Stand ${garminStand}` : null),
+            // "gleich wie Rad · letzter Lauf 23.08." — derselbe Hinweis wie auf
+            // /analytics und im Coach-Kontext (vo2maxLaufHinweis).
+            notiz: zusatz("laut Garmin", vo2maxLaufHinweis(garmin), garmin.date !== todayIso && garminStand ? `Stand ${garminStand}` : null),
           },
         ]
       : []),

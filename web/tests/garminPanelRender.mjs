@@ -42,6 +42,8 @@ const faelle = {
   // Noe nach der Korrektur: nur die Rad-VO2max ist belegt.
   nurRad: snap({ vo2maxRunning: null, vo2maxCycling: 55.5 }),
   nurLauf: snap({ vo2maxRunning: 52.9, vo2maxCycling: null }),
+  // Noe, wie Garmin ihn am 17.10. lieferte: Lauf gleich Rad, letzter Lauf 23.08.
+  gleich: snap({ vo2maxRunning: 55.4, vo2maxCycling: 55.4, letzterLauf: "2026-08-23" }),
   beide: snap({ vo2maxRunning: 50.6, vo2maxCycling: 47.8 }),
   keine: snap({ vo2maxRunning: null, vo2maxCycling: null, restingHr: 48 }),
 };

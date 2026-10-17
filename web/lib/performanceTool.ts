@@ -8,12 +8,14 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import type { PerformanceSettings, ZoneCeilings } from "@/db/schema";
-import { addMemoryEntry, getAthleteProfile, updateAthleteProfile } from "./repo";
+import { addMemoryEntry, aendereLeistungsschwellen, getAthleteProfile, hatLaufMitLeistung } from "./repo";
+import { hauptSportBucket } from "./sportreihe";
 import {
   SCHWELLEN_GRENZEN,
   schwelleIstPlausibel,
   type SchwellenFeld,
   schwelleAusTest,
+  TEST_PROTOKOLLE,
   type TestProtokoll,
   paceAusText,
   protokollWiderspruch,
@@ -95,7 +97,7 @@ export const PERFORMANCE_TOOL: Anthropic.Tool = {
       },
       reasoning: {
         type: "string",
-        description: "Konkrete Begründung (welcher Test, welcher Trend, welche Aussage) — KURZ, 1-2 Sätze. Wird als Gedächtnis-Eintrag gespeichert und bei Überlänge gekürzt.",
+        description: "Konkrete Begründung (welcher Test, welcher Trend, welche Aussage) — KURZ, 1-2 Sätze. Wird als Gedächtnis-Eintrag gespeichert, sobald ein Wert übernommen wurde (ohne übernommenen Wert kein Eintrag), und bei Überlänge gekürzt.",
       },
     },
     required: ["reasoning"],
@@ -181,10 +183,33 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
     if (k.faktor !== 1) umgerechnet.push(`${feld}: ${roh} roh × ${k.faktor} (${k.label}) → ${k.wert}`);
   };
 
+  // ── STRYD-CP OHNE LAUF-PROTOKOLL: NUR, WENN DER ATHLET LAEUFT ────────────
+  //
+  // protokollWiderspruch faengt den Vorfall nur, wenn das Modell das
+  // Rad-Protokoll mitschickt. Derselbe Fehler mit "rampentest" (ein
+  // Zwift-Rampentest) oder ganz ohne Protokoll ginge sonst weiter durch —
+  // und machte einen Radfahrer zum Laeufer mit Laufleistungsmesser. Belegt
+  // ist ein Laufleistungsmesser, wenn der Athlet laut Profil laeuft
+  // (Haupt- oder Zweitsportart mit Lauf-Reihe, hauptSportBucket) oder schon
+  // ein Lauf mit Watt aufgezeichnet ist. Sonst nachfragen; eintragen kann
+  // der Athlet den Wert auf /analytics jederzeit selbst.
+  let strydCpWatts = input.strydCpWatts;
+  if (strydCpWatts != null && (input.testProtokoll ? TEST_PROTOKOLLE[input.testProtokoll]?.sport : null) == null) {
+    const profil = await getAthleteProfile(userId);
+    const laeuft = [profil.sport, ...(profil.secondarySports ?? [])].some((sp) => hauptSportBucket(sp) === "run");
+    if (!laeuft && !(await hatLaufMitLeistung(userId))) {
+      widersprueche.push(
+        "strydCpWatts ohne Lauf-Protokoll, und der Athlet laeuft weder laut Profil, noch ist ein Lauf mit Leistungsmessung aufgezeichnet — eine Rad-FTP gehoert in ftpWatts. Frag, ob er wirklich einen Laufleistungsmesser hat; eintragen kann er den Wert auf /analytics selbst",
+      );
+      nichtUebernommen.push("strydCpWatts");
+      strydCpWatts = undefined;
+    }
+  }
+
   setzeZahl("ftpWatts", input.ftpWatts, (v) => `FTP → ${v}W`);
   setzeZahl("lthrRide", input.lthrRide, (v) => `LTHR Rad → ${v}bpm`);
   setzeZahl("lthrRun", input.lthrRun, (v) => `LTHR Lauf → ${v}bpm`);
-  setzeZahl("strydCpWatts", input.strydCpWatts, (v) => `Stryd CP → ${v}W`);
+  setzeZahl("strydCpWatts", strydCpWatts, (v) => `Stryd CP → ${v}W`);
   if (input.thresholdPaceMinPerKm != null) {
     const gelesen = paceAusText(input.thresholdPaceMinPerKm);
     if (!gelesen.ok) {
@@ -237,31 +262,38 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
   }
 
   try {
-    const profile = await getAthleteProfile(userId);
-    const merged: PerformanceSettings = { ...profile.performanceSettings, ...patch };
-    // ── ZONEN VERSCHACHTELT MERGEN, NICHT ERSETZEN ────────────────────────
-    //
-    // Der flache Spread oben wuerde beim Setzen einer einzigen Rad-Zone die
-    // gesamten Laufzonen loeschen — und der Athlet merkte es erst, wenn eine
-    // Einheit plotzlich anders eingestuft wird. Deshalb Ebene fuer Ebene:
-    // nur die genannten Obergrenzen aendern, alles andere bleibt.
-    if (input.customZones) {
-      const alt = profile.performanceSettings?.customZones ?? {};
-      merged.customZones = {
-        ...alt,
-        ...(input.customZones.ride ? { ride: { ...alt.ride, ...input.customZones.ride } } : {}),
-        ...(input.customZones.run ? { run: { ...alt.run, ...input.customZones.run } } : {}),
-      };
-    }
-    await updateAthleteProfile(userId, { performanceSettings: merged });
+    // Lesen und Schreiben unter einer Zeilensperre (aendereLeistungsschwellen):
+    // zwei Aufrufe in derselben Antwort laufen parallel, und ohne Sperre
+    // schrieb der zweite den ersten wieder weg.
+    const gespeichert = await aendereLeistungsschwellen(userId, (bisher) => {
+      const merged: PerformanceSettings = { ...bisher, ...patch };
+      // ── ZONEN VERSCHACHTELT MERGEN, NICHT ERSETZEN ──────────────────────
+      //
+      // Der flache Spread oben wuerde beim Setzen einer einzigen Rad-Zone die
+      // gesamten Laufzonen loeschen — und der Athlet merkte es erst, wenn eine
+      // Einheit plotzlich anders eingestuft wird. Deshalb Ebene fuer Ebene:
+      // nur die genannten Obergrenzen aendern, alles andere bleibt.
+      if (input.customZones) {
+        const alt = bisher?.customZones ?? {};
+        merged.customZones = {
+          ...alt,
+          ...(input.customZones.ride ? { ride: { ...alt.ride, ...input.customZones.ride } } : {}),
+          ...(input.customZones.run ? { run: { ...alt.run, ...input.customZones.run } } : {}),
+        };
+      }
+      return merged;
+    });
+    if (!gespeichert) return "Leistungsschwellen konnten nicht gespeichert werden: kein Athletenprofil gefunden.";
     if (reasoning) {
       // Was abgelehnt wurde, steht dabei — sonst behauptet der Eintrag, den das
       // Modell vor der Pruefung formuliert hat, einen Wert, der nicht gilt.
+      // VORN, nicht hinten: addMemoryEntry kuerzt lange Eintraege am Ende
+      // (MAX_CHAT_ENTRY_CHARS), und genau der Vermerk waere dann weg.
       const nicht = nichtUebernommen.length > 0 ? ` (nicht übernommen: ${nichtUebernommen.join(", ")})` : "";
       // Eigener Fang: scheitert nur der Eintrag, sind die Schwellen trotzdem
       // gespeichert — die Antwort darf dann nicht "nicht gespeichert" sagen.
       try {
-        await addMemoryEntry(userId, `Anpassung der Leistungsschwellen: ${reasoning}${nicht}`, "chat");
+        await addMemoryEntry(userId, `Anpassung der Leistungsschwellen${nicht}: ${reasoning}`, "chat");
       } catch (err) {
         console.error(`executePerformanceTool: Gedaechtnis-Eintrag fehlgeschlagen für User ${userId}:`, err);
       }

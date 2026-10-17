@@ -19,7 +19,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { formatTempo } from "./analyticsShaping";
 import { garminRawGet, garminRawGetAny, restoreGarminSession } from "./garminConnect";
 import { beschreibeKalenderTag, holeKalenderTag } from "./garminKalender";
-import { fetchGarminSnapshot, formatBestleistung, formatDauer, syncGarminSnapshot } from "./garminMetrics";
+import { fetchGarminSnapshot, formatBestleistung, formatDauer, syncGarminSnapshot, vo2maxLaufHinweis } from "./garminMetrics";
 import { parseSchlafDetail, renderSchlafDetail } from "./garminSleep";
 import { shiftIsoDate, todayIsoZurich } from "./time";
 
@@ -725,7 +725,7 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<s
     alles || c === "training_status",
     [
       snap.trainingStatus && `Trainingsstatus: ${snap.trainingStatus}`,
-      snap.vo2maxRunning != null && `VO2max Lauf ${snap.vo2maxRunning}`,
+      snap.vo2maxRunning != null && `VO2max Lauf ${snap.vo2maxRunning}${vo2maxLaufHinweis(snap) ? ` (${vo2maxLaufHinweis(snap)})` : ""}`,
       snap.vo2maxCycling != null && `VO2max Rad ${snap.vo2maxCycling}`,
       snap.fitnessAge != null && `Fitnessalter ${snap.fitnessAge}`,
       snap.acuteLoad != null && `akute Last ${Math.round(snap.acuteLoad)}`,

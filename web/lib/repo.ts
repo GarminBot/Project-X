@@ -42,7 +42,7 @@ import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coac
 import type { AboZustand } from "./abo";
 import { BAND as PROGNOSE_BAND, type PrognoseKey, type PrognoseVerlaufStand } from "./prognoseVerlauf";
 import type { PrognoseLauf } from "./eigenePrognose";
-import { RUN_WORDS } from "./trainingLoad";
+import { RUN_WORDS, classifySport } from "./trainingLoad";
 import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
 import type {
   CoachTurnLog,
@@ -484,6 +484,40 @@ export async function updateAthleteProfile(
   if (!Object.values(werte).some((v) => v !== undefined)) return;
 
   await db.update(athleteProfiles).set(werte).where(eq(athleteProfiles.userId, userId));
+}
+
+/**
+ * Leistungsschwellen lesen, aendern und schreiben UNTER EINER ZEILENSPERRE.
+ *
+ * Warum nicht getAthleteProfile + updateAthleteProfile: die zwei
+ * Chat-Schleifen (app/api/coach/route.ts, lib/chatbot.ts) fuehren die
+ * Werkzeugaufrufe EINER Antwort parallel aus (Promise.all). Zwei
+ * update_performance_settings in derselben Antwort — seit dem 17.10.2026 der
+ * richtige Weg fuer einen Rad- UND einen Lauftest, weil ein Protokoll nur
+ * noch die Felder seiner Sportart fuellt — lasen denselben Stand, und der
+ * zweite schrieb den ersten wieder weg, waehrend beide "aktualisiert"
+ * meldeten. Mit FOR NO KEY UPDATE wartet der zweite, bis der erste
+ * geschrieben hat, und baut auf dessen Stand auf.
+ *
+ * Nur performance_settings wird geschrieben; die Plan-Zeitstempel und
+ * Textfilter in updateAthleteProfile betreffen dieses Feld nicht.
+ * null = es gibt kein Profil.
+ */
+export async function aendereLeistungsschwellen(
+  userId: string,
+  aendern: (alt: PerformanceSettings | null) => PerformanceSettings,
+): Promise<PerformanceSettings | null> {
+  return db.transaction(async (tx) => {
+    const [zeile] = await tx
+      .select({ s: athleteProfiles.performanceSettings })
+      .from(athleteProfiles)
+      .where(eq(athleteProfiles.userId, userId))
+      .for("no key update");
+    if (!zeile) return null;
+    const neu = aendern(zeile.s ?? null);
+    await tx.update(athleteProfiles).set({ performanceSettings: neu }).where(eq(athleteProfiles.userId, userId));
+    return neu;
+  });
 }
 
 /**
@@ -5851,6 +5885,42 @@ export async function getGarminPrognosen(userId: string, vonIso: string): Promis
 // Die Zahlen aus dem JSON nur, wenn sie dort WIRKLICH Zahlen sind: ein
 // Cast auf float8 wuerde an einem einzigen Textwert die ganze Abfrage
 // scheitern lassen — und damit die Prognose fuer diesen Athleten.
+/**
+ * Datum des juengsten aufgezeichneten Laufs (ISO), oder null, wenn es keinen gibt.
+ *
+ * Fuer den Hinweis neben Garmins Lauf-VO2max (vo2maxLaufHinweis in
+ * lib/garminMetrics.ts): Garmin fuehrt sie bei einem Athleten, der nicht
+ * laeuft, mit der Rad-Zahl nach — "letzter Lauf 23.08." sagt, warum.
+ * Vorausgewaehlt per RUN_WORDS, entschieden per classifySport, wie in
+ * getLaeufeFuerPrognose darunter.
+ */
+export async function getLetzterLauf(userId: string): Promise<string | null> {
+  const rows = await db
+    .select({ date: activitiesTable.date, type: activitiesTable.type })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`))
+    .orderBy(desc(activitiesTable.date))
+    .limit(50);
+  return rows.find((r) => classifySport(r.type) === "run")?.date ?? null;
+}
+
+/**
+ * Gibt es einen aufgezeichneten Lauf MIT Leistungsmessung (Stryd o. ae.)?
+ *
+ * Fuer den Riegel im Werkzeug update_performance_settings: eine Stryd-CP ohne
+ * Lauf-Protokoll wird nur uebernommen, wenn der Athlet laeuft (Profil) oder
+ * ein Laufleistungsmesser in den Daten belegt ist. Dieselbe Vorauswahl wie
+ * getLetzterLauf.
+ */
+export async function hatLaufMitLeistung(userId: string): Promise<boolean> {
+  const rows = await db
+    .select({ type: activitiesTable.type })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), isNotNull(activitiesTable.avgWatts), sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`))
+    .limit(50);
+  return rows.some((r) => classifySport(r.type) === "run");
+}
+
 export async function getLaeufeFuerPrognose(userId: string, vonIso: string): Promise<PrognoseLauf[]> {
   const detailZahl = (feld: string) =>
     sql<number | null>`case when jsonb_typeof(${activitiesTable.garminDetail}->${sql.raw(`'${feld}'`)}) = 'number' then (${activitiesTable.garminDetail}->>${sql.raw(`'${feld}'`)})::float8 end`;

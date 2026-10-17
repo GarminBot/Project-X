@@ -29,8 +29,9 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 // Alle Importe VOR dem ersten test().
 const { protokollWiderspruch, FELD_SPORT, TEST_PROTOKOLLE, SCHWELLEN_GRENZEN } = await import("../lib/thresholds.ts");
 const { executePerformanceTool, PERFORMANCE_TOOL } = await import("../lib/performanceTool.ts");
+const { aendereLeistungsschwellen } = await import("../lib/repo.ts");
 const { db } = await import("../db/index.ts");
-const { users, athleteProfiles, memoryEntries } = await import("../db/schema.ts");
+const { users, athleteProfiles, memoryEntries, activities } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
 
 test("jedes Schwellenfeld hat eine Sportart, jedes Protokoll eine Angabe", () => {
@@ -126,7 +127,7 @@ test("Werkzeug: gemischter Aufruf — das passende Feld gilt, das andere nicht, 
     const s = await stand(id);
     assert.equal(s?.ftpWatts, 222);
     assert.equal(s?.strydCpWatts, undefined);
-    assert.deepEqual(await gedaechtnis(id), ["Anpassung der Leistungsschwellen: Feldtest 20 Min, 234 W Durchschnitt. (nicht übernommen: strydCpWatts)"]);
+    assert.deepEqual(await gedaechtnis(id), ["Anpassung der Leistungsschwellen (nicht übernommen: strydCpWatts): Feldtest 20 Min, 234 W Durchschnitt."]);
   } finally {
     await weg(id);
   }
@@ -175,4 +176,89 @@ test("die Beschreibung im Werkzeug sagt es auch dem Modell", () => {
   const d = PERFORMANCE_TOOL.input_schema.properties.strydCpWatts.description;
   assert.match(d, /NUR LAUFEN/);
   assert.match(d, /ftpWatts/);
+});
+
+test("Werkzeug: Stryd-CP per Rampentest oder ohne Protokoll — beim Radfahrer abgelehnt, beim Laeufer und mit Stryd-Daten erlaubt", async () => {
+  const rad = await konto({ ftpWatts: 219 });
+  const laeufer = randomUUID();
+  await db.insert(users).values({ id: laeufer, email: `riegel-${laeufer}@test.invalid`, name: "Riegel-Laeufer" });
+  await db.insert(athleteProfiles).values({ userId: laeufer, sport: "laufsport", level: "amateur", performanceSettings: {} });
+  const radMitStryd = await konto({});
+  await db.insert(activities).values({ userId: radMitStryd, date: "2026-10-01", title: "Lauf mit Stryd", type: "running", source: "Garmin", durationMin: 45, avgWatts: 280 });
+  try {
+    // Der Vorfall in seiner zweiten Form: Zwift-Rampe, falsches Feld.
+    const a = await executePerformanceTool(rad, { strydCpWatts: 250, testProtokoll: "rampentest", reasoning: "Rampentest 250 W" });
+    assert.match(a, /Nichts geaendert\..*strydCpWatts ohne Lauf-Protokoll/);
+    const b = await executePerformanceTool(rad, { strydCpWatts: 250, reasoning: "Stryd 250" });
+    assert.match(b, /Nichts geaendert\..*strydCpWatts ohne Lauf-Protokoll/);
+    assert.equal((await stand(rad))?.strydCpWatts, undefined);
+    assert.deepEqual(await gedaechtnis(rad), []);
+
+    const c = await executePerformanceTool(laeufer, { strydCpWatts: 300, testProtokoll: "rampentest", reasoning: "Stryd-Rampe" });
+    assert.match(c, /Stryd CP → 300W/, "Laeufer laut Profil: erlaubt");
+    const d = await executePerformanceTool(radMitStryd, { strydCpWatts: 290, reasoning: "Stryd sagt 290" });
+    assert.match(d, /Stryd CP → 290W/, "ein Lauf mit Watt ist aufgezeichnet: erlaubt");
+  } finally {
+    await weg(rad);
+    await weg(laeufer);
+    await weg(radMitStryd);
+  }
+});
+
+test("Werkzeug: zwei Aufrufe in derselben Antwort (parallel) — beide Werte bleiben", async () => {
+  const id = await konto({ ftpWatts: 219, lthrRide: 163 });
+  try {
+    // So ruft der Coach einen Rad- UND einen Lauftest seit dem Riegel auf:
+    // zwei Werkzeugaufrufe, die die Chat-Schleife mit Promise.all ausfuehrt.
+    const [a, b] = await Promise.all([
+      executePerformanceTool(id, { ftpWatts: 250, testProtokoll: "20min_rad", reasoning: "Rad-Test 250" }),
+      executePerformanceTool(id, { thresholdPaceMinPerKm: "4:20", testProtokoll: "20min_lauf", reasoning: "Lauf-Test 4:20" }),
+    ]);
+    assert.match(a, /FTP → 238W/);
+    assert.match(b, /Schwellenpace/);
+    const s = await stand(id);
+    assert.equal(s?.ftpWatts, 238, "der Rad-Test ist nicht vom Lauf-Test ueberschrieben");
+    assert.ok(typeof s?.thresholdPaceMinPerKm === "number", "der Lauf-Test ist nicht vom Rad-Test ueberschrieben");
+    assert.equal(s?.lthrRide, 163, "Unbeteiligtes bleibt");
+  } finally {
+    await weg(id);
+  }
+});
+
+test("aendereLeistungsschwellen: zwei gleichzeitige Aenderungen sehen einander (Zeilensperre)", async () => {
+  const id = await konto({ ftpWatts: 200 });
+  try {
+    await Promise.all([
+      aendereLeistungsschwellen(id, (alt) => ({ ...alt, lthrRun: 170 })),
+      aendereLeistungsschwellen(id, (alt) => ({ ...alt, lthrRide: 160 })),
+      aendereLeistungsschwellen(id, (alt) => ({ ...alt, strydCpWatts: 280 })),
+    ]);
+    const s = await stand(id);
+    assert.deepEqual([s?.ftpWatts, s?.lthrRun, s?.lthrRide, s?.strydCpWatts], [200, 170, 160, 280]);
+    assert.equal(await aendereLeistungsschwellen(randomUUID(), (alt) => ({ ...alt })), null, "ohne Profil: null");
+  } finally {
+    await weg(id);
+  }
+});
+
+test("Werkzeug: auch ein unplausibler Wert steht im Vermerk, und der Vermerk steht vorn", async () => {
+  const id = await konto({ ftpWatts: 219 });
+  try {
+    const lang = "x".repeat(800);
+    await executePerformanceTool(id, { ftpWatts: 234, lthrRide: 500, testProtokoll: "20min_rad", reasoning: lang });
+    const [eintrag] = await gedaechtnis(id);
+    assert.ok(eintrag.startsWith("Anpassung der Leistungsschwellen (nicht übernommen: lthrRide): "), eintrag.slice(0, 80));
+    assert.equal((await stand(id))?.ftpWatts, 222);
+  } finally {
+    await weg(id);
+  }
+});
+
+test("der Gedaechtnis-Eintrag kommt erst nach dem Speichern", () => {
+  const s = readFileSync(new URL("../lib/performanceTool.ts", import.meta.url), "utf8");
+  const speichern = s.indexOf("await aendereLeistungsschwellen(");
+  const eintrag = s.indexOf("await addMemoryEntry(");
+  assert.ok(speichern > 0 && eintrag > 0, "Anker fehlen");
+  assert.ok(eintrag > speichern, "der Eintrag steht wieder vor dem Speichern");
+  assert.equal(s.split("addMemoryEntry(").length - 1, 1, "genau ein Gedaechtnis-Eintrag im Werkzeug");
 });
