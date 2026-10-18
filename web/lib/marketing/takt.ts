@@ -229,11 +229,12 @@ export async function marketingTakt(
 
   await schritt("Wissen säen", async () => {
     const n = await saeeWissen();
-    // Nach der Saat: was die internen Trainingsgrundlagen nennt, nachfuehren
-    // (lib/marketing/wissen.ts bereinigeWissen) — sonst lesen die Rollen es
-    // weiter und schlagen vor, was die Pruefung dann sperrt.
+    // Nach der Saat nachfuehren (lib/marketing/wissen.ts bereinigeWissen):
+    // Saat-Eintraege auf die Saat im Code, und was die internen
+    // Trainingsgrundlagen nennt — sonst lesen die Rollen einen alten Stand
+    // und schlagen vor, was die Pruefung dann sperrt.
     const b = await bereinigeWissen();
-    const teile = [n ? `${n} Einträge angelegt` : "", b ? `${b} nachgeführt (interne Grundlagen)` : ""].filter(Boolean);
+    const teile = [n ? `${n} Einträge angelegt` : "", b ? `${b} nachgeführt` : ""].filter(Boolean);
     return teile.length ? teile.join(", ") : undefined;
   });
   await schritt("Aufräumen", async () => {

@@ -20,10 +20,21 @@
 // nannten ("Referenzdokument mit 81 nummerierten Regeln", "SEO aus dem
 // Referenzdokument", "Regeln, die du nachlesen kannst"), dazu fuenf Notizen der
 // Rollen mit Regel- und Abschnittsnummern. Seit die Trainingsgrundlagen intern
-// sind (lib/internesWissen.ts), fuehrt jeder Takt nach: ein Saat-Eintrag, der
-// sie nennt, bekommt den Text der aktuellen Saat; eine Notiz wird gefiltert und,
-// wenn danach noch etwas darauf zeigt, abgeschaltet (aktiv = false, nicht
-// geloescht — du siehst sie weiter).
+// sind (lib/internesWissen.ts), fuehrt jeder Takt nach: eine Notiz wird
+// gefiltert und, wenn danach noch etwas darauf zeigt, abgeschaltet (aktiv =
+// false, nicht geloescht — du siehst sie weiter).
+//
+// SAAT-EINTRAEGE FOLGEN DER SAAT IM CODE (Entscheid des Inhabers, 18.10.2026).
+// Am 18.10. liefen Polar und WhatsApp laengst, die Website sagte es — und das
+// Wissen der Rollen sagte weiter "Vorbereitet: Polar" und "kein WhatsApp in
+// der Werbung", weil nur Eintraege mit Grundlagen-Verweis nachgefuehrt wurden.
+// Jetzt bekommt jeder AKTIVE Eintrag mit von = "saat" den Text der aktuellen
+// Saat, sobald er davon abweicht. Bearbeiten kann der Inhaber sie auf
+// /admin/marketing nicht (nur ausblenden und eigene anlegen) — ein Saat-Text
+// in der Datenbank ist also nie seiner. Ausgeblendete bleiben aus, eigene
+// Eintraege ("du") und Notizen der Rollen fasst dieser Teil nie an.
+// Wer einen Saat-Titel umbenennt, traegt den alten in FRUEHERE_TITEL ein —
+// sonst bleibt der alte Eintrag mit altem Text stehen.
 
 import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
@@ -70,18 +81,21 @@ export function saatEintraege(): Saat[] {
     { art: "marke", titel: "Name", text: "„Sniixx“ bzw. „Sniixx Coach“ für die App, „Sniixx Sync“ für die iOS-App. Nie anders geschrieben.", quelle: "CLAUDE.md, Einwilligung/Marke 24.09.2026" },
     { art: "marke", titel: "Ton", text: "Du-Form, Schweizer Schreibweise (ss statt ß), direkt, sachkundig, ruhig. Keine Superlative, keine Ausrufezeichen-Ketten, höchstens ein Emoji. Ehrlich, auch wo es weniger glänzt („Im Alltag getestet sind heute Laufen, Rad und Motocross“).", quelle: "site/content, Entscheid M6/M11" },
     { art: "marke", titel: "Farben und Schrift (Signalrot)", text: "Signalrot #D92B20 (Fläche, Knopf), Hellrot #FF5A4F (Rot auf dunklem Grund), Russ #1A0F0E (dunkler Grund), Tinte #1C1414 (Text), Papier #FAF7F6 (heller Grund). Eine Schrift: Schibsted Grotesk (800 Titel, 600 Knöpfe). Rot heisst nie „gut“ — positive Zahlen nicht rot.", quelle: "CLAUDE.md, Design Signalrot 25.09.2026" },
-    { art: "marke", titel: "Kernsatz", text: "„Ein Trainingsplan, der weiss, was gestern war.“ Untertitel: Sniixx Coach verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich anpasst — nach sportwissenschaftlichen Regeln, nicht nach Gefühl.", quelle: "site/content/start/hero.md" },
+    // Titel und Untertitel der Startseite, wortgleich (tests/marketingSaatWebsite).
+    { art: "marke", titel: "Kernsatz", text: "„Dein Coach denkt voraus. Du trainierst.“ Untertitel: Sniixx Coach schreibt deinen Trainingsplan zwei Wochen voraus, schickt ihn auf deine Uhr und meldet sich morgens mit der Analyse deiner Nacht. Gesteuert wird alles per Telegram oder WhatsApp.", quelle: "site/content/start/hero.md" },
 
     // ── Belegte Aussagen (Website) ──────────────────────────────────────────
     { art: "aussage", titel: "Regeln im Code", text: "Hinter Sniixx steckt Sportwissenschaft (Periodisierung, Zonen, Tapering, Erholung, Ernährung), in Code gerechnet; das Sprachmodell formuliert, es erfindet nicht. Die Grundlagen selbst sind intern — keine Zahl, kein Dokument, keine Nummern.", quelle: "site/content/start/unterschiede.md, fakten.md" },
     { art: "aussage", titel: "Eine Zahl, eine Quelle", text: "App und Coach lesen dieselbe Zeile: was du im Chat fragst, stimmt mit dem überein, was die App zeigt.", quelle: "site/content/start/fakten.md" },
     { art: "aussage", titel: "Der Coach ändert den Plan", text: "Sagt man dem Coach, dass ein Match dazugekommen ist, trägt er es ein und passt die Woche an — danach steht es so in der App, nicht als Vorschlag im Chat. Dasselbe für Mahlzeiten, Gesundheitswerte, Termine, Einstellungen.", quelle: "site/content/start/unterschiede.md" },
     { art: "aussage", titel: "Trainingsplan", text: "Zwei Wochen im Voraus, Tag für Tag, mit Dauer, Typ und Ziel. Auf Wunsch als strukturiertes Training auf die Garmin-Uhr.", quelle: "site/content/start/funktionen.md" },
-    { art: "aussage", titel: "Coach-Kanäle", text: "Im Browser und auf Telegram, per Text, Sprachnachricht oder Foto.", quelle: "site/content/start/funktionen.md" },
+    { art: "aussage", titel: "Coach-Kanäle", text: "Im Browser, auf Telegram und auf WhatsApp, per Text, Sprachnachricht oder Foto. Er antwortet nicht nur, er handelt: Plan, Wettkämpfe, Mahlzeiten und Erinnerungen trägt er selbst ein.", quelle: "site/content/start/funktionen.md" },
     { art: "aussage", titel: "Morgennachricht", text: "Nach dem Aufwachen, nicht zu einer fixen Uhrzeit: wie die Nacht war, was heute ansteht, worauf zu achten ist.", quelle: "site/content/start/funktionen.md" },
     { art: "aussage", titel: "Ernährung", text: "Ein Foto vom Teller, ein Satz im Chat oder die Tagesbilanz aus Cronometer. Der Bedarf wird aus Grundumsatz und Training gerechnet, nicht geschätzt.", quelle: "site/content/start/funktionen.md" },
     { art: "aussage", titel: "Überlastung", text: "Erholungswerte gegen die eigene Norm, über mehrere Tage. Kippt etwas, wird die harte Einheit zurückgestuft, bevor man sie macht.", quelle: "site/content/start/funktionen.md" },
-    { art: "aussage", titel: "Geräte", text: "Im Einsatz: Garmin, Strava, Apple Health (über die Sync-App), Kalender, Telegram, Intervals.icu. Vorbereitet: WHOOP, Oura, Polar. Nichts anderes behaupten (kein Suunto, kein Wahoo, kein WhatsApp in der Werbung).", quelle: "site/content/start/geraete.md, Verbotsliste" },
+    // "Im Einsatz" = der Streifen der Startseite, "kein …" = die Verbotsliste
+    // (tests/marketingSaatWebsite haelt beides gleich).
+    { art: "aussage", titel: "Geräte", text: "Im Einsatz: Garmin, Strava, Apple Health (über die Sync-App, Beta), Polar, Kalender (Apple und ICS-Abo; Google und Outlook gebaut, noch nicht in Betrieb), Telegram, WhatsApp, Intervals.icu. Vorbereitet, bei niemandem in Betrieb: WHOOP, Oura. Beantragt: COROS. Nichts anderes behaupten (kein Suunto, kein Wahoo in der Werbung).", quelle: "site/content/start/geraete.md, site/content/geraete.md, Verbotsliste" },
     { art: "aussage", titel: "Sportarten", text: `${sportarten}. Für jede ist die Trainingslogik real. Ehrlich: im Alltag getestet sind heute Laufen, Rad und Motocross. Mehrere Sportarten zugleich gehen ausdrücklich.`, quelle: "lib/framework.ts SPORTS, site/content/start/sportarten.md" },
     { art: "aussage", titel: "Einrichtung", text: "Zehn Schritte, etwa fünf Minuten; der erste Abgleich holt die letzten Wochen.", quelle: "site/content/start/schritte.md" },
     { art: "aussage", titel: "Daten", text: "Die Datenbank steht in Zürich. Zugangsdaten liegen verschlüsselt, Export und Löschung macht man selbst. Ehrlich: Trainings- und Gesundheitsdaten gehen an ein Sprachmodell eines Drittanbieters. NICHT sagen: „Deine Daten bleiben in Zürich“.", quelle: "site/content/start/daten.md, Launch-Video 28.09.2026" },
@@ -107,9 +121,10 @@ const FRUEHERE_TITEL: Record<string, string> = { "Regeln als Dokument": "Regeln 
 export const INTERNE_GRUNDLAGEN_TITEL = "Interne Trainingsgrundlagen";
 
 /**
- * Fuehrt das Wissen nach, wo es die internen Trainingsgrundlagen nennt (siehe
- * Kopf). Gibt die Zahl geaenderter Eintraege zurueck. Laeuft in jedem Takt;
- * ohne Fund ist es eine Leseabfrage.
+ * Fuehrt das Wissen nach (siehe Kopf): aktive Saat-Eintraege auf die Saat im
+ * Code, alles andere, wo es die internen Trainingsgrundlagen nennt. Gibt die
+ * Zahl geaenderter Eintraege zurueck. Laeuft in jedem Takt; ohne Fund ist es
+ * eine Leseabfrage.
  */
 export async function bereinigeWissen(): Promise<number> {
   const saat = new Map(saatEintraege().map((e) => [e.titel, e]));
@@ -124,8 +139,19 @@ export async function bereinigeWissen(): Promise<number> {
   }
   const zeilen = await db.select().from(marketingWissen).where(eq(marketingWissen.aktiv, true));
   for (const z of zeilen) {
-    if (!nenntGrundlagen(z.titel) && !nenntGrundlagen(z.text)) continue;
     const neu = z.von === "saat" ? saat.get(FRUEHERE_TITEL[z.titel] ?? z.titel) : undefined;
+    // Ein Saat-Eintrag folgt der Saat — nur der Text der Saat zaehlt, nicht ob
+    // er die Grundlagen nennt. Bleibt er gleich, kostet er keinen Schreibzugriff.
+    if (neu && !nenntGrundlagen(neu.titel) && !nenntGrundlagen(neu.text)) {
+      if (z.titel === neu.titel && z.text === neu.text && z.art === neu.art && z.quelle === neu.quelle) continue;
+      await db
+        .update(marketingWissen)
+        .set({ art: neu.art, titel: neu.titel, text: neu.text, quelle: neu.quelle, updatedAt: new Date() })
+        .where(eq(marketingWissen.id, z.id));
+      geaendert++;
+      continue;
+    }
+    if (!nenntGrundlagen(z.titel) && !nenntGrundlagen(z.text)) continue;
     const titel = neu?.titel ?? ohneDokumentVerweise(z.titel, { streng: true });
     const text = neu?.text ?? ohneDokumentVerweise(z.text, { streng: true });
     const bleibt = !nenntGrundlagen(titel) && !nenntGrundlagen(text);
