@@ -8,9 +8,11 @@ import { menueSeiten } from "@/lib/wissen";
 /**
  * Fusszeile: Wortmarke, die Seiten, die Rechtstexte, der Kontakt, die
  * Bildnachweise. Die Kontaktadresse kommt aus content/kontakt.md, damit sie
- * ohne Code aenderbar ist. Die Fotos sind von Unsplash; die Namen stehen
- * auf /ueber und in public/fotos/QUELLEN.md — die Lizenz verlangt es nicht,
- * aber wer ein Bild geschenkt bekommt, sagt danke.
+ * ohne Code aenderbar ist. Die Fotos sind von Unsplash (/ueber#bildnachweise).
+ *
+ * Kein Name und kein Wohnort des Inhabers, nur „Schweiz“ (Entscheid des
+ * Inhabers, 18.10.2026) — beides steht nur in den Rechtstexten,
+ * tests/inhaber.test.mjs haelt das fest.
  */
 export default function Fuss() {
   const kontakt = inhalt("kontakt.md").kopf;
@@ -21,7 +23,7 @@ export default function Fuss() {
         <div className="grid gap-10 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <div className="space-y-5">
             <Wortmarke groesse={34} />
-            <p className="max-w-[38ch] text-[15px] leading-[1.55] text-grau">Trainingsbegleiter aus der Schweiz. Sniixx Intelligence, Einzelfirma, Inhaber Fynn Zumstein.</p>
+            <p className="max-w-[38ch] text-[15px] leading-[1.55] text-grau">Trainingsbegleiter aus der Schweiz. Sniixx Intelligence, Einzelfirma.</p>
             {mail && (
               <p className="text-[15px] text-grau">
                 Fragen?{" "}
@@ -56,7 +58,7 @@ export default function Fuss() {
           </nav>
         </div>
         <div className="mt-12 flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2 border-t border-linie pt-6 text-[13px] text-grau">
-          <p>Sniixx Intelligence, Künten. Keine medizinische Beratung.</p>
+          <p>Sniixx Intelligence, Schweiz. Keine medizinische Beratung.</p>
           <p>Die Seite setzt kein Cookie und misst nur, ob jemand kommt.</p>
         </div>
       </div>
