@@ -47,6 +47,15 @@ Den Reel bauen: `node ton/baue-ton.mjs --reel`, `node ton/analyse.mjs --reel`,
 (Video und Titelbild). Ton tauschen ohne Neurendern:
 `node werkzeug/mischen.mjs out/sniixx-reel.mp4 --ton=public/ton/reel.wav`.
 
+Die Fassung für die Website (sniixx.com, `site/components/Film.tsx`): nach dem
+Rendern `node werkzeug/netzfassung.mjs quer 1 --crf=26 --titel=2.4` und
+`node werkzeug/netzfassung.mjs hoch 1 --crf=26 --titel=3.0` (je rund 10 MB statt
+100, Titelbild als WebP), dann die vier Dateien aus `out/netz/` nach
+`site/public/film/`. Eine neue Fassung bekommt eine neue Nummer und
+`site/lib/film.ts` die neuen Namen: Vercel liefert `/film/*` ein Jahr aus dem
+Cache. Ändert sich eine Zahl, die der Film zeigt (Probezeit, 14 Tage,
+9 Sportarten), meldet das `site/tests/film.test.mjs`.
+
 `public/ton/` ist nicht versioniert: `node ton/baue-ton.mjs` erzeugt das WAV
 deterministisch (fester Zufallskeim), rund 7 Minuten — bis auf Rundung:
 Chromium rendert offline nicht bitgenau, zwei Läufe weichen um rund −80 dB

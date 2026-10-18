@@ -138,15 +138,17 @@ export const Vertrauen: React.FC = () => {
       )}
       <AbsoluteFill style={{ alignItems: hoch ? "flex-start" : "center", justifyContent: "center", padding: hoch ? "0 80px" : 0, opacity: 1 - ausL, transform: `scale(${1 + ausL * 0.04})`, filter: ausL > 0 ? `blur(${ausL * 8}px)` : undefined }}>
         <div style={{ display: "flex", flexDirection: "column", alignItems: hoch ? "flex-start" : "center", gap: hoch ? 30 : 26, fontFamily: SCHRIFT, textAlign: hoch ? "left" : "center" }}>
+          {/* Seit dem 13.10.2026 nennt nichts nach aussen eine Anzahl Regeln (Trainingsgrundlagen intern) —
+              vorher stand hier "81 Regeln.". Die 14 ist PLAN_TAGE, dieselbe Zahl wie auf der Startseite. */}
           {karte === 0 && (
             <>
               <div style={{ display: "flex", alignItems: "baseline", gap: 26 }}>
                 <span style={{ fontSize: gross, fontWeight: 800, color: F.hellrot, letterSpacing: "-0.05em", lineHeight: 0.9 }}>
-                  <Zaehler bis={81} start={0} dauer={20} />
+                  <Zaehler bis={14} start={0} dauer={20} />
                 </span>
-                <span style={{ fontSize: hoch ? 84 : 96, fontWeight: 800, color: F.tinte, letterSpacing: "-0.035em" }}>Regeln.</span>
+                <span style={{ fontSize: hoch ? 84 : 96, fontWeight: 800, color: F.tinte, letterSpacing: "-0.035em" }}>Tage.</span>
               </div>
-              <Zeile text="In Code gerechnet. *Nicht geraten.*" start={8} groesse={hoch ? 56 : 62} gewicht={700} ausrichtung={hoch ? "left" : "center"} />
+              <Zeile text={hoch ? "Im Voraus geplant.|*In Code gerechnet.*" : "Im Voraus geplant. *In Code gerechnet.*"} start={8} groesse={hoch ? 56 : 62} gewicht={700} ausrichtung={hoch ? "left" : "center"} />
             </>
           )}
           {karte === 1 && (

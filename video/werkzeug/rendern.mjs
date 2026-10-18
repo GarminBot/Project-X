@@ -38,10 +38,12 @@ for (const id of nur ? [nur] : ["Quer", "Hoch"]) {
   }
   const t1 = Date.now();
   let zuletzt = -1;
+  // timeoutInMilliseconds: am 18.10.2026 brach der Render bei Bild 1651 ab — fotos/triathlon.jpg
+  // brauchte unter Last laenger als die vorgegebenen 28 s zum Laden.
   await renderMedia({
     composition, serveUrl, codec: "h264", outputLocation: ziel, browserExecutable: SHELL,
     crf: 16, muted: true, pixelFormat: "yuv420p", imageFormat: "jpeg", jpegQuality: 95,
-    concurrency: 6, chromiumOptions: { gl: "angle" }, x264Preset: "slow",
+    concurrency: 6, chromiumOptions: { gl: "angle" }, x264Preset: "slow", timeoutInMilliseconds: 120000,
     frameRange: bis ? [0, Number(bis.slice(6))] : undefined,
     onProgress: ({ progress }) => {
       const p = Math.floor(progress * 10);
