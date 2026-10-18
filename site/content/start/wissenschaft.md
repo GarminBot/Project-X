@@ -1,7 +1,7 @@
 ---
 kicker: Die Wissenschaft dahinter
 titel: Sportwissenschaft, in Code gerechnet.
-link: Grundsätze und Studien ansehen
+link: Grundsätze und Studien
 ---
 
 Trainingslast nach dem Modell von Banister, Überlastung nach festen Schwellen gegen deine eigene Norm, Tapering vor A-Wettkämpfen, Kraft als fester Wochenbestandteil — und eigene Regeln für Athletinnen.

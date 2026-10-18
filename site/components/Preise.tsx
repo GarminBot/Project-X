@@ -57,13 +57,15 @@ export default function Preise({ kompakt = false }: { kompakt?: boolean }) {
         "klar anzeigen, dass man mit TWINT bezahlen kann"). TWINT als dunkles
         Schild in unserer Schrift — nicht das Logo von TWINT nachgebaut.
       */}
-      <p className="hebe flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[15px] text-grau">
-        <span>Bezahlen mit</span>
-        <span className="rounded-full bg-tinte px-3 py-1 text-[13px] font-extrabold tracking-[0.04em] text-papier">TWINT</span>
-        <span>oder</span>
-        <span className="rounded-full border border-linie px-3 py-1 text-[13px] font-semibold text-tinte">Karte</span>
-        <span>— über Stripe, Sniixx sieht deine Zahlungsdaten nie.</span>
-      </p>
+      <div className="hebe space-y-2">
+        <p className="flex flex-wrap items-center gap-x-2.5 gap-y-2 text-[15px] text-grau">
+          <span>Bezahlen mit</span>
+          <span className="rounded-full bg-tinte px-3 py-1 text-[13px] font-extrabold tracking-[0.04em] text-papier">TWINT</span>
+          <span>oder</span>
+          <span className="rounded-full border border-linie px-3 py-1 text-[13px] font-semibold text-tinte">Karte</span>
+        </p>
+        <p className="text-[14px] text-grau">Abgewickelt über Stripe. Sniixx sieht deine Zahlungsdaten nie.</p>
+      </div>
     </div>
   );
 }
