@@ -1,6 +1,6 @@
 /*
-  Das eine Skript der Website. Handgeschrieben, ohne Framework, unter 6 KB
-  (tests/design.test.mjs misst das). Es tut fuenf Dinge und sonst nichts:
+  Das eine Skript der Website. Handgeschrieben, ohne Framework, unter 7 KB
+  (tests/design.test.mjs misst das). Es tut sechs Dinge und sonst nichts:
 
   1. Meldet, dass es laeuft (html.bewegt) - erst dann versteckt globals.css
      die .hebe-Elemente bis zu ihrem Auftritt. Faellt das Skript aus, ist
@@ -28,6 +28,8 @@
   5. Zeigt den Hinweis (components/Hinweis.tsx), bis der Browser eine
      Antwort kennt. Die Antwort ist das einzige Dauerhafte der Website:
      localStorage sx_hinweis, "ok" oder "nein".
+  6. Startet den Film (Film.tsx) per Knopf oder Klick aufs Titelbild, haelt
+     das andere Format an und uebergibt beim Drehen.
 */
 (function () {
   var d = document;
@@ -90,6 +92,45 @@
       });
     }
   } catch {}
+  d.querySelectorAll(".film").forEach(function (f) {
+    var k = f.querySelector("button");
+    var vs = f.querySelectorAll("video");
+    function sicht() {
+      return vs[0].offsetWidth ? vs[0] : vs[1];
+    }
+    function los() {
+      var v = sicht();
+      v.controls = true;
+      var p = v.play();
+      if (p) p.catch(function () {});
+    }
+    vs.forEach(function (v) {
+      v.controls = false;
+      v.onclick = function () {
+        if (!v.controls) los();
+      };
+      v.onplay = function () {
+        vs.forEach(function (o) {
+          if (o !== v) o.pause();
+        });
+        v.controls = true;
+        if (d.activeElement === k) v.focus();
+        k.hidden = true;
+      };
+    });
+    k.hidden = false;
+    k.onclick = los;
+    window.matchMedia("(min-width: 768px)").addEventListener("change", function () {
+      var n = sicht();
+      var a = n === vs[0] ? vs[1] : vs[0];
+      if (!a.controls) return;
+      var lief = !a.paused;
+      a.pause();
+      n.currentTime = a.currentTime;
+      n.controls = true;
+      if (lief) los();
+    });
+  });
   if (!("IntersectionObserver" in window)) return;
   var ruhig = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var hoehe = window.innerHeight || d.documentElement.clientHeight;

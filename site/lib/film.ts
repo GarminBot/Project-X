@@ -1,0 +1,31 @@
+/**
+ * Der Launch-Film auf der Startseite: 68 Sekunden mit Ton, quer ab 768 px
+ * (Laptop, iPad), hoch darunter (Handy). Das 30-Sekunden-Reel bleibt
+ * Instagram vorbehalten (Entscheid Fynn, 18.10.2026).
+ *
+ * Gebaut in video/ (Remotion, Worktree launchvideo), fuers Netz neu kodiert
+ * aus den Master-Dateien (CRF 16, rund 100 MB) mit video/werkzeug/netzfassung.mjs
+ * — in BT.709 im begrenzten Bereich, sonst zeigen Chrome und Edge das
+ * Signalrot orange (tests/film.test.mjs liest die Farbangaben aus der Datei).
+ *
+ * Die Dateinamen tragen die Fassung: /film/* liefert Vercel mit einem Jahr
+ * Cache aus (vercel.json). Eine neue Fassung bekommt eine neue Nummer, sonst
+ * sieht ein Besucher, der schon einmal da war, den alten Film.
+ *
+ * Im Bild eingebrannt, also NICHT aus dem Code gelesen wie jede andere Zahl
+ * der Website: Probezeit, Planungshorizont, Anzahl Sportarten und die Geraete
+ * in der Szene "Verbinden". tests/film.test.mjs vergleicht sie mit ZAHLEN und
+ * content/start/geraete.md — aendert sich eines, faellt der Test, und der Film
+ * muss neu gerendert werden.
+ */
+export const FILM = {
+  sekunden: 68,
+  eingebrannt: {
+    probezeit_tage: 30,
+    plan_tage: 14,
+    sportarten_anzahl: 9,
+    geraete: ["Garmin", "Strava", "Apple Health", "Polar", "Kalender", "Telegram", "WhatsApp", "Intervals.icu"],
+  },
+  quer: { video: "/film/sniixx-film-quer-2.mp4", titel: "/film/sniixx-film-quer-2.webp", breite: 1920, hoehe: 1080 },
+  hoch: { video: "/film/sniixx-film-hoch-2.mp4", titel: "/film/sniixx-film-hoch-2.webp", breite: 1080, hoehe: 1920 },
+} as const;

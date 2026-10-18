@@ -66,7 +66,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <meta name="x-bau" content={BAU} />
         {/*
           Das eine Skript der Website (public/bewegung.js): Einblenden beim
-          Scrollen und die Zahlen-Zaehler. Handgeschrieben, unter 6 KB, ohne
+          Scrollen und die Zahlen-Zaehler. Handgeschrieben, unter 7 KB, ohne
           Framework — scripts/ohne-js.mjs nimmt dem Export weiterhin die
           gesamte Hydrierung von Next und laesst genau dieses Tag stehen.
           `defer`: es darf nichts blockieren; ohne das Skript ist die Seite

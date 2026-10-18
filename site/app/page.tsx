@@ -6,6 +6,7 @@ import Bild from "@/components/Bild";
 import DieselbeZahl from "@/components/DieselbeZahl";
 import Einrichtung from "@/components/Einrichtung";
 import Faq from "@/components/Faq";
+import Film from "@/components/Film";
 import Foto from "@/components/Foto";
 import Knopf from "@/components/Knopf";
 import Zahl from "@/components/Zahl";
@@ -41,8 +42,8 @@ import { ZAHLEN } from "@/lib/zahlen";
  * Dateien der Unterseiten — eine Quelle), das Layout steht hier.
  *
  * Rhythmus der Flaechen, damit die Seite beim Scrollen nicht wie eine Liste
- * wirkt: Foto (Hero) — Zahlen — Text mit Raster — Schritte in zwei Spalten —
- * Foto als Pause (Panorama) — Nacht mit drei Beweisen — Tagesfahrplan an der
+ * wirkt: Foto (Hero) — Kacheln — Film — Zahlen — Text mit Raster — Schritte
+ * in zwei Spalten — Foto als Pause (Panorama) — Nacht mit drei Beweisen — Tagesfahrplan an der
  * Linie — Fotowand — Kette — Text mit Foto — Tafeln — Bildkarten (die
  * neusten Artikel, sobald es welche gibt) — Aufklapper — Foto (Schluss).
  */
@@ -149,6 +150,7 @@ export default function StartSeite() {
   const neuste = neusteArtikel(3);
   const fragen = startFragen();
   const schluss = inhalt("start/schluss.md").kopf;
+  const film = inhalt("start/film.md");
   const knopf = hero.kopf.knopf || `${ZAHLEN.probezeit_tage} Tage kostenlos testen`;
   const unterschiedTeile = abschnitte(unterschiede.text).teile;
 
@@ -213,6 +215,16 @@ export default function StartSeite() {
           <UspLeiste />
         </div>
       </section>
+
+      {/*
+        2c. Der Film, 68 Sekunden — quer ab 768 px, hoch darunter (components/Film.tsx).
+        Nach den Kacheln, nicht davor: die stehen direkt unter dem Hero (Entscheid
+        des Inhabers, 18.10.2026, aus drei Entwuerfen; die Mitte anstelle des
+        Panoramas hatte er abgelehnt).
+      */}
+      <Abschnitt id="film" kicker={film.kopf.kicker} titel={film.kopf.titel} einleitung={film.kopf.untertitel} ohneLinie eng>
+        <Film text={film.text} className="hebe" />
+      </Abschnitt>
 
       {/* 3. Drei Zahlen aus dem Code und die Geraete mit Stand. */}
       <section className="border-b border-linie">

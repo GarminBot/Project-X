@@ -142,7 +142,7 @@ export function ohneJs() {
   //
   // Seit dem Umbau vom 21.09.2026 darf GENAU EIN Skript bleiben: das eigene,
   // handgeschriebene /bewegung.js (Einblenden beim Scrollen, Zahlen-Zaehler;
-  // unter 6 KB, kein Framework, kein Zustand). Es haengt in app/layout.tsx
+  // unter 7 KB, kein Framework, kein Zustand). Es haengt in app/layout.tsx
   // als <script defer> und hat mit Next nichts zu tun. Daneben seit dem
   // 24.09.2026 die strukturierten Daten der Startseite (JSON, nicht
   // ausfuehrbar; siehe fremdeSkripte). Alles andere — Chunks, RSC-Nutzlast,
