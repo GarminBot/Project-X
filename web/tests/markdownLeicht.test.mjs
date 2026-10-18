@@ -193,3 +193,16 @@ test("die Anschrift in Impressum und Datenschutz steht Zeile fuer Zeile", () => 
   assert.ok(ds, "Datenschutz: kein Absatz mit der Anschrift");
   assert.equal(ds.inhalt.filter((t) => t.art === "umbruch").length, 4, "Firma, Inhaber, Strasse, Ort, E-Mail: fuenf Zeilen");
 });
+
+test("die App zeigt die Anschrift mit <br> — Impressum und Datenschutz, gerendert", async () => {
+  // Der Leser allein beweist nichts ueber die Darstellung: ohne den Zweig fuer
+  // "umbruch" in components/framework/MarkdownLeicht.tsx stuende dort wieder
+  // ein Leerzeichen. Gerendert unter tsx (tests/markdownLeichtRender.mjs).
+  const { execFileSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const web = fileURLToPath(new URL("..", import.meta.url));
+  const html = JSON.parse(execFileSync(process.execPath, ["--import", "tsx", "tests/markdownLeichtRender.mjs"], { cwd: web, encoding: "utf8" }));
+  const ohneSpan = (h) => h.split("<span>").join("").split("</span>").join("");
+  assert.ok(ohneSpan(html.impressum).includes("Haltenstrasse 10<br/>5444 Künten<br/>Schweiz"), "Impressum: Strasse, Ort und Land nicht auf eigenen Zeilen");
+  assert.ok(ohneSpan(html.datenschutz).includes("Haltenstrasse 10<br/>5444 Künten, Schweiz<br/>E-Mail:"), "Datenschutz: Anschrift nicht Zeile fuer Zeile");
+});
