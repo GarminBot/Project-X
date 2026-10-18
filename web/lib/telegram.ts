@@ -19,6 +19,7 @@
 // Zahl nennt.
 
 import { askCoach, coachNameFuer, linkCodeEinloesen } from "./chatbot";
+import { bewertungsKnopf } from "./bewertungAntwort";
 import { CHAT_REGEL, DOKUMENT_REGEL, PDF_REGEL, pruefeUndZaehle, sperrText } from "./rateLimit";
 import { ESSPLAN_VERWEIS } from "./essplan";
 import { PDF_NAMEN, type PdfArt } from "./essplanDatei";
@@ -883,6 +884,20 @@ async function handleKnopf(k: NonNullable<TgUpdate["callback_query"]>) {
   const antwort = tastenText(nachricht.reply_markup, k.data);
   if (!antwort) {
     await quittiere();
+    return;
+  }
+  // Ein Knopf unter einer Nachricht der Bewertung gilt, solange die Bewertung
+  // offen ist — auch wenn seither eine andere Nachricht kam (abends fast immer
+  // die Rueckmeldung zum Training). Deshalb VOR der Regel „nur die juengste
+  // Frage“ unten; ohne Modell (lib/bewertungAntwort.ts bewertungsKnopf).
+  const bewertung = await bewertungsKnopf(userId, antwort, new Date(nachricht.date * 1000)).catch((err) => {
+    console.error(`Bewertung per Knopf fehlgeschlagen für ${userId}:`, err);
+    return null;
+  });
+  if (bewertung) {
+    await quittiere();
+    await knoepfeNeu(nachWahl(nachricht.reply_markup, "antwort", antwort));
+    await sendMessage(chatId, bewertung.text);
     return;
   }
   if (await hatNachrichtNach(userId, new Date(nachricht.date * 1000 + UEBERHOLT_SPIEL_MS))) {

@@ -258,6 +258,72 @@ test("getippt: eindeutige Formen auch spaeter, blanke Zahlen nur direkt, halbe N
   });
 });
 
+test("abends kam die Rueckmeldung zum Training dazwischen: der Knopf gilt trotzdem, eine getippte Zahl nur ohne neue Frage", async (t) => {
+  // Gemessen am 18.10.2026: alle vier Gefragten bekommen abends fast immer
+  // eine Rueckmeldung nach dem Training, oft mit der Skala 1–10. Die Frage
+  // liegt deshalb im Test zehn Minuten zurueck, die Rueckmeldung kam danach —
+  // weiter als die 5 s Spiel, mit denen Telegram einen Knopf als ueberholt ablehnt.
+  const zurueck = async (id) => {
+    const vor = new Date(Date.now() - 10 * 60_000);
+    await db.update(coachMessages).set({ createdAt: vor }).where(eq(coachMessages.userId, id));
+    await db.update(bewertungen).set({ angefragtAm: vor }).where(eq(bewertungen.userId, id));
+    return vor;
+  };
+  const chips = {
+    inline_keyboard: [
+      [{ text: "1", callback_data: "a:0" }, { text: "2", callback_data: "a:1" }, { text: "3", callback_data: "a:2" }],
+      [{ text: "4", callback_data: "a:3" }, { text: "5", callback_data: "a:4" }],
+    ],
+  };
+
+  await t.test("Telegram: Tipp auf 4 nach der Rueckmeldung mit Skala — Bewertung 4, kein „schon weiter“", async () => {
+    const a = await konto();
+    await frage(a.id);
+    const vor = await zurueck(a.id);
+    await addCoachMessage(a.id, "assistant", `Sauber gelaufen! Wie hat es sich angefühlt? [[rpe: ${randomUUID()}]]`);
+    netz.telegram = [];
+    await handleTelegramUpdate({
+      update_id: 2,
+      callback_query: { id: "cb-2", data: "a:3", from: { id: a.chat }, message: { message_id: 7, date: Math.floor(vor.getTime() / 1000), chat: { id: a.chat, type: "private" }, reply_markup: chips } },
+    });
+    assert.equal((await zeile(a.id)).wert, 4);
+    assert.ok(!gesendet("answerCallbackQuery").some((q) => /schon weiter/.test(q.text ?? "")), "der Tipp wurde als ueberholt abgelehnt");
+    assert.ok(gesendet().some((m) => m.text?.includes("Danke für deine 4")), "keine Frage nach dem Satz");
+    assert.equal(netz.modell, 0);
+  });
+
+  await t.test("getippt nach einer Nachricht OHNE Frage: die 4 ist die Bewertung", async () => {
+    const b = await konto();
+    await frage(b.id);
+    await zurueck(b.id);
+    await addCoachMessage(b.id, "assistant", "Sauber gemacht — die Ausfahrt war locker wie geplant.");
+    assert.equal((await beantworteBewertung(b.id, "4"))?.art, "wert");
+    assert.equal((await zeile(b.id)).wert, 4);
+  });
+
+  await t.test("getippt nach einer Nachricht MIT Frage: die 4 gehoert zu ihr, „4/5“ trotzdem zur Bewertung", async () => {
+    const c = await konto();
+    await frage(c.id);
+    await zurueck(c.id);
+    await addCoachMessage(c.id, "assistant", `Wie hat es sich angefühlt? [[rpe: ${randomUUID()}]]`);
+    assert.equal(await beantworteBewertung(c.id, "4"), null);
+    assert.equal((await zeile(c.id)).wert, null);
+    assert.equal((await beantworteBewertung(c.id, "4/5"))?.art, "wert");
+    assert.equal((await zeile(c.id)).wert, 4);
+  });
+
+  await t.test("ein Tipp unter einer fremden Nachricht bleibt beim Coach — und erledigt keine Bewertung", async () => {
+    const d = await konto();
+    await frage(d.id);
+    const vor = await zurueck(d.id);
+    // Eine andere Nachricht mit Knoepfen, eine halbe Stunde VOR der Frage.
+    await db.insert(coachMessages).values({ userId: d.id, role: "assistant", content: "Willst du den Plan sehen? [[antworten: Ja | Nein]]", createdAt: new Date(vor.getTime() - 30 * 60_000) });
+    const { bewertungsKnopf } = await import("../lib/bewertungAntwort.ts");
+    assert.equal(await bewertungsKnopf(d.id, "Ja", new Date(vor.getTime() - 30 * 60_000)), null);
+    assert.equal((await zeile(d.id)).wert, null);
+  });
+});
+
 test("die Freigabe: nur der Admin, nur einmal, nur mit Zustimmung — auch ueber den Knopf im Coach-Bot", async (t) => {
   const zustimmend = await konto({ name: "Lena Beispiel" });
   await frage(zustimmend.id);

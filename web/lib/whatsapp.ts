@@ -19,6 +19,7 @@
 // lib/whatsappApi.ts, das 24-Stunden-Fenster in lib/whatsappFenster.ts.
 
 import { askCoach, coachNameFuer, linkCodeEinloesen } from "./chatbot";
+import { bewertungsKnopf } from "./bewertungAntwort";
 import {
   addMemoryEntry,
   beanspruecheUpdate,
@@ -178,6 +179,18 @@ async function handleTipp(userId: string, from: string, msg: WhatsAppEingang, ze
   // Eine Antwort. DIE REGEL VOM WEB-CHAT: sie gilt nur fuer die JUENGSTE Frage.
   const antwort = tipp?.title?.trim();
   if (!antwort) return;
+  // Ausser unter einer Nachricht der Bewertung: dort gilt der Tipp, solange
+  // die Bewertung offen ist — wie bei Telegram (lib/bewertungAntwort.ts).
+  if (gesendetSek != null) {
+    const bewertung = await bewertungsKnopf(userId, antwort, new Date(gesendetSek * 1000)).catch((err) => {
+      console.error(`Bewertung per Knopf fehlgeschlagen für ${userId}:`, err);
+      return null;
+    });
+    if (bewertung) {
+      await sendWhatsAppMessage(from, bewertung.text);
+      return;
+    }
+  }
   if (gesendetSek != null && (await hatNachrichtNach(userId, new Date(gesendetSek * 1000 + UEBERHOLT_SPIEL_MS)))) {
     await sendWhatsAppMessage(from, "Diese Frage ist schon weiter — schreib mir einfach.");
     return;

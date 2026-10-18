@@ -5,9 +5,9 @@
 // gleichzeitige Tipps (Telegram wiederholt, zwei Bots, zwei Tabs) wirken so
 // genau einmal. Die Regeln selbst stehen in lib/bewertung.ts.
 
-import { and, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { athleteProfiles, bewertungen, users } from "@/db/schema";
+import { athleteProfiles, bewertungen, coachMessages, users } from "@/db/schema";
 import { MELDEN_SPAETESTENS_STUNDEN, OFFEN_TAGE, istInsider, type BewertungsZeile, type Zustimmung } from "./bewertung";
 import { SPORTS } from "./framework";
 import { vorname } from "./vorname";
@@ -116,6 +116,28 @@ export async function entscheideFreigabe(id: string, entscheid: "frei" | "nicht"
     .where(and(eq(bewertungen.id, id), isNull(bewertungen.freigabe), inArray(bewertungen.zustimmung, ["vorname", "anonym"])))
     .returning();
   return r ?? null;
+}
+
+/**
+ * Die gespeicherte Coach-Nachricht, die um `um` hinausging — fuer einen Tipp
+ * auf einen Knopf: Telegram nennt die Sendezeit der Nachricht (ganze
+ * Sekunden), WhatsApp traegt sie in der Kennung. Gespeichert wird VOR dem
+ * Senden (lib/bewertungFrage.ts, lib/bewertungAntwort.ts), also liegt die
+ * Zeile kurz davor; das Fenster deckt auch Wiederholungen beim Zustellen ab.
+ */
+export async function coachNachrichtenUm(userId: string, um: Date): Promise<{ content: string; createdAt: Date }[]> {
+  return db
+    .select({ content: coachMessages.content, createdAt: coachMessages.createdAt })
+    .from(coachMessages)
+    .where(
+      and(
+        eq(coachMessages.userId, userId),
+        eq(coachMessages.role, "assistant"),
+        gte(coachMessages.createdAt, new Date(um.getTime() - 60_000)),
+        lte(coachMessages.createdAt, new Date(um.getTime() + 5_000)),
+      ),
+    )
+    .orderBy(desc(coachMessages.createdAt));
 }
 
 export async function bewertungPerId(id: string): Promise<BewertungRow | null> {

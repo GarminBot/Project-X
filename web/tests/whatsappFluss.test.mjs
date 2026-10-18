@@ -403,3 +403,25 @@ test("bezahlt ist, was Meta so meldet: billable, sonst type=regular", async () =
   assert.equal(istBezahlt({ type: "free_customer_service" }), false);
   assert.equal(istBezahlt(undefined), false);
 });
+
+// Bewertungen (18.10.2026): ein Tipp auf die Liste unter der Bewertungsfrage
+// gilt, solange die Bewertung offen ist — auch wenn seither die Rueckmeldung
+// zum Training kam (lib/bewertungAntwort.ts bewertungsKnopf). Vorher lehnte
+// WhatsApp ihn als ueberholt ab.
+test("Bewertung: der Tipp unter der Frage zaehlt, auch wenn seither die Rueckmeldung zum Training kam", async () => {
+  neu();
+  const { bewertungen } = await import("../db/schema.ts");
+  const { frageText } = await import("../lib/bewertung.ts");
+  const a = await athlet({ letzteEingehende: stundenHer(1) });
+  const vor = new Date(Date.now() - 10 * 60_000);
+  await db.insert(bewertungen).values({ userId: a.id, anfrageKanal: "whatsapp", angefragtAm: vor });
+  await db.insert(coachMessages).values({ userId: a.id, role: "assistant", content: frageText(20), createdAt: vor });
+  await db.insert(coachMessages).values({ userId: a.id, role: "assistant", content: "Sauber gelaufen! Wie hat es sich angefühlt?" });
+  const sek = Math.floor(vor.getTime() / 1000);
+  await handleWhatsAppUpdate(eingang(a.to, { type: "interactive", interactive: { type: "list_reply", list_reply: { id: `a:4~${sek}`, title: "5" } } }));
+  const [z] = await db.select().from(bewertungen).where(eq(bewertungen.userId, a.id));
+  assert.equal(z.wert, 5, "der Tipp wurde nicht als Bewertung genommen");
+  const texte = gesendet().map((n) => JSON.stringify(n.rumpf));
+  assert.ok(!texte.some((t) => t.includes("schon weiter")), "als ueberholt abgelehnt");
+  assert.ok(texte.some((t) => t.includes("Danke für deine 5")), "keine Frage nach dem Satz");
+});

@@ -15,6 +15,7 @@
 
 import { addCoachMessage, getCoachMessages } from "./repo";
 import { ohneSprachMarker } from "./telegramDatei";
+import { fragtNach } from "./engines/quickReply";
 import {
   OFFEN_TAGE,
   TEXT_FENSTER_MIN,
@@ -27,18 +28,44 @@ import {
   textFrage,
   unklarText,
   zustimmungsFrage,
+  type Schritt,
 } from "./bewertung";
-import { offeneBewertung, speichereText, speichereWert, speichereZustimmung } from "./bewertungRepo";
+import { coachNachrichtenUm, offeneBewertung, speichereText, speichereWert, speichereZustimmung } from "./bewertungRepo";
 
 export type BewertungsAntwort = { text: string; art: "wert" | "unklar" | "text" | "ohne-text" | "zustimmung" };
+
+/**
+ * Kam nach der letzten Frage nach dem Wert nur, was nichts fragt? Dann gilt
+ * eine blanke „4“ weiter der Bewertung — abends kommt nach der Frage fast
+ * immer die Rueckmeldung zum Training (gemessen am 18.10.2026), und eine
+ * Rueckmeldung ohne Frage macht die Zahl nicht mehrdeutig. Fragt eine
+ * spaetere Nachricht etwas (die Skala nach dem Training, die Morgen-Karte,
+ * ein „?“), gehoert die Zahl zu ihr (lib/engines/quickReply.ts fragtNach).
+ */
+function wertFrageNochOffen(coach: { content: string }[]): boolean {
+  let i = -1;
+  coach.forEach((m, k) => {
+    if (bewertungsSchritt(m.content) === "wert") i = k;
+  });
+  return i >= 0 && coach.slice(i + 1).every((m) => !fragtNach(m.content));
+}
 
 /**
  * Nimmt diese Nachricht als Antwort auf die Bewertungsfrage — oder gibt null
  * zurueck, dann laeuft alles wie bisher (Schnellantwort, Modell). Wirft nicht
  * absichtlich; der Aufrufer faengt trotzdem, denn im Zweifel ist der normale
  * Weg besser als gar keine Antwort.
+ *
+ * `schritt`: die Antwort kam als Tipp auf einen Knopf unter einer Nachricht
+ * der Bewertung (bewertungsKnopf unten) — dann sagt der Knopf, wozu sie
+ * gehoert, egal was seither geschrieben wurde.
  */
-export async function beantworteBewertung(userId: string, eingang: string, jetzt = new Date()): Promise<BewertungsAntwort | null> {
+export async function beantworteBewertung(
+  userId: string,
+  eingang: string,
+  jetzt = new Date(),
+  opts: { schritt?: Schritt } = {},
+): Promise<BewertungsAntwort | null> {
   const text = ohneSprachMarker(eingang).trim();
   // Kurzbefehle (/heute, /woche …) gehoeren nie zur Bewertung.
   if (!text || text.startsWith("/")) return null;
@@ -46,12 +73,13 @@ export async function beantworteBewertung(userId: string, eingang: string, jetzt
   if (!b) return null;
 
   // Welche Frage stand zuletzt? Der Marker steht im gespeicherten Verlauf.
-  const letzte = (await getCoachMessages(userId, OFFEN_TAGE + 1, 20)).filter((m) => m.role === "assistant").at(-1);
-  const schritt = bewertungsSchritt(letzte?.content);
+  const coach = (await getCoachMessages(userId, OFFEN_TAGE + 1, 40)).filter((m) => m.role === "assistant");
+  const letzte = coach.at(-1);
+  const schritt = opts.schritt ?? bewertungsSchritt(letzte?.content);
 
   let antwort: BewertungsAntwort | null = null;
   if (b.wert == null) {
-    const l = leseBewertung(text, { direkt: schritt === "wert" });
+    const l = leseBewertung(text, { direkt: schritt === "wert" || wertFrageNochOffen(coach) });
     if (!l) return null;
     if (l.art === "unklar") antwort = { text: unklarText(l), art: "unklar" };
     else {
@@ -63,8 +91,8 @@ export async function beantworteBewertung(userId: string, eingang: string, jetzt
     schritt === "text" &&
     b.text == null &&
     b.zustimmung == null &&
-    letzte &&
-    jetzt.getTime() - new Date(letzte.createdAt).getTime() <= TEXT_FENSTER_MIN * 60_000
+    // Ein Tipp auf „Ohne Text“ gilt immer; ein getippter Satz nur im Fenster nach der Frage.
+    (opts.schritt === "text" || (letzte != null && jetzt.getTime() - new Date(letzte.createdAt).getTime() <= TEXT_FENSTER_MIN * 60_000))
   ) {
     if (istOhneText(text)) antwort = { text: zustimmungsFrage(false), art: "ohne-text" };
     // Eine Frage an den Coach ist kein Bewertungstext — sie geht an den Coach,
@@ -97,4 +125,24 @@ export async function beantworteBewertung(userId: string, eingang: string, jetzt
     }
   }
   return antwort;
+}
+
+/**
+ * Ein Tipp auf einen Knopf unter einer Nachricht der Bewertung — Telegram
+ * (lib/telegram.ts handleKnopf) und WhatsApp (lib/whatsapp.ts handleTipp)
+ * fragen das VOR ihrer Regel „ein Knopf gilt nur fuer die juengste Frage“.
+ *
+ * Warum: abends kommt nach der Frage fast immer die Rueckmeldung zum Training,
+ * oft mit der Skala 1–10 (gemessen am 18.10.2026 bei allen vier Gefragten).
+ * Ohne diesen Weg lehnte Telegram den Tipp auf „4“ als ueberholt ab, und eine
+ * danach getippte „4“ landete als Empfinden der Einheit statt als Bewertung.
+ *
+ * Welche Nachricht getippt wurde, sagt ihre Sendezeit (Telegram: message.date,
+ * WhatsApp: die Sekunden in der Kennung). null = die Nachricht gehoert nicht
+ * zur Bewertung oder die Bewertung ist erledigt — dann laeuft alles wie bisher.
+ */
+export async function bewertungsKnopf(userId: string, antwort: string, gesendetUm: Date, jetzt = new Date()): Promise<BewertungsAntwort | null> {
+  const schritt = (await coachNachrichtenUm(userId, gesendetUm)).map((m) => bewertungsSchritt(m.content)).find((s): s is Schritt => s != null);
+  if (!schritt) return null;
+  return beantworteBewertung(userId, antwort, jetzt, { schritt });
 }
