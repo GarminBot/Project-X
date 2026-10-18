@@ -44,6 +44,7 @@ async function textFuer(b: BewertungRow): Promise<string> {
     kanal: b.anfrageKanal,
     schnitt: stand.schnitt,
     anzahl: stand.anzahl,
+    team: wer.team,
   });
 }
 

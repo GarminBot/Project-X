@@ -38,8 +38,8 @@ const { pruefeBewertungsfrage } = await import("../lib/bewertungFrage.ts");
 const { beantworteBewertung } = await import("../lib/bewertungAntwort.ts");
 const { entscheideBewertung, meldeBereite } = await import("../lib/bewertungFreigabe.ts");
 const { veroeffentlicheBewertungen, WEBSITE_SETTINGS_ID } = await import("../lib/bewertungWebsite.ts");
-const { loescheBewertungInhalt, zieheZustimmungZurueck } = await import("../lib/bewertungRepo.ts");
-const { bewertungsSchritt, textFrage, zustimmungsFrage, dankText } = await import("../lib/bewertung.ts");
+const { loescheBewertungInhalt, zieheZustimmungZurueck, bewertungenFuerWebsite, VORGEMERKT_SETTINGS_ID } = await import("../lib/bewertungRepo.ts");
+const { bewertungsSchritt, textFrage, zustimmungsFrage, dankText, dankTextTeam } = await import("../lib/bewertung.ts");
 const { askCoach } = await import("../lib/chatbot.ts");
 const { handleTelegramUpdate } = await import("../lib/telegram.ts");
 
@@ -486,4 +486,93 @@ test("die Website: Schnitt ueber alle, einzeln nur mit Zustimmung und Freigabe, 
   assert.equal(stand.settings.commit, "abc3");
   assert.equal(stand.settings.laeuftSeit, null);
   assert.equal(JSON.stringify(stand.settings).includes("Nora"), false);
+});
+
+// ── Vorgemerkt vom Inhaber (18.10.2026) ─────────────────────────────────────
+// „erich kannst du auch fragen, und noe auch. und sabrina auch. und mich
+// eigentlich auch“: die Vormerkliste in engine_settings. Sie ist global —
+// jeder Test legt sie so zurueck, wie er sie vorfand.
+
+async function mitVormerkung(ids, fn) {
+  const [vorher] = await db.select().from(engineSettings).where(eq(engineSettings.id, VORGEMERKT_SETTINGS_ID));
+  await db
+    .insert(engineSettings)
+    .values({ id: VORGEMERKT_SETTINGS_ID, settings: { konten: ids } })
+    .onConflictDoUpdate({ target: engineSettings.id, set: { settings: { konten: ids } } });
+  try {
+    await fn();
+  } finally {
+    await db.delete(engineSettings).where(eq(engineSettings.id, VORGEMERKT_SETTINGS_ID));
+    if (vorher) await db.insert(engineSettings).values(vorher);
+  }
+}
+const vorgemerkt = async () => (await db.select().from(engineSettings).where(eq(engineSettings.id, VORGEMERKT_SETTINGS_ID)))[0]?.settings?.konten ?? null;
+
+test("vorgemerkt: vor 14 Tagen und Team und Familie gefragt, einmal, dann von der Liste gestrichen", async (t) => {
+  const jung = await konto({ tage: 6, name: "Sabrina Test" });
+  const familie = await konto({ frei: true, tage: 80, name: "Erich Test" });
+  const betreiber = await konto({ role: "admin", tage: 60, name: "Fynn Test" });
+  const ohne = await konto({ tage: 6 });
+  await mitVormerkung([jung.id, familie.id, betreiber.id], async () => {
+    await t.test("nicht vorgemerkt: wie bisher nichts", async () => {
+      assert.equal(await frage(ohne.id), null);
+      assert.equal(await zeile(ohne.id), null);
+    });
+
+    await t.test("vor 12 Uhr wartet auch eine Vormerkung", async () => {
+      assert.equal((await frage(jung.id, 11 * 60))?.status, "wartet");
+      assert.equal(await zeile(jung.id), null);
+      assert.deepEqual(await vorgemerkt(), [jung.id, familie.id, betreiber.id], "die Vormerkung bleibt, bis gefragt ist");
+    });
+
+    await t.test("ab 12 Uhr: alle drei gefragt, mit stimmendem Satz, danach gestrichen", async () => {
+      for (const k of [jung, familie, betreiber]) {
+        const r = await frage(k.id);
+        assert.equal(r?.status, "gesendet", r?.grund);
+        assert.match(r.grund, /^Vorgemerkt — /);
+      }
+      const s = gesendet();
+      assert.equal(s.length, 3);
+      assert.equal(s[0].chat_id, jung.chat);
+      assert.match(s[0].text, /seit ein paar Tagen mit Sniixx/);
+      assert.deepEqual(await vorgemerkt(), []);
+      netz.telegram = [];
+      for (const k of [jung, familie, betreiber]) assert.equal(await frage(k.id), null, "ein zweiter Lauf fragt nicht noch einmal");
+      assert.equal(gesendet().length, 0);
+    });
+  });
+});
+
+test("Team und Familie antworten: keine Frage nach der Zustimmung, Meldung ohne Knoepfe, nie auf der Website", async () => {
+  const erich = await konto({ frei: true, tage: 80, name: "Erich Test" });
+  const fynn = await konto({ role: "admin", tage: 60, name: "Fynn Test" });
+  await mitVormerkung([erich.id, fynn.id], async () => {
+    await frage(erich.id);
+    await frage(fynn.id);
+  });
+  netz.telegram = [];
+
+  // Zahl, dann „Ohne Text“: gleich der Abschluss.
+  assert.equal(await askCoach(erich.id, "5"), textFrage(5));
+  assert.equal(await askCoach(erich.id, "Ohne Text"), dankTextTeam());
+  const z = await zeile(erich.id);
+  assert.equal(z.wert, 5);
+  assert.equal(z.zustimmung, "nein");
+  assert.ok(z.gemeldetAm, "der Inhaber ist informiert");
+  const meldung = gesendet().find((m) => /Bewertung · ★★★★★ 5 von 5/.test(m.text) && /Erich/.test(m.text));
+  assert.ok(meldung, "keine Meldung an den Inhaber");
+  assert.match(meldung.text, /Team- oder Familienkonto — zählt nicht im Schnitt und erscheint nicht\./);
+  assert.equal(meldung.reply_markup, undefined, "nichts freizugeben, also keine Knoepfe");
+
+  // Zahl mit Satz in einem Zug: gleich der Abschluss — und ergaenzen ohne „zaehlt im Durchschnitt“.
+  assert.equal(await askCoach(fynn.id, "5, macht richtig Freude"), dankTextTeam());
+  assert.equal((await zeile(fynn.id)).zustimmung, "nein");
+  const ergaenzt = await askCoach(fynn.id, "Zur Bewertung: der Morgengruss ist mein Lieblingsteil");
+  assert.match(ergaenzt, /^Ergänzt\./);
+  assert.doesNotMatch(ergaenzt, /Durchschnitt/);
+
+  assert.equal(netz.modell, 0, "eine Bewertung kostet keinen Modellaufruf");
+  // Nach Namen statt nach Anzahl: tests/whatsappFluss legt parallel eigene Bewertungen an.
+  const website = await bewertungenFuerWebsite();
+  assert.ok(!website.some((r) => r.vorname === "Erich" || r.vorname === "Fynn"), "Team und Familie zaehlen nie");
 });

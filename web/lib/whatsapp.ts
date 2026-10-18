@@ -20,6 +20,7 @@
 
 import { askCoach, coachNameFuer, linkCodeEinloesen } from "./chatbot";
 import { bewertungsKnopf } from "./bewertungAntwort";
+import { bewertungsSchritt } from "./bewertung";
 import {
   addMemoryEntry,
   beanspruecheUpdate,
@@ -119,7 +120,14 @@ async function holeWartendeNachricht(userId: string, from: string, payload: stri
     await sendWhatsAppMessage(from, NICHT_GEFUNDEN);
     return;
   }
-  await sendWhatsAppMessage(from, eintrag.text);
+  // Eine Nachricht der Bewertung behaelt ihre Sendezeit: an ihr erkennt
+  // bewertungsKnopf (lib/bewertungAntwort.ts) den Tipp in der Liste. Mit der
+  // Zeit des Abholens faende er die gespeicherte Frage nicht, und kam seither
+  // die Rueckmeldung zum Training mit ihrer Skala, wuerde eine „4“ dort
+  // gespeichert statt als Bewertung (wie bei Telegram vor 33d7f8e).
+  const am = new Date(eintrag.am);
+  const gesendetUm = bewertungsSchritt(eintrag.text) && !Number.isNaN(am.getTime()) ? am : undefined;
+  await sendWhatsAppMessage(from, eintrag.text, gesendetUm);
   // Warten noch aeltere? Dann ein Satz dazu, statt sie still liegen zu lassen.
   const rest = (await ladeWhatsAppStand(userId)).ausstehend.length;
   if (rest > 0) {

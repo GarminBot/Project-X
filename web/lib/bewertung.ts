@@ -59,8 +59,13 @@ export function bewertungsSchritt(nachricht: string | null | undefined): Schritt
 
 // ── DIE TEXTE ───────────────────────────────────────────────────────────────
 
-/** „seit zwei Wochen“ — bestehende Konten werden spaeter gefragt, dann stimmt „zwei Wochen“ nicht. */
+/**
+ * „seit zwei Wochen“ — bestehende Konten werden spaeter gefragt, vorgemerkte
+ * (frageLage `vorgemerkt`) frueher; dann stimmt „zwei Wochen“ nicht.
+ */
 export function seitText(tage: number): string {
+  if (tage < 7) return "seit ein paar Tagen";
+  if (tage < 14) return "seit einer Woche";
   if (tage < 21) return "seit zwei Wochen";
   if (tage < 60) return "seit ein paar Wochen";
   return "seit ein paar Monaten";
@@ -107,9 +112,18 @@ export function dankText(z: Zustimmung): string {
   return `Danke dir! Deine Bewertung erscheint nicht einzeln auf der Website — sie zählt nur im Durchschnitt mit. ${ERGAENZEN_HINWEIS}`;
 }
 
+/**
+ * Team und Familie (istInsider), nur auf Wunsch des Inhabers gefragt: keine
+ * Frage nach der Zustimmung — ihre Bewertung erscheint nie und zaehlt nie,
+ * eine Wahl „Mit Vornamen“ waere ein Versprechen, das nie eingeloest wird.
+ */
+export function dankTextTeam(): string {
+  return `Danke dir! Bewertungen aus Team und Familie erscheinen nicht auf sniixx.com und zählen nicht im Durchschnitt — deine bleibt bei uns. ${ERGAENZEN_HINWEIS}`;
+}
+
 /** Nach einer Ergaenzung: was jetzt dasteht, Wort fuer Wort — damit niemand glaubt, es stehe mehr da. */
-export function ergaenztText(text: string, z: string | null): string {
-  const weiter = darfErscheinen(z) ? "Wir lesen sie, bevor sie erscheint." : "Sie bleibt bei uns und zählt im Durchschnitt mit.";
+export function ergaenztText(text: string, z: string | null, team = false): string {
+  const weiter = team ? "Sie bleibt bei uns." : darfErscheinen(z) ? "Wir lesen sie, bevor sie erscheint." : "Sie bleibt bei uns und zählt im Durchschnitt mit.";
   return `Ergänzt. So steht deine Bewertung jetzt: «${text}» ${weiter}`;
 }
 
@@ -294,7 +308,12 @@ export function istOhneText(roh: string): boolean {
 
 // ── WANN GEFRAGT WIRD ───────────────────────────────────────────────────────
 
-/** Betreiber und Familie (probezeit_frei_dauerhaft) werden nicht gefragt — ihre Note waere keine Kundenstimme. */
+/**
+ * Betreiber und Familie (probezeit_frei_dauerhaft): ihre Note waere keine
+ * Kundenstimme. Gefragt werden sie nur, wenn der Inhaber sie vormerkt
+ * (`vorgemerkt`, Wunsch 18.10.2026: „erich kannst du auch fragen … und mich
+ * eigentlich auch“) — zaehlen und erscheinen tun sie nie (bewertungenFuerWebsite).
+ */
 export function istInsider(p: { role?: string | null; probezeitFreiDauerhaft?: boolean | null }): boolean {
   return p.role === "admin" || p.probezeitFreiDauerhaft === true;
 }
@@ -305,6 +324,11 @@ export type FrageLage = { faellig: boolean; grund: string; still: boolean };
  * Ist die Frage JETZT faellig? `still` = gar nichts protokollieren (noch keine
  * 14 Tage, Insider, keine Einrichtung) — sonst stuende bei jedem Lauf eine
  * Zeile auf /admin, die nichts sagt.
+ *
+ * `vorgemerkt`: vom Inhaber vorgemerkt (lib/bewertungRepo.ts istVorgemerkt).
+ * Dann fallen nur die 14 Tage und die Insider-Sperre weg — Einrichtung,
+ * Geburtstag, 12 bis 20 Uhr und „nie neben einer anderen Nachricht“ gelten
+ * weiter.
  */
 export function frageLage(a: {
   setupCompletedAt: Date | null;
@@ -312,18 +336,19 @@ export function frageLage(a: {
   /** Ortszeit des Athleten in Minuten seit Mitternacht. */
   jetztMin: number;
   insider: boolean;
+  vorgemerkt?: boolean;
   geburtstag: boolean;
   schonEineNachricht: boolean;
 }): FrageLage {
-  if (a.insider) return { faellig: false, still: true, grund: "Betreiber- oder Familienkonto — wird nicht gefragt." };
+  if (a.insider && !a.vorgemerkt) return { faellig: false, still: true, grund: "Betreiber- oder Familienkonto — wird nur auf Wunsch gefragt." };
   if (!a.setupCompletedAt) return { faellig: false, still: true, grund: "Einrichtung nicht abgeschlossen." };
   const tage = (a.jetzt.getTime() - a.setupCompletedAt.getTime()) / 86_400_000;
-  if (tage < BEWERTUNG_NACH_TAGEN) return { faellig: false, still: true, grund: `Erst ${Math.floor(tage)} von ${BEWERTUNG_NACH_TAGEN} Tagen.` };
-  if (a.geburtstag) return { faellig: false, still: false, grund: "Heute ist sein Geburtstag — die Frage kommt morgen." };
+  if (tage < BEWERTUNG_NACH_TAGEN && !a.vorgemerkt) return { faellig: false, still: true, grund: `Erst ${Math.floor(tage)} von ${BEWERTUNG_NACH_TAGEN} Tagen.` };
+  if (a.geburtstag) return { faellig: false, still: false, grund: "Heute ist Geburtstag — die Frage kommt morgen." };
   if (a.jetztMin < FRAGE_AB_MIN) return { faellig: false, still: false, grund: "Gefragt wird ab 12 Uhr (Ortszeit)." };
   if (a.jetztMin >= FRAGE_BIS_MIN) return { faellig: false, still: false, grund: "Nach 20 Uhr wird nicht mehr gefragt — morgen ab 12 Uhr." };
   if (a.schonEineNachricht) return { faellig: false, still: false, grund: "Eben ging schon eine Nachricht raus — die Frage kommt im nächsten Lauf, für sich allein." };
-  return { faellig: true, still: false, grund: `${Math.floor(tage)} Tage seit der Einrichtung.` };
+  return { faellig: true, still: false, grund: `${a.vorgemerkt ? "Vorgemerkt — " : ""}${Math.floor(tage)} Tage seit der Einrichtung.` };
 }
 
 // ── WAS DER INHABER SIEHT ───────────────────────────────────────────────────
@@ -343,6 +368,18 @@ export function meldeBereit(b: { wert: number | null; zustimmung: string | null;
 /** Darf diese Stimme einzeln erscheinen — hat der Athlet zugestimmt? */
 export const darfErscheinen = (z: string | null | undefined) => z === "vorname" || z === "anonym";
 
+/** Der Satz unter der eigenen Bewertung auf /profil — derselbe Stand wie auf der Website. */
+export function profilStatusText(b: { zustimmung: string | null; freigabe: string | null }, team: boolean): string {
+  if (team) return "Bewertungen aus Team und Familie erscheinen nicht auf sniixx.com und zählen nicht im Durchschnitt.";
+  if (b.zustimmung === "vorname" || b.zustimmung === "anonym") {
+    const wie = b.zustimmung === "vorname" ? "mit deinem Vornamen" : "ohne Namen";
+    if (b.freigabe === "frei") return `Erscheint ${wie} auf sniixx.com.`;
+    if (b.freigabe === "nicht") return "Erscheint nicht einzeln auf sniixx.com — sie zählt im Durchschnitt mit.";
+    return `Erscheint ${wie} auf sniixx.com, sobald wir sie gelesen haben.`;
+  }
+  return "Erscheint nicht einzeln auf sniixx.com — sie zählt nur im Durchschnitt mit.";
+}
+
 export function meldeText(b: {
   wert: number;
   text: string | null;
@@ -353,12 +390,15 @@ export function meldeText(b: {
   kanal: string | null;
   schnitt: number | null;
   anzahl: number;
+  /** Team oder Familie (istInsider): zaehlt nie, erscheint nie — keine Freigabe noetig. */
+  team?: boolean;
 }): string {
   const wer = [b.vorname || "Ohne Namen", b.sportart, b.seit ? `dabei seit ${b.seit.toISOString().slice(0, 10).split("-").reverse().join(".")}` : null, b.kanal ? `über ${b.kanal === "telegram" ? "Telegram" : b.kanal === "whatsapp" ? "WhatsApp" : "den Web-Chat"}` : null]
     .filter(Boolean)
     .join(" · ");
-  const veroeffentlichen =
-    b.zustimmung === "vorname"
+  const veroeffentlichen = b.team
+    ? "Team- oder Familienkonto — zählt nicht im Schnitt und erscheint nicht."
+    : b.zustimmung === "vorname"
       ? "Darf erscheinen: mit Vornamen."
       : b.zustimmung === "anonym"
         ? "Darf erscheinen: ohne Namen."

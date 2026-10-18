@@ -7,7 +7,7 @@
 
 import { and, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { athleteProfiles, bewertungen, coachMessages, users } from "@/db/schema";
+import { athleteProfiles, bewertungen, coachMessages, engineSettings, users } from "@/db/schema";
 import { MELDEN_SPAETESTENS_STUNDEN, OFFEN_TAGE, istInsider, type BewertungsZeile, type Zustimmung } from "./bewertung";
 import { SPORTS } from "./framework";
 import { vorname } from "./vorname";
@@ -17,6 +17,51 @@ export type BewertungRow = typeof bewertungen.$inferSelect;
 export async function bewertungVon(userId: string): Promise<BewertungRow | null> {
   const [r] = await db.select().from(bewertungen).where(eq(bewertungen.userId, userId)).limit(1);
   return r ?? null;
+}
+
+/**
+ * Vom Inhaber vorgemerkt: diese Konten werden im naechsten Lauf gefragt, auch
+ * vor den 14 Tagen und auch Team und Familie (lib/bewertung.ts frageLage
+ * `vorgemerkt`). Erster Fall 18.10.2026 („erich kannst du auch fragen, und noe
+ * auch. und sabrina auch. und mich eigentlich auch“). Eine Liste in
+ * engine_settings statt einer Spalte: sie haelt nur, was noch aussteht —
+ * gestrichen wird beim Fragen (streicheVorgemerkt), danach ist die Zeile in
+ * `bewertungen` die Reservierung.
+ */
+export const VORGEMERKT_SETTINGS_ID = "bewertungen-vorgemerkt";
+
+export async function istVorgemerkt(userId: string): Promise<boolean> {
+  const [r] = await db
+    .select({ id: engineSettings.id })
+    .from(engineSettings)
+    .where(
+      and(
+        eq(engineSettings.id, VORGEMERKT_SETTINGS_ID),
+        sql`coalesce(${engineSettings.settings}->'konten', '[]'::jsonb) @> jsonb_build_array(${userId}::text)`,
+      ),
+    )
+    .limit(1);
+  return r != null;
+}
+
+export async function streicheVorgemerkt(userId: string, jetzt = new Date()): Promise<void> {
+  await db
+    .update(engineSettings)
+    .set({
+      settings: sql`jsonb_set(${engineSettings.settings}, '{konten}', coalesce(${engineSettings.settings}->'konten', '[]'::jsonb) - ${userId}::text)`,
+      updatedAt: jetzt,
+    })
+    .where(eq(engineSettings.id, VORGEMERKT_SETTINGS_ID));
+}
+
+/** Team oder Familie (lib/bewertung.ts istInsider) — fuer den Ablauf der Antwort. */
+export async function istTeamKonto(userId: string): Promise<boolean> {
+  const [r] = await db
+    .select({ role: athleteProfiles.role, frei: athleteProfiles.probezeitFreiDauerhaft })
+    .from(athleteProfiles)
+    .where(eq(athleteProfiles.userId, userId))
+    .limit(1);
+  return r ? istInsider({ role: r.role, probezeitFreiDauerhaft: r.frei }) : false;
 }
 
 /**
@@ -167,15 +212,26 @@ export async function bewertungPerId(id: string): Promise<BewertungRow | null> {
 
 const sportLabel = (id: string | null | undefined) => SPORTS.find((s) => s.id === id)?.label ?? null;
 
-/** Wer bewertet hat — Vorname, Sportart, seit wann dabei. Fuer die Meldung an den Inhaber. */
-export async function bewerterAngaben(userId: string): Promise<{ vorname: string; sportart: string | null; seit: Date | null }> {
+/** Wer bewertet hat — Vorname, Sportart, seit wann dabei, ob Team oder Familie. Fuer die Meldung an den Inhaber. */
+export async function bewerterAngaben(userId: string): Promise<{ vorname: string; sportart: string | null; seit: Date | null; team: boolean }> {
   const [r] = await db
-    .select({ name: users.name, sport: athleteProfiles.sport, seit: athleteProfiles.setupCompletedAt })
+    .select({
+      name: users.name,
+      sport: athleteProfiles.sport,
+      seit: athleteProfiles.setupCompletedAt,
+      role: athleteProfiles.role,
+      frei: athleteProfiles.probezeitFreiDauerhaft,
+    })
     .from(users)
     .leftJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
     .where(eq(users.id, userId))
     .limit(1);
-  return { vorname: vorname(r?.name), sportart: sportLabel(r?.sport), seit: r?.seit ?? null };
+  return {
+    vorname: vorname(r?.name),
+    sportart: sportLabel(r?.sport),
+    seit: r?.seit ?? null,
+    team: istInsider({ role: r?.role, probezeitFreiDauerhaft: r?.frei }),
+  };
 }
 
 /**

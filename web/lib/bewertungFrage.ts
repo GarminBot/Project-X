@@ -15,7 +15,7 @@
 import type { AthleteProfile } from "./repo";
 import { addCoachMessage } from "./repo";
 import { frageLage, frageText, istInsider } from "./bewertung";
-import { bewertungVon, legeAnfrageAn } from "./bewertungRepo";
+import { bewertungVon, istVorgemerkt, legeAnfrageAn, streicheVorgemerkt } from "./bewertungRepo";
 import { zustellen, zustellwege } from "./deliver";
 
 export type FrageErgebnis = { status: "gesendet" | "wartet" | "ausgesetzt" | "schon-gefragt" | "fehler"; grund: string };
@@ -23,6 +23,8 @@ export type FrageErgebnis = { status: "gesendet" | "wartet" | "ausgesetzt" | "sc
 /**
  * Prueft die Frage fuer EINEN Athleten und stellt sie, wenn sie dran ist.
  * null = nichts zu protokollieren (noch keine 14 Tage, Insider, schon gefragt).
+ * Vom Inhaber vorgemerkte Konten (lib/bewertungRepo.ts istVorgemerkt) werden
+ * auch vor den 14 Tagen und auch als Team oder Familie gefragt.
  * Wirft nie.
  */
 export async function pruefeBewertungsfrage(p: {
@@ -37,14 +39,27 @@ export async function pruefeBewertungsfrage(p: {
   schonEineNachricht: boolean;
 }): Promise<FrageErgebnis | null> {
   const jetzt = p.jetzt ?? new Date();
-  const lage = frageLage({
-    setupCompletedAt: p.profile.setupCompletedAt,
-    jetzt,
-    jetztMin: p.jetztMin,
-    insider: istInsider(p.profile),
-    geburtstag: p.geburtstag,
-    schonEineNachricht: p.schonEineNachricht,
-  });
+  const lageFuer = (vorgemerkt: boolean) =>
+    frageLage({
+      setupCompletedAt: p.profile.setupCompletedAt,
+      jetzt,
+      jetztMin: p.jetztMin,
+      insider: istInsider(p.profile),
+      vorgemerkt,
+      geburtstag: p.geburtstag,
+      schonEineNachricht: p.schonEineNachricht,
+    });
+  let lage = lageFuer(false);
+  // Vom Inhaber vorgemerkt? Nachgesehen nur, wo die Regel sonst schweigt
+  // (Team und Familie, noch keine 14 Tage) — eine kleine Abfrage fuer wenige
+  // Konten. Scheitert sie, gilt die Regel wie bisher.
+  if (lage.still && p.profile.setupCompletedAt) {
+    const vorgemerkt = await istVorgemerkt(p.userId).catch((err) => {
+      console.error(`Bewertungsfrage ${p.userId}: Vormerkliste nicht lesbar:`, err);
+      return false;
+    });
+    if (vorgemerkt) lage = lageFuer(true);
+  }
   if (lage.still) return null;
   try {
     if (await bewertungVon(p.userId)) return null;
@@ -57,6 +72,8 @@ export async function pruefeBewertungsfrage(p: {
 
     const id = await legeAnfrageAn(p.userId, kanal, jetzt);
     if (!id) return { status: "schon-gefragt", grund: "Ein anderer Lauf hat eben gefragt." };
+    // Ab jetzt ist die Zeile die Reservierung — die Vormerkliste haelt nur, was noch aussteht.
+    await streicheVorgemerkt(p.userId, jetzt).catch((err) => console.error(`Bewertungsfrage ${p.userId}: Vormerkung nicht gestrichen:`, err));
 
     // ── AB HIER IST DIE FRAGE RESERVIERT ─────────────────────────────────
     const tage = Math.floor((jetzt.getTime() - (p.profile.setupCompletedAt?.getTime() ?? jetzt.getTime())) / 86_400_000);

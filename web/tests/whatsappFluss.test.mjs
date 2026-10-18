@@ -425,3 +425,36 @@ test("Bewertung: der Tipp unter der Frage zaehlt, auch wenn seither die Rueckmel
   assert.ok(!texte.some((t) => t.includes("schon weiter")), "als ueberholt abgelehnt");
   assert.ok(texte.some((t) => t.includes("Danke für deine 5")), "keine Frage nach dem Satz");
 });
+
+// Fenster zu (18.10.2026, die erste Bewertungsfrage ueber WhatsApp): die Frage
+// geht als Vorlage hinaus, die ganze Nachricht wartet. Holt die Athletin sie
+// erst nach der Rueckmeldung zum Training ab, traegt die Liste trotzdem die
+// Sendezeit der Frage (lib/whatsapp.ts holeWartendeNachricht) — mit der Zeit
+// des Abholens fiele ihre „4“ an die Frage der Rueckmeldung.
+test("Bewertung als Vorlage: nach der Rueckmeldung zum Training abgeholt, zaehlt der Tipp trotzdem als Bewertung", async () => {
+  neu();
+  const { bewertungen } = await import("../db/schema.ts");
+  const { frageText } = await import("../lib/bewertung.ts");
+  const a = await athlet({ letzteEingehende: stundenHer(30) });
+  const frageUm = new Date(Date.now() - 3 * 3_600_000);
+  // Wie lib/bewertungFrage.ts: erst die Zeile und der Verlauf, dann der Versand.
+  await db.insert(bewertungen).values({ userId: a.id, anfrageKanal: "whatsapp", angefragtAm: frageUm });
+  await db.insert(coachMessages).values({ userId: a.id, role: "assistant", content: frageText(7), createdAt: frageUm });
+  assert.equal(await sendeWhatsAppVonSichAus(a.id, a.to, frageText(7), { jetzt: new Date(frageUm.getTime() + 2_000) }), "vorlage");
+  const payload = gesendet()[0].rumpf.template.components[1].parameters[0].payload;
+  await db.insert(coachMessages).values({ userId: a.id, role: "assistant", content: "Sauber gelaufen! Wie hat es sich angefühlt?", createdAt: new Date(Date.now() - 3_600_000) });
+
+  neu();
+  await handleWhatsAppUpdate(eingang(a.to, { type: "button", button: { payload, text: "Ganze Nachricht" } }));
+  const liste = gesendet().find((m) => m.rumpf.type === "interactive");
+  assert.ok(liste, "keine Liste — die Knoepfe 1–5 fehlen");
+  const zeilen = liste.rumpf.interactive.action.sections.flatMap((s) => s.rows);
+  assert.deepEqual(zeilen.map((r) => r.title), ["1", "2", "3", "4", "5"]);
+
+  neu();
+  const vier = zeilen.find((r) => r.title === "4");
+  await handleWhatsAppUpdate(eingang(a.to, { type: "interactive", interactive: { type: "list_reply", list_reply: { id: vier.id, title: "4" } } }));
+  const [z] = await db.select().from(bewertungen).where(eq(bewertungen.userId, a.id));
+  assert.equal(z.wert, 4, "der Tipp fiel an die Rueckmeldung zum Training");
+  assert.ok(gesendet().some((n) => JSON.stringify(n.rumpf).includes("Danke für deine 4")), "keine Frage nach dem Satz");
+});

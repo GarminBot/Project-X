@@ -23,6 +23,7 @@ import {
   TEXT_MAX,
   bewertungsSchritt,
   dankText,
+  dankTextTeam,
   ergaenztText,
   istOhneText,
   leseBewertung,
@@ -33,9 +34,20 @@ import {
   zustimmungsFrage,
   type Schritt,
 } from "./bewertung";
-import { coachNachrichtenUm, ergaenzeBewertung, offeneBewertung, speichereText, speichereWert, speichereZustimmung } from "./bewertungRepo";
+import { coachNachrichtenUm, ergaenzeBewertung, istTeamKonto, offeneBewertung, speichereText, speichereWert, speichereZustimmung } from "./bewertungRepo";
 
-export type BewertungsAntwort = { text: string; art: "wert" | "unklar" | "text" | "ohne-text" | "zustimmung" | "ergaenzung" | "zu-spaet" };
+export type BewertungsAntwort = { text: string; art: "wert" | "unklar" | "text" | "ohne-text" | "zustimmung" | "team" | "ergaenzung" | "zu-spaet" };
+
+/**
+ * Team und Familie (nur auf Wunsch des Inhabers gefragt, lib/bewertung.ts
+ * istInsider): statt der Frage nach der Zustimmung gleich der Abschluss. Ihre
+ * Bewertung erscheint nie und zaehlt nie — „nein“ ist dafuer der ehrliche
+ * Stand, und die Meldung an den Inhaber kommt ohne Knoepfe.
+ */
+async function teamAbschluss(id: string, userId: string, jetzt: Date): Promise<BewertungsAntwort> {
+  await speichereZustimmung(id, userId, "nein", jetzt);
+  return { text: dankTextTeam(), art: "team" };
+}
 
 /**
  * Kam nach der letzten Frage nach dem Wert nur, was nichts fragt? Dann gilt
@@ -82,7 +94,9 @@ export async function beantworteBewertung(
     const e = await ergaenzeBewertung(userId, satz, jetzt);
     if (e) {
       const antwort: BewertungsAntwort =
-        e.status === "ergaenzt" ? { text: ergaenztText(e.row.text ?? satz, e.row.zustimmung), art: "ergaenzung" } : { text: ERGAENZEN_ZU_SPAET, art: "zu-spaet" };
+        e.status === "ergaenzt"
+          ? { text: ergaenztText(e.row.text ?? satz, e.row.zustimmung, await istTeamKonto(userId)), art: "ergaenzung" }
+          : { text: ERGAENZEN_ZU_SPAET, art: "zu-spaet" };
       await addCoachMessage(userId, "user", eingang);
       await addCoachMessage(userId, "assistant", antwort.text);
       if (e.status === "ergaenzt") {
@@ -112,8 +126,10 @@ export async function beantworteBewertung(
     if (l.art === "unklar") antwort = { text: unklarText(l), art: "unklar" };
     else {
       if (!(await speichereWert(b.id, userId, l.wert, l.text, jetzt))) return null;
-      // Mit Text gleich die Zustimmung; ohne Text zuerst die Frage nach dem Satz.
-      antwort = l.text ? { text: zustimmungsFrage(true), art: "wert" } : { text: textFrage(l.wert), art: "wert" };
+      // Mit Text gleich die Zustimmung (Team und Familie: der Abschluss); ohne
+      // Text zuerst die Frage nach dem Satz.
+      if (!l.text) antwort = { text: textFrage(l.wert), art: "wert" };
+      else antwort = (await istTeamKonto(userId)) ? await teamAbschluss(b.id, userId, jetzt) : { text: zustimmungsFrage(true), art: "wert" };
     }
   } else if (
     schritt === "text" &&
@@ -122,13 +138,15 @@ export async function beantworteBewertung(
     // Ein Tipp auf „Ohne Text“ gilt immer; ein getippter Satz nur im Fenster nach der Frage.
     (opts.schritt === "text" || (letzte != null && jetzt.getTime() - new Date(letzte.createdAt).getTime() <= TEXT_FENSTER_MIN * 60_000))
   ) {
-    if (istOhneText(text)) antwort = { text: zustimmungsFrage(false), art: "ohne-text" };
+    if (istOhneText(text)) {
+      antwort = (await istTeamKonto(userId)) ? await teamAbschluss(b.id, userId, jetzt) : { text: zustimmungsFrage(false), art: "ohne-text" };
+    }
     // Eine Frage an den Coach ist kein Bewertungstext — sie geht an den Coach,
     // und die Frage nach dem Satz bleibt offen.
     else if (/\?\s*$/.test(text) || !/[a-zäöüß]{2}/i.test(text)) return null;
     else {
       if (!(await speichereText(b.id, userId, text.slice(0, TEXT_MAX), jetzt))) return null;
-      antwort = { text: zustimmungsFrage(true), art: "text" };
+      antwort = (await istTeamKonto(userId)) ? await teamAbschluss(b.id, userId, jetzt) : { text: zustimmungsFrage(true), art: "text" };
     }
   } else if (schritt === "zustimmung" && b.zustimmung == null) {
     const z = leseZustimmung(text);
@@ -144,7 +162,7 @@ export async function beantworteBewertung(
 
   // Fertig beantwortet: den Inhaber gleich informieren (sonst holt es der
   // stuendliche Takt nach). Nachgeladen — siehe IMPORTKREIS oben.
-  if (antwort.art === "zustimmung") {
+  if (antwort.art === "zustimmung" || antwort.art === "team") {
     try {
       const { meldeWennBereit } = await import("./bewertungFreigabe");
       await meldeWennBereit(b.id, jetzt);

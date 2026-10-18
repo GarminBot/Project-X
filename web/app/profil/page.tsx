@@ -37,7 +37,7 @@ import { Abschnitt } from "@/components/analytics/klartext/Rahmen";
 import AppInstallieren from "@/components/AppInstallieren";
 import { dauerText } from "@/lib/zeitformat";
 import { bewertungVon } from "@/lib/bewertungRepo";
-import { darfErscheinen, sterneText } from "@/lib/bewertung";
+import { darfErscheinen, istInsider, profilStatusText, sterneText } from "@/lib/bewertung";
 import { bewertungLoeschenAction, bewertungNichtZeigenAction } from "@/lib/bewertungActions";
 
 export const metadata = { title: "Profil" };
@@ -460,7 +460,7 @@ export default async function ProfilPage({
           einem Tipp — so leicht, wie die Zustimmung gegeben wurde. */}
       {bewertung?.wert != null ? (
         <div className="rise rise-4">
-          <Abschnitt id="bewertung" titel="Deine Bewertung" satz="Was du nach den ersten zwei Wochen über Sniixx gesagt hast.">
+          <Abschnitt id="bewertung" titel="Deine Bewertung" satz="Was du über Sniixx gesagt hast.">
             <p className="text-[15px] text-ink">
               <span aria-hidden="true" className="tracking-[0.08em]">
                 {sterneText(bewertung.wert)}
@@ -469,21 +469,7 @@ export default async function ProfilPage({
               {bewertung.bewertetAm ? <span className="text-faint"> · {new Date(bewertung.bewertetAm).toLocaleDateString("de-CH")}</span> : null}
             </p>
             {bewertung.text ? <p className="mt-1.5 max-w-[80ch] whitespace-pre-wrap text-[13.5px] leading-snug text-muted">«{bewertung.text}»</p> : null}
-            <p className="mt-3 max-w-[80ch] text-[13px] leading-snug text-muted">
-              {bewertung.zustimmung === "vorname"
-                ? bewertung.freigabe === "frei"
-                  ? "Erscheint mit deinem Vornamen auf sniixx.com."
-                  : bewertung.freigabe === "nicht"
-                    ? "Erscheint nicht einzeln auf sniixx.com — sie zählt im Durchschnitt mit."
-                    : "Erscheint mit deinem Vornamen auf sniixx.com, sobald wir sie gelesen haben."
-                : bewertung.zustimmung === "anonym"
-                  ? bewertung.freigabe === "frei"
-                    ? "Erscheint ohne Namen auf sniixx.com."
-                    : bewertung.freigabe === "nicht"
-                      ? "Erscheint nicht einzeln auf sniixx.com — sie zählt im Durchschnitt mit."
-                      : "Erscheint ohne Namen auf sniixx.com, sobald wir sie gelesen haben."
-                  : "Erscheint nicht einzeln auf sniixx.com — sie zählt nur im Durchschnitt mit."}
-            </p>
+            <p className="mt-3 max-w-[80ch] text-[13px] leading-snug text-muted">{profilStatusText(bewertung, istInsider(profile))}</p>
             <div className="mt-3 flex flex-wrap gap-2">
               {darfErscheinen(bewertung.zustimmung) ? (
                 <form action={bewertungNichtZeigenAction}>

@@ -12,7 +12,9 @@ import assert from "node:assert/strict";
 import {
   BEWERTUNG_NACH_TAGEN,
   bewertungsSchritt,
+  dankTextTeam,
   darfErscheinen,
+  ergaenztText,
   frageLage,
   frageText,
   istInsider,
@@ -21,6 +23,7 @@ import {
   leseZustimmung,
   meldeBereit,
   meldeText,
+  profilStatusText,
   sterneText,
   textFrage,
   websiteStand,
@@ -157,6 +160,44 @@ test("wann gefragt wird: 14 Tage nach der Einrichtung, 12–20 Uhr, nie Betreibe
   assert.equal(istInsider({ role: "admin", probezeitFreiDauerhaft: false }), true);
   assert.equal(istInsider({ role: "user", probezeitFreiDauerhaft: true }), true);
   assert.equal(istInsider({ role: "user", probezeitFreiDauerhaft: false }), false);
+});
+
+// Wunsch des Inhabers (18.10.2026): „erich kannst du auch fragen, und noe
+// auch. und sabrina auch. und mich eigentlich auch“ — vorgemerkte Konten
+// werden auch vor den 14 Tagen und auch als Team oder Familie gefragt. Was
+// weiter gilt: Einrichtung, 12–20 Uhr, Geburtstag, nie neben einer anderen
+// Nachricht. Und das Team zaehlt nie.
+test("vorgemerkt: auch vor 14 Tagen und auch Team und Familie — die Uhrzeit gilt weiter, gezaehlt wird das Team nie", () => {
+  const jetzt = new Date("2026-10-18T12:00:00Z");
+  const vor = (tage) => new Date(jetzt.getTime() - tage * 86_400_000);
+  const basis = { setupCompletedAt: vor(6), jetzt, jetztMin: 13 * 60, insider: false, geburtstag: false, schonEineNachricht: false };
+  assert.equal(frageLage(basis).still, true, "ohne Vormerkung erst nach 14 Tagen");
+  assert.equal(frageLage({ ...basis, setupCompletedAt: vor(60), insider: true }).still, true, "ohne Vormerkung nie das Team");
+  const jung = frageLage({ ...basis, vorgemerkt: true });
+  assert.equal(jung.faellig, true);
+  assert.match(jung.grund, /^Vorgemerkt — 6 Tage/);
+  assert.equal(frageLage({ ...basis, setupCompletedAt: vor(60), insider: true, vorgemerkt: true }).faellig, true);
+  for (const anders of [{ setupCompletedAt: null }, { jetztMin: 11 * 60 + 59 }, { jetztMin: 20 * 60 }, { geburtstag: true }, { schonEineNachricht: true }]) {
+    assert.equal(frageLage({ ...basis, vorgemerkt: true, ...anders }).faellig, false, JSON.stringify(anders));
+  }
+  // Der Satz stimmt auch vor zwei Wochen.
+  assert.match(frageText(3), /seit ein paar Tagen/);
+  assert.match(frageText(7), /seit einer Woche/);
+  assert.match(frageText(13), /seit einer Woche/);
+  assert.match(frageText(14), /seit zwei Wochen/);
+  // Team: in der Meldung, im Profil, im Dank und nach einer Ergaenzung nie „zaehlt im Schnitt“.
+  const meldung = meldeText({ wert: 5, text: "Top", zustimmung: "nein", vorname: "Erich", sportart: "Laufsport", seit: null, kanal: "telegram", schnitt: 4.5, anzahl: 2, team: true });
+  assert.match(meldung, /Team- oder Familienkonto — zählt nicht im Schnitt und erscheint nicht\./);
+  assert.doesNotMatch(meldung, /zählt nur im Schnitt/);
+  assert.match(profilStatusText({ zustimmung: "nein", freigabe: null }, true), /aus Team und Familie erscheinen nicht/);
+  assert.match(profilStatusText({ zustimmung: "nein", freigabe: null }, false), /zählt nur im Durchschnitt mit/);
+  assert.equal(profilStatusText({ zustimmung: "vorname", freigabe: "frei" }, false), "Erscheint mit deinem Vornamen auf sniixx.com.");
+  assert.equal(profilStatusText({ zustimmung: "anonym", freigabe: null }, false), "Erscheint ohne Namen auf sniixx.com, sobald wir sie gelesen haben.");
+  assert.equal(profilStatusText({ zustimmung: "vorname", freigabe: "nicht" }, false), "Erscheint nicht einzeln auf sniixx.com — sie zählt im Durchschnitt mit.");
+  assert.match(dankTextTeam(), /nicht auf sniixx\.com und zählen nicht im Durchschnitt/);
+  assert.doesNotMatch(dankTextTeam(), /\[\[/, "kein Marker: danach ist nichts mehr offen");
+  assert.doesNotMatch(ergaenztText("Top", "nein", true), /Durchschnitt/);
+  assert.match(ergaenztText("Top", "nein", false), /zählt im Durchschnitt mit/);
 });
 
 test("der Inhaber wird gemeldet, wenn der Athlet fertig ist — oder nach einem Tag ohne Antwort", () => {
