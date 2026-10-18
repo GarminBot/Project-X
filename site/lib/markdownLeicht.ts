@@ -29,7 +29,40 @@
 
 export type Inline =
   | { art: "text" | "fett" | "code"; text: string }
+  | { art: "umbruch"; text: " " }
   | { art: "link"; text: string; ziel: string };
+
+/**
+ * Harter Zeilenumbruch: eine Absatzzeile, die mit einem Backslash endet,
+ * bricht um (wie in CommonMark), statt mit der naechsten zusammenzufliessen.
+ * Fuer Anschriften — bis zum 18.10.2026 lief die Anschrift im Impressum
+ * und in der Datenschutzerklaerung in EINER Zeile durch, Firma, Inhaber,
+ * Strasse und Ort hintereinander, weil der Absatz alle Zeilen mit einem
+ * Leerzeichen verbindet.
+ * Zwei Leerzeichen am Zeilenende (die andere CommonMark-Form) zaehlen
+ * bewusst nicht: man sieht sie nicht, und Editoren entfernen sie.
+ *
+ * Als Text traegt der Umbruch ein Leerzeichen: so liest `nurText` ihn wie
+ * bisher, und ein Leser ohne eigene Darstellung zeigt dasselbe wie vorher.
+ * Intern ein Trennzeichen, das in keinem Text vorkommt (U+2028); `inline` laeuft
+ * ueber den ganzen Absatz, damit **fett** ueber zwei Zeilen fett bleibt.
+ */
+const UMBRUCH = String.fromCharCode(0x2028);
+
+function mitUmbruechen(teile: Inline[]): Inline[] {
+  const out: Inline[] = [];
+  for (const t of teile) {
+    if (t.art === "umbruch" || !t.text.includes(UMBRUCH)) {
+      out.push(t);
+      continue;
+    }
+    t.text.split(UMBRUCH).forEach((stueck, i) => {
+      if (i > 0) out.push({ art: "umbruch", text: " " });
+      if (stueck) out.push({ ...t, text: stueck });
+    });
+  }
+  return out;
+}
 
 /**
  * Welche Linkziele durchgelassen werden.
@@ -136,7 +169,9 @@ export function parseMarkdown(text: string): Block[] {
 
   const absatzSchliessen = () => {
     if (absatz.length) {
-      bloecke.push({ art: "p", inhalt: inline(absatz.join(" ")) });
+      // Die letzte Zeile behaelt ihren Backslash: dort gibt es nichts umzubrechen.
+      const text = absatz.map((z, i) => (i < absatz.length - 1 && z.endsWith("\\") ? `${z.slice(0, -1).trimEnd()}${UMBRUCH}` : i < absatz.length - 1 ? `${z} ` : z)).join("");
+      bloecke.push({ art: "p", inhalt: mitUmbruechen(inline(text)) });
       absatz = [];
     }
   };

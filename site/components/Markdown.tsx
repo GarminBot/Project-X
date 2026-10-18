@@ -18,7 +18,9 @@ export function Text({ teile }: { teile: Inline[] }) {
   return (
     <>
       {teile.map((t, i) =>
-        t.art === "fett" ? (
+        t.art === "umbruch" ? (
+          <br key={i} />
+        ) : t.art === "fett" ? (
           <strong key={i} className="font-bold text-tinte">
             {t.text}
           </strong>

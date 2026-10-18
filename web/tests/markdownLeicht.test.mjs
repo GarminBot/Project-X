@@ -141,3 +141,55 @@ test("zielErlaubt laesst nur die vier vorgesehenen Formen durch", () => {
 test("Code schlaegt Link: eine Linkschreibweise in Backticks bleibt Code", () => {
   assert.deepEqual(inline("`[a](/b)`"), [{ art: "code", text: "[a](/b)" }]);
 });
+
+// --- Harte Zeilenumbrueche (seit 18.10.2026) -----------------------------
+// Bis dahin lief die Anschrift im Impressum und in der Datenschutzerklaerung
+// in EINER Zeile durch, weil ein Absatz seine Zeilen mit einem Leerzeichen
+// verbindet. Jetzt bricht eine Zeile um, die mit einem Backslash endet (wie
+// in CommonMark). Der Backslash wird hier zur Laufzeit gebaut: ein
+// Escape im Quelltext ist genau die Stelle, an der so etwas still kippt.
+const BS = String.fromCharCode(92);
+const zeilen = (...z) => z.join(String.fromCharCode(10));
+
+test("eine Zeile mit Backslash am Ende bricht um, die anderen fliessen weiter", () => {
+  const [p] = parseMarkdown(zeilen(`**Firma**${BS}`, `Strasse 1${BS}`, "1234 Ort", "Schweiz"));
+  assert.equal(p.art, "p");
+  assert.deepEqual(p.inhalt, [
+    { art: "fett", text: "Firma" },
+    { art: "umbruch", text: " " },
+    { art: "text", text: "Strasse 1" },
+    { art: "umbruch", text: " " },
+    { art: "text", text: "1234 Ort Schweiz" },
+  ]);
+  // nurText liest den Umbruch als Leerzeichen — wie vor dem 18.10.2026.
+  assert.equal(nurText(p.inhalt), "Firma Strasse 1 1234 Ort Schweiz");
+});
+
+test("ohne Backslash bleibt alles beim Alten, und der Backslash der letzten Zeile bleibt stehen", () => {
+  const [p] = parseMarkdown(zeilen("eins", "zwei"));
+  assert.deepEqual(p.inhalt, [{ art: "text", text: "eins zwei" }]);
+  const [q] = parseMarkdown(zeilen("eins", `zwei${BS}`));
+  assert.deepEqual(q.inhalt, [{ art: "text", text: `eins zwei${BS}` }], "am Absatzende gibt es nichts umzubrechen");
+  const [r] = parseMarkdown(`a ${BS} b`);
+  assert.deepEqual(r.inhalt, [{ art: "text", text: `a ${BS} b` }], "ein Backslash mitten in der Zeile ist Text");
+});
+
+test("fett ueber den Umbruch hinweg bleibt fett, auf beiden Seiten", () => {
+  const [p] = parseMarkdown(zeilen(`**Inhaber:${BS}`, "Name**"));
+  assert.deepEqual(p.inhalt, [
+    { art: "fett", text: "Inhaber:" },
+    { art: "umbruch", text: " " },
+    { art: "fett", text: "Name" },
+  ]);
+});
+
+test("die Anschrift in Impressum und Datenschutz steht Zeile fuer Zeile", () => {
+  const lies = (n) => readFileSync(new URL(`../content/${n}.md`, import.meta.url), "utf8");
+  const anschrift = (n) => parseMarkdown(lies(n)).find((b) => b.art === "p" && nurText(b.inhalt).includes("Haltenstrasse 10"));
+  const imp = anschrift("impressum");
+  assert.ok(imp, "Impressum: kein Absatz mit der Anschrift");
+  assert.equal(imp.inhalt.filter((t) => t.art === "umbruch").length, 5, "Firma, Rechtsform, Inhaber, Strasse, Ort, Land: sechs Zeilen");
+  const ds = anschrift("datenschutz");
+  assert.ok(ds, "Datenschutz: kein Absatz mit der Anschrift");
+  assert.equal(ds.inhalt.filter((t) => t.art === "umbruch").length, 4, "Firma, Inhaber, Strasse, Ort, E-Mail: fuenf Zeilen");
+});

@@ -15,7 +15,9 @@ function Text({ teile }: { teile: Inline[] }) {
   return (
     <>
       {teile.map((t, i) =>
-        t.art === "fett" ? (
+        t.art === "umbruch" ? (
+          <br key={i} />
+        ) : t.art === "fett" ? (
           <strong key={i} className="font-medium text-ink">
             {t.text}
           </strong>

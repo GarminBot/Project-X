@@ -8,11 +8,11 @@ Stand: 18. Oktober 2026
 
 ## Anbieter und Vertragspartner
 
-**Sniixx Intelligence**
-Einzelfirma nach Schweizer Recht
-Inhaber: **Fynn Zumstein**
-Haltenstrasse 10
-5444 Künten
+**Sniixx Intelligence**\
+Einzelfirma nach Schweizer Recht\
+Inhaber: **Fynn Zumstein**\
+Haltenstrasse 10\
+5444 Künten\
 Schweiz
 
 E-Mail: [info@sniixx.com](mailto:info@sniixx.com)
