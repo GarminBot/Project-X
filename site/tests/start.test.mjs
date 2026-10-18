@@ -1,0 +1,71 @@
+// Oben auf der Startseite (18.10.2026, Entwurf B): sechs USP-Kacheln direkt
+// unter dem Hero, der Vergleich „Persönlicher Coach oder KI-Coach?" und die
+// kostenlose persoenliche Einrichtung. Geprueft wird, was der Inhaber verlangt
+// hat und was sonst still kaputtginge — nicht die Formulierung.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { abschnitte, trenneKopf } from "../lib/kopf.ts";
+import { parseMarkdown } from "../lib/markdownLeicht.ts";
+import { USP_ZEICHEN, uspPunkteAus } from "../lib/usp.ts";
+import { vergleichAus } from "../lib/vergleich.ts";
+import { fuelle, ZAHLEN } from "../lib/zahlen.ts";
+
+const SITE = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+const lies = (rel) => readFileSync(path.join(SITE, rel), "utf8");
+
+test("sechs USP-Kacheln, jede mit Zeichen und einem kurzen Satz", () => {
+  const punkte = uspPunkteAus(abschnitte(trenneKopf(lies("content/start/usp.md")).text).teile);
+  assert.equal(punkte.length, 6);
+  for (const p of punkte) {
+    assert.ok(Object.hasOwn(USP_ZEICHEN, p.titel), `${p.titel}: kein Zeichen`);
+    assert.ok(p.text.length >= 30 && p.text.length <= 140, `${p.titel}: Satz mit ${p.text.length} Zeichen — eine Kachel traegt einen Satz, keinen Absatz`);
+  }
+  // Was der Inhaber ausdruecklich auf den ersten Blick sehen wollte.
+  const titel = punkte.map((p) => p.titel);
+  for (const t of ["Alles per Chat", "Training auf der Uhr", "Analyse am Morgen", "Persönlich eingerichtet"]) assert.ok(titel.includes(t), `Kachel fehlt: ${t}`);
+  const chat = punkte.find((p) => p.titel === "Alles per Chat");
+  assert.match(chat.text, /Telegram/);
+  assert.match(chat.text, /WhatsApp/);
+});
+
+test("ein USP-Titel ohne Zeichen bricht den Bau, statt ohne Bild dazustehen", () => {
+  assert.throws(() => uspPunkteAus([{ titel: "Neue Kachel", text: "Ein Satz ohne Zeichen dazu." }]), /USP ohne Zeichen/);
+});
+
+test("der Vergleich: Kriterium, Coach, Sniixx — fair, mit Preis aus dem Code", () => {
+  const roh = trenneKopf(lies("content/start/vergleich.md")).text;
+  const t = vergleichAus(parseMarkdown(fuelle(roh, {})));
+  assert.deepEqual(t.spalten, ["Persönlicher Coach", "Sniixx Coach"]);
+  assert.ok(t.zeilen.length >= 6, `nur ${t.zeilen.length} Zeilen`);
+  // Wo ein Mensch besser ist, steht es da — ein Vergleich, der nur gewinnt, glaubt niemand.
+  const technik = t.zeilen.find((z) => /Technik/.test(z[0]));
+  assert.ok(technik, "die ehrliche Zeile zur Technik fehlt");
+  assert.equal(technik[1], "ja");
+  // Der eigene Preis nur als Platzhalter; fuer Trainer kein Preis, den wir nicht belegen koennen.
+  assert.match(roh, /\{\{preis_monat\}\}/);
+  const preis = t.zeilen.find((z) => z[0] === "Preis");
+  assert.ok(preis, "Zeile Preis fehlt");
+  assert.ok(preis[2].includes(`${ZAHLEN.preis_monat} CHF`), preis[2]);
+  assert.doesNotMatch(preis[1], /\d/, "ein getippter Trainerpreis waere eine unbelegte Behauptung");
+});
+
+test("vergleichAus lehnt eine Zeile ohne drei gefuellte Zellen ab", () => {
+  const md = "| | Persönlicher Coach | Sniixx Coach |\n| --- | --- | --- |\n| Plan | wöchentlich | |";
+  assert.throws(() => vergleichAus(parseMarkdown(md)), /drei gefüllte Zellen/);
+  assert.throws(() => vergleichAus(parseMarkdown("Kein Tisch.")), /keine Tabelle/);
+});
+
+test("die persoenliche Einrichtung ist kostenlos — in Kachel, Abschnitt und FAQ gleich", () => {
+  const e = trenneKopf(lies("content/start/einrichtung.md"));
+  assert.ok(e.kopf.betreff, "ohne Betreff landet die Anfrage ungeordnet im Postfach");
+  assert.ok(e.kopf.knopf);
+  assert.match(e.text, /kostenlos/);
+  const kachel = abschnitte(trenneKopf(lies("content/start/usp.md")).text).teile.find((t) => t.titel === "Persönlich eingerichtet");
+  assert.match(kachel.text, /kostenlos/);
+  const faq = abschnitte(trenneKopf(lies("content/faq/coach.md")).text).teile.find((t) => t.titel === "Hilft mir jemand beim Einrichten?");
+  assert.ok(faq, "FAQ-Frage fehlt");
+  assert.match(faq.text, /kostenlos/);
+});

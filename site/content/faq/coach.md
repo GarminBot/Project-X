@@ -22,6 +22,10 @@ Morgens nach dem Aufwachen, frühestens ab deiner eingestellten Zeit und erst, w
 
 Ja. Ein Plan von einem Trainer oder aus einem anderen Programm — als PDF, Foto oder Text — wird gelesen und übernommen. Der Coach führt ihn zunächst genau weiter und ändert höchstens eine Sache pro Woche, mit Begründung.
 
+## Hilft mir jemand beim Einrichten?
+
+Ja, wenn du willst. Die Einrichtung geht allein in etwa fünf Minuten. Lieber zusammen: In einem kostenlosen Gespräch per Video oder Telefon richten wir deine Trainingssteuerung mit dir ein — Ziele, feste Termine, Uhr und Messenger — und passen sie an, wenn nach den ersten Wochen etwas nicht stimmt. Anfragen per Mail an info@sniixx.com.
+
 ## Erfindet er Dinge?
 
 Er darf es nicht, und der Aufbau macht es schwer: Zahlen kommen aus der Datenbank, Urteile über Belastung aus Code, und was er im Gespräch ändert, läuft über Werkzeuge, die prüfen. Ein Sprachmodell kann trotzdem einen Satz falsch formulieren. Deshalb steht jede Zahl, die er nennt, auch in der App — dort lässt sie sich nachschlagen.

@@ -4,6 +4,7 @@ import Abschnitt from "@/components/Abschnitt";
 import ArtikelKarten from "@/components/ArtikelKarten";
 import Bild from "@/components/Bild";
 import DieselbeZahl from "@/components/DieselbeZahl";
+import Einrichtung from "@/components/Einrichtung";
 import Faq from "@/components/Faq";
 import Foto from "@/components/Foto";
 import Knopf from "@/components/Knopf";
@@ -16,6 +17,8 @@ import Markdown from "@/components/Markdown";
 import Panorama from "@/components/Panorama";
 import Preise from "@/components/Preise";
 import Telegram from "@/components/Telegram";
+import UspLeiste from "@/components/UspLeiste";
+import Vergleich from "@/components/Vergleich";
 import { kanonisch, registrierenUrl } from "@/lib/app";
 import type { BildName } from "@/lib/bilder";
 import { startFragen } from "@/lib/faq";
@@ -51,6 +54,9 @@ export function generateMetadata(): Metadata {
 }
 
 const VERZUG = (ms: number) => ({ "--verzug": `${ms}ms` }) as React.CSSProperties;
+
+/** "Dein Coach denkt voraus. Du trainierst." → zwei Saetze, je eine Zeile im Hero. */
+const saetze = (titel: string) => titel.split(/(?<=[.!?])\s+/).filter(Boolean);
 
 /** Die vier Schritte: drei Screenshots, dann die Morgennachricht als Nachricht. */
 const SCHRITT_BILDER: { name: BildName; alt: string }[] = [
@@ -117,6 +123,8 @@ function fahrplanBild(bild: (typeof FAHRPLAN)[string]["bild"]) {
 }
 
 export default function StartSeite() {
+  const usp = inhalt("start/usp.md").kopf;
+  const vergleich = inhalt("start/vergleich.md").kopf;
   const hero = inhalt("start/hero.md");
   const geraete = inhalt("start/geraete.md").kopf;
   const fakten = abschnitte(inhalt("start/fakten.md").text);
@@ -145,16 +153,25 @@ export default function StartSeite() {
         genau diese Form stehen, solange sie gueltiges JSON ist.
       */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: alsJsonLd(strukturdaten()) }} />
-      {/* 2. Hero: das Foto traegt, der Text steht unten links, das Handy rechts. */}
+      {/*
+        2. Hero: das Foto traegt, der Text steht unten links, das Handy rechts.
+        Seit dem 18.10.2026 etwas niedriger (74 statt 88 svh), damit die
+        Kacheln darunter auf dem Laptop schon anschneiden.
+      */}
       <section className="relative overflow-clip">
         <Foto name="hero" hoch="hero-hoch" sofort schleier="stark" sizes="100vw" className="absolute inset-0" bildKlasse="parallax" />
-        <div className="nacht-text ueber-foto mx-auto flex min-h-[660px] w-full max-w-[1280px] flex-col justify-end px-5 pb-12 pt-32 sm:px-8 sm:pb-16 lg:min-h-[min(88svh,940px)]">
+        <div className="nacht-text ueber-foto mx-auto flex min-h-[660px] w-full max-w-[1280px] flex-col justify-end px-5 pb-12 pt-32 sm:px-8 sm:pb-16 lg:min-h-[min(74svh,820px)]">
           <div className="grid gap-10 md:grid-cols-[minmax(0,7fr)_minmax(0,4fr)] md:items-end md:gap-14">
             <div>
               {/* Weiss statt Akzent: das Hellrot steht hier ueber Nebel und Himmel, wo es nicht traegt. */}
               {hero.kopf.kicker && <p className="auftritt mb-5 text-[13px] font-semibold uppercase tracking-[0.06em] text-tinte/85">{hero.kopf.kicker}</p>}
+              {/* Jeder Satz des Titels auf eigener Zeile, ab dem zweiten leiser ("Dein Coach denkt voraus. / Du trainierst."). */}
               <h1 className="auftritt max-w-[13ch] text-[44px] font-extrabold leading-[0.95] tracking-[-0.035em] text-tinte sm:text-[64px] lg:text-[84px]" style={VERZUG(80)}>
-                {hero.kopf.titel}
+                {saetze(hero.kopf.titel).map((s, i) => (
+                  <span key={i} className={i === 0 ? "block" : "mt-[0.12em] block text-tinte/70"}>
+                    {s}
+                  </span>
+                ))}
               </h1>
               {hero.kopf.untertitel && (
                 <p className="auftritt mt-6 max-w-[40ch] text-[18px] leading-[1.45] text-tinte/85 sm:text-[21px]" style={VERZUG(160)}>
@@ -178,6 +195,18 @@ export default function StartSeite() {
         </div>
       </section>
 
+      {/*
+        2b. Was Sniixx fuer dich tut — sechs Kacheln direkt unter dem Hero, damit
+        es in den ersten Sekunden dasteht (Entscheid des Inhabers, 18.10.2026,
+        Entwurf B). Die Abschnitte weiter unten erzaehlen dasselbe ausfuehrlich.
+      */}
+      <section className="border-b border-linie">
+        <div className="mx-auto w-full max-w-[1280px] px-5 py-12 sm:px-8 sm:py-16">
+          {usp.kicker && <p className="hebe mb-6 text-[13px] font-semibold uppercase tracking-[0.06em] text-akzent">{usp.kicker}</p>}
+          <UspLeiste />
+        </div>
+      </section>
+
       {/* 3. Drei Zahlen aus dem Code und die Geraete mit Stand. */}
       <section className="border-b border-linie">
         <div className="staffel mx-auto grid w-full max-w-[1280px] gap-10 px-5 py-12 sm:grid-cols-2 sm:px-8 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-8">
@@ -195,8 +224,17 @@ export default function StartSeite() {
         </div>
       </section>
 
+      {/* 3b. Persoenlicher Coach oder KI-Coach — und die persoenliche Einrichtung (18.10.2026). */}
+      <Abschnitt id="vergleich" kicker={vergleich.kicker} titel={vergleich.titel} einleitung={vergleich.untertitel} ohneLinie>
+        <div className="space-y-10">
+          <Vergleich />
+          {vergleich.schluss && <p className="hebe max-w-[62ch] text-[17px] leading-[1.55] text-grau">{vergleich.schluss}</p>}
+          <Einrichtung />
+        </div>
+      </Abschnitt>
+
       {/* 4. Das Problem — Text und Foto links, die Woche als Fahrplan rechts */}
-      <Abschnitt id="problem" titel={problem.kopf.titel} ohneLinie>
+      <Abschnitt id="problem" titel={problem.kopf.titel}>
         <div className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-16">
           <div className="space-y-8">
             <div className="hebe">
