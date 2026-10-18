@@ -13,8 +13,9 @@ export function generateMetadata(): Metadata {
 
 /**
  * Die Menschen hinter Sniixx (content/team.md, seit 18.10.2026), Sniixx
- * Intelligence, der Kontakt aus content/kontakt.md — und die Bildnachweise. Name und Anschrift
- * des Inhabers stehen nur in den Rechtstexten (tests/inhaber.test.mjs).
+ * Intelligence, der Kontakt aus content/kontakt.md — und die Bildnachweise.
+ * Die Anschrift des Inhabers steht nur in den Rechtstexten
+ * (tests/inhaber.test.mjs).
  *
  * Bildnachweise ohne Namen (Entscheid des Inhabers, 18.10.2026: „namen raus.
  * braucht es nicht, sagen dass wir von unsplash nehmen ist gut"). Die
@@ -62,7 +63,7 @@ export default function UeberSeite() {
               <a href={`mailto:${mail}`} className="link text-akzent">
                 {mail}
               </a>
-              {kontakt.hinweis ? `. ${kontakt.hinweis}` : "."} Wer ein Konto hat, sagt es dem Coach direkt — was dort nicht funktioniert, lese ich.
+              {kontakt.hinweis ? `. ${kontakt.hinweis}` : "."} Wer ein Konto hat, sagt es dem Coach direkt — was dort nicht funktioniert, lesen wir.
             </p>
           </section>
         )}

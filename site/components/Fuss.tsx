@@ -23,7 +23,7 @@ export default function Fuss() {
         <div className="grid gap-10 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <div className="space-y-5">
             <Wortmarke groesse={34} />
-            <p className="max-w-[38ch] text-[15px] leading-[1.55] text-grau">Trainingsbegleiter aus der Schweiz. Sniixx Intelligence, Einzelfirma.</p>
+            <p className="max-w-[38ch] text-[15px] leading-[1.55] text-grau">Persönliche Trainingspläne aus der Schweiz. Sniixx Intelligence, Einzelfirma.</p>
             {mail && (
               <p className="text-[15px] text-grau">
                 Fragen?{" "}

@@ -1,22 +1,21 @@
 ---
-# M9: der Text des Gruenders (fuenf bis acht Saetze) kommt als eigener
-# Abschnitt "## Wer dahinter steht" in diese Datei. Solange er fehlt, zeigen
-# die Startseite und diese Seite den Abschnitt nicht — er wartet, statt dass
-# ein erfundener Text dort steht. Der Kontakt kommt aus content/kontakt.md.
+# Die Menschen hinter Sniixx stehen in content/team.md (seit 18.10.2026) —
+# auf dieser Seite ganz oben und auf der Startseite. Hier steht, was Sniixx
+# ist und wer Vertragspartnerin ist. Der Kontakt kommt aus content/kontakt.md.
 titel: Über Sniixx
 # Tab-Titel: "Über Sniixx" ergaebe mit der Vorlage "%s · Sniixx" den Namen doppelt.
 seitentitel: Wer dahinter steht
-untertitel: Wer dahinter steht, wo es steht, und wie du mich erreichst.
-beschreibung: Sniixx Intelligence, Einzelfirma aus der Schweiz — wer Sniixx baut und wo das Projekt heute steht.
+untertitel: Wer dahinter steht, wo es steht, und wie du uns erreichst.
+beschreibung: Wer hinter Sniixx steht: Fynn Zumstein und Erich Kohler, zwei Gründer, die selbst trainieren — und wo das Projekt heute steht.
 ---
 
 ## Was Sniixx ist
 
-Ein Trainingsbegleiter für Ausdauer- und Fitnesssport, gebaut in der Schweiz. Sniixx verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich täglich anpasst — nach Regeln, die in Code gerechnet werden. Das Sprachmodell formuliert; es erfindet nicht.
+Persönliche Trainingspläne für Ausdauer- und Fitnesssport, gebaut in der Schweiz. Sniixx verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich täglich anpasst — nach Regeln, die in Code gerechnet werden. Das Sprachmodell formuliert; es erfindet nicht.
 
 ## Wo Sniixx heute steht
 
-Der Zugang ist offen. Die Tester sind heute Läufer, Radfahrer und ein Motocross-Fahrer; ihre Rückmeldungen sind der Grund für die meisten Änderungen der letzten Monate. Was noch nicht in Betrieb ist, steht auf jeder Seite dabei — bei den [Geräten](/geraete) etwa WHOOP und Oura.
+Der Zugang ist offen. Die Tester sind heute Läufer, Radfahrer und ein Motocross-Fahrer; ihre Rückmeldungen sind der Grund für die meisten Änderungen der letzten Monate.
 
 ## Die Firma
 
