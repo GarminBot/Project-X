@@ -1,0 +1,20 @@
+{
+  "anzahl": 1,
+  "schnitt": 5,
+  "verteilung": {
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "5": 1
+  },
+  "stimmen": [
+    {
+      "wert": 5,
+      "text": "Sehr einfach aber genaue und präzise Antworten und das System sehr einfach zu verstehen 🙌🏼",
+      "name": "Robin",
+      "sportart": "Laufsport",
+      "monat": "2026-10"
+    }
+  ]
+}
