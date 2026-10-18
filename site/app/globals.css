@@ -551,6 +551,43 @@
   }
 
   /* ----------------------------------------------------------------------
+     Der Hinweis beim ersten Besuch (components/Hinweis.tsx): unten am Rand,
+     ohne die Seite abzudunkeln — er bittet um nichts, er sagt nur, was die
+     Seite tut. Auf dem Handy volle Breite im Seitenrand, ab 640 px links
+     (nichts zentriert), hoechstens 40rem. Papier mit Linie und dem einen
+     Schatten (.schwebt) — so liest er sich auch ueber Nacht und Fotos.
+     `hidden` haelt ihn verborgen, bis /bewegung.js ihn zeigt (die Basis von
+     Tailwind setzt [hidden] mit !important, display: flex ueberstimmt das
+     nicht).
+     ---------------------------------------------------------------------- */
+  .hinweis {
+    position: fixed;
+    z-index: 50;
+    left: 1.25rem;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1.5rem;
+    border: 1px solid var(--linie);
+    border-radius: 16px;
+    background: var(--papier);
+    padding: 1rem 1.25rem;
+    animation: her var(--dauer) var(--ease-out) both;
+  }
+  @media (min-width: 640px) {
+    .hinweis {
+      left: 2rem;
+      right: auto;
+      bottom: 2rem;
+      max-width: 40rem;
+      padding: 1.125rem 1.25rem 1.125rem 1.5rem;
+    }
+  }
+
+  /* ----------------------------------------------------------------------
      Weniger Bewegung: nur noch Ueberblenden, keine Wege, keine Parallaxe.
      Nicht "gar nichts" - ein Einblenden hilft der Orientierung, ein Weg
      nicht jedem.
@@ -566,6 +603,7 @@
     .zieh-linie,
     .zoom-langsam,
     .aufziehen,
+    .hinweis,
     details > :not(summary),
     details[open] .staffel-auf > * {
       animation: none;

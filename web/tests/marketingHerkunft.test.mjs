@@ -141,7 +141,15 @@ test("Website und App lesen dieselben Parameter (bewegung.js ↔ herkunft.ts)", 
   assert.deepEqual(namen, [...H.KAMPAGNEN_PARAMETER]);
   assert.ok(BEWEGUNG.includes(`"${H.SEITE_PARAMETER}=`), "Landeseite unter anderem Namen");
   assert.ok(BEWEGUNG.includes(`"${H.VERWEIS_PARAMETER}=`), "Verweis unter anderem Namen");
-  assert.ok(!/document\.cookie|localStorage/.test(BEWEGUNG), "die Website setzt kein Cookie und nichts Dauerhaftes");
+  assert.ok(!/document\.cookie/.test(BEWEGUNG), "die Website setzt kein Cookie");
+  // Dauerhaft ist seit dem 18.10.2026 genau eines: die Antwort auf den
+  // Hinweis beim ersten Besuch (sx_hinweis) — sonst kaeme er bei jedem
+  // Besuch wieder, und „Nicht merken" hielte nur bis zum Schliessen des Tabs.
+  // Die Herkunft selbst bleibt im sessionStorage; kein zweiter Schluessel.
+  const code = BEWEGUNG.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  const dauerhaft = [...code.matchAll(/localStorage(\.\w+\(\s*"[^"]*")?/g)].map((x) => x[1] ?? "");
+  assert.ok(dauerhaft.length > 0, "bewegung.js merkt sich die Antwort auf den Hinweis nicht");
+  for (const d of dauerhaft) assert.match(d, /^\.(getItem|setItem)\(\s*"sx_hinweis"$/, `localStorage nur fuer sx_hinweis, gefunden: localStorage${d}`);
   assert.ok(/sessionStorage/.test(BEWEGUNG));
 });
 

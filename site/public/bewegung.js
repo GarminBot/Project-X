@@ -1,6 +1,6 @@
 /*
   Das eine Skript der Website. Handgeschrieben, ohne Framework, unter 6 KB
-  (tests/design.test.mjs misst das). Es tut drei Dinge und sonst nichts:
+  (tests/design.test.mjs misst das). Es tut fuenf Dinge und sonst nichts:
 
   1. Meldet, dass es laeuft (html.bewegt) - erst dann versteckt globals.css
      die .hebe-Elemente bis zu ihrem Auftritt. Faellt das Skript aus, ist
@@ -24,9 +24,18 @@
      gemerkt fuer den Tab in sessionStorage, damit es auch nach einem Klick
      auf /preise noch da ist. Die App liest es in proxy.ts. Die Liste ist
      dieselbe wie in web/lib/marketing/herkunft.ts (Test haelt sie gleich).
+     Nach „Nicht merken" (5.) weder gemerkt noch weitergegeben.
+  5. Zeigt den Hinweis (components/Hinweis.tsx), bis der Browser eine
+     Antwort kennt. Die Antwort ist das einzige Dauerhafte der Website:
+     localStorage sx_hinweis, "ok" oder "nein".
 */
 (function () {
   var d = document;
+  var wahl = null;
+  var weiter = [];
+  try {
+    wahl = localStorage.getItem("sx_hinweis");
+  } catch {}
   try {
     var NAMEN = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "gclid", "gbraid", "wbraid", "fbclid", "ttclid"];
     var app = d.documentElement.getAttribute("data-app") || "";
@@ -39,24 +48,48 @@
     var von = "";
     try {
       von = d.referrer ? new URL(d.referrer).hostname : "";
-    } catch (e) {}
+    } catch {}
     if (von && !/(^|\.)sniixx\.com$/.test(von)) teile.push("h_ref=" + encodeURIComponent(von));
     var merk = "";
-    if (teile.length) {
-      teile.push("h_seite=" + encodeURIComponent(location.pathname));
-      merk = teile.join("&");
-      sessionStorage.setItem("sx_herkunft", merk);
-    } else merk = sessionStorage.getItem("sx_herkunft") || "";
+    if (wahl !== "nein") {
+      if (teile.length) {
+        teile.push("h_seite=" + encodeURIComponent(location.pathname));
+        merk = teile.join("&");
+        sessionStorage.setItem("sx_herkunft", merk);
+      } else merk = sessionStorage.getItem("sx_herkunft") || "";
+    }
     if (merk && app) {
       d.querySelectorAll("a[href]").forEach(function (a) {
         // Nur Knoepfe in die App — nie ein Link innerhalb der Website, auch
         // dann nicht, wenn die App-Adresse (Bau ohne NEXT_PUBLIC_APP_URL)
         // auf dieselbe Domain zeigt.
         if (a.href.indexOf(app + "/") !== 0 || a.host === location.host) return;
+        weiter.push([a, a.href]);
         a.href += (a.href.indexOf("?") < 0 ? "?" : "&") + merk;
       });
     }
-  } catch (e) {}
+  } catch {}
+  try {
+    var h = d.getElementById("hinweis");
+    if (h && !wahl) {
+      h.hidden = false;
+      h.addEventListener("click", function (e) {
+        var b = e.target.closest && e.target.closest("[data-hinweis]");
+        if (!b) return;
+        var w = b.getAttribute("data-hinweis");
+        h.hidden = true;
+        if (w === "nein") {
+          weiter.forEach(function (p) {
+            p[0].href = p[1];
+          });
+        }
+        try {
+          localStorage.setItem("sx_hinweis", w);
+          if (w === "nein") sessionStorage.removeItem("sx_herkunft");
+        } catch {}
+      });
+    }
+  } catch {}
   if (!("IntersectionObserver" in window)) return;
   var ruhig = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var hoehe = window.innerHeight || d.documentElement.clientHeight;

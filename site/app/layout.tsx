@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Schibsted_Grotesk } from "next/font/google";
 import "./globals.css";
 import Fuss from "@/components/Fuss";
+import Hinweis from "@/components/Hinweis";
 import Kopf from "@/components/Kopf";
 import { appUrl, indexieren, siteUrl } from "@/lib/app";
 import { vorschau } from "@/lib/metadaten";
@@ -77,6 +78,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <a href="#inhalt" className="sprung">
           Zum Inhalt
         </a>
+        {/* Gleich nach dem Sprung, vor der Kopfzeile: wer vorliest oder mit der
+            Tastatur geht, trifft den Hinweis zuerst — sichtbar steht er unten. */}
+        <Hinweis />
         <Kopf />
         <main id="inhalt" className="flex-1">
           {children}
