@@ -62,3 +62,13 @@ test("die Startseiten-Dateien sind da und lesbar", () => {
   assert.equal(fakten.teile.length, 3);
   for (const f of fakten.teile) assert.ok(nurText(parseMarkdown(f.text)[0].inhalt).length > 20, f.titel);
 });
+
+test("im Export steht die Anschrift im Impressum Zeile fuer Zeile, nicht in einer", { skip: existsSync(path.join(SITE, "out", "impressum.html")) ? false : "out/ fehlt — erst `npm run build`" }, () => {
+  // Bis zum 18.10.2026 lief sie als ein Satz durch („…Recht Inhaber: …“): der
+  // Absatz verband die Zeilen mit Leerzeichen. Jetzt traegt jede Zeile einen
+  // Backslash (web/content/impressum.md), und components/Markdown.tsx setzt <br>.
+  // React setzt jeden Textteil in <span>; fuer den Vergleich fallen die weg.
+  const html = readFileSync(path.join(SITE, "out", "impressum.html"), "utf8").split("<span>").join("").split("</span>").join("");
+  assert.ok(html.includes("Einzelfirma nach Schweizer Recht<br/>"), "nach der Rechtsform bricht die Zeile nicht um");
+  assert.ok(html.includes("Haltenstrasse 10<br/>5444 Künten<br/>Schweiz"), "Strasse, Ort und Land stehen nicht auf eigenen Zeilen");
+});
