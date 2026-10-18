@@ -324,6 +324,49 @@ test("abends kam die Rueckmeldung zum Training dazwischen: der Knopf gilt trotzd
   });
 });
 
+test("ergaenzen nach dem Abschluss: angehaengt bis zur Freigabe, neue Meldung an den Inhaber, danach eine klare Absage", async (t) => {
+  // Der Fall der ersten echten Bewertung (18.10.2026): nach der Zustimmung
+  // „… bitte auch noch zur Bewertung hinzufuegen“ — das Modell bestaetigte,
+  // gespeichert war nichts.
+  const a = await konto({ name: "Robin Beispiel" });
+  await frage(a.id);
+  await beantworteBewertung(a.id, "5");
+  await beantworteBewertung(a.id, "Sehr einfach und genau.");
+  await beantworteBewertung(a.id, "Mit Vornamen");
+  const vorher = await zeile(a.id);
+  assert.ok(vorher.gemeldetAm && vorher.telegram?.messageId, "die erste Meldung fehlt");
+
+  await t.test("der Satz wird angehaengt, ohne Modell; die alte Meldung ist ersetzt, die neue traegt den ganzen Text", async () => {
+    netz.telegram = [];
+    const r = await askCoach(a.id, "Top Trainer und die Trainings werden jeden Tag angepasst bitte auch noch zur Bewertung hinzufügen");
+    assert.ok(r.startsWith("Ergänzt. So steht deine Bewertung jetzt: «Sehr einfach und genau. Top Trainer und die Trainings werden jeden Tag angepasst»"), r);
+    assert.equal(netz.modell, 0);
+    const z = await zeile(a.id);
+    assert.equal(z.text, "Sehr einfach und genau. Top Trainer und die Trainings werden jeden Tag angepasst");
+    assert.ok(z.gemeldetAm, "keine neue Meldung");
+    assert.notEqual(z.telegram.messageId, vorher.telegram.messageId, "die neue Meldung hat keine eigene Nachricht");
+    const ersetzt = gesendet("editMessageText").find((m) => m.message_id === vorher.telegram.messageId);
+    assert.ok(ersetzt && /Ersetzt/.test(ersetzt.text), "die alte Meldung steht noch mit Knoepfen da");
+    assert.deepEqual(ersetzt.reply_markup, { inline_keyboard: [] });
+    const neu = gesendet().find((m) => /Bewertung · ★★★★★/.test(m.text ?? ""));
+    assert.ok(neu && neu.text.includes("Top Trainer"), "die neue Meldung traegt nicht den ganzen Text");
+    assert.equal(neu.reply_markup.inline_keyboard.flat().length, 2);
+  });
+
+  await t.test("nach der Freigabe: nichts geaendert, eine klare Absage statt einer Bestaetigung", async () => {
+    await entscheideBewertung(inhaber.chat, (await zeile(a.id)).id, "ja", { veroeffentlichen: async () => "–" });
+    const vorText = (await zeile(a.id)).text;
+    const r = await beantworteBewertung(a.id, "Zur Bewertung: Die Morgennachricht ist mein Lieblingsteil.");
+    assert.equal(r?.art, "zu-spaet");
+    assert.equal((await zeile(a.id)).text, vorText);
+  });
+
+  await t.test("ohne abgeschlossene Bewertung ist „Zur Bewertung: …“ keine Ergaenzung", async () => {
+    const leer = await konto();
+    assert.equal(await beantworteBewertung(leer.id, "Zur Bewertung: Die Morgennachricht ist mein Lieblingsteil."), null);
+  });
+});
+
 test("die Freigabe: nur der Admin, nur einmal, nur mit Zustimmung — auch ueber den Knopf im Coach-Bot", async (t) => {
   const zustimmend = await konto({ name: "Lena Beispiel" });
   await frage(zustimmend.id);

@@ -98,10 +98,50 @@ export function zustimmungsFrage(mitText: boolean): string {
   ].join("\n");
 }
 
+/** Wie man nach dem Abschluss noch etwas ergaenzt — dieselbe Form liest leseErgaenzung. */
+export const ERGAENZEN_HINWEIS = "Fällt dir noch etwas ein, schreib einfach «Zur Bewertung: …».";
+
 export function dankText(z: Zustimmung): string {
-  if (z === "vorname") return "Danke dir! Deine Bewertung erscheint mit deinem Vornamen auf sniixx.com, sobald wir sie gelesen haben.";
-  if (z === "anonym") return "Danke dir! Deine Bewertung erscheint ohne Namen auf sniixx.com, sobald wir sie gelesen haben.";
-  return "Danke dir! Deine Bewertung erscheint nicht einzeln auf der Website — sie zählt nur im Durchschnitt mit.";
+  if (z === "vorname") return `Danke dir! Deine Bewertung erscheint mit deinem Vornamen auf sniixx.com, sobald wir sie gelesen haben. ${ERGAENZEN_HINWEIS}`;
+  if (z === "anonym") return `Danke dir! Deine Bewertung erscheint ohne Namen auf sniixx.com, sobald wir sie gelesen haben. ${ERGAENZEN_HINWEIS}`;
+  return `Danke dir! Deine Bewertung erscheint nicht einzeln auf der Website — sie zählt nur im Durchschnitt mit. ${ERGAENZEN_HINWEIS}`;
+}
+
+/** Nach einer Ergaenzung: was jetzt dasteht, Wort fuer Wort — damit niemand glaubt, es stehe mehr da. */
+export function ergaenztText(text: string, z: string | null): string {
+  const weiter = darfErscheinen(z) ? "Wir lesen sie, bevor sie erscheint." : "Sie bleibt bei uns und zählt im Durchschnitt mit.";
+  return `Ergänzt. So steht deine Bewertung jetzt: «${text}» ${weiter}`;
+}
+
+/** Ergaenzen geht nur, solange der Inhaber noch nicht entschieden hat — sonst erschiene Ungelesenes. */
+export const ERGAENZEN_ZU_SPAET =
+  "Deine Bewertung ist schon gelesen und entschieden — ergänzen geht jetzt nicht mehr. In deinem Profil kannst du sie zurücknehmen oder löschen.";
+
+// Was nach der Ergaenzung als Inhalt uebrig bleiben muss: ein paar Woerter, keine Anweisung.
+const istInhalt = (s: string) => s.split(/\s+/).filter((w) => /[a-zäöüß]{2}/i.test(w)).length >= 3 && !/bewertung|rezension/i.test(s);
+
+/**
+ * Ein Satz, den der Athlet NACH dem Abschluss zur Bewertung hinzufuegen will
+ * (seit dem 18.10.2026 — die erste echte Bewertung endete mit „Top Trainer …
+ * bitte auch noch zur Bewertung hinzufuegen“, der Coach bestaetigte es, und
+ * gespeichert war nichts). Drei Formen: „Zur Bewertung: …“, „Ergaenze meine
+ * Bewertung: …“ und „… bitte auch noch zur Bewertung hinzufuegen“.
+ * Gibt den Satz zurueck — ohne die Anweisung — oder null.
+ */
+export function leseErgaenzung(roh: string): string | null {
+  const t = roh.replace(/\s+/g, " ").trim();
+  if (!t || t.length > TEXT_MAX + 80 || !/bewertung|rezension/i.test(t)) return null;
+  const formen: RegExp[] = [
+    /^(?:bitte\s+)?(?:noch\s+)?(?:zur|zu\s+meiner|für\s+die|fuer\s+die|in\s+die)\s+(?:bewertung|rezension)\s*(?:hinzufügen|hinzufuegen|ergänzen|ergaenzen|dazu)?\s*[:\-–—]\s*(.+)$/i,
+    /^(?:bitte\s+)?(?:ergänze|ergaenze|ergänz|ergaenz)\s+(?:(?:bitte|noch|meine|die)\s+)*(?:bewertung|rezension)\s*(?:um|mit)?\s*[:\-–—]?\s*(.+)$/i,
+    /^(.+?)[\s,;:.!\-–—]*(?:und\s+)?(?:bitte\s+)?(?:das\s+|dies\s+|den\s+satz\s+)?(?:auch\s+)?(?:noch\s+)?(?:zur|zu\s+meiner|zu\s+der|in\s+meine|in\s+die|bei\s+meiner|bei\s+der)\s+(?:bewertung|rezension)\s+(?:hinzu\s*fügen|hinzufügen|hinzufuegen|ergänzen|ergaenzen|dazu\s*(?:nehmen|schreiben|fügen|fuegen)?|anfügen|anfuegen|aufnehmen|mitnehmen|nehmen)(?:\s+bitte)?[\s.!]*$/i,
+  ];
+  for (const re of formen) {
+    const m = re.exec(t);
+    const satz = m?.[1]?.trim().replace(/^[\s,;:\-–—]+|[\s,;:\-–—]+$/g, "");
+    if (satz && istInhalt(satz)) return satz.slice(0, TEXT_MAX);
+  }
+  return null;
 }
 
 /** Eine Antwort, die keine ganze Zahl von 1 bis 5 ist: nachfragen, nichts speichern. */

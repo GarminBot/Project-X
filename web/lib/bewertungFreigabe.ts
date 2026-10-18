@@ -58,6 +58,16 @@ export async function meldeWennBereit(id: string, jetzt = new Date()): Promise<"
   const b = await beanspruecheMeldung(id, jetzt);
   if (!b) return "schon";
   try {
+    // Gab es schon eine Meldung (der Athlet hat danach ergaenzt): die alte als
+    // ersetzt markieren und ihre Knoepfe wegnehmen — entschieden wird nur auf
+    // dem ganzen Text.
+    if (b.telegram) {
+      const { vorname } = await bewerterAngaben(b.userId);
+      await schliesseBewertungsNachricht(
+        b.telegram as { chatId?: number; messageId?: number | null; bot?: unknown },
+        `Ersetzt — ${vorname || "der Athlet"} hat den Text ergänzt. Die neue Meldung mit dem ganzen Text steht darunter.`,
+      );
+    }
     const knoepfe = darfErscheinen(b.zustimmung)
       ? [[{ text: "✓ Zeigen", callback_data: `bf:j:${b.id}` }, { text: "✗ Nicht zeigen", callback_data: `bf:n:${b.id}` }]]
       : null;

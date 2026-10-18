@@ -200,3 +200,25 @@ test("die Website: Schnitt ueber ALLE, einzeln nur mit Zustimmung UND Freigabe, 
   assert.equal(darfErscheinen("nein"), false);
   assert.deepEqual(websiteStand([]), { anzahl: 0, schnitt: null, verteilung: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }, stimmen: [] });
 });
+
+// Ergaenzen nach dem Abschluss (18.10.2026): die erste echte Bewertung endete
+// mit diesem Satz — der Coach bestaetigte die Ergaenzung, gespeichert war nichts.
+test("Ergaenzen: der echte Satz vom 18.10., die Form aus dem Dank-Text — und was keine Ergaenzung ist", async () => {
+  const { leseErgaenzung, ERGAENZEN_HINWEIS, dankText } = await import("../lib/bewertung.ts");
+  const robin = "Top Trainer und die Trainings werden jeden Tag nach deiner Leistung und deiner Energie angepasst bitte auch noch zur Bewertung hinzufügen";
+  assert.equal(leseErgaenzung(robin), "Top Trainer und die Trainings werden jeden Tag nach deiner Leistung und deiner Energie angepasst");
+  // Die Form, die der Dank-Text nennt, muss gelesen werden — sonst fuehrt der Hinweis ins Leere.
+  assert.ok(dankText("vorname").includes(ERGAENZEN_HINWEIS), "der Dank nennt die Form zum Ergaenzen nicht");
+  assert.equal(leseErgaenzung("Zur Bewertung: Die Morgennachricht ist mein Lieblingsteil."), "Die Morgennachricht ist mein Lieblingsteil.");
+  assert.equal(leseErgaenzung("Ergänze meine Bewertung: der Plan passt sich wirklich jeden Tag an"), "der Plan passt sich wirklich jeden Tag an");
+  assert.equal(leseErgaenzung("Die Uhr-Übertragung klappt super, das noch zur Bewertung dazuschreiben"), "Die Uhr-Übertragung klappt super");
+  for (const nein of [
+    "Wie war eigentlich meine Bewertung?",
+    "bitte noch zur Bewertung hinzufügen",
+    "Ich will morgen 10 km laufen",
+    "Zur Bewertung: gut",
+    "Der Plan ist gut, die Bewertung kommt später",
+  ]) {
+    assert.equal(leseErgaenzung(nein), null, nein);
+  }
+});

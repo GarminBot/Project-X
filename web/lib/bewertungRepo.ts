@@ -77,6 +77,26 @@ export async function speichereZustimmung(id: string, userId: string, z: Zustimm
   return r.length > 0;
 }
 
+/**
+ * Ein Satz nach dem Abschluss (lib/bewertung.ts leseErgaenzung): angehaengt,
+ * solange der Inhaber noch nicht entschieden hat. `gemeldet_am` geht zurueck
+ * auf leer — er bekommt eine neue Meldung mit dem ganzen Text, die alte wird
+ * dabei als ersetzt markiert (lib/bewertungFreigabe.ts meldeWennBereit).
+ * null = keine abgeschlossene Bewertung; „zu-spaet“ = schon entschieden.
+ */
+export async function ergaenzeBewertung(userId: string, satz: string, jetzt = new Date()): Promise<{ status: "ergaenzt"; row: BewertungRow } | { status: "zu-spaet" } | null> {
+  const b = await bewertungVon(userId);
+  if (!b || b.wert == null || b.zustimmung == null) return null;
+  if (b.freigabe != null) return { status: "zu-spaet" };
+  const neu = (b.text ? `${b.text} ${satz}` : satz).slice(0, 600);
+  const [r] = await db
+    .update(bewertungen)
+    .set({ text: neu, textAm: jetzt, gemeldetAm: null })
+    .where(and(eq(bewertungen.id, b.id), isNull(bewertungen.freigabe), isNotNull(bewertungen.zustimmung)))
+    .returning();
+  return r ? { status: "ergaenzt", row: r } : { status: "zu-spaet" };
+}
+
 /** Die Meldung an den Inhaber beanspruchen — genau einmal je Bewertung. */
 export async function beanspruecheMeldung(id: string, jetzt = new Date()): Promise<BewertungRow | null> {
   const [r] = await db

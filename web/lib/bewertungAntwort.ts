@@ -17,22 +17,25 @@ import { addCoachMessage, getCoachMessages } from "./repo";
 import { ohneSprachMarker } from "./telegramDatei";
 import { fragtNach } from "./engines/quickReply";
 import {
+  ERGAENZEN_ZU_SPAET,
   OFFEN_TAGE,
   TEXT_FENSTER_MIN,
   TEXT_MAX,
   bewertungsSchritt,
   dankText,
+  ergaenztText,
   istOhneText,
   leseBewertung,
+  leseErgaenzung,
   leseZustimmung,
   textFrage,
   unklarText,
   zustimmungsFrage,
   type Schritt,
 } from "./bewertung";
-import { coachNachrichtenUm, offeneBewertung, speichereText, speichereWert, speichereZustimmung } from "./bewertungRepo";
+import { coachNachrichtenUm, ergaenzeBewertung, offeneBewertung, speichereText, speichereWert, speichereZustimmung } from "./bewertungRepo";
 
-export type BewertungsAntwort = { text: string; art: "wert" | "unklar" | "text" | "ohne-text" | "zustimmung" };
+export type BewertungsAntwort = { text: string; art: "wert" | "unklar" | "text" | "ohne-text" | "zustimmung" | "ergaenzung" | "zu-spaet" };
 
 /**
  * Kam nach der letzten Frage nach dem Wert nur, was nichts fragt? Dann gilt
@@ -69,6 +72,31 @@ export async function beantworteBewertung(
   const text = ohneSprachMarker(eingang).trim();
   // Kurzbefehle (/heute, /woche …) gehoeren nie zur Bewertung.
   if (!text || text.startsWith("/")) return null;
+
+  // Ein Satz NACH dem Abschluss („… bitte auch noch zur Bewertung hinzufuegen“,
+  // „Zur Bewertung: …“). Hier statt beim Modell: das hatte bei der ersten
+  // echten Bewertung (18.10.2026) bestaetigt, der Satz stehe jetzt drin —
+  // gespeichert war nichts.
+  const satz = leseErgaenzung(text);
+  if (satz) {
+    const e = await ergaenzeBewertung(userId, satz, jetzt);
+    if (e) {
+      const antwort: BewertungsAntwort =
+        e.status === "ergaenzt" ? { text: ergaenztText(e.row.text ?? satz, e.row.zustimmung), art: "ergaenzung" } : { text: ERGAENZEN_ZU_SPAET, art: "zu-spaet" };
+      await addCoachMessage(userId, "user", eingang);
+      await addCoachMessage(userId, "assistant", antwort.text);
+      if (e.status === "ergaenzt") {
+        try {
+          const { meldeWennBereit } = await import("./bewertungFreigabe");
+          await meldeWennBereit(e.row.id, jetzt);
+        } catch (err) {
+          console.error(`Bewertung ${e.row.id}: neue Meldung nach der Ergänzung fehlgeschlagen — der Takt holt sie nach:`, err);
+        }
+      }
+      return antwort;
+    }
+  }
+
   const b = await offeneBewertung(userId, jetzt);
   if (!b) return null;
 
