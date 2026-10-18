@@ -8,5 +8,13 @@
     "4": 0,
     "5": 1
   },
-  "stimmen": []
+  "stimmen": [
+    {
+      "wert": 5,
+      "text": "Sehr einfach aber genaue und präzise Antworten und das System sehr einfach zu verstehen 🙌🏼 Top Trainer und die Trainings werden jeden Tag nach deiner Leistung und deiner Energie angepasst",
+      "name": "Robin",
+      "sportart": "Laufsport",
+      "monat": "2026-10"
+    }
+  ]
 }
