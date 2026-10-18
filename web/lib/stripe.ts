@@ -1,11 +1,12 @@
 // Stripe — die eine Stelle, die mit Stripe spricht.
 //
-// Vier Dinge, sonst nichts: einen Kunden finden oder anlegen, eine
+// Fuenf Dinge, sonst nichts: einen Kunden finden oder anlegen, eine
 // Checkout-Sitzung fuer eines der zwei Abos bauen, das Kundenportal oeffnen
-// (Kuendigung, Zahlungsmittel, Rechnungen) und ein Webhook-Ereignis auf
-// Echtheit pruefen. Der Abo-ZUSTAND kommt nie von hier — den schreibt
-// ausschliesslich lib/stripeWebhook.ts aus den Ereignissen, damit es genau
-// einen Schreibpfad gibt.
+// (Kuendigung, Zahlungsmittel, Rechnungen), ein Webhook-Ereignis auf
+// Echtheit pruefen und — nur lesend — nachsehen, welche Zahlungsarten die
+// Kasse anbietet (leseKassenLage, fuer /admin/technik). Der Abo-ZUSTAND kommt
+// nie von hier — den schreibt ausschliesslich lib/stripeWebhook.ts aus den
+// Ereignissen, damit es genau einen Schreibpfad gibt.
 //
 // ── OHNE SCHLUESSEL LAEUFT ALLES WEITER ────────────────────────────────────
 //
@@ -344,4 +345,118 @@ export function leseStripeEvent(rohkoerper: string, signatur: string, webhookSec
   // constructEvent braucht keinen Schluessel — Stripe.webhooks ist statisch;
   // ueber eine Instanz mit Platzhalter-Schluessel bleibt es dieselbe Pruefung.
   return new Stripe("sk_platzhalter").webhooks.constructEvent(rohkoerper, signatur, webhookSecret);
+}
+
+// ── WAS DIE KASSE ANBIETET (nur lesend, fuer /admin/technik) ───────────────
+//
+// Am 11.10.2026 schloss ein Athlet ab und sah an der Kasse kein TWINT, obwohl
+// es auf der Website stand. Am Code lag es nicht: die Sitzung legt keine
+// Zahlungsarten fest, die Stripe-Fassung (2026-08-26.dahlia) ist juenger als
+// die, ab der TWINT Abos kann (2026-05-27.dahlia), die Preise sind in CHF.
+// Was Stripe anbietet, entscheidet allein das Konto: ob TWINT freigeschaltet
+// ist (TWINT prueft vorher die Website, bis dahin "pending"), ob es in der
+// Standard-Konfiguration eingeschaltet ist — und was eine Sitzung daraus
+// tatsaechlich machte. Das Letzte ist der Beweis: jede Checkout-Sitzung traegt
+// in payment_method_types, was sie angeboten hat.
+//
+// Ohne diese Anzeige blieb nur der Blick ins Stripe-Dashboard — und der zeigt
+// den heutigen Stand, nicht den der Sitzung, bei der es fehlte.
+
+/** Die Namen, wie sie an der Kasse stehen. Unbekanntes bleibt beim Stripe-Namen. */
+const ZAHLUNGSART_NAME: Record<string, string> = {
+  card: "Karte",
+  twint: "TWINT",
+  link: "Link",
+  apple_pay: "Apple Pay",
+  google_pay: "Google Pay",
+  paypal: "PayPal",
+  klarna: "Klarna",
+  sepa_debit: "SEPA-Lastschrift",
+  revolut_pay: "Revolut Pay",
+  amazon_pay: "Amazon Pay",
+};
+
+export function zahlungsartName(typ: string): string {
+  return ZAHLUNGSART_NAME[typ] ?? typ;
+}
+
+export type KassenSitzung = { am: Date; status: string | null; angeboten: string[] };
+
+export type KassenLage =
+  | { ok: false; grund: string }
+  | {
+      ok: true;
+      /** Die Freischaltung durch Stripe/TWINT — "pending", solange TWINT die Website prueft. */
+      twintFreischaltung: "active" | "pending" | "inactive" | "unbekannt";
+      /** In der Standard-Konfiguration: verfuegbar UND eingeschaltet. null = keine Standard-Konfiguration gefunden. */
+      twintEingeschaltet: boolean | null;
+      /** Alles, was die Standard-Konfiguration anbietet (verfuegbar und an), in Stripe-Namen. */
+      eingeschaltet: string[];
+      /** Die juengsten Checkout-Sitzungen, neueste zuerst — was sie tatsaechlich angeboten haben. */
+      sitzungen: KassenSitzung[];
+    };
+
+type Anzeige = { available?: boolean; display_preference?: { value?: string | null } | null };
+
+/**
+ * Reine Auswertung der drei Antworten — ohne Netz pruefbar. Die Konfiguration
+ * ist ein Objekt mit einem Eintrag je Zahlungsart ({ available, display_preference });
+ * alles andere darin (id, active, is_default, name …) ist kein Eintrag.
+ */
+export function kassenLageAus(p: {
+  freischaltung: string | null | undefined;
+  konfigurationen: Array<Record<string, unknown> & { is_default?: boolean; active?: boolean }>;
+  sitzungen: Array<{ created: number; status?: string | null; payment_method_types?: string[] | null }>;
+}): KassenLage & { ok: true } {
+  const standard =
+    p.konfigurationen.find((k) => k.is_default && k.active !== false) ?? p.konfigurationen.find((k) => k.is_default) ?? null;
+  const eingeschaltet: string[] = [];
+  if (standard) {
+    for (const [typ, wert] of Object.entries(standard)) {
+      if (!wert || typeof wert !== "object" || Array.isArray(wert)) continue;
+      const a = wert as Anzeige;
+      if (typeof a.available !== "boolean") continue;
+      if (a.available && a.display_preference?.value === "on") eingeschaltet.push(typ);
+    }
+  }
+  const f = p.freischaltung;
+  return {
+    ok: true,
+    twintFreischaltung: f === "active" || f === "pending" || f === "inactive" ? f : "unbekannt",
+    twintEingeschaltet: standard ? eingeschaltet.includes("twint") : null,
+    eingeschaltet,
+    sitzungen: p.sitzungen.map((s) => ({
+      am: new Date(s.created * 1000),
+      status: s.status ?? null,
+      angeboten: [...(s.payment_method_types ?? [])],
+    })),
+  };
+}
+
+/**
+ * Liest Freischaltung, Standard-Konfiguration und die letzten fuenf
+ * Checkout-Sitzungen. WIRFT NIE — die Admin-Seite soll auch dann laden, wenn
+ * Stripe gerade nicht antwortet. Kurze Frist und keine Wiederholung: es ist
+ * eine Anzeige, kein Zahlungsweg.
+ */
+export async function leseKassenLage(): Promise<KassenLage> {
+  if (!stripeKonfiguriert().ok) return { ok: false, grund: "Stripe ist nicht eingerichtet." };
+  const opts = { timeout: 8_000, maxNetworkRetries: 0 };
+  try {
+    const stripe = stripeClient();
+    const [konto, konfigurationen, sitzungen] = await Promise.all([
+      stripe.accounts.retrieveCurrent(undefined, opts),
+      stripe.paymentMethodConfigurations.list({ limit: 20 }, opts),
+      stripe.checkout.sessions.list({ limit: 5 }, opts),
+    ]);
+    return kassenLageAus({
+      freischaltung: konto.capabilities?.twint_payments ?? null,
+      konfigurationen: konfigurationen.data as unknown as Array<Record<string, unknown> & { is_default?: boolean; active?: boolean }>,
+      sitzungen: sitzungen.data,
+    });
+  } catch (err) {
+    const text = err instanceof Error ? err.message : String(err);
+    console.error("[Stripe] Kassen-Lage nicht lesbar:", text);
+    return { ok: false, grund: `Stripe hat nicht geantwortet: ${text}` };
+  }
 }

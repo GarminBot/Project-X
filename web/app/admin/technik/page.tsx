@@ -86,6 +86,7 @@ import { leseNutzungsReport } from "@/lib/usage";
 import { bewerte, BUDGET_USD, NOTBREMSE_FAKTOR, NOTBREMSE_USD } from "@/lib/budget";
 import { probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
 import { formatUsd } from "@/lib/pricing";
+import { leseKassenLage, zahlungsartName } from "@/lib/stripe";
 import { modellKurz } from "@/lib/modelRouting";
 import SubmitButton from "@/components/SubmitButton";
 import AlleAufklappen from "@/components/admin/AlleAufklappen";
@@ -318,6 +319,9 @@ export default async function AdminTechnikPage({
 }) {
   await requireAdmin();
   const { u, frage, nachricht, fehler, gespeichert, probe, alleVars } = await searchParams;
+  // Der einzige Stripe-Aufruf der Seite: frueh gestartet, damit er neben den
+  // Datenbankabfragen laeuft statt danach. Wirft nie (leseKassenLage).
+  const kassenLageVersprochen = leseKassenLage();
 
   const athleten = await listAthletes();
   const orAktiv = openrouterAktiv();
@@ -394,6 +398,10 @@ export default async function AdminTechnikPage({
   // hat (Telegram-Webhook, Strava-Subscription) — nur aus der eigenen
   // Aufzeichnung, kein Netzaufruf beim Seitenaufbau.
   const registrierungen = await registrierungsLage();
+  const kasse = await kassenLageVersprochen;
+  const kassenZeit = (d: Date) =>
+    d.toLocaleString("de-CH", { timeZone: "Europe/Zurich", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  const SITZUNG_STATUS: Record<string, string> = { complete: "abgeschlossen", open: "offen", expired: "abgelaufen" };
 
   // Umgebungsvariablen: gelesen im laufenden Prozess, weil sie nur dort
   // existieren. Der Rechnername der Anfrage macht den entscheidenden
@@ -2017,6 +2025,49 @@ export default async function AdminTechnikPage({
             </li>
           ))}
         </ul>
+      </Karte>
+
+      <Karte
+        titel="Kasse und Zahlungsarten"
+        unter="Was Stripe an der Kasse anbietet — direkt aus Stripe gelesen, nur lesend. Die letzten Sitzungen zeigen, was ein Athlet beim Abschluss wirklich zur Auswahl hatte."
+      >
+        {!kasse.ok ? (
+          <Zeile k="Stripe" v={kasse.grund} ton="warn" />
+        ) : (
+          <div>
+            <Zeile
+              k="TWINT freigeschaltet"
+              v={
+                kasse.twintFreischaltung === "active"
+                  ? "aktiv"
+                  : kasse.twintFreischaltung === "pending"
+                    ? "ausstehend — TWINT prüft die Website"
+                    : kasse.twintFreischaltung === "inactive"
+                      ? "nicht aktiv"
+                      : "unbekannt"
+              }
+              ton={kasse.twintFreischaltung === "active" ? "gut" : kasse.twintFreischaltung === "inactive" ? "schlecht" : "warn"}
+            />
+            <Zeile
+              k="TWINT eingeschaltet (Standard-Konfiguration)"
+              v={kasse.twintEingeschaltet === null ? "keine Standard-Konfiguration gefunden" : kasse.twintEingeschaltet ? "ja" : "nein — Stripe → Einstellungen → Zahlungsmethoden"}
+              ton={kasse.twintEingeschaltet ? "gut" : kasse.twintEingeschaltet === null ? "warn" : "schlecht"}
+            />
+            <Zeile k="Eingeschaltet" v={kasse.eingeschaltet.map(zahlungsartName).join(", ") || "nichts"} />
+            {kasse.sitzungen.length === 0 ? (
+              <Zeile k="Letzte Sitzungen" v="noch keine" />
+            ) : (
+              kasse.sitzungen.map((s) => (
+                <Zeile
+                  key={s.am.toISOString()}
+                  k={`Kasse vom ${kassenZeit(s.am)}${s.status ? ` (${SITZUNG_STATUS[s.status] ?? s.status})` : ""}`}
+                  v={s.angeboten.map(zahlungsartName).join(", ") || "—"}
+                  ton={s.angeboten.includes("twint") ? "gut" : "warn"}
+                />
+              ))
+            )}
+          </div>
+        )}
       </Karte>
 
       {gewaehlt && (
