@@ -37,7 +37,7 @@ export function erlaubteTage(p: Preisliste = PREISLISTE): number[] {
 export function preislisteText(p: Preisliste = PREISLISTE): string {
   return [
     "## Preisliste (aus dem Code — die einzigen Zahlen für Angebote)",
-    `- Abo: ${p.monatChf} CHF pro Monat oder ${p.jahrChf} CHF pro Jahr. Zahlung per Karte, jederzeit kündbar zum Periodenende. TWINT nicht erwähnen — es ist an der Kasse noch nicht eingeschaltet (CLAUDE.md, Betreiber-Schritte).`,
+    `- Abo: ${p.monatChf} CHF pro Monat oder ${p.jahrChf} CHF pro Jahr. Zahlung mit TWINT oder Karte (TWINT ist seit Oktober 2026 an der Kasse eingeschaltet), jederzeit kündbar zum Periodenende.`,
     `- Probezeit: ${p.probezeitTage} Tage kostenlos, ohne Karte, ab Abschluss der Einrichtung.`,
     `- Empfehlung: Wer mit dem Code eines zahlenden Athleten kommt, bekommt ${p.bonusTage} Probetage zusätzlich. Wer wirbt, bekommt einen Monat gutgeschrieben, sobald der Geworbene zum ersten Mal bezahlt hat (nach einer Haltefrist, begrenzte Anzahl pro Jahr).`,
     "- Es gibt keine Rabatte, Gutscheine, Aktionen oder Gratis-Monate ausser diesen. Erfinde keine.",

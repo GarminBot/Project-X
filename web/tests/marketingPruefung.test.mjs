@@ -99,10 +99,11 @@ test("Laengen der Plattformen: Google-Titel 30, Beschreibung 90", () => {
   assert.equal(urteil(`${"#lauf ".repeat(31)}`, "instagram"), "sperren");
 });
 
-test("Preisliste im Prompt: aus dem Code, und ohne TWINT (an der Kasse noch aus)", () => {
+test("Preisliste im Prompt: aus dem Code, mit TWINT und Karte (TWINT seit Oktober 2026 an der Kasse)", () => {
   const t = preislisteText();
   assert.ok(t.includes(`${PREISLISTE.monatChf} CHF`) && t.includes(`${PREISLISTE.jahrChf} CHF`));
-  assert.match(t, /TWINT nicht erwähnen/);
+  assert.match(t, /TWINT oder Karte/);
+  assert.doesNotMatch(t, /TWINT nicht erwähnen/, "die alte Sperre aus der Zeit vor der Freischaltung");
   assert.match(t, /Erfinde keine/);
 });
 

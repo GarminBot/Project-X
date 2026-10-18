@@ -8,7 +8,7 @@ Ohne Abo pausiert der Coach — keine Nachrichten, kein Chat, kein neuer Plan. D
 
 ## Was kostet Sniixx?
 
-{{preis_monat}} CHF im Monat oder {{preis_jahr}} CHF im Jahr, nach {{probezeit_tage}} Tagen Probezeit. Karte oder TWINT, über Stripe. Alles Weitere unter [Preise](/preise).
+{{preis_monat}} CHF im Monat oder {{preis_jahr}} CHF im Jahr, nach {{probezeit_tage}} Tagen Probezeit. Mit TWINT oder Karte, über Stripe. Alles Weitere unter [Preise](/preise).
 
 ## Kann ich jederzeit kündigen?
 

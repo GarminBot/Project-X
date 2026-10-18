@@ -5,8 +5,8 @@
 kicker: Preise
 seitentitel: Preise
 titel: Ein Preis, zwei Laufzeiten.
-untertitel: {{probezeit_tage}} Tage kostenlos, ohne Karte. Danach {{preis_monat}} CHF im Monat oder {{preis_jahr}} CHF im Jahr.
-beschreibung: Sniixx kostet {{preis_monat}} CHF pro Monat oder {{preis_jahr}} CHF pro Jahr, nach {{probezeit_tage}} Tagen Probezeit ohne Karte. Karte und TWINT, kündbar zum Periodenende.
+untertitel: {{probezeit_tage}} Tage kostenlos, ohne Karte. Danach {{preis_monat}} CHF im Monat oder {{preis_jahr}} CHF im Jahr — bezahlt mit TWINT oder Karte.
+beschreibung: Sniixx kostet {{preis_monat}} CHF pro Monat oder {{preis_jahr}} CHF pro Jahr, nach {{probezeit_tage}} Tagen Probezeit ohne Karte. Mit TWINT oder Karte, kündbar zum Periodenende.
 link: Alles zu Preisen und Abo
 ---
 
@@ -22,7 +22,7 @@ Ohne Abo pausiert der Coach: keine Nachrichten, kein Chat, kein neuer Plan. Dein
 
 ## Zahlung und Kündigung
 
-Bezahlt wird über Stripe, per Kreditkarte oder TWINT. Deine Zahlungsdaten gibst du dort ein, Sniixx sieht sie nie. Die Rechnung kommt per E-Mail.
+Bezahlt wird mit TWINT oder Kreditkarte, über Stripe. Mit TWINT bestätigst du das Abo einmal in der TWINT-App; die Verlängerungen bucht Stripe danach von dort ab. Deine Zahlungsdaten gibst du bei Stripe ein, Sniixx sieht sie nie. Die Rechnung kommt per E-Mail.
 
 Kündbar jederzeit zum Ende der laufenden Periode, über das Kundenportal in der App. Danach wird nichts mehr belastet; der Zugang bleibt bis zum Periodenende. Schlägt eine Zahlung fehl, bleibt der Zugang {{zahlungsverzug_tage}} Tage bestehen, dann pausiert der Coach, bis die Zahlung nachgeholt ist.
 

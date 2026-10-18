@@ -94,7 +94,7 @@ export default async function AboSeite({
         </h1>
         <p className="max-w-[68ch] text-[15px] leading-relaxed text-muted">
           {PROBEZEIT_TAGE} Tage Probezeit ohne Karte. Danach {PREISE.monat.chf} CHF im Monat oder {PREISE.jahr.chf} CHF im Jahr — kündbar
-          jederzeit zum Ende der Laufzeit, Zahlung per Kreditkarte oder TWINT.
+          jederzeit zum Ende der Laufzeit, bezahlt mit TWINT oder Kreditkarte.
         </p>
       </header>
 
@@ -217,7 +217,12 @@ export default async function AboSeite({
               <SubmitButton className={PRIMAER} disabled={!konfiguration.ok} pendingText="Es geht zu Stripe…">
                 Weiter zur Zahlung
               </SubmitButton>
-              <span className="text-[13px] text-muted">Es geht zu Stripe. Sniixx sieht deine Karten- oder TWINT-Daten nicht.</span>
+              {/* TWINT sichtbar am Knopf (Wunsch 18.10.2026) — der Athlet soll vor Stripe wissen, dass es geht. */}
+              <span className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
+                <span className="chip">TWINT</span>
+                <span className="chip">Karte</span>
+                Es geht zu Stripe. Sniixx sieht deine Zahlungsdaten nicht.
+              </span>
             </div>
           </form>
 
