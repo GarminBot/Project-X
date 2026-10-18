@@ -46,8 +46,11 @@ import { ZAHLEN } from "@/lib/zahlen";
  */
 export function generateMetadata(): Metadata {
   const { kopf } = inhalt("start/hero.md");
+  // Der Seitentitel hat ein eigenes Feld (seit 18.10.2026): die Ueberschrift darf
+  // frei formuliert sein, der Titel fuer die Suche traegt "Trainingsplan".
+  const seitentitel = kopf.seitentitel || kopf.titel;
   return {
-    title: { absolute: kopf.titel ? `Sniixx — ${kopf.titel}` : "Sniixx" },
+    title: { absolute: seitentitel ? `Sniixx — ${seitentitel}` : "Sniixx" },
     description: kopf.beschreibung || kopf.untertitel || undefined,
     alternates: { canonical: kanonisch("/") },
     openGraph: vorschau("/"),

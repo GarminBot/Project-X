@@ -4,7 +4,7 @@ untertitel: Wer hinter Sniixx steht, wer dein Vertragspartner ist und wie du den
 beschreibung: Impressum von Sniixx — Sniixx Intelligence, Einzelfirma, Inhaber Fynn Zumstein, Künten, Schweiz.
 ---
 
-Stand: 13. Oktober 2026
+Stand: 18. Oktober 2026
 
 ## Anbieter und Vertragspartner
 
@@ -17,11 +17,11 @@ Schweiz
 
 E-Mail: [info@sniixx.com](mailto:info@sniixx.com)
 
-Sniixx Intelligence betreibt die Website sniixx.com, die Web-App Sniixx und die iOS-App „Sniixx Sync". Vertragspartner für alle Abos ist Fynn Zumstein, Sniixx Intelligence. Sniixx Intelligence ist nicht im Handelsregister eingetragen.
+Sniixx Intelligence betreibt die Website sniixx.com, die Web-App Sniixx und die iOS-App „Sniixx Sync". Vertragspartner für alle Abos ist Fynn Zumstein, Sniixx Intelligence.
 
 ## Was Sniixx ist — und was nicht
 
-Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Er rechnet aus deinen Trainings- und Gesundheitsdaten nach festen Regeln einen Trainingsplan und Hinweise, die ein Sprachmodell in Worte fasst. **Sniixx ist keine medizinische Anwendung**, stellt keine Diagnosen und ersetzt keinen Arzt. Bei Schmerzen, Krankheitszeichen oder Zweifeln an deiner Belastbarkeit gehört die Entscheidung zu einer Ärztin oder einem Arzt, nicht zur App.
+Sniixx ist eine Trainingsplan-App für Ausdauer- und Fitnesssport. Sie rechnet aus deinen Trainings- und Gesundheitsdaten nach festen Regeln einen Trainingsplan und Hinweise, die ein Sprachmodell in Worte fasst. **Sniixx ist keine medizinische Anwendung**, stellt keine Diagnosen und ersetzt keinen Arzt. Bei Schmerzen, Krankheitszeichen oder Zweifeln an deiner Belastbarkeit gehört die Entscheidung zu einer Ärztin oder einem Arzt, nicht zur App.
 
 ## Preise und Zahlung
 
