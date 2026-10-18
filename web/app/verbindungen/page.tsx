@@ -268,7 +268,12 @@ const PROVIDERS: Provider[] = [
   {
     id: "apple_health",
     name: "Apple Health",
-    description: "Schlaf, Ruhepuls, Trainings, Cronometer — über die Sync-App",
+    // Die Apps in der Klammer kommen ueber Apple Health mit (lib/healthkit/
+    // typen.ts herkunftsName, Ernaehrung: EXTERNE_TAGESBILANZ_QUELLEN). Sie
+    // stehen hier, weil sie sonst niemand findet — bis zum 18.10.2026 hiessen
+    // Cronometer und Withings weiter unten "Geplant.", obwohl beide liefen.
+    description:
+      "Apple Watch — und was andere Apps in Apple Health ablegen (Cronometer, MyFitnessPal, Yazio, Withings): Schlaf mit Phasen, Ruhepuls, HRV, Trainings, Gewicht, Körperfett, Ernährung. Über die Sync-App.",
     kind: "apple-health",
     envReady: true, // braucht keine eigenen API-Keys — die Sync-App koppelt sich per Token
     setupNote:
@@ -294,15 +299,6 @@ const PROVIDERS: Provider[] = [
     setupNote:
       "App registrieren auf entra.microsoft.com (Azure) → Redirect-URI <APP_URL>/api/connections/microsoft-calendar/callback, Kontotyp „Beliebiges Organisations- UND persönliches Konto\“, Berechtigung Calendars.Read (delegiert) → MICROSOFT_CLIENT_ID/SECRET in .env.local. Bei einem Firmenkonto kann die IT-Abteilung eine Freigabe verlangen — dann erscheint beim Verbinden ein Hinweis statt des Zustimmungsbildschirms.",
   },
-];
-
-// Weitere Anbieter aus athletedata.health's Stack, ehrlich als "geplant"
-// markiert — kein vorgetäuschter Verbinden-Button ohne Funktion dahinter.
-const PLANNED_PROVIDERS: { name: string; description: string; requires: string }[] = [
-  { name: "TrainingPeaks", description: "Strukturierte Workouts, TSS/CTL", requires: "TrainingPeaks API — Partner-Zugang nötig" },
-  { name: "Intervals.icu", description: "Trainingslast, Leistungsdaten", requires: "Intervals.icu API-Key (unkompliziert, kein Partner-Zugang)" },
-  { name: "MyFitnessPal / Cronometer", description: "Ernährungs-Tracking als Ergänzung zur Foto-Analyse", requires: "Beide ohne offene Partner-API — nur Export/Import möglich" },
-  { name: "Withings", description: "Gewicht, Körperzusammensetzung", requires: "Withings Health API (OAuth2), kostenlose Entwickler-Registrierung" },
 ];
 
 /**
@@ -1125,16 +1121,24 @@ export default async function VerbindungenPage({
       </div>
 
       {/* ── NOCH NICHT VERFUEGBAR ────────────────────────────────────────── */}
-      {/* Nicht freigeschaltete und geplante Anbieter in EINEM zugeklappten
-          Block: Namen, die heute nichts tun, verdienen keine Zeilen mit
-          Verbinden-Knopf. Der Betreiber sieht darin, was jeweils fehlt. */}
-      {gesperrte.length + PLANNED_PROVIDERS.length > 0 && (
+      {/* Nicht freigeschaltete Anbieter in EINEM zugeklappten Block: Namen,
+          die heute nichts tun, verdienen keine Zeilen mit Verbinden-Knopf.
+          Der Betreiber sieht darin, was jeweils fehlt.
+
+          Nur, was aus envReady folgt — keine handgefuehrte Liste daneben. Bis
+          zum 18.10.2026 standen hier vier "geplante" Anbieter aus der ersten
+          Session (Vorlage athletedata.health), und alle vier stimmten nicht
+          mehr: Cronometer/MyFitnessPal und Withings liefen ueber Apple Health,
+          Intervals.icu war oben schon verbindbar, TrainingPeaks nie beantragt.
+          Ein "Geplant." ohne Plan ist dieselbe Unwahrheit wie ein Knopf ohne
+          Funktion. */}
+      {gesperrte.length > 0 && (
         <div className="rise rise-4">
           <details className="group border-t border-hairline pt-4">
             <summary className={aufklapperKopf}>
               <Chevron />
               <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">
-                Noch nicht verfügbar · {gesperrte.length + PLANNED_PROVIDERS.length}
+                Noch nicht verfügbar · {gesperrte.length}
               </span>
             </summary>
             <ul className="mt-2 divide-y divide-hairline pl-6">
@@ -1152,14 +1156,6 @@ export default async function VerbindungenPage({
                       Noch nicht freigeschaltet.
                     </p>
                   )}
-                </li>
-              ))}
-              {PLANNED_PROVIDERS.map((p) => (
-                <li key={p.name} className="py-2">
-                  <p className="text-[13.5px] text-ink">
-                    {p.name} <span className="text-muted">— {p.description}</span>
-                  </p>
-                  <p className="mt-0.5 text-[12px] text-faint">{istAdmin ? `Braucht: ${p.requires}` : "Geplant."}</p>
                 </li>
               ))}
             </ul>

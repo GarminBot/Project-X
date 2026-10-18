@@ -56,7 +56,7 @@ test("verbundene Quellen sind Aufklapper, die Rueckmeldung eines Sprungs (fokus)
   assert.ok(s.includes("die ersten Daten kommen mit dem nächsten Abruf"));
 });
 
-test("nicht freigeschaltete und geplante Anbieter stehen in EINEM zugeklappten Block, nicht als Zeilen", () => {
+test("nicht freigeschaltete Anbieter stehen in EINEM zugeklappten Block, nicht als Zeilen — und nur sie", () => {
   const s = lies("app/verbindungen/page.tsx");
   // Die Zusage ist die TRENNUNG nach envReady, nicht ihre Schreibweise. Bis
   // zum 11.09.2026 stand hier die woertliche Zeile mit `byProvider.has` —
@@ -65,12 +65,33 @@ test("nicht freigeschaltete und geplante Anbieter stehen in EINEM zugeklappten B
   // Zusage unveraendert galt.
   assert.match(s, /const offene = sichtbareProvider\.filter\(\(p\) => !istAktiv\(p\) && p\.envReady\)/);
   assert.match(s, /const gesperrte = sichtbareProvider\.filter\(\(p\) => !istAktiv\(p\) && !p\.envReady\)/);
-  assert.match(s, /Noch nicht verfügbar · \{gesperrte\.length \+ PLANNED_PROVIDERS\.length\}/);
-  // Der Block ist ein details OHNE open — zugeklappt ist die Vorgabe.
   const block = s.slice(s.indexOf("NOCH NICHT VERFUEGBAR"), s.indexOf("Betriebsdiagnose"));
+  // Der Block bildet NUR `gesperrte` ab. Bis zum 18.10.2026 stand daneben eine
+  // Handliste "geplanter" Anbieter, und alle vier Eintraege waren veraltet —
+  // Cronometer und Withings liefen ueber Apple Health, Intervals.icu stand
+  // oben als verbindbar. Was aus der Konfiguration folgt, kann so nicht altern.
+  const listen = [...block.matchAll(/\{([\w.]+)\.map\(/g)].map((m) => m[1]);
+  assert.deepEqual(listen, ["gesperrte"], `der Block zeigt wieder eine zweite Liste: ${listen.join(", ")}`);
+  assert.match(block, /Noch nicht verfügbar · \{gesperrte\.length\}/);
+  // Der Block ist ein details OHNE open — zugeklappt ist die Vorgabe.
   assert.match(block, /<details className="group border-t border-hairline pt-4">/);
   // Betreiber-Notizen (Umgebungsvariablen, Portale) sieht nur der Admin.
   assert.match(block, /istAdmin \? \(/);
+});
+
+test("Apple Health nennt die Apps, die darueber mitkommen — wer Cronometer nutzt, findet es", () => {
+  // Die Ernaehrungs-Apps, deren Tagesbilanz der Code als solche erkennt
+  // (db/schema.ts). Kommt eine dazu, gehoert sie auch in die Zeile — sonst
+  // steht sie wieder nirgends. Aus dem Quelltext gelesen statt importiert:
+  // der Import des Schemas kostete hier 36 s.
+  const roh = lies("db/schema.ts").match(/EXTERNE_TAGESBILANZ_QUELLEN[^=]*=\s*new Set\((\[[^\]]*\])\)/)?.[1];
+  assert.ok(roh, "EXTERNE_TAGESBILANZ_QUELLEN nicht gefunden — Schreibweise in db/schema.ts geaendert?");
+  const s = lies("app/verbindungen/page.tsx");
+  const eintrag = s.slice(s.indexOf('id: "apple_health"'), s.indexOf('id: "google_calendar"'));
+  const beschreibung = eintrag.match(/description:\s*"([^"]+)"/)?.[1] ?? "";
+  for (const app of [...JSON.parse(roh), "Withings"]) {
+    assert.ok(beschreibung.includes(app), `Apple-Health-Zeile nennt ${app} nicht: "${beschreibung}"`);
+  }
 });
 
 test("Apple Health: nur die Sync-App — Kurzbefehl und Export-App sind samt Libs weg", () => {

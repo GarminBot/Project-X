@@ -161,7 +161,7 @@ export default function AppleHealthConnect({
           </li>
           <li>
             In der App <strong className="text-ink">Alle aktivieren</strong> antippen. Ab dann liefert sie von
-            selbst — auch Cronometer, wenn es in Apple Health schreibt.
+            selbst — auch, was Cronometer, MyFitnessPal, Yazio oder die Withings-Waage in Apple Health ablegen.
           </li>
         </ol>
       </div>

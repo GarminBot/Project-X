@@ -55,7 +55,7 @@ const OAUTH = [
 // Brauchen einen eigenen Schritt auf /verbindungen.
 const MIT_UMWEG = [
   { id: "garmin", name: "Garmin Connect", was: "Trainings, Schlaf, HRV, Body Battery — und Trainings auf die Uhr" },
-  { id: "apple_health", name: "Apple Health", was: "Schlaf, Puls, Gewicht, Cronometer-Nährwerte" },
+  { id: "apple_health", name: "Apple Health", was: "Schlaf, Puls, Gewicht, Nährwerte aus Cronometer oder MyFitnessPal" },
   { id: "apple_calendar", name: "iCloud Kalender", was: "Termine" },
   // Indoor-Plattformen: Passwort-Login, deshalb hier und nicht bei den
   // OAuth-Anbietern. Der Zusatz sagt, was der Athlet wissen muss, BEVOR er

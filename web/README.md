@@ -68,10 +68,12 @@ Auf `/verbindungen`:
   produktivem Einsatz gegen [developer.whoop.com](https://developer.whoop.com) prüfen.
 - **Oura Ring** — OAuth2, "Jetzt synchronisieren" holt Schlaf/HRV/Readiness.
   Ebenfalls **ungetestet**, gegen [cloud.ouraring.com/docs](https://cloud.ouraring.com/docs) prüfen.
-- **Apple Health** — HealthKit hat keine Web-API. Stattdessen erzeugt "Verbinden"
-  ein persönliches Zugriffstoken; eine iOS-Kurzbefehle-Automatisierung schickt
-  damit täglich Schlaf/Ruhepuls/HRV an `app/api/connections/apple-health/ingest`.
-  Anleitung erscheint direkt nach dem Klick.
+- **Apple Health** — HealthKit hat keine Web-API. Der Weg ist die eigene
+  Sync-App (`ios-sync/`, TestFlight), gekoppelt per QR-Code oder Ein-Tipp-Link;
+  welche Typen sie liest, bestimmt der Server (`lib/healthkit/typen.ts`). Sie
+  bringt auch mit, was andere Apps in Apple Health ablegen: Ernährung aus
+  Cronometer, MyFitnessPal und Yazio (Tagesbilanz), Gewicht und Körperfett von
+  der Withings-Waage. Der Kurzbefehl von früher wird nicht mehr angeboten.
 - **Telegram** — "Verbinden" zeigt einen Ein-Klick-Link (`t.me/<bot>?start=CODE`), der den
   Bot direkt öffnet — auf dem Handy reicht Antippen von "Start", kein Eintippen von `/link`
   nötig. Setzt `TELEGRAM_BOT_USERNAME` voraus; ohne das fällt die Seite auf den manuellen
@@ -83,9 +85,10 @@ Auf `/verbindungen`:
   Connect alles, was ein Android-Telefon sonst sammelt (Zepp/Amazfit, Samsung,
   Xiaomi). Google-OAuth über ein eigenes Cloud-Projekt, alle Scopes nur lesend,
   Herkunft je Tag in `health_metrics.origin`. Einrichtung: DEPLOYMENT.md 10h.
-- **Weitere Anbieter** (TrainingPeaks, MyFitnessPal/Cronometer, Withings) stehen
-  als ehrlich markierte "geplant"-Einträge auf der Seite — keine vorgetäuschte
-  Funktion, aber mit Hinweis, was für eine echte Anbindung nötig wäre.
+- **Keine "geplant"-Liste mehr** (seit 18.10.2026): "Noch nicht verfügbar"
+  auf `/verbindungen` zeigt nur, was aus fehlenden Zugangsdaten folgt. Die
+  frühere Handliste (TrainingPeaks, Intervals.icu, MyFitnessPal/Cronometer,
+  Withings) war veraltet — zwei davon liefen längst über Apple Health.
 
 **iMessage wird bewusst nicht unterstützt** — es gibt keine offizielle API dafür;
 inoffizielle Bridges verletzen Apples Nutzungsbedingungen.
