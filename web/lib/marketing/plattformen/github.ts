@@ -1,10 +1,13 @@
 // GitHub: Wissensartikel als Datei in site/content/wissen/ — die Website ist
 // ein statischer Export aus dem Repo, ein neuer Artikel ist also ein Commit.
+// Seit dem 18.10.2026 dazu GENAU EINE weitere Datei: die Bewertungen
+// (site/content/bewertungen.json, lib/bewertungWebsite.ts).
 //
 // Der Schluessel ist ein fein abgestufter Token (Fine-grained PAT) mit NUR
 // „Contents: Read and write“ auf DIESEM Repo. Selbst wenn er entwischt, kann
 // er keinen Workflow, kein Geheimnis und kein anderes Repo anfassen — und
-// dieser Adapter schreibt ausschliesslich unter site/content/wissen/.
+// dieser Adapter schreibt ausschliesslich unter site/content/wissen/ und in
+// die eine Bewertungs-Datei.
 
 import { holeJson } from "./netz";
 import { ARTIKEL_APP_ANSICHTEN, ARTIKEL_FOTOS } from "../artikelBilder";
@@ -103,4 +106,31 @@ export async function artikelSchreiben(
     body: JSON.stringify({ message: nachricht, content: Buffer.from(inhalt, "utf8").toString("base64"), branch: zweig, ...(sha ? { sha } : {}) }),
   });
   return { commit: antwort.commit?.sha ?? "", pfad, vorher: sha };
+}
+
+/** Die Bewertungen der Website (lib/bewertungWebsite.ts) — die einzige Datei ausserhalb von site/content/wissen/. */
+export const BEWERTUNGEN_DATEI = "site/content/bewertungen.json";
+
+/**
+ * Schreibt (oder ersetzt) site/content/bewertungen.json. Nur gueltiges JSON:
+ * die Website liest die Datei beim Bauen, und ein kaputter Inhalt hielte
+ * sniixx.com an (site/lib/bewertungen.ts wirft dann lieber laut).
+ */
+export async function bewertungenSchreiben(e: Pick<MarketingEinstellungen, "konten">, inhalt: string, nachricht: string): Promise<{ commit: string; vorher: string | null }> {
+  JSON.parse(inhalt);
+  const { repo: r, zweig } = repo(e);
+  const h = await kopf();
+  let sha: string | null = null;
+  try {
+    const alt = await holeJson<{ sha?: string }>("GitHub", `https://api.github.com/repos/${r}/contents/${BEWERTUNGEN_DATEI}?ref=${encodeURIComponent(zweig)}`, { headers: h });
+    sha = alt.sha ?? null;
+  } catch (err) {
+    if (!(err instanceof Error && /404|Not Found/i.test(err.message))) throw err;
+  }
+  const antwort = await holeJson<{ commit?: { sha?: string } }>("GitHub", `https://api.github.com/repos/${r}/contents/${BEWERTUNGEN_DATEI}`, {
+    method: "PUT",
+    headers: { ...h, "content-type": "application/json" },
+    body: JSON.stringify({ message: nachricht, content: Buffer.from(inhalt, "utf8").toString("base64"), branch: zweig, ...(sha ? { sha } : {}) }),
+  });
+  return { commit: antwort.commit?.sha ?? "", vorher: sha };
 }

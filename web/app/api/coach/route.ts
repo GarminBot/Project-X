@@ -50,6 +50,7 @@ import { getWeather, weatherToText } from "@/lib/weather";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { istZeitueberschreitung } from "@/lib/llm/rueckfall";
 import { ladeMahlzeitenFenster } from "@/lib/mahlzeitenFenster";
+import { beantworteBewertung } from "@/lib/bewertungAntwort";
 
 export const runtime = "nodejs";
 // VON 60 AUF 300 (18.08.). Die 60 waren selbst gesetzt, nicht erzwungen: mit
@@ -133,6 +134,20 @@ async function beantworteAnfrage(req: Request) {
     }
     if (a.mediaType !== "application/pdf" && a.mediaType !== "image/jpeg") {
       return new Response(`${a.name}: nicht unterstützter Dateityp.`, { status: 415 });
+    }
+  }
+
+  // ── ANTWORT AUF DIE BEWERTUNGSFRAGE (lib/bewertungAntwort.ts) ─────────────
+  // Derselbe Weg wie im Messenger (lib/chatbot.ts): ein Chip „4“ oder eine
+  // getippte Zahl nach der Frage — ohne Modell, vor dem Kontext-Aufbau. Beide
+  // Seiten speichert beantworteBewertung selbst.
+  if (lastUserMessage && attachments.length === 0) {
+    const bewertung = await beantworteBewertung(user.sub, lastUserMessage.content).catch((err) => {
+      console.error(`Bewertungsantwort fehlgeschlagen für ${user.sub}:`, err);
+      return null;
+    });
+    if (bewertung) {
+      return new Response(bewertung.text, { headers: { "Content-Type": "text/plain; charset=utf-8" } });
     }
   }
 

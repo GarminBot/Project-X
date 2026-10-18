@@ -21,6 +21,8 @@
 //                      jetzt Muskelkater 3) — der Fortschritt steht im Knopf
 //   pdf:<art>:<start>  die Einkaufsliste oder der Essensplan als PDF
 //                      (pdf:einkaufsliste:2026-09-28, 28 Byte) — seit 28.09.
+//   bf:<j|n>:<uuid>    der Inhaber gibt eine Bewertung fuer die Website frei
+//                      oder nicht (41 Byte) — seit 18.10., nur fuer Admins
 //   x                  schon gewaehlt — tut nichts
 import { leseMarker, markerAlsText, type ChatPdf, type MarkerErgebnis } from "./chatMarker";
 import { ohneDokumentVerweise } from "./internesWissen";
@@ -169,6 +171,8 @@ export type TastenDaten =
   | { art: "pdf"; datei: PdfArt; start: string }
   /** Freigabe eines Vorschlags der Marketing-Zentrale — nur fuer Admins (marketingKnopf in lib/marketing/telegramBotAblauf.ts prueft, fuer beide Bots). */
   | { art: "marketing"; entscheid: "ja" | "nein"; aktionId: string }
+  /** Freigabe einer Bewertung fuer die Website — nur fuer Admins (entscheideBewertung in lib/bewertungFreigabe.ts, beide Bots). */
+  | { art: "bewertung"; entscheid: "ja" | "nein"; bewertungId: string }
   | { art: "erledigt" };
 
 /** Was ein Knopf meldet — oder null, wenn die Daten nicht von uns stammen. */
@@ -185,6 +189,8 @@ export function leseTastenDaten(daten: string | undefined): TastenDaten | null {
   if (pdf && istPdfArt(pdf[1]) && istIsoTag(pdf[2])) return { art: "pdf", datei: pdf[1], start: pdf[2] };
   const mk = /^mk:([jn]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(daten);
   if (mk) return { art: "marketing", entscheid: mk[1] === "j" ? "ja" : "nein", aktionId: mk[2] };
+  const bf = /^bf:([jn]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(daten);
+  if (bf) return { art: "bewertung", entscheid: bf[1] === "j" ? "ja" : "nein", bewertungId: bf[2] };
   return null;
 }
 

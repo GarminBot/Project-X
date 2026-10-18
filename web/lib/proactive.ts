@@ -52,6 +52,7 @@ import {
 } from "./repo";
 import { raeumeWatchWaisen } from "./garminWorkouts";
 import { pruefeGeburtstagsgruss } from "./geburtstagsgruss";
+import { pruefeBewertungsfrage } from "./bewertungFrage";
 import { currentTimeIn, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
 
 const NUTRITION_CHECK_HOUR = 18;
@@ -154,6 +155,8 @@ export type ProactiveOutcome = {
   screening?: string;
   /** Geburtstagsgruss (lib/geburtstagsgruss.ts): nur am Geburtstag gesetzt, "status (grund)". */
   geburtstag?: string;
+  /** Bewertungsfrage nach zwei Wochen (lib/bewertungFrage.ts): nur gesetzt, solange sie ansteht, "status (grund)". */
+  bewertung?: string;
   /** Sync-Anstoss (lib/syncAnstoss.ts): nur gesetzt, wenn die Nacht nur ueber die Sync-App kommen kann und fehlt. */
   syncAnstoss?: string;
 };
@@ -719,6 +722,28 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
       }
     }
   }
+
+  // ── Bewertungsfrage nach zwei Wochen (lib/bewertung.ts) ──────────────────
+  //
+  // Ganz zum Schluss, wie die Screening-Angebote: eine Frage in eigener Sache
+  // darf nie mit einer Nachricht ueber heute konkurrieren. Ging in diesem Lauf
+  // schon etwas raus, kommt sie im naechsten, fuer sich allein. Nur einmal je
+  // Konto — die Zeile in `bewertungen` ist die Reservierung.
+  const bewertung = await pruefeBewertungsfrage({
+    userId,
+    profile,
+    jetztMin: aktuelleStunde * 60 + aktuelleMinute,
+    geburtstag: geburtstag != null,
+    schonEineNachricht:
+      out.briefing === "gesendet" ||
+      out.alarm === "gesendet" ||
+      out.korrektur === "gesendet" ||
+      out.ernaehrung === "gesendet" ||
+      geburtstag?.status === "gesendet" ||
+      (out.screening ?? "").startsWith("gesendet") ||
+      (out.syncAnstoss ?? "").startsWith("gesendet"),
+  });
+  if (bewertung) out.bewertung = `${bewertung.status} (${bewertung.grund})`;
 
   // ── SPUR: was dieser Lauf getan hat ──────────────────────────────────────
   //

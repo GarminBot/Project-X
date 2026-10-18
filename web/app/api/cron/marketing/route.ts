@@ -12,6 +12,7 @@
 import { after } from "next/server";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { marketingTakt } from "@/lib/marketing/takt";
+import { bewertungenTakt } from "@/lib/bewertungFreigabe";
 
 export const runtime = "nodejs";
 export const maxDuration = 800;
@@ -19,9 +20,15 @@ export const maxDuration = 800;
 export async function GET(req: Request) {
   if (!isAuthorizedCronCall(req)) return new Response("Nicht berechtigt", { status: 401 });
   if (new URL(req.url).searchParams.get("warten") === "1") {
-    return Response.json(await marketingTakt());
+    const bewertungen = await bewertungenTakt();
+    return Response.json({ ...(await marketingTakt()), bewertungen });
   }
   after(async () => {
+    // Bewertungen (lib/bewertungFreigabe.ts) — VOR dem Takt und unabhaengig
+    // von dessen Schalter: Rueckmeldungen der Athleten und ihre Freigaben
+    // gehoeren keiner Rolle, und eine ausgeschaltete Marketing-Zentrale darf
+    // eine Bewertung nicht liegen lassen. Wirft nie.
+    console.log(`[cron] bewertungen: ${await bewertungenTakt()}`);
     try {
       const r = await marketingTakt();
       console.log(`[cron] marketing fertig in ${r.dauerMs} ms — ${JSON.stringify({ laeufe: r.laeufe.length, ausgefuehrt: r.ausgefuehrt.length, notbremsen: r.notbremsen, freigaben: r.freigaben })}`);

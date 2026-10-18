@@ -254,8 +254,14 @@ export function strippeMarker(inhalt: string, appUrl?: string): string {
  * zuletzt angeboten hat.
  */
 export function ohneCodeMarker(inhalt: string): string {
-  return inhalt.replace(RE_RPE, "").replace(RE_VERWEIS, "").replace(RE_MORGEN, "").replace(RE_PDF, "").trimEnd();
+  return inhalt.replace(RE_RPE, "").replace(RE_VERWEIS, "").replace(RE_MORGEN, "").replace(RE_PDF, "").replace(RE_BEWERTUNG, "").trimEnd();
 }
+
+// Seit dem 18.10.2026: welcher Schritt der Bewertungsfrage zuletzt gestellt
+// wurde (lib/bewertung.ts). Setzt nur der Code; in der Anzeige nimmt ihn
+// RE_RESTMARKER heraus, fuer das Modell diese Zeile — ahmte es ihn nach, gaelte
+// eine blanke Zahl danach als Bewertung.
+const RE_BEWERTUNG = /\[\[\s*bewertung\s*:\s*(?:wert|text|zustimmung)\s*\]\]/gi;
 
 // ── BEILAGEN AUS WERKZEUGEN ─────────────────────────────────────────────────
 //

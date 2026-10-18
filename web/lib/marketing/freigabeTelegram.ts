@@ -249,3 +249,39 @@ export async function sendeBerichtAnBetreiber(titel: string, text: string): Prom
   });
   return true;
 }
+
+// ── BEWERTUNGEN (lib/bewertungFreigabe.ts, seit dem 18.10.2026) ──────────────
+//
+// Dieselbe Regel wie fuer jede Freigabe: neue Nachrichten ueber den Bot, den
+// marketingBot() waehlt, bei 403 ueber den Coach-Bot mit Hinweis — und
+// umgeschrieben wird mit dem Bot, der gesendet hat. Die Knoepfe tragen
+// "bf:j:<id>" bzw. "bf:n:<id>" (lib/telegramTasten.ts).
+
+export type BewertungsKnopf = { text: string; callback_data: string };
+
+/** Eine Bewertung an den Inhaber. null = kein Admin-Konto mit Telegram. */
+export async function meldeBewertungAnInhaber(
+  text: string,
+  knoepfe: BewertungsKnopf[][] | null,
+): Promise<{ chatId: number; messageId: number | null; bot: TelegramBot } | null> {
+  const ziele = await getAdminTelegramZiele().catch(() => []);
+  if (!ziele.length) return null;
+  const v = neuerVersand();
+  const r = (await anInhaber(v, "sendMessage", {
+    chat_id: ziele[0].chatId,
+    text: kurz(text, 4000),
+    ...(knoepfe ? { reply_markup: { inline_keyboard: knoepfe } } : {}),
+    disable_web_page_preview: true,
+  })) as { message_id?: number };
+  return { chatId: ziele[0].chatId, messageId: r?.message_id ?? null, bot: v.bot };
+}
+
+/** Nach dem Entscheid: Text mit Ergebnis, Knoepfe weg — mit dem Bot, der gesendet hat. */
+export async function schliesseBewertungsNachricht(t: { chatId?: number; messageId?: number | null; bot?: unknown } | null, text: string): Promise<void> {
+  if (!t?.chatId || !t.messageId) return;
+  await telegramAufruf(
+    "editMessageText",
+    { chat_id: t.chatId, message_id: t.messageId, text: kurz(text, 4000), reply_markup: { inline_keyboard: [] }, disable_web_page_preview: true },
+    senderBot(t),
+  ).catch((err) => console.warn("[Bewertung] Nachricht liess sich nicht umschreiben:", err instanceof Error ? err.message : err));
+}

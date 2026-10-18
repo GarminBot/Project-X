@@ -36,6 +36,9 @@ import PdfAblage from "@/components/profil/PdfAblage";
 import { Abschnitt } from "@/components/analytics/klartext/Rahmen";
 import AppInstallieren from "@/components/AppInstallieren";
 import { dauerText } from "@/lib/zeitformat";
+import { bewertungVon } from "@/lib/bewertungRepo";
+import { darfErscheinen, sterneText } from "@/lib/bewertung";
+import { bewertungLoeschenAction, bewertungNichtZeigenAction } from "@/lib/bewertungActions";
 
 export const metadata = { title: "Profil" };
 
@@ -68,13 +71,15 @@ export default async function ProfilPage({
   searchParams: Promise<{ error?: string }>;
 }) {
   const user = await requireExistingUser();
-  const [profile, memory, mfa, anmeldung] = await Promise.all([
+  const [profile, memory, mfa, anmeldung, bewertung] = await Promise.all([
     getAthleteProfile(user.sub),
     getMemoryEntries(user.sub),
     (await import("@/lib/supabase/mfa")).mfaLage(),
     // Mit Passwort oder nur Google? Das Loeschformular fragt danach
     // (lib/kontoLoeschen.ts); ohne Antwort gilt wie bisher das Passwort.
     (await import("@/lib/supabase/konto")).anmeldeArt(user.sub),
+    // Die eigene Bewertung (lib/bewertung.ts) — nur sichtbar, wenn es eine gibt.
+    bewertungVon(user.sub),
   ]);
   const { error } = await searchParams;
 
@@ -445,6 +450,53 @@ export default async function ProfilPage({
                 KI-Anbieter statt über eine wechselnde Liste. Ein Widerruf{" "}
                 <span className="text-ink">löscht</span> die Daten.
               </p>
+            </div>
+          </Abschnitt>
+        </div>
+      ) : null}
+
+      {/* ── DEINE BEWERTUNG ────────────────────────────────────────────────
+          Nur, wenn es eine gibt (lib/bewertung.ts). Zuruecknehmen geht mit
+          einem Tipp — so leicht, wie die Zustimmung gegeben wurde. */}
+      {bewertung?.wert != null ? (
+        <div className="rise rise-4">
+          <Abschnitt id="bewertung" titel="Deine Bewertung" satz="Was du nach den ersten zwei Wochen über Sniixx gesagt hast.">
+            <p className="text-[15px] text-ink">
+              <span aria-hidden="true" className="tracking-[0.08em]">
+                {sterneText(bewertung.wert)}
+              </span>{" "}
+              {bewertung.wert} von 5
+              {bewertung.bewertetAm ? <span className="text-faint"> · {new Date(bewertung.bewertetAm).toLocaleDateString("de-CH")}</span> : null}
+            </p>
+            {bewertung.text ? <p className="mt-1.5 max-w-[80ch] whitespace-pre-wrap text-[13.5px] leading-snug text-muted">«{bewertung.text}»</p> : null}
+            <p className="mt-3 max-w-[80ch] text-[13px] leading-snug text-muted">
+              {bewertung.zustimmung === "vorname"
+                ? bewertung.freigabe === "frei"
+                  ? "Erscheint mit deinem Vornamen auf sniixx.com."
+                  : bewertung.freigabe === "nicht"
+                    ? "Erscheint nicht einzeln auf sniixx.com — sie zählt im Durchschnitt mit."
+                    : "Erscheint mit deinem Vornamen auf sniixx.com, sobald wir sie gelesen haben."
+                : bewertung.zustimmung === "anonym"
+                  ? bewertung.freigabe === "frei"
+                    ? "Erscheint ohne Namen auf sniixx.com."
+                    : bewertung.freigabe === "nicht"
+                      ? "Erscheint nicht einzeln auf sniixx.com — sie zählt im Durchschnitt mit."
+                      : "Erscheint ohne Namen auf sniixx.com, sobald wir sie gelesen haben."
+                  : "Erscheint nicht einzeln auf sniixx.com — sie zählt nur im Durchschnitt mit."}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {darfErscheinen(bewertung.zustimmung) ? (
+                <form action={bewertungNichtZeigenAction}>
+                  <SubmitButton pendingText="Wird zurückgenommen…" className="knopf-zweit-klein">
+                    Nicht mehr zeigen
+                  </SubmitButton>
+                </form>
+              ) : null}
+              <form action={bewertungLoeschenAction}>
+                <SubmitButton pendingText="Wird gelöscht…" className="knopf-zweit-klein">
+                  Bewertung löschen
+                </SubmitButton>
+              </form>
             </div>
           </Abschnitt>
         </div>

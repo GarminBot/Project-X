@@ -122,6 +122,14 @@ export async function handleMarketingTelegramUpdate(update: TgUpdate): Promise<v
       );
     const daten = leseTastenDaten(k.data);
     const chat = k.message?.chat;
+    if (daten?.art === "bewertung" && k.from?.id && (!chat?.type || chat.type === "private")) {
+      // Freigabe einer Bewertung fuer die Website (lib/bewertungFreigabe.ts) —
+      // nachgeladen, weil jenes Modul istAdminTelegram von hier nimmt.
+      const { entscheideBewertung } = await import("../bewertungFreigabe");
+      const r = await entscheideBewertung(k.from.id, daten.bewertungId, daten.entscheid);
+      await quittiere(r.kurz.slice(0, 190));
+      return;
+    }
     if (!daten || daten.art !== "marketing" || !k.from?.id || (chat?.type && chat.type !== "private")) {
       await quittiere();
       return;

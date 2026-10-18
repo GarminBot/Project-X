@@ -36,6 +36,8 @@ export const EXPORT_TABELLEN = [
   "activities",
   "api_usage",
   "athlete_profiles",
+  // Seine Bewertung (lib/bewertung.ts): Note, Text, Zustimmung, Freigabe.
+  "bewertungen",
   "calendar_events",
   "calendars",
   "coach_messages",

@@ -4305,3 +4305,52 @@ export const marketingBilder = pgTable(
   },
   (t) => [index("marketing_bilder_zeit").on(t.createdAt), index("marketing_bilder_lauf").on(t.laufId)],
 );
+
+/**
+ * Bewertungen von 1 bis 5 (18.10.2026, Wunsch des Inhabers): nach zwei Wochen
+ * einmal gefragt, per Telegram/WhatsApp mit Schnellauswahl, eine getippte Zahl
+ * zaehlt genauso (lib/bewertung.ts liest sie). Dazu freiwillig ein kurzer Text
+ * und die Zustimmung, ob und wie sie auf sniixx.com erscheinen darf.
+ *
+ * EINE Zeile je Konto (eindeutiger Index): die Zeile entsteht beim Fragen und
+ * ist damit zugleich die Reservierung — zwei gleichzeitige Laeufe fragen nie
+ * doppelt (lib/bewertungAblauf.ts).
+ *
+ * Der Inhaber gibt jede einzelne Stimme frei, bevor sie auf der Website
+ * erscheint (`freigabe`), per Knopf im Marketing-Bot. Der Schnitt auf der
+ * Website zaehlt ALLE Bewertungen, nicht nur die freigegebenen (Entscheid
+ * 18.10.2026): wer nur gute zeigt und daraus den Schnitt rechnet, taeuscht.
+ *
+ * Die Grenzen (Wert 1–5, Zustimmung, Freigabe) stehen als CHECK in der
+ * Migration 0114, nicht hier — der Snapshot liegt hinter dem Schema.
+ */
+export const bewertungen = pgTable(
+  "bewertungen",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Wann gefragt wurde — die Zeile entsteht beim Fragen. */
+    angefragtAm: timestamp("angefragt_am", { withTimezone: true }).notNull().defaultNow(),
+    /** telegram | whatsapp | web — wohin die Frage ging (nur zur Diagnose). */
+    anfrageKanal: text("anfrage_kanal"),
+    /** 1–5, null = noch nicht beantwortet. */
+    wert: integer("wert"),
+    bewertetAm: timestamp("bewertet_am", { withTimezone: true }),
+    /** Der freiwillige Satz dazu, Wort fuer Wort (hoechstens 600 Zeichen). */
+    text: text("text"),
+    textAm: timestamp("text_am", { withTimezone: true }),
+    /** vorname | anonym | nein — darf sie einzeln auf sniixx.com erscheinen? */
+    zustimmung: text("zustimmung"),
+    zustimmungAm: timestamp("zustimmung_am", { withTimezone: true }),
+    /** frei | nicht — die Entscheidung des Inhabers ueber die einzelne Stimme. */
+    freigabe: text("freigabe"),
+    freigabeAm: timestamp("freigabe_am", { withTimezone: true }),
+    /** Wann der Inhaber im Marketing-Bot davon erfuhr — gesetzt per bedingtem UPDATE, also genau einmal. */
+    gemeldetAm: timestamp("gemeldet_am", { withTimezone: true }),
+    /** Die Nachricht an den Inhaber: { chatId, messageId, bot } — nur der Absender kann sie umschreiben. */
+    telegram: jsonb("telegram"),
+  },
+  (t) => [uniqueIndex("bewertungen_konto").on(t.userId), index("bewertungen_offen").on(t.gemeldetAm)],
+);

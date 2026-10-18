@@ -9,6 +9,7 @@ import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { linkCodes } from "@/db/schema";
 import { istSchnellKandidat, leseKurzbefehl, schnellAntwort, type SchnellZusatz } from "./engines/quickReply";
+import { beantworteBewertung } from "./bewertungAntwort";
 import { ladeEngineSettings } from "./engines/settings";
 import { loadAthleteState } from "./engines/state";
 import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS } from "./coach";
@@ -180,6 +181,30 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
 }
 
 async function beantworteNachricht(userId: string, userText: string, images: CoachImage[]): Promise<string> {
+  // ── ANTWORT AUF DIE BEWERTUNGSFRAGE (lib/bewertungAntwort.ts) ─────────────
+  // Vor allem anderen: eine „4“ direkt nach der Frage ist die Bewertung, nicht
+  // das Empfinden nach dem Training. Ohne Modell; greift nur, solange bei
+  // diesem Konto eine Bewertung offen ist (eine Abfrage auf eine winzige
+  // Tabelle). Ein Fehler hier darf die Nachricht nie verschlucken.
+  if (images.length === 0) {
+    const bewertung = await beantworteBewertung(userId, userText).catch((err) => {
+      console.error(`Bewertungsantwort fehlgeschlagen für ${userId}:`, err);
+      return null;
+    });
+    if (bewertung) {
+      await recordCoachTurn(userId, {
+        at: new Date().toISOString(),
+        channel: "messenger",
+        rounds: 0,
+        tools: [`bewertung:${bewertung.art}`],
+        closingUsed: false,
+        replyChars: bewertung.text.length,
+        error: null,
+      });
+      return bewertung.text;
+    }
+  }
+
   // ── DECISION ENGINE für eingehende Nachrichten ───────────────────────────
   // „ok", ein Daumen-hoch, /plan, /status — und vor allem die Zahl, mit der
   // der Athlet die Rückfrage nach dem Empfinden beantwortet: dafür braucht es

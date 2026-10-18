@@ -792,6 +792,13 @@
       "when": 1791623381219,
       "tag": "0113_marketing_bilder",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1792332537116,
+      "tag": "0114_bewertungen",
+      "breakpoints": true
     }
   ]
 }

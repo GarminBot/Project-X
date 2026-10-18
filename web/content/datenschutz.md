@@ -136,6 +136,7 @@ Alle Anbieter, die Daten in unserem Auftrag verarbeiten oder speichern, sind Auf
 - Zugriffsdaten beim Hosting: nach den Fristen des Anbieters, in der Regel wenige Wochen.
 - Sicherungen: Supabase sichert die Datenbank täglich und überschreibt die Sicherungen nach sieben Tagen. Vor Eingriffen an der Datenbank legt der Betreiber zusätzlich eine eigene Sicherung an. Gelöschte Daten verschwinden aus einer Sicherung erst, wenn diese abläuft oder gelöscht wird.
 - Einwilligung und AGB-Bestätigung: Zeitpunkt und Fassung, solange das Konto besteht.
+- Deine Bewertung: bis du sie im Profil löschst oder dein Konto löschst.
 - Herkunft deiner Registrierung (Kampagnen-Angaben, Klick-Kennung, deine Antwort) und vorgemerkte Rückmeldungen an Werbeplattformen: bis zur Löschung des Kontos. Für die Bilanz des Marketings bleibt danach nur, über welchen Kanal ein Betrag bezahlt wurde — ohne Bezug zu dir.
 
 ## Trainingspartner und Runclubs
@@ -143,6 +144,14 @@ Alle Anbieter, die Daten in unserem Auftrag verarbeiten oder speichern, sind Auf
 Du kannst dich mit einem anderen Sniixx-Athleten als **Trainingspartner** verbinden — über einen Link, den du selbst verschickst (Sniixx verschickt nichts). Dann speichert Sniixx die Verbindung (wer mit wem, seit wann), die Tage und Zeitfenster, die du bewusst als «könnte ich» angibst, und die Verabredungen (Datum, Uhrzeit, Dauer, Art, Status). An den Tagen, die ihr **beide** anbietet, prüft Sniixx serverseitig, ob eure geplanten Trainings zusammenpassen. Dein Trainingspartner sieht dabei **nie deinen Plan, deine Einheiten, deine Messwerte oder deinen Zustand** — nur das Ergebnis («passt», «nur mit Umplanung»), deinen Vornamen und die Verabredungen, die ihr gemeinsam habt. Was du nicht anbietest, wird über dich auch nicht ausgewertet. Sagst du eine Verabredung ab oder schlägst eine kleinere Einheit vor, erfährt dein Partner nur diesen Status, keinen Grund. Die Einwilligung dazu gibst du beim Annehmen der Einladung; du widerrufst sie, indem du den Freund entfernst — sofort wirksam, künftige Verabredungen verfallen.
 
 **Runclubs** legt der Betreiber an (Name, Bilder, Läufe). Trittst du einem bei, speichert Sniixx deine Mitgliedschaft, bei welchen Läufen du dabei bist und an welchen Tagen nicht. Andere Mitglieder sehen dich nicht; der Betreiber sieht die Mitgliederzahl. Austritt jederzeit auf der Club-Seite.
+
+## Deine Bewertung
+
+Nach zwei Wochen fragt Sniixx dich einmal im Chat, wie zufrieden du bist — eine Zahl von 1 bis 5, auf Wunsch mit einem kurzen Text. Gespeichert werden die Zahl, der Text, wann du geantwortet hast und ob deine Bewertung auf sniixx.com erscheinen darf: mit Vornamen, ohne Namen oder nicht. Der Betreiber liest jede Bewertung.
+
+**Auf der Website** erscheint deine Bewertung einzeln nur, wenn du zugestimmt hast **und** der Betreiber sie freigegeben hat: die Zahl, dein Text und der Monat — mit „mit Vornamen" zusätzlich dein Vorname und deine Sportart. Den Durchschnitt und die Anzahl rechnet Sniixx über alle Bewertungen, auch über deine, wenn du der einzelnen Anzeige nicht zugestimmt hast. Die Website liegt als Datei bei **GitHub** (GitHub, Inc., USA) in einem nicht öffentlichen Repository, gebaut wird sie bei Vercel; dorthin geht nur, was ohnehin auf der Website steht. Ältere Fassungen dieser Datei bleiben in der Versionsgeschichte des Repositorys, die nur der Betreiber sieht.
+
+Zurücknehmen kannst du deine Zustimmung jederzeit auf deiner Profilseite („Nicht mehr zeigen"); dort löschst du die Bewertung auch ganz. Die Website ist danach in der Regel innert einer Stunde nachgeführt. Löschst du dein Konto, verschwindet deine Bewertung mit.
 
 ## Wer Zugriff hat
 
