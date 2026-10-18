@@ -1,0 +1,32 @@
+<!--
+  Rückseite, für alle Entwürfe dieselbe ({{rueckseite_stil}}: hell oder dunkel).
+  Die sechs Punkte sind die Kacheln unter dem Hero der Website
+  (content/start/usp.md), Preise und Probezeit kommen aus dem Code der App
+  (site/lib/zahlen.ts), die Geräte aus content/start/geraete.md („im Einsatz“).
+  Der QR-Code führt auf sniixx.com mit Kampagnen-Angaben (render.mjs), damit
+  eine Anmeldung über den Flyer unter „Herkunft“ sichtbar wird.
+  Gesetzt als Spalte von oben nach unten: wird es zu lang, läuft der Fuss über
+  den Satzspiegel, und render.mjs meldet es — nichts überlappt still.
+-->
+<section class="seite rueckseite {{rueckseite_stil}}" data-seite="hinten">
+  <div class="satz">
+    <div class="kopf">{{wortmarke}}<p class="kicker">{{hero_kicker}}</p></div>
+    <h2 class="titel schlagzeile">{{usp_titel}}</h2>
+    <ul class="usp">{{usp}}</ul>
+    <div class="start">
+      <div class="qr" data-qr>{{qr}}</div>
+      <div>
+        <h2>{{hero_knopf}}</h2>
+        <p>{{schluss_untertitel}}</p>
+        <span class="adresse">sniixx.com</span>
+      </div>
+    </div>
+    <div class="unten">
+      <p class="preis">
+        {{hero_hinweis}} Danach {{preis_monat}} CHF im Monat oder {{preis_jahr}} CHF im Jahr, kündbar zum Periodenende.
+        <span class="zahlung">Bezahlen mit <span class="schild">TWINT</span> oder <span class="schild umriss">Karte</span>.</span>
+      </p>
+      <p class="fuss"><strong>Im Einsatz mit</strong> {{geraete}}<br />Sniixx Coach · Persönliche Trainingspläne aus der Schweiz · {{kontakt}}</p>
+    </div>
+  </div>
+</section>

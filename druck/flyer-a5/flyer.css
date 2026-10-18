@@ -1,0 +1,622 @@
+/* Flyer A5 — Design „Signalrot“ auf Papier.
+ *
+ * Masse in Millimetern, wie in der Druckerei. Eine Seite ist A5 mit 3 mm
+ * Beschnitt rundum: 154 × 216 mm. Geschnitten wird 3 mm innen (148 × 210).
+ * Alles, was bis an den Rand gehen soll (Fläche, Foto, Zeichen), läuft bis an
+ * die Seitenkante; Schrift bleibt mindestens 4 mm innerhalb des Schnitts
+ * (render.mjs prüft das, dazu Schriftgrösse, Bildauflösung und den QR-Code).
+ *
+ * Dieselben Farben und dieselbe Schrift wie App und Website
+ * (web/app/globals.css, site/app/globals.css). Regeln, die man sonst verletzt:
+ * - Rot auf dunklem Grund ist Hellrot; eine Knopf-Fläche ist Signalrot mit Weiss.
+ * - Rot heisst nie „gut“.
+ * - Eine Schrift: Schibsted Grotesk; keine tabellarischen Ziffern.
+ */
+
+/* Feste Schnitte statt der variablen Schrift der App: Chromium schreibt eine
+   variable Schrift als Type-3-Schrift ins PDF, und die Datenprüfung mancher
+   Druckereien lehnt Type 3 ab. Feste Schnitte landen als eingebettete
+   TrueType-Teilmenge im PDF (render.mjs prüft beides). Quelle: Google Fonts,
+   Schibsted Grotesk v7, SIL Open Font License (schriften/LIZENZ.md).
+   Nur diese drei Gewichte — ein anderes würde der Browser künstlich fetten.
+   unicode-range = Latein und Latein erweitert, wie die Website: ein Zeichen
+   ausserhalb fiele auf eine Ersatzschrift (render.mjs meldet es). */
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("../schriften/schibsted-400.ttf") format("truetype");
+  font-weight: 400;
+  font-display: block;
+  unicode-range: U+0000-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1EFF, U+2000-206F, U+20A0-20C0, U+2113, U+2122, U+2191,
+    U+2193, U+2212, U+2215, U+2C60-2C7F, U+A720-A7FF, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("../schriften/schibsted-600.ttf") format("truetype");
+  font-weight: 600;
+  font-display: block;
+  unicode-range: U+0000-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1EFF, U+2000-206F, U+20A0-20C0, U+2113, U+2122, U+2191,
+    U+2193, U+2212, U+2215, U+2C60-2C7F, U+A720-A7FF, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("../schriften/schibsted-800.ttf") format("truetype");
+  font-weight: 800;
+  font-display: block;
+  unicode-range: U+0000-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1EFF, U+2000-206F, U+20A0-20C0, U+2113, U+2122, U+2191,
+    U+2193, U+2212, U+2215, U+2C60-2C7F, U+A720-A7FF, U+FEFF, U+FFFD;
+}
+
+@page {
+  size: 154mm 216mm;
+  margin: 0;
+}
+
+:root {
+  --signalrot: #d92b20;
+  --hellrot: #ff5a4f;
+  --russ: #1a0f0e;
+  --tinte: #1c1414;
+  --papier: #faf7f6;
+  --linie: #e8dedc;
+  --grau: #5c5250;
+
+  /* Beschnitt und Satzspiegel: Schrift steht ab --innen von der Seitenkante. */
+  --beschnitt: 3mm;
+  --rand: 11mm;
+  --innen: calc(var(--beschnitt) + var(--rand));
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+body {
+  font-family: "Schibsted Grotesk", sans-serif;
+  font-variant-numeric: proportional-nums;
+  font-kerning: normal;
+  color: var(--tinte);
+  background: #ffffff;
+  -webkit-font-smoothing: antialiased;
+}
+
+.seite {
+  position: relative;
+  width: 154mm;
+  height: 216mm;
+  overflow: hidden;
+  break-after: page;
+  page-break-after: always;
+  background: var(--papier);
+}
+.seite:last-of-type {
+  break-after: auto;
+  page-break-after: auto;
+}
+.seite.dunkel {
+  background: var(--russ);
+  color: var(--papier);
+}
+.seite.rot {
+  background: var(--signalrot);
+  color: #ffffff;
+}
+
+/* ── Marke ─────────────────────────────────────────────────────────────── */
+
+.wortmarke {
+  display: block;
+  height: 7mm;
+  width: auto;
+  color: var(--tinte);
+}
+.wortmarke .ii {
+  fill: var(--signalrot);
+}
+.dunkel .wortmarke {
+  color: var(--papier);
+}
+.dunkel .wortmarke .ii {
+  fill: var(--hellrot);
+}
+/* Auf Signalrot gibt es kein rotes ii: die ganze Wortmarke in Weiss, daneben
+   das Zeichen als weisse Kachel mit Signalrot-ii (umgekehrt wie in der App). */
+.rot .wortmarke,
+.rot .wortmarke .ii {
+  color: #ffffff;
+  fill: #ffffff;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 2.4mm;
+}
+.logo .zeichen {
+  display: block;
+  width: 8.4mm;
+  height: 8.4mm;
+}
+.logo .wortmarke {
+  height: 6.2mm;
+}
+
+/* ── Schrift ───────────────────────────────────────────────────────────── */
+
+.kicker {
+  display: flex;
+  align-items: center;
+  gap: 2mm;
+  font-size: 7.5pt;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.kicker::before {
+  content: "";
+  display: block;
+  width: 5mm;
+  height: 0.6mm;
+  background: currentColor;
+}
+
+.schlagzeile {
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+
+.unterzeile {
+  font-size: 10pt;
+  line-height: 1.42;
+  text-wrap: pretty;
+}
+
+.akzent {
+  color: var(--signalrot);
+}
+.dunkel .akzent {
+  color: var(--hellrot);
+}
+
+/* Aufruf: „Knopf“ und Adresse. Auf Papier ist es kein Knopf, aber er sieht
+   aus wie der in der App — dieselbe Fläche, derselbe Satz. */
+.aufruf {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 3mm 4.5mm;
+}
+.knopf {
+  display: inline-flex;
+  align-items: center;
+  height: 9.6mm;
+  padding: 0 4.6mm;
+  border-radius: 2.6mm;
+  background: var(--signalrot);
+  color: #ffffff;
+  font-size: 10pt;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+}
+.rot .knopf {
+  background: #ffffff;
+  color: var(--signalrot);
+}
+.adresse {
+  font-size: 12pt;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   VORDERSEITE A · Foto
+   Das Foto der Startseite oben, darunter Russ mit der Schlagzeile.
+   ════════════════════════════════════════════════════════════════════════ */
+
+.foto .foto-bild {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 154mm;
+  height: var(--foto-hoehe, 127mm);
+  object-fit: cover;
+  object-position: 50% 50%;
+}
+.foto .verlauf-oben {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 34mm;
+  background: linear-gradient(to bottom, rgba(26, 15, 14, 0.55), rgba(26, 15, 14, 0));
+}
+.foto .verlauf-unten {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(var(--foto-hoehe, 127mm) - 26mm);
+  height: 26.5mm;
+  background: linear-gradient(
+    to bottom,
+    rgba(26, 15, 14, 0),
+    rgba(26, 15, 14, 0.55) 45%,
+    rgba(26, 15, 14, 0.9) 75%,
+    var(--russ)
+  );
+}
+.foto .kopf {
+  position: absolute;
+  left: var(--innen);
+  top: var(--innen);
+}
+.foto .wortmarke {
+  height: 6.6mm;
+  filter: drop-shadow(0 0.3mm 2mm rgba(26, 15, 14, 0.5));
+}
+.foto .textblock {
+  position: absolute;
+  left: var(--innen);
+  right: var(--innen);
+  bottom: var(--innen);
+}
+.foto .kicker {
+  color: var(--hellrot);
+}
+.foto .schlagzeile {
+  margin-top: 3.2mm;
+  font-size: 33pt;
+}
+.foto .unterzeile {
+  margin-top: 4.4mm;
+  color: rgba(250, 247, 246, 0.86);
+}
+.foto .aufruf {
+  margin-top: 6mm;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   VORDERSEITE B · Signalrot
+   Die Seite ist das Zeichen: Signalrot, darauf das ii in Weiss, so gross,
+   dass es über den Rand läuft.
+   ════════════════════════════════════════════════════════════════════════ */
+
+.signal .kopf {
+  position: absolute;
+  left: var(--innen);
+  top: var(--innen);
+}
+.signal .grosses-ii {
+  position: absolute;
+  /* Geometrie des Zeichens (viewBox 0 0 100 100, ii von x 26.4 bis 73.6,
+     y 20 bis 78). Gesetzt über Breite und Lage — das Seitenverhältnis bleibt. */
+  width: 205mm;
+  height: 205mm;
+  left: 11mm;
+  top: 70mm;
+}
+.signal .grosses-ii path {
+  fill: #ffffff;
+}
+.signal .textblock {
+  position: absolute;
+  left: var(--innen);
+  right: var(--innen);
+  top: 31mm;
+}
+.signal .kicker {
+  color: #ffffff;
+}
+.signal .schlagzeile {
+  margin-top: 4mm;
+  font-size: 48pt;
+  color: #ffffff;
+}
+.signal .unterzeile {
+  margin-top: 5mm;
+  max-width: 108mm;
+  color: #ffffff;
+}
+.signal .aufruf {
+  position: absolute;
+  left: var(--innen);
+  bottom: var(--innen);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2.6mm;
+}
+.signal .adresse {
+  color: #ffffff;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   VORDERSEITE C · Lauftreff
+   Papier, Schlagzeile oben, daneben die App auf dem Handy — der Tag einer
+   Läuferin aus dem Demo-Konto, mit dem Lauftreff um 19 Uhr.
+   ════════════════════════════════════════════════════════════════════════ */
+
+.lauftreff .kopf {
+  position: absolute;
+  left: var(--innen);
+  top: var(--innen);
+}
+.lauftreff .textblock {
+  position: absolute;
+  left: var(--innen);
+  right: var(--innen);
+  top: 31mm;
+}
+.lauftreff .kicker {
+  color: var(--signalrot);
+}
+.lauftreff .schlagzeile {
+  margin-top: 4mm;
+  font-size: 30pt;
+}
+.lauftreff .handy {
+  position: absolute;
+  left: 73mm;
+  top: 85mm;
+  width: 74mm;
+  height: 140mm;
+  padding: 2.4mm;
+  border-radius: 11mm;
+  background: var(--russ);
+}
+.lauftreff .handy-schirm {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 8.8mm;
+  background: var(--papier);
+}
+.lauftreff .handy-schirm img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.lauftreff .demo-hinweis {
+  position: absolute;
+  left: 73mm;
+  top: 79.5mm;
+  font-size: 7pt;
+  color: var(--grau);
+}
+.lauftreff .punkte {
+  position: absolute;
+  left: var(--innen);
+  top: 89mm;
+  width: 54mm;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 5.4mm;
+}
+.lauftreff .punkte li {
+  display: grid;
+  grid-template-columns: 6.4mm 1fr;
+  column-gap: 2.6mm;
+  align-items: start;
+}
+.lauftreff .punkte svg {
+  width: 6.4mm;
+  height: 6.4mm;
+  color: var(--signalrot);
+}
+.lauftreff .punkte strong {
+  display: block;
+  font-size: 10.5pt;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+.lauftreff .punkte span {
+  display: block;
+  margin-top: 0.8mm;
+  font-size: 8.5pt;
+  line-height: 1.35;
+  color: var(--grau);
+}
+.lauftreff .aufruf {
+  position: absolute;
+  left: var(--innen);
+  bottom: var(--innen);
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2.6mm;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   RÜCKSEITE (für alle Entwürfe gleich, hell oder dunkel)
+   Eine Spalte im Satzspiegel; der Preis und der Fuss stehen unten.
+   ════════════════════════════════════════════════════════════════════════ */
+
+.rueckseite .satz {
+  position: absolute;
+  left: var(--innen);
+  right: var(--innen);
+  top: var(--innen);
+  bottom: var(--innen);
+  display: flex;
+  flex-direction: column;
+}
+.rueckseite .kopf {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.rueckseite .wortmarke {
+  height: 5.4mm;
+}
+.rueckseite .kopf .kicker {
+  color: var(--grau);
+}
+.rueckseite.dunkel .kopf .kicker {
+  color: rgba(250, 247, 246, 0.7);
+}
+.rueckseite .titel {
+  margin-top: 7mm;
+  font-size: 19pt;
+}
+
+/* Sechs Punkte wie die Kacheln unter dem Hero der Website (content/start/usp.md). */
+.rueckseite .usp {
+  margin-top: 4.5mm;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3mm;
+  list-style: none;
+  border-radius: 4mm;
+  overflow: hidden;
+  border: 0.3mm solid var(--linie);
+  background: var(--linie);
+}
+.rueckseite.dunkel .usp {
+  border-color: rgba(250, 247, 246, 0.16);
+  background: rgba(250, 247, 246, 0.16);
+}
+.rueckseite .usp li {
+  padding: 3.2mm 3.6mm 3.4mm;
+  background: var(--papier);
+}
+.rueckseite.dunkel .usp li {
+  background: var(--russ);
+}
+.rueckseite .usp svg {
+  display: block;
+  width: 5.2mm;
+  height: 5.2mm;
+  color: var(--signalrot);
+}
+.rueckseite.dunkel .usp svg {
+  color: var(--hellrot);
+}
+.rueckseite .usp h3 {
+  margin-top: 1.8mm;
+  font-size: 10pt;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.012em;
+}
+.rueckseite .usp p {
+  margin-top: 0.9mm;
+  font-size: 8pt;
+  line-height: 1.34;
+  color: var(--grau);
+  text-wrap: pretty;
+}
+.rueckseite.dunkel .usp p {
+  color: rgba(250, 247, 246, 0.74);
+}
+
+/* Der Aufruf mit QR-Code: eine Signalrot-Fläche, der Code auf Weiss.
+   Die Ruhezone (4 Module) steckt im SVG selbst (render.mjs). */
+.rueckseite .start {
+  margin-top: 5mm;
+  display: grid;
+  grid-template-columns: 31mm 1fr;
+  column-gap: 5mm;
+  align-items: center;
+  padding: 4mm;
+  border-radius: 4mm;
+  background: var(--signalrot);
+  color: #ffffff;
+}
+.rueckseite .qr {
+  width: 31mm;
+  height: 31mm;
+  border-radius: 2.2mm;
+  overflow: hidden;
+  background: #ffffff;
+}
+.rueckseite .qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.rueckseite .start h2 {
+  font-size: 15pt;
+  font-weight: 800;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+}
+.rueckseite .start p {
+  margin-top: 1.8mm;
+  font-size: 8.5pt;
+  line-height: 1.38;
+}
+.rueckseite .start .adresse {
+  display: block;
+  margin-top: 2.4mm;
+  font-size: 13pt;
+}
+
+.rueckseite .unten {
+  margin-top: auto;
+  padding-top: 4mm;
+}
+.rueckseite .preis {
+  font-size: 8.5pt;
+  line-height: 1.5;
+}
+/* „Bezahlen mit TWINT oder Karte“ bricht nur als Ganzes um — sonst steht
+   „Karte“ allein auf der letzten Zeile. */
+.rueckseite .zahlung {
+  white-space: nowrap;
+}
+.rueckseite .schild {
+  display: inline-block;
+  padding: 0 1.8mm;
+  border-radius: 9mm;
+  font-size: 7.5pt;
+  line-height: 1.6;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: var(--tinte);
+  color: var(--papier);
+}
+.rueckseite .schild.umriss {
+  font-weight: 600;
+  letter-spacing: 0;
+  background: transparent;
+  color: inherit;
+  box-shadow: inset 0 0 0 0.25mm var(--linie);
+}
+.rueckseite.dunkel .schild {
+  background: var(--papier);
+  color: var(--russ);
+}
+.rueckseite.dunkel .schild.umriss {
+  background: transparent;
+  color: var(--papier);
+  box-shadow: inset 0 0 0 0.25mm rgba(250, 247, 246, 0.4);
+}
+.rueckseite .fuss {
+  margin-top: 2.6mm;
+  padding-top: 2.6mm;
+  border-top: 0.25mm solid var(--linie);
+  font-size: 7.5pt;
+  line-height: 1.45;
+  color: var(--grau);
+}
+.rueckseite.dunkel .fuss {
+  border-top-color: rgba(250, 247, 246, 0.16);
+  color: rgba(250, 247, 246, 0.7);
+}
+.rueckseite .fuss strong {
+  font-weight: 600;
+  color: var(--tinte);
+}
+.rueckseite.dunkel .fuss strong {
+  color: var(--papier);
+}

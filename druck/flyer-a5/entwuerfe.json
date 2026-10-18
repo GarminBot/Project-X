@@ -1,0 +1,5 @@
+[
+  { "id": "a-foto", "titel": "Entwurf A · Foto", "vorderseite": "vorderseite-foto.html", "rueckseite": "dunkel" },
+  { "id": "b-signalrot", "titel": "Entwurf B · Signalrot", "vorderseite": "vorderseite-signalrot.html", "rueckseite": "hell" },
+  { "id": "c-lauftreff", "titel": "Entwurf C · Lauftreff", "vorderseite": "vorderseite-lauftreff.html", "rueckseite": "hell" }
+]

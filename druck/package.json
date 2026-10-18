@@ -1,0 +1,15 @@
+{
+  "name": "sniixx-druck",
+  "private": true,
+  "type": "module",
+  "description": "Drucksachen von Sniixx (Flyer A5): HTML -> druckfertiges PDF mit Beschnitt, samt Pruefungen.",
+  "scripts": {
+    "flyer": "node render.mjs"
+  },
+  "dependencies": {
+    "jsqr": "1.4.0",
+    "playwright": "1.62.1",
+    "pngjs": "7.0.0",
+    "qrcode": "1.5.4"
+  }
+}
