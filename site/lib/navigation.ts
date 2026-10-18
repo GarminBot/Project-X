@@ -3,9 +3,9 @@
  * lesen dieselbe Liste. Eine Seite, die hier fehlt, ist nicht erreichbar —
  * und eine, die hier steht, muss es geben (ein Test haelt das fest).
  *
- * Drei Gruppen: die Hauptseiten stehen in der Kopfzeile, die weiteren nur
- * in der Fusszeile, die Rechtstexte ebenfalls nur dort. /wissen kommt in
- * Kopf- und Fusszeile dazu, sobald es Artikel gibt (`menue`).
+ * Die Hauptseiten und „Über uns“ stehen in der Kopfzeile, die Rechtstexte
+ * nur in der Fusszeile. /wissen kommt in Kopf- und Fusszeile dazu, sobald es
+ * Artikel gibt (`menue`).
  */
 export type Seite = { pfad: string; titel: string };
 
@@ -22,19 +22,24 @@ export const HAUPT_SEITEN: Seite[] = [
 export const WISSEN_SEITE: Seite = { pfad: "/wissen", titel: "Wissen" };
 
 /**
+ * „Über uns“ — seit dem 18.10.2026 in der Kopfzeile, als letzter Punkt
+ * (Entscheid Fynn: „Ja, in die Kopfzeile“). Bis dahin stand die Seite als
+ * „Über Sniixx“ nur in der Fusszeile. Bewusst nicht in HAUPT_SEITEN: die
+ * sind die fuenf des Auftrags (tests/links.test.mjs).
+ */
+export const UEBER_SEITE: Seite = { pfad: "/ueber", titel: "Über uns" };
+
+/**
  * Das Menue der Kopfzeile (und der erste Block der Fusszeile): die
  * Hauptseiten, dazu /wissen, sobald es mindestens einen Artikel gibt — eine
- * leere Rubrik im Menue waere Fuellung. Ob es Artikel gibt, entscheidet
+ * leere Rubrik im Menue waere Fuellung —, und zuletzt „Über uns“. Ob es Artikel gibt, entscheidet
  * `menueSeiten()` in lib/wissen.ts; hier steht nur die Zusammensetzung, damit
  * sie ohne Dateizugriff pruefbar ist. Bis zum 13.10.2026 stand /wissen nur in
  * der Fusszeile, und die Artikel fand niemand.
  */
 export function menue(gibtArtikel: boolean): Seite[] {
-  return gibtArtikel ? [...HAUPT_SEITEN, WISSEN_SEITE] : HAUPT_SEITEN;
+  return [...HAUPT_SEITEN, ...(gibtArtikel ? [WISSEN_SEITE] : []), UEBER_SEITE];
 }
-
-/** Nur in der Fusszeile und in der Sitemap. */
-export const WEITERE_SEITEN: Seite[] = [{ pfad: "/ueber", titel: "Über Sniixx" }];
 
 export const RECHTS_SEITEN: Seite[] = [
   { pfad: "/datenschutz", titel: "Datenschutz" },
@@ -44,5 +49,5 @@ export const RECHTS_SEITEN: Seite[] = [
 
 /** Alles, was in die Sitemap gehoert. */
 export function alleSeiten(): Seite[] {
-  return [{ pfad: "/", titel: "Start" }, ...HAUPT_SEITEN, ...WEITERE_SEITEN, ...RECHTS_SEITEN];
+  return [{ pfad: "/", titel: "Start" }, ...HAUPT_SEITEN, UEBER_SEITE, ...RECHTS_SEITEN];
 }

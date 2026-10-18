@@ -1,0 +1,23 @@
+{
+  "_": "Die Fotos der Menschen hinter Sniixx (content/team.md, Feld foto). Je Person das Original unter roh/ und zwei Ausschnitte als [x, y, Breite, Hoehe] im Original: quadrat (Karte auf der Startseite, Impressum) und gross (Hochformat 3:4 auf /ueber). Die quadratischen Ausschnitte sind so gewaehlt, dass beide Koepfe gleich gross wirken. Erzeugt mit `node werkzeug/team/verarbeite.cjs`.",
+  "fotos": [
+    {
+      "name": "fynn",
+      "roh": "fynn.jpeg",
+      "alt": "Fynn Zumstein mit Velohelm und Rennvelo",
+      "varianten": {
+        "quadrat": { "box": [460, 257, 400, 400], "breiten": [400] },
+        "gross": { "box": [0, 0, 1200, 1600], "breiten": [600, 900, 1200], "qualitaet": 55 }
+      }
+    },
+    {
+      "name": "erich",
+      "roh": "erich.jpeg",
+      "alt": "Porträt von Erich Kohler",
+      "varianten": {
+        "quadrat": { "box": [0, 0, 1600, 1600], "breiten": [400] },
+        "gross": { "box": [200, 0, 1200, 1600], "breiten": [600, 900, 1200] }
+      }
+    }
+  ]
+}

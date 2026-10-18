@@ -15,7 +15,7 @@ import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { trenneKopf } from "../lib/kopf.ts";
-import { HAUPT_SEITEN, WISSEN_SEITE, menue } from "../lib/navigation.ts";
+import { HAUPT_SEITEN, UEBER_SEITE, WISSEN_SEITE, menue } from "../lib/navigation.ts";
 import { neuste, ordne, weitere } from "../lib/wissenAuswahl.ts";
 import { artikelFoto } from "../lib/wissenBild.ts";
 
@@ -56,10 +56,12 @@ const htmlSeiten = () =>
 
 // --- Die Regeln ---------------------------------------------------------
 
-test("das Menue: /wissen genau dann, wenn es Artikel gibt — die Hauptseiten bleiben die des Auftrags", () => {
+test("das Menue: /wissen genau dann, wenn es Artikel gibt — die Hauptseiten bleiben die des Auftrags, „Über uns“ steht zuletzt", () => {
   assert.ok(!HAUPT_SEITEN.some((s) => s.pfad === "/wissen"), "/wissen gehoert nicht fest in die Hauptseiten, sonst steht es auch ohne Artikel im Menue");
-  assert.deepEqual(menue(false), HAUPT_SEITEN, "ohne Artikel: genau die Hauptseiten");
-  assert.deepEqual(menue(true), [...HAUPT_SEITEN, WISSEN_SEITE], "mit Artikeln: die Hauptseiten und dahinter Wissen");
+  // „Über uns“ seit dem 18.10.2026 in der Kopfzeile (Entscheid Fynn), immer als letzter Punkt.
+  assert.deepEqual(menue(false), [...HAUPT_SEITEN, UEBER_SEITE], "ohne Artikel: die Hauptseiten und „Über uns“");
+  assert.deepEqual(menue(true), [...HAUPT_SEITEN, WISSEN_SEITE, UEBER_SEITE], "mit Artikeln: die Hauptseiten, Wissen, dann „Über uns“");
+  assert.deepEqual(UEBER_SEITE, { pfad: "/ueber", titel: "Über uns" });
   assert.deepEqual(WISSEN_SEITE, { pfad: "/wissen", titel: "Wissen" });
   assert.equal(menue(true).filter((s) => s.pfad === "/wissen").length, 1);
 });

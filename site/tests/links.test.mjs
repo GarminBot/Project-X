@@ -8,7 +8,7 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { appUrl, registrierenUrl, anmeldenUrl, indexieren, siteUrl } from "../lib/app.ts";
-import { alleSeiten, HAUPT_SEITEN, RECHTS_SEITEN, WEITERE_SEITEN } from "../lib/navigation.ts";
+import { alleSeiten, HAUPT_SEITEN, RECHTS_SEITEN, UEBER_SEITE } from "../lib/navigation.ts";
 import { trenneKopf, abschnitte } from "../lib/kopf.ts";
 import { slug } from "../lib/slug.ts";
 
@@ -70,7 +70,7 @@ test("lib/app.ts: Vorgabe, Bereinigung, Registrierung", () => {
 });
 
 test("jede Seite der Navigation existiert als Route, und die Hauptnavigation ist die des Auftrags", () => {
-  for (const s of [...HAUPT_SEITEN, ...WEITERE_SEITEN, ...RECHTS_SEITEN]) {
+  for (const s of [...HAUPT_SEITEN, UEBER_SEITE, ...RECHTS_SEITEN]) {
     const seite = path.join(SITE, "app", s.pfad.replace(/^\//, ""), "page.tsx");
     assert.ok(statSync(seite).isFile(), `${s.pfad} steht in der Navigation, aber ${path.relative(SITE, seite)} fehlt`);
   }

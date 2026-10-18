@@ -1,17 +1,18 @@
 ---
-# Die Menschen hinter Sniixx stehen in content/team.md (seit 18.10.2026) —
-# auf dieser Seite ganz oben und auf der Startseite. Hier steht, was Sniixx
-# ist und wer Vertragspartnerin ist. Der Kontakt kommt aus content/kontakt.md.
-titel: Über Sniixx
-# Tab-Titel: "Über Sniixx" ergaebe mit der Vorlage "%s · Sniixx" den Namen doppelt.
-seitentitel: Wer dahinter steht
-untertitel: Wer dahinter steht, wo es steht, und wie du uns erreichst.
-beschreibung: Wer hinter Sniixx steht: Fynn Zumstein und Erich Kohler, zwei Gründer, die selbst trainieren — und wo das Projekt heute steht.
+# /ueber, die Seite „Über uns“ (Entwurf B „Zwei Geschichten“, gewählt von
+# Fynn am 18.10.2026). Die Menschen kommen aus content/team.md, die Belege
+# aus content/belege.md, der Kontakt aus content/kontakt.md. Hier stehen der
+# Kopf der Seite und die Abschnitte am Schluss.
+kicker: Über uns
+titel: Wer hinter deinem Trainingsplan steht.
+# Tab-Titel: der Titel ist ein Satz und liest sich im Tab nicht als Seitenname.
+seitentitel: Über uns
+untertitel: Zwei Gründer, die selbst trainieren — mit Namen, Gesicht und Anschrift im Impressum. Hier steht, wer wir sind, was du nachprüfen kannst und wie du uns erreichst.
+# Hinter der Kontaktadresse auf dieser Seite. In der Fusszeile steht "Ich antworte selbst." (content/kontakt.md) —
+# hier, neben zwei Gründern, wäre "ich" mehrdeutig.
+kontakt: Fynn antwortet selbst.
+beschreibung: Über uns — Fynn Zumstein und Erich Kohler, zwei Gründer, die selbst trainieren. Wer hinter Sniixx steht, was du nachprüfen kannst und wie du uns erreichst.
 ---
-
-## Was Sniixx ist
-
-Persönliche Trainingspläne für Ausdauer- und Fitnesssport, gebaut in der Schweiz. Sniixx verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich täglich anpasst — nach Regeln, die in Code gerechnet werden. Das Sprachmodell formuliert; es erfindet nicht.
 
 ## Wo Sniixx heute steht
 

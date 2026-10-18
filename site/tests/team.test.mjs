@@ -2,31 +2,76 @@
 //
 // Fynn: "es kommt auf der ganzen Seite kein Mensch vor … Leute brauchen echte
 // Menschen". Entschieden: voller Name und Foto, Erich Kohler als Mitgründer.
-// Der Test hält fest, dass beide auf der Startseite und auf /ueber stehen,
-// dass eine Karte ohne Foto Initialen zeigt statt eines kaputten Bildes, und
-// dass im Team-Text keine Adresse steht.
+// Am Abend desselben Tages die Seite „Über uns“ (Entwurf B), die Fotos auch
+// im Impressum, und bei Fynn das Rennvelo (von ihm bestätigt).
+//
+// Der Test hält fest: beide stehen mit Rolle, Text und Steckbrief da; jedes
+// Foto liegt in jeder Breite vor und trägt keine Metadaten (kein Aufnahmeort);
+// der Inhaber laut team.md ist der Inhaber laut Impressum; im Team-Text steht
+// keine Adresse; und im Export zeigen Startseite, /ueber und Impressum die
+// Fotos statt Initialen.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { abschnitte, trenneKopf } from "../lib/kopf.ts";
 import { mitgliedAus, teamAus } from "../lib/team.ts";
+import { TEAM_FOTOS } from "../lib/teamFotos.ts";
 
 const SITE = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
+const WEB = path.join(SITE, "..", "web");
 const lies = (p) => readFileSync(path.join(SITE, p), "utf8");
+const TEAM = path.join(SITE, "public", "team");
 
 const { kopf, text } = trenneKopf(lies("content/team.md"));
 const ohneFoto = () => false;
 
-test("Fynn Zumstein und Erich Kohler stehen mit Rolle und Text im Team", () => {
+/** Dieselbe Regel wie lib/teamFoto.ts (dort mit Laufzeit-Import, hier nachgebaut): jede Breite beider Varianten, beide Formate. */
+const dateienVon = (name) =>
+  ["quadrat", "gross"].flatMap((v) => TEAM_FOTOS[name][v].breiten.flatMap((b) => ["avif", "webp"].map((x) => `${name}-${v}-${b}.${x}`)));
+const fotoDa = (name) => Object.hasOwn(TEAM_FOTOS, name) && dateienVon(name).every((d) => existsSync(path.join(TEAM, d)));
+
+test("Fynn Zumstein und Erich Kohler stehen mit Rolle, Text und Steckbrief im Team", () => {
   assert.ok(kopf.titel, "kein Titel");
   const team = teamAus(abschnitte(text).teile, ohneFoto);
   const nach = Object.fromEntries(team.map((m) => [m.name, m]));
   assert.equal(nach["Fynn Zumstein"]?.rolle, "Gründer");
   assert.equal(nach["Erich Kohler"]?.rolle, "Mitgründer");
   assert.match(nach["Erich Kohler"].text, /über 30 Jahre/i, "die Erfahrung, die Fynn genannt hat");
-  for (const m of team) assert.ok(m.text.length > 30, `${m.name}: kein richtiger Text`);
+  assert.match(nach["Fynn Zumstein"].text, /Rennvelo/, "das Rennvelo hat Fynn am 18.10.2026 bestätigt");
+  for (const m of team) {
+    assert.ok(m.text.length > 30, `${m.name}: kein richtiger Text`);
+    assert.ok(m.zeilen.length >= 2, `${m.name}: kein Steckbrief für /ueber`);
+  }
+});
+
+test("Felder: rechtlich, Steckbrief-Zeilen mit Link, und laute Fehler", () => {
+  const m = mitgliedAus(
+    "Fynn Zumstein",
+    "rolle: Gründer\nrechtlich: Inhaber\nfoto: fynn\nzeile: Bei Sniixx | App\nzeile: Erreichbar | [a@b.ch](mailto:a@b.ch)\n\nText über Fynn.",
+    ohneFoto,
+  );
+  assert.equal(m.rechtlich, "Inhaber");
+  assert.deepEqual(m.zeilen, [
+    { titel: "Bei Sniixx", wert: "App" },
+    { titel: "Erreichbar", wert: "[a@b.ch](mailto:a@b.ch)" },
+  ]);
+  assert.equal(m.text, "Text über Fynn.", "eine Zeile im Text wäre ein verrutschtes Feld");
+  assert.equal(mitgliedAus("Erich Kohler", "rolle: Mitgründer\n\nText über Erich.", ohneFoto).rechtlich, null);
+  assert.throws(() => mitgliedAus("X Y", "rolle: R\nzeile: ohne Trennstrich\n\nText.", ohneFoto), /Titel \| Wert/);
+  assert.throws(() => mitgliedAus("X Y", "rolle: R\nzeile: Titel |\n\nText.", ohneFoto), /Titel \| Wert/);
+});
+
+test("der Inhaber laut team.md ist der Inhaber laut Impressum der App", () => {
+  // Das Impressum zeigt „Inhaber, Gründer" unter dem Foto (components/TeamImpressum.tsx).
+  // Wechselt der Inhaber, darf das Foto darüber nicht den alten nennen.
+  const team = teamAus(abschnitte(text).teile, ohneFoto);
+  const inhaber = team.filter((m) => m.rechtlich === "Inhaber").map((m) => m.name);
+  const impressum = readFileSync(path.join(WEB, "content", "impressum.md"), "utf8");
+  const laut = /Inhaber: \*\*([^*]+)\*\*/.exec(impressum)?.[1];
+  assert.ok(laut, "im Impressum steht kein „Inhaber: **Name**“ mehr — Muster anpassen");
+  assert.deepEqual(inhaber, [laut]);
 });
 
 test("im Team-Text steht keine Adresse und kein Wohnort", () => {
@@ -47,20 +92,66 @@ test("ohne Foto Initialen, mit Foto das Foto — nie ein leerer Rahmen", () => {
   assert.throws(() => mitgliedAus("X Y", "rolle: R", ohneFoto), /kein Text/);
 });
 
-test("Startseite und /ueber zeigen das Team", () => {
+test("jede Person mit Foto-Feld hat ihr Foto vollständig unter public/team — keine fällt still auf Initialen zurück", () => {
+  const team = teamAus(abschnitte(text).teile, fotoDa);
+  for (const m of team) assert.ok(m.foto, `${m.name}: Foto fehlt oder ist unvollständig (werkzeug/team/verarbeite.cjs laufen lassen)`);
+  for (const [name, e] of Object.entries(TEAM_FOTOS)) {
+    assert.ok(e.alt.length > 10, `${name}: Bildtext fehlt`);
+    assert.equal(e.quadrat.seiten, 1, `${name}: der quadratische Ausschnitt ist nicht quadratisch`);
+    assert.equal(e.gross.seiten, 0.75, `${name}: /ueber zeigt das grosse Foto im Format 3:4 (aspect-[3/4])`);
+  }
+});
+
+test("unter public/team liegt nichts ausser den Fotos aus dem Manifest", () => {
+  const erwartet = new Set(Object.keys(TEAM_FOTOS).flatMap(dateienVon));
+  for (const d of readdirSync(TEAM)) assert.ok(erwartet.has(d), `public/team/${d} steht in keinem Manifest — Rest eines alten Zuschnitts?`);
+});
+
+test("kein Foto trägt Metadaten — kein EXIF, kein XMP, also auch kein Aufnahmeort", () => {
+  // sharp schreibt ohne withMetadata() keine; ein von Hand ersetztes Bild könnte
+  // aber den Ort der Aufnahme mitbringen (Handyfotos haben GPS im EXIF).
+  for (const d of readdirSync(TEAM)) {
+    const roh = readFileSync(path.join(TEAM, d));
+    for (const marke of ["Exif", "EXIF", "<x:xmpmeta", "http://ns.adobe.com/xap/"]) {
+      assert.equal(roh.indexOf(Buffer.from(marke)), -1, `public/team/${d} enthält ${marke}`);
+    }
+  }
+});
+
+test("die Fotos bleiben leicht genug für eine Seite, die man auf dem Handy öffnet", () => {
+  // Grösste Fassung je Person; der Browser lädt auf dem Handy die kleinere.
+  for (const name of Object.keys(TEAM_FOTOS)) {
+    const b = Math.max(...TEAM_FOTOS[name].gross.breiten);
+    const kb = readFileSync(path.join(TEAM, `${name}-gross-${b}.avif`)).length / 1024;
+    assert.ok(kb < 320, `${name}-gross-${b}.avif hat ${Math.round(kb)} KB`);
+    const q = readFileSync(path.join(TEAM, `${name}-quadrat-${TEAM_FOTOS[name].quadrat.breiten[0]}.avif`)).length / 1024;
+    assert.ok(q < 40, `${name}: das runde Foto hat ${Math.round(q)} KB`);
+  }
+});
+
+test("Startseite, /ueber und Impressum zeigen das Team aus content/team.md", () => {
   assert.match(lies("app/page.tsx"), /<TeamAbschnitt \/>/, "die Startseite hat den Team-Abschnitt verloren");
   const ueber = lies("app/ueber/page.tsx");
   assert.match(ueber, /inhalt\("team\.md"\)/);
-  assert.match(ueber, /<Team mitglieder=\{mitglieder\} \/>/);
+  assert.match(ueber, /<TeamPortraet\b/);
+  assert.match(lies("app/impressum/page.tsx"), /nachKopf=\{<TeamImpressum \/>\}/, "das Impressum zeigt die Fotos nicht mehr");
 });
 
 const OUT = path.join(SITE, "out");
 const gebaut = existsSync(path.join(OUT, "index.html")) && existsSync(path.join(OUT, "ueber.html"));
 
-test("im Export stehen beide Namen auf der Startseite und auf /ueber", { skip: gebaut ? false : "out/ fehlt — erst `npm run build`" }, () => {
-  for (const seite of ["index.html", "ueber.html"]) {
+test("im Export: beide mit Foto auf Startseite, /ueber und im Impressum", { skip: gebaut ? false : "out/ fehlt — erst `npm run build`" }, () => {
+  const seiten = { "index.html": "quadrat", "ueber.html": "gross", "impressum.html": "quadrat" };
+  for (const [seite, variante] of Object.entries(seiten)) {
     const html = readFileSync(path.join(OUT, seite), "utf8");
-    assert.ok(html.includes("Fynn Zumstein"), `${seite}: Fynn Zumstein fehlt`);
-    assert.ok(html.includes("Erich Kohler"), `${seite}: Erich Kohler fehlt`);
+    for (const [name, voll] of [["fynn", "Fynn Zumstein"], ["erich", "Erich Kohler"]]) {
+      assert.ok(html.includes(voll), `${seite}: ${voll} fehlt`);
+      assert.ok(html.includes(`/team/${name}-${variante}-`), `${seite}: das Foto von ${voll} fehlt (Initialen statt Bild?)`);
+    }
   }
+  const ueber = readFileSync(path.join(OUT, "ueber.html"), "utf8");
+  assert.ok(ueber.includes("auf dem Rennvelo, mit Sniixx"), "der Steckbrief fehlt auf /ueber");
+  assert.match(ueber, /Die Fotos von Fynn Zumstein und Erich Kohler stellen die beiden selbst zur Verfügung/, "die Bildnachweise sagen nicht, woher die Porträts kommen");
+  const impressum = readFileSync(path.join(OUT, "impressum.html"), "utf8");
+  assert.ok(impressum.includes("Inhaber, Gründer"), "im Impressum steht beim Foto nicht, wer der Inhaber ist");
 });

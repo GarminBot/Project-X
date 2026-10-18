@@ -2,13 +2,13 @@ import Link from "next/link";
 import Wortmarke from "./Wortmarke";
 import { anmeldenUrl } from "@/lib/app";
 import { inhalt } from "@/lib/inhalte";
-import { RECHTS_SEITEN, WEITERE_SEITEN } from "@/lib/navigation";
+import { RECHTS_SEITEN } from "@/lib/navigation";
 import { menueSeiten } from "@/lib/wissen";
 
 /**
  * Fusszeile: Wortmarke, die Seiten, die Rechtstexte, der Kontakt, die
  * Bildnachweise. Die Kontaktadresse kommt aus content/kontakt.md, damit sie
- * ohne Code aenderbar ist. Die Fotos sind von Unsplash (/ueber#bildnachweise).
+ * ohne Code aenderbar ist. Woher die Fotos kommen, steht auf /ueber#bildnachweise.
  *
  * Kein Name und kein Wohnort des Inhabers, nur „Schweiz“ (Entscheid des
  * Inhabers, 18.10.2026) — beides steht nur in den Rechtstexten,
@@ -36,7 +36,7 @@ export default function Fuss() {
           </div>
           <nav aria-label="Seiten" className="space-y-2.5 text-[15px]">
             <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-grau">Seiten</p>
-            {[...menueSeiten(), ...WEITERE_SEITEN].map((s) => (
+            {menueSeiten().map((s) => (
               <Link key={s.pfad} href={s.pfad} className="block text-tinte hover:text-akzent">
                 {s.titel}
               </Link>

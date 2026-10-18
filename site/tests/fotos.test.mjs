@@ -93,8 +93,13 @@ test("jede Datei unter public/fotos steht im Manifest — nichts auf Vorrat", ()
 });
 
 test("jedes Manifest-Foto wird auf einer Seite gebraucht", () => {
+  // Gebraucht heisst: eine Seite zeigt es, oder ein Wissensartikel kann es
+  // waehlen (ARTIKEL_FOTOS, dieselbe Liste wie die der Marketing-Zentrale).
+  // So bleibt „ueber“ (Huegel bei Hirzel) im Manifest, seit /ueber am
+  // 18.10.2026 die Menschen statt eines Stockfotos zeigt.
+  const artikel = new Set(ARTIKEL_FOTOS);
   for (const name of Object.keys(manifest())) {
-    assert.ok(QUELLEN.includes(`"${name}"`), `${name} steht im Manifest, aber keine Seite zeigt es`);
+    assert.ok(QUELLEN.includes(`"${name}"`) || artikel.has(name), `${name} steht im Manifest, aber keine Seite zeigt es und kein Artikel kann es waehlen`);
   }
 });
 

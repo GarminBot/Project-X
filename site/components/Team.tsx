@@ -1,13 +1,15 @@
 import Markdown from "./Markdown";
+import TeamFoto from "./TeamFoto";
 import type { Mitglied } from "@/lib/team";
 
 /**
- * Die Menschen hinter Sniixx als Karten: Foto (oder, solange keines da ist,
- * die Initialen), Name, Rolle, ein paar Sätze. Auf dem Handy untereinander,
- * ab sm nebeneinander.
+ * Die Menschen hinter Sniixx als Karten auf der Startseite: Foto (oder,
+ * solange keines da ist, die Initialen), Name, Rolle, ein paar Sätze. Auf dem
+ * Handy untereinander, ab sm nebeneinander. Ausführlich, mit grossem Foto und
+ * Steckbrief, stehen sie auf /ueber (components/TeamPortraet.tsx).
  *
- * Das Foto ist quadratisch, gezeigt in 112 px (Handy) bzw. 128 px — die
- * Datei hat 480 px, genug für dreifache Pixeldichte.
+ * Das Foto ist der quadratische Ausschnitt (400 px), gezeigt in 112 px
+ * (Handy) bzw. 128 px — genug für dreifache Pixeldichte.
  */
 export default function Team({ mitglieder }: { mitglieder: Mitglied[] }) {
   return (
@@ -15,10 +17,7 @@ export default function Team({ mitglieder }: { mitglieder: Mitglied[] }) {
       {mitglieder.map((m) => (
         <li key={m.name} className="hebe flex flex-col gap-6 rounded-[16px] border border-linie bg-papier p-5 min-[360px]:p-7">
           {m.foto ? (
-            <picture className="block h-28 w-28 shrink-0 overflow-hidden rounded-full bg-toenung sm:h-32 sm:w-32">
-              <source type="image/avif" srcSet={`/team/${m.foto}-480.avif`} />
-              <img src={`/team/${m.foto}-480.webp`} alt={`${m.name}, ${m.rolle}`} width={480} height={480} loading="lazy" decoding="async" className="h-full w-full object-cover" />
-            </picture>
+            <TeamFoto name={m.foto} variante="quadrat" sizes="128px" alt={`${m.name}, ${m.rolle}`} className="h-28 w-28 shrink-0 rounded-full sm:h-32 sm:w-32" />
           ) : (
             <div aria-hidden className="flex h-28 w-28 shrink-0 items-center justify-center rounded-full bg-toenung text-[38px] font-extrabold tracking-[-0.03em] text-tinte sm:h-32 sm:w-32 sm:text-[44px]">
               {m.initialen}

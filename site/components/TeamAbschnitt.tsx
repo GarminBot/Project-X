@@ -3,7 +3,8 @@ import Knopf from "./Knopf";
 import Team from "./Team";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
-import { teamAus, teamFotoDa } from "@/lib/team";
+import { teamAus } from "@/lib/team";
+import { teamFotoDa } from "@/lib/teamFoto";
 
 /**
  * Der Abschnitt „Wer dahinter steht“ der Startseite: die Menschen aus
@@ -20,7 +21,7 @@ export default function TeamAbschnitt() {
         <Team mitglieder={mitglieder} />
         <div className="hebe">
           <Knopf href="/ueber" art="leise">
-            {kopf.link || "Mehr über Sniixx"}
+            {kopf.link || "Mehr über uns"}
           </Knopf>
         </div>
       </div>

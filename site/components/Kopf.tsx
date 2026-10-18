@@ -12,10 +12,17 @@ import { ZAHLEN } from "@/lib/zahlen";
  * Knopf voll. Beide zeigen auf die App-Adresse aus lib/app.ts, die Zahl
  * kommt aus lib/zahlen.ts. Die Seiten liefert `menueSeiten()` (lib/wissen.ts):
  * die Hauptseiten, dazu „Wissen“, sobald es einen Artikel gibt — dieselbe
- * Liste wie in der Fusszeile. Mit sechs Punkten rueckt das Menue unter
+ * Liste wie in der Fusszeile. Mit sechs Punkten rueckte das Menue unter
  * 1280 px enger (gap-4 statt gap-7) — sonst schob es bei 768 und 1024 px die
  * Knoepfe ueber den Rand (gemessen am 13.10.2026: 13 und 21 px seitliches
  * Rollen; mit gap-5 noch 4 und 13 px im Seitenrand).
+ *
+ * Seit „Über uns“ dazukam (18.10.2026, sieben Punkte) reichte das nicht mehr:
+ * gemessen 64 px zu breit bei 768 und 72 px bei 1024, „Über uns“ brach in
+ * zwei Zeilen. Deshalb steht das Menue erst ab 1024 px in der Zeile (darunter
+ * der Aufklapper wie auf dem Handy), zwischen 1024 und 1279 px mit 14 px
+ * Schrift und gap-3, und der Probezeit-Knopf sagt dort nur „Kostenlos
+ * testen“ — ab 1280 px wieder alles in voller Groesse.
  *
  * Auf dem Handy stehen die Hauptseiten hinter einem nativen Aufklapper —
  * kein Skript, kein Zustand, per Tastatur bedienbar. Die Eintraege kommen
@@ -30,7 +37,7 @@ export default function Kopf() {
           <Wortmarke />
         </Link>
         {seiten.length > 0 && (
-          <nav aria-label="Hauptnavigation" className="hidden items-center gap-4 text-[15px] font-medium text-grau md:flex xl:gap-7">
+          <nav aria-label="Hauptnavigation" className="hidden items-center gap-3 whitespace-nowrap text-[14px] font-medium text-grau lg:flex xl:gap-7 xl:text-[15px]">
             {seiten.map((s) => (
               <Link key={s.pfad} href={s.pfad} className="link-nav">
                 {s.titel}
@@ -43,12 +50,13 @@ export default function Kopf() {
             Anmelden
           </Knopf>
           <Knopf href={registrierenUrl()} className="hidden text-[14px] lg:inline-flex">
-            {ZAHLEN.probezeit_tage} Tage kostenlos testen
+            <span className="xl:hidden">Kostenlos testen</span>
+            <span className="hidden xl:inline">{ZAHLEN.probezeit_tage} Tage kostenlos testen</span>
           </Knopf>
         </div>
       </div>
       {seiten.length > 0 && (
-        <details className="border-t border-linie md:hidden">
+        <details className="border-t border-linie lg:hidden">
           <summary className="mx-auto flex w-full max-w-[1280px] cursor-pointer list-none items-center justify-between px-5 py-3 text-[15px] font-medium text-tinte [&::-webkit-details-marker]:hidden">
             Menü
             <span aria-hidden="true" className="plus text-[22px] font-light leading-none text-grau">
