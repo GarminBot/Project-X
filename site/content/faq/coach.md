@@ -8,11 +8,11 @@ Alles, was dir gehört: den Plan (auch einzelne Tage verschieben), Wettkämpfe, 
 
 ## Wie erreiche ich ihn?
 
-Im Browser, auf dem Handy wie am Rechner, und auf Telegram. Per Text, per Sprachnachricht (sie wird transkribiert, er antwortet in Text) und mit Fotos — vom Teller, von einem abfotografierten Plan, von einem Uhren-Display.
+Im Browser, auf dem Handy wie am Rechner, und auf Telegram oder WhatsApp. Per Text, per Sprachnachricht (sie wird transkribiert, er antwortet in Text) und mit Fotos — vom Teller, von einem abfotografierten Plan, von einem Uhren-Display.
 
-## Was, wenn ich Telegram nicht nutze?
+## Was, wenn ich weder Telegram noch WhatsApp nutze?
 
-Dann läuft alles im Browser: Chat, Morgennachricht und Rückmeldungen erscheinen dort im Verlauf. Telegram ist der bequemere Weg, kein notwendiger.
+Dann läuft alles im Browser: Chat, Morgennachricht und Rückmeldungen erscheinen dort im Verlauf. Telegram und WhatsApp sind der bequemere Weg, kein notwendiger.
 
 ## Wann meldet er sich von selbst?
 

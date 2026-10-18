@@ -184,15 +184,11 @@ export default function StartSeite() {
           <Zahl wert={ZAHLEN.plan_tage} einheit="Tage" text="im Voraus geplant, Tag für Tag — und jeden Tag nachgerechnet." />
           <Zahl wert={ZAHLEN.sportarten_anzahl} text="Sportarten mit echter Trainingslogik, einzeln oder kombiniert." />
           <Zahl wert={ZAHLEN.probezeit_tage} einheit="Tage" text="Probezeit ohne Karte. Sie beginnt, wenn die Einrichtung fertig ist." />
+          {/* Nur, was im Einsatz ist (Entscheid 18.10.2026) — was vorbereitet ist, steht mit Stand auf /geraete. */}
           <div className="hebe self-end space-y-2 text-[14px] leading-[1.55] text-grau lg:border-l lg:border-linie lg:pl-8">
             {geraete.im_einsatz && (
               <p>
                 <span className="font-semibold text-tinte">Im Einsatz</span> {geraete.im_einsatz}
-              </p>
-            )}
-            {geraete.vorbereitet && (
-              <p>
-                <span className="font-semibold text-tinte">Vorbereitet</span> {geraete.vorbereitet}
               </p>
             )}
           </div>

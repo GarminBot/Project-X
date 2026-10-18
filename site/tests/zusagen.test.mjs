@@ -53,6 +53,12 @@ const rel = (datei) => path.relative(SITE, datei);
 // Website zusaetzlich nicht behaupten darf. "medizinisch" steht bewusst nur
 // in den Formen, die eine Pruefung BEHAUPTEN — "keine medizinische Beratung"
 // ist eine Grenze, keine Zusage.
+//
+// "whatsapp" stand hier bis zum 18.10.2026: damals war WhatsApp gebaut, aber
+// nicht eingerichtet. Seit dem 12.10. laeuft es in Produktion (ein Athlet
+// verbunden, Nachrichten in beide Richtungen, Vorlagen nach 24 h Stille —
+// nachgemessen am 18.10., nur lesend), und es soll ueberall neben Telegram
+// stehen (Entscheid des Inhabers).
 const VERBOTEN = [
   "dsgvo",
   "datenschutzkonform",
@@ -60,7 +66,6 @@ const VERBOTEN = [
   "kostenlos starten",
   "powered by",
   "offizielle garmin",
-  "whatsapp",
   "iphone-app",
   "suunto",
   "wahoo",
@@ -290,7 +295,7 @@ test("die FAQ hat mindestens zwanzig Fragen, acht davon fuer die Startseite", ()
   assert.ok(fragen >= 20, `nur ${fragen} Fragen — AUFTRAG verlangt mindestens zwanzig`);
   assert.equal(start, 8, `${start} Fragen fuer die Startseite markiert, verlangt sind acht`);
   // Die Fragen, die der Auftrag ausdruecklich nennt.
-  for (const f of ["Brauche ich eine Uhr?", "Ersetzt Sniixx einen Trainer oder Arzt?", "Wer sieht meine Daten?", "Was passiert nach der Probezeit?", "Was ist mit der Apple Watch?", "Was passiert bei Verletzung oder Krankheit?", "Wie kommt das Training auf die Uhr?", "Was, wenn ich Telegram nicht nutze?"]) {
+  for (const f of ["Brauche ich eine Uhr?", "Ersetzt Sniixx einen Trainer oder Arzt?", "Wer sieht meine Daten?", "Was passiert nach der Probezeit?", "Was ist mit der Apple Watch?", "Was passiert bei Verletzung oder Krankheit?", "Wie kommt das Training auf die Uhr?", "Was, wenn ich weder Telegram noch WhatsApp nutze?"]) {
     assert.ok(titel.has(f), `Frage aus dem Auftrag fehlt: „${f}"`);
   }
 });

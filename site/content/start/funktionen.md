@@ -18,7 +18,7 @@ Zwei Wochen im Voraus, Tag für Tag, mit Dauer, Typ und Ziel. Auf Wunsch als str
 
 ## Der Coach
 
-Im Browser und auf Telegram, per Text, Sprachnachricht oder Foto. Er antwortet nicht nur, er handelt: Plan, Wettkämpfe, Mahlzeiten und Erinnerungen trägt er selbst ein.
+Im Browser, auf Telegram und auf WhatsApp, per Text, Sprachnachricht oder Foto. Er antwortet nicht nur, er handelt: Plan, Wettkämpfe, Mahlzeiten und Erinnerungen trägt er selbst ein.
 
 ## Analyse
 

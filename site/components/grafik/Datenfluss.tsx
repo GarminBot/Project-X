@@ -15,7 +15,7 @@ export default function Datenfluss({ className = "" }: { className?: string }) {
           { kicker: "Tresor", titel: "Eine Datenbank", zeilen: ["Jede Einheit, jede Nacht, jede Mahlzeit ist eine Zeile.", "App und Coach lesen dieselbe."], betont: true },
           { kicker: "Regeln", titel: "In Code gerechnet", zeilen: ["Trainingslast, Überlastung, das Tages-Urteil, dein Bedarf", "Aus der Sportwissenschaft, nicht aus dem Modell"] },
           { kicker: "Coach", titel: "Das Sprachmodell", zeilen: ["Bekommt Zahlen und Urteil, formuliert, fragt nach", "Und trägt ein, was du ihm sagst"] },
-          { kicker: "Zu dir", titel: "App und Telegram", zeilen: ["Startseite, Plan, Analyse", "Morgens von selbst", "Trainings zurück auf die Uhr"] },
+          { kicker: "Zu dir", titel: "App, Telegram, WhatsApp", zeilen: ["Startseite, Plan, Analyse", "Morgens von selbst", "Trainings zurück auf die Uhr"] },
         ]}
       />
       <figcaption className="mt-3 text-[13px] text-grau">Was das Modell nicht rechnet, kann es nicht falsch rechnen: es bekommt das Ergebnis.</figcaption>

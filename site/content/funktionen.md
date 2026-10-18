@@ -3,7 +3,7 @@
 # mit den Karten in content/start/funktionen.md uebereinstimmen (Anker).
 titel: Funktionen
 untertitel: Was Sniixx macht, Bereich für Bereich. Die Bilder stammen aus einem Demo-Konto mit erfundenen Daten.
-beschreibung: Trainingsplan auf die Uhr, Coach im Chat und auf Telegram, Analyse, Morgennachricht, Ernährung, Überlastung, Kalender — was Sniixx im Einzelnen kann.
+beschreibung: Trainingsplan auf die Uhr, Coach im Chat, auf Telegram und WhatsApp, Analyse, Morgennachricht, Ernährung, Überlastung, Kalender — was Sniixx im Einzelnen kann.
 ---
 
 ## Trainingsplan
@@ -20,7 +20,7 @@ Nach jeder Änderung prüft Sniixx den Plan gegen deine Trainingsrealität der l
 
 ## Der Coach
 
-Du erreichst ihn im Browser und auf Telegram, per Text, Sprachnachricht oder Foto. Er antwortet in Text, mit dem Charakter, den du bei der Einrichtung gewählt hast — drei Tonlagen, dieselben Entscheidungen.
+Du erreichst ihn im Browser, auf Telegram und auf WhatsApp, per Text, Sprachnachricht oder Foto. Er antwortet in Text, mit dem Charakter, den du bei der Einrichtung gewählt hast — drei Tonlagen, dieselben Entscheidungen.
 
 Er redet nicht nur, er handelt. Sag ihm, dass am Samstag ein Match dazugekommen ist: Er trägt den Wettkampf ein, verschiebt den Longrun, passt die Woche an. Erzähl ihm, was du gegessen hast: Es steht in der Tagesbilanz. Nenn ihm dein Gewicht, deinen Schlaf ohne Uhr, dein Empfinden nach dem Training: Es steht in der Datenbank. Bitte ihn, dich um 17 Uhr an die Dehnübungen zu erinnern: Die Nachricht kommt um 17 Uhr.
 
@@ -38,7 +38,7 @@ Jede gerechnete Zahl hat ein „i" daneben, das sagt, wie sie entstanden ist und
 
 Sie kommt nach dem Aufwachen, nicht zu einer fixen Uhrzeit: frühestens ab der Zeit, die du eingestellt hast, und erst, wenn deine Uhr die Nacht fertig ausgewertet hat. Ein Schlafwert, der noch wächst, ist kein Schlafwert. Bis Mittag wartet sie auf die Daten; kommen sie nicht, kommt sie ohne Zahlen statt gar nicht.
 
-Drin steht, wie die Nacht war, was heute ansteht, ein praktischer Hinweis — und eine Rückfrage nur, wenn sie etwas bringt. Wer kein Telegram hat, liest sie im Browser.
+Drin steht, wie die Nacht war, was heute ansteht, ein praktischer Hinweis — und eine Rückfrage nur, wenn sie etwas bringt. Wer weder Telegram noch WhatsApp nutzt, liest sie im Browser.
 
 ## Ernährung
 

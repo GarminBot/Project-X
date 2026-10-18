@@ -16,7 +16,7 @@ Ein Trainingsbegleiter für Ausdauer- und Fitnesssport, gebaut in Künten im Aar
 
 ## Wo Sniixx heute steht
 
-Der Zugang ist offen. Die Tester sind heute Läufer, Radfahrer und ein Motocross-Fahrer; ihre Rückmeldungen sind der Grund für die meisten Änderungen der letzten Monate. Was noch nicht in Betrieb ist, steht auf jeder Seite dabei — bei den [Geräten](/geraete) etwa WHOOP, Oura und Polar.
+Der Zugang ist offen. Die Tester sind heute Läufer, Radfahrer und ein Motocross-Fahrer; ihre Rückmeldungen sind der Grund für die meisten Änderungen der letzten Monate. Was noch nicht in Betrieb ist, steht auf jeder Seite dabei — bei den [Geräten](/geraete) etwa WHOOP und Oura.
 
 ## Die Firma
 

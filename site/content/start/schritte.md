@@ -5,7 +5,7 @@ titel: Vier Schritte, dann läuft es von selbst.
 
 ## Geräte verbinden
 
-Uhr, Strava, Kalender, Telegram. Der erste Abgleich holt die letzten Wochen, damit der Coach dich nicht wie einen Anfänger behandelt.
+Uhr, Strava, Kalender, Telegram oder WhatsApp. Der erste Abgleich holt die letzten Wochen, damit der Coach dich nicht wie einen Anfänger behandelt.
 
 ## In zehn Schritten einrichten
 

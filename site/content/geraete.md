@@ -9,10 +9,12 @@ beschreibung: Welche Uhren, Dienste und Kalender Sniixx liest, mit ehrlichem Sta
 | Garmin | im Einsatz | Trainings mit Runden und Zonen, Schlaf mit Phasen, Ruhepuls, HRV, Trainingsstatus, VO2max, Bestleistungen — und geplante Einheiten hin auf die Uhr |
 | Strava | im Einsatz | Aktivitäten, neue kommen per Benachrichtigung; die Segmente jeder Einheit |
 | Apple Health | im Einsatz (Beta) | Schlaf mit Phasen, Ruhepuls, HRV, Trainings, Schritte, Gewicht, Ernährung aus Cronometer — über die Sync-App auf dem iPhone |
+| Polar | im Einsatz | Trainings, Schlaf mit Nightly Recharge, Schritte, VO2max — Trainings ab dem Tag, an dem du verbindest |
 | Kalender | im Einsatz | Apple (CalDAV) und ICS-Abo; Google und Outlook sind gebaut, aber noch nicht in Betrieb |
 | Telegram | im Einsatz | Text, Sprachnachricht, Foto — in beide Richtungen |
+| WhatsApp | im Einsatz | Text, Sprachnachricht, Foto — in beide Richtungen |
 | Intervals.icu | im Einsatz | geplante Einheiten hin, an die Geräte, die dein Intervals-Konto beliefert |
-| WHOOP, Oura, Polar | vorbereitet | gebaut und geprüft, bei niemandem in Betrieb |
+| WHOOP, Oura | vorbereitet | gebaut und geprüft, bei niemandem in Betrieb |
 | COROS | beantragt | Partnerzugang beantragt, noch nichts verbunden |
 
 ## Garmin — ehrlich gesagt
@@ -37,9 +39,13 @@ Verbinden mit einem Klick. Neue Aktivitäten meldet Strava von selbst, meist inn
 
 Apple-Kalender über CalDAV (mit einem app-spezifischen Passwort) und jedes Abo als ICS-Adresse sind im Einsatz. Google und Outlook sind gebaut, aber noch bei niemandem in Betrieb. Pro Kalender entscheidest du, ob der Coach ihn sieht, ob er die Titel sieht, und ob er ein Wettkampfkalender ist. In einen Apple-Kalender kann Sniixx deine Trainings auch schreiben.
 
-## Telegram
+## Polar
 
-Der bequemste Weg zum Coach: Text, Sprachnachricht, Foto — und die Nachrichten, die er von selbst schickt. Nicht nötig: Alles läuft auch im Browser.
+Verbinden mit einem Klick über dein Polar-Konto. Es kommen Trainings, Schlaf mit Nightly Recharge, Schritte und VO2max. Eine Grenze, die Polar setzt: Trainings liefert Polar erst ab dem Tag, an dem du verbindest — ältere Einheiten holst du am einfachsten über Strava.
+
+## Telegram und WhatsApp
+
+Der bequemste Weg zum Coach: Text, Sprachnachricht, Foto — und die Nachrichten, die er von selbst schickt. Du wählst einen der beiden oder nimmst beide. Eine Eigenheit von WhatsApp: Meldet sich der Coach nach mehr als einem Tag Stille von selbst, kommt zuerst ein kurzer Anriss mit dem Knopf «Ganze Nachricht» — so verlangt es WhatsApp. Nicht nötig: Alles läuft auch im Browser.
 
 ## Geplante Trainings auf die Uhr
 
@@ -49,7 +55,7 @@ Bei jedem Weg zeigt die Planseite, was am Ziel ankommt und was verloren geht —
 
 ## Vorbereitet, noch nicht in Betrieb
 
-WHOOP, Oura und Polar sind gebaut und gegen die Dokumentation der Hersteller geprüft — bei niemandem in Betrieb, weil noch kein Tester eines davon trägt. Willst du eines davon verbinden, schreib: Dann wird es mit dir zusammen in Betrieb genommen. COROS hat einen Partnerantrag laufen; verbinden lässt es sich erst nach der Freigabe.
+WHOOP und Oura sind gebaut und gegen die Dokumentation der Hersteller geprüft — bei niemandem in Betrieb, weil noch kein Tester eines davon trägt. Willst du eines davon verbinden, schreib: Dann wird es mit dir zusammen in Betrieb genommen. COROS hat einen Partnerantrag laufen; verbinden lässt es sich erst nach der Freigabe.
 
 ## Ohne Uhr
 

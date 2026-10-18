@@ -159,7 +159,9 @@ test("content/landing.md verspricht nichts, was das Projekt nicht deckt", () => 
     // nicht lautlos eine andere Frist versprechen.
     "powered by",
     "offizielle garmin",
-    "whatsapp",
+    // "whatsapp" stand hier, solange WhatsApp gebaut, aber nicht eingerichtet
+    // war. Seit dem 12.10.2026 laeuft es in Produktion (nachgemessen am 18.10.)
+    // und steht neben Telegram — wie auf der Website (site/tests/zusagen).
     "iphone-app",
     "suunto",
     "wahoo",

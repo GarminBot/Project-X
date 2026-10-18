@@ -10,7 +10,7 @@ Nein. Ohne Uhr fehlen Schlaf, Ruhepuls und HRV, und damit ein Teil der Überlast
 
 ## Welche Geräte funktionieren heute? [start]
 
-Garmin, Strava, Apple Health (über die Sync-App auf dem iPhone), Kalender (Apple und ICS-Abo) und Telegram sind im Einsatz. Intervals.icu ist als Ziel für geplante Einheiten angebunden. WHOOP, Oura und Polar sind gebaut, aber bei niemandem in Betrieb. Die ganze Liste mit Stand steht unter [Geräte](/geraete).
+Garmin, Strava, Apple Health (über die Sync-App auf dem iPhone), Polar, Kalender (Apple und ICS-Abo), Telegram und WhatsApp sind im Einsatz. Intervals.icu ist als Ziel für geplante Einheiten angebunden. WHOOP und Oura sind gebaut, aber bei niemandem in Betrieb. Die ganze Liste mit Stand steht unter [Geräte](/geraete).
 
 ## Warum läuft Garmin ohne Partnerschaft mit Garmin? [start]
 
