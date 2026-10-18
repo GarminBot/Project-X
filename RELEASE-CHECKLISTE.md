@@ -104,7 +104,7 @@ Diese Datei bleibt die Übersicht: was fehlte, was erledigt ist und warum.
   - Branding: Icon `web/public/marke/sniixx-voll-512.png`, Farben.
   - Kundenportal mit Links zu AGB und Datenschutz.
   - Belege per Mail einschalten.
-  - **TWINT aktivieren.** Es steht in vier Texten und im Google-Snippet der Preisseite, fehlt aber an der Kasse.
+  - **TWINT aktivieren.** Erledigt laut Fynn: im Stripe-Dashboard steht TWINT seit Oktober auf „Aktiv“ (18.10.2026). Robin sah es beim Abschluss am 11.10. noch nicht, am Code lag es nicht. Ob die Kasse TWINT heute anbietet, zeigt /admin/technik → „Kasse und Zahlungsarten“: dort stehen die letzten fünf Sitzungen mit dem, was sie angeboten haben.
 - [x] **Code:** Sync-App.
   - Der Health-Dialog kam ohne Umlaute („Aktivitaet", „Koerperwerte", „noetig") und sprach vom „AI-Coach-Server".
   - Es fehlten ein Link auf die Datenschutzerklärung und ein Hinweis auf die KI-Auswertung (Apple 5.1.1(i), 5.1.2(i)).
