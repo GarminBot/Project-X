@@ -553,16 +553,19 @@
   /* ----------------------------------------------------------------------
      Der Hinweis beim ersten Besuch (components/Hinweis.tsx): unten am Rand,
      ohne die Seite abzudunkeln — er bittet um nichts, er sagt nur, was die
-     Seite tut. Auf dem Handy volle Breite im Seitenrand, ab 640 px links
-     (nichts zentriert), hoechstens 40rem. Papier mit Linie und dem einen
+     Seite tut. Bis 1023 px volle Breite im Seitenrand, ab 1024 px RECHTS
+     unten, hoechstens 34rem (nichts zentriert). Links unten verdeckte er auf
+     1440x900 den Knopf „30 Tage kostenlos testen“ im Hero (gemessen
+     18.10.2026); rechts liegt dort nur das Handy-Bild. Papier mit Linie und dem einen
      Schatten (.schwebt) — so liest er sich auch ueber Nacht und Fotos.
      `hidden` haelt ihn verborgen, bis /bewegung.js ihn zeigt (die Basis von
      Tailwind setzt [hidden] mit !important, display: flex ueberstimmt das
-     nicht).
+     nicht). Ebene 30, UNTER der Kopfzeile (40): das aufgeklappte Menue auf
+     dem Handy reicht bis nach unten und muss ueber dem Hinweis liegen.
      ---------------------------------------------------------------------- */
   .hinweis {
     position: fixed;
-    z-index: 50;
+    z-index: 30;
     left: 1.25rem;
     right: 1.25rem;
     bottom: 1.25rem;
@@ -577,12 +580,12 @@
     padding: 1rem 1.25rem;
     animation: her var(--dauer) var(--ease-out) both;
   }
-  @media (min-width: 640px) {
+  @media (min-width: 1024px) {
     .hinweis {
-      left: 2rem;
-      right: auto;
+      left: auto;
+      right: 2rem;
       bottom: 2rem;
-      max-width: 40rem;
+      max-width: 34rem;
       padding: 1.125rem 1.25rem 1.125rem 1.5rem;
     }
   }
