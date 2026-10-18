@@ -14,6 +14,7 @@
 import { erlaubteBetraege, erlaubteTage, PREISLISTE, type Preisliste } from "./preisliste";
 import { nenntGrundlagen } from "../internesWissen";
 import { WOERTLICH_AB, woertlichAusGrundlagen } from "./grundlagenSchutz";
+import { VERBOTENES_WORT } from "./wortwahl";
 
 export type Befund = { stufe: "sperren" | "aendern"; regel: string; stelle: string };
 
@@ -157,6 +158,9 @@ export function pruefeText(
 
   // ── Marke ───────────────────────────────────────────────────────────────
   if (text.includes("ß")) befunde.push({ stufe: "aendern", regel: "ß statt ss (Schweizer Schreibweise)", stelle: stelle(text.indexOf("ß"), 1) });
+  // Wortwahl (18.10.2026): zu „Begleiter“ schlägt Google nichts vor, zu „Trainingsplan“ Dutzende Varianten.
+  const begleiter = VERBOTENES_WORT.exec(text);
+  if (begleiter) befunde.push({ stufe: "aendern", regel: "„Begleiter“ — danach sucht niemand; „Trainingsplan“ schreiben", stelle: stelle(begleiter.index, begleiter[0].length) });
   if (/\b(Sie|Ihnen|Ihr|Ihre)\b/.test(text.replace(/(^|[.!?]\s+)(Sie|Ihr|Ihre)\b/g, "$1"))) {
     befunde.push({ stufe: "aendern", regel: "Sie-Form — Sniixx duzt", stelle: (text.match(/\b(Sie|Ihnen|Ihr|Ihre)\b/) ?? [""])[0] });
   }

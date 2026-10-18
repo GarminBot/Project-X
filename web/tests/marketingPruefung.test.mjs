@@ -92,6 +92,16 @@ test("Marke: ß und Sie-Form werden zurueckgegeben, nicht gesperrt", () => {
   assert.equal(urteil("Sie läuft gern. Und du?", "allgemein"), "freigeben", "satzanfaengliches „Sie“ ist meist „sie“");
 });
 
+test("Marke: „Begleiter“ wird zurückgegeben — danach sucht niemand (18.10.2026)", () => {
+  for (const t of ["Dein Trainingsbegleiter für jeden Tag.", "Sniixx ist dein Begleiter im Training.", "Die Begleiterin für deinen Halbmarathon"]) {
+    assert.equal(urteil(t, "instagram"), "aendern", t);
+    assert.match(regeln(t, "instagram"), /Trainingsplan/, `${t}: der Befund sagt nicht, was stattdessen`);
+  }
+  // Nur das Nomen: „Begleiterscheinung“ ist ein anderes Wort, „begleitet“ auch.
+  assert.equal(urteil("Muskelkater ist eine typische Begleiterscheinung nach dem ersten Bergablauf.", "allgemein"), "freigeben");
+  assert.equal(urteil("Dein Plan begleitet dich bis zum Start.", "allgemein"), "freigeben");
+});
+
 test("Laengen der Plattformen: Google-Titel 30, Beschreibung 90", () => {
   assert.equal(urteil("Hyrox-Plan, der nachrechnet", "google-titel"), "freigeben");
   assert.equal(urteil("Ein Hyrox-Plan, der jeden Tag nachrechnet", "google-titel"), "sperren");

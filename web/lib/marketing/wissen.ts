@@ -43,6 +43,7 @@ import { SPORTS } from "../framework";
 import { nenntGrundlagen, ohneDokumentVerweise } from "../internesWissen";
 import { PREISLISTE } from "./preisliste";
 import { WOERTLICH_AB } from "./grundlagenSchutz";
+import { WORTWAHL_REGEL } from "./wortwahl";
 
 export const WISSEN_ARTEN = ["vorgabe", "marke", "aussage", "zielgruppe", "konkurrenz", "erkenntnis", "experiment", "bericht", "auftrag", "kreativ"] as const;
 export type WissenArt = (typeof WISSEN_ARTEN)[number];
@@ -79,7 +80,7 @@ export function saatEintraege(): Saat[] {
 
     // ── Marke ───────────────────────────────────────────────────────────────
     { art: "marke", titel: "Name", text: "„Sniixx“ bzw. „Sniixx Coach“ für die App, „Sniixx Sync“ für die iOS-App. Nie anders geschrieben.", quelle: "CLAUDE.md, Einwilligung/Marke 24.09.2026" },
-    { art: "marke", titel: "Ton", text: "Du-Form, Schweizer Schreibweise (ss statt ß), direkt, sachkundig, ruhig. Keine Superlative, keine Ausrufezeichen-Ketten, höchstens ein Emoji. Ehrlich, auch wo es weniger glänzt („Im Alltag getestet sind heute Laufen, Rad und Motocross“).", quelle: "site/content, Entscheid M6/M11" },
+    { art: "marke", titel: "Ton", text: WORTWAHL_REGEL + " " + "Du-Form, Schweizer Schreibweise (ss statt ß), direkt, sachkundig, ruhig. Keine Superlative, keine Ausrufezeichen-Ketten, höchstens ein Emoji. Ehrlich, auch wo es weniger glänzt („Im Alltag getestet sind heute Laufen, Rad und Motocross“).", quelle: "site/content, Entscheid M6/M11" },
     { art: "marke", titel: "Farben und Schrift (Signalrot)", text: "Signalrot #D92B20 (Fläche, Knopf), Hellrot #FF5A4F (Rot auf dunklem Grund), Russ #1A0F0E (dunkler Grund), Tinte #1C1414 (Text), Papier #FAF7F6 (heller Grund). Eine Schrift: Schibsted Grotesk (800 Titel, 600 Knöpfe). Rot heisst nie „gut“ — positive Zahlen nicht rot.", quelle: "CLAUDE.md, Design Signalrot 25.09.2026" },
     // Titel und Untertitel der Startseite, wortgleich (tests/marketingSaatWebsite).
     { art: "marke", titel: "Kernsatz", text: "„Dein Coach denkt voraus. Du trainierst.“ Untertitel: Sniixx Coach schreibt deinen Trainingsplan zwei Wochen voraus, schickt ihn auf deine Uhr und meldet sich morgens mit der Analyse deiner Nacht. Gesteuert wird alles per Telegram oder WhatsApp.", quelle: "site/content/start/hero.md" },

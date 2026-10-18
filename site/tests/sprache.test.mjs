@@ -65,8 +65,13 @@ test("kein «ß» in allem, was ein Besucher liest", () => {
   assert.deepEqual(funde(texte({ mitRechtstexten: true }), /ß/), []);
 });
 
+// Nur das Nomen (Begleiter, Trainingsbegleiter, Begleiterin): „Begleiterscheinung“
+// steht in einem Trainingsartikel zu Recht. Kein \b dahinter — neben Umlauten
+// sieht \b eine Grenze, wo keine ist.
+const BEGLEITER = /begleiter(?:in|innen)?(?![a-zäöüß])/i;
+
 test("kein «Begleiter» in den Texten der Website (ausser AGB und Datenschutz)", () => {
-  assert.deepEqual(funde(texte({ mitRechtstexten: false }), /begleiter/i), []);
+  assert.deepEqual(funde(texte({ mitRechtstexten: false }), BEGLEITER), []);
 });
 
 const OUT = path.join(SITE, "out");
@@ -76,5 +81,5 @@ test("auch im Export: kein «ß», kein «Begleiter»", { skip: gebaut ? false :
   const html = dateien(OUT, /\.html$/).map((p) => [p, readFileSync(p, "utf8")]);
   assert.deepEqual(funde(html, /ß/), []);
   const ohneVertraege = html.filter(([p]) => !/[\\/](agb|datenschutz)\.html$/.test(p));
-  assert.deepEqual(funde(ohneVertraege, /begleiter/i), []);
+  assert.deepEqual(funde(ohneVertraege, BEGLEITER), []);
 });

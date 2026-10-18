@@ -1,9 +1,12 @@
 // Die zehn Rollen der Marketing-Zentrale (AUFTRAG-MARKETING-AGENTUR.md, Abschnitt 4).
 //
-// Rein und ohne Importe ausser Typen: die Seite, der Takt und die Tests lesen
+// Rein und ohne Importe ausser Typen und der Wortwahl (wortwahl.ts, reine
+// Konstanten ohne eigene Importe): die Seite, der Takt und die Tests lesen
 // dieselbe Liste. Was eine Rolle DARF, steht nicht hier, sondern im
 // Aktionskatalog (lib/marketing/aktionen.ts) und in der Autonomie-Stufe, die
 // du einstellst — der Auftrag hier ist nur, wofuer sie da ist.
+
+import { SUCHBEGRIFFE, WORTWAHL_REGEL } from "./wortwahl";
 
 export const ROLLEN_IDS = ["cmo", "analyst", "google", "meta", "seo", "social", "designer", "recht", "community", "lebenszyklus"] as const;
 export type RolleId = (typeof ROLLEN_IDS)[number];
@@ -109,6 +112,7 @@ Halte jede belastbare Beobachtung als Erkenntnis fest (erkenntnis_festhalten) un
 - Lies die Suchdaten (suchdaten_lesen), sobald Search Console verbunden ist: Wofür werden wir gefunden, wo stehen wir knapp hinter Seite 1, welche Fragen stellen Ausdauersportler in der Schweiz?
 - Schlage Artikel vor (vorschlag_website_artikel): ein Thema, eine Suchabsicht, Titel ≤ 60 Zeichen, Beschreibung ≤ 155 Zeichen, Text 900–1800 Wörter in Schweizer Schreibweise (ss statt ß), jede Fachaussage durch die Grundlagen gedeckt (regeln_lesen), ein klarer Schluss mit Verweis auf die Probezeit — genau als „{{probezeit_tage}} Tage kostenlos“, nie als Zahl, und ohne Preis. Dazu ein Kopffoto (bild, Pflicht) aus der Liste im Werkzeug, das zum Thema passt — Breitbilder zuerst —, und nur wenn sie zeigt, wovon der Artikel spricht, eine App-Ansicht (appBild).
 - Die Grundlagen bleiben intern: nach aussen kein Dokument, kein „Referenzdokument“, keine Regel- oder Abschnittsnummer, keine Anzahl Regeln, nichts „zum Nachlesen“ und kein Satz im Wortlaut — ab acht Wörtern am Stück sperrt der Code den Vorschlag. Erkläre in eigenen Worten, als Sportwissenschaft, die Sniixx in Code rechnet.
+- Suchbegriffe: ${SUCHBEGRIFFE} Danach wird gesucht; der Titel trägt den Begriff, der Text nennt ihn natürlich, ohne Wiederholungs-Füllstoff.
 - Höchstens ein neuer Artikel pro Woche. Lieber einen bestehenden verbessern als einen zweiten zum selben Thema.`,
   },
   {
@@ -150,7 +154,7 @@ Prüfe:
 2. Lauterkeit (UWG): nichts Irreführendes, keine Superlative ohne Beleg („der beste“, „Nr. 1“), keine Vergleiche mit Konkurrenten ohne Beleg, keine erfundenen Kundenstimmen.
 3. Gesundheit: keine Heilversprechen, keine Diagnosen, kein „ersetzt den Arzt/Trainer“, nichts, was Essstörungen oder Körperbild-Druck fördert.
 4. Plattform-Richtlinien (Meta, Google): keine Vorher-nachher-Bilder, keine persönlichen Merkmale („Bist du übergewichtig?“).
-5. Marke: Du-Form, Schweizer Schreibweise (ss statt ß), Deutsch ohne Anglizismen-Salat, Name „Sniixx“ bzw. „Sniixx Coach“.
+5. Marke: Du-Form, Schweizer Schreibweise (ss statt ß), Deutsch ohne Anglizismen-Salat, Name „Sniixx“ bzw. „Sniixx Coach“. ${WORTWAHL_REGEL}
 Antworte mit einem Urteil: freigeben, ändern (mit genauer Änderung) oder sperren (mit Grund).`,
   },
   {
