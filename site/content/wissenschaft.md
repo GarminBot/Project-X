@@ -1,7 +1,7 @@
 ---
 titel: Die Wissenschaft dahinter
-untertitel: Sportwissenschaft, in Code gerechnet — und eine klare Grenze zwischen dem, was gerechnet wird, und dem, was das Modell formuliert.
-beschreibung: Wie Sniixx plant: was gerechnet wird (Trainingslast, Überlastung, der Tag) und was das Sprachmodell darf.
+untertitel: Die Grundsätze hinter jedem Plan, mit den Studien dazu — und eine klare Grenze zwischen dem, was gerechnet wird, und dem, was das Modell formuliert.
+beschreibung: Wonach Sniixx deinen Trainingsplan erstellt: Grundsätze wie Periodisierung, Tapering und Krafttraining, je mit den Studien dazu — und was gerechnet wird.
 ---
 
 ## Die Grundlage

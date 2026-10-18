@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Fragment } from "react";
 import Datenfluss from "@/components/grafik/Datenfluss";
+import Grundsaetze from "@/components/Grundsaetze";
 import Knopf from "@/components/Knopf";
 import Markdown from "@/components/Markdown";
 import { UnterseiteKopf, unterseiteMetadata } from "@/components/Unterseite";
+import { grundsaetzeAus } from "@/lib/grundsaetze";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
 import { slug } from "@/lib/slug";
@@ -19,28 +22,48 @@ export function generateMetadata(): Metadata {
  * web/lib/internesWissen.ts) — diese Seite nennt sie nicht, auch nicht ihre
  * Nummern oder ihren Aufbau. Nach dem ersten Abschnitt der Datenfluss.
  *
+ * Danach die Grundsaetze mit ihren Studien (content/grundsaetze.md, seit
+ * 18.10.2026, Entscheid Fynn): WAS und WARUM in eigenen Worten, mit Autor,
+ * Jahr und Zeitschrift — die Schwellen und die Planungslogik bleiben intern.
+ *
  * Am Ende die neusten Artikel (hoechstens fuenf) und der Weg zu allen unter
  * /wissen. Ohne Artikel kein Abschnitt.
  */
 export default function WissenschaftSeite() {
   const { kopf, text } = inhalt("wissenschaft.md");
   const { teile } = abschnitte(text);
+  const grundsaetze = inhalt("grundsaetze.md");
+  const liste = grundsaetzeAus(abschnitte(grundsaetze.text).teile);
   const artikel = neusteArtikel(5);
   return (
     <>
       <UnterseiteKopf kopf={kopf} foto="wissenschaft" />
       <div className="mx-auto w-full max-w-[1280px] px-5 pb-8 pt-6 sm:px-8 sm:pt-10">
         {teile.map((t, i) => (
-          <section key={t.titel} id={slug(t.titel)} className={["scroll-mt-24 py-12", i > 0 ? "border-t border-linie" : ""].join(" ")}>
-            <div className="hebe md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
-              <h2 className="max-w-[20ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">{t.titel}</h2>
-              <div className="mt-5 md:mt-0">
-                <Markdown text={t.text} />
+          <Fragment key={t.titel}>
+            <section id={slug(t.titel)} className={["scroll-mt-24 py-12", i > 0 ? "border-t border-linie" : ""].join(" ")}>
+              <div className="hebe md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] md:gap-14">
+                <h2 className="max-w-[20ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">{t.titel}</h2>
+                <div className="mt-5 md:mt-0">
+                  <Markdown text={t.text} />
+                </div>
               </div>
-            </div>
-            {/* Der Datenfluss unter dem ersten Abschnitt, in voller Breite — fuenf Kaesten nebeneinander */}
-            {i === 0 && <Datenfluss className="mt-12" />}
-          </section>
+              {/* Der Datenfluss unter dem ersten Abschnitt, in voller Breite — fuenf Kaesten nebeneinander */}
+              {i === 0 && <Datenfluss className="mt-12" />}
+            </section>
+            {/* Die Grundsaetze mit ihren Studien direkt nach der Grundlage: erst die Haltung, dann die Belege */}
+            {i === 0 && (
+              <section id="grundsaetze" aria-labelledby="grundsaetze-titel" className="scroll-mt-24 border-t border-linie py-12">
+                <header className="hebe mb-10 max-w-[64ch]">
+                  <h2 id="grundsaetze-titel" className="max-w-[24ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]">
+                    {grundsaetze.kopf.titel}
+                  </h2>
+                  {grundsaetze.kopf.untertitel && <p className="mt-4 max-w-[62ch] text-[17px] leading-[1.55] text-grau">{grundsaetze.kopf.untertitel}</p>}
+                </header>
+                <Grundsaetze liste={liste} />
+              </section>
+            )}
+          </Fragment>
         ))}
         {artikel.length > 0 && (
           <section id="artikel" aria-labelledby="artikel-titel" className="scroll-mt-24 border-t border-linie py-12">
