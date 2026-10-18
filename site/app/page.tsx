@@ -16,6 +16,7 @@ import Sportarten from "@/components/grafik/Sportarten";
 import Markdown from "@/components/Markdown";
 import Panorama from "@/components/Panorama";
 import Preise from "@/components/Preise";
+import TeamAbschnitt from "@/components/TeamAbschnitt";
 import Telegram from "@/components/Telegram";
 import UspLeiste from "@/components/UspLeiste";
 import Vergleich from "@/components/Vergleich";
@@ -34,8 +35,8 @@ import { ZAHLEN } from "@/lib/zahlen";
  * Die Startseite, eine lange Seite in der Reihenfolge aus
  * AUFTRAG-MARKETING-SEITE.md, Abschnitt 3 — seit dem 21.09.2026 mit Fotos,
  * einem Nacht-Abschnitt und Bewegung. Jeder Abschnitt ist eine Markdown-
- * Datei unter content/start/ (Preise, FAQ und der Gruender-Text kommen aus
- * den Dateien der Unterseiten — eine Quelle), das Layout steht hier.
+ * Datei unter content/start/ (Preise, FAQ und das Team kommen aus den
+ * Dateien der Unterseiten — eine Quelle), das Layout steht hier.
  *
  * Rhythmus der Flaechen, damit die Seite beim Scrollen nicht wie eine Liste
  * wirkt: Foto (Hero) — Zahlen — Text mit Raster — Schritte in zwei Spalten —
@@ -140,7 +141,6 @@ export default function StartSeite() {
   const wissen = inhalt("start/wissen.md").kopf;
   const neuste = neusteArtikel(3);
   const fragen = startFragen();
-  const gruender = abschnitte(inhalt("ueber.md").text).teile.find((t) => t.titel === "Wer dahinter steht" && t.text.trim().length > 0);
   const schluss = inhalt("start/schluss.md").kopf;
   const knopf = hero.kopf.knopf || `${ZAHLEN.probezeit_tage} Tage kostenlos testen`;
   const unterschiedTeile = abschnitte(unterschiede.text).teile;
@@ -449,17 +449,8 @@ export default function StartSeite() {
         </div>
       </Abschnitt>
 
-      {/* 13. Wer dahinter steht — erst, wenn der Text da ist (M9) */}
-      {gruender && (
-        <Abschnitt id="wer-dahinter-steht" titel={gruender.titel}>
-          <div className="hebe max-w-[62ch] space-y-7">
-            <Markdown text={gruender.text} />
-            <Knopf href="/ueber" art="leise">
-              Mehr über Sniixx
-            </Knopf>
-          </div>
-        </Abschnitt>
-      )}
+      {/* 13. Wer dahinter steht — die Menschen aus content/team.md (seit 18.10.2026) */}
+      <TeamAbschnitt />
 
       {/* 14. Schluss: noch einmal ein Foto, noch einmal der eine Knopf */}
       <section className="relative overflow-clip">
