@@ -45,11 +45,11 @@ export const metadata: Metadata = {
   // eigenen Namen, der Produktname steht genau hier. Beim naechsten
   // Namenswechsel ist das eine Zeile statt einer Suche durch app/.
   title: {
-    default: "Sniixx — Dein persönlicher Trainingsbegleiter",
+    default: "Sniixx — Dein persönlicher Trainingsplan",
     template: "%s — Sniixx",
   },
   description:
-    "Trainingsbegleiter für Ausdauer- und Fitness-Sportarten. Die Trainingsregeln werden in Code gerechnet — das Sprachmodell formuliert.",
+    "Persönlicher Trainingsplan für Ausdauer- und Fitness-Sportarten: jeden Tag an Uhr, Schlaf und Kalender angepasst, nach Studien statt Gefühl.",
   openGraph: {
     siteName: "Sniixx",
     locale: "de_CH",

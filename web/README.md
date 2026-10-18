@@ -1,6 +1,6 @@
 ﻿# AI-Coach — Web-App
 
-AI-Trainingsbegleiter für Ausdauer- und Fitness-Sportarten (siehe [KONZEPT.md](../KONZEPT.md)
+Trainingsplan-App für Ausdauer- und Fitness-Sportarten (siehe [KONZEPT.md](../KONZEPT.md)
 im Hauptordner). Mehrbenutzerfähig: jede Person registriert ein eigenes Konto,
 wählt Sportart & Level und verbindet ihre eigenen Geräte/Konten.
 

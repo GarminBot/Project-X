@@ -301,7 +301,7 @@ export function einladungsMail(code: string, vonName: string | null): Omit<Mail,
         {
           art: "text",
           inhalt:
-            "Sniixx ist ein Trainingsbegleiter, der deine Uhr, deinen Plan und deine Ernährung zusammenbringt — und dir jeden Morgen sagt, was heute ansteht und warum.",
+            "Sniixx erstellt deinen persönlichen Trainingsplan, bringt deine Uhr, dein Training und deine Ernährung zusammen — und sagt dir jeden Morgen, was heute ansteht und warum.",
         },
         { art: "knopf", text: "Konto erstellen", href: einladungsLink(code) },
         { art: "code", label: "Falls der Knopf nicht geht", wert: code },

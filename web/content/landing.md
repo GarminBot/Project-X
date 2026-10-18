@@ -1,7 +1,7 @@
 ---
 titel: Ein Trainingsplan, der weiss, was gestern war
 untertitel: Sniixx verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich anpasst — nach sportwissenschaftlichen Regeln, nicht nach Gefühl.
-beschreibung: Trainingsbegleiter für Ausdauer- und Fitness-Sportarten. Die Trainingsregeln werden in Code gerechnet, das Sprachmodell formuliert.
+beschreibung: Persönlicher Trainingsplan für Ausdauer- und Fitness-Sportarten: jeden Tag an Uhr, Schlaf und Kalender angepasst, nach Studien statt Gefühl.
 knopf: Konto erstellen
 # ?neu=1 startet direkt in der Registrierung. Ohne das landet ein neuer
 # Athlet auf dem ANMELDE-Formular und muss den kleinen Knopf ganz unten

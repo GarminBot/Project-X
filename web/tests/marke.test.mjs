@@ -156,7 +156,7 @@ test("„Sniixx Coach“ steht auf beiden Startseiten — Googles Markenpruefung
   assert.equal(BOT_NAME, name, "Telegram heisst anders als Google und die Startseite");
   // Heute ist /start der App die Startseite von sniixx.com, nach dem Wechsel
   // die Website — beide muessen den Namen sichtbar tragen.
-  assert.match(lies("app/start/page.tsx"), />Sniixx Coach · Trainingsbegleiter</);
+  assert.match(lies("app/start/page.tsx"), />Sniixx Coach · [^<]+</);
   assert.match(lies("../site/content/start/hero.md"), /^untertitel: Sniixx Coach /m);
   assert.match(lies("../site/lib/metadaten.ts"), /alternateName: "Sniixx Coach"/);
 });

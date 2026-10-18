@@ -23,7 +23,7 @@ export default function manifest(): MetadataRoute.Manifest {
     id: "/",
     name: "Sniixx",
     short_name: "Sniixx",
-    description: "Dein persönlicher Trainingsbegleiter für Ausdauer- und Fitness-Sportarten.",
+    description: "Dein persönlicher Trainingsplan für Ausdauer- und Fitness-Sportarten.",
     lang: "de",
     // Ohne Sitzung leitet der Proxy die Wurzel auf /start (oeffentliche
     // Startseite mit "Anmelden") — die App oeffnet also nie ins Leere.

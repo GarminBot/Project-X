@@ -67,7 +67,7 @@ export default function StartSeite() {
         {/* "Sniixx Coach" ist der Name nach aussen (24.09.2026). Googles
             Markenpruefung verlangt ihn auf der Startseite, gleich wie im
             Anmeldefenster; tests/marke.test.mjs haelt beide Startseiten dabei. */}
-        <p className="text-[12.5px] text-muted">Sniixx Coach · Trainingsbegleiter</p>
+        <p className="text-[12.5px] text-muted">Sniixx Coach · Persönlicher Trainingsplan</p>
         {kopf.titel && (
           <h1 className="max-w-[24ch] font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:max-w-[30ch] sm:text-[44px]">
             {kopf.titel}
