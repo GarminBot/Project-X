@@ -22,11 +22,20 @@ const quelle = path.join(WURZEL, "out", `sniixx-launch-${format}.mp4`);
 const ziel = path.join(WURZEL, "out", "netz", `sniixx-film-${format}-${fassung}.mp4`);
 const crf = opt("crf", "24");
 const breite = opt("breite", format === "quer" ? "1920" : "1080");
-const skala = format === "quer" ? `scale=${breite}:-2` : `scale=${breite}:-2`;
+// Farben: die Master kommen aus Remotion als yuvj420p im VOLLEN Bereich mit BT.601-Matrix und
+// ohne Primaries. Chrome und Edge lesen das als BT.709 im begrenzten Bereich — Signalrot wurde
+// dort #F93311, Russ wurde Schwarz (gemessen in Edge, 18.10.2026). Deshalb hier in den begrenzten
+// Bereich mit BT.709 umrechnen UND alle vier Farbangaben setzen; nur taggen genuegt nicht.
+const skala = `scale=${breite}:-2:flags=lanczos:in_range=pc:out_range=tv:in_color_matrix=bt601:out_color_matrix=bt709`;
 execFileSync(FFMPEG, [
   "-y", "-hide_banner", "-loglevel", "error", "-i", quelle,
-  "-vf", `${skala}:flags=lanczos`, "-c:v", "libx264", "-preset", "slow", "-crf", crf,
-  "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p", "-maxrate", "8M", "-bufsize", "16M",
+  "-vf", skala, "-c:v", "libx264", "-preset", "slow", "-crf", crf,
+  "-profile:v", "high", "-level", "4.1", "-pix_fmt", "yuv420p",
+  // Die Angaben muessen in den Datenstrom (VUI), daher x264-params: die -color_*-Schalter allein
+  // setzten Primaries und Transfer nicht (ffprobe: unknown). Nachgemessen in Edge: Signalrot
+  // [214,42,29] statt [249,51,17].
+  "-x264-params", "colorprim=bt709:transfer=bt709:colormatrix=bt709:range=tv",
+  "-color_range", "tv", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-maxrate", "8M", "-bufsize", "16M",
   "-c:a", "libfdk_aac", "-b:a", "128k", "-movflags", "+faststart", ziel,
 ]);
 console.log(`${path.basename(ziel)}: ${(statSync(ziel).size / 1024 / 1024).toFixed(1)} MB (CRF ${crf}, Breite ${breite})`);

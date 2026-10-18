@@ -9,17 +9,16 @@ import { Uhr } from "../bausteine/Uhr";
 import { Zeichen } from "../bausteine/Zeichen";
 import { AUS, F, INOUT, SCHLAG, SCHRIFT } from "../marke";
 import { laenge } from "../takt";
-import { ANKUNFT_VERBINDEN, MIT_BLITZ, MORGEN_MARKEN, MORGEN_MITTEILUNG, MORGEN_WECHSEL, UHR_ANKUNFT, UHR_FLUG } from "../cues";
+import { ANKUNFT_VERBINDEN, QUELLEN_VERBINDEN, MIT_BLITZ, MORGEN_MARKEN, MORGEN_MITTEILUNG, MORGEN_WECHSEL, UHR_ANKUNFT, UHR_FLUG } from "../cues";
 
 const k = (f: number, a: number, b: number, e = AUS) => interpolate(f, [a, b], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: e });
 
 /* ───────────── VERBINDEN ───────────── */
-// Wie die Website (site/content/start/geraete.md): sechs in Betrieb, drei vorbereitet (gestrichelt).
-const QUELLEN = ["Garmin", "Strava", "Apple Health", "Kalender", "Telegram", "Intervals.icu", "WHOOP", "Oura", "Polar"];
-const VORBEREITET = 6;
+// Nur, was im Einsatz ist — wie die Website (cues.ts, QUELLEN_VERBINDEN).
+const QUELLEN = QUELLEN_VERBINDEN;
 
 /** `unter`: die Unterzeile (der Reel nimmt die kurze — fuer elf Woerter steht die Szene dort zu kurz). */
-export const Verbinden: React.FC<{ unter?: string }> = ({ unter = "Uhr, Strava, Kalender, Telegram. Der erste Abgleich holt die letzten Wochen." }) => {
+export const Verbinden: React.FC<{ unter?: string }> = ({ unter = "Uhr, Strava, Kalender, Telegram oder WhatsApp. Der erste Abgleich holt die letzten Wochen." }) => {
   const dauer = laenge("verbinden");
   return (
     <Kapitel
@@ -65,14 +64,13 @@ export const Verbinden: React.FC<{ unter?: string }> = ({ unter = "Uhr, Strava, 
               const va = random(`va${i}`) * Math.PI * 2;
               const x = z.x + Math.cos(va) * 1000 * (1 - p);
               const y = z.y + Math.sin(va) * 800 * (1 - p);
-              const wichtig = i < VORBEREITET;
               return (
                 <div
                   key={q}
                   style={{
                     position: "absolute", left: x, top: y, transform: `translate(-50%,-50%) scale(${0.7 + 0.3 * p})`, opacity: Math.min(1, p * 2),
-                    fontFamily: SCHRIFT, fontSize: hoch ? (wichtig ? 36 : 30) : wichtig ? 35 : 29, fontWeight: wichtig ? 700 : 600,
-                    color: wichtig ? F.tinte : F.blass, background: wichtig ? F.flaeche2 : "rgba(26,15,14,0.9)", border: wichtig ? `1.5px solid ${F.regel}` : `2px dashed ${F.regel}`,
+                    fontFamily: SCHRIFT, fontSize: hoch ? 36 : 35, fontWeight: 700,
+                    color: F.tinte, background: F.flaeche2, border: `1.5px solid ${F.regel}`,
                     padding: "13px 24px", borderRadius: 999, whiteSpace: "nowrap", boxShadow: "0 18px 40px -16px rgba(0,0,0,0.8)",
                     filter: p < 0.6 ? `blur(${(0.6 - p) * 14}px)` : undefined,
                   }}
@@ -84,9 +82,6 @@ export const Verbinden: React.FC<{ unter?: string }> = ({ unter = "Uhr, Strava, 
             <div style={{ position: "absolute", left: cx - 95, top: cy - 95, transform: `scale(${(0.6 + 0.4 * k(f, 0, 14, SCHLAG)) * (1 + puls * 0.05)})` }}>
               <div style={{ position: "absolute", inset: -44 * puls, borderRadius: 70, border: `2px solid ${F.hellrot}`, opacity: puls * 0.5 }} />
               <Zeichen groesse={190} />
-            </div>
-            <div style={{ position: "absolute", left: cx, top: cy + ry + (hoch ? 60 : 50), transform: "translateX(-50%)", fontFamily: SCHRIFT, fontSize: hoch ? 26 : 22, color: F.blass, opacity: k(f, ANKUNFT_VERBINDEN[8] + 10, ANKUNFT_VERBINDEN[8] + 22), display: "flex", alignItems: "center", gap: 10, whiteSpace: "nowrap" }}>
-              <span style={{ width: 26, height: 0, borderTop: `2px dashed ${F.regel}` }} /> vorbereitet
             </div>
           </>
         );

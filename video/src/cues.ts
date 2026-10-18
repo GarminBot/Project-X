@@ -19,8 +19,14 @@ export const BRUCH_START = TAKT_F * SZENEN.leben[1]; // lokal in "leben", 120
 export const FLATLINE = 166; // lokal in "leben"
 
 /* Tag */
-/** Sechs Quellen in Betrieb, drei vorbereitet — wie auf der Website (site/content/start/geraete.md). */
-export const ANKUNFT_VERBINDEN = Array.from({ length: 9 }, (_, i) => 7.5 + i * 3.75);
+/**
+ * Die Quellen in der Szene Verbinden, je ein Chip mit Klang. Seit dem 18.10.2026 nur, was
+ * im Einsatz ist — dieselbe Liste wie site/content/start/geraete.md (im_einsatz); vorher
+ * sechs in Betrieb und drei vorbereitet. site/tests/film.test.mjs vergleicht site/lib/film.ts
+ * mit der Website; hier aendern heisst: Ton neu bauen (ton/baue-ton.mjs) und neu rendern.
+ */
+export const QUELLEN_VERBINDEN = ["Garmin", "Strava", "Apple Health", "Polar", "Kalender", "Telegram", "WhatsApp", "Intervals.icu"];
+export const ANKUNFT_VERBINDEN = QUELLEN_VERBINDEN.map((_, i) => 7.5 + i * 3.75);
 export const MORGEN_MITTEILUNG = B + 16;
 export const MORGEN_WECHSEL = B + 52;
 export const MORGEN_MARKEN = [MORGEN_WECHSEL + 26, MORGEN_WECHSEL + 33, MORGEN_WECHSEL + 40];

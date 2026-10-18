@@ -152,9 +152,10 @@ export const LebenBruch: React.FC<{ mitSatz?: boolean }> = ({ mitSatz = true }) 
       {/* Der Satz zum Bruch */}
       {mitSatz && (
         <div style={{ position: "absolute", left: hoch ? 80 : 160, top: hoch ? 1180 : 330, opacity: 1 - schwarz }}>
-          <Zeile text="Ein Plan hält," start={BRUCH + 2} groesse={hoch ? 112 : 136} />
-          <Zeile text="bis das Leben" start={BRUCH + 12} groesse={hoch ? 112 : 136} />
-          <Zeile text="*dazwischenkommt.*" start={BRUCH + 22} groesse={hoch ? 112 : 136} />
+          {/* Hochformat 96 statt 112: bei 112 lief "dazwischenkommt." rechts aus dem Bild (Pruefung 18.10.2026). */}
+          <Zeile text="Ein Plan hält," start={BRUCH + 2} groesse={hoch ? 96 : 136} />
+          <Zeile text="bis das Leben" start={BRUCH + 12} groesse={hoch ? 96 : 136} />
+          <Zeile text="*dazwischenkommt.*" start={BRUCH + 22} groesse={hoch ? 96 : 136} />
         </div>
       )}
       {/* Nulllinie: der alte Plan steht still */}
