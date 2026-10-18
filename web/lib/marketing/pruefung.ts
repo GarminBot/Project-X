@@ -24,7 +24,8 @@ export const VERBOTEN = [
   "kostenlos starten",
   "powered by",
   "offizielle garmin",
-  "whatsapp",
+  // "whatsapp" stand hier bis zum 18.10.2026 (wie auf der Website): seit dem
+  // 12.10. laeuft WhatsApp in Produktion und steht neben Telegram.
   "iphone-app",
   "suunto",
   "wahoo",
