@@ -2,12 +2,12 @@
 //
 //   cd druck && npm install            einmal (playwright, qrcode, jsqr, pngjs)
 //   node render.mjs                     beide Flyer aus flyer-a5/entwuerfe.json
-//   node render.mjs --nur lauftreff     nur einen
+//   node render.mjs --nur social-run    nur einen (--nur signalrot nimmt auch signalrot-…)
 //   node render.mjs --beschnitt 2       Beschnitt je Seite in mm (Standard 3 = Flyerline;
 //                                       Onlineprinters verlangt 2)
-//   node render.mjs --ort lauftreff-bern
+//   node render.mjs --ort social-run-bern
 //                                       eigener QR-Code je Verteilort: die Kampagne
-//                                       heisst dann flyer-lauftreff-bern statt flyer-a5
+//                                       heisst dann flyer-social-run-bern statt flyer-a5
 //
 // Schreibt nach ausgabe/ (nicht im Repo):
 //   sniixx-flyer-a5-<id>-154x216.pdf    Druckdatei, im Namen das Datenformat (A5 +
@@ -18,9 +18,9 @@
 //
 // EINE QUELLE: Preise, Probezeit, die Texte der Startseite, die Geräteliste,
 // die Gründer, Logo und Zeichen kommen beim Rendern aus site/ und web/.
-// Getippt steht im Flyer nur, was es auf der Website nicht gibt (die
-// Lauftreff-Schlagzeile, der Satz unter „Ein Plan, der nachrechnet.“ und die
-// drei Punkte neben dem Handy).
+// Getippt steht im Flyer nur, was es auf der Website nicht gibt: die
+// Social-Run-Schlagzeile, die drei Punkte neben dem Handy und Schlagzeile und
+// Satz des Signalrot-Flyers (in flyer-a5/entwuerfe.json, "texte").
 //
 // PRÜFUNGEN — ein Fehler bricht ab, Warnungen stehen am Schluss:
 //   - die Schrift ist geladen, und jedes Zeichen liegt in ihrem Bereich
@@ -164,7 +164,7 @@ const USP_HTML = uspPunkte
 // Nur, wenn die Person auf der Website nicht „Nicht merken“ gewählt hat.
 
 const ort = wert("ort");
-if (ort !== undefined && !/^[a-z0-9-]{2,50}$/.test(ort)) throw new Error("--ort: nur a-z, 0-9 und Bindestrich (z. B. lauftreff-bern)");
+if (ort !== undefined && !/^[a-z0-9-]{2,50}$/.test(ort)) throw new Error("--ort: nur a-z, 0-9 und Bindestrich (z. B. social-run-bern)");
 const ziel = new URL("https://sniixx.com/");
 ziel.searchParams.set("utm_source", "runclub");
 ziel.searchParams.set("utm_medium", "flyer");
@@ -208,7 +208,6 @@ const BAUSTEINE = {
   hero_untertitel: esc(feld(hero, "untertitel", "start/hero.md")),
   hero_knopf: esc(feld(hero, "knopf", "start/hero.md")),
   hero_hinweis: esc(feld(hero, "hinweis", "start/hero.md")),
-  schluss_titel: esc(feld(schluss, "titel", "start/schluss.md")),
   schluss_untertitel: esc(feld(schluss, "untertitel", "start/schluss.md")),
   geraete: esc(geraete),
   kontakt: esc(kontakt),
@@ -225,8 +224,16 @@ function baue(entwurf) {
     `<style>@page { size: ${SEITE_MM.breite}mm ${SEITE_MM.hoehe}mm; margin: 0; } :root { --beschnitt: ${BESCHNITT_MM}mm; }</style></head>` +
     `<body>${vorne}${hinten}</body></html>`;
   html = html.replace(/<!--[\s\S]*?-->/g, "");
+  // Texte, die nur dieser Flyer hat (entwuerfe.json, "texte"): Schlagzeile,
+  // Satz darunter, Schriftgrösse der Schlagzeile.
+  // Ein „|“ in der Schlagzeile ist ein fester Zeilenumbruch.
+  const texte = Object.fromEntries(Object.entries(entwurf.texte ?? {}).map(([k, v]) => [k, esc(String(v)).split("|").join("<br />")]));
+  if (texte.titel_groesse !== undefined && !/^\d{2}(\.\d)?pt$/.test(texte.titel_groesse)) {
+    throw new Error(`${entwurf.id}: titel_groesse „${texte.titel_groesse}“ — erwartet z. B. 40pt`);
+  }
+  const alle = { ...BAUSTEINE, ...texte };
   // Zwei Durchgänge: ein Baustein wie hero_knopf trägt selbst {{probezeit_tage}}.
-  html = fuelle(fuelle(html, BAUSTEINE), BAUSTEINE);
+  html = fuelle(fuelle(html, alle), alle);
   const rest = /\{\{[^}]*\}\}/.exec(html);
   if (rest) throw new Error(`${entwurf.id}: Platzhalter nicht gefüllt: ${rest[0]}`);
   return html;
@@ -368,7 +375,8 @@ function pdfSeiten(puffer) {
 
 const alle = JSON.parse(lies(path.join(FLYER, "entwuerfe.json")));
 const nur = wert("nur");
-const entwuerfe = nur ? alle.filter((e) => e.id === nur) : alle;
+// --nur signalrot nimmt auch alle Varianten signalrot-…
+const entwuerfe = nur ? alle.filter((e) => e.id === nur || e.id.startsWith(`${nur}-`)) : alle;
 if (entwuerfe.length === 0) throw new Error(`--nur ${nur}: gibt es nicht (${alle.map((e) => e.id).join(", ")})`);
 
 mkdirSync(AUSGABE, { recursive: true });
@@ -497,6 +505,21 @@ if (vorschauBilder.length) {
   await page.goto(pathToFileURL(pfad).href, { waitUntil: "load" });
   await page.evaluate(() => document.fonts.ready);
   await page.screenshot({ path: path.join(AUSGABE, "vorschau.png"), fullPage: true });
+
+  // Nur die Vorderseiten nebeneinander — zum Vergleichen von Entwürfen.
+  const vorne = vorschauBilder.filter((b) => b.seite === "vorne");
+  const vergleich = uebersicht
+    .replace(/<body>[\s\S]*<\/body>/, () =>
+      `<body>${vorne
+        .map((b) => `<div class="e"><h2>${esc(b.titel)}</h2><div class="p"><div><img src="${pathToFileURL(b.datei).href}"></div></div></div>`)
+        .join("")}</body>`,
+    );
+  const vergleichPfad = path.join(AUSGABE, "vorderseiten.html");
+  writeFileSync(vergleichPfad, vergleich);
+  await page.setViewportSize({ width: 80 + vorne.length * 352 - 56, height: 560 });
+  await page.goto(pathToFileURL(vergleichPfad).href, { waitUntil: "load" });
+  await page.evaluate(() => document.fonts.ready);
+  await page.screenshot({ path: path.join(AUSGABE, "vorderseiten.png"), fullPage: true });
   await page.close();
 }
 

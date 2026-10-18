@@ -259,7 +259,7 @@ body {
   color: #ffffff;
 }
 .signal .schlagzeile {
-  font-size: 48pt;
+  font-size: var(--titel-groesse, 48pt);
   color: #ffffff;
 }
 .signal .unterzeile {
@@ -272,18 +272,18 @@ body {
 }
 
 /* ════════════════════════════════════════════════════════════════════════
-   VORDERSEITE · Lauftreff
+   VORDERSEITE · Social Run
    Schlagzeile oben, daneben die App auf dem Handy — der Tag einer Läuferin
-   aus dem Demo-Konto, mit dem Lauftreff um 19 Uhr.
+   aus dem Demo-Konto, mit dem Social Run um 19 Uhr.
    ════════════════════════════════════════════════════════════════════════ */
 
-.lauftreff .kicker {
+.social-run .kicker {
   color: var(--signalrot);
 }
-.lauftreff .schlagzeile {
+.social-run .schlagzeile {
   font-size: 30pt;
 }
-.lauftreff .handy {
+.social-run .handy {
   position: absolute;
   left: calc(var(--beschnitt) + 70mm);
   top: calc(var(--beschnitt) + 82mm);
@@ -294,7 +294,7 @@ body {
   background: var(--russ);
 }
 /* Der Schirm in der Farbe der App: unter dem Bildschirmfoto geht er nahtlos weiter. */
-.lauftreff .handy-schirm {
+.social-run .handy-schirm {
   position: relative;
   width: 100%;
   height: 100%;
@@ -302,19 +302,19 @@ body {
   border-radius: 8.8mm;
   background: var(--papier);
 }
-.lauftreff .handy-schirm img {
+.social-run .handy-schirm img {
   display: block;
   width: 100%;
   height: auto;
 }
-.lauftreff .demo-hinweis {
+.social-run .demo-hinweis {
   position: absolute;
   left: calc(var(--beschnitt) + 70mm);
   top: calc(var(--beschnitt) + 76.5mm);
   font-size: 7pt;
   color: var(--grau);
 }
-.lauftreff .punkte {
+.social-run .punkte {
   position: absolute;
   left: var(--innen);
   top: calc(var(--beschnitt) + 86mm);
@@ -324,25 +324,25 @@ body {
   flex-direction: column;
   gap: 5.4mm;
 }
-.lauftreff .punkte li {
+.social-run .punkte li {
   display: grid;
   grid-template-columns: 6.4mm 1fr;
   column-gap: 2.6mm;
   align-items: start;
 }
-.lauftreff .punkte svg {
+.social-run .punkte svg {
   width: 6.4mm;
   height: 6.4mm;
   color: var(--signalrot);
 }
-.lauftreff .punkte strong {
+.social-run .punkte strong {
   display: block;
   font-size: 10.5pt;
   font-weight: 800;
   line-height: 1.15;
   letter-spacing: -0.01em;
 }
-.lauftreff .punkte span {
+.social-run .punkte span {
   display: block;
   margin-top: 0.8mm;
   font-size: 8.5pt;

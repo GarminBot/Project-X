@@ -1,4 +1,13 @@
 [
-  { "id": "lauftreff", "titel": "Flyer A5 · Lauftreff", "vorderseite": "vorderseite-lauftreff.html" },
-  { "id": "signalrot", "titel": "Flyer A5 · Signalrot", "vorderseite": "vorderseite-signalrot.html" }
+  { "id": "social-run", "titel": "Flyer A5 · Social Run", "vorderseite": "vorderseite-social-run.html" },
+  {
+    "id": "signalrot",
+    "titel": "Flyer A5 · Signalrot",
+    "vorderseite": "vorderseite-signalrot.html",
+    "texte": {
+      "titel": "Dein Trainingsplan|weiss, wie du|geschlafen hast.",
+      "unterzeile": "Sniixx Coach liest Schlaf und Erholung von deiner Uhr und passt dein Training jeden Tag an. Zwei Wochen voraus geplant, jede Einheit auf deiner Uhr.",
+      "titel_groesse": "37pt"
+    }
+  }
 ]

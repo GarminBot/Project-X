@@ -22,6 +22,10 @@ if (!/localhost|127\.0\.0\.1/.test(env.DATABASE_URL)) throw new Error("Nur gegen
 const pool = new Pool({ connectionString: env.DATABASE_URL });
 const U = "b43e90d9-17be-4f98-9ada-660250b03c84";
 const HEUTE = "2026-09-15"; // Dienstag — das einzige Datum, das von Hand gesetzt wird
+// Wie der feste Gruppenlauf am Dienstag heisst. Die Website erzaehlt vom
+// „Lauftreff“; der Flyer in druck/ zeigt dieselbe Geschichte mit
+// DEMO_GRUPPENLAUF="Social Run" (Fynn 18.10.2026: „kein Lauftreff, sondern ein Social Run“).
+const GRUPPENLAUF = process.env.DEMO_GRUPPENLAUF ?? "Lauftreff";
 
 // Zeitstempel aus JavaScript, nicht mit now() der Datenbank: mit zeitreise.cjs
 // laeuft die JS-Uhr auf dem Demo-Tag, Postgres bliebe beim echten Datum — und
@@ -73,7 +77,7 @@ async function run() {
       rationale: "Ruhiger Tag: Grundumsatz aus Geburtsjahr, Grösse und Gewicht plus Alltag. Protein 1.6 g/kg, Fett 1.1 g/kg, der Rest Kohlenhydrate.",
       day: {
         date: HEUTE, calories: 2450, carbs: 330, protein: 115, fat: 75,
-        trainingSummary: "Heute bereits absolviert: Lockerer Dauerlauf, 45 Min. Laut Plan vorgesehen: Lauftreff, 60 Min (19:00).",
+        trainingSummary: `Heute bereits absolviert: Lockerer Dauerlauf, 45 Min. Laut Plan vorgesehen: ${GRUPPENLAUF}, 60 Min (19:00).`,
         rationale: "Zwei Einheiten mit zusammen 105 Minuten: der Bedarf liegt 350 kcal über dem ruhigen Tag, davon 70 g Kohlenhydrate mehr — die zweite Einheit am Abend braucht volle Speicher.",
         trainingKey: `${HEUTE}:dauerlauf45+lauftreff60`,
       },
@@ -81,14 +85,14 @@ async function run() {
     const skelett = {
       eintraege: [
         { tag: "Mo", rolle: "ruhe" },
-        { tag: "Di", rolle: "fix", hinweis: "Lauftreff, 19:00" },
+        { tag: "Di", rolle: "fix", hinweis: `${GRUPPENLAUF}, 19:00` },
         { tag: "Do", rolle: "schluessel", anker: true },
         { tag: "Sa", rolle: "grundlage", sport: "radsport" },
         { tag: "So", rolle: "schluessel", hinweis: "Longrun", anker: true },
       ],
       gesetztAm: "2026-08-02T18:20:00.000Z",
       quelle: "chat",
-      wortlaut: "Montag frei, dienstags Lauftreff um 19:00, Donnerstag die harte Einheit, samstags Rad, sonntags der Longrun.",
+      wortlaut: `Montag frei, dienstags ${GRUPPENLAUF} um 19:00, Donnerstag die harte Einheit, samstags Rad, sonntags der Longrun.`,
     };
     await c.query(
       `update athlete_profiles set
@@ -166,7 +170,7 @@ async function run() {
       // Dienstag frueh: lockerer Dauerlauf
       akt.push({ date: tag(1), start: "07:05", title: "Morgenlauf Limmatufer", type: "running", km: r1(zw(7.2, 8.2) * f), min: rz(43 * f, 49 * f), hr: rz(135, 140), rpe: 3, art: "easy" });
       // Dienstag Abend: Lauftreff (Tempo)
-      if (tag(1) !== HEUTE) akt.push({ date: tag(1), start: "19:05", title: "Lauftreff Baden", type: "running", km: r1(zw(11.4, 12.6) * f), min: rz(58 * f, 64 * f), hr: rz(157, 164), rpe: 7, art: "tempo" });
+      if (tag(1) !== HEUTE) akt.push({ date: tag(1), start: "19:05", title: `${GRUPPENLAUF} Baden`, type: "running", km: r1(zw(11.4, 12.6) * f), min: rz(58 * f, 64 * f), hr: rz(157, 164), rpe: 7, art: "tempo" });
       // Donnerstag: Intervalle (in der Woche vom 31.08. ausgefallen — Erkaeltung).
       // w zaehlt ab 25.05., der 31.08. ist Woche 14 — die Zahl haengt am
       // Startdatum und wandert mit, wenn woche0 sich aendert.
@@ -272,7 +276,7 @@ async function run() {
       const t = plus(HEUTE, -i);
       const w = wt(t);
       if (w === "Mo") P(t, "Ruhetag", "ruhe", 0, { detail: "Freier Tag. Spazieren oder Mobilität, nichts Zählbares." });
-      if (w === "Di") { P(t, "Lockerer Dauerlauf", "z1z2", 45, { slot: "am", start: "07:00", detail: "45 Min Zone 2, Puls unter 145, flach." }); P(t, "Lauftreff", "fix", 60, { slot: "pm", start: "19:00", detail: "Lauftreff Baden, Tempo nach Gruppe.", pinned: true }); }
+      if (w === "Di") { P(t, "Lockerer Dauerlauf", "z1z2", 45, { slot: "am", start: "07:00", detail: "45 Min Zone 2, Puls unter 145, flach." }); P(t, GRUPPENLAUF, "fix", 60, { slot: "pm", start: "19:00", detail: `${GRUPPENLAUF} Baden, Tempo nach Gruppe.`, pinned: true }); }
       if (w === "Mi") P(t, "Ruhetag", "ruhe", 0);
       if (w === "Do") P(t, "Intervalle 6x800m", "hit", 55, { start: "18:00", detail: "15 Min ein, 6x800 m in 3:30 mit 2 Min Trab, 10 Min aus.", ...(t === plus(AUSFALL_MONTAG, 3) ? { outcome: "ausgefallen", outcomeNote: "Erkältung" } : {}) });
       if (w === "Fr") P(t, "Kraft und Rumpf", "kraft", 40, { start: "18:30", detail: "Kniebeuge, Ausfallschritte, Rumpf. 3 Sätze." });
@@ -281,15 +285,15 @@ async function run() {
     }
     // Heute und voraus
     P(HEUTE, "Lockerer Dauerlauf", "z1z2", 45, { slot: "am", start: "07:00", detail: "45 Min Zone 2, Puls unter 145, flach.", watch: "pushed" });
-    P(HEUTE, "Lauftreff", "fix", 60, { slot: "pm", start: "19:00", detail: "Lauftreff Baden, Tempo nach Gruppe. Danach nichts Hartes mehr.", pinned: true });
-    P(plus(HEUTE, 1), "Ruhetag", "ruhe", 0, { detail: "Freier Tag nach dem Lauftreff." });
+    P(HEUTE, GRUPPENLAUF, "fix", 60, { slot: "pm", start: "19:00", detail: `${GRUPPENLAUF} Baden, Tempo nach Gruppe. Danach nichts Hartes mehr.`, pinned: true });
+    P(plus(HEUTE, 1), "Ruhetag", "ruhe", 0, { detail: `Freier Tag nach dem ${GRUPPENLAUF}.` });
     P(plus(HEUTE, 2), "Intervalle 6x800m", "hit", 55, { start: "18:00", detail: "15 Min ein, 6x800 m in 3:30 mit 2 Min Trab, 10 Min aus. Ziel Puls 166 bis 176.", watch: "pushed" });
     P(plus(HEUTE, 3), "Rennrad locker", "z1z2", 60, { start: "18:00", detail: "60 statt 90 Minuten, damit die Beine am Samstag frisch sind.", pinned: true });
     P(plus(HEUTE, 4), "Fussballturnier Verein", "fix", 90, { start: "14:00", detail: "Plauschturnier, zwei bis drei Spiele. Vorher gut essen, danach Beine hoch.", pinned: true });
     P(plus(HEUTE, 5), "Longrun 80 Min", "z1z2", 80, { start: "08:30", detail: "80 statt 100 Minuten nach dem Turnier. Ruhig, flach, Puls unter 150.", watch: "pushed", pinned: true });
     P(plus(HEUTE, 6), "Ruhetag", "ruhe", 0);
     P(plus(HEUTE, 7), "Lockerer Dauerlauf", "z1z2", 45, { slot: "am", start: "07:00", detail: "45 Min Zone 2." });
-    P(plus(HEUTE, 7), "Lauftreff", "fix", 60, { slot: "pm", start: "19:00", detail: "Lauftreff Baden.", pinned: true });
+    P(plus(HEUTE, 7), GRUPPENLAUF, "fix", 60, { slot: "pm", start: "19:00", detail: `${GRUPPENLAUF} Baden.`, pinned: true });
     P(plus(HEUTE, 8), "Kraft und Rumpf", "kraft", 40, { start: "18:30", detail: "Kniebeuge, Ausfallschritte, Rumpf. 3 Sätze." });
     P(plus(HEUTE, 9), "Tempolauf 3x10 Min", "schwelle", 55, { start: "18:00", detail: "15 Min ein, 3x10 Min an der Schwelle (4:45 bis 4:55) mit 3 Min Trab, 10 Min aus.", watch: "pending_approval" });
     P(plus(HEUTE, 10), "Rennrad locker", "z1z2", 75, { start: "18:00", detail: "75 Min Zone 2." });
@@ -390,8 +394,8 @@ async function run() {
       [plus(HEUTE, -2), "11:20", "user", "Longrun ist durch, 16.2 km. Fühlte sich leicht an."],
       [plus(HEUTE, -2), "11:21", "assistant", "Sauber: 16.2 km in 89 Minuten, Puls 146, das ist Zone 2. Leicht ist das richtige Wort dafür. Wie war es auf einer Skala von 1 bis 10?"],
       [plus(HEUTE, -2), "11:23", "user", "6"],
-      [plus(HEUTE, -2), "11:23", "assistant", "Notiert, 6 von 10. Morgen ist frei, Dienstag der lockere Lauf und abends der Lauftreff."],
-      [HEUTE, "06:52", "assistant", "Guten Morgen Mara. 7.7 h Schlaf, Ruhepuls 51 — genau deine Norm, HRV 68. Die Nacht passt.\n\nHeute steht der lockere Dauerlauf am Morgen, abends der Lauftreff um 19:00. Zwischen den beiden liegt die Sitzung um 14 Uhr; iss davor richtig, nicht erst um 18 Uhr. Nach dem Lauftreff nichts Hartes mehr dranhängen, die Intervalle kommen am Donnerstag.\n\nEs wird 27 Grad: trink über den Tag verteilt, nicht erst vor dem Lauftreff."],
+      [plus(HEUTE, -2), "11:23", "assistant", `Notiert, 6 von 10. Morgen ist frei, Dienstag der lockere Lauf und abends der ${GRUPPENLAUF}.`],
+      [HEUTE, "06:52", "assistant", `Guten Morgen Mara. 7.7 h Schlaf, Ruhepuls 51 — genau deine Norm, HRV 68. Die Nacht passt.\n\nHeute steht der lockere Dauerlauf am Morgen, abends der ${GRUPPENLAUF} um 19:00. Zwischen den beiden liegt die Sitzung um 14 Uhr; iss davor richtig, nicht erst um 18 Uhr. Nach dem ${GRUPPENLAUF} nichts Hartes mehr dranhängen, die Intervalle kommen am Donnerstag.\n\nEs wird 27 Grad: trink über den Tag verteilt, nicht erst vor dem ${GRUPPENLAUF}.`],
       [HEUTE, "12:10", "user", "Am Samstag ist ein Fussballturnier dazugekommen, 14 Uhr. Passt das mit der Radtour?"],
       [HEUTE, "12:11", "assistant", "Erledigt. Das Turnier steht am Samstag um 14 Uhr im Plan und im Wettkampfkalender.\n\nDie Radtour habe ich auf Freitagabend gelegt, 60 statt 90 Minuten, damit die Beine am Samstag frisch sind. Der Longrun bleibt am Sonntag, aber mit 80 statt 100 Minuten: nach einem Turnier ist das die bessere Dosis. Donnerstag bleiben die Intervalle."],
       [HEUTE, "12:40", "user", "Was war mein Tempo beim Longrun am Sonntag?"],
@@ -420,7 +424,7 @@ async function run() {
       mahl.push(...s);
     }
     const urteile = ["Gute Grundlage für den Tag.", "Passt zum Trainingstag, Kohlenhydrate stimmen.", "Leicht, für einen Zwischenhalt genau richtig.", "Solide Portion, Protein ist dabei."];
-    const tipps = ["Wasser dazu, es wird warm heute.", "Nach dem Lauftreff noch etwas Protein.", "Vor dem Abendtraining reicht das.", "Etwas Salz dazu, wenn du viel geschwitzt hast."];
+    const tipps = ["Wasser dazu, es wird warm heute.", `Nach dem ${GRUPPENLAUF} noch etwas Protein.`, "Vor dem Abendtraining reicht das.", "Etwas Salz dazu, wenn du viel geschwitzt hast."];
     let mi = 0;
     for (const m of mahl) {
       mi++;
@@ -450,7 +454,7 @@ async function run() {
     for (const [q, text] of [
       ["manual", "Knie-OP 2023 (Meniskus). Seither keine harten Bergabläufe, Longrun nur auf flachen Strecken."],
       ["coach-memo", "Verträgt keine Gels. Verpflegung im Wettkampf mit Riegeln und Bananen."],
-      ["chat", "Lauftreff dienstags 19:00 ist fix, Vereinstermin."],
+      ["chat", `${GRUPPENLAUF} dienstags 19:00 ist fix, Vereinstermin.`],
     ]) {
       await c.query(`insert into memory_entries (id, user_id, content, source, created_at) values ($1,$2,$3,$4, ${JETZT()} - interval '20 days')`, [randomUUID(), U, text, q]);
     }

@@ -1,15 +1,18 @@
 <!--
-  Vorderseite Signalrot. Die Seite ist das Zeichen: Signalrot, darauf das
-  ii in Weiss, so gross, dass es unten und rechts über den Schnitt läuft.
-  Schlagzeile = Titel des Schlussabschnitts der Startseite (content/start/schluss.md).
+  Vorderseite Signalrot. Die Seite ist das Zeichen: Signalrot, darauf das ii
+  in Weiss, so gross, dass es unten und rechts über den Schnitt läuft.
+  Schlagzeile und Satz darunter stehen in entwuerfe.json (titel, unterzeile,
+  titelGroesse): Fynn 18.10.2026 zu „Ein Plan, der nachrechnet.“ — „so wie
+  jetzt weiss man nicht, was es heisst“. Die Schlagzeile muss sagen, was
+  Sniixx ist.
 -->
-<section class="seite vorderseite signal rot" data-seite="vorne">
+<section class="seite vorderseite signal rot" data-seite="vorne" style="--titel-groesse: {{titel_groesse}}">
   <svg class="grosses-ii" viewBox="0 0 100 100" aria-hidden="true" data-sperre="ii">{{ii_pfade}}</svg>
   <div class="kopf logo">{{zeichen_weiss}}{{wortmarke}}</div>
   <div class="textblock">
     <p class="kicker">{{hero_kicker}}</p>
-    <h1 class="schlagzeile">{{schluss_titel}}</h1>
-    <p class="unterzeile">Kurze Nacht, Termin dazwischen, harte Woche: Sniixx rechnet deinen Trainingsplan jeden Tag neu und schickt ihn auf deine Uhr.</p>
+    <h1 class="schlagzeile">{{titel}}</h1>
+    <p class="unterzeile">{{unterzeile}}</p>
   </div>
   <p class="aufruf"><span class="knopf">{{hero_knopf}}</span><span class="adresse">sniixx.com</span></p>
 </section>

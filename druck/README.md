@@ -1,6 +1,6 @@
 # Drucksachen
 
-Flyer A5 für Lauftreffs, Runclubs und Läufe: zwei Vorderseiten («Lauftreff»
+Flyer A5 für Runclubs, Social Runs und Läufe: zwei Vorderseiten («Social Run»
 und «Signalrot»), eine gemeinsame Rückseite. Aus HTML gesetzt, als
 druckfertiges PDF gerendert und vor der Ausgabe geprüft. Entschieden am
 18.10.2026 aus drei Entwürfen (der dritte, «Foto», steht in der Git-Geschichte).
@@ -11,8 +11,8 @@ druckfertiges PDF gerendert und vor der Ausgabe geprüft. Entschieden am
     npm install                            # einmal: playwright, qrcode, jsqr, pngjs
     node render.mjs                        # beide Flyer, 3 mm Beschnitt (Flyerline)
     node render.mjs --beschnitt 2          # 2 mm Beschnitt (Onlineprinters)
-    node render.mjs --nur lauftreff        # nur einen
-    node render.mjs --ort lauftreff-bern   # eigener QR-Code je Verteilort
+    node render.mjs --nur social-run       # nur einen
+    node render.mjs --ort social-run-bern  # eigener QR-Code je Verteilort
 
 Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
 `npx playwright install chromium`.
@@ -24,7 +24,8 @@ Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
   also `-152x214`. Zwei Seiten (vorne, hinten), ohne Schnittmarken, Schrift als
   TrueType-Teilmenge eingebettet, Farben in RGB.
 - `<id>-vorne.png`, `<id>-hinten.png` — Vorschau auf das Endformat beschnitten, 150 dpi.
-- `vorschau.png` — beide Flyer nebeneinander.
+- `vorschau.png` — alle Flyer mit Vorder- und Rückseite; `vorderseiten.png` —
+  nur die Vorderseiten nebeneinander, zum Vergleichen von Varianten.
 
 ## Für die Druckerei
 
@@ -41,27 +42,50 @@ Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
 - Heller Grund ist reines Papierweiss, nicht der warme Ton der App: ein
   2-%-Raster über die ganze Seite kann im Druck fleckig werden.
 - Kleinste Schrift 7 pt (Hinweis über dem Handy), Text mindestens 4 mm
-  innerhalb des Schnitts, App-Ansicht 286 dpi, QR-Code 24,7 mm.
+  innerhalb des Schnitts, App-Ansicht 429 dpi, QR-Code 24,7 mm.
 
-## Eine Quelle
+## Texte
 
-Getippt stehen im Flyer nur die Lauftreff-Schlagzeile, der Satz unter «Ein
-Plan, der nachrechnet.» und die drei Punkte neben dem Handy. Alles andere liest
-`render.mjs` beim Rendern:
+- **Signalrot:** Schlagzeile, Satz darunter und Schriftgrösse der Schlagzeile
+  stehen in `flyer-a5/entwuerfe.json` unter `"texte"`; ein `|` in der
+  Schlagzeile ist ein fester Zeilenumbruch. Gewählt am 18.10.2026 aus sieben
+  Vorschlägen: «Dein Trainingsplan weiss, wie du geschlafen hast.» („Ein Plan,
+  der nachrechnet.“ war zu unklar: „so wie jetzt weiss man nicht, was es
+  heisst“). Für einen Vergleich weitere Einträge `signalrot-x` anlegen und
+  `node render.mjs --nur signalrot` → `ausgabe/vorderseiten.png`.
+- **Social Run:** „kein Lauftreff, sondern ein Social Run“ (Fynn). Schlagzeile
+  und drei Punkte stehen in `flyer-a5/vorderseite-social-run.html`.
+- Alles andere liest `render.mjs` beim Rendern — ändert sich ein Preis oder ein
+  Text der Startseite, stimmt der nächste Druck von selbst:
 
 | Was | Woher |
 | --- | --- |
 | Preise, Probezeit | `site/lib/zahlen.ts` (aus `web/lib/abo.ts`, `web/lib/probezeit.ts`) |
-| Kicker, Untertitel, Knopf, Hinweis | `site/content/start/hero.md` |
-| Schlagzeile «Signalrot», Satz neben dem QR-Code | `site/content/start/schluss.md` |
+| Kicker, Knopf, Hinweis | `site/content/start/hero.md` |
+| Satz neben dem QR-Code | `site/content/start/schluss.md` |
 | Sechs Punkte der Rückseite | `site/content/start/usp.md`, Symbole aus `site/components/UspLeiste.tsx` |
 | Geräte „im Einsatz“ | `site/content/start/geraete.md` |
 | Gründer | `site/content/team.md` (Entscheid Fynn 18.10.2026: beide Namen) |
 | Logo und Zeichen | `site/components/Wortmarke.tsx` |
 | Kontaktadresse | `web/lib/anbieter.ts` |
 
-Ändert sich ein Preis oder ein Text der Startseite, stimmt der nächste Druck
-von selbst.
+## Die App-Ansicht neu aufnehmen
+
+`bilder/dashboard-social-run.png` ist eine echte Aufnahme der App aus dem
+Demo-Konto (Mara, Dienstag 15.09.2026), nicht nachbearbeitet. Die Website
+erzählt denselben Tag mit „Lauftreff“; für den Flyer heisst der feste Termin
+„Social Run“ — die Saat kennt dafür `DEMO_GRUPPENLAUF`. Ablauf wie in
+`site/werkzeug/bilder/README.md` (lokale Datenbank, Zeitreise, Bypass, App auf
+Port 3011), nur:
+
+    DEMO_GRUPPENLAUF="Social Run" NODE_OPTIONS="$ZR" node seed-demo.mjs   # statt ohne
+    # tageskey.mjs wie dort, App auf 3011 starten, dann ein eigener Auftrag:
+    # [{ "url": "http://localhost:3011/", "width": 390, "height": 780, "scale": 3,
+    #    "scheme": "light", "warte": 1500, "out": "<repo>/druck/bilder/dashboard-social-run.png" }]
+    node shot.mjs <auftrag.json>
+
+Danach die Saat OHNE `DEMO_GRUPPENLAUF` wiederholen (plus `tageskey.mjs`), damit
+das Demo-Konto wieder die Geschichte der Website erzählt, und den Bypass entfernen.
 
 ## QR-Code und Herkunft
 
@@ -77,8 +101,8 @@ nicht „Nicht merken“ wählt.
 
 ## Prüfungen
 
-`render.mjs` bricht ab, wenn eine davon scheitert (Gegenproben am 18.10.2026:
-alle zwölf rot, jede Datei danach byte-gleich zurück):
+`render.mjs` bricht ab, wenn eine davon scheitert (Gegenproben am 18.10.2026
+auf dem Endstand: alle dreizehn rot, jede Datei danach byte-gleich zurück):
 
 - Schrift geladen, jedes Zeichen in ihrem Bereich, nur die Gewichte 400/600/800
 - im PDF keine Type-3-Schrift, mindestens eine eingebettete
@@ -89,6 +113,7 @@ alle zwölf rot, jede Datei danach byte-gleich zurück):
 - QR-Code mindestens 20 mm, Ruhezone 4 Module, aus dem gerenderten Bild
   gelesen genau die erwartete Adresse, Kanal „runclub“
 - Verbotsliste und Grundlagen-Verweise aus `site/tests/zusagen.test.mjs`, kein „ß“, kein „Begleiter“
+- Schriftgrösse der Schlagzeile in `entwuerfe.json` im Format `40pt`
 - jedes PDF hat zwei Seiten im Datenformat
 
 ## Regeln, die man sonst verletzt
@@ -104,7 +129,8 @@ alle zwölf rot, jede Datei danach byte-gleich zurück):
   `overflow: hidden` die Kachelreihe still, statt dass der Fuss überläuft und
   die Prüfung es meldet.
 - **Eine App-Ansicht nur unverändert und mit „App-Ansicht aus dem Demo-Konto“.**
-  Der Lauftreff darauf ist der feste Termin aus der Einrichtung, den jeder hat,
+  Ein anderes Wort im Bild heisst neu aufnehmen (oben), nie das Bild bearbeiten.
+  Der Social Run darauf ist der feste Termin aus der Einrichtung, den jeder hat,
   nicht die Runclub-Funktion (die sieht vorerst nur der Betreiber).
 - **Keine erfundenen Stimmen, Zitate oder Zahlen** — dieselben Regeln wie auf der Website.
 - **Ein Gedankenstrich steht nie am Zeilenanfang:** `esc()` in `render.mjs`
