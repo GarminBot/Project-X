@@ -16,6 +16,8 @@ import Sportarten from "@/components/grafik/Sportarten";
 import Markdown from "@/components/Markdown";
 import Panorama from "@/components/Panorama";
 import Preise from "@/components/Preise";
+import BewertungenAbschnitt from "@/components/Bewertungen";
+import { leseBewertungen, zeigeBewertungen } from "@/lib/bewertungen";
 import TeamAbschnitt from "@/components/TeamAbschnitt";
 import Telegram from "@/components/Telegram";
 import UspLeiste from "@/components/UspLeiste";
@@ -141,6 +143,8 @@ export default function StartSeite() {
   const wissenschaft = inhalt("start/wissenschaft.md");
   const daten = inhalt("start/daten.md");
   const preise = inhalt("preise.md");
+  const bewertungen = leseBewertungen();
+  const bewertungenKopf = inhalt("start/bewertungen.md").kopf;
   const wissen = inhalt("start/wissen.md").kopf;
   const neuste = neusteArtikel(3);
   const fragen = startFragen();
@@ -403,6 +407,18 @@ export default function StartSeite() {
           </figure>
         </div>
       </Abschnitt>
+
+      {/*
+        10b. Bewertungen — nach zwei Wochen gefragt, der Schnitt ueber alle,
+        einzeln nur mit Zustimmung und Freigabe (site/lib/bewertungen.ts). Vor
+        den Preisen: wer hier liest, entscheidet gleich. Unter drei Bewertungen
+        und ohne content/bewertungen.json kein Abschnitt.
+      */}
+      {zeigeBewertungen(bewertungen) && (
+        <Abschnitt id="bewertungen" kicker={bewertungenKopf.kicker} titel={bewertungenKopf.titel} einleitung={bewertungenKopf.untertitel}>
+          <BewertungenAbschnitt stand={bewertungen} />
+        </Abschnitt>
+      )}
 
       {/* 11. Preise — die Zahlen kommen aus dem Code */}
       <Abschnitt id="preise" kicker={preise.kopf.kicker} titel={preise.kopf.titel} einleitung={preise.kopf.untertitel}>
