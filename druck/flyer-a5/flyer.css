@@ -1,16 +1,24 @@
-/* Flyer A5 — Design „Signalrot“ auf Papier.
+/* Flyer A5 — Design „Signalrot“ für den Druck.
  *
- * Masse in Millimetern, wie in der Druckerei. Eine Seite ist A5 mit 3 mm
- * Beschnitt rundum: 154 × 216 mm. Geschnitten wird 3 mm innen (148 × 210).
- * Alles, was bis an den Rand gehen soll (Fläche, Foto, Zeichen), läuft bis an
- * die Seitenkante; Schrift bleibt mindestens 4 mm innerhalb des Schnitts
+ * Masse in Millimetern, wie in der Druckerei. Endformat A5 (148 × 210 mm),
+ * rundum --beschnitt dazu: mit 3 mm (Flyerline) ist die Seite 154 × 216 mm,
+ * mit 2 mm (Onlineprinters) 152 × 214. render.mjs setzt --beschnitt und die
+ * Seitengrösse (@page kennt keine Variablen); hier stehen die Werte für 3 mm.
+ *
+ * Alles ist vom SCHNITT aus gemessen: calc(var(--beschnitt) + …). So bleibt
+ * das Endformat gleich, wenn sich nur der Beschnitt ändert. Was bis an den
+ * Rand gehen soll (rote Fläche, das grosse ii, das Handy), läuft über die
+ * Seitenkante; Schrift bleibt mindestens 4 mm innerhalb des Schnitts
  * (render.mjs prüft das, dazu Schriftgrösse, Bildauflösung und den QR-Code).
  *
  * Dieselben Farben und dieselbe Schrift wie App und Website
  * (web/app/globals.css, site/app/globals.css). Regeln, die man sonst verletzt:
- * - Rot auf dunklem Grund ist Hellrot; eine Knopf-Fläche ist Signalrot mit Weiss.
+ * - Eine Knopf-Fläche ist Signalrot mit Weiss; auf Signalrot umgekehrt.
  * - Rot heisst nie „gut“.
  * - Eine Schrift: Schibsted Grotesk; keine tabellarischen Ziffern.
+ * - Heller Grund ist im Druck das Papier selbst (Weiss, keine Farbe): das
+ *   warme Papier der App (#FAF7F6) wäre ein 2-%-Raster über die ganze Seite,
+ *   das im Druck fleckig werden kann.
  */
 
 /* Feste Schnitte statt der variablen Schrift der App: Chromium schreibt eine
@@ -53,12 +61,12 @@
 
 :root {
   --signalrot: #d92b20;
-  --hellrot: #ff5a4f;
   --russ: #1a0f0e;
   --tinte: #1c1414;
   --papier: #faf7f6;
   --linie: #e8dedc;
   --grau: #5c5250;
+  --grund: #ffffff;
 
   /* Beschnitt und Satzspiegel: Schrift steht ab --innen von der Seitenkante. */
   --beschnitt: 3mm;
@@ -88,20 +96,16 @@ body {
 
 .seite {
   position: relative;
-  width: 154mm;
-  height: 216mm;
+  width: calc(148mm + 2 * var(--beschnitt));
+  height: calc(210mm + 2 * var(--beschnitt));
   overflow: hidden;
   break-after: page;
   page-break-after: always;
-  background: var(--papier);
+  background: var(--grund);
 }
 .seite:last-of-type {
   break-after: auto;
   page-break-after: auto;
-}
-.seite.dunkel {
-  background: var(--russ);
-  color: var(--papier);
 }
 .seite.rot {
   background: var(--signalrot);
@@ -118,12 +122,6 @@ body {
 }
 .wortmarke .ii {
   fill: var(--signalrot);
-}
-.dunkel .wortmarke {
-  color: var(--papier);
-}
-.dunkel .wortmarke .ii {
-  fill: var(--hellrot);
 }
 /* Auf Signalrot gibt es kein rotes ii: die ganze Wortmarke in Weiss, daneben
    das Zeichen als weisse Kachel mit Signalrot-ii (umgekehrt wie in der App). */
@@ -182,9 +180,6 @@ body {
 .akzent {
   color: var(--signalrot);
 }
-.dunkel .akzent {
-  color: var(--hellrot);
-}
 
 /* Aufruf: „Knopf“ und Adresse. Auf Papier ist es kein Knopf, aber er sieht
    aus wie der in der App — dieselbe Fläche, derselbe Satz. */
@@ -218,106 +213,52 @@ body {
   white-space: nowrap;
 }
 
-/* ════════════════════════════════════════════════════════════════════════
-   VORDERSEITE A · Foto
-   Das Foto der Startseite oben, darunter Russ mit der Schlagzeile.
-   ════════════════════════════════════════════════════════════════════════ */
-
-.foto .foto-bild {
-  position: absolute;
-  left: 0;
-  top: 0;
-  width: 154mm;
-  height: var(--foto-hoehe, 127mm);
-  object-fit: cover;
-  object-position: 50% 50%;
-}
-.foto .verlauf-oben {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 34mm;
-  background: linear-gradient(to bottom, rgba(26, 15, 14, 0.55), rgba(26, 15, 14, 0));
-}
-.foto .verlauf-unten {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: calc(var(--foto-hoehe, 127mm) - 26mm);
-  height: 26.5mm;
-  background: linear-gradient(
-    to bottom,
-    rgba(26, 15, 14, 0),
-    rgba(26, 15, 14, 0.55) 45%,
-    rgba(26, 15, 14, 0.9) 75%,
-    var(--russ)
-  );
-}
-.foto .kopf {
+/* Kopf oben links, gleich auf jeder Vorderseite. */
+.vorderseite .kopf {
   position: absolute;
   left: var(--innen);
   top: var(--innen);
 }
-.foto .wortmarke {
-  height: 6.6mm;
-  filter: drop-shadow(0 0.3mm 2mm rgba(26, 15, 14, 0.5));
-}
-.foto .textblock {
+.vorderseite .textblock {
   position: absolute;
   left: var(--innen);
   right: var(--innen);
+  top: calc(var(--beschnitt) + 28mm);
+}
+.vorderseite .schlagzeile {
+  margin-top: 4mm;
+}
+.vorderseite .aufruf {
+  position: absolute;
+  left: var(--innen);
   bottom: var(--innen);
-}
-.foto .kicker {
-  color: var(--hellrot);
-}
-.foto .schlagzeile {
-  margin-top: 3.2mm;
-  font-size: 33pt;
-}
-.foto .unterzeile {
-  margin-top: 4.4mm;
-  color: rgba(250, 247, 246, 0.86);
-}
-.foto .aufruf {
-  margin-top: 6mm;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2.6mm;
 }
 
 /* ════════════════════════════════════════════════════════════════════════
-   VORDERSEITE B · Signalrot
+   VORDERSEITE · Signalrot
    Die Seite ist das Zeichen: Signalrot, darauf das ii in Weiss, so gross,
-   dass es über den Rand läuft.
+   dass es unten und rechts über den Schnitt läuft.
    ════════════════════════════════════════════════════════════════════════ */
 
-.signal .kopf {
-  position: absolute;
-  left: var(--innen);
-  top: var(--innen);
-}
 .signal .grosses-ii {
   position: absolute;
   /* Geometrie des Zeichens (viewBox 0 0 100 100, ii von x 26.4 bis 73.6,
      y 20 bis 78). Gesetzt über Breite und Lage — das Seitenverhältnis bleibt. */
   width: 205mm;
   height: 205mm;
-  left: 11mm;
-  top: 70mm;
+  left: calc(var(--beschnitt) + 8mm);
+  top: calc(var(--beschnitt) + 67mm);
 }
 .signal .grosses-ii path {
   fill: #ffffff;
-}
-.signal .textblock {
-  position: absolute;
-  left: var(--innen);
-  right: var(--innen);
-  top: 31mm;
 }
 .signal .kicker {
   color: #ffffff;
 }
 .signal .schlagzeile {
-  margin-top: 4mm;
   font-size: 48pt;
   color: #ffffff;
 }
@@ -326,52 +267,33 @@ body {
   max-width: 108mm;
   color: #ffffff;
 }
-.signal .aufruf {
-  position: absolute;
-  left: var(--innen);
-  bottom: var(--innen);
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2.6mm;
-}
 .signal .adresse {
   color: #ffffff;
 }
 
 /* ════════════════════════════════════════════════════════════════════════
-   VORDERSEITE C · Lauftreff
-   Papier, Schlagzeile oben, daneben die App auf dem Handy — der Tag einer
-   Läuferin aus dem Demo-Konto, mit dem Lauftreff um 19 Uhr.
+   VORDERSEITE · Lauftreff
+   Schlagzeile oben, daneben die App auf dem Handy — der Tag einer Läuferin
+   aus dem Demo-Konto, mit dem Lauftreff um 19 Uhr.
    ════════════════════════════════════════════════════════════════════════ */
 
-.lauftreff .kopf {
-  position: absolute;
-  left: var(--innen);
-  top: var(--innen);
-}
-.lauftreff .textblock {
-  position: absolute;
-  left: var(--innen);
-  right: var(--innen);
-  top: 31mm;
-}
 .lauftreff .kicker {
   color: var(--signalrot);
 }
 .lauftreff .schlagzeile {
-  margin-top: 4mm;
   font-size: 30pt;
 }
 .lauftreff .handy {
   position: absolute;
-  left: 73mm;
-  top: 85mm;
+  left: calc(var(--beschnitt) + 70mm);
+  top: calc(var(--beschnitt) + 82mm);
   width: 74mm;
   height: 140mm;
   padding: 2.4mm;
   border-radius: 11mm;
   background: var(--russ);
 }
+/* Der Schirm in der Farbe der App: unter dem Bildschirmfoto geht er nahtlos weiter. */
 .lauftreff .handy-schirm {
   position: relative;
   width: 100%;
@@ -387,15 +309,15 @@ body {
 }
 .lauftreff .demo-hinweis {
   position: absolute;
-  left: 73mm;
-  top: 79.5mm;
+  left: calc(var(--beschnitt) + 70mm);
+  top: calc(var(--beschnitt) + 76.5mm);
   font-size: 7pt;
   color: var(--grau);
 }
 .lauftreff .punkte {
   position: absolute;
   left: var(--innen);
-  top: 89mm;
+  top: calc(var(--beschnitt) + 86mm);
   width: 54mm;
   list-style: none;
   display: flex;
@@ -427,18 +349,10 @@ body {
   line-height: 1.35;
   color: var(--grau);
 }
-.lauftreff .aufruf {
-  position: absolute;
-  left: var(--innen);
-  bottom: var(--innen);
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2.6mm;
-}
 
 /* ════════════════════════════════════════════════════════════════════════
-   RÜCKSEITE (für alle Entwürfe gleich, hell oder dunkel)
-   Eine Spalte im Satzspiegel; der Preis und der Fuss stehen unten.
+   RÜCKSEITE (für beide Vorderseiten gleich)
+   Eine Spalte im Satzspiegel; Preis und Fuss stehen unten.
    ════════════════════════════════════════════════════════════════════════ */
 
 .rueckseite .satz {
@@ -449,6 +363,12 @@ body {
   bottom: var(--innen);
   display: flex;
   flex-direction: column;
+}
+/* Nichts in der Spalte schrumpft: sonst wird die Kachelreihe still gekürzt
+   (overflow: hidden für die runden Ecken) statt dass der Fuss überläuft und
+   render.mjs es meldet. So am 18.10.2026 passiert, als die Gründer dazukamen. */
+.rueckseite .satz > * {
+  flex-shrink: 0;
 }
 .rueckseite .kopf {
   display: flex;
@@ -461,17 +381,14 @@ body {
 .rueckseite .kopf .kicker {
   color: var(--grau);
 }
-.rueckseite.dunkel .kopf .kicker {
-  color: rgba(250, 247, 246, 0.7);
-}
 .rueckseite .titel {
-  margin-top: 7mm;
+  margin-top: 5.5mm;
   font-size: 19pt;
 }
 
 /* Sechs Punkte wie die Kacheln unter dem Hero der Website (content/start/usp.md). */
 .rueckseite .usp {
-  margin-top: 4.5mm;
+  margin-top: 4mm;
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.3mm;
@@ -481,25 +398,15 @@ body {
   border: 0.3mm solid var(--linie);
   background: var(--linie);
 }
-.rueckseite.dunkel .usp {
-  border-color: rgba(250, 247, 246, 0.16);
-  background: rgba(250, 247, 246, 0.16);
-}
 .rueckseite .usp li {
-  padding: 3.2mm 3.6mm 3.4mm;
-  background: var(--papier);
-}
-.rueckseite.dunkel .usp li {
-  background: var(--russ);
+  padding: 2.8mm 3.6mm 3mm;
+  background: var(--grund);
 }
 .rueckseite .usp svg {
   display: block;
   width: 5.2mm;
   height: 5.2mm;
   color: var(--signalrot);
-}
-.rueckseite.dunkel .usp svg {
-  color: var(--hellrot);
 }
 .rueckseite .usp h3 {
   margin-top: 1.8mm;
@@ -515,26 +422,23 @@ body {
   color: var(--grau);
   text-wrap: pretty;
 }
-.rueckseite.dunkel .usp p {
-  color: rgba(250, 247, 246, 0.74);
-}
 
 /* Der Aufruf mit QR-Code: eine Signalrot-Fläche, der Code auf Weiss.
    Die Ruhezone (4 Module) steckt im SVG selbst (render.mjs). */
 .rueckseite .start {
-  margin-top: 5mm;
+  margin-top: 4.5mm;
   display: grid;
-  grid-template-columns: 31mm 1fr;
+  grid-template-columns: 30mm 1fr;
   column-gap: 5mm;
   align-items: center;
-  padding: 4mm;
+  padding: 3.6mm;
   border-radius: 4mm;
   background: var(--signalrot);
   color: #ffffff;
 }
 .rueckseite .qr {
-  width: 31mm;
-  height: 31mm;
+  width: 30mm;
+  height: 30mm;
   border-radius: 2.2mm;
   overflow: hidden;
   background: #ffffff;
@@ -563,7 +467,7 @@ body {
 
 .rueckseite .unten {
   margin-top: auto;
-  padding-top: 4mm;
+  padding-top: 3mm;
 }
 .rueckseite .preis {
   font-size: 8.5pt;
@@ -574,6 +478,8 @@ body {
 .rueckseite .zahlung {
   white-space: nowrap;
 }
+/* TWINT als dunkles Schild in unserer Schrift, nie das Logo von TWINT
+   nachgebaut (wie site/components/Preise.tsx). */
 .rueckseite .schild {
   display: inline-block;
   padding: 0 1.8mm;
@@ -583,7 +489,7 @@ body {
   font-weight: 800;
   letter-spacing: 0.04em;
   background: var(--tinte);
-  color: var(--papier);
+  color: #ffffff;
 }
 .rueckseite .schild.umriss {
   font-weight: 600;
@@ -591,15 +497,6 @@ body {
   background: transparent;
   color: inherit;
   box-shadow: inset 0 0 0 0.25mm var(--linie);
-}
-.rueckseite.dunkel .schild {
-  background: var(--papier);
-  color: var(--russ);
-}
-.rueckseite.dunkel .schild.umriss {
-  background: transparent;
-  color: var(--papier);
-  box-shadow: inset 0 0 0 0.25mm rgba(250, 247, 246, 0.4);
 }
 .rueckseite .fuss {
   margin-top: 2.6mm;
@@ -609,14 +506,7 @@ body {
   line-height: 1.45;
   color: var(--grau);
 }
-.rueckseite.dunkel .fuss {
-  border-top-color: rgba(250, 247, 246, 0.16);
-  color: rgba(250, 247, 246, 0.7);
-}
 .rueckseite .fuss strong {
   font-weight: 600;
   color: var(--tinte);
-}
-.rueckseite.dunkel .fuss strong {
-  color: var(--papier);
 }

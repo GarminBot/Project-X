@@ -1,14 +1,17 @@
 # Drucksachen
 
-Flyer A5 für Lauftreffs, Runclubs und Läufe — aus HTML gesetzt, als
-druckfertiges PDF gerendert und vor der Ausgabe geprüft.
+Flyer A5 für Lauftreffs, Runclubs und Läufe: zwei Vorderseiten («Lauftreff»
+und «Signalrot»), eine gemeinsame Rückseite. Aus HTML gesetzt, als
+druckfertiges PDF gerendert und vor der Ausgabe geprüft. Entschieden am
+18.10.2026 aus drei Entwürfen (der dritte, «Foto», steht in der Git-Geschichte).
 
 ## Rendern
 
     cd druck
     npm install                            # einmal: playwright, qrcode, jsqr, pngjs
-    node render.mjs                        # alle Entwürfe aus flyer-a5/entwuerfe.json
-    node render.mjs --nur c-lauftreff      # nur einen
+    node render.mjs                        # beide Flyer, 3 mm Beschnitt (Flyerline)
+    node render.mjs --beschnitt 2          # 2 mm Beschnitt (Onlineprinters)
+    node render.mjs --nur lauftreff        # nur einen
     node render.mjs --ort lauftreff-bern   # eigener QR-Code je Verteilort
 
 Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
@@ -16,36 +19,44 @@ Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
 
 ## Was herauskommt (`ausgabe/`, nicht im Repo)
 
-- `<id>.pdf` — die Druckdatei: Vorder- und Rückseite, 154 × 216 mm, also A5
-  (148 × 210 mm) mit 3 mm Beschnitt rundum. Ohne Schnittmarken, Schrift als
+- `sniixx-flyer-a5-<id>-154x216.pdf` — die Druckdatei. Im Namen steht das
+  Datenformat: A5 (148 × 210 mm) plus Beschnitt rundum, mit `--beschnitt 2`
+  also `-152x214`. Zwei Seiten (vorne, hinten), ohne Schnittmarken, Schrift als
   TrueType-Teilmenge eingebettet, Farben in RGB.
 - `<id>-vorne.png`, `<id>-hinten.png` — Vorschau auf das Endformat beschnitten, 150 dpi.
-- `vorschau.png` — alle Entwürfe nebeneinander.
+- `vorschau.png` — beide Flyer nebeneinander.
 
 ## Für die Druckerei
 
-- A5 hoch, beidseitig farbig, Datenformat 154 × 216 mm. Verlangt die Druckerei
-  einen anderen Beschnitt, `--beschnitt` in `flyer-a5/flyer.css` und
-  `BESCHNITT_MM` in `render.mjs` gemeinsam ändern.
-- RGB wandelt die Druckerei in CMYK. Signalrot (#D92B20) liegt gut im
-  Druckfarbraum, Hellrot (#FF5A4F) wird etwas matter. Wer die Farbe genau will,
-  bestellt einen Proof.
-- Kleinste Schrift 7 pt (Hinweis unter dem Handy), Text mindestens 4 mm
-  innerhalb des Schnitts.
+| | Flyerline (CH) | Onlineprinters (CH) |
+| --- | --- | --- |
+| Beschnitt | 3 mm (Standard) | 2 mm: `--beschnitt 2` |
+| Datei | `…-154x216.pdf` | `…-152x214.pdf` |
+| Produkt | Flyer klassisch, DIN A5 hoch, beidseitig 4-farbig | Flyer A5, beidseitig |
+
+- Jede Vorderseite ist ein eigener Artikel (eigene Datei, eigene Auflage).
+- Die Druckerei wandelt RGB in CMYK (Flyerline: PSO Coated V3). Signalrot
+  (#D92B20) liegt gut im Druckfarbraum. Wer die Farbe genau will, bestellt den
+  Datencheck oder einen Proof dazu.
+- Heller Grund ist reines Papierweiss, nicht der warme Ton der App: ein
+  2-%-Raster über die ganze Seite kann im Druck fleckig werden.
+- Kleinste Schrift 7 pt (Hinweis über dem Handy), Text mindestens 4 mm
+  innerhalb des Schnitts, App-Ansicht 286 dpi, QR-Code 24,7 mm.
 
 ## Eine Quelle
 
-Getippt stehen im Flyer nur die Schlagzeilen, die es auf der Website nicht
-gibt, und die drei Punkte auf Entwurf C. Alles andere liest `render.mjs` beim
-Rendern:
+Getippt stehen im Flyer nur die Lauftreff-Schlagzeile, der Satz unter «Ein
+Plan, der nachrechnet.» und die drei Punkte neben dem Handy. Alles andere liest
+`render.mjs` beim Rendern:
 
 | Was | Woher |
 | --- | --- |
 | Preise, Probezeit | `site/lib/zahlen.ts` (aus `web/lib/abo.ts`, `web/lib/probezeit.ts`) |
 | Kicker, Untertitel, Knopf, Hinweis | `site/content/start/hero.md` |
-| Schlagzeile B, Satz neben dem QR-Code | `site/content/start/schluss.md` |
+| Schlagzeile «Signalrot», Satz neben dem QR-Code | `site/content/start/schluss.md` |
 | Sechs Punkte der Rückseite | `site/content/start/usp.md`, Symbole aus `site/components/UspLeiste.tsx` |
 | Geräte „im Einsatz“ | `site/content/start/geraete.md` |
+| Gründer | `site/content/team.md` (Entscheid Fynn 18.10.2026: beide Namen) |
 | Logo und Zeichen | `site/components/Wortmarke.tsx` |
 | Kontaktadresse | `web/lib/anbieter.ts` |
 
@@ -67,17 +78,18 @@ nicht „Nicht merken“ wählt.
 ## Prüfungen
 
 `render.mjs` bricht ab, wenn eine davon scheitert (Gegenproben am 18.10.2026:
-alle zehn rot, jede Datei danach byte-gleich zurück):
+alle zwölf rot, jede Datei danach byte-gleich zurück):
 
 - Schrift geladen, jedes Zeichen in ihrem Bereich, nur die Gewichte 400/600/800
 - im PDF keine Type-3-Schrift, mindestens eine eingebettete
 - Schrift mindestens 7 pt, Text mindestens 4 mm innerhalb des Schnitts
 - kein Text überdeckt anderen Text, das grosse ii (genau über die Pfade) oder das Handy
+- kein Text wird von einem Kasten mit `overflow: hidden` still abgeschnitten
 - Bilder mindestens 240 dpi (Warnung unter 300)
 - QR-Code mindestens 20 mm, Ruhezone 4 Module, aus dem gerenderten Bild
-  gelesen genau die erwartete Adresse
+  gelesen genau die erwartete Adresse, Kanal „runclub“
 - Verbotsliste und Grundlagen-Verweise aus `site/tests/zusagen.test.mjs`, kein „ß“, kein „Begleiter“
-- jedes PDF hat zwei Seiten zu 154 × 216 mm
+- jedes PDF hat zwei Seiten im Datenformat
 
 ## Regeln, die man sonst verletzt
 
@@ -85,8 +97,15 @@ alle zehn rot, jede Datei danach byte-gleich zurück):
   Schrift als Type 3 ins PDF; manche Druckereien lehnen das in der
   Datenprüfung ab. Darum liegen in `schriften/` drei feste Schnitte von
   Google Fonts (Lizenz: `schriften/LIZENZ.md`).
+- **Alles vom Schnitt aus messen:** `calc(var(--beschnitt) + …)`. Dann bleibt das
+  Endformat gleich, wenn sich nur der Beschnitt ändert (nachgemessen: 0,004 mm
+  zwischen 2 und 3 mm).
+- **In der Rückseiten-Spalte schrumpft nichts** (`flex-shrink: 0`). Sonst kürzt
+  `overflow: hidden` die Kachelreihe still, statt dass der Fuss überläuft und
+  die Prüfung es meldet.
 - **Eine App-Ansicht nur unverändert und mit „App-Ansicht aus dem Demo-Konto“.**
-  Nie Teile verschiedener Ansichten zusammensetzen.
+  Der Lauftreff darauf ist der feste Termin aus der Einrichtung, den jeder hat,
+  nicht die Runclub-Funktion (die sieht vorerst nur der Betreiber).
 - **Keine erfundenen Stimmen, Zitate oder Zahlen** — dieselben Regeln wie auf der Website.
 - **Ein Gedankenstrich steht nie am Zeilenanfang:** `esc()` in `render.mjs`
   hängt ihn mit einem geschützten Leerzeichen ans Wort davor.

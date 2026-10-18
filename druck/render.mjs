@@ -1,22 +1,26 @@
 // Drucksachen von Sniixx — Flyer A5 als druckfertiges PDF.
 //
 //   cd druck && npm install            einmal (playwright, qrcode, jsqr, pngjs)
-//   node render.mjs                     alle Entwürfe aus flyer-a5/entwuerfe.json
-//   node render.mjs --nur a-foto        nur einen
+//   node render.mjs                     beide Flyer aus flyer-a5/entwuerfe.json
+//   node render.mjs --nur lauftreff     nur einen
+//   node render.mjs --beschnitt 2       Beschnitt je Seite in mm (Standard 3 = Flyerline;
+//                                       Onlineprinters verlangt 2)
 //   node render.mjs --ort lauftreff-bern
 //                                       eigener QR-Code je Verteilort: die Kampagne
 //                                       heisst dann flyer-lauftreff-bern statt flyer-a5
 //
 // Schreibt nach ausgabe/ (nicht im Repo):
-//   <id>.pdf           Druckdatei: A5 + 3 mm Beschnitt (154 × 216 mm), zwei Seiten,
-//                      Schrift eingebettet, ohne Schnittmarken
-//   <id>-vorne.png …   Vorschau beschnitten auf 148 × 210 mm, 150 dpi
-//   vorschau.png       alle Entwürfe nebeneinander
+//   sniixx-flyer-a5-<id>-154x216.pdf    Druckdatei, im Namen das Datenformat (A5 +
+//                                       Beschnitt rundum), zwei Seiten, Schrift
+//                                       eingebettet, ohne Schnittmarken
+//   <id>-vorne.png …                    Vorschau beschnitten auf 148 × 210 mm, 150 dpi
+//   vorschau.png                        alle nebeneinander
 //
 // EINE QUELLE: Preise, Probezeit, die Texte der Startseite, die Geräteliste,
-// Logo und Zeichen kommen beim Rendern aus site/ und web/. Getippt steht im
-// Flyer nur, was es auf der Website nicht gibt (zwei Schlagzeilen und die drei
-// Punkte auf Entwurf C).
+// die Gründer, Logo und Zeichen kommen beim Rendern aus site/ und web/.
+// Getippt steht im Flyer nur, was es auf der Website nicht gibt (die
+// Lauftreff-Schlagzeile, der Satz unter „Ein Plan, der nachrechnet.“ und die
+// drei Punkte neben dem Handy).
 //
 // PRÜFUNGEN — ein Fehler bricht ab, Warnungen stehen am Schluss:
 //   - die Schrift ist geladen, und jedes Zeichen liegt in ihrem Bereich
@@ -27,12 +31,14 @@
 //     Druckereien lehnt das ab — darum feste Schnitte, siehe flyer.css)
 //   - Schrift mindestens 7 pt; Text mindestens 4 mm innerhalb des Schnitts
 //   - kein Text überdeckt anderen Text, das grosse ii oder das Handy
+//   - kein Text wird von einem Kasten mit overflow: hidden still abgeschnitten
+//     (am 18.10.2026 so passiert: die unterste Kachelreihe der Rückseite)
 //   - Bilder mindestens 240 dpi (Warnung unter 300)
 //   - QR-Code: Code mindestens 20 mm, Ruhezone 4 Module, und aus dem
 //     gerenderten Bild gelesen genau die erwartete Adresse
 //   - die Wortregeln der Website: Verbotsliste und Grundlagen-Verweise aus
 //     site/tests/zusagen.test.mjs, kein „ß“, kein „Begleiter“
-//   - jedes PDF hat genau zwei Seiten im Format 154 × 216 mm
+//   - jedes PDF hat genau zwei Seiten im Datenformat (A5 + Beschnitt)
 
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -59,9 +65,13 @@ const wert = (name) => {
   return i >= 0 ? args[i + 1] : undefined;
 };
 
-// Seite und Schnitt in mm (flyer.css: @page und --beschnitt).
-const SEITE_MM = { breite: 154, hoehe: 216 };
-const BESCHNITT_MM = 3;
+// Endformat A5 und Beschnitt in mm. flyer.css misst alles vom Schnitt aus;
+// render.mjs setzt --beschnitt und @page (das keine Variablen kennt).
+const ENDFORMAT_MM = { breite: 148, hoehe: 210 };
+const BESCHNITT_MM = Number(wert("beschnitt") ?? 3);
+if (!Number.isFinite(BESCHNITT_MM) || BESCHNITT_MM < 1 || BESCHNITT_MM > 5) throw new Error("--beschnitt: 1 bis 5 mm (Flyerline 3, Onlineprinters 2)");
+const SEITE_MM = { breite: ENDFORMAT_MM.breite + 2 * BESCHNITT_MM, hoehe: ENDFORMAT_MM.hoehe + 2 * BESCHNITT_MM };
+const DATENFORMAT = `${SEITE_MM.breite}x${SEITE_MM.hoehe}`;
 const SICHERHEIT_MM = 4; // Text mindestens so weit innerhalb des Schnitts
 const MIN_PT = 7;
 const MIN_DPI = 240;
@@ -95,6 +105,12 @@ const schluss = inhalt("start/schluss.md").kopf;
 const uspDatei = inhalt("start/usp.md");
 const uspPunkte = uspPunkteAus(abschnitte(uspDatei.text).teile);
 const geraete = feld(inhalt("start/geraete.md").kopf, "im_einsatz", "start/geraete.md");
+
+// Die Gründer in der Reihenfolge der Website (content/team.md, ein Abschnitt je Person).
+// Auf dem Flyer seit dem 18.10.2026 (Entscheid Fynn: „Ja, beide Namen“).
+const gruender = abschnitte(inhalt("team.md").text).teile.map((t) => t.titel);
+if (gruender.length < 2) throw new Error("site/content/team.md: weniger als zwei Personen gefunden");
+const GRUENDER = gruender.length === 2 ? gruender.join(" und ") : `${gruender.slice(0, -1).join(", ")} und ${gruender.at(-1)}`;
 
 const kontakt = /mail:\s*"([^"@\s]+@[^"\s]+)"/.exec(lies(path.join(WEB, "lib/anbieter.ts")))?.[1];
 if (!kontakt) throw new Error("web/lib/anbieter.ts: ANBIETER.mail nicht gefunden");
@@ -196,6 +212,7 @@ const BAUSTEINE = {
   schluss_untertitel: esc(feld(schluss, "untertitel", "start/schluss.md")),
   geraete: esc(geraete),
   kontakt: esc(kontakt),
+  gruender: esc(GRUENDER),
   ...Object.fromEntries(Object.keys(SYMBOLE).map((n) => [`zeichen_${n}`, symbol(n)])),
 };
 
@@ -204,10 +221,10 @@ function baue(entwurf) {
   const hinten = lies(path.join(FLYER, "rueckseite.html"));
   let html =
     `<!doctype html><html lang="de-CH"><head><meta charset="utf-8" /><title>${esc(entwurf.titel)}</title>` +
-    `<base href="${pathToFileURL(FLYER).href}/" /><link rel="stylesheet" href="flyer.css" /></head>` +
+    `<base href="${pathToFileURL(FLYER).href}/" /><link rel="stylesheet" href="flyer.css" />` +
+    `<style>@page { size: ${SEITE_MM.breite}mm ${SEITE_MM.hoehe}mm; margin: 0; } :root { --beschnitt: ${BESCHNITT_MM}mm; }</style></head>` +
     `<body>${vorne}${hinten}</body></html>`;
   html = html.replace(/<!--[\s\S]*?-->/g, "");
-  html = html.replace("{{rueckseite_stil}}", entwurf.rueckseite === "dunkel" ? "dunkel" : "hell");
   // Zwei Durchgänge: ein Baustein wie hero_knopf trägt selbst {{probezeit_tage}}.
   html = fuelle(fuelle(html, BAUSTEINE), BAUSTEINE);
   const rest = /\{\{[^}]*\}\}/.exec(html);
@@ -220,7 +237,7 @@ function baue(entwurf) {
 /** Läuft in der Seite: misst Schrift, Lage, Überdeckung, Bilder und QR-Code. */
 function messeSeite({ BESCHNITT_MM, SICHERHEIT_MM }) {
   const MM = 96 / 25.4;
-  const aus = { texte: [], zuKlein: [], zuNah: [], ueberdeckt: [], bilder: [], qr: null, zeichen: "", schrift: [] };
+  const aus = { texte: [], zuKlein: [], zuNah: [], abgeschnitten: [], ueberdeckt: [], bilder: [], qr: null, zeichen: "", schrift: [] };
 
   for (const f of document.fonts) aus.schrift.push({ familie: f.family, status: f.status, bereich: f.unicodeRange, gewicht: f.weight });
 
@@ -242,11 +259,23 @@ function messeSeite({ BESCHNITT_MM, SICHERHEIT_MM }) {
       if (pt < 7 - 0.01) aus.zuKlein.push(`${name}: „${text.slice(0, 50)}“ ${pt.toFixed(1)} pt`);
       const r = document.createRange();
       r.selectNodeContents(n);
+      // Vorfahren, die abschneiden (overflow ≠ visible): Text dahinter sieht man
+      // nicht, gemessen wird er trotzdem — er muss ganz in ihnen liegen.
+      const kappen = [];
+      for (let a = el; a && a !== seite; a = a.parentElement) {
+        const st = getComputedStyle(a);
+        if (st.overflowX !== "visible" || st.overflowY !== "visible") kappen.push(a.getBoundingClientRect());
+      }
       for (const box of r.getClientRects()) {
         if (box.width < 0.5 || box.height < 0.5) continue;
         const abstand = Math.min(box.left - sb.left, box.top - sb.top, sb.right - box.right, sb.bottom - box.bottom) / MM;
         if (abstand < BESCHNITT_MM + SICHERHEIT_MM - 0.05) {
           aus.zuNah.push(`${name}: „${text.slice(0, 50)}“ ${(abstand - BESCHNITT_MM).toFixed(1)} mm innerhalb des Schnitts`);
+        }
+        for (const k of kappen) {
+          if (box.left < k.left - 0.5 || box.top < k.top - 0.5 || box.right > k.right + 0.5 || box.bottom > k.bottom + 0.5) {
+            aus.abgeschnitten.push(`${name}: „${text.slice(0, 50)}“`);
+          }
         }
         zeilen.push({ el, text, box });
       }
@@ -385,6 +414,7 @@ for (const e of entwuerfe) {
 
       for (const t of m.zuKlein) fehler.push(`${e.id}: Schrift unter ${MIN_PT} pt — ${t}`);
       for (const t of m.zuNah) fehler.push(`${e.id}: zu nah am Schnitt (mind. ${SICHERHEIT_MM} mm) — ${t}`);
+      for (const t of new Set(m.abgeschnitten)) fehler.push(`${e.id}: Text abgeschnitten (liegt ausserhalb seines Kastens) — ${t}`);
       for (const t of m.ueberdeckt) fehler.push(`${e.id}: ${t}`);
       for (const b of m.bilder) {
         if (!b.geladen) fehler.push(`${e.id}: Bild nicht geladen — ${b.name}`);
@@ -414,14 +444,14 @@ for (const e of entwuerfe) {
       }
       e.messung = m;
 
-      const pdfPfad = path.join(AUSGABE, `${e.id}.pdf`);
+      const pdfPfad = path.join(AUSGABE, `sniixx-flyer-a5-${e.id}-${DATENFORMAT}.pdf`);
       const pdf = await page.pdf({ path: pdfPfad, width: `${SEITE_MM.breite}mm`, height: `${SEITE_MM.hoehe}mm`, printBackground: true, preferCSSPageSize: true });
       const p = pdfSeiten(pdf);
       if (p.seiten !== 2) fehler.push(`${e.id}: PDF hat ${p.seiten} Seiten statt 2`);
       if (p.type3 > 0) fehler.push(`${e.id}: ${p.type3} Type-3-Schrift(en) im PDF — variable Schrift? Nur feste Schnitte einbinden`);
       if (p.eingebettet === 0) fehler.push(`${e.id}: keine eingebettete Schrift im PDF`);
       for (const [b, h] of p.formate) {
-        if (Math.abs(b - SEITE_MM.breite) > 0.3 || Math.abs(h - SEITE_MM.hoehe) > 0.3) fehler.push(`${e.id}: PDF-Seite ${b.toFixed(1)} × ${h.toFixed(1)} mm statt 154 × 216`);
+        if (Math.abs(b - SEITE_MM.breite) > 0.3 || Math.abs(h - SEITE_MM.hoehe) > 0.3) fehler.push(`${e.id}: PDF-Seite ${b.toFixed(1)} × ${h.toFixed(1)} mm statt ${SEITE_MM.breite} × ${SEITE_MM.hoehe}`);
       }
       e.pdf = { pfad: pdfPfad, kb: Math.round(pdf.length / 1024), seiten: p.seiten };
     } else {

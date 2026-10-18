@@ -1,14 +1,15 @@
 <!--
-  Rückseite, für alle Entwürfe dieselbe ({{rueckseite_stil}}: hell oder dunkel).
+  Rückseite, für beide Vorderseiten dieselbe.
   Die sechs Punkte sind die Kacheln unter dem Hero der Website
   (content/start/usp.md), Preise und Probezeit kommen aus dem Code der App
-  (site/lib/zahlen.ts), die Geräte aus content/start/geraete.md („im Einsatz“).
+  (site/lib/zahlen.ts), die Geräte aus content/start/geraete.md („im Einsatz“),
+  die Gründer aus content/team.md.
   Der QR-Code führt auf sniixx.com mit Kampagnen-Angaben (render.mjs), damit
-  eine Anmeldung über den Flyer unter „Herkunft“ sichtbar wird.
+  eine Anmeldung über den Flyer im Kanal „Runclub/Verein“ zählt.
   Gesetzt als Spalte von oben nach unten: wird es zu lang, läuft der Fuss über
   den Satzspiegel, und render.mjs meldet es — nichts überlappt still.
 -->
-<section class="seite rueckseite {{rueckseite_stil}}" data-seite="hinten">
+<section class="seite rueckseite" data-seite="hinten">
   <div class="satz">
     <div class="kopf">{{wortmarke}}<p class="kicker">{{hero_kicker}}</p></div>
     <h2 class="titel schlagzeile">{{usp_titel}}</h2>
@@ -26,7 +27,11 @@
         {{hero_hinweis}} Danach {{preis_monat}} CHF im Monat oder {{preis_jahr}} CHF im Jahr, kündbar zum Periodenende.
         <span class="zahlung">Bezahlen mit <span class="schild">TWINT</span> oder <span class="schild umriss">Karte</span>.</span>
       </p>
-      <p class="fuss"><strong>Im Einsatz mit</strong> {{geraete}}<br />Sniixx Coach · Persönliche Trainingspläne aus der Schweiz · {{kontakt}}</p>
+      <p class="fuss">
+        <strong>Im Einsatz mit</strong> {{geraete}}<br />
+        <strong>Gegründet von</strong> {{gruender}}<br />
+        Sniixx Coach · Persönliche Trainingspläne aus der Schweiz · {{kontakt}}
+      </p>
     </div>
   </div>
 </section>
