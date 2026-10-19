@@ -198,28 +198,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 Die letzten Eintraege stehen hier vollstaendig; alles davor in
 [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
-**Website: Hinweis beim ersten Besuch statt Cookie-Banner, Inhaber raus aus der Fusszeile, Bildnachweise ohne Namen (2026-10-18):**
-- **Gefragt:** *„namen raus. braucht es nicht, sagen dass wir von unsplasch nehmen ist gut. cookies banner hinzufügen wenn jemand unsere seite öffnet. auch fynn hier rausnehmen und künten durch schweiz ersetzten.“*
-- **Befund:** Die Website setzt kein Cookie und keinen Tracker. Ein Banner „Wir verwenden Cookies“ wäre also falsch. Gespeichert wird nur die Herkunft aus einem Link: Kampagnen-Angaben und der Name der verweisenden Website, im sessionStorage für den Tab. Dass dieser Name auch OHNE Kampagnen-Angaben gemerkt wird, fehlte bis heute in der Datenschutzerklärung.
-- **Per Rückfrage entschieden (nicht neu aufrollen):**
-  - Entwurf A „Hinweis“. Entwurf B „Wahl“ (erst nach Ja merken) hätte die Herkunft aller verloren, die nicht zustimmen.
-  - Name und Künten auch aus Startseite und /ueber, ausser in den Rechtstexten.
-  - Die Regel steht oben unter den Entscheidungen.
-- **Abgestimmt mit zwei parallelen Sessions an der Website:**
-  - „Landing page USPs und Bewertungssystem“ hatte in 13fdb29 dieselbe Fusszeilen-Zeile geändert. Beim Rebase gilt meine Fassung.
-  - „Marketing-Seite Glaubwürdigkeit“ streicht den Handelsregister-Satz: impressum.md macht sie, ueber.md habe ich gemacht.
-  - Dieselbe Session baut einen Team-Abschnitt mit Fynn und Erich Kohler, voller Name und Foto (Fynns Wahl). Deshalb sperrt der Wächter den Namen nur in der Fusszeile, die Anschrift aber überall. Meine erste Fassung sperrte den Namen überall — zu breit.
-- **Sichtprüfung fand einen Fehler:** links unten verdeckte der Hinweis bei 1440×900 den Hero-Knopf „30 Tage kostenlos testen“. Jetzt sitzt er ab 1024 px rechts unten, Ebene 30 unter der Kopfzeile. **Bewusst so gelassen:** auf dem Handy (390×844) deckt er den Knopf, bis man einmal tippt.
-- **Verifiziert:**
-  - Website-Suite 105/105 mit Export, tsc 0, Lint 0 Fehler (Warnungen 3 → 1), Bau grün (30 Seiten, nur /bewegung.js).
-  - App-Tests zu Datenschutz und Herkunft: 111 grün, 1 `todo`.
-  - **23 Gegenproben** einzeln rot mit Testnamen, byte-gleich zurück. G5b prüft die Reihenfolge: erst verstecken, dann speichern.
-  - Playwright headless gegen den Export, sechs Grössen hell/dunkel: Hero-Knopf frei auf Desktop, Laptop und Tablet. „Nicht merken“ und „Verstanden“ wirken im echten Browser, auch nach dem Neuladen. Mit der Tastatur kommt nach „Zum Inhalt“ der Hinweis. Kein seitliches Rollen, keine Konsolenfehler, kein Menüeintrag verdeckt.
-- **Fallen:**
-  - Ein paralleles `git diff` im Worktree liess das Zurückschreiben einer Gegenprobe scheitern (Windows-Sperre, `UNKNOWN: open`). Die Datei blieb verändert. Das Skript schreibt jetzt mit Wiederholung und gibt jede Probe sofort aus.
-  - Das Handy-Menü der Website gibt es erst unter 768 px (`md:hidden`).
-- **Nach dem Deploy nachsehen:** `x-bau` auf sniixx.com, Hinweis in der Seite, Fusszeile ohne Namen; app.sniixx.com/datenschutz mit Stand 18. Oktober 2026. Bestehende Konten brauchen keine neue Einwilligung (`einwilligungsFassung` hält den Stand nur fest).
-
 **Website glaubwürdiger: Menschen, Grundsätze mit Studien, Suchbegriffe, TWINT (2026-10-18):**
 - **Gefragt:** *„nach begleiter sucht niemand … es kommt auf der ganzen seite kein mensch vor … erich kohler hat über 30jahre erfahrung … ganzen regeln mit den studien erwähnen … ‚nicht im handelsregister' … unnötige information … kein doppel S sondern ‚ss' … twint habe ich verbunden, aber … robin … hat die option mit twint nie gesehen“*.
 - **Per Rückfrage entschieden (nicht neu aufrollen):** Grundsätze + Studien statt aller Regeln (der Entscheid vom 13.10. gilt weiter); Erich Kohler ist Mitgründer; voller Name + Foto; TWINT steht im Stripe-Dashboard auf „Aktiv“.
@@ -262,6 +240,32 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Fallen:** (1) Ein Zeilenumbruch-Escape in einem per Heredoc geschriebenen JS-Patch wurde zum echten Zeilenumbruch im TS-Quelltext (die bekannte Escape-Falle) — Sonderzeichen jetzt zur Laufzeit gebaut (`String.fromCharCode`). (2) Der Wächter der Trainingsgrundlagen sperrt „nachlesen“ auf der ganzen Website, auch in einem Satz über Belege („prüfen“ genommen). (3) sharp hält unter Windows die Eingabedatei offen; in dieselbe Datei schreiben scheitert mit `UNKNOWN: open` — erst in den Speicher lesen. (4) Die App-Tests brauchen den Lader aus `npm test` (`--import ./tests/register.mjs`); ohne ihn scheitern ganze Dateien an `@/`-Pfaden, das sieht aus wie ein Bruch.
 - **Nach dem Deploy nachsehen:** sniixx.com/ueber (beide Fotos, sechs Belege), Kopfzeile mit „Über uns“ ab 1024 px, sniixx.com/impressum (Fotos, Anschrift Zeile für Zeile), app.sniixx.com/impressum (Anschrift Zeile für Zeile, ohne Fotos), Startseite „Wer dahinter steht“ mit Fotos.
 - **Nicht verifizierbar / offen:** die Rechte an Erichs Studio-Porträt stehen nur in Fynns Antwort. Die App-Seite /impressum (für Apple, Stripe, Google) zeigt keine Fotos — die App verlinkt ihre Rechtstexte auf die Website.
+
+**Der Launch-Film auf der Startseite (Fassung 2) und die Instagram-Posts mit glaubwürdigen Bildern (2026-10-18/19):**
+- **Gefragt:** *„kann man das lange video (quer und hochformat) auf der marketingseite gut einpflegen? … das kurze, 30sec nur auf insta“* und *„es sollen glaubwürdigere bilder sein. und ja nicht doppelt“*.
+- **Per Rückfrage entschieden (nicht neu aufrollen):** Platz C1 aus drei Entwürfen, nach den sechs Kacheln. Abgelehnt: B (Film statt Panorama in der Mitte, mit Knopf im Hero) und A (direkt unter dem Hero). Live auf Fynns „Ja live“.
+- **Was jetzt gilt:**
+  - `site/components/Film.tsx` und `lib/film.ts`: zwei `<video>`, `preload="none"`. Die Fassung steht im Dateinamen, weil `/film/*` ein Jahr gecacht wird.
+  - Der Knopf ist leise (Signalrot nur für den Weg ins Konto). Ihn steuert Punkt 6 in `bewegung.js`: startet das sichtbare Format, hält das andere an, übergibt beim Drehen des Handys. Budget von `bewegung.js` jetzt 7 KB.
+  - „Der Film als Text“ kommt aus `content/start/film.md`.
+  - Was der Film fest zeigt (30 Tage, 14 Tage, 9 Sportarten, die Geräte „im Einsatz“), prüft `tests/film.test.mjs` gegen ZAHLEN und `geraete.md`. Ändert sich eines, wird der Film neu gerendert: video/README, `netzfassung.mjs`, neue Nummer.
+- **Gefunden:**
+  - „81 Regeln.“ im Film (Trainingsgrundlagen intern), jetzt „14 Tage. Im Voraus geplant. In Code gerechnet.“
+  - Die Remotion-Master liegen im vollen Bereich mit BT.601. Chrome und Edge zeigten Signalrot deshalb als #F93311. `netzfassung.mjs` rechnet jetzt in BT.709 im begrenzten Bereich um, die Farbangaben gehen per `x264-params` in den Datenstrom.
+  - In Edge startet ein Klick aufs Titelbild nichts.
+  - Chromium lädt auch das `poster` des versteckten Videos. Bewusst behalten, beide Titelbilder zusammen unter 80 KB.
+  - Die Geräte im Film waren veraltet (Polar „vorbereitet“, ohne WhatsApp).
+  - Drehen des Handys liess das versteckte Format mit Ton weiterlaufen.
+- **Verifiziert:**
+  - Zwei Prüfer plus Gegenprüfer: 16 Befunde, 11 bestätigt, alle behoben.
+  - `film.test` führt den Filmteil von `bewegung.js` in einer nachgebauten Seite aus und liest die Farbangaben aus der SPS. 19 Gegenproben einzeln rot. Eine war zuerst grün: abgelehntes `play()` auf dem iPhone, der Test ist ergänzt.
+  - Website 149/149, Web-Tests auf `site/` 169/170 (1 `todo`).
+  - Live: `2aafdeb` (x-bau), Videos mit 206 und einem Jahr Cache. In Edge auf sniixx.com abgespielt: Drehen 390 → 852 übergibt, Fokus auf dem Video, Rot [214,42,29], kein seitliches Rollen bei 1440/390/320.
+- **Instagram:** vier Karussells neu bebildert, Fynn postet von Hand. Jedes Bild kommt einmal vor, passend zur Aussage, mit echten Handy-Screens.
+- **Offen:**
+  - Ein Foto von Fynns Garmin für Folie 3-3.
+  - iPhone-Safari nicht getestet (kein WebKit hier).
+  - Das Reel auf Instagram zeigt noch die alte Geräte-Szene. Zum Neurendern erst `node ton/baue-ton.mjs --reel`, sonst fehlt ein Klang.
 
 ---
 
