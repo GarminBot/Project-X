@@ -13,9 +13,10 @@
  *
  * EIN KLICK ZEIGT DIE EINHEIT — hier, nicht in einer zweiten Liste darunter.
  * Vorher stand unter dem Band derselbe Plan nochmal als Liste; das war die
- * eigentliche Unuebersichtlichkeit. Jetzt klappt die Karte unter der Woche
- * auf, mit Beschreibung, Wettkampf und allem, was man mit der Einheit tun
- * kann (Uhr, .fit).
+ * eigentliche Unuebersichtlichkeit. Jetzt klappt die Karte auf, mit
+ * Beschreibung, Wettkampf und allem, was man mit der Einheit tun kann (Uhr,
+ * .fit) — im Band unter der Woche, in der Agenda auf dem Handy direkt unter
+ * dem angetippten Tag (warum, steht bei `Wochenband` unten).
  *
  * NICHTS SIEHT AUS WIE NULL, WAS UNBEKANNT IST: ein Tag ohne Planzeile ist
  * schraffiert und heisst "noch offen"; eine Einheit ohne Dauer ist ein
@@ -38,7 +39,7 @@
  * Einzelheiten ist fuer beide dieselbe.
  */
 
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import Erklaerung from "@/components/Erklaerung";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { pushWorkoutToWatchAction, removeWorkoutFromWatchAction } from "@/lib/actions";
@@ -180,6 +181,16 @@ function kennzahlen(e: BandEinheit): string[] {
   ].filter((x): x is string => Boolean(x));
 }
 
+/** Wo getippt wurde — dort steht die Karte (siehe Wochenband). */
+type Ansicht = "agenda" | "band";
+type Offen = { key: string; ansicht: Ansicht };
+
+/**
+ * Die Kopfzeile der App klebt oben (components/Nav.tsx: h-14 und ihre Linie,
+ * 57 px), dazu etwas Luft. Darunter soll die angetippte Zeile stehen bleiben.
+ */
+const UNTER_KOPFZEILE = 64;
+
 export default function Wochenband({
   band,
   garminVerbunden,
@@ -189,12 +200,73 @@ export default function Wochenband({
 }) {
   // Ein Schluessel "datum#index" — bei zwei Einheiten am selben Tag (8.4)
   // waere das Datum allein nicht eindeutig.
-  const [offen, setOffen] = useState<string | null>(null);
+  //
+  // DIE KARTE STEHT, WO GETIPPT WURDE. Gemeldet am 19.10.2026 mit
+  // Screenshot: "wenn ich auf eine einheit klicke kommt die detail ansicht
+  // einfach nach dieser woche … sollte direkt unterhalb der angeklickten
+  // einheit erscheinen". In der Agenda stand sie bis zu sieben Zeilen tiefer,
+  // oft unter dem Bildschirmrand. Jetzt steht sie dort direkt unter dem
+  // angetippten Tag; im Band bleibt sie unter der Woche — dort ist die Woche
+  // EINE Zeile, die Karte steht also schon direkt darunter.
+  //
+  // Gemerkt wird die Ansicht des Tipps, NICHT die Breite des Bildschirms.
+  // Es gibt genau eine Karte im Dokument (ihr Aufbau holt beim Oeffnen die
+  // Struktur, der Spieler darf nur einmal da sein — EinheitAufbau.tsx), und
+  // ein gedrehtes Handy wechselt ab 768 px von der Agenda zum Band. Hinge der
+  // Ort an matchMedia, wanderte die Karte beim Drehen, und ein verschobener
+  // <iframe> laedt neu: das Video, fuer das man das Handy quer haelt, bricht
+  // ab. So bleibt sie stehen; ab md zeigt die Agenda nur noch ihre Karte.
+  const [offen, setOffen] = useState<Offen | null>(null);
+  const karteRef = useRef<HTMLDivElement>(null);
+  const tipp = useRef<{ el: HTMLElement; oben: number; ansicht: Ansicht } | null>(null);
+
+  const waehle = (key: string, ansicht: Ansicht, el: HTMLElement) => {
+    tipp.current = { el, oben: el.getBoundingClientRect().top, ansicht };
+    setOffen(offen?.key === key ? null : { key, ansicht });
+  };
+
+  // DIE ANGETIPPTE ZEILE BLEIBT UNTER DEM FINGER. Ist weiter oben eine Karte
+  // offen, faellt sie mit dem Tipp weg, und alles darunter rueckt um ihre
+  // Hoehe nach oben — samt der Zeile, die man eben angetippt hat (gemessen
+  // bei 390 px: 931 px, aus dem Bild). Der Browser faengt das nicht ab:
+  // Safari kennt kein Scroll-Anchoring, und Chrome haelt sich an das oberste
+  // sichtbare Element — oft die Karte, die gerade wegfaellt. Deshalb wird vor
+  // dem Malen nachgemessen und zurueckgerollt; im Band genauso, wenn die
+  // Karte von einer Woche in die naechste wechselt.
+  useLayoutEffect(() => {
+    const t = tipp.current;
+    tipp.current = null;
+    if (!t || !t.el.isConnected) return;
+    const verschoben = t.el.getBoundingClientRect().top - t.oben;
+    if (Math.abs(verschoben) >= 1) window.scrollBy(0, verschoben);
+
+    // Liegt die Karte in der Agenda (fast) ganz unter dem Bildschirmrand,
+    // saehe man nach dem Tipp nichts passieren. Dann sanft so weit hoch, dass
+    // sie zu sehen ist — hoechstens, bis die Zeile unter der Kopfzeile steht.
+    const karte = karteRef.current;
+    if (t.ansicht !== "agenda" || !karte) return;
+    const k = karte.getBoundingClientRect();
+    const unten = window.innerHeight;
+    if (unten - k.top >= Math.min(k.height, unten / 3)) return;
+    const weg = Math.min(k.bottom - unten + 16, t.el.getBoundingClientRect().top - UNTER_KOPFZEILE);
+    if (weg <= 0) return;
+    const ruhig = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollBy({ top: weg, behavior: ruhig ? "auto" : "smooth" });
+  }, [offen]);
 
   return (
     <div className="space-y-8">
       {band.wochen.map((w) => (
-        <Woche key={w.montag} w={w} band={band} offen={offen} setOffen={setOffen} garminVerbunden={garminVerbunden} />
+        <Woche
+          key={w.montag}
+          w={w}
+          band={band}
+          offen={offen}
+          waehle={waehle}
+          schliessen={() => setOffen(null)}
+          karteRef={karteRef}
+          garminVerbunden={garminVerbunden}
+        />
       ))}
     </div>
   );
@@ -204,18 +276,37 @@ function Woche({
   w,
   band,
   offen,
-  setOffen,
+  waehle,
+  schliessen,
+  karteRef,
   garminVerbunden,
 }: {
   w: BandWoche;
   band: WochenbandDaten;
-  offen: string | null;
-  setOffen: (s: string | null) => void;
+  offen: Offen | null;
+  waehle: (key: string, ansicht: Ansicht, el: HTMLElement) => void;
+  schliessen: () => void;
+  karteRef: React.RefObject<HTMLDivElement | null>;
   garminVerbunden: boolean;
 }) {
-  const gewaehlt = w.tage.flatMap((t) => t.einheiten.map((e, i) => ({ t, e, key: `${t.date}#${i}` }))).find((x) => x.key === offen);
+  const gewaehlt = w.tage.flatMap((t) => t.einheiten.map((e, i) => ({ t, e, key: `${t.date}#${i}` }))).find((x) => x.key === offen?.key);
+  // EINE Karte, an EINER Stelle: unter dem angetippten Tag der Agenda oder
+  // unter dem Band der Woche — je nachdem, wo getippt wurde.
+  const karte = gewaehlt ? (
+    <Karte
+      ref={karteRef}
+      t={gewaehlt.t}
+      e={gewaehlt.e}
+      garminVerbunden={garminVerbunden}
+      videoSucheIntern={Boolean(band.videoSucheIntern)}
+      schliessen={schliessen}
+    />
+  ) : null;
+  const tagMitKarte = gewaehlt && offen?.ansicht === "agenda" ? gewaehlt.t.date : null;
   return (
-    <section aria-label={`${w.label}, KW ${w.kw}`}>
+    // Das gedrehte Handy mit einer Karte aus der Agenda: sie steht dann wie
+    // im Band unter der Woche (order-last der Agenda), nicht darueber.
+    <section aria-label={`${w.label}, KW ${w.kw}`} className={tagMitKarte ? "md:flex md:flex-col" : undefined}>
       <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 border-b border-hairline pb-1.5">
         <h3 className="text-[14px] font-medium text-ink">
           {w.label}
@@ -230,13 +321,21 @@ function Woche({
       {/* ── HANDY: eine Zeile je Tag ───────────────────────────────────
           Siehe den Kopf der Datei: gestapelte Kacheln kosten hier gut vier
           Bildschirme, und die Hoehe eines Blocks sagt nichts mehr, sobald die
-          Tage untereinander stehen. */}
-      <ol className="md:hidden">
+          Tage untereinander stehen. Die Karte steht im angetippten Tag; ab md
+          bleibt von der Agenda nur sie sichtbar (Wochenband: das gedrehte
+          Handy behaelt seine Karte), jede Zeile blendet sich selbst aus. */}
+      <ol className={tagMitKarte ? "md:order-last" : "md:hidden"}>
         {handyTage(w.tage).map((eintrag) =>
           eintrag.art === "tag" ? (
-            <TagZeile key={eintrag.t.date} t={eintrag.t} offen={offen} setOffen={setOffen} />
+            <TagZeile
+              key={eintrag.t.date}
+              t={eintrag.t}
+              offen={offen?.key ?? null}
+              waehle={(key, el) => waehle(key, "agenda", el)}
+              karte={eintrag.t.date === tagMitKarte ? karte : null}
+            />
           ) : (
-            <li key={`offen-${eintrag.von.date}`} className="flex items-start gap-3 border-b border-hairline py-1 last:border-0">
+            <li key={`offen-${eintrag.von.date}`} className="flex items-start gap-3 border-b border-hairline py-1 last:border-0 md:hidden">
               {/* Zwei Zeilen, bewusst: "Sa 19–So 20" passt nicht in die
                   Datumsspalte und brach sonst nach dem Wochentag ("Sa 19–So"
                   / "20"). So steht der Anfang oben und das Ende darunter. */}
@@ -329,7 +428,7 @@ function Woche({
                   }
                   const dauer = e.dauerMin ?? 0;
                   const hoehe = dauer > 0 ? Math.round(46 + (Math.min(1, dauer / band.maxMin) * 78)) : 58;
-                  const aktiv = offen === key;
+                  const aktiv = offen?.key === key;
                   const abgesagt = e.outcome === "ausgefallen";
                   const fertig = e.erledigt ?? null;
                   const m = muster(e);
@@ -338,7 +437,7 @@ function Woche({
                     <button
                       key={key}
                       type="button"
-                      onClick={() => setOffen(aktiv ? null : key)}
+                      onClick={(ev) => waehle(key, "band", ev.currentTarget)}
                       aria-expanded={aktiv}
                       style={{ ["--h" as string]: `${hoehe}px` }}
                       className={[
@@ -386,15 +485,7 @@ function Woche({
         ))}
       </ol>
 
-      {gewaehlt ? (
-        <Karte
-          t={gewaehlt.t}
-          e={gewaehlt.e}
-          garminVerbunden={garminVerbunden}
-          videoSucheIntern={Boolean(band.videoSucheIntern)}
-          schliessen={() => setOffen(null)}
-        />
-      ) : null}
+      {tagMitKarte ? null : karte}
     </section>
   );
 }
@@ -455,11 +546,14 @@ function kurzTag(t: BandTag): string {
 function TagZeile({
   t,
   offen,
-  setOffen,
+  waehle,
+  karte,
 }: {
   t: BandTag;
   offen: string | null;
-  setOffen: (s: string | null) => void;
+  waehle: (key: string, el: HTMLElement) => void;
+  /** Die Karte, wenn sie unter diesem Tag aufgeklappt ist — sonst null. */
+  karte: React.ReactNode;
 }) {
   // Wettkaempfe OHNE eigene Einheit stehen als eigene Zeile; die anderen
   // traegt die Einheit selbst (dieselbe Regel wie im Band).
@@ -486,7 +580,7 @@ function TagZeile({
         );
         continue;
       }
-      zeilen.push(<EinheitZeile key={key} e={e} aktiv={offen === key} waehle={() => setOffen(offen === key ? null : key)} />);
+      zeilen.push(<EinheitZeile key={key} e={e} aktiv={offen === key} waehle={(el) => waehle(key, el)} />);
     }
   }
 
@@ -506,29 +600,34 @@ function TagZeile({
     );
   }
 
+  // Die Karte steht IM Tag, unter seiner Zeile — sie gehoert zu ihm. Die
+  // Toenung von heute traegt deshalb nur die Zeile, nicht die Karte.
   return (
-    <li
-      className={[
-        "flex items-start gap-3 border-b border-hairline py-1 last:border-0",
-        t.heute ? "-mx-2 rounded-[5px] border-b-0 bg-[color:var(--brand-tint)] px-2" : "",
-      ].join(" ")}
-    >
-      <span
+    <li className={["border-b border-hairline last:border-0", t.heute ? "border-b-0" : "", karte ? "pb-3 md:border-0 md:pb-0" : "md:hidden"].join(" ")}>
+      <div
         className={[
-          "tnum w-[3.4rem] shrink-0 pt-[7px] text-[12px] leading-none",
-          t.heute ? "font-medium text-brand" : "text-faint",
+          "flex items-start gap-3 py-1 md:hidden",
+          t.heute ? "-mx-2 rounded-[5px] bg-[color:var(--brand-tint)] px-2" : "",
         ].join(" ")}
       >
-        {t.wochentag} {t.tagNr}
-        {t.heute ? <span className="mt-0.5 block text-[10.5px] uppercase tracking-[0.06em]">heute</span> : null}
-      </span>
-      <span className="min-w-0 flex-1">{zeilen}</span>
+        <span
+          className={[
+            "tnum w-[3.4rem] shrink-0 pt-[7px] text-[12px] leading-none",
+            t.heute ? "font-medium text-brand" : "text-faint",
+          ].join(" ")}
+        >
+          {t.wochentag} {t.tagNr}
+          {t.heute ? <span className="mt-0.5 block text-[10.5px] uppercase tracking-[0.06em]">heute</span> : null}
+        </span>
+        <span className="min-w-0 flex-1">{zeilen}</span>
+      </div>
+      {karte}
     </li>
   );
 }
 
 /** Eine geplante Einheit als Zeile — Titel links, Kennzahl rechts. */
-function EinheitZeile({ e, aktiv, waehle }: { e: BandEinheit; aktiv: boolean; waehle: () => void }) {
+function EinheitZeile({ e, aktiv, waehle }: { e: BandEinheit; aktiv: boolean; waehle: (el: HTMLElement) => void }) {
   const abgesagt = e.outcome === "ausgefallen";
   const fertig = e.erledigt ?? null;
   const zeit = tageszeit(e);
@@ -546,7 +645,7 @@ function EinheitZeile({ e, aktiv, waehle }: { e: BandEinheit; aktiv: boolean; wa
   return (
     <button
       type="button"
-      onClick={waehle}
+      onClick={(ev) => waehle(ev.currentTarget)}
       aria-expanded={aktiv}
       className={[
         "flex w-full items-start gap-2 py-2 text-left transition-colors",
@@ -661,12 +760,15 @@ function Rueckblickmarke({ t }: { t: BandTag }) {
 
 /** Die Einheit im Klartext — alles, was man ueber sie wissen und mit ihr tun kann. */
 function Karte({
+  ref,
   t,
   e,
   garminVerbunden,
   videoSucheIntern,
   schliessen,
 }: {
+  /** Fuer den Bildlauf nach dem Tipp (Wochenband). */
+  ref: React.Ref<HTMLDivElement>;
   t: BandTag;
   e: BandEinheit;
   garminVerbunden: boolean;
@@ -675,7 +777,7 @@ function Karte({
   schliessen: () => void;
 }) {
   return (
-    <div className="mt-3 rounded-[10px] border border-hairline bg-surface px-4 py-3.5">
+    <div ref={ref} className="mt-3 rounded-[10px] border border-hairline bg-surface px-4 py-3.5">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[11.5px] uppercase tracking-[0.06em] text-faint">

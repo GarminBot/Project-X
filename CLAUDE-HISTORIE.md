@@ -3703,3 +3703,23 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Firefox kennt die Scroll-Zeitleiste noch nicht. Dort steht das Siegel auf kurzen Handys gleich da, über dem Hero-Knopf, bis man rollt.
   - Dass die Startseite höchstens sechs Stimmen zeigt, prüft kein Test — mit drei Bewertungen ist das nicht zu unterscheiden.
   - Robins Emoji steht auf der Seite. Die Website führt sonst keine, aber es ist sein Text, und am Text ändern wir nichts.
+
+**Plan auf dem Handy: die Karte klappt direkt unter der angetippten Zeile auf (2026-10-19):**
+- **Gefragt, mit markiertem Screenshot:** *„wenn ich auf eine einheit klicke kommt die detail ansicht einfach nach dieser woche. Die detailansicht sollte direkt unterhalb der angeklickten einheit erscheinen aber im genau gleichen muster.“*
+- **Was jetzt gilt (`components/plan/Wochenband.tsx`):**
+  - In der Agenda (unter 768 px) steht die Karte im angetippten Tag, direkt unter seiner Zeile, und sieht aus wie bisher. Im Band (ab 768 px) bleibt sie unter der Woche, denn dort ist die Woche EINE Zeile.
+  - Es gibt genau eine Karte im Dokument. Wo sie steht, hängt daran, WO getippt wurde, nicht an der Breite: ein gedrehtes Handy (390 → 844 px) wechselt zum Band, und eine wandernde Karte lüde ihr Video neu. Ab md zeigt die Agenda deshalb nur noch ihre offene Karte, unter dem Band.
+  - Wächter: `tests/planKarteOrt.test.mjs`.
+- **Zwei Folgen, mitgebaut:**
+  - **Die angetippte Zeile bleibt unter dem Finger.** Ist weiter oben eine Karte offen, fällt sie beim Tipp weg, und alles darunter rückt nach oben. Gemessen: 931 px, auch in Chrome, denn sein Scroll-Anchoring hält sich an die wegfallende Karte; Safari kennt es gar nicht. Der Ausgleich läuft in `useLayoutEffect`, vor dem Malen. Er gilt auch fürs Band beim Wechsel in eine andere Woche: dort sprang die Zeile vorher um 768 px aus dem Bild.
+  - **Die Karte kommt ins Bild.** Liegt sie fast ganz unter dem Bildschirmrand (Zeile ganz unten), rollt die Seite sanft hoch, bis sie zu sehen ist — höchstens, bis die Zeile unter der Kopfzeile steht. Bei „weniger Bewegung“ ohne Animation.
+- **Bewusst so:** An einem Doppeltag steht die Karte unter dem ganzen Tag, nicht zwischen den Einheiten; sonst stünde die zweite ohne Datum unter der Karte. Die Tönung von „heute“ trägt nur die Zeile, nicht die Karte.
+- **Verifiziert:**
+  - Im Browser (Chromium, Playwright): das echte `Wochenband` in einer nachgebauten Seite mit den Daten des Screenshots, der Kopfzeile der App und dem CSS aus `app/globals.css`; Server Actions ersetzt, kein Netz.
+  - Bei 390 px: Abstand Zeile–Karte 16 statt 403 px. Wechsel von Mo zu Mi: die Zeile bleibt bei 300 px, mit und ohne Scroll-Anchoring (ohne den Ausgleich −631). Unterste Zeile: die Karte steht bei 541–760 im 844er Fenster, vorher bei 850, also ganz unter dem Rand.
+  - Drehen 390 → 844 → 390 mit laufendem Video: dieselbe Karte, derselbe iframe, 0 Neuladungen; quer pixelgleich mit vorher. Laptop 1440 hell und dunkel: 0 Pixel verschieden.
+  - Tab nach Enter führt jetzt in die Karte, vorher zur nächsten Zeile. 320 px ohne seitliches Rollen. Server-Rendern und Hydrieren ohne Konsolenmeldung.
+  - tsc 0, Lint 0. `planKarteOrt` (6, neu) und `planAufbauVerdrahtung` (16) grün. **9 Gegenproben** einzeln rot mit Testnamen, byte-gleich zurück. Die Tests, die Komponenten quer lesen (signalrot, wortwahl, internesWissen, umgebung, supabaseAuth, planAufloesung, planKlartext), sind grün. planFrische, planGleichheit und wettkampfAbsage brauchen eine lokale Datenbank (`.env.local`), die es in der Cloud-Sitzung nicht gab; auf unverändertem HEAD identisch rot.
+- **Nicht verifizierbar / offen:**
+  - iPhone-Safari selbst: kein WebKit hier, „ohne Scroll-Anchoring“ ist in Chromium nachgestellt.
+  - Die echte /plan-Seite mit Anmeldung und Datenbank. Nach dem Deploy auf dem Handy: app.sniixx.com/plan, eine Einheit antippen, dann eine weiter unten.
