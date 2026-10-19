@@ -138,8 +138,9 @@ test("Bewegung gibt unter prefers-reduced-motion nach, und niemand hoert auf das
 
   // Das eine Skript: klein, ohne Scroll-Ereignis, ohne Framework.
   const js = readFileSync(path.join(SITE, "public", "bewegung.js"), "utf8");
-  // 7 statt 6 KB seit dem 18.10.2026: der Knopf des Films (Film.tsx) brauchte
-  // rund 500 Bytes, und Edge startete ohne ihn beim Klick aufs Titelbild nichts.
+  // 7 statt 6 KB seit dem 18.10.2026: der Filmteil (Punkt 6 — Klick aufs
+  // Titelbild startet, das andere Format haelt an, Drehen uebergibt) brauchte
+  // rund 800 Bytes, und Edge startete ohne ihn beim Klick aufs Titelbild nichts.
   // Weiter gilt: kein Framework, keine zweite Datei, nichts am Scroll-Ereignis.
   assert.ok(Buffer.byteLength(js, "utf8") <= 7 * 1024, `public/bewegung.js ist ${Buffer.byteLength(js, "utf8")} Bytes — ueber 7 KB. Das war das Versprechen.`);
   assert.ok(!/addEventListener\(\s*["']scroll/.test(js), "bewegung.js hoert auf das Scroll-Ereignis — IntersectionObserver benutzen");

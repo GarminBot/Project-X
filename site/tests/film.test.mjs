@@ -1,8 +1,9 @@
 // Der Film auf der Startseite (lib/film.ts, components/Film.tsx), seit dem
 // 18.10.2026. Was hier faellt, haette ein Besucher gemerkt: ein Film, der
 // erst nach dem ganzen Download anfaengt, Signalrot in Orange, zwei Tonspuren
-// nach dem Drehen des Handys, eine alte Fassung aus dem Cache — oder ein Film,
-// der etwas anderes sagt als die Website.
+// nach dem Drehen des Handys, ein Titelbild, das auf Klick nichts tut, eine
+// alte Fassung aus dem Cache — oder ein Film, der etwas anderes sagt als die
+// Website.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -134,10 +135,14 @@ test("beide Titelbilder sind klein — der Browser laedt auch das des versteckte
   assert.ok(summe < 80 * 1024, `die zwei Titelbilder haben zusammen ${Math.round(summe / 1024)} KB`);
 });
 
-test("der Knopf ist leise und ohne Skript versteckt; der Film steht auch als Text da", () => {
-  // Signalrot bleibt dem einen Weg ins Konto (Knopf.tsx, CLAUDE.md).
-  assert.ok(!/knopf-voll|akzent-flaeche|bg-brand/.test(KOMPONENTE), "der Filmknopf ist Signalrot — er fuehrt nicht ins Konto");
-  assert.match(KOMPONENTE, /<button type="button"[^>]*\shidden>/, "der Filmknopf steht nicht versteckt im HTML");
+test("kein eigener Knopf, die Leiste des Browsers bleibt; der Film steht auch als Text da", () => {
+  // Fynn, 19.10.2026: „den button, video ansehen braucht es nicht“. Dann muss
+  // die Leiste des Browsers von Anfang an sichtbar sein — sonst gibt es am
+  // Laptop nichts zum Abspielen.
+  assert.ok(!/<button\b/.test(KOMPONENTE), "Film.tsx hat wieder einen eigenen Knopf");
+  assert.equal((KOMPONENTE.match(/^\s*controls\s*$/gm) ?? []).length, 2, "beide Videos brauchen controls");
+  // Mittig, Text darunter in derselben Breite (Fynn: „auf dem Handy nicht mittig“).
+  assert.match(KOMPONENTE, /<figure className=\{\["mx-auto /, "der Film steht nicht mittig");
   // Alles, was der Film sagt, steht nur als Tafel im Bild — fuer Vorleser als Text.
   assert.match(KOMPONENTE, /<details[\s\S]*Der Film als Text[\s\S]*<Markdown text=\{text\}/);
   const text = trenneKopf(readFileSync(path.join(SITE, "content", "start", "film.md"), "utf8")).text;
@@ -145,16 +150,15 @@ test("der Knopf ist leise und ohne Skript versteckt; der Film steht auch als Tex
   for (const g of FILM.eingebrannt.geraete) assert.ok(text.includes(g), `der Film als Text nennt ${g} nicht`);
 });
 
-/** Eine Seite mit dem Film: zwei Video-Attrappen, eine je Format, und der Knopf. */
+/** Eine Seite mit dem Film: zwei Video-Attrappen, eine je Format. */
 function filmSeite({ breit }) {
   const lage = { breit };
   let wechsel = null;
-  const knopf = { hidden: true, onclick: null };
-  const umgebung = {};
   const video = (name, sichtbarBreit) => ({
     name,
     controls: true,
     paused: true,
+    played: { length: 0 },
     currentTime: 0,
     gestartet: 0,
     onclick: null,
@@ -165,25 +169,22 @@ function filmSeite({ breit }) {
     play() {
       this.gestartet++;
       this.paused = false;
+      this.played = { length: 1 };
       if (this.onplay) this.onplay();
       return Promise.resolve();
     },
     pause() {
       this.paused = true;
     },
-    focus() {
-      umgebung.document.activeElement = this;
-    },
   });
   // Reihenfolge wie in Film.tsx: erst das Hochformat, dann das Querformat.
   const hoch = video("hoch", false);
   const quer = video("quer", true);
-  const box = { querySelector: (s) => (s === "button" ? knopf : null), querySelectorAll: (s) => (s === "video" ? [hoch, quer] : []) };
+  const box = { querySelector: () => null, querySelectorAll: (s) => (s === "video" ? [hoch, quer] : []) };
   const speicher = { getItem: () => null, setItem() {}, removeItem() {} };
-  Object.assign(umgebung, {
+  const umgebung = {
     document: {
       referrer: "",
-      activeElement: null,
       documentElement: { getAttribute: () => null, classList: { add() {} } },
       querySelectorAll: (s) => (s === ".film" ? [box] : []),
       getElementById: () => null,
@@ -199,14 +200,13 @@ function filmSeite({ breit }) {
         if (art === "change" && q === "(min-width: 768px)") wechsel = f;
       },
     }),
-  });
+  };
   umgebung.window = umgebung;
   vm.runInNewContext(SKRIPT, umgebung);
   return {
-    knopf,
     hoch,
     quer,
-    umgebung,
+    sichtbar: () => (lage.breit ? quer : hoch),
     drehe(b) {
       lage.breit = b;
       assert.ok(wechsel, "bewegung.js hoert nicht auf den Wechsel bei 768 px");
@@ -215,58 +215,48 @@ function filmSeite({ breit }) {
   };
 }
 
-test("der Knopf startet nur das sichtbare Format und raeumt danach auf", () => {
+test("das Skript laesst die Leiste stehen, und ein Klick aufs Titelbild startet den Film — einmal", () => {
   for (const breit of [true, false]) {
     const s = filmSeite({ breit });
-    assert.equal(s.knopf.hidden, false, "der Knopf erscheint nicht");
-    assert.deepEqual([s.hoch.controls, s.quer.controls], [false, false], "bis zum Start gehoert die Leiste ausgeblendet");
-    s.knopf.onclick();
-    const [an, aus] = breit ? [s.quer, s.hoch] : [s.hoch, s.quer];
-    assert.equal(an.gestartet, 1, `${breit ? "breit" : "schmal"}: das sichtbare Format startet nicht`);
-    assert.equal(aus.gestartet, 0, `${breit ? "breit" : "schmal"}: das versteckte Format startet mit`);
-    assert.equal(an.controls, true, "nach dem Start fehlt die Leiste");
-    assert.equal(s.knopf.hidden, true, "der Knopf bleibt nach dem Start stehen");
+    const v = s.sichtbar();
+    assert.deepEqual([s.hoch.controls, s.quer.controls], [true, true], "das Skript blendet die Leiste aus — ohne Knopf gibt es dann nichts zum Abspielen");
+    v.onclick();
+    assert.equal(v.gestartet, 1, `${breit ? "breit" : "schmal"}: der Klick aufs Titelbild startet nichts (so war es in Edge)`);
+    // Danach gehoert jeder Klick der Leiste: wer dort anhaelt, darf nicht
+    // sofort wieder Ton bekommen (der Klick auf die Leiste kommt auch am Video an).
+    v.pause();
+    v.onclick();
+    assert.equal(v.gestartet, 1, "ein Klick nach dem Start (z. B. auf Pause in der Leiste) startet den Film wieder");
+    assert.equal(v.paused, true);
   }
-});
-
-test("ein Klick aufs Titelbild startet den Film, der Fokus geht nicht verloren", () => {
-  const s = filmSeite({ breit: true });
-  s.quer.onclick();
-  assert.equal(s.quer.gestartet, 1, "der Klick aufs Titelbild startet nichts (so war es in Edge)");
-  const t = filmSeite({ breit: true });
-  t.umgebung.document.activeElement = t.knopf;
-  t.knopf.onclick();
-  assert.equal(t.umgebung.document.activeElement, t.quer, "nach Enter auf dem Knopf liegt der Fokus nicht auf dem Video");
 });
 
 test("es laeuft nie zweimal Ton, und beim Drehen uebernimmt das andere Format die Stelle", () => {
   // Gemessen am 18.10.2026: Handy gedreht, das Hochformat lief versteckt weiter,
   // ein Tipp startete das Querformat dazu — zwei Tonspuren.
   const s = filmSeite({ breit: false });
-  s.knopf.onclick();
+  s.hoch.onclick();
   s.hoch.currentTime = 12;
   s.drehe(true);
   assert.equal(s.hoch.paused, true, "das versteckte Hochformat laeuft weiter");
   assert.equal(s.quer.paused, false, "das Querformat spielt nach dem Drehen nicht weiter");
   assert.equal(s.quer.currentTime, 12, "das Querformat faengt von vorn an statt bei 12 s");
-  assert.equal(s.quer.controls, true);
   s.quer.play();
   s.hoch.play();
   assert.equal(s.quer.paused, true, "zwei Formate spielen gleichzeitig");
 
   const p = filmSeite({ breit: false });
-  p.knopf.onclick();
+  p.hoch.onclick();
   p.hoch.currentTime = 20;
   p.hoch.pause();
   p.drehe(true);
   assert.equal(p.quer.paused, true, "ein angehaltener Film startet beim Drehen von selbst");
   assert.equal(p.quer.currentTime, 20);
-  assert.equal(p.quer.controls, true, "nach dem Drehen fehlt die Leiste");
 
   // iPhone: ohne Fingertipp startet Safari ein Video mit Ton nicht (play() wird
   // abgelehnt, kein onplay). Dann muss das versteckte Format trotzdem schweigen.
   const i = filmSeite({ breit: false });
-  i.knopf.onclick();
+  i.hoch.onclick();
   i.hoch.currentTime = 7;
   i.quer.play = function () {
     this.gestartet++;
@@ -275,12 +265,10 @@ test("es laeuft nie zweimal Ton, und beim Drehen uebernimmt das andere Format di
   i.drehe(true);
   assert.equal(i.hoch.paused, true, "Safari lehnt das Querformat ab, und das versteckte Hochformat spielt weiter");
   assert.equal(i.quer.currentTime, 7);
-  assert.equal(i.quer.controls, true, "ohne Leiste kann man nach der Ablehnung nicht von Hand starten");
 
   const n = filmSeite({ breit: false });
   n.drehe(true);
   assert.equal(n.quer.gestartet + n.hoch.gestartet, 0, "Drehen vor dem Start startet den Film");
-  assert.equal(n.knopf.hidden, false);
 });
 
 test("/film/ wird ein Jahr gecacht", () => {

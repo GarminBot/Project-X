@@ -246,7 +246,7 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Per Rückfrage entschieden (nicht neu aufrollen):** Platz C1 aus drei Entwürfen, nach den sechs Kacheln. Abgelehnt: B (Film statt Panorama in der Mitte, mit Knopf im Hero) und A (direkt unter dem Hero). Live auf Fynns „Ja live“.
 - **Was jetzt gilt:**
   - `site/components/Film.tsx` und `lib/film.ts`: zwei `<video>`, `preload="none"`. Die Fassung steht im Dateinamen, weil `/film/*` ein Jahr gecacht wird.
-  - Der Knopf ist leise (Signalrot nur für den Weg ins Konto). Ihn steuert Punkt 6 in `bewegung.js`: startet das sichtbare Format, hält das andere an, übergibt beim Drehen des Handys. Budget von `bewegung.js` jetzt 7 KB.
+  - Kein eigener Knopf, die Leiste des Browsers bleibt (Fynn, 19.10.: „den button braucht es nicht“), und der Film steht mittig (Fynn: „auf dem Handy nicht mittig“). Punkt 6 in `bewegung.js`: ein Klick aufs Titelbild startet (nur vor dem ersten Abspielen — danach gehört jeder Klick der Leiste), das andere Format hält an, beim Drehen des Handys übernimmt es die Stelle. Budget von `bewegung.js` jetzt 7 KB.
   - „Der Film als Text“ kommt aus `content/start/film.md`.
   - Was der Film fest zeigt (30 Tage, 14 Tage, 9 Sportarten, die Geräte „im Einsatz“), prüft `tests/film.test.mjs` gegen ZAHLEN und `geraete.md`. Ändert sich eines, wird der Film neu gerendert: video/README, `netzfassung.mjs`, neue Nummer.
 - **Gefunden:**
