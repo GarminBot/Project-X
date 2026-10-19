@@ -18,6 +18,7 @@ import Markdown from "@/components/Markdown";
 import Panorama from "@/components/Panorama";
 import Preise from "@/components/Preise";
 import BewertungenAbschnitt from "@/components/Bewertungen";
+import BewertungsHinweis from "@/components/BewertungsHinweis";
 import { leseBewertungen, zeigeBewertungen } from "@/lib/bewertungen";
 import TeamAbschnitt from "@/components/TeamAbschnitt";
 import Telegram from "@/components/Telegram";
@@ -428,7 +429,7 @@ export default function StartSeite() {
       */}
       {zeigeBewertungen(bewertungen) && (
         <Abschnitt id="bewertungen" kicker={bewertungenKopf.kicker} titel={bewertungenKopf.titel} einleitung={bewertungenKopf.untertitel}>
-          <BewertungenAbschnitt stand={bewertungen} />
+          <BewertungenAbschnitt stand={bewertungen} hoechstens={6} alleLink />
         </Abschnitt>
       )}
 
@@ -499,6 +500,11 @@ export default function StartSeite() {
           </div>
         </div>
       </section>
+
+      {/* Das Siegel unten rechts (components/BewertungsHinweis.tsx), ab drei
+          Bewertungen wie der Abschnitt. Am Ende der Seite: mit der Tastatur
+          kommt es nach dem Inhalt, nicht vor dem Hero. */}
+      {zeigeBewertungen(bewertungen) && <BewertungsHinweis stand={bewertungen} />}
     </>
   );
 }

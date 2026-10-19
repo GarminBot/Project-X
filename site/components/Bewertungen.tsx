@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { monatText, type Bewertungen as Stand } from "@/lib/bewertungen";
 
 /**
@@ -14,7 +15,7 @@ function Stern({ voll, groesse }: { voll: boolean; groesse: number }) {
   );
 }
 
-function Sterne({ wert, groesse = 18 }: { wert: number; groesse?: number }) {
+export function Sterne({ wert, groesse = 18 }: { wert: number; groesse?: number }) {
   const voll = Math.max(0, Math.min(5, Math.round(wert)));
   return (
     <span aria-hidden="true" className="inline-flex gap-0.5 align-[-2px]">
@@ -25,9 +26,14 @@ function Sterne({ wert, groesse = 18 }: { wert: number; groesse?: number }) {
   );
 }
 
-export default function Bewertungen({ stand }: { stand: Stand }) {
+/**
+ * Auf der Startseite die neusten `hoechstens` Stimmen und der Link auf
+ * /bewertungen (`alleLink`), dort alle (Wunsch des Inhabers, 19.10.2026).
+ */
+export default function Bewertungen({ stand, hoechstens, alleLink = false }: { stand: Stand; hoechstens?: number; alleLink?: boolean }) {
   const schnitt = stand.schnitt ?? 0;
   const groesste = Math.max(1, ...Object.values(stand.verteilung));
+  const stimmen = hoechstens ? stand.stimmen.slice(0, hoechstens) : stand.stimmen;
   return (
     <div className="grid gap-12 lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] lg:gap-16">
       <div className="hebe lg:sticky lg:top-28 lg:self-start">
@@ -53,10 +59,15 @@ export default function Bewertungen({ stand }: { stand: Stand }) {
             </li>
           ))}
         </ul>
+        {alleLink ? (
+          <Link href="/bewertungen" className="link mt-7 inline-block text-[16px] font-bold text-tinte">
+            Alle Bewertungen lesen
+          </Link>
+        ) : null}
       </div>
-      {stand.stimmen.length > 0 ? (
+      {stimmen.length > 0 ? (
         <ul className="staffel grid gap-4 sm:grid-cols-2">
-          {stand.stimmen.map((s, i) => (
+          {stimmen.map((s, i) => (
             <li key={i} className="hebe flex flex-col rounded-[16px] border border-linie bg-papier p-6">
               <p>
                 <Sterne wert={s.wert} />

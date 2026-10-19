@@ -590,6 +590,18 @@
     }
   }
 
+  /* Der Hinweis auf die Bewertungen (components/BewertungsHinweis.tsx) sitzt
+     ebenfalls unten rechts. Solange der Hinweis zum ersten Besuch offen ist,
+     wartet er — sonst laegen zwei Kaesten uebereinander. Ohne Skript bleibt
+     jener verborgen, dann steht dieser gleich da. !important: die Klassen
+     fuer display stehen im Layer utilities und gewaennen sonst. */
+  .bewertung-schwebt {
+    animation: her var(--dauer) var(--ease-out) both;
+  }
+  body:has(#hinweis:not([hidden])) .bewertung-schwebt {
+    display: none !important;
+  }
+
   /* ----------------------------------------------------------------------
      Weniger Bewegung: nur noch Ueberblenden, keine Wege, keine Parallaxe.
      Nicht "gar nichts" - ein Einblenden hilft der Orientierung, ein Weg
@@ -607,6 +619,7 @@
     .zoom-langsam,
     .aufziehen,
     .hinweis,
+    .bewertung-schwebt,
     details > :not(summary),
     details[open] .staffel-auf > * {
       animation: none;

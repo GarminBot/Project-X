@@ -34,8 +34,13 @@ export const MELDEN_SPAETESTENS_STUNDEN = 24;
 export const TEXT_MAX = 600;
 /** Auf der Website erscheint der Abschnitt erst ab so vielen Bewertungen — „5.0 aus 1“ sagt nichts. */
 export const WEBSITE_MINDESTENS = 3;
-/** Hoechstens so viele einzelne Stimmen gehen auf die Website (die neusten). */
-export const WEBSITE_STIMMEN_MAX = 12;
+/**
+ * Hoechstens so viele einzelne Stimmen gehen auf die Website (die neusten).
+ * Seit dem 19.10.2026 zeigt /bewertungen alle („zu den ganzen bewertungen mit
+ * text“), die Startseite die neusten sechs (site/app/page.tsx) — die Grenze
+ * haelt nur die Datei in vernuenftiger Groesse.
+ */
+export const WEBSITE_STIMMEN_MAX = 100;
 
 export type Schritt = "wert" | "text" | "zustimmung";
 export type Zustimmung = "vorname" | "anonym" | "nein";

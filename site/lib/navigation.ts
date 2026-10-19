@@ -41,6 +41,14 @@ export function menue(gibtArtikel: boolean): Seite[] {
   return [...HAUPT_SEITEN, ...(gibtArtikel ? [WISSEN_SEITE] : []), UEBER_SEITE];
 }
 
+/**
+ * Alle Bewertungen mit Text (seit dem 19.10.2026) — erreichbar ueber das
+ * Siegel unten rechts auf der Startseite und den Link im Abschnitt dort.
+ * Nicht im Menue: die Kopfzeile traegt die fuenf des Auftrags, Wissen und
+ * Ueber uns. In der Sitemap schon, wie jede Seite mit eigener Adresse.
+ */
+export const BEWERTUNGEN_SEITE: Seite = { pfad: "/bewertungen", titel: "Bewertungen" };
+
 export const RECHTS_SEITEN: Seite[] = [
   { pfad: "/datenschutz", titel: "Datenschutz" },
   { pfad: "/impressum", titel: "Impressum" },
@@ -49,5 +57,5 @@ export const RECHTS_SEITEN: Seite[] = [
 
 /** Alles, was in die Sitemap gehoert. */
 export function alleSeiten(): Seite[] {
-  return [{ pfad: "/", titel: "Start" }, ...HAUPT_SEITEN, UEBER_SEITE, ...RECHTS_SEITEN];
+  return [{ pfad: "/", titel: "Start" }, ...HAUPT_SEITEN, UEBER_SEITE, BEWERTUNGEN_SEITE, ...RECHTS_SEITEN];
 }
