@@ -634,6 +634,32 @@
       transition: none;
     }
   }
+
+  /* Auf kurzen Handys laege das Siegel beim Laden ueber dem Knopf im Hero
+     (gemessen 19.10.2026 bei 375x667). Dort erscheint es erst, wenn man ein
+     Stueck gerollt hat: ueber die Scroll-Zeitleiste, ohne Skript. Nur
+     Deckkraft, keine Bewegung — darum hinter dem Block fuer weniger
+     Bewegung, der es sonst wieder abschaltete. Ein Browser ohne
+     Scroll-Zeitleiste zeigt es gleich. */
+  @media (max-width: 639px) and (max-height: 739px) {
+    @supports (animation-timeline: scroll()) {
+      .bewertung-schwebt {
+        animation: siegel-auf linear both;
+        animation-timeline: scroll(root);
+        animation-range: 0 35vh;
+      }
+    }
+  }
+  @keyframes siegel-auf {
+    from {
+      opacity: 0;
+      visibility: hidden;
+    }
+    to {
+      opacity: 1;
+      visibility: visible;
+    }
+  }
 }
 
 /* Seitenwechsel: die Kopfzeile bleibt stehen, der Inhalt blendet ueber. */

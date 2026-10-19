@@ -81,3 +81,15 @@ test("solange der Hinweis zum ersten Besuch offen ist, wartet das Siegel — bei
   assert.match(css, /body:has\(#hinweis:not\(\[hidden\]\)\)\s+\.bewertung-schwebt\s*\{\s*display:\s*none\s*!important;/);
   assert.match(readFileSync(path.join(SITE, "components", "Hinweis.tsx"), "utf8"), /id="hinweis"/, "der Selektor braucht die id des Hinweises");
 });
+
+test("auf kurzen Handys erscheint das Siegel erst nach ein wenig Rollen — sonst laege es ueber dem Knopf im Hero", () => {
+  // Gemessen am 19.10.2026 bei 375x667: in voller Lage deckte das Siegel den
+  // Knopf „30 Tage kostenlos testen“. Die Regel muss NACH dem Block fuer
+  // weniger Bewegung stehen, der .bewertung-schwebt die Animation nimmt.
+  const css = readFileSync(path.join(SITE, "app", "globals.css"), "utf8");
+  const regel = /@media \(max-width: 639px\) and \(max-height: 739px\)\s*\{\s*@supports \(animation-timeline: scroll\(\)\)\s*\{\s*\.bewertung-schwebt\s*\{\s*animation: siegel-auf linear both;\s*animation-timeline: scroll\(root\);/.exec(css);
+  assert.ok(regel, "die Regel fuer kurze Handys fehlt");
+  const wenigerBewegung = css.indexOf("@media (prefers-reduced-motion: reduce)");
+  assert.ok(wenigerBewegung >= 0 && regel.index > wenigerBewegung, "die Regel steht vor dem Block fuer weniger Bewegung und wird dort wieder abgeschaltet");
+  assert.match(css, /@keyframes siegel-auf\s*\{\s*from\s*\{\s*opacity: 0;\s*visibility: hidden;/, "verborgen heisst auch nicht antippbar");
+});

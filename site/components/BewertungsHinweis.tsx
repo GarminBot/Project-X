@@ -34,12 +34,13 @@ export default function BewertungsHinweis({ stand }: { stand: Bewertungen }) {
     <Link
       href="/bewertungen"
       aria-label={`${schnitt} von 5 Sternen aus ${anzahl} — alle Bewertungen lesen`}
-      className="bewertung-schwebt nacht schwebt hebt-sich fixed right-5 bottom-5 z-30 flex items-center gap-4 rounded-[16px] border border-linie bg-nacht py-3.5 pr-5 pl-5 text-tinte lg:right-8 lg:bottom-8"
+      className="bewertung-schwebt nacht schwebt hebt-sich fixed right-5 bottom-5 z-30 flex items-center gap-4 rounded-[16px] border border-linie bg-nacht py-3.5 pr-5 pl-5 text-tinte max-[379px]:gap-3 max-[379px]:py-2.5 max-[379px]:pr-4 max-[379px]:pl-4 lg:right-8 lg:bottom-8"
     >
-      <span className="text-[34px] leading-none font-extrabold tracking-[-0.04em]">{schnitt}</span>
-      <span className="flex flex-col gap-1">
+      {/* Unter 380 px kompakter: bei 320 x 640 deckte das Siegel in voller Groesse den Untertitel im Hero (gemessen 19.10.2026). */}
+      <span className="text-[34px] leading-none font-extrabold tracking-[-0.04em] max-[379px]:text-[26px]">{schnitt}</span>
+      <span className="flex flex-col gap-1 max-[379px]:[&_svg]:size-3">
         <Sterne wert={wert} groesse={14} />
-        <span className="inline-flex items-center gap-1.5 text-[13px] text-grau">
+        <span className="inline-flex items-center gap-1.5 text-[13px] text-grau max-[379px]:text-[12px]">
           {anzahl} <Pfeil />
         </span>
       </span>
