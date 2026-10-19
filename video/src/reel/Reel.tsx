@@ -35,7 +35,7 @@ export const Reel: React.FC<{ ton?: boolean }> = ({ ton = true }) => (
       <Drop satzGroesse={90} />
     </ReelSzene>
     <ReelSzene name="verbinden" stoss sicher={{ s: 0.82, oy: 300, dy: 34 }} schub={{ nach: 1.035, ox: 470, oy: 560 }} puls={0.015}>
-      <Verbinden unter="Uhr, Strava, Kalender, Telegram." />
+      <Verbinden unter="Uhr, Strava, Kalender, Telegram oder WhatsApp." />
     </ReelSzene>
     <ReelSzene name="chat" stoss>
       <ReelChat />
