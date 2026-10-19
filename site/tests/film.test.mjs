@@ -135,7 +135,7 @@ test("beide Titelbilder sind klein — der Browser laedt auch das des versteckte
   assert.ok(summe < 80 * 1024, `die zwei Titelbilder haben zusammen ${Math.round(summe / 1024)} KB`);
 });
 
-test("kein eigener Knopf, die Leiste des Browsers bleibt; der Film steht auch als Text da", () => {
+test("kein eigener Knopf, die Leiste des Browsers bleibt, der Film steht mittig", () => {
   // Fynn, 19.10.2026: „den button, video ansehen braucht es nicht“. Dann muss
   // die Leiste des Browsers von Anfang an sichtbar sein — sonst gibt es am
   // Laptop nichts zum Abspielen.
@@ -143,11 +143,9 @@ test("kein eigener Knopf, die Leiste des Browsers bleibt; der Film steht auch al
   assert.equal((KOMPONENTE.match(/^\s*controls\s*$/gm) ?? []).length, 2, "beide Videos brauchen controls");
   // Mittig, Text darunter in derselben Breite (Fynn: „auf dem Handy nicht mittig“).
   assert.match(KOMPONENTE, /<figure className=\{\["mx-auto /, "der Film steht nicht mittig");
-  // Alles, was der Film sagt, steht nur als Tafel im Bild — fuer Vorleser als Text.
-  assert.match(KOMPONENTE, /<details[\s\S]*Der Film als Text[\s\S]*<Markdown text=\{text\}/);
-  const text = trenneKopf(readFileSync(path.join(SITE, "content", "start", "film.md"), "utf8")).text;
-  assert.ok((text.match(/^\d+\. /gm) ?? []).length >= 12, "der Film als Text hat weniger als 12 Abschnitte");
-  for (const g of FILM.eingebrannt.geraete) assert.ok(text.includes(g), `der Film als Text nennt ${g} nicht`);
+  // Der Name des Videos ist das, was ein Vorleser hoert ("Der Film als Text"
+  // hat Fynn am 19.10.2026 herausgenommen).
+  assert.equal((KOMPONENTE.match(/aria-label=\{`\$\{name\}, (Hoch|Quer)format`\}/g) ?? []).length, 2, "ein Video hat keinen Namen");
 });
 
 /** Eine Seite mit dem Film: zwei Video-Attrappen, eine je Format. */
@@ -286,5 +284,4 @@ test("im Export steht der Film genau einmal und wird nicht vorgeladen", { skip: 
   for (const f of FORMATE) assert.equal(html.split(f.video).length - 1, 1, `${f.video} nicht genau einmal im HTML`);
   assert.equal((html.match(/<video[^>]*preload="none"/g) ?? []).length, 2, "im Export laedt ein Video vor");
   assert.ok(!/<link[^>]+\.mp4/.test(html), "der Film wird vorgeladen");
-  assert.ok(html.includes("Der Film als Text"), "der Film als Text fehlt im Export");
 });

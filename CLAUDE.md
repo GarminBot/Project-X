@@ -247,7 +247,7 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Was jetzt gilt:**
   - `site/components/Film.tsx` und `lib/film.ts`: zwei `<video>`, `preload="none"`. Die Fassung steht im Dateinamen, weil `/film/*` ein Jahr gecacht wird.
   - Kein eigener Knopf, die Leiste des Browsers bleibt (Fynn, 19.10.: „den button braucht es nicht“), und der Film steht mittig (Fynn: „auf dem Handy nicht mittig“). Punkt 6 in `bewegung.js`: ein Klick aufs Titelbild startet (nur vor dem ersten Abspielen — danach gehört jeder Klick der Leiste), das andere Format hält an, beim Drehen des Handys übernimmt es die Stelle. Budget von `bewegung.js` jetzt 7 KB.
-  - „Der Film als Text“ kommt aus `content/start/film.md`.
+  - Keine Textfassung unter dem Film (Fynn, 19.10.: „nimm ‚der film als text‘ raus“); Vorleser hören den Namen des Videos.
   - Was der Film fest zeigt (30 Tage, 14 Tage, 9 Sportarten, die Geräte „im Einsatz“), prüft `tests/film.test.mjs` gegen ZAHLEN und `geraete.md`. Ändert sich eines, wird der Film neu gerendert: video/README, `netzfassung.mjs`, neue Nummer.
 - **Gefunden:**
   - „81 Regeln.“ im Film (Trainingsgrundlagen intern), jetzt „14 Tage. Im Voraus geplant. In Code gerechnet.“

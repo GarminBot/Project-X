@@ -223,7 +223,7 @@ export default function StartSeite() {
         Panoramas hatte er abgelehnt).
       */}
       <Abschnitt id="film" kicker={film.kopf.kicker} titel={film.kopf.titel} einleitung={film.kopf.untertitel} ohneLinie eng>
-        <Film text={film.text} className="hebe" />
+        <Film className="hebe" />
       </Abschnitt>
 
       {/* 3. Drei Zahlen aus dem Code und die Geraete mit Stand. */}
