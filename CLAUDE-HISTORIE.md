@@ -3684,3 +3684,22 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Ein paralleles `git diff` im Worktree liess das Zurückschreiben einer Gegenprobe scheitern (Windows-Sperre, `UNKNOWN: open`). Die Datei blieb verändert. Das Skript schreibt jetzt mit Wiederholung und gibt jede Probe sofort aus.
   - Das Handy-Menü der Website gibt es erst unter 768 px (`md:hidden`).
 - **Nach dem Deploy nachsehen:** `x-bau` auf sniixx.com, Hinweis in der Seite, Fusszeile ohne Namen; app.sniixx.com/datenschutz mit Stand 18. Oktober 2026. Bestehende Konten brauchen keine neue Einwilligung (`einwilligungsFassung` hält den Stand nur fest).
+
+**Bewertungen: Siegel unten rechts auf der Startseite und /bewertungen mit allen Stimmen (2026-10-19):**
+- **Gefragt:** *„wo werden die bewertungen gezeigt? es muss auf deer landingpage unten rechts wie so ein popup angezeigt werden, und man kann drauf drücken dann kommt man zu den ganzen bewertungen mit text.“*
+- **Per Rückfrage entschieden (nicht neu aufrollen):** aus drei gerenderten Entwürfen mit den echten Bewertungen (A Pille, B Karte mit Stimme, C Siegel) C, das dunkle Siegel.
+- **Was jetzt gilt:** Regel oben unter „Bewertungen von 1 bis 5“ („Siegel unten rechts und /bewertungen“).
+- **Befunde in der Sichtprüfung, behoben:**
+  - Bei 320 × 640 deckte das Siegel den Untertitel im Hero. Unter 380 px ist es jetzt kompakter.
+  - Bei 375 × 667 lag es beim Laden über dem Knopf „30 Tage kostenlos testen“. Auf kurzen Handys (unter 640 × 740) erscheint es jetzt erst nach ein wenig Rollen, über die Scroll-Zeitleiste.
+  - Der Ausschnitt mitten in der Seite war zuerst ein Phantom: `scroll-behavior: smooth` und ein Bild mitten in der Bewegung. Gerollt wird für Bilder seither mit `behavior: "instant"`.
+- **Falle:** Das Vorschau-Werkzeug der App (`preview_start`) startet nur Server mit einem Pfad im Hauptordner, nicht aus einem Worktree. Die Bilder kamen deshalb per Playwright direkt aus `site/out`: jede Anfrage an einen erfundenen Host wird aus den Dateien beantwortet, ohne Server.
+- **Verifiziert:**
+  - Website 153/153 (neu `bewertungenSeite` 5), tsc 0, Lint 0. Web: die 14 Testdateien, die Website-Dateien lesen, dazu die Bewertungstests, 181/182 (1 `todo`), tsc 0.
+  - **9 Gegenproben** einzeln rot mit Testnamen, byte-gleich zurück, vier davon mit Neubau des Exports.
+  - Sichtprüfung in acht Grössen (1440 hell/dunkel, 1024, 390 hell/dunkel, 375 × 667, 320 × 640, 844 × 390) ohne Befund. Beim ersten Besuch wartet das Siegel bis „Verstanden“, ein Klick führt nach /bewertungen. Der Text hebt sich mit rund 16:1 vom Grund ab.
+  - **Live** ab 16:49 UTC: /bewertungen 200 mit allen drei Stimmen, das Siegel auf der Startseite („5.0 von 5 Sternen aus 3 Bewertungen“), /bewertungen in der Sitemap, keine Seitenfehler.
+- **Nicht verifizierbar / offen:**
+  - Firefox kennt die Scroll-Zeitleiste noch nicht. Dort steht das Siegel auf kurzen Handys gleich da, über dem Hero-Knopf, bis man rollt.
+  - Dass die Startseite höchstens sechs Stimmen zeigt, prüft kein Test — mit drei Bewertungen ist das nicht zu unterscheiden.
+  - Robins Emoji steht auf der Seite. Die Website führt sonst keine, aber es ist sein Text, und am Text ändern wir nichts.
