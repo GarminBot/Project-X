@@ -1,14 +1,21 @@
 {
-  "anzahl": 1,
+  "anzahl": 2,
   "schnitt": 5,
   "verteilung": {
     "1": 0,
     "2": 0,
     "3": 0,
     "4": 0,
-    "5": 1
+    "5": 2
   },
   "stimmen": [
+    {
+      "wert": 5,
+      "text": "Dass ich jeden Tag daran erinnert werde. Und dass mich die App gut einschätzt.",
+      "name": "Sabrina",
+      "sportart": "Fitness / Allgemein",
+      "monat": "2026-10"
+    },
     {
       "wert": 5,
       "text": "Sehr einfach aber genaue und präzise Antworten und das System sehr einfach zu verstehen 🙌🏼 Top Trainer und die Trainings werden jeden Tag nach deiner Leistung und deiner Energie angepasst",
