@@ -3652,7 +3652,8 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - **Produktion:** Liste um 21:29 UTC gesetzt (nur `INSERT … ON CONFLICT` in einer Transaktion, vorher geprüft, dass keiner der drei schon gefragt ist). Live-Stand `176d953 (main)` ab 21:30:51 UTC. Der erste Lauf danach meldet für alle drei „wartet (Nach 20 Uhr wird nicht mehr gefragt — morgen ab 12 Uhr.)“ — vorher standen sie still (`null`), der neue Code liest die Liste also.
 - **Offen:**
   - Die Läufe ab Mo 19.10., 12:00. Nachsehen: `proactive_last_run.bewertung` „gesendet (Vorgemerkt — …)“, die Liste leer, für Sabrina die Vorlage `coach_nachricht`.
-  - Sabrina trägt Fynns Nachnamen, ist aber kein Familienkonto: ihre Bewertung zählt im Schnitt (Rückfrage an Fynn).
+  - Sabrina trägt Fynns Nachnamen, ist aber kein Familienkonto. **Entschieden (Fynn, 19.10.): „Sabrina ist eine normale Kundin, ihre Bewertung zählt wie jede andere.“** Nicht neu aufrollen.
+- **Nachtrag 19.10., 18:14 Ortszeit (nur lesend):** Alle drei um 12:00 gefragt, die Liste ist leer. Sabrina (WhatsApp, Fenster offen, also gleich die Liste 1–5), Erich und Fynn antworteten mit 5 und Text; Erich und Fynn ohne Zustimmungsfrage (`nein`), gemeldet 12:28 und 12:36. Noe antwortete am 19.10. mit 5, Text und Vornamen. Auf der Website stehen seit `89f6f68` drei Bewertungen (Robin, Sabrina, Noe), Schnitt 5 — damit ist der Abschnitt sichtbar.
 
 **VO2max Lauf/Rad — und ein Rad-Test im Lauf-Feld (2026-10-17):**
 - **Gefragt:** *„bei noe nur der ftp fürs laufen eingetragen … schau mal kurz ob da was vertauscht wird. und ändere es dass beides angezeigt wird"*, auf Rückfrage: *„Es ist der vo2max … Bei noe ist nur laufen obwohl er mehr fahrrad fährt"*; danach die vorgeschlagene Folgeaufgabe *„Riegel: Rad-Test nie ins Lauf-Feld schreiben"* hier erledigt.
