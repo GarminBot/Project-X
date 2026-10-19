@@ -1,14 +1,21 @@
 {
-  "anzahl": 2,
+  "anzahl": 3,
   "schnitt": 5,
   "verteilung": {
     "1": 0,
     "2": 0,
     "3": 0,
     "4": 0,
-    "5": 2
+    "5": 3
   },
   "stimmen": [
+    {
+      "wert": 5,
+      "text": "Mega cool, sogar der Essensplan für die ganze Woche wird an die Trainings angepasst.",
+      "name": "Noe",
+      "sportart": "Radsport",
+      "monat": "2026-10"
+    },
     {
       "wert": 5,
       "text": "Dass ich jeden Tag daran erinnert werde. Und dass mich die App gut einschätzt.",
