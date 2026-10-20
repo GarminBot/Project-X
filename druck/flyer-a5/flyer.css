@@ -479,7 +479,8 @@ body {
   white-space: nowrap;
 }
 /* TWINT als dunkles Schild in unserer Schrift, nie das Logo von TWINT
-   nachgebaut (wie site/components/Preise.tsx). */
+   nachgebaut (so stand es bis zum 20.10.2026 unter den Preisen der Website;
+   dort zeigt seither die Fusszeile die Original-Logos, site/lib/zahlungsarten.ts). */
 .rueckseite .schild {
   display: inline-block;
   padding: 0 1.8mm;

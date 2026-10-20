@@ -505,10 +505,13 @@
   .knopf-voll .knopf-pfeil {
     background: rgba(255, 255, 255, 0.18);
   }
+  /* Die Haarlinie zaehlt zur Hoehe: ohne den Pixel weniger Polster war der
+     leise Knopf 50 statt 48 px hoch und stand neben dem vollen 2 px hoeher
+     (Preis-Tafeln, 20.10.2026). Der Pfeil sitzt so gleich weit vom Rand. */
   .knopf-leise {
     border: 1px solid var(--linie);
     color: var(--tinte);
-    padding: 0.375rem 0.375rem 0.375rem 1.25rem;
+    padding: calc(0.375rem - 1px) calc(0.375rem - 1px) calc(0.375rem - 1px) calc(1.25rem - 1px);
   }
   .knopf-leise .knopf-pfeil {
     background: var(--toenung);
@@ -600,6 +603,16 @@
   }
   body:has(#hinweis:not([hidden])) .bewertung-schwebt {
     display: none !important;
+  }
+  /* Ganz unten laege das Siegel auf dem Handy ueber den Zahlungsarten, der
+     letzten Zeile der Fusszeile (gemessen 20.10.2026: bei 390 px deckte es
+     American Express, Apple Pay und Google Pay). Wo es das Siegel gibt,
+     bekommt die Fusszeile unten so viel Luft, dass es darunter liegt. Ab
+     640 px steht es rechts neben den Logos. */
+  @media (max-width: 639px) {
+    body:has(.bewertung-schwebt) .seitenfuss {
+      padding-bottom: 3rem;
+    }
   }
 
   /* ----------------------------------------------------------------------

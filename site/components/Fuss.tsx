@@ -4,6 +4,7 @@ import { anmeldenUrl } from "@/lib/app";
 import { inhalt } from "@/lib/inhalte";
 import { RECHTS_SEITEN } from "@/lib/navigation";
 import { menueSeiten } from "@/lib/wissen";
+import { ZAHLUNGSARTEN } from "@/lib/zahlungsarten";
 
 /**
  * Fusszeile: Wortmarke, die Seiten, die Rechtstexte, der Kontakt, die
@@ -13,12 +14,17 @@ import { menueSeiten } from "@/lib/wissen";
  * Kein Name und kein Wohnort des Inhabers, nur „Schweiz“ (Entscheid des
  * Inhabers, 18.10.2026) — beides steht nur in den Rechtstexten,
  * tests/inhaber.test.mjs haelt das fest.
+ *
+ * Ganz unten die Zahlungsarten als Logos (Entscheid 20.10.2026, Liste in
+ * lib/zahlungsarten.ts). Die Haarlinie um jedes Logo braucht es fuer die
+ * Nacht: TWINT und Mastercard sind dunkle Kaertchen und verschwaenden sonst
+ * im dunklen Grund.
  */
 export default function Fuss() {
   const kontakt = inhalt("kontakt.md").kopf;
   const mail = kontakt.mail?.trim();
   return (
-    <footer className="mt-24 border-t border-linie sm:mt-32">
+    <footer className="seitenfuss mt-24 border-t border-linie sm:mt-32">
       <div className="mx-auto w-full max-w-[1280px] px-5 py-14 sm:px-8 sm:py-16">
         <div className="grid gap-10 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
           <div className="space-y-5">
@@ -60,6 +66,16 @@ export default function Fuss() {
         <div className="mt-12 flex flex-wrap items-baseline justify-between gap-x-8 gap-y-2 border-t border-linie pt-6 text-[13px] text-grau">
           <p>Sniixx Intelligence, Schweiz. Keine medizinische Beratung.</p>
           <p>Die Seite setzt kein Cookie und misst nur, ob jemand kommt.</p>
+        </div>
+        <div className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13px] text-grau">
+          <p id="zahlungsarten">Bezahlen mit</p>
+          <ul aria-labelledby="zahlungsarten" className="flex flex-wrap items-center gap-2">
+            {ZAHLUNGSARTEN.map((z) => (
+              <li key={z.datei}>
+                <img src={`/zahlung/${z.datei}`} alt={z.name} width={38} height={24} loading="lazy" decoding="async" className="block h-6 w-[38px] rounded-[3px] ring-1 ring-linie" />
+              </li>
+            ))}
+          </ul>
         </div>
       </div>
     </footer>

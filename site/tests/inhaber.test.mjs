@@ -50,7 +50,10 @@ test("Quelltext und Inhalte der Website nennen die Anschrift des Inhabers nicht"
   ];
   assert.ok(quellen.length > 30, "kaum Dateien gefunden — stimmt der Pfad?");
   for (const f of quellen) {
-    const roh = readFileSync(f, "utf8");
+    // Pfaddaten eines SVG sind Koordinaten, kein Text: im Visa-Logo steht
+    // „14.5444 16.9278“, und das ist keine Postleitzahl (20.10.2026).
+    let roh = readFileSync(f, "utf8");
+    if (f.endsWith(".svg")) roh = roh.replace(/\sd="[^"]*"/g, "");
     for (const re of ANSCHRIFT) assert.doesNotMatch(roh, re, `${kurz(f)} nennt ${re} — die Anschrift steht nur im Impressum`);
   }
 });
@@ -84,7 +87,9 @@ test("im Export: Anschrift nur in den Rechtstexten, Fusszeile ohne Inhaber, kein
     if (!RECHTSTEXTE.has(name)) {
       for (const re of ANSCHRIFT) assert.doesNotMatch(html, re, `${name} nennt ${re}`);
     }
-    const fuss = /<footer[\s\S]*?<\/footer>/.exec(html)?.[0] ?? "";
+    // Die LETZTE <footer>: ein Wissensartikel hat davor seinen eigenen.
+    const ab = html.lastIndexOf("<footer");
+    const fuss = ab < 0 ? "" : html.slice(ab, html.indexOf("</footer>", ab) + "</footer>".length);
     assert.ok(fuss.length > 0, `${name}: keine Fusszeile im Export`);
     for (const re of [...NAME, ...ANSCHRIFT]) assert.doesNotMatch(fuss, re, `${name}: die Fusszeile nennt ${re}`);
     for (const f of fotografen) assert.ok(!html.includes(f), `${name} nennt den Fotografen ${f}`);
