@@ -93,7 +93,7 @@ Colenso-Semple, D'Souza, Elliott-Sale & Phillips (2023, Frontiers in Sports and 
 | Menstruation / frühe Follikelphase | Trivialer mittlerer Leistungsabfall, hohe individuelle Streuung; Menorrhagie (starke Blutung) bei ~1/3 der Sportlerinnen mit Eisen-/Leistungsfolgen | Kein automatisches Downgrade. Symptomabhängig über bestehende Downgrade-Logik (Hauptframework 5.2/5.5). Bei dokumentiert starker Blutung: Eisenstatus-Hinweis (Abschnitt 6.2) | McNulty et al. 2020; Bruinvels et al. 2016 (PLoS ONE) | A / B |
 | Späte Follikelphase | Keine belastbare Evidenz für überlegene Kraftanpassung | **Keine** Verlagerung von Krafttraining in diese Phase vorschreiben. Trainingsplan wie Hauptframework | Colenso-Semple et al. 2023; Colenso-Semple et al. 2025 | A |
 | Ovulation | Erhöhte ACL-Laxität gegenüber Follikelphase; Lutealphase am wenigsten mit ACL-Verletzungen assoziiert | Für Pivot-/Landesportarten (Fußball, Skifahren, MX, Hyrox-Sprünge): ACL-Präventionsübungen im Athletikblock ganzjährig, kein Trainingsverbot in dieser Phase (Abschnitt 7) | Herzberg et al. 2017 (Meta-Analyse, 68.758 Teilnehmerinnen); Hewett et al. 2007 | B |
-| Lutealphase | Kerntemperatur +0,3–0,7 °C, verzögerter Schweißbeginn, reduzierte Zeit bis Erschöpfung in **Hitze** (nicht bei gemäßigten Bedingungen); HRV 3–9 % niedriger, RHR ~3 % höher; Schlaf häufiger gestört | (1) Hitze-Anpassungen aktivieren (Abschnitt 5.3). (2) HRV/RHR-Baseline phasenadjustieren (Abschnitt 5.1). (3) Bei gemäßigter Temperatur **kein** Leistungsabschlag annehmen | Janse de Jonge et al. 2012 (MSSE); Charkoudian & Johnson 2000; Baker et al. 2020; Living Systematic Review HRV 2026 (Sports Medicine) | A |
+| Lutealphase | Kerntemperatur +0,3–0,7 °C, verzögerter Schweißbeginn, reduzierte Zeit bis Erschöpfung in **Hitze** (nicht bei gemäßigten Bedingungen); HRV 3–9 % niedriger, RHR ~3 % höher; Schlaf häufiger gestört | (1) Hitze-Anpassungen aktivieren (Abschnitt 5.3). (2) HRV/RHR-Baseline phasenadjustieren (Abschnitt 5.1). (3) Bei gemäßigter Temperatur **kein** Leistungsabschlag annehmen | Janse de Jonge et al. 2012 (MSSE); Stachenfeld et al. 2000; Baker et al. 2020; Living Systematic Review HRV 2026 (Sports Medicine) | A |
 | Muskelverletzungen allgemein | Keine statistisch signifikante Beziehung zwischen Zyklusphase und Muskelverletzungen | Kein phasenbasiertes Verletzungs-Flag für Muskelverletzungen | Meta-Analyse "Cycles and Strains" 2025 (SportRxiv-Preprint, noch nicht peer-reviewed) | B–C |
 
 **Zusammenfassung in einem Satz:** Trainingsinhalte werden **nicht** nach Zyklusphase umgebaut; angepasst werden **Monitoring-Baselines, Hitzemanagement, Eisen-/Energieverfügbarkeits-Screening und Verletzungsprävention** – dort ist die Evidenz belastbar.
@@ -120,7 +120,7 @@ Ergänzend zum Stress-Score (Hauptframework 15.3) wird bei aktiviertem Tracking 
 
 ### 5.3 Delta zu 14.2.1 / R-45, 16.3, 7: Hitze und Lutealphase
 
-**Evidenz:** In der mittleren Lutealphase ist die Kerntemperatur in Ruhe und unter Belastung um 0,3–0,7 °C erhöht, die Schwitzschwelle liegt höher, die Zeit bis zur Erschöpfung bei **Hitze** (32 °C / 60 % rF) ist reduziert – **nicht** jedoch bei gemäßigten Bedingungen (20 °C). **Beleg:** Janse de Jonge et al. 2012 (MSSE, phasenverifiziert per Östradiol/Progesteron); Charkoudian & Johnson 2000 (J Appl Physiol); Lei et al. 2017 (J Physiol); Baker et al. 2020 (Temperature). **[Evidenzgrad A]**
+**Evidenz:** In der mittleren Lutealphase ist die Kerntemperatur in Ruhe und unter Belastung um 0,3–0,7 °C erhöht, die Schwitzschwelle liegt höher, die Zeit bis zur Erschöpfung bei **Hitze** (32 °C / 60 % rF) ist reduziert – **nicht** jedoch bei gemäßigten Bedingungen (20 °C). **Beleg:** Janse de Jonge et al. 2012 (MSSE, phasenverifiziert per Östradiol/Progesteron); Stachenfeld et al. 2000 (J Appl Physiol); Lei et al. 2017 (J Physiol); Baker et al. 2020 (Temperature). **[Evidenzgrad A]**
 
 **Engine-Regeln:**
 - **RF-03 (Hydration):** In der geschätzten Lutealphase wird der Hitze-Zuschlag der Flüssigkeitsformel (Hauptframework 14.2.1) **eine Temperaturstufe früher** aktiviert (z. B. "warm"-Staffel bereits ab ~22–23 °C statt 25 °C). Natrium-Hinweis (14.2) wird betont, da Aldosteron in der Lutealphase erhöht ist und die Flüssigkeitsregulation verändert (Giersch et al. 2020, Sports Medicine – Review zur Hydration bei Frauen).
@@ -249,20 +249,20 @@ Die Literatur zeigt teils veränderte Substratnutzung in der Lutealphase (tenden
 **Thermoregulation und Hydration**
 - Janse de Jonge, X.A.K. et al. (2012). Exercise performance over the menstrual cycle in temperate and hot, humid conditions. *Med Sci Sports Exerc*, 44(11), 2190–2198.
 - Janse de Jonge, X.A.K. (2003). Effects of the menstrual cycle on exercise performance. *Sports Medicine*, 33(11), 833–851.
-- Charkoudian, N., Johnson, J.M. (2000). Estrogen modifies the temperature effects of progesterone. *J Appl Physiol*, 88(5), 1643–1649.
+- Stachenfeld, N.S., Silva, C., Keefe, D.L. (2000). Estrogen modifies the temperature effects of progesterone. *J Appl Physiol*, 88(5), 1643–1649. (Bis zum 20.10.2026 hier Charkoudian & Johnson zugeschrieben — Titel, Band und Seiten gehören zu Stachenfeld et al., geprüft bei Crossref.)
 - Lei, T.H. et al. (2017). Influence of menstrual phase and arid vs. humid heat stress on autonomic and behavioural thermoregulation during exercise in trained but unacclimated women. *J Physiol*, 595(9), 2823–2837.
 - Baker, F.C. et al. (2020). Temperature regulation in women: Effects of the menstrual cycle. *Temperature*, 7(3), 226–262.
 - Giersch, G.E.W., Charkoudian, N., Stearns, R.L., Casa, D.J. (2020). Fluid Balance and Hydration Considerations for Women: Review and Future Directions. *Sports Medicine*, 50, 253–261.
 
 **HRV und Ruhepuls**
-- Living Systematic Review (2026). Wearable-Derived Heart Rate Variability Across the Menstrual Cycle, Hormonal Contraceptive Use, and Reproductive Life Stages in Females. *Sports Medicine* (Springer, online Januar 2026).
-- Fallbericht (2025). Heart Rate Variability Measurements Across the Menstrual Cycle and Oral Contraceptive Phases in Two Olympian Female Swimmers. *Sports*, 13(6), 185.
+- de Jager, E. et al. (2026), Living Systematic Review. Wearable-Derived Heart Rate Variability Across the Menstrual Cycle, Hormonal Contraceptive Use, and Reproductive Life Stages in Females. *Sports Medicine* (Springer, online Januar 2026).
+- Dupuit, M. et al. (2025), Fallbericht. Heart Rate Variability Measurements Across the Menstrual Cycle and Oral Contraceptive Phases in Two Olympian Female Swimmers. *Sports*, 13(6), 185.
 
 **REDs und Eisen**
 - Mountjoy, M. et al. (2023). 2023 International Olympic Committee's (IOC) consensus statement on Relative Energy Deficiency in Sport (REDs). *Br J Sports Med*, 57, 1073–1098.
 - Mountjoy, M. et al. (2014). The IOC consensus statement: beyond the Female Athlete Triad – RED-S. *Br J Sports Med*, 48, 491–497.
 - Gimunová, M. et al. (2022). The prevalence of menstrual cycle disorders in female athletes from different sports disciplines: a rapid review.
-- Systematisches Review (2024). Iron deficiency, supplementation, and sports performance in female athletes. *Journal of Sport and Health Science* (23 Studien, 669 Athletinnen).
+- Pengelly, M. et al. (2025), systematisches Review. Iron deficiency, supplementation, and sports performance in female athletes. *Journal of Sport and Health Science*, 14, 101009 (23 Studien, 669 Athletinnen).
 - Clénin, G.E. et al. (2015). Iron deficiency in sports – definition, influence on performance and therapy. Consensus statement of the Swiss Society of Sports Medicine. *Swiss Medical Weekly*.
 - Sinclair, L.M., Hinton, P.S. (2005). Prevalence of iron deficiency with and without anemia in recreationally active men and women. *J Am Diet Assoc*.
 
@@ -278,8 +278,8 @@ Die Literatur zeigt teils veränderte Substratnutzung in der Lutealphase (tenden
 
 **Perimenopause/Menopause**
 - Watson, S.L. et al. (2018). High-intensity resistance and impact training improves bone mineral density and physical function in postmenopausal women with osteopenia and osteoporosis: the LIFTMOR randomized controlled trial. *J Bone Miner Res*, 33, 211–220.
-- Meta-Analyse (2025). Optimal resistance training parameters for improving bone mineral density in postmenopausal women. *J Orthop Surg Res* (17 RCTs, 690 Teilnehmerinnen).
-- Review (2025). Exercise for Postmenopausal Bone Health – Can We Raise the Bar? *Current Osteoporosis Reports*.
+- Zhao, F. et al. (2025), Meta-Analyse. Optimal resistance training parameters for improving bone mineral density in postmenopausal women. *J Orthop Surg Res* (17 RCTs, 690 Teilnehmerinnen).
+- Kumar, S. et al. (2025), Review. Exercise for Postmenopausal Bone Health – Can We Raise the Bar? *Current Osteoporosis Reports*.
 
 **Forschungslage allgemein**
 - Cowley, E.S. et al. (2021). "Invisible Sportswomen": The Sex Data Gap in Sport and Exercise Science Research. *Women in Sport and Physical Activity Journal* (nur ~6 % der Studien ausschließlich an Frauen).

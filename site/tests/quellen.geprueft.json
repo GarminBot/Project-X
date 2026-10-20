@@ -1,0 +1,395 @@
+{
+  "stand": "2026-10-20",
+  "quellen": {
+    "10.1123/ijspp.5.3.276": {
+      "erst": "Seiler",
+      "jahr": 2010,
+      "zeitschrift": "International Journal of Sports Physiology and Performance"
+    },
+    "10.3389/fphys.2014.00033": {
+      "erst": "Stöggl",
+      "jahr": 2014,
+      "zeitschrift": "Frontiers in Physiology"
+    },
+    "10.1111/j.1600-0838.2012.01485.x": {
+      "erst": "Rønnestad",
+      "jahr": 2014,
+      "zeitschrift": "Scandinavian Journal of Medicine & Science in Sports"
+    },
+    "10.1111/sms.12016": {
+      "erst": "Rønnestad",
+      "jahr": 2014,
+      "zeitschrift": "Scandinavian Journal of Medicine & Science in Sports"
+    },
+    "10.2165/11319770-000000000-00000": {
+      "erst": "Issurin",
+      "jahr": 2010,
+      "zeitschrift": "Sports Medicine"
+    },
+    "10.55860/nbxv4075": {
+      "erst": "Kelemen",
+      "jahr": 2023,
+      "zeitschrift": "Scientific Journal of Sport and Performance"
+    },
+    "10.1109/tsmc.1976.5409179": {
+      "erst": "Calvert",
+      "jahr": 1976,
+      "zeitschrift": "IEEE Transactions on Systems, Man, and Cybernetics"
+    },
+    "10.1136/bjsports-2015-094758": {
+      "erst": "Saw",
+      "jahr": 2016,
+      "zeitschrift": "British Journal of Sports Medicine"
+    },
+    "10.1519/00124278-200102000-00019": {
+      "erst": "Foster",
+      "jahr": 2001,
+      "zeitschrift": "Journal of Strength and Conditioning Research"
+    },
+    "10.3389/fnins.2017.00612": {
+      "erst": "Haddad",
+      "jahr": 2017,
+      "zeitschrift": "Frontiers in Neuroscience"
+    },
+    "10.1016/j.jsams.2016.08.011": {
+      "erst": "Claudino",
+      "jahr": 2017,
+      "zeitschrift": "Journal of Science and Medicine in Sport"
+    },
+    "10.1007/s40279-026-02417-4": {
+      "erst": "Rebelo",
+      "jahr": 2026,
+      "zeitschrift": "Sports Medicine"
+    },
+    "10.3390/ijerph17217999": {
+      "erst": "Granero-Gallegos",
+      "jahr": 2020,
+      "zeitschrift": "International Journal of Environmental Research and Public Health"
+    },
+    "10.3390/ijerph181910299": {
+      "erst": "Manresa-Rocamora",
+      "jahr": 2021,
+      "zeitschrift": "International Journal of Environmental Research and Public Health"
+    },
+    "10.1249/mss.0b013e318279a10a": {
+      "erst": "Meeusen",
+      "jahr": 2013,
+      "zeitschrift": "Medicine & Science in Sports & Exercise"
+    },
+    "10.1123/ijspp.2019-0864": {
+      "erst": "Impellizzeri",
+      "jahr": 2020,
+      "zeitschrift": "International Journal of Sports Physiology and Performance"
+    },
+    "10.1016/j.clnu.2022.09.006": {
+      "erst": "Núñez-Cortés",
+      "jahr": 2022,
+      "zeitschrift": "Clinical Nutrition"
+    },
+    "10.1111/sms.12104": {
+      "erst": "Rønnestad",
+      "jahr": 2014,
+      "zeitschrift": "Scandinavian Journal of Medicine & Science in Sports"
+    },
+    "10.1007/s00421-010-1622-4": {
+      "erst": "Rønnestad",
+      "jahr": 2010,
+      "zeitschrift": "European Journal of Applied Physiology"
+    },
+    "10.1007/s40279-017-0835-7": {
+      "erst": "Blagrove",
+      "jahr": 2018,
+      "zeitschrift": "Sports Medicine"
+    },
+    "10.1007/s40279-014-0157-y": {
+      "erst": "Beattie",
+      "jahr": 2014,
+      "zeitschrift": "Sports Medicine"
+    },
+    "10.1007/bf00421333": {
+      "erst": "Hickson",
+      "jahr": 1980,
+      "zeitschrift": "European Journal of Applied Physiology and Occupational Physiology"
+    },
+    "10.1136/bjsports-2013-092538": {
+      "erst": "Lauersen",
+      "jahr": 2014,
+      "zeitschrift": "British Journal of Sports Medicine"
+    },
+    "10.1177/0363546511419277": {
+      "erst": "Petersen",
+      "jahr": 2011,
+      "zeitschrift": "The American Journal of Sports Medicine"
+    },
+    "10.1177/0363546506286866": {
+      "erst": "Griffin",
+      "jahr": 2006,
+      "zeitschrift": "The American Journal of Sports Medicine"
+    },
+    "10.1136/bjsports-2024-109380": {
+      "erst": "Schuster Brandt Frandsen",
+      "jahr": 2025,
+      "zeitschrift": "British Journal of Sports Medicine"
+    },
+    "10.1249/01.mss.0000074448.73931.11": {
+      "erst": "Mujika",
+      "jahr": 2003,
+      "zeitschrift": "Medicine & Science in Sports & Exercise"
+    },
+    "10.1249/mss.0b013e31806010e0": {
+      "erst": "Bosquet",
+      "jahr": 2007,
+      "zeitschrift": "Medicine & Science in Sports & Exercise"
+    },
+    "10.1371/journal.pone.0282838": {
+      "erst": "Wang",
+      "jahr": 2023,
+      "zeitschrift": "PLOS ONE"
+    },
+    "10.1152/japplphysiol.00663.2013": {
+      "erst": "Chapman",
+      "jahr": 2014,
+      "zeitschrift": "Journal of Applied Physiology"
+    },
+    "10.1123/ijsnem.2018-0256": {
+      "erst": "Saunders",
+      "jahr": 2019,
+      "zeitschrift": "International Journal of Sport Nutrition and Exercise Metabolism"
+    },
+    "10.1093/ajcn/51.2.241": {
+      "erst": "Mifflin",
+      "jahr": 1990,
+      "zeitschrift": "The American Journal of Clinical Nutrition"
+    },
+    "10.1093/ajcn/33.11.2372": {
+      "erst": "Cunningham",
+      "jahr": 1980,
+      "zeitschrift": "The American Journal of Clinical Nutrition"
+    },
+    "10.1371/journal.pone.0108460": {
+      "erst": "ten Haaf",
+      "jahr": 2014,
+      "zeitschrift": "PLoS ONE"
+    },
+    "10.1016/j.jshs.2023.10.010": {
+      "erst": "Herrmann",
+      "jahr": 2024,
+      "zeitschrift": "Journal of Sport and Health Science"
+    },
+    "10.1249/mss.0b013e31802ca597": {
+      "erst": "American College of Sports Medicine",
+      "jahr": 2007,
+      "zeitschrift": "Medicine & Science in Sports & Exercise"
+    },
+    "10.2903/j.efsa.2010.1459": {
+      "erst": "EFSA Panel on Dietetic Products",
+      "jahr": 2010,
+      "zeitschrift": "EFSA Journal"
+    },
+    "10.1007/s40279-014-0149-y": {
+      "erst": "Jones",
+      "jahr": 2014,
+      "zeitschrift": "Sports Medicine"
+    },
+    "10.1007/s40279-014-0148-z": {
+      "erst": "Jeukendrup",
+      "jahr": 2014,
+      "zeitschrift": "Sports Medicine"
+    },
+    "10.1136/bjsports-2014-093502": {
+      "erst": "Mountjoy",
+      "jahr": 2014,
+      "zeitschrift": "British Journal of Sports Medicine"
+    },
+    "10.1136/bjsports-2018-099193": {
+      "erst": "Mountjoy",
+      "jahr": 2018,
+      "zeitschrift": "British Journal of Sports Medicine"
+    },
+    "10.1136/bjsports-2023-106994": {
+      "erst": "Mountjoy",
+      "jahr": 2023,
+      "zeitschrift": "British Journal of Sports Medicine"
+    },
+    "10.1136/bjsports-2013-093240": {
+      "erst": "Melin",
+      "jahr": 2014,
+      "zeitschrift": "British Journal of Sports Medicine"
+    },
+    "10.3390/nu14091873": {
+      "erst": "Lundy",
+      "jahr": 2022,
+      "zeitschrift": "Nutrients"
+    },
+    "10.1152/japplphysiol.01177.2001": {
+      "erst": "Minetti",
+      "jahr": 2002,
+      "zeitschrift": "Journal of Applied Physiology"
+    },
+    "10.1152/jappl.1985.59.3.710": {
+      "erst": "Byrnes",
+      "jahr": 1985,
+      "zeitschrift": "Journal of Applied Physiology"
+    },
+    "10.1080/02640410600944584": {
+      "erst": "Konttinen",
+      "jahr": 2007,
+      "zeitschrift": "Journal of Sports Sciences"
+    },
+    "10.1519/jsc.0b013e31815f5831": {
+      "erst": "Konttinen",
+      "jahr": 2008,
+      "zeitschrift": "Journal of Strength and Conditioning Research"
+    },
+    "pmid:18974716": {
+      "erst": "Ascensão",
+      "jahr": 2008,
+      "zeitschrift": "The Journal of Sports Medicine and Physical Fitness"
+    },
+    "10.1136/bjsm.2005.018291": {
+      "erst": "Gobbi",
+      "jahr": 2005,
+      "zeitschrift": "British Journal of Sports Medicine"
+    },
+    "10.5812/asjsm.23805": {
+      "erst": "Simões",
+      "jahr": 2016,
+      "zeitschrift": "Asian Journal of Sports Medicine"
+    },
+    "10.1007/s40279-020-01319-3": {
+      "erst": "McNulty",
+      "jahr": 2020,
+      "zeitschrift": "Sports Medicine"
+    },
+    "10.3389/fspor.2023.1054542": {
+      "erst": "Colenso-Semple",
+      "jahr": 2023,
+      "zeitschrift": "Frontiers in Sports and Active Living"
+    },
+    "10.1113/jp287342": {
+      "erst": "Colenso-Semple",
+      "jahr": 2025,
+      "zeitschrift": "The Journal of Physiology"
+    },
+    "10.1016/j.jsams.2020.04.022": {
+      "erst": "Blagrove",
+      "jahr": 2020,
+      "zeitschrift": "Journal of Science and Medicine in Sport"
+    },
+    "10.1371/journal.pone.0149881": {
+      "erst": "Bruinvels",
+      "jahr": 2016,
+      "zeitschrift": "PLOS ONE"
+    },
+    "10.1249/mss.0b013e3182656f13": {
+      "erst": "Janse de Jonge",
+      "jahr": 2012,
+      "zeitschrift": "Medicine & Science in Sports & Exercise"
+    },
+    "10.2165/00007256-200333110-00004": {
+      "erst": "Janse de Jonge",
+      "jahr": 2003,
+      "zeitschrift": "Sports Medicine"
+    },
+    "10.1152/jappl.2000.88.5.1643": {
+      "erst": "Stachenfeld",
+      "jahr": 2000,
+      "zeitschrift": "Journal of Applied Physiology"
+    },
+    "10.1113/jp273176": {
+      "erst": "Lei",
+      "jahr": 2017,
+      "zeitschrift": "The Journal of Physiology"
+    },
+    "10.1080/23328940.2020.1735927": {
+      "erst": "Baker",
+      "jahr": 2020,
+      "zeitschrift": "Temperature"
+    },
+    "10.1007/s40279-019-01206-6": {
+      "erst": "Giersch",
+      "jahr": 2020,
+      "zeitschrift": "Sports Medicine"
+    },
+    "10.1007/s40279-025-02388-y": {
+      "erst": "de Jager",
+      "jahr": 2026,
+      "zeitschrift": "Sports Medicine"
+    },
+    "10.3390/sports13060185": {
+      "erst": "Dupuit",
+      "jahr": 2025,
+      "zeitschrift": "Sports"
+    },
+    "10.3390/ijerph192114243": {
+      "erst": "Gimunová",
+      "jahr": 2022,
+      "zeitschrift": "International Journal of Environmental Research and Public Health"
+    },
+    "10.1016/j.jshs.2024.101009": {
+      "erst": "Pengelly",
+      "jahr": 2025,
+      "zeitschrift": "Journal of Sport and Health Science"
+    },
+    "10.4414/smw.2015.14196": {
+      "erst": "Clénin",
+      "jahr": 2015,
+      "zeitschrift": "Swiss Medical Weekly"
+    },
+    "10.1016/j.jada.2005.03.005": {
+      "erst": "Sinclair",
+      "jahr": 2005,
+      "zeitschrift": "Journal of the American Dietetic Association"
+    },
+    "10.1177/2325967117718781": {
+      "erst": "Herzberg",
+      "jahr": 2017,
+      "zeitschrift": "Orthopaedic Journal of Sports Medicine"
+    },
+    "10.1177/0363546506295699": {
+      "erst": "Hewett",
+      "jahr": 2007,
+      "zeitschrift": "The American Journal of Sports Medicine"
+    },
+    "10.1136/bjsports-2022-106519": {
+      "erst": "White",
+      "jahr": 2023,
+      "zeitschrift": "British Journal of Sports Medicine"
+    },
+    "10.1007/s40279-020-01317-5": {
+      "erst": "Elliott-Sale",
+      "jahr": 2020,
+      "zeitschrift": "Sports Medicine"
+    },
+    "10.1002/jbmr.3284": {
+      "erst": "Watson",
+      "jahr": 2018,
+      "zeitschrift": "Journal of Bone and Mineral Research"
+    },
+    "10.1186/s13018-025-05890-1": {
+      "erst": "Zhao",
+      "jahr": 2025,
+      "zeitschrift": "Journal of Orthopaedic Surgery and Research"
+    },
+    "10.1007/s11914-025-00912-7": {
+      "erst": "Kumar",
+      "jahr": 2025,
+      "zeitschrift": "Current Osteoporosis Reports"
+    },
+    "10.1123/wspaj.2021-0028": {
+      "erst": "Cowley",
+      "jahr": 2021,
+      "zeitschrift": "Women in Sport and Physical Activity Journal"
+    },
+    "isbn:9781718203662": {
+      "erst": "Daniels",
+      "jahr": 2021,
+      "zeitschrift": "Human Kinetics"
+    },
+    "isbn:9781948006101": {
+      "erst": "Allen",
+      "jahr": 2019,
+      "zeitschrift": "VeloPress"
+    }
+  }
+}

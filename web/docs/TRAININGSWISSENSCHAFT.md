@@ -736,7 +736,7 @@ Kein Einzelsignal reicht – die App soll **Muster über Zeit**, nicht Einzelwer
 ### 8.1 Wissenschaftliche Basis
 
 - **Rønnestad & Mujika (2014, Review)** – konkurrierendes Krafttraining verbessert bei Ausdauerathleten nachweislich Laufökonomie, Radökonomie und Zeitfahrleistung, ohne die aerobe Kapazität zu beeinträchtigen.
-- **Beattie et al. (2017, Meta-Analyse)** – Krafttraining verbessert die Laufökonomie signifikant bei trainierten Läufern.
+- **Beattie et al. (2014, systematisches Review, Sports Medicine)** – Krafttraining verbessert die Laufökonomie signifikant bei trainierten Läufern.
 - **Interferenzeffekt (Hickson, 1980) ist real, aber steuerbar** – entscheidend ist **Trainingsart und Timing**, nicht ob überhaupt Kraft trainiert wird:
   - **Maximalkraft-orientiertes Training** (wenige Wiederholungen, hohe Last bzw. explosiv/plyometrisch) zeigt **weniger Interferenz** und den größten Ökonomie-Nutzen als klassisches Hypertrophietraining (hohe Wiederholungszahlen, muskuläre Ermüdung).
   - Zeitlicher Abstand zur nächsten harten Ausdauereinheit (idealerweise 6–8h+) minimiert Interferenz.
@@ -1462,7 +1462,7 @@ Der Beispiel-Workout "Rad Threshold" würde intern so kompiliert:
 - Claudino, J.G. et al. (2017). The countermovement jump to monitor neuromuscular status: A meta-analysis. *J Sci Med Sport*, 20(4), 397–402
 - Haddad, M. et al. (2017). Session-RPE Method for Training Load Monitoring: Validity, Ecological Usefulness, and Influencing Factors. *Front Neurosci*, 11, 612 (stützt R-49)
 - Rebelo, A. et al. (2026). Monitoring Training Effects in Athletes: A Multidimensional Framework for Decision-Making. *Sports Medicine*, 56(7), 1603–1624
-- Handgrip strength measurement protocols (2022). Systematic review and meta-regression, >3 Mio. Teilnehmer. *Clinical Nutrition*. PMID 36215867 (Protokollstandardisierung Grip-Messung)
+- Núñez-Cortés, R. et al. (2022). Handgrip strength measurement protocols — systematic review and meta-regression, >3 Mio. Teilnehmer. *Clinical Nutrition*. PMID 36215867 (Protokollstandardisierung Grip-Messung)
 - Granero-Gallegos, A. et al. (2020) & Manresa-Rocamora, A. et al. (2021). Meta-Analysen zu HRV-geführtem Ausdauertraining – kleine bis moderate Vorteile, keine konsistent großen Performance-Vorteile: stützt Mehrsignal-Prinzip (5.2) statt HRV-Einzelentscheid
 
 **MX-Coaching-Praxis (Evidenzgrad C – dokumentierte Praxis, kein Wirksamkeitsnachweis; stützt 16.4.7):**
@@ -1496,11 +1496,11 @@ Der Beispiel-Workout "Rad Threshold" würde intern so kompiliert:
 - Banister/Coggan-Modell – CTL/ATL/TSB als Belastungs-/Formsteuerung (Grundlage vieler Trainingsplattformen inkl. TrainingPeaks)
 - Rønnestad, Hansen & Ellefsen (2012, 2014, Scand J Med Sci Sports) – Block-Periodisierung (3:1-Verhältnis) vs. traditionelle Periodisierung bei trainierten Radfahrern
 - Mountjoy et al. (IOC-Konsensus-Statement, 2014/2018) – RED-S (Relative Energy Deficiency in Sport)
-- Melin et al. – LEAF-Q / LEAM-Q Screening-Fragebögen für Energieverfügbarkeit
+- Melin et al. (2014, LEAF-Q) / Lundy et al. (2022, LEAM-Q) – Screening-Fragebögen für Energieverfügbarkeit
 - Mujika & Padilla (2003, Med Sci Sports Exerc) – Wissenschaftliche Basis für Tapering-Strategien
-- Bosquet et al. (2007, Meta-Analyse) & aktuelle Meta-Analyse (2023, 14 Studien) – Effekt von Tapering auf Ausdauerleistung
+- Bosquet et al. (2007, Meta-Analyse) & Wang, Z. et al. (2023, PLOS ONE, Meta-Analyse, 14 Studien) – Effekt von Tapering auf Ausdauerleistung
 - Rønnestad & Mujika (2014, Scand J Med Sci Sports, Review) – Krafttraining zur Optimierung von Lauf-/Radökonomie bei Ausdauerathleten
-- Beattie et al. (2017, Sports Medicine, Meta-Analyse) – Effekt von Krafttraining auf Laufökonomie
+- Beattie et al. (2014, Sports Medicine, systematisches Review) – Effekt von Krafttraining auf Laufökonomie (bis zum 20.10.2026 hier als Meta-Analyse von 2017 geführt; bei Crossref gibt es sie so nicht)
 - Coggan, A. (Performance Management Chart / TSB-Konzept) – ursprünglich als Renn-/Peaking-Werkzeug konzipiert, nicht als tägliches Trainings-Gate
 - Coggan, A. & Allen, H. ("Training and Racing with a Power Meter") – NP, IF, VI, TSS als Standard-Leistungsmetriken
 - Vergleichsstudien Muskelschädigungs-Marker (CK/LDH) Radfahren vs. Laufen bei vergleichbarer Intensität – geringere exzentrische Belastung beim Radfahren als Erklärung

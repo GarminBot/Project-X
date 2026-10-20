@@ -1,0 +1,168 @@
+{
+  "_": "Das Quellenverzeichnis auf /wissenschaft#quellen (seit 20.10.2026). Je Eintrag nur der Schlüssel: DOI, sonst PMID, bei Büchern die ISBN. Autoren, Titel, Jahr und Zeitschrift holt `node werkzeug/quellen/erzeuge.cjs` bei Crossref bzw. PubMed und schreibt lib/quellen.ts — nie von Hand abtippen. `autoren` überschreibt nur, wo Crossref keine Autoren führt. Nur Quellen, die auch in den internen Trainingsgrundlagen stehen (tests/quellen.test.mjs).",
+  "gruppen": [
+    {
+      "titel": "Trainingssteuerung und Periodisierung",
+      "quellen": [
+        { "doi": "10.1123/ijspp.5.3.276" },
+        { "doi": "10.3389/fphys.2014.00033" },
+        { "doi": "10.1111/j.1600-0838.2012.01485.x" },
+        { "doi": "10.1111/sms.12016" },
+        { "doi": "10.2165/11319770-000000000-00000" },
+        { "doi": "10.55860/nbxv4075" },
+        { "doi": "10.1109/TSMC.1976.5409179" }
+      ]
+    },
+    {
+      "titel": "Belastung und Erholung",
+      "quellen": [
+        { "doi": "10.1136/bjsports-2015-094758" },
+        { "doi": "10.1519/00124278-200102000-00019" },
+        { "doi": "10.3389/fnins.2017.00612" },
+        { "doi": "10.1016/j.jsams.2016.08.011" },
+        { "doi": "10.1007/s40279-026-02417-4" },
+        { "doi": "10.3390/ijerph17217999" },
+        { "doi": "10.3390/ijerph181910299" },
+        { "doi": "10.1249/MSS.0b013e318279a10a", "autoren": "Meeusen, R., Duclos, M., Foster, C. et al." },
+        { "doi": "10.1123/ijspp.2019-0864" },
+        { "doi": "10.1016/j.clnu.2022.09.006" }
+      ]
+    },
+    {
+      "titel": "Krafttraining und Verletzungsvorbeugung",
+      "quellen": [
+        { "doi": "10.1111/sms.12104" },
+        { "doi": "10.1007/s00421-010-1622-4" },
+        { "doi": "10.1007/s40279-017-0835-7" },
+        { "doi": "10.1007/s40279-014-0157-y" },
+        { "doi": "10.1007/BF00421333" },
+        { "doi": "10.1136/bjsports-2013-092538" },
+        { "doi": "10.1177/0363546511419277" },
+        { "doi": "10.1177/0363546506286866" },
+        { "doi": "10.1136/bjsports-2024-109380" }
+      ]
+    },
+    {
+      "titel": "Tapering",
+      "quellen": [
+        { "doi": "10.1249/01.MSS.0000074448.73931.11" },
+        { "doi": "10.1249/mss.0b013e31806010e0" },
+        { "doi": "10.1371/journal.pone.0282838" }
+      ]
+    },
+    {
+      "titel": "Höhe und Hitze",
+      "quellen": [
+        { "doi": "10.1152/japplphysiol.00663.2013" },
+        { "doi": "10.1123/ijsnem.2018-0256" }
+      ]
+    },
+    {
+      "titel": "Ernährung, Energie und Flüssigkeit",
+      "quellen": [
+        { "doi": "10.1093/ajcn/51.2.241" },
+        { "doi": "10.1093/ajcn/33.11.2372" },
+        { "doi": "10.1371/journal.pone.0108460" },
+        { "doi": "10.1016/j.jshs.2023.10.010" },
+        { "doi": "10.1249/mss.0b013e31802ca597", "autoren": "American College of Sports Medicine, Sawka, M. N. et al." },
+        { "doi": "10.2903/j.efsa.2010.1459", "autoren": "EFSA Panel on Dietetic Products, Nutrition and Allergies (NDA)" },
+        { "doi": "10.1007/s40279-014-0149-y" },
+        { "doi": "10.1007/s40279-014-0148-z" },
+        { "doi": "10.1136/bjsports-2014-093502" },
+        { "doi": "10.1136/bjsports-2018-099193" },
+        { "doi": "10.1136/bjsports-2023-106994" },
+        { "doi": "10.1136/bjsports-2013-093240" },
+        { "doi": "10.3390/nu14091873" }
+      ]
+    },
+    {
+      "titel": "Bergauf und bergab",
+      "quellen": [
+        { "doi": "10.1152/japplphysiol.01177.2001" },
+        { "doi": "10.1152/jappl.1985.59.3.710" }
+      ]
+    },
+    {
+      "titel": "Motocross",
+      "quellen": [
+        { "doi": "10.1080/02640410600944584" },
+        { "doi": "10.1519/JSC.0b013e31815f5831" },
+        { "pmid": "18974716" },
+        { "doi": "10.1136/bjsm.2005.018291" },
+        { "doi": "10.5812/asjsm.23805" }
+      ]
+    },
+    {
+      "titel": "Athletinnen",
+      "teile": [
+        {
+          "titel": "Zyklus und Leistung",
+          "quellen": [
+            { "doi": "10.1007/s40279-020-01319-3" },
+            { "doi": "10.3389/fspor.2023.1054542" },
+            { "doi": "10.1113/JP287342" },
+            { "doi": "10.1016/j.jsams.2020.04.022" },
+            { "doi": "10.1371/journal.pone.0149881" }
+          ]
+        },
+        {
+          "titel": "Temperatur und Flüssigkeit",
+          "quellen": [
+            { "doi": "10.1249/MSS.0b013e3182656f13" },
+            { "doi": "10.2165/00007256-200333110-00004" },
+            { "doi": "10.1152/jappl.2000.88.5.1643" },
+            { "doi": "10.1113/JP273176" },
+            { "doi": "10.1080/23328940.2020.1735927" },
+            { "doi": "10.1007/s40279-019-01206-6" }
+          ]
+        },
+        {
+          "titel": "Herzfrequenzvariabilität",
+          "quellen": [
+            { "doi": "10.1007/s40279-025-02388-y" },
+            { "doi": "10.3390/sports13060185" }
+          ]
+        },
+        {
+          "titel": "Energie und Eisen",
+          "quellen": [
+            { "doi": "10.3390/ijerph192114243" },
+            { "doi": "10.1016/j.jshs.2024.101009" },
+            { "doi": "10.4414/smw.2015.14196" },
+            { "doi": "10.1016/j.jada.2005.03.005" }
+          ]
+        },
+        {
+          "titel": "Verletzung und Verhütung",
+          "quellen": [
+            { "doi": "10.1177/2325967117718781" },
+            { "doi": "10.1177/0363546506295699" },
+            { "doi": "10.1136/bjsports-2022-106519" },
+            { "doi": "10.1007/s40279-020-01317-5" }
+          ]
+        },
+        {
+          "titel": "Menopause und Knochen",
+          "quellen": [
+            { "doi": "10.1002/jbmr.3284" },
+            { "doi": "10.1186/s13018-025-05890-1" },
+            { "doi": "10.1007/s11914-025-00912-7" }
+          ]
+        },
+        {
+          "titel": "Forschungslage",
+          "quellen": [
+            { "doi": "10.1123/wspaj.2021-0028" }
+          ]
+        }
+      ]
+    },
+    {
+      "titel": "Bücher",
+      "quellen": [
+        { "isbn": "9781718203662", "autoren": "Daniels, J.", "jahr": 2021, "titel": "Daniels' Running Formula", "verlag": "Human Kinetics" },
+        { "isbn": "9781948006101", "autoren": "Allen, H., Coggan, A. R. & McGregor, S.", "jahr": 2019, "titel": "Training and Racing with a Power Meter", "verlag": "VeloPress" }
+      ]
+    }
+  ]
+}
