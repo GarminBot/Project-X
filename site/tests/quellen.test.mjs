@@ -80,5 +80,6 @@ test("im Export: jeder Eintrag mit Link auf /wissenschaft#quellen", { skip: exis
     else assert.ok(abschnitt.includes(q.isbn), `ISBN ${q.isbn} fehlt`);
   }
   assert.ok(html.includes('href="#quellen"'), "von den Grundsätzen führt kein Link ins Verzeichnis");
-  assert.doesNotMatch(abschnitt, /[?!][.]/, "ein Titel mit Fragezeichen bekam einen Punkt dazu");
+  // React trennt Textteile im Export mit leeren Kommentaren („Athletes?<!-- -->.“) — ohne sie vergleichen, sonst sieht die Prüfung den Fehler nie.
+  assert.doesNotMatch(abschnitt.split("<!-- -->").join(""), /[?!][.]/, "ein Titel mit Fragezeichen bekam einen Punkt dazu");
 });
