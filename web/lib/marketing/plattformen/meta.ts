@@ -5,8 +5,10 @@
 // Ein System-Benutzer im Business-Portfolio des Betreibers mit einem Token,
 // das nicht ablaeuft, und den Rechten ads_management, ads_read,
 // business_management, instagram_basic, instagram_content_publish,
-// pages_show_list, pages_read_engagement. Fuer das EIGENE Werbekonto und das
-// EIGENE Instagram-Konto reicht die Stufe „Limited Access“ — kein App-Review.
+// instagram_manage_comments, pages_show_list, pages_read_engagement. Fuer das
+// EIGENE Werbekonto und das EIGENE Instagram-Konto reicht die Stufe „Limited
+// Access“ — kein App-Review. instagram_manage_comments seit dem 20.10.2026:
+// ohne es liefert GET /<ig>/tags (die markierten Beitraege) nichts.
 // Das Token gibst du auf /admin/marketing/einstellungen ein; es liegt
 // verschluesselt in lib/marketing/zugaenge.ts.
 //
@@ -304,6 +306,79 @@ export async function instagramVeroeffentlichen(e: Pick<MarketingEinstellungen, 
   const r = await sende<{ id: string }>(`${ig}/media_publish`, { creation_id: container });
   const link = await hole<{ permalink?: string }>(r.id, { fields: "permalink" }).catch(() => ({ permalink: undefined }));
   return { mediaId: r.id, permalink: link.permalink ?? null };
+}
+
+// ── Markierte Beitraege (lib/instagramFreigabe.ts, seit dem 20.10.2026) ──────
+
+export type MarkierterBeitrag = {
+  mediaId: string;
+  /** IMAGE | VIDEO | CAROUSEL_ALBUM */
+  mediaType: string | null;
+  nutzer: string | null;
+  permalink: string | null;
+  beschriftung: string | null;
+  /** Das Bild zum Zeigen: media_url, bei Videos das Titelbild. Die Adresse laeuft ab — nie speichern. */
+  bildUrl: string | null;
+  zeit: string | null;
+};
+
+/** Mehr Seiten liest eine Suche nicht — 500 Beitraege; ist es mehr, gilt sie als unvollstaendig. */
+export const MARKIERUNGEN_SEITEN_MAX = 10;
+
+/**
+ * Die Beitraege, in denen jemand das Instagram-Konto von Sniixx markiert hat
+ * (GET /<ig>/tags). Private Beitraege liefert Meta nie. `media_url` kann bei
+ * Reels mit lizenzierter Musik fehlen — dann bleibt das Titelbild.
+ *
+ * Meta schickt hier weder `next` noch `previous`, nur Cursor (Doku der Kante
+ * „tags“) — weitergeblaettert wird von Hand. `vollstaendig` heisst: die Suche
+ * kam bis zum Ende. Nur eine vollstaendige Suche darf etwas als „weg“ zaehlen.
+ */
+export async function instagramMarkierungen(
+  e: Pick<MarketingEinstellungen, "konten">,
+  seitenMax = MARKIERUNGEN_SEITEN_MAX,
+): Promise<{ beitraege: MarkierterBeitrag[]; vollstaendig: boolean }> {
+  const ig = (e.konten.instagramKonto ?? "").replace(/\D/g, "");
+  if (!ig) throw new NichtVerbunden("Instagram (Konto-ID fehlt in den Einstellungen)");
+  type Z = { id?: string; media_type?: string; media_url?: string; thumbnail_url?: string; permalink?: string; timestamp?: string; username?: string; caption?: string };
+  const beitraege: MarkierterBeitrag[] = [];
+  const gesehen = new Set<string>();
+  let nach: string | null = null;
+  for (let seite = 0; seite < seitenMax; seite++) {
+    const r: { data?: Z[]; paging?: { cursors?: { after?: string } } } = await hole(`${ig}/tags`, {
+      fields: "id,media_type,media_url,thumbnail_url,permalink,timestamp,username,caption",
+      limit: "50",
+      ...(nach ? { after: nach } : {}),
+    });
+    const daten = r.data ?? [];
+    for (const z of daten) {
+      if (!z.id || gesehen.has(z.id)) continue;
+      gesehen.add(z.id);
+      beitraege.push({
+        mediaId: z.id,
+        mediaType: z.media_type ?? null,
+        nutzer: z.username ?? null,
+        permalink: z.permalink ?? null,
+        beschriftung: z.caption ?? null,
+        bildUrl: (z.media_type === "VIDEO" ? z.thumbnail_url : z.media_url) ?? z.thumbnail_url ?? null,
+        zeit: z.timestamp ?? null,
+      });
+    }
+    // Zu Ende ist die Suche erst ohne neuen Cursor. Eine kurze oder leere Seite
+    // MIT Cursor ist laut Doku normal — weiterblaettern.
+    const weiter: string | null = r.paging?.cursors?.after ?? null;
+    if (!weiter || weiter === nach) return { beitraege, vollstaendig: true };
+    nach = weiter;
+  }
+  return { beitraege, vollstaendig: false };
+}
+
+/** Der Instagram-Name des eigenen Kontos — fuer „@… folgen“ auf der Website. */
+export async function instagramKontoName(e: Pick<MarketingEinstellungen, "konten">): Promise<string | null> {
+  const ig = (e.konten.instagramKonto ?? "").replace(/\D/g, "");
+  if (!ig) return null;
+  const r = await hole<{ username?: string }>(ig, { fields: "username" });
+  return r.username ?? null;
 }
 
 export async function instagramEinsichten(mediaId: string): Promise<Record<string, number>> {

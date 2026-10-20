@@ -23,6 +23,9 @@
 //                      (pdf:einkaufsliste:2026-09-28, 28 Byte) — seit 28.09.
 //   bf:<j|n>:<uuid>    der Inhaber gibt eine Bewertung fuer die Website frei
 //                      oder nicht (41 Byte) — seit 18.10., nur fuer Admins
+//   ig:<j|n|w>:<uuid>  ein Instagram-Beitrag, der Sniixx markiert: zeigen,
+//                      nicht zeigen, von der Website nehmen (41 Byte) — seit
+//                      20.10., nur fuer Admins (lib/instagramFreigabe.ts)
 //   x                  schon gewaehlt — tut nichts
 import { leseMarker, markerAlsText, type ChatPdf, type MarkerErgebnis } from "./chatMarker";
 import { ohneDokumentVerweise } from "./internesWissen";
@@ -173,6 +176,8 @@ export type TastenDaten =
   | { art: "marketing"; entscheid: "ja" | "nein"; aktionId: string }
   /** Freigabe einer Bewertung fuer die Website — nur fuer Admins (entscheideBewertung in lib/bewertungFreigabe.ts, beide Bots). */
   | { art: "bewertung"; entscheid: "ja" | "nein"; bewertungId: string }
+  /** Ein Instagram-Beitrag fuer die Website — nur fuer Admins (entscheideInstagram in lib/instagramFreigabe.ts, beide Bots). */
+  | { art: "instagram"; entscheid: "ja" | "nein" | "weg"; beitragId: string }
   | { art: "erledigt" };
 
 /** Was ein Knopf meldet — oder null, wenn die Daten nicht von uns stammen. */
@@ -191,6 +196,8 @@ export function leseTastenDaten(daten: string | undefined): TastenDaten | null {
   if (mk) return { art: "marketing", entscheid: mk[1] === "j" ? "ja" : "nein", aktionId: mk[2] };
   const bf = /^bf:([jn]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(daten);
   if (bf) return { art: "bewertung", entscheid: bf[1] === "j" ? "ja" : "nein", bewertungId: bf[2] };
+  const ig = /^ig:([jnw]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(daten);
+  if (ig) return { art: "instagram", entscheid: ig[1] === "j" ? "ja" : ig[1] === "n" ? "nein" : "weg", beitragId: ig[2] };
   return null;
 }
 

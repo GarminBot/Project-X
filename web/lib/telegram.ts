@@ -182,6 +182,7 @@ export async function telegramAufruf(
   method:
     | "sendMessage"
     | "editMessageText"
+    | "editMessageCaption"
     | "editMessageReplyMarkup"
     | "sendPhoto"
     | "sendMediaGroup"
@@ -816,6 +817,14 @@ async function handleKnopf(k: NonNullable<TgUpdate["callback_query"]>) {
     // Hier landen die Knoepfe des Ersatzwegs (Marketing-Bot durfte nicht schreiben).
     const { entscheideBewertung } = await import("./bewertungFreigabe");
     const r = await entscheideBewertung(chatId, daten.bewertungId, daten.entscheid);
+    await quittiere(r.kurz.slice(0, 190));
+    return;
+  }
+  if (daten.art === "instagram") {
+    // Ein markierter Instagram-Beitrag — dieselbe Admin-Regel wie im
+    // Marketing-Bot; hier landen die Knoepfe des Ersatzwegs.
+    const { entscheideInstagram } = await import("./instagramFreigabe");
+    const r = await entscheideInstagram(chatId, daten.beitragId, daten.entscheid);
     await quittiere(r.kurz.slice(0, 190));
     return;
   }

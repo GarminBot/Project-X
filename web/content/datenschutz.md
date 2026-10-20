@@ -4,7 +4,7 @@ untertitel: Was Sniixx über dich speichert, wo es liegt, wer es sieht und wie d
 beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesundheits- und Trainingsdaten, Speicherort, Sprachmodelle, Löschung.
 ---
 
-Stand: 18. Oktober 2026
+Stand: 20. Oktober 2026
 
 ## Wer verantwortlich ist
 
@@ -44,7 +44,7 @@ Sniixx ist ein Trainingsbegleiter für Ausdauer- und Fitnesssport. Er liest dein
 
 ## Woher die Daten kommen
 
-Nur aus Quellen, die du selbst verbindest: Garmin, Strava, WHOOP, Oura, Polar, Suunto, COROS, Wahoo, Zwift, MyWhoosh, Google Health, Apple Health (über die Sniixx-Sync-App auf dem iPhone), Cronometer über Apple Health, Google-, Microsoft- und Apple-Kalender sowie Kalender-Abos, Telegram und WhatsApp. Für jede Verbindung speichert Sniixx nur die Zugangsschlüssel, die der jeweilige Dienst ausstellt — **verschlüsselt** (AES-256-GCM) und nie dein Passwort. Ausnahme Garmin, Zwift und MyWhoosh: dort gibt es keinen offiziellen Weg, das Passwort wird einmalig für die Anmeldung verwendet und nicht gespeichert; darauf wirst du beim Verbinden ausdrücklich hingewiesen.
+Nur aus Quellen, die du selbst verbindest: Garmin, Strava, WHOOP, Oura, Polar, Suunto, COROS, Wahoo, Zwift, MyWhoosh, Google Health, Apple Health (über die Sniixx-Sync-App auf dem iPhone), Cronometer über Apple Health, Google-, Microsoft- und Apple-Kalender sowie Kalender-Abos, Telegram und WhatsApp. Für jede Verbindung speichert Sniixx nur die Zugangsschlüssel, die der jeweilige Dienst ausstellt — **verschlüsselt** (AES-256-GCM) und nie dein Passwort. Ausnahme Garmin, Zwift und MyWhoosh: dort gibt es keinen offiziellen Weg, das Passwort wird einmalig für die Anmeldung verwendet und nicht gespeichert; darauf wirst du beim Verbinden ausdrücklich hingewiesen. Ohne dass du etwas verbindest, kommt nur eines zu Sniixx: ein Beitrag auf Instagram, in dem du Sniixx markierst (siehe „Wenn du Sniixx auf Instagram markierst").
 
 **Wohin Sniixx schreibt.** Auf deinen Wunsch überträgt Sniixx geplante Einheiten an deine Uhr oder deinen Trainingsdienst (Garmin, Wahoo, COROS oder Intervals.icu, für Intervals.icu mit dem Schlüssel, den du dort selbst erzeugst) und trägt Trainings in einen Kalender ein, den du dafür freigibst. Dorthin gehen dann Titel, Zeit und Aufbau der Einheit.
 
@@ -137,6 +137,7 @@ Alle Anbieter, die Daten in unserem Auftrag verarbeiten oder speichern, sind Auf
 - Sicherungen: Supabase sichert die Datenbank täglich und überschreibt die Sicherungen nach sieben Tagen. Vor Eingriffen an der Datenbank legt der Betreiber zusätzlich eine eigene Sicherung an. Gelöschte Daten verschwinden aus einer Sicherung erst, wenn diese abläuft oder gelöscht wird.
 - Einwilligung und AGB-Bestätigung: Zeitpunkt und Fassung, solange das Konto besteht.
 - Deine Bewertung: bis du sie im Profil löschst oder dein Konto löschst.
+- Ein Instagram-Beitrag, in dem du Sniixx markierst: solange der Betreiber noch nicht entschieden hat oder solange er auf der Website steht. Danach bleibt nur die Kennung des Beitrags.
 - Herkunft deiner Registrierung (Kampagnen-Angaben, Klick-Kennung, deine Antwort) und vorgemerkte Rückmeldungen an Werbeplattformen: bis zur Löschung des Kontos. Für die Bilanz des Marketings bleibt danach nur, über welchen Kanal ein Betrag bezahlt wurde — ohne Bezug zu dir.
 
 ## Trainingspartner und Runclubs
@@ -152,6 +153,14 @@ Nach zwei Wochen fragt Sniixx dich einmal im Chat, wie zufrieden du bist — ein
 **Auf der Website** erscheint deine Bewertung einzeln nur, wenn du zugestimmt hast **und** der Betreiber sie freigegeben hat: die Zahl, dein Text und der Monat — mit „mit Vornamen" zusätzlich dein Vorname und deine Sportart. Den Durchschnitt und die Anzahl rechnet Sniixx über alle Bewertungen, auch über deine, wenn du der einzelnen Anzeige nicht zugestimmt hast. Die Website liegt als Datei bei **GitHub** (GitHub, Inc., USA) in einem nicht öffentlichen Repository, gebaut wird sie bei Vercel; dorthin geht nur, was ohnehin auf der Website steht. Ältere Fassungen dieser Datei bleiben in der Versionsgeschichte des Repositorys, die nur der Betreiber sieht.
 
 Zurücknehmen kannst du deine Zustimmung jederzeit auf deiner Profilseite („Nicht mehr zeigen"); dort löschst du die Bewertung auch ganz. Die Website ist danach in der Regel innert einer Stunde nachgeführt. Löschst du dein Konto, verschwindet deine Bewertung mit.
+
+## Wenn du Sniixx auf Instagram markierst
+
+Markierst du das Instagram-Konto von Sniixx in einem öffentlichen Beitrag („Personen markieren"), sieht Sniixx diesen Beitrag über die Schnittstelle von **Instagram** (Meta Platforms Ireland Ltd., Irland) — so, wie er unter „Markiert" auf unserem Profil steht: deinen Instagram-Namen, das Bild, den Anfang der Beschreibung, das Datum und den Link. Private Beiträge, Stories und Erwähnungen nur im Text sieht Sniixx nicht. Du musst dafür kein Konto bei Sniixx haben. Der Betreiber bekommt den Beitrag als Nachricht in seinem Telegram (siehe „Wo die Daten liegen") und entscheidet, ob er auf sniixx.com erscheint.
+
+**Auf der Website erscheint dein Beitrag nur mit deinem Einverständnis** — markieren allein reicht nicht, wir fragen dich vorher per Direktnachricht. Dann stehen dort dein Instagram-Name, das Bild (verkleinert und ohne Metadaten wie den Aufnahmeort), der Monat und ein Link zu deinem Beitrag, die Beschreibung nicht. Das Bild legt Sniixx selbst auf die Website, bei **GitHub** und **Vercel** wie die Bewertungen; beim Besuch von sniixx.com wird deshalb nichts von Instagram geladen, erst ein Klick auf den Beitrag führt zu Instagram. Grundlage ist für die Anzeige dein Einverständnis (Art. 6 Abs. 1 a DSGVO; Art. 31 DSG), für das Sichten und die Nachricht an den Betreiber unser berechtigtes Interesse, auf Beiträge über Sniixx zu antworten (Art. 6 Abs. 1 f DSGVO).
+
+Zurücknehmen kannst du dein Einverständnis jederzeit, mit einer E-Mail an die Adresse oben oder einer Direktnachricht an Sniixx auf Instagram. Entfernst du die Markierung, löschst du den Beitrag oder stellst du dein Konto auf privat, nimmt Sniixx ihn von selbst von der Website, in der Regel innert weniger Stunden. Was nicht oder nicht mehr gezeigt wird, löscht Sniixx bis auf die Kennung des Beitrags bei Instagram — sie bleibt, damit derselbe Beitrag nicht noch einmal vorgelegt wird. Ältere Fassungen der Website bleiben in der Versionsgeschichte des Repositorys, die nur der Betreiber sieht.
 
 ## Wer Zugriff hat
 

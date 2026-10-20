@@ -4354,3 +4354,50 @@ export const bewertungen = pgTable(
   },
   (t) => [uniqueIndex("bewertungen_konto").on(t.userId), index("bewertungen_offen").on(t.gemeldetAm)],
 );
+
+/**
+ * Instagram-Beitraege, in denen jemand Sniixx markiert hat (20.10.2026,
+ * Migration 0115). Gefunden stuendlich ueber GET /<ig>/tags, gemeldet einmal
+ * im Marketing-Bot, entschieden mit EINEM Knopf: „Zeigen“ heisst, die Person
+ * ist einverstanden (Entscheid des Inhabers). Regeln in lib/instagram.ts,
+ * Ablauf in lib/instagramFreigabe.ts, die Website in lib/instagramWebsite.ts.
+ *
+ * Keine user_id — die Personen sind keine Konten von Sniixx. Was nicht
+ * gezeigt wird oder wieder weg ist, verliert Name, Link und Beschriftung
+ * (lib/instagramRepo.ts); nur media_id bleibt, damit nicht neu gefragt wird.
+ */
+export const instagramBeitraege = pgTable(
+  "instagram_beitraege",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Die Kennung des Beitrags bei Instagram — eindeutig, also nie zweimal gemeldet. */
+    mediaId: text("media_id").notNull().unique(),
+    /** Instagram-Name ohne @ — null, sobald der Beitrag nicht (mehr) gezeigt wird. */
+    nutzer: text("nutzer"),
+    /** https://www.instagram.com/p/…/ — null wie nutzer. */
+    permalink: text("permalink"),
+    /** bild | video | album */
+    art: text("art").notNull(),
+    /** Der Anfang der Beschreibung, nur fuer die Nachricht an den Inhaber — nie auf der Website. */
+    beschriftung: text("beschriftung"),
+    /** Wann die Person ihn gepostet hat (laut Instagram). */
+    veroeffentlichtAm: timestamp("veroeffentlicht_am", { withTimezone: true }),
+    gefundenAm: timestamp("gefunden_am", { withTimezone: true }).notNull().defaultNow(),
+    /** Die letzte Suche, die ihn enthielt. */
+    zuletztGesehenAm: timestamp("zuletzt_gesehen_am", { withTimezone: true }),
+    /** Seit welcher VOLLSTAENDIGEN Suche er fehlt — weg erst nach zweien (lib/instagram.ts istVerschwunden). */
+    vermisstSeit: timestamp("vermisst_seit", { withTimezone: true }),
+    /** neu | gemeldet | frei | nicht | entfernt */
+    status: text("status").notNull().default("neu"),
+    gemeldetAm: timestamp("gemeldet_am", { withTimezone: true }),
+    entschiedenAm: timestamp("entschieden_am", { withTimezone: true }),
+    entferntAm: timestamp("entfernt_am", { withTimezone: true }),
+    /** inhaber (Knopf) | instagram (Markierung entfernt, Beitrag geloescht oder privat) */
+    entferntGrund: text("entfernt_grund"),
+    /** Die Nachricht an den Inhaber: { chatId, messageId, bot, foto } — nur der Absender kann sie umschreiben. */
+    telegram: jsonb("telegram"),
+    /** Was davon im Repo der Website liegt: { bild, breite, hoehe, commit } — bis die Dateien wieder weg sind. */
+    website: jsonb("website"),
+  },
+  (t) => [index("instagram_beitraege_status").on(t.status)],
+);

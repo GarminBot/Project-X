@@ -263,6 +263,151 @@ test("GitHub: Artikel nur unter site/content/wissen, bestehender mit sha ersetzt
   await assert.rejects(() => GH.artikelSchreiben(E, "../../web/proxy", "x", "y"), /Slug/);
 });
 
+// ── Instagram-Markierungen (lib/instagramFreigabe.ts, seit dem 20.10.2026) ────
+
+test("Instagram: markierte Beitraege ueber /tags — Felder, Cursor von Hand, zu Ende erst ohne neuen Cursor", async () => {
+  netzMit([
+    json({
+      data: [
+        { id: "m1", media_type: "IMAGE", media_url: "https://scontent.cdninstagram.com/1.jpg", permalink: "https://www.instagram.com/p/AAAAA1/", timestamp: "2026-10-19T08:00:00+0000", username: "lea", caption: "Mit sniixx" },
+        { id: "m2", media_type: "VIDEO", media_url: "https://scontent.cdninstagram.com/2.mp4", thumbnail_url: "https://scontent.cdninstagram.com/2.jpg", permalink: "https://www.instagram.com/reel/BBBBB2/", username: "max" },
+      ],
+      paging: { cursors: { before: "b1", after: "c1" } },
+    }),
+    // Eine leere Seite MIT neuem Cursor ist laut Doku normal — weiterblaettern.
+    json({ data: [], paging: { cursors: { after: "c2" } } }),
+    json({ data: [{ id: "m3", media_type: "CAROUSEL_ALBUM", media_url: "https://scontent.cdninstagram.com/3.jpg", permalink: "https://www.instagram.com/p/CCCCC3/", username: "ana" }] }),
+  ]);
+  const r = await M.instagramMarkierungen(E);
+  assert.equal(r.vollstaendig, true);
+  assert.deepEqual(
+    r.beitraege.map((b) => [b.mediaId, b.nutzer, b.bildUrl]),
+    [
+      ["m1", "lea", "https://scontent.cdninstagram.com/1.jpg"],
+      ["m2", "max", "https://scontent.cdninstagram.com/2.jpg"],
+      ["m3", "ana", "https://scontent.cdninstagram.com/3.jpg"],
+    ],
+    "bei einem Video das Titelbild, nie die Videodatei",
+  );
+  const erste = new URL(aufrufe[0].url);
+  assert.equal(erste.pathname, "/v26.0/999/tags");
+  assert.match(erste.searchParams.get("fields"), /username/);
+  assert.equal(erste.searchParams.get("after"), null);
+  assert.equal(new URL(aufrufe[1].url).searchParams.get("after"), "c1");
+  assert.equal(new URL(aufrufe[2].url).searchParams.get("after"), "c2");
+  assert.equal(aufrufe.length, 3);
+});
+
+test("Instagram: an der Seitengrenze ist eine Suche unvollstaendig — und nimmt damit nichts von der Website", async () => {
+  netzMit([
+    json({ data: [{ id: "a", media_type: "IMAGE", username: "x", permalink: "https://www.instagram.com/p/AAAAA1/" }], paging: { cursors: { after: "k1" } } }),
+    json({ data: [{ id: "b", media_type: "IMAGE", username: "y", permalink: "https://www.instagram.com/p/BBBBB1/" }], paging: { cursors: { after: "k2" } } }),
+  ]);
+  const r = await M.instagramMarkierungen(E, 2);
+  assert.equal(r.vollstaendig, false);
+  assert.equal(r.beitraege.length, 2);
+  // Derselbe Cursor zweimal ist das Ende, keine Endlosschleife.
+  netzMit([json({ data: [], paging: { cursors: { after: "z" } } }), json({ data: [], paging: { cursors: { after: "z" } } })]);
+  assert.equal((await M.instagramMarkierungen(E)).vollstaendig, true);
+  assert.equal(aufrufe.length, 2);
+  await assert.rejects(() => M.instagramMarkierungen({ konten: { ...E.konten, instagramKonto: "" } }), /Konto-ID fehlt/);
+});
+
+const UUID_A = "11111111-2222-4333-8444-555555555555";
+const UUID_B = "66666666-7777-4888-8999-aaaaaaaaaaaa";
+const UUID_C = "bbbbbbbb-cccc-4ddd-8eee-ffffffffffff";
+
+test("GitHub: Instagram-Datei und Bilder in EINEM Commit — Blobs, ein Baum auf der Spitze, Zweig ohne force nachgezogen", async () => {
+  netzMit([
+    json({ sha: "blob-a400" }),
+    json({ sha: "blob-a800" }),
+    // Was im Ordner liegt: B soll nicht bleiben, C bleibt, die fremde Datei fasst er nie an.
+    json([
+      { name: `${UUID_B}-400.webp`, type: "file" },
+      { name: `${UUID_B}-800.webp`, type: "file" },
+      { name: `${UUID_C}-400.webp`, type: "file" },
+      { name: `${UUID_C}-800.webp`, type: "file" },
+      { name: "LIESMICH.md", type: "file" },
+    ]),
+    json({ object: { sha: "spitze1" } }),
+    json({ tree: { sha: "baum1" } }),
+    json({ sha: "baum2" }),
+    json({ sha: "commit1" }),
+    json({ object: { sha: "commit1" } }),
+  ]);
+  const r = await GH.instagramSchreiben(
+    E,
+    {
+      json: '{"konto":"sniixx","beitraege":[]}\n',
+      bilder: [
+        { name: `${UUID_A}-400.webp`, daten: new Uint8Array([1, 2, 3]) },
+        { name: `${UUID_A}-800.webp`, daten: new Uint8Array([4, 5, 6]) },
+      ],
+      behalten: [`${UUID_C}-400.webp`, `${UUID_C}-800.webp`],
+    },
+    "Instagram: 2 Beiträge",
+  );
+  assert.deepEqual(r, { commit: "commit1", geloescht: [`${UUID_B}-400.webp`, `${UUID_B}-800.webp`] });
+  const pfad = (i) => new URL(aufrufe[i].url).pathname;
+  assert.equal(pfad(0), "/repos/fynn/sniixx/git/blobs");
+  assert.equal(JSON.parse(aufrufe[0].init.body).encoding, "base64");
+  assert.equal(Buffer.from(JSON.parse(aufrufe[0].init.body).content, "base64").toString("hex"), "010203");
+  assert.equal(pfad(2), "/repos/fynn/sniixx/contents/site/public/instagram");
+  assert.equal(pfad(3), "/repos/fynn/sniixx/git/ref/heads/main");
+  const baum = JSON.parse(aufrufe[5].init.body);
+  assert.equal(baum.base_tree, "baum1");
+  assert.deepEqual(
+    baum.tree.map((e) => [e.path, e.sha ?? (e.content ? "inhalt" : null)]),
+    [
+      [`site/public/instagram/${UUID_A}-400.webp`, "blob-a400"],
+      [`site/public/instagram/${UUID_A}-800.webp`, "blob-a800"],
+      ["site/content/instagram.json", "inhalt"],
+      [`site/public/instagram/${UUID_B}-400.webp`, null],
+      [`site/public/instagram/${UUID_B}-800.webp`, null],
+    ],
+    "weg kommt, was nicht bleiben soll — nur Bilder nach dem Muster, nur was es gibt",
+  );
+  assert.deepEqual(JSON.parse(aufrufe[6].init.body).parents, ["spitze1"]);
+  assert.equal(aufrufe[7].init.method, "PATCH");
+  assert.equal(pfad(7), "/repos/fynn/sniixx/git/refs/heads/main");
+  assert.equal(JSON.parse(aufrufe[7].init.body).force, false, "nie mit Gewalt: ein fremder Commit geht nie verloren");
+  assert.equal(aufrufe.length, 8, "EIN Commit, EIN Nachziehen");
+});
+
+test("GitHub: hat jemand den Zweig weitergeschoben (422), baut der Adapter auf der neuen Spitze — und Fremdes schreibt er nie", async () => {
+  netzMit([
+    json({ message: "Not Found" }, 404),
+    json({ object: { sha: "spitze1" } }),
+    json({ tree: { sha: "baum1" } }),
+    json({ sha: "baumA" }),
+    json({ sha: "commitA" }),
+    json({ message: "Update is not a fast forward" }, 422),
+    json({ object: { sha: "spitze2" } }),
+    json({ tree: { sha: "baum2" } }),
+    json({ sha: "baumB" }),
+    json({ sha: "commitB" }),
+    json({ object: { sha: "commitB" } }),
+  ]);
+  const r = await GH.instagramSchreiben(E, { json: '{"konto":null,"beitraege":[]}\n', bilder: [], behalten: [] }, "Instagram: leer");
+  assert.equal(r.commit, "commitB");
+  assert.deepEqual(r.geloescht, [], "ohne Ordner (404) nichts zu loeschen");
+  // 0 der Ordner, 1–5 der erste Versuch (bis zum 422), 6 die neue Spitze, 7 ihr Commit, 8 der neue Baum, 9 der neue Commit.
+  assert.equal(JSON.parse(aufrufe[8].init.body).base_tree, "baum2");
+  assert.deepEqual(JSON.parse(aufrufe[9].init.body).parents, ["spitze2"]);
+  // Dreimal 422: dann gibt er auf, statt zu erzwingen.
+  // Je Versuch neue Antworten — eine Response laesst sich nur einmal lesen.
+  const einmal = () => [json({ object: { sha: "s" } }), json({ tree: { sha: "t" } }), json({ sha: "b" }), json({ sha: "c" }), json({ message: "Update is not a fast forward" }, 422)];
+  netzMit([json([]), ...einmal(), ...einmal(), ...einmal()]);
+  await assert.rejects(() => GH.instagramSchreiben(E, { json: "{}", bilder: [], behalten: [] }, "x"), (err) => err instanceof PlattformFehler && err.status === 422);
+  assert.ok(!aufrufe.some((a) => a.init?.body && JSON.parse(a.init.body).force === true));
+  // Nur Bildnamen nach dem Muster, nur gueltiges JSON.
+  for (const name of ["../../web/proxy.ts", `${UUID_A}-400.png`, "logo.webp"]) {
+    await assert.rejects(() => GH.instagramSchreiben(E, { json: "{}", bilder: [{ name, daten: new Uint8Array([1]) }], behalten: [] }, "x"), /Bildname/);
+    await assert.rejects(() => GH.instagramSchreiben(E, { json: "{}", bilder: [], behalten: [name] }, "x"), /Bildname/);
+  }
+  await assert.rejects(() => GH.instagramSchreiben(E, { json: "kein json", bilder: [], behalten: [] }, "x"));
+});
+
 // ── Rueckmeldungen gegen die Datenbank ────────────────────────────────────
 
 test("Rueckmeldungen: Meta aelter als 7 Tage wird uebersprungen, fehlende Conversion-Aktion auch, der Rest gesendet", async () => {

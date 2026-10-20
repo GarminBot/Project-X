@@ -25,6 +25,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { marketingAktionen } from "@/db/schema";
 import { publicAppUrl } from "../appUrl";
+import type { Knopf } from "../instagram";
 import { getAdminTelegramZiele } from "../repo";
 import { TelegramApiError, telegramAufruf, type TelegramBot } from "../telegram";
 import { eigeneBilder } from "./aktionen";
@@ -34,6 +35,8 @@ import { ROLLE_VON, type RolleId } from "./rollen";
 import { marketingBot, SCHLUESSEL_HINWEIS, START_HINWEIS } from "./telegramBot";
 
 export const FREIGABEN_JE_TAKT = 5;
+/** Telegram nimmt unter einem Bild hoechstens 1024 Zeichen (lib/instagram.ts haelt die Meldung darunter). */
+const BILDTEXT_MAX = 1024;
 
 const kurz = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
@@ -71,7 +74,13 @@ const neuerVersand = (): Versand => ({ bot: marketingBot(), hinweis: null });
  * setzt voraus, dass die Bilder ueber der Nachricht stehen).
  */
 async function anInhaber(v: Versand, method: "sendMessage" | "sendPhoto" | "sendMediaGroup", params: Record<string, unknown>) {
-  const mitHinweis = (p: Record<string, unknown>) => (v.hinweis && typeof p.text === "string" ? { ...p, text: `${p.text}\n\n${v.hinweis}` } : p);
+  // Der Hinweis gehoert unter den Text — bei einem Bild mit Text (Instagram-Meldung) unter die Bildunterschrift, die hoechstens 1024 Zeichen tragen darf.
+  const mitHinweis = (p: Record<string, unknown>) => {
+    if (!v.hinweis) return p;
+    if (typeof p.text === "string") return { ...p, text: `${p.text}\n\n${v.hinweis}` };
+    if (typeof p.caption === "string") return { ...p, caption: `${kurz(p.caption, Math.max(0, BILDTEXT_MAX - v.hinweis.length - 2))}\n\n${v.hinweis}` };
+    return p;
+  };
   try {
     return await telegramAufruf(method, mitHinweis(params), v.bot);
   } catch (err) {
@@ -284,4 +293,46 @@ export async function schliesseBewertungsNachricht(t: { chatId?: number; message
     { chat_id: t.chatId, message_id: t.messageId, text: kurz(text, 4000), reply_markup: { inline_keyboard: [] }, disable_web_page_preview: true },
     senderBot(t),
   ).catch((err) => console.warn("[Bewertung] Nachricht liess sich nicht umschreiben:", err instanceof Error ? err.message : err));
+}
+
+// ── INSTAGRAM (lib/instagramFreigabe.ts, seit dem 20.10.2026) ────────────────
+//
+// Dieselbe Bot-Regel wie fuer jede Freigabe. Der Beitrag kommt als BILD mit
+// Text und Knoepfen in EINER Nachricht (sendPhoto mit caption): Telegram holt
+// das Bild selbst von Instagrams Adresse. Klappt das nicht (die Adresse ist
+// abgelaufen, Telegram kommt nicht hin), dieselbe Meldung ohne Bild — der Knopf
+// „Beitrag öffnen“ zeigt es dann. Umgeschrieben wird ein Bild mit
+// editMessageCaption, ein Text mit editMessageText; `foto` am Vermerk sagt,
+// welches. Die Knoepfe tragen "ig:<j|n|w>:<id>" (lib/telegramTasten.ts).
+
+export type InstagramVermerk = { chatId: number; messageId: number | null; bot: TelegramBot; foto: boolean };
+
+/** Ein markierter Beitrag an den Inhaber. null = kein Admin-Konto mit Telegram. */
+export async function meldeInstagramAnInhaber(text: string, knoepfe: Knopf[][], bildUrl: string | null): Promise<InstagramVermerk | null> {
+  const ziele = await getAdminTelegramZiele().catch(() => []);
+  if (!ziele.length) return null;
+  const v = neuerVersand();
+  const chatId = ziele[0].chatId;
+  const reply_markup = { inline_keyboard: knoepfe };
+  if (bildUrl) {
+    try {
+      const r = (await anInhaber(v, "sendPhoto", { chat_id: chatId, photo: bildUrl, caption: kurz(text, BILDTEXT_MAX), reply_markup })) as { message_id?: number };
+      return { chatId, messageId: r?.message_id ?? null, bot: v.bot, foto: true };
+    } catch (err) {
+      console.warn("[Instagram] Bild nicht gesendet — die Meldung geht ohne:", err instanceof Error ? err.message : err);
+    }
+  }
+  const r = (await anInhaber(v, "sendMessage", { chat_id: chatId, text: kurz(text, 4000), reply_markup, disable_web_page_preview: true })) as { message_id?: number };
+  return { chatId, messageId: r?.message_id ?? null, bot: v.bot, foto: false };
+}
+
+/** Nach dem Entscheid: Text mit Ergebnis, die neuen Knoepfe (oft keine) — mit dem Bot, der gesendet hat. */
+export async function schliesseInstagramNachricht(t: unknown, text: string, knoepfe: Knopf[][]): Promise<void> {
+  const v = t as { chatId?: number; messageId?: number | null; bot?: unknown; foto?: unknown } | null;
+  if (!v?.chatId || !v.messageId) return;
+  const reply_markup = { inline_keyboard: knoepfe };
+  const aufruf = v.foto
+    ? telegramAufruf("editMessageCaption", { chat_id: v.chatId, message_id: v.messageId, caption: kurz(text, BILDTEXT_MAX), reply_markup }, senderBot(v))
+    : telegramAufruf("editMessageText", { chat_id: v.chatId, message_id: v.messageId, text: kurz(text, 4000), reply_markup, disable_web_page_preview: true }, senderBot(v));
+  await aufruf.catch((err) => console.warn("[Instagram] Nachricht liess sich nicht umschreiben:", err instanceof Error ? err.message : err));
 }

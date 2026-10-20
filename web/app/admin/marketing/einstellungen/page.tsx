@@ -5,6 +5,7 @@
 // verschluesselt abgelegt und nie wieder angezeigt — nur ob sie da sind.
 
 import { requireAdmin } from "@/lib/auth";
+import { instagramLage, type InstagramLage } from "@/lib/instagramRepo";
 import {
   kostenManuellAction,
   marketingBotTestAction,
@@ -53,6 +54,34 @@ function Text({ name, label, wert, hilfe }: { name: string; label: string; wert?
 
 const GUT = "text-emerald-700 dark:text-emerald-400";
 const SCHLECHT = "text-rose-700 dark:text-rose-400";
+
+/**
+ * Die Suche nach markierten Instagram-Beitraegen (lib/instagramFreigabe.ts) —
+ * eine Zeile, damit nach dem Verbinden sichtbar ist, ob sie laeuft. Braucht
+ * am Token zusaetzlich instagram_manage_comments (ANLEITUNG-MARKETING.md 5).
+ */
+function InstagramZeile({ lage }: { lage: InstagramLage }) {
+  const s = lage.suche;
+  const z = lage.zahlen;
+  return (
+    <p className="text-[12.5px] leading-relaxed text-muted">
+      <span className="font-semibold text-ink">Instagram-Markierungen:</span>{" "}
+      {!s ? (
+        "noch nie gesucht — der Takt sucht stündlich, sobald Meta verbunden ist und die Instagram-Konto-ID oben steht."
+      ) : s.ergebnis === "fehler" ? (
+        <span className={SCHLECHT}>
+          Fehler {zeit(s.am)}: {s.text}
+        </span>
+      ) : s.ergebnis === "wartet" ? (
+        `wartet (${zeit(s.am)}): ${s.text}`
+      ) : (
+        `zuletzt gesucht ${zeit(s.am)}: ${s.text}.`
+      )}{" "}
+      {z.frei} gezeigt, {z.gemeldet} {z.gemeldet === 1 ? "wartet" : "warten"} auf dein Ja oder Nein im Marketing-Bot
+      {lage.ohneBild ? `, ${lage.ohneBild} freigegeben ohne Bild (folgt mit dem nächsten Takt)` : ""}.
+    </p>
+  );
+}
 
 /** Die Karte „Marketing-Bot (Telegram)“ — Lage aus getMe/getWebhookInfo, zwei Knoepfe. Zeigt nie den Schluessel. */
 function MarketingBotKarte({ bot }: { bot: MarketingBotLage }) {
@@ -139,7 +168,14 @@ function MarketingBotKarte({ bot }: { bot: MarketingBotLage }) {
 export default async function Einstellungen({ searchParams }: { searchParams: Promise<{ meldung?: string; fehler?: string }> }) {
   await requireAdmin();
   const { meldung, fehler } = await searchParams;
-  const [offen, e, v, schluessel, bot] = await Promise.all([offeneFreigaben(), ladeEinstellungen(), verbindungen(), schluesselLage(), marketingBotLage()]);
+  const [offen, e, v, schluessel, bot, ig] = await Promise.all([
+    offeneFreigaben(),
+    ladeEinstellungen(),
+    verbindungen(),
+    schluesselLage(),
+    marketingBotLage(),
+    instagramLage().catch(() => null),
+  ]);
   const ueberAbo = ROLLEN.filter((r) => e.motor[r.id] === "abo");
   const k = e.konten;
   const vorgabe = routeMarketing("stark", null);
@@ -285,6 +321,7 @@ export default async function Einstellungen({ searchParams }: { searchParams: Pr
                   </SubmitButton>
                 </form>
               )}
+              {p === "meta" && ig && <InstagramZeile lage={ig} />}
             </div>
           ))}
         </div>

@@ -130,6 +130,14 @@ export async function handleMarketingTelegramUpdate(update: TgUpdate): Promise<v
       await quittiere(r.kurz.slice(0, 190));
       return;
     }
+    if (daten?.art === "instagram" && k.from?.id && (!chat?.type || chat.type === "private")) {
+      // Ein markierter Instagram-Beitrag (lib/instagramFreigabe.ts) — nachgeladen
+      // aus demselben Grund: jenes Modul nimmt istAdminTelegram von hier.
+      const { entscheideInstagram } = await import("../instagramFreigabe");
+      const r = await entscheideInstagram(k.from.id, daten.beitragId, daten.entscheid);
+      await quittiere(r.kurz.slice(0, 190));
+      return;
+    }
     if (!daten || daten.art !== "marketing" || !k.from?.id || (chat?.type && chat.type !== "private")) {
       await quittiere();
       return;
