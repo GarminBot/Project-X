@@ -4,6 +4,8 @@
 
 **Nachtrag 26.09.2026:** alle Fotos in der Schweiz aufgenommen (Ort im Manifest, Wächter), ein Panorama-Band als Bildpause, und die Parallaxe läuft wieder. Sie stand seit dem 21.09. still, **Abschnitt 10**.
 
+**Nachtrag 20.10.2026:** die Kacheln der Sportarten tragen Fotos, die Fynn selbst gewählt hat — sechs davon aus dem Ausland, damit gilt die Schweiz-Regel für `sport-*` nicht mehr; Hyrox und Fitness sind nicht mehr Sprung und Kletterer. „Skifahren (Langlauf)“ heisst „Langlauf“. **Abschnitt 11.**
+
 **Stand davor:** 2026-09-16 · **Status:** Phase 0 bis 4 gebaut und abgenommen. Geruest, Texte, Bilder, Feinschliff und die Wechsel-Vorbereitung. **Der offene Punkt aus Phase 3 ist geloest:** mit `"framework": null` faellt Vercels Next-Builder weg, der den Export nach unserem Build Command neu erzeugt hatte — die Startseite liefert jetzt 66'560 statt 172'413 Zeichen und kein einziges Skript aus. 54 Waechter gruen. **Offen ist nur noch eine Einstellung:** `app.sniixx.com` dem App-Projekt zuweisen (Punkt 1.1 der [WECHSEL-CHECKLISTE.md](WECHSEL-CHECKLISTE.md)). Danach ist der Wechsel ein Abend.
 
 **Entschieden am 15.09.2026:** Richtung A mit Schibsted Grotesk und der Wortmarke „sniixx" (die beiden i in Grün) als Logo. Keine Fotos, kein Video, kein fremdes Logo — Bilder sind ausschliesslich Screenshots aus einem Demo-Konto und selbst gesetzte Grafiken (als HTML, nicht als SVG — Abschnitt 4 sagt warum). Die Vorschau der zwei Richtungen liegt als Artefakt vor (claude.ai/artifact/VrwhehNPeCDfJF1XZ2hhsE).
@@ -222,3 +224,30 @@ Offen ist noch **M9** (dein Text, fünf bis acht Sätze — kann auch später ko
 - Website-Tests 73 von 73 grün nach `npm run build` (vorher 10 übersprungen ohne Export), tsc 0, Lint 0 Fehler (die bekannte `<img>`-Warnung). Drei Gegenproben für die neuen Wächter, jede rot und danach byte-gleich zurück.
 - Playwright gegen den Export: 7 Seiten bei 1440 hell und dunkel, 390 hell und dunkel und 320. Kein seitliches Rollen, keine Konsolenfehler, keine 4xx, alle Fotos geladen. Sichtprüfung der Köpfe, des Panoramas (Handy, dunkel, weniger Bewegung) und der Kacheln.
 - **Nicht verifizierbar hier:** Lighthouse (die Seite ist durch die detailreicheren Fotos schwerer), Firefox (dort zeigen Scroll-Animationen den Endzustand), echte Geräte.
+
+## 11. Die Kacheln der Sportarten, von Fynn gewählt (20.10.2026)
+
+**Auftrag, wörtlich:** „die bilder gefallen mir hier noch nicht. für jede sportart, zeige mir verschiedene passende fotos, und ich wähle dann aus.“
+
+**So gewählt:** Neun Auswahlbögen mit 11–16 Vorschlägen je Sportart, von Auge vorsortiert aus rund 2'700 freien Unsplash-Fotos; das heutige Foto stand jeweils daneben. Fynn wählte acht neue, Fussball blieb. Danach erst die Ortsprüfung: sechs der acht liegen nicht in der Schweiz. Auf die Rückfrage, ob die Regel aus Abschnitt 10 bleibt: „Deine Wahl so nehmen“.
+
+| Kachel | Foto | Ort laut Fotoseite |
+|---|---|---|
+| Laufsport | Läuferin am Zugersee, Ilia Bronskiy | Zug ZG |
+| Radsport | Rennvelofahrer vor dem Gipfel, Urs Golling (Maloja Pushbikers) | Grossglockner-Hochalpenstrasse, Österreich |
+| Mountainbike | Trail vom Jochpass zum Engstlensee, Kay Liedl | Jochpass BE (Unsplash: Wolfenschiessen) |
+| Triathlon | Schwimmstart, Markus Spiske | Erlangen, Deutschland |
+| Hyrox | Ausfallschritte mit Sandsack, Grace Anne Bobadilla | Brisbane, Australien |
+| Fitness | Klimmzug, Edgar Chaparro | Albuquerque, USA |
+| Fussball | unverändert, Janosch Jost | Bronschhofen SG |
+| Motocross | Fahrer 351 in der Kurve, viklundvisuals | ohne Ortsangabe |
+| Langlauf | Langläufer von oben, Tom Dils | Mount Van Hoevenberg, USA |
+
+**Was sich damit geändert hat:**
+- **Punkt 3 aus Abschnitt 10 ist überholt:** Hyrox und Fitness tragen nicht mehr den Sprung in Basel und den Kletterer bei Nendaz.
+- **Die Schweiz-Regel gilt für die Kacheln nicht mehr, für alle anderen Fotos weiter.** Bei `sport-*` steht der Ort wie auf der Fotoseite als „<Ort>, <Land>“ oder „ohne Ortsangabe“ (`tests/fotos.test.mjs`).
+- **Kein Text behauptet mehr „alle in der Schweiz“:** /ueber („Die meisten …, einige Fotos der Sportarten im Ausland“), `QUELLEN.md`, die Bildliste der Marketing-Rollen (Land in Klammern) und ihre ANWEISUNG.md. Ein neuer Test hält den Satz auf /ueber am Manifest.
+- **„Skifahren (Langlauf)“ heisst „Langlauf“** — in `web/lib/framework.ts`, also in App und Website zugleich.
+- **Das Foto-Werkzeug:** `--nur-manifest` überspringt Fotos, deren Dateien schon da sind (kein Original nötig), und QUELLEN.md behält deren Ladedatum. Unsplash prüft seit Oktober mit Anubis; wie man ein Original trotzdem lädt, steht im Kopf von `verarbeite.cjs`.
+
+**Verifiziert:** Website 169/169 mit Export, tsc und Lint ohne Fehler; die App-Tests rund um site/, Marketing und Sportarten grün. Drei Gegenproben für die Ort-Wächter rot. Playwright gegen den Export bei 1440, 390 und 320, hell und dunkel: alle neun Kacheln geladen, kein seitliches Rollen. Die acht neuen Fotos sind zusammen etwas leichter als die alten (564 statt 596 KB).
