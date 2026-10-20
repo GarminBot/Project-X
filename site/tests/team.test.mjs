@@ -158,7 +158,7 @@ test("im Export: beide mit Foto auf Startseite, /ueber und im Impressum", { skip
     }
   }
   const ueber = readFileSync(path.join(OUT, "ueber.html"), "utf8");
-  assert.ok(ueber.includes("Laufen, Rennvelo, Fussball"), "der Steckbrief fehlt auf /ueber");
+  assert.ok(ueber.includes("Fussball seit über 15 Jahren, Laufen, Rennvelo"), "der Steckbrief fehlt auf /ueber");
   assert.ok(ueber.includes("Ironman-WM auf Hawaii"), "Erichs Erfolge fehlen auf /ueber");
   assert.match(ueber, /Die Fotos von Fynn Zumstein und Erich Kohler stellen die beiden selbst zur Verfügung/, "die Bildnachweise sagen nicht, woher die Porträts kommen");
   const impressum = readFileSync(path.join(OUT, "impressum.html"), "utf8");

@@ -14,7 +14,9 @@
 # Nur, was stimmt: keine Zitate, die niemand gesagt hat, keine Erfahrung, die
 # niemand bestätigt hat. Fynns Rennvelo hat Fynn am 18.10.2026 bestätigt, alles
 # Weitere (Sport, Erfahrung, Erfolge, wer welches Gespräch führt) haben Fynn
-# und Erich am 19.10.2026 geschrieben, Erich hat seine Angaben freigegeben.
+# und Erich am 19.10.2026 geschrieben, Erich hat seine Angaben freigegeben;
+# Fynns Sportarten (Fussball zuerst), seine Ausbildung und „keine Rennen,
+# kein Team“ am 20.10.2026.
 # Beide Steckbriefe haben dieselben Zeilen in derselben Reihenfolge (Wunsch:
 # „Es kann die selbe Zeile sein“, tests/team.test.mjs).
 # Keine Adresse, kein Wohnort (tests/inhaber.test.mjs).
@@ -29,12 +31,13 @@ rolle: Gründer
 rechtlich: Inhaber
 foto: fynn
 zeile: Bei Sniixx | Programmierung, App und System
-zeile: Sport | Laufen, Rennvelo, Fussball
+zeile: Sport | Fussball seit über 15 Jahren, Laufen, Rennvelo
 zeile: Erfahrung | seit Jahren in der Programmierung
+zeile: Ausbildung | Gymnasium, angehender Linienpilot
 zeile: Im Gespräch | Technik und Einrichtung
 zeile: Erreichbar | [info@sniixx.com](mailto:info@sniixx.com)
 
-Hat Sniixx gegründet und programmiert es: die App, die Planung und den Coach. Er läuft, fährt Rennvelo und spielt Fussball — und trainiert selbst mit Sniixx.
+Hat Sniixx gegründet und programmiert es: die App, die Planung und den Coach. Er spielt seit über 15 Jahren Fussball, läuft und fährt Rennvelo — und trainiert selbst mit Sniixx.
 
 ## Erich Kohler
 
@@ -42,7 +45,8 @@ rolle: Mitgründer
 foto: erich
 zeile: Bei Sniixx | Regeln, Sportwissenschaft, Trainingslehre
 zeile: Sport | Triathlon, Laufen, Rad, MTB, Ski, Snowboard
-zeile: Erfahrung | über 30 Jahre, ehemals J+S-Experte
+zeile: Erfahrung | über 30 Jahre
+zeile: Ausbildung | ehemals J+S-Experte
 zeile: Im Gespräch | Training, Ziele und Hintergründe
 zeile: Erreichbar | [info@sniixx.com](mailto:info@sniixx.com)
 
