@@ -20,6 +20,8 @@ import Preise from "@/components/Preise";
 import BewertungenAbschnitt from "@/components/Bewertungen";
 import BewertungsHinweis from "@/components/BewertungsHinweis";
 import { leseBewertungen, zeigeBewertungen } from "@/lib/bewertungen";
+import InstagramReihe from "@/components/InstagramReihe";
+import { leseInstagram, START_HOECHSTENS, zeigeInstagram } from "@/lib/instagram";
 import TeamAbschnitt from "@/components/TeamAbschnitt";
 import Telegram from "@/components/Telegram";
 import UspLeiste from "@/components/UspLeiste";
@@ -149,6 +151,8 @@ export default function StartSeite() {
   const preise = inhalt("preise.md");
   const bewertungen = leseBewertungen();
   const bewertungenKopf = inhalt("start/bewertungen.md").kopf;
+  const instagram = leseInstagram();
+  const instagramKopf = inhalt("instagram.md").kopf;
   const wissen = inhalt("start/wissen.md").kopf;
   const neuste = neusteArtikel(3);
   const fragen = startFragen();
@@ -429,10 +433,25 @@ export default function StartSeite() {
         den Preisen: wer hier liest, entscheidet gleich. Unter drei Bewertungen
         und ohne content/bewertungen.json kein Abschnitt.
       */}
-      {zeigeBewertungen(bewertungen) && (
+      {/*
+        Darin, seit dem 20.10.2026, die Instagram-Beitraege, in denen uns jemand
+        markiert hat — die neusten vier, ab drei (site/lib/instagram.ts).
+        Entscheid des Inhabers: Entwurf B, Stimmen und Bilder an einer Stelle.
+        Stehen die Bewertungen einmal nicht da, traegt die Reihe einen eigenen
+        Abschnitt — ein Kopf „Nach zwei Wochen gefragt.“ ueber Instagram-Bildern
+        waere falsch.
+      */}
+      {zeigeBewertungen(bewertungen) ? (
         <Abschnitt id="bewertungen" kicker={bewertungenKopf.kicker} titel={bewertungenKopf.titel} einleitung={bewertungenKopf.untertitel}>
           <BewertungenAbschnitt stand={bewertungen} hoechstens={6} alleLink />
+          {zeigeInstagram(instagram) && <InstagramReihe stand={instagram} hoechstens={START_HOECHSTENS} />}
         </Abschnitt>
+      ) : (
+        zeigeInstagram(instagram) && (
+          <Abschnitt id="instagram" kicker={instagramKopf.allein_kicker} titel={instagramKopf.allein_titel}>
+            <InstagramReihe stand={instagram} hoechstens={START_HOECHSTENS} allein />
+          </Abschnitt>
+        )
       )}
 
       {/* 11. Preise — die Zahlen kommen aus dem Code */}

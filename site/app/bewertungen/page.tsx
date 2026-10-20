@@ -3,6 +3,8 @@ import BewertungenAbschnitt from "@/components/Bewertungen";
 import Markdown from "@/components/Markdown";
 import { UnterseiteKopf, unterseiteMetadata } from "@/components/Unterseite";
 import { leseBewertungen, zeigeBewertungen } from "@/lib/bewertungen";
+import InstagramReihe from "@/components/InstagramReihe";
+import { leseInstagram, zeigeInstagram } from "@/lib/instagram";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
 import { slug } from "@/lib/slug";
@@ -23,11 +25,14 @@ export default function BewertungenSeite() {
   const { kopf, text } = inhalt("bewertungen.md");
   const { teile } = abschnitte(text);
   const stand = leseBewertungen();
+  // Darunter alle Instagram-Beitraege, die gezeigt werden duerfen (seit 20.10.2026, ab drei).
+  const instagram = leseInstagram();
   return (
     <>
       <UnterseiteKopf kopf={kopf} />
       <section className="mx-auto w-full max-w-[1280px] px-5 pb-8 sm:px-8">
         {zeigeBewertungen(stand) ? <BewertungenAbschnitt stand={stand} /> : <p className="hebe max-w-[52ch] text-[18px] leading-[1.5] text-tinte">{kopf.leer}</p>}
+        {zeigeInstagram(instagram) && <InstagramReihe stand={instagram} />}
       </section>
       <div className="mx-auto w-full max-w-[1280px] px-5 pb-8 pt-8 sm:px-8">
         {teile.map((t) => (
