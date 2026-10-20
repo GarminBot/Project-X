@@ -387,7 +387,7 @@ test("die Website: Bilder ohne Metadaten in zwei Breiten, Datei und Bilder in EI
     assert.equal(nochmal.ok, false);
   });
 
-  await t.test("zwei gleichzeitige Veroeffentlichungen: die zweite wartet, solange die erste schreibt", async () => {
+  await t.test("zwei gleichzeitige Veroeffentlichungen: die zweite wartet, solange die erste schreibt", { timeout: 60_000 }, async () => {
     await frei(36);
     let drin;
     let loslassen;
@@ -400,8 +400,13 @@ test("die Website: Bilder ohne Metadaten in zwei Breiten, Datei und Bilder in EI
     };
     const erste = veroeffentlicheInstagram({ ...opts, schreiber: langsam });
     await imSchreiben;
-    const zweite = await veroeffentlicheInstagram({ ...opts, schreiber: langsam });
+    // Die zweite schreibt SCHNELL: ohne Sperre kaeme sie bis zum Commit (und
+    // der Test faellt). Mit dem langsamen Schreiber blieb sie in der Gegenprobe
+    // vom 20.10.2026 haengen, statt rot zu werden.
+    const commitsVorher = commits.length;
+    const zweite = await veroeffentlicheInstagram({ ...opts, schreiber });
     assert.equal(zweite, "ein anderer Aufruf schreibt gerade");
+    assert.equal(commits.length, commitsVorher, "waehrend die erste schreibt, kein zweiter Commit");
     loslassen();
     assert.match(await erste, /auf der Website/);
   });
