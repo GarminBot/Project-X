@@ -15,12 +15,14 @@ import { FILM } from "@/lib/film";
  * das sonst nur das kleine Dreieck), haelt das andere Format an und laesst
  * beim Drehen des Handys das andere Format uebernehmen.
  *
- * Mittig, Bild und Bildunterschrift in derselben Breite (Fynn, 19.10.2026: „auf
- * dem Handy nicht mittig“ — das Hochformat ist auf 78 svh begrenzt und damit
- * oft schmaler als die Spalte).
+ * Mittig (Fynn, 19.10.2026: „auf dem Handy nicht mittig“ — das Hochformat ist
+ * auf 78 svh begrenzt und damit oft schmaler als die Spalte).
  *
- * Eine Textfassung darunter gab es kurz ("Der Film als Text") — Fynn, 19.10.2026:
- * „nimm ‚der film als text‘ raus“. Vorleser hoeren den Namen des Videos.
+ * Unter dem Film steht nichts. Eine Textfassung gab es kurz ("Der Film als
+ * Text") — Fynn, 19.10.2026: „nimm ‚der film als text‘ raus“. Die
+ * Bildunterschrift („68 Sekunden, mit Ton. Die App-Ansichten … Demo-Konto.“)
+ * ebenso — Fynn, 20.10.2026: „nimm die ganze zeile raus“. Vorleser hoeren den
+ * Namen des Videos, mit Laenge und Ton.
  */
 export default function Film({ className = "" }: { className?: string }) {
   const name = `Der Sniixx-Film, ${FILM.sekunden} Sekunden, mit Ton`;
@@ -52,9 +54,6 @@ export default function Film({ className = "" }: { className?: string }) {
           <source src={FILM.quer.video} type="video/mp4" />
         </video>
       </div>
-      <figcaption className="mt-3 text-[13px] text-grau">
-        {FILM.sekunden} Sekunden, mit Ton. Die App-Ansichten im Film stammen aus dem Demo-Konto.
-      </figcaption>
     </figure>
   );
 }

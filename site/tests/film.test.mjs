@@ -141,10 +141,13 @@ test("kein eigener Knopf, die Leiste des Browsers bleibt, der Film steht mittig"
   // Laptop nichts zum Abspielen.
   assert.ok(!/<button\b/.test(KOMPONENTE), "Film.tsx hat wieder einen eigenen Knopf");
   assert.equal((KOMPONENTE.match(/^\s*controls\s*$/gm) ?? []).length, 2, "beide Videos brauchen controls");
-  // Mittig, Text darunter in derselben Breite (Fynn: „auf dem Handy nicht mittig“).
+  // Mittig (Fynn: „auf dem Handy nicht mittig“).
   assert.match(KOMPONENTE, /<figure className=\{\["mx-auto /, "der Film steht nicht mittig");
-  // Der Name des Videos ist das, was ein Vorleser hoert ("Der Film als Text"
-  // hat Fynn am 19.10.2026 herausgenommen).
+  // Unter dem Film steht nichts: "Der Film als Text" hat Fynn am 19.10.2026
+  // herausgenommen, die Bildunterschrift („68 Sekunden, mit Ton …“) am
+  // 20.10.2026 („nimm die ganze zeile raus“).
+  assert.ok(!/<figcaption\b/.test(KOMPONENTE), "unter dem Film steht wieder eine Bildunterschrift");
+  // Der Name des Videos ist das, was ein Vorleser hoert.
   assert.equal((KOMPONENTE.match(/aria-label=\{`\$\{name\}, (Hoch|Quer)format`\}/g) ?? []).length, 2, "ein Video hat keinen Namen");
 });
 

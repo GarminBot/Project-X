@@ -135,6 +135,8 @@ export default function StartSeite() {
   const vergleich = inhalt("start/vergleich.md").kopf;
   const hero = inhalt("start/hero.md");
   const geraete = inhalt("start/geraete.md").kopf;
+  const verbindungen = (geraete.im_einsatz ?? "").split("·").map((s) => s.trim()).filter(Boolean);
+  if (verbindungen.length === 0) throw new Error("Startseite: content/start/geraete.md führt die Liste im_einsatz nicht mehr — die vierte Zahl wäre 0.");
   const fakten = abschnitte(inhalt("start/fakten.md").text);
   const problem = inhalt("start/problem.md");
   const schritte = inhalt("start/schritte.md");
@@ -227,20 +229,20 @@ export default function StartSeite() {
         <Film className="hebe" />
       </Abschnitt>
 
-      {/* 3. Drei Zahlen aus dem Code und die Geraete mit Stand. */}
+      {/*
+        3. Vier Zahlen aus dem Code. Die vierte zaehlt die Liste im Einsatz
+        (content/start/geraete.md) und nennt sie. Bis zum 20.10.2026 stand die
+        Liste als Textleiste neben drei Zahlen — Fynn: „ich würde es durch eine
+        andere zahl ersetzen“, gewaehlt aus drei Varianten: „8 Verbindungen“.
+        Nur, was im Einsatz ist (Entscheid 18.10.2026) — was vorbereitet ist,
+        steht mit Stand auf /geraete.
+      */}
       <section className="border-b border-linie">
-        <div className="staffel mx-auto grid w-full max-w-[1280px] gap-10 px-5 py-12 sm:grid-cols-2 sm:px-8 sm:py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.4fr)] lg:gap-8">
+        <div className="staffel mx-auto grid w-full max-w-[1280px] gap-10 px-5 py-12 sm:grid-cols-2 sm:px-8 sm:py-16 lg:grid-cols-4 lg:gap-8">
           <Zahl wert={ZAHLEN.plan_tage} einheit="Tage" text="im Voraus geplant, Tag für Tag — und jeden Tag nachgerechnet." />
           <Zahl wert={ZAHLEN.sportarten_anzahl} text="Sportarten mit echter Trainingslogik, einzeln oder kombiniert." />
           <Zahl wert={ZAHLEN.probezeit_tage} einheit="Tage" text="Probezeit ohne Karte. Sie beginnt, wenn die Einrichtung fertig ist." />
-          {/* Nur, was im Einsatz ist (Entscheid 18.10.2026) — was vorbereitet ist, steht mit Stand auf /geraete. */}
-          <div className="hebe self-end space-y-2 text-[14px] leading-[1.55] text-grau lg:border-l lg:border-linie lg:pl-8">
-            {geraete.im_einsatz && (
-              <p>
-                <span className="font-semibold text-tinte">Im Einsatz</span> {geraete.im_einsatz}
-              </p>
-            )}
-          </div>
+          <Zahl wert={verbindungen.length} text={`Verbindungen im Einsatz: ${verbindungen.join(", ")}.`} />
         </div>
       </section>
 
