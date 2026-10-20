@@ -137,7 +137,7 @@ export const SPORTS: { id: Sport; label: string; evidenceNote?: string }[] = [
     evidenceNote:
       "Das Belastungsprofil ist MX-spezifisch peer-reviewed belegt (16.4.5: durchgehend hohe Herzfrequenz, Griffkraftverlust nach der Moto). Die Trainingssteuerung darauf — Drills, Belastungsrechnung, Wochenstruktur — bleibt dokumentierte Praxis, nicht streng belegt.",
   },
-  { id: "ski", label: "Skifahren (Langlauf)" },
+  { id: "ski", label: "Langlauf" },
 ];
 
 export const LEVELS: { id: Level; label: string; description: string }[] = [

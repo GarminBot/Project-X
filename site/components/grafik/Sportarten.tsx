@@ -25,7 +25,7 @@ const FOTO: Record<string, FotoName> = {
   "Fitness / Allgemein": "sport-fitness",
   Fussball: "sport-fussball",
   Motocross: "sport-motocross",
-  "Skifahren (Langlauf)": "sport-langlauf",
+  Langlauf: "sport-langlauf",
 };
 
 const STUFEN = ["Einsteiger", "Amateur", "Elite"];
