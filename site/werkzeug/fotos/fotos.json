@@ -59,84 +59,82 @@
  },
  {
   "name": "sport-laufsport",
-  "unsplash": "f7ewIFSg96Y",
-  "fotograf": "Alain Rouiller",
-  "ort": "Martigny VS",
+  "unsplash": "KYrEV5K3ERY",
+  "fotograf": "Ilia Bronskiy",
+  "ort": "Zug ZG",
   "seiten": 0.8,
   "breiten": [
    1200,
    800,
    500
   ],
-  "fokus": "72% 50%",
-  "alt": "Zwei Menschen joggen auf einem Schotterweg an der Dranse bei Martigny, unter Kiefern und im Sommerlicht.",
-  "qualitaet": 34
+  "fokus": "50% 62%",
+  "alt": "Eine Läuferin auf dem Uferweg am Zugersee zwischen zwei gestutzten Bäumen, dahinter der See im warmen Licht."
  },
  {
   "name": "sport-radsport",
-  "unsplash": "rmYiwuuQ7NY",
-  "fotograf": "Rapha Wilde",
-  "ort": "Zürich",
+  "unsplash": "5-3-Rjd0d_U",
+  "fotograf": "Urs Golling (Maloja Pushbikers)",
+  "ort": "Grossglockner-Hochalpenstrasse, Österreich",
   "seiten": 0.8,
   "breiten": [
    800,
    500
   ],
-  "fokus": "42% 50%",
-  "alt": "Ein Radfahrer mit Helm auf einem Rennrad, mitgezogen fotografiert auf dem Turbinenplatz in Zürich, der Hintergrund verwischt."
+  "fokus": "80% 50%",
+  "alt": "Ein Rennvelofahrer im roten Trikot steht an der Grossglockner-Hochalpenstrasse, hinter ihm ein verschneiter Gipfel."
  },
  {
   "name": "sport-mountainbike",
-  "unsplash": "Nvvmuwm5hUw",
-  "fotograf": "Nathanaël Desmeules",
-  "ort": "Leysin VD",
+  "unsplash": "AtDCLyqdCD4",
+  "fotograf": "Kay Liedl",
+  "ort": "Jochpass BE",
   "seiten": 0.8,
   "breiten": [
    800,
    500
   ],
-  "fokus": "50% 38%",
-  "alt": "Ein Mountainbiker in roter Jacke springt über eine Kante, unter ihm das Tal und verschneite Gipfel bei Leysin."
+  "fokus": "50% 50%",
+  "alt": "Ein Mountainbiker mit Rucksack fährt den Trail vom Jochpass hinunter, unten der Engstlensee und die Berge."
  },
  {
   "name": "sport-triathlon",
-  "unsplash": "1qHcXlmMdtw",
-  "fotograf": "Nathanaël Desmeules",
-  "ort": "Schweiz",
+  "unsplash": "p33USAasLp0",
+  "fotograf": "Markus Spiske",
+  "ort": "Erlangen, Deutschland",
   "seiten": 0.8,
   "breiten": [
    800,
    500
   ],
-  "fokus": "50% 62%",
-  "alt": "Ein Schwimmer im Kraulzug holt Luft, mit Brille und Badekappe, das Wasser spritzt um ihn."
+  "fokus": "50% 30%",
+  "alt": "Triathlon in Erlangen: ein dichtes Feld von Schwimmern im Wasser, daneben gelbe Bojen und ein Begleitboot, hinten eine Brücke."
  },
  {
   "name": "sport-hyrox",
-  "unsplash": "qsYRwpM-S58",
-  "fotograf": "Emanuel Kionke",
-  "ort": "Basel",
+  "unsplash": "S2u10SEGh_Y",
+  "fotograf": "Grace Anne Bobadilla",
+  "ort": "Brisbane, Australien",
   "seiten": 0.8,
   "breiten": [
    800,
    500
   ],
-  "fokus": "50% 42%",
-  "alt": "Ein Athlet in Shorts und Laufschuhen springt weit in die Luft, über ihm Wolken, unter ihm eine Betonmauer in Basel."
+  "fokus": "50% 50%",
+  "alt": "Ein Athlet macht Ausfallschritte mit einem schweren Sandsack auf den Schultern, hinter ihm weitere Starter im Wettkampf."
  },
  {
   "name": "sport-fitness",
-  "unsplash": "st6wsr25wOI",
-  "fotograf": "Yente Van Eynde",
-  "ort": "Nendaz VS",
+  "unsplash": "sHfo3WOgGTU",
+  "fotograf": "Edgar Chaparro",
+  "ort": "Albuquerque, USA",
   "seiten": 0.8,
   "breiten": [
    800,
    500
   ],
-  "fokus": "62% 55%",
-  "alt": "Ein Kletterer mit freiem Oberkörper zieht sich an einer sonnigen Felswand bei Nendaz hoch, das Seil läuft neben ihm.",
-  "qualitaet": 36
+  "fokus": "50% 20%",
+  "alt": "Schwarzweiss: ein Mann mit nacktem Oberkörper zieht sich an der Klimmzugstange hoch, von hinten fotografiert."
  },
  {
   "name": "sport-fussball",
@@ -153,29 +151,29 @@
  },
  {
   "name": "sport-motocross",
-  "unsplash": "6XRB4ULpt40",
-  "fotograf": "Leon Z.",
-  "ort": "Luzern",
+  "unsplash": "DRZSodn4PO4",
+  "fotograf": "viklundvisuals",
+  "ort": "ohne Ortsangabe",
   "seiten": 0.8,
   "breiten": [
    800,
    500
   ],
-  "fokus": "50% 55%",
-  "alt": "Ein Motocross-Fahrer in orange-schwarzer Ausrüstung am dunklen Waldrand, dahinter verschneite Berge."
+  "fokus": "80% 50%",
+  "alt": "Ein Motocross-Fahrer mit der Startnummer 351 legt sich in die Kurve, Erde spritzt auf, dahinter ein Zaun."
  },
  {
   "name": "sport-langlauf",
-  "unsplash": "08lyoyhqxnE",
-  "fotograf": "Stéphane Fellay",
-  "ort": "Bern",
+  "unsplash": "ZEraBEoSRSw",
+  "fotograf": "Tom Dils",
+  "ort": "Mount Van Hoevenberg, USA",
   "seiten": 0.8,
   "breiten": [
    800,
    500
   ],
-  "fokus": "58% 50%",
-  "alt": "Langlauf in roter Jacke auf einer frisch gespurten Loipe, links und rechts verschneite Tannen."
+  "fokus": "80% 50%",
+  "alt": "Schwarzweiss von oben: ein Langläufer im Aufstieg neben der gespurten Loipe, sein Schatten fällt lang in den Schnee."
  },
  {
   "name": "zuerich",

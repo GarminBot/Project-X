@@ -116,7 +116,7 @@ export default function UeberSeite() {
             <a href="https://unsplash.com" rel="noreferrer" className="link text-tinte">
               Unsplash
             </a>{" "}
-            und stehen unter der Unsplash-Lizenz. Alle sind in der Schweiz aufgenommen.
+            und stehen unter der Unsplash-Lizenz. Die meisten sind in der Schweiz aufgenommen, einige Fotos der Sportarten im Ausland.
           </p>
         </section>
       </div>

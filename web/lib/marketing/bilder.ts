@@ -6,7 +6,8 @@
 // mit Text und — wenn gewuenscht — einem Bild aus der Bibliothek:
 //   - Screenshots der App aus dem Demo-Konto (site/public/bilder, 28 Stueck,
 //     hell und dunkel) — erfundene Daten, nie ein echter Athlet
-//   - Schweizer Fotos von Unsplash (site/public/fotos, Ort im Manifest)
+//   - Fotos von Unsplash (site/public/fotos, Ort im Manifest) — in der
+//     Schweiz aufgenommen, ausser einigen Kacheln der Sportarten
 // Ein Bildgenerator ist bewusst NICHT dabei: keine KI-Menschen, keine
 // erfundenen Ergebnisse, und damit auch keine Kennzeichnungspflicht nach
 // Art. 50 AI Act.
@@ -50,19 +51,23 @@ export const SCREENSHOTS = {
   verbindungen: "Verbindungen: Uhr, Strava, Kalender",
 } as const;
 
-/** Die Schweizer Fotos (site/public/fotos/<name>-<breite>.webp) mit Ort — Bildtext steht im Manifest der Website. */
+/**
+ * Die Fotos der Website (site/public/fotos/<name>-<breite>.webp) — Bildtext und Ort stehen im
+ * Manifest der Website. In der Schweiz aufgenommen, ausser einigen Sportarten-Fotos (seit dem
+ * 20.10.2026): bei denen steht das Land hier dabei, damit keine Rolle einen Schweizer Ort behauptet.
+ */
 export const FOTOS = {
   hero: "Läufer auf einer Hängebrücke, Berner Oberland",
   schluss: "Tremola am Gotthardpass mit zwei Radfahrern",
   problem: "Jemand rennt am Bahnsteig in Zürich",
-  "sport-laufsport": "Zwei Läufer an der Dranse bei Martigny",
-  "sport-radsport": "Rennradfahrer in Zürich",
-  "sport-mountainbike": "Mountainbiker über Leysin",
-  "sport-triathlon": "Schwimmer im Kraulzug",
-  "sport-hyrox": "Athlet im Sprung in Basel",
-  "sport-fitness": "Kletterer bei Nendaz",
+  "sport-laufsport": "Läuferin am Zugersee zwischen zwei gestutzten Bäumen",
+  "sport-radsport": "Rennvelofahrer im roten Trikot vor einem verschneiten Gipfel (Grossglockner, Österreich)",
+  "sport-mountainbike": "Mountainbiker auf dem Trail vom Jochpass zum Engstlensee",
+  "sport-triathlon": "Schwimmstart eines Triathlons (Erlangen, Deutschland)",
+  "sport-hyrox": "Ausfallschritte mit dem Sandsack im Wettkampf (Brisbane, Australien)",
+  "sport-fitness": "Klimmzug von hinten, schwarzweiss (Albuquerque, USA)",
   "sport-fussball": "Zwei Fussballer im Sprint",
-  "sport-langlauf": "Langlauf auf frisch gespurter Loipe",
+  "sport-langlauf": "Langläufer von oben neben der Loipe, schwarzweiss (Mount Van Hoevenberg, USA)",
   zuerich: "Radfahrer am Bürkliplatz, Zürich",
   funktionen: "Läufer am Thunersee bei Spiez",
   geraete: "Hand mit Sportuhr an einer Felskante",
@@ -208,7 +213,7 @@ export function vorlagenText(mitEigenen = false): string {
     // genaue Adresse — die Fotos liegen nicht alle in derselben Breite.
     ...Object.entries(SCREENSHOTS).map(([k, t]) => `- ${k}: ${t}${mitEigenen ? ` — ${bibliothekUrl("screenshot", k)}` : ""}`),
     "",
-    "## Schweizer Fotos (bild = Name)",
+    "## Fotos der Website (bild = Name; steht kein Land in Klammern, ist es in der Schweiz aufgenommen)",
     ...Object.entries(FOTOS).map(([k, t]) => `- ${k}: ${t}${mitEigenen ? ` — ${bibliothekUrl("foto", k)}` : ""}`),
   ].join("\n");
 }

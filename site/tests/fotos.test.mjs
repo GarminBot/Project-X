@@ -114,19 +114,46 @@ test("jedes Foto hat einen Bildtext, der etwas sagt, und einen genannten Urheber
   }
 });
 
-test("jedes Foto nennt seinen Aufnahmeort, und der liegt in der Schweiz", () => {
+/** Schweizer Angaben: Ort mit Kanton oder eine der wenigen ohne. */
+const KANTONE = /\b(AG|AI|AR|BE|BL|BS|FR|GE|GL|GR|JU|LU|NE|NW|OW|SG|SH|SO|SZ|TG|TI|UR|VD|VS|ZG|ZH)$/;
+const STAEDTE = new Set(["Schweiz", "Zürich", "Bern", "Basel", "Luzern", "Berner Oberland"]);
+const inDerSchweiz = (ort) => KANTONE.test(ort) || STAEDTE.has(ort);
+/** Ausland: "<Ort>, <Land>", das Land ausgeschrieben, wie es die Fotoseite nennt. */
+const AUSLAND = /^[^,]{3,}, (Deutschland|Österreich|Frankreich|Italien|Liechtenstein|Spanien|Norwegen|Schweden|Finnland|Grossbritannien|Niederlande|Slowenien|USA|Kanada|Australien|Neuseeland)$/;
+const OHNE_ORT = "ohne Ortsangabe";
+
+test("jedes Foto nennt seinen Aufnahmeort — in der Schweiz, nur die Sportarten-Kacheln auch im Ausland", () => {
   // Seit dem 26.09.2026 (Wunsch: „alle Bilder mit Personen Schweizer
   // Bilder"): der Ort kommt von der Fotoseite auf Unsplash (location), nicht
   // aus dem Bild geraten. Steht dort nur das Land, heisst er "Schweiz". Die
   // Liste der Kantone ist die Probe, dass niemand einen Ort ohne Kanton oder
   // ausserhalb eintraegt — ein neues Foto aus Chamonix faellt hier auf.
-  const KANTONE = /\b(AG|AI|AR|BE|BL|BS|FR|GE|GL|GR|JU|LU|NE|NW|OW|SG|SH|SO|SZ|TG|TI|UR|VD|VS|ZG|ZH)$/;
-  const STAEDTE = new Set(["Schweiz", "Zürich", "Bern", "Basel", "Luzern", "Berner Oberland"]);
+  //
+  // Seit dem 20.10.2026 (Entscheid Fynn, als er je Sportart selbst gewaehlt
+  // hat): die Kacheln der Sportarten (sport-*) duerfen aus dem Ausland sein,
+  // fuer Hyrox und Fitness gab es kaum ein Schweizer Bild. Der Ort muss
+  // trotzdem stimmen — "<Ort>, <Land>" wie auf der Fotoseite, oder "ohne
+  // Ortsangabe", wenn dort keiner steht. Alle anderen Fotos bleiben Schweiz.
   const quellen = readFileSync(path.join(FOTOS, "QUELLEN.md"), "utf8");
   for (const [name, e] of Object.entries(manifest())) {
     assert.ok(e.ort.length > 3, `${name}: kein Aufnahmeort`);
-    assert.ok(KANTONE.test(e.ort) || STAEDTE.has(e.ort), `${name}: „${e.ort}" ist kein Ort mit Kanton und keine der bekannten Schweizer Angaben`);
+    if (name.startsWith("sport-")) {
+      assert.ok(inDerSchweiz(e.ort) || AUSLAND.test(e.ort) || e.ort === OHNE_ORT, `${name}: „${e.ort}" ist weder ein Schweizer Ort mit Kanton noch „<Ort>, <Land>" noch „${OHNE_ORT}"`);
+    } else {
+      assert.ok(inDerSchweiz(e.ort), `${name}: „${e.ort}" ist kein Ort mit Kanton und keine der bekannten Schweizer Angaben — nur die Kacheln der Sportarten duerfen aus dem Ausland sein`);
+    }
     assert.ok(quellen.includes(`\`${name}\`: ${e.fotograf} auf Unsplash, ${e.ort},`), `QUELLEN.md nennt den Ort von ${name} nicht`);
+  }
+});
+
+test("die Bildnachweise auf /ueber behaupten nur, was das Manifest hergibt", () => {
+  // Bis zum 20.10.2026 stand dort „Alle sind in der Schweiz aufgenommen“.
+  // Mit dem ersten Foto aus dem Ausland waere der Satz falsch geworden, ohne
+  // dass ihn jemand anfasst. Ob ein Foto in der Schweiz liegt, sagt nur der Ort.
+  const seite = readFileSync(path.join(SITE, "app", "ueber", "page.tsx"), "utf8");
+  const ausserhalb = Object.entries(manifest()).filter(([, e]) => !inDerSchweiz(e.ort)).map(([n]) => n);
+  if (ausserhalb.length > 0) {
+    assert.doesNotMatch(seite, /Alle (Fotos )?sind in der Schweiz aufgenommen/, `/ueber sagt „alle in der Schweiz“, aber ${ausserhalb.join(", ")} nicht`);
   }
 });
 

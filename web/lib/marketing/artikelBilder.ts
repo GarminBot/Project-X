@@ -28,15 +28,15 @@ export const ARTIKEL_FOTOS = {
   schluss: { motiv: "Die Tremola am Gotthard von oben, Kehre um Kehre, zwei Radfahrer", breite: 1400 },
   zuerich: { motiv: "Radfahrer am frühen Morgen am Bürkliplatz in Zürich, der See", breite: 1400 },
   problem: { motiv: "Jemand rennt verwischt neben einer S-Bahn in Zürich her (Alltag, Zeitdruck, Stress)", breite: 1400 },
-  "sport-laufsport": { motiv: "Zwei Menschen joggen auf einem Schotterweg unter Kiefern (Hochformat)", breite: 1200 },
-  "sport-radsport": { motiv: "Rennradfahrer, mitgezogen fotografiert in Zürich (Hochformat)", breite: 800 },
-  "sport-mountainbike": { motiv: "Mountainbiker springt über eine Kante, unten Tal und Gipfel (Hochformat)", breite: 800 },
-  "sport-triathlon": { motiv: "Schwimmer im Kraulzug holt Luft (Hochformat)", breite: 800 },
-  "sport-hyrox": { motiv: "Athlet springt weit in die Luft vor einer Betonmauer (Hochformat)", breite: 800 },
-  "sport-fitness": { motiv: "Kletterer zieht sich an einer sonnigen Felswand hoch (Kraft, Hochformat)", breite: 800 },
+  "sport-laufsport": { motiv: "Eine Läuferin auf dem Uferweg am Zugersee zwischen zwei gestutzten Bäumen, warmes Licht (Hochformat)", breite: 1200 },
+  "sport-radsport": { motiv: "Rennvelofahrer im roten Trikot an einer Passstrasse vor einem verschneiten Gipfel (Hochformat)", breite: 800 },
+  "sport-mountainbike": { motiv: "Mountainbiker mit Rucksack auf einem Alpentrail, unten ein Bergsee (Hochformat)", breite: 800 },
+  "sport-triathlon": { motiv: "Schwimmstart eines Triathlons: dichtes Feld im Wasser, Bojen, Begleitboot (Hochformat)", breite: 800 },
+  "sport-hyrox": { motiv: "Athlet macht Ausfallschritte mit einem schweren Sandsack im Wettkampf (Hochformat)", breite: 800 },
+  "sport-fitness": { motiv: "Klimmzug an der Stange, von hinten, schwarzweiss (Kraft, Hochformat)", breite: 800 },
   "sport-fussball": { motiv: "Zwei Fussballer sprinten über den Rasen (Hochformat)", breite: 800 },
-  "sport-motocross": { motiv: "Motocross-Fahrer am Waldrand vor verschneiten Bergen (Hochformat)", breite: 800 },
-  "sport-langlauf": { motiv: "Langlauf in roter Jacke auf einer gespurten Loipe (Hochformat)", breite: 800 },
+  "sport-motocross": { motiv: "Motocross-Fahrer legt sich in die Kurve, Erde spritzt (Hochformat)", breite: 800 },
+  "sport-langlauf": { motiv: "Langläufer von oben neben der gespurten Loipe, langer Schatten, schwarzweiss (Hochformat)", breite: 800 },
 } as const;
 
 export type ArtikelFoto = keyof typeof ARTIKEL_FOTOS;
