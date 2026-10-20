@@ -7,11 +7,11 @@ kicker: Über uns
 titel: Wer hinter deinem Trainingsplan steht.
 # Tab-Titel: der Titel ist ein Satz und liest sich im Tab nicht als Seitenname.
 seitentitel: Über uns
-untertitel: Zwei Gründer, die selbst trainieren — mit Namen, Gesicht und Anschrift im Impressum. Hier steht, wer wir sind, was du nachprüfen kannst und wie du uns erreichst.
+untertitel: Vater und Sohn, zwei Gründer, die selbst trainieren — mit Namen, Gesicht und Anschrift im Impressum. Hier steht, wer wir sind, was du nachprüfen kannst und wie du uns erreichst.
 # Hinter der Kontaktadresse auf dieser Seite. In der Fusszeile steht "Ich antworte selbst." (content/kontakt.md) —
 # hier, neben zwei Gründern, wäre "ich" mehrdeutig.
 kontakt: Fynn antwortet selbst.
-beschreibung: Über uns — Fynn Zumstein und Erich Kohler, zwei Gründer, die selbst trainieren. Wer hinter Sniixx steht, was du nachprüfen kannst und wie du uns erreichst.
+beschreibung: Fynn Zumstein und Erich Kohler, Sohn und Vater, beide selbst im Training: wer hinter Sniixx steht, was du nachprüfen kannst und wie du uns erreichst.
 ---
 
 ## Wo Sniixx heute steht

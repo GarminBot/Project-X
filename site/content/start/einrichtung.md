@@ -8,4 +8,4 @@ knopf: Gespräch anfragen
 betreff: Persönliche Einrichtung
 ---
 
-Die Einrichtung geht allein, in etwa fünf Minuten. Wer es lieber zusammen macht: In einem kostenlosen Gespräch per Video oder Telefon richten wir deine Trainingssteuerung mit dir ein — Ziele, feste Termine, Uhr und Messenger — und passen sie an, wenn nach den ersten Wochen etwas nicht stimmt.
+Die Einrichtung geht allein, in etwa fünf Minuten. Wer es lieber zusammen macht: In einem kostenlosen Gespräch per Video oder Telefon richten wir deine Trainingssteuerung mit dir ein — Ziele, feste Termine, Uhr und Messenger — und passen sie an, wenn nach den ersten Wochen etwas nicht stimmt. Erich übernimmt Training, Ziele und Hintergründe, Fynn die Technik.

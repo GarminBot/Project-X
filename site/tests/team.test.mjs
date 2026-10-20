@@ -46,6 +46,14 @@ test("Fynn Zumstein und Erich Kohler stehen mit Rolle, Text und Steckbrief im Te
   }
 });
 
+test("beide Steckbriefe haben dieselben Zeilen in derselben Reihenfolge", () => {
+  // Wunsch vom 19.10.2026: „Es kann die selbe Zeile sein“ — nebeneinander vergleichbar.
+  const team = teamAus(abschnitte(text).teile, ohneFoto);
+  const titel = team.map((m) => m.zeilen.map((z) => z.titel).join(" · "));
+  assert.ok(titel[0].length > 0);
+  for (const t of titel) assert.equal(t, titel[0], `Steckbrief-Zeilen weichen ab: ${titel.join(" / ")}`);
+});
+
 test("Felder: rechtlich, Steckbrief-Zeilen mit Link, und laute Fehler", () => {
   const m = mitgliedAus(
     "Fynn Zumstein",
@@ -150,7 +158,8 @@ test("im Export: beide mit Foto auf Startseite, /ueber und im Impressum", { skip
     }
   }
   const ueber = readFileSync(path.join(OUT, "ueber.html"), "utf8");
-  assert.ok(ueber.includes("auf dem Rennvelo, mit Sniixx"), "der Steckbrief fehlt auf /ueber");
+  assert.ok(ueber.includes("Laufen, Rennvelo, Fussball"), "der Steckbrief fehlt auf /ueber");
+  assert.ok(ueber.includes("Ironman-WM auf Hawaii"), "Erichs Erfolge fehlen auf /ueber");
   assert.match(ueber, /Die Fotos von Fynn Zumstein und Erich Kohler stellen die beiden selbst zur Verfügung/, "die Bildnachweise sagen nicht, woher die Porträts kommen");
   const impressum = readFileSync(path.join(OUT, "impressum.html"), "utf8");
   assert.ok(impressum.includes("Inhaber, Gründer"), "im Impressum steht beim Foto nicht, wer der Inhaber ist");

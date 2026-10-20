@@ -12,10 +12,14 @@
 #   zeile      beliebig oft, "Titel | Wert": der Steckbrief auf /ueber
 #
 # Nur, was stimmt: keine Zitate, die niemand gesagt hat, keine Erfahrung, die
-# niemand bestätigt hat. Fynns Rennvelo hat Fynn am 18.10.2026 bestätigt.
+# niemand bestätigt hat. Fynns Rennvelo hat Fynn am 18.10.2026 bestätigt, alles
+# Weitere (Sport, Erfahrung, Erfolge, wer welches Gespräch führt) haben Fynn
+# und Erich am 19.10.2026 geschrieben, Erich hat seine Angaben freigegeben.
+# Beide Steckbriefe haben dieselben Zeilen in derselben Reihenfolge (Wunsch:
+# „Es kann die selbe Zeile sein“, tests/team.test.mjs).
 # Keine Adresse, kein Wohnort (tests/inhaber.test.mjs).
 titel: Wer dahinter steht
-untertitel: Hinter Sniixx stehen Menschen, nicht nur ein Programm: zwei Gründer, die selbst trainieren.
+untertitel: Hinter Sniixx stehen Menschen, nicht nur ein Programm: Vater und Sohn, die selbst trainieren.
 link: Mehr über uns
 ---
 
@@ -24,18 +28,22 @@ link: Mehr über uns
 rolle: Gründer
 rechtlich: Inhaber
 foto: fynn
-zeile: Bei Sniixx | entwickelt App, Planung und Coach
-zeile: Trainiert | auf dem Rennvelo, mit Sniixx
+zeile: Bei Sniixx | Programmierung, App und System
+zeile: Sport | Laufen, Rennvelo, Fussball
+zeile: Erfahrung | seit Jahren in der Programmierung
+zeile: Im Gespräch | Technik und Einrichtung
 zeile: Erreichbar | [info@sniixx.com](mailto:info@sniixx.com)
 
-Hat Sniixx gegründet und entwickelt es: die App, die Planung und den Coach. Er fährt Rennvelo und trainiert selbst mit Sniixx.
+Hat Sniixx gegründet und programmiert es: die App, die Planung und den Coach. Er läuft, fährt Rennvelo und spielt Fussball — und trainiert selbst mit Sniixx.
 
 ## Erich Kohler
 
 rolle: Mitgründer
 foto: erich
-zeile: Trainiert | seit über 30 Jahren
-zeile: Trainingspläne | erstellt er seit über 30 Jahren
-zeile: Bei Sniixx | bringt diese Erfahrung ein
+zeile: Bei Sniixx | Regeln, Sportwissenschaft, Trainingslehre
+zeile: Sport | Triathlon, Laufen, Rad, MTB, Ski, Snowboard
+zeile: Erfahrung | über 30 Jahre, ehemals J+S-Experte
+zeile: Im Gespräch | Training, Ziele und Hintergründe
+zeile: Erreichbar | [info@sniixx.com](mailto:info@sniixx.com)
 
-Über 30 Jahre Erfahrung im eigenen Training und im Erstellen von Trainingsplänen. Als Mitgründer bringt er diese Erfahrung in Sniixx ein.
+Über 30 Jahre Erfahrung im eigenen Training und im Erstellen von Trainingsplänen. Als Triathlet startete er mehrmals an der Ironman-WM auf Hawaii und gewann am Ironman Florida die Wertung aller Altersklassen-Athleten (Rang 21 gesamt), dazu kommen Dutzende Marathons, Rad- und MTB-Rennen. Heute schreibt er Pläne für Leistungssportler im Radsport, Triathlon, Laufen und Motocross.

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Belege from "@/components/Belege";
 import Einrichtung from "@/components/Einrichtung";
+import Geschichte from "@/components/Geschichte";
 import Markdown from "@/components/Markdown";
 import TeamPortraet from "@/components/TeamPortraet";
 import { unterseiteMetadata } from "@/components/Unterseite";
@@ -20,7 +21,8 @@ const VERZUG = (ms: number) => ({ "--verzug": `${ms}ms` }) as React.CSSPropertie
 /**
  * „Über uns“ (Entwurf B „Zwei Geschichten“, gewählt von Fynn am 18.10.2026,
  * Auftrag: „es soll sehr glaubwürdig rüber kommen“): zuerst die Menschen mit
- * grossem Foto und Steckbrief (content/team.md), dann im dunklen Band, was
+ * grossem Foto und Steckbrief (content/team.md), wie Sniixx entstand, mit
+ * Erichs Zitat (content/geschichte.md, seit 19.10.2026), dann im dunklen Band, was
  * man nachprüfen kann — jede Aussage mit dem Link auf ihren Beleg
  * (content/belege.md) —, die persönliche Einrichtung, und am Schluss Stand,
  * Firma, Kontakt und Bildnachweise.
@@ -65,6 +67,7 @@ export default function UeberSeite() {
           {mitglieder.map((m, i) => (
             <TeamPortraet key={m.name} m={m} gespiegelt={i % 2 === 1} zuerst={i === 0} />
           ))}
+          <Geschichte />
         </div>
       )}
 
