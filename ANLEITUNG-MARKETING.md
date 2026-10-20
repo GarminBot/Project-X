@@ -120,7 +120,7 @@ Für dein **eigenes** Konto braucht es **kein App-Review**.
 6. **App für den Zugang:** https://developers.facebook.com/apps/creation/ → Anwendungsfall **„Andere“** → Typ **Business** → Name `Sniixx Marketing` → mit dem Portfolio `Sniixx` verknüpfen. Produkte hinzufügen: **Marketing API** und **Instagram** (API-Einrichtung mit Facebook-Login).
 7. **System-Benutzer:** Business-Portfolio → Einstellungen → **Nutzer → Systemnutzer → Hinzufügen**, Name `sniixx-app`, Rolle **Admin**
    - **Assets zuweisen:** das Werbekonto (volle Kontrolle), die Seite (volle Kontrolle), das Instagram-Konto, den Datensatz.
-   - **Token generieren** → App `Sniixx Marketing` → Ablauf **Nie** → Berechtigungen: `ads_management`, `ads_read`, `business_management`, `instagram_basic`, `instagram_content_publish`, `pages_show_list`, `pages_read_engagement` → Token kopieren.
+   - **Token generieren** → App `Sniixx Marketing` → Ablauf **Nie** → Berechtigungen: `ads_management`, `ads_read`, `business_management`, `instagram_basic`, `instagram_content_publish`, `instagram_manage_insights`, `instagram_manage_comments`, `pages_show_list`, `pages_read_engagement` → Token kopieren. `instagram_manage_insights` braucht die Auswertung der Beiträge, `instagram_manage_comments` (seit 20.10.2026) die Suche nach Beiträgen, in denen dich jemand markiert — ohne sie bleibt die Reihe „Und auf Instagram“ auf sniixx.com leer.
 8. In der App: https://app.sniixx.com/admin/marketing/einstellungen
    - **Konten:**
      - Meta-Werbekonto `act_…`: Werbekontoeinstellungen, die Nummer oben.
