@@ -1,9 +1,12 @@
 <!--
   Rückseite, für beide Vorderseiten dieselbe.
   Die sechs Punkte sind die Kacheln unter dem Hero der Website
-  (content/start/usp.md), Preise und Probezeit kommen aus dem Code der App
-  (site/lib/zahlen.ts), die Geräte aus content/start/geraete.md („im Einsatz“),
-  die Gründer aus content/team.md.
+  (content/start/usp.md), die Probezeit im Knopf kommt aus dem Code der App
+  (site/lib/zahlen.ts), die Gründer aus content/team.md.
+  Bewusst NICHT auf dem Flyer (Fynn, 22.10.2026): der Preis — „dann muss man
+  schon mal auf die website gehen um den preis endgültig zu sehen, der ist am
+  anfang auch noch nicht wichtig“ — und die Geräteliste, weil Telegram und
+  WhatsApp schon bei „Alles per Chat“ stehen.
   Der QR-Code führt auf sniixx.com mit Kampagnen-Angaben (render.mjs), damit
   eine Anmeldung über den Flyer im Kanal „Runclub/Verein“ zählt.
   Gesetzt als Spalte von oben nach unten: wird es zu lang, läuft der Fuss über
@@ -23,12 +26,7 @@
       </div>
     </div>
     <div class="unten">
-      <p class="preis">
-        {{hero_hinweis}} Danach {{preis_monat}} CHF im Monat oder {{preis_jahr}} CHF im Jahr, kündbar zum Periodenende.
-        <span class="zahlung">Bezahlen mit <span class="schild">TWINT</span> oder <span class="schild umriss">Karte</span>.</span>
-      </p>
       <p class="fuss">
-        <strong>Im Einsatz mit</strong> {{geraete}}<br />
         <strong>Gegründet von</strong> {{gruender}}<br />
         Sniixx Coach · Persönliche Trainingspläne aus der Schweiz · {{kontakt}}
       </p>

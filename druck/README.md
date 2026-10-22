@@ -42,29 +42,37 @@ Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
 - Heller Grund ist reines Papierweiss, nicht der warme Ton der App: ein
   2-%-Raster über die ganze Seite kann im Druck fleckig werden.
 - Kleinste Schrift 7 pt (Hinweis über dem Handy), Text mindestens 4 mm
-  innerhalb des Schnitts, App-Ansicht 429 dpi, QR-Code 24,7 mm.
+  innerhalb des Schnitts, App-Ansicht 429 dpi, QR-Code 29,6 mm.
 
 ## Texte
 
 - **Signalrot:** Schlagzeile, Satz darunter und Schriftgrösse der Schlagzeile
   stehen in `flyer-a5/entwuerfe.json` unter `"texte"`; ein `|` in der
-  Schlagzeile ist ein fester Zeilenumbruch. Gewählt am 18.10.2026 aus sieben
-  Vorschlägen: «Dein Trainingsplan weiss, wie du geschlafen hast.» („Ein Plan,
-  der nachrechnet.“ war zu unklar: „so wie jetzt weiss man nicht, was es
-  heisst“). Für einen Vergleich weitere Einträge `signalrot-x` anlegen und
-  `node render.mjs --nur signalrot` → `ausgabe/vorderseiten.png`.
+  Schlagzeile ist ein fester Zeilenumbruch. Seit dem 22.10.2026 Fynns eigener
+  Text: «Ein Trainingsplan, der weiss, was gestern war.» und darunter
+  „Sniixx verbindet deine Uhr, deinen Kalender und dein Training …“. Davor
+  „Dein Trainingsplan weiss, wie du geschlafen hast.“ (18.10., aus sieben
+  Vorschlägen) und „Ein Plan, der nachrechnet.“ (zu unklar: „so wie jetzt
+  weiss man nicht, was es heisst“). Für einen Vergleich weitere Einträge
+  `signalrot-x` anlegen und `node render.mjs --nur signalrot` →
+  `ausgabe/vorderseiten.png`.
+- **Übertitel** ist der Kicker der Startseite (`site/content/start/hero.md`,
+  seit 20.10. „Personal Coaching aus der Schweiz“) — vorne auf beiden Flyern
+  und oben rechts auf der Rückseite.
+- **Bewusst nicht auf dem Flyer** (Fynn, 22.10.2026): der Preis — „dann muss
+  man schon mal auf die website gehen um den preis endgültig zu sehen“ — und
+  die Geräteliste, weil Telegram und WhatsApp schon bei „Alles per Chat“ stehen.
 - **Social Run:** „kein Lauftreff, sondern ein Social Run“ (Fynn). Schlagzeile
   und drei Punkte stehen in `flyer-a5/vorderseite-social-run.html`.
-- Alles andere liest `render.mjs` beim Rendern — ändert sich ein Preis oder ein
-  Text der Startseite, stimmt der nächste Druck von selbst:
+- Alles andere liest `render.mjs` beim Rendern — ändert sich die Probezeit oder
+  ein Text der Startseite, stimmt der nächste Druck von selbst:
 
 | Was | Woher |
 | --- | --- |
-| Preise, Probezeit | `site/lib/zahlen.ts` (aus `web/lib/abo.ts`, `web/lib/probezeit.ts`) |
-| Kicker, Knopf, Hinweis | `site/content/start/hero.md` |
+| Probezeit („30 Tage“) | `site/lib/zahlen.ts` (aus `web/lib/probezeit.ts`) |
+| Übertitel, Knopf | `site/content/start/hero.md` |
 | Satz neben dem QR-Code | `site/content/start/schluss.md` |
 | Sechs Punkte der Rückseite | `site/content/start/usp.md`, Symbole aus `site/components/UspLeiste.tsx` |
-| Geräte „im Einsatz“ | `site/content/start/geraete.md` |
 | Gründer | `site/content/team.md` (Entscheid Fynn 18.10.2026: beide Namen) |
 | Logo und Zeichen | `site/components/Wortmarke.tsx` |
 | Kontaktadresse | `web/lib/anbieter.ts` |

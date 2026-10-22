@@ -16,8 +16,9 @@
 //   <id>-vorne.png …                    Vorschau beschnitten auf 148 × 210 mm, 150 dpi
 //   vorschau.png                        alle nebeneinander
 //
-// EINE QUELLE: Preise, Probezeit, die Texte der Startseite, die Geräteliste,
-// die Gründer, Logo und Zeichen kommen beim Rendern aus site/ und web/.
+// EINE QUELLE: Probezeit, die Texte der Startseite, die Gründer, Logo und
+// Zeichen kommen beim Rendern aus site/ und web/. Preis und Geräteliste stehen
+// seit dem 22.10.2026 bewusst nicht mehr auf dem Flyer (rueckseite.html).
 // Getippt steht im Flyer nur, was es auf der Website nicht gibt: die
 // Social-Run-Schlagzeile, die drei Punkte neben dem Handy und Schlagzeile und
 // Satz des Signalrot-Flyers (in flyer-a5/entwuerfe.json, "texte").
@@ -104,7 +105,6 @@ const hero = inhalt("start/hero.md").kopf;
 const schluss = inhalt("start/schluss.md").kopf;
 const uspDatei = inhalt("start/usp.md");
 const uspPunkte = uspPunkteAus(abschnitte(uspDatei.text).teile);
-const geraete = feld(inhalt("start/geraete.md").kopf, "im_einsatz", "start/geraete.md");
 
 // Die Gründer in der Reihenfolge der Website (content/team.md, ein Abschnitt je Person).
 // Auf dem Flyer seit dem 18.10.2026 (Entscheid Fynn: „Ja, beide Namen“).
@@ -205,11 +205,8 @@ const BAUSTEINE = {
   usp: USP_HTML,
   usp_titel: esc(feld(uspDatei.kopf, "kicker", "start/usp.md")),
   hero_kicker: esc(feld(hero, "kicker", "start/hero.md")),
-  hero_untertitel: esc(feld(hero, "untertitel", "start/hero.md")),
   hero_knopf: esc(feld(hero, "knopf", "start/hero.md")),
-  hero_hinweis: esc(feld(hero, "hinweis", "start/hero.md")),
   schluss_untertitel: esc(feld(schluss, "untertitel", "start/schluss.md")),
-  geraete: esc(geraete),
   kontakt: esc(kontakt),
   gruender: esc(GRUENDER),
   ...Object.fromEntries(Object.keys(SYMBOLE).map((n) => [`zeichen_${n}`, symbol(n)])),
