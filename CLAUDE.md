@@ -151,6 +151,7 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
   - **Druck-PDF aus Chromium nur mit festen Schriftschnitten:** eine variable Schrift landet als Type 3 im PDF, und die Datenprüfung mancher Druckereien lehnt das ab (`druck/schriften/`, 400/600/800).
   - **QR-Codes für Runclubs und Läufe mit `utm_source=runclub`:** mit einer anderen Quelle zählt die Anmeldung unter „Verweis“ statt „Runclub/Verein“ (`kanalAusKontakt`, render.mjs rechnet es nach).
   - Der Social Run auf der App-Ansicht ist der feste Termin der Einrichtung, den jeder hat — nicht die Runclub-Funktion, die vorerst nur der Betreiber sieht. Wer mit Runclubs wirbt, wirbt nicht mit `/runclubs`.
+  - **Kein Preis und keine Geräteliste auf dem Flyer** (Fynn, 22.10.2026: „dann muss man schon mal auf die website gehen um den preis endgültig zu sehen, der ist am anfang auch noch nicht wichtig“; Telegram und WhatsApp stehen schon bei „Alles per Chat“). Der Übertitel ist der Kicker der Startseite (hero.md).
   - **Ein anderes Wort in einer App-Ansicht heisst neu aufnehmen, nie das Bild bearbeiten:** die Demo-Saat kennt `DEMO_GRUPPENLAUF` (Standard „Lauftreff“ für die Website, „Social Run“ für den Flyer; Ablauf in druck/README.md). Danach das Demo-Konto ohne die Variable neu säen.
 
 ## Arbeitsweise
