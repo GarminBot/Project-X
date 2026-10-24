@@ -22,6 +22,7 @@ import { mxBibliothekBlock } from "./mxBibliothek";
 import { MX_GUARDRAILS } from "./mxMessung";
 import { kraftSatz, type KraftLage } from "./kraftphase";
 import { hyroxLage, renderHyroxLage } from "./hyrox";
+import { mastersSatz, type MastersRahmen, type Vo2maxStand } from "./masters";
 import type { WettkampfDaten, WettkampfEckdaten } from "@/db/schema";
 
 export type Sport =
@@ -576,6 +577,13 @@ export function buildFrameworkContext(
    * Ein-Satz-Kraftblock stehen.
    */
   kraft?: { lage: KraftLage; alter: number | null } | null,
+  /**
+   * R-83 / 1.3: der Masters-Rahmen (lib/masters.ts), vom Aufrufer gerechnet —
+   * er kennt Alter, Sportart, Wochenvolumen und, bei der Planung, die
+   * vergangenen Planzeilen fuer den Stand des VO2max-Reizes. null heisst
+   * "R-83 gilt nicht" (unter 45, MX, Fussball) und kostet keine Zeile.
+   */
+  masters?: { rahmen: MastersRahmen; stand?: Vo2maxStand | null } | null,
 ): string {
   const cocktail = getCocktail(sport, level);
   const phase = currentPhase ?? mesocyclePhase(1, level);
@@ -748,9 +756,18 @@ export function buildFrameworkContext(
   // Hier stand eine feste 80/20-Zeile, die das Dokument ausdruecklich als
   // Sonderfall fuer >8-10 h einordnet; ein Athlet mit 4 h bekam sie trotzdem.
   const iv = intensitaetsverteilung(wochenstunden, level);
+  // 1.3, "Klarstellung zur Qualitaets-Zusammensetzung (gilt fuer alle)": der
+  // Qualitaetsanteil ist nicht Vollgas, er verteilt sich ueber die
+  // R-52-Formate, also auch Sub-Schwellen-/Sweet-Spot-Arbeit. "Grauzone
+  // minimieren" meint unstrukturiertes Dahinfahren, nicht geplante
+  // Sub-Schwellen-Intervalle. Der fruehere Satz ("Zone 3 ermuedet wie hart,
+  // ohne den Reiz") liess sich als Verbot genau dieser Intervalle lesen.
+  const grauzone =
+    "Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).";
   const intensitaetsZeile = iv.gilt
-    ? `Intensitaet: ${iv.begruendung} Zone 3 ermuedet wie hart, ohne den Reiz — sie ist kein Ersatz fuer einen Qualitaetsreiz.`
-    : `Intensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. Zone 3 ermuedet wie hart, ohne den Reiz. ${iv.begruendung}`;
+    ? `Intensitaet: ${iv.begruendung} ${grauzone}`
+    : `Intensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. ${grauzone} ${iv.begruendung}`;
+  const mastersZeile = masters ? `\n${mastersSatz(masters.rahmen, masters.stand)}` : "";
 
   // ── IN DER DELOADWOCHE NUR EINE VOLUMENVORGABE ──────────────────────────
   //
@@ -776,7 +793,7 @@ export function buildFrameworkContext(
 ${sportLabel(sport)}/${levelLabel(level)}${evidenceNote ? ` (${evidenceNote})` : ""} — Phase: ${phasenZeile}
 Zonen: ${ZONE_GUIDANCE[level]}${mxZonenNote}
 Cocktail: LIT ${cocktail.lit} | HIT ${cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
-${strengthNote}${intensitaetsZeile}
+${strengthNote}${intensitaetsZeile}${mastersZeile}
 ${kadenzNote}
 Progression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde.${raceBlock}${makroBlock}`;
 }

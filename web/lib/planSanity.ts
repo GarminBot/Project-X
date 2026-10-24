@@ -41,6 +41,17 @@ import { hatMaximalkraftSlot, type Sport } from "./framework";
 import { istSprintPivotSport, type KraftPhase } from "./kraftphase";
 import { PLYO_STUFEN, istPlyoEinheit, kontakteAus, plyoStufeAus, type PlyoRahmen } from "./plyometrie";
 import { HYROX_HARTE_TAGE_MAX } from "./hyrox";
+import {
+  BLOCK_QUALITAET_MAX,
+  BLOCK_VERTEILT_ABSTAND_TAGE,
+  HARTE_TAGE_ABSTAND_TAGE,
+  HARTE_TAGE_MAX,
+  VO2MAX_SPAETESTENS_TAGE,
+  blockwocheAm,
+  istVo2maxReiz,
+  type MastersPruefKontext,
+} from "./masters";
+import { wochenSeit } from "./zyklus";
 
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
@@ -265,6 +276,8 @@ export type PruefKontext = {
   kraftphase?: KraftPhase | null;
   /** Fuer Check 8 (R-67): welche Plyometrie-Stufe erlaubt ist. */
   plyo?: PlyoRahmen | null;
+  /** Fuer Check 10 (R-83): Masters-Rahmen, Zyklus und Stand des VO2max-Reizes (lib/masters.ts). */
+  masters?: MastersPruefKontext | null;
 };
 
 export function pruefePlan(
@@ -285,6 +298,7 @@ export function pruefePlan(
   befunde.push(...pruefeKraft(plan, ctx));
   befunde.push(...pruefePlyo(plan, ctx));
   befunde.push(...pruefeHyroxDichte(plan, ctx));
+  befunde.push(...pruefeMasters(plan, ctx));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -857,6 +871,117 @@ function pruefeHyroxDichte(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
       text: `Woche ab ${datenSortiert[0]}: ${harteTage.size} harte Tage — Hyrox traegt hoechstens ${HYROX_HARTE_TAGE_MAX} (z. B. Kraft schwer + Compromised/Block), alles dazwischen Technik oder locker (R-61, 16.5.2). Bei knapper Woche fallen die Streich-Einheiten, nicht der Anker.`,
     },
   ];
+}
+
+const TAG_MS = 86_400_000;
+const tageZwischen = (von: string, bis: string) =>
+  Math.round((Date.parse(`${bis}T00:00:00Z`) - Date.parse(`${von}T00:00:00Z`)) / TAG_MS);
+const plusTage = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * TAG_MS).toISOString().slice(0, 10);
+
+/**
+ * Check 10: Masters (R-83 / 1.3).
+ *
+ * Drei Zusagen, alle aus dem Abschnitt, mit dem Entscheid vom 24.10.2026 zur
+ * Blockwoche (lib/masters.ts, Kopf):
+ *   - harte Tage mindestens 72 h auseinander, ausserhalb der Blockwoche
+ *     hoechstens zwei pro Zykluswoche;
+ *   - in der REDUZIERTEN Blockwoche (ab ~50 J. oder unter 8 h) hoechstens drei,
+ *     mindestens 48 h auseinander — die kuerzere Haelfte des verteilten
+ *     Modells ("1 Qualitaetsreiz alle 2-3 Tage"), das der Abschnitt erlaubt;
+ *     in der Blockwoche der 45-49-Jaehrigen mit >= 8 h gilt nichts davon;
+ *   - mind. alle 2-3 Wochen ein echter VO2max-Reiz (nur wo die vergangenen
+ *     Planzeilen bekannt sind, und nicht fuer Einsteiger).
+ *
+ * Geprueft werden die ersten sieben Tage des Fensters plus die Vorwoche fuer
+ * den ersten Abstand — dieselbe Wahl wie bei Check 6, aus denselben Gruenden.
+ * Ein Wettkampf ist ein harter Tag (der Abstand danach zaehlt), eine
+ * Wettkampfwoche bekommt aber keinen Deckel: Taper und Erholung drumherum
+ * passen auf keine normale Woche.
+ */
+function pruefeMasters(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const m = ctx.masters;
+  if (!m) return [];
+  if (ctx.wechselGrund) return [];
+  const datenSortiert = [...new Set(plan.map((t) => t.date))].sort();
+  if (datenSortiert.length === 0) return [];
+  const start = datenSortiert[0];
+  const ende = plusTage(start, 6);
+  const hyrox = ctx.sport === "hyrox";
+  const istHart = (t: { sessionTyp?: string | null; title?: string | null; detail?: string | null }) =>
+    HARTE_TYPEN.has(t.sessionTyp ?? "") ||
+    t.sessionTyp === "wettkampf" ||
+    (hyrox && HYROX_HART.test(`${t.title ?? ""} ${t.detail ?? ""}`));
+
+  // Datum -> ist es ein Wettkampf? Gezaehlt werden TAGE, nicht Zeilen.
+  const harte = new Map<string, boolean>();
+  for (const t of [...(ctx.vorwoche ?? []), ...plan]) {
+    if (t.date > ende || !istHart(t)) continue;
+    harte.set(t.date, (harte.get(t.date) ?? false) || t.sessionTyp === "wettkampf");
+  }
+  const tage = [...harte.keys()].sort();
+  const befunde: Befund[] = [];
+
+  // ── Abstaende ──
+  for (let i = 1; i < tage.length; i++) {
+    const vor = tage[i - 1];
+    const nach = tage[i];
+    if (nach < start) continue;
+    const imBlock = blockwocheAm(m, vor) && blockwocheAm(m, nach);
+    if (imBlock && !m.rahmen.blockReduziert) continue;
+    const min = imBlock ? BLOCK_VERTEILT_ABSTAND_TAGE : HARTE_TAGE_ABSTAND_TAGE;
+    const abstand = tageZwischen(vor, nach);
+    if (abstand >= min) continue;
+    befunde.push({
+      datum: nach,
+      art: "intensitaet",
+      stufe: "warnung",
+      text: imBlock
+        ? `${nach}: harter Tag ${abstand * 24} h nach dem vom ${vor} — in deiner reduzierten Blockwoche (${m.rahmen.blockGrund}) mindestens ${BLOCK_VERTEILT_ABSTAND_TAGE * 24} h, besser 72 h (R-83, 1.3).`
+        : `${nach}: harter Tag ${abstand * 24} h nach dem vom ${vor} — ab 45 mindestens 72 h zwischen harten Tagen, die Erholung verlangsamt sich mit dem Alter (R-83, 1.3).`,
+    });
+  }
+
+  // ── Deckel je Zykluswoche ──
+  const wochen = new Map<number, string[]>();
+  for (const d of tage) {
+    const w = wochenSeit(m.memberSince, d);
+    wochen.set(w, [...(wochen.get(w) ?? []), d]);
+  }
+  for (const [, daten] of wochen) {
+    if (!daten.some((d) => d >= start)) continue;
+    if (daten.some((d) => harte.get(d))) continue;
+    const block = blockwocheAm(m, daten[0]);
+    if (block && !m.rahmen.blockReduziert) continue;
+    const max = block ? BLOCK_QUALITAET_MAX : HARTE_TAGE_MAX;
+    if (daten.length <= max) continue;
+    befunde.push({
+      datum: daten[0],
+      art: "intensitaet",
+      stufe: "warnung",
+      text: block
+        ? `Blockwoche ab ${daten[0]}: ${daten.length} harte Tage — reduziert (${m.rahmen.blockGrund}) sind es hoechstens ${BLOCK_QUALITAET_MAX} mit 72 h Abstand, oder das verteilte Modell (R-83, 1.3).`
+        : `Woche ab ${daten[0]}: ${daten.length} harte Tage — ab 45 ausserhalb der Blockwoche hoechstens ${HARTE_TAGE_MAX} (R-83, 1.3).`,
+    });
+  }
+
+  // ── VO2max-Pflicht ──
+  const v = m.vo2max;
+  if (m.rahmen.vo2maxPflicht && v?.tageSeit != null) {
+    const geplant = plan.filter((t) => t.date >= start && t.date <= ende && istVo2maxReiz(t)).map((t) => t.date).sort()[0];
+    const luecke = geplant ? v.tageSeit + tageZwischen(start, geplant) : v.tageSeit + 7;
+    if (luecke > VO2MAX_SPAETESTENS_TAGE) {
+      befunde.push({
+        datum: geplant ?? start,
+        art: "intensitaet",
+        stufe: "hinweis",
+        text:
+          `${v.letzter ? `Letzter VO2max-Reiz am ${v.letzter}` : `Seit ${v.tageSeit} Tagen kein VO2max-Reiz im Plan`}` +
+          `${geplant ? `, der naechste erst am ${geplant}` : ", und auch diese Woche keiner"} — ab 45 gehoert mind. alle 2-3 Wochen einer hinein ` +
+          `(Ueber-Schwellen-Format, Ronnestad-Kurzintervalle oder Bossi-Variation): VO2max verfaellt im Alter schneller als die Schwelle (R-83, 1.3).`,
+      });
+    }
+  }
+  return befunde;
 }
 
 /**

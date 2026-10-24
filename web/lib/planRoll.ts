@@ -37,7 +37,8 @@ import { ladePlanSicht } from "./plan";
 import { ergaenzeFixenTermin } from "./planEditTool";
 import { istAktiv, terminAuftragZeile } from "./partnerTermine";
 import { pruefePlan } from "./planSanity";
-import { kraftPruefKontext } from "./kraftKontext";
+import { alterAus, kraftPruefKontext } from "./kraftKontext";
+import { mastersPruefKontext } from "./masters";
 import { berechneTrainingsRealitaet } from "./trainingsRealitaet";
 import { bestimmeRollTage, GENAUE_TAGE } from "./planRollTage";
 import {
@@ -438,6 +439,17 @@ export async function rollePlanWeiter(
           profile.level,
           hartBudget(istBlockwoche(profile.memberSince, today, profile.level)),
         ),
+        // Check 10 (R-83): Masters, mit den vergangenen Planzeilen fuer die
+        // VO2max-Pflicht — `alle` traegt die 21 Tage, die aufbewahrt werden.
+        masters: mastersPruefKontext({
+          alter: alterAus(profile.birthYear),
+          sport: profile.sport,
+          level: profile.level,
+          wochenstunden: profile.weeklyGoalHours,
+          memberSince: profile.memberSince,
+          vergangen: alle.filter((w) => w.date < today),
+          heute: today,
+        }),
         // DERSELBE wechselGrund wie auf /plan (app/plan/page.tsx). Ohne ihn
         // schlaegt die Kontinuitaets-Pruefung in genau den Wochen an, in
         // denen ein Volumensprung BEABSICHTIGT ist: Taper-Mitte -40-50 %,

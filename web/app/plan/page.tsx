@@ -52,7 +52,8 @@ import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
 import { befundeZeile, planUnvollstaendig, pruefePlan } from "@/lib/planSanity";
 import { ohneDokumentVerweise } from "@/lib/internesWissen";
-import { kraftPruefKontext } from "@/lib/kraftKontext";
+import { alterAus, kraftPruefKontext } from "@/lib/kraftKontext";
+import { mastersPruefKontext } from "@/lib/masters";
 import { normalisiereSkelett } from "@/lib/skeleton";
 import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
@@ -192,6 +193,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     today,
   );
   const skelett = normalisiereSkelett(profile.trainingSkeleton);
+  // 21 Tage zurueck: so lange bleiben Planzeilen stehen, und genau so weit
+  // reicht die VO2max-Pflicht fuer Masters (R-83, Check 10). Die Vorwoche
+  // fuer Check 4 und 5 ist der juengste Teil davon.
+  const vergangen = await getPastPlannedWorkouts(user.sub, shiftIsoDate(today, -21), shiftIsoDate(today, -1));
   const befunde = pruefePlan(
     [...plan, ...roughPlan].map((p) => ({
       date: p.date,
@@ -206,15 +211,26 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     {
       skelett,
       ...kraftPruefKontext({ sport: profile.sport, level: profile.level, memberSince: profile.memberSince, birthYear: profile.birthYear, races, today }),
-      vorwoche: (await getPastPlannedWorkouts(user.sub, shiftIsoDate(today, -7), shiftIsoDate(today, -1))).map((w) => ({
-        date: w.date,
-        durationMin: w.durationMin,
-        sessionTyp: w.sessionTyp,
-        title: w.title,
-        detail: w.detail,
-        pinned: w.pinned,
-      })),
+      vorwoche: vergangen
+        .filter((w) => w.date >= shiftIsoDate(today, -7))
+        .map((w) => ({
+          date: w.date,
+          durationMin: w.durationMin,
+          sessionTyp: w.sessionTyp,
+          title: w.title,
+          detail: w.detail,
+          pinned: w.pinned,
+        })),
       reizFenster: reizFenster(profile.weeklyGoalHours, profile.level, hartBudget(istBlockwoche(profile.memberSince, today, profile.level))),
+      masters: mastersPruefKontext({
+        alter: alterAus(profile.birthYear),
+        sport: profile.sport,
+        level: profile.level,
+        wochenstunden: profile.weeklyGoalHours,
+        memberSince: profile.memberSince,
+        vergangen,
+        heute: today,
+      }),
       wechselGrund: (refresh.needed ? refresh.reason : null) ?? (/deload|taper|test|lager|regeneration/i.test(phase.label) ? phase.label : null),
     },
   );

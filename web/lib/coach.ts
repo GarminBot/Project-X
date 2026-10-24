@@ -29,6 +29,7 @@ import { renderEinheitUrteil, renderRunden, renderZonenZeile } from "./garminAct
 import { istBlockwoche, lagerLage, rampUrteil, testLage, wochenSeit, zyklusLage } from "./zyklus";
 import { istSprintPivotSport, kraftphase, type KraftLage } from "./kraftphase";
 import { plyoBlock, plyoLage, plyoRahmen } from "./plyometrie";
+import { mastersPruefKontext, mastersRahmen, vo2maxStand } from "./masters";
 import { hasStrengthSlot } from "./framework";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
@@ -1243,7 +1244,21 @@ export function planBefundeFluechtig(
       {
         skelett: normalisiereSkelett(profile.trainingSkeleton),
         ...(kraft
-          ? { sport: kraft.sport, kraftphase: kraft.lage.phase, plyo: plyoRahmen({ level: (profile.level ?? "amateur") as Level, alter: kraft.alter }) }
+          ? {
+              sport: kraft.sport,
+              kraftphase: kraft.lage.phase,
+              plyo: plyoRahmen({ level: (profile.level ?? "amateur") as Level, alter: kraft.alter }),
+              // Check 10 (R-83): im Chat ohne vergangene Planzeilen — die
+              // Abstaende werden geprueft, die VO2max-Pflicht nicht.
+              masters: mastersPruefKontext({
+                alter: kraft.alter,
+                sport: kraft.sport,
+                level: (profile.level ?? "amateur") as Level,
+                wochenstunden: profile.weeklyGoalHours,
+                memberSince: profile.memberSince,
+                heute,
+              }),
+            }
           : {}),
         reizFenster: profile.memberSince
           ? reizFenster(
@@ -1837,7 +1852,7 @@ export function buildAthleteContext(params: {
    * Plyometrie-Stufe abgelesen wird. Nur die Plan-Erstellung gibt sie mit —
    * im Chat entscheidet niemand ueber Bodenkontakte, dort entfaellt der Block.
    */
-  vergangenePlanzeilen?: { date: string; title: string; detail?: string | null }[];
+  vergangenePlanzeilen?: { date: string; title: string; detail?: string | null; sessionTyp?: string | null; outcome?: string | null }[];
   compact?: boolean;
   /**
    * Wie tief die DATEN gerendert werden — unabhaengig von `compact`.
@@ -2627,6 +2642,20 @@ export function buildAthleteContext(params: {
       (r) => r.kind !== "trainingslager" && r.date >= today && r.date <= shiftIsoDate(today, 21),
     ).length,
   });
+  // R-83 / 1.3: der Masters-Rahmen (ab ~45, Ausdauersportarten). Den Stand
+  // des VO2max-Reizes kennt nur die Planung — sie gibt die vergangenen
+  // Planzeilen mit; im Chat fehlt er, statt zu raten.
+  const mastersBlock = (() => {
+    const rahmen = mastersRahmen({
+      alter: alterJahre,
+      sport: profile.sport,
+      level: profile.level,
+      wochenstunden: profile.weeklyGoalHours,
+    });
+    if (!rahmen) return null;
+    const vergangen = params.vergangenePlanzeilen ?? [];
+    return { rahmen, stand: vergangen.length > 0 ? vo2maxStand(vergangen, today) : null };
+  })();
   // ── EIGENER ANKER, NICHT DER TAPER-ANKER ────────────────────────────────
   //
   // Der Block hing an demselben Wettkampf wie die Taper-Rechnung. Das ist aber
@@ -3525,6 +3554,7 @@ ${buildFrameworkContext(
   // Genau diese Verbindung fehlte; die Daten lagen die ganze Zeit an.
   profile.weeklyGoalHours,
   { lage: kraftLage, alter: alterJahre },
+  mastersBlock,
 )}
 
 ${
