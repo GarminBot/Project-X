@@ -23,6 +23,7 @@
 // nah" ist das, was direkt davor liegt).
 
 import type { Level, Sport } from "./framework";
+import { ARM_PUMP_SATZ } from "./armPump";
 
 export type KraftPhase = "anatomisch" | "maximalkraft" | "umwandlung" | "erhalt";
 
@@ -199,6 +200,12 @@ export function kraftSatz(a: {
       "Nordic Hamstring Curls 1-2x/Woche, progressiv, sind fester Bestandteil des Kraft-Slots (R-68, Sprint-/Pivot-Sportart) — " +
         "rund 60-70 % weniger Hamstring-Verletzungen (Petersen 2011).",
     );
+  }
+  // R-82 / 16.4.10: die "lokale Haltearbeit" aus R-55 hat jetzt einen Inhalt —
+  // 2x/Woche im bestehenden Kraft-Slot. Hier nur der kurze Satz, die Tabelle
+  // steht im Planungsblock (lib/armPump.ts, armPumpBlock).
+  if (a.sport === "mx") {
+    zeilen.push(ARM_PUMP_SATZ);
   }
   if (istMasters(a.alter)) {
     zeilen.push("Masters (>=50): Sehnengewebe adaptiert langsamer als Muskulatur — Laststeigerungen und Plyometrie-Stufen langsamer (8.6).");

@@ -128,7 +128,8 @@ const BESCHREIBUNG: Record<
   "mx-muskulatur": {
     name: "MX-Muskulatur",
     quelle: "Griffkraft-Erholung und Arm-Pump (16.4.6)",
-    fokus: "MX10 plus lokale Haltearbeit",
+    // R-82 / 16.4.10 sagt jetzt, was "lokale Haltearbeit" ist.
+    fokus: "MX10 plus lokale Haltearbeit (Arm-Pump-Protokoll 2x/Woche im Kraft-Slot, R-82)",
     hoeherIstBesser: true,
   },
   "mx-leistung": {

@@ -39,6 +39,7 @@ import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { istMxEinheit } from "./mx";
 import { hatMaximalkraftSlot, type Level, type Sport } from "./framework";
 import { litVarianteAus, vo2maxVarianteAus } from "./sessionVarianten";
+import { ARM_PUMP_PRO_WOCHE, istArmPumpBaustein } from "./armPump";
 import { istSprintPivotSport, type KraftPhase } from "./kraftphase";
 import { PLYO_STUFEN, istPlyoEinheit, kontakteAus, plyoStufeAus, type PlyoRahmen } from "./plyometrie";
 import { HYROX_HARTE_TAGE_MAX } from "./hyrox";
@@ -303,6 +304,7 @@ export function pruefePlan(
   befunde.push(...pruefeHyroxDichte(plan, ctx));
   befunde.push(...pruefeMasters(plan, ctx));
   befunde.push(...pruefeVarianten(plan, ctx));
+  befunde.push(...pruefeArmPump(plan, ctx));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -1048,6 +1050,43 @@ function pruefeVarianten(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
     }
   }
   return befunde;
+}
+
+/**
+ * Check 12: Arm-Pump-Praevention beim MX-Athleten (R-82 / 16.4.10).
+ *
+ * "2x/Woche als 10-15-Min-Baustein im bestehenden Kraft-Slot, kein separates
+ * Modul" — der Baustein lebt IN den Krafteinheiten. Erwartet wird er deshalb
+ * in so vielen Krafteinheiten der Woche, wie es gibt, hoechstens zwei: wer
+ * nur eine Krafteinheit hat (Erhaltungsdosis), bekommt ihn einmal, und eine
+ * eigene zweite Einheit nur dafuer verlangt die Regel nicht.
+ *
+ * Nur ein Hinweis, und dieselben Ausnahmen wie bei Check 7: in einer Woche
+ * mit Krankheit oder Wiedereinstieg ist eine Kraftwoche ohne ihn die Absicht.
+ */
+function pruefeArmPump(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  if (ctx.sport !== "mx") return [];
+  if (ctx.wechselGrund && KRAFT_AUSNAHME.test(ctx.wechselGrund)) return [];
+  const datenSortiert = [...new Set(plan.map((t) => t.date))].sort();
+  if (datenSortiert.length < 7) return [];
+  const fenster = new Set(datenSortiert.slice(0, 7));
+  const kraft = plan.filter((t) => fenster.has(t.date) && istKraft(t));
+  if (kraft.length === 0) return [];
+  const soll = Math.min(ARM_PUMP_PRO_WOCHE, kraft.length);
+  const mit = kraft.filter((t) => istArmPumpBaustein(`${t.title} ${t.detail}`)).length;
+  if (mit >= soll) return [];
+  const woche = datenSortiert[0];
+  return [
+    {
+      datum: woche,
+      art: "kraft",
+      stufe: "hinweis",
+      text:
+        mit === 0
+          ? `Woche ab ${woche}: keine Krafteinheit traegt den Arm-Pump-Baustein — 2x pro Woche 10-15 Min Haltekraft, exzentrische Unterarm-Arbeit, Griff-Kraftausdauer und Schulterguertel im Kraft-Slot (R-82, 16.4.10).`
+          : `Woche ab ${woche}: nur ${mit} von ${soll} Krafteinheiten tragen den Arm-Pump-Baustein — vorgesehen ist er 2x pro Woche im Kraft-Slot (R-82, 16.4.10).`,
+    },
+  ];
 }
 
 /**

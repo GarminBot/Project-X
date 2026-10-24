@@ -133,6 +133,7 @@ import { istItem } from "./morgenCheck";
 import { CARDIO_VORLAST_TAGE, mxSessionHinweis } from "./mxBibliothek";
 import { limiterProfil } from "./mxLimiter";
 import { rundenKennzahlen, werteGripAus } from "./mxMessung";
+import { armPumpBlock, gripDecayTrend } from "./armPump";
 import { istKraftEinheit } from "./garminActivityDetail";
 import { geburtstagsZeile } from "./geburtstag";
 import { INTERNE_GRUNDLAGEN_REGEL } from "./internesWissen";
@@ -3100,6 +3101,26 @@ export function buildAthleteContext(params: {
     return text ? "## MX-Sessionwahl heute" + "\n" + text : "";
   })();
 
+  // R-82 / 16.4.10: das Arm-Pump-Protokoll samt Wirkungspruefung am
+  // Grip-Decay-Trend (16.4.6). Der volle Baustein nur bei der Planung; im
+  // Chat nur die Wirkung, und die nur mit Messungen — ohne Hand-Dynamometer
+  // (der Normalfall) kostet der Block dort nichts. Der kurze Satz steht ohnehin
+  // im Kraft-Satz des Framework-Blocks.
+  const mxArmPump = (() => {
+    if (profile.sport !== "mx") return "";
+    const messungen = einheiten
+      .filter((a) => istMxEinheit(a.type, a.title))
+      .map((a) => {
+        const g = werteGripAus(a.mxMessung);
+        const seiten = [g?.decayLinks, g?.decayRechts].filter((v): v is number => typeof v === "number");
+        return seiten.length > 0 ? { date: a.date, decayPct: seiten.reduce((x, y) => x + y, 0) / seiten.length } : null;
+      })
+      .filter((x): x is { date: string; decayPct: number } => x != null);
+    const trend = gripDecayTrend(messungen, today);
+    if (!compact) return armPumpBlock(trend);
+    return trend ? `## Arm-Pump-Protokoll (R-82)\nWirkung: ${trend.text}` : "";
+  })();
+
   const mehrsportBlock = (() => {
     const disziplinen = disziplinenVon(profile.sport, profile.secondarySports);
     const mehrsport = istMehrsport(profile.sport, profile.secondarySports);
@@ -3494,7 +3515,7 @@ ${renderReds(reds)}${(() => {
 })()}
 ## Gate fuer die naechsten Einheiten (Abschnitt 15.1/15.3)
 ${gateUebersicht}
-${gemeinsamBlock ? `\n${gemeinsamBlock}\n` : ""}${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}${mxHinweis ? `\n${mxHinweis}\n` : ""}${mxLimiter ? `\n${mxLimiter}\n` : ""}
+${gemeinsamBlock ? `\n${gemeinsamBlock}\n` : ""}${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}${mxHinweis ? `\n${mxHinweis}\n` : ""}${mxLimiter ? `\n${mxLimiter}\n` : ""}${mxArmPump ? `\n${mxArmPump}\n` : ""}
 ${flaschenhals ? `## Flaschenhals (Abschnitt 6.4)\n${flaschenhals}\n` : ""}${eisen.text ? `${eisen.text}\n` : ""}
 ## Soll-Ist der letzten Tage
 ${

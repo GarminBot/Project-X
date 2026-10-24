@@ -262,7 +262,7 @@ export function erkenneMuster(e: MusterEingabe): MusterBefund {
       text:
         "Muster A: der Rundenabfall faellt mit hohem Griffkraftverlust zusammen, waehrend der Puls " +
         "relativ stabil bleibt. Lokale/technische Ermuedung ist als BEGLEITMUSTER auffaellig — die " +
-        "Ursache ist damit nicht bewiesen. Naechster Fokus waere MX10 plus lokale Haltearbeit.",
+        "Ursache ist damit nicht bewiesen. Naechster Fokus waere MX10 plus lokale Haltearbeit (Arm-Pump-Protokoll im Kraft-Slot, R-82).",
     };
   }
   if (hfSteigt && !gripHoch) {
