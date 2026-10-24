@@ -210,7 +210,7 @@ Nach 2–3 Zyklen (8–12 Wochen, primär für Elite mit vollem Laktat-Stufentes
 
 **Klarstellung zur Qualitäts-Zusammensetzung (gilt für alle, nicht nur Masters):** Der Qualitätsanteil aus 1.1 (bis 35 % am Floor) ist **nicht** 35 % Vollgas – er verteilt sich über die R-52-Formate, also auch Sub-Schwellen-/Sweet-Spot-Arbeit (Variante b, 90–95 % LT2). Die "Grauzone bewusst minimieren"-Regel (Abschnitt 2) meint unstrukturiertes Dahinfahren zwischen den Schwellen, nicht geplante Sub-Schwellen-Intervalle.
 
-**Auslegung im Repo (Entscheid vom 24.10.2026):** Punkt 2 und Punkt 3 widersprechen sich in der Blockwoche (1–2 harte Tage gegen 3 bzw. bis zu 5 Qualitätseinheiten). Es gilt: In der **Blockwoche** gilt Punkt 3 – ab ~50 J. oder unter 8 h Wochenvolumen 3 Qualitätseinheiten mit ≥72h Abstand oder das verteilte Modell; mit 45–49 J. und ≥8 h die Blockwoche aus Abschnitt 1. In **allen übrigen Wochen** gilt Punkt 2: höchstens 2 harte Tage mit ≥72h Abstand. "Unter 8 h" betrifft Masters (R-83 gilt ab ~45).
+**Auslegung im Repo (Entscheid vom 24.10.2026):** Punkt 2 und Punkt 3 widersprechen sich in der Blockwoche (1–2 harte Tage gegen 3 bzw. bis zu 5 Qualitätseinheiten). Es gilt: In der **Blockwoche** gilt Punkt 3 – ab ~50 J. oder unter 8 h Wochenvolumen 3 Qualitätseinheiten mit ≥72h Abstand oder das verteilte Modell; mit 45–49 J. und ≥8 h die Blockwoche aus Abschnitt 1. In **allen übrigen Wochen** gilt Punkt 2: höchstens 2 harte Tage mit ≥72h Abstand. "Unter 8 h" betrifft Masters (R-83 gilt ab ~45). R-83 betrifft die Ausdauersteuerung: bei MX sind die Moto-Tage die Qualitätsreize (R-53, 16.4.4), bei Fussball die Vereinstermine (9.3) – dort gilt R-83 nicht.
 
 ---
 
