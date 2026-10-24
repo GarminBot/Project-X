@@ -592,3 +592,67 @@ test("Wer den Standardplan hat, bekommt ihn weiter ganz — auch nach einer Aend
     assert.equal(r.ausbauen, null);
   });
 });
+
+test("REVIEW-BEFUND: Verschieben in einem Plan des Coachs laesst kein Loch und stoesst keinen Neuaufbau an", async (t) => {
+  // "heute keine Zeit, schieb es auf morgen": vorher fuellte die Saat den
+  // geraeumten Tag mit dem Standardplan, ohne sie waere er ein Loch — die
+  // Abdeckung endete dort, und planRefreshNeed meldete "noch kein Plan".
+  const userId = await testkonto({
+    coachIntroCompleted: true,
+    planPhaseLabel: "Grundlage",
+    planLastRegeneratedAt: new Date(Date.now() - 2 * 86_400_000),
+  });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+  await coachZeilen(userId, tage(0, 13));
+  const { executePlanEditTool } = await import("../lib/planEditTool.ts");
+  const { planRefreshNeed } = await import("../lib/plan.ts");
+
+  await executePlanEditTool(userId, { operations: [{ action: "move", date: HEUTE, toDate: shiftIsoDate(HEUTE, 1) }] });
+  const sicht = await ladePlanSicht(userId, profile);
+  const alle = await zeilen(userId);
+
+  await t.test("heute steht ein Ruhetag, keine Saat", () => {
+    const heute = alle.filter((z) => z.date === HEUTE);
+    assert.equal(heute.length, 1);
+    assert.equal(heute[0].title, "Ruhetag");
+    assert.equal(alle.filter((z) => z.herkunft === "standard").length, 0);
+  });
+
+  await t.test("die Abdeckung reicht weiter bis zum Fensterende", () => {
+    assert.equal(sicht.customCoverageUntil, shiftIsoDate(HEUTE, 13));
+  });
+
+  await t.test("kein Neuaufbau, und der Planlauf hat nichts nachzuholen", () => {
+    const need = planRefreshNeed(profile, sicht.customCoverageUntil, HEUTE);
+    assert.equal(need.needed, false, need.reason);
+    assert.deepEqual(bestimmeRollTage(rollEingabe(alle, profile)).anhaengen, []);
+  });
+});
+
+test("REVIEW-BEFUND: ein Plan des Coachs mit leerer erster Woche zeigt keinen gerechneten Rhythmus", async (t) => {
+  // Nur nach einer Woche ohne Planlauf und Neuaufbau (Anbieter weg, Notbremse).
+  // Vorher kam der Notfall-Zweig: 14 Tage generateWeekPlan, als "coach"
+  // ausgewiesen, und der Planlauf haette sie als Vorgabe abgeschrieben.
+  const userId = await testkonto({ coachIntroCompleted: true, planPhaseLabel: "Grundlage" });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+  await coachZeilen(userId, [-2, -1]);
+
+  const sicht = await ladePlanSicht(userId, profile);
+
+  await t.test("erste und zweite Woche leer, nichts gesaet", async () => {
+    assert.equal(sicht.plan.length, 0);
+    assert.equal(sicht.roughPlan.length, 0);
+    assert.equal((await zeilen(userId)).filter((z) => z.date >= HEUTE).length, 0);
+  });
+
+  await t.test("die fehlende Abdeckung stoesst den Neuaufbau an", async () => {
+    const { planRefreshNeed } = await import("../lib/plan.ts");
+    assert.equal(planRefreshNeed(profile, sicht.customCoverageUntil, HEUTE).needed, true);
+  });
+});

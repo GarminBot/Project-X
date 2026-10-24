@@ -2262,7 +2262,11 @@ export function buildAthleteContext(params: {
       ? plan
           .map((p) => planZeile(p, Boolean(compact) && tageInReihenfolge.indexOf(p.date) >= AUSFUEHRLICHE_TAGE))
           .join("\n")
-      : "Noch kein Trainingsplan generiert.";
+      : // Ein Plan des Coachs mit leerer erster Woche (lib/plan.ts, Notfall):
+        // er existiert, reicht aber nicht bis heute — nicht "noch keiner".
+        profile.planPhaseLabel
+        ? "Fuer die naechsten 7 Tage ist noch nichts geplant."
+        : "Noch kein Trainingsplan generiert.";
   // ── DIESELBE KURZFORM WIE AB TAG 8 DER ERSTEN WOCHE ──────────────────────
   //
   // Hier stand eine EIGENE Zeile, die weder kennzahlen(p) noch uhr(p) noch

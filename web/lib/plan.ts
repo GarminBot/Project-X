@@ -555,6 +555,15 @@ export async function getActivePlan(
   //
   // Er liefert denselben Plan wie die Saat — nur ohne ids. Der Coach kann ihn
   // also nennen, aber nicht anfassen. Genau deshalb ist er der Notfall.
+  //
+  // Nicht fuer einen Plan des Coachs (24.10.2026): in den kommt keine Saat
+  // mehr (saeeStandardplan, Grenze 4), also auch kein gerechneter Rhythmus.
+  // Eine leere erste Woche heisst dort, dass Planlauf und Neuaufbau eine
+  // Woche lang ausgefallen sind — das steht ehrlich leer da, und die fehlende
+  // Abdeckung stoesst den Neuaufbau an (planRefreshNeed).
+  if (profile.planPhaseLabel) {
+    return { plan: [], isCustom: true, source: null, currentPhase, customCoverageUntil: null };
+  }
   return {
     // `today` MUSS mit: ohne Startdatum nimmt generateWeekPlan die Uhr des
     // Servers (auf Vercel UTC). Zwischen 00:00 und 02:00 Zuerich begann der
@@ -1456,7 +1465,8 @@ export async function getExtendedPlan(
     // der Standard-Rhythmus, gerechnet statt gesaet und ohne Zeile — dieselben
     // Platzhalter, die Grenze 4 der Saat (saeeStandardplan) nicht mehr
     // hineinlaesst. Der Kontext sagt dann "Danach ist nichts geplant".
-    : precise.isCustom
+    // Dasselbe Merkmal wie die Saat und der Planlauf: die Phase vom Coach.
+    : profile.planPhaseLabel
       ? []
       // roughStart, nicht today: die Aussage gilt fuer die ZWEITE Woche.
       : generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, roughStart), roughStart, profile.trainingSkeleton, zyklusLage(profile.memberSince, roughStart, profile.level).testwoche);

@@ -38,10 +38,15 @@ test("mehrere ausgefallene Tage werden gedeckelt aufgeholt", () => {
   assert.deepEqual(r.anhaengen, [tag(8), tag(9), tag(10)]);
 });
 
-test("eine Luecke MITTEN im Fenster ist kein Rollen und wird nicht gefuellt", () => {
+test("eine Luecke MITTEN im Fenster wird nachgeholt, im genauen Teil ausfuehrlich", () => {
+  // Bis zum 24.10.2026 hiess dieser Test "ist kein Rollen und wird nicht
+  // gefuellt" — die Luecke deckte damals die Saat zu. Seit sie nicht mehr in
+  // einen Plan des Coachs laeuft, ist der Planlauf der einzige, der sie fuellt
+  // (ein bewusst freier Tag ist eine Ruhetag-Zeile, keine Luecke).
   const v = volles().filter((w) => w.date !== tag(3));
   const r = bestimmeRollTage({ today: HEUTE, vorhanden: v });
-  assert.deepEqual(r.anhaengen, [], "der Tag mitten drin gehoert dem Neuaufbau, nicht dem Roller");
+  assert.deepEqual(r.anhaengen, [tag(3)]);
+  assert.deepEqual(r.genau, [tag(3)]);
   assert.equal(r.ausbauen, tag(6));
 });
 
@@ -204,11 +209,27 @@ test("heute+6 als Saat gehoert dem Anhaengen, nicht dem Ausbau", () => {
   assert.equal(r.ausbauen, null, "sonst stuende derselbe Tag zweimal im Auftrag");
 });
 
-test("eine LEERE Luecke mitten in einem Plan des Coachs bleibt dem Neuaufbau", () => {
-  const v = [...coachTage(0, 2), ...coachTage(4, 13)];
+test("REVIEW-BEFUND: ein fixer Termin am Fensterende laesst den Tag davor nicht offen", () => {
+  // Ein Neuaufbau ueber 12 Tage (bis heute+11); normalisierePlan setzt den
+  // fixen Skelett-Termin aber fuer das ganze Fenster, also auch auf heute+13.
+  // heute+12 hat keine Zeile — vorher blieb er acht Naechte offen, weil er vor
+  // dem letzten belegten Tag lag.
+  const v = [...coachTage(0, 11), zeile(13, "coach", true)];
   const r = bestimmeRollTage({ today: HEUTE, vorhanden: v });
-  assert.deepEqual(r.anhaengen, []);
+  assert.deepEqual(r.anhaengen, [tag(12)]);
+  assert.deepEqual(r.genau, []);
   assert.equal(r.ausbauen, tag(6));
+});
+
+test("im Fenster bleibt nach dem Aufholen kein Tag offen, auch mit Luecken und Fix-Terminen", () => {
+  // Durcheinander aus Produktion und Review: Luecke im genauen Teil, Saat,
+  // vereinbarter Tag in der Saat, leerer Tag vor einem Fix-Termin.
+  const start = [...coachTage(0, 2), ...coachTage(4, 7), ...saatTage(8, 9), zeile(10, "coach", true), zeile(13, "coach", true)];
+  const p = spieleNaechte(start, 10);
+  for (const [k, n] of p.slice(3).entries()) {
+    assert.equal(n.saatImFenster, 0, `Nacht ${k + 4}: Saat`);
+    assert.equal(n.leerImFenster, 0, `Nacht ${k + 4}: Luecke`);
+  }
 });
 
 // ── Neuaufbau oder Rollen ───────────────────────────────────────────────────

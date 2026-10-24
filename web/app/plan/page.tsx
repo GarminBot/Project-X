@@ -511,9 +511,14 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 </>
               }
             >
+              {/* Eine leere zweite Woche hat seit dem 24.10.2026 keinen
+                  Platzhalter mehr (lib/plan.ts, getExtendedPlan) — dann darf
+                  der Satz auch keinen behaupten. */}
               {isCustom && !roughIsCustom ? (
                 <p className="mb-3 text-[13px] text-muted">
-                  Ab der zweiten Woche hat der Coach noch nichts geplant — dort steht der Standard-Rhythmus als Platzhalter. Mit „Mit dem Coach abgleichen“ verlängerst du den Plan.
+                  {roughPlan.length > 0
+                    ? "Ab der zweiten Woche hat der Coach noch nichts geplant — dort steht der Standard-Rhythmus als Platzhalter. Mit „Mit dem Coach abgleichen“ verlängerst du den Plan."
+                    : "Ab der zweiten Woche ist noch nichts geplant. Der Coach plant jede Nacht einen Tag dazu, mit „Mit dem Coach abgleichen“ geht es sofort."}
                 </p>
               ) : null}
               {isCustom && roughIsCustom && customCoverageUntil && tage.some((w) => w.date > customCoverageUntil) ? (

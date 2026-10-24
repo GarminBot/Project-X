@@ -390,6 +390,27 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       planGeaendert = true;
       if (quelle.watchPlan && zielDatum <= shiftIsoDate(todayIsoZurich(), 6)) uhrPushFaellig = true;
 
+      // ── DER GERAEUMTE TAG IST FREI, NICHT LEER (24.10.2026) ────────────────
+      //
+      // verschiebePlannedWorkout aendert nur das Datum, der Ausgangstag hatte
+      // danach keine Zeile mehr. Bis hierher saete das naechste Lesen dort den
+      // Standardplan — eine Einheit, die der Athlet gerade weggeschoben hatte.
+      // Seit die Saat nicht mehr in einen Plan des Coachs laeuft (lib/plan.ts,
+      // Grenze 4), waere der Tag ein Loch: die Abdeckung endete dort, und
+      // planRefreshNeed stiesse fuer "schieb es auf morgen" einen vollen
+      // Neuaufbau an. Ein Ruhetag sagt, was stimmt. Bewusst nicht vereinbart:
+      // die naechste Neuplanung darf den Tag wieder belegen.
+      if (zielDatum !== date && date >= todayIsoZurich() && (await getPlannedWorkoutsByDate(userId, date)).length === 0) {
+        await setPlannedWorkout(userId, date, {
+          day: weekdayShortZurich(date),
+          title: "Ruhetag",
+          detail: `Die Einheit wurde auf ${zielDatum} verschoben — an diesem Tag ist nichts geplant.`,
+          watchPlan: null,
+          sessionTyp: "ruhe",
+          durationMin: 0,
+        });
+      }
+
       const wohin = [
         zielDatum !== date ? `auf ${zielDatum}` : null,
         zielSlot !== (quelle.slot ?? "ganztags") ? (slotLabel(zielSlot) ? `auf ${slotLabel(zielSlot)}` : "auf den ganzen Tag") : null,

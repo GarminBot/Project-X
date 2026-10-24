@@ -22,11 +22,11 @@
 // zweiten Woche war nach und nach der allgemeine Rhythmus statt des Coachs.
 //
 // Seither zaehlt hier nur, was der Coach geplant oder der Athlet vereinbart
-// hat. Eine Standard-Zeile hinter dem letzten Coach-Tag ist frei und wird
-// ueberschrieben (setPlannedWorkout aendert dieselbe Zeile und setzt die
-// Herkunft auf "coach"). Die Saat selbst laeuft in einen Plan des Coachs gar
-// nicht mehr — diese Regel holt nach, was bis dahin gesaet war, und faengt
-// ab, was je wieder hineinkommt.
+// hat. Jeder andere Tag im Fenster ist frei, ob leer oder mit Saat, und wird
+// geplant; eine Saat-Zeile wird dabei ueberschrieben (setPlannedWorkout
+// aendert dieselbe Zeile und setzt die Herkunft auf "coach"). Die Saat selbst
+// laeuft in einen Plan des Coachs gar nicht mehr — diese Regel holt nach, was
+// bis dahin gesaet war, und faengt ab, was je wieder hineinkommt.
 import { shiftIsoDate } from "./time";
 
 /** Tage 1-7 sind der genaue Teil, 8-14 die grobe Vorschau. */
@@ -111,8 +111,6 @@ export function entscheideLaufAktion(e: {
 
 export function bestimmeRollTage(e: RollEingabe): RollTage {
   const max = e.maxAnhaengen ?? 3;
-  const fensterEnde = shiftIsoDate(e.today, FENSTER_TAGE - 1);
-  const imFenster = (d: string) => d >= e.today && d <= fensterEnde;
   const belegt = new Set(e.vorhanden.map((w) => w.date));
   const gepinnt = new Set(e.vorhanden.filter((w) => w.pinned).map((w) => w.date));
   // Was der Coach geplant oder der Athlet vereinbart hat. Eine Saat-Zeile
@@ -133,44 +131,32 @@ export function bestimmeRollTage(e: RollEingabe): RollTage {
     };
   }
 
-  // ── 1. Luecken am ENDE des Fensters fuellen ─────────────────────────────
-  // Bewusst nur am Ende: eine Luecke MITTEN im Fenster ist kein Rollen,
-  // sondern ein kaputter Plan — den repariert normalisierePlan bzw. der
-  // vollstaendige Neuaufbau, nicht dieser Lauf.
+  // ── 1. Jeder Tag im Fenster ohne Planung des Coachs ─────────────────────
+  // Am Ende der neue Tag, dazu jede Luecke davor — leer oder nur Saat.
+  //
+  // Bis zum 24.10.2026 hiess es hier "bewusst nur am Ende: eine Luecke MITTEN
+  // im Fenster ist ein kaputter Plan, den repariert der Neuaufbau". Das hielt,
+  // solange die Saat jede solche Luecke sofort zudeckte. Seit sie nicht mehr in
+  // einen Plan des Coachs laeuft, bliebe die Luecke leer: Tag fuer Tag nach
+  // vorn, ohne Ausbau, ohne Uhr-Einheit, bis die Abdeckung unter
+  // PLAN_MIN_COVERAGE_DAYS faellt und ein voller Neuaufbau einen einzelnen Tag
+  // flickt. Belegt im Review: ein Neuaufbau ueber 12 Tage, dessen fixer
+  // Skelett-Termin auf heute+13 steht (normalisierePlan Regel 2 gilt fuer das
+  // ganze Fenster), liess heute+12 so acht Naechte offen. Ein bewusst freier
+  // Tag ist dagegen nie eine Luecke, sondern eine Ruhetag-Zeile ("clear" im
+  // Chat, und seit dem 24.10. auch der geraeumte Tag eines "move").
+  //
+  // Nur INNERHALB des Fensters: Zeilen dahinter (Wochenskelett mit "Social
+  // Ride jeden Mittwoch" bis Mitte September) zaehlen nicht — am 18.08. hatte
+  // genau das den Horizont komplett blockiert.
   const frei: string[] = [];
   for (let i = 0; i < FENSTER_TAGE; i++) {
     const tag = shiftIsoDate(e.today, i);
     if (!vomCoach.has(tag)) frei.push(tag);
   }
-  // Nur die zusammenhaengende Schwanzgruppe: alles davor ist eine echte Luecke.
-  //
-  // ── NUR INNERHALB DES FENSTERS SUCHEN ───────────────────────────────────
-  //
-  // Hier stand `d >= e.today`, also der letzte belegte Tag UEBERHAUPT. Im
-  // echten Vergleichslauf am 18.08. hat das den Horizont komplett blockiert:
-  // ein Wochenskelett mit "Social Ride, jeden Mittwoch" erzeugt Zeilen weit
-  // in der Zukunft (02.09., 09.09., 16.09.). Der letzte belegte Tag war damit
-  // der 16.09., hinter ihm lag keine Luecke im Fenster — und es wurde bei
-  // KEINEM der sechs Laeufe auch nur ein Tag angehaengt.
-  //
-  // Das trifft jeden Athleten mit Wochenskelett, also den Normalfall, und
-  // haette den halben Zweck des Rollens lautlos ausgehebelt: die Tage wurden
-  // brav ausgebaut, der Horizont wuchs nie.
-  const letzterBelegt = [...vomCoach].filter(imFenster).sort().pop();
-  const schwanz = letzterBelegt
-    ? frei.filter((d) => d > letzterBelegt)
-    : frei; // gar nichts geplant -> alles ist Schwanz
-  // Saat-Zeilen VOR dem letzten Coach-Tag. Die gibt es, wenn ein vereinbarter
-  // Tag in einer gesaeten Woche steht (Social Ride am Mittwoch, davor und
-  // danach Standard): als "Luecke mitten im Fenster" blieben sie sonst stehen,
-  // bis der Tag in den genauen Teil rueckt. Eine LEERE Luecke dort bleibt
-  // dagegen Sache des Neuaufbaus, wie oben.
-  const saatDazwischen = [...belegt]
-    .filter((d) => imFenster(d) && !vomCoach.has(d) && letzterBelegt !== undefined && d < letzterBelegt)
-    .sort();
   // Von vorn nach hinten, damit der Plan des Coachs lueckenlos waechst: der
   // Deckel schneidet das Hintere ab, und das kommt am naechsten Tag dran.
-  const angehaengt = [...saatDazwischen, ...schwanz].sort().slice(0, max);
+  const angehaengt = frei.slice(0, max);
   const genauBis = shiftIsoDate(e.today, GENAUE_TAGE - 1);
 
   // ── 2. Der Tag, der ins genaue Fenster rueckt ───────────────────────────
@@ -181,14 +167,9 @@ export function bestimmeRollTage(e: RollEingabe): RollTage {
   const kandidat = genauBis;
   const ausbauen =
     // Nicht anfassen, was vereinbart wurde (R-35-Skelett und Chat-Absprachen)
-    // und nichts, was gar nicht existiert — dann ist es ein Anhaenge-Fall.
-    // Ebenso nichts aus dem Schwanz: dort ist der Tag frei (leer oder nur
-    // Saat) und gehoert dem Anhaengen. Liegt er hinter dem Deckel `max`, kommt
-    // er beim naechsten Lauf dran — ihn hier auszubauen hinterliesse davor
-    // eine Luecke, die als "mitten im Fenster" nie mehr gefuellt wuerde.
-    gepinnt.has(kandidat) || !belegt.has(kandidat) || schwanz.includes(kandidat) || angehaengt.includes(kandidat)
-      ? null
-      : kandidat;
+    // und nichts, was gar nicht existiert — dann ist es ein Anhaenge-Fall,
+    // genauso wie ein Tag, der schon im Auftrag steht.
+    gepinnt.has(kandidat) || !belegt.has(kandidat) || angehaengt.includes(kandidat) ? null : kandidat;
 
   const ergebnis: RollTage = {
     anhaengen: angehaengt,

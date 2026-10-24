@@ -160,7 +160,19 @@ test("auf einen anderen Tag: Uhr-Termin wird nachgezogen, Inhalt bleibt", async 
     await saeeMikrointervalle(id);
     await executePlanEditTool(id, { operations: [{ action: "move", date: HEUTE, toDate: UEBERMORGEN }] });
 
-    assert.equal((await zeilen(id, HEUTE)).length, 0, "am alten Tag steht nichts mehr");
+    // Seit dem 24.10.2026 ein Ruhetag statt nichts: ein leerer Tag fuellte
+    // bis dahin die Saat mit dem Standardplan, und seit sie nicht mehr in
+    // einen Plan des Coachs laeuft, waere er ein Loch, das die Abdeckung
+    // abschneidet und einen vollen Neuaufbau anstoesst.
+    const alt = await zeilen(id, HEUTE);
+    assert.equal(alt.length, 1, "am alten Tag steht genau eine Zeile");
+    assert.equal(alt[0].title, "Ruhetag", "und zwar ein Ruhetag, nicht die Einheit");
+    assert.equal(alt[0].sessionTyp, "ruhe");
+    assert.equal(alt[0].durationMin, 0);
+    assert.equal(alt[0].watchPlan, null, "nichts fuer die Uhr");
+    assert.equal(alt[0].garminWorkoutId, null, "die Garmin-ID wandert mit der Einheit, nicht mit dem Tag");
+    assert.equal(alt[0].pinned, false, "nicht vereinbart — eine Neuplanung darf den Tag wieder belegen");
+    assert.equal(alt[0].herkunft, "coach", "und keine Saat");
     const nach = await zeilen(id, UEBERMORGEN);
     assert.equal(nach.length, 1);
     assert.equal(nach[0].title, "Schwellen-Mikrointervalle (reduziert)");

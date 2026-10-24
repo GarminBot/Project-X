@@ -306,7 +306,18 @@ async function lauf() {
         // verbrennen. "uebersprungen" heisst dagegen: es gab nichts zu tun,
         // und das aendert sich heute nicht mehr.
         if (!roll.uebersprungen) await releaseNotification(userId, "plan-roll", todayIsoZurich());
-        skipped.push(`${userId}: ${roll.error}`);
+        // EIN GESCHEITERTER ROLLVORGANG IST EIN FEHLER (24.10.2026). Bis hierher
+        // stand er unter `skipped` und zaehlte als Erfolg — harmlos, solange die
+        // Saat das leere Ende beim naechsten Lesen zudeckte. Seit sie nicht mehr
+        // in einen Plan des Coachs laeuft (lib/plan.ts, Grenze 4), kostet jede
+        // Ausfallnacht einen Tag Horizont. Fallen alle Konten aus (Anbieter weg),
+        // meldet meldeLaufLage das jetzt; ein einzelnes landet in merkeLauf.
+        if (roll.uebersprungen) {
+          skipped.push(`${userId}: ${roll.error}`);
+        } else {
+          errors.push(`${userId}: Rollen gescheitert — ${roll.error}`);
+          gescheitert++;
+        }
       }
     } catch (err) {
       errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
