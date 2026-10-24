@@ -73,6 +73,12 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
   - Hat der Coach am Tag schon im Chat gratuliert, entfällt der Gruss; am Geburtstag kommt kein Screening-Angebot. Das Datum setzen /profil und die Einrichtung (beide `speichereKoerperdaten`) und der Coach (`update_athlete_settings` `birthDate`), immer mit dem Jahr zusammen.
 - **Übungsvideos wählen die Athleten gemeinsam (24.09.2026):** `lib/uebungVideoWahl.ts` ist die EINE Regel (gesperrt = für alle weg je Übung, jüngste Wahl vor der Liste, „geprüft" ab 3), angewendet auf /plan über `mitVideoWahl`. Der Schlüssel einer Übung kommt NUR aus ihrem Namen, nie aus der Beschreibung — sonst sperrt ein „passt nicht" an „Einwärmen … Kniebeuge" das Video der echten Kniebeuge für alle. Die Sperre steht ohne Person in `uebung_videos` und überlebt jede Kontolöschung; persönlich ist nur `uebung_video_urteile`. Einwilligung je Video-ID, der Spieler genau einmal im Dokument.
 - **Strava-Beschreibung nach dem Training (28.09.2026):** Sniixx schreibt „<Einheit> · Trainingsplan von Sniixx Coach / sniixx.com" in die Beschreibung der Strava-Aktivität — nur diese Signatur (so entschieden), nie Messwerte, der Titel bleibt. Die Beschreibung gehört dem Athleten: ersetzt wird nur unser eigener Block, Zeichen für Zeichen wiedererkannt (`activities.strava_beschreibung.text`), gelesen direkt vor dem Schreiben. Alle drei Wege (Sync, Aktivitäts-Karte, Werkzeug `edit_strava_description`) gehen durch `fuehreAus` in lib/stravaBeschreibungAblauf.ts; welche Einheit es war, sagt `erfuellteEinheit` (dieselbe Zuordnung wie der Soll-Ist-Abgleich). Schreiben nur mit `activity:write` in `connections.meta.scope` — jede Verbindung von vor dem 28.09. hat es nicht und muss neu verbinden (nie vorher trennen: Trennen löscht die Strava-Trainings).
+- **Bild nach der Einheit (24.10.2026, Entwurf C „Signalrot-Kopf“, gewählt aus drei):** Nach dem Training kommt im Messenger nicht mehr nur die Strecke, sondern die ganze Einheit: Kennzahlen, Karte, Kurven (Pace/Tempo, Puls, Leistung, Höhe — jede nur, wenn gemessen), Pulszonen, Runden. Auch ohne GPS (Laufband, Rolle, Kraft mit Uhr); eine von Hand erfasste Einheit ohne Messwerte bekommt keins. EIN Weg: `bildNachEinheit` (lib/einheitBildAblauf.ts) für die Rückmeldung und die Vorschau `/api/einheit-bild/[id]`; Rückfall ist das alte Streckenbild. Regeln, die man sonst verletzt:
+  - **Zahlen nur aus `bildDaten`** (lib/einheitBildDaten.ts), aus derselben zusammengeführten Zeile wie die Nachricht (`mergeGroupForCoaching`), die Belastung nur über `belastungDerEinheit` (lib/trainingLoad.ts, auch in der Nachricht). Aus dem Verlauf nachgerechnet stünde im Bild eine zweite Zahl.
+  - **Gerendert mit Satori** (`next/og`), Schibsted aus `assets/schrift/` — nie von Google Fonts. Jeder Text ins Bild läuft durch `nurSchrift`, sonst lädt Satori Emoji und fehlende Schriften selbst aus dem Netz (Wächter: `tests/einheitBild.test.mjs` fängt jeden Abruf ab).
+  - **Die Karte nur über `kartenAusschnitt(…, "kachel")`** (lib/routeBild.ts): doppelte Dichte, sonst liefert swisstopo die Übersichtskarte mit Ortsnamen in Schlagzeilengrösse; die Quellenangabe bleibt eingebrannt und geprüft.
+  - **Der Verlauf wird live geholt und nicht gespeichert:** Garmin `details` mit maxChartSize 400 (derselbe Abruf wie das Live-Werkzeug), Strava Streams über `stravaRawGet` (zählt das Kontingent mit), Apple aus `workout_series`. `stimmeTempoAb` prüft die Geschwindigkeit gegen den Schnitt der Zeile. Wer ihn speichern will, braucht zuerst das feste Raster (lib/garminCatalog.ts, `get_activity_details`).
+  - Zeichen und Wortmarke stehen als SVG in lib/einheitBild.ts — wer sie ändert, ändert sie dort mit (`tests/marke.test.mjs`).
 - **Marketing-Zentrale (09.10.2026, [AUFTRAG-MARKETING-AGENTUR.md](AUFTRAG-MARKETING-AGENTUR.md), Einrichtung [ANLEITUNG-MARKETING.md](ANLEITUNG-MARKETING.md)):** zehn KI-Rollen unter `/admin/marketing`, Takt stündlich (`/api/cron/marketing`). Regeln, die man sonst verletzt:
   - **Herkunft hat EINEN Schreibweg:** `legeHerkunftAn` (lib/marketing/herkunftRepo.ts), aufgerufen von BEIDEN Registrierungen (E-Mail-Route und `/willkommen` für Google). Das Cookie `sx_herkunft` setzt proxy.ts aus den Kampagnen-Parametern, die Website reicht sie in `public/bewegung.js` weiter (dieselbe Liste wie `KAMPAGNEN_PARAMETER`, Test hält beide gleich). `fbclid` allein ist NICHT bezahlt (Meta hängt es an jeden Link). Rückmeldungen an Google/Meta nur mit Häkchen und Klick-ID; an Meta nie E-Mail oder Name.
   - **Zahlen nur aus `lib/marketing/kennzahlen.ts`** (Rohertrag, Wilson-Spanne, Kohorten), an die Modelle nur SUMMEN — kein Konto, keine Adresse (Datenschutzerklärung „Woher du zu Sniixx kamst“). Betreiber- und Familienkonten (`probezeit_frei_dauerhaft`) zählen nicht mit.
@@ -211,33 +217,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 Die letzten Eintraege stehen hier vollstaendig; alles davor in
 [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
-**Der Launch-Film auf der Startseite (Fassung 2) und die Instagram-Posts mit glaubwürdigen Bildern (2026-10-18/19):**
-- **Gefragt:** *„kann man das lange video (quer und hochformat) auf der marketingseite gut einpflegen? … das kurze, 30sec nur auf insta“* und *„es sollen glaubwürdigere bilder sein. und ja nicht doppelt“*.
-- **Per Rückfrage entschieden (nicht neu aufrollen):** Platz C1 aus drei Entwürfen, nach den sechs Kacheln. Abgelehnt: B (Film statt Panorama in der Mitte, mit Knopf im Hero) und A (direkt unter dem Hero). Live auf Fynns „Ja live“.
-- **Was jetzt gilt:**
-  - `site/components/Film.tsx` und `lib/film.ts`: zwei `<video>`, `preload="none"`. Die Fassung steht im Dateinamen, weil `/film/*` ein Jahr gecacht wird.
-  - Kein eigener Knopf, die Leiste des Browsers bleibt (Fynn, 19.10.: „den button braucht es nicht“), und der Film steht mittig (Fynn: „auf dem Handy nicht mittig“). Punkt 6 in `bewegung.js`: ein Klick aufs Titelbild startet (nur vor dem ersten Abspielen — danach gehört jeder Klick der Leiste), das andere Format hält an, beim Drehen des Handys übernimmt es die Stelle. Budget von `bewegung.js` jetzt 7 KB.
-  - Keine Textfassung unter dem Film (Fynn, 19.10.: „nimm ‚der film als text‘ raus“); Vorleser hören den Namen des Videos. Seit 20.10. auch keine Bildunterschrift mehr („68 Sekunden, mit Ton … Demo-Konto.“, Fynn: „nimm die ganze zeile raus“), `film.test` sperrt `<figcaption>`.
-  - **Nachtrag 20.10.:** Die Textleiste „Im Einsatz“ neben den drei Zahlen unter dem Film ist jetzt die vierte Zahl, „8 Verbindungen im Einsatz: Garmin, …“. Fynn wollte die Leiste durch eine Zahl ersetzen und wählte aus drei Varianten (Preis, nur drei Zahlen). Die 8 zählt die Liste `im_einsatz` in `content/start/geraete.md`. Wer dort ein Gerät dazuschreibt, ändert also die Zahl mit, dazu Film und Marketing-Saat (beide lesen dieselbe Liste).
-  - Was der Film fest zeigt (30 Tage, 14 Tage, 9 Sportarten, die Geräte „im Einsatz“), prüft `tests/film.test.mjs` gegen ZAHLEN und `geraete.md`. Ändert sich eines, wird der Film neu gerendert: video/README, `netzfassung.mjs`, neue Nummer.
-- **Gefunden:**
-  - „81 Regeln.“ im Film (Trainingsgrundlagen intern), jetzt „14 Tage. Im Voraus geplant. In Code gerechnet.“
-  - Die Remotion-Master liegen im vollen Bereich mit BT.601. Chrome und Edge zeigten Signalrot deshalb als #F93311. `netzfassung.mjs` rechnet jetzt in BT.709 im begrenzten Bereich um, die Farbangaben gehen per `x264-params` in den Datenstrom.
-  - In Edge startet ein Klick aufs Titelbild nichts.
-  - Chromium lädt auch das `poster` des versteckten Videos. Bewusst behalten, beide Titelbilder zusammen unter 80 KB.
-  - Die Geräte im Film waren veraltet (Polar „vorbereitet“, ohne WhatsApp).
-  - Drehen des Handys liess das versteckte Format mit Ton weiterlaufen.
-- **Verifiziert:**
-  - Zwei Prüfer plus Gegenprüfer: 16 Befunde, 11 bestätigt, alle behoben.
-  - `film.test` führt den Filmteil von `bewegung.js` in einer nachgebauten Seite aus und liest die Farbangaben aus der SPS. 19 Gegenproben einzeln rot. Eine war zuerst grün: abgelehntes `play()` auf dem iPhone, der Test ist ergänzt.
-  - Website 149/149, Web-Tests auf `site/` 169/170 (1 `todo`).
-  - Live: `2aafdeb` (x-bau), Videos mit 206 und einem Jahr Cache. In Edge auf sniixx.com abgespielt: Drehen 390 → 852 übergibt, Fokus auf dem Video, Rot [214,42,29], kein seitliches Rollen bei 1440/390/320.
-- **Instagram:** vier Karussells neu bebildert, Fynn postet von Hand. Jedes Bild kommt einmal vor, passend zur Aussage, mit echten Handy-Screens.
-- **Offen:**
-  - Ein Foto von Fynns Garmin für Folie 3-3.
-  - iPhone-Safari nicht getestet (kein WebKit hier).
-  - Das Reel auf Instagram zeigt noch die alte Geräte-Szene. Zum Neurendern erst `node ton/baue-ton.mjs --reel`, sonst fehlt ein Klang.
-
 **Steckbrief, Geschichte von Vater und Sohn, Quellenverzeichnis mit 78 Quellen (2026-10-20):**
 - **Gefragt:** Fynns Antworten auf die Steckbrief-Fragen, dazu *„alle wissenschaften … diese auch zeigen aber ohne das framework, also was dann mit den werten geschieht oder wie die trainings dann ändern sagen wir nicht. nur wissenschaften zeigen“* und die Frage, ob das glaubwürdiger ist.
 - **Was jetzt gilt:** Regeln oben (unter „Wer dahinter steht“ und „Trainingsgrundlagen intern“). /ueber: dieselben fünf Zeilen bei beiden (Bei Sniixx, Sport, Erfahrung, Im Gespräch, Erreichbar), Erichs Erfolge (Ironman-WM Hawaii, Altersklassen-Sieger Ironman Florida, Rang 21 gesamt, J+S-Experte), „Wie Sniixx entstand“ mit Zitat; die Einrichtung nennt, wer welches Gespräch führt. /wissenschaft#quellen: das Verzeichnis, verlinkt von den Grundsätzen und aus der Geschichte.
@@ -280,6 +259,28 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Verifiziert:** Website 169/169 mit Export, tsc 0, Lint 0 Fehler; die App-Tests rund um site/, Marketing und Sportarten 547 grün und 1 `todo`, tsc 0. 3 Gegenproben einzeln rot mit Testnamen, byte-gleich zurück. Playwright gegen den Export: Kacheln bei 1440 hell und dunkel, 390 hell und dunkel, 320 — alle neun Bilder geladen, kein seitliches Rollen, keine Konsolenfehler. Die acht neuen Fotos wiegen zusammen 564 statt 596 KB (grösste AVIF).
 - **Nach dem Deploy nachsehen:** sniixx.com/#fuer-wen (neun Kacheln, „Langlauf“), sniixx.com/ueber#bildnachweise (neuer Satz), app.sniixx.com/einrichten (Sportart „Langlauf“).
 - **Nicht verifizierbar / offen:** die Rechte am Maloja-Foto stehen nur in der Unsplash-Lizenz des Kontos, das es hochgeladen hat. Ob die Marketing-Rollen die neue Bildliste richtig lesen, zeigt erst ihr nächster Lauf.
+
+**Bild nach der Einheit: ganze Einheit statt nur Strecke, im Design Signalrot (2026-10-24):**
+- **Gefragt:** *„wir haben ja bereits ein foto nach einer einheit. es wäre aber cool wenn das foto mehr so aussehen würde wie das foto, welches ich hier dir geschickt habe. auch noch mit daten etc. übernimm unsere marketing farben und schrift für deises foto.“* Die Vorlage war ein Bild von athletedata zu seinem Lauf vom 21.10.
+- **Per Rückfrage entschieden (nicht neu aufrollen):** Entwurf C „Signalrot-Kopf“ aus drei, gerendert mit seinem Lauf aus der Produktion. Abgelehnt wurden A „Papier“ (hell wie die Vorlage) und B „Russ“ (dunkel). Alle vier Kurven (Pace/Tempo, Puls, Leistung, Höhe), sofern gemessen. Auch Einheiten ohne Strecke bekommen ein Bild, ausser von Hand erfasste ohne Messwerte. Der Pulszonen-Balken ist dabei.
+- **Was jetzt gilt:** Regel oben („Bild nach der Einheit“). Dateien: `lib/einheitBild.ts` (Aufbau), `lib/einheitBildDaten.ts` (was draufsteht), `lib/einheitVerlauf.ts` (Verlauf lesen, Raster), `lib/einheitBildAblauf.ts` (Ablauf, Rückfall), `lib/bildTyp.ts`, `app/api/einheit-bild/[id]/route.ts` (Vorschau, `EINHEIT_BILD_REGEL` 10 je 10 Min), Schibsted in `assets/schrift/`.
+- **Befunde:**
+  - Die Zahlen von athletedata weichen von Garmins ab (9.44 km und Ø 140 bpm gegen 10.14 km und Ø 156 bpm). Das Bild zeigt unsere Zahlen, dieselben wie die Nachricht.
+  - Den Verlauf hat niemand gespeichert ausser Apple (4 Zeilen eines Athleten seit 01.09.). Die Entwürfe zeigten deshalb Treppen aus den Runden.
+  - swisstopo lieferte bei 960 px für eine 10-km-Runde die Übersichtskarte, „Mellingen“ über ein Viertel der Breite. Bei doppelter Dichte kommt die feine Landeskarte.
+  - `routeAlsPng` lieferte seit der Karte JPEG, angeschrieben als `image/png` an Telegram und WhatsApp. Jetzt entscheidet `bildTyp` an den Bytes.
+  - Satori lädt fehlende Zeichen selbst nach, Emoji von einem CDN und Schriften von Google. Deshalb läuft jeder Titel durch `nurSchrift`.
+  - `next/og` lässt sich unter dem Test-Lader nur mit Endung laden. `tests/hook.mjs` versucht `.js` jetzt als letzten Kandidaten.
+  - Lokal unter Windows setzt librsvg „© swisstopo“ in eine Ersatzschrift, weil `schriftBereitstellen` Backslash-Pfade in die fonts.conf schreibt. Auf Vercel ist es Geist. Nicht behoben, betrifft nur lokale Renders.
+- **Verifiziert:**
+  - Neu `tests/einheitBild.test.mjs` (35), dazu ein Kachel-Test in `kartenHintergrund.test.mjs` und ein Marken-Test.
+  - Volle Web-Suite 5'708 von 5'712. Rot sind 3 in `alarmDritterZustand` (scheitern genauso auf unverändertem main: die lokale Datenbank hat ein Admin-Konto mit Telegram), dazu 1 `todo`.
+  - **14 Gegenproben** einzeln rot mit Testnamen, jede Datei byte-gleich zurück. tsc 0, Lint 0 Fehler, `next build` exit 0 (ohne `.env.production.local`).
+  - Sichtprüfung der drei Entwürfe und des Endbilds mit echter Spur, echten Runden und Zonen aus der Produktion (nur gelesen), dazu Grenzfälle: vier Kurven (1080 × 2426), Kraft ohne Strecke, ein Titel über 120 Zeichen endet mit „…“.
+- **Nach dem Deploy nachsehen:** app.sniixx.com/api/einheit-bild/<id> für Fynns Lauf vom 21.10. (angemeldet). Erst dort kommen die Kurven aus Garmins echter Antwort. Das erste Bild im Messenger nach der nächsten Einheit.
+- **Nicht verifizierbar / offen:**
+  - Garmins `details` mit maxChartSize 400 und Stravas Streams sind nie gegen echte Server gelaufen, lokal fehlt der `ENCRYPTION_KEY`. Die Einheiten dort (directSpeed in m/s) stammen aus dem Live-Werkzeug. `stimmeTempoAb` lässt eine Reihe weg, die nicht zum Schnitt passt.
+  - Wie WhatsApp ein 1080 × 2400-Bild verkleinert, ist nicht nachgesehen.
 
 ---
 

@@ -3767,3 +3767,30 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
 - **Fallen:** (1) Ein Zeilenumbruch-Escape in einem per Heredoc geschriebenen JS-Patch wurde zum echten Zeilenumbruch im TS-Quelltext (die bekannte Escape-Falle) — Sonderzeichen jetzt zur Laufzeit gebaut (`String.fromCharCode`). (2) Der Wächter der Trainingsgrundlagen sperrt „nachlesen“ auf der ganzen Website, auch in einem Satz über Belege („prüfen“ genommen). (3) sharp hält unter Windows die Eingabedatei offen; in dieselbe Datei schreiben scheitert mit `UNKNOWN: open` — erst in den Speicher lesen. (4) Die App-Tests brauchen den Lader aus `npm test` (`--import ./tests/register.mjs`); ohne ihn scheitern ganze Dateien an `@/`-Pfaden, das sieht aus wie ein Bruch.
 - **Nach dem Deploy nachsehen:** sniixx.com/ueber (beide Fotos, sechs Belege), Kopfzeile mit „Über uns“ ab 1024 px, sniixx.com/impressum (Fotos, Anschrift Zeile für Zeile), app.sniixx.com/impressum (Anschrift Zeile für Zeile, ohne Fotos), Startseite „Wer dahinter steht“ mit Fotos.
 - **Nicht verifizierbar / offen:** die Rechte an Erichs Studio-Porträt stehen nur in Fynns Antwort. Die App-Seite /impressum (für Apple, Stripe, Google) zeigt keine Fotos — die App verlinkt ihre Rechtstexte auf die Website.
+
+**Der Launch-Film auf der Startseite (Fassung 2) und die Instagram-Posts mit glaubwürdigen Bildern (2026-10-18/19):**
+- **Gefragt:** *„kann man das lange video (quer und hochformat) auf der marketingseite gut einpflegen? … das kurze, 30sec nur auf insta“* und *„es sollen glaubwürdigere bilder sein. und ja nicht doppelt“*.
+- **Per Rückfrage entschieden (nicht neu aufrollen):** Platz C1 aus drei Entwürfen, nach den sechs Kacheln. Abgelehnt: B (Film statt Panorama in der Mitte, mit Knopf im Hero) und A (direkt unter dem Hero). Live auf Fynns „Ja live“.
+- **Was jetzt gilt:**
+  - `site/components/Film.tsx` und `lib/film.ts`: zwei `<video>`, `preload="none"`. Die Fassung steht im Dateinamen, weil `/film/*` ein Jahr gecacht wird.
+  - Kein eigener Knopf, die Leiste des Browsers bleibt (Fynn, 19.10.: „den button braucht es nicht“), und der Film steht mittig (Fynn: „auf dem Handy nicht mittig“). Punkt 6 in `bewegung.js`: ein Klick aufs Titelbild startet (nur vor dem ersten Abspielen — danach gehört jeder Klick der Leiste), das andere Format hält an, beim Drehen des Handys übernimmt es die Stelle. Budget von `bewegung.js` jetzt 7 KB.
+  - Keine Textfassung unter dem Film (Fynn, 19.10.: „nimm ‚der film als text‘ raus“); Vorleser hören den Namen des Videos. Seit 20.10. auch keine Bildunterschrift mehr („68 Sekunden, mit Ton … Demo-Konto.“, Fynn: „nimm die ganze zeile raus“), `film.test` sperrt `<figcaption>`.
+  - **Nachtrag 20.10.:** Die Textleiste „Im Einsatz“ neben den drei Zahlen unter dem Film ist jetzt die vierte Zahl, „8 Verbindungen im Einsatz: Garmin, …“. Fynn wollte die Leiste durch eine Zahl ersetzen und wählte aus drei Varianten (Preis, nur drei Zahlen). Die 8 zählt die Liste `im_einsatz` in `content/start/geraete.md`. Wer dort ein Gerät dazuschreibt, ändert also die Zahl mit, dazu Film und Marketing-Saat (beide lesen dieselbe Liste).
+  - Was der Film fest zeigt (30 Tage, 14 Tage, 9 Sportarten, die Geräte „im Einsatz“), prüft `tests/film.test.mjs` gegen ZAHLEN und `geraete.md`. Ändert sich eines, wird der Film neu gerendert: video/README, `netzfassung.mjs`, neue Nummer.
+- **Gefunden:**
+  - „81 Regeln.“ im Film (Trainingsgrundlagen intern), jetzt „14 Tage. Im Voraus geplant. In Code gerechnet.“
+  - Die Remotion-Master liegen im vollen Bereich mit BT.601. Chrome und Edge zeigten Signalrot deshalb als #F93311. `netzfassung.mjs` rechnet jetzt in BT.709 im begrenzten Bereich um, die Farbangaben gehen per `x264-params` in den Datenstrom.
+  - In Edge startet ein Klick aufs Titelbild nichts.
+  - Chromium lädt auch das `poster` des versteckten Videos. Bewusst behalten, beide Titelbilder zusammen unter 80 KB.
+  - Die Geräte im Film waren veraltet (Polar „vorbereitet“, ohne WhatsApp).
+  - Drehen des Handys liess das versteckte Format mit Ton weiterlaufen.
+- **Verifiziert:**
+  - Zwei Prüfer plus Gegenprüfer: 16 Befunde, 11 bestätigt, alle behoben.
+  - `film.test` führt den Filmteil von `bewegung.js` in einer nachgebauten Seite aus und liest die Farbangaben aus der SPS. 19 Gegenproben einzeln rot. Eine war zuerst grün: abgelehntes `play()` auf dem iPhone, der Test ist ergänzt.
+  - Website 149/149, Web-Tests auf `site/` 169/170 (1 `todo`).
+  - Live: `2aafdeb` (x-bau), Videos mit 206 und einem Jahr Cache. In Edge auf sniixx.com abgespielt: Drehen 390 → 852 übergibt, Fokus auf dem Video, Rot [214,42,29], kein seitliches Rollen bei 1440/390/320.
+- **Instagram:** vier Karussells neu bebildert, Fynn postet von Hand. Jedes Bild kommt einmal vor, passend zur Aussage, mit echten Handy-Screens.
+- **Offen:**
+  - Ein Foto von Fynns Garmin für Folie 3-3.
+  - iPhone-Safari nicht getestet (kein WebKit hier).
+  - Das Reel auf Instagram zeigt noch die alte Geräte-Szene. Zum Neurendern erst `node ton/baue-ton.mjs --reel`, sonst fehlt ein Klang.
