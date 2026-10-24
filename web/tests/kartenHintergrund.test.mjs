@@ -560,3 +560,33 @@ test("der abgedunkelte Kasten ist so breit wie noetig — und die Pruefung misst
     assert.ok(w < 900, `der Kasten waere ${w} px breit`);
   });
 });
+
+test("Beschriftung Kachel: doppelte Dichte beim Kartendienst, Bild in einfacher Groesse, Kasten nur so breit wie die Angabe", async () => {
+  // Fuer das Bild nach der Einheit (lib/einheitBild.ts). swisstopo waehlt die
+  // Landeskarte nach Metern je Pixel — bei einfacher Dichte kam fuer eine
+  // 10-km-Runde die Uebersichtskarte mit Ortsnamen in Schlagzeilengroesse.
+  const { kartenAusschnitt } = await import("../lib/routeBild.ts");
+  (await import("../lib/schrift.ts")).schriftBereitstellen();
+  const { default: sharp } = await import("sharp");
+  /** Hell und gleichmaessig strukturiert: so sieht man, wo der dunkle Kasten liegt. */
+  const hell = async (b, h) => {
+    const roh = Buffer.alloc(b * h * 3);
+    for (let i = 0; i < roh.length; i += 3) {
+      const pix = i / 3, x = pix % b, y = (pix / b) | 0;
+      roh[i] = roh[i + 1] = roh[i + 2] = ((x >> 3) + (y >> 3)) % 2 ? 222 : 242;
+    }
+    return sharp(roh, { raw: { width: b, height: h, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
+  };
+  const { ergebnis, gefragt } = await mitFetch(async (u) => {
+    const q = new URL(u).searchParams;
+    return new Response(await hell(Number(q.get("WIDTH")), Number(q.get("HEIGHT"))), { status: 200, headers: { "content-type": "image/jpeg" } });
+  }, () => kartenAusschnitt(CH, "karte", 480, 300, true, "kachel"));
+  assert.ok(ergebnis, "kein Kartenbild");
+  const q = new URL(gefragt[0]).searchParams;
+  assert.equal(`${q.get("WIDTH")}x${q.get("HEIGHT")}`, "960x600", "nicht in doppelter Dichte geholt");
+  const m = await sharp(ergebnis).metadata();
+  assert.equal(`${m.width}x${m.height}`, "480x300", "nicht auf die bestellte Groesse heruntergerechnet");
+  const { data } = await sharp(ergebnis).greyscale().raw().toBuffer({ resolveWithObject: true });
+  const hellRechtsUnten = data[(300 - 4) * 480 + 470];
+  assert.ok(hellRechtsUnten > 180, `rechts unten abgedunkelt (${hellRechtsUnten}) — der Kasten laeuft ueber die volle Breite`);
+});

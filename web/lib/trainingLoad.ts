@@ -121,6 +121,21 @@ export function activityLoad(activity: LoadActivity, settings: PerformanceSettin
   return hours * FALLBACK_INTENSITY_FACTOR * FALLBACK_INTENSITY_FACTOR * 100;
 }
 
+/**
+ * Die Belastung EINER Einheit, gerundet — wie sie in der Rueckmeldung nach
+ * dem Training steht ("Belastung 65 TSS", lib/sync.ts postWorkoutZusatz) und
+ * im Bild danach (lib/einheitBildDaten.ts). Eine Stelle fuer beide, damit
+ * Nachricht und Bild nicht zwei Zahlen fuer dieselbe Einheit nennen.
+ */
+export function belastungDerEinheit(
+  e: { date: string; type: string; durationMin: number; avgHr: number | null; rpe?: number | null; title?: string | null },
+  settings: PerformanceSettings | null | undefined,
+): number {
+  return Math.round(
+    activityLoad({ date: e.date, type: e.type, durationMin: e.durationMin, avgHr: e.avgHr, rpe: e.rpe ?? null, title: e.title }, settings ?? null),
+  );
+}
+
 // ── Abschnitt 16.4: zwei Lastdimensionen statt einer ────────────────────────
 //
 // Das Dokument: "Eine reine HF-/Power-/Zonen-basierte Load-Berechnung

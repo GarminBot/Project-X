@@ -45,6 +45,7 @@ import { chatBefehleNachVerknuepfen } from "./telegramProfil";
 import { hilfeText } from "./engines/quickReply";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { strippeMarker } from "./chatMarker";
+import { bildTyp } from "./bildTyp";
 import {
   leseTastenDaten,
   morgenFertig,
@@ -393,7 +394,8 @@ export async function sendPhoto(
       // es die GANZE Anfrage ab, das Bild kaeme also gar nicht an.
       form.set("caption", strippeMarker(opts.caption).slice(0, 1000));
     }
-    form.set("photo", new Blob([new Uint8Array(bild)], { type: "image/png" }), opts.dateiname ?? "strecke.png");
+    const typ = bildTyp(bild);
+    form.set("photo", new Blob([new Uint8Array(bild)], { type: typ.mime }), opts.dateiname ?? `strecke.${typ.endung}`);
     const res = await anbieterFetch(`https://api.telegram.org/bot${token()}/sendPhoto`, { method: "POST", body: form });
     const data = (await res.json()) as { ok: boolean; description?: string };
     if (!data.ok) {

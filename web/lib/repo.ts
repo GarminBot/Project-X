@@ -48,6 +48,7 @@ import type {
   CoachTurnLog,
   ProactiveRunLog,
   GarminActivityDetail,
+  WorkoutVerlauf,
   StravaSegmentErgebnis,
   NutritionTargets,
   PerformanceSettings,
@@ -1223,6 +1224,29 @@ export async function getRoutenFuerAktivitaeten(
     .from(activitiesTable)
     .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.id, activityIds)));
   for (const r of rows) if (hatSpur(r.route)) treffer.set(r.id, r.route);
+  return treffer;
+}
+
+/**
+ * Garmins Detail und der Apple-Verlauf zu einer Handvoll Einheiten — fuer das
+ * Bild nach der Einheit (lib/einheitBildAblauf.ts).
+ *
+ * Frisch gelesen aus demselben Grund wie die Spuren darueber: Runden und
+ * Pulszonen kommen aus dem Detail-Abruf, der nach dem Anlegen der Zeile
+ * laeuft. Die geladene Zeile kann Sekunden alt sein und das Detail noch nicht
+ * tragen.
+ */
+export async function getBildDetails(
+  userId: string,
+  activityIds: string[],
+): Promise<Map<string, { garminDetail: GarminActivityDetail | null; workoutSeries: WorkoutVerlauf | null }>> {
+  const treffer = new Map<string, { garminDetail: GarminActivityDetail | null; workoutSeries: WorkoutVerlauf | null }>();
+  if (activityIds.length === 0) return treffer;
+  const rows = await db
+    .select({ id: activitiesTable.id, garminDetail: activitiesTable.garminDetail, workoutSeries: activitiesTable.workoutSeries })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.id, activityIds)));
+  for (const r of rows) treffer.set(r.id, { garminDetail: r.garminDetail ?? null, workoutSeries: r.workoutSeries ?? null });
   return treffer;
 }
 
@@ -2647,6 +2671,14 @@ export async function setActivityStartedAt(userId: string, id: string, startedAt
     .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.id, id)))
     .returning({ id: activitiesTable.id });
   return r.length > 0;
+}
+
+/** Alle Zeilen eines Tages — fuer die Vorschau des Bilds, die die Zwillinge einer Einheit braucht. */
+export async function getAktivitaetenAmTag(userId: string, date: string) {
+  return db
+    .select()
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.date, date)));
 }
 
 // Im Gespraech nennt der Athlet "der Longrun gestern", keine UUID — deshalb

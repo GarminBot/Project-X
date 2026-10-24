@@ -88,7 +88,10 @@ export async function resolve(spec, ctx, next) {
   if (spec in NEXT_ERSATZ) return { url: `stub:${spec}`, format: "module", shortCircuit: true };
   let s = spec;
   if (s.startsWith("@/")) s = pathToFileURL(pfad(WURZEL, s.slice(2))).href;
-  for (const k of [s, s + ".ts", s + "/index.ts"]) {
+  // ".js" zuletzt: "next/og" ist ein Unterpfad ohne exports-Eintrag, den
+  // Node als ESM nur mit Endung findet (lib/einheitBild.ts). Als letzter
+  // Kandidat macht er nur aus einem Fehlschlag einen Treffer.
+  for (const k of [s, s + ".ts", s + "/index.ts", s + ".js"]) {
     try {
       return await next(k, ctx);
     } catch {

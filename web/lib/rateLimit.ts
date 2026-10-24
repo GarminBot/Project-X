@@ -200,6 +200,15 @@ export const EINRICHTUNG_REGEL: LimitRegel = { maxVersuche: 10, fensterMinuten: 
  */
 export const KARTE_REGEL: LimitRegel = { maxVersuche: 40, fensterMinuten: 10, sperreMinuten: 10 };
 
+/**
+ * Das Bild nach einer Einheit als Vorschau (app/api/einheit-bild/[id]).
+ * Jeder Aufruf holt den Verlauf bei Garmin oder Strava, eine Karte bei
+ * swisstopo und rechnet rund drei Sekunden — und Garmins inoffizielle
+ * Schnittstelle sperrt Konten, die zu oft fragen. Zehn in zehn Minuten
+ * reichen, um ein paar Einheiten anzusehen.
+ */
+export const EINHEIT_BILD_REGEL: LimitRegel = { maxVersuche: 10, fensterMinuten: 10, sperreMinuten: 10 };
+
 /** Datenexport: eine komplette Kontokopie ist die teuerste Lese-Abfrage der App. */
 export const EXPORT_REGEL: LimitRegel = { maxVersuche: 3, fensterMinuten: 60, sperreMinuten: 60 };
 

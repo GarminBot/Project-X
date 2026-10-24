@@ -11,7 +11,6 @@
 // da Garmins Developer-Program-Freigabe weiterhin aussteht.
 
 import { zustellen, zustellwege } from "./deliver";
-import { routeAlsPng } from "./routeBild";
 import { hatSpur, leereRoute, type Route } from "./route";
 import { sendPhoto } from "./telegram";
 import { sendeWhatsAppBild } from "./whatsappVersand";
@@ -73,7 +72,7 @@ import { syncRuhtFuer } from "./probezeit";
 import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomBefundNachEinheit, berechneExecution } from "./execution";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
-import { activityLoad, LAST_ZEILEN } from "./trainingLoad";
+import { belastungDerEinheit, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts } from "./whoop";
 import { COACH_PROACTIVE_MAX_TOKENS, kappeAmSatzende, merkeTokens } from "./coach";
@@ -1103,12 +1102,8 @@ async function postWorkoutZusatz(p: {
   const zusatz: string[] = [];
 
   // ── Kern-Trainingsdaten (5.12: "primaerer Berichtsinhalt, nicht optional")
-  const tss = Math.round(
-    activityLoad(
-      { date: primary.date, type: primary.type, durationMin: primary.durationMin, avgHr: primary.avgHr, rpe: primary.rpe ?? null, title: primary.title },
-      profile.performanceSettings ?? null,
-    ),
-  );
+  // Dieselbe Zahl steht im Bild danach (lib/einheitBildDaten.ts).
+  const tss = belastungDerEinheit(primary, profile.performanceSettings);
   const kern: string[] = [];
   if (tss > 0) kern.push(`Belastung ${tss} TSS`);
   if (detail?.maxHr) kern.push(`Max-Puls ${detail.maxHr} bpm`);
@@ -1673,14 +1668,18 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       console.error(`Post-Workout ${primary.id}: Zustellung fehlgeschlagen — ${zustellung.fehler}`);
     }
 
-    // Die Strecke als Bild hinterher — NACH der Nachricht, nie statt ihr.
+    // Das Bild nach der Einheit hinterher — NACH der Nachricht, nie statt ihr.
+    //
+    // Seit dem 24.10.2026 nicht mehr nur die Strecke, sondern die ganze
+    // Einheit: Kennzahlen, Karte, Kurven, Pulszonen, Runden
+    // (lib/einheitBildAblauf.ts). Das Streckenbild bleibt der Rueckfall.
     //
     // Nur im Messenger und nur, wenn die Nachricht ankam: ein Bild ohne den
     // Text daneben ist wertlos, und im Web-Chat gibt es die Karte ohnehin
     // (components/RouteBild.tsx). Scheitert es, bleibt es folgenlos —
-    // sendPhoto und sendeWhatsAppBild werfen nicht, und die Einheit gilt
-    // weiterhin als kommentiert. WhatsApp bekommt es nur bei offenem
-    // 24-Stunden-Fenster: sonst kam eben nur die Vorlage mit dem Anfang an.
+    // bildNachEinheit, sendPhoto und sendeWhatsAppBild werfen nicht, und die
+    // Einheit gilt weiterhin als kommentiert. WhatsApp bekommt es nur bei
+    // offenem 24-Stunden-Fenster: sonst kam eben nur die Vorlage mit dem Anfang an.
     if (zustellung.ok && zustellung.kanal === "messenger" && (wege.telegramChatId != null || wege.whatsappTo != null)) {
       try {
         // Die Spur FRISCH lesen, nicht aus `primary`. Die Zeile wurde geladen,
@@ -1699,17 +1698,25 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
           group.activities.map((a) => a.id),
         );
         const route = waehleSpurFuerBild(primary.id, group.activities.map((a) => a.id), routen);
-        // Ohne Text im Bild: die Beschriftung setzt Telegram selbst, mit
-        // sicher vorhandener Schrift (siehe routeAlsSvg).
-        const bild = route ? await routeAlsPng(route) : null;
-        if (bild && route) {
-          const km = route.laengeM / 1000;
-          const caption = `${primary.title} · ${km.toFixed(1)} km`;
-          if (wege.telegramChatId != null) await sendPhoto(wege.telegramChatId, bild, { caption });
-          if (wege.whatsappTo != null) await sendeWhatsAppBild(userId, wege.whatsappTo, bild, caption);
+        // Erst hier geladen: next/og und die Schrift braucht nur, wer ein Bild
+        // schickt — nicht jeder Sync, der diese Datei laedt.
+        const { bildNachEinheit } = await import("./einheitBildAblauf");
+        const ergebnis = await bildNachEinheit({
+          userId,
+          einheit: primary,
+          gruppe: group.activities,
+          route: route ?? null,
+          einstellungen: profile.performanceSettings,
+        });
+        if (ergebnis) {
+          const km = primary.distanceKm > 0 ? primary.distanceKm : route ? route.laengeM / 1000 : 0;
+          const caption = km > 0 ? `${primary.title} · ${km.toFixed(1)} km` : primary.title;
+          const dateiname = ergebnis.art === "einheit" ? "einheit.jpg" : undefined;
+          if (wege.telegramChatId != null) await sendPhoto(wege.telegramChatId, ergebnis.bild, { caption, dateiname });
+          if (wege.whatsappTo != null) await sendeWhatsAppBild(userId, wege.whatsappTo, ergebnis.bild, caption);
         }
       } catch (err) {
-        console.warn(`Post-Workout ${primary.id}: Streckenbild fehlgeschlagen —`, err);
+        console.warn(`Post-Workout ${primary.id}: Bild nach der Einheit fehlgeschlagen —`, err);
       }
     }
     mitModell++;

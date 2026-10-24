@@ -172,7 +172,7 @@ test("Der Bildversand haengt nicht mehr am geladenen Objekt", () => {
   // `primary.route` pruefen, und die Spur muss aus der frischen Abfrage
   // kommen.
   const quelle = readFileSync("lib/sync.ts", "utf8");
-  const start = quelle.indexOf("Die Strecke als Bild hinterher");
+  const start = quelle.indexOf("Das Bild nach der Einheit hinterher");
   assert.ok(start > 0, "der Bildversand wurde umbenannt — Suchmuster pruefen");
   const block = quelle.slice(start, start + 2000);
   assert.doesNotMatch(

@@ -14,6 +14,7 @@ import { publicAppUrl } from "./appUrl";
 import { zuWhatsApp } from "./textFormat";
 import { MORGEN_FRAGE_TEXT } from "./chatMarker";
 import { RPE_HINWEIS } from "./rpeSkala";
+import { bildTyp } from "./bildTyp";
 import {
   bildNachricht,
   knopfNachricht,
@@ -191,7 +192,7 @@ export async function sendeWhatsAppVonSichAus(
 }
 
 /**
- * Ein Bild hinterher (heute: die Strecke nach dem Training) — nur, wenn das
+ * Ein Bild hinterher (heute: das Bild nach dem Training) — nur, wenn das
  * Fenster offen ist. Ausserhalb gaebe es nur eine Vorlage, und ein Bild ohne
  * den Text daneben ist wertlos. WIRFT NIE; false heisst "nicht geschickt".
  */
@@ -199,7 +200,7 @@ export async function sendeWhatsAppBild(userId: string, to: string, bild: Buffer
   try {
     const stand = await ladeWhatsAppStand(userId);
     if (!fensterOffen(stand.letzteEingehende)) return false;
-    const mediaId = await ladeBildHoch(bild, "image/png");
+    const mediaId = await ladeBildHoch(bild, bildTyp(bild).mime);
     await sendeNachricht(to, bildNachricht(mediaId, unterschrift));
     return true;
   } catch (err) {

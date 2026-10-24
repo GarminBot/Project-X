@@ -60,6 +60,19 @@ test("die Website zeichnet dasselbe Zeichen — Favicon und Logo der Kopfzeile",
   for (const d of app) assert.ok(pfade(logo).includes(d), "die Wortmarke der Website weicht von der der App ab");
 });
 
+// Das Bild nach der Einheit (lib/einheitBild.ts) zeichnet Zeichen und
+// Wortmarke als SVG-Zeichenkette — Satori kennt keine React-Komponente aus
+// components/. Dieselben Pfade, sonst traegt jedes geteilte Trainingsbild ein
+// zweites Logo.
+test("das Bild nach der Einheit zeichnet dasselbe Zeichen und dieselbe Wortmarke", () => {
+  const bild = lies("lib/einheitBild.ts");
+  assert.deepEqual(zeichnung(bild).slice(0, 3), zeichnung(ZEICHEN), "lib/einheitBild.ts zeichnet ein anderes Zeichen");
+  const pfade = (t) => [...t.matchAll(/d="([^"]+)"/g)].map((m) => m[1]);
+  for (const d of pfade(lies("components/Wortmarke.tsx"))) {
+    assert.ok(pfade(bild).includes(d), "die Wortmarke im Bild weicht von components/Wortmarke.tsx ab");
+  }
+});
+
 test("die Kopfzeile zeigt Zeichen und Wortmarke, nirgends mehr der S-Bogen", () => {
   const nav = lies("components/Nav.tsx");
   assert.match(nav, /import Zeichen from "\.\/Zeichen";/);

@@ -161,11 +161,27 @@ function attributionsKasten(text: string, breite: number, schrift: number, voll:
   return { x: 0, w: Math.min(breite, Math.round(text.length * schrift * 0.58) + 24) };
 }
 
-const BESCHRIFTUNG = {
+/**
+ * "kachel" ist die Karte im Bild nach der Einheit (lib/einheitBild.ts): ein
+ * fertiges Foto mit eingebrannter Spur wie "foto", aber die Laenge steht dort
+ * schon in den Kennzahlen darueber — der Kasten traegt deshalb nur die
+ * Quellenangabe und ist nur so breit wie sie. 18 px auf 960 px Kartenbreite
+ * sind derselbe Anteil wie 14 px auf den 900 px des Telegram-Bilds.
+ *
+ * `dichte: 2` holt die Karte in doppelter Aufloesung und rechnet sie danach
+ * herunter. Der Grund ist swisstopo: der Dienst waehlt die Landeskarte nach
+ * Metern je Pixel, und bei 960 px fuer eine 10-km-Runde (rund 8 m/px) kam
+ * die Uebersichtskarte mit Ortsnamen in Schlagzeilengroesse — "Mellingen"
+ * ueber ein Viertel der Breite. Bei 4 m/px liefert er die feine Karte mit
+ * Hoehenkoten und Flurnamen, und halbiert stehen die Namen in Lesegroesse
+ * (24.10.2026 nebeneinander gerendert, 960x420 gegen 1920x840).
+ */
+export type Beschriftung = "foto" | "vorschau" | "kachel";
+const BESCHRIFTUNG: Record<Beschriftung, { schrift: number; balken: number; nurAngabe?: boolean; dichte?: number }> = {
   foto: { schrift: 14, balken: 26 },
   vorschau: { schrift: 30, balken: 54 },
-} as const;
-export type Beschriftung = keyof typeof BESCHRIFTUNG;
+  kachel: { schrift: 18, balken: 32, nurAngabe: true, dichte: 2 },
+};
 
 /**
  * Das, was ueber den Kartenausschnitt gelegt wird.
@@ -186,6 +202,10 @@ function kartenAufsatzSvg(
   gr: (typeof BESCHRIFTUNG)[Beschriftung],
   ausschnitt?: { zoom: number; cx: number; cy: number },
 ): string {
+  const voll = mitLinie && !gr.nurAngabe;
+  // Bei doppelter Dichte bleibt die Zeichnung in einfachen Massen, und die
+  // viewBox vergroessert sie samt Strichen und Schrift aufs Kartenbild.
+  const dichte = gr.dichte ?? 1;
   const linie: string[] = [];
   // EINMAL rechnen: die Geometrie speist die Spur UND die Angabe, ob es ein
   // Rundkurs ist. Zwei Aufrufe waeren bei 700 Punkten je Bild zweimal
@@ -209,17 +229,19 @@ function kartenAufsatzSvg(
   const sicher = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   // Der Kasten laeuft nur beim fertigen Foto ueber die volle Breite — dort
   // steht rechts noch die Laenge, und der Balken ist niedrig genug dafuer.
-  const kasten = attributionsKasten(attribution, breite, gr.schrift, mitLinie);
+  const kasten = attributionsKasten(attribution, breite, gr.schrift, voll);
 
   // Rechts im selben Balken die Laenge — so, wie sie im Bild ohne Karte
   // stand. Ein weitergeleitetes Foto traegt sonst nur die Quellenangabe und
   // nicht mehr, worum es geht. Sie steht NUR auf dem fertigen Foto: die
   // Anzeige in der App hat die Zahl ohnehin daneben, und zweimal dieselbe
   // Angabe im selben Blickfeld ist keine.
-  const rechts = z ? [laengeText(route.laengeM), z.rundkurs ? "Rundkurs" : null].filter(Boolean).join(" · ") : "";
+  const rechts = z && voll ? [laengeText(route.laengeM), z.rundkurs ? "Rundkurs" : null].filter(Boolean).join(" · ") : "";
 
   return [
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${breite}" height="${hoehe}">`,
+    dichte === 1
+      ? `<svg xmlns="http://www.w3.org/2000/svg" width="${breite}" height="${hoehe}">`
+      : `<svg xmlns="http://www.w3.org/2000/svg" width="${breite * dichte}" height="${hoehe * dichte}" viewBox="0 0 ${breite} ${hoehe}">`,
     ...linie,
     // Die Quellenangabe ist Lizenzpflicht, kein Schmuck: swisstopos
     // Bedingungen verlangen sie "bei digitalen Darstellungen sowie bei der
@@ -427,7 +449,8 @@ export async function kartenAusschnitt(
   ausschnitt?: { zoom: number; cx: number; cy: number },
 ): Promise<Buffer | null> {
   const gr = BESCHRIFTUNG[beschriftung];
-  const karte = await holeKarte(route, stil, breite, hoehe, ausschnitt);
+  const dichte = gr.dichte ?? 1;
+  const karte = await holeKarte(route, stil, breite * dichte, hoehe * dichte, ausschnitt);
   if (!karte) return null;
   const svg = kartenAufsatzSvg(route, breite, hoehe, karte.attribution, mitLinie, gr, ausschnitt);
   if (!svg) return null;
@@ -440,12 +463,16 @@ export async function kartenAusschnitt(
       .toBuffer();
     // Gemessen wird GENAU der abgedunkelte Kasten: daneben liegt ungedimmte
     // Karte, und die hat helle Pixel, die nichts mit der Schrift zu tun haben.
-    const kasten = attributionsKasten(karte.attribution, breite, gr.schrift, mitLinie);
-    if (!(await attributionLesbar(bild, breite, hoehe, gr.balken, kasten.w))) {
+    // Bei doppelter Dichte am grossen Bild, VOR dem Verkleinern: dort sind
+    // die Schwellen gemessen, und eine Schrift aus Ersatzrechtecken bleibt
+    // auch verkleinert eine.
+    const kasten = attributionsKasten(karte.attribution, breite, gr.schrift, mitLinie && !gr.nurAngabe);
+    if (!(await attributionLesbar(bild, breite * dichte, hoehe * dichte, gr.balken * dichte, kasten.w * dichte))) {
       console.warn("[routeBild] Quellenangabe nicht lesbar gerendert — Karte wird nicht ausgeliefert.");
       return null;
     }
-    return bild;
+    if (dichte === 1) return bild;
+    return await sharp(bild).resize(breite, hoehe, { kernel: "lanczos3" }).jpeg({ quality: 88 }).toBuffer();
   } catch (err) {
     console.warn(`[routeBild] Kartenbild nicht erzeugt: ${err instanceof Error ? err.message : String(err)}`);
     return null;
