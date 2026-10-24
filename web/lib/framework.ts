@@ -373,10 +373,23 @@ const MESOCYCLE_PHASES: Record<MesocycleWeek, { label: string; focus: string }> 
   4: { label: "LIT+", focus: "100–110 % Volumen, 1 HIT-/Schwelleneinheit — Konsolidierung vor nächstem Block" },
 };
 
-export function mesocyclePhase(week: MesocycleWeek, level: Level) {
+/**
+ * R-83 (1.3, Punkt 3): fuer Masters ab ~50 oder unter 8 h ist die Blockwoche
+ * reduziert. Dieselbe Doppel-Ansage wie bei der Deloadwoche (siehe unten in
+ * buildFrameworkContext) waere sonst die Folge: "bis 5 HIT-Einheiten" in der
+ * Phasen-Zeile, "hoechstens 3" in der Masters-Zeile darunter — und auf dem
+ * Dashboard nur die erste.
+ */
+const BLOCKWOCHE_MASTERS = {
+  label: "HIT-Block",
+  focus: "70–80 % Volumen, höchstens 3 Qualitätseinheiten mit 72 h Abstand oder verteiltes Modell — Reizsetzung",
+};
+
+export function mesocyclePhase(week: MesocycleWeek, level: Level, masters?: { blockReduziert: boolean } | null) {
   if (level === "einsteiger") {
     return { label: "Lineare Progression", focus: "Kein Block-Zyklus — stetige Steigerung" };
   }
+  if (week === 1 && masters?.blockReduziert) return BLOCKWOCHE_MASTERS;
   return MESOCYCLE_PHASES[week];
 }
 
@@ -586,7 +599,7 @@ export function buildFrameworkContext(
   masters?: { rahmen: MastersRahmen; stand?: Vo2maxStand | null } | null,
 ): string {
   const cocktail = getCocktail(sport, level);
-  const phase = currentPhase ?? mesocyclePhase(1, level);
+  const phase = currentPhase ?? mesocyclePhase(1, level, masters?.rahmen);
   // Nicht-Informationen bewusst weglassen: dieser Block geht bei JEDER
   // Nachricht mit, und "kein Kraft-Slot noetig" / "kein Wettkampf hinterlegt"
   // sagen dem Coach nichts, was er nicht auch am Fehlen erkennt.

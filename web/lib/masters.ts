@@ -229,6 +229,21 @@ export function mastersSatz(r: MastersRahmen, stand?: Vo2maxStand | null): strin
   return teile.join(" ");
 }
 
+/**
+ * Der Rahmen aus einem Profil — fuer Stellen, die nur das Profil kennen
+ * (Phasen-Rueckfall und Makro-Ausblick in lib/plan.ts). Das Alter wie
+ * ueberall im Projekt aus dem Geburtsjahr.
+ */
+export function mastersRahmenAusProfil(p: {
+  birthYear?: number | null;
+  sport?: Sport | null;
+  level: Level;
+  weeklyGoalHours?: number | null;
+}): MastersRahmen | null {
+  const alter = p.birthYear != null ? new Date().getUTCFullYear() - p.birthYear : null;
+  return mastersRahmen({ alter, sport: p.sport, level: p.level, wochenstunden: p.weeklyGoalHours });
+}
+
 // ── Pruefung des Plans (lib/planSanity.ts, Check 10) ────────────────────────
 
 export type MastersPruefKontext = {

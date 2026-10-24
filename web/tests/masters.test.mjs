@@ -8,12 +8,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { pruefePlan } from "../lib/planSanity.ts";
-import { buildFrameworkContext } from "../lib/framework.ts";
+import { buildFrameworkContext, mesocyclePhase } from "../lib/framework.ts";
 import { istBlockwoche } from "../lib/zyklus.ts";
 import {
   istVo2maxReiz,
   mastersPruefKontext,
   mastersRahmen,
+  mastersRahmenAusProfil,
   mastersSatz,
   vo2maxStand,
 } from "../lib/masters.ts";
@@ -224,6 +225,28 @@ test("Framework-Block: Masters-Zeile nur mit Rahmen, die Klarstellung zur Grauzo
   }
 });
 
+test("Phasen-Zeile: die reduzierte Blockwoche sagt nicht 'bis 5', wenn die Masters-Zeile 'hoechstens 3' sagt", () => {
+  const jahr = new Date().getUTCFullYear();
+  const reduziert = mastersRahmenAusProfil({ birthYear: jahr - 52, sport: "laufsport", level: "amateur", weeklyGoalHours: 10 });
+  const voll = mastersRahmenAusProfil({ birthYear: jahr - 47, sport: "laufsport", level: "amateur", weeklyGoalHours: 10 });
+  assert.equal(reduziert.blockReduziert, true);
+  assert.equal(voll.blockReduziert, false);
+  assert.equal(mastersRahmenAusProfil({ birthYear: null, sport: "laufsport", level: "amateur", weeklyGoalHours: 10 }), null);
+
+  assert.match(mesocyclePhase(1, "amateur", reduziert).focus, /höchstens 3 Qualitätseinheiten mit 72 h Abstand oder verteiltes Modell/);
+  assert.match(mesocyclePhase(1, "amateur", voll).focus, /bis 5 HIT-Einheiten/);
+  assert.match(mesocyclePhase(1, "amateur").focus, /bis 5 HIT-Einheiten/);
+  // Nur die Blockwoche aendert sich.
+  assert.deepEqual(mesocyclePhase(2, "amateur", reduziert), mesocyclePhase(2, "amateur"));
+
+  // Im Framework-Block (Rueckfall ohne eigene Phase des Coachs) dieselbe Regel.
+  const mit = buildFrameworkContext("laufsport", "amateur", null, [], "2030-01-07", undefined, 10, null, { rahmen: reduziert });
+  assert.match(mit, /Phase: HIT-Block, 70–80 % Volumen, höchstens 3 Qualitätseinheiten/);
+  assert.doesNotMatch(mit, /bis 5 HIT-Einheiten/);
+  const ohne = buildFrameworkContext("laufsport", "amateur", null, [], "2030-01-07", undefined, 10, null, { rahmen: voll });
+  assert.match(ohne, /bis 5 HIT-Einheiten/);
+});
+
 test("Verdrahtung: Kontext, /plan, plan-roll und der Planer kennen R-83", () => {
   const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const coach = lies("../lib/coach.ts");
@@ -233,4 +256,8 @@ test("Verdrahtung: Kontext, /plan, plan-roll und der Planer kennen R-83", () => 
   assert.match(lies("../app/plan/page.tsx"), /masters: mastersPruefKontext\(\{[\s\S]{0,300}vergangen,/, "/plan ohne Check 10");
   assert.match(lies("../lib/planRoll.ts"), /masters: mastersPruefKontext\(\{[\s\S]{0,300}vergangen: alle\.filter/, "plan-roll ohne Check 10");
   assert.match(lies("../lib/phasePlan.ts"), /- MASTERS \(R-83, 1\.3\): /, "Planer-Regel fehlt");
+  // Phasen-Rueckfall und Makro-Ausblick (Anzeige und Prompt) mit der reduzierten Blockwoche.
+  const plan = lies("../lib/plan.ts");
+  assert.match(plan, /mesocyclePhase\(derivedMesocycleWeek\(profile\.memberSince, today\), profile\.level, mastersRahmenAusProfil\(profile\)\)/, "resolveCurrentPhase ohne Masters");
+  assert.match(plan, /mesocyclePhase\(weekNumber, profile\.level, mastersRahmenAusProfil\(profile\)\)/, "Makro-Ausblick ohne Masters");
 });

@@ -11,6 +11,7 @@ import { after } from "next/server";
 import { internerAuthHeader } from "./internalAuth";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { mesocyclePhase, type Level, type MesocycleWeek } from "./framework";
+import { mastersRahmenAusProfil } from "./masters";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { gelaendeAuftrag, gelaendeFuerFuss, gelaendeLageFuer } from "./gelaendeRegeln";
 import { istSessionTyp, sessionTypAusText } from "./gating";
@@ -94,7 +95,11 @@ type PhaseProfileFields = Pick<
   // Fuer die Saat (Phase 1): solange das Kennenlernen laeuft, stehen Sportart
   // und Level noch nicht fest — ein daraus gesaeter Plan waere sofort veraltet.
   | "coachIntroCompleted"
->;
+> &
+  // R-83: die reduzierte Blockwoche fuer Masters im Phasen-Rueckfall und im
+  // Makro-Ausblick. Optional, damit kein Aufrufer neu bauen muss — fehlen die
+  // Felder, bleibt es bei der Blockwoche aus Abschnitt 1.
+  Partial<Pick<AthleteProfile, "birthYear" | "weeklyGoalHours">>;
 
 /**
  * Verhindert zwei Zeilen fuer dieselbe (Datum, Tagesabschnitt)-Kombination.
@@ -275,7 +280,7 @@ export function resolveCurrentPhase(profile: PhaseProfileFields, today = todayIs
   if (profile.planPhaseLabel) {
     return { label: profile.planPhaseLabel, focus: profile.planPhaseFocus ?? "" };
   }
-  return mesocyclePhase(derivedMesocycleWeek(profile.memberSince, today), profile.level);
+  return mesocyclePhase(derivedMesocycleWeek(profile.memberSince, today), profile.level, mastersRahmenAusProfil(profile));
 }
 
 /** Wie weit die Saat reicht — dieselben 14 Tage, die getExtendedPlan zeigt. */
@@ -1484,7 +1489,7 @@ function buildMacroOutlook(profile: PhaseProfileFields, currentPhase: PlanPhase,
   const inDeload = zyklusLage(profile.memberSince, today, profile.level).testwoche;
   return [0, 1, 2, 3].map((offset) => {
     const weekNumber = (((base - 1 + offset) % 4) + 1) as MesocycleWeek;
-    const phase = mesocyclePhase(weekNumber, profile.level);
+    const phase = mesocyclePhase(weekNumber, profile.level, mastersRahmenAusProfil(profile));
     const focus = offset === 0 && inDeload ? DELOAD_FOKUS : phase.focus;
     return { weekOffset: offset, label: phase.label, focus };
   });
