@@ -254,3 +254,31 @@ test("entscheideLaufAktion deckt alle vier Kombinationen ab", async (t) => {
     assert.equal(m(3), "rollen");
   });
 });
+
+// ── Was der Lauf aus der Rechnung macht (lib/planRoll.ts) ───────────────────
+// Der Modellaufruf laesst sich hier nicht ausfuehren; wie planRollNachbesserung
+// prueft dieser Block deshalb den Code selbst, ohne Kommentare.
+test("der Lauf gibt Herkunft und Phase weiter und baut den Auftrag daraus", async (t) => {
+  const { readFileSync } = await import("node:fs");
+  const code = readFileSync(new URL("../lib/planRoll.ts", import.meta.url), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .split("\n")
+    .filter((l) => !/^\s*(\/\/|\*)/.test(l))
+    .join("\n");
+
+  await t.test("Herkunft je Zeile und Phase des Coachs gehen in die Rechnung", () => {
+    assert.match(code, /herkunft: w\.herkunft/, "ohne Herkunft gilt jede Saat-Zeile als belegt — der Befund vom 24.10.");
+    assert.match(code, /planVomCoach: Boolean\(profile\.planPhaseLabel\)/);
+  });
+
+  await t.test("Tage im genauen Teil kommen ausfuehrlich, nicht im groben Auftrag", () => {
+    assert.match(code, /tage\.anhaengen\.filter\(\(d\) => !tage\.genau\.includes\(d\)\)/);
+    assert.match(code, /NACHHOLEN \(vollstaendiges detail/);
+    assert.match(code, /date === tage\.ausbauen \|\| tage\.genau\.includes\(date\)/, "und zaehlen als ausgebaut");
+  });
+
+  await t.test("das Modell erfaehrt, wo nur ein Platzhalter stand", () => {
+    assert.match(code, /w\.herkunft === "standard"/);
+    assert.match(code, /Platzhalter aus dem Standard-Rhythmus\. Er ist KEINE Vorgabe des Coachs/);
+  });
+});
