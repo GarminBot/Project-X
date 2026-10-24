@@ -68,7 +68,8 @@ export const maxDuration = 800;
 // Rueckstand an Neuaufbauten mit einem Athleten pro TAG abgetragen.
 const MAX_REGENERATIONS_PER_RUN = 1;
 // Zeitschranke fuer den GANZEN Lauf. Ein Rollvorgang ist ein kleiner Aufruf
-// (~650 Output-Tokens), mehrere passen also in eine Invocation — aber nicht
+// (~650 Output-Tokens im Regelbetrieb; beim Aufholen bis zu drei Tage mehr,
+// lib/planRollTage.ts), mehrere passen also in eine Invocation — aber nicht
 // beliebig viele. Wer nicht mehr drankommt, ist beim naechsten Tick vorn
 // (aelteste zuerst, siehe getUserIdsForPlanReview).
 const ROLL_BUDGET_MS = 45_000;

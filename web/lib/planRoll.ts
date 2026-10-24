@@ -96,7 +96,7 @@ function watchPlanAus(w: Record<string, unknown>): WatchPlan | null {
   return { sport: sport as WatchSport, steps: [] };
 }
 
-/** Nur die zwei Tage, die dieser Lauf erzeugt — nichts weiter. */
+/** Nur die Tage, die dieser Lauf erzeugt: im Regelbetrieb zwei, beim Aufholen bis zu vier. */
 const ROLL_SCHEMA = {
   type: "object",
   properties: {

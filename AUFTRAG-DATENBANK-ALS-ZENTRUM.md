@@ -192,6 +192,7 @@ Migration `0071` (`planned_workouts.herkunft`, additiv) lokal und produktiv. 25 
 **Zwei Regeln haben sich beim Bauen geändert, beide durch Tests aufgedeckt:**
 
 1. Der Entwurf sagte "nie mitten in einen bestehenden Plan säen". Die dahinterliegende Sorge — eine Lücke könnte ein bewusst freier Tag sein — greift ins Leere: ein freier Tag ist in diesem Projekt eine Ruhetag-**Zeile**, keine Lücke (`normalisierePlan` ergänzt sie, `clear` legt sie an). Gesät wird jetzt auf jeden leeren Tag im Fenster; belegte bleiben unangetastet. Die vorsichtige Variante liess nach jedem Verwerfen der Saat die ersten Tage leer.
+   **Nachtrag 24.10.2026:** In einen Plan des Coachs wird seither gar nicht mehr gesät (Grenze 4 in `saeeStandardplan`, Merkmal `planPhaseLabel`). Die Regel oben hatte eine Nebenwirkung, die zwei Monate niemand sah: sie füllte auch den neuen Tag am Ende, den der nächtliche Planlauf anhängen sollte — der fand das Ende deshalb immer voll und hängte nie etwas an. Lücken in einem Coach-Plan füllt jetzt der Planlauf, ein verschobener Tag wird ein Ruhetag.
 2. `setPlannedWorkout` liess die Herkunft auf `standard` stehen. Eine im Chat geänderte Einheit galt damit weiter als Saat — der nächste Sportartwechsel hätte genau diese Änderung weggeworfen.
 
 **Offen geblieben, notiert statt gebaut:** eine gesäte Einheit ist nicht uhr-tauglich (`watchEligible` bleibt false). Das ist keine Verschlechterung — vorher gab es gar keine Zeile —, aber die Regel aus R-35 ("pushbar ist der Regelfall") gilt für sie noch nicht.
@@ -225,7 +226,7 @@ Ein Detail, das vorher jeder Renderer selbst entschied: bei einem AM/PM-Doppelta
 
 11 neue Prüfungen gegen die echte Datenbank, darunter die Zusage von Weg A (keine Kopie in `planned_workouts`) und der Doppeltag.
 
-**Nebenbei belegt: Phase 1 arbeitet in Produktion.** Ein Konto hatte einen Coach-Plan bis zum 06.09., das Fenster reicht bis zum 07.09. — genau dieser eine leere Tag wurde gesät, die 13 Coach-Zeilen blieben unberührt.
+**Nebenbei belegt: Phase 1 arbeitet in Produktion.** Ein Konto hatte einen Coach-Plan bis zum 06.09., das Fenster reicht bis zum 07.09. — genau dieser eine leere Tag wurde gesät, die 13 Coach-Zeilen blieben unberührt. *(Nachtrag 24.10.2026: Das war der Fehler, nicht der Beleg — dieser Tag gehörte dem Planlauf, der ihn als Coach-Tag hätte anhängen sollen. Siehe den Nachtrag bei Phase 1.)*
 
 ---
 

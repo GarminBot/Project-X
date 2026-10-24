@@ -296,13 +296,13 @@ const SAAT_TAGE = 14;
  * Coach konnte sie nennen, aber nicht aendern (`edit_planned_workouts` braucht
  * eine id), nicht auf die Uhr schieben und nicht als erledigt markieren.
  *
- * DREI GRENZEN, jede aus einem eigenen Grund:
+ * VIER GRENZEN, jede aus einem eigenen Grund:
  *
  * 1. NICHT WAEHREND DES KENNENLERNENS. Sportart und Level bestimmen den
  *    gesamten Rhythmus und stehen dort noch nicht fest — die Saat waere
  *    veraltet, bevor der Athlet sie sieht.
  *
- * 2. NIE UEBER ETWAS HINWEG. Gesaet wird auf jeden Tag im Fenster, der KEINE
+ * 2. NIE UEBER ETWAS HINWEG. Gesaet wird (ohne Plan des Coachs, Grenze 4) auf jeden Tag im Fenster, der KEINE
  *    Zeile hat; belegte Tage bleiben unangetastet (saeeStandardZeilen prueft
  *    das nochmals selbst).
  *
@@ -426,7 +426,9 @@ async function saeeStandardplan(
  * ohne diesen Aufruf trainiert ein Athlet, der von Laufsport auf Rad wechselt,
  * weiter nach Laufplan, bis irgendwann eine Neuplanung durchkommt.
  *
- * Beim naechsten Lesen wird neu gesaet. Zeilen vom Coach bleiben unberuehrt —
+ * Beim naechsten Lesen wird neu gesaet, solange es keinen Plan des Coachs gibt
+ * (Grenze 4 von saeeStandardplan); in einem solchen gibt es ohnehin keine Saat
+ * mehr, die verworfen werden koennte. Zeilen vom Coach bleiben unberuehrt —
  * sie sind eine Entscheidung und nicht aus der Sportart abgeleitet.
  */
 export async function verwerfeVeralteteSaat(userId: string): Promise<void> {
@@ -549,7 +551,8 @@ export async function getActivePlan(
   // ── NOTFALL, NICHT NORMALFALL ─────────────────────────────────────────────
   //
   // Seit Phase 1 wird der Standardplan gesaet, dieser Zweig ist also nur noch
-  // fuer die Faelle da, in denen das nicht ging: waehrend des Kennenlernens
+  // fuer die Faelle da, in denen das nicht ging (fuer einen Plan des Coachs
+  // siehe gleich darunter): waehrend des Kennenlernens
   // (Sportart steht noch nicht fest), waehrend eine Neuplanung laeuft, oder
   // wenn das Schreiben fehlgeschlagen ist.
   //

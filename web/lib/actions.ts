@@ -137,7 +137,8 @@ export async function updateProfile(formData: FormData) {
 
   // Sportart und Level bestimmen den gesamten Standardrhythmus. Eine daraus
   // gesaete Zeile ist danach falsch — sie wird verworfen und beim naechsten
-  // Lesen neu gesaet. Zeilen vom Coach bleiben stehen.
+  // Lesen neu gesaet (nur ohne Plan des Coachs, lib/plan.ts Grenze 4). Zeilen
+  // vom Coach bleiben stehen.
   await verwerfeVeralteteSaat(user.sub);
 
   revalidatePath("/");
