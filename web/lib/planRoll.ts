@@ -450,6 +450,8 @@ export async function rollePlanWeiter(
           vergangen: alle.filter((w) => w.date < today),
           heute: today,
         }),
+        // Check 11 (R-84): welche Session-Varianten das Level erlaubt.
+        varianten: { level: profile.level },
         // DERSELBE wechselGrund wie auf /plan (app/plan/page.tsx). Ohne ihn
         // schlaegt die Kontinuitaets-Pruefung in genau den Wochen an, in
         // denen ein Volumensprung BEABSICHTIGT ist: Taper-Mitte -40-50 %,

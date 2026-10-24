@@ -125,6 +125,7 @@ type HealthMetric = InferSelectModel<typeof healthMetrics> & {
 // guenstigen Modell und wurden als "noch nie eine gute" gemeldet. Diese Grenze
 // bitte nicht ohne neue Messung verschieben.
 import { schwellenFormat, schwellenFormatText } from "./schwellenFormat";
+import { sessionVariantenBlock } from "./sessionVarianten";
 import { arztBlock } from "./dokumentWerte";
 import { istAthletin, leseGeschlecht } from "./geschlecht";
 import { EVIDENZ_HINWEIS } from "./regelEvidenz";
@@ -1260,6 +1261,8 @@ export function planBefundeFluechtig(
               }),
             }
           : {}),
+        // Check 11 (R-84): welche Session-Varianten das Level erlaubt.
+        varianten: { level: (profile.level ?? "amateur") as Level },
         reizFenster: profile.memberSince
           ? reizFenster(
               profile.weeklyGoalHours,
@@ -3577,6 +3580,13 @@ ${
   // wenn die Regel greift; sonst steht hier gar nichts, statt eine Variante zu
   // erzwingen, die nicht passt (Einsteiger, Deloadwoche).
   compact ? "" : schwellenFormatText(schwellenFormat(profile.memberSince, today, profile.level))
+}
+
+${
+  // R-84 (4.2): die Session-Varianten Rad/Lauf, je Datum gerechnet — derselbe
+  // Grund wie bei R-52 fuer "nur bei der Planung". Masters bekommen fuer die
+  // VO2max-Einheit die zwei Formen, die als ihr Pflichtreiz zaehlen (R-83).
+  compact ? "" : sessionVariantenBlock({ heute: today, level: profile.level, masters: mastersBlock != null })
 }
 
 ${(() => {

@@ -130,6 +130,10 @@ export function schwellenFormatText(lage: FormatLage): string {
     `Zweck: ${f.zweck}\n` +
     `Nimm GENAU diese Form fuer die Schwelleneinheit — nicht das Schema der Vorwoche mit hoeheren Zielwerten. ` +
     `Das Format rotiert bewusst ueber die Bloecke (naechste Blockwoche: ${lage.naechstes}), damit sich der Reiz nicht abnutzt. ` +
-    `Betrifft nur die Schwellen-/HIT-Einheit; lockere Einheiten bleiben unberuehrt.`
+    // Seit R-84 (4.2) haben lockere und VO2max-Einheiten eine eigene
+    // Rotation. Hier stand "lockere Einheiten bleiben unberuehrt" — das
+    // stimmt nicht mehr, die Eingrenzung schon: dieses Format gehoert nur in
+    // die Schwelleneinheit.
+    `Betrifft nur die Schwelleneinheit — lockere und VO2max-Einheiten gestaltest du nach den Session-Varianten (R-84), nicht nach diesem Format.`
   );
 }

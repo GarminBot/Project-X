@@ -118,7 +118,9 @@ test("der Text sagt dem Modell, was es tun soll", async (t) => {
 
   await t.test("und grenzt auf die Schwelleneinheit ein", () => {
     // Ohne das koennte das Modell die Vorgabe auf lockere Einheiten uebertragen.
-    assert.match(text, /lockere Einheiten bleiben unberuehrt/);
+    // Seit R-84 haben die eine eigene Rotation — die Eingrenzung bleibt.
+    assert.match(text, /Betrifft nur die Schwelleneinheit/);
+    assert.match(text, /lockere und VO2max-Einheiten gestaltest du nach den Session-Varianten \(R-84\), nicht nach diesem Format/);
   });
 });
 

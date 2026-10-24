@@ -37,7 +37,8 @@ import type { Band, TrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeTonalitaet, SCHWELLE_HINWEIS, SCHWELLE_WARNUNG, type TonTag } from "./tonalitaet";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { istMxEinheit } from "./mx";
-import { hatMaximalkraftSlot, type Sport } from "./framework";
+import { hatMaximalkraftSlot, type Level, type Sport } from "./framework";
+import { litVarianteAus, vo2maxVarianteAus } from "./sessionVarianten";
 import { istSprintPivotSport, type KraftPhase } from "./kraftphase";
 import { PLYO_STUFEN, istPlyoEinheit, kontakteAus, plyoStufeAus, type PlyoRahmen } from "./plyometrie";
 import { HYROX_HARTE_TAGE_MAX } from "./hyrox";
@@ -278,6 +279,8 @@ export type PruefKontext = {
   plyo?: PlyoRahmen | null;
   /** Fuer Check 10 (R-83): Masters-Rahmen, Zyklus und Stand des VO2max-Reizes (lib/masters.ts). */
   masters?: MastersPruefKontext | null;
+  /** Fuer Check 11 (R-84): das Level entscheidet, welche Varianten erlaubt sind. */
+  varianten?: { level: Level } | null;
 };
 
 export function pruefePlan(
@@ -299,6 +302,7 @@ export function pruefePlan(
   befunde.push(...pruefePlyo(plan, ctx));
   befunde.push(...pruefeHyroxDichte(plan, ctx));
   befunde.push(...pruefeMasters(plan, ctx));
+  befunde.push(...pruefeVarianten(plan, ctx));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -978,6 +982,68 @@ function pruefeMasters(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
           `${v.letzter ? `Letzter VO2max-Reiz am ${v.letzter}` : `Seit ${v.tageSeit} Tagen kein VO2max-Reiz im Plan`}` +
           `${geplant ? `, der naechste erst am ${geplant}` : ", und auch diese Woche keiner"} — ab 45 gehoert mind. alle 2-3 Wochen einer hinein ` +
           `(Ueber-Schwellen-Format, Ronnestad-Kurzintervalle oder Bossi-Variation): VO2max verfaellt im Alter schneller als die Schwelle (R-83, 1.3).`,
+      });
+    }
+  }
+  return befunde;
+}
+
+/**
+ * Check 11: Session-Varianten Rad/Lauf (R-84 / 4.2).
+ *
+ * Die Rotation selbst ist gerechnet (lib/sessionVarianten.ts) und haelt die
+ * Monotonie-Regel per Konstruktion. Pruefen laesst sich hier, ob der Plan sie
+ * ueberhaupt umsetzt — drei oder mehr lockere Rad-/Lauf-Einheiten, von denen
+ * keine eine Variante traegt, sind genau die Monotonie, gegen die 4.2 steht —
+ * und ob ein Einsteiger nur bekommt, was 4.2 ihm erlaubt.
+ *
+ * Nur Hinweise: die Variante ist ein Werkzeug gegen Monotonie, keine
+ * Sicherheitsgrenze.
+ */
+function pruefeVarianten(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const v = ctx.varianten;
+  if (!v) return [];
+  if (ctx.wechselGrund) return [];
+  const datenSortiert = [...new Set(plan.map((t) => t.date))].sort();
+  if (datenSortiert.length === 0) return [];
+  const ende = plusTage(datenSortiert[0], 6);
+  const tage = plan.filter((t) => t.date <= ende);
+  const text = (t: PruefbarerTag) => `${t.title} ${t.detail}`;
+  const radLauf = (t: PruefbarerTag) => {
+    const s = sportAus(t);
+    return s === "run" || s === "ride";
+  };
+  const locker = tage.filter((t) => t.sessionTyp === "z1z2" && radLauf(t));
+  const befunde: Befund[] = [];
+
+  if (locker.length >= 3 && !locker.some((t) => litVarianteAus(text(t)))) {
+    befunde.push({
+      datum: datenSortiert[0],
+      art: "intensitaet",
+      stufe: "hinweis",
+      text: `Woche ab ${datenSortiert[0]}: ${locker.length} lockere Rad-/Lauf-Einheiten, alle gleich gebaut — die Ausgestaltung rotiert (gleichmaessig, Kadenz-Bloecke, Antritte am Ende, Fahrtspiel, Negative Split), sonst wird es monoton. Zone und Dauer bleiben (R-84, 4.2).`,
+    });
+  }
+
+  if (v.level === "einsteiger") {
+    const zuViel = tage.filter((t) => {
+      if (!radLauf(t)) return false;
+      if (t.sessionTyp === "z1z2") {
+        const l = litVarianteAus(text(t));
+        return l === "V4" || l === "V5";
+      }
+      if (t.sessionTyp === "hit") {
+        const h = vo2maxVarianteAus(text(t));
+        return h === "b" || h === "c";
+      }
+      return false;
+    });
+    for (const t of zuViel) {
+      befunde.push({
+        datum: t.date,
+        art: "intensitaet",
+        stufe: "hinweis",
+        text: `${t.title}: Einsteiger bekommen nur die gleichmaessige Form, Kadenz-Bloecke und Antritte am Ende, bei VO2max nur die klassische Form oder den Huegel (R-84, 4.2).`,
       });
     }
   }

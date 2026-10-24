@@ -231,6 +231,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         vergangen,
         heute: today,
       }),
+      varianten: { level: profile.level },
       wechselGrund: (refresh.needed ? refresh.reason : null) ?? (/deload|taper|test|lager|regeneration/i.test(phase.label) ? phase.label : null),
     },
   );
