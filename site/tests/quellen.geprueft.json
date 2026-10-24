@@ -1,5 +1,5 @@
 {
-  "stand": "2026-10-20",
+  "stand": "2026-10-24",
   "quellen": {
     "10.1123/ijspp.5.3.276": {
       "erst": "Seiler",
@@ -35,6 +35,31 @@
       "erst": "Calvert",
       "jahr": 1976,
       "zeitschrift": "IEEE Transactions on Systems, Man, and Cybernetics"
+    },
+    "10.1519/jsc.0000000000002618": {
+      "erst": "Rosenblat",
+      "jahr": 2019,
+      "zeitschrift": "Journal of Strength and Conditioning Research"
+    },
+    "10.1111/sms.13627": {
+      "erst": "Rønnestad",
+      "jahr": 2020,
+      "zeitschrift": "Scandinavian Journal of Medicine & Science in Sports"
+    },
+    "10.1123/ijspp.2020-0647": {
+      "erst": "Rønnestad",
+      "jahr": 2021,
+      "zeitschrift": "International Journal of Sports Physiology and Performance"
+    },
+    "10.1123/ijspp.2019-0260": {
+      "erst": "Bossi",
+      "jahr": 2020,
+      "zeitschrift": "International Journal of Sports Physiology and Performance"
+    },
+    "10.1113/jphysiol.2007.141879": {
+      "erst": "Tanaka",
+      "jahr": 2008,
+      "zeitschrift": "The Journal of Physiology"
     },
     "10.1136/bjsports-2015-094758": {
       "erst": "Saw",
@@ -85,6 +110,16 @@
       "erst": "Núñez-Cortés",
       "jahr": 2022,
       "zeitschrift": "Clinical Nutrition"
+    },
+    "10.1097/00005768-199807000-00023": {
+      "erst": "Foster",
+      "jahr": 1998,
+      "zeitschrift": "Medicine & Science in Sports & Exercise"
+    },
+    "10.1123/japa.2015-0021": {
+      "erst": "Borges",
+      "jahr": 2016,
+      "zeitschrift": "Journal of Aging and Physical Activity"
     },
     "10.1111/sms.12104": {
       "erst": "Rønnestad",

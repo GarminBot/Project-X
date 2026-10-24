@@ -5,7 +5,7 @@ export type QuellenTeil = { titel?: string; quellen: Quelle[] };
 export type QuellenGruppe = { titel: string; teile: QuellenTeil[] };
 
 /** Tag, an dem die Angaben bei Crossref, PubMed und Open Library abgeglichen wurden. */
-export const QUELLEN_STAND = "2026-10-20";
+export const QUELLEN_STAND = "2026-10-24";
 
 export const QUELLEN_GRUPPEN: QuellenGruppe[] = [
   {
@@ -81,6 +81,56 @@ export const QUELLEN_GRUPPEN: QuellenGruppe[] = [
             "band": "SMC-6(2)",
             "seiten": "94–102",
             "doi": "10.1109/tsmc.1976.5409179",
+            "geprueft": "crossref"
+          },
+          {
+            "autoren": "Rosenblat, M. A., Perrotta, A. S. & Vicenzino, B.",
+            "jahr": 2019,
+            "titel": "Polarized vs. Threshold Training Intensity Distribution on Endurance Sport Performance: A Systematic Review and Meta-Analysis of Randomized Controlled Trials",
+            "zeitschrift": "Journal of Strength and Conditioning Research",
+            "band": "33(12)",
+            "seiten": "3491–3500",
+            "doi": "10.1519/jsc.0000000000002618",
+            "geprueft": "crossref"
+          },
+          {
+            "autoren": "Rønnestad, B. R. et al.",
+            "jahr": 2020,
+            "titel": "Superior performance improvements in elite cyclists following short-interval vs effort-matched long-interval training",
+            "zeitschrift": "Scandinavian Journal of Medicine & Science in Sports",
+            "band": "30(5)",
+            "seiten": "849–857",
+            "doi": "10.1111/sms.13627",
+            "geprueft": "crossref"
+          },
+          {
+            "autoren": "Rønnestad, B. R. et al.",
+            "jahr": 2021,
+            "titel": "Superior Physiological Adaptations After a Microcycle of Short Intervals Versus Long Intervals in Cyclists",
+            "zeitschrift": "International Journal of Sports Physiology and Performance",
+            "band": "16(10)",
+            "seiten": "1432–1438",
+            "doi": "10.1123/ijspp.2020-0647",
+            "geprueft": "crossref"
+          },
+          {
+            "autoren": "Bossi, A. H. et al.",
+            "jahr": 2020,
+            "titel": "Optimizing Interval Training Through Power-Output Variation Within the Work Intervals",
+            "zeitschrift": "International Journal of Sports Physiology and Performance",
+            "band": "15(7)",
+            "seiten": "982–989",
+            "doi": "10.1123/ijspp.2019-0260",
+            "geprueft": "crossref"
+          },
+          {
+            "autoren": "Tanaka, H. & Seals, D. R.",
+            "jahr": 2008,
+            "titel": "Endurance exercise performance in Masters athletes: age-associated changes and underlying physiological mechanisms",
+            "zeitschrift": "The Journal of Physiology",
+            "band": "586(1)",
+            "seiten": "55–63",
+            "doi": "10.1113/jphysiol.2007.141879",
             "geprueft": "crossref"
           }
         ]
@@ -190,6 +240,26 @@ export const QUELLEN_GRUPPEN: QuellenGruppe[] = [
             "band": "41(11)",
             "seiten": "2473–2489",
             "doi": "10.1016/j.clnu.2022.09.006",
+            "geprueft": "crossref"
+          },
+          {
+            "autoren": "Foster, C.",
+            "jahr": 1998,
+            "titel": "Monitoring training in athletes with reference to overtraining syndrome",
+            "zeitschrift": "Medicine & Science in Sports & Exercise",
+            "band": "30(7)",
+            "seiten": "1164–1168",
+            "doi": "10.1097/00005768-199807000-00023",
+            "geprueft": "crossref"
+          },
+          {
+            "autoren": "Borges, N. et al.",
+            "jahr": 2016,
+            "titel": "Age-Related Changes in Performance and Recovery Kinetics in Masters Athletes: A Narrative Review",
+            "zeitschrift": "Journal of Aging and Physical Activity",
+            "band": "24(1)",
+            "seiten": "149–157",
+            "doi": "10.1123/japa.2015-0021",
             "geprueft": "crossref"
           }
         ]

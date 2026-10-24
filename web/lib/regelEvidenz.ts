@@ -326,6 +326,42 @@ export const REGEL_BELEGE: RegelBeleg[] = [
     grenze:
       "Beobachtung, keine Intervention: dass das Kappen der Einheit die Verletzungen verhindert, ist die naheliegende Umkehrung, geprueft ist sie nicht. Die Verletzungen waren selbst gemeldet.",
   },
+
+  // ── Update vom 24.10.2026 (1.3, 4.2, 16.4.10). DOIs gegen Crossref, die
+  // Aussagen gegen die PubMed-Abstracts gehalten (24.10.2026).
+  {
+    regel: "R-82",
+    wofuer: "MX-Athleten bekommen 2x pro Woche einen kurzen Unterarm- und Schulterguertel-Baustein im Kraft-Slot.",
+    quelle: "Konttinen, Haekkinen & Kyroelaeinen (2007), Cardiopulmonary loading in motocross riding, J Sports Sci 25(9)",
+    doi: "10.1080/02640410600944584",
+    beleglage: "duenn",
+    zeigt:
+      "Neun A-Lizenz-Fahrer, 15 Minuten auf der Strecke: die maximale isometrische Griffkraft lag danach 16 % tiefer, bei einem mittleren Puls von 95 % des Maximums — der Griff ermuedet beim MX-Fahren messbar.",
+    grenze:
+      "Belegt die Ermuedung, nicht das Gegenmittel: ein Praeventionsprotokoll wurde dort nicht geprueft. Uebungen und Dosierung sind aus der allgemeinen Kraftwissenschaft uebertragen (Evidenz B/C) — deshalb prueft die Regel die Wirkung am eigenen Grip-Decay-Trend, statt sie vorauszusetzen.",
+  },
+  {
+    regel: "R-83",
+    wofuer: "Ab 45 bleibt alle 2-3 Wochen ein VO2max-Reiz im Plan, und harte Tage liegen mindestens 72 h auseinander.",
+    quelle: "Tanaka & Seals (2008), Endurance exercise performance in Masters athletes: age-associated changes and underlying physiological mechanisms, J Physiol 586(1)",
+    doi: "10.1113/jphysiol.2007.141879",
+    beleglage: "duenn",
+    zeigt:
+      "Review: die Ausdauerleistung haelt sich bis etwa 35, sinkt bis 50-60 maessig und danach steiler. Hauptmechanismus ist die sinkende VO2max; die Schwelle sinkt eher als deren Folge, die Oekonomie bleibt. Der Rueckgang haengt zu einem grossen Teil daran, dass weniger intensiv und weniger umfangreich trainiert wird.",
+    grenze:
+      "Begruendet, warum Intensitaet im Alter zaehlt — nicht den Takt 'alle 2-3 Wochen'. Die 72 h stuetzen sich auf Borges et al. (2016, DOI 10.1123/japa.2015-0021), und dort steht nur, dass die begrenzte Forschung einen Alterseffekt auf die Erholung NAHELEGT. Die reduzierte Blockwoche nennt das Dokument selbst eine Heuristik.",
+  },
+  {
+    regel: "R-84",
+    wofuer: "Lockere Rad-/Lauf-Einheiten und VO2max-Einheiten wechseln ihre Form nach festem Takt; Zone, Dauer und Wochentag bleiben.",
+    quelle: "Foster (1998), Monitoring training in athletes with reference to overtraining syndrome, Med Sci Sports Exerc 30(7)",
+    doi: "10.1097/00005768-199807000-00023",
+    beleglage: "duenn",
+    zeigt:
+      "25 erfahrene Athleten: ein grosser Teil der banalen Infekte trat auf, wenn individuelle Schwellen der Trainingslast ueberschritten wurden — vor allem beim 'Strain', dem Produkt aus Last und Monotonie (Tagesmittel durch Streuung der Tageslast).",
+    grenze:
+      "Monotonie heisst dort gleichfoermige TAGESLAST, nicht dieselbe Uebungsform — Antritte statt gleichmaessig aendern die Last kaum. 'Hoechstens zweimal dieselbe Form in Folge' ist gesetzt. Belegt sind die zwei VO2max-Formen: Ronnestad et al. 2020 (DOI 10.1111/sms.13627, Elite-Radfahrer, Kurzintervalle ueberlegen) und Bossi et al. 2020 (DOI 10.1123/ijspp.2019-0260, mehr Zeit ueber 90 % VO2max bei gleichem RPE).",
+  },
 ];
 
 const NACH_ID = new Map(REGEL_BELEGE.map((b) => [b.regel.toUpperCase(), b]));

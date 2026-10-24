@@ -1505,8 +1505,8 @@ Der Beispiel-Workout "Rad Threshold" würde intern so kompiliert:
 ## 18. Quellenbasis
 
 **Motocross-spezifisch (peer-reviewed, stützt 16.4.1/16.4.5–16.4.8 und 9.3):**
-- Konttinen, N., Häkkinen, K., Kyröläinen, H. (2007). Cardiopulmonary loading in motocross riding. *J Sports Sci*, 25(9), 995–999. PMID 17497401
-- Konttinen, N. et al. (2008). Cardiorespiratory and neuromuscular responses to motocross riding. *J Strength Cond Res*, 22(1), 202–209. PMID 18296976
+- Konttinen, T., Häkkinen, K., Kyröläinen, H. (2007). Cardiopulmonary loading in motocross riding. *J Sports Sci*, 25(9), 995–999. PMID 17497401 (Erstautor bis zum 24.10.2026 hier als "N." geführt; Crossref und PubMed: Tomi Konttinen)
+- Konttinen, T. et al. (2008). Cardiorespiratory and neuromuscular responses to motocross riding. *J Strength Cond Res*, 22(1), 202–209. PMID 18296976
 - Ascensão, A. et al. (2008). Physiological, biochemical and functional changes induced by a simulated 30 min off-road competitive motocross heat. *J Sports Med Phys Fitness*, 48(3), 311–319. PMID 18974716
 - Gobbi, A. et al. (2005). Physiological characteristics of top level off-road motorcyclists. *Br J Sports Med*, 39(12), 927–931
 - Simões, V.R. et al. (2016). Neuromuscular and Blood Lactate Response After a Motocross Training Session in Amateur Riders. *Asian J Sports Med*, 7(2), e23805
