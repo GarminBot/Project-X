@@ -235,7 +235,7 @@ export function hatSpur(route: unknown): route is Route {
 // exakte Rechnung — die Kacheln und WMS-Ausschnitte jedes Anbieters liegen in
 // EPSG:3857, und die Linie muss darauf sitzen, nicht ungefaehr.
 
-const MERC_HALB = 20037508.34;
+export const MERC_HALB = 20037508.34;
 
 export const mercX = (lon: number) => (lon * MERC_HALB) / 180;
 export const mercY = (lat: number) => {

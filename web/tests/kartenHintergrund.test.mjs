@@ -192,26 +192,41 @@ test("der stille Leerfall wird erkannt", async (t) => {
     assert.equal(ergebnis, null, "eine weisse Flaeche waere als Karte durchgegangen");
   });
 
-  await t.test("ein Bild mit Inhalt schon — samt Quellenangabe und Quelle", async () => {
-    const bunt = await buntesBild();
-    const { ergebnis } = await mitFetch(
-      () => new Response(bunt, { status: 200, headers: { "content-type": "image/jpeg" } }),
+  await t.test("ein Bild mit Inhalt schon — samt Quellenangabe und Quelle: die Strassenkarte kommt von OpenStreetMap", async () => {
+    const kachel = await buntesBild(256, 256);
+    const { ergebnis, gefragt } = await mitFetch(
+      () => new Response(kachel, { status: 200, headers: { "content-type": "image/png" } }),
       () => holeKarte(CH, "karte", 60, 40),
     );
     assert.ok(ergebnis, "kein Kartenbild");
-    assert.equal(ergebnis.quelle, "swisstopo", "fuer eine Schweizer Strecke muss swisstopo zuerst gefragt werden");
+    assert.equal(ergebnis.quelle, "OpenStreetMap", "die Strassenkarte kommt seit dem 24.10.2026 zuerst von OpenStreetMap");
+    assert.equal(ergebnis.attribution, "© OpenStreetMap");
+    assert.ok(gefragt.length >= 1 && gefragt.every((u) => u.startsWith("https://tile.openstreetmap.org/")), "bei Erfolg darf kein zweiter Dienst gefragt werden");
+  });
+
+  await t.test("sperrt OpenStreetMap, kommt fuer eine Schweizer Strecke swisstopo", async () => {
+    // "Commercial services ... access may be withdrawn at any point" — genau
+    // dafuer der Rueckfall. Niemand verliert ein Bild, es wird nur grau.
+    const bunt = await buntesBild();
+    const { ergebnis } = await mitFetch(
+      (u) => (u.includes("tile.openstreetmap.org") ? new Response("gesperrt", { status: 403 }) : new Response(bunt, { status: 200, headers: { "content-type": "image/jpeg" } })),
+      () => holeKarte(CH, "karte", 60, 40),
+    );
+    assert.ok(ergebnis, "kein Rueckfall auf swisstopo");
+    assert.equal(ergebnis.quelle, "swisstopo", "fuer eine Schweizer Strecke muss danach swisstopo gefragt werden");
     assert.equal(ergebnis.attribution, "© swisstopo");
   });
 
-  await t.test("das Luftbild traegt die laengere Pflichtangabe", async () => {
+  await t.test("das Luftbild traegt die laengere Pflichtangabe — und fragt OpenStreetMap nie", async () => {
     const bunt = await buntesBild();
-    const { ergebnis } = await mitFetch(
+    const { ergebnis, gefragt } = await mitFetch(
       () => new Response(bunt, { status: 200, headers: { "content-type": "image/jpeg" } }),
       () => holeKarte(CH, "luftbild", 60, 40),
     );
     // swissimage enthaelt SPOT-Satellitenbilder; die offizielle
     // Layer-Konfiguration verlangt genau diese vier Namen.
     assert.equal(ergebnis.attribution, "© CNES, Spot Image, swisstopo, NPOC");
+    assert.ok(!gefragt.some((u) => u.includes("openstreetmap")), "OpenStreetMap hat kein Luftbild");
   });
 
   await t.test("liefert der erste Anbieter nichts, wird der zweite gefragt", async () => {
@@ -219,7 +234,9 @@ test("der stille Leerfall wird erkannt", async (t) => {
     const bunt = await buntesBild();
     const { ergebnis, gefragt } = await mitFetch(
       (u) =>
-        new Response(u.includes("geo.admin.ch") ? leer : bunt, { status: 200, headers: { "content-type": "image/jpeg" } }),
+        u.includes("tile.openstreetmap.org")
+          ? new Response("", { status: 503 })
+          : new Response(u.includes("geo.admin.ch") ? leer : bunt, { status: 200, headers: { "content-type": "image/jpeg" } }),
       () => holeKarte(FR, "karte", 60, 40),
     );
     assert.ok(ergebnis, "kein Rueckfall auf den zweiten Anbieter");
@@ -230,11 +247,89 @@ test("der stille Leerfall wird erkannt", async (t) => {
   await t.test("fuer eine Strecke tief in Frankreich wird IGN ZUERST gefragt", async () => {
     const bunt = await buntesBild();
     const { gefragt } = await mitFetch(
-      () => new Response(bunt, { status: 200, headers: { "content-type": "image/jpeg" } }),
+      (u) => (u.includes("tile.openstreetmap.org") ? new Response("", { status: 503 }) : new Response(bunt, { status: 200, headers: { "content-type": "image/jpeg" } })),
       () => holeKarte(FR_TIEF, "karte", 60, 40),
     );
-    assert.match(gefragt[0], /geopf\.fr/, "der geografisch passende Anbieter gehoert an die erste Stelle");
-    assert.equal(gefragt.length, 1, "bei Erfolg darf kein zweiter Dienst gefragt werden");
+    const wms = gefragt.filter((u) => !u.includes("tile.openstreetmap.org"));
+    assert.match(wms[0], /geopf\.fr/, "der geografisch passende Anbieter gehoert an die erste Stelle");
+    assert.equal(wms.length, 1, "bei Erfolg darf kein zweiter Dienst gefragt werden");
+  });
+});
+
+test("OpenStreetMap: die Kacheln, der Ausschnitt und die Bedingungen der Nutzungsregeln", async (t) => {
+  const { osmKacheln, MAX_KACHELN } = await import("../lib/kartenHintergrund.ts");
+  const { default: sharp } = await import("sharp");
+  /** Eine einfarbige Kachel — so laesst sich im fertigen Bild ablesen, welche wo liegt. */
+  const kachel = (farbe) => sharp({ create: { width: 256, height: 256, channels: 3, background: farbe } }).png().toBuffer();
+  const ROT = await kachel("#ff0000");
+  const BLAU = await kachel("#0000ff");
+
+  await t.test("die Zoomstufe passt zur Bildbreite — doppelter Massstab ist eine Stufe tiefer", () => {
+    const box = bboxFuer(CH, 960, 560);
+    const eins = osmKacheln(box, 960, 1);
+    const zwei = osmKacheln(box, 960, 2);
+    assert.equal(zwei.z, eins.z - 1, "Massstab 2 heisst Schrift doppelt so gross, also eine Zoomstufe tiefer");
+    const faktor = 960 / (eins.px1 - eins.px0);
+    assert.ok(faktor > 0.7 && faktor < 1.42, `die Kacheln werden um ${faktor.toFixed(2)} gestreckt — mehr als eine halbe Zoomstufe daneben`);
+    assert.ok(eins.anzahl <= MAX_KACHELN);
+  });
+
+  await t.test("nie mehr als MAX_KACHELN fuer ein Bild — lieber eine Stufe groeber", () => {
+    const k = osmKacheln(bboxFuer(CH, 20000, 12000), 20000, 1);
+    assert.ok(k.anzahl <= MAX_KACHELN, `${k.anzahl} Kacheln fuer ein Bild waeren ein Abruf auf Vorrat`);
+  });
+
+  await t.test("Kennung, Referer und Zwischenspeicher fuer 7 Tage gehen mit jeder Kachel", async () => {
+    const echt = globalThis.fetch;
+    const anfragen = [];
+    globalThis.fetch = async (u, init) => {
+      anfragen.push({ u: String(u), init });
+      return new Response(ROT, { status: 200, headers: { "content-type": "image/png" } });
+    };
+    try {
+      await holeKarte(CH, "karte", 300, 200);
+    } finally {
+      globalThis.fetch = echt;
+    }
+    const osm = anfragen.filter((a) => a.u.startsWith("https://tile.openstreetmap.org/"));
+    assert.ok(osm.length >= 1);
+    for (const { u, init } of osm) {
+      assert.match(u, /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/, "in der Adresse steht nur die Kachel, nie eine Koordinate der Strecke");
+      assert.match(init.headers["User-Agent"], /^Sniixx /, "ohne eigene Kennung sperrt OSM (Abschnitt 3.1)");
+      assert.match(init.headers.Referer, /^https?:\/\//);
+      assert.equal(init.cache, "force-cache");
+      assert.equal(init.next?.revalidate, 7 * 24 * 3600, "die Nutzungsregeln verlangen mindestens 7 Tage");
+    }
+  });
+
+  await t.test("der Ausschnitt sitzt dort, wo bboxFuer die Spur hinlegt", async () => {
+    // Rote Kacheln bei gerader, blaue bei ungerader x-Nummer: die erste Grenze
+    // muss im fertigen Bild genau dort liegen, wo die Rechnung sie erwartet.
+    const breite = 600, hoehe = 350;
+    const box = bboxFuer(CH, breite, hoehe);
+    const k = osmKacheln(box, breite, 1);
+    const echt = globalThis.fetch;
+    globalThis.fetch = async (u) => {
+      const [, , x] = String(u).match(/\/(\d+)\/(\d+)\/(\d+)\.png$/);
+      return new Response(Number(x) % 2 ? BLAU : ROT, { status: 200, headers: { "content-type": "image/png" } });
+    };
+    let bild;
+    try {
+      bild = (await holeKarte(CH, "karte", breite, hoehe)).bild;
+    } finally {
+      globalThis.fetch = echt;
+    }
+    assert.ok(k.tx1 > k.tx0, "der Ausschnitt braucht fuer diesen Test mindestens zwei Kachelspalten");
+    const grenze = Math.round((((k.tx0 + 1) * 256 - k.px0) * breite) / (k.px1 - k.px0));
+    const { data, info } = await sharp(bild).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+    const farbe = (x) => {
+      const i = (Math.round(hoehe / 2) * info.width + x) * 3;
+      return data[i] > data[i + 2] ? "rot" : "blau";
+    };
+    const links = (k.tx0 % 2) ? "blau" : "rot";
+    const rechts = links === "rot" ? "blau" : "rot";
+    assert.equal(farbe(grenze - 4), links, "links der Kachelgrenze liegt die falsche Kachel — Karte und Spur liegen auseinander");
+    assert.equal(farbe(grenze + 4), rechts, "rechts der Kachelgrenze liegt die falsche Kachel — Karte und Spur liegen auseinander");
   });
 });
 
@@ -417,12 +512,14 @@ test("die Zusagen der Datenschutzerklaerung halten", async (t) => {
     // sonst." — ein dritter Kartenanbieter im Code waere dort ein Empfaenger,
     // den der Text nicht kennt. Deshalb liest dieser Waechter die echte Liste
     // aus dem Code und keine abgeschriebene.
-    const { ANBIETER } = await import("../lib/kartenHintergrund.ts");
+    const { ANBIETER, OSM } = await import("../lib/kartenHintergrund.ts");
     const text = lies("../content/datenschutz.md");
-    for (const a of ANBIETER) {
+    for (const a of [...ANBIETER, OSM]) {
       assert.ok(text.includes(a.name), a.name + " fehlt in der Datenschutzerklaerung");
     }
     assert.match(text, /Niemand sonst/);
+    // OpenStreetMap verlangt den Zwischenspeicher, und die Erklaerung sagt ihn zu.
+    assert.match(text, /OpenStreetMap[^\n]*sieben Tage zwischen/, "der Zwischenspeicher der Kacheln steht nicht in der Datenschutzerklaerung");
   });
 
   await t.test("an den Kartendienst geht NUR das Rechteck, nie die Spur", () => {
@@ -474,8 +571,8 @@ test("die Beschriftung passt zu der Groesse, in der das Bild gezeigt wird", asyn
     // Viewport. Die Handy-Breite ist der bindende Fall — eine zu optimistische
     // Annahme (340 px) haette hier eine Groesse durchgelassen, die real nur
     // 8.9 px ergibt.
-    const foto = /foto: \{ schrift: (\d+), balken: (\d+) \}/.exec(quelle);
-    const vorschau = /vorschau: \{ schrift: (\d+), balken: (\d+) \}/.exec(quelle);
+    const foto = /foto: \{ schrift: (\d+), balken: (\d+)[, ]/.exec(quelle);
+    const vorschau = /vorschau: \{ schrift: (\d+), balken: (\d+)[, ]/.exec(quelle);
     assert.ok(foto && vorschau, "beide Groessen muessen benannt sein");
     for (const [wo, breite, minimum] of [
       ["Rechner", 456, 12],
@@ -488,6 +585,11 @@ test("die Beschriftung passt zu der Groesse, in der das Bild gezeigt wird", asyn
     // Und nicht ins andere Extrem: ein Balken ueber einem Achtel der Bildhoehe
     // (510) verdeckt mehr Karte, als die Angabe wert ist.
     assert.ok(Number(vorschau[2]) <= 0.125 * 510, "der Balken verdeckt zu viel Karte");
+    // Dasselbe fuer die Schrift von OpenStreetMap, die fest in den Kacheln
+    // steht: in der Vorschau doppelt so gross, sonst ist sie auf dem Handy
+    // (Faktor 0.32) bei rund 4 px.
+    const osm = (name) => Number(new RegExp(`${name}: \\{[^}]*osm: (\\d+)`).exec(quelle)?.[1]);
+    assert.ok(osm("vorschau") >= 2 * osm("foto"), "die OSM-Schrift ist in der Vorschau nicht groesser als im Foto");
   });
 
   await t.test("die Bildroute fordert die Vorschau-Groesse an", () => {
@@ -505,7 +607,7 @@ test("die Beschriftung passt zu der Groesse, in der das Bild gezeigt wird", asyn
       () => kartenAusschnitt(CH, "karte", 900, 510, false, "vorschau"),
     );
     assert.ok(ergebnis, "kein Vorschau-Bild");
-    const vorschau = /vorschau: \{ schrift: \d+, balken: (\d+) \}/.exec(quelle);
+    const vorschau = /vorschau: \{ schrift: \d+, balken: (\d+)[, ]/.exec(quelle);
     assert.equal(await attributionLesbar(ergebnis, 900, 510, Number(vorschau[1])), true);
   });
 });
@@ -577,12 +679,15 @@ test("Beschriftung Kachel: doppelte Dichte beim Kartendienst, Bild in einfacher 
     }
     return sharp(roh, { raw: { width: b, height: h, channels: 3 } }).jpeg({ quality: 95 }).toBuffer();
   };
+  // Die doppelte Dichte gilt den WMS-Diensten; OpenStreetMap hat seinen
+  // eigenen Massstab (osmKacheln) und ist hier gesperrt.
   const { ergebnis, gefragt } = await mitFetch(async (u) => {
+    if (u.includes("tile.openstreetmap.org")) return new Response("", { status: 503 });
     const q = new URL(u).searchParams;
     return new Response(await hell(Number(q.get("WIDTH")), Number(q.get("HEIGHT"))), { status: 200, headers: { "content-type": "image/jpeg" } });
   }, () => kartenAusschnitt(CH, "karte", 480, 300, true, "kachel"));
   assert.ok(ergebnis, "kein Kartenbild");
-  const q = new URL(gefragt[0]).searchParams;
+  const q = new URL(gefragt.find((u) => !u.includes("tile.openstreetmap.org"))).searchParams;
   assert.equal(`${q.get("WIDTH")}x${q.get("HEIGHT")}`, "960x600", "nicht in doppelter Dichte geholt");
   const m = await sharp(ergebnis).metadata();
   assert.equal(`${m.width}x${m.height}`, "480x300", "nicht auf die bestellte Groesse heruntergerechnet");

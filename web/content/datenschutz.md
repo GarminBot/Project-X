@@ -4,7 +4,7 @@ untertitel: Was Sniixx über dich speichert, wo es liegt, wer es sieht und wie d
 beschreibung: Datenschutzerklärung von Sniixx, dem Trainingsbegleiter — Gesundheits- und Trainingsdaten, Speicherort, Sprachmodelle, Löschung.
 ---
 
-Stand: 20. Oktober 2026
+Stand: 24. Oktober 2026
 
 ## Wer verantwortlich ist
 
@@ -93,9 +93,9 @@ Für die Nährwertschätzung fragt Sniixx die öffentliche Lebensmitteldatenbank
 
 ## Karten unter deiner Strecke
 
-Zeichnet Sniixx deine aufgezeichnete Strecke, liegt darunter eine Karte. Sie kommt von **swisstopo** (Bundesamt für Landestopografie, Schweiz) oder vom französischen **IGN** (Institut national de l'information géographique et forestière) — beides offene Behördendaten, deren Nutzungsbedingungen genau das erlauben.
+Zeichnet Sniixx deine aufgezeichnete Strecke, liegt darunter eine Karte. Die Strassenkarte kommt von **OpenStreetMap** (OpenStreetMap Foundation, Vereinigtes Königreich; Kartendaten © OpenStreetMap-Mitwirkende, Lizenz ODbL, openstreetmap.org/copyright). Liefert OpenStreetMap nicht, und für die Satellitenansicht, kommt sie von **swisstopo** (Bundesamt für Landestopografie, Schweiz) oder vom französischen **IGN** (Institut national de l'information géographique et forestière) — offene Behördendaten, deren Nutzungsbedingungen genau das erlauben.
 
-Was dorthin geht, ist **das Rechteck um deine Strecke**, also vier Koordinaten und die gewünschte Bildgrösse. Die gefahrene oder gelaufene Linie selbst geht **nicht** mit; sie wird erst bei uns über die Karte gelegt. Der Abruf läuft über den Sniixx-Server, nicht aus deinem Browser oder deinem Messenger: die Kartendienste sehen deshalb weder deine IP-Adresse noch deinen Namen noch irgendeine Kennung, die den Ausschnitt einem Konto zuordnen könnte.
+Was dorthin geht, ist **der Ausschnitt um deine Strecke**: bei swisstopo und IGN vier Koordinaten und die gewünschte Bildgrösse, bei OpenStreetMap die Nummern der Kartenkacheln, die diesen Ausschnitt abdecken. Die gefahrene oder gelaufene Linie selbst geht **nicht** mit; sie wird erst bei uns über die Karte gelegt. Der Abruf läuft über den Sniixx-Server, nicht aus deinem Browser oder deinem Messenger: die Kartendienste sehen deshalb weder deine IP-Adresse noch deinen Namen noch irgendeine Kennung, die den Ausschnitt einem Konto zuordnen könnte. Kartenkacheln von OpenStreetMap speichert unser Server bis zu sieben Tage zwischen, wie es deren Nutzungsregeln verlangen — als Kartenbild ohne jeden Bezug zu dir.
 
 Zoomst du in die Karte hinein, verschiebst sie oder schaltest auf Satellit um, wird dasselbe noch einmal abgefragt — mit einem **engeren** Rechteck, das immer innerhalb deiner Strecke liegt. Genau **ein** Abruf je Zoomstufe, je Verschiebung und je Umschalten; während du den Finger bewegst, wird nichts nachgeladen. Ein genauerer Ausschnitt also, aber weiterhin nur Koordinaten und weiterhin ohne jede Kennung.
 
@@ -123,7 +123,7 @@ Wer die Zeile sieht, bestimmst du bei Strava: sie ist so sichtbar wie die Aktivi
 
 Die Datenbank läuft bei **Supabase** (Supabase Inc.) im Rechenzentrum **Zürich, Schweiz**. Die Anwendung läuft bei **Vercel** (Vercel Inc., USA) in der Region **Frankfurt, Deutschland**. Supabase betreibt auch die Anmeldung (E-Mail und Passwort-Hash). E-Mails verschickt **Resend** (Resend, Inc., USA): Bestätigung, Passwort-Reset und Einladung, Hinweise zu Probezeit und Abo, Meldungen zum Betrieb (etwa wenn eine Verbindung ausfällt) und — wenn du ihn eingeschaltet hast und kein Telegram nutzt — den Wochen-Ernährungsplan. Zahlungen wickelt **Stripe** ab (Stripe Payments Europe, Ltd., Irland; Datenschutzerklärung unter stripe.com/privacy) — Stripe ist für die Zahlungsdaten selbst verantwortlich und verarbeitet sie nach eigenen Regeln, auch zur Betrugserkennung. Telegram-Nachrichten laufen über Telegram (Telegram FZ-LLC, Vereinigte Arabische Emirate), WhatsApp-Nachrichten über WhatsApp (Meta Platforms Ireland Ltd., Irland). Fehlerberichte der Anwendung gehen, sofern eingeschaltet, an **Sentry** (Functional Software, Inc., USA) — mit Fehlermeldung, Stelle im Code und Seite, aber ohne Inhalte von Anfragen, ohne Cookies und ohne Gesundheitswerte. Wetterdaten kommen von Open-Meteo (nur Ortskoordinaten, keine Personendaten).
 
-Alle Anbieter, die Daten in unserem Auftrag verarbeiten oder speichern, sind Auftragsverarbeiter mit entsprechenden Verträgen. Nicht darunter fallen die reinen Abfragedienste (USDA, Open-Meteo, swisstopo, IGN): dort holt Sniixx nur öffentliche Daten ab, und es geht keine Kennung mit, die eine Abfrage dir zuordnen könnte. Wo Anbieter ausserhalb der Schweiz und der EU sitzen, stützt sich die Übermittlung auf die Standardvertragsklauseln der EU und das Swiss-US Data Privacy Framework, soweit der Anbieter zertifiziert ist.
+Alle Anbieter, die Daten in unserem Auftrag verarbeiten oder speichern, sind Auftragsverarbeiter mit entsprechenden Verträgen. Nicht darunter fallen die reinen Abfragedienste (USDA, Open-Meteo, OpenStreetMap, swisstopo, IGN): dort holt Sniixx nur öffentliche Daten ab, und es geht keine Kennung mit, die eine Abfrage dir zuordnen könnte. Wo Anbieter ausserhalb der Schweiz und der EU sitzen, stützt sich die Übermittlung auf die Standardvertragsklauseln der EU und das Swiss-US Data Privacy Framework, soweit der Anbieter zertifiziert ist.
 
 ## Wie lange
 

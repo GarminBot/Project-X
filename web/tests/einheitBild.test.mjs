@@ -394,7 +394,7 @@ test("das fertige Bild: ohne Kartendienst mit der Spur, ohne einen einzigen frem
   assert.ok(jpeg, "kein Bild");
   assert.equal(bildTyp(jpeg).mime, "image/jpeg");
   // data:-Adressen sind keine Abrufe: so laedt @vercel/og sein eigenes wasm.
-  const fremd = gefragt.filter((u) => !u.startsWith("data:") && !/wms\.geo\.admin\.ch|data\.geopf\.fr/.test(u));
+  const fremd = gefragt.filter((u) => !u.startsWith("data:") && !/tile\.openstreetmap\.org|wms\.geo\.admin\.ch|data\.geopf\.fr/.test(u));
   assert.deepEqual(fremd, [], "das Rendern hat ausser den Kartendiensten etwas abgerufen");
 
   const m = await sharp(jpeg).metadata();

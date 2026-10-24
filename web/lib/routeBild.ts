@@ -177,10 +177,19 @@ function attributionsKasten(text: string, breite: number, schrift: number, voll:
  * (24.10.2026 nebeneinander gerendert, 960x420 gegen 1920x840).
  */
 export type Beschriftung = "foto" | "vorschau" | "kachel";
-const BESCHRIFTUNG: Record<Beschriftung, { schrift: number; balken: number; nurAngabe?: boolean; dichte?: number }> = {
-  foto: { schrift: 14, balken: 26 },
-  vorschau: { schrift: 30, balken: 54 },
-  kachel: { schrift: 18, balken: 32, nurAngabe: true, dichte: 2 },
+/**
+ * `osm` ist der Massstab fuer OpenStreetMap (lib/kartenHintergrund.ts
+ * osmKacheln): wie viele Bildpunkte ein Kachelpunkt einnimmt. OSM-Kacheln
+ * tragen ihre Schrift fest in Originalgroesse — doppelte Dichte wie bei
+ * swisstopo wuerde sie halbieren. Deshalb: das Foto 1:1; die Vorschau 2,
+ * weil die App das Bild auf rund ein Drittel verkleinert (siehe oben); die
+ * Kachel 2, weil sie in doppelter Groesse bestellt und danach halbiert wird —
+ * am Ende also wieder 1:1.
+ */
+const BESCHRIFTUNG: Record<Beschriftung, { schrift: number; balken: number; nurAngabe?: boolean; dichte?: number; osm: number }> = {
+  foto: { schrift: 14, balken: 26, osm: 1 },
+  vorschau: { schrift: 30, balken: 54, osm: 2 },
+  kachel: { schrift: 18, balken: 32, nurAngabe: true, dichte: 2, osm: 2 },
 };
 
 /**
@@ -450,7 +459,7 @@ export async function kartenAusschnitt(
 ): Promise<Buffer | null> {
   const gr = BESCHRIFTUNG[beschriftung];
   const dichte = gr.dichte ?? 1;
-  const karte = await holeKarte(route, stil, breite * dichte, hoehe * dichte, ausschnitt);
+  const karte = await holeKarte(route, stil, breite * dichte, hoehe * dichte, ausschnitt, gr.osm);
   if (!karte) return null;
   const svg = kartenAufsatzSvg(route, breite, hoehe, karte.attribution, mitLinie, gr, ausschnitt);
   if (!svg) return null;

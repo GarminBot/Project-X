@@ -49,7 +49,8 @@
  * die Spur. Deshalb wird jedes Bild auf Inhalt geprueft, und erst dann gilt
  * es als Karte.
  */
-import { bboxAusschnitt, bboxFuer, type BBox, type Route } from "./route";
+import { publicAppUrl } from "./appUrl";
+import { bboxAusschnitt, bboxFuer, MERC_HALB, type BBox, type Route } from "./route";
 
 export type KartenStil = "karte" | "luftbild";
 
@@ -194,6 +195,128 @@ async function hatInhalt(bild: Buffer): Promise<boolean> {
   }
 }
 
+// ── OpenStreetMap ───────────────────────────────────────────────────────────
+//
+// Seit dem 24.10.2026 die Strassenkarte unter jeder Strecke — im Bild nach der
+// Einheit und in der App (Entscheid Fynn, Vorlage: ein athletedata-Bild im
+// Stil "OSM Standard"). Der Kopf dieser Datei begruendet, warum am 17.09. noch
+// swisstopo gewaehlt wurde; das gilt weiter fuer den RUECKFALL.
+//
+// DIE BEDINGUNGEN (Tile Usage Policy, operations.osmfoundation.org/policies/
+// tiles, gelesen am 24.10.2026):
+//   - eine eigene, stabile Kennung im User-Agent, dazu der Referer der App;
+//   - die Quellenangabe sichtbar in einer Ecke — "© OpenStreetMap" ist laut
+//     den Attribution Guidelines eine der zwei zulaessigen Formen;
+//   - Kacheln zwischenspeichern, "at least 7 days" wenn die Kopfzeilen nicht
+//     gelesen werden — dafuer der Data Cache von Next (force-cache), der auf
+//     Vercel ueber alle Invocations haelt;
+//   - nichts vorausladen, nichts offline, keine Massenabrufe — geholt wird
+//     genau der Ausschnitt eines Bilds, und MAX_KACHELN deckelt ihn.
+// Und der Satz, der dagegen sprach: "Commercial services ... should be
+// especially aware that access may be withdrawn at any point". Deshalb fragt
+// holeKarte danach swisstopo und IGN — wird der Zugang gesperrt, kommt die
+// graue Landeskarte, und niemand verliert ein Bild.
+//
+// KEINE WMS-DATENQUELLE: OSM liefert feste Kacheln von 256 px je Zoomstufe.
+// Zusammengesetzt wird hier, auf genau das Rechteck, das bboxFuer auch der
+// Spur gibt — sonst laegen Linie und Karte auseinander.
+
+export const OSM = {
+  name: "OpenStreetMap",
+  attribution: "© OpenStreetMap",
+  kachel: (z: number, x: number, y: number) => `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+};
+
+const KACHEL_PX = 256;
+const OSM_MAX_ZOOM = 19;
+/** Ein Bild braucht 12-30 Kacheln. Mehr waere kein Bild mehr, sondern ein Abruf auf Vorrat. */
+export const MAX_KACHELN = 48;
+/** "cache each tile for at least 7 days" — Tile Usage Policy, Abschnitt 3.2. */
+const KACHEL_SPEICHER_SEK = 7 * 24 * 3600;
+/** Hoechstens so viele Kacheln gleichzeitig unterwegs — wie ein Browser, nicht wie ein Werkzeug. */
+const GLEICHZEITIG = 4;
+
+/**
+ * Welche Kacheln ein Rechteck braucht, und wo es in ihnen liegt.
+ *
+ * `massstab` sagt, wie viele Bildpunkte EINE Kachelpunkt-Breite im fertigen
+ * Bild einnimmt: 1 heisst Schrift und Strassen in Originalgroesse, 2 doppelt
+ * so gross (die Anzeige in der App, die das Bild auf rund ein Drittel
+ * verkleinert). Die Zoomstufe ist die naechste ganze — der Rest wird beim
+ * Einpassen gestreckt oder gestaucht, hoechstens um den Faktor 1.4.
+ */
+export function osmKacheln(b: BBox, breite: number, massstab = 1) {
+  const welt = 2 * MERC_HALB;
+  const soll = breite / massstab;
+  let z = Math.max(1, Math.min(OSM_MAX_ZOOM, Math.round(Math.log2((soll / (b.x1 - b.x0)) * (welt / KACHEL_PX)))));
+  for (;;) {
+    const pxJeMeter = (KACHEL_PX * 2 ** z) / welt;
+    const px0 = (b.x0 + MERC_HALB) * pxJeMeter;
+    const px1 = (b.x1 + MERC_HALB) * pxJeMeter;
+    const py0 = (MERC_HALB - b.y1) * pxJeMeter;
+    const py1 = (MERC_HALB - b.y0) * pxJeMeter;
+    const tx0 = Math.floor(px0 / KACHEL_PX);
+    const tx1 = Math.floor((px1 - 1e-9) / KACHEL_PX);
+    const ty0 = Math.max(0, Math.floor(py0 / KACHEL_PX));
+    const ty1 = Math.min(2 ** z - 1, Math.floor((py1 - 1e-9) / KACHEL_PX));
+    const anzahl = (tx1 - tx0 + 1) * (ty1 - ty0 + 1);
+    if (anzahl <= MAX_KACHELN || z <= 1) return { z, px0, px1, py0, py1, tx0, tx1, ty0, ty1, anzahl };
+    z--;
+  }
+}
+
+/** Die Kacheln holen und auf das Rechteck zusammensetzen — oder null. */
+async function osmKarte(b: BBox, breite: number, hoehe: number, massstab: number): Promise<Buffer | null> {
+  const k = osmKacheln(b, breite, massstab);
+  if (k.anzahl > MAX_KACHELN) return null;
+  const { default: sharp } = await import("sharp");
+  const frist = AbortSignal.timeout(FRIST_MS);
+  const kopf = { "User-Agent": "Sniixx (Trainingsapp; kontakt via sniixx.com)", Referer: `${publicAppUrl()}/` };
+  const n = 2 ** k.z;
+  const auftraege: { x: number; y: number }[] = [];
+  for (let x = k.tx0; x <= k.tx1; x++) for (let y = k.ty0; y <= k.ty1; y++) auftraege.push({ x, y });
+
+  const teile: { input: Buffer; left: number; top: number }[] = [];
+  for (let i = 0; i < auftraege.length; i += GLEICHZEITIG) {
+    const stapel = await Promise.all(
+      auftraege.slice(i, i + GLEICHZEITIG).map(async ({ x, y }) => {
+        // Rund um die Welt weiter: x wickelt sich, eine Strecke ueber den
+        // 180. Laengengrad soll nicht an einer fehlenden Kachel scheitern.
+        const res = await fetch(OSM.kachel(k.z, ((x % n) + n) % n, y), {
+          signal: frist,
+          headers: kopf,
+          cache: "force-cache",
+          next: { revalidate: KACHEL_SPEICHER_SEK },
+        } as RequestInit);
+        if (!res.ok) throw new Error(`Kachel ${k.z}/${x}/${y}: HTTP ${res.status}`);
+        const input = Buffer.from(await res.arrayBuffer());
+        // Eine Kachel ist 256 x 256 — alles andere (Fehlerbild, Sperrseite,
+        // Platzhalter eines Zwischenspeichers) wuerde auf der Leinwand als
+        // Flecken stehen und die Inhaltspruefung bestehen.
+        const m = await sharp(input).metadata();
+        if (m.width !== KACHEL_PX || m.height !== KACHEL_PX) throw new Error(`Kachel ${k.z}/${x}/${y}: ${m.width}x${m.height} statt 256x256`);
+        return { input, left: (x - k.tx0) * KACHEL_PX, top: (y - k.ty0) * KACHEL_PX };
+      }),
+    );
+    teile.push(...stapel);
+  }
+
+  const leinwand = await sharp({
+    create: { width: (k.tx1 - k.tx0 + 1) * KACHEL_PX, height: (k.ty1 - k.ty0 + 1) * KACHEL_PX, channels: 3, background: "#f2efe9" },
+  })
+    .composite(teile)
+    .png()
+    .toBuffer();
+  const links = Math.max(0, Math.round(k.px0 - k.tx0 * KACHEL_PX));
+  const oben = Math.max(0, Math.round(k.py0 - k.ty0 * KACHEL_PX));
+  const bild = await sharp(leinwand)
+    .extract({ left: links, top: oben, width: Math.max(1, Math.round(k.px1 - k.px0)), height: Math.max(1, Math.round(k.py1 - k.py0)) })
+    .resize(breite, hoehe, { fit: "fill", kernel: "lanczos3" })
+    .jpeg({ quality: 90 })
+    .toBuffer();
+  return (await hatInhalt(bild)) ? bild : null;
+}
+
 /**
  * Die Karte zu einer Strecke — oder null.
  *
@@ -202,6 +325,9 @@ async function hatInhalt(bild: Buffer): Promise<boolean> {
  * Hintergrund. Eine Karte ist eine Verbesserung der Darstellung, kein
  * Bestandteil der Nachricht — sie darf eine Post-Workout-Nachricht unter
  * keinen Umstaenden aufhalten oder verhindern.
+ *
+ * Die Strassenkarte kommt zuerst von OpenStreetMap, dann von swisstopo und
+ * IGN. Das Luftbild gibt es nur bei swisstopo und IGN.
  */
 export async function holeKarte(
   route: Route,
@@ -210,10 +336,23 @@ export async function holeKarte(
   hoehe: number,
   /** Beim Hineinzoomen — muss derselbe Ausschnitt sein wie bei der Spur. */
   ausschnitt?: { zoom: number; cx: number; cy: number },
+  /** Fuer OpenStreetMap: Bildpunkte je Kachelpunkt (osmKacheln). */
+  kachelMassstab = 1,
 ): Promise<Kartenbild | null> {
   if (route.punkte < 2) return null;
   const ganz = bboxFuer(route, breite, hoehe);
   const b = ausschnitt ? bboxAusschnitt(ganz, ausschnitt.zoom, ausschnitt.cx, ausschnitt.cy) : ganz;
+
+  if (stil === "karte") {
+    try {
+      const bild = await osmKarte(b, breite, hoehe, kachelMassstab);
+      if (bild) return { bild, attribution: OSM.attribution, quelle: OSM.name };
+    } catch (err) {
+      // Gesperrt, Frist, Netz: weiter mit der Landeskarte. Ins Log, damit
+      // eine Sperre auffaellt, bevor jemand fragt, warum die Karten grau sind.
+      console.warn(`[karte] OpenStreetMap nicht erreichbar, weiter mit swisstopo/IGN: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
 
   // Der geografisch passende Anbieter zuerst; der andere als Rueckfall, weil
   // die Abdeckung ueber die Grenzen hinausreicht und eine Strecke genau darauf
