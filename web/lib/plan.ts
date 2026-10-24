@@ -320,6 +320,25 @@ const SAAT_TAGE = 14;
  *    Seitenaufrufe fuenf Plaene. Es ist bewusst DIESELBE Reservierung wie fuer
  *    die KI-Neuplanung: laeuft die gerade, soll hier nichts entstehen, das sie
  *    Sekunden spaeter ohnehin ersetzt.
+ *
+ * 4. NIE IN EINEN PLAN DES COACHS (24.10.2026, Entscheid Fynn: "dass dann nie
+ *    mehr eine Standardeinheit reinkommt"). Hat der Coach einen Plan gebaut,
+ *    bleibt ein leerer Tag leer. Erkennbar an der Phase (planPhaseLabel): sie
+ *    setzt nur ein gelungener Neuaufbau (das Antwortschema verlangt sie), und
+ *    "Zurueck zum Standardplan" wie der Neustart des Kennenlernens loeschen
+ *    sie. Bewusst NICHT an einzelnen Coach-Zeilen: wer den Standardplan
+ *    gewaehlt hat und im Chat einen Tag aendert, behaelt den Standardplan
+ *    drumherum. Grenze 2 hat die Saat bis dahin
+ *    auch hinter einen Coach-Plan gesetzt — genau auf den Tag, den der
+ *    naechtliche Lauf anhaengen sollte (lib/planRollTage.ts). Er fand das Ende
+ *    deshalb zwei Monate lang immer voll, und die Vorschau der zweiten Woche
+ *    wurde Tag fuer Tag zum allgemeinen Rhythmus. Den neuen Tag am Ende plant
+ *    jetzt wieder der Coach; scheitert das, schrumpft die Abdeckung, und
+ *    planRefreshNeed stoesst unter PLAN_MIN_COVERAGE_DAYS den Neuaufbau an —
+ *    das Netz, das die Saat bis dahin unsichtbar zugedeckt hatte.
+ *    Gesaet wird also nur noch, solange es keinen Plan des Coachs gibt: nach
+ *    der Einrichtung bis zum ersten Neuaufbau, und nach "Zurueck zum
+ *    Standardplan".
  */
 async function saeeStandardplan(
   userId: string,
@@ -330,6 +349,8 @@ async function saeeStandardplan(
   if (!profile.coachIntroCompleted) return false;
 
   const zielEnde = shiftDateStr(today, SAAT_TAGE - 1);
+  // Grenze 4: in einen Plan des Coachs wird nie gesaet.
+  if (profile.planPhaseLabel) return false;
   const belegt = new Set(vorhandene.filter((w) => w.date >= today && w.date <= zielEnde).map((w) => w.date));
   if (belegt.size >= SAAT_TAGE) return false;
 
@@ -1431,8 +1452,14 @@ export async function getExtendedPlan(
           durationMin: w.durationMin ?? dauerAusText(w.detail, w.title),
           startTime: startzeitText(w),
         }))
-    // roughStart, nicht today: die Aussage gilt fuer die ZWEITE Woche.
-    : generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, roughStart), roughStart, profile.trainingSkeleton, zyklusLage(profile.memberSince, roughStart, profile.level).testwoche);
+    // Ein Plan des Coachs ohne zweite Woche zeigt keine: dort stuende sonst
+    // der Standard-Rhythmus, gerechnet statt gesaet und ohne Zeile — dieselben
+    // Platzhalter, die Grenze 4 der Saat (saeeStandardplan) nicht mehr
+    // hineinlaesst. Der Kontext sagt dann "Danach ist nichts geplant".
+    : precise.isCustom
+      ? []
+      // roughStart, nicht today: die Aussage gilt fuer die ZWEITE Woche.
+      : generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, roughStart), roughStart, profile.trainingSkeleton, zyklusLage(profile.memberSince, roughStart, profile.level).testwoche);
 
   const macroOutlook = buildMacroOutlook(profile, precise.currentPhase, today);
 

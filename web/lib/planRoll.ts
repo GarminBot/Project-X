@@ -169,7 +169,8 @@ export async function rollePlanWeiter(
   const today = heute ?? todayIsoZurich();
   const tage = bestimmeRollTage({
     today,
-    vorhanden: workouts.map((w) => ({ date: w.date, pinned: Boolean(w.pinned) })),
+    vorhanden: workouts.map((w) => ({ date: w.date, pinned: Boolean(w.pinned), herkunft: w.herkunft })),
+    planVomCoach: Boolean(profile.planPhaseLabel),
   });
   const ziele = [...tage.anhaengen, ...(tage.ausbauen ? [tage.ausbauen] : [])];
   if (ziele.length === 0) {
@@ -223,11 +224,24 @@ export async function rollePlanWeiter(
     }),
   });
 
+  const grob = tage.anhaengen.filter((d) => !tage.genau.includes(d));
+  // Tage, an denen bisher nur die Saat stand. Der Kontext zeigt sie als Teil
+  // des Plans — ohne diesen Satz nimmt das Modell "Schwelleneinheit" vom
+  // Standard-Rhythmus als Vorgabe des Coachs und schreibt sie aus.
+  const platzhalter = ziele.filter((d) => workouts.some((w) => w.date === d && w.herkunft === "standard"));
   const auftrag = [
-    tage.anhaengen.length > 0
-      ? `ANHAENGEN (grob, hoechstens ein Satz im detail — diese Tage liegen am Rand des Horizonts und werden dem Athleten ausdruecklich als Vorschau angezeigt): ${tage.anhaengen
+    grob.length > 0
+      ? `ANHAENGEN (grob, hoechstens ein Satz im detail — diese Tage liegen in der zweiten Woche und werden dem Athleten ausdruecklich als Vorschau angezeigt): ${grob
           .map((d) => `${d} (${weekdayShortZurich(d)})`)
           .join(", ")}`
+      : null,
+    tage.genau.length > 0
+      ? `NACHHOLEN (vollstaendiges detail mit Umfang, Intensitaet und Struktur): ${tage.genau
+          .map((d) => `${d} (${weekdayShortZurich(d)})`)
+          .join(", ")}. Diese Tage liegen schon in den genauen naechsten ${GENAUE_TAGE} Tagen, haben aber noch keine Planung des Coachs — sie brauchen die volle Ausfuehrung, aus der spaeter auch die Uhr-Struktur entsteht.`
+      : null,
+    platzhalter.length > 0
+      ? `Auf ${platzhalter.join(", ")} steht im Plan oben bisher nur ein Platzhalter aus dem Standard-Rhythmus. Er ist KEINE Vorgabe des Coachs: plane diese Tage neu, als stuende dort nichts.`
       : null,
     tage.ausbauen
       ? `AUSBAUEN (vollstaendiges detail mit Umfang, Intensitaet und Struktur): ${tage.ausbauen} (${weekdayShortZurich(
@@ -370,7 +384,7 @@ export async function rollePlanWeiter(
       // vereinbart bleibt aus: der Athlet hat diesem Tag nicht zugestimmt, ein
       // spaeterer vollstaendiger Neuaufbau darf ihn ersetzen.
     });
-    (date === tage.ausbauen ? ausgebaut : angehaengt).push(date);
+    (date === tage.ausbauen || tage.genau.includes(date) ? ausgebaut : angehaengt).push(date);
   }
   if (angehaengt.length === 0 && ausgebaut.length === 0) {
     return { ok: false, error: "Kein einziger angeforderter Tag kam zurueck." };

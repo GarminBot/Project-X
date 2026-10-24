@@ -441,3 +441,154 @@ test("Ein individueller Plan wird vom Standardplan nicht angetastet", async (t) 
     assert.equal(isCustom, true);
   });
 });
+
+// ── Grenze 4: nie in einen Plan des Coachs (24.10.2026) ─────────────────────
+//
+// Vom 25.08. bis 24.10. hat der naechtliche Planlauf keinen einzigen Tag
+// angehaengt: der Pflegelauf (app/api/cron/plan-review/route.ts) liest den Plan
+// direkt vor dem Rollen mit ladePlanSicht, und dieses Lesen saete den leeren
+// Tag am Ende. Fuer bestimmeRollTage war das Fenster damit immer voll, und die
+// Vorschau der zweiten Woche wurde bei allen zehn Konten zum Standard-Rhythmus.
+// Diese Tests spielen genau diese Reihenfolge an der echten Datenbank nach —
+// der Test, der dafuer gefehlt hat.
+const { bestimmeRollTage } = await import("../lib/planRollTage.ts");
+
+async function coachZeilen(userId, tage, herkunft = "coach") {
+  await db.insert(plannedWorkouts).values(
+    tage.map((v) => ({
+      userId,
+      date: shiftIsoDate(HEUTE, v),
+      day: "X",
+      title: herkunft === "coach" ? "Vom Coach" : "Schwelleneinheit",
+      detail: "60 Min locker.",
+      status: "geplant",
+      sessionTyp: "z1z2",
+      durationMin: 60,
+      herkunft,
+    })),
+  );
+}
+const tage = (von, bis) => Array.from({ length: bis - von + 1 }, (_, i) => von + i);
+const rollEingabe = (alle, profile) => ({
+  today: HEUTE,
+  vorhanden: alle.map((w) => ({ date: w.date, pinned: Boolean(w.pinned), herkunft: w.herkunft })),
+  planVomCoach: Boolean(profile.planPhaseLabel),
+});
+
+test("Mitternacht in einem Plan des Coachs: der neue Tag bleibt dem Planlauf", async (t) => {
+  const userId = await testkonto({ coachIntroCompleted: true, planPhaseLabel: "Grundlage" });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+  // So sieht das Fenster kurz nach Mitternacht aus: 13 Tage geplant, der
+  // vierzehnte ist gerade neu dazugekommen und hat noch keine Zeile.
+  await coachZeilen(userId, tage(0, 12));
+
+  // Genau der Aufruf des Pflegelaufs vor dem Rollen — ohne vorgeladene Zeilen.
+  await ladePlanSicht(userId, profile);
+  const alle = await zeilen(userId);
+
+  await t.test("es wird nichts gesaet", () => {
+    assert.equal(alle.filter((z) => z.herkunft === "standard").length, 0, "vorher: der Tag 14 als Standard");
+    assert.equal(alle.length, 13);
+  });
+
+  await t.test("und der Planlauf findet den Tag zum Anhaengen", () => {
+    const r = bestimmeRollTage(rollEingabe(alle, profile));
+    assert.deepEqual(r.anhaengen, [shiftIsoDate(HEUTE, 13)], "vorher: [] — das Ende galt als voll");
+    assert.equal(r.ausbauen, shiftIsoDate(HEUTE, 6));
+  });
+});
+
+test("Saat, die schon in einem Plan des Coachs steht, ersetzt der Planlauf", async (t) => {
+  // Alains Fenster am 24.10.: acht Tage vom Coach, sechs Tage Saat.
+  const userId = await testkonto({ coachIntroCompleted: true, planPhaseLabel: "Grundlage" });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+  await coachZeilen(userId, tage(0, 7));
+  await coachZeilen(userId, tage(8, 13), "standard");
+
+  await ladePlanSicht(userId, profile);
+  const alle = await zeilen(userId);
+  const r = bestimmeRollTage(rollEingabe(alle, profile));
+
+  await t.test("die ersten drei Saat-Tage sind heute Nacht dran", () => {
+    assert.deepEqual(r.anhaengen, tage(8, 10).map((v) => shiftIsoDate(HEUTE, v)));
+  });
+
+  await t.test("und der Coach sieht sie als Platzhalter", async () => {
+    const { buildAthleteContext } = await import("../lib/coach.ts");
+    const sicht = await ladePlanSicht(userId, profile);
+    assert.equal(sicht.isCustom, true);
+    assert.equal(sicht.roughIsCustom, true, "gemischte Woche: Tag 7 ist vom Coach");
+    const kontext = buildAthleteContext({
+      profile,
+      garmin: null,
+      memory: [],
+      activities: [],
+      healthDays: [],
+      zyklusTage: [],
+      races: [],
+      eigenePrognose: null,
+      plan: sicht.plan,
+      roughPlan: sicht.roughPlan,
+      macroOutlook: sicht.macroOutlook,
+      planIsCustom: sicht.isCustom,
+      planSource: sicht.source,
+      planRoughIsCustom: sicht.roughIsCustom,
+    });
+    const saat = tage(8, 13).map((v) => shiftIsoDate(HEUTE, v)).join(", ");
+    assert.match(kontext, new RegExp(`an ${saat} nur Platzhalter aus dem Standard-Rhythmus`));
+  });
+});
+
+test("Ein Plan des Coachs ohne zweite Woche zeigt keine gerechnete", async (t) => {
+  // Nur nach einer Woche ausgefallener Laeufe. Vorher stand dort der
+  // Standard-Rhythmus aus generateWeekPlan — Platzhalter ohne Zeile.
+  const userId = await testkonto({ coachIntroCompleted: true, planPhaseLabel: "Grundlage" });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+  await coachZeilen(userId, tage(0, 6));
+
+  const sicht = await ladePlanSicht(userId, profile);
+
+  await t.test("keine zweite Woche, keine Saat", async () => {
+    assert.equal(sicht.roughPlan.length, 0);
+    assert.equal((await zeilen(userId)).length, 7);
+  });
+
+  await t.test("und die Abdeckung sagt ehrlich, wie weit der Plan reicht", () => {
+    assert.equal(sicht.customCoverageUntil, shiftIsoDate(HEUTE, 6));
+  });
+});
+
+test("Wer den Standardplan hat, bekommt ihn weiter ganz — auch nach einer Aenderung im Chat", async (t) => {
+  // Ohne Phase vom Coach (erster Neuaufbau ausstehend oder "Zurueck zum
+  // Standardplan") gilt Grenze 4 nicht. Siehe auch "Die Saat fuellt leere
+  // Tage und laesst belegte in Ruhe" oben.
+  const userId = await testkonto({ coachIntroCompleted: true });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+  await coachZeilen(userId, [3]);
+
+  await ladePlanSicht(userId, profile);
+  const alle = await zeilen(userId);
+
+  await t.test("die Saat steht um den geaenderten Tag herum", () => {
+    assert.equal(alle.length, 14);
+    assert.equal(alle.filter((z) => z.herkunft === "standard").length, 13);
+  });
+
+  await t.test("und der Planlauf faesst sie nicht an", () => {
+    const r = bestimmeRollTage(rollEingabe(alle, profile));
+    assert.deepEqual(r.anhaengen, []);
+    assert.equal(r.ausbauen, null);
+  });
+});

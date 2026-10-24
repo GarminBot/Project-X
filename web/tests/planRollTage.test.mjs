@@ -94,6 +94,123 @@ test("ein gepinnter Ausbau-Tag blockiert das Anhaengen NICHT", () => {
   assert.equal(r.grund, undefined, "und der Lauf gilt nicht als uebersprungen");
 });
 
+// ── Saat ist keine Planung (24.10.2026) ─────────────────────────────────────
+// Vom 25.08. bis 24.10. haengte der Lauf nie etwas an: die Saat des
+// Standardplans fuellte das Ende des Fensters, bevor er drankam, und "belegt"
+// hiess damals jede Zeile. Gemessen bei allen zehn Konten.
+const zeile = (n, herkunft, pinned = false) => ({ date: tag(n), pinned, herkunft });
+const coachTage = (von, bis) => Array.from({ length: bis - von + 1 }, (_, i) => zeile(von + i, "coach"));
+const saatTage = (von, bis) => Array.from({ length: bis - von + 1 }, (_, i) => zeile(von + i, "standard"));
+
+test("DER BEFUND VOM 24.10.: Saat am Ende zaehlt als frei und wird ersetzt", () => {
+  // Alains Fenster an diesem Tag: acht Tage vom Coach, dahinter sechs Tage Saat.
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: [...coachTage(0, 7), ...saatTage(8, 13)] });
+  assert.deepEqual(r.anhaengen, [tag(8), tag(9), tag(10)], "vorher [] — das Ende galt als voll");
+  assert.deepEqual(r.genau, [], "alles in der zweiten Woche, also grob");
+  assert.equal(r.ausbauen, tag(6), "der Ausbau laeuft wie bisher daneben");
+  assert.equal(r.grund, undefined);
+});
+
+/**
+ * Spielt `naechte` Laeufe nacheinander durch, wie der Pflegelauf sie macht:
+ * jeder geschriebene Tag ist danach vom Coach, und es kommt KEINE Saat mehr
+ * dazu (lib/plan.ts, Grenze 4 von saeeStandardplan).
+ */
+function spieleNaechte(start, naechte) {
+  const zeilen = new Map(start.map((w) => [w.date, w]));
+  const protokoll = [];
+  for (let k = 0; k < naechte; k++) {
+    const heute = tag(k);
+    const r = bestimmeRollTage({ today: heute, vorhanden: [...zeilen.values()] });
+    for (const d of [...r.anhaengen, ...(r.ausbauen ? [r.ausbauen] : [])]) {
+      zeilen.set(d, { date: d, pinned: zeilen.get(d)?.pinned ?? false, herkunft: "coach" });
+    }
+    const fenster = Array.from({ length: FENSTER_TAGE }, (_, i) => tag(k + i));
+    protokoll.push({
+      r,
+      saatImFenster: fenster.filter((d) => zeilen.get(d)?.herkunft === "standard").length,
+      leerImFenster: fenster.filter((d) => !zeilen.has(d)).length,
+    });
+  }
+  return protokoll;
+}
+
+test("Aufholen in hoechstens drei Naechten, danach jede Nacht ein Tag grob und einer genau", async (t) => {
+  // Der schwerste Fall in Produktion: Erich, sieben Tage Saat (der ganze grobe Teil).
+  const p = spieleNaechte([...coachTage(0, 6), ...saatTage(7, 13)], 30);
+
+  await t.test("nach der dritten Nacht steht keine Saat mehr im Fenster", () => {
+    assert.deepEqual(p.slice(0, 3).map((n) => n.r.anhaengen.length), [3, 3, 3], "aufholen mit dem Deckel");
+    for (const n of p.slice(2)) assert.equal(n.saatImFenster, 0);
+  });
+
+  await t.test("und das Fenster ist danach jeden Tag lueckenlos", () => {
+    for (const [k, n] of p.slice(3).entries()) assert.equal(n.leerImFenster, 0, `Nacht ${k + 4}`);
+  });
+
+  await t.test("ab dann genau ein Tag angehaengt (grob) und einer ausgebaut (genau)", () => {
+    for (const [i, n] of p.slice(3).entries()) {
+      const k = i + 3;
+      assert.deepEqual(n.r.anhaengen, [tag(k + FENSTER_TAGE - 1)], `Nacht ${k + 1}: der neue letzte Tag`);
+      assert.deepEqual(n.r.genau, [], `Nacht ${k + 1}: nichts nachzuholen`);
+      assert.equal(n.r.ausbauen, tag(k + GENAUE_TAGE - 1), `Nacht ${k + 1}: heute+6`);
+    }
+  });
+});
+
+test("Standardplan (keine Phase vom Coach): der Lauf macht daraus keinen Plan des Coachs", async (t) => {
+  // Nach "Zurueck zum Standardplan" oder vor dem ersten Neuaufbau. Vorher baute
+  // er jede Nacht heute+6 aus und holte den Standardplan Tag fuer Tag zurueck.
+  await t.test("nur Saat", () => {
+    const r = bestimmeRollTage({ today: HEUTE, vorhanden: saatTage(0, 13), planVomCoach: false });
+    assert.deepEqual(r.anhaengen, []);
+    assert.equal(r.ausbauen, null);
+    assert.match(r.grund ?? "", /Standardplan/);
+  });
+  await t.test("auch mit einem im Chat geaenderten Tag", () => {
+    const v = [...saatTage(0, 2), zeile(3, "coach"), ...saatTage(4, 13)];
+    const r = bestimmeRollTage({ today: HEUTE, vorhanden: v, planVomCoach: false });
+    assert.deepEqual(r.anhaengen, [], "die Saat um den Tag herum bleibt der gewaehlte Standardplan");
+    assert.equal(r.ausbauen, null);
+  });
+});
+
+test("Plan des Coachs, im Fenster aber nur noch Saat: wird von vorn ersetzt, genau zuerst", () => {
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: saatTage(0, 13), planVomCoach: true });
+  assert.deepEqual(r.anhaengen, [tag(0), tag(1), tag(2)]);
+  assert.deepEqual(r.genau, [tag(0), tag(1), tag(2)]);
+});
+
+test("Saat vor einem vereinbarten Tag wird ersetzt, nicht als Luecke stehen gelassen", () => {
+  // Social Ride am Tag 10, gepinnt — davor und danach Saat.
+  const v = [...coachTage(0, 7), ...saatTage(8, 9), zeile(10, "coach", true), ...saatTage(11, 13)];
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: v });
+  assert.deepEqual(r.anhaengen, [tag(8), tag(9), tag(11)], "von vorn nach hinten, gedeckelt");
+  assert.ok(!r.anhaengen.includes(tag(10)), "der vereinbarte Tag bleibt");
+});
+
+test("ein Ende im genauen Teil wird ausfuehrlich nachgeholt, nicht grob", () => {
+  // Nur nach mehreren ausgefallenen Laeufen: der Plan des Coachs endet vor heute+6.
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: coachTage(0, 3) });
+  assert.deepEqual(r.anhaengen, [tag(4), tag(5), tag(6)]);
+  assert.deepEqual(r.genau, [tag(4), tag(5), tag(6)], "aus diesen Tagen entsteht die Uhr-Struktur");
+  assert.equal(r.ausbauen, null);
+});
+
+test("heute+6 als Saat gehoert dem Anhaengen, nicht dem Ausbau", () => {
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: [...coachTage(0, 5), ...saatTage(6, 13)] });
+  assert.deepEqual(r.anhaengen, [tag(6), tag(7), tag(8)]);
+  assert.deepEqual(r.genau, [tag(6)]);
+  assert.equal(r.ausbauen, null, "sonst stuende derselbe Tag zweimal im Auftrag");
+});
+
+test("eine LEERE Luecke mitten in einem Plan des Coachs bleibt dem Neuaufbau", () => {
+  const v = [...coachTage(0, 2), ...coachTage(4, 13)];
+  const r = bestimmeRollTage({ today: HEUTE, vorhanden: v });
+  assert.deepEqual(r.anhaengen, []);
+  assert.equal(r.ausbauen, tag(6));
+});
+
 // ── Neuaufbau oder Rollen ───────────────────────────────────────────────────
 // Der Bug war kein falscher Zweig, sondern ein FEHLENDER: "faellig, aber der
 // Platz ist vergeben" traf weder den einen noch den anderen. Deshalb prueft

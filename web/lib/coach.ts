@@ -2276,6 +2276,15 @@ export function buildAthleteContext(params: {
   // Unterm Strich kostet die Umstellung sogar weniger Zeichen.
   const roughPlanText =
     roughPlan && roughPlan.length > 0 ? roughPlan.map((p) => planZeile(p, true)).join("\n") : null;
+  // Saat-Tage in einer sonst geplanten zweiten Woche. Bis zum 24.10.2026 bekam
+  // der Coach den Platzhalter-Hinweis nur, wenn die GANZE Woche Saat war — der
+  // Normalfall war aber die gemischte Woche (lib/planRollTage.ts, Kopf), und
+  // dort nannte er "Schwelleneinheit" aus dem Standard-Rhythmus wie seine
+  // eigene Planung, waehrend /plan dieselbe Einheit als "Standard-Rhythmus"
+  // markierte. Seither kommt keine Saat mehr in einen Plan des Coachs; was
+  // noch steht, ersetzt der naechtliche Lauf.
+  const platzhalterTage =
+    planIsCustom && planRoughIsCustom ? (roughPlan ?? []).filter((p) => p.herkunft === "standard").map((p) => p.date) : [];
   const macroOutlookText =
     macroOutlook && macroOutlook.length > 0
       ? macroOutlook.map((w) => `- Woche +${w.weekOffset}: ${w.label} — ${w.focus}`).join("\n")
@@ -3461,7 +3470,9 @@ ${
     ? `\nWeitere Tage (grob)${
         planIsCustom && !planRoughIsCustom
           ? " - Platzhalter aus dem Standard-Rhythmus, keine Planung des Coachs. Auf Nachfrage sagen und anbieten, den Plan zu verlaengern."
-          : ""
+          : platzhalterTage.length > 0
+            ? ` - an ${platzhalterTage.join(", ")} nur Platzhalter aus dem Standard-Rhythmus, keine Planung des Coachs. Sie werden in den naechsten Naechten durch die eigene Planung ersetzt; auf Nachfrage so sagen.`
+            : ""
       }:\n${roughPlanText}`
     : ""
 }${
