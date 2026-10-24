@@ -5,6 +5,8 @@
 
 **Für die Programmierung:** Abschnitt 0 (unten) ist das kompakte Regel-Register – als primäre Referenz zur Implementierung gedacht. Die Abschnitte 1–18 enthalten die volle Begründung/Wissenschaft dahinter; bei Unklarheiten im Register dort nachschlagen.
 
+**Nummern im Repo (Update vom 24.10.2026):** Das Update führt drei neue Regeln als R-69, R-70 und R-71. Diese Nummern tragen hier seit dem 24.09.2026 die Gelände-Regeln (0.7, Abschnitt 19). Die drei neuen heissen deshalb **R-82** (Arm-Pump-Prävention, 16.4.10), **R-83** (Masters-Modifier, 1.3) und **R-84** (Session-Varianten Rad/Lauf, 4.2); jeder Verweis im Text ist mitgezogen. Eine vergebene Nummer ändert nie ihre Bedeutung.
+
 **Begleitdokument für Athletinnen:** `TRAININGSWISSENSCHAFT-ATHLETINNEN.md` erweitert dieses Framework um zyklus-, verhütungs- und menopausenspezifische Evidenz (Regeln RF-01 bis RF-16). Es ersetzt nichts – alle Regeln hier gelten für Athletinnen unverändert, sofern dort kein Delta definiert ist. Wichtigstes Delta: phasenadjustierte HRV-/RHR-Baseline für 5.2 (RF-01), ohne die die Downgrade-Logik bei Athletinnen systematisch Fehlalarme erzeugt.
 
 **Architektur-Grundsatz – Produktvision:** Dieses Framework treibt einen Coach an, der Trainings, Hinweise, Berichte und Rückmeldungen **proaktiv** liefert – gesteuert von Claude selbst zur Laufzeit, nicht nur einmalig zur Entwicklungszeit hart programmiert. Daraus folgt eine wichtige Arbeitsteilung für die Umsetzung:
@@ -25,6 +27,8 @@
 | R-01 | Standard-Zykluslauf | 4-Wochen-Rhythmus: Woche 1 HIT-Block (70–80 % Volumen), Woche 2–4 LIT mit je 1 HIT-/Schwelleneinheit | 1 |
 | R-51 | Athlet mit etabliertem Fundament (nicht Einsteiger), Wochenvolumen bekannt | LIT:HIT-Verhältnis nach Volumen skalieren (80:20 bei >8-10h bis Floor 65:35 bei <4h), umgesetzt über Mindestanzahl Qualitätsreize/Woche (2 bei niedrigem Volumen) statt direkter Prozentvorgabe. Nicht für Einsteiger (R-03) | 1.1 |
 | R-52 | Aufeinanderfolgende HIT-Blockwochen (Elite/Amateur mit Schwellenarbeit) | Schwellen-Format nicht identisch wiederholen – zwischen kurzen Bakken-Intervallen, längeren Sub-Schwellen-Intervallen und Über-Schwellen-Mikrointervallen rotieren, Intensitätsband und Pausenlänge zyklusübergreifend variieren | 1.2 |
+| R-83 | Athlet ≥ ~45 J. (Masters), Ausdauersteuerung | Verteilung bleibt R-51; zusätzlich: (1) VO2max-Reiz (R-52-Variante c) mind. alle 2–3 Wochen Pflicht – nie monatelang nur Sub-Schwelle, da VO2max im Alter schneller verfällt als Schwellenleistung; (2) ≥72h zwischen harten Tagen, Ceiling 1–2/Woche (präzisiert R-61; gilt ausserhalb der Blockwoche, Auslegung in 1.3); (3) Blockwoche für ≥~50 J. oder <8h Volumen auf 3 Qualitätseinheiten reduzieren oder verteiltes Modell (Heuristik – Block-Evidenz stammt von jüngeren Probanden) | 1.3 |
+| R-84 | Rad-/Lauf-Session wird für einen Plan-Slot ausgestaltet | Variante aus der Session-Bibliothek (4.2) rotieren: LIT-Slot → V1–V5 (physiologisch gleichwertig, Monotonie-Guardrail: dieselbe Einheit max. 2× in Folge), VO2max-Slot → (a) klassisch / (b) Rønnestad 30/15 / (c) Bossi-Variation / (d) Hügel. **Slot-Zweck, Zonenbudget (R-51) und Wochenskelett (R-35) bleiben unangetastet** – Variation betrifft nur den Inhalt im Slot. Einsteiger: V1–V3 bzw. (a)/(d); Masters: (b)/(c) erfüllen den R-83-Pflichtreiz | 4.2 |
 | R-41 | Mehrsport-Athlet (nicht Triathlon), Wochenplanung | Nur eine führende Disziplin trägt HIT/Schwelle pro Zyklus-Woche, andere Disziplinen auf LIT/Erhaltung; Gesamt-HIT-Kontingent inkl. Kraft-TSS (R-20) darf Level-Obergrenze nicht überschreiten | 4.1 |
 | R-42 | MX-Athlet mit Rad-Ergänzung, Konflikt um Qualitäts-Slot **oder** Downgrade wegen Überlastungssignalen (5.4/5.5) nötig | MX erhält immer Priorität, Rad wird auf LIT gesetzt bzw. **bei Downgrade-Bedarf zuerst reduziert/gestrichen** – unabhängig vom Rad-Fitnessstand. **Bestätigter Fehlerfall:** Ein Downgrade, das MX auf "submaximal" reduzierte und ein volles Rad-Z1 unangetastet ließ, verletzt diese Regel direkt – korrekt wäre gewesen, das Rad zu streichen und MX unverändert oder in reduzierter Moto-Zahl zu fahren (16.4.1–16.4.3) | 4.1, 16.4, 16.4.1 |
 | R-43 | Triathlon/Hyrox, nach KPI-Test (3.2) | Relativ schwächste Disziplin/Station identifizieren, HIT-Slot-Verteilung der nächsten Zyklus-Wochen limiter-gewichtet statt gleichmäßig zuteilen, starke Disziplinen auf Erhaltungsdosis (mind. 1×/Woche) halten | 4.1 |
@@ -42,6 +46,7 @@
 | R-66 | Kraftplanung, Makrozyklus-Position bekannt (10) | Kraftphase automatisch ableiten: Anatomische Anpassung → Maximalkraft → Umwandlung (Power/Kraftausdauer) → **In-Season-Erhalt 1×/Woche** (nie auf null – 1×/Woche hält die Gewinne nachweislich, 0× führt zum Verlust) | 8.5 |
 | R-67 | Plyometrie-Baustein im Kraft-Slot | Stufenprogression verbindlich (Landing → reaktiv beidbeinig → reaktiv einbeinig), Bodenkontakte als Dosierungsgröße zählen und in Belastungssumme (R-20) einbeziehen, immer frisch platzieren, Stufenwechsel nur nach 2–4 beschwerdefreien Wochen; Einsteiger nur Stufe 1–2, Masters langsamer | 8.6 |
 | R-68 | Kraft-Slot-Begründung + Sprint-/Pivot-Sportart | Kraft-Slot gegenüber Athlet auch als **Verletzungsschutz** begründen (stärkste Präventions-Evidenz); Nordic Hamstring Curls 1–2×/Woche fester Bestandteil für alle Athleten in Sprint-/Pivot-Sportarten (geschlechtsneutrale Erweiterung von RF-14); bei muskuloskelettalem Injury-Flag (5.4/15.4) Präventionsanteil **erhöhen statt streichen** | 8.7 |
+| R-82 | MX-Athlet, Kraft-Slot-Planung **oder** Muster A / wiederholt hoher Grip-Decay (R-55) | Arm-Pump-Präventionsprotokoll 2×/Woche als 10–15-Min-Baustein im Kraft-Slot (isometrische Haltekraft, exzentrische Unterarm-Arbeit, Griff-Kraftausdauer, Schultergürtel); Wirksamkeit am Grip-Decay-Trend über 4–8 Wochen prüfen, sonst anpassen; keine generischen Off-Bike-Neuro-Tools als Modul (schwache Transfer-Evidenz – sportartspezifische Wahrnehmung läuft über die Drill-Bibliothek MX01–MX12) | 16.4.10 |
 | R-62 | Hyrox-Wochenplanung, sportartspezifische Schlüsseleinheit | Compromised-Running-Progression über den Makrozyklus (Technikblock → 4 → 6 Runden → Halbsim → 8 Runden → Vollsimulation → scharf/kurz), Pace im Renntempo-Korridor; Roxzone-Transitionen ab Planmitte mit Uhr und progressiven Zielwerten trainieren | 16.5.3 |
 | R-63 | Hyrox-Kraftplanung | Blockfolge Basis → Maximalkraft → Kraftausdauer/Spezifik → Taper; Stationslasten regelmäßig **über** Renngewicht; Deload = Sätze halbieren, Gewichte halten; Autoregulations-Regel im Athleten-Wortlaut ("Gewicht bleibt eine Woche stehen, Plan bricht nicht"); Testbatterie in Deload-Woche unter identischen Bedingungen | 16.5.4 |
 | R-64 | Hyrox, nach Vollsimulation / vor Wettkampf | Vier Renntaktik-Entscheidungen final fixieren und kommunizieren: Pacing-Korridor alle 8 Runden (Run 1 gedeckelt), Satzpläne für Schwächen-Stationen ab Rep 1, Penalty-Technikregeln, Transition-Prozess; danach "nichts Neues in der Wettkampfwoche" | 16.5.5, 7.3 |
@@ -193,6 +198,20 @@ Nach 2–3 Zyklen (8–12 Wochen, primär für Elite mit vollem Laktat-Stufentes
 
 **Engine-Regel:** Bei aufeinanderfolgenden HIT-Blockwochen (Abschnitt 1) wird das Schwellen-Format **nicht identisch wiederholt** – die Engine rotiert zwischen den drei Format-Varianten (a/b/c oben) und variiert Intensitätsband/Pausenlänge zyklusübergreifend, statt jedes Mal dasselbe Intervall-Schema mit nur leicht gestiegenen Zielwerten auszugeben. Das gilt für Elite/Amateur mit etablierter Schwellenarbeit – bei Einsteigern (kein Double-Threshold-Format, siehe oben) nicht relevant.
 
+### 1.3 Masters-Modifier (≥ ~45 Jahre) für die Ausdauersteuerung (neu)
+
+**Was sich mit dem Alter ändert – und was nicht:** Die volumenabhängige Verteilung (1.1) bleibt unverändert gültig; das Alter kippt nicht die Verteilung, sondern zwei andere Stellgrößen. Erstens: VO2max verfällt ab ~40 deutlich schneller als die Schwellenleistung (~1 %/Jahr ohne gezielten Gegenreiz) – Intensität ist das wirksamste Gegenmittel, und der Verfall ist bei Masters-Athleten, die Intensität beibehalten, deutlich abgeschwächt (Tanaka & Seals 2008). Zweitens: Die Erholungskinetik verlangsamt sich, v. a. nach muskulär schädigender/intensiver Belastung (Borges et al. 2016 – Richtung gut belegt, konkrete Prozentzahlen wie "30–40 % langsamer" sind nicht literaturfest).
+
+**Drei konkrete Anpassungen (Engine-Regel R-83):**
+
+1. **VO2max-Erhalt als Pflicht-Rotation:** In der Schwellen-Format-Rotation (1.2/R-52) muss die Über-Schwellen-Variante (c) bei Masters **regelmäßig vorkommen** (Richtwert: mind. alle 2–3 Wochen ein echter VO2max-Reiz) – nie monatelang ausschließlich Sub-Schwellen-Formate, auch wenn diese sich "machbarer" anfühlen. Nicht *mehr* Intensität insgesamt, sondern Intensität *nie verlieren*.
+2. **Längere Abstände zwischen harten Tagen:** ≥72h statt der generellen 48–72h; harte-Tage-Ceiling 1–2/Woche (präzisiert das bestehende "Masters konservativer" aus R-61).
+3. **Blockwoche reduzieren:** Die 5-HIT-Blockwoche (Abschnitt 1) stammt aus Studien mit jüngeren, trainierten Fahrern (Rønnestad 2012/2014) – für Masters ≥~50 oder bei Wochenvolumen <8h wird die Blockwoche auf **3 Qualitätseinheiten mit vollen Erholungsabständen** reduziert oder durch das verteilte Modell (1 Qualitätsreiz alle 2–3 Tage) ersetzt. **Status: Heuristik** – die Block-Evidenz für Masters fehlt schlicht, das ist eine Vorsichts-Übertragung, keine belegte Formel.
+
+**Klarstellung zur Qualitäts-Zusammensetzung (gilt für alle, nicht nur Masters):** Der Qualitätsanteil aus 1.1 (bis 35 % am Floor) ist **nicht** 35 % Vollgas – er verteilt sich über die R-52-Formate, also auch Sub-Schwellen-/Sweet-Spot-Arbeit (Variante b, 90–95 % LT2). Die "Grauzone bewusst minimieren"-Regel (Abschnitt 2) meint unstrukturiertes Dahinfahren zwischen den Schwellen, nicht geplante Sub-Schwellen-Intervalle.
+
+**Auslegung im Repo (Entscheid vom 24.10.2026):** Punkt 2 und Punkt 3 widersprechen sich in der Blockwoche (1–2 harte Tage gegen 3 bzw. bis zu 5 Qualitätseinheiten). Es gilt: In der **Blockwoche** gilt Punkt 3 – ab ~50 J. oder unter 8 h Wochenvolumen 3 Qualitätseinheiten mit ≥72h Abstand oder das verteilte Modell; mit 45–49 J. und ≥8 h die Blockwoche aus Abschnitt 1. In **allen übrigen Wochen** gilt Punkt 2: höchstens 2 harte Tage mit ≥72h Abstand. "Unter 8 h" betrifft Masters (R-83 gilt ab ~45).
+
 ---
 
 ## 2. Gemeinsames Zonenmodell (sportartübergreifend)
@@ -307,6 +326,35 @@ Jeder Fortschritt muss an mind. einer KPI sichtbar sein, bevor die nächste Prog
 - **Praktische Umsetzung:** Limiter wird über die KPI-Tests (Abschnitt 3) identifiziert – die Disziplin/Station mit der relativ (nicht absolut) schwächsten Leistung im Vergleich zu Normwerten/Zieltempo bekommt in der Wochenverteilung einen höheren Anteil der verfügbaren HIT-Slots aus der Gesamt-Kontingent-Regel oben.
 - **Grenze dieses Prinzips:** Starke Disziplinen werden nicht vernachlässigt, sondern auf **Erhaltungsdosis** gehalten (mind. 1 Session/Woche, nie komplett gestrichen) – sonst baut die Stärke ab, während der Limiter aufgebaut wird, was den Nettoeffekt zunichtemacht.
 - **Für die Engine:** Bei jedem KPI-Test (3.2) wird automatisch geprüft, welche Disziplin/Station relativ am weitesten hinter dem Zielniveau liegt, und die nächste Zyklus-Planung gewichtet die HIT-Slot-Verteilung entsprechend – nicht gleichmäßig über alle Disziplinen, sondern limiter-gewichtet.
+
+### 4.2 Session-Varianten-Bibliothek Rad/Lauf (Variabilität innerhalb des Plan-Slots, neu)
+
+**Zweck und Grenze:** MX (16.4.7) und Hyrox (16.5.3/16.5.4) haben benannte Session-Bibliotheken – Rad/Lauf hatte bisher nur die Schwellen-Rotation (1.2). Diese Bibliothek füllt die Lücke, mit einem harten Prinzip: **Das Framework bestimmt den Slot (Zone, Dauer, Zweck – aus 3:1/R-01, R-51, 1.3), die Bibliothek bestimmt nur die Ausgestaltung innerhalb des Slots.** Eine Variante darf nie das physiologische Ziel des Slots verändern – Variabilität ist hier Adhärenz-/Monotonie-Werkzeug (Foster 1998: hohe Trainingsmonotonie erhöht in Kombination mit Last das Krankheits-/Overreaching-Risiko), kein Leistungsversprechen. Ausnahme: Bei den VO2max-Varianten (b) und (c) unten gibt es echte Evidenz für **bessere** Wirkung als das klassische Format – dort ist Variation mehr als Kosmetik.
+
+**LIT-Slot-Varianten (Z1/Z2 – der größte Stundenblock, dort trifft Monotonie am härtesten). Alle physiologisch gleichwertig, Evidenz C/D:**
+
+| Variante | Rad | Lauf |
+|---|---|---|
+| V1 Klassisch gleichmäßig | Steady Z1/Z2 | Steady Z1/Z2 |
+| V2 Kadenz-Blöcke (2.1) | 4–6×5min @ 95–105 U/min, Rest frei | Kadenzfokus-Abschnitte 170–180 Schritte/min |
+| V3 Neuromuskulärer Abschluss | 4–6×15–20s lockere Antritte am Ende (keine Sprints ans Limit) | 4–6 Steigerungsläufe/Strides am Ende |
+| V4 Fahrtspiel im Z2-Deckel | Terrain-geführtes Spiel, HF-Deckel Z2 bleibt (5.7.1-Toleranz) | Lockeres Fartlek, Z2-Deckel bleibt |
+| V5 Negative Split | 2. Hälfte oberes Z2-Band, 1. Hälfte unteres | identisch |
+
+**VO2max-Slot-Varianten (ergänzt die Schwellen-Rotation 1.2 um den Über-Schwellen-Slot):**
+
+| Variante | Format | Evidenz |
+|---|---|---|
+| (a) Klassisch | 4–5×4–5min @ ~VO2max-Leistung, Pause 3–4min | A (Standardformat) |
+| (b) Rønnestad-Kurzintervalle | 3 Serien à 13×30s/15s (30s hart @ ~Max-Aerob, 15s locker), 3min Serienpause | A/B – bei trainierten/Elite-Radfahrern **überlegen** gegenüber effort-gematchten 4×5min (Rønnestad et al. 2020/2021) |
+| (c) Bossi-Variation | 5×5min: Grundlast ~VO2max-Ziel mit 3×30s-Surges pro Intervall, gleiche mittlere Leistung | B – akut mehr Zeit nahe VO2max bei gleichem RPE (Bossi et al. 2020); primär Rad/Power, beim Laufen über RPE-Surges |
+| (d) Hügelwiederholungen | 6–10×2–3min bergauf @ VO2max-Effort, Trab-/Roll-Pause | C – Terrain-Variante von (a), gelenkschonender Kraftanteil beim Laufen |
+
+**Engine-Regeln (R-84):**
+
+1. Variante wird **pro Slot rotiert** – dieselbe Einheiten-Datei nicht mehr als 2× in Folge im selben Slot (Monotonie-Guardrail), Auswahl athletengerecht (Einsteiger: nur V1–V3 bzw. (a)/(d); Masters: (b)/(c) zählen als der Pflicht-VO2max-Reiz aus R-83).
+2. **Variabilität betrifft den Inhalt, nie das Gerüst:** Wochenskelett (R-35), Slot-Zweck und Zonenbudget (R-51) bleiben unangetastet – kein "heute mal was anderes" auf Strukturebene.
+3. Jede Variante trägt den Zweck-Einzeiler (bestehender Kommunikationsstandard, 16.5/Plan-Generierung Abschnitt 7) – der Athlet sieht, *warum* heute dieses Format dran ist.
 
 ### Radsport
 | Level | Blockwoche (HIT) | LIT-Wochen (mit 1× Schwelle) | KPI |
@@ -1326,6 +1374,19 @@ Die bisher als "Best Practice mit dünner Evidenzlage" markierten Kernaussagen (
 3. **Trainingsfokus des nächsten Blocks** richtet sich danach, über die bestehende Bibliothek: Säule 2 schwach → Rad-Grundlage-Anteil betonen (16.4) · Säule 3 → Athletikblock (8) priorisieren · Säule 4 → MX10 + lokale Haltearbeit · Säule 5 (Race-Gap) → MX07/MX09 · Säule 6 → MX01–MX05/MX12. Säule 1 chronisch schwach → keine Trainingslösung, sondern Erholungs-/Flaschenhals-Weg (6.4, 12).
 4. **Berichte:** Die identifizierte Schwäche wird im Wochen-/Post-Training-Bericht (5.12) **benannt und begründet** (welche Daten, welcher Trend) – immer in Hypothesen-Sprache (R-57), nie als Diagnose. Starke Säulen werden nicht vernachlässigt, sondern auf Erhaltungsdosis gehalten (gleiches Prinzip wie R-43).
 
+### 16.4.10 Arm-Pump-Prävention: das konkrete Unterarm-/Schultergürtel-Protokoll (neu – füllt die "lokale Haltearbeit" aus R-55 mit Inhalt)
+
+**Bisherige Lücke:** R-55 und Muster A (16.4.8) verweisen auf "Fokus lokale Haltearbeit" als Reaktion auf hohen Grip-Decay – ohne zu definieren, was das ist. Hier das Protokoll, 2×/Woche als 10–15-Min-Baustein im bestehenden Kraft-Slot (8.2), kein separates Modul:
+
+| Baustein | Übungen | Dosierung | Zweck |
+|---|---|---|---|
+| Isometrische Haltekraft | Farmers Hold (schwer), Dead Hang, Handtuch-Griff-Hänge | 2–3 Sätze × max. Haltezeit, Pause 90 s | Direktes Abbild der Lenker-Haltearbeit (isometrisch, 16.4.1) |
+| Exzentrische Unterarm-Arbeit | Langsame exzentrische Handgelenk-Curls (3–4 s ablassen), Reverse Curls | 3 × 8–10 | Sehnen-/Gewebetoleranz gegen Vibrationslast |
+| Griff-Kraftausdauer | Hohe Wiederholungen leichter Grip-Arbeit (Gripper, Reisgriff), bewusst unter Ermüdung | 2 × 20–30 bzw. Zeitintervalle 30–45 s | Ermüdungsresistenz statt nur Maximalgriff |
+| Schultergürtel-Stabilität | Face Pulls, Y-T-W am Kabel/Band, Überkopf-Halten | 2–3 × 10–15 | Kraftübertragung Lenker→Rumpf, entlastet die Unterarme |
+
+**Steuerung über das vorhandene Messsystem:** Wirksamkeit wird nicht geglaubt, sondern am Grip-Decay-Trend (16.4.6) über 4–8 Wochen geprüft – sinkt der Decay bei vergleichbaren Motos nicht, wird das Protokoll angepasst statt stur fortgesetzt. **Wichtigste Einordnung:** Das Fahren selbst bleibt der spezifischste Reiz – dieses Protokoll ergänzt die Streckenzeit, es ersetzt sie nicht. Evidenz: Grip-Relevanz A (16.4.5), konkretes Protokoll B/C (allgemeine Kraftwissenschaft, auf MX übertragen).
+
 ---
 
 ### 16.5 Sonderprofil Hyrox: Renn-Diagnostik als Planungsbasis (neu – abgeleitet aus dokumentierter Trainer-Praxis, Evidenzgrad C/D)
@@ -1509,6 +1570,12 @@ Der Beispiel-Workout "Rad Threshold" würde intern so kompiliert:
 - IAAF/World Athletics – Richtlinie zu Höhentrainingslager-Dauer (3 Wochen) und Re-Akklimatisationsfenster (12–14 Tage) vor Wettkämpfen auf Meereshöhe
 - Chapman et al. (2014, J Appl Physiol) – Timing der Rückkehr von Höhentraining für optimale Meereshöhen-Leistung
 - Saunders et al. (World Athletics, "Special Environments: Altitude and Heat") – Hitzeakklimatisierungsprotokolle (7–14 Tage bzw. 4–6-Wochen-Variante)
+- Tanaka, H. & Seals, D.R. (2008, J Physiol) – Endurance exercise performance in Masters athletes: VO2max-Verfall als Hauptmechanismus des Leistungsrückgangs im Alter, abgeschwächt durch beibehaltene Trainingsintensität (stützt 1.3/R-83)
+- Borges, N.R. et al. (2016) – Age-related changes in performance and recovery kinetics in masters athletes (narrative Review): verlangsamte Erholungskinetik bei Masters, v. a. nach intensiver/muskulär schädigender Belastung (stützt 1.3/R-83)
+- Rosenblat, M.A. et al. (2019, J Strength Cond Res, Meta-Analyse) – Polarized vs. Threshold Training Intensity Distribution: polarisiert überlegen bei gut trainierten Athleten mit hohem Volumen – die Volumen-Bedingung stützt die volumenabhängige Skalierung in 1.1
+- Rønnestad, B.R. et al. (2020, Scand J Med Sci Sports; 2021 Folgestudie, Int J Sports Physiol Perform) – Kurzintervalle (3×13×30s/15s) induzieren bei trainierten/Elite-Radfahrern überlegene Anpassungen gegenüber effort-gematchten Langintervallen (4×5min) – stützt 4.2-Variante (b)
+- Bossi, A.H. et al. (2020, Int J Sports Physiol Perform) – Optimizing Interval Training Through Power-Output Variation Within the Work Intervals: Intensitätsvariation innerhalb des Arbeitsintervalls erhöht akut die Zeit nahe VO2max bei gleicher mittlerer Leistung – stützt 4.2-Variante (c)
+- Foster, C. (1998, Med Sci Sports Exerc) – Trainingsmonotonie und "Strain" als Risikofaktoren für Krankheit/Overreaching – stützt den Monotonie-Guardrail in 4.2/R-84
 
 **Gelände: Höhenmeter, Bergab, Bergauf (stützt Abschnitt 19 und 5.4.1; recherchiert und gegen die Originale geprüft am 24.09.2026; Kürzel wie im Text, a/b trennen gleichnamige Arbeiten eines Jahres; volle Angaben in ENTWURF-ABSCHNITT-19-GELAENDE.md, Teil E):**
 - Adejuwon et al. 2026, International Journal of Sports Physiology and Performance — DOI 10.1123/ijspp.2025-0579

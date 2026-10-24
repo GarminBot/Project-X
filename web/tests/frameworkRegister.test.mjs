@@ -162,6 +162,55 @@ test("Abschnitt 19 (Gelaende) und 5.4.1 stehen im Dokument (R-69 bis R-81)", () 
   assert.ok(fuenf.includes("oder eine Einheiten-Spitze in den letzten 7 Tagen (5.4.1)"), "5.4 Kriterium 1 ohne Einheiten-Spitze");
 });
 
+test("Update vom 24.10.2026: 1.3, 4.2 und 16.4.10 stehen im Dokument (R-82 bis R-84)", () => {
+  const eins = frameworkSection(1)?.inhalt ?? "";
+  const vier = frameworkSection(4)?.inhalt ?? "";
+  const sechzehn = frameworkSection(16)?.inhalt ?? "";
+  assert.ok(eins.includes("### 1.3 Masters-Modifier"), "1.3 fehlt");
+  assert.ok(vier.includes("### 4.2 Session-Varianten-Bibliothek"), "4.2 fehlt");
+  assert.ok(sechzehn.includes("### 16.4.10 Arm-Pump-Prävention"), "16.4.10 fehlt");
+  // Die Bibliothek aus 4.2: fuenf LIT-Varianten, vier VO2max-Varianten.
+  for (const v of ["V1 Klassisch gleichmäßig", "V2 Kadenz-Blöcke (2.1)", "V3 Neuromuskulärer Abschluss", "V4 Fahrtspiel im Z2-Deckel", "V5 Negative Split"]) {
+    assert.ok(tabellenZeile(vier, v), `${v} fehlt als Zeile in 4.2`);
+  }
+  for (const v of ["(a) Klassisch", "(b) Rønnestad-Kurzintervalle", "(c) Bossi-Variation", "(d) Hügelwiederholungen"]) {
+    assert.ok(tabellenZeile(vier, v), `${v} fehlt als Zeile in 4.2`);
+  }
+  // Das Protokoll aus 16.4.10: vier Bausteine.
+  for (const b of ["Isometrische Haltekraft", "Exzentrische Unterarm-Arbeit", "Griff-Kraftausdauer", "Schultergürtel-Stabilität"]) {
+    assert.ok(tabellenZeile(sechzehn, b), `${b} fehlt als Zeile in 16.4.10`);
+  }
+  // Der Entscheid zur Blockwoche gehoert ins Dokument — der Planer liest den
+  // Abschnitt im Volltext, und ohne die Auslegung stuende dort der Widerspruch.
+  assert.ok(eins.includes("**Auslegung im Repo (Entscheid vom 24.10.2026):**"), "die Auslegung zu R-83 fehlt in 1.3");
+});
+
+test("die Gelaende-Nummern R-69 bis R-71 behalten ihre Bedeutung (Update vom 24.10.2026)", () => {
+  // Das Update kam mit R-69/R-70/R-71 fuer Arm-Pump, Masters und
+  // Session-Varianten. Hier tragen diese Nummern seit dem 24.09.2026 die
+  // Gelaende-Regeln — im Code, in den Tests und in gespeicherten
+  // Coach-Nachrichten. Ein Import, der die Nummern des Updates uebernimmt,
+  // gaebe einer Nummer zwei Bedeutungen. Dieser Test faellt dann.
+  const register = frameworkSection(0)?.inhalt ?? "";
+  const zeile = (id) => zeilenVon(register).find((z) => z.startsWith(`| ${id} |`)) ?? "";
+  assert.match(zeile("R-69"), /Höhenmetern/, "R-69 ist die Gelaende-Spitze bergauf");
+  assert.match(zeile("R-70"), /Flachland-Modus/, "R-70 ist der Flachland-Modus");
+  assert.match(zeile("R-71"), /renntypischen Gelände/, "R-71 ist die spezifische Vorbereitung im Gelaende");
+  assert.match(zeile("R-82"), /Arm-Pump-Präventionsprotokoll/, "R-82 ist das Arm-Pump-Protokoll");
+  assert.match(zeile("R-83"), /Masters/, "R-83 ist der Masters-Modifier");
+  assert.match(zeile("R-84"), /Session-Bibliothek \(4\.2\)/, "R-84 sind die Session-Varianten");
+  // Die neuen Abschnitte verweisen auf die neuen Nummern, nie auf die des Updates.
+  const eins = frameworkSection(1)?.inhalt ?? "";
+  const vier = frameworkSection(4)?.inhalt ?? "";
+  const masters = eins.slice(eins.indexOf("### 1.3"));
+  const varianten = vier.slice(vier.indexOf("### 4.2"), vier.indexOf("### Radsport"));
+  assert.ok(masters.length > 500 && varianten.length > 500, "Abschnitte nicht gefunden — sonst prueft der Rest nichts");
+  assert.ok(masters.includes("Engine-Regel R-83") && !/R-7[01]\b/.test(masters), "1.3 nennt R-70/R-71 statt R-83");
+  assert.ok(varianten.includes("Engine-Regeln (R-84)") && varianten.includes("aus R-83") && !/R-7[01]\b/.test(varianten), "4.2 nennt R-70/R-71 statt R-83/R-84");
+  const quellen = frameworkSection(18)?.inhalt ?? "";
+  assert.ok(quellen.includes("(stützt 1.3/R-83)") && quellen.includes("4.2/R-84"), "die neuen Quellen verweisen nicht auf R-83/R-84");
+});
+
 test("der Planer bekommt Abschnitt 19 ohne dessen Quellenliste — und sonst das ganze Dokument", () => {
   const voll = fullFrameworkDoc();
   const planung = frameworkDocFuerPlanung();
