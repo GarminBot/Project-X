@@ -286,7 +286,10 @@ test("Dashboard-Auswahl: Noes einzige VO2max (Rad) bleibt bei neun Kandidaten in
 
 test("Dashboard nimmt den Rang aus garminVo2maxRaenge, an beiden Zellen", () => {
   const seite = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
-  assert.match(seite, /const vo2Rang = garminVo2maxRaenge\(garmin, hauptSportBucket\(profile\.sport\)\);/);
+  // Seit 25.10.2026 aus der gemeinsamen Reihenfolge (lib/sportreihe.ts) —
+  // dieselbe, nach der die Zellen auch links/rechts stehen.
+  assert.match(seite, /const vo2Rang = garminVo2maxRaenge\(garmin, laufRadFolge\(reihenfolge\)\[0\]\);/);
+  assert.match(seite, /return vo2Rang\.rad < vo2Rang\.lauf \? \[\.\.\.rad, \.\.\.lauf\] : \[\.\.\.lauf, \.\.\.rad\];/, "die Zellen stehen in der Folge ihres Rangs");
   assert.match(seite, /label: "VO2max Laufen",\s*rang: vo2Rang\.lauf,/);
   assert.match(seite, /label: "VO2max Rad",\s*rang: vo2Rang\.rad,/);
   // Kein zweiter Ort mit festem Rang daneben.

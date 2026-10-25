@@ -248,7 +248,7 @@ test("R-69d: der Wochenhinweis erst ueber max(1.3 x Schnitt, Schnitt + 300 Hm)",
 test("R-81 fuer jeden Laeufer und der Auftrag am Kontextende", () => {
   const e = [lauf(-20, { distanceKm: 18 }), lauf(-5, { distanceKm: 12 })];
   const l = gelaendeLage({ einheiten: e, heute: HEUTE, level: "amateur", anforderung: null });
-  assert.match(renderDistanzSpitze(l), /laengster Lauf der 30 Tage 18 km \([A-Z][a-z] 04\.09\.\) → keine Einheit ueber 19.8 km/);
+  assert.match(renderDistanzSpitze(l), /laengster Lauf der 30 Tage 18 km \([A-Z][a-z] 04\.09\.\) → kein Lauf ueber 19.8 km/);
   // Ohne Gelaende nur R-81, mit Gelaende auch die Hoehenmeter-Grenzen.
   const ohne = gelaendeAuftrag(l, { gelaende: false });
   assert.match(ohne, /Kein Lauf ueber 19.8 km \(R-81\)/);

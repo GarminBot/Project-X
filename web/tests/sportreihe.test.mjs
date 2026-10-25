@@ -99,7 +99,12 @@ test("Sportart-Grenze fuer Watt-Reihen und Schwellen", async (t) => {
     assert.equal(hauptSportBucket("radsport"), "ride");
     assert.equal(hauptSportBucket("mtb"), "ride");
     assert.equal(hauptSportBucket("triathlon"), "run");
-    assert.equal(hauptSportBucket("mx"), undefined, "MX hat keine Ausdauer-Reihe — die Mehrheit entscheidet");
+    // Seit 25.10.2026 aus derselben Tabelle wie die Reihenfolge (Entscheid
+    // Fynn): MX-Ausdauer ist die Rad-Grundlage, Fussball und Langlauf laufen.
+    assert.equal(hauptSportBucket("mx"), "ride");
+    assert.equal(hauptSportBucket("fussball"), "run");
+    assert.equal(hauptSportBucket("ski"), "run");
+    assert.equal(hauptSportBucket("fitness"), undefined, "Fitness ohne Zweitsportart — die Mehrheit entscheidet");
     assert.equal(hauptSportBucket(null), undefined);
   });
 

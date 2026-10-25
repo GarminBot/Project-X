@@ -837,7 +837,7 @@ export function renderDistanzSpitze(l: Pick<GelaendeLage, "laengsterLauf30">): s
   const lauf = l.laengsterLauf30;
   if (!lauf) return "";
   return (
-    `Einheiten-Spitze (R-81): laengster Lauf der 30 Tage ${lauf.wert} km (${kurz(lauf.date)}) → keine Einheit ueber ` +
+    `Einheiten-Spitze (R-81): laengster Lauf der 30 Tage ${lauf.wert} km (${kurz(lauf.date)}) → kein Lauf ueber ` +
     `${Math.round(SPITZE_FAKTOR * lauf.wert * 10) / 10} km. Ab 10 % ueber der laengsten Einheit steigt das Verletzungsrisiko ` +
     `(5'205 Laeufer, Frandsen et al. 2025) — das Wochenverhaeltnis hing dort nicht damit zusammen.`
   );

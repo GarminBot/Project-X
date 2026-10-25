@@ -45,7 +45,7 @@ import {
 import { computeTrainingReadiness, type ReadinessDay } from "@/lib/analyticsReadiness";
 import { computeMonthlyVolume, computeWeeklyVolume, groupLikelyDuplicateActivities, mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { efReihe, efTrend, vo2VsEfDivergenz } from "@/lib/execution";
-import { hauptSportBucket, nurSportart } from "@/lib/sportreihe";
+import { disziplinDerEinheit, disziplinNamen, disziplinReihenfolge, hauptSportBucket, laufRadFolge, nurSportart, type Disziplin } from "@/lib/sportreihe";
 import { paceBereiche, paceZonenGrenzen, paceZonenZeit } from "@/lib/paceZonen";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
@@ -66,7 +66,7 @@ import { datumPunkt, formatWert, glaetten, trend } from "@/lib/svgChart";
 import GarminPanel from "@/components/GarminPanel";
 import PerformanceThresholdsForm from "@/components/analytics/PerformanceThresholdsForm";
 import ActivityLogPanel from "@/components/analytics/ActivityLogPanel";
-import { Abschnitt, Kapitel, Kennzahlen, Legende, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
+import { Abschnitt, Kapitel, Kennzahlen, Legende, type Farbe, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
 import Zeitreihe from "@/components/analytics/klartext/Zeitreihe";
 import Reiter from "@/components/analytics/klartext/Reiter";
 import Heute from "@/components/analytics/klartext/Heute";
@@ -74,7 +74,7 @@ import ZonenHeute, { hfZonen } from "@/components/analytics/klartext/ZonenHeute"
 import Wochenbalken, { type BalkenGruppe } from "@/components/analytics/klartext/Wochenbalken";
 import Zonenverteilung, { type ZonenGruppe } from "@/components/analytics/klartext/Zonenverteilung";
 import Streu from "@/components/analytics/klartext/Streu";
-import Leistungsprofil from "@/components/analytics/klartext/Leistungsprofil";
+import Leistungsprofil, { LeistungsZonen } from "@/components/analytics/klartext/Leistungsprofil";
 import Ernaehrung from "@/components/analytics/klartext/Ernaehrung";
 import PrognoseVerlauf from "@/components/analytics/klartext/PrognoseVerlauf";
 import { ladeEigenePrognose } from "@/lib/eigenePrognoseLaden";
@@ -88,6 +88,10 @@ const ZEITRAEUME = [
   { wochen: 26, label: "6 Monate" },
   { wochen: 52, label: "1 Jahr" },
 ] as const;
+
+// Farben der Wochenbalken nach Rang: die eigene Sportart in Signalrot, die
+// zweite blass, danach Himmel und Tinte. "Anderes" bleibt immer grau.
+const SEGMENT_FARBE: readonly Farbe[] = ["brand", "brandLeicht", "sky", "ink", "muted"];
 
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ wochen?: string }> }) {
   const user = await requireExistingUser();
@@ -139,6 +143,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const activities = mergeDuplicateActivities(allActivities, profile.sourcePriority);
   const schwellen = sichtbareSchwellen(profile.performanceSettings);
   lastZeilenWarnung(allActivities.length, "/analytics");
+  // Welche Daten zuerst kommen — EINE Regel fuer die ganze Seite, dieselbe wie
+  // im Coach (lib/sportreihe.ts). Fuer einen Radfahrer Rad vor Laufen, fuer
+  // Motocross Athletik und Motos, fuer Langlauf die Langlauf-Einheiten.
+  const reihenfolge = disziplinReihenfolge(profile.sport, { zweitsportarten: profile.secondarySports, einheiten: activities, heute: todayIso });
+  const radZuerst = laufRadFolge(reihenfolge)[0] === "ride";
+  const NAME = disziplinNamen(profile.sport, profile.secondarySports);
 
   // ── Trainingslast ────────────────────────────────────────────────────────
   const dailyLoadByDate = new Map<string, number>();
@@ -163,9 +173,17 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     const b = classifySport(t);
     return b === "ride" || b === "run" ? b : "other";
   };
-  const rideMin = letzte7.filter((a) => eimer(a.type) === "ride").reduce((s, a) => s + a.durationMin, 0);
-  const runMin = letzte7.filter((a) => eimer(a.type) === "run").reduce((s, a) => s + a.durationMin, 0);
-  const sportSplit = rideMin + runMin > 0 ? { ridePct: Math.round((rideMin / (rideMin + runMin)) * 100), runPct: Math.round((runMin / (rideMin + runMin)) * 100) } : null;
+  // Sport-Anteil der letzten 7 Tage: jede Disziplin ein Teil, die eigene
+  // zuerst; was keine hat (Wandern, Gehen), als "Anderes" am Ende. Vorher nur
+  // Rad gegen Laufen — die Motos eines MX-Fahrers kamen gar nicht vor.
+  const minutenJe = new Map<Disziplin | "andere", number>();
+  for (const a of letzte7) {
+    const d = disziplinDerEinheit(a) ?? "andere";
+    minutenJe.set(d, (minutenJe.get(d) ?? 0) + a.durationMin);
+  }
+  const sportSplit = anteileInProzent(
+    [...reihenfolge, "andere" as const].filter((d) => (minutenJe.get(d) ?? 0) > 0).map((d) => ({ name: d === "andere" ? "Anderes" : NAME[d], minuten: minutenJe.get(d) ?? 0 })),
+  );
 
   // Dieselbe Ueberlastungs-Rechnung und derselbe Status wie auf dem
   // Dashboard — zwei Seiten, ein Urteil.
@@ -197,7 +215,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   // Koerperfett aus der neuesten Zeile, die eines traegt (Waage ueber Apple Health).
   const fettZeile = healthDays.find((h) => h.bodyFatPct != null) ?? null;
   const kennzahlen: Kennzahl[] = [
-    { label: "Fitness", info: ERKLAERUNG.fitness({ schwellen }), wert: heuteLast ? heuteLast.ctl.toFixed(0) : null, einheit: "CTL", notiz: "42-Tage-Last", leerGrund: "noch keine Einheit" },
+    { label: "Fitness", info: ERKLAERUNG.fitness({ schwellen, radZuerst }), wert: heuteLast ? heuteLast.ctl.toFixed(0) : null, einheit: "CTL", notiz: "42-Tage-Last", leerGrund: "noch keine Einheit" },
     { label: "Ermüdung", info: ERKLAERUNG.ermuedung(), wert: heuteLast ? heuteLast.atl.toFixed(0) : null, einheit: "ATL", notiz: "7-Tage-Last", leerGrund: "noch keine Einheit" },
     { label: "Form", info: ERKLAERUNG.form(), wert: tsb != null ? (tsb > 0 ? `+${tsb.toFixed(0)}` : tsb.toFixed(0)) : null, einheit: "TSB", ton: formTon, notiz: formWort, leerGrund: "noch keine Einheit" },
     status.key === "zu-wenig-daten"
@@ -239,30 +257,37 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const trainingsTage = new Set(imFenster.map((a) => a.date)).size;
   const volumen = proMonat ? computeMonthlyVolume(imFenster, todayIso, 12) : computeWeeklyVolume(imFenster, todayIso, wochen);
   const balkenMeta = proMonat ? "12 Monate" : `${wochen} Wochen`;
-  const gruppen = (f: (w: (typeof volumen)[number]) => { rad: number; lauf: number; andere: number }): BalkenGruppe[] =>
-    volumen.map((w) => {
-      const v = f(w);
-      return {
-        label: proMonat ? w.label : `Woche ab ${datumPunkt(w.weekStart)}`,
-        kurz: proMonat ? w.label.slice(0, 3) : datumPunkt(w.weekStart),
-        segmente: [
-          { name: "Rad", wert: v.rad, farbe: "brand" },
-          { name: "Laufen", wert: v.lauf, farbe: "brandLeicht" },
-          { name: "Anderes", wert: v.andere, farbe: "tick" },
-        ],
-      };
-    });
+  // Ein Teil je Disziplin, die im Fenster vorkommt — die eigene Sportart
+  // zuerst (unten im Stapel) und in Signalrot, jede weitere in der Folge des
+  // Profils; "Anderes" (Wandern, Gehen …) grau obenauf. Vorher fest Rad in
+  // Signalrot, Laufen blass, alles andere grau — auch fuer Laeufer, und die
+  // Motos, Matches und Langlauf-Einheiten verschwanden im grauen Rest.
+  const imVolumen = [...reihenfolge, "andere" as const].filter((d) => volumen.some((w) => (w.jeDisziplin[d]?.einheiten ?? 0) > 0));
+  const gruppen = (mass: "stunden" | "km" | "einheiten"): BalkenGruppe[] =>
+    volumen.map((w) => ({
+      label: proMonat ? w.label : `Woche ab ${datumPunkt(w.weekStart)}`,
+      kurz: proMonat ? w.label.slice(0, 3) : datumPunkt(w.weekStart),
+      segmente: imVolumen.map((d, i) => ({
+        name: d === "andere" ? "Anderes" : NAME[d],
+        wert: w.jeDisziplin[d]?.[mass] ?? 0,
+        farbe: d === "andere" ? ("tick" as const) : SEGMENT_FARBE[Math.min(i, SEGMENT_FARBE.length - 1)],
+      })),
+    }));
 
   // ── Zonenverteilung ──────────────────────────────────────────────────────
-  const zonenGruppen: ZonenGruppe[] = (["alle", "ride", "run"] as const).map((art) => {
+  // Nach "Alle Einheiten" die Sportarten in der Folge des Profils (vorher fest
+  // Rad, Laufen). Langlauf als eigene Gruppe, ohne eigene Grenzen — fuer Ski
+  // gibt es keinen Schwellenpuls; leere Gruppen blendet die Anzeige aus.
+  const zonenArten = ["alle" as const, ...reihenfolge.filter((d): d is "lauf" | "rad" | "ski" => d === "lauf" || d === "rad" || d === "ski")];
+  const zonenGruppen: ZonenGruppe[] = zonenArten.map((art) => {
     const minuten = [0, 0, 0, 0, 0];
     let gemessen = 0;
     let geschaetzt = 0;
-    const lthr = art === "run" ? schwellen?.lthrRun : art === "ride" ? schwellen?.lthrRide : null;
-    const eigene = art === "run" ? schwellen?.customZones?.run : art === "ride" ? schwellen?.customZones?.ride : undefined;
+    const lthr = art === "lauf" ? schwellen?.lthrRun : art === "rad" ? schwellen?.lthrRide : null;
+    const eigene = art === "lauf" ? schwellen?.customZones?.run : art === "rad" ? schwellen?.customZones?.ride : undefined;
     for (const a of imFenster) {
       const sport = eimer(a.type);
-      if (art !== "alle" && sport !== art) continue;
+      if (art !== "alle" && disziplinDerEinheit(a) !== art) continue;
       const detail = a.garminDetail as { zonenMinuten?: GarminZonenMinuten[] } | null | undefined;
       const z = detail?.zonenMinuten?.filter((m) => m.einheit !== "watt");
       if (z && z.length) {
@@ -280,9 +305,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       const idx = a.avgHr < zonen.z1 ? 0 : a.avgHr < zonen.z2 ? 1 : a.avgHr < zonen.z3 ? 2 : a.avgHr < zonen.z4 ? 3 : 4;
       minuten[idx] += a.durationMin;
     }
-    const zonen = art === "alle" ? null : hfZonen(lthr ?? undefined, eigene);
+    const zonen = art === "alle" || art === "ski" ? null : hfZonen(lthr ?? undefined, eigene);
     return {
-      name: art === "alle" ? "Alle Einheiten" : art === "ride" ? "Rad" : "Laufen",
+      name: art === "alle" ? "Alle Einheiten" : NAME[art],
       minuten: minuten.map((m) => Math.round(m)),
       grenzen: zonen ? [`<${zonen.z1}`, `${zonen.z1}–${zonen.z2}`, `${zonen.z2}–${zonen.z3}`, `${zonen.z3}–${zonen.z4}`, `>${zonen.z4}`] : undefined,
       gemessen,
@@ -318,18 +343,26 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     wattZonenFahrten++;
     for (const m of z) if (m.zone >= 1 && m.zone <= 7) wattZonen[m.zone - 1] += m.minuten;
   }
+  const mitLeistungsReiter = radZuerst || wattZonen.some((m) => m > 0);
 
   // ── Tempo und Oekonomie ──────────────────────────────────────────────────
   // Jeder Punkt ist eine Einheit — mit ihrem Namen in der Erklaerungszeile,
   // damit ein Ausreisser zuzuordnen ist ("das war der Longrun").
-  const tempoReihe = (sport: "run" | "ride") => {
+  // Je Disziplin eine Reihe: Laufen als Pace, Rad und Langlauf als
+  // Geschwindigkeit. Die Reiter stehen in der Folge des Profils (vorher fest
+  // "Laufen, Rad"), Langlauf nur fuer wen er zur Sportart gehoert oder im
+  // Fenster vorkommt.
+  type TempoArt = "lauf" | "rad" | "ski";
+  const mitTempo = (a: (typeof imFenster)[number], d: TempoArt) => disziplinDerEinheit(a) === d && a.avgPaceMinPerKm != null && a.avgPaceMinPerKm > 0;
+  const tempoWert = (d: TempoArt, paceMinPerKm: number) => (d === "lauf" ? paceMinPerKm : Math.round((60 / paceMinPerKm) * 10) / 10);
+  const tempoReihe = (sport: TempoArt) => {
     const punkte = imFenster
-      .filter((a) => eimer(a.type) === sport && a.avgPaceMinPerKm != null && a.avgPaceMinPerKm > 0)
+      .filter((a) => mitTempo(a, sport))
       .slice()
       .sort((a, b) => a.date.localeCompare(b.date));
-    const werte = punkte.map((p) => (sport === "run" ? (p.avgPaceMinPerKm as number) : Math.round((60 / (p.avgPaceMinPerKm as number)) * 10) / 10));
+    const werte = punkte.map((p) => tempoWert(sport, p.avgPaceMinPerKm as number));
     const glatt = glaetten(werte, 5);
-    const fmt = (v: number | null) => (sport === "run" ? `${formatWert(v, "pace")} min/km` : `${formatWert(v, "eine")} km/h`);
+    const fmt = (v: number | null) => (sport === "lauf" ? `${formatWert(v, "pace")} min/km` : `${formatWert(v, "eine")} km/h`);
     return {
       tage: punkte.map((p) => p.date),
       werte,
@@ -337,28 +370,31 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       detail: punkte.map((p, i) => `${p.title} · ${fmt(werte[i])}${p.avgHr != null ? ` bei ${p.avgHr} bpm` : ""} · Trend ${fmt(glatt[i])}`),
     };
   };
-  const lauf = tempoReihe("run");
-  const rad = tempoReihe("ride");
-  const streu = (sport: "run" | "ride") =>
+  const streu = (sport: TempoArt) =>
     imFenster
-      .filter((a) => eimer(a.type) === sport && a.avgHr != null && a.avgPaceMinPerKm != null && a.avgPaceMinPerKm > 0)
-      .map((a) => ({ date: a.date, titel: a.title, x: a.avgHr as number, y: sport === "run" ? (a.avgPaceMinPerKm as number) : Math.round((60 / (a.avgPaceMinPerKm as number)) * 10) / 10 }));
+      .filter((a) => mitTempo(a, sport) && a.avgHr != null)
+      .map((a) => ({ date: a.date, titel: a.title, x: a.avgHr as number, y: tempoWert(sport, a.avgPaceMinPerKm as number) }));
+  const skiGehoertDazu = profile.sport === "ski" || (profile.secondarySports ?? []).includes("ski") || imFenster.some((a) => mitTempo(a, "ski"));
+  const tempoArten = reihenfolge.filter((d): d is TempoArt => d === "lauf" || d === "rad" || (d === "ski" && skiGehoertDazu));
+  const TEMPO_TEXT: Record<TempoArt, { name: string; reihe: string; einheit: string; leer: string; streu: string }> = {
+    lauf: { name: "Pace", reihe: "Ø Pace je Lauf", einheit: "min/km", leer: "Noch keine Läufe mit Tempo in diesem Zeitraum.", streu: "Pace gegen Puls je Lauf" },
+    rad: { name: "Geschwindigkeit", reihe: "Ø Geschwindigkeit je Fahrt", einheit: "km/h", leer: "Noch keine Fahrten mit Tempo in diesem Zeitraum.", streu: "Geschwindigkeit gegen Puls je Fahrt" },
+    ski: { name: "Geschwindigkeit", reihe: `Ø Geschwindigkeit je ${NAME.ski}-Einheit`, einheit: "km/h", leer: `Noch keine ${NAME.ski}-Einheit mit Tempo in diesem Zeitraum.`, streu: `Geschwindigkeit gegen Puls je ${NAME.ski}-Einheit` },
+  };
 
-  const vo2Reihe = garminVerlauf.map((r) =>
-    profile.sport === "radsport" || profile.sport === "mtb" ? (r.payload as GarminSnapshot | null)?.vo2maxCycling : (r.payload as GarminSnapshot | null)?.vo2maxRunning,
-  );
-  const vo2Pruefhinweis = vo2VsEfDivergenz(
-    vo2Reihe,
-    // Nur Tempo-Basis (die Geraete-VO2max ist eine Lauf- bzw. Radgroesse ohne
-    // Watt), und dieselbe Reihe wie im Coach, samt Gelaende-Grenze (R-80).
-    efTrend(
-      efReihe(activities, schwellen, { ohneWatt: true }),
-      // Der VO2max-Wert kommt je Hauptsportart (Rad oder Laufen) — der
-      // Oekonomie-Trend daneben muss DIESELBE Sportart meinen.
-      hauptSportBucket(profile.sport) ?? (profile.sport === "radsport" || profile.sport === "mtb" ? "ride" : "run"),
-    ),
-    profile.sport === "radsport" || profile.sport === "mtb" ? "Rad" : "Laufen",
-  );
+  // Der Oekonomie-Trend nimmt die Reihe der Hauptsportart (bei Fitness ohne
+  // Zweitsportart die Mehrheit), und die VO2max daneben folgt der Reihe, die
+  // der Trend TATSAECHLICH genommen hat — vorher stand bei einem Radfahrer
+  // ohne brauchbare Fahrten die Rad-VO2max neben einem Lauf-Trend.
+  // Nur Tempo-Basis (die Geraete-VO2max ist eine Lauf- bzw. Radgroesse ohne
+  // Watt), und dieselbe Reihe wie im Coach, samt Gelaende-Grenze (R-80).
+  const oekonomie = efTrend(efReihe(activities, schwellen, { ohneWatt: true }), hauptSportBucket(profile.sport, profile.secondarySports));
+  const vo2Rad = oekonomie?.sport === "ride";
+  const vo2Reihe =
+    oekonomie?.sport === "ride" || oekonomie?.sport === "run"
+      ? garminVerlauf.map((r) => (vo2Rad ? (r.payload as GarminSnapshot | null)?.vo2maxCycling : (r.payload as GarminSnapshot | null)?.vo2maxRunning))
+      : [];
+  const vo2Pruefhinweis = vo2VsEfDivergenz(vo2Reihe, oekonomie, vo2Rad ? "Rad" : "Laufen");
 
   // ── Erholung ─────────────────────────────────────────────────────────────
   const gesundheit = healthDays.filter((h) => h.date >= fensterStart).slice().reverse();
@@ -466,6 +502,103 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   const zeitraumText = wochen === 52 ? "im letzten Jahr" : wochen === 26 ? "in den letzten 6 Monaten" : `in den letzten ${wochen} Wochen`;
   const leerSeite = activities.length === 0 && healthDays.length === 0;
 
+  // Die beiden Abschnitte, deren Reihenfolge von der Sportart abhaengt
+  // (lib/sportreihe.ts) — als Konstanten, damit der Inhalt nicht doppelt steht.
+  const prognoseAbschnitt = (
+    <Abschnitt
+      id="prognose-titel"
+      titel="Wettkampfprognose im Verlauf"
+      info={ERKLAERUNG.wettkampfprognose()}
+      meta={prognose.hatWerte ? "unsere Rechnung oder Garmin · Zeitraum wählbar" : "aus deinen Läufen · Zeitraum wählbar"}
+      satz="Geschätzte Zeiten für 5 km bis Marathon auf flacher Strecke, Tag für Tag. Die Frage ist nicht der heutige Wert, sondern die Richtung."
+    >
+      {(() => {
+        // Unsere Rechnung: Kennzahlen und Verlauf, sobald es einen Tag
+        // mit Prognose gibt; der Grund, wenn es HEUTE keine gibt (auch
+        // unter einem aelteren Verlauf — "Stand 12.07." allein erklaert
+        // nicht, warum es danach keine mehr gab).
+        const unsere = (
+          <>
+            {eigeneVerlauf.hatWerte ? (
+              <>
+                {/* Die Kennzahlen nur, wenn es HEUTE eine Prognose gibt: sonst
+                    staende hier die letzte gueltige Zahl ("Stand 06.09."),
+                    waehrend der Coach "keine eigene Prognose" sagt — zwei
+                    Aussagen aus denselben Laeufen. Der aeltere Verlauf bleibt
+                    als Bild, der Grund steht darunter. */}
+                {eigene.lage.ok ? <Kennzahlen zellen={eigeneZellen} /> : null}
+                <div className={eigene.lage.ok ? "mt-5" : ""}>
+                  <PrognoseVerlauf tage={eigeneVerlauf.tage} reihen={eigeneVerlauf.reihen} detail={eigeneVerlauf.detail} wer="Unsere Prognose" />
+                </div>
+              </>
+            ) : null}
+            {eigene.lage.ok ? (
+              <div className="mt-4">
+                <p className="mb-1.5 text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Worauf die Rechnung beruht</p>
+                <ul className="max-w-[80ch] list-disc space-y-1.5 pl-4 text-[13px] leading-snug text-muted marker:text-faint">
+                  {eigeneGrundlage.map((satz) => (
+                    <li key={satz}>{satz}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <p className={["rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted", eigeneVerlauf.hatWerte ? "mt-4" : ""].join(" ")}>
+                {eigene.lage.grund}
+              </p>
+            )}
+            {!prognose.hatWerte && prognoseGrund ? <p className="mt-3 max-w-[80ch] text-[12px] text-faint">{prognoseGrund}</p> : null}
+          </>
+        );
+        if (!prognose.hatWerte) return unsere;
+        const garminAnsicht = (
+          <>
+            <Kennzahlen zellen={prognoseZellen} />
+            <div className="mt-5">
+              <PrognoseVerlauf tage={prognose.tage} reihen={prognose.reihen} detail={prognose.detail} wer="Garmins Prognose" />
+            </div>
+            <p className="mt-2 max-w-[80ch] text-[12px] text-faint">
+              Garmin rechnet aus VO2max und Trainingshistorie für eine flache Strecke. Springt der Wert zwischen zwei Ständen, melden meist zwei Geräte verschiedene Zahlen.
+            </p>
+          </>
+        );
+        return (
+          <Reiter
+            label="Herkunft der Prognose"
+            reiter={[
+              { name: "Unsere Rechnung", inhalt: unsere },
+              { name: "Garmin", inhalt: garminAnsicht },
+            ]}
+          />
+        );
+      })()}
+    </Abschnitt>
+  );
+  const radLeistungAbschnitt = (
+    <Abschnitt id="leistung-titel" titel="Leistung auf dem Rad" meta={zeitraumText}>
+      <Leistungsprofil
+        ftpWatts={garmin?.ftpWatts ?? schwellen?.ftpWatts ?? null}
+        vonGarmin={garmin?.ftpWatts != null}
+        gewichtKg={gewichtZeile?.weightKg ?? null}
+        heute={todayIso}
+        wattZonen={wattZonen}
+        wattZonenFahrten={wattZonenFahrten}
+        // NUR Rad. Laufwatt (Stryd) liegen in denselben Spalten — ohne
+        // diesen Filter standen 64 Laeufe mit 310 W "ueber der FTP".
+        einheiten={nurSportart(imFenster, "ride")
+          .filter((a) => (a.normalizedWatts ?? a.avgWatts) != null)
+          .map((a) => ({
+            date: a.date,
+            title: a.title,
+            watts: (a.normalizedWatts ?? a.avgWatts) as number,
+            gemessen: a.deviceWatts !== false,
+            durationMin: a.durationMin,
+            distanceKm: a.distanceKm ?? null,
+            avgHr: a.avgHr ?? null,
+          }))}
+      />
+    </Abschnitt>
+  );
+
   return (
     <div className="mx-auto w-full max-w-[112rem] space-y-8">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
@@ -509,7 +642,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
 
           {/* ── HEUTE ──────────────────────────────────────────────────── */}
           <Abschnitt id="heute-titel" titel="Heute" satz="Drei Urteile aus deinen Daten: wie weit du von deiner eigenen Norm entfernt bist, wie hoch das Verletzungsrisiko aus der Lastkurve ist, und ob die letzte Woche zur Grundlage passt.">
-            <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} monotony={monotony} strain={strain} sportSplit={sportSplit} schwellen={schwellen} />
+            <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} monotony={monotony} strain={strain} sportSplit={sportSplit} schwellen={schwellen} radZuerst={radZuerst} />
           </Abschnitt>
 
           {/* ── SCHWELLEN UND ZONEN ────────────────────────────────────── */}
@@ -525,9 +658,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             titel="Schwellen und Zonen"
             satz="Deine Schwellenwerte, und darunter die Zonen, die daraus folgen. Änderst du oben einen Wert, rechnen Zonen, Trainingslast und die Ziele auf der Uhr damit."
           >
-            <PerformanceThresholdsForm settings={profile.performanceSettings} />
+            <PerformanceThresholdsForm settings={profile.performanceSettings} radZuerst={radZuerst} />
             <div className="mt-6 border-t border-hairline pt-5">
-              <ZonenHeute settings={schwellen} />
+              <ZonenHeute settings={schwellen} reihenfolge={reihenfolge} />
             </div>
           </Abschnitt>
 
@@ -600,9 +733,9 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
           >
             <Wochenbalken
               ansichten={[
-                { name: "Zeit", einheit: "h", gruppen: gruppen((w) => ({ rad: w.rideHours, lauf: w.runHours, andere: w.otherHours })) },
-                { name: "Distanz", einheit: "km", gruppen: gruppen((w) => ({ rad: w.rideKm, lauf: w.runKm, andere: w.otherKm })) },
-                { name: "Einheiten", einheit: "Einheiten", nachkomma: 0, gruppen: gruppen((w) => ({ rad: w.rideSessions, lauf: w.runSessions, andere: w.otherSessions })) },
+                { name: "Zeit", einheit: "h", gruppen: gruppen("stunden") },
+                { name: "Distanz", einheit: "km", gruppen: gruppen("km") },
+                { name: "Einheiten", einheit: "Einheiten", nachkomma: 0, gruppen: gruppen("einheiten") },
               ]}
               beschreibung={proMonat ? "Monatsvolumen je Sportart" : "Wochenvolumen je Sportart"}
             />
@@ -612,10 +745,30 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             id="zonenverteilung-titel"
             titel="Zeit in den Zonen"
             meta={zeitraumText}
-            satz="Wo deine Minuten landen — nach Puls oder nach Pace. Die Pulszonen kommen von der Uhr je Einheit, die Pace-Zonen aus ihren Runden; wo die Uhr keines von beidem liefert, zählt die ganze Einheit nach ihrem Durchschnitt — als Schätzung gekennzeichnet."
+            satz={
+              mitLeistungsReiter
+                ? `Wo deine Minuten landen — nach Puls, ${radZuerst ? "nach Leistung oder nach Pace" : "nach Pace oder nach Leistung"}. Die Pulszonen kommen von der Uhr je Einheit, die Pace-Zonen aus ihren Runden, die Leistungszonen aus den Watt-Zonen der Uhr; wo die Uhr weder Puls- noch Pace-Zonen liefert, zählt die ganze Einheit nach ihrem Durchschnitt — als Schätzung gekennzeichnet.`
+                : "Wo deine Minuten landen — nach Puls oder nach Pace. Die Pulszonen kommen von der Uhr je Einheit, die Pace-Zonen aus ihren Runden; wo die Uhr keines von beidem liefert, zählt die ganze Einheit nach ihrem Durchschnitt — als Schätzung gekennzeichnet."
+            }
           >
             <Zonenverteilung
               gruppen={zonenGruppen}
+              radZuerst={radZuerst}
+              // Die Watt-Zonen der Uhr als eigene Ansicht — fuer wen Rad zuerst
+              // kommt immer (auch leer, dann mit Grund), sonst sobald es sie gibt.
+              leistung={
+                mitLeistungsReiter
+                  ? {
+                      inhalt:
+                        wattZonen.some((m) => m > 0) ? (
+                          <LeistungsZonen wattZonen={wattZonen} wattZonenFahrten={wattZonenFahrten} ftpWatts={garmin?.ftpWatts ?? schwellen?.ftpWatts ?? null} />
+                        ) : (
+                          <p className="rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">Noch keine Fahrt mit Watt-Zonen der Uhr in diesem Zeitraum — sie kommen mit einem Leistungsmesser.</p>
+                        ),
+                      hinweis: "Nur Fahrten mit Leistungsmesser, Zonen nach Coggan aus deiner FTP.",
+                    }
+                  : undefined
+              }
               pace={{
                 gruppen: paceGruppen,
                 // Zwei verschiedene Gruende fuer dasselbe leere Bild — und sie
@@ -635,148 +788,61 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             <Abschnitt id="tempo-titel" titel="Tempo-Trend" meta={zeitraumText}>
               <Reiter
                 label="Sportart"
-                reiter={[
-                  {
-                    name: "Laufen",
+                reiter={tempoArten.map((d) => {
+                  const r = tempoReihe(d);
+                  const t = TEMPO_TEXT[d];
+                  const format = d === "lauf" ? ("pace" as const) : ("eine" as const);
+                  return {
+                    name: NAME[d],
                     inhalt: (
                       <Zeitreihe
-                        tage={lauf.tage}
+                        tage={r.tage}
                         serien={[
-                          { name: "Pace", werte: lauf.werte, art: "punkte", farbe: "brand", format: "pace", markerWert: true },
-                          { name: "Trend", werte: lauf.glatt, art: "linie", farbe: "brand", glatt: true, format: "pace" },
+                          { name: t.name, werte: r.werte, art: "punkte", farbe: "brand", format, markerWert: true },
+                          { name: "Trend", werte: r.glatt, art: "linie", farbe: "brand", glatt: true, format },
                         ]}
-                        links={{ format: "pace", einheit: "min/km" }}
-                        detail={lauf.detail}
-                        beschreibung="Ø Pace je Lauf"
+                        links={{ format, einheit: t.einheit }}
+                        detail={r.detail}
+                        beschreibung={t.reihe}
                         hoehe={300}
-                        leer="Noch keine Läufe mit Tempo in diesem Zeitraum."
+                        leer={t.leer}
                       />
                     ),
-                  },
-                  {
-                    name: "Rad",
-                    inhalt: (
-                      <Zeitreihe
-                        tage={rad.tage}
-                        serien={[
-                          { name: "Geschwindigkeit", werte: rad.werte, art: "punkte", farbe: "brand", format: "eine", markerWert: true },
-                          { name: "Trend", werte: rad.glatt, art: "linie", farbe: "brand", glatt: true, format: "eine" },
-                        ]}
-                        links={{ format: "eine", einheit: "km/h" }}
-                        detail={rad.detail}
-                        beschreibung="Ø Geschwindigkeit je Fahrt"
-                        hoehe={300}
-                        leer="Noch keine Fahrten mit Tempo in diesem Zeitraum."
-                      />
-                    ),
-                  },
-                ]}
+                  };
+                })}
               />
               <p className="mt-2 text-[12px] text-faint">Jeder Punkt ist eine Einheit, die Linie ein gleitender Schnitt über fünf. Das Tempo allein sagt wenig — der Puls dazu steht rechts.</p>
             </Abschnitt>
             <Abschnitt id="oekonomie-titel" titel="Aerobe Ökonomie" meta={zeitraumText}>
               <Reiter
                 label="Sportart"
-                reiter={[
-                  { name: "Laufen", inhalt: <Streu punkte={streu("run")} xLabel="Ø Puls" yLabel="Pace" xEinheit="bpm" yEinheit="min/km" xFormat="zahl" yFormat="pace" yUmgekehrt beschreibung="Pace gegen Puls je Lauf" /> },
-                  { name: "Rad", inhalt: <Streu punkte={streu("ride")} xLabel="Ø Puls" yLabel="km/h" xEinheit="bpm" yEinheit="km/h" xFormat="zahl" yFormat="eine" beschreibung="Geschwindigkeit gegen Puls je Fahrt" /> },
-                ]}
+                reiter={tempoArten.map((d) => ({
+                  name: NAME[d],
+                  inhalt:
+                    d === "lauf" ? (
+                      <Streu punkte={streu(d)} xLabel="Ø Puls" yLabel="Pace" xEinheit="bpm" yEinheit="min/km" xFormat="zahl" yFormat="pace" yUmgekehrt beschreibung={TEMPO_TEXT[d].streu} />
+                    ) : (
+                      <Streu punkte={streu(d)} xLabel="Ø Puls" yLabel="km/h" xEinheit="bpm" yEinheit="km/h" xFormat="zahl" yFormat="eine" beschreibung={TEMPO_TEXT[d].streu} />
+                    ),
+                }))}
               />
               <p className="mt-2 text-[12px] text-faint">Wandern die Punkte mit der Zeit nach links oben (schneller bei weniger Puls), wird die Grundlage besser.</p>
               {vo2Pruefhinweis ? <p className="mt-2 text-[12px] text-amber-700 dark:text-amber-400">{vo2Pruefhinweis}</p> : null}
             </Abschnitt>
-            <Abschnitt
-              id="prognose-titel"
-              titel="Wettkampfprognose im Verlauf"
-              info={ERKLAERUNG.wettkampfprognose()}
-              meta={prognose.hatWerte ? "unsere Rechnung oder Garmin · Zeitraum wählbar" : "aus deinen Läufen · Zeitraum wählbar"}
-              satz="Geschätzte Zeiten für 5 km bis Marathon auf flacher Strecke, Tag für Tag. Die Frage ist nicht der heutige Wert, sondern die Richtung."
-            >
-              {(() => {
-                // Unsere Rechnung: Kennzahlen und Verlauf, sobald es einen Tag
-                // mit Prognose gibt; der Grund, wenn es HEUTE keine gibt (auch
-                // unter einem aelteren Verlauf — "Stand 12.07." allein erklaert
-                // nicht, warum es danach keine mehr gab).
-                const unsere = (
-                  <>
-                    {eigeneVerlauf.hatWerte ? (
-                      <>
-                        {/* Die Kennzahlen nur, wenn es HEUTE eine Prognose gibt: sonst
-                            staende hier die letzte gueltige Zahl ("Stand 06.09."),
-                            waehrend der Coach "keine eigene Prognose" sagt — zwei
-                            Aussagen aus denselben Laeufen. Der aeltere Verlauf bleibt
-                            als Bild, der Grund steht darunter. */}
-                        {eigene.lage.ok ? <Kennzahlen zellen={eigeneZellen} /> : null}
-                        <div className={eigene.lage.ok ? "mt-5" : ""}>
-                          <PrognoseVerlauf tage={eigeneVerlauf.tage} reihen={eigeneVerlauf.reihen} detail={eigeneVerlauf.detail} wer="Unsere Prognose" />
-                        </div>
-                      </>
-                    ) : null}
-                    {eigene.lage.ok ? (
-                      <div className="mt-4">
-                        <p className="mb-1.5 text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Worauf die Rechnung beruht</p>
-                        <ul className="max-w-[80ch] list-disc space-y-1.5 pl-4 text-[13px] leading-snug text-muted marker:text-faint">
-                          {eigeneGrundlage.map((satz) => (
-                            <li key={satz}>{satz}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    ) : (
-                      <p className={["rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted", eigeneVerlauf.hatWerte ? "mt-4" : ""].join(" ")}>
-                        {eigene.lage.grund}
-                      </p>
-                    )}
-                    {!prognose.hatWerte && prognoseGrund ? <p className="mt-3 max-w-[80ch] text-[12px] text-faint">{prognoseGrund}</p> : null}
-                  </>
-                );
-                if (!prognose.hatWerte) return unsere;
-                const garminAnsicht = (
-                  <>
-                    <Kennzahlen zellen={prognoseZellen} />
-                    <div className="mt-5">
-                      <PrognoseVerlauf tage={prognose.tage} reihen={prognose.reihen} detail={prognose.detail} wer="Garmins Prognose" />
-                    </div>
-                    <p className="mt-2 max-w-[80ch] text-[12px] text-faint">
-                      Garmin rechnet aus VO2max und Trainingshistorie für eine flache Strecke. Springt der Wert zwischen zwei Ständen, melden meist zwei Geräte verschiedene Zahlen.
-                    </p>
-                  </>
-                );
-                return (
-                  <Reiter
-                    label="Herkunft der Prognose"
-                    reiter={[
-                      { name: "Unsere Rechnung", inhalt: unsere },
-                      { name: "Garmin", inhalt: garminAnsicht },
-                    ]}
-                  />
-                );
-              })()}
-            </Abschnitt>
+            {/* Fuer wen Rad zuerst kommt, steht die Leistung auf dem Rad vor der
+                Laufprognose (5 km bis Marathon gibt es nur fuers Laufen). */}
+            {radZuerst ? (
+              <>
+                {radLeistungAbschnitt}
+                {prognoseAbschnitt}
+              </>
+            ) : (
+              <>
+                {prognoseAbschnitt}
+                {radLeistungAbschnitt}
+              </>
+            )}
           </div>
-
-          <Abschnitt id="leistung-titel" titel="Leistung auf dem Rad" meta={zeitraumText}>
-            <Leistungsprofil
-              ftpWatts={garmin?.ftpWatts ?? schwellen?.ftpWatts ?? null}
-              vonGarmin={garmin?.ftpWatts != null}
-              gewichtKg={gewichtZeile?.weightKg ?? null}
-              heute={todayIso}
-              wattZonen={wattZonen}
-              wattZonenFahrten={wattZonenFahrten}
-              // NUR Rad. Laufwatt (Stryd) liegen in denselben Spalten — ohne
-              // diesen Filter standen 64 Laeufe mit 310 W "ueber der FTP".
-              einheiten={nurSportart(imFenster, "ride")
-                .filter((a) => (a.normalizedWatts ?? a.avgWatts) != null)
-                .map((a) => ({
-                  date: a.date,
-                  title: a.title,
-                  watts: (a.normalizedWatts ?? a.avgWatts) as number,
-                  gemessen: a.deviceWatts !== false,
-                  durationMin: a.durationMin,
-                  distanceKm: a.distanceKm ?? null,
-                  avgHr: a.avgHr ?? null,
-                }))}
-            />
-          </Abschnitt>
 
           {/* ── ERHOLUNG ───────────────────────────────────────────────── */}
           <Kapitel titel="Erholung" satz="Die Nacht entscheidet, was der nächste Tag hergibt. Jede Kurve trägt ihre Quelle — bei mehreren Geräten kann sie je Feld eine andere sein." />
@@ -943,6 +1009,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             pruefhinweis={vo2Pruefhinweis}
             alternativ={{ vo2max: vo2maxAusMetrics(healthDays), schritte: schritteHeute(null, todayIso, healthDays) }}
             ohneGewicht={koerperAus}
+            reihenfolge={reihenfolge}
           />
 
           {/* ── EINHEITEN ──────────────────────────────────────────────── */}
@@ -953,6 +1020,24 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       )}
     </div>
   );
+}
+
+/**
+ * Minuten in ganze Prozent, die zusammen 100 ergeben (groesster Rest) — mit
+ * blossem Runden standen bei drei Teilen 33 + 33 + 33 da. Leer: kein Balken.
+ */
+function anteileInProzent(teile: { name: string; minuten: number }[]): { name: string; pct: number }[] | null {
+  const summe = teile.reduce((s, t) => s + t.minuten, 0);
+  if (summe <= 0) return null;
+  const roh = teile.map((t) => (t.minuten / summe) * 100);
+  const ganz = roh.map(Math.floor);
+  const fehlt = 100 - ganz.reduce((s, v) => s + v, 0);
+  roh
+    .map((v, i) => ({ i, rest: v - Math.floor(v) }))
+    .sort((a, b) => b.rest - a.rest)
+    .slice(0, fehlt)
+    .forEach(({ i }) => ganz[i]++);
+  return teile.map((t, i) => ({ name: t.name, pct: ganz[i] }));
 }
 
 function relativTag(dateIso: string, heute: string): string {

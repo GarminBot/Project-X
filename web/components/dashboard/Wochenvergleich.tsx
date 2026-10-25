@@ -29,21 +29,17 @@ function wochentagKurz(iso: string): string {
 }
 
 /**
- * Eine Akzentfarbe in Stufen statt einer Palette: die Hauptsportart Laufen
- * voll, Rad und Schwimmen mittel, alles andere leicht. Drei Stufen reichen,
- * weil die Legende die Zuordnung nennt — und weil die Seite nur EINE Farbe
- * hat, die sie fuer Bedeutung ausgibt.
+ * Eine Akzentfarbe in Stufen statt einer Palette: die eigene Sportart voll,
+ * die zwei naechsten der Folge des Athleten (lib/sportreihe.ts) mittel, alles
+ * andere leicht. Drei Stufen reichen, weil die Legende die Zuordnung nennt —
+ * und weil die Seite nur EINE Farbe hat, die sie fuer Bedeutung ausgibt.
+ * Bis zum 25.10.2026 war Laufen fest die volle Farbe, auch fuer Radfahrer.
  */
-function familieFarbe(f: string | null): string {
-  switch (f) {
-    case "lauf":
-      return "var(--brand)";
-    case "rad":
-    case "schwimmen":
-      return "color-mix(in srgb, var(--brand) 55%, transparent)";
-    default:
-      return "color-mix(in srgb, var(--brand) 28%, var(--tick))";
-  }
+function familieFarbe(f: string | null, reihenfolge: readonly string[]): string {
+  const rang = f ? reihenfolge.indexOf(f) : -1;
+  if (rang === 0) return "var(--brand)";
+  if (rang === 1 || rang === 2) return "color-mix(in srgb, var(--brand) 55%, transparent)";
+  return "color-mix(in srgb, var(--brand) 28%, var(--tick))";
 }
 
 // Std/Min statt Dezimalstunde: "1.9 h" rechnet niemand im Kopf um.
@@ -94,7 +90,7 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
                       .map((e, j) => (
                         <div
                           key={j}
-                          style={{ flex: `${e.minuten} 0 0`, background: familieFarbe(e.familie), borderTop: j > 0 ? "1px solid var(--surface)" : undefined }}
+                          style={{ flex: `${e.minuten} 0 0`, background: familieFarbe(e.familie, vergleich.reihenfolge), borderTop: j > 0 ? "1px solid var(--surface)" : undefined }}
                         />
                       ))}
                   </div>
@@ -116,7 +112,7 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
         <div className="mt-4">
           <div className="flex h-2 overflow-hidden rounded-full" aria-hidden="true">
             {vergleich.sportAnteile.map((a) => (
-              <div key={a.label} style={{ width: `${(a.minuten / gesamt) * 100}%`, background: familieFarbe(a.familie) }} title={`${a.label}: ${stunden(a.minuten)}`} />
+              <div key={a.label} style={{ width: `${(a.minuten / gesamt) * 100}%`, background: familieFarbe(a.familie, vergleich.reihenfolge) }} title={`${a.label}: ${stunden(a.minuten)}`} />
             ))}
           </div>
           <p className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-muted">
@@ -124,7 +120,7 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
               const alt = vergleich.sportAnteileVorher.find((v) => v.label === a.label);
               return (
                 <span key={a.label} className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="inline-block h-2 w-2 rounded-[2px]" style={{ background: familieFarbe(a.familie) }} />
+                  <span aria-hidden="true" className="inline-block h-2 w-2 rounded-[2px]" style={{ background: familieFarbe(a.familie, vergleich.reihenfolge) }} />
                   <span className="text-ink">{a.label}</span>
                   <span className="tnum">
                     {stunden(a.minuten)} · {a.einheiten}×
@@ -163,7 +159,7 @@ export default function WochenvergleichZeile({ vergleich }: { vergleich: Wochenv
                 <span className="tnum font-[family-name:var(--font-display)] text-[24px] font-bold leading-none text-faint">—</span>
               )}
               <span className="mt-1.5 flex flex-wrap items-baseline gap-x-2 text-[11.5px] leading-snug">
-                {k.vorher ? <span className="text-muted">{k.vorher}</span> : k.wert == null ? <span className="text-faint">kein Lauf</span> : null}
+                {k.vorher ? <span className="text-muted">{k.vorher}</span> : k.wert == null ? <span className="text-faint">{k.leer ?? "kein Wert"}</span> : null}
                 {k.delta && <span className={`tnum ${k.deltaTon === "gut" ? "text-emerald-700 dark:text-emerald-400" : "text-faint"}`}>{k.delta}</span>}
               </span>
             </dd>

@@ -18,6 +18,8 @@
  * Geraetedaten, und dann steht es dabei.
  */
 import { redirect } from "next/navigation";
+import { sportBeispiele } from "@/lib/sportBeispiele";
+import { hauptSportBucket } from "@/lib/sportreihe";
 import { einwilligungsAdresse } from "@/lib/einwilligung";
 import { requireExistingUser } from "@/lib/auth";
 import { getActivities, getAthleteProfile, getLatestWeight, getRaces } from "@/lib/repo";
@@ -228,8 +230,10 @@ async function Inhalt({
     case "erfahrung": {
       const activities = await getActivities(userId, 200);
       const historie = eingabenAusHistorie(
-        activities.map((a) => ({ date: a.date, distanceKm: a.distanceKm, durationMin: a.durationMin })),
+        activities.map((a) => ({ date: a.date, distanceKm: a.distanceKm, durationMin: a.durationMin, type: a.type })),
         heute,
+        // Die laengste Strecke der eigenen Sportart, nicht die laengste ueberhaupt.
+        hauptSportBucket(profile.sport, profile.secondarySports),
       );
       return (
         <SchrittErfahrung
@@ -257,6 +261,7 @@ async function Inhalt({
           rennen={races.map((r) => ({ id: r.id, name: r.name, date: r.date, priority: r.priority }))}
           sportOptionen={sportOptionen}
           heute={heute}
+          beispiele={sportBeispiele(profile.sport)}
         />
       );
     }
@@ -298,6 +303,7 @@ async function Inhalt({
           dokumente={memory
             .filter((m) => DOKUMENT_QUELLE.test(m.source))
             .map((m) => ({ id: m.id, name: m.source.replace(DOKUMENT_QUELLE, "") === "text" ? "Abgetippter Plan" : m.source.replace(DOKUMENT_QUELLE, "") }))}
+          planBeispiel={sportBeispiele(profile.sport).plan}
         />
       );
     }

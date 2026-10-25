@@ -21,10 +21,14 @@ import { paceMinSek } from "./zeitformat";
 const n = (v: number | null | undefined, einheit = ""): string => (v == null ? "—" : `${v}${einheit}`);
 
 /** Wie die Tageslast (der Baustein von Fitness, Ermuedung, Form, Load Ratio) entsteht. */
-function tageslastSatz(s: { lthrRun?: number; lthrRide?: number } | null | undefined): string {
+// `radZuerst` (lib/sportreihe.ts): fuer wen Rad die eigene Sportart ist, steht
+// der Rad-Wert vorn — derselbe Satz, nur in seiner Reihenfolge.
+function tageslastSatz(s: { lthrRun?: number; lthrRide?: number } | null | undefined, radZuerst = false): string {
+  const lauf = `Laufen ${n(s?.lthrRun, " bpm")}`;
+  const rad = `Rad ${n(s?.lthrRide, " bpm")}`;
   const puls =
     s?.lthrRun || s?.lthrRide
-      ? `Dein Schwellenpuls dafür: Laufen ${n(s?.lthrRun, " bpm")}, Rad ${n(s?.lthrRide, " bpm")}${!s?.lthrRide ? " (Rad nimmt den Laufwert)" : ""}${!s?.lthrRun ? " (Laufen nimmt den Radwert)" : ""}.`
+      ? `Dein Schwellenpuls dafür: ${radZuerst ? `${rad}, ${lauf}` : `${lauf}, ${rad}`}${!s?.lthrRide ? " (Rad nimmt den Laufwert)" : ""}${!s?.lthrRun ? " (Laufen nimmt den Radwert)" : ""}.`
       : "Ohne hinterlegten Schwellenpuls wird pauschal mit 70 % Intensität gerechnet — dann sieht jede Einheit gleich hart aus.";
   return (
     `Jede Einheit bekommt eine Last: Stunden × (Ø Puls ÷ Schwellenpuls)² × 100. ${puls} ` +
@@ -45,12 +49,12 @@ export const ERKLAERUNG = {
       quelle: "lib/readiness.ts · computeReadiness",
     };
   },
-  loadRatio(p: { schwellen?: { lthrRun?: number; lthrRide?: number } | null }): ErklaerungText {
+  loadRatio(p: { schwellen?: { lthrRun?: number; lthrRide?: number } | null; radZuerst?: boolean }): ErklaerungText {
     return {
       titel: "Load Ratio (ACWR)",
       text:
         "Die Last der letzten 7 Tage (inklusive heute) geteilt durch die durchschnittliche Wochenlast der letzten 28 Tage. 0.8 bis 1.3 gilt als sicher (Gabbett 2016), darüber „zu viel auf einmal“, darunter „unter der Norm“.\n\n" +
-        tageslastSatz(p.schwellen) +
+        tageslastSatz(p.schwellen, p.radZuerst) +
         "\n\nGibt es noch keine 28 Tage Geschichte, steht der Wert auf 2.0, sobald in den letzten 7 Tagen trainiert wurde — ein Wiedereinstieg sieht deshalb erst einmal wie eine Überlastung aus.",
       quelle: "lib/trainingLoad.ts · computeAcwr, activityLoad",
     };
@@ -82,11 +86,20 @@ export const ERKLAERUNG = {
       quelle: "lib/trainingsbogen.ts · baueTrainingsbogen, lib/trainingLoad.ts · computeLoadSeries",
     };
   },
-  wochenTempoLaufen(): ErklaerungText {
+  /** Die Tempo-Kachel der Hauptsportart (lib/sportreihe.ts): Laufen als Pace, Rad und Langlauf als Geschwindigkeit. */
+  wochenTempo(p: { art: "lauf" | "rad" | "ski"; name: string }): ErklaerungText {
+    if (p.art === "lauf")
+      return {
+        titel: "Ø Tempo Laufen",
+        text:
+          "Alle Laufminuten der letzten 7 Tage geteilt durch alle Laufkilometer — also distanzgewichtet, nicht der Schnitt der einzelnen Tempi. Nur Einheiten der Sportfamilie Laufen mit Distanz. Die Vorwoche sind die 7 Tage davor. Grün, wenn mehr als eine Sekunde je Kilometer schneller.",
+        quelle: "lib/wochenvergleich.ts · baueWochenvergleich",
+      };
     return {
-      titel: "Ø Tempo Laufen",
+      titel: `Ø Geschwindigkeit ${p.name}`,
       text:
-        "Alle Laufminuten der letzten 7 Tage geteilt durch alle Laufkilometer — also distanzgewichtet, nicht der Schnitt der einzelnen Tempi. Nur Einheiten der Sportfamilie Laufen mit Distanz. Die Vorwoche sind die 7 Tage davor. Grün, wenn mehr als eine Sekunde je Kilometer schneller.",
+        `Alle Kilometer ${p.art === "rad" ? "auf dem Rad" : `der Sportfamilie ${p.name}`} der letzten 7 Tage geteilt durch die Stunden dafür — also distanzgewichtet, nicht der Schnitt der einzelnen Einheiten. Nur Einheiten mit Distanz. Die Vorwoche sind die 7 Tage davor. Grün, wenn mehr als 0.2 km/h schneller. ` +
+        "Die Kachel gilt deiner eigenen Sportart; für wen das Laufen zuerst kommt, steht hier das Lauftempo.",
       quelle: "lib/wochenvergleich.ts · baueWochenvergleich",
     };
   },
@@ -99,12 +112,12 @@ export const ERKLAERUNG = {
     };
   },
   // ── Analyse ──────────────────────────────────────────────────────────────
-  fitness(p: { schwellen?: { lthrRun?: number; lthrRide?: number } | null }): ErklaerungText {
+  fitness(p: { schwellen?: { lthrRun?: number; lthrRide?: number } | null; radZuerst?: boolean }): ErklaerungText {
     return {
       titel: "Fitness (CTL)",
       text:
         "Exponentiell geglättete Last über 42 Tage: jeden Tag wird ein 42stel des Abstands zwischen Tageslast und bisheriger Fitness nachgezogen, Ruhetage zählen als 0. Die Kurve läuft ab deiner ältesten Einheit an, höchstens ein Jahr zurück.\n\n" +
-        tageslastSatz(p.schwellen),
+        tageslastSatz(p.schwellen, p.radZuerst),
       quelle: "lib/trainingLoad.ts · computeLoadSeries, activityLoad",
     };
   },
@@ -169,7 +182,7 @@ export const ERKLAERUNG = {
   sportAnteil(): ErklaerungText {
     return {
       titel: "Sport-Anteil",
-      text: "Minuten Rad und Minuten Laufen der letzten 7 Tage, als Anteil an ihrer Summe. Schwimmen, Kraft und alles andere zählen hier nicht — die beiden Prozentzahlen ergeben deshalb immer 100 %, auch wenn die Hälfte der Woche Kraft war.",
+      text: "Minuten je Sportart der letzten 7 Tage, als Anteil an allen Minuten — Athletik, Matches, Motos und Langlauf zählen als eigene Teile, was keiner Sportart zugeordnet ist (Wandern, Gehen) als „Anderes“. Deine eigene Sportart steht zuerst, die übrigen in der Folge, die zu ihr gehört.",
       quelle: "app/analytics/page.tsx · sportSplit",
     };
   },
@@ -206,7 +219,7 @@ export const ERKLAERUNG = {
     return {
       titel: "Zeit in den Zonen",
       text:
-        "Liefert die Uhr Zonenminuten für eine Einheit, zählen sie direkt („gemessen“). Sonst wandert die GANZE Einheit in die Zone ihres Durchschnittspulses („geschätzt“) — grob, deshalb getrennt gezählt. Einheiten ohne Puls fehlen ganz. Die Prozentwerte sind Anteile an der Summe dieser Minuten; der Richtwert 80 % locker stammt von Seiler. Die drei Zahlen oben gelten für die erste angezeigte Gruppe (alle Einheiten, sonst Rad).",
+        "Liefert die Uhr Zonenminuten für eine Einheit, zählen sie direkt („gemessen“). Sonst wandert die GANZE Einheit in die Zone ihres Durchschnittspulses („geschätzt“) — grob, deshalb getrennt gezählt. Einheiten ohne Puls fehlen ganz. Die Prozentwerte sind Anteile an der Summe dieser Minuten; der Richtwert 80 % locker stammt von Seiler. Die drei Zahlen oben gelten für die erste angezeigte Gruppe (alle Einheiten, sonst die erste Sportart daneben).",
       quelle: "app/analytics/page.tsx · zonenGruppen",
     };
   },

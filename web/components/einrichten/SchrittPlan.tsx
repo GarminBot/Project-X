@@ -16,7 +16,8 @@ import { FELD, Kacheln, Quittung, useAktion } from "./Bausteine";
 
 export type Dokument = { id: string; name: string };
 
-export default function SchrittPlan({ dokumente }: { dokumente: Dokument[] }) {
+/** `planBeispiel`: ein abgetippter Plan der eigenen Sportart (lib/sportBeispiele.ts) — vorher fest eine Bahneinheit fuer alle. */
+export default function SchrittPlan({ dokumente, planBeispiel }: { dokumente: Dokument[]; planBeispiel: string }) {
   const [antwort, setAntwort] = useState<"nein" | "ja" | null>(dokumente.length > 0 ? "ja" : null);
   const [liste, setListe] = useState<Dokument[]>(dokumente);
   const [text, setText] = useState("");
@@ -106,7 +107,7 @@ export default function SchrittPlan({ dokumente }: { dokumente: Dokument[] }) {
               rows={4}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              placeholder="Mo Ruhetag, Di 10x400m, Mi 45 Min locker, …"
+              placeholder={planBeispiel}
               className={`${FELD} leading-snug`}
             />
             {text.trim() ? (

@@ -26,6 +26,7 @@ import { slotLabel, type SkelettRolle } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { einwilligungsAdresse } from "@/lib/einwilligung";
 import { raceStatus, sportLabel, taperFensterTage } from "@/lib/framework";
+import { sportBeispiele } from "@/lib/sportBeispiele";
 import { requireExistingUser } from "@/lib/auth";
 import {
   addRaceAction,
@@ -123,6 +124,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // gekennzeichnet, statt spurlos zu verschwinden. Alles, was PLANT, bekommt
   // gleich darunter nur die aktiven.
   const [profile, alleRaces] = await Promise.all([getAthleteProfile(user.sub), getRaces(user.sub, { mitAbgesagten: true })]);
+  // Beispiele der eigenen Sportart (lib/sportBeispiele.ts) — vorher stand fuer alle ein Strassenmarathon.
+  const beispiele = sportBeispiele(profile.sport);
   const races = alleRaces.filter((r) => !r.cancelledAt);
 
   // Fuer JEDES Konto ohne abgeschlossene Einrichtung: sie laeuft auf
@@ -680,7 +683,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
               <form action={addRaceAction} className="mt-3 grid gap-3 sm:grid-cols-6">
                 <label className="sm:col-span-3">
                   <span className="mb-1 block text-[11.5px] text-muted">Name</span>
-                  <input name="name" required placeholder="Zürich Marathon" className={eingabe} />
+                  <input name="name" required placeholder={beispiele.wettkampf} className={eingabe} />
                 </label>
                 <label className="sm:col-span-2">
                   <span className="mb-1 block text-[11.5px] text-muted">Datum</span>
@@ -696,7 +699,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 </label>
                 <label className="sm:col-span-3">
                   <span className="mb-1 block text-[11.5px] text-muted">Distanz, Zielzeit oder Notiz</span>
-                  <input name="note" placeholder="42.2 km, Ziel 3:30" className={eingabe} />
+                  <input name="note" placeholder={beispiele.wettkampfNotiz} className={eingabe} />
                 </label>
                 <label className="sm:col-span-2">
                   <span className="mb-1 block text-[11.5px] text-muted">Art</span>

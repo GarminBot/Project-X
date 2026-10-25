@@ -17,6 +17,7 @@
  */
 
 import { getCocktail, hasStrengthSlot, LEVELS, SPORTS } from "@/lib/framework";
+import { sportBeispiele } from "@/lib/sportBeispiele";
 import { nameFuerStil, TRAINING_APPROACH_ANZEIGE } from "@/lib/coachStil";
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
@@ -84,6 +85,8 @@ export default async function ProfilPage({
   const { error } = await searchParams;
 
   const cocktail = getCocktail(profile.sport, profile.level);
+  // Beispiele der eigenen Sportart (lib/sportBeispiele.ts) statt fest Laufen.
+  const beispiele = sportBeispiele(profile.sport);
   const sportLabel = SPORTS.find((s) => s.id === profile.sport)?.label ?? profile.sport;
   const levelLabel = LEVELS.find((l) => l.id === profile.level)?.label ?? profile.level;
   const zweit = profile.secondarySports
@@ -211,7 +214,7 @@ export default async function ProfilPage({
                 feld="goal"
                 label="Saisonziel"
                 wert={profile.goal}
-                platzhalter="z.B. 10 km unter 55 Minuten bis Ende September"
+                platzhalter={`z.B. ${beispiele.ziel}`}
               />
             </div>
             <AutoText
@@ -263,7 +266,7 @@ export default async function ProfilPage({
                 label="Vorlieben"
                 zeilen={2}
                 wert={profile.preferences}
-                platzhalter="z.B. lieber abends, keine Intervalle auf der Bahn"
+                platzhalter={`z.B. ${beispiele.vorlieben}`}
               />
             </div>
           </div>
@@ -400,7 +403,7 @@ export default async function ProfilPage({
                 id="notiz"
                 name="trainingHistoryText"
                 rows={3}
-                placeholder="z.B. Ich habe jetzt eine 10-km-Anmeldung und will strukturierter trainieren…"
+                placeholder={`z.B. ${beispiele.ergaenzen}`}
                 className="feld leading-snug"
               />
               <SubmitButton

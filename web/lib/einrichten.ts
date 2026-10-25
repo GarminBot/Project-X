@@ -240,7 +240,8 @@ export function levelSatz(level: Level, e: LevelEingaben): string {
 
 export const ZIEL_ARTEN = [
   { id: "wettkampf", label: "Ein Wettkampf", vorlage: "" },
-  { id: "bestzeit", label: "Eine Bestzeit", vorlage: "Bestzeit über 10 km" },
+  // Die Vorlage der Bestzeit kommt je Sportart aus lib/sportBeispiele.ts (SchrittZiel).
+  { id: "bestzeit", label: "Eine Bestzeit", vorlage: "" },
   { id: "fitter", label: "Fitter werden", vorlage: "Fitter werden, kein Wettkampf" },
   { id: "anderes", label: "Etwas anderes", vorlage: "" },
 ] as const;

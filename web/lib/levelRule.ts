@@ -18,6 +18,7 @@
 // einen positiven Beleg, nicht das Fehlen eines Belegs. Vorher lief es
 // andersherum — wer nichts Gegenteiliges sagte, galt als Anfaenger.
 import type { Level } from "./framework";
+import { classifySport } from "./trainingLoad";
 
 export type LevelEingaben = {
   /** Jahre regelmaessiges Training in IRGENDEINER Ausdauer-/Mannschaftssportart. */
@@ -126,9 +127,16 @@ function label(l: Level): string {
  * viermal pro Woche laeuft, ist kein Anfaenger, egal wie bescheiden er es
  * formuliert.
  */
+/**
+ * `distanzSportart` (hauptSportBucket, lib/sportreihe.ts): die laengste Strecke
+ * nur aus DIESER Sportart. Vorher ueber alle Einheiten — eine Laeuferin mit
+ * einer 80-km-Radtour bekam "Mehr als 25 km" als Laufdistanz vorbelegt.
+ * Einheiten pro Woche und Stunden bleiben ueber alle Sportarten.
+ */
 export function eingabenAusHistorie(
-  activities: { date: string; distanceKm: number | null; durationMin: number | null }[],
+  activities: { date: string; distanceKm: number | null; durationMin: number | null; type?: string | null }[],
   heute: string,
+  distanzSportart?: "run" | "ride",
 ): Pick<LevelEingaben, "longestKm" | "einheitenProWoche" | "wochenStunden"> {
   if (activities.length === 0) return {};
   const grenze = new Date(`${heute}T00:00:00Z`).getTime() - 56 * 86_400_000; // 8 Wochen
@@ -142,7 +150,8 @@ export function eingabenAusHistorie(
   const spanneTage = Math.max(7, (Math.max(...daten) - Math.min(...daten)) / 86_400_000 + 1);
   const wochen = spanneTage / 7;
 
-  const longestKm = Math.max(0, ...jung.map((a) => a.distanceKm ?? 0));
+  const fuerDistanz = distanzSportart ? jung.filter((a) => a.type != null && classifySport(a.type) === distanzSportart) : jung;
+  const longestKm = Math.max(0, ...fuerDistanz.map((a) => a.distanceKm ?? 0));
   const minuten = jung.reduce((s, a) => s + (a.durationMin ?? 0), 0);
   return {
     longestKm: longestKm > 0 ? Math.round(longestKm * 10) / 10 : null,

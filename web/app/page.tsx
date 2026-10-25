@@ -50,7 +50,7 @@ import LiveAktualisierung from "@/components/LiveAktualisierung";
 import { getCalendarEvents, getCoachMessages, getTagesbloeckeAufgeloest } from "@/lib/repo";
 import { zonenTeile } from "@/lib/time";
 import { garminVo2maxRaenge, vo2maxLaufHinweis, type GarminSnapshot } from "@/lib/garminMetrics";
-import { hauptSportBucket } from "@/lib/sportreihe";
+import { disziplinNamen, disziplinReihenfolge, laufRadFolge } from "@/lib/sportreihe";
 import { schritteHeute, vo2maxAusMetrics } from "@/lib/geraeteWerte";
 import { nameFuerStil } from "@/lib/coachStil";
 import { tempoMitLabel } from "@/lib/analyticsShaping";
@@ -218,6 +218,9 @@ export default async function Dashboard({
   const anzeigePhase = phasenAnzeige(profile, phase);
 
   const todayIso = todayIsoZurich();
+  // Welche Daten zuerst kommen — dieselbe Regel wie auf /analytics und im
+  // Coach (lib/sportreihe.ts): VO2max, Tempo-Kachel und Farben der Woche.
+  const reihenfolge = disziplinReihenfolge(profile.sport, { zweitsportarten: profile.secondarySports, einheiten: activities, heute: todayIso });
   // Nach dem Datum suchen, nicht die erste Zeile nehmen: fehlt die heutige
   // Einheit im individuellen Plan (Ruhetag, den der Coach gar nicht erst
   // eingetragen hat), rutschte hier die Einheit von MORGEN unter die
@@ -578,6 +581,7 @@ export default async function Dashboard({
       title: a.title,
     })),
     todayIso,
+    { reihenfolge, namen: disziplinNamen(profile.sport, profile.secondarySports) },
   );
 
   // ── DIE TAGESLAGE ────────────────────────────────────────────────────────
@@ -738,7 +742,7 @@ export default async function Dashboard({
   // RANGFOLGE UND ANZEIGE SIND GETRENNT (lib/belegAuswahl.ts): die Liste steht
   // in der Reihenfolge, in der sie gelesen wird, `rang` sagt, was als erstes
   // weicht, wenn das Budget nicht reicht.
-  const vo2Rang = garminVo2maxRaenge(garmin, hauptSportBucket(profile.sport));
+  const vo2Rang = garminVo2maxRaenge(garmin, laufRadFolge(reihenfolge)[0]);
   const belege: BelegZelle[] = [
     {
       label: "Ruhepuls",
@@ -822,7 +826,7 @@ export default async function Dashboard({
     {
       label: "Load Ratio",
       rang: 4,
-      info: ERKLAERUNG.loadRatio({ schwellen: profile.performanceSettings }),
+      info: ERKLAERUNG.loadRatio({ schwellen: profile.performanceSettings, radZuerst: laufRadFolge(reihenfolge)[0] === "ride" }),
       wert: acwr > 0 ? acwr.toFixed(2) : null,
       leerGrund: "Noch keine Trainingslast",
       ton: acwr > 0 ? acwrLage : undefined,
@@ -835,30 +839,38 @@ export default async function Dashboard({
     // garminVo2maxRaenge: die vorhandene Zahl, bei beiden die der
     // Hauptsportart, steht vorn — sonst fiel die Rad-VO2max als erste aus der
     // Zeile.
-    ...(garmin?.vo2maxRunning != null
-      ? [
-          {
-            label: "VO2max Laufen",
-            rang: vo2Rang.lauf,
-            wert: String(garmin.vo2maxRunning),
-            einheit: "ml/kg/min",
-            // "gleich wie Rad · letzter Lauf 23.08." — derselbe Hinweis wie auf
-            // /analytics und im Coach-Kontext (vo2maxLaufHinweis).
-            notiz: zusatz("laut Garmin", vo2maxLaufHinweis(garmin), garmin.date !== todayIso && garminStand ? `Stand ${garminStand}` : null),
-          },
-        ]
-      : []),
-    ...(garmin?.vo2maxCycling != null
-      ? [
-          {
-            label: "VO2max Rad",
-            rang: vo2Rang.rad,
-            wert: String(garmin.vo2maxCycling),
-            einheit: "ml/kg/min",
-            notiz: zusatz("laut Garmin", garmin.date !== todayIso && garminStand ? `Stand ${garminStand}` : null),
-          },
-        ]
-      : []),
+    // Die Zeile liest sich in der Folge des Rangs: wessen VO2max vorn steht
+    // (bei beiden die der Hauptsportart), steht auch links — vorher stand
+    // "VO2max Laufen" immer zuerst, auch bei einer Radfahrerin.
+    ...(() => {
+      const lauf: BelegZelle[] =
+        garmin?.vo2maxRunning != null
+          ? [
+              {
+                label: "VO2max Laufen",
+                rang: vo2Rang.lauf,
+                wert: String(garmin.vo2maxRunning),
+                einheit: "ml/kg/min",
+                // "gleich wie Rad · letzter Lauf 23.08." — derselbe Hinweis wie auf
+                // /analytics und im Coach-Kontext (vo2maxLaufHinweis).
+                notiz: zusatz("laut Garmin", vo2maxLaufHinweis(garmin), garmin.date !== todayIso && garminStand ? `Stand ${garminStand}` : null),
+              },
+            ]
+          : [];
+      const rad: BelegZelle[] =
+        garmin?.vo2maxCycling != null
+          ? [
+              {
+                label: "VO2max Rad",
+                rang: vo2Rang.rad,
+                wert: String(garmin.vo2maxCycling),
+                einheit: "ml/kg/min",
+                notiz: zusatz("laut Garmin", garmin.date !== todayIso && garminStand ? `Stand ${garminStand}` : null),
+              },
+            ]
+          : [];
+      return vo2Rang.rad < vo2Rang.lauf ? [...rad, ...lauf] : [...lauf, ...rad];
+    })(),
     ...(() => {
       const alt = vo2maxAusMetrics(healthDays);
       return alt && alt.quelle !== "Garmin"

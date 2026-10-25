@@ -23,12 +23,13 @@
 import type { CSSProperties } from "react";
 import { spaltenAufteilung } from "@/lib/belegAuswahl";
 import type { GarminBestleistung, GarminSnapshot } from "@/lib/garminMetrics";
-import { formatDauer, garminVo2maxZellen } from "@/lib/garminMetrics";
+import { formatDauer, garminVo2maxZellen, rekordDisziplin } from "@/lib/garminMetrics";
 import { SCHUH_WARNSCHWELLE_KM, istSchuh } from "@/lib/garminWeekly";
 import type { GeraeteWert, Vo2Aktuell } from "@/lib/geraeteWerte";
 import { statusText } from "@/lib/garminStatus";
 import { tonKlasse, type Ton } from "@/components/analytics/klartext/Rahmen";
 import { datumPunkt } from "@/lib/svgChart";
+import { disziplinReihenfolge, laufRadFolge, ordneNachDisziplin, type Disziplin } from "@/lib/sportreihe";
 
 function uhrzeit(wert: Date | string | null | undefined, zeitzone: string | null | undefined): string | null {
   if (!wert) return null;
@@ -211,9 +212,15 @@ export type GarminPanelProps = {
   alternativ?: { vo2max?: Vo2Aktuell | null; schritte?: GeraeteWert | null } | null;
   /** RF-12: das Gewicht der Garmin-Waage nicht zeigen (lib/koerperkomposition.ts). */
   ohneGewicht?: boolean;
+  /**
+   * Die Folge der Sportarten des Athleten (lib/sportreihe.ts). Ordnet
+   * VO2max, Schwellen, Bestleistungen und Ausruestung — fuer einen Radfahrer
+   * zuerst die Rad-Werte. Ohne Angabe Laufen zuerst wie bisher.
+   */
+  reihenfolge?: readonly Disziplin[];
 };
 
-export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhinweis = null, alternativ = null, ohneGewicht = false }: GarminPanelProps) {
+export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhinweis = null, alternativ = null, ohneGewicht = false, reihenfolge = disziplinReihenfolge(null) }: GarminPanelProps) {
   const altVo2 = alternativ?.vo2max ?? null;
   const altSchritte = alternativ?.schritte ?? null;
 
@@ -261,7 +268,8 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
   }
   // Beide VO2max, sobald Garmin eine liefert — die fehlende als "—" mit Grund
   // (garminVo2maxZellen in lib/garminMetrics.ts).
-  for (const z of garminVo2maxZellen(s)) {
+  const radZuerst = laufRadFolge(reihenfolge)[0] === "ride";
+  for (const z of garminVo2maxZellen(s, radZuerst ? "ride" : "run")) {
     // Der Hinweis ("gleich wie Rad · letzter Lauf 23.08.") darf umbrechen:
     // abgeschnitten waere genau die zweite Tatsache weg.
     haupt.push(
@@ -279,9 +287,15 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
   if (s.acuteLoad != null) haupt.push({ label: "Akute Last", wert: String(Math.round(s.acuteLoad)), notiz: s.loadRatio != null ? `Verhältnis ${s.loadRatio.toFixed(2)} · Garmins Skala` : "Garmins Skala, nicht unsere" });
   if (s.enduranceScore != null) haupt.push({ label: "Endurance Score", wert: String(s.enduranceScore) });
   if (s.hillScore != null) haupt.push({ label: "Hill Score", wert: String(s.hillScore) });
-  if (s.lactateThresholdHr != null) haupt.push({ label: "Schwellenpuls", wert: String(s.lactateThresholdHr), einheit: "bpm", notiz: "Laktatschwelle" });
-  if (s.lactateThresholdPace != null) haupt.push({ label: "Schwellentempo", wert: pace(s.lactateThresholdPace), einheit: "min/km", notiz: "Laktatschwelle" });
-  if (s.ftpWatts != null) haupt.push({ label: "FTP", wert: String(s.ftpWatts), einheit: "W" });
+  // Garmins Laktatschwelle misst die Uhr beim Laufen — die Notiz sagt es,
+  // damit sie neben der FTP nicht wie ein Rad-Wert aussieht. Fuer wen Rad
+  // zuerst kommt, steht die FTP vorn.
+  const laufSchwellen: Dicht[] = [];
+  if (s.lactateThresholdHr != null) laufSchwellen.push({ label: "Schwellenpuls", wert: String(s.lactateThresholdHr), einheit: "bpm", notiz: "Laktatschwelle, Laufen" });
+  if (s.lactateThresholdPace != null) laufSchwellen.push({ label: "Schwellentempo", wert: pace(s.lactateThresholdPace), einheit: "min/km", notiz: "Laktatschwelle" });
+  const radSchwellen: Dicht[] = s.ftpWatts != null ? [{ label: "FTP", wert: String(s.ftpWatts), einheit: "W" }] : [];
+  haupt.push(...(radZuerst ? [...radSchwellen, ...laufSchwellen] : [...laufSchwellen, ...radSchwellen]));
+  // Die Prognosen gibt es nur fuers Laufen; sie stehen ohnehin am Ende.
   for (const [label, sek] of [
     ["Prognose 5 km", s.race5kSec],
     ["Prognose 10 km", s.race10kSec],
@@ -302,12 +316,14 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
 
   // ── Bestleistungen, dicht, mit der Sportart als Vorsatz ──────────────────
   // `?? []` faengt Schnappschuesse von vor der Umstellung ab.
-  const rekorde = (s.bestleistungen ?? [])
-    .slice()
-    .sort((a, b) => (a.typeId ?? 99) - (b.typeId ?? 99))
-    .map(rekordZelle);
+  // Erst nach Sportart in der Folge des Athleten, darin nach Garmins typeId.
+  const rekorde = ordneNachDisziplin(
+    (s.bestleistungen ?? []).slice().sort((a, b) => (a.typeId ?? 99) - (b.typeId ?? 99)),
+    rekordDisziplin,
+    reihenfolge,
+  ).map(rekordZelle);
 
-  const ausruestung = s.wochenblock?.schuhe ?? [];
+  const ausruestung = ordneNachDisziplin(s.wochenblock?.schuhe ?? [], (g) => (istSchuh(g) ? "lauf" : "rad"), reihenfolge);
   const radMax = Math.max(1, ...ausruestung.filter((g) => !istSchuh(g)).map((g) => g.km ?? 0));
   const hinweis = alterHinweis(s.date, heute);
   const nichts = haupt.length === 0 && tag.length === 0 && rekorde.length === 0 && ausruestung.length === 0;

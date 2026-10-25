@@ -7,7 +7,6 @@ import { formatTempo } from "@/lib/analyticsShaping";
 import { berechneExecution } from "@/lib/execution";
 import { ortszeitAusStempel } from "@/lib/time";
 import { hatSpur, type Route } from "@/lib/route";
-import { classifySport } from "@/lib/trainingLoad";
 import FormatierterText from "@/components/FormatierterText";
 import { RouteBild } from "@/components/RouteBild";
 import { STRAVA_ORANGE, VIEW_ON_STRAVA, stravaAktivitaetUrl } from "@/lib/stravaMarke";
@@ -473,7 +472,10 @@ function ActivityDetailModal({
         )}
         {d?.maxHr != null && <Zeile label="Max. Puls">{d.maxHr} bpm</Zeile>}
         {tempoText(activity) && (
-          <Zeile label={classifySport(activity.type) === "ride" ? "Ø Tempo" : "Ø Pace"}>{tempoText(activity)}</Zeile>
+          // Die Beschriftung aus dem Wert, wie tempoMitLabel: km/h ist eine
+          // Geschwindigkeit, alles andere ein Tempo — vorher hiess auch ein
+          // Schwimmtempo (/100m) "Ø Pace".
+          <Zeile label={tempoText(activity)?.endsWith("km/h") ? "Ø Geschwindigkeit" : "Ø Tempo"}>{tempoText(activity)}</Zeile>
         )}
         {activity.avgWatts != null && (
           <Zeile label="Ø Leistung">

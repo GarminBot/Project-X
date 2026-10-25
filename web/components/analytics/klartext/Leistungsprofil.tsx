@@ -131,13 +131,6 @@ export default function Leistungsprofil({
     : [];
 
   const zonenSumme = wattZonen.reduce((s, m) => s + m, 0);
-  const zonenMax = Math.max(1, ...wattZonen);
-  const zonenGrenze = (i: number) => {
-    if (ftpWatts == null) return null;
-    const unten = i === 0 ? null : Math.round(ftpWatts * PCT_FTP[i - 1]) + 1;
-    const oben = i === ZONEN_NAMEN.length - 1 ? null : Math.round(ftpWatts * PCT_FTP[i]);
-    return unten == null ? `<${oben} W` : oben == null ? `>${unten} W` : `${unten}–${oben} W`;
-  };
 
   return (
     <div className="space-y-5">
@@ -173,43 +166,61 @@ export default function Leistungsprofil({
         />
       </div>
 
-      {zonenSumme > 0 ? (
-        <div>
-          <p className="mb-2 text-[12.5px] font-medium text-ink">
-            Zeit in den Leistungszonen{" "}
-            <span className="font-normal text-muted">
-              · {dauer(zonenSumme)} aus {wattZonenFahrten} {wattZonenFahrten === 1 ? "Fahrt" : "Fahrten"} mit Watt-Zonen der Uhr
-            </span>
-          </p>
-          <ol className="grid gap-x-10 gap-y-2 md:grid-cols-2">
-            {wattZonen.map((m, i) => {
-              const pct = Math.round((m / zonenSumme) * 100);
-              const grenze = zonenGrenze(i);
-              return (
-                <li key={i} className="flex items-center gap-3 text-[12px]">
-                  <span className="w-[8.5rem] shrink-0 leading-tight">
-                    <span className="tnum text-[10.5px] uppercase text-faint">Z{i + 1} </span>
-                    <span className="text-muted">{ZONEN_NAMEN[i]}</span>
-                    {grenze ? <span className="tnum block text-[10px] text-faint">{grenze}</span> : null}
-                  </span>
-                  <span className="h-3.5 min-w-0 flex-1 overflow-hidden rounded-[2px] bg-surface-2">
-                    <span className={`block h-full rounded-[2px] ${ZONEN_FARBE[i]}`} style={{ width: `${Math.max(m > 0 ? 2 : 0, (m / zonenMax) * 100)}%` }} />
-                  </span>
-                  <span className="tnum w-[4.6rem] shrink-0 whitespace-nowrap text-right text-[11px] text-muted">
-                    {pct} %<span className="block text-[9.5px] text-faint">{dauer(m)}</span>
-                  </span>
-                </li>
-              );
-            })}
-          </ol>
-        </div>
-      ) : null}
+      {zonenSumme > 0 ? <LeistungsZonen wattZonen={wattZonen} wattZonenFahrten={wattZonenFahrten} ftpWatts={ftpWatts} /> : null}
 
       <p className="text-[12px] text-faint">
         NP ist die normalisierte Leistung der ganzen Fahrt, IF ihr Anteil an der FTP, Last die daraus gerechnete Trainingslast (h × IF² × 100). Keine Bestwertkurve über 5 s bis 20 min — die bräuchte die Watt-Zeitreihe jeder Fahrt.
         {zonenSumme === 0 ? " Zeit in den Leistungszonen erscheint, sobald die Uhr Watt-Zonen je Fahrt liefert." : ""}
         {geschaetzt > 0 ? ` ${geschaetzt} ${geschaetzt === 1 ? "Fahrt hat" : "Fahrten haben"} nur von Strava geschätzte Watt und zählt hier nicht.` : ""}
       </p>
+    </div>
+  );
+}
+
+/**
+ * Zeit in den Leistungszonen (Coggan, aus den Watt-Zonenminuten der Uhr) —
+ * hier unter "Leistung auf dem Rad" und als Reiter "Leistung" in der Zeit je
+ * Zone (Zonenverteilung.tsx). EIN Baustein, damit beide Stellen dieselben
+ * Grenzen und Farben zeigen.
+ */
+export function LeistungsZonen({ wattZonen, wattZonenFahrten, ftpWatts }: { wattZonen: number[]; wattZonenFahrten: number; ftpWatts: number | null }) {
+  const zonenSumme = wattZonen.reduce((s, m) => s + m, 0);
+  const zonenMax = Math.max(1, ...wattZonen);
+  const zonenGrenze = (i: number) => {
+    if (ftpWatts == null) return null;
+    const unten = i === 0 ? null : Math.round(ftpWatts * PCT_FTP[i - 1]) + 1;
+    const oben = i === ZONEN_NAMEN.length - 1 ? null : Math.round(ftpWatts * PCT_FTP[i]);
+    return unten == null ? `<${oben} W` : oben == null ? `>${unten} W` : `${unten}–${oben} W`;
+  };
+  return (
+    <div>
+      <p className="mb-2 text-[12.5px] font-medium text-ink">
+        Zeit in den Leistungszonen{" "}
+        <span className="font-normal text-muted">
+          · {dauer(zonenSumme)} aus {wattZonenFahrten} {wattZonenFahrten === 1 ? "Fahrt" : "Fahrten"} mit Watt-Zonen der Uhr
+        </span>
+      </p>
+      <ol className="grid gap-x-10 gap-y-2 md:grid-cols-2">
+        {wattZonen.map((m, i) => {
+          const pct = zonenSumme > 0 ? Math.round((m / zonenSumme) * 100) : 0;
+          const grenze = zonenGrenze(i);
+          return (
+            <li key={i} className="flex items-center gap-3 text-[12px]">
+              <span className="w-[8.5rem] shrink-0 leading-tight">
+                <span className="tnum text-[10.5px] uppercase text-faint">Z{i + 1} </span>
+                <span className="text-muted">{ZONEN_NAMEN[i]}</span>
+                {grenze ? <span className="tnum block text-[10px] text-faint">{grenze}</span> : null}
+              </span>
+              <span className="h-3.5 min-w-0 flex-1 overflow-hidden rounded-[2px] bg-surface-2">
+                <span className={`block h-full rounded-[2px] ${ZONEN_FARBE[i]}`} style={{ width: `${Math.max(m > 0 ? 2 : 0, (m / zonenMax) * 100)}%` }} />
+              </span>
+              <span className="tnum w-[4.6rem] shrink-0 whitespace-nowrap text-right text-[11px] text-muted">
+                {pct} %<span className="block text-[9.5px] text-faint">{dauer(m)}</span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
     </div>
   );
 }

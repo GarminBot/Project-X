@@ -23,7 +23,7 @@
 // Einheit an welchem Tag steht, bleibt Sache des Frameworks.
 
 import { classifySport, type SportBucket } from "./trainingLoad";
-import { formatPace } from "./analyticsShaping";
+import { formatTempo } from "./analyticsShaping";
 import type { PerformanceSettings } from "@/db/schema";
 
 /** Wie weit zurueck geschaut wird. Abschnitt 1: "letzte 4-8 Wochen". */
@@ -271,7 +271,10 @@ export function renderTrainingsRealitaet(r: TrainingsRealitaet, lage?: Datenlage
   ];
   for (const g of r.gruppen) {
     const teile: string[] = [`${g.anzahl}x`];
-    if (g.medianPace) teile.push(`Median-Pace ${formatPace(g.medianPace)}`);
+    // Je Sportart in ihrer Einheit (formatTempo): eine Rad-Gruppe stand hier
+    // als "Median-Pace 2:24/km" — eine Fahrt in min/km liest das Modell als
+    // Laufband und rechnet Zielbaender daraus (gefunden am 25.10.2026).
+    if (g.medianPace) teile.push(`${g.sport === "run" ? "Median-Pace" : "Median-Tempo"} ${formatTempo(g.medianPace, g.sport)}`);
     if (g.medianHf) teile.push(`Median-HF ${g.medianHf} bpm`);
     teile.push(`Median-Dauer ${g.medianDauer} Min`);
     if (g.maxDauer > g.medianDauer * 1.5) teile.push(`laengste ${g.maxDauer} Min`);

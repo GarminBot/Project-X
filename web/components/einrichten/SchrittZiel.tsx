@@ -8,6 +8,7 @@ import { useState } from "react";
 import { patchProfil } from "@/lib/actions";
 import { loescheWettkampf, speichereWettkampf } from "@/lib/einrichtenActions";
 import { ZIEL_ARTEN } from "@/lib/einrichten";
+import type { SportBeispiele } from "@/lib/sportBeispiele";
 import Navigation from "./Navigation";
 import { KNOPF_LEISE, KNOPF_PRIMAER } from "./Navigation";
 import { FELD, Kacheln, Quittung, useAktion, type Option } from "./Bausteine";
@@ -25,12 +26,15 @@ export default function SchrittZiel({
   rennen,
   sportOptionen,
   heute,
+  beispiele,
 }: {
   goal: string;
   rennen: Rennen[];
   /** Nur bei Hybrid-Athleten: Haupt- und Zweitsportarten zur Auswahl. */
   sportOptionen: Option[];
   heute: string;
+  /** Beispiele der gewaehlten Hauptsportart (lib/sportBeispiele.ts) — vorher fest ein 10-km-Ziel und ein Strassenmarathon. */
+  beispiele: Pick<SportBeispiele, "wettkampf" | "ziel" | "bestzeit">;
 }) {
   const [art, setArt] = useState<string | null>(null);
   const [text, setText] = useState(goal);
@@ -53,7 +57,8 @@ export default function SchrittZiel({
 
   function waehleArt(id: string) {
     setArt(id);
-    const vorlage = ZIEL_ARTEN.find((a) => a.id === id)?.vorlage ?? "";
+    // Die Bestzeit der eigenen Sportart (ein Radfahrer bekam eine 10-km-Laufbestzeit).
+    const vorlage = id === "bestzeit" ? beispiele.bestzeit : (ZIEL_ARTEN.find((a) => a.id === id)?.vorlage ?? "");
     if (id === "wettkampf") setFormOffen(true);
     if (!text.trim() && vorlage) {
       setText(vorlage);
@@ -101,7 +106,7 @@ export default function SchrittZiel({
           id="e-ziel"
           rows={2}
           value={text}
-          placeholder="z.B. 10 km unter 45 Minuten, oder einfach wieder regelmässig laufen"
+          placeholder={`z.B. ${beispiele.ziel}, oder einfach wieder regelmässig trainieren`}
           onChange={(e) => setText(e.target.value)}
           onBlur={() => speichereText(text)}
           className={`${FELD} leading-snug`}
@@ -150,7 +155,7 @@ export default function SchrittZiel({
 
         {formOffen ? (
           <div className="mt-3 space-y-3 rounded-2xl bg-surface border border-hairline px-4 py-4">
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name, z.B. Zürich Marathon" className={FELD} />
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder={`Name, z.B. ${beispiele.wettkampf}`} className={FELD} />
             <div className="grid grid-cols-2 gap-3">
               <input type="date" value={datum} min={heute} onChange={(e) => setDatum(e.target.value)} className={FELD} />
               {sportOptionen.length > 1 ? (

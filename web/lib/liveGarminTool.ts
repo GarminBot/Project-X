@@ -16,12 +16,13 @@
 // (siehe Kommentar dort).
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { formatTempo } from "./analyticsShaping";
+import { formatTempo, mergeDuplicateActivities } from "./analyticsShaping";
 import { garminRawGet, garminRawGetAny, restoreGarminSession } from "./garminConnect";
 import { beschreibeKalenderTag, holeKalenderTag } from "./garminKalender";
-import { fetchGarminSnapshot, formatBestleistung, formatDauer, syncGarminSnapshot, vo2maxLaufHinweis } from "./garminMetrics";
+import { fetchGarminSnapshot, formatBestleistung, formatDauer, rekordDisziplin, syncGarminSnapshot, vo2maxLaufHinweis } from "./garminMetrics";
 import { parseSchlafDetail, renderSchlafDetail } from "./garminSleep";
 import { shiftIsoDate, todayIsoZurich } from "./time";
+import { disziplinReihenfolge, hauptSportBucket, laufRadFolge, ordneNachDisziplin, type Disziplin } from "./sportreihe";
 
 export const LIVE_GARMIN_TOOL: Anthropic.Tool = {
   name: "get_live_garmin_data",
@@ -675,6 +676,29 @@ async function garminPlan(userId: string, input: LiveGarminToolInput): Promise<s
 }
 
 /** Garmins Profileinstellungen — Alter, Groesse, Zonen, Einheitensystem. */
+/**
+ * Die Folge der Sportarten des Athleten (lib/sportreihe.ts) — dieselbe wie im
+ * Kontext, damit das Werkzeug einem Radfahrer nicht wieder "VO2max Lauf"
+ * zuerst nennt. Die Einheiten braucht es nur, wo die Stunden entscheiden
+ * (Fitness ohne Zweitsportart); sonst reicht das Profil. Dynamisch geladen
+ * wie die uebrigen Repo-Zugriffe (Importkreis, tests/werkzeugImportKreis).
+ * Scheitert das Laden, gilt die Vorgabe (Laufen zuerst) — das Werkzeug soll
+ * an einer Reihenfolge nie scheitern.
+ */
+async function reihenfolgeFuer(userId: string): Promise<readonly Disziplin[]> {
+  try {
+    const repo = await import("./repo");
+    const profil = await repo.getAthleteProfile(userId);
+    const einheiten =
+      hauptSportBucket(profil.sport, profil.secondarySports) === undefined
+        ? mergeDuplicateActivities(await repo.getActivities(userId, 200), profil.sourcePriority)
+        : undefined;
+    return disziplinReihenfolge(profil.sport, { zweitsportarten: profil.secondarySports, einheiten, heute: todayIso() });
+  } catch {
+    return disziplinReihenfolge(null);
+  }
+}
+
 async function profileSettings(userId: string): Promise<string> {
   const payload = await garminRawGet(userId, `/userprofile-service/userprofile/settings`);
   if (!payload) return `Von deiner Uhr liegen keine Profileinstellungen vor.`;
@@ -686,6 +710,7 @@ async function profileSettings(userId: string): Promise<string> {
   // der Werkzeuge (Importkreis, tests/werkzeugImportKreis.test.mjs).
   const laufZahl = zahl(daten.vo2MaxRunning);
   const radZahl = zahl(daten.vo2MaxCycling);
+  const radZuerst = laufRadFolge(await reihenfolgeFuer(userId))[0] === "ride";
   let laufHinweis: string | null = null;
   if (laufZahl != null && laufZahl === radZahl) {
     const letzterLauf = await import("./repo").then((r) => r.getLetzterLauf(userId)).catch(() => undefined);
@@ -698,10 +723,16 @@ async function profileSettings(userId: string): Promise<string> {
     // waere ein bereits in Kilogramm geliefertes Feld hier "0 kg". Dieselbe
     // Regel wie in garminMetrics.ts und garminWeekly.ts, hier fehlte sie.
     gewichtKg(zahl(daten.weight)) != null ? `Gewicht ${gewichtKg(zahl(daten.weight))} kg` : null,
-    zahl(daten.vo2MaxRunning) != null ? `VO2max Lauf ${zahl(daten.vo2MaxRunning)}${laufHinweis ? ` (${laufHinweis})` : ""}` : null,
     // Die Rad-VO2max steht im selben Profil — fehlte sie hier, hiess es fuer
-    // einen Rad-Athleten wieder "nur Laufen" (17.10.2026).
-    zahl(daten.vo2MaxCycling) != null ? `VO2max Rad ${zahl(daten.vo2MaxCycling)}` : null,
+    // einen Rad-Athleten wieder "nur Laufen" (17.10.2026). Welche zuerst,
+    // sagt die Folge der Sportarten (25.10.2026).
+    ...(() => {
+      const vo2 = [
+        zahl(daten.vo2MaxRunning) != null ? `VO2max Lauf ${zahl(daten.vo2MaxRunning)}${laufHinweis ? ` (${laufHinweis})` : ""}` : null,
+        zahl(daten.vo2MaxCycling) != null ? `VO2max Rad ${zahl(daten.vo2MaxCycling)}` : null,
+      ];
+      return radZuerst ? vo2.reverse() : vo2;
+    })(),
     zahl(daten.lactateThresholdHeartRate) != null ? `Laktatschwelle ${zahl(daten.lactateThresholdHeartRate)} bpm` : null,
     daten.measurementSystem ? `Einheiten ${String(daten.measurementSystem)}` : null,
   ].filter(Boolean);
@@ -732,13 +763,19 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<s
   };
   const c = input.category;
   const alles = c === "all";
+  // Dieselbe Folge wie im Kontext und auf /analytics (lib/sportreihe.ts).
+  const reihenfolge = await reihenfolgeFuer(userId);
+  const radZuerst = laufRadFolge(reihenfolge)[0] === "ride";
+  const vo2 = [
+    snap.vo2maxRunning != null && `VO2max Lauf ${snap.vo2maxRunning}${vo2maxLaufHinweis(snap) ? ` (${vo2maxLaufHinweis(snap)})` : ""}`,
+    snap.vo2maxCycling != null && `VO2max Rad ${snap.vo2maxCycling}`,
+  ];
 
   nimm(
     alles || c === "training_status",
     [
       snap.trainingStatus && `Trainingsstatus: ${snap.trainingStatus}`,
-      snap.vo2maxRunning != null && `VO2max Lauf ${snap.vo2maxRunning}${vo2maxLaufHinweis(snap) ? ` (${vo2maxLaufHinweis(snap)})` : ""}`,
-      snap.vo2maxCycling != null && `VO2max Rad ${snap.vo2maxCycling}`,
+      ...(radZuerst ? vo2.reverse() : vo2),
       snap.fitnessAge != null && `Fitnessalter ${snap.fitnessAge}`,
       snap.acuteLoad != null && `akute Last ${Math.round(snap.acuteLoad)}`,
       snap.loadRatio != null && `Last-Verhaeltnis ${snap.loadRatio.toFixed(2)}`,
@@ -772,25 +809,35 @@ async function kennzahlen(userId: string, input: LiveGarminToolInput): Promise<s
       return t ? `${label} ${t}` : null;
     })
     .filter(Boolean);
-  nimm(alles || c === "race_predictions", prognosen.length ? `Garmin-Prognose: ${prognosen.join(", ")}` : null);
+  // Die Prognose gibt es nur fuers Laufen: wer Rad zuerst hat, liest sie nach
+  // den Schwellen, sonst davor wie bisher.
+  const prognoseText = prognosen.length ? `Garmin-Prognose (Laufen): ${prognosen.join(", ")}` : null;
+  if (!radZuerst) nimm(alles || c === "race_predictions", prognoseText);
 
+  // Garmins Laktatschwelle misst die Uhr beim Laufen — "Lauf" dabei, damit
+  // das Modell sie nicht aufs Rad uebertraegt; wer Rad zuerst hat, liest die FTP vorn.
+  const laufSchwellen = [
+    snap.lactateThresholdHr != null && `Schwellenpuls Lauf ${snap.lactateThresholdHr} bpm`,
+    snap.lactateThresholdPace != null && `Schwellenpace ${snap.lactateThresholdPace.toFixed(2)} min/km`,
+  ];
+  const radSchwellen = [snap.ftpWatts != null && `FTP ${snap.ftpWatts} W`];
   nimm(
     alles || c === "thresholds",
-    [
-      snap.lactateThresholdHr != null && `Schwellenpuls ${snap.lactateThresholdHr} bpm`,
-      snap.lactateThresholdPace != null && `Schwellenpace ${snap.lactateThresholdPace.toFixed(2)} min/km`,
-      snap.ftpWatts != null && `FTP ${snap.ftpWatts} W`,
-    ]
-      .filter(Boolean)
-      .join(", ") || null,
+    (radZuerst ? [...radSchwellen, ...laufSchwellen] : [...laufSchwellen, ...radSchwellen]).filter(Boolean).join(", ") || null,
   );
+  if (radZuerst) nimm(alles || c === "race_predictions", prognoseText);
 
   // Die Einheit wird jetzt MITGEFUEHRT statt angenommen (siehe
   // GarminBestleistung in lib/garminMetrics.ts): formatDauer hat frueher jeden
   // Rekordwert als Sekunden gelesen, also aus einem Distanzrekord eine Uhrzeit
   // gemacht. `?? []` faengt aeltere Schnappschuesse ab, die das Feld noch nicht
   // haben.
-  const prs = snap.bestleistungen ?? [];
+  // In der Folge der Sportarten (typeId 1-7 Lauf, 8-11 Rad), darin wie geliefert.
+  const prs = ordneNachDisziplin(
+    snap.bestleistungen ?? [],
+    rekordDisziplin,
+    reihenfolge,
+  );
   nimm((alles || c === "records") && prs.length > 0, `Bestleistungen: ${prs.map(formatBestleistung).join(", ")}`);
 
   if (alles) {

@@ -129,18 +129,25 @@ const plus = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`)
  * steht dabei, weil 4.2 Punkt 3 ihn verlangt: "der Athlet sieht, WARUM heute
  * dieses Format dran ist".
  */
-export function sessionVariantenBlock(a: { heute: string; level: Level; masters: boolean; tage?: number }): string {
+/**
+ * `radZuerst` (lib/sportreihe.ts, laufRadFolge): in welcher Folge Rad und Lauf
+ * je Variante stehen — die eigene Sportart des Athleten zuerst. Die
+ * Ueberschrift bleibt der Name des Abschnitts im Dokument.
+ */
+export function sessionVariantenBlock(a: { heute: string; level: Level; masters: boolean; tage?: number; radZuerst?: boolean }): string {
   const tage = a.tage ?? 14;
+  const radZuerst = a.radZuerst ?? true;
   const daten = Array.from({ length: tage }, (_, i) => plus(a.heute, i));
   const lit = daten.map((d) => `${anzeige(d)} ${litVarianteAm(d, a.level).name}`).join(" · ");
   const vo2 = daten.map((d) => `${anzeige(d)} ${vo2maxVarianteAm(d, a.level, a.masters).name}`).join(" · ");
-  const litAus = litAuswahl(a.level).map((v) => `- ${v.name}: Rad ${v.rad}; Lauf ${v.lauf}`);
+  const litAus = litAuswahl(a.level).map((v) => `- ${v.name}: ${radZuerst ? `Rad ${v.rad}; Lauf ${v.lauf}` : `Lauf ${v.lauf}; Rad ${v.rad}`}`);
   const vo2Aus = vo2maxAuswahl(a.level, a.masters).map((v) => `- ${v.name}: ${v.format} (Evidenz ${v.evidenz})`);
+  const paar = radZuerst ? "Rad/Lauf" : "Lauf/Rad";
   return [
     "## Session-Varianten Rad/Lauf (R-84, 4.2)",
     "Das Framework bestimmt den Slot (Zone, Dauer, Zweck), die Variante nur seinen Inhalt: Wochenskelett, Slot-Zweck und Zonenbudget bleiben. Ein Slot, dessen Inhalt schon feststeht (Bergintervall nach R-78, Compromised-Lauf bei Hyrox, MX-Moto, fixer Termin), bleibt, wie er ist.",
-    `Lockere Rad-/Lauf-Einheit (Z1/Z2) an diesem Datum: ${lit}`,
-    `VO2max-Einheit Rad/Lauf an diesem Datum: ${vo2}`,
+    `Lockere ${radZuerst ? "Rad-/Lauf" : "Lauf-/Rad"}-Einheit (Z1/Z2) an diesem Datum: ${lit}`,
+    `VO2max-Einheit ${paar} an diesem Datum: ${vo2}`,
     "So sehen sie aus:",
     ...litAus,
     ...vo2Aus,

@@ -66,6 +66,7 @@ import { FORMAT_KURZ } from "./textFormat";
 import { stilFuer, stilSuffix, satzzahlFuer, type ReplyLength } from "./coachStil";
 import { ladeMahlzeitenFenster, type MahlzeitenFenster } from "./mahlzeitenFenster";
 import { vornameOderNull } from "./vorname";
+import { sportBeispiele } from "./sportBeispiele";
 import { jungerVerlauf, renderProaktivVerlauf, PROAKTIV_VERLAUF_HINWEIS, type VerlaufsZeile } from "./proaktivVerlauf";
 import { cmjAbweichung, hatMorgenCheck, morgenCheckZeile } from "./morgenCheck";
 
@@ -82,7 +83,9 @@ import { cmjAbweichung, hatMorgenCheck, morgenCheckZeile } from "./morgenCheck";
 // mussten den Namen weiter aus dem Kontext uebernehmen — genau der Weg, auf
 // dem der "Finn"-Wackler entstand), und im schlechtesten Fall haette das
 // Modell den fremden Beispielnamen als Anrede aufgegriffen.
-const briefingInstruction = (vorname: string | null, laenge: ReplyLength) => `Schreib ihm jetzt die Morgennachricht. Du schreibst als Erster, er hat dich nichts gefragt.
+// `ausruestung` aus lib/sportBeispiele.ts: die Rueckfrage vor einer Reise nennt, was zur
+// eigenen Sportart gehoert — vorher fragte sie auch eine Radfahrerin nach Laufschuhen.
+const briefingInstruction = (vorname: string | null, laenge: ReplyLength, ausruestung: string) => `Schreib ihm jetzt die Morgennachricht. Du schreibst als Erster, er hat dich nichts gefragt.
 
 So baust du sie:
 1. Kurzer Gruss mit seinem Vornamen${vorname ? ` — er heisst exakt »${vorname}«, uebernimm diese Schreibweise Buchstabe fuer Buchstabe, nie nach Gehoer` : " aus dem Athletenprofil — Buchstabe fuer Buchstabe so geschrieben, wie er dort steht, nie nach Gehoer"}. Passend zur UHRZEIT unten: ist es laengst nicht mehr Morgen, gruesse entsprechend und tu nicht so, als waere es frueh — sag notfalls kurz, dass du dich heute spaeter meldest.
@@ -97,11 +100,11 @@ So baust du sie:
 7. Eine kurze, echte Rueckfrage, WENN sie etwas bringt: wie sich die Beine anfuehlen, ob die geplante Zeit passt, wie ein Training gestern war, das noch keine Bewertung hat. Hat er gerade nichts zu beantworten, lass sie weg — eine Pflichtfrage jeden Morgen nervt. Steht die Karte mit den vier Zahlen darunter, reicht das als Rueckfrage: nicht beides.
 
 Regeln:
-- Steht im "## Kalender"-Block unter "Erkannte Abwesenheiten" etwas, das INNERHALB DER NAECHSTEN DREI TAGE beginnt, sprich es genau EINMAL an — als Rueckfrage, nicht als Feststellung ("Ab Donnerstag bist du drei Tage unterwegs, oder? Soll ich den Longrun vorziehen?"). Frag mit, ob er die Laufschuhe dabei hat. Beginnt es spaeter oder steht dort nichts, erwaehne es gar nicht. Behaupte NIE, dass er verreist — die Erkennung kann sich irren, er weiss es besser als du.
+- Steht im "## Kalender"-Block unter "Erkannte Abwesenheiten" etwas, das INNERHALB DER NAECHSTEN DREI TAGE beginnt, sprich es genau EINMAL an — als Rueckfrage, nicht als Feststellung ("Ab Donnerstag bist du drei Tage unterwegs, oder? Soll ich die lange Einheit vorziehen?"). Frag mit, ob er ${ausruestung} dabei hat. Beginnt es spaeter oder steht dort nichts, erwaehne es gar nicht. Behaupte NIE, dass er verreist — die Erkennung kann sich irren, er weiss es besser als du.
 - Unter [zahlen] steht der "Tagesstatus" (GRUEN/GELB/ROT), im Kontext darunter der Block "Gate fuer die naechsten Einheiten" mit der Empfehlung fuer heute. Beides ist bereits fertig gerechnet. Uebernimm die Aussage, aber in Alltagssprache: sag nicht "Status GELB", sondern was es fuer ihn heisst. Steht dort ein Downgrade, sprich es an und biete es an, statt es zu verordnen.
 - Pflichtblick in "## Ueberlastungs-Pruefung" und "## Trainingslast", BEVOR du die heutige Einheit empfiehlst. Faellt die Form seit mehreren Tagen bei GLEICHZEITIG abweichenden HRV-/Ruhepuls-Werten, empfiehlst du eine geplante HARTE Einheit nicht stur, sondern sprichst die Ermuedung an und bietest an, sie zu kuerzen oder zu verschieben.
 - ${PROAKTIV_WERKZEUG_HINWEIS}
-- Eine lockere Grundlageneinheit — auch ein langer Longrun — nimmst du NIE allein wegen der Form zurueck (Abschnitt 16.1). Negative Form ist im Aufbau der Normalfall; entscheidend ist die Richtung ueber mehrere Tage, und die steht im Trainingslast-Block.
+- Eine lockere Grundlageneinheit — auch eine lange (Longrun, lange Ausfahrt) — nimmst du NIE allein wegen der Form zurueck (Abschnitt 16.1). Negative Form ist im Aufbau der Normalfall; entscheidend ist die Richtung ueber mehrere Tage, und die steht im Trainingslast-Block.
 - ${PROAKTIV_VERLAUF_HINWEIS} Ein gestriges Training erwaehnst du nur, wenn es fuer HEUTE etwas aendert.
 - Nenne NIE eine Geraetemarke (Abschnitt 5.6). Sag "deine Uhr", "dein Schlaf-Tracking", "deine Herzfrequenzdaten" — nie den Herstellernamen, egal woher die Daten stammen.
 - Zahlen IMMER als Ziffern (8.4 h, 45 bpm) — nie ausgeschrieben, nie Ziffer fuer Ziffer verlesen.
@@ -576,7 +579,7 @@ export async function sendMorningBriefing(
       // Aufforderung, beide zu verwenden. Der Schnitt liegt in lib/vorname.ts,
       // damit Morgengruss, Willkommensnachricht und Dashboard dieselbe Anrede
       // benutzen.
-      briefingInstruction(vornameOderNull(profile.name), stilFuer(profile).length) +
+      briefingInstruction(vornameOderNull(profile.name), stilFuer(profile).length, sportBeispiele(profile.sport).ausruestung) +
       zusatz;
 
     // Seit dem 30.08. mit einer Werkzeug-Runde (lib/proaktivRunde.ts) statt

@@ -55,6 +55,9 @@ function Zelle({ s, z, children, className = "" }: { s: 0 | 1 | 2; z: 0 | 1 | 2 
   return <div className={`${SPALTE[s]} ${ZEILE[z]} ${className}`}>{children}</div>;
 }
 
+// Tailwind kennt nur woertlich stehende Klassen — deshalb eine feste Liste.
+const ANTEIL_DECKKRAFT = ["opacity-100", "opacity-55", "opacity-35", "opacity-20"];
+
 export default function Heute({
   readiness,
   garminReadiness,
@@ -65,6 +68,7 @@ export default function Heute({
   strain,
   sportSplit,
   schwellen,
+  radZuerst = false,
 }: {
   readiness: TrainingReadiness;
   /** Garmins eigener Wert von heute, falls die Uhr einen liefert. */
@@ -74,9 +78,12 @@ export default function Heute({
   rampRate: number;
   monotony: number | null;
   strain: number | null;
-  sportSplit: { ridePct: number; runPct: number } | null;
+  /** Anteile je Sportart der letzten 7 Tage, in der Folge des Profils (lib/sportreihe.ts). */
+  sportSplit: { name: string; pct: number }[] | null;
   /** Fuer die Erklaerung der Tageslast (welcher Schwellenpuls). */
   schwellen?: PerformanceSettings | null;
+  /** Rad-Schwellenpuls zuerst nennen (lib/sportreihe.ts). */
+  radZuerst?: boolean;
 }) {
   const lastLage: Ton | null = acwr > 1.3 ? "schlecht" : acwr < 0.8 ? "warn" : "gut";
   const lastWort = acwr > 1.3 ? "zu viel auf einmal" : acwr < 0.8 ? "unter der Norm" : "im sicheren Bereich";
@@ -176,7 +183,7 @@ export default function Heute({
       {/* ── Spalte 3: Belastungs-Balance ───────────────────────────────── */}
       <div className="md:contents">
         <Zelle s={2} z={0}>
-          <Titel titel="Belastungs-Balance" info={ERKLAERUNG.loadRatio({ schwellen })} hinweis={<span className={tonKlasse(lastLage)}>{lastWort}</span>} />
+          <Titel titel="Belastungs-Balance" info={ERKLAERUNG.loadRatio({ schwellen, radZuerst })} hinweis={<span className={tonKlasse(lastLage)}>{lastWort}</span>} />
         </Zelle>
         <Zelle s={2} z={1}>
           {/* Die Load Ratio auf derselben Skala wie die zwei Balken daneben:
@@ -208,13 +215,19 @@ export default function Heute({
                 Sport-Anteil, letzte 7 Tage
                 <Erklaerung zu="Sport-Anteil" {...ERKLAERUNG.sportAnteil()} />
               </p>
+              {/* Die eigene Sportart voll, jede weitere heller — vorher fest
+                  Rad voll und Laufen blass, auch fuer Laeufer. */}
               <div className="flex h-2 overflow-hidden rounded-full" aria-hidden="true">
-                <span style={{ width: `${sportSplit.ridePct}%` }} className="bg-brand" />
-                <span style={{ width: `${sportSplit.runPct}%` }} className="bg-brand opacity-45" />
+                {sportSplit.map((t, i) => (
+                  <span key={t.name} style={{ width: `${t.pct}%` }} className={`bg-brand ${ANTEIL_DECKKRAFT[Math.min(i, ANTEIL_DECKKRAFT.length - 1)]}`} />
+                ))}
               </div>
-              <p className="tnum mt-1 flex justify-between text-[10.5px] text-faint">
-                <span>Rad {sportSplit.ridePct} %</span>
-                <span>Laufen {sportSplit.runPct} %</span>
+              <p className="tnum mt-1 flex flex-wrap justify-between gap-x-3 text-[10.5px] text-faint">
+                {sportSplit.map((t) => (
+                  <span key={t.name}>
+                    {t.name} {t.pct} %
+                  </span>
+                ))}
               </p>
             </div>
           ) : null}

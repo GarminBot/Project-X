@@ -45,7 +45,10 @@ test("jeder Zeitraum-Link haelt die Seite an Ort und Stelle", () => {
 });
 
 test("der Untertitel verspricht den Zeitraum nicht mehr fuer die ganze Seite", () => {
-  const kopf = seite.slice(0, stelle("</header>", "das Ende des Kopfbereichs"));
+  // Ab dem <header>, nicht ab Dateianfang: Abschnitte, die vor dem return als
+  // Konstanten stehen (Prognose, Rad-Leistung — Reihenfolge je Sportart),
+  // tragen ihren Zeitraum zu Recht und stehen nicht im Kopf.
+  const kopf = seite.slice(stelle("<header", "der Kopfbereich"), stelle("</header>", "das Ende des Kopfbereichs"));
   assert.doesNotMatch(kopf, /\{zeitraumText\}/, "der Kopf behauptet keinen Zeitraum mehr");
   assert.match(kopf, /heutiger Stand/, "und sagt stattdessen, was oben steht");
 });

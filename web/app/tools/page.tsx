@@ -88,7 +88,9 @@ export default async function ToolsPage() {
       case "pace":
         return <PaceRechner key={id} />;
       case "hfZonen":
-        return <ZonenRechner key={id} disziplinen={sport === "triathlon" ? [zonenLauf, zonenRad] : radSport ? [zonenRad] : [zonenLauf]} />;
+        // Langlauf rechnet mit dem Lauf-Schwellenpuls, heisst aber Langlauf — wie
+        // der Feldtest daneben (vorher stand dort "Laufen").
+        return <ZonenRechner key={id} disziplinen={sport === "triathlon" ? [zonenLauf, zonenRad] : radSport ? [zonenRad] : sport === "ski" ? [{ ...zonenLauf, label: "Langlauf" }] : [zonenLauf]} />;
       case "prognose":
         return <PrognoseRechner key={id} />;
       case "feldtest":

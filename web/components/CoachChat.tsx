@@ -32,12 +32,9 @@ type Msg = {
 // "Mein Knie zwickt ein bisschen."; ein Klick darauf schrieb dem Coach eine
 // Verletzung zu, die es nicht gab, und der Athlet hielt es später für eine
 // Halluzination des Modells. Jetzt nur noch Fragen, keine Aussagen.
-const suggestions = [
-  "Wie war meine Woche?",
-  "Wie erholt bin ich gerade?",
-  "Was soll ich vor dem Longrun essen?",
-  "Passt der Plan diese Woche noch?",
-];
+// Die Essensfrage kommt aus der eigenen Sportart (lib/sportBeispiele.ts) —
+// vorher fragte auch eine Radfahrerin "vor dem Longrun".
+const vorschlaege = (essenFrage: string) => ["Wie war meine Woche?", "Wie erholt bin ich gerade?", essenFrage, "Passt der Plan diese Woche noch?"];
 
 const MAX_ATTACHMENTS = 3;
 const MAX_PDF_BYTES = 4 * 1024 * 1024;
@@ -113,7 +110,10 @@ export default function CoachChat({
   einstellungen,
   rpeStand,
   morgenKarten,
+  essenFrage,
 }: {
+  /** Die Essensfrage unter den Vorschlaegen, je Sportart (lib/sportBeispiele.ts). */
+  essenFrage: string;
   /**
    * Die Morgen-Karten im Verlauf ([[morgencheck: …]]) je Tag: was gewaehlt
    * ist und ob sie sich noch beantworten laesst (lib/morgenCheck.ts).
@@ -513,7 +513,7 @@ export default function CoachChat({
           vom eigentlichen Gespraech ablenken. */}
       {messages.length <= 1 && letzteMarker.chips.length === 0 && !letzteMarker.verbinden && (
         <div className="mb-3 flex flex-wrap gap-2">
-          {suggestions.map((s) => (
+          {vorschlaege(essenFrage).map((s) => (
             <button key={s} onClick={() => send(s)} className={chip}>
               {s}
             </button>

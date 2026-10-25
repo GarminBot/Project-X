@@ -14,6 +14,7 @@ import { todayIsoIn } from "@/lib/time";
 import { briefingLage } from "@/lib/briefingLage";
 import CoachEinstellungen, { type MessengerZeile } from "@/components/coach/CoachEinstellungen";
 import ScrollZuAnbieter from "@/components/ScrollZuAnbieter";
+import { sportBeispiele } from "@/lib/sportBeispiele";
 
 export const metadata = { title: "Coach" };
 
@@ -59,13 +60,15 @@ export default async function CoachPage({
   // deshalb darf sie ruhig konkret sein. Ein blosses "Was liegt dir auf dem
   // Herzen?" ist das Erste, was zehn neue Tester vom Coach sehen, und sagt
   // ihnen weder, dass er sie kennt, noch was sie hier fragen können.
+  // Beispiele der eigenen Sportart (lib/sportBeispiele.ts): vorher war es auch fuer Radfahrer ein Lauf.
+  const beispiele = sportBeispiele(profile.sport);
   const greeting =
     history.length === 0
         ? `Hey ${profile.name}! Schön, dass du da bist.\n\n` +
           (profile.goal
             ? `Dein Ziel habe ich: ${profile.goal}. Deinen Plan dafür findest du unter Trainingsplan — sag mir einfach, wenn etwas nicht passt, dann ändere ich ihn direkt.\n\n`
             : `Sag mir, worauf du hinarbeitest, dann bauen wir den Plan darauf auf.\n\n`) +
-          `Du kannst mir alles erzählen, was mit deinem Training zu tun hat: wie ein Lauf war, dass du krank bist, was du gegessen hast, wann du keine Zeit hast. Ich trage das ein und passe an — du musst nichts selbst pflegen.`
+          `Du kannst mir alles erzählen, was mit deinem Training zu tun hat: ${beispiele.wieWar}, dass du krank bist, was du gegessen hast, wann du keine Zeit hast. Ich trage das ein und passe an — du musst nichts selbst pflegen.`
         : `Hey ${profile.name}! Was liegt dir auf dem Herzen?`;
 
   // Leere Nachrichten rausfiltern: eine leere Assistant-Antwort im Verlauf
@@ -145,6 +148,7 @@ export default async function CoachPage({
       morgenAktiv={profile.morningBriefingEnabled}
       morgenZeit={profile.morningBriefingTime ?? ""}
       morgenLage={morgenLage}
+      anweisungBeispiel={beispiele.anweisung}
     />
   );
 
@@ -156,6 +160,7 @@ export default async function CoachPage({
       {code ? <ScrollZuAnbieter id="coach-telegram" /> : null}
     <CoachChat
       einstellungen={einstellungen}
+      essenFrage={beispiele.essenFrage}
       initialMessages={filteredHistory.map((m) => ({
         role: m.role as "user" | "assistant",
         content: m.content,

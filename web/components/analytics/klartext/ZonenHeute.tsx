@@ -11,12 +11,14 @@
  * ihre eigene Spaltenbreite, und Z1 Laufen stand nicht ueber Z1 Rad.
  */
 
+import { Fragment, type ReactNode } from "react";
 import type { PerformanceSettings, ZoneCeilings } from "@/db/schema";
 import { MitErklaerung, type ErklaerungText } from "@/components/Erklaerung";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { paceBereiche, paceZonenGrenzen } from "@/lib/paceZonen";
 import { schwellenHerkunft } from "@/lib/thresholds";
 import { paceMinSek } from "@/lib/zeitformat";
+import { disziplinReihenfolge, ordneNachDisziplin, type Disziplin } from "@/lib/sportreihe";
 
 // Die Tabellen liegen in lib/uhr/zielUmrechnung.ts: dieselben Zahlen steuern
 // dort die Umrechnung der Uhr-Ziele (Watt <-> Puls ueber die Zone). Eine
@@ -79,7 +81,13 @@ function Reihe({ titel, meta, zellen, spalten, info }: { titel: string; meta: st
   );
 }
 
-export default function ZonenHeute({ settings }: { settings: PerformanceSettings | null }) {
+/**
+ * `reihenfolge` aus lib/sportreihe.ts: die Reihen stehen je Sportart
+ * beisammen (Puls, dann Pace bzw. Leistung), die eigene Sportart zuerst —
+ * vorher fest Puls Rad, Puls Laufen, Pace Laufen, Leistung Rad, und fuer einen
+ * Radfahrer stand die FTP hinter zwei Laufreihen.
+ */
+export default function ZonenHeute({ settings, reihenfolge = disziplinReihenfolge(null) }: { settings: PerformanceSettings | null; reihenfolge?: readonly Disziplin[] }) {
   const rad = hfZonen(settings?.lthrRide, settings?.customZones?.ride);
   const lauf = hfZonen(settings?.lthrRun, settings?.customZones?.run);
   const pace = paceZonenGrenzen(settings?.thresholdPaceMinPerKm);
@@ -114,9 +122,14 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
   const spalten = leistungZellen ? LEISTUNG_NAMEN.length : ZONEN_NAMEN.length;
   const herkunft = (feld: "lthrRide" | "lthrRun" | "ftpWatts" | "thresholdPaceMinPerKm") => schwellenHerkunft(settings, feld) ?? "";
 
-  return (
-    <div className="space-y-5">
-      {rad ? (
+  // Je Sportart erst der Puls, dann ihre eigene Groesse; die Sportarten in
+  // der Folge des Profils (stabil sortiert, siehe ordneNachDisziplin).
+  const reihen: { key: string; disziplin: Disziplin; inhalt: ReactNode }[] = [];
+  if (rad)
+    reihen.push({
+      key: "hf-rad",
+      disziplin: "rad",
+      inhalt: (
         <Reihe
           titel="Herzfrequenz, Rad"
           info={ERKLAERUNG.zonenPuls({ sport: "Rad", lthr: settings?.lthrRide, eigene: Boolean(settings?.customZones?.ride?.z1Max) })}
@@ -124,8 +137,15 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
           zellen={hfZellen(rad)}
           spalten={spalten}
         />
-      ) : null}
-      {lauf ? (
+      ),
+    });
+  if (leistungZellen)
+    reihen.push({ key: "leistung-rad", disziplin: "rad", inhalt: <Reihe titel="Leistung, Rad" meta={`FTP ${ftp} W · ${herkunft("ftpWatts")} · Zonen nach Coggan`} zellen={leistungZellen} spalten={spalten} /> });
+  if (lauf)
+    reihen.push({
+      key: "hf-lauf",
+      disziplin: "lauf",
+      inhalt: (
         <Reihe
           titel="Herzfrequenz, Laufen"
           info={ERKLAERUNG.zonenPuls({ sport: "Laufen", lthr: settings?.lthrRun, eigene: Boolean(settings?.customZones?.run?.z1Max) })}
@@ -133,8 +153,13 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
           zellen={hfZellen(lauf)}
           spalten={spalten}
         />
-      ) : null}
-      {paceZellen ? (
+      ),
+    });
+  if (paceZellen)
+    reihen.push({
+      key: "pace-lauf",
+      disziplin: "lauf",
+      inhalt: (
         <Reihe
           titel="Pace, Laufen"
           info={ERKLAERUNG.zonenPace({ schwellenpace: settings?.thresholdPaceMinPerKm })}
@@ -142,8 +167,14 @@ export default function ZonenHeute({ settings }: { settings: PerformanceSettings
           zellen={paceZellen}
           spalten={spalten}
         />
-      ) : null}
-      {leistungZellen ? <Reihe titel="Leistung, Rad" meta={`FTP ${ftp} W · ${herkunft("ftpWatts")} · Zonen nach Coggan`} zellen={leistungZellen} spalten={spalten} /> : null}
+      ),
+    });
+
+  return (
+    <div className="space-y-5">
+      {ordneNachDisziplin(reihen, (r) => r.disziplin, reihenfolge).map((r) => (
+        <Fragment key={r.key}>{r.inhalt}</Fragment>
+      ))}
       <p className="text-[12px] text-faint">Feste Bänder um deine Schwellen — sie ändern sich nicht mit der Tagesform. Gleiche Zone, gleiche Spalte: Z1 steht über Z1, bei der Pace ist Z1 die langsamste.</p>
     </div>
   );

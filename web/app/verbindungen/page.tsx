@@ -2,6 +2,8 @@ import Link from "next/link";
 import AppleHealthConnect, { type AlterEingang } from "@/components/AppleHealthConnect";
 import CalendarAccessPanel, { type KalenderAnzeige } from "@/components/CalendarAccessPanel";
 import { sportLabel, type Sport } from "@/lib/framework";
+import { sportBeispiele } from "@/lib/sportBeispiele";
+import { disziplinReihenfolge, laufRadFolge } from "@/lib/sportreihe";
 import BackgroundCheckStatus from "@/components/BackgroundCheckStatus";
 import SourcePriorityPanel from "@/components/SourcePriorityPanel";
 import StravaPushSetup from "@/components/StravaPushSetup";
@@ -431,6 +433,10 @@ export default async function VerbindungenPage({
     getStravaBeschreibungLage(user.sub),
   ]);
   const stravaBeschreibungAn = stravaLage?.an ?? true;
+  // Beispiel und Hinweise in der eigenen Sportart (lib/sportBeispiele.ts,
+  // lib/sportreihe.ts) — vorher fuer alle ein Longrun und die Schwellenpace.
+  const beispiele = sportBeispiele(profile.sport);
+  const radZuerst = laufRadFolge(disziplinReihenfolge(profile.sport, { zweitsportarten: profile.secondarySports }))[0] === "ride";
   const byProvider = new Map(connections.map((c) => [c.provider, c]));
   // Zeile da UND Einrichtung durch (lib/verbindungsLage.ts). Eine reine
   // Existenzpruefung reicht nicht: Apple Health hat seine Zeile schon, sobald
@@ -765,7 +771,7 @@ export default async function VerbindungenPage({
                 </div>
                 <div className="max-w-[80ch] space-y-1 text-[12px] leading-snug text-faint">
                   <p>So steht es danach unter deiner Aktivität, auf Strava bearbeitbar wie jede Beschreibung:</p>
-                  <p className="whitespace-pre-line border-l-2 border-hairline pl-2 text-muted">{baueBlock("Longrun Zone 1-2")}</p>
+                  <p className="whitespace-pre-line border-l-2 border-hairline pl-2 text-muted">{baueBlock(beispiele.einheit)}</p>
                   <p>
                     Nur der Name der Einheit, nie Puls oder andere Messwerte. Was du selbst dazuschreibst, bleibt stehen;
                     ändern oder entfernen kannst du es in der Karte einer Einheit auf dem Dashboard oder im Chat.
@@ -909,8 +915,8 @@ export default async function VerbindungenPage({
                       Uhr nichts an</strong>, obwohl bei uns alles grün aussieht.
                     </li>
                     <li>
-                      Deine Schwellenwerte müssen auch in Intervals stehen. Fehlt dort die Schwellenpace, lässt Intervals die
-                      Tempo-Vorgaben beim Export weg und die Schritte landen ohne Ziel auf der Uhr.
+                      Deine Schwellenwerte müssen auch in Intervals stehen. Fehlt dort {radZuerst ? "die FTP" : "die Schwellenpace"}, lässt Intervals die
+                      {radZuerst ? " Leistungs-Vorgaben" : " Tempo-Vorgaben"} beim Export weg und die Schritte landen ohne Ziel auf der Uhr.
                     </li>
                   </ol>
                   <form action={connectIntervalsAction} className="flex flex-wrap items-end gap-2">

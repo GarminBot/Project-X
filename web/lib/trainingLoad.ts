@@ -48,6 +48,7 @@ const RIDE_WORDS = ["bik", "cycl", "ride", "rad", "velo", "mtb", "mountain", "sp
 // liefe beim naechsten Zusatz hier still auseinander.
 export const RUN_WORDS = ["run", "lauf", "jog", "trail"];
 const SWIM_WORDS = ["swim", "schwimm", "pool", "open_water"];
+const SKI_WORDS = ["langlauf", "ski"];
 
 export function classifySport(type: string): SportBucket {
   const t = type.toLowerCase();
@@ -56,6 +57,12 @@ export function classifySport(type: string): SportBucket {
   // kuenftigen Ergaenzungen, die sich ueberschneiden koennten.
   if (SWIM_WORDS.some((w) => t.includes(w))) return "swim";
   if (RIDE_WORDS.some((w) => t.includes(w))) return "ride";
+  // Langlauf VOR den Lauf-Woertern: "Skilanglauf" (COROS) und "Langlauf"
+  // enthalten "lauf" und waren deshalb Laeufe — mit min/km-Tempo, Lauf-Zonen
+  // und in der Laufprognose (gefunden am 25.10.2026). Ski ist "other" wie bei
+  // Garmin, Strava, Apple, Polar und WHOOP; die Disziplin "Langlauf" benennt
+  // lib/sportreihe.ts ueber sportFamilie.
+  if (SKI_WORDS.some((w) => t.includes(w))) return "other";
   if (RUN_WORDS.some((w) => t.includes(w))) return "run";
   return "other";
 }

@@ -26,6 +26,7 @@ import { garminRawGetAny } from "./garminConnect";
 import { fetchGarminWeekly, gewichtKgAusGarmin, renderSchuhWarnung, type GarminWochenblock } from "./garminWeekly";
 import { RHR_DEVICE } from "./restingHrMethod";
 import { shiftIsoDate } from "./time";
+import { disziplinReihenfolge, laufRadFolge, ordneNachDisziplin, type Disziplin } from "./sportreihe";
 import { formatWert } from "./svgChart";
 import { lesePrognoseVerlauf, lesePrognoseVerlaufStand, nachladeZeitraum, prognoseNachladenFaellig, type PrognoseVerlaufStand } from "./prognoseVerlauf";
 
@@ -615,18 +616,23 @@ export type Vo2maxZelle = {
  * Das Dashboard nimmt das bewusst NICHT: dort kostet ein Feld ohne Wert keinen
  * Platz (lib/belegAuswahl.ts, Regel 2). Dort sorgt garminVo2maxRaenge dafuer,
  * dass die vorhandene Zahl ihren Platz behaelt.
+ *
+ * `hauptSport` (hauptSportBucket, lib/sportreihe.ts): bei "ride" steht Rad
+ * vor Laufen (25.10.2026) — vorher immer Laufen zuerst, auch fuer Radfahrer.
  */
 export function garminVo2maxZellen(
   s: Pick<GarminSnapshot, "vo2maxRunning" | "vo2maxCycling" | "date" | "letzterLauf"> | null | undefined,
+  hauptSport?: "run" | "ride",
 ): Vo2maxZelle[] {
   if (!s || (s.vo2maxRunning == null && s.vo2maxCycling == null)) return [];
-  return [
+  const zellen: Vo2maxZelle[] = [
     // Kurz, weil die Notiz in der Zelle einzeilig abgeschnitten wird. Garmin
     // rechnet die Lauf-VO2max aus Laeufen draussen mit Puls, die Rad-VO2max
     // nur aus Fahrten mit Leistungsmesser.
     { label: "VO2max Laufen", wert: s.vo2maxRunning, leerGrund: "braucht Läufe draussen", hinweis: vo2maxLaufHinweis(s) },
     { label: "VO2max Rad", wert: s.vo2maxCycling, leerGrund: "braucht Fahrten mit Watt", hinweis: null },
   ];
+  return hauptSport === "ride" ? zellen.reverse() : zellen;
 }
 
 /** Rang der VO2max-Zellen in der Belegzeile (kleiner = wichtiger, lib/belegAuswahl.ts). */
@@ -1157,6 +1163,18 @@ export function formatDauer(sekunden: number | null): string | null {
 }
 
 /**
+ * Zu welcher Disziplin eine Bestleistung gehoert (Garmins typeId 1-7 Lauf,
+ * 8-11 Rad, der Rest Alltag) — fuer die Folge der Sportarten
+ * (lib/sportreihe.ts) im Kontext, im Live-Werkzeug und auf /analytics.
+ */
+export function rekordDisziplin(pr: Pick<GarminBestleistung, "typeId">): "lauf" | "rad" | null {
+  const t = pr.typeId ?? -1;
+  if (t >= 1 && t <= 7) return "lauf";
+  if (t >= 8 && t <= 11) return "rad";
+  return null;
+}
+
+/**
  * Einen Rekord lesbar machen — OHNE seine Einheit anzunehmen.
  *
  * Genau hier steckte der Fehler: `formatDauer(wert)` hat jeden Rekordwert als
@@ -1189,19 +1207,33 @@ export function formatBestleistung(pr: GarminBestleistung): string {
  */
 export function renderGarminSnapshot(
   snap: GarminSnapshot | null,
-  opts: { ohneTageszaehler?: boolean; nurStabil?: boolean } = {},
+  opts: {
+    ohneTageszaehler?: boolean;
+    nurStabil?: boolean;
+    /**
+     * Die Folge der Sportarten des Athleten (lib/sportreihe.ts). Kommt Rad vor
+     * Laufen, stehen VO2max Rad, die FTP und die Rad-Rekorde vorn und die
+     * Laufprognose am Ende des Blocks — dieselbe Ordnung wie auf /analytics.
+     * Das Modell nennt die erste Zahl erfahrungsgemaess zuerst.
+     */
+    reihenfolge?: readonly Disziplin[];
+  } = {},
 ): string {
   if (!snap) return "";
   const zeilen: string[] = [];
+  const reihenfolge = opts.reihenfolge ?? disziplinReihenfolge(null);
+  const radZuerst = laufRadFolge(reihenfolge)[0] === "ride";
 
   const leistung: string[] = [];
+  const vo2: string[] = [];
   if (snap.vo2maxRunning != null) {
     // Mit Hinweis, wenn Garmin die Rad-Zahl auch als Laufwert fuehrt — sonst
     // liest der Coach daraus eine Laufform, die nie gemessen wurde.
     const hinweis = vo2maxLaufHinweis(snap);
-    leistung.push(`VO2max Lauf ${snap.vo2maxRunning}${hinweis ? ` (${hinweis})` : ""}`);
+    vo2.push(`VO2max Lauf ${snap.vo2maxRunning}${hinweis ? ` (${hinweis})` : ""}`);
   }
-  if (snap.vo2maxCycling != null) leistung.push(`VO2max Rad ${snap.vo2maxCycling}`);
+  if (snap.vo2maxCycling != null) vo2.push(`VO2max Rad ${snap.vo2maxCycling}`);
+  leistung.push(...(radZuerst ? vo2.reverse() : vo2));
   // Gerundet: Garmin liefert das Fitnessalter mit voller Gleitkomma-Genauigkeit,
   // im Kontext stand deshalb "Fitnessalter 44.85482415530478". Das ist eine
   // vorgetaeuschte Genauigkeit (und kostet bei jeder Nachricht Zeichen) —
@@ -1246,7 +1278,10 @@ export function renderGarminSnapshot(
       return t ? `${label} ${t}` : null;
     })
     .filter(Boolean);
-  if (prognose.length) zeilen.push(`- Garmin-Prognose: ${prognose.join(", ")}`);
+  // Die Prognose gibt es nur fuers Laufen: wer Rad zuerst hat, liest sie am
+  // Ende des Blocks (unten), sonst hier wie bisher.
+  const prognoseZeile = prognose.length ? `- Garmin-Prognose (Laufen): ${prognose.join(", ")}` : null;
+  if (prognoseZeile && !radZuerst) zeilen.push(prognoseZeile);
 
   // Belastungsvertraeglichkeit steht hier BEWUSST NICHT.
   //
@@ -1279,9 +1314,13 @@ export function renderGarminSnapshot(
   // `?? []` wie an allen anderen Lesestellen: der Schnappschuss ist jsonb,
   // ein aelterer Stand ohne dieses Feld liess hier den GANZEN Chat mit einem
   // 500er scheitern (und die Post-Workout-Nachricht gleich mit).
-  const rekorde = (snap.bestleistungen ?? [])
-    .filter((b) => b.einheit === "sekunden" || b.einheit === "meter" || b.einheit === "hoehenmeter" || b.einheit === "watt")
-    .map(formatBestleistung);
+  // In der Folge der Sportarten (Garmins typeId 1-7 Lauf, 8-11 Rad), darin
+  // wie geliefert — fuer einen Radfahrer zuerst die Rad-Rekorde.
+  const rekorde = ordneNachDisziplin(
+    (snap.bestleistungen ?? []).filter((b) => b.einheit === "sekunden" || b.einheit === "meter" || b.einheit === "hoehenmeter" || b.einheit === "watt"),
+    rekordDisziplin,
+    reihenfolge,
+  ).map(formatBestleistung);
   if (rekorde.length) zeilen.push(`- Bestleistungen: ${rekorde.join(" | ")}`);
 
   // Atemfrequenz und SpO2 der NACHT — bewusst hier im stabilen Block und
@@ -1305,11 +1344,15 @@ export function renderGarminSnapshot(
   if (snap.spo2Avg != null) nacht.push(`SpO2 ${Math.round(snap.spo2Avg)}%`);
   if (nacht.length) zeilen.push(`- ${nacht.join(", ")}`);
 
-  const schwellen: string[] = [];
-  if (snap.lactateThresholdHr != null) schwellen.push(`Schwellenpuls ${snap.lactateThresholdHr} bpm`);
-  if (snap.lactateThresholdPace != null) schwellen.push(`Schwellenpace ${snap.lactateThresholdPace.toFixed(2)} min/km`);
-  if (snap.ftpWatts != null) schwellen.push(`FTP ${snap.ftpWatts} W`);
+  // Garmins Laktatschwelle misst die Uhr beim Laufen — "Lauf" dabei, damit das
+  // Modell sie nicht aufs Rad uebertraegt. Wer Rad zuerst hat, liest die FTP vorn.
+  const laufSchwellen: string[] = [];
+  if (snap.lactateThresholdHr != null) laufSchwellen.push(`Schwellenpuls Lauf ${snap.lactateThresholdHr} bpm`);
+  if (snap.lactateThresholdPace != null) laufSchwellen.push(`Schwellenpace ${snap.lactateThresholdPace.toFixed(2)} min/km`);
+  const radSchwellen = snap.ftpWatts != null ? [`FTP ${snap.ftpWatts} W`] : [];
+  const schwellen = radZuerst ? [...radSchwellen, ...laufSchwellen] : [...laufSchwellen, ...radSchwellen];
   if (schwellen.length) zeilen.push(`- ${schwellen.join(", ")}`);
+  if (prognoseZeile && radZuerst) zeilen.push(prognoseZeile);
 
   // Tageszaehler bewusst optional: Schritte und Body-Battery-nahe Werte
   // aendern sich im Minutentakt und wuerden im Chat-Kontext bei JEDER

@@ -11,11 +11,16 @@
  * sind DASSELBE Bild mit anderen Zahlen: die Zonen heissen gleich, die
  * Balken liegen gleich, nur die Grenzen und die Quelle wechseln.
  *
+ * Seit dem 25.10.2026 je nach Sportart (lib/sportreihe.ts): die Gruppen nach
+ * "Alle Einheiten" in der Folge des Profils, und fuer wen Rad vor Laufen
+ * kommt, steht "Leistung" (die Watt-Zonen der Uhr) vor "Pace".
+ *
  * Die Gruppen teilen sich die volle Breite: zwei Gruppen heisst zwei gleich
  * breite Spalten, drei heisst drei. Vorher stand ein festes Dreier-Raster,
  * und bei zwei Gruppen blieb das rechte Drittel leer.
  */
 
+import type { ReactNode } from "react";
 import type { ErklaerungText } from "@/components/Erklaerung";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { Kennzahlen } from "./Rahmen";
@@ -110,7 +115,18 @@ function Bild({ gruppen, zeitLabel, quelle, info, leer }: { gruppen: ZonenGruppe
   );
 }
 
-export default function Zonenverteilung({ gruppen, pace }: { gruppen: ZonenGruppe[]; pace?: PaceAnsicht }) {
+export default function Zonenverteilung({
+  gruppen,
+  pace,
+  leistung,
+  radZuerst = false,
+}: {
+  gruppen: ZonenGruppe[];
+  pace?: PaceAnsicht;
+  /** Die Watt-Zonen als fertiger Inhalt (LeistungsZonen) — nur, wenn es sie gibt oder Rad die eigene Sportart ist. */
+  leistung?: { inhalt: ReactNode; hinweis?: string };
+  radZuerst?: boolean;
+}) {
   const puls = (
     <Bild
       gruppen={gruppen}
@@ -120,8 +136,8 @@ export default function Zonenverteilung({ gruppen, pace }: { gruppen: ZonenGrupp
       leer="Noch keine Einheit mit Puls in diesem Zeitraum."
     />
   );
-  if (!pace) return puls;
-  const tempo = (
+  if (!pace && !leistung) return puls;
+  const tempo = pace && (
     <Bild
       gruppen={pace.gruppen}
       zeitLabel="Zeit mit Tempo"
@@ -130,15 +146,14 @@ export default function Zonenverteilung({ gruppen, pace }: { gruppen: ZonenGrupp
       leer={pace.leer}
     />
   );
-  // Beide Ansichten bleiben im DOM (Reiter blendet aus statt zu entfernen):
-  // ein Vorleser liest beide, ein Wechsel zeichnet nichts neu.
+  // Alle Ansichten bleiben im DOM (Reiter blendet aus statt zu entfernen):
+  // ein Vorleser liest alle, ein Wechsel zeichnet nichts neu.
+  const paceReiter = pace ? [{ name: "Pace", inhalt: tempo, hinweis: pace.hinweis }] : [];
+  const leistungReiter = leistung ? [{ name: "Leistung", inhalt: leistung.inhalt, hinweis: leistung.hinweis }] : [];
   return (
     <Reiter
       label="Zonenart"
-      reiter={[
-        { name: "Puls", inhalt: puls },
-        { name: "Pace", inhalt: tempo, hinweis: pace.hinweis },
-      ]}
+      reiter={[{ name: "Puls", inhalt: puls }, ...(radZuerst ? [...leistungReiter, ...paceReiter] : [...paceReiter, ...leistungReiter])]}
     />
   );
 }

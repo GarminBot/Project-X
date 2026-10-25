@@ -56,7 +56,10 @@ export default function CoachEinstellungen({
   morgenAktiv,
   morgenZeit,
   morgenLage,
+  anweisungBeispiel,
 }: {
+  /** Beispiel fuer die Anweisungen an den Coach, je Sportart (lib/sportBeispiele.ts). */
+  anweisungBeispiel: string;
   coachName: string;
   telegram: MessengerZeile;
   /** Sichtbar, wenn verknuepft oder verknuepfbar (lib/messengerKanaele.ts). */
@@ -217,7 +220,7 @@ export default function CoachEinstellungen({
             label="Anweisungen an den Coach"
             zeilen={3}
             wert={methodologyPreference}
-            platzhalter="z.B. Am liebsten polarisiert, dazu 1–2× pro Woche Velo statt zusätzlichem Laufen."
+            platzhalter={`z.B. ${anweisungBeispiel}`}
             hinweis="Hat Vorrang vor dem eingestellten Auftreten — es ist die konkretere Anweisung. Eine Änderung löst eine neue Planung aus."
           />
         </div>

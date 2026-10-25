@@ -16,6 +16,7 @@ import { ERKLAERUNG } from "./erklaerungen";
 import type { ErklaerungText } from "@/components/Erklaerung";
 import { dauerText } from "./zeitformat";
 import { shiftIsoDate } from "./time";
+import { DISZIPLIN_NAME, disziplinReihenfolge, type Disziplin } from "./sportreihe";
 
 export type VergleichAktivitaet = {
   date: string;
@@ -37,6 +38,8 @@ export type WochenKennzahl = {
   deltaTon: "gut" | "neutral";
   /** Das "i" neben der Beschriftung — nur bei gemittelten Werten. */
   info?: ErklaerungText;
+  /** Was unter "—" steht, wenn es weder Wert noch Vorwert gibt ("kein Lauf", "keine Fahrt"). */
+  leer?: string;
 };
 
 export type VergleichEinheit = {
@@ -75,22 +78,19 @@ export type Wochenvergleich = {
   trainingstage: number;
   trainingstageVorher: number;
   laengste: (VergleichEinheit & { date: string }) | null;
+  /** Die Folge der Sportarten des Athleten (lib/sportreihe.ts) — die Anzeige faerbt danach: die eigene voll. */
+  reihenfolge: readonly Disziplin[];
 };
 
-export const FAMILIE_LABEL: Record<string, string> = {
-  lauf: "Laufen",
-  rad: "Rad",
-  schwimmen: "Schwimmen",
-  kraft: "Kraft",
-  fussball: "Fussball",
-  ski: "Ski",
-  mx: "Motocross",
-  sonst: "Anderes",
-};
+// Dieselben Namen wie ueberall (lib/sportreihe.ts) — Kraft heisst Athletik.
+export const FAMILIE_LABEL: Record<string, string> = { ...DISZIPLIN_NAME, sonst: "Anderes" };
 
-export function familieLabel(f: SportFamilie | null): string {
-  return f ? (FAMILIE_LABEL[f] ?? f) : "Anderes";
+export function familieLabel(f: SportFamilie | null, namen: Record<string, string> = FAMILIE_LABEL): string {
+  return f ? (namen[f] ?? FAMILIE_LABEL[f] ?? f) : "Anderes";
 }
+
+/** Die Tempo-Kachel: Laufen als Pace, Rad und Langlauf als Geschwindigkeit. */
+type TempoArt = "lauf" | "rad" | "ski";
 
 function paceText(minProKm: number): string {
   const m = Math.floor(minProKm);
@@ -98,18 +98,18 @@ function paceText(minProKm: number): string {
   return s === 60 ? `${m + 1}:00` : `${m}:${String(s).padStart(2, "0")}`;
 }
 
-type Summe = { einheiten: number; minuten: number; km: number; laufMin: number; laufKm: number; pulsGewichtet: number; pulsMinuten: number };
+type Summe = { einheiten: number; minuten: number; km: number; tempoMin: number; tempoKm: number; pulsGewichtet: number; pulsMinuten: number };
 
-function summiere(liste: VergleichAktivitaet[]): Summe {
-  const s: Summe = { einheiten: 0, minuten: 0, km: 0, laufMin: 0, laufKm: 0, pulsGewichtet: 0, pulsMinuten: 0 };
+function summiere(liste: VergleichAktivitaet[], tempoArt: TempoArt = "lauf"): Summe {
+  const s: Summe = { einheiten: 0, minuten: 0, km: 0, tempoMin: 0, tempoKm: 0, pulsGewichtet: 0, pulsMinuten: 0 };
   for (const a of liste) {
     if (a.durationMin <= 0) continue;
     s.einheiten += 1;
     s.minuten += a.durationMin;
     s.km += a.distanceKm;
-    if (sportFamilie(a.title, a.type) === "lauf" && a.distanceKm > 0) {
-      s.laufMin += a.durationMin;
-      s.laufKm += a.distanceKm;
+    if (sportFamilie(a.title, a.type) === tempoArt && a.distanceKm > 0) {
+      s.tempoMin += a.durationMin;
+      s.tempoKm += a.distanceKm;
     }
     if (a.avgHr) {
       s.pulsGewichtet += a.avgHr * a.durationMin;
@@ -144,12 +144,12 @@ function tageDesFensters(liste: VergleichAktivitaet[], von: string): VergleichTa
   return tage;
 }
 
-function anteile(tage: VergleichTag[]): SportAnteil[] {
+function anteile(tage: VergleichTag[], namen: Record<string, string>): SportAnteil[] {
   const map = new Map<string, SportAnteil>();
   for (const t of tage)
     for (const e of t.einheiten) {
       const key = e.familie ?? "sonst";
-      const a = map.get(key) ?? { familie: e.familie, label: familieLabel(e.familie), minuten: 0, einheiten: 0 };
+      const a = map.get(key) ?? { familie: e.familie, label: familieLabel(e.familie, namen), minuten: 0, einheiten: 0 };
       a.minuten += e.minuten;
       a.einheiten += 1;
       map.set(key, a);
@@ -157,17 +157,27 @@ function anteile(tage: VergleichTag[]): SportAnteil[] {
   return [...map.values()].sort((a, b) => b.minuten - a.minuten);
 }
 
-export function baueWochenvergleich(aktivitaeten: VergleichAktivitaet[], heute: string): Wochenvergleich {
+/**
+ * `opts.reihenfolge` und `opts.namen` aus lib/sportreihe.ts: die Tempo-Kachel
+ * gilt der ersten Ausdauer-Sportart des Athleten (25.10.2026) — vorher fest
+ * "Ø Tempo Laufen", auch fuer einen Radfahrer, der dann "—, kein Lauf" sah.
+ */
+export function baueWochenvergleich(
+  aktivitaeten: VergleichAktivitaet[],
+  heute: string,
+  opts: { reihenfolge?: readonly Disziplin[]; namen?: Record<Disziplin, string> } = {},
+): Wochenvergleich {
+  const reihenfolge = opts.reihenfolge ?? disziplinReihenfolge(null);
+  const namen: Record<string, string> = { ...FAMILIE_LABEL, ...(opts.namen ?? {}) };
+  const tempoArt: TempoArt = reihenfolge.find((d): d is TempoArt => d === "lauf" || d === "rad" || d === "ski") ?? "lauf";
   const von = shiftIsoDate(heute, -6);
   const vorherVon = shiftIsoDate(heute, -13);
   const vorherBis = shiftIsoDate(heute, -7);
   const jetztListe = aktivitaeten.filter((a) => a.date >= von && a.date <= heute);
   const vorherListe = aktivitaeten.filter((a) => a.date >= vorherVon && a.date <= vorherBis);
-  const jetzt = summiere(jetztListe);
-  const vorher = summiere(vorherListe);
+  const jetzt = summiere(jetztListe, tempoArt);
+  const vorher = summiere(vorherListe, tempoArt);
 
-  const pace = jetzt.laufKm > 0 ? jetzt.laufMin / jetzt.laufKm : null;
-  const paceVorher = vorher.laufKm > 0 ? vorher.laufMin / vorher.laufKm : null;
   const puls = jetzt.pulsMinuten > 0 ? Math.round(jetzt.pulsGewichtet / jetzt.pulsMinuten) : null;
   const pulsVorher = vorher.pulsMinuten > 0 ? Math.round(vorher.pulsGewichtet / vorher.pulsMinuten) : null;
 
@@ -195,24 +205,7 @@ export function baueWochenvergleich(aktivitaeten: VergleichAktivitaet[], heute: 
       delta: prozent(jetzt.km, vorher.km),
       deltaTon: "neutral",
     },
-    {
-      label: "Ø Tempo Laufen",
-      info: ERKLAERUNG.wochenTempoLaufen(),
-      wert: pace != null ? paceText(pace) : null,
-      einheit: "/km",
-      vorher: paceVorher != null ? `war ${paceText(paceVorher)}/km` : null,
-      delta:
-        pace != null && paceVorher != null
-          ? (() => {
-              const s = Math.round((pace - paceVorher) * 60);
-              return s === 0 ? "±0 s/km" : `${s < 0 ? "−" : "+"}${Math.abs(s)} s/km`;
-            })()
-          : null,
-      // Schneller bei gleicher Aussage ist gut — aber nur, wenn es wirklich
-      // schneller ist; langsamer ist keine Bewertung (kann ein bewusst
-      // lockerer Block sein).
-      deltaTon: pace != null && paceVorher != null && pace < paceVorher - 1 / 60 ? "gut" : "neutral",
-    },
+    tempoKennzahl(tempoArt, namen[tempoArt], jetzt, vorher),
     {
       label: "Ø Puls",
       info: ERKLAERUNG.wochenPuls(),
@@ -221,6 +214,7 @@ export function baueWochenvergleich(aktivitaeten: VergleichAktivitaet[], heute: 
       vorher: pulsVorher != null ? `war ${pulsVorher} bpm` : null,
       delta: puls != null && pulsVorher != null ? (puls === pulsVorher ? "±0" : `${puls > pulsVorher ? "+" : "−"}${Math.abs(puls - pulsVorher)} bpm`) : null,
       deltaTon: puls != null && pulsVorher != null && puls < pulsVorher ? "gut" : "neutral",
+      leer: "kein Puls",
     },
   ];
 
@@ -236,10 +230,63 @@ export function baueWochenvergleich(aktivitaeten: VergleichAktivitaet[], heute: 
     kennzahlen,
     tage,
     vorherTage,
-    sportAnteile: anteile(tage),
-    sportAnteileVorher: anteile(vorherTage),
+    sportAnteile: anteile(tage, namen),
+    sportAnteileVorher: anteile(vorherTage, namen),
     trainingstage: tage.filter((t) => t.einheiten.length > 0).length,
     trainingstageVorher: vorherTage.filter((t) => t.einheiten.length > 0).length,
     laengste,
+    reihenfolge,
+  };
+}
+
+/**
+ * Die Tempo-Kachel der Hauptsportart. Laufen als Pace (distanzgewichtet, wie
+ * bisher), Rad und Langlauf als Geschwindigkeit — dieselbe Rechnung, nur in
+ * km/h, denn eine Fahrt in min/km liest niemand.
+ */
+function tempoKennzahl(art: TempoArt, name: string, jetzt: Summe, vorher: Summe): WochenKennzahl {
+  const info = ERKLAERUNG.wochenTempo({ art, name });
+  if (art === "lauf") {
+    const pace = jetzt.tempoKm > 0 ? jetzt.tempoMin / jetzt.tempoKm : null;
+    const paceVorher = vorher.tempoKm > 0 ? vorher.tempoMin / vorher.tempoKm : null;
+    return {
+      label: "Ø Tempo Laufen",
+      info,
+      wert: pace != null ? paceText(pace) : null,
+      einheit: "/km",
+      vorher: paceVorher != null ? `war ${paceText(paceVorher)}/km` : null,
+      delta:
+        pace != null && paceVorher != null
+          ? (() => {
+              const s = Math.round((pace - paceVorher) * 60);
+              return s === 0 ? "±0 s/km" : `${s < 0 ? "−" : "+"}${Math.abs(s)} s/km`;
+            })()
+          : null,
+      // Schneller bei gleicher Aussage ist gut — aber nur, wenn es wirklich
+      // schneller ist; langsamer ist keine Bewertung (kann ein bewusst
+      // lockerer Block sein).
+      deltaTon: pace != null && paceVorher != null && pace < paceVorher - 1 / 60 ? "gut" : "neutral",
+      leer: "kein Lauf",
+    };
+  }
+  const kmh = jetzt.tempoMin > 0 && jetzt.tempoKm > 0 ? jetzt.tempoKm / (jetzt.tempoMin / 60) : null;
+  const kmhVorher = vorher.tempoMin > 0 && vorher.tempoKm > 0 ? vorher.tempoKm / (vorher.tempoMin / 60) : null;
+  const zehntel = (v: number) => (Math.round(v * 10) / 10).toFixed(1);
+  return {
+    label: `Ø Geschwindigkeit ${name}`,
+    info,
+    wert: kmh != null ? zehntel(kmh) : null,
+    einheit: "km/h",
+    vorher: kmhVorher != null ? `war ${zehntel(kmhVorher)} km/h` : null,
+    delta:
+      kmh != null && kmhVorher != null
+        ? (() => {
+            const d = Math.round((kmh - kmhVorher) * 10) / 10;
+            return d === 0 ? "±0 km/h" : `${d > 0 ? "+" : "−"}${Math.abs(d).toFixed(1)} km/h`;
+          })()
+        : null,
+    // Gruen erst ab 0.2 km/h schneller — dieselbe Zurueckhaltung wie beim Lauf.
+    deltaTon: kmh != null && kmhVorher != null && kmh > kmhVorher + 0.2 ? "gut" : "neutral",
+    leer: art === "rad" ? "keine Fahrt" : "keine Einheit",
   };
 }

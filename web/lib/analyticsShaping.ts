@@ -5,6 +5,7 @@
 // Dateien überschaubar bleiben.
 
 import { classifySport } from "./trainingLoad";
+import { disziplinDerEinheit, type Disziplin } from "./sportreihe";
 import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell, sortiereNachQuelle } from "./sourcePriority";
 import { hatSpur } from "./route";
 import { paceMinSek } from "./zeitformat";
@@ -16,6 +17,8 @@ export type ShapingActivity = {
   distanceKm: number;
   avgHr: number | null;
   avgPaceMinPerKm: number | null;
+  /** Fuer die Disziplin einer "other"-Einheit (Fussball, Langlauf, Motocross) — lib/sportreihe.ts. */
+  title?: string | null;
 };
 
 // Die Reihenfolge kommt jetzt vom Athleten (athlete_profiles.source_priority,
@@ -320,7 +323,30 @@ export type WeekVolume = {
   rideSessions: number;
   runSessions: number;
   otherSessions: number;
+  /**
+   * Dasselbe je Disziplin (lib/sportreihe.ts), "andere" fuer alles ohne —
+   * damit die Wochenbalken die eigene Sportart zeigen koennen (Motos,
+   * Matches, Langlauf, Athletik) statt sie im grauen "Anderes" zu verstecken,
+   * und in der Reihenfolge des Profils. Nur Disziplinen mit Einheiten.
+   */
+  jeDisziplin: Partial<Record<Disziplin | "andere", { stunden: number; km: number; einheiten: number }>>;
 };
+
+function jeDisziplin(einheiten: ShapingActivity[]): WeekVolume["jeDisziplin"] {
+  const roh: Partial<Record<Disziplin | "andere", { min: number; km: number; einheiten: number }>> = {};
+  for (const a of einheiten) {
+    const d = disziplinDerEinheit(a) ?? "andere";
+    const z = (roh[d] ??= { min: 0, km: 0, einheiten: 0 });
+    z.min += a.durationMin;
+    z.km += a.distanceKm ?? 0;
+    z.einheiten += 1;
+  }
+  const out: WeekVolume["jeDisziplin"] = {};
+  for (const [d, z] of Object.entries(roh) as [Disziplin | "andere", { min: number; km: number; einheiten: number }][]) {
+    out[d] = { stunden: Math.round((z.min / 60) * 10) / 10, km: Math.round(z.km * 10) / 10, einheiten: z.einheiten };
+  }
+  return out;
+}
 
 export function computeWeeklyVolume(activities: ShapingActivity[], todayIso: string, weeks = 12): WeekVolume[] {
   const today = new Date(todayIso + "T00:00:00Z");
@@ -361,6 +387,7 @@ export function computeWeeklyVolume(activities: ShapingActivity[], todayIso: str
       rideSessions: je("ride").length,
       runSessions: je("run").length,
       otherSessions: je("other").length,
+      jeDisziplin: jeDisziplin(inWeek),
     });
   }
   return result;
@@ -410,6 +437,7 @@ export function computeMonthlyVolume(activities: ShapingActivity[], todayIso: st
       rideSessions: je("ride").length,
       runSessions: je("run").length,
       otherSessions: je("other").length,
+      jeDisziplin: jeDisziplin(imMonat),
     });
   }
   return result;

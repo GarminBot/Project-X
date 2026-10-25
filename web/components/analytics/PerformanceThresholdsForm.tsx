@@ -75,9 +75,52 @@ function PaceField({ defaultValue, herkunft }: { defaultValue?: number; herkunft
   );
 }
 
-export default function PerformanceThresholdsForm({ settings }: { settings: PerformanceSettings | null }) {
+/**
+ * `radZuerst` kommt von der Seite (lib/sportreihe.ts, laufRadFolge): fuer
+ * Radsport, MTB und Motocross stehen Schwellenpuls Rad und FTP vorn, sonst
+ * die drei Lauffelder. Vorher fest Laufen zuerst — auf dem Handy standen die
+ * Rad-Felder fuer einen Radfahrer erst in der zweiten oder dritten Zeile.
+ */
+export default function PerformanceThresholdsForm({ settings, radZuerst = false }: { settings: PerformanceSettings | null; radZuerst?: boolean }) {
   const [showCustomZones, setShowCustomZones] = useState(Boolean(settings?.customZones?.ride?.z1Max || settings?.customZones?.run?.z1Max));
   const herkunft = (feld: SchwellenFeld) => schwellenHerkunft(settings, feld);
+
+  // Je Sportart ein Block; welcher zuerst steht, entscheidet radZuerst.
+  const laufFelder = (
+    <>
+      <NumberField name="lthrRun" label="Schwellenpuls · Laufen (bpm)" defaultValue={settings?.lthrRun} grenzen="lthrRun" herkunft={herkunft("lthrRun")} />
+      <PaceField defaultValue={settings?.thresholdPaceMinPerKm} herkunft={herkunft("thresholdPaceMinPerKm")} />
+      <NumberField name="strydCpWatts" label="Stryd CP · Laufen (W)" defaultValue={settings?.strydCpWatts} grenzen="strydCpWatts" herkunft={herkunft("strydCpWatts")} />
+    </>
+  );
+  const radFelder = (
+    <>
+      <NumberField name="lthrRide" label="Schwellenpuls · Rad (bpm)" defaultValue={settings?.lthrRide} grenzen="lthrRide" herkunft={herkunft("lthrRide")} />
+      <NumberField name="ftpWatts" label="FTP · Rad (W)" defaultValue={settings?.ftpWatts} grenzen="ftpWatts" herkunft={herkunft("ftpWatts")} />
+    </>
+  );
+  const radZonen = (
+    <div>
+      <div className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Rad · Obergrenzen in bpm</div>
+      <div className="grid grid-cols-4 gap-2">
+        <NumberField name="rideZ1Max" label="Z1 max" defaultValue={settings?.customZones?.ride?.z1Max} />
+        <NumberField name="rideZ2Max" label="Z2 max" defaultValue={settings?.customZones?.ride?.z2Max} />
+        <NumberField name="rideZ3Max" label="Z3 max" defaultValue={settings?.customZones?.ride?.z3Max} />
+        <NumberField name="rideZ4Max" label="Z4 max" defaultValue={settings?.customZones?.ride?.z4Max} />
+      </div>
+    </div>
+  );
+  const laufZonen = (
+    <div>
+      <div className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Laufen · Obergrenzen in bpm</div>
+      <div className="grid grid-cols-4 gap-2">
+        <NumberField name="runZ1Max" label="Z1 max" defaultValue={settings?.customZones?.run?.z1Max} />
+        <NumberField name="runZ2Max" label="Z2 max" defaultValue={settings?.customZones?.run?.z2Max} />
+        <NumberField name="runZ3Max" label="Z3 max" defaultValue={settings?.customZones?.run?.z3Max} />
+        <NumberField name="runZ4Max" label="Z4 max" defaultValue={settings?.customZones?.run?.z4Max} />
+      </div>
+    </div>
+  );
 
   return (
     <div>
@@ -92,11 +135,8 @@ export default function PerformanceThresholdsForm({ settings }: { settings: Perf
       </p>
       <form action={savePerformanceSettingsAction} className="space-y-4">
         <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 lg:grid-cols-5">
-          <NumberField name="lthrRun" label="Schwellenpuls · Laufen (bpm)" defaultValue={settings?.lthrRun} grenzen="lthrRun" herkunft={herkunft("lthrRun")} />
-          <PaceField defaultValue={settings?.thresholdPaceMinPerKm} herkunft={herkunft("thresholdPaceMinPerKm")} />
-          <NumberField name="strydCpWatts" label="Stryd CP · Laufen (W)" defaultValue={settings?.strydCpWatts} grenzen="strydCpWatts" herkunft={herkunft("strydCpWatts")} />
-          <NumberField name="lthrRide" label="Schwellenpuls · Rad (bpm)" defaultValue={settings?.lthrRide} grenzen="lthrRide" herkunft={herkunft("lthrRide")} />
-          <NumberField name="ftpWatts" label="FTP · Rad (W)" defaultValue={settings?.ftpWatts} grenzen="ftpWatts" herkunft={herkunft("ftpWatts")} />
+          {radZuerst ? radFelder : laufFelder}
+          {radZuerst ? laufFelder : radFelder}
         </div>
 
         <label className="flex items-center gap-2 text-[12.5px] text-muted">
@@ -118,24 +158,8 @@ export default function PerformanceThresholdsForm({ settings }: { settings: Perf
               Trag die Zonen-Obergrenzen aus deinem Labor-Report ein (Z5 ist alles über der Z4-Obergrenze). Sie ersetzen die aus dem Schwellenpuls abgeleiteten Zonen überall — in den Zonen unten, in der
               Zeit je Zone und in den Zielen auf der Uhr. Feld leer lassen, um für diese Sportart bei den Prozent-Zonen zu bleiben.
             </p>
-            <div>
-              <div className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Rad · Obergrenzen in bpm</div>
-              <div className="grid grid-cols-4 gap-2">
-                <NumberField name="rideZ1Max" label="Z1 max" defaultValue={settings?.customZones?.ride?.z1Max} />
-                <NumberField name="rideZ2Max" label="Z2 max" defaultValue={settings?.customZones?.ride?.z2Max} />
-                <NumberField name="rideZ3Max" label="Z3 max" defaultValue={settings?.customZones?.ride?.z3Max} />
-                <NumberField name="rideZ4Max" label="Z4 max" defaultValue={settings?.customZones?.ride?.z4Max} />
-              </div>
-            </div>
-            <div>
-              <div className="mb-1.5 text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Laufen · Obergrenzen in bpm</div>
-              <div className="grid grid-cols-4 gap-2">
-                <NumberField name="runZ1Max" label="Z1 max" defaultValue={settings?.customZones?.run?.z1Max} />
-                <NumberField name="runZ2Max" label="Z2 max" defaultValue={settings?.customZones?.run?.z2Max} />
-                <NumberField name="runZ3Max" label="Z3 max" defaultValue={settings?.customZones?.run?.z3Max} />
-                <NumberField name="runZ4Max" label="Z4 max" defaultValue={settings?.customZones?.run?.z4Max} />
-              </div>
-            </div>
+            {radZuerst ? radZonen : laufZonen}
+            {radZuerst ? laufZonen : radZonen}
           </div>
         )}
 
