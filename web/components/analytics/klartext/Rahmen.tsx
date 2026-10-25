@@ -225,7 +225,7 @@ export function Kennzahlen({ zellen, klein = false }: { zellen: Kennzahl[]; klei
   );
 }
 
-export type Farbe = "brand" | "brandLeicht" | "ink" | "muted" | "tick" | "amber" | "rose" | "sky";
+export type Farbe = "brand" | "brandLeicht" | "brandBlass" | "ink" | "muted" | "tick" | "amber" | "rose" | "sky";
 
 /** Text-/Strichfarbe eines Diagramm-Elements — ueber currentColor, damit hell und dunkel aus den Tokens kommen. */
 export function farbKlasse(f: Farbe | undefined): string {
@@ -244,6 +244,10 @@ export function farbKlasse(f: Farbe | undefined): string {
       return "text-sky-600 dark:text-sky-400";
     case "brandLeicht":
       return "text-brand opacity-50";
+    // Die dritte Stufe derselben Akzentfarbe — fuer die dritte Sportart im
+    // Wochenbalken (lib/sportreihe.ts), statt einer zweiten Farbe.
+    case "brandBlass":
+      return "text-brand opacity-25";
     default:
       return "text-brand";
   }

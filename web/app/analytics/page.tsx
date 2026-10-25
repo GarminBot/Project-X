@@ -89,9 +89,10 @@ const ZEITRAEUME = [
   { wochen: 52, label: "1 Jahr" },
 ] as const;
 
-// Farben der Wochenbalken nach Rang: die eigene Sportart in Signalrot, die
-// zweite blass, danach Himmel und Tinte. "Anderes" bleibt immer grau.
-const SEGMENT_FARBE: readonly Farbe[] = ["brand", "brandLeicht", "sky", "ink", "muted"];
+// Farben der Wochenbalken nach Rang — EINE Akzentfarbe in Stufen wie bisher:
+// die eigene Sportart in Signalrot, die zweite und dritte heller, alles
+// danach grau. "Anderes" bleibt das hellste Grau.
+const SEGMENT_FARBE: readonly Farbe[] = ["brand", "brandLeicht", "brandBlass", "muted"];
 
 export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ wochen?: string }> }) {
   const user = await requireExistingUser();
