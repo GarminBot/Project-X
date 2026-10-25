@@ -344,13 +344,18 @@ async function ueberAnthropic(a: ChatAnfrage, model: string, rueckfall: boolean)
 async function lieseSse(
   res: Response,
   onText?: (s: string) => void,
-): Promise<{ text: string; toolCalls: { id: string; name: string; args: string }[]; finish: string | null; usage: unknown }> {
+): Promise<{ text: string; toolCalls: { id: string; name: string; args: string }[]; finish: string | null; usage: unknown; anbieter: string | null }> {
   const leser = res.body?.getReader();
   const dekoder = new TextDecoder();
   let puffer = "";
   let text = "";
   let finish: string | null = null;
   let usage: unknown = undefined;
+  // Wer tatsaechlich bedient hat — steht in jedem Stueck. Bis zum 25.10.2026
+  // verbuchte der gestreamte Weg (Web-Chat) stattdessen den ERSTEN Anbieter
+  // der Liste, und die Anbieter-Auswertung in api_usage war fuer den Web-Chat
+  // eine Behauptung statt einer Messung.
+  let anbieter: string | null = null;
   const nachIndex = new Map<number, { id: string; name: string; args: string }>();
 
   while (leser) {
@@ -372,6 +377,7 @@ async function lieseSse(
         continue; // Kommentar-Zeile oder Fragment: ueberspringen.
       }
       if (j.usage) usage = j.usage;
+      if (typeof j.provider === "string" && j.provider) anbieter = j.provider;
       const wahl = (
         j.choices as
           | {
@@ -397,7 +403,7 @@ async function lieseSse(
       }
     }
   }
-  return { text, toolCalls: [...nachIndex.values()], finish, usage };
+  return { text, toolCalls: [...nachIndex.values()], finish, usage, anbieter };
 }
 
 async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
@@ -476,7 +482,7 @@ async function ueberOpenRouter(a: ChatAnfrage): Promise<ChatAntwort> {
         stop_reason: stopGrund(s.finish),
         usage: s.usage,
         model: a.model,
-        provider: anbieterListeFuer(a.model)[0] ?? "openrouter",
+        provider: s.anbieter ?? anbieterListeFuer(a.model)[0] ?? "openrouter",
         dauerMs: Date.now() - t0,
         rueckfall: false,
       };

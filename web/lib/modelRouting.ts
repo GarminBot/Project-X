@@ -1,6 +1,8 @@
-// Wer beantwortet was — seit dem GLM-Umbau (Phasen 0-5, 28.08.2026):
-// im Normalbetrieb (ENABLE_OPENROUTER=1) laeuft der CHAT auf DeepSeek V4
-// Flash und ALLES ANDERE auf GLM 5.3 Flash. Anthropic (Haiku/Sonnet) ist nur
+// Wer beantwortet was — seit dem 25.10.2026: im Normalbetrieb
+// (ENABLE_OPENROUTER=1) laufen der CHAT und die PROAKTIVEN NACHRICHTEN auf
+// DeepSeek V4.1 Flash, Planung, Bilder und interne Umformungen auf GLM 5.3
+// Flash (vom GLM-Umbau, 28.08.2026, bis zum 25.10. lief dort auch alles
+// Proaktive; der Chat lief auf V4 Flash 0731). Anthropic (Haiku/Sonnet) ist nur
 // noch der Rueckfall OHNE OpenRouter und der manuelle Not-Schalter — der
 // Guard-Test in tests/routing.test.mjs nagelt fest, dass bei aktivem
 // OpenRouter KEIN Task-Default auf ein Anthropic-Modell zeigt.
@@ -506,19 +508,26 @@ export function route(
     // Ueber COACH_PROAKTIV_KURZ_MODEL umstellbar, falls die Qualitaet im
     // Alltag doch abfaellt — der Wechsel ist dann eine Umgebungsvariable,
     // kein Code-Umbau.
-    // AUF GLM (Phase 2 des GLM-Umbaus, 27.08.2026), wie der Morgengruss —
-    // dieselbe Sorte ungefragter Nachricht an denselben Athleten, dasselbe
-    // Modell. Die Prosa-Probe des Live-Tests (Briefing-Faktenblock) war gut;
-    // der beobachtete Namens-Wackler ist per Prompt adressiert
-    // (lib/briefing.ts, Name woertlich vorgegeben).
+    // AUF V4.1 FLASH seit dem 25.10.2026 (Betreiber-Entscheid), wie der
+    // Morgengruss und der Chat — dieselbe Stimme in jeder Nachricht. Vorher
+    // GLM (Phase 2 des GLM-Umbaus, 27.08.2026); gemessen 27.09.-25.10.: alle
+    // sieben Coach-Nachrichten mit chinesischen Schriftzeichen mitten im
+    // Deutsch kamen von GLM, eine davon nach dem Training.
     const kurzVorgabe =
-      process.env.COACH_PROAKTIV_KURZ_MODEL || (opts.fremdErlaubt && openrouterAktiv() ? GLM : HAIKU);
+      process.env.COACH_PROAKTIV_KURZ_MODEL || (opts.fremdErlaubt && openrouterAktiv() ? FLASH : HAIKU);
     const w = waehleModell(kurzVorgabe, opts.wahl?.proaktiv, fremd, opts.wahlHerkunft?.proaktiv);
     return {
       model: w.model,
-      maxTokens: 4000,
+      // 12'000 fuer fremde Modelle: Denken "high" zaehlt gegen dieselbe Grenze
+      // wie die Nachricht (im Vergleichstest bis 4'759 Denk-Tokens bei einer
+      // Planfrage). Abgerechnet wird, was entsteht, nicht die Obergrenze.
+      maxTokens: istFremdesModell(w.model) ? 12_000 : 4000,
       thinking: denkenFuer(w.model, THINKING_MINIMUM),
       kontextVoll: kontextVollFuer(w.model),
+      // Wirkt in den Werkzeug-Runden (Post-Workout, Gesundheitsalarm). Die
+      // Schema-Wege (Naehrstoff-Hinweis, Willkommen) schalten das Denken bei
+      // DeepSeek ab (lib/llm/openrouterBody.ts) — dort formt es nur um.
+      reasoning: istFremdesModell(w.model) ? "high" : undefined,
       batch: false,
       grund: `Kurze proaktive Nachricht: ${modellKurz(w.model)}` + w.hinweis,
       entscheidung: entscheidungAus(aufgabe, w, "Kurze proaktive Nachricht"),
@@ -528,17 +537,20 @@ export function route(
   if (aufgabe === "proaktiv") {
     // Proaktive Nachrichten sind das Aushaengeschild (Session 33: "noch nie
     // eine gute Morgen-Nachricht bekommen").
-    // VORGABE GLM (Phase 2 des GLM-Umbaus, 27.08.2026): Index 57 liegt UEBER
-    // Pro (53) und Sonnet (53-55) — der Wechsel ist hier kein Sparkompromiss,
-    // sondern die staerkere Stufe zum niedrigeren Preis. Der Namens-Wackler
-    // aus der Prosa-Probe ist per Prompt adressiert (lib/briefing.ts).
-    const proaktivVorgabe = opts.fremdErlaubt && openrouterAktiv() ? GLM : SONNET;
+    // VORGABE V4.1 FLASH seit dem 25.10.2026 (Betreiber-Entscheid), vorher
+    // GLM (Phase 2 des GLM-Umbaus). Gemessen 27.09.-25.10.: an 59 von 189
+    // Tagen (31 %) brach der erste Versuch des Morgengrusses an der Frist ab,
+    // der Text kam im Schnitt 11 Minuten spaeter; und fuenf Morgengruesse
+    // trugen chinesische Schriftzeichen mitten im Deutsch ("继续 schlafen").
+    const proaktivVorgabe = opts.fremdErlaubt && openrouterAktiv() ? FLASH : SONNET;
     const w = waehleModell(proaktivVorgabe, opts.wahl?.proaktiv, fremd, opts.wahlHerkunft?.proaktiv);
     return {
       model: w.model,
-      maxTokens: 4000,
+      // Siehe proaktiv-kurz: Luft fuer Denken "high".
+      maxTokens: istFremdesModell(w.model) ? 12_000 : 4000,
       thinking: denkenFuer(w.model, THINKING_MINIMUM),
       kontextVoll: kontextVollFuer(w.model),
+      reasoning: istFremdesModell(w.model) ? "high" : undefined,
       batch: false,
       // Am aufgeloesten Modell formuliert, nicht an der Lage — der alte Text
       // ("Proaktiv: Sonnet") stand nach dem GLM-Wechsel neben model=GLM.
@@ -612,6 +624,8 @@ export function route(
 
   // Normaler Chat.
   // VORGABE FLASH (22.08.2026, ausdrueckliche Entscheidung des Betreibers).
+  // Seit dem 25.10.2026 ist Flash V4.1 (1017) ueber Fireworks, Together als
+  // Ausweich — die Messung dazu steht bei FLASH in lib/llm/modelle.ts.
   //
   // Der Rueckfall auf Haiku ist kein Geschmack, sondern eine Notwendigkeit:
   // ohne eingeschaltetes OpenRouter ist Flash gar nicht erreichbar, und eine

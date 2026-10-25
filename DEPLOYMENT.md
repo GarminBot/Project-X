@@ -14,7 +14,7 @@ Server) funktionieren genauso; nur die Verbindungsstrings sehen anders aus.
 |---|---|---|
 | Postgres-Hosting ([Supabase](https://supabase.com) oder [Neon](https://neon.tech)) | Nutzerdaten, Trainings, Verbindungen | Kostenlos für den Start |
 | Vercel-Account | App hosten | Kostenlos für den Start |
-| OpenRouter-Account | Alle Modell-Aufrufe (Chat: DeepSeek V4 Flash, alles andere: GLM 5.3 Flash) | Nutzungsbasiert (~$4–6/Monat gesamt, siehe 12d) |
+| OpenRouter-Account | Alle Modell-Aufrufe (Chat und proaktive Nachrichten: DeepSeek V4.1 Flash, Planung, Bilder und PDF: GLM 5.3 Flash) | Nutzungsbasiert (~$12/Monat gesamt gemessen, mit V4.1 gerechnet ~$16, siehe 12d) |
 | Claude API-Key | Nur noch der manuelle Not-Schalter (siehe 12d) | Optional, bis 11.09.2026 |
 | Strava-App | Trainingsdaten-Import | Kostenlos, sofort |
 | Telegram-Bot | Coach-Chat per Messenger | Kostenlos, sofort |
@@ -747,11 +747,14 @@ unsichtbar, und der Kalender veraltete still.
 ## 12d. Modell-Betrieb über OpenRouter (Normalbetrieb seit 28.08.2026)
 
 Seit dem GLM-Umbau (Phasen 0-5, AUFTRAG-GLM-FLASH-UMBAU.md) läuft **alles** über
-OpenRouter: der **Chat auf DeepSeek V4 Flash**, **alles andere** (Trainingsplan,
-rollender Plantag, Morgengruss, Post-Workout, Gesundheitsalarm, Nährstoff-Hinweis,
-Bilder, PDF-Auswertung, interne Ableitungen) auf **GLM 5.3 Flash** — gemessen rund
-ein Fünfzehntel des Sonnet-Preises bei höherem AA-Index (57 gegen 53-55). Die Wahl
-bleibt **pro Konto und pro Aufgabe** einstellbar unter `/admin/technik` → "Modellwahl".
+OpenRouter. Seit dem 25.10.2026: **Chat und proaktive Nachrichten** (Morgengruss,
+Post-Workout, Gesundheitsalarm, Nährstoff-Hinweis) auf **DeepSeek V4.1 Flash**
+über Fireworks, Together als Ausweich; **Trainingsplan, rollender Plantag,
+Wochen-Ernährungsplan, Bilder, PDF-Auswertung und interne Ableitungen** auf
+**GLM 5.3 Flash** (Anbieter Modal, Parasail, Together). Bis zum 25.10. lief der
+Chat auf V4 Flash 0731 und alles Proaktive auf GLM — die Messung, die zum Wechsel
+führte, steht in `lib/llm/modelle.ts` bei `FLASH`. Die Wahl bleibt **pro Konto
+und pro Aufgabe** einstellbar unter `/admin/technik` → "Modellwahl".
 
 | Variable | Bedeutung |
 | --- | --- |

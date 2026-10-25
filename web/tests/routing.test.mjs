@@ -6,7 +6,8 @@ import { route, ALLE_TASK_TYPEN } from "../lib/modelRouting.ts";
 
 process.env.ENABLE_OPENROUTER = "1";
 
-const FLASH = "deepseek/deepseek-v4-flash-0731";
+// Seit dem 25.10.2026 V4.1 Flash (vorher "deepseek/deepseek-v4-flash-0731").
+const FLASH = "deepseek/deepseek-v4.1-flash-1017";
 const PRO = "deepseek/deepseek-v4-pro-0813";
 const HAIKU = "claude-haiku-4-5";
 const SONNET = "claude-sonnet-5";
@@ -158,10 +159,10 @@ test("Regression: ohne jede Einstellung bleibt alles wie vorher", () => {
 // Normalbetrieb.
 test("die eingestellte Modellwahl gilt", async (t) => {
   const erwartet = {
-    chat: FLASH, // die EINE Aufgabe, die laut Betreiber-Entscheid auf DeepSeek bleibt
+    chat: FLASH, // DeepSeek seit dem 22.08., V4.1 seit dem 25.10.2026
     essplan: GLM, // Wochen-Ernaehrungsplan — am 24.09. kurz DeepSeek, nach zwei echten Laeufen zurueck
-    proaktiv: GLM, // Morgengruss — seit Phase 2
-    "proaktiv-kurz": GLM, // Post-Workout, Gesundheitsalarm, Naehrstoff-Hinweis — seit Phase 2
+    proaktiv: FLASH, // Morgengruss — seit dem 25.10.2026 wie der Chat (vorher GLM)
+    "proaktiv-kurz": FLASH, // Post-Workout, Gesundheitsalarm, Naehrstoff-Hinweis — dito
     "plan-roll": GLM, // die taegliche Fortschreibung — seit Phase 2
     plan: GLM, // der 14-Tage-Neuaufbau — seit Phase 1 direkt auf GLM, ohne Batch
     vision: GLM, // Bilder — seit Phase 3 (GLM versteht Bilder, DeepSeek bleibt gesperrt)
@@ -191,6 +192,36 @@ test("die eingestellte Modellwahl gilt", async (t) => {
     for (const typ of ALLE_TASK_TYPEN) {
       assert.equal(route(typ, undefined, { fremdErlaubt: true }).kontextVoll, true, `${typ}: knapp`);
     }
+  });
+});
+
+// ── Chat und Proaktives auf V4.1 Flash (25.10.2026) ───────────────────────
+//
+// Betreiber-Entscheid nach Messung: Chat und proaktive Nachrichten auf
+// V4.1 Flash mit Denken "high"; Planung, Bilder und interne Umformungen
+// bleiben bei GLM. Denken "high" braucht Luft — die Denk-Tokens zaehlen gegen
+// dieselbe Grenze wie die Nachricht, und eine abgeschnittene Nachricht ist
+// leer (Session 37).
+test("Chat und Proaktives: V4.1 Flash mit Denken high und Luft dafuer — die Planung bleibt bei GLM", async (t) => {
+  delete process.env.COACH_REASONING_EFFORT;
+  for (const typ of ["chat", "proaktiv", "proaktiv-kurz"]) {
+    await t.test(typ, () => {
+      const r = route(typ, undefined, { fremdErlaubt: true });
+      assert.equal(r.model, FLASH);
+      assert.equal(r.reasoning, "high", `${typ}: Denken`);
+      assert.ok(r.maxTokens >= 12_000, `${typ}: nur ${r.maxTokens} Tokens fuer Denken plus Nachricht`);
+    });
+  }
+  await t.test("die Planung und die Bilder wandern nicht mit", () => {
+    for (const typ of ["plan", "plan-roll", "essplan", "vision", "profile_update"]) {
+      assert.equal(route(typ, undefined, { fremdErlaubt: true }).model, GLM, `${typ} ist mitgewandert`);
+    }
+  });
+  await t.test("eine Anthropic-Wahl fuer Proaktives behaelt ihre alte Grenze", () => {
+    const r = route("proaktiv", undefined, { fremdErlaubt: true, wahl: { proaktiv: SONNET } });
+    assert.equal(r.model, SONNET);
+    assert.equal(r.maxTokens, 4000);
+    assert.equal(r.reasoning, undefined, "Anthropic steuert das Denken ueber thinking, nicht ueber reasoning");
   });
 });
 

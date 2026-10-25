@@ -23,7 +23,7 @@
 
 import Anthropic from "@anthropic-ai/sdk";
 import { brauchtAnbieterPinning } from "./zyklusSchutz";
-import { anbieterListeFuer, maxTokensFuer, rueckfallModellFuer } from "./modelle";
+import { anbieterListeFuer, maxTokensFuer, rueckfallModellFuer, FLASH } from "./modelle";
 import { openrouterGrundgeruest } from "./openrouterBody";
 import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, type RueckfallGrund } from "./rueckfall";
 import { leseVerbrauch, type Verbrauch } from "../pricing";
@@ -49,7 +49,7 @@ import { sperreBeiGesamtbudget } from "../budget";
 // Pro gibt es bei DeepInfra gar nicht, eine Pro-Wahl waere still in
 // "no allowed providers" gelaufen. Bleibt exportiert, weil es die Vorgabe
 // fuer Flash beschreibt und anderswo als Anzeigewert dient.
-export const OPENROUTER_ANBIETER = anbieterListeFuer("deepseek/deepseek-v4-flash-0731");
+export const OPENROUTER_ANBIETER = anbieterListeFuer(FLASH);
 
 /**
  * Adresse des OpenRouter-Endpunkts.

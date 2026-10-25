@@ -24,7 +24,7 @@
 // gefuehrt (zuletzt zwei Antwort-Schemata, die sich in `required`
 // unterschieden). Was hier steht, gilt damit fuer beide Wege.
 
-import { anbieterListeFuer, brauchtReasoning } from "./modelle";
+import { anbieterListeFuer, brauchtReasoning, festeReihenfolge } from "./modelle";
 
 /**
  * @param schema     JSON-Schema der Antwort, falls eine erzwungen wird.
@@ -59,6 +59,10 @@ export function anbieterBlock(model: string, nurEinAnbieter = false): Record<str
     // jetzt sichtbar in der Anfrage, statt sich aus einer Reihenfolge zu
     // ergeben, die niemand liest.
     only: nurEinAnbieter ? liste.slice(0, 1) : liste,
+    // Reihenfolge statt Preis-Verteilung, wo das Register es verlangt
+    // (`reihenfolge` in modelle.ts, heute nur V4.1 Flash: Fireworks, dann
+    // Together). Beim Pinning ueberfluessig — da bleibt ohnehin einer.
+    ...(!nurEinAnbieter && festeReihenfolge(model) ? { order: liste } : {}),
     // allow_fallbacks: TRUE im Normalfall, und das ist Absicht.
     //
     // Die urspruengliche Sorge ("kein stiller Wechsel auf einen teureren

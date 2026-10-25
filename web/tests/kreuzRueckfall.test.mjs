@@ -364,6 +364,10 @@ test("Streaming-Neustart: Fragment wird gemeldet, bevor der naechste Versuch str
   ]);
   const text = r.content.filter((b) => b.type === "text").map((b) => b.text).join("");
   assert.equal(text, "Volle Antwort.", "die Antwort selbst darf kein Fragment tragen");
+  // Bis zum 25.10.2026 verbuchte der gestreamte Weg den ERSTEN Anbieter der
+  // Liste statt des echten — die Anbieterzahlen des Web-Chats in api_usage
+  // waren damit eine Behauptung.
+  assert.equal(r.provider, "TestProvider", "gestreamt wird der Anbieter aus der Antwort verbucht, nicht der erste der Liste");
 });
 
 test("die Aufrufer-Frist im Gegenversuch oeffnet die Sicherung NICHT (Runde 2)", async () => {

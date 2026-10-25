@@ -133,7 +133,8 @@ test("Poulet fuer einen Vegetarier: erster Entwurf verworfen, zweiter mit Befund
   assert.notEqual(anfragen[0].model, anfragen[1].model, "der zweite geht ans Gegenmodell");
   // GLM zuerst, DeepSeek danach (am 24.09. kurz umgekehrt, siehe route()).
   assert.equal(anfragen[0].model, "z-ai/glm-5.3-flash", "der erste Entwurf kommt von GLM");
-  assert.equal(anfragen[1].model, "deepseek/deepseek-v4-flash-0731", "der zweite vom Gegenmodell DeepSeek");
+  // Seit dem 25.10.2026 ist das Gegenmodell V4.1 Flash (vorher V4 Flash 0731).
+  assert.equal(anfragen[1].model, "deepseek/deepseek-v4.1-flash-1017", "der zweite vom Gegenmodell DeepSeek");
   // Die eigene Grenze kommt an — "profile_update" haette 4'000 geschickt und
   // eine Woche samt GLMs Reasoning abgeschnitten.
   assert.equal(anfragen[0].max_tokens, 12_000);

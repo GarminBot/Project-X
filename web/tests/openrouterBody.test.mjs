@@ -92,7 +92,9 @@ test("GLM-5.3-Flash: Reasoning ist Pflicht und wird nie abgeschaltet", async (t)
     assert.deepEqual(b.usage, { include: true });
     assert.equal(b.provider.data_collection, "deny");
     assert.equal(b.provider.allow_fallbacks, true);
-    assert.ok(b.provider.only.includes("deepinfra"));
+    // Seit dem 25.10.2026 ohne DeepInfra und Cloudflare (gemessen doppelt so
+    // langsam wie die uebrigen, Begruendung in lib/llm/modelle.ts).
+    assert.deepEqual(b.provider.only, ["modal", "parasail", "together"]);
   });
 
   await t.test("bei DeepSeek ist reasoningEffort wirkungslos — Denken bleibt aus", () => {
@@ -148,5 +150,39 @@ test("der erzeugte Rumpf ist derselbe wie vor der Zusammenlegung", async (t) => 
       ...alt,
       response_format: { type: "json_schema", json_schema: { name: "antwort", strict: true, schema } },
     });
+  });
+});
+
+// ── Feste Reihenfolge fuer V4.1 Flash (25.10.2026) ─────────────────────────
+//
+// Betreiber-Entscheid: Chat und Proaktives ueber Fireworks, Together als
+// Ausweich. `only` allein liesse OpenRouter nach Preis verteilen; erst
+// `order` macht Fireworks zum ersten Anbieter. Alle anderen Modelle bleiben
+// bei der Preis-Verteilung (Begruendung am Feld `reihenfolge` in modelle.ts).
+test("V4.1 Flash: Fireworks zuerst, Together als Ausweich — die anderen Modelle verteilt OpenRouter weiter", async (t) => {
+  const { FLASH, GLM } = await import("../lib/llm/modelle.ts");
+  const { anbieterBlock } = await import("../lib/llm/openrouterBody.ts");
+
+  await t.test("V4.1 Flash geht als Reihenfolge hinaus", () => {
+    assert.deepEqual(anbieterBlock(FLASH), {
+      only: ["fireworks", "together"],
+      order: ["fireworks", "together"],
+      allow_fallbacks: true,
+      data_collection: "deny",
+    });
+  });
+
+  await t.test("beim Pinning (Zyklusdaten) bleibt genau Fireworks, ohne Ausweichen", () => {
+    assert.deepEqual(anbieterBlock(FLASH, true), { only: ["fireworks"], allow_fallbacks: false, data_collection: "deny" });
+  });
+
+  await t.test("GLM: ohne DeepInfra und Cloudflare, und ohne feste Reihenfolge", () => {
+    const b = anbieterBlock(GLM);
+    assert.deepEqual(b.only, ["modal", "parasail", "together"]);
+    assert.equal("order" in b, false);
+  });
+
+  await t.test("auch der Schema-Weg traegt die Reihenfolge — er baut den Block nicht selbst", () => {
+    assert.deepEqual(openrouterGrundgeruest(FLASH, { schema: { type: "object" } }).provider.order, ["fireworks", "together"]);
   });
 });

@@ -57,14 +57,23 @@ export const PRO = "deepseek/deepseek-v4-pro-0813";
  */
 export const GLM = "z-ai/glm-5.3-flash";
 /**
- * DeepSeek V4 Flash — Vorgabe fuer den Chat.
+ * DeepSeek V4.1 Flash (1017) — Vorgabe fuer den Chat und die proaktiven
+ * Nachrichten (Betreiber-Entscheid 25.10.2026).
  *
- * Gemessen ueber 30 Tage an den erfolgreichen Aufrufen: Median 12'952 ms,
- * p90 24'892 ms, Maximum 33'768 ms. Es ist damit das LANGSAMSTE der vier
- * Modelle (Pro liegt im Median bei 4'676 ms) — bei der Frist ist das der
- * bestimmende Wert, nicht der Preis.
+ * Loest V4 Flash 0731 ab. DeepSeek hat 0731 in der eigenen API
+ * zurueckgezogen und beantwortet den alten Namen dort mit 1017; Artificial
+ * Analysis fuehrt 0731 als "deprecated" (Index 34, 1017: 45).
+ *
+ * WARUM, gemessen 27.09.-25.10.2026 an 977 Chat-Aufrufen auf 0731: Median
+ * 27.8 s, p90 78 s, und 24 % brachen an der Frist ab — eine Athletennachricht
+ * wartete im Median 80 s auf die Antwort. Die Ursache war vor allem der
+ * Anbieter: 0731 lief bei DeepInfra (48 tok/s) und Sail Research (60 tok/s),
+ * zwei der langsamsten von 25. Im Vergleichstest mit derselben Anfrage (12
+ * echte Fragen, ~55'000 Tokens Eingabe, Denken "high"): 0731 wie in
+ * Produktion Median 29.2 s / max 154 s, 1017 ueber Fireworks 5.0 s / max
+ * 26.5 s — dieselben Werkzeuge, keine kaputten Argumente.
  */
-export const FLASH = "deepseek/deepseek-v4-flash-0731";
+export const FLASH = "deepseek/deepseek-v4.1-flash-1017";
 /**
  * Gemini 2.5 Flash-Lite — NUR fuer die Transkription von Sprachnachrichten
  * (lib/transkription.ts).
@@ -129,6 +138,22 @@ export type Modell = {
   // gleichmaessige Verteilung von OpenRouter ist zugleich das, was einem
   // ZWEITEN Versuch (lib/phasePlan.ts) einen anderen Anbieter verschafft.
   /**
+   * Ist `anbieterListe` eine REIHENFOLGE statt nur einer Erlaubnis?
+   *
+   * Dann geht die Liste zusaetzlich als `provider.order` hinaus: OpenRouter
+   * fragt den ersten Anbieter und weicht nur bei einem Fehler auf den
+   * naechsten aus. Fehlt das Feld, verteilt OpenRouter nach Preis zwischen
+   * den erlaubten Anbietern — das bisherige Verhalten, siehe oben.
+   *
+   * Das ist dieselbe Konzentration, vor der der Absatz oben warnt, und sie
+   * ist hier gewollt (Betreiber-Entscheid 25.10.2026: "Fireworks, Together
+   * als Ausweich"). Was sie abfedert: allow_fallbacks bei Fehlern, und ein
+   * Anbieter, der haengt, endet an der Frist im Kreuz-Rueckfall auf GLM.
+   * Ein zweiter Versuch landet damit wieder beim ersten Anbieter — fuer
+   * Plaene mit Zweitversuch (lib/phasePlan.ts) ist das Feld deshalb nichts.
+   */
+  reihenfolge?: boolean;
+  /**
    * Wie das Modell mit Reasoning umgeht — NUR fuer OpenRouter-Modelle relevant
    * (Anthropic steuert Denken ueber `thinking`, siehe denkenFuer im Routing).
    *
@@ -179,8 +204,37 @@ export const MODELLE: Modell[] = [
     hinweis: "Stark, teuer. 2.00/10.00 $ je Mio.",
   },
   {
+    id: FLASH,
+    label: "DeepSeek V4.1 Flash",
+    // OpenRouter nennt fuer Fireworks und Together keine eigene Ausgabegrenze
+    // (Kontextfenster 1'048'576); DeepInfra fuehrt 131'072. Die kleinste
+    // bekannte Zahl — kein Pfad verlangt heute mehr als 20'000.
+    maxOutput: 131072,
+    anbieter: "openrouter",
+    // Laut OpenRouter liest 1017 Bilder (input_modalities text+image), bei uns
+    // ist das aber nicht geprueft. Fotos laufen deshalb weiter ueber GLM, und
+    // der Kreuz-Rueckfall schickt kein Bild hierher (kannBilder).
+    bilder: false,
+    werkzeuge: true,
+    // Fireworks zuerst, Together als Ausweich — beide in der
+    // Datenschutzerklaerung, beide mit Werkzeugen UND erzwungenen Schemata
+    // (live geprueft 25.10.2026, auch mit abgeschaltetem Reasoning und
+    // tool_choice "none"). Fireworks bedient ueber OpenRouter sein Angebot
+    // "Spot" (0.21/0.84 statt 0.30/1.20); was "Spot" zusichert, ist nirgends
+    // dokumentiert — dafuer steht Together dahinter.
+    anbieterListe: ["fireworks", "together"],
+    reihenfolge: true,
+    // Abschaltbar, anders als bei GLM (live: `enabled: false` -> 200, 0
+    // Denk-Tokens). Chat und Proaktives setzen "high" ueber das Routing.
+    reasoning: "aus",
+    hinweis: "Chat und proaktive Nachrichten. 0.21-0.30/0.84-1.20 $ je Mio. ueber Fireworks, Together als Ausweich. Kann Werkzeuge und Schemata.",
+  },
+  {
+    // Bis 25.10.2026 die Chat-Vorgabe, abgeloest durch V4.1 Flash (siehe
+    // FLASH). Bleibt im Register, damit eine bestehende Wahl weiter
+    // aufloest, statt lautlos zu verschwinden — wie PRO.
     id: "deepseek/deepseek-v4-flash-0731",
-    label: "DeepSeek V4 Flash",
+    label: "DeepSeek V4 Flash (0731)",
     maxOutput: 393216,
     anbieter: "openrouter",
     // ⚠️ Der Grund, warum es diese Datei gibt. Live belegt, nicht angenommen.
@@ -191,7 +245,7 @@ export const MODELLE: Modell[] = [
     // deshalb nur als Notnagel, wenn DeepInfra ausfaellt.
     anbieterListe: ["deepinfra", "openinference", "sail-research"],
     reasoning: "aus",
-    hinweis: "Guenstig. 0.08/0.18 $ je Mio. ueber DeepInfra. Kann Werkzeuge und Schemata. KEINE Bilder.",
+    hinweis: "Abgeloest durch V4.1 Flash (DeepSeek hat 0731 zurueckgezogen). Langsam: DeepInfra/Sail Research ~50-60 tok/s. KEINE Bilder.",
   },
   {
     id: "deepseek/deepseek-v4-pro-0813",
@@ -228,13 +282,22 @@ export const MODELLE: Modell[] = [
     // drei Operationen in einem Aufruf, alle Felder korrekt).
     bilder: true,
     werkzeuge: true,
-    // Die fuenf Anbieter mit structured_outputs UND tools, alle $0.15/$0.50
-    // (live geprueft 27.08.2026). Die billigeren Endpoints ($0.075: Z.AI =
-    // China, Novita, GMICloud) koennen KEIN structured_outputs — ein
+    // Anbieter mit structured_outputs UND tools, alle $0.15/$0.50 (live
+    // geprueft 27.08.2026). Die billigeren Endpoints ($0.075: Z.AI = China,
+    // Novita, GMICloud) koennen KEIN structured_outputs — ein
     // strict-Schema-Request wuerde dort scheitern. Sie duerfen NIE in diese
-    // Liste. DeepInfra war am Testtag zeitweise ueberlastet (429, Tag-1-
-    // Ansturm) — allow_fallbacks innerhalb dieser Liste hat das getragen.
-    anbieterListe: ["deepinfra", "modal", "parasail", "together", "cloudflare"],
+    // Liste.
+    //
+    // DEEPINFRA UND CLOUDFLARE SIND SEIT DEM 25.10.2026 RAUS. Gemessen an 913
+    // GLM-Aufrufen ohne Streaming (27.09.-25.10., dort steht der echte
+    // Anbieter in api_usage): Parasail Median 8.0 s, Together 9.3 s, Modal
+    // 9.5 s — DeepInfra 17.2 s (43 tok/s, p90 63 s), Cloudflare 16.6 s (p90
+    // 99 s). Bei gleichem Preis verteilt OpenRouter gleichmaessig, also lief
+    // knapp jeder fuenfte Aufruf doppelt so lang. Cloudflare fuehrt GLM laut
+    // OpenRouter inzwischen gar nicht mehr. Der ERSTE Eintrag ist zugleich
+    // der, auf den Athleten mit Zyklusdaten gepinnt werden (zyklusSchutz.ts)
+    // — vorher war das DeepInfra, der langsamste.
+    anbieterListe: ["modal", "parasail", "together"],
     reasoning: "pflicht",
     hinweis: "Stark und guenstig (AA-Index 57, ueber Sonnet 5). 0.15/0.50 $ je Mio. Kann Bilder, Werkzeuge, Schemata. Reasoning ist PFLICHT.",
   },
@@ -319,9 +382,10 @@ export const brauchtReasoning = (id: string): boolean => NACH_ID.get(id)?.reason
  * einem Zehntel des Preises.
  *
  * GLM faellt auf Flash, alles andere (Flash, Pro, kuenftige) auf GLM —
- * GLM ist das staerkste und vielseitigste der Liste (Bilder, Werkzeuge,
- * Schemata). Fuer Anthropic-Modelle gibt es KEIN Gegenmodell: sie sind der
- * manuelle Not-Schalter und laufen direkt.
+ * GLM ist das vielseitigste der Liste (Bilder, Werkzeuge, Schemata). Seit dem
+ * 25.10.2026 ist Flash V4.1 (siehe FLASH): Chat und Proaktives fallen damit
+ * auf GLM, die Planung auf V4.1. Fuer Anthropic-Modelle gibt es KEIN
+ * Gegenmodell: sie sind der manuelle Not-Schalter und laufen direkt.
  *
  * ACHTUNG Faehigkeiten: der Aufrufer muss pruefen, ob das Gegenmodell den
  * Inhalt tragen kann (Bild an Flash geht nicht — kannBilder). Diese Funktion
@@ -389,7 +453,12 @@ export function anbieterListeFuer(id: string): string[] {
   const erzwungen = (process.env.OPENROUTER_PROVIDER || "").split(",").map((x) => x.trim()).filter(Boolean);
   if (erzwungen.length > 0) return erzwungen;
   return NACH_ID.get(id)?.anbieterListe ?? ["deepinfra"];
-}// ── AUSGABE-GRENZE ──────────────────────────────────────────────────────────
+}
+
+/** Geht die Anbieterliste als feste Reihenfolge hinaus? Siehe `reihenfolge` am Modell-Typ. */
+export const festeReihenfolge = (id: string): boolean => NACH_ID.get(id)?.reihenfolge === true;
+
+// ── AUSGABE-GRENZE ──────────────────────────────────────────────────────────
 
 /**
  * Obergrenze fuer `max_tokens` bei einem NICHT gestreamten Anthropic-Aufruf.

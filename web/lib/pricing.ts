@@ -72,6 +72,20 @@ export const PREISE: Record<string, Eintrag> = {
     cacheSchreiben5m: 1.0, // DeepSeek kennt keinen Schreibaufschlag
     cacheSchreiben1h: 1.0,
   },
+  // V4.1 Flash (Chat und Proaktives seit 25.10.2026), live bei OpenRouter
+  // geprueft (/models/<id>/endpoints, 25.10.): Fireworks "Spot" 0.21/0.84
+  // (Cache 0.004), Fireworks und Together 0.30/1.20 (Cache 0.006). Die
+  // Tabelle traegt den HOEHEREN Satz — sie ist nur der Rueckfall, wenn
+  // `usage.cost` fehlt, und dann lieber zu teuer als zu billig. Im
+  // Vergleichstest deckte sich `usage.cost` aller 12 Fireworks-Aufrufe mit
+  // dem Spot-Satz.
+  "deepseek/deepseek-v4.1-flash-1017": {
+    ein: 0.3,
+    aus: 1.2,
+    cacheLesen: 0.02, // $0.006 von $0.30
+    cacheSchreiben5m: 1.0, // DeepSeek kennt keinen Schreibaufschlag
+    cacheSchreiben1h: 1.0,
+  },
   // KORRIGIERT am 17.08.2026. Hier standen 0.435/0.87 — diesen Preis verlangt
   // KEIN Anbieter. Live bei OpenRouter geprueft (/models/<id>/endpoints):
   // DeepSeek selbst nimmt 0.66/1.98, kann aber KEINE erzwungenen Schemata
@@ -99,10 +113,11 @@ export const PREISE: Record<string, Eintrag> = {
     cacheSchreiben5m: 1.0, // DeepSeek kennt keinen Schreibaufschlag
     cacheSchreiben1h: 1.0,
   },
-  // GLM-5.3-Flash: die fuenf gepinnten Anbieter (DeepInfra, Modal, Parasail,
-  // Together, Cloudflare — lib/llm/modelle.ts) verlangen einheitlich
-  // 0.15/0.50, live geprueft am 27.08.2026. Die billigeren Endpoints (0.075)
-  // koennen kein structured_outputs und stehen deshalb nicht in der Liste.
+  // GLM-5.3-Flash: die gepinnten Anbieter (Modal, Parasail, Together —
+  // lib/llm/modelle.ts; DeepInfra und Cloudflare seit 25.10.2026 raus)
+  // verlangen einheitlich 0.15/0.50, live geprueft am 27.08. und 25.10.2026.
+  // Die billigeren Endpoints (0.075) koennen kein structured_outputs und
+  // stehen deshalb nicht in der Liste.
   //
   // Cache-Multiplikatoren BEWUSST auf 1.0 (= kein Rabatt angenommen): ob
   // OpenRouter fuer GLM implizites Caching weitergibt, ist nicht erhoben.
