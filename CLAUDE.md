@@ -42,7 +42,7 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
 - **Echtes Mehrbenutzer-System:** Postgres + Drizzle ORM. Die Anmeldung lief anfangs selbstgebaut (bcrypt + JWT) und liegt seit dem 31.08.2026 bei **Supabase Auth** (Passwort, Google-OAuth, MFA; `lib/supabase/`). Belegt am 20.09.2026: keine bcrypt-Abhaengigkeit mehr in `package.json`, nur noch Erwaehnungen in Kommentaren. Jede Person registriert sich, wählt Sportart/Level, verbindet eigene Konten — Daten sind pro `userId` isoliert (Row-Level-Trennung).
 - **Keine Mock-Daten mehr im Programmfluss** — `lib/mockdata.ts` wurde gelöscht. Neue Konten starten leer; Dashboard/Plan zeigen ehrliche Leerzustände statt erfundener Werte.
 - **Vault-Prinzip real umgesetzt:** OAuth-Tokens (Strava/Garmin) werden AES-256-GCM-verschlüsselt gespeichert (`web/lib/vault.ts`, Schlüssel via `ENCRYPTION_KEY`), nicht nur dokumentiert.
-- **Coach-AI laeuft ueber OpenRouter, nicht mehr ueber Anthropic** (Umbau vom 28.08.2026, [AUFTRAG-GLM-FLASH-UMBAU.md](AUFTRAG-GLM-FLASH-UMBAU.md)): Chat auf **DeepSeek V4 Flash**, alles andere (Plan, proaktive Nachrichten, Bilder, PDF) auf **GLM-5.3 Flash**. Anthropic ist nur noch der manuelle Not-Schalter (Modellwahl auf `/admin/technik` oder `COACH_CHAT_MODEL`), kein automatischer Rueckfall — der geht ueber Kreuz zwischen den beiden OpenRouter-Modellen.
+- **Coach-AI laeuft ueber OpenRouter, nicht mehr ueber Anthropic** (Umbau vom 28.08.2026, [AUFTRAG-GLM-FLASH-UMBAU.md](AUFTRAG-GLM-FLASH-UMBAU.md)): Chat und proaktive Nachrichten (Morgengruss, Rueckmeldung nach dem Training, Gesundheitsalarm, Naehrstoff-Hinweis) auf **DeepSeek V4.1 Flash** (seit 25.10.2026, ueber Fireworks, Together als Ausweich, Denken „high“; vorher Chat auf V4 Flash 0731 und Proaktives auf GLM — Messung und Begruendung unter „Zuletzt“), Plan, Bilder, PDF und interne Umformungen auf **GLM-5.3 Flash** (Anbieter Modal, Parasail, Together). Anthropic ist nur noch der manuelle Not-Schalter (Modellwahl auf `/admin/technik` oder `COACH_CHAT_MODEL`), kein automatischer Rueckfall — der geht ueber Kreuz zwischen den beiden OpenRouter-Modellen.
   Die Wahl trifft **eine** Stelle: `lib/modelRouting.ts` (`route()`), pro Athlet ueberschreibbar ueber `lib/llm/modellWahl.ts`. Ein Guard-Test scheitert, sobald jemand daneben einen SDK-Client erzeugt oder eine Modell-ID hartkodiert.
   Prompt-Caching aktiv auf System-Prompt + Werkzeugen + Athletenkontext; alles Fluechtige (Uhrzeit, Tageszaehler, Mahlzeiten, Kalender) steht ausdruecklich HINTER der Cache-Grenze. Coach-Persoenlichkeit und System-Prompt in `web/lib/coach.ts`.
 - Next.js 16: "Middleware" heisst jetzt "Proxy" (`web/proxy.ts`, nicht `middleware.ts`) — beim Arbeiten mit Routing/Auth-Gating beachten.
@@ -211,7 +211,7 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
 **Womit zu rechnen ist**
 - Rund 5'700 Tests (`cd web && npm test`), Website rund 180 (`cd site && npm test`, mit Export). Migrationen bis `0115`.
-- Kosten je Athlet und Monat: gemessen rund **1.20 $** seit dem GLM-Umbau.
+- Kosten je Athlet und Monat: gemessen rund **1.20 $** seit dem GLM-Umbau (27.09.–25.10.2026). Mit Chat und Proaktivem auf V4.1 Flash gerechnet rund **1.60 $**.
 - Harte Grenzen: 50 $/Monat je Athlet (Notbremse), 100 $/Monat gesamt (harter Stopp fuer alle).
 
 **Was nur der Betreiber tun kann** (Stand 20.09.2026, jeweils eine Einstellung, kein Code)
@@ -229,18 +229,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
 Die letzten Eintraege stehen hier vollstaendig; alles davor in
 [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
-
-**Sportarten-Kacheln mit Fynns Fotos, „Langlauf“ statt „Skifahren (Langlauf)“ (2026-10-20):**
-- **Gefragt:** *„die bilder gefallen mir hier noch nicht. für jede sportart, zeige mir verschiedene passende fotos, und ich wähle dann aus.“* Aus neun Auswahlbögen (11–16 Vorschläge je Sportart, aus rund 2'700 freien Unsplash-Fotos) dann: *„laufen 2, radsport 3, mountainbike 1, triathlon 12, hirox 5, fitness 5, fusball das von heute, motocross 7, skifahren 7 und in langlauf definitif umbenennen“*.
-- **Per Rückfrage entschieden (nicht neu aufrollen):** Sechs der acht neuen Fotos sind nicht in der Schweiz aufgenommen (Grossglockner AT, Erlangen DE, Brisbane AU, Albuquerque US, Mount Van Hoevenberg US, Motocross ohne Ort) — „Deine Wahl so nehmen“. Fussball bleibt (Bronschhofen SG). Radsport ist ein Werbefoto der Marke Maloja Pushbikers (Name auf den Trikots, laut Beschreibung von Urs Golling), Fynn wusste es bei der Wahl.
-- **Was jetzt gilt:** zwei Regeln oben unter „Website: Menschen, Suchbegriffe, Schreibweise“. Ausschnitte: Radsport, Motocross und Langlauf rechts (für beide Rennvelofahrer ist die Kachel zu schmal), Triathlon und Fitness oben, die übrigen Mitte. Die grosse Laufsport-Kachel trägt dasselbe Hochformat und wird auf dem Handy per Fokus `50% 62%` breit beschnitten.
-- **Befunde:**
-  - Unsplash sperrte nach rund 200 schnellen Seitenabrufen für rund drei Stunden mit 403, auch die Suche. `/napi` und der Download-Endpunkt stehen von der Shell aus inzwischen hinter Anubis (401). Im Browser zählt `fetch("/photos/<id>/download…")` den Download, und die CDN-Adresse aus `r.url` lädt man per curl (Kopf von `verarbeite.cjs`).
-  - /ueber, `QUELLEN.md`, die Bildliste der Marketing-Rollen und ANWEISUNG.md sagten „alle in der Schweiz“ — mit dem Tausch wäre das still falsch geworden.
-  - Jochpass: Unsplash nennt Wolfenschiessen (NW), der Trail führt laut Fotobeschreibung zum Engstlensee. Eingetragen als „Jochpass BE“.
-- **Verifiziert:** Website 169/169 mit Export, tsc 0, Lint 0 Fehler; die App-Tests rund um site/, Marketing und Sportarten 547 grün und 1 `todo`, tsc 0. 3 Gegenproben einzeln rot mit Testnamen, byte-gleich zurück. Playwright gegen den Export: Kacheln bei 1440 hell und dunkel, 390 hell und dunkel, 320 — alle neun Bilder geladen, kein seitliches Rollen, keine Konsolenfehler. Die acht neuen Fotos wiegen zusammen 564 statt 596 KB (grösste AVIF).
-- **Nach dem Deploy nachsehen:** sniixx.com/#fuer-wen (neun Kacheln, „Langlauf“), sniixx.com/ueber#bildnachweise (neuer Satz), app.sniixx.com/einrichten (Sportart „Langlauf“).
-- **Nicht verifizierbar / offen:** die Rechte am Maloja-Foto stehen nur in der Unsplash-Lizenz des Kontos, das es hochgeladen hat. Ob die Marketing-Rollen die neue Bildliste richtig lesen, zeigt erst ihr nächster Lauf.
 
 **Bild nach der Einheit: ganze Einheit statt nur Strecke, im Design Signalrot (2026-10-24):**
 - **Gefragt:** *„wir haben ja bereits ein foto nach einer einheit. es wäre aber cool wenn das foto mehr so aussehen würde wie das foto, welches ich hier dir geschickt habe. auch noch mit daten etc. übernimm unsere marketing farben und schrift für deises foto.“* Die Vorlage war ein Bild von athletedata zu seinem Lauf vom 21.10.
@@ -299,6 +287,33 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Verifiziert:** `tests/sportReihenfolge.test.mjs` 25 Tests (Tabelle, gerenderter Uhr-Block und Zonen, Coach-Uhrblock, Dashboard-Kachel, Wochenbalken, Planung, Einrichtung, Beispieltexte, Verdrahtung), **16 Gegenproben** einzeln rot mit Testnamen, Baum danach sauber. Volle Web-Suite 5'816 von 5'820 (1 `todo`; 3 rot in `alarmDritterZustand`, auf dem Ausgangsstand `bed6cf53` nachgeprüft gleich rot). tsc 0, Lint 0 Fehler, `next build` exit 0. Sichtprüfung (Playwright headless, lokales Testkonto auf Radsport und zurück auf Laufsport, 1440 hell, 390 hell und dunkel): Reiter, Zonenart, Schwellenfelder, Zonenreihen, Uhr-Block, Wochenbalken, Abschnittsfolge und Dashboard je Profil richtig, keine Konsolenfehler, kein seitliches Rollen. Dabei gefunden: die dritte Sportart stand in Tinte — jetzt eine Akzentfarbe in Stufen.
 - **Nicht verifizierbar / offen:** Sport-Anteil („Heute“) und Dashboard-Kachel nicht mit echten Daten der letzten 7 Tage im Browser gesehen (die lokalen Daten enden am 15.09.), nur in Tests. MX-, Langlauf-, Fussball-, Hyrox- und Triathlon-Profile nur in Tests — in der Produktion hat keines diese Hauptsportart. `lthrFor` misst „other“-Einheiten (Motos, Langlauf, Fussball) weiter an der Lauf-Schwelle — **so entschieden (Fynn, 25.10.: „die Trainingslast bleibt so“), nicht neu aufrollen.** Ob das Modell die neue Folge im Chat übernimmt, zeigt erst ein echtes Gespräch.
 - **Nach dem Deploy nachsehen:** app.sniixx.com/analytics und das Dashboard mit einem Radsport-Konto (0240b3d0 oder Noe): Reiter „Rad, Laufen“, „Leistung auf dem Rad“ vor der Wettkampfprognose, „Ø Geschwindigkeit Rad“.
+
+**Chat und proaktive Nachrichten auf DeepSeek V4.1 Flash (2026-10-25):**
+- **Gefragt:** *„kannst du die letzen 4 wochen analysieren wegen dem ki coach … ich hab das gefühl, dass unser model veraltet sit und langasam antwortet und nicht immer gut“*, danach Kosten und ein Vergleichstest, dann: *„Ja: Chat und proaktive Nachrichten auf DeepSeek V4.1 Flash 1017 über Fireworks, Together als Ausweich, Denken high. GLM-Anbieterliste ohne DeepInfra und Cloudflare. Die Planung bleibt vorerst bei GLM.“*
+- **Befund (Produktion nur lesend, 27.09.–25.10.):**
+  - Eine Athletennachricht wartete im Median 80 s auf die Antwort (p90 223 s, 34 % über 2 Minuten). Gemessen von der gespeicherten Athletennachricht bis zur Coach-Nachricht, Modellaufrufe dazwischen aus `api_usage`.
+  - 24 % der Chat-Aufrufe auf V4 Flash 0731 brachen an der Frist ab (141 erst bei 120 s). Auf sie entfielen 44 % der Chat-Modellzeit, ein Drittel der Antworten lief über den GLM-Rückfall (Median 164 s).
+  - Ursache vor allem der Anbieter: 0731 lief bei DeepInfra (48 tok/s) und Sail Research (60 tok/s), die schnellsten Anbieter desselben Modells schaffen 230–260. Dazu Denken „high“ (Ø 1'262 Denk-Tokens, 84 % der Ausgabe) und Ø 54'000 Tokens Eingabe je Aufruf (System-Prompt 53'000 und Werkzeuge 56'000 Zeichen). DeepSeek hat 0731 in der eigenen API zurückgezogen.
+  - Alle 7 Coach-Nachrichten mit chinesischen Schriftzeichen mitten im Deutsch kamen von GLM, 5 davon im Morgengruss. Der Morgengruss brach an 59 von 189 Tagen beim ersten Versuch ab und kam im Schnitt 11 Minuten später.
+- **Per Rückfrage entschieden (nicht neu aufrollen):** Fireworks vor Together — im Wiederholungstest (4 Fragen × 3) gleich gut und rund 30 % billiger. Planung, Bilder und interne Umformungen bleiben bei GLM, bis ein Testlauf mit echten Neuaufbauten zeigt, dass V4.1 die Plan-Prüfungen gleich gut besteht (DeepSeek 0731 fiel am 24.09. beim Essplan zweimal durch).
+- **Was jetzt gilt:**
+  - Entscheidung oben aktualisiert. `FLASH` ist `deepseek/deepseek-v4.1-flash-1017` (lib/llm/modelle.ts, Messung am Konstanten), 0731 bleibt als Altlast im Register.
+  - Neues Feld `reihenfolge` am Modell: die Anbieterliste geht als `provider.order` hinaus (nur V4.1: Fireworks, dann Together). GLM fragt nur noch Modal, Parasail und Together.
+  - `proaktiv` und `proaktiv-kurz` laufen auf V4.1 mit `reasoning: "high"` und 12'000 Tokens. Der Kreuz-Rückfall geht damit von Chat und Proaktivem auf GLM und von der Planung auf V4.1. Marketing „schnell“ (`routeMarketing`) läuft ebenfalls auf V4.1.
+  - Der gestreamte Web-Chat verbucht in `api_usage` den Anbieter aus der Antwort statt des ersten der Liste.
+- **Verifiziert:**
+  - Vergleichstest mit 12 Fragen aus Fynns Konto, die Anfrage gebaut mit den Funktionen aus lib/chatbot.ts (Datenbank nur lesend, jede schreibende Anweisung am pg-Treiber gesperrt, Werkzeuge nicht ausgeführt, 0 Schreibversuche): 0731 wie in Produktion Median 29.2 s, max 154 s, 1 Abbruch; V4.1 über Fireworks 5.0 s / 26.5 s; über Together 5.3 s / 20.0 s.
+  - Live bei Fireworks und Together: festes Schema mit abgeschaltetem Denken, Werkzeuge mit „high“, `tool_choice: "none"`, `order` und Pinning — alle 200.
+  - Geänderte Testdateien 207/207. 8 Gegenproben einzeln rot mit Testnamen, jede Datei byte-gleich zurück. tsc 0 (ausser einer veralteten `.next/types/validator.ts` vom 21.09., die noch /framework sucht), Lint 0, `guard-llm` grün.
+  - Volle Web-Suite 5'804 von 5'809 (1 `todo`). Die 4 roten sind unabhängig von dieser Arbeit: 3 in `alarmDritterZustand` (lokale Datenbank, wie in den Einträgen vom 24.10.) und `internesWissen` „/framework gibt es nicht mehr“, weil auf Fynns Rechner ein leerer, nicht versionierter Ordner `web/app/framework` liegt.
+  - Rauchtest über den echten Weg (`route()` → `chatAufruf`/`strukturierterAufruf`, lokale Datenbank, ohne Kostenzeile): Chat mit Werkzeug, Morgengruss, kurze Nachricht, je am Stück und gestreamt, dazu der Schema-Weg — alle über Fireworks, ohne Rückfall, 0.8–1.9 s.
+- **Gerechnet (4 Wochen auf einen Monat):** heute 11.99 $ für alle Konten; mit dieser Umstellung rund 16.30 $, die teuerste Person 3.56 $ (ohne Cache 6.20 $). Planung zusätzlich auf V4.1 über DeepInfra: 13.90 $ gesamt.
+- **Nach dem Deploy nachsehen:** `api_usage` mit `deepseek/deepseek-v4.1-flash-1017` und Anbieter Fireworks; nach einer Woche die Wartezeit je Nachricht gegen die 80 s und die Fehlversuche des Morgengrusses gegen die 31 %; die Kosten auf /admin.
+- **Offen:**
+  - V4.1 änderte im Test einmal auf eine reine Analysefrage ungefragt den Plan (Mittwochslauf → Velo). Beobachten.
+  - Was „Spot“ bei Fireworks zusichert, ist nirgends dokumentiert; dafür steht Together dahinter.
+  - Bilder auf V4.1 sind ungeprüft (`bilder: false`, Fotos laufen weiter über GLM).
+  - Die Datenschutzerklärung nennt weiter alle bisherigen Rechenanbieter. Das stimmt (Obermenge), DeepInfra, OpenInference und Sail Research bedienen aber keine Vorgabe mehr.
 
 ---
 
