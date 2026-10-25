@@ -11,12 +11,12 @@
  * doppelt.
  */
 
-import { sportFamilie, type SportFamilie } from "./sportFamilie";
+import type { SportFamilie } from "./sportFamilie";
 import { ERKLAERUNG } from "./erklaerungen";
 import type { ErklaerungText } from "@/components/Erklaerung";
 import { dauerText } from "./zeitformat";
 import { shiftIsoDate } from "./time";
-import { DISZIPLIN_NAME, disziplinReihenfolge, type Disziplin } from "./sportreihe";
+import { DISZIPLIN_NAME, disziplinDerEinheit, disziplinReihenfolge, type Disziplin } from "./sportreihe";
 
 export type VergleichAktivitaet = {
   date: string;
@@ -107,7 +107,7 @@ function summiere(liste: VergleichAktivitaet[], tempoArt: TempoArt = "lauf"): Su
     s.einheiten += 1;
     s.minuten += a.durationMin;
     s.km += a.distanceKm;
-    if (sportFamilie(a.title, a.type) === tempoArt && a.distanceKm > 0) {
+    if (disziplinDerEinheit({ type: a.type ?? "", title: a.title }) === tempoArt && a.distanceKm > 0) {
       s.tempoMin += a.durationMin;
       s.tempoKm += a.distanceKm;
     }
@@ -134,7 +134,9 @@ function tageDesFensters(liste: VergleichAktivitaet[], von: string): VergleichTa
       .filter((a) => a.date === date && a.durationMin > 0)
       .map((a) => ({
         titel: a.title?.trim() || a.type?.trim() || "Einheit",
-        familie: sportFamilie(a.title, a.type),
+        // Dieselbe Zuordnung wie /analytics (lib/sportreihe.ts) — vorher ueber den
+        // Titel zuerst, und dieselbe Woche stand auf beiden Seiten anders.
+        familie: disziplinDerEinheit({ type: a.type ?? "", title: a.title }),
         minuten: Math.round(a.durationMin),
         km: a.distanceKm,
         avgHr: a.avgHr ?? null,

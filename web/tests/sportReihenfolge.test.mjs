@@ -94,6 +94,21 @@ test("Disziplin einer Einheit: Laufen, Rad, Schwimmen ueber classifySport, der R
   assert.equal(disziplinDerEinheit({ type: "Wandern" }), null);
 });
 
+test("Pruefbefunde 25.10.: Motos, Rollski und Pistentage", () => {
+  // Die Motos des MX-Kontos in der Produktion: type "other", Titel "<Ort> Mo"
+  // (lib/mx.ts) — dieselbe Erkennung wie Trainingslast und Planung.
+  assert.equal(disziplinDerEinheit({ type: "other", title: "Rixheim Mo" }), "mx");
+  assert.equal(disziplinDerEinheit({ type: "other", title: "Balm bei Guensberg Mo Rennen" }), "mx");
+  assert.equal(disziplinDerEinheit({ type: "motorcycling" }), "mx", "nicht ueber 'cycl' beim Rad");
+  // "Mo" allein ist auch der Montag — ein Lauf bleibt ein Lauf.
+  assert.equal(disziplinDerEinheit({ type: "running", title: "Lauf Mo" }), "lauf");
+  assert.equal(disziplinDerEinheit({ type: "Sonstiges", title: "Rollski am Abend" }), "ski");
+  assert.equal(disziplinDerEinheit({ type: "Sonstiges", title: "Rollerski Skating" }), "ski");
+  assert.equal(disziplinDerEinheit({ type: "resort_skiing_snowboarding_ws" }), null, "Piste ist kein Langlauf");
+  assert.equal(disziplinDerEinheit({ type: "Ski", title: "Abfahrt Piste" }), null);
+  assert.equal(disziplinDerEinheit({ type: "skate_skiing_ws" }), "ski");
+});
+
 test("Langlauf ist kein Lauf — COROS liefert 'Skilanglauf'", () => {
   assert.equal(classifySport("Skilanglauf"), "other");
   assert.equal(classifySport("Langlauf"), "other");
@@ -136,7 +151,7 @@ for (const z of readFileSync(new URL("../.env.local", import.meta.url), "utf8").
 }
 const { renderGarminSnapshot, garminVo2maxZellen } = await import("../lib/garminMetrics.ts");
 const { baueWochenvergleich } = await import("../lib/wochenvergleich.ts");
-const { computeWeeklyVolume } = await import("../lib/analyticsShaping.ts");
+const { computeWeeklyVolume, formatTempo } = await import("../lib/analyticsShaping.ts");
 const { sessionVariantenBlock } = await import("../lib/sessionVarianten.ts");
 const { eingabenAusHistorie } = await import("../lib/levelRule.ts");
 const { berechneTrainingsRealitaet, renderTrainingsRealitaet } = await import("../lib/trainingsRealitaet.ts");
@@ -230,6 +245,24 @@ test("Dashboard, letzte 7 Tage: die Tempo-Kachel der eigenen Sportart, Farben na
   // Kraft heisst Athletik, wie ueberall.
   const k = baueWochenvergleich([{ date: "2026-10-24", durationMin: 45, distanceKm: 0, type: "strength_training", title: "Kraft" }], heute);
   assert.equal(k.sportAnteile[0].label, "Athletik");
+  // Dieselbe Zuordnung wie /analytics (disziplinDerEinheit): ein "Sonstiges"
+  // mit Lauf-Titel ist auf beiden Seiten "Anderes", die Motos sind Motocross.
+  const z = baueWochenvergleich(
+    [
+      { date: "2026-10-24", durationMin: 40, distanceKm: 8, type: "Sonstiges", title: "Morning Run" },
+      { date: "2026-10-23", durationMin: 60, distanceKm: 0, type: "other", title: "Rixheim Mo" },
+    ],
+    heute,
+    { reihenfolge: disziplinReihenfolge("mx") },
+  );
+  assert.deepEqual(z.sportAnteile.map((a) => a.label).sort(), ["Anderes", "Motocross"]);
+});
+
+test("Langlauf: in km/h ueberall, auch in Karte und Coach-Kontext", () => {
+  // 15 km in 60 Min = 4:00 min/km. Vorher entschied die Physik (erst unter 3:00 km/h).
+  assert.equal(formatTempo(4, "cross_country_skiing_ws"), "15.0 km/h");
+  assert.equal(formatTempo(4, "Skilanglauf"), "15.0 km/h");
+  assert.equal(formatTempo(5, "running"), "5:00/km", "ein Lauf bleibt Pace");
 });
 
 test("Wochenbalken: je Disziplin ein Teil, auch Motos, Matches und Athletik", () => {
@@ -308,12 +341,28 @@ test("Seiten, Coach und Werkzeug holen die Reihenfolge aus lib/sportreihe.ts", (
   assert.match(dashboard, /\{ reihenfolge, namen: disziplinNamen\(profile\.sport, profile\.secondarySports\) \}/, "der Wochenvergleich bekommt sie");
 
   const coach = quelle("lib/coach.ts");
-  assert.match(coach, /disziplinReihenfolge\(profile\.sport, \{ zweitsportarten: profile\.secondarySports, einheiten, heute: heuteIso \}\)/);
+  // Am Zuercher Datum wie die Seiten (Pruefbefund 25.10.).
+  assert.match(coach, /disziplinReihenfolge\(profile\.sport, \{ zweitsportarten: profile\.secondarySports, einheiten, heute: todayIsoZurich\(\) \}\)/);
   assert.match(coach, /renderGarminSnapshot\(garmin, \{ ohneTageszaehler: ohneJetzt, nurStabil: ohneJetzt, reihenfolge \}\)/);
   assert.match(coach, /sessionVariantenBlock\(\{[^}]*radZuerst \}\)/);
 
   const live = quelle("lib/liveGarminTool.ts");
   assert.equal((live.match(/await reihenfolgeFuer\(userId\)/g) ?? []).length, 2, "Profil und Kennzahlen ordnen beide");
+
+  // Pruefbefunde 25.10.: REDs im Zustand mit derselben Vorgabe wie der Coach,
+  // die Einrichtung filtert nur, wo sie nach einer Distanz fragt.
+  assert.match(quelle("lib/redsLage.ts"), /hauptSportBucket\(hauptSport, zweitsportarten\)/);
+  assert.match(quelle("lib/redsLage.ts"), /oekonomieAus\(einheiten, profile\.performanceSettings, profile\.sport, profile\.secondarySports\)/);
+  assert.match(quelle("app/einrichten/page.tsx"), /distanzOptionenFuer\(profile\.sport\)\.length > 0 \? hauptSportBucket\(profile\.sport\) : undefined/);
+});
+
+test("der Stryd-Riegel bleibt eng: Fussball und Langlauf zaehlen dort nicht als Laeufer", () => {
+  // hauptSportBucket zeigt seit dem 25.10. auch Fussball und Langlauf aufs
+  // Laufen (Reihenfolge der Daten) — der Riegel darf das nicht erben.
+  const tool = quelle("lib/performanceTool.ts");
+  assert.match(tool, /const LAUF_MIT_STRYD = new Set\(\["laufsport", "triathlon", "hyrox"\]\);/);
+  assert.match(tool, /\.some\(\(sp\) => LAUF_MIT_STRYD\.has\(sp\)\)/);
+  assert.doesNotMatch(tool, /hauptSportBucket\(sp\)/);
 });
 
 test("die alten Lauf-Beispiele stehen nur noch in lib/sportBeispiele.ts", () => {

@@ -3,7 +3,9 @@ import AppleHealthConnect, { type AlterEingang } from "@/components/AppleHealthC
 import CalendarAccessPanel, { type KalenderAnzeige } from "@/components/CalendarAccessPanel";
 import { sportLabel, type Sport } from "@/lib/framework";
 import { sportBeispiele } from "@/lib/sportBeispiele";
-import { disziplinReihenfolge, laufRadFolge } from "@/lib/sportreihe";
+import { disziplinReihenfolge, hauptSportBucket, laufRadFolge } from "@/lib/sportreihe";
+import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
+import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import BackgroundCheckStatus from "@/components/BackgroundCheckStatus";
 import SourcePriorityPanel from "@/components/SourcePriorityPanel";
 import StravaPushSetup from "@/components/StravaPushSetup";
@@ -29,8 +31,10 @@ import {
   updateStravaBeschreibungAction,
 } from "@/lib/actions";
 import { requireExistingUser } from "@/lib/auth";
+import { todayIsoZurich } from "@/lib/time";
 import { getPendingGarminMfa } from "@/lib/garminConnect";
 import {
+  getActivities,
   getActivitySources,
   getAthleteProfile,
   getAllCalendars,
@@ -436,7 +440,12 @@ export default async function VerbindungenPage({
   // Beispiel und Hinweise in der eigenen Sportart (lib/sportBeispiele.ts,
   // lib/sportreihe.ts) — vorher fuer alle ein Longrun und die Schwellenpace.
   const beispiele = sportBeispiele(profile.sport);
-  const radZuerst = laufRadFolge(disziplinReihenfolge(profile.sport, { zweitsportarten: profile.secondarySports }))[0] === "ride";
+  // Die Einheiten nur, wo die Stunden entscheiden (Fitness ohne Zweitsportart) —
+  // dieselbe Regel wie /analytics, sonst sagte diese Seite etwas anderes.
+  const einheitenFuerFolge =
+    hauptSportBucket(profile.sport, profile.secondarySports) === undefined ? mergeDuplicateActivities(await getActivities(user.sub, LAST_ZEILEN), profile.sourcePriority) : undefined;
+  const radZuerst =
+    laufRadFolge(disziplinReihenfolge(profile.sport, { zweitsportarten: profile.secondarySports, einheiten: einheitenFuerFolge, heute: todayIsoZurich() }))[0] === "ride";
   const byProvider = new Map(connections.map((c) => [c.provider, c]));
   // Zeile da UND Einrichtung durch (lib/verbindungsLage.ts). Eine reine
   // Existenzpruefung reicht nicht: Apple Health hat seine Zeile schon, sobald

@@ -99,7 +99,7 @@ export const ERKLAERUNG = {
       titel: `Ø Geschwindigkeit ${p.name}`,
       text:
         `Alle Kilometer ${p.art === "rad" ? "auf dem Rad" : `der Sportfamilie ${p.name}`} der letzten 7 Tage geteilt durch die Stunden dafür — also distanzgewichtet, nicht der Schnitt der einzelnen Einheiten. Nur Einheiten mit Distanz. Die Vorwoche sind die 7 Tage davor. Grün, wenn mehr als 0.2 km/h schneller. ` +
-        "Die Kachel gilt deiner eigenen Sportart; für wen das Laufen zuerst kommt, steht hier das Lauftempo.",
+        "Welche Sportart die Kachel zeigt, folgt deiner Sportart: das Rad, wenn es bei dir vor dem Laufen kommt (Rad, MTB, Motocross), Langlauf bei Langlauf, sonst das Lauftempo.",
       quelle: "lib/wochenvergleich.ts · baueWochenvergleich",
     };
   },
@@ -139,7 +139,7 @@ export const ERKLAERUNG = {
   volumen7(): ErklaerungText {
     return {
       titel: "Volumen, 7 Tage",
-      text: "Summe der Dauer aller Einheiten der letzten 7 Tage inklusive heute, über alle Sportarten, nach Zusammenführen doppelter Aufzeichnungen. Der Sport-Anteil weiter unten zählt dagegen nur Rad und Laufen.",
+      text: "Summe der Dauer aller Einheiten der letzten 7 Tage inklusive heute, über alle Sportarten, nach Zusammenführen doppelter Aufzeichnungen. Der Sport-Anteil weiter unten teilt dieselben Minuten nach Sportart auf.",
       quelle: "app/analytics/page.tsx · letzte7",
     };
   },

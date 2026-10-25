@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { GarminActivityDetail, PerformanceSettings, StravaSegmentErgebnis } from "@/db/schema";
 import { formatTempo } from "@/lib/analyticsShaping";
+import { classifySport } from "@/lib/trainingLoad";
 import { berechneExecution } from "@/lib/execution";
 import { ortszeitAusStempel } from "@/lib/time";
 import { hatSpur, type Route } from "@/lib/route";
@@ -472,10 +473,9 @@ function ActivityDetailModal({
         )}
         {d?.maxHr != null && <Zeile label="Max. Puls">{d.maxHr} bpm</Zeile>}
         {tempoText(activity) && (
-          // Die Beschriftung aus dem Wert, wie tempoMitLabel: km/h ist eine
-          // Geschwindigkeit, alles andere ein Tempo — vorher hiess auch ein
-          // Schwimmtempo (/100m) "Ø Pace".
-          <Zeile label={tempoText(activity)?.endsWith("km/h") ? "Ø Geschwindigkeit" : "Ø Tempo"}>{tempoText(activity)}</Zeile>
+          // km/h heisst Geschwindigkeit (wie tempoMitLabel), ein Lauf Pace, alles
+          // andere Tempo — vorher hiess auch ein Schwimmtempo (/100m) "Ø Pace".
+          <Zeile label={tempoText(activity)?.endsWith("km/h") ? "Ø Geschwindigkeit" : classifySport(activity.type) === "run" ? "Ø Pace" : "Ø Tempo"}>{tempoText(activity)}</Zeile>
         )}
         {activity.avgWatts != null && (
           <Zeile label="Ø Leistung">

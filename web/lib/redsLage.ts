@@ -91,6 +91,8 @@ export type RedsLageEingabe = {
     level: Level;
     /** Hauptsportart — bestimmt, ueber welche Sportart der Oekonomie-Trend laeuft (lib/sportreihe.ts). */
     sport: string;
+    /** Zweitsportarten — dieselbe Vorgabe wie im Coach-Kontext (hauptSportBucket). */
+    secondarySports?: readonly string[] | null;
     performanceSettings?: PerformanceSettings | null;
   };
   today: string;
@@ -120,10 +122,12 @@ export function oekonomieAus(
   einheiten: RedsEinheit[],
   settings: PerformanceSettings | null | undefined,
   hauptSport?: string | null,
+  zweitsportarten?: readonly string[] | null,
 ): ReturnType<typeof efTrend> {
   const schwellen = sichtbareSchwellen(settings);
-  // efReihe: dieselbe Reihe wie buildAthleteContext, samt Gelaende-Grenze (R-80).
-  return efTrend(efReihe(einheiten, schwellen), hauptSportBucket(hauptSport));
+  // efReihe: dieselbe Reihe wie buildAthleteContext, samt Gelaende-Grenze (R-80),
+  // und dieselbe Vorgabe — mit den Zweitsportarten wie dort (lib/sportreihe.ts).
+  return efTrend(efReihe(einheiten, schwellen), hauptSportBucket(hauptSport, zweitsportarten));
 }
 
 function taperPhaseAus(races: RedsLageEingabe["races"], level: Level, today: string): TaperPhase {
@@ -226,7 +230,7 @@ export function bewerteEnergieverfuegbarkeit(p: RedsLageEingabe): RedsLage {
   const bewertet = (p.adherence ?? []).filter((a) => a.outcome !== "ruhetag");
   const erledigt = bewertet.filter((a) => a.outcome === "gemacht" || a.outcome === "erledigt").length;
 
-  const oekonomie = p.oekonomie !== undefined ? p.oekonomie : oekonomieAus(einheiten, profile.performanceSettings, profile.sport);
+  const oekonomie = p.oekonomie !== undefined ? p.oekonomie : oekonomieAus(einheiten, profile.performanceSettings, profile.sport, profile.secondarySports);
   const taperPhase = p.taperPhase ?? taperPhaseAus(races, profile.level, today);
 
   const reds = screenEnergieverfuegbarkeit({

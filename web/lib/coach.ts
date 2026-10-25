@@ -2173,8 +2173,11 @@ export function buildAthleteContext(params: {
   const heuteAus = ohneJetzt ? heuteIso : null;
   // Welche Daten zuerst kommen — dieselbe Regel wie auf /analytics und dem
   // Dashboard (lib/sportreihe.ts). Ordnet den Uhr-Block, die Schwellen und den
-  // Platz der Laufprognose; das Modell nennt die erste Zahl zuerst.
-  const reihenfolge = disziplinReihenfolge(profile.sport, { zweitsportarten: profile.secondarySports, einheiten, heute: heuteIso });
+  // Platz der Laufprognose; das Modell nennt die erste Zahl zuerst. Das
+  // Stundenfenster haengt am Zuercher Datum wie auf den Seiten (todayIsoZurich),
+  // nicht an der Zone des Athleten — sonst entschieden Coach und Seite bei
+  // Fitness kurz vor Mitternacht ueber verschiedene 28 Tage.
+  const reihenfolge = disziplinReihenfolge(profile.sport, { zweitsportarten: profile.secondarySports, einheiten, heute: todayIsoZurich() });
   const radZuerst = laufRadFolge(reihenfolge)[0] === "ride";
   // Die Frische wird gegen das ECHTE Heute geprueft, nicht gegen heuteAus —
   // das ist nur im Chat gesetzt, und ausgerechnet die Morgennachricht (ohne

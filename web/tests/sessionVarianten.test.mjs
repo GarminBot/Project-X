@@ -209,7 +209,8 @@ test("Verdrahtung: Planungskontext, die drei Pruefer und die Planer-Regel", () =
   const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const coach = lies("../lib/coach.ts");
   // Nur bei der Planung, wie die Schwellen-Rotation (R-52).
-  assert.match(coach, /compact \? "" : sessionVariantenBlock\(\{ heute: today, level: profile\.level, masters: mastersBlock != null \}\)/);
+  // radZuerst: Rad und Lauf je Variante in der Folge des Athleten (25.10.2026).
+  assert.match(coach, /compact \? "" : sessionVariantenBlock\(\{ heute: today, level: profile\.level, masters: mastersBlock != null, radZuerst \}\)/);
   assert.match(coach, /varianten: \{ level: \(profile\.level \?\? "amateur"\) as Level \}/);
   assert.match(lies("../app/plan/page.tsx"), /varianten: \{ level: profile\.level \}/);
   assert.match(lies("../lib/planRoll.ts"), /varianten: \{ level: profile\.level \}/);

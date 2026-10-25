@@ -13,7 +13,8 @@
 //
 // Was hier steht, ist BEISPIEL, kein Versprechen: keine Zahl daraus fliesst
 // in eine Rechnung, und die Wettkampfnamen sind Platzhalter wie vorher
-// "Zürich Marathon".
+// "Zürich Marathon". AUSNAHME `bestzeit`: ein Tipp auf die Kachel speichert
+// sie als Ziel (SchrittZiel) — deshalb dort nie ein bestimmtes Rennen.
 
 export type SportBeispiele = {
   /** Name eines Wettkampfs (/plan "Termin eintragen", Einrichtung). */
@@ -161,7 +162,7 @@ export const SPORT_BEISPIELE: Record<string, SportBeispiele> = {
     wettkampf: "Engadin Skimarathon",
     wettkampfNotiz: "42 km Skating, Ziel unter 2:30",
     ziel: "den Engadiner unter 2:30 bis März",
-    bestzeit: "Bestzeit am Engadin Skimarathon",
+    bestzeit: "Bestzeit über 30 km Skating",
     plan: "Di Intervalle Skating, Do 60 Min Laufen locker, Sa 2 h klassisch, …",
     vorlieben: "im Sommer Rollski und Laufen, im Winter auf der Loipe",
     ergaenzen: "Ich habe mich für einen Volkslauf angemeldet und will strukturierter trainieren…",

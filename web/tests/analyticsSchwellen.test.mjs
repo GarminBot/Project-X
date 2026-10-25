@@ -112,12 +112,17 @@ test("Zeit in den Zonen: Puls und Pace, umschaltbar", async (t) => {
     const reiter = stelle(verteilung, "<Reiter", "der Umschalter");
     const block = verteilung.slice(reiter, verteilung.indexOf("/>", reiter));
     assert.match(block, /name: "Puls"/);
-    assert.match(block, /name: "Pace"/);
+    // Seit 25.10.2026 je Sportart geordnet (Pace, Leistung): der Pace-Reiter
+    // steht als Konstante davor und geht in den Umschalter ein.
+    assert.match(verteilung, /const paceReiter = pace \? \[\{ name: "Pace"/);
+    assert.match(block, /paceReiter/);
   });
 
   await t.test("die Seite reicht die Pace-Zeiten hinein — mit Grund, wenn sie leer bleiben", () => {
     const aufruf = stelle(seite, "<Zonenverteilung", "der Aufruf der Zonenverteilung");
-    const block = seite.slice(aufruf, seite.indexOf("/>", aufruf));
+    // Bis zum Ende des Abschnitts: im Aufruf steht seit dem Leistungs-Reiter
+    // ein eigenes Element (<LeistungsZonen … />) vor der Pace-Ansicht.
+    const block = seite.slice(aufruf, seite.indexOf("</Abschnitt>", aufruf));
     assert.match(block, /pace=\{/, "die Pace-Ansicht wird uebergeben");
     assert.match(block, /gruppen: paceGruppen/);
     assert.match(block, /leer: schwellenpace \?/, "der Leergrund haengt daran, ob es eine Schwellenpace gibt");

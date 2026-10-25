@@ -26,7 +26,8 @@ export type SportFamilie = "lauf" | "rad" | "schwimmen" | "kraft" | "fussball" |
  * enthaelt "run", und genau daran ist eine erste Fassung gescheitert.
  */
 const FAMILIEN: [SportFamilie, RegExp][] = [
-  ["ski", /^(ski\w*|langlauf|skating|skitour\w*)$/],
+  // Rollski (auch Rollerski) ist das Sommertraining des Langlaufs (25.10.2026).
+  ["ski", /^(ski\w*|langlauf|skating|skitour\w*|rollski\w*|rollerski\w*)$/],
   ["mx", /^(mx|motocross|moto\w*|enduro)$/],
   ["fussball", /^(fussball\w*|fußball\w*|soccer|football|match|meisterschaftsmatch)$/],
   ["schwimmen", /^(schwimm\w*|swim\w*)$/],

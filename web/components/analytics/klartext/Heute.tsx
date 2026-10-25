@@ -55,8 +55,10 @@ function Zelle({ s, z, children, className = "" }: { s: 0 | 1 | 2; z: 0 | 1 | 2 
   return <div className={`${SPALTE[s]} ${ZEILE[z]} ${className}`}>{children}</div>;
 }
 
-// Tailwind kennt nur woertlich stehende Klassen — deshalb eine feste Liste.
-const ANTEIL_DECKKRAFT = ["opacity-100", "opacity-55", "opacity-35", "opacity-20"];
+// Die Farbe nach dem Platz in der Folge des Athleten (rang): die eigene Sportart
+// voll, "Anderes" (rang -1) grau wie im Wochenbalken. Tailwind kennt nur
+// woertlich stehende Klassen — deshalb eine feste Liste.
+const ANTEIL_DECKKRAFT = ["bg-brand opacity-100", "bg-brand opacity-55", "bg-brand opacity-35", "bg-brand opacity-20"];
 
 export default function Heute({
   readiness,
@@ -79,7 +81,7 @@ export default function Heute({
   monotony: number | null;
   strain: number | null;
   /** Anteile je Sportart der letzten 7 Tage, in der Folge des Profils (lib/sportreihe.ts). */
-  sportSplit: { name: string; pct: number }[] | null;
+  sportSplit: { name: string; pct: number; rang: number }[] | null;
   /** Fuer die Erklaerung der Tageslast (welcher Schwellenpuls). */
   schwellen?: PerformanceSettings | null;
   /** Rad-Schwellenpuls zuerst nennen (lib/sportreihe.ts). */
@@ -218,8 +220,8 @@ export default function Heute({
               {/* Die eigene Sportart voll, jede weitere heller — vorher fest
                   Rad voll und Laufen blass, auch fuer Laeufer. */}
               <div className="flex h-2 overflow-hidden rounded-full" aria-hidden="true">
-                {sportSplit.map((t, i) => (
-                  <span key={t.name} style={{ width: `${t.pct}%` }} className={`bg-brand ${ANTEIL_DECKKRAFT[Math.min(i, ANTEIL_DECKKRAFT.length - 1)]}`} />
+                {sportSplit.map((t) => (
+                  <span key={t.name} style={{ width: `${t.pct}%` }} className={t.rang < 0 ? "bg-tick" : ANTEIL_DECKKRAFT[Math.min(t.rang, ANTEIL_DECKKRAFT.length - 1)]} />
                 ))}
               </div>
               <p className="tnum mt-1 flex flex-wrap justify-between gap-x-3 text-[10.5px] text-faint">

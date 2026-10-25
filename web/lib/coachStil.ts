@@ -324,12 +324,13 @@ export function ansatzZeile(approach: TrainingApproach): string {
  * DIESELBE ENTSCHEIDUNG IN DREI TONLAGEN — das ist die Regel, an der die
  * Beispiele haengen. Situation A: kurze Nacht, Intervalle geplant; in allen
  * drei Fassungen wird heute locker trainiert und die Intervalle wandern auf
- * Donnerstag. Situation B: der Longrun von gestern ist ausgefallen; in allen
- * drei steht er am Sonntag. Wuerde Kai kuerzen und Mila stehen lassen,
+ * Donnerstag. Situation B: die lange Einheit von gestern ist ausgefallen; in
+ * allen drei steht sie am Sonntag. Bewusst "lange Einheit" statt "Longrun"
+ * (25.10.2026): die Beispiele sieht jede der neun Sportarten. Wuerde Kai kuerzen und Mila stehen lassen,
  * suggerierte die Auswahl, der Charakter aendere das Training — Abschnitt 0
  * verbietet genau das. tests/einrichtenSchritte.test.mjs prueft es.
  */
-export const BEISPIEL_LAGEN = ["Kurze Nacht, Intervalle geplant", "Der Longrun von gestern ist ausgefallen"] as const;
+export const BEISPIEL_LAGEN = ["Kurze Nacht, Intervalle geplant", "Die lange Einheit von gestern ist ausgefallen"] as const;
 
 export const COACH_STIL_ANZEIGE: {
   id: CoachStyle;
@@ -349,7 +350,7 @@ export const COACH_STIL_ANZEIGE: {
       },
       {
         lage: BEISPIEL_LAGEN[1],
-        text: "Der Longrun von gestern fehlt. Er steht jetzt am Sonntag, 80 Minuten. Diese Woche hängt daran.",
+        text: "Die lange Einheit von gestern fehlt. Sie steht jetzt am Sonntag, 80 Minuten. Diese Woche hängt daran.",
       },
     ],
   },
@@ -364,7 +365,7 @@ export const COACH_STIL_ANZEIGE: {
       },
       {
         lage: BEISPIEL_LAGEN[1],
-        text: "Gestern ist der Longrun ausgefallen, das kommt vor. Ich habe ihn auf Sonntag gelegt, 80 Minuten, damit die Woche ihre Grundlage behält. Passt das mit deinen Plänen?",
+        text: "Gestern ist die lange Einheit ausgefallen, das kommt vor. Ich habe sie auf Sonntag gelegt, 80 Minuten, damit die Woche ihre Grundlage behält. Passt das mit deinen Plänen?",
       },
     ],
   },
@@ -379,7 +380,7 @@ export const COACH_STIL_ANZEIGE: {
       },
       {
         lage: BEISPIEL_LAGEN[1],
-        text: "Der Longrun hat gestern nicht geklappt, kein Vorwurf. Ich habe ihn auf Sonntag geschoben, 80 Minuten. Wird dir das zu viel, sag Bescheid, dann finden wir etwas Kürzeres.",
+        text: "Die lange Einheit hat gestern nicht geklappt, kein Vorwurf. Ich habe sie auf Sonntag geschoben, 80 Minuten. Wird dir das zu viel, sag Bescheid, dann finden wir etwas Kürzeres.",
       },
     ],
   },

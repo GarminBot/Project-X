@@ -9,7 +9,6 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import type { PerformanceSettings, ZoneCeilings } from "@/db/schema";
 import { addMemoryEntry, aendereLeistungsschwellen, getAthleteProfile, hatLaufMitLeistung } from "./repo";
-import { hauptSportBucket } from "./sportreihe";
 import {
   SCHWELLEN_GRENZEN,
   schwelleIstPlausibel,
@@ -24,6 +23,9 @@ import {
 // "Schwellenpace → 4.53min/km" waere genau die Schreibweise, die den Fehler
 // erzeugt hat.
 import { formatPace } from "./analyticsShaping";
+
+/** Sportarten, in denen ein Laufleistungsmesser (Stryd) ohne Beleg plausibel ist — Riegel unten. */
+const LAUF_MIT_STRYD = new Set(["laufsport", "triathlon", "hyrox"]);
 
 export const PERFORMANCE_TOOL: Anthropic.Tool = {
   name: "update_performance_settings",
@@ -190,7 +192,7 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
   // Zwift-Rampentest) oder ganz ohne Protokoll ginge sonst weiter durch —
   // und machte einen Radfahrer zum Laeufer mit Laufleistungsmesser.
   // Zugelassen wird sie, wenn der Athlet laut Profil laeuft (Haupt- oder
-  // Zweitsportart mit Lauf-Reihe, hauptSportBucket — dann ist ein Stryd
+  // Zweitsportart Laufsport, Triathlon oder Hyrox — dann ist ein Stryd
   // plausibel, auch vor dem ersten Lauf damit) oder ein Lauf mit Watt
   // aufgezeichnet ist. Bei einem Laeufer prueft das also NICHT, ob er
   // wirklich einen Stryd hat; es schliesst die Klasse aus dem Vorfall (ein
@@ -200,7 +202,11 @@ export async function executePerformanceTool(userId: string, input: PerformanceT
   let strydOhneBeleg = false;
   if (strydCpWatts != null && (input.testProtokoll ? TEST_PROTOKOLLE[input.testProtokoll]?.sport : null) == null) {
     const profil = await getAthleteProfile(userId);
-    const laeuft = [profil.sport, ...(profil.secondarySports ?? [])].some((sp) => hauptSportBucket(sp) === "run");
+    // Bewusst eine eigene, enge Liste statt hauptSportBucket: der zeigt seit dem
+    // 25.10.2026 auch Fussball und Langlauf aufs Laufen (Reihenfolge der
+    // Daten). Fuer diesen Riegel waere das eine stille Aufweichung — ein
+    // Stryd ist dort nicht plausibel genug, um ohne Lauf mit Watt durchzugehen.
+    const laeuft = [profil.sport, ...(profil.secondarySports ?? [])].some((sp) => LAUF_MIT_STRYD.has(sp));
     if (!laeuft && !(await hatLaufMitLeistung(userId))) {
       strydOhneBeleg = true;
       nichtUebernommen.push("strydCpWatts");

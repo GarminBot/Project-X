@@ -196,6 +196,10 @@ export function formatTempo(minPerKm: number, type: string): string {
     return `${min}:${s.toString().padStart(2, "0")}/100m`;
   }
   if (bucket === "run") return formatPace(minPerKm);
+  // Langlauf wird wie das Rad in km/h gelesen — dieselbe Einheit wie im
+  // Tempo-Trend und in der Dashboard-Kachel (lib/sportreihe.ts). Mit der
+  // Physik unten stand eine 15-km/h-Einheit als "4:00/km" da.
+  if (disziplinDerEinheit({ type }) === "ski") return `${kmh.toFixed(1)} km/h`;
   // Unbekannte Sportart: die Physik entscheidet. Zu schnell fuer Beine
   // heisst Fahrzeug oder Rad — dann ist km/h die einzige lesbare Einheit.
   return minPerKm < NIE_ZU_FUSS_MIN_PRO_KM ? `${kmh.toFixed(1)} km/h` : formatPace(minPerKm);

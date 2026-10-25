@@ -182,7 +182,10 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     minutenJe.set(d, (minutenJe.get(d) ?? 0) + a.durationMin);
   }
   const sportSplit = anteileInProzent(
-    [...reihenfolge, "andere" as const].filter((d) => (minutenJe.get(d) ?? 0) > 0).map((d) => ({ name: d === "andere" ? "Anderes" : NAME[d], minuten: minutenJe.get(d) ?? 0 })),
+    [...reihenfolge, "andere" as const]
+      .filter((d) => (minutenJe.get(d) ?? 0) > 0)
+      // rang: Platz in der ganzen Folge (die eigene Sportart 0), "Anderes" -1 — die Farbe haengt daran.
+      .map((d) => ({ name: d === "andere" ? "Anderes" : NAME[d], minuten: minutenJe.get(d) ?? 0, rang: d === "andere" ? -1 : reihenfolge.indexOf(d) })),
   );
 
   // Dieselbe Ueberlastungs-Rechnung und derselbe Status wie auf dem
@@ -267,10 +270,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     volumen.map((w) => ({
       label: proMonat ? w.label : `Woche ab ${datumPunkt(w.weekStart)}`,
       kurz: proMonat ? w.label.slice(0, 3) : datumPunkt(w.weekStart),
-      segmente: imVolumen.map((d, i) => ({
+      // Die Farbe nach dem Rang in der GANZEN Folge, nicht unter den
+      // vorhandenen: fehlt die eigene Sportart im Fenster, wird keine fremde
+      // Signalrot (gleich wie die Farben auf dem Dashboard).
+      segmente: imVolumen.map((d) => ({
         name: d === "andere" ? "Anderes" : NAME[d],
         wert: w.jeDisziplin[d]?.[mass] ?? 0,
-        farbe: d === "andere" ? ("tick" as const) : SEGMENT_FARBE[Math.min(i, SEGMENT_FARBE.length - 1)],
+        farbe: d === "andere" ? ("tick" as const) : SEGMENT_FARBE[Math.min(reihenfolge.indexOf(d), SEGMENT_FARBE.length - 1)],
       })),
     }));
 
@@ -1026,7 +1032,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
  * Minuten in ganze Prozent, die zusammen 100 ergeben (groesster Rest) — mit
  * blossem Runden standen bei drei Teilen 33 + 33 + 33 da. Leer: kein Balken.
  */
-function anteileInProzent(teile: { name: string; minuten: number }[]): { name: string; pct: number }[] | null {
+function anteileInProzent(teile: { name: string; minuten: number; rang: number }[]): { name: string; pct: number; rang: number }[] | null {
   const summe = teile.reduce((s, t) => s + t.minuten, 0);
   if (summe <= 0) return null;
   const roh = teile.map((t) => (t.minuten / summe) * 100);
@@ -1037,7 +1043,7 @@ function anteileInProzent(teile: { name: string; minuten: number }[]): { name: s
     .sort((a, b) => b.rest - a.rest)
     .slice(0, fehlt)
     .forEach(({ i }) => ganz[i]++);
-  return teile.map((t, i) => ({ name: t.name, pct: ganz[i] }));
+  return teile.map((t, i) => ({ name: t.name, pct: ganz[i], rang: t.rang }));
 }
 
 function relativTag(dateIso: string, heute: string): string {

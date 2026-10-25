@@ -189,10 +189,11 @@ test("Charakter-Beispiele: dieselbe Entscheidung in drei Tonlagen", async (t) =>
     }
   });
 
-  await t.test("Situation B: alle drei legen den Longrun auf Sonntag", () => {
+  await t.test("Situation B: alle drei legen die lange Einheit auf Sonntag", () => {
+    // Seit 25.10.2026 "lange Einheit" statt "Longrun": die Beispiele sieht jede Sportart.
     for (const s of COACH_STIL_ANZEIGE) {
       const b = s.beispiele[1].text;
-      assert.ok(/Sonntag/.test(b) && /Longrun/.test(b), `${s.name}: ${b}`);
+      assert.ok(/Sonntag/.test(b) && /lange Einheit/.test(b), `${s.name}: ${b}`);
     }
   });
 

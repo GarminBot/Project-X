@@ -232,8 +232,11 @@ async function Inhalt({
       const historie = eingabenAusHistorie(
         activities.map((a) => ({ date: a.date, distanceKm: a.distanceKm, durationMin: a.durationMin, type: a.type })),
         heute,
-        // Die laengste Strecke der eigenen Sportart, nicht die laengste ueberhaupt.
-        hauptSportBucket(profile.sport, profile.secondarySports),
+        // Die laengste Strecke der Sportart, nach der die Distanzfrage fragt —
+        // nicht die laengste ueberhaupt. Ohne Distanzfrage (Langlauf, MX,
+        // Fitness) bleiben alle Einheiten: sonst fiele ein Langlaeufer mit
+        // 40-km-Einheiten auf seinen 4-km-Lauf zurueck und hiesse Einsteiger.
+        distanzOptionenFuer(profile.sport).length > 0 ? hauptSportBucket(profile.sport) : undefined,
       );
       return (
         <SchrittErfahrung
