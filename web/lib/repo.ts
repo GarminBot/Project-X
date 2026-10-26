@@ -5663,6 +5663,15 @@ export async function resetCoachKnowledge(userId: string) {
       planPhaseLabel: null,
       planPhaseFocus: null,
       planMacroOutlook: null,
+      // DAS WOCHENSKELETT IST GELERNTES, keine Basis-Einstellung — es ist die
+      // Summe dessen, was im Gespraech vereinbart wurde. Es blieb bis zum
+      // 26.10.2026 stehen: Noe fing am 26.09. nach dem Ende von Motocross von
+      // vorne an (neue Sportart Rad), und im ersten neuen Plan stand wieder
+      // "MX Technik" — der feste MX-Termin aus dem alten Skelett, den die
+      // Normalisierung bei jedem Neuaufbau als Fixtermin erzwingt. Die
+      // Einrichtung fuehrt Teil-Aenderungen zusammen (mergeSkelett) und haette
+      // den alten Dienstag nie entfernt.
+      trainingSkeleton: null,
     })
     .where(eq(athleteProfiles.userId, userId));
 }
