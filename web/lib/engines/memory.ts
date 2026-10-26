@@ -67,7 +67,17 @@ const KATEGORIE_WORTE: { kategorie: MemoryKategorie; worte: string[] }[] = [
   },
   {
     kategorie: "termin",
-    worte: ["fix", "immer am", "jeden ", "woechentlich", "verein", "mannschaft", "training am", "arbeitet", "schicht", "urlaub", "ferien"],
+    // "doppel", "abmachung", "ruhetag", "wochenstruktur" seit 26.10.2026:
+    // "Feste Doppeltage-Abmachung: Di und Do sind Doppeleinheiten — morgens
+    // Lauf, abends Kraft" traf KEINES der Worte, landete in "verlauf" und
+    // damit ausserhalb der Pflichtmenge. Genau die Sorte Satz, die eine Woche
+    // dauerhaft festlegt ("Vereinbarung" fing "verein" schon immer). Wochentage
+    // stehen hier bewusst NICHT: "Hume-Messung am Sonntag" machte jede
+    // Koerperanalyse zum Termin, und die belegten dann die zwei Pflichtplaetze.
+    worte: [
+      "fix", "immer am", "jeden ", "woechentlich", "verein", "mannschaft", "training am", "arbeitet", "schicht", "urlaub", "ferien",
+      "doppel", "abmachung", "ruhetag", "wochenstruktur",
+    ],
   },
   {
     kategorie: "ernaehrung",

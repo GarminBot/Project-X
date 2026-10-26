@@ -633,12 +633,22 @@ export type Kontexttiefe = "knapp" | "voll";
 // Gedaechtnis bei voller Tiefe. Kein "alles ohne Grenze": die Auswahl in
 // lib/engines/memory.ts sortiert weiterhin nach Relevanz und wirft Ueberholtes
 // raus (lib/engines/episodisch.ts) — nur die Grenzen sind so weit gesetzt,
-// dass ein normales Athleten-Gedaechtnis vollstaendig hineinpasst. Gemessen an
-// den vier echten Konten: 4 bis 10 Eintraege, zusammen unter 4'000 Zeichen.
-const MEMORY_VOLL_BASIS = 25;
+// dass ein normales Athleten-Gedaechtnis vollstaendig hineinpasst.
+//
+// DIE ALTE MESSUNG GALT NICHT MEHR (26.10.2026). Gemessen im August: 4 bis 10
+// Eintraege, unter 4'000 Zeichen — daraus 25 Eintraege und 6'000 Zeichen.
+// Zwei Monate spaeter hatte Erich 46 Eintraege mit 13'900 Zeichen, und der
+// Chat sah 17 davon. Genau die zwei juengsten fehlten: "Di und Do sind
+// Doppeltage, morgens Lauf, abends Kraft". Er fragte den Coach, ob er die
+// Abmachung noch kenne ("Hast du diese Erinnerung nicht mehr?"). Der Coach,
+// der den Plan im Chat aendert, sah sie nicht — waehrend die Planung
+// (compact: false) das ganze Gedaechtnis bekam. Jetzt passt das groesste
+// Konto (13'900 Zeichen) mit Reserve hinein; den Rest erledigen Entdoppeln und
+// Verfall. Mehrkosten bei Erich rund 1'600 Tokens je Nachricht, im Cache.
+const MEMORY_VOLL_BASIS = 200;
 const MEMORY_VOLL_TREFFER = 10;
 const MEMORY_VOLL_MAX_ZEICHEN = 900;
-const MEMORY_VOLL_BUDGET = 6_000;
+const MEMORY_VOLL_BUDGET = 30_000;
 
 /** Wie viele TAGE Trainingshistorie bei voller Tiefe Zeile fuer Zeile gehen. */
 const VOLL_AKTIVITAETEN_TAGE = 28;
