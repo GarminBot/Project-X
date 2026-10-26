@@ -13,8 +13,8 @@ import { datumImJahr, pruefeGeburtsdatum } from "./geburtstag";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
-import { WOCHENTAGE, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
-import { mergeSkelett, normalisiereSkelett } from "./skeleton";
+import { WOCHENTAGE, type SkelettEintrag, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
+import { mergeSkelett, skelettEintragAus } from "./skeleton";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
 import { COACH_STYLES, REPLY_LENGTHS, TRAINING_APPROACHES, istCoachStyle, istReplyLength, istTrainingApproach, laengeFuerStil, NAMEN_ZUORDNUNG } from "./coachStil";
@@ -676,7 +676,11 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     input.streichreihenfolgeAufheben === true
   ) {
     const profil = await getAthleteProfile(userId);
-    const patchEintraege = normalisiereSkelett({ eintraege: input.trainingSkeleton ?? [] })?.eintraege ?? [];
+    // Jeder Eintrag einzeln geprueft, MIT seinem Slot: eine einzelne Haelfte
+    // ("Di pm Kraft") ist erst nach dem Zusammenfuehren mit dem bestehenden
+    // Dienstag ein Paar. Durch normalisiereSkelett vorab verlor sie den Slot
+    // und ersetzte den ganzen Tag.
+    const patchEintraege = (input.trainingSkeleton ?? []).map(skelettEintragAus).filter((e): e is SkelettEintrag => e != null);
     const entfernen = (input.trainingSkeletonEntfernen ?? [])
       .filter((t): t is Wochentag => (WOCHENTAGE as readonly string[]).includes(t))
       .map((tag) => ({ tag }));

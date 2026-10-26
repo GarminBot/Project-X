@@ -263,17 +263,126 @@ test("Neuaufbau: der zweite Versuch zaehlt nur, was wirklich geschrieben wuerde"
     z("2026-11-04", "Vom Modell", { slot: "am" }), // Mi: vereinbart, das Modell wird verdraengt
   ];
   const vereinbart = [{ id: "pin", date: "2026-11-04", title: "Vereinbarte Ausfahrt", slot: "ganztags", startTime: "18:00", sessionTyp: "z1z2", durationMin: 90 }];
-  const v = vereinbarungsVerstoesseImVorschlag(vorschlag, vereinbart, NOE, "amateur");
+  const v = vereinbarungsVerstoesseImVorschlag(vorschlag, vereinbart, NOE, "amateur", { von: "2026-10-26", tage: 14 });
   assert.deepEqual(v.map((x) => `${x.datum}|${x.art}`), ["2026-10-28|doppel", "2026-10-28|vormittag"]);
-  assert.deepEqual(vereinbarungsVerstoesseImVorschlag(vorschlag, vereinbart, null, "amateur"), [], "ohne Skelett nichts zu pruefen");
+  assert.deepEqual(vereinbarungsVerstoesseImVorschlag(vorschlag, vereinbart, null, "amateur", { von: "2026-10-26", tage: 14 }), [], "ohne Skelett nichts zu pruefen");
 });
 
 test("Verdrahtung: Neuaufbau und Nachtlauf haengen die Vereinbarungen ans Kontextende", () => {
   const ohneKommentare = (s) => s.split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n");
   const plan = ohneKommentare(readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8"));
-  assert.match(plan, /gelaendeGrenzen \+\s*vereinbarungenAuftrag\(profile\.trainingSkeleton, planDaten, planLevel\);/, "Neuaufbau: der Block steht als letzter am Kontext");
-  assert.match(plan, /generatePlanFromKnowledge\(context \+ korrektur,/, "Neuaufbau: der zweite Versuch bekommt den Befund");
+  assert.match(plan, /gelaendeGrenzen \+\s*vereinbarungenAuftrag\(profile\.trainingSkeleton, planDaten, planLevel, \{ ohnePaar: wettkampfDaten\(races\) \}\);/, "Neuaufbau: der Block steht als letzter am Kontext");
+  assert.match(plan, /generatePlanFromKnowledge\(\s*context \+ korrektur,\s*today,\s*budgetEndetUm \? budgetEndetUm - SCHREIBRESERVE_MS : undefined,/, "Neuaufbau: der zweite Versuch bekommt den Befund und laesst Zeit zum Schreiben");
   const roll = ohneKommentare(readFileSync(new URL("../lib/planRoll.ts", import.meta.url), "utf8"));
-  assert.match(roll, /vereinbarungenAuftrag\(profile\.trainingSkeleton, ziele, level\)/, "Nachtlauf: nur die angeforderten Tage");
+  assert.match(roll, /vereinbarungenAuftrag\(profile\.trainingSkeleton, ziele, level, \{ ohnePaar: wettkampfDaten\(races\) \}\)/, "Nachtlauf: nur die angeforderten Tage");
   assert.match(roll, /Tage ab \$\{today\}\.` \+\s*vereinbart;/, "Nachtlauf: der Block steht am Ende der Frage");
+});
+
+// ── Runde 2: Befunde der unabhaengigen Pruefung vom 26.10.2026 ──────────────
+
+// Ein Doppeltag, dessen Abendhaelfte ein fester Termin ist (Vereinstraining).
+const DO_FIX = normalisiereSkelett({
+  eintraege: [
+    { tag: "Do", slot: "am", rolle: "grundlage" },
+    { tag: "Do", slot: "pm", rolle: "fix", hinweis: "Vereinstraining 19:30" },
+  ],
+  ausfaelle: [{ datum: "2026-11-05", tag: "Do", slot: "pm", grund: "Trainer hat abgesagt" }],
+  gesetztAm: "2026-10-01T00:00:00Z",
+  quelle: "chat",
+});
+
+test("Abgesagt heisst abgesagt: faellt die feste Haelfte aus, ist der Tag kein Doppeltag", () => {
+  const plan = [z("2026-10-29", "Lockerer Lauf"), z("2026-11-05", "Lockerer Lauf")];
+  assert.deepEqual(pruefeVereinbarungen(DO_FIX, plan).map((v) => v.datum), ["2026-10-29"], "der 05.11. ist abgesagt — kein Paar verlangt");
+  const auftrag = vereinbarungenAuftrag(DO_FIX, ["2026-10-29", "2026-11-05"]);
+  assert.match(auftrag, /- Do 29\.10\.: zwei Einheiten/);
+  assert.doesNotMatch(auftrag, /05\.11\.: zwei Einheiten/);
+  assert.doesNotMatch(auftrag, /05\.11\.[^\n]*fester Termin/, "der abgesagte Termin steht nicht als Vorgabe am Kontextende");
+});
+
+test("Wettkampftag: dort verlangt weder die Pruefung noch der Auftrag ein Paar", async () => {
+  const { wettkampfDaten } = await import("../lib/skeleton.ts");
+  const tage = wettkampfDaten([{ date: "2026-11-05", kind: "wettkampf" }, { date: "2026-11-03", kind: "lager" }]);
+  assert.deepEqual([...tage], ["2026-11-05"], "ein Lager ist kein Wettkampftag");
+  const plan = [z("2026-11-05", "Stadtlauf 10 km", { sessionTyp: "wettkampf" })];
+  assert.equal(pruefeVereinbarungen(ERICH, plan).length, 1, "ohne Angabe: fehlendes Paar");
+  assert.deepEqual(pruefeVereinbarungen(ERICH, plan, "amateur", { ohnePaar: tage }), []);
+  assert.doesNotMatch(vereinbarungenAuftrag(ERICH, ["2026-11-05"], "amateur", { ohnePaar: tage }), /zwei Einheiten/);
+  // Und auf /plan: dieselbe Ausnahme ueber den Pruef-Kontext.
+  const befunde = pruefePlan(plan, { einheiten: 0, gruppen: [] }, { skelett: ERICH, wettkampfDaten: tage });
+  assert.ok(!befunde.some((b) => b.vereinbarung === "doppeltag"));
+});
+
+test("Normalisierung: an einem 'hoechstens eine'-Tag ersetzt der feste Termin die eigene Einheit, statt ein Paar zu bilden", () => {
+  const MI_FIX = normalisiereSkelett({
+    eintraege: [{ tag: "Mi", rolle: "fix", hinweis: "Vereinstraining 18:00" }],
+    ausschluesse: [{ tag: "Mi", was: "doppel" }, { tag: "Mi", was: "vormittag" }],
+  });
+  const { workouts, bericht } = normalisierePlan(
+    [{ date: "2026-10-28", day: "Mi", title: "Kraft", detail: "45 Min", watchEligible: true, sessionTyp: "kraft", durationMin: 45 }],
+    { von: "2026-10-28", tage: 1, skelett: MI_FIX },
+  );
+  assert.equal(workouts.length, 1, "nur der Termin");
+  assert.match(workouts[0].title, /^Vereinstraining/);
+  assert.deepEqual(bericht.fixErsetzt, ["2026-10-28"]);
+  assert.deepEqual(pruefeVereinbarungen(MI_FIX, workouts), [], "nichts vormittags, nichts doppelt");
+});
+
+test("Neuaufbau: die Pruefung des Vorschlags laeuft durch die echte Normalisierung", async () => {
+  const { vereinbarungsVerstoesseImVorschlag } = await import("../lib/plan.ts");
+  // Nur "nie vormittags" (kein doppel) und ein fester Abendtermin: Regel 2
+  // haengt den Termin an und schiebt die eigene Einheit auf den Morgen. Erst
+  // die Normalisierung erzeugt also den Verstoss — die Pruefung muss ihn sehen.
+  const MI = normalisiereSkelett({
+    eintraege: [{ tag: "Mi", rolle: "fix", hinweis: "Vereinstraining 18:00" }],
+    ausschluesse: [{ tag: "Mi", was: "vormittag" }],
+  });
+  const v = vereinbarungsVerstoesseImVorschlag([z("2026-10-28", "Kraft", { sessionTyp: "kraft" })], [], MI, "amateur", { von: "2026-10-28", tage: 1 });
+  assert.deepEqual(v.map((x) => `${x.datum}|${x.art}`), ["2026-10-28|vormittag"]);
+});
+
+test("Neuaufbau: der zweite Vorschlag zaehlt nur mit weniger Verstoessen UND denselben Tagen", async () => {
+  const { nimmZweitenVorschlag } = await import("../lib/plan.ts");
+  const tage = (...d) => d.map((date) => ({ date }));
+  assert.equal(nimmZweitenVorschlag(tage("2026-10-27", "2026-10-28"), 2, tage("2026-10-27", "2026-10-28"), 0), true);
+  assert.equal(nimmZweitenVorschlag(tage("2026-10-27", "2026-10-28"), 2, tage("2026-10-27"), 0), false, "der betroffene Tag fehlt einfach");
+  assert.equal(nimmZweitenVorschlag(tage("2026-10-27"), 1, tage("2026-10-27"), 1), false, "nicht besser");
+});
+
+test("Skelett: eine Tageshaelfte neben einem ganzen Tag wird ein Paar — neben einem Ruhetag ersetzt sie ihn", () => {
+  const alt = normalisiereSkelett({ eintraege: [{ tag: "Di", rolle: "grundlage", sport: "laufsport" }, { tag: "Mo", rolle: "ruhe" }] });
+  const paar = mergeSkelett(alt, [{ tag: "Di", slot: "pm", rolle: "athletik" }]);
+  assert.deepEqual(
+    paar.eintraege.filter((e) => e.tag === "Di").map((e) => `${e.slot}|${e.rolle}`),
+    ["am|grundlage", "pm|athletik"],
+    "'Di bleibt Lauf, dazu abends Kraft'",
+  );
+  const mo = mergeSkelett(alt, [{ tag: "Mo", slot: "pm", rolle: "athletik" }]);
+  assert.deepEqual(mo.eintraege.filter((e) => e.tag === "Mo").map((e) => e.rolle), ["athletik"], "kein Paar aus Ruhetag und Kraft");
+});
+
+test("Werkzeug: 'Di bleibt Lauf, dazu abends Kraft' macht im Skelett aus dem Dienstag ein Paar", async (t) => {
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { db } = await import("../db/index.ts");
+  const { users, athleteProfiles } = await import("../db/schema.ts");
+  const { eq } = await import("drizzle-orm");
+  const { getAthleteProfile } = await import("../lib/repo.ts");
+  const { executeSettingsTool } = await import("../lib/settingsTool.ts");
+  const id = randomUUID();
+  await db.insert(users).values({ id, email: `haelfte-${id}@test.invalid`, name: "Haelfte" });
+  await db.insert(athleteProfiles).values({
+    userId: id,
+    sport: "laufsport",
+    level: "amateur",
+    coachIntroCompleted: true,
+    trainingSkeleton: normalisiereSkelett({ eintraege: [{ tag: "Di", rolle: "grundlage", sport: "laufsport" }], gesetztAm: "2026-10-04T00:00:00Z", quelle: "chat" }),
+  });
+  try {
+    const r = await executeSettingsTool(id, { reasoning: "Di abends Kraft dazu", trainingSkeleton: [{ tag: "Di", slot: "pm", rolle: "athletik" }] });
+    assert.match(r, /Di am grundlage, Di pm athletik/);
+    const p = await getAthleteProfile(id);
+    assert.deepEqual(p.trainingSkeleton.eintraege.map((e) => `${e.tag}|${e.slot}|${e.rolle}`), ["Di|am|grundlage", "Di|pm|athletik"]);
+  } finally {
+    await db.delete(users).where(eq(users.id, id));
+  }
 });

@@ -114,6 +114,30 @@ function istRolle(v: unknown): v is SkelettRolle {
  * wenn zwei, dann genau einer "am" und einer "pm". Ein einzelner Eintrag
  * verliert seinen Slot — ein Tagesabschnitt ohne Partner ist kein Split.
  */
+/**
+ * EIN Eintrag aus Werkzeug, Formular oder Datenbank — geprueft, aber MIT
+ * seinem Slot. null, wenn Tag oder Rolle fehlen.
+ *
+ * Eigene Funktion, weil ein Patch seinen Slot bis zum Zusammenfuehren
+ * behalten muss: "Di pm Kraft" allein ist eine Tageshaelfte, kein ganzer Tag.
+ * Lief der Patch vorher durch normalisiereSkelett, verlor die einzelne
+ * Haelfte ihren Slot, und mergeSkelett ersetzte damit den ganzen Dienstag —
+ * der Morgenlauf war aus dem Skelett (Pruefer-Befund 26.10.2026).
+ */
+export function skelettEintragAus(r: unknown): SkelettEintrag | null {
+  if (!r || typeof r !== "object") return null;
+  const e = r as Record<string, unknown>;
+  if (!istWochentag(e.tag) || !istRolle(e.rolle)) return null;
+  const eintrag: SkelettEintrag = { tag: e.tag, rolle: e.rolle };
+  if (e.slot === "am" || e.slot === "pm") eintrag.slot = e.slot;
+  if (typeof e.sport === "string" && e.sport.trim()) eintrag.sport = e.sport.trim();
+  if (typeof e.hinweis === "string" && e.hinweis.trim()) eintrag.hinweis = e.hinweis.trim().slice(0, MAX_HINWEIS);
+  // R-61: nur eine Trainings-Rolle kann Anker sein. Ein fixer Termin ist
+  // ohnehin unverschiebbar, ein Ruhetag ist nichts, was man streichen koennte.
+  if (e.anker === true && (e.rolle === "schluessel" || e.rolle === "grundlage" || e.rolle === "athletik")) eintrag.anker = true;
+  return eintrag;
+}
+
 export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
   if (!roh || typeof roh !== "object") return null;
   const o = roh as Record<string, unknown>;
@@ -122,18 +146,9 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
   // Pro Tag sammeln, damit die 8.4-Invariante ueberhaupt pruefbar ist.
   const proTag = new Map<Wochentag, SkelettEintrag[]>();
   for (const r of o.eintraege) {
-    if (!r || typeof r !== "object") continue;
-    const e = r as Record<string, unknown>;
-    if (!istWochentag(e.tag) || !istRolle(e.rolle)) continue;
-    const slot = e.slot === "am" || e.slot === "pm" ? e.slot : undefined;
-    const eintrag: SkelettEintrag = { tag: e.tag, rolle: e.rolle };
-    if (slot) eintrag.slot = slot;
-    if (typeof e.sport === "string" && e.sport.trim()) eintrag.sport = e.sport.trim();
-    if (typeof e.hinweis === "string" && e.hinweis.trim())
-      eintrag.hinweis = e.hinweis.trim().slice(0, MAX_HINWEIS);
-    // R-61: nur eine Trainings-Rolle kann Anker sein. Ein fixer Termin ist
-    // ohnehin unverschiebbar, ein Ruhetag ist nichts, was man streichen koennte.
-    if (e.anker === true && (e.rolle === "schluessel" || e.rolle === "grundlage" || e.rolle === "athletik")) eintrag.anker = true;
+    const eintrag = skelettEintragAus(r);
+    if (!eintrag) continue;
+    const e = eintrag;
 
     const liste = proTag.get(e.tag) ?? [];
     // Derselbe (Tag, Slot) zweimal: der spaetere gewinnt, sonst haengt das
@@ -294,6 +309,20 @@ export function mergeSkelett(
     const vorher = map.get(schluessel(e.tag, e.slot));
     if (!e.slot) {
       for (const k of [...map.keys()]) if (k.startsWith(`${e.tag}|`)) map.delete(k);
+    } else {
+      // EINE TAGESHAELFTE NEBEN EINER GANZTAGS-EINHEIT MACHT DARAUS EIN PAAR.
+      // "Di bleibt Lauf, dazu abends Kraft": der bisherige Dienstag wird die
+      // andere Haelfte. Vorher standen danach Di|- und Di|pm nebeneinander,
+      // und die Normalisierung behielt nur den ALTEN Eintrag — die neue
+      // Haelfte war still weg, waehrend das Werkzeug "gespeichert" meldete.
+      // Ein Ruhetag wird keine Haelfte: wer an dem Tag jetzt trainiert, hat
+      // ihn aufgehoben.
+      const ganz = map.get(schluessel(e.tag));
+      if (ganz) {
+        map.delete(schluessel(e.tag));
+        const andere = e.slot === "am" ? "pm" : "am";
+        if (ganz.rolle !== "ruhe" && !map.has(schluessel(e.tag, andere))) map.set(schluessel(e.tag, andere), { ...ganz, slot: andere });
+      }
     }
     map.set(schluessel(e.tag, e.slot), e.anker === undefined && vorher?.anker ? { ...e, anker: true } : e);
   }
@@ -538,6 +567,14 @@ export function pruefeVereinbarungen(
   s: TrainingSkeleton | null | undefined,
   zeilen: VereinbarungsZeile[],
   level: Level = "amateur",
+  opts: {
+    /**
+     * Tage, an denen ein fehlendes Paar keine Abweichung ist: Wettkampftage.
+     * Der Wettkampf IST die Belastung des Tages (Normalisierung und
+     * Planungs-Prompt sagen dasselbe) — ein Morgenlauf davor waere falsch.
+     */
+    ohnePaar?: ReadonlySet<string>;
+  } = {},
 ): VereinbarungsVerstoss[] {
   if (!s) return [];
   const proTag = new Map<string, VereinbarungsZeile[]>();
@@ -570,8 +607,11 @@ export function pruefeVereinbarungen(
         });
       }
     }
-    const paar = skelettFuerTag(s, tag, level).filter((e) => e.slot && e.rolle !== "ruhe");
-    if (paar.length === 2 && training.length < 2) {
+    // Faellt eine Haelfte (ein fester Termin) an diesem Datum aus, ist der Tag
+    // kein vereinbarter Doppeltag mehr — sonst forderte die Pruefung den
+    // abgesagten Termin zurueck ("abgesagt heisst abgesagt").
+    const paar = paarAm(s, tag, datum, level);
+    if (paar.length === 2 && training.length < 2 && !opts.ohnePaar?.has(datum)) {
       const soll = paar.map((e) => `${e.slot}: ${e.rolle}${e.sport ? ` (${e.sport})` : ""}`).join(", ");
       out.push({
         datum,
@@ -582,6 +622,31 @@ export function pruefeVereinbarungen(
     }
   }
   return out;
+}
+
+/**
+ * Die Tage mit einem Wettkampf (keine Trainingslager) — fuer `ohnePaar`. Eine
+ * Stelle fuer /plan, Chat-Befunde, Neuaufbau und Nachtlauf.
+ */
+export function wettkampfDaten(races: { date: string; kind?: string | null }[]): Set<string> {
+  return new Set(races.filter((r) => (r.kind ?? "wettkampf") === "wettkampf").map((r) => r.date));
+}
+
+/**
+ * Begruendet die Phase, dass ein vereinbartes Paar heute nur eine Einheit
+ * traegt? Dieselbe Liste wie der wechselGrund der Kontinuitaets-Pruefung
+ * (lib/planRoll.ts, app/plan/page.tsx): im Taper oder Deload ist weniger die
+ * Absicht, kein Vergessen — dort loest das fehlende Paar keinen bezahlten
+ * zweiten Versuch aus. Auf /plan bleibt es eine Warnung.
+ */
+export function phaseBegruendetWeniger(label: string | null | undefined): boolean {
+  return /deload|taper|test|lager|regeneration/i.test(label ?? "");
+}
+
+/** Das vereinbarte am/pm-Paar an diesem Datum — leer, wenn eine Haelfte ausfaellt oder es keins gibt. */
+function paarAm(s: TrainingSkeleton, tag: Wochentag, datum: string, level: Level): SkelettEintrag[] {
+  const paar = skelettFuerTag(s, tag, level).filter((e) => e.slot && e.rolle !== "ruhe");
+  return paar.length === 2 && !paar.some((e) => faelltAus(s, datum, e)) ? paar : [];
 }
 
 /** Wie eine Rolle im Auftrag heisst — fuer das Modell, nicht fuer den Athleten. */
@@ -608,6 +673,8 @@ export function vereinbarungenAuftrag(
   s: TrainingSkeleton | null | undefined,
   daten: string[],
   level: Level = "amateur",
+  /** Wettkampftage: dort verlangt der Block kein Paar (siehe pruefeVereinbarungen). */
+  opts: { ohnePaar?: ReadonlySet<string> } = {},
 ): string {
   if (!s || daten.length === 0) return "";
   const gruppen: { schluessel: string; text: string; daten: string[] }[] = [];
@@ -620,8 +687,8 @@ export function vereinbarungenAuftrag(
     const tag = wochentagAus(datum);
     if (!tag) continue;
     const eintraege = skelettFuerTag(s, tag, level);
-    const paar = eintraege.filter((e) => e.slot && e.rolle !== "ruhe");
-    if (paar.length === 2) {
+    const paar = paarAm(s, tag, datum, level);
+    if (paar.length === 2 && !opts.ohnePaar?.has(datum)) {
       const teile = [...paar]
         .sort((a, b) => (a.slot === b.slot ? 0 : a.slot === "am" ? -1 : 1))
         .map((e) => `${e.slot}: ${ROLLE_AUFTRAG[e.rolle]}${e.sport ? ` (${e.sport})` : ""}${e.hinweis ? ` — ${e.hinweis}` : ""}`)

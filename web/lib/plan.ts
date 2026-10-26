@@ -51,8 +51,8 @@ import {
   verwerfeStandardZeilen,
 } from "./repo";
 import { beanspruchePlanAnstoss } from "./repo";
-import { bereinigeVormittag, normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
-import { pruefeVereinbarungen, vereinbarungenAuftrag, type VereinbarungsVerstoss } from "./skeleton";
+import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
+import { phaseBegruendetWeniger, pruefeVereinbarungen, vereinbarungenAuftrag, wettkampfDaten, type VereinbarungsVerstoss } from "./skeleton";
 import { ladeGemeinsameTermine, ladePartnerschaften } from "./partnerRepo";
 import {
   galtImPlanfenster,
@@ -167,28 +167,113 @@ function entdoppelt<T extends { date: string; slot?: string | null; title: strin
  * Verletzt ein Vorschlag des Modells eine feste Vereinbarung (Doppeltag,
  * "hoechstens eine Einheit", "nie vormittags")?
  *
- * Gerechnet wie spaeter geschrieben wird, sonst bezahlt der zweite Versuch
- * fuer etwas, das gar nicht in der Datenbank landet: vereinbarte Tage
- * verdraengen das Modell (verschmelzeMitPins), und eine Startzeit vor 12 Uhr
- * an einem "nie vormittags"-Tag behebt Regel 0c der Normalisierung ohnehin.
+ * Gerechnet wie spaeter geschrieben wird — durch DIESELBE Normalisierung wie
+ * wendePlanAn, sonst bezahlt der zweite Versuch fuer etwas, das gar nicht in
+ * der Datenbank landet, oder uebersieht, was erst die Normalisierung erzeugt:
+ * vereinbarte Tage verdraengen das Modell (verschmelzeMitPins), Regel 0c
+ * behebt eine fruehe Startzeit selbst, und Regel 2 haengt einen festen Termin
+ * an — an einem "nie vormittags"-Tag rutscht die eigene Einheit dabei auf den
+ * Morgen (Pruefer-Befund 26.10.2026).
  */
 export function vereinbarungsVerstoesseImVorschlag(
-  vorschlag: { date: string; title: string; slot?: string | null; startTime?: string | null; sessionTyp?: string | null; durationMin?: number | null }[],
-  vereinbart: { id: string; date: string; title: string; slot: string | null; startTime?: string | null; sessionTyp?: string | null; durationMin?: number | null }[],
+  vorschlag: { date: string; day?: string; title: string; detail?: string; watchEligible?: boolean; slot?: string | null; startTime?: string | null; sessionTyp?: string | null; durationMin?: number | null }[],
+  vereinbart: { id: string; date: string; title: string; detail?: string | null; slot: string | null; startTime?: string | null; sessionTyp?: string | null; durationMin?: number | null }[],
   skelett: TrainingSkeleton | null | undefined,
   level: Level,
+  norm: {
+    von: string;
+    tage: number;
+    termine?: GemeinsamerTermin[];
+    wettkampfTage?: Map<string, string>;
+    /** Wettkampftage (ohne Lager): dort kein Paar verlangt. */
+    ohnePaar?: ReadonlySet<string>;
+  },
 ): VereinbarungsVerstoss[] {
   if (!skelett) return [];
   const modell = verschmelzeMitPins(entdoppelt(vorschlag.map((w) => ({ ...w }))), vereinbart);
-  const zeilen = [...vereinbart.map((v) => ({ ...v, pinned: true })), ...modell.map((w) => ({ ...w, id: null as string | null, pinned: false }))];
-  const proTag = new Map<string, typeof zeilen>();
-  for (const z of zeilen) (proTag.get(z.date) ?? proTag.set(z.date, []).get(z.date)!).push(z);
-  for (const amTag of proTag.values()) bereinigeVormittag(amTag, skelett);
-  return pruefeVereinbarungen(skelett, zeilen, level);
+  const eingabe: NormalisierbarerTag[] = [
+    ...vereinbart.map((v) => ({
+      id: v.id,
+      date: v.date,
+      day: weekdayShortZurich(v.date),
+      title: v.title,
+      detail: v.detail ?? "",
+      watchEligible: false,
+      slot: (v.slot ?? "ganztags") as "am" | "pm" | "ganztags",
+      sessionTyp: v.sessionTyp ?? undefined,
+      durationMin: v.durationMin ?? undefined,
+      startTime: v.startTime ?? null,
+    })),
+    ...modell.map((w) => ({
+      ...w,
+      day: weekdayShortZurich(w.date),
+      detail: w.detail ?? "",
+      watchEligible: Boolean(w.watchEligible),
+      slot: (w.slot ?? "ganztags") as "am" | "pm" | "ganztags",
+      sessionTyp: w.sessionTyp ?? undefined,
+      durationMin: w.durationMin ?? undefined,
+    })),
+  ];
+  const letzter = modell.reduce((m, w) => (w.date > m ? w.date : m), "");
+  const { workouts } = normalisierePlan(eingabe, {
+    von: norm.von,
+    tage: norm.tage,
+    skelett,
+    level,
+    termine: norm.termine,
+    wettkampfTage: norm.wettkampfTage,
+    fuelleBisTag: letzter ? Math.min(norm.tage, tageZwischen(norm.von, letzter) + 1) : norm.tage,
+  });
+  return pruefeVereinbarungen(
+    skelett,
+    workouts.map((w) => ({ ...w, pinned: w.id != null })),
+    level,
+    { ohnePaar: norm.ohnePaar },
+  );
+}
+
+/**
+ * Wettkampf- und Lagertage im Fenster, Datum -> Name — so, wie die
+ * Normalisierung sie braucht (ein solcher Tag wird nie als Ruhetag gefuellt).
+ * Eine Rechnung fuer wendePlanAn und die Pruefung des Vorschlags.
+ */
+export function wettkampfTageAus(races: { date: string; endDate?: string | null; name: string }[], von: string, bis: string): Map<string, string> {
+  const tage = new Map<string, string>();
+  for (const r of races) {
+    const ende = r.endDate ?? r.date;
+    for (let d = r.date; d <= ende && d <= bis; d = shiftIsoDate(d, 1)) {
+      if (d >= von) tage.set(d, r.name);
+    }
+  }
+  return tage;
+}
+
+/**
+ * Ist der zweite Vorschlag besser? Nur mit WENIGER Verstoessen UND mindestens
+ * denselben Tagen — ein Plan, der den betroffenen Mittwoch einfach weglaesst
+ * oder nach neun Tagen endet, hat auch weniger Verstoesse (Pruefer-Befund
+ * 26.10.2026); die Normalisierung fuellte den Tag dann als "Ruhetag" oder
+ * liesse den Plan dort enden.
+ */
+export function nimmZweitenVorschlag(
+  erster: { date: string }[],
+  ersteVerstoesse: number,
+  zweiter: { date: string }[],
+  zweiteVerstoesse: number,
+): boolean {
+  const tage = new Set(zweiter.map((w) => w.date));
+  return zweiteVerstoesse < ersteVerstoesse && erster.every((w) => tage.has(w.date));
 }
 
 /** Wie viel Zeit fuer einen zweiten Planungsaufruf mindestens bleiben muss (GLM brauchte bis 370 s). */
 const ZWEITVERSUCH_MIN_MS = 240_000;
+/**
+ * Was nach einem abgebrochenen zweiten Versuch fuer das Schreiben des ERSTEN
+ * Plans bleiben muss: Uhr aufraeumen (Garmin, nacheinander), Normalisieren,
+ * Ersetzen. Ohne Reserve lief der zweite Aufruf bis 9 s vor dem Ende der
+ * Function — und ein harter Abbruch dort verliert den bezahlten ersten Plan.
+ */
+const SCHREIBRESERVE_MS = 90_000;
 
 function shiftDateStr(iso: string, days: number): string {
   const d = new Date(iso + "T00:00:00Z");
@@ -1792,7 +1877,7 @@ async function neuplanungAusfuehren(
     gemeinsameTermineAuftrag(gemeinsameTermine, today, shiftIsoDate(today, PLAN_TAGE - 1)) +
     verwaisteEinheitenAuftrag(verwaist) +
     gelaendeGrenzen +
-    vereinbarungenAuftrag(profile.trainingSkeleton, planDaten, planLevel);
+    vereinbarungenAuftrag(profile.trainingSkeleton, planDaten, planLevel, { ohnePaar: wettkampfDaten(races) });
 
   // ── NOTBREMSE ────────────────────────────────────────────────────────────
   //
@@ -1876,23 +1961,48 @@ async function neuplanungAusfuehren(
   // einmal mit dem Befund zurueckgegeben. Behebbar ist das nur im Modell —
   // welche von zwei Einheiten an einem "hoechstens eine"-Tag weichen muss, ist
   // eine Trainingsentscheidung, keine Formatfrage. Genommen wird der zweite
-  // Vorschlag nur, wenn er WENIGER Verstoesse hat; sonst bleibt der erste, und
-  // /plan meldet den Rest.
+  // Vorschlag nur, wenn er WENIGER Verstoesse hat UND mindestens dieselben
+  // Tage plant — ein Plan, der den betroffenen Mittwoch einfach weglaesst, hat
+  // auch weniger Verstoesse. Sonst bleibt der erste, und /plan meldet den Rest.
+  //
+  // Ein fehlendes Paar zaehlt nicht, wenn die Phase des Vorschlags weniger
+  // begruendet (Taper, Deload): dort ist die Kuerzung die Absicht. Und der Weg
+  // ueber die Batches API (nur Anthropic-Modelle) hat diesen Versuch nicht —
+  // sein Ergebnis kommt erst Stunden spaeter in holePlanBatchErgebnis an.
   if (result.ok && profile.trainingSkeleton) {
     const gepinnt = oldWorkouts.filter((w) => w.pinned && w.date >= today);
-    const erste = vereinbarungsVerstoesseImVorschlag(result.workouts, gepinnt, profile.trainingSkeleton, planLevel);
+    const norm = {
+      von: today,
+      tage: PLAN_TAGE,
+      termine: gemeinsameTermine,
+      wettkampfTage: wettkampfTageAus(races, today, shiftIsoDate(today, PLAN_TAGE - 1)),
+      ohnePaar: wettkampfDaten(races),
+    };
+    const zaehlend = (r: Extract<PhasePlanResult, { ok: true }>) =>
+      vereinbarungsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm).filter(
+        (v) => v.art !== "doppeltag" || !phaseBegruendetWeniger(r.currentPhase?.label),
+      );
+    const erste = zaehlend(result);
     const restMs = budgetEndetUm ? budgetEndetUm - Date.now() : Number.POSITIVE_INFINITY;
-    if (erste.length > 0 && restMs > ZWEITVERSUCH_MIN_MS) {
+    if (erste.length > 0 && restMs > ZWEITVERSUCH_MIN_MS + SCHREIBRESERVE_MS) {
       console.warn(`Plan ${userId}: Vorschlag verletzt ${erste.length} feste Vereinbarung(en), zweiter Versuch. ${erste.map((v) => v.text).join(" | ")}`);
       const korrektur =
         "\n\n## Dein erster Vorschlag bricht feste Vereinbarungen\n" +
         erste.map((v) => `- ${v.text}`).join("\n") +
         "\nErzeuge den GANZEN Plan noch einmal so, dass jede Vereinbarung oben eingehalten ist. Was nicht betroffen ist, darf bleiben, wie es war.";
-      const zweite = await generatePlanFromKnowledge(context + korrektur, today, budgetEndetUm, userId, planRouting.model, planRouting.reasoning || undefined);
+      const zweite = await generatePlanFromKnowledge(
+        context + korrektur,
+        today,
+        budgetEndetUm ? budgetEndetUm - SCHREIBRESERVE_MS : undefined,
+        userId,
+        planRouting.model,
+        planRouting.reasoning || undefined,
+      );
       if (zweite.ok) {
-        const danach = vereinbarungsVerstoesseImVorschlag(zweite.workouts, gepinnt, profile.trainingSkeleton, planLevel);
-        console.log(`Plan ${userId}: zweiter Versuch ${danach.length} statt ${erste.length} Verstoesse — ${danach.length < erste.length ? "genommen" : "verworfen"}.`);
-        if (danach.length < erste.length) result = zweite;
+        const danach = zaehlend(zweite);
+        const nehmen = nimmZweitenVorschlag(result.workouts, erste.length, zweite.workouts, danach.length);
+        console.log(`Plan ${userId}: zweiter Versuch ${danach.length} statt ${erste.length} Verstoesse — ${nehmen ? "genommen" : "verworfen"}.`);
+        if (nehmen) result = zweite;
       }
     }
   }
@@ -2313,16 +2423,10 @@ export async function wendePlanAn(
 
   // Wettkampftage im Fenster — ein Tag mit Wettkampf wird NIE als Ruhetag
   // gefuellt. Am 29.08. lag genau so eine Zeile ueber einem C-Wettkampf.
-  const wettkampfTage = new Map<string, string>();
+  let wettkampfTage = new Map<string, string>();
   try {
     const { getRaces } = await import("./repo");
-    const bisIso = shiftIsoDate(today, tage - 1);
-    for (const r of await getRaces(userId)) {
-      const ende = r.endDate ?? r.date;
-      for (let d = r.date; d <= ende && d <= bisIso; d = shiftIsoDate(d, 1)) {
-        if (d >= today) wettkampfTage.set(d, r.name);
-      }
-    }
+    wettkampfTage = wettkampfTageAus(await getRaces(userId), today, shiftIsoDate(today, tage - 1));
   } catch (err) {
     console.error(`Plan ${userId}: Wettkaempfe fuer die Normalisierung nicht ladbar:`, err);
   }

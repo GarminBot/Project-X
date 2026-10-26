@@ -277,7 +277,13 @@ test("Verdrahtung: Kontext und Neuaufbau rechnen dieselbe Lage", () => {
   const plan = ohneKommentare(readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8"));
   assert.match(plan, /const gelaendeLage = gelaendeLageFuer\(\{\s*einheiten: mergeDuplicateActivities\(activities,/);
   assert.match(plan, /gelaendeAuftrag\(gelaendeLage, \{ gelaende: gelaendeFuerFuss\(profile\.sport, gelaendeLage\) \}\)/, "Neuaufbau prueft etwas anderes als der Kontext");
-  assert.match(plan, /verwaisteEinheitenAuftrag\(verwaist\) \+\s*gelaendeGrenzen;/, "Grenzen stehen nicht am Ende des Neuaufbau-Kontexts");
+  // Seit dem 26.10.2026 folgt nur noch der Block der festen Vereinbarungen aus
+  // dem Wochenskelett — auch er gehoert ans Ende, die Grenzen stehen davor.
+  assert.match(
+    plan,
+    /verwaisteEinheitenAuftrag\(verwaist\) \+\s*gelaendeGrenzen( \+\s*vereinbarungenAuftrag\([^;]*\))?;/,
+    "Grenzen stehen nicht am Ende des Neuaufbau-Kontexts",
+  );
 });
 
 // ── Aus der Produktionsmessung vom 24.09.2026 ───────────────────────────────

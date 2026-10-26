@@ -87,6 +87,8 @@ export type NormalisierungsBericht = {
   slotBereinigt: string[];
   /** Tage mit "nie vormittags", an denen eine Startzeit vor 12 Uhr entfernt wurde. */
   vormittagBereinigt: string[];
+  /** Tage mit "hoechstens eine Einheit", an denen der feste Termin die eigene Einheit ersetzt hat. */
+  fixErsetzt: string[];
 };
 
 /**
@@ -228,6 +230,7 @@ export function normalisierePlan(
     tageKorrigiert: [],
     slotBereinigt: [],
     vormittagBereinigt: [],
+    fixErsetzt: [],
   };
   // ── AUF DAS FENSTER BESCHNEIDEN ──────────────────────────────────────────
   //
@@ -344,6 +347,19 @@ export function normalisierePlan(
     // (24.09.2026).
     const fixeHeute = (fixeProTag.get(tag) ?? []).filter((e) => !faelltAus(opts.skelett, datum, e));
     for (const fehlt of fehlendeFixTermine(amTag, fixeHeute, termineAmTag)) {
+      // "HOECHSTENS EINE EINHEIT" UND EIN FESTER TERMIN: der Termin ist die
+      // Einheit. Ein Paar daraus zu machen, braeche die Abmachung im Code
+      // selbst — und an einem "nie vormittags"-Tag rutschte die eigene Einheit
+      // dabei auf den Morgen (Pruefer-Befund 26.10.2026). Vereinbarte
+      // (gepinnte) Zeilen bleiben, wie immer.
+      if (hatAusschluss(opts.skelett, tag, "doppel")) {
+        const eigene = amTag.filter((x) => x.id == null);
+        for (const w of eigene) {
+          raus.splice(raus.indexOf(w), 1);
+          amTag.splice(amTag.indexOf(w), 1);
+        }
+        if (eigene.length > 0 && !bericht.fixErsetzt.includes(datum)) bericht.fixErsetzt.push(datum);
+      }
       // Hat der Tag schon eine Einheit, wird daraus ein AM/PM-Paar. Der fixe
       // Termin ist praktisch immer abends (Vereinstraining), die geplante
       // Einheit wandert entsprechend auf den Morgen — es sei denn, der Termin

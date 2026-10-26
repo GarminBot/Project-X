@@ -55,7 +55,7 @@ import { befundeZeile, planUnvollstaendig, pruefePlan } from "@/lib/planSanity";
 import { ohneDokumentVerweise } from "@/lib/internesWissen";
 import { alterAus, kraftPruefKontext } from "@/lib/kraftKontext";
 import { mastersPruefKontext } from "@/lib/masters";
-import { normalisiereSkelett } from "@/lib/skeleton";
+import { normalisiereSkelett, wettkampfDaten } from "@/lib/skeleton";
 import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
 import { vorbereitungsLage, type Vorbereitungstyp } from "@/lib/mx";
@@ -243,6 +243,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
         heute: today,
       }),
       varianten: { level: profile.level },
+      wettkampfDaten: wettkampfDaten(races),
       wechselGrund: (refresh.needed ? refresh.reason : null) ?? (/deload|taper|test|lager|regeneration/i.test(phase.label) ? phase.label : null),
     },
   );

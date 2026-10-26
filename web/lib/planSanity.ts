@@ -71,6 +71,12 @@ export type Befund = {
    * planUnvollstaendig() weiter unten.
    */
   stufe: "hinweis" | "warnung" | "fehler";
+  /**
+   * Nur bei Check 3: welche feste Vereinbarung verletzt ist. Der Nachtlauf
+   * braucht das, um ein begruendbar fehlendes Paar (Taper, Deload) von einem
+   * harten Verstoss zu unterscheiden — am Text liesse sich das nur raten.
+   */
+  vereinbarung?: "doppel" | "vormittag" | "doppeltag";
 };
 
 export type PruefbarerTag = {
@@ -289,6 +295,8 @@ export type PruefKontext = {
   masters?: MastersPruefKontext | null;
   /** Fuer Check 11 (R-84): das Level entscheidet, welche Varianten erlaubt sind. */
   varianten?: { level: Level } | null;
+  /** Fuer Check 3: Wettkampftage — dort ist ein fehlendes Paar keine Abweichung. */
+  wettkampfDaten?: ReadonlySet<string>;
 };
 
 export function pruefePlan(
@@ -588,8 +596,8 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   // deshalb "fehler". Ein fehlendes Paar an einem vereinbarten Doppeltag ist
   // eine Warnung: der Tag findet statt, nur mit weniger als abgemacht, und
   // Taper, Gate oder Lager duerfen das begruenden (R-35).
-  for (const v of pruefeVereinbarungen(s, plan, ctx.varianten?.level ?? "amateur")) {
-    befunde.push({ datum: v.datum, art: "struktur", stufe: v.art === "doppeltag" ? "warnung" : "fehler", text: v.text });
+  for (const v of pruefeVereinbarungen(s, plan, ctx.varianten?.level ?? "amateur", { ohnePaar: ctx.wettkampfDaten })) {
+    befunde.push({ datum: v.datum, art: "struktur", stufe: v.art === "doppeltag" ? "warnung" : "fehler", text: v.text, vereinbarung: v.art });
   }
   return befunde;
 }

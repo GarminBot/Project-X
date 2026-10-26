@@ -609,7 +609,15 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         const vorher = await holeSkelett();
         const neu = mergeSkelett(vorher, eintraege, [], { quelle: "chat" });
         await updateAthleteProfile(userId, { trainingSkeleton: neu });
-        const liste = eintraege.map((e) => `${e.tag}${e.slot ? " " + e.slot : ""} = ${e.rolle}`).join(", ");
+        // Gemeldet wird, was im Skelett STEHT, nicht was gewuenscht war: eine
+        // Haelfte neben einem Ganztags-Tag wird zum Paar (mergeSkelett), und
+        // ohne diesen Abgleich meldete das Werkzeug auch dann "gespeichert",
+        // wenn die Normalisierung den Eintrag verwarf.
+        const tage = new Set(eintraege.map((x) => x.tag));
+        const liste = (neu?.eintraege ?? [])
+          .filter((x) => tage.has(x.tag))
+          .map((x) => `${x.tag}${x.slot ? " " + x.slot : ""} = ${x.rolle}`)
+          .join(", ");
         results.push(`Als feste Wochenstruktur gespeichert (${liste}) — gilt ab jetzt in JEDER Woche, nicht nur an diesem Datum.`);
       }
     } catch (err) {
