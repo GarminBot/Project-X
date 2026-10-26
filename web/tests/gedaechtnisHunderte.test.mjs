@@ -43,10 +43,13 @@ function konto() {
     const inhalt = `Ernaehrung ${eigen(i, 0)} ${eigen(i, 1)} ${eigen(i, 2)}: ${"Kohlenhydrate und kcal am Trainingstag beobachtet ".repeat(6)}${eigen(i, 3)}`;
     memory.push({ id: `n${i}`, source: i % 3 ? "coach-memo" : "chat", createdAt: vor(1 + (i % 40)), content: inhalt });
   }
-  memory.push({ id: "doppel", source: "coach-memo", createdAt: vor(90), content: "Feste Doppeltage-Abmachung: Di und Do sind Doppeleinheiten — morgens Lauf, abends Kraft." });
-  memory.push({ id: "ruhe", source: "manual", createdAt: vor(95), content: "Mo und Fr Ruhetag" });
-  memory.push({ id: "mittwoch", source: "chat", createdAt: vor(80), content: "Abmachung: am Mittwoch hoechstens eine Einheit, Arbeit bis 19 Uhr." });
-  memory.push({ id: "samstag", source: "coach-memo", createdAt: vor(85), content: "Fix: Samstag ist der Longrun-Tag mit dem Verein." });
+  // Lang wie echte Abmachungen (Erichs hat ~330 Zeichen): ein kurzer Satz
+  // passte am Ende in eine Budget-Luecke und kam auch ohne Pflichtmenge mit.
+  const begruendung = " Das ist mit dem Athleten fest abgemacht und gilt in jeder Woche, auch in der zweiten des Plans, bis er es ausdruecklich aendert.".repeat(2);
+  memory.push({ id: "doppel", source: "coach-memo", createdAt: vor(90), content: `Feste Doppeltage-Abmachung: Di und Do sind Doppeleinheiten — morgens Lauf, abends Kraft.${begruendung}` });
+  memory.push({ id: "ruhe", source: "manual", createdAt: vor(95), content: `Mo und Fr Ruhetag.${begruendung}` });
+  memory.push({ id: "mittwoch", source: "chat", createdAt: vor(80), content: `Abmachung: am Mittwoch hoechstens eine Einheit, Arbeit bis 19 Uhr.${begruendung}` });
+  memory.push({ id: "samstag", source: "coach-memo", createdAt: vor(85), content: `Fix: Samstag ist der Longrun-Tag mit dem Verein.${begruendung}` });
   // Bewusst lang (~450 Zeichen): ein kurzer Satz rutschte sonst durch eine
   // Luecke im Budget mit — garantiert ist er nur als Daueraussage.
   memory.push({ id: "keinmx", source: "chat", createdAt: vor(70), content: `Ab 01.08.2026 kein MX mehr, nur noch Rad und Kraft. ${"Er hat Motocross nach zehn Jahren beendet und will den Fokus ganz aufs Rad legen, mit Kraft als Baustein. ".repeat(4)}` });
