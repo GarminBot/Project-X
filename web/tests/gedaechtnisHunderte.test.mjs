@@ -31,33 +31,41 @@ const vor = (tage) => new Date(jetzt - tage * TAG + 8 * 3_600_000);
 // Eigene Woerter je Notiz — sonst entdoppelt die Auswahl sie (siehe gedaechtnisVoll).
 const eigen = (i, k) => `merk${String.fromCharCode(97 + (i % 26))}${String.fromCharCode(97 + (Math.floor(i / 26) % 26))}${String.fromCharCode(97 + Math.floor(i / 676))}${"xyzw"[k]}`;
 
+// Die Abmachungen und Fakten, um die es geht — ALT, und mehr als zwei je Kategorie.
+const ALT = ["doppel", "ruhe", "mittwoch", "samstag", "keinmx", "arzt", "knie"];
+
 function konto() {
   const memory = [];
-  // 360 neuere, belanglose Notizen (bewusst Gemerktes und Chat), je ~330 Zeichen.
+  // 360 neuere Notizen, selbst aus einer HARTEN Kategorie (Ernaehrung, je ~330
+  // Zeichen): genau das Rauschen, das alte Abmachungen nach Punkten schlaegt —
+  // ohne Pflichtmenge fuer alles gingen nur die zwei neuesten Termine mit.
   for (let i = 0; i < 360; i++) {
-    const inhalt = `Beobachtung ${eigen(i, 0)} ${eigen(i, 1)} ${eigen(i, 2)}: ${"Notiz mit eigenem Inhalt ohne Belang ".repeat(8)}${eigen(i, 3)}`;
+    const inhalt = `Ernaehrung ${eigen(i, 0)} ${eigen(i, 1)} ${eigen(i, 2)}: ${"Kohlenhydrate und kcal am Trainingstag beobachtet ".repeat(6)}${eigen(i, 3)}`;
     memory.push({ id: `n${i}`, source: i % 3 ? "coach-memo" : "chat", createdAt: vor(1 + (i % 40)), content: inhalt });
   }
-  // Die Abmachungen und Fakten, um die es geht — ALT.
   memory.push({ id: "doppel", source: "coach-memo", createdAt: vor(90), content: "Feste Doppeltage-Abmachung: Di und Do sind Doppeleinheiten — morgens Lauf, abends Kraft." });
   memory.push({ id: "ruhe", source: "manual", createdAt: vor(95), content: "Mo und Fr Ruhetag" });
-  memory.push({ id: "keinmx", source: "chat", createdAt: vor(70), content: "Ab 01.08.2026 kein MX mehr, nur noch Rad und Kraft." });
+  memory.push({ id: "mittwoch", source: "chat", createdAt: vor(80), content: "Abmachung: am Mittwoch hoechstens eine Einheit, Arbeit bis 19 Uhr." });
+  memory.push({ id: "samstag", source: "coach-memo", createdAt: vor(85), content: "Fix: Samstag ist der Longrun-Tag mit dem Verein." });
+  // Bewusst lang (~450 Zeichen): ein kurzer Satz rutschte sonst durch eine
+  // Luecke im Budget mit — garantiert ist er nur als Daueraussage.
+  memory.push({ id: "keinmx", source: "chat", createdAt: vor(70), content: `Ab 01.08.2026 kein MX mehr, nur noch Rad und Kraft. ${"Er hat Motocross nach zehn Jahren beendet und will den Fokus ganz aufs Rad legen, mit Kraft als Baustein. ".repeat(4)}` });
   memory.push({ id: "arzt", source: "arzt", createdAt: vor(120), content: "Aerztlich: keine Spruenge bis zur Kontrolle." });
   memory.push({ id: "knie", source: "coach-memo", createdAt: vor(110), content: "Knie-Operation 2019, seither Probleme bei Belastung ueber 60 Min." });
   memory.sort((a, b) => b.createdAt - a.createdAt);
   return memory;
 }
 
-test("Chat bei voller Tiefe: bei 365 Eintraegen sind alle Abmachungen und Gesundheitsfakten dabei, das Budget haelt", () => {
+test("Chat bei voller Tiefe: bei 367 Eintraegen sind alle Abmachungen und Gesundheitsfakten dabei, das Budget haelt", () => {
   const sel = selectRelevantMemory(konto(), "", MEMORY_VOLL_OPTS);
-  for (const id of ["doppel", "ruhe", "keinmx", "arzt", "knie"]) assert.ok(sel.eintraege.some((e) => e.id === id), `${id} fehlt`);
+  for (const id of ALT) assert.ok(sel.eintraege.some((e) => e.id === id), `${id} fehlt`);
   assert.ok(sel.ausgewaehlt < sel.gesamt, "nicht einfach alles");
   assert.ok(sel.zeichen <= MEMORY_VOLL_OPTS.budgetZeichen + 2 * MEMORY_VOLL_OPTS.maxZeichen, `${sel.zeichen} Zeichen`);
 });
 
-test("Planung: bei 365 Eintraegen ein Budget statt alles — und die Abmachungen zuerst", () => {
+test("Planung: bei 367 Eintraegen ein Budget statt alles — und die Abmachungen zuerst", () => {
   const sel = selectRelevantMemory(konto(), "", MEMORY_PLANUNG_OPTS);
-  for (const id of ["doppel", "ruhe", "keinmx", "arzt", "knie"]) assert.ok(sel.eintraege.some((e) => e.id === id), `${id} fehlt`);
+  for (const id of ALT) assert.ok(sel.eintraege.some((e) => e.id === id), `${id} fehlt`);
   assert.ok(sel.zeichen <= MEMORY_PLANUNG_OPTS.budgetZeichen, `${sel.zeichen} Zeichen`);
   assert.ok(sel.ausgewaehlt < sel.gesamt);
   assert.match(sel.text, /Eintraege — die uebrigen sind Wiederholungen, ueberholt oder passten nicht mehr ins Budget/);
@@ -68,11 +76,11 @@ test("Planung: ein normales Konto bekommt weiter ALLES, auch Ueberholtes und Dok
   const memory = [
     { id: "a", source: "coach-memo", createdAt: vor(2), content: "Erich trainiert lieber in der Kuehle." },
     { id: "b", source: "chat", createdAt: vor(20), content: "Erich ist vom 03.10. bis 10.10.2026 in Ferien in Bodrum." }, // ueberholt
-    { id: "c", source: "pdf:plan.pdf", createdAt: vor(30), content: `plan.pdf:\n${"Woche 1: drei Laeufe, ein Longrun. ".repeat(200)}` }, // ~7'000 Zeichen
+    { id: "c", source: "pdf:plan.pdf", createdAt: vor(30), content: `plan.pdf:\n${"Woche 1: drei Laeufe, ein Longrun. ".repeat(200)}Ende des Dokuments: Taper ab Woche 12.` }, // ~7'000 Zeichen
   ];
   const sel = selectRelevantMemory(memory, "", MEMORY_PLANUNG_OPTS);
   assert.deepEqual(sel.eintraege.map((e) => e.id).sort(), ["a", "b", "c"]);
-  assert.ok(sel.text.includes(memory[2].content.slice(-60)), "das Dokument ist ungekuerzt");
+  assert.ok(sel.text.includes("Ende des Dokuments: Taper ab Woche 12."), "das Dokument ist ungekuerzt");
 });
 
 test("Chat-Notizen: ueber 25 faellt Belangloses weg, eine Abmachung nicht", async (t) => {

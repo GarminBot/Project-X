@@ -35,7 +35,7 @@
 // teurer als ein paar hundert Tokens.
 
 import type { MemoryEntry } from "../repo";
-import { pruefeEpisodisch, VERFALL_TAGE } from "./episodisch";
+import { istDaueraussage, pruefeEpisodisch, VERFALL_TAGE } from "./episodisch";
 
 export type MemoryKategorie =
   | "gesundheit"
@@ -403,7 +403,7 @@ export function selectRelevantMemory(
     const rang = (b: (typeof bewertet)[number]) =>
       b.e.source === "arzt"
         ? 0
-        : b.kategorie === "termin"
+        : b.kategorie === "termin" || istDaueraussage(b.e.content)
           ? 1
           : b.kategorie === "gesundheit"
             ? 2

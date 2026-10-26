@@ -156,7 +156,6 @@ export function wochenstrukturSatz(w: Wochenstruktur): string {
 
 /** Der Modellaufruf. Gibt null zurueck, wenn nichts gefunden oder etwas schiefging — wirft nie. */
 export async function erkenneWochenstruktur(userId: string, text: string): Promise<Wochenstruktur | null> {
-  if (!nenntWochenstruktur(text)) return null;
   try {
     // Dieselbe interne Umform-Aufgabe wie die Zerlegung der Einrichtung.
     const routing = await routeFuerAthlet(userId, "profile_update", undefined, { fremdErlaubt: true });
@@ -203,6 +202,9 @@ export async function uebernimmWochenstruktur(
     schreibe: (s: TrainingSkeleton | null) => Promise<void>;
   },
 ): Promise<string | null> {
+  // Nur ein Text, der Wochentage UND Struktur-Woerter nennt, kostet einen
+  // Aufruf — eine Notiz ueber eine Knieoperation nicht.
+  if (!nenntWochenstruktur(text)) return null;
   try {
     const w = await (deps.erkenne ?? erkenneWochenstruktur)(userId, text);
     if (!w) return null;

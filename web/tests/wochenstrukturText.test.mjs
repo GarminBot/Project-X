@@ -58,7 +58,14 @@ test("Ins Skelett: Teil-Aenderung wie im Werkzeug, Bestehendes bleibt", () => {
 test("Ablauf: ohne Fund nichts geschrieben, mit Fund genau einmal, ein Fehler reisst nichts mit", async () => {
   const geschrieben = [];
   const deps = (erkenne) => ({ erkenne, lese: async () => null, schreibe: async (s) => geschrieben.push(s) });
-  assert.equal(await uebernimmWochenstruktur("u", "Knie-OP 2019", deps(async () => null)), null);
+  let aufrufe = 0;
+  const zaehlend = async () => {
+    aufrufe++;
+    return { ruhetage: ["Mo"], keineDoppelAn: [], nieVormittagsAn: [], doppeltage: [] };
+  };
+  assert.equal(await uebernimmWochenstruktur("u", "Knie-OP 2019, seither Schmerzen ueber 60 Min.", deps(zaehlend)), null);
+  assert.equal(aufrufe, 0, "ohne Wochentag kein Modellaufruf");
+  assert.equal(geschrieben.length, 0);
   const satz = await uebernimmWochenstruktur("u", "Mo und Fr Ruhetag", deps(async () => ({ ruhetage: ["Mo", "Fr"], keineDoppelAn: [], nieVormittagsAn: [], doppeltage: [] })));
   assert.equal(satz, "Ruhetage Mo, Fr");
   assert.equal(geschrieben.length, 1);

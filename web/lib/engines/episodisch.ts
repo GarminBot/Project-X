@@ -72,6 +72,16 @@ const DAUERHAFT = [
 /** Ein genanntes Ende macht aus einer Daueraussage wieder eine Episode ("bis 10.10."). */
 const BIS_DATUM = /\bbis\b[^.!?]{0,25}\d{1,2}\.\d{1,2}\./;
 
+/**
+ * "Kein MX mehr", "ab sofort", "dauerhaft" — ohne Ende und ohne relative
+ * Zeitangabe. Dieselbe Pruefung wie Regel 0b in pruefeEpisodisch; die Auswahl
+ * (lib/engines/memory.ts) behandelt solche Saetze wie eine Abmachung.
+ */
+export function istDaueraussage(inhalt: string): boolean {
+  const n = normalisiere(inhalt);
+  return DAUERHAFT.some((r) => r.test(n)) && !BIS_DATUM.test(n) && !RELATIV.some((r) => r.test(n));
+}
+
 function normalisiere(s: string): string {
   return s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
 }
@@ -235,9 +245,7 @@ export function pruefeEpisodisch(
   // Planung ihn weiter sah. Bewusst eng: nur ausdrueckliche Dauer-Woerter, und
   // nie, wenn ein Ende ("bis 10.10.") oder eine relative Angabe ("heute nicht
   // mehr") daneben steht.
-  if (DAUERHAFT.some((r) => r.test(n)) && !BIS_DATUM.test(n) && !RELATIV.some((r) => r.test(n))) {
-    return { abgelaufen: false, grund: null };
-  }
+  if (istDaueraussage(inhalt)) return { abgelaufen: false, grund: null };
 
   // ── 1. Kalenderdaten ─────────────────────────────────────────────────────
   const daten = findeDaten(n, erstellt);
