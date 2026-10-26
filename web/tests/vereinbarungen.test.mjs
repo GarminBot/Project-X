@@ -252,3 +252,28 @@ test("Werkzeug: setzt der Coach zwei Einheiten auf einen 'hoechstens eine'-Tag, 
     await db.delete(users).where(eq(users.id, id));
   }
 });
+
+test("Neuaufbau: der zweite Versuch zaehlt nur, was wirklich geschrieben wuerde", async () => {
+  const { vereinbarungsVerstoesseImVorschlag } = await import("../lib/plan.ts");
+  const vorschlag = [
+    z("2026-10-28", "Lockere Ausfahrt", { slot: "am" }), // Mi: zwei Einheiten
+    z("2026-10-28", "Kraft", { slot: "pm", sessionTyp: "kraft" }),
+    z("2026-10-29", "Schwelle", { startTime: "07:00", sessionTyp: "schwelle" }), // Do: nur die Uhrzeit — behebt Regel 0c
+    z("2026-10-30", "Ruhetag", { sessionTyp: "ruhe", durationMin: 0 }),
+    z("2026-11-04", "Vom Modell", { slot: "am" }), // Mi: vereinbart, das Modell wird verdraengt
+  ];
+  const vereinbart = [{ id: "pin", date: "2026-11-04", title: "Vereinbarte Ausfahrt", slot: "ganztags", startTime: "18:00", sessionTyp: "z1z2", durationMin: 90 }];
+  const v = vereinbarungsVerstoesseImVorschlag(vorschlag, vereinbart, NOE, "amateur");
+  assert.deepEqual(v.map((x) => `${x.datum}|${x.art}`), ["2026-10-28|doppel", "2026-10-28|vormittag"]);
+  assert.deepEqual(vereinbarungsVerstoesseImVorschlag(vorschlag, vereinbart, null, "amateur"), [], "ohne Skelett nichts zu pruefen");
+});
+
+test("Verdrahtung: Neuaufbau und Nachtlauf haengen die Vereinbarungen ans Kontextende", () => {
+  const ohneKommentare = (s) => s.split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n");
+  const plan = ohneKommentare(readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8"));
+  assert.match(plan, /gelaendeGrenzen \+\s*vereinbarungenAuftrag\(profile\.trainingSkeleton, planDaten, planLevel\);/, "Neuaufbau: der Block steht als letzter am Kontext");
+  assert.match(plan, /generatePlanFromKnowledge\(context \+ korrektur,/, "Neuaufbau: der zweite Versuch bekommt den Befund");
+  const roll = ohneKommentare(readFileSync(new URL("../lib/planRoll.ts", import.meta.url), "utf8"));
+  assert.match(roll, /vereinbarungenAuftrag\(profile\.trainingSkeleton, ziele, level\)/, "Nachtlauf: nur die angeforderten Tage");
+  assert.match(roll, /Tage ab \$\{today\}\.` \+\s*vereinbart;/, "Nachtlauf: der Block steht am Ende der Frage");
+});
