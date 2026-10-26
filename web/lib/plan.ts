@@ -2633,6 +2633,41 @@ export async function holePlanBatchErgebnis(userId: string): Promise<
   }
   // Die alten Uhr-Eintraege muessen auch hier VOR dem Ersetzen weg.
   const oldWorkouts = await getPlannedWorkouts(userId);
-  const angewendet = await wendePlanAn(userId, ergebnis, true, oldWorkouts, todayIsoZurich(), "Batch");
+  const heute = todayIsoZurich();
+  // ── FESTE VEREINBARUNGEN AUCH IM BATCH-WEG ─────────────────────────────
+  //
+  // Der zweite Versuch des Direktwegs (neuplanungAusfuehren) fehlt hier: das
+  // Ergebnis kommt Stunden nach dem Auftrag. Bricht es eine harte Abmachung
+  // ("hoechstens eine Einheit", "nie vormittags"), wird es trotzdem
+  // angewendet — ein Plan ist besser als keiner — und danach einmal direkt
+  // neu gerechnet, mit Zweitversuch. Der Direktweg geht nie in den Batch,
+  // es kann also nicht im Kreis laufen.
+  let verstoesse: VereinbarungsVerstoss[] = [];
+  try {
+    const profil = await getAthleteProfile(userId);
+    if (profil.trainingSkeleton) {
+      const races = await getRaces(userId);
+      verstoesse = vereinbarungsVerstoesseImVorschlag(
+        ergebnis.workouts,
+        oldWorkouts.filter((w) => w.pinned && w.date >= heute),
+        profil.trainingSkeleton,
+        (profil.level ?? "amateur") as Level,
+        {
+          von: heute,
+          tage: PLAN_TAGE,
+          termine: await ladeGemeinsameTermine(userId, heute, shiftIsoDate(heute, PLAN_TAGE - 1)).catch(() => [] as GemeinsamerTermin[]),
+          wettkampfTage: wettkampfTageAus(races, heute, shiftIsoDate(heute, PLAN_TAGE - 1)),
+          ohnePaar: wettkampfDaten(races),
+        },
+      ).filter((v) => v.art !== "doppeltag");
+    }
+  } catch (err) {
+    console.error(`Plan-Batch ${userId}: Vereinbarungs-Pruefung fehlgeschlagen:`, err);
+  }
+  const angewendet = await wendePlanAn(userId, ergebnis, true, oldWorkouts, heute, "Batch");
+  if (angewendet.ok && verstoesse.length > 0) {
+    console.warn(`Plan-Batch ${userId}: ${verstoesse.length} Vereinbarung(en) verletzt — Direktrechnung angestossen. ${verstoesse.map((v) => v.text).join(" | ")}`);
+    deferPlanRegeneration(userId, "Batch verletzte Vereinbarungen", true, true);
+  }
   return angewendet.ok ? { status: "angewendet" } : { status: "fehler", error: angewendet.error };
 }

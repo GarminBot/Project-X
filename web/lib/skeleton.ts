@@ -765,27 +765,63 @@ export function skelettAbgleich(
   return out;
 }
 
-/** Leert nur die Sportart-Angaben, die es nach einem Sportartwechsel nicht mehr gibt. */
+/**
+ * Wird die Sportart eines Skelett-Eintrags nach dem Wechsel noch betrieben?
+ * Triathlon enthaelt Laufen und Rad; Rad und MTB sind dasselbe Rad.
+ */
+function wirdBetrieben(sport: string, sportarten: ReadonlySet<string>): boolean {
+  if (sportarten.has(sport)) return true;
+  if (sportarten.has("triathlon") && (sport === "laufsport" || sport === "radsport")) return true;
+  if ((sport === "radsport" && sportarten.has("mtb")) || (sport === "mtb" && sportarten.has("radsport"))) return true;
+  return false;
+}
+
+/**
+ * Nach einem Sportartwechsel: was gehoert der abgelegten Sportart?
+ *
+ * Bis zum 26.10.2026 nirgends aufgerufen — und als Fassung nur fuer das Feld
+ * `sport`. Ein fester Termin wie "Di fix, MX Technik" blieb damit stehen, und
+ * die Normalisierung erzwang ihn bei jedem Neuaufbau als Fixtermin (Noe nach
+ * dem Ende von Motocross). Jetzt:
+ *   - ein FESTER Termin einer abgelegten Sportart faellt ganz weg — erkannt an
+ *     seiner Sportart oder daran, dass sein Hinweis sie nennt ("MX Technik");
+ *   - jede andere Rolle bleibt: "Di morgens, Do abends" gilt weiter, auch nach
+ *     dem Wechsel. Nur die Sportart-Zuordnung war ueberholt und faellt weg.
+ * `weggefallen` traegt je abgelegter Sportart die Woerter, an denen ein
+ * Hinweis sie nennt (Kennung und Name, z.B. "mx", "motocross").
+ */
 export function bereinigeSkelettSportarten(
   s: TrainingSkeleton | null,
-  sport: string,
-  secondary: string[],
+  sportarten: string[],
+  weggefallen: { id: string; worte: string[] }[] = [],
 ): TrainingSkeleton | null {
   if (!s) return null;
-  const erlaubt = new Set([sport, ...secondary]);
+  const aktiv = new Set(sportarten);
+  const nennt = (hinweis: string | undefined) => {
+    const t = (hinweis ?? "").toLowerCase();
+    return weggefallen.some((w) => w.worte.some((wort) => new RegExp(`(^|[^a-z0-9äöü])${wort.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(t)));
+  };
   let geaendert = false;
-  const eintraege = s.eintraege.map((e) => {
-    if (e.sport && !erlaubt.has(e.sport)) {
+  const eintraege: SkelettEintrag[] = [];
+  for (const e of s.eintraege) {
+    const fremd = e.sport != null && !wirdBetrieben(e.sport, aktiv);
+    if (e.rolle === "fix" && (fremd || (!e.sport && nennt(e.hinweis)))) {
+      geaendert = true;
+      continue;
+    }
+    if (fremd) {
       geaendert = true;
       const { sport: _weg, ...rest } = e;
       void _weg;
-      return rest;
+      eintraege.push(rest);
+      continue;
     }
-    return e;
-  });
-  // Die STRUKTUR bleibt: "Di morgens, Do abends" gilt weiter, auch wenn der
-  // Athlet die Sportart wechselt. Nur die Sportart-Zuordnung war ueberholt.
-  return geaendert ? { ...s, eintraege } : s;
+    eintraege.push(e);
+  }
+  if (!geaendert) return s;
+  // Durch die Normalisierung: faellt eine Paarhaelfte weg, verliert die andere
+  // ihren Slot, und Streichreihenfolge oder Anker auf den Termin fallen mit.
+  return normalisiereSkelett({ ...s, eintraege }) ?? null;
 }
 
 /** Der maschinenlesbare Block fuer den Coach-Kontext. Leer ohne Skelett. */

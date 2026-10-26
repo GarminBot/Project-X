@@ -784,6 +784,15 @@ export async function submitAthleteKnowledgeAction(formData: FormData) {
   const pastedText = formData.get("trainingHistoryText")?.toString().trim() ?? "";
   if (pastedText) {
     await addMemoryEntry(user.sub, pastedText, "manual");
+    // Nennt der Text eine feste Wochenstruktur ("Mo und Fr Ruhetag", "Di-Do
+    // keine Doppeleinheit"), gehoert sie ins Skelett — VOR der Neuplanung
+    // unten, damit die sie schon sieht. Ohne das war es bei Noe am 26.10.
+    // nur ein Gedaechtnis-Eintrag (lib/wochenstrukturText.ts). Wirft nie.
+    const { uebernimmWochenstruktur } = await import("./wochenstrukturText");
+    await uebernimmWochenstruktur(user.sub, pastedText, {
+      lese: async () => (await getAthleteProfile(user.sub)).trainingSkeleton ?? null,
+      schreibe: (s) => updateAthleteProfile(user.sub, { trainingSkeleton: s }),
+    });
   }
 
   const alleHistoryFiles = formData.getAll("historyFile").filter((f): f is File => f instanceof File && f.size > 0);

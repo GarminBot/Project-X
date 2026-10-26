@@ -28,6 +28,7 @@ import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "./dokum
 import { deferPlanRegeneration } from "./plan";
 import { stosseStreckensucheAn } from "./streckenSucheAblauf";
 import { verarbeiteGesundheit, zerlegeFreitext, type GesundheitErgebnis } from "./einrichtenGesundheit";
+import { uebernimmWochenstruktur } from "./wochenstrukturText";
 import { sendeWillkommen, type WillkommenErgebnis } from "./einrichtenAbschluss";
 import { mergeSkelett } from "./skeleton";
 import { istSport } from "./framework";
@@ -151,16 +152,26 @@ export async function speichereGesundheit(text: string): Promise<({ ok: true } &
   const drossel = await pruefeUndZaehle("einrichtung", user.sub, EINRICHTUNG_REGEL);
   if (!drossel.erlaubt) return { ok: false, text: sperrText(drossel.sperreSekunden) };
   try {
-    const r = await verarbeiteGesundheit(text, {
-      speichere: (content, source) => addMemoryEntry(user.sub, content, source),
-      loesche: (id) => deleteMemoryEntry(user.sub, id),
-      zerlege: (t) => zerlegeFreitext(user.sub, t),
-      profil: async () => {
-        const p = await getAthleteProfile(user.sub);
-        return { methodologyPreference: p.methodologyPreference, constraints: p.constraints };
-      },
-      patchProfil: (patch) => updateAthleteProfile(user.sub, patch),
-    });
+    // Feste Wochenstruktur aus demselben Text ins Skelett — parallel zur
+    // Zerlegung, damit der Schritt nicht laenger dauert. Ohne das blieb
+    // "Di-Do keine Doppeleinheiten, morgens nie" ein Satz im Gedaechtnis, den
+    // die erste Planung uebersehen konnte (lib/wochenstrukturText.ts).
+    const [r] = await Promise.all([
+      verarbeiteGesundheit(text, {
+        speichere: (content, source) => addMemoryEntry(user.sub, content, source),
+        loesche: (id) => deleteMemoryEntry(user.sub, id),
+        zerlege: (t) => zerlegeFreitext(user.sub, t),
+        profil: async () => {
+          const p = await getAthleteProfile(user.sub);
+          return { methodologyPreference: p.methodologyPreference, constraints: p.constraints };
+        },
+        patchProfil: (patch) => updateAthleteProfile(user.sub, patch),
+      }),
+      uebernimmWochenstruktur(user.sub, text, {
+        lese: async () => (await getAthleteProfile(user.sub)).trainingSkeleton ?? null,
+        schreibe: (s) => updateAthleteProfile(user.sub, { trainingSkeleton: s }),
+      }),
+    ]);
     revalidatePath("/profil");
     return { ok: true, ...r };
   } catch (err) {
