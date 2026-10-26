@@ -144,6 +144,24 @@ function woerter(text: string): string[] {
     .filter((w) => w.length >= 4);
 }
 
+/**
+ * Die Woerter, an denen das Entdoppeln Eintraege unterscheidet — die Woerter
+ * ab 4 Zeichen UND die Wochentags-Kuerzel.
+ *
+ * Ohne die Kuerzel war "Mi Ruhetag" nur {ruhetag} und ging in JEDEM neueren
+ * Termin-Eintrag auf, der "Ruhetag" sagt — auch in "Sonntag ist kein Ruhetag
+ * mehr". Seit Abmachungen mit "Ruhetag" und "Doppel" in die Kategorie Termin
+ * fallen (26.10.2026), stehen genau solche kurzen Saetze nebeneinander, und
+ * der verworfene sagte etwas anderes als der behaltene. Als Suchwort fuer die
+ * Frage bleiben die Kuerzel draussen: "so" und "do" waeren dort Rauschen.
+ */
+function unterscheidendeWoerter(text: string): Set<string> {
+  const kuerzel = normalisiere(text)
+    .split(/[^a-z0-9]+/)
+    .filter((w) => /^(mo|di|mi|do|fr|sa|so)$/.test(w));
+  return new Set([...woerter(text), ...kuerzel]);
+}
+
 function stichworte(frage: string): string[] {
   return [...new Set(woerter(frage))];
 }
@@ -268,6 +286,8 @@ export function selectRelevantMemory(
     e,
     index,
     kategorie: kategorisiere(e.content),
+    // Fuers Entdoppeln — mit Wochentags-Kuerzeln, siehe unterscheidendeWoerter.
+    unterscheidend: unterscheidendeWoerter(e.content),
     wortmenge: new Set(woerter(e.content)),
     // Aussagen ueber einen vergangenen Tag ("der Longrun findet am Sonntag
     // 26.07. statt") sind keine Fakten mehr. Siehe lib/engines/episodisch.ts
@@ -281,7 +301,7 @@ export function selectRelevantMemory(
   let entdoppelt = 0;
   for (const kandidat of aufbereitet) {
     const doppelt = behalten.some(
-      (b) => b.kategorie === kandidat.kategorie && gehtVollstaendigAufIn(kandidat.wortmenge, b.wortmenge),
+      (b) => b.kategorie === kandidat.kategorie && gehtVollstaendigAufIn(kandidat.unterscheidend, b.unterscheidend),
     );
     if (doppelt) entdoppelt++;
     else behalten.push(kandidat);

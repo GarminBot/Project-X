@@ -48,3 +48,35 @@ test("Gedaechtnis: eine Wochenabmachung ist eine harte Kategorie, eine Sonntagsm
   assert.equal(kategorisiere("Keine Doppeleinheiten Dienstag bis Donnerstag, Ausnahme gekoppelte Einheiten am Dienstagnachmittag."), "termin");
   assert.notEqual(kategorisiere("Hume-Körperanalyse 25.10.2026 (Sonntagsmessung): Skelettmuskulatur 44.7 kg"), "termin");
 });
+
+test("Gedaechtnis: eine Daueraussage mit vergangenem Datum bleibt sichtbar — eine Episode nicht", async () => {
+  const { pruefeEpisodisch } = await import("../lib/engines/episodisch.ts");
+  const jetzt = Date.parse("2026-10-26T00:00:00Z");
+  const am = new Date("2026-10-01T08:00:00Z");
+  assert.equal(pruefeEpisodisch("Ab 01.10.2026 kein MX mehr, nur noch Rad.", "manual", am, jetzt).abgelaufen, false);
+  assert.equal(pruefeEpisodisch("Erich meldet am 01.10.2026, dass der Social Ride (Mittwoch) nicht mehr stattfindet.", "chat", am, jetzt).abgelaufen, false);
+  assert.equal(pruefeEpisodisch("Ferien in Bodrum vom 03.10. bis 10.10.2026, kein Rad mehr bis dahin.", "chat", am, jetzt).abgelaufen, true, "ein Ende macht es zur Episode");
+  assert.equal(pruefeEpisodisch("Longrun am Sonntag 04.10. war hart, heute nicht mehr.", "chat", am, jetzt).abgelaufen, true, "relativ und datiert");
+  assert.equal(pruefeEpisodisch("Der Longrun findet am Sonntag 04.10. statt.", "manual", am, jetzt).abgelaufen, true, "ohne Dauerwort wie bisher");
+});
+
+test("Gedaechtnis: das Entdoppeln unterscheidet Wochentage — 'Mi Ruhetag' geht nicht in 'So kein Ruhetag mehr' auf", () => {
+  const jetzt = Date.parse("2026-10-26T00:00:00Z");
+  const memory = [
+    { id: "neu", source: "chat", createdAt: new Date("2026-10-26T08:00:00Z"), content: "So ist kein Ruhetag mehr." },
+    { id: "alt", source: "manual", createdAt: new Date("2026-10-20T08:00:00Z"), content: "Mi Ruhetag" },
+  ];
+  const sel = selectRelevantMemory(memory, "", { jetzt, basisAnzahl: 200, budgetZeichen: 30_000 });
+  assert.equal(sel.entdoppelt, 0);
+  assert.deepEqual(sel.eintraege.map((e) => e.id).sort(), ["alt", "neu"]);
+  // Wirklich Gleiches faellt weiter weg.
+  const gleich = selectRelevantMemory(
+    [
+      { id: "neu", source: "chat", createdAt: new Date("2026-10-26T08:00:00Z"), content: "Mo und Fr Ruhetag, fest." },
+      { id: "alt", source: "manual", createdAt: new Date("2026-10-20T08:00:00Z"), content: "Mo und Fr Ruhetag" },
+    ],
+    "",
+    { jetzt, basisAnzahl: 200, budgetZeichen: 30_000 },
+  );
+  assert.equal(gleich.entdoppelt, 1);
+});

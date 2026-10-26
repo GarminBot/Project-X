@@ -62,6 +62,16 @@ const RELATIV = [
   /\bnaechsten\b/, /\bkommenden\b/, /\bab sofort ab\b/,
 ];
 
+/** Ausdrueckliche Daueraussagen — siehe Regel 0b in pruefeEpisodisch. */
+const DAUERHAFT = [
+  /\b(kein|keine|keinen|nie|nicht)\b[^.!?]{0,40}\bmehr\b/,
+  /\bab (sofort|jetzt)\b/,
+  /\bdauerhaft\b/,
+  /\bfuer immer\b/,
+];
+/** Ein genanntes Ende macht aus einer Daueraussage wieder eine Episode ("bis 10.10."). */
+const BIS_DATUM = /\bbis\b[^.!?]{0,25}\d{1,2}\.\d{1,2}\./;
+
 function normalisiere(s: string): string {
   return s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
 }
@@ -215,6 +225,19 @@ export function pruefeEpisodisch(
   // an. Ein Testwert vom Maerz ist im August aber immer noch der aktuellste
   // Testwert — das Datum sagt, WANN gemessen wurde, nicht bis wann es gilt.
   if (quelle === "arzt" || quelle === "testwerte-vorschlag") return { abgelaufen: false, grund: null };
+
+  // ── 0b. Eine ausdrueckliche Daueraussage verfaellt nicht ueber ihr Datum ──
+  //
+  // "Ab 01.10.2026 kein MX mehr" oder "der Social Ride findet nicht mehr
+  // statt (01.10.)" nennen ein vergangenes Datum — es sagt, SEIT WANN etwas
+  // gilt, nicht bis wann (Pruefer-Befund 26.10.2026). Ein /profil-Eintrag
+  // dieser Art war ab dem vierten Tag fuer den Chat unsichtbar, waehrend die
+  // Planung ihn weiter sah. Bewusst eng: nur ausdrueckliche Dauer-Woerter, und
+  // nie, wenn ein Ende ("bis 10.10.") oder eine relative Angabe ("heute nicht
+  // mehr") daneben steht.
+  if (DAUERHAFT.some((r) => r.test(n)) && !BIS_DATUM.test(n) && !RELATIV.some((r) => r.test(n))) {
+    return { abgelaufen: false, grund: null };
+  }
 
   // ── 1. Kalenderdaten ─────────────────────────────────────────────────────
   const daten = findeDaten(n, erstellt);
