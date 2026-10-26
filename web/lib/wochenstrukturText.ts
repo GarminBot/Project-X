@@ -59,8 +59,8 @@ export const WOCHENSTRUKTUR_SCHEMA = {
         required: ["tag", "am", "pm"],
         properties: {
           tag: { type: "string", enum: [...WOCHENTAGE] },
-          am: { type: "string", enum: [...PAAR_ROLLEN], description: "schluessel = harte Einheit, grundlage = locker, athletik = Kraft" },
-          pm: { type: "string", enum: [...PAAR_ROLLEN] },
+          am: { type: "string", enum: [...PAAR_ROLLEN], description: "Morgens: athletik = Kraft/Maximalkraft/Gym, schluessel = Intervalle/Schwelle, grundlage = locker" },
+          pm: { type: "string", enum: [...PAAR_ROLLEN], description: "Abends: athletik = Kraft/Maximalkraft/Gym, schluessel = Intervalle/Schwelle, grundlage = locker" },
         },
       },
     },
@@ -70,7 +70,8 @@ export const WOCHENSTRUKTUR_SCHEMA = {
 const SYSTEM_TEXT =
   "Du liest aus dem Text eines Athleten NUR seine ausdruecklich festen Wochen-Abmachungen fuer den Trainingsplan heraus: feste Ruhetage, Tage mit hoechstens einer Einheit, Tage ohne Training am Vormittag, Tage mit zwei festen Einheiten. " +
   "Nur was er als FEST sagt ('immer', 'nie', 'jeden', 'fix', 'kann nicht', 'nur') — nicht 'meistens', 'wenn moeglich', 'diese Woche', nicht ein einzelnes Datum. " +
-  "'Di bis Do' heisst Di, Mi, Do. Nichts dazuerfinden; steht nichts davon im Text, bleiben alle Listen leer.";
+  "'Di bis Do' heisst Di, Mi, Do. Bei einem Doppeltag die Rolle je Haelfte: Kraft, Maximalkraft, Gym, Athletik, Stabi = 'athletik'; Intervalle, Schwelle, Tempo, Sub-Schwelle = 'schluessel'; lockerer Lauf, Ausfahrt, Grundlage, Z2 = 'grundlage'. " +
+  "Nichts dazuerfinden; steht nichts davon im Text, bleiben alle Listen leer.";
 
 export type Wochenstruktur = {
   ruhetage: Wochentag[];
