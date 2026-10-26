@@ -6,6 +6,7 @@ import type { InferSelectModel, SQL } from "drizzle-orm";
 import { cache } from "react";
 import { schlafGuete } from "./engines/schlafGuete";
 import { istZyklusMemo } from "./zyklusMemo";
+import { istHarterEintrag } from "./engines/memory";
 import { db } from "@/db";
 import {
   ART9_HEALTH_FELDER,
@@ -63,7 +64,7 @@ import type {
   EssplanSpur,
   StravaBeschreibungStand,
 } from "@/db/schema";
-import { PLANRELEVANTE_RENNFELDER, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
+import { PLANRELEVANTE_RENNFELDER, SPORTS, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
 import type { Streckenprofil } from "./gpx";
 import { hatSpur, startZielAusRoute, type Route } from "./route";
 import { istVorbereitungstyp } from "./mx";
@@ -86,7 +87,7 @@ import {
   sortiereNachQuelle,
   waehlePrimaerquelle,
 } from "./sourcePriority";
-import { normalisiereSkelett } from "./skeleton";
+import { bereinigeSkelettSportarten, normalisiereSkelett } from "./skeleton";
 import { loeseZeitraum, type TagesblockAufgeloest } from "./tagesbloecke";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { STRECKENSUCHE_HAENGT_NACH_MS, STRECKENSUCHE_WIEDER_NACH_FEHLER_MS } from "./streckenSucheFristen";
@@ -461,6 +462,7 @@ export async function updateAthleteProfile(
   const kandidaten = PLAN_RELEVANT.filter((f) => f in patch && patch[f] !== undefined);
 
   let planRelevant = false;
+  let skelettNachWechsel: TrainingSkeleton | null | undefined;
   if (kandidaten.length > 0) {
     const [alt] = await db
       .select({
@@ -470,6 +472,7 @@ export async function updateAthleteProfile(
         weeklyGoalHours: athleteProfiles.weeklyGoalHours,
         goal: athleteProfiles.goal,
         trainingApproach: athleteProfiles.trainingApproach,
+        trainingSkeleton: athleteProfiles.trainingSkeleton,
       })
       .from(athleteProfiles)
       .where(eq(athleteProfiles.userId, userId))
@@ -478,9 +481,29 @@ export async function updateAthleteProfile(
     // vorkommen) gilt jede Angabe als Aenderung — lieber einmal zu viel neu
     // planen als einen Sportartwechsel verschlucken.
     planRelevant = !alt || kandidaten.some((f) => vergleichswert(alt[f]) !== vergleichswert(patch[f]));
+
+    // ── SPORTARTWECHSEL RAEUMT DAS SKELETT AUF (26.10.2026) ────────────────
+    //
+    // Hier, im einzigen Schreibweg, damit Werkzeug, /profil und Einrichtung
+    // es nicht einzeln vergessen koennen: ein fester Termin der abgelegten
+    // Sportart ("Di fix, MX Technik") faellt aus dem Skelett, sonst erzwingt
+    // ihn die Normalisierung bei jedem Neuaufbau weiter. Setzt der Patch das
+    // Skelett selbst, gilt seins.
+    const sportGeaendert = (patch.sport !== undefined || patch.secondarySports !== undefined) && alt && !("trainingSkeleton" in patch);
+    if (sportGeaendert && alt.trainingSkeleton) {
+      const vorher = [alt.sport, ...(alt.secondarySports ?? [])];
+      const nachher = [patch.sport ?? alt.sport, ...((patch.secondarySports ?? alt.secondarySports) ?? [])];
+      const weggefallen = vorher
+        .filter((s) => !nachher.includes(s))
+        .map((id) => ({ id, worte: [id, ...(SPORTS.find((x) => x.id === id)?.label.split(/[\s/]+/) ?? [])].filter((w) => w.length >= 2 && w.toLowerCase() !== "allgemein") }));
+      const alteFassung = normalisiereSkelett(alt.trainingSkeleton);
+      const bereinigt = bereinigeSkelettSportarten(alteFassung, nachher, weggefallen);
+      if (bereinigt !== alteFassung) skelettNachWechsel = bereinigt;
+    }
   }
 
-  const werte = planRelevant ? { ...patch, settingsChangedAt: new Date() } : patch;
+  const mitSkelett = skelettNachWechsel !== undefined ? { ...patch, trainingSkeleton: skelettNachWechsel } : patch;
+  const werte = planRelevant ? { ...mitSkelett, settingsChangedAt: new Date() } : mitSkelett;
   // Drizzle wirft "No values to set", wenn nichts Schreibbares uebrig bleibt.
   // Vorher verdeckte der Zeitstempel diesen Fall bei plan-relevanten Feldern —
   // seit dem Vergleich oben tut er das nicht mehr, und ein Patch aus lauter
@@ -4182,6 +4205,8 @@ const MAX_CHAT_ENTRY_CHARS = 700;
 // Bot-Gehirn (lib/brain.ts) trägt das Dauerwissen, die Rohliste dient nur
 // noch der Nachvollziehbarkeit auf /profil.
 const MAX_CHAT_ENTRIES = 25;
+/** Quote fuer Chat-Notizen der harten Kategorien (Abmachung, Gesundheit, Ernaehrung, Ziel). */
+const MAX_CHAT_HARTE_ENTRIES = 150;
 
 function normalizeForCompare(s: string): string {
   return s.toLowerCase().replace(/\s+/g, " ").trim().slice(0, 250);
@@ -4238,12 +4263,22 @@ export async function addMemoryEntry(userId: string, content: string, source = "
   if (isChat) {
     // Älteste Chat-Einträge über der Obergrenze entfernen. Dokumente und
     // manuelle Angaben sind davon bewusst NICHT betroffen.
+    //
+    // ABMACHUNGEN ZAEHLEN NICHT IN DIE 25ER-QUOTE (26.10.2026). "Keine
+    // Doppeleinheiten Di bis Do" oder "Mo und Fr Ruhetag" landen als Chat-
+    // Notiz (update_training_plan, Einstellungen) — und waeren nach 25 neueren
+    // Routine-Notizen still geloescht worden, bei einem aktiven Konto in
+    // wenigen Wochen. Eintraege der harten Kategorien (Abmachung, Gesundheit,
+    // Ernaehrung, Ziel) haben deshalb eine eigene, grosse Quote; die
+    // Beinahe-Dubletten ersetzt der Abgleich oben ohnehin.
     const chatRows = await db
-      .select({ id: memoryEntries.id })
+      .select({ id: memoryEntries.id, content: memoryEntries.content })
       .from(memoryEntries)
       .where(and(eq(memoryEntries.userId, userId), eq(memoryEntries.source, "chat")))
       .orderBy(desc(memoryEntries.createdAt));
-    const excess = chatRows.slice(MAX_CHAT_ENTRIES).map((r) => r.id);
+    const harte = chatRows.filter((r) => istHarterEintrag(r.content));
+    const weiche = chatRows.filter((r) => !istHarterEintrag(r.content));
+    const excess = [...weiche.slice(MAX_CHAT_ENTRIES), ...harte.slice(MAX_CHAT_HARTE_ENTRIES)].map((r) => r.id);
     if (excess.length > 0) {
       await db.delete(memoryEntries).where(inArray(memoryEntries.id, excess));
     }

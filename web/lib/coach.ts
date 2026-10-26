@@ -649,6 +649,46 @@ const MEMORY_VOLL_BASIS = 200;
 const MEMORY_VOLL_TREFFER = 10;
 const MEMORY_VOLL_MAX_ZEICHEN = 900;
 const MEMORY_VOLL_BUDGET = 30_000;
+/**
+ * Davon belegt die Pflichtmenge hoechstens so viel: jede gueltige Abmachung,
+ * Gesundheits-, Ernaehrungs- und Zielaussage und alles bewusst Gemerkte —
+ * auch bei mehreren hundert Eintraegen (pflichtAlle in lib/engines/memory.ts).
+ */
+const MEMORY_VOLL_PFLICHT = 22_000;
+
+/** Die Auswahl fuer den Chat bei voller Tiefe — exportiert fuer tests/gedaechtnisVoll. */
+export const MEMORY_VOLL_OPTS = {
+  basisAnzahl: MEMORY_VOLL_BASIS,
+  trefferAnzahl: MEMORY_VOLL_TREFFER,
+  maxZeichen: MEMORY_VOLL_MAX_ZEICHEN,
+  budgetZeichen: MEMORY_VOLL_BUDGET,
+  pflichtAlle: true,
+  pflichtBudget: MEMORY_VOLL_PFLICHT,
+};
+
+/**
+ * Gedaechtnis fuer die PLANUNG (compact: false — Neuaufbau, Nachtlauf).
+ *
+ * Bis zum 26.10.2026 ging hier jeder Eintrag ungekuerzt hinein. Bei den
+ * heutigen Konten (hoechstens 46 Eintraege, 14'000 Zeichen) ist das richtig —
+ * bei mehreren hundert Eintraegen waere es ein Vielfaches des ganzen
+ * Planungskontexts (~350'000 Zeichen) geworden, und die Abmachung haette
+ * irgendwo in der Mitte gestanden. Jetzt dieselbe Auswahl wie im Chat, mit
+ * grosszuegigen Grenzen: bis 80'000 Zeichen geht wie bisher alles mit, auch
+ * Ueberholtes (abgelaufeneAuffuellen); Dokumente bis 12'000 Zeichen (das
+ * laengste heute: 7'288). Darueber gewinnt die Pflichtmenge.
+ */
+export const MEMORY_PLANUNG_OPTS = {
+  basisAnzahl: 1_000,
+  trefferAnzahl: 0,
+  maxZeichen: 2_000,
+  dokumentMaxZeichen: 12_000,
+  budgetZeichen: 80_000,
+  pflichtAlle: true,
+  pflichtBudget: 50_000,
+  abgelaufeneAuffuellen: true,
+  fassung: "planung" as const,
+};
 
 /** Wie viele TAGE Trainingshistorie bei voller Tiefe Zeile fuer Zeile gehen. */
 const VOLL_AKTIVITAETEN_TAGE = 28;
@@ -2045,12 +2085,7 @@ export function buildAthleteContext(params: {
   // "Knie-OP 2019, seither Probleme bei Belastung ueber 60 Min" mitten im Satz
   // abgeschnitten. Auf einem Modell fuer 0.08 $/Mio. kostet das ganze
   // Gedaechtnis eines Athleten Bruchteile eines Rappens.
-  const memoryVollOpts = {
-    basisAnzahl: MEMORY_VOLL_BASIS,
-    trefferAnzahl: MEMORY_VOLL_TREFFER,
-    maxZeichen: MEMORY_VOLL_MAX_ZEICHEN,
-    budgetZeichen: MEMORY_VOLL_BUDGET,
-  };
+  const memoryVollOpts = MEMORY_VOLL_OPTS;
   const memorySelection = compact
     ? selectRelevantMemory(
         memory,
@@ -3307,9 +3342,7 @@ ${
       : memory.length > 0
         ? memory.slice(0, 5).map((m) => `- ${m.content.slice(0, 260)}`).join("\n")
         : "Noch nichts hinterlegt."
-    : memory.length > 0
-      ? memory.map((m) => `- [${m.source}] ${m.content}`).join("\n")
-      : "Noch nichts hinterlegt."
+    : selectRelevantMemory(memory, "", MEMORY_PLANUNG_OPTS).text
 }
 
 ${`## Anweisungen des Athleten\n${profile.methodologyPreference || "(Er hat dir noch keine gegeben. Frag im Gespraech danach, wenn es sich anbietet — nicht als Formularaufgabe.)"}\n`}

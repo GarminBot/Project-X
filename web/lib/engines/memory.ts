@@ -107,6 +107,11 @@ const KATEGORIE_WORTE: { kategorie: MemoryKategorie; worte: string[] }[] = [
 /** Diese Kategorien dürfen NIE von Rauschen verdrängt werden. */
 const HARTE_KATEGORIEN: MemoryKategorie[] = ["gesundheit", "ziel", "termin", "ernaehrung"];
 
+/** Gehoert der Eintrag in eine harte Kategorie (Abmachung, Gesundheit, Ernaehrung, Ziel)? */
+export function istHarterEintrag(inhalt: string): boolean {
+  return HARTE_KATEGORIEN.includes(kategorisiere(inhalt));
+}
+
 /** Wie viele Einträge je harter Kategorie garantiert mitgehen. */
 const PFLICHT_JE_KATEGORIE = 2;
 
@@ -262,12 +267,41 @@ export function selectRelevantMemory(
     jetzt?: number;
     /** Ab wann eine Aussage ueber einen Tag als ueberholt gilt. */
     verfallTage?: number;
+    /**
+     * ALLE gueltigen Eintraege der harten Kategorien und alles bewusst
+     * Gemerkte (coach-memo, manual, arzt) sind Pflicht — nicht nur zwei je
+     * Kategorie. Fuer die grossen Fassungen (Chat bei voller Tiefe, Planung):
+     * bei mehreren hundert Eintraegen darf keine Abmachung hinter zwei
+     * neueren desselben Themas verschwinden. Gedeckelt ueber `pflichtBudget`,
+     * in der Rangfolge arzt > termin > gesundheit > ernaehrung > ziel >
+     * uebriges Gemerktes, je Rang das Neueste zuerst.
+     */
+    pflichtAlle?: boolean;
+    /** Zeichen, die die Pflichtmenge hoechstens belegt (Vorgabe: budgetZeichen). */
+    pflichtBudget?: number;
+    /**
+     * Bleibt Budget uebrig, gehen auch ueberholte Eintraege mit, die neuesten
+     * zuerst. Fuer die Planung: sie sah bisher ALLES, auch "Seit dem 26.07.
+     * Knieschmerzen" mit vergangenem Datum — das soll bei einem normalen Konto
+     * so bleiben und erst bei sehr vielen Eintraegen wegfallen.
+     */
+    abgelaufeneAuffuellen?: boolean;
+    /** Kuerzung fuer Dokumente (pdf:, plan:, phaseplan:) — ein Fremdplan braucht seinen Text. */
+    dokumentMaxZeichen?: number;
+    /**
+     * "werkzeug" (Chat): Etikett Kategorie, Hinweis auf manage_memory.
+     * "planung": Etikett Quelle (der Planer erkennt so ein Dokument), Hinweis
+     * ohne Werkzeug — die Planung kann keins aufrufen.
+     */
+    fassung?: "werkzeug" | "planung";
   } = {},
 ): MemorySelection {
   const BASIS_ANZAHL = opts.basisAnzahl ?? 12;
   const TREFFER_ANZAHL = opts.trefferAnzahl ?? 6;
   const MAX_ZEICHEN = opts.maxZeichen ?? 500;
   const BUDGET_ZEICHEN = opts.budgetZeichen ?? 2_500;
+  const DOKUMENT_MAX = opts.dokumentMaxZeichen ?? MAX_ZEICHEN;
+  const PFLICHT_BUDGET = opts.pflichtBudget ?? BUDGET_ZEICHEN;
   const verfallTage = opts.verfallTage ?? VERFALL_TAGE;
   // Auf den Tagesbeginn gerundet: die Auswahl darf sich innerhalb eines Tages
   // nicht aendern, sonst kippt bei zwei fast gleichauf liegenden Eintraegen die
@@ -346,27 +380,67 @@ export function selectRelevantMemory(
     return { ...k, punkte, treffer };
   });
 
-  // ── 4a. Pflichtmenge je harter Kategorie ────────────────────────────────
+  // Kuerzung je Eintrag; ein Dokument (eingelesenes PDF, Fremdplan) darf
+  // laenger bleiben, wenn der Aufrufer das will.
+  const kuerze = (e: MemoryEntry) => {
+    const max = /^(pdf|plan|phaseplan):/.test(e.source ?? "") ? DOKUMENT_MAX : MAX_ZEICHEN;
+    return e.content.length > max ? `${e.content.slice(0, max)}…` : e.content;
+  };
+
+  // Die fertige Zeile, so wie sie im Prompt steht — das Budget zaehlt sie
+  // MIT Etikett und Datum. Nur den Inhalt zu zaehlen, ueberzog das Budget bei
+  // hunderten Eintraegen um rund ein Zehntel (gut 20 Zeichen Etikett je Zeile).
+  const planung = opts.fassung === "planung";
+  const zeile = (e: MemoryEntry) => `- [${planung ? e.source : kategorisiere(e.content)}, ${isoTag(e.createdAt)}] ${kuerze(e)}`;
+  const laengeVon = (e: MemoryEntry) => zeile(e).length + 1;
+
+  // ── 4a. Pflichtmenge ────────────────────────────────────────────────────
   const gewaehlt = new Set<string>();
-  for (const kat of HARTE_KATEGORIEN) {
-    bewertet
-      // Abgelaufene sind hier ausdruecklich ausgeschlossen: die Pflichtmenge
-      // ist eine Garantie fuer FAKTEN. Genau ueber diesen Weg kam bisher
-      // "Der Longrun findet am Sonntag 26.07. statt" (Kategorie "termin") in
-      // jede einzelne Nachricht — 17 Tage nach dem Sonntag.
-      .filter((b) => b.kategorie === kat && !b.episodisch.abgelaufen)
-      .sort((a, b) => a.index - b.index) // neueste zuerst
-      .slice(0, PFLICHT_JE_KATEGORIE)
-      .forEach((b) => gewaehlt.add(b.e.id));
+  if (opts.pflichtAlle) {
+    // Alles Gueltige der harten Kategorien und alles bewusst Gemerkte, in
+    // fester Rangfolge, bis das Pflicht-Budget voll ist. Abgelaufenes nie —
+    // dieselbe Garantie fuer FAKTEN wie in der knappen Fassung unten.
+    const rang = (b: (typeof bewertet)[number]) =>
+      b.e.source === "arzt"
+        ? 0
+        : b.kategorie === "termin"
+          ? 1
+          : b.kategorie === "gesundheit"
+            ? 2
+            : b.kategorie === "ernaehrung"
+              ? 3
+              : b.kategorie === "ziel"
+                ? 4
+                : b.e.source === "coach-memo" || b.e.source === "manual"
+                  ? 5
+                  : 9;
+    let pflichtZeichen = 0;
+    for (const b of bewertet.filter((x) => !x.episodisch.abgelaufen && rang(x) < 9).sort((x, y) => rang(x) - rang(y) || x.index - y.index)) {
+      const laenge = laengeVon(b.e);
+      if (pflichtZeichen + laenge > PFLICHT_BUDGET) continue;
+      gewaehlt.add(b.e.id);
+      pflichtZeichen += laenge;
+    }
+  } else {
+    for (const kat of HARTE_KATEGORIEN) {
+      bewertet
+        // Abgelaufene sind hier ausdruecklich ausgeschlossen: die Pflichtmenge
+        // ist eine Garantie fuer FAKTEN. Genau ueber diesen Weg kam bisher
+        // "Der Longrun findet am Sonntag 26.07. statt" (Kategorie "termin") in
+        // jede einzelne Nachricht — 17 Tage nach dem Sonntag.
+        .filter((b) => b.kategorie === kat && !b.episodisch.abgelaufen)
+        .sort((a, b) => a.index - b.index) // neueste zuerst
+        .slice(0, PFLICHT_JE_KATEGORIE)
+        .forEach((b) => gewaehlt.add(b.e.id));
+    }
   }
 
   // ── 4b. Rest nach Punkten auffüllen, bis Anzahl- ODER Zeichenbudget voll ─
   const grenze = worte.length > 0 ? BASIS_ANZAHL + TREFFER_ANZAHL : BASIS_ANZAHL;
-  const kuerze = (s: string) => (s.length > MAX_ZEICHEN ? `${s.slice(0, MAX_ZEICHEN)}…` : s);
 
   let zeichen = bewertet
     .filter((b) => gewaehlt.has(b.e.id))
-    .reduce((s, b) => s + kuerze(b.e.content).length, 0);
+    .reduce((s, b) => s + laengeVon(b.e), 0);
 
   // ── SPIELRAUM FÜR STICHWORT-TREFFER ─────────────────────────────────────
   //
@@ -396,12 +470,23 @@ export function selectRelevantMemory(
     // proaktiven Nachricht gibt es keine Frage — dort bleibt es also immer
     // draussen, und genau das war der gemeldete Fall.
     if (b.episodisch.abgelaufen && b.treffer === 0) continue;
-    const laenge = kuerze(b.e.content).length;
+    const laenge = laengeVon(b.e);
     // Den Spielraum darf nur nutzen, was die Frage wirklich trifft.
     const grenzeHier = BUDGET_ZEICHEN + (b.treffer > 0 ? TREFFER_SPIELRAUM : 0);
     if (zeichen + laenge > grenzeHier) continue; // zu gross — nächster passt vielleicht
     gewaehlt.add(b.e.id);
     zeichen += laenge;
+  }
+
+  // ── 4c. Restbudget mit Ueberholtem fuellen (nur auf Wunsch, Planung) ─────
+  if (opts.abgelaufeneAuffuellen) {
+    for (const b of bewertet.filter((x) => x.episodisch.abgelaufen && !gewaehlt.has(x.e.id)).sort((x, y) => x.index - y.index)) {
+      if (gewaehlt.size >= grenze) break;
+      const laenge = laengeVon(b.e);
+      if (zeichen + laenge > BUDGET_ZEICHEN) continue;
+      gewaehlt.add(b.e.id);
+      zeichen += laenge;
+    }
   }
 
   const ausgewaehlt = bewertet
@@ -415,14 +500,14 @@ export function selectRelevantMemory(
   // Sonntag statt" gestern oder vor drei Wochen geschrieben wurde: beides sah
   // aus wie ein gueltiger Fakt. Das Datum liegt vor (createdAt) und kostet
   // rund 13 Zeichen pro Eintrag — der billigste Teil dieser ganzen Runde.
-  const text = ausgewaehlt
-    .map((e) => `- [${kategorisiere(e.content)}, ${isoTag(e.createdAt)}] ${kuerze(e.content)}`)
-    .join("\n");
+  const text = ausgewaehlt.map(zeile).join("\n");
 
   // Der Hinweis geht bei JEDER Nachricht mit — deshalb bewusst knapp.
   const hinweis =
     memory.length > ausgewaehlt.length
-      ? `\n(${ausgewaehlt.length}/${memory.length} — Rest per manage_memory 'list'.)`
+      ? planung
+        ? `\n(${ausgewaehlt.length}/${memory.length} Eintraege — die uebrigen sind Wiederholungen, ueberholt oder passten nicht mehr ins Budget.)`
+        : `\n(${ausgewaehlt.length}/${memory.length} — Rest per manage_memory 'list'.)`
       : "";
 
   return {
