@@ -28,7 +28,7 @@
 // das Modell aus Wettkampf, Lager, Testwoche und Ueberlastung gerade getroffen
 // hat. Deshalb: berichten, nicht mutieren.
 
-import { decktFixenTerminAb } from "./skeleton";
+import { decktFixenTerminAb, pruefeVereinbarungen } from "./skeleton";
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { formatPace } from "./analyticsShaping";
 import { weekdayShortZurich } from "./time";
@@ -79,6 +79,13 @@ export type PruefbarerTag = {
   detail: string;
   durationMin?: number | null;
   sessionTyp?: string | null;
+  /**
+   * Tagesabschnitt und Startzeit — fuer die festen Vereinbarungen ueber
+   * Anzahl und Tageszeit ("Mi keine Doppeleinheit", "Di nie vormittags").
+   * Fehlen sie, prueft Check 3 nur die Anzahl der Zeilen je Tag.
+   */
+  slot?: string | null;
+  startTime?: string | null;
   watchSport?: string | null;
   /**
    * Nur fuer Check 5 (Tonalitaet): eine vom Athleten vereinbarte Zeile wird
@@ -560,7 +567,7 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
       });
     }
 
-    for (const a of s.ausschluesse ?? []) {
+    for (const a of (s.ausschluesse ?? []).filter((x) => x.was === "intensitaet")) {
       const verletzt = tage.filter((t) => weekdayShortZurich(t.date) === a.tag && HARTE_TYPEN.has(t.sessionTyp ?? ""));
       for (const t of verletzt) {
         befunde.push({
@@ -571,6 +578,18 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
         });
       }
     }
+  }
+
+  // ── ANZAHL UND TAGESZEIT (Doppeltag, "hoechstens eine", "nie vormittags") ─
+  //
+  // Eine Einheit vor 12 Uhr an einem Tag, an dem der Athlet nicht kann, oder
+  // eine zweite Einheit an einem Tag, an dem er keine zweite schafft, findet
+  // nicht statt — das ist derselbe harte Fall wie ein fehlender Fixtermin,
+  // deshalb "fehler". Ein fehlendes Paar an einem vereinbarten Doppeltag ist
+  // eine Warnung: der Tag findet statt, nur mit weniger als abgemacht, und
+  // Taper, Gate oder Lager duerfen das begruenden (R-35).
+  for (const v of pruefeVereinbarungen(s, plan, ctx.varianten?.level ?? "amateur")) {
+    befunde.push({ datum: v.datum, art: "struktur", stufe: v.art === "doppeltag" ? "warnung" : "fehler", text: v.text });
   }
   return befunde;
 }

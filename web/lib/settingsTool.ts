@@ -137,7 +137,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       trainingSkeleton: {
         type: "array",
         description:
-          "R-35 Wochenskelett: welcher Wochentag welche ROLLE traegt. Setzen, sobald er eine feste Struktur nennt. Gilt dauerhaft fuer jede Wochenplanung. Nur genannte Tage angeben.",
+          "R-35 Wochenskelett: welcher Wochentag welche ROLLE traegt. Setzen, sobald er eine feste Struktur nennt — nicht nur merken: nur das Skelett bindet jede kuenftige Planung. Zwei Einheiten an einem Tag vereinbart ('Di und Do: morgens Lauf, abends Kraft') = ZWEI Eintraege fuer den Tag, slot am und pm. Gilt dauerhaft fuer jede Wochenplanung. Nur genannte Tage angeben.",
         items: {
           type: "object",
           properties: {
@@ -191,6 +191,28 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       keineIntensitaetAufheben: {
         type: "array",
         description: "Diese Ausschlussregeln wieder aufheben.",
+        items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+      },
+      keineDoppelAn: {
+        type: "array",
+        description:
+          "Feste Abmachung: an diesen Wochentagen hoechstens EINE Einheit, keine Doppeleinheit ('Di bis Do kann ich nur einmal'). Gilt fuer jede Planung, auch wenn das Wochenbudget knapp wird. Eine gekoppelte Einheit in EINEM Eintrag ('Kraft, danach Ride') bleibt erlaubt.",
+        items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+      },
+      keineDoppelAufheben: {
+        type: "array",
+        description: "Diese Tage duerfen wieder zwei Einheiten tragen.",
+        items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+      },
+      nieVormittagsAn: {
+        type: "array",
+        description:
+          "Feste Abmachung: an diesen Wochentagen kein Training vor 12 Uhr ('morgens arbeite ich', 'Di-Fr morgens geht nichts'). Gilt fuer jede Einheit, auch Kraft.",
+        items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+      },
+      nieVormittagsAufheben: {
+        type: "array",
+        description: "An diesen Tagen ist vormittags wieder Training moeglich.",
         items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
       },
       morningBriefingEnabled: { type: "boolean" },
@@ -254,6 +276,10 @@ export type SettingsToolInput = {
   streichreihenfolgeAufheben?: boolean;
   keineIntensitaetAn?: string[];
   keineIntensitaetAufheben?: string[];
+  keineDoppelAn?: string[];
+  keineDoppelAufheben?: string[];
+  nieVormittagsAn?: string[];
+  nieVormittagsAufheben?: string[];
   garminAutoPush?: boolean;
   indexFingerCm?: number;
   sourcePriority?: string[];
@@ -642,6 +668,10 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     (Array.isArray(input.trainingSkeletonEntfernen) && input.trainingSkeletonEntfernen.length > 0) ||
     (Array.isArray(input.keineIntensitaetAn) && input.keineIntensitaetAn.length > 0) ||
     (Array.isArray(input.keineIntensitaetAufheben) && input.keineIntensitaetAufheben.length > 0) ||
+    (Array.isArray(input.keineDoppelAn) && input.keineDoppelAn.length > 0) ||
+    (Array.isArray(input.keineDoppelAufheben) && input.keineDoppelAufheben.length > 0) ||
+    (Array.isArray(input.nieVormittagsAn) && input.nieVormittagsAn.length > 0) ||
+    (Array.isArray(input.nieVormittagsAufheben) && input.nieVormittagsAufheben.length > 0) ||
     (Array.isArray(input.streichreihenfolge) && input.streichreihenfolge.length > 0) ||
     input.streichreihenfolgeAufheben === true
   ) {
@@ -666,8 +696,16 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       .map((x) => (x.slot === "am" || x.slot === "pm" ? { tag: x.tag as Wochentag, slot: x.slot } : { tag: x.tag as Wochentag }));
     const neu = mergeSkelett(profil.trainingSkeleton, patchEintraege, entfernen, {
       quelle: "chat",
-      ausschluesse: tage(input.keineIntensitaetAn).map((tag) => ({ tag, was: "intensitaet" as const })),
-      ausschluesseEntfernen: tage(input.keineIntensitaetAufheben),
+      ausschluesse: [
+        ...tage(input.keineIntensitaetAn).map((tag) => ({ tag, was: "intensitaet" as const })),
+        ...tage(input.keineDoppelAn).map((tag) => ({ tag, was: "doppel" as const })),
+        ...tage(input.nieVormittagsAn).map((tag) => ({ tag, was: "vormittag" as const })),
+      ],
+      ausschluesseEntfernen: [
+        ...tage(input.keineIntensitaetAufheben).map((tag) => ({ tag, was: "intensitaet" as const })),
+        ...tage(input.keineDoppelAufheben).map((tag) => ({ tag, was: "doppel" as const })),
+        ...tage(input.nieVormittagsAufheben).map((tag) => ({ tag, was: "vormittag" as const })),
+      ],
       ...(streich.length > 0 ? { streichreihenfolge: streich } : {}),
       streichreihenfolgeAufheben: input.streichreihenfolgeAufheben === true,
       ankerAufheben,
@@ -691,9 +729,16 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       // Der Ausschluss MUSS in der Rueckmeldung stehen: sonst bestaetigt der
       // Coach "freitags nie Schwelle" mit einem Text, in dem der Freitag gar
       // nicht vorkommt — und niemand merkt, wenn er nicht angekommen ist.
-      const aus = neu?.ausschluesse?.length
-        ? "keine harte Einheit an " + neu.ausschluesse.map((a) => a.tag).join(", ")
-        : "";
+      // Je Art eine Angabe — "Mi keine Doppeleinheit" darf in der Rueckmeldung
+      // nicht als "keine harte Einheit an Mi" erscheinen.
+      const tageMit = (was: string) => (neu?.ausschluesse ?? []).filter((a) => a.was === was).map((a) => a.tag);
+      const aus = [
+        tageMit("intensitaet").length ? "keine harte Einheit an " + tageMit("intensitaet").join(", ") : "",
+        tageMit("doppel").length ? "hoechstens eine Einheit an " + tageMit("doppel").join(", ") : "",
+        tageMit("vormittag").length ? "nie vormittags an " + tageMit("vormittag").join(", ") : "",
+      ]
+        .filter(Boolean)
+        .join("; ");
       // R-61: die Streichreihenfolge gehoert in die Rueckmeldung — sonst
       // bestaetigt der Coach "zuerst Freitag" mit einem Text ohne Freitag.
       const reihe = neu?.streichreihenfolge?.length

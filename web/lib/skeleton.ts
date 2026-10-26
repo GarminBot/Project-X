@@ -22,8 +22,10 @@
 // den Inhalt woechentlich hinein.
 
 import {
+  AUSSCHLUSS_ARTEN,
   SKELETT_ROLLEN,
   WOCHENTAGE,
+  type AusschlussArt,
   type SkelettAusfall,
   type SkelettAusschluss,
   type SkelettEintrag,
@@ -44,6 +46,15 @@ const MAX_AUSFAELLE = 40;
 
 function istWochentag(v: unknown): v is Wochentag {
   return typeof v === "string" && (WOCHENTAGE as readonly string[]).includes(v);
+}
+
+function istAusschlussArt(v: unknown): v is AusschlussArt {
+  return typeof v === "string" && (AUSSCHLUSS_ARTEN as readonly string[]).includes(v);
+}
+
+/** Gilt an diesem Wochentag die Schranke `was`? */
+export function hatAusschluss(s: TrainingSkeleton | null | undefined, tag: string, was: AusschlussArt): boolean {
+  return (s?.ausschluesse ?? []).some((a) => a.tag === tag && a.was === was);
 }
 
 // ── EINMALIGE AUSFAELLE FESTER TERMINE ─────────────────────────────────────
@@ -168,18 +179,19 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
     if (ankerZahl > MAX_ANKER) delete e.anker;
   }
 
-  // Ausschlussregeln ("freitags nie Schwelle"). Entdoppelt, damit derselbe Tag
-  // nicht mehrfach in den Prompt-Block wandert.
+  // Ausschlussregeln ("freitags nie Schwelle", "Mi keine Doppeleinheit",
+  // "Di nichts vormittags"). Entdoppelt je (Tag, Art), damit derselbe Tag
+  // nicht mehrfach in den Prompt-Block wandert; Unbekanntes faellt weg.
   const ausGesehen = new Set<string>();
   const ausschluesse: SkelettAusschluss[] = [];
   for (const r of Array.isArray(o.ausschluesse) ? o.ausschluesse : []) {
     if (!r || typeof r !== "object") continue;
     const a = r as Record<string, unknown>;
-    if (!istWochentag(a.tag) || a.was !== "intensitaet") continue;
+    if (!istWochentag(a.tag) || !istAusschlussArt(a.was)) continue;
     const k = `${a.tag}|${a.was}`;
     if (ausGesehen.has(k)) continue;
     ausGesehen.add(k);
-    ausschluesse.push({ tag: a.tag, was: "intensitaet" });
+    ausschluesse.push({ tag: a.tag, was: a.was });
   }
 
   // R-61: die Streichreihenfolge zeigt auf Skelett-Eintraege. Was auf keinen
@@ -257,8 +269,13 @@ export function mergeSkelett(
     wortlaut?: string;
     /** Ausschluesse ergaenzen. Wie die Eintraege: Teil-Aenderung, nicht Ersatz. */
     ausschluesse?: SkelettAusschluss[];
-    /** Ausschluesse fuer diese Tage aufheben. */
-    ausschluesseEntfernen?: Wochentag[];
+    /**
+     * Ausschluesse aufheben. Ein blosser Wochentag hebt "keine harte Einheit"
+     * auf (die Bedeutung von vor den anderen Arten), ein Paar genau diese Art.
+     * Nie alle Arten eines Tages auf einmal: "freitags wieder Schwelle" darf
+     * "freitags keine Doppeleinheit" nicht mitnehmen.
+     */
+    ausschluesseEntfernen?: (Wochentag | SkelettAusschluss)[];
     /** R-61: ERSETZT die ganze Streichreihenfolge — sie ist eine Rangfolge, kein Zusatz. */
     streichreihenfolge?: StreichEintrag[];
     streichreihenfolgeAufheben?: boolean;
@@ -292,8 +309,10 @@ export function mergeSkelett(
     if (w.slot) map.delete(schluessel(w.tag, w.slot));
     else for (const k of [...map.keys()]) if (k.startsWith(`${w.tag}|`)) map.delete(k);
   }
-  const weg = new Set(meta.ausschluesseEntfernen ?? []);
-  const ausschluesse = [...(alt?.ausschluesse ?? []), ...(meta.ausschluesse ?? [])].filter((a) => !weg.has(a.tag));
+  const weg = new Set(
+    (meta.ausschluesseEntfernen ?? []).map((w) => (typeof w === "string" ? `${w}|intensitaet` : `${w.tag}|${w.was}`)),
+  );
+  const ausschluesse = [...(alt?.ausschluesse ?? []), ...(meta.ausschluesse ?? [])].filter((a) => !weg.has(`${a.tag}|${a.was}`));
 
   return normalisiereSkelett({
     eintraege: [...map.values()],
@@ -435,7 +454,199 @@ export function verletztAusschluss(
 ): boolean {
   if (!s?.ausschluesse?.length || !sessionTyp) return false;
   if (!HART.has(sessionTyp)) return false;
-  return s.ausschluesse.some((a) => a.tag === tag && a.was === "intensitaet");
+  return hatAusschluss(s, tag, "intensitaet");
+}
+
+// ── FESTE VEREINBARUNGEN: PRUEFEN, NICHT HOFFEN ────────────────────────────
+//
+// Anlass (26.10.2026, zwei Athleten an einem Tag):
+//   - Erich hatte "Di und Do Doppeltag: morgens Lauf, abends Kraft" abgemacht.
+//     Es stand zweimal im Gedaechtnis, im Skelett aber Di und Do als EINE
+//     Grundlage — und keine Pruefung merkte, dass der Plan am 03.11. und
+//     05.11. nur je eine Einheit trug.
+//   - Noe hatte "Di-Do keine Doppeleinheit" und "morgens Di-Fr nie" gesagt.
+//     Die Neuplanung legte am Dienstag Kraft auf den Morgen.
+// Die Rolle allein sagt nur, WAS der Tag traegt. Diese Pruefung sagt, ob der
+// Plan die Abmachung ueber Anzahl und Tageszeit eingehalten hat — dieselbe
+// Antwort fuer /plan, den rollenden Tag und den Neuaufbau.
+
+/** Eine Planzeile, wie sie aus Modell, Plansicht oder Datenbank kommt. */
+export type VereinbarungsZeile = {
+  date: string;
+  title: string;
+  slot?: string | null;
+  startTime?: string | null;
+  sessionTyp?: string | null;
+  durationMin?: number | null;
+  pinned?: boolean | null;
+};
+
+export type VereinbarungsVerstoss = {
+  datum: string;
+  tag: Wochentag;
+  /** doppel = zwei Einheiten trotz "hoechstens eine"; vormittag = vor 12 Uhr trotz Verbot; doppeltag = vereinbartes Paar fehlt. */
+  art: "doppel" | "vormittag" | "doppeltag";
+  text: string;
+};
+
+/** Ein Ruhetag ist keine Einheit — weder fuer "hoechstens eine" noch fuer das Paar. */
+export function istTrainingsZeile(z: { title: string; sessionTyp?: string | null; durationMin?: number | null }): boolean {
+  if (z.sessionTyp === "ruhe") return false;
+  if (/^\s*ruhetag/i.test(z.title)) return false;
+  return !(z.durationMin === 0 && /ruhe|frei|pause/i.test(z.title));
+}
+
+/** Stunde aus "HH:MM" — null bei allem, was keine lesbare Uhrzeit ist. */
+function stundeAus(zeit: string | null | undefined): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec((zeit ?? "").trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  return h >= 0 && h <= 23 ? h : null;
+}
+
+/** Liegt die Zeile vor 12 Uhr — als Morgen-Slot oder mit einer Startzeit davor? */
+export function liegtVormittags(z: { slot?: string | null; startTime?: string | null }): boolean {
+  if (z.slot === "am") return true;
+  const h = stundeAus(z.startTime);
+  return h != null && h < 12;
+}
+
+/** "Di 27.10." */
+function datumKurz(iso: string, tag: string): string {
+  const [, m, t] = iso.split("-");
+  return `${tag} ${t}.${m}.`;
+}
+
+/** Wochentag eines Datums-Labels, rein aus Jahr/Monat/Tag (wie lib/time.ts). */
+function wochentagAus(iso: string): Wochentag | null {
+  const [j, m, t] = iso.split("-").map(Number);
+  if (!j || !m || !t) return null;
+  const d = new Date(Date.UTC(j, m - 1, t)).getUTCDay();
+  return WOCHENTAGE[(d + 6) % 7];
+}
+
+/**
+ * Verletzt der Plan eine feste Vereinbarung ueber Anzahl oder Tageszeit?
+ *
+ * Bewusst nachsichtig, wo der Athlet selbst entschieden hat: ein Tag, dessen
+ * Einheiten alle vereinbart (gepinnt) sind, ist seine Entscheidung und wird
+ * nicht gemeldet. Ein Tag OHNE Einheit meldet kein fehlendes Paar — ein
+ * bewusster Ruhetag (Infekt, Taper, Deload) ist eine Abwaegung, kein
+ * Vergessen; der fehlende Anker ist eine andere Pruefung (planSanity).
+ */
+export function pruefeVereinbarungen(
+  s: TrainingSkeleton | null | undefined,
+  zeilen: VereinbarungsZeile[],
+  level: Level = "amateur",
+): VereinbarungsVerstoss[] {
+  if (!s) return [];
+  const proTag = new Map<string, VereinbarungsZeile[]>();
+  for (const z of zeilen) (proTag.get(z.date) ?? proTag.set(z.date, []).get(z.date)!).push(z);
+
+  const out: VereinbarungsVerstoss[] = [];
+  for (const [datum, alle] of [...proTag].sort(([a], [b]) => (a < b ? -1 : 1))) {
+    const tag = wochentagAus(datum);
+    if (!tag) continue;
+    const training = alle.filter(istTrainingsZeile);
+    if (training.length === 0) continue;
+    if (training.every((z) => z.pinned)) continue;
+    const kurz = datumKurz(datum, tag);
+
+    if (hatAusschluss(s, tag, "doppel") && training.length > 1) {
+      out.push({
+        datum,
+        tag,
+        art: "doppel",
+        text: `${kurz}: ${training.length} Einheiten (${training.map((z) => z.title).join(" + ")}) — an diesem Tag ist hoechstens EINE Einheit vereinbart. Eine gekoppelte Einheit gehoert in EINEN Eintrag.`,
+      });
+    }
+    if (hatAusschluss(s, tag, "vormittag")) {
+      for (const z of training.filter((x) => !x.pinned && liegtVormittags(x))) {
+        out.push({
+          datum,
+          tag,
+          art: "vormittag",
+          text: `${kurz}: "${z.title}" liegt vormittags${z.startTime ? ` (${z.startTime})` : ""} — an diesem Tag ist vor 12 Uhr kein Training moeglich.`,
+        });
+      }
+    }
+    const paar = skelettFuerTag(s, tag, level).filter((e) => e.slot && e.rolle !== "ruhe");
+    if (paar.length === 2 && training.length < 2) {
+      const soll = paar.map((e) => `${e.slot}: ${e.rolle}${e.sport ? ` (${e.sport})` : ""}`).join(", ");
+      out.push({
+        datum,
+        tag,
+        art: "doppeltag",
+        text: `${kurz}: nur eine Einheit geplant — vereinbart ist ein Doppeltag (${soll}).`,
+      });
+    }
+  }
+  return out;
+}
+
+/** Wie eine Rolle im Auftrag heisst — fuer das Modell, nicht fuer den Athleten. */
+const ROLLE_AUFTRAG: Record<SkelettRolle, string> = {
+  schluessel: "die harte Einheit (Zykluswoche bestimmt HIT oder Schwelle)",
+  grundlage: "locker",
+  athletik: "Kraft/Athletik",
+  ruhe: "frei",
+  fix: "fester Termin",
+};
+
+/**
+ * Die festen Vereinbarungen fuer GENAU die Tage dieser Planung — ans ENDE des
+ * Kontexts.
+ *
+ * Dasselbe Muster wie gemeinsameTermineAuftrag (lib/partnerTermine.ts) und
+ * die Gelaende-Grenzen: mitten in einem langen Kontext uebersah das Modell den
+ * Skelett-Block. Am 26.10.2026 lagen beim Neuaufbau rund 107'000 Tokens
+ * zwischen dem Block und der Stelle, an der das Modell zu schreiben anfing.
+ * Leer, wenn das Skelett nichts ueber Anzahl, Tageszeit, Ruhe oder Intensitaet
+ * sagt — dann gibt es auch nichts zu wiederholen.
+ */
+export function vereinbarungenAuftrag(
+  s: TrainingSkeleton | null | undefined,
+  daten: string[],
+  level: Level = "amateur",
+): string {
+  if (!s || daten.length === 0) return "";
+  const gruppen: { schluessel: string; text: string; daten: string[] }[] = [];
+  const zu = (schluessel: string, text: string, datum: string) => {
+    const g = gruppen.find((x) => x.schluessel === schluessel);
+    if (g) g.daten.push(datum);
+    else gruppen.push({ schluessel, text, daten: [datum] });
+  };
+  for (const datum of [...daten].sort()) {
+    const tag = wochentagAus(datum);
+    if (!tag) continue;
+    const eintraege = skelettFuerTag(s, tag, level);
+    const paar = eintraege.filter((e) => e.slot && e.rolle !== "ruhe");
+    if (paar.length === 2) {
+      const teile = [...paar]
+        .sort((a, b) => (a.slot === b.slot ? 0 : a.slot === "am" ? -1 : 1))
+        .map((e) => `${e.slot}: ${ROLLE_AUFTRAG[e.rolle]}${e.sport ? ` (${e.sport})` : ""}${e.hinweis ? ` — ${e.hinweis}` : ""}`)
+        .join("; ");
+      zu(`paar|${tag}`, `zwei Einheiten, zwei Eintraege mit slot "am" und "pm" (${teile})`, datum);
+    }
+    if (eintraege.length === 1 && eintraege[0].rolle === "ruhe") zu("ruhe", "Ruhetag", datum);
+    for (const e of eintraege.filter((x) => x.rolle === "fix" && !faelltAus(s, datum, x))) {
+      zu(`fix|${tag}|${e.hinweis ?? e.sport ?? ""}`, `fester Termin${e.hinweis ? ` (${e.hinweis})` : e.sport ? ` (${e.sport})` : ""}, nicht verschiebbar`, datum);
+    }
+    if (hatAusschluss(s, tag, "doppel"))
+      zu("doppel", 'hoechstens EINE Einheit — keine Doppeleinheit, auch wenn das Wochenbudget knapp wird. Eine gekoppelte Einheit ("Kraft, danach Ride") steht in EINEM Eintrag', datum);
+    if (hatAusschluss(s, tag, "vormittag")) zu("vormittag", 'nichts vor 12 Uhr — kein slot "am", keine startTime vor 12:00', datum);
+    if (hatAusschluss(s, tag, "intensitaet")) zu("intensitaet", "keine harte Einheit (hit/schwelle)", datum);
+  }
+  if (gruppen.length === 0) return "";
+  const zeilen = gruppen.map((g) => {
+    const tage = g.daten.map((d) => datumKurz(d, wochentagAus(d) ?? "")).join(", ");
+    return `- ${tage}: ${g.text}.`;
+  });
+  return (
+    "\n\n## Feste Vereinbarungen fuer diese Planung\n" +
+    "Aus dem Wochenskelett, mit dem Athleten abgemacht. Sie gelten an JEDEM genannten Tag, auch in der zweiten Woche, und gehen dem Wochenbudget, dem bisherigen Plan und jedem Standardmuster vor:\n" +
+    zeilen.join("\n")
+  );
 }
 
 export type SkelettAbweichung = { tag: string; datum: string; erwartet: SkelettRolle; bekommen: string };
@@ -543,9 +754,29 @@ export function renderSkelett(
         .join("; ")}.`,
     );
   }
-  if (s.ausschluesse?.length) {
+  // Ein am/pm-Paar ist eine Abmachung ueber die ANZAHL, nicht nur ueber die
+  // Rollen — ausdruecklich sagen, sonst liest das Modell zwei Zeilen
+  // "Di|am|grundlage" und "Di|pm|athletik" als Auswahl.
+  const paarTage = WOCHENTAGE.filter((t) => s.eintraege.filter((e) => e.tag === t && e.slot && e.rolle !== "ruhe").length === 2);
+  if (paarTage.length > 0) {
     teile.push(
-      `Ausgeschlossen: an ${s.ausschluesse.map((a) => a.tag).join(", ")} steht NIE eine harte Einheit (hit/schwelle). Der Tag bleibt sonst frei gestaltbar.`,
+      `Doppeltage (vereinbart): an ${paarTage.join(", ")} stehen ZWEI Einheiten, slot "am" und "pm" wie oben — in jeder Woche, nicht nur in der ersten.`,
+    );
+  }
+  const tageMit = (was: AusschlussArt) => (s.ausschluesse ?? []).filter((a) => a.was === was).map((a) => a.tag);
+  if (tageMit("intensitaet").length > 0) {
+    teile.push(
+      `Ausgeschlossen: an ${tageMit("intensitaet").join(", ")} steht NIE eine harte Einheit (hit/schwelle). Der Tag bleibt sonst frei gestaltbar.`,
+    );
+  }
+  if (tageMit("doppel").length > 0) {
+    teile.push(
+      `Hoechstens EINE Einheit (keine Doppeleinheit) an ${tageMit("doppel").join(", ")} — auch wenn das Wochenbudget sonst nicht aufgeht. Eine gekoppelte Einheit steht in einem Eintrag.`,
+    );
+  }
+  if (tageMit("vormittag").length > 0) {
+    teile.push(
+      `Nie vormittags an ${tageMit("vormittag").join(", ")}: kein slot "am", keine Startzeit vor 12:00 — der Athlet kann dann nicht trainieren.`,
     );
   }
   if (abweichungen.length > 0) {

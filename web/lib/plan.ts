@@ -5,7 +5,7 @@
 // oder dem Coach mitgeben (Dashboard, /plan, /api/coach, /api/meal,
 // lib/chatbot.ts), damit nirgends unterschiedliche Pläne angezeigt werden.
 
-import { slotReihenfolge } from "@/db/schema";
+import { slotReihenfolge, type TrainingSkeleton } from "@/db/schema";
 import type { GarminSnapshot } from "./garminMetrics";
 import { after } from "next/server";
 import { internerAuthHeader } from "./internalAuth";
@@ -51,7 +51,8 @@ import {
   verwerfeStandardZeilen,
 } from "./repo";
 import { beanspruchePlanAnstoss } from "./repo";
-import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
+import { bereinigeVormittag, normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
+import { pruefeVereinbarungen, vereinbarungenAuftrag, type VereinbarungsVerstoss } from "./skeleton";
 import { ladeGemeinsameTermine, ladePartnerschaften } from "./partnerRepo";
 import {
   galtImPlanfenster,
@@ -161,6 +162,33 @@ function entdoppelt<T extends { date: string; slot?: string | null; title: strin
   }
   return raus;
 }
+
+/**
+ * Verletzt ein Vorschlag des Modells eine feste Vereinbarung (Doppeltag,
+ * "hoechstens eine Einheit", "nie vormittags")?
+ *
+ * Gerechnet wie spaeter geschrieben wird, sonst bezahlt der zweite Versuch
+ * fuer etwas, das gar nicht in der Datenbank landet: vereinbarte Tage
+ * verdraengen das Modell (verschmelzeMitPins), und eine Startzeit vor 12 Uhr
+ * an einem "nie vormittags"-Tag behebt Regel 0c der Normalisierung ohnehin.
+ */
+export function vereinbarungsVerstoesseImVorschlag(
+  vorschlag: { date: string; title: string; slot?: string | null; startTime?: string | null; sessionTyp?: string | null; durationMin?: number | null }[],
+  vereinbart: { id: string; date: string; title: string; slot: string | null; startTime?: string | null; sessionTyp?: string | null; durationMin?: number | null }[],
+  skelett: TrainingSkeleton | null | undefined,
+  level: Level,
+): VereinbarungsVerstoss[] {
+  if (!skelett) return [];
+  const modell = verschmelzeMitPins(entdoppelt(vorschlag.map((w) => ({ ...w }))), vereinbart);
+  const zeilen = [...vereinbart.map((v) => ({ ...v, pinned: true })), ...modell.map((w) => ({ ...w, id: null as string | null, pinned: false }))];
+  const proTag = new Map<string, typeof zeilen>();
+  for (const z of zeilen) (proTag.get(z.date) ?? proTag.set(z.date, []).get(z.date)!).push(z);
+  for (const amTag of proTag.values()) bereinigeVormittag(amTag, skelett);
+  return pruefeVereinbarungen(skelett, zeilen, level);
+}
+
+/** Wie viel Zeit fuer einen zweiten Planungsaufruf mindestens bleiben muss (GLM brauchte bis 370 s). */
+const ZWEITVERSUCH_MIN_MS = 240_000;
 
 function shiftDateStr(iso: string, days: number): string {
   const d = new Date(iso + "T00:00:00Z");
@@ -1751,12 +1779,20 @@ async function neuplanungAusfuehren(
     heute: today,
   });
   const gelaendeGrenzen = gelaendeAuftrag(gelaendeLage, { gelaende: gelaendeFuerFuss(profile.sport, gelaendeLage) });
+  // Die festen Vereinbarungen aus dem Wochenskelett — Doppeltage, "hoechstens
+  // eine Einheit", "nie vormittags", Ruhetage — fuer GENAU die Tage dieses
+  // Plans, ganz ans Ende. Am 26.10.2026 standen sie nur im Skelett-Block und
+  // im Gedaechtnis, rund 107'000 Tokens vor der Antwort, und die Neuplanung
+  // legte Kraft auf einen Dienstagmorgen, an dem der Athlet arbeitet.
+  const planLevel = (profile.level ?? "amateur") as Level;
+  const planDaten = Array.from({ length: PLAN_TAGE }, (_, i) => shiftIsoDate(today, i));
   const context =
     basisKontext +
     (await vereinbarteTageBlock(userId, today)) +
     gemeinsameTermineAuftrag(gemeinsameTermine, today, shiftIsoDate(today, PLAN_TAGE - 1)) +
     verwaisteEinheitenAuftrag(verwaist) +
-    gelaendeGrenzen;
+    gelaendeGrenzen +
+    vereinbarungenAuftrag(profile.trainingSkeleton, planDaten, planLevel);
 
   // ── NOTBREMSE ────────────────────────────────────────────────────────────
   //
@@ -1831,7 +1867,35 @@ async function neuplanungAusfuehren(
   // Zusage bliebe die GLM-Vorgabe aus Phase 1 wirkungslos und das Routing
   // lieferte weiter Sonnet.
   const planRouting = await routeFuerAthlet(userId, "plan", budgetEntscheid.budget, { fremdErlaubt: true });
-  const result = await generatePlanFromKnowledge(context, today, budgetEndetUm, userId, planRouting.model, planRouting.reasoning || undefined);
+  let result = await generatePlanFromKnowledge(context, today, budgetEndetUm, userId, planRouting.model, planRouting.reasoning || undefined);
+
+  // ── FESTE VEREINBARUNGEN: GENAU EIN ZWEITER VERSUCH ──────────────────────
+  //
+  // Derselbe Gedanke wie die Rueckkopplung im rollenden Tag (lib/planRoll.ts):
+  // ein Vorschlag, der eine Abmachung ueber Anzahl oder Tageszeit bricht, wird
+  // einmal mit dem Befund zurueckgegeben. Behebbar ist das nur im Modell —
+  // welche von zwei Einheiten an einem "hoechstens eine"-Tag weichen muss, ist
+  // eine Trainingsentscheidung, keine Formatfrage. Genommen wird der zweite
+  // Vorschlag nur, wenn er WENIGER Verstoesse hat; sonst bleibt der erste, und
+  // /plan meldet den Rest.
+  if (result.ok && profile.trainingSkeleton) {
+    const gepinnt = oldWorkouts.filter((w) => w.pinned && w.date >= today);
+    const erste = vereinbarungsVerstoesseImVorschlag(result.workouts, gepinnt, profile.trainingSkeleton, planLevel);
+    const restMs = budgetEndetUm ? budgetEndetUm - Date.now() : Number.POSITIVE_INFINITY;
+    if (erste.length > 0 && restMs > ZWEITVERSUCH_MIN_MS) {
+      console.warn(`Plan ${userId}: Vorschlag verletzt ${erste.length} feste Vereinbarung(en), zweiter Versuch. ${erste.map((v) => v.text).join(" | ")}`);
+      const korrektur =
+        "\n\n## Dein erster Vorschlag bricht feste Vereinbarungen\n" +
+        erste.map((v) => `- ${v.text}`).join("\n") +
+        "\nErzeuge den GANZEN Plan noch einmal so, dass jede Vereinbarung oben eingehalten ist. Was nicht betroffen ist, darf bleiben, wie es war.";
+      const zweite = await generatePlanFromKnowledge(context + korrektur, today, budgetEndetUm, userId, planRouting.model, planRouting.reasoning || undefined);
+      if (zweite.ok) {
+        const danach = vereinbarungsVerstoesseImVorschlag(zweite.workouts, gepinnt, profile.trainingSkeleton, planLevel);
+        console.log(`Plan ${userId}: zweiter Versuch ${danach.length} statt ${erste.length} Verstoesse — ${danach.length < erste.length ? "genommen" : "verworfen"}.`);
+        if (danach.length < erste.length) result = zweite;
+      }
+    }
+  }
   // HIER WIRD NICHT PROTOKOLLIERT — das tut die LLM-Schicht.
   //
   // Frueher stimmte das Gegenteil ("nur der Batch protokollierte"), und diese

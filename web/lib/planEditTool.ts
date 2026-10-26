@@ -29,7 +29,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import type { SkelettEintrag, TrainingSkeleton, WatchSport, WatchStep, Wochentag } from "@/db/schema";
 import { WOCHENTAGE } from "@/db/schema";
-import { mergeSkelett, mitAusfall, rolleAusSessionTyp } from "./skeleton";
+import { mergeSkelett, mitAusfall, pruefeVereinbarungen, rolleAusSessionTyp } from "./skeleton";
+import type { Level } from "./framework";
 import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
 import { dispatchWatchSync } from "./plan";
 import { fehlenderFixTermin } from "./planNormalize";
@@ -663,10 +664,41 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   // mitzugeben: er steht im Prompt NACH dem alten Block und ist damit die
   // jüngere, spezifischere Quelle.
   const neuerStand = await planAusschnitt(userId, operations);
+  const verstoesse = await vereinbarungenVerletzt(userId, operations);
   return (
     `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}` +
+    (verstoesse ? `\n\nACHTUNG, gegen eine feste Vereinbarung aus dem Wochenskelett:\n${verstoesse}\nKorrigier das in dieser Antwort, oder sag ihm ausdruecklich, dass es gegen die Abmachung geht und warum.` : "") +
     (neuerStand ? `\n\n${FRISCHER_STAND_KOPF}\n${neuerStand}` : "")
   );
+}
+
+/**
+ * Bricht der neue Stand der beruehrten Tage eine feste Vereinbarung (Doppeltag,
+ * "hoechstens eine Einheit", "nie vormittags")?
+ *
+ * Im Ergebnis des Werkzeugs, nicht erst auf /plan: der Coach, der den Tag
+ * gerade gesetzt hat, ist der einzige, der es in DIESER Antwort noch richten
+ * kann. Gezaehlt wird, was in der Datenbank steht — dieselbe Pruefung wie auf
+ * /plan und nach jeder Planung (pruefeVereinbarungen). Leer ohne Skelett.
+ */
+async function vereinbarungenVerletzt(userId: string, operations: Operation[]): Promise<string> {
+  const daten = [
+    ...new Set(
+      operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)),
+    ),
+  ].sort();
+  if (daten.length === 0) return "";
+  try {
+    const profil = await getAthleteProfile(userId);
+    if (!profil.trainingSkeleton) return "";
+    const zeilen = (await Promise.all(daten.map((d) => getPlannedWorkoutsByDate(userId, d)))).flat();
+    return pruefeVereinbarungen(profil.trainingSkeleton, zeilen, (profil.level ?? "amateur") as Level)
+      .map((v) => `- ${v.text}`)
+      .join("\n");
+  } catch (err) {
+    console.error(`edit_planned_workouts: Vereinbarungs-Pruefung fuer ${userId} fehlgeschlagen:`, err);
+    return "";
+  }
 }
 
 
@@ -782,7 +814,8 @@ export async function ergaenzeFixenTermin(
     : `${date}: "${fehlt.titel}" als fester Termin ergänzt (${slotLabel(frei)}) — er stand in deinem Wochenplan.`;
 }
 
-async function bestEffortRemoveFromWatch(
+/** Exportiert fuer den rollenden Tag (lib/planRoll.ts), der beim Ausbauen eines Doppeltags Zeilen ersetzt. */
+export async function bestEffortRemoveFromWatch(
   userId: string,
   workout: { id: string; garminWorkoutId: string | null; garminScheduleId: string | null },
 ): Promise<void> {

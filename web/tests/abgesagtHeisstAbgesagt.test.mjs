@@ -173,10 +173,11 @@ test("Verwaiste gemeinsame Einheiten: abgesagt oder geloescht heisst nicht mehr 
     assert.match(verwaisteEinheitenAuftrag([{ date: "2026-09-30", title: "Locker mit Robin" }]), /NICHT uebernehmen[\s\S]*2026-09-30: "Locker mit Robin"/);
     assert.equal(verwaisteEinheitenAuftrag([]), "");
     // Seit Abschnitt 19 (24.09.2026) folgen noch die gerechneten Gelaende-
-    // Grenzen — der verwaiste Block steht weiter direkt nach den Terminen.
+    // Grenzen, seit dem 26.10.2026 die festen Vereinbarungen aus dem Skelett —
+    // der verwaiste Block steht weiter direkt nach den Terminen.
     assert.match(
       ohneKommentare(lies("../lib/plan.ts")),
-      /gemeinsameTermineAuftrag\(gemeinsameTermine, today, [^)]*\)\) \+\s*verwaisteEinheitenAuftrag\(verwaist\)(\s*\+\s*gelaendeGrenzen)?;/,
+      /gemeinsameTermineAuftrag\(gemeinsameTermine, today, [^)]*\)\) \+\s*verwaisteEinheitenAuftrag\(verwaist\)(\s*\+\s*gelaendeGrenzen)?(\s*\+\s*vereinbarungenAuftrag\([^;]*\))?;/,
     );
   });
 });

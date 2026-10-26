@@ -992,11 +992,27 @@ export type StreichEintrag = { tag: Wochentag; slot?: "am" | "pm" };
  * sagt, WAS an dem Tag passiert, und rolleZuSessionTyp muss daraus einen
  * Session-Typ machen koennen. "keine harte Einheit" ist aber keine Einheit,
  * sondern eine Schranke — der Tag bleibt sonst frei gestaltbar.
+ *
+ * "doppel" und "vormittag" kamen am 26.10.2026 dazu. Noe sagte "Di-Do keine
+ * Doppeleinheiten" und "morgens Di-Fr kein Training" — beides gab es nur als
+ * Satz im Gedaechtnis, und die Neuplanung legte am Dienstag trotzdem Kraft
+ * morgens plus Ride nachmittags. Ein Satz in einem Kontext von 107'000 Tokens
+ * ist keine Zusage (siehe lib/skeleton.ts oben); eine Schranke hier wird
+ * gerendert, am Kontextende wiederholt und nach der Planung geprueft.
  */
+export const AUSSCHLUSS_ARTEN = ["intensitaet", "doppel", "vormittag"] as const;
+export type AusschlussArt = (typeof AUSSCHLUSS_ARTEN)[number];
+
 export type SkelettAusschluss = {
   tag: Wochentag;
-  /** "intensitaet" = keine harte Einheit (hit/schwelle/wettkampf) an diesem Tag. */
-  was: "intensitaet";
+  /**
+   * "intensitaet" = keine harte Einheit (hit/schwelle/wettkampf) an diesem Tag.
+   * "doppel"      = hoechstens EINE Einheit, keine Doppeleinheit. Eine
+   *                 gekoppelte Einheit ("Kraft, danach Ride") in EINER Zeile
+   *                 ist eine Einheit.
+   * "vormittag"   = nichts vor 12 Uhr: kein slot "am", keine Startzeit davor.
+   */
+  was: AusschlussArt;
 };
 
 /**

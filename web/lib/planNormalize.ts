@@ -15,7 +15,7 @@
 //
 // Arbeitsteilung wie im Rest des Projekts: die Regeln erzwingen die Struktur,
 // die KI fuellt sie mit Inhalt. Diese Datei ist der erzwingende Teil.
-import { decktFixenTerminAb, faelltAus, fixAusdruecklichAbgesagt, rolleZuSessionTyp, skelettFuerTag } from "./skeleton";
+import { decktFixenTerminAb, faelltAus, fixAusdruecklichAbgesagt, hatAusschluss, rolleZuSessionTyp, skelettFuerTag } from "./skeleton";
 import type { Level } from "./framework";
 import type { SkelettEintrag, TrainingSkeleton, WatchSport, Wochentag } from "@/db/schema";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
@@ -85,7 +85,47 @@ export type NormalisierungsBericht = {
   reihenfolgeGetauscht: string[];
   /** Einzel-Einheiten, deren Tagesabschnitt (am/pm) auf ganztags bereinigt wurde. */
   slotBereinigt: string[];
+  /** Tage mit "nie vormittags", an denen eine Startzeit vor 12 Uhr entfernt wurde. */
+  vormittagBereinigt: string[];
 };
+
+/**
+ * Regel 0c: an einem Tag, an dem der Athlet vormittags nicht kann, verliert
+ * eine Einheit ihre Startzeit vor 12 Uhr — und eine EINZELNE Einheit ihren
+ * Morgen-Slot.
+ *
+ * Bewusst nur das, was sich ohne Abwaegung beheben laesst: eine Einheit ohne
+ * Uhrzeit bleibt dieselbe Einheit, nur ohne die falsche Stunde. Ein AM/PM-Paar
+ * an so einem Tag bleibt stehen — welche der zwei Einheiten weichen muss, ist
+ * eine Trainingsentscheidung; die Pruefung (pruefeVereinbarungen) meldet es,
+ * und der Neuaufbau bekommt dafuer einen zweiten Versuch.
+ *
+ * Exportiert, weil der rollende Tag (lib/planRoll.ts) dieselbe Regel braucht,
+ * ohne durch die ganze Normalisierung zu laufen. Zeilen MIT id sind
+ * vereinbart (gepinnt) und bleiben unangetastet — der Athlet hat sie so
+ * gewollt.
+ */
+export function bereinigeVormittag<T extends { id?: string | null; date: string; slot?: string | null; startTime?: string | null }>(
+  amTag: T[],
+  skelett: TrainingSkeleton | null | undefined,
+): boolean {
+  const datum = amTag[0]?.date;
+  if (!datum || !hatAusschluss(skelett, weekdayShortZurich(datum), "vormittag")) return false;
+  let geaendert = false;
+  for (const w of amTag) {
+    if (w.id != null) continue;
+    const h = /^(\d{1,2}):\d{2}$/.exec((w.startTime ?? "").trim());
+    if (h && Number(h[1]) < 12) {
+      w.startTime = null;
+      geaendert = true;
+    }
+  }
+  if (amTag.length === 1 && amTag[0].id == null && amTag[0].slot === "am") {
+    (amTag[0] as { slot?: string | null }).slot = "ganztags";
+    geaendert = true;
+  }
+  return geaendert;
+}
 
 /**
  * Fuellt Luecken und erzwingt die fixen Skelett-Termine.
@@ -187,6 +227,7 @@ export function normalisierePlan(
     reihenfolgeGetauscht: [],
     tageKorrigiert: [],
     slotBereinigt: [],
+    vormittagBereinigt: [],
   };
   // ── AUF DAS FENSTER BESCHNEIDEN ──────────────────────────────────────────
   //
@@ -249,6 +290,10 @@ export function normalisierePlan(
       amTag[0].slot = "ganztags";
       bericht.slotBereinigt.push(datum);
     }
+
+    // Regel 0c: "nie vormittags" — vereinbarte (gepinnte) Zeilen ausgenommen,
+    // ihr Inhalt bleibt unangetastet (siehe lib/plan.ts, wendePlanAn).
+    if (bereinigeVormittag(amTag, opts.skelett)) bericht.vormittagBereinigt.push(datum);
 
     // ── Regel 3: leerer Tag, aber das Skelett sieht Grundlage/Athletik vor ──
     //
