@@ -36,9 +36,9 @@ import { planSystemRahmen } from "./phasePlan";
 import { ladePlanSicht } from "./plan";
 import { bestEffortRemoveFromWatch, ergaenzeFixenTermin } from "./planEditTool";
 import { bereinigeVormittag } from "./planNormalize";
-import { hatAusschluss, liegtVormittags, vereinbarungenAuftrag } from "./skeleton";
+import { hatAusschluss, liegtVormittags, phaseBegruendetWeniger, vereinbarungenAuftrag, wettkampfDaten } from "./skeleton";
 import type { Level } from "./framework";
-import { istAktiv, terminAuftragZeile } from "./partnerTermine";
+import { decktTerminAb, istAktiv, terminAuftragZeile } from "./partnerTermine";
 import { pruefePlan } from "./planSanity";
 import { alterAus, kraftPruefKontext } from "./kraftKontext";
 import { mastersPruefKontext } from "./masters";
@@ -55,6 +55,7 @@ import {
   getPlannedWorkoutsByDate,
   getRaces,
   getZyklusTage,
+  korrigierePlanStruktur,
   setPlannedWorkout,
 } from "./repo";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
@@ -168,34 +169,74 @@ export function rollZeilenJeTag(
   return raus;
 }
 
+/** Ist diese Zeile ein fester Termin (Skelett-Fixtermin, gemeinsame Verabredung)? */
+export type IstFest = (w: { title: string; detail?: string | null; startTime?: string | null; sessionTyp?: string | null }) => boolean;
+
 /**
- * Einen gerollten Tag schreiben — als GANZEN Tag.
+ * Was beim Schreiben eines gerollten Tages mit den vorhandenen Zeilen passiert
+ * — rein, damit es ohne Datenbank pruefbar ist.
  *
- * Was am Datum unter einem anderen slot steht, faellt weg (vorher von der Uhr):
- * aus einer groben Ganztags-Vorschau wird so sauber ein Paar, aus einem Paar
- * eine Einheit. Ohne das blieb neben dem neuen Paar die alte Vorschau stehen,
- * oder — der Fall vom 29.10. — die Abend-Einheit landete auf der Morgenzeile.
- * Ein vereinbarter (gepinnter) Tag wird nie angefasst; bestimmeRollTage waehlt
- * ihn ohnehin nicht, das hier ist die zweite Sicherung.
+ * Ohne festen Termin ersetzt die Antwort den GANZEN Tag: was unter einem
+ * anderen slot steht, faellt weg. So wird aus einer groben Ganztags-Vorschau
+ * sauber ein Paar und aus einem Paar eine Einheit; vorher blieb neben dem
+ * neuen Paar die alte Vorschau stehen, oder — der Fall vom 29.10. — die
+ * Abend-Einheit landete auf der Morgenzeile.
+ *
+ * MIT festem Termin bleibt der Termin stehen (Pruefer-Befund 26.10.2026): die
+ * Normalisierung hatte ihn als Paarhaelfte neben die Einheit gesetzt, und eine
+ * Antwort mit nur der eigenen Einheit haette ihn geloescht, ohne dass
+ * ergaenzeFixenTermin ihn zurueckholen kann (eine Ganztags-Einheit belegt
+ * beide Haelften). Die eigene Einheit bekommt den anderen Tagesabschnitt; was
+ * den Termin nur wiederholt, faellt weg; neben zwei Terminen ist kein Platz.
+ */
+export function rollTagPlan(
+  vorhanden: { id: string; slot: string; title: string; detail?: string | null; startTime?: string | null; sessionTyp?: string | null }[],
+  zeilen: RollZeile[],
+  istFest: IstFest,
+): { loeschen: string[]; umslotten: { id: string; slot: "am" | "pm" }[]; schreiben: RollZeile[] } {
+  const fest = vorhanden.filter(istFest);
+  if (fest.length === 0) {
+    const bleibt = new Set<string>(zeilen.map((z) => z.slot));
+    return { loeschen: vorhanden.filter((w) => !bleibt.has(w.slot)).map((w) => w.slot), umslotten: [], schreiben: zeilen };
+  }
+  const festSlots = new Set(fest.map((f) => f.slot));
+  const eigeneAlt = vorhanden.filter((w) => !istFest(w) && !festSlots.has(w.slot)).map((w) => w.slot);
+  const eigene = zeilen.filter((z) => !istFest(z));
+  if (fest.length >= 2 || eigene.length === 0) return { loeschen: eigeneAlt, umslotten: [], schreiben: [] };
+  const f = fest[0];
+  const festSlot: "am" | "pm" = f.slot === "am" || f.slot === "pm" ? f.slot : liegtVormittags(f) ? "am" : "pm";
+  const eigenSlot: "am" | "pm" = festSlot === "am" ? "pm" : "am";
+  return {
+    loeschen: eigeneAlt.filter((s) => s !== eigenSlot),
+    umslotten: f.slot === festSlot ? [] : [{ id: f.id, slot: festSlot }],
+    schreiben: [{ ...eigene[0], slot: eigenSlot }],
+  };
+}
+
+/**
+ * Einen gerollten Tag schreiben — nach rollTagPlan. Was wegfaellt, geht vorher
+ * von der Uhr. Ein vereinbarter (gepinnter) Tag wird nie angefasst;
+ * bestimmeRollTage waehlt ihn ohnehin nicht, das hier ist die zweite Sicherung.
  */
 async function schreibeRollTag(
   userId: string,
   date: string,
-  zeilen: RollZeile[],
+  antwort: RollZeile[],
   note: string,
   skelett: TrainingSkeleton | null | undefined,
+  istFest: IstFest,
 ): Promise<boolean> {
   const vorhanden = await getPlannedWorkoutsByDate(userId, date);
   if (vorhanden.some((w) => w.pinned)) {
     console.warn(`plan-roll: ${date} ist vereinbart — nicht ueberschrieben.`);
     return false;
   }
-  const bleibt = new Set(zeilen.map((z) => z.slot));
-  for (const w of vorhanden) {
-    if (bleibt.has(w.slot as RollZeile["slot"])) continue;
+  const { loeschen, umslotten, schreiben: zeilen } = rollTagPlan(vorhanden, antwort, istFest);
+  for (const w of vorhanden.filter((x) => loeschen.includes(x.slot))) {
     await bestEffortRemoveFromWatch(userId, w);
     await deletePlannedWorkoutByDate(userId, date, w.slot);
   }
+  if (umslotten.length > 0) await korrigierePlanStruktur(userId, umslotten.map((u) => ({ ...u, day: weekdayShortZurich(date) })));
   const vormittagGesperrt = hatAusschluss(skelett, weekdayShortZurich(date), "vormittag");
   for (const z of zeilen) {
     // Nennt das Modell keine Uhrzeit, bleibt die der Zeile im selben slot
@@ -219,7 +260,7 @@ async function schreibeRollTag(
       // spaeterer vollstaendiger Neuaufbau darf ihn ersetzen.
     });
   }
-  return zeilen.length > 0;
+  return antwort.length > 0;
 }
 
 /** Nur die Tage, die dieser Lauf erzeugt: im Regelbetrieb zwei, beim Aufholen bis zu vier. */
@@ -409,7 +450,7 @@ export async function rollePlanWeiter(
   // Die festen Vereinbarungen fuer GENAU diese Tage — dieselbe Funktion wie
   // im Neuaufbau (lib/plan.ts), nur fuer die angeforderten Daten.
   const level = (profile.level ?? "amateur") as Level;
-  const vereinbart = vereinbarungenAuftrag(profile.trainingSkeleton, ziele, level);
+  const vereinbart = vereinbarungenAuftrag(profile.trainingSkeleton, ziele, level, { ohnePaar: wettkampfDaten(races) });
 
   const frage =
     `<athleten_kontext>\n${kontext}\n</athleten_kontext>\n\n` +
@@ -509,10 +550,17 @@ export async function rollePlanWeiter(
   if (liste.length === 0) return { ok: false, error: "Das Modell hat keine Tage geliefert." };
 
   const erlaubt = new Set(ziele);
+  // Feste Termine bleiben beim Ersetzen eines Tages stehen (rollTagPlan):
+  // ein Fixtermin aus dem Skelett traegt sessionTyp "fix", die eigene Einheit
+  // an einer Verabredung erkennt dieselbe Pruefung wie die Normalisierung.
+  const istFestAm =
+    (datum: string): IstFest =>
+    (w) =>
+      w.sessionTyp === "fix" || ext.gemeinsameTermine.some((t) => t.datum === datum && istAktiv(t) && decktTerminAb(w, t));
   const angehaengt: string[] = [];
   const ausgebaut: string[] = [];
   for (const [date, zeilen] of rollZeilenJeTag(liste, erlaubt, profile.trainingSkeleton)) {
-    if (!(await schreibeRollTag(userId, date, zeilen, "Rollend ergaenzt", profile.trainingSkeleton))) continue;
+    if (!(await schreibeRollTag(userId, date, zeilen, "Rollend ergaenzt", profile.trainingSkeleton, istFestAm(date)))) continue;
     (date === tage.ausbauen || tage.genau.includes(date) ? ausgebaut : angehaengt).push(date);
   }
   if (angehaengt.length === 0 && ausgebaut.length === 0) {
@@ -597,6 +645,8 @@ export async function rollePlanWeiter(
         }),
         // Check 11 (R-84): welche Session-Varianten das Level erlaubt.
         varianten: { level: profile.level },
+        // Check 3: an einem Wettkampftag verlangt das Skelett kein Paar.
+        wettkampfDaten: wettkampfDaten(races),
         // DERSELBE wechselGrund wie auf /plan (app/plan/page.tsx). Ohne ihn
         // schlaegt die Kontinuitaets-Pruefung in genau den Wochen an, in
         // denen ein Volumensprung BEABSICHTIGT ist: Taper-Mitte -40-50 %,
@@ -640,9 +690,15 @@ export async function rollePlanWeiter(
     // Tagen dagegen zaehlt auch die Warnung: ein fehlendes Paar an einem
     // vereinbarten Doppeltag ist genau der gemeldete Fall.
     const zielTage = new Set(ziele);
+    // Ein fehlendes Paar ist in Taper und Deload die Absicht (dieselbe Liste
+    // wie wechselGrund) — dort kostet es keinen zweiten Aufruf.
+    const wenigerBegruendet = phaseBegruendetWeniger(ext.currentPhase?.label);
     const kritisch = befunde.filter((b) =>
       b.art === "struktur"
-        ? (b.stufe === "fehler" || b.stufe === "warnung") && b.datum != null && zielTage.has(b.datum)
+        ? (b.stufe === "fehler" || b.stufe === "warnung") &&
+          b.datum != null &&
+          zielTage.has(b.datum) &&
+          !(b.vereinbarung === "doppeltag" && wenigerBegruendet)
         : b.stufe === "fehler" || ((b.art === "kontinuitaet" || b.art === "volumen") && b.stufe === "warnung"),
     );
     if (kritisch.length > 0) {
@@ -697,7 +753,7 @@ export async function rollePlanWeiter(
         // NACH dem Schreiben zaehlen, nicht davor: wirft setPlannedWorkout
         // mitten in der Schleife, waere ein vorher gezaehlter Tag als
         // erledigt verbucht, obwohl er nicht in der Datenbank steht.
-        if (await schreibeRollTag(userId, d, zeilen, "Rollend ergaenzt (nachgebessert)", profile.trainingSkeleton)) geschrieben++;
+        if (await schreibeRollTag(userId, d, zeilen, "Rollend ergaenzt (nachgebessert)", profile.trainingSkeleton, istFestAm(d))) geschrieben++;
       }
     }
   } catch (err) {

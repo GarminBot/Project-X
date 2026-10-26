@@ -67,3 +67,37 @@ test("Nachtlauf: das Antwortschema kennt slot und startTime als Pflichtfelder", 
   const schema = roh.slice(roh.indexOf("const ROLL_SCHEMA"), roh.indexOf("export type RollErgebnis"));
   assert.match(schema, /required: \["date", "title", "detail", "durationMin", "watchEligible", "watchSport", "slot", "startTime", "sessionTyp"\]/);
 });
+
+test("Nachtlauf: ein fester Termin bleibt stehen, die eigene Einheit bekommt den anderen Tagesabschnitt", async () => {
+  const { rollTagPlan } = await import("../lib/planRoll.ts");
+  const istFest = (w) => w.sessionTyp === "fix";
+  const eigene = (title, slot = "ganztags") => ({ title, detail: "", durationMin: 60, sessionTyp: "z1z2", slot, startTime: null, watchPlan: null });
+  const lauf = { id: "lauf", slot: "am", title: "Lauf locker", sessionTyp: "z1z2" };
+  const verein = { id: "verein", slot: "pm", title: "Vereinstraining (fix)", sessionTyp: "fix", startTime: "19:30" };
+
+  // Ausbauen eines Paars mit Fixtermin am Abend: das Modell liefert nur den Lauf.
+  const a = rollTagPlan([lauf, verein], [eigene("Grundlauf Z2, 75 Min")], istFest);
+  assert.deepEqual(a.loeschen, [], "der Termin bleibt, die Morgenzeile wird ueberschrieben");
+  assert.deepEqual(a.schreiben.map((z) => `${z.slot}:${z.title}`), ["am:Grundlauf Z2, 75 Min"]);
+
+  // Ein fester Termin allein (ganztags, abends) und eine eigene Einheit: daraus wird ein Paar.
+  const b = rollTagPlan([{ ...verein, slot: "ganztags" }], [eigene("Kraft")], istFest);
+  assert.deepEqual(b.umslotten, [{ id: "verein", slot: "pm" }]);
+  assert.deepEqual(b.schreiben.map((z) => z.slot), ["am"]);
+
+  // Wiederholt das Modell nur den Termin, faellt die alte eigene Einheit weg — der Termin bleibt.
+  const c = rollTagPlan([lauf, verein], [{ ...eigene("Vereinstraining"), sessionTyp: "fix" }], istFest);
+  assert.deepEqual(c.loeschen, ["am"]);
+  assert.deepEqual(c.schreiben, []);
+
+  // Ohne festen Termin ersetzt die Antwort den ganzen Tag (der Fall vom 29.10.).
+  const d = rollTagPlan([lauf, { id: "kraft", slot: "pm", title: "Kraft", sessionTyp: "kraft" }], [eigene("Lauf")], istFest);
+  assert.deepEqual(d.loeschen.sort(), ["am", "pm"]);
+  assert.deepEqual(d.schreiben.map((z) => z.slot), ["ganztags"]);
+});
+
+test("Nachtlauf: ein fehlendes Paar kostet in Taper oder Deload keinen zweiten Aufruf", () => {
+  const roh = lies("../lib/planRoll.ts");
+  assert.match(roh, /!\(b\.vereinbarung === "doppeltag" && wenigerBegruendet\)/);
+  assert.match(roh, /const wenigerBegruendet = phaseBegruendetWeniger\(ext\.currentPhase\?\.label\);/);
+});
