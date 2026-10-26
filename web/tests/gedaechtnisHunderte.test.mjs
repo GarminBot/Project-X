@@ -93,3 +93,12 @@ test("Chat-Notizen: ueber 25 faellt Belangloses weg, eine Abmachung nicht", asyn
     await db.delete(users).where(eq(users.id, u.id));
   }
 });
+
+test("Verdrahtung: der Planungskontext (compact: false) nimmt die Auswahl mit Budget, nicht jeden Eintrag roh", () => {
+  const coach = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
+  const i = coach.indexOf("## Gedächtnis\n${");
+  assert.ok(i > 0, "der Gedaechtnis-Block ist weg");
+  const block = coach.slice(i, coach.indexOf("\n}\n", i));
+  assert.match(block, /: selectRelevantMemory\(memory, "", MEMORY_PLANUNG_OPTS\)\.text/);
+  assert.doesNotMatch(block, /memory\.map\(\(m\) => `- \[\$\{m\.source\}\] \$\{m\.content\}`\)/);
+});
