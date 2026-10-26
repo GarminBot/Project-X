@@ -43,8 +43,10 @@ const s = ohneKommentare(roh);
 test("die Nachbesserung meldet, was wirklich passiert ist", async (t) => {
   await t.test("gezaehlt wird NACH dem Schreiben", () => {
     // Davor gezaehlt waere ein Tag als erledigt verbucht, den
-    // setPlannedWorkout gar nicht geschrieben hat.
-    const i = s.indexOf("note: \"Rollend ergaenzt (nachgebessert)\"");
+    // setPlannedWorkout gar nicht geschrieben hat. Seit dem 26.10.2026 schreibt
+    // schreibeRollTag den ganzen Tag (Paar oder Einheit); gezaehlt wird, wenn
+    // es true zurueckgibt — also nach dem Schreiben.
+    const i = s.indexOf("\"Rollend ergaenzt (nachgebessert)\"");
     assert.ok(i > 0, "die Schreibschleife ist weg");
     const danach = s.slice(i, i + 300);
     assert.match(danach, /geschrieben\+\+/, "der Zaehler steht nicht nach dem Schreiben");

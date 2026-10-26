@@ -34,7 +34,10 @@ import { frageModell } from "./llm/aufruf";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { planSystemRahmen } from "./phasePlan";
 import { ladePlanSicht } from "./plan";
-import { ergaenzeFixenTermin } from "./planEditTool";
+import { bestEffortRemoveFromWatch, ergaenzeFixenTermin } from "./planEditTool";
+import { bereinigeVormittag } from "./planNormalize";
+import { hatAusschluss, liegtVormittags, vereinbarungenAuftrag } from "./skeleton";
+import type { Level } from "./framework";
 import { istAktiv, terminAuftragZeile } from "./partnerTermine";
 import { pruefePlan } from "./planSanity";
 import { alterAus, kraftPruefKontext } from "./kraftKontext";
@@ -42,19 +45,21 @@ import { mastersPruefKontext } from "./masters";
 import { berechneTrainingsRealitaet } from "./trainingsRealitaet";
 import { bestimmeRollTage, GENAUE_TAGE } from "./planRollTage";
 import {
+  deletePlannedWorkoutByDate,
   getActivities,
   getAthleteProfile,
   getHealthMetrics,
   getLatestGarminSnapshot,
   getMemoryEntries,
   getPlannedWorkouts,
+  getPlannedWorkoutsByDate,
   getRaces,
   getZyklusTage,
   setPlannedWorkout,
 } from "./repo";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { ladeEigenePrognoseKontext } from "./eigenePrognoseLaden";
-import { WATCH_SPORTS, type WatchPlan, type WatchSport } from "@/db/schema";
+import { WATCH_SPORTS, type TrainingSkeleton, type WatchPlan, type WatchSport } from "@/db/schema";
 import { SESSION_TYPEN } from "./gating";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { darfProaktiv } from "./budget";
@@ -96,6 +101,127 @@ function watchPlanAus(w: Record<string, unknown>): WatchPlan | null {
   return { sport: sport as WatchSport, steps: [] };
 }
 
+/** Eine schreibbare Zeile eines gerollten Tages. */
+export type RollZeile = {
+  title: string;
+  detail: string;
+  durationMin: number | null;
+  sessionTyp: string | null;
+  slot: "am" | "pm" | "ganztags";
+  startTime: string | null;
+  watchPlan: WatchPlan | null;
+};
+
+/**
+ * Die Antwort des Modells je Tag in schreibbare Zeilen (8.4): EINE
+ * Ganztags-Einheit oder EIN am/pm-Paar, nie mehr.
+ *
+ * Bewusst rein, damit die Regeln ohne Datenbank pruefbar sind:
+ *   - nicht angeforderte Tage fallen weg (ein Roll-Lauf ueberschreibt nie den
+ *     halben Plan);
+ *   - zwei Eintraege werden ein Paar, auch wenn das Modell beiden denselben
+ *     oder gar keinen slot gab — der erste ist der Morgen, der zweite der
+ *     Abend; ein dritter faellt weg;
+ *   - ein einzelner Eintrag ist die Einheit des Tages, ohne slot;
+ *   - "nie vormittags" wie in der Normalisierung (bereinigeVormittag).
+ */
+export function rollZeilenJeTag(
+  liste: Record<string, unknown>[],
+  erlaubt: Set<string>,
+  skelett: TrainingSkeleton | null | undefined,
+): Map<string, RollZeile[]> {
+  const roh = new Map<string, Record<string, unknown>[]>();
+  for (const w of liste) {
+    const date = String(w.date ?? "");
+    if (!erlaubt.has(date)) {
+      console.warn(`plan-roll: Tag ${date} war nicht angefordert, verworfen.`);
+      continue;
+    }
+    (roh.get(date) ?? roh.set(date, []).get(date)!).push(w);
+  }
+  const raus = new Map<string, RollZeile[]>();
+  for (const [date, eintraege] of roh) {
+    if (eintraege.length > 2) console.warn(`plan-roll: ${date} mit ${eintraege.length} Einheiten — nur die ersten zwei bleiben (8.4).`);
+    const zwei = eintraege.slice(0, 2);
+    const slots = zwei.map((w) => (w.slot === "am" || w.slot === "pm" ? w.slot : null));
+    const paarSlots: ("am" | "pm")[] = zwei.length === 2 && slots[0] && slots[1] && slots[0] !== slots[1] ? [slots[0], slots[1]] : ["am", "pm"];
+    const zeilen: (RollZeile & { date: string })[] = zwei.map((w, i) => ({
+      date,
+      title: String(w.title ?? "Training"),
+      detail: String(w.detail ?? ""),
+      durationMin: Number.isFinite(Number(w.durationMin)) ? Number(w.durationMin) : null,
+      sessionTyp: typeof w.sessionTyp === "string" ? w.sessionTyp : null,
+      slot: zwei.length === 2 ? paarSlots[i] : "ganztags",
+      startTime: typeof w.startTime === "string" && /^\d{1,2}:\d{2}$/.test(w.startTime.trim()) ? w.startTime.trim() : null,
+      watchPlan: watchPlanAus(w),
+    }));
+    bereinigeVormittag(zeilen, skelett);
+    zeilen.sort((a, b) => (a.slot === b.slot ? 0 : a.slot === "am" ? -1 : 1));
+    raus.set(
+      date,
+      zeilen.map(({ date: _d, ...z }) => {
+        void _d;
+        return z;
+      }),
+    );
+  }
+  return raus;
+}
+
+/**
+ * Einen gerollten Tag schreiben — als GANZEN Tag.
+ *
+ * Was am Datum unter einem anderen slot steht, faellt weg (vorher von der Uhr):
+ * aus einer groben Ganztags-Vorschau wird so sauber ein Paar, aus einem Paar
+ * eine Einheit. Ohne das blieb neben dem neuen Paar die alte Vorschau stehen,
+ * oder — der Fall vom 29.10. — die Abend-Einheit landete auf der Morgenzeile.
+ * Ein vereinbarter (gepinnter) Tag wird nie angefasst; bestimmeRollTage waehlt
+ * ihn ohnehin nicht, das hier ist die zweite Sicherung.
+ */
+async function schreibeRollTag(
+  userId: string,
+  date: string,
+  zeilen: RollZeile[],
+  note: string,
+  skelett: TrainingSkeleton | null | undefined,
+): Promise<boolean> {
+  const vorhanden = await getPlannedWorkoutsByDate(userId, date);
+  if (vorhanden.some((w) => w.pinned)) {
+    console.warn(`plan-roll: ${date} ist vereinbart — nicht ueberschrieben.`);
+    return false;
+  }
+  const bleibt = new Set(zeilen.map((z) => z.slot));
+  for (const w of vorhanden) {
+    if (bleibt.has(w.slot as RollZeile["slot"])) continue;
+    await bestEffortRemoveFromWatch(userId, w);
+    await deletePlannedWorkoutByDate(userId, date, w.slot);
+  }
+  const vormittagGesperrt = hatAusschluss(skelett, weekdayShortZurich(date), "vormittag");
+  for (const z of zeilen) {
+    // Nennt das Modell keine Uhrzeit, bleibt die der Zeile im selben slot
+    // stehen (eine ausgebaute Vorschau behaelt "12:00 Feldtest") — ausser sie
+    // laege an einem "nie vormittags"-Tag vor 12 Uhr.
+    const alt = vorhanden.find((w) => w.slot === z.slot)?.startTime ?? null;
+    const startTime = z.startTime ?? (alt && !(vormittagGesperrt && liegtVormittags({ startTime: alt })) ? alt : null);
+    await setPlannedWorkout(userId, date, {
+      day: weekdayShortZurich(date),
+      title: z.title,
+      detail: z.detail,
+      durationMin: z.durationMin,
+      sessionTyp: z.sessionTyp,
+      slot: z.slot,
+      startTime,
+      note,
+      // Uhr-tauglich ueber watchPlan — den einzigen Namen, den
+      // setPlannedWorkout kennt. Siehe watchPlanAus.
+      watchPlan: z.watchPlan,
+      // vereinbart bleibt aus: der Athlet hat diesem Tag nicht zugestimmt, ein
+      // spaeterer vollstaendiger Neuaufbau darf ihn ersetzen.
+    });
+  }
+  return zeilen.length > 0;
+}
+
 /** Nur die Tage, die dieser Lauf erzeugt: im Regelbetrieb zwei, beim Aufholen bis zu vier. */
 const ROLL_SCHEMA = {
   type: "object",
@@ -120,9 +246,25 @@ const ROLL_SCHEMA = {
           // Rolltag ausfallen und in den teuren Haiku-Rueckfall laufen.
           // watchPlanAus() verwirft null ohnehin geraeuschlos.
           watchSport: { type: ["string", "null"], enum: [...WATCH_SPORTS, null] },
+          // DER ROLLENDE TAG KANNTE KEINEN DOPPELTAG (26.10.2026). Ohne slot
+          // schrieb setPlannedWorkout jede Antwort als "die Einheit des
+          // Tages": ein angehaengter Doppeltag kam als EINE Einheit, und beim
+          // Ausbauen eines am/pm-Tages traf es die Morgenzeile. Bei Erich
+          // stand am 29.10. danach zweimal Kraft und kein Lauf — die
+          // Abend-Kraft hatte den Morgenlauf ueberschrieben. Nullable und in
+          // required wie in lib/phasePlan.ts (strict: true).
+          slot: {
+            type: ["string", "null"],
+            enum: ["am", "pm", null],
+            description: "NUR an einem Tag mit zwei Einheiten: zwei Eintraege mit demselben date, einer am, einer pm. Sonst null.",
+          },
+          startTime: {
+            type: ["string", "null"],
+            description: 'Startzeit "HH:MM" nur, wenn sie feststeht (Abmachung, fester Termin). Sonst null.',
+          },
           sessionTyp: { type: "string", enum: [...SESSION_TYPEN] },
         },
-        required: ["date", "title", "detail", "durationMin", "watchEligible", "watchSport", "sessionTyp"],
+        required: ["date", "title", "detail", "durationMin", "watchEligible", "watchSport", "slot", "startTime", "sessionTyp"],
         additionalProperties: false,
       },
     },
@@ -257,18 +399,25 @@ export async function rollePlanWeiter(
         .filter((t) => t.datum === d && istAktiv(t))
         .map(
           (t) =>
-            `FESTER GEMEINSAMER TERMIN ${terminAuftragZeile(t).replace(/^- /, "")} Zu dieser Uhrzeit IST die Einheit des Athleten diese gemeinsame Einheit; eine zweite am selben Tag (Doppeltag, slot am/pm) ist erlaubt, wenn sie zur Woche passt.`,
+            `FESTER GEMEINSAMER TERMIN ${terminAuftragZeile(t).replace(/^- /, "")} Zu dieser Uhrzeit IST die Einheit des Athleten diese gemeinsame Einheit; eine zweite am selben Tag (Doppeltag, slot am/pm) ist erlaubt, wenn sie zur Woche passt, aber nie an einem Tag mit "hoechstens EINE Einheit".`,
         ),
     ),
   ]
     .filter(Boolean)
     .join("\n");
 
+  // Die festen Vereinbarungen fuer GENAU diese Tage — dieselbe Funktion wie
+  // im Neuaufbau (lib/plan.ts), nur fuer die angeforderten Daten.
+  const level = (profile.level ?? "amateur") as Level;
+  const vereinbart = vereinbarungenAuftrag(profile.trainingSkeleton, ziele, level);
+
   const frage =
     `<athleten_kontext>\n${kontext}\n</athleten_kontext>\n\n` +
     `Der Plan oben steht bereits. Aendere daran NICHTS — erzeuge ausschliesslich diese Tage:\n${auftrag}\n\n` +
     `Sie muessen sich in die bestehende Woche einfuegen: Wochenvolumen, harte/lockere Abwechslung, 48 h Abstand nach einer harten Einheit, das Wochenskelett und das Mehrsport-Kontingent gelten weiter. ` +
-    `Der genaue Teil des Plans sind die naechsten ${GENAUE_TAGE} Tage ab ${today}.`;
+    `Ein Tag mit zwei Einheiten sind zwei Eintraege mit demselben date (slot "am" und "pm"); sonst ein Eintrag je Tag mit slot null. ` +
+    `Der genaue Teil des Plans sind die naechsten ${GENAUE_TAGE} Tage ab ${today}.` +
+    vereinbart;
 
   // ── DIE NOTBREMSE GILT AUCH HIER ──────────────────────────────────────
   //
@@ -362,28 +511,8 @@ export async function rollePlanWeiter(
   const erlaubt = new Set(ziele);
   const angehaengt: string[] = [];
   const ausgebaut: string[] = [];
-  for (const w of liste) {
-    const date = String(w.date ?? "");
-    // Ein Tag, den wir nicht angefordert haben, wird NICHT geschrieben. Sonst
-    // koennte ein einzelner Roll-Lauf den halben Plan ueberschreiben — genau
-    // das, was er nie tun soll.
-    if (!erlaubt.has(date)) {
-      console.warn(`plan-roll: Tag ${date} war nicht angefordert, verworfen.`);
-      continue;
-    }
-    await setPlannedWorkout(userId, date, {
-      day: weekdayShortZurich(date),
-      title: String(w.title ?? "Training"),
-      detail: String(w.detail ?? ""),
-      durationMin: Number.isFinite(Number(w.durationMin)) ? Number(w.durationMin) : null,
-      sessionTyp: typeof w.sessionTyp === "string" ? w.sessionTyp : null,
-      note: "Rollend ergaenzt",
-      // Uhr-tauglich ueber watchPlan — den einzigen Namen, den
-      // setPlannedWorkout kennt. Siehe watchPlanAus.
-      watchPlan: watchPlanAus(w),
-      // vereinbart bleibt aus: der Athlet hat diesem Tag nicht zugestimmt, ein
-      // spaeterer vollstaendiger Neuaufbau darf ihn ersetzen.
-    });
+  for (const [date, zeilen] of rollZeilenJeTag(liste, erlaubt, profile.trainingSkeleton)) {
+    if (!(await schreibeRollTag(userId, date, zeilen, "Rollend ergaenzt", profile.trainingSkeleton))) continue;
     (date === tage.ausbauen || tage.genau.includes(date) ? ausgebaut : angehaengt).push(date);
   }
   if (angehaengt.length === 0 && ausgebaut.length === 0) {
@@ -438,6 +567,8 @@ export async function rollePlanWeiter(
         sessionTyp: w.sessionTyp,
         watchSport: w.watchPlan?.sport ?? null,
         pinned: w.pinned,
+        slot: w.slot,
+        startTime: w.startTime,
       })),
       realitaet,
       {
@@ -500,8 +631,19 @@ export async function rollePlanWeiter(
     //
     // Aufgehoben ist der Befund auf /plan, wo er den Athleten erreicht, und im
     // vollstaendigen Neuaufbau, der tatsaechlich alle Texte neu schreibt.
-    const kritisch = befunde.filter(
-      (b) => b.stufe === "fehler" || ((b.art === "kontinuitaet" || b.art === "volumen") && b.stufe === "warnung"),
+    //
+    // STRUKTUR NUR AN DEN ANGEFORDERTEN TAGEN (26.10.2026). Ein Befund zur
+    // Struktur (fehlender Fixtermin, Doppeltag, "hoechstens eine Einheit",
+    // "nie vormittags") gehoert zu genau einem Datum — liegt das nicht unter
+    // den Tagen dieses Laufs, kann der Zweitversuch ihn nicht beheben und
+    // waere jede Nacht ein bezahlter Aufruf ohne Wirkung. Auf den eigenen
+    // Tagen dagegen zaehlt auch die Warnung: ein fehlendes Paar an einem
+    // vereinbarten Doppeltag ist genau der gemeldete Fall.
+    const zielTage = new Set(ziele);
+    const kritisch = befunde.filter((b) =>
+      b.art === "struktur"
+        ? (b.stufe === "fehler" || b.stufe === "warnung") && b.datum != null && zielTage.has(b.datum)
+        : b.stufe === "fehler" || ((b.art === "kontinuitaet" || b.art === "volumen") && b.stufe === "warnung"),
     );
     if (kritisch.length > 0) {
       befund = kritisch.map((b) => `- ${b.text}`).join("\n");
@@ -526,7 +668,8 @@ export async function rollePlanWeiter(
           frage +
           `\n\nDEIN ERSTER VORSCHLAG PASST NICHT ZUR WOCHE. Die Pruefung meldet:\n${befund}\n\n` +
           `Erzeuge dieselben Tage noch einmal so, dass die Woche stimmt: Wochenvolumen hoechstens 10 % ueber der Vorwoche, ` +
-          `keine zwei langen oder harten Einheiten an aufeinanderfolgenden Tagen, und die vom Zyklus vorgesehene harte Einheit muss vorkommen.`,
+          `keine zwei langen oder harten Einheiten an aufeinanderfolgenden Tagen, die vom Zyklus vorgesehene harte Einheit muss vorkommen, ` +
+          `und jede feste Vereinbarung (Doppeltag, hoechstens eine Einheit, nie vormittags) ist eingehalten.`,
         // Wie beim Erstlauf: aus dem Routing, nicht als Literal.
         maxTokens: routing.maxTokens,
         thinking: routing.thinking,
@@ -547,24 +690,14 @@ export async function rollePlanWeiter(
         );
       }
       const k = JSON.parse(zweite.text) as { workouts?: Record<string, unknown>[] };
-      for (const w of k.workouts ?? []) {
-        const d = String(w.date ?? "");
-        if (!erlaubt.has(d)) continue;
-        // setPlannedWorkout ist ein Upsert auf (Datum, Slot) — der zweite
-        // Vorschlag ueberschreibt den ersten, es bleibt nichts liegen.
-        await setPlannedWorkout(userId, d, {
-          day: weekdayShortZurich(d),
-          title: String(w.title ?? "Training"),
-          detail: String(w.detail ?? ""),
-          durationMin: Number.isFinite(Number(w.durationMin)) ? Number(w.durationMin) : null,
-          sessionTyp: typeof w.sessionTyp === "string" ? w.sessionTyp : null,
-          watchPlan: watchPlanAus(w),
-          note: "Rollend ergaenzt (nachgebessert)",
-        });
+      // schreibeRollTag ersetzt den ganzen Tag (Paar oder Ganztags-Einheit) —
+      // der zweite Vorschlag ueberschreibt den ersten, es bleibt nichts liegen,
+      // auch nicht, wenn aus einer Einheit ein Paar wird oder umgekehrt.
+      for (const [d, zeilen] of rollZeilenJeTag(k.workouts ?? [], erlaubt, profile.trainingSkeleton)) {
         // NACH dem Schreiben zaehlen, nicht davor: wirft setPlannedWorkout
         // mitten in der Schleife, waere ein vorher gezaehlter Tag als
         // erledigt verbucht, obwohl er nicht in der Datenbank steht.
-        geschrieben++;
+        if (await schreibeRollTag(userId, d, zeilen, "Rollend ergaenzt (nachgebessert)", profile.trainingSkeleton)) geschrieben++;
       }
     }
   } catch (err) {
