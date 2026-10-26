@@ -143,7 +143,7 @@ export function angebotMail(name: string | null): { betreff: string; text: strin
           "Frühstück, Mittag, Abend und Snacks mit ungefähren Portionen",
           "ein Proteinziel pro Tag und wie viel du trinken solltest",
           "eine Einkaufsliste für die ganze Woche",
-          "einfach, ausgewogen und leicht wiederholbar — passend zu Budget und Kochzeit",
+          "einfach, ausgewogen und jede Woche anders — passend zu Budget und Kochzeit",
         ],
       },
       {

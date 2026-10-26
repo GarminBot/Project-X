@@ -14,6 +14,7 @@ import { and, desc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { athleteProfiles, ernaehrungsplaene, type EssplanGrundlage, type EssplanInhalt, type EssplanSpur, type ErnaehrungVorlieben } from "@/db/schema";
 import { ohneDoppeltenWettkampf, VERSANDTAGE, verschiebe, type GespeicherterPlan } from "./essplan";
+import { VORWOCHEN_PLAENE, VORWOCHEN_TAGE, type VorwochenPlan } from "./essplanVielfalt";
 
 export type EssplanZeile = GespeicherterPlan & { id: string; quelle: string; anweisung: string | null };
 
@@ -49,6 +50,29 @@ export async function ladeAktuellenEssplan(userId: string, heute: string): Promi
     .orderBy(desc(ernaehrungsplaene.startDatum))
     .limit(1);
   return r ? zeile(r) : null;
+}
+
+/**
+ * Die letzten Plaene bis und mit diesem Starttag — fuer die Abwechslung
+ * (lib/essplanVielfalt.ts): was darin stand, soll der neue Plan nicht
+ * wiederholen. Ein Plan fuer DENSELBEN Starttag zaehlt mit: wer neu
+ * erstellt, will etwas anderes als das, was er ersetzt. Hoechstens drei
+ * Wochen zurueck — ein Plan von vor drei Monaten ist keine Vorwoche.
+ */
+export async function ladeVorwochenPlaene(userId: string, start: string): Promise<VorwochenPlan[]> {
+  const rows = await db
+    .select({ start: ernaehrungsplaene.startDatum, inhalt: ernaehrungsplaene.inhalt })
+    .from(ernaehrungsplaene)
+    .where(
+      and(
+        eq(ernaehrungsplaene.userId, userId),
+        lte(ernaehrungsplaene.startDatum, start),
+        gte(ernaehrungsplaene.startDatum, verschiebe(start, -VORWOCHEN_TAGE)),
+      ),
+    )
+    .orderBy(desc(ernaehrungsplaene.startDatum))
+    .limit(VORWOCHEN_PLAENE);
+  return rows;
 }
 
 /** Liegt fuer genau diesen Starttag schon ein Plan? */

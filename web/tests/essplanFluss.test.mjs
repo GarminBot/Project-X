@@ -101,7 +101,15 @@ const zeitraum = planZeitraum(heute);
 
 // Protein je Tag 35+40+40+15 = 130 g — genau das Ziel dieser Testkonten
 // (72 kg x 1.8 g/kg). Mit `proteinTag` laesst sich ein Tag darunter bauen.
-function planJson({ abend = "Linsencurry mit Reis", ohneTag = null, proteinTag = null } = {}) {
+//
+// Seit dem 26.10.2026 eine abwechslungsreiche Woche (lib/essplanVielfalt.ts):
+// vier Fruehstuecke, drei Reste-Mittage, sieben Abendessen — vegetarisch und
+// ohne Nuesse und Pilze, weil die Konten unten das so angeben. `abend` setzt
+// dasselbe Abendessen an alle sieben Tage, `abende`, `mittage` und `fruehstueck` je Tag.
+const FRUEHSTUECKE = ["Overnight Oats mit Beeren", "Rührei mit Vollkornbrot", "Birchermüesli mit Apfel", "Joghurt mit Granola", "Overnight Oats mit Zwetschgen", "Rührei mit Spinat", "Birchermüesli"];
+const MITTAGE = ["Reste vom Vorabend", "Linsensalat mit Feta", "Reste vom Vorabend", "Gemüsesuppe mit Brot", "Reste vom Vorabend", "Kartoffelsalat mit Ei", "Quinoa-Bowl mit Kichererbsen"];
+const ABENDE = ["Linsencurry mit Reis", "Gemüse-Lasagne", "Chili sin Carne mit Reis", "Ofengemüse mit Halloumi", "Kürbisrisotto", "Shakshuka mit Brot", "Spinat-Gnocchi mit Tomaten"];
+function planJson({ abend = null, abende = ABENDE, fruehstueck = FRUEHSTUECKE, mittage = MITTAGE, ohneTag = null, proteinTag = null } = {}) {
   return JSON.stringify({
     tage: zeitraum
       .filter((d) => d !== ohneTag)
@@ -109,9 +117,9 @@ function planJson({ abend = "Linsencurry mit Reis", ohneTag = null, proteinTag =
         datum,
         fokus: "Normal essen, Kohlenhydrate rund ums Training.",
         mahlzeiten: [
-          { art: "fruehstueck", gericht: "Overnight Oats mit Beeren", portion: "80 g Haferflocken, 250 ml Milch", proteinG: i === proteinTag ? 10 : 35, zeitpunkt: null },
-          { art: "mittag", gericht: "Reste vom Vorabend", portion: "1 Portion", proteinG: i === proteinTag ? 15 : 40, zeitpunkt: null },
-          { art: "abend", gericht: abend, portion: "80 g Linsen, 90 g Reis", proteinG: 40, zeitpunkt: null },
+          { art: "fruehstueck", gericht: fruehstueck[i % fruehstueck.length], portion: "80 g Haferflocken, 250 ml Milch", proteinG: i === proteinTag ? 10 : 35, zeitpunkt: null },
+          { art: "mittag", gericht: mittage[i % mittage.length], portion: "1 Portion", proteinG: i === proteinTag ? 15 : 40, zeitpunkt: null },
+          { art: "abend", gericht: abend ?? abende[i % abende.length], portion: "80 g Linsen, 90 g Reis", proteinG: 40, zeitpunkt: null },
           { art: "snack", gericht: "Banane", portion: "1 Stück", proteinG: 15, zeitpunkt: "vor dem Training" },
         ],
       })),
@@ -149,7 +157,9 @@ test("Poulet fuer einen Vegetarier: erster Entwurf verworfen, zweiter mit Befund
   assert.equal(zeile.startDatum, heute);
   assert.equal(zeile.quelle, "seite");
   assert.equal(zeile.inhalt.tage.length, 7);
-  assert.ok(zeile.inhalt.tage.every((t) => t.mahlzeiten.some((m) => m.gericht === "Linsencurry mit Reis")));
+  assert.equal(zeile.inhalt.tage[0].mahlzeiten.find((m) => m.art === "abend").gericht, "Linsencurry mit Reis");
+  assert.ok(zeile.inhalt.tage.every((t) => t.mahlzeiten.every((m) => !/poulet/i.test(m.gericht))), "gespeichert ist der zweite, saubere Entwurf");
+  assert.deepEqual(r.weich, [], "der saubere Entwurf ist auch abwechslungsreich");
   assert.equal(zeile.grundlage.proteinZielG, 130, "1.8 g je kg bei 72 kg, auf 5 g gerundet");
   assert.ok(zeile.grundlage.tage.every((t) => t.kcal > 1500 && t.trinkenMinMl > 0), "Energie und Trinken je Tag gerechnet");
   assert.equal((await profil(id)).essplanSpur.status, "erstellt");
@@ -201,6 +211,64 @@ test("Ein fehlender Tag im ersten Entwurf wird nachgebessert, nicht still versch
   assert.ok(r.ok, r.grund);
   assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*fehlt/);
   assert.equal((await plaene(id))[0].inhalt.tage.length, 7);
+});
+
+// Fynn, 26.10.2026: "die menüs vom menü plan sind immer sehr sehr ähnlich".
+// Das Modell sah nie, was es letzte Woche geplant hatte (lib/essplanVielfalt.ts).
+test("Abwechslung: die Anfrage traegt Kuechen, Saison und die Gerichte der Vorwoche — wer drei davon wiederholt, bessert nach", async () => {
+  const id = await konto({ ernaehrungVorlieben: { form: "vegetarisch", allergien: ["soja"] } });
+  // Andere Mittagessen als in planJson — sonst waeren es vier Gerichte mehr wie in der Vorwoche.
+  const ANDERE_MITTAGE = ["Reste vom Vorabend", "Tomatensuppe mit Brot", "Reste vom Vorabend", "Bulgursalat mit Gurke", "Reste vom Vorabend", "Ofenkartoffel mit Kräuterquark", "Randensalat mit Ei"];
+  const letzte = ["Pasta Primavera", "Kichererbsen-Tajine mit Couscous", "Rösti mit Spiegelei", "Bohnen-Enchiladas", "Kürbissuppe mit Brot", "Ratatouille mit Polenta", "Dal mit Basmatireis"];
+  const grundlage = { proteinZielG: 130, proteinHerkunft: "Test", tage: zeitraum.map((datum) => ({ datum, training: "Ruhetag", kcal: 2500, trinkenMinMl: 2200, trinkenMaxMl: 2500 })), fehlend: [] };
+  const { leseEntwurf, verschiebe } = await import("../lib/essplan.ts");
+  // Die Vorwoche: dieselbe Form, sieben Tage frueher (die Daten zaehlen dort nicht).
+  await speichereEssplan(id, { start: verschiebe(heute, -7), inhalt: leseEntwurf(JSON.parse(planJson({ abende: letzte, mittage: ANDERE_MITTAGE })), zeitraum).inhalt, grundlage, quelle: "automatisch" });
+
+  anfragen = [];
+  antworten = [planJson({ abende: [...letzte.slice(0, 3), ...ABENDE.slice(3)] }), planJson()];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "seite" });
+  assert.ok(r.ok, r.grund);
+  assert.equal(anfragen.length, 2, "der erste Entwurf wiederholte drei Abendessen");
+  const erste = text(anfragen[0]);
+  assert.match(erste, /<abwechslung>[\s\S]*Küchen dieser Woche: [^\\]+[\s\S]*Saison im [A-Z][a-zä]+, diese Woche im Mittelpunkt: [\s\S]*<\/abwechslung>/);
+  assert.doesNotMatch(erste.match(/Küchen dieser Woche: [^\\]+/)[0], /Japanisch|Chinesisch/, "Soja-Allergie: keine Kueche, die davon lebt");
+  assert.match(erste, /<vorwochen>[\s\S]*Mittag und Abend: [^\\]*Pasta Primavera[^\\]*Dal mit Basmatireis/);
+  assert.doesNotMatch(erste, /<vorwochen>[^<]*Reste vom Vorabend/, "Reste sind kein Gericht der Vorwoche");
+  assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*3 Gerichte wie in den letzten Wochen \(Pasta Primavera, Kichererbsen-Tajine mit Couscous, Rösti mit Spiegelei\)/);
+  assert.deepEqual(r.weich, [], "gespeichert ist der zweite, abwechslungsreiche Entwurf");
+  assert.equal(r.plan.inhalt.tage[0].mahlzeiten.find((m) => m.art === "abend").gericht, "Linsencurry mit Reis");
+
+  // Neu erstellt fuer DENSELBEN Starttag: der ersetzte Plan zaehlt als Vorwoche.
+  anfragen = [];
+  antworten = [planJson({ mittage: ["Reste vom Vorabend", "Minestrone", "Hummus-Teller mit Pita", "Caprese mit Brot"], abende: ["Pizza Margherita", "Gemüse-Paella", "Quiche mit Lauch", "Bohnen-Burrito", "Gefüllte Peperoni", "Spinatknödel", "Tomatenrisotto"] })];
+  const neu = await erstelleEssplan(id, { start: heute, quelle: "seite", anweisung: "anders bitte" });
+  assert.ok(neu.ok, neu.grund);
+  assert.equal(anfragen.length, 1, "nichts wiederholt, kein zweiter Entwurf");
+  assert.match(text(anfragen[0]), /<vorwochen>[\s\S]*Linsencurry mit Reis[\s\S]*Gemüse-Lasagne/, "der Plan, der ersetzt wird, steht mit drin");
+});
+
+test("Abwechslung: jeden Tag dasselbe Fruehstueck, jeden Mittag Reste — einmal nachbessern, mit Zahl im Befund", async () => {
+  const id = await konto();
+  anfragen = [];
+  const monoton = JSON.parse(planJson({ fruehstueck: ["Haferflocken mit Banane"] }));
+  for (const t of monoton.tage) t.mahlzeiten.find((m) => m.art === "mittag").gericht = "Reste vom Vorabend";
+  antworten = [JSON.stringify(monoton), planJson()];
+  const r = await erstelleEssplan(id, { start: heute, quelle: "seite" });
+  assert.ok(r.ok, r.grund);
+  assert.equal(anfragen.length, 2);
+  assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*Frühstück «Haferflocken mit Banane» an 7 Tagen/);
+  assert.match(text(anfragen[1]), /<nachbessern>[\s\S]*Reste an 7 Mittagen/);
+  assert.deepEqual(r.weich, []);
+
+  // Mit einem Wunsch geht der Wunsch vor: kein <nachbessern> "diesmal NICHT"
+  // gegen das, was er ausdruecklich wollte (Pruefer, 26.10.2026).
+  anfragen = [];
+  antworten = [JSON.stringify(monoton)];
+  const mitWunsch = await erstelleEssplan(id, { start: heute, quelle: "seite", anweisung: "jeden Morgen Haferflocken mit Banane" });
+  assert.ok(mitWunsch.ok, mitWunsch.grund);
+  assert.equal(anfragen.length, 1, "ein Entwurf, der dem Wunsch folgt, wird nicht nachgebessert");
+  assert.deepEqual(mitWunsch.weich, []);
 });
 
 test("Versand: Telegram bekommt die Kurzfassung mit Link, der Chat dieselbe — ohne Telegram die Mail mit allem", async () => {

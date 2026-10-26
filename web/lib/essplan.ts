@@ -5,8 +5,13 @@
 // Einmal pro Woche, an einem Tag, den der Athlet waehlt, ein praktischer Plan
 // fuer die sieben Tage ab diesem Tag: Fruehstueck, Mittag, Abend, Snacks mit
 // ungefaehren Portionen, ein Proteinziel pro Tag, die Trinkmenge und eine
-// Einkaufsliste. Einfach, ausgewogen, leicht wiederholbar — und auf SEIN
+// Einkaufsliste. Einfach, ausgewogen, abwechslungsreich — und auf SEIN
 // Training dieser Tage abgestimmt, nicht auf einen Durchschnittsmenschen.
+//
+// Bis zum 26.10.2026 hiess es "leicht wiederholbar", und der Prompt verlangte
+// Reste als Mittagessen und zwei bis drei Fruehstuecke im Wechsel — die Plaene
+// waren entsprechend Woche fuer Woche dieselben. Was dagegen hilft (Vorwochen,
+// Kuechen, Saison, Pruefung), steht in lib/essplanVielfalt.ts.
 //
 // ── WER HIER WAS ENTSCHEIDET ───────────────────────────────────────────────
 //
@@ -345,11 +350,22 @@ type Regel = {
   ausnahmen: string[];
   /** Das Wort DAVOR entkraeftet den Treffer ("vegane Wurst", "laktosefreie Milch"). */
   davor: string[];
+  /**
+   * Wie `davor`, aber nur als GANZES Wort. "sin" fuer "Chili sin Carne" ueber
+   * `davor` (Wortanfang) haette auch "sind" entkraeftet: "Gute Proteinquellen
+   * sind Poulet, Eier" ging bei einem Vegetarier durch (Pruefer, 26.10.2026).
+   */
+  davorWort?: string[];
+  /**
+   * Nur bei den Verdachts-Regeln (unten): was im Befund an das Modell geht,
+   * damit es weiss, wie es den Namen klarer macht.
+   */
+  hinweis?: string;
 };
 
 const t = (stamm: string, frei?: string[]): Muster => ({ stamm, art: "teil", ...(frei ? { frei } : {}) });
 const a = (stamm: string, frei?: string[]): Muster => ({ stamm, art: "anfang", ...(frei ? { frei } : {}) });
-const e = (stamm: string): Muster => ({ stamm, art: "ende" });
+const e = (stamm: string, frei?: string[]): Muster => ({ stamm, art: "ende", ...(frei ? { frei } : {}) });
 const w = (stamm: string): Muster => ({ stamm, art: "wort" });
 
 /** Woerter davor, die in JEDER Regel entkraeften. */
@@ -357,6 +373,36 @@ const DAVOR_IMMER = ["ohne", "kein", "keine", "keinen", "keiner", "statt", "anst
 
 const PFLANZ_VORSILBEN = ["soja", "tofu", "seitan", "vegan", "veggie", "vegi", "vegetar", "planted", "quorn", "pflanz", "erbsen", "linsen"];
 const PFLANZ_DAVOR = ["vegan", "vegetar", "veggie", "vegi", "pflanzlich", "planted", "quorn", "fleischlos"];
+/**
+ * Vorsilben, mit denen ein Fleischgericht pflanzlich ist ("Linsen-Bolognese",
+ * "Pilzgeschnetzeltes", "Kürbis-Burger") — mit dem Gemuese, das die Saison
+ * jede Woche in den Mittelpunkt stellt (lib/essplanVielfalt.ts).
+ */
+const GERICHT_PFLANZLICH = [
+  ...PFLANZ_VORSILBEN,
+  "gemuese",
+  "pilz",
+  "champignon",
+  "portobello",
+  "kichererbsen",
+  "bohnen",
+  "kuerbis",
+  "aubergine",
+  "zucchetti",
+  "zucchini",
+  "peperoni",
+  "spinat",
+  "randen",
+  "blumenkohl",
+  "broccoli",
+  "sellerie",
+  "suesskartoffel",
+  "halloumi",
+  "falafel",
+  "feta",
+  "quinoa",
+  "jackfruit",
+];
 
 const FLEISCH: Regel = {
   id: "fleisch",
@@ -390,6 +436,14 @@ const FLEISCH: Regel = {
     t("gelatine"),
     a("hack", PFLANZ_VORSILBEN),
     a("leber"),
+    // Gerichte, die es praktisch nur mit Fleisch gibt (26.10.2026, seit jede
+    // Woche andere Kuechen dazukommen). Was es auch vegetarisch gibt
+    // (Bolognese, Geschnetzeltes, Burger …), steht bei den VERDACHTS-Regeln.
+    t("saltimbocca"),
+    t("ossobuco"),
+    t("cevapcici"),
+    t("pekingente"),
+    t("pork"),
   ],
   // Fruchtfleisch, Kokosfleisch: Pflanze. Entkernt, Entsafter: fangen mit
   // "ent" an, nicht mit "ente". Fleischersatz: steht fuer das Gegenteil.
@@ -427,6 +481,12 @@ const FISCH: Regel = {
     t("seezunge"),
     t("barsch"),
     a("sushi", ["vegan", "vegi", "veggie", "avocado", "gurken", "tofu"]),
+    // Fisch, den der Name nicht zeigt: englische Sauce (Sardellen),
+    // Bonitoflocken, portugiesischer Stockfisch. Dashi steht beim Verdacht —
+    // Kombu-Dashi ist pflanzlich.
+    t("worcester"),
+    t("bonito"),
+    t("bacalhau"),
   ],
   ausnahmen: ["ersatz"],
   davor: ["vegan", "vegi", "veggie", "vegetar", "pflanzlich"],
@@ -488,6 +548,11 @@ const EI: Regel = {
     t("zopf"),
     t("brioche"),
     t("muffin"),
+    t("mienudel"),
+    t("okonomiyaki"),
+    t("kaiserschmarr"),
+    t("capuns"),
+    t("aioli"),
   ],
   // Eierschwaemmli sind Pfifferlinge. Eiersatz ist das Gegenteil. "Eiweiss"
   // ist Protein und faellt durch kein Muster (weder "ei" noch "eier...").
@@ -532,6 +597,10 @@ const LAKTOSE: Regel = {
     // faellt ohnehin ueber "milch" auf.
     t("zopf"),
     t("brioche"),
+    // Aus den Kuechen, die seit dem 26.10.2026 dazukommen. Tzatziki, Raita,
+    // Lassi und Béchamel gibt es auch ohne Milch — sie stehen beim Verdacht.
+    t("paneer"),
+    t("labne"),
   ],
   ausnahmen: ["ersatz", "butternuss", "butternut"],
   davor: ["laktosefrei", "milchfrei", "vegan", "pflanzlich"],
@@ -623,11 +692,45 @@ const GLUTEN: Regel = {
     t("waffel", GLUTEN_FREI),
     t("teig", GLUTEN_FREI),
     t("sojasauce"),
+    // Pasta, die nicht "Pasta" heisst, und Teigwaren der Kuechen, die seit
+    // dem 26.10.2026 jede Woche wechseln (lib/essplanVielfalt.ts):
+    // "Älplermagronen" und "Hörnli" fielen vorher durch kein Muster.
+    t("hoernli", GLUTEN_FREI),
+    t("magronen", GLUTEN_FREI),
+    t("makkaroni", GLUTEN_FREI),
+    t("maccheroni", GLUTEN_FREI),
+    t("tagliatelle", GLUTEN_FREI),
+    t("linguine", GLUTEN_FREI),
+    t("farfalle", GLUTEN_FREI),
+    t("rigatoni", GLUTEN_FREI),
+    t("pappardelle", GLUTEN_FREI),
+    t("cannelloni", GLUTEN_FREI),
+    t("tortiglioni", GLUTEN_FREI),
+    a("orzo"),
+    t("risoni"),
+    a("udon"),
+    a("ramen"),
+    e("naan"),
+    a("pita"),
+    t("chapati"),
+    t("gyoza"),
+    t("wonton"),
+    t("panko"),
+    t("paniert"),
+    t("panade"),
+    t("pizokel"),
+    t("capuns"),
+    t("hoisin"),
+    t("boerek"),
+    t("empanada"),
+    t("samosa"),
+    t("lahmacun"),
   ],
   // Brotaufstrich ist kein Brot, getoastete Kerne sind kein Toast,
   // Pastinaken und Tomatenpaste fallen durch kein Muster.
-  // Tortilla-Chips sind aus Mais.
-  ausnahmen: ["brotaufstrich", "getoastet", "tortillachip", "ersatz"],
+  // Tortilla-Chips sind aus Mais. Pitaya (auch Pitahaya) ist die
+  // Drachenfrucht.
+  ausnahmen: ["brotaufstrich", "getoastet", "tortillachip", "pitaya", "pitahaya", "ersatz"],
   davor: ["glutenfrei"],
 };
 
@@ -648,17 +751,23 @@ const NUESSE: Regel = {
     t("pesto"),
     t("studentenfutter"),
     t("nutella"),
+    // Baklava ist Nussgebaeck. Korma (oft mit Cashews gebunden) steht beim
+    // Verdacht.
+    t("baklava"),
   ],
   // Muskatnuss ist ein Gewuerz, Kokosnuss eine Steinfrucht, Butternuss ein
   // Kuerbis — und Erdnuesse haben ihre eigene Regel (Huelsenfrucht).
-  ausnahmen: ["muskatnuss", "kokosnuss", "erdnuss", "erdnuess", "butternuss", "ersatz"],
+  // Nüsslisalat ist Feldsalat: bis zum 26.10.2026 ein Fehlalarm, gefunden,
+  // weil die Saison (lib/essplanVielfalt.ts) ihn bei Nussallergie wegliess.
+  ausnahmen: ["muskatnuss", "kokosnuss", "erdnuss", "erdnuess", "butternuss", "nuessli", "ersatz"],
   davor: ["nussfrei"],
 };
 
 const ERDNUESSE: Regel = {
   id: "erdnuesse",
   label: "Erdnüsse",
-  muster: [t("erdnuss"), t("erdnuess"), t("peanut"), t("satay")],
+  // Gado-Gado: Erdnusssauce. Auch getrennt geschrieben ("Gado Gado").
+  muster: [t("erdnuss"), t("erdnuess"), t("peanut"), t("satay"), t("gadogado"), w("gado")],
   ausnahmen: ["ersatz"],
   davor: [],
 };
@@ -666,7 +775,7 @@ const ERDNUESSE: Regel = {
 const SOJA: Regel = {
   id: "soja",
   label: "Soja",
-  muster: [t("soja"), t("tofu"), t("tempeh"), t("edamame"), t("miso"), t("shoyu"), a("tamari"), t("teriyaki")],
+  muster: [t("soja"), t("tofu"), t("tempeh"), t("edamame"), t("miso"), t("shoyu"), a("tamari"), t("teriyaki"), t("hoisin"), t("ponzu"), w("natto")],
   ausnahmen: ["ersatz"],
   davor: ["sojafrei"],
 };
@@ -674,7 +783,25 @@ const SOJA: Regel = {
 const SESAM: Regel = {
   id: "sesam",
   label: "Sesam",
-  muster: [t("sesam"), t("tahin"), t("hummus"), t("halva"), t("halwa"), t("gomasio")],
+  // Baba Ganoush (auch Ghanoush, Ganousch, Ghanouj) wird mit Tahini gemacht,
+  // Za'atar und Furikake sind Gewuerzmischungen mit Sesam. "Za'atar"
+  // zerfaellt beim Lesen in "za" und "atar" ("Za'atar-Brot": "za" und
+  // "atarbrot") — deshalb auch der Wortanfang.
+  muster: [
+    t("sesam"),
+    t("tahin"),
+    t("hummus"),
+    t("halva"),
+    t("halwa"),
+    t("gomasio"),
+    t("anoush"),
+    t("anousch"),
+    t("anouj"),
+    t("zaatar"),
+    a("zatar"),
+    a("atar"),
+    t("furikake"),
+  ],
   ausnahmen: ["ersatz"],
   davor: ["sesamfrei"],
 };
@@ -696,6 +823,110 @@ const FORM_REGELN: Record<string, Regel[]> = {
   pescetarisch: [FLEISCH],
   vegetarisch: [FLEISCH, FISCH, MEERESFRUECHTE],
   vegan: [FLEISCH, FISCH, MEERESFRUECHTE, EI, TIERISCH_OHNE_FLEISCH],
+};
+
+// ── VERDACHT: GERICHTE, DEREN NAME DIE ZUTAT NUR NAHELEGT ──────────────────
+//
+// Seit dem 26.10.2026 kommen jede Woche andere Kuechen dazu
+// (lib/essplanVielfalt.ts), und mit ihnen Gerichte, deren Name die Zutat
+// nicht nennt: "Zürcher Geschnetzeltes", "Burrito", "Tzatziki". Hart
+// geprueft liessen sie korrekte Plaene scheitern — das Modell schreibt die
+// angepasste Fassung oft mit dem Hinweis HINTER dem Gericht ("Bolognese mit
+// Linsen", "Enchiladas mit Maistortillas", "Tzatziki aus laktosefreiem
+// Joghurt"), und dort greift weder `davor` noch `frei` (zwei unabhaengige
+// Pruefer, 26.10.2026). Faellt beides in beiden Entwuerfen an, gaebe es
+// diese Woche keinen Plan.
+//
+// Deshalb WEICH: einmal nachbessern, mit einem Hinweis, wie der Name klar
+// wird. Was tatsaechlich drin ist, nennt fast immer die Portion ("150 g
+// Rindshack") — und die prueft die harte Regel weiter.
+
+const FLEISCH_VERDACHT: Regel = {
+  id: "fleisch-verdacht",
+  label: "Fleisch",
+  muster: [
+    t("bolognese", GERICHT_PFLANZLICH),
+    w("carne"),
+    w("burger"),
+    e("burger", GERICHT_PFLANZLICH),
+    t("kebab", GERICHT_PFLANZLICH),
+    t("doener", GERICHT_PFLANZLICH),
+    t("gyros", GERICHT_PFLANZLICH),
+    t("souvlaki", GERICHT_PFLANZLICH),
+    t("geschnetzelt", GERICHT_PFLANZLICH),
+    t("gschnetzl", GERICHT_PFLANZLICH),
+    t("gschnaetzl", GERICHT_PFLANZLICH),
+    t("carbonara", GERICHT_PFLANZLICH),
+    a("cordon"),
+    t("capuns"),
+  ],
+  // Freiburger Vacherin, Salzburger Nockerl: Staedte, kein Burger.
+  // Gewuerzmischungen stehen auf der Einkaufsliste auch beim Tofu-Gyros.
+  ausnahmen: ["freiburger", "salzburger", "luxemburger", "gewuerz", "ersatz"],
+  davor: PFLANZ_DAVOR,
+  davorWort: ["sin"],
+  hinweis: "klingt nach Fleisch — ist es vegetarisch, sag es im Namen («Linsen-Bolognese», «Pilz-Geschnetzeltes»)",
+};
+
+const GLUTEN_VERDACHT: Regel = {
+  id: "gluten-verdacht",
+  label: "Gluten",
+  muster: [t("burrito", ["mais"]), t("quesadilla", ["mais"]), t("fajita", ["mais"]), t("enchilada", ["mais"]), t("fruehlingsroll", GLUTEN_FREI)],
+  ausnahmen: ["bowl", "gewuerz", "ersatz"],
+  davor: ["glutenfrei"],
+  hinweis: "klingt nach Weizenfladen — sonst im Namen sagen («Mais-Enchiladas», «Burrito-Bowl»)",
+};
+
+const MILCH_VERDACHT_MUSTER: Muster[] = [t("tzatziki", JOGHURT_FREI), t("zaziki", JOGHURT_FREI), t("tsatsiki", JOGHURT_FREI), t("raita", JOGHURT_FREI), e("lassi", JOGHURT_FREI), t("bechamel", MILCH_FREI)];
+
+const LAKTOSE_VERDACHT: Regel = {
+  id: "laktose-verdacht",
+  label: "Laktose",
+  muster: MILCH_VERDACHT_MUSTER,
+  ausnahmen: ["ersatz"],
+  davor: ["laktosefrei", "milchfrei", "vegan", "pflanzlich"],
+  hinweis: "klingt nach Milch — sonst im Namen sagen («laktosefreies Tzatziki», «Hafer-Béchamel»)",
+};
+
+const TIERISCH_VERDACHT: Regel = {
+  id: "tierisch-verdacht",
+  label: "Tierisches",
+  muster: MILCH_VERDACHT_MUSTER,
+  ausnahmen: ["ersatz"],
+  davor: ["vegan", "pflanzlich"],
+  hinweis: "klingt nach Milch — ist es vegan, sag es im Namen («Soja-Tzatziki», «Hafer-Béchamel»)",
+};
+
+const FISCH_VERDACHT: Regel = {
+  id: "fisch-verdacht",
+  label: "Fisch",
+  muster: [t("dashi", ["kombu", "shiitake", "pilz", "vegan"])],
+  ausnahmen: ["ersatz"],
+  davor: ["vegan", "vegetar", "pflanzlich"],
+  hinweis: "Dashi wird meist mit Bonito gekocht — ist es Kombu-Dashi, sag es im Namen",
+};
+
+const NUESSE_VERDACHT: Regel = {
+  id: "nuesse-verdacht",
+  label: "Nüsse",
+  muster: [t("korma")],
+  ausnahmen: ["ersatz"],
+  davor: ["nussfrei"],
+  hinweis: "Korma wird oft mit Cashews oder Mandeln gebunden — sonst «nussfreies Korma»",
+};
+
+const ALLERGIE_VERDACHT: Record<string, Regel[]> = {
+  laktose: [LAKTOSE_VERDACHT],
+  gluten: [GLUTEN_VERDACHT],
+  nuesse: [NUESSE_VERDACHT],
+  fisch: [FISCH_VERDACHT],
+};
+
+const FORM_VERDACHT: Record<string, Regel[]> = {
+  alles: [],
+  pescetarisch: [FLEISCH_VERDACHT],
+  vegetarisch: [FLEISCH_VERDACHT, FISCH_VERDACHT],
+  vegan: [FLEISCH_VERDACHT, FISCH_VERDACHT, TIERISCH_VERDACHT],
 };
 
 /** Klein, Umlaute ausgeschrieben, Bindestriche in Zusammensetzungen geschlossen ("Soja-Joghurt" = "sojajoghurt"). */
@@ -742,7 +973,7 @@ function treffer(regel: Regel, text: string): string | null {
     if (FREI_ADJEKTIV.test(wort)) continue;
     if (regel.ausnahmen.some((x) => wort.includes(x))) continue;
     const vorher = i > 0 ? ws[i - 1] : "";
-    if (vorher && (DAVOR_IMMER.includes(vorher) || regel.davor.some((d) => vorher.startsWith(d)))) continue;
+    if (vorher && (DAVOR_IMMER.includes(vorher) || regel.davor.some((d) => vorher.startsWith(d)) || regel.davorWort?.includes(vorher))) continue;
     for (const m of regel.muster) {
       if (!passt(m, wort)) continue;
       // Eine Vorsilbe VOR dem Stamm macht es zu etwas anderem (Hafer-Milch,
@@ -798,17 +1029,23 @@ function pruefTexte(inhalt: EssplanInhalt): { wo: string; text: string }[] {
  * "hart" = Form und Allergien: ein solcher Plan geht nie raus. "weich" = was
  * er nicht mag: einmal nachbessern lassen, aber daran allein scheitert kein
  * Plan — die Stichworte aus Freitext treffen auch mal daneben (Olive gegen
- * Olivenoel), und ein Plan mit Olivenoel ist besser als keiner.
+ * Olivenoel), und ein Plan mit Olivenoel ist besser als keiner. Ebenfalls
+ * "weich": ein Gericht, dessen Name die Zutat nur nahelegt (VERDACHT oben).
  */
 export function verstoesse(inhalt: EssplanInhalt, v: ErnaehrungVorlieben | null | undefined): Verstoss[] {
   if (!v) return [];
   const harte: Regel[] = [...(FORM_REGELN[v.form ?? "alles"] ?? []), ...(v.allergien ?? []).flatMap((id) => ALLERGIE_REGELN[id] ?? [])];
+  const verdacht: Regel[] = [...(FORM_VERDACHT[v.form ?? "alles"] ?? []), ...(v.allergien ?? []).flatMap((id) => ALLERGIE_VERDACHT[id] ?? [])];
   const stich = abneigungsStichworte(v.abneigungen);
   const out: Verstoss[] = [];
   for (const { wo, text } of pruefTexte(inhalt)) {
     for (const r of harte) {
       const wort = treffer(r, text);
       if (wort) out.push({ art: "hart", regel: r.label, wort, wo });
+    }
+    for (const r of verdacht) {
+      const wort = treffer(r, text);
+      if (wort) out.push({ art: "weich", regel: r.hinweis ?? r.label, wort, wo });
     }
     const ws = woerter(text);
     for (const s of stich) {
@@ -1027,6 +1264,15 @@ export function ohneDoppeltenWettkampf(training: string): string {
 
 // ── PROMPT UND SCHEMA ───────────────────────────────────────────────────────
 
+/**
+ * Die Abwechslung als Zahlen (Entscheid Fynn, 26.10.2026) — der Prompt nennt
+ * sie, vielfaltBefunde() in lib/essplanVielfalt.ts prueft sie. Hier und nicht
+ * dort, weil ESSPLAN_SYSTEM sie beim Laden braucht.
+ */
+export const RESTE_MITTAG_MAX = 3;
+export const FRUEHSTUECK_GLEICH_MAX = 2;
+export const VORWOCHEN_GLEICH_MAX = 2;
+
 export const ESSPLAN_SCHEMA = {
   type: "object",
   properties: {
@@ -1044,7 +1290,7 @@ export const ESSPLAN_SCHEMA = {
               type: "object",
               properties: {
                 art: { type: "string", enum: [...MAHLZEIT_ARTEN] },
-                gericht: { type: "string", description: "Name des Gerichts, kurz." },
+                gericht: { type: "string", description: "Nur der Name des Gerichts, kurz (bis etwa acht Woerter), ohne Mengen — die stehen in portion." },
                 portion: { type: "string", description: "Ungefaehre Mengen in Alltagseinheiten (g, ml, Stueck, EL)." },
                 proteinG: { type: ["integer", "null"], description: "Geschaetztes Protein dieser Mahlzeit in g." },
                 zeitpunkt: { type: ["string", "null"], description: "Nur wenn es zaehlt, z.B. 'vor dem Training', '2 h vor dem Longrun'." },
@@ -1098,6 +1344,10 @@ export const ESSPLAN_SYSTEM = [
   "GRUNDLAGE: sein Ziel, seine Körperdaten, sein Training dieser sieben Tage, seine Essensvorlieben, Allergien, sein Budget und seine verfügbare Kochzeit — alles steht unten.",
   "",
   "JE TAG: Frühstück, Mittagessen, Abendessen und ein bis zwei Snacks, jede Mahlzeit mit ungefährer Portion in Alltagsmengen (g, ml, Stück, Esslöffel) und dem geschätzten Protein.",
+  // Im Plan vom 26.10.2026 stand bei 5 von 7 Abendessen das Selbstgespraech
+  // des Modells im Namen (lib/essplanVielfalt.ts, selbstgespraech). Ohne
+  // Beispiele formuliert: ein zitiertes Verbot kommt sonst als Text zurueck.
+  "Schreib nur das Ergebnis: keine Überlegungen, Korrekturen oder Alternativen in einem Feld — entscheide dich vorher. «gericht» ist nur der Name (bis etwa acht Wörter), die Mengen stehen in «portion».",
   "",
   "VERBINDLICH (gerechnet, nicht von dir):",
   "- Das Proteinziel pro Tag: über den Tag verteilen (je Hauptmahlzeit etwa 25-40 g); die Summe eines Tages soll es ungefähr treffen.",
@@ -1115,9 +1365,19 @@ export const ESSPLAN_SYSTEM = [
   "- Keine Nahrungsergänzungsmittel und kein Proteinpulver, ausser der Kontext sagt, dass er es schon nimmt.",
   "- Kein Kaloriendefizit, wenn unter «## Energieverfuegbarkeit» ein Verdacht oder eine Massnahme steht. Ein Defizit nur, wenn sein Ziel ausdrücklich Gewichtsverlust ist — dann höchstens rund 300-500 kcal an Ruhetagen, nie an harten Tagen.",
   "",
-  "EINFACH, AUSGEWOGEN, LEICHT WIEDERHOLBAR:",
-  "- Wenige Grundrezepte, die sich wiederholen dürfen: zwei bis drei Frühstücke im Wechsel, Reste vom Abendessen als Mittagessen am nächsten Tag, ein Vorkoch-Tag.",
-  "- Zutaten aus einem normalen Schweizer Supermarkt, saisonal. Schweizer Begriffe (Poulet, Rahm, Quark, Rüebli).",
+  // Bis zum 26.10.2026 stand hier "LEICHT WIEDERHOLBAR" mit "zwei bis drei
+  // Frühstücke im Wechsel, Reste vom Abendessen als Mittagessen am nächsten
+  // Tag" — und so sahen die Pläne aus, Woche für Woche (Messung und
+  // Entscheid in lib/essplanVielfalt.ts). Die Zahlen hier sind dieselben, die
+  // vielfaltBefunde() prüft.
+  "ABWECHSLUNGSREICH, EINFACH, AUSGEWOGEN:",
+  "- Abendessen: sieben verschiedene Gerichte. Dieselbe Verbindung aus Proteinquelle und Beilage höchstens einmal pro Woche.",
+  `- Mittagessen: höchstens ${RESTE_MITTAG_MAX} aus Resten — und dann umgewandelt statt aufgewärmt: einmal kochen, zweimal anders essen (das Ofengemüse vom Abend wird zum lauwarmen Salat, übrige Linsen zur Suppe). Wer wenig Zeit hat, kocht Grundzutaten vor (Reis, Linsen, Ofengemüse) und kombiniert sie jeden Tag anders.`,
+  `- Frühstück: mindestens vier verschiedene, keines öfter als ${FRUEHSTUECK_GLEICH_MAX}-mal. Dasselbe Grundrezept mit anderem Obst oder Topping ist dasselbe Frühstück (Haferflocken mit Banane und Haferflocken mit Apfel sind eines). Vor harten oder langen Einheiten trotzdem leicht verdaulich.`,
+  "- Snacks abwechseln, nicht jeden Tag derselbe.",
+  `- <vorwochen> zeigt, was in den letzten Plänen stand: davon höchstens ${VORWOCHEN_GLEICH_MAX} Hauptmahlzeiten übernehmen, alles andere neu — auch nicht dasselbe unter anderem Namen. Beim Frühstück mindestens zwei, die dort nicht vorkommen.`,
+  "- <abwechslung> nennt die Küchen dieser Woche und was Saison hat: aus jeder dieser Küchen mindestens ein Abendessen, die übrigen Abende frei. Die Gemüse und Früchte im Mittelpunkt kommen in der Woche vor, die übrigen aus der Saison nach Belieben. Ein <wunsch> geht vor.",
+  "- Zutaten aus einem normalen Schweizer Supermarkt, auch für die fremden Küchen — nichts aus Spezialgeschäften. Schweizer Begriffe (Poulet, Rahm, Quark, Rüebli).",
   "- Budget und Kochzeit ernst nehmen: bei «knapp» Hülsenfrüchte, Haferflocken, saisonales Gemüse, Eigenmarken; bei «bis 15 Min.» nichts, was länger als 15 Minuten aktiv dauert — lieber vorkochen.",
   "- Training: vor einer harten oder langen Einheit leicht verdauliche Kohlenhydrate (2-3 h vorher eine Mahlzeit, sonst ein Snack), danach Protein plus Kohlenhydrate. Im Feld zeitpunkt steht, wann eine Mahlzeit zum Training gehört.",
   "",
@@ -1178,6 +1438,8 @@ export function baueAnfrage(p: {
   anweisung?: string | null;
   /** Befunde des ersten Entwurfs, falls es ein zweiter Versuch ist. */
   nachbessern?: string[];
+  /** <abwechslung> und <vorwochen> aus lib/essplanVielfalt.ts (abwechslungBlock). */
+  abwechslung?: string;
 }): string {
   const g = p.grundlage;
   const zeilen = [
@@ -1226,6 +1488,7 @@ export function baueAnfrage(p: {
     personen > 1
       ? `<haushalt>\nEs essen ${personen} Personen mit: der Athlet und ${personen - 1} weitere. Einkaufsliste und fuerAlle gelten für alle ${personen}; portion, proteinG, Energie und Proteinziel für den Athleten.\n</haushalt>`
       : "",
+    p.abwechslung?.trim() ?? "",
     p.anweisung?.trim() ? `<wunsch>\n${p.anweisung.trim().slice(0, MAX_ANWEISUNG)}\n</wunsch>` : "",
     p.nachbessern && p.nachbessern.length > 0
       ? `<nachbessern>\nDer erste Entwurf verstiess dagegen — diesmal NICHT:\n${p.nachbessern.map((x) => `- ${x}`).join("\n")}\n</nachbessern>`
@@ -1451,7 +1714,7 @@ export function angebotText(): string {
   return [
     "**Neu: dein Ernährungsplan für die Woche**",
     "",
-    "Ich kann dir ab sofort einmal pro Woche einen Essplan für die nächsten sieben Tage schicken — abgestimmt auf dein Training: mehr Kohlenhydrate vor den langen und harten Einheiten, weniger an Ruhetagen. Mit Frühstück, Mittag, Abend und Snacks samt Portionen, einem Proteinziel pro Tag, wie viel du trinken solltest, und einer Einkaufsliste. Einfach, ausgewogen und leicht wiederholbar.",
+    "Ich kann dir ab sofort einmal pro Woche einen Essplan für die nächsten sieben Tage schicken — abgestimmt auf dein Training: mehr Kohlenhydrate vor den langen und harten Einheiten, weniger an Ruhetagen. Mit Frühstück, Mittag, Abend und Snacks samt Portionen, einem Proteinziel pro Tag, wie viel du trinken solltest, und einer Einkaufsliste. Einfach, ausgewogen und jede Woche anders.",
     "",
     "Willst du das? Dann sag einfach **ja** — ich schicke ihn dir jeweils am Montagmorgen, oder an einem anderen Tag, wenn du mir sagst, welcher dir besser passt. Danach frage ich dich kurz, was du isst und was nicht: vegi, vegan, Allergien, was du gar nicht magst, Budget und Kochzeit.",
     "",

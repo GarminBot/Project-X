@@ -229,6 +229,80 @@ test("Sesam, Soja, Fisch, Meeresfruechte", () => {
   sauber(["Muschelnudeln", "Austernpilze"], { allergien: ["meeresfruechte"] });
 });
 
+// Seit dem 26.10.2026 kommen jede Woche andere Kuechen dazu
+// (lib/essplanVielfalt.ts) — und mit ihnen Gerichte, deren Name die Zutat
+// nicht nennt. Zwei Arten:
+//   - HART, was es praktisch nur mit der Zutat gibt (Tagliatelle, Naan,
+//     Paneer, Saltimbocca) — wie bisher "Spaghetti".
+//   - WEICH (Verdacht), was es auch angepasst gibt (Bolognese, Burrito,
+//     Tzatziki): das Modell schreibt den Hinweis oft HINTER das Gericht
+//     ("Bolognese mit Linsen"), und hart geprueft gaebe es dann keinen Plan
+//     (zwei Pruefer, 26.10.2026).
+// Gegen alle 21 Plaene der Produktion (mit den echten Angaben) loesten die
+// neuen Muster keinen einzigen harten Befund aus.
+const verdacht = (texte, v, regel) => {
+  for (const t of texte) {
+    assert.deepEqual(hart(t, v), [], `«${t}» ist kein harter Befund (${JSON.stringify(v)})`);
+    const w = weich(t, v);
+    assert.ok(w.length > 0, `«${t}» haette einen Verdacht geben muessen (${JSON.stringify(v)})`);
+    if (regel) assert.ok(w.some((x) => regel.test(x.regel)), `«${t}»: erwartet ${regel}, bekam ${w.map((x) => x.regel).join(" | ")}`);
+  }
+};
+const ganzSauber = (texte, v) => {
+  for (const t of texte) assert.deepEqual(m.verstoesseImText(t, v), [], `weder hart noch Verdacht bei «${t}» (${JSON.stringify(v)})`);
+};
+
+test("Gerichte, deren Name die Zutat nicht nennt: Fleisch — hart nur, was es nur mit Fleisch gibt", () => {
+  const v = { form: "vegetarisch" };
+  verstoss(["Saltimbocca", "Ossobuco", "Cevapcici", "Peking-Ente", "Pulled Pork"], v, "Fleisch");
+  verdacht(
+    ["Spaghetti Bolognese", "Chili con Carne", "Hamburger", "Cheeseburger", "Burger", "Döner", "Gyros-Teller", "Souvlaki", "Zürcher Geschnetzeltes", "Gschnetzlets mit Rösti", "Zürcher Gschnätzlets", "Cordon bleu", "Capuns", "Spaghetti Carbonara", "Bolognese mit Linsen"],
+    v,
+    /klingt nach Fleisch/,
+  );
+  ganzSauber(
+    ["Linsen-Bolognese", "Gemüse-Bolognese", "Kürbis-Bolognese", "vegetarische Bolognese", "Chili sin Carne", "Veggie Burger", "Randenburger", "Halloumi-Burger", "Portobello-Burger", "Burgerbrötchen", "Pilzgeschnetzeltes", "Champignon-Geschnetzeltes", "Soja-Geschnetzeltes", "Halloumi-Souvlaki", "Zucchetti-Carbonara", "Falafel-Döner", "Gyros-Gewürz", "Käsefondue mit Freiburger Vacherin", "Salzburger Nockerl", "Beefsteaktomaten"],
+    v,
+  );
+});
+
+test("Gerichte, deren Name die Zutat nicht nennt: 'sin' entkraeftet nur als ganzes Wort", () => {
+  // Der Pruefer fand es: mit "sin" als Wortanfang ging "sind Poulet" bei einem Vegetarier durch.
+  verstoss(["Gute Proteinquellen sind Poulet, Eier und Quark", "Ideal sind Rindfleisch und Reis"], { form: "vegetarisch" }, "Fleisch");
+  verstoss(["Sinnvoll: Pouletbrust mit Reis"], { form: "pescetarisch" }, "Fleisch");
+});
+
+test("Gerichte, deren Name die Zutat nicht nennt: Gluten — Mais-Tortillas, Bowls und Gewürz nur als Verdacht oder gar nicht", () => {
+  const v = { allergien: ["gluten"] };
+  verstoss(
+    ["Älplermagronen", "Hörnli mit Ghackets", "Tagliatelle", "Rigatoni al forno", "Orzo-Salat", "Udon-Suppe", "Ramen", "Knoblauch-Naan", "Pitabrot", "Pita mit Falafel", "Gyoza", "Panko-Poulet", "paniertes Schnitzel", "Pizokel", "Börek", "Samosas", "Mie-Nudeln"],
+    v,
+    "Gluten",
+  );
+  verdacht(["Bohnen-Burrito", "Quesadilla", "Fajitas", "Enchiladas mit Maistortillas", "Burrito Bowl mit Reis", "Frühlingsrollen"], v, /Weizenfladen/);
+  ganzSauber(["Burrito-Bowl", "Fajita-Bowl", "Mais-Enchiladas", "Fajita-Gewürz", "Pitaya", "glutenfreie Tagliatelle", "glutenfreie Hörnli", "Reispapier-Frühlingsrollen", "Glasnudeln", "Reisnudeln"], v);
+});
+
+test("Gerichte, deren Name die Zutat nicht nennt: Laktose, Ei, Fisch, Nüsse, Erdnüsse, Soja, Sesam", () => {
+  verstoss(["Paneer Tikka", "Labneh"], { allergien: ["laktose"] }, "Laktose");
+  verdacht(["Gurken-Raita", "Tzatziki", "Zaziki", "Tsatsiki", "Mango-Lassi", "Béchamel", "Tzatziki aus laktosefreiem Joghurt"], { allergien: ["laktose"] }, /klingt nach Milch/);
+  ganzSauber(["Soja-Tzatziki", "veganes Tzatziki", "laktosefreie Béchamel", "Hafer-Béchamel"], { allergien: ["laktose"] });
+  verstoss(["Paneer"], { form: "vegan" }, "Tierisches");
+  verdacht(["Tzatziki", "Béchamel mit Hafermilch"], { form: "vegan" }, /ist es vegan/);
+  ganzSauber(["Hafer-Béchamel", "Kokos-Raita"], { form: "vegan" });
+  verstoss(["Mie-Nudeln", "Okonomiyaki", "Kaiserschmarrn", "Capuns", "Patatas bravas mit Aioli"], { allergien: ["ei"] }, "Ei");
+  verstoss(["Worcestershiresauce", "Misosuppe mit Bonitoflocken", "Bacalhau à Brás"], { allergien: ["fisch"] }, "Fisch");
+  verdacht(["Miso-Dashi"], { allergien: ["fisch"] }, /Bonito/);
+  ganzSauber(["Misosuppe mit Kombu-Dashi"], { form: "vegetarisch" });
+  verstoss(["Baklava"], { allergien: ["nuesse"] }, "Nüsse");
+  verdacht(["Gemüse-Korma"], { allergien: ["nuesse"] }, /Cashews/);
+  ganzSauber(["nussfreies Korma", "Nüsslisalat mit Ei", "Nüsslisalat"], { allergien: ["nuesse"] });
+  verstoss(["Gado-Gado", "Gado Gado"], { allergien: ["erdnuesse"] }, "Erdnüsse");
+  verstoss(["Hoisin-Sauce", "Ponzu", "Natto"], { allergien: ["soja"] }, "Soja");
+  verstoss(["Baba Ganoush", "Baba Ghanoush", "Baba Ganousch", "Baba Ghanouj", "Za'atar-Brot", "Zaatar", "Zatar-Brot", "Furikake"], { allergien: ["sesam"] }, "Sesam");
+  sauber(["Katar-Reis", "Ananas"], { allergien: ["sesam"] });
+});
+
 test("Ohne Angaben prueft nichts — 'alles' auch nicht", () => {
   assert.deepEqual(m.verstoesseImText("Pouletbrust mit Parmesan", null), []);
   assert.deepEqual(m.verstoesseImText("Pouletbrust mit Parmesan", { form: "alles" }), []);

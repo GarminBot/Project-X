@@ -13,8 +13,9 @@
 // Kostenschleife, und ein Plan mit Allergen geht nie raus.
 //
 // Nur "weiche" Befunde (was er nicht mag, aus Freitext geraten; ein Tag, der
-// das Proteinziel verfehlt) lassen einen Plan nicht scheitern: bleibt der
-// zweite Entwurf schlechter, gilt der erste.
+// das Proteinziel verfehlt; zu wenig Abwechslung, lib/essplanVielfalt.ts)
+// lassen einen Plan nicht scheitern: bleibt der zweite Entwurf schlechter,
+// gilt der erste.
 //
 // ── WIE LANGE DAS DAUERT ────────────────────────────────────────────────────
 //
@@ -33,8 +34,9 @@ import { darfProaktiv } from "./budget";
 import { buildContext } from "./nutritionStore";
 import { getAthleteProfile } from "./repo";
 import { ladeEssplanGrundlage } from "./essplanGrundlage";
-import { merkeEssplanSpur, speichereEssplan, type EssplanZeile } from "./essplanRepo";
+import { ladeVorwochenPlaene, merkeEssplanSpur, speichereEssplan, type EssplanZeile } from "./essplanRepo";
 import { baueAnfrage, ESSPLAN_SCHEMA, ESSPLAN_SYSTEM, leseEntwurf, planPersonen, planZeitraum, proteinBefunde, verstoesse, type Verstoss } from "./essplan";
+import { abwechslungBlock, vielfaltBefunde } from "./essplanVielfalt";
 
 export type EssplanQuelle = "automatisch" | "seite" | "coach";
 
@@ -91,11 +93,15 @@ export async function erstelleEssplan(
   const routing = await routeFuerAthlet(userId, "essplan", entscheid.budget, { fremdErlaubt: true });
   if (!schluesselVorhanden(routing.model)) return fehlschlag(`Kein Zugang zum Modell (${routing.model}).`, false);
 
-  const [grundlage, kontext] = await Promise.all([
+  const [grundlage, kontext, vorwochen] = await Promise.all([
     ladeEssplanGrundlage(userId, profile, opts.start),
     buildContext(userId, routing.kontextVoll ? "voll" : "knapp"),
+    ladeVorwochenPlaene(userId, opts.start),
   ]);
   const vorlieben = profile.ernaehrungVorlieben;
+  // Was er zuletzt gegessen hat, welche Kuechen diese Woche dran sind und was
+  // Saison hat (lib/essplanVielfalt.ts) — fuer beide Entwuerfe derselbe Block.
+  const abwechslung = abwechslungBlock({ start: opts.start, userId, vorlieben, vorwochen });
   const zeitraum = planZeitraum(opts.start);
   const modelle = [routing.model, rueckfallModellFuer(routing.model)].filter((m, i, a): m is string => Boolean(m) && a.indexOf(m) === i);
 
@@ -118,7 +124,7 @@ export async function erstelleEssplan(
         inhalt: [
           {
             art: "text",
-            text: `<athlete_context>\n${kontext}\n</athlete_context>\n\n${baueAnfrage({ start: opts.start, grundlage, vorlieben, anweisung: opts.anweisung, nachbessern })}`,
+            text: `<athlete_context>\n${kontext}\n</athlete_context>\n\n${baueAnfrage({ start: opts.start, grundlage, vorlieben, anweisung: opts.anweisung, nachbessern, abwechslung })}`,
           },
         ],
       });
@@ -138,7 +144,15 @@ export async function erstelleEssplan(
       continue;
     }
 
-    const befunde = [...verstoesse(gelesen.inhalt, vorlieben), ...proteinBefunde(gelesen.inhalt, grundlage.proteinZielG)];
+    const befunde = [
+      ...verstoesse(gelesen.inhalt, vorlieben),
+      ...proteinBefunde(gelesen.inhalt, grundlage.proteinZielG),
+      // Mit einem Wunsch ("jeden Morgen Haferflocken", "nochmal dieselben
+      // Abendessen") prueft die Abwechslung nicht nach: der Prompt sagt
+      // "Ein <wunsch> geht vor", und ein <nachbessern> "diesmal NICHT" hiesse
+      // das Gegenteil (Pruefer, 26.10.2026).
+      ...(opts.anweisung?.trim() ? [] : vielfaltBefunde(gelesen.inhalt, vorwochen)),
+    ];
     const harte = befunde.filter((x) => x.art === "hart");
     const weiche = befunde.filter((x) => x.art === "weich");
     if (harte.length > 0) {
