@@ -70,6 +70,10 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
   - **Ein Sportwechsel räumt das Skelett auf** (in `updateAthleteProfile`, dem einzigen Schreibweg): der feste Termin einer abgelegten Sportart fällt weg, erkannt an der Sportart oder am Hinweis. Andere Rollen behalten die Struktur. Triathlon betreibt Laufen und Rad weiter, Rad und MTB gelten als dasselbe.
   - **Der Batch-Weg** (nur Anthropic) wendet sein Ergebnis an und stösst bei einem harten Verstoss einmal den Direktweg mit Zweitversuch an.
   - **„Von vorne beginnen“ nimmt das Wochenskelett mit** (`resetCoachKnowledge`) — sonst erzwingt die Normalisierung alte Fixtermine (Noes MX-Dienstag nach dem Neustart am 26.09.).
+- **Eine abgelaufene Probezeit ist ein Zustand, kein Fehler (27.10.2026, Fynn: „Das darf ja kein fehler auslösen wenn jemand sein probeabo nicht verlängert“):** Jede Absage von `darfProaktiv` (Probezeit, Notbremse, Gesamtgrenze) heisst in einem Hintergrund-Lauf „ausgesetzt“ oder „übersprungen“, nie „fehler“. Die Budget-Grenzen meldet der Watchdog selbst. Regeln, die man sonst verletzt:
+  - **Erst fragen, dann eine knappe Ressource belegen.** Der Planlauf hat EINEN Neuaufbau-Platz je Durchgang und sortiert nach dem ältesten Versuch, und eine Absage stempelt keinen Versuch. Kam sie erst im Neuaufbau, belegte dasselbe abgelaufene Konto den Platz in jedem Lauf (Glen, 23.–27.10.: Christof, Alain und Noe warteten). Deshalb fragt die Route `darfProaktiv(userId, "plan")` vor `entscheideLaufAktion` (`neuaufbauErlaubt`), die Essplan-Runde vor dem Anstoss am Versandtag.
+  - **Ergebnisse tragen `ausgesetzt: true`** (`PlanRegenerationResult`, `BriefingResult`). Der Status des Morgengrusses kommt nur aus `briefingStatusAus` (lib/proactive.ts), und die Läufe zählen nur „fehler“.
+  - Wächter: `tests/probezeitKeinFehler.test.mjs`.
 - **Zentraler Sync statt Duplikation:** `web/lib/sync.ts` bündelt die komplette Sync-Logik (Strava, Whoop, Oura, Garmin) für drei Aufrufer: automatischer Sync beim Dashboard-Laden (`app/page.tsx`, gedrosselt auf max. alle 5 Min. via `connections.lastSyncedAt`, Migration `0005`), den "Alle Aktivitäten aktualisieren"-Button im Dashboard (erzwingt Sync unabhängig vom Zeitfenster) und die einzelnen "Jetzt synchronisieren"-Buttons auf `/verbindungen`. Nach jedem erfolgreichen Sync mit neuen Aktivitäten läuft automatisch `sendPostWorkoutFeedback` (unten).
 - **Garmin läuft über unoffizielles Login (Benutzername/Passwort), nicht über das offizielle Developer Program:** `web/lib/garminConnect.ts` nutzt das npm-Paket `garmin-connect-sdk` (reverse engineered, MIT-lizenziert) statt auf Garmins seit Monaten ausstehende Bewerbungs-Freigabe zu warten — direkt vom Nutzer gewünscht, abgeleitet aus seinem privaten, bereits funktionierenden Python-MCP-Server (`MCP/`-Ordner, NICHT Teil dieses Repos, siehe `.gitignore` — enthält ein echtes Login-Passwort im Klartext). Anders als die private MCP-Referenz (ein Garmin-Konto pro Prozess/Deployment) ist die Integration hier NUTZERWEISE: `DbTokenStorage` (eine `TokenStorage`-Implementierung des SDK) speichert die von Garmin nach dem Login ausgestellten Session-Tokens verschlüsselt im bestehenden Vault (`connections.accessTokenEnc`, wie bei Strava/Whoop/Oura) — das Passwort selbst wird NIE gespeichert, nur einmalig beim Verbinden verwendet. Verbinden läuft über ein normales Formular auf `/verbindungen` (POST an `connectGarminAction`, kein OAuth-Redirect), das offizielle OAuth2/PKCE-Verfahren (`web/lib/garmin.ts`) bleibt unverändert liegen, falls Garmins Bewerbung doch noch durchkommt. **2FA/MFA wird unterstützt** (Session fünfzehn, siehe unten): der Verbinden-Vorgang fragt bei aktiviertem Zwei-Faktor-Konto einen zweiten Schritt (Code-Eingabe auf `/verbindungen`) ab, `lib/garminAuth.ts` reimplementiert dafür den SSO-Handshake eigenständig. **Bewusster Sicherheits-Trade-off, dem Nutzer explizit mitgeteilt:** ein Passwort-Login gegen eine unoffizielle/reverse-engineerte API ist riskanter als ein offizielles OAuth-Token (kein Widerruf möglich, Garmins Anti-Bot-Systeme können Konten bei zu vielen Login-Versuchen sperren/ratenlimitieren — im Live-Test dieser Session tatsächlich nach 2 Fehlversuchen ausgelöst, `GarminRateLimitError`) — akzeptabel für einen Freundes-Test, nicht unbegrenzt skalierbar.
 - **Proaktive Rückmeldung nach dem Training:** jede neue, noch nicht kommentierte Aktivität (`activities.coachNote`, bereits vorhandene aber bis dahin ungenutzte Spalte) bekommt nach dem Sync automatisch eine kurze Coach-Einordnung (Bezug zu Ziel/Plan/Readiness, Hinweise zu Ernährung/Flüssigkeit/Dehnen) — `sendPostWorkoutFeedback` in `lib/sync.ts`, Sonnet-Einzelaufruf pro Aktivität, wird per Telegram/WhatsApp verschickt falls verbunden UND immer als Coach-Nachricht persistiert, damit sie auch im Web-Chat sichtbar ist. Nur für Aktivitäten der letzten 2 Tage (`getUncoachedRecentActivities`), damit kein Rückstau an alten Aktivitäten geflutet wird.
@@ -214,7 +218,7 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 - **Hosting:** Vercel Pro, Region `fra1` (dieselbe Seite wie die Datenbank). App unter **app.sniixx.com** (alte App-Pfade auf sniixx.com leiten mit 307 dorthin).
 - **Marketing-Website:** eigenes Vercel-Projekt aus `site/`, statischer Export — seit dem 21.09.2026 mit Fotos, Bewegung und genau einem eigenen Skript (Abschnitt 9 des Auftrags) —, unter **sniixx.com**, indexierbar (robots.txt erlaubt alles, Sitemap gesetzt); neu.sniixx.com leitet dorthin. Der Wechsel ist vollzogen (gemessen am 09.10.2026); die Schritte standen in [WECHSEL-CHECKLISTE.md](WECHSEL-CHECKLISTE.md).
 - **Mail:** Resend, Absender `coach@sniixx.com`, Antworten an `info@sniixx.com`.
-- **Abo:** Stripe, 39 CHF/Monat oder 399 CHF/Jahr, 30 Tage Probezeit. Der Schalter `COACH_PROBEZEIT_AKTIV` steht auf AUS — die Probezeit wird berechnet und angezeigt, sperrt aber nichts.
+- **Abo:** Stripe, 39 CHF/Monat oder 399 CHF/Jahr, 30 Tage Probezeit. Der Schalter `COACH_PROBEZEIT_AKTIV` steht in Produktion auf AN. Eingeschaltet wurde er zwischen dem 22.10. 10:01 und dem 23.10. 19:30 UTC, belegt am Verhalten vom 27.10.2026 (die Vercel-Umgebung ist von hier nicht lesbar). Nach Tag 30 ohne Abo ruhen damit die Modellaufrufe, der Sync 14 Tage später. Plan und Daten bleiben lesbar.
 - **iOS:** eigene TestFlight-App `ios-sync/` ("Sniixx Sync", bis 24.09.2026 "AI-Coach Sync") fuer Apple Health. HealthKit hat keine Web-API; das ist der einzige Weg.
 
 **Datenquellen** (Stand: wer tatsaechlich verbunden ist, steht auf `/admin/technik`)
@@ -230,7 +234,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
 **Was nur der Betreiber tun kann** (Stand 20.09.2026, jeweils eine Einstellung, kein Code)
 - TWINT: laut Fynn seit Oktober im Stripe-Dashboard „Aktiv“ (18.10.2026). Robin sah es beim Abschluss am 11.10. noch nicht, am Code lag es nicht. Ob die Kasse es heute anbietet, zeigt /admin/technik → „Kasse und Zahlungsarten“: die letzten fünf Sitzungen mit dem, was sie angeboten haben.
-- `COACH_PROBEZEIT_AKTIV=1`, sobald die Probezeit wirklich greifen soll.
 - `info@sniixx.com` muss gelesen werden — eine Antwortadresse, die niemand oeffnet, ist schlimmer als keine.
 - `EXPO_TOKEN` als Repo-Secret, sonst laeuft die Sync-App nach 90 Tagen stumm aus.
 - `INTERNAL_SECRET` setzen (der `CRON_SECRET`-Rueckfall laeuft noch).
@@ -243,14 +246,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
 Die letzten Eintraege stehen hier vollstaendig; alles davor in
 [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
-
-**Der Planlauf hängt wieder an, in Coach-Pläne kommt kein Standard mehr (2026-10-24):**
-- **Gefragt:** beim Nachsehen von Alains Konto (für eine persönliche Mail) aufgefallen; Fynn: *„Ja beheben. Wenn dann bei allen die Tage vom Coach geplant wurden, wieder mit dem 1/1 weiterfahren. Ein Tag grob planen, einer genau. Aber dass dann nie mehr eine Standardeinheit reinkommt.“*
-- **Befund (Produktion, nur lesend):** Der Pflegelauf liest den Plan vor dem Rollen (`ladePlanSicht` ohne vorgeladene Zeilen), und dieses Lesen säte das leere Ende. `bestimmeRollTage` hängte nur Tage ohne Zeile an — seit der Saat (25.08.) also nie. Bei 10 von 10 Konten stand am Ende genau so viel Standard, wie der letzte Neuaufbau Tage her war (höchstens 7). Der Coach nannte die Platzhalter in gemischten Wochen wie eigene Planung, /plan zeigte „Standard-Rhythmus“.
-- **Was jetzt gilt:** Regel 1 oben. Dazu: der Coach-Kontext nennt Platzhalter je Tag; ein Coach-Plan mit leerer Woche zeigt nichts statt eines gerechneten Rhythmus; ein Standardplan-Konto rollt nicht mehr (vorher holte der Lauf es Tag für Tag zurück); ein gescheiterter Rollvorgang zählt als Fehler (`meldeLaufLage` alarmiert, wenn alle ausfallen).
-- **Verifiziert:** drei unabhängige Prüfer (8 Befunde; 5 behoben, darunter „move“ hinterliess ein Loch, das einen Neuaufbau ausgelöst hätte; 2 ältere offen, 1 Doku). Tests an der lokalen DB samt der fehlenden Reihenfolge „Saat, dann Planlauf“, 30 simulierte Nächte (Aufholen in höchstens drei, dann 1/1). 13 Gegenproben einzeln rot mit Testnamen.
-- **Nach dem Deploy nachsehen:** die Nächte 25.–27.10. (Lauf um ~00:01): Standard-Tage je Konto im Fenster → 0, danach je Konto und Nacht ein angehängter Tag.
-- **Offen:** (1) Ein verpasster Ausbau bleibt ein Ein-Satz-Tag im genauen Teil (grob und ausgebaut tragen dieselbe Notiz). (2) Überschreibt der Lauf eine schon gepushte Zeile mit einem Ruhetag, bleibt der alte Uhr-Termin stehen. Beides bestand vorher und tritt mit dem heutigen Stand nicht auf.
 
 **Daten der eigenen Sportart zuerst, für alle neun Sportarten (2026-10-25):**
 - **Gefragt:** *„wenn jemand radfahren als hauptsportart ausgewählt hat, dann kann es störend sein, wenn immer zuerst die laufdaten kommen … dass dann immer zuerst die daten und statistiken kommen, welche auch etwas mit rad zu tun haben und erst nachher die laufdaten. das soll für alle 9 sportarten so sein.“*
@@ -313,7 +308,10 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Nicht verifizierbar / offen:**
   - Ob DeepSeek im Chat die neue Skelett-Regel befolgt, zeigt erst das nächste Gespräch.
   - Die Text-Erkennung liest einmal „falls nötig die Ruhetage“ als fest und lässt einmal den Freitag beim „nie vormittags“ weg: kleine Streuung des Modells. Was sie ins Skelett schreibt, steht auf /plan unter „Deine feste Struktur“ und lässt sich dort aufheben.
-  - **Morgen nachsehen:** /plan von Erich nach 03:30 UTC (Di/Do Paare, 29.10. wieder mit Lauf) und von Noe nach 11:30 UTC; `api_usage` mit Label `wochenstruktur` bei der nächsten Einrichtung.
+  - **Nachgesehen am 27.10.:**
+    - Erich wurde am 26.10. um 23:01 UTC neu aufgebaut: Di/Do in beiden Wochen am Lauf und pm Kraft, am 29.10. wieder ein Lauf, 0 Verstösse.
+    - Noes Neuaufbau blockierte Glen (Eintrag vom 27.10.). Sein Plan hält die Schranken aber schon ein (0 Verstösse).
+    - Offen: `api_usage` mit Label `wochenstruktur` bei der nächsten Einrichtung.
 
 **Essplan: jede Woche anders statt „leicht wiederholbar“ (2026-10-26):**
 - **Gefragt:** *„ich finde die menüs vom menü plan sind immer sehr sehr ähnlich und immer sehr gleich. kann man da noch mehr variation rein bringen?“*
@@ -352,6 +350,24 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - GLM-Deutsch in den Namen („Japanisches Teriyaki-Lachs“, „Erdäpfel“).
   - Die Probe lief vor den letzten Korrekturen nach den Prüfern; der Prompt ist seither unverändert.
   - Die Saison folgt der WWF-Tabelle von 2014.
+
+**Abgelaufene Probezeit ist kein Fehler mehr, auch nicht im Planlauf (2026-10-27):**
+- **Gefragt:** Beim Nachsehen nach den Vereinbarungen fiel `fehler=1` im Planlauf auf. Fynn: *„Ja alle untersuchen und mir hier einen bericht geben“*, dann *„Ja beheben. Das darf ja kein fehler auslösen wenn jemand sein probeabo nicht verlängert.“*
+- **Befund** (Produktion nur lesend; die Entscheidung der Route mit den echten Funktionen nachgestellt, Schreibzugriffe am pg-Treiber gesperrt, 0 Versuche):
+  - `COACH_PROBEZEIT_AKTIV` ist in Produktion an (Stand oben). Glen und Oscar (eingerichtet am 21.09.) und Fynns Zweitkonto `6fb0cc8c` haben kein Abo. Seit dem Ende ihrer Probezeit gab es für sie keinen einzigen Modellaufruf.
+  - Der Planlauf vergibt je Durchgang einen Neuaufbau-Platz, nach dem ältesten Versuch. Glens Neuaufbau war fällig, aber erst `regeneratePlanFromFullContext` lehnte ab, ohne den Versuch zu stempeln. Glen stand damit in jedem Lauf vorn, belegte den Platz und meldete `fehler=1`.
+  - Am 27.10. warteten dahinter Christof (Überlastung), Alain (Ausfall am So) und Noe (Skelett). Seit dem Einschalten kamen per Planlauf nur Alain (25.10.) und Erich (26.10.) dran, beide mit einem letzten Versuch vor Glens 18.10.
+  - Der Morgengruss meldete dieselbe Absage als `fehler`. Das traf Oscar (Telegram, Morgengruss an). Der Wochen-Essplan stiess am Versandtag trotzdem an; heute hat keines der Konten einen Versandtag.
+  - Die kurzen Pläne der drei Konten (Ende heute+10, Saat-Reste) sind die Probezeit, kein Fehler.
+  - Der Morgengruss-Fehler vom 26.10. war Christof: vier leere Aufrufe im gemeinsamen Lauf, 10 Minuten später zugestellt. Seit dem Modellwechsel sind das die einzigen leeren von 186 Aufrufen. Wahrscheinlich war die Frist zu knapp (3'845 Ausgabe-Tokens), die Logs dazu sind von hier nicht lesbar.
+- **Was jetzt gilt:** Regel oben („Eine abgelaufene Probezeit ist ein Zustand, kein Fehler“).
+- **Verifiziert:**
+  - Neu `tests/probezeitKeinFehler.test.mjs` mit 18 Tests. Drei davon laufen gegen die lokale Datenbank, mit echtem `regeneratePlanFromFullContext`, `sendMorningBriefing` und `pruefeEssplaene`.
+  - 13 Gegenproben, jede einzeln rot mit Testnamen, der Arbeitsbaum danach sauber.
+  - Volle Web-Suite 5'913 von 5'917 (1 `todo`, 3 bekannte in `alarmDritterZustand`). tsc 0, Lint 0 Fehler.
+- **Nach dem Deploy nachsehen:**
+  - Der nächste Planlauf (`lauf-plan-review` in `system_pulse`): `fehler=0`, Christof bekommt den Platz (`plan_last_attempt_at`), danach Alain und Noe.
+  - Oscars `proactive_last_run.briefing` steht auf `ausgesetzt`.
 
 ---
 
