@@ -365,9 +365,11 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - Neu `tests/probezeitKeinFehler.test.mjs` mit 18 Tests. Drei davon laufen gegen die lokale Datenbank, mit echtem `regeneratePlanFromFullContext`, `sendMorningBriefing` und `pruefeEssplaene`.
   - 13 Gegenproben, jede einzeln rot mit Testnamen, der Arbeitsbaum danach sauber.
   - Volle Web-Suite 5'913 von 5'917 (1 `todo`, 3 bekannte in `alarmDritterZustand`). tsc 0, Lint 0 Fehler, `next build` exit 0.
-- **Nach dem Deploy nachsehen:**
-  - Der nächste Planlauf (`lauf-plan-review` in `system_pulse`): `fehler=0`, Christof bekommt den Platz (`plan_last_attempt_at`), danach Alain und Noe.
-  - Oscars `proactive_last_run.briefing` steht auf `ausgesetzt`.
+- **Nachgesehen am 27.10.** (live `1d335b7` seit 08:50 UTC, nur lesend):
+  - Planlauf 11:01 UTC: `angesehen=10 fehler=0`. Christof bekam den Platz: Neuaufbau 11:01, 14 Tage Coach-Plan bis 09.11., Phase „Erholung & aerobes Fundament“. Glens letzter Versuch steht weiter auf dem 18.10., er belegt keinen Platz mehr.
+  - Oscars Morgengruss steht auf `ausgesetzt` („Probezeit abgelaufen“), der Morgenlauf um 10:00 UTC auf `fehler=0`.
+  - Glen und Fynns Zweitkonto stehen auf „verpasst“. Das liegt nicht an der Probezeit: beide haben keinen Messenger, haben nie geschrieben und nie einen Morgengruss bekommen, also kommt nie ein Aufsteh-Signal.
+  - Noch offen: Alain und Noe in den nächsten Läufen.
 
 ---
 
