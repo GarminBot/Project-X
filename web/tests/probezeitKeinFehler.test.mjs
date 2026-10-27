@@ -138,6 +138,12 @@ test("Morgengruss: die Absage heisst ausgesetzt", async (t) => {
     assert.equal(briefingStatusAus({ ok: true, sent: false }), "schon-gesendet");
   });
 
+  await t.test("der proaktive Lauf nimmt den Status aus genau dieser Funktion", () => {
+    const proaktiv = ohneKommentare(readFileSync(new URL("../lib/proactive.ts", import.meta.url), "utf8"));
+    assert.match(proaktiv, /out\.briefing = briefingStatusAus\(result\);/);
+    assert.doesNotMatch(proaktiv, /out\.briefing = result\.ok \?/, "daneben eine zweite Zuordnung, die ausgesetzt nicht kennt");
+  });
+
   await t.test("der Morgenlauf zaehlt nur fehler", () => {
     const route = ohneKommentare(readFileSync(new URL("../app/api/cron/morning-briefing/route.ts", import.meta.url), "utf8"));
     assert.match(route, /if \(r\.briefing === "fehler" && /);
