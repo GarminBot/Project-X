@@ -54,9 +54,9 @@ test("Zaehler in plan-review", async (t) => {
   await t.test("die Schranke wirkt: nach einem Versuch ist Schluss", () => {
     // Das ist die Eigenschaft, an der alles haengt — unabhaengig davon, ob der
     // Versuch gelungen ist.
-    assert.equal(entscheideLaufAktion({ neuaufbauFaellig: true, bereitsNeuAufgebaut: 0, maxProLauf: 1 }), "neuaufbau");
+    assert.equal(entscheideLaufAktion({ neuaufbauFaellig: true, neuaufbauErlaubt: true, bereitsNeuAufgebaut: 0, maxProLauf: 1 }), "neuaufbau");
     assert.equal(
-      entscheideLaufAktion({ neuaufbauFaellig: true, bereitsNeuAufgebaut: 1, maxProLauf: 1 }),
+      entscheideLaufAktion({ neuaufbauFaellig: true, neuaufbauErlaubt: true, bereitsNeuAufgebaut: 1, maxProLauf: 1 }),
       "rollen",
       "ein zweiter Neuaufbau im selben Lauf ist wieder moeglich",
     );

@@ -238,7 +238,7 @@ test("im Fenster bleibt nach dem Aufholen kein Tag offen, auch mit Luecken und F
 // dieser Block alle vier Kombinationen, nicht nur die drei bekannten.
 test("entscheideLaufAktion deckt alle vier Kombinationen ab", async (t) => {
   const e = (neuaufbauFaellig, bereitsNeuAufgebaut) =>
-    entscheideLaufAktion({ neuaufbauFaellig, bereitsNeuAufgebaut, maxProLauf: 1 });
+    entscheideLaufAktion({ neuaufbauFaellig, neuaufbauErlaubt: true, bereitsNeuAufgebaut, maxProLauf: 1 });
 
   await t.test("nicht faellig, Platz frei -> rollen", () => {
     assert.equal(e(false, 0), "rollen");
@@ -262,14 +262,14 @@ test("entscheideLaufAktion deckt alle vier Kombinationen ab", async (t) => {
   await t.test("es gibt keinen fuenften Ausgang", () => {
     for (const faellig of [true, false]) {
       for (const schon of [0, 1, 2, 7]) {
-        const a = entscheideLaufAktion({ neuaufbauFaellig: faellig, bereitsNeuAufgebaut: schon, maxProLauf: 1 });
+        const a = entscheideLaufAktion({ neuaufbauFaellig: faellig, neuaufbauErlaubt: true, bereitsNeuAufgebaut: schon, maxProLauf: 1 });
         assert.ok(a === "neuaufbau" || a === "rollen", `${faellig}/${schon} ergab ${a}`);
       }
     }
   });
 
   await t.test("mit mehreren Plaetzen pro Lauf verschiebt sich nur die Grenze", () => {
-    const m = (schon) => entscheideLaufAktion({ neuaufbauFaellig: true, bereitsNeuAufgebaut: schon, maxProLauf: 3 });
+    const m = (schon) => entscheideLaufAktion({ neuaufbauFaellig: true, neuaufbauErlaubt: true, bereitsNeuAufgebaut: schon, maxProLauf: 3 });
     assert.equal(m(0), "neuaufbau");
     assert.equal(m(2), "neuaufbau");
     assert.equal(m(3), "rollen");

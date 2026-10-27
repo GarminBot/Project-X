@@ -693,7 +693,7 @@ export type ProactiveRunLog = {
    * kommt garantiert nichts mehr — die beiden dürfen nicht denselben Namen
    * tragen, sonst sucht man auf /admin an der falschen Stelle.
    */
-  briefing: "gesendet" | "wartet" | "verpasst" | "schon-gesendet" | "aus" | "fehler";
+  briefing: "gesendet" | "wartet" | "verpasst" | "schon-gesendet" | "aus" | "ausgesetzt" | "fehler";
   briefingGrund: string;
   alarm: "gesendet" | "kein-alarm" | "wartet" | "schon-gesendet" | "uebersprungen";
   ernaehrung: "gesendet" | "nicht-faellig" | "schon-gesendet" | "fehler";

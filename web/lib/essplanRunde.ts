@@ -24,7 +24,7 @@ import { claimNotification, confirmNotification, getAthleteProfile, releaseNotif
 import { zonenTeile } from "./time";
 import { angebotFaellig, essplanFaellig, hatVorlieben, istVersandtag } from "./essplan";
 import { ladeEssplanFuerStart, leseEssplanKandidaten, merkeEssplanSpur, type EssplanKandidat } from "./essplanRepo";
-import { erstelleEssplan, type EssplanQuelle } from "./essplanErstellen";
+import { ESSPLAN_LABEL, erstelleEssplan, type EssplanQuelle } from "./essplanErstellen";
 import { ANGEBOT_KIND, sendeEssplanAngebot, versendeEssplan } from "./essplanVersand";
 
 /** Reservierung eines automatischen Versuchs — je Starttag und Versuch genau ein Lauf. */
@@ -185,6 +185,10 @@ export async function pruefeEssplaene(
       const vorhanden = await ladeEssplanFuerStart(k.userId, heute);
       const f = essplanFaellig({ ...basis, planVorhanden: vorhanden != null });
       if (!f.faellig) continue;
+      // Wie beim Angebot oben: ohne Probezeit (oder bei einer Notbremse) gar
+      // nicht erst anstossen. Sonst lehnt erst die Erstellung ab — mit
+      // "fehler" in der Spur und einem neuen Versuch bei jedem Tick (27.10.2026).
+      if (!(await darfProaktiv(k.userId, ESSPLAN_LABEL)).erlaubt) continue;
       const r = await anstossen(k.userId, { start: heute, quelle: "automatisch", versuch: f.versuch });
       if (r.ok) ergebnis.angestossen++;
       else ergebnis.fehler.push(`${k.userId}: Plan — ${r.grund}`);

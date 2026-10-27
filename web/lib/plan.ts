@@ -1655,7 +1655,13 @@ export type PlanRegenerationResult =
    * Der Plan wird ueber die Batches API erstellt und ist noch nicht fertig.
    * Kein Fehler — der Aufrufer soll dem Athleten genau das sagen.
    */
-  | { ok: false; batchLaeuft: true; error: string };
+  | { ok: false; batchLaeuft: true; error: string }
+  /**
+   * Bewusst nicht gelaufen: Probezeit abgelaufen oder eine Notbremse des
+   * Budgets (darfProaktiv). Kein Fehler — der Planlauf zaehlt es unter
+   * "uebersprungen", wie das Rollen (lib/planRoll.ts).
+   */
+  | { ok: false; ausgesetzt: true; error: string };
 
 // Lässt den Coach den Plan aus ALLEM neu erstellen, was er über den
 // Athleten weiss — Profil, Gedächtnis-Einträge, letzte Trainings,
@@ -1905,7 +1911,7 @@ async function neuplanungAusfuehren(
   const budgetEntscheid = await darfProaktiv(userId, "plan");
   if (!budgetEntscheid.erlaubt) {
     console.warn(`Plan-Neuaufbau fuer ${userId} ausgesetzt: ${budgetEntscheid.nachricht}`);
-    return { ok: false, error: budgetEntscheid.nachricht ?? "Budget aufgebraucht." };
+    return { ok: false, ausgesetzt: true, error: budgetEntscheid.nachricht ?? "Budget aufgebraucht." };
   }
 
   // ── BATCH-WEG: halber Preis, dafuer asynchron ────────────────────────────

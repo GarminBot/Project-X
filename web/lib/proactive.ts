@@ -18,7 +18,7 @@ import { mitSpur, spurAbschluss } from "./llm/kontext";
 import { after } from "next/server";
 import { publicAppUrl } from "./appUrl";
 import { internerAuthHeader, internesGeheimnis } from "./internalAuth";
-import { sendMorningBriefing } from "./briefing";
+import { sendMorningBriefing, type BriefingResult } from "./briefing";
 import { nimmTokenSpur } from "./coach";
 import { KEIN_KANAL, zustellen, zustellwege } from "./deliver";
 import { dispatchWatchSync } from "./plan";
@@ -131,9 +131,21 @@ function zeitAus(value: string | null | undefined): { stunde: number; minute: nu
 /** Grund-Text, wenn ein Konto die Einrichtung (/einrichten) noch nicht abgeschlossen hat. */
 export const EINRICHTUNG_LAEUFT = "Einrichtung noch nicht abgeschlossen — keine Nachrichten, bis der Athlet fertig ist.";
 
+/**
+ * Der Status des Morgengrusses aus dem Ergebnis des Versands.
+ *
+ * "ausgesetzt" ist KEIN Fehler (27.10.2026): Probezeit abgelaufen oder eine
+ * Notbremse. Der Morgenlauf zaehlt nur "fehler" (app/api/cron/morning-briefing)
+ * — vorher meldete jedes abgelaufene Konto mit Messenger jeden Morgen einen.
+ */
+export function briefingStatusAus(result: BriefingResult): ProactiveOutcome["briefing"] {
+  if (result.ok) return result.sent ? "gesendet" : "schon-gesendet";
+  return "ausgesetzt" in result && result.ausgesetzt ? "ausgesetzt" : "fehler";
+}
+
 export type ProactiveOutcome = {
   synced: boolean;
-  briefing: "gesendet" | "wartet" | "verpasst" | "schon-gesendet" | "aus" | "fehler";
+  briefing: "gesendet" | "wartet" | "verpasst" | "schon-gesendet" | "aus" | "ausgesetzt" | "fehler";
   briefingGrund: string;
   alarm: "gesendet" | "kein-alarm" | "wartet" | "schon-gesendet" | "uebersprungen";
   // "fehler" MUSS es geben: der catch im Ernaehrungs-Zweig setzte nur den
@@ -500,7 +512,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   } else {
     try {
       const result = await sendMorningBriefing(userId, todayIso, state, wake.vorbehalt);
-      out.briefing = result.ok ? (result.sent ? "gesendet" : "schon-gesendet") : "fehler";
+      out.briefing = briefingStatusAus(result);
       // Den Stand EINFRIEREN, mit dem die Nachricht rausging. Ohne das laesst
       // sich spaeter nicht feststellen, dass sich der Wert geaendert hat —
       // wakeState.sleepHours wird ja laufend fortgeschrieben.
@@ -530,7 +542,9 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
         out.briefingGrund = result.error;
         // Ein Konto ohne Messenger UND ohne Web-Aktivität ist ein Ruhezustand,
         // kein Fehler — dafür kein console.error, das würde die Logs fluten.
-        if (!result.error.startsWith(KEIN_KANAL)) {
+        // Dasselbe gilt fuer eine abgelaufene Probezeit (out.briefing ist dann
+        // "ausgesetzt").
+        if (out.briefing === "fehler" && !result.error.startsWith(KEIN_KANAL)) {
           console.error(`Morgengruss für ${userId} fehlgeschlagen:`, result.error);
         }
       }

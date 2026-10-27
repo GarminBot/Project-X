@@ -64,6 +64,8 @@ export function briefingLage(a: BriefingEingabe, heute: string, jetzt = Date.now
   const lauf = a.lauf;
   if (!lauf) return { text: "offen — noch kein Hintergrund-Lauf", ton: "schlecht" };
   if (lauf.briefing === "fehler") return { text: `Fehler: ${lauf.briefingGrund}`.slice(0, 80), ton: "schlecht" };
+  // Probezeit abgelaufen oder Notbremse: ein Zustand, kein Fehler — wie "ausgeschaltet".
+  if (lauf.briefing === "ausgesetzt") return { text: `ausgesetzt — ${lauf.briefingGrund}`.slice(0, 80), ton: undefined };
   if (lauf.briefing === "wartet") return { text: `offen — ${lauf.briefingGrund}`.slice(0, 80), ton: "warn" };
   // Fenster zu: heute kommt garantiert nichts mehr. Rot, nicht gelb — "offen"
   // wuerde suggerieren, es koennte noch kommen.

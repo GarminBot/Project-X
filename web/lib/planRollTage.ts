@@ -98,6 +98,19 @@ export type LaufAktion = "neuaufbau" | "rollen";
 export function entscheideLaufAktion(e: {
   /** Ergebnis von planRefreshNeed. */
   neuaufbauFaellig: boolean;
+  /**
+   * Darf der Neuaufbau ueberhaupt laufen (darfProaktiv "plan")?
+   *
+   * EINE ABSAGE BELEGT DEN PLATZ NICHT (27.10.2026). Vorher fragte erst
+   * regeneratePlanFromFullContext — da war der eine Platz dieses Laufs schon
+   * vergeben. Die Absage stempelt keinen Versuch, das Konto stand beim
+   * naechsten Lauf wieder vorn (die Reihe sortiert nach dem aeltesten
+   * Versuch), und so belegte ein Konto mit abgelaufener Probezeit den Platz
+   * in JEDEM Lauf: Christof (Ueberlastung), Alain und Noe warteten dahinter,
+   * und jeder Lauf meldete fehler=1. Eine abgelaufene Probezeit ist kein
+   * Fehler, sondern ein Zustand.
+   */
+  neuaufbauErlaubt: boolean;
   /** Wie viele vollstaendige Neuaufbauten dieser Lauf schon gemacht hat. */
   bereitsNeuAufgebaut: number;
   /** MAX_REGENERATIONS_PER_RUN der Route. */
@@ -106,7 +119,7 @@ export function entscheideLaufAktion(e: {
   // Der Neuaufbau ersetzt den GESAMTEN Zeitraum ab heute — danach ist das
   // Fenster voll und ein Rollversuch faende nichts zu tun. Deshalb entweder
   // oder, nie beides.
-  return e.neuaufbauFaellig && e.bereitsNeuAufgebaut < e.maxProLauf ? "neuaufbau" : "rollen";
+  return e.neuaufbauFaellig && e.neuaufbauErlaubt && e.bereitsNeuAufgebaut < e.maxProLauf ? "neuaufbau" : "rollen";
 }
 
 export function bestimmeRollTage(e: RollEingabe): RollTage {

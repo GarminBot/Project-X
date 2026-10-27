@@ -22,6 +22,7 @@
 // proxy.ts öffentlich, weil ein externer Aufrufer kein Session-Cookie hat.
 
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
+import { darfProaktiv } from "@/lib/budget";
 import { isAuthorizedCronCall } from "@/lib/cronAuth";
 import { meldeLaufLage } from "@/lib/opsAlarm";
 import { loadOverloadVerdict } from "@/lib/overload";
@@ -238,8 +239,20 @@ async function lauf() {
       // weg: verpasst er den Tag, ist er weg.
       //
       // Jetzt entscheidet EINE Funktion, und der Rollvorgang ist der Rest.
+      // ── DARF DER NEUAUFBAU UEBERHAUPT LAUFEN? ──────────────────────────
+      //
+      // VOR der Platzvergabe gefragt, nicht erst im Neuaufbau (27.10.2026).
+      // Dort kam die Absage zu spaet: der Platz war vergeben, der Versuch
+      // wurde nicht gestempelt, und das Konto stand beim naechsten Lauf
+      // wieder vorn. Ein Konto mit abgelaufener Probezeit belegte so den
+      // Platz in jedem Lauf, alle faelligen dahinter warteten, und jeder
+      // Lauf meldete einen Fehler. Gefragt wird nur, wenn der Platz noch frei
+      // ist — sonst entscheidet die Absage nichts.
+      const darfNeu =
+        need.needed && neuaufbauVersuche < MAX_REGENERATIONS_PER_RUN ? await darfProaktiv(userId, "plan") : null;
       const aktion = entscheideLaufAktion({
         neuaufbauFaellig: need.needed,
+        neuaufbauErlaubt: darfNeu?.erlaubt ?? true,
         bereitsNeuAufgebaut: neuaufbauVersuche,
         maxProLauf: MAX_REGENERATIONS_PER_RUN,
       });
@@ -258,6 +271,10 @@ async function lauf() {
           // Route ok:false — und damit bedeutet ok:false nichts mehr, genau
           // wenn eine Ueberwachung daraufschaut.
           angestossen.push(`${userId}: ${need.reason}`);
+        } else if ("ausgesetzt" in result && result.ausgesetzt) {
+          // Ebenfalls KEIN Fehler: die Absage kam zwischen der Frage oben und
+          // dem Aufruf (z.B. die Notbremse griff in der Zwischenzeit).
+          skipped.push(`${userId}: Neuaufbau ausgesetzt — ${result.error}`);
         } else {
           errors.push(`${userId}: ${result.error}`);
         }
@@ -267,7 +284,11 @@ async function lauf() {
         return;
       }
 
-      if (need.needed) {
+      if (darfNeu && !darfNeu.erlaubt) {
+        // Gerollt wird trotzdem — das Rollen fragt selbst und setzt bei
+        // derselben Absage ebenso still aus.
+        skipped.push(`${userId}: ${need.reason} — Neuaufbau ausgesetzt: ${darfNeu.nachricht}`);
+      } else if (need.needed) {
         skipped.push(`${userId}: ${need.reason} — Neuaufbau kommt beim naechsten Lauf dran`);
         // ABSICHTLICH KEIN continue: gerollt wird trotzdem, siehe oben.
       }

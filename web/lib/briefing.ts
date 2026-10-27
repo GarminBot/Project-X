@@ -115,7 +115,13 @@ Regeln:
 
 export type BriefingResult =
   | { ok: true; sent: boolean; kanal?: "messenger" | "web" }
-  | { ok: false; error: string };
+  | { ok: false; error: string }
+  /**
+   * Bewusst nicht gesendet: Probezeit abgelaufen oder eine Notbremse
+   * (darfProaktiv). Kein Fehler — wer sein Probeabo nicht verlaengert, loest
+   * im Morgenlauf keine Fehlermeldung aus (27.10.2026).
+   */
+  | { ok: false; error: string; ausgesetzt: true };
 
 // Erzeugt das Briefing und stellt es best-effort zu.
 //
@@ -239,7 +245,7 @@ export async function sendMorningBriefing(
   // klaeren, ob der Aufruf ueberhaupt stattfinden darf, dann reservieren.
   const entscheid = await darfProaktiv(userId, "briefing");
   if (!entscheid.erlaubt) {
-    return { ok: false, error: entscheid.nachricht ?? "Monatsbudget erreicht." };
+    return { ok: false, error: entscheid.nachricht ?? "Monatsbudget erreicht.", ausgesetzt: true };
   }
   // fremdErlaubt: dieser Pfad laeuft ueber die Werkzeug-Runde (chatAufruf)
   // und kann deshalb auch ein Nicht-Anthropic-Modell ausfuehren.
