@@ -364,7 +364,7 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Verifiziert:**
   - Neu `tests/probezeitKeinFehler.test.mjs` mit 18 Tests. Drei davon laufen gegen die lokale Datenbank, mit echtem `regeneratePlanFromFullContext`, `sendMorningBriefing` und `pruefeEssplaene`.
   - 13 Gegenproben, jede einzeln rot mit Testnamen, der Arbeitsbaum danach sauber.
-  - Volle Web-Suite 5'913 von 5'917 (1 `todo`, 3 bekannte in `alarmDritterZustand`). tsc 0, Lint 0 Fehler.
+  - Volle Web-Suite 5'913 von 5'917 (1 `todo`, 3 bekannte in `alarmDritterZustand`). tsc 0, Lint 0 Fehler, `next build` exit 0.
 - **Nach dem Deploy nachsehen:**
   - Der nächste Planlauf (`lauf-plan-review` in `system_pulse`): `fehler=0`, Christof bekommt den Platz (`plan_last_attempt_at`), danach Alain und Noe.
   - Oscars `proactive_last_run.briefing` steht auf `ausgesetzt`.
