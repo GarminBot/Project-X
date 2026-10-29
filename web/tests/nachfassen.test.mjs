@@ -76,6 +76,9 @@ test("antwortNachNachfassen: [unveraendert] heisst die Antwort von vorher, und d
   assert.deepEqual(N.antwortNachNachfassen(vorher, "Passt so. [unveraendert]"), { text: vorher, unveraendert: true });
   // Markdown-Escape und das Wort allein zaehlen auch (Pruefer-Befund 29.10.).
   assert.deepEqual(N.antwortNachNachfassen(vorher, "\\[unveraendert\\]"), { text: vorher, unveraendert: true });
+  // Mit Text daneben greift die Regel fuer "nur das Wort" nicht — dort muss das
+  // Zeichen selbst den Escape kennen.
+  assert.deepEqual(N.antwortNachNachfassen(vorher, "Passt so. \\[unveraendert\\]"), { text: vorher, unveraendert: true });
   assert.deepEqual(N.antwortNachNachfassen(vorher, "Unverändert."), { text: vorher, unveraendert: true });
   // Kommt die Runde leer zurueck, bleibt die Antwort von vorher.
   assert.deepEqual(N.antwortNachNachfassen(vorher, ""), { text: vorher, unveraendert: true });
