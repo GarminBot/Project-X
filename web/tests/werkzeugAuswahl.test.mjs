@@ -168,8 +168,25 @@ test("der Kontext nennt die verbundenen Apps und die fehlenden", () => {
   assert.match(t, /## Verbundene Apps/);
   assert.match(t, /Garmin/);
   assert.match(t, /Strava/);
-  assert.match(t, /Nicht verbunden:.*WHOOP/, "die fehlenden Apps werden nicht genannt");
+  assert.match(t, /Nicht verbunden:.*Polar/, "die fehlenden Apps werden nicht genannt");
   assert.match(t, /verbindungen/i, "der Weg zur Abhilfe fehlt");
+});
+
+test("was sich noch nicht verbinden laesst, heisst „kommt bald“ — kein Verweis auf /verbindungen", () => {
+  // Bis zum 29.10.2026 stand WHOOP in „Nicht verbunden: … verweis auf
+  // /verbindungen“ — dort gab es fuer WHOOP aber keinen Knopf (keine
+  // Schluessel, lib/geraeteStand.ts). Der Coach schickte den Athleten ins Leere.
+  const t = kontext(new Set(["garmin", "strava"]));
+  const nicht = t.split("\n").find((z) => z.startsWith("Nicht verbunden:")) ?? "";
+  const bald = t.split("\n").find((z) => z.startsWith("Noch nicht verbindbar, kommt bald:")) ?? "";
+  assert.ok(bald, "die Zeile „kommt bald“ fehlt");
+  for (const name of ["WHOOP", "Oura", "Suunto", "Wahoo", "COROS", "Google Health"]) {
+    assert.ok(bald.includes(name), `${name} fehlt unter „kommt bald“: ${bald}`);
+    assert.ok(!nicht.includes(name), `${name} steht unter „Nicht verbunden“ mit Verweis auf /verbindungen: ${nicht}`);
+  }
+  assert.match(bald, /NICHT auf \/verbindungen/);
+  // Gegenprobe: was verbindbar ist, bleibt bei „Nicht verbunden“.
+  assert.ok(nicht.includes("Polar") && nicht.includes("Apple Health"), `Nicht verbunden: ${nicht}`);
 });
 
 test("ohne den Parameter entfaellt der Block ganz", () => {
@@ -214,8 +231,10 @@ test("Indoor-Plattformen: verbunden wird genannt, fehlend NICHT", () => {
   const ohne = kontext(new Set(["garmin"]));
   assert.equal(/Nicht verbunden:.*Zwift/.test(ohne), false, "Zwift wird als fehlend gemeldet");
   assert.equal(/Nicht verbunden:.*MyWhoosh/.test(ohne), false, "MyWhoosh wird als fehlend gemeldet");
-  // Gegenprobe: die Zeile gibt es weiterhin, nur ohne die beiden.
-  assert.match(ohne, /Nicht verbunden:.*WHOOP/);
+  // Gegenprobe: die Zeile gibt es weiterhin, nur ohne die beiden — auch nicht
+  // unter „kommt bald“, obwohl beide noch nicht belegt sind.
+  assert.match(ohne, /Nicht verbunden:.*Polar/);
+  assert.equal(/kommt bald:.*(Zwift|MyWhoosh)/.test(ohne), false, "Zwift oder MyWhoosh stehen unter „kommt bald“");
 
   const mit = kontext(new Set(["garmin", "zwift"]));
   assert.match(mit, /Zwift/, "eine verbundene Indoor-Plattform gehoert in den Kontext");

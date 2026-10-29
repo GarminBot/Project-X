@@ -15,7 +15,7 @@ const site = (p) => readFileSync(new URL(`../../site/content/${p}`, import.meta.
 const feld = (md, name) => md.match(new RegExp(`^${name}:\\s*(.+)$`, "m"))?.[1].trim();
 
 const { saatEintraege } = await import("../lib/marketing/wissen.ts");
-const { VERBOTEN } = await import("../lib/marketing/pruefung.ts");
+const { baldOhneBald, namenMitStand } = await import("../lib/geraeteStand.ts");
 
 function saat(titel) {
   const e = saatEintraege().find((x) => x.titel === titel);
@@ -25,25 +25,30 @@ function saat(titel) {
 
 // Alle top-level awaits stehen VOR dem ersten test() (siehe tests/morgenVonHand).
 
-test("Geräte: was die Startseite „im Einsatz“ nennt, steht im Wissen im Einsatz — nie dahinter", () => {
-  const imEinsatz = feld(site("start/geraete.md"), "im_einsatz")
-    ?.split("·")
-    .map((s) => s.trim())
-    .filter(Boolean);
-  assert.ok(imEinsatz && imEinsatz.length >= 5, "site/content/start/geraete.md fuehrt die Liste im_einsatz nicht mehr");
+test("Geräte: was sich verbinden lässt, steht im Wissen vorn, was bald kommt, dahinter — aus derselben Liste wie die Website", () => {
+  // Seit dem 29.10.2026 lesen Website (site/lib/zahlen.ts) und Wissen beide
+  // lib/geraeteStand.ts. Vorher stand hier die getippte Liste im_einsatz aus
+  // site/content/start/geraete.md, und das Wissen sagte „Beta“, „Vorbereitet“
+  // und „Beantragt“.
   const text = saat("Geräte");
-  const [vorn, hinten = ""] = text.split("Vorbereitet");
-  for (const g of imEinsatz) {
-    assert.ok(vorn.includes(g), `„${g}“ ist auf der Website im Einsatz, im Wissen nicht: ${text}`);
-    assert.ok(!hinten.includes(g), `„${g}“ steht im Wissen hinter „Vorbereitet“ oder in einem Verbot: ${text}`);
+  const [vorn, hinten = ""] = text.split("Bald:");
+  assert.ok(hinten, `das Wissen nennt nicht, was bald kommt: ${text}`);
+  for (const g of namenMitStand("verfuegbar")) {
+    assert.ok(vorn.includes(g), `„${g}“ lässt sich verbinden, im Wissen steht es nicht vorn: ${text}`);
+    assert.ok(!hinten.includes(g), `„${g}“ steht im Wissen hinter „Bald“: ${text}`);
+  }
+  for (const g of namenMitStand("bald")) {
+    assert.ok(hinten.includes(g), `„${g}“ kommt bald, im Wissen fehlt es dort: ${text}`);
+    assert.ok(!vorn.includes(g.replace(/\s*\(.*\)$/, "")), `„${g}“ steht im Wissen bei dem, was sich verbinden lässt: ${text}`);
   }
 });
 
-test("Geräte: jedes „kein …“ im Wissen sperrt auch die Prüfung — sonst verbietet das Wissen, was erlaubt ist", () => {
-  const text = saat("Geräte");
-  const verbote = [...text.matchAll(/kein\s+([\wÄÖÜäöü.]+)/g)].map((m) => m[1].toLowerCase());
-  assert.ok(verbote.length > 0, `der Satz „Nichts anderes behaupten (kein …)“ fehlt: ${text}`);
-  for (const v of verbote) assert.ok(VERBOTEN.includes(v), `„kein ${v}“ steht im Wissen, die Verbotsliste (lib/marketing/pruefung.ts) sperrt es nicht`);
+test("Geräte: das Wissen besteht die eigene Prüfung — und die sperrt ein Bald-Gerät ohne „bald“", () => {
+  // Bis zum 29.10.2026 hielt dieser Test jedes „kein …“ des Wissens an der
+  // Verbotsliste („kein Suunto, kein Wahoo“). Seither stehen beide auf der
+  // Website unter Bald; gesperrt ist die Aussage (baldOhneBald), nicht das Wort.
+  assert.deepEqual(baldOhneBald(saat("Geräte")), []);
+  assert.equal(baldOhneBald("Sniixx liest auch deinen Suunto.").length, 1, "die Prüfung lässt ein Bald-Gerät als verfügbar durch");
 });
 
 test("Coach-Kanäle: derselbe Satz wie auf der Website", () => {

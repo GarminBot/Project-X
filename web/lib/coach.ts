@@ -56,6 +56,7 @@ import { dauerAusText, pruefeErnaehrungsregeln, renderErnaehrungsregeln, SUPPLEM
 import type { AktivitaetKontext, AthleteProfile, MemoryEntry } from "./repo";
 import { computeReadiness } from "./readiness";
 import { renderKalender, type RenderTermin } from "./calendar/render";
+import { istVerfuegbar } from "./geraeteStand";
 import { renderTagesbloecke, type TagesblockAufgeloest, type TagesblockZeile } from "./tagesbloecke";
 import { nurNeue, renderWettkampfKandidaten, type GespeicherterKandidat } from "./engines/wettkampf";
 import { wochenSummen } from "./planNormalize";
@@ -1794,15 +1795,26 @@ function renderVerbundeneApps(verbunden: ReadonlySet<string>): string {
   //
   // VERBUNDEN werden sie sehr wohl genannt (oben): dann ist es eine Tatsache
   // ueber diesen Athleten und keine Aufzaehlung von Abwesenheiten.
-  const fehlt = Object.entries(APP_NAMEN)
-    .filter(([p]) => !verbunden.has(p) && !ZUSATZ_APPS.has(p))
-    .map(([, n]) => n);
+  //
+  // Und nur, was sich auch verbinden LAESST (lib/geraeteStand.ts, 29.10.2026):
+  // "verweis auf /verbindungen" fuer WHOOP schickte den Athleten zu einem
+  // Knopf, den es dort nicht gibt. Was noch nicht belegt ist, steht in einer
+  // eigenen Zeile als "kommt bald".
+  const offen = Object.entries(APP_NAMEN).filter(([p]) => !verbunden.has(p) && !ZUSATZ_APPS.has(p));
+  const fehlt = offen.filter(([p]) => istVerfuegbar(p)).map(([, n]) => n);
+  const bald = offen.filter(([p]) => !istVerfuegbar(p)).map(([, n]) => n);
 
   const zeilen = [aktiv.length ? aktiv.join(", ") : "keine"];
   if (fehlt.length) {
     zeilen.push(
       `Nicht verbunden: ${fehlt.join(", ")}. Dafuer hast du deshalb keine Werkzeuge — das ist kein Fehler. ` +
         `Fragt er nach solchen Daten, nenn den Grund und verweis auf /verbindungen.`,
+    );
+  }
+  if (bald.length) {
+    zeilen.push(
+      `Noch nicht verbindbar, kommt bald: ${bald.join(", ")}. Dafür NICHT auf /verbindungen verweisen — dort gibt es keinen Knopf. ` +
+        `Lädt sein Gerät zu Strava oder Apple Health hoch, kommen die Trainings auf diesem Weg an.`,
     );
   }
   return zeilen.join("\n");

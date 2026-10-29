@@ -1,21 +1,21 @@
 ---
 titel: Geräte
-untertitel: Was sich verbinden lässt, was heute läuft — und was das jeweils bedeutet.
-beschreibung: Welche Uhren, Dienste und Kalender Sniixx liest, mit ehrlichem Stand je Gerät — und wie geplante Trainings auf die Uhr kommen.
+untertitel: Was sich heute verbinden lässt, was dabei ankommt — und was bald dazukommt.
+beschreibung: Welche Uhren, Dienste und Kalender Sniixx heute liest, was dabei ankommt, welche bald dazukommen — und wie geplante Trainings auf die Uhr kommen.
 ---
 
-| Quelle | Stand | Was ankommt |
-| --- | --- | --- |
-| Garmin | im Einsatz | Trainings mit Runden und Zonen, Schlaf mit Phasen, Ruhepuls, HRV, Trainingsstatus, VO2max, Bestleistungen — und geplante Einheiten hin auf die Uhr |
-| Strava | im Einsatz | Aktivitäten, neue kommen per Benachrichtigung; die Segmente jeder Einheit |
-| Apple Health | im Einsatz (Beta) | Schlaf mit Phasen, Ruhepuls, HRV, Trainings, Schritte, Gewicht, Ernährung aus Cronometer — über die Sync-App auf dem iPhone |
-| Polar | im Einsatz | Trainings, Schlaf mit Nightly Recharge, Schritte, VO2max — Trainings ab dem Tag, an dem du verbindest |
-| Kalender | im Einsatz | Apple (CalDAV) und ICS-Abo; Google und Outlook sind gebaut, aber noch nicht in Betrieb |
-| Telegram | im Einsatz | Text, Sprachnachricht, Foto — in beide Richtungen |
-| WhatsApp | im Einsatz | Text, Sprachnachricht, Foto — in beide Richtungen |
-| Intervals.icu | im Einsatz | geplante Einheiten hin, an die Geräte, die dein Intervals-Konto beliefert |
-| WHOOP, Oura | vorbereitet | gebaut und geprüft, bei niemandem in Betrieb |
-| COROS | beantragt | Partnerzugang beantragt, noch nichts verbunden |
+| Quelle | Was ankommt |
+| --- | --- |
+| Garmin | Trainings mit Runden und Zonen, Schlaf mit Phasen, Ruhepuls, HRV, Trainingsstatus, VO2max, Bestleistungen — und geplante Einheiten hin auf die Uhr |
+| Strava | Aktivitäten, neue kommen per Benachrichtigung; die Segmente jeder Einheit |
+| Apple Health | Schlaf mit Phasen, Ruhepuls, HRV, Trainings, Schritte, Gewicht, Ernährung aus Cronometer — über die Sync-App auf dem iPhone |
+| Polar | Trainings, Schlaf mit Nightly Recharge, Schritte, VO2max — Trainings ab dem Tag, an dem du verbindest |
+| Kalender | Apple (CalDAV), Google, Outlook und jedes ICS-Abo |
+| Telegram | Text, Sprachnachricht, Foto — in beide Richtungen |
+| WhatsApp | Text, Sprachnachricht, Foto — in beide Richtungen |
+| Intervals.icu | geplante Einheiten hin, an die Geräte, die dein Intervals-Konto beliefert |
+
+**Bald dazu:** {{geraete_bald}}. Lädt dein Gerät seine Trainings zu Strava oder Apple Health hoch, kommen sie bis dahin auf diesem Weg an.
 
 ## Garmin — ehrlich gesagt
 
@@ -27,7 +27,7 @@ Was ankommt: Trainings mit Runden, Zonen und Garmins eigenem Urteil zur Einheit,
 
 ## Apple Health — die Sync-App
 
-Apple Health hat keine Schnittstelle nach aussen; Daten verlassen das iPhone nur, wenn eine App auf dem Gerät sie schickt. Deshalb gibt es die App „Sniixx Sync": Du installierst sie über TestFlight (Beta), koppelst sie mit einem QR-Code aus der App, und sie schickt von selbst, was du freigibst — Schlaf mit Phasen, Ruhepuls, HRV, Trainings von der Apple Watch, Schritte, Gewicht, und die Tagesbilanz aus Cronometer, wenn du Cronometer an Apple Health angebunden hast.
+Apple Health hat keine Schnittstelle nach aussen; Daten verlassen das iPhone nur, wenn eine App auf dem Gerät sie schickt. Deshalb gibt es die App „Sniixx Sync": Du installierst sie über TestFlight, koppelst sie mit einem QR-Code aus der App, und sie schickt von selbst, was du freigibst — Schlaf mit Phasen, Ruhepuls, HRV, Trainings von der Apple Watch, Schritte, Gewicht, und die Tagesbilanz aus Cronometer, wenn du Cronometer an Apple Health angebunden hast.
 
 Zwei Grenzen, die Apple setzt: Bei gesperrtem iPhone liest keine App Gesundheitsdaten — die Nacht kommt beim ersten Entsperren am Morgen an, nicht während du schläfst. Und geplante Trainings auf die Apple Watch übertragen geht heute nicht.
 
@@ -37,7 +37,7 @@ Verbinden mit einem Klick. Neue Aktivitäten meldet Strava von selbst, meist inn
 
 ## Kalender
 
-Apple-Kalender über CalDAV (mit einem app-spezifischen Passwort) und jedes Abo als ICS-Adresse sind im Einsatz. Google und Outlook sind gebaut, aber noch bei niemandem in Betrieb. Pro Kalender entscheidest du, ob der Coach ihn sieht, ob er die Titel sieht, und ob er ein Wettkampfkalender ist. In einen Apple-Kalender kann Sniixx deine Trainings auch schreiben.
+Apple-Kalender über CalDAV (mit einem app-spezifischen Passwort), Google, Outlook und jedes Abo als ICS-Adresse. Pro Kalender entscheidest du, ob der Coach ihn sieht, ob er die Titel sieht, und ob er ein Wettkampfkalender ist. In einen Apple-Kalender kann Sniixx deine Trainings auch schreiben.
 
 ## Polar
 
@@ -52,10 +52,6 @@ Der bequemste Weg zum Coach: Text, Sprachnachricht, Foto — und die Nachrichten
 Drei Wege, je nach Gerät. Auf Garmin direkt, als strukturiertes Training mit Schritten und Zielen. Über Intervals.icu: Du hinterlegst deinen API-Schlüssel, Sniixx legt die Einheit dort ab, und Intervals reicht sie an die Geräte weiter, die du in deinem Intervals-Konto angehakt hast — welche das sind, zeigt Sniixx beim Verbinden an. Und für alles andere jede Einheit als .fit-Datei zum Herunterladen; Garmin liest sie per USB, welche anderen Geräte sie annehmen, sagt der Hersteller.
 
 Bei jedem Weg zeigt die Planseite, was am Ziel ankommt und was verloren geht — etwa ein Pulsziel bei einem Gerät, das nur Watt kennt. Nichts geht still verloren.
-
-## Vorbereitet, noch nicht in Betrieb
-
-WHOOP und Oura sind gebaut und gegen die Dokumentation der Hersteller geprüft — bei niemandem in Betrieb, weil noch kein Tester eines davon trägt. Willst du eines davon verbinden, schreib: Dann wird es mit dir zusammen in Betrieb genommen. COROS hat einen Partnerantrag laufen; verbinden lässt es sich erst nach der Freigabe.
 
 ## Ohne Uhr
 

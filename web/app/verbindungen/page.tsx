@@ -56,6 +56,7 @@ import SubmitButton from "@/components/SubmitButton";
 import { Abschnitt, Leer, tonKlasse } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import { aufzaehlung, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext";
+import { geraetZu, teileAnbieter } from "@/lib/geraeteStand";
 import { verbindungsLage } from "@/lib/verbindungsLage";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
 import { STRAVA_GRAFIK, STRAVA_ORANGE, VIEW_ON_STRAVA, stravaAthletUrl } from "@/lib/stravaMarke";
@@ -166,7 +167,7 @@ const PROVIDERS: Provider[] = [
   },
   {
     id: "whoop",
-    name: "Whoop",
+    name: "WHOOP",
     description: "Workouts, Recovery, HRV, Ruhepuls, Schlaf, Gewicht",
     kind: "oauth",
     envReady: Boolean(process.env.WHOOP_CLIENT_ID && process.env.WHOOP_CLIENT_SECRET),
@@ -515,8 +516,12 @@ export default async function VerbindungenPage({
   const inEinrichtung = (p: Provider) => byProvider.has(p.id) && !aktivFuer(p.id);
 
   const verbundene = sichtbareProvider.filter(istAktiv);
-  const offene = sichtbareProvider.filter((p) => !istAktiv(p) && p.envReady);
-  const gesperrte = sichtbareProvider.filter((p) => !istAktiv(p) && !p.envReady);
+  // VERBINDEN KANN EIN ATHLET NUR, WAS BELEGT IST (29.10.2026, lib/geraeteStand.ts).
+  // Bis hierher reichten gesetzte Schluessel fuer einen Knopf — so standen
+  // Wahoo, Google Health, Zwift und MyWhoosh zum Verbinden da, ohne dass je
+  // ein echtes Konto geliefert hatte. Was noch nicht belegt ist, steht unten
+  // unter "Bald verfügbar"; die Regel dazu steht bei teileAnbieter.
+  const { offene, bald, ohneSchluessel } = teileAnbieter(sichtbareProvider, { aktiv: istAktiv, inEinrichtung });
   // Ohne Messenger auf dieser Seite ist jede verbundene Zeile ein Geraet.
   const geraete = verbundene;
 
@@ -1135,46 +1140,62 @@ export default async function VerbindungenPage({
         <CalendarAccessPanel kalender={kalenderAnzeige} sportarten={waehlbareSportarten} />
       </div>
 
-      {/* ── NOCH NICHT VERFUEGBAR ────────────────────────────────────────── */}
-      {/* Nicht freigeschaltete Anbieter in EINEM zugeklappten Block: Namen,
-          die heute nichts tun, verdienen keine Zeilen mit Verbinden-Knopf.
-          Der Betreiber sieht darin, was jeweils fehlt.
+      {/* ── BALD VERFUEGBAR ──────────────────────────────────────────────── */}
+      {/* Was noch nicht belegt ist (lib/geraeteStand.ts), in EINEM
+          zugeklappten Block: Namen, die heute nichts tun, verdienen keine
+          Zeilen mit Verbinden-Knopf. Der Athlet liest nur "bald" — kein
+          "nicht freigeschaltet", kein "vorbereitet": wie weit es intern ist,
+          sagt ihm nichts (Fynn, 29.10.2026). Der Betreiber sieht den Beleg
+          und kann, wenn die Schluessel da sind, zum Testen verbinden — sonst
+          kaeme nie ein Anbieter von "bald" nach "verfuegbar".
 
-          Nur, was aus envReady folgt — keine handgefuehrte Liste daneben. Bis
-          zum 18.10.2026 standen hier vier "geplante" Anbieter aus der ersten
-          Session (Vorlage athletedata.health), und alle vier stimmten nicht
-          mehr: Cronometer/MyFitnessPal und Withings liefen ueber Apple Health,
-          Intervals.icu war oben schon verbindbar, TrainingPeaks nie beantragt.
-          Ein "Geplant." ohne Plan ist dieselbe Unwahrheit wie ein Knopf ohne
-          Funktion. */}
-      {gesperrte.length > 0 && (
+          Bis zum 18.10.2026 standen hier vier "geplante" Anbieter aus der
+          ersten Session, und alle vier stimmten nicht mehr; bis zum 29.10.
+          entschied allein envReady. Beides war eine Aussage ohne Beleg. */}
+      {bald.length > 0 && (
         <div className="rise rise-4">
           <details className="group border-t border-hairline pt-4">
             <summary className={aufklapperKopf}>
               <Chevron />
               <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">
-                Noch nicht verfügbar · {gesperrte.length}
+                Bald verfügbar · {bald.length}
               </span>
             </summary>
             <ul className="mt-2 divide-y divide-hairline pl-6">
-              {gesperrte.map((p) => (
+              {bald.map((p) => (
                 <li key={p.id} className="py-2">
                   <p className="text-[13.5px] text-ink">
                     {p.name} <span className="text-muted">— {p.description}</span>
                   </p>
-                  {istAdmin ? (
+                  {istAdmin && (
                     <p className="mt-0.5 max-w-[80ch] text-[12px] leading-snug text-amber-700 dark:text-amber-400">
-                      Betreiber: {p.setupNote}
-                    </p>
-                  ) : (
-                    <p className="mt-0.5 text-[12px] text-faint">
-                      Noch nicht freigeschaltet.
+                      Betreiber: {geraetZu(p.id)?.beleg ?? "kein Eintrag in lib/geraeteStand.ts."}{" "}
+                      {p.envReady
+                        ? "Die Schlüssel sind gesetzt — zum Testen hier verbinden. Liefert ein echtes Konto, in lib/geraeteStand.ts auf verfügbar stellen."
+                        : p.setupNote}
                     </p>
                   )}
+                  {istAdmin && p.envReady && <ul className="mt-1">{offeneZeile(p)}</ul>}
                 </li>
               ))}
             </ul>
           </details>
+        </div>
+      )}
+
+      {/* Belegt, aber in dieser Umgebung ohne Schluessel: in Produktion ein
+          Ausfall (der Athlet sieht den Anbieter gar nicht), lokal der
+          Normalfall. Offen statt zugeklappt, und nur fuer den Betreiber. */}
+      {istAdmin && ohneSchluessel.length > 0 && (
+        <div className="rise rise-4 border-t border-hairline pt-4">
+          <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-faint">Ohne Schlüssel · Betreiber</p>
+          <ul className="mt-2 space-y-1.5">
+            {ohneSchluessel.map((p) => (
+              <li key={p.id} className="max-w-[80ch] text-[12px] leading-snug text-rose-600 dark:text-rose-400">
+                {p.name}: belegt verfügbar, hier aber ohne Schlüssel — Athleten sehen es nicht. {p.setupNote}
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 

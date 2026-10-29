@@ -35,7 +35,7 @@ import { alsJsonLd, strukturdaten, vorschau } from "@/lib/metadaten";
 import { MORGEN } from "@/lib/nachrichten";
 import { slug } from "@/lib/slug";
 import { neusteArtikel } from "@/lib/wissen";
-import { ZAHLEN } from "@/lib/zahlen";
+import { PLATZHALTER, ZAHLEN } from "@/lib/zahlen";
 
 /**
  * Die Startseite, eine lange Seite in der Reihenfolge aus
@@ -136,9 +136,9 @@ export default function StartSeite() {
   const usp = inhalt("start/usp.md").kopf;
   const vergleich = inhalt("start/vergleich.md").kopf;
   const hero = inhalt("start/hero.md");
-  const geraete = inhalt("start/geraete.md").kopf;
-  const verbindungen = (geraete.im_einsatz ?? "").split("·").map((s) => s.trim()).filter(Boolean);
-  if (verbindungen.length === 0) throw new Error("Startseite: content/start/geraete.md führt die Liste im_einsatz nicht mehr — die vierte Zahl wäre 0.");
+  // Aus der App (web/lib/geraeteStand.ts), seit dem 29.10.2026 — vorher die
+  // getippte Liste im_einsatz in content/start/geraete.md.
+  const verbindungen = ZAHLEN.geraete_verfuegbar;
   const fakten = abschnitte(inhalt("start/fakten.md").text);
   const problem = inhalt("start/problem.md");
   const schritte = inhalt("start/schritte.md");
@@ -234,19 +234,19 @@ export default function StartSeite() {
       </Abschnitt>
 
       {/*
-        3. Vier Zahlen aus dem Code. Die vierte zaehlt die Liste im Einsatz
-        (content/start/geraete.md) und nennt sie. Bis zum 20.10.2026 stand die
-        Liste als Textleiste neben drei Zahlen — Fynn: „ich würde es durch eine
-        andere zahl ersetzen“, gewaehlt aus drei Varianten: „8 Verbindungen“.
-        Nur, was im Einsatz ist (Entscheid 18.10.2026) — was vorbereitet ist,
-        steht mit Stand auf /geraete.
+        3. Vier Zahlen aus dem Code. Die vierte zaehlt, was sich heute
+        verbinden laesst (web/lib/geraeteStand.ts), und nennt es. Bis zum
+        20.10.2026 stand die Liste als Textleiste neben drei Zahlen — Fynn:
+        „ich würde es durch eine andere zahl ersetzen“, gewaehlt aus drei
+        Varianten: „8 Verbindungen“. Nur, was verfuegbar ist (Entscheid
+        18.10.2026) — was bald kommt, nennt /geraete.
       */}
       <section className="border-b border-linie">
         <div className="staffel mx-auto grid w-full max-w-[1280px] gap-10 px-5 py-12 sm:grid-cols-2 sm:px-8 sm:py-16 lg:grid-cols-4 lg:gap-8">
           <Zahl wert={ZAHLEN.plan_tage} einheit="Tage" text="im Voraus geplant, Tag für Tag — und jeden Tag nachgerechnet." />
           <Zahl wert={ZAHLEN.sportarten_anzahl} text="Sportarten mit echter Trainingslogik, einzeln oder kombiniert." />
           <Zahl wert={ZAHLEN.probezeit_tage} einheit="Tage" text="Probezeit ohne Karte. Sie beginnt, wenn die Einrichtung fertig ist." />
-          <Zahl wert={verbindungen.length} text={`Verbindungen im Einsatz: ${verbindungen.join(", ")}.`} />
+          <Zahl wert={verbindungen.length} text={`Verbindungen, die du heute nutzen kannst: ${PLATZHALTER.geraete_verfuegbar}.`} />
         </div>
       </section>
 

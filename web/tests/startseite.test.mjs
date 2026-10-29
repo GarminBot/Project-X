@@ -163,8 +163,9 @@ test("content/landing.md verspricht nichts, was das Projekt nicht deckt", () => 
     // war. Seit dem 12.10.2026 laeuft es in Produktion (nachgemessen am 18.10.)
     // und steht neben Telegram — wie auf der Website (site/tests/zusagen).
     "iphone-app",
-    "suunto",
-    "wahoo",
+    // "suunto" und "wahoo" standen hier bis zum 29.10.2026 — seither steht
+    // auch hier eine Zeile "Bald dazu: …" aus lib/geraeteStand.ts. Gesperrt
+    // ist die Aussage, nicht der Name (tests/geraeteStand.test.mjs).
     "in echtzeit",
     "vergisst nichts",
     "jede uhr",

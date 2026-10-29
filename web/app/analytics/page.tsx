@@ -988,7 +988,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 detail={gewichte.map((h, i) => `${formatWert(h.weightKg, "eine")} kg${gewichtTrend[i] != null ? ` · Trend ${formatWert(gewichtTrend[i], "eine")} kg` : ""} · ${h.herkunft?.weightKg?.quelle ?? h.source}`)}
                 beschreibung="Gewicht je Messung"
                 hoehe={260}
-                leer="Noch kein Gewicht. Eine Waage über Apple Health, Garmin, Oura oder Polar — oder dem Coach im Chat sagen."
+                leer="Noch kein Gewicht. Eine Waage über Apple Health, Garmin oder Polar — oder dem Coach im Chat sagen."
               />
               {gewichtWerte.length >= 2 ? (
                 <p className="mt-2 text-[12px] text-muted">

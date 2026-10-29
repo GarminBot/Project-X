@@ -43,16 +43,18 @@ Nach einem Training kommt eine Einordnung dazu. Und wenn deine Erholungswerte ü
 
 ## Deine Geräte
 
-| Quelle | Stand |
+| Quelle | Was ankommt |
 | --- | --- |
-| Garmin | im Einsatz — Trainings, Schlaf, Ruhepuls, Kennzahlen der Uhr |
-| Strava | im Einsatz — neue Aktivitäten kommen per Benachrichtigung an |
-| Apple Health | im Einsatz — über die Sniixx-Sync-App auf dem iPhone (Beta, Installation über TestFlight) |
-| Polar | im Einsatz — Trainings, Schlaf mit Nightly Recharge, Schritte, VO2max |
-| Kalender | im Einsatz — Apple und ICS-Abo; Google und Outlook sind gebaut, aber noch nicht in Betrieb |
-| Telegram | im Einsatz — Text, Sprachnachricht, Foto |
-| WhatsApp | im Einsatz — Text, Sprachnachricht, Foto |
-| WHOOP, Oura | vorbereitet, noch bei keinem Athleten in Betrieb |
+| Garmin | Trainings, Schlaf, Ruhepuls, Kennzahlen der Uhr |
+| Strava | Aktivitäten, neue kommen per Benachrichtigung an |
+| Apple Health | Schlaf, Ruhepuls, HRV, Trainings — über die Sniixx-Sync-App auf dem iPhone |
+| Polar | Trainings, Schlaf mit Nightly Recharge, Schritte, VO2max |
+| Kalender | Apple, Google, Outlook und jedes ICS-Abo |
+| Telegram | Text, Sprachnachricht, Foto |
+| WhatsApp | Text, Sprachnachricht, Foto |
+| Intervals.icu | geplante Einheiten an die Geräte, die dein Intervals-Konto beliefert |
+
+Bald dazu: WHOOP, Oura, COROS, Suunto, Wahoo, Google Health (Fitbit, Pixel Watch), Zwift und MyWhoosh.
 
 Garmin läuft über einen inoffiziellen Zugang mit Benutzername und Passwort, nicht über eine Partnerschaft mit Garmin. Was das bedeutet, steht beim Verbinden — ausführlich, vor der Eingabe.
 

@@ -56,27 +56,27 @@ test("verbundene Quellen sind Aufklapper, die Rueckmeldung eines Sprungs (fokus)
   assert.ok(s.includes("die ersten Daten kommen mit dem nächsten Abruf"));
 });
 
-test("nicht freigeschaltete Anbieter stehen in EINEM zugeklappten Block, nicht als Zeilen — und nur sie", () => {
+test("was nicht belegt ist, steht in EINEM zugeklappten Block, nicht als Zeilen — und nur das", () => {
   const s = lies("app/verbindungen/page.tsx");
-  // Die Zusage ist die TRENNUNG nach envReady, nicht ihre Schreibweise. Bis
-  // zum 11.09.2026 stand hier die woertliche Zeile mit `byProvider.has` —
-  // seit "oben steht nur, was wirklich verbunden ist" heisst die Pruefung
-  // `istAktiv` (lib/verbindungsLage.ts), und der Test fiel um, obwohl die
-  // Zusage unveraendert galt.
-  assert.match(s, /const offene = sichtbareProvider\.filter\(\(p\) => !istAktiv\(p\) && p\.envReady\)/);
-  assert.match(s, /const gesperrte = sichtbareProvider\.filter\(\(p\) => !istAktiv\(p\) && !p\.envReady\)/);
-  const block = s.slice(s.indexOf("NOCH NICHT VERFUEGBAR"), s.indexOf("Betriebsdiagnose"));
-  // Der Block bildet NUR `gesperrte` ab. Bis zum 18.10.2026 stand daneben eine
-  // Handliste "geplanter" Anbieter, und alle vier Eintraege waren veraltet —
-  // Cronometer und Withings liefen ueber Apple Health, Intervals.icu stand
-  // oben als verbindbar. Was aus der Konfiguration folgt, kann so nicht altern.
+  // Die Zusage ist die TRENNUNG, nicht ihre Schreibweise. Bis zum 11.09.2026
+  // stand hier die woertliche Zeile mit `byProvider.has`, bis zum 29.10.2026
+  // die Trennung nach envReady allein. Seither entscheidet der belegte Stand
+  // (lib/geraeteStand.ts, teileAnbieter) — gesetzte Schluessel reichten fuer
+  // einen Knopf bei Wahoo, Google Health, Zwift und MyWhoosh, die nie bei
+  // einem echten Konto geliefert hatten. Das Verhalten pruefen die Faelle in
+  // tests/geraeteStand.test.mjs, hier steht nur, dass die Seite es benutzt.
+  assert.match(s, /= teileAnbieter\(sichtbareProvider, \{ aktiv: istAktiv, inEinrichtung \}\)/);
+  const block = s.slice(s.indexOf("BALD VERFUEGBAR"), s.indexOf("Betriebsdiagnose"));
+  // Der Block bildet NUR `bald` ab (und, fuer den Betreiber, was ohne
+  // Schluessel ist). Bis zum 18.10.2026 stand daneben eine Handliste
+  // "geplanter" Anbieter, und alle vier Eintraege waren veraltet.
   const listen = [...block.matchAll(/\{([\w.]+)\.map\(/g)].map((m) => m[1]);
-  assert.deepEqual(listen, ["gesperrte"], `der Block zeigt wieder eine zweite Liste: ${listen.join(", ")}`);
-  assert.match(block, /Noch nicht verfügbar · \{gesperrte\.length\}/);
+  assert.deepEqual(listen, ["bald", "ohneSchluessel"], `der Block zeigt wieder eine andere Liste: ${listen.join(", ")}`);
+  assert.match(block, /Bald verfügbar · \{bald\.length\}/);
   // Der Block ist ein details OHNE open — zugeklappt ist die Vorgabe.
   assert.match(block, /<details className="group border-t border-hairline pt-4">/);
-  // Betreiber-Notizen (Umgebungsvariablen, Portale) sieht nur der Admin.
-  assert.match(block, /istAdmin \? \(/);
+  // Betreiber-Notizen (Beleg, Umgebungsvariablen, Portale) sieht nur der Admin.
+  assert.match(block, /\{istAdmin && \(/);
 });
 
 test("Apple Health nennt die Apps, die darueber mitkommen — wer Cronometer nutzt, findet es", () => {

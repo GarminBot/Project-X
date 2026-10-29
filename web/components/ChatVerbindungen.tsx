@@ -29,6 +29,8 @@
 
 import Link from "next/link";
 import { generateLinkCode } from "@/lib/actions";
+import { istVerfuegbar, namenMitStand } from "@/lib/geraeteStand";
+import { aufzaehlung } from "@/lib/verbindungenKlartext";
 
 /**
  * `verbindbar`: darf man sich NEU verknuepfen? Kommt fertig vom Server
@@ -42,7 +44,7 @@ export type VerbindungsStatus = Record<string, Status>;
 // Ein Klick, direkt aus dem Chat. `zurueck` bringt den Athleten hierher zurueck.
 const OAUTH = [
   { id: "strava", name: "Strava", pfad: "strava", was: "Aktivitäten" },
-  { id: "whoop", name: "Whoop", pfad: "whoop", was: "Schlaf, Erholung, Trainings" },
+  { id: "whoop", name: "WHOOP", pfad: "whoop", was: "Schlaf, Erholung, Trainings" },
   { id: "oura", name: "Oura Ring", pfad: "oura", was: "Schlaf, Ruhepuls, HRV" },
   { id: "polar", name: "Polar Flow", pfad: "polar", was: "Trainings, Schlaf" },
   { id: "suunto", name: "Suunto", pfad: "suunto", was: "Trainings, Schlaf" },
@@ -134,6 +136,11 @@ export default function ChatVerbindungen({
   zurueck?: string;
 }) {
   const st = (id: string): Status => status[id] ?? { verbunden: false, konfiguriert: true };
+  // Angeboten wird nur, was belegt ist (lib/geraeteStand.ts) — und was der
+  // Athlet schon verbunden hat, damit er es neu verbinden kann. Der Rest
+  // steht als eine Zeile "Bald" darunter statt mit "nicht eingerichtet".
+  const angeboten = (id: string) => istVerfuegbar(id) || st(id).verbunden;
+  const bald = namenMitStand("bald");
   // generateLinkCode haengt seine Parameter mit "?" an — ein Rueckweg mit
   // eigener Query wuerde dort zu "?a=b?linked=…". Deshalb nur der Pfad.
   const zurueckOhneQuery = zurueck.split("?")[0] || "/coach";
@@ -143,7 +150,7 @@ export default function ChatVerbindungen({
       <p className="text-[12.5px] text-muted">Geräte und Apps verbinden</p>
 
       <div className="mt-1 divide-y divide-hairline">
-        {OAUTH.map((p) => {
+        {OAUTH.filter((p) => angeboten(p.id)).map((p) => {
           const { verbunden, konfiguriert } = st(p.id);
           return (
             <Zeile key={p.id} name={p.name} was={p.was} verbunden={verbunden}>
@@ -158,7 +165,7 @@ export default function ChatVerbindungen({
           );
         })}
 
-        {MIT_UMWEG.map((p) => (
+        {MIT_UMWEG.filter((p) => angeboten(p.id)).map((p) => (
           <Zeile key={p.id} name={p.name} was={p.was} verbunden={st(p.id).verbunden}>
             <Link href={`/verbindungen?fokus=${p.id}&zurueck=${encodeURIComponent(zurueck)}`} className={KNOPF}>
               {st(p.id).verbunden ? "Ändern" : "Einrichten"}
@@ -209,6 +216,8 @@ export default function ChatVerbindungen({
           hinweis={`Schick der Bot-Nummer: LINK ${code}`}
         />
       )}
+
+      {bald.length > 0 && <p className="mt-2 text-[11.5px] leading-snug text-muted">Bald: {aufzaehlung(bald)}.</p>}
 
       <p className="mt-3 text-[11.5px] leading-snug text-faint">
         Du musst nichts davon verbinden — der Coach funktioniert auch ohne, du erzählst ihm dann einfach selbst von

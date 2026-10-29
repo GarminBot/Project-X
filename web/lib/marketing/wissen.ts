@@ -44,6 +44,8 @@ import { nenntGrundlagen, ohneDokumentVerweise } from "../internesWissen";
 import { PREISLISTE } from "./preisliste";
 import { WOERTLICH_AB } from "./grundlagenSchutz";
 import { WORTWAHL_REGEL } from "./wortwahl";
+import { namenMitStand } from "../geraeteStand";
+import { aufzaehlung } from "../verbindungenKlartext";
 
 export const WISSEN_ARTEN = ["vorgabe", "marke", "aussage", "zielgruppe", "konkurrenz", "erkenntnis", "experiment", "bericht", "auftrag", "kreativ"] as const;
 export type WissenArt = (typeof WISSEN_ARTEN)[number];
@@ -94,9 +96,11 @@ export function saatEintraege(): Saat[] {
     { art: "aussage", titel: "Morgennachricht", text: "Nach dem Aufwachen, nicht zu einer fixen Uhrzeit: wie die Nacht war, was heute ansteht, worauf zu achten ist.", quelle: "site/content/start/funktionen.md" },
     { art: "aussage", titel: "Ernährung", text: "Ein Foto vom Teller, ein Satz im Chat oder die Tagesbilanz aus Cronometer. Der Bedarf wird aus Grundumsatz und Training gerechnet, nicht geschätzt.", quelle: "site/content/start/funktionen.md" },
     { art: "aussage", titel: "Überlastung", text: "Erholungswerte gegen die eigene Norm, über mehrere Tage. Kippt etwas, wird die harte Einheit zurückgestuft, bevor man sie macht.", quelle: "site/content/start/funktionen.md" },
-    // "Im Einsatz" = der Streifen der Startseite, "kein …" = die Verbotsliste
-    // (tests/marketingSaatWebsite haelt beides gleich).
-    { art: "aussage", titel: "Geräte", text: "Im Einsatz: Garmin, Strava, Apple Health (über die Sync-App, Beta), Polar, Kalender (Apple und ICS-Abo; Google und Outlook gebaut, noch nicht in Betrieb), Telegram, WhatsApp, Intervals.icu. Vorbereitet, bei niemandem in Betrieb: WHOOP, Oura. Beantragt: COROS. Nichts anderes behaupten (kein Suunto, kein Wahoo in der Werbung).", quelle: "site/content/start/geraete.md, site/content/geraete.md, Verbotsliste" },
+    // Aus lib/geraeteStand.ts — dieselbe Liste wie App und Website, und der
+    // Takt fuehrt den Text nach, sobald sich dort eine Stufe aendert. Bis zum
+    // 29.10.2026 stand hier eine Abschrift mit "Beta", "vorbereitet" und
+    // "beantragt" (tests/marketingSaatWebsite).
+    { art: "aussage", titel: "Geräte", text: `Verbinden lässt sich heute: ${aufzaehlung(namenMitStand("verfuegbar"))} (Apple Health über die Sync-App auf dem iPhone; Kalender: Apple, Google, Outlook und jedes ICS-Abo). Bald: ${aufzaehlung(namenMitStand("bald"))} — diese nur als „bald“ nennen, nie als verfügbar. Nur Geräte aus diesen zwei Listen nennen.`, quelle: "lib/geraeteStand.ts (dieselbe Liste wie App und Website)" },
     { art: "aussage", titel: "Sportarten", text: `${sportarten}. Für jede ist die Trainingslogik real. Ehrlich: im Alltag getestet sind heute Laufen, Rad und Motocross. Mehrere Sportarten zugleich gehen ausdrücklich.`, quelle: "lib/framework.ts SPORTS, site/content/start/sportarten.md" },
     { art: "aussage", titel: "Einrichtung", text: "Zehn Schritte, etwa fünf Minuten; der erste Abgleich holt die letzten Wochen.", quelle: "site/content/start/schritte.md" },
     { art: "aussage", titel: "Daten", text: "Die Datenbank steht in Zürich. Zugangsdaten liegen verschlüsselt, Export und Löschung macht man selbst. Ehrlich: Trainings- und Gesundheitsdaten gehen an ein Sprachmodell eines Drittanbieters. NICHT sagen: „Deine Daten bleiben in Zürich“.", quelle: "site/content/start/daten.md, Launch-Video 28.09.2026" },

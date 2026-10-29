@@ -66,6 +66,16 @@ function leseZahlen() {
   const sportarten = [...sportBlock.matchAll(/label:\s*"([^"]+)"/g)].map((m) => m[1]);
   if (sportarten.length < 9) throw new Error(`nur ${sportarten.length} Sportarten aus framework.ts gelesen`);
 
+  // Welche Geraete sich heute verbinden lassen und welche bald kommen —
+  // dieselbe Liste wie in der App (web/lib/geraeteStand.ts, seit 29.10.2026).
+  // Vorher stand der Stand je Geraet getippt in content/, mit "Beta",
+  // "vorbereitet" und "beantragt" (tests/geraete.test.mjs).
+  const geraeteBlock = konstante("lib/geraeteStand.ts", /export const GERAETE[^=]*=\s*\[([\s\S]*?)\n\];/);
+  const geraete = [...geraeteBlock.matchAll(/name:\s*"([^"]+)",\s*stand:\s*"(verfuegbar|bald)"/g)].map((m) => ({ name: m[1], stand: m[2] }));
+  const geraete_verfuegbar = geraete.filter((g) => g.stand === "verfuegbar").map((g) => g.name);
+  const geraete_bald = geraete.filter((g) => g.stand === "bald").map((g) => g.name);
+  if (geraete_verfuegbar.length < 5) throw new Error(`nur ${geraete_verfuegbar.length} verfügbare Geräte aus geraeteStand.ts gelesen — Form der Einträge geändert?`);
+
   const preis_jahr_je_monat = Math.round((preis_jahr / 12) * 100) / 100;
   return {
     probezeit_tage,
@@ -83,7 +93,15 @@ function leseZahlen() {
     plan_tage,
     sportarten,
     sportarten_anzahl: sportarten.length,
+    geraete_verfuegbar,
+    geraete_bald,
   };
+}
+
+/** "A, B und C" — wie aufzaehlung() in web/lib/verbindungenKlartext.ts. */
+function undListe(w: readonly string[]): string {
+  if (w.length <= 1) return w[0] ?? "";
+  return `${w.slice(0, -1).join(", ")} und ${w[w.length - 1]}`;
 }
 
 export const ZAHLEN = leseZahlen();
@@ -107,6 +125,10 @@ export const PLATZHALTER: Record<string, string> = {
   sportarten_anzahl: String(ZAHLEN.sportarten_anzahl),
   // Als Wort, gross geschrieben — steht in Titeln am Satzanfang.
   sportarten_anzahl_wort: (ZAHLWORT[ZAHLEN.sportarten_anzahl] ?? String(ZAHLEN.sportarten_anzahl)).replace(/^./, (c) => c.toUpperCase()),
+  // Steht ein Geraet einmal nicht mehr unter "Bald", rueckt es von selbst in
+  // die erste Liste; die Saetze darum herum bleiben richtig.
+  geraete_verfuegbar: undListe(ZAHLEN.geraete_verfuegbar),
+  geraete_bald: undListe(ZAHLEN.geraete_bald),
 };
 
 /**

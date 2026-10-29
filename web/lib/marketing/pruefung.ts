@@ -15,6 +15,7 @@ import { erlaubteBetraege, erlaubteTage, PREISLISTE, type Preisliste } from "./p
 import { nenntGrundlagen } from "../internesWissen";
 import { WOERTLICH_AB, woertlichAusGrundlagen } from "./grundlagenSchutz";
 import { VERBOTENES_WORT } from "./wortwahl";
+import { baldOhneBald } from "../geraeteStand";
 
 export type Befund = { stufe: "sperren" | "aendern"; regel: string; stelle: string };
 
@@ -28,8 +29,10 @@ export const VERBOTEN = [
   // "whatsapp" stand hier bis zum 18.10.2026 (wie auf der Website): seit dem
   // 12.10. laeuft WhatsApp in Produktion und steht neben Telegram.
   "iphone-app",
-  "suunto",
-  "wahoo",
+  // "suunto" und "wahoo" standen hier bis zum 29.10.2026 (wie auf der
+  // Website): seither nennt die Website alle gebauten Geraete unter "Bald".
+  // Gesperrt ist jetzt, ein solches Geraet als verfuegbar zu nennen —
+  // baldOhneBald() aus lib/geraeteStand.ts, unten in pruefeText.
   "in echtzeit",
   "vergisst nichts",
   "jede uhr",
@@ -93,6 +96,9 @@ export function pruefeText(
   for (const v of VERBOTEN) {
     const i = klein.indexOf(v);
     if (i >= 0) befunde.push({ stufe: "sperren", regel: `unbelegte Zusage „${v}“ (Verbotsliste der Website)`, stelle: stelle(i, v.length) });
+  }
+  for (const t of baldOhneBald(text)) {
+    befunde.push({ stufe: "sperren", regel: `„${t.name}“ lässt sich noch nicht verbinden (lib/geraeteStand.ts) — nur als „bald“ nennen`, stelle: t.satz.slice(0, 160) });
   }
   const anzahl = text.match(/\d[\d'.]*\s*(athlet|kund|nutzer|sportler|läufer)/i);
   if (anzahl) befunde.push({ stufe: "sperren", regel: "eine Anzahl Athleten/Kunden — es gibt keine solche Zahl, die stimmt", stelle: anzahl[0] });

@@ -12,7 +12,6 @@ import vm from "node:vm";
 import { fileURLToPath } from "node:url";
 import { FILM } from "../lib/film.ts";
 import { ZAHLEN } from "../lib/zahlen.ts";
-import { trenneKopf } from "../lib/kopf.ts";
 
 const SITE = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
 const PUBLIC = path.join(SITE, "public");
@@ -100,8 +99,9 @@ test("die Zahlen und Geraete, die der Film im Bild traegt, sind die der Website"
   for (const name of ["probezeit_tage", "plan_tage", "sportarten_anzahl"]) {
     assert.equal(String(FILM.eingebrannt[name]), String(ZAHLEN[name]), `der Film sagt ${name} = ${FILM.eingebrannt[name]}, die App ${ZAHLEN[name]} — Film neu rendern`);
   }
-  const geraete = trenneKopf(readFileSync(path.join(SITE, "content", "start", "geraete.md"), "utf8")).kopf.im_einsatz.split(" · ");
-  assert.deepEqual([...FILM.eingebrannt.geraete], geraete, "die Geraete im Film sind nicht die, die die Startseite „im Einsatz“ nennt — Film neu rendern (video/src/cues.ts)");
+  // Seit dem 29.10.2026 aus der App (web/lib/geraeteStand.ts, gelesen in
+  // lib/zahlen.ts) statt aus der getippten Liste content/start/geraete.md.
+  assert.deepEqual([...FILM.eingebrannt.geraete], ZAHLEN.geraete_verfuegbar, "die Geraete im Film sind nicht die, die sich laut web/lib/geraeteStand.ts heute verbinden lassen — Film neu rendern (video/src/cues.ts)");
 });
 
 test("jede Fassung liegt da, unter 40 MB, mit dem Inhaltsverzeichnis vorn und in den Farben der Marke", () => {

@@ -10,7 +10,7 @@ Nein. Ohne Uhr fehlen Schlaf, Ruhepuls und HRV, und damit ein Teil der Überlast
 
 ## Welche Geräte funktionieren heute? [start]
 
-Garmin, Strava, Apple Health (über die Sync-App auf dem iPhone), Polar, Kalender (Apple und ICS-Abo), Telegram und WhatsApp sind im Einsatz. Intervals.icu ist als Ziel für geplante Einheiten angebunden. WHOOP und Oura sind gebaut, aber bei niemandem in Betrieb. Die ganze Liste mit Stand steht unter [Geräte](/geraete).
+{{geraete_verfuegbar}} lassen sich heute verbinden — Apple Health über die Sync-App auf dem iPhone, Intervals.icu als Ziel für geplante Einheiten. Bald kommen {{geraete_bald}} dazu. Was jeweils ankommt, steht unter [Geräte](/geraete).
 
 ## Warum läuft Garmin ohne Partnerschaft mit Garmin? [start]
 
@@ -18,7 +18,7 @@ Garmin vergibt seinen Entwicklerzugang nur an Partner, und die Bewerbung ist sei
 
 ## Was ist mit der Apple Watch?
 
-Die Apple Watch schreibt in Apple Health, und dort liest die Sniixx-Sync-App: Schlaf, Ruhepuls, HRV, Trainings, Schritte. Die App gibt es als Beta über TestFlight; du koppelst sie mit einem QR-Code. Bei gesperrtem iPhone liest sie nicht — die Nacht kommt beim ersten Entsperren am Morgen. Geplante Trainings auf die Apple Watch übertragen geht heute nicht.
+Die Apple Watch schreibt in Apple Health, und dort liest die Sniixx-Sync-App: Schlaf, Ruhepuls, HRV, Trainings, Schritte. Du installierst die App über TestFlight und koppelst sie mit einem QR-Code. Bei gesperrtem iPhone liest sie nicht — die Nacht kommt beim ersten Entsperren am Morgen. Geplante Trainings auf die Apple Watch übertragen geht heute nicht.
 
 ## Wie kommt das Training auf die Uhr? [start]
 

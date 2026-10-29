@@ -67,8 +67,12 @@ const VERBOTEN = [
   "powered by",
   "offizielle garmin",
   "iphone-app",
-  "suunto",
-  "wahoo",
+  // suunto und wahoo standen hier bis zum 29.10.2026: seither nennt die
+  // Website alle gebauten Geraete unter „Bald“ (Entscheid des Inhabers).
+  // Gesperrt ist jetzt die Aussage „laesst sich verbinden“, nicht der Name —
+  // tests/geraete.test.mjs mit baldOhneBald() aus web/lib/geraeteStand.ts.
+  // (Ohne gerade Anfuehrungszeichen: web/tests/marketingPruefung liest die
+  // Liste per Regex und zaehlte sie sonst mit.)
   "in echtzeit",
   "vergisst nichts",
   "jede uhr",
@@ -261,7 +265,11 @@ test("kein Wissensartikel traegt mehr Regelnummern im Kopf", () => {
 });
 
 test("jeder Abschnitt aus AUFTRAG-MARKETING-SEITE.md, Abschnitt 3, existiert als Datei", () => {
-  const start = ["hero", "geraete", "fakten", "problem", "schritte", "unterschiede", "funktionen", "sportarten", "wissenschaft", "daten", "schluss"];
+  // "geraete" stand hier bis zum 29.10.2026: die Datei trug nur noch die
+  // getippte Liste im_einsatz fuer die vierte Zahl. Seither kommt die Liste
+  // aus web/lib/geraeteStand.ts (lib/zahlen.ts) — tests/geraete.test.mjs
+  // verlangt, dass die Datei NICHT zurueckkommt.
+  const start = ["hero", "fakten", "problem", "schritte", "unterschiede", "funktionen", "sportarten", "wissenschaft", "daten", "schluss"];
   for (const n of start) assert.ok(existsSync(path.join(SITE, "content", "start", `${n}.md`)), `content/start/${n}.md fehlt`);
   for (const n of ["preise", "funktionen", "geraete", "wissenschaft", "ueber", "kontakt"]) {
     assert.ok(existsSync(path.join(SITE, "content", `${n}.md`)), `content/${n}.md fehlt`);
