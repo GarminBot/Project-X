@@ -38,6 +38,7 @@ const { PLAN_NACHFASSEN } = await import("../lib/engines/planAbsicht.ts");
 const { askCoach } = await import("../lib/chatbot.ts");
 const { getCoachTurn } = await import("../lib/repo.ts");
 const { todayIsoIn, shiftIsoDate } = await import("../lib/time.ts");
+const { _sicherungZuruecksetzen } = await import("../lib/llm/rueckfall.ts");
 
 // ── Die reinen Bausteine ────────────────────────────────────────────────────
 
@@ -105,12 +106,15 @@ test("lief seit dem Hinweis ein Werkzeug, ist die Antwort von vorher veraltet �
 const echtesFetch = globalThis.fetch;
 let modellAntworten = [];
 let modellAnfragen = [];
+/** Ab dieser Anfrage (0-basiert) antwortet der Anbieter nur noch mit 500. */
+let kaputtAb = Infinity;
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 globalThis.fetch = async (url, init) => {
   const u = String(url);
   if (u.includes("openrouter.ai")) {
     const body = JSON.parse(init?.body ?? "{}");
     modellAnfragen.push(body);
+    if (modellAnfragen.length > kaputtAb) return new Response("kaputt", { status: 500 });
     const naechste = modellAntworten.shift() ?? { content: "UNERWARTETER AUFRUF" };
     return json({
       model: body.model,
@@ -213,6 +217,26 @@ test("kommt die Nachfass-Runde leer zurueck, geht die Antwort von vorher hinaus 
   assert.equal(antwort, VORHER);
   assert.equal(modellAnfragen.length, 2, "kein dritter Aufruf");
   assert.equal((await getCoachTurn(uid)).closingUsed, false);
+});
+
+test("scheitert die Nachfass-Runde ganz, geht die Antwort von vorher hinaus — kein Rueckfall, der den Hinweis saehe", async () => {
+  const uid = await athlet();
+  const VORHER = "Lauf eingetragen. Nach dem Lauf passt etwas mit rund 500 kcal und 30 g Protein.";
+  modellAnfragen = [];
+  modellAntworten = [{ content: VORHER }];
+  // Ab dem zweiten Aufruf nur noch 500: die Nachfass-Runde scheitert samt
+  // Wiederholung und Kreuz-Rueckfall.
+  kaputtAb = 1;
+  try {
+    const antwort = await askCoach(uid, "Bin heute 8 km gelaufen, was soll ich danach essen?");
+    assert.equal(antwort, VORHER);
+    const zug = await getCoachTurn(uid);
+    assert.equal(zug.nachfassUnveraendert, true);
+    assert.equal(zug.closingUsed, false);
+  } finally {
+    kaputtAb = Infinity;
+    _sicherungZuruecksetzen();
+  }
 });
 
 test("lief nach dem Hinweis ein Werkzeug, geht nie die veraltete Antwort hinaus — und das Zeichen auch nicht aus dem Abschluss-Aufruf", async () => {
