@@ -229,15 +229,45 @@ const BEHAUPTUNG = [
   /\bnotiert\b/,
 ];
 
-/** Naehrwerte in der Antwort — das Merkmal, das eine Essens-Behauptung ausmacht. */
-const NAEHRWERT = [/\bkcal\b/, /\bkalorien\b/, /\bg kh\b/, /\bg protein\b/, /\bg fett\b/, /\bkohlenhydrat/];
+// ── NAEHRWERTE: EINE ZAHL MIT EINHEIT, KEIN WORT ───────────────────────────
+//
+// Bis zum 29.10.2026 zaehlte hier schon das blosse WORT ("kohlenhydrat",
+// "kalorien"). Sabrina schrieb an dem Morgen, sie habe bis auf die Kraft vom
+// Montag alles nachgeholt, "also Plan nicht aendern". Der Coach trug den Lauf
+// von gestern ein (log_training) und antwortete sinngemaess "nachgetragen,
+// der Plan bleibt", dazu wie jeden Tag sein Esstipp nach Handmass ("eine
+// halbe Faust Kohlenhydrat"). "nachgetragen" plus "Kohlenhydrat" galt als
+// erfasste Mahlzeit, die Nachfass-Runde ersetzte die Antwort, und Sabrina las:
+// "Ich habe von dir gerade keine Mahlzeit notiert". Die Bestaetigung des
+// Laufs kam nie an.
+//
+// Jede der echten Erfassungs-Antworten nennt einen WERT ("520 kcal", "35 g
+// Protein", "rund 2080 kcal"). Ein Esstipp nach Handmass nennt keinen, und
+// eine Empfehlung nennt einen Satz ("30-60 g Kohlenhydrate pro Stunde",
+// "1.6 g Protein je kg", "2'000 kcal am Tag"). Das `\b` hinter dem Wortstamm
+// ist noetig: ohne es kuerzt der Regex "kohlenhydrate" auf "kohlenhydrat",
+// und die Satz-Sperre sieht dann "e pro stunde" statt "pro stunde".
+//
+// BEWUSST OHNE Absatz-Grenze: "Erfasst!" steht oft allein vor einer Leerzeile
+// und die Liste mit den kcal darunter (Markdown vor einer Aufzaehlung). Mit
+// einer Grenze fiele genau die Antwort vom 13.09. wieder durch. Ein
+// Fehlalarm (Lauf eingetragen, Essenswerte weiter unten) kostet seit dem
+// 29.10. nur eine kurze Runde (lib/engines/nachfassen.ts), ein verpasster
+// Treffer die Mahlzeit.
+const ZAHL = String.raw`\d+(?:['’.,]\d+)*`;
+const MENGE = String.raw`${ZAHL}(?:\s*(?:-|–|bis)\s*${ZAHL})?`;
+const KEIN_SATZ = String.raw`(?!\s*(?:pro|je|/|am|im|in der|in einer)\s*(?:stunde|std\b|h\b|kg\b|kilo|tag\b|tages|mahlzeit|portion|einheit|woche|training))`;
+const NAEHRWERT = [
+  new RegExp(String.raw`${MENGE}\s*(?:kcal|kalorien)\b${KEIN_SATZ}`),
+  new RegExp(String.raw`${MENGE}\s*(?:g|gramm)\s*(?:kh\b|kohlenhydrat\w*\b|protein\w*\b|eiweiss\w*\b|fett\b)${KEIN_SATZ}`),
+];
 
 /**
  * Behauptet diese Coach-Antwort, eine Mahlzeit sei im Speicher gelandet?
  *
  * Bewusst zweiteilig: das Wort allein reicht nicht ("den Lauf hab ich mit RPE 5
  * erfasst" ist eine Trainings-Erfassung und geht ueber log_training). Erst
- * zusammen mit Naehrwerten ist es eine Aussage ueber die Ernaehrungsbilanz.
+ * zusammen mit einem Naehrwert ist es eine Aussage ueber die Ernaehrungsbilanz.
  */
 export function behauptetErfassung(antwort: string): boolean {
   const n = normalisiere(antwort);
@@ -253,17 +283,33 @@ export function behauptetErfassung(antwort: string): boolean {
  * Nachgefasst wird, wenn log_meal NICHT gelaufen ist UND einer der beiden Wege
  * anschlaegt: der Athlet hat eine Mahlzeit erzaehlt, oder der Coach hat eine
  * Erfassung behauptet.
+ *
+ * WELCHER der beiden es war, entscheidet ueber den Nachsatz: nur bei
+ * "erzaehlt" darf er dem Modell sagen, der Athlet habe eine Mahlzeit
+ * erzaehlt. Bei "behauptet" ist das unbekannt — am 29.10. stand es so im
+ * Nachsatz, obwohl Sabrina kein Wort ueber Essen geschrieben hatte, und das
+ * Modell antwortete ihr ueber eine Mahlzeit, die es nicht gab.
  */
-export function mussEssenNachfassen(p: {
+export type EssNachfassGrund = "erzaehlt" | "behauptet";
+
+type EssZug = {
   /** Die Nachricht des Athleten, die diesen Zug ausgeloest hat. */
   athletenText: string;
   /** Der Text, den der Coach in dieser Runde geschrieben hat. */
   antwortText: string;
   /** Welche Werkzeuge in diesem Zug tatsaechlich gelaufen sind. */
   gelaufeneWerkzeuge: readonly string[];
-}): boolean {
-  if (p.gelaufeneWerkzeuge.includes(ESS_WERKZEUG)) return false;
-  return erkenneEssAbsicht(p.athletenText).erkannt || behauptetErfassung(p.antwortText);
+};
+
+export function essNachfassGrund(p: EssZug): EssNachfassGrund | null {
+  if (p.gelaufeneWerkzeuge.includes(ESS_WERKZEUG)) return null;
+  if (erkenneEssAbsicht(p.athletenText).erkannt) return "erzaehlt";
+  if (behauptetErfassung(p.antwortText)) return "behauptet";
+  return null;
+}
+
+export function mussEssenNachfassen(p: EssZug): boolean {
+  return essNachfassGrund(p) !== null;
 }
 
 // ── TEIL 3: DARF ETWAS WEG? ────────────────────────────────────────────────
@@ -340,15 +386,29 @@ export function istFrisch(angelegtAm: Date | string | null | undefined, jetzt = 
 }
 
 /**
- * Der Nachsatz fuer die zusaetzliche Runde.
+ * Der Nachsatz fuer die zusaetzliche Runde, wenn der ATHLET eine Mahlzeit
+ * erzaehlt hat (essNachfassGrund "erzaehlt").
  *
  * Bewusst knapp und ohne Vorwurf: er geht als Systemhinweis mit, nicht an den
  * Athleten. Der zweite Satz ist der wichtigere — die erfundene Tagessumme war
- * das, woran der Athlet den Verlust festgemacht hat.
+ * das, woran der Athlet den Verlust festgemacht hat. Was gilt, wenn nichts zu
+ * tun ist, haengt lib/engines/nachfassen.ts an (NACHFASS_SCHLUSS).
  */
 export const ESS_NACHFASSEN =
-  "[System] Der Athlet hat gerade eine Mahlzeit erzaehlt, und du hast noch kein Werkzeug aufgerufen. " +
+  "[System] Der Athlet hat gerade eine Mahlzeit erzaehlt, und du hast noch kein log_meal aufgerufen. " +
   "Die Ernaehrungsbilanz aendert sich AUSSCHLIESSLICH durch einen log_meal-Aufruf — eine Aufzaehlung " +
   "im Text speichert nichts. Rufe jetzt log_meal mit action add auf. Die Tagessumme nennst du " +
   "danach NUR so, wie das Werkzeug sie zurueckgibt; rechne sie nie selbst hoch. " +
-  "Ist wirklich nichts zu erfassen (eine Frage, eine geplante Mahlzeit), antworte normal weiter.";
+  "Eine Frage oder eine erst geplante Mahlzeit erfasst du nicht.";
+
+/**
+ * Der Nachsatz, wenn nur die ANTWORT nach einer Erfassung klingt
+ * (essNachfassGrund "behauptet"). Er sagt bewusst NICHT, der Athlet habe eine
+ * Mahlzeit erzaehlt — ob er das hat, weiss der Code an dieser Stelle nicht.
+ */
+export const ESS_BEHAUPTUNG_NACHFASSEN =
+  "[System] Deine Antwort klingt, als sei eine Mahlzeit erfasst — log_meal ist in diesem Zug aber nicht " +
+  "gelaufen, die Ernaehrungsbilanz ist unveraendert. Hat der Athlet eine gegessene Mahlzeit erzaehlt, rufe " +
+  "jetzt log_meal mit action add auf und nenne die Tagessumme danach NUR so, wie das Werkzeug sie zurueckgibt. " +
+  "Ist nichts gegessen (eine Frage, eine erst geplante Mahlzeit), darf deine Antwort keine Erfassung behaupten. " +
+  "Meinte deine Bestaetigung etwas anderes (ein Training, eine Planaenderung), stimmt sie so.";

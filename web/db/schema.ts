@@ -751,6 +751,14 @@ export type CoachTurnLog = {
   // das Chat-Modell ruft Werkzeuge zu selten von sich aus auf.
   nachgefasst?: boolean;
   /**
+   * Warum nachgefasst wurde: "plan", "essen-erzaehlt", "essen-behauptet" oder
+   * zwei davon mit "+" (lib/engines/nachfassen.ts). Am 29.10.2026 liess sich
+   * der Grund nur aus dem Code nachrechnen.
+   */
+  nachfassGrund?: string;
+  /** Die Nachfass-Runde fand nichts zu tun, und die Antwort davor ging hinaus. */
+  nachfassUnveraendert?: boolean;
+  /**
    * Wie oft das Modell in diesem Zug das Werkzeug-Suchwerkzeug benutzt hat.
    *
    * ALTLAST seit dem 26.08.: das Nachladen ist entfernt, es gehen wieder alle

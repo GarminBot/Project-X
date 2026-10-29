@@ -7,8 +7,9 @@ import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEA
 import { stilFuer, stilSuffix } from "@/lib/coachStil";
 import { beschreibeKontext } from "@/lib/kontextBausteine";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
-import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
-import { ESS_NACHFASSEN, mussEssenNachfassen } from "@/lib/engines/essAbsicht";
+import { erkennePlanAbsicht, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
+import { essNachfassGrund } from "@/lib/engines/essAbsicht";
+import { antwortNachNachfassen, nachfassGrund, nachfassNotiz, ohneUnveraendert } from "@/lib/engines/nachfassen";
 import { darfChatten } from "@/lib/budget";
 import { CHAT_REGEL, DOKUMENT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, retryAfter, sperrText } from "@/lib/rateLimit";
 import { protokolliereNutzung } from "@/lib/usage";
@@ -580,6 +581,9 @@ ${ernaehrungOut.text}</jetzt>` },
           [...messages].reverse().find((m) => m.role === "assistant")?.content ?? "",
         );
         let nachgefasst = false;
+        // Die Antwort VOR dem Nachfassen — siehe denselben Block in lib/chatbot.ts.
+        let vorNachfassen = "";
+        let werkzeugeBeimHinweis = 0;
         let extraRunden = 0;
 
         for (let i = 0; i < MAX_TOOL_ITERATIONS + extraRunden; i++) {
@@ -679,18 +683,29 @@ ${ernaehrungOut.text}</jetzt>` },
             // Dasselbe fuers ESSEN — siehe lib/engines/essAbsicht.ts und den
             // Zwilling in lib/chatbot.ts.
             const planOffen = absicht.erkannt && !turnLog.tools.some((t) => PLAN_WERKZEUGE.includes(t));
-            const essOffen = mussEssenNachfassen({ athletenText: lastUserMessage?.content ?? "", antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
+            const essGrund = essNachfassGrund({ athletenText: lastUserMessage?.content ?? "", antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
+            const essOffen = essGrund !== null;
             if (!nachgefasst && (planOffen || essOffen)) {
               nachgefasst = true;
-              extraRunden = 1;
+              // += statt =: siehe lib/chatbot.ts.
+              extraRunden += 1;
               turnLog.nachgefasst = true;
+              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund });
+              vorNachfassen = rundenText;
+              werkzeugeBeimHinweis = turnLog.tools.length;
               currentMessages = appendUserNote(
                 [...currentMessages, { role: "assistant", content: final.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-                [planOffen ? PLAN_NACHFASSEN : "", essOffen ? ESS_NACHFASSEN : ""].filter(Boolean).join("\n"),
+                nachfassNotiz({ planOffen, essGrund }),
               );
               continue;
             }
-            // Kein Werkzeug und kein Nachfassen: DAS ist die Endantwort.
+            // Kein Werkzeug und kein Nachfassen: DAS ist die Endantwort. Nach
+            // dem Nachfassen kann sie "[unveraendert]" heissen — dann die von vorher.
+            if (nachgefasst) {
+              const nach = antwortNachNachfassen(vorNachfassen, rundenText, turnLog.tools.length - werkzeugeBeimHinweis);
+              if (nach.unveraendert) turnLog.nachfassUnveraendert = true;
+              rundenText = nach.text;
+            }
             uebernehmen(controller);
             toolsPending = false;
             break;
@@ -730,6 +745,17 @@ ${ernaehrungOut.text}</jetzt>` },
             { role: "assistant", content: assistantContent },
             { role: "user", content: toolResults },
           ];
+        }
+
+        // Nachgefasst, aber die Runde brachte nichts und seither lief kein
+        // Werkzeug: die Antwort von vorher — siehe denselben Block in
+        // lib/chatbot.ts.
+        if (nachgefasst && !fullReply.trim() && turnLog.tools.length === werkzeugeBeimHinweis && vorNachfassen.trim()) {
+          rundenText = vorNachfassen;
+          uebernehmen(controller);
+          turnLog.nachfassUnveraendert = true;
+          toolLoopFailed = false;
+          toolsPending = false;
         }
 
         // Fallback: wenn die Tool-Runde scheiterte und bis dahin noch keine
@@ -792,6 +818,7 @@ ${ernaehrungOut.text}</jetzt>` },
           turnLog.closingUsed = true;
           // Wie beim Rueckfall oben: Stueck fuer Stueck, mit Rueckhalt am Ende.
           const strom = verweisFilter();
+          let abschlussNachHinweis = "";
           // ABSCHLUSS OHNE TOOLS: nutzte das Modell in JEDER erlaubten Runde
           // ein Werkzeug, endete die Schleife, ohne je nach der Antwort an den
           // Athleten zu fragen — übrig blieb nur der (meist leere) Text neben
@@ -824,12 +851,24 @@ ${ernaehrungOut.text}</jetzt>` },
               system: coachSystemBlocks(systemSuffix),
               messages: withClosingRequest(currentMessages),
               onText: (delta) => {
+                // Nach dem Nachfassen steht der Hinweis im Verlauf, den
+                // dieser Aufruf liest: dann erst am Ende hinaus, ohne das
+                // Zeichen (lib/engines/nachfassen.ts). Gestreamt liesse es
+                // sich nicht mehr zuruecknehmen.
+                if (nachgefasst) {
+                  abschlussNachHinweis += delta;
+                  return;
+                }
                 fullReply += delta;
                 const raus = strom.schreib(delta);
                 if (raus) controller.enqueue(encoder.encode(raus));
               },
               // Siehe den Rueckfall-Zweig oben — gleicher Review-Befund.
               onNeustart: () => {
+                if (nachgefasst) {
+                  abschlussNachHinweis = "";
+                  return;
+                }
                 fullReply = "";
                 strom.neustart();
                 controller.enqueue(encoder.encode("\n\n(Der erste Anlauf brach ab — neuer Versuch:)\n\n"));
@@ -840,6 +879,12 @@ ${ernaehrungOut.text}</jetzt>` },
           } catch (err) {
             console.error("Abschluss-Antwort nach Tool-Nutzung fehlgeschlagen:", err);
             turnLog.error = `Abschluss: ${err instanceof Error ? err.message : String(err)}`;
+          }
+          if (abschlussNachHinweis) {
+            const ohne = ohneUnveraendert(abschlussNachHinweis);
+            fullReply += ohne;
+            const raus = strom.schreib(ohne);
+            if (raus) controller.enqueue(encoder.encode(raus));
           }
           // Auch nach einem Abbruch: was zurueckgehalten wurde, gehoert zur
           // Antwort und steht ohnehin in fullReply.

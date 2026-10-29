@@ -179,11 +179,13 @@ export function erkennePlanAbsicht(nachricht: string, letzteCoachNachricht = "")
  * Bewusst knapp und ohne Vorwurf: er geht als Systemhinweis mit, nicht an den
  * Athleten. Er nennt genau ein Werkzeug, damit das Modell nicht zwischen
  * mehreren waehlen muss — edit_planned_workouts ist seit Session 25 der
- * Standardweg fuer JEDE Plan-Aenderung und wirkt synchron.
+ * Standardweg fuer JEDE Plan-Aenderung und wirkt synchron. Was gilt, wenn
+ * nichts einzutragen ist, haengt lib/engines/nachfassen.ts an
+ * (NACHFASS_SCHLUSS).
  */
 export const PLAN_NACHFASSEN =
   "[System] Der Athlet hat gerade eine Aenderung fuer einen bestimmten Tag vereinbart, " +
-  "und du hast noch kein Werkzeug aufgerufen. Der angezeigte Plan aendert sich AUSSCHLIESSLICH " +
+  "und du hast dafuer noch kein Werkzeug aufgerufen. Der angezeigte Plan aendert sich AUSSCHLIESSLICH " +
   "durch einen Werkzeug-Aufruf. Rufe jetzt edit_planned_workouts auf und trage die Aenderung ein " +
   "(Verschieben = 'clear' am alten Datum + 'set' am neuen). Betrifft es einen Wettkampf, nimm " +
-  "manage_races. Ist wirklich nichts einzutragen, antworte normal weiter.";
+  "manage_races.";

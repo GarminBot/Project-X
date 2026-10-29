@@ -24,8 +24,9 @@ import { mitSpur, spurAbschluss, MESSENGER_BUDGET_MS } from "./llm/kontext";
 import { athletenFehlertext, istZeitueberschreitung } from "./llm/rueckfall";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { ladePlanSicht, getPlanAdherence } from "./plan";
-import { erkennePlanAbsicht, PLAN_NACHFASSEN, PLAN_WERKZEUGE } from "./engines/planAbsicht";
-import { ESS_NACHFASSEN, mussEssenNachfassen } from "./engines/essAbsicht";
+import { erkennePlanAbsicht, PLAN_WERKZEUGE } from "./engines/planAbsicht";
+import { essNachfassGrund } from "./engines/essAbsicht";
+import { antwortNachNachfassen, nachfassGrund, nachfassNotiz, ohneUnveraendert } from "./engines/nachfassen";
 import { FORMAT_KURZ } from "./textFormat";
 import { appendUserNote, coachTools, dispatchMitBeilagen, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
 import { mitBeilagen } from "./chatMarker";
@@ -476,6 +477,11 @@ ${ernaehrungOut.text}</jetzt>` },
     rawHistory.filter((m) => m.role === "assistant").at(-1)?.content ?? "",
   );
   let nachgefasst = false;
+  // Die Antwort VOR dem Nachfassen: findet die Runde nichts zu tun, geht sie
+  // so hinaus (lib/engines/nachfassen.ts) — aber nur, solange seither kein
+  // Werkzeug lief.
+  let vorNachfassen = "";
+  let werkzeugeBeimHinweis = 0;
   let extraRunden = 0;
   // Diagnose-Spur, siehe app/api/coach/route.ts für die Begründung.
   const turnLog: CoachTurnLog = {
@@ -592,18 +598,30 @@ ${ernaehrungOut.text}</jetzt>` },
       // verlaesslichere: die Behauptung in der eigenen Antwort ist pruefbar,
       // egal ob die Mahlzeit als Foto, Sprachnachricht oder Aufzaehlung kam.
       const planOffen = absicht.erkannt && !turnLog.tools.some((t) => PLAN_WERKZEUGE.includes(t));
-      const essOffen = mussEssenNachfassen({ athletenText: userText, antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
+      const essGrund = essNachfassGrund({ athletenText: userText, antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
+      const essOffen = essGrund !== null;
       if (!nachgefasst && (planOffen || essOffen)) {
         nachgefasst = true;
-        extraRunden = 1;
+        // += statt =: eine Runde, die eine gerissene Frist schon dazugab,
+        // darf das Nachfassen nicht wieder wegnehmen.
+        extraRunden += 1;
         turnLog.nachgefasst = true;
+        turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund });
+        vorNachfassen = rundenText;
+        werkzeugeBeimHinweis = turnLog.tools.length;
         currentMessages = appendUserNote(
           [...currentMessages, { role: "assistant", content: msg.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-          [planOffen ? PLAN_NACHFASSEN : "", essOffen ? ESS_NACHFASSEN : ""].filter(Boolean).join("\n"),
+          nachfassNotiz({ planOffen, essGrund }),
         );
         continue;
       }
-      // Kein Werkzeug und kein Nachfassen: DAS ist die Endantwort.
+      // Kein Werkzeug und kein Nachfassen: DAS ist die Endantwort. Nach dem
+      // Nachfassen kann sie "[unveraendert]" heissen — dann die von vorher.
+      if (nachgefasst) {
+        const nach = antwortNachNachfassen(vorNachfassen, rundenText, turnLog.tools.length - werkzeugeBeimHinweis);
+        if (nach.unveraendert) turnLog.nachfassUnveraendert = true;
+        rundenText = nach.text;
+      }
       reply += rundenText;
       toolsPending = false;
       break;
@@ -631,6 +649,17 @@ ${ernaehrungOut.text}</jetzt>` },
       { role: "assistant", content: assistantContent },
       { role: "user", content: toolResults },
     ];
+  }
+
+  // Nachgefasst, aber die Runde brachte nichts (scheiterte oder fand keinen
+  // Platz mehr) und seither lief kein Werkzeug: dann gilt die Antwort von
+  // vorher. Rueckfall und Abschluss-Aufruf unten saehen den Hinweis und
+  // schrieben womoeglich "[unveraendert]" — oder verwuerfen die Antwort ganz.
+  if (nachgefasst && !reply.trim() && turnLog.tools.length === werkzeugeBeimHinweis && vorNachfassen.trim()) {
+    reply = vorNachfassen;
+    turnLog.nachfassUnveraendert = true;
+    toolLoopFailed = false;
+    toolsPending = false;
   }
 
   // !toolsPending: liefen bereits Werkzeuge erfolgreich und erst eine SPAETERE
@@ -711,10 +740,13 @@ ${ernaehrungOut.text}</jetzt>` },
       });
       merkeVerbrauch(turnLog, closing.usage);
       await protokolliereNutzung({ userId, model: closing.model, label: "chat", usage: closing.usage, fallbackFrom: closing.rueckfall ? routing.model : null, fallbackGrund: closing.rueckfallGrund ?? null, provider: closing.provider, durationMs: closing.dauerMs, ...(closing.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });
-      reply += closing.content
+      const abschluss = closing.content
         .filter((b) => b.type === "text")
         .map((b) => b.text)
         .join("");
+      // Nach dem Nachfassen steht der Hinweis im Verlauf, den dieser Aufruf
+      // liest — das Zeichen daraus erreicht den Athleten nie.
+      reply += nachgefasst ? ohneUnveraendert(abschluss) : abschluss;
     } catch (err) {
       console.error("Abschluss-Antwort nach Tool-Nutzung fehlgeschlagen:", err);
       turnLog.error = `Abschluss: ${err instanceof Error ? err.message : String(err)}`;

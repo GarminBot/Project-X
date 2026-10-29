@@ -7,7 +7,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { erkenneEssAbsicht, behauptetErfassung, willLoeschen, istFrisch, mussEssenNachfassen, FRISCH_MINUTEN } from "../lib/engines/essAbsicht.ts";
+import { erkenneEssAbsicht, behauptetErfassung, willLoeschen, istFrisch, mussEssenNachfassen, essNachfassGrund, FRISCH_MINUTEN } from "../lib/engines/essAbsicht.ts";
 
 // ── DIE ZWEI ECHTEN FAELLE ─────────────────────────────────────────────────
 
@@ -193,12 +193,104 @@ test("ein anderes Werkzeug rettet nicht (nur log_meal zaehlt)", () => {
 test("beide Chat-Pfade fassen beim Essen nach", () => {
   for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts"]) {
     const quelle = readFileSync(new URL(datei, import.meta.url), "utf8");
-    assert.ok(quelle.includes("mussEssenNachfassen("), `${datei}: ruft die Entscheidung nicht auf`);
-    assert.ok(quelle.includes("ESS_NACHFASSEN"), `${datei}: haengt den Nachsatz nicht an`);
+    assert.ok(quelle.includes("essNachfassGrund("), `${datei}: ruft die Entscheidung nicht auf`);
+    assert.match(quelle, /nachfassNotiz\(\{ planOffen, essGrund \}\)/, `${datei}: haengt den Nachsatz nicht an`);
     // Das Ergebnis muss die Nachfass-Bedingung auch WIRKLICH oeffnen — nicht
     // nur berechnet und dann weggeworfen werden.
+    assert.match(quelle, /const essOffen = essGrund !== null/, `${datei}: essOffen kommt nicht aus der Entscheidung`);
     assert.match(quelle, /\(planOffen \|\| essOffen\)/, `${datei}: essOffen oeffnet die Bedingung nicht`);
+    // Und was danach hinausgeht, entscheidet dieselbe Funktion in beiden Pfaden —
+    // mit dem Wissen, ob seit dem Hinweis ein Werkzeug lief.
+    assert.match(
+      quelle,
+      /antwortNachNachfassen\(vorNachfassen, rundenText, turnLog\.tools\.length - werkzeugeBeimHinweis\)/,
+      `${datei}: "[unveraendert]" wird nicht aufgeloest`,
+    );
+    // Auch der Abschluss-Aufruf liest den Hinweis mit: das Zeichen faellt dort heraus.
+    assert.ok(quelle.includes("ohneUnveraendert("), `${datei}: der Abschluss-Aufruf filtert das Zeichen nicht`);
+    // Das Nachfassen nimmt einer gerissenen Frist ihre Wiederholungsrunde nicht weg.
+    assert.doesNotMatch(quelle, /extraRunden = 1;/, `${datei}: extraRunden wird ueberschrieben statt erhoeht`);
   }
+});
+
+// ── DER VORFALL 29.10.: EINE TRAININGS-BESTAETIGUNG IST KEINE MAHLZEIT ─────
+//
+// Sabrina: "Bis auf die Krafteinheit am Montag habe ich alles nachholen
+// gemacht. Am Dienstag war ja mein Ruhetag. Also Plan nicht ändern." Der Coach
+// trug den Lauf von gestern ein (log_training) und bestaetigte es; dazu sein
+// Esstipp nach Handmass. Das blosse Wort "Kohlenhydrat" zaehlte als Naehrwert,
+// und die Nachfass-Runde ersetzte die Bestaetigung durch "Ich habe von dir
+// gerade keine Mahlzeit notiert". Die Antworten unten sind nachgebaut — die
+// echte der zweiten Runde ist nirgends gespeichert.
+
+const SABRINA = "Bis auf die Krafteinheit am Montag habe ich alles nachholen gemacht. Am Dienstag war ja mein Ruhetag. Also Plan nicht ändern.";
+
+test("29.10.: Trainings-Bestaetigung plus Esstipp nach Handmass ist keine Essens-Behauptung", () => {
+  for (const antwort of [
+    "Danke, Sabrina — das Joggen von gestern habe ich nachgetragen. Der Plan bleibt, wie er ist. Heute: 40 Min Gehen am Morgen, abends 30 Min Athletik. Zwischen den Einheiten eine halbe Faust Kohlenhydrat mit etwas Protein.",
+    "Notiert, der Plan bleibt.\n\nEssen heute: mittags deine Reste mit einer Handfläche Protein und einer Faust Kohlenhydraten.",
+    "Eingetragen ✓ — und Kalorien zählen musst du heute nicht.",
+  ]) {
+    assert.equal(behauptetErfassung(antwort), false, antwort);
+    assert.equal(mussEssenNachfassen({ athletenText: SABRINA, antwortText: antwort, gelaufeneWerkzeuge: ["log_training"] }), false, antwort);
+  }
+});
+
+test("eine Empfehlung mit Satz ist kein erfasster Naehrwert", () => {
+  for (const antwort of [
+    "Lauf notiert. Nimm beim Longrun 30–60 g Kohlenhydrate pro Stunde mit.",
+    "Eingetragen. Dein Ziel bleibt 1.6 g Protein je kg Körpergewicht.",
+    "Erfasst: 10 km in 58 Minuten. Du brauchst heute rund 2'400 kcal am Tag.",
+    "Eingetragen. Gel: 25 g KH/h.",
+  ]) {
+    assert.equal(behauptetErfassung(antwort), false, antwort);
+  }
+});
+
+test("echte Erfassungs-Antworten bleiben Behauptungen — auch mit Schweizer Zahlen, Spannen und ausgeschriebenen Gramm", () => {
+  for (const antwort of [
+    "Erfasst! Rösti mit Spiegelei, ~650 kcal. Damit stehst du heute bei rund 2'160 kcal.",
+    "Ist drin: Müesli 380–420 kcal, 14 g Protein.",
+    "Nachgetragen — Banane und Riegel, zusammen 52 g KH.",
+    "Eingetragen: rund 40 Gramm Protein und 80 Gramm Kohlenhydrate.",
+  ]) {
+    assert.equal(behauptetErfassung(antwort), true, antwort);
+  }
+});
+
+test("eine Leerzeile zwischen 'Erfasst!' und der Liste mit den Werten schaltet das Netz nicht ab (Pruefer-Befund 29.10.)", () => {
+  // Die Antwort vom 13.09., wie sie mit Markdown vor einer Aufzaehlung aussieht.
+  // Mit einer Absatz-Grenze fiel sie durch, und die Mahlzeit ginge wieder verloren.
+  for (const antwort of [
+    "Das ist ein richtig guter Recovery-Teller! 🍽️ Erfasst mit dieser Schätzung:\n\n" +
+      "- **Cordon bleu** (~200 g): 520 kcal, 38 g Protein\n- **2 Kartoffeln** (~220 g): 190 kcal, 38 g KH\n\n" +
+      "Damit stehst du heute bei rund **2160 kcal**.",
+    "Erfasst! 🍝\n\n**Mittagessen:**\n- **Carbonara mit Schinken** (Schüssel, ~400 g): 720 kcal, 55 g KH, 35 g Protein",
+    "Alles klar, ist eingetragen:\n\n- Carbonara: 720 kcal",
+    "Erfasst! 📸\n\n**Pasta mit Poulet**\n- 720 kcal",
+  ]) {
+    assert.equal(behauptetErfassung(antwort), true, antwort);
+    assert.equal(essNachfassGrund({ athletenText: "", antwortText: antwort, gelaufeneWerkzeuge: [] }), "behauptet", antwort);
+  }
+});
+
+test("essNachfassGrund unterscheidet erzaehlt und behauptet", () => {
+  assert.equal(
+    essNachfassGrund({ athletenText: "Ich hatte zum Mittagessen Pasta", antwortText: "Klingt gut.", gelaufeneWerkzeuge: [] }),
+    "erzaehlt",
+  );
+  assert.equal(
+    essNachfassGrund({ athletenText: "Cordom bleu, 3 stück kürbis", antwortText: "Erfasst, 700 kcal.", gelaufeneWerkzeuge: [] }),
+    "behauptet",
+  );
+  assert.equal(
+    essNachfassGrund({ athletenText: SABRINA, antwortText: "Nachgetragen, der Plan bleibt. Eine Faust Kohlenhydrat am Mittag.", gelaufeneWerkzeuge: ["log_training"] }),
+    null,
+  );
+  assert.equal(
+    essNachfassGrund({ athletenText: "Ich hatte zum Mittagessen Pasta", antwortText: "Erfasst, 700 kcal.", gelaufeneWerkzeuge: ["log_meal"] }),
+    null,
+  );
 });
 
 test("die Athleten-Nachricht erreicht das Mahlzeiten-Werkzeug", () => {
