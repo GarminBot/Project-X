@@ -86,7 +86,7 @@ test("der Text traegt Titel, Tag, Slot, Dauer, Beschreibung, Schritte, Grund und
 
 const { eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
-const { athleteProfiles, plannedWorkouts, users, coachMessages, sentNotifications } = await import("../db/schema.ts");
+const { athleteProfiles, connections, plannedWorkouts, users, coachMessages, sentNotifications } = await import("../db/schema.ts");
 const { WATCH_PUSH_MAX_VERSUCHE } = await import("../lib/repo.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
 const gw = await import("../lib/garminWorkouts.ts");
@@ -99,6 +99,8 @@ test("nach dem letzten erlaubten Versuch steht die Einheit mit ihren Daten im Ch
   const userId = u.id;
   try {
     await db.insert(athleteProfiles).values({ userId, coachIntroCompleted: true });
+    // Garmin verbunden — ohne Verbindung gibt es keinen Push (ohneGarminVerbindung).
+    await db.insert(connections).values({ userId, provider: "garmin", accessTokenEnc: "test-zugang" });
     const datum = shiftIsoDate(todayIsoZurich(), 2);
     const [w] = await db
       .insert(plannedWorkouts)

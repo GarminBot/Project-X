@@ -50,7 +50,7 @@ import {
   releaseNotification,
   updateAthleteProfile,
 } from "./repo";
-import { raeumeWatchWaisen } from "./garminWorkouts";
+import { ohneGarminVerbindung, raeumeWatchWaisen } from "./garminWorkouts";
 import { pruefeGeburtstagsgruss } from "./geburtstagsgruss";
 import { pruefeBewertungsfrage } from "./bewertungFrage";
 import { currentTimeIn, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
@@ -299,7 +299,12 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   // aktivem Auto-Push). Solange welche im 7-Tage-Fenster stehen und Auto-Push
   // an ist, wird hier nachgeschoben — konvergiert von selbst: nach dem Lauf
   // sind sie "pushed" oder "push_failed", beides triggert nicht erneut.
+  let ohneGarmin = false;
   try {
+    // Ohne Garmin-Verbindung steht keine Einheit auf "push_failed" — eine
+    // alte Markierung ("Garmin-Sitzung abgelaufen") verschwindet hier, VOR
+    // dem Morgengruss unten, der sie sonst dem Athleten weitersagt.
+    ohneGarmin = await ohneGarminVerbindung(userId);
     // ZUERST aufraeumen, dann pushen. Reihenfolge ist wichtig: liegt noch eine
     // Waise vom letzten Mal auf der Uhr, soll sie WEG sein, bevor fuer denselben
     // Tag etwas Neues entsteht — sonst stuenden kurzzeitig beide dort.
@@ -315,7 +320,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     // Garmin nur mit Auto-Push (inoffizielle Anbindung, Default aus). Die
     // Fern-Ziele brauchen keinen zweiten Schalter — dort IST das Verbinden die
     // Freigabe; die Begruendung steht bei hatOffeneFernZiele.
-    const garminFaellig = (await hasPendingWatchWorkouts(userId, todayIso)) && (await getGarminAutoPush(userId));
+    const garminFaellig = !ohneGarmin && (await hasPendingWatchWorkouts(userId, todayIso)) && (await getGarminAutoPush(userId));
     const zieleFaellig = await (await import("./uhr/zieleLauf")).hatOffeneFernZiele(userId);
     if (garminFaellig || zieleFaellig) {
       await dispatchWatchSync(userId);

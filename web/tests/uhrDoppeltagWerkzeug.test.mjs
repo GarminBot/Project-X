@@ -27,7 +27,7 @@ if (!ZIEL.includes("@localhost") && !ZIEL.includes("@127.0.0.1")) {
 
 const { eq } = await import("drizzle-orm");
 const { db } = await import("../db/index.ts");
-const { athleteProfiles, plannedWorkouts, users } = await import("../db/schema.ts");
+const { athleteProfiles, connections, plannedWorkouts, users } = await import("../db/schema.ts");
 const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
 const { resetGarminSportTypeCache } = await import("../lib/garminSportTypes.ts");
 const { executeWatchPushTool, WATCH_PUSH_TOOL } = await import("../lib/watchPushTool.ts");
@@ -98,6 +98,8 @@ async function testkonto() {
     .values({ email: `doppeltag-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.invalid`, name: "Doppeltag" })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({ userId: u.id });
+  // Garmin verbunden — ohne Verbindung gibt es keinen Push (ohneGarminVerbindung).
+  await db.insert(connections).values({ userId: u.id, provider: "garmin", accessTokenEnc: "test-zugang" });
   return u.id;
 }
 async function zeile(userId, werte) {

@@ -26,7 +26,19 @@ import type { WatchPlan, WatchSingleStep, WatchStep, WatchStepTarget } from "@/d
 import { isSdkNativeSport, resolveGarminSportType } from "./garminSportTypes";
 import { bereichereKraftPayload, istKraftFamilie, kraftVerluste } from "./uhr/garminKraft";
 import { restoreGarminSession } from "./garminConnect";
-import { beanspruchePush, entferneWatchWaisen, ergaenzeWatchWaisen, getAthleteProfile, getPlannedWorkouts, gibPushFrei, saveWatchPlan, updateWatchPushResult, WATCH_PUSH_MAX_VERSUCHE } from "./repo";
+import {
+  beanspruchePush,
+  entferneWatchWaisen,
+  ergaenzeWatchWaisen,
+  getAthleteProfile,
+  getPlannedWorkouts,
+  gibPushFrei,
+  hatGarminVerbindung,
+  saveWatchPlan,
+  setzeUhrFehlschlaegeZurueck,
+  updateWatchPushResult,
+  WATCH_PUSH_MAX_VERSUCHE,
+} from "./repo";
 import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "./time";
 import { bildeAb, offenerSchrittText, type Schwellen, type Verlust } from "./uhr/abbildung";
 import { GARMIN } from "./uhr/faehigkeiten";
@@ -469,6 +481,31 @@ async function resolveWatchPlan(
   };
 }
 
+/** Was ein Einzel-Push ohne Garmin-Verbindung sagt — statt "Sitzung abgelaufen". */
+export const OHNE_GARMIN =
+  "Es ist keine Garmin-Uhr verbunden. Auf eine andere Uhr kommt die Einheit als .fit-Datei (auf /plan: «.fit laden»).";
+
+/**
+ * Hat der Athlet Garmin nicht verbunden, gibt es nichts zu pushen — und eine
+ * Einheit auf "push_failed" ist dann immer falsch. Setzt solche zurueck und
+ * sagt, ob die Verbindung fehlt (hatGarminVerbindung in lib/repo.ts: eine
+ * abgelaufene Sitzung bleibt eine Verbindung).
+ *
+ * Am 29.10.2026 gefunden: Sabrina hat nur Apple Health verbunden, trotzdem
+ * lief der Sammel-Push. restoreGarminSession fand kein Token und meldete
+ * "Garmin-Sitzung abgelaufen — bitte auf /verbindungen neu mit
+ * Benutzername/Passwort verbinden". Sieben Einheiten trugen das, /plan zeigte
+ * es rot mit "Erneut versuchen", und der Morgengruss bat sie, die Verbindung
+ * neu anzumelden — die es nie gab. Nach dem fuenften Versuch haette sie dazu
+ * noch "Uhr-Push aufgegeben" bekommen (lib/uhr/pushAufgegeben.ts).
+ */
+export async function ohneGarminVerbindung(userId: string): Promise<boolean> {
+  if (await hatGarminVerbindung(userId)) return false;
+  const zurueck = await setzeUhrFehlschlaegeZurueck(userId);
+  if (zurueck > 0) console.log(`Uhr ohne Garmin fuer ${userId}: ${zurueck} Fehlschlaege zurueck auf "bereit".`);
+  return true;
+}
+
 // Manueller Einzel-Push — von /plan (Button je Zeile) und vom Coach-Tool
 // (lib/watchPushTool.ts) genutzt.
 export async function pushWorkoutToWatch(
@@ -488,6 +525,9 @@ export async function pushWorkoutToWatch(
     startTime?: string | null;
   },
 ): Promise<WatchPushResult> {
+  // Ohne Garmin-Verbindung weder Struktur (ein Modellaufruf) noch Sitzung,
+  // und die Zeile bleibt, wie sie ist: das ist kein Fehlschlag der Uhr.
+  if (!(await hatGarminVerbindung(userId))) return { ok: false, error: OHNE_GARMIN };
   // Struktur ZUERST beschaffen: schlaegt das fehl, brauchen wir gar keine
   // Garmin-Sitzung aufzubauen.
   const resolved = await resolveWatchPlan(userId, workout);
@@ -796,6 +836,11 @@ export async function raeumeWatchWaisen(userId: string): Promise<number> {
 // Pusht alle watch-eligible Einheiten im genauen 7-Tage-Fenster — die groben
 // Tage 8-14 kommen NIE auf die Uhr (siehe CLAUDE.md/Nutzeranweisung).
 export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void> {
+  // Ohne Garmin-Verbindung nichts zu pushen. syncPlanToWatch prueft das seit
+  // dem 29.10.2026 schon vorher (wer die Funktion direkt ruft, nicht) — vorher
+  // markierte jeder Abgleich, den ein Neuaufbau oder ein Kalender anstiess,
+  // jede Einheit als fehlgeschlagen.
+  if (await ohneGarminVerbindung(userId)) return;
   // "Heute" in der Zeitzone des ATHLETEN, nicht fest Zuerich: der Kalenderpfad
   // (lib/calendar/write.ts) rechnet laengst so, dieses Fenster nicht — fuer
   // einen Athleten in New York laege der Bulk-Push sonst bis zu sechs Stunden

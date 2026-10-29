@@ -4064,6 +4064,41 @@ export async function markiereUhrVeraltet(id: string): Promise<void> {
   await markiereZieleVeraltet(id);
 }
 
+/**
+ * Hat der Athlet Garmin verbunden? DIE eine Antwort darauf fuer alles, was
+ * auf die Uhr schreibt (syncPlanToWatch, lib/garminWorkouts.ts).
+ *
+ * Es zaehlt die Zeile, nicht das Token: laeuft eine Sitzung ab, loescht das
+ * SDK beim Abmelden das Token (DbTokenStorage.clear), die Zeile bleibt. Fuer
+ * diesen Athleten ist "Garmin-Sitzung abgelaufen — bitte neu verbinden" die
+ * richtige Meldung. Ohne Zeile hatte er nie Garmin, und dieselbe Meldung ist
+ * falsch (Sabrina, 29.10.2026).
+ */
+export async function hatGarminVerbindung(userId: string): Promise<boolean> {
+  const [row] = await db
+    .select({ id: connectionsTable.id })
+    .from(connectionsTable)
+    .where(and(eq(connectionsTable.userId, userId), eq(connectionsTable.provider, "garmin")))
+    .limit(1);
+  return Boolean(row);
+}
+
+/**
+ * Alle Uhr-Fehlschlaege eines Athleten zurueck auf "bereit" — NUR fuer
+ * Athleten ohne Garmin-Verbindung (der Aufrufer prueft das). `watch_status`
+ * beschreibt allein Garmin; ohne Garmin ist ein Fehlschlag dort immer falsch.
+ * "Bereit" ist der Zustand jeder neuen Einheit, die .fit-Datei geht immer,
+ * und verbindet der Athlet spaeter Garmin, zaehlen die Versuche von vorn.
+ */
+export async function setzeUhrFehlschlaegeZurueck(userId: string): Promise<number> {
+  const rows = await db
+    .update(plannedWorkouts)
+    .set({ watchStatus: "pending_approval", watchPushError: null, watchPushAttempts: 0 })
+    .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.watchStatus, "push_failed")))
+    .returning({ id: plannedWorkouts.id });
+  return rows.length;
+}
+
 // Setzt das Ergebnis eines Watch-Push-Versuchs (manuell auf /plan, automatisch
 // nach einer Regenerierung, oder über das Coach-Tool) — siehe lib/garminWorkouts.ts.
 /** Nach so vielen Fehlversuchen wird eine Zeile nicht mehr automatisch gepusht. */
