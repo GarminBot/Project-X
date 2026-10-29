@@ -30,8 +30,8 @@ import { planStatus } from "./planRender";
 import {
   getActivities,
   getAthleteProfile,
-  getConnectionOhneToken,
   getGarminAutoPush,
+  hatGarminVerbindung,
   getWriteTargetCalendar,
   getHealthMetrics,
   getZyklusTage,
@@ -2061,8 +2061,8 @@ async function neuplanungAusfuehren(
 // entscheidet der Auto-Push.
 export async function syncPlanToWatch(userId: string, opts: { garminFreigabe?: boolean } = {}): Promise<void> {
   try {
-    const garminVerbunden = !!(await getConnectionOhneToken(userId, "garmin"));
-    if (garminVerbunden && (opts.garminFreigabe || (await getGarminAutoPush(userId)))) {
+    // Dieselbe Antwort wie im Push selbst (hatGarminVerbindung, lib/repo.ts).
+    if ((await hatGarminVerbindung(userId)) && (opts.garminFreigabe || (await getGarminAutoPush(userId)))) {
       await pushEligibleWorkoutsToWatch(userId);
     }
   } catch (err) {
