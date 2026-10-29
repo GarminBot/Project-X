@@ -130,20 +130,29 @@ export const PREISE: Record<string, Eintrag> = {
     cacheSchreiben5m: 1.0,
     cacheSchreiben1h: 1.0,
   },
-  // Gemini 2.5 Flash-Lite — nur fuer Sprachnachrichten (lib/transkription.ts).
-  // Text 0.10/0.40 bei allen drei gepinnten Endpunkten (google-vertex/eu,
-  // AI Studio, Vertex — live 03.09.2026), Audio-Tokens 0.30 je Mio.
+  // Die beiden Transkriptions-Modelle (lib/transkription.ts), Preise am
+  // Endpunkt google-vertex/eu (live 29.10.2026, die EU-Region kostet bei
+  // Vertex 10 % mehr als global). Bis zum 20.10. stand hier Gemini 2.5
+  // Flash-Lite — siehe TRANSKRIPTION in lib/llm/modelle.ts.
   //
   // `ein` steht BEWUSST auf dem AUDIO-Satz, nicht auf dem Textsatz: dieser
   // Weg schickt fast nur Audio, und die Tabelle ist der Rueckfall fuer den
   // Fall, dass `usage.cost` einmal fehlt — dann lieber zu teuer als zu
-  // billig, dieselbe Richtung wie beim Notfallsatz unten. Gegen den echten
-  // Aufruf geprueft: 439 Audio- + 93 Text-Tokens rein, 42 raus, gemeldet
-  // $0.000158; mit 0.30 gerechnet $0.000176, mit 0.10 nur $0.000070.
-  "google/gemini-2.5-flash-lite": {
-    ein: 0.3,
-    aus: 0.4,
-    cacheLesen: 0.25, // Geminis implizites Caching: 75 % Rabatt
+  // billig, dieselbe Richtung wie beim Notfallsatz unten. Probe vom
+  // 29.10.: 801 Tokens rein (fast alles Audio), 73 raus, gemeldet $0.000499;
+  // mit 0.55/1.65 gerechnet $0.000561.
+  "google/gemini-3.1-flash-lite": {
+    ein: 0.55,
+    aus: 1.65,
+    cacheLesen: 0.1, // Cache-Lesen 0.055 statt 0.55 je Mio. (Audio), 0.0275 statt 0.275 (Text)
+    cacheSchreiben5m: 1.0,
+    cacheSchreiben1h: 1.0,
+  },
+  // Der Ersatz. Audio und Text kosten hier gleich viel, die Ausgabe mehr.
+  "google/gemini-3.5-flash-lite": {
+    ein: 0.33,
+    aus: 2.75,
+    cacheLesen: 0.1, // Cache-Lesen 0.033 statt 0.33 je Mio.
     cacheSchreiben5m: 1.0,
     cacheSchreiben1h: 1.0,
   },

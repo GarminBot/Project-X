@@ -30,7 +30,8 @@ delete process.env.OPENROUTER_PROVIDER;
 
 const { audioFormatAus, ohneSprachMarker, SPRACH_MARKER } = await import("../lib/telegramDatei.ts");
 const { strukturierterAufruf } = await import("../lib/llm/strukturiert.ts");
-const { TRANSKRIPTION, GLM, FLASH, HAIKU, kannAudio, istWaehlbar, MODELLE, modellErlaubt } = await import("../lib/llm/modelle.ts");
+const { TRANSKRIPTION, TRANSKRIPTION_RUECKFALL, GLM, FLASH, HAIKU, kannAudio, istWaehlbar, MODELLE, modellErlaubt, rueckfallModellFuer, anbieterListeFuer } =
+  await import("../lib/llm/modelle.ts");
 const { transkribiere, transkriptionsModell } = await import("../lib/transkription.ts");
 const { pruefeWahl } = await import("../lib/llm/modellWahl.ts");
 const { PREISE, preisFuer } = await import("../lib/pricing.ts");
@@ -106,10 +107,21 @@ test("der Marker: die Schnellantwort sieht durch ihn hindurch", () => {
   assert.equal(istSchnellKandidat(`${SPRACH_MARKER}wie soll ich morgen laufen?`), false);
 });
 
-test("Register: genau ein Modell hoert, und es ist nicht als Chat-Modell waehlbar", () => {
+test("Register: genau zwei Modelle hoeren, beide nur in der EU-Region und nicht als Chat-Modell waehlbar", () => {
   assert.equal(kannAudio(TRANSKRIPTION), true);
+  assert.equal(kannAudio(TRANSKRIPTION_RUECKFALL), true);
   for (const m of [GLM, FLASH, HAIKU]) assert.equal(kannAudio(m), false, `${m} darf nicht als hoerend gelten`);
-  assert.equal(MODELLE.filter((m) => m.audio).length, 1);
+  assert.deepEqual(
+    MODELLE.filter((m) => m.audio).map((m) => m.id).sort(),
+    [TRANSKRIPTION, TRANSKRIPTION_RUECKFALL].sort(),
+  );
+  // Die Datenschutzerklaerung sagt "Google Vertex AI in der EU-Region" — fuer
+  // JEDES Modell, das eine Aufnahme bekommt, auch den Ersatz.
+  for (const m of [TRANSKRIPTION, TRANSKRIPTION_RUECKFALL]) {
+    assert.deepEqual(anbieterListeFuer(m), ["google-vertex/eu"], `${m}: die Aufnahme darf nur in die EU-Region`);
+    assert.equal(istWaehlbar(m), false);
+  }
+  assert.match(lies("../content/datenschutz.md"), /Google Vertex AI in der EU-Region/);
   assert.equal(istWaehlbar(TRANSKRIPTION), false);
   assert.equal(istWaehlbar(GLM), true);
   assert.equal(modellErlaubt(TRANSKRIPTION, { fremdErlaubt: true }).ok, true);
@@ -129,11 +141,39 @@ test("Register: genau ein Modell hoert, und es ist nicht als Chat-Modell waehlba
   delete process.env.COACH_TRANSKRIPTIONS_MODELL;
 });
 
-test("Preis: der Eintrag existiert und rechnet mit dem Audio-Satz statt dem Notfallsatz", () => {
-  assert.ok(PREISE[TRANSKRIPTION], "ohne Eintrag greift der Opus-Notfallsatz und der Budget-Waechter drosselt");
-  const p = preisFuer(TRANSKRIPTION);
-  assert.equal(p.ein, 0.3);
-  assert.equal(p.aus, 0.4);
+test("Preis: beide Eintraege existieren und rechnen mit dem Audio-Satz der EU-Region statt dem Notfallsatz", () => {
+  for (const m of [TRANSKRIPTION, TRANSKRIPTION_RUECKFALL]) {
+    assert.ok(PREISE[m], `${m}: ohne Eintrag greift der Opus-Notfallsatz und der Budget-Waechter drosselt`);
+  }
+  assert.equal(preisFuer(TRANSKRIPTION).ein, 0.55);
+  assert.equal(preisFuer(TRANSKRIPTION).aus, 1.65);
+  assert.equal(preisFuer(TRANSKRIPTION_RUECKFALL).ein, 0.33);
+  assert.equal(preisFuer(TRANSKRIPTION_RUECKFALL).aus, 2.75);
+});
+
+test("Kreuz-Rueckfall: die beiden hoerenden Modelle fangen sich gegenseitig auf, nie GLM", () => {
+  assert.equal(rueckfallModellFuer(TRANSKRIPTION), TRANSKRIPTION_RUECKFALL);
+  assert.equal(rueckfallModellFuer(TRANSKRIPTION_RUECKFALL), TRANSKRIPTION);
+});
+
+test("der Notausgang OPENROUTER_PROVIDER gilt nicht fuer Aufnahmen — sie bleiben in der EU-Region", async () => {
+  process.env.OPENROUTER_PROVIDER = "together";
+  try {
+    assert.deepEqual(anbieterListeFuer(GLM), ["together"], "fuer alle anderen Modelle wirkt er weiter");
+    for (const m of [TRANSKRIPTION, TRANSKRIPTION_RUECKFALL]) assert.deepEqual(anbieterListeFuer(m), ["google-vertex/eu"]);
+    const { aufrufe } = await mitNetz([antwort("Ich bin gelaufen.")], () =>
+      strukturierterAufruf({
+        label: "test-notausgang",
+        model: TRANSKRIPTION,
+        maxTokens: 100,
+        system: "Transkribiere.",
+        inhalt: [{ art: "audio", format: "ogg", base64: "T2dnUw==" }],
+      }),
+    );
+    assert.deepEqual(aufrufe[0].rumpf.provider.only, ["google-vertex/eu"]);
+  } finally {
+    delete process.env.OPENROUTER_PROVIDER;
+  }
 });
 
 test("der Request traegt den input_audio-Teil in OpenAIs Form, EU-Anbieter zuerst, ohne Denken", async () => {
@@ -201,7 +241,47 @@ test("transkribiere: saeubert, erkennt Leere, kreuzt nie auf ein taubes Modell",
     }
   });
 
-  await t.test("Anbieterfehler -> 'fehler', und KEIN Kreuz-Rueckfall auf GLM", async () => {
+  // Der Fehler, an dem vom 21. bis 29.10.2026 jede Sprachnachricht scheiterte:
+  // OpenRouter fuehrte das Modell nicht mehr in der EU-Region.
+  const OHNE_EU_REGION = () =>
+    json(
+      {
+        error: {
+          message:
+            "No allowed providers are available for the selected model. Providers serving google/gemini-2.5-flash-lite: google-ai-studio, but your request's provider.only preference permits only: google-vertex/eu.",
+          code: 404,
+          metadata: { available_providers: ["google-ai-studio"] },
+        },
+      },
+      404,
+    );
+
+  await t.test("das Modell ist in der EU-Region weg (404 vom 21.10.): der Ersatz schreibt mit, ebenfalls nur in der EU", async () => {
+    _sicherungZuruecksetzen();
+    try {
+      const { ergebnis, aufrufe: alle } = await mitNetz([OHNE_EU_REGION, antwort("Ich bin heute gelaufen.")], () => transkribiere(USER, audio));
+      const aufrufe = alle.filter((a) => a.url.includes("openrouter.ai"));
+      assert.equal(ergebnis.ok, true, JSON.stringify(ergebnis));
+      assert.equal(ergebnis.text, "Ich bin heute gelaufen.");
+      assert.equal(aufrufe.length, 2);
+      assert.equal(alle.length, 2, "gelingt der Ersatz, geht keine Betreiber-Meldung hinaus");
+      assert.equal(aufrufe[0].rumpf.model, TRANSKRIPTION);
+      assert.equal(aufrufe[1].rumpf.model, TRANSKRIPTION_RUECKFALL);
+      for (const a of aufrufe) {
+        // `only` ist die Grenze: allow_fallbacks bleibt true, darf aber nur
+        // innerhalb dieser Liste ausweichen.
+        assert.deepEqual(a.rumpf.provider.only, ["google-vertex/eu"], "auch der Ersatz nur in der EU-Region");
+      }
+      // Der Ersatz laesst das Denken nicht abschalten (400 bei enabled:false).
+      assert.deepEqual(aufrufe[1].rumpf.reasoning, { effort: "low" });
+      // Der Ton geht unveraendert mit — kein Gegenversuch ohne Audio.
+      assert.equal(aufrufe[1].rumpf.messages.find((m) => m.role === "user").content[0].type, "input_audio");
+    } finally {
+      _sicherungZuruecksetzen();
+    }
+  });
+
+  await t.test("scheitern beide hoerenden Modelle: 'fehler', und NIE ein Kreuz auf GLM", async () => {
     _sicherungZuruecksetzen();
     try {
       const { ergebnis, aufrufe } = await mitNetz([() => new Response("kaputt", { status: 500 })], () =>
@@ -209,9 +289,13 @@ test("transkribiere: saeubert, erkennt Leere, kreuzt nie auf ein taubes Modell",
       );
       assert.equal(ergebnis.ok, false);
       assert.equal(ergebnis.grund, "fehler");
-      // Der zweite Aufruf waere GLM gewesen — ohne Ton. Das Gegenmodell hoert
-      // nicht, also gibt es keinen Gegenversuch: genau EIN Request.
-      assert.equal(aufrufe.length, 1);
+      // Genau ein Gegenversuch, und der hoert: GLM bekaeme den Ton nicht.
+      // (Daneben geht hoechstens die Betreiber-Meldung an Telegram —
+      // tests/whatsappSprachnachricht.test.mjs prueft sie.)
+      assert.deepEqual(
+        aufrufe.filter((a) => a.url.includes("openrouter.ai")).map((a) => a.rumpf.model),
+        [TRANSKRIPTION, TRANSKRIPTION_RUECKFALL],
+      );
     } finally {
       _sicherungZuruecksetzen();
     }

@@ -75,18 +75,37 @@ export const GLM = "z-ai/glm-5.3-flash";
  */
 export const FLASH = "deepseek/deepseek-v4.1-flash-1017";
 /**
- * Gemini 2.5 Flash-Lite — NUR fuer die Transkription von Sprachnachrichten
- * (lib/transkription.ts).
+ * Gemini 3.1 Flash-Lite — NUR fuer die Transkription von Sprachnachrichten
+ * (lib/transkription.ts). Scheitert es, hoert TRANSKRIPTION_RUECKFALL mit.
  *
- * Warum ein fuenftes Modell: keines der vier oben versteht Audio. Live ueber
+ * Warum ein eigenes Modell: keines der Chat-Modelle versteht Audio. Live ueber
  * OpenRouters Modell-Endpunkt am 03.09.2026: DeepSeek und GLM text/image,
- * Claude text/image/file — dieses hier text/image/file/audio/video. Von den
- * 46 audiofaehigen Modellen das guenstigste mit korrekter deutscher
- * Transkription: ein 15-Sekunden-Satz (Windows-Sprachsynthese, de-DE) kam
- * WOERTLICH richtig zurueck, 2.3 s, $0.00016. Gemini 3.1 Flash-Lite ebenso
- * richtig bei 1.6x, Voxtral (Mistral) ebenso richtig bei 8x dem Preis.
+ * Claude text/image/file, Gemini text/image/file/audio/video.
+ *
+ * ── BIS ZUM 20.10.2026 WAR ES GEMINI 2.5 FLASH-LITE ────────────────────────
+ * Dann fuehrte OpenRouter 2.5 Flash-Lite nur noch bei Google AI Studio, ohne
+ * EU-Region. Weil die Aufnahme nur nach google-vertex/eu darf, scheiterte ab
+ * dem 21.10. JEDE Sprachnachricht mit 404 ("No allowed providers are
+ * available … permits only: google-vertex/eu"), bis zum 29.10. bei drei
+ * Athleten auf Telegram und WhatsApp. Gemerkt hat es niemand: der Athlet las
+ * "schreib es mir kurz als Text", und einen Rueckfall gab es nicht, weil das
+ * Gegenmodell GLM nicht hoert.
+ *
+ * Live geprueft am 29.10.2026 ueber google-vertex/eu, ein deutscher
+ * 17-Sekunden-Satz (Windows-Sprachsynthese, de-DE) in OGG/Opus, WAV, WebM und
+ * M4A: 3.1 Flash-Lite woertlich richtig in 1.1-2.4 s, rund $0.0005 je
+ * Aufnahme, Denken abschaltbar. 3.5 Flash-Lite ebenso richtig in 0.9-1.5 s und
+ * etwa gleich teuer, laesst das Denken aber nicht abschalten (400 "Reasoning
+ * is mandatory") — mit effort low dachte es 0 Tokens. Deshalb 3.1 vorne.
  */
-export const TRANSKRIPTION = "google/gemini-2.5-flash-lite";
+export const TRANSKRIPTION = "google/gemini-3.1-flash-lite";
+/**
+ * Der Ersatz fuer TRANSKRIPTION: ein zweites hoerendes Modell in derselben
+ * EU-Region. Faellt das eine dort weg wie am 20.10. 2.5 Flash-Lite, schreibt
+ * das andere mit, statt dass jede Sprachnachricht scheitert
+ * (rueckfallModellFuer).
+ */
+export const TRANSKRIPTION_RUECKFALL = "google/gemini-3.5-flash-lite";
 
 export type Modell = {
   id: string;
@@ -303,31 +322,47 @@ export const MODELLE: Modell[] = [
   },
   {
     id: TRANSKRIPTION,
-    label: "Gemini 2.5 Flash-Lite (Transkription)",
-    // OpenRouter: max_completion_tokens 65535 (live 03.09.2026).
-    maxOutput: 65535,
+    label: "Gemini 3.1 Flash-Lite (Transkription)",
+    // OpenRouter: max_completion_tokens 65536 am Endpunkt google-vertex/eu (live 29.10.2026).
+    maxOutput: 65536,
     anbieter: "openrouter",
     bilder: true,
     audio: true,
     werkzeuge: true,
     // Nur ein Zweck. Siehe das Feld am Typ.
     waehlbar: false,
-    // EU ZUERST: google-vertex/eu nimmt OpenRouter als Regionenkennung in
-    // provider.only an (live geprueft, Antwort "provider: Google"), zum
-    // selben Preis wie AI Studio (0.10/0.40, Audio 0.30 je Mio.). Eine
-    // Sprachaufnahme ist ein personenbezogenes Datum — wo der Preis gleich
-    // ist, gehoert die Verarbeitung nach Europa. NUR die EU-Region: bis zum
-    // 08.09.2026 standen AI Studio und Vertex global als Ausweich dahinter,
-    // waehrend die Datenschutzerklaerung ohne Einschraenkung "in der
-    // EU-Region" zusagte — mit allow_fallbacks:true waere eine Aufnahme bei
-    // gedrosselter EU-Region still anderswo gelandet. Drosselt sie jetzt,
-    // scheitert die Aufnahme mit einer klaren Meldung und der Athlet tippt.
-    // Bewusste Richtung: der Code folgt der Zusage, nicht die Zusage dem Code.
+    // NUR die EU-Region: google-vertex/eu nimmt OpenRouter als Regionen-
+    // kennung in provider.only an (Antwort "provider: Google"). Eine
+    // Sprachaufnahme ist ein personenbezogenes Datum, und die
+    // Datenschutzerklaerung sagt ohne Einschraenkung "Google Vertex AI in der
+    // EU-Region". Bis zum 08.09.2026 standen AI Studio und Vertex global als
+    // Ausweich dahinter — mit allow_fallbacks:true waere eine Aufnahme bei
+    // gedrosselter EU-Region still anderswo gelandet. Der Ausweich ist
+    // deshalb ein zweites MODELL in derselben Region
+    // (TRANSKRIPTION_RUECKFALL), nie eine andere Region. Bewusste Richtung:
+    // der Code folgt der Zusage, nicht die Zusage dem Code.
     anbieterListe: ["google-vertex/eu"],
-    // `reasoning: {enabled: false}` wird angenommen (live geprueft) — fuer
+    // `reasoning: {enabled: false}` wird angenommen (live 29.10.2026) — fuer
     // eine Transkription ist Denken ohnehin verschwendet.
     reasoning: "aus",
-    hinweis: "Nur Transkription. 0.10/0.40 $ je Mio., Audio 0.30 $ je Mio. Tokens (~32 je Sekunde). Nicht als Chat-/Plan-Modell waehlbar.",
+    hinweis: "Nur Transkription. EU-Region 0.275/1.65 $ je Mio., Audio 0.55 $ je Mio. Tokens (~32 je Sekunde). Nicht als Chat-/Plan-Modell waehlbar.",
+  },
+  {
+    id: TRANSKRIPTION_RUECKFALL,
+    label: "Gemini 3.5 Flash-Lite (Transkription, Ersatz)",
+    // OpenRouter: max_completion_tokens 65536 am Endpunkt google-vertex/eu (live 29.10.2026).
+    maxOutput: 65536,
+    anbieter: "openrouter",
+    bilder: true,
+    audio: true,
+    werkzeuge: true,
+    waehlbar: false,
+    // Dieselbe Region aus demselben Grund wie oben.
+    anbieterListe: ["google-vertex/eu"],
+    // 400 "Reasoning is mandatory for this endpoint" bei enabled:false (live
+    // 29.10.2026). Mit effort low dachte es bei der Probe 0 Tokens.
+    reasoning: "pflicht",
+    hinweis: "Nur Transkription, springt ein, wenn 3.1 Flash-Lite scheitert. EU-Region 0.33/2.75 $ je Mio., Audio 0.33 $ je Mio. Tokens. Nicht als Chat-/Plan-Modell waehlbar.",
   },
 ];
 
@@ -387,12 +422,17 @@ export const brauchtReasoning = (id: string): boolean => NACH_ID.get(id)?.reason
  * auf GLM, die Planung auf V4.1. Fuer Anthropic-Modelle gibt es KEIN
  * Gegenmodell: sie sind der manuelle Not-Schalter und laufen direkt.
  *
+ * Die beiden Transkriptions-Modelle kreuzen nur untereinander: GLM hoert
+ * nicht, ein Kreuz dorthin waere fuer eine Aufnahme gar kein Ausweich.
+ *
  * ACHTUNG Faehigkeiten: der Aufrufer muss pruefen, ob das Gegenmodell den
  * Inhalt tragen kann (Bild an Flash geht nicht — kannBilder). Diese Funktion
  * beantwortet nur WOHIN, nicht OB.
  */
 export const rueckfallModellFuer = (id: string): string | null => {
   if (anbieterVon(id) !== "openrouter") return null;
+  if (id === TRANSKRIPTION) return TRANSKRIPTION_RUECKFALL;
+  if (id === TRANSKRIPTION_RUECKFALL) return TRANSKRIPTION;
   return id === GLM ? FLASH : GLM;
 };
 
@@ -450,8 +490,14 @@ export const modellLabel = (id: string): string => NACH_ID.get(id)?.label ?? id;
  * wenn ein Anbieter ausfaellt und schnell umgestellt werden muss.
  */
 export function anbieterListeFuer(id: string): string[] {
-  const erzwungen = (process.env.OPENROUTER_PROVIDER || "").split(",").map((x) => x.trim()).filter(Boolean);
-  if (erzwungen.length > 0) return erzwungen;
+  // Der Notausgang gilt nicht fuer die hoerenden Modelle: eine Aufnahme geht
+  // nur dorthin, wo die Datenschutzerklaerung es sagt (google-vertex/eu).
+  // Mit ihm waere jede Sprachnachricht wieder am 404 "No allowed providers"
+  // gescheitert wie vom 21. bis 29.10.2026 — oder hinaus aus der EU gegangen.
+  if (!kannAudio(id)) {
+    const erzwungen = (process.env.OPENROUTER_PROVIDER || "").split(",").map((x) => x.trim()).filter(Boolean);
+    if (erzwungen.length > 0) return erzwungen;
+  }
   return NACH_ID.get(id)?.anbieterListe ?? ["deepinfra"];
 }
 

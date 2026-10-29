@@ -49,7 +49,8 @@ import type { SystemBlock } from "./aufruf";
 // eine echte Chromium-MediaRecorder-Aufnahme (audio/webm;codecs=opus) kam
 // ueber google-vertex/eu UND AI Studio woertlich richtig zurueck. Das ist
 // das Format, das Chrome und Android liefern — ohne es braeuchte der
-// Web-Chat eine Umwandlung im Browser.
+// Web-Chat eine Umwandlung im Browser. Am 29.10.2026 fuer Gemini 3.1 und 3.5
+// Flash-Lite ueber google-vertex/eu nachgeprueft, mit OGG, WAV, WebM und M4A.
 export type AudioFormat = "ogg" | "mp3" | "wav" | "m4a" | "aac" | "flac" | "aiff" | "webm";
 
 /** Ein Teil der Nutzernachricht. */
@@ -385,9 +386,11 @@ async function ueberOpenRouterMitRueckfall(a: StrukturAnfrage): Promise<Struktur
     if (!gegen || sicherungOffen(gegen)) return null;
     const bild = a.inhalt.some((t) => t.art === "bild");
     if (bild && !kannBilder(gegen)) return null;
-    // Audio: das Gegenmodell (GLM) hoert nicht — dann gibt es KEINEN
-    // Rueckfall, und der Aufrufer meldet dem Athleten ehrlich einen Fehler.
-    // Ein Kreuz-Versuch ohne Ton lieferte sonst eine erfundene Transkription.
+    // Audio: hoert das Gegenmodell nicht (GLM), gibt es KEINEN Rueckfall,
+    // und der Aufrufer meldet dem Athleten ehrlich einen Fehler. Ein
+    // Kreuz-Versuch ohne Ton lieferte sonst eine erfundene Transkription. Die
+    // Transkription selbst hat ein hoerendes Gegenmodell
+    // (TRANSKRIPTION_RUECKFALL in lib/llm/modelle.ts).
     const audio = a.inhalt.some((t) => t.art === "audio");
     if (audio && !kannAudio(gegen)) return null;
     return gegen;

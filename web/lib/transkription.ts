@@ -6,12 +6,13 @@
 // Morgengruss lebt von Zahlen, die man ueberfliegt, und die Formatierung
 // (fett, kursiv) hat in Audio keinen Platz.
 //
-// WARUM EIN FUENFTES MODELL: keines der vier im Register versteht Audio —
+// WARUM EIN EIGENES MODELL: keines der Chat-Modelle versteht Audio —
 // DeepSeek und GLM sind text/image, Claude text/image/file (input_modalities
-// live geprueft). Gemini 2.5 Flash-Lite ist von den 46 audiofaehigen
-// OpenRouter-Modellen das guenstigste, das im Live-Test einen deutschen
-// 15-Sekunden-Satz WOERTLICH richtig wiedergab (2.3 s, $0.00016); Voxtral
-// war ebenso richtig, aber 8x teurer. Siehe TRANSKRIPTION in lib/llm/modelle.ts.
+// live geprueft). Es schreibt Gemini 3.1 Flash-Lite in der EU-Region mit,
+// und scheitert es, Gemini 3.5 Flash-Lite in derselben Region. Bis zum
+// 20.10.2026 war es Gemini 2.5 Flash-Lite allein — als OpenRouter dessen
+// EU-Region strich, scheiterte neun Tage lang jede Sprachnachricht. Siehe
+// TRANSKRIPTION in lib/llm/modelle.ts.
 //
 // WAS DIESER WEG NICHT KANN: Schweizerdeutsch ist fuer jedes Modell schwerer
 // als Hochdeutsch. Der Prompt verlangt die Uebertragung ins Hochdeutsche, der
@@ -20,12 +21,14 @@
 // das nicht zum Rest passt, nachzufragen statt zu raten. Wie gut es bei
 // Mundart wirklich ist, zeigt erst eine echte Nachricht.
 //
-// KOSTEN: Audio-Tokens kosten $0.30 je Mio., Gemini rechnet ~32 je Sekunde.
-// Eine 30-Sekunden-Nachricht liegt damit unter einem Zehntelrappen. Der
+// KOSTEN: Audio-Tokens kosten $0.55 je Mio. (3.1 Flash-Lite, EU-Region),
+// Gemini rechnet ~32 je Sekunde. Eine 30-Sekunden-Nachricht liegt damit
+// unter einem Zehntelrappen. Der
 // Aufruf laeuft ueber strukturierterAufruf und ist damit in api_usage,
 // Budget-Waechter und Art.-9-Pinning wie jeder andere.
 
 import { strukturierterAufruf, type AudioFormat } from "./llm/strukturiert";
+import { BudgetUeberschritten } from "./llm/kontext";
 import { schluesselVorhanden } from "./llm/aufruf";
 import { TRANSKRIPTION, istBekannt, kannAudio, modellErlaubt } from "./llm/modelle";
 import { MAX_AUFNAHME_SEKUNDEN } from "./sprachAufnahme";
@@ -171,6 +174,42 @@ export async function transkribiere(
     return { ok: true, text, dauerMs: r.dauerMs };
   } catch (err) {
     console.error(`[transkription] fehlgeschlagen fuer ${userId} (${model}):`, err);
-    return { ok: false, grund: "fehler", detail: String(err).slice(0, 200) };
+    const detail = String(err).slice(0, 200);
+    if (!istEigeneGrenze(err)) await meldeAusfall(userId, detail);
+    return { ok: false, grund: "fehler", detail };
+  }
+}
+
+/** Eine Grenze, die WIR setzen (Budget, Notbremse, Zeit) — kein Ausfall des Anbieters. */
+function istEigeneGrenze(err: unknown): boolean {
+  if (err instanceof BudgetUeberschritten) return true;
+  return err instanceof Error && ["ZeitbudgetErschoepft", "GesamtbudgetErreicht", "NotbremseErreicht"].includes(err.name);
+}
+
+/**
+ * Scheitern beide hoerenden Modelle, erfaehrt es der Betreiber — hoechstens
+ * einmal am Tag (sendeOpsAlarm). Vom 21. bis 29.10.2026 scheiterte jede
+ * Sprachnachricht, und niemand merkte es: der Athlet las "schreib es mir kurz
+ * als Text", und ohne Antwort bekommt api_usage keine Zeile.
+ *
+ * Dynamisch geladen: opsAlarm zieht lib/telegram.ts, und das laedt diese
+ * Datei — statisch waere das ein Importkreis.
+ */
+async function meldeAusfall(userId: string, detail: string): Promise<void> {
+  try {
+    const { sendeOpsAlarm } = await import("./opsAlarm");
+    await sendeOpsAlarm(
+      "transkription",
+      [
+        "⚠️ Eine Sprachnachricht liess sich nicht in Text umwandeln — beide Modelle sind gescheitert.",
+        "",
+        `Konto ${userId.slice(0, 8)}: ${detail}`,
+        "",
+        "Der Athlet hat «schreib es mir kurz als Text» bekommen. Kommt das wieder, fuehrt OpenRouter das Modell " +
+          `womöglich nicht mehr in der EU-Region (so am 20.10. bei Gemini 2.5 Flash-Lite): https://openrouter.ai/api/v1/models/${TRANSKRIPTION}/endpoints`,
+      ].join("\n"),
+    );
+  } catch (err) {
+    console.error("[transkription] Betreiber-Meldung fehlgeschlagen:", err);
   }
 }
