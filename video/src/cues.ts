@@ -21,9 +21,10 @@ export const FLATLINE = 166; // lokal in "leben"
 /* Tag */
 /**
  * Die Quellen in der Szene Verbinden, je ein Chip mit Klang. Seit dem 18.10.2026 nur, was
- * im Einsatz ist — dieselbe Liste wie site/content/start/geraete.md (im_einsatz); vorher
+ * im Einsatz ist; seit dem 29.10.2026 dieselbe Liste wie die verfuegbaren Geraete in
+ * web/lib/geraeteStand.ts (vorher site/content/start/geraete.md, im_einsatz). Davor
  * sechs in Betrieb und drei vorbereitet. site/tests/film.test.mjs vergleicht site/lib/film.ts
- * mit der Website; hier aendern heisst: Ton neu bauen (ton/baue-ton.mjs) und neu rendern.
+ * mit der Liste; hier aendern heisst: Ton neu bauen (ton/baue-ton.mjs) und neu rendern.
  */
 export const QUELLEN_VERBINDEN = ["Garmin", "Strava", "Apple Health", "Polar", "Kalender", "Telegram", "WhatsApp", "Intervals.icu"];
 export const ANKUNFT_VERBINDEN = QUELLEN_VERBINDEN.map((_, i) => 7.5 + i * 3.75);

@@ -24,7 +24,7 @@ import { einwilligungsAdresse } from "@/lib/einwilligung";
 import { requireExistingUser } from "@/lib/auth";
 import { getActivities, getAthleteProfile, getLatestWeight, getRaces } from "@/lib/repo";
 import { dispatchProactiveCheck } from "@/lib/proactive";
-import { verbindungsStatusFuer, verbundeneQuellen } from "@/lib/verbindungsStatus";
+import { baldFuerKarte, verbindungsStatusFuer, verbundeneQuellen } from "@/lib/verbindungsStatus";
 import { classifySport } from "@/lib/trainingLoad";
 import { eingabenAusHistorie } from "@/lib/levelRule";
 import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
@@ -181,6 +181,7 @@ async function Inhalt({
           ) : null}
           <ChatVerbindungen
             status={status}
+            bald={baldFuerKarte(status)}
             zurueck="/einrichten?schritt=geraete"
             code={params.code}
             codeKanal={params.linked}

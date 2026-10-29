@@ -100,6 +100,7 @@ export default function CoachChat({
   zeitzone,
   prefill,
   verbindungen,
+  baldGeraete,
   linkCode,
   linkKanal,
   verbindungsFehler,
@@ -142,6 +143,8 @@ export default function CoachChat({
   coachName?: string;
   /** Verbindungsstatus für die [[verbinden]]-Karte. Kommt aus /coach. */
   verbindungen?: VerbindungsStatus;
+  /** Die Zeile „Bald: …“ der Karte (lib/verbindungsStatus.ts baldFuerKarte). Kommt aus /coach. */
+  baldGeraete?: string[];
   linkCode?: string;
   linkKanal?: string;
   verbindungsFehler?: string;
@@ -483,6 +486,7 @@ export default function CoachChat({
         {!busy && letzteMarker.verbinden && verbindungen && (
           <ChatVerbindungen
             status={verbindungen}
+            bald={baldGeraete}
             code={linkCode}
             codeKanal={linkKanal}
             botUsername={botUsername}

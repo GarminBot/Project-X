@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { GERAETE, baldOhneBald, namenMitStand } from "../../web/lib/geraeteStand.ts";
+import { GERAETE, baldOhneBald, namenMitStand, suchworte } from "../../web/lib/geraeteStand.ts";
 import { fuelle, PLATZHALTER, ZAHLEN } from "../lib/zahlen.ts";
 import { abschnitte, trenneKopf } from "../lib/kopf.ts";
 import { appUrl } from "../lib/app.ts";
@@ -88,10 +88,13 @@ test("/geraete: was bald kommt, steht unter der Tabelle — aus der Liste, nicht
   const t = roh("geraete.md");
   assert.match(t, /\*\*Bald dazu:\*\* \{\{geraete_bald\}\}\./, "die Zeile „Bald dazu“ mit dem Platzhalter fehlt");
   // Getippt darf kein Geraet unter Bald dastehen: sonst bleibt es dort stehen,
-  // wenn es in web/lib/geraeteStand.ts auf verfuegbar wechselt.
+  // wenn es in web/lib/geraeteStand.ts auf verfuegbar wechselt. In jeder
+  // Schreibweise und unter jedem Namen („Whoop“, „Fitbit“ — Pruefer, 29.10.).
   for (const g of GERAETE.filter((x) => x.stand === "bald")) {
-    const wort = g.name.replace(/\s*\(.*\)$/, "");
-    assert.ok(!t.includes(wort), `content/geraete.md tippt „${wort}“ — nur ueber {{geraete_bald}}`);
+    for (const wort of suchworte(g)) {
+      const muster = new RegExp(`(?<![a-zäöü])${wort.replace(/\s+/g, "[\\s-]")}`, "i");
+      assert.ok(!muster.test(t), `content/geraete.md tippt „${wort}“ — nur ueber {{geraete_bald}}`);
+    }
   }
 });
 
@@ -122,6 +125,15 @@ test("GEGENPROBE: die Pruefung faengt ein Geraet, das als verfuegbar dasteht", (
   assert.equal(baldOhneBald("Fitbit-Daten fliessen direkt in deinen Plan.").length, 1, "Google Health heisst auch Fitbit");
   assert.deepEqual(baldOhneBald("Bald dazu: WHOOP, Oura und COROS."), []);
   assert.deepEqual(baldOhneBald("Suunto folgt demnächst."), []);
+  // Die Faelle des Pruefers vom 29.10.: ein „bald“ hinten deckt nicht, was
+  // vorn als verbindbar steht; Genitiv, Plural und Bindestrich zaehlen mit;
+  // eine Abkuerzung beendet keinen Satz.
+  assert.equal(baldOhneBald("Wahoo und Suunto verbindest du heute, bald auch WHOOP.").length, 2);
+  assert.equal(baldOhneBald("Heute: Garmin, Wahoo; bald: Oura.").length, 1);
+  assert.equal(baldOhneBald("WHOOPs Strain und Ouras Readiness.").length, 2);
+  assert.equal(baldOhneBald("Die Google-Health-App und die Pixel-Watch.").length, 1);
+  assert.deepEqual(baldOhneBald("Bald kommen weitere Uhren dazu, z. B. COROS und Suunto."), []);
+  assert.deepEqual(baldOhneBald("WHOOP lässt sich noch nicht verbinden."), []);
   // Ein verfuegbares Geraet ist kein Treffer, auch ohne „bald“.
   assert.deepEqual(baldOhneBald("Verbinde Garmin oder Polar."), []);
 });

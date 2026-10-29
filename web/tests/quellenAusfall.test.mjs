@@ -83,7 +83,9 @@ test("der Text nennt Quelle, Dauer, Grund und den Weg — und sagt, dass der Coa
   assert.match(t, /https:\/\/sniixx\.com\/verbindungen/);
   const apple = ausfallText(quellenAusfall("apple_health", { syncApp: { letzterLauf: { at: iso(T0 - 3 * 24 * H) } } }, T0), "https://x/verbindungen");
   assert.match(apple, /Sync-App/);
-  assert.match(apple, /Beta-Build abgelaufen/);
+  // „Beta-Build“ bis zum 29.10.2026: Apple Health ist kein Beta (Fynn), der
+  // Weg ist TestFlight — und dessen Versionen laufen nach 90 Tagen ab.
+  assert.match(apple, /TestFlight-Version abgelaufen/);
 });
 
 // ── Der Stempel, gegen die Datenbank ────────────────────────────────────────

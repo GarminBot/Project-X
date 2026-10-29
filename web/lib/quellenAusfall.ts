@@ -117,7 +117,7 @@ export function ausfallText(a: Ausfall, verbindungenUrl: string): string {
       `⚠️ ${seitSatz(a)} hat mir die Sync-App keine Werte von Apple Health mehr geschickt. ` +
       `Ich plane derweil ohne deine neuen Trainings, deinen Schlaf und deinen Ruhepuls.\n\n` +
       `Öffne die App einmal — wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder. ` +
-      `Startet sie gar nicht mehr, ist der Beta-Build abgelaufen; dann sag mir kurz Bescheid, das kann nur der Betreiber beheben.\n\n` +
+      `Startet sie gar nicht mehr, ist ihre TestFlight-Version abgelaufen; dann sag mir kurz Bescheid, das kann nur der Betreiber beheben.\n\n` +
       `Stand: ${verbindungenUrl}`
     );
   }
@@ -182,7 +182,7 @@ export async function pruefeQuellenAusfall(p: {
                 art: "text",
                 inhalt:
                   a.art === "sync-app"
-                    ? "Öffne die App einmal — wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder. Startet sie gar nicht mehr, ist der Beta-Build abgelaufen; dann sag mir kurz Bescheid."
+                    ? "Öffne die App einmal — wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder. Startet sie gar nicht mehr, ist ihre TestFlight-Version abgelaufen; dann sag mir kurz Bescheid."
                     : "Ich plane derweil ohne deine neuen Trainings und Gesundheitswerte. Zwei Minuten, und es läuft wieder:",
               },
               { art: "knopf", text: a.art === "sync-app" ? "Stand ansehen" : `${a.name} neu verbinden`, href: url },

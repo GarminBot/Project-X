@@ -72,9 +72,16 @@ function leseZahlen() {
   // "vorbereitet" und "beantragt" (tests/geraete.test.mjs).
   const geraeteBlock = konstante("lib/geraeteStand.ts", /export const GERAETE[^=]*=\s*\[([\s\S]*?)\n\];/);
   const geraete = [...geraeteBlock.matchAll(/name:\s*"([^"]+)",\s*stand:\s*"(verfuegbar|bald)"/g)].map((m) => ({ name: m[1], stand: m[2] }));
+  // Jeder Eintrag muss gelesen sein: ein anders geformter fiele sonst still
+  // weg, und die Website nennte ein Geraet nicht, das die App anbietet.
+  const eintraege = (geraeteBlock.match(/^\s*name:/gm) ?? []).length;
+  if (geraete.length !== eintraege) throw new Error(`geraeteStand.ts: ${eintraege} Einträge, aber nur ${geraete.length} gelesen — name und stand müssen in jedem Eintrag zuerst stehen.`);
   const geraete_verfuegbar = geraete.filter((g) => g.stand === "verfuegbar").map((g) => g.name);
   const geraete_bald = geraete.filter((g) => g.stand === "bald").map((g) => g.name);
   if (geraete_verfuegbar.length < 5) throw new Error(`nur ${geraete_verfuegbar.length} verfügbare Geräte aus geraeteStand.ts gelesen — Form der Einträge geändert?`);
+  // Die Texte sagen „Bald dazu: {{geraete_bald}}.“ — leer stuende dort „Bald dazu: .“.
+  // Ist eines Tages alles verfuegbar, gehoeren zuerst diese Saetze weg.
+  if (geraete_bald.length === 0) throw new Error("geraeteStand.ts: nichts mehr unter bald — die Bald-Sätze der Website (geraete.md, faq/geraete.md) zuerst entfernen.");
 
   const preis_jahr_je_monat = Math.round((preis_jahr / 12) * 100) / 100;
   return {

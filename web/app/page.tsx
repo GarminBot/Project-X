@@ -1268,7 +1268,7 @@ function aufzaehlung(werte: string[]): string {
 const DEVICE_LABEL: Record<string, string> = {
   strava: "Strava",
   garmin: "Garmin",
-  whoop: "Whoop",
+  whoop: "WHOOP",
   oura: "Oura",
   polar: "Polar",
   suunto: "Suunto",

@@ -9,6 +9,22 @@
 import type { VerbindungsStatus } from "@/components/ChatVerbindungen";
 import { getConnections } from "./repo";
 import { kanalVerbindbar, whatsappKonfiguriert } from "./messengerKanaele";
+import { GERAETE, istVerfuegbar } from "./geraeteStand";
+
+/**
+ * Der belegte Stand je Anbieter (lib/geraeteStand.ts) — HIER gerechnet, weil
+ * die Karte im Browser laeuft: importierte sie die Liste selbst, laegen die
+ * Belege (Betreiber-Notizen) im JavaScript jedes Athleten.
+ */
+function mitStand(status: VerbindungsStatus): VerbindungsStatus {
+  return Object.fromEntries(Object.entries(status).map(([id, s]) => [id, { ...s, verfuegbar: istVerfuegbar(id) }]));
+}
+
+/** Die Geraete unter "Bald", ohne was dieser Athlet schon verbunden hat — die Zeile "Bald: …" der Karte. */
+export function baldFuerKarte(status: VerbindungsStatus): string[] {
+  const verbunden = new Set(Object.entries(status).filter(([, s]) => s.verbunden).map(([id]) => id));
+  return GERAETE.filter((g) => g.stand === "bald" && !g.anbieter.some((a) => verbunden.has(a))).map((g) => g.name);
+}
 
 /**
  * `admin`: fuer WhatsApp vor der Freigabe (ANLEITUNG-WHATSAPP.md, Schritt 12)
@@ -18,7 +34,7 @@ export async function verbindungsStatusFuer(userId: string, opts: { admin?: bool
   const verbindungen = await getConnections(userId);
   const verbunden = new Set(verbindungen.map((c) => c.provider));
   const gesetzt = (...namen: string[]) => namen.every((n) => Boolean(process.env[n]));
-  return {
+  return mitStand({
     strava: { verbunden: verbunden.has("strava"), konfiguriert: gesetzt("STRAVA_CLIENT_ID", "STRAVA_CLIENT_SECRET") },
     whoop: { verbunden: verbunden.has("whoop"), konfiguriert: gesetzt("WHOOP_CLIENT_ID", "WHOOP_CLIENT_SECRET") },
     oura: { verbunden: verbunden.has("oura"), konfiguriert: gesetzt("OURA_CLIENT_ID", "OURA_CLIENT_SECRET") },
@@ -51,7 +67,7 @@ export async function verbindungsStatusFuer(userId: string, opts: { admin?: bool
       konfiguriert: whatsappKonfiguriert(),
       verbindbar: kanalVerbindbar("whatsapp", opts),
     },
-  };
+  });
 }
 
 /** Anzahl der verbundenen Datenquellen (Geraete und Apps, ohne Messenger und Kalender). */

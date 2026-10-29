@@ -7,7 +7,7 @@ import { getAthleteProfile, getCoachMessages, getConnections, getRpeStand } from
 import { leseMarker } from "@/lib/chatMarker";
 import { morgenKarteOffen } from "@/lib/morgenCheck";
 import { ladeMorgenStand } from "@/lib/morgenKarteSpeichern";
-import { verbindungsStatusFuer } from "@/lib/verbindungsStatus";
+import { baldFuerKarte, verbindungsStatusFuer } from "@/lib/verbindungsStatus";
 import { kanalVerbindbar } from "@/lib/messengerKanaele";
 import { nameFuerStil } from "@/lib/coachStil";
 import { todayIsoIn } from "@/lib/time";
@@ -172,6 +172,7 @@ export default async function CoachPage({
       zeitzone={zone}
       prefill={prefill}
       verbindungen={status}
+      baldGeraete={baldFuerKarte(status)}
       linkCode={code}
       linkKanal={linked}
       verbindungsFehler={error}

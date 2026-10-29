@@ -67,7 +67,7 @@ export function syncAppLage(stand: SyncAppStand): SyncAppLage {
       // startet die App gar nicht mehr. Bis zum 08.09.2026 stand hier nur der
       // erste Rat ("oeffne die App einmal"), also genau das, was in diesem Fall
       // unmoeglich ist — der Athlet suchte den Fehler bei sich (Audit).
-      satz: `Letzter Lauf ${stand.wann} (${werte}) — seither nichts mehr. Öffne die App einmal: wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder. Startet sie gar nicht mehr, ist der Beta-Build abgelaufen (TestFlight-Builds gelten 90 Tage) — dann braucht es einen neuen Build vom Betreiber; melde dich, du kannst dort selbst nichts tun.`,
+      satz: `Letzter Lauf ${stand.wann} (${werte}) — seither nichts mehr. Öffne die App einmal: wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder. Startet sie gar nicht mehr, ist ihre TestFlight-Version abgelaufen (sie gilt 90 Tage) — dann braucht es eine neue vom Betreiber; melde dich, du kannst dort selbst nichts tun.`,
     };
   }
   if (stand.veraltetMin > SYNC_APP_GELB_MIN) {
@@ -111,9 +111,9 @@ export function syncAppAblauf(meta: Record<string, unknown> | null, jetzt: numbe
   const ton = tage <= 0 ? "schlecht" : tage <= 14 ? "warn" : "gut";
   const satz =
     tage <= 0
-      ? "Der Beta-Build der Sync-App ist abgelaufen — die App startet nicht mehr. Das kann nur der Betreiber beheben (neuer Build über TestFlight); melde dich kurz."
+      ? "Die TestFlight-Version der Sync-App ist abgelaufen — die App startet nicht mehr. Das kann nur der Betreiber beheben (neue Version über TestFlight); melde dich kurz."
       : tage <= 14
-        ? `Der Beta-Build der Sync-App läuft in ${tage} ${tage === 1 ? "Tag" : "Tagen"} ab. Danach startet die App nicht mehr, bis der Betreiber einen neuen Build verteilt — du musst dafür nichts tun, ausser den neuen Build in TestFlight zu installieren, sobald er da ist.`
-        : `Beta-Build gültig noch ${tage} Tage (TestFlight-Builds laufen nach 90 Tagen ab).`;
+        ? `Die TestFlight-Version der Sync-App läuft in ${tage} ${tage === 1 ? "Tag" : "Tagen"} ab. Danach startet die App nicht mehr, bis der Betreiber eine neue verteilt — du musst dafür nichts tun, ausser die neue Version in TestFlight zu installieren, sobald sie da ist.`
+        : `TestFlight-Version gültig noch ${tage} Tage (sie läuft nach 90 Tagen ab).`;
   return { buildSeit, tage, ton, satz };
 }

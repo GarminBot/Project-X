@@ -240,7 +240,10 @@ const PROVIDERS: Provider[] = [
   {
     id: "intervals",
     name: "Intervals.icu",
-    description: "Geplante Trainings auf Garmin, Wahoo, COROS, Suunto und Zwift",
+    // Bis zum 29.10.2026 standen hier die Geraete, an die Intervals
+    // weiterreicht — vier davon stehen bei uns unter "Bald" und lasen sich hier
+    // wie verbindbar. Dieselben Worte wie auf der Website (site/content/geraete.md).
+    description: "Geplante Trainings an die Geräte, die dein Intervals-Konto beliefert",
     kind: "api-key",
     // Nichts einzurichten: der Athlet erzeugt den Schluessel selbst. Der
     // einzige Anbieter im Projekt, der ohne Vorarbeit des Betreibers geht.
@@ -1171,7 +1174,7 @@ export default async function VerbindungenPage({
                     <p className="mt-0.5 max-w-[80ch] text-[12px] leading-snug text-amber-700 dark:text-amber-400">
                       Betreiber: {geraetZu(p.id)?.beleg ?? "kein Eintrag in lib/geraeteStand.ts."}{" "}
                       {p.envReady
-                        ? "Die Schlüssel sind gesetzt — zum Testen hier verbinden. Liefert ein echtes Konto, in lib/geraeteStand.ts auf verfügbar stellen."
+                        ? `${p.kind === "oauth" ? "Die Schlüssel sind gesetzt — zum" : "Zum"} Testen hier verbinden. Liefert ein echtes Konto, in lib/geraeteStand.ts auf verfügbar stellen.`
                         : p.setupNote}
                     </p>
                   )}

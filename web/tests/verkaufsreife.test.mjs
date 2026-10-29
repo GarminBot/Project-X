@@ -158,7 +158,7 @@ test("syncAppLage: bei 'schlecht' steht der abgelaufene Beta-Build dabei", async
   const stand = syncAppStand({ syncApp: { letzterLauf: { at: vorZweiTagen, trigger: "hintergrund", samples: 12, app: "1.0" } } });
   const lage = syncAppLage(stand);
   assert.equal(lage.ton, "schlecht");
-  assert.match(lage.satz, /Beta-Build abgelaufen/);
+  assert.match(lage.satz, /TestFlight-Version abgelaufen/);
   assert.match(lage.satz, /90 Tage/);
 });
 

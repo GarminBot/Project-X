@@ -29,7 +29,6 @@
 
 import Link from "next/link";
 import { generateLinkCode } from "@/lib/actions";
-import { istVerfuegbar, namenMitStand } from "@/lib/geraeteStand";
 import { aufzaehlung } from "@/lib/verbindungenKlartext";
 
 /**
@@ -37,7 +36,18 @@ import { aufzaehlung } from "@/lib/verbindungenKlartext";
  * (lib/verbindungsStatus.ts → lib/messengerKanaele.ts) — diese Karte laeuft
  * im Browser und kennt die Umgebungsvariablen nicht. Fehlt es, gilt ja.
  */
-type Status = { verbunden: boolean; konfiguriert: boolean; verbindbar?: boolean };
+type Status = {
+  verbunden: boolean;
+  konfiguriert: boolean;
+  verbindbar?: boolean;
+  /**
+   * Belegt verfuegbar (lib/geraeteStand.ts), vom Server gerechnet
+   * (lib/verbindungsStatus.ts). Die Karte importiert die Liste nicht selbst:
+   * sie laeuft im Browser, und die Belege gehoeren nicht ins JavaScript
+   * jedes Athleten. Fehlt es, gilt nein.
+   */
+  verfuegbar?: boolean;
+};
 
 export type VerbindungsStatus = Record<string, Status>;
 
@@ -126,6 +136,7 @@ export default function ChatVerbindungen({
   botUsername,
   whatsappNumber,
   zurueck = "/coach",
+  bald = [],
 }: {
   status: VerbindungsStatus;
   code?: string;
@@ -134,13 +145,15 @@ export default function ChatVerbindungen({
   whatsappNumber?: string;
   /** Wohin es nach dem Verbinden zurueckgeht — der Chat oder die Einrichtung. */
   zurueck?: string;
+  /** Die Geraete unter "Bald" ohne die schon verbundenen — vom Server (lib/verbindungsStatus.ts baldFuerKarte). */
+  bald?: string[];
 }) {
   const st = (id: string): Status => status[id] ?? { verbunden: false, konfiguriert: true };
-  // Angeboten wird nur, was belegt ist (lib/geraeteStand.ts) — und was der
-  // Athlet schon verbunden hat, damit er es neu verbinden kann. Der Rest
-  // steht als eine Zeile "Bald" darunter statt mit "nicht eingerichtet".
-  const angeboten = (id: string) => istVerfuegbar(id) || st(id).verbunden;
-  const bald = namenMitStand("bald");
+  // Angeboten wird nur, was belegt ist UND eingerichtet (wie /verbindungen,
+  // lib/geraeteStand.ts teileAnbieter) — und was der Athlet schon verbunden
+  // hat, damit er es neu verbinden kann. Was noch nicht belegt ist, steht als
+  // eine Zeile "Bald" darunter statt mit "nicht eingerichtet".
+  const angeboten = (id: string) => (st(id).verfuegbar === true && st(id).konfiguriert) || st(id).verbunden;
   // generateLinkCode haengt seine Parameter mit "?" an — ein Rueckweg mit
   // eigener Query wuerde dort zu "?a=b?linked=…". Deshalb nur der Pfad.
   const zurueckOhneQuery = zurueck.split("?")[0] || "/coach";

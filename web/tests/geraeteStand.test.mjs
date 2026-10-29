@@ -15,13 +15,14 @@
 // Startseite der App an der Liste; site/tests/geraete.test.mjs die Website.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
-const { GERAETE, baldOhneBald, geraetZu, istVerfuegbar, namenMitStand, teileAnbieter } = await import("../lib/geraeteStand.ts");
+const { GERAETE, baldAlsVerbindbar, baldOhneBald, geraetZu, istVerfuegbar, namenMitStand, teileAnbieter } = await import("../lib/geraeteStand.ts");
 const { aufzaehlung } = await import("../lib/verbindungenKlartext.ts");
 const { pruefeText } = await import("../lib/marketing/pruefung.ts");
+const { baldFuerKarte } = await import("../lib/verbindungsStatus.ts");
 
 // Alle top-level awaits stehen VOR dem ersten test() (siehe tests/morgenVonHand).
 
@@ -67,13 +68,69 @@ test("jeder Eintrag traegt einen Beleg mit Datum, jeder Name steht einmal", () =
   }
 });
 
-test("verfuegbar ohne Lieferung gibt es nur als benannte Ausnahme — und nur einmal", () => {
+test("verfuegbar heisst geliefert — ohne Lieferung nur als benannte Ausnahme, und nur einmal", () => {
+  // An Feldern, nicht am Wortlaut des Belegs: die erste Fassung suchte
+  // „noch nie|nie mit“ im Text und blieb gruen, als Wahoo („nie eine echte
+  // Aufzeichnung“) auf verfuegbar stand (Pruefer, 29.10.2026).
+  for (const g of GERAETE) {
+    if (g.geliefert !== null) assert.match(g.geliefert, /^\d{2}\.\d{2}\.\d{4}$/, `${g.name}: geliefert „${g.geliefert}“ ist kein Datum`);
+    if (g.stand === "verfuegbar") {
+      assert.ok(g.geliefert || g.ausnahme, `${g.name} steht unter verfuegbar, hat aber nie geliefert und ist keine benannte Ausnahme`);
+    } else {
+      assert.equal(g.ausnahme, undefined, `${g.name}: eine Ausnahme gibt es nur fuer verfuegbar`);
+    }
+  }
   // Intervals.icu steht auf Fynns Entscheid vom 29.10.2026 weiter unter
-  // verfuegbar, bis die eigene Session es belegt (Beleg in der Liste). Eine
-  // zweite solche Ausnahme waere genau der Fehler, gegen den die Liste steht.
-  const ausnahmen = GERAETE.filter((g) => g.stand === "verfuegbar" && /noch nie|nie mit|keine Schlüssel/i.test(g.beleg));
+  // verfuegbar, bis die eigene Session es belegt. Eine zweite solche Ausnahme
+  // waere genau der Fehler, gegen den die Liste steht.
+  const ausnahmen = GERAETE.filter((g) => g.ausnahme);
   assert.ok(ausnahmen.length <= 1, `mehr als eine Ausnahme: ${ausnahmen.map((g) => g.name).join(", ")}`);
-  for (const g of ausnahmen) assert.match(g.beleg, /Entscheid/, `${g.name}: verfuegbar ohne Lieferung, aber ohne Entscheid im Beleg`);
+  for (const g of ausnahmen) {
+    assert.equal(g.geliefert, null, `${g.name}: geliefert UND Ausnahme — dann ist es keine Ausnahme mehr`);
+    assert.match(g.ausnahme, /\d{2}\.\d{2}\.\d{4}/, `${g.name}: die Ausnahme nennt kein Datum des Entscheids`);
+  }
+});
+
+test("die Liste mit den Belegen landet nie im Browser", () => {
+  // Die Karte im Chat ist eine Client-Komponente. Importierte sie
+  // lib/geraeteStand.ts, stuenden alle Belege („keine Schlüssel in Vercel“,
+  // „noch nie mit einem echten Konto“) im JavaScript jedes Athleten (Pruefer,
+  // 29.10.2026). Den Stand rechnet lib/verbindungsStatus.ts auf dem Server.
+  const dateien = [];
+  const sammle = (rel) => {
+    for (const e of readdirSync(new URL(`../${rel}`, import.meta.url), { withFileTypes: true })) {
+      if (e.isDirectory()) sammle(`${rel}/${e.name}`);
+      else if (/\.(ts|tsx)$/.test(e.name)) dateien.push(`${rel}/${e.name}`);
+    }
+  };
+  for (const ordner of ["app", "components", "lib"]) sammle(ordner);
+  const client = dateien.filter((d) => /^\s*["']use client["']/.test(lies(d)));
+  assert.ok(client.length >= 10, `nur ${client.length} Client-Komponenten gefunden`);
+  const treffer = client.filter((d) => /from\s+["'](@\/lib\/|\.\.?\/(\.\.\/)*lib\/|\.\/)geraeteStand["']/.test(lies(d)));
+  assert.deepEqual(treffer, [], `Client-Komponenten importieren lib/geraeteStand.ts: ${treffer.join(", ")}`);
+  assert.ok(client.includes("components/ChatVerbindungen.tsx"), "die Karte im Chat ist keine Client-Komponente mehr — dann diesen Test anpassen");
+});
+
+test("kein „Beta“ in Texten der App — Apple Health laeuft ueber TestFlight, ist aber kein Beta", () => {
+  // Fynn, 29.10.2026: „dass apple health beta ist... das ist falsch so“. Bis
+  // dahin hiess die Frist der Sync-App „Beta-Build“, auf /verbindungen und in
+  // den Ausfall-Nachrichten (lib/syncAppStand.ts, lib/quellenAusfall.ts).
+  const treffer = [];
+  const sammle = (rel) => {
+    for (const e of readdirSync(new URL(`../${rel}`, import.meta.url), { withFileTypes: true })) {
+      if (e.isDirectory()) sammle(`${rel}/${e.name}`);
+      else if (/\.(ts|tsx)$/.test(e.name)) {
+        lies(`${rel}/${e.name}`).split(/\r?\n/).forEach((z, i) => {
+          const code = z.trim();
+          if (/^(\/\/|\*|\/\*|\{\/\*)/.test(code)) return;
+          if (/(?<![A-Za-zäöü])Beta(?![a-zäöü])/.test(code)) treffer.push(`${rel}/${e.name}:${i + 1}`);
+        });
+      }
+    }
+  };
+  for (const ordner of ["app", "components", "lib"]) sammle(ordner);
+  for (const datei of ["content/landing.md"]) if (/(?<![A-Za-zäöü])Beta(?![a-zäöü])/.test(lies(datei))) treffer.push(datei);
+  assert.deepEqual(treffer, [], `„Beta“ steht wieder in einem Text der App: ${treffer.join(", ")}`);
 });
 
 test("die Website liest die Liste so, wie sie hier steht", () => {
@@ -145,17 +202,48 @@ test("/verbindungen teilt ueber teileAnbieter, und unter „Bald“ sieht nur de
   assert.doesNotMatch(s, /Noch nicht freigeschaltet|Noch nicht verfügbar ·/);
 });
 
+test("/verbindungen: die Beschreibung eines verfuegbaren Anbieters nennt kein Bald-Geraet", () => {
+  // Bis zum 29.10.2026 stand bei Intervals.icu „Geplante Trainings auf Garmin,
+  // Wahoo, COROS, Suunto und Zwift“ — vier Bald-Geraete, die jeder Athlet wie
+  // verbindbar las (Pruefer). Die Beschreibung eines Bald-Anbieters selbst
+  // steht unter „Bald verfügbar“ und darf seinen Namen tragen.
+  const s = lies("app/verbindungen/page.tsx");
+  const block = s.slice(s.indexOf("const PROVIDERS: Provider[]"), s.indexOf("\n];", s.indexOf("const PROVIDERS: Provider[]")));
+  const eintraege = [...block.matchAll(/^ {4}id: "([a-z_]+)",[\s\S]*?^ {4}description:\s*\n?\s*"([^"]+)"/gm)].map((m) => ({ id: m[1], text: m[2] }));
+  assert.ok(eintraege.length >= 14, `nur ${eintraege.length} Beschreibungen gelesen`);
+  const treffer = eintraege.filter((e) => istVerfuegbar(e.id) && baldOhneBald(e.text).length > 0).map((e) => `${e.id}: ${e.text}`);
+  assert.deepEqual(treffer, []);
+});
+
 test("die Verbindungskarte im Chat bietet nur Verfuegbares an und nennt den Rest als „Bald“", () => {
   const s = lies("components/ChatVerbindungen.tsx");
-  assert.match(s, /const angeboten = \(id: string\) => istVerfuegbar\(id\) \|\| st\(id\)\.verbunden;/);
+  // Der Stand kommt vom Server (st(id).verfuegbar), wie auf /verbindungen nur
+  // mit Schluesseln — „nicht eingerichtet“ sieht ein Athlet nicht mehr.
+  assert.match(s, /const angeboten = \(id: string\) => \(st\(id\)\.verfuegbar === true && st\(id\)\.konfiguriert\) \|\| st\(id\)\.verbunden;/);
   assert.match(s, /\{OAUTH\.filter\(\(p\) => angeboten\(p\.id\)\)\.map\(/);
   assert.match(s, /\{MIT_UMWEG\.filter\(\(p\) => angeboten\(p\.id\)\)\.map\(/);
   assert.match(s, /Bald: \{aufzaehlung\(bald\)\}\./);
-  // Was die Karte anbietet und unter Bald steht: genau die Bald-Eintraege der Liste.
+  // Den Stand setzt lib/verbindungsStatus.ts fuer JEDEN Eintrag aus der Liste.
+  const v = lies("lib/verbindungsStatus.ts");
+  assert.match(v, /\[id, \{ \.\.\.s, verfuegbar: istVerfuegbar\(id\) \}\]/);
+  assert.match(v, /return mitStand\(\{/);
+  // Beide Orte der Karte reichen die Bald-Zeile vom Server durch.
+  assert.match(lies("app/einrichten/page.tsx"), /bald=\{baldFuerKarte\(status\)\}/);
+  assert.match(lies("app/coach/page.tsx"), /baldGeraete=\{baldFuerKarte\(status\)\}/);
+  assert.match(lies("components/CoachChat.tsx"), /bald=\{baldGeraete\}/);
+  // Was die Karte kennt und unter Bald steht: genau die Bald-Eintraege der Liste.
   const ids = [...s.matchAll(/\{ id: "([a-z_]+)", name: "/g)].map((m) => m[1]);
   assert.ok(ids.length >= 12, `nur ${ids.length} Anbieter in der Karte gelesen`);
-  const bald = ids.filter((id) => !istVerfuegbar(id));
-  assert.deepEqual(bald.sort(), ["google_health", "mywhoosh", "oura", "suunto", "wahoo", "whoop", "zwift"].sort());
+  assert.deepEqual(ids.filter((id) => !istVerfuegbar(id)).sort(), ["google_health", "mywhoosh", "oura", "suunto", "wahoo", "whoop", "zwift"].sort());
+});
+
+test("baldFuerKarte: die Bald-Zeile der Karte laesst weg, was schon verbunden ist", () => {
+  const status = { wahoo: { verbunden: true, konfiguriert: true }, garmin: { verbunden: true, konfiguriert: true } };
+  const namen = baldFuerKarte(status);
+  assert.ok(!namen.includes("Wahoo"), "ein verbundenes Bald-Geraet steht zugleich als Zeile und unter Bald");
+  assert.deepEqual(namen, namenMitStand("bald").filter((n) => n !== "Wahoo"));
+  // COROS hat keine Zeile in der Karte, gehoert aber in die Bald-Zeile — wie auf der Website.
+  assert.ok(namen.includes("COROS"));
 });
 
 test("die Startseite der App: Tabelle = verfuegbar, eine Zeile Bald, kein Zwischenstand", () => {
@@ -169,12 +257,37 @@ test("die Startseite der App: Tabelle = verfuegbar, eine Zeile Bald, kein Zwisch
   assert.deepEqual(baldOhneBald(t), []);
 });
 
-test("Marketing: ein Geraet unter Bald geht nur als „bald“ hinaus", () => {
+test("Marketing: gesperrt ist die Behauptung einer Verbindung, nicht die Nennung", () => {
   const gesperrt = (text) => pruefeText(text).filter((b) => b.stufe === "sperren" && /noch nicht verbinden/.test(b.regel));
+  // Behauptet eine Verbindung — gesperrt.
   assert.equal(gesperrt("Verbinde jetzt deinen Wahoo mit Sniixx.").length, 1);
   assert.equal(gesperrt("Fitbit-Daten fliessen direkt in deinen Plan.").length, 1, "Google Health heisst auch Fitbit");
+  assert.equal(gesperrt("Ouras Readiness fliesst in deinen Plan.").length, 1, "Genitiv");
+  assert.equal(gesperrt("Die Google-Health-App liefert alles an Sniixx.").length, 1, "Bindestrich");
+  // Ein „bald“ weiter hinten deckt nicht, was davor als verbindbar steht (Pruefer, 29.10.).
+  assert.equal(gesperrt("Wahoo und Suunto verbindest du heute, bald auch WHOOP.").length, 2);
+  assert.equal(gesperrt("Heute verbindest du Garmin und Wahoo; bald auch Oura.").length, 1);
+  // Ohne „heute“ und Strichpunkt: das Verb zwischen Geraet und „bald“ gehoert zum Geraet.
+  assert.equal(gesperrt("Suunto verbindest du mit einem Klick, bald auch Oura.").length, 1);
+  // Erlaubt: „bald“, „noch nicht“, Abkuerzungen, blosse Nennung.
   assert.deepEqual(gesperrt("Wahoo, Suunto und COROS kommen bald dazu."), []);
+  assert.deepEqual(gesperrt("Bald verbindest du auch weitere Uhren, z. B. COROS und Suunto."), []);
+  assert.deepEqual(gesperrt("WHOOP lässt sich noch nicht verbinden."), []);
+  assert.deepEqual(gesperrt("Ein Oura-Ring misst die HRV nachts."), [], "eine blosse Nennung im Wissensartikel");
+  assert.deepEqual(gesperrt("Anders als WHOOP Coach rechnet Sniixx jeden Tag nach."), [], "ein Vergleich");
   assert.deepEqual(gesperrt("Garmin, Strava und Polar lassen sich heute verbinden."), []);
+});
+
+test("eigene Texte: jede Nennung eines Bald-Geraets braucht ihr „bald“", () => {
+  // Strenger als das Marketing: auf Website und App-Startseite gehoert ein
+  // Bald-Geraet nur in die Bald-Zeile.
+  assert.equal(baldOhneBald("Ein Oura-Ring misst die HRV nachts.").length, 1);
+  assert.equal(baldOhneBald("| WHOOP | Workouts, Recovery |").length, 1);
+  assert.deepEqual(baldOhneBald("Bald dazu: WHOOP, Oura, COROS, Suunto, Wahoo, Google Health (Fitbit, Pixel Watch), Zwift und MyWhoosh."), []);
+  // Und das Marketing ist eine Teilmenge davon, nie mehr.
+  for (const t of ["Verbinde deinen Wahoo.", "Ein Oura-Ring misst nachts.", "Bald kommt COROS."]) {
+    assert.ok(baldAlsVerbindbar(t).length <= baldOhneBald(t).length, t);
+  }
 });
 
 test("geraetZu findet den Eintrag auch fuer jeden Kalender", () => {

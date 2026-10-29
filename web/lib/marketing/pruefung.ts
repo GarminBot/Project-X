@@ -15,7 +15,7 @@ import { erlaubteBetraege, erlaubteTage, PREISLISTE, type Preisliste } from "./p
 import { nenntGrundlagen } from "../internesWissen";
 import { WOERTLICH_AB, woertlichAusGrundlagen } from "./grundlagenSchutz";
 import { VERBOTENES_WORT } from "./wortwahl";
-import { baldOhneBald } from "../geraeteStand";
+import { baldAlsVerbindbar } from "../geraeteStand";
 
 export type Befund = { stufe: "sperren" | "aendern"; regel: string; stelle: string };
 
@@ -32,7 +32,8 @@ export const VERBOTEN = [
   // "suunto" und "wahoo" standen hier bis zum 29.10.2026 (wie auf der
   // Website): seither nennt die Website alle gebauten Geraete unter "Bald".
   // Gesperrt ist jetzt, ein solches Geraet als verfuegbar zu nennen —
-  // baldOhneBald() aus lib/geraeteStand.ts, unten in pruefeText.
+  // baldAlsVerbindbar() aus lib/geraeteStand.ts, unten in pruefeText. Eine
+  // blosse Nennung (Vergleich, Wissensartikel) bleibt erlaubt.
   "in echtzeit",
   "vergisst nichts",
   "jede uhr",
@@ -97,7 +98,7 @@ export function pruefeText(
     const i = klein.indexOf(v);
     if (i >= 0) befunde.push({ stufe: "sperren", regel: `unbelegte Zusage „${v}“ (Verbotsliste der Website)`, stelle: stelle(i, v.length) });
   }
-  for (const t of baldOhneBald(text)) {
+  for (const t of baldAlsVerbindbar(text)) {
     befunde.push({ stufe: "sperren", regel: `„${t.name}“ lässt sich noch nicht verbinden (lib/geraeteStand.ts) — nur als „bald“ nennen`, stelle: t.satz.slice(0, 160) });
   }
   const anzahl = text.match(/\d[\d'.]*\s*(athlet|kund|nutzer|sportler|läufer)/i);
