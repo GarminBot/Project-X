@@ -105,6 +105,11 @@ export type IntervalsWeitergabe = {
   coros: boolean;
   suunto: boolean;
   zwift: boolean;
+  // Zepp (Amazfit) und Huawei stehen in der Spezifikation mit demselben
+  // Schalter. Ohne sie bekam ein Amazfit-Athlet „kein Gerät eingestellt“
+  // angezeigt, obwohl Intervals seine Uhr beliefert.
+  zepp: boolean;
+  huawei: boolean;
 };
 
 export type IntervalsAthlet = {
@@ -140,6 +145,8 @@ export async function pruefeIntervalsSchluessel(apiKey: string): Promise<Interva
       coros: ja(a.coros_upload_workouts),
       suunto: ja(a.suunto_upload_workouts),
       zwift: ja(a.zwift_upload_workouts),
+      zepp: ja(a.zepp_upload_workouts),
+      huawei: ja(a.huawei_upload_workouts),
     },
     hatSchwellenpace: irgendwo("threshold_pace"),
     hatFtp: irgendwo("ftp"),
@@ -167,24 +174,50 @@ export type IntervalsEvent = {
  * jedes belegte Beispiel ohne sie auskommt — deshalb ausdruecklich mitgegeben
  * statt sich auf eine Vorgabe zu verlassen, die es vielleicht nicht gibt.
  */
-export async function legeIntervalsEventAn(apiKey: string, event: IntervalsEvent): Promise<string | null> {
-  const antwort = await ruf<{ id?: number | string }[]>(
+export async function legeIntervalsEventAn(
+  apiKey: string,
+  event: IntervalsEvent,
+): Promise<{ id: string | null; schritte: number | null }> {
+  const antwort = await ruf<{ id?: number | string; workout_doc?: { steps?: unknown } | null }[]>(
     apiKey,
     `/api/v1/athlete/${ICH}/events/bulk?upsert=true&upsertOnUid=false&updatePlanApplied=false`,
     { method: "POST", body: JSON.stringify([event]) },
   );
-  const id = Array.isArray(antwort) ? antwort[0]?.id : undefined;
-  return id == null ? null : String(id);
+  const erstes = Array.isArray(antwort) ? antwort[0] : undefined;
+  const id = erstes?.id;
+  // Wie viele Schritte Intervals aus dem Text GELESEN hat. Intervals baut
+  // `workout_doc` selbst aus `description`; steht dort nichts, ist der Text
+  // als Notiz angekommen und die Uhr bekommt eine Einheit ohne Schritte —
+  // von hier aus sonst unsichtbar. null heisst: die Antwort sagt es nicht.
+  const steps = erstes?.workout_doc?.steps;
+  return { id: id == null ? null : String(id), schritte: Array.isArray(steps) ? steps.length : null };
 }
 
 /**
- * Loescht ueber die eigene Kennung. „Events that do not exist are ignored" —
- * ein bereits verschwundener Eintrag ist also kein Fehler, sondern genau der
- * gewuenschte Zustand.
+ * Loescht einen Eintrag — ueber die Event-Nummer von Intervals, wo wir sie
+ * kennen.
+ *
+ * Ueber `external_id` zu loeschen gilt laut Spezifikation nur fuer Events,
+ * die „created by the calling OAuth application" sind. Wir rufen mit dem
+ * API-Schluessel des Athleten, nicht als OAuth-App — ob Intervals die eigene
+ * Kennung dann trotzdem zuordnet, steht nirgends. Ueber die Nummer gibt es
+ * diese Einschraenkung nicht. Schickt man beides, nimmt Intervals die
+ * `external_id`; deshalb geht immer nur EINES mit. Die eigene Kennung bleibt
+ * der Rueckfall fuer den einen Fall, in dem wir die Nummer nie gesehen haben
+ * (die Antwort beim Anlegen ging verloren).
+ *
+ * „Events that do not exist are ignored" — ein bereits verschwundener Eintrag
+ * ist also kein Fehler, sondern genau der gewuenschte Zustand.
  */
-export async function loescheIntervalsEvent(apiKey: string, externalId: string): Promise<void> {
+export async function loescheIntervalsEvent(
+  apiKey: string,
+  wen: { eventId?: string | null; externeId?: string | null },
+): Promise<void> {
+  const nummer = wen.eventId && /^\d+$/.test(wen.eventId) ? Number(wen.eventId) : null;
+  const ziel = nummer != null ? { id: nummer } : wen.externeId ? { external_id: wen.externeId } : null;
+  if (!ziel) return;
   await ruf(apiKey, `/api/v1/athlete/${ICH}/events/bulk-delete`, {
     method: "PUT",
-    body: JSON.stringify([{ external_id: externalId }]),
+    body: JSON.stringify([ziel]),
   });
 }

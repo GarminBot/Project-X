@@ -644,7 +644,16 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
     try {
       const uhr = uhrPushFaellig && (await getGarminAutoPush(userId));
       const kalender = planGeaendert && !!(await getWriteTargetCalendar(userId));
-      if (uhr || kalender) {
+      // Intervals.icu, Wahoo, COROS: dort IST das Verbinden die Freigabe
+      // (lib/uhr/zieleLauf.ts). Ohne diesen Anstoss holte erst der naechste
+      // Hintergrundlauf die Aenderung nach. Dynamisch geladen: was ein
+      // Werkzeug laedt, darf coachTools nicht statisch erreichen. Und eine
+      // gescheiterte Abfrage hier darf den Anstoss fuer Uhr und Kalender
+      // nicht mitreissen.
+      const fern =
+        planGeaendert &&
+        (await import("./uhr/zieleLauf").then((m) => m.hatOffeneFernZiele(userId)).catch(() => false));
+      if (uhr || kalender || fern) {
         await dispatchWatchSync(userId);
         if (uhr && kalender) results.push("Geht jetzt im Hintergrund auf die Uhr und in deinen Kalender.");
         else if (uhr) results.push("Auto-Push aktiv: die Einheiten gehen jetzt im Hintergrund auf die Uhr.");

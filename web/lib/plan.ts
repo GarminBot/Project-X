@@ -30,6 +30,7 @@ import { planStatus } from "./planRender";
 import {
   getActivities,
   getAthleteProfile,
+  getConnectionOhneToken,
   getGarminAutoPush,
   getWriteTargetCalendar,
   getHealthMetrics,
@@ -2042,9 +2043,28 @@ async function neuplanungAusfuehren(
 // Die Garmin-Phase als eigener Schritt — aufgerufen aus der internen Route im
 // Modus "watch" (app/api/internal/plan-regenerate), also in einer eigenen
 // Invocation mit eigenem Zeitbudget.
-export async function syncPlanToWatch(userId: string): Promise<void> {
+//
+// GARMIN NUR MIT VERBINDUNG UND FREIGABE — hier, nicht beim Ausloeser.
+//
+// pushEligibleWorkoutsToWatch prueft beides nicht; es verliess sich darauf,
+// dass jeder Ausloeser es tut. Die Route wird aber auch fuer den Kalender und
+// fuer Intervals, Wahoo und COROS angestossen. Belegt am 29.10.2026 an einem
+// Konto ganz ohne Garmin (Apple Health, WhatsApp): sechs Einheiten standen
+// seit dem 25.10. auf „Garmin-Sitzung abgelaufen — bitte neu verbinden“, auf
+// /plan, im Dashboard und im Kontext des Coachs. Und wer Garmin MIT
+// ausgeschaltetem Auto-Push hat und Intervals verbindet, haette ungefragt
+// Einheiten ueber die inoffizielle Anbindung bekommen — genau das
+// Konto-Risiko, fuer das der Schalter existiert.
+//
+// `garminFreigabe` traegt die ausdrueckliche Freigabe des Ausloesers
+// (forcePush: der Athlet hat die Neuplanung selbst angestossen). Ohne sie
+// entscheidet der Auto-Push.
+export async function syncPlanToWatch(userId: string, opts: { garminFreigabe?: boolean } = {}): Promise<void> {
   try {
-    await pushEligibleWorkoutsToWatch(userId);
+    const garminVerbunden = !!(await getConnectionOhneToken(userId, "garmin"));
+    if (garminVerbunden && (opts.garminFreigabe || (await getGarminAutoPush(userId)))) {
+      await pushEligibleWorkoutsToWatch(userId);
+    }
   } catch (err) {
     console.error(`syncPlanToWatch fehlgeschlagen für User ${userId}:`, err);
   }
@@ -2578,7 +2598,9 @@ export async function wendePlanAn(
   try {
     const kalenderZiel = !!(await getWriteTargetCalendar(userId));
     if (forcePush || kalenderZiel || (await getGarminAutoPush(userId))) {
-      dispatchInternal(userId, { mode: "watch" });
+      // forcePush geht mit: es ist die ausdrueckliche Freigabe fuer Garmin,
+      // die die Route sonst nicht kennt (syncPlanToWatch).
+      dispatchInternal(userId, { mode: "watch", ...(forcePush ? { forcePush: true } : {}) });
     }
   } catch (err) {
     console.error(`regeneratePlanFromFullContext: Anstoss des Uhr-Abgleichs fehlgeschlagen für User ${userId}:`, err);

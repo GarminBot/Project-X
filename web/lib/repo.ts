@@ -78,6 +78,10 @@ import {
   type HealthTag as MergeHealthTag,
 } from "./healthMerge";
 import { filtereUnplausible, type VerworfenerWert } from "./healthLimits";
+// Die Fern-Ziele (Intervals, Wahoo, COROS) halten ihren Zustand in
+// watch_ziele; wer eine Planzeile an Ort und Stelle aendert, muss ihn dort
+// mitziehen. zielSpeicher importiert nur die Datenbank — kein Kreis.
+import { markiereZieleVeraltet, verwaiseZiele, ZIEL_CLAIM_TTL_MS } from "./uhr/zielSpeicher";
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL } from "./restingHrMethod";
 import {
   IMMER_MITLESEN,
@@ -3567,6 +3571,12 @@ export async function verschiebePlannedWorkout(
       ),
     )
     .returning({ id: plannedWorkouts.id });
+  // Anders als Garmin kennen die Fern-Ziele die Uhrzeit (Intervals traegt sie
+  // in `start_date_local`) — dort ist also auch eine neue Startzeit am selben
+  // Tag eine Aenderung.
+  if (datumWechsel || ziel.startTime !== undefined) {
+    for (const r of rows) await markiereZieleVeraltet(r.id, neuesDatum);
+  }
   return rows.length > 0;
 }
 
@@ -3714,6 +3724,11 @@ export async function setPlannedWorkout(
         ...(pinned ? { pinned: true } : {}),
       })
       .where(eq(plannedWorkouts.id, existing.id));
+    // Dieselbe Regel fuer die Fern-Ziele wie oben fuer Garmin: die neue
+    // Fassung muss hin, und eine Einheit, die auf kein Geraet mehr gehoert
+    // (Ruhetag, fester Termin), muss dort weg.
+    if (watchPlan != null) await markiereZieleVeraltet(existing.id);
+    else await verwaiseZiele(existing.id);
   } else {
     const watchFields = {
       watchEligible: watchPlan != null,
@@ -4044,6 +4059,9 @@ export async function markiereUhrVeraltet(id: string): Promise<void> {
     .update(plannedWorkouts)
     .set({ watchStatus: "pending_approval", watchPushError: null, watchPushAttempts: 0 })
     .where(and(eq(plannedWorkouts.id, id), eq(plannedWorkouts.watchStatus, "pushed")));
+  // Unabhaengig vom Garmin-Status: die Fern-Ziele zeigen sonst weiter die
+  // alte Schrittfolge.
+  await markiereZieleVeraltet(id);
 }
 
 // Setzt das Ergebnis eines Watch-Push-Versuchs (manuell auf /plan, automatisch
@@ -4132,8 +4150,15 @@ export async function beanspruchePush(
 
 /**
  * Welche geplanten Einheiten fuer ein Ziel (Intervals.icu, Wahoo, …) noch
- * anstehen: uhr-tauglich, im Fenster, und dort entweder noch nie versucht oder
- * gescheitert mit Versuchen uebrig.
+ * anstehen: uhr-tauglich, im Fenster, und dort entweder noch nie versucht,
+ * gescheitert oder veraltet („offen“) — jeweils mit Versuchen uebrig und ohne
+ * laufende Reservierung.
+ *
+ * „offen“ zaehlt seit dem 29.10.2026 mit. Vorher fiel eine Zeile in diesem
+ * Zustand fuer immer aus der Auswahl: eine geaenderte Einheit kam nie neu
+ * beim Anbieter an (`markiereZieleVeraltet`), und ein Lauf, den Vercel mitten
+ * im Schreiben abbrach, liess seine Einheit dauerhaft auf „steht noch aus“.
+ * Eine frische Reservierung bleibt draussen — die gehoert einem laufenden Lauf.
  *
  * Steht hier und nicht in lib/uhr/zielSpeicher.ts, weil die Plan-Tabelle den
  * Ausschlag gibt — und die gehoert der Datenschicht (Waechter in
@@ -4147,6 +4172,7 @@ export async function offeneZieleZeilen(
   bisTag: string,
   maxVersuche: number,
 ): Promise<{ plannedWorkoutId: string; datum: string }[]> {
+  const reservierungVerfallen = new Date(Date.now() - ZIEL_CLAIM_TTL_MS);
   return db
     .select({ plannedWorkoutId: plannedWorkouts.id, datum: plannedWorkouts.date })
     .from(plannedWorkouts)
@@ -4157,7 +4183,14 @@ export async function offeneZieleZeilen(
         eq(plannedWorkouts.watchEligible, true),
         gte(plannedWorkouts.date, vonTag),
         lte(plannedWorkouts.date, bisTag),
-        or(isNull(watchZiele.id), and(eq(watchZiele.status, "fehler"), lt(watchZiele.versuche, maxVersuche))),
+        or(
+          isNull(watchZiele.id),
+          and(
+            inArray(watchZiele.status, ["fehler", "offen"]),
+            lt(watchZiele.versuche, maxVersuche),
+            or(isNull(watchZiele.claimedAt), lt(watchZiele.claimedAt, reservierungVerfallen)),
+          ),
+        ),
       ),
     );
 }

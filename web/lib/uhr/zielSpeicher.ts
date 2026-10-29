@@ -116,12 +116,71 @@ export async function beanspruchZiel(
   return row ? { ok: true, zeile: zuZeile(row) } : { ok: false };
 }
 
-/** Der Anbieter hat den Eintrag angenommen. Zaehler zurueck auf null. */
+/**
+ * Der Anbieter hat den Eintrag angenommen. Zaehler zurueck auf null.
+ *
+ * „gesetzt“ nur, wenn die Einheit seit der Reservierung nicht veraltet ist.
+ * Die Reservierung zaehlt `versuche` hoch; `markiereZieleVeraltet` setzt sie
+ * auf null. Steht hier also 0, hat jemand die Einheit geaendert, WAEHREND
+ * dieser Lauf noch die alte Fassung schrieb — dann bleibt sie „offen“, und
+ * der naechste Lauf ersetzt den eben angelegten Eintrag. Die Kennungen werden
+ * in beiden Faellen gespeichert: ohne sie bliebe der eben angelegte Eintrag
+ * als Leiche beim Anbieter liegen.
+ */
 export async function merkeZielErfolg(id: string, kennungen: UhrZielKennungen): Promise<void> {
   await db
     .update(watchZiele)
-    .set({ kennungen, status: "gesetzt", fehler: null, versuche: 0, claimedAt: null, aktualisiertAm: new Date() })
+    .set({
+      kennungen,
+      status: sql`case when ${watchZiele.versuche} > 0 then 'gesetzt' else 'offen' end`,
+      fehler: null,
+      versuche: 0,
+      claimedAt: null,
+      aktualisiertAm: new Date(),
+    })
     .where(eq(watchZiele.id, id));
+}
+
+/**
+ * Die Einheit hat sich geaendert — was beim Anbieter liegt, zeigt die alte
+ * Fassung.
+ *
+ * Bis zum 29.10.2026 gab es diesen Weg nicht: eine im Chat geaenderte oder
+ * verschobene Einheit blieb fuer Intervals, Wahoo und COROS „gesetzt“, und
+ * dort stand weiter das alte Training — am alten Tag. Garmin hatte das nie,
+ * weil `setPlannedWorkout` dort `watch_status` zuruecksetzt.
+ *
+ * Zurueck auf „offen“ mit vollen Versuchen, wie bei Garmin: eine neue Fassung
+ * ist ein neuer Sachverhalt. Die Kennungen BLEIBEN — mit ihnen raeumt der
+ * naechste Lauf den alten Eintrag ab, bevor er den neuen anlegt. Die
+ * Reservierung bleibt ebenfalls stehen: liefe gerade ein Lauf, duerfte kein
+ * zweiter daneben anfangen; er merkt die Aenderung an `versuche = 0`
+ * (merkeZielErfolg).
+ *
+ * `datum` geht mit, wenn die Einheit verschoben wurde: an ihm haengt, ob eine
+ * spaetere Waise noch in der Zukunft liegt.
+ */
+export async function markiereZieleVeraltet(plannedWorkoutId: string, datum?: string): Promise<void> {
+  await db
+    .update(watchZiele)
+    .set({ status: "offen", fehler: null, versuche: 0, aktualisiertAm: new Date(), ...(datum ? { datum } : {}) })
+    .where(eq(watchZiele.plannedWorkoutId, plannedWorkoutId));
+}
+
+/**
+ * Die Einheit geht auf kein Geraet mehr (Ruhetag, fester Termin) — was beim
+ * Anbieter liegt, muss weg.
+ *
+ * Die Zeile wird zur Waise (dieselbe Form, die ON DELETE SET NULL erzeugt),
+ * und das Aufraeumen entfernt sie beim Anbieter, bevor fuer denselben Tag
+ * etwas Neues entsteht. Ein eigener Entfern-Weg waere eine zweite Stelle, an
+ * der ein Eintrag verschwinden kann — und die erste ist schon getestet.
+ */
+export async function verwaiseZiele(plannedWorkoutId: string): Promise<void> {
+  await db
+    .update(watchZiele)
+    .set({ plannedWorkoutId: null, versuche: 0, aktualisiertAm: new Date() })
+    .where(eq(watchZiele.plannedWorkoutId, plannedWorkoutId));
 }
 
 /**

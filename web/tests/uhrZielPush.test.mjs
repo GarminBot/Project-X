@@ -27,6 +27,7 @@ const { db } = await import("../db/index.ts");
 const { athleteProfiles, plannedWorkouts, users, watchZiele } = await import("../db/schema.ts");
 const speicher = await import("../lib/uhr/zielSpeicher.ts");
 const push = await import("../lib/uhr/zielPush.ts");
+const repo = await import("../lib/repo.ts");
 
 const PLAN = {
   sport: "running",
@@ -72,7 +73,9 @@ function attrappe(opts = {}) {
       return opts.keinZugang ? { ok: false, grund: "Nicht verbunden." } : { ok: true, zugang: { token: "t" } };
     },
     async schreibe(_z, auftrag, alt) {
-      log.push({ was: "schreibe", datum: auftrag.zeile.date, alt, schritte: auftrag.plan.steps.length });
+      log.push({ was: "schreibe", datum: auftrag.zeile.date, titel: auftrag.zeile.title, alt, schritte: auftrag.plan.steps.length });
+      // Was waehrend des Schreibens passiert — etwa eine Aenderung im Chat.
+      if (opts.waehrendDesSchreibens) await opts.waehrendDesSchreibens(auftrag);
       if (opts.schreibFehler) {
         return { ok: false, error: opts.schreibFehler, kennungen: opts.halbFertig, gedrosselt: opts.gedrosselt };
       }
@@ -361,6 +364,151 @@ test("Nach der Versuchsgrenze wird eine Einheit nicht mehr angefasst", async () 
   const a = attrappe();
   const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", lade);
   assert.equal(erg.angesehen, 0, "sie faellt aus der Auswahl");
+  assert.equal(a.log.filter((l) => l.was === "schreibe").length, 0);
+});
+
+// ── Geaendert, verschoben, gestrichen: was beim Anbieter liegt, zieht nach ──
+//
+// Bis zum 29.10.2026 blieb eine an Ort und Stelle geaenderte Einheit fuer die
+// Fern-Ziele „gesetzt“: bei Intervals stand weiter das alte Training, am alten
+// Tag. Die Tests gehen ueber die ECHTEN Schreibwege der Planzeile (repo.ts),
+// denn genau dort fehlte der Anschluss.
+
+const ladeFuer = (userId) => async (ids) => {
+  const rows = await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.userId, userId));
+  return rows.filter((x) => ids.includes(x.id)).map(alsPush);
+};
+
+test("Im Chat geaendert: der naechste Lauf ersetzt den alten Eintrag statt ihn stehen zu lassen", async () => {
+  const userId = await testkonto();
+  const r = await zeile(userId, { title: "Intervalle" });
+  const a = attrappe();
+  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+
+  await repo.setPlannedWorkout(userId, "2026-09-15", { day: "Di", title: "Lockerer Lauf", detail: "40 Min locker", watchPlan: PLAN });
+  const [veraltet] = await zielzeilen(userId);
+  assert.equal(veraltet.status, "offen", "die alte Fassung gilt nicht mehr als gesetzt");
+  assert.equal(veraltet.versuche, 0, "eine neue Fassung bekommt die vollen Versuche");
+  assert.deepEqual(veraltet.kennungen, { eventId: "e1" }, "die Kennung bleibt — mit ihr wird der alte Eintrag abgeraeumt");
+
+  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+  assert.equal(erg.gesetzt, 1);
+  const zweite = a.log.filter((l) => l.was === "schreibe")[1];
+  assert.equal(zweite.titel, "Lockerer Lauf", "die NEUE Fassung geht hinaus");
+  assert.deepEqual(zweite.alt, { eventId: "e1" }, "der Adapter kennt den alten Eintrag");
+  const [z] = await zielzeilen(userId);
+  assert.equal(z.status, "gesetzt");
+  assert.equal(z.plannedWorkoutId, r.id, "dieselbe Zeile, keine zweite");
+});
+
+test("Zum Ruhetag gemacht: der Eintrag wird zur Waise und beim Aufraeumen entfernt", async () => {
+  const userId = await testkonto();
+  await zeile(userId);
+  const a = attrappe();
+  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+
+  await repo.setPlannedWorkout(userId, "2026-09-15", { day: "Di", title: "Ruhetag", detail: "Pause", watchPlan: null });
+  const [w] = await zielzeilen(userId);
+  assert.equal(w.plannedWorkoutId, null, "ohne Einheit auf dem Geraet ist es eine Waise");
+
+  const erg = await push.raeumeZielWaisen(a, userId, "2026-09-14");
+  assert.equal(erg.abgeraeumt, 1);
+  assert.deepEqual(a.log.filter((l) => l.was === "entferne")[0].kennungen, { eventId: "e1" });
+  assert.equal((await zielzeilen(userId)).length, 0);
+});
+
+test("Verschoben: neues Datum geht mit, der alte Eintrag wird ersetzt", async () => {
+  const userId = await testkonto();
+  await zeile(userId);
+  const a = attrappe();
+  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+
+  assert.equal(await repo.verschiebePlannedWorkout(userId, "2026-09-15", "ganztags", { date: "2026-09-17" }), true);
+  const [z] = await zielzeilen(userId);
+  assert.equal(z.status, "offen");
+  assert.equal(z.datum, "2026-09-17", "an diesem Datum haengt, ob eine spaetere Waise noch in der Zukunft liegt");
+
+  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+  const zweite = a.log.filter((l) => l.was === "schreibe")[1];
+  assert.equal(zweite.datum, "2026-09-17");
+  assert.deepEqual(zweite.alt, { eventId: "e1" });
+});
+
+test("Neue Startzeit am selben Tag: auch das ist fuer Intervals eine Aenderung", async () => {
+  const userId = await testkonto();
+  await zeile(userId);
+  const a = attrappe();
+  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+
+  await repo.verschiebePlannedWorkout(userId, "2026-09-15", "ganztags", { startTime: "18:00" });
+  assert.equal((await zielzeilen(userId))[0].status, "offen");
+});
+
+test("Verschieben ohne Datum und ohne Uhrzeit laesst den Eintrag in Ruhe", async () => {
+  const userId = await testkonto();
+  await zeile(userId);
+  await push.pushOffeneEinheiten(attrappe(), userId, "2026-09-14", ladeFuer(userId));
+
+  await repo.verschiebePlannedWorkout(userId, "2026-09-15", "ganztags", { slot: "pm" });
+  assert.equal((await zielzeilen(userId))[0].status, "gesetzt", "dieselbe Einheit, derselbe Zeitpunkt — nichts neu zu senden");
+});
+
+test("Neu gebaute Schrittfolge (markiereUhrVeraltet) gilt auch fuer die Fern-Ziele", async () => {
+  const userId = await testkonto();
+  const r = await zeile(userId);
+  await push.pushOffeneEinheiten(attrappe(), userId, "2026-09-14", ladeFuer(userId));
+
+  await repo.markiereUhrVeraltet(r.id);
+  assert.equal((await zielzeilen(userId))[0].status, "offen");
+});
+
+test("Waehrend des Schreibens geaendert: die alte Fassung gilt NICHT als gesetzt", async () => {
+  const userId = await testkonto();
+  const r = await zeile(userId);
+  const a = attrappe({ waehrendDesSchreibens: () => speicher.markiereZieleVeraltet(r.id) });
+  await push.pushEinheit(a, userId, alsPush(r));
+
+  const [z] = await zielzeilen(userId);
+  assert.equal(z.status, "offen", "sonst ginge die Aenderung verloren, waehrend der Lauf die alte Fassung schrieb");
+  assert.deepEqual(z.kennungen, { eventId: "e1" }, "der eben angelegte Eintrag bleibt auffindbar und wird ersetzt");
+
+  const b = attrappe();
+  await push.pushOffeneEinheiten(b, userId, "2026-09-14", ladeFuer(userId));
+  assert.deepEqual(b.log.filter((l) => l.was === "schreibe")[0].alt, { eventId: "e1" });
+});
+
+test("Von Vercel abgebrochener Lauf (offen, Reservierung verfallen) wird wieder aufgenommen", async () => {
+  const userId = await testkonto();
+  const r = await zeile(userId);
+  await db.insert(watchZiele).values({
+    userId,
+    plannedWorkoutId: r.id,
+    ziel: "intervals",
+    datum: r.date,
+    status: "offen",
+    versuche: 1,
+    claimedAt: new Date(Date.now() - speicher.ZIEL_CLAIM_TTL_MS - 60_000),
+  });
+  const a = attrappe();
+  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+  assert.equal(erg.gesetzt, 1, "vorher stand so eine Einheit fuer immer auf „steht noch aus“");
+});
+
+test("Eine frische Reservierung bleibt draussen — sie gehoert einem laufenden Lauf", async () => {
+  const userId = await testkonto();
+  const r = await zeile(userId);
+  await db.insert(watchZiele).values({
+    userId,
+    plannedWorkoutId: r.id,
+    ziel: "intervals",
+    datum: r.date,
+    status: "offen",
+    versuche: 1,
+    claimedAt: new Date(),
+  });
+  const a = attrappe();
+  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+  assert.equal(erg.angesehen, 0);
   assert.equal(a.log.filter((l) => l.was === "schreibe").length, 0);
 });
 

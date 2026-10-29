@@ -100,7 +100,9 @@ async function planNeuErstellen(req: Request) {
   // bereits protokolliert, ein Abbruch hier hätte also einen protokollierten
   // Erfolg neben einer halb aktualisierten Uhr hinterlassen.
   if (body.mode === "watch") {
-    await syncPlanToWatch(body.userId);
+    // forcePush heisst hier: der Athlet hat die Neuplanung selbst angestossen
+    // und damit Garmin freigegeben. Sonst entscheidet sein Auto-Push.
+    await syncPlanToWatch(body.userId, { garminFreigabe: body.forcePush === true });
     // Der Kalender haengt hier mit dran und nicht an einem eigenen Ausloeser:
     // beide spiegeln denselben Plan nach aussen, beide sind langsam genug, um
     // nicht ins Budget des Ausloesers zu gehoeren, und beide muessen nach

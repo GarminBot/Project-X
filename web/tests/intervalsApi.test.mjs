@@ -70,6 +70,7 @@ test("Der Athlet: Weitergabe-Schalter und Schwellen werden gelesen", async () =>
         icu_garmin_upload_workouts: true,
         wahoo_upload_workouts: false,
         coros_upload_workouts: true,
+        zepp_upload_workouts: true,
         sportSettings: [{ types: ["Run"], threshold_pace: 3.9, lthr: 172 }, { types: ["Ride"], ftp: 250 }],
       }),
     },
@@ -84,6 +85,10 @@ test("Der Athlet: Weitergabe-Schalter und Schwellen werden gelesen", async () =>
   assert.equal(a.weitergabe.garmin, true);
   assert.equal(a.weitergabe.wahoo, false);
   assert.equal(a.weitergabe.coros, true);
+  // Zepp (Amazfit) steht in der Spezifikation mit demselben Schalter — ohne
+  // ihn sah ein Amazfit-Athlet „kein Gerät eingestellt“.
+  assert.equal(a.weitergabe.zepp, true);
+  assert.equal(a.weitergabe.huawei, false);
   assert.equal(a.hatSchwellenpace, true, "ohne sie laesst Intervals Tempo-Vorgaben still weg");
   assert.equal(a.hatFtp, true);
   assert.equal(log.length, 1, "ein Abruf, nicht zwei");
@@ -113,16 +118,76 @@ test("Anlegen: bulk mit upsert, alle drei Parameter ausdruecklich", async () => 
   assert.equal(log[0].body[0].external_id, "sniixx-abc");
 });
 
-test("Loeschen laeuft ueber bulk-delete mit unserer eigenen Kennung", async () => {
+test("Loeschen trifft die Event-Nummer — und schickt dann NUR sie", async () => {
+  // Ueber `external_id` loescht Intervals laut Spezifikation nur Events der
+  // aufrufenden OAuth-App; wir rufen mit dem Schluessel des Athleten. Und
+  // schickt man beides, nimmt Intervals die external_id — dann waere die
+  // Nummer wirkungslos.
   const log = fange([{ status: 200, body: JSON.stringify({ eventsDeleted: 1 }) }]);
   try {
-    await intervals.loescheIntervalsEvent(SCHLUESSEL, "sniixx-abc");
+    await intervals.loescheIntervalsEvent(SCHLUESSEL, { eventId: "98765", externeId: "sniixx-abc" });
   } finally {
     zurueck();
   }
   assert.equal(new URL(log[0].url).pathname, "/api/v1/athlete/0/events/bulk-delete");
   assert.equal(log[0].methode, "PUT");
+  assert.deepEqual(log[0].body, [{ id: 98765 }], "die Nummer als Zahl, ohne external_id daneben");
+});
+
+test("Ohne Event-Nummer bleibt die eigene Kennung der Rueckfall", async () => {
+  const log = fange([{ status: 200, body: JSON.stringify({ eventsDeleted: 1 }) }]);
+  try {
+    await intervals.loescheIntervalsEvent(SCHLUESSEL, { externeId: "sniixx-abc" });
+  } finally {
+    zurueck();
+  }
   assert.deepEqual(log[0].body, [{ external_id: "sniixx-abc" }]);
+});
+
+test("Ohne jede Kennung geht kein Aufruf hinaus", async () => {
+  const log = fange([{ status: 200 }]);
+  try {
+    await intervals.loescheIntervalsEvent(SCHLUESSEL, {});
+  } finally {
+    zurueck();
+  }
+  assert.equal(log.length, 0);
+});
+
+test("Anlegen liefert die Nummer UND wie viele Schritte Intervals im Text erkannt hat", async () => {
+  fange([{ body: JSON.stringify([{ id: 9911, workout_doc: { steps: [{ duration: 600 }, { reps: 4, steps: [{}, {}] }] } }]) }]);
+  let neu;
+  try {
+    neu = await intervals.legeIntervalsEventAn(SCHLUESSEL, {
+      category: "WORKOUT",
+      type: "Run",
+      start_date_local: "2026-09-15T00:00:00",
+      name: "Intervalle",
+      description: "- 10m",
+      external_id: "sniixx-abc",
+    });
+  } finally {
+    zurueck();
+  }
+  assert.deepEqual(neu, { id: "9911", schritte: 2 }, "oberste Ebene: ein Schritt und ein Wiederholungsblock");
+});
+
+test("Sagt die Antwort nichts ueber Schritte, wird keine Zahl erfunden", async () => {
+  fange([{ body: JSON.stringify([{ id: 9911 }]) }]);
+  let neu;
+  try {
+    neu = await intervals.legeIntervalsEventAn(SCHLUESSEL, {
+      category: "WORKOUT",
+      type: "Run",
+      start_date_local: "2026-09-15T00:00:00",
+      name: "Intervalle",
+      description: "- 10m",
+      external_id: "sniixx-abc",
+    });
+  } finally {
+    zurueck();
+  }
+  assert.deepEqual(neu, { id: "9911", schritte: null });
 });
 
 test("429 wird als Drosselung erkannt, 401 sagt was zu tun ist", async () => {
@@ -189,6 +254,42 @@ test("Zweiter Push: ERST loeschen, DANN anlegen — nie umgekehrt", async () => 
   assert.match(log[0].url, /bulk-delete/, "zuerst raeumen");
   assert.match(log[1].url, /events\/bulk\?/, "dann anlegen");
   assert.deepEqual(res.kennungen, { externeId: "sniixx-pw-1", eventId: "42" });
+});
+
+test("Zweiter Push mit bekannter Event-Nummer raeumt ueber die Nummer ab", async () => {
+  const log = fange([{ body: JSON.stringify({ eventsDeleted: 1 }) }, { body: JSON.stringify([{ id: 43 }]) }]);
+  let res;
+  try {
+    res = await intervalsZiel.schreibe({ apiKey: SCHLUESSEL }, AUFTRAG, { externeId: "sniixx-pw-1", eventId: "42" });
+  } finally {
+    zurueck();
+  }
+  assert.equal(res.ok, true);
+  assert.deepEqual(log[0].body, [{ id: 42 }], "nicht ueber die external_id — die gilt nur fuer OAuth-Apps");
+  assert.deepEqual(res.kennungen, { externeId: "sniixx-pw-1", eventId: "43" });
+});
+
+test("Die erkannten Schritte stehen als Beleg bei den Kennungen", async () => {
+  fange([{ body: JSON.stringify([{ id: 44, workout_doc: { steps: [{ distance: 800 }] } }]) }]);
+  let res;
+  try {
+    res = await intervalsZiel.schreibe({ apiKey: SCHLUESSEL }, AUFTRAG, null);
+  } finally {
+    zurueck();
+  }
+  assert.deepEqual(res.kennungen, { externeId: "sniixx-pw-1", eventId: "44", schritte: "1/1" }, "erkannt/gesendet");
+});
+
+test("Entfernen nimmt die Event-Nummer, auch ohne eigene Kennung", async () => {
+  const log = fange([{ body: JSON.stringify({ eventsDeleted: 1 }) }]);
+  let res;
+  try {
+    res = await intervalsZiel.entferne({ apiKey: SCHLUESSEL }, { eventId: "77" });
+  } finally {
+    zurueck();
+  }
+  assert.equal(res.ok, true);
+  assert.deepEqual(log[0].body, [{ id: 77 }]);
 });
 
 test("Erster Push loescht nichts — es gibt nichts zu loeschen", async () => {

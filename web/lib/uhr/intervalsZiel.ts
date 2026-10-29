@@ -99,11 +99,13 @@ export const intervalsZiel: ZielAdapter<IntervalsZugang> = {
     // AENDERUNG an einem bestehenden Event den Export zur Uhr NICHT erneut
     // ausloest, ein Loeschen-und-neu-Anlegen aber schon. (2) Ob der
     // `external_id`-Abgleich fuer Aufrufer mit API-Schluessel (statt OAuth)
-    // dauerhaft traegt, ist nicht belegt — die Spezifikation knuepft ihn an
-    // „the same OAuth application". So haengt nichts daran.
-    if (alt?.externeId) {
+    // traegt, ist nicht belegt — die Spezifikation knuepft Upsert UND Loeschen
+    // ueber die eigene Kennung an „the same OAuth application". Geraeumt wird
+    // deshalb ueber die Event-Nummer (loescheIntervalsEvent), so haengt nichts
+    // daran.
+    if (alt?.eventId || alt?.externeId) {
       try {
-        await loescheIntervalsEvent(zugang.apiKey, alt.externeId);
+        await loescheIntervalsEvent(zugang.apiKey, alt);
       } catch (err) {
         // Bleibt der alte Eintrag stehen, darf KEIN zweiter danebenkommen.
         return { ...fehler(err), kennungen: alt };
@@ -111,7 +113,7 @@ export const intervalsZiel: ZielAdapter<IntervalsZugang> = {
     }
 
     try {
-      const eventId = await legeIntervalsEventAn(zugang.apiKey, {
+      const neu = await legeIntervalsEventAn(zugang.apiKey, {
         category: "WORKOUT",
         type: intervalsSportTyp(auftrag.plan.sport),
         start_date_local: zeitpunkt(auftrag.zeile.date, auftrag.zeile.startTime),
@@ -120,7 +122,20 @@ export const intervalsZiel: ZielAdapter<IntervalsZugang> = {
         external_id: externeId,
         target: zielFamilie(auftrag),
       });
-      return { ok: true, kennungen: { externeId, ...(eventId ? { eventId } : {}) }, verluste };
+      return {
+        ok: true,
+        kennungen: {
+          externeId,
+          ...(neu.id ? { eventId: neu.id } : {}),
+          // Der Beleg, dass Intervals unseren Text als Training gelesen hat:
+          // die Zahl der Schritte in SEINER Fassung (`workout_doc`), neben der
+          // Zahl, die wir geschickt haben. Kein Code liest sie — sie ist fuer
+          // den Blick in `watch_ziele`, weil eine Einheit ohne Schritte sonst
+          // genauso „gesetzt“ aussieht wie eine richtige.
+          ...(neu.schritte != null ? { schritte: `${neu.schritte}/${auftrag.plan.steps.length}` } : {}),
+        },
+        verluste,
+      };
     } catch (err) {
       // Die Kennung geht MIT: der Aufruf kann durchgelaufen sein und erst die
       // Antwort verlorengegangen. Ohne sie bliebe der Eintrag unauffindbar.
@@ -129,14 +144,13 @@ export const intervalsZiel: ZielAdapter<IntervalsZugang> = {
   },
 
   async entferne(zugang, kennungen) {
-    const externeId = kennungen.externeId;
     // Ohne Kennung gibt es beim Anbieter nichts zu treffen — das ist der
     // gewuenschte Zustand, kein Fehler.
-    if (!externeId) return { ok: true };
+    if (!kennungen.eventId && !kennungen.externeId) return { ok: true };
     try {
       // „Events that do not exist are ignored" — ein bereits verschwundener
       // Eintrag gilt damit als erledigt.
-      await loescheIntervalsEvent(zugang.apiKey, externeId);
+      await loescheIntervalsEvent(zugang.apiKey, kennungen);
       return { ok: true };
     } catch (err) {
       return fehler(err);
