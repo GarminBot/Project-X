@@ -116,15 +116,24 @@ test("die Chat-Pfade duerfen weiterhin selbst buchen", async (t) => {
     // verschwand der zweite, bis zu 120 s lange Request spurlos aus
     // api_usage). Die Arbeitsteilung bleibt: der ERFOLG bucht beim Aufrufer
     // — deshalb muss JEDE Stelle hier eine usage:{}-Nullzeile sein.
+    // Seit dem 30.10.2026 eine DRITTE Stelle mit echten Tokens: der
+    // verworfene Anlauf des Text-Zwangs (textZwang). Er ist kein Doppel —
+    // zurueckgegeben wird der zweite Anlauf, und nur den bucht der Aufrufer.
+    // Ohne diese Zeile waere der verworfene, bezahlte Anlauf unsichtbar.
     const stellen = [...schicht.matchAll(/protokolliereNutzung\(\{/g)];
-    assert.equal(stellen.length, 2, "chatAufruf bucht an einer unerwarteten Zahl von Stellen");
-    for (const m of stellen) {
-      assert.match(
-        schicht.slice(m.index, m.index + 400),
-        /usage: \{\}/,
-        "eine chatAufruf-Buchung traegt echte Tokens — dann bucht der Erfolg doppelt (Aufrufer + Schicht)",
-      );
-    }
+    assert.equal(stellen.length, 3, "chatAufruf bucht an einer unerwarteten Zahl von Stellen");
+    const nullzeilen = stellen.filter((m) => /usage: \{\}/.test(schicht.slice(m.index, m.index + 400)));
+    assert.equal(nullzeilen.length, 2, "die Fehlzeilen von Primaer- und Kreuz-Versuch muessen Nullzeilen bleiben");
+    const echte = stellen.filter((m) => !nullzeilen.includes(m));
+    assert.equal(echte.length, 1);
+    // Die eine Buchung mit echten Tokens gehoert dem verworfenen Anlauf: sie
+    // steht in textZwang, bucht `r` und gibt danach den ZWEITEN Anlauf zurueck.
+    const zwang = schicht.indexOf("const textZwang = async");
+    assert.ok(zwang >= 0, "textZwang nicht gefunden");
+    const zwangEnde = schicht.indexOf("\n  };", zwang);
+    assert.ok(echte[0].index > zwang && echte[0].index < zwangEnde, "echte Tokens werden ausserhalb des verworfenen Anlaufs gebucht — Doppelbuchung");
+    assert.match(schicht.slice(echte[0].index, echte[0].index + 200), /usage: r\.usage/);
+    assert.match(schicht.slice(echte[0].index, zwangEnde), /return fertig\(\{ \.\.\.r2/, "zurueckgegeben werden muss der zweite Anlauf, nicht der gebuchte");
   });
 
   await t.test("und die Aufrufer buchen den Erfolg", () => {
