@@ -120,10 +120,11 @@ test("die Chat-Pfade duerfen weiterhin selbst buchen", async (t) => {
     // verworfene Anlauf des Text-Zwangs (textZwang). Er ist kein Doppel —
     // zurueckgegeben wird der zweite Anlauf, und nur den bucht der Aufrufer.
     // Ohne diese Zeile waere der verworfene, bezahlte Anlauf unsichtbar.
+    // Und eine dritte Nullzeile: der gescheiterte zweite Anlauf des Text-Zwangs.
     const stellen = [...schicht.matchAll(/protokolliereNutzung\(\{/g)];
-    assert.equal(stellen.length, 3, "chatAufruf bucht an einer unerwarteten Zahl von Stellen");
+    assert.equal(stellen.length, 4, "chatAufruf bucht an einer unerwarteten Zahl von Stellen");
     const nullzeilen = stellen.filter((m) => /usage: \{\}/.test(schicht.slice(m.index, m.index + 400)));
-    assert.equal(nullzeilen.length, 2, "die Fehlzeilen von Primaer- und Kreuz-Versuch muessen Nullzeilen bleiben");
+    assert.equal(nullzeilen.length, 3, "die Fehlzeilen (Primaer, Kreuz, zweiter Anlauf) muessen Nullzeilen bleiben");
     const echte = stellen.filter((m) => !nullzeilen.includes(m));
     assert.equal(echte.length, 1);
     // Die eine Buchung mit echten Tokens gehoert dem verworfenen Anlauf: sie

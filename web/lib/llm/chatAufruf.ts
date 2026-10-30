@@ -557,7 +557,10 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
     ? {
         ...a,
         onText: (stueck: string) => {
-          textFloss = true;
+          // Nur echter Text zaehlt: ein Anbieter, der vor einem
+          // Werkzeug-Aufruf Leerzeichen streamt, ist kein Abbruch, und der
+          // Hinweis "Der erste Anlauf brach ab" waere dann falsch.
+          if (stueck.trim()) textFloss = true;
           a.onText!(stueck);
         },
       }
@@ -604,10 +607,6 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
         ...(r.rueckfall ? { fallbackFrom: a.model, fallbackGrund: r.rueckfallGrund ?? null } : {}),
       }).catch(() => {});
     }
-    if (textFloss) {
-      a.onNeustart?.();
-      textFloss = false;
-    }
     const ohne: ChatAnfrage = {
       ...mitNeustart,
       model: modell,
@@ -615,7 +614,37 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
       toolChoice: undefined,
       messages: verlaufOhneWerkzeuge(a.messages),
     };
-    const r2 = await mitWiederholung(() => ueberOpenRouter(ohne), { label, model: modell });
+    // Jeder Versuch durch denselben Neustart-Schutz wie versuch(): bricht der
+    // Strom nach den ersten Woertern ab und mitWiederholung setzt neu an, darf
+    // der Halbsatz nicht vor der vollen Antwort kleben bleiben.
+    const versuchOhne = (): Promise<ChatAntwort> => {
+      if (textFloss) {
+        a.onNeustart?.();
+        textFloss = false;
+      }
+      return ueberOpenRouter(ohne);
+    };
+    const t2 = Date.now();
+    let r2: ChatAntwort;
+    try {
+      r2 = await mitWiederholung(versuchOhne, { label, model: modell });
+    } catch (err) {
+      // Auch der gescheiterte zweite Anlauf bekommt seine Nullzeile — wie die
+      // Fehlversuche unten, sonst verschwaende er spurlos aus api_usage.
+      spurFehler(label, `${modell} (ohne Werkzeuge)`, err);
+      if (a.userId) {
+        await protokolliereNutzung({
+          userId: a.userId,
+          model: modell,
+          label,
+          usage: {},
+          provider: anbieterListeFuer(modell)[0] ?? "openrouter",
+          durationMs: Date.now() - t2,
+          fallbackGrund: istZeitueberschreitung(err) ? "timeout" : "provider_fehler",
+        }).catch(() => {});
+      }
+      throw err;
+    }
     return fertig({ ...r2, rueckfall: r.rueckfall }, r.rueckfallGrund);
   };
 

@@ -24,6 +24,8 @@ const { _sicherungZuruecksetzen } = await import("../lib/llm/rueckfall.ts");
 const echterFetch = globalThis.fetch;
 let anfragen = [];
 let werkzeugTrotzNone = true;
+/** Wie oft der Anlauf OHNE Werkzeuge noch mitten im Strom abbricht. */
+let abbrueche = 0;
 
 const sse = (stuecke) =>
   new Response(stuecke.map((s) => `data: ${JSON.stringify(s)}\n\n`).join("") + "data: [DONE]\n\n", {
@@ -35,6 +37,22 @@ globalThis.fetch = async (url, init) => {
   const body = JSON.parse(init?.body ?? "{}");
   anfragen.push(body);
   const mitWerkzeug = Array.isArray(body.tools) && body.tools.length > 0 && werkzeugTrotzNone;
+  if (body.stream && !mitWerkzeug && abbrueche > 0) {
+    abbrueche--;
+    let n = 0;
+    const stueck = new TextEncoder().encode(`data: ${JSON.stringify({ provider: "Fireworks", choices: [{ delta: { content: "Erledigt: Dien" } }] })}
+
+`);
+    return new Response(
+      new ReadableStream({
+        pull(c) {
+          if (n++ === 0) c.enqueue(stueck);
+          else c.error(new Error("terminated"));
+        },
+      }),
+      { status: 200, headers: { "content-type": "text/event-stream" } },
+    );
+  }
   if (body.stream) {
     return mitWerkzeug
       ? sse([
@@ -65,6 +83,7 @@ after(() => {
 beforeEach(() => {
   anfragen = [];
   werkzeugTrotzNone = true;
+  abbrueche = 0;
   _sicherungZuruecksetzen();
 });
 
@@ -171,4 +190,21 @@ test("verlaufOhneWerkzeuge: Aufrufe und Ergebnisse werden Text mit Werkzeugnamen
     ["Ergebnis von manage_memory:\ngemerkt", "Ergebnis von log_meal:\nMahlzeit gespeichert"],
   );
   assert.ok(raus.every((m) => (Array.isArray(m.content) ? m.content : []).every((b) => b.type === "text" || b.type === "image")));
+});
+
+test("bricht der zweite Anlauf mitten im Strom ab, steht danach nur die volle Antwort da (Pruefung 30.10.)", async () => {
+  abbrueche = 1;
+  let gestreamt = "";
+  let neustarts = 0;
+  const r = await abschluss({
+    onText: (t) => (gestreamt += t),
+    onNeustart: () => {
+      neustarts++;
+      gestreamt = "";
+    },
+  });
+  assert.equal(anfragen.length, 3, "mit Werkzeugen, ohne (abgebrochen), ohne (wiederholt)");
+  assert.equal(neustarts, 1, "der Halbsatz muss verworfen werden");
+  assert.equal(gestreamt, "Erledigt: Dienstag ist jetzt ein Ruhetag.");
+  assert.match(r.content.find((b) => b.type === "text")?.text ?? "", /^Erledigt: Dienstag ist jetzt ein Ruhetag.$/);
 });
