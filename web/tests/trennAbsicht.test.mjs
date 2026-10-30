@@ -44,6 +44,28 @@ test("die Warnung muss die Quelle UND das Loeschen beim Trennen nennen", () => {
   assert.equal(trennenVerlangt("strava", "ok", "Strava ist verbunden und liefert sauber."), false);
 });
 
+test("Zoegern, Vorbehalt und Fragen sind kein Ja (unabhaengige Pruefung, 30.10.)", () => {
+  for (const a of [
+    "Ok, ich überlege es mir noch",
+    "Ja, aber erst nächste Woche",
+    "Gerne, wenn dabei keine Daten verloren gehen",
+    "Und soll ich Strava trennen?",
+    "Was meinst du, soll ich Strava trennen?",
+    "🎤 Soll ich Strava trennen?",
+  ]) {
+    assert.equal(trennenVerlangt("strava", a, WARNUNG), false, a);
+  }
+  assert.equal(trennenVerlangt("strava", "🎤 Ja, mach das", WARNUNG), true, "das Praefix der Sprachnachricht stoert die Zustimmung nicht");
+});
+
+test("keine Warnung: Loeschen in anderem Sinn oder verneint", () => {
+  const anderes = "Ich habe die doppelte Strava-Einheit gelöscht. Deine Garmin-Verbindung liefert jetzt alles.";
+  assert.equal(trennenVerlangt("strava", "Bitte trag mir den Dienstag als frei ein", anderes), false);
+  assert.equal(trennenVerlangt("strava", "ja", anderes), false);
+  assert.equal(trennenVerlangt("strava", "ok danke", "Verbinde Strava einfach neu, dabei wird nichts gelöscht."), false);
+  assert.equal(trennenVerlangt("strava", "ja", "Strava zu trennen würde nichts löschen."), false);
+});
+
 // ── Der echte Werkzeug-Weg ───────────────────────────────────────────────────
 
 const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
@@ -58,7 +80,7 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 
 const { db } = await import("../db/index.ts");
-const { users, athleteProfiles, connections } = await import("../db/schema.ts");
+const { users, athleteProfiles, connections, memoryEntries } = await import("../db/schema.ts");
 const { and, eq } = await import("drizzle-orm");
 const { dispatchCoachTool } = await import("../lib/coachTools.ts");
 const { addCoachMessage } = await import("../lib/repo.ts");
@@ -96,4 +118,19 @@ test("dispatchCoachTool: nach Warnung und Ja wird getrennt", async () => {
   const r = await dispatchCoachTool(id, trennAufruf({ verbindungTrennen: "strava" }), "Ja");
   assert.doesNotMatch(r, /ABGELEHNT/, r);
   assert.equal(await stravaDa(id), false, "Strava ist noch verbunden");
+});
+
+test("dispatchCoachTool: die Begruendung eines abgelehnten Trennens landet nicht im Gedaechtnis", async () => {
+  const id = await athletMitStrava();
+  await addCoachMessage(id, "assistant", SLOT);
+  await addCoachMessage(id, "user", "Trenn bitte Strava, das doppelt alles");
+  const r = await dispatchCoachTool(
+    id,
+    trennAufruf({ verbindungTrennen: "strava", reasoning: "Strava-Verbindung wird getrennt (Duplikate mit Garmin)" }),
+    "Trenn bitte Strava, das doppelt alles",
+  );
+  assert.match(r, /ABGELEHNT/);
+  assert.equal(await stravaDa(id), true);
+  const gedaechtnis = await db.select().from(memoryEntries).where(eq(memoryEntries.userId, id));
+  assert.ok(!gedaechtnis.some((g) => /getrennt/i.test(g.content)), JSON.stringify(gedaechtnis.map((g) => g.content)));
 });

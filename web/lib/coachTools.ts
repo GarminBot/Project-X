@@ -396,7 +396,11 @@ export async function dispatchCoachTool(
       // Trennen loescht alle Daten der Quelle — nur nach Warnung und Zustimmung
       // (lib/engines/trennAbsicht.ts). Der Rest des Aufrufs laeuft trotzdem.
       if (input.verbindungTrennen && !trennenVerlangt(input.verbindungTrennen, athletenText ?? "", await vorigeCoachNachricht(userId))) {
-        const { verbindungTrennen, ...rest } = input;
+        // OHNE die Begruendung: executeSettingsTool schreibt sie ins Gedaechtnis
+        // ("Einstellungsaenderung: Strava wird getrennt"), und dort stuende
+        // sonst eine Trennung, die es nie gab.
+        const { verbindungTrennen, reasoning: _begruendung, ...rest } = input;
+        void _begruendung;
         const sonst = Object.keys(rest).length > 0 ? await executeSettingsTool(userId, rest) : "";
         return [sonst, trennenAbgelehnt(verbindungTrennen)].filter(Boolean).join("\n");
       }

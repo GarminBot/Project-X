@@ -37,12 +37,28 @@ const NAME: Record<string, RegExp> = {
 };
 
 /**
- * Die Warnung des Coachs: er hat vom TRENNEN gesprochen und gesagt, dass dabei
- * etwas geloescht wird. "Weg" oder "verloren" allein reichen nicht — "die
- * Strava-Einheit von gestern ist weg" ist keine Warnung vor dem Trennen.
+ * Die Warnung des Coachs: er hat vom TRENNEN gesprochen und dahinter gesagt,
+ * dass dabei etwas geloescht wird. Drei Faelle, die das NICHT sind (aus der
+ * unabhaengigen Pruefung vom 30.10.): "Die Strava-Einheit von gestern ist weg",
+ * "Ich habe die doppelte Strava-Einheit geloescht. Deine Garmin-Verbindung
+ * liefert jetzt alles" (kein Trennen, Loeschen in anderem Sinn) und
+ * "verbinde Strava neu, dabei wird nichts geloescht" (verneint).
  */
-const WARNUNG_TRENNEN = /\btrenn|\bverbindung/;
-const WARNUNG_LOESCHEN = /\bloesch|\bgeloescht|\bnicht rueckgaengig|\bunwiderruflich|\bendgueltig/;
+const LOESCH_WORT = /\bloesch|\bgeloescht|\bnicht rueckgaengig|\bunwiderruflich|\bendgueltig/g;
+/** So weit hinter dem "trenn…" darf die Warnung stehen (ein, zwei Saetze). */
+const WARNUNG_FENSTER = 220;
+
+function warntVorTrennen(c: string, name: RegExp): boolean {
+  if (!name.test(c)) return false;
+  for (const t of c.matchAll(/\btrenn/g)) {
+    const fenster = c.slice(t.index, t.index + WARNUNG_FENSTER);
+    for (const l of fenster.matchAll(LOESCH_WORT)) {
+      const davor = fenster.slice(Math.max(0, l.index - 14), l.index);
+      if (!/\b(?:nicht|nichts|kein\w*)\s*$/.test(davor)) return true;
+    }
+  }
+  return false;
+}
 
 /** Der Athlet verlangt das Trennen selbst. */
 const TRENN_WUNSCH = [
@@ -61,11 +77,18 @@ const TRENN_WUNSCH = [
 // kein \b, und "👍" allein fiel durch.
 const ZUSTIMMUNG = /^\s*(?:(?:ja|jap|jawohl|ok|okay|oki|mach(?: das| es|'s)?|bitte|genau|passt|einverstanden|klar|gerne|sicher)(?![a-z])|👍)/u;
 
-/** Ein Nein oder ein Zoegern schlaegt jede Zustimmung. */
-const ABLEHNUNG = /\b(?:nein|nicht|nichts|lieber|doch nicht|stopp|stop|warte|abbrechen|vergiss)\b/;
+/**
+ * Ein Nein, ein Vorbehalt oder ein Zoegern schlaegt jede Zustimmung: "Ok, ich
+ * ueberlege es mir noch", "Ja, aber erst naechste Woche", "Gerne, wenn dabei
+ * keine Daten verloren gehen" sind kein Ja zum Loeschen.
+ */
+const ABLEHNUNG = /\b(?:nein|nicht|nichts|kein\w*|lieber|doch nicht|stopp|stop|warte\w*|abbrechen|vergiss|aber|wenn|falls|erst|ueberleg\w*|vielleicht|spaeter|morgen|naechst\w*)\b/;
 
 /** Eine Frage nach Rat ist kein Auftrag ("soll ich Strava trennen?"). */
 const NUR_FRAGE = /^\s*(?:soll(?:te)? ich|muss ich|was passiert|warum|wieso|kann ich|darf ich)\b/;
+
+/** Das Praefix einer Sprachnachricht (SPRACH_MARKER in lib/telegramDatei.ts). */
+const PRAEFIX = /^\s*🎤\s*/u;
 
 /**
  * Hat der Athlet das Trennen von `provider` in DIESER Nachricht verlangt oder
@@ -74,13 +97,14 @@ const NUR_FRAGE = /^\s*(?:soll(?:te)? ich|muss ich|was passiert|warum|wieso|kann
 export function trennenVerlangt(provider: string, athletenText: string, vorigeCoachNachricht: string): boolean {
   const name = NAME[provider];
   if (!name) return false;
-  const a = normalisiere(athletenText);
+  const a = normalisiere(athletenText.replace(PRAEFIX, ""));
   const c = normalisiere(vorigeCoachNachricht);
-  if (!a.trim() || ABLEHNUNG.test(a)) return false;
+  // Eine Frage ist nie die Bestaetigung — auch nicht mitten im Satz ("Und soll
+  // ich Strava trennen?", "Was meinst du, soll ich …?").
+  if (!a.trim() || a.includes("?") || ABLEHNUNG.test(a)) return false;
   // Ohne Warnung vorher nie — auch nicht auf ausdruecklichen Wunsch: dann soll
   // der Coach erst sagen, was verlorengeht.
-  const gewarnt = name.test(c) && WARNUNG_TRENNEN.test(c) && WARNUNG_LOESCHEN.test(c);
-  if (!gewarnt) return false;
+  if (!warntVorTrennen(c, name)) return false;
   if (ZUSTIMMUNG.test(a)) return true;
   return !NUR_FRAGE.test(a) && name.test(a) && TRENN_WUNSCH.some((r) => r.test(a));
 }
