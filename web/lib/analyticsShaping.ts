@@ -522,6 +522,13 @@ export type LoggedActivity = {
    */
   elevationGainM?: number | null;
   elevationLossM?: number | null;
+  /**
+   * Startzeit als Ortszeit-Text (Garmin "2026-10-28 16:40:42", Strava mit "Z"
+   * am Ende, siehe ortszeitAusStempel in lib/time.ts). Optional — gebraucht
+   * nur, um zwei Zeilen DERSELBEN Quelle als eine Einheit zu erkennen
+   * (gleicherStart unten).
+   */
+  startedAt?: string | null;
 };
 
 export type ActivityLogGroup = { activities: LoggedActivity[]; sources: string[] };
@@ -538,7 +545,7 @@ export type ActivityLogGroup = { activities: LoggedActivity[]; sources: string[]
 // "cycling" führt) und darf deshalb nie ein Ausschlussgrund sein.
 const TYPE_FAMILY: Record<string, string> = {
   lauf: "run", laufen: "run", running: "run", run: "run",
-  rad: "ride", radfahren: "ride", cycling: "ride", ride: "ride",
+  rad: "ride", radfahren: "ride", cycling: "ride", ride: "ride", indoor_cycling: "ride", virtual_ride: "ride",
   kraft: "strength", krafttraining: "strength", strength: "strength", strength_training: "strength",
   schwimmen: "swim", swimming: "swim", swim: "swim",
 };
@@ -550,6 +557,37 @@ function typeFamily(type: string): string | null {
 function relativeDiff(a: number, b: number): number {
   const max = Math.max(a, b);
   return max === 0 ? 0 : Math.abs(a - b) / max;
+}
+
+/** Sekunden seit Mitternacht aus der Ortszeit im Stempel — textuell, wie ortszeitAusStempel (lib/time.ts). */
+function startSekunden(roh: string | null | undefined): number | null {
+  if (!roh) return null;
+  const m = /\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})(?::(\d{2}))?/.exec(roh);
+  return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3] ?? 0) : null;
+}
+
+/** Wie nah zwei Starts beieinander liegen duerfen, um als derselbe zu gelten. */
+const GLEICHER_START_SEKUNDEN = 180;
+
+/**
+ * Zwei Zeilen DERSELBEN Quelle mit (fast) gleichem Start sind dieselbe Einheit.
+ *
+ * Christof (0240b3d0) faehrt auf der Rolle mit Zwift. Garmin fuehrt die Fahrt
+ * dann zweimal — als virtual_ride (von Zwift) und als indoor_cycling (von der
+ * Uhr), Start 16:40:45 und 16:40:42 am 28.10.2026 — und Strava ebenso. Weil
+ * die Erkennung annahm, jede Quelle liefere eine Einheit nur einmal, standen
+ * zwei Einheiten da: am 24. und 28.10. je zwei verschiedene Rueckmeldungen
+ * ("gerade ist noch eine zweite Aufzeichnung hereingekommen"), doppelte Zeit
+ * im Bedarf.
+ *
+ * Zwei echte Einheiten beginnen nie in denselben drei Minuten. Ohne Startzeit
+ * (von Hand erfasst) bleibt es bei der alten Regel: dieselbe Quelle, zwei
+ * Einheiten.
+ */
+function gleicherStart(a: LoggedActivity, b: LoggedActivity): boolean {
+  const sa = startSekunden(a.startedAt);
+  const sb = startSekunden(b.startedAt);
+  return sa != null && sb != null && Math.abs(sa - sb) <= GLEICHER_START_SEKUNDEN;
 }
 
 // Ist das sehr wahrscheinlich dieselbe reale Einheit, nur aus zwei Quellen?
@@ -566,7 +604,7 @@ function relativeDiff(a: number, b: number): number {
 // verschmilzt. Die alte Regel bleibt als zweiter Weg bestehen — sie deckt die
 // Fälle ohne Distanz ab (Kraft, Yoga), wo es nur die Dauer gibt.
 function isLikelySameActivity(a: LoggedActivity, b: LoggedActivity): boolean {
-  if (a.source === b.source || a.date !== b.date) return false;
+  if (a.date !== b.date) return false;
 
   // Zwei eindeutig verschiedene Sportarten sind nie dieselbe Einheit, egal wie
   // ähnlich die Zahlen zufällig aussehen.
@@ -575,6 +613,9 @@ function isLikelySameActivity(a: LoggedActivity, b: LoggedActivity): boolean {
   if (famA && famB && famA !== famB) return false;
 
   const durDiff = relativeDiff(a.durationMin, b.durationMin);
+
+  // Dieselbe Quelle: nur mit gleichem Start (gleicherStart).
+  if (a.source === b.source) return gleicherStart(a, b) && durDiff <= 0.1;
   const hasDistance = a.distanceKm > 0.05 && b.distanceKm > 0.05;
 
   if (hasDistance && relativeDiff(a.distanceKm, b.distanceKm) <= 0.02 && durDiff <= 0.4) return true;
@@ -593,10 +634,11 @@ export function groupLikelyDuplicateActivities<T extends LoggedActivity>(activit
     used.add(a.id);
     for (const b of sorted) {
       if (used.has(b.id)) continue;
-      // Eine reale Einheit liefert pro Quelle höchstens EINE Zeile. Ohne diese
+      // Eine reale Einheit liefert pro Quelle meist EINE Zeile. Ohne diese
       // Schranke könnten über einen gemeinsamen Partner zwei verschiedene
-      // Einheiten derselben Quelle in einer Gruppe landen.
-      if (group.some((g) => g.source === b.source)) continue;
+      // Einheiten derselben Quelle in einer Gruppe landen. Ausnahme: dieselbe
+      // Quelle mit gleichem Start (gleicherStart) — das ist dieselbe Einheit.
+      if (group.some((g) => g.source === b.source && !gleicherStart(g, b))) continue;
       // Gegen die bereits im Bund befindlichen Einträge prüfen, nicht nur
       // gegen den ersten: sonst hinge das Ergebnis an der Reihenfolge.
       if (group.some((g) => isLikelySameActivity(g, b))) {
