@@ -91,12 +91,18 @@ export const FLASH = "deepseek/deepseek-v4.1-flash-1017";
  * "schreib es mir kurz als Text", und einen Rueckfall gab es nicht, weil das
  * Gegenmodell GLM nicht hoert.
  *
- * Live geprueft am 29.10.2026 ueber google-vertex/eu, ein deutscher
- * 17-Sekunden-Satz (Windows-Sprachsynthese, de-DE) in OGG/Opus, WAV, WebM und
+ * Live geprueft am 29.10.2026 ueber google-vertex/eu, ein deutscher Satz von
+ * 23 Sekunden (Windows-Sprachsynthese, de-DE) in OGG/Opus, WAV, WebM und
  * M4A: 3.1 Flash-Lite woertlich richtig in 1.1-2.4 s, rund $0.0005 je
  * Aufnahme, Denken abschaltbar. 3.5 Flash-Lite ebenso richtig in 0.9-1.5 s und
  * etwa gleich teuer, laesst das Denken aber nicht abschalten (400 "Reasoning
  * is mandatory") — mit effort low dachte es 0 Tokens. Deshalb 3.1 vorne.
+ *
+ * KOSTEN gegen 2.5 Flash-Lite, dieselbe Aufnahme (30.10.2026): $0.00027 statt
+ * $0.00050, also rund das 1.8-Fache. Weniger als die Listenpreise vermuten
+ * lassen (Audio 0.55 statt 0.30, Ausgabe 1.65 statt 0.40 je Mio.), weil 3.x
+ * die Sekunde mit 25 statt 32 Audio-Tokens zaehlt. Die EU-Region kostet 10 %
+ * mehr als global.
  */
 export const TRANSKRIPTION = "google/gemini-3.1-flash-lite";
 /**
