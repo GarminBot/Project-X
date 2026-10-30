@@ -17,9 +17,16 @@
 // Jetzt antwortet das Modell in dem Fall nur mit UNVERAENDERT, und der Code
 // schickt die vorige Antwort. Ein Fehlalarm kostet damit einen kurzen
 // Aufruf, aber nie mehr die Antwort.
+//
+// Dritter Anlass seit dem 30.10.2026: das WOCHENSKELETT. Am 29.10. schrieb der
+// Coach Fynn "Di und Do sind aus dem Wochenskelett raus", und beide standen
+// weiter drin — der Aufruf hatte nur den Mittwoch getragen. Die Behauptung
+// ist pruefbar (lib/engines/skelettBehauptung.ts), also wird sie geprueft.
 
+import type { TrainingSkeleton } from "@/db/schema";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
 import { PLAN_NACHFASSEN } from "./planAbsicht";
+import { skelettNachfassHinweis, skelettWiderspruch, type SkelettWiderspruch } from "./skelettBehauptung";
 
 /** Das Zeichen, mit dem das Modell sagt: es bleibt bei der vorigen Antwort. */
 export const UNVERAENDERT = "[unveraendert]";
@@ -35,11 +42,19 @@ export const NACHFASS_SCHLUSS =
   "— dann geht sie unveraendert an den Athleten. Behauptet sie etwas, das nicht passiert ist, schreib sie neu. " +
   "Schreib dem Athleten nie ueber diesen Hinweis.";
 
+type NachfassAnlass = {
+  planOffen: boolean;
+  essGrund: EssNachfassGrund | null;
+  /** Die Antwort widerspricht dem gespeicherten Wochenskelett (pruefeSkelettBehauptung). */
+  skelett?: SkelettWiderspruch | null;
+};
+
 /** Der ganze Nachsatz fuer die Runde. */
-export function nachfassNotiz(p: { planOffen: boolean; essGrund: EssNachfassGrund | null }): string {
+export function nachfassNotiz(p: NachfassAnlass): string {
   return [
     p.planOffen ? PLAN_NACHFASSEN : "",
     p.essGrund === "erzaehlt" ? ESS_NACHFASSEN : p.essGrund === "behauptet" ? ESS_BEHAUPTUNG_NACHFASSEN : "",
+    p.skelett ? skelettNachfassHinweis(p.skelett) : "",
     NACHFASS_SCHLUSS,
   ]
     .filter(Boolean)
@@ -47,8 +62,24 @@ export function nachfassNotiz(p: { planOffen: boolean; essGrund: EssNachfassGrun
 }
 
 /** Fuer die Diagnose-Spur (coach_last_turn): warum nachgefasst wurde. */
-export function nachfassGrund(p: { planOffen: boolean; essGrund: EssNachfassGrund | null }): string {
-  return [p.planOffen ? "plan" : "", p.essGrund ? `essen-${p.essGrund}` : ""].filter(Boolean).join("+");
+export function nachfassGrund(p: NachfassAnlass): string {
+  return [p.planOffen ? "plan" : "", p.essGrund ? `essen-${p.essGrund}` : "", p.skelett ? "skelett" : ""].filter(Boolean).join("+");
+}
+
+/**
+ * Widerspricht die Antwort dem gespeicherten Wochenskelett?
+ *
+ * `ladeSkelett` liest den Stand NACH den Werkzeugen dieses Zuges und wird nur
+ * gerufen, wenn die Antwort das Skelett ueberhaupt nennt — sonst kostet die
+ * Pruefung nichts. Ist der Stand nicht lesbar, wird nichts behauptet.
+ */
+export async function pruefeSkelettBehauptung(
+  antwortText: string,
+  ladeSkelett: () => Promise<TrainingSkeleton | null>,
+): Promise<SkelettWiderspruch | null> {
+  if (!/skelett/i.test(antwortText)) return null;
+  const stand = await ladeSkelett().catch(() => undefined);
+  return stand === undefined ? null : skelettWiderspruch(antwortText, stand);
 }
 
 const hatZeichen = (text: string): boolean => ZEICHEN.test(text) || NUR_DAS_WORT.test(text);

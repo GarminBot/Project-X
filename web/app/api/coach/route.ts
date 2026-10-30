@@ -9,7 +9,7 @@ import { beschreibeKontext } from "@/lib/kontextBausteine";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { erkennePlanAbsicht, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
 import { essNachfassGrund } from "@/lib/engines/essAbsicht";
-import { antwortNachNachfassen, nachfassGrund, nachfassNotiz, ohneUnveraendert } from "@/lib/engines/nachfassen";
+import { antwortNachNachfassen, nachfassGrund, nachfassNotiz, ohneUnveraendert, pruefeSkelettBehauptung } from "@/lib/engines/nachfassen";
 import { darfChatten } from "@/lib/budget";
 import { CHAT_REGEL, DOKUMENT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, retryAfter, sperrText } from "@/lib/rateLimit";
 import { protokolliereNutzung } from "@/lib/usage";
@@ -685,17 +685,21 @@ ${ernaehrungOut.text}</jetzt>` },
             const planOffen = absicht.erkannt && !turnLog.tools.some((t) => PLAN_WERKZEUGE.includes(t));
             const essGrund = essNachfassGrund({ athletenText: lastUserMessage?.content ?? "", antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
             const essOffen = essGrund !== null;
-            if (!nachgefasst && (planOffen || essOffen)) {
+            // Und das WOCHENSKELETT — siehe denselben Block in lib/chatbot.ts.
+            const skelett = nachgefasst
+              ? null
+              : await pruefeSkelettBehauptung(rundenText, async () => (await getAthleteProfile(user.sub)).trainingSkeleton ?? null);
+            if (!nachgefasst && (planOffen || essOffen || skelett)) {
               nachgefasst = true;
               // += statt =: siehe lib/chatbot.ts.
               extraRunden += 1;
               turnLog.nachgefasst = true;
-              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund });
+              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett });
               vorNachfassen = rundenText;
               werkzeugeBeimHinweis = turnLog.tools.length;
               currentMessages = appendUserNote(
                 [...currentMessages, { role: "assistant", content: final.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-                nachfassNotiz({ planOffen, essGrund }),
+                nachfassNotiz({ planOffen, essGrund, skelett }),
               );
               continue;
             }

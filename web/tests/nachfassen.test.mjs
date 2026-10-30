@@ -39,6 +39,7 @@ const { askCoach } = await import("../lib/chatbot.ts");
 const { getCoachTurn } = await import("../lib/repo.ts");
 const { todayIsoIn, shiftIsoDate } = await import("../lib/time.ts");
 const { _sicherungZuruecksetzen } = await import("../lib/llm/rueckfall.ts");
+const { normalisiereSkelett } = await import("../lib/skeleton.ts");
 
 // ── Die reinen Bausteine ────────────────────────────────────────────────────
 
@@ -67,6 +68,58 @@ test("nachfassGrund fuer die Diagnose-Spur", () => {
   assert.equal(N.nachfassGrund({ planOffen: true, essGrund: null }), "plan");
   assert.equal(N.nachfassGrund({ planOffen: false, essGrund: "behauptet" }), "essen-behauptet");
   assert.equal(N.nachfassGrund({ planOffen: true, essGrund: "erzaehlt" }), "plan+essen-erzaehlt");
+});
+
+// ── Das Wochenskelett als dritter Anlass (30.10.2026) ──────────────────────
+//
+// Fynn, 29.10.: "Umgesetzt: Di und Do sind aus dem Wochenskelett raus" —
+// gespeichert blieben beide, der Aufruf hatte nur den Mittwoch getragen.
+
+const SKELETT_DI_MI_DO = normalisiereSkelett({
+  eintraege: [
+    { tag: "Di", rolle: "fix", hinweis: "Fussballtraining 19:30" },
+    { tag: "Mi", rolle: "fix", hinweis: "Matchli (freiwillig)" },
+    { tag: "Do", rolle: "fix", hinweis: "Fussballtraining 19:30" },
+  ],
+  gesetztAm: "2026-10-29T20:33:55.000Z",
+  quelle: "chat",
+});
+const UMGESETZT_2910 =
+  "Umgesetzt:\n\n- **Di und Do sind aus dem Wochenskelett raus** — ab 11.11. hast du dort nichts mehr fix.\n" +
+  "- **Mi bleibt als fixer Termin** drin: Matchli, 90 Min, freiwillig.";
+
+test("Skelett: der Nachsatz nennt den gespeicherten Stand und den Weg, der Grund steht in der Spur", async () => {
+  let gelesen = 0;
+  const w = await N.pruefeSkelettBehauptung(UMGESETZT_2910, async () => {
+    gelesen++;
+    return SKELETT_DI_MI_DO;
+  });
+  assert.equal(gelesen, 1);
+  assert.deepEqual(w.nochDrin.map((x) => x.tag), ["Di", "Do"]);
+  const notiz = N.nachfassNotiz({ planOffen: false, essGrund: null, skelett: w });
+  assert.match(notiz, /gespeichert ist dort aber weiterhin: Di fix \(Fussballtraining 19:30\), Do fix/);
+  assert.match(notiz, /trainingSkeletonEntfernen: \["Di", "Do"\]/);
+  assert.equal(notiz.split(N.UNVERAENDERT).length - 1, 1, "der Schluss steht genau einmal");
+  assert.equal(N.nachfassGrund({ planOffen: false, essGrund: null, skelett: w }), "skelett");
+  assert.equal(N.nachfassGrund({ planOffen: true, essGrund: "erzaehlt", skelett: w }), "plan+essen-erzaehlt+skelett");
+});
+
+test("Skelett: ohne das Wort wird nichts gelesen, und ein unlesbarer Stand behauptet nichts", async () => {
+  let gelesen = 0;
+  const nie = async () => {
+    gelesen++;
+    return SKELETT_DI_MI_DO;
+  };
+  assert.equal(await N.pruefeSkelettBehauptung("Di und Do sind raus aus dem Plan dieser Woche.", nie), null);
+  assert.equal(gelesen, 0, "die Antwort nennt das Skelett nicht — keine Abfrage");
+  assert.equal(
+    await N.pruefeSkelettBehauptung(UMGESETZT_2910, async () => {
+      throw new Error("Datenbank weg");
+    }),
+    null,
+  );
+  // Stimmt die Behauptung (Stand vom 30.10.), ist es kein Widerspruch.
+  assert.equal(await N.pruefeSkelettBehauptung(UMGESETZT_2910, async () => normalisiereSkelett({ eintraege: [{ tag: "Mi", rolle: "fix" }] })), null);
 });
 
 test("antwortNachNachfassen: [unveraendert] heisst die Antwort von vorher, und das Zeichen kommt nie beim Athleten an", () => {
@@ -283,4 +336,52 @@ test("korrigiert das Modell nach dem Nachfassen, gilt die neue Antwort", async (
   const zug = await getCoachTurn(uid);
   assert.equal(zug.nachfassGrund, "essen-behauptet");
   assert.ok(!zug.nachfassUnveraendert);
+});
+
+test("29.10., Fynn nachgespielt: 'Di und Do sind raus' bei stehendem Skelett — nachgefasst, entfernt, und erst dann die Antwort", async () => {
+  const uid = await athlet();
+  await db.update(athleteProfiles).set({ trainingSkeleton: SKELETT_DI_MI_DO }).where(eq(athleteProfiles.userId, uid));
+  const RICHTIG = "Jetzt stimmt es: Di und Do sind aus dem Wochenskelett raus, fix bleibt nur das Matchli am Mittwoch.";
+  modellAnfragen = [];
+  modellAntworten = [
+    { content: UMGESETZT_2910 },
+    {
+      tool_calls: [
+        {
+          id: "call_skelett",
+          type: "function",
+          function: {
+            name: "update_athlete_settings",
+            arguments: JSON.stringify({ reasoning: "Di und Do fallen weg, nur noch das Matchli am Mittwoch.", trainingSkeletonEntfernen: ["Di", "Do"] }),
+          },
+        },
+      ],
+    },
+    { content: RICHTIG },
+  ];
+  const antwort = await askCoach(uid, "Nurnoch das mittwochmätchlu");
+
+  assert.equal(antwort, RICHTIG);
+  assert.equal(modellAnfragen.length, 3, "Antwort, Nachfass-Runde mit Werkzeug, Antwort nach dem Werkzeug");
+  const hinweis = letzteNutzerNachricht(modellAnfragen[1]);
+  assert.match(hinweis, /Deine Antwort sagt, Di und Do seien aus dem Wochenskelett raus/);
+  assert.match(hinweis, /trainingSkeletonEntfernen/);
+  const [p] = await db.select({ s: athleteProfiles.trainingSkeleton }).from(athleteProfiles).where(eq(athleteProfiles.userId, uid));
+  assert.deepEqual(p.s.eintraege.map((e) => e.tag), ["Mi"], "Di und Do sind jetzt wirklich raus");
+  const zug = await getCoachTurn(uid);
+  assert.equal(zug.nachfassGrund, "skelett");
+});
+
+test("stimmt die Skelett-Behauptung, wird nicht nachgefasst", async () => {
+  const uid = await athlet();
+  await db
+    .update(athleteProfiles)
+    .set({ trainingSkeleton: normalisiereSkelett({ eintraege: [{ tag: "Mi", rolle: "fix", hinweis: "Matchli (freiwillig)" }], quelle: "chat" }) })
+    .where(eq(athleteProfiles.userId, uid));
+  modellAnfragen = [];
+  modellAntworten = [{ content: UMGESETZT_2910 }];
+  const antwort = await askCoach(uid, "Nurnoch das mittwochmätchlu");
+  assert.equal(antwort, UMGESETZT_2910);
+  assert.equal(modellAnfragen.length, 1);
+  assert.ok(!(await getCoachTurn(uid)).nachgefasst);
 });

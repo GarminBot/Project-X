@@ -194,11 +194,13 @@ test("beide Chat-Pfade fassen beim Essen nach", () => {
   for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts"]) {
     const quelle = readFileSync(new URL(datei, import.meta.url), "utf8");
     assert.ok(quelle.includes("essNachfassGrund("), `${datei}: ruft die Entscheidung nicht auf`);
-    assert.match(quelle, /nachfassNotiz\(\{ planOffen, essGrund \}\)/, `${datei}: haengt den Nachsatz nicht an`);
+    // Seit dem 30.10.2026 mit dem Wochenskelett als drittem Anlass
+    // (tests/skelettBehauptung.test.mjs).
+    assert.match(quelle, /nachfassNotiz\(\{ planOffen, essGrund, skelett \}\)/, `${datei}: haengt den Nachsatz nicht an`);
     // Das Ergebnis muss die Nachfass-Bedingung auch WIRKLICH oeffnen — nicht
     // nur berechnet und dann weggeworfen werden.
     assert.match(quelle, /const essOffen = essGrund !== null/, `${datei}: essOffen kommt nicht aus der Entscheidung`);
-    assert.match(quelle, /\(planOffen \|\| essOffen\)/, `${datei}: essOffen oeffnet die Bedingung nicht`);
+    assert.match(quelle, /\(planOffen \|\| essOffen \|\| skelett\)/, `${datei}: essOffen oeffnet die Bedingung nicht`);
     // Und was danach hinausgeht, entscheidet dieselbe Funktion in beiden Pfaden —
     // mit dem Wissen, ob seit dem Hinweis ein Werkzeug lief.
     assert.match(
@@ -234,6 +236,23 @@ test("29.10.: Trainings-Bestaetigung plus Esstipp nach Handmass ist keine Essens
     assert.equal(behauptetErfassung(antwort), false, antwort);
     assert.equal(mussEssenNachfassen({ athletenText: SABRINA, antwortText: antwort, gelaufeneWerkzeuge: ["log_training"] }), false, antwort);
   }
+});
+
+test("29.10., Fynn: 'die Einheit ist drin' auf die hochgeladene Einheit loest kein Nachfassen aus", () => {
+  // Derselbe Abend, ein zweites Konto: "Hab dir ja sogar eine einheit
+  // hochgeladen diesmal vom fussballtraining." An ihn ging nach dem Nachfassen
+  // "Nichts einzutragen, weil noch keine Mahlzeit genannt wurde. Also: was
+  // gibt's jetzt?". Die erste Antwort ist nicht gespeichert, nachgebaut im
+  // Ton seines Verlaufs.
+  const antwort =
+    "Stimmt, die Einheit ist drin — 86 Minuten auf dem Platz, 79 TSS, und die RPE 3 habe ich eingetragen.\n\n" +
+    "Jetzt noch eine Portion mit Kohlenhydraten und eine Handfläche Protein, damit die Speicher für morgen stehen.";
+  const n = antwort.toLowerCase();
+  assert.ok(/\bist drin\b/.test(n) && /kohlenhydrat/.test(n), "vor dem 29.10. haette das angeschlagen");
+  assert.equal(
+    mussEssenNachfassen({ athletenText: "Hab dir ja sogar eine einheit hochgeladen diesmal vom fussballtraining.", antwortText: antwort, gelaufeneWerkzeuge: [] }),
+    false,
+  );
 });
 
 test("eine Empfehlung mit Satz ist kein erfasster Naehrwert", () => {

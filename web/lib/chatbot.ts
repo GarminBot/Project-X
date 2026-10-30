@@ -26,7 +26,7 @@ import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { ladePlanSicht, getPlanAdherence } from "./plan";
 import { erkennePlanAbsicht, PLAN_WERKZEUGE } from "./engines/planAbsicht";
 import { essNachfassGrund } from "./engines/essAbsicht";
-import { antwortNachNachfassen, nachfassGrund, nachfassNotiz, ohneUnveraendert } from "./engines/nachfassen";
+import { antwortNachNachfassen, nachfassGrund, nachfassNotiz, ohneUnveraendert, pruefeSkelettBehauptung } from "./engines/nachfassen";
 import { FORMAT_KURZ } from "./textFormat";
 import { appendUserNote, coachTools, dispatchMitBeilagen, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
 import { mitBeilagen } from "./chatMarker";
@@ -600,18 +600,25 @@ ${ernaehrungOut.text}</jetzt>` },
       const planOffen = absicht.erkannt && !turnLog.tools.some((t) => PLAN_WERKZEUGE.includes(t));
       const essGrund = essNachfassGrund({ athletenText: userText, antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
       const essOffen = essGrund !== null;
-      if (!nachgefasst && (planOffen || essOffen)) {
+      // Und das WOCHENSKELETT (30.10.2026): am 29.10. schrieb der Coach "Di und
+      // Do sind aus dem Wochenskelett raus", und beide standen weiter drin.
+      // Gelesen wird der Stand NACH den Werkzeugen dieses Zuges, und nur, wenn
+      // die Antwort das Skelett nennt.
+      const skelett = nachgefasst
+        ? null
+        : await pruefeSkelettBehauptung(rundenText, async () => (await getAthleteProfile(userId)).trainingSkeleton ?? null);
+      if (!nachgefasst && (planOffen || essOffen || skelett)) {
         nachgefasst = true;
         // += statt =: eine Runde, die eine gerissene Frist schon dazugab,
         // darf das Nachfassen nicht wieder wegnehmen.
         extraRunden += 1;
         turnLog.nachgefasst = true;
-        turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund });
+        turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett });
         vorNachfassen = rundenText;
         werkzeugeBeimHinweis = turnLog.tools.length;
         currentMessages = appendUserNote(
           [...currentMessages, { role: "assistant", content: msg.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-          nachfassNotiz({ planOffen, essGrund }),
+          nachfassNotiz({ planOffen, essGrund, skelett }),
         );
         continue;
       }
