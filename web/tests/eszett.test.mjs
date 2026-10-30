@@ -37,3 +37,18 @@ test("Strom des Web-Chats: ein ß ueber eine Lieferung hinweg kommt als ss an", 
   raus += f.ende();
   assert.equal(raus, "Iss regelmässig und giess über den Abend nach. Bis morgen, das passt so.");
 });
+
+test("Vergleiche falten ß auf beiden Seiten: ein Skelett-Hinweis mit ß deckt den gespeicherten Titel mit ss (Pruefung 30.10.)", async () => {
+  // Gespeichert wird "Fussballtraining" (ohneDokumentVerweise); der Hinweis im
+  // Skelett kann "Fußballtraining" tragen. Ohne Faltung: "fehlt im Plan" und
+  // ein zweiter fester Termin.
+  const { decktFixenTerminAb, fixAusdruecklichAbgesagt } = await import("../lib/skeleton.ts");
+  const { decktTerminAb } = await import("../lib/partnerTermine.ts");
+  const gespeichert = ohneDokumentVerweise("Fußballtraining 19:30");
+  assert.equal(gespeichert, "Fussballtraining 19:30");
+  assert.equal(decktFixenTerminAb({ title: gespeichert, sessionTyp: "locker" }, { hinweis: "Fußballtraining 19:30" }), true);
+  assert.equal(decktFixenTerminAb({ title: "Lockerer Lauf", sessionTyp: "locker" }, { hinweis: "Fußballtraining 19:30" }), false);
+  assert.equal(fixAusdruecklichAbgesagt({ title: "Fussballtraining fällt aus" }, { hinweis: "Fußballtraining 19:30" }), true);
+  const runclub = { art: "runclub", mit: "Laufgruppe Straßenlauf", titel: "Straßenlauf am Abend", startTime: null };
+  assert.equal(decktTerminAb({ title: ohneDokumentVerweise("Straßenlauf am Abend") }, runclub), true);
+});

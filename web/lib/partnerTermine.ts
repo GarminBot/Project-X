@@ -20,6 +20,7 @@
  */
 
 import { WOCHENTAGE, wochentagIso } from "./tagesbloecke";
+import { falte } from "./falte";
 
 /** Die Struktur, die beide teilen — die Intensitaet bleibt die eigene. */
 export type GemeinsamTyp = "locker" | "hart" | "lang" | "kraft";
@@ -461,15 +462,17 @@ export function decktTerminAb(
   zeile: { title: string; detail?: string | null; startTime?: string | null },
   t: GemeinsamerTermin,
 ): boolean {
-  const text = `${zeile.title} ${zeile.detail ?? ""}`.toLowerCase();
+  // Gefaltet (ß → ss) wie die gespeicherten Titel — siehe lib/falte.ts.
+  const text = falte(`${zeile.title} ${zeile.detail ?? ""}`);
   if (t.startTime && zeile.startTime && zeile.startTime === t.startTime) return true;
   if (t.art === "runclub") {
-    const club = t.mit.toLowerCase();
+    const club = falte(t.mit);
     if (club.length >= 4 && text.includes(club)) return true;
-    const kern = t.titel.trim().split(/[\s,;(–\-—]/)[0]?.toLowerCase();
+    const kernRoh = t.titel.trim().split(/[\s,;(–\-—]/)[0];
+    const kern = kernRoh ? falte(kernRoh) : undefined;
     return Boolean(kern && kern.length >= 4 && text.includes(kern));
   }
-  const name = t.mit.toLowerCase();
+  const name = falte(t.mit);
   return name.length >= 2 && text.includes(name);
 }
 

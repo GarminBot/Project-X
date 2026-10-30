@@ -37,6 +37,7 @@ import {
 import type { SessionTyp } from "./gating";
 import type { Level } from "./framework";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
+import { falte } from "./falte";
 
 const MAX_HINWEIS = 60;
 /** R-61: "1-2 Ankereinheiten". */
@@ -91,9 +92,10 @@ export function fixAusdruecklichAbgesagt(
   zeile: { title: string; detail?: string | null },
   fix: { sport?: string | null; hinweis?: string | null },
 ): boolean {
-  const text = `${zeile.title} ${zeile.detail ?? ""}`.toLowerCase();
-  const kern = fix.hinweis?.trim().split(/[\s,;(–\-—]/)[0]?.toLowerCase();
-  const genannt = Boolean((fix.sport && text.includes(fix.sport.toLowerCase())) || (kern && kern.length >= 4 && text.includes(kern)));
+  const text = falte(`${zeile.title} ${zeile.detail ?? ""}`);
+  const kernRoh = fix.hinweis?.trim().split(/[\s,;(–\-—]/)[0];
+  const kern = kernRoh ? falte(kernRoh) : undefined;
+  const genannt = Boolean((fix.sport && text.includes(falte(fix.sport))) || (kern && kern.length >= 4 && text.includes(kern)));
   if (!genannt) return false;
   return /abgesagt|f(?:ä|ae)llt\s+aus|ausgefallen|entf(?:ä|ae)llt|findet\s+nicht\s+statt|abweichung\s+vom\s+skelett/.test(text);
 }
@@ -944,11 +946,12 @@ export function decktFixenTerminAb(
   // BEWUSST NUR DER TITEL, nicht das detail: der Fliesstext ist Prosa des
   // Modells. "Lockere Einheit — 30 Min, morgen ist Fussballmatch" haette den
   // fixen Termin sonst faelschlich als abgedeckt gemeldet und ihn verschluckt.
-  const text = tag.title.toLowerCase();
-  if (fix.sport && text.includes(fix.sport.toLowerCase())) return true;
+  const text = falte(tag.title);
+  if (fix.sport && text.includes(falte(fix.sport))) return true;
   if (fix.hinweis) {
     // Erstes Wort des Hinweises ("Fussballtraining 19:30" -> "fussballtraining")
-    const kern = fix.hinweis.trim().split(/[\s,;(–\-—]/)[0]?.toLowerCase();
+    const kernRoh = fix.hinweis.trim().split(/[\s,;(–\-—]/)[0];
+    const kern = kernRoh ? falte(kernRoh) : undefined;
     if (kern && kern.length >= 4 && text.includes(kern)) return true;
   }
   return false;
