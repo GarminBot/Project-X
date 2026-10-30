@@ -94,6 +94,15 @@ test("Nachtlauf: ein fester Termin bleibt stehen, die eigene Einheit bekommt den
   const d = rollTagPlan([lauf, { id: "kraft", slot: "pm", title: "Kraft", sessionTyp: "kraft" }], [eigene("Lauf")], istFest);
   assert.deepEqual(d.loeschen.sort(), ["am", "pm"]);
   assert.deepEqual(d.schreiben.map((z) => z.slot), ["ganztags"]);
+
+  // Plant das Modell neben dem festen Termin einen Ruhetag, ist der Termin der
+  // Tag — kein Paar "morgens Ruhetag, abends Matchli" (Fynn, Mi 11.11.2026).
+  const e = rollTagPlan([lauf, verein], [{ ...eigene("Ruhetag"), sessionTyp: "ruhe", durationMin: 0 }], istFest);
+  assert.deepEqual(e.loeschen, ["am"], "die alte eigene Einheit faellt weg");
+  assert.deepEqual(e.schreiben, [], "geschrieben wird nichts neben dem Termin");
+  // Ohne festen Termin bleibt ein Ruhetag, was er ist.
+  const f = rollTagPlan([lauf], [{ ...eigene("Ruhetag"), sessionTyp: "ruhe", durationMin: 0 }], istFest);
+  assert.deepEqual(f.schreiben.map((z) => z.title), ["Ruhetag"]);
 });
 
 test("Nachtlauf: ein fehlendes Paar kostet in Taper oder Deload keinen zweiten Aufruf", () => {

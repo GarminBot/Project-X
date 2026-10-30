@@ -201,7 +201,11 @@ export function rollTagPlan(
   }
   const festSlots = new Set(fest.map((f) => f.slot));
   const eigeneAlt = vorhanden.filter((w) => !istFest(w) && !festSlots.has(w.slot)).map((w) => w.slot);
-  const eigene = zeilen.filter((z) => !istFest(z));
+  // Ein "Ruhetag" des Modells ist keine eigene Einheit neben dem festen
+  // Termin: der Termin ist dann der Tag. Sonst baute der Nachtlauf das Paar
+  // "morgens Ruhetag, abends Matchli" wieder, das der Neuaufbau gerade
+  // aufgeloest hat (lib/planNormalize.ts, Regel 2; Pruefer-Befund 30.10.2026).
+  const eigene = zeilen.filter((z) => !istFest(z) && !(z.sessionTyp === "ruhe" || (z.durationMin === 0 && /\bruhe/i.test(z.title))));
   if (fest.length >= 2 || eigene.length === 0) return { loeschen: eigeneAlt, umslotten: [], schreiben: [] };
   const f = fest[0];
   const festSlot: "am" | "pm" = f.slot === "am" || f.slot === "pm" ? f.slot : liegtVormittags(f) ? "am" : "pm";

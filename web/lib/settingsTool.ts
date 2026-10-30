@@ -14,7 +14,7 @@ import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
 import { WOCHENTAGE, type SkelettEintrag, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
-import { mergeSkelett, mitAusfall, skelettEintragAus } from "./skeleton";
+import { mergeSkelett, mitAusfall, normalisiereSkelett, skelettEintragAus } from "./skeleton";
 import { skelettWiderspruch, skelettWiderspruchText } from "./engines/skelettBehauptung";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
@@ -26,6 +26,8 @@ const LEVEL_IDS = LEVELS.map((l) => l.id);
 
 /** Wie weit ein fester Termin mit spaeterem Beginn (`ab`) im Voraus stehen darf. */
 const SPAETER_BEGINN_MAX_TAGE = 56;
+/** Grund der Ausfaelle, die ein `ab` setzt — daran erkennt ein spaeterer Aufruf sie wieder. */
+const BEGINN_GRUND = "beginnt erst am ";
 
 // Kalender fehlen hier bewusst: eine Kalender-Verbindung haelt mehrere
 // einzeln freigebbare Kalender, und der Coach hat dafuer bereits den
@@ -741,7 +743,9 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       (v ?? []).filter((t): t is Wochentag => (WOCHENTAGE as readonly string[]).includes(t));
     // R-61: "anker: false" ueberlebt normalisiereSkelett nicht (nur true wird
     // gespeichert) — deshalb VOR der Normalisierung aus dem Roh-Input lesen.
-    const ankerAufheben = (input.trainingSkeleton ?? [])
+    // Ein wegen "ab" abgelehnter Eintrag ("NICHT gespeichert") nimmt auch
+    // keinen Anker weg.
+    const ankerAufheben = sofortOderSpaeter
       .filter((x): x is { tag: Wochentag; slot?: "am" | "pm"; anker: false } => {
         if (!x || typeof x !== "object") return false;
         const o = x as Record<string, unknown>;
@@ -767,27 +771,44 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       streichreihenfolgeAufheben: input.streichreihenfolgeAufheben === true,
       ankerAufheben,
     });
+    // Ein spaeterer Beginn, der sich aendert oder wegfaellt ("doch ab sofort",
+    // "erst ab dem 18."), nimmt die alten "beginnt erst am"-Ausfaelle dieses
+    // Tages mit — sonst blieben sie stehen, und kein Werkzeug koennte sie mehr
+    // loeschen (Pruefer-Befund 30.10.2026). Vergangene bleiben als Spur.
+    const genannt = new Set(patchEintraege.map((e) => e.tag));
+    if (neu && genannt.size > 0) {
+      const startJe = new Map(spaeterBeginn.map((s) => [s.tag, s.ab]));
+      const ausfaelle = (neu.ausfaelle ?? []).filter((a) => {
+        if (!genannt.has(a.tag) || !a.grund?.startsWith(BEGINN_GRUND) || a.datum < heute) return true;
+        const ab = startJe.get(a.tag);
+        return ab != null && a.datum < ab;
+      });
+      if (ausfaelle.length !== (neu.ausfaelle ?? []).length) neu = normalisiereSkelett({ ...neu, ausfaelle }) ?? neu;
+    }
     // Die Tage vor dem Beginn als Ausfall (siehe oben).
     const vorBeginn: string[] = [];
     for (const s of spaeterBeginn) {
       for (let d = heute; d < s.ab && neu; d = shiftIsoDate(d, 1)) {
         if (weekdayShortZurich(d) !== s.tag) continue;
-        neu = mitAusfall(neu, { datum: d, tag: s.tag, ...(s.slot ? { slot: s.slot } : {}), grund: `beginnt erst am ${s.ab}` });
+        neu = mitAusfall(neu, { datum: d, tag: s.tag, ...(s.slot ? { slot: s.slot } : {}), grund: `${BEGINN_GRUND}${s.ab}` });
         vorBeginn.push(`${s.tag} ${d}`);
       }
     }
     // NUR bei echter Änderung neu planen — sonst löst jeder Zug einer
     // Aushandlung eine eigene Neuplanung aus, und die Läufe überholen sich.
     // Die Ausschluesse zaehlen mit: "freitags nie Schwelle" ist genauso eine
-    // Struktur-Aenderung wie ein gesetzter Tag.
+    // Struktur-Aenderung wie ein gesetzter Tag. Die Ausfaelle seit dem
+    // 30.10.2026 auch: ein "ab" aendert nur sie — und wer denselben Beginn
+    // zweimal schickt, aendert nichts und loest keinen Neuaufbau aus.
     const gleich =
-      JSON.stringify([neu?.eintraege ?? null, neu?.ausschluesse ?? null, neu?.streichreihenfolge ?? null]) ===
+      JSON.stringify([neu?.eintraege ?? null, neu?.ausschluesse ?? null, neu?.streichreihenfolge ?? null, neu?.ausfaelle ?? null]) ===
       JSON.stringify([
         profil.trainingSkeleton?.eintraege ?? null,
         profil.trainingSkeleton?.ausschluesse ?? null,
         profil.trainingSkeleton?.streichreihenfolge ?? null,
+        profil.trainingSkeleton?.ausfaelle ?? null,
       ]);
-    if (!gleich || vorBeginn.length > 0) {
+    if (!gleich) {
       patch.trainingSkeleton = neu;
       const liste = neu
         ? neu.eintraege.map((e) => e.tag + (e.slot ? " " + e.slot : "") + " " + e.rolle + (e.anker ? " (Anker)" : "")).join(", ")

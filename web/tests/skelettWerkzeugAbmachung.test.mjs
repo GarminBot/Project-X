@@ -129,6 +129,30 @@ test("'ab uebernaechster Woche jeden Mittwoch': die Mittwoche davor stehen als A
   assert.match(workouts.find((w) => w.date === beginn)?.title ?? "", /^Matchli/);
 });
 
+test("ein spaeterer Beginn, der sich aendert, nimmt seine alten Ausfaelle mit — und dieselbe Angabe zweimal plant nicht neu", async (t) => {
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const id = await konto(null);
+  const erster = naechster("Mi");
+  const spaet = shiftIsoDate(erster, 14);
+  const ausfaelleMi = async () => ((await getAthleteProfile(id)).trainingSkeleton?.ausfaelle ?? []).filter((a) => a.tag === "Mi").map((a) => a.datum).sort();
+
+  await executeSettingsTool(id, { reasoning: "Matchli erst in drei Wochen", trainingSkeleton: [{ tag: "Mi", rolle: "fix", hinweis: "Matchli", ab: spaet }] });
+  assert.deepEqual(await ausfaelleMi(), [erster, shiftIsoDate(erster, 7)]);
+
+  // Dieselbe Angabe noch einmal: nichts aendert sich, also kein Neuaufbau
+  // (vorher erzwang jede Wiederholung einen Schreibvorgang samt neuem gesetztAm).
+  const wieder = await executeSettingsTool(id, { reasoning: "Matchli erst in drei Wochen", trainingSkeleton: [{ tag: "Mi", rolle: "fix", hinweis: "Matchli", ab: spaet }] });
+  assert.doesNotMatch(wieder, /im Hintergrund neu erstellt/);
+
+  // "Doch schon ab nächster Woche": die zweite Woche ist wieder frei.
+  await executeSettingsTool(id, { reasoning: "Matchli doch eine Woche früher", trainingSkeleton: [{ tag: "Mi", rolle: "fix", hinweis: "Matchli", ab: shiftIsoDate(erster, 7) }] });
+  assert.deepEqual(await ausfaelleMi(), [erster]);
+
+  // "Ab sofort": keine Ausfaelle mehr, die von einem Beginn stammen.
+  await executeSettingsTool(id, { reasoning: "Matchli ab sofort", trainingSkeleton: [{ tag: "Mi", rolle: "fix", hinweis: "Matchli" }] });
+  assert.deepEqual(await ausfaelleMi(), []);
+});
+
 test("'ab' gibt es nur fuer feste Termine und hoechstens 8 Wochen voraus", async (t) => {
   if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
   const id = await konto(null);
