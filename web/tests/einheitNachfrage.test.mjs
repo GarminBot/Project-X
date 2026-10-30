@@ -95,7 +95,7 @@ test("beim Senden entfaellt eine Gesundheits-Nachfrage nie, auch wenn die Einhei
   const [anlass, text] = MIT_GESUNDHEIT[2];
   const robin = { ...NACHFRAGE_2910, anlass, text };
   assert.equal(nachfrageGehoertZu(robin, GARMIN_2910, ZONE), true, "sie gehoert zur Einheit");
-  assert.equal(nachfrageErledigt(robin, [{ ...GARMIN_2910, rpe: 6 }], ZONE), false, "und kommt trotzdem");
+  assert.equal(nachfrageErledigt(robin, [{ ...GARMIN_2910, rpe: 6, besprochen: true }], ZONE), false, "und kommt trotzdem");
 });
 
 // ── GEHOERT SIE ZU DIESER EINHEIT? (die echten Zeilen vom 29.10.) ──────────
@@ -167,15 +167,30 @@ test("eine Einheit, die schon da war, als der Coach die Nachfrage plante, macht 
   assert.equal(nachfrageGehoertZu(NACHFRAGE_2910, frueher, ZONE), false);
 });
 
-test("eine von Hand eingetragene Einheit ohne Uhrzeit gehoert dazu, wenn der Tag stimmt", () => {
+test("ohne Uhrzeit zaehlt die Ankunft: am Abend eingetragen gehoert dazu, am Morgen eingetragen nicht", () => {
+  // Kam um 21:05 an — wie die Einheit vom 29.10.
   assert.equal(nachfrageGehoertZu(NACHFRAGE_2910, { ...GARMIN_2910, startedAt: null, type: "Fussball", title: "Fussballtraining" }, ZONE), true);
+  // Morgenlauf ohne Uhrzeit, um 08:30 eingetragen: frueher genuegte der Tag,
+  // und er hielt die Nachfrage zum Abendtraining auf (Pruefer-Befund 30.10.).
+  const morgens = { ...GARMIN_2910, startedAt: null, type: "Fussball", title: "Fussballtraining", createdAt: "2026-10-29T07:30:00.000Z" };
+  assert.equal(nachfrageGehoertZu(NACHFRAGE_2910, morgens, ZONE), false);
 });
 
-test("erledigt ist die Nachfrage erst mit einem Empfinden — eine Notiz ohne Nachricht reicht nicht", () => {
-  assert.equal(nachfrageErledigt(NACHFRAGE_2910, [{ ...GARMIN_2910, rpe: 3 }], ZONE), true, "rpe 3 wie am 29.10.");
-  assert.equal(nachfrageErledigt(NACHFRAGE_2910, [{ ...GARMIN_2910, rpe: null }], ZONE), false, "ohne Empfinden fragt sie");
+test("nur eine Frage ist eine Nachfrage, und 'Ablauf' ist kein Lauf", () => {
+  assert.equal(istEinheitNachfrage({ anlass: "Erinnerung Intervalle", text: "Heute Abend 5x4 Min Intervalle, bei RPE 8 aufhören." }), false, "Erinnerung vor der Einheit");
+  assert.equal(istEinheitNachfrage({ anlass: null, text: "Wie war der Ablauf beim Arzt heute?" }), false, "Ablauf");
+  assert.equal(istEinheitNachfrage({ anlass: null, text: "Wie war der Lauf heute? RPE 1-10?" }), true);
+  assert.equal(fragtNachGesundheit({ anlass: null, text: "Wie fühlst du dich nach der Impfung?" }), true, "Impfung ist Gesundheit");
+});
+
+test("erledigt ist die Nachfrage erst mit Empfinden UND einer Nachricht des Coachs danach", () => {
+  assert.equal(nachfrageErledigt(NACHFRAGE_2910, [{ ...GARMIN_2910, rpe: 3, besprochen: true }], ZONE), true, "rpe 3 wie am 29.10.");
+  assert.equal(nachfrageErledigt(NACHFRAGE_2910, [{ ...GARMIN_2910, rpe: null, besprochen: true }], ZONE), false, "ohne Empfinden fragt sie");
+  // Empfinden von der Uhr, aber keine Rueckmeldung (Nachtruhe, Budget,
+  // unauffaellige Einheit): dann ist sie das Einzige, was er hoert.
+  assert.equal(nachfrageErledigt(NACHFRAGE_2910, [{ ...GARMIN_2910, rpe: 3, besprochen: false }], ZONE), false, "nichts besprochen");
   const wade = { ...NACHFRAGE_2910, anlass: "Wade-Check Abend", text: "Kurzer Wade-Check für heute Abend: Wie fühlt sie sich jetzt an?" };
-  assert.equal(nachfrageErledigt(wade, [{ ...GARMIN_2910, rpe: 3 }], ZONE), false, "der Wade-Check ist keine Nachfrage zur Einheit");
+  assert.equal(nachfrageErledigt(wade, [{ ...GARMIN_2910, rpe: 3, besprochen: true }], ZONE), false, "der Wade-Check ist keine Nachfrage zur Einheit");
 });
 
 test("der Satz fuer die Rueckmeldung nennt Uhrzeit und Text der Nachfrage, die sie ersetzt", () => {
@@ -237,38 +252,45 @@ async function einheitVor(userId, bezug, zone, teil = {}) {
   });
 }
 
-test("beim Senden: die Nachfrage zur Einheit mit Empfinden entfaellt, eine ohne Empfinden bleibt offen", async (t) => {
+test("beim Senden: entfaellt nur mit Empfinden UND einer Coach-Nachricht nach der Einheit", async (t) => {
   if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
   const { sendeGeplanteNachrichten } = await import("../lib/proactive.ts");
   const faellig = new Date(Date.now() - 60_000);
   const gestern = new Date(Date.now() - 24 * 3600_000);
+  const nachfrage = (userId) =>
+    db
+      .insert(scheduledMessages)
+      .values({ userId, sendAt: faellig, createdAt: gestern, anlass: NACHFRAGE_2910.anlass, text: NACHFRAGE_2910.text })
+      .returning({ id: scheduledMessages.id });
+  const stand = async (id) => (await db.select().from(scheduledMessages).where(eq(scheduledMessages.id, id)))[0];
 
-  // Wie am 29.10.: eingeplant am Vortag, Einheit da, "rpe 3" beantwortet.
+  // Wie am 29.10.: eingeplant am Vortag, Einheit da, Rueckmeldung, "rpe 3".
   const mitRpe = await konto(ZONE);
-  const [n1] = await db
-    .insert(scheduledMessages)
-    .values({ userId: mitRpe, sendAt: faellig, createdAt: gestern, anlass: NACHFRAGE_2910.anlass, text: NACHFRAGE_2910.text })
-    .returning({ id: scheduledMessages.id });
+  const [n1] = await nachfrage(mitRpe);
   await einheitVor(mitRpe, faellig, ZONE, { rpe: 3 });
+  await db.insert(coachMessages).values({ userId: mitRpe, role: "assistant", content: "86 Minuten auf dem Platz. Wie hat es sich angefühlt?" });
   const r1 = await sendeGeplanteNachrichten(mitRpe);
   assert.deepEqual(r1, { gesendet: 0, entfallen: 1 });
-  const [z1] = await db.select().from(scheduledMessages).where(eq(scheduledMessages.id, n1.id));
+  const z1 = await stand(n1.id);
   assert.ok(z1.canceledAt, "zurueckgenommen");
   assert.equal(z1.sentAt, null, "nicht gesendet");
   const chat1 = await db.select().from(coachMessages).where(eq(coachMessages.userId, mitRpe));
-  assert.equal(chat1.length, 0, "nichts im Verlauf");
+  assert.ok(!chat1.some((m) => m.content === NACHFRAGE_2910.text), "die Nachfrage steht nicht im Verlauf");
 
-  // Gegenprobe: dieselbe Einheit ohne Empfinden — niemand hat gefragt.
+  // Gegenprobe 1: dieselbe Einheit ohne Empfinden — niemand hat es erfahren.
   const ohneRpe = await konto(ZONE);
-  const [n2] = await db
-    .insert(scheduledMessages)
-    .values({ userId: ohneRpe, sendAt: faellig, createdAt: gestern, anlass: NACHFRAGE_2910.anlass, text: NACHFRAGE_2910.text })
-    .returning({ id: scheduledMessages.id });
+  const [n2] = await nachfrage(ohneRpe);
   await einheitVor(ohneRpe, faellig, ZONE, { rpe: null });
-  const r2 = await sendeGeplanteNachrichten(ohneRpe);
-  assert.equal(r2.entfallen, 0);
-  const [z2] = await db.select().from(scheduledMessages).where(eq(scheduledMessages.id, n2.id));
-  assert.equal(z2.canceledAt, null, "bleibt eine offene Nachfrage");
+  await db.insert(coachMessages).values({ userId: ohneRpe, role: "assistant", content: "86 Minuten auf dem Platz." });
+  assert.equal((await sendeGeplanteNachrichten(ohneRpe)).entfallen, 0);
+  assert.equal((await stand(n2.id)).canceledAt, null, "bleibt eine offene Nachfrage");
+
+  // Gegenprobe 2: Empfinden von der Uhr, aber keine Nachricht des Coachs danach.
+  const nurUhr = await konto(ZONE);
+  const [n3] = await nachfrage(nurUhr);
+  await einheitVor(nurUhr, faellig, ZONE, { rpe: 6 });
+  assert.equal((await sendeGeplanteNachrichten(nurUhr)).entfallen, 0);
+  assert.equal((await stand(n3.id)).canceledAt, null, "ohne Rueckmeldung ist sie das Einzige, was er hoert");
 });
 
 // ── DIE RUECKMELDUNG NACH DEM TRAINING NIMMT DIE NACHFRAGE MIT ─────────────

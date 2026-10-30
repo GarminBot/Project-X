@@ -6676,6 +6676,15 @@ export async function getEinheitenFuerNachfrage(userId: string, dates: string[])
     .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.date, dates)));
 }
 
+/** Wann der Coach seit `seit` geschrieben hat — nur die Zeitpunkte, fuer lib/einheitNachfrage.ts. */
+export async function getCoachAntwortZeitenSeit(userId: string, seit: Date): Promise<Date[]> {
+  const rows = await db
+    .select({ at: coachMessages.createdAt })
+    .from(coachMessages)
+    .where(and(eq(coachMessages.userId, userId), eq(coachMessages.role, "assistant"), gte(coachMessages.createdAt, seit)));
+  return rows.map((r) => r.at);
+}
+
 /** Nimmt eine geplante Nachricht zurueck. Gibt zurueck, ob es eine gab. */
 export async function storniereNachricht(userId: string, id: string): Promise<boolean> {
   const rows = await db

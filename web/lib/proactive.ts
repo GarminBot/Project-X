@@ -830,13 +830,18 @@ export async function sendeGeplanteNachrichten(userId: string): Promise<{ gesend
   const { nachfrageErsetzbar, nachfrageErledigt } = await import("./einheitNachfrage");
   const nachfragen = faellig.filter(nachfrageErsetzbar);
   let zone = "Europe/Zurich";
-  let einheiten: Awaited<ReturnType<typeof import("./repo").getEinheitenFuerNachfrage>> = [];
+  let einheiten: (Awaited<ReturnType<typeof import("./repo").getEinheitenFuerNachfrage>>[number] & { besprochen: boolean })[] = [];
   if (nachfragen.length > 0) {
     try {
-      const { getAthleteProfile, getEinheitenFuerNachfrage } = await import("./repo");
+      const { getAthleteProfile, getEinheitenFuerNachfrage, getCoachAntwortZeitenSeit } = await import("./repo");
       zone = zeitzoneOderZurich((await getAthleteProfile(userId)).timezone);
       const tage = [...new Set(nachfragen.map((n) => new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(n.sendAt)))];
-      einheiten = await getEinheitenFuerNachfrage(userId, tage);
+      const roh = await getEinheitenFuerNachfrage(userId, tage);
+      // "Besprochen": schrieb der Coach ihm nach der Ankunft der Einheit? Nur
+      // dann hat er zu der Einheit schon etwas gehoert (lib/einheitNachfrage.ts).
+      const fruehste = roh.reduce<Date | null>((m, a) => (!m || a.createdAt < m ? a.createdAt : m), null);
+      const antworten = fruehste ? await getCoachAntwortZeitenSeit(userId, fruehste) : [];
+      einheiten = roh.map((a) => ({ ...a, besprochen: antworten.some((t) => t >= a.createdAt) }));
     } catch (err) {
       // Lieber einmal zu viel fragen als eine Nachfrage verschlucken.
       console.warn(`Geplante Nachrichten fuer ${userId}: Einheiten fuer den Abgleich nicht ladbar —`, err);
