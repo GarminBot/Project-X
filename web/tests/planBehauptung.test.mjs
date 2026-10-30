@@ -210,3 +210,21 @@ test("eine gewoehnliche Antwort ohne Behauptung bleibt bei einem Aufruf", async 
   const zug = await getCoachTurn(uid);
   assert.ok(!zug.nachgefasst, JSON.stringify(zug));
 });
+
+test("die Probe mit dem echten Modell vom 30.10.: 'Wieder drin:' ohne Werkzeug ist eine Behauptung", () => {
+  // Woertlich aus der Probe (DeepSeek V4.1 Flash, Fynns Kontext, Runde 1 ohne Werkzeug).
+  const PROBE =
+    "Hast recht — ich habe zu weit vorgegriffen. Die Entlastungsmassnahme gilt für diese Woche bis 05.11., der 14.11. liegt 15 Tage danach. Den fasse ich nicht an.\n\n" +
+    "Wieder drin: **Sa 14.11. Schwellenlauf**, ca. 50 Min mit 4×6 Min bei 4:05–4:12/km und 2 Min Trab dazwischen.";
+  assert.equal(P.behauptetPlanAenderung(PROBE), true);
+  assert.equal(P.behauptetPlanAenderung("**Wieder drin:** Sa 14.11. Schwellenlauf"), true);
+  assert.equal(P.behauptetPlanAenderung("Der Schwellenlauf steht wieder am Samstag, 55 Min."), true);
+  assert.equal(P.behauptetPlanAenderung("Morgen steht im Plan der Schwellenlauf."), false, "beschreibt den Plan");
+});
+
+test("beide Chat-Wege fragen planNachfassGrund (der Web-Chat hat keinen eigenen Durchlauf-Test)", () => {
+  for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts"]) {
+    const quelle = readFileSync(new URL(datei, import.meta.url), "utf8");
+    assert.match(quelle, /const planOffen = planNachfassGrund\(\{ absicht, antwortText: rundenText, gelaufeneWerkzeuge: turnLog\.tools \}\)/, datei);
+  }
+});

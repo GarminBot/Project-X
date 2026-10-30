@@ -35,9 +35,10 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 const E = await import("../lib/essensvorschlag.ts");
 const { satzzahlFuer, schlussErinnerung, LAENGEN_TEXTE } = await import("../lib/coachStil.ts");
 const { db } = await import("../db/index.ts");
-const { users, athleteProfiles, plannedWorkouts, activities, races, rateLimits, connections } = await import("../db/schema.ts");
+const { users, athleteProfiles, plannedWorkouts, activities, races, rateLimits, connections, coachMessages } = await import("../db/schema.ts");
 const { and, eq, inArray } = await import("drizzle-orm");
 const repo = await import("../lib/repo.ts");
+const { buildAthleteContext } = await import("../lib/coach.ts");
 const { askCoach } = await import("../lib/chatbot.ts");
 const { sendMorningBriefing } = await import("../lib/briefing.ts");
 const { sendPostWorkoutFeedback } = await import("../lib/sync.ts");
@@ -112,6 +113,8 @@ test("Typ-Kuerzel aus dem Kontext fliegen aus Plantiteln, echte Klammern bleiben
 
 const echtesFetch = globalThis.fetch;
 let anfragen = [];
+/** Antworten der Reihe nach; ist die Liste leer, kommt ANTWORT. */
+let antworten = [];
 const ANTWORT = "Passt so.";
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "content-type": "application/json" } });
 globalThis.fetch = async (url, init) => {
@@ -119,7 +122,8 @@ globalThis.fetch = async (url, init) => {
   if (u.includes("openrouter.ai")) {
     const body = JSON.parse(init?.body ?? "{}");
     anfragen.push(body);
-    return json({ model: body.model, provider: "TestProvider", choices: [{ message: { content: ANTWORT }, finish_reason: "stop" }], usage: { prompt_tokens: 100, completion_tokens: 20 } });
+    const text = antworten.length > 0 ? antworten.shift() : ANTWORT;
+    return json({ model: body.model, provider: "TestProvider", choices: [{ message: { content: text }, finish_reason: "stop" }], usage: { prompt_tokens: 100, completion_tokens: 20 } });
   }
   if (u.startsWith("https://api.telegram.org/")) return json({ ok: true, result: { message_id: 1 } });
   return json({ error: "im Test gesperrt" }, 503);
@@ -237,4 +241,72 @@ test("Plantitel: setPlannedWorkout schreibt ohne Typ-Kuerzel", async () => {
   await repo.setPlannedWorkout(uid, tag, { day: "Do", title: "Kraft In-Season-Erhalt (Deload) [strength_training]", detail: "30 Min" });
   const [zeile] = await db.select().from(plannedWorkouts).where(and(eq(plannedWorkouts.userId, uid), eq(plannedWorkouts.date, tag)));
   assert.equal(zeile.title, "Kraft In-Season-Erhalt (Deload)");
+});
+
+// ── Was er nicht isst, steht nie im Vorschlag (Alain, Vegetarier, 22.–30.10.) ──
+
+const VEGI = { form: "vegetarisch", allergien: ["nuesse"] };
+
+test("Morgengruss mit Ernaehrungsform: die Zeile nennt, was er isst, und die Anweisung verlangt, dass jedes Beispiel passt", async () => {
+  const uid = await athlet({ nutritionTargets: ZIEL_HEUTE, ernaehrungVorlieben: VEGI }, { telegram: true });
+  await db.insert(plannedWorkouts).values({ userId: uid, date: HEUTE, day: "Fr", herkunft: "coach", detail: "", title: "Schwellenlauf", sessionTyp: "schwelle", durationMin: 55 });
+  anfragen = [];
+  antworten = ["Guten Morgen. Heute Schwellenlauf. Mittags eine Faust Reis mit Linsen."];
+  const r = await sendMorningBriefing(uid, HEUTE);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const p = letzteNutzerTexte(anfragen[0]).join("\n");
+  assert.match(p, /- Ernaehrung heute \(harte Einheit heute\) — .*Was er isst: vegetarisch · ohne Nüsse/);
+  assert.match(p, /haelt sich JEDES Beispiel daran/);
+  assert.equal(anfragen.length, 1, "ein passender Vorschlag braucht keinen zweiten Versuch");
+});
+
+test("Morgengruss: schlaegt der Entwurf einem Vegetarier Poulet vor, kommt EIN zweiter Versuch — und nur der passende geht hinaus", async () => {
+  const uid = await athlet({ nutritionTargets: ZIEL_HEUTE, ernaehrungVorlieben: VEGI }, { telegram: true });
+  await db.insert(plannedWorkouts).values({ userId: uid, date: HEUTE, day: "Fr", herkunft: "coach", detail: "", title: "Schwellenlauf", sessionTyp: "schwelle", durationMin: 55 });
+  const PASSEND = "Guten Morgen. Heute Schwellenlauf. Mittags eine Faust Reis mit einer Handfläche Tofu.";
+  anfragen = [];
+  antworten = ["Guten Morgen. Heute Schwellenlauf. Mittags eine Handfläche Poulet mit Reis.", PASSEND];
+  const r = await sendMorningBriefing(uid, HEUTE);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(anfragen.length, 2);
+  assert.match(letzteNutzerTexte(anfragen[1]).join("\n"), /nannte .*Poulet.* das isst er nicht/i);
+  const [gesendet] = await db.select().from(coachMessages).where(and(eq(coachMessages.userId, uid), eq(coachMessages.role, "assistant")));
+  assert.ok(gesendet.content.startsWith(PASSEND), gesendet.content);
+});
+
+test("Morgengruss: passt auch der zweite Entwurf nicht, geht er ohne Essensvorschlag hinaus", async () => {
+  const uid = await athlet({ nutritionTargets: ZIEL_HEUTE, ernaehrungVorlieben: VEGI }, { telegram: true });
+  await db.insert(plannedWorkouts).values({ userId: uid, date: HEUTE, day: "Fr", herkunft: "coach", detail: "", title: "Schwellenlauf", sessionTyp: "schwelle", durationMin: 55 });
+  const OHNE = "Guten Morgen. Heute Schwellenlauf, 55 Minuten.";
+  anfragen = [];
+  antworten = ["Mittags Poulet.", "Abends Lachs.", OHNE];
+  const r = await sendMorningBriefing(uid, HEUTE);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.equal(anfragen.length, 3);
+  assert.match(letzteNutzerTexte(anfragen[2]).join("\n"), /Lass den Essensvorschlag heute ganz weg/);
+  const [gesendet] = await db.select().from(coachMessages).where(and(eq(coachMessages.userId, uid), eq(coachMessages.role, "assistant")));
+  assert.ok(gesendet.content.startsWith(OHNE), gesendet.content);
+});
+
+test("Morgengruss: kein erfundener Grund fuer eine spaete Nachricht", async () => {
+  const p = await morgengrussPrompt([{ title: "Lockeres Ausspulen", sessionTyp: "z1z2", durationMin: 42 }]);
+  assert.match(p, /erfinde keinen Grund dafuer/);
+});
+
+test("Kontext: die Phase eines Coach-Plans ist als Planungszeitraum markiert, die Rotation nicht", async () => {
+  const mit = await athlet({ planPhaseLabel: "Entlastungswoche – Aufbau geht am Mo 09.11 weiter", planPhaseFocus: "Erholung" });
+  const profile = await repo.getAthleteProfile(mit);
+  const text = buildAthleteContext({ profile, memory: [], activities: [], healthDays: [], zyklusTage: [], races: [], plan: [], compact: true, mahlzeitenFenster: [], currentPhase: { label: profile.planPhaseLabel, focus: "Erholung" } });
+  assert.match(text, /Phase: Entlastungswoche – Aufbau geht am Mo 09\.11 weiter \(aus der letzten Planung — ob das schon fuer DIESE Woche gilt/);
+  const ohne = await athlet();
+  const p2 = await repo.getAthleteProfile(ohne);
+  const t2 = buildAthleteContext({ profile: p2, memory: [], activities: [], healthDays: [], zyklusTage: [], races: [], plan: [], compact: true, mahlzeitenFenster: [] });
+  assert.doesNotMatch(t2, /aus der letzten Planung/);
+});
+
+test("beide Chat-Wege haengen die Schluss-Erinnerung an (der Web-Chat hat keinen eigenen Durchlauf-Test)", () => {
+  for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts"]) {
+    const quelle = readFileSync(new URL(datei, import.meta.url), "utf8");
+    assert.match(quelle, /schlussErinnerung\(stilFuer\(profile\)\.length\)/, datei);
+  }
 });

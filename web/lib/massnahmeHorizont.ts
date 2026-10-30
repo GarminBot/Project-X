@@ -61,9 +61,13 @@ export function massnahmeReichweite(plan: readonly PlanTag[], heute: string): st
       "Einheiten danach fasst du deswegen NICHT an — bis dahin gibt es neue Werte, und die Planung liest sie selbst."
     );
   }
+  // "und lockere bleiben": die MASSNAHME verlangt auch "Volumen der laufenden
+  // Woche reduzieren", nimmt lockere Einheiten aber ausdruecklich aus (16.1).
+  // In der Probe vom 30.10. rief das Modell auf "Hallo, wie geht's?" trotzdem
+  // edit_planned_workouts — ohne harte Einheit bleibt nur, nichts zu tun.
   return (
-    `${kopf} Darin steht keine harte Einheit, es gibt also nichts herunterzustufen. ` +
-    "Die naechste harte Einheit danach fasst du deswegen NICHT an, auch wenn sie die naechste im Plan ist."
+    `${kopf} Darin steht keine harte Einheit, es gibt also nichts herunterzustufen, und lockere Einheiten bleiben, wie sie sind — ` +
+    "die Massnahme ist erfuellt, du aenderst am Plan nichts. Die naechste harte Einheit danach fasst du deswegen NICHT an, auch wenn sie die naechste im Plan ist."
   );
 }
 

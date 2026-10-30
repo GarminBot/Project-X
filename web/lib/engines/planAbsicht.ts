@@ -220,12 +220,15 @@ const LUECKE = String.raw`(?:[^.!?\n:;—–]|(?<=\d)\.){0,90}`;
 const BEHAUPTUNG_PLAN = [
   new RegExp(String.raw`\b(?:habe|hab) ich\b${LUECKE}\b${VOLLZUG_PARTIZIP}\b`),
   new RegExp(String.raw`\bich (?:habe|hab)\b${LUECKE}\b${VOLLZUG_PARTIZIP}\b`),
-  // Telegrammstil am Zeilenanfang: "Zurückgesetzt:", "Umgesetzt —", "Erledigt."
-  /(?:^|\n)\s*(?:\*\*)?(?:zurueckgesetzt|umgesetzt|eingetragen|geaendert|verschoben|gestrichen|angepasst|erledigt|raus|drin)\b(?:\*\*)?\s*[:.!—–-]/,
-  /\b(?:ist|sind) (?:jetzt |nun |wieder )?(?:eingetragen|verschoben|gestrichen|umgesetzt|zurueckgesetzt|geloescht)\b/,
+  // Telegrammstil am Zeilenanfang: "Zurückgesetzt:", "Umgesetzt —", "Erledigt.",
+  // "Wieder drin:" — das letzte schrieb das echte Modell in der Probe vom
+  // 30.10. auf genau Fynns Nachricht, wieder ohne Werkzeug.
+  /(?:^|\n)\s*(?:\*\*)?(?:(?:wieder|jetzt|nun)\s+)?(?:zurueckgesetzt|umgesetzt|eingetragen|geaendert|verschoben|gestrichen|angepasst|erledigt|raus|drin|im plan|wiederhergestellt)\b(?:\*\*)?\s*[:.!—–-]/,
+  /\b(?:ist|sind) (?:jetzt |nun |wieder )?(?:eingetragen|verschoben|gestrichen|umgesetzt|zurueckgesetzt|geloescht|wiederhergestellt)\b/,
   // "drin" und "raus" nur mit Zeitwort: "die lockere Einheit ist drin" heisst
   // meist, der Athlet hat sie gemacht.
-  /\b(?:ist|sind) (?:jetzt|nun|wieder) (?:drin|raus|im plan)\b/,
+  /\b(?:ist|sind|steht|stehen) (?:jetzt|nun|wieder)(?: wieder)? (?:drin|raus|im plan)\b/,
+  /\b(?:steht|stehen) (?:jetzt |nun )?wieder\b/,
 ];
 
 // Worauf sich die Behauptung beziehen muss, damit sie eine PLAN-Behauptung

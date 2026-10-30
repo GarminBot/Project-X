@@ -65,6 +65,7 @@ import { gleicheRhrMethode } from "./restingHrMethod";
 import { FORMAT_KURZ } from "./textFormat";
 import { stilFuer, stilSuffix, satzzahlFuer, type ReplyLength } from "./coachStil";
 import { essensvorschlagHeute } from "./essensvorschlag";
+import { hatVorlieben, verstoesseImText, vorliebenZeile } from "./essplan";
 import { ladeMahlzeitenFenster, type MahlzeitenFenster } from "./mahlzeitenFenster";
 import { vornameOderNull } from "./vorname";
 import { sportBeispiele } from "./sportBeispiele";
@@ -99,6 +100,7 @@ So baust du sie:
    - Portionen als HAND-MASS, nie in Gramm: 1 Faust Kohlenhydratquelle, 1 Handflaeche Proteinquelle, 1 Handvoll Gemuese, 1 Daumen Fett. Das kann er beim Kochen anwenden, ohne Waage.
    - Das Hand-Mass meint IMMER den fertigen Teller, nie das rohe Ausgangsgewicht. Reis und Pasta ziehen beim Kochen das Zwei- bis Dreifache an Wasser — "eine Faust Reis" heisst gekochter Reis.
    - Nenne Kategorien und Beispiele, keine Diaetvorschrift, und rechne ihm keine Gramm vor (6.3/14.3).
+   - Steht in der Zeile "Was er isst", haelt sich JEDES Beispiel daran: ein Vegetarier bekommt weder Fleisch noch Fisch, eine Allergie ist tabu. Eine Abmachung zum Essen aus dem Gedaechtnis (z.B. keine Zwischenmahlzeiten) gilt hier genauso.
 6. Steht unter [zahlen] "Morgen-Items heute noch nicht erfasst", frag NICHT selbst danach: unter deiner Nachricht erscheint eine Karte, auf der er Muedigkeit, Muskelkater, Stress und Motivation (je 1-5) antippt (R-59, Abschnitt 5.8) — eine Frage im Text staende doppelt da. Schreibt er die Zahlen trotzdem, trag alle mit log_health_metric ein (Feld morgenCheck) — den Stress gibst du dort ebenfalls als 1-5, die Umrechnung mache ich. Steht dort dagegen schon eine Zeile mit seinen Werten, nimm sie in deine Einschaetzung auf.
 7. Eine kurze, echte Rueckfrage, WENN sie etwas bringt: wie sich die Beine anfuehlen, ob die geplante Zeit passt, wie ein Training gestern war, das noch keine Bewertung hat. Hat er gerade nichts zu beantworten, lass sie weg — eine Pflichtfrage jeden Morgen nervt. Steht die Karte mit den vier Zahlen darunter, reicht das als Rueckfrage: nicht beides.
 
@@ -552,6 +554,9 @@ export async function sendMorningBriefing(
           teile.push(`Zielwerte: ${ziel.calories} kcal, ${ziel.carbs} g Kohlenhydrate, ${ziel.protein} g Protein, ${ziel.fat} g Fett`);
         }
         if (teile.length > 0) {
+          // Was er isst, steht in DERSELBEN Zeile wie der Bedarf — der Vorschlag
+          // kannte bis zum 30.10. weder Ernaehrungsform noch Allergien.
+          if (hatVorlieben(profile.ernaehrungVorlieben)) teile.push(`Was er isst: ${vorliebenZeile(profile.ernaehrungVorlieben)}`);
           zeilen.push(`Ernaehrung heute (${essen.grund}) — ${teile.join(". ")}`);
           essenHeute = true;
         }
@@ -648,7 +653,8 @@ export async function sendMorningBriefing(
     // Das geroutete Budget mit dem erprobten Wert als Untergrenze (dasselbe
     // Muster wie lib/meal.ts): bei GLM zaehlt das Pflicht-Reasoning gegen
     // dieselbe Grenze, und der Routing-Wert traegt die noetige Luft.
-    let antwort = await aufruf(Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS) + 1500);
+    const tokenBudget = Math.max(routing.maxTokens, COACH_PROACTIVE_MAX_TOKENS) + 1500;
+    let antwort = await aufruf(tokenBudget);
     text = antwort.text;
 
     // Abgeschnitten oder leer trotz grossem Budget? EIN Versuch mit noch mehr
@@ -677,6 +683,43 @@ export async function sendMorningBriefing(
       );
       text = antwort.text;
       if (antwort.stopReason === "max_tokens" && text) text = kappeAmSatzende(text);
+    }
+
+    // ── WAS ER NICHT ISST, STEHT NIE IM VORSCHLAG ──────────────────────────
+    //
+    // Gemeldet von der Session "Analyse aller Chats" (30.10.): Alain ist
+    // Vegetarier, sein Essplan ist es auch, aber die Morgengruesse schlugen
+    // Poulet, Rind und Lachs vor — auch nach seiner Korrektur am 22.10. ("Ich
+    // wäre sonst vegetarisch."), bis zum 30.10. Dieselbe Pruefung wie beim
+    // Essplan (verstoesse, lib/essplan.ts); bei einem harten Verstoss genau
+    // EIN zweiter Versuch, ohne Werkzeuge (eine Planaenderung ist schon
+    // gelaufen, und ein zweites schedule_message waere doppelt).
+    const vorlieben = profile.ernaehrungVorlieben;
+    if (text && essenHeute && hatVorlieben(vorlieben)) {
+      const harte = verstoesseImText(text, vorlieben).filter((v) => v.art === "hart");
+      if (harte.length > 0) {
+        console.warn(`Morgen-Briefing ${userId}: Essensvorschlag gegen die Angaben (${harte.map((v) => v.wort).join(", ")}) — zweiter Versuch.`);
+        const passt = (t: string) => Boolean(t) && verstoesseImText(t, vorlieben).every((v) => v.art !== "hart");
+        antwort = await aufruf(
+          tokenBudget,
+          `\n\nWICHTIG: Ein Entwurf nannte ${[...new Set(harte.map((v) => v.wort))].join(", ")} — das isst er nicht (${vorliebenZeile(vorlieben)}). Jedes Beispiel im Essensvorschlag haelt sich daran.`,
+          [],
+        );
+        if (passt(antwort.text)) {
+          text = antwort.text;
+        } else {
+          // Auch der zweite Entwurf passt nicht: dann ohne Essensvorschlag.
+          // Lieber keiner als einer mit dem, was er nicht isst — bei einer
+          // Allergie ist das keine Stilfrage.
+          antwort = await aufruf(
+            tokenBudget,
+            "\n\nWICHTIG: Lass den Essensvorschlag heute ganz weg und nenne kein Lebensmittel.",
+            [],
+          );
+          if (passt(antwort.text)) text = antwort.text;
+          else console.error(`Morgen-Briefing ${userId}: auch ohne Essensvorschlag ein Verstoss gegen die Angaben — erster Entwurf bleibt.`);
+        }
+      }
     }
   } catch (err) {
     await releaseMorningBriefing(userId);
