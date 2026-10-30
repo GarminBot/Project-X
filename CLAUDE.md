@@ -396,6 +396,7 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - die nächste Sprachnachricht in `api_usage`: Label `transkription`, Modell `google/gemini-3.1-flash-lite`;
   - Sabrinas Einheiten ab heute ohne `push_failed`, nach dem nächsten proaktiven Lauf;
   - `coach_last_turn.nachfassGrund` beim nächsten Nachfassen.
+- **Nachgesehen am 30.10.** (live `1d78745` seit 10:40 UTC, laut `/api/health`, nur lesend): Sabrinas erster Hintergrundlauf danach (10:40:34) setzte ihre 7 Einheiten von `push_failed` auf „bereit“, dazu die 13 auf Fynns Testkonto. Seither steht keine Einheit ohne Garmin-Verbindung auf `push_failed`. Seit dem Deploy gibt es keine neue Fehlergruppe bei Vercel, nur die bekannten. Die erste Transkription über 3.1 Flash-Lite steht noch aus, weil seither niemand eine Sprachnachricht geschickt hat.
 - **Offen:**
   - Ihre Sprachnachricht vom 29.10. ist verloren, denn Aufnahmen werden nicht gespeichert. Sie hat den Inhalt danach getippt.
   - Den Sonntagsspaziergang hat der Coach nicht nachgetragen, obwohl sie „alles nachgeholt“ schrieb. Das war eine Entscheidung des Modells, kein Fehler im Code.
