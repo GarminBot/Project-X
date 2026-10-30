@@ -3952,3 +3952,41 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
     - Erich wurde am 26.10. um 23:01 UTC neu aufgebaut: Di/Do in beiden Wochen am Lauf und pm Kraft, am 29.10. wieder ein Lauf, 0 Verstösse.
     - Noes Neuaufbau blockierte Glen (Eintrag vom 27.10.). Sein Plan hält die Schranken aber schon ein (0 Verstösse).
     - Offen: `api_usage` mit Label `wochenstruktur` bei der nächsten Einrichtung.
+
+**Essplan: jede Woche anders statt „leicht wiederholbar“ (2026-10-26):**
+- **Gefragt:** *„ich finde die menüs vom menü plan sind immer sehr sehr ähnlich und immer sehr gleich. kann man da noch mehr variation rein bringen?“*
+- **Befund (Produktion nur lesend, alle 21 Pläne von 5 Konten):**
+  - Wörtlich war zur Vorwoche kaum ein Gericht gleich (0–1 von 20). Das Repertoire war aber immer dasselbe: Poulet mit Reis, Bolognese, Curry, Lachs mit Kartoffeln, Omelett, fast nur italienisch und Curry. Das Modell sah die Vorwochen nie.
+  - Der Prompt verlangte „Reste vom Abendessen als Mittagessen am nächsten Tag“: In 9 von 21 Wochen waren 7 von 7 Mittagen Reste.
+  - Er verlangte auch „zwei bis drei Frühstücke im Wechsel“: Haferflocken an 4–6 Tagen, bei einem Konto drei Wochen lang jeden Tag Skyr.
+  - In Fynns Plan vom 26.10. stand bei 5 von 7 Abendessen GLMs Selbstgespräch im Namen („dazu Tofu... kein Tofu — Bergkäse“). Insgesamt waren es 7 von 641 Gerichten.
+- **Per Rückfrage entschieden (nicht neu aufrollen):** Reste umgewandelt, höchstens 3; die letzten 2 Pläne meiden, höchstens 2 Gerichte übernehmen; Küchen und Saison; mindestens 4 Frühstücke, keines öfter als zweimal.
+- **Was jetzt gilt:** Regel oben (Wochen-Ernährungsplan). `lib/essplanVielfalt.ts` enthält:
+  - **Küchen der Woche:** 10 Küchen, je Athlet gemischt, 3 je Woche, zwei Wochen hintereinander nie dieselbe. Wer Soja, Fisch oder Sesam angibt, bekommt Japan/Korea, China, Thai/Vietnam bzw. Levante nicht vorgeschlagen.
+  - **Saison:** aus der WWF-Saisontabelle (2014), aus den Pixeln gelesen statt abgetippt. Jede Woche stehen rotierend 4 Gemüse und 2 Früchte im Mittelpunkt.
+  - **Vorwochen:** `ladeVorwochenPlaene` holt die letzten 2 Pläne bis und mit Starttag, höchstens 21 Tage zurück, gefiltert nach den heutigen Angaben.
+  - **Prüfung:** `vielfaltBefunde` ist weich und meldet mehr als 3 Reste-Mittage, ein Frühstück öfter als zweimal, doppelte Abendessen, mehr als 2 Gerichte aus den Vorwochen und Selbstgespräch im Namen. Mit einem `<wunsch>` prüft sie nicht nach.
+  - Das Angebot sagt „jede Woche anders“.
+- **`verstoesse()` erweitert:**
+  - Hart, was es nur mit der Zutat gibt: Hörnli, Älplermagronen, Tagliatelle, Udon, Ramen, Naan, Pita, Gyoza, Panko, Paneer, Labneh, Saltimbocca, Peking-Ente, Bonito, Bacalhau, Aioli, Baklava, Gado-Gado, Hoisin, Natto, Baba Ganoush, Za'atar …
+  - Neu weich als Verdacht mit Hinweis, was es auch angepasst gibt: Bolognese, Burger, Gyros, Geschnetzeltes, Carbonara, Burrito/Enchilada, Tzatziki/Béchamel, Dashi, Korma.
+  - `Regel.davorWort` prüft exakte Wörter.
+- **Befunde unterwegs** (zwei unabhängige Prüfer, 2 Agenten):
+  - „sin“ für „Chili sin Carne“ stand über `davor` (Wortanfang). Damit wäre „Gute Proteinquellen **sind** Poulet“ bei einem Vegetarier durchgegangen.
+  - Die angepassten Gerichte waren zuerst hart. „Bolognese mit Linsen“, „Enchiladas mit Maistortillas“ und „Tzatziki aus laktosefreiem Joghurt“ hätten korrekte Pläne scheitern lassen; „Freiburger Vacherin“ und „Beefsteaktomaten“ wären als Fleisch gezählt worden.
+  - Ein Wunsch wäre durch `<nachbessern>` überstimmt worden.
+  - „Nüsslisalat“ war seit jeher ein harter Nuss-Befund; jetzt steht `nuessli` als Ausnahme.
+  - Ein Importkreis essplan ↔ essplanVielfalt hätte die Ladereihenfolge zum Fehler gemacht.
+- **Verifiziert:**
+  - Neu `tests/essplanVielfalt.test.mjs` (20 Tests), 4 neue in `essplan.test.mjs`, 2 neue Abläufe in `essplanFluss.test.mjs`. Die Testvorlage dort ist jetzt eine abwechslungsreiche Woche.
+  - **25 Gegenproben** einzeln rot mit Testnamen, jede Datei byte-gleich zurück. Eine war zuerst grün: der Test war hohl und ist jetzt korrigiert.
+  - Gegen alle 21 Pläne der Produktion mit den echten Angaben: 0 harte und 0 Verdachts-Befunde. Jede alte Woche hätte Abwechslungs-Befunde bekommen.
+  - Probe mit dem echten Modell: lokales Testkonto, Vorwochen sind Fynns Pläne vom 19. und 26.10., nichts verschickt.
+    - Woche 1: 25 s, ohne Befund. Dal, Bibimbap, Teriyaki-Lachs, Gyros, Schwarzwurzel-Rösti; Reste umgewandelt (Dal → Wrap, Gyros → Bowl, Ofengemüse → Suppe); kein Gericht aus den Vorwochen.
+    - Woche 2: 52 s. Gebratene Nudeln, Shakshuka, Couscous mit Harissa, Lachs in Rahmsauce; ein Frühstück dreimal (weich, gespeichert).
+  - Volle Web-Suite 5'852 von 5'857 (1 `todo`). Die 4 roten sind die bekannten (`alarmDritterZustand` 3×, `/framework`). tsc 0 ausser der veralteten `.next/types/validator.ts`, Lint 0.
+- **Nach dem Deploy nachsehen:** die nächsten automatischen Pläne (Montag 02.11.) lesen. Dazu `essplanSpur` „erstellt“ prüfen und die Aufrufe je Plan in `api_usage` (Label `ernaehrungsplan`, vorher rund 1.5).
+- **Offen:**
+  - GLM-Deutsch in den Namen („Japanisches Teriyaki-Lachs“, „Erdäpfel“).
+  - Die Probe lief vor den letzten Korrekturen nach den Prüfern; der Prompt ist seither unverändert.
+  - Die Saison folgt der WWF-Tabelle von 2014.
