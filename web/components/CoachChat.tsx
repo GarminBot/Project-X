@@ -277,6 +277,48 @@ export default function CoachChat({
       if (content) setInput(content);
       setPendingAttachments(outgoing);
     };
+    // Reisst der Strom ab ("Load failed"), laeuft der Zug auf dem Server meist
+    // weiter, und die Antwort steht gleich im Verlauf. Bis zum 30.10. ging die
+    // Nachricht hier sofort zurueck ins Feld — Alain schickte sie am 18.10.
+    // dreimal und bekam drei Antworten (lib/antwortNachholen.ts). Jetzt wird
+    // die gespeicherte Antwort geholt; zurueck ins Feld geht die Nachricht nur,
+    // wenn sie gar nicht angekommen ist.
+    const nachholen = async (maxMs: number): Promise<"geholt" | "nicht-angekommen" | "dauert"> => {
+      setMessages([...history, antwort("⏳ Die Verbindung ist abgerissen — ich hole die Antwort …")]);
+      const bis = Date.now() + maxMs;
+      let nichtAngekommen = 0;
+      let angekommen = false;
+      while (Date.now() < bis) {
+        await new Promise((r) => setTimeout(r, 3_000));
+        try {
+          const r = await fetch("/api/coach/antwort", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: content }),
+          });
+          if (!r.ok) continue;
+          const j = (await r.json()) as { angekommen: boolean; antwort: string | null };
+          if (j.antwort) {
+            setMessages([...history, antwort(j.antwort)]);
+            bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+            return "geholt";
+          }
+          angekommen ||= j.angekommen;
+          // Zweimal nicht im Verlauf: die Nachricht kam nie an.
+          if (!j.angekommen && ++nichtAngekommen >= 2) return "nicht-angekommen";
+        } catch {
+          // Netz noch weg — der naechste Versuch.
+        }
+      }
+      return angekommen ? "dauert" : "nicht-angekommen";
+    };
+    // Angekommen, aber noch keine Antwort: NICHT zurueck ins Feld — ein zweites
+    // Senden waere genau die doppelte Frage, die dieser Weg verhindern soll.
+    const dauert = () =>
+      setMessages([...history, antwort("Deine Nachricht ist angekommen, die Antwort braucht länger. Lade die Seite gleich neu, dann steht sie hier.")]);
+    // Ein Fehlerstatus des Servers (Sitzung, Drossel, zu lang) ist eine echte
+    // Antwort mit eigenem Text — kein Abriss, also nichts nachzuholen.
+    let fehlerVomServer = false;
 
     try {
       const res = await fetch("/api/coach", {
@@ -285,7 +327,10 @@ export default function CoachChat({
         body: JSON.stringify({ messages: payloadMessages }),
         signal: abbruch.signal,
       });
-      if (!res.ok) throw new Error(await res.text());
+      if (!res.ok) {
+        fehlerVomServer = true;
+        throw new Error(await res.text());
+      }
       if (!res.body) throw new Error("Keine Antwort erhalten");
 
       const reader = res.body.getReader();
@@ -300,14 +345,29 @@ export default function CoachChat({
         bottomRef.current?.scrollIntoView({ behavior: "smooth" });
       }
       if (!acc.trim()) {
-        zurueckgeben("Da kam keine Antwort zurück — deine Nachricht steht wieder im Feld, schick sie einfach nochmal.");
+        const stand = await nachholen(150_000);
+        if (stand === "dauert") dauert();
+        else if (stand === "nicht-angekommen") {
+          zurueckgeben("Da kam keine Antwort zurück — deine Nachricht steht wieder im Feld, schick sie einfach nochmal.");
+        }
       }
     } catch (err) {
-      zurueckgeben(
-        abbruch.signal.aborted
-          ? "Das hat zu lange gedauert — deine Nachricht steht wieder im Feld, versuch es nochmal."
-          : "Da ist etwas schiefgelaufen: " + (err instanceof Error ? err.message : "unbekannter Fehler"),
-      );
+      if (fehlerVomServer) {
+        zurueckgeben("Da ist etwas schiefgelaufen: " + (err instanceof Error ? err.message : "unbekannter Fehler"));
+      } else {
+        // Nach dem eigenen Abbruch (290 s) lebt der Zug auf dem Server kaum
+        // noch: kurz nachsehen. Nach einem Netzabbruch laeuft er meist weiter.
+        const abgebrochen = abbruch.signal.aborted;
+        const stand = await nachholen(abgebrochen ? 30_000 : 150_000);
+        if (stand === "dauert") dauert();
+        else if (stand === "nicht-angekommen") {
+          zurueckgeben(
+            abgebrochen
+              ? "Das hat zu lange gedauert — deine Nachricht steht wieder im Feld, versuch es nochmal."
+              : "Die Verbindung ist abgerissen, und deine Nachricht kam nicht an — sie steht wieder im Feld, schick sie einfach nochmal.",
+          );
+        }
+      }
     } finally {
       clearTimeout(timer);
       setBusy(false);
