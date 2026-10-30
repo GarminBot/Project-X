@@ -2436,16 +2436,22 @@ export async function hasSleepDataForDate(userId: string, dateIso: string): Prom
   return rows.some((r) => r.sleepHours != null);
 }
 
-// Fallback-Erkennung: hat IRGENDEINE verbundene Quelle diesem Athleten
-// jemals (irgendein Datum) einen Schlafwert geliefert? Wenn nein (z.B. nur
-// Strava verbunden, das nie Schlafdaten liefert), gibt es kein Aufwach-
-// Signal, auf das man warten könnte — dann muss die feste Uhrzeit als
-// Fallback greifen, sonst käme NIE ein Morgen-Briefing.
-export async function hasEverReportedSleep(userId: string): Promise<boolean> {
+// Fallback-Erkennung: hat IRGENDEINE Quelle diesem Athleten seit `abIso`
+// einen Schlafwert geliefert? Wenn nein (z.B. nur Strava verbunden, das nie
+// Schlafdaten liefert, oder die Uhr bleibt nachts auf dem Tisch), gibt es
+// kein Aufwach-Signal, auf das man warten könnte — dann muss die feste
+// Uhrzeit greifen (lib/engines/wake.ts).
+//
+// Bis zum 30.10.2026 hiess das "jemals" (hasEverReportedSleep). Christof
+// lieferte am 21.08. seine letzte Nacht; seither traegt er die Uhr nachts
+// nicht. Weil es diese EINE Nacht gab, wartete seine Morgennachricht jeden
+// Tag bis zur Notbremse um 11:00 statt um die eingestellten 07:00 — und der
+// Coach entschuldigte sich jeden Morgen dafuer.
+export async function hatKuerzlichSchlafGemeldet(userId: string, abIso: string): Promise<boolean> {
   const [row] = await db
     .select({ sleepHours: healthMetrics.sleepHours })
     .from(healthMetrics)
-    .where(and(eq(healthMetrics.userId, userId), isNotNull(healthMetrics.sleepHours)))
+    .where(and(eq(healthMetrics.userId, userId), isNotNull(healthMetrics.sleepHours), gte(healthMetrics.date, abIso)))
     .limit(1);
   return Boolean(row);
 }
