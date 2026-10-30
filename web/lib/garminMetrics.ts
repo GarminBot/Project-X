@@ -1205,6 +1205,22 @@ export function formatBestleistung(pr: GarminBestleistung): string {
  * nicht wieder aufblaehen. Es gehen nur Werte mit, die tatsaechlich vorliegen —
  * Zeilen wie "VO2max: nicht gesetzt" sagen dem Coach nichts.
  */
+/**
+ * "getrunken 1200 von 3056 ml" — oder nichts, wenn Garmin 0 meldet.
+ *
+ * Garmin liefert 0 ml, wenn der Athlet in Garmin Connect nichts eintraegt —
+ * und das tut fast niemand. Bis zum 30.10.2026 stand dann "getrunken 0 von
+ * 3056 ml" im Kontext, und der Coach las es als Tatsache: Erich bekam ueber
+ * 25 Nachrichten lang "0 von 3700 ml" vorgehalten, obwohl er trank und es
+ * mehrfach richtigstellte; Oswald, Oscar und Alain ebenso. Eine 0 ist hier
+ * "nicht erfasst", keine Trinkmenge.
+ */
+export function trinkmengeText(snap: Pick<GarminSnapshot, "hydrationMl" | "hydrationZielMl">): string | null {
+  if (snap.hydrationMl == null || snap.hydrationMl <= 0) return null;
+  const ziel = snap.hydrationZielMl != null ? ` von ${Math.round(snap.hydrationZielMl)}` : "";
+  return `getrunken ${Math.round(snap.hydrationMl)}${ziel} ml`;
+}
+
 export function renderGarminSnapshot(
   snap: GarminSnapshot | null,
   opts: {
@@ -1365,10 +1381,8 @@ export function renderGarminSnapshot(
   // Nachtwerte und gehoeren nicht zu den ueber den Tag wachsenden Zaehlern.
   // Trinkmenge gehoert hierher und nicht nach oben: sie waechst ueber den Tag
   // und wuerde im gecachten Chat-Prefix bei jedem Schluck den Cache entwerten.
-  if (snap.hydrationMl != null) {
-    const ziel = snap.hydrationZielMl != null ? ` von ${Math.round(snap.hydrationZielMl)}` : "";
-    tag.push(`getrunken ${Math.round(snap.hydrationMl)}${ziel} ml`);
-  }
+  const trinken = trinkmengeText(snap);
+  if (trinken) tag.push(trinken);
   // ZWISCHENSTAND, nicht Tageswert: diese Zaehler wachsen ueber den Tag. Ohne
   // die Kennzeichnung liest ein Modell "80 Schritte" als abgeschlossenen Tag
   // und schliesst auf einen Ruhetag, obwohl es 09:00 Uhr ist. Kostet den Chat
@@ -1825,10 +1839,8 @@ export function renderGarminAktuell(snap: GarminSnapshot | null, opts: { heute?:
   if (snap.steps != null && vonHeute) zaehler.push(`${snap.steps} Schritte`);
   if (snap.intensityMinutes != null && vonHeute) zaehler.push(`${snap.intensityMinutes} Intensitaetsminuten (Garmin-Punkte, kraeftige zaehlen doppelt — nicht die reine Trainingsdauer)`);
   if (snap.averageStress != null && vonHeute) zaehler.push(`Stress ${snap.averageStress}`);
-  if (snap.hydrationMl != null && vonHeute) {
-    const ziel = snap.hydrationZielMl != null ? ` von ${Math.round(snap.hydrationZielMl)}` : "";
-    zaehler.push(`getrunken ${Math.round(snap.hydrationMl)}${ziel} ml`);
-  }
+  const trinken = trinkmengeText(snap);
+  if (trinken && vonHeute) zaehler.push(trinken);
   // ZWISCHENSTAND ausdruecklich benannt: ohne das liest ein Modell "80
   // Schritte" als abgeschlossenen Tag und schliesst auf einen Ruhetag,
   // obwohl es 09:00 Uhr ist.
