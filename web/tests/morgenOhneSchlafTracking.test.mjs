@@ -32,7 +32,8 @@ process.env.LLM_BACKOFF_MS = "10";
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, healthMetrics } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
-const { runDueProactiveWork, SCHLAF_SIGNAL_TAGE } = await import("../lib/proactive.ts");
+const { runDueProactiveWork } = await import("../lib/proactive.ts");
+const { SCHLAF_TRACKING_TAGE: SCHLAF_SIGNAL_TAGE } = await import("../lib/geburtstag.ts");
 const { hatKuerzlichSchlafGemeldet } = await import("../lib/repo.ts");
 const { todayIsoIn, shiftIsoDate } = await import("../lib/time.ts");
 

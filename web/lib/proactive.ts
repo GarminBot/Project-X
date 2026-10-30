@@ -54,15 +54,9 @@ import { ohneGarminVerbindung, raeumeWatchWaisen } from "./garminWorkouts";
 import { pruefeGeburtstagsgruss } from "./geburtstagsgruss";
 import { pruefeBewertungsfrage } from "./bewertungFrage";
 import { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
+import { SCHLAF_TRACKING_TAGE } from "./geburtstag";
 
 const NUTRITION_CHECK_HOUR = 18;
-
-/**
- * Wie weit zurueck ein Schlafwert zaehlt, damit die Morgennachricht auf die
- * Nacht wartet. Kam eine Woche lang keiner, wartet sie nicht mehr bis zur
- * Notbremse, sondern geht zur eingestellten Zeit (hatKuerzlichSchlafGemeldet).
- */
-export const SCHLAF_SIGNAL_TAGE = 7;
 
 /**
  * Ab dieser Ortszeit geht kein Gesundheits-Alarm mehr raus.
@@ -405,7 +399,10 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   // um 05:04 raus, während der Athlet noch schlief.
   const [heutigerWert, schlafSignalMoeglich] = await Promise.all([
     getHealthMetricForDate(userId, todayIso),
-    hatKuerzlichSchlafGemeldet(userId, shiftIsoDate(todayIso, -SCHLAF_SIGNAL_TAGE)),
+    // Dieselbe Regel wie beim Geburtstagsgruss (SCHLAF_TRACKING_TAGE): kam eine
+    // Woche lang kein Schlaf, wartet die Morgennachricht nicht mehr bis zur
+    // Notbremse, sondern geht zur eingestellten Zeit.
+    hatKuerzlichSchlafGemeldet(userId, shiftIsoDate(todayIso, -SCHLAF_TRACKING_TAGE)),
   ]);
   const cfg = state?.settings ?? (await ladeEngineSettings());
   const wunschZeit = zeitAus(profile.morningBriefingTime);

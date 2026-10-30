@@ -81,7 +81,8 @@ import {
 import type { BackendUeberblick } from "@/lib/repo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { lesePrognoseVerlaufStand } from "@/lib/prognoseVerlauf";
-import { currentTimeIn, todayIsoIn, zonenTeile } from "@/lib/time";
+import { currentTimeIn, shiftIsoDate, todayIsoIn, zonenTeile } from "@/lib/time";
+import { SCHLAF_TRACKING_TAGE } from "@/lib/geburtstag";
 import { leseNutzungsReport } from "@/lib/usage";
 import { bewerte, BUDGET_USD, NOTBREMSE_FAKTOR, NOTBREMSE_USD } from "@/lib/budget";
 import { probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
@@ -465,6 +466,10 @@ export default async function AdminTechnikPage({
   const athletenZone = state.profile.timezone;
   const jetztLokal = currentTimeIn(athletenZone);
   const heuteLokal = todayIsoIn(athletenZone);
+  // Dieselbe Regel wie der Sender (lib/proactive.ts): nur ein Schlafwert der
+  // letzten SCHLAF_TRACKING_TAGE zaehlt. Mit allen 60 Tagen zeigte die Seite
+  // "wartet auf die Nacht", waehrend zur festen Uhrzeit gesendet wurde.
+  const schlafSignal = state.healthDays.some((h) => h.sleepHours != null && h.date >= shiftIsoDate(heuteLokal, -SCHLAF_TRACKING_TAGE));
   const wake = pruefeAufwachen({
     sleepHours: heutigerTag?.sleepHours ?? null,
     sleepStatus: heutigerTag?.sleepStatus ?? null,
@@ -475,7 +480,7 @@ export default async function AdminTechnikPage({
     aktuelleMinute: jetztLokal.minute,
     wunschStunde: Number.isFinite(wunsch?.stunde) ? (wunsch?.stunde ?? null) : null,
     wunschMinute: Number.isFinite(wunsch?.minute) ? (wunsch?.minute ?? 0) : 0,
-    schlafSignalMoeglich: state.healthDays.some((h) => h.sleepHours != null),
+    schlafSignalMoeglich: schlafSignal,
     geduldStunden: cfg.wakeGeduldStunden,
     stabilMinuten: cfg.wakeStabilMinuten,
     fruehestensStunde: cfg.wakeFruehestensStunde,
@@ -495,7 +500,7 @@ export default async function AdminTechnikPage({
       sleepEndAt: heutigerTag?.sleepEndAt ?? null,
       wunschStunde: Number.isFinite(wunsch?.stunde) ? (wunsch?.stunde ?? null) : null,
       wunschMinute: Number.isFinite(wunsch?.minute) ? (wunsch?.minute ?? 0) : 0,
-      schlafSignalMoeglich: state.healthDays.some((h) => h.sleepHours != null),
+      schlafSignalMoeglich: schlafSignal,
       zeitzone: athletenZone,
       todayIso: heuteLokal,
     },
