@@ -71,8 +71,10 @@ const RE_ANTWORTEN = /\[\[\s*antworten\s*:([^\]]{0,300}?)\]\]/gi;
 // deutsch schreibendes Modell setzt trotzdem regelmaessig den Umlaut — und
 // dann fehlten die Chips, waehrend die Klammern erst das Auffangnetz entfernte
 // (07.09.2026). Tolerant lesen statt den Prompt zu verschaerfen; die zerlegte
-// Form (a + U+0308) gleich mit.
-const RE_VORSCHLAEGE = /\[\[\s*vorschl(?:ae|\u00e4|a\u0308)ge\s*:([^\]]{0,300}?)\]\]/gi;
+// Form (a + U+0308) gleich mit. Dazu die zwei Verschreiber aus den echten
+// Chats (Christof, Oktober 2026): "vorschlage" ohne e und "vorschlaegen" mit
+// n \u2014 beide liessen die Knoepfe fehlen.
+const RE_VORSCHLAEGE = /\[\[\s*vorschl(?:ae|\u00e4|a\u0308|a)gen?\s*:([^\]]{0,300}?)\]\]/gi;
 const RE_VERBINDEN = /\[\[\s*verbinden\s*\]\]/gi;
 
 // Seit dem 25.09.2026 (Knoepfe in Telegram, Etappe 2): die Skala nach dem

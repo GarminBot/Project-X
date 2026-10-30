@@ -40,3 +40,12 @@ test("Regression: [[antworten: …]] bleibt ein Sofort-Chip, [[verbinden]] bleib
   assert.equal(r.verbinden, true);
   assert.equal(r.text, "Welche Sportart?");
 });
+
+test("die zwei Verschreiber aus den echten Chats (Christof, Oktober 2026) ergeben dieselben Chips", () => {
+  // "vorschlaegen" am 13.10., "vorschlage" ohne e — beide liessen die Knoepfe fehlen.
+  for (const name of ["vorschlaegen", "vorschlage", "vorschlägen"]) {
+    const r = leseMarker(`${FRAGE}\n\n[[${name}: Sub-3 beim Marathon | Erster Halbmarathon]]`);
+    assert.deepEqual(r.chips.map((c) => c.text), CHIPS, name);
+    assert.equal(r.text, FRAGE, `${name}: der Marker ist restlos aus dem Text`);
+  }
+});
