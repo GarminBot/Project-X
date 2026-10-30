@@ -68,6 +68,30 @@ export function istEinheitNachfrage(n: { text: string; anlass: string | null }):
   return NACHFRAGE_MUSTER.some((r) => r.test(t));
 }
 
+/**
+ * Koerper und Krankheit: eine Nachfrage, die DANACH fragt, faellt nie von
+ * selbst weg.
+ *
+ * Gemessen an den 38 geplanten Nachrichten der Produktion (30.10.2026): drei
+ * der 21 Nachfragen zu einer Einheit fragen noch etwas anderes — Robins Wade
+ * nach der Kontusion ("ob die Wade über die volle Distanz ruhig geblieben
+ * ist") und bei Fynn nach erhoehtem Ruhepuls "spürst du irgendwas (Husten,
+ * Brustdruck, ungewöhnliche Müdigkeit)?". Die Rueckmeldung nach dem Training
+ * fragt nach dem Empfinden, nicht nach der Wade. Eine doppelte RPE-Frage ist
+ * aergerlich, eine verschluckte Frage nach Brustdruck ist es nicht.
+ */
+const GESUNDHEIT =
+  /\b(?:wade\w*|knie(?!beug)\w*|schmerz\w*|verletz\w*|zerrung\w*|schwellung\w*|entzuend\w*|husten\w*|brust\w*|fieber\w*|krank\w*|erkaelt\w*|halsweh|uebel\w*|schwindel\w*|ruecken\w*|schulter\w*|huefte\w*|leiste\w*|achilles\w*|knoechel\w*|sprunggelenk\w*|sehne\w*|ruhepuls\w*)\b/;
+
+export function fragtNachGesundheit(n: { text: string; anlass: string | null }): boolean {
+  return GESUNDHEIT.test(normalisiere(`${n.anlass ?? ""}\n${n.text}`));
+}
+
+/** Darf eine Rueckmeldung oder der Versand diese Nachfrage ersetzen? Nur eine reine Nachfrage zur Einheit. */
+export function nachfrageErsetzbar(n: { text: string; anlass: string | null }): boolean {
+  return istEinheitNachfrage(n) && !fragtNachGesundheit(n);
+}
+
 export type NachfrageKandidat = {
   sendAt: Date;
   /** Wann sie eingeplant wurde. Eine Einheit von DAVOR kannte der Coach schon. */
@@ -172,6 +196,6 @@ export function nachfrageErledigt(
   einheiten: (EinheitFuerNachfrage & { rpe: number | null })[],
   zone: string,
 ): boolean {
-  if (!istEinheitNachfrage(n)) return false;
+  if (!nachfrageErsetzbar(n)) return false;
   return einheiten.some((a) => a.rpe != null && nachfrageGehoertZu(n, a, zone));
 }

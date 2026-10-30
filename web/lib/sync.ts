@@ -55,7 +55,7 @@ import {
 import { frischesToken } from "./anbieterZugang";
 import { DEFAULT_SOURCE_PRIORITY, mitManuell, sortiereNachQuelle } from "./sourcePriority";
 import { todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "./time";
-import { istEinheitNachfrage, nachfrageErsetztHinweis, nachfrageGehoertZu } from "./einheitNachfrage";
+import { nachfrageErsetzbar, nachfrageErsetztHinweis, nachfrageGehoertZu } from "./einheitNachfrage";
 import { fetchStravaActivities, StravaLimitError } from "./strava";
 import { schreibeStravaBeschreibungen } from "./stravaBeschreibungAblauf";
 import { syncGoogleHealthForUser } from "./googleHealth";
@@ -1536,7 +1536,9 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // (lib/einheitNachfrage.ts sagt, welche zu dieser Einheit gehoert).
     const zoneNachfrage = zeitzoneOderZurich(profile.timezone);
     const ersetzteNachfragen = (engineState.geplant ?? []).filter(
-      (n) => istEinheitNachfrage(n) && group.activities.some((a) => nachfrageGehoertZu(n, a, zoneNachfrage)),
+      // Nur eine REINE Nachfrage zur Einheit: fragt sie nach der Wade oder nach
+      // Husten, kommt sie trotzdem (lib/einheitNachfrage.ts, fragtNachGesundheit).
+      (n) => nachfrageErsetzbar(n) && group.activities.some((a) => nachfrageGehoertZu(n, a, zoneNachfrage)),
     );
 
     let feedback = "";

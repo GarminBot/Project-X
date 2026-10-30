@@ -827,8 +827,8 @@ export async function sendeGeplanteNachrichten(userId: string): Promise<{ gesend
   // geantwortet hatte. Was entfaellt, wird zurueckgenommen statt gesendet;
   // die Zeile bleibt als Spur stehen (canceledAt). Die Regel steht in
   // lib/einheitNachfrage.ts, damit sie ausfuehrbar geprueft ist.
-  const { istEinheitNachfrage, nachfrageErledigt } = await import("./einheitNachfrage");
-  const nachfragen = faellig.filter(istEinheitNachfrage);
+  const { nachfrageErsetzbar, nachfrageErledigt } = await import("./einheitNachfrage");
+  const nachfragen = faellig.filter(nachfrageErsetzbar);
   let zone = "Europe/Zurich";
   let einheiten: Awaited<ReturnType<typeof import("./repo").getEinheitenFuerNachfrage>> = [];
   if (nachfragen.length > 0) {

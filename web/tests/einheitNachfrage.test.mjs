@@ -27,7 +27,7 @@ for (const zeile of ENV.split(String.fromCharCode(10))) {
 const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
 process.env.ENCRYPTION_KEY ??= "0".repeat(64);
 
-const { istEinheitNachfrage, nachfrageGehoertZu, nachfrageErledigt, nachfrageErsetztHinweis, NACHFRAGE_FENSTER_MIN } = await import(
+const { istEinheitNachfrage, nachfrageGehoertZu, nachfrageErledigt, nachfrageErsetztHinweis, NACHFRAGE_FENSTER_MIN, fragtNachGesundheit, nachfrageErsetzbar } = await import(
   "../lib/einheitNachfrage.ts"
 );
 
@@ -67,6 +67,35 @@ test("jede echte Nachfrage zu einer Einheit wird erkannt", () => {
 
 test("Erinnerungen, Wade-Checks und Fragen zur Woche sind keine Nachfrage zu einer Einheit", () => {
   for (const [anlass, text] of ANDERE) assert.equal(istEinheitNachfrage({ anlass, text }), false, text);
+});
+
+// Drei der echten Nachfragen fragen neben der Einheit nach dem Koerper. Die
+// Rueckmeldung nach dem Training fragt nach dem Empfinden, nicht nach der
+// Wade oder nach Brustdruck — diese Nachfragen duerfen nie von selbst entfallen.
+const MIT_GESUNDHEIT = [
+  ["Wade nach Lauf abfragen", "Hi Robin — wie lief der Locker-Lauf mit Fynn? Und wie ist die Wade: schmerzfrei geblieben, keine wiederkommende Schwellung? Kurz melden, dann weiss ich, wie's Freitag weitergeht."],
+  ["Ruhepuls-Trend nachfragen", "Hi Fynn — bin kurz neugierig: Ruhepuls ist heute Nacht wieder leicht oben gewesen (52, +4). Wie fühlst du dich nach dem Lauf mit Robin — fit, oder spürst du irgendwas (Husten, Brustdruck, ungewöhnliche Müdigkeit)?"],
+  ["Rueckfrage nach Heimspiel", "Robin, wie war das Heimspiel? Sag mir kurz RPE, wie viele Minuten du gespielt hast, und ob die Wade über die volle Distanz ruhig geblieben ist — auch in den Antritten."],
+];
+
+test("eine Nachfrage, die auch nach Wade oder Husten fragt, ist nie ersetzbar — eine reine RPE-Nachfrage schon", () => {
+  for (const [anlass, text] of MIT_GESUNDHEIT) {
+    assert.equal(istEinheitNachfrage({ anlass, text }), true, `${anlass}: ist eine Nachfrage zur Einheit`);
+    assert.equal(fragtNachGesundheit({ anlass, text }), true, anlass);
+    assert.equal(nachfrageErsetzbar({ anlass, text }), false, anlass);
+  }
+  for (const [anlass, text] of NACHFRAGEN.filter(([a]) => !/Vereinstraining/.test(a ?? ""))) {
+    assert.equal(fragtNachGesundheit({ anlass, text }), false, text);
+    assert.equal(nachfrageErsetzbar({ anlass, text }), true, text);
+  }
+  assert.equal(fragtNachGesundheit({ anlass: null, text: "Wie lief die Kraft mit den Kniebeugen? RPE 1-10?" }), false, "Kniebeuge ist keine Verletzung");
+});
+
+test("beim Senden entfaellt eine Gesundheits-Nachfrage nie, auch wenn die Einheit ein Empfinden traegt", () => {
+  const [anlass, text] = MIT_GESUNDHEIT[2];
+  const robin = { ...NACHFRAGE_2910, anlass, text };
+  assert.equal(nachfrageGehoertZu(robin, GARMIN_2910, ZONE), true, "sie gehoert zur Einheit");
+  assert.equal(nachfrageErledigt(robin, [{ ...GARMIN_2910, rpe: 6 }], ZONE), false, "und kommt trotzdem");
 });
 
 // ── GEHOERT SIE ZU DIESER EINHEIT? (die echten Zeilen vom 29.10.) ──────────
@@ -295,6 +324,12 @@ test("Rueckmeldung nach dem Training: sie ersetzt die Nachfrage, sagt es dem Mod
     .insert(scheduledMessages)
     .values({ userId: uid, sendAt: new Date(Date.now() + 40 * 60_000), createdAt: gestern, anlass: "Wade-Check Abend", text: "Kurzer Wade-Check für heute Abend: Wie fühlt sie sich jetzt an?" })
     .returning({ id: scheduledMessages.id });
+  // Eine Nachfrage ZUR Einheit, die auch nach der Wade fragt (wie Robins
+  // "Rueckfrage nach Heimspiel"): gehoert dazu, bleibt aber stehen.
+  const [mitWade] = await db
+    .insert(scheduledMessages)
+    .values({ userId: uid, sendAt: new Date(Date.now() + 45 * 60_000), createdAt: gestern, anlass: "Rueckfrage nach Heimspiel", text: MIT_GESUNDHEIT[2][1] })
+    .returning({ id: scheduledMessages.id });
   await einheitVor(uid, new Date(), zone);
 
   modellAnfragen.length = 0;
@@ -308,4 +343,10 @@ test("Rueckmeldung nach dem Training: sie ersetzt die Nachfrage, sagt es dem Mod
   assert.ok(n.canceledAt, "die Nachfrage ist zurueckgenommen");
   const [w] = await db.select().from(scheduledMessages).where(eq(scheduledMessages.id, wade.id));
   assert.equal(w.canceledAt, null, "der Wade-Check bleibt");
+  const [mw] = await db.select().from(scheduledMessages).where(eq(scheduledMessages.id, mitWade.id));
+  assert.equal(mw.canceledAt, null, "die Nachfrage mit Wade-Frage bleibt");
+  // Der Satz ueber die ersetzte Nachfrage nennt nur die reine RPE-Nachfrage.
+  const ersetzt = /Fuer heute war eine Nachfrage zu dieser Einheit eingeplant: (.*?) Sie entfaellt/.exec(modellAnfragen.join("\n"))?.[1] ?? "";
+  assert.match(ersetzt, /Wie war das Fussballtraining\?/);
+  assert.doesNotMatch(ersetzt, /Heimspiel|Wade/, "die Nachfrage mit Wade-Frage wird dem Modell nicht als ersetzt gemeldet");
 });
