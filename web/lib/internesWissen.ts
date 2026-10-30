@@ -179,7 +179,8 @@ const SATZANFANG = String.raw`(^|[.!?:](?:\*\*)?\s+|\n[ \t]*(?:[-*•][ \t]+)?(?
  *   "unter deiner R-81-Grenze von 37.4 km"     -> "unter deiner Grenze von 37.4 km"
  *   "Das Framework sagt (Abschnitt 4.1): …"    -> "Die Trainingslehre sagt: …"
  */
-export function ohneDokumentVerweise(text: string, opt: VerweisOptionen = {}): string {
+export function ohneDokumentVerweise(eingabe: string, opt: VerweisOptionen = {}): string {
+  const text = ohneEszett(eingabe);
   if (!enthaeltDokumentVerweis(text, opt)) return text;
   let t = text;
   const klammer = opt.nackteAbschnitte ? KLAMMER_CODE : KLAMMER_MODELL;
@@ -273,6 +274,21 @@ export function ohneDokumentVerweise(text: string, opt: VerweisOptionen = {}): s
     .replace(new RegExp(String.raw`[ \t]*${WEG}`, "g"), "")
     .replace(/\(\s*\)/g, "");
   return t;
+}
+
+/**
+ * Schweizer Rechtschreibung kennt kein "ß" — der Prompt sagt es ausdruecklich
+ * (lib/briefing.ts: "Schweizer Rechtschreibung heisst nur 'ss' statt 'ß'"),
+ * und DeepSeek schreibt es trotzdem: in den Chats vom 24. bis 29.10.2026 bei
+ * fuenf Athleten ("Gieß über den Abend …", "regelmäßig", "Waldstraße").
+ *
+ * Steht hier, weil jeder Modelltext an Athleten ohnehin durch
+ * ohneDokumentVerweise geht (Speichern, Senden, Strom des Web-Chats) — eine
+ * eigene Ersetzung an jeder dieser Stellen waere die Kopie, die eine Stelle
+ * vergisst.
+ */
+export function ohneEszett(text: string): string {
+  return /[ßẞ]/.test(text) ? text.replace(/ß/g, "ss").replace(/ẞ/g, "SS") : text;
 }
 
 /**
