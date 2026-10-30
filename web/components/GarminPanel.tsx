@@ -311,7 +311,9 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
   if (s.steps != null) tag.push({ label: "Schritte", wert: s.steps.toLocaleString("de-CH") });
   if (s.intensityMinutes != null) tag.push({ label: "Intensitätsminuten", wert: String(s.intensityMinutes), notiz: "kräftige zählen doppelt" });
   if (s.averageStress != null) tag.push({ label: "Stress", wert: String(s.averageStress), einheit: "von 100", ton: s.averageStress >= 50 ? "warn" : null });
-  if (s.hydrationMl != null) tag.push({ label: "Getrunken", wert: (Math.round(s.hydrationMl / 100) / 10).toFixed(1), einheit: "l", notiz: s.hydrationZielMl != null ? `Ziel ${(Math.round(s.hydrationZielMl / 100) / 10).toFixed(1)} l` : null });
+  // 0 heisst bei Garmin "nichts eingetragen", nicht "nichts getrunken" — dieselbe
+  // Regel wie im Coach-Kontext (trinkmengeText in lib/garminMetrics.ts).
+  if (s.hydrationMl != null && s.hydrationMl > 0) tag.push({ label: "Getrunken", wert: (Math.round(s.hydrationMl / 100) / 10).toFixed(1), einheit: "l", notiz: s.hydrationZielMl != null ? `Ziel ${(Math.round(s.hydrationZielMl / 100) / 10).toFixed(1)} l` : null });
   if (s.weightKg != null && !ohneGewicht) tag.push({ label: "Gewicht", wert: String(s.weightKg), einheit: "kg", notiz: "Garmin-Waage" });
 
   // ── Bestleistungen, dicht, mit der Sportart als Vorsatz ──────────────────
