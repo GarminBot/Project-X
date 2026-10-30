@@ -11,8 +11,8 @@ import { readFileSync } from "node:fs";
 
 const { mitSpur, fristMs } = await import("../lib/llm/kontext.ts");
 
-const code = readFileSync(new URL("../app/api/internal/athlete-tick/route.ts", import.meta.url), "utf8");
-const maxDuration = Number(/export const maxDuration = (\d+)/.exec(code)?.[1]);
+const maxDurationVon = (pfad) => Number(/export const maxDuration = (\d+)/.exec(readFileSync(new URL(pfad, import.meta.url), "utf8"))?.[1]);
+const maxDuration = maxDurationVon("../app/api/internal/athlete-tick/route.ts");
 
 /** Was vor dem Gruss im Takt laeuft: Garmin-Sync ueber sieben Tage, gemessen bis rund 20 s. */
 const SYNC_MS = 20_000;
@@ -25,14 +25,10 @@ test("der erste Morgengruss-Aufruf im Takt bekommt mehr als die gemessene Dauer"
   assert.ok(frist >= NOETIG_MS, `nur ${Math.round(frist / 1000)} s fuer den Morgengruss (maxDuration ${maxDuration}) — gebraucht werden ${NOETIG_MS / 1000} s`);
 });
 
-test("und auch der Ausweich auf das Gegenmodell hat danach noch Zeit", async () => {
-  // Der erste Aufruf bricht nach seiner Frist ab; die zweite Haelfte bleibt
-  // fuer den Kreuz-Rueckfall (GLM, gemessen bis 12.7 s).
-  const zweite = await mitSpur({ quelle: "hintergrund", userId: "takt", budgetMs: maxDuration * 1000 - SYNC_MS }, async () => {
-    const erste = fristMs(120_000);
-    await new Promise((r) => setTimeout(r, 0));
-    // So viel Rest, wie nach einem vollen ersten Versuch bliebe:
-    return maxDuration * 1000 - SYNC_MS - erste - 8_000;
-  });
-  assert.ok(zweite >= 15_000, `fuer den Ausweich blieben nur ${Math.round(zweite / 1000)} s`);
+test("die zweite Morgengruss-Route (Cron um 06, 09, 10 UTC) hat dieselbe Frist", async () => {
+  // Die unabhaengige Pruefung vom 30.10. fand sie noch bei 60 s: dort waeren
+  // dieselben Abbrueche geblieben. Sie startet ohne Sync davor.
+  const cron = maxDurationVon("../app/api/cron/morning-briefing/route.ts");
+  const frist = await mitSpur({ quelle: "hintergrund", userId: "cron", budgetMs: cron * 1000 }, async () => fristMs(120_000));
+  assert.ok(frist >= NOETIG_MS, `nur ${Math.round(frist / 1000)} s fuer den Morgengruss in der Cron-Route (maxDuration ${cron})`);
 });

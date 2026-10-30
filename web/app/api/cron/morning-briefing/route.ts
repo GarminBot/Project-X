@@ -25,7 +25,11 @@ import { sofortAnnehmen } from "@/lib/cronAntwort";
 import { merkeLauf } from "@/lib/heartbeat";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// 120 statt 60, aus demselben Grund wie im Athleten-Takt
+// (app/api/internal/athlete-tick): der Morgengruss mit DeepSeek V4.1 und
+// Denken "high" braucht oft ueber 24 s, und mit 60 s bekam der erste Aufruf
+// nur rund 25 s — 19 von 65 Aufrufen brachen vom 25. bis 30.10. ab.
+export const maxDuration = 120;
 
 // Sicherheitsabstand zum Vercel-Limit: lieber ein Athlet beim nächsten Tick
 // als eine hart abgeschnittene Function, die nichts protokolliert.
