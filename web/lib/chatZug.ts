@@ -37,6 +37,16 @@ import { db } from "@/db";
 
 const VORGANG = "chat-zug";
 
+// ── DER REIHE NACH ──────────────────────────────────────────────────────────
+// Ohne Warteschlange gewann, wer beim Abfragen zufaellig zuerst kam: Teile
+// einer langen, von Telegram zerlegten Nachricht liefen in beliebiger
+// Reihenfolge, Teil 2 vor Teil 1 (unabhaengige Pruefung vom 30.10.). Jetzt
+// zieht jeder wartende Zug bei der Ankunft eine Nummer (eine Zeile mit
+// Vorgang "chat-zug-wartet", Schluessel "<Konto>:<Marke>", fenster_start =
+// Ankunft), und belegen darf nur, vor dem keiner mehr wartet. Die Nummer
+// verfaellt mit dem Warten, falls eine Function mitten im Warten stirbt.
+const WARTESCHLANGE = "chat-zug-wartet";
+
 /**
  * Nach so vielen Sekunden gilt eine Sperre als verwaist. So lang wie die
  * laengste Function, die sie halten kann (maxDuration der Webhooks: 300 s).
@@ -54,11 +64,36 @@ const PAUSE_MS = 1_500;
 
 const warte = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** Belegt die Sperre, wenn sie frei oder verwaist ist. true = dieser Zug haelt sie. */
+/** Zieht die Nummer in der Warteschlange (Ankunftszeit auf der Uhr der Datenbank). */
+async function stelleAn(userId: string, marke: number, maxWartenMs: number): Promise<void> {
+  await db.execute(sql`
+    insert into rate_limits (bucket, schluessel, fenster_start, treffer, gesperrt_bis)
+    values (${WARTESCHLANGE}, ${`${userId}:${marke}`}, clock_timestamp(), ${marke},
+            clock_timestamp() + make_interval(secs => ${Math.ceil(maxWartenMs / 1000) + 60}))
+    on conflict (bucket, schluessel) do nothing
+  `);
+}
+
+async function verlasseSchlange(userId: string, marke: number): Promise<void> {
+  await db.execute(sql`delete from rate_limits where bucket = ${WARTESCHLANGE} and schluessel = ${`${userId}:${marke}`}`);
+}
+
+/**
+ * Belegt die Sperre, wenn sie frei oder verwaist ist UND kein frueher
+ * angekommener Zug dieses Kontos mehr wartet. true = dieser Zug haelt sie.
+ */
 async function belege(userId: string, marke: number): Promise<boolean> {
+  const meine = `${userId}:${marke}`;
   const r = await db.execute(sql`
     insert into rate_limits (bucket, schluessel, fenster_start, treffer, gesperrt_bis)
-    values (${VORGANG}, ${userId}, now(), ${marke}, now() + make_interval(secs => ${ZUG_FRIST_SEKUNDEN}))
+    select ${VORGANG}, ${userId}, now(), ${marke}, now() + make_interval(secs => ${ZUG_FRIST_SEKUNDEN})
+    where not exists (
+      select 1 from rate_limits w, rate_limits ich
+      where ich.bucket = ${WARTESCHLANGE} and ich.schluessel = ${meine}
+        and w.bucket = ${WARTESCHLANGE} and w.schluessel like ${`${userId}:%`} and w.schluessel <> ${meine}
+        and w.gesperrt_bis > now()
+        and (w.fenster_start, w.treffer) < (ich.fenster_start, ich.treffer)
+    )
     on conflict (bucket, schluessel) do update
       set fenster_start = now(), treffer = excluded.treffer, gesperrt_bis = excluded.gesperrt_bis
       where rate_limits.gesperrt_bis is null or rate_limits.gesperrt_bis < now()
@@ -78,23 +113,11 @@ async function gibFrei(userId: string, marke: number): Promise<void> {
   `);
 }
 
-/** Laeuft fuer dieses Konto gerade ein Chat-Zug? (Fuer proaktive Nachrichten.) */
-export async function chatZugLaeuft(userId: string): Promise<boolean> {
-  try {
-    const r = await db.execute(sql`
-      select 1 from rate_limits
-      where bucket = ${VORGANG} and schluessel = ${userId} and gesperrt_bis > now()
-    `);
-    return Number(r.rowCount ?? 0) > 0;
-  } catch {
-    return false;
-  }
-}
-
 /**
- * Fuehrt `zug` aus, sobald fuer dieses Konto kein anderer Chat-Zug laeuft.
+ * Fuehrt `zug` aus, sobald fuer dieses Konto kein anderer Chat-Zug laeuft und
+ * kein frueher angekommener mehr wartet.
  *
- * `opt.warten` und `opt.maxWartenMs` sind fuer Tests; im Betrieb gelten
+ * `opt.pauseMs` und `opt.maxWartenMs` sind fuer Tests; im Betrieb gelten
  * PAUSE_MS und MAX_WARTEN_MS.
  */
 export async function mitChatZug<T>(
@@ -108,6 +131,7 @@ export async function mitChatZug<T>(
   const start = Date.now();
   let gehalten = false;
   try {
+    await stelleAn(userId, marke, maxWarten);
     for (;;) {
       if (await belege(userId, marke)) {
         gehalten = true;
@@ -122,6 +146,8 @@ export async function mitChatZug<T>(
   } catch (err) {
     console.error(`[chat-zug] Sperre fuer ${userId} nicht pruefbar — laeuft ohne:`, err);
   }
+  // Ob belegt oder aufgegeben: die Nummer gibt den Platz frei.
+  await verlasseSchlange(userId, marke).catch((err) => console.error(`[chat-zug] Warteschlange fuer ${userId} nicht aufraeumbar:`, err));
   const gewartet = Date.now() - start;
   if (gewartet > 3_000) console.log(`[chat-zug] ${userId}: ${Math.round(gewartet / 1000)} s auf den vorigen Zug gewartet.`);
   try {

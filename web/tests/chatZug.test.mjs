@@ -31,7 +31,7 @@ if (!(process.env.DATABASE_URL ?? "").match(/@(localhost|127\.0\.0\.1)/)) {
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, rateLimits } = await import("../db/schema.ts");
 const { and, eq, inArray } = await import("drizzle-orm");
-const { mitChatZug, chatZugLaeuft } = await import("../lib/chatZug.ts");
+const { mitChatZug } = await import("../lib/chatZug.ts");
 const { askCoach } = await import("../lib/chatbot.ts");
 
 const warte = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -74,6 +74,12 @@ async function athlet() {
   await db.insert(users).values({ id, email: `chatzug-${id}@test.invalid`, name: "Erich" });
   await db.insert(athleteProfiles).values({ userId: id, sport: "laufsport", level: "amateur", coachIntroCompleted: true, timezone: "Europe/Zurich" });
   return id;
+}
+
+/** Haelt gerade ein Zug die Sperre dieses Kontos? (Direkt in der Tabelle.) */
+async function chatZugLaeuft(uid) {
+  const zeilen = await db.select().from(rateLimits).where(and(eq(rateLimits.bucket, "chat-zug"), eq(rateLimits.schluessel, uid)));
+  return zeilen.some((z) => z.gesperrtBis > new Date());
 }
 
 /** Ein Zug, der seine Laufzeit notiert. */
@@ -142,6 +148,24 @@ test("waehrend des Zugs ist die Sperre belegt, danach frei — auch wenn der Zug
   );
   assert.equal(waehrend, true);
   assert.equal(await chatZugLaeuft(uid), false);
+});
+
+test("der Reihe nach: wer zuerst ankommt, ist zuerst dran — auch wenn ein Spaeterer oefter nachfragt", async () => {
+  // Ohne Warteschlange gewinnt, wer zufaellig zuerst nachfragt: hier c, das
+  // alle 10 ms fragt, vor b, das nur alle 200 ms fragt (Pruefung vom 30.10.:
+  // Teil 2 einer zerlegten Nachricht vor Teil 1).
+  const uid = randomUUID();
+  konten.push(uid);
+  const log = [];
+  const a = mitChatZug(uid, zugMitZeit(log, "a", 300), { pauseMs: 20 });
+  await warte(60);
+  const b = mitChatZug(uid, zugMitZeit(log, "b", 50), { pauseMs: 200 });
+  await warte(60);
+  const c = mitChatZug(uid, zugMitZeit(log, "c", 50), { pauseMs: 10 });
+  await Promise.all([a, b, c]);
+  assert.deepEqual([...log].sort((x, y) => x.start - y.start).map((x) => x.name), ["a", "b", "c"]);
+  const reste = await db.select().from(rateLimits).where(eq(rateLimits.bucket, "chat-zug-wartet"));
+  assert.equal(reste.filter((r) => r.schluessel.startsWith(uid)).length, 0, "die Warteschlange ist danach leer");
 });
 
 // ── Der echte Messenger-Weg ──────────────────────────────────────────────────
