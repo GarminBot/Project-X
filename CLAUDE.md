@@ -400,7 +400,7 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - tsc 0, Lint 0 Fehler. Volle Web-Suite auf main `ac269ecc` rebased: 6'007 von 6'015 (1 `todo`). Rot waren die bekannten 3× `alarmDritterZustand` (lokal fehlt der Telegram-Schlüssel), `telegramSelbstsicherung` „aus 20 Aufrufen wird EIN setWebhook“ (einzeln grün, Wettlauf um die Datenbank) und `abgesagtHeisstAbgesagt` (angepasst, siehe oben).
 - **Nicht verifizierbar / offen:**
   - Ob DeepSeek dem Skelett-Nachsatz folgt (Werkzeug statt `[unveraendert]`), zeigt erst ein echtes Gespräch.
-  - Fynns Mi 11.11. steht in der Produktion noch als „Ruhetag“ plus „Matchli (fix)“. Der nächste Neuaufbau über den Tag räumt es; von Hand nur mit seinem OK.
+  - Fynns Mi 11.11. stand in der Produktion als „Ruhetag“ (am) plus „Matchli (fix)“ (pm). Mit seinem OK am 30.10. aufgeräumt: die Ruhetag-Zeile gelöscht, das Matchli auf ganztags gesetzt, beide Zeilen vorher gesichert (nicht gepinnt, nichts auf der Uhr).
   - Die umgekehrte Reihenfolge (Nachfrage vor der Aufzeichnung, die Rückmeldung fragt danach noch einmal) ist unverändert.
 - **Nach dem Deploy nachsehen:** heute 21:15 Fynns Nachfrage „RPE nach Heimspiel“ (`a3ea99ce`): `canceled_at`, wenn Garmin vorher lieferte und die Rückmeldung rausging, sonst `sent_at`. Robins „Rueckfrage nach Heimspiel“ um 21:50 muss in jedem Fall `sent_at` tragen. Beim nächsten Fall `coach_last_turn.nachfassGrund` mit „skelett“.
 
