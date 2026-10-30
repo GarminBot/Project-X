@@ -1440,6 +1440,19 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // sechs Nachrichten in neun Sekunden).
     const claimed = await repo.claimActivitiesForFeedback(pending.map((a) => a.id));
     if (claimed.length === 0) continue;
+    // NUR DIE GANZE EINHEIT. Bekommt dieser Lauf nur einen Teil der Zeilen,
+    // haelt ein anderer Lauf den Rest — er schreibt gerade die Rueckmeldung zu
+    // derselben Einheit, die Notiz steht nur noch nicht. Bis zum 30.10.2026
+    // reichte eine einzige reservierte Zeile: lief die Rueckmeldung zur
+    // Garmin-Zeile noch, als die Strava-Kopie hereinkam, reservierte der
+    // zweite Lauf nur die Strava-Zeile und schrieb eine ZWEITE Rueckmeldung
+    // (Erich, 16.09. und 06.10.: zwei verschiedene Texte in derselben Minute,
+    // einer kuerzte die Intervalle, der andere strich sie). Jetzt gibt er frei
+    // und wartet; der naechste Lauf findet die Notiz und vererbt sie.
+    if (claimed.length < pending.length) {
+      await repo.releaseActivityClaims(claimed);
+      continue;
+    }
 
     const primary = mergeGroupForCoaching(group.activities, quellenReihenfolge);
 
