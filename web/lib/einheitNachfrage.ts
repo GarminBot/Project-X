@@ -82,11 +82,11 @@ export function istEinheitNachfrage(n: { text: string; anlass: string | null }):
  * Koerper und Krankheit: eine Nachfrage, die DANACH fragt, faellt nie von
  * selbst weg.
  *
- * Gemessen an den 38 geplanten Nachrichten der Produktion (30.10.2026): drei
- * der 21 Nachfragen zu einer Einheit fragen noch etwas anderes — Robins Wade
- * nach der Kontusion ("ob die Wade über die volle Distanz ruhig geblieben
- * ist") und bei Fynn nach erhoehtem Ruhepuls "spürst du irgendwas (Husten,
- * Brustdruck, ungewöhnliche Müdigkeit)?". Die Rueckmeldung nach dem Training
+ * Gemessen an den 38 geplanten Nachrichten der Produktion (30.10.2026): sechs
+ * der 21 Nachfragen zu einer Einheit fragen noch etwas anderes — fuenfmal
+ * Robins Wade nach der Kontusion ("ob die Wade über die volle Distanz ruhig
+ * geblieben ist") und bei Fynn nach erhoehtem Ruhepuls "spürst du irgendwas
+ * (Husten, Brustdruck, ungewöhnliche Müdigkeit)?". Die Rueckmeldung nach dem Training
  * fragt nach dem Empfinden, nicht nach der Wade. Eine doppelte RPE-Frage ist
  * aergerlich, eine verschluckte Frage nach Brustdruck ist es nicht.
  */
