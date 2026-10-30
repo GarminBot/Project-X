@@ -360,6 +360,21 @@ export function normalisierePlan(
         }
         if (eigene.length > 0 && !bericht.fixErsetzt.includes(datum)) bericht.fixErsetzt.push(datum);
       }
+      // EIN RUHETAG IST KEINE EINHEIT, neben der der Termin stehen koennte.
+      // Plant das Modell den Tag frei, sagt es: nichts Eigenes. Der Termin ist
+      // dann der Tag. Vorher entstand ein Paar "morgens Ruhetag, abends
+      // Matchli" (Fynn, 11.11.2026, Neuaufbau vom 30.10.). Vereinbarte
+      // (gepinnte) Zeilen bleiben, wie immer.
+      const ruhe = amTag.filter(
+        (x) => x.id == null && (x.sessionTyp === "ruhe" || (x.durationMin === 0 && /\bruhe/i.test(x.title))),
+      );
+      if (ruhe.length > 0 && ruhe.length === amTag.length) {
+        for (const w of ruhe) {
+          raus.splice(raus.indexOf(w), 1);
+          amTag.splice(amTag.indexOf(w), 1);
+        }
+        if (!bericht.fixErsetzt.includes(datum)) bericht.fixErsetzt.push(datum);
+      }
       // Hat der Tag schon eine Einheit, wird daraus ein AM/PM-Paar. Der fixe
       // Termin ist praktisch immer abends (Vereinstraining), die geplante
       // Einheit wandert entsprechend auf den Morgen — es sei denn, der Termin

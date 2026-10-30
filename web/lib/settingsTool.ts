@@ -8,13 +8,14 @@
 // genutzt.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { todayIsoZurich, zeitzoneOderZurich } from "./time";
+import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zeitzoneOderZurich } from "./time";
 import { datumImJahr, pruefeGeburtsdatum } from "./geburtstag";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
 import { WOCHENTAGE, type SkelettEintrag, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
-import { mergeSkelett, skelettEintragAus } from "./skeleton";
+import { mergeSkelett, mitAusfall, skelettEintragAus } from "./skeleton";
+import { skelettWiderspruch, skelettWiderspruchText } from "./engines/skelettBehauptung";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
 import { COACH_STYLES, REPLY_LENGTHS, TRAINING_APPROACHES, istCoachStyle, istReplyLength, istTrainingApproach, laengeFuerStil, NAMEN_ZUORDNUNG } from "./coachStil";
@@ -22,6 +23,9 @@ import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
 
 const SPORT_IDS = SPORTS.map((s) => s.id);
 const LEVEL_IDS = LEVELS.map((l) => l.id);
+
+/** Wie weit ein fester Termin mit spaeterem Beginn (`ab`) im Voraus stehen darf. */
+const SPAETER_BEGINN_MAX_TAGE = 56;
 
 // Kalender fehlen hier bewusst: eine Kalender-Verbindung haelt mehrere
 // einzeln freigebbare Kalender, und der Coach hat dafuer bereits den
@@ -137,7 +141,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       trainingSkeleton: {
         type: "array",
         description:
-          "R-35 Wochenskelett: welcher Wochentag welche ROLLE traegt. Setzen, sobald er eine feste Struktur nennt — nicht nur merken: nur das Skelett bindet jede kuenftige Planung. Zwei Einheiten an einem Tag vereinbart ('Di und Do: morgens Lauf, abends Kraft') = ZWEI Eintraege fuer den Tag, slot am und pm. Gilt dauerhaft fuer jede Wochenplanung. Nur genannte Tage angeben.",
+          "R-35 Wochenskelett: welcher Wochentag welche ROLLE traegt. Setzen, sobald er eine feste Struktur nennt — nicht nur merken: nur das Skelett bindet jede kuenftige Planung. Zwei Einheiten an einem Tag vereinbart ('Di und Do: morgens Lauf, abends Kraft') = ZWEI Eintraege fuer den Tag, slot am und pm. Gilt dauerhaft fuer jede Wochenplanung. Nur genannte Tage angeben: nicht genannte Tage BLEIBEN stehen — was wegfaellt, gehoert in trainingSkeletonEntfernen.",
         items: {
           type: "object",
           properties: {
@@ -155,6 +159,11 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
               type: "boolean",
               description:
                 "R-61 Ankereinheit: wird bei knapper Woche NIE gestrichen (hoechstens zwei je Skelett, nur schluessel/grundlage/athletik). false hebt die Markierung auf.",
+            },
+            ab: {
+              type: "string",
+              description:
+                "Nur bei rolle fix: ab diesem Datum (YYYY-MM-DD) gilt der feste Termin ('ab uebernaechster Woche jeden Mittwoch Matchli'). Die Tage davor traegt das Werkzeug als Ausfall ein, damit die Planung ihn erst ab dann einplant. Hoechstens 8 Wochen im Voraus.",
             },
           },
           required: ["tag", "rolle"],
@@ -178,7 +187,8 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       streichreihenfolgeAufheben: { type: "boolean", description: "Streichreihenfolge ganz aufheben." },
       trainingSkeletonEntfernen: {
         type: "array",
-        description: "Wochentage, die aus dem Skelett verschwinden.",
+        description:
+          "Wochentage, die aus dem Skelett verschwinden — PFLICHT, sobald ein fester Termin dauerhaft wegfaellt ('kein Training mehr am Di und Do', 'nur noch das Matchli am Mittwoch'). Ein trainingSkeleton mit anderen Tagen entfernt nichts.",
         items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
       },
       trainingSkeletonAufheben: { type: "boolean", description: "Skelett ganz aufheben." },
@@ -680,7 +690,50 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     // ("Di pm Kraft") ist erst nach dem Zusammenfuehren mit dem bestehenden
     // Dienstag ein Paar. Durch normalisiereSkelett vorab verlor sie den Slot
     // und ersetzte den ganzen Tag.
-    const patchEintraege = (input.trainingSkeleton ?? []).map(skelettEintragAus).filter((e): e is SkelettEintrag => e != null);
+    //
+    // ── "AB UEBERNAECHSTER WOCHE JEDEN MITTWOCH" ──────────────────────────
+    //
+    // Fynn, 29.10.2026: "ab übernächster woche habe ich immer mittwochs locker
+    // mätchlen". Das Skelett kannte keinen Beginn: der Mittwoch galt sofort,
+    // und die Neuplanung trug das Matchli auch am 04.11. ein — in der Woche,
+    // in der er ausdruecklich gar kein Fussball hatte ("Der plan stimmt ja gar
+    // nicht?"). Ein fester Termin mit `ab` bekommt deshalb fuer die Tage davor
+    // je einen Ausfall, ueber denselben Weg wie "der Trainer hat abgesagt"
+    // (mitAusfall). Nur fuer rolle fix: Ausfaelle gelten nur fuer feste
+    // Termine (faelltAus in lib/skeleton.ts).
+    const heute = todayIsoZurich();
+    const spaeterBeginn: { tag: Wochentag; slot?: "am" | "pm"; ab: string }[] = [];
+    const sofortOderSpaeter = (input.trainingSkeleton ?? []).filter((x) => {
+      if (!x || typeof x !== "object") return true;
+      const o = x as Record<string, unknown>;
+      if (o.ab == null || o.ab === "") return true;
+      const ab = String(o.ab).trim();
+      const tag = String(o.tag);
+      // Nicht nur die Form: "2026-02-31" passt aufs Muster, und "2026-13-01"
+      // liesse toISOString() werfen.
+      const alsDatum = new Date(`${ab}T00:00:00Z`);
+      const gueltig = /^\d{4}-\d{2}-\d{2}$/.test(ab) && !Number.isNaN(alsDatum.getTime()) && alsDatum.toISOString().slice(0, 10) === ab;
+      if (!gueltig) {
+        abgelehnt.push(`${tag}: "ab" muss ein Datum YYYY-MM-DD sein ("${ab}") — dieser Eintrag ist NICHT gespeichert.`);
+        return false;
+      }
+      if (ab <= heute) return true;
+      if (o.rolle !== "fix") {
+        abgelehnt.push(
+          `${tag} ${String(o.rolle)} ab ${ab}: einen spaeteren Beginn kann das Skelett nur fuer feste Termine (rolle fix) vormerken — NICHT gespeichert. Trag den Tag ein, wenn er beginnt.`,
+        );
+        return false;
+      }
+      if (ab > shiftIsoDate(heute, SPAETER_BEGINN_MAX_TAGE)) {
+        abgelehnt.push(`${tag} ab ${ab}: weiter als 8 Wochen im Voraus — NICHT gespeichert. Trag den Termin ein, wenn er naeher ist.`);
+        return false;
+      }
+      if ((WOCHENTAGE as readonly string[]).includes(tag)) {
+        spaeterBeginn.push({ tag: tag as Wochentag, ...(o.slot === "am" || o.slot === "pm" ? { slot: o.slot } : {}), ab });
+      }
+      return true;
+    });
+    const patchEintraege = sofortOderSpaeter.map(skelettEintragAus).filter((e): e is SkelettEintrag => e != null);
     const entfernen = (input.trainingSkeletonEntfernen ?? [])
       .filter((t): t is Wochentag => (WOCHENTAGE as readonly string[]).includes(t))
       .map((tag) => ({ tag }));
@@ -698,7 +751,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     const streich: StreichEintrag[] = (input.streichreihenfolge ?? [])
       .filter((x) => x && (WOCHENTAGE as readonly string[]).includes(x.tag))
       .map((x) => (x.slot === "am" || x.slot === "pm" ? { tag: x.tag as Wochentag, slot: x.slot } : { tag: x.tag as Wochentag }));
-    const neu = mergeSkelett(profil.trainingSkeleton, patchEintraege, entfernen, {
+    let neu = mergeSkelett(profil.trainingSkeleton, patchEintraege, entfernen, {
       quelle: "chat",
       ausschluesse: [
         ...tage(input.keineIntensitaetAn).map((tag) => ({ tag, was: "intensitaet" as const })),
@@ -714,6 +767,15 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       streichreihenfolgeAufheben: input.streichreihenfolgeAufheben === true,
       ankerAufheben,
     });
+    // Die Tage vor dem Beginn als Ausfall (siehe oben).
+    const vorBeginn: string[] = [];
+    for (const s of spaeterBeginn) {
+      for (let d = heute; d < s.ab && neu; d = shiftIsoDate(d, 1)) {
+        if (weekdayShortZurich(d) !== s.tag) continue;
+        neu = mitAusfall(neu, { datum: d, tag: s.tag, ...(s.slot ? { slot: s.slot } : {}), grund: `beginnt erst am ${s.ab}` });
+        vorBeginn.push(`${s.tag} ${d}`);
+      }
+    }
     // NUR bei echter Änderung neu planen — sonst löst jeder Zug einer
     // Aushandlung eine eigene Neuplanung aus, und die Läufe überholen sich.
     // Die Ausschluesse zaehlen mit: "freitags nie Schwelle" ist genauso eine
@@ -725,11 +787,28 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
         profil.trainingSkeleton?.ausschluesse ?? null,
         profil.trainingSkeleton?.streichreihenfolge ?? null,
       ]);
-    if (!gleich) {
+    if (!gleich || vorBeginn.length > 0) {
       patch.trainingSkeleton = neu;
       const liste = neu
         ? neu.eintraege.map((e) => e.tag + (e.slot ? " " + e.slot : "") + " " + e.rolle + (e.anker ? " (Anker)" : "")).join(", ")
         : "";
+      // WAS NICHT ANGEFASST WURDE, ausdruecklich (29.10.2026): der Aufruf trug
+      // nur den Mittwoch, Di und Do blieben stehen — und der Coach schrieb
+      // "Di und Do sind raus". Die volle Liste stand zwar in dieser Rueckmeldung,
+      // aber nichts darin sagte, dass zwei Tage gegen seine Absicht geblieben
+      // waren.
+      const unberuehrt =
+        patchEintraege.length > 0
+          ? (neu?.eintraege ?? []).filter(
+              (e) =>
+                !patchEintraege.some((p) => p.tag === e.tag) &&
+                (profil.trainingSkeleton?.eintraege ?? []).some((a) => a.tag === e.tag && a.slot === e.slot),
+            )
+          : [];
+      const bleibt = unberuehrt.length
+        ? `unveraendert geblieben (nicht genannt): ${unberuehrt.map((e) => e.tag + (e.slot ? " " + e.slot : "") + " " + e.rolle).join(", ")} — was davon wegfaellt, gehoert in trainingSkeletonEntfernen`
+        : "";
+      const beginn = vorBeginn.length ? `Beginn spaeter, bis dahin als Ausfall eingetragen: ${vorBeginn.join(", ")}` : "";
       // Der Ausschluss MUSS in der Rueckmeldung stehen: sonst bestaetigt der
       // Coach "freitags nie Schwelle" mit einem Text, in dem der Freitag gar
       // nicht vorkommt — und niemand merkt, wenn er nicht angekommen ist.
@@ -748,7 +827,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       const reihe = neu?.streichreihenfolge?.length
         ? "Streichreihenfolge: " + neu.streichreihenfolge.map((r) => r.tag + (r.slot ? " " + r.slot : "")).join(" > ")
         : "";
-      const teile = [liste, aus, reihe].filter(Boolean).join("; ");
+      const teile = [liste, aus, reihe, beginn, bleibt].filter(Boolean).join("; ");
       changed.push(neu ? "Wochenskelett: " + (teile || "leer") : "Wochenskelett aufgehoben");
       needsReplan = true;
     }
@@ -802,10 +881,30 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   // Handlungsaufforderung an das Modell, keine Randnotiz.
   const ablehnungText = abgelehnt.map((a) => `ABGELEHNT: ${a}`).join(" ");
 
+  // ── DIE EIGENE BEGRUENDUNG GEGEN DAS ERGEBNIS ───────────────────────────
+  //
+  // 29.10.2026: "Di und Do fliegen aus dem Wochenskelett" stand in der
+  // Begruendung, trainingSkeletonEntfernen fehlte — und beide blieben drin.
+  // Gelesen wird der Stand NACH dem Schreiben (lib/engines/skelettBehauptung.ts).
+  // Die Warnung geht im selben Zug zurueck, damit der Coach es noch in dieser
+  // Antwort richtig stellt.
+  let skelettWarnung = "";
+  if (reasoning && /skelett/i.test(reasoning)) {
+    const stand =
+      "trainingSkeleton" in patch
+        ? (patch.trainingSkeleton ?? null)
+        : await getAthleteProfile(userId)
+            .then((p) => p.trainingSkeleton ?? null)
+            .catch(() => undefined);
+    const w = stand === undefined ? null : skelettWiderspruch(reasoning, stand);
+    if (w) skelettWarnung = `ACHTUNG: ${skelettWiderspruchText(w, "Deine Begruendung")}`;
+  }
+
   if (changed.length === 0) {
     // Frueher stand hier auch dann "nichts angegeben", wenn sehr wohl etwas
     // angegeben (und verworfen) wurde — die Meldung widersprach sich selbst.
-    return abgelehnt.length > 0 ? ablehnungText : "Keine konkreten Einstellungen angegeben — nichts geändert.";
+    const nichts = abgelehnt.length > 0 ? ablehnungText : "Keine konkreten Einstellungen angegeben — nichts geändert.";
+    return skelettWarnung ? `${nichts} ${skelettWarnung}` : nichts;
   }
 
   // Genau die drei Felder, aus denen der deterministische Standardrhythmus
@@ -821,7 +920,8 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
 
   return (
     `Einstellungen aktualisiert: ${changed.join(", ")}.${needsReplan ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ca. einer Minute unter Trainingsplan vorbei." : ""}` +
-    (ablehnungText ? ` ${ablehnungText}` : "")
+    (ablehnungText ? ` ${ablehnungText}` : "") +
+    (skelettWarnung ? ` ${skelettWarnung}` : "")
   );
 }
 
