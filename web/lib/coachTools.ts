@@ -35,7 +35,8 @@ import { DAY_BLOCK_TOOL, executeDayBlockTool, type DayBlockToolInput } from "./t
 import { HEALTH_SAMPLES_TOOL, executeHealthSamplesTool, type HealthSamplesToolInput } from "./healthSamplesTool";
 import { STRAVA_TEXT_TOOL, executeStravaTextTool, type StravaTextToolInput } from "./stravaTextTool";
 import { LIVE_PROVIDER, LIVE_TOOLS, fuehreLiveWerkzeugAus } from "./live";
-import { CALENDAR_PROVIDERS } from "./repo";
+import { CALENDAR_PROVIDERS, getCoachMessages } from "./repo";
+import { trennenAbgelehnt, trennenVerlangt } from "./engines/trennAbsicht";
 
 const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   PLAN_EDIT_TOOL,
@@ -353,6 +354,21 @@ export async function dispatchMitBeilagen(
   return text;
 }
 
+/**
+ * Die letzte Nachricht des Coachs VOR der Nachricht dieses Zugs — fuer die
+ * Frage, ob er vor dem Trennen gewarnt hat (lib/engines/trennAbsicht.ts). Die
+ * Nachricht des Athleten ist zu diesem Zeitpunkt schon gespeichert, der Text
+ * dieses Zugs noch nicht.
+ */
+async function vorigeCoachNachricht(userId: string): Promise<string> {
+  try {
+    const verlauf = await getCoachMessages(userId, 2, 12);
+    return [...verlauf].reverse().find((m) => m.role === "assistant")?.content ?? "";
+  } catch {
+    return "";
+  }
+}
+
 export async function dispatchCoachTool(
   userId: string,
   toolUse: Anthropic.ToolUseBlock,
@@ -376,7 +392,15 @@ export async function dispatchCoachTool(
       return await executeScheduleTool(userId, toolUse.input as ScheduleToolInput);
     }
     if (toolUse.name === SETTINGS_TOOL.name) {
-      return await executeSettingsTool(userId, toolUse.input as SettingsToolInput);
+      const input = toolUse.input as SettingsToolInput;
+      // Trennen loescht alle Daten der Quelle — nur nach Warnung und Zustimmung
+      // (lib/engines/trennAbsicht.ts). Der Rest des Aufrufs laeuft trotzdem.
+      if (input.verbindungTrennen && !trennenVerlangt(input.verbindungTrennen, athletenText ?? "", await vorigeCoachNachricht(userId))) {
+        const { verbindungTrennen, ...rest } = input;
+        const sonst = Object.keys(rest).length > 0 ? await executeSettingsTool(userId, rest) : "";
+        return [sonst, trennenAbgelehnt(verbindungTrennen)].filter(Boolean).join("\n");
+      }
+      return await executeSettingsTool(userId, input);
     }
     if (toolUse.name === LIVE_GARMIN_TOOL.name) {
       return await executeLiveGarminTool(userId, toolUse.input as LiveGarminToolInput);
