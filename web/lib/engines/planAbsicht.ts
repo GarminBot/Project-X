@@ -267,7 +267,12 @@ export function behauptetPlanAenderung(antwort: string): boolean {
     (s) =>
       BEHAUPTUNG_PLAN.some((r) => r.test(s)) &&
       PLANBEZUG.some((r) => r.test(s)) &&
-      !NAEHRWERT_IM_SATZ.test(s),
+      !NAEHRWERT_IM_SATZ.test(s) &&
+      // Aussagen zum Wochenskelett prueft pruefeSkelettBehauptung
+      // (lib/engines/nachfassen.ts) gegen den GESPEICHERTEN Stand — genauer
+      // als ein Wortlaut. Stimmt dort die Behauptung, wuerde ein zweiter
+      // Hinweis von hier eine richtige Antwort anzweifeln.
+      !/skelett/.test(s),
   );
 }
 
