@@ -45,10 +45,7 @@ const BUCHSTABE = "A-Za-zÄÖÜäöüß";
 /** Kuerzel nur gross geschrieben — "so" und "do" sind sonst Woerter. */
 const KUERZEL = new RegExp(`(?<![${BUCHSTABE}])(Mo|Di|Mi|Do|Fr|Sa|So)(?![${BUCHSTABE}])`, "g");
 
-/**
- * Die Wochentage eines Teilsatzes — ohne die, von denen er sagt, dass sie
- * BLEIBEN ("Di und Do sind raus aus dem Skelett, Mi bleibt").
- */
+/** Die Wochentage eines Teilsatzes. */
 function tageIn(teil: string): Wochentag[] {
   const tage = new Set<Wochentag>();
   const klein = teil.toLowerCase();
@@ -65,83 +62,89 @@ function tageIn(teil: string): Wochentag[] {
     if (/^\s*\d{1,2}\.\d{1,2}\./.test(teil.slice(m.index + m[0].length))) continue;
     tage.add(tag);
   }
-  const bleibt = (tag: Wochentag) =>
-    new RegExp(
-      `(?:(?<![${BUCHSTABE}])${tag}(?![${BUCHSTABE}])|\\b${NAME[tag]}\\w*)\\s+(?:\\S+\\s+){0,2}(?:bleibt|bleiben|steht|stehen)\\b`,
-      "i",
-    ).test(teil);
-  return WOCHENTAGE.filter((t) => tage.has(t) && !bleibt(t));
+  return WOCHENTAGE.filter((t) => tage.has(t));
 }
 
 /**
- * Teilsaetze: an Satzende (nicht in "03.11."), Zeilen, Gedankenstrich,
- * Semikolon, Doppelpunkt — und vor ", und"/", aber", wo ein zweiter Satz
- * beginnt. Ein Komma allein trennt nicht: "Mo, Di und Do" ist eine Liste.
+ * Teilsaetze: nach dem Satzende (nicht in "03.11."; das Zeichen bleibt am Satz,
+ * damit eine Frage eine Frage bleibt), an Zeilen, Gedankenstrich, Semikolon,
+ * Doppelpunkt — und vor ", und"/", aber", wo ein zweiter Satz beginnt. Ein
+ * Komma allein trennt nicht: "Mo, Di und Do" ist eine Liste.
  */
 function teilsaetze(text: string): string[] {
   return text
-    .split(/(?<!\d)[.!?]+(?=\s|$)|\n+|\s[—–]\s|;|:\s|,\s+(?=(?:und|aber|sowie|waehrend|während)\s)/)
+    .split(/(?<=(?<!\d)[.!?])(?=\s)|\n+|\s[—–]\s|;|:\s|,\s+(?=(?:und|aber|sowie|waehrend|während)\s)/)
     .map((s) => s.trim())
     .filter(Boolean);
 }
 
 const SKELETT = "(?:wochen)?skelett\\w*";
+/**
+ * Eine ENTFERNUNG, nicht nur "aus dem Skelett": "stammt aus dem Wochenskelett"
+ * oder "aus dem Skelett übernommen" sagt nichts ueber einen Wegfall.
+ */
 const RAUS = [
-  new RegExp(`\\baus dem ${SKELETT}`),
+  new RegExp(`\\baus dem ${SKELETT}\\s+(?:raus|entfernt|gestrichen|geloescht|genommen|rausgenommen)\\b`),
+  new RegExp(`\\b(?:raus|entfernt|gestrichen|geloescht|genommen|fliegen|fliegt|fallen|faellt)\\b[^.]{0,20}\\baus dem ${SKELETT}`),
   new RegExp(`\\bnicht mehr (?:im|in deinem|in dem) ${SKELETT}`),
   new RegExp(`\\b${SKELETT}[^.]{0,30}\\b(?:entfernt|gestrichen|geloescht|rausgenommen)\\b`),
 ];
 /** "Ich habe Di NICHT aus dem Skelett genommen." */
 const RAUS_VERNEINT = new RegExp(`\\b(?:nicht|nie|keinen?)\\b(?! mehr)[^.]{0,20}\\baus dem ${SKELETT}`);
-const DRIN = new RegExp(`\\b(?:ins|im|in dein\\w*) ${SKELETT}`);
-const DRIN_VERB = /\b(?:eingetragen|aufgenommen|ergaenzt|gesetzt|drin|steht|stehen|ist|sind)\b/;
+/**
+ * Frage, Angebot, Bedingung: "Soll ich Di und Do aus dem Skelett nehmen?",
+ * "Wenn du willst, nehme ich …", "Sobald die Saison vorbei ist, …". Das ist
+ * keine Behauptung — und ein Nachfassen darauf draengte das Modell, ohne sein
+ * Ja zu entfernen (Pruefer-Befund 30.10.2026).
+ */
+const KEINE_AUSSAGE = /\?|\b(?:soll|sollen|sollte|willst|moechtest|magst|wenn|falls|sobald|koennte|koennten|wuerde|wuerden|kann ich|koennen wir|lass uns|vorschlag|alternativ)\b/;
+/**
+ * Ein Teilsatz, der zugleich etwas als BLEIBEND oder NEU nennt ("Di und Do
+ * entfernt, Mi als fixer Termin eingetragen", "nur noch Mi", "übrig bleibt das
+ * Matchli am Mittwoch"), laesst nicht sicher sagen, welcher Tag raus ist. Er
+ * zaehlt nicht: lieber eine falsche Behauptung uebersehen als dem Modell
+ * nahelegen, den Mittwoch zu entfernen, den es gerade richtig eingetragen hat.
+ */
+const AUCH_BLEIBEND = /\b(?:drin|rein|eingetragen|aufgenommen|ergaenzt|uebrig|nur noch|bleibt|bleiben|neu|fix\w*|fest\w*)\b/;
 
-export type SkelettBehauptungen = {
-  /** Tage, die laut Text aus dem Skelett raus sind. */
-  raus: Wochentag[];
-  /** Tage, die laut Text (jetzt) im Skelett stehen. */
-  drin: Wochentag[];
-};
-
-/** Was ein Text ueber das Wochenskelett behauptet — nur ausdrueckliche Teilsaetze. */
-export function skelettBehauptungen(text: string): SkelettBehauptungen {
-  if (!/skelett/i.test(text)) return { raus: [], drin: [] };
+/**
+ * Welche Tage ein Text als aus dem Wochenskelett ENTFERNT ausgibt — nur
+ * ausdrueckliche, eindeutige Teilsaetze.
+ *
+ * Bewusst nur die Entfernung: das ist die Behauptung vom 29.10. Eine Pruefung
+ * "steht im Skelett" schlug in der Messung an 28 echten Antworten mit
+ * "Skelett" bei Saetzen ueber Arbeitszeiten und Profile an (30.10.2026) —
+ * und ein Fehlalarm dort draengte das Modell, einen Tag ungefragt hinzuzufuegen.
+ */
+export function skelettEntferntLaut(text: string): Wochentag[] {
+  if (!/skelett/i.test(text)) return [];
   const raus = new Set<Wochentag>();
-  const drin = new Set<Wochentag>();
   for (const teil of teilsaetze(text)) {
     const n = normalisiere(teil);
     if (!n.includes("skelett")) continue;
-    if (RAUS.some((r) => r.test(n))) {
-      if (!RAUS_VERNEINT.test(n)) for (const t of tageIn(teil)) raus.add(t);
-      continue;
-    }
-    if (DRIN.test(n) && DRIN_VERB.test(n) && !/\bnicht\b/.test(n)) {
-      for (const t of tageIn(teil)) drin.add(t);
-    }
+    if (!RAUS.some((r) => r.test(n))) continue;
+    if (RAUS_VERNEINT.test(n) || KEINE_AUSSAGE.test(n) || AUCH_BLEIBEND.test(n)) continue;
+    for (const t of tageIn(teil)) raus.add(t);
   }
-  return { raus: WOCHENTAGE.filter((t) => raus.has(t)), drin: WOCHENTAGE.filter((t) => drin.has(t) && !raus.has(t)) };
+  return WOCHENTAGE.filter((t) => raus.has(t));
 }
 
 export type SkelettWiderspruch = {
   /** Laut Text raus, im Skelett aber noch da — mit dem, was dort steht. */
   nochDrin: { tag: Wochentag; was: string }[];
-  /** Laut Text drin, im Skelett aber nicht da. */
-  fehlt: Wochentag[];
 };
 
 /** Widerspricht der Text dem gespeicherten Skelett? null = nein (oder er sagt nichts darueber). */
 export function skelettWiderspruch(text: string, skelett: TrainingSkeleton | null | undefined): SkelettWiderspruch | null {
-  const b = skelettBehauptungen(text);
-  if (b.raus.length === 0 && b.drin.length === 0) return null;
+  const raus = skelettEntferntLaut(text);
+  if (raus.length === 0) return null;
   const eintraege = skelett?.eintraege ?? [];
-  const nochDrin = b.raus.flatMap((tag) =>
+  const nochDrin = raus.flatMap((tag) =>
     eintraege
       .filter((e) => e.tag === tag)
       .map((e) => ({ tag, was: `${e.tag}${e.slot ? ` ${e.slot}` : ""} ${e.rolle}${e.hinweis ? ` (${e.hinweis})` : ""}` })),
   );
-  const fehlt = b.drin.filter((tag) => !eintraege.some((e) => e.tag === tag));
-  if (nochDrin.length === 0 && fehlt.length === 0) return null;
-  return { nochDrin, fehlt };
+  return nochDrin.length > 0 ? { nochDrin } : null;
 }
 
 /**
@@ -149,22 +152,12 @@ export function skelettWiderspruch(text: string, skelett: TrainingSkeleton | nul
  * Begruendung") und Chat ("deine Antwort") denselben Satz benutzen.
  */
 export function skelettWiderspruchText(w: SkelettWiderspruch, wer: string): string {
-  const teile: string[] = [];
-  if (w.nochDrin.length > 0) {
-    const tage = [...new Set(w.nochDrin.map((x) => x.tag))];
-    teile.push(
-      `${wer} sagt, ${tage.join(" und ")} ${tage.length === 1 ? "sei" : "seien"} aus dem Wochenskelett raus — gespeichert ist dort aber weiterhin: ` +
-        `${w.nochDrin.map((x) => x.was).join(", ")}. Das Skelett aendert sich nur ueber update_athlete_settings: sollen sie weg, ` +
-        `ruf es mit trainingSkeletonEntfernen: [${tage.map((t) => `"${t}"`).join(", ")}] auf.`,
-    );
-  }
-  if (w.fehlt.length > 0) {
-    teile.push(
-      `${wer} sagt, ${w.fehlt.join(" und ")} ${w.fehlt.length === 1 ? "stehe" : "stuenden"} im Wochenskelett — gespeichert ist dort aber nichts ` +
-        `fuer ${w.fehlt.join(" und ")}. Soll es hinein, ruf update_athlete_settings mit trainingSkeleton auf.`,
-    );
-  }
-  return teile.join(" ");
+  const tage = [...new Set(w.nochDrin.map((x) => x.tag))];
+  return (
+    `${wer} sagt, ${tage.join(" und ")} ${tage.length === 1 ? "sei" : "seien"} aus dem Wochenskelett raus — gespeichert ist dort aber weiterhin: ` +
+    `${w.nochDrin.map((x) => x.was).join(", ")}. Das Skelett aendert sich nur ueber update_athlete_settings: sollen sie weg, ` +
+    `ruf es mit trainingSkeletonEntfernen: [${tage.map((t) => `"${t}"`).join(", ")}] auf.`
+  );
 }
 
 /**
