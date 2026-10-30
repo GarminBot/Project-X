@@ -126,6 +126,18 @@ function zahl(n: number | null, stellen = 1): string {
   return Number.isInteger(n) ? String(n) : n.toFixed(stellen);
 }
 
+/**
+ * HealthKit fuehrt Prozent als ANTEIL: 0.089 heisst 8.9 %, 0.97 heisst 97 %.
+ * Dieses Werkzeug schrieb den Rohwert mit "%" dahinter — am 19.10.2026 las
+ * der Coach bei Erich "Körperfett 0.1 %" und hielt die Hume-Waage fuer kaputt,
+ * waehrend in health_metrics korrekt 8.9 % stand (lib/healthkit/abbildung.ts
+ * rechnet dort um). Dieselbe Regel wie dort: bis 1 ist es ein Anteil.
+ */
+function alsEinheit(einheit: string | null | undefined, n: number | null): number | null {
+  // Gerundet gegen das Gleitkomma-Rauschen (0.97 * 100 = 97.00000000000001).
+  return einheit === "%" && n != null && Math.abs(n) <= 1 ? Math.round(n * 100_000) / 1_000 : n;
+}
+
 function dauerText(a: Date, b: Date): string {
   const min = Math.round((b.getTime() - a.getTime()) / 60000);
   if (min < 1) return "";
@@ -177,8 +189,9 @@ export async function executeHealthSamplesTool(userId: string, input: HealthSamp
     const stunden = await stundenFuer(userId, typ.id, von, bis);
     if (stunden.length === 0) return `${kopf}: keine Werte in diesem Zeitraum.`;
     const summe = istSumme(typ);
+    const p = (n: number | null) => alsEinheit(typ.einheit, n);
     if (input.resolution === "stunde") {
-      const zeilen = stunden.map((h) => `- ${tagKurz(tagKey(h.hourStart, tz))} ${uhrzeit(h.hourStart, tz)}: ${summe ? `Summe ${zahl(h.sum, 0)}` : `Ø ${zahl(h.avg)} (${zahl(h.min)}–${zahl(h.max)})`} · ${h.count} Werte`);
+      const zeilen = stunden.map((h) => `- ${tagKurz(tagKey(h.hourStart, tz))} ${uhrzeit(h.hourStart, tz)}: ${summe ? `Summe ${zahl(h.sum, 0)}` : `Ø ${zahl(p(h.avg))} (${zahl(p(h.min))}–${zahl(p(h.max))})`} · ${h.count} Werte`);
       return kuerze(kopf, zeilen);
     }
     const tage = new Map<string, StundenZeile[]>();
@@ -192,7 +205,7 @@ export async function executeHealthSamplesTool(userId: string, input: HealthSamp
       const gew = hs.reduce((a, h) => a + (h.avg ?? 0) * h.count, 0);
       const min = Math.min(...hs.map((h) => h.min ?? Infinity));
       const max = Math.max(...hs.map((h) => h.max ?? -Infinity));
-      return `- ${tagKurz(k)}: Ø ${zahl(n ? gew / n : null)} (${zahl(Number.isFinite(min) ? min : null)}–${zahl(Number.isFinite(max) ? max : null)}) · ${n} Werte in ${hs.length} Stunden`;
+      return `- ${tagKurz(k)}: Ø ${zahl(p(n ? gew / n : null))} (${zahl(p(Number.isFinite(min) ? min : null))}–${zahl(p(Number.isFinite(max) ? max : null))}) · ${n} Werte in ${hs.length} Stunden`;
     });
     return kuerze(kopf, zeilen);
   }
@@ -214,7 +227,7 @@ function rohZeile(typ: HkTyp, s: SampleZeile, tz: string): string {
   }
   if (typ.familie === "correlation") {
     const objekte = Array.isArray(s.metadata?.objekte) ? (s.metadata!.objekte as { type?: string; value?: number | null; unit?: string | null }[]) : [];
-    const teile = objekte.map((o) => `${KURZ(String(o.type ?? ""))} ${zahl(o.value ?? null, 0)}${o.unit ? ` ${o.unit}` : ""}`).join(", ");
+    const teile = objekte.map((o) => `${KURZ(String(o.type ?? ""))} ${zahl(alsEinheit(o.unit, o.value ?? null), 0)}${o.unit ? ` ${o.unit}` : ""}`).join(", ");
     return `- ${wann}: ${teile || "ohne Bestandteile"}${quelle}`;
   }
   if (typ.familie === "workout") {
@@ -228,7 +241,7 @@ function rohZeile(typ: HkTyp, s: SampleZeile, tz: string): string {
     const wert = typeof s.metadata?.wert === "string" ? s.metadata.wert : s.value != null ? String(s.value) : "?";
     return `- ${KURZ(typ.id)}: ${wert}`;
   }
-  return `- ${wann}: ${zahl(s.value)}${s.unit ? ` ${s.unit}` : ""}${quelle}`;
+  return `- ${wann}: ${zahl(alsEinheit(s.unit ?? typ.einheit, s.value))}${s.unit ? ` ${s.unit}` : ""}${quelle}`;
 }
 
 function kuerze(kopf: string, zeilen: string[]): string {

@@ -153,3 +153,22 @@ test("findeTyp: voller Identifier, Kurzname, Teilstring, Mehrdeutigkeit", () => 
   const nix = findeTyp("Quatsch");
   assert.ok("kandidaten" in nix && nix.kandidaten.length === 0);
 });
+
+test("Prozent kommt als Anteil: Körperfett 0.089 ist 8.9 %, nicht 0.1 % (Erich, 19.10.2026)", async () => {
+  // Die Hume-Waage schreibt ueber Apple Health 0.089; der Coach las "0.1 %"
+  // und hielt die Waage fuer kaputt, waehrend health_metrics 8.9 % fuehrte.
+  const userId = await konto();
+  try {
+    await db.insert(healthkitSamples).values([
+      sample(userId, Q + "BodyFatPercentage", "quantity", "2026-10-18T05:00:00Z", "2026-10-18T05:00:00Z", { value: 0.089, unit: "%", sourceName: "Hume" }),
+      sample(userId, Q + "OxygenSaturation", "quantity", "2026-10-18T03:00:00Z", "2026-10-18T03:00:00Z", { value: 0.97, unit: "%" }),
+    ]);
+    const fett = await executeHealthSamplesTool(userId, { action: "query", type: "BodyFatPercentage", from: "2026-10-18", to: "2026-10-18" });
+    assert.match(fett, /: 8\.9 % \(Hume\)/, fett);
+    assert.doesNotMatch(fett, /0\.1 %/);
+    const spo2 = await executeHealthSamplesTool(userId, { action: "query", type: "OxygenSaturation", from: "2026-10-18", to: "2026-10-18" });
+    assert.match(spo2, /: 97 %/, spo2);
+  } finally {
+    await weg(userId);
+  }
+});
