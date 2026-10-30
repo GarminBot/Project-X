@@ -24,7 +24,7 @@ import { mitSpur, spurAbschluss, MESSENGER_BUDGET_MS } from "./llm/kontext";
 import { athletenFehlertext, istZeitueberschreitung } from "./llm/rueckfall";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { ladePlanSicht, getPlanAdherence } from "./plan";
-import { erkennePlanAbsicht, PLAN_WERKZEUGE } from "./engines/planAbsicht";
+import { erkennePlanAbsicht, planNachfassGrund } from "./engines/planAbsicht";
 import { essNachfassGrund } from "./engines/essAbsicht";
 import { antwortNachNachfassen, nachfassGrund, nachfassNotiz, ohneUnveraendert, pruefeSkelettBehauptung } from "./engines/nachfassen";
 import { FORMAT_KURZ } from "./textFormat";
@@ -32,7 +32,7 @@ import { appendUserNote, coachTools, dispatchMitBeilagen, TRUNCATION_HINT, withC
 import { mitBeilagen } from "./chatMarker";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
 import { WERKZEUG_AUSFALL_HINWEIS } from "./coach";
-import { stilFuer, stilSuffix } from "./coachStil";
+import { schlussErinnerung, stilFuer, stilSuffix } from "./coachStil";
 import {
   addCoachMessage,
   getActivities,
@@ -411,6 +411,8 @@ ${ernaehrungOut.text}</jetzt>` },
           source: { type: "base64" as const, media_type: img.mediaType, data: img.data },
         })),
         { type: "text" as const, text: newestUserText || "(ohne Text)" },
+        // Laenge und "nichts anhaengen" zuletzt — siehe schlussErinnerung.
+        { type: "text" as const, text: schlussErinnerung(stilFuer(profile).length) },
       ],
     },
   ];
@@ -597,7 +599,9 @@ ${ernaehrungOut.text}</jetzt>` },
       // Zwei Wege fuehren hier zum Nachfassen, und der zweite ist der
       // verlaesslichere: die Behauptung in der eigenen Antwort ist pruefbar,
       // egal ob die Mahlzeit als Foto, Sprachnachricht oder Aufzaehlung kam.
-      const planOffen = absicht.erkannt && !turnLog.tools.some((t) => PLAN_WERKZEUGE.includes(t));
+      // Seit dem 30.10. auch die Behauptung in der Antwort ("Zurückgesetzt:
+      // Sa 14.11. …" ohne Werkzeug), nicht nur die Absicht des Athleten.
+      const planOffen = planNachfassGrund({ absicht, antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
       const essGrund = essNachfassGrund({ athletenText: userText, antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
       const essOffen = essGrund !== null;
       // Und das WOCHENSKELETT (30.10.2026): am 29.10. schrieb der Coach "Di und

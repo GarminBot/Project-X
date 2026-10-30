@@ -3764,6 +3764,20 @@ export async function setPlannedWorkout(
 // konnte gar nicht bemerken, dass eine Einheit ausgefallen ist, weil sie nach
 // der naechsten Regenerierung nicht mehr existierte.
 /**
+ * Ein Typ-Kuerzel aus dem Kontext im Titel: Aktivitaeten stehen dort als
+ * "Titel [strength_training] (…)", und der Nachtlauf schrieb am 30.10. genau so
+ * "Kraft In-Season-Erhalt (Deload) [strength_training]" in Fynns Plan. Nur
+ * eckige Klammern mit einem kleingeschriebenen Wort aus Buchstaben und
+ * Unterstrichen — "[id …]" faellt mit weg, ein "[4×4]" bleibt.
+ */
+export function ohneTypKuerzel(titel: string): string {
+  return titel
+    .replace(/\s*\[(?:id\s[^\]]*|[a-z]+(?:_[a-z]+)*)\]/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/**
  * Titel, Beschreibung und Herkunftsnotiz einer Planzeile ohne Verweis auf die
  * internen Grundlagen (lib/internesWissen.ts). Sie gehen nicht nur auf /plan,
  * sondern auch auf die Uhr, in den Kalender und in die Strava-Beschreibung —
@@ -3772,7 +3786,7 @@ export async function setPlannedWorkout(
 function planTexteIntern<T extends { title: string; detail: string; note?: string | null }>(w: T): T {
   return {
     ...w,
-    title: ohneDokumentVerweise(w.title),
+    title: ohneTypKuerzel(ohneDokumentVerweise(w.title)),
     detail: ohneDokumentVerweise(w.detail),
     ...(typeof w.note === "string" ? { note: ohneDokumentVerweise(w.note) } : {}),
   };

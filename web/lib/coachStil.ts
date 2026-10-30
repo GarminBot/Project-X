@@ -194,7 +194,10 @@ export const STIL_TEXTE: Record<CoachStyle, string> = {
  * dass WEDER Text NOCH eine Aenderung ankam.
  */
 export const LAENGEN_TEXTE: Record<ReplyLength, string> = {
-  kurz: `Fass dich knapp: zwei bis vier Saetze, ohne Vorrede, keine Aufzaehlungen. Kein Beiwerk — was du sagst, muss etwas beitragen.`,
+  // Seit dem 30.10. mit "hoechstens" und ohne Zusatzthemen: gemessen seit dem
+  // Modellwechsel am 25.10. bekamen Konten auf "kurz" im Chat im Median 500 bis
+  // 700 Zeichen — sechs bis acht Saetze, ein Viertel weniger als "mittel".
+  kurz: `Fass dich knapp: hoechstens vier Saetze, ohne Vorrede, keine Aufzaehlungen. Nur was er gefragt hat — kein Beiwerk und keine Zusatzthemen.`,
   mittel: `Laenge nach Frage, kein Limit und kein Aufblasen.`,
   lang: `Nimm dir Raum. Erklaer das Warum hinter deiner Empfehlung, ordne ein, und geh auf das ein, was er zwischen den Zeilen fragt — aber kein Fuellmaterial: jeder Satz muss etwas sagen.`,
 };
@@ -442,6 +445,12 @@ export const TRAINING_APPROACH_ANZEIGE: { id: TrainingApproach; name: string; be
 export function satzzahlFuer(
   length: ReplyLength,
   art: "morgengruss" | "kurznachricht" = "morgengruss",
+  /**
+   * Steht heute ein Essensvorschlag an (lib/essensvorschlag.ts)? Ohne ihn
+   * faellt der Platz weg, den er brauchte — sonst fuellt das Modell die alte
+   * Spanne mit etwas anderem.
+   */
+  mitEssen = true,
 ): string {
   if (art === "kurznachricht") {
     // Nach dem Training: eine Push-Nachricht, die auf den Sperrbildschirm
@@ -450,9 +459,50 @@ export function satzzahlFuer(
     if (length === "lang") return "sechs bis neun Saetze";
     return "drei bis sechs Saetze";
   }
+  if (!mitEssen) {
+    if (length === "kurz") return "Drei bis fuenf Saetze — die Morgenzahlen gehoeren trotzdem vollstaendig hinein";
+    if (length === "lang") return "Acht bis zwoelf Saetze";
+    return "Vier bis acht Saetze";
+  }
   if (length === "kurz") return "Vier bis sechs Saetze — die Morgenzahlen gehoeren trotzdem vollstaendig hinein";
   if (length === "lang") return "Zehn bis vierzehn Saetze";
   return "Sechs bis zehn Saetze";
+}
+
+/**
+ * Die Erinnerung am ENDE des Zugs, hinter der Nachricht des Athleten — in
+ * beiden Chat-Schleifen (lib/chatbot.ts, app/api/coach/route.ts).
+ *
+ * WARUM ES SIE BRAUCHT, gemessen am 30.10.2026 seit dem Modellwechsel am
+ * 25.10.: Konten auf "kurz" bekamen im Chat im Median 500 bis 700 Zeichen,
+ * "mittel" 710 bis 907 — "kurz" war ein Viertel kuerzer statt hoechstens vier
+ * Saetze. Die Laengen-Anweisung steht im System-Prompt hinter rund 50'000
+ * Zeichen Regeln, und danach kommen 40'000 Zeichen Kontext und der Verlauf.
+ * Was das Modell zuletzt liest, wiegt mehr.
+ *
+ * Und gegen die Anhaengsel: Fynn, am selben Tag, "essensvorschläge sollten
+ * nicht jeden tag und schon gar nicht jede nachricht kommen". 17 von 35
+ * seiner Chat-Antworten seit dem 25.10. sprachen Essen an, auch die auf
+ * "Hallo, wie geht's?". Eine Pflichtansage bleibt (PFLICHT_UNBERUEHRT), aber
+ * einmal — "drei kurze Naechte in Folge" stand am 29.10. in drei Antworten
+ * binnen 40 Minuten.
+ *
+ * Steht im Zug und nicht im System-Prompt, ist also nicht gecacht — das sind
+ * rund 120 Tokens frisch je Aufruf.
+ */
+export function schlussErinnerung(length: ReplyLength): string {
+  const laenge =
+    length === "kurz"
+      ? "Laenge: kurz — hoechstens vier Saetze, ohne Vorrede und ohne Aufzaehlung."
+      : length === "lang"
+        ? "Laenge: ausfuehrlich ist erlaubt, aber jeder Satz traegt etwas."
+        : "Laenge: so lang, wie die Frage es verlangt — eine einfache Frage bekommt eine kurze Antwort.";
+  return (
+    `<auftreten>\n${laenge}\n` +
+    "Antworte auf das, was er gerade geschrieben hat. Essen, Trinken, Schlaf oder Wetter haengst du nicht ungefragt an. " +
+    "Eine Pflichtansage machst du, aber einmal: steht sie in deinen letzten Nachrichten schon, wiederholst du sie nicht. " +
+    "Diese Notiz ist von mir, nicht von ihm — erwaehne sie nicht.\n</auftreten>"
+  );
 }
 
 /** Der aufgeloeste Stil eines Athleten. */

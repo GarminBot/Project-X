@@ -73,6 +73,7 @@ import { syncRuhtFuer } from "./probezeit";
 import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomBefundNachEinheit, berechneExecution } from "./execution";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
+import { ernaehrungNachEinheit } from "./essensvorschlag";
 import { belastungDerEinheit, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts } from "./whoop";
@@ -1154,6 +1155,21 @@ async function postWorkoutZusatz(p: {
     if (befund) zusatz.push(befund.text);
   }
 
+  // ── Gehoeren Essen und Trinken in diese Nachricht? (lib/essensvorschlag.ts)
+  //
+  // Bis zum 30.10. stand hier immer die Trinkmenge, und die Anweisung
+  // verlangte "genau einen praktischen Hinweis (Essen, Trinken, Dehnen,
+  // Schlaf)" — fast jede Nachricht nach dem Training sagte, was er jetzt
+  // trinken und essen soll, auch nach 43 Minuten lockerem Rad.
+  const ernaehrung = ernaehrungNachEinheit({
+    dauerMin: primary.durationMin,
+    heute: (state.sicht?.plan ?? []).filter((d) => d.date === primary.date),
+    // Ein Spiel am Abend steht nicht als Planzeile, sondern in `races`.
+    wettkampfHeute: (state.races ?? []).some((r) => r.date === primary.date && r.kind !== "trainingslager" && !r.cancelledAt),
+  });
+  zusatz.push(`Essen/Trinken jetzt: ${ernaehrung.ja ? "ansprechen" : "weglassen"} (${ernaehrung.grund}).`);
+  if (!ernaehrung.ja) return zusatz;
+
   // ── Rehydration fuer GENAU DIESE Einheit (5.12/14.2.1) ────────────────────
   try {
     const bedingung = await bedingungFuerSession({
@@ -1574,7 +1590,10 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 "Er hat gerade trainiert und du meldest dich von dir aus. So baust du die Nachricht: " +
                 "(1) zuerst die Reaktion auf das, was er geleistet hat — konkret, mit Bezug auf das, was wirklich passiert ist, nicht allgemein; " +
                 "(2) ob es zum geplanten Tag passt (Plan-Block im Kontext) und was das für das Ziel bedeutet; " +
-                "(3) genau ein praktischer Hinweis für JETZT (Essen, Trinken, Dehnen, Schlaf) — der zur Uhrzeit und zur Härte der Einheit passt; " +
+                // Seit dem 30.10. "hoechstens" und Essen/Trinken nur auf das
+                // gerechnete Signal (lib/essensvorschlag.ts): vorher stand nach
+                // fast jeder Einheit, was er jetzt essen und trinken soll.
+                "(3) hoechstens ein praktischer Hinweis für JETZT, und nur, wenn er heute wirklich zählt (Dehnen, Schlaf, Erholung vor dem nächsten Termin). Essen und Trinken NUR, wenn unter den Fakten 'Essen/Trinken jetzt: ansprechen' steht — bei 'weglassen' kein Wort dazu; " +
                 // 5.12, Gewichtungsregel. Wörtlich beobachteter Fehlzustand:
                 // "Berichte mit ca. 2/3 Ernährungsinhalt und nur 1/3
                 // Trainingsfeedback sind falsch gewichtet."

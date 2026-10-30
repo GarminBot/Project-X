@@ -64,6 +64,7 @@ import { schlafScoreAus } from "./garminSleep";
 import { gleicheRhrMethode } from "./restingHrMethod";
 import { FORMAT_KURZ } from "./textFormat";
 import { stilFuer, stilSuffix, satzzahlFuer, type ReplyLength } from "./coachStil";
+import { essensvorschlagHeute } from "./essensvorschlag";
 import { ladeMahlzeitenFenster, type MahlzeitenFenster } from "./mahlzeitenFenster";
 import { vornameOderNull } from "./vorname";
 import { sportBeispiele } from "./sportBeispiele";
@@ -85,14 +86,16 @@ import { cmjAbweichung, hatMorgenCheck, morgenCheckZeile } from "./morgenCheck";
 // Modell den fremden Beispielnamen als Anrede aufgegriffen.
 // `ausruestung` aus lib/sportBeispiele.ts: die Rueckfrage vor einer Reise nennt, was zur
 // eigenen Sportart gehoert — vorher fragte sie auch eine Radfahrerin nach Laufschuhen.
-const briefingInstruction = (vorname: string | null, laenge: ReplyLength, ausruestung: string) => `Schreib ihm jetzt die Morgennachricht. Du schreibst als Erster, er hat dich nichts gefragt.
+// `mitEssen` aus lib/essensvorschlag.ts: ob heute ein Tag ist, an dem Essen
+// etwas aendert. Bis zum 30.10. stand der Vorschlag in JEDER Morgennachricht.
+const briefingInstruction = (vorname: string | null, laenge: ReplyLength, ausruestung: string, mitEssen: boolean) => `Schreib ihm jetzt die Morgennachricht. Du schreibst als Erster, er hat dich nichts gefragt.
 
 So baust du sie:
-1. Kurzer Gruss mit seinem Vornamen${vorname ? ` — er heisst exakt »${vorname}«, uebernimm diese Schreibweise Buchstabe fuer Buchstabe, nie nach Gehoer` : " aus dem Athletenprofil — Buchstabe fuer Buchstabe so geschrieben, wie er dort steht, nie nach Gehoer"}. Passend zur UHRZEIT unten: ist es laengst nicht mehr Morgen, gruesse entsprechend und tu nicht so, als waere es frueh — sag notfalls kurz, dass du dich heute spaeter meldest.
+1. Kurzer Gruss mit seinem Vornamen${vorname ? ` — er heisst exakt »${vorname}«, uebernimm diese Schreibweise Buchstabe fuer Buchstabe, nie nach Gehoer` : " aus dem Athletenprofil — Buchstabe fuer Buchstabe so geschrieben, wie er dort steht, nie nach Gehoer"}. Passend zur UHRZEIT unten: ist es laengst nicht mehr Morgen, gruesse entsprechend und tu nicht so, als waere es frueh — sag notfalls kurz, dass du dich heute spaeter meldest, aber erfinde keinen Grund dafuer ("du sitzt in der Schule, da kam sie nicht durch") — du kennst ihn nicht.
 2. Die Nacht: JEDEN Rohwert nennen, der unter "Morgenzahlen" steht — Schlafdauer, Schlafscore, Ruhepuls und HRV, jeweils MIT der Abweichung von seiner Norm, wenn sie dort angegeben ist. Das ist R-50 (Abschnitt 5.8) und keine Stilfrage: der Athlet soll sehen, WORAUF sich deine Einschaetzung stuetzt, nicht nur das Ergebnis. Erst danach dein Urteil in einem Satz ("9.1 h, zwei ueber deiner Norm — das sieht gut aus"). Liegt ein Wert nicht vor, lass GENAU IHN weg; liegt gar nichts vor, lass den ganzen Punkt weg — erfinde nichts und erklaere auch nicht, dass Daten fehlen.
 3. Was heute ansteht, konkret aus dem Trainingsplan-Block: Name der Einheit, Dauer oder Distanz, Intensitaet/Zone. Nicht "eine lockere Einheit", sondern was wirklich dort steht. Ist heute Ruhetag, sag das klar und ohne Fuellsel.
-4. Genau EIN praktischer Hinweis, der heute wirklich zaehlt: Wetter (nur wenn es die Einheit beeinflusst — Hitze, Regen, Kaelte), Verpflegung vor/nach der Einheit, Uhrzeit-Empfehlung, oder ein Erholungshinweis.
-5. Ein kurzer Essensvorschlag fuer den Tag (5.11), NUR wenn unter [zahlen] eine Zeile "Ernaehrung heute" steht — sonst ganz weglassen. Drei bis vier Zeilen, kein Ernaehrungsplan: je ein konkretes Beispiel fuer Fruehstueck, Mittag und Abend, passend zum Timing der heutigen Einheit. Ein Snack nur, wenn zwei Einheiten anstehen.
+4. Hoechstens EIN praktischer Hinweis, und nur, wenn er heute wirklich zaehlt: Wetter (nur wenn es die Einheit beeinflusst — Hitze, Regen, Kaelte), Uhrzeit-Empfehlung oder ein Erholungshinweis. Verpflegung nur, wenn unter [zahlen] eine Zeile "Ernaehrung heute" steht. Zaehlt heute nichts davon, lass den Punkt weg.
+5. Ein kurzer Essensvorschlag fuer den Tag (5.11), NUR wenn unter [zahlen] eine Zeile "Ernaehrung heute" steht — sonst ganz weglassen, auch kein einzelner Satz zum Essen oder Trinken. Die Zeile steht nur an Tagen, an denen Essen etwas aendert (lange oder harte Einheit, Spiel, zwei Einheiten). Drei bis vier Zeilen, kein Ernaehrungsplan: je ein konkretes Beispiel fuer Fruehstueck, Mittag und Abend, passend zum Timing der heutigen Einheit. Ein Snack nur, wenn zwei Einheiten anstehen.
    - Portionen als HAND-MASS, nie in Gramm: 1 Faust Kohlenhydratquelle, 1 Handflaeche Proteinquelle, 1 Handvoll Gemuese, 1 Daumen Fett. Das kann er beim Kochen anwenden, ohne Waage.
    - Das Hand-Mass meint IMMER den fertigen Teller, nie das rohe Ausgangsgewicht. Reis und Pasta ziehen beim Kochen das Zwei- bis Dreifache an Wasser — "eine Faust Reis" heisst gekochter Reis.
    - Nenne Kategorien und Beispiele, keine Diaetvorschrift, und rechne ihm keine Gramm vor (6.3/14.3).
@@ -111,7 +114,7 @@ Regeln:
 - KEINE Zahlengrenze mehr fuer die Morgenzahlen. Hier stand "nenn hoechstens zwei Zahlen", und das machte R-50 unmoeglich: die Regel verlangt vier bis sechs Rohwerte (Schlafdauer, Score, Ruhepuls, HRV, je mit Abweichung). Die Zwei-Zahlen-Regel gilt weiterhin im CHAT (lib/coach.ts) — dort beantwortet der Coach eine Frage, hier legt er seine Datenbasis offen. Fuer alles AUSSERHALB der Morgenzahlen (Trainingslast, Plan, Ernaehrung) bleibt sie auch hier sinnvoll: ordne ein, statt aufzuzaehlen.
 - ${FORMAT_KURZ} Keine Aufzaehlungszeichen — das laeuft im Messenger und liest sich als Fliesstext.
 - Schreib wie ein Mensch, der ihn kennt — aber in korrektem Deutsch: richtige Gross- und Kleinschreibung ("Guten Morgen", nicht "guten morgen"), Hochdeutsch ohne Dialekt, Schweizer Rechtschreibung heisst nur "ss" statt "ß". Locker im Ton heisst nicht schlampig in der Form.
-- ${satzzahlFuer(laenge)} — der Essensvorschlag braucht Platz, der Rest bleibt knapp.`;
+- ${mitEssen ? `${satzzahlFuer(laenge)} — der Essensvorschlag braucht Platz, der Rest bleibt knapp.` : `${satzzahlFuer(laenge, "morgengruss", false)} — heute ohne Essensvorschlag, also knapp.`}`;
 
 export type BriefingResult =
   | { ok: true; sent: boolean; kanal?: "messenger" | "web" }
@@ -415,6 +418,8 @@ export async function sendMorningBriefing(
   // Fehlen die vier Morgen-Items heute, haengt unter der Nachricht die Karte
   // zum Antippen (unten, [[morgencheck: …]]) — gesetzt, wo die Zeile dazu entsteht.
   let morgenKarte = false;
+  // Steht heute ein Essensvorschlag an? Gesetzt, wo die Zeile dazu entsteht.
+  let essenHeute = false;
   try {
     const engineState = vorhandenerState ?? (await loadAthleteState(userId));
     const decisions = entscheideTageslage(engineState).filter((d) => d.fakten.length > 0);
@@ -525,22 +530,34 @@ export async function sendMorningBriefing(
     // Der Bedarf wird hier GERECHNET (kein Modellaufruf, kein Aufpreis), die
     // Zielwerte kommen aus dem gespeicherten Profil. Fehlt beides, entfaellt
     // der Vorschlag stillschweigend — geraten wird nichts.
-    try {
-      const tdee = await tdeeFuerHeute(userId);
-      // Der Tageswert nur, wenn er von HEUTE ist. Hier stand
-      // `day ?? Basiswert` ohne Datum — die Morgennachricht nannte damit die
-      // Zielwerte irgendeines frueheren Tages als die von heute (in Fynns Konto
-      // am 29.09. die vom 24.09.). Ein Basiswert ist der ruhige Tag und kein
-      // Ziel fuer heute; ohne frischen Tageswert steht nur der gerechnete Bedarf.
-      const ziel = tageswertVonHeute(profile.nutritionTargets, todayIsoZurich());
-      const teile: string[] = [];
-      if (tdee.kcal != null) teile.push(`Gerechneter Tagesbedarf: ${tdee.von}-${tdee.bis} kcal`);
-      if (ziel?.calories) {
-        teile.push(`Zielwerte: ${ziel.calories} kcal, ${ziel.carbs} g Kohlenhydrate, ${ziel.protein} g Protein, ${ziel.fat} g Fett`);
+    //
+    // Und nur an einem Tag, an dem Essen etwas aendert (lib/essensvorschlag.ts):
+    // bis zum 30.10. stand der Vorschlag in jeder Morgennachricht jedes Kontos.
+    const essen = essensvorschlagHeute(
+      plan.filter((p) => p.date === engineState.today),
+      races.some((r) => r.date === engineState.today && r.kind !== "trainingslager" && !r.cancelledAt),
+    );
+    if (essen.ja) {
+      try {
+        const tdee = await tdeeFuerHeute(userId);
+        // Der Tageswert nur, wenn er von HEUTE ist. Hier stand
+        // `day ?? Basiswert` ohne Datum — die Morgennachricht nannte damit die
+        // Zielwerte irgendeines frueheren Tages als die von heute (in Fynns Konto
+        // am 29.09. die vom 24.09.). Ein Basiswert ist der ruhige Tag und kein
+        // Ziel fuer heute; ohne frischen Tageswert steht nur der gerechnete Bedarf.
+        const ziel = tageswertVonHeute(profile.nutritionTargets, todayIsoZurich());
+        const teile: string[] = [];
+        if (tdee.kcal != null) teile.push(`Gerechneter Tagesbedarf: ${tdee.von}-${tdee.bis} kcal`);
+        if (ziel?.calories) {
+          teile.push(`Zielwerte: ${ziel.calories} kcal, ${ziel.carbs} g Kohlenhydrate, ${ziel.protein} g Protein, ${ziel.fat} g Fett`);
+        }
+        if (teile.length > 0) {
+          zeilen.push(`Ernaehrung heute (${essen.grund}) — ${teile.join(". ")}`);
+          essenHeute = true;
+        }
+      } catch (err) {
+        console.warn(`Essensvorschlag-Grundlage fuer ${userId} nicht ermittelbar:`, err);
       }
-      if (teile.length > 0) zeilen.push(`Ernaehrung heute — ${teile.join(". ")}`);
-    } catch (err) {
-      console.warn(`Essensvorschlag-Grundlage fuer ${userId} nicht ermittelbar:`, err);
     }
 
     if (zeilen.length > 0) {
@@ -585,7 +602,7 @@ export async function sendMorningBriefing(
       // Aufforderung, beide zu verwenden. Der Schnitt liegt in lib/vorname.ts,
       // damit Morgengruss, Willkommensnachricht und Dashboard dieselbe Anrede
       // benutzen.
-      briefingInstruction(vornameOderNull(profile.name), stilFuer(profile).length, sportBeispiele(profile.sport).ausruestung) +
+      briefingInstruction(vornameOderNull(profile.name), stilFuer(profile).length, sportBeispiele(profile.sport).ausruestung, essenHeute) +
       zusatz;
 
     // Seit dem 30.08. mit einer Werkzeug-Runde (lib/proaktivRunde.ts) statt

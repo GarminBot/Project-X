@@ -4,10 +4,10 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser, sitzungIstAktuell } from "@/lib/auth";
 import { ladeEngineSettings } from "@/lib/engines/settings";
 import { buildAthleteContext, jetztBlock, coachSystemBlocks, mockCoachReply, HEALTH_CONTEXT_DAYS, WERKZEUG_AUSFALL_HINWEIS } from "@/lib/coach";
-import { stilFuer, stilSuffix } from "@/lib/coachStil";
+import { schlussErinnerung, stilFuer, stilSuffix } from "@/lib/coachStil";
 import { beschreibeKontext } from "@/lib/kontextBausteine";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
-import { erkennePlanAbsicht, PLAN_WERKZEUGE } from "@/lib/engines/planAbsicht";
+import { erkennePlanAbsicht, planNachfassGrund } from "@/lib/engines/planAbsicht";
 import { essNachfassGrund } from "@/lib/engines/essAbsicht";
 import { antwortNachNachfassen, nachfassGrund, nachfassNotiz, ohneUnveraendert, pruefeSkelettBehauptung } from "@/lib/engines/nachfassen";
 import { darfChatten } from "@/lib/budget";
@@ -440,6 +440,8 @@ ${ernaehrungOut.text}</jetzt>` },
               source: { type: "base64" as const, media_type: "image/jpeg" as const, data: a.dataBase64 },
             })),
             { type: "text" as const, text: newestMessage.content || "(siehe Foto)" },
+            // Laenge und "nichts anhaengen" zuletzt — siehe schlussErinnerung.
+            { type: "text" as const, text: schlussErinnerung(stilFuer(profile).length) },
           ],
         },
       ]
@@ -682,7 +684,8 @@ ${ernaehrungOut.text}</jetzt>` },
             }
             // Dasselbe fuers ESSEN — siehe lib/engines/essAbsicht.ts und den
             // Zwilling in lib/chatbot.ts.
-            const planOffen = absicht.erkannt && !turnLog.tools.some((t) => PLAN_WERKZEUGE.includes(t));
+            // Auch die behauptete Planaenderung ohne Werkzeug (planAbsicht.ts TEIL 2).
+            const planOffen = planNachfassGrund({ absicht, antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
             const essGrund = essNachfassGrund({ athletenText: lastUserMessage?.content ?? "", antwortText: rundenText, gelaufeneWerkzeuge: turnLog.tools });
             const essOffen = essGrund !== null;
             // Und das WOCHENSKELETT — siehe denselben Block in lib/chatbot.ts.

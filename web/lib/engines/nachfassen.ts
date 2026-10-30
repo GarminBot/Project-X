@@ -25,8 +25,16 @@
 
 import type { TrainingSkeleton } from "@/db/schema";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
-import { PLAN_NACHFASSEN } from "./planAbsicht";
+import { PLAN_BEHAUPTUNG_NACHFASSEN, PLAN_NACHFASSEN, type PlanNachfassGrund } from "./planAbsicht";
 import { skelettNachfassHinweis, skelettWiderspruch, type SkelettWiderspruch } from "./skelettBehauptung";
+
+/**
+ * Offen beim Plan: true/"vereinbart" (der Athlet hat eine Aenderung
+ * angekuendigt), "behauptet" (nur die Antwort klingt nach einer vollzogenen
+ * Aenderung, lib/engines/planAbsicht.ts TEIL 2), false/null (nichts offen).
+ * Ein Boolean bleibt erlaubt — so riefen es die Schleifen bis zum 30.10.
+ */
+type PlanOffen = boolean | PlanNachfassGrund | null;
 
 /** Das Zeichen, mit dem das Modell sagt: es bleibt bei der vorigen Antwort. */
 export const UNVERAENDERT = "[unveraendert]";
@@ -43,7 +51,7 @@ export const NACHFASS_SCHLUSS =
   "Schreib dem Athleten nie ueber diesen Hinweis.";
 
 type NachfassAnlass = {
-  planOffen: boolean;
+  planOffen: PlanOffen;
   essGrund: EssNachfassGrund | null;
   /** Die Antwort widerspricht dem gespeicherten Wochenskelett (pruefeSkelettBehauptung). */
   skelett?: SkelettWiderspruch | null;
@@ -52,7 +60,7 @@ type NachfassAnlass = {
 /** Der ganze Nachsatz fuer die Runde. */
 export function nachfassNotiz(p: NachfassAnlass): string {
   return [
-    p.planOffen ? PLAN_NACHFASSEN : "",
+    p.planOffen === "behauptet" ? PLAN_BEHAUPTUNG_NACHFASSEN : p.planOffen ? PLAN_NACHFASSEN : "",
     p.essGrund === "erzaehlt" ? ESS_NACHFASSEN : p.essGrund === "behauptet" ? ESS_BEHAUPTUNG_NACHFASSEN : "",
     p.skelett ? skelettNachfassHinweis(p.skelett) : "",
     NACHFASS_SCHLUSS,
@@ -63,7 +71,13 @@ export function nachfassNotiz(p: NachfassAnlass): string {
 
 /** Fuer die Diagnose-Spur (coach_last_turn): warum nachgefasst wurde. */
 export function nachfassGrund(p: NachfassAnlass): string {
-  return [p.planOffen ? "plan" : "", p.essGrund ? `essen-${p.essGrund}` : "", p.skelett ? "skelett" : ""].filter(Boolean).join("+");
+  return [
+    p.planOffen === "behauptet" ? "plan-behauptet" : p.planOffen ? "plan" : "",
+    p.essGrund ? `essen-${p.essGrund}` : "",
+    p.skelett ? "skelett" : "",
+  ]
+    .filter(Boolean)
+    .join("+");
 }
 
 /**

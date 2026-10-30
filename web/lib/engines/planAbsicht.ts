@@ -189,3 +189,115 @@ export const PLAN_NACHFASSEN =
   "durch einen Werkzeug-Aufruf. Rufe jetzt edit_planned_workouts auf und trage die Aenderung ein " +
   "(Verschieben = 'clear' am alten Datum + 'set' am neuen). Betrifft es einen Wettkampf, nimm " +
   "manage_races.";
+
+// ── TEIL 2: HAT DER COACH EINE PLANAENDERUNG BEHAUPTET? ─────────────────────
+//
+// DER ANLASS, 30.10.2026: Die Nachricht nach Fynns Radrunde stufte den
+// Schwellenlauf am 14.11. herunter. Fynn schrieb "Lass doch den schwellenlauf
+// drin? Das ist noch so weit entfernt…", und der Coach antwortete "Hast recht
+// … Zurückgesetzt: Sa 14.11., Schwellenlauf — 3×8 Min …". In der Abrechnung
+// steht fuer diesen Zug genau EIN Chat-Aufruf, also kein Werkzeug; in
+// planned_workouts stand weiter "Lockerer Lauf statt Schwellenlauf".
+//
+// TEIL 1 konnte das nicht fangen: die Nachricht des Athleten hat weder ein
+// Aenderungswort aus der Liste noch einen Tagesbezug — beides stand in der
+// Nachricht des Coachs davor. Dieselbe Lage wie beim Essen
+// (lib/engines/essAbsicht.ts, TEIL 2): die ANTWORT ist eine pruefbare Aussage
+// ueber den Speicher, die Absicht des Athleten nicht.
+//
+// Nur ABGESCHLOSSENE Formen ("habe ich verschoben", "Zurückgesetzt:", "ist
+// jetzt drin"). "Ich würde den Lauf verschieben" und "soll ich ihn
+// verschieben?" sind Vorschlaege, kein Vollzug.
+const VOLLZUG_PARTIZIP =
+  "(?:verschoben|geschoben|gestrichen|eingetragen|getauscht|ersetzt|geaendert|angepasst|runtergestuft|heruntergestuft|" +
+  "herabgestuft|hochgestuft|geloescht|rausgenommen|herausgenommen|reingenommen|hinzugefuegt|eingeplant|umgeplant|gelegt|" +
+  "zurueckgesetzt|zurueckgeholt|umgebaut|gekuerzt|verlaengert|verlegt|umgestellt|wiederhergestellt|freigegeben)";
+// Die Luecke zwischen "habe ich" und dem Partizip endet an Doppelpunkt,
+// Semikolon und Gedankenstrich: "Ich habe nachgesehen: Für Sonntag war … eingetragen"
+// beschreibt den Plan, es behauptet keine Aenderung (Alain, 26.10.).
+// Ein Punkt hinter einer Ziffer gehoert zum Datum ("auf Sa 14.11. geschoben").
+const LUECKE = String.raw`(?:[^.!?\n:;—–]|(?<=\d)\.){0,90}`;
+const BEHAUPTUNG_PLAN = [
+  new RegExp(String.raw`\b(?:habe|hab) ich\b${LUECKE}\b${VOLLZUG_PARTIZIP}\b`),
+  new RegExp(String.raw`\bich (?:habe|hab)\b${LUECKE}\b${VOLLZUG_PARTIZIP}\b`),
+  // Telegrammstil am Zeilenanfang: "Zurückgesetzt:", "Umgesetzt —", "Erledigt."
+  /(?:^|\n)\s*(?:\*\*)?(?:zurueckgesetzt|umgesetzt|eingetragen|geaendert|verschoben|gestrichen|angepasst|erledigt|raus|drin)\b(?:\*\*)?\s*[:.!—–-]/,
+  /\b(?:ist|sind) (?:jetzt |nun |wieder )?(?:eingetragen|verschoben|gestrichen|umgesetzt|zurueckgesetzt|geloescht)\b/,
+  // "drin" und "raus" nur mit Zeitwort: "die lockere Einheit ist drin" heisst
+  // meist, der Athlet hat sie gemacht.
+  /\b(?:ist|sind) (?:jetzt|nun|wieder) (?:drin|raus|im plan)\b/,
+];
+
+// Worauf sich die Behauptung beziehen muss, damit sie eine PLAN-Behauptung
+// ist: ein Tag oder eine Einheit. "Ich habe mir das notiert" oder "das habe
+// ich angepasst" ohne Einheit und ohne Tag kann alles meinen.
+const PLANBEZUG = [
+  ...TAGESBEZUG,
+  /\b(einheit|lauf|longrun|intervall|schwelle|tempo|training|ruhetag|kraft|rad|ausfahrt|plan|wochenskelett|steigerung|session)/,
+];
+
+// Naehrwerte im selben Satz: dann ist es eine Erfassung im Ernaehrungs-
+// tagebuch (TEIL 2 in essAbsicht.ts), keine Planaenderung.
+const NAEHRWERT_IM_SATZ = /\d\s*(?:kcal|kalorien|g\s*(?:kh|kohlenhydrat|protein|eiweiss|fett))/;
+
+/**
+ * Werkzeuge, die eine solche Behauptung decken koennen. Neben den Plan-
+ * Werkzeugen das Skelett (update_athlete_settings: "Di und Do sind raus") und
+ * das Trainingsprotokoll (log_training: "die Einheit habe ich eingetragen").
+ */
+export const PLAN_DECKENDE_WERKZEUGE = [...PLAN_WERKZEUGE, "update_athlete_settings", "log_training"];
+
+/**
+ * Behauptet diese Coach-Antwort, der Plan sei geaendert worden?
+ *
+ * Satzweise: Vollzugsform UND Plan-Bezug im selben Satz, ohne Naehrwert.
+ */
+export function behauptetPlanAenderung(antwort: string): boolean {
+  // Ein Doppelpunkt am Zeilenende gehoert zur Zeile danach: "Zurückgesetzt:"
+  // steht allein, die Einheit folgt nach einer Leerzeile (30.10., 11:06).
+  const n = normalisiere(antwort).replace(/:[ \t]*\n+/g, ": ");
+  // Saetze, aber Zeilenanfaenge behalten: der Telegrammstil haengt daran.
+  // Kein Schnitt nach einer Ziffer: "der am 11.11. stand, habe ich … geschoben"
+  // ist EIN Satz, das Datum endet nur mit einem Punkt.
+  const saetze = n.split(/(?<=[^\d\s][.!?])\s+|\n{2,}/);
+  return saetze.some(
+    (s) =>
+      BEHAUPTUNG_PLAN.some((r) => r.test(s)) &&
+      PLANBEZUG.some((r) => r.test(s)) &&
+      !NAEHRWERT_IM_SATZ.test(s),
+  );
+}
+
+/**
+ * Warum fuer den Plan nachgefasst wird — oder null.
+ *
+ * "vereinbart": der Athlet hat eine Aenderung fuer einen Tag angekuendigt
+ * (TEIL 1). "behauptet": nur die Antwort klingt nach einer vollzogenen
+ * Aenderung (TEIL 2). Der Unterschied entscheidet ueber den Nachsatz: nur bei
+ * "vereinbart" darf er dem Modell sagen, der Athlet habe etwas vereinbart.
+ */
+export type PlanNachfassGrund = "vereinbart" | "behauptet";
+
+export function planNachfassGrund(p: {
+  absicht: PlanAbsicht;
+  antwortText: string;
+  gelaufeneWerkzeuge: readonly string[];
+}): PlanNachfassGrund | null {
+  if (p.gelaufeneWerkzeuge.some((t) => PLAN_WERKZEUGE.includes(t))) return null;
+  if (p.absicht.erkannt) return "vereinbart";
+  if (p.gelaufeneWerkzeuge.some((t) => PLAN_DECKENDE_WERKZEUGE.includes(t))) return null;
+  if (behauptetPlanAenderung(p.antwortText)) return "behauptet";
+  return null;
+}
+
+/**
+ * Der Nachsatz, wenn nur die ANTWORT nach einer vollzogenen Planaenderung
+ * klingt. Er sagt bewusst nicht, der Athlet habe etwas vereinbart — das weiss
+ * der Code hier nicht.
+ */
+export const PLAN_BEHAUPTUNG_NACHFASSEN =
+  "[System] Deine Antwort sagt, du habest den Plan geaendert — in diesem Zug lief aber kein Werkzeug, " +
+  "der Plan ist UNVERAENDERT. Soll die Aenderung gelten, rufe jetzt edit_planned_workouts auf " +
+  "(Verschieben = 'move'; einen Tag neu belegen = 'set' mit title und detail). Soll sie nicht gelten, " +
+  "darf deine Antwort keine Aenderung behaupten. Meinte deine Aussage eine Aenderung aus einem frueheren " +
+  "Zug, die schon im Plan-Block steht, stimmt sie so.";

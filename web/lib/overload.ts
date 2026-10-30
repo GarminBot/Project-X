@@ -443,7 +443,8 @@ export function detectOverload(params: {
   } else if (flagAktiv) {
     level = "reduzieren";
     action =
-      "Volumen der laufenden Woche um 10-20 % reduzieren und die naechste harte Einheit eine Stufe herunterstufen " +
+      "Volumen der laufenden Woche um 10-20 % reduzieren und die naechste harte Einheit innerhalb der Reichweite " +
+      "(Zeile darunter) eine Stufe herunterstufen " +
       "(HIT -> Schwelle, Schwelle -> LIT). NICHT ersatzlos streichen, sondern verschieben oder durch eine lockere " +
       "Einheit ersetzen - das Ziel des Zyklus bleibt bestehen. Lockere Grundlageneinheiten bleiben unveraendert " +
       "(Abschnitt 16.1). Wird ein Ruhetag noetig, dann ein ECHTER — keine 20-30-Minuten-Trosteinheit (5.2). " +

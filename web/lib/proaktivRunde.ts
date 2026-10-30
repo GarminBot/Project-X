@@ -27,6 +27,8 @@ import { dispatchCoachTool, withClosingRequest } from "./coachTools";
 import { ohneWerkzeugReste } from "./textFormat";
 import { PLAN_EDIT_TOOL } from "./planEditTool";
 import { SCHEDULE_TOOL } from "./scheduleTool";
+import { begrenzeProaktivePlanAenderung } from "./massnahmeHorizont";
+import { todayIsoZurich } from "./time";
 
 export const PROAKTIV_WERKZEUGE: Anthropic.Tool[] = [PLAN_EDIT_TOOL, SCHEDULE_TOOL];
 
@@ -39,7 +41,9 @@ export const PROAKTIV_WERKZEUGE: Anthropic.Tool[] = [PLAN_EDIT_TOOL, SCHEDULE_TO
 export const PROAKTIV_WERKZEUG_HINWEIS =
   "Du kannst handeln, nicht nur schreiben: steht im Kontext bei der Ueberlastungs-Pruefung REDUZIEREN, " +
   "fuehre die dort genannte Massnahme mit edit_planned_workouts wirklich aus, statt sie nur zu erwaehnen — " +
-  "und schreib in einem Satz, was du geaendert hast und warum. " +
+  "und schreib in einem Satz, was du geaendert hast und warum. Die Massnahme gilt nur innerhalb ihrer REICHWEITE " +
+  "(steht darunter); steht dort keine harte Einheit, aenderst du nichts. Ein Tag, den du so aenderst, ist nie " +
+  "'vereinbart' — der Athlet hat dazu nichts gesagt. " +
   "Und wenn es hilft, spaeter am Tag nachzuhaken (z.B. nach dem geplanten Training oder am fruehen Abend), " +
   "plane mit schedule_message eine kurze Nachricht fuer eine konkrete Uhrzeit ein — sparsam, " +
   "hoechstens eine pro Tag, und nie fuer Dinge, die auch in dieser Nachricht Platz haben. " +
@@ -122,6 +126,18 @@ export async function proaktiveWerkzeugRunde(p: {
   if (toolUses.length > 0) {
     const results: Anthropic.ToolResultBlockParam[] = [];
     for (const t of toolUses) {
+      // Plan-Aenderungen aus einer ungefragten Nachricht: nur die naechsten
+      // Tage und nie gepinnt (lib/massnahmeHorizont.ts) — hart hier, nicht nur
+      // im Hinweis, weil genau dieser Weg am 30.10. den Schwellenlauf in zwei
+      // Wochen herabgestuft und festgeschrieben hat.
+      if (t.name === PLAN_EDIT_TOOL.name) {
+        const { input, abgelehnt } = begrenzeProaktivePlanAenderung(t.input, todayIsoZurich());
+        // Hat der Riegel alles abgelehnt, erreicht der Aufruf das Werkzeug nicht;
+        // einen leeren Aufruf beantwortet das Werkzeug wie bisher selbst.
+        const ergebnis = input.operations.length > 0 || abgelehnt.length === 0 ? await fuehreAus(p.userId, { ...t, input }) : "";
+        results.push({ type: "tool_result", tool_use_id: t.id, content: [ergebnis, ...abgelehnt].filter(Boolean).join("\n") });
+        continue;
+      }
       results.push({ type: "tool_result", tool_use_id: t.id, content: await fuehreAus(p.userId, t) });
     }
     messages.push(
