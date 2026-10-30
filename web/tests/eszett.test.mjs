@@ -48,6 +48,10 @@ test("Vergleiche falten ß auf beiden Seiten: ein Skelett-Hinweis mit ß deckt d
   assert.equal(gespeichert, "Fussballtraining 19:30");
   assert.equal(decktFixenTerminAb({ title: gespeichert, sessionTyp: "locker" }, { hinweis: "Fußballtraining 19:30" }), true);
   assert.equal(decktFixenTerminAb({ title: "Lockerer Lauf", sessionTyp: "locker" }, { hinweis: "Fußballtraining 19:30" }), false);
+  // Die andere Richtung: ein Titel von VOR der Umstellung traegt noch "ß",
+  // der Hinweis schon "ss" — die Faltung muss auch den Titel treffen.
+  assert.equal(decktFixenTerminAb({ title: "Fußballtraining 19:30", sessionTyp: "locker" }, { hinweis: "Fussballtraining 19:30" }), true);
+  assert.equal(decktFixenTerminAb({ title: "Fußball", sessionTyp: "locker" }, { sport: "fussball" }), true);
   assert.equal(fixAusdruecklichAbgesagt({ title: "Fussballtraining fällt aus" }, { hinweis: "Fußballtraining 19:30" }), true);
   const runclub = { art: "runclub", mit: "Laufgruppe Straßenlauf", titel: "Straßenlauf am Abend", startTime: null };
   assert.equal(decktTerminAb({ title: ohneDokumentVerweise("Straßenlauf am Abend") }, runclub), true);
