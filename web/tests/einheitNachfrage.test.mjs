@@ -108,6 +108,13 @@ test("ein anderer Tag, der Morgenlauf und eine spaetere Einheit gehoeren nicht d
     false,
     "Morgenlauf",
   );
+  // Dieselbe Sportart am Morgen: hier unterscheidet NUR das Zeitfenster —
+  // beim Morgenlauf oben haelt schon die Sportart ihn auf (Gegenprobe 30.10.).
+  assert.equal(
+    nachfrageGehoertZu(NACHFRAGE_2910, { ...GARMIN_2910, startedAt: "2026-10-29 07:00:00", durationMin: 90 }, ZONE),
+    false,
+    "Fussball am Morgen, 12 Stunden vor der Nachfrage",
+  );
   // Begonnen erst nach dem Versand: zu dem Zeitpunkt war nichts da.
   assert.equal(nachfrageGehoertZu(NACHFRAGE_2910, { ...GARMIN_2910, startedAt: "2026-10-29 21:30:00" }, ZONE), false, "nach dem Versand begonnen");
 });

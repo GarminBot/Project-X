@@ -100,6 +100,10 @@ test("auch ohne Skelett-Feld: sagt die Begruendung 'raus' bei stehendem Skelett,
   const id = await konto(FUSSBALL);
   const r = await executeSettingsTool(id, { reasoning: "Di und Do sind aus dem Wochenskelett raus.", constraints: "Saisonende Fussball" });
   assert.match(r, /ACHTUNG: Deine Begruendung sagt, Di und Do seien aus dem Wochenskelett raus/);
+  // Nur die Begruendung, sonst nichts: dann aendert der Aufruf gar nichts, und
+  // die Rueckmeldung kommt aus dem frueheren Zweig — auch dort steht die Warnung.
+  const nur = await executeSettingsTool(id, { reasoning: "Di und Do fliegen aus dem Wochenskelett." });
+  assert.match(nur, /^Keine konkreten Einstellungen angegeben — nichts geändert\. ACHTUNG: Deine Begruendung sagt, Di und Do seien/);
 });
 
 test("'ab uebernaechster Woche jeden Mittwoch': die Mittwoche davor stehen als Ausfall, der Beginn nicht", async (t) => {
