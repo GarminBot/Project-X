@@ -61,6 +61,7 @@ import { ladeAktuellenEssplan, merkeEssplanSpur } from "./essplanRepo";
 import { getWeather, weatherToText } from "./weather";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
+import { mitChatZug } from "./chatZug";
 
 /**
  * Loest einen Verknuepfungs-Code ein und liefert den Athleten dahinter —
@@ -174,7 +175,10 @@ export async function askCoach(userId: string, userText: string, images: CoachIm
   // Kennung im Log und zaehlt gegen dasselbe Budget.
   return mitSpur({ quelle: "messenger", userId, budgetMs: MESSENGER_BUDGET_MS }, async () => {
     try {
-      return await beantworteNachricht(userId, userText, images);
+      // Ein Zug nach dem anderen (lib/chatZug.ts). INNERHALB der Spur: die
+      // Wartezeit geht vom Zeitbudget der Invocation ab, sonst reichten die
+      // Fristen der Modellaufrufe ueber den Zeitdeckel von Vercel hinaus.
+      return await mitChatZug(userId, () => beantworteNachricht(userId, userText, images));
     } finally {
       spurAbschluss();
     }
