@@ -395,9 +395,9 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - Nicht behoben: WhatsApp mit geschlossenem Fenster (die Vorlage zählt als zugestellt), `geplantEntfallen` steht nur in `proactive_last_run`.
 - **Gemessen an der Produktion** (nur lesend): 28 Coach-Antworten mit „Skelett“ in 30 Tagen — die Prüfung erkennt genau vier Entfernungen (Erich 01.10., Noe 26.10., Fynn 29. und 30.10.), keine falsche. 38 geplante Nachrichten: 21 Nachfragen zu einer Einheit, 6 davon mit Gesundheitsfrage (fünfmal Robins Wade, einmal Fynns „Husten, Brustdruck“), die nie von selbst entfallen.
 - **Verifiziert:**
-  - Neu: `tests/einheitNachfrage`, `skelettBehauptung`, `skelettWerkzeugAbmachung`. Erweitert: `nachfassen` (zwei Durchläufe durch die echte Messenger-Schleife), `essAbsicht`, `planRollDoppeltag`. Gezielte Dateien 100/100.
+  - Neu: `tests/einheitNachfrage`, `skelettBehauptung`, `skelettWerkzeugAbmachung`. Erweitert: `nachfassen` (zwei Durchläufe durch die echte Messenger-Schleife), `essAbsicht`, `planRollDoppeltag`. Angepasst: `abgesagtHeisstAbgesagt` schrieb das alte Paar „Ruhetag + Termin“ fest. Gezielte Dateien 129/129.
   - **55 Gegenproben** in vier Runden, am Ende alle einzeln rot mit Testnamen, Arbeitsbaum danach sauber. Vier blieben in der ersten Runde grün (Zeitfenster, „Mi bleibt“, Warnung ohne Felder, Nährwert als Wort); drei Tests sind geschärft, die vierte entfiel mit dem Code.
-  - tsc 0, Lint 0 Fehler. VOLLE_SUITE
+  - tsc 0, Lint 0 Fehler. Volle Web-Suite auf main `ac269ecc` rebased: 6'007 von 6'015 (1 `todo`). Rot waren die bekannten 3× `alarmDritterZustand` (lokal fehlt der Telegram-Schlüssel), `telegramSelbstsicherung` „aus 20 Aufrufen wird EIN setWebhook“ (einzeln grün, Wettlauf um die Datenbank) und `abgesagtHeisstAbgesagt` (angepasst, siehe oben).
 - **Nicht verifizierbar / offen:**
   - Ob DeepSeek dem Skelett-Nachsatz folgt (Werkzeug statt `[unveraendert]`), zeigt erst ein echtes Gespräch.
   - Fynns Mi 11.11. steht in der Produktion noch als „Ruhetag“ plus „Matchli (fix)“. Der nächste Neuaufbau über den Tag räumt es; von Hand nur mit seinem OK.

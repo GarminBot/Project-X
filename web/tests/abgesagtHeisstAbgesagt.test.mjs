@@ -118,7 +118,11 @@ test("Normalisierung: ein abgesagter fester Termin kommt nicht zurueck", async (
   await t.test("ohne Ausfall wie bisher: ein schlichter Ruhetag bekommt den Termin", () => {
     const { workouts, bericht } = normalisierePlan([ruhetag], { von: DO, tage: 1, skelett: normalisiereSkelett(SKELETT) });
     assert.deepEqual(bericht.fixErgaenzt, [DO]);
-    assert.equal(workouts.length, 2);
+    // Seit dem 30.10.2026 ERSETZT der Termin den Ruhetag, statt mit ihm ein
+    // Paar "morgens Ruhetag, abends Fussballtraining" zu bilden (Fynn, Mi 11.11.;
+    // lib/planNormalize.ts, Regel 2).
+    assert.equal(workouts.length, 1);
+    assert.notEqual(workouts[0].sessionTyp, "ruhe");
   });
   await t.test("mit gespeichertem Ausfall: nur der Ruhetag", () => {
     const { workouts, bericht } = normalisierePlan([ruhetag], { von: DO, tage: 1, skelett: mitDoAusfall() });
