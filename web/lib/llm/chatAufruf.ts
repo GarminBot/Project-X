@@ -570,6 +570,55 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
     return ueberOpenRouter(model === a.model ? mitNeustart : { ...mitNeustart, model });
   };
 
+  // ── TOOL_CHOICE "NONE" HAELT NICHT JEDER ANBIETER EIN ────────────────────
+  //
+  // Der Abschluss-Aufruf der Chat-Schleifen (und der proaktiven Runde)
+  // verlangt mit tool_choice "none" eine Textantwort. DeepSeek V4.1 Flash
+  // lieferte dort trotzdem einen Werkzeug-Aufruf und keinen Text — belegt in
+  // den Vercel-Logs: Alain 26.10. 13:55 UTC und Oswald 29.10. 18:32 UTC, beide
+  // Male drei Werkzeug-Runden und dann "stop=tool_use" im Abschluss. Der
+  // Athlet las "Da ist bei mir gerade etwas schiefgelaufen", obwohl die
+  // Werkzeuge gelaufen waren.
+  //
+  // Dann EIN zweiter Anlauf ganz ohne Werkzeuge: ohne Werkzeug-Definition
+  // kann kein Anbieter einen Aufruf liefern. Aufrufe und Ergebnisse gehen
+  // dabei als Text mit (verlaufOhneWerkzeuge) — ein Verlauf mit
+  // tool_use-Bloecken braucht das tools-Feld (siehe lib/proaktivRunde.ts),
+  // und das Modell soll trotzdem sagen koennen, was es getan hat.
+  //
+  // Nur bei "none": in den Werkzeug-Runden ist ein Aufruf ohne Text der
+  // Normalfall.
+  const textZwang = async (r: ChatAntwort, modell: string): Promise<ChatAntwort> => {
+    if (a.toolChoice?.type !== "none" || textAus(r.content).trim()) return r;
+    console.warn(`[llm] ${modell} hat tool_choice "none" uebergangen (stop=${r.stop_reason}) — zweiter Anlauf ohne Werkzeuge.`);
+    // Der verworfene Anlauf ist abgerechnet; der Aufrufer bucht nur den, den er
+    // zurueckbekommt — ohne diese Zeile bliebe er unsichtbar.
+    if (a.userId) {
+      await protokolliereNutzung({
+        userId: a.userId,
+        model: r.model,
+        label,
+        usage: r.usage,
+        provider: r.provider,
+        durationMs: r.dauerMs,
+        ...(r.rueckfall ? { fallbackFrom: a.model, fallbackGrund: r.rueckfallGrund ?? null } : {}),
+      }).catch(() => {});
+    }
+    if (textFloss) {
+      a.onNeustart?.();
+      textFloss = false;
+    }
+    const ohne: ChatAnfrage = {
+      ...mitNeustart,
+      model: modell,
+      tools: undefined,
+      toolChoice: undefined,
+      messages: verlaufOhneWerkzeuge(a.messages),
+    };
+    const r2 = await mitWiederholung(() => ueberOpenRouter(ohne), { label, model: modell });
+    return fertig({ ...r2, rueckfall: r.rueckfall }, r.rueckfallGrund);
+  };
+
   // ── KREUZ-RUECKFALL (Phase 4 des GLM-Umbaus, 28.08.) ─────────────────────
   //
   // Faellt das gewaehlte OpenRouter-Modell aus, uebernimmt das GEGENMODELL
@@ -599,7 +648,7 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
       const r = await mitWiederholung(() => versuch(gegen), { label, model: gegen });
       meldeErfolg(gegen);
       r.rueckfall = true;
-      return fertig(r, grund);
+      return textZwang(fertig(r, grund), gegen);
     } catch (err2) {
       const eigenesBudget2 = err2 instanceof Error && err2.name === "ZeitbudgetErschoepft";
       if (!eigenesBudget2) meldeFehlschlag(gegen);
@@ -633,12 +682,12 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
     return kreuzOderFehler("provider_fehler");
   }
 
+  let primaer: ChatAntwort;
   try {
     // GENAU EIN Wiederholungsversuch bei einem voruebergehenden Fehler
     // (429, 5xx, Netz). Bei 401/400 waere er nur doppelte Wartezeit.
-    const r = fertig(await mitWiederholung(() => versuch(a.model), { label, model: a.model }));
+    primaer = fertig(await mitWiederholung(() => versuch(a.model), { label, model: a.model }));
     meldeErfolg(a.model);
-    return r;
   } catch (err) {
     // Unser EIGENES Zeitbudget ist nicht die Schuld des Anbieters. Wuerde es
     // hier mitzaehlen, oeffnete eine Reihe knapper Anfragen die Sicherung und
@@ -681,6 +730,47 @@ export async function chatAufruf(a: ChatAnfrage): Promise<ChatAntwort> {
     // Not-Schalter (Modellwahl auf /admin, COACH_CHAT_MODEL).
     return kreuzOderFehler(grund, err);
   }
+  // Ausserhalb des try: scheitert erst der zweite Anlauf, ist das kein
+  // Ausfall des Primaermodells, und der Kreuz-Rueckfall waere der falsche Weg.
+  return textZwang(primaer, a.model);
+}
+
+/**
+ * Der Verlauf ohne Werkzeug-Bloecke, fuer den zweiten Anlauf des Text-Zwangs
+ * (chatAufruf, textZwang).
+ *
+ * Ein Aufruf wird zu einem Satz des Coachs, ein Ergebnis zu Text in der
+ * folgenden Nachricht — beides mit dem Namen des Werkzeugs, damit das Modell
+ * sagen kann, was es getan hat. Bilder und Text bleiben, wie sie sind.
+ */
+export function verlaufOhneWerkzeuge(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+  const namen = new Map<string, string>();
+  const raus: Anthropic.MessageParam[] = [];
+  for (const m of messages) {
+    if (typeof m.content === "string") {
+      raus.push(m);
+      continue;
+    }
+    const bloecke: (Anthropic.TextBlockParam | Anthropic.ImageBlockParam)[] = [];
+    for (const b of m.content) {
+      if (b.type === "text") {
+        if (b.text.trim()) bloecke.push({ type: "text", text: b.text });
+      } else if (b.type === "image") {
+        bloecke.push(b);
+      } else if (b.type === "tool_use") {
+        namen.set(b.id, b.name);
+        bloecke.push({ type: "text", text: `(Werkzeug ${b.name} ausgefuehrt.)` });
+      } else if (b.type === "tool_result") {
+        const inhalt =
+          typeof b.content === "string"
+            ? b.content
+            : (b.content ?? []).map((c) => (c.type === "text" ? c.text : "")).join("\n");
+        bloecke.push({ type: "text", text: `Ergebnis von ${namen.get(b.tool_use_id) ?? "einem Werkzeug"}:\n${inhalt}` });
+      }
+    }
+    if (bloecke.length) raus.push({ role: m.role, content: bloecke });
+  }
+  return raus;
 }
 
 /**
