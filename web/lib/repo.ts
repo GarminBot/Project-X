@@ -6566,6 +6566,8 @@ export type GeplanteNachricht = {
   text: string;
   anlass: string | null;
   sentAt: Date | null;
+  /** Wann sie eingeplant wurde — lib/einheitNachfrage.ts braucht es fuer "kam die Einheit danach?". */
+  createdAt: Date;
 };
 
 export async function planeNachricht(
@@ -6590,6 +6592,7 @@ export async function getOffeneNachrichten(userId: string): Promise<GeplanteNach
       text: scheduledMessages.text,
       anlass: scheduledMessages.anlass,
       sentAt: scheduledMessages.sentAt,
+      createdAt: scheduledMessages.createdAt,
     })
     .from(scheduledMessages)
     .where(
@@ -6633,6 +6636,7 @@ export async function reserviereFaelligeNachrichten(userId: string): Promise<Gep
       text: scheduledMessages.text,
       anlass: scheduledMessages.anlass,
       sentAt: scheduledMessages.sentAt,
+      createdAt: scheduledMessages.createdAt,
     });
 }
 
@@ -6649,6 +6653,27 @@ export async function bestaetigeNachricht(id: string): Promise<void> {
  */
 export async function gibNachrichtFrei(id: string): Promise<void> {
   await db.update(scheduledMessages).set({ claimedAt: null }).where(eq(scheduledMessages.id, id));
+}
+
+/**
+ * Die Einheiten dieser Tage, so wie lib/einheitNachfrage.ts sie fuer den
+ * Abgleich mit einer geplanten Nachfrage braucht — ohne Messwerte, nur Zeit,
+ * Sportart und Empfinden.
+ */
+export async function getEinheitenFuerNachfrage(userId: string, dates: string[]) {
+  if (dates.length === 0) return [];
+  return db
+    .select({
+      date: activitiesTable.date,
+      startedAt: activitiesTable.startedAt,
+      durationMin: activitiesTable.durationMin,
+      type: activitiesTable.type,
+      title: activitiesTable.title,
+      createdAt: activitiesTable.createdAt,
+      rpe: activitiesTable.rpe,
+    })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.date, dates)));
 }
 
 /** Nimmt eine geplante Nachricht zurueck. Gibt zurueck, ob es eine gab. */

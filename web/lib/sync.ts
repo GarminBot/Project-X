@@ -54,7 +54,8 @@ import {
 } from "./repo";
 import { frischesToken } from "./anbieterZugang";
 import { DEFAULT_SOURCE_PRIORITY, mitManuell, sortiereNachQuelle } from "./sourcePriority";
-import { todayIsoZurich, todayRangeZurich } from "./time";
+import { todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "./time";
+import { istEinheitNachfrage, nachfrageErsetztHinweis, nachfrageGehoertZu } from "./einheitNachfrage";
 import { fetchStravaActivities, StravaLimitError } from "./strava";
 import { schreibeStravaBeschreibungen } from "./stravaBeschreibungAblauf";
 import { syncGoogleHealthForUser } from "./googleHealth";
@@ -1524,6 +1525,20 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // der Athlet hat genau das bemaengelt. Die Decision Engine liefert den
     // gerechneten FAKTENBLOCK, das Modell formuliert nur noch.
 
+    // ── EINE EINGEPLANTE NACHFRAGE ZU DIESER EINHEIT GEHT HIER MIT ────────
+    //
+    // Am 29.10.2026 fragte diese Nachricht nach dem Empfinden, Fynn antwortete
+    // "rpe 3" — und 15 Minuten spaeter kam die Nachfrage, die der Coach am
+    // Vortag fuer den Abend eingeplant hatte, mit derselben Frage. Die
+    // Nachricht hier hatte sie sogar angekuendigt ("Die RPE-Abfrage kommt in
+    // ein paar Minuten"). Jetzt ersetzt sie die Nachfrage: das Modell erfaehrt
+    // es, und nach der Zustellung wird die Nachfrage zurueckgenommen
+    // (lib/einheitNachfrage.ts sagt, welche zu dieser Einheit gehoert).
+    const zoneNachfrage = zeitzoneOderZurich(profile.timezone);
+    const ersetzteNachfragen = (engineState.geplant ?? []).filter(
+      (n) => istEinheitNachfrage(n) && group.activities.some((a) => nachfrageGehoertZu(n, a, zoneNachfrage)),
+    );
+
     let feedback = "";
     try {
       // Der Kanal darf HANDELN, nicht nur kommentieren. Bisher hatte die
@@ -1553,6 +1568,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
                 // Block kann es so konkret werden wie die Referenznachricht,
                 // die der Athlet als Vorbild geschickt hat.
                 `Gerechnete Fakten (nutze sie, statt selbst zu rechnen):\n${[...entscheidung.fakten, ...zusatzFakten].map((f) => `- ${f}`).join("\n")}\n\n` +
+                (ersetzteNachfragen.length > 0 ? `${nachfrageErsetztHinweis(ersetzteNachfragen, zoneNachfrage)}\n\n` : "") +
                 "Er hat gerade trainiert und du meldest dich von dir aus. So baust du die Nachricht: " +
                 "(1) zuerst die Reaktion auf das, was er geleistet hat — konkret, mit Bezug auf das, was wirklich passiert ist, nicht allgemein; " +
                 "(2) ob es zum geplanten Tag passt (Plan-Block im Kontext) und was das für das Ziel bedeutet; " +
@@ -1660,6 +1676,15 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     }
 
     const zustellung = await zustellen(wege, nachricht, `Post-Workout ${userId}`);
+    // Erst NACH der Zustellung zuruecknehmen: kam diese Nachricht nicht an,
+    // bleibt die Nachfrage der einzige Weg, auf dem er noch gefragt wird.
+    if (zustellung.ok) {
+      for (const n of ersetzteNachfragen) {
+        await repo.storniereNachricht(userId, n.id).catch((err) =>
+          console.warn(`Post-Workout ${primary.id}: Nachfrage ${n.id} nicht zurueckgenommen —`, err),
+        );
+      }
+    }
     if (!zustellung.ok) {
       // Die Einheit bleibt als erledigt markiert (der Aufruf ist bezahlt), aber
       // der Fehlschlag muss sichtbar sein — vorher wurde das Ergebnis verworfen

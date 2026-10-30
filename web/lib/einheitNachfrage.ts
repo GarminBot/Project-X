@@ -1,0 +1,177 @@
+// Eine eingeplante Nachfrage zu einer Einheit ("Wie war das Fussballtraining?
+// RPE 1-10") ist ein RUECKFALL: sie soll fragen, falls bis dahin nichts kommt.
+//
+// ── DER VORFALL (29.10.2026, Fynn) ──────────────────────────────────────────
+// Am Vortag plante der Coach fuer 21:15 "Wie war das Fussballtraining? RPE
+// 1-10 …" ein (schedule_message, wie an jedem Trainingsabend seit Oktober).
+// Um 21:05 kam die Garmin-Einheit, die Rueckmeldung nach dem Training fragte
+// mit der Skala darunter nach dem Empfinden, und um 21:08 antwortete er "rpe
+// 3". Um 21:20 ging die geplante Nachricht trotzdem raus — derselbe Satz wie
+// am Vortag, als er das Training nicht aufgezeichnet hatte. Seine Antwort:
+// "Hab dir ja sogar eine einheit hochgeladen diesmal vom fussballtraining."
+// Die Rueckmeldung selbst schrieb dazu "Die RPE-Abfrage kommt in ein paar
+// Minuten" — sie sah die geplante Nachricht im Kontext und kuendigte sie an.
+//
+// Der Text einer geplanten Nachricht steht seit dem Einplanen fest
+// (lib/scheduleTool.ts) und wird beim Senden nicht neu geschrieben. Was sich
+// bis dahin aendert, kann er nicht wissen. Deshalb entscheidet hier der Code,
+// ob die Nachfrage noch etwas zu fragen hat:
+//
+//   - an der Rueckmeldung nach dem Training (lib/sync.ts): sie fragt jetzt
+//     selbst, also nimmt sie die Nachfrage mit und die geplante entfaellt;
+//   - beim Senden (lib/proactive.ts): ist die Einheit inzwischen da und
+//     traegt sie ein Empfinden (Uhr, Skala, Chat), entfaellt sie ebenfalls.
+//
+// KEIN Import ausser dem Sportart-Abgleich: das Modul bleibt rein und von
+// sync.ts, proactive.ts und den Tests gleichermassen ladbar.
+
+import { passtZurEinheit, sportFamilie } from "./sportFamilie";
+
+/**
+ * Wie lange nach dem Ende einer Einheit eine Nachfrage noch zu ihr gehoert.
+ *
+ * Eingeplant wird sie kurz nach dem geplanten Ende (im Bestand 15 bis 30
+ * Minuten). Drei Stunden fangen eine spaete Synchronisation auf, ohne an
+ * einem Doppeltag die Lauf-Einheit vom Nachmittag fuer das Vereinstraining am
+ * Abend zu halten: eine Nachfrage, die zu Unrecht entfaellt, ist schlimmer als
+ * eine doppelte — die zweite sieht der Athlet, die erste niemand.
+ */
+export const NACHFRAGE_FENSTER_MIN = 180;
+
+function normalisiere(s: string): string {
+  return s.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss");
+}
+
+/** Woerter, die eine Einheit benennen ("das Fussballtraining", "die Schwelle", "das Heimspiel"). */
+const EINHEIT_WORT =
+  "(?:training\\w*|\\w*training|einheit\\w*|\\w*einheit|lauf\\w*|\\w*lauf|longrun|match\\w*|\\w*match|matchli|\\w*spiel|fussball\\w*|" +
+  "rad\\w*|velo\\w*|ausfahrt|ride|session|intervall\\w*|schwelle\\w*|kraft\\w*|athletik|schwimm\\w*|rennen|wettkampf\\w*|backyard|\\w*test)";
+
+/**
+ * Die Formen, in denen der Coach nach einer Einheit fragt — aus allen 33
+ * geplanten Nachrichten der Produktion (15.09.–30.10.2026) abgeleitet.
+ * Bewusst eng: "Wie fuehlt sich die Wade jetzt an?" oder "Wie hat sich die
+ * Woche angefuehlt?" sind keine Nachfrage zu EINER Einheit und gehen weiter.
+ */
+const NACHFRAGE_MUSTER: RegExp[] = [
+  /\brpe\b/,
+  new RegExp(`\\bwie (?:war|lief|ging|ist)\\b[^.?!\\n]{0,50}\\b${EINHEIT_WORT}\\b`),
+  /\bwie fuehl\w* sich (?:die|deine) beine\b/,
+  /\bbeine\b[^.?!\n]{0,30}\ban(?:ge)?fuehl/,
+  /\bwie fuehlst du dich\b[^.?!\n]{0,30}\bnach (?:dem|der|deinem|deiner)\b/,
+  new RegExp(`\\bhast du\\b[^.?!\\n]{0,60}\\b${EINHEIT_WORT}\\b[^.?!\\n]{0,40}\\b(?:gemacht|geschafft|absolviert|durchgezogen)\\b`),
+];
+
+/** Fragt diese geplante Nachricht nach einer Einheit (Empfinden, RPE, "wie war's")? */
+export function istEinheitNachfrage(n: { text: string; anlass: string | null }): boolean {
+  const t = normalisiere(`${n.anlass ?? ""}\n${n.text}`);
+  return NACHFRAGE_MUSTER.some((r) => r.test(t));
+}
+
+export type NachfrageKandidat = {
+  sendAt: Date;
+  /** Wann sie eingeplant wurde. Eine Einheit von DAVOR kannte der Coach schon. */
+  createdAt: Date;
+  text: string;
+  anlass: string | null;
+};
+
+export type EinheitFuerNachfrage = {
+  date: string;
+  /** Ortszeit in den Ziffern (Garmin "2026-10-29 19:31:21", Strava mit falschem "Z"). */
+  startedAt: string | null;
+  durationMin: number;
+  type: string;
+  title: string;
+  /** Wann die Zeile angelegt wurde, also die Einheit beim Coach ankam. */
+  createdAt: Date | string;
+};
+
+function ortstag(d: Date, zone: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(d);
+}
+
+function ortsminute(d: Date, zone: string): number {
+  const teile = new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(d);
+  const g = (t: string) => Number(teile.find((p) => p.type === t)?.value);
+  return (g("hour") % 24) * 60 + g("minute");
+}
+
+/** Startminute aus den Ziffern des Stempels — nie ueber new Date() (siehe ortszeitAusStempel in lib/time.ts). */
+function startMinute(roh: string | null): number | null {
+  const m = /\d{4}-\d{2}-\d{2}[T ](\d{2}):(\d{2})/.exec(roh ?? "");
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  return h > 23 || min > 59 ? null : h * 60 + min;
+}
+
+/**
+ * Gehoert die Nachfrage zu DIESER Einheit?
+ *
+ * Alle vier Bedingungen muessen gelten:
+ *   1. derselbe Ortstag;
+ *   2. die Einheit kam NACH dem Einplanen an — eine Nachfrage, die der Coach
+ *      in Kenntnis der Einheit geplant hat ("frag heute Abend, wie die Beine
+ *      sind"), ist kein Rueckfall, sondern Absicht;
+ *   3. sie lag zeitlich davor: begonnen vor dem Versand und hoechstens
+ *      NACHFRAGE_FENSTER_MIN vor ihm beendet (ohne Startzeit genuegt der Tag);
+ *   4. die Sportart widerspricht nicht ("Fussballtraining" gegen einen Lauf).
+ */
+export function nachfrageGehoertZu(n: NachfrageKandidat, a: EinheitFuerNachfrage, zone: string): boolean {
+  if (ortstag(n.sendAt, zone) !== a.date) return false;
+  const angekommen = new Date(a.createdAt).getTime();
+  if (!Number.isFinite(angekommen) || angekommen <= n.createdAt.getTime()) return false;
+  const start = startMinute(a.startedAt);
+  if (start != null) {
+    const versand = ortsminute(n.sendAt, zone);
+    const ende = start + Math.max(0, a.durationMin);
+    if (start > versand || versand - ende > NACHFRAGE_FENSTER_MIN) return false;
+  }
+  return passtZurEinheit(sportFamilie(n.anlass, n.text), sportFamilie(a.title, a.type));
+}
+
+/**
+ * Der Satz fuer die Rueckmeldung nach dem Training, wenn sie eine eingeplante
+ * Nachfrage ersetzt.
+ *
+ * Ohne ihn sah das Modell die Nachfrage unter "GEPLANTE NACHRICHTEN" und
+ * kuendigte sie an ("Die RPE-Abfrage kommt in ein paar Minuten"), obwohl es
+ * im selben Atemzug selbst fragte. Der Text der Nachfrage kommt mit, weil sie
+ * mehr fragen kann als das Empfinden ("… und die Wade?").
+ */
+export function nachfrageErsetztHinweis(nachfragen: { sendAt: Date; text: string }[], zone: string): string {
+  if (nachfragen.length === 0) return "";
+  const uhr = new Intl.DateTimeFormat("de-CH", { timeZone: zone, hour: "2-digit", minute: "2-digit" });
+  const liste = nachfragen
+    .map((n) => {
+      const text = n.text.replace(/\s+/g, " ").trim();
+      return `um ${uhr.format(n.sendAt)} «${text.length > 160 ? `${text.slice(0, 157)}…` : text}»`;
+    })
+    .join(" und ");
+  return (
+    `Fuer heute war eine Nachfrage zu dieser Einheit eingeplant: ${liste}. ` +
+    "Sie entfaellt — diese Nachricht ersetzt sie. Kuendige sie nicht an; was sie fragen wollte, fragst du hier mit."
+  );
+}
+
+/**
+ * Hat die Nachfrage beim Senden noch etwas zu fragen?
+ *
+ * Erledigt ist sie, wenn eine dazugehoerige Einheit schon ein Empfinden
+ * traegt — von der Uhr, getippt auf der Skala oder im Chat genannt.
+ *
+ * BEWUSST NICHT "die Einheit hat eine Rueckmeldung bekommen": coachNote steht
+ * auch an Einheiten, zu denen KEINE Nachricht rausging ("Unauffaellige
+ * Einheit — keine Nachricht noetig", lib/sync.ts). Dort hat niemand gefragt,
+ * und die Nachfrage muss gehen. Wo die Rueckmeldung wirklich ankam, hat sie
+ * die Nachfrage schon selbst zurueckgenommen (lib/sync.ts).
+ */
+export function nachfrageErledigt(
+  n: NachfrageKandidat,
+  einheiten: (EinheitFuerNachfrage & { rpe: number | null })[],
+  zone: string,
+): boolean {
+  if (!istEinheitNachfrage(n)) return false;
+  return einheiten.some((a) => a.rpe != null && nachfrageGehoertZu(n, a, zone));
+}

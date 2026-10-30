@@ -157,6 +157,11 @@ export type ProactiveOutcome = {
   ernaehrungGrund?: string;
   /** Wie viele vom Coach eingeplante Nachrichten dieser Lauf zugestellt hat. */
   geplant?: number;
+  /**
+   * Wie viele faellige Nachfragen zu einer Einheit entfallen sind, weil die
+   * Einheit inzwischen da ist (lib/einheitNachfrage.ts). Nur gesetzt, wenn > 0.
+   */
+  geplantEntfallen?: number;
   /** Schlaf-Korrektur: nur gesetzt, wenn ueberhaupt eine faellig war. */
   korrektur?: "gesendet" | "schon-gesendet" | "fehler";
   /** Warum keine Korrektur kam — im Klartext, sichtbar auf /admin. */
@@ -786,7 +791,9 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   // darf eine Erinnerung, die der Athlet selbst bestellt hat, nicht
   // verschlucken — dasselbe Argument wie beim geschuetzten Gesundheitsalarm.
   try {
-    out.geplant = await sendeGeplanteNachrichten(userId);
+    const geplant = await sendeGeplanteNachrichten(userId);
+    out.geplant = geplant.gesendet;
+    if (geplant.entfallen > 0) out.geplantEntfallen = geplant.entfallen;
   } catch (err) {
     console.error(`Geplante Nachrichten fuer ${userId} fehlgeschlagen:`, err);
   }
@@ -805,16 +812,49 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
  * zurueckgegeben, damit der naechste Lauf es erneut versucht, statt die volle
  * Frist abzuwarten.
  */
-async function sendeGeplanteNachrichten(userId: string): Promise<number> {
-  const { reserviereFaelligeNachrichten, bestaetigeNachricht, gibNachrichtFrei, addCoachMessage } = await import("./repo");
+// Exportiert fuer tests/einheitNachfrage.test.mjs — der Lauf drumherum braucht
+// Sync, Morgengruss und Budget, die Zustellung allein nicht.
+export async function sendeGeplanteNachrichten(userId: string): Promise<{ gesendet: number; entfallen: number }> {
+  const { reserviereFaelligeNachrichten, bestaetigeNachricht, gibNachrichtFrei, addCoachMessage, storniereNachricht } = await import("./repo");
   const faellig = await reserviereFaelligeNachrichten(userId);
-  if (faellig.length === 0) return 0;
+  if (faellig.length === 0) return { gesendet: 0, entfallen: 0 };
+
+  // ── NACHFRAGEN ZU EINER EINHEIT, DIE INZWISCHEN DA IST ───────────────────
+  //
+  // "Wie war das Fussballtraining? RPE 1-10" ist ein Rueckfall fuer den Abend,
+  // an dem nichts aufgezeichnet wird. Am 29.10.2026 ging sie 15 Minuten nach
+  // der Rueckmeldung raus, die schon gefragt hatte — und nachdem Fynn "rpe 3"
+  // geantwortet hatte. Was entfaellt, wird zurueckgenommen statt gesendet;
+  // die Zeile bleibt als Spur stehen (canceledAt). Die Regel steht in
+  // lib/einheitNachfrage.ts, damit sie ausfuehrbar geprueft ist.
+  const { istEinheitNachfrage, nachfrageErledigt } = await import("./einheitNachfrage");
+  const nachfragen = faellig.filter(istEinheitNachfrage);
+  let zone = "Europe/Zurich";
+  let einheiten: Awaited<ReturnType<typeof import("./repo").getEinheitenFuerNachfrage>> = [];
+  if (nachfragen.length > 0) {
+    try {
+      const { getAthleteProfile, getEinheitenFuerNachfrage } = await import("./repo");
+      zone = zeitzoneOderZurich((await getAthleteProfile(userId)).timezone);
+      const tage = [...new Set(nachfragen.map((n) => new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(n.sendAt)))];
+      einheiten = await getEinheitenFuerNachfrage(userId, tage);
+    } catch (err) {
+      // Lieber einmal zu viel fragen als eine Nachfrage verschlucken.
+      console.warn(`Geplante Nachrichten fuer ${userId}: Einheiten fuer den Abgleich nicht ladbar —`, err);
+      einheiten = [];
+    }
+  }
 
   const { zustellen, zustellwege } = await import("./deliver");
   const wege = await zustellwege(userId);
   let gesendet = 0;
+  let entfallen = 0;
   for (const n of faellig) {
     try {
+      if (nachfrageErledigt(n, einheiten, zone)) {
+        await storniereNachricht(userId, n.id);
+        entfallen++;
+        continue;
+      }
       // Erst in den Verlauf, dann zustellen: bei kanal "web" laeuft gar kein
       // Messenger-Versand, und `zustellen` setzt voraus, dass der Text dann
       // schon im Chat steht. Ein Fehler hier darf den Versand nicht
@@ -835,7 +875,7 @@ async function sendeGeplanteNachrichten(userId: string): Promise<number> {
       console.error(`Geplante Nachricht ${n.id} fehlgeschlagen:`, err);
     }
   }
-  return gesendet;
+  return { gesendet, entfallen };
 }
 
 /**
