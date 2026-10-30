@@ -104,13 +104,14 @@ test("der Client laesst den Athleten nicht mit einer leeren Blase stehen", async
     assert.match(block, /setPendingAttachments\(outgoing\)/, "die Anhaenge werden nicht zurueckgegeben");
   });
 
-  await t.test("alle drei Fehlerwege benutzen denselben Rueckweg", () => {
-    // Drei AUFRUFE: der leere Stream, der Fehlerstatus des Servers und der
-    // Netzabbruch (seit 30.10. getrennt, siehe den naechsten Test). Die
-    // Deklaration lautet `const zurueckgeben = (hinweis…` und zaehlt hier
+  await t.test("alle Fehlerwege benutzen denselben Rueckweg", () => {
+    // Vier AUFRUFE: der leere Stream, der Fehlerstatus des Servers, der
+    // Netzabbruch (seit 30.10. getrennt, siehe den naechsten Test) und
+    // "angekommen, aber nach der ganzen Wartezeit keine Antwort" (dauert).
+    // Die Deklaration lautet `const zurueckgeben = (hinweis…` und zaehlt hier
     // bewusst nicht mit.
     const treffer = block.match(/zurueckgeben\(/g) ?? [];
-    assert.equal(treffer.length, 3, `${treffer.length} Aufrufe statt 3 — ein Weg gibt den Text nicht zurueck`);
+    assert.equal(treffer.length, 4, `${treffer.length} Aufrufe statt 4 — ein Weg gibt den Text nicht zurueck`);
   });
 
   await t.test("nach einem Abriss wird zuerst die gespeicherte Antwort geholt (Alain, 18.10.)", () => {
@@ -124,8 +125,13 @@ test("der Client laesst den Athleten nicht mit einer leeren Blase stehen", async
     // Text wird gezeigt, ohne 150 s nachzufragen.
     assert.match(block, /if \(!res\.ok\) \{\s*fehlerVomServer = true;/, "Fehlerstatus und Abriss sind nicht getrennt");
     assert.match(block, /if \(fehlerVomServer\) \{\s*zurueckgeben\(/, "der Fehlerstatus geht nicht direkt zurueck");
-    // Angekommen, aber noch ohne Antwort: NICHT zurueck ins Feld.
+    // Angekommen, aber noch ohne Antwort: erst nach der ganzen Wartezeit
+    // zurueck ins Feld (dauert), nicht nach zwei leeren Abfragen.
     assert.match(block, /if \(stand === "dauert"\) dauert\(\)/);
+    // "Nie angekommen" nicht vor 45 s — die Route speichert eine Nachricht
+    // mit PDF erst nach der Auswertung (unabhaengige Pruefung, 30.10.).
+    assert.match(block, /Date\.now\(\) - gesendetUm >= 45_000/);
+    assert.match(block, /seitMs: Date\.now\(\) - gesendetUm/, "der Server bekommt das Fenster seit dem Senden nicht");
   });
 
   await t.test("der Timer wird aufgeraeumt", () => {

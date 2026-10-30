@@ -11,6 +11,15 @@
 // Jetzt fragt der Browser nach einem Abriss nach (app/api/coach/antwort): ist
 // die Nachricht angekommen, und steht schon eine Antwort dahinter? Erst wenn
 // sie gar nicht angekommen ist, geht sie zurueck ins Feld.
+//
+// ── NUR DIESE NACHRICHT, NICHT EINE FRUEHERE GLEICHE ────────────────────────
+// Ein Antwort-Chip "Ja", neun Minuten nach einem "Ja, aber nur 45 Min": mit
+// einem Anfangsvergleich ueber 15 Minuten haette das Nachholen die ALTE Antwort
+// als Antwort auf das neue "Ja" gezeigt (unabhaengige Pruefung vom 30.10.).
+// Deshalb gilt nur eine Nachricht mit GENAU diesem Text, und nur aus dem
+// Fenster seit dem Senden: der Browser schickt mit, wie lange das her ist
+// (`seitMs`, auf seiner eigenen Uhr gemessen — so spielt ein Uhrenversatz
+// zwischen Browser und Server keine Rolle).
 
 export type VerlaufZeile = { role: string; content: string; createdAt: Date };
 
@@ -21,24 +30,38 @@ export type Nachgeholt = {
   antwort: string | null;
 };
 
-/** Wie weit zurueck die Nachricht des Athleten gesucht wird. */
+/** Ohne `seitMs` (alter Browser-Stand): so weit zurueck. */
 export const NACHHOLEN_FENSTER_MS = 15 * 60_000;
+/** Spielraum fuer Netz und Verarbeitung vor dem Speichern. */
+export const NACHHOLEN_SPIELRAUM_MS = 30_000;
+
+/** Der Text, wie der Athlet ihn geschickt hat — ohne den Anhang-Hinweis, den der Server anhaengt. */
+function ohneAnhangHinweis(gespeichert: string): string {
+  return gespeichert.split("\n\n📎")[0].trim();
+}
 
 /**
  * Sucht im Verlauf (aufsteigend nach Zeit) die JUENGSTE Nachricht des
- * Athleten, die mit `text` beginnt (der Server haengt einen Anhang-Hinweis
- * an), und die erste Coach-Nachricht danach.
+ * Athleten mit genau `text` (der Server haengt "\n\n📎 Name" fuer Anhaenge an)
+ * und die erste Coach-Nachricht danach.
  *
- * Ohne Text (nur ein Anhang) zaehlt die juengste Nachricht mit Anhang-Hinweis.
+ * Ohne Text (nur ein Anhang) zaehlt eine Nachricht, die nur aus dem
+ * Anhang-Hinweis besteht.
  */
-export function antwortNachNachricht(verlauf: VerlaufZeile[], text: string, jetzt: Date = new Date()): Nachgeholt {
-  const ab = jetzt.getTime() - NACHHOLEN_FENSTER_MS;
+export function antwortNachNachricht(
+  verlauf: VerlaufZeile[],
+  text: string,
+  opt: { jetzt?: Date; seitMs?: number } = {},
+): Nachgeholt {
+  const jetzt = opt.jetzt ?? new Date();
+  const fenster = opt.seitMs != null && Number.isFinite(opt.seitMs) && opt.seitMs >= 0 ? opt.seitMs + NACHHOLEN_SPIELRAUM_MS : NACHHOLEN_FENSTER_MS;
+  const ab = jetzt.getTime() - fenster;
   const gesucht = text.trim();
   let index = -1;
   for (let i = verlauf.length - 1; i >= 0; i--) {
     const z = verlauf[i];
     if (z.role !== "user" || z.createdAt.getTime() < ab) continue;
-    const passt = gesucht ? z.content.trim().startsWith(gesucht) : z.content.includes("📎");
+    const passt = gesucht ? ohneAnhangHinweis(z.content) === gesucht : ohneAnhangHinweis(z.content) === "" && z.content.includes("📎");
     if (passt) {
       index = i;
       break;

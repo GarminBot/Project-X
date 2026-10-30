@@ -17,12 +17,14 @@ export async function POST(req: Request) {
     return new Response("Sitzung abgelaufen — bitte neu anmelden.", { status: 401 });
   }
   let text = "";
+  let seitMs: number | undefined;
   try {
-    const body = (await req.json()) as { text?: unknown };
+    const body = (await req.json()) as { text?: unknown; seitMs?: unknown };
     text = typeof body.text === "string" ? body.text.slice(0, 8_000) : "";
+    seitMs = typeof body.seitMs === "number" ? body.seitMs : undefined;
   } catch {
     return new Response("Ungueltige Anfrage.", { status: 400 });
   }
   const verlauf = await getCoachMessages(user.sub, 1, 60);
-  return Response.json(antwortNachNachricht(verlauf, text));
+  return Response.json(antwortNachNachricht(verlauf, text, { seitMs }));
 }

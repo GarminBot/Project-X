@@ -270,6 +270,8 @@ export default function CoachChat({
     // fuer den Fall, dass der Stream gar nicht mehr endet.
     const abbruch = new AbortController();
     const timer = setTimeout(() => abbruch.abort(), 290_000);
+    // Wann gesendet wurde — auf der Uhr des Browsers, fuer das Nachholen unten.
+    const gesendetUm = Date.now();
     // Der getippte Text wird zurueckgegeben, wenn nichts ankam — sonst muss
     // der Athlet ihn neu tippen, ohne zu wissen, ob etwas passiert ist.
     const zurueckgeben = (hinweis: string) => {
@@ -286,7 +288,6 @@ export default function CoachChat({
     const nachholen = async (maxMs: number): Promise<"geholt" | "nicht-angekommen" | "dauert"> => {
       setMessages([...history, antwort("⏳ Die Verbindung ist abgerissen — ich hole die Antwort …")]);
       const bis = Date.now() + maxMs;
-      let nichtAngekommen = 0;
       let angekommen = false;
       while (Date.now() < bis) {
         await new Promise((r) => setTimeout(r, 3_000));
@@ -294,7 +295,9 @@ export default function CoachChat({
           const r = await fetch("/api/coach/antwort", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text: content }),
+            // seitMs auf der Uhr des Browsers: der Server zaehlt nur eine
+            // Nachricht aus diesem Fenster (lib/antwortNachholen.ts).
+            body: JSON.stringify({ text: content, seitMs: Date.now() - gesendetUm }),
           });
           if (!r.ok) continue;
           const j = (await r.json()) as { angekommen: boolean; antwort: string | null };
@@ -304,18 +307,23 @@ export default function CoachChat({
             return "geholt";
           }
           angekommen ||= j.angekommen;
-          // Zweimal nicht im Verlauf: die Nachricht kam nie an.
-          if (!j.angekommen && ++nichtAngekommen >= 2) return "nicht-angekommen";
+          // "Nie angekommen" erst nach einer Weile: die Route speichert die
+          // Nachricht erst nach Drossel, Kontext und — bei einem PDF — nach
+          // dessen Auswertung, oft Dutzende Sekunden. Mit Anhang deshalb erst
+          // am Ende der Wartezeit.
+          if (!angekommen && outgoing.length === 0 && Date.now() - gesendetUm >= 45_000) return "nicht-angekommen";
         } catch {
           // Netz noch weg — der naechste Versuch.
         }
       }
       return angekommen ? "dauert" : "nicht-angekommen";
     };
-    // Angekommen, aber noch keine Antwort: NICHT zurueck ins Feld — ein zweites
-    // Senden waere genau die doppelte Frage, die dieser Weg verhindern soll.
+    // Angekommen, aber nach der ganzen Wartezeit keine Antwort: dann ist der Zug
+    // auf dem Server nicht mehr am Laufen (maxDuration 300 s). Der Text geht
+    // zurueck ins Feld — erst NACH dem Warten, sonst waere ein zweites Senden
+    // genau die doppelte Frage, die dieser Weg verhindern soll.
     const dauert = () =>
-      setMessages([...history, antwort("Deine Nachricht ist angekommen, die Antwort braucht länger. Lade die Seite gleich neu, dann steht sie hier.")]);
+      zurueckgeben("Deine Nachricht ist angekommen, aber die Antwort kam nicht durch. Lade die Seite neu — steht dann keine Antwort da, schick sie nochmal (sie steht wieder im Feld).");
     // Ein Fehlerstatus des Servers (Sitzung, Drossel, zu lang) ist eine echte
     // Antwort mit eigenem Text — kein Abriss, also nichts nachzuholen.
     let fehlerVomServer = false;
@@ -358,7 +366,8 @@ export default function CoachChat({
         // Nach dem eigenen Abbruch (290 s) lebt der Zug auf dem Server kaum
         // noch: kurz nachsehen. Nach einem Netzabbruch laeuft er meist weiter.
         const abgebrochen = abbruch.signal.aborted;
-        const stand = await nachholen(abgebrochen ? 30_000 : 150_000);
+        // 240 s: der Zug auf dem Server darf bis maxDuration (300 s) laufen.
+        const stand = await nachholen(abgebrochen ? 30_000 : 240_000);
         if (stand === "dauert") dauert();
         else if (stand === "nicht-angekommen") {
           zurueckgeben(
