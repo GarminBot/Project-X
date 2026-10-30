@@ -28,7 +28,20 @@ import { athletenTick } from "@/lib/athletenTick";
 import { istInternerAufruf } from "@/lib/internalAuth";
 
 export const runtime = "nodejs";
-export const maxDuration = 60;
+// ── 120 STATT 60 ───────────────────────────────────────────────────────────
+//
+// Seit dem Wechsel auf DeepSeek V4.1 Flash mit Denken "high" (25.10.2026)
+// braucht der Morgengruss im Schnitt 17 s, im oberen Zehntel ueber 24 s.
+// Mit 60 s blieben nach Sync und Reserve dem ersten Aufruf rund 21-25 s
+// (fristMs teilt den Rest) — gemessen vom 25. bis 30.10.: 19 von 65
+// Morgengruss-Aufrufen brachen nach ~24 s ab, und der Ausweich auf GLM
+// scheiterte danach in 17 von 19 Faellen, weil die Restzeit fehlte. Der Gruss
+// kam dann einen Takt spaeter, und der abgebrochene Aufruf war bezahlt.
+//
+// Der Verteiler (lib/fanout.ts) wartet ohnehin hoechstens WORKER_FRIST_MS
+// (30 s) auf einen Arbeiter und laesst ihn danach selbst zu Ende laufen —
+// an seiner Rechnung aendert die laengere Frist nichts.
+export const maxDuration = 120;
 
 export async function POST(req: Request) {
   const startedAt = Date.now();
