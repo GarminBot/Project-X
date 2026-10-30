@@ -205,8 +205,11 @@ async function meldeAusfall(userId: string, detail: string): Promise<void> {
         "",
         `Konto ${userId.slice(0, 8)}: ${detail}`,
         "",
+        // Die Modellseite, nicht die API-Adresse: openrouter.ai/api gehoert
+        // allein der Provider-Schicht (scripts/guard-llm.mjs), und die Seite
+        // zeigt dieselben Anbieter lesbar.
         "Der Athlet hat «schreib es mir kurz als Text» bekommen. Kommt das wieder, fuehrt OpenRouter das Modell " +
-          `womöglich nicht mehr in der EU-Region (so am 20.10. bei Gemini 2.5 Flash-Lite): https://openrouter.ai/api/v1/models/${TRANSKRIPTION}/endpoints`,
+          `womöglich nicht mehr in der EU-Region (so am 20.10. bei Gemini 2.5 Flash-Lite). Anbieter des Modells: https://openrouter.ai/${TRANSKRIPTION}`,
       ].join("\n"),
     );
   } catch (err) {
