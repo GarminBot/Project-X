@@ -216,7 +216,8 @@ noch, wenn die Einstellung jemand zurückdreht.
 1. [strava.com/settings/api](https://www.strava.com/settings/api) → App anlegen.
 2. **Authorization Callback Domain**: nur die Domain ohne `https://`, z.B. `mein-coach.vercel.app`.
 3. `Client ID` und `Client Secret` als `STRAVA_CLIENT_ID` / `STRAVA_CLIENT_SECRET` in Vercel eintragen, neu deployen.
-4. Auf `/verbindungen` funktioniert "Verbinden" jetzt für jeden registrierten Nutzer.
+4. Auf `/verbindungen` funktioniert "Verbinden" jetzt für jeden registrierten Nutzer — bis zur Kapazität.
+5. **Kapazität (Strava-API-Policy 3.3, seit 01.06.2026):** ohne Review nimmt Strava **10 Athleten für die ganze App**. `STRAVA_KAPAZITAET` (Vorgabe 10) ist die Zahl, die unter strava.com/settings/api als „Athlete Capacity“ steht. Sind alle Plätze vergeben, zeigt `/verbindungen` statt des Knopfs den Satz aus `STRAVA_VOLL_TEXT` (`lib/stravaKapazitaet.ts`, „Verbinde statt dessen deine Uhr direkt …“); ein 403 beim Token-Tausch heisst dasselbe (Strava zählt auch Konten, die bei uns nie sauber getrennt wurden). Trennen und Konto-Löschen geben den Platz bei Strava frei (`/oauth/deauthorize`, `deauthorizeStrava`). Mehr Plätze gibt es nur über Stravas Review — und der legt offen, dass der Coach Strava-Daten einem Sprachmodell gibt, was Policy 5.3 untersagt (am 17.09.2026 bewusst als Risiko getragen; Abwägung in ANLEITUNG-GERAETE-SCHLUESSEL.md, A1).
 
 ### Bestehende Verbindungen einmal erneuern (seit 28.08.2026)
 
@@ -293,8 +294,11 @@ Webhook: `<APP_URL>/api/whatsapp/webhook`, Feld `messages`.
 4. **Empfohlen — Webhook für Sofort-Updates:** in der App-Konfiguration unter "Webhooks" die URL `<APP_URL>/api/webhooks/whoop` eintragen und **Modellversion v2** wählen (kein API-Aufruf nötig, nur das Dashboard-Feld). Damit kommen neue Trainings (Coach-Rückmeldung) und die fertig gewertete Nacht (Morgen-Nachricht) sofort statt erst mit dem 10-Minuten-Cron. Die Events sind mit dem Client-Secret HMAC-signiert; die Route weist alles Unsignierte ab.
 5. Synchronisiert werden Workouts (als Aktivitäten, beim ersten Sync 90 Tage rückwirkend), Recovery (HRV, Ruhepuls, Recovery-Score — auf dem Dashboard als "Recovery" beschriftet), Schlaf (echte Schlafzeit = Bett minus Wachzeit, Nächte zählen zum Aufwach-Tag; solange WHOOP die Nacht noch auswertet, gilt sie wie bei Garmin als vorläufig und die Morgen-Nachricht wartet) und das aktuelle Körpergewicht.
 6. **Hinweis:** `web/lib/whoop.ts` ist gegen die offizielle OpenAPI-Spezifikation (v2) gebaut, aber ohne eigenen WHOOP-Account nicht live getestet — nach dem ersten echten Verbinden prüfen, ob "Jetzt synchronisieren" plausible Werte liefert.
+7. **Vor dem Einschalten der Vertrag (Stand 31.10.2026):** WHOOPs API-Bedingungen vom 06.10.2026 verbieten in 4.2.3, WHOOP-Daten zum Entwickeln oder Trainieren einer KI zu nutzen, und in 4.2.2 dauerhafte Kopien — beides, soweit der Nutzer nichts anderes ausdrücklich erlaubt. Deshalb gehört vor dem ersten echten Verbinden ein ausdrücklicher Einwilligungssatz in den Verbinden-Schritt. Die Stufen: 10 Mitglieder in der Sandbox, die nächste Stufe (100) erst ab 5 verbundenen. Bis dahin kommen WHOOP-Daten über Apple Health (iPhone) bzw. Health Connect (Android, 11b) — ohne HRV.
 
 ## 10. Oura verbinden
+
+**Nicht einschalten (Stand 31.10.2026):** Ouras API-Vereinbarung vom 08.06.2026 verbietet in 4(d), Daten aus der API an ein KI-Modell zu geben — nach 4(c) auch mit Einwilligung des Nutzers. Für Sniixx ist der direkte Weg damit vertragswidrig. Oura-Daten kommen über Apple Health (iPhone) und Health Connect (Android, 11b): das ist die Ablage des Athleten, nicht Ouras API. Die Schritte unten bleiben für den Fall, dass Oura das ändert.
 
 1. App anlegen auf [cloud.ouraring.com/oauth/applications](https://cloud.ouraring.com/oauth/applications) — ebenfalls sofortige Selbstregistrierung.
 2. Redirect-URI eintragen: `<APP_URL>/api/connections/oura/callback`.
@@ -564,22 +568,53 @@ zusätzlich über **einen festen** KI-Anbieter statt über eine wechselnde Liste
 Das kostet gelegentlich einen Versuch mehr (gemessen 3/5 statt 5/5, wenn dieser
 Anbieter gerade drosselt), macht den Empfänger dafür vorhersehbar.
 
-### 11b. Android — was fehlt wirklich, und was heute schon geht
+### 11b. Android — Health Connect über die Sync-App (seit 31.10.2026)
 
-**Zuerst die häufigste Fehlannahme, auch meine:** Android-Athleten sind *nicht*
-abgeschnitten. Garmin, Strava, WHOOP, Oura, Polar, Suunto und die Kalender sind alles
-**serverseitige Abrufe** (`SYNCERS` in `web/lib/sync.ts`) — sie laufen über OAuth bzw.
-Login und wissen gar nicht, welches Telefon der Athlet hat. Ein Garmin-Nutzer auf
-Android bekommt Schlaf, Ruhepuls und HRV exakt wie auf dem iPhone.
+**Zuerst: die meisten Android-Athleten brauchen sie nicht.** Garmin, Strava, Polar
+und die Kalender sind **serverseitige Abrufe** (`SYNCERS` in `web/lib/sync.ts`) — sie
+laufen über OAuth bzw. Login und wissen gar nicht, welches Telefon der Athlet hat. Ein
+Garmin-Nutzer auf Android bekommt Schlaf, Ruhepuls und HRV exakt wie auf dem iPhone.
 
-Die Android-Lücke ist deshalb schmal und betrifft nur Daten, die **ausschliesslich im
-Telefon** liegen: Samsung Health / Galaxy Watch, Zepp/Amazfit, Fitbit bzw. Google
-Health, Huawei, die Schrittzahl des Telefons — und **Cronometer** (das auf iOS über
-Apple Health läuft und auf Android nach Health Connect schreibt).
+Die Sync-App braucht, wessen Daten **nur im Telefon** liegen: Samsung Health / Galaxy
+Watch, Zepp/Amazfit, Xiaomi, Pixel Watch/Fitbit, die Schritte des Telefons — und
+**Cronometer** (das auf Android nach Health Connect schreibt). Seit dem 31.10.2026
+liest dieselbe App wie auf dem iPhone (`ios-sync/`) auf Android Health Connect und
+schickt an `/api/connections/health-connect/sync` (Format `hc1`, Quelle „Health
+Connect“, Verbindung `health_connect`). Aufbau, Rechte und Grenzen stehen in
+[ios-sync/README.md](ios-sync/README.md), Abschnitt „Android“; die Logik des Servers in
+`web/lib/healthConnect/`.
 
-**Der Endpunkt braucht dafür keinen neuen Parser.** `/api/connections/apple-health/ingest`
-nimmt neben dem Health-Auto-Export-Format auch eine **flache, anbieterneutrale Form**
-entgegen — ein Objekt oder `{"items": [...]}`:
+**Kein API-Schlüssel nötig.** In Betrieb nehmen (Klick für Klick in
+[ANLEITUNG-GERAETE-SCHLUESSEL.md](ANLEITUNG-GERAETE-SCHLUESSEL.md), Teil B):
+
+1. Build: `cd ios-sync && npm run build:android:apk` (EAS; beim ersten Mal den Keystore
+   von EAS anlegen lassen — ohne ihn gibt es für diese App nie wieder ein Update).
+2. `SYNC_APP_ANDROID_URL` in Vercel: der Link der APK oder der Opt-in-Link des
+   geschlossenen Tests bei Google Play. Ohne die Variable zeigt `/verbindungen` den
+   Kopplungsweg, aber keinen Installationslink.
+3. Für Google Play: persönliches Play-Konto (25 US$), die Gesundheits-Deklaration mit
+   einer Begründung je Recht, Data Safety und eine Datenschutzerklärung, die Health
+   Connect nennt. Neue persönliche Konten brauchen vor der offenen Veröffentlichung
+   einen geschlossenen Test mit 12 Testern über 14 Tage.
+4. Mit einem echten Handy durchspielen und erst dann `web/lib/geraeteStand.ts` auf
+   **verfügbar** stellen, mit Datum als Beleg (Regel „Geräte: verfügbar oder bald“ in
+   CLAUDE.md). Bis dahin sehen Athleten die Karte unter „Bald verfügbar“.
+
+**Was Health Connect je Hersteller liefert** (Recherche 31.10.2026): Samsung Trainings,
+Puls, Schlaf mit Phasen, SpO2, Gewicht, Körperfett, Schritte — **ohne HRV und
+Ruhepuls**; Pixel Watch/Fitbit alles; Zepp und Xiaomi Schritte, Puls, Schlaf; **Huawei
+gar nicht**. Wer Fitbit oder Pixel Watch hat, kann statt der App auch Google Health
+verbinden (10h) — dann kommt alles über Googles Server, ohne App auf dem Telefon.
+
+**Doppelt kommt nichts:** Schreibt eine direkt verbundene Quelle (Garmin, Strava, Polar …)
+zusätzlich nach Health Connect, lässt der Server ihre Werte aus Health Connect weg
+(`direktVerbunden` in `web/lib/healthConnect/abbildung.ts`). Polars Ruhepuls, VO2max und
+Gewicht in Health Connect sind Profilwerte, keine Messungen, und werden nie als Messung
+gespeichert (`PROFILWERTE`).
+
+**Die flache Form am Apple-Health-Endpunkt bleibt** für Bastler:
+`/api/connections/apple-health/ingest` nimmt neben dem Health-Auto-Export-Format auch eine
+anbieterneutrale Form entgegen — ein Objekt oder `{"items": [...]}`:
 
 ```json
 { "date": "2026-08-31", "sleepHours": 7.4, "restingHr": 48, "hrv": 62,
@@ -587,39 +622,17 @@ entgegen — ein Objekt oder `{"items": [...]}`:
   "calories": 2400, "carbs": 300, "protein": 140, "fat": 80 }
 ```
 
-Dieselben Werte gehen auch als Query-Parameter (`?token=…&date=…&sleepHours=…`).
-Ein Android-Tester kann damit **heute schon** liefern, etwa über Tasker mit dem
-`TaskerHealthConnect`-Plugin — ohne dass an dieser App eine Zeile geändert wird.
+Dieselben Werte gehen auch als Query-Parameter (`?token=…&date=…&sleepHours=…`), etwa
+über Tasker mit dem `TaskerHealthConnect`-Plugin.
 
-**Eine fertige Export-App gibt es auch** — geprüft am 31.08.2026: *HC Webhook*
-(`com.hcwebhook.app`, Play Store, regional CHF 3.70 bis 14.99 $; der FOSS-APK auf
-GitHub ist gratis, das `LICENSE.ADDENDUM` behält die Store-Verbreitung aber dem Autor
-vor). Sie liest Health Connect, postet an eine frei wählbare URL und erlaubt eigene
-HTTP-Header, also ein Bearer-Token.
-
-**Sie ist trotzdem bewusst NICHT angebunden**, aus vier Gründen:
-
-1. **Ihr Format ist nicht unseres.** Sie schickt Record-Arrays über ein rollendes
-   48-Stunden-Fenster, inkrementell ab dem letzten Sync — `health_metrics` ist dagegen
-   *eine Zeile pro (Athlet, Tag, Quelle)* mit Skalarwerten. Schritte kämen als
-   **Deltas**: zwei Batches am selben Tag ergäben 5'000 statt 9'000. Das ist kein
-   zweiter Parser-Zweig, das ist Aggregation, die der iOS-Weg nie brauchte.
-2. **Ihre Ausfälle sind lautlos.** Issue #40 des Projekts beschreibt genau das: 47
-   Syncs in 24 h, und die Nutzlast enthält dauerhaft nur noch einen einzigen Record.
-   Bei uns sähe das aus wie „Daten kommen ja an". Genau diese Fehlerklasse hat hier
-   schon einmal wochenlang gekostet.
-3. **Ihre Vorgabe verpasst den Morgengruss.** Der geplante Modus läuft 08:00 und 21:00.
-   Wer um 09:00 aufsteht, dessen Schlafdaten kämen um 21:00 — das Morgenfenster
-   (`wakeMorgenEndeStunde`, 12:00) ist dann längst zu.
-4. **Es gibt heute keinen Athleten, der sie bräuchte.** Alle vier Produktionskonten
-   haben Garmin.
-
-**Falls ein Android-Tester mit passendem Gerät dazukommt**, in dieser Reihenfolge:
-zuerst in der Health-Connect-App unter *Daten und Zugriff* nachsehen, ob überhaupt
-etwas drinsteht (bei einem Garmin-Nutzer lohnt der Weg nicht); dann HC Webhook aus dem
-Play Store; **Intervall-Modus 15–30 Min statt der 08:00/21:00-Vorgabe**; Parser mit
-Aggregation statt Überschreiben; und eine Eingangs-Spur wie bei Apple Health plus eine
-Warnung, wenn ein Tag plötzlich nur noch einen Record liefert.
+**HC Webhook** (`com.hcwebhook.app`, geprüft am 31.08.2026) **bleibt bewusst nicht
+angebunden:** sie schickt Schritte als Deltas über ein rollendes 48-Stunden-Fenster (zwei
+Batches am selben Tag ergäben 5'000 statt 9'000), ihre Ausfälle sind lautlos (Issue #40:
+47 Syncs in 24 h mit dauerhaft nur noch einem Record), und ihre Vorgabe 08:00/21:00
+verpasst das Morgenfenster. Die eigene App löst genau diese drei Punkte: Tagessummen, die
+Health Connect selbst entdoppelt, Vollständigkeit je Art (der Server löscht nur, was
+ganz gelesen ist) und ein Protokoll in der App, dazu der letzte Lauf auf `/verbindungen`
+mit einem Satz, sobald seit Stunden nichts mehr kam (`hcLage`).
 
 ## 12. Proaktives Morgen-Briefing einrichten
 

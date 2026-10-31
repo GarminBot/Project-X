@@ -253,7 +253,7 @@ export default function AppAndroid() {
             <Knopf label="Protokoll" onPress={() => setAnsicht("protokoll")} farbe={c.leise} leicht />
             <Knopf label="Entkoppeln" onPress={entkoppelnFragen} farbe={c.warn} leicht />
             <Text style={[s.klein, { color: c.leise }]}>
-              Die App liest beim Öffnen und etwa alle 15 Minuten im Hintergrund, was in Health Connect neu ist, und schickt es an dein Sniixx-Konto. Damit Android sie nicht schlafen legt: in den App-Einstellungen bei Akku „Nicht optimieren“ wählen. Auf dem Handy bleibt nichts davon.
+              Die App liest beim Öffnen und etwa alle 15 Minuten im Hintergrund, was in Health Connect neu ist, und schickt es an dein Sniixx-Konto. Damit Android sie nicht schlafen legt: in den App-Einstellungen unter Akku „Nicht eingeschränkt“ wählen (ältere Android-Versionen: „Nicht optimieren“). Auf dem Handy bleibt nichts davon.
             </Text>
           </View>
         )}

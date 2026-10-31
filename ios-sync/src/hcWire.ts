@@ -3,7 +3,7 @@
 // Gegenstueck: web/lib/healthConnect/format.ts. Die Feldnamen sind woertlich
 // dieselben und duerfen nur gemeinsam geaendert werden. Wie wire.ts ohne
 // Import ueber die Ordnergrenze und ohne React Native — pruefbar mit
-// node:test (tests/hcWire.test.mjs).
+// node:test (das Teilen in tests/hcLauf.test.mjs, „zu grosser Batch“).
 //
 // Warum ein eigenes Format und nicht das der iOS-App, steht im Kopf von
 // web/lib/healthConnect/format.ts: Health Connect liefert fertige Naechte,

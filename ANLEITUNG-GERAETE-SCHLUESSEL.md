@@ -1,0 +1,252 @@
+# Anleitung: Schlüssel und Einstellungen vor dem Chlauslauf (5.12.2026)
+
+Stand 31.10.2026. Was nur du tun kannst — der Code dafür ist gebaut und getestet.
+Jeder Schritt: **Warum**, **wo klicken**, **welcher Wert**, **wie wir prüfen**.
+Nach jedem Schritt kannst du mir „prüf mal“ schreiben, dann messe ich nach.
+
+Was „fertig“ heisst, gilt weiter wie in `web/lib/geraeteStand.ts`: ein Gerät steht
+erst auf **verfügbar**, wenn ein echtes Konto damit Daten geliefert hat. Bis dahin
+steht es überall auf **bald** — auch die neue Android-Brücke.
+
+---
+
+## Reihenfolge auf einen Blick
+
+| # | Was | Warum | Dauer |
+|---|---|---|---|
+| A1 | Strava: Review beantragen (oder bewusst verzichten) | Ohne Review nimmt Strava nur noch ~4 neue Athleten | 20 Min + Wartezeit ohne Frist |
+| A2 | Resend: Tarif prüfen, auf Pro | Gratis = 100 Mails am Tag, die 101. Registrierung scheitert | 5 Min |
+| A3 | Supabase: Drosseln und Link-Gültigkeit | Nach dem Lauf melden sich viele gleichzeitig an | 5 Min |
+| A4 | Kostengrenze und OpenRouter | 100 $/Monat stoppt bei ~60 neuen Konten alles für alle | 10 Min |
+| A5 | iPhone-App: neuer TestFlight-Build vor Weihnachten | Der jetzige läuft um den 30.12. ab | 15 Min + Apple-Prüfung |
+| A6 | TestFlight-Texte | Fremde sehen drei verschiedene App-Namen | 5 Min |
+| A7 | Google-Anmeldung einmal mit fremdem Konto durchspielen | Lief in Produktion noch nie bis zum Ende | 10 Min |
+| B1–B6 | Android-Brücke in Betrieb nehmen | Samsung, Zepp, Xiaomi, Pixel Watch | 1 h + Google-Prüfung |
+| C1 | WHOOP-Schlüssel (optional) | WHOOP direkt statt über Apple Health/Health Connect | 15 Min |
+
+**Nicht nötig** (bewusst): Oura-Schlüssel (Vertrag verbietet KI, siehe C2), Polar,
+Intervals.icu, Google Health (gesetzt), COROS über MCP (braucht keinen Schlüssel).
+
+---
+
+## A. Vor dem Chlauslauf — sonst bricht etwas
+
+### A1 Strava: mehr Plätze
+
+**Warum:** Stravas Standardstufe nimmt ohne Review **10 Athleten** für die ganze App
+(API-Policy 3.3, seit 01.06.2026). Verbunden sind 6 (31.10.). Der 11. bekam bisher
+„bitte später nochmal versuchen“ — seit heute sagt die App ehrlich „Strava ist gerade
+voll, verbinde deine Uhr direkt“, und der Knopf verschwindet, sobald unsere Zählung
+0 freie Plätze sieht. Mehr Plätze gibt es nur über Stravas Review.
+
+**Die Abwägung, die nur du treffen kannst:** Strava-Policy 5.3 verbietet, Strava-Daten
+in eine KI-Anwendung zu geben, ausdrücklich auch „ingestion into a context window“.
+Genau das tut der Coach (am 17.09. bewusst als Risiko getragen). Der Review legt das
+offen; Ablehnung oder Entzug des Zugangs sind realistisch. Ohne Review bleibt es bei 10.
+
+**Wo:**
+1. [strava.com/settings/api](https://www.strava.com/settings/api) → dort steht **Athlete Capacity** (wie viele Athleten die App haben darf) und wie viele schon verbunden sind. Strava zählt auch Konten, die bei uns nie sauber getrennt wurden — deshalb kann dort mehr stehen als unsere 6.
+2. Steht bei der Kapazität **10**: nichts zu tun. Steht eine andere Zahl (z. B. nach einem Review): in Vercel `STRAVA_KAPAZITAET` auf genau diese Zahl setzen (Settings → Environment Variables, Production, wie in A4) und neu deployen. Daran rechnet `/verbindungen` aus, ob der Knopf noch erscheint.
+3. Review: auf derselben Seite der Link zum Developer Program / „request a capacity increase“. Verlangt: Screenshots, wo Strava-Daten erscheinen, und der „Connect with Strava“-Knopf (liegt auf `/verbindungen`). Strava sagt **keine Frist** zu.
+
+**Was nicht anfassen:** die Callback-Domain und den Client-Secret.
+**Prüfen:** „prüf mal Strava“ — ich zähle die Verbindungen in der Produktion (nur lesend).
+
+### A2 Resend: Tarif
+
+**Warum:** Jede Registrierung schickt eine Bestätigungsmail über Resend. Im Gratistarif
+sind es **100 Mails am Tag** (3'000 im Monat); die 101. Registrierung endet mit
+„Die Bestätigungsmail liess sich nicht verschicken“. Dazu kommen 30 Tage später die
+Probezeit-Mails der ganzen Flyer-Kohorte am selben Tag.
+
+**Wo:** [resend.com/settings/billing](https://resend.com/settings/billing) → **Pro** (20 $/Monat, 50'000 Mails, kein Tageslimit). Kündbar nach dem Ansturm.
+**Prüfen:** dort steht danach „Pro“. Mir reicht ein Satz „Resend ist Pro“.
+
+### A3 Supabase: Drosseln und Link-Gültigkeit
+
+**Warum:** Supabase begrenzt Anmeldungen und Bestätigungen **je IP** — und sieht nur
+Vercels Adressen, also alle Athleten zusammen (Vorgabe: 30 je 5 Minuten). Nach einem Lauf
+melden sich viele gleichzeitig an. Seit heute sagt die App bei einer Drosselung „Gerade
+melden sich sehr viele gleichzeitig an“ statt „Passwort falsch“ — besser ist, die Grenze
+gar nicht zu erreichen. Und die Bestätigungsmail verspricht „Der Link gilt 24 Stunden“;
+Supabases Vorgabe ist **1 Stunde**.
+
+**Wo:** [supabase.com/dashboard](https://supabase.com/dashboard) → Projekt → **Authentication**
+1. **Rate Limits** → „Rate limit for sign ups and sign ins“ und „Rate limit for token verifications“: je **300** (pro 5 Minuten).
+2. **Providers → Email** (oder Sign In / Providers → Email) → **Email OTP Expiration**: **86400** (Sekunden = 24 Stunden). Speichern.
+
+**Was nicht anfassen:** „Allow new users to sign up“ — die Registrierung läuft über unsere eigene Route.
+**Prüfen:** sag Bescheid, ich prüfe die Bestätigung mit einer Testadresse durch.
+
+### A4 Kostengrenze und OpenRouter
+
+**Warum:** `COACH_GESAMT_BUDGET_USD` (Vorgabe **100 $**) stoppt beim Erreichen **jeden**
+Modellaufruf für **alle**, auch für Zahlende, bis zum Monatsende. Gemessen: ein neues Konto
+kostet 0.1–0.9 $ in der ersten Woche, 0.6–2.5 $ im ersten Monat; Bestand ~15 $. Bei 60–80
+Flyer-Konten im Dezember reicht 100 $ nicht sicher.
+
+**Wo:**
+1. [vercel.com](https://vercel.com) → Projekt **project-x** → **Settings → Environment Variables** → `COACH_GESAMT_BUDGET_USD` → Wert **300** (Production) → Speichern → **Deployments → … → Redeploy**.
+2. [openrouter.ai/settings/keys](https://openrouter.ai/settings/keys) → den Produktions-Schlüssel → **Credit limit** mindestens **300 $** (oder leer).
+3. [openrouter.ai/settings/credits](https://openrouter.ai/settings/credits) → Guthaben prüfen, **Auto Top-Up** einschalten (z. B. bei 20 $ auf 50 $).
+
+**Prüfen:** /admin zeigt die Gesamtgrenze; der Wächter meldet sich per Telegram ab 80 %.
+
+### A5 iPhone-App: neuer TestFlight-Build vor Weihnachten
+
+**Warum:** TestFlight-Builds laufen 90 Tage nach dem Upload ab. Der laufende Build (#5)
+ist vom **01.10.** → Ablauf um den **30.12.**, also drei Wochen nach dem Chlauslauf. Der
+automatische Neubau (1. jedes zweiten Monats) läuft nur mit dem Repo-Secret `EXPO_TOKEN` —
+und der nächste reguläre Termin (01.01.) wäre zu spät.
+
+**Wo:**
+1. [expo.dev → Organisation sniixx-intelligence → Settings → Access tokens](https://expo.dev/accounts/sniixx-intelligence/settings/access-tokens) → **Create token** → Name „GitHub Rebuild“ → Token kopieren (wird nur einmal gezeigt).
+2. [GitHub → GarminBot/Project-X → Settings → Secrets and variables → Actions](https://github.com/GarminBot/Project-X/settings/secrets/actions) → **New repository secret** → Name `EXPO_TOKEN`, Wert = der Token.
+3. Anfang Dezember (vor dem 5.12.): [Actions → „Sync-App neu bauen (TestFlight 90 Tage)“](https://github.com/GarminBot/Project-X/actions/workflows/sync-app-rebuild.yml) → **Run workflow**. Apple prüft den Build für externe Tester (meist 1–2 Tage). Der Lauf baut nur die iPhone-App; die Android-App (Teil B) baut er nicht mit.
+
+**Was nicht anfassen:** die Versionsnummer in `ios-sync/app.config.ts` — ich erhöhe sie, wenn nötig.
+**Prüfen:** /admin zeigt beim TestFlight-Ablauf ein neues Datum, sobald ein iPhone den neuen Build meldet.
+
+### A6 TestFlight-Texte
+
+**Warum:** Die Einladungsseite zeigt „Sniixx Intelligence Sync beta“ und „AI-Coach Sync liest … an Sniixx-Intelligence“ — drei Namen für eine App, bei Fremden, die Gesundheitsdaten freigeben sollen.
+
+**Wo:** [App Store Connect → Sniixx Sync → TestFlight → Test Information](https://appstoreconnect.apple.com/apps/6809604535/testflight/ios) → **Beta App Description**:
+```
+Sniixx Sync liest deine Daten aus Apple Health (Training, Schlaf, Puls, Körperwerte) und schickt sie an dein Sniixx-Konto, wo dein Coach sie auswertet – auch mit einem KI-Sprachmodell. Auf dem iPhone wird nichts davon gespeichert.
+```
+Den App-Namen selbst änderst du unter **App Information → Name** auf `Sniixx Sync` (wirkt mit dem nächsten Build).
+
+### A7 Google-Anmeldung einmal mit fremdem Konto
+
+**Warum:** In der Produktion ist eine Registrierung über Google noch nie bis zum fertigen Konto gelaufen (der einzige Versuch vom 26.09. brach ab). Am Chlauslauf tippen Fremde „Mit Google fortfahren“.
+
+**Wie:** auf einem Handy im privaten Tab sniixx.com → „Kostenlos testen“ → „Mit Google fortfahren“ → mit einem Google-Konto, das noch nie bei Sniixx war (z. B. ein Familienkonto) → bis `/einrichten`. Kommt „Signups not allowed“ oder ein Fehler, schick mir einen Screenshot. Das Konto danach auf `/profil` löschen.
+
+---
+
+## B. Android-Brücke (Samsung Galaxy Watch, Zepp/Amazfit, Xiaomi, Pixel Watch)
+
+**Was gebaut ist:** dieselbe Sync-App läuft jetzt auch auf Android und liest Health Connect
+(`ios-sync/`, Commits vom 31.10.). Der Server nimmt die Daten unter eigenem Namen an
+(„Health Connect“). Auf `/verbindungen` steht die Karte für Athleten unter **Bald**; du als
+Betreiber siehst dort den Kopplungsweg zum Testen.
+
+**Was Health Connect liefert (Recherche 31.10.):** Samsung: Trainings, Puls, Schlaf mit
+Phasen, SpO2, Gewicht, Körperfett, Schritte — **aber keine HRV und keinen Ruhepuls**.
+Pixel Watch/Fitbit: alles inkl. HRV und Ruhepuls. Zepp, Xiaomi: Schritte, Puls, Schlaf (nicht
+offiziell belegt). Huawei: **gar nicht** (keine Health-Connect-Anbindung).
+
+**Kein API-Schlüssel nötig.** Nötig sind ein Play-Konto (für die Verteilung) und ein echtes
+Android-Handy (zum Prüfen).
+
+### B1 Google-Play-Konto
+
+**Wo:** [play.google.com/console/signup](https://play.google.com/console/signup) → **Persönliches Konto** (eine Firma braucht eine D-U-N-S-Nummer, bis 30 Tage) → 25 US$ einmalig → Identität bestätigen. Neue Konten bestätigen zusätzlich mit der Play-Console-App auf einem **echten Android-Handy ab Android 10**.
+
+**Gut zu wissen:** Neue persönliche Konten kommen erst nach einem geschlossenen Test mit **12 Testern über 14 Tage** in die normale Play-Store-Veröffentlichung. Bis zum 5.12. ist das nicht zu schaffen — deshalb B3.
+
+### B2 Erster Android-Build
+
+**Wo:** am Laptop im Ordner `ios-sync`:
+```bash
+npm run build:android:apk
+```
+Beim ersten Mal fragt EAS „Generate a new Android Keystore?“ → **Yes** (EAS bewahrt ihn auf). Das zählt gegen die 15 Gratis-Android-Builds im Monat (getrennt von iOS). Nach 15–30 Minuten gibt es einen Link zur APK.
+
+**Ich kann den Build auch anstossen**, wenn du mir das OK gibst — er läuft unter deinem Expo-Konto.
+
+### B3 Verteilen
+
+Zwei Wege, du kannst beide parallel haben:
+
+**(a) Sofort: APK-Link.** Den Link aus B2 in Vercel als `SYNC_APP_ANDROID_URL` eintragen (Settings → Environment Variables, Production) und neu deployen. Die Karte auf `/verbindungen` zeigt dann „App installieren“. Der Athlet muss „Installation aus unbekannten Quellen“ erlauben; Updates kommen nicht automatisch. Health Connect funktioniert mit so installierten Apps (belegt an Gadgetbridge).
+
+**(b) Sauber, mit 2–3 Wochen Vorlauf: geschlossener Test über Google Play.** Play Console → App anlegen „Sniixx Sync“, Paketname `com.sniixx.sync` → **Testing → Closed testing** → Tester über eine **Google Group** („jeder darf beitreten“) → den Opt-in-Link nimmst du dann für `SYNC_APP_ANDROID_URL`. Voraussetzung: die Gesundheits-Deklaration (B4) ist bewilligt **und** verteilt (laut Bibliothek bis 7 Tage plus 5–7 Arbeitstage). Die Flyer-Nutzer zählen dabei gleich als Tester für die spätere Veröffentlichung.
+
+### B4 Health-Apps-Deklaration (Play Console → App content → Health apps)
+
+Je Datentyp eine konkrete Begründung — „needed for app functionality“ lehnt Google ab. Zum Kopieren:
+
+| Berechtigung | Begründung (englisch) |
+|---|---|
+| Exercise | Sniixx Coach adapts the user's personal training plan to the workouts actually completed. Exercise sessions are read to compare planned and completed sessions and to compute training load. |
+| Heart rate | Average and maximum heart rate and the heart-rate curve of each workout set intensity, heart-rate zones and training load, which the coach uses to adjust the next sessions. |
+| Distance | Distance of each workout is used for pace, weekly volume and training load in the training plan. |
+| Active calories burned | Active calories of workouts and of the day are used to estimate daily energy needs for the user's nutrition targets. |
+| Elevation gained | Elevation of runs and rides is part of the training load and of trail and race preparation. |
+| Power | Average power of rides and runs sets power zones and training load for power-based plans. |
+| Resting heart rate | Morning recovery indicator; a deviation from the personal baseline makes the coach lower the intensity of the day's session. |
+| Heart rate variability | Morning recovery indicator; a drop below the personal baseline makes the coach lower the intensity of the day's session. |
+| Weight | Energy needs and nutrition targets (carbohydrates and protein per kg body weight) depend on body weight. |
+| Body fat | Lean body mass refines the estimate of daily energy needs (Cunningham equation). |
+| VO2 max | Aerobic fitness estimate used to set training zones and race-time predictions. |
+| Oxygen saturation | Night-time values as a warning sign for illness or altitude in the daily readiness check. |
+| Respiratory rate | Night-time respiratory rate as a warning sign for illness in the daily readiness check. |
+| Sleep | Sleep duration and stages feed the daily readiness check; after a short or poor night the coach reduces the day's intensity. |
+| Steps | Daily step count sets the everyday activity level in the daily energy estimate. |
+| Read in background | The coach's morning message evaluates last night's sleep and recovery; background reads (at most every 15 minutes) let the data arrive before the user opens the app. |
+
+Datenschutz-URL: `https://sniixx.com/datenschutz` — **dieselbe** wie im Store-Eintrag (Pflicht). Dazu das **Data safety**-Formular: Gesundheits- und Fitnessdaten werden erhoben, verschlüsselt übertragen, nicht verkauft, nicht für Werbung, auf Wunsch löschbar.
+
+### B5 Datenschutzerklärung ergänzen
+
+Sie nennt bisher Apple Health und die iOS-App, **nicht Android und Health Connect**. Google prüft, dass der Text im Freigabe-Dialog und im Store derselbe ist. Ich schreibe dir den Abschnitt (gleiche Form wie „Apple Health“), sobald du sagst, ob B3 (a), (b) oder beides — Rechtstexte ändere ich nur mit deinem OK.
+
+### B6 Mit einem echten Handy prüfen
+
+1. Android-Handy mit Health Connect (ab Android 14 eingebaut, sonst „Health Connect“ aus dem Play Store), in der Uhr-App (Samsung Health, Zepp, Mi Fitness) die Verbindung zu Health Connect einschalten.
+2. Sniixx Sync installieren (B3), auf dem Handy `app.sniixx.com/verbindungen` → Health Connect → Einrichten → „Auf diesem Handy koppeln“ → in der App **Alle freigeben**.
+3. Mir „prüf mal Android“ schreiben: ich sehe in der Produktion nach, ob Trainings, Schlaf und Schritte unter „Health Connect“ angekommen sind. Erst dann stelle ich `geraeteStand.ts` auf **verfügbar** — mit Datum als Beleg.
+
+Tipp für die Athleten (steht auch in der App): bei Samsung die Sync-App unter Einstellungen → Apps → Akku auf **„Nicht eingeschränkt“**, sonst legt Samsung sie nach drei Tagen schlafen.
+
+---
+
+## C. Geräte mit eigenem Schlüssel
+
+### C1 WHOOP (optional)
+
+**Code:** gebaut (`web/lib/whoop.ts`), nie mit echtem Konto gelaufen. WHOOP-Daten kommen heute schon über Apple Health (iPhone) bzw. Health Connect (Android) — ohne HRV.
+
+**Vertrag (Terms vom 06.10.2026):** 4.2.3 verbietet, WHOOP-Daten für die Entwicklung oder das Training einer KI zu nutzen; 4.2.2 verbietet dauerhafte Kopien — beides „soweit der Nutzer nichts anderes ausdrücklich erlaubt“. Vor dem Einschalten braucht es deshalb einen ausdrücklichen Einwilligungssatz beim Verbinden (schreibe ich, wenn du WHOOP willst).
+
+**Wo:** [developer-dashboard.whoop.com](https://developer-dashboard.whoop.com) — Anmeldung braucht ein WHOOP-Konto **mit Gerät** (ein Tester kann die App anlegen und dir die Werte geben) → Team anlegen → App:
+- Redirect URI: `https://app.sniixx.com/api/connections/whoop/callback`
+- Scopes: `offline read:recovery read:cycles read:sleep read:workout read:profile read:body_measurement`
+- Webhook: `https://app.sniixx.com/api/webhooks/whoop`, Modellversion **v2**
+- Kontakt `info@sniixx.com`, Datenschutz `https://sniixx.com/datenschutz`
+
+Dann in Vercel `WHOOP_CLIENT_ID` und `WHOOP_CLIENT_SECRET` (Production + Preview), neu deployen. **Grenze:** 10 Mitglieder; die nächste Stufe (100) beantragst du im Dashboard erst, wenn mindestens 5 verbunden sind — WHOOP prüft ohne Frist.
+
+### C2 Oura — nicht einschalten
+
+Ouras Vertrag (08.06.2026) verbietet in 4(d), Daten der REST-API an ein KI-Modell zu geben — **auch mit Einwilligung** (4(c)). Für Sniixx ist der direkte Weg damit vertragswidrig. Oura-Daten kommen trotzdem: über Apple Health (iPhone) und Health Connect (Android), das ist die Datenablage des Athleten, nicht Ouras API. Auf der Website steht Oura weiter unter „Bald“ — willst du es dort streichen, sag es mir.
+
+### C3 COROS über MCP — kein Schlüssel, eigener Bau
+
+Seit 02.09.2026 bietet COROS einen MCP-Zugang **ohne Partnerantrag**, ausdrücklich auch für KI-Coaching-Apps (Trainings, Schlaf, HRV, Ruhepuls, VO2max; seit 21.09. auch Pläne auf die Uhr). Der bestehende COROS-Code zielt auf die Partner-API und nützt dafür nicht; es braucht einen eigenen Adapter. Das ist eine eigene Arbeitssitzung — ich schlage sie dir separat vor.
+
+### C4 Withings — später
+
+Selbstbedient (10 Nutzer, dann ein Review-Formular), aber kein Code. Achtung: Wer sein Withings-Konto nach dem 12.10.2026 angelegt hat, braucht **Withings+**, um Daten mit Apps zu teilen — auch über Apple Health und Health Connect.
+
+### C5 Anträge mit Vorlauf (unverändert offen)
+
+- **Wahoo:** Produktions-App auf [developers.wahooligan.com](https://developers.wahooligan.com) (die Sandbox ist auf 250 Aufrufe am Tag für alle gedrosselt — für einen Ansturm zu wenig).
+- **Suunto:** Partnerformular [suunto.com/welcome-partners](https://us.suunto.com/pages/welcome-partners), nur für Organisationen.
+- **COROS Partner-API:** seit 07.09. beantragt.
+- **Garmin offiziell (Starter):** [Formular](https://www.garmin.com/en-US/forms/StarterGarminConnectDeveloperAccess/) — erst annehmen, wenn der Push-Empfänger gebaut ist; mit der Annahme muss der Passwort-Login weg.
+
+---
+
+## Was ich heute im Code geändert habe (damit du weisst, was schon wirkt)
+
+- Strava: klare Meldung bei voller App, kein Knopf mehr bei 0 Plätzen, Trennen und Konto-Löschen geben den Platz bei Strava frei.
+- Registrierung: 20 je Stunde und IP (statt 5), dazu 5 je Adresse; Anmeldung 60 je IP (statt 20).
+- Garmin verbinden: 3 Versuche je 30 Minuten und Konto — schützt das Garmin-Konto vor Sperren.
+- Supabase-Drosselung erscheint nicht mehr als „Passwort falsch“; „Link gilt nicht mehr“ rät zuerst zum Anmelden.
+- Planlauf: rollt jetzt rund hundert Konten statt zwanzig; neue Konten werden nicht mehr vergessen.
+- Konten ohne Messenger bekommen den versprochenen Morgengruss im Web-Chat.
+- Keine E-Mail-Adressen mehr in den Vercel-Logs.
+- Android-Brücke (Server und App), siehe B.
