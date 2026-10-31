@@ -703,8 +703,8 @@ test("Festgehalten: die Saetze aus der Produktion — und was keine Behauptung i
   for (const satz of [
     "Ich habe von dir gerade keine Mahlzeit notiert — falls du mir dein Frühstück nennen wolltest, schreib es kurz.",
     "Wie besprochen hab ich das festgehalten: Sa bleibt der Long Run.",
-    "Das ist schon notiert, du musst nichts mehr tun.",
-    "Ist das so notiert?",
+    "Ich hab das schon notiert, du musst nichts mehr tun.",
+    "Hab ich das richtig notiert?",
     "Falls du mir die Werte schickst, hab ich sie gleich notiert.",
     "Im Skelett hab ich den Dienstag festgehalten.",
     "Ich notiere es mir, wenn du willst.",

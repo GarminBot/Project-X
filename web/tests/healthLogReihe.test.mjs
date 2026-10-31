@@ -51,6 +51,8 @@ test("reiheAusEingabe: Tage zusammenfuehren, was nicht passt einzeln zurueck", (
       { date: "2022-03-03", restingHr: "46" },
       { date: "2022-03-04" },
       { restingHr: 43 },
+      // Der Ruhepuls ist in der Tabelle eine ganze Zahl — 44.6 waere beim Schreiben gescheitert.
+      { date: "2022-03-05", restingHr: 44.6, hrv: 61.5 },
     ],
     HEUTE,
   );
@@ -58,6 +60,7 @@ test("reiheAusEingabe: Tage zusammenfuehren, was nicht passt einzeln zurueck", (
   assert.deepEqual(Object.fromEntries(r.tage), {
     "2022-03-01": { restingHr: 44, weightKg: 71.2 },
     "2022-03-03": { restingHr: 46 },
+    "2022-03-05": { restingHr: 45, hrv: 61.5 },
   });
   const abgelehnt = r.abgelehnt.join(" | ");
   assert.match(abgelehnt, /2022-02-30.*kein gültiges Datum/);
@@ -75,6 +78,7 @@ test("derselbe Wert zweimal fuer denselben Tag: der spaetere gilt, und das steht
 
 test("JSON-Text wird gelesen; keine Liste und zu lang sind Fehler", () => {
   const text = reiheAusEingabe(JSON.stringify([{ date: "2022-03-01", restingHr: 44 }]), HEUTE);
+  assert.ok(!("fehler" in text), `JSON-Text nicht gelesen: ${JSON.stringify(text)}`);
   assert.deepEqual(Object.fromEntries(text.tage), { "2022-03-01": { restingHr: 44 } });
   assert.ok("fehler" in reiheAusEingabe({ date: "2022-03-01" }, HEUTE));
   const lang = Array.from({ length: REIHE_MAX + 1 }, (_, i) => ({ date: "2022-01-01", restingHr: 40 + (i % 5) }));
