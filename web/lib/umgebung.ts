@@ -325,6 +325,13 @@ export const VARIABLEN = [
     absoluteUrl,
   ),
   eintrag(
+    "SYNC_APP_ANDROID_URL",
+    "Feinjustierung",
+    "feinjustierung",
+    "Wo es die Android-Sync-App gibt (APK-Link von EAS oder der Opt-in-Link des geschlossenen Tests bei Google Play); ohne ihn zeigt die Health-Connect-Karte auf /verbindungen keinen Installationslink.",
+    absoluteUrl,
+  ),
+  eintrag(
     "MICROSOFT_TENANT",
     "Feinjustierung",
     "feinjustierung",
@@ -418,7 +425,7 @@ export const VARIABLEN = [
     "STRAVA_KAPAZITAET",
     "Marketing",
     "feinjustierung",
-    "Wie viele Athleten Strava ohne Review zulässt (Vorgabe 10). 0 = unbegrenzt, sobald die Review durch ist. Die Marketing-Zentrale bremst Wachstum, wenn weniger als 3 Plätze frei sind.",
+    "Wie viele Athleten Strava ohne Review zulässt (Vorgabe 10, die Zahl „Athlete Capacity“ unter strava.com/settings/api). Ist kein Platz mehr frei, bieten /verbindungen und die Chat-Karte Strava neuen Athleten nicht mehr an. 0 = unbegrenzt, sobald die Review durch ist. Die Marketing-Zentrale bremst Wachstum, wenn weniger als 3 Plätze frei sind.",
   ),
   eintrag(
     "SENTRY_DSN",
