@@ -138,6 +138,8 @@ test("Nachricht: Verneinung, Bedingung, Frage, Bitte an den Athleten und Antwort
   const jetzt = new Date("2026-10-20T09:00:00Z");
   for (const t of [
     "Ich hake nicht mehr nach, du weisst Bescheid.",
+    // Mit Zeitpunkt und ohne Frage: nur die Verneinung haelt den Satz draussen.
+    "Ich melde mich morgen nicht, du hast frei.",
     "Das Abo hab ich mir gemerkt — ich prüfe das bei jeder Planung mit und melde mich vorab, wenn was kollidiert.",
     "Soll ich dir eine Erinnerung auf den späten Vormittag legen, falls der Lauf noch nicht drin war?",
     "Melde dich nach dem Lauf mit RPE und Wade-Status.",
@@ -192,7 +194,8 @@ test("RPE: welche Saetze eine Erfassung behaupten", () => {
     "Die 125er sind Referenz, kein Rekordversuch: RPE 7–8, sauberer Rücken, fertig.",
     "Dein Wort zählt hier: Stress 6/10 ist eingetragen, die Steuerung rechnet damit.",
     "Sag mir nachher RPE und ob die letzten Sätze sauber durchgingen — dann trag ich die Einheit ein.",
-    "RPE 3 ist noch nicht erfasst — wie war das Training?",
+    // Ohne Fragezeichen: nur die Verneinung vor dem Vollzugswort haelt den Satz draussen.
+    "RPE 3 ist noch nicht erfasst, die Einheit fehlt mir.",
     "Stark — 9:0, 45 Min, RPE 4.",
   ]) {
     assert.deepEqual(werte(t), [], t);
