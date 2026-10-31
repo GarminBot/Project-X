@@ -14,6 +14,7 @@
 // braucht KEIN PKCE, setzt die Sitzung selbst, bestaetigt die Adresse
 // (email_confirmed_at wird gesetzt) und lehnt denselben Token beim zweiten
 // Mal ab.
+import { istSupabaseDrossel } from "@/lib/anmeldeFehler";
 import { publicAppUrl } from "@/lib/appUrl";
 import { supabaseAktiv } from "@/lib/supabase/konto";
 import { supabaseServer } from "@/lib/supabase/server";
@@ -49,7 +50,7 @@ export async function GET(req: Request) {
     if (error) {
       // Gedrosselt (viele Bestaetigungen gleichzeitig, Supabase zaehlt je
       // Vercel-IP): der Link ist NICHT verbraucht — nochmals antippen hilft.
-      if (error.status === 429 || error.code === "over_request_rate_limit") {
+      if (istSupabaseDrossel(error)) {
         console.warn("Bestaetigung gedrosselt:", error.code, error.message);
         return zurueck("/login?fehler=gedrosselt");
       }

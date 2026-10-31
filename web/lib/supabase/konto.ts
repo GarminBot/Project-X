@@ -41,6 +41,7 @@
 // benannt; das Cookie traegt weiterhin maxAge 30 Tage, was den Normalfall
 // (verlorenes Geraet, fremder Browser) abdeckt, aber keinen Angreifer, der den
 // Wert kopiert hat.
+import { anmeldeFehler } from "../anmeldeFehler";
 import { istPasswortFehler } from "../passwortRegeln";
 import { supabaseAdmin } from "./admin";
 import { verlangeStimmigenZugang } from "./gespalten";
@@ -72,34 +73,10 @@ export function supabaseAktiv(): boolean {
 export async function meldeAn(email: string, passwort: string): Promise<AnmeldeErgebnis> {
   const supabase = await supabaseServer();
   const { error } = await supabase.auth.signInWithPassword({ email, password: passwort });
-  if (error) {
-    // ── DIE EINE AUSNAHME VON DER EINHEITSMELDUNG ───────────────────────
-    // `email_not_confirmed` verraet nichts, was der Absender nicht schon
-    // weiss: er hat das richtige Passwort eingegeben, sonst kaeme dieser
-    // Code gar nicht (gemessen gegen die echte Instanz: falsches Passwort
-    // ergibt invalid_credentials, nicht email_not_confirmed). Ohne die
-    // Unterscheidung liest jemand mit korrektem Passwort "E-Mail oder
-    // Passwort ist falsch" und probiert endlos weiter — der Grund steht
-    // ungelesen in seinem Postfach.
-    if (error.code === "email_not_confirmed") {
-      return { ok: false, fehler: "Bestätige zuerst deine E-Mail-Adresse — der Link ist in deinem Postfach.", unbestaetigt: true };
-    }
-    // ── DROSSEL UND AUSFALL SIND KEIN FALSCHES PASSWORT (31.10.2026) ────
-    // Supabase begrenzt Anmeldungen je IP — und sieht nur Vercels Adressen,
-    // also alle Athleten zusammen (Kommentar oben). Nach einem Lauf melden
-    // sich viele gleichzeitig an; der 31. bekam bisher "Passwort ist falsch",
-    // probierte es neu oder registrierte sich nochmals. Beides verraet nichts
-    // ueber das Konto: es haengt an der Last, nicht an der Adresse.
-    if (error.status === 429 || error.code === "over_request_rate_limit") {
-      return { ok: false, fehler: "Gerade melden sich sehr viele gleichzeitig an — bitte in zwei Minuten nochmal." };
-    }
-    if (typeof error.status === "number" && error.status >= 500) {
-      return { ok: false, fehler: "Die Anmeldung ist gerade nicht erreichbar — bitte gleich nochmal." };
-    }
-    // Sonst bewusst EINE Meldung fuer alle Faelle: ob eine Adresse ein Konto
-    // hat, geht niemanden etwas an, der das Passwort nicht kennt.
-    return { ok: false, fehler: "E-Mail oder Passwort ist falsch." };
-  }
+  // Welche Meldung zu welchem Fehler gehoert (unbestaetigt, gedrosselt,
+  // Ausfall, sonst EINE Meldung), steht in lib/anmeldeFehler.ts — dieselbe
+  // Zuordnung nimmt die Bestaetigung.
+  if (error) return anmeldeFehler(error);
   return { ok: true };
 }
 
