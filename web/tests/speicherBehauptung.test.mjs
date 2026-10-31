@@ -83,6 +83,13 @@ test("Gedaechtnis: Fragen, Angebote, fruehere Zuege und andere Speicher sind kei
     // Der Athlet, nicht der Coach
     "Danke, dass du's gemerkt und gemeldet hast — so ein Abendessen gehört auf die Tagesbilanz.",
     "Ich habe es mir nicht gemerkt, sorry — sag es mir bitte nochmal.",
+    // Pruefer-Befund 31.10.: bemerkt, gelesen, Plan, Empfinden, Wochenstruktur
+    "Ich habe gemerkt, dass dein Ruhepuls heute höher ist als sonst.",
+    "Wie im Gedächtnis festgehalten: keine Doppeleinheiten Di bis Do.",
+    "Hab mir das angeschaut und eingetragen, der Lauf steht jetzt am Donnerstag.",
+    "Ich habe deine Rückmeldung notiert, die Einheit war im Rahmen.",
+    "Ist jetzt dauerhaft eingetragen: jeden Mittwoch das Matchli.",
+    "Di und Do sind dauerhaft aus dem Wochenskelett raus, gespeichert und gemerkt.",
   ]) {
     assert.equal(S.behauptetGemerkt(t), null, t);
   }
@@ -146,9 +153,31 @@ test("Nachricht: Verneinung, Bedingung, Frage, Bitte an den Athleten und Antwort
     "Die Erinnerung war nicht eingeplant — mein Fehler, die Absprache hätte da sein müssen.",
     "Ich melde mich gleich nochmal.",
     "Wie war's? [[antworten: Wade ruhig | Wade zieht kurz | Wade geschwollen, melde mich morgen]]",
+    // Pruefer-Befund 31.10.: Bitte an den Athleten und Saetze im Praesens
+    "Schreib dir heute Abend auf, wie sich die Wade anfühlt.",
+    "Ich erinnere dich: heute Abend Matchli.",
+    "Ich schreib dir hier den Plan für morgen zusammen: 45 Min locker.",
+    "Ich frage dich, weil morgen der Test ansteht.",
   ]) {
     assert.deepEqual(S.angekuendigteNachrichten(t, jetzt, ZONE), [], t);
   }
+});
+
+test("Nachricht: Uhrzeit am Satzende, Zielzeit, Wochenende und 'naechsten Freitag' (Pruefer-Befund 31.10.)", () => {
+  // Di 20.10., 11:00 Ortszeit
+  const di = "2026-10-20T09:00:00Z";
+  assert.equal(gedeckt("Die RPE-Frage kommt heute um 21.15.", di, [offen("2026-10-20T19:15:00Z")]), true);
+  assert.equal(gedeckt("Die RPE-Frage kommt heute um 21.15.", di, [offen("2026-10-20T16:00:00Z")]), false, "18:00 ist nicht 21.15");
+  // Ohne "heute": "21.15." ist kein Datum (Monat 15), die Uhrzeit gilt in den naechsten 36 Stunden.
+  assert.equal(gedeckt("Die RPE-Frage kommt um 21.15.", di, [offen("2026-10-20T19:15:00Z")]), true);
+  assert.equal(gedeckt("Melde mich morgen um 7.30.", di, []), true, "morgens traegt der Morgengruss (07:00)");
+  const ziel = S.angekuendigteNachrichten("Ich melde mich morgen nach dem Rennen mit deiner Zielzeit 1:15:00.", new Date(di), ZONE);
+  assert.equal(ziel[0].minuten, null, "1:15:00 ist keine Uhrzeit 15:00");
+  // "Am Wochenende" heisst Samstag und Sonntag, auch wenn das ueber 72 Stunden weg ist.
+  assert.equal(gedeckt("Am Wochenende melde ich mich wegen der Wade.", di, [offen("2026-10-24T08:00:00Z")]), true);
+  // Fr 23.10.: "naechsten Freitag" ist der 30.10., nicht heute.
+  const fr = S.angekuendigteNachrichten("Ich melde mich nächsten Freitag nach dem Training.", new Date("2026-10-23T09:00:00Z"), ZONE);
+  assert.deepEqual(fr[0].tage, ["2026-10-30"]);
 });
 
 // ── 3. RPE ─────────────────────────────────────────────────────────────────
@@ -187,8 +216,15 @@ test("RPE: welche Saetze eine Erfassung behaupten", () => {
   assert.deepEqual(werte("Match ist sauber drin: 90 Min ab 20:15, RPE 7 — zählt ab jetzt in die Trainingslast mit."), [7]);
   // Nur das RPE, nicht die Note fuer den Schlussteil.
   assert.deepEqual(werte("Erfasst: Fussballtraining, 90 Min, RPE 6/10, Schlussteil matchintensiv (8/10)."), [6]);
-  // "gestern" grenzt den Tag ein.
-  assert.deepEqual(S.behauptetesRpe("Das Vereinstraining von gestern ist erfasst und mit RPE 5 bewertet.", jetzt, ZONE)[0].tage, ["2026-10-01"]);
+  // Heute und gestern zaehlen immer, ein genannter Tag kommt dazu ("vorgestern").
+  assert.deepEqual(S.behauptetesRpe("Das Training von vorgestern ist erfasst und mit RPE 5 bewertet.", jetzt, ZONE)[0].tage.sort(), [
+    "2026-09-30",
+    "2026-10-01",
+    "2026-10-02",
+  ]);
+  // Robin 13.09.: ein Tag weiter hinten im Satz ersetzt heute nicht.
+  const robin = S.behauptetesRpe("Ich hab's festgehalten (RPE 5) — das passt zur kurzen Nacht plus das Spiel am Samstag.", new Date("2026-09-13T10:56:00Z"), ZONE);
+  assert.equal(S.rpeWiderspruch(robin, [{ date: "2026-09-13", title: "Lauf", rpe: 5 }, { date: "2026-09-12", title: "Fussballmatch", rpe: null }], ""), null);
   for (const t of [
     "Bei RPE 6 bin ich fast sicher, dass noch Luft drin war.",
     "Die 125er sind Referenz, kein Rekordversuch: RPE 7–8, sauberer Rücken, fertig.",
@@ -208,6 +244,34 @@ test("RPE: was der Athlet selbst nennt", () => {
   assert.deepEqual(S.rpeDesAthleten("90min gespielt und rpe würd ich sagen 5/10"), [5]);
   assert.deepEqual(S.rpeDesAthleten("rpe max 5/10 (15min laufschule) sonst 3/10").sort(), [3, 5]);
   assert.deepEqual(S.rpeDesAthleten("4:3 gewonnen, wintermeister"), []);
+  // Eine Note ohne "RPE" ist keine Anstrengung (Pruefer-Befund 31.10.).
+  assert.deepEqual(S.rpeDesAthleten("Schlaf 8/10, fühle mich gut"), []);
+});
+
+test("RPE: Fehlalarm-Klassen des Pruefers (31.10.) — mehrere Tage, Wochentag, Vorgabe, Bewertung des Athleten, MX-Teilwert", () => {
+  // Mo 26.10., 20:00 Ortszeit
+  const jetzt = new Date("2026-10-26T19:00:00Z");
+  const rpe = (t) => S.behauptetesRpe(t, jetzt, ZONE);
+  // Zwei Tage in einem Satz: beide zaehlen, und der Athlet nannte zwei Werte.
+  const zwei = rpe("Eingetragen: Fussball gestern RPE 6, Lauf heute RPE 3.");
+  assert.deepEqual(zwei.map((x) => x.wert), [6, 3]);
+  const beide = [
+    { date: "2026-10-25", title: "Fussball", rpe: 6 },
+    { date: "2026-10-26", title: "Lauf", rpe: 3 },
+  ];
+  assert.equal(S.rpeWiderspruch(zwei, beide, "Gestern Fussball rpe 6, heute Lauf eher 3"), null);
+  // "vom Samstag", am Montag gesagt: der Samstag zaehlt dazu.
+  const sa = rpe("Der Long Run vom Samstag ist mit RPE 6 erfasst.");
+  assert.ok(sa[0].tage.includes("2026-10-24"), sa[0].tage.join());
+  assert.equal(S.rpeWiderspruch(sa, [{ date: "2026-10-24", title: "Long Run", rpe: 6 }], ""), null);
+  // Keine Behauptung eines Eintrags:
+  for (const t of [
+    "Den Lauf am Dienstag hast du mit RPE 8 bewertet — das war zu hoch für eine lockere Einheit.",
+    "Eingetragen: Do 05.11. Schwelle 3×8 Min bei RPE 7.",
+    "Arm-Pump-RPE 8 ist festgehalten, die Griffkraft fiel um 12 %.",
+  ]) {
+    assert.deepEqual(rpe(t), [], t);
+  }
 });
 
 // ── 4. Werkzeug hat abgelehnt ──────────────────────────────────────────────
@@ -223,6 +287,11 @@ test("Ablehnung: was die Werkzeuge zurueckgeben, ein teilweiser Erfolg ist keine
     "Kein Wettkampf mit dieser id gefunden.",
     "RPE 12 liegt ausserhalb der Skala 1-10.",
     "Keine Operationen angegeben — nichts unternommen.",
+    // Pruefer-Befund 31.10.: die zwei Werkzeuge, deren Ablehnung nie erkannt wurde
+    "Nichts geändert — keine Operation hat gegriffen: 2026-10-20 liegt in der Vergangenheit — das Soll wird nicht mehr umgeschrieben.",
+    "Nichts geaendert. NICHT uebernommen, weil ausserhalb des physiologisch Moeglichen: ftpWatts 900.",
+    // "Nichts geändert" am Anfang gilt, auch wenn die Begruendung ein Erfolgswort traegt.
+    "Nichts geaendert. Der Wert bleibt wie hinterlegt: FTP 250 W.",
   ]) {
     assert.equal(S.istAblehnung(t), true, t);
   }
@@ -248,6 +317,41 @@ test("Ablehnung: Oscar 05.10. — dreimal abgelehnt, dann 'Erledigt' ist nachzuf
   assert.equal(S.behauptetErledigt("Kurz und ehrlich: Die 1:15 ist noch nicht gespeichert. Das Werkzeug hat dreimal abgelehnt."), null);
 });
 
+test("Ablehnung: die Vollzugsmeldung muss zum abgelehnten Werkzeug passen (Pruefer-Befund 31.10.)", () => {
+  const races = { name: "manage_races", text: "zeitbudget braucht zielSek (Zielzeit in Sekunden)." };
+  const essen = { name: "log_meal", text: "Erfasst: Pasta, 650 kcal. Tagessumme 1'450 kcal." };
+  const werkzeuge = (...e) => S.ablehnungWiderspruch(e[0], e.slice(1)).map((a) => a.werkzeug);
+  // Das Essen ist gespeichert, das Zeitbudget nicht — und die Antwort spricht nur vom Essen.
+  assert.deepEqual(werkzeuge("Eingetragen: Pasta, 650 kcal.", races, essen), []);
+  assert.deepEqual(werkzeuge("Eingetragen: Pasta, 650 kcal. Fürs Zeitbudget brauche ich noch die Zielzeit.", races, essen), []);
+  // Vom Zeitbudget als erledigt gesprochen: nachfassen.
+  assert.deepEqual(werkzeuge("Erledigt — das Zeitbudget ist hinterlegt, und die Pasta ist auch drin.", races, essen), ["manage_races"]);
+  // ... ausser die Antwort raeumt im selben Satz ein, dass etwas fehlt.
+  assert.deepEqual(werkzeuge("Das Zeitbudget ist eingetragen, nur die Zielzeit fehlt mir noch.", races), []);
+  // "Erledigt." ohne Thema: nur, wenn kein schreibendes Werkzeug gelungen ist.
+  assert.deepEqual(werkzeuge("Erledigt.", races), ["manage_races"]);
+  assert.deepEqual(werkzeuge("Erledigt.", races, essen), []);
+  // Ein Plan-Werkzeug, bei dem keine Operation griff:
+  const plan = { name: "edit_planned_workouts", text: "Nichts geändert — keine Operation hat gegriffen: 2026-10-20 liegt in der Vergangenheit." };
+  assert.deepEqual(werkzeuge("Erledigt, der Lauf ist auf Donnerstag verschoben.", plan), ["edit_planned_workouts"]);
+});
+
+test("Nachsatz: ist der Morgengruss aus, sagt der Satz das richtig", () => {
+  const aus = S.vonSichAusText({ an: false, zeit: null });
+  assert.equal(aus, "Ohne Einplanen kommt von dir nur eine Rueckmeldung, wenn eine aufgezeichnete Einheit hereinkommt (der Morgengruss ist bei ihm ausgeschaltet).");
+  assert.match(S.vonSichAusText({ an: true, zeit: "07:15" }), /^Ohne Einplanen kommen von dir nur der Morgengruss um 07:15 und eine Rueckmeldung/);
+  assert.match(S.vonSichAusText({ an: true, zeit: null }), /der Morgengruss nach dem Aufwachen/);
+});
+
+test("Abschluss-Aufruf: ein Werkzeug, das in allen Runden abgelehnt hat, steht als Hinweis davor", async () => {
+  const { mitAblehnungsHinweis } = await import("../lib/coachTools.ts");
+  const verlauf = [{ role: "user", content: "Trag 1:15 als Ziel ein" }];
+  assert.equal(mitAblehnungsHinweis(verlauf, [{ name: "manage_races", text: "Zeitbudget fuer Aqueduto hinterlegt: 1:15:00." }]), verlauf);
+  const mit = mitAblehnungsHinweis(verlauf, [{ name: "manage_races", text: "Zeitbudget nicht gespeichert: Summe geht nicht auf." }]);
+  assert.match(mit.at(-1).content, /In diesem Zug hat abgelehnt: manage_races \(«Zeitbudget nicht gespeichert: Summe geht nicht auf\.»\)/);
+  assert.match(mit.at(-1).content, /melde dafuer keinen Vollzug/);
+});
+
 // ── "10 von 10" ist nicht immer ein RPE (Robin, 08.10.) ─────────────────────
 
 test("log_training: ein hohes RPE, das nur als Note neben Stimmung steht, wird nicht gespeichert", () => {
@@ -260,6 +364,25 @@ test("log_training: ein hohes RPE, das nur als Note neben Stimmung steht, wird n
   // Niedrige Werte bremsen nichts, und ohne Note gibt es nichts zu vergleichen.
   assert.equal(empfindenStattAnstrengung(5, ["super gefühlt, 5/10"]), null);
   assert.equal(empfindenStattAnstrengung(10, ["super gefühlt"]), null);
+  // Pruefer-Befund 31.10.: "rpe9/10" ist ein RPE, ein Anstrengungswort in IRGENDEINEM
+  // Text gibt frei, "schwere Beine" zaehlt, und schlechte Stimmung ist keine Note.
+  assert.equal(empfindenStattAnstrengung(9, ["mega spiel, rpe9/10"]), null);
+  assert.equal(empfindenStattAnstrengung(9, ["mega Spiel, 9/10", "RPE 9/10, mega Spiel"]), null);
+  assert.equal(empfindenStattAnstrengung(9, ["schwere Beine, aber super Stimmung, 9/10"]), null);
+  assert.equal(empfindenStattAnstrengung(9, ["fühlte mich schlecht, 9/10"]), null);
+});
+
+test("edit_planned_workouts sagt 'Nichts geändert', wenn keine Operation griff — und bleibt sonst beim alten Kopf", async () => {
+  const { executePlanEditTool } = await import("../lib/planEditTool.ts");
+  const uid = await athlet();
+  const gestern = shiftIsoDate(todayIsoIn(ZONE), -1);
+  const vergangen = await executePlanEditTool(uid, { operations: [{ action: "set", date: gestern, title: "Lauf", detail: "45 Min locker" }] });
+  assert.match(vergangen, /^Nichts geändert — keine Operation hat gegriffen: .*liegt in der Vergangenheit/);
+  assert.equal(S.istAblehnung(vergangen), true);
+  const morgen = shiftIsoDate(todayIsoIn(ZONE), 1);
+  const gesetzt = await executePlanEditTool(uid, { operations: [{ action: "set", date: morgen, title: "Lauf", detail: "45 Min locker" }] });
+  assert.match(gesetzt, /^Direkt im Trainingsplan geändert/);
+  assert.equal(S.istAblehnung(gesetzt), false);
 });
 
 // ── Die Pruefung gegen den Stand ───────────────────────────────────────────
@@ -500,6 +623,19 @@ test("Oscar 05.10. nachgespielt: das Werkzeug lehnt ab, die Antwort sagt 'Erledi
   assert.equal((await getCoachTurn(uid)).nachfassGrund, "abgelehnt");
 });
 
+test("dreimal abgelehnt bis zur letzten Runde: der Abschluss-Aufruf bekommt den Hinweis (Pruefer-Befund 31.10.)", async () => {
+  const uid = await athlet();
+  const EHRLICH = "Das Level konnte ich nicht setzen — «fortgeschritten» gibt es nicht. Amateur oder Leistungssport?";
+  const nochmal = (k) => aufruf(`call_level_${k}`, "update_athlete_settings", { level: "fortgeschritten" });
+  modellAnfragen = [];
+  modellAntworten = [nochmal(1), nochmal(2), nochmal(3), { content: EHRLICH }];
+  const antwort = await askCoach(uid, "Stell mein Level auf fortgeschritten");
+  assert.equal(antwort, EHRLICH);
+  assert.equal(modellAnfragen.length, 4, "drei Werkzeug-Runden, dann der Abschluss-Aufruf");
+  assert.match(letzteNutzerNachricht(modellAnfragen[3]), /In diesem Zug hat abgelehnt: update_athlete_settings/);
+  assert.equal((await getCoachTurn(uid)).closingUsed, true);
+});
+
 test("Robin 08.10. nachgespielt: 'super gefühlt, 10 von 10' wird nicht als RPE 10 gespeichert — der Coach fragt nach", async () => {
   const uid = await athlet();
   const FRAGE = "Klingt nach einem guten Abend! Wie hart war das Training selbst, von 1 bis 10?";
@@ -544,5 +680,6 @@ test("beide Chat-Wege pruefen die Speicher-Behauptung (der Web-Chat hat keinen e
     assert.match(quelle, /\(planOffen \|\| essOffen \|\| skelett \|\| speicher\)/, datei);
     assert.match(quelle, /nachfassGrund\(\{ planOffen, essGrund, skelett, speicher \}\)/, datei);
     assert.match(quelle, /nachfassNotiz\(\{ planOffen, essGrund, skelett, speicher \}\)/, datei);
+    assert.match(quelle, /messages: mitAblehnungsHinweis\(withClosingRequest\(currentMessages\), werkzeugErgebnisse\)/, datei);
   }
 });

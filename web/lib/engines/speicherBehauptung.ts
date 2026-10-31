@@ -90,30 +90,39 @@ function zitat(satz: string): string {
 
 const MERK_VERB =
   "(?:festgehalten|hinterlegt|gespeichert|notiert|abgelegt|eingetragen|vermerkt|aufgenommen|uebernommen|abgespeichert|gesichert)";
+/**
+ * Nur die Woerter des Merkens. "eingetragen", "aufgenommen" und "hinterlegt"
+ * stehen auch beim Plan: "Hab mir das angeschaut und eingetragen", "Ist jetzt
+ * dauerhaft eingetragen: jeden Mi Matchli" (eine Wochenstruktur, kein
+ * Gedaechtnis) — Pruefer-Befund 31.10.
+ */
+const MERKEN = "(?:gemerkt|notiert|aufgeschrieben|vermerkt|gespeichert|festgehalten|gesichert)";
 const GEDAECHTNIS_ORT = "(?:im|ins|in meinem|in mein|in meinen) gedaechtnis";
 const GEMERKT: RegExp[] = [
   // "Gemerkt." "Alles gemerkt, …" "Ist gemerkt."
   /^(?:alles |ist |jetzt )?gemerkt\b/,
-  // "Das Abo hab ich mir gemerkt", "ich habe es mir gemerkt", "hab's mir dauerhaft gemerkt"
-  /\b(?:hab|habe|habs|hab's)\b[^.!?]{0,40}\bgemerkt\b/,
+  // "Das Abo hab ich mir gemerkt", "ich habe es mir gemerkt", "hab's mir dauerhaft gemerkt" —
+  // MIT "mir": "Ich habe gemerkt, dass dein Ruhepuls hoeher ist" heisst bemerkt.
+  // Und "Ich hab's mir notiert", "habe ich mir aufgeschrieben".
+  new RegExp(String.raw`\b(?:hab|habe|habs|hab's)\b[^.!?]{0,30}\bmir\b[^.!?]{0,30}\b${MERKEN}\b`),
   /\b(?:ist|sind) (?:jetzt |nun |so |fest )?gemerkt\b/,
   /\bmerke? ich mir\b/,
   /\bich merke? mir\b/,
-  // "Ich hab's mir notiert", "habe ich mir aufgeschrieben"
-  new RegExp(String.raw`\b(?:hab|habe|habs|hab's)\b[^.!?]{0,30}\bmir\b[^.!?]{0,30}\b(?:${MERK_VERB}|aufgeschrieben)\b`),
   // "Ich hab die Beobachtung notiert und schaue mit drauf" (Erich, 30.09.) —
   // nur mit einem Gegenstand, der ins Gedaechtnis gehoert. "Ich hab die
-  // Einheit notiert" ist ein Training, "dein Fruehstueck" eine Mahlzeit.
-  /\b(?:hab|habe)\b[^.!?]{0,12}\b(?:die|den|das|deine|deinen|dein)\s+(?:beobachtung|verlauf|stand|hinweis|info|wunsch|punkt|abmachung|absprache|vereinbarung|regel|vorgabe|vorliebe|rueckmeldung|korrektur)\w*\b[^.!?]{0,25}\b(?:notiert|festgehalten|vermerkt|gespeichert|aufgeschrieben)\b/,
+  // Einheit notiert" ist ein Training, "dein Fruehstueck" eine Mahlzeit,
+  // "deine Rueckmeldung" das Empfinden an einer Einheit (log_training).
+  /\b(?:hab|habe)\b[^.!?]{0,12}\b(?:die|den|das|deine|deinen|dein)\s+(?:beobachtung|verlauf|stand|hinweis|info|wunsch|punkt|abmachung|absprache|vereinbarung|regel|vorgabe|vorliebe)\w*\b[^.!?]{0,25}\b(?:notiert|festgehalten|vermerkt|gespeichert|aufgeschrieben)\b/,
   // "Mein Gedaechtnis merkt sich die Schreibweise auch fuers naechste Mal" (Robin, 30.09.)
   /\bgedaechtnis merkt sich\b/,
   // "Die Absprache ist jetzt im Gedaechtnis", "im Gedaechtnis festgehalten", "ins Gedaechtnis geschrieben"
   new RegExp(String.raw`\b(?:ist|sind|steht|stehen|liegt|liegen)\b[^.!?]{0,40}\b${GEDAECHTNIS_ORT}\b`),
   new RegExp(String.raw`\b${GEDAECHTNIS_ORT}\b[^.!?]{0,40}\b(?:${MERK_VERB}|geschrieben|aktualisiert|ergaenzt|korrigiert|angepasst)\b`),
   new RegExp(String.raw`\b(?:${MERK_VERB}|geschrieben|aktualisiert|ergaenzt|korrigiert|angepasst)\b[^.!?]{0,30}\b${GEDAECHTNIS_ORT}\b`),
-  // "Ist so hinterlegt, dauerhaft: …" (30.10.) und "dauerhaft gespeichert"
-  new RegExp(String.raw`\bdauerhaft\b[^.!?]{0,30}\b(?:${MERK_VERB}|gemerkt)\b`),
-  new RegExp(String.raw`\b(?:${MERK_VERB}|gemerkt)\b[^.!?]{0,15}\bdauerhaft\b`),
+  // "Ist so hinterlegt, dauerhaft: …" (30.10.) und "dauerhaft gespeichert" —
+  // ohne "eingetragen": das ist eine Wochenstruktur im Plan.
+  new RegExp(String.raw`\bdauerhaft\b[^.!?]{0,30}\b(?:${MERKEN}|hinterlegt)\b`),
+  new RegExp(String.raw`\b(?:${MERKEN}|hinterlegt)\b[^.!?]{0,15}\bdauerhaft\b`),
   // "Ich hab den Gedaechtnis-Eintrag korrigiert" (Erich, 10.09.) — das
   // Werkzeug kann nur anlegen und loeschen; eine Korrektur ist ein neuer Eintrag.
   /\bgedaechtnis-?eintra\w*\b[^.!?]{0,30}\b(?:korrigiert|angepasst|geaendert|aktualisiert|ergaenzt|ueberarbeitet|angelegt|festgehalten|gespeichert)\b/,
@@ -133,12 +142,18 @@ const GEMERKT_VERNEINT = new RegExp(
  * schon im Plan" bleibt eine Behauptung.
  */
 const GEMERKT_NICHT_JETZT = /\b(?:bereits|schon|ohnehin|laengst|du hast|hast du|hattest du|du hattest|merk dir|merke dir|gut gemerkt)\b/;
+/**
+ * Wer aus dem Gedaechtnis LIEST, behauptet nichts: "Wie im Gedaechtnis
+ * festgehalten: keine Doppel Di–Do". Und was das Skelett nennt, prueft
+ * pruefeSkelettBehauptung gegen den gespeicherten Stand.
+ */
+const GEDAECHTNIS_GELESEN = /\b(?:wie|laut) (?:im |in meinem |meinem )?gedaechtnis\b|skelett/;
 
 /** Der Satz, in dem die Antwort sagt, etwas sei im Gedaechtnis — oder null. */
 export function behauptetGemerkt(antwort: string): string | null {
   for (const satz of saetze(antwort)) {
     const n = normalisiere(satz);
-    if (n.includes("?") || GEMERKT_VERNEINT.test(n)) continue;
+    if (n.includes("?") || GEMERKT_VERNEINT.test(n) || GEDAECHTNIS_GELESEN.test(n)) continue;
     for (const r of GEMERKT) {
       const m = r.exec(n);
       if (!m) continue;
@@ -163,11 +178,20 @@ export const GEDAECHTNIS_VORLAUF_MS = 30 * 60_000;
 
 // ── 2. ANGEKUENDIGTE NACHRICHT ──────────────────────────────────────────────
 
+/**
+ * Was direkt hinter "frage dich", "schreibe dir", "erinnere dich" steht, wenn
+ * es JETZT geschieht: "Ich erinnere dich: heute Abend Matchli", "Ich schreib
+ * dir hier den Plan für morgen zusammen", "Ich frage dich, weil morgen der
+ * Test ansteht" (Pruefer-Befund 31.10.).
+ */
+const JETZT_DANACH = String.raw`(?!\s*[,:]|\s+(?:hier|jetzt|gleich|kurz|nur|direkt|lieber|ehrlich|mal|das|dies|daran|an|unten|zusammen)\b)`;
 const ANKUENDIGUNG: RegExp[] = [
+  // "mich" ist immer der Coach — "Melde mich morgen Abend" (05.10.) hat kein "ich".
   /\b(?:ich )?meld(?:e)? (?:ich )?mich\b/,
-  /\b(?:ich )?(?:frage|frag) (?:ich )?dich\b/,
-  /\b(?:ich )?(?:schreibe|schreib) (?:ich )?dir\b/,
-  /\b(?:ich )?(?:erinnere|erinner) (?:ich )?dich\b/,
+  // "frag dich", "schreib dir", "erinnere dich" ohne "ich" ist eine Bitte an den Athleten.
+  new RegExp(String.raw`\b(?:ich (?:frage|frag) dich|(?:frage|frag) ich dich)\b${JETZT_DANACH}`),
+  new RegExp(String.raw`\b(?:ich (?:schreibe|schreib) dir|(?:schreibe|schreib) ich dir)\b${JETZT_DANACH}`),
+  new RegExp(String.raw`\b(?:ich (?:erinnere|erinner) dich|(?:erinnere|erinner) ich dich)\b${JETZT_DANACH}`),
   /\b(?:hake|hak) ich\b[^.!?]{0,20}\bnach\b/,
   /\bich (?:hake|hak)\b[^.!?]{0,20}\bnach\b/,
   // "die Erinnerung kommt um 21:15", "morgen um 8 geht der Wochenendcheck raus", "der Wade-Check ist eingeplant"
@@ -211,40 +235,65 @@ export type Ankuendigung = {
   morgens: boolean;
 };
 
-/** Uhrzeit eines Satzes: "21:15", "21.15 Uhr", "um 8 Uhr" — nicht "14.11." und nicht "4:05/km". */
+/**
+ * Uhrzeit eines Satzes: "21:15", "21.15 Uhr", "um 21.15." am Satzende, "um 8
+ * Uhr" — nicht "14.11.", nicht "4:05/km" und nicht die "15:00" in "1:15:00".
+ */
 function uhrzeitIn(n: string): number | null {
-  const hm = /\b([01]?\d|2[0-3])[:.]([0-5]\d)\b(?![.:/\d])/.exec(n);
-  if (hm) return Number(hm[1]) * 60 + Number(hm[2]);
+  for (const hm of n.matchAll(/(?<![:\d.])\b([01]?\d|2[0-3])[:.]([0-5]\d)\b(?![:/\d]|\.\d)/g)) {
+    const i = hm.index ?? 0;
+    // Ein Punkt dahinter ist ein Datum ("14.11."), ausser es steht "um" davor
+    // ("Die RPE-Frage kommt um 21.15.") oder der Doppelpunkt trennt (21:15.).
+    if (n[i + hm[0].length] === "." && !hm[0].includes(":") && !/\bum\s*$/.test(n.slice(0, i))) continue;
+    return Number(hm[1]) * 60 + Number(hm[2]);
+  }
   const um = /\bum ([01]?\d|2[0-3]) uhr\b/.exec(n);
   return um ? Number(um[1]) * 60 : null;
+}
+
+/** Ein Kalendertag, der wirklich existiert — "21.15." (eine Uhrzeit am Satzende) ist keiner. */
+function gueltigerTag(jahr: number, monat: number, tag: number): boolean {
+  if (monat < 1 || monat > 12 || tag < 1) return false;
+  return tag <= new Date(Date.UTC(jahr, monat, 0)).getUTCDate();
+}
+
+/** Ein Wochentag-Kuerzel als naechster Tag ab heute — mit "naechsten"/"kommenden" davor nie heute. */
+function naechsterWochentag(k: string, heute: string, nichtHeute: boolean): string | null {
+  for (let i = nichtHeute ? 1 : 0; i < 8; i++) {
+    const iso = shiftIsoDate(heute, i);
+    if (weekdayShortZurich(iso) === k) return iso;
+  }
+  return null;
 }
 
 /** Die genannten Tage als ISO-Datum in der Zone des Athleten. */
 function tageIn(satz: string, n: string, heute: string): string[] {
   const tage = new Set<string>();
   if (/\buebermorgen\b/.test(n)) tage.add(shiftIsoDate(heute, 2));
-  if (/\bmorgen\b/.test(n.replace(/\bam morgen\b/g, ""))) tage.add(shiftIsoDate(heute, 1));
+  if (/\bmorgen\b/.test(n.replace(/\bam morgen\b/g, "").replace(/\buebermorgen\b/g, ""))) tage.add(shiftIsoDate(heute, 1));
   if (/\bheute\b/.test(n)) tage.add(heute);
+  // "Am Wochenende melde ich mich" — Samstag und Sonntag.
+  if (/\bwochenende\b/.test(n)) {
+    for (const k of ["Sa", "So"]) {
+      const iso = naechsterWochentag(k, heute, false);
+      if (iso) tage.add(iso);
+    }
+  }
   const jahr = Number(heute.slice(0, 4));
   for (const d of n.matchAll(/\b(\d{1,2})\.(\d{1,2})\.(?!\d)/g)) {
+    if (!gueltigerTag(jahr, Number(d[2]), Number(d[1]))) continue;
     const kandidat = `${jahr}-${d[2].padStart(2, "0")}-${d[1].padStart(2, "0")}`;
     // Ein Datum, das schon lange vorbei ist, meint das naechste Jahr.
     tage.add(kandidat < shiftIsoDate(heute, -60) ? `${jahr + 1}${kandidat.slice(4)}` : kandidat);
   }
-  const kuerzel = [
-    ...Object.keys(TAG_NAME)
-      .filter((t) => new RegExp(`\\b${t}\\b`).test(n))
-      .map((t) => TAG_NAME[t]),
-    ...[...satz.matchAll(new RegExp(KUERZEL.source, "g"))].map((m) => m[1]),
-  ];
-  for (const k of kuerzel) {
-    for (let i = 0; i < 7; i++) {
-      const iso = shiftIsoDate(heute, i);
-      if (weekdayShortZurich(iso) === k) {
-        tage.add(iso);
-        break;
-      }
-    }
+  for (const [name, k] of Object.entries(TAG_NAME)) {
+    const m = new RegExp(`(\\b(?:naechste[nr]?|kommende[nr]?)\\s+)?\\b${name}\\b`).exec(n);
+    const iso = m ? naechsterWochentag(k, heute, !!m[1]) : null;
+    if (iso) tage.add(iso);
+  }
+  for (const m of satz.matchAll(new RegExp(KUERZEL.source, "g"))) {
+    const iso = naechsterWochentag(m[1], heute, false);
+    if (iso) tage.add(iso);
   }
   return [...tage];
 }
@@ -324,30 +373,68 @@ const RPE_VOLLZUG = new RegExp(String.raw`\b${RPE_VOLLZUG_WORT}\b|\b(?:ist|sind|
  * Erich 02.10.) verneint die Erfassung nicht.
  */
 const RPE_VERNEINT = new RegExp(String.raw`\b(?:nicht|nie|kein|keine)\b[^.!?]{0,15}\b${RPE_VOLLZUG_WORT}\b`);
-const RPE_WERT = /\brpe\s*[:=]?\s*(10|[1-9])(?!\d|[.,]\d|\s*(?:[-–]|bis)\s*\d)(?:\s*(?:\/|von)\s*10\b)?/g;
+// Nicht hinter einem Bindestrich: "Arm-Pump-RPE 8" ist ein MX-Teilwert (16.4.6).
+const RPE_WERT = /(?<![-\w])rpe\s*[:=]?\s*(10|[1-9])(?!\d|[.,]\d|\s*(?:[-–]|bis)\s*\d)(?:\s*(?:\/|von)\s*10\b)?/g;
+/**
+ * Was kein Eintrag ist (Pruefer-Befund 31.10.): eine Vorgabe ("Eingetragen:
+ * Do 05.11. Schwelle 3×8 Min bei RPE 7"), und was der Athlet selbst bewertet
+ * hat ("Den Lauf am Dienstag hast du mit RPE 8 bewertet").
+ */
+const RPE_KEIN_EINTRAG = /\b(?:bei|max|maximal|ziel|ziel-|um|unter|ueber)\s*rpe\b|\brpe\s*(?:um|max|maximal|bis|unter|von etwa|ca)\b|\b(?:hast du|du hast|hattest du|du hattest)\b/;
 
 export type RpeBehauptung = {
   satz: string;
   wert: number;
-  /** Welche Tage gemeint sein koennen (Ortszeit) — ohne Angabe heute und gestern. */
+  /** Welche Tage gemeint sein koennen (Ortszeit): heute, gestern und jeder genannte. */
   tage: string[];
   /** Heute in der Zone des Athleten — fuer "heute"/"gestern" im Nachsatz. */
   heute: string;
 };
+
+/** Ein Wochentag-Kuerzel als letzter Tag bis heute: "Long Run vom Samstag", am Montag gesagt. */
+function letzterWochentag(k: string, heute: string): string {
+  for (let i = 0; i < 7; i++) {
+    const iso = shiftIsoDate(heute, -i);
+    if (weekdayShortZurich(iso) === k) return iso;
+  }
+  return heute;
+}
+
+/**
+ * Die Tage, die ein RPE-Satz meinen kann: heute und gestern IMMER, dazu jeder
+ * genannte ("Long Run vom Samstag", Wochentage und Daten rueckwaerts). Ein
+ * genannter Tag ersetzt heute und gestern nicht — "RPE 5 festgehalten … plus
+ * das Spiel am Samstag" (Robin, 13.09.) meinte den Lauf von heute. Ein Datum
+ * in der Zukunft heisst: es ist eine Vorgabe im Plan, kein Eintrag (null).
+ */
+function rpeTage(satz: string, n: string, heute: string): string[] | null {
+  const tage = new Set<string>([heute, shiftIsoDate(heute, -1)]);
+  if (/\bvorgestern\b/.test(n)) tage.add(shiftIsoDate(heute, -2));
+  if (/\bgestern\b/.test(n.replace(/\bvorgestern\b/g, ""))) tage.add(shiftIsoDate(heute, -1));
+  if (/\bheute\b/.test(n)) tage.add(heute);
+  const jahr = Number(heute.slice(0, 4));
+  for (const d of n.matchAll(/\b(\d{1,2})\.(\d{1,2})\.(?!\d)/g)) {
+    if (!gueltigerTag(jahr, Number(d[2]), Number(d[1]))) continue;
+    const iso = `${jahr}-${d[2].padStart(2, "0")}-${d[1].padStart(2, "0")}`;
+    if (iso > heute) return null;
+    tage.add(iso);
+  }
+  // Ein "morgen" im Satz macht ihn nicht zur Vorgabe: "RPE 3 ist notiert —
+  // der Long Run morgen ist nicht vorbelastet" (Erich, 02.10.) war ein Eintrag.
+  for (const [name, k] of Object.entries(TAG_NAME)) if (new RegExp(`\\b${name}\\b`).test(n)) tage.add(letzterWochentag(k, heute));
+  for (const m of satz.matchAll(new RegExp(KUERZEL.source, "g"))) tage.add(letzterWochentag(m[1], heute));
+  return [...tage];
+}
 
 export function behauptetesRpe(antwort: string, jetzt: Date, zone: string): RpeBehauptung[] {
   const heute = zonenTeile(jetzt, zone).iso;
   const out: RpeBehauptung[] = [];
   for (const satz of saetze(antwort)) {
     const n = normalisiere(satz);
-    if (!RPE_VOLLZUG.test(n) || KEINE_AUSSAGE.test(n) || RPE_VERNEINT.test(n) || /\b(?:melde dich|meld dich)\b/.test(n)) continue;
-    const tage = /\bvorgestern\b/.test(n)
-      ? [shiftIsoDate(heute, -2)]
-      : /\bgestern\b/.test(n)
-        ? [shiftIsoDate(heute, -1)]
-        : /\bheute\b/.test(n)
-          ? [heute]
-          : [heute, shiftIsoDate(heute, -1)];
+    if (!RPE_VOLLZUG.test(n) || KEINE_AUSSAGE.test(n) || RPE_VERNEINT.test(n) || RPE_KEIN_EINTRAG.test(n)) continue;
+    if (/\b(?:melde dich|meld dich)\b/.test(n)) continue;
+    const tage = rpeTage(satz, n, heute);
+    if (!tage) continue;
     for (const m of n.matchAll(RPE_WERT)) out.push({ satz: zitat(satz), wert: Number(m[1]), tage, heute });
   }
   return out;
@@ -355,11 +442,14 @@ export function behauptetesRpe(antwort: string, jetzt: Date, zone: string): RpeB
 
 /**
  * Die RPE-Werte, die der Athlet selbst nennt: "rpe 4/10", "rpe4:10",
- * "Rpe:2/10", "rpe würd ich sagen 5/10", "Rpe 6-7" (beide), "3/10".
+ * "Rpe:2/10", "rpe würd ich sagen 5/10", "Rpe 6-7" (beide), "3/10" — Noten
+ * wie "3/10" nur, wenn er im selben Text "RPE" schreibt: "Schlaf 8/10" ist
+ * kein RPE (Pruefer-Befund 31.10.).
  */
 export function rpeDesAthleten(text: string): number[] {
   const n = normalisiere(text);
   const werte = new Set<number>();
+  if (!/\brpe(?![a-z])/.test(n)) return [];
   // Ohne \b hinter "rpe": "rpe4:10" hat zwischen e und 4 keine Wortgrenze.
   for (const m of n.matchAll(/\brpe(?![a-z])[^0-9\n]{0,25}?(10|[1-9])(?!\d)(?:\s*[-–]\s*(10|[1-9])(?!\d))?/g)) {
     werte.add(Number(m[1]));
@@ -392,10 +482,13 @@ export function rpeWiderspruch(
   athletenText: string,
 ): RpeWiderspruch | null {
   const athlet = rpeDesAthleten(athletenText);
+  // Gegen den Athleten nur, wenn beide genau EINEN Wert nennen: bei "Fussball
+  // gestern RPE 6, heute Lauf eher 3" ist nicht sicher, welcher Wert wohin gehoert.
+  const eindeutig = athlet.length === 1 && behauptet.length === 1;
   for (const b of behauptet) {
     const anDenTagen = einheiten.filter((e) => b.tage.includes(e.date));
     const gespeichert = anDenTagen.some((e) => e.rpe === b.wert);
-    const gegenAthlet = athlet.length > 0 && !athlet.includes(b.wert);
+    const gegenAthlet = eindeutig && athlet[0] !== b.wert;
     if (!gespeichert || gegenAthlet) {
       return { satz: b.satz, wert: b.wert, tage: b.tage, heute: b.heute, einheiten: anDenTagen, athlet: gegenAthlet ? athlet : [] };
     }
@@ -435,8 +528,8 @@ export const SCHREIBENDE_WERKZEUGE = [
  * gesammelt ueber alle schreibenden Werkzeuge (31.10.2026).
  */
 const ABLEHNUNG: RegExp[] = [
-  /\bnicht (?:gespeichert|speichern|getauscht|erstellt|angelegt|eingetragen|gesetzt|eingeplant)\b/i,
-  /\bnichts (?:geändert|geaendert|gelöscht|geloescht|erfasst|eingetragen|unternommen|gespeichert|eingeplant|festzuhalten|einzutragen|zu tauschen)\b/i,
+  /\bnicht (?:gespeichert|speichern|getauscht|erstellt|angelegt|eingetragen|gesetzt|eingeplant|uebernommen|übernommen)\b/i,
+  /\bnichts (?:geändert|geaendert|gelöscht|geloescht|erfasst|eingetragen|unternommen|gespeichert|eingeplant|festzuhalten|einzutragen|zu tauschen|verschoben|zu verschieben|zu löschen|zu loeschen|festgehalten)\b/i,
   /\bkonnten? (?:ich )?(?:nicht|keine)\b[^.]{0,30}\b(?:gespeichert|eingetragen|angelegt|berechnet|gesetzt|erstellt|lesen|gelesen)\b/i,
   /\babgelehnt\b|\bfehlgeschlagen\b|\bgescheitert\b/i,
   /^(?:Fehler bei "|Unbekannte|Ohne\b|Welche\b|Ich brauche\b)/i,
@@ -448,12 +541,23 @@ const ABLEHNUNG: RegExp[] = [
   /\bin der nachtruhe\b|\bin der vergangenheit\b|\bhoechstens eine pro tag\b|\bnimm (?:erst eine|sie)\b[^.]{0,30}\bzurueck\b|\bschon \d+ nachrichten eingeplant\b|\bplane ich nichts\b|\bzu lang\b|\bnicht verbunden\b/i,
 ];
 const ABLEHNUNG_ALLE = new RegExp(ABLEHNUNG.map((r) => `(?:${r.source})`).join("|"), "gim");
-/** Was trotz einer Ablehnung gespeichert wurde ("Einstellungen aktualisiert: …. ABGELEHNT: …"). */
+/**
+ * Was trotz einer Ablehnung gespeichert wurde ("Einstellungen aktualisiert: …. ABGELEHNT: …").
+ * "übernommen" ohne \b davor: vor einem Umlaut ist in JavaScript keine Wortgrenze.
+ */
 const ERFOLG =
-  /\b(?:aktualisiert|eingetragen|erfasst|gespeichert|gelöscht|geloescht|korrigiert|eingeplant|gemerkt|hinterlegt|fixiert|angelegt|verschoben|festgehalten|übernommen|uebernommen|erstellt|getauscht|geändert|geaendert|gesetzt|entfernt)\b/i;
+  /\b(?:aktualisiert|eingetragen|erfasst|gespeichert|gelöscht|geloescht|korrigiert|eingeplant|gemerkt|hinterlegt|fixiert|angelegt|verschoben|festgehalten|uebernommen|erstellt|getauscht|geändert|geaendert|gesetzt|entfernt)\b|übernommen/i;
+/**
+ * Das Werkzeug sagt selbst als Erstes, dass nichts geaendert ist: so beginnen
+ * edit_planned_workouts (wenn keine Operation griff) und
+ * update_performance_settings ("Nichts geaendert. NICHT uebernommen, weil …").
+ * Was danach steht, ist die Begruendung, kein Teilerfolg.
+ */
+const NICHTS_GEAENDERT = /^\s*nichts (?:im trainingsplan )?(?:geändert|geaendert)\b/i;
 
 /** Hat dieser Aufruf nichts gespeichert? Ein teilweiser Erfolg zaehlt nicht als Ablehnung. */
 export function istAblehnung(text: string): boolean {
+  if (NICHTS_GEAENDERT.test(text)) return true;
   if (!ABLEHNUNG.some((r) => r.test(text))) return false;
   return !ERFOLG.test(text.replace(ABLEHNUNG_ALLE, " "));
 }
@@ -479,24 +583,88 @@ const ERLEDIGT = [
 ];
 /** Die Antwort sagt selbst, dass etwas nicht ging — dann stimmt sie. */
 const SAGT_FEHLSCHLAG =
-  /\bnicht gespeichert\b|\bnoch nicht\b|\bnicht geklappt\b|\babgelehnt\b|\bging nicht\b|\bgeht nicht\b|\bkonnte ich nicht\b|\bfehlgeschlagen\b|\bhat nicht\b|\bnicht moeglich\b/;
+  /\bnicht gespeichert\b|\bnoch nicht\b|\bnicht geklappt\b|\babgelehnt\b|\b(?:ging|geht) (?:leider |so )?nicht\b|\bkonnte ich (?:leider |es |das )?nicht\b|\bfehlgeschlagen\b|\bgescheitert\b|\bhat (?:leider )?nicht\b|\bnicht moeglich\b|\bfehlt (?:mir )?noch\b|\bbrauche? ich noch\b|\bnicht (?:uebernommen|eingetragen|gesetzt|angelegt)\b/;
 
-/** Der Satz, in dem die Antwort Vollzug meldet — oder null, wenn sie einen Fehlschlag einraeumt. */
+/** Die Saetze, in denen die Antwort Vollzug meldet — keine, wenn sie einen Fehlschlag einraeumt. */
+function erledigtSaetze(antwort: string): { satz: string; n: string }[] {
+  if (SAGT_FEHLSCHLAG.test(normalisiere(antwort))) return [];
+  return saetze(antwort)
+    .map((satz) => ({ satz, n: normalisiere(satz) }))
+    .filter(({ n }) => ERLEDIGT.some((r) => r.test(n)) && !KEINE_AUSSAGE.test(n));
+}
+
+/** Der erste Satz, in dem die Antwort Vollzug meldet — oder null. */
 export function behauptetErledigt(antwort: string): string | null {
-  if (SAGT_FEHLSCHLAG.test(normalisiere(antwort))) return null;
-  for (const satz of saetze(antwort)) {
-    const n = normalisiere(satz);
-    if (!ERLEDIGT.some((r) => r.test(n)) || KEINE_AUSSAGE.test(n)) continue;
-    return zitat(satz);
-  }
-  return null;
+  const s = erledigtSaetze(antwort)[0];
+  return s ? zitat(s.satz) : null;
+}
+
+/**
+ * Wovon ein Werkzeug handelt — damit "Eingetragen: Pasta, 650 kcal" nicht
+ * fuer ein abgelehntes Zeitbudget nachgefasst wird (Pruefer-Befund 31.10.).
+ * Woerter nach der Normalisierung (ae/oe/ue).
+ */
+const THEMA: Record<string, RegExp> = {
+  edit_planned_workouts: /\b(?:plan|trainingsplan|einheit|training|lauf|longrun|intervall|schwelle|kraft|ruhetag|verschoben|gestrichen|tausch|session|ausfahrt|uhr)/,
+  update_training_plan: /\b(?:plan|trainingsplan|neuplanung|neu geplant|woche)/,
+  manage_races: /\b(?:wettkampf|rennen|race|zeitbudget|zielzeit|taktik|resultat|marathon|turnier|match|spiel)/,
+  update_athlete_settings: /\b(?:einstellung|level|saisonziel|ziel|sportart|antwortlaenge|auftreten|morgengruss|skelett|zeitzone|geburt|koerpergroesse|trainingsansatz|wohnort|vorliebe|rahmen)/,
+  update_performance_settings: /\b(?:ftp|schwelle|lthr|zone|watt|pace|leistung|cp\b|stryd)/,
+  log_training: /\b(?:einheit|training|rpe|lauf|empfinden|dauer|minuten|fussball|kraft|match|spiel)/,
+  log_meal: /\b(?:kcal|mahlzeit|essen|fruehstueck|mittag|abendessen|znacht|snack|protein|kohlenhydrat)/,
+  log_health_metric: /\b(?:ruhepuls|hrv|schlaf|gewicht|stress|zyklus|muedigkeit|muskelkater|motivation)/,
+  manage_memory: /\b(?:gedaechtnis|gemerkt|merk|notiert)/,
+  schedule_message: /\b(?:erinnerung|nachricht|melde|rueckfrage|nachfrage|frage dich)/,
+  manage_nutrition_targets: /\b(?:kalorien|kcal|bedarf|makro|ernaehrungsziel)/,
+  manage_meal_plan: /\b(?:essplan|ernaehrungsplan|wochenplan|einkaufsliste|gericht|pdf)/,
+  manage_calendar: /\b(?:kalender|termin)/,
+  manage_day_blocks: /\b(?:arbeit|termin|tagesachse|block|belegt)/,
+  edit_strava_description: /\b(?:strava|beschreibung)/,
+  push_workout_to_watch: /\b(?:uhr|garmin|workout|push)/,
+};
+
+/**
+ * Welche abgelehnten Werkzeuge die Antwort trotzdem als erledigt ausgibt.
+ *
+ * Ein Vollzugssatz zaehlt fuer ein abgelehntes Werkzeug, wenn er von dessen
+ * Thema spricht — oder wenn er von keinem Thema spricht ("Erledigt.") und in
+ * diesem Zug KEIN schreibendes Werkzeug gelungen ist.
+ */
+export function ablehnungWiderspruch(antwort: string, ergebnisse: readonly WerkzeugErgebnis[]): { werkzeug: string; grund: string }[] {
+  const abgelehnt = abgelehnteWerkzeuge(ergebnisse);
+  if (abgelehnt.length === 0) return [];
+  const saetzeMitVollzug = erledigtSaetze(antwort);
+  if (saetzeMitVollzug.length === 0) return [];
+  const geschrieben = new Set(ergebnisse.filter((e) => SCHREIBENDE_WERKZEUGE.includes(e.name)).map((e) => e.name));
+  const nurAbgelehnte = [...geschrieben].every((w) => abgelehnt.some((a) => a.werkzeug === w));
+  return abgelehnt.filter((a) =>
+    saetzeMitVollzug.some(({ n }) => {
+      if (THEMA[a.werkzeug]?.test(n)) return true;
+      const irgendeinThema = Object.values(THEMA).some((r) => r.test(n));
+      return !irgendeinThema && nurAbgelehnte;
+    }),
+  );
+}
+
+/**
+ * Fuer den Abschluss-Aufruf nach der letzten Werkzeug-Runde: dort gibt es
+ * keine Nachfass-Runde mehr (Pruefer-Befund 31.10.: "manage_races lehnt in
+ * drei Runden ab" endet genau dort). Ein Hinweis davor, kein Nachsatz danach.
+ */
+export function ablehnungsHinweis(ergebnisse: readonly WerkzeugErgebnis[]): string | null {
+  const abgelehnt = abgelehnteWerkzeuge(ergebnisse);
+  if (abgelehnt.length === 0) return null;
+  return (
+    `[System] In diesem Zug hat abgelehnt: ${abgelehnt.map((a) => `${a.werkzeug} («${a.grund}»)`).join(", ")}. ` +
+    "Gespeichert ist davon nichts. Sag dem Athleten ehrlich, was nicht geklappt hat und was noch fehlt — melde dafuer keinen Vollzug."
+  );
 }
 
 // ── DER NACHSATZ ────────────────────────────────────────────────────────────
 
 export type SpeicherWiderspruch = {
   gedaechtnis?: { satz: string };
-  nachricht?: { satz: string; offen: string[]; morgengruss: string };
+  nachricht?: { satz: string; offen: string[]; vonSichAus: string };
   rpe?: RpeWiderspruch;
   abgelehnt?: { werkzeug: string; grund: string }[];
 };
@@ -519,9 +687,11 @@ export function offeneListe(offen: readonly OffeneNachricht[], jetzt: Date, zone
     });
 }
 
-export function morgengrussText(m: Morgengruss): string {
-  if (!m.an) return "der Morgengruss ist bei ihm ausgeschaltet";
-  return m.zeit ? `der Morgengruss um ${m.zeit}` : "der Morgengruss nach dem Aufwachen";
+/** Was der Coach ohne Einplanen von sich aus schickt — als ganzer Satz fuer den Nachsatz. */
+export function vonSichAusText(m: Morgengruss): string {
+  const rueckmeldung = "eine Rueckmeldung, wenn eine aufgezeichnete Einheit hereinkommt";
+  if (!m.an) return `Ohne Einplanen kommt von dir nur ${rueckmeldung} (der Morgengruss ist bei ihm ausgeschaltet).`;
+  return `Ohne Einplanen kommen von dir nur ${m.zeit ? `der Morgengruss um ${m.zeit}` : "der Morgengruss nach dem Aufwachen"} und ${rueckmeldung}.`;
 }
 
 /** Die Teile des Nachsatzes — was gilt, wenn nichts zu tun ist, haengt nachfassen.ts an. */
@@ -538,7 +708,7 @@ export function speicherNachfassHinweis(w: SpeicherWiderspruch): string {
     teile.push(
       `[System] Deine Antwort kuendigt eine Nachricht an («${w.nachricht.satz}») — eingeplant ist dafuer keine. ` +
         `Offen geplant: ${w.nachricht.offen.length > 0 ? w.nachricht.offen.join(", ") : "nichts"}. ` +
-        `Ohne Einplanen kommen von dir nur ${w.nachricht.morgengruss} und eine Rueckmeldung, wenn eine aufgezeichnete Einheit hereinkommt. ` +
+        `${w.nachricht.vonSichAus} ` +
         "Soll die Nachricht kommen, plane sie jetzt mit schedule_message (operation plan); sonst darf die Antwort sie nicht zusagen.",
     );
   }
@@ -551,8 +721,9 @@ export function speicherNachfassHinweis(w: SpeicherWiderspruch): string {
     teile.push(
       `[System] Deine Antwort sagt, RPE ${r.wert} sei erfasst («${r.satz}») — gespeichert ist: ${stand}. ` +
         (r.athlet.length > 0 ? `Der Athlet hat selbst RPE ${r.athlet.join(" bzw. ")} genannt — sein Wert gilt. ` : "") +
-        "RPE haelt nur log_training fest: 'rate' mit date und title (oder activityId) einer aufgezeichneten Einheit, sonst 'add' mit rpe. " +
-        "Trag es jetzt ein, oder die Antwort darf keine Erfassung behaupten.",
+        "RPE haelt nur log_training fest: 'rate' mit date und title (oder activityId) einer aufgezeichneten Einheit; " +
+        "mit 'add' legst du nur eine Einheit an, die der Athlet wirklich gemacht hat. Trag es jetzt ein, oder die Antwort darf keine Erfassung behaupten. " +
+        "Meinte deine Aussage eine Einheit an einem anderen Tag, eine Vorgabe oder einen Wert, der schon gespeichert war, stimmt sie so.",
     );
   }
   for (const a of w.abgelehnt ?? []) {

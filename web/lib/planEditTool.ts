@@ -195,6 +195,12 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   // jeden Tag, nicht nur uhr-taugliche — ein geloeschter Tag muss dort ebenso
   // verschwinden wie eine neue Einheit erscheinen muss.
   let planGeaendert = false;
+  // Eine Rueckmeldung ('mark') aendert den Planinhalt nicht, ist aber
+  // gespeichert. Griff weder sie noch eine Aenderung, sagt das Ergebnis
+  // "Nichts geändert" — sonst begann es auch dann mit "Direkt im
+  // Trainingsplan geändert", wenn jede Operation scheiterte, und das Nachfassen
+  // (lib/engines/speicherBehauptung.ts) sah die Ablehnung nie.
+  let markiert = false;
 
   // ── DAS WISSENSCHAFTSDOKUMENT GILT AUCH FUER EINZELNE TAGE ────────────────
   //
@@ -279,6 +285,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
           ? `${date}: Rückmeldung zurückgenommen, wird wieder aus den Aktivitäten abgeleitet.`
           : `${date}: als "${outcome}" festgehalten${op.outcomeNote ? ` (${op.outcomeNote.trim()})` : ""}.`,
       );
+      markiert = true;
       continue;
     }
 
@@ -687,7 +694,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const verstoesse = await vereinbarungenVerletzt(userId, operations);
   const krank = await krankheitsWarnung(userId, operations);
   return (
-    `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}` +
+    (planGeaendert || markiert
+      ? `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}`
+      : `Nichts geändert — keine Operation hat gegriffen: ${results.join(" ")}`) +
     (verstoesse ? `\n\nACHTUNG, gegen eine feste Vereinbarung aus dem Wochenskelett:\n${verstoesse}\nKorrigier das in dieser Antwort, oder sag ihm ausdruecklich, dass es gegen die Abmachung geht und warum.` : "") +
     (krank ? `\n\n${krank}` : "") +
     (neuerStand ? `\n\n${FRISCHER_STAND_KOPF}\n${neuerStand}` : "")

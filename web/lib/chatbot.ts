@@ -37,7 +37,16 @@ import {
 import type { WerkzeugErgebnis } from "./engines/speicherBehauptung";
 import { speicherStandFuer } from "./speicherStand";
 import { FORMAT_KURZ } from "./textFormat";
-import { appendUserNote, coachTools, dispatchMitBeilagen, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
+import {
+  appendUserNote,
+  coachTools,
+  dispatchMitBeilagen,
+  TRUNCATION_HINT,
+  withClosingRequest,
+  mitAblehnungsHinweis,
+  merkeVerbrauch,
+  zaehleAufruf,
+} from "./coachTools";
 import { mitBeilagen } from "./chatMarker";
 import { begrenzeVerlauf, toAlternatingMessages } from "./conversation";
 import { WERKZEUG_AUSFALL_HINWEIS } from "./coach";
@@ -775,7 +784,9 @@ ${ernaehrungOut.text}</jetzt>` },
         tools: coachTools(verbundeneApps),
         toolChoice: { type: "none" as const },
         system: systemBlocks,
-        messages: withClosingRequest(currentMessages),
+        // Hier gibt es keine Nachfass-Runde mehr: hat ein Werkzeug in allen
+        // Runden abgelehnt, steht das vor der Antwort (ablehnungsHinweis).
+        messages: mitAblehnungsHinweis(withClosingRequest(currentMessages), werkzeugErgebnisse),
       });
       merkeVerbrauch(turnLog, closing.usage);
       await protokolliereNutzung({ userId, model: closing.model, label: "chat", usage: closing.usage, fallbackFrom: closing.rueckfall ? routing.model : null, fallbackGrund: closing.rueckfallGrund ?? null, provider: closing.provider, durationMs: closing.dauerMs, ...(closing.provider === "anthropic" ? { cacheTtl: "1h" as const } : {}) });

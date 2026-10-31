@@ -124,24 +124,25 @@ export const TRAINING_LOG_TOOL: Anthropic.Tool = {
 // ohne ein Wort fuer Anstrengung steht, wird deshalb nicht gespeichert,
 // sondern nachgefragt.
 
+// Nur GUTE Stimmung: "fühlte mich schlecht, 9/10" ist eher eine harte Einheit.
 // Ohne \b hinter Umlaut und ß: dort ist in JavaScript keine Wortgrenze.
-const STIMMUNG = /\b(?:super|mega|top|geil|genial|perfekt|toll|l(?:ä|ae)ssig|gef(?:ü|ue)hlt|f(?:ü|ue)hlt?e|laune|stimmung)\b|\bspa(?:ss|ß)/i;
+const STIMMUNG = /\b(?:super|mega|top|geil|genial|perfekt|toll|l(?:ä|ae)ssig|gut gef(?:ü|ue)hlt|gute laune)\b|\bspa(?:ss|ß)/i;
+// "rpe9/10" hat zwischen e und 9 keine Wortgrenze; "schwere Beine" zaehlt.
 const ANSTRENGUNG =
-  /\brpe\b|anstreng|\bstreng|\bhart|belast|intensiv|\bkaputt|\bplatt\b|\bm(?:ü|ue)de|limit|\bz(?:ä|ae)h|\bbrutal|\bheftig|\bschwer\b|ersch(?:ö|oe)pf|ausgepowert|am ende\b|\bfertig\b|\bgeschafft\b/i;
+  /\brpe(?![a-z])|anstreng|\bstreng|\bhart|belast|intensiv|\bkaputt|\bplatt\b|\bm(?:ü|ue)de|limit|\bz(?:ä|ae)h|\bbrutal|\bheftig|\bschwer|ersch(?:ö|oe)pf|ausgepowert|am ende\b|\bfertig\b|\bgeschafft\b/i;
 
 /**
  * Steht ein hohes RPE nur als Note neben Stimmungswoertern ("super gefühlt,
  * 10/10")? Dann ist es die Stimmung, nicht die Anstrengung. Gibt den Text
- * zurueck, in dem es so steht — oder null.
+ * zurueck, in dem es so steht — oder null. Nennt IRGENDEIN Text die
+ * Anstrengung ("RPE 9/10, mega Spiel" vom Athleten, das Modell schreibt ins
+ * feeling nur "mega Spiel, 9/10"), ist es ein RPE.
  */
 export function empfindenStattAnstrengung(rpe: number | null | undefined, texte: readonly (string | null | undefined)[]): string | null {
   if (rpe == null || rpe < 8) return null;
+  if (texte.some((t) => t && ANSTRENGUNG.test(t))) return null;
   const note = new RegExp(String.raw`(?<![\d.])${rpe}\s*(?:\/|von|:)\s*10\b`, "i");
-  for (const text of texte) {
-    if (!text || !note.test(text)) continue;
-    if (STIMMUNG.test(text) && !ANSTRENGUNG.test(text)) return text;
-  }
-  return null;
+  return texte.find((t): t is string => !!t && note.test(t) && STIMMUNG.test(t)) ?? null;
 }
 
 export async function executeTrainingLogTool(userId: string, input: TrainingLogToolInput, athletenText?: string): Promise<string> {

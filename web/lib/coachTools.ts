@@ -37,6 +37,7 @@ import { STRAVA_TEXT_TOOL, executeStravaTextTool, type StravaTextToolInput } fro
 import { LIVE_PROVIDER, LIVE_TOOLS, fuehreLiveWerkzeugAus } from "./live";
 import { CALENDAR_PROVIDERS, getCoachMessages } from "./repo";
 import { trennenAbgelehnt, trennenVerlangt } from "./engines/trennAbsicht";
+import { ablehnungsHinweis, type WerkzeugErgebnis } from "./engines/speicherBehauptung";
 
 const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   PLAN_EDIT_TOOL,
@@ -318,6 +319,17 @@ const CLOSING_REQUEST_PROAKTIV =
 
 export function withClosingRequest(messages: Anthropic.MessageParam[], proaktiv = false): Anthropic.MessageParam[] {
   return appendUserNote(messages, proaktiv ? CLOSING_REQUEST_PROAKTIV : CLOSING_REQUEST);
+}
+
+/**
+ * Der Abschluss-Aufruf der Chat-Schleifen mit einem Hinweis auf Werkzeuge, die
+ * in ALLEN Runden abgelehnt haben (lib/engines/speicherBehauptung.ts). Nach der
+ * letzten Werkzeug-Runde gibt es keine Nachfass-Runde mehr — "manage_races
+ * lehnt dreimal ab, die Antwort sagt Erledigt" (05.10.) endet sonst genau hier.
+ */
+export function mitAblehnungsHinweis(messages: Anthropic.MessageParam[], ergebnisse: readonly WerkzeugErgebnis[]): Anthropic.MessageParam[] {
+  const hinweis = ablehnungsHinweis(ergebnisse);
+  return hinweis ? appendUserNote(messages, hinweis) : messages;
 }
 
 // Hinweis nach einer abgeschnittenen Antwort: der Werkzeug-Aufruf war zu

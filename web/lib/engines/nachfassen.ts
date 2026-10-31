@@ -36,17 +36,16 @@ import { PLAN_BEHAUPTUNG_NACHFASSEN, PLAN_NACHFASSEN, type PlanNachfassGrund } f
 import { skelettNachfassHinweis, skelettWiderspruch, type SkelettWiderspruch } from "./skelettBehauptung";
 import {
   GEDAECHTNIS_VORLAUF_MS,
-  abgelehnteWerkzeuge,
+  ablehnungWiderspruch,
   angekuendigteNachrichten,
-  behauptetErledigt,
   behauptetGemerkt,
   behauptetesRpe,
-  morgengrussText,
   nachrichtGedeckt,
   offeneListe,
   rpeWiderspruch,
   speicherGrund,
   speicherNachfassHinweis,
+  vonSichAusText,
   type EinheitMitRpe,
   type Morgengruss,
   type OffeneNachricht,
@@ -165,8 +164,8 @@ export async function pruefeSpeicherBehauptung(
   const jetzt = zug.jetzt ?? new Date();
   const w: SpeicherWiderspruch = {};
 
-  const abgelehnt = abgelehnteWerkzeuge(zug.werkzeuge);
-  if (abgelehnt.length > 0 && behauptetErledigt(antwortText)) w.abgelehnt = abgelehnt;
+  const abgelehnt = ablehnungWiderspruch(antwortText, zug.werkzeuge);
+  if (abgelehnt.length > 0) w.abgelehnt = abgelehnt;
 
   const gemerkt = behauptetGemerkt(antwortText);
   if (gemerkt) {
@@ -188,7 +187,7 @@ export async function pruefeSpeicherBehauptung(
           w.nachricht = {
             satz: ungedeckt.satz,
             offen: offeneListe(offen, jetzt, profil.zone),
-            morgengruss: morgengrussText(profil.morgengruss),
+            vonSichAus: vonSichAusText(profil.morgengruss),
           };
         }
       }

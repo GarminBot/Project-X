@@ -29,7 +29,16 @@ import { schluesselVorhanden } from "@/lib/llm/aufruf";
 import { mitSpur, spurAbschluss } from "@/lib/llm/kontext";
 import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
 import { ladePlanSicht, getPlanAdherence } from "@/lib/plan";
-import { appendUserNote, coachTools, dispatchMitBeilagen, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "@/lib/coachTools";
+import {
+  appendUserNote,
+  coachTools,
+  dispatchMitBeilagen,
+  TRUNCATION_HINT,
+  withClosingRequest,
+  mitAblehnungsHinweis,
+  merkeVerbrauch,
+  zaehleAufruf,
+} from "@/lib/coachTools";
 import { mitBeilagen } from "@/lib/chatMarker";
 import { ohneDokumentVerweise, verweisFilter } from "@/lib/internesWissen";
 import { begrenzeVerlauf, toAlternatingMessages } from "@/lib/conversation";
@@ -876,7 +885,8 @@ ${ernaehrungOut.text}</jetzt>` },
               tools: coachTools(verbundeneApps),
               toolChoice: { type: "none" as const },
               system: coachSystemBlocks(systemSuffix),
-              messages: withClosingRequest(currentMessages),
+              // Abgelehnte Werkzeuge vor die Antwort — siehe lib/chatbot.ts.
+              messages: mitAblehnungsHinweis(withClosingRequest(currentMessages), werkzeugErgebnisse),
               onText: (delta) => {
                 // Nach dem Nachfassen steht der Hinweis im Verlauf, den
                 // dieser Aufruf liest: dann erst am Ende hinaus, ohne das
