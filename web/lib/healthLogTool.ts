@@ -45,7 +45,91 @@ export type HealthLogToolInput = {
   morgenCheck?: MorgenCheckEingabe;
   /** Krankheitszeichen aus dem Chat — Liste von {name, stufe}, so wie das Modell sie schickt (symptomeAusEingabe). */
   symptome?: unknown;
+  /** Eine Messreihe: je Tag {date, …Werte}, so wie das Modell sie schickt (reiheAusEingabe). */
+  reihe?: unknown;
 };
+
+// ── MESSREIHE (31.10.2026) ──────────────────────────────────────────────────
+//
+// Christof schickte am 18.08. eine Liste alter Ruhepuls-Messungen mit Datum
+// und schrieb "Nimm all diese Werte des Ruhepuls auf". Das Werkzeug nahm einen
+// Tag je Aufruf; gespeichert wurde ein Gedaechtnis-Eintrag mit der
+// Zusammenfassung ("Kern 42-47"), die Einzelwerte nie (Befund L4-06 der
+// Analyse aller Chats). Jetzt geht die ganze Liste in einem Aufruf.
+
+/** Wie viele Tage eine Messreihe hoechstens hat — ein Jahr taeglich, mit Luft. */
+export const REIHE_MAX = 400;
+const REIHE_FELDER = ["sleepHours", "restingHr", "hrv", "weightKg"] as const;
+type ReiheFeld = (typeof REIHE_FELDER)[number];
+const REIHE_NAME: Record<ReiheFeld, string> = { sleepHours: "Schlaf", restingHr: "Ruhepuls", hrv: "HRV", weightKg: "Gewicht" };
+
+function gueltigesDatum(iso: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!m) return false;
+  const d = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
+  return d.toISOString().slice(0, 10) === iso;
+}
+
+/**
+ * Die Messreihe, wie das Modell sie schickt (Liste oder JSON-Text): je Tag die
+ * genannten Werte. Was nicht passt — kein oder ein zukuenftiges Datum,
+ * unplausibel, kein Wert —, kommt EINZELN zurueck, statt die ganze Reihe zu
+ * kippen: bei vierzig Werten aus einem alten Notizbuch ist einer fast immer
+ * verschrieben, und die anderen neununddreissig stimmen.
+ */
+export function reiheAusEingabe(
+  roh: unknown,
+  heute: string,
+): { tage: Map<string, Partial<Record<ReiheFeld, number>>>; abgelehnt: string[] } | { fehler: string } {
+  let wert = roh;
+  if (typeof wert === "string") {
+    try {
+      wert = JSON.parse(wert);
+    } catch {
+      // bleibt Text — und ist dann keine Liste
+    }
+  }
+  if (!Array.isArray(wert)) return { fehler: "reihe muss eine Liste sein: je Tag ein Eintrag mit date und den Werten dieses Tages." };
+  if (wert.length > REIHE_MAX) return { fehler: `Eine Messreihe hat hoechstens ${REIHE_MAX} Tage — teile sie auf mehrere Aufrufe auf.` };
+  const tage = new Map<string, Partial<Record<ReiheFeld, number>>>();
+  const abgelehnt: string[] = [];
+  for (const x of wert) {
+    const e = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
+    const date = typeof e.date === "string" ? e.date.trim() : "";
+    if (!date) {
+      abgelehnt.push(`ein Eintrag ohne Datum (${JSON.stringify(x).slice(0, 60)})`);
+      continue;
+    }
+    if (!gueltigesDatum(date)) {
+      abgelehnt.push(`${date}: kein gültiges Datum`);
+      continue;
+    }
+    if (date > heute) {
+      abgelehnt.push(`${date}: liegt in der Zukunft`);
+      continue;
+    }
+    const tag = tage.get(date) ?? {};
+    let einer = false;
+    let genannt = false;
+    for (const feld of REIHE_FELDER) {
+      if (e[feld] == null || e[feld] === "") continue;
+      genannt = true;
+      const zahl = Number(e[feld]);
+      // Der Ruhepuls ist in der Tabelle eine ganze Zahl.
+      const v = feld === "restingHr" ? Math.round(zahl) : zahl;
+      if (!Number.isFinite(zahl) || !istPlausibel(feld, v)) {
+        abgelehnt.push(`${date} ${REIHE_NAME[feld]} ${String(e[feld])}: unplausibel (erwartet ${grenzeText(feld)})`);
+        continue;
+      }
+      if (tag[feld] != null && tag[feld] !== v) abgelehnt.push(`${date} ${REIHE_NAME[feld]} zweimal (${tag[feld]} und ${v}) — ${v} genommen`);
+      tag[feld] = v;
+      einer = true;
+    }
+    if (einer) tage.set(date, tag);
+    else if (!genannt) abgelehnt.push(`${date}: kein Wert`);
+  }
+  return { tage, abgelehnt };
+}
 
 /** Die Namen der Tabelle schreiben "ue" statt "ü" (lib/healthkit/typen.ts); klein geschrieben als Schluessel. */
 function tabellenSchluessel(name: string): string {
@@ -104,7 +188,7 @@ export function symptomeAusEingabe(roh: unknown): { gueltig: Record<string, numb
 export const HEALTH_LOG_TOOL: Anthropic.Tool = {
   name: "log_health_metric",
   description:
-    "Schlaf, Ruhepuls, HRV, Gewicht, subjektiven Stress, die vier Morgen-Items (Muedigkeit, Muskelkater, Stress, Motivation) oder Krankheitszeichen (symptome) von Hand nachtragen.",
+    "Schlaf, Ruhepuls, HRV, Gewicht, subjektiven Stress, die vier Morgen-Items (Muedigkeit, Muskelkater, Stress, Motivation) oder Krankheitszeichen (symptome) von Hand nachtragen — einzeln oder als ganze Messreihe ueber viele Tage (reihe).",
   input_schema: {
     type: "object",
     properties: {
@@ -152,11 +236,74 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
           additionalProperties: false,
         },
       },
+      reihe: {
+        type: "array",
+        description:
+          "Mehrere Tage auf einmal — eine Liste von Messungen, die der Athlet schickt ('nimm all diese Werte auf', alte Ruhepuls- oder Gewichtswerte). " +
+          "Je Tag ein Eintrag mit date und den Werten, die er fuer diesen Tag nennt; ALLE in einem Aufruf, nicht nur eine Zusammenfassung ins Gedaechtnis. " +
+          "Nur Werte MIT Datum — was ohne Tag kommt, ist kein Messwert. Mit reihe bleiben die Einzelfelder oben leer. Hoechstens 400 Tage je Aufruf.",
+        items: {
+          type: "object",
+          properties: {
+            date: { type: "string", description: "YYYY-MM-DD" },
+            sleepHours: { type: "number" },
+            restingHr: { type: "integer" },
+            hrv: { type: "number" },
+            weightKg: { type: "number" },
+          },
+          required: ["date"],
+          additionalProperties: false,
+        },
+      },
     },
     required: ["action"],
     additionalProperties: false,
   },
 };
+
+/** Wie weit ein getippter Schlafwert von der Messung abweichen darf, um als ihre Kopie zu gelten (siehe unten). */
+const SCHLAF_TOLERANZ_H = 0.25;
+
+/**
+ * Die Messreihe eintragen: je Tag eine Zeile mit Quelle "Manuell"
+ * (addManualHealthMetric fuehrt sie feldweise mit dem Tag zusammen). Was nicht
+ * passt, steht einzeln in der Antwort, damit der Coach genau dort nachfragt.
+ */
+async function trageReiheEin(userId: string, input: HealthLogToolInput): Promise<string> {
+  const r = reiheAusEingabe(input.reihe, todayIsoZurich());
+  if ("fehler" in r) return r.fehler;
+  const abgelehnt = [...r.abgelehnt];
+  // Dieselbe Regel wie beim Einzelwert: keine gerundete Kopie einer Messung.
+  for (const [date, tag] of r.tage) {
+    if (tag.sleepHours == null) continue;
+    const gemessen = await leseGemesseneSchlafdauer(userId, date);
+    if (gemessen == null || Math.abs(gemessen - tag.sleepHours) > SCHLAF_TOLERANZ_H) continue;
+    abgelehnt.push(`${date} Schlaf ${tag.sleepHours} h: dafuer liegt eine Messung von ${gemessen} h vor, die bleibt`);
+    delete tag.sleepHours;
+    if (Object.keys(tag).length === 0) r.tage.delete(date);
+  }
+  // Einzelwerte neben der Reihe fallen nicht still weg — sie werden genannt.
+  const einzeln = (["sleepHours", "restingHr", "hrv", "weightKg", "stressScore", "menstrualFlow", "morgenCheck", "symptome"] as const).filter(
+    (k) => input[k] != null,
+  );
+  const einzelHinweis =
+    einzeln.length > 0 ? ` Die Einzelwerte (${einzeln.join(", ")}) habe ich nicht eingetragen — mit reihe gehoert jeder Wert in einen Eintrag der Liste.` : "";
+  if (r.tage.size === 0) {
+    return `Nichts eingetragen. ${abgelehnt.length > 0 ? `${abgelehnt.join("; ")}.` : "Die Liste war leer."} Frag nach den Werten mit ihrem Datum.${einzelHinweis}`;
+  }
+  const tage = [...r.tage.keys()].sort();
+  for (const date of tage) await addManualHealthMetric(userId, { date, ...r.tage.get(date) });
+  revalidatePath("/");
+  revalidatePath("/analytics");
+
+  const werte = [...r.tage.values()];
+  const zaehler = REIHE_FELDER.map((f) => [f, werte.filter((t) => t[f] != null).length] as const)
+    .filter(([, n]) => n > 0)
+    .map(([f, n]) => `${REIHE_NAME[f]} ${n} ${n === 1 ? "Wert" : "Werte"}`);
+  const spanne = tage.length === 1 ? `1 Tag (${tage[0]})` : `${tage.length} Tage (${tage[0]} bis ${tage[tage.length - 1]})`;
+  const nicht = abgelehnt.length > 0 ? ` Nicht eingetragen: ${abgelehnt.join("; ")}. Frag bei diesen nach.` : "";
+  return `Messreihe eingetragen: ${spanne} — ${zaehler.join(", ")}. Je Tag eine Zeile mit Quelle "Manuell".${nicht}${einzelHinweis}`;
+}
 
 // Die Grenzen standen hier — und NUR hier, also ausgerechnet auf dem Weg mit
 // der geringsten Fehlerquote (im Chat liest ein Mensch mit). Seit sie in
@@ -179,6 +326,8 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
       ? `Selbst eingetragene Gesundheitswerte für ${date} entfernt. Gemessene Gerätewerte bleiben unberührt.`
       : `Für ${date} gibt es keinen selbst eingetragenen Wert — nichts entfernt. (Gemessene Gerätewerte kann ich nicht löschen.)`;
   }
+
+  if (input.reihe != null) return trageReiheEin(userId, input);
 
   // Art.-9-Riegel, wie im Ingest: ohne Einwilligung wird NICHT gespeichert.
   // Und der Coach bekommt einen Satz, den er weitergeben kann — ein still
@@ -221,10 +370,9 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
   // ist keine Zusicherung — diese hier ist eine.
   //
   // 15 Minuten Toleranz: sie deckt Rundung ("5.42" -> "5.4") und eine lockere
-  // muendliche Angabe ab. Sagt der Athlet etwas wirklich Abweichendes ("ich
-  // lag zwar 7 h im Bett, geschlafen habe ich vielleicht 5"), kommt es durch —
-  // und soll es auch, denn dann weiss er es besser als die Uhr.
-  const SCHLAF_TOLERANZ_H = 0.25;
+  // muendliche Angabe ab (SCHLAF_TOLERANZ_H). Sagt der Athlet etwas wirklich
+  // Abweichendes ("ich lag zwar 7 h im Bett, geschlafen habe ich vielleicht 5"),
+  // kommt es durch — und soll es auch, denn dann weiss er es besser als die Uhr.
   let schlafAbgelehnt: string | null = null;
   let sleepHours = input.sleepHours;
   if (sleepHours != null) {
