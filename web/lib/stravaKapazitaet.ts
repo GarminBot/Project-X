@@ -14,12 +14,14 @@
 // Jetzt drei Stellen, eine Quelle:
 //   - /verbindungen und die Chat-Karte bieten den Knopf nicht mehr an, wenn
 //     unsere Zaehlung keinen Platz mehr sieht (stravaPlaetzeFrei);
-//   - der Start (authorize) prueft dasselbe, bevor er zu Strava schickt;
+//   - der Start (authorize) prueft dasselbe, bevor er zu Strava schickt —
+//     aber nur fuer Athleten ohne Strava-Verbindung (stravaVollFuer): wer
+//     fuer das Schreibrecht neu verbindet, hat seinen Platz schon;
 //   - der Rueckweg (callback) erkennt die Ablehnung an Stravas 403 — das ist
 //     das Netz, denn unsere Zaehlung kennt nicht jeden Platz, den Strava
 //     belegt sieht (eine fruehere Freigabe ohne Rueckzug zaehlt dort weiter).
 
-import { count, eq } from "drizzle-orm";
+import { and, count, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { connections } from "@/db/schema";
 
@@ -39,6 +41,28 @@ export async function stravaPlaetzeFrei(): Promise<number | null> {
   if (grenze == null) return null;
   const [r] = await db.select({ n: count() }).from(connections).where(eq(connections.provider, "strava"));
   return Math.max(0, grenze - Number(r?.n ?? 0));
+}
+
+/**
+ * Bekommt DIESER Athlet keinen Platz mehr? Nur, wenn er noch keinen hat: wer
+ * schon verbunden ist, belegt seinen Platz bereits, und "Strava neu
+ * verbinden" (fehlendes Schreibrecht, /verbindungen) darf nie an der vollen
+ * App scheitern — Strava zaehlt dieselbe Freigabe kein zweites Mal. Ein
+ * Datenbankfehler sperrt nicht: dann entscheidet Strava, und der Rueckweg
+ * faengt die Ablehnung.
+ */
+export async function stravaVollFuer(userId: string): Promise<boolean> {
+  try {
+    const [hat] = await db
+      .select({ id: connections.id })
+      .from(connections)
+      .where(and(eq(connections.userId, userId), eq(connections.provider, "strava")))
+      .limit(1);
+    if (hat) return false;
+    return (await stravaPlaetzeFrei()) === 0;
+  } catch {
+    return false;
+  }
 }
 
 /**

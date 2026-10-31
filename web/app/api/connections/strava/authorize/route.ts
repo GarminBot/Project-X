@@ -3,12 +3,12 @@ import { cookies } from "next/headers";
 import { requireExistingUser } from "@/lib/auth";
 import { stravaAuthorizeUrl } from "@/lib/strava";
 import { merkeRueckweg, oauthFehler } from "@/lib/oauthReturn";
-import { STRAVA_VOLL_TEXT, stravaPlaetzeFrei } from "@/lib/stravaKapazitaet";
+import { STRAVA_VOLL_TEXT, stravaVollFuer } from "@/lib/stravaKapazitaet";
 
 export const runtime = "nodejs";
 
 export async function GET(req: Request) {
-  await requireExistingUser();
+  const user = await requireExistingUser();
   await merkeRueckweg(req);
 
   if (!process.env.STRAVA_CLIENT_ID || !process.env.STRAVA_CLIENT_SECRET) {
@@ -16,9 +16,9 @@ export async function GET(req: Request) {
   }
 
   // Kein Platz mehr: sagen, statt den Athleten durch Stravas Zustimmung zu
-  // schicken, an deren Ende die Ablehnung steht. Ein Datenbankfehler sperrt
-  // nicht — dann entscheidet Strava, und der Rueckweg fängt die Ablehnung.
-  if ((await stravaPlaetzeFrei().catch(() => null)) === 0) return oauthFehler(STRAVA_VOLL_TEXT);
+  // schicken, an deren Ende die Ablehnung steht. Wer schon verbunden ist und
+  // nur neu verbindet (Schreibrecht), hat seinen Platz — stravaVollFuer.
+  if (await stravaVollFuer(user.sub)) return oauthFehler(STRAVA_VOLL_TEXT);
 
   const state = randomBytes(16).toString("hex");
   const store = await cookies();
