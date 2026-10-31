@@ -54,7 +54,7 @@ Nach einem Training kommt eine Einordnung dazu. Und wenn deine Erholungswerte ü
 | WhatsApp | Text, Sprachnachricht, Foto |
 | Intervals.icu | geplante Einheiten an die Geräte, die dein Intervals-Konto beliefert |
 
-Bald dazu: WHOOP, Oura, COROS, Suunto, Wahoo, Google Health (Fitbit, Pixel Watch), Zwift und MyWhoosh.
+Bald dazu: WHOOP, Oura, COROS, Suunto, Wahoo, Google Health (Fitbit, Pixel Watch), Health Connect (Samsung, Zepp, Xiaomi), Zwift und MyWhoosh.
 
 Garmin läuft über einen inoffiziellen Zugang mit Benutzername und Passwort, nicht über eine Partnerschaft mit Garmin. Was das bedeutet, steht beim Verbinden — ausführlich, vor der Eingabe.
 

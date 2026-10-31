@@ -36,15 +36,36 @@ export function syncAppPairLink(token: string, serverUrl: string): string {
   return `${SYNC_APP_SCHEMA}://pair?token=${encodeURIComponent(token)}&url=${encodeURIComponent(serverUrl)}`;
 }
 
+/**
+ * Der Kopplungs-Link fuer ANDROID (Health Connect): derselbe Link mit
+ * `p=android`. Dieselbe App laeuft auf beiden Plattformen, aber das Token
+ * gehoert zu GENAU einer Verbindung (apple_health oder health_connect). Ohne
+ * die Kennung liesse sich ein iPhone-Code in die Android-App einlesen, und
+ * jeder Lauf scheiterte mit "Token ungueltig" — die App sagt statt dessen
+ * beim Koppeln, welcher Code fehlt (ios-sync/src/kopplung.ts).
+ */
+export function syncAppAndroidPairLink(token: string, serverUrl: string): string {
+  return `${syncAppPairLink(token, serverUrl)}&p=android`;
+}
+
+/**
+ * Wo es die Android-App gibt (Test-Link von Google Play oder Download). Kein
+ * Vorgabewert wie bei TestFlight: solange der Betreiber keinen gesetzt hat,
+ * sagt die Karte, dass die App noch nicht bereitsteht.
+ */
+export function androidAppLink(): string | null {
+  return process.env.SYNC_APP_ANDROID_URL?.trim() || null;
+}
+
 /** Zerlegt den Link wieder — die App braucht genau diese Umkehrung. */
-export function syncAppPairAus(link: string): { token: string; url: string } | null {
+export function syncAppPairAus(link: string): { token: string; url: string; plattform: "ios" | "android" } | null {
   const m = link.match(/^aicoach-sync:\/\/pair\?(.*)$/);
   if (!m) return null;
   const p = new URLSearchParams(m[1]);
   const token = p.get("token")?.trim();
   const url = p.get("url")?.trim();
   if (!token || !url || !/^https?:\/\//.test(url)) return null;
-  return { token, url };
+  return { token, url, plattform: p.get("p") === "android" ? "android" : "ios" };
 }
 
 /**

@@ -63,6 +63,8 @@ export async function verbindungsStatusFuer(userId: string, opts: { admin?: bool
     zwift: { verbunden: verbunden.has("zwift"), konfiguriert: true },
     mywhoosh: { verbunden: verbunden.has("mywhoosh"), konfiguriert: true },
     apple_health: { verbunden: verbunden.has("apple_health"), konfiguriert: true },
+    // Wie Apple Health: keine Schluessel, die Sync-App koppelt sich per Token.
+    health_connect: { verbunden: verbunden.has("health_connect"), konfiguriert: true },
     apple_calendar: { verbunden: verbunden.has("apple_calendar"), konfiguriert: true },
     telegram: { verbunden: verbunden.has("telegram"), konfiguriert: gesetzt("TELEGRAM_BOT_TOKEN"), verbindbar: true },
     // Die Karte im Chat laeuft im Browser und kennt die Umgebung nicht — die
@@ -77,6 +79,6 @@ export async function verbindungsStatusFuer(userId: string, opts: { admin?: bool
 
 /** Anzahl der verbundenen Datenquellen (Geraete und Apps, ohne Messenger und Kalender). */
 export function verbundeneQuellen(status: VerbindungsStatus): string[] {
-  const quellen = ["garmin", "strava", "whoop", "oura", "polar", "suunto", "wahoo", "zwift", "mywhoosh", "apple_health", "google_health"];
+  const quellen = ["garmin", "strava", "whoop", "oura", "polar", "suunto", "wahoo", "zwift", "mywhoosh", "apple_health", "health_connect", "google_health"];
   return quellen.filter((q) => status[q]?.verbunden);
 }

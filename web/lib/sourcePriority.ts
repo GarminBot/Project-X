@@ -149,6 +149,11 @@ export const DEFAULT_SOURCE_PRIORITY: string[] = [
   "Zwift",
   "MyWhoosh",
   "Apple Health",
+  // Health Connect ist das Android-Gegenstueck: die Sync-App liest, was
+  // Samsung Health, Zepp, Mi Fitness oder Fitbit auf dem Telefon ablegen.
+  // Ein Sammler wie Apple Health, deshalb daneben und unter den Uhren. Der
+  // Name muss exakt HC_QUELLE in lib/healthConnect/abbildung.ts entsprechen.
+  "Health Connect",
   // Google Health ist wie Apple Health ein Sammler: Fitbit und Pixel Watch
   // schreiben direkt hinein, alles andere (Zepp, Samsung, Xiaomi) kommt ueber
   // Health Connect weitergereicht. Deshalb neben Apple Health und unter den

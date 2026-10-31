@@ -44,7 +44,9 @@ function mitFrist<T>(versprechen: Promise<T>): Promise<T | null> {
 
 /** Der Verlauf EINER Zeile — je nach Quelle aus der Datenbank, von Garmin oder von Strava. */
 async function verlaufDerZeile(userId: string, e: BildEinheit, serie: WorkoutVerlauf | null): Promise<Verlauf | null> {
-  if (e.source === "Apple Health") return verlaufAusApple(serie);
+  // Health Connect speichert seinen Verlauf in derselben Form wie die
+  // iOS-App (activities.workout_series, Reihen heartRate/power/speed/distance).
+  if (e.source === "Apple Health" || e.source === "Health Connect") return verlaufAusApple(serie);
   if (e.source === "Garmin") {
     const { garminAktivitaetsId } = await import("./garminActivityDetail");
     const id = garminAktivitaetsId(e.externalId);

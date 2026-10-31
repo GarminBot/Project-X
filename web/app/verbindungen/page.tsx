@@ -1,5 +1,8 @@
 import Link from "next/link";
 import AppleHealthConnect, { type AlterEingang } from "@/components/AppleHealthConnect";
+import HealthConnectConnect from "@/components/HealthConnectConnect";
+import { hcLage } from "@/lib/healthConnect/stand";
+import { STRAVA_VOLL_TEXT, stravaPlaetzeFrei } from "@/lib/stravaKapazitaet";
 import CalendarAccessPanel, { type KalenderAnzeige } from "@/components/CalendarAccessPanel";
 import { sportLabel, type Sport } from "@/lib/framework";
 import { sportBeispiele } from "@/lib/sportBeispiele";
@@ -137,7 +140,7 @@ type Provider = {
   // "link-code" (Telegram, WhatsApp) gibt es hier seit dem 15.09.2026 nicht
   // mehr: die Messenger liefern keine Daten, sie sind der Kanal des Coachs —
   // und stehen deshalb im Coach-Chat (components/coach/CoachEinstellungen.tsx).
-  kind: "oauth" | "garmin-credentials" | "indoor-credentials" | "apple-health" | "api-key";
+  kind: "oauth" | "garmin-credentials" | "indoor-credentials" | "apple-health" | "health-connect" | "api-key";
   envReady: boolean;
   authorizeHref?: string;
   setupNote: string;
@@ -290,6 +293,21 @@ const PROVIDERS: Provider[] = [
       "Apple bietet für Health keine Web-Schnittstelle — Daten verlassen das iPhone nur über eine App auf dem Gerät. Der Weg ist die eigene Sync-App (TestFlight), gekoppelt per QR-Code oder Ein-Tipp-Link. Erscheint nach Klick auf Verbinden.",
   },
   {
+    id: "health_connect",
+    // Derselbe Name wie in lib/geraeteStand.ts — die Website und die
+    // Bald-Zeile lesen ihn dort.
+    name: "Health Connect (Samsung, Zepp, Xiaomi)",
+    description:
+      "Android: Samsung Galaxy Watch, Zepp/Amazfit, Xiaomi, Fitbit und alles, was in Health Connect landet — Schlaf mit Phasen, Ruhepuls, HRV, Trainings mit Puls, Gewicht, Schritte. Über die Sync-App.",
+    kind: "health-connect",
+    // Keine Schluessel: die Sync-App koppelt sich per Token. Was fehlt, bis
+    // Athleten sie sehen, ist der Beleg (lib/geraeteStand.ts) — und die App
+    // selbst (SYNC_APP_ANDROID_URL).
+    envReady: true,
+    setupNote:
+      "Health Connect hat keine Web-Schnittstelle — die Daten verlassen das Telefon nur über eine App darauf. Der Weg ist die Sync-App für Android (ios-sync/, Health Connect), gekoppelt per Ein-Tipp-Link. Den Installations-Link setzt SYNC_APP_ANDROID_URL.",
+  },
+  {
     id: "google_calendar",
     name: "Google Kalender",
     description: "Termine lesen, damit der Coach in freie Fenster plant",
@@ -431,7 +449,7 @@ export default async function VerbindungenPage({
   // Aus dem Chat oder der Einrichtung hierher gesprungen? Dann fuehrt ein
   // sichtbarer Weg zurueck, und die betroffene Zeile steht offen.
   const rueckweg = istErlaubterRueckweg(zurueck) ? zurueck : null;
-  const [connections, garminAutoPush, garminMfaPending, profile, activitySources, healthSources, stravaLage] = await Promise.all([
+  const [connections, garminAutoPush, garminMfaPending, profile, activitySources, healthSources, stravaLage, stravaFrei] = await Promise.all([
     getConnections(user.sub),
     getGarminAutoPush(user.sub),
     getPendingGarminMfa(user.sub),
@@ -439,7 +457,11 @@ export default async function VerbindungenPage({
     getActivitySources(user.sub),
     getHealthMetricSources(user.sub),
     getStravaBeschreibungLage(user.sub),
+    // Ein Datenbankfehler sperrt nicht — dann entscheidet Strava, und der
+    // Rueckweg fängt die Ablehnung (lib/stravaKapazitaet.ts).
+    stravaPlaetzeFrei().catch(() => null),
   ]);
+  const stravaVoll = stravaFrei === 0;
   const stravaBeschreibungAn = stravaLage?.an ?? true;
   // Beispiel und Hinweise in der eigenen Sportart (lib/sportBeispiele.ts,
   // lib/sportreihe.ts) — vorher fuer alle ein Longrun und die Schwellenpace.
@@ -585,7 +607,8 @@ export default async function VerbindungenPage({
     const lief = lieferung(meta);
     const sync = SYNC_ACTION[p.id];
     const istApple = p.kind === "apple-health";
-    const appStand = istApple ? syncAppStand(meta) : null;
+    const istHc = p.kind === "health-connect";
+    const appStand = istApple || istHc ? syncAppStand(meta) : null;
     const abrufFehler = Boolean(spur?.teile.some((t) => t.fehler));
 
     // Der Kurzstand in der Kopfzeile — dieselbe Rangfolge wie die
@@ -593,8 +616,8 @@ export default async function VerbindungenPage({
     // frische Lieferung, sonst die Lieferung selbst.
     type Ton = "gut" | "warn" | "schlecht" | undefined;
     let stand: { ton: Ton; text: string };
-    if (istApple) {
-      const lage = syncAppLage(appStand);
+    if (istApple || istHc) {
+      const lage = istHc ? hcLage(appStand) : syncAppLage(appStand);
       stand = { ton: lage.ton === "leer" ? undefined : lage.ton, text: lage.kurz };
     } else if (p.id === "intervals") {
       // Ein SCHREIB-Ziel: hier kommen keine Daten an, hier gehen welche raus.
@@ -667,7 +690,7 @@ export default async function VerbindungenPage({
               </p>
             )}
 
-            {!istApple && (pause || lief?.still || spur) && (
+            {!istApple && !istHc && (pause || lief?.still || spur) && (
               <div className="space-y-0.5 text-[12px]">
                 {pause && (
                   <p className={tonKlasse("warn")}>
@@ -741,6 +764,7 @@ export default async function VerbindungenPage({
             {istApple && (
               <AppleHealthConnect zustand="verbunden" syncApp={appStand} alterEingang={alterEingang(meta)} ablauf={syncAppAblauf(meta)} />
             )}
+            {istHc && <HealthConnectConnect zustand="verbunden" syncApp={appStand} />}
 
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               {sync && (
@@ -863,6 +887,11 @@ export default async function VerbindungenPage({
     const aktion =
       p.kind === "apple-health" ? (
         <AppleHealthConnect zustand={inEinrichtung(p) ? "einrichtung" : "neu"} />
+      ) : p.kind === "health-connect" ? (
+        <HealthConnectConnect zustand={inEinrichtung(p) ? "einrichtung" : "neu"} />
+      ) : p.id === "strava" && stravaVoll ? (
+        // Kein Platz mehr bei Strava: der Knopf fuehrte nur zur Ablehnung.
+        <p className="max-w-[46ch] text-[12.5px] leading-snug text-muted">{STRAVA_VOLL_TEXT}</p>
       ) : p.id === "strava" ? (
         // Stravas eigener Knopf, unveraendert (lib/stravaMarke.ts): 48 px hoch
         // wie in den Richtlinien. Er fuehrt ueber unsere Route zu Stravas

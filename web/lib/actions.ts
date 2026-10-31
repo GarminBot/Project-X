@@ -1,7 +1,7 @@
 "use server";
 
 import { randomBytes, createHash } from "node:crypto";
-import { syncAppPairLink, testflightLink } from "./syncAppLink";
+import { androidAppLink, syncAppAndroidPairLink, syncAppPairLink, testflightLink } from "./syncAppLink";
 import { appleHealthIngestUrl } from "./appleHealthAdresse";
 import { publicAppUrl } from "./appUrl";
 import { syncAppQrSvg } from "./syncAppQr";
@@ -749,6 +749,23 @@ export async function connectAppleHealthAction(
     qrSvg: await syncAppQrSvg(pairLink),
     testflightUrl: testflightLink(),
   };
+}
+
+// Android (Health Connect) — dieselbe Sync-App, dieselbe Kopplung, aber ein
+// EIGENES Token unter health_connect: der Server nimmt Android-Batches nur
+// mit diesem an (app/api/connections/health-connect/sync). Gespeichert wird
+// wie bei Apple Health nur der Hash; der Code laesst sich nicht erneut zeigen.
+export async function connectHealthConnectAction(
+  _prevState: { pairLink: string; qrSvg: string; installUrl: string | null } | null,
+): Promise<{ pairLink: string; qrSvg: string; installUrl: string | null }> {
+  const user = await requireUser();
+  const token = randomBytes(24).toString("base64url");
+  const tokenHash = createHash("sha256").update(token).digest("hex");
+  await upsertConnection(user.sub, "health_connect", { externalId: tokenHash });
+  // Kein revalidatePath — aus demselben Grund wie bei Apple Health oben: der
+  // Neuaufbau verschoebe die Zeile, und der eben gezeigte Code ginge verloren.
+  const pairLink = syncAppAndroidPairLink(token, publicAppUrl());
+  return { pairLink, qrSvg: await syncAppQrSvg(pairLink), installUrl: androidAppLink() };
 }
 
 // Kennenlernphase (KONZEPT.md/CLAUDE.md: Coach generiert erst Inhalte, wenn

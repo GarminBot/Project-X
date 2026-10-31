@@ -34,7 +34,7 @@
  */
 
 /** Anbieter, deren Zeile schon beim Ausstellen des Zugangs entsteht. */
-const BEWEIST_NICHT = new Set<string>(["apple_health"]);
+const BEWEIST_NICHT = new Set<string>(["apple_health", "health_connect"]);
 
 export type Verbindungslage = {
   /** Zaehlt als verbundene Quelle: oben, in der Schlagzeile, in der Reihenfolge. */

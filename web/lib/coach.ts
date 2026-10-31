@@ -1742,6 +1742,7 @@ const APP_NAMEN: Record<string, string> = {
   zwift: "Zwift",
   mywhoosh: "MyWhoosh",
   apple_health: "Apple Health",
+  health_connect: "Health Connect",
   google_health: "Google Health",
 };
 

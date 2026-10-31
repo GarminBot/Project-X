@@ -67,6 +67,7 @@ const TRENNBARE_PROVIDER = [
   "zwift",
   "mywhoosh",
   "apple_health",
+  "health_connect",
   "google_health",
   "telegram",
   "whatsapp",

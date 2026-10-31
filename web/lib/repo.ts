@@ -4470,6 +4470,11 @@ export type ConnectionProvider =
   | "zwift"
   | "mywhoosh"
   | "apple_health"
+  // Die Sync-App auf Android (Health Connect) — wie apple_health ein
+  // eingehender Weg: das Telefon schickt, wir holen nichts ab. Liefert, was
+  // Samsung Health, Zepp, Mi Fitness, Fitbit & Co. nach Health Connect
+  // schreiben. Siehe lib/healthConnect/.
+  | "health_connect"
   | "telegram"
   | "whatsapp"
   // Kalender. Eine Verbindung haelt die Zugangsdaten, die einzelnen Kalender
@@ -4587,7 +4592,7 @@ export async function getUserIdsWithSyncableConnections(): Promise<string[]> {
  *    der Wert NULL und er blieb dauerhaft hinten. Genau der Zustand, den die
  *    Sortierung verhindern sollte.
  */
-const BACKGROUND_PROVIDERS = [...SYNCABLE_PROVIDERS, "apple_health"] as const;
+const BACKGROUND_PROVIDERS = [...SYNCABLE_PROVIDERS, "apple_health", "health_connect"] as const;
 export async function getUserIdsForBackgroundWork(): Promise<string[]> {
   const rows = await db
     .selectDistinct({

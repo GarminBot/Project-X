@@ -260,13 +260,16 @@ export function geschaetzteSchritte(e: { titel: string; typ?: string | null; min
 /**
  * Meldet diese Quelle die Trainingskalorien OHNE Grundumsatzanteil?
  *
- * Apple (HKWorkout.totalEnergyBurned) = aktive Kalorien. Garmin und Strava
- * = Gesamtkalorien (aus den Daten geschlossen, siehe berechneTdee). EINE
+ * Apple (HKWorkout.totalEnergyBurned) = aktive Kalorien. Health Connect
+ * ebenso: die Android-Sync-App schickt nur ActiveCaloriesBurned, nie den
+ * Gesamtwert (lib/healthConnect/abbildung.ts). Garmin und Strava =
+ * Gesamtkalorien (aus den Daten geschlossen, siehe berechneTdee). EINE
  * Stelle fuer die drei Aufrufer (nutritionStore, redsZufuhr, redsLage), damit
  * die Regel nicht dreimal kopiert und einmal vergessen wird.
  */
 export function kcalOhneGrundumsatz(source: string | null | undefined): boolean {
-  return (source ?? "").trim() === "Apple Health";
+  const q = (source ?? "").trim();
+  return q === "Apple Health" || q === "Health Connect";
 }
 
 export type TdeeErgebnis = {

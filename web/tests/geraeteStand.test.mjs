@@ -234,7 +234,7 @@ test("die Verbindungskarte im Chat bietet nur Verfuegbares an und nennt den Rest
   // Was die Karte kennt und unter Bald steht: genau die Bald-Eintraege der Liste.
   const ids = [...s.matchAll(/\{ id: "([a-z_]+)", name: "/g)].map((m) => m[1]);
   assert.ok(ids.length >= 12, `nur ${ids.length} Anbieter in der Karte gelesen`);
-  assert.deepEqual(ids.filter((id) => !istVerfuegbar(id)).sort(), ["google_health", "mywhoosh", "oura", "suunto", "wahoo", "whoop", "zwift"].sort());
+  assert.deepEqual(ids.filter((id) => !istVerfuegbar(id)).sort(), ["google_health", "health_connect", "mywhoosh", "oura", "suunto", "wahoo", "whoop", "zwift"].sort());
 });
 
 test("baldFuerKarte: die Bald-Zeile der Karte laesst weg, was schon verbunden ist", () => {

@@ -173,6 +173,16 @@ export const GERAETE: readonly Geraet[] = [
       "29.10.2026: Schlüssel seit 21.09.; die einzige Verbindung (Testkonto) lieferte nie Daten (ACCOUNT_NOT_LINKED, Konto ohne Fitbit).",
   },
   {
+    // Die Sync-App auf Android: sie liest Health Connect, also alles, was
+    // Samsung Health, Zepp (Amazfit), Mi Fitness & Co. auf dem Telefon
+    // ablegen. Die Namen in der Klammer sind die Suchworte (suchworte()).
+    name: "Health Connect (Samsung, Zepp, Xiaomi)",
+    stand: "bald",
+    anbieter: ["health_connect"],
+    geliefert: null,
+    beleg: "31.10.2026: Sync-App für Android (Health Connect) gebaut, noch kein Android-Build verteilt, nie mit einem echten Konto geliefert.",
+  },
+  {
     name: "Zwift",
     stand: "bald",
     anbieter: ["zwift"],

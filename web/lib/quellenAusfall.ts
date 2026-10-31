@@ -50,7 +50,23 @@ const NAME: Record<string, string> = {
   zwift: "Zwift",
   mywhoosh: "MyWhoosh",
   apple_health: "Apple Health",
+  health_connect: "Health Connect",
 };
+
+/** Die beiden Sync-Apps: sie schicken, wir holen nichts ab — ihre Stille ist der Ausfall. */
+const SYNC_APP_QUELLEN = new Set<string>(["apple_health", "health_connect"]);
+
+/**
+ * Was der Athlet bei einer stummen Sync-App tun kann — je Plattform. Auf
+ * dem iPhone ist es das Wegwischen oder die abgelaufene TestFlight-Version,
+ * auf Android die Akku-Optimierung oder eine entzogene Freigabe in Health
+ * Connect; eine TestFlight-Frist gibt es dort nicht.
+ */
+function syncAppRat(provider: string): string {
+  return provider === "health_connect"
+    ? "Öffne die Sync-App einmal. Hat Android sie im Hintergrund eingeschränkt (Akku-Optimierung), läuft der Hintergrund-Sync erst danach wieder. Und schau in Health Connect unter App-Berechtigungen nach, ob Sniixx Sync noch lesen darf."
+    : "Öffne die App einmal — wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder. Startet sie gar nicht mehr, ist ihre TestFlight-Version abgelaufen; dann sag mir kurz Bescheid.";
+}
 
 export function quellenName(provider: string): string {
   return NAME[provider] ?? provider;
@@ -78,7 +94,7 @@ type Spur = { at?: string; teile?: { name?: string; ergebnis?: string; fehler?: 
 export function quellenAusfall(provider: string, meta: Record<string, unknown> | null, jetzt: number = Date.now()): Ausfall | null {
   const name = quellenName(provider);
 
-  if (provider === "apple_health") {
+  if (SYNC_APP_QUELLEN.has(provider)) {
     const lauf = (meta?.syncApp as { letzterLauf?: { at?: string } } | undefined)?.letzterLauf;
     const at = typeof lauf?.at === "string" ? Date.parse(lauf.at) : NaN;
     // Nie ein Paket: die Einrichtung ist nicht fertig, das ist kein Ausfall.
@@ -112,6 +128,18 @@ function seitSatz(a: Ausfall): string {
 
 /** Der Text fuer Telegram und den Chat — in der Stimme des Coachs. */
 export function ausfallText(a: Ausfall, verbindungenUrl: string): string {
+  if (a.art === "sync-app" && a.provider === "health_connect") {
+    return (
+      `⚠️ ${seitSatz(a)} hat mir die Sync-App keine Werte von Health Connect mehr geschickt. ` +
+      `Ich plane derweil ohne deine neuen Trainings, deinen Schlaf und deinen Ruhepuls.
+
+` +
+      `${syncAppRat(a.provider)}
+
+` +
+      `Stand: ${verbindungenUrl}`
+    );
+  }
   if (a.art === "sync-app") {
     return (
       `⚠️ ${seitSatz(a)} hat mir die Sync-App keine Werte von Apple Health mehr geschickt. ` +
@@ -173,7 +201,7 @@ export async function pruefeQuellenAusfall(p: {
         mail: (name) => ({
           betreff: a.art === "sync-app" ? "Die Sync-App schickt nichts mehr" : `${a.name} liefert keine Daten mehr`,
           ...baueMail({
-            titel: a.art === "sync-app" ? "Apple Health ist verstummt" : `${a.name} ist ausgefallen`,
+            titel: a.art === "sync-app" ? `${a.name} ist verstummt` : `${a.name} ist ausgefallen`,
             vorschau: a.art === "sync-app" ? "Seit zwei Tagen kommen keine Werte mehr an." : `Jeder Abruf bei ${a.name} scheitert — ich plane derweil blind.`,
             bloecke: [
               { art: "text", inhalt: `${anrede(name)} — ${text.replace(/^⚠️ /, "").split("\n\n")[0]}` },
@@ -182,7 +210,7 @@ export async function pruefeQuellenAusfall(p: {
                 art: "text",
                 inhalt:
                   a.art === "sync-app"
-                    ? "Öffne die App einmal — wurde sie im App-Switcher weggewischt, läuft der Hintergrund-Sync erst danach wieder. Startet sie gar nicht mehr, ist ihre TestFlight-Version abgelaufen; dann sag mir kurz Bescheid."
+                    ? syncAppRat(a.provider)
                     : "Ich plane derweil ohne deine neuen Trainings und Gesundheitswerte. Zwei Minuten, und es läuft wieder:",
               },
               { art: "knopf", text: a.art === "sync-app" ? "Stand ansehen" : `${a.name} neu verbinden`, href: url },
