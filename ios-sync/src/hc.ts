@@ -141,13 +141,21 @@ async function versuch<T>(f: () => Promise<T>): Promise<T | null> {
   }
 }
 
-/** Alle Freigaben in EINEM Dialog anfragen — dazu Hintergrund und Vergangenheit. */
+/**
+ * Alle Freigaben in EINEM Dialog anfragen — dazu das Lesen im Hintergrund.
+ *
+ * NICHT angefragt: "Vergangenheit lesen" (READ_HEALTH_DATA_HISTORY). Die
+ * Bibliothek meldet dieses Recht nie als erteilt (Issue #276, Fix seit August
+ * offen) — die App koennte es also nicht nutzen, und ein angefragtes,
+ * ungenutztes Gesundheitsrecht ist in Googles Pruefung ein Ablehnungsgrund.
+ * Der erste Lauf liest deshalb die 30 Tage, die Health Connect ohne dieses
+ * Recht hergibt (hcLauf.ts ERST_FENSTER_TAGE).
+ */
 export async function alleFreigebenAnfragen(): Promise<HcFreigabe[]> {
   await initialize();
   const erteilt = await requestPermission([
     ...LESE_TYPEN.map((t) => ({ accessType: "read" as const, recordType: t.recordType })),
     { accessType: "read" as const, recordType: "BackgroundAccessPermission" as const },
-    { accessType: "read" as const, recordType: "ReadHealthDataHistory" as const },
   ]);
   return freigabenAus(erteilt as { accessType: string; recordType: string }[]);
 }
@@ -157,7 +165,6 @@ function freigabenAus(erteilt: { accessType: string; recordType: string }[]): Hc
   for (const p of erteilt) {
     if (p.accessType !== "read") continue;
     if (p.recordType === "BackgroundAccessPermission") out.add("hintergrund");
-    else if (p.recordType === "ReadHealthDataHistory") out.add("historie");
     else {
       const t = LESE_TYPEN.find((x) => x.recordType === p.recordType);
       if (t) out.add(t.freigabe);

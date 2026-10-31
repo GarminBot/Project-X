@@ -22,7 +22,7 @@ const BUNDLE_ID = process.env.SYNC_APP_BUNDLE_ID ?? "com.sniixx.sync";
 const ANDROID_PACKAGE = process.env.SYNC_APP_ANDROID_PACKAGE ?? "com.sniixx.sync";
 
 // Was die App in Health Connect liest — genau die Liste in src/hc.ts
-// (LESE_TYPEN), dazu Hintergrund und Vergangenheit. Jede Berechtigung braucht
+// (LESE_TYPEN), dazu das Lesen im Hintergrund. Jede Berechtigung braucht
 // in der Play-Deklaration eine konkrete Begruendung; mehr anfragen, als die
 // App sichtbar braucht, ist ein Ablehnungsgrund. tests/hcBerechtigungen
 // haelt beide Listen gleich.
@@ -43,7 +43,6 @@ const HEALTH_CONNECT_RECHTE = [
   "android.permission.health.READ_RESPIRATORY_RATE",
   "android.permission.health.READ_STEPS",
   "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND",
-  "android.permission.health.READ_HEALTH_DATA_HISTORY",
 ];
 
 // Der Text im HealthKit-Freigabedialog. Bewusst konkret: die Freigabe deckt

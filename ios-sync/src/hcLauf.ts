@@ -39,10 +39,13 @@ import {
   type HcWireTag,
 } from "./hcWire";
 
-/** Erster Lauf ohne Freigabe fuer die Vergangenheit: Health Connect gibt 30 Tage vor der ersten Freigabe her. */
+/**
+ * Erster Lauf: Health Connect gibt ohne das Recht "Vergangenheit lesen" 30
+ * Tage vor der ersten Freigabe her — und das Recht fragt die App nicht an
+ * (hc.ts, alleFreigebenAnfragen). Die Trainingslast braucht 42 Tage zum
+ * Einschwingen; die ersten zwei Wochen rechnet sie mit weniger.
+ */
 export const ERST_FENSTER_TAGE = 30;
-/** Erster Lauf MIT der Freigabe fuer die Vergangenheit: 90 Tage — die Trainingslast braucht 42 zum Einschwingen. */
-export const ERST_FENSTER_TAGE_HISTORIE = 90;
 /** Normales Fenster, falls der Server keines nennt (lib/healthConnect/verarbeite.ts HC_FENSTER_TAGE). */
 export const FENSTER_TAGE_VORGABE = 8;
 /** Vercels Grenze liegt bei ~4.5 MB; wie die iOS-App teilen wir bei 2 MB. */
@@ -66,7 +69,6 @@ export type HcFreigabe =
   | "spo2"
   | "atemfrequenz"
   | "schritte"
-  | "historie"
   | "hintergrund";
 
 export const MESSART_FREIGABE: Readonly<Record<HcMessart, HcFreigabe>> = {
@@ -205,7 +207,7 @@ export async function hcLauf(o: HcLaufOptionen): Promise<HcLaufErgebnis> {
   // ── Fenster ────────────────────────────────────────────────────────────
   const tz = o.device.tzOffsetMin;
   const heute = lokalesDatum(jetzt(), tz);
-  const tage = z.erstLaufFertig ? Math.max(1, z.fensterTage) : freigaben.has("historie") ? ERST_FENSTER_TAGE_HISTORIE : ERST_FENSTER_TAGE;
+  const tage = z.erstLaufFertig ? Math.max(1, z.fensterTage) : ERST_FENSTER_TAGE;
   const vonDatum = verschiebeDatum(heute, -(tage - 1));
   const von = tagesBeginn(vonDatum, tz);
   const bis = jetzt();

@@ -83,7 +83,7 @@ const RECHT = {
   Steps: "READ_STEPS",
 };
 
-test("das Manifest fordert genau die Typen an, die src/hc.ts liest — plus Hintergrund und Vergangenheit", () => {
+test("das Manifest fordert genau die Typen an, die src/hc.ts liest — plus das Lesen im Hintergrund", () => {
   const hc = readFileSync(join(WURZEL, "src/hc.ts"), "utf8");
   const block = hc.slice(hc.indexOf("export const LESE_TYPEN"), hc.indexOf("];", hc.indexOf("export const LESE_TYPEN")));
   const gelesen = [...block.matchAll(/recordType: "([A-Za-z0-9]+)"/g)].map((m) => m[1]);
@@ -93,7 +93,11 @@ test("das Manifest fordert genau die Typen an, die src/hc.ts liest — plus Hint
   const cfg = readFileSync(join(WURZEL, "app.config.ts"), "utf8");
   const liste = cfg.slice(cfg.indexOf("const HEALTH_CONNECT_RECHTE"), cfg.indexOf("];", cfg.indexOf("const HEALTH_CONNECT_RECHTE")));
   const rechte = [...liste.matchAll(/"android\.permission\.health\.([A-Z0-9_]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(rechte.sort(), [...gelesen.map((t) => RECHT[t]), "READ_HEALTH_DATA_IN_BACKGROUND", "READ_HEALTH_DATA_HISTORY"].sort());
+  assert.deepEqual(rechte.sort(), [...gelesen.map((t) => RECHT[t]), "READ_HEALTH_DATA_IN_BACKGROUND"].sort());
+  // Nicht angefragt: die Bibliothek meldet es nie als erteilt (hc.ts) — ein
+  // ungenutztes Gesundheitsrecht lehnt Googles Pruefung ab.
+  assert.doesNotMatch(cfg, /READ_HEALTH_DATA_HISTORY/);
+  assert.doesNotMatch(hc, /ReadHealthDataHistory" as const/);
   assert.match(cfg, /permissions: HEALTH_CONNECT_RECHTE/);
   assert.match(cfg, /"react-native-health-connect"/, "ohne das Plugin fehlt der Datenschutz-Intent im Manifest");
   assert.match(cfg, /minSdkVersion: 26/);
