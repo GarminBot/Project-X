@@ -10,7 +10,15 @@
 
 export const SCHEMA = "aicoach-sync";
 
-export type Kopplung = { token: string; url: string };
+/**
+ * Fuer welche Plattform der Code ausgestellt ist. Seit dem 31.10.2026 laeuft
+ * dieselbe App auch auf Android (Health Connect) — mit einem EIGENEN Token
+ * beim Server (connections health_connect statt apple_health). Der Link traegt
+ * dafuer `p=android`; ohne ist es ein iPhone-Code, wie alle Links davor.
+ */
+export type Plattform = "ios" | "android";
+
+export type Kopplung = { token: string; url: string; plattform: Plattform };
 
 export function kopplungAus(link: string | null | undefined): Kopplung | null {
   if (!link) return null;
@@ -25,12 +33,24 @@ export function kopplungAus(link: string | null | undefined): Kopplung | null {
   if (!/^https:\/\//.test(url) && !/^http:\/\/(localhost|127\.0\.0\.1|10\.|192\.168\.)/.test(url)) return null;
   // Token-Form wie beim Erzeugen (randomBytes(24).toString("base64url")).
   if (!/^[A-Za-z0-9_-]{16,128}$/.test(token)) return null;
-  return { token, url };
+  return { token, url, plattform: p.get("p") === "android" ? "android" : "ios" };
 }
 
-/** Adresse des Sync-Endpunkts fuer eine Kopplung. */
+/** Adresse des Sync-Endpunkts fuer eine Kopplung — je Plattform ein eigener Empfaenger. */
 export function syncUrl(k: Kopplung): string {
-  return `${k.url}/api/connections/apple-health/sync`;
+  return k.plattform === "android" ? `${k.url}/api/connections/health-connect/sync` : `${k.url}/api/connections/apple-health/sync`;
+}
+
+/**
+ * Passt der Code zur Plattform, auf der die App laeuft? Ein iPhone-Code in
+ * der Android-App (oder umgekehrt) faende beim Server kein Konto: jeder Lauf
+ * endete mit "Token ungueltig". Die App sagt es deshalb schon beim Koppeln.
+ */
+export function falschePlattform(k: Kopplung, laeuftAuf: Plattform): string | null {
+  if (k.plattform === laeuftAuf) return null;
+  return laeuftAuf === "android"
+    ? "Das ist ein Code für das iPhone (Apple Health). Hol dir in Sniixx unter Verbindungen › Health Connect einen Android-Code."
+    : "Das ist ein Code für Android (Health Connect). Hol dir in Sniixx unter Verbindungen › Apple Health einen iPhone-Code.";
 }
 
 /** Fuer die Anzeige: Server ohne Protokoll, Token nur angedeutet. */

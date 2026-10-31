@@ -1,11 +1,10 @@
 import { registerRootComponent } from "expo";
 
-import App from "./App";
-// Muss VOR React geladen werden: definiert die Hintergrund-Aufgabe im
-// globalen Scope und abonniert die nativ eingerichteten HealthKit-Typen —
-// das leert die Warteschlange aus einem Hintergrund-Start und loest den Lauf
-// aus, auch wenn iOS die App ohne Oberflaeche geweckt hat.
-import { starteHintergrund } from "./src/hintergrund";
+// Je Plattform die passende Oberflaeche und der passende Hintergrund
+// (src/einstieg.ios.ts / src/einstieg.android.ts). Muss VOR React geladen
+// werden: der Hintergrund definiert seine Aufgabe im globalen Scope — und
+// auf dem iPhone leert er die Warteschlange aus einem Hintergrund-Start.
+import { App, starteHintergrund } from "./src/einstieg";
 
 void starteHintergrund();
 

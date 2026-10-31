@@ -16,6 +16,36 @@ import type { ExpoConfig } from "expo/config";
 // spaetere Haupt-App frei (Entscheid 05.09.2026).
 const BUNDLE_ID = process.env.SYNC_APP_BUNDLE_ID ?? "com.sniixx.sync";
 
+// Android (seit 31.10.2026): derselbe Paketname. Er ist bei Google Play wie
+// die Bundle-ID bei Apple endgueltig, sobald die erste Version hochgeladen
+// ist — und Health Connect bewilligt die Datentypen je Paketname.
+const ANDROID_PACKAGE = process.env.SYNC_APP_ANDROID_PACKAGE ?? "com.sniixx.sync";
+
+// Was die App in Health Connect liest — genau die Liste in src/hc.ts
+// (LESE_TYPEN), dazu Hintergrund und Vergangenheit. Jede Berechtigung braucht
+// in der Play-Deklaration eine konkrete Begruendung; mehr anfragen, als die
+// App sichtbar braucht, ist ein Ablehnungsgrund. tests/hcBerechtigungen
+// haelt beide Listen gleich.
+const HEALTH_CONNECT_RECHTE = [
+  "android.permission.health.READ_EXERCISE",
+  "android.permission.health.READ_SLEEP",
+  "android.permission.health.READ_HEART_RATE",
+  "android.permission.health.READ_DISTANCE",
+  "android.permission.health.READ_ACTIVE_CALORIES_BURNED",
+  "android.permission.health.READ_ELEVATION_GAINED",
+  "android.permission.health.READ_POWER",
+  "android.permission.health.READ_RESTING_HEART_RATE",
+  "android.permission.health.READ_HEART_RATE_VARIABILITY",
+  "android.permission.health.READ_WEIGHT",
+  "android.permission.health.READ_BODY_FAT",
+  "android.permission.health.READ_VO2_MAX",
+  "android.permission.health.READ_OXYGEN_SATURATION",
+  "android.permission.health.READ_RESPIRATORY_RATE",
+  "android.permission.health.READ_STEPS",
+  "android.permission.health.READ_HEALTH_DATA_IN_BACKGROUND",
+  "android.permission.health.READ_HEALTH_DATA_HISTORY",
+];
+
 // Der Text im HealthKit-Freigabedialog. Bewusst konkret: die Freigabe deckt
 // ALLE Typen ab, und wer sie erteilt, soll wissen, wohin die Daten gehen.
 const HEALTH_HINWEIS =
@@ -64,6 +94,22 @@ const config: ExpoConfig = {
       ITSAppUsesNonExemptEncryption: false,
     },
   },
+  android: {
+    package: ANDROID_PACKAGE,
+    permissions: HEALTH_CONNECT_RECHTE,
+    // Expos Vorgaben fuer Entwicklungs-Builds (Speicher, Overlay) braucht diese
+    // App nicht — und Googles Pruefung fragt bei einer Gesundheits-App nach
+    // jedem Recht, das sie nicht sichtbar nutzt.
+    blockedPermissions: [
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+      "android.permission.SYSTEM_ALERT_WINDOW",
+    ],
+    // Das "ii" wie auf dem iPhone; der Grund in derselben Farbe wie der des
+    // Bildes (#121615), damit die runde oder eckige Maske des Launchers keinen
+    // hellen Rand zeigt. Die Expo-Vorlage (assets/android-icon-*) bleibt ungenutzt.
+    adaptiveIcon: { foregroundImage: "./assets/icon.png", backgroundColor: "#121615" },
+  },
   plugins: [
     [
       "@kingstinct/react-native-healthkit",
@@ -91,6 +137,14 @@ const config: ExpoConfig = {
     // Unser Hook: AppDelegate + "fetch" — NACH dem HealthKit-Plugin (Reihenfolge,
     // siehe Datei). Als Pfad, weil Expo lokale Plugins per require laedt.
     "./plugins/withHealthKitBackground",
+    // ── Android ──────────────────────────────────────────────────────────
+    // Health Connect: haengt an die MainActivity den Intent fuer "Datenschutz"
+    // im Freigabe-Dialog und den activity-alias ab Android 14 (Quelltext der
+    // Bibliothek, app.plugin.js). Den Text zeigt AppAndroid.tsx zuoberst.
+    "react-native-health-connect",
+    // Health Connect laeuft ab API 26; Expo SDK 57 setzt 24. Nur Android —
+    // der iOS-Build bleibt davon unberuehrt.
+    ["expo-build-properties", { android: { minSdkVersion: 26 } }],
   ],
   extra: {
     eas: {

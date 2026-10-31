@@ -7,7 +7,7 @@ import * as Linking from "expo-linking";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, AppState, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, useColorScheme, View } from "react-native";
 import { beendeHintergrund, starteHintergrund } from "./src/hintergrund";
-import { kopplungAus, kopplungKurz, type Kopplung } from "./src/kopplung";
+import { falschePlattform, kopplungAus, kopplungKurz, type Kopplung } from "./src/kopplung";
 import { leererZustand, letzterLesenderLauf, nachNeuerKopplung, type Zustand } from "./src/lauf";
 import { entkoppeln, ladeKopplung, ladeZustand, speichereKopplung, speichereZustand } from "./src/speicher";
 import { nachLauf, sync, syncLaeuft } from "./src/sync";
@@ -125,6 +125,13 @@ export default function App() {
     const k = kopplungAus(link);
     if (!k) {
       setMeldung("Das ist kein gültiger Kopplungs-Link. Er beginnt mit aicoach-sync://pair?…");
+      return;
+    }
+    // Ein Android-Code (p=android) gehoert zu einer anderen Verbindung beim
+    // Server — jeder Lauf endete mit "Token ungueltig". Gleich hier sagen.
+    const falsch = falschePlattform(k, "ios");
+    if (falsch) {
+      setMeldung(falsch);
       return;
     }
     await speichereKopplung(link);
