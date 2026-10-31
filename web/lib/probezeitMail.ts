@@ -341,7 +341,7 @@ export async function pruefeProbezeitMail(p: {
   });
   if (!versand.ok) {
     await releaseNotification(p.userId, kind, faellig.letzterTag).catch(() => {});
-    console.error(`[Probezeit-Mail] ${kind} an ${kontakt.email} nicht zugestellt:`, versand.fehler);
+    console.error(`[Probezeit-Mail] ${kind} an ${p.userId.slice(0, 8)} nicht zugestellt:`, versand.fehler);
     return { status: "fehler", grund: versand.fehler };
   }
   await confirmNotification(p.userId, kind, faellig.letzterTag);
@@ -404,10 +404,11 @@ export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env)
       const r = await pruefeProbezeitMail({ userId: k.userId, lage, freiBis: k.freiBis, timezone: k.timezone, heute, stunde: hour, env });
       if (r.status === "gesendet") summe.gesendet++;
       else if (r.status === "fehler" || r.status === "kein-versand") summe.fehler++;
-      if (r.status !== "nicht-faellig") summe.meldungen.push(`${k.email}: ${r.status}${r.grund ? ` — ${r.grund}` : ""}`);
+      // Kurz-ID statt Adresse: diese Zeile landet im Vercel-Log (Befund 31.10.2026).
+      if (r.status !== "nicht-faellig") summe.meldungen.push(`${k.userId.slice(0, 8)}: ${r.status}${r.grund ? ` — ${r.grund}` : ""}`);
     } catch (err) {
       summe.fehler++;
-      console.error(`[Probezeit-Mail] Lauf für ${k.email} fehlgeschlagen:`, err);
+      console.error(`[Probezeit-Mail] Lauf für ${k.userId.slice(0, 8)} fehlgeschlagen:`, err);
     }
   }
   if (summe.gesendet > 0 || summe.fehler > 0) {
