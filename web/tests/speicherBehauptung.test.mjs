@@ -288,7 +288,8 @@ test("pruefeSpeicherBehauptung liest nur, was die Antwort behauptet", async () =
   const w = await N.pruefeSpeicherBehauptung("Ist so hinterlegt, dauerhaft: bei Doppeltagen bleibt jede Einheit stehen.", zug(jetzt), b.stand);
   assert.ok(w?.gedaechtnis);
   assert.equal(b.gelesen.gedaechtnis.length, 1);
-  assert.equal(b.gelesen.gedaechtnis[0].getTime(), jetzt.getTime() - 20_000 - S.GEDAECHTNIS_VORLAUF_MS, "30 Minuten vor dem Zug");
+  // Fest 30 Minuten, nicht die Konstante: sonst bliebe der Test gruen, wenn sie auf 0 faellt.
+  assert.equal(b.gelesen.gedaechtnis[0].getTime(), jetzt.getTime() - 20_000 - 30 * 60_000, "30 Minuten vor dem Zug");
   assert.equal(b.gelesen.profil + b.gelesen.offen + b.gelesen.einheiten.length, 0, "fuer das Gedaechtnis kein Profil");
 
   // Ein Eintrag im Fenster deckt die Behauptung (der gescheiterte Zug von Robin, 08.10.).
