@@ -514,8 +514,8 @@ body {
 }
 
 /* ════════════════════════════════════════════════════════════════════════
-   VORDERSEITE · Chlauslauf (Signalrot mit den zwei Menschen dahinter)
-   Das ii etwas kleiner und tiefer, damit über ihm Platz für die beiden
+   VORDERSEITE · Chlauslauf (Signalrot mit der persönlichen Einrichtung)
+   Das ii etwas kleiner und tiefer, damit über ihm Platz für die Liste
    bleibt; render.mjs prüft genau über die Pfade, dass kein Text darauf liegt.
    ════════════════════════════════════════════════════════════════════════ */
 
@@ -523,44 +523,53 @@ body {
   width: 170mm;
   height: 170mm;
   left: calc(var(--beschnitt) + 27mm);
-  top: calc(var(--beschnitt) + 92mm);
+  top: calc(var(--beschnitt) + 100mm);
 }
-.chlaus .personen {
+.chlaus .zusammen {
   margin-top: 6mm;
+  font-size: 12pt;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: #ffffff;
+}
+.chlaus .verbinden {
+  margin-top: 3mm;
   max-width: 96mm;
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 3mm;
+  gap: 2.5mm;
 }
-.chlaus .personen li {
+.chlaus .verbinden li {
   display: grid;
-  grid-template-columns: 10.5mm 1fr;
+  grid-template-columns: 9.5mm 1fr;
   column-gap: 3mm;
   align-items: center;
 }
-/* Initialen statt Fotos: Erich möchte in keiner Werbung mit Bild erscheinen. */
-.chlaus .initialen {
+/* Die Zeichen der USP-Kacheln (UspLeiste.tsx), in Signalrot auf weissem Kreis. */
+.chlaus .symbol {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 10.5mm;
-  height: 10.5mm;
+  width: 9.5mm;
+  height: 9.5mm;
   border-radius: 50%;
   background: #ffffff;
   color: var(--signalrot);
-  font-size: 9.5pt;
-  font-weight: 800;
-  letter-spacing: 0.02em;
 }
-.chlaus .personen strong {
+.chlaus .symbol svg {
+  width: 5.6mm;
+  height: 5.6mm;
+}
+.chlaus .verbinden strong {
   display: block;
   font-size: 10pt;
   font-weight: 800;
   line-height: 1.2;
   color: #ffffff;
 }
-.chlaus .personen .rolle {
+.chlaus .verbinden .was {
   display: block;
   margin-top: 0.4mm;
   font-size: 8.5pt;

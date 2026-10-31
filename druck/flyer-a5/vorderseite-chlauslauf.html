@@ -4,12 +4,12 @@
   nachgesehen am 31.10.2026). Fynn: „sympathischen eindruck mit der verbindung
   zur region … persönliche betreuung in der installation und in der fütterung
   des skeletts. dies kann mehr wert sein als ein zusatzrabatt“.
-  Wer im Gespräch was übernimmt, steht so auf der Website (content/team.md,
-  „Im Gespräch“; content/start/einrichtung.md): Fynn die Technik, Erich
-  Training und Ziele. Erich nie mit Foto in Werbung (sein Wunsch, 26.10.) —
-  darum Initialen, bei beiden.
-  Kicker, Schlagzeile, Satz darunter und Schriftgrösse stehen in
-  entwuerfe.json ("texte").
+  Ohne unsere Namen (Fynn, 31.10.: „Uns muss man nicht mit namen erwähnen:
+  aber dass man zusammen alles verbinden kann soll drauf“). Was im Gespräch
+  eingerichtet wird, steht so auf der Website (content/start/einrichtung.md:
+  „Ziele, feste Termine, Uhr und Messenger“); den Kalender nennt auch der
+  Signalrot-Flyer. Kicker, Schlagzeile, Satz darunter und Schriftgrösse stehen
+  in entwuerfe.json ("texte").
 -->
 <section class="seite vorderseite signal rot chlaus" data-seite="vorne" style="--titel-groesse: {{titel_groesse}}">
   <svg class="grosses-ii" viewBox="0 0 100 100" aria-hidden="true" data-sperre="ii">{{ii_pfade}}</svg>
@@ -18,14 +18,19 @@
     <p class="kicker">{{kicker}}</p>
     <h1 class="schlagzeile">{{titel}}</h1>
     <p class="unterzeile">{{unterzeile}}</p>
-    <ul class="personen">
+    <p class="zusammen">Zusammen verbinden wir alles:</p>
+    <ul class="verbinden">
       <li>
-        <span class="initialen" aria-hidden="true">FZ</span>
-        <div><strong>Fynn Zumstein</strong><span class="rolle">richtet mit dir Uhr und Chat ein</span></div>
+        <span class="symbol">{{zeichen_uhr}}</span>
+        <div><strong>Uhr und Kalender</strong><span class="was">dein Training, dein Schlaf, deine Termine</span></div>
       </li>
       <li>
-        <span class="initialen" aria-hidden="true">EK</span>
-        <div><strong>Erich Kohler</strong><span class="rolle">legt mit dir Ziel und feste Trainingswoche an · über 30&nbsp;Jahre Trainingserfahrung</span></div>
+        <span class="symbol">{{zeichen_plan}}</span>
+        <div><strong>Ziel und feste Termine</strong><span class="was">dein nächster Lauf, dein Vereinstraining</span></div>
+      </li>
+      <li>
+        <span class="symbol">{{zeichen_chat}}</span>
+        <div><strong>Chat</strong><span class="was">Telegram oder WhatsApp, per Text oder Sprachnachricht</span></div>
       </li>
     </ul>
     <p class="kontakt">Schreib uns an {{kontakt}}, Stichwort «Chlauslauf».</p>

@@ -69,10 +69,13 @@ Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
   fürs Päckli am 45. Chlauslauf Niederrohrdorf (Sa 5.12.2026, TSR
   Rohrdorferberg; Angaben von chlauslauf.ch, 31.10.), Kampagne
   `flyer-chlauslauf-niederrohrdorf`. Fynn wählte „Viel Spass am Chlauslauf!“
-  aus drei Entwürfen; vorne stehen die beiden, die einrichten (Fynn: Uhr und
-  Chat, Erich: Ziel und feste Trainingswoche), Gespräch per Video oder
-  Telefon, „wir zwei aus der Region“ — persönliche Betreuung statt Rabatt.
-  **Erich nie mit Foto in Werbung** (sein Wunsch, 26.10.): Initialen, bei beiden.
+  aus drei Entwürfen; Gespräch per Video oder Telefon, „wir zwei aus der
+  Region“ — persönliche Betreuung statt Rabatt. Vorne stehen keine Namen
+  (Fynn, 31.10.: „Uns muss man nicht mit namen erwähnen: aber dass man
+  zusammen alles verbinden kann soll drauf“), sondern was zusammen eingerichtet
+  wird: „Zusammen verbinden wir alles“ — Uhr und Kalender, Ziel und feste
+  Termine, Chat, wie in `site/content/start/einrichtung.md`.
+  **Erich nie mit Foto in Werbung** (sein Wunsch, 26.10.).
 - **Bewusst nicht auf dem Flyer** (Fynn, 22.10.2026): der Preis — „dann muss
   man schon mal auf die website gehen um den preis endgültig zu sehen“ — und
   die Geräteliste, weil Telegram und WhatsApp schon bei „Alles per Chat“ stehen.
