@@ -198,6 +198,47 @@ export function ersteMit<T extends GesundheitsZeile>(zeilen: T[], feld: HealthFe
   return zeilen.find((r) => hatWert(r, feld));
 }
 
+/**
+ * Das Tagesdetail eines Tages aus allen Quellen.
+ *
+ * Grundlage ist das Detail des führenden GERÄTS, nicht der ersten Zeile der
+ * Kette: dort steht "Manuell" vorn, und seit der Coach im Chat gemeldete
+ * Symptome einträgt (log_health_metric, 31.10.2026), trägt die manuelle Zeile
+ * ein Tagesdetail mit nur `symptome`. Als Ganzes genommen verdeckte es Apples
+ * Detail desselben Tages — Temperatur, Ereignisse, Apples eigene Symptome.
+ * Die Symptome werden VEREINIGT, je Name die höchste Stufe: sonst sähe die
+ * Sperre (lib/krankheit.ts) entweder den gemeldeten Husten oder Apples
+ * Fieber, nie beides. Fehlende Felder der Grundlage füllt die nächste Zeile
+ * der Kette auf. Mit nur einer Quelle bleibt alles, wie es war.
+ */
+export function tagesDetailAus<T extends GesundheitsZeile>(
+  zeilen: T[],
+): { zeile: T | undefined; detail: Record<string, unknown> | null } {
+  const mit = zeilen.filter((r) => hatWert(r, "tagesDetail"));
+  if (mit.length === 0) return { zeile: undefined, detail: null };
+  if (mit.length === 1) return { zeile: mit[0], detail: mit[0].tagesDetail ?? null };
+
+  const grundlage = mit.find((r) => r.source !== MANUAL_SOURCE) ?? mit[0];
+  const reihe = [grundlage, ...mit.filter((r) => r !== grundlage)];
+  const detail: Record<string, unknown> = { ...(grundlage.tagesDetail as Record<string, unknown>) };
+  const symptome: Record<string, number> = {};
+  for (const r of reihe) {
+    const d = r.tagesDetail as Record<string, unknown>;
+    if (r !== grundlage) {
+      for (const [k, v] of Object.entries(d)) {
+        if (k !== "symptome" && detail[k] == null && v != null) detail[k] = v;
+      }
+    }
+    if (d.symptome && typeof d.symptome === "object") {
+      for (const [name, stufe] of Object.entries(d.symptome as Record<string, unknown>)) {
+        if (typeof stufe === "number") symptome[name] = Math.max(symptome[name] ?? 0, stufe);
+      }
+    }
+  }
+  if (Object.keys(symptome).length > 0) detail.symptome = symptome;
+  return { zeile: grundlage, detail };
+}
+
 function herkunftVon(
   zeile: GesundheitsZeile | undefined,
   primaerquelle: string,
@@ -274,7 +315,7 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
     const aktivRow = ersteMit(zeilen, "activeKcal");
     const exRow = ersteMit(zeilen, "exerciseMin");
     const fettRow = ersteMit(zeilen, "bodyFatPct");
-    const detailRow = ersteMit(zeilen, "tagesDetail");
+    const { zeile: detailRow, detail: tagesDetail } = tagesDetailAus(zeilen);
     const flussRow = ersteMit(zeilen, "menstrualFlow");
     const morgenRow = ersteMit(zeilen, "morgenCheck");
     // Die Phasen kommen aus der MESSUNG — auch dann, wenn für die DAUER eine
@@ -326,7 +367,7 @@ export function fuehreGesundheitsTageZusammen<T extends GesundheitsZeile>(
       activeKcal: aktivRow?.activeKcal ?? null,
       exerciseMin: exRow?.exerciseMin ?? null,
       bodyFatPct: fettRow?.bodyFatPct ?? null,
-      tagesDetail: detailRow?.tagesDetail ?? null,
+      tagesDetail,
       menstrualFlow: flussRow?.menstrualFlow ?? null,
       morgenCheck: morgenRow?.morgenCheck ?? null,
       herkunft: {

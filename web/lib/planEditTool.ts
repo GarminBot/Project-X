@@ -38,10 +38,12 @@ import { ladeGemeinsameTermine } from "./partnerRepo";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import { listeAusEingabe } from "./werkzeugListe";
+import { krankheitAus } from "./krankheit";
 import {
   deletePlannedWorkoutByDate,
   getAthleteProfile,
   getGarminAutoPush,
+  getHealthMetrics,
   getPlannedWorkoutByDate,
   getPlannedWorkoutsByDate,
   getWriteTargetCalendar,
@@ -683,11 +685,65 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   // jüngere, spezifischere Quelle.
   const neuerStand = await planAusschnitt(userId, operations);
   const verstoesse = await vereinbarungenVerletzt(userId, operations);
+  const krank = await krankheitsWarnung(userId, operations);
   return (
     `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}` +
     (verstoesse ? `\n\nACHTUNG, gegen eine feste Vereinbarung aus dem Wochenskelett:\n${verstoesse}\nKorrigier das in dieser Antwort, oder sag ihm ausdruecklich, dass es gegen die Abmachung geht und warum.` : "") +
+    (krank ? `\n\n${krank}` : "") +
     (neuerStand ? `\n\n${FRISCHER_STAND_KOPF}\n${neuerStand}` : "")
   );
+}
+
+/**
+ * Steht an einem beruehrten Tag Training, obwohl Krankheitszeichen eine Pause
+ * verlangen (R-07)?
+ *
+ * Die Sperre im Kontext bietet dann einen Ruhetag an — aber am 26.09.2026 trug
+ * der Coach 20 Minuten nach "nicht trainieren, bis du symptomfrei bist" auf
+ * Wunsch Rad fuer den naechsten Tag ein, zwei Tage spaeter einen Longrun.
+ * Verboten wird hier nichts, der Athlet entscheidet. Das Werkzeug sagt es nur
+ * so deutlich, dass die Antwort es nicht uebergehen kann. Dieselbe Rechnung wie
+ * Kontext und Sperre: krankheitAus ueber die zusammengefuehrten Tage.
+ */
+async function krankheitsWarnung(userId: string, operations: Operation[]): Promise<string> {
+  const daten = [
+    ...new Set(
+      operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)),
+    ),
+  ].sort();
+  if (daten.length === 0) return "";
+  try {
+    const heute = todayIsoZurich();
+    const lage = krankheitAus(await getHealthMetrics(userId, 3), heute);
+    if (lage.lage === "keine") return "";
+    // Unterhalb: bis zum Tag vor der Freigabe. Oberhalb zaehlt nur heute und
+    // gestern (krankheitAus) — also heute und morgen.
+    const bis = lage.lage === "unterhalb" && lage.freiAb ? shiftIsoDate(lage.freiAb, -1) : shiftIsoDate(heute, 1);
+    const betroffen = daten.filter((d) => d >= heute && d <= bis);
+    if (betroffen.length === 0) return "";
+    const zeilen = (await Promise.all(betroffen.map((d) => getPlannedWorkoutsByDate(userId, d)))).flat();
+    const training = zeilen.filter((w) => {
+      const typ = istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail);
+      if (typ === "ruhe") return false;
+      return lage.lage === "unterhalb" || typ === "hit" || typ === "schwelle";
+    });
+    if (training.length === 0) return "";
+    const liste = training.map((w) => `${w.date} "${w.title}"`).join(", ");
+    if (lage.lage === "unterhalb") {
+      return (
+        `ACHTUNG, Krankheitszeichen unterhalb des Halses (${lage.symptome.join(", ")}): Trainingspause bis 48 h symptomfrei, ` +
+        `fruehestens am ${lage.freiAb} wieder locker. Trotzdem steht Training an: ${liste}. Lass das nur stehen, wenn er es ausdruecklich so will, ` +
+        `und sag ihm in dieser Antwort klar, dass du davon abraetst — bei Brust-, Atem- oder Herzbeschwerden mit dem Rat, das aerztlich abklaeren zu lassen.`
+      );
+    }
+    return (
+      `ACHTUNG, Erkaeltungszeichen oberhalb des Halses (${lage.symptome.join(", ")}): leicht ja, Intensitaet nein. ` +
+      `Trotzdem steht eine harte Einheit an: ${liste}. Stuf sie herab oder sag ihm ausdruecklich, warum nicht.`
+    );
+  } catch (err) {
+    console.error(`edit_planned_workouts: Krankheits-Pruefung fuer ${userId} fehlgeschlagen:`, err);
+    return "";
+  }
 }
 
 /**

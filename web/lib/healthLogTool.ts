@@ -15,11 +15,20 @@
 // gilt, gemessene HRV und Ruhepuls desselben Tages bleiben erhalten.
 
 import type Anthropic from "@anthropic-ai/sdk";
+import type { TagesDetail } from "@/db/schema";
 import { hatZyklusEinwilligung } from "./repo";
 import { revalidatePath } from "next/cache";
 import { grenzeText, istPlausibel } from "./healthLimits";
+import { STUFE_TEXT } from "./healthkit/typen";
+import { KRANKHEITS_SYMPTOME, krankheitAus } from "./krankheit";
 import { pruefeMorgenCheck, type MorgenCheckEingabe } from "./morgenCheck";
-import { addManualHealthMetric, deleteManualHealthMetric, leseGemesseneSchlafdauer } from "./repo";
+import {
+  addManualHealthMetric,
+  deleteManualHealthMetric,
+  getHealthMetrics,
+  leseGemesseneSchlafdauer,
+  leseManuellesTagesDetail,
+} from "./repo";
 import { todayIsoZurich } from "./time";
 
 export type HealthLogToolInput = {
@@ -34,12 +43,68 @@ export type HealthLogToolInput = {
   menstrualFlow?: string;
   /** Die vier Kurz-Items des Morgenberichts, je 1-5 (R-59). */
   morgenCheck?: MorgenCheckEingabe;
+  /** Krankheitszeichen aus dem Chat — Liste von {name, stufe}, so wie das Modell sie schickt (symptomeAusEingabe). */
+  symptome?: unknown;
 };
+
+/** Die Namen der Tabelle schreiben "ue" statt "ü" (lib/healthkit/typen.ts); klein geschrieben als Schluessel. */
+function tabellenSchluessel(name: string): string {
+  return name
+    .trim()
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss");
+}
+const SYMPTOM_KANONISCH: ReadonlyMap<string, string> = new Map(KRANKHEITS_SYMPTOME.map((n) => [tabellenSchluessel(n), n]));
+
+/** Bei diesen gehoert zur Rueckmeldung der Rat, aerztlich abzuklaeren (Herz und Lunge). */
+const ARZT_SYMPTOME: ReadonlySet<string> = new Set([
+  "Engegefuehl/Schmerz in der Brust",
+  "Atemnot",
+  "Herzrasen/-stolpern",
+  "Ausgelassener Herzschlag",
+]);
+
+/**
+ * Die gemeldeten Symptome, wie das Modell sie schickt: als Liste von
+ * {name, stufe}, als Liste von Namen, als einzelnes Objekt oder als JSON-Text
+ * (dieselbe Nachsicht wie lib/werkzeugListe.ts). Namen werden auf die Tabelle
+ * abgebildet ("Schüttelfrost" -> "Schuettelfrost"); was sie nicht kennt, kommt
+ * zurueck statt still zu verschwinden. Stufe 1-4, ohne Angabe 1 ("vorhanden").
+ */
+export function symptomeAusEingabe(roh: unknown): { gueltig: Record<string, number>; unbekannt: string[] } {
+  let wert = roh;
+  if (typeof wert === "string") {
+    try {
+      wert = JSON.parse(wert);
+    } catch {
+      // ein einzelner Name als Text
+    }
+  }
+  const liste = Array.isArray(wert) ? wert : wert != null ? [wert] : [];
+  const gueltig: Record<string, number> = {};
+  const unbekannt: string[] = [];
+  for (const x of liste) {
+    const name = typeof x === "string" ? x : x && typeof x === "object" ? (x as { name?: unknown }).name : null;
+    if (typeof name !== "string" || !name.trim()) continue;
+    const kanonisch = SYMPTOM_KANONISCH.get(tabellenSchluessel(name));
+    if (!kanonisch) {
+      unbekannt.push(name.trim());
+      continue;
+    }
+    const s = x && typeof x === "object" ? Number((x as { stufe?: unknown }).stufe) : NaN;
+    const stufe = Number.isInteger(s) && s >= 1 && s <= 4 ? s : 1;
+    gueltig[kanonisch] = Math.max(gueltig[kanonisch] ?? 0, stufe);
+  }
+  return { gueltig, unbekannt };
+}
 
 export const HEALTH_LOG_TOOL: Anthropic.Tool = {
   name: "log_health_metric",
   description:
-    "Schlaf, Ruhepuls, HRV, Gewicht, subjektiven Stress oder die vier Morgen-Items (Muedigkeit, Muskelkater, Stress, Motivation) von Hand nachtragen.",
+    "Schlaf, Ruhepuls, HRV, Gewicht, subjektiven Stress, die vier Morgen-Items (Muedigkeit, Muskelkater, Stress, Motivation) oder Krankheitszeichen (symptome) von Hand nachtragen.",
   input_schema: {
     type: "object",
     properties: {
@@ -72,6 +137,20 @@ export const HEALTH_LOG_TOOL: Anthropic.Tool = {
         type: "integer",
         description:
           "Subjektiver Stress heute, 1-10 (1 = entspannt, 10 = extrem). Trage ihn ein, sobald der Athlet von Druck, schlechtem Schlaf durch Sorgen, Pruefungen oder einer harten Arbeitswoche erzaehlt — schaetze dabei selbst und nenne die Zahl, die du eintraegst. Er ist ein EIGENES Steuersignal neben HRV und Ruhepuls: mentaler Stress schlaegt nicht immer sofort auf die Messwerte durch, senkt aber die Vertraeglichkeit harter Einheiten.",
+      },
+      symptome: {
+        type: "array",
+        description:
+          "Krankheitszeichen, die der Athlet nennt — auch beilaeufig ('hab Husten', 'Druck auf der Brust', 'hab erbrochen', 'Fieber 38.5'). Trag sie fuer den Tag ein, an dem er sie hat (seit gestern: auch gestern). Nur Namen aus der Liste; Fieber als Symptom, die Temperatur nennst du im Text. stufe: 1 = vorhanden, 2 = leicht, 3 = mittel, 4 = stark. Die Sperre rechnet daraus selbst: unterhalb des Halses heisst Trainingspause bis 48 h symptomfrei, oberhalb leichtes Training ohne Intensitaet.",
+        items: {
+          type: "object",
+          properties: {
+            name: { type: "string", enum: [...KRANKHEITS_SYMPTOME] },
+            stufe: { type: "integer", minimum: 1, maximum: 4 },
+          },
+          required: ["name"],
+          additionalProperties: false,
+        },
       },
     },
     required: ["action"],
@@ -174,12 +253,21 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
   // Der Fluss ist KATEGORIAL und laeuft deshalb an der Zahlen-Pruefung vorbei —
   // sonst fiele er durch istPlausibel, das Grenzen fuer Zahlen kennt.
   const fluss = input.menstrualFlow?.trim() || null;
-  if (gesetzt.length === 0 && !fluss && !morgenCheck) {
+  // Krankheitszeichen aus dem Chat (seit 31.10.2026): sie landen im selben
+  // Tagesdetail wie Apples Symptom-Protokoll, damit die Sperre (R-07) sie sieht.
+  const { gueltig: symptomeNeu, unbekannt: symptomeUnbekannt } = symptomeAusEingabe(input.symptome);
+  const hatSymptome = Object.keys(symptomeNeu).length > 0;
+  const unbekanntHinweis =
+    symptomeUnbekannt.length > 0
+      ? `Diese Symptome kenne ich nicht und habe sie NICHT eingetragen: ${symptomeUnbekannt.join(", ")}. Eintragen kann ich: ${KRANKHEITS_SYMPTOME.join(", ")}.`
+      : "";
+  if (gesetzt.length === 0 && !fluss && !morgenCheck && !hatSymptome) {
     // Der Schlaf war das Einzige und wurde als Kopie abgelehnt: dann ist DAS
     // die Antwort. "Ohne mindestens einen Wert" waere hier irrefuehrend — es
     // kam ja einer, er war nur schon da.
     if (schlafAbgelehnt) return schlafAbgelehnt;
-    return "Ohne mindestens einen Wert (Schlaf, Ruhepuls, HRV, Gewicht, Stress, Morgen-Items oder Zyklus) gibt es nichts einzutragen.";
+    if (unbekanntHinweis) return `${unbekanntHinweis} Nimm den passenden Namen oder frag nach.`;
+    return "Ohne mindestens einen Wert (Schlaf, Ruhepuls, HRV, Gewicht, Stress, Morgen-Items, Symptome oder Zyklus) gibt es nichts einzutragen.";
   }
   for (const [key, value] of gesetzt) {
     if (!istPlausibel(key, value)) {
@@ -187,11 +275,22 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
     }
   }
 
+  // Ein zweites Symptom am selben Tag ergaenzt das erste: der Upsert nimmt das
+  // Tagesdetail als Ganzes, also erst das schon Eingetragene dazunehmen.
+  let tagesDetail: TagesDetail | null = null;
+  if (hatSymptome) {
+    const alt = await leseManuellesTagesDetail(userId, date);
+    const symptome: Record<string, number> = { ...(alt?.symptome ?? {}) };
+    for (const [name, stufe] of Object.entries(symptomeNeu)) symptome[name] = Math.max(symptome[name] ?? 0, stufe);
+    tagesDetail = { ...(alt ?? {}), symptome };
+  }
+
   await addManualHealthMetric(userId, {
     date,
     ...fields,
     ...(fluss ? { menstrualFlow: fluss } : {}),
     ...(morgenCheck ? { morgenCheck } : {}),
+    ...(tagesDetail ? { tagesDetail } : {}),
   });
   revalidatePath("/");
   revalidatePath("/analytics");
@@ -223,5 +322,33 @@ export async function executeHealthLogTool(userId: string, input: HealthLogToolI
   // meldet das Werkzeug Erfolg, und der Coach haelt einen Wert fuer
   // eingetragen, den es nicht gibt.
   const schlafHinweis = schlafAbgelehnt ? ` ${schlafAbgelehnt}` : "";
-  return `Für ${date} eingetragen: ${teile.join(", ")}. Zählt ab jetzt in Readiness und Überlastungs-Prüfung mit.${hinweis}${schlafHinweis}`;
+  if (hatSymptome) {
+    teile.push(Object.entries(symptomeNeu).map(([name, stufe]) => `${name} (${STUFE_TEXT[stufe] ?? stufe})`).join(", "));
+  }
+  const krankheitsHinweis = hatSymptome ? ` ${await krankheitsFolge(userId, Object.keys(symptomeNeu))}` : "";
+  const unbekannt = unbekanntHinweis ? ` ${unbekanntHinweis}` : "";
+  return `Für ${date} eingetragen: ${teile.join(", ")}. Zählt ab jetzt in Readiness und Überlastungs-Prüfung mit.${krankheitsHinweis}${hinweis}${schlafHinweis}${unbekannt}`;
+}
+
+/**
+ * Was die eingetragenen Symptome fuer das Training heissen — aus derselben
+ * Rechnung wie Kontext und Sperre (krankheitAus ueber die zusammengefuehrten
+ * Tage), nicht aus einer zweiten Fassung hier.
+ */
+async function krankheitsFolge(userId: string, namen: string[]): Promise<string> {
+  const lage = krankheitAus(await getHealthMetrics(userId, 3), todayIsoZurich());
+  const arzt = namen.some((n) => ARZT_SYMPTOME.has(n))
+    ? " Brust-, Atem- oder Herzbeschwerden: rate ihm ausdruecklich zur aerztlichen Abklaerung, bevor er wieder trainiert."
+    : "";
+  if (lage.lage === "unterhalb") {
+    return (
+      `Krankheitszeichen unterhalb des Halses: die Sperre bietet ab jetzt fuer jede Einheit einen Ruhetag an, bis 48 h symptomfrei — ` +
+      `fruehestens am ${lage.freiAb} wieder locker einsteigen, wenn er bis dahin keine Symptome mehr hat. Sag ihm das, biete an, die naechsten Tage im Plan ` +
+      `anzupassen, und frag vor dem Wiedereinstieg nach den Symptomen (bestehen sie noch, trag sie fuer den Tag erneut ein).${arzt}`
+    );
+  }
+  if (lage.lage === "oberhalb") {
+    return `Erkaeltungszeichen oberhalb des Halses: leichtes Training ja, harte Einheiten stuft die Sperre heute und morgen herab.${arzt}`;
+  }
+  return arzt.trim();
 }

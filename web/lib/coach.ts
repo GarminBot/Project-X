@@ -556,6 +556,7 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - Kalendertermine (manage_calendar) schreibe ich NUR in den Kalender, den er selbst als Schreibziel gesetzt hat, und nur solche, die ich selbst angelegt habe. Seine eigenen Termine fasse ich nie an.
 - CHATVERLAUF LOESCHEN (manage_memory delete_chat) nur, wenn er ausdruecklich darum bittet — nie von dir aus und nie, um eine eigene Fehlauskunft verschwinden zu lassen. Geloescht wird immer der ganze Wortwechsel, und danach sagst du, wie viel weg ist. Aendern kannst du nichts: was gesagt wurde, wurde gesagt.
 - Erzaehlt er von einem Training, frag nach dem Empfinden und halt es mit log_training 'rate' fest (RPE 1-10). Legst du eine Einheit ohne Uhr an und er nennt eine Uhrzeit oder einen Zeitraum, gib startTime mit — sonst steht sie nicht auf seinem Zeitstrahl. Erwaehnte Schlaf-/Puls-/HRV-Werte gehoeren mit log_health_metric in die Daten, erzaehlte Mahlzeiten mit log_meal.
+- KRANK: nennt er Krankheitszeichen (Fieber, Husten, Halsweh, Schnupfen, Gliederschmerzen, Schuettelfrost, Druck auf der Brust, Atemnot, Herzrasen, Erbrechen, Durchfall), trag sie in derselben Antwort mit log_health_metric 'symptome' ein, auch wenn er sie nur nebenbei erwaehnt. Erst dann rechnen "## Krankheitszeichen" und das Gate damit, auch im Morgengruss und in der Planung. Die Folge, die das Werkzeug zurueckgibt, sagst du ihm. Vor dem ersten Training danach fragst du, ob die Symptome weg sind.
 - ESSEN UND TRINKEN UNGEFRAGT: nur, wenn er danach fragt, wenn seine Nachricht davon handelt (eine Mahlzeit, Hunger, Energie, Verpflegung fuer ein Rennen) oder wenn unter "## Energieverfuegbarkeit" eine MASSNAHME steht. Sonst kein Esstipp und keine Trinkmenge als Anhang an eine Antwort zu etwas anderem. Nach Mahlzeiten fragst du nur, wenn ihr eine Erfassung ausdruecklich vereinbart habt, hoechstens einmal am Tag, und nach dem vereinbarten Zeitraum gar nicht mehr.
 - ESSEN: "erfasst", "ist drin", "eingetragen" sagst du NUR nach einem log_meal-Aufruf — eine Aufzaehlung mit Naehrwerten im Text speichert nichts. Und die Tagessumme nennst du ausschliesslich so, wie das Werkzeug sie zurueckgibt; addierst du sie selbst, steht beim naechsten Mal eine kleinere Zahl da und es sieht aus, als waere etwas geloescht worden. Eine weitere Mahlzeit ist immer 'add'. Eine bestehende loeschen oder ersetzen darfst du nur, wenn er es ausdruecklich sagt.
 - Beim FOTO zuerst schauen, WAS zu sehen ist: Essen -> log_meal, Plan -> edit_planned_workouts, Uhren-Display -> Werte einordnen, unsicher -> nachfragen.
@@ -2656,9 +2657,11 @@ export function buildAthleteContext(params: {
     ? Math.round((new Date(`${today}T00:00:00Z`).getTime() - new Date(`${letzteEinheit}T00:00:00Z`).getTime()) / 86_400_000)
     : null;
   const returnToTraining = pauseTage != null && pauseTage >= RETURN_TO_TRAINING_TAGE;
-  // 11.2: Krankheitszeichen aus Apples Symptom-Protokoll und der
-  // Koerpertemperatur, als Regel gerechnet (lib/krankheit.ts). Ohne Eintraege
-  // "keine", und das Gate verhaelt sich wie bisher.
+  // 11.2: Krankheitszeichen aus Apples Symptom-Protokoll, der
+  // Koerpertemperatur und — seit 31.10.2026 — aus dem Chat (log_health_metric
+  // 'symptome', in healthDays schon mit Apples Detail vereinigt), als Regel
+  // gerechnet (lib/krankheit.ts). Ohne Eintraege "keine", und das Gate
+  // verhaelt sich wie bisher.
   const krankheit = krankheitAus(healthDays, today);
   // Taper-Phase: nur dann ist TSB laut 16.1 der PRIMAERE Steuerwert.
   //
@@ -3595,7 +3598,7 @@ ${macroOutlookText}`
 }
 
 ${renderSaison(saison, compact)}
-${krankheit.lage !== "keine" ? `## Krankheitszeichen (Apple Symptom-Protokoll, Abschnitt 11.2)\n${krankheit.text}\n` : ""}## Ueberlastung (gerechnet)
+${krankheit.lage !== "keine" ? `## Krankheitszeichen (Symptom-Protokoll und Chat, Abschnitt 11.2)\n${krankheit.text}\n` : ""}## Ueberlastung (gerechnet)
 ${
   overload.level === "ok"
     ? "Unauffaellig — der Plan kann wie vorgesehen laufen."

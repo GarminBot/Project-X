@@ -2276,6 +2276,12 @@ export async function addManualHealthMetric(
      * Wert waere still nicht gespeichert worden.
      */
     morgenCheck?: MorgenCheck | null;
+    /**
+     * Krankheitszeichen aus dem Chat (tagesDetail.symptome, dieselben Namen wie
+     * Apples Protokoll). Der Aufrufer fuehrt sie mit dem bestehenden manuellen
+     * Tagesdetail zusammen (leseManuellesTagesDetail) — hier wird ersetzt.
+     */
+    tagesDetail?: TagesDetail | null;
   },
 ) {
   // Der Ruhepuls bekommt eine eigene Methode (siehe lib/restingHrMethod.ts):
@@ -2285,6 +2291,19 @@ export async function addManualHealthMetric(
   await upsertHealthMetrics(userId, MANUAL_SOURCE, [
     { ...item, restingHrMethod: item.restingHr != null ? RHR_MANUAL : null },
   ]);
+}
+
+/**
+ * Das selbst eingetragene Tagesdetail eines Tages (nur die manuelle Zeile).
+ * Damit ein zweites Symptom am selben Tag das erste ergaenzt statt ersetzt —
+ * der Upsert nimmt das neue Tagesdetail als Ganzes.
+ */
+export async function leseManuellesTagesDetail(userId: string, dateIso: string): Promise<TagesDetail | null> {
+  const [row] = await db
+    .select({ tagesDetail: healthMetrics.tagesDetail })
+    .from(healthMetrics)
+    .where(and(eq(healthMetrics.userId, userId), eq(healthMetrics.source, MANUAL_SOURCE), eq(healthMetrics.date, dateIso)));
+  return (row?.tagesDetail as TagesDetail | null | undefined) ?? null;
 }
 
 /** Die selbst eingetragenen Werte bestimmter Tage — fuer die Morgen-Karte (lib/morgenKarteSpeichern.ts). */

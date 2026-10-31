@@ -2,6 +2,13 @@
 // als Regel gerechnet, damit das Tages-Gate (lib/gating.ts) sie anwenden kann,
 // ohne dass das Modell daran denken muss.
 //
+// Seit dem 31.10.2026 auch aus dem Chat: was der Athlet dem Coach erzaehlt
+// ("Husten, Druck auf der Brust, muss beim Gehen Pausen machen"), traegt
+// log_health_metric unter denselben Namen in die manuelle Zeile desselben
+// Tages, und healthMerge vereinigt die Symptome aller Quellen. Vorher sah die
+// Sperre nur Apples Protokoll — Fynn meldete am 26.09. genau das im Chat und
+// bekam 20 Minuten spaeter Rad eingetragen, zwei Tage spaeter einen Longrun.
+//
 // Abschnitt 11.2 des Referenzdokuments: Symptome UNTERHALB des Halses (Fieber,
 // Husten, Gliederschmerzen) heissen Trainingsstopp, bis 48 h symptomfrei;
 // Symptome OBERHALB (Schnupfen, Halsweh, Kopfschmerzen) erlauben leichtes
@@ -38,6 +45,18 @@ export type KrankheitsLage = {
 const NAME_ZU_TYP: ReadonlyMap<string, string> = new Map(Object.entries(SYMPTOM_NAMEN).map(([typ, name]) => [name, typ]));
 export const UNTERHALB_NAMEN: ReadonlySet<string> = new Set([...SYMPTOME_UNTERHALB_HALS].map((t) => SYMPTOM_NAMEN[t]).filter(Boolean));
 const OBERHALB_NAMEN: ReadonlySet<string> = new Set([...SYMPTOME_OBERHALB_HALS].map((t) => SYMPTOM_NAMEN[t]).filter(Boolean));
+
+/**
+ * Die Symptome, die der Coach aus dem Chat eintragen kann — genau die, die die
+ * Sperre kennt (unterhalb zuerst). Feste Reihenfolge: die Liste steht im
+ * Werkzeug-Schema, und das gehoert zum Prompt-Cache.
+ */
+export const KRANKHEITS_SYMPTOME: readonly string[] = [...UNTERHALB_NAMEN, ...OBERHALB_NAMEN];
+
+/** Gehoert dieses Symptom zur strengeren Regel? (Fuer Rueckmeldungen ausserhalb von krankheitAus.) */
+export function istUnterhalbDesHalses(name: string): boolean {
+  return UNTERHALB_NAMEN.has(name);
+}
 
 const STUFE: Readonly<Record<number, string>> = { 1: "vorhanden", 2: "leicht", 3: "mittel", 4: "stark" };
 
