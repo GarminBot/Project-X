@@ -3990,3 +3990,23 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - GLM-Deutsch in den Namen („Japanisches Teriyaki-Lachs“, „Erdäpfel“).
   - Die Probe lief vor den letzten Korrekturen nach den Prüfern; der Prompt ist seither unverändert.
   - Die Saison folgt der WWF-Tabelle von 2014.
+
+**Abgelaufene Probezeit ist kein Fehler mehr, auch nicht im Planlauf (2026-10-27):**
+- **Gefragt:** Beim Nachsehen nach den Vereinbarungen fiel `fehler=1` im Planlauf auf. Fynn: *„Ja alle untersuchen und mir hier einen bericht geben“*, dann *„Ja beheben. Das darf ja kein fehler auslösen wenn jemand sein probeabo nicht verlängert.“*
+- **Befund** (Produktion nur lesend; die Entscheidung der Route mit den echten Funktionen nachgestellt, Schreibzugriffe am pg-Treiber gesperrt, 0 Versuche):
+  - `COACH_PROBEZEIT_AKTIV` ist in Produktion an (Stand oben). Glen und Oscar (eingerichtet am 21.09.) und Fynns Zweitkonto `6fb0cc8c` haben kein Abo. Seit dem Ende ihrer Probezeit gab es für sie keinen einzigen Modellaufruf.
+  - Der Planlauf vergibt je Durchgang einen Neuaufbau-Platz, nach dem ältesten Versuch. Glens Neuaufbau war fällig, aber erst `regeneratePlanFromFullContext` lehnte ab, ohne den Versuch zu stempeln. Glen stand damit in jedem Lauf vorn, belegte den Platz und meldete `fehler=1`.
+  - Am 27.10. warteten dahinter Christof (Überlastung), Alain (Ausfall am So) und Noe (Skelett). Seit dem Einschalten kamen per Planlauf nur Alain (25.10.) und Erich (26.10.) dran, beide mit einem letzten Versuch vor Glens 18.10.
+  - Der Morgengruss meldete dieselbe Absage als `fehler`. Das traf Oscar (Telegram, Morgengruss an). Der Wochen-Essplan stiess am Versandtag trotzdem an; heute hat keines der Konten einen Versandtag.
+  - Die kurzen Pläne der drei Konten (Ende heute+10, Saat-Reste) sind die Probezeit, kein Fehler.
+  - Der Morgengruss-Fehler vom 26.10. war Christof: vier leere Aufrufe im gemeinsamen Lauf, 10 Minuten später zugestellt. Seit dem Modellwechsel sind das die einzigen leeren von 186 Aufrufen. Wahrscheinlich war die Frist zu knapp (3'845 Ausgabe-Tokens), die Logs dazu sind von hier nicht lesbar.
+- **Was jetzt gilt:** Regel oben („Eine abgelaufene Probezeit ist ein Zustand, kein Fehler“).
+- **Verifiziert:**
+  - Neu `tests/probezeitKeinFehler.test.mjs` mit 18 Tests. Drei davon laufen gegen die lokale Datenbank, mit echtem `regeneratePlanFromFullContext`, `sendMorningBriefing` und `pruefeEssplaene`.
+  - 13 Gegenproben, jede einzeln rot mit Testnamen, der Arbeitsbaum danach sauber.
+  - Volle Web-Suite 5'913 von 5'917 (1 `todo`, 3 bekannte in `alarmDritterZustand`). tsc 0, Lint 0 Fehler, `next build` exit 0.
+- **Nachgesehen am 27.10.** (live `1d335b7` seit 08:50 UTC, nur lesend):
+  - Planlauf 11:01 UTC: `angesehen=10 fehler=0`. Christof bekam den Platz: Neuaufbau 11:01, 14 Tage Coach-Plan bis 09.11., Phase „Erholung & aerobes Fundament“. Glens letzter Versuch steht weiter auf dem 18.10., er belegt keinen Platz mehr.
+  - Oscars Morgengruss steht auf `ausgesetzt` („Probezeit abgelaufen“), der Morgenlauf um 10:00 UTC auf `fehler=0`.
+  - Glen und Fynns Zweitkonto stehen auf „verpasst“. Das liegt nicht an der Probezeit: beide haben keinen Messenger, haben nie geschrieben und nie einen Morgengruss bekommen, also kommt nie ein Aufsteh-Signal.
+  - Noch offen: Alain und Noe in den nächsten Läufen.

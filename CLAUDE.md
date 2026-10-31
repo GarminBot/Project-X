@@ -216,6 +216,15 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
   - Der Social Run auf der App-Ansicht ist der feste Termin der Einrichtung, den jeder hat — nicht die Runclub-Funktion, die vorerst nur der Betreiber sieht. Wer mit Runclubs wirbt, wirbt nicht mit `/runclubs`.
   - **Kein Preis und keine Geräteliste auf dem Flyer** (Fynn, 22.10.2026: „dann muss man schon mal auf die website gehen um den preis endgültig zu sehen, der ist am anfang auch noch nicht wichtig“; Telegram und WhatsApp stehen schon bei „Alles per Chat“). Der Übertitel ist der Kicker der Startseite (hero.md).
   - **Ein anderes Wort in einer App-Ansicht heisst neu aufnehmen, nie das Bild bearbeiten:** die Demo-Saat kennt `DEMO_GRUPPENLAUF` (Standard „Lauftreff“ für die Website, „Social Run“ für den Flyer; Ablauf in druck/README.md). Danach das Demo-Konto ohne die Variable neu säen.
+- **Aus allen Chats aller Athleten (30.10.2026, 3'771 Nachrichten, 185 Befunde) — Regeln, die man sonst verletzt:**
+  - **Ein Messenger-Zug je Athlet, der Reihe nach** (`lib/chatZug.ts`, Sperre in `rate_limits` Vorgang „chat-zug“, Warteschlange „chat-zug-wartet“): zwei Nachrichten kurz hintereinander laufen nacheinander in Ankunftsfolge, der zweite Zug sieht die erste Antwort. Ein neuer Eingangsweg ruft `askCoach`, nie `beantworteNachricht` direkt. Die Wartezeit liegt INNERHALB von `mitSpur`, sonst reichen die Fristen über den Zeitdeckel. Höchstens 120 s Warten, danach läuft der Zug trotzdem — eine Nachricht bleibt nie liegen.
+  - **`tool_choice: "none"` ist bei OpenRouter-Anbietern nicht verbindlich:** DeepSeek V4.1 lieferte im Abschluss trotzdem einen Werkzeugaufruf ohne Text. `chatAufruf` fragt dann einmal ohne Werkzeuge nach (`textZwang`, `verlaufOhneWerkzeuge`), durch denselben Neustart-Schutz und mit eigener Kostenzeile für den verworfenen Anlauf. Abschluss- und Rückfall-Aufrufe gehen deshalb nur über `chatAufruf`.
+  - **Web-Chat nach einem Abriss:** der Browser holt die gespeicherte Antwort (`POST /api/coach/antwort`, `lib/antwortNachholen.ts`) — nur für GENAU diesen Text aus dem Fenster seit dem Senden (`seitMs` auf der Uhr des Browsers), nie die Antwort auf eine frühere gleich beginnende Nachricht. „Nie angekommen“ erst nach 45 s, mit Anhang erst am Ende: die Route speichert eine Nachricht mit PDF erst nach der Auswertung.
+  - **Verbindung trennen löscht die Daten der Quelle — getrennt wird nur nach Warnung UND Zustimmung** (`lib/engines/trennAbsicht.ts`, geprüft in `dispatchCoachTool`): Warnung heisst „trenn…“ mit einem nicht verneinten Löschwort dahinter; jede Frage, jedes „aber/wenn/erst/überleg/nicht“ ist kein Ja. Bei Ablehnung läuft der Rest des Aufrufs ohne `reasoning` (sonst stünde „getrennt“ im Gedächtnis).
+  - **Eine Rückmeldung je Einheit:** Zeilen DERSELBEN Quelle mit Start in denselben drei Minuten sind eine Einheit (`gleicherStart`, Zwift + Uhr bei Garmin). `postWorkoutRueckmeldung` schreibt nur, wenn sie ALLE offenen Zeilen der Einheit reservieren konnte — sonst schreibt gerade ein anderer Lauf.
+  - **Messwerte, die keine sind:** Garmin-Trinkmenge 0 heisst „nicht eingetragen“ (`trinkmengeText`, auch im Dashboard). HealthKit-Prozent ist ein Anteil (0.089 = 8.9 %, `alsEinheit` im Werkzeug, `prozent` in der Abbildung). Ein Schlafwert zählt für die Morgennachricht nur aus den letzten `SCHLAF_TRACKING_TAGE` (lib/geburtstag.ts) — Sender, Geburtstagsgruss und /admin/technik rechnen gleich.
+  - **„ß“ wird in jedem Modelltext an Athleten „ss“** (in `ohneDokumentVerweise`). Wer einen gespeicherten Titel mit Text vergleicht, den das Modell oder der Athlet geschrieben hat (Skelett-Hinweis, Termin), faltet beide Seiten (`lib/falte.ts`).
+  - **Morgengruss-Routen haben 120 s** (`app/api/internal/athlete-tick`, `app/api/cron/morning-briefing`): mit V4.1 und Denken „high“ braucht der Gruss im Schnitt 17 s, oft über 24 s, und `fristMs` gibt dem ersten Aufruf nur die Hälfte des Rests. Wer kürzt, misst vorher in `api_usage` (Label `briefing`).
 
 ## Arbeitsweise
 
@@ -254,7 +263,7 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 - Geplante Einheiten gehen auf: Garmin (direkt), **Intervals.icu**, `.fit`-Datei, Kalender. Wahoo und COROS können es im Code, stehen aber unter Bald.
 
 **Womit zu rechnen ist**
-- Rund 5'700 Tests (`cd web && npm test`), Website rund 180 (`cd site && npm test`, mit Export). Migrationen bis `0115`.
+- Rund 6'100 Tests (`cd web && npm test`), Website rund 180 (`cd site && npm test`, mit Export). Migrationen bis `0115`.
 - Kosten je Athlet und Monat: gemessen rund **1.20 $** seit dem GLM-Umbau (27.09.–25.10.2026). Mit Chat und Proaktivem auf V4.1 Flash gerechnet rund **1.60 $**.
 - Harte Grenzen: 50 $/Monat je Athlet (Notbremse), 100 $/Monat gesamt (harter Stopp fuer alle).
 
@@ -272,26 +281,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
 Die letzten Eintraege stehen hier vollstaendig; alles davor in
 [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
-
-**Abgelaufene Probezeit ist kein Fehler mehr, auch nicht im Planlauf (2026-10-27):**
-- **Gefragt:** Beim Nachsehen nach den Vereinbarungen fiel `fehler=1` im Planlauf auf. Fynn: *„Ja alle untersuchen und mir hier einen bericht geben“*, dann *„Ja beheben. Das darf ja kein fehler auslösen wenn jemand sein probeabo nicht verlängert.“*
-- **Befund** (Produktion nur lesend; die Entscheidung der Route mit den echten Funktionen nachgestellt, Schreibzugriffe am pg-Treiber gesperrt, 0 Versuche):
-  - `COACH_PROBEZEIT_AKTIV` ist in Produktion an (Stand oben). Glen und Oscar (eingerichtet am 21.09.) und Fynns Zweitkonto `6fb0cc8c` haben kein Abo. Seit dem Ende ihrer Probezeit gab es für sie keinen einzigen Modellaufruf.
-  - Der Planlauf vergibt je Durchgang einen Neuaufbau-Platz, nach dem ältesten Versuch. Glens Neuaufbau war fällig, aber erst `regeneratePlanFromFullContext` lehnte ab, ohne den Versuch zu stempeln. Glen stand damit in jedem Lauf vorn, belegte den Platz und meldete `fehler=1`.
-  - Am 27.10. warteten dahinter Christof (Überlastung), Alain (Ausfall am So) und Noe (Skelett). Seit dem Einschalten kamen per Planlauf nur Alain (25.10.) und Erich (26.10.) dran, beide mit einem letzten Versuch vor Glens 18.10.
-  - Der Morgengruss meldete dieselbe Absage als `fehler`. Das traf Oscar (Telegram, Morgengruss an). Der Wochen-Essplan stiess am Versandtag trotzdem an; heute hat keines der Konten einen Versandtag.
-  - Die kurzen Pläne der drei Konten (Ende heute+10, Saat-Reste) sind die Probezeit, kein Fehler.
-  - Der Morgengruss-Fehler vom 26.10. war Christof: vier leere Aufrufe im gemeinsamen Lauf, 10 Minuten später zugestellt. Seit dem Modellwechsel sind das die einzigen leeren von 186 Aufrufen. Wahrscheinlich war die Frist zu knapp (3'845 Ausgabe-Tokens), die Logs dazu sind von hier nicht lesbar.
-- **Was jetzt gilt:** Regel oben („Eine abgelaufene Probezeit ist ein Zustand, kein Fehler“).
-- **Verifiziert:**
-  - Neu `tests/probezeitKeinFehler.test.mjs` mit 18 Tests. Drei davon laufen gegen die lokale Datenbank, mit echtem `regeneratePlanFromFullContext`, `sendMorningBriefing` und `pruefeEssplaene`.
-  - 13 Gegenproben, jede einzeln rot mit Testnamen, der Arbeitsbaum danach sauber.
-  - Volle Web-Suite 5'913 von 5'917 (1 `todo`, 3 bekannte in `alarmDritterZustand`). tsc 0, Lint 0 Fehler, `next build` exit 0.
-- **Nachgesehen am 27.10.** (live `1d335b7` seit 08:50 UTC, nur lesend):
-  - Planlauf 11:01 UTC: `angesehen=10 fehler=0`. Christof bekam den Platz: Neuaufbau 11:01, 14 Tage Coach-Plan bis 09.11., Phase „Erholung & aerobes Fundament“. Glens letzter Versuch steht weiter auf dem 18.10., er belegt keinen Platz mehr.
-  - Oscars Morgengruss steht auf `ausgesetzt` („Probezeit abgelaufen“), der Morgenlauf um 10:00 UTC auf `fehler=0`.
-  - Glen und Fynns Zweitkonto stehen auf „verpasst“. Das liegt nicht an der Probezeit: beide haben keinen Messenger, haben nie geschrieben und nie einen Morgengruss bekommen, also kommt nie ein Aufsteh-Signal.
-  - Noch offen: Alain und Noe in den nächsten Läufen.
 
 **Geräte-Listen: verfügbar oder bald, aus einer Quelle (2026-10-29):**
 - **Gefragt:** *„auf der marketing/und app seite gefällt mir die "geräte" lsite noch nicht, es steht teilweise, dass es möglich ist zu verbinden, aber noch niemadn das benutzt oder dass apple health beta ist... das ist falsch so … zum beispiel whoop geht ja nicht... und coros bin ich auch nicht sicher... die soltest du testen mit den schlüssel, welche bei vercel eingetragen sind … passe das an für die marketing seite und auch für die app seite und in der claude md dass in zukunft solche fehler nicht mehr auftauchen.“*
@@ -396,6 +385,32 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - Der 14.11. steht in der Produktion weiter als „Lockerer Lauf statt Schwellenlauf“, gepinnt. Zurücksetzen nur mit Fynns OK (in der Session gefragt); nach dem Deploy prüft das Nachfassen auch eine Zusage im Chat.
   - Wie hart eine Schwelleneinheit ausfällt (3×6, 3×8 Min) entscheidet das Modell; „Fordernd“ verschiebt nur die Position in den Bändern, die Überlastungsregel gilt weiter (so gewollt, ANSATZ_GRENZEN).
   - Ein stärkeres Chat-Modell ist nicht getestet.
+
+**Alle Chats aller Athleten gelesen — zwölf Ursachen behoben (2026-10-30):**
+- **Gefragt:** *„analysiere alle chats von allen nutzer. und behebe alle probleme welche aufgetreten sind...“*
+- **Wie gelesen:** alle 3'771 Nachrichten aus 11 Konten (10.08.–30.10.), nur lesend exportiert als Zeitachse mit den gespeicherten Mahlzeiten, Aktivitäten, Gedächtnis-Einträgen und geplanten Nachrichten — so liess sich jede Behauptung des Coachs gegen die Datenbank prüfen. Vier Leser-Agenten (je rund 600 kB), dazu die Vercel-Logs der letzten 7 Tage und `api_usage`. 185 Befunde, nach Ursachen gruppiert; der Bericht mit allen Befunden liegt lokal unter `.local/chat-analyse-2026-10-30.md` (gitignored, enthält Vornamen und Gesundheitsbezüge).
+- **Behoben** (je ein Commit, die Nachricht nennt den Befund; die Regeln stehen oben unter „Aus allen Chats aller Athleten“):
+  - Abschluss ohne Text → „etwas schiefgelaufen“ (Alain 26.10., Oswald 29.10.; belegt in den Vercel-Logs: drei Werkzeug-Runden, dann `stop=tool_use` trotz `tool_choice: none`).
+  - Parallele Antworten auf schnell nacheinander geschickte Nachrichten (Erich in über 18 Folgen bis 25.10., Robin, Oscar, Christof).
+  - Web-Chat „Load failed“: Alain schickte dreimal und bekam drei Antworten (18.10.).
+  - Morgengruss täglich um 11 statt 07 Uhr mit erfundener Ausrede (Christof, letzte Nacht von der Uhr am 21.08.).
+  - Morgengruss-Abbrüche seit V4.1: 19 von 65 Aufrufen nach ~24 s (Athleten-Takt 60 → 120 s).
+  - „0 ml getrunken“ aus Garmin als Tatsache (Erich über 25-mal, Oswald, Oscar, Alain).
+  - Doppelte Rückmeldungen: Zwift auf der Rolle liefert Garmin zweimal (Christof 24./28.10.), und eine Zweitquelle während der laufenden Rückmeldung (Erich 16.09., 06.10.).
+  - Coach trennte ungefragt Strava und löschte damit Noes Strava-Daten (26.09.).
+  - „ß“ in Coach-Texten (fünf Athleten, 24.–29.10.).
+  - Körperfett „0,1 %“ im Apple-Health-Werkzeug (Erich 19.10.; die Datenbank hatte 8.9 %).
+  - Vertippte Antwort-Knöpfe `[[vorschlaegen: …]]` (Christof).
+- **Unabhängig geprüft** (ein Prüfer, nur lesend, 10 Befunde, alle behoben): die Begründung eines abgelehnten Trennens landete im Gedächtnis; Zögern („ja, aber erst …“), Fragen mitten im Satz und „nichts gelöscht“ zählten beim Trennen als Ja bzw. Warnung; das Nachholen hätte die Antwort auf eine frühere, gleich beginnende Nachricht holen können und entschied „nie angekommen“ vor dem Speichern einer PDF-Nachricht; die Sperre hielt keine Reihenfolge ein; der zweite Anlauf umging den Neustart-Schutz; seit ß→ss passte ein Skelett-Hinweis „Fußballtraining“ nicht mehr zum Titel; die Cron-Route des Morgengrusses hatte weiter 60 s; /admin/technik rechnete das Schlaf-Signal über 60 statt 7 Tage; das Dashboard zeigte weiter „Getrunken 0.0 l“.
+- **Schon vorher behoben** (Commit oder Modellwechsel nach dem Vorfall): u. a. das Nachfassen „keine Mahlzeit angekommen“ (Robin heute früh noch auf dem alten Code, live erst 10:40 UTC), chinesische Zeichen und Umschrift (GLM-Zeit bis 25.10.), Regelnummern (13.10.), Erichs Doppeltage (26.10.), Strava-Startzeit +2 h in der Anzeige (31.08., `ortszeitAusStempel`).
+- **Weitergegeben statt selbst gebaut** (an die Session „Textlänge und Essensvorschläge“, die diese Stellen gleichzeitig umbaute; dort seit heute auf main): Vegetarier im Essensvorschlag des Morgengrusses (Alain, `dc15eabf`), Systembegriffe wie „Gate“ und „Skelett“ beim Athleten (`17804d39`), behauptete Planänderungen ohne Werkzeug (`b7c37b89`), die erfundene Ausrede „bei mir ist der Vormittag durchgelaufen“ (Punkt 1 der Morgengruss-Anleitung). Offen bleibt Sabrinas „keine Zwischenmahlzeiten“ gegen vorgeschlagene Snacks.
+- **Verifiziert:**
+  - Neu je Ursache ein Test über den echten Weg: `abschlussTextZwang` (6), `chatZug` (7, mit Ankunftsfolge und `askCoach`), `antwortNachholen` (8), `trennAbsicht` (9), `gleicheQuelleDuplikat` (5), `eszett` (5), `trinkmengeNull` (3), `morgenOhneSchlafTracking` (2), `rueckmeldungTeilreservierung` (2), `tickFristMorgengruss` (2). Erweitert: `healthSamplesTool`, `chatMarkerUmlaut`, `chatWartezeit`, `doppelbuchung` (der verworfene Anlauf hat seine eigene Kostenzeile).
+  - **31 Gegenproben**, 30 einzeln rot mit Testnamen, der Arbeitsbaum danach sauber. G4b (Startzeit nur in `isLikelySameActivity` entfernt) bleibt grün, weil die Gruppen-Prüfung dieselbe Bedingung trägt — absichtlich doppelt. Beide zusammen entfernt (G4c): rot „Doppeltag: zwei gleich lange Laeufe derselben Quelle …“ und „Dieselbe Quelle ohne Startzeit …“. Eine Probe (Faltung am Titel) blieb zuerst grün, weil der Test nur die Richtung „Hinweis mit ß“ prüfte; der Test ist geschärft, die Probe danach rot.
+  - tsc 0, Lint 0 Fehler (die vier Warnungen in geänderten Dateien, unbenutzte Importe in `chatbot.ts` und `sync.ts`, standen schon auf main). Volle Web-Suite auf main `3b040d8b` rebased: 6'095 von 6'101 (1 `todo`, das Icon der Sync-App). Rot die bekannten 2× `alarmDritterZustand` (lokal kein Telegram-Schlüssel) und `telegramSelbstsicherung` „und der Zeitstempel steht in der Datenbank“ (60-Sekunden-Fenster, der Rechner schlief während der Suite; einzeln 27/27 grün).
+- **Nach dem Deploy nachsehen:** Vercel-Logs auf `hat tool_choice "none" uebergangen` und `[chat-zug] … gewartet`; `api_usage` Label `briefing` ohne Nullzeilen (vorher 19 von 65); Christofs Morgengruss um 07:00; keine Rückmeldung mehr mit „zweite Aufzeichnung hereingekommen“; in `rate_limits` keine liegengebliebenen Zeilen `chat-zug`/`chat-zug-wartet` (sie leben nur während eines Zugs).
+- **Nicht von hier:** `tests/rechercheCache.test.mjs` „danach ein Treffer“ fiel einmal unter Last (Alter −1 Tag: der Zeitstempel aus der Datenbank war um Millisekunden jünger als die Uhrzeit von Node beim Lesen, und `Math.floor` macht daraus −1); allein 20/20 grün.
+- **Offen** (Bericht, Abschnitt „Offen“): Behauptungen ohne Werkzeug bei Gedächtnis, Erinnerung und RPE; Gesundheitssignale aus dem Chat erreichen die Sperre R-07 nicht (Infekt mit Luftnot, 26.09.); Abmachungen jenseits des Skeletts (Dauer-Grenzen, Volumen-Slots); Überlastungs-Logik gegen Deload-/Infektwochen und Messfehler (die Session „Textlänge“ begrenzt die Massnahme auf 7 Tage, die Messung selbst bleibt); Morgengruss und Rückmeldung wiederholen sich; mehrere Fotos bekommen weiterhin je eine (jetzt nacheinander geschriebene) Antwort.
 
 ---
 
