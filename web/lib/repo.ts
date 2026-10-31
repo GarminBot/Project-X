@@ -6709,9 +6709,14 @@ const inKette = (userId: string, kette: string) =>
  * Der naechste Termin einer Serie — IN der Transaktion, die den jetzigen
  * abschliesst (zugestellt oder entfallen), unter der Sperre. So gibt es keinen
  * Moment, in dem die Serie keinen offenen Termin hat: bricht der Lauf ab,
- * rollt beides zurueck. Nichts, wenn die Kette schon einen offenen Termin hat
- * oder beendet ist — nachgesehen in der Datenbank, nicht an `n`: wer die
- * Serie waehrend der Zustellung beendet ('storno'), bekommt keinen neuen.
+ * rollt beides zurueck.
+ *
+ * Nichts, wenn die Serie beendet ist: `n` kommt immer aus dem UPDATE …
+ * RETURNING derselben Transaktion, und 'storno' setzt `beendet` an JEDE Zeile
+ * der Kette — wer die Serie waehrend der Zustellung beendet, steht also schon
+ * in `n`. Und nichts, wenn die Kette schon einen offenen Termin hat: wer einen
+ * Termin waehrend seiner Zustellung auslaesst (nurDiesen), hat den naechsten
+ * schon angelegt.
  */
 async function folgeterminIn(
   tx: GeplantTx,
@@ -6723,15 +6728,7 @@ async function folgeterminIn(
   const [weiter] = await tx
     .select({ id: scheduledMessages.id })
     .from(scheduledMessages)
-    .where(
-      and(
-        inKette(userId, w.kette),
-        or(
-          and(isNull(scheduledMessages.sentAt), isNull(scheduledMessages.canceledAt)),
-          sql`(${scheduledMessages.wiederholung}->>'beendet')::boolean is true`,
-        ),
-      ),
-    )
+    .where(and(inKette(userId, w.kette), isNull(scheduledMessages.sentAt), isNull(scheduledMessages.canceledAt)))
     .limit(1);
   if (weiter) return null;
   const [profil] = await tx.select({ tz: athleteProfiles.timezone }).from(athleteProfiles).where(eq(athleteProfiles.userId, userId)).limit(1);
