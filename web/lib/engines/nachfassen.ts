@@ -36,8 +36,10 @@ import { PLAN_BEHAUPTUNG_NACHFASSEN, PLAN_NACHFASSEN, type PlanNachfassGrund } f
 import { skelettNachfassHinweis, skelettWiderspruch, type SkelettWiderspruch } from "./skelettBehauptung";
 import {
   GEDAECHTNIS_VORLAUF_MS,
+  SCHREIBENDE_WERKZEUGE,
   ablehnungWiderspruch,
   angekuendigteNachrichten,
+  behauptetFestgehalten,
   behauptetGemerkt,
   behauptetesRpe,
   nachrichtGedeckt,
@@ -176,7 +178,8 @@ export async function pruefeSpeicherBehauptung(
   // Ob ueberhaupt etwas angekuendigt oder ein RPE behauptet ist, haengt nicht
   // an der Zone — erst dann lohnt das Profil.
   const vorab = "Europe/Zurich";
-  if (angekuendigteNachrichten(antwortText, jetzt, vorab).length > 0 || behauptetesRpe(antwortText, jetzt, vorab).length > 0) {
+  const rpeBehauptet = behauptetesRpe(antwortText, jetzt, vorab).length > 0;
+  if (angekuendigteNachrichten(antwortText, jetzt, vorab).length > 0 || rpeBehauptet) {
     const profil = await stand.profil().catch(() => null);
     if (profil) {
       const ankuendigungen = angekuendigteNachrichten(antwortText, jetzt, profil.zone);
@@ -198,6 +201,14 @@ export async function pruefeSpeicherBehauptung(
         if (r) w.rpe = r;
       }
     }
+  }
+
+  // Festgehalten, ohne dass in diesem Zug ein Werkzeug schrieb. Nur, wenn
+  // keine genauere Pruefung den Satz kennt: die lesen den Stand und wissen
+  // mehr ("RPE 3 ist notiert" kann stimmen, wenn der Knopf es eintrug).
+  if (!gemerkt && !rpeBehauptet && !w.abgelehnt && !zug.werkzeuge.some((x) => SCHREIBENDE_WERKZEUGE.includes(x.name))) {
+    const satz = behauptetFestgehalten(antwortText);
+    if (satz) w.festgehalten = { satz };
   }
 
   return Object.keys(w).length > 0 ? w : null;

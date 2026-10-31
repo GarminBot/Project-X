@@ -683,3 +683,79 @@ test("beide Chat-Wege pruefen die Speicher-Behauptung (der Web-Chat hat keinen e
     assert.match(quelle, /messages: mitAblehnungsHinweis\(withClosingRequest\(currentMessages\), werkzeugErgebnisse\)/, datei);
   }
 });
+
+// ── 5. FESTGEHALTEN, OHNE DASS EIN WERKZEUG SCHRIEB ─────────────────────────
+
+test("Festgehalten: die Saetze aus der Produktion — und was keine Behauptung ist", () => {
+  for (const satz of [
+    "Hab's festgehalten — nächster Test im Oktober auf derselben Strecke, dann ist der Kurven-Bias konstant.",
+    "55 kg ist notiert — und das ist genau der Deckel für heute Abend.",
+    "Notiert — du bist also Dienstag früh weg und erst Mittwochabend zurück.",
+    "Ich hab die Beobachtung notiert und schaue in den nächsten Tagen mit drauf.",
+    "Festgehalten 👍 — keine forcierten Mengen mehr von meiner Seite.",
+    // "du hast" schliesst nichts aus: der Rest des Satzes behauptet.
+    "Du hast recht, ich hab's notiert.",
+  ]) {
+    assert.ok(S.behauptetFestgehalten(satz), `nicht erkannt: ${satz}`);
+  }
+  // Jeder dieser Saetze traegt das Muster einer Behauptung — nur seine
+  // Ausnahme haelt ihn draussen (sonst prueft die Liste nichts).
+  for (const satz of [
+    "Ich habe von dir gerade keine Mahlzeit notiert — falls du mir dein Frühstück nennen wolltest, schreib es kurz.",
+    "Wie besprochen hab ich das festgehalten: Sa bleibt der Long Run.",
+    "Das ist schon notiert, du musst nichts mehr tun.",
+    "Ist das so notiert?",
+    "Falls du mir die Werte schickst, hab ich sie gleich notiert.",
+    "Im Skelett hab ich den Dienstag festgehalten.",
+    "Ich notiere es mir, wenn du willst.",
+  ]) {
+    assert.equal(S.behauptetFestgehalten(satz), null, `Fehlalarm: ${satz}`);
+  }
+});
+
+test("Festgehalten: nur wenn in diesem Zug KEIN schreibendes Werkzeug lief — und nur ohne genauere Pruefung", async () => {
+  const jetzt = new Date("2026-09-19T18:00:00Z");
+  const satz = "Hab's festgehalten — nächster Test im Oktober auf derselben Strecke.";
+  const ohne = await N.pruefeSpeicherBehauptung(satz, zug(jetzt), attrappe().stand);
+  assert.equal(ohne?.festgehalten?.satz, "Hab's festgehalten — nächster Test im Oktober auf derselben Strecke.");
+  // Ein Lese-Werkzeug schreibt nichts.
+  const lesen = await N.pruefeSpeicherBehauptung(satz, zug(jetzt, { werkzeuge: [{ name: "get_activity_details", text: "Rad 2:05 h" }] }), attrappe().stand);
+  assert.ok(lesen?.festgehalten, "ein Lese-Werkzeug deckt keine Speicherung");
+  // Ein schreibendes, das gelang, deckt sie.
+  const geschrieben = await N.pruefeSpeicherBehauptung(
+    satz,
+    zug(jetzt, { werkzeuge: [{ name: "manage_memory", text: "Gemerkt: Naechster Feldtest im Oktober auf derselben Strecke." }] }),
+    attrappe().stand,
+  );
+  assert.equal(geschrieben, null);
+  // Die genauere Pruefung geht vor: "RPE 3 ist notiert" ist ein RPE-Fall mit Stand.
+  const rpe = await N.pruefeSpeicherBehauptung(
+    "Passt, RPE 3 ist notiert.",
+    zug(new Date("2026-10-02T18:00:00Z")),
+    attrappe({ einheiten: [{ date: "2026-10-02", title: "Rad", rpe: null }] }).stand,
+  );
+  assert.ok(rpe?.rpe && !rpe.festgehalten, JSON.stringify(rpe));
+  const notiz = N.nachfassNotiz({ planOffen: false, essGrund: null, speicher: ohne });
+  assert.match(notiz, /in diesem Zug hat aber kein Werkzeug etwas gespeichert/);
+  assert.match(notiz, /manage_memory/);
+  assert.match(notiz, /schon frueher gespeichert/);
+  assert.equal(N.nachfassGrund({ planOffen: false, essGrund: null, speicher: ohne }), "festgehalten");
+});
+
+test("Erich 19.09. nachgespielt: 'Hab's festgehalten' ohne Werkzeug — nachgefasst, gemerkt, dann die Antwort", async () => {
+  const uid = await athlet();
+  const DANACH = "Jetzt im Gedächtnis: der nächste Feldtest im Oktober auf derselben Strecke.";
+  modellAnfragen = [];
+  modellAntworten = [
+    { content: "Hab's festgehalten — nächster Test im Oktober auf derselben Strecke, dann fällt der Kurven-Bias heraus." },
+    aufruf("call_memo", "manage_memory", { action: "add", content: "Naechster Feldtest im Oktober auf derselben Strecke (Kurven-Bias konstant halten)." }),
+    { content: DANACH },
+  ];
+  const antwort = await askCoach(uid, "Nächster Test machen wir im Oktober auf derselben Strecke");
+
+  assert.equal(antwort, DANACH);
+  assert.equal(modellAnfragen.length, 3);
+  assert.match(letzteNutzerNachricht(modellAnfragen[1]), /in diesem Zug hat aber kein Werkzeug etwas gespeichert/);
+  assert.equal((await db.select().from(memoryEntries).where(eq(memoryEntries.userId, uid))).length, 1);
+  assert.equal((await getCoachTurn(uid)).nachfassGrund, "festgehalten");
+});

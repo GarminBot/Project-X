@@ -681,6 +681,54 @@ export function ablehnungsHinweis(ergebnisse: readonly WerkzeugErgebnis[]): stri
   );
 }
 
+// ── 5. FESTGEHALTEN, OHNE DASS EIN WERKZEUG SCHRIEB ─────────────────────────
+//
+// "Hab's festgehalten — naechster Test im Oktober auf derselben Strecke"
+// (Erich, 19.09.), "55 kg ist notiert" (Fynn, 03.09., ein einziger Aufruf):
+// dieselben Woerter stehen bei RPE, Plan, Essen und Gedaechtnis, ein Thema
+// laesst sich an ihnen nicht ablesen. Pruefbar ist etwas Einfacheres: lief in
+// diesem Zug GAR KEIN schreibendes Werkzeug, ist nichts festgehalten.
+//
+// Nur die Woerter des Aufschreibens. "Hinterlegt", "eingetragen",
+// "gespeichert" beschreiben oft einen Stand ("im Plan ist Sa als Long Run
+// eingetragen"). Gemessen am 31.10. an allen 1'925 Antworten seit August: 36
+// mit so einem Satz, in 33 Chat-Zuegen lief ein Werkzeug — welches, steht
+// nirgends.
+
+const FESTHALT_WORT = String.raw`(?:notiert|festgehalten|vermerkt|aufgeschrieben)`;
+const FESTGEHALTEN: RegExp[] = [
+  // "Notiert — …", "Festgehalten: RPE 3/10"
+  new RegExp(String.raw`^${FESTHALT_WORT}\b`),
+  // "Hab's festgehalten", "Ich hab die Beobachtung notiert"
+  new RegExp(String.raw`\b(?:ich|hab|habe|habs|hab's)\b[^.!?]{0,40}\b${FESTHALT_WORT}\b`),
+  // "55 kg ist notiert", "RPE 4/10 ist festgehalten"
+  new RegExp(String.raw`\b(?:ist|sind) (?:jetzt |nun |so |sauber |gleich |auch )?${FESTHALT_WORT}\b`),
+];
+/**
+ * Keine Behauptung: verneint ("keine Mahlzeit notiert"), gelesen ("wie
+ * besprochen festgehalten"), frueher ("schon notiert"). Das Skelett prueft
+ * pruefeSkelettBehauptung. Kein Ausschluss fuer "du hast": "Du hast recht,
+ * ich hab's notiert" ist eine Behauptung.
+ */
+const FESTGEHALTEN_NICHT = new RegExp(
+  String.raw`\b(?:nicht|nie|kein|keine|keinen|nichts)\b[^.!?]{0,20}\b${FESTHALT_WORT}\b` +
+    String.raw`|\b(?:wie|laut) (?:besprochen|abgemacht|vereinbart|im gedaechtnis|in meinem gedaechtnis)\b` +
+    String.raw`|\b(?:bereits|schon|ohnehin|laengst)\b|skelett`,
+);
+
+/** Der Satz, in dem die Antwort sagt, sie habe etwas festgehalten — oder null. */
+export function behauptetFestgehalten(antwort: string): string | null {
+  for (const satz of saetze(antwort)) {
+    const n = normalisiere(satz);
+    if (n.includes("?") || FESTGEHALTEN_NICHT.test(n)) continue;
+    for (const r of FESTGEHALTEN) {
+      const m = r.exec(n);
+      if (m && !VORBEHALT.test(n.slice(0, m.index + m[0].length))) return zitat(satz);
+    }
+  }
+  return null;
+}
+
 // ── DER NACHSATZ ────────────────────────────────────────────────────────────
 
 export type SpeicherWiderspruch = {
@@ -688,6 +736,7 @@ export type SpeicherWiderspruch = {
   nachricht?: { satz: string; offen: string[]; vonSichAus: string };
   rpe?: RpeWiderspruch;
   abgelehnt?: { werkzeug: string; grund: string }[];
+  festgehalten?: { satz: string };
 };
 
 function tagWort(iso: string, heute: string): string {
@@ -757,12 +806,26 @@ export function speicherNachfassHinweis(w: SpeicherWiderspruch): string {
         "Ruf das Werkzeug mit den fehlenden Angaben richtig auf, oder sag dem Athleten ehrlich, was nicht geklappt hat und was noch fehlt.",
     );
   }
+  if (w.festgehalten) {
+    teile.push(
+      `[System] Deine Antwort sagt, du habest etwas festgehalten («${w.festgehalten.satz}») — in diesem Zug hat aber kein Werkzeug etwas gespeichert. ` +
+        "Festgehalten ist nur, was ein Werkzeug schreibt: ins Gedaechtnis manage_memory, Empfinden und Einheiten log_training, " +
+        "Messwerte log_health_metric, Mahlzeiten log_meal, der Plan edit_planned_workouts. Soll es gelten, rufe das passende jetzt auf. " +
+        "Meinte die Antwort etwas, das schon frueher gespeichert war, stimmt sie so.",
+    );
+  }
   return teile.join("\n");
 }
 
 /** Fuer die Diagnose-Spur (coach_last_turn.nachfassGrund). */
 export function speicherGrund(w: SpeicherWiderspruch): string {
-  return [w.gedaechtnis ? "gedaechtnis" : "", w.nachricht ? "nachricht" : "", w.rpe ? "rpe" : "", w.abgelehnt?.length ? "abgelehnt" : ""]
+  return [
+    w.gedaechtnis ? "gedaechtnis" : "",
+    w.nachricht ? "nachricht" : "",
+    w.rpe ? "rpe" : "",
+    w.abgelehnt?.length ? "abgelehnt" : "",
+    w.festgehalten ? "festgehalten" : "",
+  ]
     .filter(Boolean)
     .join("+");
 }

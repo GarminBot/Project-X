@@ -753,7 +753,7 @@ export type CoachTurnLog = {
   /**
    * Warum nachgefasst wurde: "plan", "plan-behauptet", "essen-erzaehlt",
    * "essen-behauptet", "skelett", "gedaechtnis", "nachricht", "rpe",
-   * "abgelehnt" oder mehrere davon mit "+" (lib/engines/nachfassen.ts). Am
+   * "abgelehnt", "festgehalten" oder mehrere davon mit "+" (lib/engines/nachfassen.ts). Am
    * 29.10.2026 liess sich der Grund nur aus dem Code nachrechnen.
    */
   nachfassGrund?: string;
