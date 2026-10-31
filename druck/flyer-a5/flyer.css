@@ -512,3 +512,63 @@ body {
   font-weight: 600;
   color: var(--tinte);
 }
+
+/* ════════════════════════════════════════════════════════════════════════
+   VORDERSEITE · Chlauslauf (Signalrot mit den zwei Menschen dahinter)
+   Das ii etwas kleiner und tiefer, damit über ihm Platz für die beiden
+   bleibt; render.mjs prüft genau über die Pfade, dass kein Text darauf liegt.
+   ════════════════════════════════════════════════════════════════════════ */
+
+.chlaus .grosses-ii {
+  width: 170mm;
+  height: 170mm;
+  left: calc(var(--beschnitt) + 27mm);
+  top: calc(var(--beschnitt) + 92mm);
+}
+.chlaus .personen {
+  margin-top: 6mm;
+  max-width: 96mm;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 3mm;
+}
+.chlaus .personen li {
+  display: grid;
+  grid-template-columns: 10.5mm 1fr;
+  column-gap: 3mm;
+  align-items: center;
+}
+/* Initialen statt Fotos: Erich möchte in keiner Werbung mit Bild erscheinen. */
+.chlaus .initialen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 10.5mm;
+  height: 10.5mm;
+  border-radius: 50%;
+  background: #ffffff;
+  color: var(--signalrot);
+  font-size: 9.5pt;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+.chlaus .personen strong {
+  display: block;
+  font-size: 10pt;
+  font-weight: 800;
+  line-height: 1.2;
+  color: #ffffff;
+}
+.chlaus .personen .rolle {
+  display: block;
+  margin-top: 0.4mm;
+  font-size: 8.5pt;
+  line-height: 1.35;
+  color: #ffffff;
+}
+.chlaus .kontakt {
+  margin-top: 3.5mm;
+  font-size: 8.5pt;
+  color: #ffffff;
+}

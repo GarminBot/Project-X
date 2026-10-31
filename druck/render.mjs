@@ -163,24 +163,31 @@ const USP_HTML = uspPunkte
 // Die Kampagne steht in marketing_herkunft.kampagne (je Verteilort mit --ort).
 // Nur, wenn die Person auf der Website nicht „Nicht merken“ gewählt hat.
 
-const ort = wert("ort");
-if (ort !== undefined && !/^[a-z0-9-]{2,50}$/.test(ort)) throw new Error("--ort: nur a-z, 0-9 und Bindestrich (z. B. social-run-bern)");
-const ziel = new URL("https://sniixx.com/");
-ziel.searchParams.set("utm_source", "runclub");
-ziel.searchParams.set("utm_medium", "flyer");
-ziel.searchParams.set("utm_campaign", ort ? `flyer-${ort}` : "flyer-a5");
-const QR_ADRESSE = ziel.href;
+// Der Verteilort kommt aus entwuerfe.json ("ort", z. B. die Chlauslauf-Ausgabe)
+// oder für alle aus --ort; ohne beides heisst die Kampagne flyer-a5.
+const ORT_ALLE = wert("ort");
 // Mit der echten Regel der App nachgerechnet (herkunft.ts ist ohne Importe), nicht nachgebaut.
 const { kontaktAus, kanalAusKontakt } = await import(pathToFileURL(path.join(WEB, "lib/marketing/herkunft.ts")).href);
-const QR_KANAL = kanalAusKontakt(kontaktAus(ziel.searchParams, new Date()));
-if (QR_KANAL !== "runclub") throw new Error(`QR-Adresse landet im Kanal „${QR_KANAL}“ statt „runclub“ — web/lib/marketing/herkunft.ts geändert?`);
 const QR_RUHEZONE = 4; // Module, wie die Norm sie verlangt
-const QR_SVG = await QRCode.toString(QR_ADRESSE, {
-  type: "svg",
-  errorCorrectionLevel: "M",
-  margin: QR_RUHEZONE,
-  color: { dark: "#1c1414ff", light: "#ffffffff" },
-});
+
+/** Adresse, Kanal und Zeichnung des QR-Codes für einen Verteilort. */
+async function qrFuer(ort) {
+  if (ort !== undefined && !/^[a-z0-9-]{2,50}$/.test(ort)) throw new Error(`Ort „${ort}“: nur a-z, 0-9 und Bindestrich (z. B. social-run-bern)`);
+  const ziel = new URL("https://sniixx.com/");
+  ziel.searchParams.set("utm_source", "runclub");
+  ziel.searchParams.set("utm_medium", "flyer");
+  ziel.searchParams.set("utm_campaign", ort ? `flyer-${ort}` : "flyer-a5");
+  const adresse = ziel.href;
+  const kanal = kanalAusKontakt(kontaktAus(ziel.searchParams, new Date()));
+  if (kanal !== "runclub") throw new Error(`QR-Adresse landet im Kanal „${kanal}“ statt „runclub“ — web/lib/marketing/herkunft.ts geändert?`);
+  const svg = await QRCode.toString(adresse, {
+    type: "svg",
+    errorCorrectionLevel: "M",
+    margin: QR_RUHEZONE,
+    color: { dark: "#1c1414ff", light: "#ffffffff" },
+  });
+  return { adresse, kanal, svg: svg.replace(/^<\?xml[^>]*>\s*/, "") };
+}
 
 // ── 4. Die Wortregeln der Website, aus ihrem Wächter gelesen ─────────────
 
@@ -201,7 +208,6 @@ const BAUSTEINE = {
   zeichen: zeichenSvg("#d92b20", "#ffffff"),
   zeichen_weiss: zeichenSvg("#ffffff", "#d92b20"),
   ii_pfade: `<path d="${STAEMME}"/><path d="${PUNKTE}"/>`,
-  qr: QR_SVG.replace(/^<\?xml[^>]*>\s*/, ""),
   usp: USP_HTML,
   usp_titel: esc(feld(uspDatei.kopf, "kicker", "start/usp.md")),
   hero_kicker: esc(feld(hero, "kicker", "start/hero.md")),
@@ -212,7 +218,7 @@ const BAUSTEINE = {
   ...Object.fromEntries(Object.keys(SYMBOLE).map((n) => [`zeichen_${n}`, symbol(n)])),
 };
 
-function baue(entwurf) {
+function baue(entwurf, qr) {
   const vorne = lies(path.join(FLYER, entwurf.vorderseite));
   const hinten = lies(path.join(FLYER, "rueckseite.html"));
   let html =
@@ -223,12 +229,16 @@ function baue(entwurf) {
   html = html.replace(/<!--[\s\S]*?-->/g, "");
   // Texte, die nur dieser Flyer hat (entwuerfe.json, "texte"): Schlagzeile,
   // Satz darunter, Schriftgrösse der Schlagzeile.
-  // Ein „|“ in der Schlagzeile ist ein fester Zeilenumbruch.
-  const texte = Object.fromEntries(Object.entries(entwurf.texte ?? {}).map(([k, v]) => [k, esc(String(v)).split("|").join("<br />")]));
+  // Ein „|“ ist ein fester Zeilenumbruch, ein „~“ ein geschütztes Leerzeichen
+  // (hält „wir~zwei“ auf einer Zeile).
+  const texte = Object.fromEntries(
+    Object.entries(entwurf.texte ?? {}).map(([k, v]) => [k, esc(String(v)).split("|").join("<br />").split("~").join("&nbsp;")]),
+  );
   if (texte.titel_groesse !== undefined && !/^\d{2}(\.\d)?pt$/.test(texte.titel_groesse)) {
     throw new Error(`${entwurf.id}: titel_groesse „${texte.titel_groesse}“ — erwartet z. B. 40pt`);
   }
-  const alle = { ...BAUSTEINE, ...texte };
+  // Der Übertitel ist der Kicker der Startseite, ausser ein Flyer bringt einen eigenen mit.
+  const alle = { ...BAUSTEINE, kicker: BAUSTEINE.hero_kicker, qr: qr.svg, ...texte };
   // Zwei Durchgänge: ein Baustein wie hero_knopf trägt selbst {{probezeit_tage}}.
   html = fuelle(fuelle(html, alle), alle);
   const rest = /\{\{[^}]*\}\}/.exec(html);
@@ -386,7 +396,9 @@ const beschnittPx = (BESCHNITT_MM * 96) / 25.4;
 const vorschauBilder = [];
 
 for (const e of entwuerfe) {
-  const html = baue(e);
+  const qrZiel = await qrFuer(e.ort ?? ORT_ALLE);
+  e.qrZiel = qrZiel;
+  const html = baue(e, qrZiel);
   const htmlPfad = path.join(AUSGABE, `${e.id}.html`);
   writeFileSync(htmlPfad, html);
 
@@ -444,7 +456,14 @@ for (const e of entwuerfe) {
           clip: { x: m.qr.box.x - rand, y: m.qr.box.y - rand, width: m.qr.box.w + 2 * rand, height: m.qr.box.h + 2 * rand },
         });
         const gelesen = liesQr(bild);
-        if (gelesen !== QR_ADRESSE) fehler.push(`${e.id}: QR-Code liest „${gelesen}“ statt „${QR_ADRESSE}“`);
+        if (gelesen !== qrZiel.adresse) fehler.push(`${e.id}: QR-Code liest „${gelesen}“ statt „${qrZiel.adresse}“`);
+        // Unabhängig von qrFuer nachgerechnet: die Kampagne folgt dem Ort dieses Flyers.
+        let kampagne = null;
+        try {
+          kampagne = new URL(gelesen).searchParams.get("utm_campaign");
+        } catch {}
+        const sollKampagne = `flyer-${e.ort ?? ORT_ALLE ?? "a5"}`;
+        if (kampagne !== sollKampagne) fehler.push(`${e.id}: QR-Kampagne „${kampagne}“ statt „${sollKampagne}“ (entwuerfe.json „ort“)`);
         e.qr = { codeMm: Math.round(codeMm * 10) / 10, modulMm: Math.round(modulMm * 100) / 100, gelesen };
       }
       e.messung = m;
@@ -524,14 +543,14 @@ await browser.close();
 
 // ── 7. Bericht ───────────────────────────────────────────────────────────
 
-console.log(`QR-Code: ${QR_ADRESSE} (Kanal ${QR_KANAL})`);
 for (const e of entwuerfe) {
   if (!e.messung) continue;
   const kleinste = Math.min(...e.messung.texte.map((t) => t.pt));
   const bilder = e.messung.bilder.map((b) => `${b.name} ${b.dpi} dpi`).join(", ");
   console.log(
     `${e.id}: PDF ${e.pdf?.kb ?? "?"} KB, ${e.pdf?.seiten ?? "?"} Seiten · kleinste Schrift ${kleinste} pt · ${bilder || "keine Bilder"}` +
-      (e.qr ? ` · QR ${e.qr.codeMm} mm (Modul ${e.qr.modulMm} mm) gelesen ${e.qr.gelesen === QR_ADRESSE ? "ok" : "FALSCH"}` : ""),
+      (e.qr ? ` · QR ${e.qr.codeMm} mm (Modul ${e.qr.modulMm} mm) gelesen ${e.qr.gelesen === e.qrZiel.adresse ? "ok" : "FALSCH"}` : "") +
+      `\n    QR → ${e.qrZiel.adresse} (Kanal ${e.qrZiel.kanal})`,
   );
 }
 for (const w of warnungen) console.log(`Warnung: ${w}`);

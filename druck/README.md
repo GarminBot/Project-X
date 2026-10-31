@@ -1,9 +1,10 @@
 # Drucksachen
 
-Flyer A5 für Runclubs, Social Runs und Läufe: zwei Vorderseiten («Social Run»
-und «Signalrot»), eine gemeinsame Rückseite. Aus HTML gesetzt, als
-druckfertiges PDF gerendert und vor der Ausgabe geprüft. Entschieden am
-18.10.2026 aus drei Entwürfen (der dritte, «Foto», steht in der Git-Geschichte).
+Flyer A5 für Runclubs, Social Runs und Läufe: die Vorderseiten «Social Run»
+und «Signalrot», dazu Ausgaben für einen Anlass (heute «Chlauslauf»), alle
+mit derselben Rückseite. Aus HTML gesetzt, als druckfertiges PDF gerendert
+und vor der Ausgabe geprüft. Entschieden am 18.10.2026 aus drei Entwürfen (der
+dritte, «Foto», steht in der Git-Geschichte).
 
 ## Rendern
 
@@ -11,8 +12,8 @@ druckfertiges PDF gerendert und vor der Ausgabe geprüft. Entschieden am
     npm install                            # einmal: playwright, qrcode, jsqr, pngjs
     node render.mjs                        # beide Flyer, 3 mm Beschnitt (Flyerline)
     node render.mjs --beschnitt 2          # 2 mm Beschnitt (Onlineprinters)
-    node render.mjs --nur social-run       # nur einen
-    node render.mjs --ort social-run-bern  # eigener QR-Code je Verteilort
+    node render.mjs --nur chlauslauf       # nur einen (signalrot nimmt auch signalrot-…)
+    node render.mjs --ort social-run-bern  # eigener QR-Code für alle ohne eigenen „ort“
 
 Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
 `npx playwright install chromium`.
@@ -57,8 +58,21 @@ Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
   `signalrot-x` anlegen und `node render.mjs --nur signalrot` →
   `ausgabe/vorderseiten.png`.
 - **Übertitel** ist der Kicker der Startseite (`site/content/start/hero.md`,
-  seit 20.10. „Personal Coaching aus der Schweiz“) — vorne auf beiden Flyern
-  und oben rechts auf der Rückseite.
+  seit 20.10. „Personal Coaching aus der Schweiz“) — vorne auf den Flyern und
+  oben rechts auf der Rückseite. Ein Flyer kann in `"texte"` einen eigenen
+  `kicker` mitbringen (nur vorne).
+- **In `"texte"`** ist `|` ein fester Zeilenumbruch und `~` ein geschütztes
+  Leerzeichen („wir~zwei“ bleibt auf einer Zeile).
+- **Ausgaben für einen Anlass** sind eigene Einträge in `entwuerfe.json` mit
+  `"ort"`: ihr QR-Code zählt dann als eigene Kampagne `flyer-<ort>`
+  (render.mjs prüft die Kampagne im gelesenen Code). Heute: **«chlauslauf»**
+  fürs Päckli am 45. Chlauslauf Niederrohrdorf (Sa 5.12.2026, TSR
+  Rohrdorferberg; Angaben von chlauslauf.ch, 31.10.), Kampagne
+  `flyer-chlauslauf-niederrohrdorf`. Fynn wählte „Viel Spass am Chlauslauf!“
+  aus drei Entwürfen; vorne stehen die beiden, die einrichten (Fynn: Uhr und
+  Chat, Erich: Ziel und feste Trainingswoche), Gespräch per Video oder
+  Telefon, „wir zwei aus der Region“ — persönliche Betreuung statt Rabatt.
+  **Erich nie mit Foto in Werbung** (sein Wunsch, 26.10.): Initialen, bei beiden.
 - **Bewusst nicht auf dem Flyer** (Fynn, 22.10.2026): der Preis — „dann muss
   man schon mal auf die website gehen um den preis endgültig zu sehen“ — und
   die Geräteliste, weil Telegram und WhatsApp schon bei „Alles per Chat“ stehen.
@@ -109,8 +123,8 @@ nicht „Nicht merken“ wählt.
 
 ## Prüfungen
 
-`render.mjs` bricht ab, wenn eine davon scheitert (Gegenproben am 18.10.2026
-auf dem Endstand: alle dreizehn rot, jede Datei danach byte-gleich zurück):
+`render.mjs` bricht ab, wenn eine davon scheitert (Gegenproben zuletzt am
+31.10.2026: alle fünfzehn rot, jede Datei danach byte-gleich zurück):
 
 - Schrift geladen, jedes Zeichen in ihrem Bereich, nur die Gewichte 400/600/800
 - im PDF keine Type-3-Schrift, mindestens eine eingebettete
@@ -119,7 +133,8 @@ auf dem Endstand: alle dreizehn rot, jede Datei danach byte-gleich zurück):
 - kein Text wird von einem Kasten mit `overflow: hidden` still abgeschnitten
 - Bilder mindestens 240 dpi (Warnung unter 300)
 - QR-Code mindestens 20 mm, Ruhezone 4 Module, aus dem gerenderten Bild
-  gelesen genau die erwartete Adresse, Kanal „runclub“
+  gelesen genau die erwartete Adresse, Kanal „runclub“, und die Kampagne
+  passt zum „ort“ des Flyers
 - Verbotsliste und Grundlagen-Verweise aus `site/tests/zusagen.test.mjs`, kein „ß“, kein „Begleiter“
 - Schriftgrösse der Schlagzeile in `entwuerfe.json` im Format `40pt`
 - jedes PDF hat zwei Seiten im Datenformat

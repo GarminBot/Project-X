@@ -9,5 +9,17 @@
       "unterzeile": "Sniixx verbindet deine Uhr, deinen Kalender und dein Training zu einem Plan, der sich anpasst – nach Regeln aus der Sportwissenschaft. Zwei Wochen voraus geplant, jeden Morgen neu beurteilt, jede Einheit auf der Uhr.",
       "titel_groesse": "37pt"
     }
+  },
+  {
+    "id": "chlauslauf",
+    "titel": "Flyer A5 · Chlauslauf",
+    "vorderseite": "vorderseite-chlauslauf.html",
+    "ort": "chlauslauf-niederrohrdorf",
+    "texte": {
+      "kicker": "45. Chlauslauf Niederrohrdorf · 5. Dezember 2026",
+      "titel": "Viel Spass|am Chlauslauf!",
+      "unterzeile": "Und für die Zeit danach: ein Trainingsplan, der weiss, was gestern~war. Damit er von Anfang an passt, richten wir ihn mit dir ein – wir~zwei aus der Region, kostenlos, per Video oder Telefon.",
+      "titel_groesse": "44pt"
+    }
   }
 ]
