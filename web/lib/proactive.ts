@@ -14,7 +14,8 @@
 //     Prozessspeicher.
 //  3. Decision Engine — entscheidet, ob es überhaupt etwas zu sagen gibt.
 
-import { mitSpur, spurAbschluss } from "./llm/kontext";
+import { fristVorschau, mitSpur, spurAbschluss } from "./llm/kontext";
+import { MORGENGRUSS_FRIST_NOETIG_MS } from "./cronBudget";
 import { after } from "next/server";
 import { publicAppUrl } from "./appUrl";
 import { internerAuthHeader, internesGeheimnis } from "./internalAuth";
@@ -523,6 +524,15 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     // nichts mehr — das muss anders heissen, sonst sucht man auf /admin an der
     // falschen Stelle.
     out.briefing = wake.fensterZu ? "verpasst" : "wartet";
+  } else if (fristVorschau() < MORGENGRUSS_FRIST_NOETIG_MS) {
+    // Zu wenig Zeit in DIESER Invocation: der erste Aufruf bekaeme weniger,
+    // als ein Gruss braucht, und braeche ab. Auf Vercels eigenem Takt
+    // (activity-check-vercel, 60 s fuer alle Athleten nacheinander) war das
+    // die Regel — 16-20 s, und ein Teil der Gruesse scheiterte (Vercel-Logs bis
+    // 31.10.2026). Nicht anfangen kostet nichts: der naechste externe Takt
+    // (120 s je Athlet) oder die Route morning-briefing (120 s) sendet ihn.
+    out.briefing = "wartet";
+    out.briefingGrund = "Zu wenig Zeit in diesem Lauf — der nächste übernimmt den Morgengruss.";
   } else {
     try {
       const result = await sendMorningBriefing(userId, todayIso, state, wake.vorbehalt);

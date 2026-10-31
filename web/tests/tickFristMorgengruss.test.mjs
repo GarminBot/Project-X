@@ -16,8 +16,9 @@ const maxDuration = maxDurationVon("../app/api/internal/athlete-tick/route.ts");
 
 /** Was vor dem Gruss im Takt laeuft: Garmin-Sync ueber sieben Tage, gemessen bis rund 20 s. */
 const SYNC_MS = 20_000;
-/** Oberes Zehntel der gemessenen Morgengruss-Aufrufe plus Spielraum fuer den Ausreisser. */
-const NOETIG_MS = 35_000;
+// Oberes Zehntel der gemessenen Morgengruss-Aufrufe plus Spielraum — derselbe
+// Wert, an dem lib/proactive.ts entscheidet, ob ein Gruss ueberhaupt anfaengt.
+const { MORGENGRUSS_FRIST_NOETIG_MS: NOETIG_MS } = await import("../lib/cronBudget.ts");
 
 test("der erste Morgengruss-Aufruf im Takt bekommt mehr als die gemessene Dauer", async () => {
   assert.ok(maxDuration > 0, "maxDuration der Route nicht lesbar");

@@ -320,3 +320,19 @@ export function fristMs(basis: number): number {
   const offeneAufrufe = Math.min(2, Math.max(1, s.budget - s.verbraucht + 1));
   return Math.min(basis, Math.max(FRIST_MINIMUM_MS, Math.floor(rest / offeneAufrufe)));
 }
+
+/**
+ * Was `fristMs` einem Aufruf gaebe, der JETZT startete — ohne ihn zu zaehlen.
+ * Ohne Zeitbudget unbegrenzt; 0 heisst, er finge gar nicht mehr an.
+ *
+ * Fuer die Frage VOR einem Aufruf, ob es sich lohnt anzufangen: ein Aufruf mit
+ * zu kurzer Frist kostet und bricht ab, statt im naechsten Lauf durchzugehen.
+ */
+export function fristVorschau(): number {
+  try {
+    return fristMs(Number.POSITIVE_INFINITY);
+  } catch (err) {
+    if (err instanceof ZeitbudgetErschoepft) return 0;
+    throw err;
+  }
+}

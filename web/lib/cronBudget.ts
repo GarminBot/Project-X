@@ -192,3 +192,16 @@ export function starteZeitbudget(gesamtMs: number, startBedarfMs: number, hartes
  */
 export const BEDARF_SYNC_MS = 25_000;
 export const BEDARF_MODELLNACHRICHT_MS = 32_000;
+
+/**
+ * So viel Zeit braucht der erste Aufruf eines Morgengrusses.
+ *
+ * Gemessen vom 25. bis 30.10.2026 (DeepSeek V4.1 Flash, Denken "high"): im
+ * Schnitt 17 s, das obere Zehntel ueber 24 s, dazu Spielraum fuer den
+ * Ausreisser. Bekommt der Aufruf weniger, bricht er ab — auf Vercels eigenem
+ * Takt (activity-check-vercel, 60 s fuer alle Athleten nacheinander) bekam er
+ * 16-20 s. Darunter faengt der Gruss deshalb gar nicht erst an
+ * (lib/proactive.ts), und die Routen mit Morgengruss muessen mindestens so
+ * viel hergeben (tests/tickFristMorgengruss.test.mjs).
+ */
+export const MORGENGRUSS_FRIST_NOETIG_MS = 35_000;
