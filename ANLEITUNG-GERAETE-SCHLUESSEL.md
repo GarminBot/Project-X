@@ -153,9 +153,16 @@ Android-Handy (zum Prüfen).
 
 ### B1 Google-Play-Konto
 
-**Wo:** [play.google.com/console/signup](https://play.google.com/console/signup) → **Persönliches Konto** (eine Firma braucht eine D-U-N-S-Nummer, bis 30 Tage) → 25 US$ einmalig → Identität bestätigen. Neue Konten bestätigen zusätzlich mit der Play-Console-App auf einem **echten Android-Handy ab Android 10**.
+**Wo:** [play.google.com/console/signup](https://play.google.com/console/signup), mit dem Google-Konto, dem die App gehören soll (2-Schritt-Bestätigung an):
+1. „Für wen ist das Konto?“ → **für dich selbst** (persönliches Konto). Eine Organisation bräuchte eine D-U-N-S-Nummer für „Sniixx Intelligence“ (gratis, bis 30 Tage; für eine Einzelfirma ohne Handelsregister-Eintrag unsicher).
+2. Entwicklername, öffentlich im Store: **Sniixx**. Öffentliche Kontaktadresse: **info@sniixx.com**, Website **https://sniixx.com**. Die Telefonnummer sieht nur Google.
+3. 25 US$ einmalig (Kreditkarte), dann Identität mit Ausweis bestätigen — Name und Adresse wie im Ausweis. Dauert Stunden bis wenige Tage.
 
-**Gut zu wissen:** Neue persönliche Konten kommen erst nach einem geschlossenen Test mit **12 Testern über 14 Tage** in die normale Play-Store-Veröffentlichung. Bis zum 5.12. ist das nicht zu schaffen — deshalb B3.
+**Handy-Prüfung (nur einmal):** Neue persönliche Konten müssen einmal zeigen, dass sie ein **echtes Android-Handy ab Android 10** haben — bevor die App für andere erscheint, nicht schon beim Anlegen. Ein geliehenes Handy reicht: „Google Play Console“ aus dem Play Store installieren, mit deinem Google-Konto anmelden, „Bestätigen“ tippen, wieder abmelden. Google sagt ausdrücklich, dass das Gerät danach nicht mehr gebraucht wird. Ein Emulator zählt nicht.
+
+**Gut zu wissen:**
+- Neue persönliche Konten kommen erst nach einem geschlossenen Test mit **12 Testern über 14 Tage** in die normale Play-Store-Veröffentlichung. Bis zum 5.12. ist das nicht zu schaffen — deshalb B3. Die ersten Android-Nutzer vom Chlauslauf können diese Tester sein.
+- Google verlangt ein Organisationskonto für „Gesundheits-Apps wie medizinische Apps und Forschungs-Apps“. Ein Trainings-Coach ist keins von beiden; lehnt Google trotzdem ab, braucht es die D-U-N-S-Nummer und ein neues Konto.
 
 ### B2 Erster Android-Build
 
@@ -211,6 +218,8 @@ Sie nennt bisher Apple Health und die iOS-App, **nicht Android und Health Connec
 3. Mir „prüf mal Android“ schreiben: ich sehe in der Produktion nach, ob Trainings, Schlaf und Schritte unter „Health Connect“ angekommen sind. Erst dann stelle ich `geraeteStand.ts` auf **verfügbar** — mit Datum als Beleg.
 
 Tipp für die Athleten (steht auch in der App): bei Samsung die Sync-App unter Einstellungen → Apps → Akku auf **„Nicht eingeschränkt“**, sonst legt Samsung sie nach drei Tagen schlafen.
+
+**Ohne eigenes Android-Handy (Stand 31.10.):** Expos Emulator in der Cloud ist für das Konto `sniixx-intelligence` noch nicht freigeschaltet (Warteliste, `simulator:availability` am 31.10.). Ein Emulator auf dem eigenen PC bräuchte Android Studio (mehrere GB) und die Windows-Funktion „Windows-Hypervisor-Plattform“ samt Neustart. Ob Samsung Health wirklich liefert, zeigt er ohnehin nicht. Für den Beleg braucht es ein echtes Handy, am besten ein geliehenes Samsung für einen Nachmittag, oder den ersten Android-Athleten.
 
 ---
 
