@@ -440,6 +440,20 @@ export async function loescheKontoUeberall(userId: string): Promise<void> {
   const customerId = await leseAbo(userId)
     .then((a) => a?.customerId ?? null)
     .catch(() => null);
+  // Die Strava-Freigabe VOR der Kaskade zurueckziehen — danach ist das Token
+  // weg, und Strava zaehlte das geloeschte Konto weiter gegen die wenigen
+  // Plaetze der Standardstufe (lib/stravaKapazitaet.ts). Best effort: ein
+  // Fehler hier darf das Loeschen nie aufhalten.
+  try {
+    const { getConnection } = await import("../repo");
+    if (await getConnection(userId, "strava")) {
+      const { frischesToken } = await import("../anbieterZugang");
+      const { deauthorizeStrava } = await import("../strava");
+      await deauthorizeStrava(await frischesToken(userId, "strava"));
+    }
+  } catch (err) {
+    console.warn("Strava-Freigabe beim Kontoloeschen nicht zurueckgezogen:", err);
+  }
 
   if (supabaseAktiv()) {
     const admin = supabaseAdmin();

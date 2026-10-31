@@ -47,6 +47,12 @@ type Status = {
    * jedes Athleten. Fehlt es, gilt nein.
    */
   verfuegbar?: boolean;
+  /**
+   * Der Anbieter nimmt gerade niemanden mehr an (Strava ohne Review: zehn
+   * Plaetze, lib/stravaKapazitaet.ts). Statt eines Knopfs, an dessen Ende
+   * eine Ablehnung steht, sagt die Zeile das.
+   */
+  voll?: boolean;
 };
 
 export type VerbindungsStatus = Record<string, Status>;
@@ -164,11 +170,13 @@ export default function ChatVerbindungen({
 
       <div className="mt-1 divide-y divide-hairline">
         {OAUTH.filter((p) => angeboten(p.id)).map((p) => {
-          const { verbunden, konfiguriert } = st(p.id);
+          const { verbunden, konfiguriert, voll } = st(p.id);
           return (
             <Zeile key={p.id} name={p.name} was={p.was} verbunden={verbunden}>
               {!konfiguriert ? (
                 <span className={LEISE}>nicht eingerichtet</span>
+              ) : voll && !verbunden ? (
+                <span className={LEISE}>gerade voll</span>
               ) : (
                 <a href={`/api/connections/${p.pfad}/authorize?zurueck=${encodeURIComponent(zurueck)}`} className={KNOPF}>
                   {verbunden ? "Neu verbinden" : "Verbinden"}

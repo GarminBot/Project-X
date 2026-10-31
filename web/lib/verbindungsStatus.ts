@@ -10,6 +10,7 @@ import type { VerbindungsStatus } from "@/components/ChatVerbindungen";
 import { getConnections } from "./repo";
 import { kanalVerbindbar, whatsappKonfiguriert } from "./messengerKanaele";
 import { GERAETE, istVerfuegbar } from "./geraeteStand";
+import { stravaPlaetzeFrei } from "./stravaKapazitaet";
 
 /**
  * Der belegte Stand je Anbieter (lib/geraeteStand.ts) — HIER gerechnet, weil
@@ -31,11 +32,15 @@ export function baldFuerKarte(status: VerbindungsStatus): string[] {
  * — ein Admin darf es schon verknuepfen, um es zu testen.
  */
 export async function verbindungsStatusFuer(userId: string, opts: { admin?: boolean } = {}): Promise<VerbindungsStatus> {
-  const verbindungen = await getConnections(userId);
+  const [verbindungen, stravaFrei] = await Promise.all([getConnections(userId), stravaPlaetzeFrei().catch(() => null)]);
   const verbunden = new Set(verbindungen.map((c) => c.provider));
   const gesetzt = (...namen: string[]) => namen.every((n) => Boolean(process.env[n]));
   return mitStand({
-    strava: { verbunden: verbunden.has("strava"), konfiguriert: gesetzt("STRAVA_CLIENT_ID", "STRAVA_CLIENT_SECRET") },
+    strava: {
+      verbunden: verbunden.has("strava"),
+      konfiguriert: gesetzt("STRAVA_CLIENT_ID", "STRAVA_CLIENT_SECRET"),
+      voll: stravaFrei === 0,
+    },
     whoop: { verbunden: verbunden.has("whoop"), konfiguriert: gesetzt("WHOOP_CLIENT_ID", "WHOOP_CLIENT_SECRET") },
     oura: { verbunden: verbunden.has("oura"), konfiguriert: gesetzt("OURA_CLIENT_ID", "OURA_CLIENT_SECRET") },
     polar: { verbunden: verbunden.has("polar"), konfiguriert: gesetzt("POLAR_CLIENT_ID", "POLAR_CLIENT_SECRET") },

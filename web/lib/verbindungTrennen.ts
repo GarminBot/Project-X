@@ -246,6 +246,23 @@ export async function trenneVerbindung(
     }
   }
 
+  // ── STRAVA: FREIGABE ZURUECKZIEHEN (31.10.2026) ──────────────────────────
+  //
+  // Stravas Standardstufe hat nur zehn Plaetze (lib/stravaKapazitaet.ts),
+  // und Strava zaehlt jede nicht zurueckgezogene Freigabe weiter — auch eines
+  // getrennten Kontos. Ohne diesen Schritt waere die App bei Strava voll,
+  // waehrend unsere Zaehlung freie Plaetze sah. Ein frisches Token, weil das
+  // gespeicherte nach sechs Stunden abgelaufen ist. Best effort.
+  if (provider === "strava") {
+    try {
+      const { frischesToken } = await import("./anbieterZugang");
+      const { deauthorizeStrava } = await import("./strava");
+      await deauthorizeStrava(await frischesToken(userId, "strava"));
+    } catch (err) {
+      console.warn("Strava-Freigabe beim Trennen nicht zurueckgezogen:", err);
+    }
+  }
+
   // Telegram: das Menue des Athleten (/heute, /woche …) aus dem Chat nehmen —
   // danach sieht er wieder /start und /link, wie jeder unverknuepfte Chat.
   // Best-effort wie oben: das Trennen muss in jedem Fall wirken.

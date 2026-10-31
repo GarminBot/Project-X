@@ -1,7 +1,8 @@
 import { cookies } from "next/headers";
 import { requireExistingUser } from "@/lib/auth";
 import { upsertConnection } from "@/lib/repo";
-import { exchangeStravaCode } from "@/lib/strava";
+import { StravaTokenFehler, exchangeStravaCode } from "@/lib/strava";
+import { STRAVA_VOLL_TEXT, istStravaVoll } from "@/lib/stravaKapazitaet";
 import { scopeAusRueckleitung } from "@/lib/stravaBeschreibung";
 import { encrypt } from "@/lib/vault";
 import { oauthFehler, rueckwegUrl } from "@/lib/oauthReturn";
@@ -32,6 +33,9 @@ export async function GET(req: Request) {
     token = await exchangeStravaCode(code);
   } catch (err) {
     console.error("strava callback:", err);
+    // Die App ist bei Strava voll (403): "spaeter nochmal" waere hier eine
+    // Falschaussage — es geht erst wieder, wenn Strava mehr Plaetze gibt.
+    if (err instanceof StravaTokenFehler && istStravaVoll(err.status)) return oauthFehler(STRAVA_VOLL_TEXT);
     return oauthFehler("Strava hat die Verbindung nicht bestätigt — bitte später nochmal versuchen.");
   }
   const athleteName = token.athlete ? `${token.athlete.firstname} ${token.athlete.lastname}`.trim() : null;

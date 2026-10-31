@@ -9,9 +9,9 @@
 // Aufruf in api_usage unter marketing:<rolle> gebucht.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { count, eq, and } from "drizzle-orm";
+import { eq, and } from "drizzle-orm";
 import { db } from "@/db";
-import { connections, marketingLaeufe } from "@/db/schema";
+import { marketingLaeufe } from "@/db/schema";
 import { gesamtlage } from "../budget";
 import { chatAufruf, textAus } from "../llm/chatAufruf";
 import { routeMarketing } from "../modelRouting";
@@ -25,6 +25,7 @@ import { zweiteMeinungFuer } from "./rechtMeinung";
 import { ROLLE_VON, type RolleId } from "./rollen";
 import { fuehreWerkzeugAus, werkzeugeFuer, type WerkzeugKontext } from "./werkzeuge";
 import { verbindungen } from "./zugaenge";
+import { stravaPlaetzeFrei } from "@/lib/stravaKapazitaet";
 
 export const MAX_RUNDEN = 8;
 export const LAUF_FRIST_MS = 150_000;
@@ -58,12 +59,8 @@ export type Lagebild = {
   modellAnteil: number;
 };
 
-export async function stravaPlaetzeFrei(): Promise<number | null> {
-  const grenze = Number(process.env.STRAVA_KAPAZITAET ?? "10");
-  if (!Number.isFinite(grenze) || grenze <= 0) return null;
-  const [r] = await db.select({ n: count() }).from(connections).where(eq(connections.provider, "strava"));
-  return Math.max(0, grenze - Number(r?.n ?? 0));
-}
+// Eine Zaehlung fuer Marketing, /verbindungen und den Strava-Start.
+export { stravaPlaetzeFrei };
 
 export async function ladeLagebild(jetzt = new Date(), einst?: MarketingEinstellungen): Promise<Lagebild> {
   const e = einst ?? (await ladeEinstellungen());

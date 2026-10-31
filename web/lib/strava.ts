@@ -46,6 +46,20 @@ type StravaTokenResponse = {
   athlete?: { id: number; firstname: string; lastname: string };
 };
 
+/** Strava hat den Token-Tausch abgelehnt — mit Status und Rumpf, damit der Rueckweg sagen kann, warum. */
+// Felder ausgeschrieben, keine Parameter-Properties: die Tests laufen mit
+// Nodes eingebautem TypeScript-Stripper, und der kann sie nicht (tests/hook.mjs).
+export class StravaTokenFehler extends Error {
+  readonly status: number;
+  readonly rumpf: string;
+  constructor(status: number, rumpf: string) {
+    super(`Strava-Token-Austausch fehlgeschlagen: ${status}${rumpf ? ` — ${rumpf.slice(0, 200)}` : ""}`);
+    this.name = "StravaTokenFehler";
+    this.status = status;
+    this.rumpf = rumpf;
+  }
+}
+
 export async function exchangeStravaCode(code: string): Promise<StravaTokenResponse> {
   const res = await tokenFetch("https://www.strava.com/oauth/token", {
     method: "POST",
@@ -57,8 +71,27 @@ export async function exchangeStravaCode(code: string): Promise<StravaTokenRespo
       grant_type: "authorization_code",
     }),
   });
-  if (!res.ok) throw new Error(`Strava-Token-Austausch fehlgeschlagen: ${res.status}`);
+  if (!res.ok) throw new StravaTokenFehler(res.status, await res.text().catch(() => ""));
   return res.json();
+}
+
+/**
+ * Die Freigabe bei Strava zurueckziehen. Ohne das belegt ein getrenntes oder
+ * geloeschtes Konto bei Strava weiter einen der wenigen Plaetze der
+ * Standardstufe (lib/stravaKapazitaet.ts) — unsere Zaehlung sieht ihn nicht
+ * mehr, Strava schon. Best effort: wirft nie.
+ */
+export async function deauthorizeStrava(accessToken: string): Promise<void> {
+  try {
+    const res = await tokenFetch("https://www.strava.com/oauth/deauthorize", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ access_token: accessToken }).toString(),
+    });
+    if (!res.ok) console.warn(`Strava-Freigabe nicht zurueckgezogen: ${res.status}`);
+  } catch (err) {
+    console.warn("Strava-Freigabe nicht zurueckgezogen:", err);
+  }
 }
 
 export async function refreshStravaToken(refreshToken: string): Promise<StravaTokenResponse> {
