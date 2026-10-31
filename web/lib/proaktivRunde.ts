@@ -143,7 +143,8 @@ export async function proaktiveWerkzeugRunde(p: {
       // hoechstens einmalig: sonst kaeme sie jeden Tag, ohne dass er je darum bat.
       const eingabe = t.input as Record<string, unknown> | null;
       if (t.name === SCHEDULE_TOOL.name && eingabe && eingabe.wiederholen != null && eingabe.wiederholen !== "") {
-        const { wiederholen: _weg, ...einmalig } = eingabe;
+        const einmalig = { ...eingabe };
+        delete einmalig.wiederholen;
         const ergebnis = await fuehreAus(p.userId, { ...t, input: einmalig });
         results.push({
           type: "tool_result",

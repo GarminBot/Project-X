@@ -87,12 +87,12 @@ test("JSON-Text wird gelesen; keine Liste und zu lang sind Fehler", () => {
 
 // ── DATENBANK ───────────────────────────────────────────────────────────────
 
-let db, users, athleteProfiles, healthMetrics, eq, and, inArray;
+let db, users, athleteProfiles, healthMetrics, eq, inArray;
 const konten = [];
 if (LOKAL) {
   ({ db } = await import("../db/index.ts"));
   ({ users, athleteProfiles, healthMetrics } = await import("../db/schema.ts"));
-  ({ eq, and, inArray } = await import("drizzle-orm"));
+  ({ eq, inArray } = await import("drizzle-orm"));
 }
 after(async () => {
   if (LOKAL && konten.length > 0) await db.delete(users).where(inArray(users.id, konten));
