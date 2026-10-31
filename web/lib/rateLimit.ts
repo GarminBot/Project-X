@@ -36,14 +36,45 @@ export type LimitRegel = {
 export const LOGIN_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 15, sperreMinuten: 15 };
 
 /**
- * Registrierung: fuenf Versuche pro Stunde und IP.
+ * Registrierung: zwanzig Versuche pro Stunde und IP — dazu fuenf je Adresse
+ * (SIGNUP_ADRESSE_REGEL).
  *
  * Gezaehlt werden VERSUCHE, nicht angelegte Konten — auch ein falscher
  * Einladungscode zaehlt, sonst liesse sich damit beliebig lange probieren.
- * Drei waren zu knapp: wer den Code einmal vertippt, haette danach nur noch
- * einen Versuch. Die eigentliche Schranke ist ohnehin der Code selbst.
+ *
+ * Bis zum 31.10.2026 waren es fuenf je IP. Das war fuer die Zeit gebaut, als
+ * eine Einladung noch die Schranke war. Vor dem Flyer am Chlauslauf (5.12.)
+ * gemessen: eine oeffentliche IPv4 teilen sich das WLAN am Anlass, ein
+ * Familien-Router, Mobilfunk-CGNAT und iCloud Private Relay — die sechste
+ * Person hinter derselben Adresse las "Zu viele Registrierungen von hier",
+ * eine Stunde lang, auch ueber Google. Zwanzig decken einen Anlass; die
+ * Adress-Regel haelt ein Skript an derselben Adresse trotzdem kurz, und das
+ * Mailkontingent schuetzt der Tarif bei Resend, nicht eine enge IP-Grenze.
  */
-export const SIGNUP_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 60, sperreMinuten: 60 };
+export const SIGNUP_REGEL: LimitRegel = { maxVersuche: 20, fensterMinuten: 60, sperreMinuten: 60 };
+
+/**
+ * Garmin verbinden (Passwort-Login, lib/garminConnect.ts) — je Konto drei
+ * Anlaeufe in 30 Minuten.
+ *
+ * Nicht zum Schutz von Sniixx, sondern des Garmin-Kontos: Garmins Anti-Bot
+ * hat in diesem Projekt nach zwei Fehlversuchen ein Konto gesperrt
+ * (CLAUDE.md, GarminRateLimitError), und alle Logins laufen ueber Vercels
+ * gemeinsame Adressen. Wer sein Passwort mehrmals vertippt, soll lieber
+ * eine halbe Stunde warten als bei Garmin gesperrt werden.
+ */
+export const GARMIN_LOGIN_REGEL: LimitRegel = { maxVersuche: 3, fensterMinuten: 30, sperreMinuten: 30 };
+
+/** Registrierung je E-Mail-Adresse: mehr als fuenf Anlaeufe in der Stunde braucht kein Mensch. */
+export const SIGNUP_ADRESSE_REGEL: LimitRegel = { maxVersuche: 5, fensterMinuten: 60, sperreMinuten: 60 };
+
+/**
+ * Anmeldung je IP — viele Konten von derselben Stelle. Sechzig in 15 Minuten:
+ * hinter einer geteilten Adresse (WLAN am Anlass, CGNAT) melden sich nach
+ * einem Lauf viele gleichzeitig an, und gezaehlt wird jeder Versuch, auch der
+ * erfolgreiche. Je Konto bleibt es bei fuenf (LOGIN_REGEL).
+ */
+export const LOGIN_IP_REGEL: LimitRegel = { ...LOGIN_REGEL, maxVersuche: 60 };
 
 /**
  * Nachrichten an den Coach — Web-Chat UND Messenger, EIN Zaehler je Athlet.

@@ -25,7 +25,7 @@ import { inviteCodes } from "@/db/schema";
 // unmoeglich waren. Ohne Schranke ist die groesste Kostenflanke wieder offen —
 // jedes neue Konto bekommt 30 Gratistage. Was jetzt dagegen steht:
 //   1. Die E-Mail-Bestaetigung (lib/mail.ts) — es braucht eine echte Adresse.
-//   2. Die Drossel auf der Registrierung (SIGNUP_REGEL, 5 pro Stunde und IP).
+//   2. Die Drossel auf der Registrierung (SIGNUP_REGEL, 20 pro Stunde und IP, dazu 5 je Adresse).
 //   3. Das Gesamtbudget (COACH_GESAMT_BUDGET_USD) als harter Deckel.
 //   4. Der Bonus fuer Geworbene gilt NUR, wenn der Werber selbst bezahlt hat —
 //      damit bricht eine Kette aus Wegwerfkonten am ersten Glied ab.

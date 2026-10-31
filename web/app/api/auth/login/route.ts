@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { findUserByEmail } from "@/lib/auth";
-import { LOGIN_REGEL, ipAus, limitZuruecksetzen, pruefeUndZaehle } from "@/lib/rateLimit";
+import { LOGIN_IP_REGEL, LOGIN_REGEL, ipAus, limitZuruecksetzen, pruefeUndZaehle } from "@/lib/rateLimit";
 import { meldeAn } from "@/lib/supabase/konto";
 
 export const runtime = "nodejs";
@@ -33,7 +33,7 @@ export async function POST(req: Request) {
       // "sperren": faellt die Datenbank aus, wird abgewiesen statt durchgelassen —
       // ein Auth-Zaehler darf nicht genau dann offen sein, wenn er ausfaellt.
       pruefeUndZaehle("login", email, LOGIN_REGEL, "sperren"),
-      pruefeUndZaehle("login-ip", ip, { ...LOGIN_REGEL, maxVersuche: 20 }, "sperren"),
+      pruefeUndZaehle("login-ip", ip, LOGIN_IP_REGEL, "sperren"),
     ]);
     const gesperrt = !proKonto.erlaubt ? proKonto : !proIp.erlaubt ? proIp : null;
     if (gesperrt) {

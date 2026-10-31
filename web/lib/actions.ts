@@ -61,7 +61,7 @@ import {
 import { pushWorkoutToWatch, removeStaleWatchEntries, removeWorkoutFromWatch } from "./garminWorkouts";
 import { mitSyncSperre, sendPostWorkoutFeedback, syncAllProviders, syncOuraForUser, syncPolarForUser, syncStravaForUser, syncSuuntoForUser, syncWhoopForUser } from "./sync";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
-import { DOKUMENT_REGEL, ERNAEHRUNG_REGEL, SYNC_REGEL, pruefeUndZaehle, sperrText } from "./rateLimit";
+import { DOKUMENT_REGEL, ERNAEHRUNG_REGEL, GARMIN_LOGIN_REGEL, SYNC_REGEL, limitZuruecksetzen, pruefeUndZaehle, sperrText } from "./rateLimit";
 import { istErlaubterRueckweg } from "./oauthReturn";
 import { kanalVerbindbar } from "./messengerKanaele";
 import { arztText, vorschlagsText, QUELLE_ARZT, QUELLE_VORSCHLAG } from "./dokumentWerte";
@@ -619,6 +619,18 @@ export async function connectGarminAction(formData: FormData) {
     redirect(ziel.bleib("error=Bitte Benutzername und Passwort angeben."));
   }
 
+  // Zaehlt jeden Anlauf, nicht nur Fehlversuche — der Schutz gilt Garmins
+  // Anti-Bot, und der zaehlt auch so (lib/rateLimit.ts GARMIN_LOGIN_REGEL).
+  const drossel = await pruefeUndZaehle("garmin-login", user.sub, GARMIN_LOGIN_REGEL);
+  if (!drossel.erlaubt) {
+    const min = Math.max(1, Math.ceil(drossel.sperreSekunden / 60));
+    redirect(
+      ziel.bleib(
+        `error=${encodeURIComponent(`Mehrere Garmin-Anmeldungen kurz hintereinander — Garmin sperrt Konten nach Fehlversuchen. Prüf dein Passwort auf connect.garmin.com und versuch es in ${min} Minuten nochmal.`)}`,
+      ),
+    );
+  }
+
   const result = await connectGarminForUser(user.sub, email, password);
   if (!result.ok) {
     if ("mfaRequired" in result) {
@@ -629,6 +641,7 @@ export async function connectGarminAction(formData: FormData) {
   }
 
   await clearPendingGarminMfa();
+  await limitZuruecksetzen("garmin-login", user.sub);
   revalidatePath("/verbindungen");
   redirect(ziel.fertig);
 }

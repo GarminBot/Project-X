@@ -5,7 +5,7 @@ import { verarbeiteRegistrierung } from "@/lib/empfehlungen";
 import { herkunftAusCookie, legeHerkunftAn, vergissHerkunftCookie } from "@/lib/marketing/herkunftRepo";
 import { gibEinladungZurueck, loeseEinladungEin, merkeEinloeser } from "@/lib/invites";
 import { bestaetigungsLink, bestaetigungsMail, kontoBestehtMail, mailVersandKonfiguriert, sendeMail } from "@/lib/mail";
-import { SIGNUP_REGEL, ipAus, pruefeUndZaehle } from "@/lib/rateLimit";
+import { SIGNUP_ADRESSE_REGEL, SIGNUP_REGEL, ipAus, pruefeUndZaehle } from "@/lib/rateLimit";
 import { SignupSchema } from "@/lib/signupSchema";
 import {
   istAdresseBestaetigt,
@@ -32,7 +32,11 @@ export async function POST(req: Request) {
     // Drossel VOR allem anderen: sonst laesst sich ueber die Antwortzeit
     // ablesen, welche Adressen ein Konto haben, und ein Skript legt beliebig
     // viele Konten an.
-    const drossel = await pruefeUndZaehle("signup", ipAus(req), SIGNUP_REGEL, "sperren");
+    const [proIp, proAdresse] = await Promise.all([
+      pruefeUndZaehle("signup", ipAus(req), SIGNUP_REGEL, "sperren"),
+      pruefeUndZaehle("signup-adresse", email.trim().toLowerCase(), SIGNUP_ADRESSE_REGEL, "sperren"),
+    ]);
+    const drossel = !proIp.erlaubt ? proIp : proAdresse;
     if (!drossel.erlaubt) {
       return Response.json(
         { error: "Zu viele Registrierungen von hier. Bitte später nochmal." },
