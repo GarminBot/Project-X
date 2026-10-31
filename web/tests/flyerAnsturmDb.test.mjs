@@ -50,7 +50,11 @@ async function ersterGesperrter(bucket, schluessel, regel, n) {
 test("Registrierung: zwanzig hinter derselben IP gehen durch, die einundzwanzigste wartet", async () => {
   const ip = `203.0.113.${Math.floor(Math.random() * 250)}-${randomUUID()}`;
   try {
-    assert.equal(await ersterGesperrter("signup", ip, SIGNUP_REGEL, 21), SIGNUP_REGEL.maxVersuche + 1);
+    // Gegen die Zahl des Anlasses, nicht gegen die Konstante: mit der
+    // Konstante allein bliebe dieser Test bei einer Rueckkehr auf 5 gruen.
+    const erster = await ersterGesperrter("signup", ip, SIGNUP_REGEL, 40);
+    assert.ok(erster === null || erster > 20, `schon die ${erster}. Registrierung hinter derselben IP wartet`);
+    assert.equal(erster, SIGNUP_REGEL.maxVersuche + 1);
   } finally {
     await zaehlerWeg("signup", ip);
   }
