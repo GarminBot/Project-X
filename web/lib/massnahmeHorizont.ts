@@ -25,6 +25,7 @@
 
 import { sessionTypAusText } from "./gating";
 import { shiftIsoDate } from "./time";
+import { listeAusEingabe } from "./werkzeugListe";
 
 /** Heute und die sechs Tage danach. */
 export const MASSNAHME_HORIZONT_TAGE = 7;
@@ -94,9 +95,9 @@ export function begrenzeProaktivePlanAenderung(
   heute: string,
 ): { input: { operations: Operation[] }; abgelehnt: string[] } {
   const bis = letzterMassnahmeTag(heute);
-  const ops = Array.isArray((input as { operations?: unknown })?.operations)
-    ? ((input as { operations: unknown[] }).operations.filter((o) => o && typeof o === "object") as Operation[])
-    : [];
+  // Dieselbe Lesart wie das Werkzeug selbst: eine einzelne Operation als Objekt
+  // wird hier geprueft, statt still wegzufallen.
+  const ops = listeAusEingabe<Operation>((input as { operations?: unknown } | null)?.operations);
   const erlaubt: Operation[] = [];
   const abgelehnt: string[] = [];
   for (const op of ops) {

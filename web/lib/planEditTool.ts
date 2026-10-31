@@ -37,6 +37,7 @@ import { fehlenderFixTermin } from "./planNormalize";
 import { ladeGemeinsameTermine } from "./partnerRepo";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
+import { listeAusEingabe } from "./werkzeugListe";
 import {
   deletePlannedWorkoutByDate,
   getAthleteProfile,
@@ -181,7 +182,7 @@ function isValidIsoDate(value: string): boolean {
 }
 
 export async function executePlanEditTool(userId: string, input: PlanEditToolInput): Promise<string> {
-  const operations = input.operations ?? [];
+  const operations = listeAusEingabe<Operation>(input.operations);
   if (operations.length === 0) return "Keine Operationen angegeben — nichts unternommen.";
 
   const results: string[] = [];

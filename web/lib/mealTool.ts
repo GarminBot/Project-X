@@ -18,6 +18,7 @@ import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { addMeal, deleteMeal, getMealById, getMealsForDay, updateMeal } from "./repo";
 import { FRISCH_MINUTEN, istFrisch, willLoeschen } from "./engines/essAbsicht";
 import { todayRangeZurich } from "./time";
+import { listeAusEingabe } from "./werkzeugListe";
 
 export const MEAL_LOG_TOOL: Anthropic.Tool = {
   name: "log_meal",
@@ -118,7 +119,7 @@ export async function executeMealTool(
   /** Die Nachricht, die diesen Zug ausgeloest hat — Grundlage des Loesch-Riegels. */
   athletenText?: string,
 ): Promise<string> {
-  const operations = input.operations ?? [];
+  const operations = listeAusEingabe<Operation>(input.operations);
   if (operations.length === 0) return "Keine Operationen angegeben — nichts unternommen.";
 
   const results: string[] = [];
