@@ -26,7 +26,16 @@ import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { ladePlanSicht, getPlanAdherence } from "./plan";
 import { erkennePlanAbsicht, planNachfassGrund } from "./engines/planAbsicht";
 import { essNachfassGrund } from "./engines/essAbsicht";
-import { antwortNachNachfassen, nachfassGrund, nachfassNotiz, ohneUnveraendert, pruefeSkelettBehauptung } from "./engines/nachfassen";
+import {
+  antwortNachNachfassen,
+  nachfassGrund,
+  nachfassNotiz,
+  ohneUnveraendert,
+  pruefeSkelettBehauptung,
+  pruefeSpeicherBehauptung,
+} from "./engines/nachfassen";
+import type { WerkzeugErgebnis } from "./engines/speicherBehauptung";
+import { speicherStandFuer } from "./speicherStand";
 import { FORMAT_KURZ } from "./textFormat";
 import { appendUserNote, coachTools, dispatchMitBeilagen, TRUNCATION_HINT, withClosingRequest, merkeVerbrauch, zaehleAufruf } from "./coachTools";
 import { mitBeilagen } from "./chatMarker";
@@ -489,6 +498,10 @@ ${ernaehrungOut.text}</jetzt>` },
   let vorNachfassen = "";
   let werkzeugeBeimHinweis = 0;
   let extraRunden = 0;
+  // Jeder Werkzeug-Aufruf dieses Zuges samt Ergebnis: sagt die Antwort
+  // "erledigt", nachdem ein Werkzeug abgelehnt hat, wird nachgefasst
+  // (lib/engines/speicherBehauptung.ts).
+  const werkzeugErgebnisse: WerkzeugErgebnis[] = [];
   // Diagnose-Spur, siehe app/api/coach/route.ts für die Begründung.
   const turnLog: CoachTurnLog = {
     at: new Date().toISOString(),
@@ -615,18 +628,28 @@ ${ernaehrungOut.text}</jetzt>` },
       const skelett = nachgefasst
         ? null
         : await pruefeSkelettBehauptung(rundenText, async () => (await getAthleteProfile(userId)).trainingSkeleton ?? null);
-      if (!nachgefasst && (planOffen || essOffen || skelett)) {
+      // Und was die Antwort sonst als gespeichert ausgibt (31.10.2026):
+      // "gemerkt", "ich melde mich um 21:15", "Erfasst — RPE 3", "Erledigt"
+      // nach einer Ablehnung. Gelesen wird nur, was die Antwort behauptet.
+      const speicher = nachgefasst
+        ? null
+        : await pruefeSpeicherBehauptung(
+            rundenText,
+            { athletenText: userText, werkzeuge: werkzeugErgebnisse, beginn: new Date(turnLog.at) },
+            speicherStandFuer(userId),
+          );
+      if (!nachgefasst && (planOffen || essOffen || skelett || speicher)) {
         nachgefasst = true;
         // += statt =: eine Runde, die eine gerissene Frist schon dazugab,
         // darf das Nachfassen nicht wieder wegnehmen.
         extraRunden += 1;
         turnLog.nachgefasst = true;
-        turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett });
+        turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher });
         vorNachfassen = rundenText;
         werkzeugeBeimHinweis = turnLog.tools.length;
         currentMessages = appendUserNote(
           [...currentMessages, { role: "assistant", content: msg.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-          nachfassNotiz({ planOffen, essGrund, skelett }),
+          nachfassNotiz({ planOffen, essGrund, skelett, speicher }),
         );
         continue;
       }
@@ -654,6 +677,7 @@ ${ernaehrungOut.text}</jetzt>` },
         content: await dispatchMitBeilagen(userId, toolUse, userText, beilagen),
       })),
     );
+    werkzeugErgebnisse.push(...toolResults.map((r, k) => ({ name: toolUses[k].name, text: r.content })));
 
     // Leere Text-Blöcke rausfiltern (siehe app/api/coach/route.ts für die
     // ausführliche Begründung: "text content blocks must be non-empty").

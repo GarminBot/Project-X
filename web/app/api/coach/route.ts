@@ -9,7 +9,16 @@ import { beschreibeKontext } from "@/lib/kontextBausteine";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { erkennePlanAbsicht, planNachfassGrund } from "@/lib/engines/planAbsicht";
 import { essNachfassGrund } from "@/lib/engines/essAbsicht";
-import { antwortNachNachfassen, nachfassGrund, nachfassNotiz, ohneUnveraendert, pruefeSkelettBehauptung } from "@/lib/engines/nachfassen";
+import {
+  antwortNachNachfassen,
+  nachfassGrund,
+  nachfassNotiz,
+  ohneUnveraendert,
+  pruefeSkelettBehauptung,
+  pruefeSpeicherBehauptung,
+} from "@/lib/engines/nachfassen";
+import type { WerkzeugErgebnis } from "@/lib/engines/speicherBehauptung";
+import { speicherStandFuer } from "@/lib/speicherStand";
 import { darfChatten } from "@/lib/budget";
 import { CHAT_REGEL, DOKUMENT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, retryAfter, sperrText } from "@/lib/rateLimit";
 import { protokolliereNutzung } from "@/lib/usage";
@@ -587,6 +596,8 @@ ${ernaehrungOut.text}</jetzt>` },
         let vorNachfassen = "";
         let werkzeugeBeimHinweis = 0;
         let extraRunden = 0;
+        // Werkzeug-Aufrufe samt Ergebnis — siehe denselben Block in lib/chatbot.ts.
+        const werkzeugErgebnisse: WerkzeugErgebnis[] = [];
 
         for (let i = 0; i < MAX_TOOL_ITERATIONS + extraRunden; i++) {
           turnLog.rounds = i + 1;
@@ -692,17 +703,25 @@ ${ernaehrungOut.text}</jetzt>` },
             const skelett = nachgefasst
               ? null
               : await pruefeSkelettBehauptung(rundenText, async () => (await getAthleteProfile(user.sub)).trainingSkeleton ?? null);
-            if (!nachgefasst && (planOffen || essOffen || skelett)) {
+            // Und was sonst als gespeichert ausgegeben wird — siehe lib/chatbot.ts.
+            const speicher = nachgefasst
+              ? null
+              : await pruefeSpeicherBehauptung(
+                  rundenText,
+                  { athletenText: lastUserMessage?.content ?? "", werkzeuge: werkzeugErgebnisse, beginn: new Date(turnLog.at) },
+                  speicherStandFuer(user.sub),
+                );
+            if (!nachgefasst && (planOffen || essOffen || skelett || speicher)) {
               nachgefasst = true;
               // += statt =: siehe lib/chatbot.ts.
               extraRunden += 1;
               turnLog.nachgefasst = true;
-              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett });
+              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher });
               vorNachfassen = rundenText;
               werkzeugeBeimHinweis = turnLog.tools.length;
               currentMessages = appendUserNote(
                 [...currentMessages, { role: "assistant", content: final.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-                nachfassNotiz({ planOffen, essGrund, skelett }),
+                nachfassNotiz({ planOffen, essGrund, skelett, speicher }),
               );
               continue;
             }
@@ -736,6 +755,7 @@ ${ernaehrungOut.text}</jetzt>` },
               content: await dispatchMitBeilagen(user.sub, toolUse, lastUserMessage?.content ?? "", beilagen),
             })),
           );
+          werkzeugErgebnisse.push(...toolResults.map((r, k) => ({ name: toolUses[k].name, text: r.content })));
           revalidatePath("/");
           revalidatePath("/plan");
           revalidatePath("/analytics");

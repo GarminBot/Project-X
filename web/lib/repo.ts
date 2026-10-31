@@ -1737,6 +1737,20 @@ export async function getAppleActivitiesFuerTage(userId: string, dates: string[]
     .where(and(eq(activitiesTable.userId, userId), eq(activitiesTable.source, "Apple Health"), inArray(activitiesTable.date, [...new Set(dates)])));
 }
 
+/**
+ * Die Einheiten dieser Tage mit ihrem RPE — fuer die Frage, ob ein im Chat
+ * behauptetes "RPE 3 erfasst" wirklich an einer Einheit steht
+ * (lib/engines/speicherBehauptung.ts). Alle Quellen: das RPE kann an der
+ * Garmin-, der Strava- oder der von Hand angelegten Zeile haengen.
+ */
+export async function getEinheitenDerTage(userId: string, dates: string[]) {
+  if (dates.length === 0) return [];
+  return db
+    .select({ date: activitiesTable.date, title: activitiesTable.title, rpe: activitiesTable.rpe })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), inArray(activitiesTable.date, [...new Set(dates)])));
+}
+
 // ── Strava-Segmente pro Einheit (activities.stravaSegments) ────────────────
 //
 // Gleiches Muster wie beim Garmin-Detail: einmal holen, dann nie wieder. Die

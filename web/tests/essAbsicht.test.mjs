@@ -195,12 +195,14 @@ test("beide Chat-Pfade fassen beim Essen nach", () => {
     const quelle = readFileSync(new URL(datei, import.meta.url), "utf8");
     assert.ok(quelle.includes("essNachfassGrund("), `${datei}: ruft die Entscheidung nicht auf`);
     // Seit dem 30.10.2026 mit dem Wochenskelett als drittem Anlass
-    // (tests/skelettBehauptung.test.mjs).
-    assert.match(quelle, /nachfassNotiz\(\{ planOffen, essGrund, skelett \}\)/, `${datei}: haengt den Nachsatz nicht an`);
+    // (tests/skelettBehauptung.test.mjs), seit dem 31.10. mit dem Speicher als
+    // viertem (tests/speicherBehauptung.test.mjs). Weitere Anlaesse duerfen
+    // dazukommen, das Essen muss drin bleiben.
+    assert.match(quelle, /nachfassNotiz\(\{ planOffen, essGrund, skelett(?:, \w+)* \}\)/, `${datei}: haengt den Nachsatz nicht an`);
     // Das Ergebnis muss die Nachfass-Bedingung auch WIRKLICH oeffnen — nicht
     // nur berechnet und dann weggeworfen werden.
     assert.match(quelle, /const essOffen = essGrund !== null/, `${datei}: essOffen kommt nicht aus der Entscheidung`);
-    assert.match(quelle, /\(planOffen \|\| essOffen \|\| skelett\)/, `${datei}: essOffen oeffnet die Bedingung nicht`);
+    assert.match(quelle, /\(planOffen \|\| essOffen \|\| skelett(?: \|\| \w+)*\)/, `${datei}: essOffen oeffnet die Bedingung nicht`);
     // Und was danach hinausgeht, entscheidet dieselbe Funktion in beiden Pfaden —
     // mit dem Wissen, ob seit dem Hinweis ein Werkzeug lief.
     assert.match(

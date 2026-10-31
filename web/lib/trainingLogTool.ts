@@ -113,10 +113,49 @@ export const TRAINING_LOG_TOOL: Anthropic.Tool = {
   },
 };
 
-export async function executeTrainingLogTool(userId: string, input: TrainingLogToolInput): Promise<string> {
+// ── "10 VON 10" IST NICHT IMMER EIN RPE ──────────────────────────────────────
+//
+// Robin, 08.10.2026: "Es war richtig beschissen … Aber ich habe mich super
+// gefühlt, ich bin 10 von 10." Gespeichert wurde RPE 10 (feeling: "… super
+// gefühlt, 10/10"), und eine Woche lang rechnete die Ueberlastungs-Pruefung
+// mit "RPE 6 → 6 → 10" und stufte die Schwelle der Folgewoche herunter. RPE 10
+// heisst: am Limit, mehr ging nicht — "super gefühlt, 10/10" heisst das
+// Gegenteil. Ein hohes RPE, das nur als Note neben Stimmungswoertern und
+// ohne ein Wort fuer Anstrengung steht, wird deshalb nicht gespeichert,
+// sondern nachgefragt.
+
+// Ohne \b hinter Umlaut und ß: dort ist in JavaScript keine Wortgrenze.
+const STIMMUNG = /\b(?:super|mega|top|geil|genial|perfekt|toll|l(?:ä|ae)ssig|gef(?:ü|ue)hlt|f(?:ü|ue)hlt?e|laune|stimmung)\b|\bspa(?:ss|ß)/i;
+const ANSTRENGUNG =
+  /\brpe\b|anstreng|\bstreng|\bhart|belast|intensiv|\bkaputt|\bplatt\b|\bm(?:ü|ue)de|limit|\bz(?:ä|ae)h|\bbrutal|\bheftig|\bschwer\b|ersch(?:ö|oe)pf|ausgepowert|am ende\b|\bfertig\b|\bgeschafft\b/i;
+
+/**
+ * Steht ein hohes RPE nur als Note neben Stimmungswoertern ("super gefühlt,
+ * 10/10")? Dann ist es die Stimmung, nicht die Anstrengung. Gibt den Text
+ * zurueck, in dem es so steht — oder null.
+ */
+export function empfindenStattAnstrengung(rpe: number | null | undefined, texte: readonly (string | null | undefined)[]): string | null {
+  if (rpe == null || rpe < 8) return null;
+  const note = new RegExp(String.raw`(?<![\d.])${rpe}\s*(?:\/|von|:)\s*10\b`, "i");
+  for (const text of texte) {
+    if (!text || !note.test(text)) continue;
+    if (STIMMUNG.test(text) && !ANSTRENGUNG.test(text)) return text;
+  }
+  return null;
+}
+
+export async function executeTrainingLogTool(userId: string, input: TrainingLogToolInput, athletenText?: string): Promise<string> {
   const date = input.date ?? todayIsoZurich();
   if (input.date && !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) {
     return `"${input.date}" ist kein gültiges Datum. Erwartet wird YYYY-MM-DD.`;
+  }
+  const stimmung = !input.clearFeedback ? empfindenStattAnstrengung(input.rpe, [input.feeling, athletenText]) : null;
+  if (stimmung) {
+    return (
+      `RPE ${input.rpe} NICHT gespeichert — «${stimmung.replace(/\s+/g, " ").slice(0, 120)}» klingt nach seiner Stimmung, nicht nach der Anstrengung. ` +
+      `RPE ${input.rpe} heisst: am Limit, mehr ging nicht. Frag ihn kurz, wie hart es war (1-10), und trag dann ein. ` +
+      "Sein Empfinden kannst du gleich ohne rpe festhalten (rate bzw. add mit feeling)."
+    );
   }
 
   if (input.action === "delete") {

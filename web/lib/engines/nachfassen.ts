@@ -22,11 +22,37 @@
 // Coach Fynn "Di und Do sind aus dem Wochenskelett raus", und beide standen
 // weiter drin — der Aufruf hatte nur den Mittwoch getragen. Die Behauptung
 // ist pruefbar (lib/engines/skelettBehauptung.ts), also wird sie geprueft.
+//
+// Vierter Anlass seit dem 31.10.2026: was der Coach sonst als GESPEICHERT
+// ausgibt — Gedaechtnis ("gemerkt"), eine angekuendigte Nachricht ("ich melde
+// mich um 21:15"), ein RPE ("Erfasst — 90 Min, RPE 3") und ein Werkzeug, das
+// abgelehnt hat ("Erledigt — 1:15 ist hinterlegt"). Erkannt in
+// lib/engines/speicherBehauptung.ts, geprueft gegen den gespeicherten Stand
+// (pruefeSpeicherBehauptung unten).
 
 import type { TrainingSkeleton } from "@/db/schema";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
 import { PLAN_BEHAUPTUNG_NACHFASSEN, PLAN_NACHFASSEN, type PlanNachfassGrund } from "./planAbsicht";
 import { skelettNachfassHinweis, skelettWiderspruch, type SkelettWiderspruch } from "./skelettBehauptung";
+import {
+  GEDAECHTNIS_VORLAUF_MS,
+  abgelehnteWerkzeuge,
+  angekuendigteNachrichten,
+  behauptetErledigt,
+  behauptetGemerkt,
+  behauptetesRpe,
+  morgengrussText,
+  nachrichtGedeckt,
+  offeneListe,
+  rpeWiderspruch,
+  speicherGrund,
+  speicherNachfassHinweis,
+  type EinheitMitRpe,
+  type Morgengruss,
+  type OffeneNachricht,
+  type SpeicherWiderspruch,
+  type WerkzeugErgebnis,
+} from "./speicherBehauptung";
 
 /**
  * Offen beim Plan: true/"vereinbart" (der Athlet hat eine Aenderung
@@ -55,6 +81,8 @@ type NachfassAnlass = {
   essGrund: EssNachfassGrund | null;
   /** Die Antwort widerspricht dem gespeicherten Wochenskelett (pruefeSkelettBehauptung). */
   skelett?: SkelettWiderspruch | null;
+  /** Die Antwort gibt etwas als gespeichert aus, das nicht gespeichert ist (pruefeSpeicherBehauptung). */
+  speicher?: SpeicherWiderspruch | null;
 };
 
 /** Der ganze Nachsatz fuer die Runde. */
@@ -63,6 +91,7 @@ export function nachfassNotiz(p: NachfassAnlass): string {
     p.planOffen === "behauptet" ? PLAN_BEHAUPTUNG_NACHFASSEN : p.planOffen ? PLAN_NACHFASSEN : "",
     p.essGrund === "erzaehlt" ? ESS_NACHFASSEN : p.essGrund === "behauptet" ? ESS_BEHAUPTUNG_NACHFASSEN : "",
     p.skelett ? skelettNachfassHinweis(p.skelett) : "",
+    p.speicher ? speicherNachfassHinweis(p.speicher) : "",
     NACHFASS_SCHLUSS,
   ]
     .filter(Boolean)
@@ -75,6 +104,7 @@ export function nachfassGrund(p: NachfassAnlass): string {
     p.planOffen === "behauptet" ? "plan-behauptet" : p.planOffen ? "plan" : "",
     p.essGrund ? `essen-${p.essGrund}` : "",
     p.skelett ? "skelett" : "",
+    p.speicher ? speicherGrund(p.speicher) : "",
   ]
     .filter(Boolean)
     .join("+");
@@ -94,6 +124,84 @@ export async function pruefeSkelettBehauptung(
   if (!/skelett/i.test(antwortText)) return null;
   const stand = await ladeSkelett().catch(() => undefined);
   return stand === undefined ? null : skelettWiderspruch(antwortText, stand);
+}
+
+/**
+ * Woher pruefeSpeicherBehauptung den Stand liest: in den Chat-Schleifen aus
+ * der Datenbank (lib/speicherStand.ts), im Test aus einer Attrappe.
+ */
+export type SpeicherStand = {
+  /** Wie viele Gedaechtnis-Eintraege seit diesem Zeitpunkt entstanden sind. */
+  gedaechtnisSeit(seit: Date): Promise<number>;
+  /** Offene geplante Nachrichten (nicht gesendet, nicht zurueckgenommen). */
+  offeneNachrichten(): Promise<OffeneNachricht[]>;
+  profil(): Promise<{ zone: string; morgengruss: Morgengruss }>;
+  /** Die Einheiten dieser Tage samt RPE. */
+  einheiten(tage: string[]): Promise<EinheitMitRpe[]>;
+};
+
+export type SpeicherZug = {
+  /** Die Nachricht des Athleten, die diesen Zug ausgeloest hat. */
+  athletenText: string;
+  /** Jeder Werkzeug-Aufruf dieses Zuges mit seinem Ergebnis. */
+  werkzeuge: readonly WerkzeugErgebnis[];
+  /** Wann der Zug begann (turnLog.at). */
+  beginn: Date;
+  jetzt?: Date;
+};
+
+/**
+ * Gibt die Antwort etwas als gespeichert aus, das nicht gespeichert ist?
+ *
+ * Gelesen wird nur, was eine Behauptung betrifft: ohne "gemerkt" keine
+ * Gedaechtnis-Abfrage, ohne Ankuendigung keine geplanten Nachrichten. Ist ein
+ * Stand nicht lesbar, wird ueber ihn nichts behauptet — wie beim Skelett.
+ */
+export async function pruefeSpeicherBehauptung(
+  antwortText: string,
+  zug: SpeicherZug,
+  stand: SpeicherStand,
+): Promise<SpeicherWiderspruch | null> {
+  const jetzt = zug.jetzt ?? new Date();
+  const w: SpeicherWiderspruch = {};
+
+  const abgelehnt = abgelehnteWerkzeuge(zug.werkzeuge);
+  if (abgelehnt.length > 0 && behauptetErledigt(antwortText)) w.abgelehnt = abgelehnt;
+
+  const gemerkt = behauptetGemerkt(antwortText);
+  if (gemerkt) {
+    const neu = await stand.gedaechtnisSeit(new Date(zug.beginn.getTime() - GEDAECHTNIS_VORLAUF_MS)).catch(() => null);
+    if (neu === 0) w.gedaechtnis = { satz: gemerkt };
+  }
+
+  // Ob ueberhaupt etwas angekuendigt oder ein RPE behauptet ist, haengt nicht
+  // an der Zone — erst dann lohnt das Profil.
+  const vorab = "Europe/Zurich";
+  if (angekuendigteNachrichten(antwortText, jetzt, vorab).length > 0 || behauptetesRpe(antwortText, jetzt, vorab).length > 0) {
+    const profil = await stand.profil().catch(() => null);
+    if (profil) {
+      const ankuendigungen = angekuendigteNachrichten(antwortText, jetzt, profil.zone);
+      if (ankuendigungen.length > 0) {
+        const offen = await stand.offeneNachrichten().catch(() => null);
+        const ungedeckt = offen ? ankuendigungen.find((a) => !nachrichtGedeckt(a, offen, profil.morgengruss, jetzt, profil.zone)) : undefined;
+        if (offen && ungedeckt) {
+          w.nachricht = {
+            satz: ungedeckt.satz,
+            offen: offeneListe(offen, jetzt, profil.zone),
+            morgengruss: morgengrussText(profil.morgengruss),
+          };
+        }
+      }
+      const rpe = behauptetesRpe(antwortText, jetzt, profil.zone);
+      if (rpe.length > 0) {
+        const einheiten = await stand.einheiten([...new Set(rpe.flatMap((r) => r.tage))]).catch(() => null);
+        const r = einheiten ? rpeWiderspruch(rpe, einheiten, zug.athletenText) : null;
+        if (r) w.rpe = r;
+      }
+    }
+  }
+
+  return Object.keys(w).length > 0 ? w : null;
 }
 
 const hatZeichen = (text: string): boolean => ZEICHEN.test(text) || NUR_DAS_WORT.test(text);

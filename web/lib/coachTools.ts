@@ -422,7 +422,9 @@ export async function dispatchCoachTool(
       return await executeRaceTool(userId, toolUse.input as RaceToolInput);
     }
     if (toolUse.name === TRAINING_LOG_TOOL.name) {
-      return await executeTrainingLogTool(userId, toolUse.input as TrainingLogToolInput);
+      // Die Nachricht des Athleten: "super gefühlt, 10 von 10" ist kein RPE
+      // (lib/trainingLogTool.ts, empfindenStattAnstrengung).
+      return await executeTrainingLogTool(userId, toolUse.input as TrainingLogToolInput, athletenText);
     }
     if (toolUse.name === MEMORY_TOOL.name) {
       return await executeMemoryTool(userId, toolUse.input as MemoryToolInput);
