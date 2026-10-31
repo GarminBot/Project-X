@@ -15,8 +15,16 @@
 export const LOGIN_FEHLER: Record<string, string> = {
   // Kommt aus /api/auth/bestaetigen, wenn ein Link abgelaufen, schon benutzt
   // oder gefaelscht war. Die drei Faelle werden bewusst nicht unterschieden.
+  //
+  // "Schon benutzt" heisst oft: ein Virenscanner des Mailanbieters hat den
+  // Link vor dem Athleten geoeffnet — dann ist die Adresse BESTAETIGT, und
+  // der Rat "nochmal registrieren" schickte ihn im Kreis. Deshalb zuerst
+  // "einfach anmelden".
   bestaetigung:
-    "Dieser Bestätigungslink gilt nicht mehr. Registrier dich einfach nochmal mit derselben Adresse — dann kommt ein neuer.",
+    "Dieser Bestätigungslink gilt nicht mehr. Versuch zuerst, dich einfach anzumelden — oft ist die Adresse schon bestätigt. Klappt das nicht, registrier dich nochmal mit derselben Adresse, dann kommt ein neuer Link.",
+  // Supabase hat die Bestaetigung gedrosselt, weil gerade sehr viele
+  // gleichzeitig kamen. Der Link ist dabei NICHT verbraucht.
+  gedrosselt: "Gerade bestätigen sehr viele gleichzeitig ihre Adresse — tipp den Link in zwei Minuten nochmal an.",
   // Der Rueckweg von Google ist gescheitert. Der Grund steht serverseitig im
   // Log; dem Athleten hilft er nicht, ihm hilft der zweite Weg.
   google:

@@ -84,6 +84,18 @@ export async function meldeAn(email: string, passwort: string): Promise<AnmeldeE
     if (error.code === "email_not_confirmed") {
       return { ok: false, fehler: "Bestätige zuerst deine E-Mail-Adresse — der Link ist in deinem Postfach.", unbestaetigt: true };
     }
+    // ── DROSSEL UND AUSFALL SIND KEIN FALSCHES PASSWORT (31.10.2026) ────
+    // Supabase begrenzt Anmeldungen je IP — und sieht nur Vercels Adressen,
+    // also alle Athleten zusammen (Kommentar oben). Nach einem Lauf melden
+    // sich viele gleichzeitig an; der 31. bekam bisher "Passwort ist falsch",
+    // probierte es neu oder registrierte sich nochmals. Beides verraet nichts
+    // ueber das Konto: es haengt an der Last, nicht an der Adresse.
+    if (error.status === 429 || error.code === "over_request_rate_limit") {
+      return { ok: false, fehler: "Gerade melden sich sehr viele gleichzeitig an — bitte in zwei Minuten nochmal." };
+    }
+    if (typeof error.status === "number" && error.status >= 500) {
+      return { ok: false, fehler: "Die Anmeldung ist gerade nicht erreichbar — bitte gleich nochmal." };
+    }
     // Sonst bewusst EINE Meldung fuer alle Faelle: ob eine Adresse ein Konto
     // hat, geht niemanden etwas an, der das Passwort nicht kennt.
     return { ok: false, fehler: "E-Mail oder Passwort ist falsch." };

@@ -47,6 +47,12 @@ export async function GET(req: Request) {
     const supabase = await supabaseServer();
     const { error } = await supabase.auth.verifyOtp({ token_hash: token, type: "signup" });
     if (error) {
+      // Gedrosselt (viele Bestaetigungen gleichzeitig, Supabase zaehlt je
+      // Vercel-IP): der Link ist NICHT verbraucht — nochmals antippen hilft.
+      if (error.status === 429 || error.code === "over_request_rate_limit") {
+        console.warn("Bestaetigung gedrosselt:", error.code, error.message);
+        return zurueck("/login?fehler=gedrosselt");
+      }
       // Abgelaufen, schon benutzt, oder gefaelscht — alle drei enden hier.
       // Unterschieden wird nicht: wer einen fremden Token raet, soll nicht
       // erfahren, ob er nah dran war.
