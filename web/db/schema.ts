@@ -2485,6 +2485,16 @@ export const tagesbloecke = pgTable(
 
 export type Tagesblock = typeof tagesbloecke.$inferSelect;
 
+/** Eine wiederkehrende geplante Nachricht (scheduled_messages.wiederholung). */
+export type Wiederholung = {
+  /** An diesen Wochentagen, jeweils zur Ortszeit des ersten Termins. */
+  tage: Wochentag[];
+  /** Kennung der Kette: alle Termine derselben Erinnerung tragen sie. */
+  kette: string;
+  /** Mit 'storno' beendet — dann wird kein Folgetermin mehr angelegt. */
+  beendet?: boolean;
+};
+
 export const scheduledMessages = pgTable(
   "scheduled_messages",
   {
@@ -2509,6 +2519,13 @@ export const scheduledMessages = pgTable(
     sentAt: timestamp("sent_at", { withTimezone: true }),
     /** Vom Athleten oder Coach zurueckgenommen — bleibt als Spur stehen. */
     canceledAt: timestamp("canceled_at", { withTimezone: true }),
+    /**
+     * Wiederkehrend (seit 31.10.2026, lib/wiederholung.ts): an welchen
+     * Wochentagen, und welche Kette. Offen ist immer nur der NAECHSTE Termin;
+     * den uebernaechsten legt der Code an, sobald dieser zugestellt oder vom
+     * System uebernommen ist. `beendet` setzt nur 'storno'. NULL = einmalig.
+     */
+    wiederholung: jsonb("wiederholung").$type<Wiederholung | null>(),
   },
   (t) => [
     index("scheduled_messages_faellig_idx").on(t.userId, t.sendAt),

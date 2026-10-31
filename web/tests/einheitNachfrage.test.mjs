@@ -372,3 +372,37 @@ test("Rueckmeldung nach dem Training: sie ersetzt die Nachfrage, sagt es dem Mod
   assert.match(ersetzt, /Wie war das Fussballtraining\?/);
   assert.doesNotMatch(ersetzt, /Heimspiel|Wade/, "die Nachfrage mit Wade-Frage wird dem Modell nicht als ersetzt gemeldet");
 });
+
+test("SERIE: die Rueckmeldung ersetzt nur den heutigen Termin einer wiederkehrenden Nachfrage — die Serie laeuft weiter", async (t) => {
+  // "Jeden Di und Do um 21:15: Wie war das Training? RPE 1-10" ist seit dem
+  // 31.10.2026 eine Serie (lib/wiederholung.ts). Ersetzt die Rueckmeldung den
+  // heutigen Termin, darf das nicht die ganze Serie beenden.
+  if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
+  const { sendPostWorkoutFeedback } = await import("../lib/sync.ts");
+  const zone = zoneAmTag();
+  const uid = await konto(zone);
+  await db.insert(connections).values({ userId: uid, provider: "telegram", externalId: "990302" });
+  const kette = randomUUID();
+  const [nachfrage] = await db
+    .insert(scheduledMessages)
+    .values({
+      userId: uid,
+      sendAt: new Date(Date.now() + 30 * 60_000),
+      createdAt: new Date(Date.now() - 24 * 3600_000),
+      anlass: NACHFRAGE_2910.anlass,
+      text: NACHFRAGE_2910.text,
+      wiederholung: { tage: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"], kette },
+    })
+    .returning({ id: scheduledMessages.id });
+  await einheitVor(uid, new Date(), zone);
+
+  await sendPostWorkoutFeedback(uid);
+
+  const zeilen = await db.select().from(scheduledMessages).where(eq(scheduledMessages.userId, uid));
+  const heute = zeilen.find((z) => z.id === nachfrage.id);
+  assert.ok(heute.canceledAt, "der heutige Termin ist nicht zurueckgenommen");
+  assert.notEqual(heute.wiederholung.beendet, true, "die Rueckmeldung hat die Serie beendet");
+  const offen = zeilen.filter((z) => !z.sentAt && !z.canceledAt);
+  assert.equal(offen.length, 1, "die Serie hat keinen naechsten Termin");
+  assert.equal(offen[0].wiederholung.kette, kette);
+});

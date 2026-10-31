@@ -138,6 +138,20 @@ export async function proaktiveWerkzeugRunde(p: {
         results.push({ type: "tool_result", tool_use_id: t.id, content: [ergebnis, ...abgelehnt].filter(Boolean).join("\n") });
         continue;
       }
+      // Eine Serie ("jeden Tag um 11:55", lib/wiederholung.ts) legt nur der
+      // Chat an — auf Wunsch des Athleten. Eine ungefragte Nachricht plant
+      // hoechstens einmalig: sonst kaeme sie jeden Tag, ohne dass er je darum bat.
+      const eingabe = t.input as Record<string, unknown> | null;
+      if (t.name === SCHEDULE_TOOL.name && eingabe && eingabe.wiederholen != null && eingabe.wiederholen !== "") {
+        const { wiederholen: _weg, ...einmalig } = eingabe;
+        const ergebnis = await fuehreAus(p.userId, { ...t, input: einmalig });
+        results.push({
+          type: "tool_result",
+          tool_use_id: t.id,
+          content: `${ergebnis}\nWiederkehrend plane ich nur, wenn der Athlet es im Chat verlangt — diese Nachricht kommt einmal.`,
+        });
+        continue;
+      }
       results.push({ type: "tool_result", tool_use_id: t.id, content: await fuehreAus(p.userId, t) });
     }
     messages.push(

@@ -34,7 +34,9 @@
 // kostet seit dem 29.10. nur eine kurze Runde (das Modell antwortet
 // [unveraendert]), aber er bleibt ein Aufruf.
 
+import type { Wochentag } from "@/db/schema";
 import { shiftIsoDate, weekdayShortZurich, zonenTeile } from "@/lib/time";
+import { beschreibeWiederholung, ortsUhrzeit, terminAm } from "@/lib/wiederholung";
 
 function normalisiere(s: string): string {
   return s
@@ -317,7 +319,26 @@ export function angekuendigteNachrichten(antwort: string, jetzt: Date, zone: str
   return out;
 }
 
-export type OffeneNachricht = { sendAt: Date; anlass: string | null };
+/** Eine offene geplante Nachricht; bei einer Serie ihr naechster Termin samt Wochentagen. */
+export type OffeneNachricht = { sendAt: Date; anlass: string | null; wiederholung?: { tage: Wochentag[] } | null };
+
+/**
+ * Die Termine der naechsten acht Tage: eine Serie hat nur EINEN offenen Termin
+ * in der Datenbank, angekuendigt werden darf aber jeder ihrer Termine
+ * ("am Mittwoch kommt die Erinnerung wie immer um 11:55").
+ */
+function mitSerienTerminen(offen: readonly OffeneNachricht[], jetzt: Date, zone: string): OffeneNachricht[] {
+  const heute = zonenTeile(jetzt, zone).iso;
+  return offen.flatMap((o) => {
+    if (!o.wiederholung) return [o];
+    const termine: OffeneNachricht[] = [];
+    for (let i = 0; i <= 8; i++) {
+      const t = terminAm(o, shiftIsoDate(heute, i), zone);
+      if (t) termine.push({ ...o, sendAt: t });
+    }
+    return termine;
+  });
+}
 export type Morgengruss = { an: boolean; zeit: string | null };
 
 /** Abstand, innerhalb dessen eine genannte Uhrzeit als dieselbe gilt. */
@@ -346,7 +367,7 @@ export function nachrichtGedeckt(
     const zeit = minutenAus(morgengruss.zeit);
     if (a.minuten == null || zeit == null || Math.abs(a.minuten - zeit) <= UHR_TOLERANZ_MIN) return true;
   }
-  const kuenftig = offen.filter((o) => o.sendAt.getTime() > jetzt.getTime());
+  const kuenftig = mitSerienTerminen(offen, jetzt, zone).filter((o) => o.sendAt.getTime() > jetzt.getTime());
   const passtZeit = (o: OffeneNachricht) =>
     a.minuten == null || Math.abs(zonenTeile(o.sendAt, zone).minuten - a.minuten) <= UHR_TOLERANZ_MIN;
   if (a.tage.length > 0) return kuenftig.some((o) => a.tage.includes(zonenTeile(o.sendAt, zone).iso) && passtZeit(o));
@@ -677,14 +698,18 @@ function tagWort(iso: string, heute: string): string {
 
 /** Fuer den Nachsatz: die offenen Nachrichten der naechsten Woche, kurz. */
 export function offeneListe(offen: readonly OffeneNachricht[], jetzt: Date, zone: string): string[] {
-  return offen
-    .filter((o) => o.sendAt.getTime() > jetzt.getTime() && o.sendAt.getTime() - jetzt.getTime() <= 7 * 86_400_000)
-    .slice(0, 5)
+  // Eine Serie steht einmal da ("taeglich 11:55"), nicht mit jedem Termin.
+  const serien = offen
+    .filter((o) => o.wiederholung)
+    .map((o) => `${beschreibeWiederholung(o.wiederholung!.tage)} ${ortsUhrzeit(o.sendAt, zone)}${o.anlass ? ` (${o.anlass})` : ""}`);
+  const einmalig = offen
+    .filter((o) => !o.wiederholung && o.sendAt.getTime() > jetzt.getTime() && o.sendAt.getTime() - jetzt.getTime() <= 7 * 86_400_000)
     .map((o) => {
       const t = zonenTeile(o.sendAt, zone);
       const zeit = `${String(t.hour).padStart(2, "0")}:${String(t.minute).padStart(2, "0")}`;
       return `${tagWort(t.iso, zonenTeile(jetzt, zone).iso)} ${zeit}${o.anlass ? ` (${o.anlass})` : ""}`;
     });
+  return [...serien, ...einmalig].slice(0, 5);
 }
 
 /** Was der Coach ohne Einplanen von sich aus schickt — als ganzer Satz fuer den Nachsatz. */
@@ -709,7 +734,7 @@ export function speicherNachfassHinweis(w: SpeicherWiderspruch): string {
       `[System] Deine Antwort kuendigt eine Nachricht an («${w.nachricht.satz}») — eingeplant ist dafuer keine. ` +
         `Offen geplant: ${w.nachricht.offen.length > 0 ? w.nachricht.offen.join(", ") : "nichts"}. ` +
         `${w.nachricht.vonSichAus} ` +
-        "Soll die Nachricht kommen, plane sie jetzt mit schedule_message (operation plan); sonst darf die Antwort sie nicht zusagen.",
+        "Soll die Nachricht kommen, plane sie jetzt mit schedule_message (operation plan; kommt sie regelmaessig, mit wiederholen); sonst darf die Antwort sie nicht zusagen.",
     );
   }
   if (w.rpe) {

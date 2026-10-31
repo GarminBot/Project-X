@@ -63,6 +63,7 @@ import type {
   ErnaehrungVorlieben,
   EssplanSpur,
   StravaBeschreibungStand,
+  Wiederholung,
 } from "@/db/schema";
 import { PLANRELEVANTE_RENNFELDER, SPORTS, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
 import type { Streckenprofil } from "./gpx";
@@ -93,7 +94,9 @@ import {
 } from "./sourcePriority";
 import { bereinigeSkelettSportarten, normalisiereSkelett } from "./skeleton";
 import { loeseZeitraum, type TagesblockAufgeloest } from "./tagesbloecke";
-import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
+import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zeitzoneOderZurich } from "./time";
+// Rein (rechnet nur Termine), importiert nichts aus repo — kein Kreis.
+import { naechsterTermin } from "./wiederholung";
 import { STRECKENSUCHE_HAENGT_NACH_MS, STRECKENSUCHE_WIEDER_NACH_FEHLER_MS } from "./streckenSucheFristen";
 
 export type AthleteProfile = {
@@ -6621,41 +6624,147 @@ export type GeplanteNachricht = {
   sentAt: Date | null;
   /** Wann sie eingeplant wurde — lib/einheitNachfrage.ts braucht es fuer "kam die Einheit danach?". */
   createdAt: Date;
+  /** Wiederkehrend (lib/wiederholung.ts) — null bei einer einmaligen. */
+  wiederholung: Wiederholung | null;
 };
+
+const GEPLANT_SPALTEN = {
+  id: scheduledMessages.id,
+  sendAt: scheduledMessages.sendAt,
+  text: scheduledMessages.text,
+  anlass: scheduledMessages.anlass,
+  sentAt: scheduledMessages.sentAt,
+  createdAt: scheduledMessages.createdAt,
+  wiederholung: scheduledMessages.wiederholung,
+};
+
+const offenFuer = (userId: string) =>
+  and(eq(scheduledMessages.userId, userId), isNull(scheduledMessages.sentAt), isNull(scheduledMessages.canceledAt));
+
+/** Eine offene Transaktion — die Hilfen unten laufen IN einer, unter der Sperre. */
+type GeplantTx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/**
+ * Eine Sperre je Athlet fuer alles, was geplante Nachrichten pruefend anlegt
+ * oder eine Serie weiterfuehrt. Ohne sie kamen am 12.10.2026 zwei Aufrufe aus
+ * demselben Zug gleichzeitig an der Tagesgrenze vorbei: beide lasen "noch
+ * nichts eingeplant", beide schrieben (Sabrinas 11:55 und 18:55). Transaktionsweit,
+ * weil DATABASE_URL auf den Transaction-Pooler zeigt — eine Sitzungssperre
+ * bliebe am Backend haengen (dieselbe Falle wie ein SET, siehe CLAUDE.md).
+ *
+ * Immer ZUERST die Sperre, dann die Zeilen: wer eine Zeile aendert und danach
+ * sperrt, kann mit 'storno' (sperrt, dann aendert) verklemmen.
+ */
+async function sperreGeplant(tx: GeplantTx, userId: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`geplant:${userId}`}))`);
+}
 
 export async function planeNachricht(
   userId: string,
   sendAt: Date,
   text: string,
   anlass: string | null,
+  wiederholung: Wiederholung | null = null,
 ): Promise<string> {
   const [row] = await db
     .insert(scheduledMessages)
-    .values({ userId, sendAt, text, anlass })
+    .values({ userId, sendAt, text, anlass, wiederholung })
     .returning({ id: scheduledMessages.id });
   return row.id;
 }
 
+/**
+ * Prueft und plant unter der Sperre je Athlet: `pruefe` bekommt die offenen
+ * Nachrichten und gibt den Grund einer Absage zurueck — oder null, dann wird
+ * eingefuegt. Pruefung und Einfuegen sind so EIN Schritt.
+ */
+export async function planeNachrichtGeprueft(
+  userId: string,
+  neu: { sendAt: Date; text: string; anlass: string | null; wiederholung: Wiederholung | null },
+  pruefe: (offen: GeplanteNachricht[]) => string | null,
+): Promise<{ id: string } | { grund: string }> {
+  return db.transaction(async (tx) => {
+    await sperreGeplant(tx, userId);
+    const offen = await tx.select(GEPLANT_SPALTEN).from(scheduledMessages).where(offenFuer(userId)).orderBy(scheduledMessages.sendAt);
+    const grund = pruefe(offen);
+    if (grund) return { grund };
+    const [row] = await tx
+      .insert(scheduledMessages)
+      .values({ userId, ...neu })
+      .returning({ id: scheduledMessages.id });
+    return { id: row.id };
+  });
+}
+
 /** Offene (noch nicht gesendete, nicht zurueckgenommene) Nachrichten. */
 export async function getOffeneNachrichten(userId: string): Promise<GeplanteNachricht[]> {
-  return db
-    .select({
-      id: scheduledMessages.id,
-      sendAt: scheduledMessages.sendAt,
-      text: scheduledMessages.text,
-      anlass: scheduledMessages.anlass,
-      sentAt: scheduledMessages.sentAt,
-      createdAt: scheduledMessages.createdAt,
-    })
+  return db.select(GEPLANT_SPALTEN).from(scheduledMessages).where(offenFuer(userId)).orderBy(scheduledMessages.sendAt);
+}
+
+/** Alle Zeilen derselben Kette (lib/wiederholung.ts). */
+const inKette = (userId: string, kette: string) =>
+  and(eq(scheduledMessages.userId, userId), sql`${scheduledMessages.wiederholung}->>'kette' = ${kette}`);
+
+/**
+ * Der naechste Termin einer Serie — IN der Transaktion, die den jetzigen
+ * abschliesst (zugestellt oder entfallen), unter der Sperre. So gibt es keinen
+ * Moment, in dem die Serie keinen offenen Termin hat: bricht der Lauf ab,
+ * rollt beides zurueck. Nichts, wenn die Kette schon einen offenen Termin hat
+ * oder beendet ist — nachgesehen in der Datenbank, nicht an `n`: wer die
+ * Serie waehrend der Zustellung beendet ('storno'), bekommt keinen neuen.
+ */
+async function folgeterminIn(
+  tx: GeplantTx,
+  userId: string,
+  n: { sendAt: Date; text: string; anlass: string | null; wiederholung: Wiederholung | null },
+): Promise<Date | null> {
+  const w = n.wiederholung;
+  if (!w || w.beendet || w.tage.length === 0) return null;
+  const [weiter] = await tx
+    .select({ id: scheduledMessages.id })
     .from(scheduledMessages)
     .where(
       and(
-        eq(scheduledMessages.userId, userId),
-        isNull(scheduledMessages.sentAt),
-        isNull(scheduledMessages.canceledAt),
+        inKette(userId, w.kette),
+        or(
+          and(isNull(scheduledMessages.sentAt), isNull(scheduledMessages.canceledAt)),
+          sql`(${scheduledMessages.wiederholung}->>'beendet')::boolean is true`,
+        ),
       ),
     )
-    .orderBy(scheduledMessages.sendAt);
+    .limit(1);
+  if (weiter) return null;
+  const [profil] = await tx.select({ tz: athleteProfiles.timezone }).from(athleteProfiles).where(eq(athleteProfiles.userId, userId)).limit(1);
+  const termin = naechsterTermin(n.sendAt, w.tage, zeitzoneOderZurich(profil?.tz));
+  if (!termin) return null;
+  await tx
+    .insert(scheduledMessages)
+    .values({ userId, sendAt: termin, text: n.text, anlass: n.anlass, wiederholung: { tage: w.tage, kette: w.kette } });
+  return termin;
+}
+
+/**
+ * Diese EINE Nachricht entfaellt, die Serie nicht: bei einer wiederkehrenden
+ * kommt danach der naechste Termin. Fuer das System (eine Nachfrage, die sich
+ * erledigt hat; eine verpasste Erinnerung) und fuer "nur heute nicht"
+ * ('storno' mit nurDiesen). Gibt zurueck, ob sie offen war, und den Folgetermin.
+ */
+export async function entfalleNachricht(userId: string, id: string): Promise<{ folgt: Date | null } | null> {
+  return db.transaction(async (tx) => {
+    await sperreGeplant(tx, userId);
+    const [n] = await tx
+      .update(scheduledMessages)
+      .set({ canceledAt: new Date() })
+      .where(and(eq(scheduledMessages.id, id), offenFuer(userId)))
+      .returning({
+        sendAt: scheduledMessages.sendAt,
+        text: scheduledMessages.text,
+        anlass: scheduledMessages.anlass,
+        wiederholung: scheduledMessages.wiederholung,
+      });
+    if (!n) return null;
+    return { folgt: await folgeterminIn(tx, userId, n) };
+  });
 }
 
 /**
@@ -6683,19 +6792,28 @@ export async function reserviereFaelligeNachrichten(userId: string): Promise<Gep
         ),
       ),
     )
-    .returning({
-      id: scheduledMessages.id,
-      sendAt: scheduledMessages.sendAt,
-      text: scheduledMessages.text,
-      anlass: scheduledMessages.anlass,
-      sentAt: scheduledMessages.sentAt,
-      createdAt: scheduledMessages.createdAt,
-    });
+    .returning(GEPLANT_SPALTEN);
 }
 
-/** Bestaetigt: die Nachricht ist wirklich raus. */
-export async function bestaetigeNachricht(id: string): Promise<void> {
-  await db.update(scheduledMessages).set({ sentAt: new Date() }).where(eq(scheduledMessages.id, id));
+/**
+ * Bestaetigt: die Nachricht ist wirklich raus. Bei einer wiederkehrenden legt
+ * dieselbe Transaktion den naechsten Termin an (folgeterminIn) und gibt ihn zurueck.
+ */
+export async function bestaetigeNachricht(userId: string, id: string): Promise<Date | null> {
+  return db.transaction(async (tx) => {
+    await sperreGeplant(tx, userId);
+    const [n] = await tx
+      .update(scheduledMessages)
+      .set({ sentAt: new Date() })
+      .where(and(eq(scheduledMessages.id, id), eq(scheduledMessages.userId, userId)))
+      .returning({
+        sendAt: scheduledMessages.sendAt,
+        text: scheduledMessages.text,
+        anlass: scheduledMessages.anlass,
+        wiederholung: scheduledMessages.wiederholung,
+      });
+    return n ? folgeterminIn(tx, userId, n) : null;
+  });
 }
 
 /**
@@ -6738,21 +6856,35 @@ export async function getCoachAntwortZeitenSeit(userId: string, seit: Date): Pro
   return rows.map((r) => r.at);
 }
 
-/** Nimmt eine geplante Nachricht zurueck. Gibt zurueck, ob es eine gab. */
+/**
+ * Nimmt eine offene geplante Nachricht zurueck — bei einer wiederkehrenden die
+ * ganze Serie: jede Zeile der Kette traegt danach `beendet`, damit der
+ * Versandbeleg einer gerade laufenden Zustellung (folgeterminIn) keinen
+ * Folgetermin mehr anlegt. Nur EINEN Termin auslassen heisst
+ * entfalleNachricht. Gibt zurueck, ob es eine gab.
+ */
 export async function storniereNachricht(userId: string, id: string): Promise<boolean> {
-  const rows = await db
-    .update(scheduledMessages)
-    .set({ canceledAt: new Date() })
-    .where(
-      and(
-        eq(scheduledMessages.id, id),
-        eq(scheduledMessages.userId, userId),
-        isNull(scheduledMessages.sentAt),
-        isNull(scheduledMessages.canceledAt),
-      ),
-    )
-    .returning({ id: scheduledMessages.id });
-  return rows.length > 0;
+  return db.transaction(async (tx) => {
+    await sperreGeplant(tx, userId);
+    const [n] = await tx
+      .update(scheduledMessages)
+      .set({ canceledAt: new Date() })
+      .where(and(eq(scheduledMessages.id, id), offenFuer(userId)))
+      .returning({ wiederholung: scheduledMessages.wiederholung });
+    if (!n) return false;
+    const kette = n.wiederholung?.kette;
+    if (kette) {
+      await tx
+        .update(scheduledMessages)
+        .set({ canceledAt: new Date() })
+        .where(and(inKette(userId, kette), isNull(scheduledMessages.sentAt), isNull(scheduledMessages.canceledAt)));
+      await tx
+        .update(scheduledMessages)
+        .set({ wiederholung: sql`${scheduledMessages.wiederholung} || '{"beendet": true}'::jsonb` })
+        .where(inKette(userId, kette));
+    }
+    return true;
+  });
 }
 
 /**

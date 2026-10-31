@@ -11,7 +11,8 @@ import { zeitzoneOderZurich } from "./time";
 export function speicherStandFuer(userId: string): SpeicherStand {
   return {
     gedaechtnisSeit: async (seit) => (await getMemoryEntries(userId)).filter((e) => e.createdAt.getTime() >= seit.getTime()).length,
-    offeneNachrichten: async () => (await getOffeneNachrichten(userId)).map((n) => ({ sendAt: n.sendAt, anlass: n.anlass })),
+    offeneNachrichten: async () =>
+      (await getOffeneNachrichten(userId)).map((n) => ({ sendAt: n.sendAt, anlass: n.anlass, wiederholung: n.wiederholung })),
     profil: async () => {
       const p = await getAthleteProfile(userId);
       return {

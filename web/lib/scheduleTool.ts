@@ -17,16 +17,26 @@
 // Zugestellt wird im bestehenden proaktiven Lauf (lib/proactive.ts) — damit
 // erbt diese Funktion Takt, Zustellwege und Budget-Pruefung, statt einen
 // zweiten Mechanismus danebenzustellen.
+//
+// WIEDERKEHREND seit dem 31.10.2026 (`wiederholen`, lib/wiederholung.ts):
+// "erinnere mich jeden Tag vor dem Mittagessen" ist eine Serie im Code, nicht
+// eine Bitte an das Modell, jeden Morgen daran zu denken. Offen ist immer nur
+// der naechste Termin; 'storno' beendet die Serie, mit nurDiesen faellt nur
+// ein Termin aus.
 
+import { randomUUID } from "node:crypto";
 import type Anthropic from "@anthropic-ai/sdk";
 import {
   GEPLANT_MAX_OFFEN,
+  entfalleNachricht,
   getAthleteProfile,
   getOffeneNachrichten,
-  planeNachricht,
+  planeNachrichtGeprueft,
   storniereNachricht,
+  type GeplanteNachricht,
 } from "./repo";
-import { currentTimeIn, zeitzoneOderZurich } from "./time";
+import { currentTimeIn, ortszeitZuDate, zeitzoneOderZurich } from "./time";
+import { beschreibeWiederholung, ersterTermin, leseWiederholung, ortsUhrzeit, terminAm } from "./wiederholung";
 
 /**
  * Nachtruhe — dieselben Grenzen wie bei der Rueckmeldung nach dem Training.
@@ -43,18 +53,29 @@ export const RUHE_BIS_STUNDE = 6;
 const MAX_VORLAUF_TAGE = 180;
 /** Mindestvorlauf: darunter ist es keine Planung, sondern eine Antwort. */
 const MIN_VORLAUF_MINUTEN = 5;
+/** Wie viele Serien hoechstens laufen — Sabrina braucht zwei (Mittag, Abend). */
+export const SERIEN_MAX = 4;
+/**
+ * Mindestabstand zum Termin einer Serie am selben Tag, und zwischen zwei
+ * Serien an denselben Wochentagen. Zwei Erinnerungen in derselben Stunde sind
+ * fast immer dieselbe: der Morgengruss legte Sabrina an 6 von 17 Tagen eine
+ * Mittags-Erinnerung an. Mit drei Stunden bliebe neben ihren zwei Serien
+ * (11:55, 18:55) am Nachmittag nur eine Stunde frei.
+ */
+export const SERIE_ABSTAND_MIN = 120;
 
 export const SCHEDULE_TOOL: Anthropic.Tool = {
   name: "schedule_message",
   description:
-    "Nachricht auf eine Uhrzeit legen: Erinnerung, Nachfrage, Hinweis vor einem Termin. Auch auflisten und zuruecknehmen.",
+    "Nachricht auf eine Uhrzeit legen: Erinnerung, Nachfrage, Hinweis vor einem Termin — einmalig oder wiederkehrend. Auch auflisten und zuruecknehmen.",
   input_schema: {
     type: "object",
     properties: {
       operation: {
         type: "string",
         enum: ["plan", "liste", "storno"],
-        description: "plan = neue Nachricht einplanen, liste = offene anzeigen, storno = eine zuruecknehmen.",
+        description:
+          "plan = neue Nachricht einplanen, liste = offene anzeigen, storno = eine zuruecknehmen (bei einer wiederkehrenden: die ganze Serie).",
       },
       zeitpunkt: {
         type: "string",
@@ -72,7 +93,19 @@ export const SCHEDULE_TOOL: Anthropic.Tool = {
         description:
           "Nur setzen, wenn der Athlet AUSDRUECKLICH eine Zeit zwischen 22 und 6 Uhr verlangt hat. Sonst weglassen — nachts wird sonst nichts zugestellt.",
       },
+      wiederholen: {
+        type: "string",
+        description:
+          "Nur bei plan, und nur wenn der Athlet AUSDRUECKLICH eine wiederkehrende Nachricht will ('jeden Tag', 'immer dienstags'): " +
+          "'taeglich', 'werktags', 'wochenende' oder Wochentage wie 'Mo,Mi,Fr' bzw. 'Mo-Fr'. zeitpunkt ist dann der erste Termin; " +
+          "danach kommt sie an diesen Tagen zur selben Uhrzeit, bis sie mit storno beendet wird.",
+      },
       id: { type: "string", description: "Nur bei 'storno': die id aus der Liste." },
+      nurDiesen: {
+        type: "boolean",
+        description:
+          "Nur bei storno einer wiederkehrenden: true = nur diesen Termin auslassen, die Serie laeuft weiter. Ohne = die ganze Serie beenden.",
+      },
     },
     required: ["operation"],
   },
@@ -84,67 +117,32 @@ export type ScheduleToolInput = {
   text?: string;
   anlass?: string;
   nachtsErlaubt?: boolean;
+  wiederholen?: string | string[];
   id?: string;
+  nurDiesen?: boolean;
 };
 
-/**
- * Ortszeit-Angabe des Modells in einen absoluten Zeitpunkt umrechnen.
- *
- * WARUM NICHT `new Date(text)`: das interpretiert "2026-08-15T17:00" als
- * SERVERZEIT, und der Server laeuft auf Vercel in UTC. Ein Athlet in Zurich
- * bekaeme seine 17-Uhr-Erinnerung im Sommer um 19 Uhr. Dieselbe Fehlerklasse,
- * die in diesem Projekt schon die Morgennachricht und den Fallback-Plan
- * getroffen hat.
- *
- * Verfahren: einmal als UTC lesen, den Versatz der Zielzone zu diesem Zeitpunkt
- * bestimmen und gegenrechnen. Der Versatz wird AM ERGEBNIS geprueft, damit die
- * Umstellungstage stimmen.
- */
-export function ortszeitZuDate(lokal: string, zone: string): Date | null {
-  const m = /^(\d{4})-(\d{2})-(\d{2})[T ](\d{1,2}):(\d{2})$/.exec(lokal.trim());
-  if (!m) return null;
-  const jahr = Number(m[1]);
-  const monat = Number(m[2]);
-  const tag = Number(m[3]);
-  const stunde = Number(m[4]);
-  const minute = Number(m[5]);
-
-  // BEREICHE PRUEFEN, nicht nur die Form. Date.UTC rollt ueber: aus
-  // "2026-13-45T99:99" wuerde klaglos der 18.02.2027 — ein Datum, das niemand
-  // gemeint hat, und die Erinnerung landet ein halbes Jahr daneben. Das Muster
-  // allein reicht also nicht.
-  if (monat < 1 || monat > 12 || tag < 1 || tag > 31 || stunde > 23 || minute > 59) return null;
-
-  const alsUtc = Date.UTC(jahr, monat - 1, tag, stunde, minute);
-  if (!Number.isFinite(alsUtc)) return null;
-  // Ueberlauf am Monatsende abfangen (31. Februar): Date.UTC verschiebt still.
-  const probe = new Date(alsUtc);
-  if (probe.getUTCMonth() !== monat - 1 || probe.getUTCDate() !== tag) return null;
-
-  const versatz = (zeitpunkt: number): number => {
-    const teile = new Intl.DateTimeFormat("en-CA", {
-      timeZone: zone,
-      year: "numeric", month: "2-digit", day: "2-digit",
-      hour: "2-digit", minute: "2-digit", hour12: false,
-    }).formatToParts(new Date(zeitpunkt));
-    const g = (t: string) => Number(teile.find((p) => p.type === t)?.value);
-    const alsZone = Date.UTC(g("year"), g("month") - 1, g("day"), g("hour") % 24, g("minute"));
-    return alsZone - zeitpunkt;
-  };
-
-  // Zweimal: der erste Durchgang schaetzt den Versatz am falschen Zeitpunkt,
-  // der zweite korrigiert ihn am tatsaechlichen Ergebnis.
-  let ergebnis = alsUtc - versatz(alsUtc);
-  ergebnis = alsUtc - versatz(ergebnis);
-  const d = new Date(ergebnis);
-  return Number.isNaN(d.getTime()) ? null : d;
-}
+// ortszeitZuDate wohnt seit dem 31.10.2026 in lib/time.ts: die Folgetermine
+// wiederkehrender Nachrichten (lib/wiederholung.ts) brauchen sie, und ein Import
+// aus diesem Werkzeug waere ueber lib/repo.ts ein Kreis. Hier weiter
+// exportiert, damit bestehende Importe (memoryTool, Tests) bleiben.
+export { ortszeitZuDate };
 
 function formatiereOrtszeit(d: Date, zone: string): string {
   return new Intl.DateTimeFormat("de-CH", {
     timeZone: zone, weekday: "short", day: "2-digit", month: "2-digit",
     hour: "2-digit", minute: "2-digit",
   }).format(d);
+}
+
+/** "taeglich um 11:55" — so heisst eine Serie in Liste, Absage und Bestaetigung. */
+function serieText(n: Pick<GeplanteNachricht, "sendAt" | "wiederholung">, zone: string): string {
+  return n.wiederholung ? `${beschreibeWiederholung(n.wiederholung.tage)} um ${ortsUhrzeit(n.sendAt, zone)}` : "";
+}
+
+function minutenAmTag(d: Date, zone: string): number {
+  const [h, m] = ortsUhrzeit(d, zone).split(":").map(Number);
+  return h * 60 + m;
 }
 
 export async function executeScheduleTool(userId: string, input: ScheduleToolInput): Promise<string> {
@@ -158,17 +156,32 @@ export async function executeScheduleTool(userId: string, input: ScheduleToolInp
     return (
       `${offen.length} geplante Nachricht${offen.length === 1 ? "" : "en"}:\n` +
       offen
-        .map((n) => `- [id ${n.id}] ${formatiereOrtszeit(n.sendAt, zone)}${n.anlass ? ` (${n.anlass})` : ""}: ${n.text}`)
+        .map(
+          (n) =>
+            `- [id ${n.id}] ${formatiereOrtszeit(n.sendAt, zone)}${n.anlass ? ` (${n.anlass})` : ""}` +
+            `${n.wiederholung ? `, wiederkehrend ${serieText(n, zone)}` : ""}: ${n.text}`,
+        )
         .join("\n")
     );
   }
 
   if (op === "storno") {
     if (!input.id) return "Fuer 'storno' brauche ich die id aus der Liste.";
-    const weg = await storniereNachricht(userId, input.id);
-    return weg
-      ? "Zurueckgenommen — die Nachricht geht nicht mehr raus."
-      : "Dazu gibt es keine offene Nachricht (schon gesendet, schon zurueckgenommen, oder falsche id).";
+    const keine = "Dazu gibt es keine offene Nachricht (schon gesendet, schon zurueckgenommen, oder falsche id).";
+    const n = (await getOffeneNachrichten(userId)).find((o) => o.id === input.id);
+    if (!n) return keine;
+    if (n.wiederholung && input.nurDiesen) {
+      const r = await entfalleNachricht(userId, n.id);
+      if (!r) return keine;
+      return (
+        `Nur dieser Termin (${formatiereOrtszeit(n.sendAt, zone)}) entfaellt — die Serie ${serieText(n, zone)} laeuft weiter` +
+        `${r.folgt ? `, naechster Termin ${formatiereOrtszeit(r.folgt, zone)}` : ""}.`
+      );
+    }
+    if (!(await storniereNachricht(userId, n.id))) return keine;
+    return n.wiederholung
+      ? `Beendet — die wiederkehrende Nachricht ${serieText(n, zone)}${n.anlass ? ` (${n.anlass})` : ""} kommt nicht mehr.`
+      : "Zurueckgenommen — die Nachricht geht nicht mehr raus.";
   }
 
   // ── plan ────────────────────────────────────────────────────────────────
@@ -177,8 +190,17 @@ export async function executeScheduleTool(userId: string, input: ScheduleToolInp
   if (!text) return "Fuer 'plan' brauche ich den fertigen Nachrichtentext — er wird beim Senden nicht mehr geschrieben.";
   if (text.length > 700) return "Der Text ist zu lang fuer eine Messenger-Nachricht (max. 700 Zeichen).";
 
-  const wann = ortszeitZuDate(input.zeitpunkt, zone);
-  if (!wann) return `"${input.zeitpunkt}" konnte ich nicht lesen. Format: YYYY-MM-DDTHH:MM, z.B. 2026-08-15T17:00.`;
+  const tage = leseWiederholung(input.wiederholen);
+  if (tage === "ungueltig") {
+    return `"wiederholen" konnte ich nicht lesen (${JSON.stringify(input.wiederholen)}). Erlaubt: "taeglich", "werktags", "wochenende" oder Wochentage wie "Mo,Mi,Fr" bzw. "Mo-Fr".`;
+  }
+
+  const gewuenscht = ortszeitZuDate(input.zeitpunkt, zone);
+  if (!gewuenscht) return `"${input.zeitpunkt}" konnte ich nicht lesen. Format: YYYY-MM-DDTHH:MM, z.B. 2026-08-15T17:00.`;
+  // Bei einer Serie ist der erste Termin der naechste passende Tag ab dem
+  // genannten Zeitpunkt ("jeden Mo und Do um 7", eingeplant an einem Dienstag).
+  const wann = tage ? ersterTermin(gewuenscht, tage, zone) : gewuenscht;
+  if (!wann) return "Fuer diese Wochentage finde ich keinen Termin.";
 
   const jetzt = Date.now();
   const minutenHin = Math.round((wann.getTime() - jetzt) / 60_000);
@@ -199,45 +221,93 @@ export async function executeScheduleTool(userId: string, input: ScheduleToolInp
     return `${formatiereOrtszeit(wann, zone)} liegt in der Nachtruhe (${RUHE_AB_STUNDE}-${RUHE_BIS_STUNDE} Uhr). Frag ihn, ob er das wirklich will — dann nochmal mit nachtsErlaubt, sonst leg es auf eine Zeit danach.`;
   }
 
-  const offen = await getOffeneNachrichten(userId);
-  if (offen.length >= GEPLANT_MAX_OFFEN) {
-    return `Es sind schon ${offen.length} Nachrichten eingeplant — nimm erst eine zurueck ('storno'), bevor du eine neue anlegst.`;
-  }
-  // HOECHSTENS EINE GEPLANTE NACHRICHT PRO KALENDERTAG.
-  //
-  // Die Pruefung war frueher "gleicher Text UND weniger als 60 Sekunden
-  // Abstand". Das faengt nur den doppelten Aufruf innerhalb EINER Tool-Runde.
-  // In Produktion standen am 03.09.2026 fuer denselben Abend zwei Erinnerungen
-  // mit derselben Frage — 21:15 und 21:30, an verschiedenen Tagen angelegt.
-  //
-  // Ein Vergleich ueber `anlass` oder Text loest das NICHT, und das ist der
-  // Grund fuer die harte Regel: der Coach formuliert beides jedes Mal neu. Die
-  // beiden echten Zeilen hiessen "Fussballtraining RPE-Check" und
-  // "Trainingsempfinden Fussball" — dieselbe Absicht, kein gemeinsames Wort an
-  // derselben Stelle. Eine Aehnlichkeitsschwelle waere die naheliegende
-  // Antwort und die falsche: sie muesste hier so grob eingestellt sein, dass
-  // sie auch Unterschiedliches zusammenwirft (die Jaccard-Falle aus der
-  // Gedaechtnis-Auswahl, wo 18 verschiedene Eintraege zu einem wurden).
-  //
-  // Die Tagesgrenze ist ausserdem keine neue Regel, sondern die bestehende:
-  // PROAKTIV_WERKZEUG_HINWEIS sagt woertlich "sparsam, hoechstens eine pro
-  // Tag". Sie stand nur im Prompt und wurde nicht durchgesetzt.
   const tagVon = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(d);
   const zielTag = tagVon(wann);
-  const doppelt = offen.find((n) => tagVon(n.sendAt) === zielTag);
-  if (doppelt) {
+  const zitat = (n: GeplanteNachricht) => `${n.anlass ? ` (${n.anlass})` : ""}: "${n.text.slice(0, 80)}"`;
+
+  // Geprueft UNTER der Sperre je Athlet (planeNachrichtGeprueft): am 12.10.2026
+  // kamen zwei Aufrufe aus demselben Zug gleichzeitig an der Tagesgrenze vorbei
+  // — beide lasen "noch nichts eingeplant", beide schrieben.
+  const pruefe = (offen: GeplanteNachricht[]): string | null => {
+    if (offen.length >= GEPLANT_MAX_OFFEN) {
+      return `Es sind schon ${offen.length} Nachrichten eingeplant — nimm erst eine zurueck ('storno'), bevor du eine neue anlegst.`;
+    }
+    const serien = offen.filter((n) => n.wiederholung);
+    if (tage) {
+      if (serien.length >= SERIEN_MAX) {
+        return `Es laufen schon ${serien.length} wiederkehrende Nachrichten — mehr plane ich nicht. Beende erst eine mit 'storno'.`;
+      }
+      // Zwei Serien an denselben Tagen in derselben Gegend des Tages sind
+      // dieselbe Erinnerung zweimal. Einmalige zaehlen hier nicht mit: sie
+      // kommen einmal, die Serie danach weiter.
+      const nah = serien.find(
+        (n) =>
+          n.wiederholung!.tage.some((t) => tage.includes(t)) &&
+          Math.abs(minutenAmTag(n.sendAt, zone) - minutenAmTag(wann, zone)) < SERIE_ABSTAND_MIN,
+      );
+      if (nah) {
+        return (
+          `Es laeuft schon eine wiederkehrende Nachricht ${serieText(nah, zone)}${zitat(nah)}.` +
+          ` Zwei Serien brauchen an denselben Tagen mindestens ${SERIE_ABSTAND_MIN / 60} Stunden Abstand — passt die alte nicht mehr, beende sie mit 'storno' und plane neu.`
+        );
+      }
+      return null;
+    }
+    // HOECHSTENS EINE EINMALIGE GEPLANTE NACHRICHT PRO KALENDERTAG.
+    //
+    // Die Pruefung war frueher "gleicher Text UND weniger als 60 Sekunden
+    // Abstand". Das faengt nur den doppelten Aufruf innerhalb EINER Tool-Runde.
+    // In Produktion standen am 03.09.2026 fuer denselben Abend zwei Erinnerungen
+    // mit derselben Frage — 21:15 und 21:30, an verschiedenen Tagen angelegt.
+    //
+    // Ein Vergleich ueber `anlass` oder Text loest das NICHT, und das ist der
+    // Grund fuer die harte Regel: der Coach formuliert beides jedes Mal neu. Die
+    // beiden echten Zeilen hiessen "Fussballtraining RPE-Check" und
+    // "Trainingsempfinden Fussball" — dieselbe Absicht, kein gemeinsames Wort an
+    // derselben Stelle. Eine Aehnlichkeitsschwelle waere die naheliegende
+    // Antwort und die falsche: sie muesste hier so grob eingestellt sein, dass
+    // sie auch Unterschiedliches zusammenwirft (die Jaccard-Falle aus der
+    // Gedaechtnis-Auswahl, wo 18 verschiedene Eintraege zu einem wurden).
+    //
+    // Die Tagesgrenze ist ausserdem keine neue Regel, sondern die bestehende:
+    // PROAKTIV_WERKZEUG_HINWEIS sagt woertlich "sparsam, hoechstens eine pro
+    // Tag". Sie stand nur im Prompt und wurde nicht durchgesetzt. Serien zaehlen
+    // dabei nicht mit — sonst ginge neben "taeglich" nie mehr eine —, an ihren
+    // Terminen gilt dafuer der Abstand.
+    const doppelt = offen.find((n) => !n.wiederholung && tagVon(n.sendAt) === zielTag);
+    if (doppelt) {
+      return (
+        `Fuer diesen Tag steht schon eine Nachricht um ${formatiereOrtszeit(doppelt.sendAt, zone)}${zitat(doppelt)}.` +
+        ` Es geht hoechstens eine pro Tag — passt der Inhalt nicht mehr, nimm sie mit 'storno' zurueck und plane neu.` +
+        ` Alles andere schreibst du in die Nachricht, die du gerade verfasst.`
+      );
+    }
+    for (const n of serien) {
+      const t = terminAm(n, zielTag, zone);
+      if (t && Math.abs(t.getTime() - wann.getTime()) < SERIE_ABSTAND_MIN * 60_000) {
+        return (
+          `An diesem Tag kommt um ${ortsUhrzeit(t, zone)} schon die wiederkehrende Nachricht${zitat(n)}.` +
+          ` Ist es dieselbe Erinnerung, plane nichts; sonst leg sie mindestens ${SERIE_ABSTAND_MIN / 60} Stunden davon weg.`
+        );
+      }
+    }
+    return null;
+  };
+
+  const wiederholung = tage ? { tage, kette: randomUUID() } : null;
+  const r = await planeNachrichtGeprueft(userId, { sendAt: wann, text, anlass: input.anlass?.trim() || null, wiederholung }, pruefe);
+  if ("grund" in r) return r.grund;
+
+  const jetztOrt = currentTimeIn(zone);
+  const jetztText = `Ortszeit ${zone}, jetzt ist es ${jetztOrt.hour}:${String(jetztOrt.minute).padStart(2, "0")}`;
+  if (wiederholung) {
     return (
-      `Fuer diesen Tag steht schon eine Nachricht um ${formatiereOrtszeit(doppelt.sendAt, zone)}` +
-      `${doppelt.anlass ? ` (${doppelt.anlass})` : ""}: "${doppelt.text.slice(0, 80)}".` +
-      ` Es geht hoechstens eine pro Tag — passt der Inhalt nicht mehr, nimm sie mit 'storno' zurueck und plane neu.` +
-      ` Alles andere schreibst du in die Nachricht, die du gerade verfasst.`
+      `Eingeplant: ${serieText({ sendAt: wann, wiederholung }, zone)}, zuerst ${formatiereOrtszeit(wann, zone)} (${jetztText}).` +
+      ` Sie kommt, bis sie mit 'storno' beendet wird — sag ihm, wann sie kommt, und dass er sie jederzeit abbestellen kann.`
     );
   }
-
-  await planeNachricht(userId, wann, text, input.anlass?.trim() || null);
-  const jetztOrt = currentTimeIn(zone);
   return (
-    `Eingeplant fuer ${formatiereOrtszeit(wann, zone)} (Ortszeit ${zone}, jetzt ist es ${jetztOrt.hour}:${String(jetztOrt.minute).padStart(2, "0")}).` +
+    `Eingeplant fuer ${formatiereOrtszeit(wann, zone)} (${jetztText}).` +
     ` Sag ihm, wann er die Nachricht bekommt — und dass er sie jederzeit abbestellen kann.`
   );
 }

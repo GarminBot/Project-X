@@ -829,7 +829,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
 // Exportiert fuer tests/einheitNachfrage.test.mjs — der Lauf drumherum braucht
 // Sync, Morgengruss und Budget, die Zustellung allein nicht.
 export async function sendeGeplanteNachrichten(userId: string): Promise<{ gesendet: number; entfallen: number }> {
-  const { reserviereFaelligeNachrichten, bestaetigeNachricht, gibNachrichtFrei, addCoachMessage, storniereNachricht } = await import("./repo");
+  const { reserviereFaelligeNachrichten, bestaetigeNachricht, gibNachrichtFrei, addCoachMessage, entfalleNachricht } = await import("./repo");
   const faellig = await reserviereFaelligeNachrichten(userId);
   if (faellig.length === 0) return { gesendet: 0, entfallen: 0 };
 
@@ -842,6 +842,7 @@ export async function sendeGeplanteNachrichten(userId: string): Promise<{ gesend
   // die Zeile bleibt als Spur stehen (canceledAt). Die Regel steht in
   // lib/einheitNachfrage.ts, damit sie ausfuehrbar geprueft ist.
   const { nachfrageErsetzbar, nachfrageErledigt } = await import("./einheitNachfrage");
+  const { istVerpasst } = await import("./wiederholung");
   const nachfragen = faellig.filter(nachfrageErsetzbar);
   let zone = "Europe/Zurich";
   let einheiten: (Awaited<ReturnType<typeof import("./repo").getEinheitenFuerNachfrage>>[number] & { besprochen: boolean })[] = [];
@@ -869,8 +870,12 @@ export async function sendeGeplanteNachrichten(userId: string): Promise<{ gesend
   let entfallen = 0;
   for (const n of faellig) {
     try {
-      if (nachfrageErledigt(n, einheiten, zone)) {
-        await storniereNachricht(userId, n.id);
+      // Entfaellt nur DIESER Termin: eine Serie (lib/wiederholung.ts) geht mit
+      // dem naechsten weiter. Ein Termin einer Serie, der mehr als zwei Stunden
+      // zu spaet waere (Probezeit vorbei, Messenger blockiert), kommt nicht mehr
+      // — "Zeit fuers Mittagessen" um halb drei hilft niemandem.
+      if (nachfrageErledigt(n, einheiten, zone) || istVerpasst(n)) {
+        await entfalleNachricht(userId, n.id);
         entfallen++;
         continue;
       }
@@ -887,7 +892,9 @@ export async function sendeGeplanteNachrichten(userId: string): Promise<{ gesend
         console.warn(`Geplante Nachricht ${n.id} nicht zustellbar: ${r.fehler ?? "unbekannt"}`);
         continue;
       }
-      await bestaetigeNachricht(n.id);
+      // Bei einer Serie legt der Beleg in derselben Transaktion den naechsten
+      // Termin an — es gibt keinen Moment ohne offenen Termin.
+      await bestaetigeNachricht(userId, n.id);
       gesendet++;
     } catch (err) {
       await gibNachrichtFrei(n.id).catch(() => {});

@@ -13,6 +13,7 @@ import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } f
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
 import { renderRennDiagnostik } from "./rennDiagnostik";
 import type { WettkampfDaten, WettkampfEckdaten } from "@/db/schema";
+import type { Wochentag } from "@/db/schema";
 import { renderHyroxRahmen } from "./hyrox";
 import type { Streckenprofil } from "./gpx";
 import {
@@ -66,6 +67,7 @@ import { decktTerminAb, istAktiv, renderGemeinsameTermine, terminTitel, type Gem
 import { kategorieAus } from "./partnerMatch";
 import { eigenCheckText, pruefeVerabredung } from "./partnerCheck";
 import { jetztText, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
+import { beschreibeWiederholung, ortsUhrzeit, terminAm } from "./wiederholung";
 import { kontextBlock as essplanKontextBlock, type GespeicherterPlan } from "./essplan";
 import { dauerText } from "./zeitformat";
 import { sichtbareSchwellen } from "./thresholds";
@@ -1451,7 +1453,7 @@ export function heuteUndMorgenGeplant(
  * soll den Kontext nicht mit Text aufblaehen, den niemand liest.
  */
 export function geplanteNachrichtenBlock(
-  geplant: { sendAt: Date; anlass: string | null; text: string }[] | undefined,
+  geplant: { sendAt: Date; anlass: string | null; text: string; wiederholung?: { tage: Wochentag[] } | null }[] | undefined,
   timezone?: string | null,
 ): string {
   // OHNE uebergebene Liste GAR KEIN Block — nicht der Leerfall.
@@ -1468,30 +1470,49 @@ export function geplanteNachrichtenBlock(
   const heute = todayIsoIn(timezone);
   const morgen = shiftIsoDate(heute, 1);
   const tagVon = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(d);
-  const nah = (geplant ?? []).filter((n) => {
-    const t = tagVon(n.sendAt);
-    return t === heute || t === morgen;
+  // Eine Serie (lib/wiederholung.ts) hat nur EINEN offenen Termin in der
+  // Datenbank; ihre Termine heute und morgen stehen trotzdem fest und gehoeren
+  // hierher — sonst plant der Coach dieselbe Erinnerung einmalig dazu.
+  const mitTermin = new Set<object>();
+  const termine = (geplant ?? []).flatMap((n) => {
+    if (!n.wiederholung) return [heute, morgen].includes(tagVon(n.sendAt)) ? [n] : [];
+    const an = [heute, morgen].flatMap((tag) => {
+      const t = terminAm(n, tag, zone);
+      return t ? [{ ...n, sendAt: t }] : [];
+    });
+    if (an.length > 0) mitTermin.add(n);
+    return an;
   });
-  if (nah.length === 0) {
+  const serienSonst = (geplant ?? []).filter((n) => n.wiederholung && !mitTermin.has(n));
+  const serienZeile =
+    serienSonst.length > 0
+      ? `\nAusserdem wiederkehrend: ${serienSonst.map((n) => `${beschreibeWiederholung(n.wiederholung!.tage)} um ${ortsUhrzeit(n.sendAt, zone)}${n.anlass ? ` (${n.anlass})` : ""}`).join(", ")}.`
+      : "";
+  if (termine.length === 0) {
     // Der Leerfall gehoert ausdruecklich hin: "nichts eingeplant" ist eine
     // Aussage, und ohne sie greift das Modell doch wieder zum Werkzeug, um
     // nachzusehen.
-    return "GEPLANTE NACHRICHTEN: fuer heute und morgen ist keine eingeplant — du musst nicht nachsehen.";
+    return `GEPLANTE NACHRICHTEN: fuer heute und morgen ist keine eingeplant — du musst nicht nachsehen.${serienZeile}`;
   }
-  const zeilen = nah.map((n) => {
-    const wann = new Intl.DateTimeFormat("de-CH", {
-      timeZone: zone, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
-    }).format(n.sendAt);
-    // kuerze() statt slice(): eine abgeschnittene Erinnerung ohne Marke sieht
-    // vollstaendig aus, und der Coach zitiert sie dann als solche.
-    return `- ${wann}${n.anlass ? ` (${n.anlass})` : ""}: ${kuerze(n.text, 120)}`;
-  });
+  const zeilen = termine
+    .sort((a, b) => a.sendAt.getTime() - b.sendAt.getTime())
+    .map((n) => {
+      const wann = new Intl.DateTimeFormat("de-CH", {
+        timeZone: zone, weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+      }).format(n.sendAt);
+      const serie = n.wiederholung ? `wiederkehrend ${beschreibeWiederholung(n.wiederholung.tage)}` : "";
+      const klammer = [n.anlass, serie].filter(Boolean).join(", ");
+      // kuerze() statt slice(): eine abgeschnittene Erinnerung ohne Marke sieht
+      // vollstaendig aus, und der Coach zitiert sie dann als solche.
+      return `- ${wann}${klammer ? ` (${klammer})` : ""}: ${kuerze(n.text, 120)}`;
+    });
   return (
     // "fuer heute und morgen" gehoert in den Satz: die Liste ist auf diese
     // zwei Tage beschnitten, und ohne den Zusatz laese sich der Kopf als
     // vollstaendige Uebersicht ueber alle offenen Nachrichten lesen.
     `GEPLANTE NACHRICHTEN fuer heute und morgen (gehen automatisch raus, du musst dafuer nichts tun ` +
-    `— und pro Tag geht nur eine, eine zweite lehnt das Werkzeug ab):\n${zeilen.join("\n")}`
+    `— pro Tag geht nur eine einmalige, eine zweite lehnt das Werkzeug ab; wiederkehrende laufen, bis 'storno' sie beendet):\n` +
+    `${zeilen.join("\n")}${serienZeile}`
   );
 }
 

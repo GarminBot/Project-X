@@ -1714,7 +1714,9 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // bleibt die Nachfrage der einzige Weg, auf dem er noch gefragt wird.
     if (zustellung.ok) {
       for (const n of ersetzteNachfragen) {
-        await repo.storniereNachricht(userId, n.id).catch((err) =>
+        // entfalleNachricht, nicht storniere: eine Serie ("jeden Di um 21:15")
+        // geht mit dem naechsten Termin weiter.
+        await repo.entfalleNachricht(userId, n.id).catch((err) =>
           console.warn(`Post-Workout ${primary.id}: Nachfrage ${n.id} nicht zurueckgenommen —`, err),
         );
       }
