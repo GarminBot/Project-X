@@ -28,7 +28,7 @@
 // das Modell aus Wettkampf, Lager, Testwoche und Ueberlastung gerade getroffen
 // hat. Deshalb: berichten, nicht mutieren.
 
-import { decktFixenTerminAb, pruefeVereinbarungen } from "./skeleton";
+import { decktFixenTerminAb, istWeicherVerstoss, pruefeVereinbarungen, type VereinbarungsArt } from "./skeleton";
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { formatPace } from "./analyticsShaping";
 import { weekdayShortZurich } from "./time";
@@ -76,7 +76,7 @@ export type Befund = {
    * braucht das, um ein begruendbar fehlendes Paar (Taper, Deload) von einem
    * harten Verstoss zu unterscheiden — am Text liesse sich das nur raten.
    */
-  vereinbarung?: "doppel" | "vormittag" | "doppeltag";
+  vereinbarung?: VereinbarungsArt;
 };
 
 export type PruefbarerTag = {
@@ -597,7 +597,7 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   // eine Warnung: der Tag findet statt, nur mit weniger als abgemacht, und
   // Taper, Gate oder Lager duerfen das begruenden (R-35).
   for (const v of pruefeVereinbarungen(s, plan, ctx.varianten?.level ?? "amateur", { ohnePaar: ctx.wettkampfDaten })) {
-    befunde.push({ datum: v.datum, art: "struktur", stufe: v.art === "doppeltag" ? "warnung" : "fehler", text: v.text, vereinbarung: v.art });
+    befunde.push({ datum: v.datum, art: "struktur", stufe: istWeicherVerstoss(v.art) ? "warnung" : "fehler", text: v.text, vereinbarung: v.art });
   }
   return befunde;
 }

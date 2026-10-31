@@ -13,8 +13,9 @@ import { datumImJahr, pruefeGeburtsdatum } from "./geburtstag";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
-import { WOCHENTAGE, type SkelettEintrag, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
+import { WOCHENTAGE, type SkelettAusschluss, type SkelettEintrag, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
 import { mergeSkelett, mitAusfall, normalisiereSkelett, skelettEintragAus } from "./skeleton";
+import { listeAusEingabe } from "./werkzeugListe";
 import { skelettWiderspruch, skelettWiderspruchText } from "./engines/skelettBehauptung";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
@@ -28,6 +29,27 @@ const LEVEL_IDS = LEVELS.map((l) => l.id);
 const SPAETER_BEGINN_MAX_TAGE = 56;
 /** Grund der Ausfaelle, die ein `ab` setzt — daran erkennt ein spaeterer Aufruf sie wieder. */
 const BEGINN_GRUND = "beginnt erst am ";
+
+/**
+ * Die Dauer-Grenzen aus der Eingabe (dauerGrenzen), je Tag hoechstens und
+ * mindestens als eigene Schranke. Ein Widerspruch (mindestens ueber
+ * hoechstens) faellt ganz weg; Werte ausserhalb von 10-600 Min verwirft die
+ * Normalisierung — die Rueckmeldung nennt nur, was danach wirklich steht.
+ */
+function dauerGrenzenAus(roh: unknown): SkelettAusschluss[] {
+  const out: SkelettAusschluss[] = [];
+  for (const g of listeAusEingabe<{ tag?: unknown; hoechstensMin?: unknown; mindestensMin?: unknown }>(roh)) {
+    if (typeof g.tag !== "string" || !(WOCHENTAGE as readonly string[]).includes(g.tag)) continue;
+    const tag = g.tag as Wochentag;
+    const zahl = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Math.round(Number(v)));
+    const hoechstens = zahl(g.hoechstensMin);
+    const mindestens = zahl(g.mindestensMin);
+    if (hoechstens != null && mindestens != null && mindestens > hoechstens) continue;
+    if (hoechstens != null) out.push({ tag, was: "laenger", minuten: hoechstens });
+    if (mindestens != null) out.push({ tag, was: "kuerzer", minuten: mindestens });
+  }
+  return out;
+}
 
 // Kalender fehlen hier bewusst: eine Kalender-Verbindung haelt mehrere
 // einzeln freigebbare Kalender, und der Coach hat dafuer bereits den
@@ -227,6 +249,48 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
         description: "An diesen Tagen ist vormittags wieder Training moeglich.",
         items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
       },
+      keinRuhetagAn: {
+        type: "array",
+        description:
+          "Feste Abmachung: an diesen Wochentagen KEIN Ruhetag ('nur Mo und Fr sind Ruhetage', 'ich will jeden Tag gehen ausser Di'). Trag die UEBRIGEN Tage ein — die Ruhetage selbst sind Rollen 'ruhe' im trainingSkeleton. Ein Infekt geht trotzdem vor.",
+        items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+      },
+      keinRuhetagAufheben: {
+        type: "array",
+        description: "An diesen Tagen darf wieder ein Ruhetag liegen.",
+        items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+      },
+      harteErstNachmittagsAn: {
+        type: "array",
+        description:
+          "Feste Abmachung: an diesen Wochentagen keine HARTE Einheit (Schwelle/HIT) vor 12 Uhr ('harte Laeufe nicht morgens im Dunkeln'). Lockere Einheiten und Kraft duerfen morgens bleiben — fuer 'gar nichts vormittags' gibt es nieVormittagsAn.",
+        items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+      },
+      harteErstNachmittagsAufheben: {
+        type: "array",
+        description: "An diesen Tagen duerfen harte Einheiten wieder morgens liegen.",
+        items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+      },
+      dauerGrenzen: {
+        type: "array",
+        description:
+          "Feste Abmachung ueber die Trainingszeit eines Wochentags, fuer alle Einheiten des Tages zusammen: hoechstensMin = mehr Zeit hat er an dem Tag nicht ('dienstags hoechstens 60 Min', 'Di nur 55-60 Min' -> 60), mindestensMin = so lang soll es mindestens sein ('der Samstags-Anker immer 60 Min', 'Gehen immer 45 Min' an den Gehtagen). Teil-Aenderung: nicht genannte Tage bleiben; ein neuer Wert ersetzt den alten.",
+        items: {
+          type: "object",
+          properties: {
+            tag: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+            hoechstensMin: { type: "integer", minimum: 10, maximum: 600 },
+            mindestensMin: { type: "integer", minimum: 10, maximum: 600 },
+          },
+          required: ["tag"],
+          additionalProperties: false,
+        },
+      },
+      dauerGrenzenAufheben: {
+        type: "array",
+        description: "Die Dauer-Grenzen dieser Tage aufheben (hoechstens und mindestens).",
+        items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
+      },
       morningBriefingEnabled: { type: "boolean" },
       morningBriefingTime: { type: "string", description: "Fruehester Versand, HH:MM." },
       garminAutoPush: { type: "boolean", description: "Neue Einheiten automatisch auf die Uhr, ohne Freigabe auf /plan." },
@@ -292,6 +356,12 @@ export type SettingsToolInput = {
   keineDoppelAufheben?: string[];
   nieVormittagsAn?: string[];
   nieVormittagsAufheben?: string[];
+  keinRuhetagAn?: string[];
+  keinRuhetagAufheben?: string[];
+  harteErstNachmittagsAn?: string[];
+  harteErstNachmittagsAufheben?: string[];
+  dauerGrenzen?: { tag?: string; hoechstensMin?: number; mindestensMin?: number }[];
+  dauerGrenzenAufheben?: string[];
   garminAutoPush?: boolean;
   indexFingerCm?: number;
   sourcePriority?: string[];
@@ -684,6 +754,12 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     (Array.isArray(input.keineDoppelAufheben) && input.keineDoppelAufheben.length > 0) ||
     (Array.isArray(input.nieVormittagsAn) && input.nieVormittagsAn.length > 0) ||
     (Array.isArray(input.nieVormittagsAufheben) && input.nieVormittagsAufheben.length > 0) ||
+    (Array.isArray(input.keinRuhetagAn) && input.keinRuhetagAn.length > 0) ||
+    (Array.isArray(input.keinRuhetagAufheben) && input.keinRuhetagAufheben.length > 0) ||
+    (Array.isArray(input.harteErstNachmittagsAn) && input.harteErstNachmittagsAn.length > 0) ||
+    (Array.isArray(input.harteErstNachmittagsAufheben) && input.harteErstNachmittagsAufheben.length > 0) ||
+    listeAusEingabe(input.dauerGrenzen).length > 0 ||
+    (Array.isArray(input.dauerGrenzenAufheben) && input.dauerGrenzenAufheben.length > 0) ||
     (Array.isArray(input.streichreihenfolge) && input.streichreihenfolge.length > 0) ||
     input.streichreihenfolgeAufheben === true
   ) {
@@ -761,11 +837,20 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
         ...tage(input.keineIntensitaetAn).map((tag) => ({ tag, was: "intensitaet" as const })),
         ...tage(input.keineDoppelAn).map((tag) => ({ tag, was: "doppel" as const })),
         ...tage(input.nieVormittagsAn).map((tag) => ({ tag, was: "vormittag" as const })),
+        ...tage(input.keinRuhetagAn).map((tag) => ({ tag, was: "ruhetag" as const })),
+        ...tage(input.harteErstNachmittagsAn).map((tag) => ({ tag, was: "intensitaetVormittag" as const })),
+        ...dauerGrenzenAus(input.dauerGrenzen),
       ],
       ausschluesseEntfernen: [
         ...tage(input.keineIntensitaetAufheben).map((tag) => ({ tag, was: "intensitaet" as const })),
         ...tage(input.keineDoppelAufheben).map((tag) => ({ tag, was: "doppel" as const })),
         ...tage(input.nieVormittagsAufheben).map((tag) => ({ tag, was: "vormittag" as const })),
+        ...tage(input.keinRuhetagAufheben).map((tag) => ({ tag, was: "ruhetag" as const })),
+        ...tage(input.harteErstNachmittagsAufheben).map((tag) => ({ tag, was: "intensitaetVormittag" as const })),
+        ...tage(input.dauerGrenzenAufheben).flatMap((tag) => [
+          { tag, was: "laenger" as const },
+          { tag, was: "kuerzer" as const },
+        ]),
       ],
       ...(streich.length > 0 ? { streichreihenfolge: streich } : {}),
       streichreihenfolgeAufheben: input.streichreihenfolgeAufheben === true,
@@ -836,10 +921,16 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       // Je Art eine Angabe — "Mi keine Doppeleinheit" darf in der Rueckmeldung
       // nicht als "keine harte Einheit an Mi" erscheinen.
       const tageMit = (was: string) => (neu?.ausschluesse ?? []).filter((a) => a.was === was).map((a) => a.tag);
+      const dauer = (neu?.ausschluesse ?? []).filter((a) => a.was === "laenger" || a.was === "kuerzer");
       const aus = [
         tageMit("intensitaet").length ? "keine harte Einheit an " + tageMit("intensitaet").join(", ") : "",
         tageMit("doppel").length ? "hoechstens eine Einheit an " + tageMit("doppel").join(", ") : "",
         tageMit("vormittag").length ? "nie vormittags an " + tageMit("vormittag").join(", ") : "",
+        tageMit("ruhetag").length ? "kein Ruhetag an " + tageMit("ruhetag").join(", ") : "",
+        tageMit("intensitaetVormittag").length ? "harte Einheit erst ab 12 Uhr an " + tageMit("intensitaetVormittag").join(", ") : "",
+        dauer.length
+          ? "Trainingszeit " + dauer.map((a) => `${a.tag} ${a.was === "laenger" ? "hoechstens" : "mindestens"} ${a.minuten} Min`).join(", ")
+          : "",
       ]
         .filter(Boolean)
         .join("; ");

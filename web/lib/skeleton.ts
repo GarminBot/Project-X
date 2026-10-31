@@ -34,12 +34,15 @@ import {
   type TrainingSkeleton,
   type Wochentag,
 } from "@/db/schema";
-import type { SessionTyp } from "./gating";
+import { sessionTypAusText, type SessionTyp } from "./gating";
 import type { Level } from "./framework";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { falte } from "./falte";
 
 const MAX_HINWEIS = 60;
+/** Dauer-Grenzen eines Tages ("laenger"/"kuerzer"): darunter und darueber ist es keine Abmachung, sondern ein Tippfehler. */
+const DAUER_MIN = 10;
+const DAUER_MAX = 600;
 /** R-61: "1-2 Ankereinheiten". */
 export const MAX_ANKER = 2;
 /** Einmalige Ausfaelle, die im Skelett stehen bleiben — die juengsten gewinnen. */
@@ -56,6 +59,32 @@ function istAusschlussArt(v: unknown): v is AusschlussArt {
 /** Gilt an diesem Wochentag die Schranke `was`? */
 export function hatAusschluss(s: TrainingSkeleton | null | undefined, tag: string, was: AusschlussArt): boolean {
   return (s?.ausschluesse ?? []).some((a) => a.tag === tag && a.was === was);
+}
+
+/** Die Minuten einer Dauer-Grenze ("laenger"/"kuerzer") an diesem Wochentag — null ohne Grenze. */
+export function ausschlussMinuten(s: TrainingSkeleton | null | undefined, tag: string, was: "laenger" | "kuerzer"): number | null {
+  const a = (s?.ausschluesse ?? []).find((x) => x.tag === tag && x.was === was);
+  return a?.minuten ?? null;
+}
+
+/** Wie eine Schranke auf /plan heisst. Eine Stelle fuer Seite und Werkzeug-Rueckmeldung. */
+export function ausschlussLabel(a: SkelettAusschluss): string {
+  switch (a.was) {
+    case "intensitaet":
+      return "keine harte Einheit";
+    case "doppel":
+      return "höchstens eine Einheit";
+    case "vormittag":
+      return "nie vormittags";
+    case "ruhetag":
+      return "kein Ruhetag";
+    case "intensitaetVormittag":
+      return "harte Einheit erst ab 12 Uhr";
+    case "laenger":
+      return `höchstens ${a.minuten} Min`;
+    case "kuerzer":
+      return `mindestens ${a.minuten} Min`;
+  }
 }
 
 // ── EINMALIGE AUSFAELLE FESTER TERMINE ─────────────────────────────────────
@@ -197,19 +226,25 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
   }
 
   // Ausschlussregeln ("freitags nie Schwelle", "Mi keine Doppeleinheit",
-  // "Di nichts vormittags"). Entdoppelt je (Tag, Art), damit derselbe Tag
-  // nicht mehrfach in den Prompt-Block wandert; Unbekanntes faellt weg.
-  const ausGesehen = new Set<string>();
-  const ausschluesse: SkelettAusschluss[] = [];
+  // "Di nichts vormittags", "Di hoechstens 60 Min"). Entdoppelt je (Tag, Art),
+  // damit derselbe Tag nicht mehrfach in den Prompt-Block wandert; der
+  // spaetere gewinnt (wie bei den Eintraegen) — fuer eine Dauer-Grenze heisst
+  // das: der neue Wert ersetzt den alten. Unbekanntes faellt weg, eine
+  // Dauer-Grenze ohne gueltige Minuten auch.
+  const ausJe = new Map<string, SkelettAusschluss>();
   for (const r of Array.isArray(o.ausschluesse) ? o.ausschluesse : []) {
     if (!r || typeof r !== "object") continue;
     const a = r as Record<string, unknown>;
     if (!istWochentag(a.tag) || !istAusschlussArt(a.was)) continue;
-    const k = `${a.tag}|${a.was}`;
-    if (ausGesehen.has(k)) continue;
-    ausGesehen.add(k);
-    ausschluesse.push({ tag: a.tag, was: a.was });
+    const eintrag: SkelettAusschluss = { tag: a.tag, was: a.was };
+    if (a.was === "laenger" || a.was === "kuerzer") {
+      const min = Math.round(Number(a.minuten));
+      if (!Number.isFinite(min) || min < DAUER_MIN || min > DAUER_MAX) continue;
+      eintrag.minuten = min;
+    }
+    ausJe.set(`${a.tag}|${a.was}`, eintrag);
   }
+  const ausschluesse: SkelettAusschluss[] = [...ausJe.values()];
 
   // R-61: die Streichreihenfolge zeigt auf Skelett-Eintraege. Was auf keinen
   // zeigt, auf einen Anker, einen fixen Termin oder einen Ruhetag, faellt weg:
@@ -343,6 +378,8 @@ export function mergeSkelett(
   const weg = new Set(
     (meta.ausschluesseEntfernen ?? []).map((w) => (typeof w === "string" ? `${w}|intensitaet` : `${w.tag}|${w.was}`)),
   );
+  // Die neuen nach den alten: die Normalisierung behaelt je (Tag, Art) den
+  // spaeteren — "Di hoechstens 55" ersetzt "Di hoechstens 60".
   const ausschluesse = [...(alt?.ausschluesse ?? []), ...(meta.ausschluesse ?? [])].filter((a) => !weg.has(`${a.tag}|${a.was}`));
 
   return normalisiereSkelett({
@@ -512,13 +549,35 @@ export type VereinbarungsZeile = {
   pinned?: boolean | null;
 };
 
+/**
+ * doppel = zwei Einheiten trotz "hoechstens eine"; vormittag = vor 12 Uhr trotz
+ * Verbot; doppeltag = vereinbartes Paar fehlt; ruhetag = Ruhetag, wo keiner
+ * vereinbart ist; intensitaetVormittag = harte Einheit vor 12 Uhr; laenger /
+ * kuerzer = Trainingszeit des Tages ueber / unter der Abmachung.
+ */
+export type VereinbarungsArt = "doppel" | "vormittag" | "doppeltag" | "ruhetag" | "intensitaetVormittag" | "laenger" | "kuerzer";
+
 export type VereinbarungsVerstoss = {
   datum: string;
   tag: Wochentag;
-  /** doppel = zwei Einheiten trotz "hoechstens eine"; vormittag = vor 12 Uhr trotz Verbot; doppeltag = vereinbartes Paar fehlt. */
-  art: "doppel" | "vormittag" | "doppeltag";
+  art: VereinbarungsArt;
   text: string;
 };
+
+/**
+ * Kann diese Abweichung eine Abwaegung sein statt eines Fehlers? Weniger als
+ * vereinbart — ein fehlendes Paar, ein Ruhetag, eine kuerzere Einheit — ist im
+ * Taper, im Deload oder bei einem Infekt die Absicht. Mehr als vereinbart
+ * (zwei Einheiten, zu lang, zur falschen Tageszeit) ist es nie.
+ *
+ * DIE EINE STELLE dafuer: /plan (Warnung statt Fehler), der Zweitversuch des
+ * Neuaufbaus, der Batch-Weg und der Nachtlauf lesen sie. Vorher stand an vier
+ * Stellen `art === "doppeltag"` — eine neue weiche Art haette jede davon
+ * einzeln gebraucht.
+ */
+export function istWeicherVerstoss(art: VereinbarungsArt): boolean {
+  return art === "doppeltag" || art === "ruhetag" || art === "kuerzer";
+}
 
 /** Ein Ruhetag ist keine Einheit — weder fuer "hoechstens eine" noch fuer das Paar. */
 export function istTrainingsZeile(z: { title: string; sessionTyp?: string | null; durationMin?: number | null }): boolean {
@@ -586,10 +645,46 @@ export function pruefeVereinbarungen(
   for (const [datum, alle] of [...proTag].sort(([a], [b]) => (a < b ? -1 : 1))) {
     const tag = wochentagAus(datum);
     if (!tag) continue;
-    const training = alle.filter(istTrainingsZeile);
-    if (training.length === 0) continue;
-    if (training.every((z) => z.pinned)) continue;
     const kurz = datumKurz(datum, tag);
+    const training = alle.filter(istTrainingsZeile);
+    if (training.length === 0) {
+      // Ein geplanter Ruhetag an einem Tag, an dem der Athlet keinen hat
+      // ("nur Mo und Fr sind Ruhetage"). Ein Tag ohne jede Zeile zaehlt nicht —
+      // dort hat niemand etwas entschieden —, ein vereinbarter (gepinnter) auch
+      // nicht: den hat er selbst so gewollt.
+      if (hatAusschluss(s, tag, "ruhetag") && !alle.every((z) => z.pinned)) {
+        out.push({ datum, tag, art: "ruhetag", text: `${kurz}: Ruhetag geplant — an diesem Tag ist kein Ruhetag vereinbart, seine Ruhetage sind andere Tage.` });
+      }
+      continue;
+    }
+    if (training.every((z) => z.pinned)) continue;
+
+    // Harte Einheit vormittags, wo nur die harte nicht darf ("harte Laeufe
+    // nicht morgens im Dunkeln") — lockere und Kraft duerfen morgens bleiben.
+    if (hatAusschluss(s, tag, "intensitaetVormittag")) {
+      for (const z of training.filter((x) => !x.pinned && HART.has(x.sessionTyp ?? sessionTypAusText(x.title)) && liegtVormittags(x))) {
+        out.push({
+          datum,
+          tag,
+          art: "intensitaetVormittag",
+          text: `${kurz}: "${z.title}" ist hart und liegt vormittags${z.startTime ? ` (${z.startTime})` : ""} — an diesem Tag gehoert eine harte Einheit auf ab 12 Uhr.`,
+        });
+      }
+    }
+    // Dauer-Grenzen gelten fuer die Trainingszeit des GANZEN Tages ("dienstags
+    // habe ich hoechstens eine Stunde"). Fehlt bei einer Zeile die Dauer, zaehlt
+    // fuer "laenger" das Bekannte (zu lang bleibt zu lang); "kuerzer" laesst sich
+    // dann nicht behaupten und wird nicht gemeldet.
+    const bekannt = training.filter((z) => typeof z.durationMin === "number");
+    const summe = bekannt.reduce((acc, z) => acc + (z.durationMin as number), 0);
+    const hoechstens = ausschlussMinuten(s, tag, "laenger");
+    if (hoechstens != null && summe > hoechstens) {
+      out.push({ datum, tag, art: "laenger", text: `${kurz}: ${summe} Min Training — an diesem Tag sind hoechstens ${hoechstens} Min vereinbart.` });
+    }
+    const mindestens = ausschlussMinuten(s, tag, "kuerzer");
+    if (mindestens != null && bekannt.length === training.length && summe < mindestens) {
+      out.push({ datum, tag, art: "kuerzer", text: `${kurz}: ${summe} Min Training — an diesem Tag sind mindestens ${mindestens} Min vereinbart.` });
+    }
 
     if (hatAusschluss(s, tag, "doppel") && training.length > 1) {
       out.push({
@@ -705,6 +800,14 @@ export function vereinbarungenAuftrag(
       zu("doppel", 'hoechstens EINE Einheit — keine Doppeleinheit, auch wenn das Wochenbudget knapp wird. Eine gekoppelte Einheit ("Kraft, danach Ride") steht in EINEM Eintrag', datum);
     if (hatAusschluss(s, tag, "vormittag")) zu("vormittag", 'nichts vor 12 Uhr — kein slot "am", keine startTime vor 12:00', datum);
     if (hatAusschluss(s, tag, "intensitaet")) zu("intensitaet", "keine harte Einheit (hit/schwelle)", datum);
+    if (hatAusschluss(s, tag, "intensitaetVormittag"))
+      zu("intensitaetVormittag", 'eine harte Einheit (hit/schwelle) erst ab 12 Uhr — slot "pm" oder startTime ab 12:00; lockere Einheiten und Kraft duerfen morgens', datum);
+    if (hatAusschluss(s, tag, "ruhetag"))
+      zu("ruhetag", "KEIN Ruhetag — plane eine Einheit (in Taper oder Deload eine kurze lockere); nur Krankheitszeichen gehen vor", datum);
+    const hoechstens = ausschlussMinuten(s, tag, "laenger");
+    if (hoechstens != null) zu(`laenger|${hoechstens}`, `zusammen hoechstens ${hoechstens} Min Training — mehr Zeit hat er an diesem Tag nicht`, datum);
+    const mindestens = ausschlussMinuten(s, tag, "kuerzer");
+    if (mindestens != null) zu(`kuerzer|${mindestens}`, `wenn trainiert wird, zusammen mindestens ${mindestens} Min`, datum);
   }
   if (gruppen.length === 0) return "";
   const zeilen = gruppen.map((g) => {
@@ -882,6 +985,24 @@ export function renderSkelett(
   if (tageMit("vormittag").length > 0) {
     teile.push(
       `Nie vormittags an ${tageMit("vormittag").join(", ")}: kein slot "am", keine Startzeit vor 12:00 — der Athlet kann dann nicht trainieren.`,
+    );
+  }
+  if (tageMit("intensitaetVormittag").length > 0) {
+    teile.push(
+      `Harte Einheiten (hit/schwelle) erst ab 12 Uhr an ${tageMit("intensitaetVormittag").join(", ")} — lockere Einheiten und Kraft duerfen morgens bleiben.`,
+    );
+  }
+  if (tageMit("ruhetag").length > 0) {
+    teile.push(
+      `Kein Ruhetag an ${tageMit("ruhetag").join(", ")} — dort steht immer eine Einheit; seine Ruhetage sind andere Tage. Ausnahme nur bei Krankheitszeichen.`,
+    );
+  }
+  const dauer = (s.ausschluesse ?? []).filter((a) => a.was === "laenger" || a.was === "kuerzer");
+  if (dauer.length > 0) {
+    teile.push(
+      `Trainingszeit je Tag (vereinbart, alle Einheiten des Tages zusammen): ${dauer
+        .map((a) => `${a.tag} ${a.was === "laenger" ? "hoechstens" : "mindestens"} ${a.minuten} Min`)
+        .join(", ")}.`,
     );
   }
   if (abweichungen.length > 0) {

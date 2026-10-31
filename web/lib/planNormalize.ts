@@ -20,6 +20,8 @@ import type { Level } from "./framework";
 import type { SkelettEintrag, TrainingSkeleton, WatchSport, Wochentag } from "@/db/schema";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 import { decktTerminAb, fixTerminAus, istAktiv, type GemeinsamerTermin } from "./partnerTermine";
+import { sessionTypAusText } from "./gating";
+import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 
 /** Das Minimum, das ein Plan-Eintrag mitbringen muss. */
 export type NormalisierbarerTag = {
@@ -106,23 +108,33 @@ export type NormalisierungsBericht = {
  * ohne durch die ganze Normalisierung zu laufen. Zeilen MIT id sind
  * vereinbart (gepinnt) und bleiben unangetastet — der Athlet hat sie so
  * gewollt.
+ *
+ * Seit dem 31.10.2026 auch fuer "harte Einheit erst ab 12 Uhr"
+ * (intensitaetVormittag, Erich: "harte Laeufe nicht morgens im Dunkeln"): dort
+ * gilt dasselbe nur fuer die harte Einheit. Ein Paar mit der harten Einheit am
+ * Morgen bleibt auch hier stehen — sie mit der Abend-Einheit zu tauschen, wuerde
+ * ein vereinbartes "morgens Lauf, abends Kraft" umdrehen.
  */
-export function bereinigeVormittag<T extends { id?: string | null; date: string; slot?: string | null; startTime?: string | null }>(
-  amTag: T[],
-  skelett: TrainingSkeleton | null | undefined,
-): boolean {
+export function bereinigeVormittag<
+  T extends { id?: string | null; date: string; slot?: string | null; startTime?: string | null; sessionTyp?: string | null; title?: string; detail?: string | null },
+>(amTag: T[], skelett: TrainingSkeleton | null | undefined): boolean {
   const datum = amTag[0]?.date;
-  if (!datum || !hatAusschluss(skelett, weekdayShortZurich(datum), "vormittag")) return false;
+  if (!datum) return false;
+  const tag = weekdayShortZurich(datum);
+  const alles = hatAusschluss(skelett, tag, "vormittag");
+  const nurHart = hatAusschluss(skelett, tag, "intensitaetVormittag");
+  if (!alles && !nurHart) return false;
+  const betroffen = (w: T) => alles || QUALITAET_SESSION_TYPEN.has(w.sessionTyp ?? sessionTypAusText(w.title ?? "", w.detail));
   let geaendert = false;
   for (const w of amTag) {
-    if (w.id != null) continue;
+    if (w.id != null || !betroffen(w)) continue;
     const h = /^(\d{1,2}):\d{2}$/.exec((w.startTime ?? "").trim());
     if (h && Number(h[1]) < 12) {
       w.startTime = null;
       geaendert = true;
     }
   }
-  if (amTag.length === 1 && amTag[0].id == null && amTag[0].slot === "am") {
+  if (amTag.length === 1 && amTag[0].id == null && amTag[0].slot === "am" && betroffen(amTag[0])) {
     (amTag[0] as { slot?: string | null }).slot = "ganztags";
     geaendert = true;
   }

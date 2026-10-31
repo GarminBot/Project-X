@@ -22,7 +22,7 @@ import { ERKLAERUNG } from "@/lib/erklaerungen";
 import { istBlockwoche } from "@/lib/zyklus";
 import { hartBudget } from "@/lib/skeleton";
 import Link from "next/link";
-import { slotLabel, type AusschlussArt, type SkelettRolle } from "@/db/schema";
+import { slotLabel, type SkelettRolle } from "@/db/schema";
 import { redirect } from "next/navigation";
 import { einwilligungsAdresse } from "@/lib/einwilligung";
 import { raceStatus, sportLabel, taperFensterTage } from "@/lib/framework";
@@ -55,7 +55,7 @@ import { befundeZeile, planUnvollstaendig, pruefePlan } from "@/lib/planSanity";
 import { ohneDokumentVerweise } from "@/lib/internesWissen";
 import { alterAus, kraftPruefKontext } from "@/lib/kraftKontext";
 import { mastersPruefKontext } from "@/lib/masters";
-import { normalisiereSkelett, wettkampfDaten } from "@/lib/skeleton";
+import { ausschlussLabel, normalisiereSkelett, wettkampfDaten } from "@/lib/skeleton";
 import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
 import { vorbereitungsLage, type Vorbereitungstyp } from "@/lib/mx";
@@ -97,12 +97,6 @@ const ROLLE_LABEL: Record<SkelettRolle, string> = {
   athletik: "Athletik / Kraft",
   ruhe: "Ruhetag",
   fix: "Fixtermin",
-};
-
-const AUSSCHLUSS_LABEL: Record<AusschlussArt, string> = {
-  intensitaet: "keine harte Einheit",
-  doppel: "höchstens eine Einheit",
-  vormittag: "nie vormittags",
 };
 
 const PRIO_TEXT: Record<string, string> = { A: "A — Saisonhöhepunkt", B: "B — wichtig", C: "C — Trainingswettkampf" };
@@ -812,7 +806,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 {(skelett.ausschluesse ?? []).map((a, i) => (
                   <li key={`aus-${i}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px]">
                     <span className="text-ink">{WOCHENTAG_LANG[WOCHENTAG_INDEX[a.tag]]}</span>
-                    <span className="text-right text-muted">{AUSSCHLUSS_LABEL[a.was]}</span>
+                    <span className="text-right text-muted">{ausschlussLabel(a)}</span>
                   </li>
                 ))}
               </ol>

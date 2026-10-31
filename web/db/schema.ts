@@ -1008,7 +1008,12 @@ export type StreichEintrag = { tag: Wochentag; slot?: "am" | "pm" };
  * ist keine Zusage (siehe lib/skeleton.ts oben); eine Schranke hier wird
  * gerendert, am Kontextende wiederholt und nach der Planung geprueft.
  */
-export const AUSSCHLUSS_ARTEN = ["intensitaet", "doppel", "vormittag"] as const;
+// Seit dem 31.10.2026 auch Abmachungen, die vorher nur im Gedaechtnis standen
+// und von der Planung ueberplant wurden (Analyse aller Chats): Alain "dienstags
+// hoechstens 55-60 Min" (eine Woche spaeter wieder 80), Noe "nur Mo und Fr
+// Ruhetag" (der Coach machte auch So frei), Sabrina "Ruhetag nur Di, Samstag
+// 60 Min", Erich "harte Laeufe nicht morgens im Dunkeln".
+export const AUSSCHLUSS_ARTEN = ["intensitaet", "doppel", "vormittag", "ruhetag", "intensitaetVormittag", "laenger", "kuerzer"] as const;
 export type AusschlussArt = (typeof AUSSCHLUSS_ARTEN)[number];
 
 export type SkelettAusschluss = {
@@ -1019,8 +1024,16 @@ export type SkelettAusschluss = {
    *                 gekoppelte Einheit ("Kraft, danach Ride") in EINER Zeile
    *                 ist eine Einheit.
    * "vormittag"   = nichts vor 12 Uhr: kein slot "am", keine Startzeit davor.
+   * "ruhetag"     = an diesem Tag KEIN Ruhetag — seine Ruhetage sind andere.
+   * "intensitaetVormittag" = keine harte Einheit vor 12 Uhr; lockere und Kraft
+   *                 duerfen morgens bleiben.
+   * "laenger"     = die Trainingszeit des Tages hoechstens `minuten`.
+   * "kuerzer"     = die Trainingszeit des Tages mindestens `minuten`, wenn an
+   *                 dem Tag trainiert wird.
    */
   was: AusschlussArt;
+  /** Nur bei "laenger" und "kuerzer": die Grenze in Minuten, fuer alle Einheiten des Tages zusammen. */
+  minuten?: number;
 };
 
 /**

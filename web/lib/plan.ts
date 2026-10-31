@@ -53,7 +53,14 @@ import {
 } from "./repo";
 import { beanspruchePlanAnstoss } from "./repo";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
-import { phaseBegruendetWeniger, pruefeVereinbarungen, vereinbarungenAuftrag, wettkampfDaten, type VereinbarungsVerstoss } from "./skeleton";
+import {
+  istWeicherVerstoss,
+  phaseBegruendetWeniger,
+  pruefeVereinbarungen,
+  vereinbarungenAuftrag,
+  wettkampfDaten,
+  type VereinbarungsVerstoss,
+} from "./skeleton";
 import { ladeGemeinsameTermine, ladePartnerschaften } from "./partnerRepo";
 import {
   galtImPlanfenster,
@@ -1987,7 +1994,7 @@ async function neuplanungAusfuehren(
     };
     const zaehlend = (r: Extract<PhasePlanResult, { ok: true }>) =>
       vereinbarungsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm).filter(
-        (v) => v.art !== "doppeltag" || !phaseBegruendetWeniger(r.currentPhase?.label),
+        (v) => !istWeicherVerstoss(v.art) || !phaseBegruendetWeniger(r.currentPhase?.label),
       );
     const erste = zaehlend(result);
     const restMs = budgetEndetUm ? budgetEndetUm - Date.now() : Number.POSITIVE_INFINITY;
@@ -2687,7 +2694,7 @@ export async function holePlanBatchErgebnis(userId: string): Promise<
           wettkampfTage: wettkampfTageAus(races, heute, shiftIsoDate(heute, PLAN_TAGE - 1)),
           ohnePaar: wettkampfDaten(races),
         },
-      ).filter((v) => v.art !== "doppeltag");
+      ).filter((v) => !istWeicherVerstoss(v.art));
     }
   } catch (err) {
     console.error(`Plan-Batch ${userId}: Vereinbarungs-Pruefung fehlgeschlagen:`, err);

@@ -36,7 +36,7 @@ import { planSystemRahmen } from "./phasePlan";
 import { ladePlanSicht } from "./plan";
 import { bestEffortRemoveFromWatch, ergaenzeFixenTermin } from "./planEditTool";
 import { bereinigeVormittag } from "./planNormalize";
-import { hatAusschluss, liegtVormittags, phaseBegruendetWeniger, vereinbarungenAuftrag, wettkampfDaten } from "./skeleton";
+import { hatAusschluss, istWeicherVerstoss, liegtVormittags, phaseBegruendetWeniger, vereinbarungenAuftrag, wettkampfDaten } from "./skeleton";
 import type { Level } from "./framework";
 import { decktTerminAb, istAktiv, terminAuftragZeile } from "./partnerTermine";
 import { pruefePlan } from "./planSanity";
@@ -702,7 +702,7 @@ export async function rollePlanWeiter(
         ? (b.stufe === "fehler" || b.stufe === "warnung") &&
           b.datum != null &&
           zielTage.has(b.datum) &&
-          !(b.vereinbarung === "doppeltag" && wenigerBegruendet)
+          !(b.vereinbarung != null && istWeicherVerstoss(b.vereinbarung) && wenigerBegruendet)
         : b.stufe === "fehler" || ((b.art === "kontinuitaet" || b.art === "volumen") && b.stufe === "warnung"),
     );
     if (kritisch.length > 0) {

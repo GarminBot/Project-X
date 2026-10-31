@@ -105,8 +105,15 @@ test("Nachtlauf: ein fester Termin bleibt stehen, die eigene Einheit bekommt den
   assert.deepEqual(f.schreiben.map((z) => z.title), ["Ruhetag"]);
 });
 
-test("Nachtlauf: ein fehlendes Paar kostet in Taper oder Deload keinen zweiten Aufruf", () => {
+test("Nachtlauf: ein fehlendes Paar kostet in Taper oder Deload keinen zweiten Aufruf", async () => {
+  // Seit dem 31.10.2026 entscheidet EINE Stelle, was weniger-als-vereinbart
+  // ist (istWeicherVerstoss) — der Nachtlauf fragt sie, statt "doppeltag"
+  // selbst zu kennen. Geprueft werden beide Haelften: die Verdrahtung und die
+  // Zusage, dass ein fehlendes Paar dazugehoert.
   const roh = lies("../lib/planRoll.ts");
-  assert.match(roh, /!\(b\.vereinbarung === "doppeltag" && wenigerBegruendet\)/);
+  assert.match(roh, /!\(b\.vereinbarung != null && istWeicherVerstoss\(b\.vereinbarung\) && wenigerBegruendet\)/);
   assert.match(roh, /const wenigerBegruendet = phaseBegruendetWeniger\(ext\.currentPhase\?\.label\);/);
+  const { istWeicherVerstoss } = await import("../lib/skeleton.ts");
+  assert.equal(istWeicherVerstoss("doppeltag"), true);
+  assert.equal(istWeicherVerstoss("doppel"), false, "zwei Einheiten trotz Abmachung sind nie eine Abwaegung");
 });
