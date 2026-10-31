@@ -242,11 +242,14 @@ test("Neuaufbau: der Vorschlag laeuft durch die echte Normalisierung und wird ge
       "2026-10-30": ruhe("2026-10-30"),
       [SA]: z(SA, "Anker"),
       [SO]: z(SO, "Lauf"),
-      [MO]: z(MO, "VO2max", { sessionTyp: "hit", slot: "am", durationMin: 50 }),
+      // Startzeit statt Slot: den Morgen-Slot einer Einzel-Einheit nimmt die
+      // Normalisierung auch ohne Abmachung weg, die fruehe Startzeit einer
+      // harten Einheit nur Regel 0c.
+      [MO]: z(MO, "VO2max", { sessionTyp: "hit", startTime: "07:00", durationMin: 50 }),
       ...ueber,
     }).flat();
   const zaehle = (w) => vereinbarungsVerstoesseImVorschlag(w, [], ALLE, "amateur", { von: DI, tage: 7 }).map((v) => v.art).sort();
-  // Die harte EINZEL-Einheit am Montagmorgen behebt die Normalisierung selbst (Regel 0c) — es bleibt Alains Dienstag.
+  // Die harte EINZEL-Einheit am Montagmorgen behebt Regel 0c selbst — es bleibt Alains Dienstag.
   assert.deepEqual(zaehle(woche()), ["laenger"]);
   // Ein Paar mit der harten Einheit am Morgen behebt sie nicht, und ein Ruhetag am Sonntag ist einer zu viel.
   assert.deepEqual(
