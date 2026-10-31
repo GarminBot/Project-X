@@ -67,13 +67,26 @@ export const maxDuration = 800;
 // Verzeichnis, weder auf der Platte noch in der Historie). Tatsaechlich lief
 // dieser Cron bis zum 19.08.2026 EINMAL taeglich, und damit wurde ein
 // Rueckstand an Neuaufbauten mit einem Athleten pro TAG abgetragen.
-const MAX_REGENERATIONS_PER_RUN = 1;
+//
+// ZWEI SEIT DEM 31.10.2026. Die Rechnung oben stammt aus der Zeit von
+// maxDuration 60; seit 800 s (Pro) passen zwei Neuaufbauten (gemessen p50
+// 31 s, p90 61 s) mit Reserve hinein. Vor dem Flyer am Chlauslauf heisst das:
+// ein Rueckstand neuer Konten wird doppelt so schnell abgetragen.
+const MAX_REGENERATIONS_PER_RUN = 2;
 // Zeitschranke fuer den GANZEN Lauf. Ein Rollvorgang ist ein kleiner Aufruf
 // (~650 Output-Tokens im Regelbetrieb; beim Aufholen bis zu drei Tage mehr,
 // lib/planRollTage.ts), mehrere passen also in eine Invocation — aber nicht
 // beliebig viele. Wer nicht mehr drankommt, ist beim naechsten Tick vorn
 // (aelteste zuerst, siehe getUserIdsForPlanReview).
-const ROLL_BUDGET_MS = 45_000;
+//
+// 480 s seit dem 31.10.2026 (vorher 45 s, aus der Zeit von maxDuration 60).
+// Gemessen: ~2 s Vorpruefung je Athlet ohne Rollen, Rollen im Mittel 12.8 s,
+// p90 24 s. Mit 45 s kam ab etwa 20 Konten kein Lauf mehr ans Ende der Liste
+// — und dort stehen neue Konten, weil ihr Erstplan den Versuchs-Stempel auf
+// "jetzt" setzt: ihr 14-Tage-Plan waere nie verlaengert worden. 480 s tragen
+// bei drei Laeufen am Tag rund hundert Konten; die Reserve bis 800 s deckt
+// den letzten Athleten samt einem Neuaufbau.
+const ROLL_BUDGET_MS = 480_000;
 
 export async function GET(req: Request) {
   if (!isAuthorizedCronCall(req)) {
