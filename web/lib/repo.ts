@@ -5796,6 +5796,28 @@ export async function hatAthletKuerzlichGeschrieben(userId: string, tage: number
   return rows.length > 0;
 }
 
+/**
+ * Ist das Konto in Benutzung — fuer die Frage, ob ein Konto OHNE Messenger
+ * proaktive Nachrichten im Web-Chat bekommt (lib/deliver.ts)?
+ *
+ * Geschrieben haben ALLEIN reichte nicht (Befund 31.10.2026): wer die
+ * Einrichtung abschliesst, schreibt dabei keine Chat-Nachricht. Die
+ * Willkommensnachricht versprach ihm "morgen frueh melde ich mich mit deinem
+ * ersten Morgengruss" — und dann kam nichts, weil das Konto als unbenutzt
+ * galt. Der Abschluss der Einrichtung zaehlt deshalb mit, fuer dieselbe
+ * Frist.
+ */
+export async function istKontoKuerzlichAktiv(userId: string, tage: number): Promise<boolean> {
+  if (await hatAthletKuerzlichGeschrieben(userId, tage)) return true;
+  const seit = new Date(Date.now() - tage * 86_400_000);
+  const [row] = await db
+    .select({ am: athleteProfiles.setupCompletedAt })
+    .from(athleteProfiles)
+    .where(and(eq(athleteProfiles.userId, userId), gte(athleteProfiles.setupCompletedAt, seit)))
+    .limit(1);
+  return Boolean(row);
+}
+
 // "Von vorne beginnen": löscht alles, was der Coach über den Athleten gelernt
 // hat (Chat-Verlauf + Freitext-Angaben), NICHT aber Sportart/Level (Basis-
 // Einstellung, kein "Wissen") oder synchronisierte Geräte-/Wettkampfdaten

@@ -19,7 +19,7 @@
 // Diese Funktionen WERFEN NIE. Der Aufrufer entscheidet anhand des Ergebnisses,
 // was er protokolliert — aber ein Zustellfehler darf nie einen bereits
 // bezahlten Vorgang rueckgaengig machen.
-import { getConnectionOhneToken, hatAthletKuerzlichGeschrieben } from "./repo";
+import { getConnectionOhneToken, istKontoKuerzlichAktiv } from "./repo";
 import { sendMessage as sendTelegramMessage } from "./telegram";
 import { whatsappSendebereit } from "./messengerKanaele";
 import { neueWarteId, sendeWhatsAppVonSichAus } from "./whatsappVersand";
@@ -59,7 +59,8 @@ export async function zustellwege(userId: string): Promise<Zustellwege> {
     // "Wird dieses Konto ueberhaupt benutzt?" — jede proaktive Nachricht wird
     // ZUSAETZLICH im Chatverlauf gespeichert und ist damit im Web sichtbar,
     // auch ohne Messenger. Der Athlet muss dafuer aber irgendwann hinschauen.
-    hatAthletKuerzlichGeschrieben(userId, WEB_AKTIV_TAGE),
+    // Geschrieben ODER die Einrichtung abgeschlossen (repo.ts istKontoKuerzlichAktiv).
+    istKontoKuerzlichAktiv(userId, WEB_AKTIV_TAGE),
   ]);
 
   const telegramOk = Boolean(telegramConn?.externalId && process.env.TELEGRAM_BOT_TOKEN);
