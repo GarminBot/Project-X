@@ -7,10 +7,12 @@
 export type SupabaseFehlerArt = { status?: number; code?: string };
 
 /**
- * Hat Supabase gedrosselt? Supabase begrenzt Anmeldungen und Bestaetigungen
- * je IP — und sieht nur Vercels Adressen, also alle Athleten zusammen
- * (Vorgabe 30 je 5 Minuten). Nach einem Lauf melden sich viele gleichzeitig
- * an (Flyer am Chlauslauf, 31.10.2026).
+ * Hat Supabase gedrosselt? Supabase zaehlt je IP — und sieht nur Vercels
+ * Adressen, also alle Athleten zusammen: Anmeldung mit Passwort oder Google
+ * und das Verlaengern der Sitzungen ueber den Token-Zaehler (Vorgabe 150 je
+ * 5 Minuten), Bestaetigungslinks ueber den Verify-Zaehler (Vorgabe 30). Nach
+ * einem Lauf melden sich viele gleichzeitig an (Flyer am Chlauslauf,
+ * 31.10.2026).
  */
 export function istSupabaseDrossel(error: SupabaseFehlerArt): boolean {
   return error.status === 429 || error.code === "over_request_rate_limit";

@@ -83,12 +83,13 @@ export async function meldeAn(email: string, passwort: string): Promise<AnmeldeE
 /**
  * Legt ein Konto an — ueber die Admin-API, nicht ueber signUp.
  *
- * Grund: die offene Registrierung ist im Dashboard abgeschaltet. Das ist
- * Absicht, denn der oeffentliche Schluessel liegt im Browser, und
- * `POST /auth/v1/signup` waere damit von ueberall erreichbar — die
- * Einladungsschranke laege dann nicht mehr davor. Ueber die Admin-API kommt
- * ein Konto nur zustande, nachdem unser eigener Code den Einladungscode
- * geprueft hat.
+ * Grund: vor jedem neuen Konto steht unser eigener Code — Drossel,
+ * Einladungscode, Herkunft und die Bestaetigungsmail ueber Resend. Die
+ * offene Registrierung bei Supabase selbst ist dagegen AN (gemessen am
+ * 31.10.2026 ueber /auth/v1/settings: disable_signup false), denn ohne sie
+ * kaeme niemand neu ueber Google herein. Wer `POST /auth/v1/signup` direkt
+ * aufruft, umgeht unsere Schritte; ihn bremsen nur Supabases eigene Drossel
+ * (sign-ups, je IP) und dessen Mailversand (2 je Stunde fuer das Projekt).
  *
  * ── ZWEI WEGE, UND DER SCHALTER IST DER MAILVERSAND ────────────────────────
  * MIT Mailversand: `generateLink({ type: "signup" })`. Das legt das Konto

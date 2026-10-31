@@ -215,7 +215,9 @@ export function bestaetigungsMail(name: string | null, link: string): Omit<Mail,
           inhalt: `${anrede(name)} — danach geht es mit der Einrichtung weiter: Sportart, Geräte, deine Woche.`,
         },
         { art: "knopf", text: "E-Mail-Adresse bestätigen", href: link },
-        { art: "klein", inhalt: "Der Link gilt 24 Stunden." },
+        // Muss zu Supabases "Email OTP Expiration" passen (Vorgabe 3600 s;
+        // Supabase raet von mehr ab). Bis zum 31.10.2026 stand hier "24 Stunden".
+        { art: "klein", inhalt: "Der Link gilt eine Stunde." },
       ],
       fussnote:
         "Diese Mail kam, weil sich jemand mit dieser Adresse bei Sniixx registriert hat. Hast du dich nicht registriert, ignorier sie einfach — ohne den Klick passiert nichts.",

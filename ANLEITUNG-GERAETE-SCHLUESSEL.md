@@ -16,7 +16,7 @@ steht es überall auf **bald** — auch die neue Android-Brücke.
 |---|---|---|---|
 | A1 | Strava: Review beantragen (oder bewusst verzichten) | Ohne Review nimmt Strava nur noch ~4 neue Athleten | 20 Min + Wartezeit ohne Frist |
 | A2 | Resend: Tarif prüfen, auf Pro | Gratis = 100 Mails am Tag, die 101. Registrierung scheitert | 5 Min |
-| A3 | Supabase: Drosseln und Link-Gültigkeit | Nach dem Lauf melden sich viele gleichzeitig an | 5 Min |
+| A3 | Supabase: Bestätigungslinks nicht drosseln | Nach dem Lauf bestätigen viele gleichzeitig ihre Adresse | 5 Min |
 | A4 | Kostengrenze und OpenRouter | 100 $/Monat stoppt bei ~60 neuen Konten alles für alle | 10 Min |
 | A5 | iPhone-App: neuer TestFlight-Build vor Weihnachten | Der jetzige läuft um den 30.12. ab | 15 Min + Apple-Prüfung |
 | A6 | TestFlight-Texte | Fremde sehen drei verschiedene App-Namen | 5 Min |
@@ -62,21 +62,32 @@ Probezeit-Mails der ganzen Flyer-Kohorte am selben Tag.
 **Wo:** [resend.com/settings/billing](https://resend.com/settings/billing) → **Pro** (20 $/Monat, 50'000 Mails, kein Tageslimit). Kündbar nach dem Ansturm.
 **Prüfen:** dort steht danach „Pro“. Mir reicht ein Satz „Resend ist Pro“.
 
-### A3 Supabase: Drosseln und Link-Gültigkeit
+### A3 Supabase: Bestätigungslinks nicht drosseln
 
-**Warum:** Supabase begrenzt Anmeldungen und Bestätigungen **je IP** — und sieht nur
-Vercels Adressen, also alle Athleten zusammen (Vorgabe: 30 je 5 Minuten). Nach einem Lauf
-melden sich viele gleichzeitig an. Seit heute sagt die App bei einer Drosselung „Gerade
-melden sich sehr viele gleichzeitig an“ statt „Passwort falsch“ — besser ist, die Grenze
-gar nicht zu erreichen. Und die Bestätigungsmail verspricht „Der Link gilt 24 Stunden“;
-Supabases Vorgabe ist **1 Stunde**.
+**Warum:** Supabase zählt Anfragen **je IP-Adresse** — und sieht bei Sniixx nur Vercels
+Adressen, also alle Athleten zusammen. Eng wird es bei den Bestätigungslinks aus der
+Registrierungsmail: Vorgabe 30 je 5 Minuten für alle zusammen. Die App sagt bei einer
+Drosselung inzwischen „tipp den Link in zwei Minuten nochmal an“ (der Link bleibt gültig),
+besser ist aber, die Grenze nicht zu erreichen.
 
-**Wo:** [supabase.com/dashboard](https://supabase.com/dashboard) → Projekt → **Authentication**
-1. **Rate Limits** → „Rate limit for sign ups and sign ins“ und „Rate limit for token verifications“: je **300** (pro 5 Minuten).
-2. **Providers → Email** (oder Sign In / Providers → Email) → **Email OTP Expiration**: **86400** (Sekunden = 24 Stunden). Speichern.
+Die Namen der Felder führen in die Irre (laut [Supabase-Doku](https://supabase.com/docs/guides/auth/rate-limits)):
+„token refreshes“ zählt den ganzen Token-Endpunkt, also auch die **Anmeldung mit Passwort
+und mit Google**. „sign-ups and sign-ins“ zählt dagegen nur Registrierung und Code-Anmeldung
+**direkt bei Supabase** — unsere Registrierung läuft über die Admin-Schnittstelle und
+kommt dort nicht vor.
 
-**Was nicht anfassen:** „Allow new users to sign up“ — die Registrierung läuft über unsere eigene Route.
-**Prüfen:** sag Bescheid, ich prüfe die Bestätigung mit einer Testadresse durch.
+**Wo:** [supabase.com/dashboard](https://supabase.com/dashboard) → Projekt → **Authentication → Rate Limits**. Änderbar (weiss) sind drei Felder:
+1. „Rate limit for **token verifications**“: 30 → **150**. Das sind die Bestätigungslinks.
+2. „Rate limit for **token refreshes**“: **150 lassen**. Das reicht für Anmeldungen und Sitzungen von weit über hundert aktiven Konten. Höher hiesse auch: wer direkt bei Supabase Passwörter durchprobiert, darf schneller raten.
+3. „Rate limit for **sign-ups and sign-ins**“: **30 lassen**. Niedrig hält es fremde Skripte klein, die Supabase direkt ansprechen.
+4. Die grauen Felder (E-Mails 2 je Stunde, SMS, anonym, Web3, Mindestabstand) bleiben. Sniixx verschickt alle Mails selbst über Resend, Supabase verschickt keine. → **Save changes**.
+5. **Authentication → Sign In / Providers → Email** → „**Email OTP Length**“: 6 → **10** (falls das Feld da ist) → speichern. Den Code tippt bei Sniixx niemand ein, die Links tragen eine lange Kennung. Zehn Stellen kann aber niemand erraten, auch nicht mit der höheren Grenze aus Schritt 1.
+
+**Was nicht anfassen:**
+- „**Email OTP Expiration**“ bleibt **3600** (eine Stunde). Supabase rät von mehr ab, und die Mail sagt seit dem 31.10. „Der Link gilt eine Stunde.“ Wer später klickt, registriert sich mit derselben Adresse nochmal und bekommt einen neuen Link — die Anmeldeseite sagt das.
+- „**Allow new users to sign up**“ bleibt an (am 31.10. nachgesehen: an, Google an). Ohne den Schalter könnte sich niemand neu mit Google registrieren.
+
+**Prüfen:** ein Screenshot der Seite nach dem Speichern genügt.
 
 ### A4 Kostengrenze und OpenRouter
 
