@@ -44,6 +44,21 @@ Schnitt gebaut ist.
 - Das Fazit sagt nur, was im Video zu sehen ist. Folge 5: Die gezeigte Woche stand schon vor der
   Frage (Entlastungswoche) — deshalb «Und im Plan» und «plant auch so», nicht «danach».
 
+## Musik: keine Chart-Hits (Stand 01.11.2026, recherchiert)
+
+- Sniixx ist eine Firma: Auf Instagram bekommt ein Business-Konto in der Regel nur die lizenzfreie
+  **Meta Sound Collection**. Auch wenn die App einen Hit anzeigt, ist die lizenzierte Bibliothek laut
+  Meta nur für «persönliche, nicht kommerzielle Nutzung» (Musik-Richtlinien seit 26.03.2024). Ein
+  Wechsel zu Creator ändert die Rechte nicht. Auf TikTok haben Business-Konten nur die Commercial
+  Music Library (gilt nur innerhalb von TikTok).
+- Einen Hit selbst ins Video schneiden: Rights Manager erkennt ihn, Ton stumm, Sperre möglich,
+  Abmahnung nach URG. Auch ein Nachbau der Hit-Melodie braucht die Zustimmung (URG Art. 11).
+- Deshalb drei Fassungen je Folge, derselbe Schnitt: zwei **eigene Songs im Trend-Stil**
+  (`ton/gleiche-frage-stile.js`: Dembow, Phonk — Stil ja, fremde Melodie nein) und eine **ohne Musik**
+  (nur Effekte ohne Tonhöhe, `--ohne-musik`), unter die man in Instagram einen Titel der Sound
+  Collection legt. Die alte Musik (`ton/gleiche-frage.js` ohne Option) klingt wie der Launch-Reel
+  (gleiche Instrumente, d-Moll) — Fynn: «haben wir schonmal verwendet».
+
 ## Fallen
 
 - **`<Freeze>` kappt das Bild auf die Länge der Komposition.** Sekunde 52 einer
@@ -65,7 +80,11 @@ Schnitt gebaut ist.
 
 ```bash
 cd video
-node ton/baue-ton.mjs --gleiche-frage=5          # public/ton/gleiche-frage-5.wav (rund 80 s)
+node ton/baue-ton.mjs --gleiche-frage=5 --stil=dembow   # eigener Song A -> public/ton/gleiche-frage-5-dembow.wav
+node ton/baue-ton.mjs --gleiche-frage=5 --stil=phonk    # eigener Song B
+node ton/baue-ton.mjs --gleiche-frage=5 --ohne-musik    # nur Effekte (Song kommt in Instagram dazu)
+node werkzeug/mischen.mjs out/gleiche-frage-5.mp4 out/gleiche-frage-5-dembow.mp4 --ton=public/ton/gleiche-frage-5-dembow.wav
+node ton/baue-ton.mjs --gleiche-frage=5          # die erste Musik (klingt wie der Launch-Reel, nicht mehr verwenden)
 node ton/analyse.mjs --gleiche-frage=5           # LUFS, Spitze, Einschläge gegen die Cues
 node werkzeug/gleiche-frage.mjs 5 --standbilder=0,36,190,430,600,700,800
 node werkzeug/gleiche-frage.mjs 5 --video        # out/gleiche-frage-5.mp4 (Bild stumm, Ton über mischen.mjs)

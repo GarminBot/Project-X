@@ -117,6 +117,10 @@
       if (b < SZ.ende + 4) return "voll";
       return "still";
     };
+    // Ohne Musik (opt.ohneMusik): nur die Klaenge der Bild-Ereignisse, und nur solche ohne
+    // Tonhoehe — darunter legt Fynn in Instagram einen Song, mit dem sich nichts beissen darf.
+    const MUSIK = !opt.ohneMusik;
+    if (MUSIK) {
     for (let b = 0; b < opt.schlaege; b++) schlag(b, stilFuer(b));
     w.pad(0, S(SZ.chatbot), AKK.Dm.pad, 0.7, 700, 2400);
 
@@ -149,6 +153,7 @@
     w.pad(S(SZ.ende + 4), S(2), [50, 57, 62, 64, 69], 0.7, 2200, 700);
     w.stab(S(SZ.ende + 4), [50, 57, 64], 0.45);
     w.glocke(S(SZ.ende + 4), mtof(86), 0.5, musik, 0.8);
+    }
 
     // ── Die Ereignisse aus dem Bild ───────────────────────
     const PLUCKS = [62, 65, 69, 72, 74, 77, 81];
@@ -156,9 +161,9 @@
       const t = T(c.bild);
       if (t >= sekunden) continue;
       switch (c.art) {
-        case "start": w.stab(t, AKK.Dm.pad, 0.55); break;
+        case "start": if (MUSIK) w.stab(t, AKK.Dm.pad, 0.55); break;
         case "heben": w.whoosh(t, 0.4, 0.55, 1); break;
-        case "vs": w.einschlag(t, 1.1); w.stab(t, AKK.Dm.pad, 1); break;
+        case "vs": w.einschlag(t, 1.1); if (MUSIK) w.stab(t, AKK.Dm.pad, 1); break;
         case "whoosh": w.whoosh(t - 0.12, 0.45, 0.8); break;
         case "zeitraffer": vorspulen(t, T(c.bild + (c.wert ?? 20))); break;
         case "empfangen": w.empfangen(t); break;
@@ -166,19 +171,22 @@
         case "stempel": {
           // Die Musik kurz zurueck, sonst verschwinden die Stempel unter Bassdrum und Arpeggio
           // (gemessen 01.11.: die zwei Sniixx-Stempel nur +5 dB ueber dem Grund, die des Chatbots +12)
-          musik.gain.setValueAtTime(0.5, t - 0.01); musik.gain.linearRampToValueAtTime(0.28, t + 0.03);
-          musik.gain.setValueAtTime(0.28, t + 0.2); musik.gain.linearRampToValueAtTime(0.5, t + 0.4);
-          w.stempel(t, c.wert ?? 0, 1.35); w.glocke(t + 0.03, mtof(88 + ((c.wert ?? 0) % 2) * 5), 0.4, sfx, 0.4);
+          if (MUSIK) {
+            musik.gain.setValueAtTime(0.5, t - 0.01); musik.gain.linearRampToValueAtTime(0.28, t + 0.03);
+            musik.gain.setValueAtTime(0.28, t + 0.2); musik.gain.linearRampToValueAtTime(0.5, t + 0.4);
+          }
+          w.stempel(t, c.wert ?? 0, 1.35);
+          if (MUSIK) w.glocke(t + 0.03, mtof(88 + ((c.wert ?? 0) % 2) * 5), 0.4, sfx, 0.4);
           break;
         }
-        case "zeichnen": w.zeichnen(t, 0.5); w.klick(t, 0.35, 3000); break;
+        case "zeichnen": if (MUSIK) w.zeichnen(t, 0.5); w.klick(t, 0.35, 3000); break;
         case "gleiten": w.whoosh(t, 0.35, 0.55, -1); break;
-        case "chip": w.pluck(t, PLUCKS[(c.wert ?? 0) % PLUCKS.length], 0.85, (((c.wert ?? 0) % 3) - 1) * 0.5, 0.2); w.klick(t, 0.25); break;
+        case "chip": if (MUSIK) w.pluck(t, PLUCKS[(c.wert ?? 0) % PLUCKS.length], 0.85, (((c.wert ?? 0) % 3) - 1) * 0.5, 0.2); w.klick(t, MUSIK ? 0.25 : 0.5); break;
         case "sog": w.sog(t); break;
         case "ein": w.whoosh(t - 0.18, 0.26, 0.7, 1); w.klick(t, 0.6, 2500); break;
-        case "einschlag": w.einschlag(t, 1.2); w.stab(t, AKK.Dm.pad, 1.05); break;
-        case "knopf": [74, 78, 81, 86].forEach((m, i) => w.glocke(t + i * 0.05, mtof(m), 0.5, sfx, 0.5)); break;
-        case "bio": w.pop(t, 4, 0.9); w.glocke(t, mtof(93), 0.4, sfx, 0.5); break;
+        case "einschlag": w.einschlag(t, 1.2); if (MUSIK) w.stab(t, AKK.Dm.pad, 1.05); break;
+        case "knopf": if (MUSIK) [74, 78, 81, 86].forEach((m, i) => w.glocke(t + i * 0.05, mtof(m), 0.5, sfx, 0.5)); else w.pop(t, 2, 0.9); break;
+        case "bio": w.pop(t, 4, 0.9); if (MUSIK) w.glocke(t, mtof(93), 0.4, sfx, 0.5); break;
         default: break;
       }
     }
