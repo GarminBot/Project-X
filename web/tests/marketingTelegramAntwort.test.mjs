@@ -228,6 +228,11 @@ test("die Nummern zaehlen je Bot — dieselbe Nummer im anderen Bot ist keine An
   assert.equal(await A.marketingAntwort(ADMIN_TG, 6302, "Anders bitte.", "coach"), null, "im Coach-Bot meint 6302 eine andere Nachricht");
   assert.equal((await zeile(marketing.id)).status, "wartet");
   assert.equal(await A.marketingAntwort(ADMIN_TG, 6399, "Anders bitte.", "marketing"), null, "keine Freigabe unter dieser Nummer");
+
+  // Dieselbe Nummer im Chat einer anderen Person (etwa eines zweiten Admins) meint dort eine andere Nachricht.
+  const anderswo = await neueAktion({ telegram: { chatId: FREMD_TG, messageId: 6303, bot: "marketing" } });
+  assert.equal(await A.marketingAntwort(ADMIN_TG, 6303, "Anders bitte.", "marketing"), null, "die Nummer zaehlt nur im eigenen Chat");
+  assert.equal((await zeile(anderswo.id)).status, "wartet");
 });
 
 test("nur ein Admin, nur privat, nur eine wartende Freigabe", async () => {
