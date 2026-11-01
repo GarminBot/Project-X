@@ -144,6 +144,7 @@ export default async function CoachPage({
       whatsappNumber={process.env.WHATSAPP_DISPLAY_NUMBER}
       coachStyle={profile.coachStyle}
       replyLength={profile.replyLength}
+      essenHinweise={profile.essenHinweise}
       methodologyPreference={profile.methodologyPreference ?? ""}
       morgenAktiv={profile.morningBriefingEnabled}
       morgenZeit={profile.morningBriefingTime ?? ""}

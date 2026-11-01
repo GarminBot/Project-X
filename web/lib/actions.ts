@@ -10,6 +10,7 @@ import { redirect } from "next/navigation";
 import { speichereSchwellenFormular } from "./schwellenFormular";
 import { istAdmin, requireExistingUser, requireUser } from "./auth";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach, laengeFuerStil } from "./coachStil";
+import { istEssenHinweise } from "./essensvorschlag";
 import { zeitzoneOderZurich } from "./time";
 import { fehlerText } from "./fehlerText";
 import { db } from "@/db";
@@ -176,6 +177,7 @@ export type ProfilFeld =
   | "methodologyPreference"
   | "coachStyle"
   | "replyLength"
+  | "essenHinweise"
   | "trainingApproach"
   | "birthDate"
   | "heightCm"
@@ -232,6 +234,12 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
     }
     case "replyLength":
       await updateAthleteProfile(user.sub, { replyLength: loeseReplyLength(text) });
+      break;
+    // Ablehnen statt auf den Standard fallen: wer "aus" waehlt und still
+    // "zaehlt" bekaeme, haette eine Einstellung, die nicht gilt.
+    case "essenHinweise":
+      if (!istEssenHinweise(text)) return { ok: false, text: "Unbekannte Auswahl." };
+      await updateAthleteProfile(user.sub, { essenHinweise: text });
       break;
     case "trainingApproach":
       await updateAthleteProfile(user.sub, { trainingApproach: loeseTrainingApproach(text) });

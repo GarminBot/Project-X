@@ -40,6 +40,7 @@ import { ohneDokumentVerweise } from "./internesWissen";
 import type { GarminRunde, MorgenCheck, MxMessung } from "@/db/schema";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
+import { loeseEssenHinweise, type EssenHinweise } from "./essensvorschlag";
 import type { AboZustand } from "./abo";
 import { BAND as PROGNOSE_BAND, type PrognoseKey, type PrognoseVerlaufStand } from "./prognoseVerlauf";
 import type { PrognoseLauf } from "./eigenePrognose";
@@ -170,6 +171,8 @@ export type AthleteProfile = {
   coachStyle: CoachStyle;
   replyLength: ReplyLength;
   trainingApproach: TrainingApproach;
+  /** Wann der Coach Essen und Trinken von sich aus anspricht (lib/essensvorschlag.ts). */
+  essenHinweise: EssenHinweise;
   morningBriefingEnabled: boolean;
   morningBriefingTime: string;
   morningBriefingLastSentDate: string | null;
@@ -333,6 +336,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     coachStyle: loeseCoachStyle(profile.coachStyle),
     replyLength: loeseReplyLength(profile.replyLength),
     trainingApproach: loeseTrainingApproach(profile.trainingApproach),
+    essenHinweise: loeseEssenHinweise(profile.essenHinweise),
     kiZweitmeinung: profile.kiZweitmeinung ?? null,
     essplanVersandtag: profile.essplanVersandtag ?? null,
     ernaehrungVorlieben: profile.ernaehrungVorlieben ?? null,
@@ -398,6 +402,7 @@ export async function updateAthleteProfile(
     coachStyle: CoachStyle;
     replyLength: ReplyLength;
     trainingApproach: TrainingApproach;
+    essenHinweise: EssenHinweise;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
     // performanceSettings fehlt hier ABSICHTLICH (seit 17.10.2026): wer die

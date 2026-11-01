@@ -46,6 +46,7 @@ import { LAST_ZEILEN } from "./trainingLoad";
 import { FORMAT_KURZ } from "./textFormat";
 import { stilFuer, stilSuffix } from "./coachStil";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
+import { abendHinweisErlaubt, essenHinweiseText } from "./essensvorschlag";
 
 /**
  * Wie frisch ein Apple-Health-Eingang sein muss, damit eine externe
@@ -136,6 +137,12 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
         // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
         return [p, a, h, r, m, (g?.payload ?? null) as GarminSnapshot | null] as const;
       })();
+  // Seine Einstellung auf /coach — hier ein zweites Mal, nicht nur im
+  // proaktiven Lauf: wer diese Funktion kuenftig von woanders ruft, kann sie
+  // sonst nicht vergessen. Vor jedem Modellaufruf, also kostenlos.
+  if (!abendHinweisErlaubt(profile.essenHinweise)) {
+    return { gesendet: false, grund: `Ausgeschaltet — Essen von sich aus: ${essenHinweiseText(profile.essenHinweise)}`, bezahlt: false };
+  }
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine } = s
     ? s.sicht
     : await ladePlanSicht(userId, profile, races);

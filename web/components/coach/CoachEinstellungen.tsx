@@ -1,5 +1,6 @@
 /**
- * Das Einstellungs-Panel im Coach-Chat: Telegram, Auftreten, Morgennachricht.
+ * Das Einstellungs-Panel im Coach-Chat: Telegram, Auftreten, Morgennachricht,
+ * und seit dem 01.11.2026, wann er Essen und Trinken von sich aus anspricht.
  *
  * Bis zum 15.09.2026 lag das an drei Orten — Telegram auf /verbindungen (bei
  * den Uhren und Apps, obwohl es keine Daten liefert), Auftreten und
@@ -19,6 +20,7 @@
 import Link from "next/link";
 import { disconnectProviderAction, generateLinkCode } from "@/lib/actions";
 import { COACH_STIL_ANZEIGE, REPLY_LENGTH_ANZEIGE } from "@/lib/coachStil";
+import { ESSEN_HINWEISE_ANZEIGE } from "@/lib/essensvorschlag";
 import { tonKlasse, type Lage } from "@/lib/briefingLage";
 import { AutoText, AutoWahl } from "@/components/profil/Auto";
 import { MorgenSchalter } from "@/components/profil/Schalter";
@@ -52,6 +54,7 @@ export default function CoachEinstellungen({
   whatsappNumber,
   coachStyle,
   replyLength,
+  essenHinweise,
   methodologyPreference,
   morgenAktiv,
   morgenZeit,
@@ -71,6 +74,8 @@ export default function CoachEinstellungen({
   whatsappNumber?: string;
   coachStyle: string;
   replyLength: string;
+  /** Wann er Essen und Trinken von sich aus anspricht (lib/essensvorschlag.ts). */
+  essenHinweise: string;
   methodologyPreference: string;
   morgenAktiv: boolean;
   morgenZeit: string;
@@ -243,6 +248,29 @@ export default function CoachEinstellungen({
           <span className="text-muted">Heute: </span>
           <span className={tonKlasse(morgenLage.ton)}>{morgenLage.text}</span>
         </p>
+      </section>
+
+      {/* ── ESSEN UND TRINKEN (01.11.2026) ────────────────────────────────
+          Eine Wahl mit drei Stufen, aus drei Entwuerfen gewaehlt. Die Regel
+          dahinter steht in lib/essensvorschlag.ts; hier nur die Auswahl. */}
+      <section aria-labelledby="coach-essen" className="abschnitt">
+        <h2 id="coach-essen" className={TITEL}>
+          Essen und Trinken
+        </h2>
+        <p className="mt-1 max-w-[70ch] text-[13px] leading-snug text-muted">
+          Ob {coachName} dir von sich aus sagt, was du essen und trinken kannst. Auch eingeschaltet nur an Tagen, an denen es
+          etwas ändert: eine lange oder harte Einheit, ein Spiel, zwei Einheiten.
+        </p>
+        <div className="mt-3">
+          <AutoWahl
+            feld="essenHinweise"
+            label="Wann er es von sich aus anspricht"
+            spalten={1}
+            wert={essenHinweise}
+            optionen={ESSEN_HINWEISE_ANZEIGE.map((s) => ({ id: s.id, name: s.name, beschreibung: s.beschreibung }))}
+            hinweis="Fragen kannst du ihn immer. Eine Warnung bei zu wenig Energie kommt in jeder Stufe. Der Essplan für die Woche und Erinnerungen, die ihr abgemacht habt, bleiben, wie sie sind."
+          />
+        </div>
       </section>
 
       <p className="border-t border-hairline pt-3 text-[11.5px] text-faint">

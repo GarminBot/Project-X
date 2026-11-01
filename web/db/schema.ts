@@ -196,6 +196,11 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // angemeldeten Seite.
   coachStyle: text("coach_style").notNull().default("partner"),
   replyLength: text("reply_length").notNull().default("mittel"),
+  // Wann der Coach Essen und Trinken VON SICH AUS anspricht (01.11.2026,
+  // Auswahl auf /coach): "aus" | "morgens" | "zaehlt". Werte und Aufloesung in
+  // lib/essensvorschlag.ts; der Default ist das Verhalten vom 30.10., damit
+  // kein bestehendes Konto etwas merkt (tests/essenHinweise.test.mjs).
+  essenHinweise: text("essen_hinweise").notNull().default("zaehlt"),
   // Wirkt noch nirgends: die Verdrahtung ist Phase 5 und bewusst die letzte,
   // weil sie als einzige der drei Achsen die Trainingswissenschaft beruehrt.
   // Sie verschiebt dann nur die Position INNERHALB der Baender, die das

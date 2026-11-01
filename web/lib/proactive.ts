@@ -56,6 +56,7 @@ import { pruefeGeburtstagsgruss } from "./geburtstagsgruss";
 import { pruefeBewertungsfrage } from "./bewertungFrage";
 import { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
 import { SCHLAF_TRACKING_TAGE } from "./geburtstag";
+import { abendHinweisErlaubt, essenHinweiseText } from "./essensvorschlag";
 
 const NUTRITION_CHECK_HOUR = 18;
 
@@ -641,7 +642,14 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   if (geburtstag) out.geburtstag = `${geburtstag.status} (${geburtstag.grund})`;
 
   // ── Nährstoff-Hinweis am Abend ───────────────────────────────────────────
-  if (aktuelleStunde >= NUTRITION_CHECK_HOUR) {
+  //
+  // Nur in der Stufe "Wenn es zaehlt" (Einstellung auf /coach, seit 01.11.):
+  // er sagt, was heute noch fehlt — genau die Nachricht "durch den Tag", die
+  // man abschalten koennen soll. Gefragt wird VOR der Reservierung, und er
+  // kostet dann nichts.
+  if (!abendHinweisErlaubt(profile.essenHinweise)) {
+    out.ernaehrungGrund = `Ausgeschaltet — Essen von sich aus: ${essenHinweiseText(profile.essenHinweise)} (Einstellung auf /coach).`;
+  } else if (aktuelleStunde >= NUTRITION_CHECK_HOUR) {
     const key = `nutrition-${todayIso}`;
     if (await claimNotification(userId, "nutrition", key)) {
       try {

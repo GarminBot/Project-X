@@ -21,6 +21,7 @@ import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
 import { COACH_STYLES, REPLY_LENGTHS, TRAINING_APPROACHES, istCoachStyle, istReplyLength, istTrainingApproach, laengeFuerStil, NAMEN_ZUORDNUNG } from "./coachStil";
 import type { CoachStyle, ReplyLength, TrainingApproach } from "./coachStil";
+import { ESSEN_HINWEISE, essenHinweiseText, istEssenHinweise, type EssenHinweise } from "./essensvorschlag";
 
 const SPORT_IDS = SPORTS.map((s) => s.id);
 const LEVEL_IDS = LEVELS.map((l) => l.id);
@@ -75,7 +76,7 @@ const TRENNBARE_PROVIDER = [
 export const SETTINGS_TOOL: Anthropic.Tool = {
   name: "update_athlete_settings",
   description:
-    "Einstellungen aendern: Sportart, Level, Saisonziel, Wohnort, Wochenziel, Rahmenbedingungen, Vorlieben, Anweisungen, Morgen-Briefing, Uhr-Auto-Push.",
+    "Einstellungen aendern: Sportart, Level, Saisonziel, Wohnort, Wochenziel, Rahmenbedingungen, Vorlieben, Anweisungen, Morgen-Briefing, Essenshinweise, Uhr-Auto-Push.",
   // ── SCHEMA BEWUSST KNAPP ─────────────────────────────────────────────────
   //
   // Dieses Werkzeug war mit 1'571 Tokens das mit Abstand groesste von 13 und
@@ -155,6 +156,12 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
         enum: [...REPLY_LENGTHS],
         description:
           "Wie ausfuehrlich du antwortest. Gilt fuer Chat UND die ungefragten Nachrichten. Dieselbe Regel: nur auf ausdrueckliche Bitte ('fass dich kuerzer', 'erklaer mehr'), nie weil er selbst kurz schreibt. Wirkt ab der naechsten Nachricht.",
+      },
+      essenHinweise: {
+        type: "string",
+        enum: [...ESSEN_HINWEISE],
+        description:
+          "Wann du Essen und Trinken VON DIR AUS ansprichst (Auswahl auf /coach): aus = nur wenn er fragt, morgens = nur im Morgengruss, zaehlt = morgens, nach dem Training, abends. Nur auf ausdrueckliche Bitte ('keine Essenstipps mehr'). Warnung bei zu wenig Energie, Essplan und abgemachte Erinnerungen bleiben.",
       },
       trainingApproach: {
         type: "string",
@@ -342,6 +349,7 @@ export type SettingsToolInput = {
   methodologyPreference?: string;
   coachStyle?: string;
   replyLength?: string;
+  essenHinweise?: string;
   trainingApproach?: string;
   morningBriefingEnabled?: boolean;
   morningBriefingTime?: string;
@@ -460,6 +468,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     methodologyPreference: string;
     coachStyle: CoachStyle;
     replyLength: ReplyLength;
+    essenHinweise: EssenHinweise;
     trainingApproach: TrainingApproach;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
@@ -540,6 +549,18 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     } else {
       abgelehnt.push(
         `"${input.replyLength}" kenne ich nicht — NICHT gespeichert. Moeglich: ${REPLY_LENGTHS.join(", ")}.`,
+      );
+    }
+  }
+  if (input.essenHinweise != null) {
+    if (istEssenHinweise(input.essenHinweise)) {
+      patch.essenHinweise = input.essenHinweise;
+      // Der Satz sagt, was ab jetzt gilt, nicht nur die Kennung — er gibt ihn
+      // dem Athleten weiter, und "zaehlt" waere fuer ihn kein Satz.
+      changed.push(`Essen und Trinken von dir aus → ${essenHinweiseText(input.essenHinweise)} (wirkt ab der naechsten Nachricht)`);
+    } else {
+      abgelehnt.push(
+        `"${input.essenHinweise}" kenne ich nicht — NICHT gespeichert. Moeglich: ${ESSEN_HINWEISE.join(", ")}.`,
       );
     }
   }
