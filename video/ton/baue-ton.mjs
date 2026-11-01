@@ -14,11 +14,21 @@ const { chromium } = require("C:/Users/fynnz/.claude/skills/playwright-skill/nod
 const HIER = path.dirname(fileURLToPath(import.meta.url));
 const WURZEL = path.join(HIER, "..");
 const reel = process.argv.includes("--reel");
-// Der Reel auf -1.6 dBFS Spitze: so liegt er bei -14 LUFS (REEL.md)
-const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (reel ? -1.6 : -1.0));
+// Ein Reel «Gleiche Frage» (GLEICHE-FRAGE.md): --gleiche-frage=5
+const folge = process.argv.find((a) => a.startsWith("--gleiche-frage="))?.slice(16);
+// Die Reels auf -1.6 dBFS Spitze: so liegen sie bei -14 LUFS (REEL.md)
+const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (reel || folge ? -1.6 : -1.0));
 
 let cues, sekunden, opt, name, ausgleich = 0;
-if (reel) {
+if (folge) {
+  const daten = await import(new URL(`../src/gleiche-frage/folge${folge}.ts`, import.meta.url).href);
+  const { FPS, BPM } = await import(new URL("../src/gleiche-frage/takt.ts", import.meta.url).href);
+  cues = daten.cues();
+  sekunden = daten.DAUER / FPS;
+  opt = { bpm: BPM, arrangement: "gleicheFrageArrangement", szenen: daten.SZENEN, schlaege: daten.SCHLAEGE };
+  name = `gleiche-frage-${folge}.wav`;
+  ausgleich = 0.012;
+} else if (reel) {
   const { alleReelCues } = await import(new URL("../src/reel/cues.ts", import.meta.url).href);
   const { DAUER, FPS, BPM, SZENEN, SCHLAEGE_GESAMT } = await import(new URL("../src/reel/takt.ts", import.meta.url).href);
   cues = alleReelCues();
@@ -44,6 +54,7 @@ page.on("pageerror", (e) => console.log("Seitenfehler:", String(e)));
 await page.setContent("<!doctype html><html><body></body></html>");
 await page.addScriptTag({ path: path.join(HIER, "synth.js") });
 if (reel) await page.addScriptTag({ path: path.join(HIER, "reel.js") });
+if (folge) await page.addScriptTag({ path: path.join(HIER, "gleiche-frage.js") });
 const werte = await page.evaluate(async ({ cues, sekunden, opt }) => window.baue(cues, sekunden, opt), { cues, sekunden, opt });
 console.log(`gerendert: ${werte.sekunden.toFixed(2)} s, Spitze ${werte.peakDb.toFixed(2)} dBFS, RMS ${werte.rmsDb.toFixed(2)} dBFS (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 
