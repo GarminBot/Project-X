@@ -335,7 +335,7 @@ Marke & Recht braucht einen eigenen Zeitplan: In der Oberfläche gibt es nur „
 - Je Rolle höchstens 4 Läufe am Tag, Marke & Recht 16 (Läufe, die sofort mit „nichts zu prüfen“ enden, zählen nicht). Stürzt eine Routine ab, löst der nächste Start den verwaisten Lauf nach 30 Minuten ab.
 - Wird das Kontingent knapp, zuerst Analyst, Community und Lebenszyklus seltener laufen lassen oder ihnen ein kleineres Modell geben — nicht Marke & Recht: Fällt sie aus, kommen die Vorschläge ungeprüft zu dir.
 - `xhigh` ist die höchste Denkstufe, die eine Routine bekommen kann — `max` nimmt Claude Code nur interaktiv an.
-- Routinen planen in UTC. Ab der Umstellung auf Winterzeit (25.10.) laufen sie eine Stunde früher (CMO 06:30), bis ich die Zeiten nachziehe.
+- Routinen planen in UTC. Nach der Umstellung auf Winterzeit (25.10.) habe ich am 29.10. alle Zeiten um eine Stunde nachgezogen; Ende März, mit der Sommerzeit, ziehe ich sie zurück.
 - Wie viel Kontingent ein Opus-Lauf frisst, steht nirgends. Ich messe es beim ersten Lauf. Wird es eng: CMO auf Montag, Mittwoch, Freitag.
 - **Usage Credits** (claude.ai/settings/usage) nicht einschalten — die kosten echtes Geld zusätzlich zum Abo.
 - Das läuft unter den Consumer Terms deines Abos, wie deine übrige Arbeit in Claude Code. Ganz sauber für geschäftliche Nutzung wäre der Team-Plan.
@@ -384,9 +384,17 @@ Du hast den Bot bei BotFather schon angelegt. Es bleiben vier Schritte.
 3. **Testnachricht senden** → die Nachricht kommt im Marketing-Bot an. Steht stattdessen „Der Marketing-Bot darf dir noch nicht schreiben …“, fehlt Schritt C2.
 
 **Prüfen:**
-- Im Marketing-Bot `/start` schreiben → Antwort „Hier kommen die Freigaben der Marketing-Zentrale.“
+- Im Marketing-Bot `/start` schreiben → die Antwort beginnt mit „Hier kommen die Freigaben der Marketing-Zentrale.“
 - Die nächste Freigabe kommt im Marketing-Bot, und ein Tipp auf **✓ Ja** oder **✗ Nein** schreibt die Nachricht dort um.
 - Knöpfe unter **älteren** Freigaben im Coach-Chat funktionieren weiter — die bearbeitet der Coach-Bot, der sie geschickt hat.
 - Sag „prüf mal“, dann sehe ich nach, mit welchem Bot die letzten Freigaben gesendet wurden.
 
 **Später den Schlüssel wechseln:** `/revoke` bei BotFather → neuen Wert in Vercel → Redeploy → **Marketing-Bot verbinden** (das Geheimnis des Webhooks hängt am Schlüssel und wird dabei neu gesetzt). Dasselbe nach einem neuen `SESSION_SECRET`: die Karte zeigt dann Rot („nicht mit dem Geheimnis von heute verbunden“), bis du **Marketing-Bot verbinden** drückst — vorher kämen Tipps auf die Knöpfe nicht an.
+
+### Einen Vorschlag in Telegram ändern lassen (seit 01.11.2026)
+
+Gefällt dir ein Vorschlag nicht ganz, **antworte direkt auf seine Nachricht** und schreib, was anders sein soll. In Telegram wischst du die Nachricht dafür nach links oder drückst lange darauf → **Antworten**. Eine Antwort auf eines seiner Bilder zählt genauso.
+- Das ist dasselbe wie **Ändern …** auf der Seite: Der Vorschlag geht mit deinem Text an die Rolle zurück, die Nachricht verliert ihre Knöpfe, und der Bot bestätigt es dir.
+- Neu gemacht wird er bei ihrem **nächsten Lauf** (Zeiten in der Tabelle von Teil B), nicht sofort.
+- Ein blosses „Ja“ oder „Nein“ als Antwort entscheidet nichts, dafür sind die Knöpfe da. „Ja, aber kürzer“ ist ein Änderungswunsch.
+- Ist der Vorschlag schon entschieden oder verfallen, sagt dir der Bot das, und es ändert sich nichts.
