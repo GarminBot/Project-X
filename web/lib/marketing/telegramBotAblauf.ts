@@ -183,7 +183,7 @@ export async function handleMarketingTelegramUpdate(update: TgUpdate): Promise<v
   if (await istAdminTelegram(msg.chat.id)) {
     // Eine Antwort auf eine Freigabe ist „Ändern“ mit diesem Text; die Bestaetigung steht als Antwort darunter.
     const antwortAuf = msg.reply_to_message?.message_id;
-    const r = antwortAuf ? await marketingAntwort(msg.chat.id, antwortAuf, text, "marketing") : null;
+    const r = antwortAuf && !text.startsWith("/") ? await marketingAntwort(msg.chat.id, antwortAuf, text, "marketing") : null;
     await telegramAufruf(
       "sendMessage",
       r

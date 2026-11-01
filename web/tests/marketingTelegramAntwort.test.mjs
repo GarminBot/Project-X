@@ -270,6 +270,11 @@ test("ein blosses Ja oder Nein als Antwort entscheidet nichts — dafuer sind di
     assert.equal(z.aenderungswunsch, null);
     assert.deepEqual(gesendet("marketing").map((e) => e.body.text), [A.NUR_JA_NEIN_TEXT], `„${kurz}“: der Hinweis auf die Knoepfe`);
   }
+  // Ein Befehl als Antwort ist auch keiner — wie im Coach-Bot.
+  netz.aufrufe.length = 0;
+  await durchDieRoute(antwort(ADMIN_TG, 6501, "/start"));
+  assert.equal((await zeile(a.id)).status, "wartet", "„/start“ als Antwort entscheidet nichts");
+  assert.ok(gesendet("marketing")[0]?.body.text.startsWith(A.ANTWORT_ADMIN), "sondern bekommt die gewohnte Antwort");
   // Ein Satz, der mit Ja anfaengt, ist ein Wunsch.
   await durchDieRoute(antwort(ADMIN_TG, 6501, "Ja, aber mit einem echten Foto."));
   assert.equal((await zeile(a.id)).aenderungswunsch, "Ja, aber mit einem echten Foto.");
