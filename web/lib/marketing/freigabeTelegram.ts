@@ -2,8 +2,10 @@
 //
 // Jede wartende Aktion bekommt EINE Nachricht an das Admin-Konto mit
 // Telegram (dieselbe Verknuepfung wie die Betriebsalarme): Titel, Rolle,
-// Begruendung, Pruefung, und zwei Knoepfe. „ändern: …“ geht auf der Seite
-// (/admin/marketing/freigaben), weil es einen Text braucht.
+// Begruendung, Pruefung, und zwei Knoepfe. „Ändern“ braucht einen Text: auf
+// der Seite (/admin/marketing/freigaben) oder als Antwort auf die Nachricht
+// oder eines ihrer Bilder (seit dem 01.11.2026, telegramBotAblauf.ts
+// marketingAntwort; welche Freigabe gemeint ist, sagt freigabeZuNachricht).
 //
 // Hoechstens FREIGABEN_JE_TAKT einzelne Nachrichten pro Takt, der Rest als
 // eine Sammelzeile — eine Warteschlange, die das Handy flutet, wird zum
@@ -21,7 +23,7 @@
 // Alles Marketing-Telegram laeuft durch diese Datei; wer anderswo
 // telegramAufruf fuer das Marketing nimmt, umgeht beides.
 
-import { and, eq, isNull } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { marketingAktionen } from "@/db/schema";
 import { publicAppUrl } from "../appUrl";
@@ -37,8 +39,17 @@ import { marketingBot, SCHLUESSEL_HINWEIS, START_HINWEIS } from "./telegramBot";
 export const FREIGABEN_JE_TAKT = 5;
 /** Telegram nimmt unter einem Bild hoechstens 1024 Zeichen (lib/instagram.ts haelt die Meldung darunter). */
 const BILDTEXT_MAX = 1024;
+/** Unter jeder neuen Freigabe — nach dem Entscheid schreibt schliesseNachricht den Text ohne ihn neu. */
+export const ANTWORT_HINWEIS = "✎ Ändern: Antworte auf diese Nachricht und schreib, was anders sein soll.";
 
 const kurz = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** Die Nummern gesendeter Nachrichten — sendMediaGroup liefert eine Liste, sendPhoto eine einzelne. */
+function nachrichtenIds(antwort: unknown): number[] {
+  return (Array.isArray(antwort) ? antwort : [antwort])
+    .map((m) => (m as { message_id?: unknown } | null)?.message_id)
+    .filter((n): n is number => typeof n === "number");
+}
 
 /** Mit welchem Bot eine schon gesendete Nachricht umgeschrieben wird — nur der Absender kann es. Alte Vermerke ohne Feld stammen vom Coach-Bot. */
 export function senderBot(t: { bot?: unknown } | null | undefined): TelegramBot {
@@ -184,10 +195,15 @@ export async function meldeWartende(): Promise<{ gesendet: number; offen: number
       // Bild liest der Code nicht, also muss ihn dein Blick lesen.
       const bilder = bilderZumZeigen(a);
       let gezeigt = false;
+      // Die Nummern der Bild-Nachrichten: wer auf ein Bild antwortet, meint die Freigabe darunter (freigabeZuNachricht).
+      let bilderIds: number[] = [];
       if (bilder.length) {
         try {
-          if (bilder.length === 1) await anInhaber(v, "sendPhoto", { chat_id: ziel.chatId, photo: bilder[0] });
-          else await anInhaber(v, "sendMediaGroup", { chat_id: ziel.chatId, media: bilder.map((u) => ({ type: "photo", media: u })) });
+          const antwort =
+            bilder.length === 1
+              ? await anInhaber(v, "sendPhoto", { chat_id: ziel.chatId, photo: bilder[0] })
+              : await anInhaber(v, "sendMediaGroup", { chat_id: ziel.chatId, media: bilder.map((u) => ({ type: "photo", media: u })) });
+          bilderIds = nachrichtenIds(antwort);
           gezeigt = true;
         } catch (err) {
           console.warn(`[Marketing] Bilder der Freigabe ${a.id} nicht gesendet:`, err instanceof Error ? err.message : err);
@@ -200,14 +216,22 @@ export async function meldeWartende(): Promise<{ gesendet: number; offen: number
         : "";
       const r = (await anInhaber(v, "sendMessage", {
         chat_id: ziel.chatId,
-        text: freigabeText(a) + zusatz,
+        text: `${freigabeText(a)}${zusatz}\n\n${ANTWORT_HINWEIS}`,
         reply_markup: knoepfe(a.id, !bilder.length || gezeigt),
         disable_web_page_preview: true,
       })) as { message_id?: number };
-      // `bot`: wer gesendet hat — nur der kann die Nachricht spaeter umschreiben.
+      // `bot`: wer gesendet hat — nur der kann die Nachricht spaeter umschreiben,
+      // und nur in seinem Chat zaehlt eine Antwort darauf (freigabeZuNachricht).
       await db
         .update(marketingAktionen)
-        .set({ telegram: { chatId: ziel.chatId, messageId: r?.message_id ?? null, bot: v.bot, ...(bilder.length ? { bilderGezeigt: gezeigt } : {}) } })
+        .set({
+          telegram: {
+            chatId: ziel.chatId,
+            messageId: r?.message_id ?? null,
+            bot: v.bot,
+            ...(bilder.length ? { bilderGezeigt: gezeigt, ...(bilderIds.length ? { bilderIds } : {}) } : {}),
+          },
+        })
         .where(eq(marketingAktionen.id, a.id));
       gesendet++;
     } catch (err) {
@@ -227,6 +251,27 @@ export async function meldeWartende(): Promise<{ gesendet: number; offen: number
     }
   }
   return { gesendet, offen: neu.length };
+}
+
+/**
+ * Zu welcher Freigabe gehoert die Nachricht, auf die der Inhaber antwortet?
+ * Die Freigabe selbst oder eines ihrer Bilder (`bilderIds`) — und nur, wenn
+ * DIESER Bot sie geschickt hat: jeder Bot fuehrt seinen eigenen Chat mit dem
+ * Inhaber, die Nachrichtennummern zaehlen je Bot, und im privaten Chat ist
+ * die Chat-ID bei beiden dieselbe (seine Telegram-ID). null: keine Freigabe.
+ */
+export async function freigabeZuNachricht(chatId: number, messageId: number, bot: TelegramBot): Promise<string | null> {
+  if (!Number.isSafeInteger(chatId) || !Number.isSafeInteger(messageId)) return null;
+  const t = marketingAktionen.telegram;
+  const zeilen = await db
+    .select({ id: marketingAktionen.id, telegram: t })
+    .from(marketingAktionen)
+    .where(
+      sql`${t}->>'chatId' = ${String(chatId)} and (${t}->>'messageId' = ${String(messageId)} or coalesce(${t}->'bilderIds', '[]'::jsonb) @> ${JSON.stringify([messageId])}::jsonb)`,
+    )
+    .orderBy(desc(marketingAktionen.createdAt))
+    .limit(5);
+  return zeilen.find((z) => senderBot(z.telegram as { bot?: unknown } | null) === bot)?.id ?? null;
 }
 
 /** Nach einer Entscheidung: Nachricht umschreiben, Knoepfe weg — mit dem Bot, der sie geschickt hat. */

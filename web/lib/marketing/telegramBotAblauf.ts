@@ -2,12 +2,15 @@
 //
 // Welcher Bot spricht, entscheidet lib/marketing/telegramBot.ts; gesendet
 // wird in lib/marketing/freigabeTelegram.ts. Hier steht, was ankommt (die
-// Ja/Nein-Knoepfe und ein „Start“) und was /admin/marketing/einstellungen
+// Ja/Nein-Knoepfe, Antworten auf Freigaben und ein „Start“) und was /admin/marketing/einstellungen
 // mit dem Bot tut (Lage, verbinden, Testnachricht).
 //
 // marketingKnopf ist die EINE Regel fuer einen Freigabe-Knopf — der Coach-Bot
 // (lib/telegram.ts handleKnopf) nimmt sie fuer die Knoepfe alter Nachrichten
-// und des Ersatzwegs, der Marketing-Bot fuer seine eigenen.
+// und des Ersatzwegs, der Marketing-Bot fuer seine eigenen. Ebenso
+// marketingAntwort fuer eine Antwort auf eine Freigabe: sie ist „Ändern“ mit
+// ihrem Text (Fynn, 01.11.2026: „kann ich auf telegram sagen was mir nicht
+// gefällt und er macht es dann neu?“).
 //
 // Kein Text, der hier zurueckgeht oder ins Protokoll faellt, darf den
 // Schluessel enthalten (er steht in jeder Telegram-Adresse): Fehler laufen
@@ -18,11 +21,11 @@ import { db } from "@/db";
 import { engineSettings } from "@/db/schema";
 import { publicAppUrl } from "../appUrl";
 import { getAdminTelegramZiele } from "../repo";
-import { ohneTelegramSchluessel, TelegramApiError, telegramAufruf, type TgUpdate } from "../telegram";
+import { ohneTelegramSchluessel, TelegramApiError, telegramAufruf, type TelegramBot, type TgUpdate } from "../telegram";
 import { leseTastenDaten } from "../telegramTasten";
 import { geheimnisFingerabdruck } from "../telegramWebhook";
 import { entscheideUndFuehreAus } from "./entscheiden";
-import { ersatzGrund } from "./freigabeTelegram";
+import { ersatzGrund, freigabeZuNachricht } from "./freigabeTelegram";
 import {
   GLEICHER_SCHLUESSEL,
   MARKETING_UPDATES,
@@ -33,8 +36,12 @@ import {
   START_HINWEIS,
 } from "./telegramBot";
 
-/** Was der Inhaber liest, wenn er dem Marketing-Bot schreibt. */
-export const ANTWORT_ADMIN = "Hier kommen die Freigaben der Marketing-Zentrale.";
+/** Was der Inhaber liest, wenn er dem Marketing-Bot schreibt (ohne auf eine Freigabe zu antworten). */
+export const ANTWORT_ADMIN =
+  "Hier kommen die Freigaben der Marketing-Zentrale. Soll ein Vorschlag anders werden, antworte direkt auf seine Nachricht und schreib, was anders sein soll.";
+/** Eine Antwort, die nur Ja oder Nein sagt: dafuer sind die Knoepfe da — mit ihrer Regel fuer selbst gestaltete Bilder. */
+export const NUR_JA_NEIN_TEXT = "Für Ja oder Nein nimm die Knöpfe unter dem Vorschlag. Eine Antwort mit Text geht als Änderungswunsch an die Rolle zurück.";
+const NUR_JA_NEIN = /^(ja|jo|nein|nei|ok|okay)[.!]*$/i;
 /** Was alle anderen lesen — und nur auf /start. */
 export const ANTWORT_FREMD = "Dieser Bot ist privat.";
 
@@ -109,9 +116,28 @@ export async function marketingKnopf(telegramId: number | undefined | null, akti
 }
 
 /**
+ * Eine Antwort auf eine Freigabe-Nachricht (oder eines ihrer Bilder) — fuer
+ * BEIDE Bots dieselbe Regel wie marketingKnopf: nur vom Admin, und der Text
+ * geht als „Ändern“ an die Rolle zurueck, genau wie „Ändern …“ auf der Seite
+ * (entscheideUndFuehreAus). Die Rolle ueberarbeitet den Vorschlag bei ihrem
+ * naechsten Lauf (prompt.ts „Deine letzten Vorschläge“).
+ *
+ * null: die Nachricht ist keine Freigabe DIESES Bots, oder es schreibt kein
+ * Admin — dann nimmt das Update seinen gewohnten Weg (im Coach-Bot: zum Coach).
+ */
+export async function marketingAntwort(chatId: number, antwortAuf: number, text: string, bot: TelegramBot): Promise<{ ok: boolean; kurz: string } | null> {
+  const aktionId = await freigabeZuNachricht(chatId, antwortAuf, bot);
+  if (!aktionId || !(await istAdminTelegram(chatId))) return null;
+  const wunsch = text.trim();
+  if (NUR_JA_NEIN.test(wunsch)) return { ok: false, kurz: NUR_JA_NEIN_TEXT };
+  const r = await entscheideUndFuehreAus(aktionId, "aendern", wunsch, { ueberTelegram: true });
+  return r.ok ? { ok: true, kurz: `${r.kurz} Sie überarbeitet den Vorschlag bei ihrem nächsten Lauf.` } : r;
+}
+
+/**
  * Ein Update an den Marketing-Bot (app/api/marketing/telegram/route.ts,
  * nach der Echtheitspruefung). Nur private Chats; kein Gespraech mit dem
- * Coach, keine weiteren Befehle.
+ * Coach, keine weiteren Befehle — Text zaehlt nur als Antwort auf eine Freigabe.
  */
 export async function handleMarketingTelegramUpdate(update: TgUpdate): Promise<void> {
   const k = update.callback_query;
@@ -155,9 +181,18 @@ export async function handleMarketingTelegramUpdate(update: TgUpdate): Promise<v
   if (!text) return;
   // Im privaten Chat ist die Chat-ID die Telegram-Nutzer-ID — dieselbe wie in der Verbindung des Admin-Kontos.
   if (await istAdminTelegram(msg.chat.id)) {
+    // Eine Antwort auf eine Freigabe ist „Ändern“ mit diesem Text; die Bestaetigung steht als Antwort darunter.
+    const antwortAuf = msg.reply_to_message?.message_id;
+    const r = antwortAuf ? await marketingAntwort(msg.chat.id, antwortAuf, text, "marketing") : null;
     await telegramAufruf(
       "sendMessage",
-      { chat_id: msg.chat.id, text: `${ANTWORT_ADMIN}\n\n${publicAppUrl()}/admin/marketing/freigaben`, disable_web_page_preview: true },
+      r
+        ? {
+            chat_id: msg.chat.id,
+            text: r.kurz,
+            ...(msg.message_id ? { reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } } : {}),
+          }
+        : { chat_id: msg.chat.id, text: `${ANTWORT_ADMIN}\n\n${publicAppUrl()}/admin/marketing/freigaben`, disable_web_page_preview: true },
       "marketing",
     );
     return;

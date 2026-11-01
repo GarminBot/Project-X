@@ -482,6 +482,14 @@ export type TgUpdate = {
     voice?: { file_id: string; duration: number; mime_type?: string; file_size?: number };
     /** Eine Audiodatei (Player-Darstellung), z.B. ein weitergeleitetes Memo. */
     audio?: { file_id: string; duration: number; mime_type?: string; file_size?: number; file_name?: string };
+    /** Nummer dieser Nachricht im Chat — Telegram setzt sie immer; hier fuer die Antwort darauf. */
+    message_id?: number;
+    /**
+     * Die Nachricht, auf die geantwortet wird („Antworten“ im Telegram-Menue).
+     * Ist sie eine Freigabe der Marketing-Zentrale, heisst die Antwort „Ändern“
+     * (seit dem 01.11.2026, lib/marketing/telegramBotAblauf.ts marketingAntwort).
+     */
+    reply_to_message?: { message_id: number };
   };
   /**
    * Ein Tipp auf einen Knopf unter einer unserer Nachrichten (seit dem
@@ -992,6 +1000,27 @@ export async function handleTelegramUpdate(update: TgUpdate) {
     }
     await linkAndReply(chatId, code);
     return;
+  }
+
+  // Eine Antwort auf eine Freigabe der Marketing-Zentrale, die ueber DIESEN Bot
+  // kam (alte Nachrichten, Ersatzweg bei 403): sie ist „Ändern“ mit ihrem Text
+  // und geht an die Rolle, nicht an den Coach — dieselbe Regel wie im
+  // Marketing-Bot (marketingAntwort). Jede andere Antwort geht wie immer an
+  // den Coach, auch wenn die Pruefung scheitert.
+  if (text && !text.startsWith("/") && msg.reply_to_message?.message_id) {
+    const { marketingAntwort } = await import("./marketing/telegramBotAblauf");
+    const r = await marketingAntwort(chatId, msg.reply_to_message.message_id, text, "coach").catch((err) => {
+      console.warn("[Telegram] Antwort auf eine Freigabe nicht geprüft:", ohneTelegramSchluessel(err instanceof Error ? err.message : String(err)));
+      return null;
+    });
+    if (r) {
+      await telegramAufruf(
+        "sendMessage",
+        { chat_id: chatId, text: r.kurz, ...(msg.message_id ? { reply_parameters: { message_id: msg.message_id, allow_sending_without_reply: true } } : {}) },
+        "coach",
+      );
+      return;
+    }
   }
 
   const userId = await getUserIdByExternalId("telegram", String(chatId));
