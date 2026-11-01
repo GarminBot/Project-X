@@ -40,7 +40,10 @@ const { currentTimeIn } = await import("../lib/time.ts");
 
 // ── Netz: das Modell antwortet mit einem festen Text, Telegram nimmt alles an ──
 
-const MODELL_TEXT = "Starker Lauf, 8 km locker und sauber im Puls. Iss jetzt etwas mit Kohlenhydraten. Wie hat es sich angefühlt?";
+// Ohne Esstipp: nach 8 km locker heisst es "Essen/Trinken jetzt: weglassen",
+// und seit dem 01.11.2026 streicht der Code einen solchen Satz trotzdem
+// (lib/essensvorschlag.ts, ohneEssen) — hier geht es um die Skala.
+const MODELL_TEXT = "Starker Lauf, 8 km locker und sauber im Puls. Morgen ist locker, das passt zum Plan. Wie hat es sich angefühlt?";
 const echtesFetch = globalThis.fetch;
 let telegram = [];
 let modellAufrufe = 0;

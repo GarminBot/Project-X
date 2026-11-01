@@ -4037,3 +4037,33 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Sichtprüfung (Playwright, lokal mit Testkonto, 1440 und 390): /verbindungen als Athlet (Bald verfügbar · 8, kein Knopf, keine Betreiber-Notiz) und als Admin (Belege, Test-Knopf, „Ohne Schlüssel“), /start, Website /geraete und Startseite hell und dunkel. Ohne Prüfskript 0 Konsolenfehler, kein seitliches Rollen.
 - **Nach dem Deploy nachsehen:** app.sniixx.com/start und sniixx.com/geraete ohne „Beta“ und „vorbereitet“, /verbindungen als Fynn mit „Bald verfügbar“ und den Belegen, das Marketing-Wissen „Geräte“ nach dem nächsten Takt.
 - **Offen:** Intervals.icu (eigene Session; stellt sie es auf bald, muss der Film neu gerendert werden). Google zeigt beim Verbinden des Kalenders weiter den Hinweis „nicht geprüft“ (RELEASE-CHECKLISTE, Google-Verifizierung). Polar hat heute niemand verbunden.
+
+**Sabrinas Sprachnachricht über WhatsApp — drei Fehler hintereinander (2026-10-29):**
+- **Gefragt:** *„bei sabrina hat heute etwas nicht geklappt. sie nutzt als einzige whatsapp. sie hat eine sprachnachricht gesendet, diese konte nicht verstanden werden, und nachher der text wurde auch falsch aufgenommen. überpüfe das mal und korrigiere alle fehrler.“*
+- **Befund** (Produktion nur lesend, Vercel-Logs über das MCP):
+  - **Sprachnachricht, 07:25 UTC:** OpenRouter antwortete mit 404 „No allowed providers … permits only: google-vertex/eu“, weil Gemini 2.5 Flash-Lite seit dem 20.10. nur noch bei AI Studio läuft. Die letzte gelungene Transkription war am 20.10. Danach scheiterten mindestens fünf Sprachnachrichten von vier Konten: cd5e720e (Telegram, vorher fast täglich), cfd84ef8, Sabrina und am 29.10. um 20:04 eine im Web-Chat. Gemerkt hat es niemand. Der Athlet las „schreib es mir kurz als Text“, GLM als Gegenmodell hört nicht, und ein gescheiterter Aufruf hinterlässt in `api_usage` keine Zeile.
+  - **Text, 07:28 UTC:** „Bis auf die Krafteinheit am Montag habe ich alles nachholen gemacht … Also Plan nicht ändern.“ Runde 1 trug den Lauf vom Mittwoch ein (`log_training`), Runde 2 bestätigte mit Esstipp nach Handmass. Der Essens-Prüfer las „nachgetragen“ + „Kohlenhydrat“ als erfasste Mahlzeit. Der Nachsatz sagte dem Modell „Der Athlet hat gerade eine Mahlzeit erzaehlt“, und Runde 3 ersetzte die Bestätigung durch „Ich habe von dir gerade keine Mahlzeit notiert …“.
+  - **Uhr:** Sieben ihrer Einheiten standen seit dem 25.10. auf „Garmin-Sitzung abgelaufen“, obwohl sie nie Garmin hatte. Der Morgengruss bat sie, die Verbindung neu anzumelden. Um 17:52 UTC tippte sie auf /plan „Erneut versuchen“, das kostete zwei Modellaufrufe für die Uhr-Schritte und scheiterte wieder. Dieselbe Ursache fand die Intervals-Session gleichzeitig (`d559862f`, Auslöser `syncPlanToWatch`). Hier kamen Einzel-Push, Aufräumen und die eine Definition dazu.
+- **Was jetzt gilt:** die Regeln oben (Sprachnachrichten nur EU, Nachfassen, `watch_status` nur Garmin) und unter Arbeitsweise die Regel zu den Logs.
+- **Unabhängig geprüft** (zwei Prüfer, nur lesend, 8 Befunde, alle behoben):
+  - Eine zuerst eingebaute Absatz-Grenze hätte den Verlust vom 13.09. zurückgebracht.
+  - „[unveraendert]“ konnte über den Abschluss-Aufruf hinausgehen: bei leerer oder gescheiterter Runde und bei `extraRunden = 1`.
+  - Die erste Fassung hielt eine abgelaufene Garmin-Sitzung (Token gelöscht) für „nie verbunden“ und hätte das Aufhol-Netz endlos laufen lassen.
+  - `OPENROUTER_PROVIDER` hätte die Aufnahmen aus der EU genommen.
+  - Weitere Befunde: der stille Totalausfall, ein Werkzeug nach dem Hinweis und ein Nachsatz, der eine falsche Erfassung stehen liess.
+- **Verifiziert:**
+  - Live über OpenRouter und `google-vertex/eu`: ein deutscher Satz von 23 Sekunden (Windows-Sprachsynthese) in OGG/Opus, WAV, WebM und M4A. 3.1 und 3.5 Flash-Lite gaben ihn wörtlich richtig wieder, in 0.9–2.4 s für rund $0.0005. 2.5 Flash-Lite zeigt denselben 404 wie in der Produktion.
+  - Neu: `tests/whatsappSprachnachricht.test.mjs` (der WhatsApp-Weg einer Sprachnachricht hatte keinen einzigen Test), `nachfassen.test.mjs` (Sabrinas Zug durch die echte Messenger-Schleife, leere und gescheiterte Runde, Werkzeug nach dem Hinweis) und `uhrOhneGarmin.test.mjs`. Erweitert: `transkription` und `essAbsicht`. Die vier Uhr-Tests mit Garmin-Attrappe legen jetzt eine Garmin-Verbindung an.
+  - **19 Gegenproben** einzeln rot mit Testnamen, Arbeitsbaum danach sauber. Eine (Markdown-Escape) blieb zuerst grün, weil die Regel „nur das Wort“ den Fall schon fing. Der Test hat jetzt einen Fall mit Text daneben.
+  - Gezielte Dateien 132/132 und 145/145, darunter die Tests der Intervals-Session. Volle Web-Suite nach dem Nachziehen von `main` (Geräte, Intervals): 5'977 von 5'981 (1 `todo`). Rot sind nur die bekannten 3× `alarmDritterZustand`, weil lokal der Telegram-Schlüssel fehlt. tsc 0, Lint 0 Fehler.
+  - `guard-llm` fing vor dem Push die OpenRouter-API-Adresse im Text des Betreiber-Alarms. `openrouter.ai/api` gehört allein `lib/llm/`, und der Build bei Vercel wäre daran gescheitert. Jetzt steht dort die Modellseite, und der Wächter ist grün.
+- **Nach dem Deploy nachsehen:**
+  - die nächste Sprachnachricht in `api_usage`: Label `transkription`, Modell `google/gemini-3.1-flash-lite`;
+  - Sabrinas Einheiten ab heute ohne `push_failed`, nach dem nächsten proaktiven Lauf;
+  - `coach_last_turn.nachfassGrund` beim nächsten Nachfassen.
+- **Nachgesehen am 30.10.** (live `1d78745` seit 10:40 UTC, laut `/api/health`, nur lesend): Sabrinas erster Hintergrundlauf danach (10:40:34) setzte ihre 7 Einheiten von `push_failed` auf „bereit“, dazu die 13 auf Fynns Testkonto. Seither steht keine Einheit ohne Garmin-Verbindung auf `push_failed`. Seit dem Deploy gibt es keine neue Fehlergruppe bei Vercel, nur die bekannten. Die erste echte Transkription lief um 11:19 UTC (Fynns Konto): 3.1 Flash-Lite über Google, 1.5 s, ohne Ersatz, $0.00011.
+- **Kosten** (gemessen am 30.10., dieselbe 23-Sekunden-Aufnahme): 2.5 Flash-Lite kostete $0.00027, 3.1 Flash-Lite in der EU-Region kostet $0.00050 und der Ersatz 3.5 Flash-Lite $0.00047. Das ist rund das 1.8-Fache. Bei bisher 122 Sprachnachrichten in acht Wochen (Durchschnitt $0.00014, im September 92 Stück für $0.013) heisst das rund 1 Cent mehr im Monat für alle zusammen.
+- **Offen:**
+  - Ihre Sprachnachricht vom 29.10. ist verloren, denn Aufnahmen werden nicht gespeichert. Sie hat den Inhalt danach getippt.
+  - Den Sonntagsspaziergang hat der Coach nicht nachgetragen, obwohl sie „alles nachgeholt“ schrieb. Das war eine Entscheidung des Modells, kein Fehler im Code.
+  - `[bereit fuer die Uhr, noch nicht gepusht]` steht im Kontext auch bei Athleten ohne Uhr-Ziel. Das ist älter und hier nicht angefasst.

@@ -104,6 +104,8 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
 - **Was der Coach von sich aus anspricht und ändert (30.10.2026, Fynn: „essensvorschläge sollten nicht jeden tag und schon gar nicht jede nachricht kommen“ und „der 14. november ist erst in 2 wochen“):** Regeln, die man sonst verletzt:
   - **Eine Belastungsmassnahme hat eine Reichweite: heute und die sechs Tage danach** (`lib/massnahmeHorizont.ts`). Im Block „## Ueberlastung (gerechnet)“ steht sie als REICHWEITE samt den harten Einheiten darin — oder dass keine darin steht und am Plan nichts zu ändern ist (die lockeren bleiben laut MASSNAHME ohnehin). Eine Nachricht, die der Coach von sich aus schreibt (Morgengruss, nach dem Training, Alarm), ändert nur Tage in der Reichweite und setzt nie `vereinbart`, `jedeWoche`, `fixFaelltAus` oder `unpin` — hart in `proaktiveWerkzeugRunde`, weil der Athlet dort nichts gesagt hat. Ein gepinnter Tag überlebt jede Neuplanung.
   - **Essen und Trinken nur, wenn es zählt — EINE Regel in `lib/essensvorschlag.ts`:** Der Morgengruss macht einen Vorschlag nur bei langer oder harter Einheit, Spiel oder Wettkampf oder an einem Doppeltag; ein Spiel steht in `races`, nicht im Plan, und muss mitgegeben werden. Ohne Vorschlag gilt die kürzere Spanne (`satzzahlFuer(…, false)`). Nach dem Training nur ab 75 Minuten oder wenn heute noch etwas kommt (sonst auch keine Trinkmenge). Im Chat nur auf Frage, wenn es um Essen geht, oder bei einer MASSNAHME unter „## Energieverfuegbarkeit“.
+  - **Ob überhaupt, entscheidet der Athlet auf /coach (01.11.2026, Fynn: „anschaltbar und abschaltbar … oder auch nur teils (nur in der morgennachricht)“):** `athlete_profiles.essen_hinweise` mit `aus` („Nur wenn ich frage“), `morgens` („Nur am Morgen“) oder `zaehlt` („Wenn es zählt“, Standard = das Verhalten oben). Aus drei Entwürfen gewählt: EINE Wahl, kein Mittag, auch eingeschaltet nur an Tagen, an denen es zählt — nicht neu aufrollen. Die Stufe fragen nur `essensvorschlagHeute`, `ernaehrungNachEinheit` und `abendHinweisErlaubt`; wer einen weiteren Weg baut, der Essen von sich aus anspricht, fragt dieselben. Gesetzt wird sie über `patchProfil` (lehnt Unbekanntes ab) oder `update_athlete_settings` (`essenHinweise`).
+  - **Ohne Vorschlag prüft der Code den fertigen Text** (`essenImText`, `ohneEssen`): am 31.10. stand bei Fynn ein Ruhetag, die Regel sagte „ohne Essen“, und das Modell schrieb trotzdem „iss und trink ordentlich“. Der Morgengruss bekommt EINEN zweiten Versuch ohne Werkzeuge, sonst fallen die Sätze weg (scheitert der Aufruf, der erste Text ohne sie). Die Rückmeldung nach dem Training streicht direkt, denn sie läuft mit knapper Frist in einer Schleife. Eine MASSNAHME unter „## Energieverfuegbarkeit“ ist kein Essensvorschlag und bleibt in jeder Stufe stehen. Mehrdeutiges steht bewusst nicht in der Wortliste („Energie“, „Wasser“, „Speicher“, „Riegel“, „Faust“ ohne Menge, „Tee“); gemessen an 224 Nachrichten ohne Fehlalarm. Wer ein Wort dazunimmt, misst vorher an echten Nachrichten. Essplan für die Woche und abgemachte Erinnerungen (Serien) hängen nicht an der Stufe.
   - **Was er nicht isst, steht nie im Vorschlag:** die Zeile „Ernaehrung heute“ nennt die Angaben (`vorliebenZeile`), der fertige Morgengruss geht durch `verstoesseImText` — bei hartem Verstoss EIN zweiter Versuch, danach ohne Essensvorschlag (Alain, Vegetarier, bekam vom 22. bis 30.10. Fleisch und Fisch).
   - **Die Länge steht zuletzt im Zug:** `schlussErinnerung` (lib/coachStil.ts) hängt in beiden Chat-Schleifen hinter der Nachricht des Athleten. Wer einen dritten Chat-Weg baut, hängt sie dort auch an. Im System-Prompt allein machte „kurz“ die Antworten nur ein Viertel kürzer.
   - Die Phase eines Coach-Plans steht im Framework-Block als Planungszeitraum markiert („aus der letzten Planung — ob das schon für DIESE Woche gilt …“), sonst liest das Modell „Entlastungswoche …“ als heute. Typ-Kürzel aus dem Kontext („[strength_training]“) fallen beim Schreiben aus Plantiteln (`ohneTypKuerzel` in `planTexteIntern`).
@@ -302,36 +304,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 Die letzten Eintraege stehen hier vollstaendig; alles davor in
 [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
-**Sabrinas Sprachnachricht über WhatsApp — drei Fehler hintereinander (2026-10-29):**
-- **Gefragt:** *„bei sabrina hat heute etwas nicht geklappt. sie nutzt als einzige whatsapp. sie hat eine sprachnachricht gesendet, diese konte nicht verstanden werden, und nachher der text wurde auch falsch aufgenommen. überpüfe das mal und korrigiere alle fehrler.“*
-- **Befund** (Produktion nur lesend, Vercel-Logs über das MCP):
-  - **Sprachnachricht, 07:25 UTC:** OpenRouter antwortete mit 404 „No allowed providers … permits only: google-vertex/eu“, weil Gemini 2.5 Flash-Lite seit dem 20.10. nur noch bei AI Studio läuft. Die letzte gelungene Transkription war am 20.10. Danach scheiterten mindestens fünf Sprachnachrichten von vier Konten: cd5e720e (Telegram, vorher fast täglich), cfd84ef8, Sabrina und am 29.10. um 20:04 eine im Web-Chat. Gemerkt hat es niemand. Der Athlet las „schreib es mir kurz als Text“, GLM als Gegenmodell hört nicht, und ein gescheiterter Aufruf hinterlässt in `api_usage` keine Zeile.
-  - **Text, 07:28 UTC:** „Bis auf die Krafteinheit am Montag habe ich alles nachholen gemacht … Also Plan nicht ändern.“ Runde 1 trug den Lauf vom Mittwoch ein (`log_training`), Runde 2 bestätigte mit Esstipp nach Handmass. Der Essens-Prüfer las „nachgetragen“ + „Kohlenhydrat“ als erfasste Mahlzeit. Der Nachsatz sagte dem Modell „Der Athlet hat gerade eine Mahlzeit erzaehlt“, und Runde 3 ersetzte die Bestätigung durch „Ich habe von dir gerade keine Mahlzeit notiert …“.
-  - **Uhr:** Sieben ihrer Einheiten standen seit dem 25.10. auf „Garmin-Sitzung abgelaufen“, obwohl sie nie Garmin hatte. Der Morgengruss bat sie, die Verbindung neu anzumelden. Um 17:52 UTC tippte sie auf /plan „Erneut versuchen“, das kostete zwei Modellaufrufe für die Uhr-Schritte und scheiterte wieder. Dieselbe Ursache fand die Intervals-Session gleichzeitig (`d559862f`, Auslöser `syncPlanToWatch`). Hier kamen Einzel-Push, Aufräumen und die eine Definition dazu.
-- **Was jetzt gilt:** die Regeln oben (Sprachnachrichten nur EU, Nachfassen, `watch_status` nur Garmin) und unter Arbeitsweise die Regel zu den Logs.
-- **Unabhängig geprüft** (zwei Prüfer, nur lesend, 8 Befunde, alle behoben):
-  - Eine zuerst eingebaute Absatz-Grenze hätte den Verlust vom 13.09. zurückgebracht.
-  - „[unveraendert]“ konnte über den Abschluss-Aufruf hinausgehen: bei leerer oder gescheiterter Runde und bei `extraRunden = 1`.
-  - Die erste Fassung hielt eine abgelaufene Garmin-Sitzung (Token gelöscht) für „nie verbunden“ und hätte das Aufhol-Netz endlos laufen lassen.
-  - `OPENROUTER_PROVIDER` hätte die Aufnahmen aus der EU genommen.
-  - Weitere Befunde: der stille Totalausfall, ein Werkzeug nach dem Hinweis und ein Nachsatz, der eine falsche Erfassung stehen liess.
-- **Verifiziert:**
-  - Live über OpenRouter und `google-vertex/eu`: ein deutscher Satz von 23 Sekunden (Windows-Sprachsynthese) in OGG/Opus, WAV, WebM und M4A. 3.1 und 3.5 Flash-Lite gaben ihn wörtlich richtig wieder, in 0.9–2.4 s für rund $0.0005. 2.5 Flash-Lite zeigt denselben 404 wie in der Produktion.
-  - Neu: `tests/whatsappSprachnachricht.test.mjs` (der WhatsApp-Weg einer Sprachnachricht hatte keinen einzigen Test), `nachfassen.test.mjs` (Sabrinas Zug durch die echte Messenger-Schleife, leere und gescheiterte Runde, Werkzeug nach dem Hinweis) und `uhrOhneGarmin.test.mjs`. Erweitert: `transkription` und `essAbsicht`. Die vier Uhr-Tests mit Garmin-Attrappe legen jetzt eine Garmin-Verbindung an.
-  - **19 Gegenproben** einzeln rot mit Testnamen, Arbeitsbaum danach sauber. Eine (Markdown-Escape) blieb zuerst grün, weil die Regel „nur das Wort“ den Fall schon fing. Der Test hat jetzt einen Fall mit Text daneben.
-  - Gezielte Dateien 132/132 und 145/145, darunter die Tests der Intervals-Session. Volle Web-Suite nach dem Nachziehen von `main` (Geräte, Intervals): 5'977 von 5'981 (1 `todo`). Rot sind nur die bekannten 3× `alarmDritterZustand`, weil lokal der Telegram-Schlüssel fehlt. tsc 0, Lint 0 Fehler.
-  - `guard-llm` fing vor dem Push die OpenRouter-API-Adresse im Text des Betreiber-Alarms. `openrouter.ai/api` gehört allein `lib/llm/`, und der Build bei Vercel wäre daran gescheitert. Jetzt steht dort die Modellseite, und der Wächter ist grün.
-- **Nach dem Deploy nachsehen:**
-  - die nächste Sprachnachricht in `api_usage`: Label `transkription`, Modell `google/gemini-3.1-flash-lite`;
-  - Sabrinas Einheiten ab heute ohne `push_failed`, nach dem nächsten proaktiven Lauf;
-  - `coach_last_turn.nachfassGrund` beim nächsten Nachfassen.
-- **Nachgesehen am 30.10.** (live `1d78745` seit 10:40 UTC, laut `/api/health`, nur lesend): Sabrinas erster Hintergrundlauf danach (10:40:34) setzte ihre 7 Einheiten von `push_failed` auf „bereit“, dazu die 13 auf Fynns Testkonto. Seither steht keine Einheit ohne Garmin-Verbindung auf `push_failed`. Seit dem Deploy gibt es keine neue Fehlergruppe bei Vercel, nur die bekannten. Die erste echte Transkription lief um 11:19 UTC (Fynns Konto): 3.1 Flash-Lite über Google, 1.5 s, ohne Ersatz, $0.00011.
-- **Kosten** (gemessen am 30.10., dieselbe 23-Sekunden-Aufnahme): 2.5 Flash-Lite kostete $0.00027, 3.1 Flash-Lite in der EU-Region kostet $0.00050 und der Ersatz 3.5 Flash-Lite $0.00047. Das ist rund das 1.8-Fache. Bei bisher 122 Sprachnachrichten in acht Wochen (Durchschnitt $0.00014, im September 92 Stück für $0.013) heisst das rund 1 Cent mehr im Monat für alle zusammen.
-- **Offen:**
-  - Ihre Sprachnachricht vom 29.10. ist verloren, denn Aufnahmen werden nicht gespeichert. Sie hat den Inhalt danach getippt.
-  - Den Sonntagsspaziergang hat der Coach nicht nachgetragen, obwohl sie „alles nachgeholt“ schrieb. Das war eine Entscheidung des Modells, kein Fehler im Code.
-  - `[bereit fuer die Uhr, noch nicht gepusht]` steht im Kontext auch bei Athleten ohne Uhr-Ziel. Das ist älter und hier nicht angefasst.
-
 **Doppelte RPE-Frage, Mahlzeit-Frage aus dem Nichts, Skelett nur behauptet (2026-10-30):**
 - **Gefragt:** *„ich habe die fussballeinheit aufgezeichnet. dann hat er mich trotzdem nochmal gefreagt wegen dem training hatl wie abgemacht … dann habe ich geschreiben dass die einheit schon drauf ist dann hat er nach mahlzeit gefragt?? … aber ich musste selber sagen dass er das wochenskelet anpasst....“*
 - **Befund** (Fynns Chat vom 29.10., Produktion nur lesend, Vercel-Logs):
@@ -451,6 +423,26 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Offen:**
   - Erichs Garmin-RPE 10 auf lockeren Fahrten (02.10., 14.10.) gehört zur offenen Überlastungs-Logik.
   - Sabrina hat ihre Erinnerungen am 30.10. abbestellt. Will sie sie wieder, legt der Coach sie jetzt als zwei Serien an.
+
+**Essensvorschläge abschaltbar auf /coach: „Nur wenn ich frage“, „Nur am Morgen“, „Wenn es zählt“ (2026-11-01):**
+- **Gefragt:** *„in einer anderen sitzung habe ich gesagt, dass der coach nciht immer essensvorschläge durch den tag sagen soll. dies soll anschaltbar und abschaltbar sein auf der /coach seite. oder auch nur teils (nur in der morgennachricht) oder einmal am mittga etc. aber man soll sie abschalten können“*
+- **Entschieden** (drei Entwürfe als Widget, dann eine Rückfrage): Entwurf A (eine Wahl mit drei Stufen), kein Mittag, auch eingeschaltet nur an Tagen, an denen es zählt, Migration nach den Tests. Dass eine Warnung bei zu wenig Energie in jeder Stufe bleibt, habe ich so gesetzt und Fynn gesagt.
+- **Befund** (Produktion nur lesend):
+  - Seit dem 31.10. hatten 9 von 16 Morgengrüssen Essen, an Tagen, an denen es zählt, wie gewollt.
+  - An Fynns Ruhetag 31.10. sagte die Regel „ohne Essen“, und das Modell schrieb trotzdem „iss und trink ordentlich, damit die Speicher für den 42-Minuten-Lauf morgen stehen“. Die Anweisung allein hält also nicht.
+  - Der Abend-Hinweis kam 3-mal in 30 Tagen; nur 3 Konten erfassen Mahlzeiten. Ein Morgengruss kostet im Schnitt 0.0043 $ (106 Aufrufe in 7 Tagen).
+- **Was jetzt gilt:** die zwei Regeln oben im Block „Was der Coach von sich aus anspricht“ (Stufe auf /coach, Prüfung des fertigen Texts).
+- **Verifiziert:**
+  - Neu `tests/essenHinweise.test.mjs` (22): Regeln, Erkennung an Sätzen aus der Produktion (15 echte, 13 Fallen), `ohneEssen` an Fynns Text vom 31.10. Dazu die echten Wege mit abgefangenem Modell: Morgengruss (aus, morgens, zweiter Versuch, Streichen, gescheiterter zweiter Aufruf, Energie-Warnung), Rückmeldung nach dem Training (morgens, zaehlt, Energie-Warnung), Abend-Hinweis (die Funktion und der proaktive Lauf um 19 und um 10 Uhr), Werkzeug, Profil, Kontext, /coach.
+  - Erkennung an 224 Morgen- und Trainingsnachrichten der letzten 14 Tage: 332 Treffer, alle gelesen, kein Fehlalarm.
+  - **28 Gegenproben** gegen den committeten Stand, alle beim ersten Lauf rot mit Testnamen, Arbeitsbaum danach sauber.
+  - Sichtprüfung lokal mit Testkonto: /coach am Laptop und am Handy (375 px, dunkel). Antippen speichert, nach dem Neuladen bleibt die Wahl, keine Konsolenfehler, kein seitliches Rollen.
+  - tsc 0, Lint ohne neue Warnung. Volle Web-Suite: 6'210 von 6'215 (1 `todo`). Rot sind die bekannten 3× `alarmDritterZustand` (lokal kein Telegram-Schlüssel, auf `main` genauso rot). Dazu war `rpeNachDemTraining` rot: im Modelltext des Tests stand nach 8 km locker „Iss jetzt etwas mit Kohlenhydraten.“, und genau diesen Satz streicht die neue Prüfung. Der Text ist jetzt ohne Esstipp, dem Test geht es um die Skala (5/5).
+  - Migration 0117 mit Fynns OK zuerst gegen Produktion, vor dem Push: 117 Zeilen im Journal, die jüngste ist 0117, Sequenz 118 gleich höchster id, Spalte `text NOT NULL DEFAULT 'zaehlt'`, alle 12 Profile auf „Wenn es zählt“.
+- **Nach dem Deploy nachsehen:** bei einem Konto mit „aus“ oder „morgens“ beginnt `proactive_last_run.ernaehrungGrund` mit „Ausgeschaltet“. In den Vercel-Logs zeigen „Essen ohne Vorschlag“ (Morgengruss) und „Essen ohne 'ansprechen'“ (Rückmeldung), wie oft der Code eingreifen musste.
+- **Offen:**
+  - Im Chat prüft der Code Essen nicht: dort gilt „nur auf Frage“ aus dem Basisblock und der Schluss-Erinnerung.
+  - Alle Konten stehen auf „Wenn es zählt“, auch Fynns, bis jemand umstellt.
 
 ---
 
