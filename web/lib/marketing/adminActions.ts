@@ -73,6 +73,7 @@ export async function speichereEinstellungenAction(f: FormData): Promise<void> {
     notbremseFaktor: zahl(f, "notbremseFaktor", alt.notbremseFaktor),
     agentenBudgetUsd: zahl(f, "agentenBudgetUsd", alt.agentenBudgetUsd),
     usdChf: zahl(f, "usdChf", alt.usdChf),
+    eurChf: zahl(f, "eurChf", alt.eurChf),
     modellUsdJeAthletMonat: zahl(f, "modellUsdJeAthletMonat", alt.modellUsdJeAthletMonat),
     freigabeStunden: zahl(f, "freigabeStunden", alt.freigabeStunden),
     modellStark: feld(f, "modellStark") || null,
