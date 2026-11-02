@@ -9,6 +9,17 @@ import { DAUER as REEL_DAUER } from "./reel/takt";
 import { GleicheFrage5 } from "./gleiche-frage/GleicheFrage";
 import { DAUER as GF5_DAUER } from "./gleiche-frage/folge5";
 import { Pruefbild } from "./gleiche-frage/Pruefbild";
+import { GleicheFrageFolge } from "./gleiche-frage/Schnitt";
+import { dauer } from "./gleiche-frage/folge";
+import { FOLGE1 } from "./gleiche-frage/folge1";
+import { FOLGE4 } from "./gleiche-frage/folge4";
+import { FOLGE1KURZ } from "./gleiche-frage/folge1kurz";
+import { FOLGE4KURZ } from "./gleiche-frage/folge4kurz";
+
+const GleicheFrage1: React.FC<{ ton?: boolean }> = (p) => <GleicheFrageFolge folge={FOLGE1} {...p} />;
+const GleicheFrage4: React.FC<{ ton?: boolean }> = (p) => <GleicheFrageFolge folge={FOLGE4} {...p} />;
+const GleicheFrage1Kurz: React.FC<{ ton?: boolean }> = (p) => <GleicheFrageFolge folge={FOLGE1KURZ} {...p} />;
+const GleicheFrage4Kurz: React.FC<{ ton?: boolean }> = (p) => <GleicheFrageFolge folge={FOLGE4KURZ} {...p} />;
 
 ladeSchrift();
 
@@ -20,6 +31,10 @@ export const Root: React.FC = () => (
     <Composition id="Reel" component={Reel} durationInFrames={REEL_DAUER} fps={FPS} width={1080} height={1920} defaultProps={{ ton: true }} />
     <Still id="ReelTitel" component={ReelTitel} width={1080} height={1920} />
     {/* Reels «Gleiche Frage» (GLEICHE-FRAGE.md): echte Aufnahmen aus public/gleiche-frage (lokal, nicht versioniert) */}
+    <Composition id="GleicheFrage1" component={GleicheFrage1} durationInFrames={dauer(FOLGE1)} fps={FPS} width={1080} height={1920} defaultProps={{ ton: true }} />
+    <Composition id="GleicheFrage4" component={GleicheFrage4} durationInFrames={dauer(FOLGE4)} fps={FPS} width={1080} height={1920} defaultProps={{ ton: true }} />
+    <Composition id="GleicheFrage1Kurz" component={GleicheFrage1Kurz} durationInFrames={dauer(FOLGE1KURZ)} fps={FPS} width={1080} height={1920} defaultProps={{ ton: true }} />
+    <Composition id="GleicheFrage4Kurz" component={GleicheFrage4Kurz} durationInFrames={dauer(FOLGE4KURZ)} fps={FPS} width={1080} height={1920} defaultProps={{ ton: true }} />
     <Composition id="GleicheFrage5" component={GleicheFrage5} durationInFrames={GF5_DAUER} fps={FPS} width={1080} height={1920} defaultProps={{ ton: true }} />
     <Composition id="GFPruefbild" component={Pruefbild} durationInFrames={2000} fps={FPS} width={384} height={848} defaultProps={{ datei: "gleiche-frage/f5/b.mp4", t: 29, modus: "sequenz" as const }} />
   </>

@@ -1,15 +1,20 @@
 import React from "react";
-import { interpolate, OffthreadVideo, Sequence, staticFile } from "remotion";
+import { Img, interpolate, OffthreadVideo, Sequence, staticFile } from "remotion";
 import { Handy, SCREEN_W } from "../bausteine/Handy";
 import { AUS, F, INOUT, SCHLAG, SCHRIFT } from "../marke";
 import type { Pose } from "./folge5";
+import { ORIGINAL, WHATSAPP, type Quelle } from "./quelle";
 import { FPS, lies, type Punkt } from "./takt";
 
-/** Bezugsgroesse der Koordinaten: die Aufnahmen (WhatsApp-Fassung 384×848). */
-export const QUELLE_B = 384;
-export const QUELLE_H = 848;
+export { ORIGINAL, WHATSAPP, type Quelle };
 /** Aufnahme-Pixel -> Bildschirm-Pixel des Handys (390 breit). */
-export const K = SCREEN_W / QUELLE_B;
+export const kFuer = (q: Quelle) => SCREEN_W / q.b;
+/** Folge 5 rechnet in der WhatsApp-Fassung. */
+export const QUELLE_B = WHATSAPP.b;
+export const QUELLE_H = WHATSAPP.h;
+export const K = kFuer(WHATSAPP);
+/** Groessen, die im Bildschirm gleich bleiben sollen (Band, Strich), sind in WhatsApp-Pixeln gemessen. */
+const E = kFuer(WHATSAPP);
 
 const klemm = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
 /** Zeigt auf jedem Bildschirm Datei, Sekunde und Bild der Aufnahme (zum Abgleichen). */
@@ -37,10 +42,11 @@ export function pose(keys: Pose[], f: number) {
 }
 
 /** Wo ein Punkt der Aufnahme auf dem Bild landet, fuer ein Handy in dieser Pose. */
-export function aufBild(p: ReturnType<typeof pose>, x: number, y: number) {
+export function aufBild(p: ReturnType<typeof pose>, x: number, y: number, q: Quelle = WHATSAPP) {
   const rand = p.w * 0.034;
   const s = (p.w - 2 * rand) / SCREEN_W;
-  return { x: p.cx - p.w / 2 + rand + x * K * s, y: p.top + rand + y * K * s, s: K * s };
+  const kq = kFuer(q);
+  return { x: p.cx - p.w / 2 + rand + x * kq * s, y: p.top + rand + y * kq * s, s: kq * s };
 }
 
 /**
@@ -55,8 +61,8 @@ export const Telefon: React.FC<{
   keys: Pose[];
   zeit: string;
   status: string;
-  /** Die Bildschirme: jeder mit eigener Aufnahme und eigenem Versatz (fuer Wischen). */
-  schirme: { datei: string; spur: readonly Punkt[]; dy?: number; sichtbar?: boolean; ueber?: React.ReactNode }[];
+  /** Die Bildschirme: jeder mit eigener Aufnahme und eigenem Versatz (fuer Wischen). `bild` statt einer Spur: ein Standbild (Bildschirmfoto). */
+  schirme: { datei: string; spur?: readonly Punkt[]; bild?: boolean; quelle?: Quelle; dy?: number; sichtbar?: boolean; ueber?: React.ReactNode }[];
   ueberAlles?: React.ReactNode;
 }> = ({ f, keys, zeit, status, schirme, ueberAlles }) => {
   const p = pose(keys, f);
@@ -70,19 +76,28 @@ export const Telefon: React.FC<{
     <div style={{ position: "absolute", left: p.cx - p.w / 2, top: p.top, width: p.w, perspective: 2000, opacity: p.o }}>
       <div style={{ transform: `rotateY(${p.rot}deg)`, transformOrigin: "50% 40%", filter: unschaerfe > 0.3 ? `blur(${unschaerfe.toFixed(1)}px)` : undefined }}>
         <Handy breite={p.w} zeit={zeit} statusFarbe={status}>
-          {schirme.filter((x) => x.sichtbar !== false).map((x, i) => (
-            <div key={i} style={{ position: "absolute", left: 0, top: x.dy ?? 0, width: SCREEN_W, height: 844, overflow: "hidden" }}>
-              {/* Nicht <Freeze>: das kappt das Bild auf die Laenge der Komposition (28 s) — Sekunde 52
-                  der Aufnahme wurde so stillschweigend zu 27.97. Stattdessen beginnt auf jedem Bild
-                  eine Sequenz, die die Aufnahme ab genau dieser Stelle zeigt. */}
-              <Sequence from={f} durationInFrames={1} layout="none">
-                <OffthreadVideo src={staticFile(x.datei)} startFrom={Math.max(0, Math.round(lies(x.spur, f) * FPS))} muted style={{ position: "absolute", left: 0, top: 0, width: SCREEN_W, height: QUELLE_H * K }} />
-              </Sequence>
-              <div style={{ position: "absolute", left: 0, top: 0, width: SCREEN_W, height: 64, background: status }} />
-              {x.ueber}
-              {DEBUG ? <div style={{ position: "absolute", left: 4, top: 60, fontSize: 14, color: "#0f0", background: "#000" }}>{`${x.datei} t=${lies(x.spur, f).toFixed(3)} bild=${Math.round(lies(x.spur, f) * FPS)} f=${f}`}</div> : null}
-            </div>
-          ))}
+          {schirme.filter((x) => x.sichtbar !== false).map((x, i) => {
+            const q = x.quelle ?? WHATSAPP;
+            const hoehe = q.h * kFuer(q);
+            const t = x.spur ? lies(x.spur, f) : 0;
+            return (
+              <div key={i} style={{ position: "absolute", left: 0, top: x.dy ?? 0, width: SCREEN_W, height: 844, overflow: "hidden" }}>
+                {x.bild ? (
+                  <Img src={staticFile(x.datei)} style={{ position: "absolute", left: 0, top: 0, width: SCREEN_W, height: hoehe }} />
+                ) : (
+                  /* Nicht <Freeze>: das kappt das Bild auf die Laenge der Komposition (28 s) — Sekunde 52
+                     der Aufnahme wurde so stillschweigend zu 27.97. Stattdessen beginnt auf jedem Bild
+                     eine Sequenz, die die Aufnahme ab genau dieser Stelle zeigt. */
+                  <Sequence from={f} durationInFrames={1} layout="none">
+                    <OffthreadVideo src={staticFile(x.datei)} startFrom={Math.max(0, Math.round(t * FPS))} muted style={{ position: "absolute", left: 0, top: 0, width: SCREEN_W, height: hoehe }} />
+                  </Sequence>
+                )}
+                <div style={{ position: "absolute", left: 0, top: 0, width: SCREEN_W, height: 64, background: status }} />
+                {x.ueber}
+                {DEBUG ? <div style={{ position: "absolute", left: 4, top: 60, fontSize: 14, color: "#0f0", background: "#000" }}>{`${x.datei} t=${t.toFixed(3)} bild=${Math.round(t * FPS)} f=${f}`}</div> : null}
+              </div>
+            );
+          })}
           {ueberAlles}
         </Handy>
       </div>
@@ -95,24 +110,25 @@ export const Telefon: React.FC<{
  * wird abgedunkelt, unter den Zeilen streicht eine rote Linie durch. Liegt im
  * Bildschirm des Handys (Koordinaten 390 breit).
  */
-export const Markierung: React.FC<{ f: number; ab: number; bis: number; zeilen: readonly (readonly [number, number, number])[]; id: string }> = ({ f, ab, bis, zeilen, id }) => {
+export const Markierung: React.FC<{ f: number; ab: number; bis: number; zeilen: readonly (readonly [number, number, number])[]; id: string; quelle?: Quelle }> = ({ f, ab, bis, zeilen, id, quelle = WHATSAPP }) => {
   const an = k(f, ab, ab + 8) * (1 - k(f, bis - 6, bis));
   if (an <= 0) return null;
-  const H = QUELLE_H * K;
+  const kq = kFuer(quelle);
+  const H = quelle.h * kq;
   return (
     <svg width={SCREEN_W} height={H} style={{ position: "absolute", left: 0, top: 0, overflow: "visible" }}>
       <defs>
         <mask id={`m${id}`}>
           <rect x={0} y={0} width={SCREEN_W} height={H} fill="#fff" />
           {zeilen.map(([y, x0, x1], i) => (
-            <rect key={i} x={(x0 - 6) * K} y={(y - 11) * K} width={(x1 - x0 + 12) * K} height={22 * K} rx={5} fill="#000" />
+            <rect key={i} x={x0 * kq - 6 * E} y={y * kq - 11 * E} width={(x1 - x0) * kq + 12 * E} height={22 * E} rx={5} fill="#000" />
           ))}
         </mask>
       </defs>
       <rect x={0} y={66} width={SCREEN_W} height={H - 66} fill="rgba(10,5,5,0.66)" mask={`url(#m${id})`} opacity={an} />
       {zeilen.map(([y, x0, x1], i) => {
         const p = k(f, ab + 4 + i * 4, ab + 14 + i * 4, INOUT) * (1 - k(f, bis - 6, bis));
-        return <rect key={i} x={x0 * K} y={(y + 8.5) * K} width={(x1 - x0) * K * p} height={2.4 * K} rx={1.2} fill={F.hellrot} />;
+        return <rect key={i} x={x0 * kq} y={y * kq + 8.5 * E} width={(x1 - x0) * kq * p} height={2.4 * E} rx={1.2} fill={F.hellrot} />;
       })}
     </svg>
   );

@@ -1,7 +1,9 @@
 # Reels «Gleiche Frage»
 
-Stand 01.11.2026. Instagram-Reels, in denen Fynn dieselbe Frage einem Chatbot
+Stand 02.11.2026. Instagram-Reels, in denen Fynn dieselbe Frage einem Chatbot
 und Sniixx stellt — gedreht mit seinem eigenen Konto, geschnitten in Remotion.
+Folge 5 hat ihren eigenen Schnitt (`GleicheFrage.tsx`); ab Folge 1 schneidet
+`Schnitt.tsx` jede Folge aus ihren Daten, als langen Schnitt und als Kurzschnitt.
 Drehbuch, Spielregeln und Beschriftungen stehen im Postingplan (Instagram-
 Werkstatt, Datei «Beschriftungen-und-Drehbuch.txt»); hier steht, wie der
 Schnitt gebaut ist.
@@ -13,9 +15,10 @@ Schnitt gebaut ist.
 | Format | 1080×1920, 30 fps, H.264 + AAC, 28.0 s (Folge 5) |
 | Tempo | 128.57 BPM wie der Launch-Reel: ein Schlag 14 Bilder, jeder Schnitt auf einem Schlag |
 | Aufnahmen | `public/gleiche-frage/f<N>/` (a = Chatbot, b = Sniixx, c = App-Ansicht), **nicht versioniert**: echte Chats |
-| Daten je Folge | `src/gleiche-frage/folge<N>.ts`: Szenen, Posen der Handys, Zeitkarten, Zitate, Urteile, Markierungen, Cues. Bild und Ton lesen nur diese Datei |
-| Bausteine | `src/gleiche-frage/teile.tsx` (Telefon mit Aufnahme, Zitatkarte, Markierung, Urteil, Zeitraffer, VS) |
-| Ton | `ton/gleiche-frage.js`, gebaut mit `node ton/baue-ton.mjs --gleiche-frage=N` |
+| Daten je Folge | `src/gleiche-frage/folge<N>.ts` (Typ `Folge` in `folge.ts`): Szenen, Posen, Zeitkarten, Markierungen, Kamera, Urteile, Faktenkarten, Belege, Fazit. Bild und Ton lesen nur diese Datei. `folge<N>kurz.ts` = Kurzschnitt aus denselben Daten |
+| Aufnahmen ab Folge 1 | Originale per Kabel (1180×2556, `quelle.ts` ORIGINAL), umgewandelt mit `-bf 0 -g 15 -r 30` (ohne B-Frames: sonst findet Remotions Compositor einzelne Bilder nicht, «No frame found at position …») |
+| Bausteine | `src/gleiche-frage/teile.tsx` (Telefon mit Aufnahme oder Bildschirmfoto, Markierung, Urteil, Zeitraffer, VS), `Schnitt.tsx` (Haken, Bühne mit Kamera, Kopf, Faktenkarte, Fazit, Schluss) |
+| Ton | `ton/gleiche-frage.js` (Klänge der Bild-Ereignisse), ab Folge 1 `ton/gleiche-frage-signatur.js` (die Ton-Signatur der Serie): `node ton/baue-ton.mjs --gleiche-frage=1 --stil=signatur` |
 | Sicherheitszonen | oben 200 px frei, unten ab 1440 px nichts Wichtiges, rechts 140 px frei |
 
 ## Ablauf (Folge 5)
@@ -59,6 +62,44 @@ Schnitt gebaut ist.
   Collection legt. Die alte Musik (`ton/gleiche-frage.js` ohne Option) klingt wie der Launch-Reel
   (gleiche Instrumente, d-Moll) — Fynn: «haben wir schonmal verwendet».
 
+## Ab Folge 1: geschnitten nach der Recherche vom 02.11.2026
+
+Vier Rechercheure haben virale KI-Vergleiche und Lauf-Videos zerlegt (Husk «ChatGPT
+stoppt meine Meile» 9.9 Mio. Views, «fünf KIs, vier Fallschirme» 9.8 Mio., laufvivi
+«Apple Watch vs. Garmin» je rund 490'000 auf Deutsch). Was sie gemeinsam haben und
+was der Schnitt daraus macht:
+
+- **Die Lage ab Bild 0.** Kein Vorspann: die Frage als ruhiger Textkasten (dunkel auf
+  hell, wie ein Titel auf TikTok), beide Handys, wer antwortet, und unter den Handys je
+  ein wörtlicher Ausschnitt, der den Unterschied zeigt.
+- **Eine Frage, deren Antwort man prüfen kann**, und eine **Wendung**: Folge 1 die
+  Annahme des Chatbots («etwa 50 km pro Woche») gegen den Wert in der App (18.5 km,
+  Faktenkarte), Folge 4 zwei Zahlen (18,5 und 41 km), die beide stimmen.
+- **Je Antwort wenige markierte Zeilen auf dem echten Bildschirm**, kein scrollender
+  Textblock: die Kamera fährt heran (Zoom 1.6–2.0), der Rest ist abgedunkelt. Keine
+  nachgetippten Zitatkarten mehr — die echte Zeile ist glaubwürdiger.
+- **Kein Song.** Die grossen Beispiele laufen alle ohne Musik; ein Firmenkonto darf
+  Trend-Songs ohnehin nicht nutzen, und laut einer Studie zu 10'000 Marken-TikToks
+  (Paekivi/Karjus 2026) gehen Trend-Sounds mit weniger Likes einher. Stattdessen der
+  Ton-Schnitt: unter dem Chatbot tickt eine Uhr, die Wendung bremst das Band ab, mit
+  Sniixx kommt die **Signatur** (zwei Glocken, E6 und H6) und ein warmer Groove, im
+  Fazit fällt alles weg, am Ende kommt die Signatur noch einmal — in jeder Folge gleich.
+- **Hart enden, ohne Abspann:** Fazit, die Frage «Wer hat besser geantwortet?», dann
+  Zeichen, die nächste Frage der Serie und sniixx.com. Das Video endet auf dem letzten Bild.
+- **Zwei Schnitte je Folge:** der lange (25–27 s, Beweis in der App, Ziel: Speichern)
+  und der Kurzschnitt (14–15 s, je Antwort zwei Zeilen, harter Schnitt, Ziel: Teilen).
+- Eine Fassung «ohne Musik» je Schnitt (nur Klänge ohne Tonhöhe): darunter in Instagram
+  leise ein Titel der Sound Collection, auf TikTok einer aus der Commercial Music
+  Library — jeweils nur auf dieser Plattform, nie mit eingebrannter Musik hinüber.
+
+Noch offen und laut Recherche das Stärkste: **Fynns Stimme oder Gesicht in den ersten
+zwei Sekunden** («Gleiche Frage an einen Chatbot und an meinen Coach»). Zwei Sätze
+aufs Handy sprechen, der Schnitt legt sie auf die ersten Schläge.
+
+Fair bleiben gilt weiter (oben). Dazu: Was Fynn beim Chatbot anders getippt hat, steht
+offen im Bild (Folge 4: «letzte Woche»), und eine Faktenkarte ist kein Zitat, sondern
+ein Wert aus der App mit Quelle.
+
 ## Fallen
 
 - **`<Freeze>` kappt das Bild auf die Länge der Komposition.** Sekunde 52 einer
@@ -88,4 +129,11 @@ node ton/baue-ton.mjs --gleiche-frage=5          # die erste Musik (klingt wie d
 node ton/analyse.mjs --gleiche-frage=5           # LUFS, Spitze, Einschläge gegen die Cues
 node werkzeug/gleiche-frage.mjs 5 --standbilder=0,36,190,430,600,700,800
 node werkzeug/gleiche-frage.mjs 5 --video        # out/gleiche-frage-5.mp4 (Bild stumm, Ton über mischen.mjs)
+
+# Ab Folge 1: langer Schnitt (1) und Kurzschnitt (1kurz), Ton-Signatur und Fassung ohne Musik
+node ton/baue-ton.mjs --gleiche-frage=1 --stil=signatur --spitze=-1.0   # public/ton/gleiche-frage-1-signatur.wav
+node ton/baue-ton.mjs --gleiche-frage=1 --ohne-musik                    # public/ton/gleiche-frage-1-klaenge.wav
+node werkzeug/gleiche-frage.mjs 1 --video
+node werkzeug/mischen.mjs out/gleiche-frage-1.mp4 out/gleiche-frage-1-signatur.mp4 --ton=public/ton/gleiche-frage-1-signatur.wav
+node werkzeug/gleiche-frage.mjs 1kurz --video    # dasselbe mit 1kurz (folge1kurz.ts)
 ```

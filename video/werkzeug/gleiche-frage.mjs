@@ -17,8 +17,9 @@ const HIER = path.dirname(fileURLToPath(import.meta.url));
 const WURZEL = path.join(HIER, "..");
 const SHELL = "C:/Users/fynnz/AppData/Local/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-win64/chrome-headless-shell.exe";
 const args = process.argv.slice(2);
-const nr = args.find((a) => /^\d+$/.test(a)) ?? "5";
-const id = `GleicheFrage${nr}`;
+// "1" = langer Schnitt, "1kurz" = Kurzschnitt (folge1kurz.ts)
+const nr = args.find((a) => /^\d+(kurz)?$/.test(a)) ?? "5";
+const id = `GleicheFrage${nr.replace("kurz", "Kurz")}`;
 const standbilder = args.find((a) => a.startsWith("--standbilder="))?.slice(14).split(",").map(Number);
 const video = args.includes("--video");
 const bis = args.find((a) => a.startsWith("--bis="));

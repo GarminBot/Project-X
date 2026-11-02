@@ -187,6 +187,17 @@
         case "einschlag": w.einschlag(t, 1.2); if (MUSIK) w.stab(t, AKK.Dm.pad, 1.05); break;
         case "knopf": if (MUSIK) [74, 78, 81, 86].forEach((m, i) => w.glocke(t + i * 0.05, mtof(m), 0.5, sfx, 0.5)); else w.pop(t, 2, 0.9); break;
         case "bio": w.pop(t, 4, 0.9); if (MUSIK) w.glocke(t, mtof(93), 0.4, sfx, 0.5); break;
+        // Ab Folge 1: die Wendung (ein Wert aus der App gegen eine Annahme) bremst das Band ab, dann ein tiefer Schlag
+        case "fakt": {
+          const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.setValueAtTime(380, t); o.frequency.exponentialRampToValueAtTime(38, t + 0.36);
+          const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.setValueAtTime(2600, t); lp.frequency.exponentialRampToValueAtTime(180, t + 0.36);
+          const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.14, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.38);
+          an(o, lp, g, sfx); o.start(t); o.stop(t + 0.42);
+          w.einschlag(t + 0.34, 0.95);
+          break;
+        }
+        // Ab Folge 1: der Wechsel zu Sniixx. Ohne Musik nur ein Wisch (die Signatur hat eine Tonhöhe)
+        case "signatur": w.whoosh(t - 0.1, 0.42, 0.75, 1); if (!MUSIK) w.pop(t + 0.3, 3, 0.8); break;
         default: break;
       }
     }

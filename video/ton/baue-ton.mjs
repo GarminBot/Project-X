@@ -19,6 +19,7 @@ const reel = process.argv.includes("--reel");
 const folge = process.argv.find((a) => a.startsWith("--gleiche-frage="))?.slice(16);
 const ohneMusik = process.argv.includes("--ohne-musik");
 // --stil=dembow|phonk: ein eigener Song im Trend-Stil (ton/gleiche-frage-stile.js) -> gleiche-frage-5-dembow.wav
+// --stil=signatur: ab Folge 1 kein Song, sondern die Ton-Signatur der Serie (ton/gleiche-frage-signatur.js)
 const stil = process.argv.find((a) => a.startsWith("--stil="))?.slice(7);
 // Die Reels auf -1.6 dBFS Spitze: so liegen sie bei -14 LUFS (REEL.md); nur Klaenge leiser (-4), der Song liegt darueber
 const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (ohneMusik ? -4 : reel || folge ? -1.6 : -1.0));
@@ -60,7 +61,7 @@ await page.setContent("<!doctype html><html><body></body></html>");
 await page.addScriptTag({ path: path.join(HIER, "synth.js") });
 if (reel) await page.addScriptTag({ path: path.join(HIER, "reel.js") });
 if (folge) await page.addScriptTag({ path: path.join(HIER, "gleiche-frage.js") });
-if (folge && stil) await page.addScriptTag({ path: path.join(HIER, "gleiche-frage-stile.js") });
+if (folge && stil) await page.addScriptTag({ path: path.join(HIER, stil === "signatur" ? "gleiche-frage-signatur.js" : "gleiche-frage-stile.js") });
 const werte = await page.evaluate(async ({ cues, sekunden, opt }) => window.baue(cues, sekunden, opt), { cues, sekunden, opt });
 console.log(`gerendert: ${werte.sekunden.toFixed(2)} s, Spitze ${werte.peakDb.toFixed(2)} dBFS, RMS ${werte.rmsDb.toFixed(2)} dBFS (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 
