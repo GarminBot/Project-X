@@ -820,6 +820,13 @@
       "when": 1793528948194,
       "tag": "0117_essen_hinweise",
       "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1793658213216,
+      "tag": "0118_finanz_buchungen",
+      "breakpoints": true
     }
   ]
 }

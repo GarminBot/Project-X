@@ -4461,3 +4461,44 @@ export const instagramBeitraege = pgTable(
   },
   (t) => [index("instagram_beitraege_status").on(t.status)],
 );
+
+/**
+ * Eigene Buchungen fuer /admin/marketing/finanzen — was keine Schnittstelle
+ * kennt: Fixkosten (Vercel, Supabase, Domain, Apple, Claude-Abo …) und
+ * einmalige Kosten oder Einnahmen ausserhalb von Stripe.
+ *
+ * Was die App selbst weiss, steht NICHT hier: Abo-Zahlungen (marketing_zahlungen),
+ * Modell-, Agenten- und WhatsApp-Kosten (api_usage), Werbung (marketing_kosten).
+ * Wer eines davon zusaetzlich hier eintraegt, zaehlt es doppelt — die Seite
+ * sagt das beim Formular.
+ *
+ * Keine Spalte zeigt auf users: die Zeile ist Buchfuehrung des Betriebs und
+ * ueberlebt jede Kontoloeschung (kein Personenbezug, also auch nicht im
+ * Konto-Export).
+ */
+export const finanzBuchungen = pgTable(
+  "finanz_buchungen",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** einnahme | ausgabe */
+    richtung: text("richtung").notNull(),
+    /** "Vercel Pro", "Domain sniixx.com" … — höchstens 120 Zeichen. */
+    name: text("name").notNull(),
+    /** Schluessel aus FINANZ_KATEGORIEN (lib/finanzen.ts) — die Liste lebt im Code. */
+    kategorie: text("kategorie").notNull(),
+    /** In der kleinsten Einheit der Waehrung (Rappen bzw. Cent), immer > 0 — die Richtung sagt das Vorzeichen. */
+    betragRappen: integer("betrag_rappen").notNull(),
+    /** chf | usd | eur — umgerechnet mit dem Kurs aus den Marketing-Einstellungen. */
+    waehrung: text("waehrung").notNull().default("chf"),
+    /** einmalig | monatlich | jaehrlich */
+    rhythmus: text("rhythmus").notNull().default("einmalig"),
+    /** Der Tag der (ersten) Buchung. */
+    datum: date("datum").notNull(),
+    /** Letzter Tag, an dem eine wiederkehrende Buchung noch faellt — NULL heisst: laeuft. */
+    bis: date("bis"),
+    notiz: text("notiz"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("finanz_buchungen_datum").on(t.datum)],
+);
