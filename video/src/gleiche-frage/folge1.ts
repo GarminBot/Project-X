@@ -28,7 +28,8 @@ const SNIIXX_GRUND = "#181010";
 
 export const FOLGE1: Folge = {
   nr: 1,
-  dachzeile: "Gleiche Frage · Folge 1",
+  // Ohne Nummer: gepostet wird in anderer Reihenfolge als gedreht (1, 4, 5, 2, 3)
+  dachzeile: "Gleiche Frage",
   frage: "Was steht|nächste Woche an?",
   frageKurz: "«Was steht nächste Woche an?»",
   hinweis: "Gefilmt am So 1.11.2026 · Fynns eigenes Konto",
@@ -77,10 +78,12 @@ export const FOLGE1: Folge = {
         [226, 57.5], // Zeitraffer bis zum letzten Satz (13.5 s in 0.4 s, angeschrieben)
       ],
       // Die Fusszeile mit dem Namen der App steht erst unter der fertigen Antwort (ab 57 s)
-      flecken: [{ x: 36, y: 2136, b: 820, h: 66, farbe: CHATBOT_GRUND, ab: 214 }],
+      // Im Zeitraffer rutscht sie von unten herein: ab 55.5 s Quelle (Bild 222) ein höherer Streifen
+      flecken: [{ x: 36, y: 2096, b: 820, h: 120, farbe: CHATBOT_GRUND, ab: 222 }],
       stellen: [
-        // «Einen Plan für nächste Woche hatten wir auch noch nicht gemacht.» (44.0 s)
-        { ab: 126, bis: 166, zeilen: [[803.5, 766, 1104], [879.5, 50, 1053], [966.5, 51, 264]] },
+        // «Garmin verlangt weiterhin die Zwei-Faktor-Bestätigung, deshalb habe ich keine geplanten Workouts von dort.
+        // Einen Plan für nächste Woche hatten wir auch noch nicht gemacht.» (44.0 s) — mit dem Grund, den er selbst nennt
+        { ab: 124, bis: 170, zeilen: [[640.5, 50, 1087], [722.5, 49, 901], [803.5, 51, 1104], [879.5, 50, 1053], [966.5, 51, 264]] },
         // «Ich gehe dabei davon aus, dass du im Moment etwa 50 km pro Woche läufst» (44.0 s)
         { ab: 164, bis: 214, zeilen: [[1048.5, 793, 991], [1127, 50, 1112], [1211, 50, 534]] },
         // «Das ergibt ungefähr 57–60 km Laufen» (57.5 s)
@@ -105,15 +108,16 @@ export const FOLGE1: Folge = {
         stellen: [
           // «Entlastungswoche, komplett ohne Fussball. Sieben Einheiten, rund 5 Stunden — alle locker:» (22.5 s)
           { ab: 312, bis: 414, zeilen: [[830.5, 93, 896], [894, 91, 837], [959, 93, 215]] },
-          // «Keine Schwelle, keine HIT. Das ist Absicht: der Block ist zu Ende, du sammelst Erholung und startest am 09.11. den Aufbau Richtung Gippingen mit mehr Umfang.» (35.0 s)
-          { ab: 436, bis: 512, zeilen: [[1003.5, 93, 879], [1072, 92, 741], [1139.5, 93, 888], [1204, 93, 795]] },
+          // «Keine Schwelle, keine HIT. Das ist Absicht: der Block ist zu Ende, du sammelst Erholung und startest am 09.11. den Aufbau» (35.0 s)
+          // Die Zeile danach («Richtung Gippingen …», ein Ort) bleibt unmarkiert (Spielregel 5: nichts Privates hervorheben)
+          { ab: 436, bis: 512, zeilen: [[1003.5, 93, 879], [1072, 92, 741], [1139.5, 93, 888]] },
         ],
       },
       {
         datei: "gleiche-frage/f1/c.mp4", quelle: ORIGINAL,
-        spur: [[518, 4.4], [548, 5.4]], // Echtzeit; ab 5.0 s steht die Liste
-        // Das Typ-Kürzel «[strength_training]» im Titel vom Do 05.11. (ein Anzeigefehler der App, seit 30.10. behoben) deckt ein Fleck ab
-        flecken: [{ x: 276, y: 1446, b: 340, h: 46, farbe: SNIIXX_GRUND }],
+        // Echtzeit ab 4.75 s: davor steht oben halb verdeckt ein Ortsname aus der Woche davor (Spielregel 5); ab 5.0 s steht die Liste.
+        // Das Typ-Kürzel «[strength_training]» im Titel vom Do 05.11. bleibt sichtbar: ein Anzeigefehler von Sniixx, nicht wegretuschiert.
+        spur: [[518, 4.75], [539, 5.45]],
         rahmen: [
           { ab: 548, x: 640, y: 466, b: 440, h: 64, text: "wie im Chat", art: "wert" },
           { ab: 556, x: 14, y: 590, b: 1152, h: 186, text: "locker", art: "locker" },
@@ -147,8 +151,8 @@ export const FOLGE1: Folge = {
   kamera: [
     { f: 0, x: 540, y: 960, zoom: 1 },
     { f: 124, x: 540, y: 960, zoom: 1 },
-    { f: 136, x: 490, y: 785, zoom: 1.7 }, // «Einen Plan für nächste Woche …»
-    { f: 162, x: 490, y: 785, zoom: 1.7 },
+    { f: 136, x: 490, y: 744, zoom: 1.7 }, // «Garmin verlangt … Einen Plan für nächste Woche …»
+    { f: 162, x: 490, y: 744, zoom: 1.7 },
     { f: 172, x: 490, y: 904, zoom: 1.7 }, // «… etwa 50 km pro Woche läufst»
     { f: 212, x: 490, y: 904, zoom: 1.7 },
     { f: 222, x: 540, y: 960, zoom: 1 },
@@ -165,7 +169,7 @@ export const FOLGE1: Folge = {
     { f: 506, x: 450, y: 892, zoom: 2.0 },
     { f: 518, x: 540, y: 960, zoom: 1 },
   ],
-  beweisKopf: { ab: 518, text: "Und im Plan: *dieselbe Woche.*" },
+  beweisKopf: { ab: 518, text: "Und im Plan: dieselbe Woche." },
   zaehler: { ab: 600, text: "Entlastungswoche: 6× locker · 1× Kraft", y: 392 },
   fazit: [
     { ab: 618, text: "Der Chatbot:", groesse: 56, farbe: "grau", y: 520 },

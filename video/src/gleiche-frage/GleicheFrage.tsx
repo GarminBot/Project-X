@@ -7,7 +7,7 @@ import { Wortmarke } from "../bausteine/Wortmarke";
 import { Zeichen } from "../bausteine/Zeichen";
 import { F, INOUT, SCHLAG, SCHRIFT } from "../marke";
 import {
-  ENDE, FAZIT, FLECK, FRAGE, FRAGE_KURZ, PLAN_KOPF, POSEN, SPUREN, STELLEN, STEMPEL, von, ZAEHLER, ZEILEN, ZEITRAFFER, ZITATE,
+  ENDE, FAZIT, FRAGE, FRAGE_KURZ, PLAN_KOPF, POSEN, SPUREN, STELLEN, STEMPEL, von, ZAEHLER, ZEILEN, ZEITRAFFER, ZITATE,
 } from "./folge5";
 import { pumpe } from "./takt";
 import { aufBild, Etikett, k, K, Leuchten, Markierung, pose, Telefon, Urteil, Vs, Zeitraffer, Zitatkarte } from "./teile";
@@ -81,10 +81,9 @@ const Buehne: React.FC<{ f: number }> = ({ f }) => {
   );
 };
 
-/** Auf dem Plan: der Fleck über dem Typ-Kürzel und die Rahmen um die Tage (Bildschirm-Koordinaten). */
+/** Auf dem Plan: die Rahmen um die Tage (Bildschirm-Koordinaten). Das Typ-Kürzel im Titel vom Do bleibt sichtbar (Anzeigefehler von Sniixx, nicht wegretuschiert). */
 const PlanUeber: React.FC<{ f: number }> = ({ f }) => (
   <>
-    <div style={{ position: "absolute", left: FLECK.x * K, top: FLECK.y * K, width: FLECK.b * K, height: FLECK.h * K, background: FLECK.farbe }} />
     {ZEILEN.map((z, i) => {
       const p = k(f, z.ab, z.ab + 8, SCHLAG);
       if (p <= 0) return null;
@@ -113,7 +112,7 @@ const Haken: React.FC<{ f: number }> = ({ f }) => {
   return (
     <AbsoluteFill>
       <div style={{ position: "absolute", left: 80, top: 214, opacity: 1 - weg, transform: `translateY(${-weg * 60}px)` }}>
-        <Dachzeile text="Gleiche Frage · Folge 5" start={-20} groesse={30} />
+        <Dachzeile text="Gleiche Frage" start={-20} groesse={30} />
       </div>
       <div style={{ position: "absolute", left: 80, top: 266, opacity: 1 - weg, transform: `translateY(${-weg * 90}px) scale(${puls})`, transformOrigin: "0 50%" }}>
         <Zeile text={FRAGE} start={-60} groesse={96} zeilenhoehe={1.0} />

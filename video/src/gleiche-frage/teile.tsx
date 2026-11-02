@@ -67,9 +67,9 @@ export const Telefon: React.FC<{
 }> = ({ f, keys, zeit, status, schirme, ueberAlles }) => {
   const p = pose(keys, f);
   const q = pose(keys, f - 1);
-  // Bewegungsunschaerfe aus der Geschwindigkeit
+  // Bewegungsunschaerfe aus der Geschwindigkeit; ein Sprung ueber mehr als 300 px ist ein harter Schnitt, keine Bewegung
   const tempo = Math.hypot(p.cx - q.cx, p.top - q.top);
-  const unschaerfe = Math.min(14, tempo / 9) + p.blur;
+  const unschaerfe = (tempo > 300 ? 0 : Math.min(14, tempo / 9)) + p.blur;
   // Ausserhalb des Bildes oder unsichtbar: gar nicht zeichnen (spart das Dekodieren)
   if (p.o <= 0.005 || p.cx + p.w / 2 < -40 || p.cx - p.w / 2 > 1120) return null;
   return (
@@ -130,6 +130,40 @@ export const Markierung: React.FC<{ f: number; ab: number; bis: number; zeilen: 
         const p = k(f, ab + 4 + i * 4, ab + 14 + i * 4, INOUT) * (1 - k(f, bis - 6, bis));
         return <rect key={i} x={x0 * kq} y={y * kq + 8.5 * E} width={(x1 - x0) * kq * p} height={2.4 * E} rx={1.2} fill={F.hellrot} />;
       })}
+    </svg>
+  );
+};
+
+/**
+ * Mehrere markierte Stellen auf einem Bildschirm mit EINER Abdunkelung: jede
+ * Stelle hellt ihre Zeilen in der gemeinsamen Maske auf. Als getrennte
+ * Markierungen dunkelten sie sich gegenseitig ab (gemessen 02.11.: «57–60 km
+ * Laufen» fiel von Helligkeit 250 auf 89, sobald «Schreib mir …» dazukam).
+ */
+export const Markierungen: React.FC<{
+  f: number; id: string; quelle?: Quelle;
+  stellen: readonly { ab: number; bis: number; zeilen: readonly (readonly [number, number, number])[] }[];
+}> = ({ f, stellen, id, quelle = WHATSAPP }) => {
+  const an = stellen.map((x) => k(f, x.ab, x.ab + 8) * (1 - k(f, x.bis - 6, x.bis)));
+  const dunkel = Math.max(0, ...an);
+  if (dunkel <= 0) return null;
+  const kq = kFuer(quelle);
+  const H = quelle.h * kq;
+  return (
+    <svg width={SCREEN_W} height={H} style={{ position: "absolute", left: 0, top: 0, overflow: "visible" }}>
+      <defs>
+        <mask id={`m${id}`}>
+          <rect x={0} y={0} width={SCREEN_W} height={H} fill="#fff" />
+          {stellen.map((x, si) => (an[si] > 0 ? x.zeilen.map(([y, x0, x1], i) => (
+            <rect key={`${si}-${i}`} x={x0 * kq - 6 * E} y={y * kq - 11 * E} width={(x1 - x0) * kq + 12 * E} height={22 * E} rx={5} fill="#000" fillOpacity={an[si] / dunkel} />
+          )) : null))}
+        </mask>
+      </defs>
+      <rect x={0} y={66} width={SCREEN_W} height={H - 66} fill="rgba(10,5,5,0.66)" mask={`url(#m${id})`} opacity={dunkel} />
+      {stellen.map((x, si) => x.zeilen.map(([y, x0, x1], i) => {
+        const p = k(f, x.ab + 4 + i * 4, x.ab + 14 + i * 4, INOUT) * (1 - k(f, x.bis - 6, x.bis));
+        return p > 0 ? <rect key={`u${si}-${i}`} x={x0 * kq} y={y * kq + 8.5 * E} width={(x1 - x0) * kq * p} height={2.4 * E} rx={1.2} fill={F.hellrot} /> : null;
+      }))}
     </svg>
   );
 };

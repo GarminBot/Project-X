@@ -79,10 +79,10 @@ export const FOLGE4KURZ: Folge = {
     { f: 356, x: 490, y: 1240, zoom: 1.5 },
     { f: 366, x: 540, y: 960, zoom: 1 },
   ],
-  beweisKopf: { ab: 294, text: "In der App: *beides stimmt.*" },
+  beweisKopf: { ab: 294, text: "In der App: beides stimmt." },
   zaehler: { ab: 318, text: "18.5 + 16.8 + 5.3 = 40.6 km", y: 392 },
   fazit: [
-    { ab: 366, text: "Zählen:", groesse: 64, farbe: "grau", y: 560 },
+    { ab: 366, text: "Diese Woche zählen:", groesse: 60, farbe: "grau", y: 560 },
     { ab: 372, text: "beide richtig.", groesse: 104, y: 640 },
   ],
   ende: { ab: 420, knopf: 99999, bio: 426, frage: "Wer hat besser geantwortet?", frageAb: 392, frageY: 860 },

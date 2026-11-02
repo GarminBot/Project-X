@@ -28,11 +28,14 @@ const SNIIXX_GRUND = "#181010";
 
 export const FOLGE4: Folge = {
   nr: 4,
-  dachzeile: "Gleiche Frage · Folge 4",
+  // Ohne Nummer: gepostet wird in anderer Reihenfolge als gedreht (1, 4, 5, 2, 3)
+  dachzeile: "Gleiche Frage",
   frage: "Wie viele Kilometer|waren es diese Woche?",
-  frageKurz: "«Wie viele Kilometer waren es diese Woche?»",
+  // In Guillemets steht, was getippt wurde (bei Sniixx «Wieviele km waren es diese woche?»)
+  frageKurz: "«Wieviele km waren es diese Woche?»",
   hinweis: "Gefilmt am So 1.11.2026 · Fynns eigenes Konto",
-  kopfHinweis: { chatbot: "Getippt: «letzte Woche» · er rechnet mit 26.10.–1.11." },
+  hakenHinweis: "Chatbot: «letzte Woche» getippt, er meint 26.10.–1.11.",
+  kopfHinweis: { chatbot: "Getippt: «letzte Woche» · er meint 26.10.–1.11." },
   teaser: {
     chatbot: "… bist du 18,5 km gelaufen …",
     sniixx: "41 km diese Woche …",
@@ -100,8 +103,9 @@ export const FOLGE4: Folge = {
         stellen: [
           // «41 km diese Woche, verteilt auf 7 Einheiten und 423 Minuten.»
           { ab: 332, bis: 404, zeilen: [[880.5, 91, 885], [944.5, 93, 411]] },
-          // «Damit steht die Woche gut da, und ab morgen geht das Volumen in der Entlastungswoche bewusst runter.»
-          { ab: 414, bis: 512, zeilen: [[1343.5, 93, 785], [1409.5, 93, 694], [1475.5, 93, 732]] },
+          // «… ab morgen geht das Volumen in der Entlastungswoche bewusst runter.» Erst ab «ab»: «Damit steht die Woche
+          // gut da» bezieht sich auf den Satz davor («bisher höchster Wert … rein laufend 15–39 km»), und der stimmt nicht
+          { ab: 414, bis: 512, zeilen: [[1343.5, 742, 785], [1409.5, 93, 694], [1475.5, 93, 732]] },
         ],
       },
       {
@@ -150,16 +154,18 @@ export const FOLGE4: Folge = {
     { f: 506, x: 450, y: 1041, zoom: 2.0 },
     { f: 518, x: 540, y: 960, zoom: 1 },
   ],
-  beweisKopf: { ab: 518, text: "Und in der App: *dieselben Zahlen.*" },
+  beweisKopf: { ab: 518, text: "Und in der App: dieselben Zahlen." },
   zaehler: { ab: 612, text: "18.5 + 16.8 + 5.3 = 40.6 km", y: 392 },
+  // Beide Seiten mit ihrem Plus (Prüfer 02.11.): der Chatbot schlüsselt nach Sportart auf, Sniixx kennt die Woche danach
   fazit: [
-    { ab: 660, text: "Zählen:", groesse: 64, farbe: "grau", y: 520 },
-    { ab: 666, text: "beide richtig.", groesse: 104, y: 600 },
-    { ab: 700, text: "Sniixx weiss dazu,|*was ab morgen kommt.*", groesse: 76, y: 790 },
+    { ab: 660, text: "Diese Woche zählen:", groesse: 60, farbe: "grau", y: 500 },
+    { ab: 666, text: "beide richtig.", groesse: 104, y: 572 },
+    { ab: 698, text: "Der Chatbot schlüsselt auf,", groesse: 60, y: 760 },
+    { ab: 706, text: "*Sniixx weiss, was ab|morgen kommt.*", groesse: 72, y: 836 },
   ],
   ende: {
     ab: 770, knopf: 778, bio: 790,
-    frage: "Wer hat besser geantwortet?", frageAb: 734, frageY: 1040,
+    frage: "Wer hat besser geantwortet?", frageAb: 734, frageY: 1060,
     naechste: "«Warum soll ich so viel locker laufen?»",
   },
 };

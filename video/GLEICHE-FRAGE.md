@@ -96,9 +96,26 @@ Noch offen und laut Recherche das Stärkste: **Fynns Stimme oder Gesicht in den 
 zwei Sekunden** («Gleiche Frage an einen Chatbot und an meinen Coach»). Zwei Sätze
 aufs Handy sprechen, der Schnitt legt sie auf die ersten Schläge.
 
-Fair bleiben gilt weiter (oben). Dazu: Was Fynn beim Chatbot anders getippt hat, steht
-offen im Bild (Folge 4: «letzte Woche»), und eine Faktenkarte ist kein Zitat, sondern
-ein Wert aus der App mit Quelle.
+Fair bleiben gilt weiter (oben). Dazu, nach der unabhängigen Prüfung vom 02.11.:
+
+- Was Fynn beim Chatbot anders getippt hat, steht **schon im Haken** offen (Folge 4:
+  «letzte Woche», Chip unter der Frage) und noch einmal im Kopf, solange er antwortet.
+- Eine Faktenkarte ist kein Zitat, sondern ein Wert aus der App mit Quelle. Wer ihn gegen
+  eine Annahme des Chatbots stellt, markiert auch, was der Chatbot selbst dazu sagt (Folge 1:
+  sein Grund «Garmin verlangt die Zwei-Faktor-Bestätigung» und seine Bitte um den echten
+  Umfang) — auch im Kurzschnitt.
+- Eine Markierung beginnt nicht mitten in einem Satz, der sich auf einen falschen Satz davor
+  bezieht (Folge 4: erst ab «ab morgen», nicht ab «Damit steht die Woche gut da»).
+- **Keine Retusche an Sniixx:** ein Anzeigefehler bleibt sichtbar (das Typ-Kürzel im Plan,
+  auch in Folge 5 seit 02.11.). Abgedeckt wird nur der Name des Chatbots.
+- **Ton ohne Wertung:** beide Teile gleich laut (höchstens 1 dB Unterschied), keine tickende
+  Uhr unter dem Chatbot (in Folge 4 antwortete er schneller). Unterschied nur in der Klangfarbe.
+- Bestätigungen (ein Beleg stimmt) in Grün wie die Urteile, nie in Rot.
+- Orte und Namen nicht markieren (Spielregel 5); eine Aufnahme setzt so ein, dass oben kein
+  Ortsname aus der Woche davor hereinragt (Folge 1, /plan ab 4.75 s).
+- **Ohne Nummer im Bild** («Gleiche Frage»): gepostet wird in anderer Reihenfolge als gedreht.
+  Am Ende steht die Frage der nächsten geposteten Folge — ändert sich die Reihenfolge, den
+  Schluss anpassen.
 
 ## Fallen
 

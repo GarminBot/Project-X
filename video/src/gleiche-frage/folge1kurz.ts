@@ -11,7 +11,7 @@
 import { cuesAus, dauer, type Folge } from "./folge.ts";
 import { FOLGE1 } from "./folge1.ts";
 
-const [chatPlan, chat50, chat60] = FOLGE1.chatbot.schirm.stellen ?? [];
+const [chatPlan, chat50, chat60, chatFrage] = FOLGE1.chatbot.schirm.stellen ?? [];
 const [sniixxLocker, sniixxAbsicht] = FOLGE1.sniixx.schirme[0].stellen ?? [];
 const nach = (s: NonNullable<typeof chatPlan>, ab: number, bis: number) => ({ ...s, ab, bis });
 void chatPlan;
@@ -57,8 +57,9 @@ export const FOLGE1KURZ: Folge = {
         [128, 44.0],
         [136, 57.5], // Zeitraffer bis zum letzten Satz (angeschrieben)
       ],
-      flecken: [{ x: 36, y: 2136, b: 820, h: 66, farbe: "#151515", ab: 128 }],
-      stellen: [nach(chat50, 60, 128), nach(chat60, 140, 182)],
+      flecken: [{ x: 36, y: 2096, b: 820, h: 120, farbe: "#151515", ab: 134 }],
+      // Zur Annahme gehört seine eigene Bitte um den echten Umfang (Prüfer 02.11.: sonst wirkt er sorgloser, als er war)
+      stellen: [nach(chat50, 60, 128), { ...nach(chat60, 140, 182), zeilen: [...chat60.zeilen, ...chatFrage.zeilen] }],
     },
   },
   sniixx: {
@@ -81,8 +82,8 @@ export const FOLGE1KURZ: Folge = {
     { f: 126, x: 490, y: 904, zoom: 1.7 },
     { f: 134, x: 540, y: 960, zoom: 1 },
     { f: 138, x: 540, y: 960, zoom: 1 },
-    { f: 148, x: 490, y: 1030, zoom: 1.7 }, // «Das ergibt ungefähr 57–60 km Laufen»
-    { f: 181, x: 490, y: 1030, zoom: 1.7 },
+    { f: 148, x: 490, y: 1100, zoom: 1.6 }, // «Das ergibt ungefähr 57–60 km Laufen», «Schreib mir deinen tatsächlichen Wochenumfang»
+    { f: 181, x: 490, y: 1100, zoom: 1.6 },
     { f: 182, x: 450, y: 790, zoom: 2.0 }, // harter Schnitt auf «Entlastungswoche … alle locker»
     { f: 248, x: 450, y: 790, zoom: 2.0 },
     { f: 256, x: 540, y: 960, zoom: 1 },

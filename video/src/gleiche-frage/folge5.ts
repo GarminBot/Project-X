@@ -151,9 +151,8 @@ export const ZEILEN: Zeile[] = [
   { y0: 608, y1: 689, mitte: 648.5, ab: 595, art: "locker" },
   { y0: 689, y1: 786, mitte: 737.5, ab: 602, art: "locker" },
 ];
-/** Das Typ-Kürzel «[strength_training]» im Titel vom Do 05.11. (ein Anzeigefehler der App) deckt ein Fleck im Grund der Zeile ab. */
-// Schrift gemessen bei x 92–199, y 483–495; Grund ringsum #160f0e.
-export const FLECK = { x: 88, y: 478, b: 117, h: 21, farbe: "#160f0e" };
+// Das Typ-Kürzel «[strength_training]» im Titel vom Do 05.11. ist ein Anzeigefehler von Sniixx. Bis 02.11. deckte ihn
+// ein Fleck ab; der Prüfer fand das zu Recht geschönt (Sniixx sähe besser aus als in der Aufnahme). Er bleibt sichtbar.
 
 // Die Woche stand schon vor der Frage (Entlastungswoche, «vom Coach geplant bis 15.11.»): deshalb
 // «Und im Plan», nicht «danach», und der Zähler nennt die Entlastungswoche.

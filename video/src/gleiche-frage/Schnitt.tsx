@@ -8,12 +8,14 @@ import { Zeichen } from "../bausteine/Zeichen";
 import { F, INOUT, SCHLAG, SCHRIFT } from "../marke";
 import { type Folge, type Kamera, type Rahmen, type Schirm, von, VS_AB } from "./folge";
 import { pumpe } from "./takt";
-import { aufBild, Etikett, k, kFuer, Leuchten, Markierung, ohneUmbruchInZahlen, pose, Telefon, Urteil, Vs, Zeitraffer, Zitatkarte } from "./teile";
+import { aufBild, Etikett, k, kFuer, Leuchten, Markierungen, ohneUmbruchInZahlen, pose, Telefon, Urteil, Vs, Zeitraffer, Zitatkarte } from "./teile";
 
 /** Papier und Tinte der hellen Fassung (Faktenkarten stehen hell, damit sie kein Zitat sind). */
 const PAPIER = "#faf7f6";
 const TINTE_HELL = "#1c1414";
 const GRAU_HELL = "#6b5a57";
+/** Gruen der Urteile (Emerald), fuer alles, was bestaetigt. */
+const GRUEN = "#34d399";
 
 /**
  * Ein Reel «Gleiche Frage» ab Folge 1 (GLEICHE-FRAGE.md), ganz aus den Daten
@@ -63,7 +65,7 @@ const SchirmUeber: React.FC<{ f: number; schirm: Schirm; id: string; rahmenWeg: 
       {(schirm.flecken ?? []).map((x, i) => (f >= (x.ab ?? -1e6) && f <= (x.bis ?? 1e6) ? (
         <div key={`f${i}`} style={{ position: "absolute", left: x.x * kq, top: x.y * kq, width: x.b * kq, height: x.h * kq, background: x.farbe }} />
       ) : null))}
-      {(schirm.stellen ?? []).map((x, i) => <Markierung key={`s${i}`} f={f} ab={x.ab} bis={x.bis} zeilen={x.zeilen} id={`${id}${i}`} quelle={schirm.quelle} />)}
+      {schirm.stellen?.length ? <Markierungen f={f} stellen={schirm.stellen} id={id} quelle={schirm.quelle} /> : null}
       {(schirm.rahmen ?? []).map((r, i) => <RahmenIm key={`r${i}`} f={f} r={r} kq={kq} weg={rahmenWeg} />)}
     </>
   );
@@ -74,11 +76,13 @@ const RahmenIm: React.FC<{ f: number; r: Rahmen; kq: number; weg: number }> = ({
   const p = k(f, r.ab, r.ab + 8, SCHLAG);
   if (p <= 0) return null;
   const kraft = r.art === "kraft";
+  const wert = r.art === "wert";
   return (
     <div
       style={{
         position: "absolute", left: r.x * kq, top: r.y * kq, width: r.b * kq, height: r.h * kq, borderRadius: 9,
-        border: `2px solid ${kraft ? F.tick : F.hellrot}`, background: kraft ? "rgba(255,255,255,0.03)" : "rgba(255,90,79,0.07)",
+        // Ein Beleg, der stimmt, ist eine Bestaetigung: Gruen wie die Urteile (Rot heisst nie gut)
+        border: `2px solid ${kraft ? F.tick : wert ? GRUEN : F.hellrot}`, background: kraft ? "rgba(255,255,255,0.03)" : wert ? "rgba(52,211,153,0.07)" : "rgba(255,90,79,0.07)",
         opacity: p * (1 - weg), transform: `scale(${1.04 - 0.04 * p})`,
       }}
     >
@@ -126,7 +130,7 @@ const Buehne: React.FC<{ fo: Folge; f: number }> = ({ fo, f }) => {
           <div key={i} style={{ position: "absolute", left: pt.x + 22, top: pt.y - 26, opacity: p * da * (1 - fazitWeg), transform: `translateX(${(1 - p) * 40}px) scale(${0.8 + 0.2 * p})`, transformOrigin: "0 50%" }}>
             <span style={{
               fontSize: 30, fontWeight: 700, padding: "8px 18px", borderRadius: 999, whiteSpace: "nowrap",
-              ...(r.art === "kraft" ? { background: F.flaeche2, color: F.grau, border: `1.5px solid ${F.regel}` } : { background: wert ? "rgba(26,15,14,0.95)" : F.toenung, color: F.tinte, border: `1.5px solid ${F.hellrot}` }),
+              ...(r.art === "kraft" ? { background: F.flaeche2, color: F.grau, border: `1.5px solid ${F.regel}` } : wert ? { background: "rgba(8,32,20,0.94)", color: "#d1fae5", border: `1.5px solid ${GRUEN}` } : { background: F.toenung, color: F.tinte, border: `1.5px solid ${F.hellrot}` }),
             }}>{r.text}</span>
           </div>
         );
@@ -142,7 +146,8 @@ const Haken: React.FC<{ fo: Folge; f: number }> = ({ fo, f }) => {
   const puls = 1 + pumpe(f) * (Math.floor(f / 14) % 4 === 0 ? 0.045 : 0.03) * (1 - weg);
   // Wer antwortet und der Ausschnitt stehen ab Bild 0: in der ersten Sekunde ist die Lage klar (Recherche 02.11.)
   const etikett = 1 - k(f, von(fo, "chatbot") - 20, von(fo, "chatbot") - 8, INOUT);
-  const teaser = (1 - k(f, von(fo, "chatbot") - 20, von(fo, "chatbot") - 8, INOUT)) * k(f, 8, 18, SCHLAG);
+  // Die Ausschnitte stehen so lange wie moeglich (Pruefer 02.11.: vorher nur 1.1 s bei rund 40 Woertern im Haken)
+  const teaser = (1 - k(f, von(fo, "chatbot") - 10, von(fo, "chatbot") - 2, INOUT)) * k(f, 4, 12, SCHLAG);
   return (
     <AbsoluteFill>
       <div style={{ position: "absolute", left: 80, top: 214, opacity: 1 - weg, transform: `translateY(${-weg * 60}px)` }}>
@@ -155,14 +160,17 @@ const Haken: React.FC<{ fo: Folge; f: number }> = ({ fo, f }) => {
         </div>
       </div>
       {fo.hinweis ? (
-        <div style={{ position: "absolute", left: 84, top: 548, fontSize: 26, fontWeight: 600, color: F.grau, opacity: 1 - weg, whiteSpace: "nowrap" }}>{fo.hinweis}</div>
+        <div style={{ position: "absolute", left: 84, top: 538, fontSize: 26, fontWeight: 600, color: F.grau, opacity: 1 - weg, whiteSpace: "nowrap" }}>{fo.hinweis}</div>
+      ) : null}
+      {fo.hakenHinweis ? (
+        <div style={{ position: "absolute", left: 80, top: 582, opacity: 1 - weg, fontSize: 28, fontWeight: 700, color: F.tinte, background: "rgba(43,30,28,0.96)", border: `1.5px solid ${F.regel}`, borderRadius: 999, padding: "6px 18px", whiteSpace: "nowrap" }}>{fo.hakenHinweis}</div>
       ) : null}
       {[
         { cx: 268, text: "Chatbot", zusatz: "so, wie Fynn ihn nutzt", grund: F.flaeche2, farbe: F.tinteWeich, seite: "chatbot" as const },
         { cx: 732, text: "Sniixx Coach", zusatz: "Fynns eigenes Konto", grund: F.rot, farbe: F.weiss, seite: "sniixx" as const },
       ].map((e) => (
         <React.Fragment key={e.text}>
-          <div style={{ position: "absolute", left: e.cx, top: 636, transform: `translateX(-50%) translateY(${(1 - etikett) * 20}px)`, opacity: etikett, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
+          <div style={{ position: "absolute", left: e.cx, top: 648, transform: `translateX(-50%) translateY(${(1 - etikett) * 20}px)`, opacity: etikett, display: "flex", flexDirection: "column", alignItems: "center", gap: 8 }}>
             <span style={{ fontSize: 30, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: e.farbe, background: e.grund, padding: "10px 22px", borderRadius: 999, whiteSpace: "nowrap" }}>{e.text}</span>
             <span style={{ fontSize: 26, fontWeight: 600, color: F.grau, whiteSpace: "nowrap" }}>{e.zusatz}</span>
           </div>
@@ -196,7 +204,7 @@ const Kopf: React.FC<{ fo: Folge; f: number }> = ({ fo, f }) => {
   return (
     <AbsoluteFill style={{ opacity: da }}>
       {/* Wenn die Kamera aufs Handy fährt, steht der Kopf auf einem dunklen Verlauf */}
-      <div style={{ position: "absolute", left: 0, top: 0, width: 1080, height: 430, background: `linear-gradient(180deg, ${F.russTief} 0%, ${F.russTief} 62%, rgba(18,10,9,0) 100%)` }} />
+      <div style={{ position: "absolute", left: 0, top: 0, width: 1080, height: 470, background: `linear-gradient(180deg, ${F.russTief} 0%, ${F.russTief} 74%, rgba(18,10,9,0) 100%)` }} />
       <div style={{ position: "absolute", left: 80, top: 204, fontSize: 40, fontWeight: 700, color: F.tinte, letterSpacing: "-0.015em", opacity: frage, whiteSpace: "nowrap" }}>
         {fo.frageKurz}
       </div>
@@ -204,12 +212,19 @@ const Kopf: React.FC<{ fo: Folge; f: number }> = ({ fo, f }) => {
         <Zeile text={fo.beweisKopf.text} start={B + 4} groesse={40} gewicht={700} stagger={1.4} dauer={12} laufweite={-0.015} />
       </div>
       {chatbot > 0 && <Etikett text="Chatbot" farbe={F.tinteWeich} grund={F.flaeche2} o={chatbot} zusatz="so, wie Fynn ihn nutzt" />}
-      {chatbot > 0 && fo.kopfHinweis?.chatbot ? <div style={{ position: "absolute", left: 160, top: 330, fontSize: 26, fontWeight: 600, color: F.grau, opacity: chatbot, whiteSpace: "nowrap" }}>{fo.kopfHinweis.chatbot}</div> : null}
-      {sniixx > 0 && fo.kopfHinweis?.sniixx ? <div style={{ position: "absolute", left: 160, top: 330, fontSize: 26, fontWeight: 600, color: F.grau, opacity: sniixx * frage, whiteSpace: "nowrap" }}>{fo.kopfHinweis.sniixx}</div> : null}
+      {chatbot > 0 && fo.kopfHinweis?.chatbot ? <HinweisChip text={fo.kopfHinweis.chatbot} o={chatbot} /> : null}
+      {sniixx > 0 && fo.kopfHinweis?.sniixx ? <HinweisChip text={fo.kopfHinweis.sniixx} o={sniixx * frage} /> : null}
+      {/* Auch auf Plan, Dashboard und Analyse stehen Fynns echte Daten (Spielregel 5) */}
+      {plan > 0 ? <div style={{ position: "absolute", left: 80, top: 262, fontSize: 26, fontWeight: 600, color: F.grau, opacity: plan, whiteSpace: "nowrap" }}>Sniixx-App · Fynns eigenes Konto</div> : null}
       {sniixx > 0 && <Etikett text="Sniixx Coach" farbe={F.weiss} grund={F.rot} o={sniixx * frage} zusatz="Fynns eigenes Konto" />}
     </AbsoluteFill>
   );
 };
+
+/** Ein kleiner Hinweis unter dem Etikett oben, auf eigenem Grund (über der abgedunkelten Antwort sonst kaum lesbar). */
+const HinweisChip: React.FC<{ text: string; o: number }> = ({ text, o }) => (
+  <div style={{ position: "absolute", left: 160, top: 326, opacity: o, fontSize: 28, fontWeight: 700, color: F.tinte, background: "rgba(43,30,28,0.96)", border: `1.5px solid ${F.regel}`, borderRadius: 999, padding: "5px 16px", whiteSpace: "nowrap" }}>{text}</div>
+);
 
 /** Zitate, Faktenkarten, Urteile, Zeitraffer und der Zähler bei den Belegen. */
 const Beiwerk: React.FC<{ fo: Folge; f: number }> = ({ fo, f }) => (
@@ -236,7 +251,7 @@ const Faktenkarte: React.FC<{ f: number; ab: number; bis: number; x: number; y: 
   return (
     <div style={{ position: "absolute", left: x, top: y, width: breite, fontFamily: SCHRIFT, transform: `translate(${zittern}px, ${raus * -26}px) scale(${1.25 - 0.25 * p})`, transformOrigin: "50% 50%", opacity: Math.min(1, p * 1.5) * (1 - raus) }}>
       <div style={{ background: PAPIER, borderRadius: 20, padding: "22px 30px 24px", boxShadow: "0 30px 70px -20px rgba(0,0,0,0.9)" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 24, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: GRAU_HELL }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, fontSize: 28, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: GRAU_HELL }}>
           <svg width={28} height={28} viewBox="0 0 28 28"><circle cx={14} cy={14} r={13} fill="none" stroke={GRAU_HELL} strokeWidth={2.4} /><path d="M14 12.5v7" stroke={GRAU_HELL} strokeWidth={2.6} strokeLinecap="round" /><circle cx={14} cy={8.6} r={1.7} fill={GRAU_HELL} /></svg>
           {titel}
         </div>

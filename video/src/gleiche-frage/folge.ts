@@ -46,6 +46,8 @@ export type Folge = {
   frageKurz: string;
   /** Klein unter der Frage im Haken, z. B. wann gefilmt. */
   hinweis?: string;
+  /** Ein Chip im Haken für etwas, das man gleich wissen muss (z. B. was beim Chatbot anders getippt war). */
+  hakenHinweis?: string;
   /** Klein unter dem Etikett oben, solange diese Seite antwortet (z. B. was genau getippt wurde). */
   kopfHinweis?: Partial<Record<Seite, string>>;
   /** Wörtliche Ausschnitte unter den Handys im Haken: worauf es hinausläuft. */
