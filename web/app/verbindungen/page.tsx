@@ -55,7 +55,7 @@ import ScrollZuAnbieter from "@/components/ScrollZuAnbieter";
 import SubmitButton from "@/components/SubmitButton";
 import { Abschnitt, Leer, tonKlasse } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
-import { aufzaehlung, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext";
+import { aufzaehlung, kalenderAufgeklappt, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext";
 import { geraetZu, teileAnbieter } from "@/lib/geraeteStand";
 import { verbindungsLage } from "@/lib/verbindungsLage";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
@@ -424,13 +424,17 @@ function Chevron() {
 export default async function VerbindungenPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; connected?: string; garminMfa?: string; zurueck?: string; fokus?: string }>;
+  searchParams: Promise<{ error?: string; connected?: string; garminMfa?: string; zurueck?: string; fokus?: string; verbunden?: string }>;
 }) {
   const user = await requireExistingUser();
-  const { error, connected, zurueck, fokus } = await searchParams;
+  const { error, connected, zurueck, fokus, verbunden } = await searchParams;
   // Aus dem Chat oder der Einrichtung hierher gesprungen? Dann fuehrt ein
   // sichtbarer Weg zurueck, und die betroffene Zeile steht offen.
   const rueckweg = istErlaubterRueckweg(zurueck) ? zurueck : null;
+  // Der Kalender-Abschnitt ist zugeklappt, ausser der Athlet kommt genau
+  // dorthin (lib/verbindungenKlartext.ts) — dann steht er offen, und die
+  // Seite springt hin.
+  const kalenderOffen = kalenderAufgeklappt({ fokus, verbunden });
   const [connections, garminAutoPush, garminMfaPending, profile, activitySources, healthSources, stravaLage] = await Promise.all([
     getConnections(user.sub),
     getGarminAutoPush(user.sub),
@@ -1061,7 +1065,7 @@ export default async function VerbindungenPage({
 
   return (
     <div className="mx-auto w-full max-w-[64rem] space-y-9">
-      {fokus && <ScrollZuAnbieter id={`anbieter-${fokus}`} />}
+      {kalenderOffen ? <ScrollZuAnbieter id="kalender" /> : fokus && <ScrollZuAnbieter id={`anbieter-${fokus}`} />}
 
       {/* ── KOPF ─────────────────────────────────────────────────────────── */}
       <header className="rise rise-1">
@@ -1140,7 +1144,7 @@ export default async function VerbindungenPage({
 
       {/* ── KALENDER ─────────────────────────────────────────────────────── */}
       <div className="rise rise-3">
-        <CalendarAccessPanel kalender={kalenderAnzeige} sportarten={waehlbareSportarten} />
+        <CalendarAccessPanel kalender={kalenderAnzeige} sportarten={waehlbareSportarten} offen={kalenderOffen} />
       </div>
 
       {/* ── BALD VERFUEGBAR ──────────────────────────────────────────────── */}
