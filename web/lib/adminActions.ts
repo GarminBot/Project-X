@@ -71,9 +71,9 @@ export async function saveEngineSettingsAction(formData: FormData) {
  * eingetippt werden (verhindert einen Fehlklick in der Athleten-Liste), das
  * EIGENE Konto ist gesperrt — sonst löscht sich der Admin selbst aus und
  * niemand kommt mehr an /admin —, und seit es zwei Admins gibt (lib/rollen.ts,
- * 03.11.2026) auch jedes andere Konto mit Zugang zum Admin-Bereich: ein
- * Tippfehler in der Liste löschte sonst das Konto des Betreibers samt seiner
- * Telegram-Freigaben.
+ * 03.11.2026) auch jedes andere Konto mit Zugang zum Admin-Bereich: sonst
+ * könnte ein Admin das Konto des anderen löschen, beim Betreiber samt allem,
+ * was über Telegram an ihn geht.
  */
 export async function deleteAthleteAction(formData: FormData) {
   const admin = await requireAdmin();
