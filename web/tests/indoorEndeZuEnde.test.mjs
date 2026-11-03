@@ -33,6 +33,8 @@ const { users, athleteProfiles } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
 const repo = await import("../lib/repo.ts");
 const { trenneVerbindung } = await import("../lib/verbindungTrennen.ts");
+const { fetchMyWhooshActivities } = await import("../lib/mywhoosh.ts");
+const { encrypt } = await import("../lib/vault.ts");
 
 async function konto() {
   const id = randomUUID();
@@ -199,6 +201,41 @@ test("dasselbe fuer MyWhoosh — die zweite Quelle darf nicht vergessen worden s
     const nachher = await repo.getActivities(userId, 50);
     assert.equal(nachher.filter((a) => a.source === "MyWhoosh").length, 0);
   } finally {
+    await weg(userId);
+  }
+});
+
+test("MyWhoosh: die Einheiten kommen von dem Pfad, den es bei MyWhoosh gibt", async () => {
+  // Am 03.11.2026 ohne Zugangsdaten nachgemessen (lib/mywhoosh.ts): der alte
+  // Pfad /v2/rider/activities antwortet mit 404 wie ein erfundener. Jede
+  // Verbindung haette sich anlegen lassen und waere danach bei jedem Abruf
+  // gescheitert. Die Attrappe antwortet deshalb nur auf dem Pfad, den es gibt,
+  // und liefert die Liste unter „rides“ (wie die Reimplementierung sie liest).
+  const userId = await konto();
+  const echt = globalThis.fetch;
+  const aufrufe = [];
+  globalThis.fetch = async (url, init = {}) => {
+    aufrufe.push({ url: String(url), methode: init.method, auth: new Headers(init.headers).get("authorization") });
+    if (String(url) !== "https://service14.mywhoosh.com/v2/rider/profile/activities") {
+      return Response.json({ error: true, code: 404, message: "Cannot POST" }, { status: 404 });
+    }
+    return Response.json({
+      rides: [{ id: "r-1", name: "Ras Al Khaimah", date: 1793700000, distance: 22.4, rideDuration: 45, watt: 180, heartrate: 132 }],
+    });
+  };
+  try {
+    await repo.upsertConnection(userId, "mywhoosh", { accessTokenEnc: encrypt("probe-token") });
+    const einheiten = await fetchMyWhooshActivities(userId);
+    assert.deepEqual(
+      aufrufe.map((a) => [a.methode, a.url]),
+      [["POST", "https://service14.mywhoosh.com/v2/rider/profile/activities"]],
+    );
+    assert.equal(aufrufe[0].auth, "Bearer probe-token");
+    assert.equal(einheiten.length, 1, "die Liste unter „rides“ wurde nicht gelesen");
+    assert.equal(einheiten[0].distanceKm, 22.4);
+    assert.equal(einheiten[0].durationMin, 45);
+  } finally {
+    globalThis.fetch = echt;
     await weg(userId);
   }
 });

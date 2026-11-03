@@ -259,6 +259,18 @@ export function leseMyWhooshEinheit(roh: unknown): MyWhooshEinheit | null {
 }
 
 /**
+ * Wo die Einheiten liegen. Am 03.11.2026 ohne Zugangsdaten nachgemessen:
+ * `POST /v2/rider/activities` (bis dahin hier) antwortet mit 404 „Cannot POST“,
+ * genau wie ein erfundener Pfad — es gibt ihn nicht mehr. Jede Verbindung
+ * haette sich anlegen lassen und danach bei jedem Abruf mit HTTP 404
+ * geendet. `POST /v2/rider/profile/activities` antwortet mit 401
+ * „Authentication token not found“: den Pfad gibt es, er will nur das Token.
+ * Dieselbe Adresse nimmt die gepflegte Reimplementierung
+ * (github.com/marcelorodrigo/mywhoosh-to-garmin, services/mywhoosh_service.py).
+ */
+export const MYWHOOSH_EINHEITEN_PFAD = "/rider/profile/activities";
+
+/**
  * Die Einheiten des Athleten.
  *
  * Ein Abruf, keine Paginierung: beide Implementierungen holen die Liste am
@@ -266,15 +278,16 @@ export function leseMyWhooshEinheit(roh: unknown): MyWhooshEinheit | null {
  * — und nicht an einer Endlosschleife gegen eine inoffizielle Schnittstelle.
  */
 export async function fetchMyWhooshActivities(userId: string): Promise<MyWhooshEinheit[]> {
-  const roh = await myWhooshPost<unknown>(userId, "/rider/activities", {});
+  const roh = await myWhooshPost<unknown>(userId, MYWHOOSH_EINHEITEN_PFAD, {});
   // Die Liste steckt je nach Antwortvariante direkt oder unter einem Schluessel.
   // Beide Implementierungen probieren mehrere durch — hier dasselbe, statt auf
-  // eine Form zu wetten.
+  // eine Form zu wetten. "rides" und "rideHistory" liest die Reimplementierung
+  // vom 03.11.2026 zusaetzlich.
   const kandidaten: unknown[] = [];
   if (Array.isArray(roh)) kandidaten.push(...roh);
   else if (roh && typeof roh === "object") {
     const o = roh as Record<string, unknown>;
-    for (const k of ["Data", "data", "Activities", "activities", "Result", "result", "items"]) {
+    for (const k of ["Data", "data", "Activities", "activities", "Result", "result", "items", "rides", "rideHistory"]) {
       if (Array.isArray(o[k])) {
         kandidaten.push(...(o[k] as unknown[]));
         break;
