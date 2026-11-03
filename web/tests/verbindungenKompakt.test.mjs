@@ -56,11 +56,11 @@ test("verbundene Quellen sind Aufklapper, die Rueckmeldung eines Sprungs (fokus)
   assert.ok(s.includes("die ersten Daten kommen mit dem nächsten Abruf"));
 });
 
-test("was nicht belegt ist, steht in EINEM zugeklappten Block, nicht als Zeilen — und nur das", () => {
+test("was sich nicht verbinden laesst, steht in EINEM zugeklappten Block, nicht als Zeilen — und nur das", () => {
   const s = lies("app/verbindungen/page.tsx");
   // Die Zusage ist die TRENNUNG, nicht ihre Schreibweise. Bis zum 11.09.2026
   // stand hier die woertliche Zeile mit `byProvider.has`, bis zum 29.10.2026
-  // die Trennung nach envReady allein. Seither entscheidet der belegte Stand
+  // die Trennung nach envReady allein. Seither entscheidet der Stand
   // (lib/geraeteStand.ts, teileAnbieter) — gesetzte Schluessel reichten fuer
   // einen Knopf bei Wahoo, Google Health, Zwift und MyWhoosh, die nie bei
   // einem echten Konto geliefert hatten. Das Verhalten pruefen die Faelle in

@@ -1825,7 +1825,7 @@ function renderVerbundeneApps(verbunden: ReadonlySet<string>): string {
   //
   // Und nur, was sich auch verbinden LAESST (lib/geraeteStand.ts, 29.10.2026):
   // "verweis auf /verbindungen" fuer WHOOP schickte den Athleten zu einem
-  // Knopf, den es dort nicht gibt. Was noch nicht belegt ist, steht in einer
+  // Knopf, den es dort nicht gibt. Was sich noch nicht verbinden laesst, steht in einer
   // eigenen Zeile als "kommt bald".
   const offen = Object.entries(APP_NAMEN).filter(([p]) => !verbunden.has(p) && !ZUSATZ_APPS.has(p));
   const fehlt = offen.filter(([p]) => istVerfuegbar(p)).map(([, n]) => n);

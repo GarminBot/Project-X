@@ -10,6 +10,10 @@ beschreibung: Welche Uhren, Dienste und Kalender Sniixx heute liest, was dabei a
 | Strava | Aktivitäten, neue kommen per Benachrichtigung; die Segmente jeder Einheit |
 | Apple Health | Schlaf mit Phasen, Ruhepuls, HRV, Trainings, Schritte, Gewicht, Ernährung aus Cronometer — über die Sync-App auf dem iPhone |
 | Polar | Trainings, Schlaf mit Nightly Recharge, Schritte, VO2max — Trainings ab dem Tag, an dem du verbindest |
+| Wahoo | Trainings von ELEMNT und KICKR, auf dem Rad mit Normalized Power — und geplante Einheiten hin auf ELEMNT und RIVAL |
+| Google Health (Fitbit, Pixel Watch) | Trainings, Schlaf mit Phasen, Ruhepuls, HRV, SpO2, Gewicht, Schritte |
+| Zwift | Indoor-Fahrten mit Watt vom Rollentrainer, mit deinem Zwift-Login |
+| MyWhoosh | Indoor-Fahrten mit Watt vom Rollentrainer, mit deinem MyWhoosh-Login |
 | Kalender | Apple (CalDAV), Google, Outlook und jedes ICS-Abo |
 | Telegram | Text, Sprachnachricht, Foto — in beide Richtungen |
 | WhatsApp | Text, Sprachnachricht, Foto — in beide Richtungen |
@@ -42,6 +46,10 @@ Apple-Kalender über CalDAV (mit einem app-spezifischen Passwort), Google, Outlo
 ## Polar
 
 Verbinden mit einem Klick über dein Polar-Konto. Es kommen Trainings, Schlaf mit Nightly Recharge, Schritte und VO2max. Eine Grenze, die Polar setzt: Trainings liefert Polar erst ab dem Tag, an dem du verbindest — ältere Einheiten holst du am einfachsten über Strava.
+
+## Zwift und MyWhoosh — ehrlich gesagt
+
+Beide haben keine offizielle Schnittstelle. Sniixx meldet sich mit deinem Login an, so wie es die App des Anbieters tut; das Passwort wird nie gespeichert, nur der Zugang, verschlüsselt. Eine Sperre durch den Anbieter träfe dein Konto. Meist brauchst du die Verbindung gar nicht: beide laden jede Fahrt ohnehin zu Strava hoch. Bei MyWhoosh läuft der Zugang nach einer Weile ab — dann verbindest du einmal neu.
 
 ## Telegram und WhatsApp
 

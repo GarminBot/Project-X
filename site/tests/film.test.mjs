@@ -101,7 +101,15 @@ test("die Zahlen und Geraete, die der Film im Bild traegt, sind die der Website"
   }
   // Seit dem 29.10.2026 aus der App (web/lib/geraeteStand.ts, gelesen in
   // lib/zahlen.ts) statt aus der getippten Liste content/start/geraete.md.
-  assert.deepEqual([...FILM.eingebrannt.geraete], ZAHLEN.geraete_verfuegbar, "die Geraete im Film sind nicht die, die sich laut web/lib/geraeteStand.ts heute verbinden lassen — Film neu rendern (video/src/cues.ts)");
+  //
+  // Der Film zeigt eine AUSWAHL („Verbindet, was du schon trägst“ — keine
+  // Zahl, kein „alle“). Falsch wird er erst, wenn einer seiner Namen sich
+  // nicht mehr verbinden laesst; kommt ein Geraet dazu, bleibt er richtig. Bis
+  // zum 03.11.2026 verlangte der Test die ganze Liste — dann haette jedes neue
+  // Geraet (Wahoo, Google Health, Zwift, MyWhoosh) einen neuen Film verlangt.
+  const nichtVerbindbar = FILM.eingebrannt.geraete.filter((g) => !ZAHLEN.geraete_verfuegbar.includes(g));
+  assert.deepEqual(nichtVerbindbar, [], `der Film zeigt ${nichtVerbindbar.join(", ")}, das laut web/lib/geraeteStand.ts heute nicht verbindbar ist — Film neu rendern (video/src/cues.ts)`);
+  assert.ok(FILM.eingebrannt.geraete.length >= 5, "der Film zeigt kaum noch Geraete — ist die Liste in lib/film.ts leer?");
 });
 
 test("jede Fassung liegt da, unter 40 MB, mit dem Inhaltsverzeichnis vorn und in den Farben der Marke", () => {

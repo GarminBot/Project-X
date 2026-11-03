@@ -5,28 +5,32 @@
 //
 // Bis hierher sagte jede Stelle ihren eigenen Stand: die Website „im Einsatz
 // (Beta)“, „vorbereitet“, „beantragt“, die App-Startseite „gebaut, aber noch
-// nicht in Betrieb“, und /verbindungen bot jeden Anbieter mit gesetzten
-// Schluesseln zum Verbinden an — auch Wahoo, Google Health, Zwift und
-// MyWhoosh, die nie bei einem echten Konto geliefert hatten. Fynn: „es steht
-// teilweise, dass es möglich ist zu verbinden, aber noch niemand das benutzt
-// oder dass apple health beta ist... das ist falsch so“.
+// nicht in Betrieb“. Fynn: „es steht teilweise, dass es möglich ist zu
+// verbinden, aber noch niemand das benutzt oder dass apple health beta ist...
+// das ist falsch so“.
 //
-// ── DIE REGEL ───────────────────────────────────────────────────────────────
+// ── DIE REGEL (seit 03.11.2026) ─────────────────────────────────────────────
 //
 // Zwei Stufen, keine dritte:
-//   verfuegbar — ein echtes Konto hat mit den Schluesseln der Produktion
-//                Daten geliefert. Wann, steht in `geliefert`.
-//   bald       — alles andere: gebaut, aber nie geliefert; Schluessel fehlen;
-//                Antrag offen.
-// „Gebaut“, „gegen die Doku geprueft“, „Schluessel gesetzt“ oder „Beta“ sind
-// keine Stufe. Was ein Athlet oder Besucher liest, sagt verfuegbar oder bald.
-// Verfuegbar ohne Lieferung gibt es nur als benannte `ausnahme`, hoechstens
-// einmal (tests/geraeteStand).
+//   verfuegbar — ein Athlet kann es heute verbinden: die Schluessel der
+//                Produktion sind gesetzt oder es braucht keine, und die
+//                Anmeldung ist geprueft. Ob schon ein echtes Konto geliefert
+//                hat, steht in `geliefert` — Wissen fuer den Betreiber, kein
+//                Kriterium.
+//   bald       — laesst sich heute gar nicht verbinden. Was fehlt (Schluessel,
+//                Freigabe des Anbieters), steht in `fehlt`.
+// Fynn, 03.11.2026: „bei bald verfügbar sollen nur geräte hin, die wirklich
+// noch gar nicht verbunden werden können“. Vom 29.10. bis dahin hiess
+// verfuegbar „ein echtes Konto hat geliefert“ — damit standen Wahoo, Google
+// Health, Zwift und MyWhoosh unter Bald, obwohl jeder Athlet sie haette
+// verbinden koennen, und Intervals.icu brauchte eine benannte Ausnahme.
+// „Gebaut“, „gegen die Doku geprueft“ oder „Beta“ sind keine Stufe. Was ein
+// Athlet oder Besucher liest, sagt verfuegbar oder bald.
 //
-// Die Schluessel in Vercel sind „sensitive“ und lassen sich nicht auslesen.
-// Pruefen heisst deshalb: in der Produktion nachsehen, ob eine Verbindung
-// Daten geliefert hat (connections.meta.letzteLieferung, nur lesend) — nicht
-// den Code lesen und nicht die Variablennamen zaehlen.
+// Die Schluessel in Vercel sind „sensitive“: lesbar sind nur ihre NAMEN
+// (Vercel-MCP, filter_project_envs). Ob eine Anmeldung durchgeht, zeigt eine
+// Verbindung in der Produktion (connections, nur lesend) oder eine Probe ohne
+// Zugangsdaten gegen die Adressen des Anbieters (Zwift und MyWhoosh am 03.11.).
 //
 // ── WER DARAN HAENGT ────────────────────────────────────────────────────────
 //
@@ -37,9 +41,9 @@
 // Coach-Kontext („kommt bald“ statt „verbinde es auf /verbindungen“), das
 // Wissen des Marketings und seine Pruefung, die Startseite der App
 // (content/landing.md, Waechter) und die Website ({{geraete_verfuegbar}},
-// {{geraete_bald}}, die Zahl auf der Startseite). Der Launch-Film zeigt die
-// verfuegbaren Namen EINGEBRANNT — aendert sich diese Liste, muss er neu
-// gerendert werden (site/tests/film).
+// {{geraete_bald}}, die Zahl auf der Startseite). Der Launch-Film zeigt eine
+// Auswahl der verfuegbaren Namen EINGEBRANNT — rutscht einer davon auf bald,
+// muss er neu gerendert werden (site/tests/film); kommt einer dazu, nicht.
 //
 // Die Website liest die Liste per Regex aus dieser Datei (site/lib/zahlen.ts),
 // weil sie die Module der App nicht importieren kann: name und stand stehen
@@ -56,15 +60,17 @@ export type Geraet = {
   anbieter: readonly string[];
   /**
    * Der Tag (TT.MM.JJJJ), an dem ein echtes Konto zuletzt nachweislich
-   * geliefert hat — null heisst nie. "verfuegbar" verlangt ein Datum.
+   * geliefert hat — null heisst nie. Seit dem 03.11.2026 kein Kriterium fuer
+   * den Stand, nur Wissen fuer den Betreiber.
    */
   geliefert: string | null;
   /**
-   * Nur bei "verfuegbar" ohne Lieferung: wer das wann entschieden hat und bis
-   * wann es gilt. Hoechstens EIN Eintrag darf das tragen (tests/geraeteStand).
+   * Nur bei "bald": was fehlt, damit ein Athlet verbinden kann — etwas, das
+   * nur der Betreiber oder der Anbieter beheben kann. Ist es behoben, steht
+   * das Geraet unter verfuegbar (tests/geraeteStand).
    */
-  ausnahme?: string;
-  /** Was die Lieferung belegt — oder was fehlt. Nur fuer den Betreiber, nie im Browser. */
+  fehlt?: string;
+  /** Warum der Stand stimmt, mit Datum. Nur fuer den Betreiber, nie im Browser. */
   beleg: string;
 };
 
@@ -98,6 +104,38 @@ export const GERAETE: readonly Geraet[] = [
     beleg: "18.10.2026: Testkonto gegen Polars Server verbunden, VO2max kam an (CLAUDE-HISTORIE.md). Am 29.10. niemand verbunden.",
   },
   {
+    name: "Wahoo",
+    stand: "verfuegbar",
+    anbieter: ["wahoo"],
+    geliefert: null,
+    beleg:
+      "03.11.2026: WAHOO_CLIENT_ID/SECRET und WAHOO_WEBHOOK_TOKEN in Vercel (Produktion, seit 07.09.); das Testkonto des Betreibers war verbunden, der Push lief. Ein echtes Training kam nie an (nur die Echos des eigenen Pushs). Ob Wahoo die App für die Produktion freigegeben hat, ist nicht belegt — eine Sandbox-App hat 250 Abrufe am Tag für alle zusammen.",
+  },
+  {
+    name: "Google Health (Fitbit, Pixel Watch)",
+    stand: "verfuegbar",
+    anbieter: ["google_health"],
+    geliefert: null,
+    beleg:
+      "03.11.2026: GOOGLE_HEALTH_CLIENT_ID/SECRET in Vercel (Produktion, seit 21.09.); das Testkonto war vom 21.09. bis 23.10. verbunden, die Erneuerung lief. Daten kamen keine, weil das Konto keine Fitbit hat (ACCOUNT_NOT_LINKED).",
+  },
+  {
+    name: "Zwift",
+    stand: "verfuegbar",
+    anbieter: ["zwift"],
+    geliefert: null,
+    beleg:
+      "03.11.2026: braucht keine Schlüssel, der Athlet meldet sich an. Ohne Zugangsdaten geprobt: Zwifts Anmeldung nimmt den Client „Zwift Game Client“ und das Passwort-Verfahren an (ein erfundener Client: invalid_client), der Datenhost antwortet mit 401. Nie mit einem echten Konto gelaufen.",
+  },
+  {
+    name: "MyWhoosh",
+    stand: "verfuegbar",
+    anbieter: ["mywhoosh"],
+    geliefert: null,
+    beleg:
+      "03.11.2026: braucht keine Schlüssel, der Athlet meldet sich an. Ohne Zugangsdaten geprobt: die Einheiten liegen unter /v2/rider/profile/activities (401 ohne Token); der alte Pfad /v2/rider/activities gab 404 und ist ersetzt. Nie mit einem echten Konto gelaufen.",
+  },
+  {
     name: "Kalender",
     stand: "verfuegbar",
     anbieter: ["apple_calendar", "caldav", "ics_feed", "google_calendar", "microsoft_calendar"],
@@ -124,67 +162,40 @@ export const GERAETE: readonly Geraet[] = [
     stand: "verfuegbar",
     anbieter: ["intervals"],
     geliefert: null,
-    ausnahme:
-      "Fynn, 29.10.2026: bleibt verfügbar (Website, Launch-Film), bis die Session „Intervals.icu testen und verbindbar machen“ es mit einem echten Konto belegt oder auf bald stellt.",
-    beleg: "29.10.2026: noch nie mit einem echten Konto gelaufen (keine Verbindung, kein Push).",
+    beleg:
+      "03.11.2026: braucht keine Schlüssel des Betreibers, der Athlet erzeugt seinen API-Schlüssel selbst. Noch nie mit einem echten Konto gelaufen (keine Verbindung, kein Push). Bis zum 03.11. die benannte Ausnahme der alten Regel.",
   },
   {
     name: "WHOOP",
     stand: "bald",
     anbieter: ["whoop"],
     geliefert: null,
-    beleg: "29.10.2026: keine Schlüssel in Vercel (WHOOP_CLIENT_ID/SECRET fehlen), nie verbunden.",
+    fehlt: "Schlüssel: WHOOP_CLIENT_ID/SECRET fehlen in Vercel.",
+    beleg: "03.11.2026: keine WHOOP-Schlüssel in Vercel (nur die Namen nachgesehen), nie verbunden.",
   },
   {
     name: "Oura",
     stand: "bald",
     anbieter: ["oura"],
     geliefert: null,
-    beleg: "29.10.2026: keine Schlüssel in Vercel (OURA_CLIENT_ID/SECRET fehlen), nie verbunden.",
+    fehlt: "Schlüssel: OURA_CLIENT_ID/SECRET fehlen in Vercel.",
+    beleg: "03.11.2026: keine Oura-Schlüssel in Vercel (nur die Namen nachgesehen), nie verbunden.",
   },
   {
     name: "COROS",
     stand: "bald",
     anbieter: ["coros"],
     geliefert: null,
-    beleg: "29.10.2026: Partnerantrag offen, keine Schlüssel in Vercel, nie verbunden.",
+    fehlt: "Freigabe von COROS: der Partnerantrag ist offen, ohne ihn gibt es keine Schlüssel.",
+    beleg: "03.11.2026: Partnerantrag offen, keine COROS-Schlüssel in Vercel, nie verbunden.",
   },
   {
     name: "Suunto",
     stand: "bald",
     anbieter: ["suunto"],
     geliefert: null,
-    beleg: "29.10.2026: Partnerprogramm, keine Schlüssel in Vercel, nie verbunden.",
-  },
-  {
-    name: "Wahoo",
-    stand: "bald",
-    anbieter: ["wahoo"],
-    geliefert: null,
-    beleg:
-      "29.10.2026: Schlüssel seit 07.09.; das Testkonto war verbunden und der Push lief, aber nie eine echte Aufzeichnung. Wahoos Freigabe für die Produktion nicht belegt.",
-  },
-  {
-    name: "Google Health (Fitbit, Pixel Watch)",
-    stand: "bald",
-    anbieter: ["google_health"],
-    geliefert: null,
-    beleg:
-      "29.10.2026: Schlüssel seit 21.09.; die einzige Verbindung (Testkonto) lieferte nie Daten (ACCOUNT_NOT_LINKED, Konto ohne Fitbit).",
-  },
-  {
-    name: "Zwift",
-    stand: "bald",
-    anbieter: ["zwift"],
-    geliefert: null,
-    beleg: "29.10.2026: inoffizieller Login, nie mit einem echten Konto gelaufen.",
-  },
-  {
-    name: "MyWhoosh",
-    stand: "bald",
-    anbieter: ["mywhoosh"],
-    geliefert: null,
-    beleg: "29.10.2026: inoffizieller Login, nie mit einem echten Konto gelaufen.",
+    fehlt: "Freigabe von Suunto: Partnerprogramm, ohne sie gibt es keine Schlüssel.",
+    beleg: "03.11.2026: keine Suunto-Schlüssel in Vercel, nie verbunden.",
   },
 ];
 
@@ -204,13 +215,14 @@ export function istVerfuegbar(anbieter: string): boolean {
 /**
  * Die Aufteilung auf /verbindungen, als reine Funktion (tests/geraeteStand).
  *
- *   offene         — der Verbinden-Knopf fuer jeden: belegt und mit Schluesseln.
- *                    Eine angefangene Einrichtung bleibt hier, damit sie sich
- *                    abschliessen oder trennen laesst.
- *   bald           — noch nicht belegt. Der Athlet liest Name und Beschreibung,
- *                    der Betreiber dazu den Beleg und den Weg zum Testen.
- *   ohneSchluessel — belegt, aber hier ohne Schluessel: kein "bald", sondern
- *                    ein Betriebsfehler. Nur der Betreiber sieht ihn.
+ *   offene         — der Verbinden-Knopf fuer jeden: verfuegbar und mit
+ *                    Schluesseln. Eine angefangene Einrichtung bleibt hier,
+ *                    damit sie sich abschliessen oder trennen laesst.
+ *   bald           — laesst sich noch nicht verbinden. Der Athlet liest Name
+ *                    und Beschreibung, der Betreiber dazu den Beleg und —
+ *                    falls hier Schluessel gesetzt sind — den Weg zum Testen.
+ *   ohneSchluessel — verfuegbar, aber hier ohne Schluessel: kein "bald",
+ *                    sondern ein Betriebsfehler. Nur der Betreiber sieht ihn.
  * Was schon verbunden ist (aktiv), steht in keiner der drei.
  */
 export function teileAnbieter<T extends { id: string; envReady: boolean }>(
@@ -235,11 +247,12 @@ export function namenMitStand(stand: GeraeteStand): string[] {
 //
 // Bis zum 29.10.2026 standen "suunto" und "wahoo" als WORT auf den
 // Verbotslisten (Website, Startseite der App, Marketing), weil die Website sie
-// gar nicht nannte. Seither stehen alle gebauten Geraete auf der Website unter
-// "Bald" (Entscheid Fynn) — ein Wortverbot sperrte genau diese Zeile. Gesperrt
-// ist jetzt die Aussage, nicht der Name, und zwar je NENNUNG: ein "bald" deckt
-// ein Geraet nur, wenn zwischen beiden nichts den Satz in zwei Aussagen teilt.
-// „Wahoo verbindest du heute, bald auch WHOOP“ deckt Wahoo nicht.
+// gar nicht nannte. Seither nennt die Website jedes Geraet, entweder als
+// verbindbar oder in der Zeile "Bald" — ein Wortverbot sperrte genau diese
+// Zeile. Gesperrt ist die Aussage, nicht der Name, und zwar je NENNUNG: ein
+// "bald" deckt ein Geraet nur, wenn zwischen beiden nichts den Satz in zwei
+// Aussagen teilt. „Suunto verbindest du heute, bald auch WHOOP“ deckt Suunto
+// nicht.
 
 /** Wie ein Geraet im Text heissen kann: der Name ohne Klammer und, was in der Klammer steht. */
 export function suchworte(g: Geraet): string[] {

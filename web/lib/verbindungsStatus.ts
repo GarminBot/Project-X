@@ -12,7 +12,7 @@ import { kanalVerbindbar, whatsappKonfiguriert } from "./messengerKanaele";
 import { GERAETE, istVerfuegbar } from "./geraeteStand";
 
 /**
- * Der belegte Stand je Anbieter (lib/geraeteStand.ts) — HIER gerechnet, weil
+ * Der Stand je Anbieter (lib/geraeteStand.ts) — HIER gerechnet, weil
  * die Karte im Browser laeuft: importierte sie die Liste selbst, laegen die
  * Belege (Betreiber-Notizen) im JavaScript jedes Athleten.
  */

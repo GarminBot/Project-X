@@ -122,20 +122,21 @@ test("GEGENPROBE: die Pruefung faengt ein Geraet, das als verfuegbar dasteht", (
   // richtigen nicht zu unterscheiden.
   assert.equal(baldOhneBald("Verbinde deine Suunto, und los geht es.").length, 1);
   assert.equal(baldOhneBald("| WHOOP, Oura | vorbereitet | gebaut und geprüft |").length, 2);
-  assert.equal(baldOhneBald("Fitbit-Daten fliessen direkt in deinen Plan.").length, 1, "Google Health heisst auch Fitbit");
+  assert.equal(baldOhneBald("Der Oura-Ring liefert direkt in deinen Plan.").length, 1, "Bindestrich");
   assert.deepEqual(baldOhneBald("Bald dazu: WHOOP, Oura und COROS."), []);
   assert.deepEqual(baldOhneBald("Suunto folgt demnächst."), []);
   // Die Faelle des Pruefers vom 29.10.: ein „bald“ hinten deckt nicht, was
   // vorn als verbindbar steht; Genitiv, Plural und Bindestrich zaehlen mit;
   // eine Abkuerzung beendet keinen Satz.
-  assert.equal(baldOhneBald("Wahoo und Suunto verbindest du heute, bald auch WHOOP.").length, 2);
-  assert.equal(baldOhneBald("Heute: Garmin, Wahoo; bald: Oura.").length, 1);
+  assert.equal(baldOhneBald("COROS und Suunto verbindest du heute, bald auch WHOOP.").length, 2);
+  assert.equal(baldOhneBald("Heute: Garmin, COROS; bald: Oura.").length, 1);
   assert.equal(baldOhneBald("WHOOPs Strain und Ouras Readiness.").length, 2);
-  assert.equal(baldOhneBald("Die Google-Health-App und die Pixel-Watch.").length, 1);
   assert.deepEqual(baldOhneBald("Bald kommen weitere Uhren dazu, z. B. COROS und Suunto."), []);
   assert.deepEqual(baldOhneBald("WHOOP lässt sich noch nicht verbinden."), []);
-  // Ein verfuegbares Geraet ist kein Treffer, auch ohne „bald“.
+  // Ein verfuegbares Geraet ist kein Treffer, auch ohne „bald“ — seit dem
+  // 03.11.2026 auch Wahoo, Google Health (Fitbit), Zwift und MyWhoosh.
   assert.deepEqual(baldOhneBald("Verbinde Garmin oder Polar."), []);
+  assert.deepEqual(baldOhneBald("Wahoo, Fitbit, Zwift und MyWhoosh verbindest du heute."), []);
 });
 
 test("die FAQ nennt heute und bald aus der Liste", () => {
