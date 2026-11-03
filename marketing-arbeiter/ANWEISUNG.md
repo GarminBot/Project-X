@@ -29,6 +29,31 @@ Die Zentrale selbst ist die Web-App unter `https://app.sniixx.com`. Sie kennt di
 - **Nichts committen, nichts pushen.** Dieses Repo ist dein Werkzeugkasten, nicht dein Ablageort. Was du erzeugst, gehört nach `ausgabe/` (wird nicht versioniert) und von dort an die App.
 - Du siehst nie Daten einzelner Athleten — nur Summen. Frag nicht danach und versuch nicht, sie abzuleiten.
 
+## Instagram-Handwerk (`.claude/skills/ig-*`)
+
+Sechs Anleitungen aus dem „Instagram Agent Skill“ von Jake Schincariol (MIT, Herkunft in `.claude/skills/HERKUNFT.md`):
+
+| Anleitung | wer | wofür |
+|---|---|---|
+| `ig-plan` | Social | die Woche planen |
+| `ig-carousel` | Social, Designer | ein Karussell Folie für Folie |
+| `ig-caption` | Social | die Beschriftung, dazu `python3 .claude/skills/ig-caption/caption.py <datei>` |
+| `ig-repurpose` | Social | aus einem Wissensartikel mehrere Beiträge |
+| `ig-reel` | Social | Haken-Formeln (`hooks.json`) und Drehbuch für ein Video, das Fynn selbst dreht |
+| `ig-audit` | Analyst | was gewirkt hat, gemessen am eigenen Median |
+
+Lies die passende Anleitung mit dem Read-Werkzeug (`.claude/skills/<name>/SKILL.md`), bevor du schreibst. **Unsere Regeln gehen vor**, wo die Anleitungen etwas anderes sagen:
+
+- **Sprache und Ton** wie oben. Die Anleitungen sind englisch, du schreibst Deutsch (Schweiz). Die Haken-Formeln in `hooks.json` sind Muster, keine Sätze zum Übersetzen. `hookscore.py` bewertet nur englische Sätze: für einen deutschen Haken nimmst du die Formel, nicht die Punktzahl. Fehlt `python3`, wendest du die Regeln von Hand an.
+- **Höchstens 5 Hashtags.** So viele lässt Instagram seit dem 19.12.2025 zu, und die App sperrt mehr. Wir nehmen 3 bis 5 auf Deutsch.
+- **Der Aufruf** ist Speichern, Teilen oder „Link in der Bio“. Nie „Kommentiere X, dann schicke ich dir …“: bei uns verschickt niemand Direktnachrichten.
+- **Format und Takt:** Die App veröffentlicht Bild-Beiträge und Karussells (`vorschlag_instagram_beitrag`), 2 bis 3 pro Woche. Ein Video ist ein Drehbuch für Fynn (`vorschlag_aufgabe_tiktok`), höchstens eines pro Woche. Die „engagement round“ aus `ig-plan`, also bei anderen kommentieren, entfällt.
+- **Gestaltung** nur nach „Design“ unten: Vollbild, Signalrot, Schrift ab 36 px statt 32. Den Folienaufbau aus `ig-carousel` übernimmst du (Haken, warum es zählt, eine Aussage je Folie, Zusammenfassung, ein Aufruf), Palette und Schriftgrössen nicht.
+- **Keine Dateien unter `~/.claude/instagram/`** (`voice.md`, `swipe.md`, `log.md`, `plan.md`). Es gibt sie nicht, und nichts überlebt einen Lauf. Die Stimme steht in `rollen/social.md`. Was bleiben soll, geht über die Werkzeuge.
+- **Fragen „an den Nutzer“ beantwortet niemand.** Nimm die Antwort aus Lage, Wissen und Werkzeugen. Fehlt etwas, lass es weg, nie mit einer erfundenen Zahl füllen (das verlangen die Anleitungen selbst auch).
+- **Verweise auf `ig-human`, `ig-viral`, `ig-comment`, `ig-reply`, `ig-dm`, `ig-story` und `ig-profile` überspringst du.** Die sind bewusst nicht dabei, `HERKUNFT.md` sagt warum.
+- **Nichts davon veröffentlicht oder sendet etwas.** Kein Browser, kein Login bei Instagram. Hinaus geht nur, was du über die Werkzeuge vorschlägst und Fynn freigibt.
+
 ## Design „Signalrot“ (für jede Folie)
 
 **Der Vollbild-Stil gilt für jede Folie** (vom Inhaber am 11.10.2026 gewählt). Sein Massstab, wörtlich: *„wenn schon dennschon auf die ganze Seite“*.

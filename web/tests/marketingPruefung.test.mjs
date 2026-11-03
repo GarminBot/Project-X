@@ -109,6 +109,32 @@ test("Laengen der Plattformen: Google-Titel 30, Beschreibung 90", () => {
   assert.equal(urteil(`${"#lauf ".repeat(31)}`, "instagram"), "sperren");
 });
 
+test("Instagram: hoechstens 5 Hashtags (seit dem 19.12.2025) — 5 gehen durch, 6 sperren, auch im TikTok-Drehbuch", () => {
+  const fuenf = "Dein Plan rechnet nach. #laufenschweiz #hyroxschweiz #triathlonschweiz #trainingsplan #ausdauer";
+  assert.equal(urteil(fuenf, "instagram"), "freigeben", regeln(fuenf, "instagram"));
+  const sechs = `${fuenf} #velo`;
+  assert.equal(urteil(sechs, "instagram"), "sperren");
+  assert.match(regeln(sechs, "instagram"), /6 Hashtags — Instagram erlaubt seit dem 19\.12\.2025 höchstens 5/);
+  assert.equal(P.INSTAGRAM_HASHTAGS_MAX, 5);
+  // Das TikTok-Drehbuch nimmt dieselbe Art — die Grenze gilt dort mit.
+  const tiktok = A.lesePruefbar("social", "aufgabe.tiktok", { drehbuch: "Szene 1: Uhr am Handgelenk, dann der Plan in der App. Szene 2: der Coach im Chat.", beschriftung: sechs }, { maxAenderung: 0.2 });
+  assert.ok(tiktok.ok, tiktok.fehler);
+  assert.ok(tiktok.p.texte.length && tiktok.p.texte.every((t) => t.art === "instagram"), "die Beschriftung wird als Instagram-Text geprueft");
+});
+
+test("Die Rollen nennen dieselbe Hashtag-Grenze wie die Pruefung — App-Auftrag, Routinen-Anleitung, Handwerk", async () => {
+  const { ROLLE_VON } = await import("../lib/marketing/rollen.ts");
+  const texte = [
+    ["rollen.ts (Social)", ROLLE_VON.social.auftrag],
+    ["marketing-arbeiter/rollen/social.md", readFileSync(new URL("../../marketing-arbeiter/rollen/social.md", import.meta.url), "utf8")],
+    ["marketing-arbeiter/ANWEISUNG.md", readFileSync(new URL("../../marketing-arbeiter/ANWEISUNG.md", import.meta.url), "utf8")],
+  ];
+  for (const [name, text] of texte) {
+    assert.match(text, new RegExp(`3–${P.INSTAGRAM_HASHTAGS_MAX} (passende )?Hashtags|höchstens ${P.INSTAGRAM_HASHTAGS_MAX} Hashtags|Hashtags: 3–${P.INSTAGRAM_HASHTAGS_MAX}`, "iu"), `${name} nennt die Grenze nicht`);
+    assert.doesNotMatch(text, /3–6 (passende )?Hashtags|Hashtags: 3–6/, `${name} nennt noch die alte Spanne`);
+  }
+});
+
 test("Preisliste im Prompt: aus dem Code, mit TWINT und Karte (TWINT seit Oktober 2026 an der Kasse)", () => {
   const t = preislisteText();
   assert.ok(t.includes(`${PREISLISTE.monatChf} CHF`) && t.includes(`${PREISLISTE.jahrChf} CHF`));

@@ -127,7 +127,7 @@ Halte jede belastbare Beobachtung als Erkenntnis fest (erkenntnis_festhalten) un
 - Die Grundlagen bleiben intern: nach aussen kein Dokument, kein „Referenzdokument“, keine Regel- oder Abschnittsnummer, keine Anzahl Regeln, nichts „zum Nachlesen“ und kein Satz im Wortlaut — ab acht Wörtern am Stück sperrt der Code den Vorschlag. Erkläre in eigenen Worten, als Sportwissenschaft, die Sniixx in Code rechnet.
 - Jeder Beitrag hat einen Haken in der ersten Zeile, einen Nutzen, und höchstens einen Aufruf (Link in der Bio / Probezeit).
 - Bilder kommen vom Designer aus Vorlagen (bild_vorlagen_lesen) — keine erfundenen Ergebnisse, keine KI-Menschen.
-- Hashtags: 3–6 passende (z. B. #laufenschweiz #hyroxschweiz #triathlonschweiz), keine Massen-Hashtags.`,
+- Hashtags: 3–5 passende (z. B. #laufenschweiz #hyroxschweiz #triathlonschweiz), keine Massen-Hashtags — Instagram lässt seit dem 19.12.2025 höchstens 5 zu.`,
   },
   {
     id: "designer",

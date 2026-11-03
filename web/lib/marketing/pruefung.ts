@@ -80,6 +80,8 @@ const SUPERLATIV = /\b(der|die|das)\s+(beste|bester|bestes|schnellste|klügste|g
 
 /** Eigene Adressen — ein Link anderswohin geht nie hinaus. */
 const EIGENE_HOSTS = /^(?:[a-z0-9-]+\.)*sniixx\.com$/;
+/** So viele Hashtags laesst Instagram seit dem 19.12.2025 je Beitrag zu — rollen.ts und marketing-arbeiter nennen dieselbe Zahl. */
+export const INSTAGRAM_HASHTAGS_MAX = 5;
 
 /**
  * Prueft einen Text. `art` bestimmt die Laengengrenzen (die Plattform lehnt
@@ -188,8 +190,10 @@ export function pruefeText(
   const grenze = opts.art ? grenzen[opts.art] : undefined;
   if (grenze && [...text].length > grenze) befunde.push({ stufe: "sperren", regel: `zu lang für ${opts.art} (${[...text].length} von höchstens ${grenze} Zeichen)`, stelle: text.slice(0, 40) });
   if (opts.art === "instagram") {
+    // Seit dem 19.12.2025 laesst Instagram hoechstens 5 Hashtags je Beitrag und Reel zu (vorher 30;
+    // angekuendigt von Adam Mosseri). Gilt auch fuer das TikTok-Drehbuch, das dieselbe Art nimmt.
     const tags = text.match(/#[\p{L}\d_]+/gu) ?? [];
-    if (tags.length > 30) befunde.push({ stufe: "sperren", regel: `${tags.length} Hashtags — Instagram erlaubt höchstens 30`, stelle: "" });
+    if (tags.length > INSTAGRAM_HASHTAGS_MAX) befunde.push({ stufe: "sperren", regel: `${tags.length} Hashtags — Instagram erlaubt seit dem 19.12.2025 höchstens ${INSTAGRAM_HASHTAGS_MAX}`, stelle: "" });
   }
   return befunde;
 }
