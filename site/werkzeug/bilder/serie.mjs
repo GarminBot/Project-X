@@ -14,9 +14,10 @@ const jobs = [
   // Zeile, die der Coach im Chat nennt (chat-zahl); die Saat rechnet beide.
   { name: "dashboard-zahlen", url: "/", width: 1024, height: 900, selector: "#belege-titel", hoch: "section", pad: P, maxBreite: 1200 },
   { name: "verbindungen", url: "/verbindungen", width: 1024, height: 900, selector: "#verbunden", hoch: "section", pad: P, aspekt: V, maxBreite: 1200 },
-  // Der Kalender-Abschnitt ist seit dem 03.11.2026 zugeklappt; ?fokus=kalender
-  // oeffnet ihn (kalenderAufgeklappt in web/lib/verbindungenKlartext.ts).
-  { name: "kalender-freigaben", url: "/verbindungen?fokus=kalender", width: 1024, height: 900, bereich: { von: "Kalender-Abos (.ics)", bis: "kein Schreiben zu." }, spalte: "main", padY: 10, maxBreite: 1200 },
+  // Der Kalender-Abschnitt ist seit dem 03.11.2026 zugeklappt. Geoeffnet wird
+  // er hier per Skript, nicht mit ?fokus=kalender: das rollt die Seite weich
+  // hin, und das helle Bild entstand mitten in der Bewegung (39 px versetzt).
+  { name: "kalender-freigaben", url: "/verbindungen", width: 1024, height: 900, js: "document.querySelector('section[aria-labelledby=\"kalender\"] > details').open = true", bereich: { von: "Kalender-Abos (.ics)", bis: "kein Schreiben zu." }, spalte: "main", padY: 10, maxBreite: 1200 },
   { name: "plan-woche", url: "/plan", width: 1024, height: 900, selector: 'section[aria-label^="Diese Woche"]', pad: P, aspekt: V, maxBreite: 1200 },
   { name: "plan-saison", url: "/plan", width: 1024, height: 900, selector: "#saison", hoch: "section", pad: P, aspekt: V, maxBreite: 1200 },
   { name: "coach-chat", url: "/coach", width: 1024, height: 1500, bereich: { von: "Am Samstag ist ein Fussballturnier", bis: "Aufbau tun." }, padX: 16, padY: 6, aspekt: V, maxBreite: 1200 },
