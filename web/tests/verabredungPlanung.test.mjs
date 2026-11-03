@@ -291,7 +291,12 @@ test("Verdrahtung: jede Planung bekommt die ganze Terminliste, jede Aenderung st
     assert.match(lies("../lib/coach.ts"), /const termine = gemeinsameTermine \?\? \[\.\.\.plan, \.\.\.\(roughPlan \?\? \[\]\)\]\.flatMap\(gemListe\);/);
   });
   await t.test("die Planpflege bekommt die Termine", () => {
-    assert.match(ohneKommentare(lies("../app/api/cron/plan-review/route.ts")), /einheitenProWoche,\s*sicht\.gemeinsameTermine,\s*\);/);
+    // Seit dem 03.11.2026 folgt als letztes Argument das Ende der Abo-Pause
+    // (lib/aboPause.ts) — die Termine bleiben an ihrer Stelle.
+    assert.match(
+      ohneKommentare(lies("../app/api/cron/plan-review/route.ts")),
+      /einheitenProWoche,\s*sicht\.gemeinsameTermine,\s*pauseBis == null \? null : new Date\(pauseBis\),\s*\);/,
+    );
   });
   await t.test("Anlegen, Loeschen und Status stossen beide Plaene an; Clublaeufe den eigenen", () => {
     const s = ohneKommentare(lies("../lib/partnerActions.ts"));

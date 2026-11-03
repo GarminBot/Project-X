@@ -338,7 +338,7 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     // Freigabe; die Begruendung steht bei hatOffeneFernZiele.
     // In einer Abo-Pause nichts auf die Uhr: der Plan ruht, und der Weg auf
     // die Uhr ruft fuer die Schritte ein Modell (uhr-schritte).
-    const garminFaellig = !pause && !ohneGarmin && (await hasPendingWatchWorkouts(userId, todayIso)) && (await getGarminAutoPush(userId));
+    const garminFaellig = !ohneGarmin && !pause && (await hasPendingWatchWorkouts(userId, todayIso)) && (await getGarminAutoPush(userId));
     const zieleFaellig = !pause && (await (await import("./uhr/zieleLauf")).hatOffeneFernZiele(userId));
     if (garminFaellig || zieleFaellig) {
       await dispatchWatchSync(userId);
