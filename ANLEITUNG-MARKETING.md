@@ -339,6 +339,7 @@ Marke & Recht braucht einen eigenen Zeitplan: In der Oberfläche gibt es nur „
 - Wie viel Kontingent ein Opus-Lauf frisst, steht nirgends. Ich messe es beim ersten Lauf. Wird es eng: CMO auf Montag, Mittwoch, Freitag.
 - **Usage Credits** (claude.ai/settings/usage) nicht einschalten — die kosten echtes Geld zusätzlich zum Abo.
 - Das läuft unter den Consumer Terms deines Abos, wie deine übrige Arbeit in Claude Code. Ganz sauber für geschäftliche Nutzung wäre der Team-Plan.
+- **Instagram-Handwerk (seit 03.11.2026):** Social, Designer und Analyst arbeiten zusätzlich nach sechs Anleitungen aus einem öffentlichen Skill-Paket: Wochenplan, Karussell, Beschriftung, aus einem Artikel mehrere Beiträge, Video-Drehbuch und Auswertung. Wo die Anleitungen etwas anderes sagen als unsere Regeln, gelten unsere, zum Beispiel höchstens 5 Hashtags. Mehr lässt Instagram seit Dezember 2025 nicht mehr zu. Gibt es eine neue Fassung des Pakets, kopier sie nicht selbst hinein: sag es mir, ich lese sie zuerst und schreibe sie dann in beide Repos.
 
 ---
 

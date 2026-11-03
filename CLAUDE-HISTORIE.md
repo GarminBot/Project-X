@@ -4207,3 +4207,14 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
 - **Offen:**
   - Im Chat prüft der Code Essen nicht: dort gilt „nur auf Frage“ aus dem Basisblock und der Schluss-Erinnerung.
   - Alle Konten stehen auf „Wenn es zählt“, auch Fynns, bis jemand umstellt.
+
+**Antwort auf eine Freigabe in Telegram heisst „Ändern“ (2026-11-01):**
+- **Gefragt:** *„wenn mir ein beitragn nicht gefällt, kann ich auf telegram sagen was mir nicht gefällt und er macht es dann neu?“*, dann *„ja bau das in telegram ein.“*
+- **Vorher:** In Telegram gab es nur Ja und Nein. „Ändern …“ mit Text ging nur auf /admin/marketing/freigaben, und eine Nachricht an den Marketing-Bot bekam nur den Link dorthin.
+- **Was jetzt gilt:** die Regel oben beim Marketing-Telegram (`marketingAntwort`, `freigabeZuNachricht`). Unter jeder neuen Freigabe steht der Hinweis (`ANTWORT_HINWEIS`), nach dem Entscheid nicht mehr. Die Rolle sieht den Wunsch bei ihrem nächsten Lauf unter „Deine letzten Vorschläge“ (prompt.ts, auch für die Routinen). Im Coach-Bot geht eine Antwort auf eine Freigabe, die über ihn kam, an die Rolle; jede andere Antwort wie immer an den Coach.
+- **Verifiziert:**
+  - Neu `tests/marketingTelegramAntwort.test.mjs` (8): die echte Route des Marketing-Bots und `handleTelegramUpdate` des Coach-Bots, Telegram abgefangen, gegen die lokale Datenbank.
+  - **15 Gegenproben**, einzeln rot mit Testnamen: Antwort-Zweig in beiden Bots, Bot- und Chat-Filter, Bild-Nummern vermerkt und gesucht, Ja/Nein, Befehl, Admin-Prüfung, Hinweis unter der Freigabe und im Satz an den Admin, Bestätigung als Antwort, „nein“ statt „aendern“, der Coach-Bot gibt die Antwort trotzdem an den Coach. Arbeitsbaum danach sauber.
+  - Marketing-, Telegram-, Instagram- und Bewertungs-Tests 416/416, tsc 0, eslint 0. Volle Web-Suite 6'197 von 6'201 (1 `todo`), rot nur die bekannten 3× `alarmDritterZustand` (lokal kein Telegram-Schlüssel).
+- **Nicht verifizierbar:** Ob die Routinen einen Wunsch gut umsetzen, zeigt erst der erste echte Fall. Social ist bis zum 01.12. aus.
+- **Betrieb am selben Tag:** Meta verbunden (System-Benutzer `sniixx-app`, alle vier Nummern gespeichert). Sechs Routinen an: CMO, Analyst, SEO, Community, Lebenszyklus, Marke & Recht. Social und Designer aus bis zum 01.12. (Fynn hat Beiträge bis dahin), Google Ads und Meta Ads aus. Den Meta-Token kann eine Session nicht selbst prüfen: Der `ENCRYPTION_KEY` der Produktion ist in Vercel „sensitive“ und fehlt in `.env.production.local`. Nachgewiesen wird über die eigenen Läufe der App (`engine_settings` `instagram-suche`, `marketing-takt`).
