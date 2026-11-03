@@ -31,6 +31,7 @@ import { appleHealthAdresseOhneToken } from "@/lib/appleHealthAdresse";
 import { publicAppUrl } from "@/lib/appUrl";
 import { headers } from "next/headers";
 import { requireAdmin } from "@/lib/auth";
+import { rollenBeschriftung } from "@/lib/rollen";
 import { taktLage as taktLageAus } from "@/lib/adminUebersicht";
 import { einrichtungsStand } from "@/lib/einrichten";
 import { route, ALLE_TASK_TYPEN } from "@/lib/modelRouting";
@@ -611,7 +612,7 @@ export default async function AdminTechnikPage({
                 }`}
               >
                 {a.name}
-                {a.role === "admin" ? " ·  Admin" : ""}
+                {rollenBeschriftung(a.role) ? ` ·  ${rollenBeschriftung(a.role)}` : ""}
               </Link>
             ))}
           </nav>

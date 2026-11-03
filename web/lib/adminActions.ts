@@ -11,6 +11,7 @@ import {
 } from "./llm/modellWahl";
 import { redirect } from "next/navigation";
 import { requireAdmin } from "./auth";
+import { hatAdminZugang } from "./rollen";
 import { erzeugeEinladung, widerrufeEinladung } from "./invites";
 import {
   EINSTELLUNGS_TEXTE,
@@ -66,10 +67,13 @@ export async function saveEngineSettingsAction(formData: FormData) {
  * verschlüsselter Tokens, Aktivitäten, Gesundheitsdaten, Pläne, Chat-Verlauf,
  * Mahlzeiten, Gedächtnis, Wettkämpfe, Versand-Protokoll). Nur Admins.
  *
- * Zwei Schutzriegel: die E-Mail des Kontos muss zur Bestätigung wortgleich
- * eingetippt werden (verhindert einen Fehlklick in der Athleten-Liste), und
- * das EIGENE Konto ist gesperrt — sonst löscht sich der Admin selbst aus und
- * niemand kommt mehr an /admin.
+ * Drei Schutzriegel: die E-Mail des Kontos muss zur Bestätigung wortgleich
+ * eingetippt werden (verhindert einen Fehlklick in der Athleten-Liste), das
+ * EIGENE Konto ist gesperrt — sonst löscht sich der Admin selbst aus und
+ * niemand kommt mehr an /admin —, und seit es zwei Admins gibt (lib/rollen.ts,
+ * 03.11.2026) auch jedes andere Konto mit Zugang zum Admin-Bereich: ein
+ * Tippfehler in der Liste löschte sonst das Konto des Betreibers samt seiner
+ * Telegram-Freigaben.
  */
 export async function deleteAthleteAction(formData: FormData) {
   const admin = await requireAdmin();
@@ -82,6 +86,7 @@ export async function deleteAthleteAction(formData: FormData) {
   const { loescheKontoUeberall } = await import("./supabase/konto");
   const konto = (await listAthletes()).find((a) => a.userId === userId);
   if (!konto) redirect("/admin?loeschFehler=Konto+nicht+gefunden");
+  if (hatAdminZugang(konto.role)) redirect(`/admin?u=${userId}&loeschFehler=${encodeURIComponent("Ein Admin-Konto lässt sich hier nicht löschen.")}`);
   if (konto.email.trim().toLowerCase() !== confirmEmail) {
     redirect(`/admin?u=${userId}&loeschFehler=${encodeURIComponent("Bestätigung stimmt nicht — bitte die E-Mail-Adresse des Kontos exakt eintippen.")}`);
   }

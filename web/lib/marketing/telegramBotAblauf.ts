@@ -20,7 +20,7 @@ import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { engineSettings } from "@/db/schema";
 import { publicAppUrl } from "../appUrl";
-import { getAdminTelegramZiele } from "../repo";
+import { getBetreiberTelegramZiele } from "../repo";
 import { ohneTelegramSchluessel, TelegramApiError, telegramAufruf, type TelegramBot, type TgUpdate } from "../telegram";
 import { leseTastenDaten } from "../telegramTasten";
 import { geheimnisFingerabdruck } from "../telegramWebhook";
@@ -98,20 +98,20 @@ export function marketingWebhookAdresse(): string {
   return `${publicAppUrl()}${MARKETING_WEBHOOK_PFAD}`;
 }
 
-/** Gehoert diese Telegram-ID der Telegram-Verbindung eines Admin-Kontos? Bei einem Datenbankfehler: nein. */
-export async function istAdminTelegram(telegramId: number | undefined | null): Promise<boolean> {
+/** Gehoert diese Telegram-ID der Telegram-Verbindung des Betreibers (kein Mitgruender, lib/rollen.ts)? Bei einem Datenbankfehler: nein. */
+export async function istBetreiberTelegram(telegramId: number | undefined | null): Promise<boolean> {
   if (!telegramId) return false;
-  const ziele = await getAdminTelegramZiele().catch(() => []);
+  const ziele = await getBetreiberTelegramZiele().catch(() => []);
   return ziele.some((z) => z.chatId === telegramId);
 }
 
 /**
  * Ein Ja/Nein-Knopf unter einer Freigabe — fuer BEIDE Bots dieselbe Regel:
- * nur vom Telegram-Konto eines Admins, und ueberTelegram, damit ein Ja fuer
+ * nur vom Telegram-Konto des Betreibers, und ueberTelegram, damit ein Ja fuer
  * eigene Folien nur zaehlt, wenn die Bilder gezeigt wurden (entscheiden.ts).
  */
 export async function marketingKnopf(telegramId: number | undefined | null, aktionId: string, entscheid: "ja" | "nein"): Promise<{ ok: boolean; kurz: string }> {
-  if (!(await istAdminTelegram(telegramId))) return { ok: false, kurz: "Nur der Betreiber kann das freigeben." };
+  if (!(await istBetreiberTelegram(telegramId))) return { ok: false, kurz: "Nur der Betreiber kann das freigeben." };
   return entscheideUndFuehreAus(aktionId, entscheid, undefined, { ueberTelegram: true });
 }
 
@@ -127,7 +127,7 @@ export async function marketingKnopf(telegramId: number | undefined | null, akti
  */
 export async function marketingAntwort(chatId: number, antwortAuf: number, text: string, bot: TelegramBot): Promise<{ ok: boolean; kurz: string } | null> {
   const aktionId = await freigabeZuNachricht(chatId, antwortAuf, bot);
-  if (!aktionId || !(await istAdminTelegram(chatId))) return null;
+  if (!aktionId || !(await istBetreiberTelegram(chatId))) return null;
   const wunsch = text.trim();
   if (NUR_JA_NEIN.test(wunsch)) return { ok: false, kurz: NUR_JA_NEIN_TEXT };
   const r = await entscheideUndFuehreAus(aktionId, "aendern", wunsch, { ueberTelegram: true });
@@ -150,7 +150,7 @@ export async function handleMarketingTelegramUpdate(update: TgUpdate): Promise<v
     const chat = k.message?.chat;
     if (daten?.art === "bewertung" && k.from?.id && (!chat?.type || chat.type === "private")) {
       // Freigabe einer Bewertung fuer die Website (lib/bewertungFreigabe.ts) —
-      // nachgeladen, weil jenes Modul istAdminTelegram von hier nimmt.
+      // nachgeladen, weil jenes Modul istBetreiberTelegram von hier nimmt.
       const { entscheideBewertung } = await import("../bewertungFreigabe");
       const r = await entscheideBewertung(k.from.id, daten.bewertungId, daten.entscheid);
       await quittiere(r.kurz.slice(0, 190));
@@ -158,7 +158,7 @@ export async function handleMarketingTelegramUpdate(update: TgUpdate): Promise<v
     }
     if (daten?.art === "instagram" && k.from?.id && (!chat?.type || chat.type === "private")) {
       // Ein markierter Instagram-Beitrag (lib/instagramFreigabe.ts) — nachgeladen
-      // aus demselben Grund: jenes Modul nimmt istAdminTelegram von hier.
+      // aus demselben Grund: jenes Modul nimmt istBetreiberTelegram von hier.
       const { entscheideInstagram } = await import("../instagramFreigabe");
       const r = await entscheideInstagram(k.from.id, daten.beitragId, daten.entscheid);
       await quittiere(r.kurz.slice(0, 190));
@@ -179,8 +179,8 @@ export async function handleMarketingTelegramUpdate(update: TgUpdate): Promise<v
   if (!msg || (msg.chat.type && msg.chat.type !== "private")) return;
   const text = msg.text?.trim();
   if (!text) return;
-  // Im privaten Chat ist die Chat-ID die Telegram-Nutzer-ID — dieselbe wie in der Verbindung des Admin-Kontos.
-  if (await istAdminTelegram(msg.chat.id)) {
+  // Im privaten Chat ist die Chat-ID die Telegram-Nutzer-ID — dieselbe wie in der Verbindung des Betreiber-Kontos.
+  if (await istBetreiberTelegram(msg.chat.id)) {
     // Eine Antwort auf eine Freigabe ist „Ändern“ mit diesem Text; die Bestaetigung steht als Antwort darunter.
     const antwortAuf = msg.reply_to_message?.message_id;
     const r = antwortAuf && !text.startsWith("/") ? await marketingAntwort(msg.chat.id, antwortAuf, text, "marketing") : null;
@@ -228,14 +228,14 @@ export type MarketingBotLage = {
   } | null;
   webhookFehler: string | null;
   erwartet: string;
-  /** Hat ein Admin-Konto Telegram verknuepft? Ohne das weiss kein Bot, wohin. */
+  /** Hat das Betreiber-Konto Telegram verknuepft? Ohne das weiss kein Bot, wohin. */
   empfaenger: boolean;
 };
 
 /** Die Lage fuer die Karte „Marketing-Bot (Telegram)“ — fragt Telegram (getMe, getWebhookInfo). Wirft nicht. */
 export async function marketingBotLage(): Promise<MarketingBotLage> {
   const erwartet = marketingWebhookAdresse();
-  const empfaenger = (await getAdminTelegramZiele().catch(() => [])).length > 0;
+  const empfaenger = (await getBetreiberTelegramZiele().catch(() => [])).length > 0;
   const leer = { gleichWieCoach: false, name: null, botFehler: null, webhook: null, webhookFehler: null, erwartet, empfaenger };
   // Derselbe Bot wie der Coach: nichts abfragen — der Webhook, den Telegram
   // dann meldete, waere der des Coachs.
@@ -323,12 +323,12 @@ export async function verbindeMarketingBot(): Promise<{ ok: boolean; text: strin
   return { ok: true, text: `Marketing-Bot verbunden: Telegram schickt Knöpfe und Nachrichten an ${url}.` };
 }
 
-/** „Testnachricht senden“: an den Chat des Admins, nur ueber den Marketing-Bot (kein Ersatzweg — getestet wird ja er). */
+/** „Testnachricht senden“: an den Chat des Betreibers, nur ueber den Marketing-Bot (kein Ersatzweg — getestet wird ja er). */
 export async function sendeMarketingTestnachricht(): Promise<{ ok: boolean; text: string }> {
   const nicht = ohneEigenenBot();
   if (nicht) return { ok: false, text: nicht };
-  const ziele = await getAdminTelegramZiele().catch(() => []);
-  if (!ziele.length) return { ok: false, text: "Kein Admin-Konto hat Telegram verknüpft — zuerst im Coach-Chat „Telegram verknüpfen“." };
+  const ziele = await getBetreiberTelegramZiele().catch(() => []);
+  if (!ziele.length) return { ok: false, text: "Das Betreiber-Konto hat Telegram nicht verknüpft — zuerst dort im Coach-Chat „Telegram verknüpfen“." };
   try {
     await telegramAufruf(
       "sendMessage",

@@ -1,7 +1,8 @@
 // Freigaben per Telegram — damit dein Ja oder Nein ein Tipp auf dem Handy ist.
 //
-// Jede wartende Aktion bekommt EINE Nachricht an das Admin-Konto mit
-// Telegram (dieselbe Verknuepfung wie die Betriebsalarme): Titel, Rolle,
+// Jede wartende Aktion bekommt EINE Nachricht an das Betreiber-Konto mit
+// Telegram (dieselbe Verknuepfung wie die Betriebsalarme; ein Mitgruender
+// bekommt keine, lib/rollen.ts): Titel, Rolle,
 // Begruendung, Pruefung, und zwei Knoepfe. „Ändern“ braucht einen Text: auf
 // der Seite (/admin/marketing/freigaben) oder als Antwort auf die Nachricht
 // oder eines ihrer Bilder (seit dem 01.11.2026, telegramBotAblauf.ts
@@ -28,7 +29,7 @@ import { db } from "@/db";
 import { marketingAktionen } from "@/db/schema";
 import { publicAppUrl } from "../appUrl";
 import type { Knopf } from "../instagram";
-import { getAdminTelegramZiele } from "../repo";
+import { getBetreiberTelegramZiele } from "../repo";
 import { TelegramApiError, telegramAufruf, type TelegramBot } from "../telegram";
 import { eigeneBilder } from "./aktionen";
 import { RECHT_AUSFALL_TEXT } from "./aktionenRepo";
@@ -176,7 +177,7 @@ export function folienMitBild(a: { typ: string; nutzlast: unknown }): { nr: numb
 
 /** Schickt die noch nicht gemeldeten wartenden Aktionen. Gibt die Zahl gesendeter Nachrichten zurueck. */
 export async function meldeWartende(): Promise<{ gesendet: number; offen: number }> {
-  const ziele = await getAdminTelegramZiele().catch(() => []);
+  const ziele = await getBetreiberTelegramZiele().catch(() => []);
   const neu = await db
     .select()
     .from(marketingAktionen)
@@ -294,7 +295,7 @@ export async function schliesseNachricht(aktionId: string, zusatz: string): Prom
 
 /** Der Wochenbericht des CMO, und Alarme der Notbremse. */
 export async function sendeBerichtAnBetreiber(titel: string, text: string): Promise<boolean> {
-  const ziele = await getAdminTelegramZiele().catch(() => []);
+  const ziele = await getBetreiberTelegramZiele().catch(() => []);
   if (!ziele.length) return false;
   await anInhaber(neuerVersand(), "sendMessage", {
     chat_id: ziele[0].chatId,
@@ -313,12 +314,12 @@ export async function sendeBerichtAnBetreiber(titel: string, text: string): Prom
 
 export type BewertungsKnopf = { text: string; callback_data: string };
 
-/** Eine Bewertung an den Inhaber. null = kein Admin-Konto mit Telegram. */
+/** Eine Bewertung an den Inhaber. null = kein Betreiber-Konto mit Telegram. */
 export async function meldeBewertungAnInhaber(
   text: string,
   knoepfe: BewertungsKnopf[][] | null,
 ): Promise<{ chatId: number; messageId: number | null; bot: TelegramBot } | null> {
-  const ziele = await getAdminTelegramZiele().catch(() => []);
+  const ziele = await getBetreiberTelegramZiele().catch(() => []);
   if (!ziele.length) return null;
   const v = neuerVersand();
   const r = (await anInhaber(v, "sendMessage", {
@@ -352,9 +353,9 @@ export async function schliesseBewertungsNachricht(t: { chatId?: number; message
 
 export type InstagramVermerk = { chatId: number; messageId: number | null; bot: TelegramBot; foto: boolean };
 
-/** Ein markierter Beitrag an den Inhaber. null = kein Admin-Konto mit Telegram. */
+/** Ein markierter Beitrag an den Inhaber. null = kein Betreiber-Konto mit Telegram. */
 export async function meldeInstagramAnInhaber(text: string, knoepfe: Knopf[][], bildUrl: string | null): Promise<InstagramVermerk | null> {
-  const ziele = await getAdminTelegramZiele().catch(() => []);
+  const ziele = await getBetreiberTelegramZiele().catch(() => []);
   if (!ziele.length) return null;
   const v = neuerVersand();
   const chatId = ziele[0].chatId;

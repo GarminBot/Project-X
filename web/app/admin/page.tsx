@@ -14,6 +14,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { requireAdmin } from "@/lib/auth";
+import { hatAdminZugang, rollenBeschriftung } from "@/lib/rollen";
 import { TAKT_GRENZE_MIN, alterMinuten, lesePuls } from "@/lib/heartbeat";
 import { ladeKontenFuerAdmin } from "@/lib/repo";
 import { leseKostenJeKonto, leseVormonatsKosten, monatsStart } from "@/lib/usage";
@@ -101,7 +102,7 @@ export default async function AdminDashboard({
 }: {
   searchParams: Promise<{ u?: string; gespeichert?: string; fehler?: string; geloescht?: string; loeschFehler?: string; einladung?: string }>;
 }) {
-  const admin = await requireAdmin();
+  await requireAdmin();
   const { u, gespeichert, fehler, geloescht, loeschFehler, einladung } = await searchParams;
 
   const heute = todayIsoZurich();
@@ -137,7 +138,9 @@ export default async function AdminDashboard({
     notbremseUsd: NOTBREMSE_USD,
     kontenUeberNotbremse: zeilen.filter((z) => z.usd >= NOTBREMSE_USD).map((z) => z.name),
   });
-  const loeschbar = zeilen.filter((z) => z.userId !== admin.sub).sort((a, b) => a.name.localeCompare(b.name, "de"));
+  // Kein Konto mit Zugang zum Admin-Bereich: weder das eigene noch das des
+  // anderen Admins (lib/rollen.ts) — deleteAthleteAction prueft dasselbe.
+  const loeschbar = zeilen.filter((z) => !hatAdminZugang(z.role)).sort((a, b) => a.name.localeCompare(b.name, "de"));
   const offeneCodes = einladungen.filter((e) => !e.usedAt);
   const eingeloest = einladungen.filter((e) => e.usedAt);
 
@@ -276,7 +279,7 @@ export default async function AdminDashboard({
                     <span className="min-w-0">
                       <span className="flex min-w-0 items-baseline gap-1.5">
                         <span className="truncate text-[14px] text-ink">{z.name}</span>
-                        {z.role === "admin" && <span className="shrink-0 text-[11.5px] text-faint">Admin</span>}
+                        {rollenBeschriftung(z.role) && <span className="shrink-0 text-[11.5px] text-faint">{rollenBeschriftung(z.role)}</span>}
                       </span>
                       {z.zusatz && <span className="block truncate text-[11.5px] text-faint">{z.zusatz}</span>}
                       <span className={`block truncate text-[12px] ${TON_KLASSE[status.ton]}`} title={probezeitText(pz)}>
@@ -475,7 +478,7 @@ export default async function AdminDashboard({
             Chat-Verlauf, Mahlzeiten, Gedächtnis, Wettkämpfe. Zur Bestätigung die E-Mail-Adresse des Kontos exakt eintippen.
           </p>
           {loeschbar.length === 0 ? (
-            <p className="text-[12.5px] text-faint">Kein anderes Konto — das eigene lässt sich hier nicht löschen.</p>
+            <p className="text-[12.5px] text-faint">Kein Konto zum Löschen — Admin-Konten lassen sich hier nicht löschen.</p>
           ) : (
             <form action={deleteAthleteAction} className="space-y-2">
               <select

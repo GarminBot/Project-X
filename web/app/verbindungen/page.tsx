@@ -31,6 +31,7 @@ import {
   updateStravaBeschreibungAction,
 } from "@/lib/actions";
 import { requireExistingUser } from "@/lib/auth";
+import { istBetreiber } from "@/lib/rollen";
 import { todayIsoZurich } from "@/lib/time";
 import { getPendingGarminMfa } from "@/lib/garminConnect";
 import {
@@ -489,7 +490,7 @@ export default async function VerbindungenPage({
   // Entwicklerportale nennt, kann ein Athlet nicht ändern und liest nur
   // Rauschen. Was der ATHLET wissen muss (Garmin-Passwort, ein gescheiterter
   // Abruf, eine Pause), bleibt für alle sichtbar.
-  const istAdmin = profile.role === "admin";
+  const istAdmin = istBetreiber(profile.role);
   const taktStale = taktAbgerissen(profile.lastBackgroundCheckAt);
 
   // Telegram und WhatsApp stehen seit dem 15.09.2026 nicht mehr hier, sondern

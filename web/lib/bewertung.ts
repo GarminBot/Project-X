@@ -21,6 +21,8 @@
 // leseMarker (lib/chatMarker.ts) wie jeden unbekannten Marker aus dem Text
 // nimmt — er erscheint nirgends, steht aber im gespeicherten Verlauf.
 
+import { hatAdminZugang } from "./rollen";
+
 export const BEWERTUNG_NACH_TAGEN = 14;
 /** Gefragt wird zwischen 12 und 20 Uhr Ortszeit — nie vor dem Morgentraining, nie in die Nacht. */
 export const FRAGE_AB_MIN = 12 * 60;
@@ -314,13 +316,13 @@ export function istOhneText(roh: string): boolean {
 // ── WANN GEFRAGT WIRD ───────────────────────────────────────────────────────
 
 /**
- * Betreiber und Familie (probezeit_frei_dauerhaft): ihre Note waere keine
+ * Betreiber, Mitgruender (lib/rollen.ts) und Familie (probezeit_frei_dauerhaft): ihre Note waere keine
  * Kundenstimme. Gefragt werden sie nur, wenn der Inhaber sie vormerkt
  * (`vorgemerkt`, Wunsch 18.10.2026: „erich kannst du auch fragen … und mich
  * eigentlich auch“) — zaehlen und erscheinen tun sie nie (bewertungenFuerWebsite).
  */
 export function istInsider(p: { role?: string | null; probezeitFreiDauerhaft?: boolean | null }): boolean {
-  return p.role === "admin" || p.probezeitFreiDauerhaft === true;
+  return hatAdminZugang(p.role) || p.probezeitFreiDauerhaft === true;
 }
 
 export type FrageLage = { faellig: boolean; grund: string; still: boolean };

@@ -7,6 +7,7 @@ import { cache } from "react";
 import { schlafGuete } from "./engines/schlafGuete";
 import { istZyklusMemo } from "./zyklusMemo";
 import { istHarterEintrag } from "./engines/memory";
+import { BETREIBER_ROLLE, hatAdminZugang } from "./rollen";
 import { db } from "@/db";
 import {
   ART9_HEALTH_FELDER,
@@ -4669,13 +4670,16 @@ export async function getUserIdsForPlanReview(): Promise<string[]> {
 // Ueber React.cache je Anfrage memoisiert: Layout, Seite und die
 // Admin-Weichen fragten die Rolle bisher bis zu dreimal je Seitenaufruf ab.
 // Ausserhalb einer Server-Anfrage (Tests, Cron) ist cache() ein Durchreicher.
+//
+// Zugang zum Admin-Bereich, nicht "Betreiber": ein Mitgruender sieht den
+// Menuepunkt auch (lib/rollen.ts).
 export const isAdmin = cache(async (userId: string): Promise<boolean> => {
   const [row] = await db
     .select({ role: athleteProfiles.role })
     .from(athleteProfiles)
     .where(eq(athleteProfiles.userId, userId))
     .limit(1);
-  return row?.role === "admin";
+  return hatAdminZugang(row?.role);
 });
 
 // Für die Engine-Ansicht (/admin): alle registrierten Athleten mit Rolle.
@@ -6952,18 +6956,27 @@ export async function gibTokenRefreshFrei(userId: string, provider: ConnectionPr
 }
 
 /**
- * Telegram-Chats aller Admin-Konten — fuer Betriebsmeldungen.
+ * Telegram-Chats der Betreiber-Konten — fuer Betriebsmeldungen, Freigaben,
+ * Berichte und Bewertungen. Das aelteste Konto zuerst, wie betreiberId()
+ * (lib/marketing/betreiber.ts): die Freigaben gehen an `ziele[0]`.
+ *
+ * Nur die Rolle BETREIBER_ROLLE, kein Mitgruender (lib/rollen.ts): er sieht
+ * den Admin-Bereich, bekommt aber nichts davon in seinen Coach-Chat. Vor dem
+ * 03.11.2026 hiess die Funktion getAdminTelegramZiele und hatte keine
+ * Reihenfolge — bei zwei Konten waere `ziele[0]` Zufall gewesen.
  *
  * Bewusst NICHT ueber lib/deliver.ts: dessen Web-Chat-Rueckfallebene wuerde eine
  * Betriebsmeldung als Coach-Nachricht in `coach_messages` schreiben. Der Coach,
  * der "der Hintergrund-Takt ist tot" sagt, ist die falsche Stimme.
  */
-export async function getAdminTelegramZiele(): Promise<{ userId: string; chatId: number }[]> {
+export async function getBetreiberTelegramZiele(): Promise<{ userId: string; chatId: number }[]> {
   const rows = await db
     .select({ userId: athleteProfiles.userId, externalId: connectionsTable.externalId })
     .from(athleteProfiles)
+    .innerJoin(users, eq(users.id, athleteProfiles.userId))
     .innerJoin(connectionsTable, eq(connectionsTable.userId, athleteProfiles.userId))
-    .where(and(eq(athleteProfiles.role, "admin"), eq(connectionsTable.provider, "telegram")));
+    .where(and(eq(athleteProfiles.role, BETREIBER_ROLLE), eq(connectionsTable.provider, "telegram")))
+    .orderBy(asc(users.createdAt), asc(users.id));
   return rows
     .map((r) => ({ userId: r.userId, chatId: Number(r.externalId) }))
     .filter((r) => Number.isFinite(r.chatId) && r.chatId !== 0);
