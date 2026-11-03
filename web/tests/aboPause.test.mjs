@@ -239,6 +239,13 @@ test("Die Erinnerung: ab drei Tagen vor dem Ende, bis zum Vortag", () => {
   assert.deepEqual(am("2027-01-31"), { bisIso: "2027-02-03", zahlungIso: "2027-02-11", rest: 3 });
   assert.equal(am("2027-02-02")?.rest, 1);
   assert.equal(am("2027-02-03"), null, "am Tag des Endes laeuft die Pause nicht mehr");
+  // Auf Reisen: die Pause endet um Mitternacht Zuerich (23:00 UTC), in New York
+  // ist es dann noch der 02.02. — der Tag des Endes, die Pause laeuft aber noch.
+  // Hier traegt allein die Grenze „mindestens einen Tag vorher“: ohne sie kaeme
+  // eine Erinnerung „in 0 Tagen“ (G36).
+  const reise = P.erinnerungFaellig({ abo: LAUFENDE_PAUSE, zone: "America/New_York", jetzt: new Date("2027-02-02T20:00:00Z") });
+  assert.equal(A.aboPausiert(LAUFENDE_PAUSE, new Date("2027-02-02T20:00:00Z")), true, "der Fall muss in der Pause liegen");
+  assert.equal(reise, null);
   const text = P.pauseErinnerungText({ ...am("2027-01-31"), abo: LAUFENDE_PAUSE });
   assert.match(text, /^In 3 Tagen, am 03\.02\.2027, ist deine Pause vorbei\./);
   assert.match(text, /Nächste Zahlung am 11\.02\.2027 \(39 CHF\)/);
