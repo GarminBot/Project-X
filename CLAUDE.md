@@ -423,8 +423,9 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - Sichtprüfung lokal (Kopie mit eigener Datenbank, Rollenprüfung nur dort überbrückt): Laptop und Handy (375 px), hell und dunkel, kein seitliches Rollen, keine Konsolenfehler. Anlegen, Beenden, Löschen und eine Fehleingabe über das echte Formular, dazu Monatswahl, Filter und CSV (BOM, Dateiname). Gefunden und behoben: die Monatsliste war auf dem Handy breiter als der Bildschirm, und leere Monate vor dem Start füllten sie.
   - tsc 0, Lint 0, `scripts/guard-llm.mjs` in Ordnung, Vercel-Vorschau gebaut (READY). Volle Web-Suite: 6'235 von 6'248 grün, 0 rot, 1 `todo` (das Icon der Sync-App). 12 übersprungen: einer braucht den Supabase-Zugang, elf den Playwright-Pfad der Marketing-Folien (`SX_PLAYWRIGHT`). Die bekannten `alarmDritterZustand` liefen hier nicht rot.
 - **Nicht verifizierbar von hier:** Die Session hatte keinen Zugang zur Produktion. Die echten Zahlen hat noch niemand auf der Seite gesehen, und die Migration ist dort nicht angewendet.
+- **Nach dem Deploy nachsehen:** /admin/marketing/finanzen mit den echten Zahlen: die Stripe-Zahlungen seit 09.10. mit Namen, die Modellkosten des laufenden Monats gegen die Liste auf /admin, keine neue Fehlergruppe an der Seite (Vercel-MCP `get_runtime_errors`).
 - **Offen:**
-  - **Migration 0118 zuerst gegen Produktion, dann mergen** (Draft-PR). Ohne sie zeigt die Seite alles andere und sagt, dass eigene Buchungen noch fehlen.
+  - **Migration 0118 gegen Produktion, falls noch nicht geschehen.** Gemergt wurde am 03.11. auf Fynns „Merge“ (PR #18); ob die Migration vorher lief, war von hier nicht zu sehen. Ohne sie zeigt die Seite alles andere und sagt, dass eigene Buchungen noch fehlen.
   - Fixkosten eintragen (Vercel, Supabase, Domain, Claude-Abo, Apple Developer …): die App kennt sie nicht.
   - Die Stripe-Gebühren sind geschätzt. Die echten stünden in Stripes Balance Transactions, das wäre ein Abgleich gegen Stripe.
   - Ändert sich ein Preis, wird der alte Posten beendet und ein neuer angelegt. Ein Bearbeiten gibt es nicht.
