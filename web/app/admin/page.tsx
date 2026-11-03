@@ -264,6 +264,8 @@ export default async function AdminDashboard({
                 bis: z.aboBis,
                 plan: z.aboPlan === "monat" || z.aboPlan === "jahr" ? z.aboPlan : null,
                 kuendigt: z.aboKuendigt,
+                pauseAb: z.aboPauseAb,
+                pauseBis: z.aboPauseBis,
                 subscriptionId: null,
                 customerId: null,
               },

@@ -266,7 +266,7 @@ test("laufende Fixkosten: monatlich voll, jaehrlich ein Zwoelftel, nur was heute
   assert.deepEqual(f, { rappenJeMonat: 1800 + 250, posten: 2 });
 });
 
-test("laufende Abos: nach Listenpreis, gekuendigte und Probezeiten zaehlen nicht", () => {
+test("laufende Abos: nach Listenpreis, gekuendigte, pausierte und Probezeiten zaehlen nicht", () => {
   const a = F.laufendeAbos([
     { status: "active", plan: "monat", kuendigt: false, aktiv: true },
     { status: "active", plan: "jahr", kuendigt: false, aktiv: true },
@@ -274,8 +274,11 @@ test("laufende Abos: nach Listenpreis, gekuendigte und Probezeiten zaehlen nicht
     { status: "active", plan: "monat", kuendigt: true, aktiv: true },
     { status: "trialing", plan: "monat", kuendigt: false, aktiv: true },
     { status: "canceled", plan: "monat", kuendigt: false, aktiv: false },
+    // Eine Abo-Pause (lib/aboPause.ts) steht bei Stripe als Testphase — sie
+    // zaehlt als pausiert, nicht als laufend und nicht als Probezeit.
+    { status: "trialing", plan: "jahr", kuendigt: false, aktiv: true, pausiert: true },
   ]);
-  assert.deepEqual(a, { anzahl: 3, gekuendigt: 1, rappenJeMonat: 3900 + 3325 + 3900 });
+  assert.deepEqual(a, { anzahl: 3, gekuendigt: 1, pausiert: 1, rappenJeMonat: 3900 + 3325 + 3900 });
 });
 
 test("betragAusText: Schweizer Schreibweisen, nichts Negatives, hoechstens Rappen", () => {

@@ -40,7 +40,7 @@
 // Periodenende plus Kulanz, past_due bis zur Zahlungsverzugs-Frist.
 
 import { shiftIsoDate, todayIsoIn, zonenTeile } from "./time";
-import { aboAktiv, aboLage, LEERES_ABO, type AboLage, type AboZustand } from "./abo";
+import { aboAktiv, aboLage, aboPausiert, LEERES_ABO, type AboLage, type AboZustand } from "./abo";
 import { publicAppUrl } from "./appUrl";
 
 /** D2a/E5: Laenge der Probezeit in Kalendertagen (Tag 1 = Abschluss der Einrichtung). */
@@ -57,6 +57,11 @@ export type ProbezeitLage =
   | { status: "keine-einrichtung" }
   /** Abo aktiv — die Probezeit ist ohne Bedeutung. `abo` traegt die Lage fuer Anzeige und Admin. */
   | { status: "abo"; abo: AboLage }
+  /**
+   * Abo pausiert (lib/aboPause.ts): der Coach ruht wie nach der Probezeit,
+   * der Sync laeuft weiter. `bis` ist der Tag, an dem der Coach zurueck ist.
+   */
+  | { status: "pausiert"; abo: AboLage; bis: string }
   /** Vom Abo-Modell ausgenommen: dauerhaft (bis = null) oder bis zu einem Tag. */
   | {
       status: "freigeschaltet";
@@ -154,6 +159,12 @@ export function probezeitLage(
   p: ProbezeitAnker & { heute?: string; aboAktiv?: boolean; jetzt?: Date },
 ): ProbezeitLage {
   const jetzt = p.jetzt ?? new Date();
+  // Die Pause zuerst: waehrenddessen steht das Abo bei Stripe in einer
+  // Testphase, aboAktiv() saehe es also als laufend — der Coach soll aber ruhen.
+  if (aboPausiert(p.abo, jetzt)) {
+    const abo = aboLage(p.abo ?? LEERES_ABO, { jetzt, timezone: p.timezone });
+    if (abo.pause) return { status: "pausiert", abo, bis: abo.pause.bis };
+  }
   const aktiv = p.aboAktiv ?? aboAktiv(p.abo, jetzt);
   if (aktiv) return { status: "abo", abo: aboLage(p.abo ?? LEERES_ABO, { jetzt, timezone: p.timezone }) };
   const heute = p.heute ?? todayIsoIn(p.timezone);
@@ -200,12 +211,19 @@ export function probezeitLage(
   };
 }
 
-/** D3a: Modellaufrufe ruhen — aber nur mit umgelegtem Schalter. */
+/**
+ * D3a: Modellaufrufe ruhen — aber nur mit umgelegtem Schalter. Auch in einer
+ * Abo-Pause (lib/aboPause.ts): dort hat der Athlet es selbst so gewaehlt.
+ */
 export function modellRuht(lage: ProbezeitLage, env: NodeJS.ProcessEnv = process.env): boolean {
-  return probezeitAktiv(env) && lage.status === "abgelaufen";
+  return probezeitAktiv(env) && (lage.status === "abgelaufen" || lage.status === "pausiert");
 }
 
-/** D3a: der Sync ruht erst SYNC_NACHLAUF_TAGE nach dem Ende — und nur mit Schalter. */
+/**
+ * D3a: der Sync ruht erst SYNC_NACHLAUF_TAGE nach dem Ende — und nur mit Schalter.
+ * In einer Abo-Pause nie: der Athlet kommt zurueck, und dann sollen die Daten
+ * vom Winter da sein (Entscheid Fynn, 03.11.2026: "synchronisiert wird es noch").
+ */
 export function syncRuht(lage: ProbezeitLage, env: NodeJS.ProcessEnv = process.env): boolean {
   return probezeitAktiv(env) && lage.status === "abgelaufen" && !lage.syncLaeuft;
 }
@@ -213,6 +231,9 @@ export function syncRuht(lage: ProbezeitLage, env: NodeJS.ProcessEnv = process.e
 /** D4a: der Hinweis auf dem Dashboard — nur mit Schalter, sonst saehen die Bestandskonten "abgelaufen". */
 export function hinweisAnzeigen(lage: ProbezeitLage, env: NodeJS.ProcessEnv = process.env): boolean {
   if (!probezeitAktiv(env)) return false;
+  // Eine Pause steht immer da: der Athlet soll sehen, warum der Coach schweigt
+  // und wie er zurueckkommt.
+  if (lage.status === "pausiert") return true;
   // Beim Abo gibt es genau einen Grund fuer einen Hinweis: eine offene Zahlung.
   // Der Athlet soll vom Verzug erfahren, BEVOR der Zugang ausläuft — nicht danach.
   if (lage.status === "abo") return lage.abo.verzug;
@@ -246,6 +267,7 @@ export function probezeitText(lage: ProbezeitLage): string {
     case "keine-einrichtung":
       return "Probezeit nicht gestartet — die Einrichtung ist nicht abgeschlossen.";
     case "abo":
+    case "pausiert":
       return lage.abo.text;
     case "freigeschaltet":
       if (lage.bis == null) return "Freigeschaltet — dauerhaft, ohne Probezeit und ohne Abo.";

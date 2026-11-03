@@ -827,6 +827,13 @@
       "when": 1793658213216,
       "tag": "0118_finanz_buchungen",
       "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1793724377853,
+      "tag": "0119_abo_pause",
+      "breakpoints": true
     }
   ]
 }

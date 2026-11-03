@@ -216,6 +216,8 @@ export function kurzStatus(lage: ProbezeitLage, eingerichtet: boolean): { text: 
       if (lage.abo.verzug) return { text: "Abo · Zahlung offen", ton: "schlecht" };
       return { text: `Abo${plan ? ` ${plan}` : ""}${lage.abo.kuendigt ? " · gekündigt" : ""}`, ton: "gut" };
     }
+    case "pausiert":
+      return { text: `Abo pausiert bis ${tagText(lage.bis)}`, ton: "neutral" };
     case "freigeschaltet":
       return lage.bis == null
         ? { text: "freigeschaltet", ton: "gut" }

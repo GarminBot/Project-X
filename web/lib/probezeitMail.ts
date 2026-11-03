@@ -101,8 +101,9 @@ export function faelligeProbezeitMail(p: {
   if (p.stunde < MAIL_FRUEHESTENS_STUNDE || p.stunde > MAIL_SPAETESTENS_STUNDE) return null;
 
   const lage = p.lage;
-  // Abo aktiv oder Einrichtung offen: es gibt nichts anzukuendigen.
-  if (lage.status === "abo" || lage.status === "keine-einrichtung") return null;
+  // Abo aktiv, pausiert oder Einrichtung offen: es gibt nichts anzukuendigen.
+  // Das Ende einer Pause meldet die eigene Erinnerung (lib/aboPauseErinnerung.ts).
+  if (lage.status === "abo" || lage.status === "pausiert" || lage.status === "keine-einrichtung") return null;
 
   if (lage.status === "laeuft") {
     return lage.hinweis

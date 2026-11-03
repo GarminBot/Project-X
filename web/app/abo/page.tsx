@@ -18,7 +18,9 @@ import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
 import { leseProbezeitAnker, setzeAboZustand } from "@/lib/repo";
 import { PROBEZEIT_TAGE, probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
-import { aboAktiv, PREISE, zustandAusSubscription, type AboPlan, type AboZustand } from "@/lib/abo";
+import { aboAktiv, LEERES_ABO, PREISE, zustandAusSubscription, type AboPlan, type AboZustand } from "@/lib/abo";
+import { zeitzoneOderZurich } from "@/lib/time";
+import { AboPauseAbschnitt, type PauseSuche } from "@/components/AboPauseAbschnitt";
 import { holeNeuesteSubscription, stripeKonfiguriert, stripePreise } from "@/lib/stripe";
 import { fordereEmpfehlungsCodeAction, oeffnePortalAction, starteCheckoutAction, type AboFehler } from "@/lib/aboActions";
 import { BELOHNUNG_RAPPEN, BONUS_TAGE, MAX_OFFENE_CODES, uebersicht } from "@/lib/empfehlungen";
@@ -64,13 +66,14 @@ async function abgleichen(userId: string, abo: AboZustand, nachCheckout: boolean
 export default async function AboSeite({
   searchParams,
 }: {
-  searchParams: Promise<{ erfolg?: string; abbruch?: string; fehler?: string; codeFehler?: string; neuerCode?: string }>;
+  searchParams: Promise<{ erfolg?: string; abbruch?: string; fehler?: string; codeFehler?: string; neuerCode?: string } & PauseSuche>;
 }) {
   const user = await requireExistingUser();
-  const { erfolg, abbruch, fehler, codeFehler, neuerCode } = await searchParams;
+  const suche = await searchParams;
+  const { erfolg, abbruch, fehler, codeFehler, neuerCode } = suche;
   const anker = await leseProbezeitAnker(user.sub);
   const empfehlung = await uebersicht(user.sub);
-  const abo = await abgleichen(user.sub, anker?.abo ?? { status: null, bis: null, plan: null, kuendigt: false, subscriptionId: null, customerId: null }, erfolg === "1");
+  const abo = await abgleichen(user.sub, anker?.abo ?? LEERES_ABO, erfolg === "1");
   const lage = probezeitLage({
     setupCompletedAt: anker?.setupCompletedAt ?? null,
     timezone: anker?.timezone ?? null,
@@ -82,7 +85,8 @@ export default async function AboSeite({
   const konfiguration = stripeKonfiguriert();
   const scharf = probezeitAktiv();
   const fehlerText = fehler && fehler in FEHLER_TEXT ? FEHLER_TEXT[fehler as AboFehler] : null;
-  const abgeschlossen = lage.status === "abo";
+  // Ein pausiertes Abo ist ein Abo: nichts zu kaufen, das Kundenportal bleibt.
+  const abgeschlossen = lage.status === "abo" || lage.status === "pausiert";
   const brauchtKeins = lage.status === "freigeschaltet" && lage.bis == null;
 
   return (
@@ -131,6 +135,13 @@ export default async function AboSeite({
           </form>
         )}
       </section>
+
+      {/* Pausieren nur mit scharfer Bezahlschranke: ohne sie ruht der Coach in
+          der Pause nicht (lib/probezeit.ts modellRuht), es wuerde nur die
+          Zahlung ausgesetzt. */}
+      {scharf && konfiguration.ok && (
+        <AboPauseAbschnitt abo={abo} zone={zeitzoneOderZurich(anker?.timezone)} jetzt={new Date()} suche={suche} />
+      )}
 
       {!abgeschlossen && !brauchtKeins && (
         <section className="rise rise-3 space-y-5 border-t border-hairline pt-6">

@@ -55,6 +55,8 @@ import { ohneGarminVerbindung, raeumeWatchWaisen } from "./garminWorkouts";
 import { pruefeGeburtstagsgruss } from "./geburtstagsgruss";
 import { pruefeBewertungsfrage } from "./bewertungFrage";
 import { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
+import { probezeitFuer } from "./probezeit";
+import { datumText } from "./abo";
 import { SCHLAF_TRACKING_TAGE } from "./geburtstag";
 import { abendHinweisErlaubt, essenHinweiseText } from "./essensvorschlag";
 
@@ -307,6 +309,12 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
   // aktivem Auto-Push). Solange welche im 7-Tage-Fenster stehen und Auto-Push
   // an ist, wird hier nachgeschoben — konvergiert von selbst: nach dem Lauf
   // sind sie "pushed" oder "push_failed", beides triggert nicht erneut.
+  // Die Abo-Pause (lib/aboPause.ts): derselbe zwischengespeicherte Anker wie
+  // in darfProaktiv, also keine zusaetzliche Abfrage im Normalfall.
+  const pause = await probezeitFuer(userId)
+    .then((l) => (l?.status === "pausiert" ? l : null))
+    .catch(() => null);
+
   let ohneGarmin = false;
   try {
     // Ohne Garmin-Verbindung steht keine Einheit auf "push_failed" — eine
@@ -328,8 +336,10 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     // Garmin nur mit Auto-Push (inoffizielle Anbindung, Default aus). Die
     // Fern-Ziele brauchen keinen zweiten Schalter — dort IST das Verbinden die
     // Freigabe; die Begruendung steht bei hatOffeneFernZiele.
-    const garminFaellig = !ohneGarmin && (await hasPendingWatchWorkouts(userId, todayIso)) && (await getGarminAutoPush(userId));
-    const zieleFaellig = await (await import("./uhr/zieleLauf")).hatOffeneFernZiele(userId);
+    // In einer Abo-Pause nichts auf die Uhr: der Plan ruht, und der Weg auf
+    // die Uhr ruft fuer die Schritte ein Modell (uhr-schritte).
+    const garminFaellig = !pause && !ohneGarmin && (await hasPendingWatchWorkouts(userId, todayIso)) && (await getGarminAutoPush(userId));
+    const zieleFaellig = !pause && (await (await import("./uhr/zieleLauf")).hatOffeneFernZiele(userId));
     if (garminFaellig || zieleFaellig) {
       await dispatchWatchSync(userId);
     }
@@ -354,6 +364,33 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     out.alarm = "uebersprungen";
     out.ernaehrung = "nicht-faellig";
     out.ernaehrungGrund = EINRICHTUNG_LAEUFT;
+    await recordProactiveRun(userId, { at: new Date().toISOString(), ...out, tokens: nimmTokenSpur(userId) });
+    return out;
+  }
+
+  // ── ABO PAUSIERT: KEINE NACHRICHT (lib/aboPause.ts, 03.11.2026) ────────
+  //
+  // Bis hierher lief, was Daten holt — das laeuft in der Pause weiter (Fynn:
+  // "synchronisiert wird es noch"). Ab hier entstehen Nachrichten, und die
+  // ruhen. Jede einzelne fragte darfProaktiv und bekaeme "ausgesetzt"; so
+  // laedt der Lauf nicht erst den ganzen Zustand, um dann nichts zu sagen.
+  // "ausgesetzt" ist ein Zustand, kein Fehler (wie die abgelaufene Probezeit).
+  // Faellige eingeplante Nachrichten entfallen, Serien laufen weiter. Die
+  // Erinnerung vor dem Ende kommt aus einem eigenen Durchgang
+  // (lib/aboPauseErinnerung.ts) — diese Liste verlangt eine Geraeteverbindung.
+  if (pause) {
+    const grund = `Abo pausiert bis ${datumText(pause.bis)} — bis dahin keine Nachrichten.`;
+    out.briefing = "ausgesetzt";
+    out.briefingGrund = grund;
+    out.alarm = "uebersprungen";
+    out.ernaehrung = "nicht-faellig";
+    out.ernaehrungGrund = grund;
+    try {
+      const geplant = await sendeGeplanteNachrichten(userId, { nurEntfallen: true });
+      if (geplant.entfallen > 0) out.geplantEntfallen = geplant.entfallen;
+    } catch (err) {
+      console.error(`Geplante Nachrichten fuer ${userId} (Pause) fehlgeschlagen:`, err);
+    }
     await recordProactiveRun(userId, { at: new Date().toISOString(), ...out, tokens: nimmTokenSpur(userId) });
     return out;
   }
@@ -836,10 +873,34 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
  */
 // Exportiert fuer tests/einheitNachfrage.test.mjs — der Lauf drumherum braucht
 // Sync, Morgengruss und Budget, die Zustellung allein nicht.
-export async function sendeGeplanteNachrichten(userId: string): Promise<{ gesendet: number; entfallen: number }> {
+export async function sendeGeplanteNachrichten(
+  userId: string,
+  opts: {
+    /**
+     * Abo pausiert (lib/aboPause.ts): faellige Nachrichten entfallen, statt
+     * rauszugehen — "dann geht natürlich nichts mehr". Eine Serie laeuft mit
+     * dem naechsten Termin weiter (entfalleNachricht legt ihn an), so steht
+     * sie nach der Pause wieder da, ohne dass sich Termine aufstauen.
+     */
+    nurEntfallen?: boolean;
+  } = {},
+): Promise<{ gesendet: number; entfallen: number }> {
   const { reserviereFaelligeNachrichten, bestaetigeNachricht, gibNachrichtFrei, addCoachMessage, entfalleNachricht } = await import("./repo");
   const faellig = await reserviereFaelligeNachrichten(userId);
   if (faellig.length === 0) return { gesendet: 0, entfallen: 0 };
+  if (opts.nurEntfallen) {
+    let entfallen = 0;
+    for (const n of faellig) {
+      try {
+        await entfalleNachricht(userId, n.id);
+        entfallen++;
+      } catch (err) {
+        await gibNachrichtFrei(n.id).catch(() => {});
+        console.error(`Geplante Nachricht ${n.id} liess sich in der Pause nicht streichen:`, err);
+      }
+    }
+    return { gesendet: 0, entfallen };
+  }
 
   // ── NACHFRAGEN ZU EINER EINHEIT, DIE INZWISCHEN DA IST ───────────────────
   //

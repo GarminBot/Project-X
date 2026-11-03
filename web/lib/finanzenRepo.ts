@@ -33,7 +33,7 @@
 import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { apiUsage, athleteProfiles, finanzBuchungen, marketingKosten, marketingZahlungen, users } from "@/db/schema";
-import { aboAktiv } from "./abo";
+import { aboAktiv, aboPausiert } from "./abo";
 import {
   alleBuchungen,
   erstesDatum,
@@ -228,10 +228,23 @@ async function ladeOpenRouterAbgleich(jetzt: Date): Promise<OpenRouterAbgleich> 
 
 async function ladeAbos(jetzt: Date) {
   const rows = await db
-    .select({ status: athleteProfiles.aboStatus, bis: athleteProfiles.aboBis, plan: athleteProfiles.aboPlan, kuendigt: athleteProfiles.aboKuendigt })
+    .select({
+      status: athleteProfiles.aboStatus,
+      bis: athleteProfiles.aboBis,
+      plan: athleteProfiles.aboPlan,
+      kuendigt: athleteProfiles.aboKuendigt,
+      pauseAb: athleteProfiles.aboPauseAb,
+      pauseBis: athleteProfiles.aboPauseBis,
+    })
     .from(athleteProfiles)
     .where(and(isNotNull(athleteProfiles.aboStatus), isNotNull(athleteProfiles.aboPlan)));
-  return rows.map((r) => ({ status: r.status, plan: r.plan, kuendigt: r.kuendigt, aktiv: aboAktiv({ status: r.status, bis: r.bis }, jetzt) }));
+  return rows.map((r) => ({
+    status: r.status,
+    plan: r.plan,
+    kuendigt: r.kuendigt,
+    aktiv: aboAktiv({ status: r.status, bis: r.bis }, jetzt),
+    pausiert: aboPausiert({ status: r.status, pauseAb: r.pauseAb, pauseBis: r.pauseBis }, jetzt),
+  }));
 }
 
 export type FinanzLage = {
@@ -244,7 +257,7 @@ export type FinanzLage = {
   /** Die letzten zwoelf Monate, aeltester zuerst. */
   monate: MonatsZeile[];
   fixkosten: { rappenJeMonat: number; posten: number };
-  abos: { anzahl: number; gekuendigt: number; rappenJeMonat: number };
+  abos: { anzahl: number; gekuendigt: number; pausiert: number; rappenJeMonat: number };
   /** Alle eigenen Buchungen, fuer die Verwaltung — leer, wenn die Tabelle fehlt. */
   eigene: EigenePosten[];
   /** Migration 0118 ist (noch) nicht angewendet: eigene Buchungen gehen nicht. */

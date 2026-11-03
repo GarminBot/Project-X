@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { leseMarker } from "@/lib/chatMarker";
+import { ABO_AKTIVIEREN_PFAD, leseMarker } from "@/lib/chatMarker";
 import { pdfKnopfText, pdfPfad } from "@/lib/essplanDatei";
 import RpeSkala from "@/components/coach/RpeSkala";
 import MorgenKarte from "@/components/coach/MorgenKarte";
@@ -511,8 +511,16 @@ export default function CoachChat({
                   const stand = marker.rpe ? rpeStand?.[marker.rpe] : undefined;
                   return (
                     <>
-                      {(marker.verweise.length > 0 || marker.pdfs.length > 0) && (
+                      {(marker.verweise.length > 0 || marker.pdfs.length > 0 || marker.aboAktivieren) && (
                         <div className="flex flex-wrap gap-2 pt-1.5">
+                          {/* Die automatische Antwort waehrend einer Abo-Pause:
+                              im Web geht der Knopf auf /abo, dort steht die
+                              Bestaetigung mit Datum und Betrag (lib/aboPause.ts). */}
+                          {marker.aboAktivieren && (
+                            <Link href={ABO_AKTIVIEREN_PFAD} className={chip}>
+                              Abo wieder aktivieren →
+                            </Link>
+                          )}
                           {marker.verweise.map((v) => (
                             <Link key={v.pfad} href={v.pfad} className={chip}>
                               {v.text} →

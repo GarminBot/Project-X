@@ -54,6 +54,13 @@ export type MarkerErgebnis = {
   morgenCheck: string | null;
   /** PDFs zum Essplan ([[pdf: einkaufsliste 2026-09-28]], [[pdfknopf: …]]) — setzt der Code. */
   pdfs: ChatPdf[];
+  /**
+   * Der Knopf „Abo wieder aktivieren“ unter der automatischen Antwort waehrend
+   * einer Abo-Pause ([[abo-aktivieren]], lib/aboPause.ts). Setzt nur der Code:
+   * Telegram und WhatsApp fragen per Knopf nach und aktivieren im Chat, der
+   * Web-Chat fuehrt auf /abo.
+   */
+  aboAktivieren: boolean;
 };
 
 // Tolerant gegenueber Gross-/Kleinschreibung und Leerzeichen, weil das Modell
@@ -87,6 +94,14 @@ const RE_MORGEN = /\[\[\s*morgencheck\s*:\s*(\d{4}-\d{2}-\d{2})\s*\]\]/gi;
 // wird erst beim Lesen geprueft (istPdfArt) — ein unbekannter Name faellt so
 // trotzdem aus dem Text.
 const RE_PDF = /\[\[\s*pdf(knopf)?\s*:\s*([a-z]{1,20})\s+(\d{4}-\d{2}-\d{2})\s*\]\]/gi;
+// Seit dem 03.11.2026: der Knopf unter der Antwort waehrend einer Abo-Pause.
+const RE_ABO = /\[\[\s*abo-aktivieren\s*\]\]/gi;
+
+/** Der Marker fuer den Knopf „Abo wieder aktivieren“ — gebaut nur hier, gelesen nur in leseMarker(). */
+export const ABO_AKTIVIEREN_MARKER = "[[abo-aktivieren]]";
+
+/** Wohin der Knopf im Web-Chat (und als Rueckfall im Messenger) fuehrt. */
+export const ABO_AKTIVIEREN_PFAD = "/abo?aktivieren=1#pause";
 
 /** Der Marker zu einem PDF — gebaut nur hier, gelesen nur in leseMarker(). */
 export function pdfMarker(art: PdfArt, start: string, knopf: boolean): string {
@@ -137,7 +152,7 @@ function zerlege(roh: string, senden: boolean): Antwortchip[] {
  * waehrend des Streamings — dann wird ein angefangener Marker mit abgeschnitten.
  */
 export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
-  if (!inhalt) return { text: "", chips: [], verbinden: false, rpe: null, verweise: [], morgenCheck: null, pdfs: [] };
+  if (!inhalt) return { text: "", chips: [], verbinden: false, rpe: null, verweise: [], morgenCheck: null, pdfs: [], aboAktivieren: false };
 
   const chips: Antwortchip[] = [];
   for (const m of inhalt.matchAll(RE_ANTWORTEN)) chips.push(...zerlege(m[1], true));
@@ -172,7 +187,11 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
     else if (!pdf.knopf) pdfs[da] = pdf;
   }
 
+  const aboAktivieren = RE_ABO.test(inhalt);
+  RE_ABO.lastIndex = 0;
+
   let text = inhalt
+    .replace(RE_ABO, "")
     .replace(RE_ANTWORTEN, "")
     .replace(RE_VORSCHLAEGE, "")
     .replace(RE_VERBINDEN, "")
@@ -223,7 +242,7 @@ export function leseMarker(inhalt: string, imFluss = false): MarkerErgebnis {
     return true;
   });
 
-  return { text: text.trimEnd(), chips: eindeutig.slice(0, MAX_CHIPS), verbinden, rpe, verweise, morgenCheck, pdfs };
+  return { text: text.trimEnd(), chips: eindeutig.slice(0, MAX_CHIPS), verbinden, rpe, verweise, morgenCheck, pdfs, aboAktivieren };
 }
 
 /**
@@ -256,7 +275,14 @@ export function strippeMarker(inhalt: string, appUrl?: string): string {
  * zuletzt angeboten hat.
  */
 export function ohneCodeMarker(inhalt: string): string {
-  return inhalt.replace(RE_RPE, "").replace(RE_VERWEIS, "").replace(RE_MORGEN, "").replace(RE_PDF, "").replace(RE_BEWERTUNG, "").trimEnd();
+  return inhalt
+    .replace(RE_RPE, "")
+    .replace(RE_VERWEIS, "")
+    .replace(RE_MORGEN, "")
+    .replace(RE_PDF, "")
+    .replace(RE_BEWERTUNG, "")
+    .replace(RE_ABO, "")
+    .trimEnd();
 }
 
 // Seit dem 18.10.2026: welcher Schritt der Bewertungsfrage zuletzt gestellt
@@ -310,6 +336,9 @@ export function markerAlsText(m: MarkerErgebnis, appUrl?: string): string[] {
   for (const p of m.pdfs) {
     zusatz.push(`${PDF_NAMEN[p.art]} als PDF: ${appUrl ? `${appUrl}/ernaehrung#wochenplan` : "in der App unter Ernährung"}`);
   }
+  // Ohne Knopf (Rueckfall, wenn der Messenger die Knoepfe ablehnt): die Seite,
+  // auf der das Abo wieder aktiviert wird.
+  if (m.aboAktivieren) zusatz.push(`Abo wieder aktivieren: ${appUrl ? `${appUrl}${ABO_AKTIVIEREN_PFAD}` : "in der App unter Abo"}`);
   return zusatz;
 }
 

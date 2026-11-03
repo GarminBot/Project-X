@@ -783,6 +783,8 @@ export default async function AdminTechnikPage({
                     bis: a.aboBis,
                     plan: a.aboPlan === "monat" || a.aboPlan === "jahr" ? a.aboPlan : null,
                     kuendigt: a.aboKuendigt,
+                    pauseAb: a.aboPauseAb,
+                    pauseBis: a.aboPauseBis,
                     subscriptionId: null,
                     customerId: null,
                   },

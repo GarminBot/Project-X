@@ -4,9 +4,12 @@
 // Checkout-Sitzung fuer eines der zwei Abos bauen, das Kundenportal oeffnen
 // (Kuendigung, Zahlungsmittel, Rechnungen), ein Webhook-Ereignis auf
 // Echtheit pruefen und — nur lesend — nachsehen, welche Zahlungsarten die
-// Kasse anbietet (leseKassenLage, fuer /admin/technik). Der Abo-ZUSTAND kommt
-// nie von hier — den schreibt ausschliesslich lib/stripeWebhook.ts aus den
-// Ereignissen, damit es genau einen Schreibpfad gibt.
+// Kasse anbietet (leseKassenLage, fuer /admin/technik). Seit dem 03.11.2026
+// ein sechstes: die Testphase einer Abo-Pause setzen (setzeAboTestphase).
+// Der Abo-ZUSTAND kommt nie von hier — geschrieben wird er nur ueber
+// setzeAboZustand aus dem Subscription-Objekt, das Stripe liefert: vom
+// Webhook, vom Abgleich auf /abo und nach einer Pause-Aenderung aus der
+// Antwort des Aufrufs (lib/aboPauseAblauf.ts).
 //
 // ── OHNE SCHLUESSEL LAEUFT ALLES WEITER ────────────────────────────────────
 //
@@ -27,6 +30,7 @@ import Stripe from "stripe";
 import { publicAppUrl } from "./appUrl";
 import type { AboPlan } from "./abo";
 import { planAusPreisId } from "./abo";
+import { PAUSE_METADATEN } from "./aboPause";
 
 export type StripeKonfiguration =
   | { ok: true; secretKey: string; webhookSecret: string; preise: { monat: string; jahr: string } }
@@ -311,6 +315,46 @@ export async function erstelleCheckoutUrl(p: {
   });
   if (!s.url) throw new Error("Stripe hat keine Checkout-Adresse geliefert.");
   return s.url;
+}
+
+/**
+ * Die Abo-Pause bei Stripe (lib/aboPause.ts): EIN Aufruf schreibt das neue
+ * trial_end und die Pause-Metadaten zusammen — pausieren, das Ende
+ * verschieben, zuruecknehmen, frueher zurueckkommen.
+ *
+ * proration_behavior "none": die angehaengten Tage sind schon bezahlt, Stripe
+ * soll weder gutschreiben noch nachbelasten. Bei "jetzt" endet die Testphase
+ * sofort und Stripe bucht ab; error_if_incomplete laesst den Aufruf dann
+ * scheitern, statt das Abo in den Zahlungsverzug zu schieben — die Pause
+ * bleibt bestehen, und der Athlet liest, dass die Zahlung nicht ging.
+ *
+ * Ein Metadatum mit leerem Wert loescht Stripe — so faellt eine gestrichene
+ * Pause weg, ohne die uebrigen Metadaten (userId, plan) anzufassen.
+ */
+export async function setzeAboTestphase(p: {
+  subscriptionId: string;
+  trialEnde: Date | "jetzt";
+  pause: { ab: Date | null; bis: Date | null };
+  /** Was getan wird ("pause", "ende", "zurueck", "frueher") — Teil des Idempotency-Keys. */
+  art: string;
+}): Promise<Stripe.Subscription> {
+  const stripe = stripeClient();
+  const ende = p.trialEnde === "jetzt" ? "now" : Math.floor(p.trialEnde.getTime() / 1000);
+  const ab = p.pause.ab ? p.pause.ab.toISOString() : "";
+  const bis = p.pause.bis ? p.pause.bis.toISOString() : "";
+  const params: Stripe.SubscriptionUpdateParams = {
+    trial_end: ende,
+    proration_behavior: "none",
+    metadata: { [PAUSE_METADATEN.ab]: ab, [PAUSE_METADATEN.bis]: bis },
+    ...(ende === "now" ? { payment_behavior: "error_if_incomplete" as const } : {}),
+  };
+  // Ein Doppelklick (oder zwei Tipps im Chat) ergibt EINEN Aufruf. Die Minute
+  // gehoert dazu: Stripe haelt einen Schluessel 24 h und gaebe sonst einem
+  // spaeteren, gleichen Wunsch die alte Antwort zurueck, ohne etwas zu tun.
+  const minute = Math.floor(Date.now() / 60_000);
+  return stripe.subscriptions.update(p.subscriptionId, params, {
+    idempotencyKey: `abo-${p.art}-${p.subscriptionId}-${ende}-${bis || "-"}-${minute}`,
+  });
 }
 
 /** Das Kundenportal: Kuendigung, Zahlungsmittel, Rechnungen — alles bei Stripe, nichts bei uns. */

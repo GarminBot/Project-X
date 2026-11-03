@@ -4763,6 +4763,9 @@ export type BackendUeberblick = {
   aboBis: string | null;
   aboPlan: string | null;
   aboKuendigt: boolean;
+  /** Die Abo-Pause (lib/aboPause.ts), ISO — null ohne Pause. */
+  aboPauseAb: string | null;
+  aboPauseBis: string | null;
 };
 
 export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
@@ -4789,6 +4792,8 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       aboBis: athleteProfiles.aboBis,
       aboPlan: athleteProfiles.aboPlan,
       aboKuendigt: athleteProfiles.aboKuendigt,
+      aboPauseAb: athleteProfiles.aboPauseAb,
+      aboPauseBis: athleteProfiles.aboPauseBis,
     })
     .from(users)
     .leftJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
@@ -4846,6 +4851,8 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       aboBis: p.aboBis ? p.aboBis.toISOString() : null,
       aboPlan: p.aboPlan ?? null,
       aboKuendigt: p.aboKuendigt ?? false,
+      aboPauseAb: p.aboPauseAb ? p.aboPauseAb.toISOString() : null,
+      aboPauseBis: p.aboPauseBis ? p.aboPauseBis.toISOString() : null,
     };
   });
 }
@@ -4866,6 +4873,8 @@ export type KontoFuerAdmin = Pick<
   | "aboBis"
   | "aboPlan"
   | "aboKuendigt"
+  | "aboPauseAb"
+  | "aboPauseBis"
 > & { email: string; role: string };
 
 /**
@@ -4895,6 +4904,8 @@ export async function ladeKontenFuerAdmin(): Promise<KontoFuerAdmin[]> {
       aboBis: athleteProfiles.aboBis,
       aboPlan: athleteProfiles.aboPlan,
       aboKuendigt: athleteProfiles.aboKuendigt,
+      aboPauseAb: athleteProfiles.aboPauseAb,
+      aboPauseBis: athleteProfiles.aboPauseBis,
     })
     .from(users)
     .leftJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
@@ -4915,6 +4926,8 @@ export async function ladeKontenFuerAdmin(): Promise<KontoFuerAdmin[]> {
     aboBis: p.aboBis ? p.aboBis.toISOString() : null,
     aboPlan: p.aboPlan ?? null,
     aboKuendigt: p.aboKuendigt ?? false,
+    aboPauseAb: p.aboPauseAb ? p.aboPauseAb.toISOString() : null,
+    aboPauseBis: p.aboPauseBis ? p.aboPauseBis.toISOString() : null,
   }));
 }
 
@@ -7454,6 +7467,8 @@ const ABO_SPALTEN = {
   aboKuendigt: athleteProfiles.aboKuendigt,
   aboSubscriptionId: athleteProfiles.aboSubscriptionId,
   stripeCustomerId: athleteProfiles.stripeCustomerId,
+  aboPauseAb: athleteProfiles.aboPauseAb,
+  aboPauseBis: athleteProfiles.aboPauseBis,
 } as const;
 
 function aboAusZeile(r: {
@@ -7463,6 +7478,8 @@ function aboAusZeile(r: {
   aboKuendigt: boolean | null;
   aboSubscriptionId: string | null;
   stripeCustomerId: string | null;
+  aboPauseAb: Date | null;
+  aboPauseBis: Date | null;
 }): AboZustand {
   return {
     status: r.aboStatus ?? null,
@@ -7471,6 +7488,8 @@ function aboAusZeile(r: {
     kuendigt: r.aboKuendigt ?? false,
     subscriptionId: r.aboSubscriptionId ?? null,
     customerId: r.stripeCustomerId ?? null,
+    pauseAb: r.aboPauseAb ?? null,
+    pauseBis: r.aboPauseBis ?? null,
   };
 }
 
@@ -7519,6 +7538,10 @@ export async function setzeAboZustand(
       // Die Kundennummer nur setzen, nie loeschen: ein Ereignis ohne Kunde
       // (sollte es das geben) darf den Rueckweg nicht kappen.
       ...(z.customerId ? { stripeCustomerId: z.customerId } : {}),
+      // Die Pause dagegen IMMER wie gemeldet: fehlt sie an der Subscription,
+      // gibt es keine — auch eine gestrichene muss hier verschwinden.
+      aboPauseAb: z.pauseAb == null ? null : z.pauseAb instanceof Date ? z.pauseAb : new Date(z.pauseAb),
+      aboPauseBis: z.pauseBis == null ? null : z.pauseBis instanceof Date ? z.pauseBis : new Date(z.pauseBis),
       aboAktualisiertAm: stand,
     })
     .where(and(eq(athleteProfiles.userId, userId), or(isNull(athleteProfiles.aboAktualisiertAm), lte(athleteProfiles.aboAktualisiertAm, stand))))

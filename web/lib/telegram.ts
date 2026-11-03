@@ -38,15 +38,18 @@ import {
   beanspruecheUpdate,
   getAthleteProfile,
   getUserIdByExternalId,
+  gibUpdateFrei,
   hatNachrichtNach,
   updateActivityFeedback,
 } from "./repo";
+import { aboPauseAntwort } from "./budget";
 import { chatBefehleNachVerknuepfen } from "./telegramProfil";
 import { hilfeText } from "./engines/quickReply";
 import { extractTrainingHistoryFromPdf } from "./trainingHistory";
 import { strippeMarker } from "./chatMarker";
 import { bildTyp } from "./bildTyp";
 import {
+  aboBestaetigungsTasten,
   leseTastenDaten,
   morgenFertig,
   morgenFrage,
@@ -838,6 +841,10 @@ async function handleKnopf(k: NonNullable<TgUpdate["callback_query"]>) {
     await quittiere(r.kurz.slice(0, 190));
     return;
   }
+  if (daten.art === "abo") {
+    await handleAboKnopf(userId, chatId, nachricht.message_id, daten.schritt, quittiere);
+    return;
+  }
   try {
     dispatchProactiveCheck(userId);
   } catch {
@@ -935,6 +942,60 @@ async function handleKnopf(k: NonNullable<TgUpdate["callback_query"]>) {
   // Ab hier wie eine getippte Nachricht: derselbe Weg, derselbe Verlauf.
   const reply = await mitTippanzeige(chatId, () => askCoach(userId, antwort));
   await sendMessage(chatId, reply);
+}
+
+/**
+ * Die Knoepfe der Abo-Pause (lib/aboPause.ts, 03.11.2026): „Abo wieder
+ * aktivieren“ zeigt, was es kostet, „Ja, aktivieren“ fuehrt es aus,
+ * „Abbrechen“ laesst die Pause laufen. Ohne Modell; was gilt, rechnet
+ * lib/aboPauseAblauf.ts aus dem Abo des Kontos, das zu DIESEM Chat gehoert —
+ * dieselbe Verknuepfung, mit der jeder Knopf sein Konto findet.
+ *
+ * Dynamisch geladen: der Ablauf zieht Stripe mit, und das braucht nur, wer
+ * tatsaechlich tippt.
+ */
+async function handleAboKnopf(
+  userId: string,
+  chatId: number,
+  messageId: number,
+  schritt: "angebot" | "ja" | "nein",
+  quittiere: (text?: string) => Promise<unknown>,
+) {
+  const knoepfeWeg = () =>
+    tg("editMessageReplyMarkup", { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } }).catch((err) =>
+      console.warn("Telegram: Abo-Knoepfe liessen sich nicht entfernen:", err instanceof Error ? err.message : err),
+    );
+  if (schritt === "nein") {
+    await quittiere("Die Pause läuft weiter.");
+    await knoepfeWeg();
+    return;
+  }
+  const { reaktivierungsAngebot, reaktiviereAbo } = await import("./aboPauseAblauf");
+  if (schritt === "angebot") {
+    const r = await reaktivierungsAngebot(userId);
+    if (!r.ok) {
+      // Die Pause ist vorbei oder es gab nie eine: der Knopf hat keinen Zweck mehr.
+      await quittiere(r.text.slice(0, 190));
+      await knoepfeWeg();
+      return;
+    }
+    await quittiere();
+    await tg("sendMessage", { chat_id: chatId, text: r.text, reply_markup: aboBestaetigungsTasten() });
+    return;
+  }
+  // Zwei Tipps auf „Ja“ (oder ein Doppeltipp) ergeben EINEN Aufruf bei Stripe.
+  const schluessel = `${chatId}:${messageId}`;
+  if (!(await beanspruecheUpdate("telegram-abo", schluessel))) {
+    await quittiere();
+    return;
+  }
+  await quittiere("Einen Moment …");
+  await knoepfeWeg();
+  const r = await mitTippanzeige(chatId, () => reaktiviereAbo(userId));
+  // Gescheitert (Karte abgelehnt, Stripe stumm): derselbe Knopf darf es
+  // nochmals versuchen, sobald der Grund behoben ist.
+  if (!r.ok) await gibUpdateFrei("telegram-abo", schluessel);
+  await sendMessage(chatId, r.text);
 }
 
 export async function handleTelegramUpdate(update: TgUpdate) {
@@ -1058,6 +1119,21 @@ export async function handleTelegramUpdate(update: TgUpdate) {
   if (stand && !stand.coachIntroCompleted) {
     await sendMessage(chatId, einrichtungHinweis());
     return;
+  }
+
+  // ── ABO PAUSIERT: DIE AUTOMATISCHE ANTWORT (lib/aboPause.ts) ─────────
+  //
+  // Fynn, 03.11.2026: "wenn er schreibt, kommt eine automatische nachricht,
+  // dass es pausiert ist, und dort kann er mit einem button das abo wieder
+  // aktivieren". HIER und nicht erst in askCoach: Foto, PDF und
+  // Sprachnachricht rufen sonst schon VORHER ein Modell (Bild, Lesen,
+  // Transkription) — genau, was in der Pause nichts kosten soll.
+  if (text || (msg.photo && msg.photo.length > 0) || msg.document || msg.voice || msg.audio) {
+    const pause = await aboPauseAntwort(userId);
+    if (pause) {
+      await sendMessage(chatId, pause);
+      return;
+    }
   }
 
   // /kalibrieren, /heute, /woche … beantwortet lib/engines/quickReply.ts —

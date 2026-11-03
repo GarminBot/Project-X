@@ -94,7 +94,17 @@ test("customer.subscription.updated: der Zustand aus dem Ereignis, mit dem Ereig
   assert.match(r.ergebnis, /^geschrieben: active \(monat\)/);
   const setze = aufrufe.find((a) => a[0] === "setze");
   assert.equal(setze[1], "u-1");
-  assert.deepEqual(setze[2], { status: "active", bis: new Date(SEK * 1000), plan: "monat", kuendigt: true, subscriptionId: "sub_1", customerId: "cus_1" });
+  assert.deepEqual(setze[2], {
+    status: "active",
+    bis: new Date(SEK * 1000),
+    plan: "monat",
+    kuendigt: true,
+    subscriptionId: "sub_1",
+    customerId: "cus_1",
+    // Ohne Pause-Metadaten an der Subscription keine Pause (lib/aboPause.ts).
+    pauseAb: null,
+    pauseBis: null,
+  });
   assert.equal(setze[3].getTime(), ev.created * 1000, "der Stand ist der Zeitpunkt des Ereignisses, nicht jetzt");
   assert.equal(aufrufe.some((a) => a[0] === "hole"), false, "der Zustand steht im Ereignis, nichts wird geholt");
   assert.equal(aufrufe.some((a) => a[0] === "frei"), false);

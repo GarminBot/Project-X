@@ -19,7 +19,7 @@ import {
 } from "@/lib/engines/nachfassen";
 import type { WerkzeugErgebnis } from "@/lib/engines/speicherBehauptung";
 import { speicherStandFuer } from "@/lib/speicherStand";
-import { darfChatten } from "@/lib/budget";
+import { aboPauseAntwort, darfChatten } from "@/lib/budget";
 import { CHAT_REGEL, DOKUMENT_REGEL, MAX_NACHRICHT_ZEICHEN, pruefeUndZaehle, retryAfter, sperrText } from "@/lib/rateLimit";
 import { protokolliereNutzung } from "@/lib/usage";
 import { athletenFehlertext } from "@/lib/llm/rueckfall";
@@ -211,13 +211,16 @@ async function beantworteAnfrage(req: Request) {
   // Derselbe Bucket wie Telegram und /profil. Ein Nein bricht ab, bevor
   // irgendetwas im Gedaechtnis landet — sonst staende PDF eins drin und PDF
   // zwei nicht, ohne dass der Athlet den Grund saehe.
-  for (let i = 0; i < pdfAttachments.length; i++) {
+  // In einer Abo-Pause wird nichts gelesen: die Auswertung kostet ein Modell,
+  // und die Antwort ist ohnehin die automatische (darfChatten unten).
+  const zuLesen = pdfAttachments.length > 0 && (await aboPauseAntwort(user.sub)) ? [] : pdfAttachments;
+  for (let i = 0; i < zuLesen.length; i++) {
     const dokDrossel = await pruefeUndZaehle("dokument", user.sub, DOKUMENT_REGEL);
     if (!dokDrossel.erlaubt) {
       return new Response(sperrText(dokDrossel.sperreSekunden), { status: 429 });
     }
   }
-  for (const pdf of pdfAttachments) {
+  for (const pdf of zuLesen) {
     // userId MIT: ohne ihn schrieb dieser Aufruf keine Kostenzeile — in
     // api_usage stand null mal `pdf-auswertung`, obwohl es ein Sonnet-Aufruf
     // ueber ein ganzes Dokument mit 16'000 max_tokens ist.

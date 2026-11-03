@@ -436,7 +436,7 @@ export default function FinanzenAnsicht({
         <Kachel
           label="Laufende Abos"
           wert={String(lage.abos.anzahl)}
-          unter={`≈ ${chf(lage.abos.rappenJeMonat)} im Monat (Listenpreis)${lage.abos.gekuendigt ? ` · ${lage.abos.gekuendigt} gekündigt` : ""}`}
+          unter={`≈ ${chf(lage.abos.rappenJeMonat)} im Monat (Listenpreis)${lage.abos.gekuendigt ? ` · ${lage.abos.gekuendigt} gekündigt` : ""}${lage.abos.pausiert ? ` · ${lage.abos.pausiert} pausiert` : ""}`}
         />
       </section>
 

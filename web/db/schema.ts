@@ -519,6 +519,13 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // aelteres Ereignis, das spaeter ankommt, darf einen neueren Stand nicht
   // ueberschreiben (Stripe garantiert keine Reihenfolge).
   aboAktualisiertAm: timestamp("abo_aktualisiert_am", { withTimezone: true }),
+  // Die Pause des Abos (lib/aboPause.ts, 03.11.2026): von wann bis wann der
+  // Coach ruht. Ebenfalls eine KOPIE — die Wahrheit steht als Metadatum an
+  // der Subscription (pause_ab, pause_bis), geschrieben vom selben Webhook.
+  // Bleiben nach dem Ende stehen: an abo_pause_bis erkennt die Planpflege,
+  // dass nach der Pause neu geplant werden muss.
+  aboPauseAb: timestamp("abo_pause_ab", { withTimezone: true }),
+  aboPauseBis: timestamp("abo_pause_bis", { withTimezone: true }),
   // ── WOCHEN-ERNAEHRUNGSPLAN (lib/essplan.ts, 23.09.2026) ─────────────────
   //
   // An welchem Wochentag der Plan kommt: "Mo" … "So", "aus" = ausdruecklich

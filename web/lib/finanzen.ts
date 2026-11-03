@@ -827,20 +827,33 @@ export function laufendeFixkosten(posten: EigenePosten[], heute: string, kurse: 
   return { rappenJeMonat: Math.round(summe), posten: anzahl };
 }
 
-export type AboRoh = { status: string | null; plan: string | null; kuendigt: boolean; aktiv: boolean };
+export type AboRoh = {
+  status: string | null;
+  plan: string | null;
+  kuendigt: boolean;
+  aktiv: boolean;
+  /** Gerade in einer Abo-Pause (lib/aboPause.ts) — bringt bis zu ihrem Ende nichts. */
+  pausiert?: boolean;
+};
 
 /**
  * Was die laufenden Abos im Monat bringen, nach Listenpreis (lib/abo.ts
  * PREISE): ein Jahresabo mit einem Zwoelftel. Wer zum Periodenende
- * gekuendigt hat, zahlt nicht wieder und zaehlt nur als gekuendigt. Ein
- * Gutschein oder Empfehlungsguthaben ist hier nicht abgezogen — die echten
- * Betraege stehen im Journal.
+ * gekuendigt hat, zahlt nicht wieder und zaehlt nur als gekuendigt; wer
+ * pausiert, zahlt bis zum Ende der Pause nicht und zaehlt nur als pausiert.
+ * Ein Gutschein oder Empfehlungsguthaben ist hier nicht abgezogen — die
+ * echten Betraege stehen im Journal.
  */
-export function laufendeAbos(abos: AboRoh[]): { anzahl: number; gekuendigt: number; rappenJeMonat: number } {
+export function laufendeAbos(abos: AboRoh[]): { anzahl: number; gekuendigt: number; pausiert: number; rappenJeMonat: number } {
   let anzahl = 0;
   let gekuendigt = 0;
+  let pausiert = 0;
   let rappen = 0;
   for (const a of abos) {
+    if (a.pausiert) {
+      pausiert++;
+      continue;
+    }
     // "trialing" hat noch nichts bezahlt — eine Probezeit ist kein Abo.
     if (!a.aktiv || a.status === "trialing") continue;
     if (a.kuendigt) {
@@ -852,7 +865,7 @@ export function laufendeAbos(abos: AboRoh[]): { anzahl: number; gekuendigt: numb
     anzahl++;
     rappen += plan === "jahr" ? (PREISE.jahr.chf * 100) / 12 : PREISE.monat.chf * 100;
   }
-  return { anzahl, gekuendigt, rappenJeMonat: Math.round(rappen) };
+  return { anzahl, gekuendigt, pausiert, rappenJeMonat: Math.round(rappen) };
 }
 
 /** Der frueheste Tag, an dem irgendetwas gebucht ist — der Anfang von "Seit Beginn". */
