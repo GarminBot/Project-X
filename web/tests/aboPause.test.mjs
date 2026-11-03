@@ -664,8 +664,19 @@ test("echte Wege gegen die lokale Datenbank", { skip: LOKAL ? false : "nur gegen
 
     neu();
     stripeAufrufe.length = 0;
-    await handleTelegramUpdate(knopf("ap:j", 12));
-    await handleTelegramUpdate(knopf("ap:j", 12));
+    // GLEICHZEITIG, und Stripe antwortet verzoegert: so lesen beide Tipps den
+    // pausierten Stand, bevor einer schreibt. Nacheinander getippt faende der
+    // zweite schlicht keine Pause mehr — dann prueft der Test die Sperre nicht
+    // (G18: ohne sie blieb die sequenzielle Fassung gruen).
+    stripeVerhalten = async (id, params) => {
+      await new Promise((r) => setTimeout(r, 400));
+      return baueSub(id, params);
+    };
+    try {
+      await Promise.all([handleTelegramUpdate(knopf("ap:j", 12)), handleTelegramUpdate(knopf("ap:j", 12))]);
+    } finally {
+      stripeVerhalten = null;
+    }
     assert.equal(stripeAufrufe.length, 1, "zwei Tipps auf Ja ergeben EINEN Aufruf bei Stripe");
     assert.match(an().map((x) => x.rumpf.text).join(" "), /Dein Abo läuft wieder/);
     assert.equal(await B.aboPauseAntwort(k.id), null);
@@ -714,6 +725,29 @@ test("echte Wege gegen die lokale Datenbank", { skip: LOKAL ? false : "nur gegen
     await handleWhatsAppUpdate(eingang({ type: "interactive", interactive: { type: "button_reply", button_reply: { id: "ap:n", title: "Abbrechen" } }, context: { id: "wamid.knopf2" } }));
     assert.equal(stripeAufrufe.length, 0);
     assert.notEqual(await B.aboPauseAntwort(k.id), null);
+
+    // Ja, zweimal gleichzeitig unter DERSELBEN Nachricht (Meta schickt jeden
+    // Tipp als eigene Nachricht, die Kennung der Knopf-Nachricht steht in
+    // context.id): EIN Aufruf bei Stripe. Verzoegert wie bei Telegram, sonst
+    // faende der zweite Tipp nur keine Pause mehr.
+    neu();
+    stripeAufrufe.length = 0;
+    stripeVerhalten = async (id, params) => {
+      await new Promise((r) => setTimeout(r, 400));
+      return baueSub(id, params);
+    };
+    // Die Kennung ist je Lauf neu: die Reservierung bleibt in verarbeitete_updates
+    // stehen, ein zweiter Testlauf faende sonst „schon beansprucht“.
+    const knopfNachricht = `wamid.knopf3.${randomUUID()}`;
+    const ja = () => eingang({ type: "interactive", interactive: { type: "button_reply", button_reply: { id: "ap:j", title: "Ja, aktivieren" } }, context: { id: knopfNachricht } });
+    try {
+      await Promise.all([handleWhatsAppUpdate(ja()), handleWhatsAppUpdate(ja())]);
+    } finally {
+      stripeVerhalten = null;
+    }
+    assert.equal(stripeAufrufe.length, 1, "zwei Tipps auf Ja ergeben EINEN Aufruf bei Stripe");
+    assert.ok(meta.some((m) => /Dein Abo läuft wieder/.test(m.rumpf?.text?.body ?? "")), "die Bestaetigung kommt");
+    assert.equal(await B.aboPauseAntwort(k.id), null);
   });
 
   await t.test("Hintergrund: kein Morgengruss, faellige Nachrichten entfallen, Serien laufen weiter", async () => {
