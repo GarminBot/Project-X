@@ -4,25 +4,31 @@
 // laesst sich die Ansicht im Test mit echten Zahlen rendern
 // (tests/finanzenRender.mjs).
 //
-// Oben die Summen des gewaehlten Zeitraums und die letzten zwoelf Monate,
-// darunter jede einzelne Buchung mit Name, Datum und Betrag, und zuletzt die
-// eigenen Buchungen (Fixkosten), die keine Schnittstelle kennt. Gerechnet
-// wird in lib/finanzen.ts.
+// Oben die Summen des gewaehlten Zeitraums und wie genau sie sind (belegt,
+// gegen Stripe und OpenRouter nachgeprueft, oder geschaetzt), dann die letzten
+// zwoelf Monate, jede einzelne Buchung mit Name, Datum und Betrag, und zuletzt
+// die eigenen Buchungen (Fixkosten), die keine Schnittstelle kennt. Gerechnet
+// wird in lib/finanzen.ts. Ein geschaetzter Betrag traegt immer ein „≈“.
 
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { PREISE } from "@/lib/abo";
 import {
+  ABGLEICH_TOLERANZ_MS,
   chfMitVorzeichen,
   datumText,
+  deckenSich,
   eigeneKategorien,
   inChfRappen,
   KATEGORIEN,
   monatKurz,
+  monatTitel,
   originalText,
   RHYTHMUS_TEXT,
   WAEHRUNG_ZEICHEN,
   wirkung,
   zahlText,
+  type AbgleichPosten,
   type Buchung,
   type EigenePosten,
   type KategorieSumme,
@@ -52,9 +58,175 @@ function adresse(p: { zeitraum: string; art?: Art }): string {
   return `/admin/marketing/finanzen?${q.toString()}`;
 }
 
-/** Ein Betrag mit Vorzeichen — Plus in Gruen (Positives in emerald), Minus in Tinte: Rot heisst nie „gut“, Kosten sind aber auch kein Fehler. */
-function Betrag({ rappen, gross }: { rappen: number; gross?: boolean }) {
-  return <span className={`tnum ${gross ? "text-[13.5px] font-semibold" : ""} ${rappen > 0 ? POSITIV : "text-ink"}`}>{chfMitVorzeichen(rappen)}</span>;
+/**
+ * Ein Betrag mit Vorzeichen — Plus in Gruen (Positives in emerald), Minus in
+ * Tinte: Rot heisst nie „gut“, Kosten sind aber auch kein Fehler. Ein
+ * geschaetzter Betrag traegt „≈“ (fuer Vorleser ausgeschrieben).
+ */
+function Betrag({ rappen, gross, ungefaehr }: { rappen: number; gross?: boolean; ungefaehr?: boolean }) {
+  return (
+    <span className={`tnum ${gross ? "text-[13.5px] font-semibold" : ""} ${rappen > 0 ? POSITIV : "text-ink"}`}>
+      {ungefaehr && (
+        <>
+          <span aria-hidden>≈ </span>
+          <span className="sr-only">geschätzt </span>
+        </>
+      )}
+      {chfMitVorzeichen(rappen)}
+    </span>
+  );
+}
+
+/** Wie belegt eine Zahl ist — die vier Zeichen der Karte „Wie genau die Zahlen sind“. */
+type Stand = "belegt" | "geschaetzt" | "abweichung" | "offen";
+const STAND: Record<Stand, { zeichen: string; text: string; klasse: string }> = {
+  belegt: { zeichen: "✓", text: "belegt", klasse: POSITIV },
+  geschaetzt: { zeichen: "≈", text: "geschätzt", klasse: "text-ink" },
+  // Eine Abweichung ist ein Befund, der Arbeit macht: Signalrot wie ein Fehler, nie wie „gut“.
+  abweichung: { zeichen: "!", text: "weicht ab", klasse: "text-brand" },
+  offen: { zeichen: "–", text: "nicht nachgeprüft", klasse: "text-faint" },
+};
+
+function Punkt({ stand, titel, children }: { stand: Stand; titel: string; children: ReactNode }) {
+  const z = STAND[stand];
+  return (
+    <li className="flex gap-2.5 py-2.5 text-[13px] leading-relaxed text-muted" data-stand={stand}>
+      <span aria-hidden className={`w-3 shrink-0 text-center font-bold ${z.klasse}`}>
+        {z.zeichen}
+      </span>
+      <div className="min-w-0 break-words">
+        <span className="sr-only">{z.text}: </span>
+        <span className="font-semibold text-ink">{titel}</span> {children}
+      </div>
+    </li>
+  );
+}
+
+/** So viele Posten je Seite des Abgleichs — mehr heisst ohnehin: etwas Grundsaetzliches fehlt. */
+const ABGLEICH_MAX = 8;
+
+function AbgleichListe({ titel, posten }: { titel: string; posten: AbgleichPosten[] }) {
+  if (posten.length === 0) return null;
+  return (
+    <div className="mt-2">
+      <p className="text-[12.5px] font-semibold text-ink">{titel}</p>
+      <ul className="mt-0.5 space-y-0.5 text-[12.5px]">
+        {posten.slice(0, ABGLEICH_MAX).map((p, i) => (
+          <li key={`${p.datum}-${p.rappen}-${i}`} className="flex justify-between gap-3">
+            <span className="min-w-0 break-words">
+              {datumText(p.datum)} · {p.text}
+            </span>
+            <span className="tnum shrink-0 text-ink">{chfMitVorzeichen(p.rappen)}</span>
+          </li>
+        ))}
+      </ul>
+      {posten.length > ABGLEICH_MAX && <p className="text-[12px] text-faint">… und {posten.length - ABGLEICH_MAX} weitere</p>}
+    </div>
+  );
+}
+
+const usd = (n: number) => `${n.toFixed(2)} USD`;
+const zahlungen = (n: number) => `${n} ${n === 1 ? "Zahlung" : "Zahlungen"}`;
+
+/**
+ * Fynn, 03.11.2026: „sonst bringts mir nicht so viel wenns nur eine
+ * schaetzung ist.“ Diese Karte sagt fuer jede Quelle, ob ihre Zahl belegt,
+ * gegen die Quelle nachgeprueft oder geschaetzt ist — und was abweicht.
+ */
+function GenauigkeitKarte({ lage }: { lage: FinanzLage }) {
+  const { stripe, openrouter, summen: s, kurse } = lage;
+  const kat = (k: string) => s.kategorien.find((x) => x.kategorie === k);
+  const gebuehren = kat("stripe-gebuehr");
+  const whatsapp = kat("whatsapp");
+  const werbung = kat("werbung");
+  const fremdeWaehrung = lage.buchungen.some((b) => b.original);
+  const a = stripe.ok ? stripe.abgleich : null;
+  const test = stripe.ok && stripe.testmodus ? " Stripe läuft hier im Testmodus: das sind Testbuchungen." : "";
+  return (
+    <Karte
+      titel={`Wie genau die Zahlen sind · ${lage.zeitraum.titel}`}
+      id="genauigkeit"
+      rechts={
+        <span className="text-[12px] text-faint">
+          <span className={POSITIV}>✓</span> belegt · ≈ geschätzt · <span className="text-brand">!</span> weicht ab
+        </span>
+      }
+    >
+      <ul className="-my-2.5 divide-y divide-hairline">
+        {!a ? (
+          <Punkt stand="offen" titel="Einnahmen:">
+            kommen einzeln von Stripe, mit dem Betrag, den Stripe gemeldet hat. Der Abgleich mit Stripes Buchungsliste ging gerade nicht: {!stripe.ok && stripe.grund}
+          </Punkt>
+        ) : a.nurStripe.length === 0 && a.nurApp.length === 0 ? (
+          <Punkt stand="belegt" titel="Einnahmen:">
+            {a.appZahlungen === 0 && a.appRappen === 0 && a.stripeZahlungen === 0 && a.stripeRappen === 0
+              ? "Stripe hat in diesem Zeitraum keine Zahlung gebucht, hier steht auch keine."
+              : `wie bei Stripe — jede Zahlung und Erstattung hier steht auch in Stripes Buchungsliste, und dort fehlt keine: ${zahlungen(a.appZahlungen)}, ${chf(a.appRappen)} nach Erstattungen.`}
+            {test}
+          </Punkt>
+        ) : (
+          <Punkt stand="abweichung" titel="Einnahmen weichen von Stripe ab:">
+            Stripe {chf(a.stripeRappen)} ({zahlungen(a.stripeZahlungen)}), hier {chf(a.appRappen)} ({zahlungen(a.appZahlungen)}).{test}
+            <AbgleichListe titel="Nur bei Stripe" posten={a.nurStripe} />
+            <AbgleichListe titel="Nur hier, bei Stripe nicht" posten={a.nurApp} />
+            <span className="mt-2 block text-[12px]">
+              Gesucht wird je Zahlung derselbe Betrag, höchstens {ABGLEICH_TOLERANZ_MS / 60_000} Minuten daneben. Vor dem 09.10.2026 hat die App keine Zahlung erfasst; danach
+              heisst „nur bei Stripe“ meist, dass ein Webhook nicht ankam (Stripe-Dashboard → Entwickler → Webhooks). Eine verlorene Rückbuchung führt Stripe als Dispute, die App
+              als Erstattung — sie steht dann nur hier.
+            </span>
+          </Punkt>
+        )}
+        {stripe.ok ? (
+          <Punkt stand="belegt" titel="Stripe-Gebühren:">
+            auf den Rappen aus Stripes Buchungsliste, auch die Gebühr für die Abo-Verwaltung{gebuehren ? ` — ${chf(gebuehren.rappen)} in diesem Zeitraum` : " — in diesem Zeitraum keine"}.
+          </Punkt>
+        ) : (
+          <Punkt stand="geschaetzt" titel="Stripe-Gebühren geschätzt:">
+            {(STRIPE_PROZENT * 100).toFixed(1)} % + {(STRIPE_FIX_RAPPEN / 100).toFixed(2)} CHF je Zahlung{gebuehren ? `, ≈ ${chf(gebuehren.rappen)} in diesem Zeitraum` : ""}, weil
+            Stripes Buchungsliste gerade nicht lesbar ist. Die Gebühr für die Abo-Verwaltung fehlt darin.
+          </Punkt>
+        )}
+        {openrouter &&
+          (!openrouter.ok ? (
+            <Punkt stand="offen" titel="KI-Modelle und Marketing-Agenten:">
+              der Betrag, den OpenRouter für jeden Aufruf gemeldet hat. Die Gegenprobe mit OpenRouter ging gerade nicht: {openrouter.grund}
+            </Punkt>
+          ) : deckenSich(openrouter.openrouterUsd, openrouter.appUsd) ? (
+            <Punkt stand="belegt" titel="KI-Modelle und Marketing-Agenten:">
+              der Betrag, den OpenRouter für jeden Aufruf verrechnet hat. Gegenprobe {monatTitel(openrouter.monat)} bis jetzt (UTC, wie OpenRouter zählt): OpenRouter{" "}
+              {usd(openrouter.openrouterUsd)}, hier {usd(openrouter.appUsd)}.
+            </Punkt>
+          ) : (
+            <Punkt stand="abweichung" titel="KI-Modelle: OpenRouter und App weichen ab —">
+              {monatTitel(openrouter.monat)} bis jetzt (UTC): OpenRouter {usd(openrouter.openrouterUsd)}, hier {usd(openrouter.appUsd)}, Differenz{" "}
+              {usd(Math.abs(openrouter.openrouterUsd - openrouter.appUsd))}.{" "}
+              {openrouter.openrouterUsd > openrouter.appUsd
+                ? "OpenRouter hat mehr verrechnet, als hier steht: meist Aufrufe, auf deren Antwort die App nicht mehr gewartet hat (OpenRouter verrechnet sie trotzdem, gebucht sind sie hier nicht), oder derselbe Schlüssel in der Entwicklung."
+                : "Hier steht mehr, als OpenRouter verrechnet hat: Aufrufe, zu denen OpenRouter keinen Betrag meldete und die die App mit ihrer Preistabelle gerechnet hat (eher zu hoch), oder ein zweiter Schlüssel."}
+            </Punkt>
+          ))}
+        {whatsapp && (
+          <Punkt stand="geschaetzt" titel="WhatsApp-Vorlagen:">
+            ≈ {chf(whatsapp.rappen)}, nach Metas Preisliste je Vorlage gerechnet. Meta rechnet selbst ab und meldet der App keinen Betrag.
+          </Punkt>
+        )}
+        {werbung && (
+          <Punkt stand="belegt" titel="Werbung:">
+            wie die Werbekonten sie melden, Kosten von Hand wie eingetragen.
+          </Punkt>
+        )}
+        {fremdeWaehrung && (
+          <Punkt stand="geschaetzt" titel="Franken:">
+            Dollar und Euro sind in ihrer Währung exakt und hier umgerechnet: 1 USD = {kurse.usdChf.toFixed(2)} CHF, 1 EUR = {kurse.eurChf.toFixed(2)} CHF (
+            <Link href="/admin/marketing/einstellungen#budget" className={TEXTLINK}>
+              Einstellungen
+            </Link>
+            ). Was deine Karte beim Aufladen von OpenRouter abbucht, weicht um ihren Tageskurs und die Gebühr fürs Aufladen ab.
+          </Punkt>
+        )}
+      </ul>
+    </Karte>
+  );
 }
 
 function Anteile({ titel, zeilen, gesamt }: { titel: string; zeilen: KategorieSumme[]; gesamt: number }) {
@@ -71,7 +243,15 @@ function Anteile({ titel, zeilen, gesamt }: { titel: string; zeilen: KategorieSu
                 <span className="min-w-0 text-ink">
                   {z.name} <span className="text-[12px] text-faint">· {z.anzahl}</span>
                 </span>
-                <span className="tnum shrink-0 text-ink">{chf(z.rappen)}</span>
+                <span className="tnum shrink-0 text-ink">
+                  {z.geschaetzt && (
+                    <>
+                      <span aria-hidden>≈ </span>
+                      <span className="sr-only">geschätzt </span>
+                    </>
+                  )}
+                  {chf(z.rappen)}
+                </span>
               </div>
               {gesamt > 0 && z.rappen > 0 && (
                 <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-ink/10" aria-hidden>
@@ -95,7 +275,7 @@ function BuchungZeile({ b }: { b: Buchung }) {
         <p className="mt-0.5 break-words text-[12px] leading-snug text-muted">{teile}</p>
       </div>
       <div className="shrink-0 text-right">
-        <Betrag rappen={wirkung(b)} gross />
+        <Betrag rappen={wirkung(b)} gross ungefaehr={b.geschaetzt} />
         {b.original && <p className="tnum text-[11.5px] text-faint">{originalText(b.original)}</p>}
       </div>
     </li>
@@ -203,13 +383,14 @@ export default function FinanzenAnsicht({
     const rang = (p: EigenePosten) => (p.rhythmus !== "einmalig" && (!p.bis || p.bis >= heute) ? 0 : p.rhythmus === "einmalig" ? 1 : 2);
     return rang(a) - rang(b) || b.datum.localeCompare(a.datum) || a.name.localeCompare(b.name, "de");
   });
+  const wieBeiStripe = lage.stripe.ok && lage.stripe.abgleich.nurStripe.length === 0 && lage.stripe.abgleich.nurApp.length === 0 && s.zahlungen + s.erstattungen > 0;
   const csv = `/admin/marketing/finanzen/export?${new URLSearchParams({ zeitraum: zeitraum.schluessel, ...(art !== "alle" ? { art } : {}) }).toString()}`;
 
   return (
     <div className="mx-auto w-full max-w-[64rem] space-y-5">
       <Kopf
         titel="Finanzen"
-        unter="Alle Einnahmen und Kosten von Sniixx an einem Ort. Stripe, KI-Modelle, Marketing-Agenten, Werbung und WhatsApp rechnet die App selbst; Fixkosten wie Vercel oder Supabase trägst du unten ein."
+        unter="Alle Einnahmen und Kosten von Sniixx an einem Ort. Stripe, KI-Modelle, Marketing-Agenten, Werbung und WhatsApp holt die App selbst; Fixkosten wie Vercel oder Supabase trägst du unten ein."
         aktiv="finanzen"
         offen={offen}
       />
@@ -240,9 +421,17 @@ export default function FinanzenAnsicht({
         <Kachel
           label={`Einnahmen · ${zeitraum.titel}`}
           wert={chf(s.einnahmenRappen)}
-          unter={s.zahlungen || s.erstattungen ? `${s.zahlungen} ${s.zahlungen === 1 ? "Zahlung" : "Zahlungen"}${s.erstattungen ? ` · ${s.erstattungen} ${s.erstattungen === 1 ? "Erstattung" : "Erstattungen"}` : ""}` : "keine Zahlung"}
+          unter={`${
+            s.zahlungen || s.erstattungen
+              ? `${s.zahlungen} ${s.zahlungen === 1 ? "Zahlung" : "Zahlungen"}${s.erstattungen ? ` · ${s.erstattungen} ${s.erstattungen === 1 ? "Erstattung" : "Erstattungen"}` : ""}`
+              : "keine Zahlung"
+          }${wieBeiStripe ? " · wie bei Stripe" : ""}`}
         />
-        <Kachel label={`Kosten · ${zeitraum.titel}`} wert={chf(s.kostenRappen)} unter={`${anzahl.kosten} ${anzahl.kosten === 1 ? "Buchung" : "Buchungen"}`} />
+        <Kachel
+          label={`Kosten · ${zeitraum.titel}`}
+          wert={chf(s.kostenRappen)}
+          unter={`${anzahl.kosten} ${anzahl.kosten === 1 ? "Buchung" : "Buchungen"}${s.geschaetztRappen > 0 ? ` · davon ≈ ${chf(s.geschaetztRappen)} geschätzt` : ""}`}
+        />
         <Kachel label="Ergebnis" wert={chfMitVorzeichen(s.ergebnisRappen)} unter={`Einnahmen − Kosten${zeitraum.laufend ? ", bis heute" : ""}`} />
         <Kachel
           label="Laufende Abos"
@@ -250,6 +439,8 @@ export default function FinanzenAnsicht({
           unter={`≈ ${chf(lage.abos.rappenJeMonat)} im Monat (Listenpreis)${lage.abos.gekuendigt ? ` · ${lage.abos.gekuendigt} gekündigt` : ""}`}
         />
       </section>
+
+      <GenauigkeitKarte lage={lage} />
 
       <Karte titel="Monat für Monat" id="monate" rechts={<span className="text-[12px] text-faint">in CHF · Monat antippen für seine Buchungen</span>}>
         <table className="w-full text-left text-[13px]">
@@ -422,15 +613,17 @@ export default function FinanzenAnsicht({
         <ul className="list-disc space-y-1 pl-5 text-[12.5px] leading-relaxed text-muted">
           <li>
             Abo-Zahlungen und Erstattungen kommen einzeln von Stripe, mit dem Namen des Kontos — erfasst seit dem Start der Marketing-Zentrale am 09.10.2026. Eine Erstattung mindert die
-            Einnahmen.
+            Einnahmen. Bei jedem Aufruf der Seite sucht sie jede Zahlung und Erstattung des Zeitraums in Stripes Buchungsliste und umgekehrt.
           </li>
           <li>
-            Stripe-Gebühren sind geschätzt: {(STRIPE_PROZENT * 100).toFixed(1)} % + {(STRIPE_FIX_RAPPEN / 100).toFixed(2)} CHF je Zahlung (Karten-Tarif; TWINT ist günstiger, die
-            Schätzung also eher zu hoch). Die genauen Gebühren stehen im Stripe-Dashboard.
+            Stripe-Gebühren kommen aus Stripes Buchungsliste: je Monat alles, was Stripe von Zahlungen, Erstattungen, Rückbuchungen und Auszahlungen abgezogen hat, und jede Gebühr für
+            einen Stripe-Dienst (Abo-Verwaltung, Währungstausch) einzeln. Nur wenn Stripe nicht lesbar ist, schätzt die Seite {(STRIPE_PROZENT * 100).toFixed(1)} % +{" "}
+            {(STRIPE_FIX_RAPPEN / 100).toFixed(2)} CHF je Zahlung und setzt ≈ davor.
           </li>
           <li>
-            KI-Modelle, Marketing-Agenten und WhatsApp-Vorlagen rechnet die App bei jedem Aufruf in Dollar. Hier steht die Summe je Monat und Konto bzw. Rolle, datiert auf den
-            letzten Tag mit einem Aufruf. Wird ein Konto gelöscht, verschwinden seine Modellkosten mit ihm.
+            KI-Modelle und Marketing-Agenten: der Betrag, den OpenRouter bei jedem Aufruf meldet, in Dollar. Lief ein Aufruf direkt bei Anthropic (Not-Schalter), rechnet die App
+            Tokens × Anthropics Preisliste. WhatsApp-Vorlagen sind nach Metas Preisliste geschätzt. Hier steht die Summe je Monat und Konto bzw. Rolle, datiert auf den letzten Tag mit
+            einem Aufruf. Wird ein Konto gelöscht, verschwinden seine Modellkosten mit ihm.
           </li>
           <li>
             Dollar und Euro werden mit dem heutigen Kurs umgerechnet: 1 USD = {lage.kurse.usdChf.toFixed(2)} CHF, 1 EUR = {lage.kurse.eurChf.toFixed(2)} CHF (änderbar unter{" "}

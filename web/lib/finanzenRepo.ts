@@ -20,8 +20,17 @@
 //
 // Datumswerte kommen aus JavaScript (jetzt), nie aus SQL-now(): die
 // Bildserie stellt die Uhr der App um (CLAUDE.md).
+//
+// ── EXAKT, UND NACHGEPRUEFT ────────────────────────────────────────────────
+//
+// Zwei Zahlen holt die Seite bei jedem Aufruf von aussen, nur lesend:
+// Stripes Buchungsliste (die Gebuehren auf den Rappen, und jede Zahlung gegen
+// marketing_zahlungen gehalten) und OpenRouters Verbrauch im laufenden Monat
+// (gegen api_usage). Geht eines nicht, steht die Seite trotzdem: die
+// Stripe-Gebuehren werden dann geschaetzt und sichtbar so markiert, die
+// Gegenprobe sagt, warum sie fehlt.
 
-import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { apiUsage, athleteProfiles, finanzBuchungen, marketingKosten, marketingZahlungen, users } from "@/db/schema";
 import { aboAktiv } from "./abo";
@@ -32,6 +41,7 @@ import {
   laufendeFixkosten,
   letzteMonate,
   monatsUebersicht,
+  stripeAbgleich,
   summen,
   zeitraumAus,
   type Buchung,
@@ -39,8 +49,11 @@ import {
   type Kurse,
   type MonatsZeile,
   type NeuerPosten,
+  type OpenRouterAbgleich,
   type Rhythmus,
   type Richtung,
+  type StripeAbgleich,
+  type StripeSaldoRoh,
   type Summen,
   type VerbrauchRoh,
   type Waehrung,
@@ -48,8 +61,11 @@ import {
   type ZahlungRoh,
   type Zeitraum,
 } from "./finanzen";
+import { anbieterVon } from "./llm/modelle";
+import { leseOpenRouterVerbrauch } from "./llm/openrouterKonto";
 import { ladeEinstellungen } from "./marketing/einstellungen";
 import { istRolle, ROLLE_VON } from "./marketing/rollen";
+import { leseStripeSaldo } from "./stripe";
 import { dayRangeZurich, zurichDayKey } from "./time";
 
 /** Das Etikett der Marketing-Rollen in api_usage — derselbe Text wie MARKETING_LABEL_PRAEFIX in kennzahlenLaden.ts (dort mit der Bilanz verdrahtet). */
@@ -57,6 +73,10 @@ const AGENTEN_PRAEFIX = "marketing:";
 const WHATSAPP_LABEL = "whatsapp_vorlage";
 /** Wie viele Monate die Uebersicht zeigt. */
 export const UEBERSICHT_MONATE = 12;
+/** Gesamtfrist fuer Stripes Buchungsliste — es ist eine Anzeige; danach wird geschaetzt. */
+const STRIPE_FRIST_MS = 8_000;
+/** Vorlauf vor dem Fenster, damit der Abgleich am Rand eine Zahlung von kurz vor Mitternacht findet. */
+const STRIPE_VORLAUF_MS = 2 * 86_400_000;
 
 /** Fehlt die Tabelle noch (Migration 0118 nicht angewendet)? Dann zeigt die Seite alles andere und sagt es. */
 export function istFehlendeTabelle(err: unknown): boolean {
@@ -99,6 +119,7 @@ async function ladeZahlungen(seit: Date | null): Promise<ZahlungRoh[]> {
   return rows.map((r) => ({
     id: r.id,
     datum: zurichDayKey(r.bezahltAm),
+    zeit: r.bezahltAm.getTime(),
     name: r.name ?? null,
     art: r.art,
     plan: r.plan,
@@ -111,9 +132,11 @@ async function ladeZahlungen(seit: Date | null): Promise<ZahlungRoh[]> {
 /**
  * api_usage je Zuercher Monat: der Coach je Konto, die Agenten je Rolle,
  * WhatsApp gesamt. EINE gruppierte Abfrage — die Tabelle waechst mit jedem
- * Aufruf, die Seite liest nur Summen.
+ * Aufruf, die Seite liest nur Summen. Bis `bis` (jetzt): die Buchung eines
+ * Monats traegt den Tag des letzten Aufrufs, und ein Aufruf nach "jetzt"
+ * (verstellte Uhr der Bildserie) schoebe sie aus dem Journal.
  */
-async function ladeVerbrauch(seit: Date | null): Promise<VerbrauchRoh[]> {
+async function ladeVerbrauch(seit: Date | null, bis: Date): Promise<VerbrauchRoh[]> {
   const ortszeit = sql`(${apiUsage.createdAt} at time zone 'Europe/Zurich')`;
   const istAgent = sql`${apiUsage.label} like ${`${AGENTEN_PRAEFIX}%`}`;
   const istWhatsapp = sql`${apiUsage.label} = ${WHATSAPP_LABEL}`;
@@ -127,7 +150,7 @@ async function ladeVerbrauch(seit: Date | null): Promise<VerbrauchRoh[]> {
       letzterTag: sql<string>`to_char(max(${ortszeit}), 'YYYY-MM-DD')`,
     })
     .from(apiUsage)
-    .where(seit ? gte(apiUsage.createdAt, seit) : undefined)
+    .where(and(seit ? gte(apiUsage.createdAt, seit) : undefined, lte(apiUsage.createdAt, bis)))
     .groupBy(sql`1`, sql`2`, sql`3`);
   const kontoIds = [...new Set(rows.filter((r) => r.art === "modelle").map((r) => r.wer))];
   const namen = new Map<string, string>();
@@ -156,6 +179,53 @@ async function ladeWerbung(seit: string | null): Promise<WerbungRoh[]> {
   return rows;
 }
 
+type StripeLage = { ok: true; testmodus: boolean; saldo: StripeSaldoRoh[] } | { ok: false; grund: string };
+
+/** Stripes Buchungsliste ab `seit` (mit Vorlauf fuer den Abgleich am Rand), jede Zeile mit ihrem Zuercher Tag. Wirft nie. */
+async function ladeStripe(seit: Date | null, jetzt: Date): Promise<StripeLage> {
+  const r = await leseStripeSaldo({ seit: seit ? new Date(seit.getTime() - STRIPE_VORLAUF_MS) : null, bis: jetzt, fristMs: STRIPE_FRIST_MS });
+  if (!r.ok) return r;
+  return {
+    ok: true,
+    testmodus: r.testmodus,
+    saldo: r.zeilen.map((z) => ({
+      id: z.id,
+      datum: zurichDayKey(z.erstellt),
+      zeit: z.erstellt.getTime(),
+      typ: z.typ,
+      kategorie: z.kategorie,
+      betrag: z.betrag,
+      gebuehr: z.gebuehr,
+      netto: z.netto,
+      waehrung: z.waehrung,
+      beschreibung: z.beschreibung,
+    })),
+  };
+}
+
+/**
+ * Was die App seit `von` fuer Aufrufe ueber OpenRouter erfasst hat — welches
+ * Modell dorthin geht, entscheidet dieselbe Regel wie beim Aufruf
+ * (anbieterVon). Direkt bei Anthropic (Not-Schalter) und WhatsApp zaehlen
+ * nicht: die rechnet OpenRouter nicht ab.
+ */
+async function ladeOpenRouterSumme(von: Date, bis: Date): Promise<number> {
+  const rows = await db
+    .select({ model: apiUsage.model, usd: sql<number>`coalesce(sum(${apiUsage.costUsd}), 0)` })
+    .from(apiUsage)
+    .where(and(gte(apiUsage.createdAt, von), lte(apiUsage.createdAt, bis), ne(apiUsage.label, WHATSAPP_LABEL)))
+    .groupBy(apiUsage.model);
+  return rows.filter((r) => anbieterVon(r.model) === "openrouter").reduce((n, r) => n + Number(r.usd), 0);
+}
+
+/** Die Gegenprobe fuer den laufenden UTC-Monat — OpenRouter zaehlt in UTC (openrouter.ai/docs/api/reference/limits). */
+async function ladeOpenRouterAbgleich(jetzt: Date): Promise<OpenRouterAbgleich> {
+  const start = new Date(Date.UTC(jetzt.getUTCFullYear(), jetzt.getUTCMonth(), 1));
+  const monat = start.toISOString().slice(0, 7);
+  const [verbrauch, appUsd] = await Promise.all([leseOpenRouterVerbrauch(), ladeOpenRouterSumme(start, jetzt)]);
+  return verbrauch.ok ? { ok: true, monat, openrouterUsd: verbrauch.monatUsd, appUsd } : { ok: false, monat, grund: verbrauch.grund, appUsd };
+}
+
 async function ladeAbos(jetzt: Date) {
   const rows = await db
     .select({ status: athleteProfiles.aboStatus, bis: athleteProfiles.aboBis, plan: athleteProfiles.aboPlan, kuendigt: athleteProfiles.aboKuendigt })
@@ -181,9 +251,18 @@ export type FinanzLage = {
   eigeneFehlt: boolean;
   /** Jahre mit irgendeiner Buchung, neuestes zuerst — fuer die Zeitraum-Knoepfe. */
   jahre: string[];
+  /** Stripes Buchungsliste: lesbar (dann sind die Gebuehren exakt, mit Abgleich der Zahlungen im Zeitraum) oder nicht (dann geschaetzt, mit Grund). */
+  stripe: { ok: true; testmodus: boolean; abgleich: StripeAbgleich } | { ok: false; grund: string };
+  /** Gegenprobe der Modellkosten mit OpenRouter, laufender UTC-Monat — null, wenn nicht verlangt (CSV). */
+  openrouter: OpenRouterAbgleich | null;
 };
 
-export async function ladeFinanzen(p: { zeitraum?: string | null; jetzt?: Date } = {}): Promise<FinanzLage> {
+/**
+ * Die ganze Lage der Seite. `gegenprobe: false` laesst die Frage an OpenRouter
+ * weg — der CSV-Export braucht sie nicht. Stripe wird immer gelesen: ohne die
+ * Buchungsliste waeren die Gebuehren geschaetzt.
+ */
+export async function ladeFinanzen(p: { zeitraum?: string | null; jetzt?: Date; gegenprobe?: boolean } = {}): Promise<FinanzLage> {
   const jetzt = p.jetzt ?? new Date();
   const heute = zurichDayKey(jetzt);
   const monateListe = letzteMonate(heute, UEBERSICHT_MONATE);
@@ -196,10 +275,10 @@ export async function ladeFinanzen(p: { zeitraum?: string | null; jetzt?: Date }
   const seitTag = allesLesen ? null : [vorlaeufig.von, `${monateListe[0]}-01`].reduce((a, b) => (a < b ? a : b)).slice(0, 7) + "-01";
   const seit = seitTag ? dayRangeZurich(seitTag).start : null;
 
-  const [einst, zahlungen, verbrauch, werbung, abos, eigeneErgebnis] = await Promise.all([
+  const [einst, zahlungen, verbrauch, werbung, abos, eigeneErgebnis, stripe, openrouter] = await Promise.all([
     ladeEinstellungen(),
     ladeZahlungen(seit),
-    ladeVerbrauch(seit),
+    ladeVerbrauch(seit, jetzt),
     ladeWerbung(seitTag),
     ladeAbos(jetzt),
     ladeEigenePosten().then(
@@ -209,9 +288,13 @@ export async function ladeFinanzen(p: { zeitraum?: string | null; jetzt?: Date }
         throw err;
       },
     ),
+    ladeStripe(seit, jetzt),
+    p.gegenprobe === false ? null : ladeOpenRouterAbgleich(jetzt),
   ]);
   const kurse: Kurse = { usdChf: einst.usdChf, eurChf: einst.eurChf };
-  const roh = { zahlungen, verbrauch, werbung, eigene: eigeneErgebnis.eigene };
+  // Der Vorlauf ist nur fuer den Abgleich: ins Journal kommt Stripe ab demselben Tag wie alles andere.
+  const stripeSaldo = stripe.ok ? (seitTag ? stripe.saldo.filter((z) => z.datum >= seitTag) : stripe.saldo) : null;
+  const roh = { zahlungen, verbrauch, werbung, eigene: eigeneErgebnis.eigene, stripe: stripeSaldo };
   const erstes = erstesDatum(roh);
   const zeitraum = zeitraumAus(p.zeitraum, heute, erstes);
   const fensterVon = [zeitraum.von, `${monateListe[0]}-01`].reduce((a, b) => (a < b ? a : b));
@@ -231,6 +314,10 @@ export async function ladeFinanzen(p: { zeitraum?: string | null; jetzt?: Date }
     eigene: eigeneErgebnis.eigene,
     eigeneFehlt: eigeneErgebnis.fehlt,
     jahre,
+    stripe: stripe.ok
+      ? { ok: true, testmodus: stripe.testmodus, abgleich: stripeAbgleich(stripe.saldo, zahlungen, zeitraum.von, zeitraum.bis, kurse) }
+      : { ok: false, grund: stripe.grund },
+    openrouter,
   };
 }
 

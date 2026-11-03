@@ -9,12 +9,25 @@
 // zweites Mal von Hand:
 //
 //   Abo-Zahlungen und Erstattungen   marketing_zahlungen (Stripe-Webhook)
-//   Stripe-Gebuehren                 geschaetzt aus jeder Zahlung, dieselbe
-//                                    Regel wie der Rohertrag (kennzahlen.ts)
-//   KI-Modelle des Coachs            api_usage, je Konto und Monat
+//   Stripe-Gebuehren                 Stripes eigene Buchungsliste (Balance
+//                                    Transactions), live gelesen — exakt, samt
+//                                    der Gebuehr fuer die Abo-Verwaltung; nur
+//                                    wenn Stripe nicht lesbar ist, geschaetzt
+//                                    wie der Rohertrag (kennzahlen.ts)
+//   KI-Modelle des Coachs            api_usage, je Konto und Monat — der
+//                                    Betrag, den OpenRouter je Aufruf
+//                                    abgerechnet hat (usage.cost, lib/pricing.ts)
 //   Marketing-Agenten                api_usage mit Etikett marketing:<rolle>
-//   WhatsApp-Vorlagen                api_usage mit Etikett whatsapp_vorlage
+//   WhatsApp-Vorlagen                api_usage mit Etikett whatsapp_vorlage —
+//                                    geschaetzt nach Metas Preisliste
 //   Werbung                          marketing_kosten (Plattformen und von Hand)
+//
+// ── EXAKT ODER GESCHAETZT ──────────────────────────────────────────────────
+//
+// Jede Buchung sagt es selbst (`geschaetzt`), und die Seite zeigt es an jedem
+// Betrag. Eine Schaetzung, die wie eine Messung aussieht, ist auf einer
+// Finanz-Seite schlimmer als keine Zahl (Fynn, 03.11.2026: „sonst bringts mir
+// nicht so viel wenns nur eine schaetzung ist“).
 //
 // Was keine Schnittstelle kennt (Vercel, Supabase, Domain, Claude-Abo,
 // Treuhand …), traegt der Betreiber ein: finanz_buchungen, einmalig, monatlich
@@ -63,7 +76,7 @@ type Kategorie = { name: string; richtung: Richtung; eigen: boolean; beispiel?: 
 export const KATEGORIEN = {
   abo: { name: "Abos (Stripe)", richtung: "einnahme", eigen: false },
   erstattung: { name: "Erstattungen", richtung: "einnahme", eigen: false },
-  "stripe-gebuehr": { name: "Stripe-Gebühren (geschätzt)", richtung: "ausgabe", eigen: false },
+  "stripe-gebuehr": { name: "Stripe-Gebühren", richtung: "ausgabe", eigen: false },
   modelle: { name: "KI-Modelle (Coach)", richtung: "ausgabe", eigen: false },
   agenten: { name: "Marketing-Agenten", richtung: "ausgabe", eigen: false },
   whatsapp: { name: "WhatsApp-Vorlagen", richtung: "ausgabe", eigen: false },
@@ -121,7 +134,11 @@ export type Buchung = {
   rappen: number;
   /** Der Betrag vor der Umrechnung (kleinste Einheit), wenn er nicht in Franken war. */
   original: { betrag: number; waehrung: Waehrung } | null;
-  /** Gerechnet statt belegt (Stripe-Gebuehren). */
+  /**
+   * Gerechnet statt belegt: die Stripe-Gebuehren, wenn Stripes Buchungsliste
+   * nicht lesbar war, und die WhatsApp-Vorlagen (Metas Preisliste). Die Seite
+   * zeigt es an jedem Betrag.
+   */
   geschaetzt: boolean;
   /** Bei eigenen Buchungen: die Zeile in finanz_buchungen. */
   eigeneId: string | null;
@@ -250,6 +267,8 @@ export type ZahlungRoh = {
   id: string;
   /** Zuercher Kalendertag der Zahlung. */
   datum: string;
+  /** Der Zeitpunkt (ms seit 1970) — fuer den Abgleich mit Stripe, der auf die Minute sucht, nicht auf den Tag. */
+  zeit: number;
   /** Name des Kontos — null, wenn es geloescht ist (die Zeile bleibt als Buchfuehrung). */
   name: string | null;
   art: string;
@@ -334,10 +353,11 @@ export function buchungenAusZahlungen(zahlungen: ZahlungRoh[], kurse: Kurse): Bu
 }
 
 /**
- * Die Stripe-Gebuehren je Monat, geschaetzt mit derselben Regel wie der
- * Rohertrag (2.9 % + 30 Rappen je Zahlung, Karten-Tarif — TWINT ist
- * guenstiger, so wird eher zu viel als zu wenig abgezogen). Eine Erstattung
- * bringt die Gebuehr nicht zurueck.
+ * NUR DER RUECKFALL, wenn Stripes Buchungsliste nicht lesbar ist: die
+ * Stripe-Gebuehren je Monat, geschaetzt mit derselben Regel wie der Rohertrag
+ * (2.9 % + 30 Rappen je Zahlung, Karten-Tarif — TWINT ist guenstiger, so wird
+ * eher zu viel als zu wenig abgezogen). Die Gebuehr fuer die Abo-Verwaltung
+ * kennt die Schaetzung nicht. Eine Erstattung bringt die Gebuehr nicht zurueck.
  */
 export function stripeGebuehren(zahlungen: ZahlungRoh[], kurse: Kurse): Buchung[] {
   const jeMonat = new Map<string, { rappen: number; anzahl: number; letzterTag: string }>();
@@ -358,12 +378,268 @@ export function stripeGebuehren(zahlungen: ZahlungRoh[], kurse: Kurse): Buchung[
     kategorie: "stripe-gebuehr" as const,
     quelle: "stripe-gebuehr" as const,
     name: `Stripe-Gebühren ${monatTitel(monat)}`,
-    details: `${m.anzahl} ${m.anzahl === 1 ? "Zahlung" : "Zahlungen"} · je ${satz}`,
+    details: `geschätzt: ${m.anzahl} ${m.anzahl === 1 ? "Zahlung" : "Zahlungen"} · je ${satz} — Stripe war nicht lesbar`,
     rappen: m.rappen,
     original: null,
     geschaetzt: true,
     eigeneId: null,
   }));
+}
+
+/** Eine Zeile aus Stripes Buchungsliste (lib/stripe.ts leseStripeSaldo), mit Zuercher Kalendertag. */
+export type StripeSaldoRoh = {
+  id: string;
+  datum: string;
+  /** BalanceTransaction.created in ms seit 1970. */
+  zeit: number;
+  /** BalanceTransaction.type — charge, payment, refund, stripe_fee, payout … */
+  typ: string;
+  /** BalanceTransaction.reporting_category — charge, refund, fee, dispute, payout … */
+  kategorie: string;
+  /** Kleinste Einheit der Waehrung, mit Vorzeichen. */
+  betrag: number;
+  gebuehr: number;
+  netto: number;
+  waehrung: string;
+  beschreibung: string | null;
+};
+
+// Wie Stripes Buchungen ins Journal kommen. Geprueft wird Kategorie UND Typ:
+// Stripe fuehrt beide (docs.stripe.com/reports/reporting-categories und
+// …/balance-transaction-types), und nicht jeder Typ hat eine eigene Kategorie.
+
+/**
+ * Zahlungen, Erstattungen und ihre Gegenbuchungen. Ihr BETRAG steht schon aus
+ * marketing_zahlungen im Journal, mit Namen — auch eine verlorene Rueckbuchung
+ * (Dispute), die der Webhook als Erstattung bucht (lib/stripeWebhook.ts).
+ * Von Stripe zaehlt hier nur ihre Gebuehr.
+ */
+const STRIPE_ZAHLUNGSFLUSS = new Set(["charge", "refund", "partial_capture_reversal", "charge_failure", "refund_failure", "dispute", "dispute_reversal"]);
+/** Davon die, die der Abgleich mit der App vergleicht — Rueckbuchungen bucht die App erst, wenn sie verloren sind, Wochen spaeter. */
+const STRIPE_ABGLEICH = new Set(["charge", "refund", "partial_capture_reversal", "charge_failure", "refund_failure"]);
+/** Gebuehren und Steuern, die Stripe als eigene Buchung abzieht: die Abo-Verwaltung (Billing), der Waehrungstausch, Steuer auf Gebuehren. */
+const STRIPE_DIENST = new Set(["fee", "tax", "stripe_fee", "stripe_fx_fee", "tax_fee"]);
+const DIENST_NAME: Record<string, string> = {
+  stripe_fx_fee: "Gebühr für den Währungstausch",
+  tax_fee: "Steuer auf Stripe-Gebühren",
+};
+/** Geld, das nur den Ort wechselt — aufs Bankkonto, in eine Reserve und zurueck: weder Einnahme noch Kosten. */
+const STRIPE_BEWEGUNG = new Set([
+  "payout",
+  "payout_reversal",
+  "payout_cancel",
+  "payout_failure",
+  "payout_minimum_balance_hold",
+  "payout_minimum_balance_release",
+  "transfer",
+  "transfer_reversal",
+  "topup",
+  "topup_reversal",
+  "advance",
+  "advance_funding",
+  "risk_reserved_funds",
+  "risk_released_funds",
+  "reserved_funds",
+  "reserve_hold",
+  "reserve_release",
+  "reserve_transaction",
+  "connect_reserved_funds",
+  "connect_released_funds",
+  "payment_network_reserve_hold",
+  "payment_network_reserve_release",
+  "currency_conversion",
+  "balance_transfer_inbound",
+  "balance_transfer_outbound",
+  "tax_fund",
+]);
+const gehoertZu = (menge: Set<string>, z: Pick<StripeSaldoRoh, "kategorie" | "typ">) => menge.has(z.kategorie) || menge.has(z.typ);
+
+/**
+ * Die Stripe-Kosten aus Stripes eigener Buchungsliste — exakt:
+ *  - je Monat EINE Buchung mit allem, was Stripe an Zahlungen, Erstattungen,
+ *    Rueckbuchungen und Auszahlungen abgezogen hat (das Feld `fee`);
+ *  - jede Gebuehr fuer einen Stripe-Dienst einzeln (z. B. die Abo-Verwaltung
+ *    „Billing“) — dort IST der ganze Betrag die Gebuehr, `fee` steht meist
+ *    auf 0, deshalb zaehlt, was vom Saldo abging (`net`);
+ *  - was keine der Mengen oben kennt (ein Klima-Beitrag, eine sonstige
+ *    Anpassung), einzeln nach Vorzeichen — nichts verschwindet still.
+ * Betraege von Zahlungen und Erstattungen stehen schon aus
+ * marketing_zahlungen im Journal; Auszahlungen aufs Bankkonto sind weder
+ * Einnahme noch Kosten.
+ */
+export function buchungenAusStripe(saldo: StripeSaldoRoh[], kurse: Kurse): Buchung[] {
+  const aus: Buchung[] = [];
+  const jeMonat = new Map<string, { rappen: number; zahlungen: number; letzterTag: string }>();
+  for (const z of saldo) {
+    const text = z.beschreibung?.trim() || null;
+    if (gehoertZu(STRIPE_DIENST, z)) {
+      const rappen = inChfRappen(-z.netto, z.waehrung, kurse);
+      if (rappen === 0) continue;
+      aus.push({
+        schluessel: `stripe-dienst:${z.id}`,
+        datum: z.datum,
+        richtung: "ausgabe",
+        kategorie: "stripe-gebuehr",
+        quelle: "stripe-gebuehr",
+        name: `Stripe · ${text ?? DIENST_NAME[z.typ] ?? "Gebühr für einen Stripe-Dienst"}`,
+        details: "laut Stripe",
+        rappen,
+        original: original(-z.netto, z.waehrung),
+        geschaetzt: false,
+        eigeneId: null,
+      });
+      continue;
+    }
+    const istZahlung = z.kategorie === "charge" && z.betrag > 0;
+    if (z.gebuehr !== 0 || istZahlung) {
+      const monat = z.datum.slice(0, 7);
+      const m = jeMonat.get(monat) ?? { rappen: 0, zahlungen: 0, letzterTag: z.datum };
+      m.rappen += inChfRappen(z.gebuehr, z.waehrung, kurse);
+      if (istZahlung) m.zahlungen++;
+      if (z.datum > m.letzterTag) m.letzterTag = z.datum;
+      jeMonat.set(monat, m);
+    }
+    if (z.betrag === 0 || gehoertZu(STRIPE_ZAHLUNGSFLUSS, z) || gehoertZu(STRIPE_BEWEGUNG, z)) continue;
+    const einnahme = z.betrag > 0;
+    aus.push({
+      schluessel: `stripe-sonst:${z.id}`,
+      datum: z.datum,
+      richtung: einnahme ? "einnahme" : "ausgabe",
+      kategorie: einnahme ? "einnahme-sonstige" : "kosten-sonstige",
+      quelle: "stripe",
+      name: `Stripe · ${text ?? z.typ}`,
+      details: `laut Stripe · ${z.kategorie}`,
+      rappen: inChfRappen(Math.abs(z.betrag), z.waehrung, kurse),
+      original: original(Math.abs(z.betrag), z.waehrung),
+      geschaetzt: false,
+      eigeneId: null,
+    });
+  }
+  for (const [monat, m] of jeMonat) {
+    if (m.rappen === 0) continue;
+    aus.push({
+      schluessel: `stripe-gebuehr:${monat}`,
+      datum: m.letzterTag,
+      richtung: "ausgabe",
+      kategorie: "stripe-gebuehr",
+      quelle: "stripe-gebuehr",
+      name: `Stripe-Gebühren ${monatTitel(monat)}`,
+      details: m.zahlungen ? `laut Stripe · ${m.zahlungen} ${m.zahlungen === 1 ? "Zahlung" : "Zahlungen"}` : "laut Stripe",
+      rappen: m.rappen,
+      original: null,
+      geschaetzt: false,
+      eigeneId: null,
+    });
+  }
+  return aus;
+}
+
+/** Eine Zahlung oder Erstattung, die nur auf einer Seite des Abgleichs steht. */
+export type AbgleichPosten = { datum: string; rappen: number; text: string };
+
+export type StripeAbgleich = {
+  /** Zahlungen minus Erstattungen im Zeitraum, wie Stripe sie gebucht hat. */
+  stripeRappen: number;
+  stripeZahlungen: number;
+  /** Dasselbe aus marketing_zahlungen — was die App erfasst hat. */
+  appRappen: number;
+  appZahlungen: number;
+  /** Bei Stripe gebucht, in der App nicht gefunden. */
+  nurStripe: AbgleichPosten[];
+  /** In der App erfasst, bei Stripe nicht gefunden. */
+  nurApp: AbgleichPosten[];
+};
+
+/**
+ * So weit duerfen Stripe und App beim selben Betrag auseinanderliegen. Beide
+ * Zeiten stammen von Stripe (die Buchung und `paid_at` der Rechnung bzw. das
+ * Ereignis der Erstattung) und liegen Sekunden auseinander. Ein ganzer Tag war
+ * zu grob: beim Standardbetrag von 39.00 CHF verdeckte eine fremde Zahlung vom
+ * Vortag eine, die fehlte (gefunden in der Sichtpruefung, 03.11.2026).
+ */
+export const ABGLEICH_TOLERANZ_MS = 60 * 60 * 1000;
+const tagNummer = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / 86_400_000);
+const tagText = (n: number) => new Date(n * 86_400_000).toISOString().slice(0, 10);
+const ABGLEICH_TEXT: Record<string, string> = { charge: "Zahlung", refund: "Erstattung", partial_capture_reversal: "Teilerstattung", charge_failure: "Zahlung gescheitert", refund_failure: "Erstattung gescheitert" };
+
+/**
+ * Hat die App jede Zahlung, die Stripe gebucht hat — und umgekehrt? Jede
+ * Zahlung und Erstattung im Zeitraum [von, bis] wird einzeln gesucht: gleicher
+ * Betrag, hoechstens ABGLEICH_TOLERANZ_MS daneben, der naechste zuerst — auch
+ * ueber Mitternacht und den Rand des Zeitraums hinweg (Stripe bucht um 23:59,
+ * der Webhook meldet um 00:00). Was keinen Partner findet, steht in nurStripe
+ * bzw. nurApp: ein verlorener Webhook, eine Zahlung vor dem Start der
+ * Erfassung (09.10.2026), eine Teilerstattung, die die App als Summe je
+ * Zahlung fuehrt — oder eine verlorene Rueckbuchung, die Stripe als Dispute
+ * bucht und die App als Erstattung.
+ */
+export function stripeAbgleich(saldo: StripeSaldoRoh[], zahlungen: ZahlungRoh[], von: string, bis: string, kurse: Kurse): StripeAbgleich {
+  // Kandidaten einen Tag ueber den Rand hinaus — gemeldet wird nur, was im Zeitraum liegt.
+  const randVon = tagText(tagNummer(von) - 1);
+  const randBis = tagText(tagNummer(bis) + 1);
+  type Posten = AbgleichPosten & { zeit: number; zahlung: boolean; partner: boolean };
+  const nachDatum = (a: Posten, b: Posten) => a.zeit - b.zeit || a.rappen - b.rappen;
+  const stripe: Posten[] = saldo
+    .filter((z) => z.betrag !== 0 && gehoertZu(STRIPE_ABGLEICH, z) && z.datum >= randVon && z.datum <= randBis)
+    .map((z) => {
+      const art = ABGLEICH_TEXT[z.kategorie] ?? z.kategorie;
+      const text = z.beschreibung?.trim();
+      return { datum: z.datum, zeit: z.zeit, rappen: inChfRappen(z.betrag, z.waehrung, kurse), text: text ? `${art} · ${text}` : art, zahlung: z.kategorie === "charge" && z.betrag > 0, partner: false };
+    })
+    .sort(nachDatum);
+  const app: Posten[] = zahlungen
+    .filter((z) => z.betragRappen !== 0 && z.datum >= randVon && z.datum <= randBis)
+    .map((z) => ({
+      datum: z.datum,
+      zeit: z.zeit,
+      rappen: inChfRappen(z.betragRappen, z.waehrung, kurse),
+      text: `${z.name?.trim() || "Gelöschtes Konto"} · ${ART_TEXT[z.art] ?? z.art}`,
+      zahlung: z.art !== "erstattung" && z.betragRappen > 0,
+      partner: false,
+    }))
+    .sort(nachDatum);
+  // Je Betrag ein Topf: verglichen wird nur, was gleich viel ist.
+  const toepfe = new Map<number, Posten[]>();
+  for (const a of app) toepfe.set(a.rappen, [...(toepfe.get(a.rappen) ?? []), a]);
+  for (const s of stripe) {
+    let bester: Posten | null = null;
+    for (const a of toepfe.get(s.rappen) ?? []) {
+      const abstand = Math.abs(a.zeit - s.zeit);
+      if (!a.partner && abstand <= ABGLEICH_TOLERANZ_MS && (!bester || abstand < Math.abs(bester.zeit - s.zeit))) bester = a;
+    }
+    if (bester) s.partner = bester.partner = true;
+  }
+  const imZeitraum = (p: Posten) => p.datum >= von && p.datum <= bis;
+  const nurPosten = (p: Posten): AbgleichPosten => ({ datum: p.datum, rappen: p.rappen, text: p.text });
+  const sStripe = stripe.filter(imZeitraum);
+  const sApp = app.filter(imZeitraum);
+  return {
+    stripeRappen: sStripe.reduce((n, p) => n + p.rappen, 0),
+    stripeZahlungen: sStripe.filter((p) => p.zahlung).length,
+    appRappen: sApp.reduce((n, p) => n + p.rappen, 0),
+    appZahlungen: sApp.filter((p) => p.zahlung).length,
+    nurStripe: sStripe.filter((p) => !p.partner).map(nurPosten),
+    nurApp: sApp.filter((p) => !p.partner).map(nurPosten),
+  };
+}
+
+/**
+ * Die Gegenprobe der Modellkosten: was OpenRouter fuer den Schluessel der App
+ * im laufenden UTC-Monat abgerechnet hat, neben dem, was die App fuer Aufrufe
+ * ueber OpenRouter erfasst hat (dieselben Monatsgrenzen in UTC).
+ */
+export type OpenRouterAbgleich =
+  | { ok: true; monat: string; openrouterUsd: number; appUsd: number }
+  | { ok: false; monat: string; grund: string; appUsd: number };
+
+/**
+ * Deckt sich die App mit OpenRouter — auf 2 Cent oder 1 % genau? Beide
+ * zaehlen dieselben Aufrufe; was dazwischen liegt, ist ein Aufruf, der gerade
+ * laeuft, oder Rundung (api_usage.cost_usd ist `real`).
+ */
+export function deckenSich(openrouterUsd: number, appUsd: number): boolean {
+  // Der winzige Zuschlag faengt die Gleitkomma-Rundung ab: 1.02 − 1 ist in JavaScript 0.020000000000000018.
+  return Math.abs(openrouterUsd - appUsd) <= Math.max(0.02, openrouterUsd * 0.01) + 1e-9;
 }
 
 /** Modelle, Agenten und WhatsApp je Monat — eine Buchung je Konto bzw. Rolle, datiert auf den letzten Tag mit einem Aufruf. */
@@ -387,10 +663,13 @@ export function buchungenAusVerbrauch(verbrauch: VerbrauchRoh[], kurse: Kurse): 
       kategorie: v.art,
       quelle: v.art,
       name,
-      details: `${titel} · ${menge}`,
+      // Modelle und Agenten: der Betrag, den OpenRouter fuer jeden Aufruf
+      // abgerechnet hat. WhatsApp: Metas Preis je Vorlage aus unserer Liste
+      // (lib/whatsappKosten.ts) — Meta rechnet selbst ab, deshalb geschaetzt.
+      details: v.art === "whatsapp" ? `${titel} · ${menge} · geschätzt nach Metas Preisliste` : `${titel} · ${menge}`,
       rappen,
       original: { betrag: cent, waehrung: "usd" },
-      geschaetzt: false,
+      geschaetzt: v.art === "whatsapp",
       eigeneId: null,
     });
   }
@@ -459,13 +738,15 @@ export type Rohdaten = {
   verbrauch: VerbrauchRoh[];
   werbung: WerbungRoh[];
   eigene: EigenePosten[];
+  /** Stripes Buchungsliste — null (oder fehlend), wenn sie nicht lesbar war: dann werden die Gebuehren geschaetzt. */
+  stripe?: StripeSaldoRoh[] | null;
 };
 
 /** Alle Buchungen im Fenster [von, bis], neueste zuerst. */
 export function alleBuchungen(roh: Rohdaten, kurse: Kurse, von: string, bis: string): Buchung[] {
   const alle = [
     ...buchungenAusZahlungen(roh.zahlungen, kurse),
-    ...stripeGebuehren(roh.zahlungen, kurse),
+    ...(roh.stripe ? buchungenAusStripe(roh.stripe, kurse) : stripeGebuehren(roh.zahlungen, kurse)),
     ...buchungenAusVerbrauch(roh.verbrauch, kurse),
     ...buchungenAusWerbung(roh.werbung),
     ...buchungenAusEigenen(roh.eigene, von, bis, kurse),
@@ -477,7 +758,7 @@ export function alleBuchungen(roh: Rohdaten, kurse: Kurse, von: string, bis: str
 
 // ── Summen ─────────────────────────────────────────────────────────────────
 
-export type KategorieSumme = { kategorie: KategorieId; name: string; richtung: Richtung; rappen: number; anzahl: number };
+export type KategorieSumme = { kategorie: KategorieId; name: string; richtung: Richtung; rappen: number; anzahl: number; geschaetzt: boolean };
 
 export type Summen = {
   /** Einnahmen nach Erstattungen. */
@@ -487,10 +768,12 @@ export type Summen = {
   kategorien: KategorieSumme[];
   zahlungen: number;
   erstattungen: number;
+  /** Wie viel der Kosten geschaetzt statt belegt ist (Rappen) — 0, wenn alles exakt ist. */
+  geschaetztRappen: number;
 };
 
 export function summen(buchungen: Buchung[]): Summen {
-  const s: Summen = { einnahmenRappen: 0, kostenRappen: 0, ergebnisRappen: 0, kategorien: [], zahlungen: 0, erstattungen: 0 };
+  const s: Summen = { einnahmenRappen: 0, kostenRappen: 0, ergebnisRappen: 0, kategorien: [], zahlungen: 0, erstattungen: 0, geschaetztRappen: 0 };
   const jeKategorie = new Map<KategorieId, KategorieSumme>();
   for (const b of buchungen) {
     if (b.richtung === "einnahme") s.einnahmenRappen += b.rappen;
@@ -499,9 +782,11 @@ export function summen(buchungen: Buchung[]): Summen {
       if (b.kategorie === "erstattung") s.erstattungen++;
       else s.zahlungen++;
     }
-    const k = jeKategorie.get(b.kategorie) ?? { kategorie: b.kategorie, name: KATEGORIEN[b.kategorie].name, richtung: b.richtung, rappen: 0, anzahl: 0 };
+    if (b.geschaetzt) s.geschaetztRappen += Math.abs(b.rappen);
+    const k = jeKategorie.get(b.kategorie) ?? { kategorie: b.kategorie, name: KATEGORIEN[b.kategorie].name, richtung: b.richtung, rappen: 0, anzahl: 0, geschaetzt: false };
     k.rappen += b.rappen;
     k.anzahl++;
+    if (b.geschaetzt) k.geschaetzt = true;
     jeKategorie.set(b.kategorie, k);
   }
   s.ergebnisRappen = s.einnahmenRappen - s.kostenRappen;
@@ -577,6 +862,7 @@ export function erstesDatum(roh: Rohdaten): string | null {
     ...roh.verbrauch.map((v) => `${v.monat}-01`),
     ...roh.werbung.map((w) => w.datum),
     ...roh.eigene.map((e) => e.datum),
+    ...(roh.stripe ?? []).map((z) => z.datum),
   ];
   return tage.length ? tage.reduce((a, b) => (a < b ? a : b)) : null;
 }
