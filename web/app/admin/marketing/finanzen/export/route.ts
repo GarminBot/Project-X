@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
   const art = request.nextUrl.searchParams.get("art");
   let lage;
   try {
-    lage = await ladeFinanzen({ zeitraum: zeitraumParam });
+    lage = await ladeFinanzen({ zeitraum: zeitraumParam, gegenprobe: false });
   } catch (err) {
     console.error("[Finanzen] Export fehlgeschlagen:", err);
     return new Response("Der Export ist gerade nicht möglich. Versuch es in ein paar Minuten nochmal.", {
