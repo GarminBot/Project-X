@@ -4187,3 +4187,23 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
 - **Offen:**
   - Erichs Garmin-RPE 10 auf lockeren Fahrten (02.10., 14.10.) gehört zur offenen Überlastungs-Logik.
   - Sabrina hat ihre Erinnerungen am 30.10. abbestellt. Will sie sie wieder, legt der Coach sie jetzt als zwei Serien an.
+
+**Essensvorschläge abschaltbar auf /coach: „Nur wenn ich frage“, „Nur am Morgen“, „Wenn es zählt“ (2026-11-01):**
+- **Gefragt:** *„in einer anderen sitzung habe ich gesagt, dass der coach nciht immer essensvorschläge durch den tag sagen soll. dies soll anschaltbar und abschaltbar sein auf der /coach seite. oder auch nur teils (nur in der morgennachricht) oder einmal am mittga etc. aber man soll sie abschalten können“*
+- **Entschieden** (drei Entwürfe als Widget, dann eine Rückfrage): Entwurf A (eine Wahl mit drei Stufen), kein Mittag, auch eingeschaltet nur an Tagen, an denen es zählt, Migration nach den Tests. Dass eine Warnung bei zu wenig Energie in jeder Stufe bleibt, habe ich so gesetzt und Fynn gesagt.
+- **Befund** (Produktion nur lesend):
+  - Seit dem 31.10. hatten 9 von 16 Morgengrüssen Essen, an Tagen, an denen es zählt, wie gewollt.
+  - An Fynns Ruhetag 31.10. sagte die Regel „ohne Essen“, und das Modell schrieb trotzdem „iss und trink ordentlich, damit die Speicher für den 42-Minuten-Lauf morgen stehen“. Die Anweisung allein hält also nicht.
+  - Der Abend-Hinweis kam 3-mal in 30 Tagen; nur 3 Konten erfassen Mahlzeiten. Ein Morgengruss kostet im Schnitt 0.0043 $ (106 Aufrufe in 7 Tagen).
+- **Was jetzt gilt:** die zwei Regeln oben im Block „Was der Coach von sich aus anspricht“ (Stufe auf /coach, Prüfung des fertigen Texts).
+- **Verifiziert:**
+  - Neu `tests/essenHinweise.test.mjs` (22): Regeln, Erkennung an Sätzen aus der Produktion (15 echte, 13 Fallen), `ohneEssen` an Fynns Text vom 31.10. Dazu die echten Wege mit abgefangenem Modell: Morgengruss (aus, morgens, zweiter Versuch, Streichen, gescheiterter zweiter Aufruf, Energie-Warnung), Rückmeldung nach dem Training (morgens, zaehlt, Energie-Warnung), Abend-Hinweis (die Funktion und der proaktive Lauf um 19 und um 10 Uhr), Werkzeug, Profil, Kontext, /coach.
+  - Erkennung an 224 Morgen- und Trainingsnachrichten der letzten 14 Tage: 332 Treffer, alle gelesen, kein Fehlalarm.
+  - **28 Gegenproben** gegen den committeten Stand, alle beim ersten Lauf rot mit Testnamen, Arbeitsbaum danach sauber.
+  - Sichtprüfung lokal mit Testkonto: /coach am Laptop und am Handy (375 px, dunkel). Antippen speichert, nach dem Neuladen bleibt die Wahl, keine Konsolenfehler, kein seitliches Rollen.
+  - tsc 0, Lint ohne neue Warnung. Volle Web-Suite: 6'210 von 6'215 (1 `todo`). Rot sind die bekannten 3× `alarmDritterZustand` (lokal kein Telegram-Schlüssel, auf `main` genauso rot). Dazu war `rpeNachDemTraining` rot: im Modelltext des Tests stand nach 8 km locker „Iss jetzt etwas mit Kohlenhydraten.“, und genau diesen Satz streicht die neue Prüfung. Der Text ist jetzt ohne Esstipp, dem Test geht es um die Skala (5/5).
+  - Migration 0117 mit Fynns OK zuerst gegen Produktion, vor dem Push: 117 Zeilen im Journal, die jüngste ist 0117, Sequenz 118 gleich höchster id, Spalte `text NOT NULL DEFAULT 'zaehlt'`, alle 12 Profile auf „Wenn es zählt“.
+- **Nach dem Deploy nachsehen:** bei einem Konto mit „aus“ oder „morgens“ beginnt `proactive_last_run.ernaehrungGrund` mit „Ausgeschaltet“. In den Vercel-Logs zeigen „Essen ohne Vorschlag“ (Morgengruss) und „Essen ohne 'ansprechen'“ (Rückmeldung), wie oft der Code eingreifen musste.
+- **Offen:**
+  - Im Chat prüft der Code Essen nicht: dort gilt „nur auf Frage“ aus dem Basisblock und der Schluss-Erinnerung.
+  - Alle Konten stehen auf „Wenn es zählt“, auch Fynns, bis jemand umstellt.
