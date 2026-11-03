@@ -41,6 +41,30 @@ const { istInsider } = await import("../lib/bewertung.ts");
 
 const lies = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
 
+// Die Konten entstehen VOR dem ersten test(): ein top-level await zwischen den
+// Tests liess das Aufraeumen (after) schon laufen, waehrend das zweite Konto
+// noch geschrieben wurde — die ganze Datei fiel dann mit einem Fremdschluessel-
+// Fehler, und Gegenproben sahen rot aus, ohne etwas zu pruefen.
+const konten = [];
+after(async () => {
+  if (konten.length) await db.delete(S.users).where(inArray(S.users.id, konten));
+});
+
+let chatNr = 7_310_000_000 + Math.floor(Math.random() * 1_000_000);
+async function konto({ role, erstellt, telegram = true }) {
+  const id = randomUUID();
+  konten.push(id);
+  const chat = ++chatNr;
+  await db.insert(S.users).values({ id, email: `rollen-${id}@test.invalid`, name: `Rollen ${role}`, createdAt: erstellt ?? new Date() });
+  await db.insert(S.athleteProfiles).values({ userId: id, role });
+  if (telegram) await db.insert(S.connections).values({ userId: id, provider: "telegram", externalId: String(chat) });
+  return { id, chat };
+}
+
+// Aelter als jedes Konto, das es lokal gibt — wie Erichs gegenueber Fynns.
+const erich = await konto({ role: MITGRUENDER_ROLLE, erstellt: new Date("2000-01-01T00:00:00Z") });
+const kunde = await konto({ role: "user", erstellt: new Date("2000-01-01T00:00:00Z") });
+
 // ── Rein ─────────────────────────────────────────────────────────────────────
 
 test("Zugang zum Admin-Bereich: Betreiber und Mitgruender, sonst niemand", () => {
@@ -67,26 +91,6 @@ test("Beschriftung auf /admin und Insider bei den Bewertungen", () => {
 });
 
 // ── Gegen die lokale Datenbank ───────────────────────────────────────────────
-
-const konten = [];
-after(async () => {
-  if (konten.length) await db.delete(S.users).where(inArray(S.users.id, konten));
-});
-
-let chatNr = 7_310_000_000 + Math.floor(Math.random() * 1_000_000);
-async function konto({ role, erstellt, telegram = true }) {
-  const id = randomUUID();
-  konten.push(id);
-  const chat = ++chatNr;
-  await db.insert(S.users).values({ id, email: `rollen-${id}@test.invalid`, name: `Rollen ${role}`, createdAt: erstellt ?? new Date() });
-  await db.insert(S.athleteProfiles).values({ userId: id, role });
-  if (telegram) await db.insert(S.connections).values({ userId: id, provider: "telegram", externalId: String(chat) });
-  return { id, chat };
-}
-
-// Aelter als jedes Konto, das es lokal gibt — wie Erichs gegenueber Fynns.
-const erich = await konto({ role: MITGRUENDER_ROLLE, erstellt: new Date("2000-01-01T00:00:00Z") });
-const kunde = await konto({ role: "user", erstellt: new Date("2000-01-01T00:00:00Z") });
 
 test("Voraussetzung: der Mitgruender ist das aelteste Konto mit Admin-Zugang", async () => {
   const aelter = await db
