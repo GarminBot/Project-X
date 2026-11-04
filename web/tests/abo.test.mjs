@@ -221,10 +221,13 @@ test("Waechter: Stripe ohne Schluessel ist ehrlich aus — und die Route exporti
   const exporte = [...route.matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)].map((m) => m[1]).sort();
   assert.deepEqual(exporte, ["POST", "maxDuration", "runtime"], "eine Route-Datei darf nichts anderes exportieren");
   assert.equal(route.includes("next/server"), false, "ohne next/server bleibt der Handler im Test-Runner ladbar");
-  // Die Seite /abo verlangt eine Sitzung und schreibt den Zustand nur ueber den einen Pfad.
+  // Die Seite /abo verlangt eine Sitzung und schreibt den Zustand nur ueber den
+  // einen Pfad — seit dem 04.11.2026 ueber lib/aboAbgleich.ts, das dafuer
+  // setzeAboZustand nimmt (getestet in tests/aboKuendigung.test.mjs).
   const seite = ohne("../app/abo/page.tsx");
   assert.match(seite, /requireExistingUser\(\)/);
-  assert.match(seite, /setzeAboZustand\(/);
+  assert.match(seite, /gleicheAboAb\(/);
+  assert.match(ohne("../lib/aboAbgleich.ts"), /setzeAboZustand\(/);
 });
 
 test("Waechter: genau EIN Schreibpfad fuer den Abo-Zustand (repo.setzeAboZustand) — kein Formular, kein Werkzeug", () => {
