@@ -23,7 +23,7 @@ import { inviteCodes } from "@/db/schema";
 // WAS DAMIT WEGFAELLT, offen benannt: die Einmaligkeit des Codes war der Grund,
 // warum bei uns Massen-Fake-Konten, Sybil-Cluster und Ketten strukturell
 // unmoeglich waren. Ohne Schranke ist die groesste Kostenflanke wieder offen —
-// jedes neue Konto bekommt 30 Gratistage. Was jetzt dagegen steht:
+// jedes neue Konto bekommt 14 Gratistage (bis zum 04.11.2026: 30). Was jetzt dagegen steht:
 //   1. Die E-Mail-Bestaetigung (lib/mail.ts) — es braucht eine echte Adresse.
 //   2. Die Drossel auf der Registrierung (SIGNUP_REGEL, 20 pro Stunde und IP, dazu 5 je Adresse).
 //   3. Das Gesamtbudget (COACH_GESAMT_BUDGET_USD) als harter Deckel.
