@@ -19,7 +19,7 @@
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
 import { leseProbezeitAnker } from "@/lib/repo";
-import { PROBEZEIT_TAGE, probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
+import { PROBEZEIT_TAGE, probezeitAktiv, probezeitLage, probezeitTageFuer, probezeitText } from "@/lib/probezeit";
 import { LEERES_ABO, PREISE, type AboPlan } from "@/lib/abo";
 import { gleicheAboAb } from "@/lib/aboAbgleich";
 import { zeitzoneOderZurich } from "@/lib/time";
@@ -61,14 +61,20 @@ export default async function AboSeite({
   const empfehlung = await uebersicht(user.sub);
   // Gerade bezahlt oder gerade aus dem Kundenportal zurueck: frisch von Stripe.
   const abo = await gleicheAboAb(user.sub, anker?.abo ?? LEERES_ABO, erfolg === "1" || suche.portal === "1");
-  const lage = probezeitLage({
+  const lageAnker = {
     setupCompletedAt: anker?.setupCompletedAt ?? null,
+    registriertAm: anker?.registriertAm ?? null,
     timezone: anker?.timezone ?? null,
     freiBis: anker?.freiBis ?? null,
     freiDauerhaft: anker?.freiDauerhaft ?? false,
     bonusTage: anker?.bonusTage ?? 0,
     abo,
-  });
+  };
+  const lage = probezeitLage(lageAnker);
+  // Die eigene Probezeit, nicht die von heute: ein Konto von vor dem
+  // 05.11.2026 hat 30 Tage, mit Einladung mehr (lib/probezeit.ts) — sonst
+  // stuende hier "14 Tage" ueber "Tag 18 von 30".
+  const eigeneTage = probezeitTageFuer(lageAnker);
   const konfiguration = stripeKonfiguriert();
   const scharf = probezeitAktiv();
   const fehlerText = fehler && fehler in FEHLER_TEXT ? FEHLER_TEXT[fehler as AboFehler] : null;
@@ -84,7 +90,7 @@ export default async function AboSeite({
           Abo
         </h1>
         <p className="max-w-[68ch] text-[15px] leading-relaxed text-muted">
-          {PROBEZEIT_TAGE} Tage Probezeit ohne Karte. Danach {PREISE.monat.chf} CHF im Monat oder {PREISE.jahr.chf} CHF im Jahr — kündbar
+          {eigeneTage} Tage Probezeit ohne Karte. Danach {PREISE.monat.chf} CHF im Monat oder {PREISE.jahr.chf} CHF im Jahr — kündbar
           jederzeit zum Ende der Laufzeit, bezahlt mit TWINT oder Kreditkarte.
         </p>
       </header>

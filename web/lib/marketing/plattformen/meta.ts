@@ -154,7 +154,7 @@ export async function metaStatusSetzen(objektId: string, status: "PAUSED" | "ACT
 /**
  * Kampagne + Anzeigengruppe, optimiert auf „Einrichtung abgeschlossen“
  * (Standard-Ereignis CompleteRegistration). Meta zaehlt Klicks nur 7 Tage —
- * das Abo nach 30 Tagen Probezeit erreicht keine Anzeige mehr, die
+ * das Abo nach der Probezeit (14 Tage) erreicht keine Anzeige mehr, die
  * Einrichtung schon (lib/marketing/herkunftRepo.ts).
  *
  * advantage_audience = 0 mit fester Altersspanne: mit 1 wuerde Meta das

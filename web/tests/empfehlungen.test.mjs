@@ -9,18 +9,21 @@ import { strict as assert } from "node:assert";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 
-const { probezeitLage, PROBEZEIT_TAGE, HINWEIS_AB_TAG } = await import("../lib/probezeit.ts");
+const { probezeitLage, PROBEZEIT_TAGE, BESTAND_PROBEZEIT_TAGE, BESTAND_HINWEIS_TAGE_VORHER, HINWEIS_TAGE_VORHER } = await import("../lib/probezeit.ts");
 const { istErsteEchteZahlung } = await import("../lib/stripeWebhook.ts");
 
+// Eingerichtet am 1.9.2026 — ein Bestandskonto mit 30 Tagen (lib/probezeit.ts,
+// Bestandsschutz vom 04.11.2026). NEU ist ein Konto von nach dem Stichtag: 14 Tage.
 const ANKER = { setupCompletedAt: "2026-09-01T08:00:00Z", timezone: "Europe/Zurich" };
+const NEU = { registriertAm: "2026-11-10T07:00:00Z", setupCompletedAt: "2026-11-10T08:00:00Z", timezone: "Europe/Zurich" };
 
 // ── DIE PROBEZEIT MIT BONUS ────────────────────────────────────────────────
 
-test("ohne Bonus bleibt alles wie bisher: Tag 12 von 30", () => {
+test("Bestand ohne Bonus bleibt wie bisher: Tag 12 von 30", () => {
   const l = probezeitLage({ ...ANKER, heute: "2026-09-12" });
   assert.equal(l.status, "laeuft");
   assert.equal(l.tag, 12);
-  assert.equal(l.laenge, PROBEZEIT_TAGE);
+  assert.equal(l.laenge, BESTAND_PROBEZEIT_TAGE);
   assert.equal(l.verbleibend, 18);
   assert.equal(l.endetAm, "2026-09-30");
 });
@@ -48,14 +51,27 @@ test("der Hinweis haengt an der RESTZEIT, nicht an der Tagesnummer", () => {
   const anTag23 = probezeitLage({ ...ANKER, bonusTage: 30, heute: "2026-09-23" });
   assert.equal(anTag23.hinweis, false, "Tag 23 von 60 ist kein Grund fuer eine Warnung");
   const spaet = probezeitLage({ ...ANKER, bonusTage: 30, heute: "2026-10-23" });
-  assert.equal(spaet.verbleibend, PROBEZEIT_TAGE - HINWEIS_AB_TAG);
+  assert.equal(spaet.verbleibend, BESTAND_HINWEIS_TAGE_VORHER);
+  assert.equal(spaet.hinweis, true);
+});
+
+test("neues Konto mit Einladung: aus 14 werden 44, die Vorwarnung 3 Tage vor dem Ende", () => {
+  const l = probezeitLage({ ...NEU, bonusTage: 30, heute: "2026-11-21" });
+  assert.equal(l.tag, 12);
+  assert.equal(l.laenge, PROBEZEIT_TAGE + 30);
+  assert.equal(l.laenge, 44);
+  assert.equal(l.hinweis, false, "Tag 12 von 44: keine Warnung — ohne Bonus waere es Tag 12 von 14, also 2 Tage vor dem Ende");
+  assert.equal(probezeitLage({ ...NEU, heute: "2026-11-21" }).hinweis, true);
+  const spaet = probezeitLage({ ...NEU, bonusTage: 30, heute: "2026-12-20" });
+  assert.equal(spaet.verbleibend, HINWEIS_TAGE_VORHER);
   assert.equal(spaet.hinweis, true);
 });
 
 test("ein negativer oder unsinniger Bonus kann die Probezeit nie verkuerzen", () => {
   for (const b of [-10, -1, Number.NaN, undefined, null]) {
     const l = probezeitLage({ ...ANKER, bonusTage: b, heute: "2026-09-12" });
-    assert.equal(l.laenge, PROBEZEIT_TAGE, `bonusTage=${String(b)}`);
+    assert.equal(l.laenge, BESTAND_PROBEZEIT_TAGE, `bonusTage=${String(b)}`);
+    assert.equal(probezeitLage({ ...NEU, bonusTage: b, heute: "2026-11-12" }).laenge, PROBEZEIT_TAGE, `neu, bonusTage=${String(b)}`);
   }
 });
 
@@ -73,7 +89,15 @@ function trialTageAus(lage) {
   return lage.status === "laeuft" ? lage.verbleibend + 1 : 0;
 }
 
-test("wer an Tag 20 von 30 abschliesst, bekommt 11 Trial-Tage — inklusive heute", () => {
+test("wer an Tag 10 von 14 abschliesst, bekommt 5 Trial-Tage — wie im Beispiel der AGB", () => {
+  const l = probezeitLage({ ...NEU, heute: "2026-11-19" });
+  assert.equal(l.tag, 10);
+  assert.equal(l.laenge, 14);
+  assert.equal(trialTageAus(l), 5, "4 verbleibende plus den heutigen Tag");
+  assert.match(readFileSync(new URL("../content/agb.md", import.meta.url), "utf8"), /Wer an Tag 10 von 14 abschliesst, zahlt also erst fünf Tage später/);
+});
+
+test("wer an Tag 20 von 30 abschliesst (Bestand), bekommt 11 Trial-Tage — inklusive heute", () => {
   const l = probezeitLage({ ...ANKER, heute: "2026-09-20" });
   assert.equal(l.tag, 20);
   assert.equal(trialTageAus(l), 11, "10 verbleibende plus den heutigen Tag");

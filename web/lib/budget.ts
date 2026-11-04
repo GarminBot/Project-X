@@ -48,7 +48,7 @@
 // (Entscheid 07.09.2026): nach Tag 30 ohne Abo gibt es keine Modell-Nachricht,
 // auch die nicht.
 
-import { PROBEZEIT_SPERRTEXT, probezeitFuer, probezeitSperre } from "./probezeit";
+import { probezeitFuer, probezeitSperre, probezeitSperrtext } from "./probezeit";
 import { leseGesamtkosten, leseKostenlage, type Kostenlage } from "./usage";
 import { pauseAntwort, pauseHinweis } from "./aboPause";
 import { datumText } from "./abo";
@@ -360,14 +360,18 @@ export const GESAMT_SPERRTEXT =
  */
 export async function darfChatten(userId: string): Promise<Entscheid> {
   const budget = await leseBudget(userId);
-  // D3a (Probezeit): nach Tag 30 ohne Abo ruhen die Modellaufrufe. Hinter
+  // D3a (Probezeit): nach dem letzten Probetag ohne Abo ruhen die Modellaufrufe. Hinter
   // COACH_PROBEZEIT_AKTIV, standardmaessig AUS — ohne den Schalter kostet die
   // Zeile nichts, nicht einmal eine Abfrage (lib/probezeit.ts).
   // In einer Abo-Pause kommt die automatische Antwort mit dem Knopf „Abo
   // wieder aktivieren“ (lib/aboPause.ts) — ohne Modell.
   const sperre = await probezeitSperre(userId);
   if (sperre) {
-    return { erlaubt: false, budget, nachricht: sperre.status === "pausiert" ? pauseAntwort(sperre.bis) : PROBEZEIT_SPERRTEXT };
+    return {
+      erlaubt: false,
+      budget,
+      nachricht: sperre.status === "pausiert" ? pauseAntwort(sperre.bis) : probezeitSperrtext(sperre.status === "abgelaufen" ? sperre.laenge : null),
+    };
   }
   if (await gesamtbudgetUeberschritten()) {
     return { erlaubt: false, budget, nachricht: GESAMT_SPERRTEXT };

@@ -19,7 +19,7 @@
 //
 // ── WARUM DER GEWORBENEN-BONUS AM WERBER HAENGT ────────────────────────────
 //
-// Die Asymmetrie allein schliesst einen Weg nicht: wer nur die 60 Tage will,
+// Die Asymmetrie allein schliesst einen Weg nicht: wer nur die 44 Tage will,
 // haengt mit neuen Mailadressen Konto an Konto und zahlt nie. Deshalb gibt es
 // den Bonus NUR, wenn der Werber selbst schon zahlt — eine Kette aus
 // Wegwerfkonten bricht damit am ersten Glied ab. Werben darf trotzdem jeder ab

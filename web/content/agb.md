@@ -4,7 +4,7 @@ untertitel: Was du bekommst, was es kostet, wie du kündigst — und was Sniixx 
 beschreibung: AGB von Sniixx — Probezeit, Abo für 39 CHF pro Monat oder 399 CHF pro Jahr, Kündigung, Zahlung über Stripe, Haftung, Schweizer Recht.
 ---
 
-Stand: 3. November 2026
+Stand: 4. November 2026
 
 ## 1. Wer mit wem
 
@@ -26,7 +26,7 @@ Nicht erlaubt sind: das Konto Dritten zu überlassen, die App automatisiert oder
 
 ## 4. Probezeit
 
-Nach dem Abschluss der Einrichtung steht dir Sniixx **30 Tage kostenlos und im vollen Umfang** zur Verfügung — ohne Angabe eines Zahlungsmittels. Die Probezeit beginnt an dem Tag, an dem du die Einrichtung abschliesst, nicht schon mit der Registrierung. Ab dem 23. Tag zeigt die App, wie lange sie noch läuft.
+Nach dem Abschluss der Einrichtung steht dir Sniixx **14 Tage kostenlos und im vollen Umfang** zur Verfügung — ohne Angabe eines Zahlungsmittels. Die Probezeit beginnt an dem Tag, an dem du die Einrichtung abschliesst, nicht schon mit der Registrierung. Ab dem 11. Tag zeigt die App, wie lange sie noch läuft. Hast du dein Konto vor dem 5. November 2026 eröffnet, dauert deine Probezeit wie damals vereinbart 30 Tage, und die App zeigt die Restzeit ab dem 23. Tag.
 
 Nach dem Ende der Probezeit ohne Abo **pausiert der Coach**: Chat, Planung und die ungefragten Nachrichten ruhen. Deine Daten, dein Plan und die Auswertungen bleiben lesbar; verbundene Geräte werden noch 14 Tage weiter synchronisiert, damit beim späteren Abschluss keine Lücke entsteht. Ein Konto ohne Abo wird nicht gelöscht — löschen kannst nur du, jederzeit auf deiner Profilseite. Sniixx kann einzelne Konten von der Abo-Pflicht ausnehmen; darauf besteht kein Anspruch.
 
@@ -39,7 +39,7 @@ Sniixx gibt es in zwei Abos:
 
 Die Preise verstehen sich in Schweizer Franken. Sniixx Intelligence ist zurzeit nicht mehrwertsteuerpflichtig; sollte sich das ändern, verstehen sich die Preise inklusive der gesetzlichen Mehrwertsteuer. Das Abo gilt ab dem Abschluss sofort.
 
-**Deine restlichen Probetage werden angerechnet.** Schliesst du das Abo ab, während die Probezeit noch läuft, wird die erste Belastung um genau die verbleibenden Tage nach hinten geschoben. Wer an Tag 20 von 30 abschliesst, zahlt also erst zehn Tage später — und bekommt danach seinen vollen Monat. Du verlierst durch einen frühen Abschluss nichts. Für die Anrechnung wird bei Stripe eine Testphase über die restlichen Tage eingerichtet; ein Zahlungsmittel hinterlegst du dabei bereits, belastet wird es erst am Ende dieser Tage.
+**Deine restlichen Probetage werden angerechnet.** Schliesst du das Abo ab, während die Probezeit noch läuft, wird die erste Belastung um genau die verbleibenden Tage nach hinten geschoben. Wer an Tag 10 von 14 abschliesst, zahlt also erst fünf Tage später — und bekommt danach seinen vollen Monat. Du verlierst durch einen frühen Abschluss nichts. Für die Anrechnung wird bei Stripe eine Testphase über die restlichen Tage eingerichtet; ein Zahlungsmittel hinterlegst du dabei bereits, belastet wird es erst am Ende dieser Tage.
 
 **Zahlung.** Zahlungen wickelt der Zahlungsdienstleister **Stripe** ab (Stripe Payments Europe, Ltd., Dublin, Irland). Möglich sind Kreditkarte und TWINT. Du gibst deine Zahlungsdaten direkt bei Stripe ein; Sniixx sieht und speichert weder Kartennummern noch TWINT-Daten. Die Rechnung für jede Periode stellt Stripe im Namen von Sniixx aus und schickt sie dir per E-Mail. Der Betrag wird zu Beginn jeder Periode belastet.
 
@@ -49,7 +49,7 @@ Die Preise verstehen sich in Schweizer Franken. Sniixx Intelligence ist zurzeit 
 
 ## 5a. Freunde einladen
 
-Du kannst über deine Abo-Seite Einladungen erzeugen und weitergeben. Wer sich damit registriert, bekommt **30 zusätzliche Probetage** (60 statt 30). Schliesst diese Person danach ein Abo ab und behält es mindestens 30 Tage, bekommst du **einen Gratismonat** im Wert von 39 CHF als Guthaben, das mit deiner nächsten Rechnung verrechnet wird. Hast du zum Zeitpunkt der Gutschrift noch kein Abo, wird das Guthaben gutgeschrieben und beim Abschluss deines Abos verrechnet.
+Du kannst über deine Abo-Seite Einladungen erzeugen und weitergeben. Wer sich damit registriert, bekommt **30 zusätzliche Probetage** (44 statt 14). Schliesst diese Person danach ein Abo ab und behält es mindestens 30 Tage, bekommst du **einen Gratismonat** im Wert von 39 CHF als Guthaben, das mit deiner nächsten Rechnung verrechnet wird. Hast du zum Zeitpunkt der Gutschrift noch kein Abo, wird das Guthaben gutgeschrieben und beim Abschluss deines Abos verrechnet.
 
 Die zusätzlichen Probetage für die eingeladene Person setzen voraus, dass du selbst zu diesem Zeitpunkt ein bezahltes Abo hast.
 
@@ -80,7 +80,7 @@ Sniixx kann das Abo mit einer Frist von 30 Tagen zum Ende einer Periode kündige
 
 ## 7. Widerrufsrecht
 
-Für Kundinnen und Kunden mit Wohnsitz in der **Schweiz** besteht kein gesetzliches Widerrufsrecht für online abgeschlossene Abos. Dafür gibt es die kostenlose Probezeit: du hast Sniixx 30 Tage lang vollständig ausprobiert, bevor du etwas bezahlst.
+Für Kundinnen und Kunden mit Wohnsitz in der **Schweiz** besteht kein gesetzliches Widerrufsrecht für online abgeschlossene Abos. Dafür gibt es die kostenlose Probezeit: du hast Sniixx 14 Tage lang vollständig ausprobiert, bevor du etwas bezahlst.
 
 Für Kundinnen und Kunden mit Wohnsitz in der **Europäischen Union** gilt das gesetzliche Widerrufsrecht:
 

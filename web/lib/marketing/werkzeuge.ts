@@ -16,9 +16,10 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { z } from "zod";
-import { and, count, desc, eq, gte, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { athleteProfiles, empfehlungen, inviteCodes, marketingInhalte, marketingWissen, runclubMitglieder, runclubs } from "@/db/schema";
+import { athleteProfiles, empfehlungen, inviteCodes, marketingInhalte, marketingWissen, runclubMitglieder, runclubs, users } from "@/db/schema";
+import { probezeitLage, type ProbezeitLage } from "../probezeit";
 import { aktionenFuer, appVorlagen, eintragVon, texteVon, type KatalogEintrag } from "./aktionen";
 import { beurteileAusRoutine, schlageVor, wartendAufRecht, type Geldlage, type Pruefung, type ZweiteMeinung } from "./aktionenRepo";
 import { vorlagenText } from "./bilder";
@@ -110,6 +111,25 @@ const kennzahlenLesen: Werkzeug = {
   },
 };
 
+/**
+ * Wie viele Kunden in der Probezeit stehen, kurz vor ihrem Ende und danach —
+ * gezaehlt an der Lage aus lib/probezeit.ts, nie an einer eigenen Frist.
+ * "In den naechsten 7 Tagen" heisst: der letzte Probetag ist heute oder in
+ * hoechstens sechs Tagen.
+ */
+export function zaehleProbezeit(lagen: ProbezeitLage[]): { laeuft: number; endetBald: number; abgelaufen: number } {
+  let laeuft = 0;
+  let endetBald = 0;
+  let abgelaufen = 0;
+  for (const l of lagen) {
+    if (l.status === "laeuft") {
+      laeuft++;
+      if (l.verbleibend <= 6) endetBald++;
+    } else if (l.status === "abgelaufen") abgelaufen++;
+  }
+  return { laeuft, endetBald, abgelaufen };
+}
+
 const trichterLesen: Werkzeug = {
   definition: {
     name: "trichter_lesen",
@@ -119,20 +139,62 @@ const trichterLesen: Werkzeug = {
   ausfuehren: async (_e, k) => {
     const kunden = and(eq(athleteProfiles.probezeitFreiDauerhaft, false));
     const n = async (bed: ReturnType<typeof and>) => Number((await db.select({ n: count() }).from(athleteProfiles).where(and(kunden, bed)))[0]?.n ?? 0);
-    const tag = (d: number) => new Date(k.jetzt.getTime() - d * 86_400_000);
-    const [alle, ohneEinrichtung, laeuft, endetBald, abgelaufen, abos, kuendigt] = await Promise.all([
+    // Wo jemand in der Probezeit steht, rechnet nur lib/probezeit.ts: 14 Tage,
+    // 30 fuer Konten von vor dem 05.11.2026, mit Einladung mehr. Bis zum
+    // 04.11.2026 stand die Probezeit hier ein zweites Mal, als SQL mit festen
+    // 30 und 23 Tagen — mit 14 Tagen haette es Konten, deren Probezeit seit
+    // zwei Wochen vorbei ist, noch "in der Probezeit" gezaehlt.
+    const lagenLaden = async () => {
+      const zeilen = await db
+        .select({
+          setupCompletedAt: athleteProfiles.setupCompletedAt,
+          registriertAm: users.createdAt,
+          timezone: athleteProfiles.timezone,
+          freiBis: athleteProfiles.probezeitFreiBis,
+          bonusTage: athleteProfiles.probezeitBonusTage,
+          aboStatus: athleteProfiles.aboStatus,
+          aboBis: athleteProfiles.aboBis,
+          aboPlan: athleteProfiles.aboPlan,
+          aboKuendigt: athleteProfiles.aboKuendigt,
+          aboPauseAb: athleteProfiles.aboPauseAb,
+          aboPauseBis: athleteProfiles.aboPauseBis,
+        })
+        .from(athleteProfiles)
+        .innerJoin(users, eq(users.id, athleteProfiles.userId))
+        .where(and(kunden, isNotNull(athleteProfiles.setupCompletedAt)));
+      return zeilen.map((z) =>
+        probezeitLage({
+          setupCompletedAt: z.setupCompletedAt,
+          registriertAm: z.registriertAm,
+          timezone: z.timezone,
+          freiBis: z.freiBis,
+          bonusTage: z.bonusTage,
+          abo: {
+            status: z.aboStatus,
+            bis: z.aboBis,
+            plan: z.aboPlan === "monat" || z.aboPlan === "jahr" ? z.aboPlan : null,
+            kuendigt: z.aboKuendigt,
+            pauseAb: z.aboPauseAb,
+            pauseBis: z.aboPauseBis,
+            subscriptionId: null,
+            customerId: null,
+          },
+          jetzt: k.jetzt,
+        }),
+      );
+    };
+    const [alle, ohneEinrichtung, lagen, abos, kuendigt] = await Promise.all([
       n(undefined),
       n(and(isNull(athleteProfiles.setupCompletedAt))),
-      n(and(isNotNull(athleteProfiles.setupCompletedAt), gte(athleteProfiles.setupCompletedAt, tag(30)), isNull(athleteProfiles.aboStatus))),
-      n(and(isNotNull(athleteProfiles.setupCompletedAt), gte(athleteProfiles.setupCompletedAt, tag(30)), sql`${athleteProfiles.setupCompletedAt} < ${tag(23)}`, isNull(athleteProfiles.aboStatus))),
-      n(and(isNotNull(athleteProfiles.setupCompletedAt), sql`${athleteProfiles.setupCompletedAt} < ${tag(30)}`, isNull(athleteProfiles.aboStatus), sql`coalesce(${athleteProfiles.probezeitFreiBis}, '1970-01-01') < ${k.jetzt}`)),
+      lagenLaden(),
       n(and(sql`${athleteProfiles.aboStatus} in ('active','trialing','past_due')`)),
       n(and(eq(athleteProfiles.aboKuendigt, true))),
     ]);
+    const { laeuft, endetBald, abgelaufen } = zaehleProbezeit(lagen);
     return [
       `Konten (Kunden, ohne Betreiber/Familie): ${alle}`,
       `- registriert, Einrichtung nicht abgeschlossen: ${ohneEinrichtung}`,
-      `- in der Probezeit (Einrichtung in den letzten 30 Tagen, kein Abo): ${laeuft}, davon endet sie in den nächsten 7 Tagen bei ${endetBald}`,
+      `- in der Probezeit (kein Abo, keine Freischaltung): ${laeuft}, davon endet sie in den nächsten 7 Tagen bei ${endetBald}`,
       `- Probezeit vorbei, kein Abo, keine Freischaltung: ${abgelaufen}`,
       `- mit aktivem Abo: ${abos}, davon gekündigt zum Periodenende: ${kuendigt}`,
       "Hinweis: Die Probezeit sperrt nur, wenn der Schalter COACH_PROBEZEIT_AKTIV gesetzt ist (Betreiber).",

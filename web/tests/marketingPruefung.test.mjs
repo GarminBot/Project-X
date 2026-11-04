@@ -68,6 +68,20 @@ test("Angebote nur aus der Preisliste: Preise, Probetage, kein Rabatt", () => {
   assert.equal(urteil("Jetzt nur 29 CHF im Monat", "allgemein"), "sperren");
   assert.equal(urteil("60 Tage kostenlos testen", "allgemein"), PREISLISTE.probezeitTage + PREISLISTE.bonusTage === 60 ? "freigeben" : "sperren");
   assert.equal(urteil("45 Tage kostenlos testen", "allgemein"), "sperren");
+  // Seit dem 04.11.2026: Probezeit 14, Bonus 30, mit Einladung 44. Die 30 ist
+  // nur als Bonus erlaubt — "30 Tage kostenlos" ist das alte Angebot.
+  assert.equal(PREISLISTE.probezeitTage, 14);
+  assert.equal(PREISLISTE.bonusTage, 30);
+  assert.equal(urteil("14 Tage kostenlos testen, ohne Karte", "allgemein"), "freigeben");
+  assert.equal(urteil("Mit einer Einladung 44 Tage kostenlos testen", "allgemein"), "freigeben");
+  assert.equal(urteil("30 Tage kostenlos testen", "allgemein"), "sperren");
+  assert.equal(urteil("Jetzt 30 Tage gratis", "allgemein"), "sperren");
+  assert.equal(urteil("30 Probetage, ohne Karte", "allgemein"), "sperren");
+  assert.equal(urteil("Mit Einladung bekommst du 30 zusätzliche Probetage", "allgemein"), "freigeben");
+  assert.equal(urteil("Wer eingeladen wird, bekommt 30 Probetage zusätzlich", "allgemein"), "freigeben");
+  assert.equal(urteil("Mit Einladung 30 Tage extra", "allgemein"), "freigeben");
+  assert.equal(urteil("mit 30 zusätzlichen Probetagen", "allgemein"), "freigeben");
+  assert.equal(urteil("45 zusätzliche Probetage", "allgemein"), "sperren", "auch der Bonus nur mit der Zahl aus der Preisliste");
   for (const t of ["20 % Rabatt bis Sonntag", "Black Friday bei Sniixx", "Ein Monat gratis für alle", "Gutschein im Newsletter"]) {
     assert.equal(urteil(t, "allgemein"), "sperren", t);
   }

@@ -14,7 +14,8 @@
 // Konto (dauerhaft oder befristet) ist fuer die Gates ein Abo — nichts ruht.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { randomUUID } from "node:crypto";
 
 const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
@@ -31,10 +32,15 @@ delete process.env.COACH_PROBEZEIT_AKTIV;
 
 const {
   PROBEZEIT_TAGE,
-  HINWEIS_AB_TAG,
+  HINWEIS_TAGE_VORHER,
+  BESTAND_PROBEZEIT_TAGE,
+  BESTAND_HINWEIS_TAGE_VORHER,
+  PROBEZEIT_STICHTAG,
   SYNC_NACHLAUF_TAGE,
   FREISCHALTUNG_HINWEIS_TAGE,
-  PROBEZEIT_SPERRTEXT,
+  probezeitRegel,
+  probezeitTageFuer,
+  probezeitSperrtext,
   probezeitLage,
   probezeitAktiv,
   modellRuht,
@@ -56,19 +62,24 @@ const ohne = (p) =>
 const AN = { COACH_PROBEZEIT_AKTIV: "1" };
 const AUS = {};
 
-// Abschluss am 1. September, 09:00 Zuerich.
+// Abschluss am 1. September, 09:00 Zuerich — ein Bestandskonto (vor dem
+// Stichtag vom 05.11.2026): fuer es gelten weiter 30 Tage und die Vorwarnung
+// 7 Tage vorher. Ohne Registrierung zaehlt die Einrichtung (probezeitRegel).
 const ANKER = { setupCompletedAt: new Date("2026-09-01T07:00:00Z"), timezone: "Europe/Zurich" };
 const tag = (n) => {
   const d = new Date(Date.UTC(2026, 8, 1 + (n - 1)));
   return d.toISOString().slice(0, 10);
 };
 
-test("die Lage — Kalendertage in der Zone des Athleten", async (t) => {
-  await t.test("Konstanten wie beschlossen (E5, D3a, D4a)", () => {
-    assert.equal(PROBEZEIT_TAGE, 30);
-    assert.equal(HINWEIS_AB_TAG, 23);
+test("die Lage — Kalendertage in der Zone des Athleten (Bestandskonto, 30 Tage)", async (t) => {
+  await t.test("Konstanten wie beschlossen (E5, D3a, D4a; 14 Tage seit dem Entscheid vom 04.11.2026)", () => {
+    assert.equal(PROBEZEIT_TAGE, 14);
+    assert.equal(HINWEIS_TAGE_VORHER, 3);
+    assert.equal(BESTAND_PROBEZEIT_TAGE, 30);
+    assert.equal(BESTAND_HINWEIS_TAGE_VORHER, 7);
+    assert.equal(PROBEZEIT_STICHTAG.toISOString(), "2026-11-04T23:00:00.000Z", "Mitternacht in Zuerich (Winterzeit) am 5.11.");
     assert.equal(SYNC_NACHLAUF_TAGE, 14);
-    assert.equal(FREISCHALTUNG_HINWEIS_TAGE, 7);
+    assert.equal(FREISCHALTUNG_HINWEIS_TAGE, 7, "die Freischaltung ist keine Probezeit — ihre Vorwarnung bleibt bei 7 Tagen");
   });
 
   await t.test("Tag 1 ist der Tag des Abschlusses, Tag 22 ohne Hinweis", () => {
@@ -214,6 +225,115 @@ test("ohne Schalter wirkt NICHTS — auch nicht bei 'abgelaufen'", async (t) => 
   });
 });
 
+// ── 14 Tage ab dem 05.11.2026, der Bestand behaelt 30 ───────────────────────
+//
+// Fynn, 04.11.2026: "ändere den testzeitraum auf 14tagen. überall. alle die
+// jetzt bereits im testzeitraum sind, behalten ihre 30 tage". Per Rueckfrage:
+// Vorwarnung 3 Tage vor dem Ende, Bonus einer Einladung bleibt 30 (44 statt 14).
+// An diesem Tag standen drei Konten in der Probezeit, an Tag 8, 18 und 24 von
+// 30 — mit 14 Tagen waeren zwei davon im selben Deploy abgelaufen.
+
+// Ein neues Konto: registriert und eingerichtet am 10. November.
+const NEU = { registriertAm: new Date("2026-11-10T07:30:00Z"), setupCompletedAt: new Date("2026-11-10T08:00:00Z"), timezone: "Europe/Zurich" };
+const neuTag = (n) => new Date(Date.UTC(2026, 10, 10 + (n - 1))).toISOString().slice(0, 10);
+
+test("14 Tage fuer neue Konten, 30 fuer den Bestand", async (t) => {
+  await t.test("neues Konto: Tag 1 von 14, kein Hinweis bis Tag 10", () => {
+    const l1 = probezeitLage({ ...NEU, heute: neuTag(1) });
+    assert.equal(l1.status, "laeuft");
+    assert.equal(l1.laenge, 14);
+    assert.equal(l1.verbleibend, 13);
+    assert.equal(l1.endetAm, neuTag(14));
+    assert.equal(l1.hinweis, false);
+    const l10 = probezeitLage({ ...NEU, heute: neuTag(10) });
+    assert.equal(l10.hinweis, false, "4 Tage vor dem Ende noch kein Countdown");
+    assert.match(probezeitText(l10), /Noch 4 Tage Probezeit \(Tag 10 von 14\)/);
+  });
+
+  await t.test("ab Tag 11 der Hinweis mit 'noch 3 Tage', Tag 14 ist der letzte", () => {
+    const l11 = probezeitLage({ ...NEU, heute: neuTag(11) });
+    assert.equal(l11.hinweis, true);
+    assert.equal(l11.verbleibend, 3);
+    assert.equal(hinweisAnzeigen(l11, AN), true);
+    assert.match(probezeitText(l11), /Noch 3 Tage Probezeit \(Tag 11 von 14\)/);
+    const l14 = probezeitLage({ ...NEU, heute: neuTag(14) });
+    assert.equal(l14.status, "laeuft");
+    assert.equal(l14.verbleibend, 0);
+    assert.equal(modellRuht(l14, AN), false, "am letzten Tag laeuft alles");
+  });
+
+  await t.test("Tag 15 ist abgelaufen, der Sync laeuft noch 14 Tage", () => {
+    const l15 = probezeitLage({ ...NEU, heute: neuTag(15) });
+    assert.equal(l15.status, "abgelaufen");
+    assert.equal(l15.seitTagen, 1);
+    assert.equal(l15.syncBis, neuTag(28));
+    assert.equal(modellRuht(l15, AN), true);
+    assert.equal(syncRuht(l15, AN), false);
+    assert.equal(syncRuht(probezeitLage({ ...NEU, heute: neuTag(29) }), AN), true);
+  });
+
+  await t.test("die drei Probezeiten vom 04.11.2026 laufen weiter wie vereinbart", () => {
+    // Registrierung und Abschluss wie in der Produktion (Ortszeit Zuerich).
+    const am = (iso) => new Date(iso);
+    const heute = "2026-11-04";
+    const tag24 = probezeitLage({ registriertAm: am("2026-10-12T17:42:00Z"), setupCompletedAt: am("2026-10-12T18:08:00Z"), timezone: "Europe/Zurich", heute });
+    assert.deepEqual([tag24.status, tag24.tag, tag24.laenge, tag24.verbleibend, tag24.hinweis], ["laeuft", 24, 30, 6, true]);
+    const tag18 = probezeitLage({ registriertAm: am("2026-10-18T05:23:00Z"), setupCompletedAt: am("2026-10-18T05:37:00Z"), timezone: "Europe/Zurich", heute });
+    assert.deepEqual([tag18.status, tag18.tag, tag18.laenge, tag18.hinweis], ["laeuft", 18, 30, false]);
+    assert.equal(tag18.endetAm, "2026-11-16");
+    const tag8 = probezeitLage({ registriertAm: am("2026-10-28T16:24:00Z"), setupCompletedAt: am("2026-10-28T17:10:00Z"), timezone: "Europe/Zurich", heute });
+    assert.deepEqual([tag8.status, tag8.tag, tag8.laenge], ["laeuft", 8, 30]);
+  });
+
+  await t.test("registriert vor dem Stichtag, eingerichtet danach: 30 Tage (dem AGB mit 30 Tagen zugestimmt)", () => {
+    const l = probezeitLage({ registriertAm: new Date("2026-10-18T10:21:00Z"), setupCompletedAt: new Date("2026-11-20T09:00:00Z"), timezone: "Europe/Zurich", heute: "2026-11-30" });
+    assert.equal(l.laenge, 30);
+    assert.equal(l.tag, 11);
+    assert.equal(l.hinweis, false, "11 von 30: die Vorwarnung kommt wie bisher erst 7 Tage vor dem Ende");
+  });
+
+  await t.test("die Grenze ist Mitternacht in Zuerich: 23:59:59 am 4.11. Bestand, 00:00 am 5.11. neu", () => {
+    assert.deepEqual(probezeitRegel({ registriertAm: new Date("2026-11-04T22:59:59Z") }), { tage: 30, hinweisTage: 7, bestand: true });
+    assert.deepEqual(probezeitRegel({ registriertAm: new Date("2026-11-04T23:00:00Z") }), { tage: 14, hinweisTage: 3, bestand: false });
+    assert.equal(probezeitRegel({ registriertAm: "2026-11-04T22:59:59.000Z" }).bestand, true, "ISO aus der Datenbank wie ein Date");
+  });
+
+  await t.test("die Registrierung entscheidet; nur ohne sie zaehlt die Einrichtung; ohne beides die neue Regel", () => {
+    // Real kommt die Einrichtung nie vor der Registrierung — gefragt ist, welche Angabe gilt.
+    assert.equal(probezeitRegel({ registriertAm: new Date("2026-11-10T08:00:00Z"), setupCompletedAt: new Date("2026-09-01T08:00:00Z") }).tage, 14);
+    assert.equal(probezeitRegel({ registriertAm: null, setupCompletedAt: new Date("2026-09-01T08:00:00Z") }).tage, 30);
+    assert.equal(probezeitRegel({ registriertAm: "kein datum", setupCompletedAt: new Date("2026-09-01T08:00:00Z") }).tage, 30);
+    assert.equal(probezeitRegel({ registriertAm: null, setupCompletedAt: new Date("2026-11-10T08:00:00Z") }).tage, 14);
+    assert.equal(probezeitRegel({}).tage, 14);
+  });
+
+  await t.test("Einladung: 44 statt 14, die Vorwarnung 3 Tage vor dem Ende — der Bestand mit Einladung behaelt 60", () => {
+    const l11 = probezeitLage({ ...NEU, bonusTage: 30, heute: neuTag(11) });
+    assert.equal(l11.laenge, 44);
+    assert.equal(l11.hinweis, false, "an Tag 11 von 44 kein Countdown");
+    const l41 = probezeitLage({ ...NEU, bonusTage: 30, heute: neuTag(41) });
+    assert.equal(l41.hinweis, true);
+    assert.equal(l41.verbleibend, 3);
+    assert.equal(probezeitLage({ ...ANKER, bonusTage: 30, heute: tag(10) }).laenge, 60);
+  });
+
+  await t.test("probezeitTageFuer: die ganze Probezeit eines Kontos, ein unsinniger Bonus verkuerzt nie", () => {
+    assert.equal(probezeitTageFuer(NEU), 14);
+    assert.equal(probezeitTageFuer({ ...NEU, bonusTage: 30 }), 44);
+    assert.equal(probezeitTageFuer({ ...NEU, bonusTage: -5 }), 14);
+    assert.equal(probezeitTageFuer({ ...NEU, bonusTage: "abc" }), 14);
+    assert.equal(probezeitTageFuer(ANKER), 30);
+    assert.equal(probezeitTageFuer({ setupCompletedAt: null, registriertAm: null }), 14, "ein Konto ohne Angaben bekommt das heutige Angebot");
+  });
+
+  await t.test("der Sperrtext nennt die eigene Laenge — und ohne sie keine Zahl", () => {
+    assert.match(probezeitSperrtext(14), /^Deine 14 Tage Probezeit sind vorbei\. /);
+    assert.match(probezeitSperrtext(30), /^Deine 30 Tage Probezeit sind vorbei\. /);
+    assert.match(probezeitSperrtext(null), /^Deine Probezeit ist vorbei\. /);
+    assert.match(probezeitSperrtext(14), /\/abo\)\.$/);
+  });
+});
+
 // ── Die Gates ueber die echten Funktionen und die echte Datenbank ─────────
 
 const { db } = await import("../db/index.ts");
@@ -224,10 +344,16 @@ const { setzeProbezeitFreischaltung } = await import("../lib/repo.ts");
 
 const vorTagen = (n) => new Date(Date.now() - n * 86_400_000);
 
-async function konto(setupVorTagen, extra = {}) {
+// Die Registrierung entscheidet ueber 14 oder 30 Tage (probezeitRegel). Fest
+// gesetzt, sonst haengt das Ergebnis am Tag des Testlaufs: ab dem 05.11.2026
+// bekaeme ein frisch angelegtes Konto 14 Tage.
+const BESTAND_REGISTRIERT = new Date("2026-10-01T08:00:00Z");
+const NEU_REGISTRIERT = new Date("2026-11-10T08:00:00Z");
+
+async function konto(setupVorTagen, extra = {}, registriert = BESTAND_REGISTRIERT) {
   const [u] = await db
     .insert(users)
-    .values({ email: `probe-${randomUUID()}@test.local`, name: "Probe" })
+    .values({ email: `probe-${randomUUID()}@test.local`, name: "Probe", createdAt: registriert })
     .returning({ id: users.id });
   await db.insert(athleteProfiles).values({
     userId: u.id,
@@ -271,7 +397,7 @@ test("die Gates: Chat, proaktiv, Sync — mit und ohne Schalter", async (t) => {
   await t.test("Schalter an, 60 Tage vorbei: Chat und proaktiv gesperrt, Sync ruht", async () => {
     const chat = await darfChatten(laengstVorbei);
     assert.equal(chat.erlaubt, false);
-    assert.equal(chat.nachricht, PROBEZEIT_SPERRTEXT);
+    assert.equal(chat.nachricht, probezeitSperrtext(30));
     const pro = await darfProaktiv(laengstVorbei, "briefing");
     assert.equal(pro.erlaubt, false);
     assert.match(pro.nachricht, /Probezeit abgelaufen — briefing/);
@@ -335,6 +461,76 @@ test("die Gates: Chat, proaktiv, Sync — mit und ohne Schalter", async (t) => {
   });
 });
 
+test("die Gates mit der Registrierung aus der Datenbank: 14 Tage neu, 30 im Bestand", async (t) => {
+  // Ein neues Konto mit Abschluss vor 20 Tagen ist echt nicht moeglich (die
+  // Einrichtung kommt nach der Registrierung) — hier zeigt es, dass die
+  // Registrierung aus users.created_at gelesen wird und vor der Einrichtung zaehlt.
+  const neuAbgelaufen = await konto(20, {}, NEU_REGISTRIERT);
+  const neuOhneSync = await konto(30, {}, NEU_REGISTRIERT);
+  const neuMittendrin = await konto(5, {}, NEU_REGISTRIERT);
+  const bestandTag21 = await konto(20);
+  const alle = [neuAbgelaufen, neuOhneSync, neuMittendrin, bestandTag21];
+  process.env.COACH_PROBEZEIT_AKTIV = "1";
+  probezeitCacheLeeren();
+  t.after(async () => {
+    for (const uid of alle) await db.delete(users).where(eq(users.id, uid));
+    delete process.env.COACH_PROBEZEIT_AKTIV;
+    probezeitCacheLeeren();
+  });
+
+  await t.test("neu, Tag 21 von 14: Chat gesperrt mit '14 Tage', der Sync laeuft noch", async () => {
+    const lage = await probezeitFuer(neuAbgelaufen);
+    assert.equal(lage?.status, "abgelaufen");
+    assert.equal(lage?.laenge, 14);
+    const chat = await darfChatten(neuAbgelaufen);
+    assert.equal(chat.erlaubt, false);
+    assert.equal(chat.nachricht, probezeitSperrtext(14));
+    assert.equal(await syncRuhtFuer(neuAbgelaufen), false);
+  });
+
+  await t.test("neu, Tag 31 von 14: der Sync ruht (14 Tage Nachlauf vorbei)", async () => {
+    assert.equal(await syncRuhtFuer(neuOhneSync), true);
+  });
+
+  await t.test("neu, Tag 6 von 14: alles erlaubt", async () => {
+    const lage = await probezeitFuer(neuMittendrin);
+    // Die Tagesnummer selbst rechnet der Test oben; hier zaehlt, welche Regel aus der Datenbank kommt.
+    assert.deepEqual([lage?.status, lage?.laenge], ["laeuft", 14]);
+    assert.equal((await darfChatten(neuMittendrin)).erlaubt, true);
+  });
+
+  await t.test("Bestand, Tag 21: laeuft weiter, Tag 21 von 30", async () => {
+    const lage = await probezeitFuer(bestandTag21);
+    assert.deepEqual([lage?.status, lage?.laenge], ["laeuft", 30]);
+    assert.equal((await darfChatten(bestandTag21)).erlaubt, true);
+  });
+
+  await t.test("trichter_lesen der Marketing-Rollen zaehlt an derselben Lage — Tag 15 eines neuen Kontos ist vorbei", async () => {
+    const { zaehleProbezeit, werkzeugeFuer } = await import("../lib/marketing/werkzeuge.ts");
+    const heute = "2026-11-24";
+    const lagen = [
+      probezeitLage({ ...NEU, heute: "2026-11-21" }), // neu, Tag 12 von 14: laeuft, endet bald
+      probezeitLage({ ...NEU, heute }), // neu, Tag 15 von 14: vorbei (die alte SQL zaehlte "Einrichtung in den letzten 30 Tagen")
+      probezeitLage({ ...ANKER, heute: tag(18) }), // Bestand, Tag 18 von 30: laeuft
+      probezeitLage({ ...ANKER, heute: tag(25) }), // Bestand, Tag 25 von 30: laeuft, endet bald
+      probezeitLage({ ...ANKER, heute: tag(40), aboAktiv: true }),
+      probezeitLage({ setupCompletedAt: null, registriertAm: null, heute }),
+    ];
+    assert.deepEqual(zaehleProbezeit(lagen), { laeuft: 3, endetBald: 2, abgelaufen: 1 });
+    // Und das Werkzeug selbst laeuft gegen die Datenbank durch (Join auf users).
+    const w = werkzeugeFuer("lebenszyklus", 0, "takt").find((x) => x.definition.name === "trichter_lesen");
+    const text = await w.ausfuehren({}, { jetzt: new Date() });
+    assert.match(text, /- in der Probezeit \(kein Abo, keine Freischaltung\): \d+, davon endet sie in den nächsten 7 Tagen bei \d+/);
+    assert.doesNotMatch(text, /letzten 30 Tagen/);
+  });
+
+  await t.test("die Mail-Kandidaten tragen die Registrierung mit", async () => {
+    const { leseProbezeitKandidaten } = await import("../lib/repo.ts");
+    const k = (await leseProbezeitKandidaten()).find((x) => x.userId === neuAbgelaufen);
+    assert.equal(k?.registriertAm?.toISOString(), NEU_REGISTRIERT.toISOString());
+  });
+});
+
 test("Verdrahtung (Waechter)", async (t) => {
   await t.test("beide Budget-Gates fragen die Probezeit — und zwar VOR der Alarm-Ausnahme", () => {
     const b = ohne("../lib/budget.ts");
@@ -357,6 +553,60 @@ test("Verdrahtung (Waechter)", async (t) => {
     const block = r.slice(fn, r.indexOf("\n}\n", fn));
     assert.match(block, /probezeitFreiBis/);
     assert.match(block, /probezeitFreiDauerhaft/);
+  });
+  await t.test("Anker, Mail-Kandidaten und /admin lesen die Registrierung (14 oder 30 Tage)", () => {
+    const r = ohne("../lib/repo.ts");
+    for (const name of ["leseProbezeitAnker", "leseProbezeitKandidaten", "getBackendUeberblick", "ladeKontenFuerAdmin"]) {
+      const fn = r.indexOf(`export async function ${name}(`);
+      assert.ok(fn >= 0, `${name} fehlt`);
+      const block = r.slice(fn, r.indexOf("\n}\n", fn));
+      assert.match(block, /registriertAm: users\.createdAt/, `${name} liest users.created_at nicht`);
+    }
+  });
+  await t.test("jeder Aufruf von probezeitLage mit eigenem Anker gibt die Registrierung mit", () => {
+    // tsc verlangt das Feld schon; npm test laeuft aber ohne Typpruefung.
+    const dateien = [];
+    const sammle = (dir) => {
+      for (const name of readdirSync(dir)) {
+        const pfad = `${dir}/${name}`;
+        if (statSync(pfad).isDirectory()) sammle(pfad);
+        else if (/\.(ts|tsx)$/.test(name)) dateien.push(pfad);
+      }
+    };
+    const wurzel = fileURLToPath(new URL("..", import.meta.url));
+    for (const d of ["app", "lib", "components"]) sammle(fileURLToPath(new URL(`../${d}`, import.meta.url)));
+    let geprueft = 0;
+    for (const datei of dateien) {
+      const text = readFileSync(datei, "utf8");
+      for (const m of text.matchAll(/probezeitLage\(\{/g)) {
+        let tiefe = 0;
+        let ende = m.index + "probezeitLage".length;
+        for (; ende < text.length; ende++) {
+          if (text[ende] === "(") tiefe++;
+          else if (text[ende] === ")" && --tiefe === 0) break;
+        }
+        geprueft++;
+        assert.match(text.slice(m.index, ende), /registriertAm/, `${datei.slice(wurzel.length)}: probezeitLage ohne registriertAm`);
+      }
+    }
+    assert.ok(geprueft >= 5, `nur ${geprueft} Aufrufe gefunden — sucht der Waechter noch am richtigen Ort?`);
+  });
+  await t.test("die AGB nennen beide Regeln, mit dem Stichtag aus dem Code", () => {
+    const agb = readFileSync(new URL("../content/agb.md", import.meta.url), "utf8");
+    const MONATE = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+    const [jahr, monat, tagNr] = PROBEZEIT_STICHTAG.toLocaleDateString("sv-SE", { timeZone: "Europe/Zurich" }).split("-").map(Number);
+    const datum = `${tagNr}. ${MONATE[monat - 1]} ${jahr}`;
+    assert.match(agb, new RegExp(`\\*\\*${PROBEZEIT_TAGE} Tage kostenlos und im vollen Umfang\\*\\*`));
+    assert.ok(agb.includes(`Hast du dein Konto vor dem ${datum} eröffnet, dauert deine Probezeit wie damals vereinbart ${BESTAND_PROBEZEIT_TAGE} Tage`), `die AGB nennen den Stichtag ${datum} nicht`);
+    assert.ok(agb.includes(`Ab dem ${PROBEZEIT_TAGE - HINWEIS_TAGE_VORHER}. Tag zeigt die App`), "die AGB nennen den Tag der Vorwarnung nicht");
+    assert.ok(agb.includes(`ab dem ${BESTAND_PROBEZEIT_TAGE - BESTAND_HINWEIS_TAGE_VORHER}. Tag`), "die AGB nennen den Tag der Vorwarnung im Bestand nicht");
+  });
+  await t.test("/abo nennt die Probezeit des Kontos, nicht das heutige Angebot", () => {
+    // Sonst stuende ueber "Tag 18 von 30" eines Bestandskontos "14 Tage Probezeit".
+    const a = ohne("../app/abo/page.tsx");
+    assert.match(a, /const eigeneTage = probezeitTageFuer\(lageAnker\)/);
+    assert.match(a, /\{eigeneTage\} Tage Probezeit ohne Karte/);
+    assert.doesNotMatch(a, /\{PROBEZEIT_TAGE\} Tage Probezeit ohne Karte/);
   });
   await t.test("das Dashboard zeigt die Restlaufzeit nur ueber hinweisAnzeigen", () => {
     const p = ohne("../app/page.tsx");

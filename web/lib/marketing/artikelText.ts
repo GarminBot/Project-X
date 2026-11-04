@@ -9,7 +9,7 @@
 // Modells ({{probezeit}}) haette sniixx.com eingefroren, bis jemand die Datei
 // auf main von Hand repariert — kein Deploy mehr, auch kein anderer.
 //
-// Und eine getippte Probezeit („30 Tage kostenlos“) oder ein getippter Preis
+// Und eine getippte Probezeit („14 Tage kostenlos“) oder ein getippter Preis
 // („39 CHF“) laesst Marke & Recht zu Recht durch (die Zahl stimmt ja heute),
 // macht aber site/tests/zusagen.test.mjs rot: auf der Website stehen Preise
 // und Probezeit nur als Platzhalter, damit sie mit dem Code mitgehen.

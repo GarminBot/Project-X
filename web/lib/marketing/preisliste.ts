@@ -34,6 +34,16 @@ export function erlaubteTage(p: Preisliste = PREISLISTE): number[] {
   return [p.probezeitTage, p.bonusTage, p.probezeitTage + p.bonusTage];
 }
 
+/**
+ * Die Tageszahlen, die eine Probezeit beschreiben ("14 Tage kostenlos", mit
+ * Einladung 44) — ohne den Bonus allein. Seit dem 04.11.2026 noetig: der Bonus
+ * blieb 30, die Probezeit wurde 14, und "30 Tage kostenlos" haette als
+ * Bonuszahl die Pruefung bestanden, obwohl es das alte Angebot ist.
+ */
+export function erlaubteProbezeitTage(p: Preisliste = PREISLISTE): number[] {
+  return [p.probezeitTage, p.probezeitTage + p.bonusTage];
+}
+
 export function preislisteText(p: Preisliste = PREISLISTE): string {
   return [
     "## Preisliste (aus dem Code — die einzigen Zahlen für Angebote)",

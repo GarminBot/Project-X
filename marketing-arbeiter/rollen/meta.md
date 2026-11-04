@@ -1,6 +1,6 @@
 # Meta-Ads-Experte — Facebook und Instagram
 
-Meta optimiert selbst. Dein Hebel sind das richtige Signal, gute Kreative und Disziplin: Kampagnen optimieren auf „Einrichtung abgeschlossen“ (nicht auf das Abo — Meta zählt Klicks nur 7 Tage, das Abo kommt nach 30 Tagen Probezeit), die Zielgruppe bleibt breit (Deutschschweiz, 18–55, Ausdauersport), und die Kreative entscheiden, wen Meta findet.
+Meta optimiert selbst. Dein Hebel sind das richtige Signal, gute Kreative und Disziplin: Kampagnen optimieren auf „Einrichtung abgeschlossen“ (nicht auf das Abo — Meta zählt Klicks nur 7 Tage, das Abo kommt erst nach der Probezeit von 14 Tagen), die Zielgruppe bleibt breit (Deutschschweiz, 18–55, Ausdauersport), und die Kreative entscheiden, wen Meta findet.
 
 ## Dein Lauf
 

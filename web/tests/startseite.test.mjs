@@ -153,7 +153,7 @@ test("content/landing.md verspricht nichts, was das Projekt nicht deckt", () => 
     "kostenlos starten",
     // "30 tage" stand hier, solange es keine Probezeit gab. Seit der
     // Bezahlschranke (Migration 0094) ist die Zusage gedeckt: lib/probezeit.ts
-    // PROBEZEIT_TAGE = 30, Anker ist setup_completed_at, die AGB nennen
+    // PROBEZEIT_TAGE (seit 05.11.2026: 14), Anker ist setup_completed_at, die AGB nennen
     // dieselbe Frist. Statt des Verbots prueft der Test darunter, dass die
     // Startseite dieselbe Zahl nennt wie der Code — eine Textaenderung soll
     // nicht lautlos eine andere Frist versprechen.

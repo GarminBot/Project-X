@@ -189,7 +189,7 @@ export default async function Dashboard({
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
 
   const weather = await getWeather(profile.city);
-  // D4a: Restlaufzeit ab Tag 23, D3a: Sperre nach Tag 30 — beides nur mit
+  // D4a: Restlaufzeit 3 Tage vor dem Ende (Bestand: 7), D3a: Sperre nach dem letzten Probetag — beides nur mit
   // COACH_PROBEZEIT_AKTIV (lib/probezeit.ts); ohne den Schalter bleibt der
   // Hinweis weg, sonst laesen die Bestandskonten heute schon "abgelaufen".
   //
@@ -205,6 +205,9 @@ export default async function Dashboard({
     (await probezeitFuer(user.sub)) ??
     probezeitLage({
       setupCompletedAt: profile.setupCompletedAt,
+      // Ohne Schalter (nur dann kommt diese Zeile zum Zug) zeigt das
+      // Dashboard keinen Hinweis; die Einrichtung genuegt hier fuer die Regel.
+      registriertAm: null,
       timezone: profile.timezone,
       bonusTage: profile.probezeitBonusTage,
     });

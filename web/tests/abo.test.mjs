@@ -23,7 +23,7 @@ delete process.env.COACH_PROBEZEIT_AKTIV;
 
 const { aboAktiv, aboLage, zustandAusSubscription, planAusPreisId, idVon, datumText, PREISE, ABO_KULANZ_TAGE, ZAHLUNGSVERZUG_TAGE, LEERES_ABO } =
   await import("../lib/abo.ts");
-const { probezeitLage, probezeitText, hinweisAnzeigen, probezeitFuer, probezeitCacheLeeren, PROBEZEIT_SPERRTEXT } = await import("../lib/probezeit.ts");
+const { probezeitLage, probezeitText, hinweisAnzeigen, probezeitFuer, probezeitCacheLeeren, probezeitSperrtext } = await import("../lib/probezeit.ts");
 const { istOeffentlich, OEFFENTLICH_EXAKT } = await import("../lib/oeffentlichePfade.ts");
 const { inhaltsSeite } = await import("../lib/landingDoc.ts");
 const { publicAppUrl } = await import("../lib/appUrl.ts");
@@ -150,7 +150,9 @@ test("hinweisAnzeigen beim Abo: nur bei offener Zahlung — und der Sperrtext ne
   assert.equal(hinweisAnzeigen(probezeitLage({ ...anker, abo: abo("past_due", -1) }), AN), true, "der Athlet soll vom Verzug erfahren, BEVOR der Zugang auslaeuft");
   assert.equal(hinweisAnzeigen(probezeitLage({ ...anker, abo: abo("past_due", -1) }), {}), false, "ohne Schalter nichts");
   // Die Adresse kommt aus APP_URL (heute sniixx.com, nach dem Wechsel app.sniixx.com).
-  assert.ok(PROBEZEIT_SPERRTEXT.includes(`(${new URL(publicAppUrl()).host}/abo)`), PROBEZEIT_SPERRTEXT);
+  for (const text of [probezeitSperrtext(14), probezeitSperrtext(30), probezeitSperrtext(null)]) {
+    assert.ok(text.includes(`(${new URL(publicAppUrl()).host}/abo)`), text);
+  }
 });
 
 test("Preise: 39 CHF im Monat, 399 CHF im Jahr — wie in den AGB und im Impressum", () => {

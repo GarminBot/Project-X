@@ -4758,10 +4758,12 @@ export type BackendUeberblick = {
   eingerichtet: boolean;
   /** Anker der Probezeit (lib/probezeit.ts), ISO; null = Einrichtung offen. */
   setupCompletedAt: string | null;
+  /** Registrierung (ISO) — entscheidet zwischen 14 und 30 Probetagen (probezeitRegel). */
+  registriertAm: string;
   /** Freischaltung vom Abo-Modell — dauerhaft bzw. bis (ISO). */
   probezeitFreiDauerhaft: boolean;
   probezeitFreiBis: string | null;
-  /** Empfehlungsbonus — damit /admin "Tag 12 von 60" zeigt statt "von 30". */
+  /** Empfehlungsbonus — damit /admin "Tag 12 von 44" zeigt statt "von 14". */
   probezeitBonusTage: number;
   /** Abo-Zustand aus Stripe (lib/abo.ts) — Kopie der Webhook-Ereignisse. */
   aboStatus: string | null;
@@ -4790,6 +4792,7 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       setupSchritt: athleteProfiles.setupSchritt,
       eingerichtet: athleteProfiles.coachIntroCompleted,
       setupCompletedAt: athleteProfiles.setupCompletedAt,
+      registriertAm: users.createdAt,
       probezeitFreiDauerhaft: athleteProfiles.probezeitFreiDauerhaft,
       probezeitBonusTage: athleteProfiles.probezeitBonusTage,
       probezeitFreiBis: athleteProfiles.probezeitFreiBis,
@@ -4849,6 +4852,7 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       setupSchritt: p.setupSchritt ?? null,
       eingerichtet: p.eingerichtet ?? false,
       setupCompletedAt: p.setupCompletedAt ? p.setupCompletedAt.toISOString() : null,
+      registriertAm: p.registriertAm.toISOString(),
       probezeitFreiDauerhaft: p.probezeitFreiDauerhaft ?? false,
       probezeitBonusTage: p.probezeitBonusTage ?? 0,
       probezeitFreiBis: p.probezeitFreiBis ? p.probezeitFreiBis.toISOString() : null,
@@ -4871,6 +4875,7 @@ export type KontoFuerAdmin = Pick<
   | "eingerichtet"
   | "setupSchritt"
   | "setupCompletedAt"
+  | "registriertAm"
   | "probezeitFreiDauerhaft"
   | "probezeitFreiBis"
   | "probezeitBonusTage"
@@ -4902,6 +4907,7 @@ export async function ladeKontenFuerAdmin(): Promise<KontoFuerAdmin[]> {
       setupSchritt: athleteProfiles.setupSchritt,
       eingerichtet: athleteProfiles.coachIntroCompleted,
       setupCompletedAt: athleteProfiles.setupCompletedAt,
+      registriertAm: users.createdAt,
       probezeitFreiDauerhaft: athleteProfiles.probezeitFreiDauerhaft,
       probezeitBonusTage: athleteProfiles.probezeitBonusTage,
       probezeitFreiBis: athleteProfiles.probezeitFreiBis,
@@ -4924,6 +4930,7 @@ export async function ladeKontenFuerAdmin(): Promise<KontoFuerAdmin[]> {
     setupSchritt: p.setupSchritt ?? null,
     eingerichtet: p.eingerichtet ?? false,
     setupCompletedAt: p.setupCompletedAt ? p.setupCompletedAt.toISOString() : null,
+    registriertAm: p.registriertAm.toISOString(),
     probezeitFreiDauerhaft: p.probezeitFreiDauerhaft ?? false,
     probezeitBonusTage: p.probezeitBonusTage ?? 0,
     probezeitFreiBis: p.probezeitFreiBis ? p.probezeitFreiBis.toISOString() : null,
@@ -7385,10 +7392,12 @@ export async function leseAnbieterSperre(
  * Der Anker der Probezeit (lib/probezeit.ts): setup_completed_at, die
  * Zeitzone, in der Tag 1 beginnt, und die Freischaltung vom Abo-Modell. Vier
  * Spalten statt des ganzen Profils — die Frage kommt bei jeder Chat-Nachricht
- * und jedem proaktiven Lauf.
+ * und jedem proaktiven Lauf. Dazu die Registrierung (users.created_at): an
+ * ihr haengt, ob 14 oder 30 Tage gelten (probezeitRegel, seit 04.11.2026).
  */
 export async function leseProbezeitAnker(userId: string): Promise<{
   setupCompletedAt: Date | null;
+  registriertAm: Date | null;
   timezone: string | null;
   freiBis: Date | null;
   freiDauerhaft: boolean;
@@ -7399,6 +7408,7 @@ export async function leseProbezeitAnker(userId: string): Promise<{
   const [row] = await db
     .select({
       setupCompletedAt: athleteProfiles.setupCompletedAt,
+      registriertAm: users.createdAt,
       timezone: athleteProfiles.timezone,
       freiBis: athleteProfiles.probezeitFreiBis,
       freiDauerhaft: athleteProfiles.probezeitFreiDauerhaft,
@@ -7406,11 +7416,13 @@ export async function leseProbezeitAnker(userId: string): Promise<{
       ...ABO_SPALTEN,
     })
     .from(athleteProfiles)
+    .innerJoin(users, eq(users.id, athleteProfiles.userId))
     .where(eq(athleteProfiles.userId, userId))
     .limit(1);
   if (!row) return null;
   return {
     setupCompletedAt: row.setupCompletedAt ?? null,
+    registriertAm: row.registriertAm ?? null,
     timezone: row.timezone ?? null,
     freiBis: row.freiBis ?? null,
     freiDauerhaft: row.freiDauerhaft ?? false,
@@ -7440,11 +7452,13 @@ export async function leseProbezeitKandidaten(): Promise<
     email: string;
     name: string | null;
     setupCompletedAt: Date | null;
+    /** Registrierung — entscheidet zwischen 14 und 30 Tagen (probezeitRegel). */
+    registriertAm: Date | null;
     timezone: string | null;
     freiBis: Date | null;
     freiDauerhaft: boolean;
     abo: AboZustand;
-    /** Empfehlungsbonus — ohne ihn kaeme die Vorwarnung bei 60 Tagen viel zu frueh. */
+    /** Empfehlungsbonus — ohne ihn kaeme die Vorwarnung bei 44 Tagen viel zu frueh. */
     bonusTage: number;
   }[]
 > {
@@ -7454,6 +7468,7 @@ export async function leseProbezeitKandidaten(): Promise<
       email: users.email,
       name: users.name,
       setupCompletedAt: athleteProfiles.setupCompletedAt,
+      registriertAm: users.createdAt,
       timezone: athleteProfiles.timezone,
       freiBis: athleteProfiles.probezeitFreiBis,
       freiDauerhaft: athleteProfiles.probezeitFreiDauerhaft,
@@ -7474,6 +7489,7 @@ export async function leseProbezeitKandidaten(): Promise<
     email: row.email,
     name: row.name?.trim() || null,
     setupCompletedAt: row.setupCompletedAt ?? null,
+    registriertAm: row.registriertAm ?? null,
     timezone: row.timezone ?? null,
     freiBis: row.freiBis ?? null,
     freiDauerhaft: row.freiDauerhaft ?? false,

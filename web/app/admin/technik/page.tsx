@@ -772,6 +772,7 @@ export default async function AdminTechnikPage({
                 // dabei, sonst liest man "abgelaufen" als Sperre.
                 const pz = probezeitLage({
                   setupCompletedAt: a.setupCompletedAt,
+                  registriertAm: a.registriertAm,
                   timezone: a.zeitzone,
                   freiBis: a.probezeitFreiBis,
                   freiDauerhaft: a.probezeitFreiDauerhaft,

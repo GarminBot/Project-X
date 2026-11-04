@@ -253,6 +253,7 @@ export default async function AdminDashboard({
             // nur mit COACH_PROBEZEIT_AKTIV=1 — deshalb steht der Schalter unten.
             const pz = probezeitLage({
               setupCompletedAt: z.setupCompletedAt,
+              registriertAm: z.registriertAm,
               timezone: z.zeitzone,
               freiBis: z.probezeitFreiBis,
               freiDauerhaft: z.probezeitFreiDauerhaft,

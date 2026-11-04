@@ -11,7 +11,7 @@
 // — was dort nicht stehen darf, darf auch in keiner Anzeige stehen.
 // tests/marketingPruefung.test.mjs haelt beide Listen gleich.
 
-import { erlaubteBetraege, erlaubteTage, PREISLISTE, type Preisliste } from "./preisliste";
+import { erlaubteBetraege, erlaubteProbezeitTage, erlaubteTage, PREISLISTE, type Preisliste } from "./preisliste";
 import { nenntGrundlagen } from "../internesWissen";
 import { WOERTLICH_AB, woertlichAusGrundlagen } from "./grundlagenSchutz";
 import { VERBOTENES_WORT } from "./wortwahl";
@@ -123,8 +123,16 @@ export function pruefeText(
     const wert = Number((m[1] ?? m[2]).replace(",", "."));
     if (!betraege.includes(wert)) befunde.push({ stufe: "sperren", regel: `Betrag ${wert} CHF steht nicht in der Preisliste`, stelle: m[0] });
   }
-  for (const m of text.matchAll(/(\d+)\s*(?:probetage|tage\s+(?:kostenlos|gratis|probe|testen|zusätzlich|extra))/gi)) {
-    if (!erlaubteTage(p).includes(Number(m[1]))) befunde.push({ stufe: "sperren", regel: `${m[1]} Tage passen weder zur Probezeit noch zum Bonus`, stelle: m[0] });
+  // "30 zusätzliche Probetage" / "30 Tage extra" ist der Bonus, "14 Tage
+  // kostenlos" die Probezeit. Getrennt geprueft, seit beide verschieden sind
+  // (04.11.2026): sonst ginge das alte "30 Tage kostenlos" als Bonuszahl durch.
+  for (const m of text.matchAll(/(\d+)\s*(zusätzlichen?\s+|extra\s+)?(?:probetage\w*(\s+(?:zusätzlich|extra))?|tage\s+(kostenlos|gratis|probe|testen|zusätzlich|extra))/gi)) {
+    const zahl = Number(m[1]);
+    const bonus = m[2] != null || m[3] != null || /^(?:zusätzlich|extra)$/i.test(m[4] ?? "");
+    if (!erlaubteTage(p).includes(zahl)) befunde.push({ stufe: "sperren", regel: `${m[1]} Tage passen weder zur Probezeit noch zum Bonus`, stelle: m[0] });
+    else if (!bonus && !erlaubteProbezeitTage(p).includes(zahl)) {
+      befunde.push({ stufe: "sperren", regel: `${m[1]} Tage sind nicht die Probezeit (${p.probezeitTage} Tage, mit Einladung ${p.probezeitTage + p.bonusTage})`, stelle: m[0] });
+    }
   }
   const rabatt = /\b(\d+\s*%\s*(rabatt|günstiger|off|reduziert)|rabatt|gutschein|aktion|black\s*friday|gratis[-\s]?monat|monat\s+gratis|sonderangebot)\b/i.exec(text);
   if (rabatt) befunde.push({ stufe: "sperren", regel: "Rabatt oder Aktion — Angebote gibt es nur in der Preisliste", stelle: stelle(rabatt.index, rabatt[0].length) });

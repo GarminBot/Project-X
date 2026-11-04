@@ -85,8 +85,8 @@ export async function starteCheckoutAction(formData: FormData): Promise<void> {
     // ── DIE RESTTAGE WERDEN ANGERECHNET ───────────────────────────────────
     //
     // Bis zum 09.09.2026 verfielen sie beim Abschluss. Jetzt laufen sie als
-    // Stripe-Testphase vorne dran: wer an Tag 20 von 30 abschliesst, zahlt
-    // erst in 11 Tagen — und bekommt danach seinen vollen Monat.
+    // Stripe-Testphase vorne dran: wer an Tag 10 von 14 abschliesst, zahlt
+    // erst in 5 Tagen — und bekommt danach seinen vollen Monat.
     //
     // verbleibend + 1, weil "verbleibend" die Tage NACH heute zaehlt und der
     // heutige Tag noch frei ist. Am letzten Probetag ergibt das genau 1 — die

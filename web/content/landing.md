@@ -78,7 +78,7 @@ Der Zugang ist offen — du kannst dich direkt registrieren. Hast du eine Einlad
 
 ## Was es kostet
 
-**30 Tage kostenlos**, ohne Karte. Die Probezeit beginnt, wenn du die Einrichtung abgeschlossen hast — nicht schon bei der Registrierung. Mit einer Einladung sind es 60 Tage.
+**14 Tage kostenlos**, ohne Karte. Die Probezeit beginnt, wenn du die Einrichtung abgeschlossen hast — nicht schon bei der Registrierung. Mit einer Einladung sind es 44 Tage.
 
 Schliesst du früher ab, verlierst du nichts: die restlichen Probetage werden angerechnet und die erste Belastung entsprechend nach hinten geschoben.
 

@@ -29,7 +29,7 @@ import { getUserMailKontakt, claimNotification, confirmNotification, releaseNoti
 import { aboLink, mailVersandKonfiguriert, sendeMail } from "./mail";
 import { anrede, baueMail } from "./mailLayout";
 import { PREISE } from "./abo";
-import { PROBEZEIT_TAGE, SYNC_NACHLAUF_TAGE, probezeitAktiv, probezeitLage, type ProbezeitLage } from "./probezeit";
+import { SYNC_NACHLAUF_TAGE, probezeitAktiv, probezeitLage, type ProbezeitLage } from "./probezeit";
 import { currentTimeIn, shiftIsoDate, todayIsoIn, zeitzoneOderZurich, zonenTeile } from "./time";
 
 /**
@@ -66,6 +66,12 @@ export type FaelligeProbezeitMail = {
   verbleibend: number;
   /** War es die Probezeit oder eine Freischaltung durch den Betreiber? */
   quelle: "probezeit" | "freischaltung";
+  /**
+   * Nur bei "ende": wie lange die Probezeit dieses Kontos dauerte (14, fuer den
+   * Bestand 30, mit Einladung mehr — lib/probezeit.ts). Bis zum 04.11.2026
+   * stand im Titel fest PROBEZEIT_TAGE, auch bei einem Konto mit 60 Tagen.
+   */
+  tage?: number;
 };
 
 /** Kalendertage zwischen zwei ISO-Daten — reine Datums-Arithmetik. */
@@ -128,6 +134,7 @@ export function faelligeProbezeitMail(p: {
     letzterTag,
     verbleibend: 0,
     quelle: freiIso && freiIso > lage.endetAm ? "freischaltung" : "probezeit",
+    tage: lage.laenge,
   };
 }
 
@@ -233,6 +240,11 @@ export function probezeitEndeMail(p: {
   name: string | null;
   letzterTag: string;
   quelle: "probezeit" | "freischaltung";
+  /**
+   * Die ganze Probezeit dieses Kontos (Lage `laenge`) — steht im Titel.
+   * Fehlt sie, steht dort keine Zahl statt einer falschen.
+   */
+  tage?: number | null;
 }): { betreff: string; text: string; html: string } {
   const was = bezeichnung(p.quelle);
   const syncBis = shiftIsoDate(p.letzterTag, SYNC_NACHLAUF_TAGE);
@@ -241,7 +253,9 @@ export function probezeitEndeMail(p: {
     ...baueMail({
       titel:
         p.quelle === "probezeit"
-          ? `Deine ${PROBEZEIT_TAGE} Tage sind vorbei`
+          ? p.tage
+            ? `Deine ${p.tage} Tage sind vorbei`
+            : "Deine Probezeit ist vorbei"
           : "Dein freier Zugang ist abgelaufen",
       vorschau: `Seit dem ${datumText(p.letzterTag)} pausiert der Coach. Deine Daten bleiben.`,
       bloecke: [
@@ -330,7 +344,7 @@ export async function pruefeProbezeitMail(p: {
   const inhalt =
     faellig.art === "warnung"
       ? probezeitWarnungMail({ name, letzterTag: faellig.letzterTag, verbleibend: faellig.verbleibend, quelle: faellig.quelle })
-      : probezeitEndeMail({ name, letzterTag: faellig.letzterTag, quelle: faellig.quelle });
+      : probezeitEndeMail({ name, letzterTag: faellig.letzterTag, quelle: faellig.quelle, tage: faellig.tage });
 
   const versand = await sendeMail({
     an: kontakt.email,
@@ -390,6 +404,7 @@ export async function pruefeProbezeitMails(env: NodeJS.ProcessEnv = process.env)
     const { hour } = currentTimeIn(zone);
     const lage = probezeitLage({
       setupCompletedAt: k.setupCompletedAt,
+      registriertAm: k.registriertAm,
       timezone: k.timezone,
       freiBis: k.freiBis,
       freiDauerhaft: k.freiDauerhaft,

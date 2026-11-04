@@ -102,7 +102,8 @@ export type Ereignis = "registrierung" | "einrichtung" | "abo";
  * Takt (lib/marketing/rueckmeldungSenden.ts); hier entsteht nur die Zeile.
  *
  * WARUM "einrichtung" das Ereignis ist, auf das Meta optimiert: Meta zaehlt
- * einen Klick nur 7 Tage lang, das Abo kommt aber nach 30 Tagen Probezeit.
+ * einen Klick nur 7 Tage lang, das Abo kommt aber erst nach der Probezeit
+ * (14 Tage, bis zum 04.11.2026 waren es 30).
  * Ein Abo-Ereignis kann Meta deshalb gar keiner Anzeige mehr zuordnen. Google
  * zaehlt bis 90 Tage — dort traegt "abo" den echten Wert.
  */

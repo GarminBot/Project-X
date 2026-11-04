@@ -1,13 +1,33 @@
-// Probezeit — die EINE Quelle der Wahrheit fuer "Tag X von 30".
+// Probezeit — die EINE Quelle der Wahrheit fuer "Tag X von 14".
 //
-// ── WOHER DIE 30 TAGE KOMMEN ───────────────────────────────────────────────
+// ── WOHER DIE TAGE KOMMEN ──────────────────────────────────────────────────
 //
-// AUFTRAG-ONBOARDING.md, Abschnitt 5 (E5, D2a): 30 Tage alles kostenlos, ab
-// dem ABSCHLUSS der Einrichtung (setup_completed_at), nicht ab der
-// Registrierung — wer die Einrichtung liegen laesst, verbraucht keine Probetage
-// und kostet nichts. Bis zum 07.09.2026 wurde der Anker gesetzt, aber nirgends
-// gelesen: "Tag 23", "abgelaufen", "Sync laeuft 14 Tage weiter" gab es nur als
+// AUFTRAG-ONBOARDING.md, Abschnitt 5 (E5, D2a): alles kostenlos ab dem
+// ABSCHLUSS der Einrichtung (setup_completed_at), nicht ab der Registrierung —
+// wer die Einrichtung liegen laesst, verbraucht keine Probetage und kostet
+// nichts. Bis zum 07.09.2026 wurde der Anker gesetzt, aber nirgends gelesen:
+// "Tag 23", "abgelaufen", "Sync laeuft 14 Tage weiter" gab es nur als
 // Entscheidung (D3a, D4a), nicht im Code.
+//
+// ── 14 STATT 30 TAGE (Entscheid Fynn, 04.11.2026) ──────────────────────────
+//
+// "ändere den testzeitraum auf 14tagen. überall. alle die jetzt bereits im
+// testzeitraum sind, behalten ihre 30 tage". Dazu per Rueckfrage: die
+// Vorwarnung kommt 3 Tage vor dem Ende statt 7 (sonst stuende der Countdown
+// die ganze zweite Haelfte da), der Bonus einer Einladung bleibt 30 Tage
+// (also 44 statt 14).
+//
+// BESTANDSSCHUTZ AN DER REGISTRIERUNG, nicht an der Einrichtung: wer sich vor
+// dem Stichtag registriert hat, behaelt 30 Tage samt Vorwarnung 7 Tage vorher.
+// Das deckt die laufenden Probezeiten (am 04.11. drei Konten, zwei davon an
+// Tag 18 und 24 — mit 14 Tagen waeren sie im selben Deploy abgelaufen) und
+// das Konto, das den AGB mit 30 Tagen zugestimmt, die Einrichtung aber noch
+// nicht abgeschlossen hat. Fuer jedes Konto, das es heute gibt, rechnet die
+// Lage damit genau wie vorher; nur neue Konten bekommen 14 Tage.
+//
+// Welche Regel gilt, entscheidet nur `probezeitRegel`. Wer die Lage rechnet,
+// gibt `registriertAm` (users.created_at) mit — der Typ verlangt es, damit
+// kein Aufrufer ein Bestandskonto stillschweigend auf 14 Tage setzt.
 //
 // ── DER SCHALTER ───────────────────────────────────────────────────────────
 //
@@ -43,14 +63,67 @@ import { shiftIsoDate, todayIsoIn, zonenTeile } from "./time";
 import { aboAktiv, aboLage, aboPausiert, LEERES_ABO, type AboLage, type AboZustand } from "./abo";
 import { publicAppUrl } from "./appUrl";
 
-/** D2a/E5: Laenge der Probezeit in Kalendertagen (Tag 1 = Abschluss der Einrichtung). */
-export const PROBEZEIT_TAGE = 30;
-/** D4a: ab diesem Tag zeigt das Dashboard die Restlaufzeit ("noch 7 Tage"). */
-export const HINWEIS_AB_TAG = 23;
+/**
+ * D2a/E5: Laenge der Probezeit in Kalendertagen (Tag 1 = Abschluss der
+ * Einrichtung) — fuer jedes Konto ab dem Stichtag. Die Website liest diese
+ * Zeile per Regex (site/lib/zahlen.ts): die Zahl bleibt ein Literal.
+ */
+export const PROBEZEIT_TAGE = 14;
+/** D4a: so viele Tage vor dem Ende zeigt das Dashboard die Restlaufzeit, und die Vorwarnung geht raus. */
+export const HINWEIS_TAGE_VORHER = 3;
+/** Bestandsschutz: so lange dauert die Probezeit fuer jedes Konto, das vor dem Stichtag registriert wurde. */
+export const BESTAND_PROBEZEIT_TAGE = 30;
+/** Bestandsschutz: die Vorwarnung wie bisher, ab Tag 23 von 30 ("noch 7 Tage"). */
+export const BESTAND_HINWEIS_TAGE_VORHER = 7;
+/**
+ * Ab diesem Moment (Mitternacht in Zuerich) registrierte Konten haben 14 Tage.
+ * Bewusst NACH dem Deploy, der Website und AGB auf 14 Tage stellt: wer sich
+ * dazwischen registriert, bekommt mehr als versprochen, nie weniger.
+ */
+export const PROBEZEIT_STICHTAG = new Date("2026-11-05T00:00:00+01:00");
 /** D3a: so lange laeuft der Sync nach dem Ende weiter — ein spaeter Abschluss hat dann keine Luecke. */
 export const SYNC_NACHLAUF_TAGE = 14;
-/** Eine befristete Freischaltung kuendigt sich so viele Tage vorher an — dieselbe Spanne wie D4a. */
-export const FREISCHALTUNG_HINWEIS_TAGE = PROBEZEIT_TAGE - HINWEIS_AB_TAG;
+/**
+ * Eine befristete Freischaltung kuendigt sich so viele Tage vorher an. Sie ist
+ * ein Geschenk des Betreibers (Tester: 60 Tage), keine Probezeit — die
+ * kuerzere Vorwarnung vom 04.11.2026 gilt fuer sie nicht.
+ */
+export const FREISCHALTUNG_HINWEIS_TAGE = 7;
+
+export type ProbezeitRegel = {
+  /** Grundlaenge ohne Empfehlungsbonus. */
+  tage: number;
+  /** Die Vorwarnung kommt, sobald hoechstens so viele Tage nach heute bleiben. */
+  hinweisTage: number;
+  /** Vor dem Stichtag registriert — es gelten die alten 30 Tage. */
+  bestand: boolean;
+};
+
+/**
+ * Welche Probezeit fuer ein Konto gilt — die EINE Stelle, die das entscheidet.
+ *
+ * Massgebend ist die Registrierung. Fehlt sie (ein Aufrufer ohne Konto-Zeile,
+ * ein Test), zaehlt die Einrichtung: sie kommt immer danach, wer sie vor dem
+ * Stichtag abgeschlossen hat, war also auch vorher registriert. Kennt keine der
+ * beiden Angaben einen Zeitpunkt, gilt die neue Regel.
+ */
+export function probezeitRegel(p: { registriertAm?: Date | string | null; setupCompletedAt?: Date | string | null }): ProbezeitRegel {
+  const bezug = alsDatum(p.registriertAm) ?? alsDatum(p.setupCompletedAt);
+  const vorher = bezug != null && bezug.getTime() < PROBEZEIT_STICHTAG.getTime();
+  return vorher
+    ? { tage: BESTAND_PROBEZEIT_TAGE, hinweisTage: BESTAND_HINWEIS_TAGE_VORHER, bestand: true }
+    : { tage: PROBEZEIT_TAGE, hinweisTage: HINWEIS_TAGE_VORHER, bestand: false };
+}
+
+/**
+ * Die ganze Probezeit eines Kontos in Tagen, mit Empfehlungsbonus — fuer Texte
+ * wie "30 Tage Probezeit ohne Karte" auf /abo, die auch ohne laufende
+ * Probezeit stehen. Ein unsinniger Bonus verkuerzt sie nie.
+ */
+export function probezeitTageFuer(p: ProbezeitAnker): number {
+  const bonus = Number(p.bonusTage);
+  return probezeitRegel(p).tage + (Number.isFinite(bonus) ? Math.max(0, Math.trunc(bonus)) : 0);
+}
 
 export type ProbezeitLage =
   /** setup_completed_at ist leer — die Einrichtung ist nicht abgeschlossen, es laufen keine Probetage. */
@@ -82,7 +155,7 @@ export type ProbezeitLage =
       endetAm: string;
       /** D4a: Restlaufzeit anzeigen? */
       hinweis: boolean;
-      /** Gesamtlaenge inkl. Empfehlungsbonus — "Tag 12 von 60". */
+      /** Gesamtlaenge inkl. Empfehlungsbonus — "Tag 12 von 44". */
       laenge: number;
     }
   | {
@@ -122,6 +195,12 @@ function alsDatum(wert: Date | string | null | undefined): Date | null {
 
 export type ProbezeitAnker = {
   setupCompletedAt: Date | string | null | undefined;
+  /**
+   * users.created_at — entscheidet ueber den Bestandsschutz (probezeitRegel).
+   * Pflicht im Typ, damit jeder Aufrufer daran denkt; null nur, wo das Konto
+   * wirklich unbekannt ist (dann zaehlt allein die Einrichtung).
+   */
+  registriertAm: Date | string | null | undefined;
   /** Zeitzone des Athleten — Tag 1 beginnt an SEINEM Kalendertag, nicht in UTC. */
   timezone?: string | null;
   /** Freischaltung bis zu diesem Tag (einschliesslich); null = keine befristete Freischaltung. */
@@ -134,7 +213,7 @@ export type ProbezeitAnker = {
    * Zusaetzliche Probetage aus einer Empfehlung (lib/empfehlungen.ts).
    *
    * Sie verlaengern die Probezeit, statt eine zweite Weiche zu oeffnen: aus
-   * "Tag 12 von 30" wird "Tag 12 von 60". Bewusst NICHT ueber freiBis — eine
+   * "Tag 12 von 14" wird "Tag 12 von 44". Bewusst NICHT ueber freiBis — eine
    * Freischaltung heisst "vom Abo-Modell ausgenommen", ein Bonus heisst "die
    * Probezeit dauert laenger", und der Unterschied ist im Text sichtbar.
    */
@@ -186,18 +265,19 @@ export function probezeitLage(
   // Tag 1 ist der Kalendertag des Abschlusses. Ein Abschluss "in der Zukunft"
   // (Uhr-Schiefstand) zaehlt als Tag 1, nicht als Tag 0.
   const tag = Math.max(1, tageZwischen(start, heute) + 1);
-  // Der Empfehlungsbonus verlaengert dieselbe Probezeit — aus "von 30" wird
-  // "von 60". Ein negativer oder unsinniger Wert kann sie nie verkuerzen.
-  const bonus = Number(p.bonusTage);
-  const laenge = PROBEZEIT_TAGE + (Number.isFinite(bonus) ? Math.max(0, Math.trunc(bonus)) : 0);
+  // 14 Tage, oder 30 fuer ein Konto von vor dem Stichtag (probezeitRegel). Der
+  // Empfehlungsbonus verlaengert dieselbe Probezeit — aus "von 14" wird
+  // "von 44". Ein negativer oder unsinniger Wert kann sie nie verkuerzen.
+  const regel = probezeitRegel(p);
+  const laenge = probezeitTageFuer(p);
   const endetAm = shiftIsoDate(start, laenge - 1);
 
   if (tag <= laenge) {
     const verbleibend = laenge - tag;
     // Der Hinweis haengt an der RESTZEIT, nicht an der Tagesnummer: sonst
-    // saehe ein Konto mit 60 Tagen die Warnung schon an Tag 23, also 37 Tage
+    // saehe ein Konto mit 44 Tagen die Warnung schon an Tag 11, also 33 Tage
     // vor dem Ende.
-    return { status: "laeuft", tag, verbleibend, endetAm, hinweis: verbleibend <= PROBEZEIT_TAGE - HINWEIS_AB_TAG, laenge };
+    return { status: "laeuft", tag, verbleibend, endetAm, hinweis: verbleibend <= regel.hinweisTage, laenge };
   }
   const syncBis = shiftIsoDate(endetAm, SYNC_NACHLAUF_TAGE);
   return {
@@ -250,7 +330,13 @@ export function hinweisAnzeigen(lage: ProbezeitLage, env: NodeJS.ProcessEnv = pr
 // Die Adresse aus APP_URL, nicht fest "sniixx.com": nach dem Wechsel liegt
 // dort die Website, das Abo auf app.sniixx.com (lib/wechsel.ts). Nur auf dem
 // Server gelesen (lib/budget.ts), dort ist APP_URL gesetzt.
-export const PROBEZEIT_SPERRTEXT = `Deine 30 Tage Probezeit sind vorbei. Dein Plan, deine Daten und die Auswertungen bleiben lesbar — der Coach pausiert, bis ein Abo aktiv ist. Abschliessen kannst du es in der App unter „Abo“ (${new URL(publicAppUrl()).host}/abo).`;
+//
+// Die Zahl kommt aus der Lage des Kontos (`laenge`): seit dem 04.11.2026 sind
+// es 14 Tage, fuer den Bestand 30, mit Einladung mehr. Bis dahin stand hier
+// fest "30", auch bei einem Konto mit 60 Tagen.
+export function probezeitSperrtext(laenge: number | null): string {
+  return `${laenge ? `Deine ${laenge} Tage Probezeit sind vorbei` : "Deine Probezeit ist vorbei"}. Dein Plan, deine Daten und die Auswertungen bleiben lesbar — der Coach pausiert, bis ein Abo aktiv ist. Abschliessen kannst du es in der App unter „Abo“ (${new URL(publicAppUrl()).host}/abo).`;
+}
 
 /** "7 Tage" — Nominativ (noch 7 Tage). */
 function tagText(n: number): string {
@@ -298,6 +384,7 @@ export function probezeitText(lage: ProbezeitLage): string {
 
 type GespeicherterAnker = {
   setupCompletedAt: Date | null;
+  registriertAm: Date | null;
   timezone: string | null;
   freiBis: Date | null;
   freiDauerhaft: boolean;

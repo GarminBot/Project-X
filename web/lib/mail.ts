@@ -298,7 +298,7 @@ export function einladungsMail(code: string, vonName: string | null): Omit<Mail,
     betreff: "Deine Einladung zu Sniixx",
     ...baueMail({
       titel: wer,
-      vorschau: "Dein Code steckt schon im Link — die ersten 30 Tage sind frei.",
+      vorschau: `Dein Code steckt schon im Link — die ersten ${PROBEZEIT_TAGE} Tage sind frei.`,
       bloecke: [
         {
           art: "text",

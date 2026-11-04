@@ -34,11 +34,14 @@ const {
   MAIL_SPAETESTENS_STUNDE,
   ENDE_MAIL_MAX_TAGE,
 } = await import("../lib/probezeitMail.ts");
-const { probezeitLage, PROBEZEIT_TAGE, SYNC_NACHLAUF_TAGE } = await import("../lib/probezeit.ts");
+const { probezeitLage, SYNC_NACHLAUF_TAGE } = await import("../lib/probezeit.ts");
 
+// Ohne `registriert` zaehlt die Einrichtung: "2026-09-01" ist ein Bestandskonto
+// mit 30 Tagen (Stichtag 05.11.2026).
 const lageFuer = (p) =>
   probezeitLage({
     setupCompletedAt: p.setup ?? null,
+    registriertAm: p.registriert ?? null,
     timezone: "Europe/Zurich",
     freiBis: p.freiBis ?? null,
     freiDauerhaft: p.freiDauerhaft ?? false,
@@ -63,6 +66,23 @@ test("Vorwarnung: genau ab Tag 23, mit der richtigen Restzahl", () => {
   assert.equal(f.quelle, "probezeit");
   assert.equal(f.letzterTag, "2026-09-30");
   assert.equal(f.verbleibend, 7);
+});
+
+test("neue Konten (14 Tage): Vorwarnung ab Tag 11 mit 'noch 3 Tage', Schluss-Mail mit ihrer Laenge", () => {
+  // Registriert und eingerichtet am 10.11. → Tag 11 = 20.11., Ende = 23.11.
+  const neu = { setup: "2026-11-10T08:00:00Z", registriert: "2026-11-10T07:30:00Z" };
+  assert.equal(faelligeProbezeitMail({ lage: lageFuer({ ...neu, heute: "2026-11-19" }), heute: "2026-11-19", stunde: 10 }), null, "an Tag 10 noch nichts");
+  const f = faelligeProbezeitMail({ lage: lageFuer({ ...neu, heute: "2026-11-20" }), heute: "2026-11-20", stunde: 10 });
+  assert.equal(f?.art, "warnung");
+  assert.equal(f?.letzterTag, "2026-11-23");
+  assert.equal(f?.verbleibend, 3);
+  const ende = faelligeProbezeitMail({ lage: lageFuer({ ...neu, heute: "2026-11-24" }), heute: "2026-11-24", stunde: 10 });
+  assert.equal(ende?.art, "ende");
+  assert.equal(ende?.tage, 14);
+  assert.match(probezeitEndeMail({ name: "Lea", letzterTag: ende.letzterTag, quelle: ende.quelle, tage: ende.tage }).text, /Deine 14 Tage sind vorbei/);
+  // Der Bestand (eingerichtet am 01.09.) bekommt seine 30 genannt.
+  const alt = faelligeProbezeitMail({ lage: lageFuer({ setup: "2026-09-01", heute: "2026-10-01" }), heute: "2026-10-01", stunde: 9 });
+  assert.equal(alt?.tage, 30);
 });
 
 test("Schluss-Mail: am ersten Tag danach, und nach drei Tagen nicht mehr", () => {
@@ -198,11 +218,13 @@ test("die Vorwarnung nennt Datum, Restzeit, Preise, Link — und dass nichts abg
 });
 
 test("die Schluss-Mail sagt, was bleibt, bis wann noch gesynct wird und dass nichts abgebucht wird", () => {
-  const m = probezeitEndeMail({ name: "Fynn", letzterTag: "2026-09-30", quelle: "probezeit" });
+  const m = probezeitEndeMail({ name: "Fynn", letzterTag: "2026-09-30", quelle: "probezeit", tage: 30 });
   assert.match(m.betreff, /Deine Probezeit ist zu Ende/);
   // Gross nach der Anrede: "Hallo Lena" hat kein Komma, also beginnt hier ein
   // neuer Satz. Klein gelesen wirkt eine Mail sofort maschinell.
-  assert.match(m.text, new RegExp(`Deine ${PROBEZEIT_TAGE} Tage sind vorbei`));
+  assert.match(m.text, /Deine 30 Tage sind vorbei/);
+  assert.match(probezeitEndeMail({ name: "Fynn", letzterTag: "2026-09-30", quelle: "probezeit", tage: 44 }).text, /Deine 44 Tage sind vorbei/);
+  assert.match(probezeitEndeMail({ name: "Fynn", letzterTag: "2026-09-30", quelle: "probezeit" }).text, /^Deine Probezeit ist vorbei$/m, "ohne Laenge keine Zahl statt einer falschen");
   assert.match(m.text, /bleibt/);
   // 30.09. + 14 Tage Nachlauf = 14.10.
   assert.match(m.text, /14\.10\.2026/);

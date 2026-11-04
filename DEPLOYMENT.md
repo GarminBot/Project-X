@@ -133,7 +133,7 @@ In den Vercel-Projekteinstellungen unter **Environment Variables** alle Werte au
 | `USDA_API_KEY` | Nährwert-Datenbank für die Essensfoto-Analyse (optional, kostenlos — siehe Schritt 12b) |
 | `CRON_SECRET` | Zufallswert, schützt die Cron-Routen (`/api/cron/*`), die der externe Takt per URL aufruft — siehe Schritt 13 |
 | `INTERNAL_SECRET` | ZWEITER, anderer Zufallswert für die internen Routen (`/api/internal/*`), **für Production UND Preview** — siehe Schritt 12 |
-| `COACH_PROBEZEIT_AKTIV` | **Standard: nicht gesetzt = aus.** `1` schaltet die Probezeit scharf (Onboarding D3a/D4a): nach Tag 30 ab Abschluss der Einrichtung ruhen Coach und proaktive Nachrichten, der Sync läuft 14 Tage weiter, ab Tag 23 zeigt das Dashboard die Restlaufzeit. **Erst zusammen mit den vier Stripe-Variablen setzen** (Schritt 12f) — die Bestandskonten wären sonst sofort "abgelaufen" (`lib/probezeit.ts`; die Lage steht ohne Wirkung schon auf `/admin`) |
+| `COACH_PROBEZEIT_AKTIV` | **Standard: nicht gesetzt = aus.** `1` schaltet die Probezeit scharf (Onboarding D3a/D4a): nach Tag 14 ab Abschluss der Einrichtung (Konten von vor dem 05.11.2026: Tag 30) ruhen Coach und proaktive Nachrichten, der Sync läuft 14 Tage weiter, 3 Tage vor dem Ende (Bestand: 7) zeigt das Dashboard die Restlaufzeit. **Erst zusammen mit den vier Stripe-Variablen setzen** (Schritt 12f) — die Bestandskonten wären sonst sofort "abgelaufen" (`lib/probezeit.ts`; die Lage steht ohne Wirkung schon auf `/admin`) |
 | `STRIPE_SECRET_KEY` | Geheimer Schlüssel aus dem Stripe-Dashboard (`sk_live_…`, für Preview `sk_test_…`) — siehe Schritt 12f |
 | `STRIPE_WEBHOOK_SECRET` | Signing Secret des Webhook-Endpunkts `/api/webhooks/stripe` (`whsec_…`) — Schritt 12f |
 | `STRIPE_PRICE_MONAT` | Preis-ID des Monatsabos, 39 CHF (`price_…`) — Schritt 12f |
@@ -936,7 +936,7 @@ einreichen. Wir fragen nur `email` und `profile` ab — das sind nicht-sensible
 Bereiche, die Prüfung ist entsprechend schlank. Ohne Verifizierung bleibt es
 bei der Domain, egal was im Branding steht.
 
-## 12f. Bezahlschranke (Stripe) — 30 Tage Probezeit, dann 39 CHF/Monat oder 399 CHF/Jahr
+## 12f. Bezahlschranke (Stripe) — 14 Tage Probezeit (Konten von vor dem 05.11.2026: 30), dann 39 CHF/Monat oder 399 CHF/Jahr
 
 **Ohne diesen Schritt läuft alles wie bisher weiter.** `lib/stripe.ts` prüft die vier Variablen gemeinsam: fehlt eine, zeigt `/abo` „Zahlung noch nicht eingerichtet", der Webhook antwortet 503, und die Probezeit bleibt ohne Wirkung (solange `COACH_PROBEZEIT_AKTIV` nicht gesetzt ist). Konten, die vom Abo ausgenommen sind (Betreiber, Familie, befristete Tester), setzt du auf `/admin` unter „Freischaltung" — ein gültiges Abo gewinnt immer, eine Freischaltung ist nur das Geschenk daneben.
 

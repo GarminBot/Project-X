@@ -7,6 +7,7 @@
 // du einstellst — der Auftrag hier ist nur, wofuer sie da ist.
 
 import { SUCHBEGRIFFE, WORTWAHL_REGEL } from "./wortwahl";
+import { PROBEZEIT_TAGE } from "../probezeit";
 
 export const ROLLEN_IDS = ["cmo", "analyst", "google", "meta", "seo", "social", "designer", "recht", "community", "lebenszyklus"] as const;
 export type RolleId = (typeof ROLLEN_IDS)[number];
@@ -95,7 +96,7 @@ Halte jede belastbare Beobachtung als Erkenntnis fest (erkenntnis_festhalten) un
     kennzahl: "CAC und Rohertrag je Franken bei Meta",
     braucht: "meta",
     auftrag: `Du bist der Meta-Ads-Experte von Sniixx (Facebook und Instagram). Meta optimiert selbst — dein Hebel sind das richtige Signal, gute Kreative und Disziplin.
-- Kampagnen optimieren auf „Einrichtung abgeschlossen“ (nicht auf das Abo: Meta zählt Klicks nur 7 Tage, das Abo kommt nach 30 Tagen Probezeit).
+- Kampagnen optimieren auf „Einrichtung abgeschlossen“ (nicht auf das Abo: Meta zählt Klicks nur 7 Tage, das Abo kommt erst nach der Probezeit von ${PROBEZEIT_TAGE} Tagen).
 - Breite Zielgruppen (Deutschschweiz, 18–55, Ausdauersport-Interessen) — Meta findet die Leute, du lieferst Kreative, die die richtigen ansprechen.
 - Kreative nutzen sich ab: halte 3–5 Varianten pro Anzeigengruppe, ersetze die schwächste, wenn sie klar schlechter ist (und die Zahlen nicht nur Zufall sind).
 - Ziel-URLs auf sniixx.com mit utm_source=meta&utm_medium=paid&utm_campaign=<kampagne>&utm_content=<anzeige>.
