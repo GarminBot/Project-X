@@ -39,6 +39,15 @@ const { parseHcBatch } = await import("../lib/healthConnect/format.ts");
 const { verarbeiteHcBatch, HC_PROVIDER } = await import("../lib/healthConnect/verarbeite.ts");
 const { POST, GET } = await import("../app/api/connections/health-connect/sync/route.ts");
 const { RHR_DEVICE } = await import("../lib/restingHrMethod.ts");
+const { istOeffentlich } = await import("../lib/oeffentlichePfade.ts");
+
+test("der Proxy laesst den Empfaenger ohne Sitzung durch — die Route prueft ihr Token selbst", () => {
+  // Nach dem Deploy am 04.11.2026 gemessen: ohne den Eintrag leitete der
+  // Proxy jeden Upload der App mit 307 auf /login um. Der Test oben ruft die
+  // Route direkt auf und sah das nicht.
+  assert.equal(istOeffentlich("/api/connections/health-connect/sync"), true);
+  assert.equal(istOeffentlich("/api/connections/health-connect"), false, "nur der Ordner, nicht mehr");
+});
 
 const TOKEN = "hc-token-" + randomUUID();
 const APPLE_TOKEN = "apple-token-" + randomUUID();

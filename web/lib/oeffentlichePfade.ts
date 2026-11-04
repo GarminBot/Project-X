@@ -117,6 +117,11 @@ export const OEFFENTLICH_PRAEFIX = [
   // überhaupt sieht. Als Praefix, weil neben dem Kurzbefehl-Ingest der
   // Sync-Endpunkt der iOS-App (…/sync) darunter liegt.
   "/api/connections/apple-health/",
+  // Dasselbe fuer die Sync-App auf Android (Health Connect, Format hc1): die
+  // Route prueft ihr eigenes Bearer-Token (SHA-256 unter health_connect)
+  // VOR dem Rumpf. Bis zum 04.11.2026 fehlte der Eintrag, und der Proxy
+  // leitete jeden Upload mit 307 auf /login um — nach dem Deploy gemessen.
+  "/api/connections/health-connect/",
   "/api/cron/",
   // Claude-Code-Routinen der Marketing-Zentrale (lib/marketing/arbeiter.ts):
   // eine Cloud-Session ohne Browser und ohne Sitzung. JEDE Route darunter
