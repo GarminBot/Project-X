@@ -10,8 +10,10 @@ import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { athleteProfiles, users } from "@/db/schema";
 import { getCurrentUser } from "./auth";
+import { CODE_COOKIE } from "./codeCookie";
+import { abgelaufenMeldung, herkunftAusAktionscode, pruefeCode, wendeAktionscodeAn } from "./codeEinloesen";
 import { verarbeiteRegistrierung } from "./empfehlungen";
-import { gibEinladungZurueck, loeseEinladungEin, merkeEinloeser } from "./invites";
+import { gibEinladungZurueck, merkeEinloeser } from "./invites";
 import { ipAus, pruefeUndZaehle, SIGNUP_REGEL } from "./rateLimit";
 
 export type WillkommenState = { fehler?: string };
@@ -46,17 +48,19 @@ export async function schliesseRegistrierungAb(
   // Der Code ist seit dem 09.09.2026 OPTIONAL — die Registrierung ist offen,
   // ein Code bringt nur den Empfehlungsbonus. Ein ungueltiger blockiert
   // trotzdem: wer einen eintippt, will den Bonus, und ihn stillschweigend zu
-  // verschlucken waere die schlechtere Ueberraschung.
-  const code = formData.get("invite")?.toString().trim() ?? "";
+  // verschlucken waere die schlechtere Ueberraschung. Seit dem 04.11.2026
+  // nimmt das Feld auch einen Aktionscode (vom Flyer) — derselbe Weg wie bei
+  // der Registrierung mit Passwort (lib/codeEinloesen.ts).
+  const eingabe = formData.get("invite")?.toString().trim() ?? "";
   let eingeloest: string | null = null;
-  let codeDaten: Awaited<ReturnType<typeof loeseEinladungEin>> = null;
-  if (code) {
-    codeDaten = await loeseEinladungEin(code);
-    if (!codeDaten) {
-      return { fehler: "Dieser Einladungscode ist ungültig oder schon benutzt. Du kannst auch ohne Code weitermachen — lass das Feld einfach leer." };
-    }
-    eingeloest = code;
+  const code = await pruefeCode(eingabe);
+  if (code.art === "abgelaufen") return { fehler: abgelaufenMeldung(code.aktion) };
+  if (code.art === "ungueltig") {
+    return { fehler: "Dieser Einladungscode ist ungültig oder schon benutzt. Du kannst auch ohne Code weitermachen — lass das Feld einfach leer." };
   }
+  const codeDaten = code.art === "einladung" ? code.daten : null;
+  const aktion = code.art === "aktion" ? code.aktion : null;
+  if (codeDaten) eingeloest = eingabe;
 
   try {
     // Die UUID kommt aus der Supabase-Sitzung — beide Seiten fuehren damit
@@ -76,12 +80,14 @@ export async function schliesseRegistrierungAb(
         geworbenerId: user.sub,
       });
     }
+    // Ein Aktionscode setzt die Probezeit auf seine Tage. Wirft nie.
+    if (aktion) await wendeAktionscodeAn(user.sub, aktion);
     // Woher das Konto kam — dieselbe Stelle wie bei der E-Mail-Registrierung
     // (app/api/auth/signup/route.ts). Wirft nie.
     const { herkunftAusCookie, legeHerkunftAn, vergissHerkunftCookie } = await import("./marketing/herkunftRepo");
     await legeHerkunftAn({
       userId: user.sub,
-      herkunft: await herkunftAusCookie(),
+      herkunft: (await herkunftAusCookie()) ?? (aktion ? herkunftAusAktionscode(aktion) : null),
       selbstauskunft: formData.get("quelle")?.toString(),
       selbstauskunftText: formData.get("quelleText")?.toString(),
       empfohlen: Boolean(codeDaten),
@@ -89,6 +95,13 @@ export async function schliesseRegistrierungAb(
       userAgent: kopf.get("user-agent"),
     });
     await vergissHerkunftCookie();
+    // Der Code aus /login (lib/codeCookie.ts) hat seinen Zweck erfuellt; sonst
+    // laeuft er nach einer Stunde ab.
+    try {
+      (await (await import("next/headers")).cookies()).delete(CODE_COOKIE);
+    } catch {
+      // In einer Server Action schreibbar; nur ein Test ohne Anfrage landet hier.
+    }
   } catch (err) {
     console.error("Konto aus OAuth anlegen fehlgeschlagen:", err);
     if (eingeloest) await gibEinladungZurueck(eingeloest);

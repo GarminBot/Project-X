@@ -11,7 +11,16 @@ const eingabe =
 const knopfPrimaer =
   "knopf w-full";
 
-export default function WillkommenForm({ codeNoetig, werbePlattform = null }: { codeNoetig: boolean; werbePlattform?: string | null }) {
+export default function WillkommenForm({
+  codeNoetig,
+  codeVorgabe = null,
+  werbePlattform = null,
+}: {
+  codeNoetig: boolean;
+  /** Der Code, der auf /login schon im Feld stand (lib/codeCookie.ts). */
+  codeVorgabe?: string | null;
+  werbePlattform?: string | null;
+}) {
   const [state, action, busy] = useActionState<WillkommenState, FormData>(schliesseRegistrierungAb, {});
 
   return (
@@ -21,8 +30,16 @@ export default function WillkommenForm({ codeNoetig, werbePlattform = null }: { 
           konnte keinen Empfehlungscode eingeben. Jetzt immer, Pflicht nur mit
           Schranke. */}
       <label className="block">
-        <span className="mb-1 block text-[12.5px] text-muted">{codeNoetig ? "Einladungscode" : "Einladungscode (freiwillig)"}</span>
-        <input name="invite" autoCapitalize="characters" autoComplete="off" spellCheck={false} required={codeNoetig} className={eingabe} />
+        <span className="mb-1 block text-[12.5px] text-muted">{codeNoetig ? "Einladungscode" : "Einladungs- oder Aktionscode (freiwillig)"}</span>
+        <input
+          name="invite"
+          defaultValue={codeVorgabe ?? ""}
+          autoCapitalize="characters"
+          autoComplete="off"
+          spellCheck={false}
+          required={codeNoetig}
+          className={eingabe}
+        />
       </label>
       <HerkunftFelder werbePlattform={werbePlattform} />
       {state.fehler && <Hinweis art="gefahr">{state.fehler}</Hinweis>}

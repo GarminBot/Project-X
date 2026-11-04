@@ -53,6 +53,7 @@ export function LoginFormular({
   mailAktiv,
   fehler,
   einladung,
+  aktionsTage = null,
   startInRegistrierung = false,
   startImCode = false,
   werbePlattform = null,
@@ -61,6 +62,11 @@ export function LoginFormular({
   fehler: string | null;
   /** Aus dem Link der Einladungsmail — ist er da, geht es direkt zur Registrierung. */
   einladung?: string | null;
+  /**
+   * Ist der Code im Link ein gueltiger Aktionscode (QR-Code eines Flyers,
+   * lib/aktionscodes.ts), die Probezeit damit INSGESAMT — sonst null.
+   */
+  aktionsTage?: number | null;
   /**
    * Aus /login?neu=1 — der Hauptknopf der Startseite fuehrt hierher.
    *
@@ -347,10 +353,12 @@ export function LoginFormular({
             )}
             {mode === "signup" && (
               <Feld
-                label="Einladungscode (freiwillig)"
+                label="Einladungs- oder Aktionscode (freiwillig)"
                 hilfe={
                   einladung && invite === einladung
-                    ? "aus deiner Einladung übernommen — du bekommst 30 Tage extra"
+                    ? aktionsTage
+                      ? `Aktionscode übernommen — du testest ${aktionsTage} Tage gratis`
+                      : "aus deiner Einladung übernommen — du bekommst 30 Tage extra"
                     : "hast du einen von einem Freund? Dann gibt es 30 Probetage extra"
                 }
               >
@@ -453,7 +461,12 @@ export function LoginFormular({
                 oder
                 <span className="h-px flex-1 border-t border-hairline" aria-hidden="true" />
               </div>
-              <a href="/api/auth/google" className={knopfLeise}>
+              {/* Ein Code im Feld kommt ueber Google mit (lib/codeCookie.ts) —
+                  sonst ginge der Code vom Flyer genau hier verloren. */}
+              <a
+                href={mode === "signup" && invite.trim() ? `/api/auth/google?code=${encodeURIComponent(invite.trim())}` : "/api/auth/google"}
+                className={knopfLeise}
+              >
                 Mit Google anmelden
               </a>
               {/* Dieser Satz war die letzte Stelle, die nach dem Abschalten
@@ -463,7 +476,9 @@ export function LoginFormular({
                   einen Bonus an; damit darf er immer stehen. */}
               {mode === "signup" && (
                 <p className="mt-2 text-[12px] text-faint">
-                  Einen Einladungscode kannst du danach eintragen — er bringt 30 Probetage extra.
+                  {invite.trim()
+                    ? `Dein Code ${invite.trim()} kommt mit.`
+                    : "Einen Einladungscode kannst du danach eintragen — er bringt 30 Probetage extra."}
                 </p>
               )}
             </>

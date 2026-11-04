@@ -1,9 +1,11 @@
 import { db } from "@/db";
 import { athleteProfiles, users } from "@/db/schema";
+import type { Aktionscode } from "@/lib/aktionscodes";
 import { findUserByEmail } from "@/lib/auth";
+import { abgelaufenMeldung, herkunftAusAktionscode, pruefeCode, wendeAktionscodeAn } from "@/lib/codeEinloesen";
 import { verarbeiteRegistrierung } from "@/lib/empfehlungen";
 import { herkunftAusCookie, legeHerkunftAn, vergissHerkunftCookie } from "@/lib/marketing/herkunftRepo";
-import { gibEinladungZurueck, loeseEinladungEin, merkeEinloeser } from "@/lib/invites";
+import { gibEinladungZurueck, merkeEinloeser, type EingeloesterCode } from "@/lib/invites";
 import { bestaetigungsLink, bestaetigungsMail, kontoBestehtMail, mailVersandKonfiguriert, sendeMail } from "@/lib/mail";
 import { SIGNUP_ADRESSE_REGEL, SIGNUP_REGEL, ipAus, pruefeUndZaehle } from "@/lib/rateLimit";
 import { SignupSchema } from "@/lib/signupSchema";
@@ -93,16 +95,26 @@ export async function POST(req: Request) {
     // Ein UNGUELTIGER Code blockiert bewusst: wer einen eintippt, will den
     // Bonus. Ihn stillschweigend zu verschlucken waere die schlechtere
     // Ueberraschung — die Meldung nennt deshalb den Ausweg.
-    let codeDaten: Awaited<ReturnType<typeof loeseEinladungEin>> = null;
-    if (invite) {
-      codeDaten = await loeseEinladungEin(invite);
-      if (!codeDaten) {
-        return Response.json(
-          { error: "Dieser Einladungscode ist ungültig oder schon benutzt. Du kannst dich auch ohne Code registrieren — lass das Feld einfach leer." },
-          { status: 403 },
-        );
-      }
-      eingeloest = invite;
+    //
+    // Dasselbe Feld nimmt seit dem 04.11.2026 auch einen Aktionscode (ein Code
+    // fuer viele, vom Flyer; lib/aktionscodes.ts). Welcher es ist, entscheidet
+    // pruefeCode — derselbe Weg wie bei der Anmeldung ueber Google.
+    let codeDaten: EingeloesterCode | null = null;
+    let aktion: Aktionscode | null = null;
+    const code = await pruefeCode(invite);
+    if (code.art === "abgelaufen") {
+      return Response.json({ error: abgelaufenMeldung(code.aktion) }, { status: 403 });
+    }
+    if (code.art === "ungueltig") {
+      return Response.json(
+        { error: "Dieser Einladungscode ist ungültig oder schon benutzt. Du kannst dich auch ohne Code registrieren — lass das Feld einfach leer." },
+        { status: 403 },
+      );
+    }
+    if (code.art === "aktion") aktion = code.aktion;
+    if (code.art === "einladung") {
+      codeDaten = code.daten;
+      eingeloest = invite ?? null;
     }
 
     // ── BEKANNT UND BESTAETIGT ────────────────────────────────────────────
@@ -172,12 +184,16 @@ export async function POST(req: Request) {
       });
     }
 
+    // Ein Aktionscode setzt die Probezeit auf seine Tage. Wirft nie.
+    if (aktion) await wendeAktionscodeAn(user.id, aktion);
+
     // Woher das Konto kam (lib/marketing/herkunftRepo.ts). Wirft nie — an der
     // Messung darf keine Registrierung scheitern. Scheitert unten die Mail,
-    // loescht loescheKontoUeberall die Zeile mit dem Konto (cascade).
+    // loescht loescheKontoUeberall die Zeile mit dem Konto (cascade). Ohne
+    // Cookie zaehlt ein Aktionscode zur Kampagne seines Flyers.
     await legeHerkunftAn({
       userId: user.id,
-      herkunft: await herkunftAusCookie(),
+      herkunft: (await herkunftAusCookie()) ?? (aktion ? herkunftAusAktionscode(aktion) : null),
       selbstauskunft: quelle,
       selbstauskunftText: quelleText,
       empfohlen: Boolean(codeDaten),

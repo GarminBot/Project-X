@@ -25,7 +25,8 @@ test("Signup: keine Sackgasse fuer unbestaetigte Konten, und kein Adressverzeich
   //     bleibt also noetig.
   const bekannt = t.indexOf("const bekannt = await findUserByEmail(email);");
   const resend = t.indexOf("neuerBestaetigungsToken(email, password, name)");
-  const einloesung = t.indexOf("await loeseEinladungEin(invite)");
+  // Seit dem 04.11.2026 loest pruefeCode den Einladungscode ein (lib/codeEinloesen.ts).
+  const einloesung = t.indexOf("await pruefeCode(invite)");
   assert.ok(bekannt > 0 && resend > 0 && einloesung > 0, "eine der drei Stellen fehlt");
   assert.ok(bekannt < einloesung, "die Adresse wird erst NACH der Code-Einloesung nachgeschlagen — Sackgasse");
   assert.ok(resend < einloesung, "der neue Link wird erst NACH der Code-Einloesung verschickt — Sackgasse");

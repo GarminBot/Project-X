@@ -168,15 +168,38 @@ const USP_HTML = uspPunkte
 const ORT_ALLE = wert("ort");
 // Mit der echten Regel der App nachgerechnet (herkunft.ts ist ohne Importe), nicht nachgebaut.
 const { kontaktAus, kanalAusKontakt } = await import(pathToFileURL(path.join(WEB, "lib/marketing/herkunft.ts")).href);
+// Aktionscodes aus der App (ebenfalls ohne Importe): Code, Tage, Gültigkeit
+// und Kampagne stehen dort, nicht im Flyer — sonst verspricht der Druck etwas,
+// das die Registrierung nicht kennt.
+const { aktionscodeLage, gueltigBisText } = await import(pathToFileURL(path.join(WEB, "lib/aktionscodes.ts")).href);
 const QR_RUHEZONE = 4; // Module, wie die Norm sie verlangt
+// Die App läuft seit dem Wechsel (09.10.2026) unter app.sniixx.com. Ein
+// gedruckter Code bleibt jahrelang stehen — darum fest und nicht aus einer
+// Umgebungsvariable, die am Rechner des Druckenden anders heissen kann.
+const APP_ADRESSE = "https://app.sniixx.com";
 
-/** Adresse, Kanal und Zeichnung des QR-Codes für einen Verteilort. */
-async function qrFuer(ort) {
+/**
+ * Adresse, Kanal und Zeichnung des QR-Codes für einen Verteilort. Mit einem
+ * Aktionscode führt er direkt zur Registrierung, der Code steht dort schon im
+ * Feld (/login?einladung=…, app/login/page.tsx); sonst auf die Website.
+ */
+async function qrFuer(ort, aktion = null) {
   if (ort !== undefined && !/^[a-z0-9-]{2,50}$/.test(ort)) throw new Error(`Ort „${ort}“: nur a-z, 0-9 und Bindestrich (z. B. social-run-bern)`);
-  const ziel = new URL("https://sniixx.com/");
-  ziel.searchParams.set("utm_source", "runclub");
-  ziel.searchParams.set("utm_medium", "flyer");
-  ziel.searchParams.set("utm_campaign", ort ? `flyer-${ort}` : "flyer-a5");
+  const kampagne = ort ? `flyer-${ort}` : "flyer-a5";
+  let ziel;
+  if (aktion) {
+    if (aktion.kampagne.utm_campaign !== kampagne) {
+      throw new Error(`Aktionscode ${aktion.code} gehört zur Kampagne „${aktion.kampagne.utm_campaign}“, der Flyer zu „${kampagne}“ (web/lib/aktionscodes.ts, entwuerfe.json „ort“)`);
+    }
+    ziel = new URL(`${APP_ADRESSE}/login`);
+    ziel.searchParams.set("einladung", aktion.code);
+    for (const [k, v] of Object.entries(aktion.kampagne)) ziel.searchParams.set(k, v);
+  } else {
+    ziel = new URL("https://sniixx.com/");
+    ziel.searchParams.set("utm_source", "runclub");
+    ziel.searchParams.set("utm_medium", "flyer");
+    ziel.searchParams.set("utm_campaign", kampagne);
+  }
   const adresse = ziel.href;
   const kanal = kanalAusKontakt(kontaktAus(ziel.searchParams, new Date()));
   if (kanal !== "runclub") throw new Error(`QR-Adresse landet im Kanal „${kanal}“ statt „runclub“ — web/lib/marketing/herkunft.ts geändert?`);
@@ -226,7 +249,25 @@ const BAUSTEINE = {
   ),
 };
 
-function baue(entwurf, qr) {
+/**
+ * Der Aktionscode eines Flyers ("aktionscode" in entwuerfe.json) — aus der
+ * Liste der App. Tage und Gültigkeit stehen nur dort; ein abgelaufener oder
+ * unbekannter Code bricht den Druck ab, statt ein leeres Versprechen zu drucken.
+ */
+function aktionFuer(entwurf) {
+  const code = entwurf.texte?.aktionscode;
+  if (!code) return null;
+  for (const k of ["aktion_tage", "aktion_bis"]) {
+    if (entwurf.texte[k] !== undefined) throw new Error(`${entwurf.id}: „${k}“ kommt aus web/lib/aktionscodes.ts, nicht aus entwuerfe.json`);
+  }
+  const lage = aktionscodeLage(code, new Date());
+  if (!lage) throw new Error(`${entwurf.id}: Aktionscode „${code}“ gibt es in web/lib/aktionscodes.ts nicht`);
+  if (lage.aktion.code !== code) throw new Error(`${entwurf.id}: Aktionscode „${code}“ so schreiben, wie er gilt: ${lage.aktion.code}`);
+  if (!lage.gueltig) throw new Error(`${entwurf.id}: Aktionscode ${code} galt nur bis ${lage.aktion.gueltigBis} — so nicht drucken`);
+  return lage.aktion;
+}
+
+function baue(entwurf, qr, aktion = null) {
   const vorne = lies(path.join(FLYER, entwurf.vorderseite));
   // Eine eigene Rückseite je Flyer ist möglich ("rueckseite" in entwuerfe.json).
   const hinten = lies(path.join(FLYER, entwurf.rueckseite ?? "rueckseite.html"));
@@ -249,7 +290,10 @@ function baue(entwurf, qr) {
   // Übertitel und Zeile oben auf der Rückseite sind der Kicker der Startseite,
   // ausser ein Flyer bringt eigene mit ("kicker", "claim" — beim Chlauslauf
   // „Personal Coaching aus dem Aargau“, Fynn 04.11.2026).
-  const alle = { ...BAUSTEINE, kicker: BAUSTEINE.hero_kicker, claim: BAUSTEINE.hero_kicker, qr: qr.svg, ...texte };
+  const ausAktion = aktion
+    ? { aktion_tage: String(aktion.gesamtTage), aktion_bis: esc(gueltigBisText(aktion)).split(" ").join("&nbsp;") }
+    : {};
+  const alle = { ...BAUSTEINE, kicker: BAUSTEINE.hero_kicker, claim: BAUSTEINE.hero_kicker, qr: qr.svg, ...texte, ...ausAktion };
   // Zwei Durchgänge: ein Baustein wie hero_knopf trägt selbst {{probezeit_tage}}.
   html = fuelle(fuelle(html, alle), alle);
   const rest = /\{\{[^}]*\}\}/.exec(html);
@@ -443,9 +487,10 @@ const beschnittPx = (BESCHNITT_MM * 96) / 25.4;
 const vorschauBilder = [];
 
 for (const e of entwuerfe) {
-  const qrZiel = await qrFuer(e.ort ?? ORT_ALLE);
+  const aktion = aktionFuer(e);
+  const qrZiel = await qrFuer(e.ort ?? ORT_ALLE, aktion);
   e.qrZiel = qrZiel;
-  const html = baue(e, qrZiel);
+  const html = baue(e, qrZiel, aktion);
   const htmlPfad = path.join(AUSGABE, `${e.id}.html`);
   writeFileSync(htmlPfad, html);
 
@@ -513,6 +558,14 @@ for (const e of entwuerfe) {
         } catch {}
         const sollKampagne = `flyer-${e.ort ?? ORT_ALLE ?? "a5"}`;
         if (kampagne !== sollKampagne) fehler.push(`${e.id}: QR-Kampagne „${kampagne}“ statt „${sollKampagne}“ (entwuerfe.json „ort“)`);
+        // Mit Aktionscode: der Code im gelesenen Link ist der gedruckte.
+        if (aktion) {
+          let mitgegeben = null;
+          try {
+            mitgegeben = new URL(gelesen).searchParams.get("einladung");
+          } catch {}
+          if (mitgegeben !== aktion.code) fehler.push(`${e.id}: QR-Code bringt den Code „${mitgegeben}“ mit statt „${aktion.code}“`);
+        }
         e.qr = { codeMm: Math.round(codeMm * 10) / 10, modulMm: Math.round(modulMm * 100) / 100, gelesen };
       }
       e.messung = m;

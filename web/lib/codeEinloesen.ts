@@ -1,0 +1,90 @@
+// Ein Code bei der Registrierung — EIN Weg für beide Eingänge:
+// app/api/auth/signup/route.ts (mit Passwort) und lib/willkommenAction.ts
+// (über Google). Wer daneben einen dritten Eingang baut, nimmt dieselben
+// zwei Schritte: pruefeCode VOR dem Anlegen, wendeAktionscodeAn DANACH.
+//
+// Zwei Arten Code teilen sich ein Feld:
+//   Einladungscode (lib/invites.ts) — einmalig, gehört einem Werber, wird hier
+//     atomar reserviert und bei einem späteren Fehlschlag wieder freigegeben.
+//   Aktionscode (lib/aktionscodes.ts) — einer für viele, auf einem Flyer;
+//     nichts zu reservieren, nur gültig oder abgelaufen.
+import { eq, inArray, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { athleteProfiles, marketingHerkunft } from "@/db/schema";
+import { AKTIONSCODES, aktionscodeLage, bonusTageFuer, gueltigBisText, type Aktionscode } from "./aktionscodes";
+import { loeseEinladungEin, type EingeloesterCode } from "./invites";
+import { kontaktAus, type Herkunft } from "./marketing/herkunft";
+import { probezeitRegel } from "./probezeit";
+
+export type GepruefterCode =
+  | { art: "keiner" }
+  | { art: "einladung"; daten: EingeloesterCode }
+  | { art: "aktion"; aktion: Aktionscode }
+  | { art: "abgelaufen"; aktion: Aktionscode }
+  | { art: "ungueltig" };
+
+/**
+ * Vor dem Anlegen: was für ein Code ist es, und gilt er? Ein Einladungscode
+ * ist danach eingelöst (atomar) — scheitert die Registrierung, gibt der
+ * Aufrufer ihn mit gibEinladungZurueck frei, wie bisher.
+ */
+export async function pruefeCode(eingabe: string | null | undefined, jetzt: Date = new Date()): Promise<GepruefterCode> {
+  const roh = (eingabe ?? "").trim();
+  if (!roh) return { art: "keiner" };
+  // Zuerst die Aktionscodes: sie stehen im Code, nicht in der Datenbank, und
+  // ein Aktionscode darf nie als Einladung verbraucht werden.
+  const lage = aktionscodeLage(roh, jetzt);
+  if (lage) return lage.gueltig ? { art: "aktion", aktion: lage.aktion } : { art: "abgelaufen", aktion: lage.aktion };
+  const daten = await loeseEinladungEin(roh);
+  return daten ? { art: "einladung", daten } : { art: "ungueltig" };
+}
+
+/** Die Meldung für einen abgelaufenen Aktionscode — sie sagt, bis wann er galt. */
+export function abgelaufenMeldung(aktion: Aktionscode): string {
+  return `Der Code ${aktion.code} galt bis ${gueltigBisText(aktion)}. Du kannst dich auch ohne Code registrieren — lass das Feld einfach leer.`;
+}
+
+/**
+ * Nach dem Anlegen: die Probezeit auf die Tage des Aktionscodes bringen.
+ * Gerechnet mit der Regel, die für dieses Konto gilt (registriert = jetzt),
+ * also nie mehr als versprochen und nie weniger. WIRFT NIE — das Konto steht
+ * bereits, ein Fehler hier darf die Registrierung nicht scheitern lassen.
+ */
+export async function wendeAktionscodeAn(userId: string, aktion: Aktionscode, jetzt: Date = new Date()): Promise<number> {
+  try {
+    const bonus = bonusTageFuer(aktion, probezeitRegel({ registriertAm: jetzt }).tage);
+    if (bonus > 0) {
+      await db.update(athleteProfiles).set({ probezeitBonusTage: bonus }).where(eq(athleteProfiles.userId, userId));
+    }
+    return bonus;
+  } catch (err) {
+    console.error(`[Aktionscode] Bonus fuer ${userId} nicht gesetzt:`, err);
+    return 0;
+  }
+}
+
+/**
+ * Die Herkunft eines Aktionscodes: dieselben Kampagnen-Parameter wie im
+ * QR-Code. Wer den Code eintippt statt zu scannen, zählt damit zur selben
+ * Kampagne. Nur als Ersatz, wenn kein Cookie eine Herkunft mitbringt.
+ */
+export function herkunftAusAktionscode(aktion: Aktionscode, jetzt: Date = new Date()): Herkunft | null {
+  const k = kontaktAus(new URLSearchParams(aktion.kampagne), jetzt);
+  return k ? { erster: k, letzter: k } : null;
+}
+
+/** Wie viele Konten über die Kampagne eines Aktionscodes kamen — für /admin. */
+export async function zaehleAktionscodeAnmeldungen(): Promise<Map<string, number>> {
+  const kampagnen = AKTIONSCODES.map((a) => a.kampagne.utm_campaign);
+  const zahl = new Map<string, number>(AKTIONSCODES.map((a) => [a.code, 0]));
+  if (kampagnen.length === 0) return zahl;
+  const zeilen = await db
+    .select({ kampagne: marketingHerkunft.kampagne, n: sql<number>`count(*)` })
+    .from(marketingHerkunft)
+    .where(inArray(marketingHerkunft.kampagne, kampagnen))
+    .groupBy(marketingHerkunft.kampagne);
+  for (const a of AKTIONSCODES) {
+    zahl.set(a.code, Number(zeilen.find((z) => z.kampagne === a.kampagne.utm_campaign)?.n ?? 0));
+  }
+  return zahl;
+}

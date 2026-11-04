@@ -22,6 +22,8 @@ import { gesamtlage, NOTBREMSE_USD } from "@/lib/budget";
 import { probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
 import { einrichtungsStand } from "@/lib/einrichten";
 import { listeEinladungen } from "@/lib/invites";
+import { AKTIONSCODES, gueltigBisText } from "@/lib/aktionscodes";
+import { zaehleAktionscodeAnmeldungen } from "@/lib/codeEinloesen";
 import { ladeNaechsteClubLaeufe, ladeRunclubsFuerAdmin } from "@/lib/runclubRepo";
 import { zaehleVideoAenderungen } from "@/lib/uebungVideoRepo";
 import { todayIsoZurich } from "@/lib/time";
@@ -107,7 +109,7 @@ export default async function AdminDashboard({
 
   const heute = todayIsoZurich();
   const start = monatsStart();
-  const [konten, kostenJeKonto, gesamt, vormonat, einladungen, clubs, taktPuls, videos] = await Promise.all([
+  const [konten, kostenJeKonto, gesamt, vormonat, einladungen, clubs, taktPuls, videos, aktionsAnmeldungen] = await Promise.all([
     ladeKontenFuerAdmin(),
     leseKostenJeKonto(),
     gesamtlage(),
@@ -117,6 +119,7 @@ export default async function AdminDashboard({
     lesePuls("tick-extern"),
     // Scheitert die Zaehlung, bleibt die Seite stehen und die Kachel sagt es.
     zaehleVideoAenderungen().catch(() => null),
+    zaehleAktionscodeAnmeldungen().catch(() => null),
   ]);
   const naechsteLaeufe = await ladeNaechsteClubLaeufe(
     clubs.map((c) => c.id),
@@ -471,6 +474,27 @@ export default async function AdminDashboard({
                 ))}
               </ul>
             </details>
+          )}
+          {/* Aktionscodes (lib/aktionscodes.ts): einer für viele, auf einem
+              Flyer. Gezählt über die Kampagne — auch wer den QR-Code scannt
+              und den Code dann löscht, zählt mit. */}
+          {AKTIONSCODES.length > 0 && (
+            <div className="mt-3 border-t border-hairline pt-2.5">
+              <p className="text-[12.5px] font-semibold text-ink">Aktionscodes</p>
+              <ul className="mt-1 space-y-0.5">
+                {AKTIONSCODES.map((a) => (
+                  <li key={a.code} className="flex flex-wrap items-baseline gap-x-3 text-[12.5px]">
+                    <span className="font-[family-name:var(--font-mono)] font-medium text-ink">{a.code}</span>
+                    <span className="text-muted">
+                      {a.gesamtTage} Tage, gültig bis {gueltigBisText(a)}
+                    </span>
+                    <span className="text-muted">
+                      {aktionsAnmeldungen ? `${aktionsAnmeldungen.get(a.code) ?? 0} Anmeldungen über die Kampagne` : "Anmeldungen nicht lesbar"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
         </section>
 

@@ -98,7 +98,8 @@ test("eine bekannte Adresse verbrennt nie einen Einladungscode", () => {
   const src = code("app/api/auth/signup/route.ts");
   const nachschlagen = src.indexOf("const bekannt = await findUserByEmail(email);");
   const neuversand = src.indexOf("neuerBestaetigungsToken(email, password, name)");
-  const einloesen = src.indexOf("await loeseEinladungEin(invite)");
+  // Seit dem 04.11.2026 loest pruefeCode den Einladungscode ein (lib/codeEinloesen.ts).
+  const einloesen = src.indexOf("await pruefeCode(invite)");
   const bekanntDanach = src.indexOf("if (bekannt) {", einloesen);
 
   // Jeden Anker absichern, BEVOR verglichen wird. Ohne das wird ein

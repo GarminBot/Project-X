@@ -366,7 +366,7 @@ test("alle Zugangs-Pfade laufen ueber die gemeinsame Schicht", async (t) => {
     const signup = QUELLEN.find((q) => q.datei === "app/api/auth/signup/route.ts");
     assert.ok(!/auth\.signUp\(/.test(signup.text), "signUp umgeht die Einladungsschranke");
     assert.match(signup.text, /legeKontoAn\(/);
-    const iCode = signup.text.indexOf("loeseEinladungEin(");
+    const iCode = signup.text.indexOf("pruefeCode("); // loest den Code ein, lib/codeEinloesen.ts
     const iKonto = signup.text.indexOf("legeKontoAn(");
     assert.ok(iCode > 0 && iKonto > iCode, "Der Einladungscode muss VOR dem Anlegen geprueft werden");
   });
@@ -469,7 +469,7 @@ test("die Einladungsschranke gilt auch fuer Google", async (t) => {
 
   await t.test("das Konto entsteht nur nach geprueftem Code", () => {
     assert.ok(action, "lib/willkommenAction.ts fehlt");
-    const iCode = action.text.indexOf("loeseEinladungEin(");
+    const iCode = action.text.indexOf("pruefeCode("); // loest den Code ein, lib/codeEinloesen.ts
     const iKonto = action.text.indexOf("db.insert(users)");
     assert.ok(iCode > 0 && iKonto > iCode, "Der Code muss VOR dem Anlegen geprueft werden");
   });

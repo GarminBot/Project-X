@@ -4,11 +4,14 @@
 // bei uns gehoert. Die Seite ruft bewusst NICHT requireExistingUser — genau
 // das waere hier eine Endlosschleife: es gibt ja noch keine Zeile in
 // public.users, und die Funktion wuerde abmelden.
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
+import { aktionscodeLage } from "@/lib/aktionscodes";
 import { getCurrentUser } from "@/lib/auth";
+import { CODE_COOKIE, normalisiereCookieCode } from "@/lib/codeCookie";
 import WillkommenForm from "@/components/WillkommenForm";
 import { einwilligungsPlattform } from "@/lib/marketing/herkunft";
 import { herkunftAusCookie } from "@/lib/marketing/herkunftRepo";
@@ -24,6 +27,12 @@ export default async function WillkommenPage() {
   const [vorhanden] = await db.select({ id: users.id }).from(users).where(eq(users.id, user.sub)).limit(1);
   if (vorhanden) redirect("/");
 
+  // Ein Code, der vor „Mit Google anmelden“ im Feld auf /login stand (vom
+  // QR-Code eines Flyers oder aus einer Einladung), kommt per Cookie mit
+  // (lib/codeCookie.ts) und steht hier schon im Feld.
+  const codeVorgabe = normalisiereCookieCode((await cookies()).get(CODE_COOKIE)?.value) || null;
+  const aktion = codeVorgabe ? aktionscodeLage(codeVorgabe) : null;
+
   return (
     <div className="mx-auto flex min-h-[70vh] w-full max-w-sm flex-col justify-center">
       <header>
@@ -33,11 +42,12 @@ export default async function WillkommenPage() {
         </h1>
         <p className="mt-2 text-[13.5px] leading-relaxed text-muted">
           Angemeldet als <span className="text-ink">{user.email}</span>.{" "}
-          Hast du einen Einladungscode von einem Freund, trag ihn ein — dann bekommst du zusätzliche
-          Probetage. Ohne Code geht es genauso weiter.
+          {aktion?.gueltig
+            ? `Dein Code ${aktion.aktion.code} ist eingetragen — du testest ${aktion.aktion.gesamtTage} Tage gratis.`
+            : "Hast du einen Einladungscode von einem Freund, trag ihn ein — dann bekommst du zusätzliche Probetage. Ohne Code geht es genauso weiter."}
         </p>
       </header>
-      <WillkommenForm codeNoetig={false} werbePlattform={einwilligungsPlattform(await herkunftAusCookie())} />
+      <WillkommenForm codeNoetig={false} codeVorgabe={codeVorgabe} werbePlattform={einwilligungsPlattform(await herkunftAusCookie())} />
     </div>
   );
 }

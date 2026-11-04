@@ -39,6 +39,7 @@
 // Ein Orakel entsteht dabei nicht: die Antwort haengt an der SITZUNG des
 // Aufrufers, nicht an einer Adresse. Wer keine hat, sieht das normale
 // Formular — unabhaengig davon, welches Konto er meint.
+import { aktionscodeLage } from "@/lib/aktionscodes";
 import { mailVersandKonfiguriert } from "@/lib/mail";
 import { fehltDerCode } from "@/lib/supabase/mfa";
 import { LoginFormular } from "@/components/LoginFormular";
@@ -59,6 +60,10 @@ export default async function LoginPage({
   // beschnitten, damit aus der Adresszeile kein beliebiger Text ins Feld
   // wandert; geprueft wird der Code ohnehin erst beim Absenden auf dem Server.
   const codeAusLink = (einladung ?? "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40);
+  // Ein Aktionscode im Link (QR-Code eines Flyers, lib/aktionscodes.ts) sagt,
+  // wie lange die Probezeit damit dauert — sonst stuende dort „30 Tage extra“,
+  // was nur fuer eine Einladung stimmt.
+  const aktion = codeAusLink ? aktionscodeLage(codeAusLink) : null;
 
   // Nur wenn die Sitzung WIRKLICH bloss den zweiten Schritt vermisst. Sonst
   // saesse jemand vor einem Code-Feld, das seine Anmeldung nicht abschliessen
@@ -74,6 +79,7 @@ export default async function LoginPage({
       mailAktiv={mailVersandKonfiguriert()}
       fehler={fehler ?? null}
       einladung={codeAusLink || null}
+      aktionsTage={aktion?.gueltig ? aktion.aktion.gesamtTage : null}
       startInRegistrierung={neu === "1"}
       startImCode={startImCode}
       werbePlattform={werbePlattform}
