@@ -1,39 +1,29 @@
 <!--
-  Vorderseite Chlauslauf: die Signalrot-Seite für das Päckli am 45. Chlauslauf
-  Niederrohrdorf (Sa 5.12.2026, TSR Rohrdorferberg; Angaben von chlauslauf.ch,
-  nachgesehen am 31.10.2026). Fynn: „sympathischen eindruck mit der verbindung
-  zur region … persönliche betreuung in der installation und in der fütterung
-  des skeletts. dies kann mehr wert sein als ein zusatzrabatt“.
-  Ohne unsere Namen (Fynn, 31.10.: „Uns muss man nicht mit namen erwähnen:
-  aber dass man zusammen alles verbinden kann soll drauf“). Was im Gespräch
-  eingerichtet wird, steht so auf der Website (content/start/einrichtung.md:
-  „Ziele, feste Termine, Uhr und Messenger“); den Kalender nennt auch der
-  Signalrot-Flyer. Kicker, Schlagzeile, Satz darunter und Schriftgrösse stehen
-  in entwuerfe.json ("texte").
+  Vorderseite Chlauslauf: fürs Päckli am 45. Chlauslauf Niederrohrdorf
+  (Sa 5.12.2026, TSR Rohrdorferberg). Am 04.11.2026 neu gestaltet (Fynn:
+  „man sieht zu wenig dass es personal coaching isch“, Slogans mit Sniixx,
+  „noch etwas cooler“), aus drei Entwürfen «B» mit Foto B3 gewählt, danach:
+  kein Balken oben rechts, keine Zeile zum Lauf, «30 Tage gratis» nur
+  einmal, Personal Coaching gross, Logo freistehend. Die ältere Fassung
+  («Viel Spass am Chlauslauf!») steht in der Git-Geschichte.
+  Foto, Schlagzeile, Satz darunter, Code und Tage stehen in entwuerfe.json
+  ("texte"); die Quelle des Fotos in druck/bilder/QUELLEN.md.
 -->
-<section class="seite vorderseite signal rot chlaus" data-seite="vorne" style="--titel-groesse: {{titel_groesse}}">
+<section class="seite vorderseite rot chlaus" data-seite="vorne">
+  <div class="foto" style="--foto-lage: {{foto_lage}}"><img src="{{foto}}" data-bild="{{foto_name}}" alt="" /></div>
   <svg class="grosses-ii" viewBox="0 0 100 100" aria-hidden="true" data-sperre="ii">{{ii_pfade}}</svg>
   <div class="kopf logo">{{zeichen_weiss}}{{wortmarke}}</div>
-  <div class="textblock">
-    <p class="kicker">{{kicker}}</p>
-    <h1 class="schlagzeile">{{titel}}</h1>
-    <p class="unterzeile">{{unterzeile}}</p>
-    <p class="zusammen">Zusammen verbinden wir alles:</p>
-    <ul class="verbinden">
-      <li>
-        <span class="symbol">{{zeichen_uhr}}</span>
-        <div><strong>Uhr und Kalender</strong><span class="was">dein Training, dein Schlaf, deine Termine</span></div>
-      </li>
-      <li>
-        <span class="symbol">{{zeichen_plan}}</span>
-        <div><strong>Ziel und feste Termine</strong><span class="was">dein nächster Lauf, dein Vereinstraining</span></div>
-      </li>
-      <li>
-        <span class="symbol">{{zeichen_chat}}</span>
-        <div><strong>Chat</strong><span class="was">Telegram oder WhatsApp, per Text oder Sprachnachricht</span></div>
-      </li>
-    </ul>
-    <p class="kontakt">Schreib uns an {{kontakt}}, Stichwort «Chlauslauf».</p>
+  <div class="kleber" data-eigener-grund>
+    <span class="zahl">{{aktion_tage}} Tage</span>
+    <span class="wort">gratis</span>
   </div>
-  <p class="aufruf"><span class="knopf">{{hero_knopf}}</span><span class="adresse">sniixx.com</span></p>
+  <div class="text">
+    <p class="etikett">Personal Coaching</p>
+    <h1 class="schlagzeile">{{titel}}</h1>
+    <p class="zweit">{{zweitzeile}}</p>
+  </div>
+  <div class="code">
+    <span class="code-zeile"><small>Dein Code</small><strong>{{aktionscode}}</strong></span>
+    <span class="adresse">sniixx.com</span>
+  </div>
 </section>

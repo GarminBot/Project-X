@@ -224,7 +224,6 @@ const BAUSTEINE = {
       [`usp_${p.zeichen}_text`, esc(p.text)],
     ]),
   ),
-  usp_ohne_zeichen: uspPunkte.map((p) => `<li><h3>${esc(p.titel)}</h3><p>${esc(p.text)}</p></li>`).join(""),
 };
 
 function baue(entwurf, qr) {
@@ -325,12 +324,9 @@ function messeSeite({ BESCHNITT_MM, SICHERHEIT_MM }) {
     }
 
     // Text gegen Sperrflächen: das grosse ii (genau, über die Pfade) und das Handy.
-    // Ausgenommen ist Text in einem Kasten mit eigenem Grund (data-eigener-grund,
-    // z. B. ein Kleber, der absichtlich auf dem ii sitzt): er bleibt lesbar.
     for (const sperre of seite.querySelectorAll("[data-sperre]")) {
       const formen = sperre.tagName.toLowerCase() === "svg" ? [...sperre.querySelectorAll("path")] : null;
-      for (const { el, text, box } of zeilen) {
-        if (el.closest("[data-eigener-grund]")) continue;
+      for (const { text, box } of zeilen) {
         let trifft = false;
         if (formen) {
           for (const f of formen) {

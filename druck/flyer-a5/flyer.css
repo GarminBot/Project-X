@@ -514,70 +514,350 @@ body {
 }
 
 /* ════════════════════════════════════════════════════════════════════════
-   VORDERSEITE · Chlauslauf (Signalrot mit der persönlichen Einrichtung)
-   Das ii etwas kleiner und tiefer, damit über ihm Platz für die Liste
-   bleibt; render.mjs prüft genau über die Pfade, dass kein Text darauf liegt.
+   VORDERSEITE · Chlauslauf (04.11.2026, aus drei Entwürfen «B», Foto B3)
+   Oben ein Lauf-Foto (druck/bilder/QUELLEN.md), unten Signalrot; das ii
+   steht über beidem. «30 Tage gratis» steht nur im Kleber, unten der Code.
+   Fynn: sportliches Lauf-Foto, Personal Coaching gross, Logo freistehend.
    ════════════════════════════════════════════════════════════════════════ */
 
+.chlaus .foto {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(var(--beschnitt) + 104mm);
+  overflow: hidden;
+}
+.chlaus .foto img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: var(--foto-lage, 50% 50%);
+}
+/* Etwas kleiner als auf den anderen Vorderseiten: der Läufer im Foto steht
+   nah am Logo, und das Foto lässt sich nicht weiter verschieben. */
+.chlaus .logo .zeichen {
+  width: 7.2mm;
+  height: 7.2mm;
+}
+.chlaus .logo .wortmarke {
+  height: 5.3mm;
+}
 .chlaus .grosses-ii {
-  width: 170mm;
-  height: 170mm;
-  left: calc(var(--beschnitt) + 27mm);
-  top: calc(var(--beschnitt) + 100mm);
+  position: absolute;
+  width: 150mm;
+  height: 150mm;
+  left: calc(var(--beschnitt) + 46mm);
+  top: calc(var(--beschnitt) + 52mm);
 }
-.chlaus .zusammen {
-  margin-top: 6mm;
-  font-size: 12pt;
-  font-weight: 800;
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-  color: #ffffff;
+.chlaus .grosses-ii path {
+  fill: #ffffff;
 }
-.chlaus .verbinden {
-  margin-top: 3mm;
-  max-width: 96mm;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 2.5mm;
-}
-.chlaus .verbinden li {
-  display: grid;
-  grid-template-columns: 9.5mm 1fr;
-  column-gap: 3mm;
-  align-items: center;
-}
-/* Die Zeichen der USP-Kacheln (UspLeiste.tsx), in Signalrot auf weissem Kreis. */
-.chlaus .symbol {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 9.5mm;
-  height: 9.5mm;
+/* Der Kleber: gedreht wie aufgeklebt. render.mjs misst die Zeilen eines
+   gedrehten Klebers nicht gegeneinander (achsenparallele Kästen). */
+.chlaus .kleber {
+  position: absolute;
+  left: calc(var(--beschnitt) + 103mm);
+  top: calc(var(--beschnitt) + 12mm);
+  width: 33mm;
+  height: 33mm;
   border-radius: 50%;
   background: #ffffff;
   color: var(--signalrot);
+  transform: rotate(-9deg);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
 }
-.chlaus .symbol svg {
-  width: 5.6mm;
-  height: 5.6mm;
-}
-.chlaus .verbinden strong {
-  display: block;
-  font-size: 10pt;
+.chlaus .kleber .zahl {
+  font-size: 19pt;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1;
+  letter-spacing: -0.02em;
+}
+.chlaus .kleber .wort {
+  font-size: 13pt;
+  font-weight: 800;
+  line-height: 1.1;
+}
+.chlaus .text {
+  position: absolute;
+  left: var(--innen);
+  top: calc(var(--beschnitt) + 111mm);
+  width: 84mm;
+}
+.chlaus .etikett {
+  display: inline-block;
+  padding: 2mm 3.6mm 1.8mm;
+  border-radius: 1.6mm;
+  background: #ffffff;
+  color: var(--signalrot);
+  font-size: 13pt;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.chlaus .schlagzeile {
+  margin-top: 4.4mm;
+  font-size: 24pt;
+  line-height: 1;
+  letter-spacing: -0.025em;
   color: #ffffff;
 }
-.chlaus .verbinden .was {
+.chlaus .zweit {
+  margin-top: 2.6mm;
+  font-size: 13.5pt;
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.012em;
+  color: var(--russ);
+}
+/* Unten der Code statt eines zweiten «30 Tage gratis». */
+.chlaus .code {
+  position: absolute;
+  left: var(--innen);
+  bottom: var(--innen);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2.4mm;
+  color: #ffffff;
+}
+.chlaus .code-zeile {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2.2mm;
+  padding: 2mm 3.2mm 1.8mm;
+  border-radius: 2.6mm;
+  background: #ffffff;
+  color: var(--signalrot);
+}
+.chlaus .code-zeile small {
+  font-size: 8pt;
+  font-weight: 600;
+  color: var(--tinte);
+}
+.chlaus .code-zeile strong {
+  font-size: 13pt;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.chlaus .adresse {
+  color: #ffffff;
+}
+
+/* ════════════════════════════════════════════════════════════════════════
+   RÜCKSEITE · Chlauslauf (04.11.2026, Entwurf «A»)
+   Statt sechs gleicher Kacheln: drei Schritte (wie das Angebot
+   funktioniert), die App auf dem Handy und das Angebot als Signalrot-Band
+   mit Code, Preis und QR-Code. Das Handy ragt ins Band. Lesetext mindestens
+   9 pt (Druckerei-Empfehlung für Lesetext).
+   ════════════════════════════════════════════════════════════════════════ */
+
+.chlaus-hinten .kopfzeile {
+  position: absolute;
+  left: var(--innen);
+  right: var(--innen);
+  top: var(--innen);
+  padding-bottom: 3.2mm;
+  border-bottom: 0.35mm solid var(--tinte);
+}
+.chlaus-hinten .claim {
+  font-size: 7.5pt;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.chlaus-hinten .ueberschrift {
+  position: absolute;
+  left: var(--innen);
+  right: var(--innen);
+  top: calc(var(--beschnitt) + 26mm);
+  font-size: 25pt;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.025em;
+}
+/* Das Logo als Wort im Titel (Fynn, 04.11.2026): Grundlinie auf der
+   Grundlinie, „sn“ und „xx“ so hoch wie die Kleinbuchstaben davor. */
+.chlaus-hinten .ueberschrift .wortmarke {
+  display: inline-block;
+  height: 0.74em;
+  width: auto;
+  vertical-align: baseline;
+}
+.chlaus-hinten .schritte {
+  position: absolute;
+  left: var(--innen);
+  right: var(--innen);
+  top: calc(var(--beschnitt) + 41mm);
+  list-style: none;
+  display: grid;
+  grid-template-columns: 1.2fr 1fr 1fr;
+  column-gap: 5mm;
+}
+.chlaus-hinten .schritte li {
+  padding-top: 2.6mm;
+  border-top: 0.35mm solid var(--tinte);
+}
+.chlaus-hinten .nr {
   display: block;
-  margin-top: 0.4mm;
-  font-size: 8.5pt;
-  line-height: 1.35;
+  font-size: 30pt;
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: -0.02em;
+  color: var(--signalrot);
+}
+.chlaus-hinten .schritte h3 {
+  margin-top: 3mm;
+  font-size: 11pt;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+.chlaus-hinten .schritte p {
+  margin-top: 1.4mm;
+  font-size: 9pt;
+  line-height: 1.38;
+  color: var(--grau);
+  text-wrap: pretty;
+}
+/* Das Handy wie auf der Social-Run-Vorderseite, kleiner. */
+.chlaus-hinten .handy {
+  position: absolute;
+  z-index: 2;
+  left: var(--innen);
+  top: calc(var(--beschnitt) + 97mm);
+  width: 50mm;
+  height: 100mm;
+  padding: 1.7mm;
+  border-radius: 7.6mm;
+  background: var(--russ);
+}
+.chlaus-hinten .schirm {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: 6mm;
+  background: var(--papier);
+}
+.chlaus-hinten .schirm img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.chlaus-hinten .demo-hinweis {
+  position: absolute;
+  left: var(--innen);
+  top: calc(var(--beschnitt) + 92.6mm);
+  font-size: 7pt;
+  color: var(--grau);
+}
+.chlaus-hinten .mehr {
+  position: absolute;
+  left: calc(var(--beschnitt) + 69mm);
+  right: var(--innen);
+  top: calc(var(--beschnitt) + 97mm);
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4mm;
+}
+.chlaus-hinten .mehr strong {
+  display: block;
+  font-size: 10.5pt;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+.chlaus-hinten .mehr span {
+  display: block;
+  margin-top: 1mm;
+  font-size: 9pt;
+  line-height: 1.38;
+  color: var(--grau);
+  text-wrap: pretty;
+}
+/* Das Angebot: ein Signalrot-Band bis über den Schnitt, oben leicht schräg.
+   Weisser Text gehört in seinen Bereich: render.mjs meldet Text, der sich
+   nicht vom Grund abhebt (am 04.11. stand „30 Tage“ zuerst auf dem Papier). */
+.chlaus-hinten .band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(var(--beschnitt) + 71mm);
+  background: var(--signalrot);
+  clip-path: polygon(0 9mm, 100% 0, 100% 100%, 0 100%);
+}
+.chlaus-hinten .angebot {
+  position: absolute;
+  z-index: 3;
+  left: calc(var(--beschnitt) + 69mm);
+  right: var(--innen);
+  bottom: var(--innen);
+  display: grid;
+  grid-template-columns: 1fr 28mm;
+  column-gap: 4mm;
+  row-gap: 3mm;
+  align-items: end;
   color: #ffffff;
 }
-.chlaus .kontakt {
-  margin-top: 3.5mm;
+.chlaus-hinten .tage {
+  grid-column: 1 / -1;
+  font-size: 24pt;
+  font-weight: 800;
+  line-height: 0.95;
+  letter-spacing: -0.025em;
+  white-space: nowrap;
+}
+/* Der Preis gleich unter dem Angebot, aus site/lib/zahlen.ts (Fynn,
+   04.11.2026: „irgendwo preis einbauen unten rechts bei 30 tage gratis“). */
+.chlaus-hinten .preis {
+  grid-column: 1 / -1;
+  margin-top: -1.4mm;
   font-size: 8.5pt;
-  color: #ffffff;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chlaus-hinten .aktionscode {
+  display: inline-block;
+  padding: 1.6mm 2.4mm 1.4mm;
+  border-radius: 1.4mm;
+  background: #ffffff;
+  color: var(--signalrot);
+  font-size: 12pt;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+.chlaus-hinten .gueltig {
+  display: block;
+  margin-top: 1.8mm;
+  font-size: 7pt;
+  line-height: 1.35;
+}
+.chlaus-hinten .kontaktzeile {
+  margin-top: 3.4mm;
+  font-size: 7.5pt;
+  line-height: 1.35;
+}
+.chlaus-hinten .kontaktzeile strong {
+  display: block;
+  font-size: 11pt;
+  font-weight: 800;
+}
+.chlaus-hinten .angebot .qr {
+  width: 28mm;
+  height: 28mm;
+  border-radius: 1.8mm;
+  overflow: hidden;
+  background: #ffffff;
+}
+.chlaus-hinten .angebot .qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
 }

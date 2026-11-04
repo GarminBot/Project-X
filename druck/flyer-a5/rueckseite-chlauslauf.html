@@ -1,0 +1,49 @@
+<!--
+  Rückseite Chlauslauf (04.11.2026, Entwurf «A», Fynn: „die rückseite müssen
+  wir komplett noch umdesignen, dort sieht man von 100km dass das ki war“).
+  Drei Schritte statt sechs Kacheln, die App auf dem Handy (echte Aufnahme
+  aus dem Demo-Konto), das Angebot als rotes Band mit Code, Preis und
+  QR-Code. Danach von Fynn: oben „Personal Coaching aus dem Aargau“ ("claim"
+  in entwuerfe.json), das Logo im Titel statt „Sniixx“, ohne „statt 14“ und
+  ohne Satz unter dem QR-Code, der Preis bei «30 Tage gratis».
+  Die zwei Punkte rechts vom Handy kommen aus site/content/start/usp.md,
+  über ihr Zeichen (morgen, bremse), der Preis aus site/lib/zahlen.ts.
+-->
+<section class="seite rueckseite chlaus-hinten" data-seite="hinten">
+  <div class="kopfzeile"><p class="claim">{{claim}}</p></div>
+  <h2 class="ueberschrift">So coacht dich {{wortmarke}}</h2>
+  <ol class="schritte">
+    <li>
+      <span class="nr">1</span>
+      <h3>Zusammen einrichten</h3>
+      <p>Wir verbinden mit dir Uhr, Kalender und Chat und tragen dein Ziel und deine festen Termine ein. Kostenlos, per Video oder Telefon.</p>
+    </li>
+    <li>
+      <span class="nr">2</span>
+      <h3>Jeden Tag neu geplant</h3>
+      <p>Zwei Wochen voraus, jeden Morgen neu beurteilt: nach Schlaf, Erholung und Terminen.</p>
+    </li>
+    <li>
+      <span class="nr">3</span>
+      <h3>Trainieren, schreiben</h3>
+      <p>Jede Einheit auf der Uhr. Fragen und Änderungen im Chat, auf Telegram oder WhatsApp.</p>
+    </li>
+  </ol>
+  <p class="demo-hinweis">App-Ansicht aus dem Demo-Konto</p>
+  <div class="handy" data-sperre="handy"><div class="schirm"><img src="../bilder/dashboard-social-run.png" data-bild="dashboard-social-run" alt="" /></div></div>
+  <ul class="mehr">
+    <li><strong>{{usp_morgen_titel}}</strong><span>{{usp_morgen_text}}</span></li>
+    <li><strong>{{usp_bremse_titel}}</strong><span>{{usp_bremse_text}}</span></li>
+  </ul>
+  <div class="band"></div>
+  <div class="angebot">
+    <span class="tage">{{aktion_tage}} Tage gratis</span>
+    <span class="preis">danach {{preis_monat}}&nbsp;CHF im Monat oder {{preis_jahr}}&nbsp;CHF im Jahr</span>
+    <div>
+      <span class="aktionscode">{{aktionscode}}</span>
+      <span class="gueltig">Für neue Konten, gültig bis {{aktion_bis}}.</span>
+      <p class="kontaktzeile"><strong>sniixx.com</strong>{{kontakt}}</p>
+    </div>
+    <div class="qr" data-qr>{{qr}}</div>
+  </div>
+</section>
