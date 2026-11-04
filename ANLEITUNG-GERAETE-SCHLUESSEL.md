@@ -56,8 +56,9 @@ offen; Ablehnung oder Entzug des Zugangs sind realistisch. Ohne Review bleibt es
 
 **Warum:** Jede Registrierung schickt eine Bestätigungsmail über Resend. Im Gratistarif
 sind es **100 Mails am Tag** (3'000 im Monat); die 101. Registrierung endet mit
-„Die Bestätigungsmail liess sich nicht verschicken“. Dazu kommen 30 Tage später die
-Probezeit-Mails der ganzen Flyer-Kohorte am selben Tag.
+„Die Bestätigungsmail liess sich nicht verschicken“. Dazu kommen am Ende der Probezeit
+(für neue Konten 14 Tage, Entscheid vom 04.11.) die Probezeit-Mails der ganzen
+Flyer-Kohorte am selben Tag.
 
 **Wo:** [resend.com/settings/billing](https://resend.com/settings/billing) → **Pro** (20 $/Monat, 50'000 Mails, kein Tageslimit). Kündbar nach dem Ansturm.
 **Prüfen:** dort steht danach „Pro“. Mir reicht ein Satz „Resend ist Pro“.
