@@ -1,0 +1,144 @@
+<!--
+  Entwurf A «Ziel vor Augen» (04.11.2026, Chlauslauf): Signalrot wie bisher,
+  das ii grösser und mit zwei Echos dahinter (Bewegung nach rechts), ein
+  Kleber mit dem Bonus, Personal Coaching als Etikett über der Schlagzeile.
+  Die Echos sind volle Farbtöne statt Deckkraft: Transparenz im Druck-PDF
+  lässt manche Datenprüfung flach rechnen. Texte in entwuerfe.json ("texte").
+-->
+<section class="seite vorderseite rot ea" data-seite="vorne">
+  <style>
+    .ea .ea-ii,
+    .ea .ea-echo {
+      position: absolute;
+      width: 215mm;
+      height: 215mm;
+      top: calc(var(--beschnitt) + 82mm);
+    }
+    .ea .ea-ii {
+      left: calc(var(--beschnitt) + 12mm);
+    }
+    .ea .ea-ii path {
+      fill: #ffffff;
+    }
+    /* 20 % und 9 % Weiss auf Signalrot, als eigene Farbe gerechnet. */
+    .ea .ea-echo-1 {
+      left: calc(var(--beschnitt) - 6mm);
+    }
+    .ea .ea-echo-1 path {
+      fill: #e1554d;
+    }
+    .ea .ea-echo-2 {
+      left: calc(var(--beschnitt) - 24mm);
+    }
+    .ea .ea-echo-2 path {
+      fill: #dc3e34;
+    }
+    .ea .ea-anlass {
+      position: absolute;
+      right: var(--innen);
+      top: calc(var(--innen) + 0.6mm);
+      text-align: right;
+      font-size: 7.5pt;
+      font-weight: 600;
+      line-height: 1.45;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #ffffff;
+    }
+    .ea .ea-text {
+      position: absolute;
+      left: var(--innen);
+      right: var(--innen);
+      top: calc(var(--beschnitt) + 31mm);
+    }
+    .ea .ea-etikett {
+      display: inline-block;
+      padding: 1.4mm 2.6mm 1.3mm;
+      border-radius: 1.2mm;
+      background: #ffffff;
+      color: var(--signalrot);
+      font-size: 8.5pt;
+      font-weight: 800;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .ea .ea-titel {
+      margin-top: 5mm;
+      font-size: 40pt;
+      font-weight: 800;
+      line-height: 0.98;
+      letter-spacing: -0.03em;
+      color: #ffffff;
+    }
+    .ea .ea-zweit {
+      margin-top: 3.4mm;
+      font-size: 22pt;
+      font-weight: 800;
+      line-height: 1.04;
+      letter-spacing: -0.02em;
+      color: var(--russ);
+    }
+    .ea .ea-satz {
+      margin-top: 5mm;
+      max-width: 80mm;
+      font-size: 10pt;
+      line-height: 1.42;
+      color: #ffffff;
+      text-wrap: pretty;
+    }
+    .ea .ea-kleber {
+      position: absolute;
+      left: calc(var(--beschnitt) + 99mm);
+      top: calc(var(--beschnitt) + 96mm);
+      width: 37mm;
+      height: 37mm;
+      border-radius: 50%;
+      background: #ffffff;
+      color: var(--signalrot);
+      transform: rotate(-10deg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+    }
+    .ea .k-zahl {
+      font-size: 18pt;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.02em;
+    }
+    .ea .k-wort {
+      font-size: 11pt;
+      font-weight: 800;
+      line-height: 1.15;
+    }
+    .ea .k-code {
+      margin-top: 1.4mm;
+      font-size: 7pt;
+      font-weight: 600;
+      line-height: 1.25;
+      color: var(--tinte);
+    }
+    .ea .adresse {
+      color: #ffffff;
+    }
+  </style>
+  <svg class="ea-echo ea-echo-2" viewBox="0 0 100 100" aria-hidden="true">{{ii_pfade}}</svg>
+  <svg class="ea-echo ea-echo-1" viewBox="0 0 100 100" aria-hidden="true">{{ii_pfade}}</svg>
+  <svg class="ea-ii" viewBox="0 0 100 100" aria-hidden="true" data-sperre="ii">{{ii_pfade}}</svg>
+  <div class="kopf logo">{{zeichen_weiss}}{{wortmarke}}</div>
+  <p class="ea-anlass">{{anlass_zeile1}}<br />{{anlass_zeile2}}</p>
+  <div class="ea-text">
+    <p class="ea-etikett">Personal Coaching</p>
+    <h1 class="ea-titel">{{titel}}</h1>
+    <p class="ea-zweit">{{zweitzeile}}</p>
+    <p class="ea-satz">{{unterzeile}}</p>
+  </div>
+  <div class="ea-kleber" data-eigener-grund>
+    <span class="k-zahl">{{aktion_tage}} Tage</span>
+    <span class="k-wort">gratis</span>
+    <span class="k-code">mit Code<br />{{aktionscode}}</span>
+  </div>
+  <p class="aufruf"><span class="knopf">{{aktion_tage}} Tage gratis testen</span><span class="adresse">sniixx.com</span></p>
+</section>

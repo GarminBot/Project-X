@@ -21,5 +21,65 @@
       "unterzeile": "Und für die Zeit danach: ein Trainingsplan, der weiss, was gestern~war. Damit er von Anfang an passt, richten wir ihn mit dir ein – wir~zwei aus der Region, kostenlos, per Video oder Telefon.",
       "titel_groesse": "44pt"
     }
+  },
+  {
+    "id": "entwurf-b1",
+    "titel": "B1 · Läuferin im Wald",
+    "vorderseite": "vorderseite-entwurf-b.html",
+    "rueckseite": "rueckseite-entwurf-a.html",
+    "ort": "chlauslauf-niederrohrdorf",
+    "texte": {
+      "foto": "../bilder/foto-laeuferin-wald.jpg",
+      "foto_lage": "38% 45%",
+      "foto_name": "foto-laeuferin-wald",
+      "anlass_zeile1": "45. Chlauslauf Niederrohrdorf",
+      "anlass_kurz": "5.12.2026",
+      "titel": "Nach dem Chlauslauf|ist vor dem|nächsten Ziel.",
+      "zweitzeile": "Sniixx coacht dich persönlich dorthin.",
+      "claim": "Personal Coaching aus dem Aargau",
+      "aktionscode": "CHLAUSLAUF",
+      "aktion_tage": "30",
+      "aktion_bis": "31.~Januar~2027"
+    }
+  },
+  {
+    "id": "entwurf-b2",
+    "titel": "B2 · Trail vor Gletschern",
+    "vorderseite": "vorderseite-entwurf-b.html",
+    "rueckseite": "rueckseite-entwurf-a.html",
+    "ort": "chlauslauf-niederrohrdorf",
+    "texte": {
+      "foto": "../bilder/foto-trail-chamonix.jpg",
+      "foto_lage": "50% 55%",
+      "foto_name": "foto-trail-chamonix",
+      "anlass_zeile1": "45. Chlauslauf Niederrohrdorf",
+      "anlass_kurz": "5.12.2026",
+      "titel": "Nach dem Chlauslauf|ist vor dem|nächsten Ziel.",
+      "zweitzeile": "Sniixx coacht dich persönlich dorthin.",
+      "claim": "Personal Coaching aus dem Aargau",
+      "aktionscode": "CHLAUSLAUF",
+      "aktion_tage": "30",
+      "aktion_bis": "31.~Januar~2027"
+    }
+  },
+  {
+    "id": "entwurf-b3",
+    "titel": "B3 · Trail-Rennen",
+    "vorderseite": "vorderseite-entwurf-b.html",
+    "rueckseite": "rueckseite-entwurf-a.html",
+    "ort": "chlauslauf-niederrohrdorf",
+    "texte": {
+      "foto": "../bilder/foto-trail-rennen.jpg",
+      "foto_lage": "45% 40%",
+      "foto_name": "foto-trail-rennen",
+      "anlass_zeile1": "45. Chlauslauf Niederrohrdorf",
+      "anlass_kurz": "5.12.2026",
+      "titel": "Nach dem Chlauslauf|ist vor dem|nächsten Ziel.",
+      "zweitzeile": "Sniixx coacht dich persönlich dorthin.",
+      "claim": "Personal Coaching aus dem Aargau",
+      "aktionscode": "CHLAUSLAUF",
+      "aktion_tage": "30",
+      "aktion_bis": "31.~Januar~2027"
+    }
   }
 ]
