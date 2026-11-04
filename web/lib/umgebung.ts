@@ -374,7 +374,7 @@ export const VARIABLEN = [
     "COACH_PROBEZEIT_AKTIV",
     "Zahlung",
     "feinjustierung",
-    "Nicht gesetzt = Probezeit ohne Wirkung. Erst mit 1 ruhen Coach und Nachrichten nach Tag 30 ohne Abo — nur zusammen mit den Stripe-Schlüsseln setzen.",
+    "Nicht gesetzt = Probezeit ohne Wirkung. Erst mit 1 ruhen Coach und Nachrichten nach der Probezeit (14 Tage, Konten von vor dem 05.11.2026: 30) ohne Abo — nur zusammen mit den Stripe-Schlüsseln setzen.",
   ),
   // ── Marketing-Zentrale (AUFTRAG-MARKETING-AGENTUR.md) ───────────────────
   eintrag(
