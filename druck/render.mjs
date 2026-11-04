@@ -247,8 +247,10 @@ function baue(entwurf, qr) {
   if (texte.titel_groesse !== undefined && !/^\d{2}(\.\d)?pt$/.test(texte.titel_groesse)) {
     throw new Error(`${entwurf.id}: titel_groesse „${texte.titel_groesse}“ — erwartet z. B. 40pt`);
   }
-  // Der Übertitel ist der Kicker der Startseite, ausser ein Flyer bringt einen eigenen mit.
-  const alle = { ...BAUSTEINE, kicker: BAUSTEINE.hero_kicker, qr: qr.svg, ...texte };
+  // Übertitel und Zeile oben auf der Rückseite sind der Kicker der Startseite,
+  // ausser ein Flyer bringt eigene mit ("kicker", "claim" — beim Chlauslauf
+  // „Personal Coaching aus dem Aargau“, Fynn 04.11.2026).
+  const alle = { ...BAUSTEINE, kicker: BAUSTEINE.hero_kicker, claim: BAUSTEINE.hero_kicker, qr: qr.svg, ...texte };
   // Zwei Durchgänge: ein Baustein wie hero_knopf trägt selbst {{probezeit_tage}}.
   html = fuelle(fuelle(html, alle), alle);
   const rest = /\{\{[^}]*\}\}/.exec(html);
