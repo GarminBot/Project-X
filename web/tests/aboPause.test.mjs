@@ -236,7 +236,7 @@ test("Ende verschieben: die angehaengten Tage bleiben, die Grenze gilt ab dem er
 test("Die Erinnerung: ab drei Tagen vor dem Ende, bis zum Vortag", () => {
   const am = (iso) => P.erinnerungFaellig({ abo: LAUFENDE_PAUSE, zone: ZONE, jetzt: new Date(`${iso}T09:00:00Z`) });
   assert.equal(am("2027-01-30"), null);
-  assert.deepEqual(am("2027-01-31"), { bisIso: "2027-02-03", zahlungIso: "2027-02-11", rest: 3 });
+  assert.deepEqual(am("2027-01-31"), { bisIso: "2027-02-03", zahlungIso: "2027-02-11", rest: 3, gekuendigt: false });
   assert.equal(am("2027-02-02")?.rest, 1);
   assert.equal(am("2027-02-03"), null, "am Tag des Endes laeuft die Pause nicht mehr");
   // Auf Reisen: die Pause endet um Mitternacht Zuerich (23:00 UTC), in New York

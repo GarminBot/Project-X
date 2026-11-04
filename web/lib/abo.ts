@@ -47,10 +47,14 @@ export const ZAHLUNGSVERZUG_TAGE = 7;
 export type AboZustand = {
   /** Stripe-Status: trialing, active, past_due, canceled, unpaid, incomplete, incomplete_expired, paused — oder null (nie ein Abo). */
   status: string | null;
-  /** Ende der bezahlten Periode. */
+  /** Ende der bezahlten Periode — bei einem Abo, das frueher endet, sein Ende. */
   bis: Date | string | null;
   plan: AboPlan | null;
-  /** Zum Periodenende gekuendigt (cancel_at_period_end). */
+  /**
+   * Gekuendigt: nach `bis` wird nichts mehr belastet. Klassisch steht das in
+   * cancel_at_period_end, im flexiblen Modus (unsere Abos) nur in cancel_at —
+   * zustandAusSubscription liest beides.
+   */
   kuendigt: boolean;
   subscriptionId: string | null;
   customerId: string | null;
@@ -161,6 +165,11 @@ export function datumText(iso: string | null): string {
   return `${t}.${m}.${j}`;
 }
 
+/** Der Satz zum Ende eines gekuendigten Abos — auf /abo, im Chat und in der Erinnerung derselbe. */
+export function aboEndeSatz(endeIso: string | null): string {
+  return `Dein Abo ist gekündigt und endet am ${datumText(endeIso)} — belastet wird nichts mehr.`;
+}
+
 /** Die Lage fuer Anzeige und Admin — eine Zeile, die stimmt, egal welcher Status. */
 export function aboLage(z: AboZustand | null | undefined, opts: { jetzt?: Date; timezone?: string | null } = {}): AboLage {
   const jetzt = opts.jetzt ?? new Date();
@@ -181,13 +190,17 @@ export function aboLage(z: AboZustand | null | undefined, opts: { jetzt?: Date; 
   // das ist bezahlte Zeit, keine Testphase, und so soll es auch heissen.
   const nachPause = zustand.status === "trialing" && alsDatum(zustand.pauseAb) != null;
 
+  // Wer waehrend einer Pause kuendigt, zahlt nicht mehr: dann endet das Abo
+  // an dem Tag, an dem sonst die naechste Zahlung kaeme.
+  const nachDerPause = zustand.kuendigt ? aboEndeSatz(bis) : `Nächste Zahlung am ${datumText(bis)}.`;
+
   let text: string;
   if (!zustand.status) {
     text = "Kein Abo.";
   } else if (pause?.laeuft) {
-    text = `${name} pausiert bis ${datumText(pause.bis)} — der Coach ruht, deine Trainings werden weiter synchronisiert. Nächste Zahlung am ${datumText(bis)}.`;
+    text = `${name} pausiert bis ${datumText(pause.bis)} — der Coach ruht, deine Trainings werden weiter synchronisiert. ${nachDerPause}`;
   } else if (pause) {
-    text = `${name} aktiv — Pause vom ${datumText(pause.ab)} bis ${datumText(pause.bis)} vereinbart. Nächste Zahlung am ${datumText(bis)}.`;
+    text = `${name} aktiv — Pause vom ${datumText(pause.ab)} bis ${datumText(pause.bis)} vereinbart. ${nachDerPause}`;
   } else if (aktiv && nachPause && !zustand.kuendigt) {
     text = `${name} aktiv — nächste Zahlung am ${datumText(bis)}.`;
   } else if (aktiv && verzug) {
@@ -218,7 +231,10 @@ export type SubscriptionAehnlich = {
   id: string;
   status: string;
   customer: string | { id: string } | null;
+  /** Klassischer Modus: gekuendigt zum Periodenende. */
   cancel_at_period_end?: boolean | null;
+  /** Geplantes Ende (Sekunden) — im flexiblen Modus traegt NUR dieses Feld die Kuendigung. */
+  cancel_at?: number | null;
   /** Bis API-Version 2025-03-31 auf der Subscription selbst … */
   current_period_end?: number | null;
   /** … seit "basil" (2025-03-31) auf jeder Position. */
@@ -239,26 +255,45 @@ export function planAusPreisId(priceId: string | null | undefined, preise: { mon
   return null;
 }
 
+const ausSekunden = (sek: number | null | undefined): Date | null =>
+  typeof sek === "number" && Number.isFinite(sek) ? new Date(sek * 1000) : null;
+
 /**
  * Stripe-Subscription -> unser Zustand. `current_period_end` wird zuerst auf
  * der Position gesucht (API "basil"), dann auf der Subscription (aeltere
  * Versionen) — je nachdem, welche Version der Webhook-Endpunkt eingestellt
  * hat, kommt das Feld an der einen oder anderen Stelle.
+ *
+ * ── DIE KUENDIGUNG STEHT IN ZWEI FELDERN ────────────────────────────────────
+ *
+ * Kuendigt ein Athlet im Kundenportal, setzt Stripe im klassischen Modus
+ * cancel_at_period_end. Im flexiblen Modus — Standard seit API 2025-09-30,
+ * also bei jedem unserer Abos — setzt es NUR cancel_at, und
+ * cancel_at_period_end bleibt false (docs.stripe.com/billing/subscriptions/
+ * billing-mode/compare, "Kündigungen im Kundenportal"). Bis zum 04.11.2026
+ * las diese Funktion nur das alte Feld: ein gekuendigtes Abo stand weiter als
+ * "verlaengert sich am …", in den Finanzen als laufend, und die Pause liess
+ * sich darauf noch vereinbaren.
+ *
+ * Endet das Abo vor dem Periodenende (ein Kuendigungstermin von Hand im
+ * Dashboard), ist dieser Termin sein Ende — so laeuft auch der Zugang nicht
+ * laenger als das Abo.
  */
 export function zustandAusSubscription(
   sub: SubscriptionAehnlich,
   preise: { monat?: string | null; jahr?: string | null },
 ): { zustand: AboZustand; userId: string | null } {
   const position = sub.items?.data?.[0];
-  const endeSek = position?.current_period_end ?? sub.current_period_end ?? null;
-  const bis = typeof endeSek === "number" && Number.isFinite(endeSek) ? new Date(endeSek * 1000) : null;
+  const periodenende = ausSekunden(position?.current_period_end ?? sub.current_period_end ?? null);
+  const kuendigung = ausSekunden(sub.cancel_at);
+  const bis = kuendigung && (!periodenende || kuendigung.getTime() < periodenende.getTime()) ? kuendigung : periodenende;
   const userId = sub.metadata?.userId?.trim() || null;
   return {
     zustand: {
       status: sub.status,
       bis,
       plan: planAusPreisId(position?.price?.id ?? null, preise),
-      kuendigt: sub.cancel_at_period_end === true,
+      kuendigt: sub.cancel_at_period_end === true || kuendigung != null,
       subscriptionId: sub.id,
       customerId: idVon(sub.customer),
       // Die Pause steht als Metadatum an der Subscription (lib/aboPause.ts,

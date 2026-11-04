@@ -974,9 +974,13 @@ async function handleAboKnopf(
   if (schritt === "angebot") {
     const r = await reaktivierungsAngebot(userId);
     if (!r.ok) {
-      // Die Pause ist vorbei oder es gab nie eine: der Knopf hat keinen Zweck mehr.
-      await quittiere(r.text.slice(0, 190));
+      // Der Knopf hat keinen Zweck mehr (die Pause ist vorbei) oder fuehrt erst
+      // weiter, wenn der Athlet etwas tut (gekuendigt: zuerst die Kuendigung
+      // zuruecknehmen). Als Nachricht wie bei WhatsApp — der Hinweis am Knopf
+      // verschwindet nach zwei Sekunden und fasst nur 200 Zeichen.
+      await quittiere();
       await knoepfeWeg();
+      await sendMessage(chatId, r.text);
       return;
     }
     await quittiere();

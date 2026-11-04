@@ -6,22 +6,25 @@
  * Server Action zu Stripe (lib/aboActions.ts) und liest danach wieder nur die
  * Datenbank. Ob bezahlt wurde, weiss allein der Webhook.
  *
- * Eine Ausnahme, bewusst: direkt nach dem Checkout (?erfolg=1) oder wenn der
- * gespeicherte Zustand offensichtlich veraltet ist (aktiv laut Status, aber
- * ueber der Kulanz), holt die Seite die neueste Subscription des Kunden bei
- * Stripe und schreibt sie ueber denselben Pfad wie der Webhook. Sonst saehe
- * der Athlet nach dem Bezahlen "Probezeit abgelaufen", bis das Ereignis
- * eintrifft — und Stripe garantiert dafuer keinen Zeitpunkt.
+ * Eine Ausnahme, bewusst: direkt nach dem Checkout (?erfolg=1), nach der
+ * Rueckkehr aus dem Kundenportal (?portal=1) oder wenn der gespeicherte
+ * Zustand offensichtlich veraltet ist (aktiv laut Status, aber ueber der
+ * Kulanz), holt die Seite die neueste Subscription des Kunden bei Stripe und
+ * schreibt sie ueber denselben Pfad wie der Webhook (lib/aboAbgleich.ts).
+ * Sonst saehe der Athlet nach dem Bezahlen "Probezeit abgelaufen" und nach
+ * dem Kuendigen "verlängert sich", bis das Ereignis eintrifft — und Stripe
+ * garantiert dafuer keinen Zeitpunkt.
  */
 
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
-import { leseProbezeitAnker, setzeAboZustand } from "@/lib/repo";
+import { leseProbezeitAnker } from "@/lib/repo";
 import { PROBEZEIT_TAGE, probezeitAktiv, probezeitLage, probezeitText } from "@/lib/probezeit";
-import { aboAktiv, LEERES_ABO, PREISE, zustandAusSubscription, type AboPlan, type AboZustand } from "@/lib/abo";
+import { LEERES_ABO, PREISE, type AboPlan } from "@/lib/abo";
+import { gleicheAboAb } from "@/lib/aboAbgleich";
 import { zeitzoneOderZurich } from "@/lib/time";
 import { AboPauseAbschnitt, type PauseSuche } from "@/components/AboPauseAbschnitt";
-import { holeNeuesteSubscription, stripeKonfiguriert, stripePreise } from "@/lib/stripe";
+import { stripeKonfiguriert } from "@/lib/stripe";
 import { fordereEmpfehlungsCodeAction, oeffnePortalAction, starteCheckoutAction, type AboFehler } from "@/lib/aboActions";
 import { BELOHNUNG_RAPPEN, BONUS_TAGE, MAX_OFFENE_CODES, uebersicht } from "@/lib/empfehlungen";
 import { publicAppUrl } from "@/lib/appUrl";
@@ -46,34 +49,18 @@ const PRIMAER =
   "knopf";
 const SEKUNDAER = "knopf-zweit";
 
-/** Frisch von Stripe, wenn es einen Grund gibt — sonst das Gespeicherte. */
-async function abgleichen(userId: string, abo: AboZustand, nachCheckout: boolean): Promise<AboZustand> {
-  if (!stripeKonfiguriert().ok || !abo.customerId) return abo;
-  const veraltet = abo.status != null && ["active", "trialing", "past_due"].includes(abo.status) && !aboAktiv(abo);
-  if (!nachCheckout && !veraltet) return abo;
-  try {
-    const sub = await holeNeuesteSubscription(abo.customerId);
-    if (!sub) return abo;
-    const { zustand } = zustandAusSubscription(sub, stripePreise());
-    await setzeAboZustand(userId, zustand, new Date());
-    return zustand;
-  } catch (err) {
-    console.warn("[Abo] Abgleich mit Stripe fehlgeschlagen — zeige den gespeicherten Stand:", err instanceof Error ? err.message : err);
-    return abo;
-  }
-}
-
 export default async function AboSeite({
   searchParams,
 }: {
-  searchParams: Promise<{ erfolg?: string; abbruch?: string; fehler?: string; codeFehler?: string; neuerCode?: string } & PauseSuche>;
+  searchParams: Promise<{ erfolg?: string; abbruch?: string; fehler?: string; codeFehler?: string; neuerCode?: string; portal?: string } & PauseSuche>;
 }) {
   const user = await requireExistingUser();
   const suche = await searchParams;
   const { erfolg, abbruch, fehler, codeFehler, neuerCode } = suche;
   const anker = await leseProbezeitAnker(user.sub);
   const empfehlung = await uebersicht(user.sub);
-  const abo = await abgleichen(user.sub, anker?.abo ?? LEERES_ABO, erfolg === "1");
+  // Gerade bezahlt oder gerade aus dem Kundenportal zurueck: frisch von Stripe.
+  const abo = await gleicheAboAb(user.sub, anker?.abo ?? LEERES_ABO, erfolg === "1" || suche.portal === "1");
   const lage = probezeitLage({
     setupCompletedAt: anker?.setupCompletedAt ?? null,
     timezone: anker?.timezone ?? null,

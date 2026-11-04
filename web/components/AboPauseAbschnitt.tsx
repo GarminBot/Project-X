@@ -9,7 +9,7 @@
  */
 
 import Link from "next/link";
-import { aboPausiert, aboPauseGeplant, datumText, PREISE, type AboZustand } from "@/lib/abo";
+import { aboEndeSatz, aboPausiert, aboPauseGeplant, datumText, PREISE, type AboZustand } from "@/lib/abo";
 import {
   PAUSE_ABLEHNUNG_TEXT,
   PAUSE_MAX_MONATE,
@@ -188,10 +188,14 @@ function LaufendePause({
         {laeuft
           ? `Pausiert bis ${datumText(bisIso)}. Der Coach ruht, deine Trainings werden weiter synchronisiert.`
           : `Pause vom ${datumText(abIso)} bis ${datumText(bisIso)} vereinbart. Bis dahin läuft alles normal.`}
-        {zahlungIso ? ` Nächste Zahlung am ${datumText(zahlungIso)} (${betrag}).` : ""}
+        {zahlungIso ? ` ${abo.kuendigt ? aboEndeSatz(zahlungIso) : `Nächste Zahlung am ${datumText(zahlungIso)} (${betrag}).`}` : ""}
       </p>
 
-      {reaktivierung?.ok ? (
+      {/* Abgelehnt (gekuendigt, nichts mehr bezahlt): der Satz sagt, was zu tun
+          ist — ein zweiter Knopf daneben fuehrte nur wieder hierher. */}
+      {reaktivierung && !reaktivierung.ok ? (
+        <Hinweis art="warnung">{PAUSE_ABLEHNUNG_TEXT[reaktivierung.grund]}</Hinweis>
+      ) : reaktivierung?.ok ? (
         <Vorschau text={reaktivierungsText(reaktivierung.plan, abo)}>
           <form action={reaktiviereAboAction}>
             <SubmitButton className="knopf" pendingText="Einen Moment…">

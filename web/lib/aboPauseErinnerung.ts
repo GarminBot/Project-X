@@ -20,7 +20,7 @@
 
 import { addCoachMessage, claimNotification, confirmNotification, getUserMailKontakt, leseProbezeitKandidaten, releaseNotification } from "./repo";
 import { erinnerungFaellig, pauseErinnerungText } from "./aboPause";
-import { datumText, PREISE } from "./abo";
+import { aboEndeSatz, datumText, PREISE } from "./abo";
 import { probezeitAktiv } from "./probezeit";
 import { aboLink, mailVersandKonfiguriert, sendeMail } from "./mail";
 import { anrede, baueMail } from "./mailLayout";
@@ -35,26 +35,34 @@ export function pauseErinnerungMail(p: {
   bisIso: string;
   zahlungIso: string;
   plan: "monat" | "jahr" | null;
+  /** Waehrend der Pause gekuendigt: am Zahltag endet das Abo (wie pauseErinnerungText). */
+  gekuendigt?: boolean;
 }): { betreff: string; text: string; html: string } {
   const bis = datumText(p.bisIso);
   const zahlung = datumText(p.zahlungIso);
   const betrag = p.plan ? `${PREISE[p.plan].chf} CHF` : "der Abo-Betrag";
+  // Ohne angehaengte Tage endet ein gekuendigtes Abo mit der Pause — dann
+  // kommt der Coach nicht zurueck, und die Mail sagt, wie es doch weitergeht.
+  const endetMitPause = p.gekuendigt === true && p.zahlungIso <= p.bisIso;
+  const danach = p.gekuendigt
+    ? `**Dein Abo ist gekündigt** und endet am ${zahlung} — belastet wird nichts mehr.`
+    : `**Nächste Zahlung am ${zahlung}** (${betrag}).`;
+  const danachKurz = p.gekuendigt ? aboEndeSatz(p.zahlungIso) : `Nächste Zahlung am ${zahlung} (${betrag}).`;
   return {
     betreff: `Deine Pause endet am ${bis}`,
     ...baueMail({
-      titel: `Am ${bis} bin ich wieder da`,
-      vorschau: `Deine Pause endet am ${bis}. Nächste Zahlung am ${zahlung} (${betrag}).`,
+      titel: endetMitPause ? `Am ${bis} endet deine Pause` : `Am ${bis} bin ich wieder da`,
+      vorschau: endetMitPause ? `Deine Pause endet am ${bis}, und mit ihr dein gekündigtes Abo.` : `Deine Pause endet am ${bis}. ${danachKurz}`,
       bloecke: [
         { art: "text", inhalt: `${anrede(p.name)} — deine Pause bei Sniixx endet am **${bis}**.` },
         {
           art: "punkte",
-          punkte: [
-            "**Der Coach ist zurück** und stellt dir einen neuen Plan zusammen.",
-            `**Nächste Zahlung am ${zahlung}** (${betrag}).`,
-          ],
+          punkte: endetMitPause
+            ? [danach, "Willst du weitermachen, nimm die Kündigung auf der Abo-Seite unter „Abo verwalten“ zurück."]
+            : ["**Der Coach ist zurück** und stellt dir einen neuen Plan zusammen.", danach],
         },
         { art: "knopf", text: "Abo öffnen", href: `${aboLink()}#pause` },
-        { art: "klein", inhalt: "Länger pausieren oder früher zurück geht auf der Abo-Seite." },
+        ...(endetMitPause ? [] : [{ art: "klein" as const, inhalt: "Länger pausieren oder früher zurück geht auf der Abo-Seite." }]),
         { art: "klein", inhalt: "— Fynn von Sniixx" },
       ],
       fussnote: "Du bekommst diese Mail einmalig, weil deine Pause zu Ende geht.",
@@ -71,9 +79,10 @@ async function erinnere(p: {
   zahlungIso: string;
   rest: number;
   plan: "monat" | "jahr" | null;
+  gekuendigt: boolean;
 }): Promise<{ status: ErinnerungsStatus; grund: string }> {
   if (!(await claimNotification(p.userId, ERINNERUNG_ART, p.bisIso))) return { status: "schon-gesendet", grund: "" };
-  const text = pauseErinnerungText({ bisIso: p.bisIso, zahlungIso: p.zahlungIso, rest: p.rest, abo: { plan: p.plan } });
+  const text = pauseErinnerungText({ bisIso: p.bisIso, zahlungIso: p.zahlungIso, rest: p.rest, abo: { plan: p.plan }, gekuendigt: p.gekuendigt });
   try {
     // Dynamisch: lib/deliver zieht Telegram und WhatsApp mit — nur, wenn
     // wirklich jemand erinnert wird.
@@ -91,7 +100,7 @@ async function erinnere(p: {
       if (!kontakt?.email) throw new Error("Kein Messenger und keine E-Mail-Adresse am Konto");
       const versand = await sendeMail({
         an: kontakt.email,
-        ...pauseErinnerungMail({ name: kontakt.name, bisIso: p.bisIso, zahlungIso: p.zahlungIso, plan: p.plan }),
+        ...pauseErinnerungMail({ name: kontakt.name, bisIso: p.bisIso, zahlungIso: p.zahlungIso, plan: p.plan, gekuendigt: p.gekuendigt }),
         idempotenzSchluessel: `${ERINNERUNG_ART}:${p.userId}:${p.bisIso}`,
       });
       if (!versand.ok) throw new Error(versand.fehler);

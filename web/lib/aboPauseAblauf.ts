@@ -92,6 +92,7 @@ export async function pausiereAbo(userId: string, wunsch: { abIso: string; bisIs
       subscriptionId: abo!.subscriptionId!,
       trialEnde: r.plan.zahlung,
       pause: { ab: r.plan.ab, bis: r.plan.bis },
+      kuendigt: r.plan.gekuendigt,
       art: "pause",
     });
     await uebernimm(userId, sub);
@@ -113,6 +114,8 @@ export async function verschiebePauseEnde(userId: string, wunsch: { bisIso: stri
       subscriptionId: abo!.subscriptionId!,
       trialEnde: r.plan.zahlung,
       pause: { ab: r.plan.ab, bis: r.plan.bis },
+      // Waehrend der Pause gekuendigt: das Ende wandert mit (cancel_at).
+      kuendigt: r.plan.gekuendigt,
       art: "ende",
     });
     await uebernimm(userId, sub);
@@ -152,6 +155,7 @@ export async function reaktiviereAbo(userId: string, jetzt = new Date()): Promis
       // zurueck: die Pause hat stattgefunden und endet JETZT — an diesem Ende
       // erkennt die Planpflege, dass neu geplant werden muss.
       pause: plan.art === "zuruecknehmen" ? { ab: null, bis: null } : { ab: new Date(abo!.pauseAb!), bis: jetzt },
+      kuendigt: plan.gekuendigt,
       art: plan.art === "zuruecknehmen" ? "zurueck" : "frueher",
     });
     await uebernimm(userId, sub);

@@ -35,7 +35,7 @@
 // Rein: kein Netz, keine Datenbank. Gerechnet wird in Kalendertagen der Zone
 // des Athleten — eine Pause "bis 3. Februar" endet dort um Mitternacht.
 
-import { aboAktiv, aboPausiert, aboPauseGeplant, datumText, PREISE, type AboZustand } from "./abo";
+import { aboAktiv, aboEndeSatz, aboPausiert, aboPauseGeplant, datumText, PREISE, type AboZustand } from "./abo";
 import { ABO_AKTIVIEREN_MARKER } from "./chatMarker";
 import { ortszeitZuDate, shiftIsoDate, zonenTeile } from "./time";
 
@@ -52,6 +52,7 @@ export const PAUSE_METADATEN = { ab: "pause_ab", bis: "pause_bis" } as const;
 export type PauseAblehnung =
   | "kein-abo"
   | "gekuendigt"
+  | "gekuendigt-ohne-tage"
   | "verlaengerung"
   | "schon-pausiert"
   | "keine-pause"
@@ -65,6 +66,10 @@ export type PauseAblehnung =
 export const PAUSE_ABLEHNUNG_TEXT: Record<PauseAblehnung, string> = {
   "kein-abo": "Pausieren geht nur mit einem laufenden Abo.",
   gekuendigt: "Dein Abo ist gekündigt und endet ohnehin — pausieren geht nur bei einem Abo, das weiterläuft.",
+  // Telegram zeigt den Satz in einer eigenen Nachricht, nicht im kurzen
+  // Hinweis am Knopf: er sagt, was zu tun ist.
+  "gekuendigt-ohne-tage":
+    "Dein Abo ist gekündigt und endet mit der Pause — bezahlte Tage sind keine mehr offen. Willst du früher zurück, nimm zuerst die Kündigung zurück: auf der Abo-Seite unter „Abo verwalten“.",
   verlaengerung: "Dein Abo verlängert sich gerade. Versuch es in ein paar Minuten nochmals.",
   "schon-pausiert": "Für dein Abo ist schon eine Pause vereinbart. Ändern kannst du ihr Ende.",
   "keine-pause": "Dein Abo ist nicht pausiert.",
@@ -141,6 +146,11 @@ export type PausePlan = {
   /** Naechste Zahlung (ISO) — zugleich das neue trial_end bei Stripe. */
   zahlungIso: string;
   zahlung: Date;
+  /**
+   * Das Abo ist gekuendigt: an `zahlung` endet es, statt zu zahlen. Stripe
+   * bekommt dann dasselbe Datum als cancel_at (lib/stripe.ts setzeAboTestphase).
+   */
+  gekuendigt: boolean;
 };
 
 export type Rahmen = {
@@ -190,7 +200,8 @@ export function planePause(p: {
   const fehler = laengeFehler(p.abIso, p.bisIso);
   if (fehler) return { ok: false, grund: fehler };
   const gutschriftTage = bezahlteTageAb(p.abIso, alsDatum(p.abo!.bis)!, p.zone);
-  return { ok: true, plan: baue(p.abIso, p.bisIso, gutschriftTage, p.zone) };
+  // Ein gekuendigtes Abo hat pauseRahmen schon abgelehnt.
+  return { ok: true, plan: baue(p.abIso, p.bisIso, gutschriftTage, p.zone, false) };
 }
 
 function laengeFehler(abIso: string, bisIso: string): PauseAblehnung | null {
@@ -199,7 +210,7 @@ function laengeFehler(abIso: string, bisIso: string): PauseAblehnung | null {
   return null;
 }
 
-function baue(abIso: string, bisIso: string, gutschriftTage: number, zone: string): PausePlan {
+function baue(abIso: string, bisIso: string, gutschriftTage: number, zone: string, gekuendigt: boolean): PausePlan {
   const zahlungIso = shiftIsoDate(bisIso, gutschriftTage);
   return {
     abIso,
@@ -209,6 +220,7 @@ function baue(abIso: string, bisIso: string, gutschriftTage: number, zone: strin
     gutschriftTage,
     zahlungIso,
     zahlung: mitternacht(zahlungIso, zone),
+    gekuendigt,
   };
 }
 
@@ -242,7 +254,9 @@ export function planePauseEnde(p: {
   if (p.bisIso <= heute) return { ok: false, grund: "bis-vergangen" };
   const fehler = laengeFehler(alt.abIso, p.bisIso);
   if (fehler) return { ok: false, grund: fehler };
-  return { ok: true, plan: baue(alt.abIso, p.bisIso, alt.gutschriftTage, p.zone) };
+  // Gekuendigt waehrend der Pause: das Ende wandert mit, und das Abo endet
+  // nach den angehaengten Tagen — wie vorher, nur spaeter oder frueher.
+  return { ok: true, plan: baue(alt.abIso, p.bisIso, alt.gutschriftTage, p.zone, p.abo.kuendigt) };
 }
 
 export type ReaktivierungsPlan = {
@@ -254,6 +268,8 @@ export type ReaktivierungsPlan = {
   /** Neues trial_end — oder "jetzt": Stripe beendet die Testphase und bucht sofort ab. */
   zahlung: Date | "jetzt";
   sofort: boolean;
+  /** Gekuendigt: an `zahlung` endet das Abo, statt zu zahlen (wie PausePlan.gekuendigt). */
+  gekuendigt: boolean;
 };
 
 /**
@@ -263,6 +279,11 @@ export type ReaktivierungsPlan = {
  * alte. Waehrend der Pause: der Coach ist sofort zurueck, und die angehaengten
  * Tage zaehlen ab heute — erst danach wird gezahlt. Hingen keine Tage an (die
  * Pause begann am Ende der bezahlten Zeit), wird heute gezahlt.
+ *
+ * Gekuendigt: dasselbe, nur endet das Abo dort, wo sonst gezahlt wuerde. Ohne
+ * angehaengte Tage gaebe es dann nichts mehr zu nutzen, ohne neu zu zahlen —
+ * und die Zahlung hat der Athlet mit der Kuendigung abbestellt. Dann zuerst
+ * die Kuendigung zuruecknehmen.
  */
 export function planeReaktivierung(p: { abo: AboZustand | null | undefined; zone: string; jetzt?: Date }): { ok: true; plan: ReaktivierungsPlan } | Ablehnung {
   const jetzt = p.jetzt ?? new Date();
@@ -271,22 +292,32 @@ export function planeReaktivierung(p: { abo: AboZustand | null | undefined; zone
   if (!laeuft && !aboPauseGeplant(p.abo, jetzt)) return { ok: false, grund: "keine-pause" };
   const alt = bestehendePause(p.abo, p.zone);
   if (!alt) return { ok: false, grund: "keine-pause" };
+  const gekuendigt = p.abo.kuendigt;
   if (!laeuft) {
     const zahlungIso = shiftIsoDate(alt.abIso, alt.gutschriftTage);
-    return { ok: true, plan: { art: "zuruecknehmen", gutschriftTage: alt.gutschriftTage, zahlungIso, zahlung: mitternacht(zahlungIso, p.zone), sofort: false } };
+    return {
+      ok: true,
+      plan: { art: "zuruecknehmen", gutschriftTage: alt.gutschriftTage, zahlungIso, zahlung: mitternacht(zahlungIso, p.zone), sofort: false, gekuendigt },
+    };
   }
   const heute = zonenTeile(jetzt, p.zone).iso;
   if (alt.gutschriftTage < 1) {
-    return { ok: true, plan: { art: "frueher", gutschriftTage: 0, zahlungIso: heute, zahlung: "jetzt", sofort: true } };
+    if (gekuendigt) return { ok: false, grund: "gekuendigt-ohne-tage" };
+    return { ok: true, plan: { art: "frueher", gutschriftTage: 0, zahlungIso: heute, zahlung: "jetzt", sofort: true, gekuendigt } };
   }
   const zahlungIso = shiftIsoDate(heute, alt.gutschriftTage);
-  return { ok: true, plan: { art: "frueher", gutschriftTage: alt.gutschriftTage, zahlungIso, zahlung: mitternacht(zahlungIso, p.zone), sofort: false } };
+  return {
+    ok: true,
+    plan: { art: "frueher", gutschriftTage: alt.gutschriftTage, zahlungIso, zahlung: mitternacht(zahlungIso, p.zone), sofort: false, gekuendigt },
+  };
 }
 
 // ── TEXTE ──────────────────────────────────────────────────────────────────
 //
 // Alle mit dem Betrag des eigenen Plans und echten Daten — ein Satz, der eine
-// Zahlung ankuendigt, nennt immer Tag und Betrag.
+// Zahlung ankuendigt, nennt immer Tag und Betrag. Ein gekuendigtes Abo
+// kuendigt keine Zahlung an, sondern sein Ende: "Nächste Zahlung am …" waere
+// dort eine falsche Drohung.
 
 function betrag(abo: Pick<AboZustand, "plan"> | null | undefined): string {
   return abo?.plan ? `${PREISE[abo.plan].chf} CHF` : "der Abo-Betrag";
@@ -299,11 +330,16 @@ function tage(n: number): string {
 /** Die Zusammenfassung vor dem Bestaetigen und danach. */
 export function pauseZusammenfassung(plan: PausePlan, abo: Pick<AboZustand, "plan"> | null | undefined): string {
   const anhang = plan.gutschriftTage > 0 ? ` ${tage(plan.gutschriftTage)} hinten an.` : "";
-  return `Pause vom ${datumText(plan.abIso)} bis ${datumText(plan.bisIso)}: der Coach ruht, deine Trainings werden weiter synchronisiert, und es wird nichts belastet.${anhang} Nächste Zahlung am ${datumText(plan.zahlungIso)} (${betrag(abo)}).`;
+  const pause = `Pause vom ${datumText(plan.abIso)} bis ${datumText(plan.bisIso)}: der Coach ruht, deine Trainings werden weiter synchronisiert`;
+  if (plan.gekuendigt) return `${pause}.${anhang} ${aboEndeSatz(plan.zahlungIso)}`;
+  return `${pause}, und es wird nichts belastet.${anhang} Nächste Zahlung am ${datumText(plan.zahlungIso)} (${betrag(abo)}).`;
 }
 
 /** Was „Abo wieder aktivieren“ kostet — der Satz ueber dem Bestaetigungsknopf. */
 export function reaktivierungsText(plan: ReaktivierungsPlan, abo: Pick<AboZustand, "plan"> | null | undefined): string {
+  if (plan.gekuendigt) {
+    return `${plan.art === "zuruecknehmen" ? "Die Pause fällt weg." : "Ab sofort läuft dein Abo wieder."} ${aboEndeSatz(plan.zahlungIso)}`;
+  }
   if (plan.art === "zuruecknehmen") {
     return `Die Pause fällt weg, dein Abo läuft normal weiter. Nächste Zahlung am ${datumText(plan.zahlungIso)} (${betrag(abo)}).`;
   }
@@ -313,8 +349,15 @@ export function reaktivierungsText(plan: ReaktivierungsPlan, abo: Pick<AboZustan
 
 /** Die Bestaetigung danach. */
 export function reaktiviertText(plan: ReaktivierungsPlan, abo: Pick<AboZustand, "plan"> | null | undefined): string {
-  if (plan.art === "zuruecknehmen") return `Erledigt — die Pause ist gestrichen. Nächste Zahlung am ${datumText(plan.zahlungIso)} (${betrag(abo)}).`;
-  const zahlung = plan.sofort ? `${betrag(abo)} sind belastet.` : `Nächste Zahlung: ${datumText(plan.zahlungIso)}, ${betrag(abo)}.`;
+  if (plan.art === "zuruecknehmen") {
+    const danach = plan.gekuendigt ? aboEndeSatz(plan.zahlungIso) : `Nächste Zahlung am ${datumText(plan.zahlungIso)} (${betrag(abo)}).`;
+    return `Erledigt — die Pause ist gestrichen. ${danach}`;
+  }
+  const zahlung = plan.gekuendigt
+    ? aboEndeSatz(plan.zahlungIso)
+    : plan.sofort
+      ? `${betrag(abo)} sind belastet.`
+      : `Nächste Zahlung: ${datumText(plan.zahlungIso)}, ${betrag(abo)}.`;
   return `Dein Abo läuft wieder — schön, dass du zurück bist. ${zahlung} Ich stelle dir gleich einen neuen Plan zusammen.`;
 }
 
@@ -340,9 +383,17 @@ export function pauseErinnerungText(p: {
   zahlungIso: string;
   rest: number;
   abo: Pick<AboZustand, "plan"> | null | undefined;
+  /** Waehrend der Pause gekuendigt: am Zahltag endet das Abo. */
+  gekuendigt?: boolean;
 }): string {
   const wann = p.rest === 1 ? "Morgen" : `In ${p.rest} Tagen`;
-  return `${wann}, am ${datumText(p.bisIso)}, ist deine Pause vorbei. Dann bin ich wieder da und stelle dir einen neuen Plan zusammen. Nächste Zahlung am ${datumText(p.zahlungIso)} (${betrag(p.abo)}). Länger pausieren oder früher zurück geht auf der Abo-Seite.\n\n[[link: Abo öffnen | /abo#pause]]`;
+  const link = "\n\n[[link: Abo öffnen | /abo#pause]]";
+  if (p.gekuendigt && p.zahlungIso <= p.bisIso) {
+    // Keine Tage angehaengt: mit der Pause endet das Abo, der Coach kommt nicht zurueck.
+    return `${wann}, am ${datumText(p.bisIso)}, endet deine Pause — und mit ihr dein gekündigtes Abo. Belastet wird nichts mehr. Willst du weitermachen, nimm die Kündigung auf der Abo-Seite unter „Abo verwalten“ zurück.${link}`;
+  }
+  const danach = p.gekuendigt ? aboEndeSatz(p.zahlungIso) : `Nächste Zahlung am ${datumText(p.zahlungIso)} (${betrag(p.abo)}).`;
+  return `${wann}, am ${datumText(p.bisIso)}, ist deine Pause vorbei. Dann bin ich wieder da und stelle dir einen neuen Plan zusammen. ${danach} Länger pausieren oder früher zurück geht auf der Abo-Seite.${link}`;
 }
 
 /** Ist die Erinnerung faellig? Ab drei Tage vor dem Ende, bis zum Vortag. */
@@ -350,7 +401,7 @@ export function erinnerungFaellig(p: {
   abo: AboZustand | null | undefined;
   zone: string;
   jetzt?: Date;
-}): { bisIso: string; zahlungIso: string; rest: number } | null {
+}): { bisIso: string; zahlungIso: string; rest: number; gekuendigt: boolean } | null {
   const jetzt = p.jetzt ?? new Date();
   if (!p.abo || !aboPausiert(p.abo, jetzt)) return null;
   const bis = alsDatum(p.abo.pauseBis);
@@ -360,5 +411,5 @@ export function erinnerungFaellig(p: {
   const bisIso = zonenTeile(bis, p.zone).iso;
   const rest = tageZwischen(heute, bisIso);
   if (rest < 1 || rest > PAUSE_ERINNERUNG_TAGE) return null;
-  return { bisIso, zahlungIso: zonenTeile(ende, p.zone).iso, rest };
+  return { bisIso, zahlungIso: zonenTeile(ende, p.zone).iso, rest, gekuendigt: p.abo.kuendigt };
 }

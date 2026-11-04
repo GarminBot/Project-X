@@ -330,14 +330,33 @@ export async function erstelleCheckoutUrl(p: {
  *
  * Ein Metadatum mit leerem Wert loescht Stripe — so faellt eine gestrichene
  * Pause weg, ohne die uebrigen Metadaten (userId, plan) anzufassen.
+ *
+ * ── EIN GEKUENDIGTES ABO ────────────────────────────────────────────────────
+ *
+ * Im flexiblen Modus steht die Kuendigung in cancel_at, und Stripe rueckt sie
+ * NICHT nach, wenn sich das Periodenende aendert (docs.stripe.com/billing/
+ * subscriptions/billing-mode/compare, "Kündigungen im Kundenportal"). Ein
+ * frueheres trial_end allein hiesse: Stripe verlaengert am neuen Zahltag und
+ * belastet bis zum alten Kuendigungstag — eine Zahlung, die der Athlet
+ * abbestellt hat. Ein spaeteres hiesse: das Abo endet mitten in der Pause, und
+ * die angehaengten Tage sind weg. Deshalb geht dasselbe Datum als cancel_at
+ * mit — als Zahl, nicht als "max_period_end", damit das Ergebnis nicht davon
+ * abhaengt, wie Stripe die Periode einer Testphase aufloest. Klassische Abos
+ * (cancel_at_period_end, das Stripe selbst nachfuehrt) entstehen bei uns
+ * nicht: der Checkout laeuft mit 2026-08-26.dahlia, also flexibel.
  */
 export async function setzeAboTestphase(p: {
   subscriptionId: string;
   trialEnde: Date | "jetzt";
   pause: { ab: Date | null; bis: Date | null };
+  /** Gekuendigt: das Abo endet am neuen trial_end, statt zu zahlen. */
+  kuendigt: boolean;
   /** Was getan wird ("pause", "ende", "zurueck", "frueher") — Teil des Idempotency-Keys. */
   art: string;
 }): Promise<Stripe.Subscription> {
+  // planeReaktivierung lehnt das schon ab ("gekuendigt-ohne-tage"). Hier die
+  // letzte Sperre: "jetzt" hiesse eine neue Zahlung, und die ist abbestellt.
+  if (p.kuendigt && p.trialEnde === "jetzt") throw new Error("Ein gekündigtes Abo wird nicht sofort neu belastet.");
   const stripe = stripeClient();
   const ende = p.trialEnde === "jetzt" ? "now" : Math.floor(p.trialEnde.getTime() / 1000);
   const ab = p.pause.ab ? p.pause.ab.toISOString() : "";
@@ -347,20 +366,27 @@ export async function setzeAboTestphase(p: {
     proration_behavior: "none",
     metadata: { [PAUSE_METADATEN.ab]: ab, [PAUSE_METADATEN.bis]: bis },
     ...(ende === "now" ? { payment_behavior: "error_if_incomplete" as const } : {}),
+    ...(p.kuendigt && ende !== "now" ? { cancel_at: ende } : {}),
   };
   // Ein Doppelklick (oder zwei Tipps im Chat) ergibt EINEN Aufruf. Die Minute
   // gehoert dazu: Stripe haelt einen Schluessel 24 h und gaebe sonst einem
   // spaeteren, gleichen Wunsch die alte Antwort zurueck, ohne etwas zu tun.
+  // "-k" trennt den Aufruf mit cancel_at von dem ohne.
   const minute = Math.floor(Date.now() / 60_000);
   return stripe.subscriptions.update(p.subscriptionId, params, {
-    idempotencyKey: `abo-${p.art}-${p.subscriptionId}-${ende}-${bis || "-"}-${minute}`,
+    idempotencyKey: `abo-${p.art}-${p.subscriptionId}-${ende}-${bis || "-"}${p.kuendigt ? "-k" : ""}-${minute}`,
   });
 }
 
-/** Das Kundenportal: Kuendigung, Zahlungsmittel, Rechnungen — alles bei Stripe, nichts bei uns. */
+/**
+ * Das Kundenportal: Kuendigung, Zahlungsmittel, Rechnungen — alles bei Stripe,
+ * nichts bei uns. Zurueck kommt der Athlet mit ?portal=1: /abo holt den Stand
+ * dann frisch bei Stripe, statt auf den Webhook zu warten — wer gerade
+ * gekuendigt hat, soll "gekündigt" lesen, nicht "verlängert sich".
+ */
 export async function erstellePortalUrl(customerId: string): Promise<string> {
   const stripe = stripeClient();
-  const s = await stripe.billingPortal.sessions.create({ customer: customerId, return_url: `${basisUrl()}/abo` });
+  const s = await stripe.billingPortal.sessions.create({ customer: customerId, return_url: `${basisUrl()}/abo?portal=1` });
   return s.url;
 }
 
