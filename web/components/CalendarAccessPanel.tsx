@@ -8,7 +8,7 @@ import {
   setCalendarAccessAction,
   syncCalendarAction,
 } from "@/lib/calendarActions";
-import { Abschnitt, tonKlasse } from "@/components/analytics/klartext/Rahmen";
+import { tonKlasse } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 
 /**
@@ -258,10 +258,13 @@ function PrioWahl({ calendarId, wert }: { calendarId: string; wert: string }) {
 export default function CalendarAccessPanel({
   kalender,
   sportarten,
+  offen = false,
 }: {
   kalender: KalenderAnzeige[];
   /** Haupt- und Zweitsportarten des Athleten, mit Anzeigenamen. */
   sportarten: { id: string; label: string }[];
+  /** Aufgeklappt statt zu — nur, wenn der Athlet genau hierher kommt (lib/verbindungenKlartext.ts, kalenderAufgeklappt). */
+  offen?: boolean;
 }) {
   const [feedState, feedAction, feedPending] = useActionState(connectIcsFeedAction, null);
   const [davState, davAction, davPending] = useActionState(connectCalDavAction, null);
@@ -270,222 +273,240 @@ export default function CalendarAccessPanel({
   const gruppen = [...new Set(kalender.map((k) => k.provider))];
   const freigegeben = kalender.filter((k) => k.readEnabled).length;
 
+  // DER GANZE ABSCHNITT IST ZUGEKLAPPT (Fynn, 03.11.2026: „dieser ganze
+  // kalender abschnitt soll eingeklappt sein“). Die Kopfzeile bleibt die
+  // eines Abschnitts — Titel und wie viele Kalender freigegeben sind —, alles
+  // andere steht dahinter. Die Gruppe hat einen Namen (group/kalender), sonst
+  // drehte das Oeffnen auch den Pfeil von „Kalender hinzufügen“ darunter.
   return (
-    <Abschnitt
-      id="kalender"
-      titel="Kalender"
-      meta={kalender.length > 0 ? `${freigegeben} von ${kalender.length} freigegeben` : undefined}
-      satz="Der Coach plant in freie Fenster — er sieht nur, was du hier freigibst."
-    >
-      <div className="space-y-4">
-        {/* EIN GESPERRTER KALENDER SIEHT AUS WIE EIN LEERER. Die Freigabe
-            steht standardmaessig auf NEIN (bewusst, siehe db/schema.ts). */}
-        {kalender.length > 0 && freigegeben === 0 ? (
-          <Hinweis art="warnung">
-            <strong className="font-medium text-ink">Alle Kalender sind noch gesperrt</strong> — das ist die
-            Voreinstellung. Gib unten frei, was der Coach sehen soll.
-          </Hinweis>
-        ) : null}
-
-        {/* Der Wahrheits-Hinweis, in einem Satz: ohne ihn behauptet die
-            Oberflaeche eine Beschraenkung, die es beim Anbieter nicht gibt. */}
-        {kalender.length > 0 ? (
-          <p className="max-w-[80ch] text-[12.5px] leading-snug text-faint">
-            Google und Microsoft geben technisch alle Kalender des Kontos frei — die Sperre hier gilt in dieser App:
-            Gesperrtes wird nie abgerufen, seine Termine sofort gelöscht.
-          </p>
-        ) : null}
-
-        {gruppen.map((provider) => {
-          const liste = kalender.filter((k) => k.provider === provider);
-          return (
-            <div key={provider} className="border-t border-hairline pt-4">
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-                <span className="text-[13.5px] font-medium text-ink">{ANBIETER_NAME[provider] ?? provider}</span>
-                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <form action={syncActionFn}>
-                    <input type="hidden" name="provider" value={provider} />
-                    <button type="submit" disabled={syncPending} className={KNOPF_LEISE}>
-                      {syncPending ? "…" : "Jetzt abrufen"}
-                    </button>
-                  </form>
-                  <form action={trennenAction}>
-                    <input type="hidden" name="provider" value={provider} />
-                    <button
-                      type="submit"
-                      className="text-[12.5px] text-faint hover:text-rose-600 dark:hover:text-rose-400"
-                    >
-                      Trennen
-                    </button>
-                  </form>
-                </span>
-              </div>
-
-              {/* Jeder Kalender eine Zeile: links Name und Status, rechts die
-                  Schalter. Auf dem Handy rutschen die Schalter unter den Namen —
-                  die Zeile bricht um, statt zu quetschen. */}
-              <div className="mt-2 divide-y divide-hairline">
-                {liste.map((k) => (
-                  <div key={k.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 py-3">
-                    <div className="min-w-0 grow basis-[14rem]">
-                      {/* Ein Abo-Name kann eine Adresse sein — die bricht nur an
-                          beliebiger Stelle. */}
-                      <p className={`text-[13.5px] text-ink ${provider === "ics_feed" ? "break-all" : "break-words"}`}>
-                        {k.name}
-                      </p>
-                      <p className="mt-0.5 text-[12px] text-muted">
-                        {/* "0 Termine" liest sich wie ein Defekt. Ist der Kalender
-                            freigegeben und trotzdem leer, liegt das fast immer am
-                            21-Tage-Fenster — das gehoert dazugesagt. */}
-                        {!k.readEnabled
-                          ? "gesperrt — wird nicht abgerufen"
-                          : k.termine === 0
-                            ? k.zuletzt
-                              ? "keine Termine in den nächsten 21 Tagen"
-                              : "noch nicht abgerufen"
-                            : `${k.termine} ${k.termine === 1 ? "Termin" : "Termine"}`}
-                        {k.readEnabled && k.zuletzt ? ` · ${k.zuletzt}` : ""}
-                        {k.raceSource ? " · Wettkampfkalender" : ""}
-                      </p>
-                      {k.fehler ? (
-                        <div className="mt-2">
-                          <Hinweis art="warnung">{k.fehler}</Hinweis>
-                        </div>
-                      ) : null}
-                      {k.eintraege.length > 0 && <Termine eintraege={k.eintraege} />}
-                    </div>
-
-                    <div className="min-w-0 grow-[3] basis-[22rem] space-y-2">
-                      <Schalter
-                        calendarId={k.id}
-                        feld="read"
-                        an={k.readEnabled}
-                        label="Der Coach darf diesen Kalender sehen"
-                        hinweis={k.readEnabled ? undefined : "Wird nicht abgerufen."}
-                      />
-                      {k.readEnabled ? (
-                        <Schalter
-                          calendarId={k.id}
-                          feld="titles"
-                          an={k.includeTitles}
-                          label="Auch Titel und Ort mitschicken"
-                          hinweis={
-                            k.includeTitles
-                              ? provider === "ics_feed"
-                                ? "Gilt für alle Termine des Abos. Der Coach erkennt daran Wettkämpfe und fragt vor dem Eintragen."
-                                : "Nur bei eigenen Terminen — fremde Einladungen bleiben ohne Titel. Der Coach erkennt daran Wettkämpfe."
-                              : "Aus: der Coach sieht nur, dass die Zeit belegt ist."
-                          }
-                        />
-                      ) : null}
-                      {k.readEnabled && k.includeTitles ? (
-                        <>
-                          <Schalter
-                            calendarId={k.id}
-                            feld="race"
-                            an={k.raceSource}
-                            label="Das ist ein Wettkampfkalender"
-                            hinweis={
-                              k.raceSource
-                                ? "Jeder Termin wird ein Wettkampf und wirkt auf Taper und Planung — verschwindet er, verschwindet der Wettkampf."
-                                : "Für Vereins- und Rennkalender-Abos."
-                            }
-                          />
-                          {k.raceSource ? (
-                            <>
-                              <PrioWahl calendarId={k.id} wert={k.racePriority} />
-                              <SportWahl calendarId={k.id} wert={k.raceSport} sportarten={sportarten} />
-                            </>
-                          ) : null}
-                        </>
-                      ) : null}
-                      <Schalter
-                        calendarId={k.id}
-                        feld="write"
-                        an={k.writeTarget}
-                        label="Trainings hierhin schreiben"
-                        gesperrt={k.writable ? undefined : "Der Anbieter lässt hier kein Schreiben zu."}
-                        hinweis={k.writeTarget ? "Geplante Einheiten erscheinen in diesem Kalender." : undefined}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          );
-        })}
-
-        {syncState?.error ? <p className={`text-[12.5px] ${FEHLER}`}>{syncState.error}</p> : null}
-        {syncState?.ok ? <p className={`text-[12.5px] ${tonKlasse("gut")}`}>{syncState.ok}</p> : null}
-
-        {/* Beide Wege ohne Anbieter-Login hinter EINEM Aufklapper: das Abo
-            (nur lesen, braucht weder Konto noch Passwort) und Apple/CalDAV
-            (der einzige Weg, in den der Coach auch SCHREIBEN kann). Zugeklappt,
-            weil die meisten Athleten hier nur nachsehen, nicht hinzufuegen —
-            offen, sobald es noch keinen Kalender gibt. */}
-        <details open={kalender.length === 0 || undefined} className="group border-t border-hairline pt-4">
-          <summary className={AUFKLAPPER_KOPF}>
-            <span aria-hidden="true" className={CHEVRON}>
+    <section aria-labelledby="kalender" className="abschnitt">
+      <details open={offen || undefined} className="group/kalender">
+        <summary className="flex cursor-pointer list-none flex-wrap items-baseline justify-between gap-x-4 gap-y-1 [&::-webkit-details-marker]:hidden">
+          <h2 id="kalender" className="abschnitt-titel">
+            Kalender
+            <span aria-hidden="true" className="ml-2 inline-block text-[11px] text-faint transition-transform group-open/kalender:rotate-90">
               ›
             </span>
-            Kalender hinzufügen
-          </summary>
-          <div className="mt-3 space-y-5">
-            <div>
-              <p className="text-[13.5px] text-ink">Per Abo-Adresse (iCal) — ohne Konto und Passwort, nur lesen.</p>
-              <p className="mt-0.5 max-w-[80ch] text-[12px] leading-snug text-faint">
-                Google: Kalendereinstellungen → &bdquo;Geheime Adresse im iCal-Format&ldquo;. iCloud: Kalender freigeben →
-                &bdquo;Öffentlicher Kalender&ldquo;. Outlook: &bdquo;Kalender veröffentlichen&ldquo;.
-              </p>
-              <form action={feedAction} className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
-                <input name="feedUrl" placeholder="https://… oder webcal://…" className={`min-w-0 flex-1 ${FELD}`} />
-                <button type="submit" disabled={feedPending} className={`${KNOPF_PRIMAER} justify-center sm:shrink-0`}>
-                  {feedPending ? "Prüfe…" : "Hinzufügen"}
-                </button>
-              </form>
-              {feedState?.error ? <p className={`mt-2 text-[12.5px] ${FEHLER}`}>{feedState.error}</p> : null}
-              {feedState?.ok ? <p className={`mt-2 text-[12.5px] ${tonKlasse("gut")}`}>{feedState.ok}</p> : null}
-            </div>
+          </h2>
+          {kalender.length > 0 ? (
+            <span className="text-[11px] text-faint">
+              {freigegeben} von {kalender.length} freigegeben
+            </span>
+          ) : null}
+        </summary>
+        <p className="mb-3 mt-3 max-w-[80ch] text-[13px] leading-snug text-muted">
+          Der Coach plant in freie Fenster — er sieht nur, was du hier freigibst.
+        </p>
+        <div className="space-y-4">
+          {/* EIN GESPERRTER KALENDER SIEHT AUS WIE EIN LEERER. Die Freigabe
+              steht standardmaessig auf NEIN (bewusst, siehe db/schema.ts). */}
+          {kalender.length > 0 && freigegeben === 0 ? (
+            <Hinweis art="warnung">
+              <strong className="font-medium text-ink">Alle Kalender sind noch gesperrt</strong> — das ist die
+              Voreinstellung. Gib unten frei, was der Coach sehen soll.
+            </Hinweis>
+          ) : null}
 
-            <div>
-              <p className="text-[13.5px] text-ink">
-                Apple iCloud oder CalDAV — der einzige Weg, in den der Coach auch{" "}
-                <strong className="font-medium">schreiben</strong> kann.
-              </p>
-              <p className="mt-0.5 max-w-[80ch] text-[12px] leading-snug text-faint">
-                Bei iCloud ein app-spezifisches Passwort von account.apple.com (Anmeldung &amp; Sicherheit). Dein echtes
-                Passwort wird nie gespeichert.
-              </p>
-              <form action={davAction} className="mt-2 grid gap-2 sm:grid-cols-2">
-                <select name="art" className={`${FELD} sm:col-span-2`}>
-                  <option value="icloud">Apple iCloud</option>
-                  <option value="fastmail">Fastmail</option>
-                  <option value="mailbox">mailbox.org</option>
-                  <option value="custom">Anderer CalDAV-Server (Nextcloud, Synology …)</option>
-                </select>
-                <input name="benutzer" autoComplete="username" placeholder="Apple-ID / Benutzername" className={`min-w-0 ${FELD}`} />
-                <input
-                  name="passwort"
-                  type="password"
-                  autoComplete="current-password"
-                  placeholder="App-spezifisches Passwort"
-                  className={`min-w-0 ${FELD}`}
-                />
-                <input
-                  name="serverUrl"
-                  placeholder="Server-Adresse (nur bei „Anderer CalDAV-Server“)"
-                  className={`min-w-0 ${FELD} sm:col-span-2`}
-                />
-                <button type="submit" disabled={davPending} className={`${KNOPF_PRIMAER} justify-self-start sm:col-span-2`}>
-                  {davPending ? "Prüfe Zugang…" : "Verbinden"}
-                </button>
-              </form>
-              {davState?.error ? <p className={`mt-2 text-[12.5px] ${FEHLER}`}>{davState.error}</p> : null}
-              {davState?.ok ? <p className={`mt-2 text-[12.5px] ${tonKlasse("gut")}`}>{davState.ok}</p> : null}
+          {/* Der Wahrheits-Hinweis, in einem Satz: ohne ihn behauptet die
+              Oberflaeche eine Beschraenkung, die es beim Anbieter nicht gibt. */}
+          {kalender.length > 0 ? (
+            <p className="max-w-[80ch] text-[12.5px] leading-snug text-faint">
+              Google und Microsoft geben technisch alle Kalender des Kontos frei — die Sperre hier gilt in dieser App:
+              Gesperrtes wird nie abgerufen, seine Termine sofort gelöscht.
+            </p>
+          ) : null}
+
+          {gruppen.map((provider) => {
+            const liste = kalender.filter((k) => k.provider === provider);
+            return (
+              <div key={provider} className="border-t border-hairline pt-4">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                  <span className="text-[13.5px] font-medium text-ink">{ANBIETER_NAME[provider] ?? provider}</span>
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <form action={syncActionFn}>
+                      <input type="hidden" name="provider" value={provider} />
+                      <button type="submit" disabled={syncPending} className={KNOPF_LEISE}>
+                        {syncPending ? "…" : "Jetzt abrufen"}
+                      </button>
+                    </form>
+                    <form action={trennenAction}>
+                      <input type="hidden" name="provider" value={provider} />
+                      <button
+                        type="submit"
+                        className="text-[12.5px] text-faint hover:text-rose-600 dark:hover:text-rose-400"
+                      >
+                        Trennen
+                      </button>
+                    </form>
+                  </span>
+                </div>
+
+                {/* Jeder Kalender eine Zeile: links Name und Status, rechts die
+                    Schalter. Auf dem Handy rutschen die Schalter unter den Namen —
+                    die Zeile bricht um, statt zu quetschen. */}
+                <div className="mt-2 divide-y divide-hairline">
+                  {liste.map((k) => (
+                    <div key={k.id} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 py-3">
+                      <div className="min-w-0 grow basis-[14rem]">
+                        {/* Ein Abo-Name kann eine Adresse sein — die bricht nur an
+                            beliebiger Stelle. */}
+                        <p className={`text-[13.5px] text-ink ${provider === "ics_feed" ? "break-all" : "break-words"}`}>
+                          {k.name}
+                        </p>
+                        <p className="mt-0.5 text-[12px] text-muted">
+                          {/* "0 Termine" liest sich wie ein Defekt. Ist der Kalender
+                              freigegeben und trotzdem leer, liegt das fast immer am
+                              21-Tage-Fenster — das gehoert dazugesagt. */}
+                          {!k.readEnabled
+                            ? "gesperrt — wird nicht abgerufen"
+                            : k.termine === 0
+                              ? k.zuletzt
+                                ? "keine Termine in den nächsten 21 Tagen"
+                                : "noch nicht abgerufen"
+                              : `${k.termine} ${k.termine === 1 ? "Termin" : "Termine"}`}
+                          {k.readEnabled && k.zuletzt ? ` · ${k.zuletzt}` : ""}
+                          {k.raceSource ? " · Wettkampfkalender" : ""}
+                        </p>
+                        {k.fehler ? (
+                          <div className="mt-2">
+                            <Hinweis art="warnung">{k.fehler}</Hinweis>
+                          </div>
+                        ) : null}
+                        {k.eintraege.length > 0 && <Termine eintraege={k.eintraege} />}
+                      </div>
+
+                      <div className="min-w-0 grow-[3] basis-[22rem] space-y-2">
+                        <Schalter
+                          calendarId={k.id}
+                          feld="read"
+                          an={k.readEnabled}
+                          label="Der Coach darf diesen Kalender sehen"
+                          hinweis={k.readEnabled ? undefined : "Wird nicht abgerufen."}
+                        />
+                        {k.readEnabled ? (
+                          <Schalter
+                            calendarId={k.id}
+                            feld="titles"
+                            an={k.includeTitles}
+                            label="Auch Titel und Ort mitschicken"
+                            hinweis={
+                              k.includeTitles
+                                ? provider === "ics_feed"
+                                  ? "Gilt für alle Termine des Abos. Der Coach erkennt daran Wettkämpfe und fragt vor dem Eintragen."
+                                  : "Nur bei eigenen Terminen — fremde Einladungen bleiben ohne Titel. Der Coach erkennt daran Wettkämpfe."
+                                : "Aus: der Coach sieht nur, dass die Zeit belegt ist."
+                            }
+                          />
+                        ) : null}
+                        {k.readEnabled && k.includeTitles ? (
+                          <>
+                            <Schalter
+                              calendarId={k.id}
+                              feld="race"
+                              an={k.raceSource}
+                              label="Das ist ein Wettkampfkalender"
+                              hinweis={
+                                k.raceSource
+                                  ? "Jeder Termin wird ein Wettkampf und wirkt auf Taper und Planung — verschwindet er, verschwindet der Wettkampf."
+                                  : "Für Vereins- und Rennkalender-Abos."
+                              }
+                            />
+                            {k.raceSource ? (
+                              <>
+                                <PrioWahl calendarId={k.id} wert={k.racePriority} />
+                                <SportWahl calendarId={k.id} wert={k.raceSport} sportarten={sportarten} />
+                              </>
+                            ) : null}
+                          </>
+                        ) : null}
+                        <Schalter
+                          calendarId={k.id}
+                          feld="write"
+                          an={k.writeTarget}
+                          label="Trainings hierhin schreiben"
+                          gesperrt={k.writable ? undefined : "Der Anbieter lässt hier kein Schreiben zu."}
+                          hinweis={k.writeTarget ? "Geplante Einheiten erscheinen in diesem Kalender." : undefined}
+                        />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            );
+          })}
+
+          {syncState?.error ? <p className={`text-[12.5px] ${FEHLER}`}>{syncState.error}</p> : null}
+          {syncState?.ok ? <p className={`text-[12.5px] ${tonKlasse("gut")}`}>{syncState.ok}</p> : null}
+
+          {/* Beide Wege ohne Anbieter-Login hinter EINEM Aufklapper: das Abo
+              (nur lesen, braucht weder Konto noch Passwort) und Apple/CalDAV
+              (der einzige Weg, in den der Coach auch SCHREIBEN kann). Zugeklappt,
+              weil die meisten Athleten hier nur nachsehen, nicht hinzufuegen —
+              offen, sobald es noch keinen Kalender gibt. */}
+          <details open={kalender.length === 0 || undefined} className="group border-t border-hairline pt-4">
+            <summary className={AUFKLAPPER_KOPF}>
+              <span aria-hidden="true" className={CHEVRON}>
+                ›
+              </span>
+              Kalender hinzufügen
+            </summary>
+            <div className="mt-3 space-y-5">
+              <div>
+                <p className="text-[13.5px] text-ink">Per Abo-Adresse (iCal) — ohne Konto und Passwort, nur lesen.</p>
+                <p className="mt-0.5 max-w-[80ch] text-[12px] leading-snug text-faint">
+                  Google: Kalendereinstellungen → &bdquo;Geheime Adresse im iCal-Format&ldquo;. iCloud: Kalender freigeben →
+                  &bdquo;Öffentlicher Kalender&ldquo;. Outlook: &bdquo;Kalender veröffentlichen&ldquo;.
+                </p>
+                <form action={feedAction} className="mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <input name="feedUrl" placeholder="https://… oder webcal://…" className={`min-w-0 flex-1 ${FELD}`} />
+                  <button type="submit" disabled={feedPending} className={`${KNOPF_PRIMAER} justify-center sm:shrink-0`}>
+                    {feedPending ? "Prüfe…" : "Hinzufügen"}
+                  </button>
+                </form>
+                {feedState?.error ? <p className={`mt-2 text-[12.5px] ${FEHLER}`}>{feedState.error}</p> : null}
+                {feedState?.ok ? <p className={`mt-2 text-[12.5px] ${tonKlasse("gut")}`}>{feedState.ok}</p> : null}
+              </div>
+
+              <div>
+                <p className="text-[13.5px] text-ink">
+                  Apple iCloud oder CalDAV — der einzige Weg, in den der Coach auch{" "}
+                  <strong className="font-medium">schreiben</strong> kann.
+                </p>
+                <p className="mt-0.5 max-w-[80ch] text-[12px] leading-snug text-faint">
+                  Bei iCloud ein app-spezifisches Passwort von account.apple.com (Anmeldung &amp; Sicherheit). Dein echtes
+                  Passwort wird nie gespeichert.
+                </p>
+                <form action={davAction} className="mt-2 grid gap-2 sm:grid-cols-2">
+                  <select name="art" className={`${FELD} sm:col-span-2`}>
+                    <option value="icloud">Apple iCloud</option>
+                    <option value="fastmail">Fastmail</option>
+                    <option value="mailbox">mailbox.org</option>
+                    <option value="custom">Anderer CalDAV-Server (Nextcloud, Synology …)</option>
+                  </select>
+                  <input name="benutzer" autoComplete="username" placeholder="Apple-ID / Benutzername" className={`min-w-0 ${FELD}`} />
+                  <input
+                    name="passwort"
+                    type="password"
+                    autoComplete="current-password"
+                    placeholder="App-spezifisches Passwort"
+                    className={`min-w-0 ${FELD}`}
+                  />
+                  <input
+                    name="serverUrl"
+                    placeholder="Server-Adresse (nur bei „Anderer CalDAV-Server“)"
+                    className={`min-w-0 ${FELD} sm:col-span-2`}
+                  />
+                  <button type="submit" disabled={davPending} className={`${KNOPF_PRIMAER} justify-self-start sm:col-span-2`}>
+                    {davPending ? "Prüfe Zugang…" : "Verbinden"}
+                  </button>
+                </form>
+                {davState?.error ? <p className={`mt-2 text-[12.5px] ${FEHLER}`}>{davState.error}</p> : null}
+                {davState?.ok ? <p className={`mt-2 text-[12.5px] ${tonKlasse("gut")}`}>{davState.ok}</p> : null}
+              </div>
             </div>
-          </div>
-        </details>
-      </div>
-    </Abschnitt>
+          </details>
+        </div>
+      </details>
+    </section>
   );
 }

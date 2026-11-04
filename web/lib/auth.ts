@@ -18,6 +18,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
 import { users } from "@/db/schema";
+import { hatAdminZugang } from "./rollen";
 
 /**
  * Der Name des alten Sitzungs-Cookies.
@@ -145,22 +146,27 @@ export async function requireUser(): Promise<SessionPayload> {
 export async function istAdmin(): Promise<boolean> {
   const user = await requireExistingUser();
   const { getAthleteProfile } = await import("./repo");
-  return (await getAthleteProfile(user.sub)).role === "admin";
+  const profile = await getAthleteProfile(user.sub);
+  return hatAdminZugang(profile.role);
 }
 
 /**
- * Wie requireExistingUser, verlangt aber die Admin-Rolle.
+ * Wie requireExistingUser, verlangt aber Zugang zum Admin-Bereich.
  *
  * Ein Admin-Konto unterscheidet sich inhaltlich von einem normalen: es sieht
  * unter /admin, was die Engines entscheiden, und kann deren Schwellen
  * anpassen. Alle anderen Konten sehen die Seite gar nicht — weder im Menü
  * noch über die direkte Adresse.
+ *
+ * Zugang hat der Betreiber UND ein Mitgruender (lib/rollen.ts, seit
+ * 03.11.2026) — beide mit demselben zweiten Faktor. Wer Betreiber ist, spielt
+ * hier keine Rolle, nur fuer Telegram und das Kostenkonto des Marketings.
  */
 export async function requireAdmin(): Promise<SessionPayload> {
   const user = await requireExistingUser();
   const { getAthleteProfile } = await import("./repo");
   const profile = await getAthleteProfile(user.sub);
-  if (profile.role !== "admin") {
+  if (!hatAdminZugang(profile.role)) {
     // Bewusst 404 statt 403: wer keine Admin-Rechte hat, muss nicht einmal
     // erfahren, dass es diese Seite gibt.
     const { notFound } = await import("next/navigation");

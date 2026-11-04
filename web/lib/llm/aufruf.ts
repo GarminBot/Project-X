@@ -25,6 +25,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { brauchtAnbieterPinning } from "./zyklusSchutz";
 import { anbieterListeFuer, maxTokensFuer, rueckfallModellFuer, FLASH } from "./modelle";
 import { openrouterGrundgeruest } from "./openrouterBody";
+import { OPENROUTER_BASIS } from "./openrouterAdresse";
 import { mitWiederholung, sicherungOffen, meldeFehlschlag, meldeErfolg, istZeitueberschreitung, type RueckfallGrund } from "./rueckfall";
 import { leseVerbrauch, type Verbrauch } from "../pricing";
 import { protokolliereNutzung } from "../usage";
@@ -51,15 +52,7 @@ import { sperreBeiGesamtbudget } from "../budget";
 // fuer Flash beschreibt und anderswo als Anzeigewert dient.
 export const OPENROUTER_ANBIETER = anbieterListeFuer(FLASH);
 
-/**
- * Adresse des OpenRouter-Endpunkts.
- *
- * Umlenkbar, damit die Nachweis-Laeufe aus Phase 6 gegen einen lokalen
- * Attrappen-Anbieter laufen koennen — ohne echte Aufrufe, ohne Kosten und
- * ohne dass ein Test von der Verfuegbarkeit eines fremden Dienstes abhaengt.
- * Anthropics SDK kann dasselbe von Haus aus (ANTHROPIC_BASE_URL).
- */
-const OPENROUTER_BASIS = (process.env.OPENROUTER_BASE_URL || "https://openrouter.ai/api/v1").replace(/\/+$/, "");
+/** Adresse des OpenRouter-Endpunkts — umlenkbar ueber OPENROUTER_BASE_URL (lib/llm/openrouterAdresse.ts). */
 export const OPENROUTER_URL = `${OPENROUTER_BASIS}/chat/completions`;
 
 /**

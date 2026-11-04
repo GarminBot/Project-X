@@ -1,10 +1,11 @@
 "use server";
 
-// Die zwei Handgriffe der Abo-Seite: zur Zahlung bei Stripe, und ins
-// Kundenportal (Kuendigung, Zahlungsmittel, Rechnungen). Beide enden in einer
-// Weiterleitung zu Stripe — hier wird nichts gespeichert ausser der
-// Kundennummer beim ersten Mal. Ob bezahlt wurde, entscheidet allein der
-// Webhook (lib/stripeWebhook.ts).
+// Die Handgriffe der Abo-Seite: zur Zahlung bei Stripe, ins Kundenportal
+// (Kuendigung, Zahlungsmittel, Rechnungen) und seit dem 03.11.2026 die Pause
+// (vereinbaren, Ende verschieben, wieder aktivieren — lib/aboPauseAblauf.ts).
+// Zahlung und Portal enden in einer Weiterleitung zu Stripe — hier wird nichts
+// gespeichert ausser der Kundennummer beim ersten Mal. Ob bezahlt wurde,
+// entscheidet allein der Webhook (lib/stripeWebhook.ts).
 //
 // Jeder Fehlerweg fuehrt zurueck auf /abo mit einem Grund in der Adresse; die
 // Seite uebersetzt ihn in einen Satz. Ein roher Stripe-Fehler gehoert nicht
@@ -21,6 +22,7 @@ import { probezeitLage } from "./probezeit";
 import { erstelleCheckoutUrl, erstellePortalUrl, findeOderErstelleKunde, stripeKonfiguriert } from "./stripe";
 import { ABO_REGEL, pruefeUndZaehle } from "./rateLimit";
 import { aboAktiv, type AboPlan } from "./abo";
+import { pausiereAbo, reaktiviereAbo, verschiebePauseEnde } from "./aboPauseAblauf";
 
 export type AboFehler = "plan" | "agb" | "konfiguration" | "zuoft" | "stripe" | "kein-kunde" | "schon-aktiv";
 
@@ -122,6 +124,43 @@ export async function fordereEmpfehlungsCodeAction(): Promise<void> {
   if (!r.ok) redirect(`/abo?codeFehler=${encodeURIComponent(r.fehler)}`);
   revalidatePath("/abo");
   redirect("/abo?neuerCode=1");
+}
+
+// ── DIE PAUSE (lib/aboPause.ts, lib/aboPauseAblauf.ts) ─────────────────────
+//
+// Drei Handgriffe, jeder nach einer Vorschau, die die Seite aus denselben
+// Regeln rechnet (planePause, planeReaktivierung): bestaetigen, Ende
+// verschieben, wieder aktivieren. Das Ergebnis steht danach als Lage auf der
+// Seite — die Adresse traegt nur, OB es geklappt hat, nie einen Text.
+
+function zurueckZurPause(ergebnis: { ok: true } | { ok: false; grund: string }, erfolg: string): never {
+  redirect(ergebnis.ok ? `/abo?${erfolg}=1#pause` : `/abo?pauseFehler=${encodeURIComponent(ergebnis.grund)}#pause`);
+}
+
+const isoAus = (formData: FormData, name: string): string => {
+  const wert = formData.get(name);
+  return typeof wert === "string" ? wert.trim() : "";
+};
+
+export async function bestaetigePauseAction(formData: FormData): Promise<void> {
+  const user = await requireExistingUser();
+  const r = await pausiereAbo(user.sub, { abIso: isoAus(formData, "ab"), bisIso: isoAus(formData, "bis") });
+  revalidatePath("/abo");
+  zurueckZurPause(r, "pausiert");
+}
+
+export async function verschiebePauseEndeAction(formData: FormData): Promise<void> {
+  const user = await requireExistingUser();
+  const r = await verschiebePauseEnde(user.sub, { bisIso: isoAus(formData, "bis") });
+  revalidatePath("/abo");
+  zurueckZurPause(r, "verschoben");
+}
+
+export async function reaktiviereAboAction(): Promise<void> {
+  const user = await requireExistingUser();
+  const r = await reaktiviereAbo(user.sub);
+  revalidatePath("/abo");
+  zurueckZurPause(r, "aktiviert");
 }
 
 export async function oeffnePortalAction(): Promise<void> {

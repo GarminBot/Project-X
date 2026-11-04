@@ -34,6 +34,7 @@ import {
   updateStravaBeschreibungAction,
 } from "@/lib/actions";
 import { requireExistingUser } from "@/lib/auth";
+import { istBetreiber } from "@/lib/rollen";
 import { todayIsoZurich } from "@/lib/time";
 import { getPendingGarminMfa } from "@/lib/garminConnect";
 import {
@@ -58,7 +59,7 @@ import ScrollZuAnbieter from "@/components/ScrollZuAnbieter";
 import SubmitButton from "@/components/SubmitButton";
 import { Abschnitt, Leer, tonKlasse } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
-import { aufzaehlung, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext";
+import { aufzaehlung, kalenderAufgeklappt, verbindungenSchlagzeile } from "@/lib/verbindungenKlartext";
 import { geraetZu, teileAnbieter } from "@/lib/geraeteStand";
 import { verbindungsLage } from "@/lib/verbindungsLage";
 import { istErlaubterRueckweg } from "@/lib/oauthReturn";
@@ -296,14 +297,16 @@ const PROVIDERS: Provider[] = [
     id: "health_connect",
     // Derselbe Name wie in lib/geraeteStand.ts — die Website und die
     // Bald-Zeile lesen ihn dort.
-    name: "Health Connect (Samsung, Zepp, Xiaomi)",
+    name: "Health Connect",
     description:
       "Android: Samsung Galaxy Watch, Zepp/Amazfit, Xiaomi, Fitbit und alles, was in Health Connect landet — Schlaf mit Phasen, Ruhepuls, HRV, Trainings mit Puls, Gewicht, Schritte. Über die Sync-App.",
     kind: "health-connect",
-    // Keine Schluessel: die Sync-App koppelt sich per Token. Was fehlt, bis
-    // Athleten sie sehen, ist der Beleg (lib/geraeteStand.ts) — und die App
-    // selbst (SYNC_APP_ANDROID_URL).
-    envReady: true,
+    // Keine Schluessel, die Sync-App koppelt sich per Token. Was der Betreiber
+    // liefern muss, ist die App selbst: ohne Installationslink laesst sich
+    // nichts koppeln, und Health Connect steht nach der Regel vom 03.11. unter
+    // bald (lib/geraeteStand.ts, `fehlt`). Mit dem Link sieht der Betreiber
+    // unter "Bald verfuegbar" den Weg zum Testen.
+    envReady: Boolean(process.env.SYNC_APP_ANDROID_URL),
     setupNote:
       "Health Connect hat keine Web-Schnittstelle — die Daten verlassen das Telefon nur über eine App darauf. Der Weg ist die Sync-App für Android (ios-sync/, Health Connect), gekoppelt per Ein-Tipp-Link. Den Installations-Link setzt SYNC_APP_ANDROID_URL.",
   },
@@ -442,13 +445,17 @@ function Chevron() {
 export default async function VerbindungenPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; connected?: string; garminMfa?: string; zurueck?: string; fokus?: string }>;
+  searchParams: Promise<{ error?: string; connected?: string; garminMfa?: string; zurueck?: string; fokus?: string; verbunden?: string }>;
 }) {
   const user = await requireExistingUser();
-  const { error, connected, zurueck, fokus } = await searchParams;
+  const { error, connected, zurueck, fokus, verbunden } = await searchParams;
   // Aus dem Chat oder der Einrichtung hierher gesprungen? Dann fuehrt ein
   // sichtbarer Weg zurueck, und die betroffene Zeile steht offen.
   const rueckweg = istErlaubterRueckweg(zurueck) ? zurueck : null;
+  // Der Kalender-Abschnitt ist zugeklappt, ausser der Athlet kommt genau
+  // dorthin (lib/verbindungenKlartext.ts) — dann steht er offen, und die
+  // Seite springt hin.
+  const kalenderOffen = kalenderAufgeklappt({ fokus, verbunden });
   const [connections, garminAutoPush, garminMfaPending, profile, activitySources, healthSources, stravaLage, stravaFrei] = await Promise.all([
     getConnections(user.sub),
     getGarminAutoPush(user.sub),
@@ -507,7 +514,7 @@ export default async function VerbindungenPage({
   // Entwicklerportale nennt, kann ein Athlet nicht ändern und liest nur
   // Rauschen. Was der ATHLET wissen muss (Garmin-Passwort, ein gescheiterter
   // Abruf, eine Pause), bleibt für alle sichtbar.
-  const istAdmin = profile.role === "admin";
+  const istAdmin = istBetreiber(profile.role);
   const taktStale = taktAbgerissen(profile.lastBackgroundCheckAt);
 
   // Telegram und WhatsApp stehen seit dem 15.09.2026 nicht mehr hier, sondern
@@ -541,11 +548,13 @@ export default async function VerbindungenPage({
   const inEinrichtung = (p: Provider) => byProvider.has(p.id) && !aktivFuer(p.id);
 
   const verbundene = sichtbareProvider.filter(istAktiv);
-  // VERBINDEN KANN EIN ATHLET NUR, WAS BELEGT IST (29.10.2026, lib/geraeteStand.ts).
-  // Bis hierher reichten gesetzte Schluessel fuer einen Knopf — so standen
-  // Wahoo, Google Health, Zwift und MyWhoosh zum Verbinden da, ohne dass je
-  // ein echtes Konto geliefert hatte. Was noch nicht belegt ist, steht unten
-  // unter "Bald verfügbar"; die Regel dazu steht bei teileAnbieter.
+  // EINEN KNOPF BEKOMMT, WAS VERFUEGBAR IST (lib/geraeteStand.ts). Seit dem
+  // 03.11.2026 heisst das: es laesst sich heute verbinden (Fynn: „bei bald
+  // verfügbar sollen nur geräte hin, die wirklich noch gar nicht verbunden
+  // werden können“). Vom 29.10. bis dahin galt nur, was ein echtes Konto
+  // schon geliefert hatte — Wahoo, Google Health, Zwift und MyWhoosh standen
+  // unter "Bald verfügbar", obwohl jeder sie haette verbinden koennen. Die
+  // Aufteilung steht bei teileAnbieter.
   const { offene, bald, ohneSchluessel } = teileAnbieter(sichtbareProvider, { aktiv: istAktiv, inEinrichtung });
   // Ohne Messenger auf dieser Seite ist jede verbundene Zeile ein Geraet.
   const geraete = verbundene;
@@ -1090,7 +1099,7 @@ export default async function VerbindungenPage({
 
   return (
     <div className="mx-auto w-full max-w-[64rem] space-y-9">
-      {fokus && <ScrollZuAnbieter id={`anbieter-${fokus}`} />}
+      {kalenderOffen ? <ScrollZuAnbieter id="kalender" /> : fokus && <ScrollZuAnbieter id={`anbieter-${fokus}`} />}
 
       {/* ── KOPF ─────────────────────────────────────────────────────────── */}
       <header className="rise rise-1">
@@ -1169,17 +1178,22 @@ export default async function VerbindungenPage({
 
       {/* ── KALENDER ─────────────────────────────────────────────────────── */}
       <div className="rise rise-3">
-        <CalendarAccessPanel kalender={kalenderAnzeige} sportarten={waehlbareSportarten} />
+        <CalendarAccessPanel kalender={kalenderAnzeige} sportarten={waehlbareSportarten} offen={kalenderOffen} />
       </div>
 
       {/* ── BALD VERFUEGBAR ──────────────────────────────────────────────── */}
-      {/* Was noch nicht belegt ist (lib/geraeteStand.ts), in EINEM
-          zugeklappten Block: Namen, die heute nichts tun, verdienen keine
-          Zeilen mit Verbinden-Knopf. Der Athlet liest nur "bald" — kein
+      {/* Was sich noch gar nicht verbinden laesst (lib/geraeteStand.ts), in
+          EINEM zugeklappten Block: Namen, die heute nichts tun, verdienen
+          keine Zeilen mit Verbinden-Knopf. Der Athlet liest nur "bald" — kein
           "nicht freigeschaltet", kein "vorbereitet": wie weit es intern ist,
-          sagt ihm nichts (Fynn, 29.10.2026). Der Betreiber sieht den Beleg
+          sagt ihm nichts (Fynn, 29.10.2026). Der Betreiber sieht, was fehlt,
           und kann, wenn die Schluessel da sind, zum Testen verbinden — sonst
           kaeme nie ein Anbieter von "bald" nach "verfuegbar".
+
+          Die gelben Betreiber-Zeilen sieht NUR der Betreiber, auch wenn
+          weitere Konten den Admin-Bereich sehen (Fynn, 03.11.2026: „diese
+          bemerkungen in gelb sollen nur in meinem konto erscheinen sonst in
+          keinem“); tests/geraeteStand haelt istAdmin an seiner Rolle.
 
           Bis zum 18.10.2026 standen hier vier "geplante" Anbieter aus der
           ersten Session, und alle vier stimmten nicht mehr; bis zum 29.10.
@@ -1201,9 +1215,9 @@ export default async function VerbindungenPage({
                   </p>
                   {istAdmin && (
                     <p className="mt-0.5 max-w-[80ch] text-[12px] leading-snug text-amber-700 dark:text-amber-400">
-                      Betreiber: {geraetZu(p.id)?.beleg ?? "kein Eintrag in lib/geraeteStand.ts."}{" "}
+                      Betreiber: {geraetZu(p.id)?.fehlt ?? "kein Eintrag in lib/geraeteStand.ts."}{" "}
                       {p.envReady
-                        ? `${p.kind === "oauth" ? "Die Schlüssel sind gesetzt — zum" : "Zum"} Testen hier verbinden. Liefert ein echtes Konto, in lib/geraeteStand.ts auf verfügbar stellen.`
+                        ? `${p.kind === "oauth" ? "Hier sind Schlüssel gesetzt — zum" : "Zum"} Testen hier verbinden. Geht die Anmeldung durch und sind die Schlüssel auch in der Produktion, in lib/geraeteStand.ts auf verfügbar stellen.`
                         : p.setupNote}
                     </p>
                   )}
@@ -1215,8 +1229,8 @@ export default async function VerbindungenPage({
         </div>
       )}
 
-      {/* Belegt, aber in dieser Umgebung ohne Schluessel: in Produktion ein
-          Ausfall (der Athlet sieht den Anbieter gar nicht), lokal der
+      {/* Verfuegbar, aber in dieser Umgebung ohne Schluessel: in Produktion
+          ein Ausfall (der Athlet sieht den Anbieter gar nicht), lokal der
           Normalfall. Offen statt zugeklappt, und nur fuer den Betreiber. */}
       {istAdmin && ohneSchluessel.length > 0 && (
         <div className="rise rise-4 border-t border-hairline pt-4">
@@ -1224,7 +1238,7 @@ export default async function VerbindungenPage({
           <ul className="mt-2 space-y-1.5">
             {ohneSchluessel.map((p) => (
               <li key={p.id} className="max-w-[80ch] text-[12px] leading-snug text-rose-600 dark:text-rose-400">
-                {p.name}: belegt verfügbar, hier aber ohne Schlüssel — Athleten sehen es nicht. {p.setupNote}
+                {p.name}: verfügbar, hier aber ohne Schlüssel — Athleten sehen es nicht. {p.setupNote}
               </li>
             ))}
           </ul>

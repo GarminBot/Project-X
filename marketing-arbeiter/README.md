@@ -28,6 +28,7 @@ kann; `max` nimmt die Datei nicht an (code.claude.com/docs, model-config).
 
 - `ANWEISUNG.md` — was jede Rolle tut, Ablauf, Design. Wird in den Routinen-Repos zur `CLAUDE.md` (die Routine liest sie zuerst). Hier bewusst NICHT `CLAUDE.md`: die laedt Claude Code sonst auch in jeder Entwicklungs-Session, die in diesem Ordner arbeitet.
 - `rollen/<rolle>.md` — das Handwerk je Rolle.
+- `skills/` — sechs Instagram-Anleitungen aus einem fremden Repo (MIT, unverändert, `skills/HERKUNFT.md`). Im Routinen-Repo stehen sie unter `.claude/skills/`, hier bewusst nicht, sonst lüde jede Entwicklungs-Session sie. Was bei uns anders gilt, steht in `ANWEISUNG.md`, „Instagram-Handwerk“.
 - `werkzeug/sx.mjs` — der Draht zur App (`/api/marketing/arbeiter/…`), ueber curl.
 - `werkzeug/render.mjs` — HTML → PNG in den Massen der App; warnt bei Schrift, die nicht geladen ist, bei Inhalt über dem Rand, wenn kein Bild die Folie deckt (unter 85 %; ein Foto, das in den Verlauf ausläuft, wird an seiner Kante im Bild nachgemessen), bei Bildern über 1.5-fach (App-Ansichten mit .scharf 1.8-fach), bei App-Ansichten unter ihrem Mindestmassstab (APP_MINDESTMASSSTAB, je Screenshot), ohne Demo-Hinweis oder Wortmarke und bei Text unter 36 px.
 - `design/` — Signalrot als CSS; vier Vorlagen im Vollbild-Stil (`beispiele/vollbild-*.html`, Standard seit 11.10.2026) und drei ältere Beispiele, die nur noch die Tests des Renderers brauchen.

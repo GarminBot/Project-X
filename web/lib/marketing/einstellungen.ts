@@ -81,6 +81,8 @@ export type MarketingEinstellungen = {
   agentenBudgetUsd: number;
   /** Fuer Agentenkosten in Franken und den Rohertrag (Modellkosten je Athlet sind in Dollar). */
   usdChf: number;
+  /** Fuer eigene Buchungen in Euro auf /admin/marketing/finanzen (lib/finanzen.ts). */
+  eurChf: number;
   /** Modellkosten des Coachs je Athlet und Monat in Dollar (gemessen ~1.20 $, CLAUDE.md). */
   modellUsdJeAthletMonat: number;
   /** Stunden, bis ein unbeantworteter Vorschlag verfaellt — Schweigen heisst Nein. */
@@ -119,6 +121,7 @@ export const VORGABEN: MarketingEinstellungen = {
   notbremseFaktor: 3,
   agentenBudgetUsd: 30,
   usdChf: 0.85,
+  eurChf: 0.94,
   modellUsdJeAthletMonat: 1.2,
   freigabeStunden: 48,
   autonomie: Object.fromEntries(ROLLEN_IDS.map((r) => [r, 1])) as Record<RolleId, Stufe>,
@@ -169,6 +172,7 @@ export function saeubere(roh: unknown): MarketingEinstellungen {
     notbremseFaktor: zahl(r.notbremseFaktor, VORGABEN.notbremseFaktor, 1, 20),
     agentenBudgetUsd: zahl(r.agentenBudgetUsd, VORGABEN.agentenBudgetUsd, 0, 1000),
     usdChf: zahl(r.usdChf, VORGABEN.usdChf, 0.3, 3),
+    eurChf: zahl(r.eurChf, VORGABEN.eurChf, 0.3, 3),
     modellUsdJeAthletMonat: zahl(r.modellUsdJeAthletMonat, VORGABEN.modellUsdJeAthletMonat, 0, 100),
     freigabeStunden: zahl(r.freigabeStunden, VORGABEN.freigabeStunden, 1, 24 * 14),
     autonomie: Object.fromEntries(

@@ -7,8 +7,8 @@
 // Ohne Zustimmung nur die Information: die Note zaehlt im Schnitt, die Stimme
 // erscheint nicht einzeln (Entscheid 18.10.2026).
 //
-// Ein Knopf zaehlt nur vom Telegram-Konto eines Admins — dieselbe Regel wie
-// bei jeder Marketing-Freigabe (istAdminTelegram).
+// Ein Knopf zaehlt nur vom Telegram-Konto des Betreibers — dieselbe Regel wie
+// bei jeder Marketing-Freigabe (istBetreiberTelegram).
 //
 // Gemeldet wird, sobald der Athlet fertig ist (lib/bewertungAntwort.ts) und
 // sonst stuendlich im Takt (app/api/cron/marketing/route.ts) — dort auch der
@@ -28,7 +28,7 @@ import {
 } from "./bewertungRepo";
 import { veroeffentlicheBewertungen } from "./bewertungWebsite";
 import { meldeBewertungAnInhaber, schliesseBewertungsNachricht } from "./marketing/freigabeTelegram";
-import { istAdminTelegram } from "./marketing/telegramBotAblauf";
+import { istBetreiberTelegram } from "./marketing/telegramBotAblauf";
 
 /** Der Text fuer den Inhaber — aus dem aktuellen Stand gerechnet, auch beim Umschreiben nach dem Entscheid. */
 async function textFuer(b: BewertungRow): Promise<string> {
@@ -102,7 +102,7 @@ export async function meldeBereite(jetzt = new Date()): Promise<{ gemeldet: numb
 
 /**
  * Ein Knopf unter einer Bewertung — fuer BEIDE Bots dieselbe Regel: nur vom
- * Telegram-Konto eines Admins, nur einmal, nur mit Zustimmung des Athleten.
+ * Telegram-Konto des Betreibers, nur einmal, nur mit Zustimmung des Athleten.
  * Danach steht das Ergebnis in der Nachricht, und die Website wird neu
  * geschrieben (scheitert das, holt es der Takt nach).
  */
@@ -112,7 +112,7 @@ export async function entscheideBewertung(
   entscheid: "ja" | "nein",
   opts: { veroeffentlichen?: typeof veroeffentlicheBewertungen } = {},
 ): Promise<{ ok: boolean; kurz: string }> {
-  if (!(await istAdminTelegram(telegramId))) return { ok: false, kurz: "Nur der Betreiber kann das freigeben." };
+  if (!(await istBetreiberTelegram(telegramId))) return { ok: false, kurz: "Nur der Betreiber kann das freigeben." };
   const b = await entscheideFreigabe(id, entscheid === "ja" ? "frei" : "nicht");
   if (!b) {
     const jetzt = await bewertungPerId(id);

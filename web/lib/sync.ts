@@ -73,7 +73,7 @@ import { syncRuhtFuer } from "./probezeit";
 import { renderEinheitUrteil, renderRunden } from "./garminActivityDetail";
 import { autonomBefundNachEinheit, berechneExecution } from "./execution";
 import { bedingungFuerSession, renderRehydration } from "./hydration";
-import { ernaehrungNachEinheit } from "./essensvorschlag";
+import { essenImText, ernaehrungNachEinheit, ohneEssen } from "./essensvorschlag";
 import { belastungDerEinheit, LAST_ZEILEN } from "./trainingLoad";
 import { syncCalendarForUser } from "./calendar/sync";
 import { fetchWhoopDailyMetrics, fetchWhoopProfile, fetchWhoopWeightKg, fetchWhoopWorkouts } from "./whoop";
@@ -1099,7 +1099,7 @@ async function postWorkoutZusatz(p: {
   detail: GarminActivityDetail | null;
   state: AthleteState;
   profile: AthleteState["profile"];
-}): Promise<string[]> {
+}): Promise<{ fakten: string[]; essen: boolean }> {
   const { primary, detail, state, profile } = p;
   const zusatz: string[] = [];
 
@@ -1166,9 +1166,11 @@ async function postWorkoutZusatz(p: {
     heute: (state.sicht?.plan ?? []).filter((d) => d.date === primary.date),
     // Ein Spiel am Abend steht nicht als Planzeile, sondern in `races`.
     wettkampfHeute: (state.races ?? []).some((r) => r.date === primary.date && r.kind !== "trainingslager" && !r.cancelledAt),
+    // Seine Einstellung auf /coach: nur "Wenn es zaehlt" spricht hier Essen an.
+    stufe: profile.essenHinweise,
   });
   zusatz.push(`Essen/Trinken jetzt: ${ernaehrung.ja ? "ansprechen" : "weglassen"} (${ernaehrung.grund}).`);
-  if (!ernaehrung.ja) return zusatz;
+  if (!ernaehrung.ja) return { fakten: zusatz, essen: false };
 
   // ── Rehydration fuer GENAU DIESE Einheit (5.12/14.2.1) ────────────────────
   try {
@@ -1189,7 +1191,7 @@ async function postWorkoutZusatz(p: {
     // Ein nicht erreichbarer Wetterdienst darf die Nachricht nicht verhindern.
   }
 
-  return zusatz;
+  return { fakten: zusatz, essen: true };
 }
 
 // Nach jedem Sync: für neue, noch nicht kommentierte Aktivitäten der letzten
@@ -1512,7 +1514,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
     // HRV-Trend als Trend statt als Rohwert, und die Rehydration fuer genau
     // die abgeschlossene Einheit. Dazu R-40 (5.7.2), das zwei bereits
     // gerechnete Signale erstmals gegeneinander haelt.
-    const zusatzFakten = await postWorkoutZusatz({
+    const { fakten: zusatzFakten, essen: essenErlaubt } = await postWorkoutZusatz({
       primary,
       detail: (primary.garminDetail ?? null) as GarminActivityDetail | null,
       state: engineState,
@@ -1659,6 +1661,19 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
       if (ergebnis.stopReason === "max_tokens" && feedback) {
         console.warn(`Post-Workout ${primary.id}: abgeschnitten — am Satzende gekappt.`);
         feedback = kappeAmSatzende(feedback);
+      }
+
+      // ── "weglassen" HEISST OHNE ESSEN (01.11.2026) ─────────────────────────
+      //
+      // Dieselbe Pruefung wie im Morgengruss (lib/essensvorschlag.ts), aber
+      // OHNE zweiten Aufruf: diese Nachricht laeuft im Hintergrund-Lauf mit
+      // knapper Frist und in einer Schleife ueber mehrere Einheiten, und der
+      // Hinweis ist laut Anweisung ohnehin ein einzelner Satz. Eine Warnung bei
+      // zu wenig Energie bleibt stehen.
+      const energieWarnung = engineState.reds.level === "hinweis" || engineState.reds.level === "verdacht";
+      if (feedback && !essenErlaubt && !energieWarnung && essenImText(feedback).length > 0) {
+        console.warn(`Post-Workout ${primary.id}: Essen ohne 'ansprechen' — die Saetze fallen weg.`);
+        feedback = ohneEssen(feedback) || feedback;
       }
     } catch (err) {
       console.error(`Post-Workout-Feedback fehlgeschlagen für Aktivität ${primary.id}:`, err);

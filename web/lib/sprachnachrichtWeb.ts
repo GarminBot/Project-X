@@ -11,6 +11,7 @@
 import { audioFormatAus } from "./telegramDatei";
 import { MAX_AUFNAHME_SEKUNDEN, MAX_WEB_AUFNAHME_BYTES } from "./sprachAufnahme";
 import { sprachFehlerText, transkribiere } from "./transkription";
+import { aboPauseHinweis } from "./budget";
 
 export type WebTranskriptAntwort = {
   status: number;
@@ -41,6 +42,10 @@ export async function verarbeiteSprachnachricht(userId: string, form: FormData):
   }
   if (datei.size > MAX_WEB_AUFNAHME_BYTES) return nein(413, "zu-gross", "Die Aufnahme ist zu gross — sag es in zwei Teilen.");
   if (datei.size < 100) return nein(422, "leer", "Die Aufnahme war leer — versuch es nochmal.");
+  // In einer Abo-Pause hoert der Coach nicht zu — die Transkription kostet ein
+  // Modell (lib/aboPause.ts). Der Satz sagt, wo es weitergeht.
+  const pause = await aboPauseHinweis(userId);
+  if (pause) return nein(403, "pausiert", pause);
 
   const base64 = Buffer.from(await datei.arrayBuffer()).toString("base64");
   const t = await transkribiere(userId, {

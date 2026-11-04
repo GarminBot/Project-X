@@ -171,9 +171,11 @@ test("Berechtigungen kommen nie aus vom Athleten beschreibbaren Feldern", async 
 
   await t.test("die Admin-Rolle kommt weiterhin aus der Datenbank", () => {
     const auth = QUELLEN.find((q) => q.datei === "lib/auth.ts");
+    // Seit dem 03.11.2026 ueber hatAdminZugang (lib/rollen.ts): Betreiber und
+    // Mitgruender. Die Rolle selbst kommt weiter aus athlete_profiles.
     assert.match(
       auth.text,
-      /getAthleteProfile\([\s\S]{0,80}role\s*===\s*"admin"/,
+      /getAthleteProfile\([\s\S]{0,80}hatAdminZugang\(profile\.role\)/,
       "requireAdmin muss die Rolle aus athlete_profiles lesen",
     );
   });

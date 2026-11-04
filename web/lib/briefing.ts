@@ -64,7 +64,7 @@ import { schlafScoreAus } from "./garminSleep";
 import { gleicheRhrMethode } from "./restingHrMethod";
 import { FORMAT_KURZ } from "./textFormat";
 import { stilFuer, stilSuffix, satzzahlFuer, type ReplyLength } from "./coachStil";
-import { essensvorschlagHeute } from "./essensvorschlag";
+import { essenImText, essensvorschlagHeute, ohneEssen } from "./essensvorschlag";
 import { hatVorlieben, verstoesseImText, vorliebenZeile } from "./essplan";
 import { ladeMahlzeitenFenster, type MahlzeitenFenster } from "./mahlzeitenFenster";
 import { vornameOderNull } from "./vorname";
@@ -422,6 +422,9 @@ export async function sendMorningBriefing(
   let morgenKarte = false;
   // Steht heute ein Essensvorschlag an? Gesetzt, wo die Zeile dazu entsteht.
   let essenHeute = false;
+  // Steht unter "## Energieverfuegbarkeit" eine MASSNAHME? Dann darf der Text
+  // Essen nennen, auch ohne Vorschlag (lib/essensvorschlag.ts, Kopf).
+  let energieWarnung = false;
   try {
     const engineState = vorhandenerState ?? (await loadAthleteState(userId));
     const decisions = entscheideTageslage(engineState).filter((d) => d.fakten.length > 0);
@@ -535,10 +538,17 @@ export async function sendMorningBriefing(
     //
     // Und nur an einem Tag, an dem Essen etwas aendert (lib/essensvorschlag.ts):
     // bis zum 30.10. stand der Vorschlag in jeder Morgennachricht jedes Kontos.
+    // Seit dem 01.11. mit seiner Einstellung auf /coach: "Nur wenn ich frage"
+    // heisst auch hier nichts. "Nur am Morgen" und "Wenn es zaehlt" lassen
+    // den Morgengruss wie bisher entscheiden.
     const essen = essensvorschlagHeute(
       plan.filter((p) => p.date === engineState.today),
       races.some((r) => r.date === engineState.today && r.kind !== "trainingslager" && !r.cancelledAt),
+      profile.essenHinweise,
     );
+    // Eine Warnung bei zu wenig Energie darf Essen nennen, in jeder Stufe —
+    // die Pruefung des fertigen Texts unten laesst sie stehen.
+    energieWarnung = engineState.reds.level === "hinweis" || engineState.reds.level === "verdacht";
     if (essen.ja) {
       try {
         const tdee = await tdeeFuerHeute(userId);
@@ -720,6 +730,34 @@ export async function sendMorningBriefing(
           else console.error(`Morgen-Briefing ${userId}: auch ohne Essensvorschlag ein Verstoss gegen die Angaben — erster Entwurf bleibt.`);
         }
       }
+    }
+
+    // ── OHNE VORSCHLAG HEISST OHNE ESSEN ───────────────────────────────────
+    //
+    // Am 31.10. stand bei Fynn ein Ruhetag, die Regel sagte "ohne Essen", und
+    // der Gruss schrieb trotzdem "iss und trink ordentlich, damit die Speicher
+    // fuer den 42-Minuten-Lauf morgen stehen". Seit es die Einstellung "Nur
+    // wenn ich frage" gibt, waere das ein gebrochenes Versprechen. Deshalb:
+    // EIN zweiter Versuch ohne Werkzeuge (wie oben), und haelt auch der sich
+    // nicht daran, fallen die Saetze weg (ohneEssen). Scheitert der zweite
+    // Aufruf, gilt der erste ohne die Saetze — eine Pruefung darf nie den
+    // ganzen Morgengruss kosten.
+    if (text && !essenHeute && !energieWarnung && essenImText(text).length > 0) {
+      const gefunden = essenImText(text);
+      console.warn(`Morgen-Briefing ${userId}: Essen ohne Vorschlag (${gefunden.length} Satz/Saetze) — zweiter Versuch.`);
+      let zweiter = "";
+      try {
+        const r = await aufruf(
+          tokenBudget,
+          `\n\nWICHTIG: Heute kein Wort zu Essen und Trinken — kein Lebensmittel, keine Mahlzeit, keine Trinkmenge, kein "iss" und kein "trink". Ein Entwurf hatte: »${gefunden[0].slice(0, 160)}«. Den Satz lass weg, der Rest bleibt.`,
+          [],
+        );
+        zweiter = r.text;
+      } catch (err) {
+        console.warn(`Morgen-Briefing ${userId}: zweiter Versuch ohne Essen gescheitert — erster Entwurf ohne die Saetze.`, err);
+      }
+      const basis = zweiter && essenImText(zweiter).length <= gefunden.length ? zweiter : text;
+      text = essenImText(basis).length > 0 ? ohneEssen(basis) || basis : basis;
     }
   } catch (err) {
     await releaseMorningBriefing(userId);

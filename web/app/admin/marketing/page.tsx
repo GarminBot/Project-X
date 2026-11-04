@@ -98,6 +98,11 @@ export default async function MarketingUebersicht({ searchParams }: { searchPara
           meter={agentenAnteil}
         />
       </section>
+      <p className="-mt-2 text-right">
+        <Link href="/admin/marketing/finanzen" className={TEXTLINK}>
+          Alle Einnahmen und Kosten einzeln → Finanzen
+        </Link>
+      </p>
 
       <Karte titel="Werbebudget nach den Leitplanken" id="budget">
         <p className="tnum text-[22px] font-bold text-ink">{chf(lage.budget.budgetRappen)} pro Monat</p>

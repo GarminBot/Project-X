@@ -24,9 +24,10 @@
 //                       erkennen (die Regel vom Web-Chat).
 //   r:<uuid>:<1..10>    das Empfinden fuer diese Einheit
 //   m:<datum>:<ziffern> die Morgen-Karte, der Fortschritt steht in der Kennung
+//   ap:<r|j|n>          die Abo-Pause: aktivieren anbieten, ja, abbrechen
 // Der TEXT der Antwort kommt beim Tipp als Titel zurueck — kein Zustand bei uns.
 
-import { leseMarker, markerAlsText, type Antwortchip } from "./chatMarker";
+import { ABO_AKTIVIEREN_PFAD, leseMarker, markerAlsText, type Antwortchip } from "./chatMarker";
 import { ohneDokumentVerweise } from "./internesWissen";
 import { teileText } from "./textFormat";
 import { RPE_HINWEIS, RPE_MAX, RPE_MIN, rpeWort } from "./rpeSkala";
@@ -58,7 +59,17 @@ export type WhatsAppFassung = {
   rpe: string | null;
   /** Fuer diesen Tag folgt die Morgen-Karte als eigene Liste. */
   morgenDatum: string | null;
+  /**
+   * Die automatische Antwort waehrend einer Abo-Pause: das LETZTE Stueck traegt
+   * den Knopf „Abo aktivieren“ (lib/aboPause.ts). `aboAlsText` ist der
+   * Rueckfall, wenn WhatsApp den Knopf ablehnt.
+   */
+  aboKnopf: boolean;
+  aboAlsText: string;
 };
+
+/** Die Beschriftung des Pause-Knopfs — WhatsApp erlaubt hoechstens 20 Zeichen. */
+export const ABO_KNOPF_TITEL = "Abo aktivieren";
 
 function antwortenFuer(chips: Antwortchip[]): Antworten | null {
   const optionen = chips.map((c) => c.text);
@@ -77,7 +88,7 @@ export function whatsappFassung(roh: string, appUrl: string): WhatsAppFassung {
   // Skala und Morgen-Karte kommen als eigene Nachrichten — ihre Frage gehoert
   // nicht zusaetzlich ausgeschrieben unter den Text. Genauso die Antworten,
   // wenn sie Knoepfe werden.
-  const zusatz = markerAlsText({ ...m, chips: antworten ? [] : m.chips, rpe: null, morgenCheck: null }, appUrl);
+  const zusatz = markerAlsText({ ...m, chips: antworten ? [] : m.chips, rpe: null, morgenCheck: null, aboAktivieren: false }, appUrl);
   const text = zusatz.length > 0 ? `${m.text}\n\n${zusatz.join("\n")}`.trim() : m.text;
   return {
     stuecke: text.trim() ? teileText(text, WHATSAPP_ROH_MAX) : [],
@@ -85,8 +96,16 @@ export function whatsappFassung(roh: string, appUrl: string): WhatsAppFassung {
     antwortenAlsText: m.chips.map((c) => c.text).join(" · "),
     rpe: m.rpe,
     morgenDatum: m.morgenCheck,
+    aboKnopf: m.aboAktivieren,
+    aboAlsText: m.aboAktivieren ? `Abo wieder aktivieren: ${appUrl}${ABO_AKTIVIEREN_PFAD}` : "",
   };
 }
+
+/** Die Knoepfe unter dem Satz, was das Aktivieren kostet (dieselben Kennungen wie bei Telegram). */
+export const ABO_BESTAETIGUNG_KNOEPFE: Knopf[] = [
+  { id: "ap:j", titel: "Ja, aktivieren" },
+  { id: "ap:n", titel: "Abbrechen" },
+];
 
 /** Die Knoepfe bzw. Zeilen fuer die Antworten — mit der Sendezeit in der Kennung. */
 export function antwortKnoepfe(a: Antworten, gesendetSek: number): Knopf[] {

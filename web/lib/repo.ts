@@ -7,6 +7,7 @@ import { cache } from "react";
 import { schlafGuete } from "./engines/schlafGuete";
 import { istZyklusMemo } from "./zyklusMemo";
 import { istHarterEintrag } from "./engines/memory";
+import { BETREIBER_ROLLE, hatAdminZugang } from "./rollen";
 import { db } from "@/db";
 import {
   ART9_HEALTH_FELDER,
@@ -40,6 +41,7 @@ import { ohneDokumentVerweise } from "./internesWissen";
 import type { GarminRunde, MorgenCheck, MxMessung } from "@/db/schema";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
+import { loeseEssenHinweise, type EssenHinweise } from "./essensvorschlag";
 import type { AboZustand } from "./abo";
 import { BAND as PROGNOSE_BAND, type PrognoseKey, type PrognoseVerlaufStand } from "./prognoseVerlauf";
 import type { PrognoseLauf } from "./eigenePrognose";
@@ -170,6 +172,8 @@ export type AthleteProfile = {
   coachStyle: CoachStyle;
   replyLength: ReplyLength;
   trainingApproach: TrainingApproach;
+  /** Wann der Coach Essen und Trinken von sich aus anspricht (lib/essensvorschlag.ts). */
+  essenHinweise: EssenHinweise;
   morningBriefingEnabled: boolean;
   morningBriefingTime: string;
   morningBriefingLastSentDate: string | null;
@@ -333,6 +337,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     coachStyle: loeseCoachStyle(profile.coachStyle),
     replyLength: loeseReplyLength(profile.replyLength),
     trainingApproach: loeseTrainingApproach(profile.trainingApproach),
+    essenHinweise: loeseEssenHinweise(profile.essenHinweise),
     kiZweitmeinung: profile.kiZweitmeinung ?? null,
     essplanVersandtag: profile.essplanVersandtag ?? null,
     ernaehrungVorlieben: profile.ernaehrungVorlieben ?? null,
@@ -398,6 +403,7 @@ export async function updateAthleteProfile(
     coachStyle: CoachStyle;
     replyLength: ReplyLength;
     trainingApproach: TrainingApproach;
+    essenHinweise: EssenHinweise;
     morningBriefingEnabled: boolean;
     morningBriefingTime: string;
     // performanceSettings fehlt hier ABSICHTLICH (seit 17.10.2026): wer die
@@ -4669,13 +4675,16 @@ export async function getUserIdsForPlanReview(): Promise<string[]> {
 // Ueber React.cache je Anfrage memoisiert: Layout, Seite und die
 // Admin-Weichen fragten die Rolle bisher bis zu dreimal je Seitenaufruf ab.
 // Ausserhalb einer Server-Anfrage (Tests, Cron) ist cache() ein Durchreicher.
+//
+// Zugang zum Admin-Bereich, nicht "Betreiber": ein Mitgruender sieht den
+// Menuepunkt auch (lib/rollen.ts).
 export const isAdmin = cache(async (userId: string): Promise<boolean> => {
   const [row] = await db
     .select({ role: athleteProfiles.role })
     .from(athleteProfiles)
     .where(eq(athleteProfiles.userId, userId))
     .limit(1);
-  return row?.role === "admin";
+  return hatAdminZugang(row?.role);
 });
 
 // Für die Engine-Ansicht (/admin): alle registrierten Athleten mit Rolle.
@@ -4759,6 +4768,9 @@ export type BackendUeberblick = {
   aboBis: string | null;
   aboPlan: string | null;
   aboKuendigt: boolean;
+  /** Die Abo-Pause (lib/aboPause.ts), ISO — null ohne Pause. */
+  aboPauseAb: string | null;
+  aboPauseBis: string | null;
 };
 
 export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
@@ -4785,6 +4797,8 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       aboBis: athleteProfiles.aboBis,
       aboPlan: athleteProfiles.aboPlan,
       aboKuendigt: athleteProfiles.aboKuendigt,
+      aboPauseAb: athleteProfiles.aboPauseAb,
+      aboPauseBis: athleteProfiles.aboPauseBis,
     })
     .from(users)
     .leftJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
@@ -4842,6 +4856,8 @@ export async function getBackendUeberblick(): Promise<BackendUeberblick[]> {
       aboBis: p.aboBis ? p.aboBis.toISOString() : null,
       aboPlan: p.aboPlan ?? null,
       aboKuendigt: p.aboKuendigt ?? false,
+      aboPauseAb: p.aboPauseAb ? p.aboPauseAb.toISOString() : null,
+      aboPauseBis: p.aboPauseBis ? p.aboPauseBis.toISOString() : null,
     };
   });
 }
@@ -4862,6 +4878,8 @@ export type KontoFuerAdmin = Pick<
   | "aboBis"
   | "aboPlan"
   | "aboKuendigt"
+  | "aboPauseAb"
+  | "aboPauseBis"
 > & { email: string; role: string };
 
 /**
@@ -4891,6 +4909,8 @@ export async function ladeKontenFuerAdmin(): Promise<KontoFuerAdmin[]> {
       aboBis: athleteProfiles.aboBis,
       aboPlan: athleteProfiles.aboPlan,
       aboKuendigt: athleteProfiles.aboKuendigt,
+      aboPauseAb: athleteProfiles.aboPauseAb,
+      aboPauseBis: athleteProfiles.aboPauseBis,
     })
     .from(users)
     .leftJoin(athleteProfiles, eq(athleteProfiles.userId, users.id))
@@ -4911,6 +4931,8 @@ export async function ladeKontenFuerAdmin(): Promise<KontoFuerAdmin[]> {
     aboBis: p.aboBis ? p.aboBis.toISOString() : null,
     aboPlan: p.aboPlan ?? null,
     aboKuendigt: p.aboKuendigt ?? false,
+    aboPauseAb: p.aboPauseAb ? p.aboPauseAb.toISOString() : null,
+    aboPauseBis: p.aboPauseBis ? p.aboPauseBis.toISOString() : null,
   }));
 }
 
@@ -6974,18 +6996,27 @@ export async function gibTokenRefreshFrei(userId: string, provider: ConnectionPr
 }
 
 /**
- * Telegram-Chats aller Admin-Konten — fuer Betriebsmeldungen.
+ * Telegram-Chats der Betreiber-Konten — fuer Betriebsmeldungen, Freigaben,
+ * Berichte und Bewertungen. Das aelteste Konto zuerst, wie betreiberId()
+ * (lib/marketing/betreiber.ts): die Freigaben gehen an `ziele[0]`.
+ *
+ * Nur die Rolle BETREIBER_ROLLE, kein Mitgruender (lib/rollen.ts): er sieht
+ * den Admin-Bereich, bekommt aber nichts davon in seinen Coach-Chat. Vor dem
+ * 03.11.2026 hiess die Funktion getAdminTelegramZiele und hatte keine
+ * Reihenfolge — bei zwei Konten waere `ziele[0]` Zufall gewesen.
  *
  * Bewusst NICHT ueber lib/deliver.ts: dessen Web-Chat-Rueckfallebene wuerde eine
  * Betriebsmeldung als Coach-Nachricht in `coach_messages` schreiben. Der Coach,
  * der "der Hintergrund-Takt ist tot" sagt, ist die falsche Stimme.
  */
-export async function getAdminTelegramZiele(): Promise<{ userId: string; chatId: number }[]> {
+export async function getBetreiberTelegramZiele(): Promise<{ userId: string; chatId: number }[]> {
   const rows = await db
     .select({ userId: athleteProfiles.userId, externalId: connectionsTable.externalId })
     .from(athleteProfiles)
+    .innerJoin(users, eq(users.id, athleteProfiles.userId))
     .innerJoin(connectionsTable, eq(connectionsTable.userId, athleteProfiles.userId))
-    .where(and(eq(athleteProfiles.role, "admin"), eq(connectionsTable.provider, "telegram")));
+    .where(and(eq(athleteProfiles.role, BETREIBER_ROLLE), eq(connectionsTable.provider, "telegram")))
+    .orderBy(asc(users.createdAt), asc(users.id));
   return rows
     .map((r) => ({ userId: r.userId, chatId: Number(r.externalId) }))
     .filter((r) => Number.isFinite(r.chatId) && r.chatId !== 0);
@@ -7463,6 +7494,8 @@ const ABO_SPALTEN = {
   aboKuendigt: athleteProfiles.aboKuendigt,
   aboSubscriptionId: athleteProfiles.aboSubscriptionId,
   stripeCustomerId: athleteProfiles.stripeCustomerId,
+  aboPauseAb: athleteProfiles.aboPauseAb,
+  aboPauseBis: athleteProfiles.aboPauseBis,
 } as const;
 
 function aboAusZeile(r: {
@@ -7472,6 +7505,8 @@ function aboAusZeile(r: {
   aboKuendigt: boolean | null;
   aboSubscriptionId: string | null;
   stripeCustomerId: string | null;
+  aboPauseAb: Date | null;
+  aboPauseBis: Date | null;
 }): AboZustand {
   return {
     status: r.aboStatus ?? null,
@@ -7480,6 +7515,8 @@ function aboAusZeile(r: {
     kuendigt: r.aboKuendigt ?? false,
     subscriptionId: r.aboSubscriptionId ?? null,
     customerId: r.stripeCustomerId ?? null,
+    pauseAb: r.aboPauseAb ?? null,
+    pauseBis: r.aboPauseBis ?? null,
   };
 }
 
@@ -7528,6 +7565,10 @@ export async function setzeAboZustand(
       // Die Kundennummer nur setzen, nie loeschen: ein Ereignis ohne Kunde
       // (sollte es das geben) darf den Rueckweg nicht kappen.
       ...(z.customerId ? { stripeCustomerId: z.customerId } : {}),
+      // Die Pause dagegen IMMER wie gemeldet: fehlt sie an der Subscription,
+      // gibt es keine — auch eine gestrichene muss hier verschwinden.
+      aboPauseAb: z.pauseAb == null ? null : z.pauseAb instanceof Date ? z.pauseAb : new Date(z.pauseAb),
+      aboPauseBis: z.pauseBis == null ? null : z.pauseBis instanceof Date ? z.pauseBis : new Date(z.pauseBis),
       aboAktualisiertAm: stand,
     })
     .where(and(eq(athleteProfiles.userId, userId), or(isNull(athleteProfiles.aboAktualisiertAm), lte(athleteProfiles.aboAktualisiertAm, stand))))

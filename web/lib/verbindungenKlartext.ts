@@ -71,3 +71,22 @@ export function verbindungenSchlagzeile(geraete: QuellenLage[], kanaele: string[
 
   return { kopf, rest: `${verb} deine Daten — die ersten kommen mit dem nächsten Abruf.` };
 }
+
+/**
+ * Steht der Kalender-Abschnitt auf /verbindungen offen?
+ *
+ * Zugeklappt ist die Vorgabe (Fynn, 03.11.2026: „dieser ganze kalender
+ * abschnitt soll eingeklappt sein“). Offen nur, wenn der Athlet genau dorthin
+ * kommt:
+ *   - aus dem Chat zu iCloud, CalDAV oder einem Abo (`?fokus=`): diese drei
+ *     haben keine eigene Zeile, ihr Formular steht nur im Abschnitt;
+ *   - zurueck von Google oder Microsoft (`?verbunden=`, lib/oauthReturn.ts):
+ *     die neuen Kalender sind gesperrt, bis er sie dort freigibt.
+ * Google Kalender und Outlook selbst haben ihre Zeile unter den Geraeten —
+ * ein `?fokus=` auf sie springt dorthin, nicht hierher.
+ */
+export function kalenderAufgeklappt(such: { fokus?: string | null; verbunden?: string | null }): boolean {
+  const fokus = such.fokus ?? "";
+  const verbunden = such.verbunden ?? "";
+  return ["kalender", "apple_calendar", "caldav", "ics_feed"].includes(fokus) || verbunden === "google_calendar" || verbunden === "microsoft_calendar";
+}

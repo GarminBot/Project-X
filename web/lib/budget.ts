@@ -48,8 +48,10 @@
 // (Entscheid 07.09.2026): nach Tag 30 ohne Abo gibt es keine Modell-Nachricht,
 // auch die nicht.
 
-import { PROBEZEIT_SPERRTEXT, probezeitSperre } from "./probezeit";
+import { PROBEZEIT_SPERRTEXT, probezeitFuer, probezeitSperre } from "./probezeit";
 import { leseGesamtkosten, leseKostenlage, type Kostenlage } from "./usage";
+import { pauseAntwort, pauseHinweis } from "./aboPause";
+import { datumText } from "./abo";
 
 /** Monatsbudget pro Athlet in US-Dollar — die Bezugsgroesse fuer `anteil` auf /admin und fuer die Notbremse. */
 export const BUDGET_USD = Number(process.env.COACH_BUDGET_USD || "5");
@@ -176,11 +178,60 @@ export class GesamtbudgetErreicht extends Error {
  * Guard-Test haelt fest, dass es keinen vierten Weg zum Modell gibt.
  */
 export async function sperreBeiGesamtbudget(label: string, userId?: string | null): Promise<void> {
+  // Die Abo-Pause vor allem anderen, auch vor dem Alarm-Schutz: der Athlet hat
+  // "keine KI-Aufrufe, die Geld kosten" gewaehlt (Fynn, 03.11.2026), und das
+  // gilt fuer JEDEN Weg — Essensfoto, Sprachnachricht, PDF, Uhr, Planung.
+  if (userId) await sperreBeiAboPause(label, userId);
   if (istGeschuetzt(label)) return;
   if (await gesamtbudgetUeberschritten()) throw new GesamtbudgetErreicht(label);
   if (userId && !NUR_UEBER_GATE.has(label) && (await notbremseGreift(userId))) {
     throw new NotbremseErreicht(label, userId);
   }
+}
+
+// ── DIE ABO-PAUSE IM TRANSPORT (03.11.2026, lib/aboPause.ts) ──────────────
+//
+// darfChatten und darfProaktiv antworten frueher und mit einem Satz. Hier ist
+// das Netz fuer alles, was an beiden vorbeifuehrt. Gelesen wird derselbe Anker
+// wie fuer die Probezeit (60 s zwischengespeichert, lib/probezeit.ts) — mit
+// umgelegtem Schalter, wie jede andere Sperre der Bezahlschranke. Die
+// abgelaufene Probezeit sperrt hier bewusst NICHT mit: das waere eine
+// Verhaltensaenderung fuer andere Konten, um die niemand gebeten hat.
+
+export class AboPausiert extends Error {
+  readonly label: string;
+  readonly userId: string;
+  constructor(label: string, userId: string, bis: string) {
+    // Der Text ist fuer den Athleten: die Aufrufer zeigen err.message an.
+    super(pauseHinweis(bis));
+    this.name = "AboPausiert";
+    this.label = label;
+    this.userId = userId;
+  }
+}
+
+async function sperreBeiAboPause(label: string, userId: string): Promise<void> {
+  const lage = await probezeitFuer(userId);
+  if (lage?.status === "pausiert") throw new AboPausiert(label, userId, lage.bis);
+}
+
+/**
+ * Die automatische Antwort, wenn das Abo gerade pausiert ist — sonst null.
+ *
+ * Fuer die Eingaenge, die VOR darfChatten ein Modell rufen wuerden: eine
+ * Sprachnachricht wird zuerst transkribiert, ein PDF zuerst gelesen. Dort
+ * soll der Athlet dieselbe Antwort mit demselben Knopf bekommen wie auf eine
+ * getippte Nachricht — nicht "die Sprachnachricht konnte ich nicht verarbeiten".
+ */
+export async function aboPauseAntwort(userId: string): Promise<string | null> {
+  const lage = await probezeitFuer(userId);
+  return lage?.status === "pausiert" ? pauseAntwort(lage.bis) : null;
+}
+
+/** Derselbe Satz ohne Knopf (lib/aboPause.ts pauseHinweis) — fuer Wege ohne Chat. */
+export async function aboPauseHinweis(userId: string): Promise<string | null> {
+  const lage = await probezeitFuer(userId);
+  return lage?.status === "pausiert" ? pauseHinweis(lage.bis) : null;
 }
 
 // ── DIE NOTBREMSE JE ATHLET IM TRANSPORT (15.09.2026) ─────────────────────
@@ -312,8 +363,11 @@ export async function darfChatten(userId: string): Promise<Entscheid> {
   // D3a (Probezeit): nach Tag 30 ohne Abo ruhen die Modellaufrufe. Hinter
   // COACH_PROBEZEIT_AKTIV, standardmaessig AUS — ohne den Schalter kostet die
   // Zeile nichts, nicht einmal eine Abfrage (lib/probezeit.ts).
-  if (await probezeitSperre(userId)) {
-    return { erlaubt: false, budget, nachricht: PROBEZEIT_SPERRTEXT };
+  // In einer Abo-Pause kommt die automatische Antwort mit dem Knopf „Abo
+  // wieder aktivieren“ (lib/aboPause.ts) — ohne Modell.
+  const sperre = await probezeitSperre(userId);
+  if (sperre) {
+    return { erlaubt: false, budget, nachricht: sperre.status === "pausiert" ? pauseAntwort(sperre.bis) : PROBEZEIT_SPERRTEXT };
   }
   if (await gesamtbudgetUeberschritten()) {
     return { erlaubt: false, budget, nachricht: GESAMT_SPERRTEXT };
@@ -333,8 +387,10 @@ export async function darfChatten(userId: string): Promise<Entscheid> {
  */
 export async function darfProaktiv(userId: string, label: string): Promise<Entscheid> {
   const budget = await leseBudget(userId);
-  if (await probezeitSperre(userId)) {
-    return { erlaubt: false, budget, nachricht: `Probezeit abgelaufen — ${label} ausgesetzt.` };
+  const sperre = await probezeitSperre(userId);
+  if (sperre) {
+    const grund = sperre.status === "pausiert" ? `Abo pausiert bis ${datumText(sperre.bis)}` : "Probezeit abgelaufen";
+    return { erlaubt: false, budget, nachricht: `${grund} — ${label} ausgesetzt.` };
   }
   if (istGeschuetzt(label)) return { erlaubt: true, budget };
   if (await gesamtbudgetUeberschritten()) {

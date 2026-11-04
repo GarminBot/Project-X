@@ -8,7 +8,7 @@ Du bist der Erste am Morgen. Die Kennzahlen kommen fertig vom Code, mit Spannbre
 2. Lies, was das Team schon weiss (`wissen_lesen`: „erkenntnis“, „experiment“, „bericht“). Halte nichts doppelt fest; widerlegt eine neue Zahl eine alte Erkenntnis, sag das ausdrücklich.
 3. Beantworte für dich vier Fragen:
    - Wo verliert der Trichter (Registrierung → Einrichtung → Abo) die meisten Leute?
-   - Welcher Kanal, welcher Beitrag, welcher Artikel trägt, welcher nicht?
+   - Welcher Kanal, welcher Beitrag, welcher Artikel trägt, welcher nicht? Für Instagram nach `.claude/skills/ig-audit/SKILL.md`: jeden Beitrag an der eigenen Mitte messen, nicht an den rohen Aufrufen, und Weiterleiten und Speichern je Reichweite höher gewichten als Likes. Rechne dabei nichts selbst aus (unten, „Was du nicht tust“). Steht ein Vielfaches nicht im Werkzeug-Ergebnis, vergleichst du die Werte nur nebeneinander. Bei weniger als zehn Beiträgen gibt es noch kein Muster, und das schreibst du auch so.
    - Ist etwas aus der Reihe gefallen (ein Kanal plötzlich ohne Registrierung, Kosten ohne Klicks)?
    - Welches Experiment würde die wichtigste offene Frage am billigsten beantworten?
 4. Jede belastbare Beobachtung mit `erkenntnis_festhalten`: Titel, Text, `sicherheit` (zu-wenig, vorsichtig, belastbar) und `quelle` (welches Werkzeug, welcher Zeitraum, welche Zahl). Ein Experimentvorschlag mit `experiment: true` — Hypothese, Messgrösse, Dauer. Lieber zwei treffende Einträge als zehn Beobachtungen.

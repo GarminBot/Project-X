@@ -26,6 +26,10 @@
 //   ig:<j|n|w>:<uuid>  ein Instagram-Beitrag, der Sniixx markiert: zeigen,
 //                      nicht zeigen, von der Website nehmen (41 Byte) — seit
 //                      20.10., nur fuer Admins (lib/instagramFreigabe.ts)
+//   ap:<r|j|n>         die Abo-Pause (lib/aboPause.ts, seit 03.11.): r = „Abo
+//                      wieder aktivieren“ (zeigt, was es kostet), j = ja,
+//                      aktivieren, n = abbrechen. Kein Zustand im Knopf — was
+//                      gilt, rechnet der Tipp aus dem Abo des Chats.
 //   x                  schon gewaehlt — tut nichts
 import { leseMarker, markerAlsText, type ChatPdf, type MarkerErgebnis } from "./chatMarker";
 import { ohneDokumentVerweise } from "./internesWissen";
@@ -83,7 +87,25 @@ export function baueTastatur(m: MarkerErgebnis, appUrl: string): Tastatur | null
   // der Bot schickt die Datei in den Chat (lib/telegram.ts, handleKnopf).
   const pdfKnoepfe = m.pdfs.filter((p) => p.knopf).map((p) => ({ text: pdfKnopfText(p.art), callback_data: `pdf:${p.art}:${p.start}` }));
   if (pdfKnoepfe.length > 0) zeilen.push(pdfKnoepfe);
+  // Die Abo-Pause: ein Rueckruf, kein Link — aktiviert wird im Chat, ohne
+  // Anmeldung im Browser (Entscheid Fynn, 03.11.2026).
+  if (m.aboAktivieren) zeilen.push([{ text: ABO_KNOPF_TEXT, callback_data: "ap:r" }]);
   return zeilen.length > 0 ? { inline_keyboard: zeilen } : null;
+}
+
+/** Die Beschriftung des Knopfs unter der automatischen Antwort waehrend einer Abo-Pause. */
+export const ABO_KNOPF_TEXT = "Abo wieder aktivieren";
+
+/** Die zwei Knoepfe unter dem Satz, was das Aktivieren kostet. */
+export function aboBestaetigungsTasten(): Tastatur {
+  return {
+    inline_keyboard: [
+      [
+        { text: "Ja, aktivieren", callback_data: "ap:j" },
+        { text: "Abbrechen", callback_data: "ap:n" },
+      ],
+    ],
+  };
 }
 
 export type TelegramFassung = {
@@ -178,6 +200,8 @@ export type TastenDaten =
   | { art: "bewertung"; entscheid: "ja" | "nein"; bewertungId: string }
   /** Ein Instagram-Beitrag fuer die Website — nur fuer Admins (entscheideInstagram in lib/instagramFreigabe.ts, beide Bots). */
   | { art: "instagram"; entscheid: "ja" | "nein" | "weg"; beitragId: string }
+  /** Die Abo-Pause: anbieten (zeigt, was es kostet), ja oder abbrechen (lib/aboPause.ts). */
+  | { art: "abo"; schritt: "angebot" | "ja" | "nein" }
   | { art: "erledigt" };
 
 /** Was ein Knopf meldet — oder null, wenn die Daten nicht von uns stammen. */
@@ -198,6 +222,8 @@ export function leseTastenDaten(daten: string | undefined): TastenDaten | null {
   if (bf) return { art: "bewertung", entscheid: bf[1] === "j" ? "ja" : "nein", bewertungId: bf[2] };
   const ig = /^ig:([jnw]):([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/.exec(daten);
   if (ig) return { art: "instagram", entscheid: ig[1] === "j" ? "ja" : ig[1] === "n" ? "nein" : "weg", beitragId: ig[2] };
+  const ap = /^ap:([rjn])$/.exec(daten);
+  if (ap) return { art: "abo", schritt: ap[1] === "r" ? "angebot" : ap[1] === "j" ? "ja" : "nein" };
   return null;
 }
 

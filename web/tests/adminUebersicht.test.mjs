@@ -227,7 +227,9 @@ test("Quelltext: Dashboard und Technik", async (t) => {
     for (const p of parameter) assert.match(block, new RegExp(`if \\(${p}\\) rueckmeldungen\\.push`), `"${p}" wird nie angezeigt`);
   });
   await t.test("die Gefahrenzone schuetzt das eigene Konto und verlangt die Adresse", () => {
-    assert.match(dashboard, /const loeschbar = zeilen\.filter\(\(z\) => z\.userId !== admin\.sub\)/);
+    // Seit dem 03.11.2026 jedes Konto mit Admin-Zugang, also auch das eigene
+    // (lib/rollen.ts, Wächter für Liste und Aktion: tests/adminRollen.test.mjs).
+    assert.match(dashboard, /const loeschbar = zeilen\.filter\(\(z\) => !hatAdminZugang\(z\.role\)\)/);
     assert.match(dashboard, /<form action=\{deleteAthleteAction\}/);
     assert.match(dashboard, /name="confirmEmail"/);
   });

@@ -20,6 +20,7 @@ Du arbeitest auf Auftrag (meist vom CMO oder vom Social-Media-Manager). Ohne off
 
 ## Handwerk
 
+- Für den Aufbau eines Karussells lies `.claude/skills/ig-carousel/SKILL.md`: Haken auf Folie 1 (höchstens sechs Wörter, gross), Folie 2 sagt, warum es zählt, und steht auch allein, danach eine Aussage je Folie, eine Zusammenfassung, die man weiterschickt, und ein Aufruf. Seine Masse, Palette und Schriftgrössen gelten nicht, sondern das Design in ANWEISUNG.md (ab 36 px, Vollbild, Signalrot).
 - Ein Karussell erzählt: Folie 1 ist der Haken (eine Frage oder eine überraschende, belegte Aussage), die Mitte erklärt in 2–4 Schritten, die letzte sagt, was Sniixx tut — dazu höchstens das Angebot aus der Preisliste (wörtlich wie im System-Prompt, z. B. die Probezeit) und der Knopf „sniixx.com“ wie in `vollbild-schluss.html`; kein Rabatt, kein „Jetzt kaufen“, kein Druck.
 - Wechsle im Karussell zwischen Foto und App-Ansicht (wie die vier Vorlagen: Foto, App, Chat, Schluss) — Wortmarke, Rand (76 px), Schlagzeilen-Grösse und Abstand unten bleiben auf allen Folien gleich.
 - Screenshots zeigen echte App-Ansichten aus dem Demo-Konto — schneide sie nicht so, dass etwas anderes behauptet wird, als sie zeigen. Teile derselben Ansicht dürfen näher zusammenrücken (die Überschrift einer Woche über ihre Tage, wie in `vollbild-app.html`), aber nie Teile verschiedener Ansichten oder Tage gemischt werden.

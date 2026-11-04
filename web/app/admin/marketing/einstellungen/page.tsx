@@ -229,6 +229,7 @@ export default async function Einstellungen({ searchParams }: { searchParams: Pr
             <Zahl name="agentenBudgetUsd" label="Agenten-Budget ($/Monat)" wert={e.agentenBudgetUsd} />
             <Zahl name="freigabeStunden" label="Freigabe verfällt nach (Stunden)" wert={e.freigabeStunden} />
             <Zahl name="usdChf" label="Kurs USD → CHF" wert={e.usdChf} schritt="0.01" />
+            <Zahl name="eurChf" label="Kurs EUR → CHF" wert={e.eurChf} schritt="0.01" hilfe="für eigene Buchungen in Euro unter Finanzen" />
             <Zahl name="modellUsdJeAthletMonat" label="Modellkosten je Athlet ($/Monat)" wert={e.modellUsdJeAthletMonat} schritt="0.05" hilfe="geht vom Rohertrag ab" />
           </div>
         </Karte>

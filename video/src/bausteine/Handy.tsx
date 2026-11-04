@@ -19,7 +19,9 @@ export const Handy: React.FC<{
   style?: React.CSSProperties;
   hintergrund?: string;
   glanz?: number;
-}> = ({ breite, zeit = "16:31", children, style, hintergrund = F.russ, glanz = 1 }) => {
+  /** Grund der Statusleiste — der Grund der App darunter (eine fremde App ist nicht Russ). */
+  statusFarbe?: string;
+}> = ({ breite, zeit = "16:31", children, style, hintergrund = F.russ, glanz = 1, statusFarbe = "#1a0f0e" }) => {
   const rand = breite * 0.034;
   const innenB = breite - 2 * rand;
   const s = innenB / SCREEN_W;
@@ -72,7 +74,7 @@ export const Handy: React.FC<{
       >
         <div style={{ position: "absolute", left: 0, top: 0, width: SCREEN_W, height: SCREEN_H, transform: `scale(${s})`, transformOrigin: "0 0" }}>
           {children}
-          <Statusleiste zeit={zeit} />
+          <Statusleiste zeit={zeit} farbe={statusFarbe} />
         </div>
         {glanz > 0 && (
           <div
@@ -87,9 +89,9 @@ export const Handy: React.FC<{
   );
 };
 
-const Statusleiste: React.FC<{ zeit: string }> = ({ zeit }) => (
+const Statusleiste: React.FC<{ zeit: string; farbe: string }> = ({ zeit, farbe }) => (
   <div style={{ position: "absolute", left: 0, top: 0, width: SCREEN_W, height: STATUS_H, pointerEvents: "none" }}>
-    <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: STATUS_H, background: "linear-gradient(#1a0f0e 70%, rgba(26,15,14,0))" }} />
+    <div style={{ position: "absolute", left: 0, right: 0, top: 0, height: STATUS_H, background: `linear-gradient(${farbe} 70%, ${farbe}00)` }} />
     <div
       style={{
         position: "absolute", left: 38, top: 17, fontFamily: SCHRIFT, fontWeight: 600, fontSize: 16.5,

@@ -33,6 +33,8 @@ export const DATEIEN = [
   ["design", "design"],
   ["setup.sh", "setup.sh"],
   [".gitignore", ".gitignore"],
+  // Hier ohne Punkt-Ordner, sonst laedt jede Entwicklungs-Session sie als eigene Skills (skills/HERKUNFT.md).
+  ["skills", ".claude/skills"],
 ];
 
 /** Schreibt den Arbeiter in einen Ordner (alles ausser .git wird ersetzt). */

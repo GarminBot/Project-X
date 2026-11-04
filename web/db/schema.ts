@@ -196,6 +196,11 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // angemeldeten Seite.
   coachStyle: text("coach_style").notNull().default("partner"),
   replyLength: text("reply_length").notNull().default("mittel"),
+  // Wann der Coach Essen und Trinken VON SICH AUS anspricht (01.11.2026,
+  // Auswahl auf /coach): "aus" | "morgens" | "zaehlt". Werte und Aufloesung in
+  // lib/essensvorschlag.ts; der Default ist das Verhalten vom 30.10., damit
+  // kein bestehendes Konto etwas merkt (tests/essenHinweise.test.mjs).
+  essenHinweise: text("essen_hinweise").notNull().default("zaehlt"),
   // Wirkt noch nirgends: die Verdrahtung ist Phase 5 und bewusst die letzte,
   // weil sie als einzige der drei Achsen die Trainingswissenschaft beruehrt.
   // Sie verschiebt dann nur die Position INNERHALB der Baender, die das
@@ -514,6 +519,13 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // aelteres Ereignis, das spaeter ankommt, darf einen neueren Stand nicht
   // ueberschreiben (Stripe garantiert keine Reihenfolge).
   aboAktualisiertAm: timestamp("abo_aktualisiert_am", { withTimezone: true }),
+  // Die Pause des Abos (lib/aboPause.ts, 03.11.2026): von wann bis wann der
+  // Coach ruht. Ebenfalls eine KOPIE — die Wahrheit steht als Metadatum an
+  // der Subscription (pause_ab, pause_bis), geschrieben vom selben Webhook.
+  // Bleiben nach dem Ende stehen: an abo_pause_bis erkennt die Planpflege,
+  // dass nach der Pause neu geplant werden muss.
+  aboPauseAb: timestamp("abo_pause_ab", { withTimezone: true }),
+  aboPauseBis: timestamp("abo_pause_bis", { withTimezone: true }),
   // ── WOCHEN-ERNAEHRUNGSPLAN (lib/essplan.ts, 23.09.2026) ─────────────────
   //
   // An welchem Wochentag der Plan kommt: "Mo" … "So", "aus" = ausdruecklich
@@ -4455,4 +4467,45 @@ export const instagramBeitraege = pgTable(
     website: jsonb("website"),
   },
   (t) => [index("instagram_beitraege_status").on(t.status)],
+);
+
+/**
+ * Eigene Buchungen fuer /admin/marketing/finanzen — was keine Schnittstelle
+ * kennt: Fixkosten (Vercel, Supabase, Domain, Apple, Claude-Abo …) und
+ * einmalige Kosten oder Einnahmen ausserhalb von Stripe.
+ *
+ * Was die App selbst weiss, steht NICHT hier: Abo-Zahlungen (marketing_zahlungen),
+ * Modell-, Agenten- und WhatsApp-Kosten (api_usage), Werbung (marketing_kosten).
+ * Wer eines davon zusaetzlich hier eintraegt, zaehlt es doppelt — die Seite
+ * sagt das beim Formular.
+ *
+ * Keine Spalte zeigt auf users: die Zeile ist Buchfuehrung des Betriebs und
+ * ueberlebt jede Kontoloeschung (kein Personenbezug, also auch nicht im
+ * Konto-Export).
+ */
+export const finanzBuchungen = pgTable(
+  "finanz_buchungen",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** einnahme | ausgabe */
+    richtung: text("richtung").notNull(),
+    /** "Vercel Pro", "Domain sniixx.com" … — höchstens 120 Zeichen. */
+    name: text("name").notNull(),
+    /** Schluessel aus FINANZ_KATEGORIEN (lib/finanzen.ts) — die Liste lebt im Code. */
+    kategorie: text("kategorie").notNull(),
+    /** In der kleinsten Einheit der Waehrung (Rappen bzw. Cent), immer > 0 — die Richtung sagt das Vorzeichen. */
+    betragRappen: integer("betrag_rappen").notNull(),
+    /** chf | usd | eur — umgerechnet mit dem Kurs aus den Marketing-Einstellungen. */
+    waehrung: text("waehrung").notNull().default("chf"),
+    /** einmalig | monatlich | jaehrlich */
+    rhythmus: text("rhythmus").notNull().default("einmalig"),
+    /** Der Tag der (ersten) Buchung. */
+    datum: date("datum").notNull(),
+    /** Letzter Tag, an dem eine wiederkehrende Buchung noch faellt — NULL heisst: laeuft. */
+    bis: date("bis"),
+    notiz: text("notiz"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("finanz_buchungen_datum").on(t.datum)],
 );

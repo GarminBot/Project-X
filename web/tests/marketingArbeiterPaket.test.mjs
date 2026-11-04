@@ -586,6 +586,67 @@ test("Veroeffentlichen: CLAUDE.md entsteht erst im Ziel — im App-Repo gibt es 
   }
 });
 
+// ── Instagram-Handwerk: fremde Skills (seit 03.11.2026, skills/HERKUNFT.md) ──
+
+const SKILLS = ["ig-audit", "ig-caption", "ig-carousel", "ig-plan", "ig-reel", "ig-repurpose"];
+const NICHT_UEBERNOMMEN = ["ig-comment", "ig-dm", "ig-human", "ig-profile", "ig-reply", "ig-story", "ig-viral"];
+
+test("Instagram-Skills: hier unter skills/ (kein Punkt-Ordner), im Routinen-Repo unter .claude/skills/ — genau die sechs, mit Lizenz und Herkunft", () => {
+  const quelle = join(PAKET, "skills");
+  assert.ok(!existsSync(join(PAKET, ".claude")), "ein .claude-Ordner im Arbeiter luede die Skills in jede Entwicklungs-Session");
+  const gefunden = readdirSync(quelle, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name).sort();
+  assert.deepEqual(gefunden, SKILLS, "genau die ausgewaehlten Skills — die uebrigen fehlen mit Grund (HERKUNFT.md)");
+  for (const s of SKILLS) {
+    const md = readFileSync(join(quelle, s, "SKILL.md"), "utf8");
+    assert.match(md, new RegExp(`^---\\r?\\nname: ${s}\\r?\\n`), `${s}: Frontmatter mit dem Namen des Ordners`);
+    assert.match(md, /\r?\ndescription: /, `${s}: ohne description findet die Routine den Skill nicht`);
+  }
+  assert.match(readFileSync(join(quelle, "LIZENZ"), "utf8"), /MIT License[\s\S]*Copyright \(c\) 2026 Jake Schincariol[\s\S]*Permission is hereby granted/, "die MIT-Lizenz verlangt den Hinweis in jeder Kopie");
+  const herkunft = readFileSync(join(quelle, "HERKUNFT.md"), "utf8");
+  assert.match(herkunft, /github\.com\/Jakeschincariol\/instagram-agent-skill/);
+  assert.match(herkunft, /`[0-9a-f]{40}`/, "der uebernommene Stand als Commit");
+  for (const s of NICHT_UEBERNOMMEN) assert.match(herkunft, new RegExp("`" + s + "`"), `HERKUNFT.md sagt nicht, warum ${s} fehlt`);
+
+  const ziel = join(ordner, "ziel-skills");
+  baue(ziel, "kreativ");
+  for (const s of SKILLS) assert.ok(existsSync(join(ziel, ".claude", "skills", s, "SKILL.md")), `${s} fehlt im Routinen-Repo`);
+  assert.ok(existsSync(join(ziel, ".claude", "skills", "ig-caption", "caption.py")), "die Helfer kommen mit");
+  assert.ok(existsSync(join(ziel, ".claude", "skills", "LIZENZ")), "die Lizenz kommt mit");
+  assert.ok(existsSync(join(ziel, ".claude", "settings.json")), "die Einstellungen der Routine stehen weiter daneben");
+  assert.ok(!existsSync(join(ziel, "skills")), "nicht zusaetzlich ohne Punkt-Ordner");
+});
+
+test("Instagram-Skills: die Python-Helfer nehmen nur die Standardbibliothek — kein Netz, keine Shell, keine Umgebung", () => {
+  const ERLAUBT = new Set(["argparse", "json", "re", "statistics", "sys", "textwrap", "unicodedata", "math", "collections", "string"]);
+  const VERBOTEN = /\b(socket|urllib|http\.client|requests|subprocess|ctypes|importlib|pickle|marshal|getenv)\b|\bos\.(system|popen|environ|exec\w*|spawn\w*)|__import__|\beval\s*\(|\bexec\s*\(/;
+  const dateien = [];
+  for (const s of SKILLS) for (const d of readdirSync(join(PAKET, "skills", s))) if (d.endsWith(".py")) dateien.push(join(PAKET, "skills", s, d));
+  assert.ok(dateien.length >= 3, `nur ${dateien.length} Python-Dateien gefunden — greift die Suche noch?`);
+  for (const f of dateien) {
+    const text = readFileSync(f, "utf8");
+    const importe = [...text.matchAll(/^\s*(?:import\s+([\w.]+)|from\s+([\w.]+)\s+import)/gm)].map((m) => (m[1] ?? m[2]).split(".")[0]);
+    assert.ok(importe.length, `${f}: keine Importe gefunden — greift die Suche noch?`);
+    assert.deepEqual(importe.filter((m) => !ERLAUBT.has(m)), [], `${f}: Module ausserhalb der erlaubten Standardbibliothek`);
+    assert.doesNotMatch(text, VERBOTEN, `${f}: Netz, Shell oder Umgebung`);
+  }
+});
+
+test("Instagram-Skills: ANWEISUNG.md stellt unsere Regeln vor die Anleitungen, und die Rollen schicken dorthin", () => {
+  const a = readFileSync(join(PAKET, "ANWEISUNG.md"), "utf8");
+  const von = a.indexOf("## Instagram-Handwerk");
+  const bis = a.indexOf("## Design");
+  assert.ok(von > 0 && bis > von, "der Abschnitt „Instagram-Handwerk“ fehlt oder steht nicht vor „Design“");
+  const teil = a.slice(von, bis);
+  for (const s of SKILLS) assert.match(teil, new RegExp("`" + s + "`"), `${s} nicht genannt`);
+  for (const s of NICHT_UEBERNOMMEN) assert.match(teil, new RegExp("`" + s + "`"), `ein Verweis auf ${s} wird nicht abgefangen`);
+  for (const muss of [/Unsere Regeln gehen vor/, /Höchstens 5 Hashtags/, /Kommentiere X/, /~\/\.claude\/instagram\//, /Fragen „an den Nutzer“ beantwortet niemand/, /Kein Browser, kein Login bei Instagram/, /`hookscore\.py` bewertet nur englische Sätze/]) {
+    assert.match(teil, muss, `Vorrang-Regel fehlt: ${muss}`);
+  }
+  assert.match(readFileSync(join(PAKET, "rollen", "social.md"), "utf8"), /ig-plan[\s\S]*ig-carousel[\s\S]*ig-caption[\s\S]*ig-reel/, "Social nennt Plan, Karussell, Beschriftung und Video");
+  assert.match(readFileSync(join(PAKET, "rollen", "designer.md"), "utf8"), /ig-carousel/);
+  assert.match(readFileSync(join(PAKET, "rollen", "analyst.md"), "utf8"), /ig-audit/);
+});
+
 // ── Aus der Pruefung vom 10.10.2026 ────────────────────────────────────────
 
 test("Client: ist die App nicht erreichbar, bleibt die Datei mit dem Schluessel trotzdem nicht liegen", async () => {

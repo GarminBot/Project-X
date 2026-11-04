@@ -14,11 +14,27 @@ const { chromium } = require("C:/Users/fynnz/.claude/skills/playwright-skill/nod
 const HIER = path.dirname(fileURLToPath(import.meta.url));
 const WURZEL = path.join(HIER, "..");
 const reel = process.argv.includes("--reel");
-// Der Reel auf -1.6 dBFS Spitze: so liegt er bei -14 LUFS (REEL.md)
-const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (reel ? -1.6 : -1.0));
+// Ein Reel «Gleiche Frage» (GLEICHE-FRAGE.md): --gleiche-frage=5 [--ohne-musik]
+// --ohne-musik: nur die Klaenge ohne Tonhoehe (Song kommt in Instagram dazu) -> gleiche-frage-5-klaenge.wav
+const folge = process.argv.find((a) => a.startsWith("--gleiche-frage="))?.slice(16);
+const ohneMusik = process.argv.includes("--ohne-musik");
+// --stil=dembow|phonk: ein eigener Song im Trend-Stil (ton/gleiche-frage-stile.js) -> gleiche-frage-5-dembow.wav
+// --stil=signatur: ab Folge 1 kein Song, sondern die Ton-Signatur der Serie (ton/gleiche-frage-signatur.js)
+const stil = process.argv.find((a) => a.startsWith("--stil="))?.slice(7);
+// Die Reels auf -1.6 dBFS Spitze: so liegen sie bei -14 LUFS (REEL.md); nur Klaenge leiser (-4), der Song liegt darueber
+const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (ohneMusik ? -4 : reel || folge ? -1.6 : -1.0));
 
 let cues, sekunden, opt, name, ausgleich = 0;
-if (reel) {
+if (folge) {
+  const daten = await import(new URL(`../src/gleiche-frage/folge${folge}.ts`, import.meta.url).href);
+  const { FPS, BPM } = await import(new URL("../src/gleiche-frage/takt.ts", import.meta.url).href);
+  cues = daten.cues();
+  sekunden = daten.DAUER / FPS;
+  const arrangement = stil ? `gleicheFrage${stil[0].toUpperCase()}${stil.slice(1)}` : "gleicheFrageArrangement";
+  opt = { bpm: BPM, arrangement, szenen: daten.SZENEN, schlaege: daten.SCHLAEGE, ohneMusik };
+  name = `gleiche-frage-${folge}${stil ? `-${stil}` : ohneMusik ? "-klaenge" : ""}.wav`;
+  ausgleich = 0.012;
+} else if (reel) {
   const { alleReelCues } = await import(new URL("../src/reel/cues.ts", import.meta.url).href);
   const { DAUER, FPS, BPM, SZENEN, SCHLAEGE_GESAMT } = await import(new URL("../src/reel/takt.ts", import.meta.url).href);
   cues = alleReelCues();
@@ -44,6 +60,8 @@ page.on("pageerror", (e) => console.log("Seitenfehler:", String(e)));
 await page.setContent("<!doctype html><html><body></body></html>");
 await page.addScriptTag({ path: path.join(HIER, "synth.js") });
 if (reel) await page.addScriptTag({ path: path.join(HIER, "reel.js") });
+if (folge) await page.addScriptTag({ path: path.join(HIER, "gleiche-frage.js") });
+if (folge && stil) await page.addScriptTag({ path: path.join(HIER, stil === "signatur" ? "gleiche-frage-signatur.js" : "gleiche-frage-stile.js") });
 const werte = await page.evaluate(async ({ cues, sekunden, opt }) => window.baue(cues, sekunden, opt), { cues, sekunden, opt });
 console.log(`gerendert: ${werte.sekunden.toFixed(2)} s, Spitze ${werte.peakDb.toFixed(2)} dBFS, RMS ${werte.rmsDb.toFixed(2)} dBFS (${((Date.now() - t0) / 1000).toFixed(1)} s)`);
 

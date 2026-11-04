@@ -180,13 +180,19 @@ test("was sich noch nicht verbinden laesst, heisst „kommt bald“ — kein Ver
   const nicht = t.split("\n").find((z) => z.startsWith("Nicht verbunden:")) ?? "";
   const bald = t.split("\n").find((z) => z.startsWith("Noch nicht verbindbar, kommt bald:")) ?? "";
   assert.ok(bald, "die Zeile „kommt bald“ fehlt");
-  for (const name of ["WHOOP", "Oura", "Suunto", "Wahoo", "COROS", "Google Health"]) {
+  for (const name of ["WHOOP", "Oura", "Suunto", "COROS"]) {
     assert.ok(bald.includes(name), `${name} fehlt unter „kommt bald“: ${bald}`);
     assert.ok(!nicht.includes(name), `${name} steht unter „Nicht verbunden“ mit Verweis auf /verbindungen: ${nicht}`);
   }
   assert.match(bald, /NICHT auf \/verbindungen/);
-  // Gegenprobe: was verbindbar ist, bleibt bei „Nicht verbunden“.
-  assert.ok(nicht.includes("Polar") && nicht.includes("Apple Health"), `Nicht verbunden: ${nicht}`);
+  // Gegenprobe: was verbindbar ist, bleibt bei „Nicht verbunden“ — seit dem
+  // 03.11.2026 auch Wahoo und Google Health (lib/geraeteStand.ts). Nur die
+  // Aufzaehlung zaehlt: der Satz danach nennt Apple Health als Umweg.
+  const baldListe = bald.split(". ")[0];
+  for (const name of ["Polar", "Apple Health", "Wahoo", "Google Health"]) {
+    assert.ok(nicht.includes(name), `${name} fehlt unter „Nicht verbunden“: ${nicht}`);
+    assert.ok(!baldListe.includes(name), `${name} steht unter „kommt bald“, laesst sich aber verbinden: ${baldListe}`);
+  }
 });
 
 test("ohne den Parameter entfaellt der Block ganz", () => {
@@ -232,7 +238,7 @@ test("Indoor-Plattformen: verbunden wird genannt, fehlend NICHT", () => {
   assert.equal(/Nicht verbunden:.*Zwift/.test(ohne), false, "Zwift wird als fehlend gemeldet");
   assert.equal(/Nicht verbunden:.*MyWhoosh/.test(ohne), false, "MyWhoosh wird als fehlend gemeldet");
   // Gegenprobe: die Zeile gibt es weiterhin, nur ohne die beiden — auch nicht
-  // unter „kommt bald“, obwohl beide noch nicht belegt sind.
+  // unter „kommt bald“ (beide lassen sich seit dem 03.11.2026 verbinden).
   assert.match(ohne, /Nicht verbunden:.*Polar/);
   assert.equal(/kommt bald:.*(Zwift|MyWhoosh)/.test(ohne), false, "Zwift oder MyWhoosh stehen unter „kommt bald“");
 

@@ -7,12 +7,13 @@
 // deliver.ts wuerde bei fehlendem Messenger auf den Web-Chat zurueckfallen und
 // die Meldung als Coach-Nachricht in `coach_messages` schreiben — der Coach, der
 // dem Athleten "der Hintergrund-Takt ist tot" erzaehlt, ist die falsche Stimme.
-import { claimNotification, confirmNotification, getAdminTelegramZiele, releaseNotification } from "./repo";
+import { claimNotification, confirmNotification, getBetreiberTelegramZiele, releaseNotification } from "./repo";
 import { sendMessage } from "./telegram";
 import { todayIsoZurich } from "./time";
 
 /**
- * Schickt eine Betriebsmeldung an jedes Admin-Konto mit verknuepftem Telegram.
+ * Schickt eine Betriebsmeldung an jedes Betreiber-Konto mit verknuepftem Telegram
+ * (getBetreiberTelegramZiele) — nicht an einen Mitgruender (lib/rollen.ts).
  *
  * Hoechstens EINE pro Art und Tag — ueber dieselbe atomare Reservierung wie die
  * ungefragten Coach-Nachrichten. Ohne sie wuerden beide Ausloeser (Watchdog und
@@ -20,14 +21,14 @@ import { todayIsoZurich } from "./time";
  * stuendlich schreiben, bis niemand mehr hinsieht.
  *
  * Gibt zurueck, ob tatsaechlich zugestellt wurde — der Aufrufer soll nicht
- * behaupten koennen, gemeldet zu haben, wenn kein Admin erreichbar war.
+ * behaupten koennen, gemeldet zu haben, wenn kein Betreiber erreichbar war.
  */
 export async function sendeOpsAlarm(art: string, text: string): Promise<boolean> {
-  const ziele = await getAdminTelegramZiele();
+  const ziele = await getBetreiberTelegramZiele();
   if (ziele.length === 0) {
-    // Kein Admin mit Telegram (oder kein Bot-Token): die Meldung bleibt im
+    // Kein Betreiber mit Telegram (oder kein Bot-Token): die Meldung bleibt im
     // /admin-Banner sichtbar, statt lautlos zu verpuffen.
-    console.warn(`Ops-Alarm "${art}" konnte niemandem zugestellt werden — kein Admin-Konto mit Telegram.`);
+    console.warn(`Ops-Alarm "${art}" konnte niemandem zugestellt werden — kein Betreiber-Konto mit Telegram.`);
     return false;
   }
 

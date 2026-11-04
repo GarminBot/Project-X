@@ -12,9 +12,17 @@ const sharp = require("C:/Users/fynnz/dev/aicoach/launchvideo/web/node_modules/s
 const HIER = path.dirname(fileURLToPath(import.meta.url));
 const WURZEL = path.join(HIER, "..");
 const reel = process.argv.includes("--reel");
-const datei = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? path.join(WURZEL, "public", "ton", reel ? "reel.wav" : "ton.wav");
-// Szenen: die lange Fassung zaehlt in Takten, der Reel in Schlaegen
-const { alleCues, SZENEN, EINHEIT_F, TAKT_F } = reel
+// Ein Reel «Gleiche Frage»: node ton/analyse.mjs --gleiche-frage=5
+const folge = process.argv.find((a) => a.startsWith("--gleiche-frage="))?.slice(16);
+const datei = process.argv.slice(2).find((a) => !a.startsWith("--")) ?? path.join(WURZEL, "public", "ton", folge ? `gleiche-frage-${folge}.wav` : reel ? "reel.wav" : "ton.wav");
+// Szenen: die lange Fassung zaehlt in Takten, die Reels in Schlaegen
+const { alleCues, SZENEN, EINHEIT_F, TAKT_F } = folge
+  ? await (async () => {
+      const d = await import(new URL(`../src/gleiche-frage/folge${folge}.ts`, import.meta.url).href);
+      const t = await import(new URL("../src/gleiche-frage/takt.ts", import.meta.url).href);
+      return { alleCues: d.cues, SZENEN: d.SZENEN, EINHEIT_F: t.SCHLAG_F, TAKT_F: t.SCHLAG_F * 4 };
+    })()
+  : reel
   ? await (async () => {
       const c = await import(new URL("../src/reel/cues.ts", import.meta.url).href);
       const t = await import(new URL("../src/reel/takt.ts", import.meta.url).href);
@@ -109,7 +117,7 @@ for (let i = 0; i + hop <= n; i += hop) {
   if (e - vor > 9 && e > -40) onsets.push(i / sr);
   vor = e * 0.6 + vor * 0.4;
 }
-const cues = alleCues().filter((c) => ["einschlag", "drop", "schnitt", "zeit", "stempel", "herz"].includes(c.art));
+const cues = alleCues().filter((c) => ["einschlag", "drop", "schnitt", "zeit", "stempel", "herz", "vs"].includes(c.art));
 let treffer = 0, versatz = [];
 for (const c of cues) {
   const t = c.bild / 30;
@@ -162,6 +170,6 @@ for (let b = 0; b <= Math.ceil(dauer / taktS); b++) { const x = Math.round((b * 
 for (const [, [a]] of Object.entries(SZENEN)) { const x = Math.round(((a * EINHEIT_F) / 30 / dauer) * W); for (let y = 0; y < H; y++) { setz(x, y, 255, 255, 255); } }
 for (const c of alleCues()) { const x = Math.round((c.bild / 30 / dauer) * W); for (let y = HS; y < HS + 16; y++) setz(x, y, 80, 200, 255); }
 mkdirSync(path.join(WURZEL, "out"), { recursive: true });
-const bildName = reel ? "reel-ton-analyse.png" : "ton-analyse.png";
+const bildName = folge ? `gleiche-frage-${folge}-ton-analyse.png` : reel ? "reel-ton-analyse.png" : "ton-analyse.png";
 await sharp(px, { raw: { width: W, height: H, channels: 3 } }).png().toFile(path.join(WURZEL, "out", bildName));
 console.log(`Bild: out/${bildName}`);

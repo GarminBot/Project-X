@@ -6,8 +6,8 @@
 // von dessen Schalter, wie die Bewertungen): suchen, Neues merken, Fehlendes
 // pruefen, Neues melden (hoechstens MELDUNGEN_JE_TAKT), die Website nachziehen.
 //
-// Ein Knopf zaehlt nur vom Telegram-Konto eines Admins — dieselbe Regel wie
-// bei jeder Marketing-Freigabe (istAdminTelegram), in beiden Bots.
+// Ein Knopf zaehlt nur vom Telegram-Konto des Betreibers — dieselbe Regel wie
+// bei jeder Marketing-Freigabe (istBetreiberTelegram), in beiden Bots.
 
 import {
   istArt,
@@ -34,7 +34,7 @@ import {
 import { veroeffentlicheInstagram, type VeroeffentlichenOpts } from "./instagramWebsite";
 import { meldeInstagramAnInhaber, schliesseInstagramNachricht } from "./marketing/freigabeTelegram";
 import type { MarkierterBeitrag } from "./marketing/plattformen/meta";
-import { istAdminTelegram } from "./marketing/telegramBotAblauf";
+import { istBetreiberTelegram } from "./marketing/telegramBotAblauf";
 
 export type Suche = () => Promise<{ beitraege: MarkierterBeitrag[]; vollstaendig: boolean }>;
 
@@ -84,7 +84,7 @@ export async function meldeBeitrag(id: string, bildUrl: string | null, jetzt = n
 
 /**
  * Ein Knopf unter einer Meldung — fuer BEIDE Bots dieselbe Regel: nur vom
- * Telegram-Konto eines Admins, und jeder Uebergang genau einmal.
+ * Telegram-Konto des Betreibers, und jeder Uebergang genau einmal.
  *   ja   — gemeldet → frei: der Inhaber sagt damit, die Person ist einverstanden
  *          (Entscheid 20.10.2026: EIN Knopf). Danach die Website.
  *   nein — gemeldet → nicht: nie gezeigt, nie wieder gefragt, ohne Person.
@@ -96,7 +96,7 @@ export async function entscheideInstagram(
   entscheid: "ja" | "nein" | "weg",
   opts: { veroeffentlichen?: (o?: VeroeffentlichenOpts) => Promise<string>; jetzt?: Date } = {},
 ): Promise<{ ok: boolean; kurz: string }> {
-  if (!(await istAdminTelegram(telegramId))) return { ok: false, kurz: "Nur der Betreiber kann das freigeben." };
+  if (!(await istBetreiberTelegram(telegramId))) return { ok: false, kurz: "Nur der Betreiber kann das freigeben." };
   const jetzt = opts.jetzt ?? new Date();
   const vorher = await beitragPerId(id);
   if (!vorher) return { ok: false, kurz: "Diesen Beitrag gibt es nicht mehr." };

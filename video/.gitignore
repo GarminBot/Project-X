@@ -6,3 +6,5 @@ aufnahme/versatz.txt
 *.log
 # Der Ton entsteht deterministisch aus ton/synth.js (node ton/baue-ton.mjs), 19 MB
 public/ton/
+# Die Aufnahmen der Reels «Gleiche Frage» (echte Chats, gross) bleiben lokal
+public/gleiche-frage/

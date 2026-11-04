@@ -14,10 +14,10 @@
  *
  * Im Bild eingebrannt, also NICHT aus dem Code gelesen wie jede andere Zahl
  * der Website: Probezeit, Planungshorizont, Anzahl Sportarten und die Geraete
- * in der Szene "Verbinden". tests/film.test.mjs vergleicht sie mit ZAHLEN —
- * die Geraete mit dem, was sich laut web/lib/geraeteStand.ts heute verbinden
- * laesst. Aendert sich eines, faellt der Test, und der Film muss neu gerendert
- * werden.
+ * in der Szene "Verbinden". tests/film.test.mjs vergleicht sie mit ZAHLEN.
+ * Die Geraete sind eine Auswahl: jedes muss sich laut web/lib/geraeteStand.ts
+ * heute verbinden lassen, aber nicht jedes verbindbare steht im Film. Faellt
+ * der Test, muss der Film neu gerendert werden.
  */
 export const FILM = {
   sekunden: 68,

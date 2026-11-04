@@ -5,6 +5,7 @@ import { leseVerbrauch, type Verbrauch } from "./pricing";
 // Phase 5: der Trainingsansatz als Datum im Athleten-Block. coachStil ist
 // bewusst importfrei, es kann also kein Zyklus entstehen.
 import { ansatzZeile, stilFuer } from "./coachStil";
+import { ESSEN_HINWEISE_STANDARD, essenHinweiseText, loeseEssenHinweise } from "./essensvorschlag";
 import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { formatPace, groupLikelyDuplicateActivities, mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
 import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type Level, type Sport, type TaperPhase } from "./framework";
@@ -1825,7 +1826,7 @@ function renderVerbundeneApps(verbunden: ReadonlySet<string>): string {
   //
   // Und nur, was sich auch verbinden LAESST (lib/geraeteStand.ts, 29.10.2026):
   // "verweis auf /verbindungen" fuer WHOOP schickte den Athleten zu einem
-  // Knopf, den es dort nicht gibt. Was noch nicht belegt ist, steht in einer
+  // Knopf, den es dort nicht gibt. Was sich noch nicht verbinden laesst, steht in einer
   // eigenen Zeile als "kommt bald".
   const offen = Object.entries(APP_NAMEN).filter(([p]) => !verbunden.has(p) && !ZUSATZ_APPS.has(p));
   const fehlt = offen.filter(([p]) => istVerfuegbar(p)).map(([, n]) => n);
@@ -3419,6 +3420,14 @@ ${
   // Nachricht).
   ohneJetzt ? "" : `${ernaehrungText}\n`
 }${renderNutritionTargets(profile.nutritionTargets)}${
+  // Seine Einstellung auf /coach (lib/essensvorschlag.ts) — nur, wenn er
+  // umgestellt hat: der Standard ist, was die Regeln im Basisblock ohnehin
+  // beschreiben. Mit der Zeile weiss der Coach, warum der Morgengruss
+  // schweigt, und was er im Chat zusagen kann ("ab jetzt wieder morgens").
+  loeseEssenHinweise(profile.essenHinweise) !== ESSEN_HINWEISE_STANDARD
+    ? `\nEssen und Trinken von dir aus: ${essenHinweiseText(loeseEssenHinweise(profile.essenHinweise))} (seine Einstellung auf /coach).`
+    : ""
+}${
   // Der Wochen-Ernaehrungsplan — im gecachten Teil: er aendert sich einmal pro
   // Woche (oder wenn der Coach eine Mahlzeit tauscht), nicht mit jeder
   // erfassten Mahlzeit wie die Liste darueber.

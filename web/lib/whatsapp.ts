@@ -26,9 +26,11 @@ import {
   beanspruecheUpdate,
   getAthleteProfile,
   getUserIdByExternalId,
+  gibUpdateFrei,
   hatNachrichtNach,
   updateActivityFeedback,
 } from "./repo";
+import { aboPauseAntwort } from "./budget";
 import { CHAT_REGEL, DOKUMENT_REGEL, pruefeUndZaehle, sperrText } from "./rateLimit";
 import { dispatchProactiveCheck } from "./proactive";
 import { einrichtungHinweis, fotoNachrichtFuerCoach, MAX_DOKUMENT_BYTES } from "./telegram";
@@ -42,8 +44,8 @@ import { MORGEN_KARTE, morgenKarteOffen } from "./morgenCheck";
 import { speichereMorgenItem } from "./morgenKarteSpeichern";
 import { todayIsoIn } from "./time";
 import { zuWhatsApp } from "./textFormat";
-import { gelesenUndSchreibt, ladeMedium, listenNachricht, MediumZuGross, sendeNachricht } from "./whatsappApi";
-import { leseWhatsAppTipp, morgenSchritt, MORGEN_KNOPF } from "./whatsappFassung";
+import { gelesenUndSchreibt, knopfNachricht, ladeMedium, listenNachricht, MediumZuGross, sendeNachricht } from "./whatsappApi";
+import { ABO_BESTAETIGUNG_KNOEPFE, leseWhatsAppTipp, morgenSchritt, MORGEN_KNOPF } from "./whatsappFassung";
 import { merkeEingang, merkeZustellFehler, nimmAusstehend, ladeWhatsAppStand } from "./whatsappFenster";
 import { idAusPayload } from "./whatsappVorlage";
 import { sendWhatsAppMessage } from "./whatsappVersand";
@@ -154,6 +156,11 @@ async function handleTipp(userId: string, from: string, msg: WhatsAppEingang, ze
 
   if (daten.art === "erledigt") return;
 
+  if (daten.art === "abo") {
+    await handleAboTipp(userId, from, daten.schritt, msg.context?.id ?? `${from}:${tipp!.id}:${msg.id}`);
+    return;
+  }
+
   if (daten.art === "rpe") {
     // Derselbe Tipp zweimal (die Liste bleibt tippbar): nur einmal bestaetigen.
     if (!(await beanspruecheUpdate("whatsapp-rpe", `${from}:${tipp!.id}`))) return;
@@ -207,6 +214,34 @@ async function handleTipp(userId: string, from: string, msg: WhatsAppEingang, ze
   // nur EINE Antwort ausloesen — sonst zwei bezahlte Modellaufrufe.
   if (!(await beanspruecheUpdate("whatsapp-knopf", msg.context?.id ?? `${from}:${gesendetSek}`))) return;
   await antworte(userId, from, msg.id!, antwort);
+}
+
+/**
+ * Die Knoepfe der Abo-Pause — dieselben drei Schritte wie bei Telegram
+ * (lib/telegram.ts handleAboKnopf): anbieten mit Datum und Betrag, ja,
+ * abbrechen. Ohne Modell; Stripe laedt erst, wer tippt.
+ */
+async function handleAboTipp(userId: string, from: string, schritt: "angebot" | "ja" | "nein", schluessel: string): Promise<void> {
+  if (schritt === "nein") {
+    await sendWhatsAppMessage(from, "Alles klar — die Pause läuft weiter.");
+    return;
+  }
+  const { reaktivierungsAngebot, reaktiviereAbo } = await import("./aboPauseAblauf");
+  if (schritt === "angebot") {
+    const r = await reaktivierungsAngebot(userId);
+    if (!r.ok) {
+      await sendWhatsAppMessage(from, r.text);
+      return;
+    }
+    await sendeNachricht(from, knopfNachricht(zuWhatsApp(r.text), ABO_BESTAETIGUNG_KNOEPFE));
+    return;
+  }
+  // Die Kennung der Nachricht mit dem Knopf: zwei Tipps auf „Ja“ ergeben
+  // EINEN Aufruf bei Stripe.
+  if (!(await beanspruecheUpdate("whatsapp-abo", schluessel))) return;
+  const r = await reaktiviereAbo(userId);
+  if (!r.ok) await gibUpdateFrei("whatsapp-abo", schluessel);
+  await sendWhatsAppMessage(from, r.text);
 }
 
 /** Wie eine getippte Nachricht: derselbe Weg, derselbe Verlauf. */
@@ -377,6 +412,18 @@ async function handleNachricht(msg: WhatsAppEingang): Promise<void> {
   if (profil && !profil.coachIntroCompleted) {
     await sendWhatsAppMessage(from, einrichtungHinweis());
     return;
+  }
+
+  // Abo pausiert: die automatische Antwort mit dem Knopf (lib/aboPause.ts),
+  // VOR Foto, PDF und Sprachnachricht, die sonst schon ein Modell rufen.
+  // Ein Tipp auf einen Knopf geht durch — darunter liegt „Abo aktivieren“
+  // selbst. Ein Daumen hoch bleibt unbeantwortet wie sonst auch.
+  if (!["interactive", "button", "reaction", "sticker"].includes(msg.type ?? "")) {
+    const pause = await aboPauseAntwort(userId);
+    if (pause) {
+      await sendWhatsAppMessage(from, pause);
+      return;
+    }
   }
 
   switch (msg.type) {

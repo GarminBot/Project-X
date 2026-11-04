@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { einwilligungsAdresse } from "@/lib/einwilligung";
 import CoachChat from "@/components/CoachChat";
 import { requireExistingUser } from "@/lib/auth";
+import { hatAdminZugang } from "@/lib/rollen";
 import { dispatchProactiveCheck } from "@/lib/proactive";
 import { getAthleteProfile, getCoachMessages, getConnections, getRpeStand } from "@/lib/repo";
 import { leseMarker } from "@/lib/chatMarker";
@@ -113,7 +114,7 @@ export default async function CoachPage({
   // WhatsApp vor der Freigabe: ein Admin darf es schon verknuepfen, um es zu
   // testen (ANLEITUNG-WHATSAPP.md, Schritt 12). Dieselbe Regel fuer das Panel
   // und die Karte im Chat — sie steht in lib/messengerKanaele.ts.
-  const admin = profile.role === "admin";
+  const admin = hatAdminZugang(profile.role);
   status.whatsapp = { ...status.whatsapp, verbindbar: kanalVerbindbar("whatsapp", { admin }) };
   const messenger = (id: "telegram" | "whatsapp"): MessengerZeile => {
     const c = connections.find((x) => x.provider === id);
@@ -144,6 +145,7 @@ export default async function CoachPage({
       whatsappNumber={process.env.WHATSAPP_DISPLAY_NUMBER}
       coachStyle={profile.coachStyle}
       replyLength={profile.replyLength}
+      essenHinweise={profile.essenHinweise}
       methodologyPreference={profile.methodologyPreference ?? ""}
       morgenAktiv={profile.morningBriefingEnabled}
       morgenZeit={profile.morningBriefingTime ?? ""}

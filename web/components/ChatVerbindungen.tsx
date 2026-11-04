@@ -41,7 +41,7 @@ type Status = {
   konfiguriert: boolean;
   verbindbar?: boolean;
   /**
-   * Belegt verfuegbar (lib/geraeteStand.ts), vom Server gerechnet
+   * Verfuegbar laut lib/geraeteStand.ts, vom Server gerechnet
    * (lib/verbindungsStatus.ts). Die Karte importiert die Liste nicht selbst:
    * sie laeuft im Browser, und die Belege gehoeren nicht ins JavaScript
    * jedes Athleten. Fehlt es, gilt nein.
@@ -156,9 +156,9 @@ export default function ChatVerbindungen({
   bald?: string[];
 }) {
   const st = (id: string): Status => status[id] ?? { verbunden: false, konfiguriert: true };
-  // Angeboten wird nur, was belegt ist UND eingerichtet (wie /verbindungen,
+  // Angeboten wird nur, was verfuegbar ist UND eingerichtet (wie /verbindungen,
   // lib/geraeteStand.ts teileAnbieter) — und was der Athlet schon verbunden
-  // hat, damit er es neu verbinden kann. Was noch nicht belegt ist, steht als
+  // hat, damit er es neu verbinden kann. Was sich noch nicht verbinden laesst, steht als
   // eine Zeile "Bald" darunter statt mit "nicht eingerichtet".
   const angeboten = (id: string) => (st(id).verfuegbar === true && st(id).konfiguriert) || st(id).verbunden;
   // generateLinkCode haengt seine Parameter mit "?" an — ein Rueckweg mit

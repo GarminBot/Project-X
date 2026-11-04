@@ -44,6 +44,10 @@ const lageFuer = (p) =>
     freiDauerhaft: p.freiDauerhaft ?? false,
     abo: p.abo ?? null,
     heute: p.heute,
+    // Das Abo liest probezeitLage zur Uhrzeit `jetzt`. Ohne sie nahm der Test
+    // die echte Uhr, und ab dem 02.11.2026 galt das Abo „bis 01.11.“ als
+    // abgelaufen („aktives Abo und offene Einrichtung“ wurde rot).
+    jetzt: p.heute ? new Date(`${p.heute}T10:00:00Z`) : undefined,
   });
 
 // ── Die Regel ───────────────────────────────────────────────────────────────

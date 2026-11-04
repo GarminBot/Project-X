@@ -825,6 +825,12 @@ export function planRefreshNeed(
    * einen gescheiterten Sofort-Anstoss auf.
    */
   termine?: { datum: string; geaendertAm?: Date | null; eingetragen: boolean; mit: string }[],
+  /**
+   * Das Ende der letzten Abo-Pause (athlete_profiles.abo_pause_bis,
+   * lib/aboPause.ts). In der Pause wurde nichts geplant, der Plan stammt von
+   * davor — nach dem Ende plant der Coach neu (Entscheid Fynn, 03.11.2026).
+   */
+  pauseEnde?: Date | null,
 ): PlanRefreshNeed {
   if (!profile.coachIntroCompleted) return { needed: false, reason: "Kennenlernphase noch nicht abgeschlossen" };
 
@@ -858,6 +864,15 @@ export function planRefreshNeed(
   // dazugekommen" prinzipiell nicht feststellen.
   const seitLetzterPlanung = (t: Date | null | undefined): boolean =>
     Boolean(t) && (!profile.planLastRegeneratedAt || t!.getTime() > profile.planLastRegeneratedAt.getTime());
+
+  // Die Abo-Pause ist vorbei: waehrend der Pause wurde nichts geplant oder
+  // gerollt, der Plan beruht auf dem Stand von davor. Einmal — sobald nach dem
+  // Ende neu geplant wurde, ist der Fall erledigt. Gemessen an der Mittagszeit
+  // von `today` wie die Sperren unten: eine Pause, die um Mitternacht endet,
+  // zaehlt im ersten Lauf danach, eine laufende nie.
+  if (pauseEnde && pauseEnde.getTime() <= new Date(`${today}T12:00:00Z`).getTime() && seitLetzterPlanung(pauseEnde)) {
+    return { needed: true, reason: "Abo-Pause vorbei — der Coach plant neu, statt den Plan von vor der Pause weiterzuführen" };
+  }
 
   // 12.2 — NFOR. Sticht das Turnus-Intervall wie die Ueberlastung, mit
   // derselben 20-Stunden-Sperre gegen mehrfache Neuplanung am selben Tag.

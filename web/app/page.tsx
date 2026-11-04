@@ -29,6 +29,7 @@ import {
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL, RHR_POLAR_NIGHTLY } from "@/lib/restingHrMethod";
 import { syncAllProviders } from "@/lib/sync";
 import { hinweisAnzeigen, probezeitFuer, probezeitLage, probezeitText } from "@/lib/probezeit";
+import { ABO_AKTIVIEREN_PFAD } from "@/lib/chatMarker";
 import { currentHourZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { dauerText } from "@/lib/zeitformat";
 import { getWeather } from "@/lib/weather";
@@ -1186,10 +1187,15 @@ export default async function Dashboard({
             </Hinweis>
           )}
           {probezeitHinweis && (
-            <Hinweis art={probezeit.status === "abgelaufen" ? "gefahr" : "warnung"}>
-              <span className="font-medium text-ink">{probezeit.status === "abo" ? "Abo:" : "Probezeit:"}</span> {probezeitText(probezeit)}{" "}
-              <Link href="/abo" className="text-ink underline decoration-dotted underline-offset-4">
-                {probezeit.status === "abo" ? "Abo verwalten" : "Zum Abo"}
+            // Eine Pause hat der Athlet selbst gewaehlt — ein Hinweis, keine Warnung.
+            <Hinweis art={probezeit.status === "abgelaufen" ? "gefahr" : probezeit.status === "pausiert" ? "info" : "warnung"}>
+              <span className="font-medium text-ink">{probezeit.status === "abo" || probezeit.status === "pausiert" ? "Abo:" : "Probezeit:"}</span>{" "}
+              {probezeitText(probezeit)}{" "}
+              <Link
+                href={probezeit.status === "pausiert" ? ABO_AKTIVIEREN_PFAD : "/abo"}
+                className="text-ink underline decoration-dotted underline-offset-4"
+              >
+                {probezeit.status === "pausiert" ? "Wieder aktivieren" : probezeit.status === "abo" ? "Abo verwalten" : "Zum Abo"}
               </Link>
             </Hinweis>
           )}

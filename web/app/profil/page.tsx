@@ -21,6 +21,7 @@ import { sportBeispiele } from "@/lib/sportBeispiele";
 import { nameFuerStil, TRAINING_APPROACH_ANZEIGE } from "@/lib/coachStil";
 import Link from "next/link";
 import { requireExistingUser } from "@/lib/auth";
+import { hatAdminZugang } from "@/lib/rollen";
 import KontoPanel from "@/components/KontoPanel";
 import MfaPanel from "@/components/MfaPanel";
 import { getAthleteProfile, getMemoryEntries } from "@/lib/repo";
@@ -493,7 +494,7 @@ export default async function ProfilPage({
 
       {/* ── KONTO ──────────────────────────────────────────────────────── */}
       <div className="rise rise-4 space-y-6">
-        <MfaPanel lage={mfa} pflicht={profile.role === "admin"} />
+        <MfaPanel lage={mfa} pflicht={hatAdminZugang(profile.role)} />
         <KontoPanel email={user.email} name={user.name} mitPasswort={anmeldung?.mitPasswort ?? true} />
 
         {/* Installierbar als App (PWA): Knopf oder Anleitung je Plattform,

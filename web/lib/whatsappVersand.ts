@@ -28,6 +28,7 @@ import {
   type WaNachricht,
 } from "./whatsappApi";
 import {
+  ABO_KNOPF_TITEL,
   ANTWORT_TEXT,
   antwortKnoepfe,
   KNOEPFE_TEXT_MAX,
@@ -83,15 +84,23 @@ async function sendeZugabe(to: string, nachricht: WaNachricht, ersatz: string, e
 export async function sendWhatsAppMessage(to: string, rohtext: string, jetzt: Date = new Date()): Promise<void> {
   const f = whatsappFassung(rohtext, publicAppUrl());
   const gesendetSek = Math.floor(jetzt.getTime() / 1000);
-  const stuecke = f.stuecke.map(zuWhatsApp).filter((s) => s.trim());
+  const roh = f.stuecke.filter((s) => zuWhatsApp(s).trim());
+  const stuecke = roh.map(zuWhatsApp);
 
   for (let i = 0; i < stuecke.length; i++) {
     const letztes = i === stuecke.length - 1;
-    if (!(letztes && f.antworten)) {
-      await sendeNachricht(to, textNachricht(stuecke[i]));
+    if (letztes && f.antworten) {
+      await sendeMitAntworten(to, stuecke[i], f.antworten, f.antwortenAlsText, gesendetSek);
       continue;
     }
-    await sendeMitAntworten(to, stuecke[i], f.antworten, f.antwortenAlsText, gesendetSek);
+    // Die automatische Antwort waehrend einer Abo-Pause: der Knopf haengt am
+    // letzten Stueck (lib/aboPause.ts). Lehnt WhatsApp ihn ab, kommt der Text
+    // mit der Adresse der Abo-Seite.
+    if (letztes && f.aboKnopf && stuecke[i].length <= KNOEPFE_TEXT_MAX) {
+      await sendeZugabe(to, knopfNachricht(stuecke[i], [{ id: "ap:r", titel: ABO_KNOPF_TITEL }]), `${roh[i]}\n\n${f.aboAlsText}`, "Abo-Knopf");
+      continue;
+    }
+    await sendeNachricht(to, textNachricht(stuecke[i]));
   }
   // Nur Antworten, kein Text (kommt vor, wenn der Coach nur Knoepfe setzt).
   if (stuecke.length === 0 && f.antworten) await sendeMitAntworten(to, "", f.antworten, f.antwortenAlsText, gesendetSek);

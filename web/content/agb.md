@@ -4,7 +4,7 @@ untertitel: Was du bekommst, was es kostet, wie du kündigst — und was Sniixx 
 beschreibung: AGB von Sniixx — Probezeit, Abo für 39 CHF pro Monat oder 399 CHF pro Jahr, Kündigung, Zahlung über Stripe, Haftung, Schweizer Recht.
 ---
 
-Stand: 13. Oktober 2026
+Stand: 3. November 2026
 
 ## 1. Wer mit wem
 
@@ -61,6 +61,16 @@ Es gelten folgende Bedingungen:
 - Wird die Zahlung der eingeladenen Person zurückerstattet oder zurückgebucht, oder kündigt sie innerhalb der ersten 30 Tage, entfällt der Anspruch; eine bereits gutgeschriebene Prämie darf Sniixx zurückbuchen.
 - Bei einem Verstoss gegen diese Bedingungen oder bei missbräuchlicher Nutzung darf Sniixx zu Unrecht erlangte Prämien rückabwickeln und einzelne Konten vom Programm ausschliessen.
 - Sniixx kann das Programm jederzeit ändern oder beenden. Bereits gutgeschriebene Prämien bleiben davon unberührt.
+
+## 5b. Pausieren
+
+Du kannst dein Abo auf der Abo-Seite **pausieren**, zum Beispiel über den Winter — mindestens 7 Tage und höchstens 6 Monate am Stück. Die Pause beginnt heute oder an einem späteren Tag, spätestens am Ende deiner bezahlten Zeit.
+
+Während der Pause **ruht der Coach**: keine Antworten, keine Planung, keine Nachrichten von sich aus. Schreibst du ihm, kommt eine automatische Antwort, über die du das Abo wieder aktivieren kannst. Deine verbundenen Geräte werden weiter synchronisiert; dein Plan, deine Daten und die Auswertungen bleiben lesbar.
+
+**In der Pause wird nichts belastet, und du verlierst keine bezahlten Tage.** Die bezahlten Tage, die durch die Pause ungenutzt bleiben, werden hinten angehängt: Die nächste Belastung verschiebt sich um die Länge der Pause. Für die Pause wird bei Stripe eine Testphase eingerichtet; dein Zahlungsmittel bleibt hinterlegt.
+
+**Danach läuft das Abo von selbst weiter.** Drei Tage vor dem Ende der Pause erinnert dich Sniixx mit dem Datum und dem Betrag der nächsten Belastung. Du kannst das Ende verschieben oder die Pause jederzeit früher beenden. Beendest du sie früher, laufen die angehängten Tage ab sofort weiter; sind keine angehängt, wird der Betrag sofort belastet. Kündigst du während der Pause, endet das Abo an dem Tag, an dem sonst die nächste Belastung käme — belastet wird dann nichts mehr.
 
 ## 6. Kündigung
 

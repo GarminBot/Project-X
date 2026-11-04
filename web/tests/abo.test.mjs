@@ -81,6 +81,9 @@ test("zustandAusSubscription: Periodenende auf der Position (basil) vor der Subs
     kuendigt: true,
     subscriptionId: "sub_1",
     customerId: "cus_1",
+    // Ohne Pause-Metadaten keine Pause (lib/aboPause.ts).
+    pauseAb: null,
+    pauseBis: null,
   });
 
   const alt = { id: "sub_2", status: "past_due", customer: "cus_2", current_period_end: 1_700_000_000, items: { data: [{ price: { id: "price_m" } }] } };
@@ -277,7 +280,16 @@ test("Gate: ein aktives Abo oeffnet den Chat trotz abgelaufener Probezeit — ei
   assert.equal(anker.abo.status, "active");
   assert.equal(anker.abo.plan, "jahr");
   assert.ok(anker.abo.customerId.startsWith("cus_test_"));
-  assert.deepEqual(await leseAbo(beendet), { status: "canceled", bis: (await leseAbo(beendet)).bis, plan: "monat", kuendigt: false, subscriptionId: null, customerId: null });
+  assert.deepEqual(await leseAbo(beendet), {
+    status: "canceled",
+    bis: (await leseAbo(beendet)).bis,
+    plan: "monat",
+    kuendigt: false,
+    subscriptionId: null,
+    customerId: null,
+    pauseAb: null,
+    pauseBis: null,
+  });
   assert.equal(await leseAbo(randomUUID()), null);
 
   process.env.COACH_PROBEZEIT_AKTIV = "1";

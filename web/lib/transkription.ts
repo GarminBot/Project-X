@@ -180,10 +180,10 @@ export async function transkribiere(
   }
 }
 
-/** Eine Grenze, die WIR setzen (Budget, Notbremse, Zeit) — kein Ausfall des Anbieters. */
+/** Eine Grenze, die WIR setzen (Budget, Notbremse, Zeit, Abo-Pause) — kein Ausfall des Anbieters. */
 function istEigeneGrenze(err: unknown): boolean {
   if (err instanceof BudgetUeberschritten) return true;
-  return err instanceof Error && ["ZeitbudgetErschoepft", "GesamtbudgetErreicht", "NotbremseErreicht"].includes(err.name);
+  return err instanceof Error && ["ZeitbudgetErschoepft", "GesamtbudgetErreicht", "NotbremseErreicht", "AboPausiert"].includes(err.name);
 }
 
 /**

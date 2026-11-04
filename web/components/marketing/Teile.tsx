@@ -86,6 +86,7 @@ export function StatusChip({ status }: { status: string }) {
 export function Navigation({ aktiv, offen }: { aktiv: string; offen: number }) {
   const punkte: [string, string][] = [
     ["", "Übersicht"],
+    ["finanzen", "Finanzen"],
     ["freigaben", offen ? `Freigaben (${offen})` : "Freigaben"],
     ["team", "Team"],
     ["inhalte", "Inhalte"],

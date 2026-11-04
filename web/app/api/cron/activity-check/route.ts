@@ -43,6 +43,7 @@ import { raeumeRechercheCache } from "@/lib/rechercheCache";
 import { schuetteFaelligeAus } from "@/lib/empfehlungen";
 import { pruefeRegistrierungen } from "@/lib/registrierungen";
 import { pruefeProbezeitMails } from "@/lib/probezeitMail";
+import { pruefePauseErinnerungen } from "@/lib/aboPauseErinnerung";
 import { pruefeEssplaene } from "@/lib/essplanRunde";
 import { pflegeBotProfil, pflegeChatBefehle } from "@/lib/telegramProfil";
 import { starteZeitbudget, BEDARF_SYNC_MS } from "@/lib/cronBudget";
@@ -176,6 +177,11 @@ async function lauf(anfrageUrl: string) {
   // Der Normalfall ist EINE Abfrage und danach reine Rechnung: an den
   // allermeisten Tagen ist bei niemandem etwas faellig.
   const probezeitMails = await pruefeProbezeitMails();
+
+  // Die Erinnerung drei Tage vor dem Ende einer Abo-Pause (lib/aboPauseErinnerung.ts)
+  // — aus denselben Gruenden wie die Mails hier und nicht im Athleten-Lauf, und
+  // aus derselben einen Abfrage.
+  const pauseErinnerungen = await pruefePauseErinnerungen();
 
   // Der Wochen-Ernaehrungsplan (lib/essplanRunde.ts): wer heute seinen Plan
   // bekommt, und das einmalige Angebot an alle, die vor dem Start
@@ -432,6 +438,7 @@ async function lauf(anfrageUrl: string) {
     // Ausfall genau die Athleten traefe, die man nicht mehr erreicht — an den
     // meisten Tagen ist gesendet=0 und das ist der Normalfall.
     probezeitMails,
+    pauseErinnerungen,
     essplaene,
     empfehlungen,
     alerted,

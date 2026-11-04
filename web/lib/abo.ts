@@ -54,6 +54,13 @@ export type AboZustand = {
   kuendigt: boolean;
   subscriptionId: string | null;
   customerId: string | null;
+  /**
+   * Die Pause (lib/aboPause.ts): ab wann und bis wann der Coach ruht. Steht als
+   * Metadatum an der Subscription (pause_ab, pause_bis) und bleibt nach dem
+   * Ende stehen — an pauseBis erkennt die Planpflege den Neustart.
+   */
+  pauseAb: Date | string | null;
+  pauseBis: Date | string | null;
 };
 
 export const LEERES_ABO: AboZustand = {
@@ -63,6 +70,8 @@ export const LEERES_ABO: AboZustand = {
   kuendigt: false,
   subscriptionId: null,
   customerId: null,
+  pauseAb: null,
+  pauseBis: null,
 };
 
 function alsDatum(wert: Date | string | null | undefined): Date | null {
@@ -97,6 +106,34 @@ export function aboAktiv(z: Pick<AboZustand, "status" | "bis"> | null | undefine
   }
 }
 
+// ── DIE PAUSE (lib/aboPause.ts) ────────────────────────────────────────────
+//
+// Getragen von einer Stripe-Testphase (trial_end): solange sie laeuft, bucht
+// Stripe nichts ab. Deshalb zaehlt eine Pause nur bei Status "trialing" —
+// beendet jemand die Testphase im Stripe-Dashboard, zahlt der Athlet wieder,
+// und dann darf der Coach auch nicht mehr ruhen. Ohne gueltiges Paar
+// (ab vor bis) gibt es keine Pause.
+
+function pausePaar(z: Pick<AboZustand, "status" | "pauseAb" | "pauseBis">): { ab: Date; bis: Date } | null {
+  if (z.status !== "trialing") return null;
+  const ab = alsDatum(z.pauseAb);
+  const bis = alsDatum(z.pauseBis);
+  if (!ab || !bis || bis.getTime() <= ab.getTime()) return null;
+  return { ab, bis };
+}
+
+/** Ruht der Coach gerade, weil das Abo pausiert ist? */
+export function aboPausiert(z: Pick<AboZustand, "status" | "pauseAb" | "pauseBis"> | null | undefined, jetzt: Date = new Date()): boolean {
+  const p = z ? pausePaar(z) : null;
+  return p != null && p.ab.getTime() <= jetzt.getTime() && jetzt.getTime() < p.bis.getTime();
+}
+
+/** Ist eine Pause vereinbart, die noch nicht begonnen hat? */
+export function aboPauseGeplant(z: Pick<AboZustand, "status" | "pauseAb" | "pauseBis"> | null | undefined, jetzt: Date = new Date()): boolean {
+  const p = z ? pausePaar(z) : null;
+  return p != null && jetzt.getTime() < p.ab.getTime();
+}
+
 export type AboLage = {
   aktiv: boolean;
   status: string | null;
@@ -108,6 +145,8 @@ export type AboLage = {
   verzug: boolean;
   /** Letzter Tag, an dem der Zugang trotz offener Zahlung noch gilt (nur bei verzug). */
   verzugBis: string | null;
+  /** Eine vereinbarte oder laufende Pause — ab (erster Pausentag) und bis (der Coach ist zurueck), als ISO-Tage. */
+  pause: { ab: string; bis: string; laeuft: boolean } | null;
   text: string;
 };
 
@@ -132,10 +171,25 @@ export function aboLage(z: AboZustand | null | undefined, opts: { jetzt?: Date; 
   const verzug = zustand.status === "past_due";
   const verzugBis = verzug && bisDatum ? isoTag(new Date(bisDatum.getTime() + ZAHLUNGSVERZUG_TAGE * TAG_MS), opts.timezone) : null;
   const name = zustand.plan ? PREISE[zustand.plan].name : "Abo";
+  const laeuft = aboPausiert(zustand, jetzt);
+  const geplant = aboPauseGeplant(zustand, jetzt);
+  const pause =
+    laeuft || geplant
+      ? { ab: isoTag(alsDatum(zustand.pauseAb), opts.timezone)!, bis: isoTag(alsDatum(zustand.pauseBis), opts.timezone)!, laeuft }
+      : null;
+  // Nach einer Pause laeuft die Testphase noch ueber die angehaengten Tage —
+  // das ist bezahlte Zeit, keine Testphase, und so soll es auch heissen.
+  const nachPause = zustand.status === "trialing" && alsDatum(zustand.pauseAb) != null;
 
   let text: string;
   if (!zustand.status) {
     text = "Kein Abo.";
+  } else if (pause?.laeuft) {
+    text = `${name} pausiert bis ${datumText(pause.bis)} — der Coach ruht, deine Trainings werden weiter synchronisiert. Nächste Zahlung am ${datumText(bis)}.`;
+  } else if (pause) {
+    text = `${name} aktiv — Pause vom ${datumText(pause.ab)} bis ${datumText(pause.bis)} vereinbart. Nächste Zahlung am ${datumText(bis)}.`;
+  } else if (aktiv && nachPause && !zustand.kuendigt) {
+    text = `${name} aktiv — nächste Zahlung am ${datumText(bis)}.`;
   } else if (aktiv && verzug) {
     text = `Zahlung offen — Stripe versucht die Abbuchung erneut. Der Zugang bleibt bis ${datumText(verzugBis)} bestehen; bitte das Zahlungsmittel im Kundenportal prüfen.`;
   } else if (aktiv && zustand.kuendigt) {
@@ -154,7 +208,7 @@ export function aboLage(z: AboZustand | null | undefined, opts: { jetzt?: Date; 
     text = `Abo-Status: ${zustand.status}.`;
   }
 
-  return { aktiv, status: zustand.status, plan: zustand.plan, bis, kuendigt: zustand.kuendigt, verzug, verzugBis, text };
+  return { aktiv, status: zustand.status, plan: zustand.plan, bis, kuendigt: zustand.kuendigt, verzug, verzugBis, pause, text };
 }
 
 // ── Aus dem Stripe-Objekt in unseren Zustand ───────────────────────────────
@@ -207,6 +261,10 @@ export function zustandAusSubscription(
       kuendigt: sub.cancel_at_period_end === true,
       subscriptionId: sub.id,
       customerId: idVon(sub.customer),
+      // Die Pause steht als Metadatum an der Subscription (lib/aboPause.ts,
+      // PAUSE_METADATEN). Ein leeres oder unlesbares Feld heisst: keine Pause.
+      pauseAb: alsDatum(sub.metadata?.pause_ab?.trim() || null),
+      pauseBis: alsDatum(sub.metadata?.pause_bis?.trim() || null),
     },
     userId,
   };
