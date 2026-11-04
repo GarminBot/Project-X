@@ -22,11 +22,11 @@
 export const FILM = {
   sekunden: 68,
   eingebrannt: {
-    probezeit_tage: 30,
+    probezeit_tage: 14,
     plan_tage: 14,
     sportarten_anzahl: 9,
     geraete: ["Garmin", "Strava", "Apple Health", "Polar", "Kalender", "Telegram", "WhatsApp", "Intervals.icu"],
   },
-  quer: { video: "/film/sniixx-film-quer-2.mp4", titel: "/film/sniixx-film-quer-2.webp", breite: 1920, hoehe: 1080 },
-  hoch: { video: "/film/sniixx-film-hoch-2.mp4", titel: "/film/sniixx-film-hoch-2.webp", breite: 1080, hoehe: 1920 },
+  quer: { video: "/film/sniixx-film-quer-3.mp4", titel: "/film/sniixx-film-quer-3.webp", breite: 1920, hoehe: 1080 },
+  hoch: { video: "/film/sniixx-film-hoch-3.mp4", titel: "/film/sniixx-film-hoch-3.webp", breite: 1080, hoehe: 1920 },
 } as const;

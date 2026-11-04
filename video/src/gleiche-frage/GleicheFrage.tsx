@@ -226,7 +226,7 @@ const Ende: React.FC<{ f: number }> = ({ f }) => {
         <Zeile text="*Du entscheidest.*" start={ENDE.ab + 4} groesse={92} style={{ marginTop: 4 }} />
       </div>
       <div style={{ position: "absolute", left: 80, top: 1148, width: 760, fontSize: 34, fontWeight: 600, color: F.tinteWeich, lineHeight: 1.3, opacity: k(l, 8, 20) }}>
-        30 Tage kostenlos, ohne Karte, ab Abschluss der Einrichtung.
+        14 Tage kostenlos, ohne Karte, ab Abschluss der Einrichtung.
       </div>
       <div style={{ position: "absolute", left: 80, top: 1268, display: "flex", alignItems: "center", gap: 26 }}>
         <div style={{ position: "relative", overflow: "hidden", background: F.rot, color: F.weiss, fontWeight: 700, fontSize: 46, padding: "22px 40px", borderRadius: 16, opacity: knopf, transform: `scale(${0.8 + 0.2 * knopf})`, transformOrigin: "0 50%", boxShadow: "0 30px 60px -24px rgba(217,43,32,0.6)", display: "flex", alignItems: "center", gap: 18 }}>

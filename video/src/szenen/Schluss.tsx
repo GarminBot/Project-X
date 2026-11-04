@@ -266,7 +266,7 @@ const Knopf: React.FC<{ f: number; hoch: boolean; y: number; bio?: number }> = (
           boxShadow: "0 30px 60px -24px rgba(217,43,32,0.55)",
         }}
       >
-        30 Tage kostenlos testen
+        14 Tage kostenlos testen
         <div style={{ position: "absolute", top: 0, bottom: 0, width: 120, left: `${-20 + glanz * 140}%`, background: "linear-gradient(100deg, transparent, rgba(255,255,255,0.25), transparent)", transform: "skewX(-18deg)" }} />
       </div>
       {bio === undefined ? (
