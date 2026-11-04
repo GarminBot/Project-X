@@ -437,6 +437,27 @@ test("echte Wege gegen die lokale Datenbank", { skip: LOKAL ? false : "nur gegen
     assert.equal(params.cancel_at, params.trial_end, "sonst endet das Abo mitten in der verlaengerten Pause");
   });
 
+  await t.test("Gegenrichtung: ein laufendes Abo bekommt bei keiner Pause-Aenderung ein cancel_at — sonst waere es gekuendigt", async () => {
+    const neu = await konto();
+    const pausiert = await konto({ pause: { ab: -20, bis: 30 } });
+    const geplant = await konto({ pause: { ab: 5, bis: 40 }, gutschrift: 3 });
+    PZ.probezeitCacheLeeren();
+    stripeAufrufe.length = 0;
+    const schritte = [
+      await AB.pausiereAbo(neu.id, { abIso: heute, bisIso: tagPlus(heute, 30) }),
+      await AB.verschiebePauseEnde(pausiert.id, { bisIso: tagPlus(heute, 45) }),
+      await AB.reaktiviereAbo(pausiert.id),
+      await AB.reaktiviereAbo(geplant.id),
+    ];
+    for (const s of schritte) {
+      assert.equal(s.ok, true, JSON.stringify(s));
+      assert.match(s.text, /Zahlung/, "ein laufendes Abo nennt seine naechste Zahlung");
+    }
+    assert.equal(stripeAufrufe.length, 4);
+    for (const { params } of stripeAufrufe) assert.equal("cancel_at" in params, false, JSON.stringify(params));
+    for (const k of [neu, pausiert, geplant]) assert.equal((await repo.leseAbo(k.id)).kuendigt, false);
+  });
+
   await t.test("Gekuendigt ohne offene Tage: abgelehnt, Stripe wird nicht gefragt — und Telegram sagt es als Nachricht", async () => {
     const chat = 7_700_000_000 + Math.floor(Math.random() * 99_999_999);
     const k = await konto({ pause: { ab: -20, bis: 30 }, gutschrift: 0, gekuendigt: true, telegramChat: chat });
