@@ -1,10 +1,11 @@
 # Drucksachen
 
 Flyer A5 für Runclubs, Social Runs und Läufe: die Vorderseiten «Social Run»
-und «Signalrot», dazu Ausgaben für einen Anlass (heute «Chlauslauf»), alle
-mit derselben Rückseite. Aus HTML gesetzt, als druckfertiges PDF gerendert
-und vor der Ausgabe geprüft. Entschieden am 18.10.2026 aus drei Entwürfen (der
-dritte, «Foto», steht in der Git-Geschichte).
+und «Signalrot» mit derselben Rückseite, dazu Ausgaben für einen Anlass (heute
+«Chlauslauf», seit dem 04.11.2026 mit eigener Vorder- und Rückseite). Aus HTML
+gesetzt, als druckfertiges PDF gerendert und vor der Ausgabe geprüft.
+Entschieden am 18.10.2026 aus drei Entwürfen (der dritte, «Foto», steht in der
+Git-Geschichte, ebenso die Chlauslauf-Entwürfe vom 04.11.).
 
 ## Rendern
 
@@ -43,7 +44,8 @@ Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
 - Heller Grund ist reines Papierweiss, nicht der warme Ton der App: ein
   2-%-Raster über die ganze Seite kann im Druck fleckig werden.
 - Kleinste Schrift 7 pt (Hinweis über dem Handy), Text mindestens 4 mm
-  innerhalb des Schnitts, App-Ansicht 429 dpi, QR-Code 29,6 mm.
+  innerhalb des Schnitts, App-Ansicht 429 dpi, QR-Code 29,6 mm; beim
+  Chlauslauf Foto 411 dpi, App-Ansicht 638 dpi, QR-Code 23,4 mm.
 
 ## Texte
 
@@ -65,20 +67,38 @@ Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
   Leerzeichen („wir~zwei“ bleibt auf einer Zeile).
 - **Ausgaben für einen Anlass** sind eigene Einträge in `entwuerfe.json` mit
   `"ort"`: ihr QR-Code zählt dann als eigene Kampagne `flyer-<ort>`
-  (render.mjs prüft die Kampagne im gelesenen Code). Heute: **«chlauslauf»**
-  fürs Päckli am 45. Chlauslauf Niederrohrdorf (Sa 5.12.2026, TSR
-  Rohrdorferberg; Angaben von chlauslauf.ch, 31.10.), Kampagne
-  `flyer-chlauslauf-niederrohrdorf`. Fynn wählte „Viel Spass am Chlauslauf!“
-  aus drei Entwürfen; Gespräch per Video oder Telefon, „wir zwei aus der
-  Region“ — persönliche Betreuung statt Rabatt. Vorne stehen keine Namen
-  (Fynn, 31.10.: „Uns muss man nicht mit namen erwähnen: aber dass man
-  zusammen alles verbinden kann soll drauf“), sondern was zusammen eingerichtet
-  wird: „Zusammen verbinden wir alles“ — Uhr und Kalender, Ziel und feste
-  Termine, Chat, wie in `site/content/start/einrichtung.md`.
-  **Erich nie mit Foto in Werbung** (sein Wunsch, 26.10.).
+  (render.mjs prüft die Kampagne im gelesenen Code). Ein Eintrag kann eine
+  eigene Rückseite (`"rueckseite"`) und eine eigene Zeile oben auf ihr
+  (`"claim"`, sonst der Kicker der Startseite) mitbringen.
+- **«chlauslauf»** fürs Päckli am 45. Chlauslauf Niederrohrdorf (Sa 5.12.2026,
+  TSR Rohrdorferberg; Angaben von chlauslauf.ch, 31.10.), Kampagne
+  `flyer-chlauslauf-niederrohrdorf`. Am 04.11.2026 neu gestaltet (Fynn: „man
+  sieht zu wenig dass es personal coaching isch“, Slogans mit Sniixx, die
+  Rückseite „komplett umdesignen, dort sieht man von 100km dass das ki war“):
+  - vorne aus drei Entwürfen «B» mit Foto «B3»: oben ein Trail-Rennen
+    (`bilder/foto-trail-rennen.jpg`, Quelle in `bilder/QUELLEN.md`), unten
+    Signalrot mit „Personal Coaching“ gross, „Nach dem Chlauslauf ist vor dem
+    nächsten Ziel.“, „Sniixx coacht dich persönlich dorthin.“, das ii über
+    Foto und Rot, ein Kleber «30 Tage gratis» und unten «Dein Code». Logo
+    freistehend (ein roter Eckreiter sah ihm „komisch“ aus), keine Zeile zum
+    Lauf, «30 Tage gratis» nur einmal;
+  - hinten aus zwei Entwürfen «A»: „So coacht dich [Logo]“, drei Schritte
+    (zusammen einrichten, jeden Tag neu geplant, trainieren und schreiben),
+    die App auf dem Handy, zwei Punkte aus `usp.md`, unten das Angebot als
+    rotes Band mit Code, Preis, Gültigkeit und QR-Code; oben „Personal
+    Coaching aus dem Aargau“;
+  - der Code CHLAUSLAUF (30 Tage statt 14, gültig bis 31. Januar 2027)
+    steht vorerst in `entwuerfe.json`; **vor dem Druck** muss es ihn in der
+    App geben, und der QR-Code muss auf die Registrierung mit eingetragenem
+    Code zeigen (heute noch auf die Website);
+  - die ältere Fassung („Viel Spass am Chlauslauf!“, 31.10.) steht in der
+    Git-Geschichte. **Erich nie mit Foto in Werbung** (sein Wunsch, 26.10.).
 - **Bewusst nicht auf dem Flyer** (Fynn, 22.10.2026): der Preis — „dann muss
   man schon mal auf die website gehen um den preis endgültig zu sehen“ — und
   die Geräteliste, weil Telegram und WhatsApp schon bei „Alles per Chat“ stehen.
+  **Ausnahme seit 04.11.2026:** die Rückseite des Chlauslauf-Flyers nennt den
+  Preis klein unter «30 Tage gratis» (Fynn: „irgendwo preis einbauen unten
+  rechts bei 30 tage gratis“), aus `site/lib/zahlen.ts`.
 - **Social Run:** „kein Lauftreff, sondern ein Social Run“ (Fynn). Schlagzeile
   und drei Punkte stehen in `flyer-a5/vorderseite-social-run.html`.
 - Alles andere liest `render.mjs` beim Rendern — ändert sich die Probezeit oder
@@ -86,11 +106,13 @@ Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
 
 | Was | Woher |
 | --- | --- |
-| Probezeit („30 Tage“) | `site/lib/zahlen.ts` (aus `web/lib/probezeit.ts`) |
+| Probezeit (Tage im Knopf von Social Run und Signalrot) | `site/lib/zahlen.ts` (aus `web/lib/probezeit.ts`) |
 | Übertitel, Knopf | `site/content/start/hero.md` |
 | Satz neben dem QR-Code | `site/content/start/schluss.md` |
 | Sechs Punkte der Rückseite | `site/content/start/usp.md`, Symbole aus `site/components/UspLeiste.tsx` |
 | Gründer | `site/content/team.md` (Entscheid Fynn 18.10.2026: beide Namen) |
+| Preis (nur Chlauslauf-Rückseite) | `site/lib/zahlen.ts` (aus `web/lib/abo.ts`) |
+| Zwei Punkte der Chlauslauf-Rückseite | `site/content/start/usp.md`, über ihr Zeichen (`morgen`, `bremse`) |
 | Logo und Zeichen | `site/components/Wortmarke.tsx` |
 | Kontaktadresse | `web/lib/anbieter.ts` |
 
@@ -127,13 +149,18 @@ nicht „Nicht merken“ wählt.
 ## Prüfungen
 
 `render.mjs` bricht ab, wenn eine davon scheitert (Gegenproben zuletzt am
-31.10.2026: alle fünfzehn rot, jede Datei danach byte-gleich zurück):
+04.11.2026: alle siebzehn rot, jede Datei danach byte-gleich zurück):
 
 - Schrift geladen, jedes Zeichen in ihrem Bereich, nur die Gewichte 400/600/800
 - im PDF keine Type-3-Schrift, mindestens eine eingebettete
 - Schrift mindestens 7 pt, Text mindestens 4 mm innerhalb des Schnitts
-- kein Text überdeckt anderen Text, das grosse ii (genau über die Pfade) oder das Handy
+- kein Text überdeckt anderen Text, das grosse ii (genau über die Pfade) oder das Handy;
+  nur die Zeilen in einem gedrehten Kleber (`data-eigener-grund`) werden nicht
+  gegeneinander gemessen, ihre Kästen überlappen durch die Drehung
 - kein Text wird von einem Kasten mit `overflow: hidden` still abgeschnitten
+- kein Text hebt sich nicht von seinem Grund ab: unter fast jedem Pixel seiner
+  Zeile dieselbe Farbe wie die Schrift (weiss auf weiss) — so stand am
+  04.11.2026 „30 Tage“ zuerst auf dem Papier statt im roten Band
 - Bilder mindestens 240 dpi (Warnung unter 300)
 - QR-Code mindestens 20 mm, Ruhezone 4 Module, aus dem gerenderten Bild
   gelesen genau die erwartete Adresse, Kanal „runclub“, und die Kampagne
@@ -159,5 +186,10 @@ nicht „Nicht merken“ wählt.
   Der Social Run darauf ist der feste Termin aus der Einrichtung, den jeder hat,
   nicht die Runclub-Funktion (die sieht vorerst nur der Betreiber).
 - **Keine erfundenen Stimmen, Zitate oder Zahlen** — dieselben Regeln wie auf der Website.
+  Darum steht auf der Chlauslauf-Rückseite kein nachgestellter Chat: eine
+  echte Aufnahme des Coach-Chats ist auf A5 nicht lesbar (1200 px breit,
+  Schrift unter 3 pt), ein gesetzter Chat wäre erfunden.
+- **Fotos nur mit Quelle** in `bilder/QUELLEN.md` (Unsplash-Lizenz), ohne
+  Metadaten gespeichert (ein Foto kann den Aufnahmeort im EXIF tragen).
 - **Ein Gedankenstrich steht nie am Zeilenanfang:** `esc()` in `render.mjs`
   hängt ihn mit einem geschützten Leerzeichen ans Wort davor.
