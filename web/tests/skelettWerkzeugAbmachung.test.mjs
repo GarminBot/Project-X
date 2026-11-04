@@ -66,6 +66,18 @@ function naechster(tag) {
   return d;
 }
 
+/**
+ * Der erste solche Wochentag AB HEUTE. Das Werkzeug traegt die Tage vor einem
+ * spaeteren Beginn ab heute ein (settingsTool: `for (let d = heute; …)`); mit
+ * `naechster` fehlte heute, und die beiden Tests zu `ab` waren an jedem
+ * Mittwoch rot (gefunden am Mi 04.11.2026).
+ */
+function abHeute(tag) {
+  let d = todayIsoZurich();
+  while (weekdayShortZurich(d) !== tag) d = shiftIsoDate(d, 1);
+  return d;
+}
+
 test("29.10. nachgestellt: nur der Mittwoch im Aufruf — die Rueckmeldung nennt die stehengebliebenen Tage und warnt", async (t) => {
   if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
   const id = await konto(FUSSBALL);
@@ -109,7 +121,7 @@ test("auch ohne Skelett-Feld: sagt die Begruendung 'raus' bei stehendem Skelett,
 test("'ab uebernaechster Woche jeden Mittwoch': die Mittwoche davor stehen als Ausfall, der Beginn nicht", async (t) => {
   if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
   const id = await konto(null);
-  const erster = naechster("Mi");
+  const erster = abHeute("Mi");
   const beginn = shiftIsoDate(erster, 7);
   const r = await executeSettingsTool(id, {
     reasoning: "Ab übernächster Woche jeden Mittwoch Matchli",
@@ -132,7 +144,7 @@ test("'ab uebernaechster Woche jeden Mittwoch': die Mittwoche davor stehen als A
 test("ein spaeterer Beginn, der sich aendert, nimmt seine alten Ausfaelle mit — und dieselbe Angabe zweimal plant nicht neu", async (t) => {
   if (!LOKAL) return t.skip("nur gegen eine lokale Datenbank");
   const id = await konto(null);
-  const erster = naechster("Mi");
+  const erster = abHeute("Mi");
   const spaet = shiftIsoDate(erster, 14);
   const ausfaelleMi = async () => ((await getAthleteProfile(id)).trainingSkeleton?.ausfaelle ?? []).filter((a) => a.tag === "Mi").map((a) => a.datum).sort();
 
