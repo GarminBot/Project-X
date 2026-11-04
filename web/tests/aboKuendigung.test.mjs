@@ -34,16 +34,21 @@ for (const zeile of ENV.split(String.fromCharCode(10))) {
 }
 const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
 
-// ── NETZ: Telegram wird mitgeschrieben, alles andere ist gesperrt ────────────
+// ── NETZ: Telegram und Resend werden mitgeschrieben, alles andere ist gesperrt ─
 const echtesFetch = globalThis.fetch;
 let telegram = [];
+let mails = [];
 let sonst = [];
 globalThis.fetch = async (url, init) => {
   const u = String(url);
+  const rumpf = typeof init?.body === "string" ? JSON.parse(init.body) : {};
   if (u.startsWith("https://api.telegram.org/")) {
-    const rumpf = typeof init?.body === "string" ? JSON.parse(init.body) : {};
     telegram.push({ methode: u.split("/").pop(), rumpf });
     return new Response(JSON.stringify({ ok: true, result: { message_id: 700 + telegram.length } }), { headers: { "content-type": "application/json" } });
+  }
+  if (u === "https://api.resend.com/emails") {
+    mails.push(rumpf);
+    return new Response(JSON.stringify({ id: `mail_${mails.length}` }), { headers: { "content-type": "application/json" } });
   }
   sonst.push(u);
   throw new Error(`Netz im Test gesperrt: ${u.slice(0, 80)}`);
@@ -464,6 +469,57 @@ test("echte Wege gegen die lokale Datenbank", { skip: LOKAL ? false : "nur gegen
     assert.equal(r.ok, false);
     assert.equal(r.grund, "gekuendigt");
     assert.equal(stripeAufrufe.length, 0);
+  });
+
+  await t.test("Die Erinnerung (echter Durchgang): ein gekuendigtes Konto liest das Ende — im Messenger und per Mail", async () => {
+    const chat = 7_600_000_000 + Math.floor(Math.random() * 99_999_999);
+    const mitMessenger = await konto({ pause: { ab: -40, bis: 3 }, gekuendigt: true, telegramChat: chat });
+    const ohneMessenger = await konto({ pause: { ab: -40, bis: 3 }, gekuendigt: true });
+    PZ.probezeitCacheLeeren();
+    const zehnUhr = new Date(mitternacht(heute).getTime() + 10 * 3_600_000);
+    telegram = [];
+    mails = [];
+    process.env.RESEND_API_KEY = "re_test_abo_kuendigung";
+    try {
+      const r = await ER.pruefePauseErinnerungen({ COACH_PROBEZEIT_AKTIV: "1" }, zehnUhr);
+      const an = telegram.filter((x) => x.methode === "sendMessage" && x.rumpf.chat_id === chat);
+      assert.equal(an.length, 1, JSON.stringify(r));
+      assert.match(an[0].rumpf.text, /ist deine Pause vorbei/);
+      assert.match(an[0].rumpf.text, /Dein Abo ist gekündigt und endet am \d\d\.\d\d\.\d{4} — belastet wird nichts mehr/);
+      assert.doesNotMatch(an[0].rumpf.text, /Zahlung|CHF/);
+      const mail = mails.find((m) => [m.to].flat().some((x) => String(x).includes(ohneMessenger.id)));
+      assert.ok(mail, `keine Mail an das Konto ohne Messenger (${JSON.stringify(r)})`);
+      assert.match(mail.text, /gekündigt/);
+      assert.doesNotMatch(mail.text, /Zahlung|39 CHF/);
+    } finally {
+      delete process.env.RESEND_API_KEY;
+    }
+    assert.equal(
+      mails.some((m) => [m.to].flat().some((x) => String(x).includes(mitMessenger.id))),
+      false,
+      "wer einen Messenger hat, bekommt keine Mail",
+    );
+  });
+
+  await t.test("Der Abschnitt auf /abo (gerendert): Ende statt Zahlung, und eine Ablehnung steht da statt eines Knopfs, der nichts tut", async () => {
+    const { execFileSync } = await import("node:child_process");
+    const { fileURLToPath } = await import("node:url");
+    const html = JSON.parse(
+      execFileSync(process.execPath, ["--import", "tsx", "tests/aboPauseAbschnittRender.mjs"], {
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
+        encoding: "utf8",
+        maxBuffer: 10 * 1024 * 1024,
+      }),
+    );
+    const text = (h) => h.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#x27;/g, "'").replace(/\s+/g, " ");
+    assert.match(text(html.offen), /Nächste Zahlung am 11\.02\.2027 \(39 CHF\)/, "der Gegenfall");
+    assert.match(text(html.gekuendigt), /Pausiert bis 03\.02\.2027\..* Dein Abo ist gekündigt und endet am 11\.02\.2027 — belastet wird nichts mehr\./);
+    assert.doesNotMatch(text(html.gekuendigt), /Nächste Zahlung/);
+    assert.match(text(html.gekuendigtAktivieren), /Ab sofort läuft dein Abo wieder\. Dein Abo ist gekündigt und endet am 09\.12\.2026/);
+    assert.match(text(html.gekuendigtAktivieren), /Ja, aktivieren/);
+    const ohneTage = text(html.gekuendigtOhneTageAktivieren);
+    assert.ok(ohneTage.includes(P.PAUSE_ABLEHNUNG_TEXT["gekuendigt-ohne-tage"]), ohneTage);
+    assert.doesNotMatch(ohneTage, /Abo wieder aktivieren|Ja, aktivieren/, "kein Knopf, der wieder nur hierher fuehrt");
   });
 
   await t.test("Zurueck aus dem Kundenportal: /abo holt den Stand frisch, sonst nicht", async () => {
