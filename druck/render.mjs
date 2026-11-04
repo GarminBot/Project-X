@@ -216,11 +216,21 @@ const BAUSTEINE = {
   kontakt: esc(kontakt),
   gruender: esc(GRUENDER),
   ...Object.fromEntries(Object.keys(SYMBOLE).map((n) => [`zeichen_${n}`, symbol(n)])),
+  // Die Punkte einzeln, nach ihrem Zeichen benannt (chat, uhr, morgen, plan,
+  // bremse, person) — das Zeichen bleibt, wenn Fynn in usp.md umstellt.
+  ...Object.fromEntries(
+    uspPunkte.flatMap((p) => [
+      [`usp_${p.zeichen}_titel`, esc(p.titel)],
+      [`usp_${p.zeichen}_text`, esc(p.text)],
+    ]),
+  ),
+  usp_ohne_zeichen: uspPunkte.map((p) => `<li><h3>${esc(p.titel)}</h3><p>${esc(p.text)}</p></li>`).join(""),
 };
 
 function baue(entwurf, qr) {
   const vorne = lies(path.join(FLYER, entwurf.vorderseite));
-  const hinten = lies(path.join(FLYER, "rueckseite.html"));
+  // Eine eigene Rückseite je Flyer ist möglich ("rueckseite" in entwuerfe.json).
+  const hinten = lies(path.join(FLYER, entwurf.rueckseite ?? "rueckseite.html"));
   let html =
     `<!doctype html><html lang="de-CH"><head><meta charset="utf-8" /><title>${esc(entwurf.titel)}</title>` +
     `<base href="${pathToFileURL(FLYER).href}/" /><link rel="stylesheet" href="flyer.css" />` +
@@ -251,7 +261,7 @@ function baue(entwurf, qr) {
 /** Läuft in der Seite: misst Schrift, Lage, Überdeckung, Bilder und QR-Code. */
 function messeSeite({ BESCHNITT_MM, SICHERHEIT_MM }) {
   const MM = 96 / 25.4;
-  const aus = { texte: [], zuKlein: [], zuNah: [], abgeschnitten: [], ueberdeckt: [], bilder: [], qr: null, zeichen: "", schrift: [] };
+  const aus = { texte: [], zuKlein: [], zuNah: [], abgeschnitten: [], ueberdeckt: [], bilder: [], qr: null, zeichen: "", schrift: [], farben: [] };
 
   for (const f of document.fonts) aus.schrift.push({ familie: f.family, status: f.status, bereich: f.unicodeRange, gewicht: f.weight });
 
@@ -292,6 +302,7 @@ function messeSeite({ BESCHNITT_MM, SICHERHEIT_MM }) {
           }
         }
         zeilen.push({ el, text, box });
+        aus.farben.push({ seite: name, text, farbe: cs.color, box: { x: box.left, y: box.top, w: box.width, h: box.height } });
       }
       aus.texte.push({ seite: name, text, pt: Math.round(pt * 10) / 10, gewicht: Number(cs.fontWeight) });
     }
@@ -303,14 +314,21 @@ function messeSeite({ BESCHNITT_MM, SICHERHEIT_MM }) {
         const a = zeilen[i];
         const b = zeilen[j];
         if (a.el === b.el || a.el.contains(b.el) || b.el.contains(a.el)) continue;
+        // Zeilen im selben gedrehten Kleber: ihre Kästen werden achsenparallel
+        // gemessen und überlappen durch die Drehung, ohne dass sich Text berührt.
+        const kleber = a.el.closest("[data-eigener-grund]");
+        if (kleber && kleber === b.el.closest("[data-eigener-grund]") && getComputedStyle(kleber).transform !== "none") continue;
         if (schneiden(a.box, b.box)) aus.ueberdeckt.push(`${name}: „${a.text.slice(0, 30)}“ überdeckt „${b.text.slice(0, 30)}“`);
       }
     }
 
     // Text gegen Sperrflächen: das grosse ii (genau, über die Pfade) und das Handy.
+    // Ausgenommen ist Text in einem Kasten mit eigenem Grund (data-eigener-grund,
+    // z. B. ein Kleber, der absichtlich auf dem ii sitzt): er bleibt lesbar.
     for (const sperre of seite.querySelectorAll("[data-sperre]")) {
       const formen = sperre.tagName.toLowerCase() === "svg" ? [...sperre.querySelectorAll("path")] : null;
-      for (const { text, box } of zeilen) {
+      for (const { el, text, box } of zeilen) {
+        if (el.closest("[data-eigener-grund]")) continue;
         let trifft = false;
         if (formen) {
           for (const f of formen) {
@@ -359,6 +377,37 @@ function bereicheAus(unicodeRange) {
     const m = /U\+([0-9A-F]+)(?:-([0-9A-F]+))?/i.exec(t.trim());
     return [parseInt(m[1], 16), parseInt(m[2] ?? m[1], 16)];
   });
+}
+
+/**
+ * Text, der sich nicht von seinem Grund abhebt: fast jedes Pixel unter seiner
+ * Zeile hat die Farbe der Schrift (weiss auf weiss, rot auf rot). Am 04.11.2026
+ * so passiert: ein schräges rotes Band begann unter der ersten Zeile des
+ * Angebots, und „30 Tage“ stand weiss auf dem weissen Papier — keine andere
+ * Prüfung sah es, denn Lage und Grösse stimmten.
+ */
+function ohneKontrast(png, zeilen, skala) {
+  const treffer = [];
+  for (const z of zeilen) {
+    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(z.farbe);
+    if (!m) continue;
+    const [r, g, b] = m.slice(1, 4).map(Number);
+    const x0 = Math.max(0, Math.floor(z.box.x * skala));
+    const y0 = Math.max(0, Math.floor(z.box.y * skala));
+    const x1 = Math.min(png.width, Math.ceil((z.box.x + z.box.w) * skala));
+    const y1 = Math.min(png.height, Math.ceil((z.box.y + z.box.h) * skala));
+    let nah = 0;
+    let alle = 0;
+    for (let y = y0; y < y1; y++) {
+      for (let x = x0; x < x1; x++) {
+        const i = (y * png.width + x) * 4;
+        alle++;
+        if (Math.abs(png.data[i] - r) + Math.abs(png.data[i + 1] - g) + Math.abs(png.data[i + 2] - b) < 60) nah++;
+      }
+    }
+    if (alle > 0 && nah / alle > 0.97) treffer.push(`${z.seite}: „${z.text.slice(0, 40)}“`);
+  }
+  return treffer;
 }
 
 function liesQr(pngPuffer) {
@@ -429,6 +478,8 @@ for (const e of entwuerfe) {
         if (!gewichte.has(t.gewicht)) fehler.push(`${e.id}: „${t.text.slice(0, 40)}“ in Gewicht ${t.gewicht} — eingebunden sind nur ${[...gewichte].join(", ")}`);
       }
 
+      const ganz = PNG.sync.read(await page.screenshot({ fullPage: true }));
+      for (const t of ohneKontrast(ganz, m.farben, 300 / 96)) fehler.push(`${e.id}: Text hebt sich nicht vom Grund ab (gleiche Farbe) — ${t}`);
       for (const t of m.zuKlein) fehler.push(`${e.id}: Schrift unter ${MIN_PT} pt — ${t}`);
       for (const t of m.zuNah) fehler.push(`${e.id}: zu nah am Schnitt (mind. ${SICHERHEIT_MM} mm) — ${t}`);
       for (const t of new Set(m.abgeschnitten)) fehler.push(`${e.id}: Text abgeschnitten (liegt ausserhalb seines Kastens) — ${t}`);

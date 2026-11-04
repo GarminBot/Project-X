@@ -21,5 +21,58 @@
       "unterzeile": "Und für die Zeit danach: ein Trainingsplan, der weiss, was gestern~war. Damit er von Anfang an passt, richten wir ihn mit dir ein – wir~zwei aus der Region, kostenlos, per Video oder Telefon.",
       "titel_groesse": "44pt"
     }
+  },
+  {
+    "id": "entwurf-a",
+    "titel": "A · Ziel vor Augen",
+    "vorderseite": "vorderseite-entwurf-a.html",
+    "rueckseite": "rueckseite-entwurf-a.html",
+    "ort": "chlauslauf-niederrohrdorf",
+    "texte": {
+      "anlass_zeile1": "45. Chlauslauf Niederrohrdorf",
+      "anlass_zeile2": "Samstag, 5. Dezember 2026",
+      "titel": "Dein nächstes|Ziel vor Augen?",
+      "zweitzeile": "Mit Sniixx holst|du es dir.",
+      "unterzeile": "Ein Trainingsplan, der weiss, was gestern war. Wir richten ihn persönlich mit dir ein, danach plant Sniixx jeden Tag neu.",
+      "aktionscode": "CHLAUSLAUF",
+      "aktion_tage": "30",
+      "aktion_statt": "14",
+      "aktion_bis": "31.~Januar~2027"
+    }
+  },
+  {
+    "id": "entwurf-b",
+    "titel": "B · Nach dem Chlauslauf",
+    "vorderseite": "vorderseite-entwurf-b.html",
+    "rueckseite": "rueckseite-entwurf-b.html",
+    "ort": "chlauslauf-niederrohrdorf",
+    "texte": {
+      "anlass_zeile1": "45. Chlauslauf Niederrohrdorf",
+      "anlass_zeile2": "Samstag, 5. Dezember 2026",
+      "titel": "Nach dem Chlauslauf|ist vor dem|nächsten Ziel.",
+      "zweitzeile": "Sniixx coacht dich persönlich dorthin.",
+      "aktionscode": "CHLAUSLAUF",
+      "aktion_tage": "30",
+      "aktion_statt": "14",
+      "aktion_bis": "31.~Januar~2027"
+    }
+  },
+  {
+    "id": "entwurf-c",
+    "titel": "C · Startnummer",
+    "vorderseite": "vorderseite-entwurf-c.html",
+    "rueckseite": "rueckseite-entwurf-a.html",
+    "ort": "chlauslauf-niederrohrdorf",
+    "texte": {
+      "anlass_zeile1": "45. Chlauslauf Niederrohrdorf",
+      "anlass_zeile2": "Samstag, 5. Dezember 2026",
+      "anlass_kurz": "5.12.2026",
+      "titel": "Deine Startnummer|fürs nächste Ziel.",
+      "zweitzeile": "Mit Sniixx holst du es dir: persönlich eingerichtet, jeden Tag neu geplant.",
+      "aktionscode": "CHLAUSLAUF",
+      "aktion_tage": "30",
+      "aktion_statt": "14",
+      "aktion_bis": "31.~Januar~2027"
+    }
   }
 ]

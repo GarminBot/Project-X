@@ -1,0 +1,261 @@
+<!--
+  Rückseite Entwurf A «So läuft es» (04.11.2026): statt sechs gleicher Kacheln
+  ein Ablauf in drei Schritten (die Rückseite erklärt, wie das Angebot
+  funktioniert), daneben die App auf dem Handy (echte Aufnahme aus dem
+  Demo-Konto, wie auf der Social-Run-Vorderseite) und unten das Angebot als
+  rotes Band mit Code und QR-Code. Das Handy ragt ins Band hinein.
+  Schrift im Text mindestens 9 pt (Druckerei-Empfehlung für Lesetext).
+-->
+<section class="seite rueckseite ra" data-seite="hinten">
+  <style>
+    .ra .ra-kopf {
+      position: absolute;
+      left: var(--innen);
+      right: var(--innen);
+      top: var(--innen);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 3.2mm;
+      border-bottom: 0.35mm solid var(--tinte);
+    }
+    .ra .ra-kopf .wortmarke {
+      height: 5.4mm;
+    }
+    .ra .ra-claim {
+      font-size: 7.5pt;
+      font-weight: 600;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+    }
+    .ra .ra-titel {
+      position: absolute;
+      left: var(--innen);
+      right: var(--innen);
+      top: calc(var(--beschnitt) + 26mm);
+      font-size: 25pt;
+      font-weight: 800;
+      line-height: 1;
+      letter-spacing: -0.025em;
+    }
+    .ra .ra-schritte {
+      position: absolute;
+      left: var(--innen);
+      right: var(--innen);
+      top: calc(var(--beschnitt) + 41mm);
+      list-style: none;
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1fr;
+      column-gap: 5mm;
+    }
+    .ra .ra-schritte li {
+      padding-top: 2.6mm;
+      border-top: 0.35mm solid var(--tinte);
+    }
+    .ra .ra-nr {
+      display: block;
+      font-size: 30pt;
+      font-weight: 800;
+      line-height: 0.9;
+      letter-spacing: -0.02em;
+      color: var(--signalrot);
+    }
+    .ra .ra-schritte h3 {
+      margin-top: 3mm;
+      font-size: 11pt;
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.01em;
+    }
+    .ra .ra-schritte p {
+      margin-top: 1.4mm;
+      font-size: 9pt;
+      line-height: 1.38;
+      color: var(--grau);
+      text-wrap: pretty;
+    }
+
+    /* Das Handy wie auf der Social-Run-Vorderseite, kleiner. */
+    .ra .ra-handy {
+      position: absolute;
+      z-index: 2;
+      left: var(--innen);
+      top: calc(var(--beschnitt) + 97mm);
+      width: 50mm;
+      height: 100mm;
+      padding: 1.7mm;
+      border-radius: 7.6mm;
+      background: var(--russ);
+    }
+    .ra .ra-schirm {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      border-radius: 6mm;
+      background: var(--papier);
+    }
+    .ra .ra-schirm img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .ra .ra-demo {
+      position: absolute;
+      left: var(--innen);
+      top: calc(var(--beschnitt) + 92.6mm);
+      font-size: 7pt;
+      color: var(--grau);
+    }
+    .ra .ra-mehr {
+      position: absolute;
+      left: calc(var(--beschnitt) + 69mm);
+      right: var(--innen);
+      top: calc(var(--beschnitt) + 97mm);
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 4mm;
+    }
+    .ra .ra-mehr strong {
+      display: block;
+      font-size: 10.5pt;
+      font-weight: 800;
+      line-height: 1.15;
+      letter-spacing: -0.01em;
+    }
+    .ra .ra-mehr span {
+      display: block;
+      margin-top: 1mm;
+      font-size: 9pt;
+      line-height: 1.38;
+      color: var(--grau);
+      text-wrap: pretty;
+    }
+
+    /* Das Angebot: ein Signalrot-Band bis über den Schnitt, oben leicht schräg. */
+    .ra .ra-band {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: calc(var(--beschnitt) + 71mm);
+      background: var(--signalrot);
+      clip-path: polygon(0 9mm, 100% 0, 100% 100%, 0 100%);
+    }
+    .ra .ra-angebot {
+      position: absolute;
+      z-index: 3;
+      left: calc(var(--beschnitt) + 69mm);
+      right: var(--innen);
+      bottom: var(--innen);
+      display: grid;
+      grid-template-columns: 1fr 28mm;
+      column-gap: 4mm;
+      row-gap: 3mm;
+      align-items: end;
+      color: #ffffff;
+    }
+    .ra .ra-tage {
+      grid-column: 1 / -1;
+      display: block;
+      font-size: 24pt;
+      font-weight: 800;
+      line-height: 0.95;
+      letter-spacing: -0.025em;
+      white-space: nowrap;
+    }
+    .ra .ra-statt {
+      display: block;
+      font-size: 9.5pt;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    .ra .ra-code {
+      display: inline-block;
+      margin-top: 2.6mm;
+      padding: 1.6mm 2.4mm 1.4mm;
+      border-radius: 1.4mm;
+      background: #ffffff;
+      color: var(--signalrot);
+      font-size: 12pt;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+    }
+    .ra .ra-bis {
+      display: block;
+      margin-top: 1.8mm;
+      font-size: 7pt;
+      line-height: 1.35;
+    }
+    .ra .ra-qr {
+      width: 28mm;
+    }
+    .ra .ra-qr .qr {
+      width: 28mm;
+      height: 28mm;
+      border-radius: 1.8mm;
+      overflow: hidden;
+      background: #ffffff;
+    }
+    .ra .ra-qr .qr svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .ra .ra-qr span {
+      display: block;
+      margin-top: 1.4mm;
+      font-size: 7pt;
+      line-height: 1.3;
+    }
+    .ra .ra-fuss {
+      margin-top: 3.4mm;
+      font-size: 7.5pt;
+      line-height: 1.35;
+    }
+    .ra .ra-fuss strong {
+      display: block;
+      font-size: 11pt;
+      font-weight: 800;
+    }
+  </style>
+  <div class="ra-kopf">{{wortmarke}}<p class="ra-claim">{{hero_kicker}}</p></div>
+  <h2 class="ra-titel">So coacht dich Sniixx.</h2>
+  <ol class="ra-schritte">
+    <li>
+      <span class="ra-nr">1</span>
+      <h3>Zusammen einrichten</h3>
+      <p>Wir verbinden mit dir Uhr, Kalender und Chat und tragen dein Ziel und deine festen Termine ein. Kostenlos, per Video oder Telefon.</p>
+    </li>
+    <li>
+      <span class="ra-nr">2</span>
+      <h3>Jeden Tag neu geplant</h3>
+      <p>Zwei Wochen voraus, jeden Morgen neu beurteilt: nach Schlaf, Erholung und Terminen.</p>
+    </li>
+    <li>
+      <span class="ra-nr">3</span>
+      <h3>Trainieren, schreiben</h3>
+      <p>Jede Einheit auf der Uhr. Fragen und Änderungen im Chat, auf Telegram oder WhatsApp.</p>
+    </li>
+  </ol>
+  <p class="ra-demo">App-Ansicht aus dem Demo-Konto</p>
+  <div class="ra-handy" data-sperre="handy"><div class="ra-schirm"><img src="../bilder/dashboard-social-run.png" data-bild="dashboard-social-run" alt="" /></div></div>
+  <ul class="ra-mehr">
+    <li><strong>{{usp_morgen_titel}}</strong><span>{{usp_morgen_text}}</span></li>
+    <li><strong>{{usp_bremse_titel}}</strong><span>{{usp_bremse_text}}</span></li>
+  </ul>
+  <div class="ra-band"></div>
+  <div class="ra-angebot">
+    <span class="ra-tage">{{aktion_tage}} Tage gratis</span>
+    <div>
+      <span class="ra-statt">statt {{aktion_statt}}, nur mit diesem Flyer</span>
+      <span class="ra-code">{{aktionscode}}</span>
+      <span class="ra-bis">Für neue Konten, gültig bis {{aktion_bis}}.</span>
+      <p class="ra-fuss"><strong>sniixx.com</strong>{{kontakt}}</p>
+    </div>
+    <div class="ra-qr">
+      <div class="qr" data-qr>{{qr}}</div>
+      <span>Scannen: Der Code ist schon eingetragen.</span>
+    </div>
+  </div>
+</section>
