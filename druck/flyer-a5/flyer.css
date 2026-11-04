@@ -681,11 +681,12 @@ body {
   line-height: 1;
   letter-spacing: -0.025em;
 }
-/* Das Logo als Wort im Titel (Fynn, 04.11.2026): Grundlinie auf der
-   Grundlinie, „sn“ und „xx“ so hoch wie die Kleinbuchstaben davor. */
+/* Das Logo als Wort im Titel (Fynn, 04.11.2026), auf der Grundlinie und
+   grösser als die Schrift davor (Fynn: „logo sniixx auf rückseite grösser“;
+   zuerst 0.74em, so hoch wie die Kleinbuchstaben). */
 .chlaus-hinten .ueberschrift .wortmarke {
   display: inline-block;
-  height: 0.74em;
+  height: 1.12em;
   width: auto;
   vertical-align: baseline;
 }
