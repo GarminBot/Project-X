@@ -28,6 +28,7 @@ import { SCHUH_WARNSCHWELLE_KM, istSchuh } from "@/lib/garminWeekly";
 import type { GeraeteWert, Vo2Aktuell } from "@/lib/geraeteWerte";
 import { statusText } from "@/lib/garminStatus";
 import { tonKlasse, type Ton } from "@/components/analytics/klartext/Rahmen";
+import { MitErklaerung, type ErklaerungText } from "@/components/Erklaerung";
 import { datumPunkt } from "@/lib/svgChart";
 import { disziplinReihenfolge, laufRadFolge, ordneNachDisziplin, type Disziplin } from "@/lib/sportreihe";
 
@@ -213,6 +214,11 @@ export type GarminPanelProps = {
   /** RF-12: das Gewicht der Garmin-Waage nicht zeigen (lib/koerperkomposition.ts). */
   ohneGewicht?: boolean;
   /**
+   * Das "i" am Titel: was die Uhr selbst rechnet und warum der Block getrennt
+   * steht (ERKLAERUNG.uhrBlock). Stand bis zum 06.11.2026 als Satz darunter.
+   */
+  info?: ErklaerungText | null;
+  /**
    * Die Folge der Sportarten des Athleten (lib/sportreihe.ts). Ordnet
    * VO2max, Schwellen, Bestleistungen und Ausruestung — fuer einen Radfahrer
    * zuerst die Rad-Werte. Ohne Angabe Laufen zuerst wie bisher.
@@ -220,7 +226,7 @@ export type GarminPanelProps = {
   reihenfolge?: readonly Disziplin[];
 };
 
-export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhinweis = null, alternativ = null, ohneGewicht = false, reihenfolge = disziplinReihenfolge(null) }: GarminPanelProps) {
+export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhinweis = null, alternativ = null, ohneGewicht = false, info = null, reihenfolge = disziplinReihenfolge(null) }: GarminPanelProps) {
   const altVo2 = alternativ?.vo2max ?? null;
   const altSchritte = alternativ?.schritte ?? null;
 
@@ -235,7 +241,11 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
     return (
       <section className="abschnitt">
         <div className="mb-3 flex items-baseline justify-between gap-3">
-          <h2 className="abschnitt-titel">Laut {quelle}</h2>
+          <h2 className="abschnitt-titel">
+            <MitErklaerung info={info} zu={`Laut ${quelle}`}>
+              Laut {quelle}
+            </MitErklaerung>
+          </h2>
           <span className="text-[11px] text-faint">{hinweisAlt ?? "heute"}</span>
         </div>
         <DichtesRaster
@@ -246,7 +256,8 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
             ...(altSchritte ? [{ label: "Schritte heute", wert: altSchritte.wert.toLocaleString("de-CH"), notiz: "Stand des letzten Uploads" }] : []),
           ]}
         />
-        <p className="mt-3 text-[11px] text-faint">Vom Gerät gemeldet. Fitness, Ermüdung und Form daneben rechnen wir selbst aus deinen Einheiten.</p>
+        {/* „Vom Gerät gemeldet …“ steht seit dem 06.11.2026 im "i" des
+            Kapitels darueber (ERKLAERUNG.uhrBlock). */}
       </section>
     );
   }
@@ -333,7 +344,11 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
   return (
     <section className="abschnitt">
       <div className="mb-3 flex items-baseline justify-between gap-3">
-        <h2 className="abschnitt-titel">Laut Garmin</h2>
+        <h2 className="abschnitt-titel">
+          <MitErklaerung info={info} zu="Laut Garmin">
+            Laut Garmin
+          </MitErklaerung>
+        </h2>
         {/* Das Datum ist wichtig genug fuer die Ueberschrift: der Schnappschuss
             haelt pro Tag einen Stand, und ohne getragene Uhr ist der neueste
             Stand aelter als heute. Ohne diesen Hinweis laese sich ein zwei Tage
@@ -398,7 +413,8 @@ export default function GarminPanel({ snapshot, heute, stand, zeitzone, pruefhin
             </Block>
           ) : null}
 
-          <p className="text-[11px] text-faint">Direkt von der Uhr gemessen. Fitness, Ermüdung und Form oben rechnen wir selbst aus deinen Einheiten — andere Skala, deshalb bewusst getrennt.</p>
+          {/* „Direkt von der Uhr gemessen …“ steht seit dem 06.11.2026 im "i"
+              des Kapitels darueber (ERKLAERUNG.uhrBlock). */}
         </div>
       )}
     </section>

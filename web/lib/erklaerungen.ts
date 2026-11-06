@@ -262,9 +262,9 @@ export const ERKLAERUNG = {
     return {
       titel: "Wettkampfprognose",
       text:
-        `Zwei Rechnungen, nie in einem Bild — umschaltbar, sobald deine Uhr auch eine liefert.\n\n` +
+        `Geschätzte Zeiten für 5 km bis Marathon auf flacher Strecke, Tag für Tag. Die Frage ist nicht der heutige Wert, sondern die Richtung. Zwei Rechnungen, nie in einem Bild — umschaltbar, sobald deine Uhr auch eine liefert.\n\n` +
         `Unsere Rechnung, aus deinen Läufen: (1) Tempo — deine beste Leistung der letzten ${ANKER_TAGE / 7} Wochen, ganze Läufe und zusammenhängende Runden ab 1.5 km auf flacher Strecke, umgerechnet in einen Leistungswert (VDOT nach Daniels/Gilbert). Ältere Leistungen zählen etwas weniger. War keine davon hart gelaufen (Puls ab ${Math.round(HART_AB * 100)} % des Maximalpulses), schätzt der Puls aus dem Verhältnis von Tempo zu Puls der letzten ${PULS_TAGE} Tage. (2) Ausdauer — die Marathonform nach Runalyze: Wochenkilometer der letzten ${WOCHEN_KM_TAGE} Tage und lange Läufe (über 13 km) der letzten ${LANG_TAGE} Tage, gemessen an Zielen, die mit dem Leistungswert wachsen. Fehlt Form, werden Halbmarathon und Marathon langsamer. (3) Was du tatsächlich gelaufen bist, unterbietet die Prognose nicht (mit demselben Altersabzug). (4) Vom Halbmarathon zum Marathon (und zwischen den anderen Distanzen) rechnen wir höchstens mit dem Riegel-Exponenten ${FADE_MAX.toFixed(1)}. Es braucht mindestens ${MIN_LAEUFE} Läufe in ${ANKER_TAGE / 7} Wochen.\n\n` +
-        `Garmin: Garmins eigene Prognose, so wie Garmin Connect sie je Tag ausweist — aus VO2max und Trainingshistorie. Der Verlauf kommt einmalig aus Garmins Tagesreihe (bis ${NACHLADEN_TAGE} Tage zurück), seither aus jedem Garmin-Sync. Ältere Uhren rechnen sie nur auf der Uhr, Strava gibt seine nicht über die Schnittstelle heraus.\n\n` +
+        `Garmin: Garmins eigene Prognose, so wie Garmin Connect sie je Tag ausweist — aus VO2max und Trainingshistorie. Der Verlauf kommt einmalig aus Garmins Tagesreihe (bis ${NACHLADEN_TAGE} Tage zurück), seither aus jedem Garmin-Sync. Ältere Uhren rechnen sie nur auf der Uhr, Strava gibt seine nicht über die Schnittstelle heraus. Springt Garmins Wert zwischen zwei Ständen, melden meist zwei Geräte verschiedene Zahlen.\n\n` +
         `Die Zahl oben vergleicht den neuesten Wert mit dem letzten von vor mindestens ${VERGLEICH_TAGE} Tagen; unter 5 Sekunden Unterschied gilt als unverändert. Ein Tag ohne Prognose ist eine Lücke im Bild, keine Linie. Alle Zeiten gelten für eine flache Strecke.`,
       quelle:
         "lib/eigenePrognose.ts · berechneEigenePrognose, ausdauerFaktor, vdotAusLeistung, lib/prognoseVerlauf.ts · bauePrognoseVerlauf, prognoseKennzahlen, lib/garminMetrics.ts · ladePrognoseVerlaufNach",
@@ -282,6 +282,156 @@ export const ERKLAERUNG = {
       titel: "Protein je kg",
       text: "Ø Protein der Tage mit Einträgen geteilt durch dein neuestes Gewicht aus den Gesundheitsdaten. Richtwert 1.4–2.0 g/kg für Ausdauersport.",
       quelle: "components/analytics/klartext/Ernaehrung.tsx",
+    };
+  },
+  // ── Analyse: was ein Abschnitt zeigt und wie man ihn liest ───────────────
+  //
+  // Seit dem 06.11.2026 (Fynn: „ganz viel text/erklärungstext welchen du
+  // besser in "i" punkte verpacken kannst“) stehen die Sätze, die vorher
+  // unter jedem Titel und jedem Bild standen, hier — hinter dem "i" des
+  // Abschnitts. Inhaltlich dieselben Sätze, nur nicht mehr dauernd sichtbar.
+  analyseSeite(p: { quellen?: readonly string[] }): ErklaerungText {
+    const quellen = p.quellen?.length ? p.quellen.join(", ") : "deinen Daten";
+    return {
+      titel: "Die Analyse",
+      text:
+        `Gerechnet aus ${quellen} — dieselben Zahlen, die auch der Coach sieht. Oben steht dein Stand von heute; diese Zahlen ändern sich mit dem Zeitraum nicht. Darunter liegen die Kapitel als Reiter (Belastung, Intensität, Leistung, Erholung, Körper und Ernährung, deine Uhr, die Einheiten), mit dem Zeitraum, den du über ihnen wählst.\n\n` +
+        "Jeder Abschnitt hat ein \"i\" wie dieses: es sagt, was das Bild zeigt, wie man es liest und wie die Zahlen entstehen. Tippst du auf ein Bild, steht der Tag darunter in Worten.",
+      quelle: "app/analytics/page.tsx · quellenZeile",
+    };
+  },
+  analyseHeute(): ErklaerungText {
+    return {
+      titel: "Heute",
+      text:
+        "Drei Urteile aus deinen Daten von heute: wie weit du von deiner eigenen Norm entfernt bist (HRV, Ruhepuls und Schlaf gegen deine letzten 60 Tage), wie hoch das Verletzungsrisiko aus der Lastkurve ist, und ob die letzte Woche zur Grundlage der letzten vier passt.\n\n" +
+        "Jedes Urteil hat sein eigenes \"i\" mit der Rechnung. Die Training Readiness deiner Uhr steht darunter als Notiz: sie ist anders gerechnet (last-getrieben, sie fällt nach einer harten Einheit) und auf einer anderen Skala, deshalb getrennt.",
+      quelle: "components/analytics/klartext/Heute.tsx, lib/analyticsReadiness.ts · computeTrainingReadiness, lib/trainingLoad.ts · computeInjuryRisk, computeAcwr",
+    };
+  },
+  schwellenZonen(): ErklaerungText {
+    return {
+      titel: "Schwellen und Zonen",
+      text:
+        "Deine Schwellenwerte, und darunter die Zonen, die daraus folgen. Änderst du einen Wert, rechnen Zonen, Trainingslast und die Ziele auf der Uhr damit.\n\n" +
+        "Die Werte kommen automatisch aus deinem Garmin-Profil — und wo Garmin nichts hergibt, aus deinen eigenen Trainings geschätzt. Du musst nichts eintragen, nur korrigieren, wenn du echte Testwerte hast. Unter jedem Feld steht, woher der Wert kommt. Watt-Felder bleiben leer, solange kein Leistungsmesser Daten liefert.\n\n" +
+        "Die Zonen sind feste Bänder um deine Schwellen — sie ändern sich nicht mit der Tagesform. Gleiche Zone, gleiche Spalte: Z1 steht über Z1, bei der Pace ist Z1 die langsamste.",
+      quelle: "lib/thresholds.ts · sichtbareSchwellen, schwellenHerkunft, components/analytics/klartext/ZonenHeute.tsx · hfZonen",
+    };
+  },
+  trainingslast(p: { schwellen?: { lthrRun?: number; lthrRide?: number } | null; radZuerst?: boolean }): ErklaerungText {
+    return {
+      titel: "Trainingslast",
+      text:
+        "Fitness ist die 42-Tage-Last, Ermüdung die 7-Tage-Last, Form die Differenz. Eine negative Form im Aufbau ist normal — entscheidend ist ihre Richtung über einige Tage, und im Taper wird sie zum Steuerwert.\n\n" +
+        "Die grauen Balken sind die Tageslast jedes Tages, auf einem eigenen Massstab in der unteren Bildhälfte (sonst drückten die grossen Tage die drei Linien zusammen); ihr Wert steht in der Zeile unter dem Bild. " +
+        tageslastSatz(p.schwellen, p.radZuerst) +
+        " Die Kurven laufen ab deiner ältesten Einheit an (höchstens ein Jahr zurück) — der Zeitraum schneidet nur aus, was du siehst, er ändert die Werte nicht.",
+      quelle: "lib/trainingLoad.ts · computeLoadSeries, activityLoad",
+    };
+  },
+  zeitraum(): ErklaerungText {
+    return {
+      titel: "Zeitraum",
+      text:
+        "Der Zeitraum gilt für die Bilder in allen Kapiteln darunter: Trainingslast, Woche für Woche, Zeit in den Zonen, Tempo, Ökonomie, Rad-Leistung, Nacht für Nacht, Bereitschaft und Gewicht, dazu die Zahl der Einheiten im Kopf ihrer Liste. Im Zeitraum „1 Jahr“ stehen Monate statt Wochen.\n\n" +
+        "Nicht dazu gehören die Zahlen ganz oben (der Stand von heute), die Wettkampfprognose (sie hat ihren eigenen Umschalter), die Ernährung (immer die letzten 7 Tage), die Kennzahlen deiner Uhr (Stand von heute) und die Liste der Einheiten selbst (sie zeigt die neusten 20, auf Wunsch alle). Das Gewicht zeigt mindestens 90 Tage, weil ein Trend darunter keine Aussage hat.",
+      quelle: "lib/analyseKapitel.ts · ZEITRAEUME, zeitraumAusAdresse, app/analytics/page.tsx · fensterTage, gewichtTage",
+    };
+  },
+  wochenVolumen(p: { proMonat?: boolean }): ErklaerungText {
+    const je = p.proMonat ? "Monat" : "Woche";
+    return {
+      titel: p.proMonat ? "Monat für Monat" : "Woche für Woche",
+      text:
+        `Das Volumen je ${je} nach Sportart — als Zeit, Distanz oder Anzahl Einheiten. Ein gleichmässiges Muster ist mehr wert als eine einzelne grosse ${p.proMonat ? "Phase" : "Woche"}. ` +
+        "Im Zeitraum „1 Jahr“ stehen Monate statt Wochen, weil 52 Balken auf dem Telefon nicht lesbar sind. Die Tage mit Training oben rechts zählen jeden Kalendertag mit mindestens einer Einheit; zwei Aufzeichnungen derselben Einheit zählen einmal.",
+      quelle: "lib/analyticsShaping.ts · computeWeeklyVolume, computeMonthlyVolume, mergeDuplicateActivities",
+    };
+  },
+  zonenAbschnitt(p: { mitLeistung?: boolean; radZuerst?: boolean }): ErklaerungText {
+    const arten = p.mitLeistung ? (p.radZuerst ? "nach Puls, nach Leistung oder nach Pace" : "nach Puls, nach Pace oder nach Leistung") : "nach Puls oder nach Pace";
+    return {
+      titel: "Zeit in den Zonen",
+      text:
+        `Wo deine Minuten landen — ${arten}. Die Pulszonen kommen von der Uhr je Einheit, die Pace-Zonen aus ihren Runden` +
+        (p.mitLeistung ? ", die Leistungszonen aus den Watt-Zonen der Uhr (nur Fahrten mit Leistungsmesser, Zonen nach Coggan aus deiner FTP)" : "") +
+        "; wo die Uhr weder Puls- noch Pace-Zonen liefert, zählt die ganze Einheit nach ihrem Durchschnitt — als Schätzung gekennzeichnet.\n\n" +
+        "Locker heisst Z1 und Z2, hart Z4 und Z5. Z3 ist die Grauzone: wenig Reiz, viel Ermüdung. Die Pace ist nicht höhenkorrigiert — eine Runde bergauf zählt langsamer, als sie sich angefühlt hat.",
+      quelle: "app/analytics/page.tsx · zonenGruppen, lib/paceZonen.ts · paceZonenZeit",
+    };
+  },
+  tempoTrend(): ErklaerungText {
+    return {
+      titel: "Tempo-Trend",
+      text: "Jeder Punkt ist eine Einheit mit ihrer Durchschnittspace (Laufen) bzw. Geschwindigkeit (Rad, Langlauf), die Linie ein gleitender Schnitt über fünf Einheiten. Das Tempo allein sagt wenig — den Puls dazu zeigt die Aerobe Ökonomie darunter.",
+      quelle: "app/analytics/page.tsx · tempoReihe, lib/svgChart.ts · glaetten",
+    };
+  },
+  oekonomie(): ErklaerungText {
+    return {
+      titel: "Aerobe Ökonomie",
+      text:
+        "Jeder Punkt ist eine Einheit: waagrecht ihr Ø-Puls, senkrecht ihr Tempo. Dunkel heisst neuere Einheit, blass ältere; die gestrichelte Linie ist die Ausgleichsgerade über alle Punkte.\n\n" +
+        "Wandern die Punkte mit der Zeit nach links oben (schneller bei weniger Puls), wird die Grundlage besser. Steht darunter ein gelber Hinweis, laufen die VO2max deiner Uhr und dieser Trend auseinander.",
+      quelle: "components/analytics/klartext/Streu.tsx · ausgleich, lib/execution.ts · vo2VsEfDivergenz",
+    };
+  },
+  prognoseGrundlage(p: { saetze?: readonly string[] }): ErklaerungText {
+    const saetze = p.saetze ?? [];
+    return {
+      titel: "Worauf die Rechnung beruht",
+      text:
+        (saetze.length ? saetze.join("\n\n") : "Die Sätze dazu entstehen aus deinen Läufen, sobald es für heute eine eigene Prognose gibt.") +
+        "\n\nDie Zeiten gelten für eine flache Strecke. Wie die Rechnung im Einzelnen geht, steht im \"i\" neben dem Titel.",
+      quelle: "lib/eigenePrognose.ts · eigenePrognoseGrundlage, berechneEigenePrognose",
+    };
+  },
+  radLeistung(): ErklaerungText {
+    return {
+      titel: "Leistung auf dem Rad",
+      text:
+        "NP ist die normalisierte Leistung der ganzen Fahrt, IF ihr Anteil an der FTP, Last die daraus gerechnete Trainingslast (h × IF² × 100). Gezählt werden nur Radfahrten mit echtem Leistungsmesser — von Strava geschätzte Watt und Läufe mit Laufleistung nicht.\n\n" +
+        "Keine Bestwertkurve über 5 s bis 20 min — die bräuchte die Watt-Zeitreihe jeder Fahrt. Die Zeit in den Leistungszonen erscheint, sobald die Uhr Watt-Zonen je Fahrt liefert.",
+      quelle: "components/analytics/klartext/Leistungsprofil.tsx · LeistungsZonen",
+    };
+  },
+  nachtFuerNacht(): ErklaerungText {
+    return {
+      titel: "Nacht für Nacht",
+      text:
+        "HRV, Schlaf und Ruhepuls je Nacht, dazu der Schnitt über sieben Tage. Die Nacht entscheidet, was der nächste Tag hergibt — ein einzelner Ausreisser sagt wenig, die Linie umso mehr.\n\n" +
+        "Jede Kurve trägt ihre Quelle: verbindest du mehrere Geräte, kommt jeder Messwert aus der Quelle, die in deiner Reihenfolge zuerst steht und ihn liefert — HRV und Schlaf können also von verschiedenen Geräten stammen. Im Schlafbild steht bei 7.5 Stunden eine feste Marke zur Orientierung.",
+      quelle: "lib/healthMerge.ts · fuehreGesundheitsTageZusammen, lib/svgChart.ts · glaetten",
+    };
+  },
+  bereitschaftVerlauf(p: { mitUhr?: boolean }): ErklaerungText {
+    return {
+      titel: "Bereitschaft im Verlauf",
+      text:
+        (p.mitUhr
+          ? "Zwei Skalen nebeneinander: die Training Readiness deiner Uhr rechnet last-getrieben und fällt nach einer harten Einheit; unsere Rechnung misst die Abweichung von deiner Norm (HRV, Ruhepuls und Schlaf gegen deine letzten 60 Tage). Deshalb nebeneinander, nicht übereinander."
+          : "Deine Uhr liefert keine eigene Training Readiness; die Kurve ist unsere Rechnung aus HRV, Ruhepuls und Schlaf gegen deine Norm der letzten 60 Tage.") +
+        "\n\nDie Bänder im Hintergrund: ab 70 bereit, 40 bis 70 mittel, darunter erholen.",
+      quelle: "lib/analyticsReadiness.ts · computeTrainingReadiness",
+    };
+  },
+  uhrBlock(): ErklaerungText {
+    return {
+      titel: "Was deine Uhr selbst rechnet",
+      text:
+        "Die Kennzahlen, die deine Uhr selbst rechnet, unverändert so, wie sie sie meldet — mit Garmin der ganze Block (Status, Readiness, VO2max, Bestleistungen, Ausrüstung), sonst VO2max und Schritte von deinem Gerät. Sie sind anders skaliert als unsere, deshalb ein eigener Block. Fitness, Ermüdung und Form weiter oben rechnen wir selbst aus deinen Einheiten.\n\n" +
+        "„Heute bisher“ ist ein Zwischenstand: Schritte und Intensitätsminuten wachsen über den Tag, die Uhrzeit dazu steht rechts.",
+      quelle: "components/GarminPanel.tsx, lib/geraeteWerte.ts · vo2maxAusMetrics, schritteHeute",
+    };
+  },
+  einheitenListe(): ErklaerungText {
+    return {
+      titel: "Die Einheiten",
+      text:
+        "Jede reale Einheit einmal: liefern zwei Geräte dieselbe, sind sie zusammengeführt. Dieselbe heisst: gleicher Tag, keine verschiedenen Sportarten, und die Distanz stimmt auf 2 % (die Dauer darf bis 40 % abweichen) — oder die Dauer auf 10 % und die Distanz auf 15 %. Vorne steht die Quelle, die in deiner Reihenfolge zuerst kommt; was ihr fehlt (Puls, Pace), kommt aus den anderen.\n\n" +
+        "Hier lassen sich zusammengeführte Einheiten wieder trennen. Das ist nur eine Anzeige — an den gespeicherten Einheiten und an den Rechnungen der Seite ändert sich nichts.",
+      quelle: "lib/analyticsShaping.ts · groupLikelyDuplicateActivities, mergeDuplicateActivities",
     };
   },
   // ── Plan ─────────────────────────────────────────────────────────────────

@@ -97,7 +97,7 @@ export default function Heute({
       {/* ── Spalte 1: Abweichung von der Norm ─────────────────────────── */}
       <div className="md:contents">
         <Zelle s={0} z={0}>
-          <Titel titel="Abweichung von deiner Norm" info={ERKLAERUNG.normAbweichung({ ohneHrv: readiness.ohneHrv })} hinweis={hatNorm ? `${STATUS_WORT[readiness.status]} · gerechnet aus deinen letzten 60 Tagen` : "noch keine Vergleichstage"} />
+          <Titel titel="Abweichung von deiner Norm" info={ERKLAERUNG.normAbweichung({ ohneHrv: readiness.ohneHrv })} hinweis={hatNorm ? STATUS_WORT[readiness.status] : "noch keine Vergleichstage"} />
         </Zelle>
         <Zelle s={0} z={1}>
           <SkalaBalken titel="Abweichung von deiner Norm" wert={hatNorm ? readiness.score : null} min={0} max={100} linksLabel="0" rechtsLabel="100" />
@@ -141,10 +141,11 @@ export default function Heute({
           {readiness.eingeschraenkt ? <p className="mt-1 text-[12px] text-amber-700 dark:text-amber-400">Ohne Vergleich zu deiner Norm beruht der Wert fast nur auf dem Schlaf.</p> : null}
           {garminReadiness ? (
             <p className="mt-1 text-[12.5px] text-muted">
-              <span className="text-ink">Deine Uhr sagt {garminReadiness.score} von 100</span>
+              {/* Warum getrennt (andere Skala, last-getrieben), steht seit dem
+                  06.11.2026 im "i" des Abschnitts (ERKLAERUNG.analyseHeute). */}
+              <span className="text-ink">Deine Uhr: {garminReadiness.score} von 100</span>
               {garminReadiness.level ? ` (${garminReadiness.level})` : ""}
               {garminReadiness.recoveryTimeHours != null ? ` · noch ${Math.round(garminReadiness.recoveryTimeHours)} h Erholung empfohlen` : ""}
-              {" — andere Skala, deshalb getrennt."}
             </p>
           ) : null}
         </Zelle>
@@ -177,9 +178,6 @@ export default function Heute({
             <p className="text-[12.5px] text-muted">Kein Treiber auffällig.</p>
           )}
         </Zelle>
-        <Zelle s={1} z={3} className="md:pt-3">
-          <p className="text-[12px] text-faint">Aus Load Ratio und Rampe — eine transparente Heuristik, keine klinische Formel.</p>
-        </Zelle>
       </div>
 
       {/* ── Spalte 3: Belastungs-Balance ───────────────────────────────── */}
@@ -203,16 +201,17 @@ export default function Heute({
                 wert: monotony != null ? monotony.toFixed(2) : null,
                 leerGrund: "keine Streuung",
                 ton: monotony != null && monotony > 2 ? "warn" : null,
-                notiz: monotony != null ? (monotony > 2 ? "jeden Tag ähnlich viel — Ruhetage fehlen" : "Wechsel von Last und Ruhe (Foster)") : "braucht Tage mit und ohne Last",
+                notiz: monotony != null ? (monotony > 2 ? "jeden Tag ähnlich viel — Ruhetage fehlen" : "Wechsel von Last und Ruhe") : "braucht Tage mit und ohne Last",
               },
               { label: "Strain", info: ERKLAERUNG.monotonie(), wert: strain != null ? strain.toLocaleString("de-CH") : null, leerGrund: "kein Wert", notiz: "Wochenlast × Monotonie" },
             ]}
           />
         </Zelle>
         <Zelle s={2} z={3} className="md:pt-3">
-          <p className="text-[12px] text-faint">Load Ratio: letzte 7 Tage gegen die letzten 28 — 0.8 bis 1.3 gilt als sicher.</p>
+          {/* Was die Load Ratio vergleicht und wo „sicher" liegt, steht im "i"
+              der Belastungs-Balance (ERKLAERUNG.loadRatio). */}
           {sportSplit ? (
-            <div className="mt-2">
+            <div>
               <p className="mb-1 text-[12px] text-muted">
                 Sport-Anteil, letzte 7 Tage
                 <Erklaerung zu="Sport-Anteil" {...ERKLAERUNG.sportAnteil()} />

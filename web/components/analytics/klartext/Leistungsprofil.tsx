@@ -150,6 +150,9 @@ export default function Leistungsprofil({
           hoehe={300}
           leer="Noch keine Fahrt mit Leistungsmesser in diesem Zeitraum."
         />
+        {/* Eine Legende ohne Bild darueber erklaert nichts: ohne gemessene
+            Fahrt steht nur der Leerzustand (seit 06.11.2026). */}
+        {gemessen.length > 0 ? (
         <Legende
           eintraege={[
             { farbe: "brand", label: "NP je Fahrt", art: "punkt" },
@@ -164,15 +167,19 @@ export default function Leistungsprofil({
               : []),
           ]}
         />
+        ) : null}
       </div>
 
       {zonenSumme > 0 ? <LeistungsZonen wattZonen={wattZonen} wattZonenFahrten={wattZonenFahrten} ftpWatts={ftpWatts} /> : null}
 
-      <p className="text-[12px] text-faint">
-        NP ist die normalisierte Leistung der ganzen Fahrt, IF ihr Anteil an der FTP, Last die daraus gerechnete Trainingslast (h × IF² × 100). Keine Bestwertkurve über 5 s bis 20 min — die bräuchte die Watt-Zeitreihe jeder Fahrt.
-        {zonenSumme === 0 ? " Zeit in den Leistungszonen erscheint, sobald die Uhr Watt-Zonen je Fahrt liefert." : ""}
-        {geschaetzt > 0 ? ` ${geschaetzt} ${geschaetzt === 1 ? "Fahrt hat" : "Fahrten haben"} nur von Strava geschätzte Watt und zählt hier nicht.` : ""}
-      </p>
+      {/* Was NP, IF und Last heissen, steht seit dem 06.11.2026 im "i" des
+          Abschnitts (ERKLAERUNG.radLeistung). Hier bleibt nur, was fuer DIESEN
+          Athleten gilt: wie viele Fahrten nicht zaehlen. */}
+      {geschaetzt > 0 ? (
+        <p className="text-[12px] text-faint">
+          {geschaetzt} {geschaetzt === 1 ? "Fahrt hat" : "Fahrten haben"} nur von Strava geschätzte Watt und {geschaetzt === 1 ? "zählt" : "zählen"} hier nicht.
+        </p>
+      ) : null}
     </div>
   );
 }

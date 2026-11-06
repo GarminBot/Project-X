@@ -26,6 +26,7 @@ import { randomUUID } from "node:crypto";
 const M = await import("../lib/eigenePrognose.ts");
 const { shiftIsoDate } = await import("../lib/time.ts");
 const { formatWert } = await import("../lib/svgChart.ts");
+const { ERKLAERUNG } = await import("../lib/erklaerungen.ts");
 
 const HEUTE = "2026-09-23";
 const tag = (d) => shiftIsoDate(HEUTE, d);
@@ -521,8 +522,13 @@ test("Seite und Coach lesen ueber den einen Lader; der Parameter ist Pflicht; de
   // nur, wenn es heute eine Prognose gibt (sonst sagte die Seite etwas anderes als der Coach).
   assert.match(seite, /\{eigene\.lage\.ok \? <Kennzahlen zellen=\{eigeneZellen\} \/> : null\}/);
   assert.match(seite, /<PrognoseVerlauf tage=\{eigeneVerlauf\.tage\} reihen=\{eigeneVerlauf\.reihen\} detail=\{eigeneVerlauf\.detail\} wer="Unsere Prognose" \/>/);
-  // Angezeigt, nicht nur berechnet: die Saetze und der Grund landen im JSX.
-  assert.match(seite, /eigeneGrundlage\.map\(\(satz\) => \(\s*<li key=\{satz\}>\{satz\}<\/li>/);
+  // Angezeigt, nicht nur berechnet. Die Saetze stehen seit dem 06.11.2026
+  // hinter dem "i" neben „Worauf die Rechnung beruht“ (vorher eine Liste mit
+  // vier langen Punkten): die Seite gibt sie dem i, und jeder Satz steht in
+  // dessen Text. Der Grund ohne Prognose bleibt offen im JSX.
+  assert.match(seite, /<Erklaerung zu="Worauf die Rechnung beruht" \{\.\.\.ERKLAERUNG\.prognoseGrundlage\(\{ saetze: eigeneGrundlage \}\)\} \/>/);
+  const iText = ERKLAERUNG.prognoseGrundlage({ saetze: ["Tempo: «Lauftreff» am 04.08.", "Ausdauer: 40.5 km pro Woche."] }).text;
+  assert.ok(iText.includes("Tempo: «Lauftreff» am 04.08.") && iText.includes("Ausdauer: 40.5 km pro Woche."), "jeder Satz steht im i");
   assert.match(seite, /\{eigene\.lage\.grund\}/);
   const coach = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
   assert.match(coach, /\n  eigenePrognose: EigenePrognoseKontextDaten \| null;\n/, "Pflicht, nicht optional — ein optionales Feld vergessen die Aufrufer still");

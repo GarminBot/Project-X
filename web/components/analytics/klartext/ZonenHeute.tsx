@@ -175,7 +175,8 @@ export default function ZonenHeute({ settings, reihenfolge = disziplinReihenfolg
       {ordneNachDisziplin(reihen, (r) => r.disziplin, reihenfolge).map((r) => (
         <Fragment key={r.key}>{r.inhalt}</Fragment>
       ))}
-      <p className="text-[12px] text-faint">Feste Bänder um deine Schwellen — sie ändern sich nicht mit der Tagesform. Gleiche Zone, gleiche Spalte: Z1 steht über Z1, bei der Pace ist Z1 die langsamste.</p>
+      {/* „Feste Bänder um deine Schwellen …“ stand bis zum 06.11.2026 hier als
+          Satz — seither im "i" des Abschnitts (ERKLAERUNG.schwellenZonen). */}
     </div>
   );
 }

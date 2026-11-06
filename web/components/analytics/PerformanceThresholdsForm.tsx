@@ -129,10 +129,10 @@ export default function PerformanceThresholdsForm({ settings, radZuerst = false 
           Garmin-Profil, sonst geschätzt aus den eigenen Trainings). Was hier
           steht, hat also entweder er selbst, seine Uhr oder die Schätzung
           bestimmt — und unter jedem Feld steht, wer. */}
-      <p className="mb-3 max-w-[80ch] text-[12.5px] text-muted">
-        Kommen automatisch aus deinem Garmin-Profil — und wo Garmin nichts hergibt, aus deinen eigenen Trainings geschätzt. Du musst nichts eintragen, nur korrigieren, wenn du echte Testwerte hast.
-        Watt-Felder bleiben leer, solange kein Leistungsmesser Daten liefert.
-      </p>
+      {/* Woher die Werte kommen und dass man nichts eintragen muss, stand bis
+          zum 06.11.2026 hier als Absatz — seither im "i" des Abschnitts
+          (ERKLAERUNG.schwellenZonen). Unter jedem Feld steht weiter, wer den
+          Wert bestimmt hat. */}
       <form action={savePerformanceSettingsAction} className="space-y-4">
         <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-3 lg:grid-cols-5">
           {radZuerst ? radFelder : laufFelder}

@@ -6,9 +6,10 @@
 // unten bei den Pulszonen sollen auch die Pace-Zonen eingebaut sein, mit
 // einem Umschalter fuer Pace und Puls."
 //
-// Geprueft wird die ZUSAGE, nicht eine Formulierung: das Formular steht in
-// einem Abschnitt, der vor der Trainingslast kommt, und nirgends in einem
-// <details>; das Pace-Feld ist kein Zahlenfeld; die Aktion liest "m:ss";
+// Geprueft wird die ZUSAGE, nicht eine Formulierung: das Formular steht offen
+// im Abschnitt mit den Zonen (seit dem 06.11.2026 im Kapitel Intensitaet,
+// direkt unter der Zeit in den Zonen) und nirgends in einem <details>; das
+// Pace-Feld ist kein Zahlenfeld; die Aktion liest "m:ss";
 // eine abgelehnte Eingabe loescht nichts; und die Zonenverteilung bietet
 // beide Ansichten an.
 import { test } from "node:test";
@@ -33,21 +34,31 @@ const stelle = (text, nadel, was) => {
   return i;
 };
 
-test("die Schwellenwerte stehen offen, vor der Trainingslast", async (t) => {
-  await t.test("das Formular liegt im Zonen-Abschnitt, nicht mehr am Ende der Trainingslast", () => {
-    const zonen = stelle(seite, 'id="zonen-titel"', "der Zonen-Abschnitt");
-    const last = stelle(seite, 'id="last-titel"', "der Trainingslast-Abschnitt");
-    const form = stelle(seite, "<PerformanceThresholdsForm", "das Schwellen-Formular");
-    assert.ok(zonen < form && form < last, "das Formular steht zwischen Zonen-Titel und Trainingslast");
-    assert.equal(seite.indexOf("<PerformanceThresholdsForm", form + 1), -1, "und nur einmal");
+test("die Schwellenwerte stehen offen, bei der Zeit in den Zonen", async (t) => {
+  // Seit dem 06.11.2026 stehen die Kapitel der Seite als Reiter (lib/analyseKapitel.ts),
+  // und die Schwellenwerte sitzen im Kapitel "Intensitaet" direkt unter der
+  // Zeit in den Zonen (Entscheid Fynn: "Neben die Zonen"). Die Zusage vom
+  // 21.09.2026 bleibt: sichtbar, nicht in einem eingeklappten Untermenue.
+  const def = stelle(seite, "const schwellenAbschnitt = (", "die Konstante des Schwellen-Abschnitts");
+  const defEnde = seite.indexOf("\n  );\n", def);
+  const abschnitt = seite.slice(def, defEnde);
+
+  await t.test("das Formular liegt im Zonen-Abschnitt, und der steht im Kapitel Intensitaet direkt nach der Zeit in den Zonen", () => {
+    assert.match(abschnitt, /id="zonen-titel"/, "der Abschnitt ist der mit den Zonen");
+    assert.ok(abschnitt.includes("<PerformanceThresholdsForm"), "das Formular steht in diesem Abschnitt");
+    assert.equal(seite.indexOf("<PerformanceThresholdsForm", seite.indexOf("<PerformanceThresholdsForm") + 1), -1, "und nur einmal");
+    const kapitel = stelle(seite, "intensitaet: (", "das Kapitel Intensitaet");
+    const kapitelEnde = seite.indexOf("\n    ),\n", kapitel);
+    const inhalt = seite.slice(kapitel, kapitelEnde);
+    const zonen = inhalt.indexOf("{zonenVerteilungAbschnitt}");
+    const form = inhalt.indexOf("{schwellenAbschnitt}");
+    assert.ok(zonen >= 0 && form > zonen, "im Kapitel Intensitaet: erst die Zeit in den Zonen, dann die Schwellen");
+    assert.equal((seite.match(/\{schwellenAbschnitt\}/g) ?? []).length, 1, "der Abschnitt steht in genau einem Kapitel");
   });
 
   await t.test("und in keinem eingeklappten Untermenue", () => {
-    // Ein <details> irgendwo VOR dem Formular im selben Abschnitt wuerde es
-    // wieder verstecken; ein <details> um die Zonen darunter ebenso.
-    const zonen = stelle(seite, 'id="zonen-titel"', "der Zonen-Abschnitt");
-    const last = stelle(seite, 'id="last-titel"', "der Trainingslast-Abschnitt");
-    assert.equal(seite.slice(zonen, last).includes("<details"), false, "im Zonen-Abschnitt gibt es kein <details>");
+    // Ein <details> im Abschnitt wuerde das Formular wieder verstecken.
+    assert.equal(abschnitt.includes("<details"), false, "im Zonen-Abschnitt gibt es kein <details>");
     assert.equal(seite.includes("Schwellenwerte anpassen"), false, "die alte Zusammenfassungs-Zeile ist weg");
   });
 

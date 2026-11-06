@@ -33,7 +33,10 @@ export function Abschnitt({
   return (
     <section aria-labelledby={id} className="abschnitt">
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id={id} className="abschnitt-titel">
+        {/* scroll-mt: ein Sprung auf den Titel (#prognose-titel in der
+            Adresse) landet unter der klebenden Kopfzeile und den Reitern der
+            Analyse statt dahinter. */}
+        <h2 id={id} className="abschnitt-titel scroll-mt-28">
           <MitErklaerung info={info} zu={titel}>
             {titel}
           </MitErklaerung>
@@ -43,16 +46,6 @@ export function Abschnitt({
       {satz ? <p className="mb-3 max-w-[80ch] text-[13px] leading-snug text-muted">{satz}</p> : null}
       {children}
     </section>
-  );
-}
-
-/** Kapitel-Ueberschrift ueber mehreren Abschnitten ("Leistung", "Erholung"). */
-export function Kapitel({ titel, satz }: { titel: string; satz?: string }) {
-  return (
-    <div className="pt-6">
-      <h2 className="font-[family-name:var(--font-display)] text-[22px] font-bold leading-tight tracking-[-0.02em] text-ink">{titel}</h2>
-      {satz ? <p className="mt-1 max-w-[80ch] text-[13px] text-muted">{satz}</p> : null}
-    </div>
   );
 }
 

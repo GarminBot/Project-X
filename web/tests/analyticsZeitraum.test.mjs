@@ -8,40 +8,64 @@
  * Anlauf ab der aeltesten Einheit, gemessen bitgleich ueber alle vier
  * Zeitraeume). Der Schalter stand trotzdem ganz oben daneben.
  *
- * Geprueft wird die ZUSAGE — die Auswahl sitzt beim ersten Abschnitt, den sie
- * veraendert, und springt beim Klicken nicht weg —, nicht eine Formulierung.
+ * Geprueft wird die ZUSAGE — die Auswahl sitzt bei dem, was sie veraendert,
+ * und springt beim Klicken nicht weg —, nicht eine Formulierung.
+ *
+ * Seit dem 06.11.2026 stehen die Kapitel als Reiter (lib/analyseKapitel.ts,
+ * KapitelReiter.tsx). Der Schalter gilt fuer alle Kapitel und steht deshalb
+ * EINMAL ueber ihnen — unter den Zahlen von heute, die er nicht veraendert.
+ * Bis dahin stand er in der Trainingslast; als Reiter waere er dort im
+ * Kapitel Leistung oder Erholung nicht zu sehen gewesen.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { ANALYSE_KAPITEL, KAPITEL_ANKER, kapitelHref, STANDARD_WOCHEN, ZEITRAEUME } from "../lib/analyseKapitel.ts";
 
 const seite = readFileSync(new URL("../app/analytics/page.tsx", import.meta.url), "utf8");
+const reiter = readFileSync(new URL("../components/analytics/klartext/KapitelReiter.tsx", import.meta.url), "utf8");
 
-const stelle = (nadel, was) => {
-  const i = seite.indexOf(nadel);
+const stelle = (nadel, was, text = seite) => {
+  const i = text.indexOf(nadel);
   assert.ok(i >= 0, `${was} nicht gefunden (${nadel})`);
   return i;
 };
 
-test("die Auswahl steht nicht mehr im Kopf, sondern im Trainingslast-Abschnitt", () => {
-  const nav = stelle('aria-label="Zeitraum"', "die Zeitraum-Auswahl");
-  const kopfEnde = stelle("</header>", "das Ende des Kopfbereichs");
-  const last = stelle('id="last-titel"', "der Trainingslast-Abschnitt");
-  const danach = stelle('id="wochen-titel"', "der Abschnitt nach der Trainingslast");
-  assert.ok(nav > kopfEnde, "die Auswahl liegt hinter dem Kopfbereich");
-  assert.ok(nav > last && nav < danach, "und innerhalb des Trainingslast-Abschnitts");
+test("die Auswahl steht nicht im Kopf, sondern einmal ueber den Kapiteln, unter den Zahlen von heute", () => {
+  // Auf der Seite selbst gibt es keine Auswahl mehr — nur in den Reitern.
+  assert.equal(seite.includes('aria-label="Zeitraum"'), false, "die Seite rendert keine eigene Zeitraum-Auswahl (auch nicht im Kopf)");
+  assert.equal((reiter.match(/aria-label="Zeitraum"/g) ?? []).length, 1, "die Reiter tragen genau eine");
+  // In den Reitern: nach der Reiterzeile, vor den Kapiteln — sie gilt fuer alle.
+  const zeile = stelle('role="tablist"', "die Reiterzeile", reiter);
+  const nav = stelle('aria-label="Zeitraum"', "die Zeitraum-Auswahl", reiter);
+  const kapitel = stelle('role="tabpanel"', "die Kapitel", reiter);
+  assert.ok(zeile < nav && nav < kapitel, "Reiterzeile, dann Zeitraum, dann die Kapitel");
+  // Auf der Seite: die Reiter kommen nach den Zahlen von heute.
+  const ret = seite.lastIndexOf("\n  return (");
+  const heute = stelle("{heuteAbschnitt}", "die Urteile von heute", seite.slice(ret)) + ret;
+  const reiterAufruf = stelle("<KapitelReiter", "die Reiter", seite.slice(ret)) + ret;
+  assert.ok(heute < reiterAufruf, "die Reiter samt Zeitraum stehen unter den Zahlen von heute");
 });
 
-test("jeder Zeitraum-Link haelt die Seite an Ort und Stelle", () => {
-  // Ohne Anker springt die Seite nach dem Klick nach oben — dorthin, wo sich
-  // per Konstruktion nichts aendert. Genau der Eindruck, der gemeldet wurde.
-  const nav = stelle('aria-label="Zeitraum"', "die Zeitraum-Auswahl");
-  const ende = seite.indexOf("</nav>", nav);
-  assert.ok(ende > nav, "die Auswahl ist ein geschlossener Block");
-  const block = seite.slice(nav, ende);
-  const hrefs = [...block.matchAll(/href=\{([^}]+)\}/g)].map((m) => m[1]);
-  assert.ok(hrefs.length > 0, "die Auswahl hat Links");
-  for (const h of hrefs) assert.match(h, /#last-titel/, `dieser Link traegt keinen Anker: ${h}`);
+test("jeder Zeitraum-Link behaelt das Kapitel und springt zu den Reitern", () => {
+  // Ohne Kapitel landete der Klick im ersten Reiter, ohne Anker ganz oben —
+  // dort, wo sich per Konstruktion nichts aendert. Genau der Eindruck, der
+  // gemeldet wurde.
+  for (const z of ZEITRAEUME) {
+    for (const k of ANALYSE_KAPITEL) {
+      const h = kapitelHref({ wochen: z.wochen, teil: k.id });
+      const url = new URL(h, "http://x.test");
+      assert.equal(url.pathname, "/analytics");
+      assert.equal(url.searchParams.get("teil"), k.id, `${h}: das Kapitel fehlt`);
+      assert.equal(url.searchParams.get("wochen"), z.wochen === STANDARD_WOCHEN ? null : String(z.wochen), `${h}: der Zeitraum fehlt`);
+      assert.equal(url.hash, `#${KAPITEL_ANKER}`, `${h}: der Anker fehlt`);
+    }
+  }
+  // Und die Links der Auswahl SIND diese Links, das Sprungziel steht an den Reitern.
+  const nav = stelle('aria-label="Zeitraum"', "die Zeitraum-Auswahl", reiter);
+  const block = reiter.slice(nav, reiter.indexOf("</nav>", nav));
+  assert.match(block, /href=\{kapitelHref\(\{ wochen: z\.wochen, teil \}\)\}/, "die Links kommen aus kapitelHref mit dem offenen Kapitel");
+  assert.match(reiter, /id=\{KAPITEL_ANKER\}/, "das Sprungziel steht an den Reitern");
 });
 
 test("der Untertitel verspricht den Zeitraum nicht mehr fuer die ganze Seite", () => {

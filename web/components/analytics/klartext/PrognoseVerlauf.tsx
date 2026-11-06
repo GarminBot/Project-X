@@ -1,9 +1,14 @@
 "use client";
 
 /**
- * Wettkampfprognose im Verlauf — vier kleine Bilder (5 km, 10 km,
+ * Wettkampfprognose im Verlauf — je Distanz ein Bild (5 km, 10 km,
  * Halbmarathon, Marathon) ueber ein waehlbares Fenster: 1 Woche, 1 Monat,
  * 4 Monate, 6 Monate.
+ *
+ * Seit dem 06.11.2026 EIN Bild mit Umschalter fuer die Distanz statt vier
+ * Bilder untereinander (zusammen rund 1'850 px; Entscheid Fynn: „Ein Diagramm,
+ * Umschalter“). Die vier Zeiten stehen als Zahlen darueber. Die anderen drei
+ * Bilder bleiben im DOM (hidden), wie bei Reiter.tsx: ein Vorleser liest alle.
  *
  * Die Daten kommen fertig vom Server fuer das laengste Fenster (182 Tage);
  * ein kuerzeres Fenster ist ein Ausschnitt davon — geschnitten wird hier,
@@ -39,37 +44,42 @@ export default function PrognoseVerlauf({
   standard?: number;
 }) {
   const [fenster, setFenster] = useState(Math.min(standard, PROGNOSE_FENSTER.length - 1));
+  const [distanz, setDistanz] = useState(0);
   const n = Math.min(PROGNOSE_FENSTER[fenster].tage, tage.length);
   const von = tage.length - n;
   const t = tage.slice(von);
   const d = detail.slice(von);
 
+  const knopf = (aktiv: boolean) =>
+    ["rounded-full px-3 py-1 text-[12px] font-medium transition-colors duration-150", aktiv ? "bg-ink text-[color:var(--background)]" : "text-muted hover:text-ink"].join(" ");
+
   return (
     <div>
-      <div role="tablist" aria-label="Zeitraum" className="mb-3 inline-flex flex-wrap gap-1 rounded-full border border-hairline p-0.5">
-        {PROGNOSE_FENSTER.map((f, i) => (
-          <button
-            key={f.label}
-            role="tab"
-            type="button"
-            aria-selected={i === fenster}
-            onClick={() => setFenster(i)}
-            className={[
-              "rounded-full px-3 py-1 text-[12px] font-medium transition-colors duration-150",
-              i === fenster ? "bg-ink text-[color:var(--background)]" : "text-muted hover:text-ink",
-            ].join(" ")}
-          >
-            {f.label}
-          </button>
-        ))}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {reihen.length > 1 ? (
+          <div role="tablist" aria-label="Distanz" className="inline-flex flex-wrap gap-1 rounded-full border border-hairline p-0.5">
+            {reihen.map((r, i) => (
+              <button key={r.key} role="tab" type="button" aria-selected={i === distanz} onClick={() => setDistanz(i)} className={knopf(i === distanz)}>
+                {r.label}
+              </button>
+            ))}
+          </div>
+        ) : null}
+        <div role="tablist" aria-label="Zeitraum der Prognose" className="inline-flex flex-wrap gap-1 rounded-full border border-hairline p-0.5">
+          {PROGNOSE_FENSTER.map((f, i) => (
+            <button key={f.label} role="tab" type="button" aria-selected={i === fenster} onClick={() => setFenster(i)} className={knopf(i === fenster)}>
+              {f.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="space-y-6">
-        {reihen.map((r) => {
+      <div>
+        {reihen.map((r, ri) => {
           const w = r.werte.slice(von);
           return (
-            <div key={r.key}>
-              <p className="mb-1 text-[12px] font-medium uppercase tracking-[0.06em] text-muted">{r.label}</p>
+            <div key={r.key} hidden={ri !== distanz}>
+
               <Zeitreihe
                 tage={t}
                 serien={[

@@ -72,7 +72,7 @@ function Bild({ gruppen, zeitLabel, quelle, info, leer }: { gruppen: ZonenGruppe
         <Kennzahlen
           zellen={[
             { label: "Locker (Z1–Z2)", info, wert: `${locker}`, einheit: "%", notiz: "Richtwert 80 % (Seiler)", ton: locker >= 75 ? "gut" : locker >= 65 ? "warn" : "schlecht" },
-            { label: "Mitte (Z3)", wert: `${anteil(2)}`, einheit: "%", notiz: "die Grauzone — wenig Reiz, viel Ermüdung", ton: anteil(2) > 20 ? "warn" : null },
+            { label: "Mitte (Z3)", wert: `${anteil(2)}`, einheit: "%", notiz: "die Grauzone", ton: anteil(2) > 20 ? "warn" : null },
             { label: "Hart (Z4–Z5)", wert: `${hart}`, einheit: "%", notiz: "Richtwert 15–20 %" },
             { label: zeitLabel, wert: dauer(gesamt), notiz: quelle(alle) },
           ]}

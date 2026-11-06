@@ -1,11 +1,16 @@
 /**
  * /analytics — die Tiefe hinter dem Dashboard, in derselben Sprache.
  *
- * Aufbau von oben nach unten: erst die Zahlen von heute (Kennzahlen, drei
- * Urteile, Zonen), dann die Trainingslast ueber den Zeitraum, dann Fitness
- * und Last (Woche, Konsistenz, Volumen, Sport, Zonen), Leistung (Tempo,
- * Oekonomie, Watt), Erholung (HRV, Schlaf, Ruhepuls, Bereitschaft der Uhr),
- * Koerper und Ernaehrung, Garmins Kennzahlen, die Einheiten.
+ * Aufbau seit dem 06.11.2026: oben immer die Zahlen von heute (Kennzahlen,
+ * drei Urteile), darunter die Kapitel als Reiter (KapitelReiter.tsx, die
+ * Liste in lib/analyseKapitel.ts) — Belastung (Trainingslast, Woche fuer
+ * Woche), Intensitaet (Zeit in den Zonen, Schwellen und Zonen), Leistung
+ * (Tempo, Oekonomie, Prognose, Watt), Erholung (HRV, Schlaf, Ruhepuls,
+ * Bereitschaft), Koerper und Ernaehrung, Deine Uhr, die Einheiten. Der
+ * Zeitraum steht ueber den Reitern und gilt fuer alle.
+ *
+ * Erklaerungen stehen hinter dem "i" (lib/erklaerungen.ts), nicht als Satz
+ * unter Titel und Bild — vorher waren es rund 1'000 Woerter in 55 Absaetzen.
  *
  * Jedes Bild ist handgezeichnetes SVG in den Tokens der Seite, mit einer
  * Erklaerungszeile fuer den Tag unter dem Zeiger und einer versteckten
@@ -66,7 +71,11 @@ import { datumPunkt, formatWert, glaetten, trend } from "@/lib/svgChart";
 import GarminPanel from "@/components/GarminPanel";
 import PerformanceThresholdsForm from "@/components/analytics/PerformanceThresholdsForm";
 import ActivityLogPanel from "@/components/analytics/ActivityLogPanel";
-import { Abschnitt, Kapitel, Kennzahlen, Legende, type Farbe, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
+import { Abschnitt, Kennzahlen, Legende, type Farbe, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
+import Erklaerung from "@/components/Erklaerung";
+import KapitelReiter from "@/components/analytics/klartext/KapitelReiter";
+import { ANALYSE_KAPITEL, kapitelAusAdresse, kapitelFrage, zeitraumAusAdresse, type AnalyseKapitelId } from "@/lib/analyseKapitel";
+import type { ReactNode } from "react";
 import Zeitreihe from "@/components/analytics/klartext/Zeitreihe";
 import Reiter from "@/components/analytics/klartext/Reiter";
 import Heute from "@/components/analytics/klartext/Heute";
@@ -82,22 +91,15 @@ import { eigenePrognoseGrundlage } from "@/lib/eigenePrognose";
 
 export const metadata = { title: "Analyse" };
 
-const ZEITRAEUME = [
-  { wochen: 4, label: "4 Wochen" },
-  { wochen: 12, label: "12 Wochen" },
-  { wochen: 26, label: "6 Monate" },
-  { wochen: 52, label: "1 Jahr" },
-] as const;
-
 // Farben der Wochenbalken nach Rang — EINE Akzentfarbe in Stufen wie bisher:
 // die eigene Sportart in Signalrot, die zweite und dritte heller, alles
 // danach grau. "Anderes" bleibt das hellste Grau.
 const SEGMENT_FARBE: readonly Farbe[] = ["brand", "brandLeicht", "brandBlass", "muted"];
 
-export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ wochen?: string }> }) {
+export default async function AnalyticsPage({ searchParams }: { searchParams: Promise<{ wochen?: string; teil?: string }> }) {
   const user = await requireExistingUser();
   const sp = await searchParams;
-  const wochen = ZEITRAEUME.some((z) => z.wochen === Number(sp.wochen)) ? Number(sp.wochen) : 12;
+  const wochen = zeitraumAusAdresse(sp.wochen);
   const fensterTage = wochen * 7;
   const todayIso = todayIsoZurich();
   const fensterStart = shiftIsoDate(todayIso, -(fensterTage - 1));
@@ -517,7 +519,6 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       titel="Wettkampfprognose im Verlauf"
       info={ERKLAERUNG.wettkampfprognose()}
       meta={prognose.hatWerte ? "unsere Rechnung oder Garmin · Zeitraum wählbar" : "aus deinen Läufen · Zeitraum wählbar"}
-      satz="Geschätzte Zeiten für 5 km bis Marathon auf flacher Strecke, Tag für Tag. Die Frage ist nicht der heutige Wert, sondern die Richtung."
     >
       {(() => {
         // Unsere Rechnung: Kennzahlen und Verlauf, sobald es einen Tag
@@ -539,15 +540,14 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
                 </div>
               </>
             ) : null}
+            {/* Die Saetze, worauf die Rechnung beruht (Tempo, Ausdauer, was
+                die Ausdauer kostet), standen bis zum 06.11.2026 als Liste mit
+                vier langen Punkten hier — seither hinter dem "i". */}
             {eigene.lage.ok ? (
-              <div className="mt-4">
-                <p className="mb-1.5 text-[12px] font-medium uppercase tracking-[0.06em] text-muted">Worauf die Rechnung beruht</p>
-                <ul className="max-w-[80ch] list-disc space-y-1.5 pl-4 text-[13px] leading-snug text-muted marker:text-faint">
-                  {eigeneGrundlage.map((satz) => (
-                    <li key={satz}>{satz}</li>
-                  ))}
-                </ul>
-              </div>
+              <p className="mt-3 text-[12.5px] text-muted">
+                Worauf die Rechnung beruht
+                <Erklaerung zu="Worauf die Rechnung beruht" {...ERKLAERUNG.prognoseGrundlage({ saetze: eigeneGrundlage })} />
+              </p>
             ) : (
               <p className={["rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted", eigeneVerlauf.hatWerte ? "mt-4" : ""].join(" ")}>
                 {eigene.lage.grund}
@@ -563,9 +563,6 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
             <div className="mt-5">
               <PrognoseVerlauf tage={prognose.tage} reihen={prognose.reihen} detail={prognose.detail} wer="Garmins Prognose" />
             </div>
-            <p className="mt-2 max-w-[80ch] text-[12px] text-faint">
-              Garmin rechnet aus VO2max und Trainingshistorie für eine flache Strecke. Springt der Wert zwischen zwei Ständen, melden meist zwei Geräte verschiedene Zahlen.
-            </p>
           </>
         );
         return (
@@ -581,7 +578,7 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     </Abschnitt>
   );
   const radLeistungAbschnitt = (
-    <Abschnitt id="leistung-titel" titel="Leistung auf dem Rad" meta={zeitraumText}>
+    <Abschnitt id="leistung-titel" titel="Leistung auf dem Rad" meta={zeitraumText} info={ERKLAERUNG.radLeistung()}>
       <Leistungsprofil
         ftpWatts={garmin?.ftpWatts ?? schwellen?.ftpWatts ?? null}
         vonGarmin={garmin?.ftpWatts != null}
@@ -606,423 +603,439 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     </Abschnitt>
   );
 
-  return (
-    <div className="mx-auto w-full max-w-[112rem] space-y-8">
-      <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-        <div className="min-w-0">
-          <p className="mb-2 text-[12.5px] text-muted">
-            {sportLabel(profile.sport)} · {standText}
-          </p>
-          <h1 className="font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">Analyse</h1>
-          <p className="mt-2 max-w-[70ch] text-[13.5px] text-muted">
-            Oben dein heutiger Stand, ab der Trainingslast die Entwicklung über den Zeitraum, den du dort wählst. Gerechnet aus{" "}
-            {quellenZeile.length ? quellenZeile.join(", ") : "deinen Daten"} — dieselben Zahlen, die auch der Coach sieht.
-            {activitySources.length > 1 || healthSources.length > 1 ? (
-              <>
-                {" "}
-                Reihenfolge der Quellen: {primaryActivitySource ?? "—"}
-                {primaryHealthSource && primaryHealthSource !== primaryActivitySource ? ` / ${primaryHealthSource}` : ""} zuerst,{" "}
-                <Link href="/verbindungen" className="text-brand underline underline-offset-2">
-                  auf Verbindungen änderbar
-                </Link>
-                .
-              </>
-            ) : null}
-          </p>
-        </div>
-      </header>
 
-      {leerSeite ? (
-        <p className="rounded-[10px] border border-dashed border-hairline px-4 py-6 text-[13.5px] text-muted">
-          Noch keine Trainings- oder Gesundheitsdaten.{" "}
+  // ── Kopf ─────────────────────────────────────────────────────────────────
+  // Ein Satz statt drei (06.11.2026): woraus gerechnet wird und was oben,
+  // was unten steht, liegt im "i" daneben.
+  const kopf = (
+    <header className="min-w-0">
+      <p className="mb-2 text-[12.5px] text-muted">
+        {sportLabel(profile.sport)} · {standText}
+      </p>
+      <h1 className="font-[family-name:var(--font-display)] text-[32px] font-extrabold leading-[1.04] tracking-[-0.03em] text-ink sm:text-[40px]">Analyse</h1>
+      <p className="mt-2 max-w-[70ch] text-[14px] text-muted">
+        Dein heutiger Stand und wie sich dein Training entwickelt.
+        <Erklaerung zu="Die Analyse" {...ERKLAERUNG.analyseSeite({ quellen: quellenZeile })} />
+      </p>
+      {activitySources.length > 1 || healthSources.length > 1 ? (
+        <p className="mt-1 text-[12px] text-faint">
+          Zuerst {primaryActivitySource ?? "—"}
+          {primaryHealthSource && primaryHealthSource !== primaryActivitySource ? ` / ${primaryHealthSource}` : ""} ·{" "}
           <Link href="/verbindungen" className="text-brand underline underline-offset-2">
-            Gerät verbinden
+            Reihenfolge ändern
           </Link>
-          , dann füllt sich diese Seite von selbst.
         </p>
+      ) : null}
+    </header>
+  );
+
+  // ── Die Abschnitte, je einmal ────────────────────────────────────────────
+  const kennzahlenAbschnitt = (
+    <Abschnitt id="kennzahlen-titel" titel="Wo du heute stehst" meta={`Stand ${datumPunkt(todayIso)}`}>
+      <Kennzahlen zellen={kennzahlen} />
+    </Abschnitt>
+  );
+
+  const heuteAbschnitt = (
+    <Abschnitt id="heute-titel" titel="Heute" info={ERKLAERUNG.analyseHeute()}>
+      <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} monotony={monotony} strain={strain} sportSplit={sportSplit} schwellen={schwellen} radZuerst={radZuerst} />
+    </Abschnitt>
+  );
+
+  // Die Schwellenwerte stehen OFFEN ueber den Zonen, die aus ihnen folgen
+  // (gemeldet am 21.09.2026: "die Schwellenwerte sollen ersichtlich sein,
+  // nicht in einem eingeklappten Untermenue"). Das Formular bekommt die ROHEN
+  // Einstellungen, damit ein unplausibler Wert sichtbar bleibt und korrigiert
+  // werden kann; die Zonen darunter rechnen mit den geprueften.
+  const schwellenAbschnitt = (
+    <Abschnitt id="zonen-titel" titel="Schwellen und Zonen" info={ERKLAERUNG.schwellenZonen()}>
+      <PerformanceThresholdsForm settings={profile.performanceSettings} radZuerst={radZuerst} />
+      <div className="mt-6 border-t border-hairline pt-5">
+        <ZonenHeute settings={schwellen} reihenfolge={reihenfolge} />
+      </div>
+    </Abschnitt>
+  );
+
+  const lastAbschnitt = (
+    <Abschnitt id="last-titel" titel="Trainingslast" meta={`${lastTage.length} Tage`} info={ERKLAERUNG.trainingslast({ schwellen, radZuerst })}>
+      {/* Der Zeitraum-Schalter stand bis zum 06.11.2026 hier; seither steht er
+          ueber den Reitern (KapitelReiter.tsx), weil er fuer alle Kapitel gilt. */}
+      {/* Die Tageslast als Hintergrund mit eigenem Massstab (untere
+          Bildhaelfte), damit die drei Linien die volle Hoehe bekommen —
+          auf einer gemeinsamen Achse drueckten 230er-Tage die Linien in
+          das untere Drittel. Die Werte stehen an den Linienenden und
+          beim Zeiger neben den Markern direkt im Bild. */}
+      <Zeitreihe
+        tage={lastTage}
+        serien={[
+          { name: "Tageslast", werte: loadSeries.map((d) => (d.load > 0 ? Math.round(d.load) : null)), art: "balken", farbe: "tick", achse: "eigen", format: "zahl" },
+          { name: "Fitness (CTL)", kurz: "Fitness", werte: loadSeries.map((d) => d.ctl), art: "linie", farbe: "brand", glatt: true, format: "eine", einheit: "", endWert: true, markerWert: true },
+          { name: "Ermüdung (ATL)", kurz: "Ermüdung", werte: loadSeries.map((d) => d.atl), art: "linie", farbe: "ink", glatt: true, format: "eine", einheit: "", endWert: true, markerWert: true },
+          { name: "Form (TSB)", kurz: "Form", werte: loadSeries.map((d) => d.tsb), art: "linie", farbe: "sky", format: "eine", einheit: "", endWert: true, markerWert: true },
+        ]}
+        links={{ einheit: "Punkte" }}
+        linien={[{ wert: 0, farbe: "muted" }]}
+        detail={lastDetail}
+        beschreibung="Fitness, Ermüdung, Form und Tageslast je Tag"
+        hoehe={340}
+      />
+      <Legende
+        eintraege={[
+          { farbe: "brand", label: "Fitness (CTL)" },
+          { farbe: "ink", label: "Ermüdung (ATL)" },
+          { farbe: "sky", label: "Form (TSB)" },
+          { farbe: "tick", label: "Tageslast", art: "balken" },
+        ]}
+      />
+    </Abschnitt>
+  );
+
+  const wochenAbschnitt = (
+    <Abschnitt id="wochen-titel" titel={proMonat ? "Monat für Monat" : "Woche für Woche"} meta={`${balkenMeta} · ${trainingsTage} von ${fensterTage} Tagen mit Training`} info={ERKLAERUNG.wochenVolumen({ proMonat })}>
+      <Wochenbalken
+        ansichten={[
+          { name: "Zeit", einheit: "h", gruppen: gruppen("stunden") },
+          { name: "Distanz", einheit: "km", gruppen: gruppen("km") },
+          { name: "Einheiten", einheit: "Einheiten", nachkomma: 0, gruppen: gruppen("einheiten") },
+        ]}
+        beschreibung={proMonat ? "Monatsvolumen je Sportart" : "Wochenvolumen je Sportart"}
+      />
+    </Abschnitt>
+  );
+
+  const zonenVerteilungAbschnitt = (
+    <Abschnitt id="zonenverteilung-titel" titel="Zeit in den Zonen" meta={zeitraumText} info={ERKLAERUNG.zonenAbschnitt({ mitLeistung: mitLeistungsReiter, radZuerst })}>
+      <Zonenverteilung
+        gruppen={zonenGruppen}
+        radZuerst={radZuerst}
+        // Die Watt-Zonen der Uhr als eigene Ansicht — fuer wen Rad zuerst
+        // kommt immer (auch leer, dann mit Grund), sonst sobald es sie gibt.
+        leistung={
+          mitLeistungsReiter
+            ? {
+                inhalt:
+                  wattZonen.some((m) => m > 0) ? (
+                    <LeistungsZonen wattZonen={wattZonen} wattZonenFahrten={wattZonenFahrten} ftpWatts={garmin?.ftpWatts ?? schwellen?.ftpWatts ?? null} />
+                  ) : (
+                    <p className="rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">Noch keine Fahrt mit Watt-Zonen der Uhr in diesem Zeitraum — sie kommen mit einem Leistungsmesser.</p>
+                  ),
+                hinweis: "Nur Fahrten mit Leistungsmesser.",
+              }
+            : undefined
+        }
+        pace={{
+          gruppen: paceGruppen,
+          // Zwei verschiedene Gruende fuer dasselbe leere Bild — und sie
+          // verlangen Verschiedenes vom Athleten.
+          leer: schwellenpace ? "Noch kein Lauf mit Tempo in diesem Zeitraum." : "Ohne Schwellenpace gibt es keine Pace-Zonen — weiter unten unter „Schwellen und Zonen“ eintragen, oder sie kommt mit dem nächsten Garmin-Sync.",
+          hinweis: "Nur Läufe.",
+        }}
+      />
+    </Abschnitt>
+  );
+
+  const tempoAbschnitt = (
+    <Abschnitt id="tempo-titel" titel="Tempo-Trend" meta={zeitraumText} info={ERKLAERUNG.tempoTrend()}>
+      <Reiter
+        label="Sportart"
+        reiter={tempoArten.map((d) => {
+          const r = tempoReihe(d);
+          const t = TEMPO_TEXT[d];
+          const format = d === "lauf" ? ("pace" as const) : ("eine" as const);
+          return {
+            name: NAME[d],
+            inhalt: (
+              <Zeitreihe
+                tage={r.tage}
+                serien={[
+                  { name: t.name, werte: r.werte, art: "punkte", farbe: "brand", format, markerWert: true },
+                  { name: "Trend", werte: r.glatt, art: "linie", farbe: "brand", glatt: true, format },
+                ]}
+                links={{ format, einheit: t.einheit }}
+                detail={r.detail}
+                beschreibung={t.reihe}
+                hoehe={300}
+                leer={t.leer}
+              />
+            ),
+          };
+        })}
+      />
+    </Abschnitt>
+  );
+
+  const oekonomieAbschnitt = (
+    <Abschnitt id="oekonomie-titel" titel="Aerobe Ökonomie" meta={zeitraumText} info={ERKLAERUNG.oekonomie()}>
+      <Reiter
+        label="Sportart"
+        reiter={tempoArten.map((d) => ({
+          name: NAME[d],
+          inhalt:
+            d === "lauf" ? (
+              <Streu punkte={streu(d)} xLabel="Ø Puls" yLabel="Pace" xEinheit="bpm" yEinheit="min/km" xFormat="zahl" yFormat="pace" yUmgekehrt beschreibung={TEMPO_TEXT[d].streu} />
+            ) : (
+              <Streu punkte={streu(d)} xLabel="Ø Puls" yLabel="km/h" xEinheit="bpm" yEinheit="km/h" xFormat="zahl" yFormat="eine" beschreibung={TEMPO_TEXT[d].streu} />
+            ),
+        }))}
+      />
+      {vo2Pruefhinweis ? <p className="mt-2 text-[12px] text-amber-700 dark:text-amber-400">{vo2Pruefhinweis}</p> : null}
+    </Abschnitt>
+  );
+
+  // Fuer wen Rad zuerst kommt, steht die Leistung auf dem Rad vor der
+  // Laufprognose (5 km bis Marathon gibt es nur fuers Laufen).
+  const leistungTeil = (
+    <>
+      {tempoAbschnitt}
+      {oekonomieAbschnitt}
+      {radZuerst ? (
+        <>
+          {radLeistungAbschnitt}
+          {prognoseAbschnitt}
+        </>
       ) : (
         <>
-          {/* ── KENNZAHLEN ─────────────────────────────────────────────── */}
-          <Abschnitt id="kennzahlen-titel" titel="Wo du heute stehst" meta={`Stand ${datumPunkt(todayIso)}`}>
-            <Kennzahlen zellen={kennzahlen} />
-          </Abschnitt>
+          {prognoseAbschnitt}
+          {radLeistungAbschnitt}
+        </>
+      )}
+    </>
+  );
 
-          {/* ── HEUTE ──────────────────────────────────────────────────── */}
-          <Abschnitt id="heute-titel" titel="Heute" satz="Drei Urteile aus deinen Daten: wie weit du von deiner eigenen Norm entfernt bist, wie hoch das Verletzungsrisiko aus der Lastkurve ist, und ob die letzte Woche zur Grundlage passt.">
-            <Heute readiness={readiness} garminReadiness={garminReadiness} acwr={acwr} injuryRisk={injuryRisk} rampRate={rampRate} monotony={monotony} strain={strain} sportSplit={sportSplit} schwellen={schwellen} radZuerst={radZuerst} />
-          </Abschnitt>
-
-          {/* ── SCHWELLEN UND ZONEN ────────────────────────────────────── */}
-          {/* Die Schwellenwerte stehen OFFEN ueber den Zonen, die aus ihnen
-              folgen — nicht mehr eingeklappt am Ende der Trainingslast
-              (gemeldet am 21.09.2026: "die Schwellenwerte sollen ersichtlich
-              sein, nicht in einem eingeklappten Untermenue"). Das Formular
-              bekommt die ROHEN Einstellungen, damit ein unplausibler Wert
-              sichtbar bleibt und korrigiert werden kann; die Zonen darunter
-              rechnen mit den geprueften. */}
-          <Abschnitt
-            id="zonen-titel"
-            titel="Schwellen und Zonen"
-            satz="Deine Schwellenwerte, und darunter die Zonen, die daraus folgen. Änderst du oben einen Wert, rechnen Zonen, Trainingslast und die Ziele auf der Uhr damit."
-          >
-            <PerformanceThresholdsForm settings={profile.performanceSettings} radZuerst={radZuerst} />
-            <div className="mt-6 border-t border-hairline pt-5">
-              <ZonenHeute settings={schwellen} reihenfolge={reihenfolge} />
-            </div>
-          </Abschnitt>
-
-          {/* ── TRAININGSLAST ──────────────────────────────────────────── */}
-          <Abschnitt
-            id="last-titel"
-            titel="Trainingslast"
-            meta={`${lastTage.length} Tage · Tageslast aus Puls und Dauer`}
-            satz="Fitness ist die 42-Tage-Last, Ermüdung die 7-Tage-Last, Form die Differenz. Eine negative Form im Aufbau ist normal — entscheidend ist ihre Richtung über einige Tage, und im Taper wird sie zum Steuerwert."
-          >
-            {/* Hier statt im Kopf: die Auswahl steht dort, wo sie wirkt. Die
-                Kennzahlen oben sind Momentaufnahmen von heute und aendern sich
-                mit ihr nicht — das sah aus, als taete der Schalter nichts
-                (gemeldet am 20.09.2026). Der Anker haelt die Seite beim Klick
-                an dieser Stelle, sonst springt sie nach oben. */}
-            <nav aria-label="Zeitraum" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="text-[12px] text-muted">Zeitraum für alles ab hier:</span>
-              <span className="inline-flex flex-wrap gap-1 rounded-full border border-hairline p-0.5">
-                {ZEITRAEUME.map((z) => (
-                  <Link
-                    key={z.wochen}
-                    href={z.wochen === 12 ? "/analytics#last-titel" : `/analytics?wochen=${z.wochen}#last-titel`}
-                    aria-current={z.wochen === wochen ? "page" : undefined}
-                    className={["rounded-full px-3 py-1 text-[12px] font-medium transition-colors duration-150", z.wochen === wochen ? "bg-ink text-[color:var(--background)]" : "text-muted hover:text-ink"].join(" ")}
-                  >
-                    {z.label}
-                  </Link>
-                ))}
-              </span>
-            </nav>
-            {/* Die Tageslast als Hintergrund mit eigenem Massstab (untere
-                Bildhaelfte), damit die drei Linien die volle Hoehe bekommen —
-                auf einer gemeinsamen Achse drueckten 230er-Tage die Linien in
-                das untere Drittel. Die Werte stehen an den Linienenden und
-                beim Zeiger neben den Markern direkt im Bild. */}
-            <Zeitreihe
-              tage={lastTage}
-              serien={[
-                { name: "Tageslast", werte: loadSeries.map((d) => (d.load > 0 ? Math.round(d.load) : null)), art: "balken", farbe: "tick", achse: "eigen", format: "zahl" },
-                { name: "Fitness (CTL)", kurz: "Fitness", werte: loadSeries.map((d) => d.ctl), art: "linie", farbe: "brand", glatt: true, format: "eine", einheit: "", endWert: true, markerWert: true },
-                { name: "Ermüdung (ATL)", kurz: "Ermüdung", werte: loadSeries.map((d) => d.atl), art: "linie", farbe: "ink", glatt: true, format: "eine", einheit: "", endWert: true, markerWert: true },
-                { name: "Form (TSB)", kurz: "Form", werte: loadSeries.map((d) => d.tsb), art: "linie", farbe: "sky", format: "eine", einheit: "", endWert: true, markerWert: true },
-              ]}
-              links={{ einheit: "Punkte" }}
-              linien={[{ wert: 0, farbe: "muted" }]}
-              detail={lastDetail}
-              beschreibung="Fitness, Ermüdung, Form und Tageslast je Tag"
-              hoehe={340}
-            />
-            <Legende
-              eintraege={[
-                { farbe: "brand", label: "Fitness (CTL)" },
-                { farbe: "ink", label: "Ermüdung (ATL)" },
-                { farbe: "sky", label: "Form (TSB)" },
-                { farbe: "tick", label: "Tageslast (eigener Massstab, Wert in der Zeile)", art: "balken" },
-              ]}
-            />
-          </Abschnitt>
-
-          {/* ── UMFANG UND ZONEN ───────────────────────────────────────── */}
-          {/* Die letzten sieben Tage im Einzelnen stehen auf dem Dashboard —
-              hier bewusst nicht noch einmal. */}
-          <Kapitel titel="Umfang und Zonen" satz="Wie viel, wie regelmässig, in welcher Sportart und in welcher Zone." />
-
-          <Abschnitt
-            id="wochen-titel"
-            titel={proMonat ? "Monat für Monat" : "Woche für Woche"}
-            meta={`${balkenMeta} · ${trainingsTage} von ${fensterTage} Tagen mit Training`}
-            satz={`Das Volumen je ${proMonat ? "Monat" : "Woche"} nach Sportart — als Zeit, Distanz oder Anzahl Einheiten. Ein gleichmässiges Muster ist mehr wert als eine einzelne grosse ${proMonat ? "Phase" : "Woche"}.`}
-          >
-            <Wochenbalken
-              ansichten={[
-                { name: "Zeit", einheit: "h", gruppen: gruppen("stunden") },
-                { name: "Distanz", einheit: "km", gruppen: gruppen("km") },
-                { name: "Einheiten", einheit: "Einheiten", nachkomma: 0, gruppen: gruppen("einheiten") },
-              ]}
-              beschreibung={proMonat ? "Monatsvolumen je Sportart" : "Wochenvolumen je Sportart"}
-            />
-          </Abschnitt>
-
-          <Abschnitt
-            id="zonenverteilung-titel"
-            titel="Zeit in den Zonen"
-            meta={zeitraumText}
-            satz={
-              mitLeistungsReiter
-                ? `Wo deine Minuten landen — nach Puls, ${radZuerst ? "nach Leistung oder nach Pace" : "nach Pace oder nach Leistung"}. Die Pulszonen kommen von der Uhr je Einheit, die Pace-Zonen aus ihren Runden, die Leistungszonen aus den Watt-Zonen der Uhr; wo die Uhr weder Puls- noch Pace-Zonen liefert, zählt die ganze Einheit nach ihrem Durchschnitt — als Schätzung gekennzeichnet.`
-                : "Wo deine Minuten landen — nach Puls oder nach Pace. Die Pulszonen kommen von der Uhr je Einheit, die Pace-Zonen aus ihren Runden; wo die Uhr keines von beidem liefert, zählt die ganze Einheit nach ihrem Durchschnitt — als Schätzung gekennzeichnet."
-            }
-          >
-            <Zonenverteilung
-              gruppen={zonenGruppen}
-              radZuerst={radZuerst}
-              // Die Watt-Zonen der Uhr als eigene Ansicht — fuer wen Rad zuerst
-              // kommt immer (auch leer, dann mit Grund), sonst sobald es sie gibt.
-              leistung={
-                mitLeistungsReiter
-                  ? {
-                      inhalt:
-                        wattZonen.some((m) => m > 0) ? (
-                          <LeistungsZonen wattZonen={wattZonen} wattZonenFahrten={wattZonenFahrten} ftpWatts={garmin?.ftpWatts ?? schwellen?.ftpWatts ?? null} />
-                        ) : (
-                          <p className="rounded-[10px] border border-dashed border-hairline px-3 py-4 text-[13px] text-muted">Noch keine Fahrt mit Watt-Zonen der Uhr in diesem Zeitraum — sie kommen mit einem Leistungsmesser.</p>
-                        ),
-                      hinweis: "Nur Fahrten mit Leistungsmesser, Zonen nach Coggan aus deiner FTP.",
-                    }
-                  : undefined
-              }
-              pace={{
-                gruppen: paceGruppen,
-                // Zwei verschiedene Gruende fuer dasselbe leere Bild — und sie
-                // verlangen Verschiedenes vom Athleten.
-                leer: schwellenpace ? "Noch kein Lauf mit Tempo in diesem Zeitraum." : "Ohne Schwellenpace gibt es keine Pace-Zonen — oben unter „Schwellen und Zonen“ eintragen, oder sie kommt mit dem nächsten Garmin-Sync.",
-                hinweis: "Nur Läufe. Die Pace ist nicht höhenkorrigiert — eine Runde bergauf zählt langsamer, als sie sich angefühlt hat.",
-              }}
-            />
-          </Abschnitt>
-
-          {/* ── LEISTUNG ───────────────────────────────────────────────── */}
-          <Kapitel titel="Leistung" satz="Wird es schneller bei gleichem Puls? Das ist die Frage, die diese Bilder beantworten." />
-
-          {/* Untereinander statt nebeneinander — die Bilder brauchen die
-              Breite, damit die kleinen Zahlen lesbar sind. */}
-          <div className="space-y-8">
-            <Abschnitt id="tempo-titel" titel="Tempo-Trend" meta={zeitraumText}>
-              <Reiter
-                label="Sportart"
-                reiter={tempoArten.map((d) => {
-                  const r = tempoReihe(d);
-                  const t = TEMPO_TEXT[d];
-                  const format = d === "lauf" ? ("pace" as const) : ("eine" as const);
-                  return {
-                    name: NAME[d],
-                    inhalt: (
-                      <Zeitreihe
-                        tage={r.tage}
-                        serien={[
-                          { name: t.name, werte: r.werte, art: "punkte", farbe: "brand", format, markerWert: true },
-                          { name: "Trend", werte: r.glatt, art: "linie", farbe: "brand", glatt: true, format },
-                        ]}
-                        links={{ format, einheit: t.einheit }}
-                        detail={r.detail}
-                        beschreibung={t.reihe}
-                        hoehe={300}
-                        leer={t.leer}
-                      />
-                    ),
-                  };
-                })}
-              />
-              <p className="mt-2 text-[12px] text-faint">Jeder Punkt ist eine Einheit, die Linie ein gleitender Schnitt über fünf. Das Tempo allein sagt wenig — der Puls dazu steht rechts.</p>
-            </Abschnitt>
-            <Abschnitt id="oekonomie-titel" titel="Aerobe Ökonomie" meta={zeitraumText}>
-              <Reiter
-                label="Sportart"
-                reiter={tempoArten.map((d) => ({
-                  name: NAME[d],
-                  inhalt:
-                    d === "lauf" ? (
-                      <Streu punkte={streu(d)} xLabel="Ø Puls" yLabel="Pace" xEinheit="bpm" yEinheit="min/km" xFormat="zahl" yFormat="pace" yUmgekehrt beschreibung={TEMPO_TEXT[d].streu} />
-                    ) : (
-                      <Streu punkte={streu(d)} xLabel="Ø Puls" yLabel="km/h" xEinheit="bpm" yEinheit="km/h" xFormat="zahl" yFormat="eine" beschreibung={TEMPO_TEXT[d].streu} />
-                    ),
-                }))}
-              />
-              <p className="mt-2 text-[12px] text-faint">Wandern die Punkte mit der Zeit nach links oben (schneller bei weniger Puls), wird die Grundlage besser.</p>
-              {vo2Pruefhinweis ? <p className="mt-2 text-[12px] text-amber-700 dark:text-amber-400">{vo2Pruefhinweis}</p> : null}
-            </Abschnitt>
-            {/* Fuer wen Rad zuerst kommt, steht die Leistung auf dem Rad vor der
-                Laufprognose (5 km bis Marathon gibt es nur fuers Laufen). */}
-            {radZuerst ? (
-              <>
-                {radLeistungAbschnitt}
-                {prognoseAbschnitt}
-              </>
-            ) : (
-              <>
-                {prognoseAbschnitt}
-                {radLeistungAbschnitt}
-              </>
-            )}
-          </div>
-
-          {/* ── ERHOLUNG ───────────────────────────────────────────────── */}
-          <Kapitel titel="Erholung" satz="Die Nacht entscheidet, was der nächste Tag hergibt. Jede Kurve trägt ihre Quelle — bei mehreren Geräten kann sie je Feld eine andere sein." />
-
-          <div className="space-y-8">
-            <Abschnitt id="wellness-titel" titel="Nacht für Nacht" meta={zeitraumText}>
-              <Reiter
-                label="Messwert"
-                reiter={[
-                  {
-                    name: "HRV",
-                    hinweis: quellenText("hrv") || undefined,
-                    inhalt: (
-                      <Zeitreihe
-                        tage={gTage}
-                        serien={[
-                          { name: "HRV", werte: hrv, art: "punkte", farbe: "brand", format: "zahl", markerWert: true },
-                          { name: "7-Tage-Schnitt", werte: glaetten(hrv, 7), art: "linie", farbe: "brand", glatt: true, format: "zahl" },
-                        ]}
-                        links={{ einheit: "ms" }}
-                        detail={erholungDetail}
-                        beschreibung="HRV je Nacht"
-                        hoehe={300}
-                        leer="Dein Gerät liefert keine HRV."
-                      />
-                    ),
-                  },
-                  {
-                    name: "Schlaf",
-                    hinweis: quellenText("sleepHours") || undefined,
-                    inhalt: (
-                      <>
-                        <Zeitreihe
-                          tage={gTage}
-                          serien={[
-                            { name: "Tiefschlaf", kurz: "Tief", werte: phasen.tief, art: "balken", farbe: "brand", stapel: "nacht", format: "eine", markerWert: true },
-                            { name: "REM", werte: phasen.rem, art: "balken", farbe: "sky", stapel: "nacht", format: "eine", markerWert: true },
-                            { name: "Leichtschlaf", kurz: "Leicht", werte: phasen.leicht, art: "balken", farbe: "brandLeicht", stapel: "nacht", format: "eine", markerWert: true },
-                            { name: "Wach", werte: phasen.wach, art: "balken", farbe: "tick", stapel: "nacht", format: "eine", markerWert: true },
-                            { name: "Schlaf ohne Phasen", kurz: "Schlaf", werte: phasen.ohne, art: "balken", farbe: "brandLeicht", stapel: "nacht", format: "eine", markerWert: true },
-                            { name: "7-Tage-Schnitt", kurz: "Schnitt", werte: glaetten(schlaf, 7), art: "linie", farbe: "ink", glatt: true, format: "eine", markerWert: true },
-                          ]}
-                          links={{ min: 0, einheit: "h", format: "eine" }}
-                          linien={[{ wert: 7.5, label: "7.5 h", farbe: "muted" }]}
-                          detail={erholungDetail}
-                          beschreibung="Schlafdauer je Nacht, nach Phasen"
-                          hoehe={300}
-                          leer="Noch keine Nacht aufgezeichnet."
-                        />
-                        <Legende
-                          eintraege={[
-                            { farbe: "brand", label: "Tief", art: "balken" },
-                            { farbe: "sky", label: "REM", art: "balken" },
-                            { farbe: "brandLeicht", label: "Leicht", art: "balken" },
-                            { farbe: "tick", label: "Wach", art: "balken" },
-                            { farbe: "ink", label: "7-Tage-Schnitt" },
-                          ]}
-                        />
-                      </>
-                    ),
-                  },
-                  {
-                    name: "Ruhepuls",
-                    hinweis: quellenText("restingHr") || undefined,
-                    inhalt: (
-                      <Zeitreihe
-                        tage={gTage}
-                        serien={[
-                          { name: "Ruhepuls", werte: ruhepuls, art: "punkte", farbe: "rose", format: "zahl", markerWert: true },
-                          { name: "7-Tage-Schnitt", werte: glaetten(ruhepuls, 7), art: "linie", farbe: "rose", glatt: true, format: "zahl" },
-                        ]}
-                        links={{ einheit: "bpm" }}
-                        detail={erholungDetail}
-                        beschreibung="Ruhepuls je Tag"
-                        hoehe={300}
-                        leer="Noch kein Ruhepuls aufgezeichnet."
-                      />
-                    ),
-                  },
-                ]}
-              />
-            </Abschnitt>
-            <Abschnitt id="bereitschaft-titel" titel="Bereitschaft im Verlauf" meta={zeitraumText}>
+  const nachtAbschnitt = (
+    <Abschnitt id="wellness-titel" titel="Nacht für Nacht" meta={zeitraumText} info={ERKLAERUNG.nachtFuerNacht()}>
+      <Reiter
+        label="Messwert"
+        reiter={[
+          {
+            name: "HRV",
+            hinweis: quellenText("hrv") || undefined,
+            inhalt: (
               <Zeitreihe
-                tage={bereitschaftTage}
+                tage={gTage}
                 serien={[
-                  ...(hatUhrBereitschaft
-                    ? [
-                        { name: "Uhr", werte: uhrBereitschaft, art: "linie" as const, farbe: "brand" as const, format: "zahl" as const },
-                        { name: "Uhr (Punkte)", kurz: "Uhr", werte: uhrBereitschaft, art: "punkte" as const, farbe: "brand" as const, format: "zahl" as const, markerWert: true },
-                      ]
-                    : []),
-                  { name: "Abweichung von der Norm", kurz: "Norm", werte: eigeneBereitschaft, art: "linie", farbe: "ink", gestrichelt: true, glatt: true, format: "zahl", markerWert: true },
+                  { name: "HRV", werte: hrv, art: "punkte", farbe: "brand", format: "zahl", markerWert: true },
+                  { name: "7-Tage-Schnitt", werte: glaetten(hrv, 7), art: "linie", farbe: "brand", glatt: true, format: "zahl" },
                 ]}
-                links={{ min: 0, max: 100, einheit: "von 100" }}
-                baender={[
-                  { von: 70, bis: 100, farbe: "brand", label: "bereit" },
-                  { von: 40, bis: 70, farbe: "amber", label: "mittel" },
-                  { von: 0, bis: 40, farbe: "rose", label: "erholen" },
-                ]}
-                detail={bereitschaftDetail}
-                beschreibung="Trainingsbereitschaft je Tag"
+                links={{ einheit: "ms" }}
+                detail={erholungDetail}
+                beschreibung="HRV je Nacht"
                 hoehe={300}
-                leer="Noch kein Wert."
+                leer="Dein Gerät liefert keine HRV."
               />
-              <Legende
-                eintraege={[
-                  ...(hatUhrBereitschaft ? [{ farbe: "brand" as const, label: "Training Readiness deiner Uhr" }] : []),
-                  { farbe: "ink", label: "Abweichung von deiner Norm (unsere Rechnung)", art: "gestrichelt" },
-                ]}
-              />
-              <p className="mt-2 text-[12px] text-faint">
-                {hatUhrBereitschaft
-                  ? "Zwei Skalen: die Uhr rechnet last-getrieben und fällt nach einer harten Einheit, unsere Rechnung misst die Abweichung von deiner Norm — deshalb nebeneinander, nicht übereinander."
-                  : "Deine Uhr liefert keine eigene Training Readiness; die Kurve ist unsere Rechnung aus HRV, Ruhepuls und Schlaf gegen deine Norm."}
-              </p>
-            </Abschnitt>
-          </div>
-
-          {/* ── KOERPER UND ERNAEHRUNG ─────────────────────────────────── */}
-          <Kapitel titel="Körper und Ernährung" />
-
-          <div className="space-y-8">
-            <Abschnitt id="gewicht-titel" titel="Gewicht" info={ERKLAERUNG.gewichtTrend()} meta={koerperAus ? undefined : [gewichtSpanneText, gewichtQuellen.length ? `von ${gewichtQuellen.join(" und ")}` : null].filter(Boolean).join(" · ")}>
-              {koerperAus ? (
-                <p className="text-[13px] text-muted">{KOERPERKOMPOSITION_HINWEIS}</p>
-              ) : (
-                <>
+            ),
+          },
+          {
+            name: "Schlaf",
+            hinweis: quellenText("sleepHours") || undefined,
+            inhalt: (
+              <>
+                <Zeitreihe
+                  tage={gTage}
+                  serien={[
+                    { name: "Tiefschlaf", kurz: "Tief", werte: phasen.tief, art: "balken", farbe: "brand", stapel: "nacht", format: "eine", markerWert: true },
+                    { name: "REM", werte: phasen.rem, art: "balken", farbe: "sky", stapel: "nacht", format: "eine", markerWert: true },
+                    { name: "Leichtschlaf", kurz: "Leicht", werte: phasen.leicht, art: "balken", farbe: "brandLeicht", stapel: "nacht", format: "eine", markerWert: true },
+                    { name: "Wach", werte: phasen.wach, art: "balken", farbe: "tick", stapel: "nacht", format: "eine", markerWert: true },
+                    { name: "Schlaf ohne Phasen", kurz: "Schlaf", werte: phasen.ohne, art: "balken", farbe: "brandLeicht", stapel: "nacht", format: "eine", markerWert: true },
+                    { name: "7-Tage-Schnitt", kurz: "Schnitt", werte: glaetten(schlaf, 7), art: "linie", farbe: "ink", glatt: true, format: "eine", markerWert: true },
+                  ]}
+                  links={{ min: 0, einheit: "h", format: "eine" }}
+                  linien={[{ wert: 7.5, label: "7.5 h", farbe: "muted" }]}
+                  detail={erholungDetail}
+                  beschreibung="Schlafdauer je Nacht, nach Phasen"
+                  hoehe={300}
+                  leer="Noch keine Nacht aufgezeichnet."
+                />
+                <Legende
+                  eintraege={[
+                    { farbe: "brand", label: "Tief", art: "balken" },
+                    { farbe: "sky", label: "REM", art: "balken" },
+                    { farbe: "brandLeicht", label: "Leicht", art: "balken" },
+                    { farbe: "tick", label: "Wach", art: "balken" },
+                    { farbe: "ink", label: "7-Tage-Schnitt" },
+                  ]}
+                />
+              </>
+            ),
+          },
+          {
+            name: "Ruhepuls",
+            hinweis: quellenText("restingHr") || undefined,
+            inhalt: (
               <Zeitreihe
-                tage={gewichte.map((h) => h.date)}
+                tage={gTage}
                 serien={[
-                  { name: "Gewicht", werte: gewichtWerte, art: "punkte", farbe: "muted", format: "eine", markerWert: true },
-                  { name: "Trend", werte: gewichtTrend, art: "linie", farbe: "brand", glatt: true, format: "eine" },
+                  { name: "Ruhepuls", werte: ruhepuls, art: "punkte", farbe: "rose", format: "zahl", markerWert: true },
+                  { name: "7-Tage-Schnitt", werte: glaetten(ruhepuls, 7), art: "linie", farbe: "rose", glatt: true, format: "zahl" },
                 ]}
-                links={{ einheit: "kg", format: "eine" }}
-                detail={gewichte.map((h, i) => `${formatWert(h.weightKg, "eine")} kg${gewichtTrend[i] != null ? ` · Trend ${formatWert(gewichtTrend[i], "eine")} kg` : ""} · ${h.herkunft?.weightKg?.quelle ?? h.source}`)}
-                beschreibung="Gewicht je Messung"
-                hoehe={260}
-                leer="Noch kein Gewicht. Eine Waage über Apple Health, Garmin oder Polar — oder dem Coach im Chat sagen."
+                links={{ einheit: "bpm" }}
+                detail={erholungDetail}
+                beschreibung="Ruhepuls je Tag"
+                hoehe={300}
+                leer="Noch kein Ruhepuls aufgezeichnet."
               />
-              {gewichtWerte.length >= 2 ? (
-                <p className="mt-2 text-[12px] text-muted">
-                  {(() => {
-                    const d = gewichtWerte[gewichtWerte.length - 1] - gewichtWerte[0];
-                    return `${d > 0 ? "+" : ""}${d.toFixed(1)} kg seit ${datumPunkt(gewichte[0].date)} · ${gewichtWerte.length} Messungen`;
-                  })()}
-                </p>
-              ) : null}
-                </>
-              )}
-            </Abschnitt>
-            <Abschnitt id="ernaehrung-titel" titel="Ernährung" meta="letzte 7 Tage · aus deinen Einträgen">
-              <Ernaehrung tage={nutritionTage} ziel={ziel} gewichtKg={gewichtZeile?.weightKg ?? null} />
-            </Abschnitt>
-          </div>
+            ),
+          },
+        ]}
+      />
+    </Abschnitt>
+  );
 
-          {/* ── GARMIN ─────────────────────────────────────────────────── */}
-          <Kapitel titel="Was deine Uhr selbst rechnet" satz="Garmins eigene Kennzahlen, unverändert. Sie sind anders skaliert als unsere — deshalb ein eigener Block." />
-          <GarminPanel
-            snapshot={garmin}
-            heute={todayIso}
-            stand={garminRow?.fetchedAt ?? null}
-            zeitzone={profile.timezone}
-            pruefhinweis={vo2Pruefhinweis}
-            alternativ={{ vo2max: vo2maxAusMetrics(healthDays), schritte: schritteHeute(null, todayIso, healthDays) }}
-            ohneGewicht={koerperAus}
-            reihenfolge={reihenfolge}
+  const bereitschaftAbschnitt = (
+    <Abschnitt id="bereitschaft-titel" titel="Bereitschaft im Verlauf" meta={zeitraumText} info={ERKLAERUNG.bereitschaftVerlauf({ mitUhr: hatUhrBereitschaft })}>
+      <Zeitreihe
+        tage={bereitschaftTage}
+        serien={[
+          ...(hatUhrBereitschaft
+            ? [
+                { name: "Uhr", werte: uhrBereitschaft, art: "linie" as const, farbe: "brand" as const, format: "zahl" as const },
+                { name: "Uhr (Punkte)", kurz: "Uhr", werte: uhrBereitschaft, art: "punkte" as const, farbe: "brand" as const, format: "zahl" as const, markerWert: true },
+              ]
+            : []),
+          { name: "Abweichung von der Norm", kurz: "Norm", werte: eigeneBereitschaft, art: "linie", farbe: "ink", gestrichelt: true, glatt: true, format: "zahl", markerWert: true },
+        ]}
+        links={{ min: 0, max: 100, einheit: "von 100" }}
+        baender={[
+          { von: 70, bis: 100, farbe: "brand", label: "bereit" },
+          { von: 40, bis: 70, farbe: "amber", label: "mittel" },
+          { von: 0, bis: 40, farbe: "rose", label: "erholen" },
+        ]}
+        detail={bereitschaftDetail}
+        beschreibung="Trainingsbereitschaft je Tag"
+        hoehe={300}
+        leer="Noch kein Wert."
+      />
+      <Legende
+        eintraege={[
+          ...(hatUhrBereitschaft ? [{ farbe: "brand" as const, label: "Training Readiness deiner Uhr" }] : []),
+          { farbe: "ink", label: "Abweichung von deiner Norm (unsere Rechnung)", art: "gestrichelt" },
+        ]}
+      />
+    </Abschnitt>
+  );
+
+  const gewichtAbschnitt = (
+    <Abschnitt id="gewicht-titel" titel="Gewicht" meta={koerperAus ? undefined : [gewichtSpanneText, gewichtQuellen.length ? `von ${gewichtQuellen.join(" und ")}` : null].filter(Boolean).join(" · ")} info={ERKLAERUNG.gewichtTrend()}>
+      {koerperAus ? (
+        <p className="text-[13px] text-muted">{KOERPERKOMPOSITION_HINWEIS}</p>
+      ) : (
+        <>
+          <Zeitreihe
+            tage={gewichte.map((h) => h.date)}
+            serien={[
+              { name: "Gewicht", werte: gewichtWerte, art: "punkte", farbe: "muted", format: "eine", markerWert: true },
+              { name: "Trend", werte: gewichtTrend, art: "linie", farbe: "brand", glatt: true, format: "eine" },
+            ]}
+            links={{ einheit: "kg", format: "eine" }}
+            detail={gewichte.map((h, i) => `${formatWert(h.weightKg, "eine")} kg${gewichtTrend[i] != null ? ` · Trend ${formatWert(gewichtTrend[i], "eine")} kg` : ""} · ${h.herkunft?.weightKg?.quelle ?? h.source}`)}
+            beschreibung="Gewicht je Messung"
+            hoehe={260}
+            leer="Noch kein Gewicht. Eine Waage über Apple Health, Garmin oder Polar — oder dem Coach im Chat sagen."
           />
+          {gewichtWerte.length >= 2 ? (
+            <p className="mt-2 text-[12px] text-muted">
+              {(() => {
+                const d = gewichtWerte[gewichtWerte.length - 1] - gewichtWerte[0];
+                return `${d > 0 ? "+" : ""}${d.toFixed(1)} kg seit ${datumPunkt(gewichte[0].date)} · ${gewichtWerte.length} Messungen`;
+              })()}
+            </p>
+          ) : null}
+        </>
+      )}
+    </Abschnitt>
+  );
 
-          {/* ── EINHEITEN ──────────────────────────────────────────────── */}
-          <Abschnitt id="einheiten-titel" titel="Die Einheiten" meta={`${imFenster.length} ${zeitraumText}`} satz="Jede reale Einheit einmal — liefern zwei Geräte dieselbe, sind sie zusammengeführt und lassen sich hier trennen.">
-            <ActivityLogPanel groups={duplicateGroups} />
-          </Abschnitt>
+  const ernaehrungAbschnitt = (
+    <Abschnitt id="ernaehrung-titel" titel="Ernährung" meta="letzte 7 Tage · aus deinen Einträgen">
+      <Ernaehrung tage={nutritionTage} ziel={ziel} gewichtKg={gewichtZeile?.weightKg ?? null} />
+    </Abschnitt>
+  );
+
+  const uhrTeil = (
+    <GarminPanel
+      snapshot={garmin}
+      heute={todayIso}
+      stand={garminRow?.fetchedAt ?? null}
+      zeitzone={profile.timezone}
+      pruefhinweis={vo2Pruefhinweis}
+      alternativ={{ vo2max: vo2maxAusMetrics(healthDays), schritte: schritteHeute(null, todayIso, healthDays) }}
+      ohneGewicht={koerperAus}
+      info={ERKLAERUNG.uhrBlock()}
+      reihenfolge={reihenfolge}
+    />
+  );
+
+  const einheitenAbschnitt = (
+    <Abschnitt id="einheiten-titel" titel="Die Einheiten" meta={`${imFenster.length} ${zeitraumText}`} info={ERKLAERUNG.einheitenListe()}>
+      <ActivityLogPanel groups={duplicateGroups} />
+    </Abschnitt>
+  );
+
+  const leer = (
+    <p className="rounded-[10px] border border-dashed border-hairline px-4 py-6 text-[13.5px] text-muted">
+      Noch keine Trainings- oder Gesundheitsdaten.{" "}
+      <Link href="/verbindungen" className="text-brand underline underline-offset-2">
+        Gerät verbinden
+      </Link>
+      , dann füllt sich diese Seite von selbst.
+    </p>
+  );
+
+  // ── Die Seite: oben der Stand von heute, darunter die Kapitel als Reiter ──
+  // Seit dem 06.11.2026 (Fynn: „sehr sehr unübersichtlich … dass sich leute
+  // auch getrauen dort zu schauen“; aus drei Entwuerfen die Reiter gewaehlt).
+  // Vorher standen alle 15 Abschnitte untereinander, rund 11'600 px. Nichts
+  // davon ist weggefallen: jedes Kapitel bleibt im DOM, nur eines ist sichtbar.
+  const kapitelInhalt: Record<AnalyseKapitelId, ReactNode> = {
+    belastung: (
+      <>
+        {lastAbschnitt}
+        {wochenAbschnitt}
+      </>
+    ),
+    // Die Schwellenwerte direkt unter der Zeit in den Zonen — dort, wo man
+    // die Zonen braucht (Entscheid vom 06.11.2026). Offen, nicht eingeklappt
+    // (21.09.2026: „die Schwellenwerte sollen ersichtlich sein, nicht in einem
+    // eingeklappten Untermenue“).
+    intensitaet: (
+      <>
+        {zonenVerteilungAbschnitt}
+        {schwellenAbschnitt}
+      </>
+    ),
+    leistung: leistungTeil,
+    erholung: (
+      <>
+        {nachtAbschnitt}
+        {bereitschaftAbschnitt}
+      </>
+    ),
+    koerper: (
+      <>
+        {gewichtAbschnitt}
+        {ernaehrungAbschnitt}
+      </>
+    ),
+    uhr: uhrTeil,
+    einheiten: einheitenAbschnitt,
+  };
+
+  return (
+    <div className="mx-auto w-full max-w-[112rem] space-y-8">
+      {kopf}
+      {leerSeite ? (
+        leer
+      ) : (
+        <>
+          {kennzahlenAbschnitt}
+          {heuteAbschnitt}
+          <KapitelReiter
+            start={kapitelAusAdresse(sp.teil)}
+            wochen={wochen}
+            zeitraumInfo={ERKLAERUNG.zeitraum()}
+            kapitel={ANALYSE_KAPITEL.map((k) => ({ id: k.id, name: k.name, frage: kapitelFrage(k.id, profile.level), inhalt: kapitelInhalt[k.id] }))}
+          />
         </>
       )}
     </div>

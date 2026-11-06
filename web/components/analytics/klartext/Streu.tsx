@@ -241,7 +241,22 @@ export default function Streu({
         {formatWert(a.y, yFormat)} {yEinheit} bei {formatWert(a.x, xFormat)} {xEinheit}
         {fest ? <span className="ml-1.5 text-faint">· festgehalten, nochmals antippen</span> : null}
       </p>
-      <p className="mt-1 text-[11.5px] text-faint">Dunkel = neuere Einheit, blass = ältere. Die gestrichelte Linie ist die Richtung über alle Punkte.</p>
+      {/* Als Legende statt als Satz (06.11.2026): die Erklaerung, wie man die
+          Wolke liest, steht im "i" des Abschnitts (ERKLAERUNG.oekonomie). */}
+      <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-[11.5px] text-muted">
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-brand" />
+          neuere Einheit
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="inline-block h-2 w-2 rounded-full bg-brand opacity-35" />
+          ältere
+        </span>
+        <span className="flex items-center gap-1.5">
+          <span aria-hidden="true" className="inline-block w-4 border-t-2 border-dashed border-muted" />
+          Richtung
+        </span>
+      </p>
       <div className="sr-only">
         <table>
           <caption>{beschreibung}</caption>
