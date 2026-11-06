@@ -516,17 +516,38 @@ body {
 /* ════════════════════════════════════════════════════════════════════════
    VORDERSEITE · Chlauslauf (04.11.2026, aus drei Entwürfen «B», Foto B3)
    Oben ein Lauf-Foto (druck/bilder/QUELLEN.md), unten Signalrot; das ii
-   steht über beidem. «30 Tage gratis» steht nur im Kleber, unten der Code.
-   Fynn: sportliches Lauf-Foto, Personal Coaching gross, Logo freistehend.
+   steht über beidem. «30 Tage gratis» steht nur im Kleber, der Code nur auf
+   der Rückseite. Fynn: sportliches Lauf-Foto, Personal Coaching gross, Logo
+   freistehend; am 06.11. das Rot nur so hoch wie der Text („unten dran hats
+   praktisch nichts mehr … abschneiden“), die Adresse oben.
    ════════════════════════════════════════════════════════════════════════ */
 
+/* Das Foto reicht bis kurz über den Text: der Textblock steht unten am Rand
+   (wie seitlich 11 mm), Etikett, Schlagzeile und Satz sind zusammen rund
+   61 mm hoch, darüber 7 mm Rot. Wird der Text höher, rückt diese Grenze mit
+   (render.mjs meldet Text auf dem Foto als zu wenig Kontrast). */
 .chlaus .foto {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
-  height: calc(var(--beschnitt) + 104mm);
+  height: calc(var(--beschnitt) + 131mm);
   overflow: hidden;
+}
+/* Oben ein dunkler Verlauf, rechts oben stärker, wie eine Vignette: dort
+   ist das Foto hell (Himmel zwischen den Bäumen), und dort steht die
+   Adresse in Weiss. Am 06.11. gemessen ohne die Ecke: 2.6:1 hinter der
+   Adresse, das Logo links 7.3:1. Der Läufer in der Mitte bleibt hell. */
+.chlaus .foto::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(var(--beschnitt) + 60mm);
+  background:
+    radial-gradient(70mm 44mm at 100% 0%, rgba(26, 15, 14, 0.82) 0%, rgba(26, 15, 14, 0.72) 45%, rgba(26, 15, 14, 0) 100%),
+    linear-gradient(to bottom, rgba(26, 15, 14, 0.5), rgba(26, 15, 14, 0) 55%);
 }
 .chlaus .foto img {
   display: block;
@@ -549,17 +570,33 @@ body {
   width: 150mm;
   height: 150mm;
   left: calc(var(--beschnitt) + 46mm);
-  top: calc(var(--beschnitt) + 52mm);
+  /* So weit über der Fotogrenze wie seit dem 04.11.: 52 mm über 104 mm. */
+  top: calc(var(--beschnitt) + 79mm);
 }
 .chlaus .grosses-ii path {
   fill: #ffffff;
+}
+/* Die Adresse oben rechts, auf der Mitte des Logos (Fynn, 06.11.2026:
+   „‚sniixx.com‘ noch irgend wo oben hin tun“). */
+.chlaus .adresse {
+  position: absolute;
+  right: var(--innen);
+  top: var(--innen);
+  height: 7.2mm;
+  display: flex;
+  align-items: center;
+  font-size: 12pt;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #ffffff;
 }
 /* Der Kleber: gedreht wie aufgeklebt. render.mjs misst die Zeilen eines
    gedrehten Klebers nicht gegeneinander (achsenparallele Kästen). */
 .chlaus .kleber {
   position: absolute;
   left: calc(var(--beschnitt) + 103mm);
-  top: calc(var(--beschnitt) + 12mm);
+  /* Unter der Adresse, rechts neben dem Läufer. */
+  top: calc(var(--beschnitt) + 27mm);
   width: 33mm;
   height: 33mm;
   border-radius: 50%;
@@ -586,7 +623,7 @@ body {
 .chlaus .text {
   position: absolute;
   left: var(--innen);
-  top: calc(var(--beschnitt) + 111mm);
+  bottom: var(--innen);
   width: 84mm;
 }
 .chlaus .etikett {
@@ -614,39 +651,6 @@ body {
   line-height: 1.12;
   letter-spacing: -0.012em;
   color: var(--russ);
-}
-/* Unten der Code statt eines zweiten «30 Tage gratis». */
-.chlaus .code {
-  position: absolute;
-  left: var(--innen);
-  bottom: var(--innen);
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2.4mm;
-  color: #ffffff;
-}
-.chlaus .code-zeile {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 2.2mm;
-  padding: 2mm 3.2mm 1.8mm;
-  border-radius: 2.6mm;
-  background: #ffffff;
-  color: var(--signalrot);
-}
-.chlaus .code-zeile small {
-  font-size: 8pt;
-  font-weight: 600;
-  color: var(--tinte);
-}
-.chlaus .code-zeile strong {
-  font-size: 13pt;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-}
-.chlaus .adresse {
-  color: #ffffff;
 }
 
 /* ════════════════════════════════════════════════════════════════════════
@@ -726,13 +730,15 @@ body {
   color: var(--grau);
   text-wrap: pretty;
 }
-/* Das Handy wie auf der Social-Run-Vorderseite, kleiner. */
+/* Das Handy wie auf der Social-Run-Vorderseite, kleiner. Seit dem 06.11.
+   46 statt 50 mm breit (etwa das Format heutiger Handys): rechts davon
+   braucht der grössere QR-Code Platz neben dem Code. */
 .chlaus-hinten .handy {
   position: absolute;
   z-index: 2;
   left: var(--innen);
   top: calc(var(--beschnitt) + 97mm);
-  width: 50mm;
+  width: 46mm;
   height: 100mm;
   padding: 1.7mm;
   border-radius: 7.6mm;
@@ -759,7 +765,7 @@ body {
 }
 .chlaus-hinten .mehr {
   position: absolute;
-  left: calc(var(--beschnitt) + 69mm);
+  left: calc(var(--beschnitt) + 63mm);
   right: var(--innen);
   top: calc(var(--beschnitt) + 97mm);
   list-style: none;
@@ -797,11 +803,11 @@ body {
 .chlaus-hinten .angebot {
   position: absolute;
   z-index: 3;
-  left: calc(var(--beschnitt) + 69mm);
+  left: calc(var(--beschnitt) + 63mm);
   right: var(--innen);
   bottom: var(--innen);
   display: grid;
-  grid-template-columns: 1fr 28mm;
+  grid-template-columns: 1fr 33mm;
   column-gap: 4mm;
   row-gap: 3mm;
   align-items: end;
@@ -824,6 +830,15 @@ body {
   font-weight: 600;
   white-space: nowrap;
 }
+/* Neben dem QR-Code: der Code an seiner Oberkante, Adresse und Mail an
+   seiner Unterkante. */
+.chlaus-hinten .code-spalte {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+}
 .chlaus-hinten .aktionscode {
   display: inline-block;
   padding: 1.6mm 2.4mm 1.4mm;
@@ -832,13 +847,9 @@ body {
   color: var(--signalrot);
   font-size: 12pt;
   font-weight: 800;
-  letter-spacing: 0.08em;
-}
-.chlaus-hinten .gueltig {
-  display: block;
-  margin-top: 1.8mm;
-  font-size: 7pt;
-  line-height: 1.35;
+  /* 0.08 em wie das Etikett vorne wäre 0.9 mm breiter als die Spalte neben
+     dem 33-mm-QR-Code. */
+  letter-spacing: 0.06em;
 }
 .chlaus-hinten .kontaktzeile {
   margin-top: 3.4mm;
@@ -850,9 +861,10 @@ body {
   font-size: 11pt;
   font-weight: 800;
 }
+/* 33 statt 28 mm (Fynn, 06.11.2026: „qr code etwas grösser“). */
 .chlaus-hinten .angebot .qr {
-  width: 28mm;
-  height: 28mm;
+  width: 33mm;
+  height: 33mm;
   border-radius: 1.8mm;
   overflow: hidden;
   background: #ffffff;

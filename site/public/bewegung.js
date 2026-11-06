@@ -18,8 +18,9 @@
   Bei prefers-reduced-motion bleibt das Einblenden (globals.css macht daraus
   ein blosses Ueberblenden), das Zaehlen entfaellt.
 
-  4. Reicht Kampagnen-Parameter (utm_*, Klick-IDs der Werbeplattformen) und
-     den Host der verweisenden Seite an jeden Knopf in die App weiter
+  4. Reicht Kampagnen-Parameter (utm_*, Klick-IDs der Werbeplattformen), den
+     Code eines Flyers (einladung) und den Host der verweisenden Seite an
+     jeden Knopf in die App weiter
      (AUFTRAG-MARKETING-AGENTUR.md, Abschnitt 7). Kein Cookie, kein Dritter:
      gemerkt fuer den Tab in sessionStorage, damit es auch nach einem Klick
      auf /preise noch da ist. Die App liest es in proxy.ts. Die Liste ist
@@ -48,6 +49,9 @@
       var w = q.get(n);
       if (w) teile.push(n + "=" + encodeURIComponent(w.slice(0, 200)));
     });
+    // /login traegt ihn ins Feld (web/lib/aktionscodes.ts)
+    var c = (q.get("einladung") || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 40);
+    if (c) teile.push("einladung=" + c);
     var von = "";
     try {
       von = d.referrer ? new URL(d.referrer).hostname : "";

@@ -48,6 +48,7 @@ import jsQR from "jsqr";
 import { chromium } from "playwright";
 import { PNG } from "pngjs";
 import QRCode from "qrcode";
+import { qrZiel as qrAdresseFuer } from "./qrZiel.mjs";
 
 // Die Module der Website sind TypeScript ohne "type": "module" — Node liest sie
 // trotzdem, meldet das aber bei jedem Import. Die Meldung sagt hier nichts.
@@ -157,11 +158,11 @@ const USP_HTML = uspPunkte
 
 // ── 3. QR-Code mit Kampagnen-Angaben (web/lib/marketing/herkunft.ts) ──────
 //
-// utm_source=runclub legt die Anmeldung in den Kanal „Runclub/Verein“
-// (kanalAusKontakt: /runclub|verein|club/ in der Quelle). Mit "flyer" als
-// Quelle stünde sie unter „Verweis“ — wie ein Link von einer fremden Website.
-// Die Kampagne steht in marketing_herkunft.kampagne (je Verteilort mit --ort).
-// Nur, wenn die Person auf der Website nicht „Nicht merken“ gewählt hat.
+// Die Adresse baut qrZiel.mjs: immer die Website, Quelle „runclub“, damit die
+// Anmeldung im Kanal „Runclub/Verein“ landet. Die Kampagne steht in
+// marketing_herkunft.kampagne (je Verteilort mit --ort) — nur, wenn die Person
+// auf der Website nicht „Nicht merken“ gewählt hat. Einen Aktionscode reicht
+// die Website ebenso weiter (site/public/bewegung.js, Punkt 4).
 
 // Der Verteilort kommt aus entwuerfe.json ("ort", z. B. die Chlauslauf-Ausgabe)
 // oder für alle aus --ort; ohne beides heisst die Kampagne flyer-a5.
@@ -173,33 +174,14 @@ const { kontaktAus, kanalAusKontakt } = await import(pathToFileURL(path.join(WEB
 // das die Registrierung nicht kennt.
 const { aktionscodeLage, gueltigBisText } = await import(pathToFileURL(path.join(WEB, "lib/aktionscodes.ts")).href);
 const QR_RUHEZONE = 4; // Module, wie die Norm sie verlangt
-// Die App läuft seit dem Wechsel (09.10.2026) unter app.sniixx.com. Ein
-// gedruckter Code bleibt jahrelang stehen — darum fest und nicht aus einer
-// Umgebungsvariable, die am Rechner des Druckenden anders heissen kann.
-const APP_ADRESSE = "https://app.sniixx.com";
 
 /**
- * Adresse, Kanal und Zeichnung des QR-Codes für einen Verteilort. Mit einem
- * Aktionscode führt er direkt zur Registrierung, der Code steht dort schon im
- * Feld (/login?einladung=…, app/login/page.tsx); sonst auf die Website.
+ * Adresse, Kanal und Zeichnung des QR-Codes für einen Verteilort. Die Adresse
+ * kommt aus qrZiel.mjs: immer die Website, mit Aktionscode samt Code, den die
+ * Website an die Registrierung weiterreicht.
  */
 async function qrFuer(ort, aktion = null) {
-  if (ort !== undefined && !/^[a-z0-9-]{2,50}$/.test(ort)) throw new Error(`Ort „${ort}“: nur a-z, 0-9 und Bindestrich (z. B. social-run-bern)`);
-  const kampagne = ort ? `flyer-${ort}` : "flyer-a5";
-  let ziel;
-  if (aktion) {
-    if (aktion.kampagne.utm_campaign !== kampagne) {
-      throw new Error(`Aktionscode ${aktion.code} gehört zur Kampagne „${aktion.kampagne.utm_campaign}“, der Flyer zu „${kampagne}“ (web/lib/aktionscodes.ts, entwuerfe.json „ort“)`);
-    }
-    ziel = new URL(`${APP_ADRESSE}/login`);
-    ziel.searchParams.set("einladung", aktion.code);
-    for (const [k, v] of Object.entries(aktion.kampagne)) ziel.searchParams.set(k, v);
-  } else {
-    ziel = new URL("https://sniixx.com/");
-    ziel.searchParams.set("utm_source", "runclub");
-    ziel.searchParams.set("utm_medium", "flyer");
-    ziel.searchParams.set("utm_campaign", kampagne);
-  }
+  const ziel = qrAdresseFuer(ort, aktion);
   const adresse = ziel.href;
   const kanal = kanalAusKontakt(kontaktAus(ziel.searchParams, new Date()));
   if (kanal !== "runclub") throw new Error(`QR-Adresse landet im Kanal „${kanal}“ statt „runclub“ — web/lib/marketing/herkunft.ts geändert?`);
@@ -367,10 +349,15 @@ function messeSeite({ BESCHNITT_MM, SICHERHEIT_MM }) {
       }
     }
 
-    // Text gegen Sperrflächen: das grosse ii (genau, über die Pfade) und das Handy.
+    // Text gegen Sperrflächen: das grosse ii (genau, über die Pfade), das Handy
+    // und das Foto der Chlauslauf-Vorderseite. Schrift, die bewusst darauf
+    // steht, nennt die Fläche in data-auf (die Adresse und der Kleber auf dem
+    // Foto) — sonst rutscht ein längerer Slogan unbemerkt aufs Foto.
+    const darfAuf = (el, name) => (el.closest("[data-auf]")?.dataset.auf ?? "").split(/\s+/).includes(name);
     for (const sperre of seite.querySelectorAll("[data-sperre]")) {
       const formen = sperre.tagName.toLowerCase() === "svg" ? [...sperre.querySelectorAll("path")] : null;
-      for (const { text, box } of zeilen) {
+      for (const { el, text, box } of zeilen) {
+        if (darfAuf(el, sperre.dataset.sperre)) continue;
         let trifft = false;
         if (formen) {
           for (const f of formen) {
@@ -539,6 +526,9 @@ for (const e of entwuerfe) {
       for (const re of DOKUMENT_VERWEISE) if (re.test(text)) fehler.push(`${e.id}: Verweis auf die Trainingsgrundlagen ${re}`);
       if (/ß/.test(text)) fehler.push(`${e.id}: „ß“ — Schweizer Schreibweise ist „ss“`);
       if (/begleiter/i.test(text)) fehler.push(`${e.id}: „Begleiter“ — Suchwort ist „Trainingsplan“`);
+      // Der QR-Code bringt den Code nur mit, solange die Person auf der Website
+      // nicht „Nicht merken“ wählt (site/public/bewegung.js). Dann tippt sie ihn ab.
+      if (aktion && !m.texte.some((t) => t.text === aktion.code)) fehler.push(`${e.id}: der Code ${aktion.code} steht nirgends für sich auf dem Flyer — wer auf der Website „Nicht merken“ wählt, muss ihn abtippen`);
 
       if (!m.qr) fehler.push(`${e.id}: kein QR-Code auf der Rückseite`);
       else {
@@ -551,19 +541,20 @@ for (const e of entwuerfe) {
         });
         const gelesen = liesQr(bild);
         if (gelesen !== qrZiel.adresse) fehler.push(`${e.id}: QR-Code liest „${gelesen}“ statt „${qrZiel.adresse}“`);
-        // Unabhängig von qrFuer nachgerechnet: die Kampagne folgt dem Ort dieses Flyers.
-        let kampagne = null;
+        // Unabhängig von qrFuer nachgerechnet, am gelesenen Link.
+        let link = null;
         try {
-          kampagne = new URL(gelesen).searchParams.get("utm_campaign");
+          link = new URL(gelesen);
         } catch {}
+        // Jeder QR-Code führt auf die Website, nicht in die App (Fynn, 06.11.2026).
+        if (link?.origin !== "https://sniixx.com") fehler.push(`${e.id}: QR-Code führt auf „${link?.origin ?? gelesen}“ statt auf https://sniixx.com`);
+        // Die Kampagne folgt dem Ort dieses Flyers.
+        const kampagne = link?.searchParams.get("utm_campaign") ?? null;
         const sollKampagne = `flyer-${e.ort ?? ORT_ALLE ?? "a5"}`;
         if (kampagne !== sollKampagne) fehler.push(`${e.id}: QR-Kampagne „${kampagne}“ statt „${sollKampagne}“ (entwuerfe.json „ort“)`);
         // Mit Aktionscode: der Code im gelesenen Link ist der gedruckte.
         if (aktion) {
-          let mitgegeben = null;
-          try {
-            mitgegeben = new URL(gelesen).searchParams.get("einladung");
-          } catch {}
+          const mitgegeben = link?.searchParams.get("einladung") ?? null;
           if (mitgegeben !== aktion.code) fehler.push(`${e.id}: QR-Code bringt den Code „${mitgegeben}“ mit statt „${aktion.code}“`);
         }
         e.qr = { codeMm: Math.round(codeMm * 10) / 10, modulMm: Math.round(modulMm * 100) / 100, gelesen };

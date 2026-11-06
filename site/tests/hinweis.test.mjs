@@ -118,6 +118,32 @@ test("„Nicht merken“ gilt auch beim naechsten Besuch — kein Hinweis, nicht
   assert.equal(alt.links[0].href, LOGIN);
 });
 
+// Der QR-Code eines Flyers fuehrt auf die Website und traegt seinen
+// Aktionscode als einladung (druck/qrZiel.mjs). Die Website reicht ihn wie die
+// Kampagne an die Knoepfe in die App, /login traegt ihn ins Feld — sonst gaebe
+// der Scan nur die normale Probezeit. Den ganzen Weg spielt
+// web/tests/aktionscodes.test.mjs nach.
+test("der Code eines Flyers (einladung) geht mit an den App-Knopf und bleibt fuer den Tab — nach „Nicht merken“ nicht mehr", () => {
+  const s = seite({ suche: "?utm_source=runclub&utm_medium=flyer&utm_campaign=flyer-x&einladung=CHLAUSLAUF" });
+  assert.equal(s.links[0].href, `${LOGIN}&utm_source=runclub&utm_medium=flyer&utm_campaign=flyer-x&einladung=CHLAUSLAUF&h_seite=%2F`);
+  assert.match(s.sitzung.get("sx_herkunft") ?? "", /einladung=CHLAUSLAUF/, "nach einem Klick auf /preise waere der Code weg");
+  assert.equal(s.links[1].href, "https://sniixx.com/preise", "ein Link innerhalb der Website bekommt auch den Code nicht");
+  s.klicke("nein");
+  assert.equal(s.links[0].href, LOGIN, "„Nicht merken“, und der Code geht trotzdem mit");
+  assert.equal(s.sitzung.has("sx_herkunft"), false);
+  const spaeter = seite({ suche: "?einladung=CHLAUSLAUF", lokal: { sx_hinweis: "nein" } });
+  assert.equal(spaeter.links[0].href, LOGIN, "„Nicht merken“ gilt auch fuer den Code beim naechsten Besuch");
+});
+
+test("ein Code allein reicht — hinaus gehen nur Buchstaben und Ziffern, hoechstens 40", () => {
+  const s = seite({ suche: `?einladung=${encodeURIComponent('chlaus-lauf"><b>')}` });
+  assert.equal(s.links[0].href, `${LOGIN}&einladung=chlauslaufb&h_seite=%2F`);
+  const lang = seite({ suche: `?einladung=${"A".repeat(60)}` });
+  assert.equal(lang.links[0].href, `${LOGIN}&einladung=${"A".repeat(40)}&h_seite=%2F`);
+  const leer = seite({ suche: "?einladung=%20-%20" });
+  assert.equal(leer.links[0].href, LOGIN, "ein Code ohne ein einziges Zeichen haengt nichts an");
+});
+
 test("Antwort „Verstanden“ bekannt: kein Hinweis, die Herkunft geht weiter wie bisher", () => {
   const s = seite({ suche: "?utm_source=newsletter", lokal: { sx_hinweis: "ok" } });
   assert.equal(s.hinweis.hidden, true);

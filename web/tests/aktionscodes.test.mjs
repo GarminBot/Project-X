@@ -7,6 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
+import vm from "node:vm";
 
 const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
 for (const zeile of ENV.split(String.fromCharCode(10))) {
@@ -26,6 +27,7 @@ const { PROBEZEIT_TAGE, probezeitTageFuer } = await import("../lib/probezeit.ts"
 const { kontaktAus, kanalAusKontakt } = await import("../lib/marketing/herkunft.ts");
 const { legeHerkunftAn } = await import("../lib/marketing/herkunftRepo.ts");
 const { erzeugeEinladung } = await import("../lib/invites.ts");
+const { qrZiel, WEBSITE } = await import("../../druck/qrZiel.mjs");
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, inviteCodes, marketingHerkunft } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
@@ -198,4 +200,98 @@ test("der Flyer druckt nur, was in der Liste steht", () => {
     assert.equal(`flyer-${e.ort}`, a.kampagne.utm_campaign, `${e.id}: QR-Kampagne und Code passen nicht zusammen`);
     for (const k of ["aktion_tage", "aktion_bis"]) assert.equal(e.texte[k], undefined, `${e.id}: ${k} kommt aus der Liste, nicht aus entwuerfe.json`);
   }
+});
+
+// ── VOM FLYER IN DIE REGISTRIERUNG ─────────────────────────────────────────
+//
+// Der QR-Code führt auf die Website (Fynn, 06.11.2026), nicht direkt in die
+// App. Nachgespielt mit den echten Teilen: die Adresse aus druck/qrZiel.mjs,
+// das Skript der Website (site/public/bewegung.js) in einer nachgebauten
+// Seite, dann was /login (aktionscodeLage) und proxy.ts (kontaktAus) lesen.
+
+const BEWEGUNG = readFileSync(new URL("../../site/public/bewegung.js", import.meta.url), "utf8");
+const APP = "https://app.sniixx.com";
+const ENTWUERFE = JSON.parse(readFileSync(new URL("../../druck/flyer-a5/entwuerfe.json", import.meta.url), "utf8"));
+// Der Tag des Chlauslaufs; fest, sonst kippt der Test, sobald der Code abläuft.
+const AM_LAUF = new Date("2026-12-05T10:00:00Z");
+
+/** Der Knopf „Kostenlos testen“ der Website, nachdem bewegung.js auf der gescannten Adresse lief. */
+function knopfNachScan(adresse, { hinweis = null } = {}) {
+  const ziel = new URL(adresse);
+  const knopf = { href: `${APP}/login?neu=1`, host: "app.sniixx.com" };
+  const speicher = (start) => {
+    const m = new Map(Object.entries(start));
+    return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => void m.set(k, String(v)), removeItem: (k) => void m.delete(k) };
+  };
+  const seite = {
+    document: {
+      referrer: "",
+      documentElement: { getAttribute: (n) => (n === "data-app" ? APP : null), classList: { add() {} } },
+      querySelectorAll: (sel) => (sel === "a[href]" ? [knopf] : []),
+      getElementById: () => null,
+    },
+    location: { search: ziel.search, pathname: ziel.pathname, host: ziel.host },
+    localStorage: speicher(hinweis ? { sx_hinweis: hinweis } : {}),
+    sessionStorage: speicher({}),
+    URL,
+    URLSearchParams,
+  };
+  // Ohne IntersectionObserver steigt das Skript nach dem Hinweis aus.
+  seite.window = seite;
+  vm.runInNewContext(BEWEGUNG, seite);
+  return new URL(knopf.href);
+}
+
+test("Scan → Website → „Kostenlos testen“: der Code steht im Feld, mit den Tagen des Flyers und der Kampagne des Verteilorts", () => {
+  const mitCode = ENTWUERFE.filter((e) => e.texte?.aktionscode);
+  assert.ok(mitCode.length > 0);
+  for (const e of mitCode) {
+    const a = AKTIONSCODES.find((x) => x.code === e.texte.aktionscode);
+    const qr = qrZiel(e.ort, a);
+    assert.equal(qr.origin, new URL(WEBSITE).origin, `${e.id}: der QR-Code führt nicht auf die Website`);
+    const knopf = knopfNachScan(qr.href);
+    assert.equal(`${knopf.origin}${knopf.pathname}`, `${APP}/login`);
+    assert.equal(knopf.searchParams.get("neu"), "1", "der Knopf startet nicht mehr in der Registrierung");
+    // Was /login liest (app/login/page.tsx): der Code im Feld, die Tage im Hinweis.
+    const lage = aktionscodeLage(knopf.searchParams.get("einladung") ?? "", AM_LAUF);
+    assert.equal(lage?.aktion.code, a.code, `${e.id}: der Code kommt nicht in der Registrierung an`);
+    assert.equal(lage.gueltig, true);
+    assert.equal(lage.aktion.gesamtTage, a.gesamtTage);
+    // Was proxy.ts liest: die Kampagne des Verteilorts, im Kanal Runclub/Verein.
+    const k = kontaktAus(knopf.searchParams, AM_LAUF);
+    assert.equal(k?.kampagne, `flyer-${e.ort}`);
+    assert.equal(kanalAusKontakt(k), "runclub");
+  }
+});
+
+test("nach „Nicht merken“ geht weder Code noch Kampagne mit — dafür steht der Code auf der Rückseite", () => {
+  for (const e of ENTWUERFE.filter((x) => x.texte?.aktionscode)) {
+    const a = AKTIONSCODES.find((x) => x.code === e.texte.aktionscode);
+    assert.equal(knopfNachScan(qrZiel(e.ort, a).href, { hinweis: "nein" }).href, `${APP}/login?neu=1`);
+    const hinten = readFileSync(new URL(`../../druck/flyer-a5/${e.rueckseite ?? "rueckseite.html"}`, import.meta.url), "utf8");
+    assert.match(hinten, /class="aktionscode">\{\{aktionscode\}\}</, `${e.id}: der Code steht nicht mehr auf der Rückseite — wer „Nicht merken“ wählt, kann ihn nicht abtippen`);
+  }
+});
+
+test("ohne Aktionscode führt der QR-Code ebenso auf die Website, ohne Code", () => {
+  const qr = qrZiel("social-run-bern");
+  assert.equal(qr.origin, new URL(WEBSITE).origin);
+  assert.equal(qr.searchParams.get("einladung"), null);
+  assert.equal(qr.searchParams.get("utm_campaign"), "flyer-social-run-bern");
+  assert.throws(() => qrZiel("chlauslauf-niederrohrdorf", { ...CHLAUS, kampagne: { ...CHLAUS.kampagne, utm_campaign: "flyer-anderswo" } }), /gehört zur Kampagne/);
+});
+
+test("AGB und Datenschutz sagen, was ein Aktionscode tut — mit den Werten aus dem Code", async () => {
+  const agb = quelle("content/agb.md");
+  assert.match(agb, /Aktionscode eingegeben[^\n]*so viele Tage, wie der Code verspricht/, "die AGB nennen nur 14 Tage — ein Code gibt mehr");
+  const ds = quelle("content/datenschutz.md");
+  // Was bewegung.js weiterreicht, nennt die Datenschutzerklärung beim Namen.
+  assert.ok(BEWEGUNG.includes('q.get("einladung")'), "bewegung.js reicht den Code unter einem anderen Namen weiter");
+  assert.match(ds, /Aktions- oder Einladungscode \(`einladung`[^\n]*„Nicht merken“ ebenfalls nicht/);
+  assert.match(ds, /Gibst du einen Aktionscode ein und fehlen Kampagnen-Angaben, hält Sniixx die Kampagne fest/);
+  // Das Cookie über Google (lib/codeCookie.ts): Dauer im Text = Dauer im Code.
+  const { CODE_COOKIE_SEKUNDEN } = await import("../lib/codeCookie.ts");
+  const dauer = { 3600: "höchstens eine Stunde" }[CODE_COOKIE_SEKUNDEN];
+  assert.ok(dauer, `CODE_COOKIE_SEKUNDEN ist ${CODE_COOKIE_SEKUNDEN} — Datenschutzerklärung („Technisches“) und diesen Test nachziehen`);
+  assert.ok(ds.includes(`Aktionscode, den du vor einer Anmeldung mit Google eingetragen hast, bis zu deiner Registrierung (${dauer})`), `die Datenschutzerklärung nennt für das Code-Cookie nicht „${dauer}“`);
 });

@@ -4,16 +4,21 @@
   „man sieht zu wenig dass es personal coaching isch“, Slogans mit Sniixx,
   „noch etwas cooler“), aus drei Entwürfen «B» mit Foto B3 gewählt, danach:
   kein Balken oben rechts, keine Zeile zum Lauf, «30 Tage gratis» nur
-  einmal, Personal Coaching gross, Logo freistehend. Die ältere Fassung
-  («Viel Spass am Chlauslauf!») steht in der Git-Geschichte.
+  einmal, Personal Coaching gross, Logo freistehend. Am 06.11.2026 (Fynn:
+  „unter dem … dorthin. hats praktisch nichts mehr … abschneiden und
+  ‚dein code‘ weglassen und ‚sniixx.com‘ … oben hin“): das Rot endet nach
+  dem Text, der Code steht nur noch auf der Rückseite, die Adresse oben
+  rechts. Die ältere Fassung («Viel Spass am Chlauslauf!») steht in der
+  Git-Geschichte.
   Foto, Schlagzeile, Satz darunter, Code und Tage stehen in entwuerfe.json
   ("texte"); die Quelle des Fotos in druck/bilder/QUELLEN.md.
 -->
 <section class="seite vorderseite rot chlaus" data-seite="vorne">
-  <div class="foto" style="--foto-lage: {{foto_lage}}"><img src="{{foto}}" data-bild="{{foto_name}}" alt="" /></div>
+  <div class="foto" style="--foto-lage: {{foto_lage}}" data-sperre="foto"><img src="{{foto}}" data-bild="{{foto_name}}" alt="" /></div>
   <svg class="grosses-ii" viewBox="0 0 100 100" aria-hidden="true" data-sperre="ii">{{ii_pfade}}</svg>
   <div class="kopf logo">{{zeichen_weiss}}{{wortmarke}}</div>
-  <div class="kleber" data-eigener-grund>
+  <p class="adresse" data-auf="foto">sniixx.com</p>
+  <div class="kleber" data-eigener-grund data-auf="foto">
     <span class="zahl">{{aktion_tage}} Tage</span>
     <span class="wort">gratis</span>
   </div>
@@ -21,9 +26,5 @@
     <p class="etikett">Personal Coaching</p>
     <h1 class="schlagzeile">{{titel}}</h1>
     <p class="zweit">{{zweitzeile}}</p>
-  </div>
-  <div class="code">
-    <span class="code-zeile"><small>Dein Code</small><strong>{{aktionscode}}</strong></span>
-    <span class="adresse">sniixx.com</span>
   </div>
 </section>

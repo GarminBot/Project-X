@@ -45,7 +45,8 @@ Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
   2-%-Raster über die ganze Seite kann im Druck fleckig werden.
 - Kleinste Schrift 7 pt (Hinweis über dem Handy), Text mindestens 4 mm
   innerhalb des Schnitts, App-Ansicht 429 dpi, QR-Code 29,6 mm; beim
-  Chlauslauf Foto 411 dpi, App-Ansicht 638 dpi, QR-Code 23,4 mm.
+  Chlauslauf (06.11.) Foto 328 dpi, App-Ansicht 698 dpi, QR-Code 28 mm
+  (Modul 0,62 mm).
 
 ## Texte
 
@@ -79,18 +80,22 @@ Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
     (`bilder/foto-trail-rennen.jpg`, Quelle in `bilder/QUELLEN.md`), unten
     Signalrot mit „Personal Coaching“ gross, „Nach dem Chlauslauf ist vor dem
     nächsten Ziel.“, „Sniixx coacht dich persönlich dorthin.“, das ii über
-    Foto und Rot, ein Kleber «30 Tage gratis» und unten «Dein Code». Logo
-    freistehend (ein roter Eckreiter sah ihm „komisch“ aus), keine Zeile zum
-    Lauf, «30 Tage gratis» nur einmal;
+    Foto und Rot, ein Kleber «30 Tage gratis». Logo freistehend (ein roter
+    Eckreiter sah ihm „komisch“ aus), keine Zeile zum Lauf, «30 Tage gratis»
+    nur einmal. Seit dem 06.11. endet das Rot gleich nach dem Text (Fynn:
+    „unten dran hats praktisch nichts mehr … abschneiden“), ohne «Dein Code»,
+    `sniixx.com` oben rechts, dort das Foto wie eine Vignette abgedunkelt
+    (vorher 2,6:1 hinter der Adresse, jetzt 8,4:1);
   - hinten aus zwei Entwürfen «A»: „So coacht dich [Logo]“, drei Schritte
     (zusammen einrichten, jeden Tag neu geplant, trainieren und schreiben),
     die App auf dem Handy, zwei Punkte aus `usp.md`, unten das Angebot als
-    rotes Band mit Code, Preis, Gültigkeit und QR-Code; oben „Personal
-    Coaching aus dem Aargau“;
-  - der Code CHLAUSLAUF (30 Tage statt 14, gültig bis 31. Januar 2027)
-    steht vorerst in `entwuerfe.json`; **vor dem Druck** muss es ihn in der
-    App geben, und der QR-Code muss auf die Registrierung mit eingetragenem
-    Code zeigen (heute noch auf die Website);
+    rotes Band mit Code, Preis und QR-Code; oben „Personal Coaching aus dem
+    Aargau“. Seit dem 06.11. ohne Gültigkeit und mit QR-Code 33 statt 28 mm,
+    dafür das Handy 46 statt 50 mm breit;
+  - der Code CHLAUSLAUF (30 Tage statt 14, gültig bis 31. Januar 2027) steht
+    in `web/lib/aktionscodes.ts`; Tage und Gültigkeit liest `render.mjs` von
+    dort, ein unbekannter oder abgelaufener Code bricht den Druck ab. Der
+    QR-Code führt auf die Website und bringt den Code mit (unten);
   - die ältere Fassung („Viel Spass am Chlauslauf!“, 31.10.) steht in der
     Git-Geschichte. **Erich nie mit Foto in Werbung** (sein Wunsch, 26.10.).
 - **Bewusst nicht auf dem Flyer** (Fynn, 22.10.2026): der Preis — „dann muss
@@ -146,6 +151,18 @@ Kampagne `flyer-<ort>`; sie steht in `marketing_herkunft.kampagne`, auf
 /admin/marketing erscheint nur der Kanal. Gezählt wird nur, wer auf der Website
 nicht „Nicht merken“ wählt.
 
+Die Adresse baut `qrZiel.mjs` — dieselbe Datei liest der Wächter in
+`web/tests/aktionscodes.test.mjs`. **Mit Aktionscode** führt der QR-Code
+ebenso auf die Website (Fynn, 06.11.2026: „nicht auf app.sniixx.com sondern
+auf sniixx.com“), mit `&einladung=<CODE>` dahinter. Die Website reicht den Code
+wie die Kampagne an die Knöpfe in die App weiter (`site/public/bewegung.js`,
+Punkt 4), und `/login` trägt ihn ins Feld: „Aktionscode übernommen — du testest
+30 Tage gratis“. Nach „Nicht merken“ geht auch der Code nicht mit; dann tippt
+man ihn ab — darum muss er für sich auf dem Flyer stehen (`render.mjs` prüft
+das). Wer ihn abtippt, zählt trotzdem zur Kampagne des Flyers
+(`herkunftAusAktionscode`). Auf /admin steht je Code, wie viele sich über seine
+Kampagne angemeldet haben.
+
 ## Prüfungen
 
 `render.mjs` bricht ab, wenn eine davon scheitert (Gegenproben zuletzt am
@@ -154,17 +171,22 @@ nicht „Nicht merken“ wählt.
 - Schrift geladen, jedes Zeichen in ihrem Bereich, nur die Gewichte 400/600/800
 - im PDF keine Type-3-Schrift, mindestens eine eingebettete
 - Schrift mindestens 7 pt, Text mindestens 4 mm innerhalb des Schnitts
-- kein Text überdeckt anderen Text, das grosse ii (genau über die Pfade) oder das Handy;
-  nur die Zeilen in einem gedrehten Kleber (`data-eigener-grund`) werden nicht
-  gegeneinander gemessen, ihre Kästen überlappen durch die Drehung
+- kein Text überdeckt anderen Text oder eine Sperrfläche (`data-sperre`): das
+  grosse ii (genau über die Pfade), das Handy, das Foto der Chlauslauf-Vorderseite.
+  Schrift, die bewusst darauf steht, nennt die Fläche in `data-auf` (Adresse
+  und Kleber auf dem Foto) — sonst rutscht ein längerer Slogan unbemerkt aufs
+  Foto. Nur die Zeilen in einem gedrehten Kleber (`data-eigener-grund`) werden
+  nicht gegeneinander gemessen, ihre Kästen überlappen durch die Drehung
 - kein Text wird von einem Kasten mit `overflow: hidden` still abgeschnitten
 - kein Text hebt sich nicht von seinem Grund ab: unter fast jedem Pixel seiner
   Zeile dieselbe Farbe wie die Schrift (weiss auf weiss) — so stand am
   04.11.2026 „30 Tage“ zuerst auf dem Papier statt im roten Band
 - Bilder mindestens 240 dpi (Warnung unter 300)
 - QR-Code mindestens 20 mm, Ruhezone 4 Module, aus dem gerenderten Bild
-  gelesen genau die erwartete Adresse, Kanal „runclub“, und die Kampagne
-  passt zum „ort“ des Flyers
+  gelesen genau die erwartete Adresse, auf https://sniixx.com, Kanal
+  „runclub“, und die Kampagne passt zum „ort“ des Flyers
+- mit Aktionscode: der Code im gelesenen Link ist der gedruckte, und er steht
+  für sich auf dem Flyer (zum Abtippen nach „Nicht merken“)
 - Verbotsliste und Grundlagen-Verweise aus `site/tests/zusagen.test.mjs`, kein „ß“, kein „Begleiter“
 - Schriftgrösse der Schlagzeile in `entwuerfe.json` im Format `40pt`
 - jedes PDF hat zwei Seiten im Datenformat
