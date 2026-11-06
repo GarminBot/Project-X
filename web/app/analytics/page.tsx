@@ -619,8 +619,8 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       </p>
       {activitySources.length > 1 || healthSources.length > 1 ? (
         <p className="mt-1 text-[12px] text-faint">
-          Zuerst {primaryActivitySource ?? "—"}
-          {primaryHealthSource && primaryHealthSource !== primaryActivitySource ? ` / ${primaryHealthSource}` : ""} ·{" "}
+          Quellen: {primaryActivitySource ?? "—"}
+          {primaryHealthSource && primaryHealthSource !== primaryActivitySource ? ` / ${primaryHealthSource}` : ""} zuerst ·{" "}
           <Link href="/verbindungen" className="text-brand underline underline-offset-2">
             Reihenfolge ändern
           </Link>
