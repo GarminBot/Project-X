@@ -70,7 +70,9 @@ test("das Einladungsfeld ist keine Aufgabe ohne Loesung", () => {
   assert.ok(!/codeNoetig/.test(f), "das Formular kennt noch codeNoetig — der Schalter ist entfallen");
   assert.match(f, /mode === "signup" && \(/, "das Feld haengt nicht mehr schlicht am Registrieren-Modus");
   // Der Kern: freiwillig muss DRANSTEHEN, sonst ist es wieder eine Aufgabe.
-  assert.match(f, /Einladungscode \(freiwillig\)/, "am Feld steht nicht, dass es freiwillig ist");
+  // Seit dem 04.11.2026 nimmt das Feld auch einen Aktionscode (Flyer) — die
+  // Beschriftung nennt beide, freiwillig bleibt es.
+  assert.match(f, /label="Einladungs- oder Aktionscode \(freiwillig\)"/, "am Feld steht nicht, dass es freiwillig ist");
   assert.match(f, /Probetage extra/, "es steht nicht dabei, was ein Code bringt — dann gibt niemand einen ein");
 });
 
