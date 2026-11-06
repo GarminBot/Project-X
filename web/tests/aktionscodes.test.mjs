@@ -27,7 +27,10 @@ const { PROBEZEIT_TAGE, probezeitTageFuer } = await import("../lib/probezeit.ts"
 const { kontaktAus, kanalAusKontakt } = await import("../lib/marketing/herkunft.ts");
 const { legeHerkunftAn } = await import("../lib/marketing/herkunftRepo.ts");
 const { erzeugeEinladung } = await import("../lib/invites.ts");
-const { qrZiel, WEBSITE } = await import("../../druck/qrZiel.mjs");
+const { qrZiel } = await import("../../druck/qrZiel.mjs");
+// Entschieden (Fynn, 06.11.2026), nicht aus qrZiel.mjs gelesen — sonst prüfte
+// der Test die Datei gegen sich selbst.
+const WEBSITE_HERKUNFT = "https://sniixx.com";
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, inviteCodes, marketingHerkunft } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
@@ -248,7 +251,7 @@ test("Scan → Website → „Kostenlos testen“: der Code steht im Feld, mit d
   for (const e of mitCode) {
     const a = AKTIONSCODES.find((x) => x.code === e.texte.aktionscode);
     const qr = qrZiel(e.ort, a);
-    assert.equal(qr.origin, new URL(WEBSITE).origin, `${e.id}: der QR-Code führt nicht auf die Website`);
+    assert.equal(qr.origin, WEBSITE_HERKUNFT, `${e.id}: der QR-Code führt nicht auf die Website`);
     const knopf = knopfNachScan(qr.href);
     assert.equal(`${knopf.origin}${knopf.pathname}`, `${APP}/login`);
     assert.equal(knopf.searchParams.get("neu"), "1", "der Knopf startet nicht mehr in der Registrierung");
@@ -275,7 +278,7 @@ test("nach „Nicht merken“ geht weder Code noch Kampagne mit — dafür steht
 
 test("ohne Aktionscode führt der QR-Code ebenso auf die Website, ohne Code", () => {
   const qr = qrZiel("social-run-bern");
-  assert.equal(qr.origin, new URL(WEBSITE).origin);
+  assert.equal(qr.origin, WEBSITE_HERKUNFT);
   assert.equal(qr.searchParams.get("einladung"), null);
   assert.equal(qr.searchParams.get("utm_campaign"), "flyer-social-run-bern");
   assert.throws(() => qrZiel("chlauslauf-niederrohrdorf", { ...CHLAUS, kampagne: { ...CHLAUS.kampagne, utm_campaign: "flyer-anderswo" } }), /gehört zur Kampagne/);
