@@ -524,8 +524,9 @@ body {
 
 /* Das Foto reicht bis kurz über den Text: der Textblock steht unten am Rand
    (wie seitlich 11 mm), Etikett, Schlagzeile und Satz sind zusammen rund
-   61 mm hoch, darüber 7 mm Rot. Wird der Text höher, rückt diese Grenze mit
-   (render.mjs meldet Text auf dem Foto als zu wenig Kontrast). */
+   61 mm hoch, darüber 7 mm Rot. Wird der Text höher, muss diese Grenze mit:
+   das Foto ist eine Sperrfläche, render.mjs meldet Schrift, die ihm näher
+   als 4 mm kommt (data-sperre, data-abstand). */
 .chlaus .foto {
   position: absolute;
   left: 0;

@@ -175,7 +175,9 @@ Kampagne angemeldet haben.
   grosse ii (genau über die Pfade), das Handy, das Foto der Chlauslauf-Vorderseite.
   Schrift, die bewusst darauf steht, nennt die Fläche in `data-auf` (Adresse
   und Kleber auf dem Foto) — sonst rutscht ein längerer Slogan unbemerkt aufs
-  Foto. Nur die Zeilen in einem gedrehten Kleber (`data-eigener-grund`) werden
+  Foto. `data-abstand` (mm) an der Fläche verlangt Luft: am Foto 4 mm, weil
+  das Etikett mit seinem Kasten aufs Foto rutschte, während die Zeile darin
+  noch daneben lag (Gegenprobe vom 06.11.). Nur die Zeilen in einem gedrehten Kleber (`data-eigener-grund`) werden
   nicht gegeneinander gemessen, ihre Kästen überlappen durch die Drehung
 - kein Text wird von einem Kasten mit `overflow: hidden` still abgeschnitten
 - kein Text hebt sich nicht von seinem Grund ab: unter fast jedem Pixel seiner

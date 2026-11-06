@@ -373,9 +373,15 @@ function messeSeite({ BESCHNITT_MM, SICHERHEIT_MM }) {
             }
           }
         } else {
-          trifft = schneiden(box, sperre.getBoundingClientRect());
+          // data-abstand (mm): so weit bleibt Schrift weg. Ohne ihn rutschte
+          // das Etikett mit seinem Kasten aufs Foto, während die Zeile darin
+          // dank Innenabstand noch knapp daneben lag (Gegenprobe vom 06.11.2026).
+          const r = sperre.getBoundingClientRect();
+          const ab = Number(sperre.dataset.abstand ?? 0) * MM;
+          trifft = schneiden(box, { left: r.left - ab, top: r.top - ab, right: r.right + ab, bottom: r.bottom + ab });
         }
-        if (trifft) aus.ueberdeckt.push(`${name}: „${text.slice(0, 40)}“ liegt auf ${sperre.dataset.sperre}`);
+        const naeher = Number(sperre.dataset.abstand ?? 0) > 0 && !formen ? ` oder näher als ${sperre.dataset.abstand} mm` : "";
+        if (trifft) aus.ueberdeckt.push(`${name}: „${text.slice(0, 40)}“ liegt auf ${sperre.dataset.sperre}${naeher}`);
       }
     }
 
