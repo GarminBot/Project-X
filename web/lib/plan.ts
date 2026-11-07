@@ -22,7 +22,7 @@ import { darfProaktiv, leseBudget } from "./budget";
 import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
 import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, type PlanDay } from "./planner";
-import { strukturHinweisOderNull } from "./uhrStrukturTreue";
+import { uhrHinweis } from "./uhr/strukturPruefung";
 import { baueAufbau } from "./uhr/aufbau";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { passtZurEinheit, sportFamilie, watchSportHinweis } from "./sportFamilie";
@@ -624,7 +624,10 @@ export async function getActivePlan(
       // gespeicherter Befund waere ab der naechsten Planaenderung veraltet.
       // So gilt die Pruefung ausserdem sofort fuer die Strukturen, die vor
       // ihrer Einfuehrung entstanden sind — darunter die gemeldete vom 19.09.
-      uhrStrukturHinweis: strukturHinweisOderNull(w.detail, w.watchPlan?.steps, w.watchPlan?.sport),
+      // Seit dem 07.11.2026 mit der geplanten Dauer: dieselbe Pruefung der
+      // GANZEN Einheit wie vor dem Push (lib/uhr/strukturPruefung.ts), und
+      // der Hinweis, wenn auf der Uhr der vereinfachte Ersatz steht.
+      uhrStrukturHinweis: uhrHinweis({ detail: w.detail, durationMin: w.durationMin, watchPlan: w.watchPlan }),
       // Der Aufbau zum Lesen (/plan, Handy): dieselbe Schrittfolge, die auf
       // die Uhr geht — Seite und Uhr sagen dasselbe. Zur Lesezeit gerechnet
       // wie der Hinweis darueber.

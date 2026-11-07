@@ -5574,6 +5574,34 @@ export async function hasPendingWatchWorkouts(userId: string, heuteIso?: string)
   return !!row;
 }
 
+/**
+ * Die Einheiten, die zwischen zwei Tagen (beide eingeschlossen) auf der Uhr
+ * liegen — mit dem, was die Pruefung ihrer Struktur braucht
+ * (lib/uhr/strukturPruefung.ts uhrNachbesserungNoetig). Fuer das Aufhol-Netz
+ * im proaktiven Lauf: eine falsche Struktur auf der Uhr soll nicht bis zur
+ * naechsten Planaenderung liegen bleiben.
+ */
+export async function getGepushteUhrZeilen(userId: string, vonIso: string, bisIso: string) {
+  return db
+    .select({
+      id: plannedWorkouts.id,
+      date: plannedWorkouts.date,
+      detail: plannedWorkouts.detail,
+      durationMin: plannedWorkouts.durationMin,
+      watchPlan: plannedWorkouts.watchPlan,
+    })
+    .from(plannedWorkouts)
+    .where(
+      and(
+        eq(plannedWorkouts.userId, userId),
+        eq(plannedWorkouts.watchEligible, true),
+        eq(plannedWorkouts.watchStatus, "pushed"),
+        gte(plannedWorkouts.date, vonIso),
+        lte(plannedWorkouts.date, bisIso),
+      ),
+    );
+}
+
 export async function getGarminAutoPush(userId: string): Promise<boolean> {
   const conn = await getConnectionOhneToken(userId, "garmin");
   const meta = (conn?.meta as Record<string, unknown> | null) ?? null;

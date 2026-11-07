@@ -52,6 +52,14 @@ const PACE_MIN_KM: [number, number] = [1.5, 20];
 // (60 % der Schwellenpace ein Steigerungslauf, 250 % eine Gehpause).
 const HF_ANTEIL: [number, number] = [HF_Z1_UNTERGRENZE, 1.25];
 const WATT_ANTEIL: [number, number] = [0.15, 3.5];
+// Laufwatt liegen viel enger an der Schwelle als Radwatt: lockeres Laufen ist
+// rund 65-80 % der Critical Power, Traben in der Pause selten unter 55 %.
+// 15 % (die Rad-Grenze) liess am 07.11.2026 "Watt 100-140" fuers Einlaufen
+// durch — bei Fynns Lauf-CP von 416 W sind das 24-34 %, also seine RAD-Watt
+// (FTP 200). Die Uhr haette den ganzen Lauf "Leistung zu hoch" gemeldet.
+// Gemessen an allen Lauf-Watt der Produktion: das tiefste echte Ziel lag bei
+// 55 % (Fynns lockere 230 W).
+const WATT_ANTEIL_LAUF_UNTEN = 0.45;
 const PACE_ANTEIL: [number, number] = [0.6, 2.5];
 
 export type ZielUrteil = { ok: true; target: WatchStepTarget } | { ok: false; grund: string };
@@ -81,11 +89,15 @@ export function pruefeZiel(t: WatchStepTarget, sport: WatchSport, s?: Schwellen 
     return { ok: true, target: { type: "heart_rate", min: u, max: o } };
   }
   if (t.type === "power") {
-    const [lo, hi] = sw.watt ? [sw.watt * WATT_ANTEIL[0], sw.watt * WATT_ANTEIL[1]] : WATT;
+    const [lo, hi] = sw.watt
+      ? [sw.watt * (sw.laufen ? WATT_ANTEIL_LAUF_UNTEN : WATT_ANTEIL[0]), sw.watt * WATT_ANTEIL[1]]
+      : WATT;
     if (u < lo || o > hi) {
       return {
         ok: false,
-        grund: `${zielText(t)} ist kein plausibles Watt-Band${sw.watt ? ` (Schwelle ${sw.watt} W)` : ""} — Zonennummer oder Anteil statt Watt?`,
+        grund: sw.laufen && sw.watt && u < lo && u >= sw.watt * WATT_ANTEIL[0]
+          ? `${zielText(t)} liegt weit unter deiner Lauf-Schwelle von ${sw.watt} W — Rad-Watt statt Lauf-Watt?`
+          : `${zielText(t)} ist kein plausibles Watt-Band${sw.watt ? ` (Schwelle ${sw.watt} W)` : ""} — Zonennummer oder Anteil statt Watt?`,
       };
     }
     return { ok: true, target: { type: "power", min: u, max: o } };
@@ -104,14 +116,54 @@ export function pruefeZiel(t: WatchStepTarget, sport: WatchSport, s?: Schwellen 
 export type ZielBereinigung = { plan: WatchPlan; verluste: Verlust[] };
 
 /**
+ * Die Kadenz-Baender eines Textes: "170-180 Schritte/min", "Kadenz 85–95",
+ * "95-105 U/min" → "170-180", "85-95", "95-105".
+ */
+export function kadenzBaender(text: string | null | undefined): Set<string> {
+  const baender = new Set<string>();
+  if (!text) return baender;
+  const muster = [
+    /(\d{2,3})\s*[-–]\s*(\d{2,3})\s*(?:Schritte|Schritt\/|U\/?min|Umdrehungen|spm|rpm)/gi,
+    /Kadenz\s*(?:von\s*|um\s*|bei\s*)?(\d{2,3})\s*[-–]\s*(\d{2,3})/gi,
+  ];
+  for (const re of muster) for (const m of text.matchAll(re)) baender.add(`${Number(m[1])}-${Number(m[2])}`);
+  return baender;
+}
+
+/**
+ * Dieselbe Zahl kann im Text AUCH als Puls oder Watt stehen ("HF 170-180" fuer
+ * die Schwelle, "Kadenz 170-180" fuers Einlaufen) — dann ist das Ziel
+ * womoeglich gemeint und bleibt.
+ */
+function steuerBaender(text: string | null | undefined, art: "heart_rate" | "power"): Set<string> {
+  const baender = new Set<string>();
+  if (!text) return baender;
+  const muster =
+    art === "heart_rate"
+      ? [
+          /(?:HF|Puls|Herzfrequenz)\s*(?:von\s*|bei\s*|um\s*|bis\s*|Richtung\s*)?(\d{2,3})\s*[-–]\s*(\d{2,3})/gi,
+          /(\d{2,3})\s*[-–]\s*(\d{2,3})\s*bpm/gi,
+        ]
+      : [/(\d{2,4})\s*[-–]\s*(\d{2,4})\s*(?:W\b|Watt)/gi];
+  for (const re of muster) for (const m of text.matchAll(re)) baender.add(`${Number(m[1])}-${Number(m[2])}`);
+  return baender;
+}
+
+/**
  * Entfernt, was kein Zielband sein kann, und meldet jeden Eingriff.
  *
  * Bei Trainingsarten ohne Steuergroesse (Kraft, Yoga, Pilates, Sonstiges)
  * entfaellt jedes Ziel — als EINE Meldung, nicht eine je Schritt: zwoelf
  * Zeilen "Puls 80-90 entfaellt" wuerden den echten Hinweis darunter (etwa zur
  * Struktur) begraben.
+ *
+ * `kadenzText` ist der Plantext: ein Puls- oder Watt-Ziel, das genau ein
+ * Kadenz-Band daraus ist, ist die Kadenz und kein Ziel. Gemessen am Testkonto
+ * (02.10.): "Puls 170-180" fuer einen lockeren Lauf mit "Kadenz 170-180
+ * Schritte/min" — bei einem Schwellenpuls um 175 laege das sonst im
+ * plausiblen Bereich und die Uhr verlangte Schwellenpuls im Grundlagenlauf.
  */
-export function bereinigeZiele(plan: WatchPlan, s?: Schwellen | null): ZielBereinigung {
+export function bereinigeZiele(plan: WatchPlan, s?: Schwellen | null, opts?: { kadenzText?: string | null }): ZielBereinigung {
   const verluste: Verlust[] = [];
   const ohneSteuergroesse = OHNE_STEUERGROESSE.has(plan.sport);
   let entfernt = 0;
@@ -122,12 +174,26 @@ export function bereinigeZiele(plan: WatchPlan, s?: Schwellen | null): ZielBerei
     delete kopie.target;
     return kopie;
   };
+  const kadenzImText = kadenzBaender(opts?.kadenzText);
   const einzeln = (step: WatchSingleStep, position: string): WatchSingleStep => {
     if (!step.target) return step;
     if (ohneSteuergroesse) {
       entfernt += 1;
       geaendert = true;
       return ohneZiel(step);
+    }
+    if (step.target.type !== "pace") {
+      const band = `${Math.min(step.target.min, step.target.max)}-${Math.max(step.target.min, step.target.max)}`;
+      const istKadenz = kadenzImText.has(band) || kadenzBaender(step.description).has(band);
+      const auchAlsZiel = steuerBaender(opts?.kadenzText, step.target.type).has(band) || steuerBaender(step.description, step.target.type).has(band);
+      if (istKadenz && !auchAlsZiel) {
+        geaendert = true;
+        verluste.push({
+          art: "ziel-entfaellt",
+          text: `${position}: ${zielText(step.target)} ist die Kadenz aus dem Plan, kein ${step.target.type === "power" ? "Watt" : "Puls"}-Ziel — der Schritt bleibt ohne Ziel.`,
+        });
+        return ohneZiel(step);
+      }
     }
     const urteil = pruefeZiel(step.target, plan.sport, s);
     if (urteil.ok) {

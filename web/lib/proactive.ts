@@ -51,7 +51,7 @@ import {
   releaseNotification,
   updateAthleteProfile,
 } from "./repo";
-import { ohneGarminVerbindung, raeumeWatchWaisen } from "./garminWorkouts";
+import { hatNachzubesserndeUhrEinheiten, ohneGarminVerbindung, raeumeWatchWaisen } from "./garminWorkouts";
 import { pruefeGeburtstagsgruss } from "./geburtstagsgruss";
 import { pruefeBewertungsfrage } from "./bewertungFrage";
 import { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
@@ -338,7 +338,15 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     // Freigabe; die Begruendung steht bei hatOffeneFernZiele.
     // In einer Abo-Pause nichts auf die Uhr: der Plan ruht, und der Weg auf
     // die Uhr ruft fuer die Schritte ein Modell (uhr-schritte).
-    const garminFaellig = !ohneGarmin && !pause && (await hasPendingWatchWorkouts(userId, todayIso)) && (await getGarminAutoPush(userId));
+    // Faellig ist auch eine Einheit, die SCHON auf der Uhr liegt, aber eine
+    // falsche Struktur traegt (seit dem 07.11.2026, lib/uhr/strukturPruefung.ts):
+    // der Sammel-Push bessert sie ab morgen nach. Die Pruefung laeuft erst,
+    // wenn sonst nichts ansteht — sie liest die Strukturen der Woche.
+    const garminFaellig =
+      !ohneGarmin &&
+      !pause &&
+      (await getGarminAutoPush(userId)) &&
+      ((await hasPendingWatchWorkouts(userId, todayIso)) || (await hatNachzubesserndeUhrEinheiten(userId, todayIso)));
     const zieleFaellig = !pause && (await (await import("./uhr/zieleLauf")).hatOffeneFernZiele(userId));
     if (garminFaellig || zieleFaellig) {
       await dispatchWatchSync(userId);

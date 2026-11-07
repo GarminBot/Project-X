@@ -1,0 +1,418 @@
+// Stimmt die Uhr-Struktur mit dem Plan ueberein — als GANZE Einheit?
+//
+// ── DER ANLASS (Produktion, nur lesend gemessen am 07.11.2026) ─────────────
+// Fynn: "in letzter zeit war es oft nicht richtig auf der uhr". 93 Uhr-
+// Strukturen seit dem 15.09., und die falschen hatten eines gemeinsam: die
+// Einheit stand nicht als Ganzes auf der Uhr.
+//
+//   - Erich, Long Run 108 Min mit Kadenz-Bloecken: auf der Uhr 4x(5+3) =
+//     32 Min. Einlaufen und der ganze Rest des Long Runs fehlten.
+//   - Erich, Peloton 60 Min: zweimal 60 Min hintereinander, 120 Min.
+//   - Noe, Ronnestad 3 Serien a 13x 30/15: auf der Uhr 3x(30+15) und 3 Min
+//     rollen, 5 Min statt 60, ohne Einrollen.
+//   - Alain, 6x800 m: ohne die 15 Min Einlaufen und ohne Auslaufen.
+//   - Fynn, "Grundlage 40 Min, danach Antritte": die Antritte ZUERST.
+//   - Fynn, Schwellen-Mikrointervalle: 8x3 Min vor UND nach dem Einlaufen.
+//   - Zwei Einheiten mit dem Aufwaermen in einem Wiederholungsblock (30 Min
+//     Einrollen statt 10), eine Kraft-Einheit als 5x [1.5 Min + 7 Min warmup].
+//
+// ── WARUM ES DURCHRUTSCHTE ─────────────────────────────────────────────────
+// lib/uhrStrukturTreue.ts zaehlt nur, ob die im Text genannte WIEDERHOLUNGS-
+// ZAHL vorkommt, mit Absicht die kleinste ("3 Serien a 13x" → 3). Dauern und
+// Reihenfolge prueft sie ausdruecklich nicht, mit der Begruendung, das gehe nur
+// ueber ein zweites Sprachverstaendnis. Fuer die Dauer stimmt das nicht: jede
+// Planzeile traegt sie als ZAHL (planned_workouts.duration_min, bei allen 93
+// gesetzt). Und ein Aufwaermen in einem Wiederholungsblock oder ein Workout,
+// das mit Antritten beginnt, ist ohne jeden Text falsch.
+//
+// ── WAS HIER GILT ──────────────────────────────────────────────────────────
+// Ein Befund mit `schwer` ist ein FEHLER, keine Vermutung: an den 93 echten
+// Strukturen gemessen trafen die Fehler genau die 16 falschen und keine
+// richtige (tests/uhrStrukturPruefung, die Faelle sind abgeschrieben). Nur die
+// Dauer kennt eine Grauzone (siehe die Baender unten) — dort ist es eine
+// Vermutung wie die Wiederholungszahl und die Kraft-Namen in
+// lib/uhrStrukturTreue.ts, mit deren bisherigem Verhalten.
+//
+// REINE FUNKTIONEN: keine Datenbank, kein Netz. Was unveraendert bleibt, bleibt
+// dieselbe Objektreferenz.
+
+import type { WatchPlan, WatchSingleStep, WatchSport, WatchStep } from "@/db/schema";
+import type { Schwellen } from "./abbildung";
+import { KRAFT_FAMILIE } from "./garminKraft";
+import { bereinigeZiele, OHNE_STEUERGROESSE } from "./zielPlausibilitaet";
+import { strukturHinweisOderNull } from "../uhrStrukturTreue";
+
+/**
+ * Ausdauer: die Uhr fuehrt durch Zeit oder Strecke und ein Ziel. Hier gehoert
+ * ein Aufwaermen an den Anfang und ein Hauptteil in die Mitte — bei Kraft,
+ * Yoga oder einem Zirkel ist beides keine feste Form.
+ */
+export const AUSDAUER: ReadonlySet<WatchSport> = new Set<WatchSport>([
+  "running",
+  "cycling",
+  "swimming",
+  "walking",
+  "hiking",
+  "rowing",
+  "elliptical",
+]);
+
+// ── NORMALISIEREN ───────────────────────────────────────────────────────────
+
+/**
+ * Was ohne Abwaegung zu beheben ist, behebt der Code — bevor geprueft wird und
+ * bevor etwas auf ein Geraet geht.
+ *
+ *   - Ein Wiederholungsblock mit EINEM Durchgang ist kein Block. Auf der Uhr
+ *     steht sonst "Wiederholen 1x" um einen Long Run (gemessen: 33 von 93
+ *     Strukturen trugen solche Bloecke).
+ *   - `reps` gibt es nur bei Kraft, HIIT und Cardio, und nur als positive
+ *     ganze Zahl. Laeufe trugen "reps 1", eine Kraft-Einheit "reps 0" an
+ *     Aufwaermen und Pausen.
+ *   - Ausdauer-Schritte zeigen auf der Uhr `description`. Das Modell schrieb
+ *     den Text teils in `hinweis` (ein Kraft-Feld) — dann stand auf der Uhr
+ *     nur "Interval 5:00" statt "Kadenzblock 170-180 Schritte/min".
+ *   - Eine Ausdauer-Einheit aus EINEM Schritt, der als Aufwaermen markiert
+ *     ist ("warmup 45 Min"), ist ein Lauf: auf der Uhr stand 45 Min lang
+ *     "Aufwärmen".
+ *   - Ein einzelnes "Aufwärmen" NACH der ersten Belastung ist ein lockerer
+ *     Abschnitt (Trab nach den Steigerungen) und heisst auf der Uhr Erholung.
+ *     Als Fehler gewertet haette er eine sonst richtige Struktur verworfen
+ *     (gemessen: Testkonto, 13.10.). Wo er Teil eines echten Fehlers war
+ *     (Fynn, 14.10.: der Hauptsatz doppelt), schlagen Dauer und Beginn an.
+ */
+export function normalisiereSchritte(plan: WatchPlan): WatchPlan {
+  const kraft = KRAFT_FAMILIE.has(plan.sport);
+  const ausdauer = AUSDAUER.has(plan.sport);
+  let geaendert = false;
+
+  const einzeln = (s: WatchSingleStep): WatchSingleStep => {
+    let neu = s;
+    const mitKopie = () => (neu === s ? { ...s } : neu);
+    if (s.reps !== undefined && (!kraft || !(Number.isInteger(s.reps) && s.reps > 0))) {
+      neu = mitKopie();
+      delete neu.reps;
+    }
+    if (ausdauer && !s.description?.trim() && s.hinweis?.trim()) {
+      neu = mitKopie();
+      neu.description = s.hinweis.trim().slice(0, 100);
+    }
+    if (neu !== s) geaendert = true;
+    return neu;
+  };
+
+  let steps: WatchStep[] = [];
+  for (const st of plan.steps ?? []) {
+    if (st.kind === "repeat") {
+      const kinder = (st.steps ?? []).map(einzeln);
+      if (st.iterations === 1) {
+        steps.push(...kinder);
+        geaendert = true;
+      } else {
+        steps.push(kinder.every((k, i) => k === st.steps[i]) ? st : { ...st, steps: kinder });
+      }
+    } else {
+      steps.push(einzeln(st));
+    }
+  }
+
+  if (ausdauer && steps.length === 1 && steps[0].kind === "single" && steps[0].stepType !== "interval") {
+    steps = [{ ...steps[0], stepType: "interval" }];
+    geaendert = true;
+  }
+
+  // Nur bei Ausdauer: dort ist ein spaeteres "Aufwärmen" ein lockerer
+  // Abschnitt. Bei Kraft heisst es, dass eine Uebung vor dem Aufwaermen steht
+  // (Probe 07.11.: "2x leichte Kniebeugen", dann "5 Min Aufwärmen") — das
+  // meldet strukturBefunde als Vermutung, statt es umzubenennen.
+  let belastungGesehen = false;
+  if (ausdauer) {
+    steps = steps.map((st) => {
+      if (st.kind === "repeat") {
+        if ((st.steps ?? []).some((k) => k.stepType === "interval")) belastungGesehen = true;
+        return st;
+      }
+      if (st.stepType === "interval") belastungGesehen = true;
+      else if (st.stepType === "warmup" && belastungGesehen) {
+        geaendert = true;
+        return { ...st, stepType: "recovery" };
+      }
+      return st;
+    });
+  }
+
+  return geaendert ? { ...plan, steps } : plan;
+}
+
+// ── DAUER ───────────────────────────────────────────────────────────────────
+
+/**
+ * Wie lange die Schrittfolge auf der Uhr dauert, in Minuten — Strecken
+ * geschaetzt: mit dem Pace-Ziel des Schritts, sonst mit der Schwellenpace oder
+ * einer Vorgabe je Sportart. Fuer die Pruefung reicht das grob; eine Strecke
+ * ist selten mehr als ein paar Minuten einer Einheit.
+ */
+export function geschaetzteMinuten(plan: WatchPlan, schwellen?: Schwellen | null): number {
+  const minProKm = (s: WatchSingleStep): number => {
+    if (s.target?.type === "pace" && s.target.min > 0 && s.target.max > 0) return (s.target.min + s.target.max) / 2;
+    const belastung = s.stepType === "interval";
+    switch (plan.sport) {
+      case "running": {
+        const schwelle = schwellen?.thresholdPaceMinPerKm ?? 5;
+        return belastung ? schwelle : schwelle * 1.35;
+      }
+      case "walking":
+        return 10;
+      case "hiking":
+        return 12;
+      case "cycling":
+        return belastung ? 2 : 2.4;
+      case "swimming":
+        return belastung ? 18 : 22;
+      case "rowing":
+        return 4.2;
+      default:
+        return 6;
+    }
+  };
+  const schritt = (s: WatchSingleStep): number => {
+    if (typeof s.durationMinutes === "number" && s.durationMinutes > 0) return s.durationMinutes;
+    if (typeof s.distanceMeters === "number" && s.distanceMeters > 0) return (s.distanceMeters / 1000) * minProKm(s);
+    return 0;
+  };
+  let summe = 0;
+  for (const st of plan.steps ?? []) {
+    if (st.kind === "repeat") summe += Math.max(1, st.iterations ?? 1) * (st.steps ?? []).reduce((a, k) => a + schritt(k), 0);
+    else summe += schritt(st);
+  }
+  return summe;
+}
+
+/**
+ * Wie weit die Uhr von der geplanten Dauer abweichen darf — in ZWEI Stufen.
+ *
+ * Gemessen an den 93 Strukturen: korrekt abgebildete Ausdauer-Einheiten lagen
+ * zwischen 76 und 119 % der geplanten Dauer, die falschen bei 5-55 % und
+ * 148-200 %. Kraft schaetzt die Satzdauer und die Pausen selbst und lag
+ * korrekt zwischen 68 und 143 %, falsch bei 42 %.
+ *
+ * Dazwischen liegt eine Grauzone, und die hat einen echten Grund: der Plantext
+ * zaehlt manchmal selbst weniger auf als die Planzeile (Noe, 05.11.: 15 + 2x15
+ * + 3 + 10 = 58 Min Text, 80 Min Planzeile). Eine Uhr, die dem Text folgt, ist
+ * dann nicht falsch. In der Probe mit echten Modellen am 07.11. lag genau so
+ * ein Entwurf bei 72.5 % — haette die Grauzone als FEHLER gezaehlt, waere aus
+ * einer richtigen Struktur der Ersatz-Block geworden.
+ *
+ *   - ausserhalb des weiten Bands: FEHLER (neu bauen, sonst Ersatz);
+ *   - ausserhalb des engen Bands: VERMUTUNG (ein Korrekturversuch mit der
+ *     Zahl, und der Hinweis auf /plan — nie der Ersatz).
+ */
+const DAUER_FEHLER_AUSDAUER: [number, number] = [0.6, 1.6];
+const DAUER_VERMUTUNG_AUSDAUER: [number, number] = [0.75, 1.35];
+const DAUER_FEHLER_SONST: [number, number] = [0.45, 2.2];
+const DAUER_VERMUTUNG_SONST: [number, number] = [0.6, 1.8];
+/** Unter so vielen Minuten Unterschied ist es keine Aussage, nur Rundung. */
+const DAUER_MINDESTABSTAND_MIN = 8;
+
+// ── BEFUNDE ─────────────────────────────────────────────────────────────────
+
+export type StrukturBefundArt = "dauer" | "rahmen" | "beginn" | "hauptteil" | "reihenfolge";
+/**
+ * `schwer`: sicher falsch — neu bauen, und gelingt das nicht, geht der Ersatz
+ * auf die Uhr. Sonst eine Vermutung: ein Korrekturversuch, ein Hinweis, aber
+ * die Struktur bleibt.
+ */
+export type StrukturBefund = { art: StrukturBefundArt; text: string; schwer: boolean };
+
+/** Nur die sicheren Fehler. */
+export function schwereBefunde(befunde: StrukturBefund[]): StrukturBefund[] {
+  return befunde.filter((b) => b.schwer);
+}
+
+/**
+ * "10 Min einlaufen", "Einrollen", "einschwingen", "Aufwärmen", "anlaufen",
+ * "aufrollen", "Warm-up" — der Plan verlangt ein Aufwaermen.
+ */
+const AUFWAERM_WORT =
+  /(?<![a-zäöüß])(?:ein(?:lauf|roll|schwing|fahr|trab|schwimm|turn)|aufw(?:ä|ae)rm|auf(?:roll|trab)|anlaufen|antraben|warm[- ]?up)/i;
+
+/** Eine Belastung, mit der eine Ausdauer-Einheit nie beginnt: ein Block oder ein kurzes Intervall. */
+function istHarterBeginn(st: WatchStep, sport: WatchSport): boolean {
+  if (st.kind === "repeat") return (st.steps ?? []).some((k) => k.stepType === "interval");
+  if (st.stepType !== "interval") return false;
+  if (typeof st.durationMinutes === "number") return st.durationMinutes < 5;
+  if (typeof st.distanceMeters === "number") {
+    const grenze = sport === "cycling" ? 3000 : sport === "swimming" ? 200 : 1000;
+    return st.distanceMeters < grenze;
+  }
+  return false;
+}
+
+const RAHMEN_WORT: Record<string, string> = { warmup: "Das Aufwärmen", cooldown: "Der Ausklang" };
+
+/**
+ * Was an der Struktur als GANZER Einheit nicht stimmt — gemessen, nicht
+ * geraten. `schwer` heisst sicher falsch (siehe StrukturBefund).
+ *
+ * Erwartet eine normalisierte Struktur (normalisiereSchritte): ein Block mit
+ * einem Durchgang zaehlt hier nicht mehr als Block.
+ */
+export function strukturBefunde(
+  plan: WatchPlan,
+  opts: { detail?: string | null; durationMin?: number | null; schwellen?: Schwellen | null },
+): StrukturBefund[] {
+  const befunde: StrukturBefund[] = [];
+  const steps = plan.steps ?? [];
+  if (steps.length === 0) return befunde;
+  const ausdauer = AUSDAUER.has(plan.sport);
+
+  // Aufwaermen oder Ausklang in einem Wiederholungsblock: auf der Uhr kaemen
+  // sie so oft wie der Block — 3x 10 Min Einrollen statt 10.
+  for (const st of steps) {
+    if (st.kind !== "repeat" || (st.iterations ?? 1) <= 1) continue;
+    const rahmen = (st.steps ?? []).find((k) => k.stepType === "warmup" || k.stepType === "cooldown");
+    if (rahmen) {
+      befunde.push({
+        art: "rahmen",
+        text: `${RAHMEN_WORT[rahmen.stepType]} steht in einem Wiederholungsblock (${st.iterations}×) — auf der Uhr käme es ${st.iterations}-mal.`,
+        schwer: true,
+      });
+      break;
+    }
+  }
+
+  const flach = steps.flatMap((st) => (st.kind === "repeat" ? (st.steps ?? []) : [st]));
+  const hatBelastung = flach.some((s) => s.stepType === "interval");
+
+  // Kraft, Zirkel, Yoga: ein Aufwaermen NACH der ersten Uebung. Bei Ausdauer
+  // hat normalisiereSchritte es schon zur Erholung gemacht; hier ist es eine
+  // Vermutung — ein Korrekturversuch, kein Ersatz.
+  const ersteLast = flach.findIndex((s) => s.stepType === "interval");
+  if (!ausdauer && ersteLast >= 0 && flach.slice(ersteLast + 1).some((s) => s.stepType === "warmup")) {
+    befunde.push({ art: "reihenfolge", text: "Das Aufwärmen steht nach der ersten Übung — es gehört an den Anfang.", schwer: false });
+  }
+
+  if (ausdauer) {
+    if (!hatBelastung) {
+      befunde.push({ art: "hauptteil", text: "Die Schrittfolge hat keinen Hauptteil — nur Aufwärmen, Erholung oder Ausklang.", schwer: true });
+    } else if (opts.detail && AUFWAERM_WORT.test(opts.detail) && istHarterBeginn(steps[0], plan.sport)) {
+      // Nur, wenn der Plan ein Aufwaermen nennt: dann ist eine Uhr, die mit
+      // Antritten oder dem Intervallblock beginnt, sicher falsch. Ohne das
+      // Wort koennte der Text selbst so gemeint sein.
+      befunde.push({
+        art: "beginn",
+        text: "Die Uhr beginnt direkt mit der Belastung — das Aufwärmen aus dem Plan fehlt oder steht an der falschen Stelle.",
+        schwer: true,
+      });
+    }
+  }
+
+  const soll = opts.durationMin;
+  if (typeof soll === "number" && soll > 0) {
+    const ist = geschaetzteMinuten(plan, opts.schwellen);
+    const quote = ist / soll;
+    const ausserhalb = ([unten, oben]: [number, number]) => quote < unten || quote > oben;
+    if (Math.abs(ist - soll) >= DAUER_MINDESTABSTAND_MIN && ausserhalb(ausdauer ? DAUER_VERMUTUNG_AUSDAUER : DAUER_VERMUTUNG_SONST)) {
+      befunde.push({
+        art: "dauer",
+        text: `Auf der Uhr ${ist < soll ? "stünden nur" : "stünden"} ${Math.round(ist)} Min, geplant sind ${soll} Min.`,
+        schwer: ausserhalb(ausdauer ? DAUER_FEHLER_AUSDAUER : DAUER_FEHLER_SONST),
+      });
+    }
+  }
+  return befunde;
+}
+
+// ── DER EHRLICHE ERSATZ ─────────────────────────────────────────────────────
+
+/**
+ * Was auf die Uhr geht, wenn keine fehlerfreie Schrittfolge zustande kommt:
+ * EIN Block ueber die geplante Dauer, beschriftet mit dem Titel.
+ *
+ * Grob, aber richtig. Die Alternative war bisher, die fehlerhafte Struktur
+ * trotzdem zu pushen ("eine grobe Struktur ist besser als keine") — nur war
+ * sie nicht grob, sondern falsch: ein Long Run, den die Uhr nach 32 Minuten
+ * fuer beendet erklaert, oder Antritte ohne Einlaufen. Ohne geplante Dauer
+ * gibt es keinen Ersatz (null).
+ */
+export function vereinfachterPlan(
+  vorlage: Pick<WatchPlan, "sport" | "kurz" | "nachgebaut">,
+  title: string,
+  durationMin: number | null | undefined,
+  grund: string,
+): WatchPlan | null {
+  if (!(typeof durationMin === "number" && durationMin > 0)) return null;
+  const name = title.replace(/\s+/g, " ").trim().slice(0, 60) || "Training";
+  return {
+    sport: vorlage.sport,
+    steps: [{ kind: "single", stepType: "interval", durationMinutes: durationMin, description: name }],
+    ...(vorlage.kurz ? { kurz: vorlage.kurz } : {}),
+    ...(vorlage.nachgebaut ? { nachgebaut: vorlage.nachgebaut } : {}),
+    vereinfacht: grund.slice(0, 300),
+  };
+}
+
+/** Der Satz fuer den Athleten, wenn die Uhr den Ersatz traegt. */
+export function vereinfachtHinweis(plan: WatchPlan): string {
+  const dauer = plan.steps[0]?.kind === "single" ? plan.steps[0].durationMinutes : null;
+  return (
+    `Auf der Uhr steht diese Einheit vereinfacht als ein Block${dauer ? ` über ${Math.round(dauer)} Min` : ""} — ` +
+    `die erzeugte Schrittfolge passte nicht zum Plan${plan.vereinfacht ? ` (${plan.vereinfacht.replace(/\.$/, "")})` : ""}. Den Aufbau findest du hier im Plan.`
+  );
+}
+
+/**
+ * Der EINE Hinweis zur Uhr-Struktur einer Planzeile — fuer /plan, den Coach
+ * und die Entscheidung, ob neu gebaut wird.
+ *
+ * Reihenfolge: der Ersatz, dann die Fehler hier, dann die Vermutungen aus
+ * lib/uhrStrukturTreue.ts (Wiederholungen, Kraft-Namen). Eine leere
+ * Schrittfolge ergibt null: da ist noch nichts erzeugt, also auch nichts
+ * falsch.
+ */
+export function uhrHinweis(
+  row: { detail: string; durationMin?: number | null; watchPlan: WatchPlan | null | undefined },
+  schwellen?: Schwellen | null,
+): string | null {
+  const plan = row.watchPlan;
+  if (!plan || !plan.steps || plan.steps.length === 0) return null;
+  if (plan.vereinfacht) return vereinfachtHinweis(plan);
+  const n = normalisiereSchritte(plan);
+  const befunde = strukturBefunde(n, { detail: row.detail, durationMin: row.durationMin, schwellen });
+  if (befunde.length > 0) return befunde.map((b) => b.text).join(" ");
+  return strukturHinweisOderNull(row.detail, n.steps, n.sport);
+}
+
+/**
+ * Muss eine Einheit, die SCHON AUF DER UHR liegt, noch einmal hin?
+ *
+ * Ja, wenn ihre gespeicherte Struktur einen Fehler der ganzen Einheit hat
+ * oder ein Zielwert, den die heutige Pruefung entfernt (Rad-Watt im Lauf,
+ * Kadenz als Puls). Der Sammel-Push hat bis zum 07.11.2026 jede Zeile auf
+ * "pushed" uebersprungen — eine falsche Struktur blieb auf der Uhr, bis der
+ * Plan sich zufaellig aenderte. Erichs Long Run vom 12.11. (32 statt 88 Min)
+ * und Fynns Lauf vom 13.11. (Rad-Watt) lagen so schon dort.
+ *
+ * KONVERGIERT: der Sammel-Push speichert nach der Nachbesserung genau das, was
+ * er auf die Uhr schreibt — normalisiert, bereinigt, oder den Ersatz. Danach
+ * ist hier nichts mehr zu finden. Nur wo es keinen Ersatz geben kann (ohne
+ * geplante Dauer) und schon einmal nachgebaut wurde, bleibt es dabei, statt
+ * bei jedem Lauf neu zu pushen.
+ */
+export function uhrNachbesserungNoetig(
+  row: { detail: string; durationMin?: number | null; watchPlan: WatchPlan | null | undefined },
+  schwellen?: Schwellen | null,
+): boolean {
+  const plan = row.watchPlan;
+  if (!plan || !plan.steps || plan.steps.length === 0 || plan.vereinfacht) return false;
+  const n = normalisiereSchritte(plan);
+  // Nur die sicheren Fehler: eine Vermutung (Dauer in der Grauzone) ersetzt
+  // der Sammel-Push nicht — sie wuerde also nie verschwinden, und die Einheit
+  // ginge bei jedem Lauf neu auf die Uhr.
+  if (schwereBefunde(strukturBefunde(n, { detail: row.detail, durationMin: row.durationMin, schwellen })).length > 0) {
+    const ersatzMoeglich = typeof row.durationMin === "number" && row.durationMin > 0;
+    return ersatzMoeglich || !plan.nachgebaut;
+  }
+  if (OHNE_STEUERGROESSE.has(plan.sport)) return false;
+  return bereinigeZiele(n, schwellen, { kadenzText: row.detail }).verluste.some((v) => v.art === "ziel-entfaellt");
+}

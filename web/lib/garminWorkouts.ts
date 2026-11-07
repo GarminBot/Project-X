@@ -31,6 +31,7 @@ import {
   entferneWatchWaisen,
   ergaenzeWatchWaisen,
   getAthleteProfile,
+  getGepushteUhrZeilen,
   getPlannedWorkouts,
   gibPushFrei,
   hatGarminVerbindung,
@@ -43,6 +44,7 @@ import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "./time";
 import { bildeAb, offenerSchrittText, type Schwellen, type Verlust } from "./uhr/abbildung";
 import { GARMIN } from "./uhr/faehigkeiten";
 import { beschaffeStruktur, schwellenLage } from "./uhr/struktur";
+import { uhrNachbesserungNoetig } from "./uhr/strukturPruefung";
 import { merkeUhrFehlschlag } from "./uhr/pushAufgegeben";
 import { ensureWatchPlan } from "./watchStepGen";
 
@@ -462,7 +464,7 @@ async function pushWorkoutOhneSperre(sdk: GarminConnectSDK, workout: PushZeile):
 // Garmin-spezifisch ist: bei einem Fehlschlag die Zeile auf push_failed setzen.
 async function resolveWatchPlan(
   userId: string,
-  row: { id: string; title: string; detail: string; watchEligible: boolean; watchPlan: WatchPlan | null },
+  row: { id: string; title: string; detail: string; watchEligible: boolean; watchPlan: WatchPlan | null; durationMin?: number | null },
 ): Promise<
   | { ok: true; watchPlan: WatchPlan; schwellen: Schwellen | null; strukturHinweis?: string; verluste?: Verlust[] }
   | { ok: false; error: string }
@@ -523,6 +525,8 @@ export async function pushWorkoutToWatch(
     garminScheduleId?: string | null;
     /** Nur fuer die Verlustmeldung (Garmin kennt keine Uhrzeit). */
     startTime?: string | null;
+    /** Geplante Dauer — damit die Struktur die ganze Einheit ist (lib/uhr/strukturPruefung.ts). */
+    durationMin?: number | null;
   },
 ): Promise<WatchPushResult> {
   // Ohne Garmin-Verbindung weder Struktur (ein Modellaufruf) noch Sitzung,
@@ -831,6 +835,20 @@ export async function raeumeWatchWaisen(userId: string): Promise<number> {
   return entfernt;
 }
 
+/**
+ * Liegt ab morgen eine Einheit mit falscher Struktur auf der Uhr? Fuer das
+ * Aufhol-Netz im proaktiven Lauf (lib/proactive.ts): ohne diesen Anstoss
+ * kaeme die Nachbesserung im Sammel-Push erst mit der naechsten
+ * Planaenderung — und Erichs Long Run vom 12.11. stuende bis dahin mit 32
+ * statt 88 Minuten auf der Uhr.
+ */
+export async function hatNachzubesserndeUhrEinheiten(userId: string, heuteIso: string): Promise<boolean> {
+  const zeilen = await getGepushteUhrZeilen(userId, shiftIsoDate(heuteIso, 1), shiftIsoDate(heuteIso, 6));
+  if (zeilen.length === 0) return false;
+  const lage = await schwellenLage(userId);
+  return zeilen.some((w) => uhrNachbesserungNoetig(w, lage.schwellen));
+}
+
 // Nach einer erfolgreichen Regenerierung aufgerufen, wenn der Nutzer
 // Auto-Push aktiviert hat (siehe repo.ts getGarminAutoPush, /verbindungen).
 // Pusht alle watch-eligible Einheiten im genauen 7-Tage-Fenster — die groben
@@ -860,17 +878,44 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
   const endIso = shiftIsoDate(today, 6);
 
   const workouts = await getPlannedWorkouts(userId);
+  // Schwellen einmal fuer alle Einheiten holen, nicht pro Zeile — schon vor
+  // der Auswahl, weil die Nachbesserung sie braucht.
+  const lage = await schwellenLage(userId);
+  const thresholds = lage.text;
   // "pushed" ueberspringen (steht schon richtig auf der Uhr), aber ein
   // fehlgeschlagener Versuch wird wiederholt, solange Versuche uebrig sind.
+  //
+  // NACHBESSERN (07.11.2026): "pushed" hiess bisher "steht richtig auf der
+  // Uhr" — gemessen stand dort teils ein 32-Min-Long-Run fuer 108 geplante
+  // Minuten. Liegt eine Einheit ab MORGEN mit einer falschen Struktur auf der
+  // Uhr (lib/uhr/strukturPruefung.ts uhrNachbesserungNoetig), geht sie noch
+  // einmal hin. Heute nicht: die Einheit kann schon gelaufen sein oder gerade
+  // laufen, und ein Austausch mitten drin hilft niemandem.
+  const nachbessern = new Set(
+    workouts
+      .filter(
+        (w) =>
+          w.watchEligible &&
+          w.watchStatus === "pushed" &&
+          w.date > today &&
+          w.date <= endIso &&
+          uhrNachbesserungNoetig(w, lage.schwellen),
+      )
+      .map((w) => w.id),
+  );
   const eligible = workouts.filter(
     (w) =>
-      w.watchEligible &&
-      w.date >= today &&
-      w.date <= endIso &&
-      w.watchStatus !== "pushed" &&
-      (w.watchStatus !== "push_failed" || (w.watchPushAttempts ?? 0) < WATCH_PUSH_MAX_VERSUCHE),
+      nachbessern.has(w.id) ||
+      (w.watchEligible &&
+        w.date >= today &&
+        w.date <= endIso &&
+        w.watchStatus !== "pushed" &&
+        (w.watchStatus !== "push_failed" || (w.watchPushAttempts ?? 0) < WATCH_PUSH_MAX_VERSUCHE)),
   );
   if (eligible.length === 0) return;
+  if (nachbessern.size > 0) {
+    console.warn(`pushEligibleWorkoutsToWatch: ${nachbessern.size} Einheit(en) auf der Uhr mit falscher Struktur — werden neu geschrieben.`);
+  }
 
   // restoreGarminSession kann bei kaputten/unvollständigen Tokens auch
   // WERFEN statt {error} zu liefern (z.B. GarminSessionExpiredError, wenn gar
@@ -891,16 +936,20 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
     return;
   }
 
-  // Schwellen einmal fuer alle Einheiten holen, nicht pro Zeile.
-  const lage = await schwellenLage(userId);
-  const thresholds = lage.text;
-  // Eigenes Zeitbudget: pro Einheit kommen jetzt ggf. ein Struktur-Aufruf
-  // (3-5 s) und zwei Garmin-Requests dazu. Wer nicht mehr drankommt, bleibt
-  // "bereit für die Uhr" — der Athlet kann ihn einzeln pushen, und der
-  // nächste Durchlauf holt ihn ohnehin nach (die erzeugte Struktur ist dann
-  // schon gespeichert und kostet nichts mehr).
+  // Eigenes Zeitbudget: pro Einheit kommen ggf. Struktur-Aufrufe und zwei bis
+  // vier Garmin-Requests dazu. Wer nicht mehr drankommt, bleibt "bereit für
+  // die Uhr" — der Athlet kann ihn einzeln pushen, und der nächste Durchlauf
+  // holt ihn ohnehin nach (die erzeugte Struktur ist dann schon gespeichert
+  // und kostet nichts mehr).
+  //
+  // 40 s waren es, solange hier hoechstens zwei Aufrufe je Einheit liefen und
+  // die Route 60 s hatte. Sie hat inzwischen 800 s (app/api/internal/
+  // plan-regenerate), und seit dem 07.11.2026 kann eine Einheit drei Entwuerfe
+  // brauchen, bis sie stimmt (lib/watchStepGen.ts mitNachbesserung).
   const startedAt = Date.now();
-  const BUDGET_MS = 40_000;
+  const BUDGET_MS = 180_000;
+  /** Hoechstens so lange je Einheit — die Erzeugung beginnt keinen Versuch, der darueber hinausliefe. */
+  const JE_EINHEIT_MS = 70_000;
   for (const w of eligible) {
     if (Date.now() - startedAt > BUDGET_MS) {
       console.warn(`pushEligibleWorkoutsToWatch: Zeitbudget erreicht, ${eligible.length} Einheiten nicht alle gepusht.`);
@@ -918,12 +967,20 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
     // "Interval 0:30" auf dem Handgelenk. Nur einmal, weil eine Struktur, die
     // beide Modelle nicht besser hinbekommen, sonst bei jedem Lauf zwei
     // Aufrufe kostete; der bewusste Einzel-Push baut immer neu.
-    const resolved = await ensureWatchPlan(w, thresholds, userId, { schwellen: lage.schwellen, neuBeiUnvollstaendig: "einmal" });
+    const resolved = await ensureWatchPlan(w, thresholds, userId, {
+      schwellen: lage.schwellen,
+      neuBeiUnvollstaendig: "einmal",
+      bisMs: Math.min(startedAt + BUDGET_MS, Date.now() + JE_EINHEIT_MS),
+    });
     if (!resolved.ok) {
       await merkeUhrFehlschlag(w.id, resolved.error);
       continue;
     }
-    if (resolved.erzeugt) {
+    // Bei der Nachbesserung IMMER speichern, was auf die Uhr geht — auch eine
+    // nur bereinigte Struktur (ohne die Rad-Watt). Sonst faende
+    // uhrNachbesserungNoetig beim naechsten Lauf denselben Befund wieder, und
+    // die Einheit ginge bei jedem Lauf neu auf die Uhr.
+    if (resolved.erzeugt || nachbessern.has(w.id)) {
       try {
         await saveWatchPlan(w.id, resolved.watchPlan);
       } catch (err) {

@@ -17,7 +17,7 @@ import { WATCHSTEP_REGEL, pruefeUndZaehle, sperrText } from "../rateLimit";
 import { formatPace } from "../analyticsShaping";
 import { sichtbareSchwellen } from "../thresholds";
 import { ensureWatchPlan } from "../watchStepGen";
-import { strukturHinweisOderNull } from "../uhrStrukturTreue";
+import { uhrHinweis } from "./strukturPruefung";
 import type { Schwellen, Verlust } from "./abbildung";
 
 export type StrukturZeile = {
@@ -27,7 +27,20 @@ export type StrukturZeile = {
   watchEligible: boolean;
   watchPlan: WatchPlan | null;
   watchSport?: WatchSport | null;
+  /**
+   * Geplante Dauer (planned_workouts.duration_min) — damit die Schritte die
+   * ganze Einheit sind (lib/uhr/strukturPruefung.ts). Jeder Aufrufer reicht
+   * die Planzeile durch, die das Feld traegt.
+   */
+  durationMin?: number | null;
 };
+
+/**
+ * So lange darf die Erzeugung einer Struktur auf dem Einzel-Weg dauern (Klick
+ * auf /plan, Coach-Werkzeug, .fit-Download): ein zweiter Entwurf passt sicher
+ * hinein, ein dritter nur, wenn die ersten schnell waren.
+ */
+const EINZEL_FRIST_MS = 60_000;
 
 export type StrukturErgebnis =
   | {
@@ -64,11 +77,15 @@ export function schwellenKurzfassung(s: Schwellen | null, preferPowerTargets = f
   // Zielbereich auf der UHR — "Schwellenpace 50 min/km" ergibt Zonen, in denen
   // jedes Training als hart gilt. Siehe sichtbareSchwellen.
   if (!s) return "Keine Leistungsschwellen hinterlegt — setze keine Zielbereiche.";
+  // "nur fuers Rad" / "nur fuers Laufen" ausdruecklich: am 07.11.2026 stand
+  // in einem Lauf "Watt 100-160" — Fynns Rad-Watt (FTP 200), bei einer
+  // Lauf-CP von 416 W. Die Pruefung faengt das ab (lib/uhr/
+  // zielPlausibilitaet.ts), die Beschriftung soll es nicht entstehen lassen.
   const zeilen = [
-    s.ftpWatts ? `FTP Rad: ${s.ftpWatts} W` : null,
+    s.ftpWatts ? `FTP Rad: ${s.ftpWatts} W (nur fürs Rad)` : null,
     s.lthrRide ? `LTHR Rad: ${s.lthrRide} bpm` : null,
     s.lthrRun ? `LTHR Lauf: ${s.lthrRun} bpm` : null,
-    s.strydCpWatts ? `Stryd Critical Power Lauf: ${s.strydCpWatts} W` : null,
+    s.strydCpWatts ? `Stryd Critical Power Lauf: ${s.strydCpWatts} W (nur fürs Laufen)` : null,
     // Als m:ss, nie dezimal — dieselbe Schreibweise wie auf /analytics und im
     // Coach-Kontext, damit kein Modell "4.75" als 4:75 liest.
     s.thresholdPaceMinPerKm ? `Schwellenpace Lauf: ${formatPace(s.thresholdPaceMinPerKm)}` : null,
@@ -102,7 +119,10 @@ export async function beschaffeStruktur(userId: string, row: StrukturZeile): Pro
   // als Erzeugung: er kostet einen Aufruf und soll deshalb unter derselben
   // Drossel stehen wie jeder andere.
   const hatStruktur = (row.watchPlan?.steps?.length ?? 0) > 0;
-  const hinweis = hatStruktur ? strukturHinweisOderNull(row.detail, row.watchPlan?.steps, row.watchPlan?.sport) : null;
+  // Derselbe Hinweis wie auf /plan (lib/plan.ts): Fehler der ganzen Einheit,
+  // dann Wiederholungen und Kraft-Namen. Ohne Schwellen — die braucht nur die
+  // Schaetzung von Strecken, und dafuer reicht die Vorgabe.
+  const hinweis = hatStruktur ? uhrHinweis({ detail: row.detail, durationMin: row.durationMin, watchPlan: row.watchPlan }) : null;
   const unvollstaendig = hinweis !== null;
 
   let neuErlaubt = true;
@@ -119,7 +139,11 @@ export async function beschaffeStruktur(userId: string, row: StrukturZeile): Pro
   // Der bewusste Einzel-Weg darf eine unvollstaendige Struktur neu bauen —
   // der Bulk-Push (lib/garminWorkouts.ts) ruft ensureWatchPlan ohne diese
   // Option und nimmt die gespeicherte.
-  const resolved = await ensureWatchPlan(row, lage.text, userId, { neuBeiUnvollstaendig: neuErlaubt, schwellen: lage.schwellen });
+  const resolved = await ensureWatchPlan(row, lage.text, userId, {
+    neuBeiUnvollstaendig: neuErlaubt,
+    schwellen: lage.schwellen,
+    bisMs: Date.now() + EINZEL_FRIST_MS,
+  });
   if (!resolved.ok) return resolved;
   if (resolved.erzeugt) {
     try {

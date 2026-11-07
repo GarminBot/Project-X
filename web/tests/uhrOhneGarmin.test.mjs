@@ -160,7 +160,9 @@ test("der proaktive Lauf raeumt auf, BEVOR er Nachrichten schreibt", () => {
   const aufraeumen = quelle.indexOf("ohneGarmin = await ohneGarminVerbindung(userId)");
   assert.ok(aufraeumen > 0, "proactive.ts ruft ohneGarminVerbindung nicht auf");
   // Ohne Garmin wird auch kein Garmin-Abgleich angestossen.
-  assert.match(quelle, /const garminFaellig = !ohneGarmin && /);
+  // \s* statt eines Leerzeichens: seit dem 07.11.2026 steht der Ausdruck auf
+  // mehreren Zeilen (dazu kam die Nachbesserung falscher Uhr-Strukturen).
+  assert.match(quelle, /const garminFaellig =\s*!ohneGarmin &&/);
   const nachrichten = quelle.indexOf("── Einrichtung laeuft: keine einzige Nachricht");
   assert.ok(nachrichten > 0, "Abschnittsmarke im proaktiven Lauf nicht gefunden");
   assert.ok(aufraeumen < nachrichten, "das Aufraeumen muss vor dem Morgengruss stehen");

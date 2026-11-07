@@ -243,6 +243,7 @@ export async function executeWatchPushTool(userId: string, input: WatchPushToolI
       garminWorkoutId: workout.garminWorkoutId,
       garminScheduleId: workout.garminScheduleId,
       startTime: workout.startTime,
+      durationMin: workout.durationMin,
     });
     if (!result.ok) {
       antworten.push(`${wer(workout)}: Push auf die Uhr fehlgeschlagen: ${result.error}`);

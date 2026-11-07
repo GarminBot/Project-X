@@ -1171,7 +1171,7 @@ export type WatchPlan = {
   steps: WatchStep[];
   /**
    * Tag (YYYY-MM-DD), an dem der Bulk-Push diese Struktur wegen eines
-   * Befunds (lib/uhrStrukturTreue.ts) neu gebaut hat. Der Bulk baut hoechstens
+   * Befunds (lib/uhrStrukturTreue.ts, lib/uhr/strukturPruefung.ts) neu gebaut hat. Der Bulk baut hoechstens
    * EINMAL neu — sonst kostete eine Struktur, die beide Modelle nicht besser
    * hinbekommen, bei jedem Lauf zwei Modellaufrufe. Der bewusste Einzel-Push
    * baut immer neu.
@@ -1183,6 +1183,14 @@ export type WatchPlan = {
    * dem Aufbau, statt des ganzen Coach-Textes (lib/uhr/aufbau.ts).
    */
   kurz?: string;
+  /**
+   * Gesetzt, wenn auf der Uhr der ehrliche Ersatz steht: EIN Block ueber die
+   * geplante Dauer, weil keine fehlerfreie Schrittfolge zustande kam
+   * (lib/uhr/strukturPruefung.ts vereinfachterPlan). Der Wert ist der Grund,
+   * fuer den Hinweis auf /plan. Seit dem 07.11.2026 — vorher ging die
+   * fehlerhafte Struktur trotzdem auf die Uhr.
+   */
+  vereinfacht?: string;
 };
 
 export type ZoneCeilings = { z1Max?: number; z2Max?: number; z3Max?: number; z4Max?: number };

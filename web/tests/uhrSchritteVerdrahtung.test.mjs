@@ -30,35 +30,50 @@ const plan = ohneKommentare(lies("../lib/plan.ts"));
 // diesem Praedikat, merkt niemand, wenn die Struktur fehlt — genau der Zustand
 // vor dem 19.09.
 
-test("die Struktur-Treue haengt im Pruef-Praedikat von mitSparModell", () => {
-  // Das Praedikat ist das zweite Argument nach dem Modell-Callback.
-  const stelle = watchStepGen.indexOf("istBrauchbareSchritte(r.steps)");
-  assert.ok(stelle >= 0, "das Form-Praedikat muss weiterhin da sein");
-  const zeile = watchStepGen.slice(stelle, watchStepGen.indexOf("\n", stelle));
+// Seit dem 07.11.2026 laeuft die Erzeugung ueber mitNachbesserung (bis zu drei
+// Entwuerfe, jeder kennt die Befunde des vorigen), und JEDER Entwurf geht durch
+// bewerteEntwurf. Die Zusage ist dieselbe wie vorher beim Praedikat von
+// mitSparModell: was dort nicht geprueft wird, loest nie einen neuen Versuch aus.
+const bewertung = watchStepGen.slice(
+  watchStepGen.indexOf("export function bewerteEntwurf"),
+  watchStepGen.indexOf("function istBrauchbareSchritte"),
+);
+
+test("die Struktur-Treue haengt in der Bewertung jedes Entwurfs", () => {
+  assert.ok(bewertung.length > 0, "bewerteEntwurf muss es geben");
+  assert.match(bewertung, /istBrauchbareSchritte\(steps\)/, "das Form-Praedikat muss weiterhin da sein");
   assert.match(
-    zeile,
-    /pruefeStrukturTreue\(params\.detail, r\.steps\)\.treu/,
-    "die Treue-Pruefung muss im SELBEN Praedikat stehen, sonst laeuft sie nie",
+    bewertung,
+    /pruefeStrukturTreue\(params\.detail, n\.steps\)/,
+    "die Treue-Pruefung muss in derselben Bewertung stehen, sonst laeuft sie nie",
   );
+  assert.match(
+    bewertung,
+    /strukturBefunde\(n, \{ detail: params\.detail, durationMin: params\.durationMin/,
+    "die Pruefung der GANZEN Einheit (Dauer, Aufwaermen, Rahmen) gehoert dazu",
+  );
+  // Und die Bewertung ist wirklich der Haken der Erzeugung, nicht nur eine
+  // Funktion daneben.
+  const gen = watchStepGen.slice(watchStepGen.indexOf("export async function generateWatchSteps"));
+  assert.match(gen.slice(0, 6000), /return mitNachbesserung\(/, "die Erzeugung muss ueber mitNachbesserung laufen");
+  assert.match(gen.slice(0, 6000), /\(steps\) => bewerteEntwurf\(params, steps\)/, "mitNachbesserung muss bewerteEntwurf bekommen");
 });
 
 test("ensureWatchPlan prueft auch eine bereits GESPEICHERTE Struktur", () => {
   // Die 45 Strukturen, die vor der Pruefung entstanden sind, liegen weiter in
   // der Datenbank. Wuerde nur die frisch erzeugte geprueft, bliebe die
-  // gemeldete vom 19.09. fuer immer stumm.
+  // gemeldete vom 19.09. fuer immer stumm — und die 16 falschen vom 07.11.
+  // ebenso.
   //
-  // Geprueft wird die ZUSAGE, nicht der Variablenname: irgendwo zwischen dem
-  // Funktionskopf und der Erzeugung muss die Treue mit row.detail geprueft
-  // werden. Eine frueher hier stehende Regex nagelte "row.watchPlan.steps"
-  // fest und fiel um, als die Variable "gespeichert" hiess — obwohl die
-  // Zusage unveraendert galt.
+  // Geprueft wird die ZUSAGE, nicht der Variablenname: zwischen dem
+  // Funktionskopf und der Erzeugung muss die gespeicherte Struktur auf Fehler
+  // der ganzen Einheit UND ueber uhrHinweis (Treue, Kraft) geprueft werden.
   const fn = watchStepGen.slice(watchStepGen.indexOf("export async function ensureWatchPlan"));
   const vorErzeugung = fn.slice(0, fn.indexOf("generateWatchSteps("));
-  assert.match(
-    vorErzeugung,
-    /pruefeStrukturTreue\(\s*row\.detail\s*,/,
-    "der Zweig fuer die gespeicherte Struktur muss selbst pruefen",
-  );
+  assert.match(vorErzeugung, /fehlerVon\(gespeichert\)/, "der Zweig fuer die gespeicherte Struktur muss auf Fehler pruefen");
+  assert.match(vorErzeugung, /hinweisVon\(gespeichert\)/, "und den Hinweis (Treue, Kraft) rechnen");
+  assert.match(vorErzeugung, /uhrHinweis\(\{ detail: row\.detail, durationMin: row\.durationMin/, "der Hinweis kommt aus uhrHinweis mit dem Plantext");
+  assert.match(vorErzeugung, /strukturBefunde\(normalisiereSchritte\(plan\), \{ detail: row\.detail, durationMin: row\.durationMin/, "die Fehler aus strukturBefunde");
 });
 
 // ── ZUSAGE 2: der Aufruf ist sichtbar ───────────────────────────────────────
@@ -107,9 +122,10 @@ test("beide Aufrufer reichen die userId an ensureWatchPlan durch", () => {
 test("die Plan-Aufloesung rechnet den Hinweis fuer jede Zeile", () => {
   assert.match(
     plan,
-    // Seit dem 21.09.2026 mit der Sportart als drittem Argument: daran haengt
-    // die Kraft-Pruefung (Uebungsnamen, gefaltete Saetze).
-    /uhrStrukturHinweis: strukturHinweisOderNull\(w\.detail, w\.watchPlan\?\.steps, w\.watchPlan\?\.sport\)/,
+    // Seit dem 21.09.2026 mit der Sportart (Kraft-Pruefung), seit dem
+    // 07.11.2026 ueber uhrHinweis mit der geplanten Dauer: dieselbe Pruefung
+    // der ganzen Einheit wie vor dem Push, plus der Hinweis auf den Ersatz.
+    /uhrStrukturHinweis: uhrHinweis\(\{ detail: w\.detail, durationMin: w\.durationMin, watchPlan: w\.watchPlan \}\)/,
     "zur Lesezeit in ladePlanSicht — die EINE Aufloesung, nicht bei jedem Aufrufer einzeln",
   );
 });
@@ -137,19 +153,20 @@ test("die Prompt-Regel nennt die Falle, an der das Modell gescheitert ist", () =
 // laeuft nie; eine Bereinigung, die nur EIN Rueckgabeweg nimmt, laesst die
 // gespeicherten Strukturen (dort lagen alle 21 unplausiblen Ziele) stehen.
 
-test("Kraft-Pruefung und Zielwert-Plausibilitaet haengen im SELBEN Praedikat wie die Treue", () => {
-  const stelle = watchStepGen.indexOf("istBrauchbareSchritte(r.steps)");
-  const zeile = watchStepGen.slice(stelle, watchStepGen.indexOf("\n", stelle));
-  assert.match(zeile, /pruefeKraftStruktur\(params\.sport, r\.steps\)\.ok/, "Uebungsnamen und Saetze muessen das starke Modell ausloesen koennen");
-  assert.match(zeile, /zielePlausibel\(params\.sport, r\.steps, params\.schwellen\)/, "Zonennummern statt bpm muessen das starke Modell ausloesen koennen");
+test("Kraft-Pruefung und Zielwert-Plausibilitaet haengen in DERSELBEN Bewertung wie die Treue", () => {
+  assert.match(bewertung, /pruefeKraftStruktur\(params\.sport, n\.steps\)/, "Uebungsnamen und Saetze muessen das starke Modell ausloesen koennen");
+  assert.match(bewertung, /zielePlausibel\(params\.sport, n\.steps, params\.schwellen\)/, "Zonennummern statt bpm muessen das starke Modell ausloesen koennen");
 });
 
 test("ensureWatchPlan bereinigt die Ziele auf JEDEM Rueckgabeweg — gespeichert wie erzeugt", () => {
   const fn = watchStepGen.slice(watchStepGen.indexOf("export async function ensureWatchPlan"));
   // Seit R-79 (24.09.2026) geht der Plan zuerst durch ohnePaceBergauf, die
-  // Bereinigung bekommt dessen Ergebnis — auf demselben einen Weg.
-  assert.match(fn, /const berg = ohnePaceBergauf\(plan, row\.title\);/, "R-79 muss auf jedem Rueckgabeweg greifen");
-  assert.match(fn, /bereinigeZiele\(berg\.plan, opts\?\.schwellen\)/, "die Bereinigung muss in ensureWatchPlan liegen");
+  // Bereinigung bekommt dessen Ergebnis — auf demselben einen Weg. Seit dem
+  // 07.11.2026 vorher durch die Normalisierung, und die Bereinigung kennt
+  // den Plantext (Kadenz als Ziel).
+  assert.match(fn, /const norm = normalisiereSchritte\(plan\);/, "die Normalisierung muss auf jedem Rueckgabeweg greifen");
+  assert.match(fn, /const berg = ohnePaceBergauf\(norm, row\.title\);/, "R-79 muss auf jedem Rueckgabeweg greifen");
+  assert.match(fn, /bereinigeZiele\(berg\.plan, opts\?\.schwellen, \{ kadenzText: row\.detail \}\)/, "die Bereinigung muss in ensureWatchPlan liegen");
   // Kein Rueckgabeweg mit einem rohen Plan: jedes `ok: true` laeuft ueber
   // die Hilfsfunktion, die bereinigt.
   const rohe = fn.match(/return \{\s*ok: true,\s*watchPlan: (?!b\.plan)/g) ?? [];
@@ -184,5 +201,6 @@ test("der Bulk-Push baut eine Struktur mit Befund EINMAL neu, ensureWatchPlan me
   assert.match(bulk, /ensureWatchPlan\(w, thresholds, userId, \{[^}]*neuBeiUnvollstaendig: "einmal"/, "ohne 'einmal' pusht der Bulk die zehnmal-Interval-Struktur unveraendert");
   const fn = watchStepGen.slice(watchStepGen.indexOf("export async function ensureWatchPlan"));
   assert.match(fn, /neuBeiUnvollstaendig === "einmal" && !gespeichert\.nachgebaut/, "der eine Versuch haengt am Feld nachgebaut");
-  assert.match(fn, /nachgebaut: new Date\(\)/, "nach dem Neubau muss das Feld gesetzt werden, sonst baut jeder Lauf erneut");
+  assert.match(fn, /const nachgebaut = gespeichert \? new Date\(\)/, "nach dem Neubau muss das Feld gesetzt werden, sonst baut jeder Lauf erneut");
+  assert.match(fn, /\.\.\.\(nachgebaut \? \{ nachgebaut \} : \{\}\)/, "und die neue Struktur muss es tragen");
 });
