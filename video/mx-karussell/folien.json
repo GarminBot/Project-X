@@ -1,38 +1,65 @@
 [
   {
-    "foto": "foto-sprung-312.jpg", "bildHoehe": "1140px", "bildX": "72%", "verlaufVon": "760px", "verlaufBis": "1150px",
+    "foto": "foto-sprung-312.jpg",
+    "bildHoehe": "1140px",
+    "bildX": "72%",
+    "verlaufVon": "760px",
+    "verlaufBis": "1150px",
     "schlagzeile": "*Arme zu*|nach dem Lauf?",
     "unterzeile": "Was Studien zur Griffkraft zeigen →"
   },
   {
-    "foto": "foto-kurve-nah.jpg", "bildY": "24%", "verlaufVon": "40%", "verlaufBis": "58%",
-    "zahl": "− 16 %", "zahlGroesse": 220,
+    "foto": "foto-kurve-nah.jpg",
+    "bildY": "24%",
+    "verlaufVon": "40%",
+    "verlaufBis": "58%",
+    "zahl": "− 16 %",
+    "zahlGroesse": 220,
     "schlagzeile": "Griffkraft|nach 15 Minuten.",
     "unterzeile": "Im Schnitt, gemessen an 9 A-Fahrern|nach einer Fahrt auf der Strecke.",
     "quelle": "Konttinen et al. 2007"
   },
   {
-    "foto": "foto-kurve-weit.jpg", "bildY": "100%", "verlaufVon": "45%", "verlaufBis": "62%",
+    "foto": "foto-kurve-weit.jpg",
+    "bildY": "100%",
+    "verlaufVon": "45%",
+    "verlaufBis": "62%",
     "schlagzeile": "*Auch Amateure*|verlieren|Griffkraft.",
     "unterzeile": "Bei 9 Amateurfahrern sank sie nach|20 Minuten Training an beiden Händen.",
     "quelle": "Simões et al. 2016"
   },
   {
-    "verlauf": false, "obenStaerke": 0,
-    "schlagzeile": "Nicht nur|Ausdauer.|*Auch Kraft.*", "schlagzeileGroesse": 150,
+    "foto": "foto-sprung-312.jpg",
+    "bildStil": "width: 2400px; height: 1600px; left: -850px; top: -110px; object-fit: fill;",
+    "verlaufVon": "520px",
+    "verlaufBis": "790px",
+    "obenStaerke": 0.6,
+    "obenHoehe": 300,
+    "schlagzeile": "Nicht nur|Ausdauer.|*Auch Kraft.*",
     "unterzeile": "Das raten Forscher nach Messungen|mit A- und Hobbyfahrern auf der Strecke.",
-    "quelle": "Konttinen et al. 2008",
-    "css": ".folie.vollbild { background: var(--signalrot); } .folie.vollbild .akzent { color: var(--russ); } .wortmarke { filter: none; } .wortmarke .ii { fill: var(--papier); } .folie.vollbild .unterzeile { color: var(--papier); } .quelle { color: rgba(250, 247, 246, 0.86); } .textblock { bottom: 96px; }"
+    "quelle": "Konttinen et al. 2008"
   },
   {
-    "foto": "foto-kurve-nah.jpg", "bildStil": "width: 2113px; height: 3168px; left: -369px; top: -615px; object-fit: fill;",
-    "verlaufVon": "520px", "verlaufBis": "800px",
+    "foto": "foto-kurve-nah.jpg",
+    "bildStil": "width: 2113px; height: 3168px; left: -369px; top: -615px; object-fit: fill;",
+    "verlaufVon": "520px",
+    "verlaufBis": "800px",
     "schlagzeile": "Sniixx plant|*beides.*",
-    "liste": ["Deine Fahrtage sind die harten Tage", "Dazwischen locker Velo und Athletik", "Bis zu 2× pro Woche Griff und Unterarme", "Nach dem Fahren fragt der Coach: Wie hart?"]
+    "liste": [
+      "Deine Fahrtage sind die harten Tage",
+      "Dazwischen locker Velo und Athletik",
+      "Bis zu 2× pro Woche Griff und Unterarme",
+      "Nach dem Fahren fragt der Coach: Wie hart?"
+    ]
   },
   {
-    "foto": "foto-sprung-abend.jpg", "bildHoehe": "900px", "bildY": "50%", "verlaufVon": "560px", "verlaufBis": "860px",
-    "obenStaerke": 0.8, "obenHoehe": 320,
+    "foto": "foto-sprung-abend.jpg",
+    "bildHoehe": "900px",
+    "bildY": "50%",
+    "verlaufVon": "560px",
+    "verlaufBis": "860px",
+    "obenStaerke": 0.9,
+    "obenHoehe": 380,
     "schlagzeile": "Dein Training|*neben dem Töff.*",
     "angebot": "14 Tage kostenlos, ohne Karte.",
     "knopf": "sniixx.com"

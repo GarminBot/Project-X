@@ -32,14 +32,14 @@
       const p = ctx.createStereoPanner(); p.pan.value = pan;
       const g = ctx.createGain(); hk(g, t, 0.002, 0.11 * vel, 0.03); an(n, hp, g, p, drums);
     }
-    function bass808(t, dauer, note, vel = 1, gleitVon = 0) {
+    function bass808(t, dauer, note, vel = 1, gleitVon = 0, halten = 0.6) {
       const o = ctx.createOscillator(); o.type = "sine";
       const ziel = mtof(note);
       o.frequency.setValueAtTime(gleitVon ? mtof(gleitVon) : ziel * 1.8, t);
       o.frequency.exponentialRampToValueAtTime(ziel, t + (gleitVon ? 0.12 : 0.035));
       const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 1100;
       const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.5 * vel, t + 0.006);
-      g.gain.setValueAtTime(0.5 * vel, t + dauer * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dauer);
+      g.gain.setValueAtTime(0.5 * vel, t + dauer * halten); g.gain.exponentialRampToValueAtTime(0.0001, t + dauer);
       an(o, saett(3.4), lp, g, pump); o.start(t); o.stop(t + dauer + 0.05);
     }
     function kuhglocke(t, note, vel = 1, dauer = 0.16) {
@@ -56,8 +56,8 @@
       const vib = ctx.createOscillator(); vib.frequency.value = 5.6; const vg = ctx.createGain(); vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(mtof(note) * 0.012, t + dauer * 0.5);
       vib.connect(vg); vg.connect(o.frequency);
       const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3200;
-      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.055 * vel, t + 0.05);
-      g.gain.setValueAtTime(0.048 * vel, t + dauer * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + dauer);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.046 * vel, t + 0.05);
+      g.gain.setValueAtTime(0.04 * vel, t + dauer * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + dauer);
       an(o, lp, g, musik); send(g, 0.35, 0.3);
       o.start(t); o.stop(t + dauer + 0.05); vib.start(t); vib.stop(t + dauer + 0.05);
     }
@@ -76,6 +76,16 @@
       [[88, 4]],
     ];
 
+    /** Welche Note der Lead im Takt k auf Schlag b haelt (0, wenn keiner). */
+    function leadNote(k, b) {
+      let a = 0;
+      for (const [note, laenge] of LEAD[((k % 4) + 4) % 4]) {
+        if (b >= a && b < a + laenge) return note;
+        a += laenge;
+      }
+      return 0;
+    }
+
     /** Ein Takt ab Takt k. `teile`: welche Spuren laufen. */
     function takt(k, teile) {
       const t0 = taktStart(k);
@@ -85,12 +95,14 @@
         if (t < 0 || t >= ENDE) continue;
         if (teile.kick && [0, 3, 6, 8, 10].includes(x)) kickDruck(t, x === 0 || x === 8 ? 1 : 0.8);
         if (teile.klatsch && (x === 4 || x === 12)) w.klatsch(t, 0.8);
-        if (teile.hats) shaker(t, x % 2 ? 0.55 : 1, x % 2 ? 0.3 : -0.3);
+        if (teile.hats) shaker(t, (x % 2 ? 0.55 : 1) * (teile.hats === "leise" ? 0.55 : 1), x % 2 ? 0.3 : -0.3);
         if (teile.bass && (x === 0 || x === 8 || (teile.bass === "voll" && x === 14)))
           bass808(t, x === 14 ? X * 2 : SCHLAG * 1.9, x === 14 ? GRUND[(akk + 1) % 4] : GRUND[akk], teile.bass === "leise" ? 0.55 : 0.85, x === 0 && akk === 0 ? 47 : 0);
         if (teile.glocke) {
           const n = GLOCKE[k % 2][x];
-          if (n) kuhglocke(t, n + (teile.glocke === "hoch" ? 12 : 0), (x % 4 === 0 ? 1 : 0.8) * (teile.glocke === "intro" ? 1.35 : 1));
+          const l = teile.lead ? leadNote(k, x / 4) : 0;
+          const reibt = l && [1, 11].includes((((n - l) % 12) + 12) % 12);
+          if (n && !reibt) kuhglocke(t, n + (teile.glocke === "hoch" ? 12 : 0), (x % 4 === 0 ? 1 : 0.8) * (teile.glocke === "intro" ? 1.35 : 1));
         }
       }
       if (teile.lead) {
@@ -109,13 +121,13 @@
       // Intro: Glocke gefiltert und leise, ab dem Akkordwechsel (Takt 2) ein Kick auf der Eins
       // Der Haken (0–2.89 s) darf nicht stumm sein: wer mit Ton scrollt, hoert sofort den Groove,
       // rund 7 LU unter dem Drop wie im Original des Filmers
-      for (let k = 0; k < 4; k++) takt(k, { glocke: "intro", hats: k >= 2 ? 1 : 0 });
+      for (let k = 0; k < 4; k++) takt(k, { glocke: "intro", hats: k >= 2 ? 1 : "leise" });
       for (let k = 0; k < 4; k++) {
         // Takt 0 beginnt vor dem Video (-0.29 s): dort setzt alles auf dem ersten hoerbaren Schlag (0.11 s) ein
         const t0 = Math.max(taktStart(k), S(0));
         kickDruck(t0, k >= 2 ? 0.7 : 0.5);
         if (k >= 2) kickDruck(taktStart(k) + 2 * SCHLAG, 0.6);
-        bass808(t0, taktStart(k) + SCHLAG * 3.6 - t0, GRUND[k % 4], k >= 2 ? 0.38 : 0.28);
+        bass808(t0, taktStart(k) + SCHLAG * 3.6 - t0, GRUND[k % 4], k >= 2 ? 0.38 : 0.28, 0, 0.85);
       }
       w.riser(taktStart(3), opt.drop - 0.02, 0.9);
       w.rueckwaerts(opt.drop - SCHLAG, opt.drop - 0.015, 0.85);
@@ -150,12 +162,14 @@
     }
 
     // ── Die Karten: ein Klick und ein kurzer Luftzug, wenn eine aufgeht ──
-    // Der Klick liegt auf dem naechsten Schlag, wenn der Schnitt des Filmers bis 90 ms davor
-    // liegt (13.16 und 23.52 s): sonst klingt er als Doppelschlag mit der Bassdrum.
+    // Der Klick liegt auf der naechsten Sechzehntel, wenn die bis 90 ms nach dem Schnitt kommt
+    // (13.16 → 13.22, 18.04 → 18.09, 23.52 → 23.55 s): sonst klingt er als Doppelschlag mit der Bassdrum.
     const aufSchlag = (t) => {
-      const b = Math.round((t - ERST) / SCHLAG);
-      const s = S(b);
-      return Math.abs(s - t) <= 0.09 ? s : t;
+      // die naechste Sechzehntel AB dem Schnitt, hoechstens 90 ms spaeter (nie vor dem Bild);
+      // ohne Musik gibt es kein Raster, dort bleibt der Klick auf dem Schnitt
+      if (opt.ohneMusik) return t;
+      const s = ERST + Math.ceil((t - ERST - 1e-6) / X) * X;
+      return s - t <= 0.09 ? s : t;
     };
     // Pop in e-Moll (E5, G5, B5) statt der festen Stufen aus synth.js
     const POP = [76, 79, 83];

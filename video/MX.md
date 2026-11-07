@@ -53,7 +53,8 @@ Jede Zahl steht wörtlich im PubMed-Abstract. Alle Abstracts sind am
   Den Plan schreibt das Modell nach diesen Vorgaben. Deshalb heisst es
   überall „plant der Coach“ und nie „verhindert Arm Pump“.
 - Der Fahrer wird im Text nicht genannt, und nirgends steht, dass er mit Sniixx
-  trainiert. Im Bild ist sein Name auf der Nummerntafel lesbar (0.9–4.7 s):
+  trainiert. Im Bild ist sein Name auf der Nummerntafel lesbar, ganz frei von
+  1.84 bis 6.07 s, angeschnitten ab 0.5 s, dazu auf den Fotos von Folie 1 und 4:
   vor dem Posten seine Einwilligung (siehe unten).
 
 ## Reel
@@ -68,20 +69,24 @@ sicheren Box x 76–850 und y 230–1440.
 | Zeit | Karte |
 |---|---|
 | 0.00–2.89 | **Arme zu** nach dem Lauf? (ab Bild 0; ab dem Schnitt 1.84 über dem Trikot statt auf der Nummerntafel) |
-| 2.89–6.07 | **−16 %** Griffkraft · im Schnitt, nach 15 Minuten Fahrt · A-Fahrer · Konttinen et al. 2007 (die Zahl zählt kurz hoch) |
+| 2.89–6.07 | Ø **−16 %** Griffkraft · nach 15 Min. Fahrt · A-Fahrer · Konttinen et al. 2007 (die Zahl zählt kurz hoch) |
 | 6.07–9.24 | — der Drop, ohne Text |
-| 9.24–12.15 | **Auch Amateure** verlieren Griffkraft · 20 Minuten Training · Simões et al. 2016 |
-| 13.16–15.50 | Puls: **95 %** vom Maximum · A-Fahrer, im Schnitt · Konttinen et al. 2007 |
+| 9.24–12.15 | **Auch Amateure** verlieren Griffkraft · 20 Min. Training · Simões et al. 2016 |
+| 13.16–15.50 | Ø-Puls: **95 %** vom Maximum · A-Fahrer · Konttinen et al. 2007 |
 | 18.04–21.16 | Nicht nur Ausdauer. **Auch Kraft.** · Rat der Forscher · Konttinen et al. 2008 |
-| 23.52–26.33 | Sniixx plant **beides.** · Trainingsplan, Griff inklusive |
-| 26.33–29.76 | **Arme zu?** Link in Bio · sniixx.com (rechts oben, das Logo des Filmers bleibt frei) |
+| 23.52–26.33 | Sniixx plant **beides.** · Griff inklusive (die kleine Zeile ab 24.12, davor steigt der Helm auf dem Sprung in ihre Höhe) |
+| 26.33–29.76 | **Arme zu?** Link in Bio (rechts oben, so niedrig wie möglich: darunter Helm und Logo des Filmers; sniixx.com steht in der Bio) |
 
 Die Karten oben enden, bevor der Helm in ihre Höhe steigt (12.15 und
 15.50 s), und Karte 5 beginnt erst auf dem Schnitt 18.04. Das letzte,
 schwarze Bild der Quelle ist weggelassen (29.76 s statt 29.8 s): in der
-Schleife flackerte es sonst vor dem Weissblitz von Bild 0. Die Quellenzeilen
-gelten als Beleg, nicht als Lesetext; die Lesezeit (0.35 s je Wort + 1 s)
-reicht für die grosse und die kleine Zeile.
+Schleife flackerte es sonst vor dem Weissblitz von Bild 0. Die Lesezeit
+(0.35 s je Wort + 1 s) reicht bei jeder Karte für die grosse und die kleine
+Zeile, bei Karte 4 knapp (2.34 s für 2.4 s, der Helm lässt keine längere zu).
+Die Quellenzeile trägt Autor, Jahr und die Messbedingung (A-Fahrer,
+20 Minuten); sie muss nicht in der Standzeit gelesen werden, die Beschriftung
+sagt dasselbe ausführlich. Das «im Schnitt» steht als «Ø» in der grossen
+Zeile.
 
 Eine Karte ist ein ruhiger Kasten aus Russ (86 %) mit Schibsted 800. Auf diesem
 Video wechselt der Grund zwischen weissem Himmel, Wald und Sand, ein Verlauf
@@ -92,8 +97,8 @@ Schlägen mit, damit der Takt auch stumm im Bild steht.
 
 | Datei | Ton | wann |
 |---|---|---|
-| `sniixx-mx-reel-originalton.mp4` | die Musik aus dem Video, 2 dB leiser, eingeblendet (8 ms) und am Ende ausgeblendet (sie bricht bei 29.81 s hart ab), höchstens −1 dBFS | nur, wenn nc film bestätigt, dass die Musik auch für ein Firmenkonto frei ist |
-| `sniixx-mx-reel-eigener-ton.mp4` | eigener Phonk in e-Moll, im Raster des Originals (151 BPM, Drop und Phrasen auf denselben Sekunden, gemessen ±12 ms). Der Haken ist nicht stumm: −21 LUFS, der Aufbau −18, nach dem Drop −13.7. Bei jeder Karte Luftzug, Klick auf dem Schlag und ein Pop in e-Moll | **Standard**: keine Rechtefrage |
+| `sniixx-mx-reel-originalton.mp4` | die Musik aus dem Video, 2 dB leiser, eingeblendet (8 ms, wo sie bei 0.04 s einsetzt) und am Ende ausgeblendet (sie bricht bei 29.81 s hart ab), Limiter ohne Versatz | nur, wenn nc film bestätigt, dass die Musik auch für ein Firmenkonto frei ist |
+| `sniixx-mx-reel-eigener-ton.mp4` | eigener Phonk in e-Moll, im Raster des Originals (151 BPM, Drop und Phrasen auf denselben Sekunden, gemessen ±12 ms). Der Haken ist nicht stumm: −19.9 LUFS, der Aufbau −17.6, nach dem Drop −13.6. Bei jeder Karte Luftzug, Klick auf der nächsten Sechzehntel nach dem Schnitt und ein Pop in e-Moll; wo der Lead hält, spielt die Glocke keinen Halbton daneben | **Standard**: keine Rechtefrage |
 | `sniixx-mx-reel-ohne-musik.mp4` | nur Klick und Luftzug der Karten | in Instagram leise einen Titel der Sound Collection darunterlegen |
 
 Warum nicht einfach die Musik des Filmers: Ein Firmenkonto bekommt auf
@@ -104,7 +109,7 @@ Manager, der Ton wird stumm geschaltet (GLEICHE-FRAGE.md, „Musik“).
 
 `sniixx-mx-reel-titel.jpg`: das Sprungfoto vor dem Abendhimmel, scharf (0.75×
 der Datei) statt eines hochgerechneten Videobilds. Darauf Zeichen, Wortmarke,
-„Arme zu nach dem Lauf?“ und „Gemessen: −16 % Griffkraft“ mit Quelle (das
+„Arme zu nach dem Lauf?“ und „Gemessen: Ø −16 % Griffkraft“ mit Quelle (das
 „Gemessen“ trennt die Frage vom Messwert: Arm Pump hat die Studie nicht
 gemessen). Alles liegt im mittleren
 3:4-Ausschnitt, den das Profilraster zeigt.
@@ -129,12 +134,14 @@ Fotos stehen höchstens 1.23× ihrer Datei.
 1. **Arme zu** nach dem Lauf? · Was Studien zur Griffkraft zeigen → (Sprung #312)
 2. **−16 %** Griffkraft nach 15 Minuten. · Im Schnitt, gemessen an 9 A-Fahrern nach einer Fahrt auf der Strecke. · Konttinen et al. 2007
 3. **Auch Amateure** verlieren Griffkraft. · Bei 9 Amateurfahrern sank sie nach 20 Minuten Training an beiden Händen. · Simões et al. 2016
-4. Nicht nur Ausdauer. **Auch Kraft.** · Das raten Forscher nach Messungen mit A- und Hobbyfahrern auf der Strecke. · Konttinen et al. 2008 (Plakat auf Signalrot, die Antwort in Russ, die ii weiss wie im Zeichen)
+4. Nicht nur Ausdauer. **Auch Kraft.** · Das raten Forscher nach Messungen mit A- und Hobbyfahrern auf der Strecke. · Konttinen et al. 2008 (Nahaufnahme #312 aus dem Foto von Folie 1, 1.5×)
 5. Sniixx plant **beides.** · Deine Fahrtage sind die harten Tage · Dazwischen locker Velo und Athletik · Bis zu 2× pro Woche Griff und Unterarme · Nach dem Fahren fragt der Coach: Wie hart? (Nahaufnahme: Hände am Lenker)
 6. Dein Training **neben dem Töff.** · 14 Tage kostenlos, ohne Karte. · Knopf sniixx.com (Sprung vor dem Abendhimmel)
 
-Folie 1 und das Titelbild des Reels tragen bewusst denselben Haken: eine
-Serie.
+Vier Fotos für sechs Folien: zwei kommen als Totale und als Nahaufnahme
+(Folie 1 und 4, Folie 2 und 5). Mit weiteren Fotos von Fynn liesse sich das
+auflösen. Folie 1 und das Titelbild des Reels tragen bewusst denselben Haken:
+eine Serie.
 
 ## Beschriftungen
 
@@ -147,7 +154,7 @@ Motocross-Trainingsplan für die Tage neben dem Töff, Griff inklusive.
 
 Arme zu nach dem Lauf? Nach 15 Minuten auf der Strecke fehlten 9 finnischen A-Fahrern im Schnitt 16 % ihrer maximalen Griffkraft (Konttinen et al. 2007). Auch bei 9 Amateurfahrern sank die Griffkraft nach 20 Minuten Training an beiden Händen (Simões et al. 2016).
 
-Der Puls der A-Fahrer lag im Schnitt bei 95 % des Maximums, die Sauerstoffaufnahme nur bei 71 % (Konttinen et al. 2007). Puls und Sauerstoff gehen beim Motocross also auseinander. Darum fragt dich der Coach von Sniixx nach einer aufgezeichneten Fahrt: Wie hart war’s, 1 bis 10? Gibst du es an, rechnet er die Belastung damit statt mit dem Puls.
+Der Puls der A-Fahrer lag im Schnitt bei 95 % des Maximums, die Sauerstoffaufnahme nur bei 71 % (Konttinen et al. 2007). Puls und Sauerstoff gehen beim Motocross also auseinander. Nach einer aufgezeichneten Fahrt fragt dich der Coach von Sniixx: Wie hart war’s, 1 bis 10? Beim Motocross rechnet er die Belastung dann damit statt mit dem Puls.
 
 Dieselben finnischen Forscher raten in einer zweiten Studie, nicht nur Ausdauer, sondern auch Kraft zu trainieren (Konttinen et al. 2008). Sniixx ist ein Trainingsplan mit Coach im Chat, auch fürs Motocross-Training: Um deine Fahrtage plant der Coach lockere Grundlage, Athletik und einen echten Ruhetag, dazu bis zu zweimal pro Woche einen kurzen Block für Griff, Unterarme und Schultern. 14 Tage kostenlos, ohne Karte.
 
@@ -176,11 +183,11 @@ Schick das dem Kollegen, der meint, Motocross sei kein Sport.
 
 ### Alt-Texte
 
-- Reel-Titelbild: Motocross-Fahrer im Sprung vor goldenem Abendhimmel. Text: Arme zu nach dem Lauf? Gemessen: −16 % Griffkraft nach 15 Min., Konttinen et al. 2007.
+- Reel-Titelbild: Motocross-Fahrer im Sprung vor goldenem Abendhimmel. Text: Arme zu nach dem Lauf? Gemessen: Ø −16 % Griffkraft nach 15 Min. A-Fahrer, Konttinen et al. 2007.
 - Folie 1: Motocross-Fahrer mit Startnummer 312 springt mit einer blauen Maschine seitlich durch die Luft, dahinter dunkler Wald. Text: Arme zu nach dem Lauf? Was Studien zur Griffkraft zeigen.
 - Folie 2: Motocross-Fahrer mit weissem Helm fährt frontal durch eine Erdkurve. Text: −16 % Griffkraft nach 15 Minuten. Im Schnitt, gemessen an 9 A-Fahrern nach einer Fahrt auf der Strecke. Konttinen et al. 2007.
 - Folie 3: Motocross-Fahrer klein auf einer geschwungenen Erdstrecke zwischen Wiese und Büschen. Text: Auch Amateure verlieren Griffkraft. Bei 9 Amateurfahrern sank sie nach 20 Minuten Training an beiden Händen. Simões et al. 2016.
-- Folie 4: Schrift auf rotem Grund: Nicht nur Ausdauer. Auch Kraft. Das raten Forscher nach Messungen mit A- und Hobbyfahrern auf der Strecke. Konttinen et al. 2008.
+- Folie 4: Motocross-Fahrer mit Startnummer 312 in rot-weissem Shirt in der Luft, nah. Text: Nicht nur Ausdauer. Auch Kraft. Das raten Forscher nach Messungen mit A- und Hobbyfahrern auf der Strecke. Konttinen et al. 2008.
 - Folie 5: Nahaufnahme eines Motocross-Fahrers mit weissem Helm, beide Hände am Lenker. Text: Sniixx plant beides. Deine Fahrtage sind die harten Tage. Dazwischen locker Velo und Athletik. Bis zu 2× pro Woche Griff und Unterarme. Nach dem Fahren fragt der Coach: Wie hart?
 - Folie 6: Motocross-Fahrer im Sprung vor goldenem Abendhimmel. Text: Dein Training neben dem Töff. 14 Tage kostenlos, ohne Karte. sniixx.com
 

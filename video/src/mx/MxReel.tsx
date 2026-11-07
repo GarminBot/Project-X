@@ -83,7 +83,8 @@ const Kasten: React.FC<{ k: Karte; naechsteDirekt: boolean }> = ({ k, naechsteDi
   const woerter = zerlege(k.gross);
   const wortZahl = woerter.filter((w) => !w.umbruch).length;
   const kleinAb = 3 + wortZahl * 1.5;
-  const klein = interpolate(g, [kleinAb, kleinAb + 9], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: AUS });
+  const kleinStart = k.kleinAb ? Math.max(kleinAb, sek(k.kleinAb) - sek(k.von)) : kleinAb;
+  const klein = interpolate(g, [kleinStart, kleinStart + 9], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: AUS });
   // Unterkante je Einstellung: auf dem Schnitt springt der Kasten mit (k.lagen)
   const t = fg / FPS;
   const unten = (k.lagen ?? []).filter((l) => t >= l.ab - 1e-6).pop()?.unten ?? 1440;
@@ -136,9 +137,9 @@ const Kasten: React.FC<{ k: Karte; naechsteDirekt: boolean }> = ({ k, naechsteDi
             </div>
           ))}
         </div>
-        {(k.klein || k.quelle) && (
+        {((k.klein && !(k.kleinAb && t < k.kleinAb - 1e-6)) || k.quelle) && (
           <div style={{ fontFamily: SCHRIFT, lineHeight: 1.2, opacity: klein, transform: `translateY(${(1 - klein) * 10}px)`, display: "flex", flexDirection: "column", gap: 4, alignItems: k.rechts ? "flex-end" : "flex-start" }}>
-            {k.klein && <span style={{ fontSize: 40, fontWeight: 600, color: k.kleinRot ? F.hellrot : "rgba(247,239,238,0.94)" }}>{k.klein}</span>}
+            {k.klein && !(k.kleinAb && t < k.kleinAb - 1e-6) && <span style={{ fontSize: 40, fontWeight: 600, color: k.kleinRot ? F.hellrot : "rgba(247,239,238,0.94)" }}>{k.klein}</span>}
             {k.quelle && <span style={{ fontSize: 34, fontWeight: 400, color: "rgba(247,239,238,0.76)" }}>{k.quelle}</span>}
           </div>
         )}
@@ -173,13 +174,13 @@ export const MxTitel: React.FC = () => {
     <AbsoluteFill style={{ background: F.russ }}>
       <img src={staticFile(TITEL.bild)} style={{ position: "absolute", width: "100%", height: "100%", objectFit: "cover", objectPosition: TITEL.ausschnitt }} />
       {/* oben ruhiger Grund fuer die Marke, unten Russ fuer die Schrift (das Rad reicht bis y 1215) */}
-      <AbsoluteFill style={{ background: "linear-gradient(to bottom, rgba(26,15,14,0.5) 0px, rgba(26,15,14,0) 460px)" }} />
-      <AbsoluteFill style={{ background: "linear-gradient(to bottom, rgba(26,15,14,0) 1000px, rgba(26,15,14,0.6) 1150px, rgba(26,15,14,0.9) 1260px, rgba(26,15,14,0.97) 1400px, rgba(26,15,14,0.98) 1920px)" }} />
-      <div style={{ position: "absolute", left: 120, top: 270, display: "flex", alignItems: "center", gap: 20 }}>
+      <AbsoluteFill style={{ background: "linear-gradient(to bottom, rgba(26,15,14,0.55) 0px, rgba(26,15,14,0.35) 380px, rgba(26,15,14,0) 520px)" }} />
+      <AbsoluteFill style={{ background: "linear-gradient(to bottom, rgba(26,15,14,0) 980px, rgba(26,15,14,0.62) 1120px, rgba(26,15,14,0.9) 1225px, rgba(26,15,14,0.97) 1400px, rgba(26,15,14,0.98) 1920px)" }} />
+      <div style={{ position: "absolute", left: 120, top: 360, display: "flex", alignItems: "center", gap: 20 }}>
         <Zeichen groesse={64} />
         <Wortmarke hoehe={54} farbe={F.weiss} iFarbe={F.hellrot} />
       </div>
-      <div style={{ position: "absolute", left: 120, right: 120, top: 1262, display: "flex", flexDirection: "column", gap: 26 }}>
+      <div style={{ position: "absolute", left: 120, right: 120, top: 1226, display: "flex", flexDirection: "column", gap: 26 }}>
         <div style={{ fontFamily: SCHRIFT, fontSize: 112, fontWeight: 800, lineHeight: 0.98, letterSpacing: "-0.035em", color: F.tinte }}>
           {woerter.map((w, i) => (w.umbruch ? <br key={i} /> : <span key={i} style={{ color: w.rot ? F.hellrot : undefined }}>{w.w}{" "}</span>))}
         </div>

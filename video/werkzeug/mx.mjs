@@ -112,7 +112,9 @@ if (wert("standbilder") || hat("titel") || hat("video")) {
       // Der Originalton bricht bei 29.81 s mitten in der Phrase hart ab und ist bis 0 dBFS
       // begrenzt: 2 dB leiser und ab dem letzten Takt kurz ausblenden (MX.md).
       // Kurz einblenden (sonst knackt es bei jeder Schleife) und auf -1 dBTP begrenzen.
-      const filter = name === "originalton" ? ["-af", "volume=-2dB,afade=t=in:d=0.008,afade=t=out:st=28.95:d=0.8,alimiter=limit=0.89:level=false"] : [];
+      // latency=1: der Limiter gleicht seinen Vorlauf (5 ms) aus, sonst laege der Ton daneben.
+      // Die Musik setzt bei 0.04 s ein: dort einblenden.
+      const filter = name === "originalton" ? ["-af", "volume=-2dB,afade=t=in:st=0.035:d=0.008,afade=t=out:st=28.95:d=0.8,alimiter=limit=0.84:level=false:latency=1"] : [];
       ff(["-i", stumm, ...eingang, ...filter, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-t", String(comp.durationInFrames / comp.fps), "-movflags", "+faststart", ziel]);
       console.log(`${name}: ${ziel} — ${(statSync(ziel).size / 1024 / 1024).toFixed(1)} MB`);
     }

@@ -42,6 +42,8 @@ export type Karte = {
   zahl?: { wert: number; nach?: string; stellen?: number };
   klein?: string;
   kleinRot?: boolean;
+  /** die kleine Zeile erst ab dieser Sekunde ins Layout nehmen (der Kasten waechst dann nach unten) */
+  kleinAb?: number;
   quelle?: string;
 };
 
@@ -55,23 +57,25 @@ const NUMMERNTAFEL = [{ ab: 0, unten: 1440 }, { ab: 1.84, unten: 1150 }, { ab: 4
 
 export const KARTEN: Karte[] = [
   // Haken ab Bild 0
-  { von: 0, bis: 2.89, zone: "unten", lagen: NUMMERNTAFEL, gross: "*Arme zu*|nach dem Lauf?", groesse: 96 },
-  // Akkordwechsel 2.89 bis zum Drop
+  { von: 0, bis: 2.89, zone: "unten", lagen: NUMMERNTAFEL, gross: "*Arme zu*|nach dem Lauf?", groesse: 92 },
+  // Akkordwechsel 2.89 bis zum Drop. «Ø» traegt das «im Schnitt» in der grossen Zeile
   {
-    von: 2.89, bis: 6.07, zone: "unten", lagen: NUMMERNTAFEL, gross: "*{z}* Griffkraft", groesse: 96,
-    zahl: { wert: -16, nach: " %" }, klein: "im Schnitt, nach 15 Minuten Fahrt", quelle: "A-Fahrer · Konttinen et al. 2007",
+    von: 2.89, bis: 6.07, zone: "unten", lagen: NUMMERNTAFEL, gross: "Ø *{z}* Griffkraft", groesse: 92,
+    zahl: { wert: -16, nach: " %" }, klein: "nach 15 Min. Fahrt", quelle: "A-Fahrer · Konttinen et al. 2007",
   },
   // Drop 6.07–9.24 ohne Text
-  { von: 9.24, bis: 12.15, zone: "oben", gross: "*Auch Amateure*|verlieren Griffkraft", groesse: 72, quelle: "20 Minuten Training · Simões et al. 2016" },
+  { von: 9.24, bis: 12.15, zone: "oben", gross: "*Auch Amateure*|verlieren Griffkraft", groesse: 72, quelle: "20 Min. Training · Simões et al. 2016" },
   {
-    von: 13.16, bis: 15.5, zone: "oben", gross: "Puls: *{z}*|vom Maximum", groesse: 72,
-    zahl: { wert: 95, nach: " %" }, quelle: "A-Fahrer, im Schnitt · Konttinen et al. 2007",
+    von: 13.16, bis: 15.5, zone: "oben", gross: "Ø-Puls: *{z}*|vom Maximum", groesse: 72,
+    zahl: { wert: 95, nach: " %" }, quelle: "A-Fahrer · Konttinen et al. 2007",
   },
-  { von: 18.04, bis: 21.16, zone: "oben", gross: "Nicht nur Ausdauer.|*Auch Kraft.*", groesse: 72, klein: "Rat der Forscher", quelle: "Konttinen et al. 2008" },
-  // 21.16–23.52 ohne Text (Zuschauer ueberall)
-  { von: 23.52, bis: 26.33, zone: "oben", gross: "Sniixx plant *beides.*", groesse: 72, klein: "Trainingsplan, Griff inklusive" },
-  // Schluss rechts oben: das Logo des Filmers steht ab 27.92 in der Mitte, der Helm links
-  { von: 26.33, bis: 29.76, zone: "oben", rechts: true, gross: "*Arme zu?*|Link in Bio", groesse: 70, klein: "sniixx.com", kleinRot: true },
+  // «Ausdauer» muss im Bild stehen, sonst weiss niemand, was «beides» auf der naechsten Karte meint.
+  // Wer das raet, sagt die Quellenzeile (ohne sie laese sich «Auch Kraft.» wie eine Aussage von Sniixx).
+  { von: 18.04, bis: 21.16, zone: "oben", gross: "Nicht nur Ausdauer.|*Auch Kraft.*", groesse: 72, quelle: "Rat der Forscher · Konttinen et al. 2008" },
+  // 21.16–23.52 ohne Text (Zuschauer ueberall). Die kleine Zeile erst ab 24.12: davor steigt der Helm auf dem Sprung bis y 407
+  { von: 23.52, bis: 26.33, zone: "oben", gross: "Sniixx plant *beides.*", groesse: 72, klein: "Griff inklusive", kleinAb: 24.12 },
+  // Schluss rechts oben, so niedrig wie moeglich: das Logo des Filmers steht ab 27.92 in der Mitte, der Helm darunter (ab y 443)
+  { von: 26.33, bis: 29.76, zone: "oben", rechts: true, gross: "*Arme zu?*|Link in Bio", groesse: 64 },
 ];
 
 /** Titelbild (1080×1920): ein scharfes Foto statt eines hochgerechneten Videobilds. */
@@ -79,7 +83,7 @@ export const TITEL = {
   bild: "mx/foto-sprung-abend.jpg",
   ausschnitt: "50% 30%",
   gross: "*Arme zu*|nach dem Lauf?",
-  klein: "Gemessen: −16 % Griffkraft nach 15 Min.",
-  quelle: "Konttinen et al. 2007",
+  klein: "Gemessen: Ø −16 % Griffkraft nach 15 Min.",
+  quelle: "A-Fahrer · Konttinen et al. 2007",
 };
 
