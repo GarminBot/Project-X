@@ -4310,3 +4310,27 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
 - **Offen:**
   - Social und Designer bleiben bis zum 01.12. aus. Bis dahin wirkt nur `ig-audit` beim Analysten.
   - **Meta-Werbekonto:** „Kosten Meta“ scheitert in jedem Takt mit „(#200) Ad account owner has NOT grant ads_management or ads_read permission“, zuletzt um 19:05 UTC. Der Token in der App ist vom 01.11. (10:53 UTC) und trägt keine Werberechte. Fynn erzeugt einen neuen mit allen neun Berechtigungen, `ads_management` und `ads_read` angehakt, und speichert ihn unter Verbindungen → Meta. Die Instagram-Suche läuft fehlerfrei.
+
+**Flyer am Chlauslauf: Fehlerquellen geprüft, Android-Brücke über Health Connect gebaut (2026-10-31 bis 11-04):**
+- **Gefragt:** *„wenn wir en flyer abgeben am chlauslauf muss nachher alles funktionieren. überüfüge alle möglichen fehlerquellen nochmal, und füge alle geräte hinzu und bau die brücke … für zepp oder für samsing watch … es sollen so viele wie möglich funktionieren, aber 100% funktinieren … und sag mir nachher was du von mir alles für schlüssel brauchst und wo ich die genereiren muss...“*
+- **Befund** (Weg QR → Website → Registrierung → Einrichtung → Verbindungen → Coach geprüft, Produktion nur lesend, 19 Punkte):
+  - Strava: 6 von 10 Plätzen belegt (Policy 3.3). Der elfte Athlet las „bitte später nochmal“, und das blieb so.
+  - Registrierung: 5 je Stunde und IP, und am Anlass teilen sich alle eine Adresse. Eine Drosselung bei Supabase erschien als „Passwort falsch“.
+  - Planlauf: 45 s für den ganzen Lauf reichten für rund 20 Konten. Neue Konten stehen hinten, ihr 14-Tage-Plan wäre nie verlängert worden.
+  - Ohne Messenger kam kein Morgengruss, obwohl die Einrichtung ihn verspricht. E-Mail-Adressen standen im Vercel-Log.
+  - Die Bestätigungsmail versprach 24 Stunden; Supabase lässt den Link nach einer Stunde verfallen.
+  - Geräte: Für Samsung, Zepp, Xiaomi und Pixel Watch gibt es auf Android nur Health Connect, also eine App auf dem Telefon. Oura (4(d)) und WHOOP (06.10.) erlauben KI über ihre API nicht oder nur mit ausdrücklicher Zustimmung. COROS bietet seit 02.09. einen MCP-Zugang ohne Partnerantrag.
+- **Was jetzt gilt:** die Regeln oben (Android über Health Connect, Strava-Plätze, Drosseln am Anlass). Dazu zählt `istKontoKuerzlichAktiv` (repo.ts) die abgeschlossene Einrichtung als Aktivität, proaktive Nachrichten gehen dann in den Web-Chat. Der Planlauf hat `ROLL_BUDGET_MS` 480 s und zwei Neuaufbauten je Lauf. Die Mail sagt „Der Link gilt eine Stunde.“ Was nur Fynn tun kann, steht in ANLEITUNG-GERAETE-SCHLUESSEL.md (A vor dem Chlauslauf, B Android und Google Play, C Geräte mit Schlüssel).
+- **Verifiziert:**
+  - Neu `healthConnectFormat` (8), `healthConnectAbbildung` (15), `healthConnectSync` (5, lokale DB und Route), `flyerAnsturm` (14), `flyerAnsturmDb` (5); in ios-sync `hcLauf` (10), `hcUmwandlung` (9), `plattform` (3), `kopplung` (+1).
+  - **40 Gegenproben** gegen den committeten Stand, alle einzeln rot mit Testnamen. Eine blieb zuerst grün: der Datenbank-Test der Registrierungs-Drossel rechnete mit der eigenen Konstante; jetzt prüft er die Zahl des Anlasses.
+  - Expo prebuild (Wegwerfkopie) zeigte das Manifest: 15 Lese-Rechte plus Hintergrund, Datenschutz-Intent, minSdk 26.
+  - Volle Web-Suite nach dem Zusammenführen mit main (04.11.): 6'363 von 6'366, 1 `todo` (das Icon der Sync-App). Rot waren zwei Skelett-Tests zu `ab`, die nur an einem Mittwoch fallen: das Werkzeug trägt den Ausfall ab heute ein, der Test rechnete ab morgen; jetzt `abHeute`, 7/7. Dazu auf main seit dem 02.11. rot: `probezeitMail` (las das Abo mit der echten Uhr, jetzt `jetzt` aus `heute`) und auf der Website `bewertungen`/`bewertungenSeite` (web/lib/bewertung.ts importiert seit dem 03.11. lib/rollen ohne Endung, Node fand es nicht; jetzt ein Auflöser in site/tests/hook.mjs). Website 186/186 mit Export, ios-sync 78/78, tsc 0, Lint 0 Fehler, `next build` exit 0.
+- **Nicht verifizierbar:** kein Android-Build, kein echtes Telefon (Fynn hat keins; Expos Cloud-Emulator ist für das Konto nicht freigeschaltet). Die zwei unabhängigen Prüfer wurden am 31.10. wegen des Nutzungslimits abgebrochen und haben nichts geliefert.
+- **Nach dem Deploy nachsehen:** /verbindungen als Athlet (Strava-Knopf, Health Connect unter „Bald“) und als Fynn (Health Connect mit Testweg, sobald `SYNC_APP_ANDROID_URL` steht); der nächste Planlauf mit allen Konten und `fehler=0`; keine E-Mail-Adresse mehr in den Logs des Probezeit-Versands.
+- **Nachgesehen am 04.11.** (live `b684c85` ab 20:30 UTC, danach `5ae05c6`): bei Vercel nur die bekannten Garmin-Meldungen (Body-Battery, HRV). Der Android-Empfänger antwortete zuerst mit 307 auf /login, weil er unter den öffentlichen Pfaden fehlte (`lib/oeffentlichePfade.ts`; der Test rief die Route direkt auf und sah den Proxy nicht). Seit `5ae05c6` antwortet er ohne Token mit 401 und dem Hinweis zum Koppeln.
+- **Offen:**
+  - Google Play: Fynn konnte das Konto am 31.10. nicht anlegen, die Karte wurde abgelehnt (Ursache noch offen). Danach folgen die Handy-Prüfung mit einem geliehenen Gerät, der Store-Eintrag und die Gesundheits-Erklärung.
+  - Der Abschnitt „Android und Health Connect“ in der Datenschutzerklärung wartet auf Fynns OK.
+  - Der COROS-MCP-Adapter ist eine eigene Session.
+  - Offen aus dem Audit: eine Pause für Garmin über die ganze App, der Aktivitäts-Takt ab 60 bis 90 Konten, die Grenze beim Passwort-Reset und ein Bot-Schutz.
