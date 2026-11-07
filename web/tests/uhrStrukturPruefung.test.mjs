@@ -197,6 +197,29 @@ test("Beginn mit Belastung zaehlt nur, wenn der Plan ein Aufwaermen nennt", () =
   }
 });
 
+test("eine Ausdauer-Einheit ohne Hauptteil ist ein Fehler — ein einzelner Schritt wird zum Hauptteil", () => {
+  // Gebaut, nicht abgeschrieben: in der Produktion gab es den Fall nur mit
+  // EINEM Schritt (Fynn, 28.10.: der ganze Lauf als "Aufwärmen"), und den
+  // behebt normalisiereSchritte. Mit zwei Schritten ohne Belastung steht auf
+  // der Uhr nur Aufwärmen und Ausklang — das ist nicht die Einheit.
+  const ohneHauptteil = {
+    detail: "45 Min locker, ganz ruhig.",
+    durationMin: 45,
+    plan: {
+      sport: "running",
+      steps: [
+        { kind: "single", stepType: "warmup", durationMinutes: 40 },
+        { kind: "single", stepType: "cooldown", durationMinutes: 5 },
+      ],
+    },
+  };
+  assert.deepEqual(schwer(ohneHauptteil), ["hauptteil"]);
+  assert.match(befunde(ohneHauptteil)[0].text, /keinen Hauptteil/);
+  assert.deepEqual(arten({ ...ohneHauptteil, plan: FYNN_NUR_AUFWAERMEN }), [], "ein einzelner Schritt ist nach dem Normalisieren der Hauptteil");
+  // Kraft kennt keinen Hauptteil in diesem Sinn.
+  assert.deepEqual(arten({ ...ohneHauptteil, plan: { ...ohneHauptteil.plan, sport: "strength" } }), []);
+});
+
 test("Kraft: ein Aufwaermen nach der ersten Uebung ist eine Vermutung — umbenannt wird es nicht", () => {
   // Aus der Probe mit echten Modellen am 07.11.: zuerst "2x leichte
   // Kniebeugen", danach "5 Min Aufwärmen". Bei Ausdauer waere das ein
