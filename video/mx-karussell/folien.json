@@ -1,1 +1,65 @@
-[]
+[
+  {
+    "foto": "foto-sprung-312.jpg",
+    "bildHoehe": "1140px",
+    "bildX": "72%",
+    "verlaufVon": "760px",
+    "verlaufBis": "1150px",
+    "schlagzeile": "*Arme zu*|nach der Moto?",
+    "schlagzeileGroesse": 104,
+    "unterzeile": "Was Studien zur Griffkraft zeigen.",
+    "css": ".textblock { left: 120px; right: 120px; }"
+  },
+  {
+    "foto": "foto-kurve-nah.jpg",
+    "bildY": "24%",
+    "verlaufVon": "40%",
+    "verlaufBis": "58%",
+    "zahl": "−16 %",
+    "zahlGroesse": 220,
+    "schlagzeile": "Griffkraft|nach *15 Minuten.*",
+    "quelle": "Konttinen et al. 2007",
+    "unterzeile": "So viel maximale Griffkraft fehlte 9 A-Fahrern nach einer Fahrt."
+  },
+  {
+    "foto": "foto-kurve-weit.jpg",
+    "bildY": "36%",
+    "verlaufVon": "50%",
+    "verlaufBis": "68%",
+    "schlagzeile": "*Auch Amateure*|verlieren|Griffkraft.",
+    "unterzeile": "Bei 9 Amateurfahrern sank sie nach 20 Minuten Training an beiden Händen.",
+    "quelle": "Simões et al. 2016"
+  },
+  {
+    "verlauf": false,
+    "schlagzeile": "Nicht nur|Ausdauer.|*Auch Kraft.*",
+    "schlagzeileGroesse": 124,
+    "unterzeile": "Das raten Forscher nach Messungen mit A- und Hobbyfahrern auf der Strecke.",
+    "quelle": "Konttinen et al. 2008",
+    "css": ".textblock { bottom: auto; top: 400px; }"
+  },
+  {
+    "foto": "foto-sprung-312.jpg",
+    "bildStil": "filter: blur(26px) brightness(0.62) saturate(1.1); transform: scale(1.12);",
+    "verlaufVon": "0%",
+    "verlaufBis": "1%",
+    "schlagzeile": "Sniixx plant|*beides.*",
+    "liste": [
+      "Deine Fahrtage sind die harten Tage",
+      "Dazwischen Grundlage und Athletik",
+      "2× pro Woche Griff und Unterarme",
+      "Nach der Moto: Wie hart war’s?"
+    ],
+    "css": ".verlauf-unten { background: rgba(26,15,14,0.45); } .textblock { bottom: auto; top: 330px; gap: 46px; }"
+  },
+  {
+    "foto": "foto-sprung-abend.jpg",
+    "bildHoehe": "930px",
+    "bildY": "38%",
+    "verlaufVon": "640px",
+    "verlaufBis": "940px",
+    "schlagzeile": "Dein Training|*neben dem Töff.*",
+    "angebot": "14 Tage kostenlos, ohne Karte,|ab Abschluss der Einrichtung.",
+    "knopf": "sniixx.com"
+  }
+]

@@ -10,10 +10,20 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const require = createRequire(import.meta.url);
-const { chromium } = require("C:/Users/fynnz/.claude/skills/playwright-skill/node_modules/playwright");
+// Playwright: bei Fynn aus dem Skill-Ordner, sonst die Installation der Umgebung (global)
+const { chromium } = (() => {
+  try {
+    return require("C:/Users/fynnz/.claude/skills/playwright-skill/node_modules/playwright");
+  } catch {
+    const { execSync } = require("node:child_process");
+    return createRequire(path.join(execSync("npm root -g", { encoding: "utf8" }).trim(), "noop.js"))("playwright");
+  }
+})();
 const HIER = path.dirname(fileURLToPath(import.meta.url));
 const WURZEL = path.join(HIER, "..");
 const reel = process.argv.includes("--reel");
+// Der erste Motocross-Reel (MX.md): eigener Phonk im Raster des Videos -> public/ton/mx-phonk.wav
+const mx = process.argv.includes("--mx");
 // Ein Reel «Gleiche Frage» (GLEICHE-FRAGE.md): --gleiche-frage=5 [--ohne-musik]
 // --ohne-musik: nur die Klaenge ohne Tonhoehe (Song kommt in Instagram dazu) -> gleiche-frage-5-klaenge.wav
 const folge = process.argv.find((a) => a.startsWith("--gleiche-frage="))?.slice(16);
@@ -22,7 +32,7 @@ const ohneMusik = process.argv.includes("--ohne-musik");
 // --stil=signatur: ab Folge 1 kein Song, sondern die Ton-Signatur der Serie (ton/gleiche-frage-signatur.js)
 const stil = process.argv.find((a) => a.startsWith("--stil="))?.slice(7);
 // Die Reels auf -1.6 dBFS Spitze: so liegen sie bei -14 LUFS (REEL.md); nur Klaenge leiser (-4), der Song liegt darueber
-const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (ohneMusik ? -4 : reel || folge ? -1.6 : -1.0));
+const spitze = Number(process.argv.find((a) => a.startsWith("--spitze="))?.slice(9) ?? (ohneMusik ? -4 : reel || folge || mx ? -1.6 : -1.0));
 
 let cues, sekunden, opt, name, ausgleich = 0;
 if (folge) {
@@ -34,6 +44,13 @@ if (folge) {
   opt = { bpm: BPM, arrangement, szenen: daten.SZENEN, schlaege: daten.SCHLAEGE, ohneMusik };
   name = `gleiche-frage-${folge}${stil ? `-${stil}` : ohneMusik ? "-klaenge" : ""}.wav`;
   ausgleich = 0.012;
+} else if (mx) {
+  const d = await import(new URL("../src/mx/daten.ts", import.meta.url).href);
+  cues = [];
+  sekunden = d.DAUER / d.FPS;
+  opt = { bpm: d.BPM, arrangement: "mxPhonk", erster: d.ERSTER_SCHLAG, drop: d.DROP, phrasen: d.PHRASEN, karten: d.KARTEN.map((k) => k.von), ohneMusik };
+  name = ohneMusik ? "mx-klaenge.wav" : "mx-phonk.wav";
+  ausgleich = 0.012; // Vorschau der zwei Kompressoren (synth.js speichere)
 } else if (reel) {
   const { alleReelCues } = await import(new URL("../src/reel/cues.ts", import.meta.url).href);
   const { DAUER, FPS, BPM, SZENEN, SCHLAEGE_GESAMT } = await import(new URL("../src/reel/takt.ts", import.meta.url).href);
@@ -60,6 +77,7 @@ page.on("pageerror", (e) => console.log("Seitenfehler:", String(e)));
 await page.setContent("<!doctype html><html><body></body></html>");
 await page.addScriptTag({ path: path.join(HIER, "synth.js") });
 if (reel) await page.addScriptTag({ path: path.join(HIER, "reel.js") });
+if (mx) await page.addScriptTag({ path: path.join(HIER, "mx.js") });
 if (folge) await page.addScriptTag({ path: path.join(HIER, "gleiche-frage.js") });
 if (folge && stil) await page.addScriptTag({ path: path.join(HIER, stil === "signatur" ? "gleiche-frage-signatur.js" : "gleiche-frage-stile.js") });
 const werte = await page.evaluate(async ({ cues, sekunden, opt }) => window.baue(cues, sekunden, opt), { cues, sekunden, opt });

@@ -4,6 +4,8 @@
 //   node werkzeug/mx.mjs --standbilder=0.5,3,7.2       Bilder aus dem Reel nach out/mx-standbilder/
 //   node werkzeug/mx.mjs --titel                       out/sniixx-mx-reel-titel.jpg
 //   node werkzeug/mx.mjs --video                       out/sniixx-mx-reel-{originalton,eigener-ton,ohne-musik}.mp4
+//   node werkzeug/mx.mjs --video --nur-ton             nur den Ton neu unter out/mx-reel-stumm.mp4 legen
+//   (Ton vorher: node ton/baue-ton.mjs --mx  und  node ton/baue-ton.mjs --mx --ohne-musik)
 //
 // Das Bild entsteht stumm (wie beim Reel, REEL.md: Remotions Tonspur lag 42.7 ms
 // daneben); den Ton legt ffmpeg danach darunter.
@@ -86,9 +88,9 @@ if (wert("standbilder") || hat("titel") || hat("video")) {
     const stumm = path.join(OUT, "mx-reel-stumm.mp4");
     let zuletzt = -1;
     const t1 = Date.now();
-    await renderMedia({
+    if (!hat("nur-ton")) await renderMedia({
       ...opts, composition: comp, codec: "h264", outputLocation: stumm, crf: 16, muted: true, pixelFormat: "yuv420p",
-      imageFormat: "jpeg", jpegQuality: 95, concurrency: 6, x264Preset: "slow",
+      imageFormat: "jpeg", jpegQuality: 95, concurrency: Math.min(6, (await import("node:os")).cpus().length), x264Preset: "slow",
       onProgress: ({ progress }) => {
         const p = Math.floor(progress * 10);
         if (p !== zuletzt) { zuletzt = p; process.stdout.write(`MxReel ${p * 10}% (${((Date.now() - t1) / 1000).toFixed(0)} s)\n`); }
@@ -98,13 +100,16 @@ if (wert("standbilder") || hat("titel") || hat("video")) {
     const fassungen = [
       ["originalton", path.join(MX, "originalton.wav")],
       ["eigener-ton", path.join(WURZEL, "public", "ton", "mx-phonk.wav")],
-      ["ohne-musik", null],
+      ["ohne-musik", path.join(WURZEL, "public", "ton", "mx-klaenge.wav")],
     ];
     for (const [name, ton] of fassungen) {
       const ziel = path.join(OUT, `sniixx-mx-reel-${name}.mp4`);
       if (ton && !existsSync(ton)) { console.log(`uebersprungen: ${name} (${path.relative(WURZEL, ton)} fehlt)`); continue; }
       const eingang = ton ? ["-i", ton] : ["-f", "lavfi", "-t", String(comp.durationInFrames / comp.fps), "-i", "anullsrc=r=48000:cl=stereo"];
-      ff(["-i", stumm, ...eingang, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-t", String(comp.durationInFrames / comp.fps), "-movflags", "+faststart", ziel]);
+      // Der Originalton bricht bei 29.81 s mitten in der Phrase hart ab und ist bis 0 dBFS
+      // begrenzt: 2 dB leiser und ab dem letzten Takt kurz ausblenden (MX.md).
+      const filter = name === "originalton" ? ["-af", "volume=-2dB,afade=t=out:st=28.95:d=0.8"] : [];
+      ff(["-i", stumm, ...eingang, ...filter, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-t", String(comp.durationInFrames / comp.fps), "-movflags", "+faststart", ziel]);
       console.log(`${name}: ${ziel} — ${(statSync(ziel).size / 1024 / 1024).toFixed(1)} MB`);
     }
   }

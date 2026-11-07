@@ -1,40 +1,75 @@
 /**
  * Daten des ersten Motocross-Reels (MX.md). Bild und Ton lesen nur diese Datei.
  *
- * Zeiten in SEKUNDEN der Quelle (25 fps): eine Einblendung steht von Schnitt zu
- * Schnitt des Filmers. Zahlen nur aus den Abstracts der fuenf MX-Studien auf
- * sniixx.com/wissenschaft#quellen (Thema Motocross).
+ * Zeiten in SEKUNDEN der Quelle (25 fps): eine Karte steht von Schnitt zu
+ * Schnitt des Filmers oder auf einem Schlag seiner Musik (151 BPM, Raster ab
+ * 0.11 s, Drop 6.07 s). Zonen auf echten Videobildern geprueft: keine Karte
+ * ueber Helm, Brille, Startnummer oder dem Logo des Filmers (ab 27.92 s mitten
+ * im Bild). Alles in der sicheren Box x 76–850, y 230–1440.
+ *
+ * Zahlen nur aus den Abstracts der Motocross-Studien auf
+ * sniixx.com/wissenschaft#quellen (Konttinen 2007, PMID 17497401; Konttinen
+ * 2008, PMID 18296976; Simoes 2016, PMID 27625748). Arm Pump hat keine davon
+ * gemessen — im Bild steht deshalb nur die Frage neben dem gemessenen
+ * Griffkraftverlust, nie "Studien zeigen Arm Pump".
  */
 export const FPS = 25;
-/** Hochgerechnet aus der Quelle (werkzeug/mx.mjs --vorbereiten), nicht versioniert. */
+/** Hochgerechnet aus der Quelle (werkzeug/mx.mjs --vorbereiten=…), nicht versioniert. */
 export const VIDEO = "mx/video-1080.mp4";
 /** 745 Bilder der Quelle = 29.8 s. */
 export const DAUER = 745;
 
-export type Einblendung = {
+/** Das Raster der Musik: Schlag 0 bei 0.11 s, 151 BPM. */
+export const BPM = 151;
+export const ERSTER_SCHLAG = 0.11;
+export const SCHLAG_S = 60 / BPM;
+export const SCHLAEGE: number[] = Array.from({ length: 76 }, (_, i) => +(ERSTER_SCHLAG + i * SCHLAG_S).toFixed(3));
+/** Der Drop und die Phrasen zu vier Takten (Sub-Bass kommt zurueck). */
+export const DROP = 6.07;
+export const PHRASEN = [6.07, 12.43, 18.79, 25.15];
+
+export type Karte = {
   von: number;
   bis: number;
-  zone: "oben" | "unten";
-  /** oben: Oberkante des Blocks, unten: Unterkante (Vorgabe 236 / 1420). */
-  y?: number;
-  /** "Fakt #/5": # wird zur laufenden Nummer. */
-  chip?: string;
-  zahl?: { wert: number; vor?: string; nach?: string; stellen?: number; ab?: number; zaehlen?: number; groesse?: number };
-  /** `*rot*` faerbt Hellrot, `|` bricht die Zeile. */
-  satz: string;
-  satzGroesse?: number;
+  /** unten: Unterkante y 1440; oben: Oberkante y 230; rechts: rechtsbuendig an x 850 */
+  zone: "unten" | "oben";
+  rechts?: boolean;
+  /** `*rot*` faerbt Hellrot, `|` bricht die Zeile, `{z}` ist die hochzaehlende Zahl. */
+  gross: string;
+  groesse: number;
+  zahl?: { wert: number; nach?: string; stellen?: number };
   klein?: string;
   quelle?: string;
-  schatten?: number;
-  /** steht bis ans Ende, ohne auszublenden */
-  bleibt?: boolean;
+  knopf?: string;
 };
 
-export const EINBLENDUNGEN: Einblendung[] = [];
+export const KARTEN: Karte[] = [
+  // Haken ab Bild 0, unten ueber dem Trikot (Helm und Haende bleiben frei)
+  { von: 0, bis: 2.89, zone: "unten", gross: "*Arme zu*|nach der Moto?", groesse: 96 },
+  // Akkordwechsel 2.89 bis zum Drop
+  {
+    von: 2.89, bis: 6.07, zone: "unten", gross: "*{z}* Griffkraft", groesse: 96,
+    zahl: { wert: -16, nach: " %" }, klein: "nach 15 Min Fahrt", quelle: "A-Fahrer · Konttinen et al. 2007",
+  },
+  // Drop 6.07–9.24 ohne Text
+  { von: 9.24, bis: 13.16, zone: "oben", gross: "*Auch Amateure*|verlieren Griffkraft", groesse: 72, klein: "nach 20 Min Training", quelle: "Simões et al. 2016" },
+  {
+    von: 13.16, bis: 16.4, zone: "oben", gross: "Puls: *{z}*|vom Maximum", groesse: 72,
+    zahl: { wert: 95, nach: " %" }, klein: "im Schnitt, 15 Min Fahrt", quelle: "Konttinen et al. 2007",
+  },
+  { von: 17.2, bis: 21.16, zone: "oben", gross: "Nicht nur Ausdauer.|*Auch Kraft.*", groesse: 72, quelle: "Rat der Forscher · Konttinen et al. 2008" },
+  // 21.16–23.52 ohne Text (Zuschauer ueberall)
+  { von: 23.52, bis: 26.33, zone: "oben", gross: "Sniixx plant *beides.*", groesse: 72, klein: "Griff inklusive" },
+  // Schluss rechts oben: das Logo des Filmers steht ab 27.92 in der Mitte
+  { von: 26.33, bis: 29.8, zone: "oben", rechts: true, gross: "*Arme zu?*|Link in Bio", groesse: 76, knopf: "sniixx.com" },
+];
 
-export const SCHLUSS = { von: 27.0, satz: "", satzGroesse: 76, knopf: "sniixx.com", klein: "" };
+/** Titelbild (1080×1920): ein scharfes Foto statt eines hochgerechneten Videobilds. */
+export const TITEL = {
+  bild: "mx/foto-sprung-abend.jpg",
+  ausschnitt: "50% 30%",
+  gross: "*Arme zu*|nach der Moto?",
+  klein: "−16 % Griffkraft nach 15 Min Fahrt",
+  quelle: "Konttinen et al. 2007",
+};
 
-export const TITEL = { bild: "mx/titel.jpg", ausschnitt: "50% 50%", satz: "", groesse: 112, klein: "" };
-
-/** Schlaege der Musik in Sekunden (aus der Analyse des Originaltons). */
-export const SCHLAEGE: number[] = [];

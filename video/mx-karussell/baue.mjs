@@ -31,7 +31,7 @@ const esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, 
 const satz = (s) => esc(s).replace(/\*([^*]+)\*/g, '<span class="akzent">$1</span>').replace(/\|/g, "<br />");
 
 const EXTRA = `
-  .zahl-riesig { font-size: var(--zahl, 250px); font-weight: 800; line-height: 0.86; letter-spacing: -0.05em; color: var(--hellrot); white-space: nowrap; }
+  .zahl-riesig { font-size: var(--zahl, 250px); font-weight: 800; line-height: 0.86; letter-spacing: -0.03em; color: var(--hellrot); white-space: nowrap; }
   .quelle { font-size: 36px; font-weight: 400; line-height: 1.25; color: rgba(250, 247, 246, 0.72); }
   .dach { align-self: flex-start; display: inline-flex; align-items: center; gap: 14px; padding: 10px 24px; border-radius: 999px; background: var(--signalrot); color: #fff; font-size: 36px; font-weight: 600; line-height: 1; letter-spacing: 0.01em; }
   .textblock.oben { top: 190px; bottom: auto; }
@@ -42,7 +42,7 @@ const EXTRA = `
 
 function folieHtml(f) {
   const bild = f.foto
-    ? `<img class="vollbild-bild" src="${pathToFileURL(path.join(WURZEL, "public", "mx", f.foto)).href}" alt="" style="--bild-hoehe: ${f.bildHoehe ?? "100%"}; --bild-x: ${f.bildX ?? "50%"}; --bild-y: ${f.bildY ?? "50%"}" />`
+    ? `<img class="vollbild-bild" src="${pathToFileURL(path.join(WURZEL, "public", "mx", f.foto)).href}" alt="" style="${f.bildStil ?? `--bild-hoehe: ${f.bildHoehe ?? "100%"}; --bild-x: ${f.bildX ?? "50%"}; --bild-y: ${f.bildY ?? "50%"}`}" />`
     : "";
   const verlaufUnten = f.verlauf === false ? "" : `<div class="verlauf-unten" style="--verlauf-von: ${f.verlaufVon ?? "52%"}; --verlauf-bis: ${f.verlaufBis ?? "74%"}"></div>`;
   const teile = [
