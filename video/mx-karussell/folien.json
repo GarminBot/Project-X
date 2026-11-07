@@ -1,65 +1,40 @@
 [
   {
-    "foto": "foto-sprung-312.jpg",
-    "bildHoehe": "1140px",
-    "bildX": "72%",
-    "verlaufVon": "760px",
-    "verlaufBis": "1150px",
-    "schlagzeile": "*Arme zu*|nach der Moto?",
-    "schlagzeileGroesse": 104,
-    "unterzeile": "Was Studien zur Griffkraft zeigen.",
-    "css": ".textblock { left: 120px; right: 120px; }"
+    "foto": "foto-sprung-312.jpg", "bildHoehe": "1140px", "bildX": "72%", "verlaufVon": "760px", "verlaufBis": "1150px",
+    "schlagzeile": "*Arme zu*|nach dem Lauf?",
+    "unterzeile": "Was Studien zur Griffkraft zeigen →"
   },
   {
-    "foto": "foto-kurve-nah.jpg",
-    "bildY": "24%",
-    "verlaufVon": "40%",
-    "verlaufBis": "58%",
-    "zahl": "−16 %",
-    "zahlGroesse": 220,
-    "schlagzeile": "Griffkraft|nach *15 Minuten.*",
-    "quelle": "Konttinen et al. 2007",
-    "unterzeile": "So viel maximale Griffkraft fehlte 9 A-Fahrern nach einer Fahrt."
+    "foto": "foto-kurve-nah.jpg", "bildY": "24%", "verlaufVon": "40%", "verlaufBis": "58%",
+    "zahl": "− 16 %", "zahlGroesse": 220,
+    "schlagzeile": "Griffkraft|nach 15 Minuten.",
+    "unterzeile": "Im Schnitt, gemessen an 9 A-Fahrern|nach einer Fahrt auf der Strecke.",
+    "quelle": "Konttinen et al. 2007"
   },
   {
-    "foto": "foto-kurve-weit.jpg",
-    "bildY": "36%",
-    "verlaufVon": "50%",
-    "verlaufBis": "68%",
+    "foto": "foto-kurve-weit.jpg", "bildY": "100%", "verlaufVon": "45%", "verlaufBis": "62%",
     "schlagzeile": "*Auch Amateure*|verlieren|Griffkraft.",
-    "unterzeile": "Bei 9 Amateurfahrern sank sie nach 20 Minuten Training an beiden Händen.",
+    "unterzeile": "Bei 9 Amateurfahrern sank sie nach|20 Minuten Training an beiden Händen.",
     "quelle": "Simões et al. 2016"
   },
   {
-    "verlauf": false,
-    "schlagzeile": "Nicht nur|Ausdauer.|*Auch Kraft.*",
-    "schlagzeileGroesse": 124,
-    "unterzeile": "Das raten Forscher nach Messungen mit A- und Hobbyfahrern auf der Strecke.",
+    "verlauf": false, "obenStaerke": 0,
+    "schlagzeile": "Nicht nur|Ausdauer.|*Auch Kraft.*", "schlagzeileGroesse": 150,
+    "unterzeile": "Das raten Forscher nach Messungen|mit A- und Hobbyfahrern auf der Strecke.",
     "quelle": "Konttinen et al. 2008",
-    "css": ".textblock { bottom: auto; top: 400px; }"
+    "css": ".folie.vollbild { background: var(--signalrot); } .folie.vollbild .akzent { color: var(--russ); } .wortmarke { filter: none; } .wortmarke .ii { fill: var(--papier); } .folie.vollbild .unterzeile { color: var(--papier); } .quelle { color: rgba(250, 247, 246, 0.86); } .textblock { bottom: 96px; }"
   },
   {
-    "foto": "foto-sprung-312.jpg",
-    "bildStil": "filter: blur(26px) brightness(0.62) saturate(1.1); transform: scale(1.12);",
-    "verlaufVon": "0%",
-    "verlaufBis": "1%",
+    "foto": "foto-kurve-nah.jpg", "bildStil": "width: 2113px; height: 3168px; left: -369px; top: -615px; object-fit: fill;",
+    "verlaufVon": "520px", "verlaufBis": "800px",
     "schlagzeile": "Sniixx plant|*beides.*",
-    "liste": [
-      "Deine Fahrtage sind die harten Tage",
-      "Dazwischen Grundlage und Athletik",
-      "2× pro Woche Griff und Unterarme",
-      "Nach der Moto: Wie hart war’s?"
-    ],
-    "css": ".verlauf-unten { background: rgba(26,15,14,0.45); } .textblock { bottom: auto; top: 330px; gap: 46px; }"
+    "liste": ["Deine Fahrtage sind die harten Tage", "Dazwischen locker Velo und Athletik", "Bis zu 2× pro Woche Griff und Unterarme", "Nach dem Fahren fragt der Coach: Wie hart?"]
   },
   {
-    "foto": "foto-sprung-abend.jpg",
-    "bildHoehe": "930px",
-    "bildY": "38%",
-    "verlaufVon": "640px",
-    "verlaufBis": "940px",
+    "foto": "foto-sprung-abend.jpg", "bildHoehe": "900px", "bildY": "50%", "verlaufVon": "560px", "verlaufBis": "860px",
+    "obenStaerke": 0.8, "obenHoehe": 320,
     "schlagzeile": "Dein Training|*neben dem Töff.*",
-    "angebot": "14 Tage kostenlos, ohne Karte,|ab Abschluss der Einrichtung.",
+    "angebot": "14 Tage kostenlos, ohne Karte.",
     "knopf": "sniixx.com"
   }
 ]

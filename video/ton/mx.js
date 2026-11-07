@@ -56,8 +56,8 @@
       const vib = ctx.createOscillator(); vib.frequency.value = 5.6; const vg = ctx.createGain(); vg.gain.setValueAtTime(0, t); vg.gain.linearRampToValueAtTime(mtof(note) * 0.012, t + dauer * 0.5);
       vib.connect(vg); vg.connect(o.frequency);
       const lp = ctx.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 3200;
-      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.085 * vel, t + 0.05);
-      g.gain.setValueAtTime(0.075 * vel, t + dauer * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + dauer);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(0.055 * vel, t + 0.05);
+      g.gain.setValueAtTime(0.048 * vel, t + dauer * 0.8); g.gain.linearRampToValueAtTime(0.0001, t + dauer);
       an(o, lp, g, musik); send(g, 0.35, 0.3);
       o.start(t); o.stop(t + dauer + 0.05); vib.start(t); vib.stop(t + dauer + 0.05);
     }
@@ -90,7 +90,7 @@
           bass808(t, x === 14 ? X * 2 : SCHLAG * 1.9, x === 14 ? GRUND[(akk + 1) % 4] : GRUND[akk], teile.bass === "leise" ? 0.55 : 0.85, x === 0 && akk === 0 ? 47 : 0);
         if (teile.glocke) {
           const n = GLOCKE[k % 2][x];
-          if (n) kuhglocke(t, n + (teile.glocke === "hoch" ? 12 : 0), x % 4 === 0 ? 1 : 0.8);
+          if (n) kuhglocke(t, n + (teile.glocke === "hoch" ? 12 : 0), (x % 4 === 0 ? 1 : 0.8) * (teile.glocke === "intro" ? 1.35 : 1));
         }
       }
       if (teile.lead) {
@@ -107,12 +107,20 @@
     if (!opt.ohneMusik) {
       // ── Arrangement (Takt 0 = -0.29 s; Drop = Takt 4; Phrasen 4, 8, 12, 16) ──
       // Intro: Glocke gefiltert und leise, ab dem Akkordwechsel (Takt 2) ein Kick auf der Eins
-      for (let k = 0; k < 4; k++) takt(k, { glocke: 1, hats: k >= 2 ? 1 : 0 });
-      for (let k = 2; k < 4; k++) { kickDruck(taktStart(k), 0.75); kickDruck(taktStart(k) + 2 * SCHLAG, 0.6); }
+      // Der Haken (0–2.89 s) darf nicht stumm sein: wer mit Ton scrollt, hoert sofort den Groove,
+      // rund 7 LU unter dem Drop wie im Original des Filmers
+      for (let k = 0; k < 4; k++) takt(k, { glocke: "intro", hats: k >= 2 ? 1 : 0 });
+      for (let k = 0; k < 4; k++) {
+        // Takt 0 beginnt vor dem Video (-0.29 s): dort setzt alles auf dem ersten hoerbaren Schlag (0.11 s) ein
+        const t0 = Math.max(taktStart(k), S(0));
+        kickDruck(t0, k >= 2 ? 0.7 : 0.5);
+        if (k >= 2) kickDruck(taktStart(k) + 2 * SCHLAG, 0.6);
+        bass808(t0, taktStart(k) + SCHLAG * 3.6 - t0, GRUND[k % 4], k >= 2 ? 0.38 : 0.28);
+      }
       w.riser(taktStart(3), opt.drop - 0.02, 0.9);
       w.rueckwaerts(opt.drop - SCHLAG, opt.drop - 0.015, 0.85);
-      musikFilter.frequency.setValueAtTime(900, 0);
-      musikFilter.frequency.setValueAtTime(900, taktStart(2));
+      musikFilter.frequency.setValueAtTime(2200, 0);
+      musikFilter.frequency.setValueAtTime(2200, taktStart(2));
       musikFilter.frequency.exponentialRampToValueAtTime(5200, opt.drop - 0.04);
       musikFilter.frequency.setValueAtTime(20000, opt.drop);
       // Drop und erste Phrase
@@ -126,7 +134,7 @@
       for (let k = 12; k < 16; k++) takt(k, { kick: 1, klatsch: 1, hats: 1, bass: k === 15 ? "leise" : "voll", glocke: 1, lead: 1 });
       // vierte Phrase und Schluss: voll bis zum letzten Takt, dann ein letzter Schlag, der ausklingt
       w.becken(taktStart(16), 0.75);
-      for (let k = 16; k < 18; k++) takt(k, { kick: 1, klatsch: 1, hats: 1, bass: "voll", glocke: "hoch", lead: 1 });
+      for (let k = 16; k < 18; k++) takt(k, { kick: 1, klatsch: 1, hats: 1, bass: "voll", glocke: 1, lead: 1 });
       const letzter = taktStart(18);
       kickDruck(letzter, 1.05);
       bass808(letzter, ENDE - letzter, GRUND[2], 0.95, 47);
@@ -142,11 +150,26 @@
     }
 
     // ── Die Karten: ein Klick und ein kurzer Luftzug, wenn eine aufgeht ──
+    // Der Klick liegt auf dem naechsten Schlag, wenn der Schnitt des Filmers bis 90 ms davor
+    // liegt (13.16 und 23.52 s): sonst klingt er als Doppelschlag mit der Bassdrum.
+    const aufSchlag = (t) => {
+      const b = Math.round((t - ERST) / SCHLAG);
+      const s = S(b);
+      return Math.abs(s - t) <= 0.09 ? s : t;
+    };
+    // Pop in e-Moll (E5, G5, B5) statt der festen Stufen aus synth.js
+    const POP = [76, 79, 83];
+    function popMoll(t, i, vol) {
+      const f0 = mtof(POP[i % POP.length]);
+      const o = ctx.createOscillator(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 1.5, t + 0.04);
+      const g = ctx.createGain(); hk(g, t, 0.002, 0.2 * vol, 0.08); an(o, g, sfx); send(g, 0.15); o.start(t); o.stop(t + 0.12);
+    }
     (opt.karten || []).forEach((t, i) => {
       if (t <= 0.05) return; // der Haken steht ab Bild 0, ohne Klang
-      w.whoosh(Math.max(0, t - 0.16), 0.3, 0.45, i % 2 ? -1 : 1);
-      w.klick(t, 0.9, 3000);
-      if (!opt.ohneMusik) w.pop(t + 0.01, i, 0.5); // der Pop hat eine Tonhoehe, die mit dem fremden Titel kaemen
+      const k = aufSchlag(t);
+      w.whoosh(Math.max(0, t - 0.2), 0.32, opt.ohneMusik ? 0.45 : 0.8, i % 2 ? -1 : 1);
+      w.klick(k, 0.9, 3000);
+      if (!opt.ohneMusik) popMoll(k + 0.01, i, 0.55); // der Pop hat eine Tonhoehe, die mit einem fremden Titel kaeme
     });
   };
 })();

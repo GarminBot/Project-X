@@ -76,15 +76,19 @@ const Kasten: React.FC<{ k: Karte; naechsteDirekt: boolean }> = ({ k, naechsteDi
   const auf = interpolate(g, [0, 8], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: SCHLAG });
   const raus = ende ? 0 : interpolate(f, [dauer - ausLaenge, dauer], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: INOUT });
   const pump = puls(fg);
-  const zaehl = interpolate(g, [3, 17], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: AUS });
+  // kurz zaehlen: wer anhaelt, soll fast nur den richtigen Wert sehen
+  const zaehl = interpolate(g, [3, 10], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: AUS });
   const zahlText = k.zahl ? `${zahl(k.zahl.wert * zaehl, k.zahl.stellen ?? 0)}${k.zahl.nach ?? ""}` : "";
+  const zahlEnde = k.zahl ? `${zahl(k.zahl.wert, k.zahl.stellen ?? 0)}${k.zahl.nach ?? ""}` : "";
   const woerter = zerlege(k.gross);
   const wortZahl = woerter.filter((w) => !w.umbruch).length;
   const kleinAb = 3 + wortZahl * 1.5;
   const klein = interpolate(g, [kleinAb, kleinAb + 9], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: AUS });
-  const knopf = interpolate(g, [kleinAb + 2, kleinAb + 12], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: SCHLAG });
+  // Unterkante je Einstellung: auf dem Schnitt springt der Kasten mit (k.lagen)
+  const t = fg / FPS;
+  const unten = (k.lagen ?? []).filter((l) => t >= l.ab - 1e-6).pop()?.unten ?? 1440;
   const pos: React.CSSProperties = {
-    ...(k.zone === "unten" ? { bottom: 1920 - 1440 } : { top: 230 }),
+    ...(k.zone === "unten" ? { bottom: 1920 - unten } : { top: 230 }),
     ...(k.rechts ? { right: 1080 - RECHTS_KANTE, alignItems: "flex-end" } : { left: LINKS, alignItems: "flex-start" }),
   };
   // Der Kasten oeffnet sich von seiner Kante her (links oder rechts)
@@ -108,6 +112,13 @@ const Kasten: React.FC<{ k: Karte; naechsteDirekt: boolean }> = ({ k, naechsteDi
                 const t0 = 2 + n++ * 1.5;
                 const p = interpolate(g, [t0, t0 + 10], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: AUS });
                 const text = w.zahl ? w.w.replace("{z}", zahlText) : w.w;
+                // Die Zahl bekommt die Breite ihres Endwerts, sonst springt das Wort daneben beim Zaehlen
+                const inhalt = w.zahl ? (
+                  <span style={{ display: "inline-grid", justifyItems: "end" }}>
+                    <span style={{ gridArea: "1 / 1", visibility: "hidden" }}>{w.w.replace("{z}", zahlEnde)}</span>
+                    <span style={{ gridArea: "1 / 1" }}>{text}</span>
+                  </span>
+                ) : text;
                 return (
                   <span key={i} style={{ display: "inline-block", overflow: "hidden", paddingBottom: "0.1em", marginBottom: "-0.1em" }}>
                     <span
@@ -117,7 +128,7 @@ const Kasten: React.FC<{ k: Karte; naechsteDirekt: boolean }> = ({ k, naechsteDi
                         transformOrigin: "50% 70%", fontVariantNumeric: w.zahl ? "tabular-nums" : undefined,
                       }}
                     >
-                      {text}
+                      {inhalt}
                     </span>
                   </span>
                 );
@@ -127,26 +138,11 @@ const Kasten: React.FC<{ k: Karte; naechsteDirekt: boolean }> = ({ k, naechsteDi
         </div>
         {(k.klein || k.quelle) && (
           <div style={{ fontFamily: SCHRIFT, lineHeight: 1.2, opacity: klein, transform: `translateY(${(1 - klein) * 10}px)`, display: "flex", flexDirection: "column", gap: 4, alignItems: k.rechts ? "flex-end" : "flex-start" }}>
-            {k.klein && <span style={{ fontSize: 40, fontWeight: 600, color: "rgba(247,239,238,0.94)" }}>{k.klein}</span>}
-            {k.quelle && <span style={{ fontSize: 30, fontWeight: 400, color: "rgba(247,239,238,0.72)" }}>{k.quelle}</span>}
+            {k.klein && <span style={{ fontSize: 40, fontWeight: 600, color: k.kleinRot ? F.hellrot : "rgba(247,239,238,0.94)" }}>{k.klein}</span>}
+            {k.quelle && <span style={{ fontSize: 34, fontWeight: 400, color: "rgba(247,239,238,0.76)" }}>{k.quelle}</span>}
           </div>
         )}
       </div>
-      {k.knopf && (
-        <div
-          style={{
-            display: "inline-flex", alignItems: "center", gap: 20, padding: "12px 12px 12px 30px", borderRadius: 16,
-            background: F.rot, color: F.weiss, fontFamily: SCHRIFT, fontSize: 44, fontWeight: 600, lineHeight: 1, letterSpacing: "-0.01em",
-            whiteSpace: "nowrap", opacity: knopf, transform: `translateY(${(1 - knopf) * 20}px) scale(${1 + pump * 0.02})`, transformOrigin: "100% 50%",
-            boxShadow: "0 14px 40px rgba(0,0,0,0.3)",
-          }}
-        >
-          {k.knopf}
-          <span style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 60, height: 60, borderRadius: 11, background: "rgba(255,255,255,0.18)" }}>
-            <svg viewBox="0 0 16 16" width={26} height={26} fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round"><path d="M3 8h10M9 4l4 4-4 4" /></svg>
-          </span>
-        </div>
-      )}
     </div>
   );
 };
@@ -176,18 +172,20 @@ export const MxTitel: React.FC = () => {
   return (
     <AbsoluteFill style={{ background: F.russ }}>
       <img src={staticFile(TITEL.bild)} style={{ position: "absolute", width: "100%", height: "100%", objectFit: "cover", objectPosition: TITEL.ausschnitt }} />
-      <AbsoluteFill style={{ background: "linear-gradient(to bottom, rgba(26,15,14,0) 1000px, rgba(26,15,14,0.55) 1180px, rgba(26,15,14,0.88) 1380px, rgba(26,15,14,0.92) 1920px)" }} />
-      <div style={{ position: "absolute", left: 120, right: 120, top: 1240, display: "flex", flexDirection: "column", gap: 26 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 20 }}>
-          <Zeichen groesse={64} />
-          <Wortmarke hoehe={54} farbe={F.weiss} iFarbe={F.hellrot} />
-        </div>
+      {/* oben ruhiger Grund fuer die Marke, unten Russ fuer die Schrift (das Rad reicht bis y 1215) */}
+      <AbsoluteFill style={{ background: "linear-gradient(to bottom, rgba(26,15,14,0.5) 0px, rgba(26,15,14,0) 460px)" }} />
+      <AbsoluteFill style={{ background: "linear-gradient(to bottom, rgba(26,15,14,0) 1000px, rgba(26,15,14,0.6) 1150px, rgba(26,15,14,0.9) 1260px, rgba(26,15,14,0.97) 1400px, rgba(26,15,14,0.98) 1920px)" }} />
+      <div style={{ position: "absolute", left: 120, top: 270, display: "flex", alignItems: "center", gap: 20 }}>
+        <Zeichen groesse={64} />
+        <Wortmarke hoehe={54} farbe={F.weiss} iFarbe={F.hellrot} />
+      </div>
+      <div style={{ position: "absolute", left: 120, right: 120, top: 1262, display: "flex", flexDirection: "column", gap: 26 }}>
         <div style={{ fontFamily: SCHRIFT, fontSize: 112, fontWeight: 800, lineHeight: 0.98, letterSpacing: "-0.035em", color: F.tinte }}>
           {woerter.map((w, i) => (w.umbruch ? <br key={i} /> : <span key={i} style={{ color: w.rot ? F.hellrot : undefined }}>{w.w}{" "}</span>))}
         </div>
         <div style={{ fontFamily: SCHRIFT, lineHeight: 1.25, display: "flex", flexDirection: "column", gap: 4 }}>
           <span style={{ fontSize: 40, fontWeight: 600, color: "rgba(247,239,238,0.92)" }}>{TITEL.klein}</span>
-          <span style={{ fontSize: 32, fontWeight: 400, color: "rgba(247,239,238,0.7)" }}>{TITEL.quelle}</span>
+          <span style={{ fontSize: 36, fontWeight: 400, color: "rgba(247,239,238,0.72)" }}>{TITEL.quelle}</span>
         </div>
       </div>
     </AbsoluteFill>

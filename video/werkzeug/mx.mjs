@@ -54,7 +54,8 @@ if (vorbereiten) {
   const scharf = s > 1.4 ? ",unsharp=5:5:0.55:5:5:0" : "";
   const rauschen = s > 1.4 ? "hqdn3d=1.2:1.2:3:3," : "";
   ff(["-i", q, "-vf", `${rauschen}scale=${sw}:${sh}:flags=lanczos,crop=1080:1920${scharf},format=yuv420p`, "-r", "25", "-c:v", "libx264", "-preset", "slow", "-crf", "14", "-bf", "0", "-g", "15", "-an", path.join(MX, "video-1080.mp4")]);
-  ff(["-i", q, "-vn", "-ac", "2", "-ar", "48000", path.join(MX, "originalton.wav")]);
+  // In Gleitkomma: die Quelle ist bis 0 dBFS begrenzt, als 16 Bit wuerden ihre Spitzen gekappt
+  ff(["-i", q, "-vn", "-ac", "2", "-ar", "48000", "-c:a", "pcm_f32le", path.join(MX, "originalton.wav")]);
   console.log(`vorbereitet: ${w}×${h} → 1080×1920 (Faktor ${s.toFixed(2)}), public/mx/video-1080.mp4 und originalton.wav`);
 }
 
@@ -89,8 +90,10 @@ if (wert("standbilder") || hat("titel") || hat("video")) {
     let zuletzt = -1;
     const t1 = Date.now();
     if (!hat("nur-ton")) await renderMedia({
-      ...opts, composition: comp, codec: "h264", outputLocation: stumm, crf: 16, muted: true, pixelFormat: "yuv420p",
-      imageFormat: "jpeg", jpegQuality: 95, concurrency: Math.min(6, (await import("node:os")).cpus().length), x264Preset: "slow",
+      // bt709 wie die Quelle; sonst verschob sich das Video (Rot heller und oranger, Gruen dunkler,
+      // gemessen bei der Pruefung am 07.11.). PNG statt JPEG fuer genaue Farben (Remotion-Doku).
+      ...opts, composition: comp, codec: "h264", outputLocation: stumm, crf: 17, muted: true, pixelFormat: "yuv420p",
+      colorSpace: "bt709", imageFormat: "png", concurrency: Math.min(6, (await import("node:os")).cpus().length), x264Preset: "slow",
       onProgress: ({ progress }) => {
         const p = Math.floor(progress * 10);
         if (p !== zuletzt) { zuletzt = p; process.stdout.write(`MxReel ${p * 10}% (${((Date.now() - t1) / 1000).toFixed(0)} s)\n`); }
@@ -108,7 +111,8 @@ if (wert("standbilder") || hat("titel") || hat("video")) {
       const eingang = ton ? ["-i", ton] : ["-f", "lavfi", "-t", String(comp.durationInFrames / comp.fps), "-i", "anullsrc=r=48000:cl=stereo"];
       // Der Originalton bricht bei 29.81 s mitten in der Phrase hart ab und ist bis 0 dBFS
       // begrenzt: 2 dB leiser und ab dem letzten Takt kurz ausblenden (MX.md).
-      const filter = name === "originalton" ? ["-af", "volume=-2dB,afade=t=out:st=28.95:d=0.8"] : [];
+      // Kurz einblenden (sonst knackt es bei jeder Schleife) und auf -1 dBTP begrenzen.
+      const filter = name === "originalton" ? ["-af", "volume=-2dB,afade=t=in:d=0.008,afade=t=out:st=28.95:d=0.8,alimiter=limit=0.89:level=false"] : [];
       ff(["-i", stumm, ...eingang, ...filter, "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", "aac", "-b:a", "320k", "-t", String(comp.durationInFrames / comp.fps), "-movflags", "+faststart", ziel]);
       console.log(`${name}: ${ziel} — ${(statSync(ziel).size / 1024 / 1024).toFixed(1)} MB`);
     }

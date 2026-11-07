@@ -8,7 +8,7 @@ damit.“*
 
 ## Die Idee
 
-**„Arme zu nach der Moto?“** Den Haken kennt jeder MX-Fahrer. Danach kommen
+**„Arme zu nach dem Lauf?“** Den Haken kennt jeder MX-Fahrer. Danach kommen
 Zahlen aus den Motocross-Studien, die öffentlich auf sniixx.com/wissenschaft
 stehen. Die Auflösung ist, was Sniixx daraus macht. Am Schluss steht „Arme zu?
 Link in Bio“, das greift den Haken auf, und das Reel läuft als Schleife.
@@ -25,8 +25,8 @@ Jede Zahl steht wörtlich im PubMed-Abstract. Alle Abstracts sind am
 
 | Aussage | Quelle | im Abstract |
 |---|---|---|
-| −16 % Griffkraft nach 15 Min Fahrt | Konttinen et al. 2007, J Sports Sci, PMID 17497401 | 9 finnische A-Fahrer, 15-min ride, „reduction of 16% … in maximal isometric handgrip force“ |
-| Puls im Schnitt 95 % vom Maximum | dieselbe Studie | „Mean heart rate was maintained at 95% … of its maximum“ |
+| −16 % Griffkraft nach 15 Min. Fahrt (im Schnitt) | Konttinen et al. 2007, J Sports Sci, PMID 17497401 | 9 finnische A-Fahrer, 15-min ride, „reduction of 16% … in maximal isometric handgrip force“ |
+| Puls im Schnitt 95 %, Sauerstoffaufnahme 71 % vom Maximum | dieselbe Studie | „Mean heart rate was maintained at 95% … of its maximum“, „mean VO2 … 71% … of maximum“ |
 | Auch Amateure verlieren Griffkraft (20 Min) | Simões et al. 2016, Asian J Sports Med, PMID 27625748 | 9 Amateurfahrer, 20 min, Griffkraft beider Hände signifikant gesunken |
 | Nicht nur Ausdauer, auch Kraft | Konttinen et al. 2008, J Strength Cond Res, PMID 18296976 | „train not only aerobic and anaerobic capacity but also … strength and power training“ |
 
@@ -36,19 +36,25 @@ Jede Zahl steht wörtlich im PubMed-Abstract. Alle Abstracts sind am
 - **Nicht verwendet:** Ascensão 2008 und Gobbi 2005. Gobbi sagt selbst, Maschine
   und Technik seien für den Rennerfolg wichtiger als der Stoffwechsel. Daraus
   „die Schnellsten haben mehr Ausdauer“ abzuleiten wäre falsch.
+- **Warum der Puls bei MX nicht die Belastung ist,** steht nur als Zahl da
+  (Puls 95 %, Sauerstoffaufnahme 71 %), nie mit Ursachen wie Adrenalin oder
+  Hitze: die stehen in keinem der zitierten Abstracts.
 - **App-Aussagen nur, was der Code tut** (geprüft gegen web/lib):
   - Um die Fahrtage plant der Coach lockere Grundlage, Athletik und einen
     echten Ruhetag (framework.ts, planSanity.ts, planNormalize.ts).
-  - Zweimal pro Woche ein kurzer Block für Griff, Unterarme und Schultern
-    (armPump.ts).
+  - **Bis zu** zweimal pro Woche ein kurzer Block für Griff, Unterarme und
+    Schultern (armPump.ts; mit nur einer Krafteinheit einmal, planSanity.ts
+    `Math.min(ARM_PUMP_PRO_WOCHE, kraft.length)`). Nie „gegen Arm Pump“: das
+    Protokoll ist nicht auf Arm Pump geprüft.
   - Nach einer aufgezeichneten Einheit fragt der Coach nach dem Empfinden 1–10
     (sync.ts). Bei MX rechnet die Belastung damit statt mit dem Puls
     (trainingLoad.ts).
 
   Den Plan schreibt das Modell nach diesen Vorgaben. Deshalb heisst es
   überall „plant der Coach“ und nie „verhindert Arm Pump“.
-- Der Fahrer wird nicht genannt. Es steht auch nirgends, dass er mit Sniixx
-  trainiert.
+- Der Fahrer wird im Text nicht genannt, und nirgends steht, dass er mit Sniixx
+  trainiert. Im Bild ist sein Name auf der Nummerntafel lesbar (0.9–4.7 s):
+  vor dem Posten seine Einwilligung (siehe unten).
 
 ## Reel
 
@@ -61,14 +67,21 @@ sicheren Box x 76–850 und y 230–1440.
 
 | Zeit | Karte |
 |---|---|
-| 0.00–2.89 | **Arme zu** nach der Moto? (ab Bild 0, unten über dem Trikot) |
-| 2.89–6.07 | **−16 %** Griffkraft · nach 15 Min Fahrt · A-Fahrer · Konttinen et al. 2007 (die Zahl zählt hoch) |
+| 0.00–2.89 | **Arme zu** nach dem Lauf? (ab Bild 0; ab dem Schnitt 1.84 über dem Trikot statt auf der Nummerntafel) |
+| 2.89–6.07 | **−16 %** Griffkraft · im Schnitt, nach 15 Minuten Fahrt · A-Fahrer · Konttinen et al. 2007 (die Zahl zählt kurz hoch) |
 | 6.07–9.24 | — der Drop, ohne Text |
-| 9.24–13.16 | **Auch Amateure** verlieren Griffkraft · nach 20 Min Training · Simões et al. 2016 |
-| 13.16–16.40 | Puls: **95 %** vom Maximum · im Schnitt, 15 Min Fahrt · Konttinen et al. 2007 |
-| 17.20–21.16 | Nicht nur Ausdauer. **Auch Kraft.** · Rat der Forscher · Konttinen et al. 2008 |
-| 23.52–26.33 | Sniixx plant **beides.** · Griff inklusive |
-| 26.33–29.80 | **Arme zu?** Link in Bio · Knopf sniixx.com (rechts oben, das Logo des Filmers bleibt frei) |
+| 9.24–12.15 | **Auch Amateure** verlieren Griffkraft · 20 Minuten Training · Simões et al. 2016 |
+| 13.16–15.50 | Puls: **95 %** vom Maximum · A-Fahrer, im Schnitt · Konttinen et al. 2007 |
+| 18.04–21.16 | Nicht nur Ausdauer. **Auch Kraft.** · Rat der Forscher · Konttinen et al. 2008 |
+| 23.52–26.33 | Sniixx plant **beides.** · Trainingsplan, Griff inklusive |
+| 26.33–29.76 | **Arme zu?** Link in Bio · sniixx.com (rechts oben, das Logo des Filmers bleibt frei) |
+
+Die Karten oben enden, bevor der Helm in ihre Höhe steigt (12.15 und
+15.50 s), und Karte 5 beginnt erst auf dem Schnitt 18.04. Das letzte,
+schwarze Bild der Quelle ist weggelassen (29.76 s statt 29.8 s): in der
+Schleife flackerte es sonst vor dem Weissblitz von Bild 0. Die Quellenzeilen
+gelten als Beleg, nicht als Lesetext; die Lesezeit (0.35 s je Wort + 1 s)
+reicht für die grosse und die kleine Zeile.
 
 Eine Karte ist ein ruhiger Kasten aus Russ (86 %) mit Schibsted 800. Auf diesem
 Video wechselt der Grund zwischen weissem Himmel, Wald und Sand, ein Verlauf
@@ -79,8 +92,8 @@ Schlägen mit, damit der Takt auch stumm im Bild steht.
 
 | Datei | Ton | wann |
 |---|---|---|
-| `sniixx-mx-reel-originalton.mp4` | die Musik aus dem Video, 2 dB leiser, am Ende ausgeblendet (sie bricht bei 29.81 s hart ab) | nur, wenn nc film bestätigt, dass die Musik auch für ein Firmenkonto frei ist |
-| `sniixx-mx-reel-eigener-ton.mp4` | eigener Phonk in e-Moll, im Raster des Originals (151 BPM, Drop und Phrasen auf denselben Sekunden, gemessen ±12 ms), Klick und Luftzug bei jeder Karte | **Standard**: keine Rechtefrage |
+| `sniixx-mx-reel-originalton.mp4` | die Musik aus dem Video, 2 dB leiser, eingeblendet (8 ms) und am Ende ausgeblendet (sie bricht bei 29.81 s hart ab), höchstens −1 dBFS | nur, wenn nc film bestätigt, dass die Musik auch für ein Firmenkonto frei ist |
+| `sniixx-mx-reel-eigener-ton.mp4` | eigener Phonk in e-Moll, im Raster des Originals (151 BPM, Drop und Phrasen auf denselben Sekunden, gemessen ±12 ms). Der Haken ist nicht stumm: −21 LUFS, der Aufbau −18, nach dem Drop −13.7. Bei jeder Karte Luftzug, Klick auf dem Schlag und ein Pop in e-Moll | **Standard**: keine Rechtefrage |
 | `sniixx-mx-reel-ohne-musik.mp4` | nur Klick und Luftzug der Karten | in Instagram leise einen Titel der Sound Collection darunterlegen |
 
 Warum nicht einfach die Musik des Filmers: Ein Firmenkonto bekommt auf
@@ -91,7 +104,9 @@ Manager, der Ton wird stumm geschaltet (GLEICHE-FRAGE.md, „Musik“).
 
 `sniixx-mx-reel-titel.jpg`: das Sprungfoto vor dem Abendhimmel, scharf (0.75×
 der Datei) statt eines hochgerechneten Videobilds. Darauf Zeichen, Wortmarke,
-„Arme zu nach der Moto?“ und −16 % mit Quelle. Alles liegt im mittleren
+„Arme zu nach dem Lauf?“ und „Gemessen: −16 % Griffkraft“ mit Quelle (das
+„Gemessen“ trennt die Frage vom Messwert: Arm Pump hat die Studie nicht
+gemessen). Alles liegt im mittleren
 3:4-Ausschnitt, den das Profilraster zeigt.
 
 ### Bildqualität
@@ -108,29 +123,33 @@ derselbe, solange es dasselbe Video in voller Grösse ist.
 ## Karussell
 
 Sechs Folien im Vollbild-Stil (`mx-karussell/folien.json`), geprüft mit
-`marketing-arbeiter/werkzeug/render.mjs`, ohne eine einzige Warnung. Jedes
-Foto steht in seiner Datei oder kleiner, nur der Hintergrund von Folie 5 ist
-1.42× und unscharf gestellt.
+`marketing-arbeiter/werkzeug/render.mjs`, ohne eine einzige Warnung. Die
+Fotos stehen höchstens 1.23× ihrer Datei.
 
-1. **Arme zu** nach der Moto? · Was Studien zur Griffkraft zeigen. (Sprung #312)
-2. **−16 %** Griffkraft nach **15 Minuten.** · So viel maximale Griffkraft fehlte 9 A-Fahrern nach einer Fahrt. · Konttinen et al. 2007
+1. **Arme zu** nach dem Lauf? · Was Studien zur Griffkraft zeigen → (Sprung #312)
+2. **−16 %** Griffkraft nach 15 Minuten. · Im Schnitt, gemessen an 9 A-Fahrern nach einer Fahrt auf der Strecke. · Konttinen et al. 2007
 3. **Auch Amateure** verlieren Griffkraft. · Bei 9 Amateurfahrern sank sie nach 20 Minuten Training an beiden Händen. · Simões et al. 2016
-4. Nicht nur Ausdauer. **Auch Kraft.** · Das raten Forscher nach Messungen mit A- und Hobbyfahrern auf der Strecke. · Konttinen et al. 2008 (ohne Foto)
-5. Sniixx plant **beides.** · Deine Fahrtage sind die harten Tage · Dazwischen Grundlage und Athletik · 2× pro Woche Griff und Unterarme · Nach der Moto: Wie hart war’s?
-6. Dein Training **neben dem Töff.** · 14 Tage kostenlos, ohne Karte, ab Abschluss der Einrichtung. · Knopf sniixx.com (Sprung vor dem Abendhimmel)
+4. Nicht nur Ausdauer. **Auch Kraft.** · Das raten Forscher nach Messungen mit A- und Hobbyfahrern auf der Strecke. · Konttinen et al. 2008 (Plakat auf Signalrot, die Antwort in Russ, die ii weiss wie im Zeichen)
+5. Sniixx plant **beides.** · Deine Fahrtage sind die harten Tage · Dazwischen locker Velo und Athletik · Bis zu 2× pro Woche Griff und Unterarme · Nach dem Fahren fragt der Coach: Wie hart? (Nahaufnahme: Hände am Lenker)
+6. Dein Training **neben dem Töff.** · 14 Tage kostenlos, ohne Karte. · Knopf sniixx.com (Sprung vor dem Abendhimmel)
+
+Folie 1 und das Titelbild des Reels tragen bewusst denselben Haken: eine
+Serie.
 
 ## Beschriftungen
 
 ### Reel
 
 ```
-Motocross-Trainingsplan für die Tage neben dem Töff, Griff inklusive: Link in der Bio.
+Schick das dem Kollegen, der meint, Motocross sei kein Sport.
 
-Arme zu nach der Moto? Nach 15 Minuten auf der Strecke fehlten 9 finnischen A-Fahrern 16 % ihrer maximalen Griffkraft, ihr Puls lag im Schnitt bei 95 % des Maximums (Konttinen et al. 2007). Auch bei 9 Amateurfahrern sank die Griffkraft nach 20 Minuten Training an beiden Händen (Simões et al. 2016).
+Motocross-Trainingsplan für die Tage neben dem Töff, Griff inklusive.
 
-Dieselben finnischen Forscher raten in einer zweiten Studie, nicht nur Ausdauer, sondern auch Kraft und Schnellkraft zu trainieren (Konttinen et al. 2008). Der Puls zeigt beim Motocross dabei nicht nur Ausdauer: Haltearbeit am Lenker, Adrenalin und Hitze unter der Ausrüstung treiben ihn mit.
+Arme zu nach dem Lauf? Nach 15 Minuten auf der Strecke fehlten 9 finnischen A-Fahrern im Schnitt 16 % ihrer maximalen Griffkraft (Konttinen et al. 2007). Auch bei 9 Amateurfahrern sank die Griffkraft nach 20 Minuten Training an beiden Händen (Simões et al. 2016).
 
-Sniixx ist ein Trainingsplan mit Coach im Chat, auch fürs Motocross Training. Um deine Fahrtage plant der Coach lockere Grundlage, Athletik und einen echten Ruhetag. Gegen Arm Pump plant er zweimal pro Woche einen kurzen Block für Griff, Unterarme und Schultern in die Athletik ein. 14 Tage kostenlos, ohne Karte.
+Der Puls der A-Fahrer lag im Schnitt bei 95 % des Maximums, die Sauerstoffaufnahme nur bei 71 % (Konttinen et al. 2007). Puls und Sauerstoff gehen beim Motocross also auseinander. Darum fragt dich der Coach von Sniixx nach einer aufgezeichneten Fahrt: Wie hart war’s, 1 bis 10? Gibst du es an, rechnet er die Belastung damit statt mit dem Puls.
+
+Dieselben finnischen Forscher raten in einer zweiten Studie, nicht nur Ausdauer, sondern auch Kraft zu trainieren (Konttinen et al. 2008). Sniixx ist ein Trainingsplan mit Coach im Chat, auch fürs Motocross-Training: Um deine Fahrtage plant der Coach lockere Grundlage, Athletik und einen echten Ruhetag, dazu bis zu zweimal pro Woche einen kurzen Block für Griff, Unterarme und Schultern. 14 Tage kostenlos, ohne Karte.
 
 Die Studien stehen auf sniixx.com unter Wissenschaft. Video: nc film
 
@@ -140,13 +159,13 @@ Die Studien stehen auf sniixx.com unter Wissenschaft. Video: nc film
 ### Karussell
 
 ```
-16 % weniger Griffkraft nach 15 Minuten Motocross.
+Im Schnitt 16 % weniger Griffkraft nach 15 Minuten Motocross.
 
-So viel fehlte 9 finnischen A-Fahrern nach einer Fahrt auf der Strecke, ihr Puls lag dabei im Schnitt bei 95 % des Maximums (Konttinen et al. 2007). Auch bei 9 Amateurfahrern sank die Griffkraft nach 20 Minuten Training an beiden Händen (Simões et al. 2016).
+So viel fehlte 9 finnischen A-Fahrern nach einer Fahrt auf der Strecke (Konttinen et al. 2007). Auch bei 9 Amateurfahrern sank die Griffkraft nach 20 Minuten Training an beiden Händen (Simões et al. 2016).
 
-Die finnischen Forscher raten in einer zweiten Studie, nicht nur Ausdauer, sondern auch Kraft und Schnellkraft zu trainieren (Konttinen et al. 2008). Der Puls zeigt beim Motocross dabei nicht nur Ausdauer: Haltearbeit am Lenker, Adrenalin und Hitze treiben ihn mit.
+Der Puls der A-Fahrer lag dabei im Schnitt bei 95 % des Maximums, die Sauerstoffaufnahme nur bei 71 %. Dieselben Forscher raten in einer zweiten Studie, nicht nur Ausdauer, sondern auch Kraft zu trainieren (Konttinen et al. 2008).
 
-Im Trainingsplan von Sniixx plant der Coach um deine Fahrtage lockere Grundlage, Athletik und einen echten Ruhetag, gegen Arm Pump zweimal pro Woche einen kurzen Block für Griff, Unterarme und Schultern. 14 Tage kostenlos, ohne Karte.
+Im Trainingsplan von Sniixx plant der Coach um deine Fahrtage lockere Grundlage, Athletik und einen echten Ruhetag, dazu bis zu zweimal pro Woche einen kurzen Block für Griff, Unterarme und Schultern. Nach einer aufgezeichneten Fahrt fragt er, wie hart es war. 14 Tage kostenlos, ohne Karte.
 
 Die Studien stehen auf sniixx.com unter Wissenschaft.
 
@@ -157,12 +176,12 @@ Schick das dem Kollegen, der meint, Motocross sei kein Sport.
 
 ### Alt-Texte
 
-- Reel-Titelbild: Motocross-Fahrer im Sprung vor goldenem Abendhimmel. Text: Arme zu nach der Moto?
-- Folie 1: Motocross-Fahrer mit Startnummer 312 springt mit einer blauen Yamaha seitlich durch die Luft, dahinter dunkler Wald. Text: Arme zu nach der Moto?
-- Folie 2: Motocross-Fahrer mit weissem Helm fährt frontal durch eine Erdkurve. Text: −16 % Griffkraft nach 15 Minuten.
-- Folie 3: Motocross-Fahrer klein auf einer geschwungenen Erdstrecke zwischen Wiese und Büschen. Text: Auch Amateure verlieren Griffkraft.
-- Folie 4: Schrift auf dunklem Grund: Nicht nur Ausdauer. Auch Kraft.
-- Folie 5: Schrift auf unscharfem Waldhintergrund: Sniixx plant beides. Deine Fahrtage sind die harten Tage, dazwischen Grundlage und Athletik, 2× pro Woche Griff und Unterarme, nach der Moto: Wie hart war’s?
+- Reel-Titelbild: Motocross-Fahrer im Sprung vor goldenem Abendhimmel. Text: Arme zu nach dem Lauf? Gemessen: −16 % Griffkraft nach 15 Min., Konttinen et al. 2007.
+- Folie 1: Motocross-Fahrer mit Startnummer 312 springt mit einer blauen Maschine seitlich durch die Luft, dahinter dunkler Wald. Text: Arme zu nach dem Lauf? Was Studien zur Griffkraft zeigen.
+- Folie 2: Motocross-Fahrer mit weissem Helm fährt frontal durch eine Erdkurve. Text: −16 % Griffkraft nach 15 Minuten. Im Schnitt, gemessen an 9 A-Fahrern nach einer Fahrt auf der Strecke. Konttinen et al. 2007.
+- Folie 3: Motocross-Fahrer klein auf einer geschwungenen Erdstrecke zwischen Wiese und Büschen. Text: Auch Amateure verlieren Griffkraft. Bei 9 Amateurfahrern sank sie nach 20 Minuten Training an beiden Händen. Simões et al. 2016.
+- Folie 4: Schrift auf rotem Grund: Nicht nur Ausdauer. Auch Kraft. Das raten Forscher nach Messungen mit A- und Hobbyfahrern auf der Strecke. Konttinen et al. 2008.
+- Folie 5: Nahaufnahme eines Motocross-Fahrers mit weissem Helm, beide Hände am Lenker. Text: Sniixx plant beides. Deine Fahrtage sind die harten Tage. Dazwischen locker Velo und Athletik. Bis zu 2× pro Woche Griff und Unterarme. Nach dem Fahren fragt der Coach: Wie hart?
 - Folie 6: Motocross-Fahrer im Sprung vor goldenem Abendhimmel. Text: Dein Training neben dem Töff. 14 Tage kostenlos, ohne Karte. sniixx.com
 
 Alle Bildtexte, Beschriftungen und Alt-Texte sind durch die echte
@@ -173,18 +192,34 @@ bekannter Fehlalarm, weil er nur das englische „link in bio“ kennt.
 
 ## Vor dem Posten (nur Fynn)
 
-- **nc film fragen und nennen.** Das Logo bleibt frei, in der Beschriftung
-  steht „Video: nc film“. Den @-Namen von Hand ergänzen und im Reel als
-  Mitwirkenden einladen.
-- **Noe fragen.** Sein Name ist auf der Nummerntafel lesbar. Bei unter 16
-  Jahren braucht es auch die Eltern.
+- **nc film um die Freigabe fragen, nicht nur nennen:** Das Reel ist sein
+  Schnitt mit unseren Einblendungen auf einem Firmenkonto, das ist eine
+  Bearbeitung seines Werks. In derselben Nachricht das Original in voller
+  Grösse verlangen (als Datei, nicht als Video, sonst verkleinert der
+  Messenger es wieder). Das Logo bleibt frei, in der Beschriftung steht
+  „Video: nc film“. Den @-Namen von Hand ergänzen und ihn im Reel als
+  Mitwirkenden einladen: so erscheint es auch bei seinen Followern.
+- **Noe fragen, schriftlich.** Sein Name ist auf der Nummerntafel lesbar, und
+  er trägt den Nachnamen des Gründers. Bei unter 16 Jahren braucht es auch die
+  Eltern. Steht später einmal „trainiert mit Sniixx“ dabei, gehört die
+  Verwandtschaft offen dazu. Mit seinem Ja kann er auch Mitwirkender werden.
+- **Wer die vier Fotos gemacht hat,** steht nirgends (die Dateien kamen ohne
+  Angaben). Den Fotografen fragen, ob die Fotos auf ein Firmenkonto dürfen, und
+  in der Karussell-Beschriftung „Fotos: <Name>“ ergänzen.
+- **Keine Marken markieren** (Yamaha, iXS, Shoei …): sie sind beiläufig im
+  Bild, eine Markierung sähe nach Partnerschaft aus.
 - **Ton wählen:** Standard ist „eigener Ton“. Den Originalton nur nehmen, wenn
   nc film die Musik für ein Firmenkonto freigibt.
 - Der Bio-Link sollte `?utm_source=instagram` tragen, sonst zählt die
   Anmeldung nicht als Kanal „instagram“.
 - **Reihenfolge:** zuerst das Reel (es erreicht Leute, die uns noch nicht
   folgen), drei bis vier Tage später das Karussell (zum Speichern und
-  Teilen). Gute Zeiten: am Wochenende morgens oder abends 18–20 Uhr.
+  Teilen). Ohne das Original des Videos lieber umgekehrt: zuerst das
+  Karussell aus den scharfen Fotos. Gute Zeiten: am Wochenende morgens oder
+  abends 18–20 Uhr.
+- **Vorher anhören:** jede Tonfassung einmal auf dem Handy-Lautsprecher und
+  einmal mit Kopfhörern. Bei „ohne Musik“ den Titel der Sound Collection in
+  der Instagram-Vorschau mit dem Regler für den Originalton abstimmen.
 
 ## Bauen
 
