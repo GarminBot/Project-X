@@ -22,7 +22,17 @@ import { HEALTH_CONTEXT_DAYS } from "./coach";
 import { getActivities, getHealthMetrics } from "./repo";
 import { istAthletin } from "./geschlecht";
 import { gleicheRhrMethode } from "./restingHrMethod";
-import { activityLoad, computeAcwr, computeLoadSeries, LAST_ZEILEN, lastZeilenWarnung, wochenVolumenSprung, type LoadActivity } from "./trainingLoad";
+import {
+  activityLoad,
+  computeAcwr,
+  computeLoadSeries,
+  LAST_ZEILEN,
+  lastZeilenWarnung,
+  wochenSprung as berechneWochenSprung,
+  wochenSprungText,
+  type LoadActivity,
+  type WochenSprung,
+} from "./trainingLoad";
 import { beschreibeSpitze, einheitenSpitzen } from "./gelaendeRegeln";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { morgenCheckSignal, type MorgenCheckTag } from "./morgenCheck";
@@ -128,7 +138,14 @@ export function detectOverload(params: {
   days: OverloadDay[];
   acwr: number | null;
   tsbSeries: number[];
-  weeklyVolumeJumpPct: number | null;
+  /**
+   * Der Wochensprung samt seinen Wochen (lib/trainingLoad.ts, Montag bis
+   * Sonntag). Sticht weeklyVolumeJumpPct: wer echte Einheiten hat, gibt
+   * diesen, damit Zahl und Satz aus derselben Rechnung kommen.
+   */
+  wochenSprung?: WochenSprung | null;
+  /** Nur die Zahl — fuer Tests, die die Regel ohne Einheiten pruefen. */
+  weeklyVolumeJumpPct?: number | null;
   /** RPE der zuletzt bewerteten Einheiten, chronologisch (neueste zuletzt). */
   recentRpe?: number[];
   /**
@@ -200,7 +217,7 @@ export function detectOverload(params: {
     days,
     acwr,
     tsbSeries,
-    weeklyVolumeJumpPct,
+    wochenSprung: sprungDaten,
     recentRpe = [],
     stressWerte = [],
     morgenTage = [],
@@ -208,6 +225,7 @@ export function detectOverload(params: {
     zweitsignalPflicht = false,
     einheitenSpitze = null,
   } = params;
+  const weeklyVolumeJumpPct = sprungDaten !== undefined ? (sprungDaten?.prozent ?? null) : (params.weeklyVolumeJumpPct ?? null);
 
   // Baseline bewusst OHNE die zu prüfenden Tage selbst: sonst zieht ein
   // mehrtägiger Einbruch die eigene Vergleichsgrundlage mit nach unten und
@@ -344,9 +362,11 @@ export function detectOverload(params: {
       label: `Volumensprung >${VOLUME_JUMP_PCT} % oder Einheiten-Spitze`,
       detail:
         (einheitenSpitze ? `Einheiten-Spitze (5.4.1): ${einheitenSpitze}; ` : "") +
-        (weeklyVolumeJumpPct != null
-          ? `Woche ${weeklyVolumeJumpPct > 0 ? "+" : ""}${weeklyVolumeJumpPct} % vs Vorwoche`
-          : "Wochensprung nicht berechenbar"),
+        (sprungDaten
+          ? wochenSprungText(sprungDaten)
+          : weeklyVolumeJumpPct != null
+            ? `Woche ${weeklyVolumeJumpPct > 0 ? "+" : ""}${weeklyVolumeJumpPct} % gegen die Vorwoche`
+            : "Wochensprung nicht berechenbar"),
       active: volumeJump,
       bestaetigt: volumeJump,
     },
@@ -549,7 +569,9 @@ export function flagWochenRueckblick(params: {
       days: tageBisAnker,
       acwr: computeAcwr(dailyLoadByDate, anker),
       tsbSeries: tsbBisAnker,
-      weeklyVolumeJumpPct: wochenVolumenSprung(activities, anker),
+      // Die Woche des Ankers bis zum Anker, gegen ihre Vorwoche — derselbe
+      // Wochentag wie heute, also dieselbe angeschnittene Woche.
+      wochenSprung: berechneWochenSprung(activities, anker),
       einheitenSpitze: spitzeBis(activities, anker),
       // RF-01.3 GILT AUCH RUECKWIRKEND — und hier haerter als in der Gegenwart.
       //
@@ -683,7 +705,7 @@ export function urteileUeberlastung(p: {
     days: overloadTage,
     acwr: computeAcwr(dailyLoadByDate, today),
     tsbSeries: loadSeries.map((d) => d.tsb),
-    weeklyVolumeJumpPct: wochenVolumenSprung(activities, today),
+    wochenSprung: berechneWochenSprung(activities, today),
     einheitenSpitze: spitzeBis(activities, today),
     recentRpe,
     stressWerte: healthDays.map((h) => h.stressScore ?? null),

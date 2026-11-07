@@ -21,6 +21,7 @@ import { sessionTypAusText, tsbTrend, type SessionTyp } from "../gating";
 import { DECOUPLING_SCHWELLE_PCT, VI_AUFFAELLIG, VI_NORMAL_MAX, type ExecutionKennzahlen } from "../execution";
 import { einheitenAmTag, einheitenText } from "../planner";
 import type { AthleteState } from "./state";
+import { wochenMontag } from "../time";
 
 export type DecisionKind =
   | "gesundheits-alarm"
@@ -115,12 +116,17 @@ export function entscheideNachTraining(
   const geplantText = einheitenText(state.plan, activity.date);
   fakten.push(geplantText ? `Laut Plan war heute: ${geplantText}` : "Für heute stand nichts im Plan.");
 
-  const wochenStart = new Date(Date.parse(`${activity.date}T00:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10);
+  // "Diese Woche" heisst Montag bis heute (Entscheid vom 07.11.2026, siehe
+  // wochenMontag in lib/time.ts). Bis dahin standen hier die letzten sieben
+  // Tage — nach Erichs Long Run am Samstag mit dem Long Run vom Sonntag davor.
+  const wochenStart = wochenMontag(activity.date);
   const woche = state.activities.filter((a) => a.date >= wochenStart && a.date <= activity.date);
   if (woche.length > 0) {
     const km = woche.reduce((sum, a) => sum + a.distanceKm, 0);
     const min = woche.reduce((sum, a) => sum + a.durationMin, 0);
-    fakten.push(`Diese Woche bisher: ${woche.length} Einheiten, ${km.toFixed(1)} km, ${Math.round(min / 6) / 10} Std`);
+    fakten.push(
+      `Diese Woche bisher (seit Mo ${wochenStart.slice(8, 10)}.${wochenStart.slice(5, 7)}.): ${woche.length} Einheiten, ${km.toFixed(1)} km, ${Math.round(min / 6) / 10} Std`,
+    );
   }
 
   if (state.load) {

@@ -164,6 +164,28 @@ export function weekdayShortZurich(iso: string): string {
   return WOCHENTAGE[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
 }
 
+/**
+ * Der Montag der Kalenderwoche, in der `iso` liegt. Eine Woche ist Montag bis
+ * Sonntag — auch dort, wo der Coach Trainingswochen vergleicht.
+ *
+ * Entscheid Fynn, 07.11.2026: "immer von montag bis sonntag ist eine woche
+ * und dann diese woche mit der vorherigen vergleichen". Vorher verglichen
+ * Wochensprung, Wochensummen und "Diese Woche bisher" die letzten sieben
+ * Tage mit den sieben davor. Lag der Long Run einmal am Sonntag und eine
+ * Woche spaeter am Samstag, standen am Samstag beide im Fenster: Erich las
+ * "+89 % Volumen gegenueber der Vorwoche", obwohl er von Montag bis Samstag
+ * so viel trainiert hatte wie zwei Wochen vorher. Am Samstag davor hatte das
+ * Fenster gar keinen Long Run, und die Woche sah 22 % zu leicht aus.
+ *
+ * Reine Datums-Arithmetik ohne Zeitzone: `iso` ist schon der Ortstag.
+ */
+export function wochenMontag(iso: string): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const tag = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  // getUTCDay: 0 = Sonntag. Der Montag liegt (tag + 6) % 7 Tage zurueck.
+  return shiftIsoDate(iso, -((tag + 6) % 7));
+}
+
 export function dayRangeZurich(iso: string): { start: Date; end: Date } {
   // Europe/Zurich ist UTC+1 (Winter) oder UTC+2 (Sommer) — anstatt den Offset
   // selbst zu berechnen, nutzen wir denselben Intl-Formatter rückwärts: ein

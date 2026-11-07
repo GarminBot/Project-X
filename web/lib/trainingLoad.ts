@@ -14,7 +14,7 @@
 
 import type { PerformanceSettings } from "@/db/schema";
 import { MX_RENNEN_AUFSCHLAG, istMxEinheit, istMxRennen } from "./mx";
-import { shiftIsoDate } from "./time";
+import { shiftIsoDate, wochenMontag } from "./time";
 
 export type LoadActivity = {
   date: string;
@@ -248,22 +248,110 @@ export function volumenSprungMskPct(
  *
  * Das FENSTER ist bewusst hier gekapselt: es lag dreimal unterschiedlich im
  * Code, einmal davon als 8 Tage gegen 7.
+ *
+ * ── KALENDERWOCHEN, NICHT DIE LETZTEN SIEBEN TAGE (07.11.2026) ────────────
+ * Bis zum 07.11. stand hier "heute und die sechs Tage davor gegen die sieben
+ * davor". Erich lief seinen Long Run am So 01.11. und am Sa 07.11.: am
+ * Samstag lagen beide im Fenster, das Fenster davor hatte keinen, und der
+ * Coach meldete "+89 % gegenueber der Vorwoche" und stufte den Dienstag
+ * herab. Eine Woche frueher stand derselbe Wert bei -22 %. Entscheid Fynn:
+ * eine Woche ist Montag bis Sonntag, verglichen wird die laufende Woche
+ * (Montag bis heute) mit der Vorwoche.
+ *
+ * ── DIE VORWOCHE, ABER NIE WENIGER ALS DER SCHNITT DER 4 WOCHEN ──────────
+ * Ebenfalls Entscheid Fynn (07.11.2026, aus zwei Varianten). Mit der
+ * Vorwoche allein haette Erich +22 % gehabt: seine Vorwoche war 18 % leichter
+ * als die davor (Krafteinheit ausgefallen, Laeufe kuerzer), die laufende so
+ * gross wie zwei Wochen vorher. Dasselbe nach jeder Entlastungswoche (R-02,
+ * 30-35 % weniger): die Woche danach geht zurueck aufs gewohnte Niveau und
+ * waere jedes Mal ein "Sprung". Die Basis ist deshalb die Vorwoche, aber nie
+ * weniger als der Schnitt der vier abgeschlossenen Wochen davor (die
+ * Vorwoche eingeschlossen) — schlechter als "nur die Vorwoche" wird es nie.
+ *
+ * Die laufende Woche zaehlt bis heute. Am Montag ist sie klein, ein Sprung
+ * zeigt sich erst, wenn sie die Basis wirklich uebertrifft. Ein Minus ist
+ * deshalb kein Befund, solange die Woche laeuft.
  */
+export const SPRUNG_SCHNITT_WOCHEN = 4;
+
+export type WochenSprung = {
+  /** Montag der laufenden Woche. */
+  montag: string;
+  /** Bis und mit diesem Tag ist gezaehlt — heute. */
+  bis: string;
+  /** Minuten der laufenden Woche, Montag bis heute, muskuloskelettal gewichtet. */
+  laufend: number;
+  /** Die ganze Vorwoche, Montag bis Sonntag, gleich gewichtet. */
+  vorwoche: number;
+  /** Schnitt der vier abgeschlossenen Wochen vor der laufenden, die Vorwoche eingeschlossen. */
+  schnitt: number;
+  /** Die Vorwoche, aber nie weniger als der Schnitt. */
+  basis: number;
+  /** Laufende Woche gegen die Basis, gerundet. null ohne Vorwoche — ein Wiedereinstieg ist Sache von Abschnitt 11. */
+  prozent: number | null;
+};
+
+export function wochenSprung(
+  activities: LoadActivity[],
+  today: string,
+  radFaktor = MSK_FAKTOR_RAD_STANDARD,
+): WochenSprung {
+  const montag = wochenMontag(today);
+  const summe = (von: string, bis: string) =>
+    activities
+      .filter((a) => a.date >= von && a.date <= bis)
+      .reduce((s, a) => s + a.durationMin * mskFaktor(classifySport(a.type), radFaktor), 0);
+  const laufend = summe(montag, today);
+  const wochen = Array.from({ length: SPRUNG_SCHNITT_WOCHEN }, (_, i) => {
+    const von = shiftIsoDate(montag, -7 * (i + 1));
+    return summe(von, shiftIsoDate(von, 6));
+  });
+  const vorwoche = wochen[0];
+  const schnitt = wochen.reduce((s, w) => s + w, 0) / wochen.length;
+  const basis = Math.max(vorwoche, schnitt);
+  return {
+    montag,
+    bis: today,
+    laufend: Math.round(laufend),
+    vorwoche: Math.round(vorwoche),
+    schnitt: Math.round(schnitt),
+    basis: Math.round(basis),
+    prozent: vorwoche > 0 ? Math.round(((laufend - basis) / basis) * 100) : null,
+  };
+}
+
+/** Nur die Prozentzahl — fuer Aufrufer, die den Satz nicht brauchen. */
 export function wochenVolumenSprung(
   activities: LoadActivity[],
   today: string,
   radFaktor = MSK_FAKTOR_RAD_STANDARD,
 ): number | null {
-  const startDiese = shiftIsoDate(today, -6);
-  const startVorige = shiftIsoDate(today, -13);
-  const summe = (von: string, bis: (d: string) => boolean) =>
-    activities
-      .filter((a) => a.date >= von && bis(a.date))
-      .reduce((s, a) => s + a.durationMin * mskFaktor(classifySport(a.type), radFaktor), 0);
-  const vorige = summe(startVorige, (d) => d < startDiese);
-  if (vorige <= 0) return null;
-  const diese = summe(startDiese, (d) => d <= today);
-  return Math.round(((diese - vorige) / vorige) * 100);
+  return wochenSprung(activities, today, radFaktor).prozent;
+}
+
+const kurzDatum = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+
+/**
+ * Der Wochensprung als Satz fuer den Coach — mit den Daten der Wochen und der
+ * Basis, damit er nicht selbst ein Fenster waehlt. Ohne Minuten: gewichtet
+ * sind es nicht die Minuten seiner Uhr (Rad zaehlt zu 60 %), und eine Zahl,
+ * die der Athlet nirgends wiederfindet, zitiert der Coach trotzdem. Und ohne
+ * Kilometer: am 07.11. rechnete der Coach den Sprung auf Nachfrage selbst in
+ * Kilometern nach und kam auf eine dritte Zahl.
+ */
+export function wochenSprungText(s: WochenSprung): string {
+  if (s.prozent == null) return "Wochensprung nicht berechenbar (Vorwoche ohne Training)";
+  const sonntagVorher = shiftIsoDate(s.montag, -1);
+  const sonntag = shiftIsoDate(s.montag, 6);
+  const gegen =
+    s.basis > s.vorwoche
+      ? `den Schnitt der ${SPRUNG_SCHNITT_WOCHEN} Wochen davor (Mo ${kurzDatum(shiftIsoDate(s.montag, -7 * SPRUNG_SCHNITT_WOCHEN))}–So ${kurzDatum(sonntagVorher)}), weil er über der Vorwoche liegt`
+      : `die ganze Vorwoche (Mo ${kurzDatum(shiftIsoDate(s.montag, -7))}–So ${kurzDatum(sonntagVorher)})`;
+  const laeuft = s.bis < sonntag ? `; die Woche läuft bis So ${kurzDatum(sonntag)}` : "";
+  return (
+    `Woche Mo ${kurzDatum(s.montag)} bis heute ${s.prozent > 0 ? "+" : ""}${s.prozent} % gegen ${gegen}` +
+    ` — in Trainingsminuten, Rad und Schwimmen schwächer gewichtet${laeuft}`
+  );
 }
 
 export type DayLoad = { date: string; load: number; ctl: number; atl: number; tsb: number };

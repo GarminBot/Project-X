@@ -399,11 +399,14 @@ function signalTsb(e: RedsEingabe): RedsSignal {
     ...basis,
     beurteilbar: true,
     active,
+    // "letzte 7 Tage" statt "Wochenlast": das Fenster rollt bewusst mit der
+    // Formreihe mit, ist aber keine Kalenderwoche — und "Woche" heisst beim
+    // Coach seit dem 07.11.2026 Montag bis Sonntag (wochenMontag, lib/time.ts).
     detail: active
       ? `Form-Median ${med.toFixed(0)} ueber ${TSB_FENSTER_TAGE} Tage, Endwert ${f[f.length - 1]} statt ${f[0]} zu Beginn, ` +
-        `Wochenlast ${Math.round(lastWoche)} statt ${Math.round(vorwoche)} Min.`
+        `Last der letzten 7 Tage ${Math.round(lastWoche)} Min statt ${Math.round(vorwoche)} Min in den 7 Tagen davor.`
       : `Form-Median ${med.toFixed(0)}, Endwert ${f[f.length - 1]} (Beginn ${f[0]}), ` +
-        `Wochenlast ${Math.round(lastWoche)} gegen ${Math.round(vorwoche)} Min — kein Muster.`,
+        `Last der letzten 7 Tage ${Math.round(lastWoche)} Min gegen ${Math.round(vorwoche)} Min in den 7 Tagen davor — kein Muster.`,
   };
 }
 

@@ -19,12 +19,14 @@ test("detectOverload: eine Einheiten-Spitze erfuellt Kriterium 1, auch ohne Woch
   const mit = detectOverload({ ...ruhig, einheitenSpitze: "2026-09-22 Langer Lauf: 25 km ueber der Grenze 22 km" });
   assert.equal(sig(mit, "volume").active, true);
   assert.equal(sig(mit, "volume").bestaetigt, true);
-  assert.match(sig(mit, "volume").detail, /^Einheiten-Spitze \(5\.4\.1\): 2026-09-22 Langer Lauf: 25 km .*; Woche \+2 % vs Vorwoche$/);
+  assert.match(sig(mit, "volume").detail, /^Einheiten-Spitze \(5\.4\.1\): 2026-09-22 Langer Lauf: 25 km .*; Woche \+2 % gegen die Vorwoche$/);
   assert.match(sig(mit, "volume").label, /oder Einheiten-Spitze/);
 });
 
 test("urteileUeberlastung rechnet die Spitze aus den Einheiten — der Wochensprung allein haette nichts gemeldet", () => {
-  // Gleichmaessige Wochen mit je 4 x 60 Minuten: der Wochensprung ist 0 %.
+  // Gleichmaessige Wochen mit je 4 x 60 Minuten. HEUTE ist ein Donnerstag:
+  // die Kalenderwoche ab Mo 21.09. hat bis heute zwei der vier Laeufe, der
+  // Wochensprung ist also ein Minus, kein Sprung (seit dem 07.11.2026).
   const woche = (von) => [0, 2, 4, 6].map((d) => ({ date: tag(von + d), type: "Lauf", title: "Lauf", durationMin: 60, avgHr: 140, distanceKm: 10 }));
   const basis = [...woche(-41), ...woche(-34), ...woche(-27), ...woche(-20), ...woche(-13)];
   // Dieselben 60 Minuten, aber 13 km statt 10: ueber 1.10 x dem laengsten der 30 Tage.
@@ -34,7 +36,7 @@ test("urteileUeberlastung rechnet die Spitze aus den Einheiten — der Wochenspr
   const mitSpitze = urteil([...basis, ...letzteWoche]);
   assert.equal(sig(mitSpitze, "volume").active, true);
   assert.match(sig(mitSpitze, "volume").detail, /Schneller Lauf: 13 km ueber der Grenze 11 km/);
-  assert.match(sig(mitSpitze, "volume").detail, /Woche 0 % vs Vorwoche/, "der Wochensprung war 0 %");
+  assert.match(sig(mitSpitze, "volume").detail, /Woche Mo 21\.09\. bis heute -50 % gegen die ganze Vorwoche/, "kein Wochensprung");
   const ohneSpitze = urteil([...basis, ...woche(-6)]);
   assert.equal(sig(ohneSpitze, "volume").active, false);
 });

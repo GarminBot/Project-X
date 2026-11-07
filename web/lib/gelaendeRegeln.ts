@@ -25,7 +25,7 @@
 import type { Level, Sport } from "./framework";
 import { STRECKEN_SPORTARTEN, hmBereich, hoehenmeterAb, hoehenmeterAuf, type HmBereich, type HmEinheit } from "./hoehenmeter";
 import { hatStreckendaten, imAnforderungsfenster, streckenAnforderung, type Anforderung, type AnforderungsRennen } from "./streckenAnforderung";
-import { shiftIsoDate } from "./time";
+import { shiftIsoDate, wochenMontag } from "./time";
 import { classifySport } from "./trainingLoad";
 
 // ── Konstanten (Abschnitt 19, alle als Setzung gekennzeichnet) ──────────────
@@ -217,7 +217,7 @@ export type AbstiegKanal = {
   /** Groesster bekannter Abstieg einer Einheit in 6 und in 30 Tagen. */
   max42: Wert | null;
   max30: Wert | null;
-  /** Wochensummen der BEKANNTEN Abstiege, neueste Woche zuerst (4 Wochen). */
+  /** Wochensummen der BEKANNTEN Abstiege je Kalenderwoche, die laufende (Montag bis heute) zuerst, 4 Wochen. */
   wochen: number[];
   /** Muskulaer belastende Einheiten der letzten 7 Tage (R-74b). */
   belastend: { date: string; title: string; m: number; neueSpitze: boolean }[];
@@ -243,6 +243,8 @@ export function abstiegKanal(einheiten: readonly GelaendeEinheit[], heute: strin
   let laufband = 0;
   let minutenAlle = 0;
   let minutenBekannt = 0;
+  // Kalenderwochen, die laufende zuerst (Entscheid vom 07.11.2026).
+  const montag = wochenMontag(heute);
   const wochen = [0, 0, 0, 0];
   for (const a of fuss) {
     const ab = abstiegEinheit(a);
@@ -253,7 +255,7 @@ export function abstiegKanal(einheiten: readonly GelaendeEinheit[], heute: strin
     if (ab.herkunft === "gemessen") gemessen++;
     else if (ab.herkunft === "rundlauf") rundlauf++;
     else laufband++;
-    const woche = Math.floor(tage(a.date, heute) / 7);
+    const woche = tage(wochenMontag(a.date), montag) / 7;
     if (woche >= 0 && woche < 4) wochen[woche] += ab.m;
   }
   const lies = (x: GelaendeEinheit) => (istFuss(x) ? (abstiegEinheit(x)?.m ?? null) : null);
@@ -373,8 +375,8 @@ export type GelaendeLage = {
   aufstiegMax30: Wert | null;
   laengsterLauf30: Wert | null;
   kanal: AbstiegKanal | null;
-  /** Aufstieg diese Woche (letzte 7 Tage) gegen den Schnitt der 4 Wochen davor (R-69d). */
-  wocheAuf: { diese: number; schnitt: number } | null;
+  /** Aufstieg diese Woche (Montag bis heute) gegen den Schnitt der 4 ganzen Wochen davor (R-69d). */
+  wocheAuf: { diese: number; schnitt: number; montag: string } | null;
   /** Hm/km im Training der letzten 8 Wochen zu Fuss (R-70). */
   trainingHmProKm: number | null;
   /** Ein vergangenes Rennen mit >= 1000 m Abstieg in den letzten 14 Tagen (R-73h). */
@@ -466,6 +468,13 @@ export function gelaendeLage(p: {
   let kmSumme = 0;
   let hmSumme = 0;
   const aelteste = einheiten.length ? einheiten.reduce((m, a) => (a.date < m ? a.date : m), einheiten[0].date) : heute;
+  // R-69d in Kalenderwochen (Entscheid vom 07.11.2026, wochenMontag in
+  // lib/time.ts): die laufende Woche ab Montag gegen den Schnitt der vier
+  // ganzen Wochen davor. Vorher die letzten sieben Tage gegen die 28 davor —
+  // ein huegeliger Long Run, der vom Sonntag auf den Samstag rutscht, stand
+  // dann am Samstag doppelt in "dieser Woche".
+  const montag = wochenMontag(heute);
+  const vierWochenVorher = shiftIsoDate(montag, -28);
   for (const a of einheiten) {
     if (!istFuss(a)) continue;
     const alter = tage(a.date, heute);
@@ -475,13 +484,15 @@ export function gelaendeLage(p: {
       hmSumme += auf;
     }
     if (auf == null) continue;
-    if (alter >= 0 && alter < 7) diese += auf;
-    else if (alter >= 7 && alter < 35) {
+    if (a.date >= montag && a.date <= heute) diese += auf;
+    else if (a.date >= vierWochenVorher && a.date < montag) {
       vorher += auf;
       hatVorher = true;
     }
   }
-  const wocheAuf = hatVorher && tage(aelteste, heute) >= 34 ? { diese, schnitt: Math.round(vorher / 4) } : null;
+  // Nur wenn die Historie alle vier Wochen abdeckt — sonst zaehlten Wochen vor
+  // dem ersten Training als Nullwochen und druecken den Schnitt.
+  const wocheAuf = hatVorher && aelteste <= vierWochenVorher ? { diese, schnitt: Math.round(vorher / 4), montag } : null;
 
   const rennen = p.anforderung ? rennenAus(p.anforderung, p.level) : null;
   const a = p.anforderungA;
@@ -592,7 +603,7 @@ export function gelaendeZeilen(l: GelaendeLage): string[] {
       `- Abstieg (R-74): bekannt bei ${bekannt} von ${k.einheiten} Fuss-Einheiten in 6 Wochen${herkunft ? ` (${herkunft})` : ""}` +
         (abd != null ? `, ${abd} % der Minuten` : "") +
         `. Unbekannt heisst unbekannt: weder 0 noch gleich dem Aufstieg.` +
-        (k.wochen.some((w) => w > 0) ? ` Bekannter Abstieg je Woche (neueste zuerst): ${k.wochen.join(" / ")} m.` : ""),
+        (k.wochen.some((w) => w > 0) ? ` Bekannter Abstieg je Woche Mo–So (diese Woche bis heute zuerst): ${k.wochen.join(" / ")} m.` : ""),
     );
     const max30 = k.max30;
     const grenze = spitzenGrenze(max30?.wert ?? null, sockelAb);
@@ -621,7 +632,7 @@ export function gelaendeZeilen(l: GelaendeLage): string[] {
     const grenze = Math.max(1.3 * w.schnitt, w.schnitt + 300);
     if (w.diese > grenze) {
       z.push(
-        `- Wochenhinweis (R-69d): ${w.diese} Hm in 7 Tagen gegen Ø ${w.schnitt} der 4 Wochen davor — sprich die Steigerung an und frag nach Achillessehne, Wade und Knie. Ein Hinweis, kein Stopp.`,
+        `- Wochenhinweis (R-69d): ${w.diese} Hm diese Woche (seit ${kurz(w.montag)}) gegen Ø ${w.schnitt} der 4 Wochen davor — sprich die Steigerung an und frag nach Achillessehne, Wade und Knie. Ein Hinweis, kein Stopp.`,
       );
     }
   }

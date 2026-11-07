@@ -67,7 +67,7 @@ import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import { decktTerminAb, istAktiv, renderGemeinsameTermine, terminTitel, type GemeinsamerTermin } from "./partnerTermine";
 import { kategorieAus } from "./partnerMatch";
 import { eigenCheckText, pruefeVerabredung } from "./partnerCheck";
-import { jetztText, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
+import { jetztText, todayIsoIn, todayIsoZurich, wochenMontag, zeitzoneOderZurich } from "./time";
 import { beschreibeWiederholung, ortsUhrzeit, terminAm } from "./wiederholung";
 import { kontextBlock as essplanKontextBlock, type GespeicherterPlan } from "./essplan";
 import { dauerText } from "./zeitformat";
@@ -90,7 +90,7 @@ import {
   type GateWirkung,
   type Zyklusphase,
 } from "./gating";
-import { wochenVolumenSprung } from "./trainingLoad";
+import { wochenSprung } from "./trainingLoad";
 import { hoehenmeterAuf, hoehenmeterLage, renderHoehenmeter } from "./hoehenmeter";
 import { gelaendeFuerFuss, gelaendeLageFuer, gelaendeRelevant, renderDistanzSpitze, renderGelaende } from "./gelaendeRegeln";
 import { anforderungsRennen, renderStreckenanforderung, streckenAnforderung } from "./streckenAnforderung";
@@ -725,29 +725,48 @@ function compactActivities(
   const recent = tiefe === "voll" && imFenster.length > 0 ? imFenster : activities.slice(0, 3);
   const detail = recent.map((a) => aktivitaetsZeile(a)).join("\n");
 
-  // Wochensummen der letzten 3 Wochen aus ALLEN geladenen Aktivitäten —
-  // gibt dem Coach den Umfangsverlauf, ohne jede Einheit einzeln zu nennen.
-  const weeks = new Map<number, { km: number; min: number; n: number }>();
   // Tagesgrenze wie im ganzen restlichen Kontext (Zurich), nicht UTC: sonst
-  // drehen die Wochen-Labels zwischen 00:00 und 02:00 Sommerzeit schon, waehrend
+  // drehen die Wochen zwischen 00:00 und 02:00 Sommerzeit schon, waehrend
   // "heute" zwei Zeilen weiter noch der Vortag ist.
-  const heuteMs = new Date(todayIsoZurich() + "T00:00:00Z").getTime();
-  for (const a of activities) {
-    const ageDays = Math.floor((heuteMs - new Date(a.date + "T00:00:00Z").getTime()) / 86_400_000);
-    const w = Math.floor(ageDays / 7);
-    if (w < 0 || w > (tiefe === "voll" ? VOLL_WOCHEN - 1 : 2)) continue;
-    const cur = weeks.get(w) ?? { km: 0, min: 0, n: 0 };
-    cur.km += a.distanceKm ?? 0;
-    cur.min += a.durationMin ?? 0;
-    cur.n += 1;
-    weeks.set(w, cur);
-  }
-  const weekly = [...weeks.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([w, v]) => `${w === 0 ? "diese Wo." : `-${w} Wo.`}: ${v.n}× ${v.km.toFixed(0)} km ${Math.round(v.min)} Min`)
-    .join(" | ");
+  const weekly = kalenderwochenSummenText(activities, todayIsoZurich(), tiefe === "voll" ? VOLL_WOCHEN : 3);
 
-  return `${detail}${zonenZeile(activities, settings, hauptSport)}\n(Wochen: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
+  return `${detail}${zonenZeile(activities, settings, hauptSport)}\n(Wochen Mo–So: ${weekly || "keine Daten"}; ${activities.length} erfasst)`;
+}
+
+/**
+ * Die Wochensummen unter der Trainingsliste — Kalenderwochen, Montag bis
+ * Sonntag, die laufende bis heute.
+ *
+ * Bis zum 07.11.2026 stand hier "diese Wo." fuer die letzten sieben Tage.
+ * Erich fragte nach seinem Long Run am Samstag, warum der Dienstag gekuerzt
+ * wird; der Coach antwortete "72 Laufkilometer diese Woche gegen 29 in der
+ * Vorwoche". Die 72 enthielten den Long Run vom Sonntag davor, seit Montag
+ * waren es 53.5. Erst auf seinen Einwand ("Ich hatte doch seit Montag keine
+ * 72km") rechnete der Coach die Kalenderwoche selbst nach. Jetzt steht jede
+ * Woche mit ihrem Montag da, und die laufende sagt, dass sie noch laeuft —
+ * sonst liest sich ein Montag mit einer Einheit wie eine zu leichte Woche.
+ *
+ * Exportiert fuer tests/wochenKalender.test.mjs. Nur Wochen mit Einheiten.
+ */
+export function kalenderwochenSummenText(
+  activities: { date: string; distanceKm?: number | null; durationMin?: number | null }[],
+  heute: string,
+  anzahl: number,
+): string {
+  const montag = wochenMontag(heute);
+  const kurz = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+  const teile: string[] = [];
+  for (let w = 0; w < anzahl; w++) {
+    const von = shiftIsoDate(montag, -7 * w);
+    const bis = w === 0 ? heute : shiftIsoDate(von, 6);
+    const drin = activities.filter((a) => a.date >= von && a.date <= bis);
+    if (drin.length === 0) continue;
+    const km = drin.reduce((s, a) => s + (a.distanceKm ?? 0), 0);
+    const min = drin.reduce((s, a) => s + (a.durationMin ?? 0), 0);
+    const name = w === 0 ? `diese Woche (Mo ${kurz(von)} bis heute, laeuft noch)` : w === 1 ? `Vorwoche (ab Mo ${kurz(von)})` : `Woche ab Mo ${kurz(von)}`;
+    teile.push(`${name}: ${drin.length}× ${km.toFixed(0)} km ${Math.round(min)} Min`);
+  }
+  return teile.join(" | ");
 }
 
 /**
@@ -2630,7 +2649,9 @@ export function buildAthleteContext(params: {
       .reverse()
       .map((a) => a.rpe as number),
     tsbSeries: loadSeries.map((d) => d.tsb),
-    weeklyVolumeJumpPct: wochenVolumenSprung(einheiten, today),
+    // Montag bis heute gegen die Vorwoche, nie weniger als der Schnitt der 4
+    // Wochen (lib/trainingLoad.ts, Entscheid vom 07.11.2026).
+    wochenSprung: wochenSprung(einheiten, today),
     // 5.2: viertes Signal, kommt ausschliesslich vom Athleten selbst.
     stressWerte: healthDays.map((h) => h.stressScore),
     // 5.8 / R-59: die subjektiven Morgen-Items, neuester Tag zuerst.
@@ -3829,15 +3850,8 @@ function shiftIsoDate(iso: string, days: number): string {
   return d.toISOString().slice(0, 10);
 }
 
-// Wochenvolumen-Sprung fuer das Injury-Risk-Flag (Abschnitt 5.4): letzte 7
-// Tage gegen die 7 Tage davor, gemessen in Trainingsminuten (Distanz taugt
-// nicht sportartuebergreifend - 60 Min Kraft haben 0 km).
-//
-// NACH MUSKULOSKELETTALER LAST, NICHT NACH GESAMTMINUTEN (Abschnitt 16.4).
-// Woertlich im Dokument: der Volumensprung-Trigger "sollte nach
-// muskuloskelettaler Last, nicht nach Gesamtstunden berechnet werden, sonst
-// wird eine Woche mit viel Rad-Ergaenzung faelschlich als Risiko geflaggt,
-// obwohl die eigentliche Belastungsstruktur (fuer die Beine) unauffaellig
-// ist". Genau der Fall dieses Athleten: Laufen als Hauptsportart, Rad als
-// Ergaenzung — vorher zaehlte eine Radstunde wie eine Laufstunde.
+// Der Wochenvolumen-Sprung fuer das Injury-Risk-Flag (Abschnitt 5.4) stand
+// frueher hier. Er liegt in lib/trainingLoad.ts (wochenSprung): Montag bis
+// heute gegen die Vorwoche, nie weniger als der Schnitt der vier Wochen davor,
+// in Trainingsminuten nach muskuloskelettaler Last (16.4).
 

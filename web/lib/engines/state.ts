@@ -45,7 +45,7 @@ import {
   lastZeilenWarnung,
   computeRampRate,
   type SportBucket,
-  wochenVolumenSprung,
+  wochenSprung,
 } from "../trainingLoad";
 import { detectOverload, flagWochenRueckblick, type OverloadVerdict } from "../overload";
 import { computeReadiness, type Readiness } from "../readiness";
@@ -265,7 +265,8 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
       .reverse()
       .map((a) => a.rpe as number),
     tsbSeries: series.map((d) => d.tsb),
-    weeklyVolumeJumpPct: wochenVolumenSprung(activities, today),
+    // Montag bis heute gegen die Vorwoche (lib/trainingLoad.ts, 07.11.2026).
+    wochenSprung: wochenSprung(activities, today),
     stressWerte: healthDays.map((h) => h.stressScore),
     // 5.8 / R-59: die subjektiven Morgen-Items, neuester Tag zuerst.
     morgenTage: healthDays.map((h) => ({ date: h.date, check: h.morgenCheck })),

@@ -124,6 +124,14 @@ test("R-74: Abdeckung nach Minuten, Wochensummen nur aus bekannten Abstiegen", (
   assert.equal(k.max30.wert, 300);
 });
 
+test("R-74: die Abstiegswochen sind Kalenderwochen, der Sonntag davor gehoert zur Vorwoche (07.11.2026)", () => {
+  // HEUTE ist Do 24.09., die laufende Woche beginnt am Mo 21.09. (-3). Der
+  // Abstieg vom So 20.09. (-4) stand im alten Fenster in "dieser Woche", der
+  // vom Mo 14.09. (-10) gehoert mit ihm zur Vorwoche. Alt: [500, 200, 0, 0].
+  const k = abstiegKanal([lauf(-4, { elevationLossM: 400 }), lauf(-3, { elevationLossM: 100 }), lauf(-10, { elevationLossM: 200 })], HEUTE);
+  assert.deepEqual(k.wochen, [100, 600, 0, 0]);
+});
+
 test("R-74b: belastend ab max(300 m, 1.5 x Median der 6 Wochen davor) oder bei neuer Spitze", () => {
   const vorher = [lauf(-30, { elevationLossM: 200 }), lauf(-20, { elevationLossM: 220 }), lauf(-12, { elevationLossM: 240 })];
   // 320 m: ueber 300, und 1.5 x Median 220 = 330 — also nur als neue Spitze belastend.
@@ -239,10 +247,26 @@ test("R-70, R-71, R-75, R-76, R-78: was die Strecke ausloest", () => {
 });
 
 test("R-69d: der Wochenhinweis erst ueber max(1.3 x Schnitt, Schnitt + 300 Hm)", () => {
-  const basis = [-34, -27, -20, -13].map((n) => lauf(n, { elevationGainM: 400 }));
+  // HEUTE ist Do 24.09.: die laufende Woche beginnt am Mo 21.09. (-3), die
+  // vier ganzen Wochen davor am Mo 24.08. (-31). Je ein Lauf in jeder davon.
+  const basis = [-31, -20, -13, -6].map((n) => lauf(n, { elevationGainM: 400 }));
   const mit = (hm) => gelaendeZeilen(gelaendeLage({ einheiten: [...basis, lauf(-2, { elevationGainM: hm })], heute: HEUTE, level: "amateur", anforderung: null })).join("\n");
   assert.doesNotMatch(mit(700), /Wochenhinweis/, "400 + 300 = 700 ist die Grenze");
-  assert.match(mit(701), /Wochenhinweis \(R-69d\): 701 Hm in 7 Tagen gegen Ø 400/);
+  assert.match(mit(701), /Wochenhinweis \(R-69d\): 701 Hm diese Woche \(seit Mo 21\.09\.\) gegen Ø 400/);
+});
+
+test("R-69d in Kalenderwochen: der Sonntag davor zaehlt nicht zu dieser Woche (07.11.2026)", () => {
+  // Der huegelige Long Run am So 20.09. (-4) gehoert zur Vorwoche. Im alten
+  // Fenster (die letzten sieben Tage) stand er neben dem vom Mi 23.09. in
+  // "dieser Woche" und loeste den Hinweis aus.
+  const basis = [-31, -20, -13].map((n) => lauf(n, { elevationGainM: 400 }));
+  const e = [...basis, lauf(-4, { elevationGainM: 600 }), lauf(-1, { elevationGainM: 600 })];
+  const l = gelaendeLage({ einheiten: e, heute: HEUTE, level: "amateur", anforderung: null });
+  assert.deepEqual(l.wocheAuf, { diese: 600, schnitt: 450, montag: "2026-09-21" });
+  assert.doesNotMatch(gelaendeZeilen(l).join("\n"), /Wochenhinweis/, "600 liegt unter max(1.3 x 450, 450 + 300) = 750");
+  // Reicht die Historie nicht bis zum Montag vier Wochen zurueck, gibt es keinen Schnitt.
+  const kurz = gelaendeLage({ einheiten: [lauf(-30, { elevationGainM: 400 }), lauf(-1, { elevationGainM: 900 })], heute: HEUTE, level: "amateur", anforderung: null });
+  assert.equal(kurz.wocheAuf, null);
 });
 
 test("R-81 fuer jeden Laeufer und der Auftrag am Kontextende", () => {
