@@ -443,7 +443,7 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - **35 Gegenproben** gegen den committeten Stand, je Exit-Code und Testzahl, danach byte-gleich zurück, alle rot mit Testnamen. Eine („kein Hauptteil“) blieb im ersten Durchgang grün: die Manipulation griff, es fehlte der Test. Er steht jetzt da, die Probe ist einzeln rot.
   - tsc 0, ESLint 0 Fehler in den geänderten Dateien. Volle Web-Suite auf main `d37b3551` rebased: 6'498 von 6'499 grün, 0 rot, 1 `todo` (das Icon der Sync-App).
 - **Nicht verifizierbar von hier:** ein echter Push an Garmin (lokal keine Token). Der Sammel-Push ist mit der SDK-Attrappe gegen die lokale Datenbank geprüft: alten Eintrag löschen, mit 88 Min neu anlegen, speichern, beim zweiten Lauf kein Austausch.
-- **Nach dem Deploy nachsehen:** Auto-Push ist bei Erich, Noe und Fynn an. Der nächste proaktive Lauf schreibt Erichs 12.11. und Fynns 13.11. neu, im Log steht dann „Einheit(en) auf der Uhr mit falscher Struktur“. Danach haben die gepushten Einheiten ab morgen in `planned_workouts` keinen Fehler mehr.
+- **Nachgesehen am 07.11.** (live `92494b2` ab 15:09 UTC): Auto-Push ist bei Erich, Noe und Fynn an. Der erste proaktive Lauf mit dem neuen Code (15:10 UTC) hat beide falsch gepushten Einheiten neu auf die Uhr geschrieben. Erichs 12.11. hat das Modell neu gebaut, nicht der Ersatz: 12 + 4×(5+3) + 39 + 5 = 88 Min, vorher 32. Fynns 13.11. liegt ohne die Rad-Watt dort. Bei Vercel nur die bekannten Garmin-Meldungen (Body-Battery, HRV) und der erwartete Timeout beim Anstoss des Uhr-Abgleichs.
 
 ---
 
