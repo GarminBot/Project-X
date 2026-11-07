@@ -211,6 +211,10 @@ test("RED-S-Screening", async (t) => {
     for (let i = 7; i < 14; i++) last.set(tagVor(i), 59); // 413 Min
     const v = screenEnergieverfuegbarkeit({ ...leer(), tsbSeries: FORM_STEHT_TIEF, belastungProTag: last });
     assert.equal(sig(v, "tsb-nicht-erholt").active, false, "eine gestiegene Last wurde als Energiedefizit gelesen");
+    // Das Fenster rollt, also heisst es "7 Tage" — "Woche" ist beim Coach
+    // seit dem 07.11.2026 Montag bis Sonntag (lib/time.ts, wochenMontag).
+    assert.match(sig(v, "tsb-nicht-erholt").detail, /Last der letzten 7 Tage 672 Min gegen 413 Min in den 7 Tagen davor/);
+    assert.doesNotMatch(sig(v, "tsb-nicht-erholt").detail, /Woche/);
   });
 
   await t.test("zwei komplett ausgesetzte Wochen sind der Extremfall von 'reduziert', nicht die Ausnahme", () => {
