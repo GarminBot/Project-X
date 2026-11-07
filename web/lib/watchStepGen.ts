@@ -499,6 +499,13 @@ export async function ensureWatchPlan(
     schwellen?: Schwellen | null;
     /** Bis wann (Date.now()-Zeit) die Erzeugung fertig sein muss. */
     bisMs?: number;
+    /**
+     * Wer die Schritte erzeugt — Vorgabe generateWatchSteps. Gesetzt nur von
+     * Tests (tests/uhrNachbesserung.test.mjs): so laesst sich der Weg "das
+     * Modell liefert, aber falsch" ohne Modellaufruf pruefen, und dass Dauer
+     * und Frist beim Modell ankommen.
+     */
+    erzeugen?: typeof generateWatchSteps;
   },
 ): Promise<
   | { ok: true; watchPlan: WatchPlan; erzeugt: boolean; strukturHinweis?: string; verluste?: Verlust[] }
@@ -576,7 +583,7 @@ export async function ensureWatchPlan(
   }
 
   const sport = row.watchSport ?? row.watchPlan?.sport ?? "other";
-  const generated = await generateWatchSteps({
+  const generated = await (opts?.erzeugen ?? generateWatchSteps)({
     title: row.title,
     detail: row.detail,
     sport,

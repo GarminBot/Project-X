@@ -69,11 +69,40 @@ test("ensureWatchPlan prueft auch eine bereits GESPEICHERTE Struktur", () => {
   // Funktionskopf und der Erzeugung muss die gespeicherte Struktur auf Fehler
   // der ganzen Einheit UND ueber uhrHinweis (Treue, Kraft) geprueft werden.
   const fn = watchStepGen.slice(watchStepGen.indexOf("export async function ensureWatchPlan"));
-  const vorErzeugung = fn.slice(0, fn.indexOf("generateWatchSteps("));
+  const erzeugung = fn.indexOf("(opts?.erzeugen ?? generateWatchSteps)(");
+  assert.ok(erzeugung > 0, "die Erzeugung muss ueber generateWatchSteps laufen (Tests duerfen sie ersetzen)");
+  const vorErzeugung = fn.slice(0, erzeugung);
   assert.match(vorErzeugung, /fehlerVon\(gespeichert\)/, "der Zweig fuer die gespeicherte Struktur muss auf Fehler pruefen");
   assert.match(vorErzeugung, /hinweisVon\(gespeichert\)/, "und den Hinweis (Treue, Kraft) rechnen");
   assert.match(vorErzeugung, /uhrHinweis\(\{ detail: row\.detail, durationMin: row\.durationMin/, "der Hinweis kommt aus uhrHinweis mit dem Plantext");
   assert.match(vorErzeugung, /strukturBefunde\(normalisiereSchritte\(plan\), \{ detail: row\.detail, durationMin: row\.durationMin/, "die Fehler aus strukturBefunde");
+});
+
+// ── ZUSAGE 1b (07.11.2026): die geplante Dauer kommt beim Modell an ─────────
+//
+// Bis zum 07.11. sah das Modell nur Titel und Text. Wo der Text keine
+// Gesamtdauer nannte, riet es (Noe: 60 statt 80 Min), und die Pruefung der
+// ganzen Einheit braucht die Zahl ebenso. Jeder Weg zur Uhr muss sie
+// mitgeben — die Planzeile hat sie (planned_workouts.duration_min).
+
+test("die geplante Dauer und die Befunde des vorigen Entwurfs stehen im Prompt", () => {
+  const fn = watchStepGen.slice(
+    watchStepGen.indexOf("async function generateWatchStepsMitModell"),
+    watchStepGen.indexOf("export async function ensureWatchPlan"),
+  );
+  assert.match(fn, /Geplante Gesamtdauer: \$\{params\.durationMin\} Min/);
+  assert.match(fn, /params\.korrektur\.map\(\(k\) => `- \$\{k\}`\)/, "die Befunde muessen als Liste ins Prompt");
+});
+
+test("jeder Weg zur Uhr gibt die geplante Dauer mit", () => {
+  for (const [was, datei, muster] of [
+    ["Einzel-Push auf /plan", "../lib/actions.ts", /pushWorkoutToWatch\(user\.sub, \{[^}]*durationMin: workout\.durationMin/],
+    ["Coach-Werkzeug", "../lib/watchPushTool.ts", /pushWorkoutToWatch\(userId, \{[^}]*durationMin: workout\.durationMin/],
+    ["Fern-Ziele (Intervals.icu, Wahoo, COROS)", "../lib/uhr/zieleLauf.ts", /const alsPushZeile = [\s\S]{0,400}durationMin: r\.durationMin/],
+    ["ensureWatchPlan an die Erzeugung", "../lib/watchStepGen.ts", /\(opts\?\.erzeugen \?\? generateWatchSteps\)\(\{[^}]*durationMin: row\.durationMin,[^}]*bisMs: opts\?\.bisMs/],
+  ]) {
+    assert.match(ohneKommentare(lies(datei)), muster, was);
+  }
 });
 
 // ── ZUSAGE 2: der Aufruf ist sichtbar ───────────────────────────────────────

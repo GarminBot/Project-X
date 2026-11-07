@@ -34,6 +34,7 @@ const { athleteProfiles, connections, plannedWorkouts, users } = await import(".
 const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
 const { resetGarminSportTypeCache } = await import("../lib/garminSportTypes.ts");
 const { bewerteEntwurf, ensureWatchPlan, mitNachbesserung } = await import("../lib/watchStepGen.ts");
+const { normalisiereSchritte } = await import("../lib/uhr/strukturPruefung.ts");
 const gw = await import("../lib/garminWorkouts.ts");
 const { ERICH_GRUNDLAUF, FYNN_RADWATT, OK_ERICH_SUBSCHWELLE } = await import("./uhrStrukturFaelle.mjs");
 
@@ -156,6 +157,59 @@ test("der Sammel-Weg (einmal) baut neu — scheitert das Modell, kommt der Ersat
   assert.equal(r.watchPlan.steps.length, 1);
   assert.ok(r.watchPlan.vereinfacht);
   assert.match(r.watchPlan.nachgebaut, /^\d{4}-\d{2}-\d{2}$/, "der eine Versuch ist verbraucht");
+});
+
+// Fuer den Weg ueber das Modell: eine Attrappe statt generateWatchSteps, die
+// festhaelt, was sie bekommt.
+function attrappeErzeugung(antwort) {
+  const aufrufe = [];
+  return {
+    aufrufe,
+    erzeugen: async (params) => {
+      aufrufe.push(params);
+      return antwort;
+    },
+  };
+}
+const NEUE_ZEILE = { ...ERICH_ZEILE, watchPlan: { sport: "running", steps: [] } };
+
+test("liefert das Modell eine falsche Struktur, geht der Ersatz auf die Uhr — nicht die falsche", async () => {
+  const e = attrappeErzeugung({ ok: true, steps: NUR_BLOECKE, kurz: "Langer Grundlauf" });
+  const r = await ensureWatchPlan(NEUE_ZEILE, "", undefined, { schwellen: SCHWELLEN_ERICH, erzeugen: e.erzeugen });
+  assert.equal(r.ok, true);
+  assert.equal(r.erzeugt, true);
+  assert.equal(r.watchPlan.steps.length, 1);
+  assert.equal(r.watchPlan.steps[0].durationMinutes, 88);
+  assert.equal(r.watchPlan.kurz, "Langer Grundlauf", "der Satz fuer /plan bleibt");
+  assert.equal(r.watchPlan.nachgebaut, undefined, "nichts ersetzt — es gab keine gespeicherte Struktur");
+  assert.match(r.strukturHinweis, /vereinfacht/);
+});
+
+test("liefert es eine richtige, geht genau die auf die Uhr — und Dauer, Frist und Schwellen kamen beim Modell an", async () => {
+  const e = attrappeErzeugung({ ok: true, steps: RICHTIG });
+  const bis = Date.now() + 60_000;
+  const r = await ensureWatchPlan(NEUE_ZEILE, "FTP Rad: 180 W", "nutzer-1", { schwellen: SCHWELLEN_ERICH, erzeugen: e.erzeugen, bisMs: bis });
+  assert.equal(r.ok, true);
+  assert.equal(r.watchPlan.vereinfacht, undefined);
+  // Normalisiert: die Bloecke trugen ihren Text im Kraft-Feld `hinweis` —
+  // auf der Uhr steht er jetzt als Schrittname statt "Interval 5:00".
+  assert.deepEqual(r.watchPlan.steps, normalisiereSchritte({ sport: "running", steps: RICHTIG }).steps);
+  assert.equal(r.watchPlan.steps[1].steps[0].description, "170-180 Schritte/min, Deckel 5:40/km und 320 W hart einhalten");
+  assert.equal(r.strukturHinweis, undefined);
+  const [p] = e.aufrufe;
+  assert.equal(p.durationMin, 88);
+  assert.equal(p.bisMs, bis);
+  assert.equal(p.schwellen, SCHWELLEN_ERICH);
+  assert.equal(p.thresholds, "FTP Rad: 180 W");
+  assert.equal(p.userId, "nutzer-1");
+});
+
+test("ohne geplante Dauer gibt es keinen Ersatz: die Struktur geht mit ihrem Hinweis", async () => {
+  const e = attrappeErzeugung({ ok: true, steps: NUR_BLOECKE });
+  const r = await ensureWatchPlan({ ...NEUE_ZEILE, durationMin: null }, "", undefined, { schwellen: SCHWELLEN_ERICH, erzeugen: e.erzeugen });
+  assert.equal(r.ok, true);
+  assert.equal(r.watchPlan.vereinfacht, undefined);
+  assert.match(r.strukturHinweis, /beginnt direkt mit der Belastung/);
 });
 
 test("eine richtige gespeicherte Struktur bleibt — nur normalisiert, ohne Hinweis", async () => {
@@ -294,6 +348,58 @@ test("der Sammel-Push schreibt ab morgen eine falsche Struktur neu — heute und
   globalThis.__garminSitzung = async () => ({ sdk: zweiter });
   await gw.pushEligibleWorkoutsToWatch(userId);
   assert.equal(zweiter.log.filter((e) => e[0] === "create").length, 0, "kein zweiter Austausch");
+});
+
+test("nur falsche Zielwerte (Fynns Rad-Watt): einmal neu auf die Uhr, gespeichert wird die bereinigte Struktur", async (t) => {
+  const [u] = await db
+    .insert(users)
+    .values({ email: `nachbessern-ziel-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.invalid`, name: "Nachbessern Ziel" })
+    .returning({ id: users.id });
+  const userId = u.id;
+  await db.insert(athleteProfiles).values({ userId, performanceSettings: SCHWELLEN_FYNN });
+  await db.insert(connections).values({ userId, provider: "garmin", accessTokenEnc: "test-zugang" });
+  t.after(async () => {
+    delete globalThis.__garminSitzung;
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  resetGarminSportTypeCache();
+  const heute = todayIsoZurich();
+  const [z] = await db
+    .insert(plannedWorkouts)
+    .values({
+      userId,
+      day: "x",
+      date: shiftIsoDate(heute, 3),
+      watchEligible: true,
+      watchStatus: "pushed",
+      title: FYNN_RADWATT.titel,
+      detail: FYNN_RADWATT.detail,
+      durationMin: 42,
+      watchPlan: FYNN_RADWATT.plan,
+      garminWorkoutId: "601",
+      garminScheduleId: "9601",
+    })
+    .returning();
+
+  assert.equal(await gw.hatNachzubesserndeUhrEinheiten(userId, heute), true);
+  const sdk = attrappe();
+  globalThis.__garminSitzung = async () => ({ sdk });
+  await gw.pushEligibleWorkoutsToWatch(userId);
+  const [angelegt] = sdk.log.filter((e) => e[0] === "create").map((e) => e[1]);
+  assert.ok(angelegt, "die Einheit muss neu hin");
+  assert.equal(angelegt.steps[0].target.type, "no_target", "ohne die Rad-Watt");
+  assert.equal(angelegt.steps[1].target.type, "no_target");
+
+  const nachher = await lies(z.id);
+  assert.equal(nachher.watchPlan.vereinfacht, undefined, "der Aufbau bleibt, nur die Ziele fehlen");
+  assert.equal(nachher.watchPlan.steps[0].target, undefined, "gespeichert ist, was auf der Uhr liegt");
+
+  // Ohne das Speichern faende der naechste Lauf dieselben Rad-Watt wieder.
+  assert.equal(await gw.hatNachzubesserndeUhrEinheiten(userId, heute), false);
+  const zweiter = attrappe();
+  globalThis.__garminSitzung = async () => ({ sdk: zweiter });
+  await gw.pushEligibleWorkoutsToWatch(userId);
+  assert.equal(zweiter.log.filter((e) => e[0] === "create").length, 0);
 });
 
 test("das Aufhol-Netz im proaktiven Lauf fragt auch nach falschen Strukturen auf der Uhr", () => {
