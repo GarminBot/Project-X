@@ -578,7 +578,8 @@ body {
   fill: #ffffff;
 }
 /* Die Adresse oben rechts, auf der Mitte des Logos (Fynn, 06.11.2026:
-   „‚sniixx.com‘ noch irgend wo oben hin tun“). */
+   „‚sniixx.com‘ noch irgend wo oben hin tun“; 07.11.: „etwas grösser“,
+   15 statt 12 pt). */
 .chlaus .adresse {
   position: absolute;
   right: var(--innen);
@@ -586,7 +587,7 @@ body {
   height: 7.2mm;
   display: flex;
   align-items: center;
-  font-size: 12pt;
+  font-size: 15pt;
   font-weight: 800;
   letter-spacing: -0.01em;
   color: #ffffff;
@@ -857,9 +858,10 @@ body {
   font-size: 7.5pt;
   line-height: 1.35;
 }
+/* 14 statt 11 pt (Fynn, 07.11.2026: „sniixx.com etwas grösser“). */
 .chlaus-hinten .kontaktzeile strong {
   display: block;
-  font-size: 11pt;
+  font-size: 14pt;
   font-weight: 800;
 }
 /* 33 statt 28 mm (Fynn, 06.11.2026: „qr code etwas grösser“). */

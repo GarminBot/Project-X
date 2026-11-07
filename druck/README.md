@@ -90,8 +90,10 @@ Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
     (zusammen einrichten, jeden Tag neu geplant, trainieren und schreiben),
     die App auf dem Handy, zwei Punkte aus `usp.md`, unten das Angebot als
     rotes Band mit Code, Preis und QR-Code; oben „Personal Coaching aus dem
-    Aargau“. Seit dem 06.11. ohne Gültigkeit und mit QR-Code 33 statt 28 mm,
-    dafür das Handy 46 statt 50 mm breit;
+    Aargau“, seit dem 07.11. „KI-gesteuertes Personal Coaching“ (Fynn). Seit
+    dem 06.11. ohne Gültigkeit und mit QR-Code 33 statt 28 mm, dafür das Handy
+    46 statt 50 mm breit; `sniixx.com` seit dem 07.11. vorne 15 und hinten
+    14 pt;
   - der Code CHLAUSLAUF (30 Tage statt 14, gültig bis 31. Januar 2027) steht
     in `web/lib/aktionscodes.ts`; Tage und Gültigkeit liest `render.mjs` von
     dort, ein unbekannter oder abgelaufener Code bricht den Druck ab. Der
