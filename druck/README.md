@@ -90,7 +90,8 @@ Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
     (zusammen einrichten, jeden Tag neu geplant, trainieren und schreiben),
     die App auf dem Handy, zwei Punkte aus `usp.md`, unten das Angebot als
     rotes Band mit Code, Preis und QR-Code; oben „Personal Coaching aus dem
-    Aargau“, seit dem 07.11. „KI-gesteuertes Personal Coaching“ (Fynn). Seit
+    Aargau“, seit dem 07.11. „KI-gesteuertes Personal Coaching aus dem
+    Aargau“ (Fynn). Seit
     dem 06.11. ohne Gültigkeit und mit QR-Code 33 statt 28 mm, dafür das Handy
     46 statt 50 mm breit; `sniixx.com` seit dem 07.11. vorne 15 und hinten
     14 pt;
