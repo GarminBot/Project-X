@@ -35,6 +35,12 @@ const EXTRA = `
   .quelle { font-size: 36px; font-weight: 400; line-height: 1.25; color: rgba(250, 247, 246, 0.72); }
   .dach { align-self: flex-start; display: inline-flex; align-items: center; gap: 14px; padding: 10px 24px; border-radius: 999px; background: var(--signalrot); color: #fff; font-size: 36px; font-weight: 600; line-height: 1; letter-spacing: 0.01em; }
   .textblock.oben { top: 190px; bottom: auto; }
+  .textblock.mitte { top: 50%; bottom: auto; transform: translateY(-50%); }
+  .balken { position: absolute; left: var(--rand); right: var(--rand); top: 200px; display: flex; flex-direction: column; gap: 34px; }
+  .balken p { font-size: 38px; font-weight: 600; line-height: 1; color: rgba(250, 247, 246, 0.86); margin-bottom: 16px; }
+  .balken .spur { display: flex; height: 92px; border-radius: 12px; overflow: hidden; background: rgba(250, 247, 246, 0.08); }
+  .balken .voll { background: var(--papier); }
+  .balken .weg { background: repeating-linear-gradient(-55deg, var(--hellrot) 0 10px, transparent 10px 22px); box-shadow: inset 0 0 0 3px var(--hellrot); border-radius: 0 12px 12px 0; }
   .liste { display: flex; flex-direction: column; gap: 18px; font-size: 44px; font-weight: 600; line-height: 1.2; color: var(--papier); }
   .liste li { list-style: none; display: flex; gap: 22px; align-items: baseline; }
   .liste li::before { content: ""; flex: none; width: 22px; height: 22px; border-radius: 5px; background: var(--hellrot); transform: translateY(-4px) skewX(-11deg); }
@@ -45,6 +51,10 @@ function folieHtml(f) {
     ? `<img class="vollbild-bild" src="${pathToFileURL(path.join(WURZEL, "public", "mx", f.foto)).href}" alt="" style="${f.bildStil ?? `--bild-hoehe: ${f.bildHoehe ?? "100%"}; --bild-x: ${f.bildX ?? "50%"}; --bild-y: ${f.bildY ?? "50%"}`}" />`
     : "";
   const verlaufUnten = f.verlauf === false ? "" : `<div class="verlauf-unten" style="--verlauf-von: ${f.verlaufVon ?? "52%"}; --verlauf-bis: ${f.verlaufBis ?? "74%"}"></div>`;
+  // Ein Messbalken ohne Foto: Papier fuer das, was bleibt, Hellrot schraffiert fuer den Verlust (Rot heisst nie «gut»).
+  const balken = f.balken
+    ? `<div class="balken" aria-hidden="true">${f.balken.map((b) => `<div><p>${esc(b.text)}</p><div class="spur"><span class="voll" style="width:${b.wert}%"></span>${b.weg ? `<span class="weg" style="width:${b.weg}%"></span>` : ""}</div></div>`).join("")}</div>`
+    : "";
   const teile = [
     f.dach ? `<p class="dach">${esc(f.dach)}</p>` : "",
     f.zahl ? `<p class="zahl-riesig" style="--zahl: ${f.zahlGroesse ?? 250}px">${esc(f.zahl)}</p>` : "",
@@ -68,7 +78,8 @@ function folieHtml(f) {
       <div class="verlauf-oben" style="--verlauf-hoehe: ${f.obenHoehe ?? 300}px; --verlauf-staerke: ${f.obenStaerke ?? 0.6}"></div>
       ${verlaufUnten}
       ${WORTMARKE}
-      <div class="textblock${f.textOben ? " oben" : ""}">
+      ${balken}
+      <div class="textblock${f.textOben ? " oben" : ""}${f.mitte ? " mitte" : ""}">
         ${teile}
       </div>
     </div>
@@ -85,7 +96,8 @@ for (const [i, f] of FOLIEN.entries()) {
   const html = path.join(OUT, `folie-${nr}.html`);
   writeFileSync(html, folieHtml(f), "utf8");
   const png = path.join(OUT, `folie-${nr}.png`);
-  const bericht = execFileSync(process.execPath, [RENDER, html, "hoch", png], { encoding: "utf8" });
+  // Jedes Foto nur einmal (CLAUDE.md): render.mjs traegt das Foto fuer diese Folie ein und sperrt es fuer alle anderen.
+  const bericht = execFileSync(process.execPath, [RENDER, html, "hoch", png, "--beitrag=mx-karussell", `--folie=${nr}`], { encoding: "utf8" });
   console.log(`── Folie ${nr} ──\n${bericht.trim()}`);
   // Instagram nimmt nur JPEG: hohe Qualitaet, 4:2:0 wie die App es schickt
   execFileSync(FFMPEG, ["-y", "-hide_banner", "-loglevel", "error", "-i", png, "-q:v", "2", path.join(OUT, `sniixx-mx-${nr}.jpg`)]);

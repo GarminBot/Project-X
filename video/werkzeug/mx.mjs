@@ -78,6 +78,15 @@ if (wert("standbilder") || hat("titel") || hat("video")) {
   }
 
   if (hat("titel")) {
+    // Jedes Foto nur einmal (CLAUDE.md): das Foto des Titelbilds eintragen; steht es schon in einem anderen Beitrag, kein Titelbild.
+    const fotoSperre = path.join(WURZEL, "..", "marketing-arbeiter", "werkzeug", "fotos.mjs");
+    const titelFoto = path.join(WURZEL, "public", (await import("../src/mx/daten.ts")).TITEL.bild);
+    try {
+      console.log(execFileSync(process.execPath, [fotoSperre, "eintragen", titelFoto, "--beitrag=mx-reel", "--folie=titelbild"], { encoding: "utf8" }).trim());
+    } catch (err) {
+      console.error(`${err.stdout ?? ""}${err.stderr ?? ""}`.trim());
+      process.exit(2);
+    }
     const comp = await selectComposition({ ...opts, id: "MxTitel" });
     const datei = path.join(OUT, "sniixx-mx-reel-titel.jpg");
     await renderStill({ ...opts, composition: comp, frame: 0, output: datei, imageFormat: "jpeg", jpegQuality: 95 });

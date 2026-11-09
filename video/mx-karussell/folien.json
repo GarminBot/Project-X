@@ -9,11 +9,11 @@
     "unterzeile": "Was Studien zur Griffkraft zeigen →"
   },
   {
-    "foto": "foto-kurve-nah.jpg",
-    "bildY": "24%",
-    "verlaufVon": "40%",
-    "verlaufBis": "58%",
-    "zahl": "− 16 %",
+    "balken": [
+      { "text": "Vor der Fahrt", "wert": 100 },
+      { "text": "Nach 15 Minuten", "wert": 84, "weg": 16 }
+    ],
+    "zahl": "− 16 %",
     "zahlGroesse": 220,
     "schlagzeile": "Griffkraft|nach 15 Minuten.",
     "unterzeile": "Im Schnitt, gemessen an 9 A-Fahrern|nach einer Fahrt auf der Strecke.",
@@ -29,22 +29,16 @@
     "quelle": "Simões et al. 2016"
   },
   {
-    "foto": "foto-sprung-312.jpg",
-    "bildStil": "width: 2400px; height: 1600px; left: -850px; top: -110px; object-fit: fill;",
-    "verlaufVon": "520px",
-    "verlaufBis": "790px",
-    "obenStaerke": 0.6,
-    "obenHoehe": 300,
+    "mitte": true,
     "schlagzeile": "Nicht nur|Ausdauer.|*Auch Kraft.*",
+    "schlagzeileGroesse": 140,
     "unterzeile": "Das raten Forscher nach Messungen|mit A- und Hobbyfahrern auf der Strecke.",
     "quelle": "Konttinen et al. 2008"
   },
   {
-    "foto": "foto-kurve-nah.jpg",
-    "bildStil": "width: 2113px; height: 3168px; left: -369px; top: -615px; object-fit: fill;",
-    "verlaufVon": "520px",
-    "verlaufBis": "800px",
+    "mitte": true,
     "schlagzeile": "Sniixx plant|*beides.*",
+    "schlagzeileGroesse": 140,
     "liste": [
       "Deine Fahrtage sind die harten Tage",
       "Dazwischen locker Velo und Athletik",
@@ -53,13 +47,13 @@
     ]
   },
   {
-    "foto": "foto-sprung-abend.jpg",
+    "foto": "foto-kurve-nah.jpg",
     "bildHoehe": "900px",
-    "bildY": "50%",
+    "bildY": "22%",
     "verlaufVon": "560px",
-    "verlaufBis": "860px",
-    "obenStaerke": 0.9,
-    "obenHoehe": 380,
+    "verlaufBis": "880px",
+    "obenStaerke": 0.7,
+    "obenHoehe": 320,
     "schlagzeile": "Dein Training|*neben dem Töff.*",
     "angebot": "14 Tage kostenlos, ohne Karte.",
     "knopf": "sniixx.com"

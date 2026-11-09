@@ -129,19 +129,26 @@ derselbe, solange es dasselbe Video in voller Grösse ist.
 
 Sechs Folien im Vollbild-Stil (`mx-karussell/folien.json`), geprüft mit
 `marketing-arbeiter/werkzeug/render.mjs`, ohne eine einzige Warnung. Die
-Fotos stehen höchstens 1.23× ihrer Datei.
+Fotos stehen höchstens 1.07× ihrer Datei. **Jedes Foto steht nur einmal**
+(Fynn, 09.11.2026, Regel in CLAUDE.md): `baue.mjs` rendert mit
+`--beitrag=mx-karussell --folie=<n>`, `werkzeug/mx.mjs --titel` trägt das Foto
+des Titelbilds als `mx-reel` ein. Beides steht im Register
+`web/lib/marketing/fotoVerwendung.json`.
 
 1. **Arme zu** nach dem Lauf? · Was Studien zur Griffkraft zeigen → (Sprung #312)
-2. **−16 %** Griffkraft nach 15 Minuten. · Im Schnitt, gemessen an 9 A-Fahrern nach einer Fahrt auf der Strecke. · Konttinen et al. 2007
+2. **−16 %** Griffkraft nach 15 Minuten. · Im Schnitt, gemessen an 9 A-Fahrern nach einer Fahrt auf der Strecke. · Konttinen et al. 2007 (ohne Foto: zwei Balken, «Vor der Fahrt» voll, «Nach 15 Minuten» mit 16 % Verlust schraffiert)
 3. **Auch Amateure** verlieren Griffkraft. · Bei 9 Amateurfahrern sank sie nach 20 Minuten Training an beiden Händen. · Simões et al. 2016
-4. Nicht nur Ausdauer. **Auch Kraft.** · Das raten Forscher nach Messungen mit A- und Hobbyfahrern auf der Strecke. · Konttinen et al. 2008 (Nahaufnahme #312 aus dem Foto von Folie 1, 1.5×)
-5. Sniixx plant **beides.** · Deine Fahrtage sind die harten Tage · Dazwischen locker Velo und Athletik · Bis zu 2× pro Woche Griff und Unterarme · Nach dem Fahren fragt der Coach: Wie hart? (Nahaufnahme: Hände am Lenker)
-6. Dein Training **neben dem Töff.** · 14 Tage kostenlos, ohne Karte. · Knopf sniixx.com (Sprung vor dem Abendhimmel)
+4. Nicht nur Ausdauer. **Auch Kraft.** · Das raten Forscher nach Messungen mit A- und Hobbyfahrern auf der Strecke. · Konttinen et al. 2008 (ohne Foto, Schrift in der Mitte)
+5. Sniixx plant **beides.** · Deine Fahrtage sind die harten Tage · Dazwischen locker Velo und Athletik · Bis zu 2× pro Woche Griff und Unterarme · Nach dem Fahren fragt der Coach: Wie hart? (ohne Foto, Schrift in der Mitte)
+6. Dein Training **neben dem Töff.** · 14 Tage kostenlos, ohne Karte. · Knopf sniixx.com (Kurve, nah)
 
-Vier Fotos für sechs Folien: zwei kommen als Totale und als Nahaufnahme
-(Folie 1 und 4, Folie 2 und 5). Mit weiteren Fotos von Fynn liesse sich das
-auflösen. Folie 1 und das Titelbild des Reels tragen bewusst denselben Haken:
-eine Serie.
+Vier Fotos für sieben Plätze (Titelbild des Reels und sechs Folien): das
+Sprungfoto vor dem Abendhimmel trägt das Titelbild, Sprung #312, Kurve weit
+und Kurve nah die Folien 1, 3 und 6. Bis zum 09.11. kamen zwei Fotos als
+Totale und als Nahaufnahme doppelt vor (Folie 1 und 4, Folie 2 und 5), und das
+Abendfoto stand auch auf Folie 6. Mit weiteren Fotos von Fynn bekämen die
+Folien 2, 4 und 5 wieder ein Bild. Folie 1 und das Titelbild des Reels tragen
+bewusst denselben Haken: eine Serie.
 
 ## Beschriftungen
 
@@ -185,11 +192,11 @@ Schick das dem Kollegen, der meint, Motocross sei kein Sport.
 
 - Reel-Titelbild: Motocross-Fahrer im Sprung vor goldenem Abendhimmel. Text: Arme zu nach dem Lauf? Gemessen: Ø −16 % Griffkraft nach 15 Min. A-Fahrer, Konttinen et al. 2007.
 - Folie 1: Motocross-Fahrer mit Startnummer 312 springt mit einer blauen Maschine seitlich durch die Luft, dahinter dunkler Wald. Text: Arme zu nach dem Lauf? Was Studien zur Griffkraft zeigen.
-- Folie 2: Motocross-Fahrer mit weissem Helm fährt frontal durch eine Erdkurve. Text: −16 % Griffkraft nach 15 Minuten. Im Schnitt, gemessen an 9 A-Fahrern nach einer Fahrt auf der Strecke. Konttinen et al. 2007.
+- Folie 2: Zwei Balken auf dunklem Grund: «Vor der Fahrt» voll, «Nach 15 Minuten» um 16 Prozent kürzer, der Verlust rot schraffiert. Text: −16 % Griffkraft nach 15 Minuten. Im Schnitt, gemessen an 9 A-Fahrern nach einer Fahrt auf der Strecke. Konttinen et al. 2007.
 - Folie 3: Motocross-Fahrer klein auf einer geschwungenen Erdstrecke zwischen Wiese und Büschen. Text: Auch Amateure verlieren Griffkraft. Bei 9 Amateurfahrern sank sie nach 20 Minuten Training an beiden Händen. Simões et al. 2016.
-- Folie 4: Motocross-Fahrer mit Startnummer 312 in rot-weissem Shirt in der Luft, nah. Text: Nicht nur Ausdauer. Auch Kraft. Das raten Forscher nach Messungen mit A- und Hobbyfahrern auf der Strecke. Konttinen et al. 2008.
-- Folie 5: Nahaufnahme eines Motocross-Fahrers mit weissem Helm, beide Hände am Lenker. Text: Sniixx plant beides. Deine Fahrtage sind die harten Tage. Dazwischen locker Velo und Athletik. Bis zu 2× pro Woche Griff und Unterarme. Nach dem Fahren fragt der Coach: Wie hart?
-- Folie 6: Motocross-Fahrer im Sprung vor goldenem Abendhimmel. Text: Dein Training neben dem Töff. 14 Tage kostenlos, ohne Karte. sniixx.com
+- Folie 4: Schrift auf dunklem Grund. Text: Nicht nur Ausdauer. Auch Kraft. Das raten Forscher nach Messungen mit A- und Hobbyfahrern auf der Strecke. Konttinen et al. 2008.
+- Folie 5: Schrift auf dunklem Grund. Text: Sniixx plant beides. Deine Fahrtage sind die harten Tage. Dazwischen locker Velo und Athletik. Bis zu 2× pro Woche Griff und Unterarme. Nach dem Fahren fragt der Coach: Wie hart?
+- Folie 6: Motocross-Fahrer mit weissem Helm fährt frontal durch eine Erdkurve, beide Hände am Lenker. Text: Dein Training neben dem Töff. 14 Tage kostenlos, ohne Karte. sniixx.com
 
 Alle Bildtexte, Beschriftungen und Alt-Texte sind durch die echte
 Marketing-Prüfung gelaufen (`pruefeText`, Art instagram) und gaben „freigeben“
