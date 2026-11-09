@@ -435,13 +435,18 @@ test("die Aktion: erst requireAdmin, dann der eine Ablauf; tage60 gibt es nicht 
   assert.match(ablauf, /meldeAthleten\(p\.userId, \{/, "zugestellt ueber den einen Weg fuer feste Meldungen");
 });
 
+// Jede Form eines Imports: `from "x"`, `import "x"` und `import("x")`. Die
+// erste Fassung las nur `from` — ein nacktes `import "@/lib/repo"` im Formular
+// blieb in der Gegenprobe gruen.
+const importeVon = (quelle) => [...quelle.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["']([^"']+)["']/g)].map((m) => m[1]).sort();
+
 test("das Formular zieht nichts vom Server in den Browser", () => {
   const formular = lies("components/admin/FreischaltungBis.tsx");
   assert.match(formular, /^"use client";/);
-  const importe = [...formular.matchAll(/from "([^"]+)"/g)].map((m) => m[1]).sort();
-  assert.deepEqual(importe, ["@/components/SubmitButton", "@/lib/adminActions", "@/lib/freischaltung", "@/lib/time", "react"]);
+  assert.deepEqual(importeVon(formular), ["@/components/SubmitButton", "@/lib/adminActions", "@/lib/freischaltung", "@/lib/time", "react"]);
   // lib/freischaltung.ts ist importfrei bis auf zwei Module, die selbst nichts importieren.
-  const regeln = lies("lib/freischaltung.ts");
-  assert.deepEqual([...regeln.matchAll(/from "([^"]+)"/g)].map((m) => m[1]).sort(), ["./time", "./vorname"]);
-  for (const datei of ["lib/time.ts", "lib/vorname.ts"]) assert.ok(!/^import /m.test(lies(datei)), `${datei} importiert etwas — dann landet es im Browser`);
+  assert.deepEqual(importeVon(lies("lib/freischaltung.ts")), ["./time", "./vorname"]);
+  for (const datei of ["lib/time.ts", "lib/vorname.ts"]) assert.deepEqual(importeVon(lies(datei)), [], `${datei} importiert etwas — dann landet es im Browser`);
+  // Der Waechter selbst: alle drei Formen werden gelesen.
+  assert.deepEqual(importeVon('import a from "a";\nimport "b";\nawait import("c");'), ["a", "b", "c"]);
 });
