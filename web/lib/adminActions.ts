@@ -98,9 +98,10 @@ export async function deleteAthleteAction(formData: FormData) {
 }
 
 /**
- * Freischaltung vom Abo-Modell (lib/probezeit.ts): dauerhaft, 60 Tage ab
- * heute, oder aufheben. Nur der Betreiber — ein freigeschaltetes Konto zahlt
- * nie, das entscheidet niemand sonst.
+ * Freischaltung vom Abo-Modell (lib/probezeit.ts): dauerhaft oder aufheben.
+ * Bis zu einem Datum schaltet freischaltenBisAction frei (darunter). Nur der
+ * Admin-Bereich (Betreiber und Mitgruender, lib/rollen.ts) — ein
+ * freigeschaltetes Konto zahlt nie.
  */
 export async function setzeFreischaltungAction(formData: FormData) {
   await requireAdmin();
@@ -109,7 +110,6 @@ export async function setzeFreischaltungAction(formData: FormData) {
   if (!userId) redirect("/admin?fehler=Kein+Konto+gewaehlt");
   const { setzeProbezeitFreischaltung } = await import("./repo");
   if (art === "dauerhaft") await setzeProbezeitFreischaltung(userId, { dauerhaft: true, bis: null });
-  else if (art === "tage60") await setzeProbezeitFreischaltung(userId, { dauerhaft: false, bis: new Date(Date.now() + 60 * 86_400_000) });
   else if (art === "aufheben") await setzeProbezeitFreischaltung(userId, { dauerhaft: false, bis: null });
   else redirect("/admin?fehler=Unbekannte+Freischaltung");
   // Der 60-Sekunden-Zwischenspeicher der Probezeit gilt je Invocation; hier
@@ -118,6 +118,27 @@ export async function setzeFreischaltungAction(formData: FormData) {
   probezeitCacheLeeren();
   revalidatePath("/admin");
   redirect(`/admin?u=${userId}&gespeichert=1`);
+}
+
+/**
+ * Freischalten bis zu einem frei gewaehlten Tag, auf Wunsch mit Nachricht an
+ * den Athleten (Fynn, 09.11.2026). Die Regeln stehen in lib/freischaltung.ts,
+ * Setzen und Zustellen in lib/freischaltungAblauf.ts. Die Rueckmeldung kommt
+ * als `freischaltung=` zurueck und klappt die Zeile des Kontos wieder auf.
+ */
+export async function freischaltenBisAction(formData: FormData) {
+  await requireAdmin();
+  const userId = formData.get("userId")?.toString() ?? "";
+  if (!userId) redirect("/admin?fehler=Kein+Konto+gewaehlt");
+  const bisIso = formData.get("bis")?.toString() ?? "";
+  // Ohne Haken kommt das Feld gar nicht mit; "on" ist der Wert einer Checkbox ohne value.
+  const nachricht = formData.get("senden") === "on" ? (formData.get("nachricht")?.toString() ?? "") : null;
+  const { freischalten, freischaltungRueckmeldung } = await import("./freischaltungAblauf");
+  const { deferPlanRegeneration } = await import("./plan");
+  const r = await freischalten({ userId, bisIso, nachricht }, { planAnstossen: (id) => deferPlanRegeneration(id, "freischaltung") });
+  revalidatePath("/admin");
+  if (!r.ok) redirect(`/admin?u=${userId}&fehler=${encodeURIComponent(`Freischaltung nicht gespeichert: ${r.fehler}`)}`);
+  redirect(`/admin?u=${userId}&freischaltung=${encodeURIComponent(freischaltungRueckmeldung(r))}`);
 }
 
 /** Setzt alle Schwellen auf die Vorgaben aus dem Code zurück. */
