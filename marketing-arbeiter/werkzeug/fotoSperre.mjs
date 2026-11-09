@@ -126,8 +126,32 @@ export function pruefeFotos(r, fotos, { beitrag, folie }) {
   return { gesperrt, neu, schonHier };
 }
 
-/** Traegt ein Foto als «geplant» fuer Beitrag und Folie ein (legt den Eintrag an, wenn es ihn nicht gibt). */
-export function reserviere(r, { foto, eintrag }, { beitrag, folie, datum, stand = "geplant" }) {
+/**
+ * Raeumt einen Platz (Beitrag und Folie) vor dem Eintragen: was dort «geplant»
+ * stand und jetzt nicht mehr auf der Folie ist (Foto getauscht, Folie ohne
+ * Foto neu gebaut), wird wieder frei. «gepostet» bleibt immer stehen. Ein
+ * Foto ausserhalb der Bibliothek ohne Verwendung braucht keinen Eintrag mehr.
+ * Gibt die Namen zurueck, die frei wurden.
+ */
+export function raeumePlatz(r, { beitrag, folie }, bleiben = new Set()) {
+  const frei = [];
+  for (const f of r.fotos) {
+    if (bleiben.has(f.id)) continue;
+    const vorher = f.verwendet ?? [];
+    f.verwendet = vorher.filter((v) => !(v.beitrag === beitrag && String(v.folie) === String(folie) && v.stand === "geplant"));
+    if (f.verwendet.length !== vorher.length) frei.push(f.id);
+  }
+  r.fotos = r.fotos.filter((f) => f.bibliothek || (f.verwendet ?? []).length);
+  return frei;
+}
+
+/**
+ * Traegt ein Foto fuer Beitrag und Folie ein (legt den Eintrag an, wenn es ihn
+ * nicht gibt). Stand und Datum eines Platzes, der schon eingetragen ist,
+ * bleiben: eine neu gerenderte Folie eines geposteten Beitrags bleibt
+ * «gepostet». Nur ein ausdruecklicher stand (fotos.mjs --gepostet) aendert ihn.
+ */
+export function reserviere(r, { foto, eintrag }, { beitrag, folie, datum, stand }) {
   let f = eintrag;
   if (!f) {
     const basis = basename(String(foto.datei ?? foto.url ?? "foto")).replace(/\.[a-z0-9]+$/i, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "foto";
@@ -138,7 +162,10 @@ export function reserviere(r, { foto, eintrag }, { beitrag, folie, datum, stand 
   }
   if (foto.ident.sha256 && !(f.sha256 ?? []).includes(foto.ident.sha256)) f.sha256 = [...(f.sha256 ?? []), foto.ident.sha256];
   if (foto.ident.dhash && !(f.dhash ?? []).some((h) => hamming(h, foto.ident.dhash) <= DHASH_GRENZE)) f.dhash = [...(f.dhash ?? []), foto.ident.dhash];
-  f.verwendet = [...(f.verwendet ?? []).filter((v) => !(v.beitrag === beitrag && String(v.folie) === String(folie))), { beitrag, folie: String(folie), datum, stand }];
+  const hier = (v) => v.beitrag === beitrag && String(v.folie) === String(folie);
+  const alt = (f.verwendet ?? []).find(hier);
+  const neu = alt ? { ...alt, stand: stand ?? alt.stand } : { beitrag, folie: String(folie), datum, stand: stand ?? "geplant" };
+  f.verwendet = [...(f.verwendet ?? []).filter((v) => !hier(v)), neu];
   return f;
 }
 

@@ -21,7 +21,8 @@ import { db } from "@/db";
 import { athleteProfiles, empfehlungen, inviteCodes, marketingInhalte, marketingWissen, runclubMitglieder, runclubs, users } from "@/db/schema";
 import { probezeitLage, type ProbezeitLage } from "../probezeit";
 import { aktionenFuer, appVorlagen, eintragVon, texteVon, type KatalogEintrag } from "./aktionen";
-import { beurteileAusRoutine, schlageVor, wartendAufRecht, type Geldlage, type Pruefung, type ZweiteMeinung } from "./aktionenRepo";
+import { beurteileAusRoutine, fotosInVorschlaegen, schlageVor, wartendAufRecht, type Geldlage, type Pruefung, type ZweiteMeinung } from "./aktionenRepo";
+import { fotoFehler } from "./fotoSperre";
 import { vorlagenText } from "./bilder";
 import type { MarketingEinstellungen, Motor } from "./einstellungen";
 import { chf, kanalTabelle, prozent, SICHERHEIT_TEXT } from "./kennzahlen";
@@ -229,7 +230,7 @@ const bildVorlagenLesen: Werkzeug = {
     description: "Welche Bildvorlagen, App-Screenshots und Schweizer Fotos es gibt (Namen für die Felder vorlage und bild).",
     input_schema: obj({}),
   },
-  ausfuehren: async (_e, k) => vorlagenText(k.motor === "abo"),
+  ausfuehren: async (_e, k) => vorlagenText(k.motor === "abo", await fotosInVorschlaegen()),
 };
 
 const regelnLesen: Werkzeug = {
@@ -530,7 +531,14 @@ const kreativVorschlagen: Werkzeug = {
   ausfuehren: async (e, k) => {
     // Eigene Folien gleich hier pruefen (gibt es das Bild, passt das Format?)
     // — sonst merkt es erst der Vorschlag von Social oder Meta, Tage spaeter.
-    const varianten = Array.isArray(e.varianten) ? (e.varianten as { vorlage?: unknown; bild?: unknown }[]) : [];
+    const varianten = Array.isArray(e.varianten) ? (e.varianten as { vorlage?: unknown; bild?: unknown; fotos?: unknown }[]) : [];
+    // Jedes Foto nur einmal: eine eigene Folie nennt ihre Fotos, sonst kann Social
+    // sie spaeter nur mit einer erfundenen Liste vorschlagen (Katalog, OHNE_FOTOS).
+    if (varianten.some((v) => v.vorlage === "eigen" && !Array.isArray(v.fotos))) {
+      return "Eine eigene Folie nennt ihre Fotos: fotos = die Namen, die render.mjs unter «Fotos:» ausgibt, [] ohne Foto. Nichts abgelegt.";
+    }
+    const fotoGrund = fotoFehler("instagram.beitrag", { folien: varianten }, [...(await fotosInVorschlaegen())].map(([foto, titel]) => ({ foto, titel })));
+    if (fotoGrund) return `${fotoGrund}\nNichts abgelegt.`;
     const eigene = varianten.filter((v) => v.vorlage === "eigen").map((v) => String(v.bild ?? ""));
     if (eigene.length) {
       const format = e.fuer === "meta" ? "quadrat" : "hoch";

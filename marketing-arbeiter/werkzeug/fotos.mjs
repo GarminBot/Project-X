@@ -33,6 +33,7 @@ import {
   leseDatei,
   pruefeFotos,
   quelleVon,
+  raeumePlatz,
   reserviere,
   sha256,
   speichereRegister,
@@ -125,7 +126,9 @@ if (befehl === "liste") {
   foto.motiv = wert("motiv") ?? "";
   const p = pruefeFotos(r, [foto], { beitrag, folie });
   if (p.gesperrt.length) stopp(gesperrtText(r, p.gesperrt), 2);
-  const f = reserviere(r, [...p.neu, ...p.schonHier][0], { beitrag, folie, datum: heute(), stand: hat("gepostet") ? "gepostet" : "geplant" });
+  // Ein anderes Foto, das hier geplant stand (Titelbild getauscht), wird frei.
+  raeumePlatz(r, { beitrag, folie }, new Set(p.schonHier.map((x) => x.eintrag.id)));
+  const f = reserviere(r, [...p.neu, ...p.schonHier][0], { beitrag, folie, datum: heute(), stand: hat("gepostet") ? "gepostet" : undefined });
   speichereRegister(r);
   console.log(`Eingetragen: ${f.id} für ${beitrag} Folie ${folie}. ${keinFotoFreiText(r)}`);
 } else if (befehl === "hash") {

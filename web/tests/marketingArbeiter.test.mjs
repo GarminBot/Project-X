@@ -473,7 +473,7 @@ test("Designer: eine eigene Folie im Kreativ-Vorschlag muss es geben, im Format 
   angelegt.wissen.push(w);
   const s = await A.starteLauf("designer");
   const b = await A.speichereBild({ laufId: s.laufId, format: "hoch", daten: await png(1080, 1350) });
-  const variante = (bild) => ({ fuer: "instagram", varianten: [{ vorlage: "eigen", titel: "Folie", text: "Text", bild }], begruendung: "Test" });
+  const variante = (bild) => ({ fuer: "instagram", varianten: [{ vorlage: "eigen", titel: "Folie", text: "Text", bild, fotos: [] }], begruendung: "Test" });
   const erfunden = await A.rufeWerkzeug({ laufId: s.laufId, name: "kreativ_vorschlagen", eingabe: variante(randomUUID()) });
   assert.match(erfunden.text, /gibt es nicht im Format hoch/);
   const meta = await A.rufeWerkzeug({ laufId: s.laufId, name: "kreativ_vorschlagen", eingabe: { ...variante(b.bildId), fuer: "meta" } });

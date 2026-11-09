@@ -42,7 +42,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { bibliotheksName, dHashe, gesperrtText, heute, keinFotoFreiText, ladeRegister, leseDatei, MIN_BREITE, pruefeFotos, quelleVon, reserviere, sha256, speichereRegister, typVon } from "./fotoSperre.mjs";
+import { bibliotheksName, dHashe, gesperrtText, heute, keinFotoFreiText, ladeRegister, leseDatei, MIN_BREITE, pruefeFotos, quelleVon, raeumePlatz, reserviere, sha256, speichereRegister, typVon } from "./fotoSperre.mjs";
 
 const MASSE = { hoch: { width: 1080, height: 1350 }, quadrat: { width: 1080, height: 1080 } };
 
@@ -460,7 +460,10 @@ try {
     const kleineSchrift = [...klein.values()].map((k) => `${Math.round(k.px)} px «${k.text.length > 40 ? `${k.text.slice(0, 40).trimEnd()}…` : k.text}»`);
 
     // Fotos fuer die Sperre: jedes Rasterbild ab minBreite, das keine App-Ansicht ist.
-    const fotos = [...new Set(bilder.filter((b) => !b.app && !b.keinFoto && b.nw >= minBreite && !/^data:image\/svg|\.svg(?:[?#]|$)/i.test(b.url)).map((b) => b.url))];
+    // Ausgenommen ist nur eine BEKANNTE App-Ansicht (ihr Name steht in
+    // APP_MINDESTMASSSTAB): ein Foto in einem Ordner «bilder/» oder mit
+    // «-dunkel» im Namen ist trotzdem ein Foto.
+    const fotos = [...new Set(bilder.filter((b) => !(b.app && b.app.bekannt) && !b.keinFoto && b.nw >= minBreite && !/^data:image\/svg|\.svg(?:[?#]|$)/i.test(b.url)).map((b) => b.url))];
 
     return {
       fotos,
@@ -483,6 +486,20 @@ try {
   // VOR dem Screenshot: ein gesperrtes Foto ergibt gar kein PNG, das man
   // hochladen koennte.
   let fotoZeile = null;
+  const folie = schalter("folie") ?? basename(html).replace(/\.html?$/i, "");
+  if (!befund.fotos.length && beitrag) {
+    // Die Folie hat kein Foto (mehr): was hier geplant stand, wird frei.
+    try {
+      const register = ladeRegister();
+      const frei = raeumePlatz(register, { beitrag, folie });
+      if (frei.length) {
+        speichereRegister(register);
+        fotoZeile = `Fotos: keines auf dieser Folie — wieder frei: ${frei.join(", ")} (vorher für ${beitrag}, Folie ${folie}).`;
+      }
+    } catch {
+      // ohne Register gibt es nichts freizugeben
+    }
+  }
   if (befund.fotos.length) {
     let register;
     try {
@@ -515,12 +532,13 @@ try {
         2,
       );
     }
-    const folie = schalter("folie") ?? basename(html).replace(/\.html?$/i, "");
     const p = pruefeFotos(register, fotos, { beitrag, folie });
     if (p.gesperrt.length) stopp(gesperrtText(register, p.gesperrt), 2);
+    // Was hier vorher geplant stand und nicht mehr auf der Folie ist (Foto getauscht), wird frei.
+    const frei = raeumePlatz(register, { beitrag, folie }, new Set(p.schonHier.map((x) => x.eintrag.id)));
     const eingetragen = [...p.neu, ...p.schonHier].map((x) => reserviere(register, x, { beitrag, folie, datum: heute() }).id);
     speichereRegister(register);
-    fotoZeile = `Fotos: ${eingetragen.join(", ")} — eingetragen für ${beitrag}, Folie ${folie} (Register ${register.pfad}). In einen Vorschlag der App gehören sie als fotos: ${JSON.stringify(eingetragen)}. ${keinFotoFreiText(register)}`;
+    fotoZeile = `Fotos: ${eingetragen.join(", ")} — eingetragen für ${beitrag}, Folie ${folie} (Register ${register.pfad}).${frei.filter((n) => !eingetragen.includes(n)).length ? ` Wieder frei: ${frei.filter((n) => !eingetragen.includes(n)).join(", ")}.` : ""} In einen Vorschlag der App gehören sie als fotos: ${JSON.stringify(eingetragen)}. ${keinFotoFreiText(register)}`;
   }
 
   await seite.screenshot({ path: ziel, clip: { x: 0, y: 0, ...MASSE[format] } });

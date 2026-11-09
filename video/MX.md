@@ -54,7 +54,7 @@ Jede Zahl steht wörtlich im PubMed-Abstract. Alle Abstracts sind am
   überall „plant der Coach“ und nie „verhindert Arm Pump“.
 - Der Fahrer wird im Text nicht genannt, und nirgends steht, dass er mit Sniixx
   trainiert. Im Bild ist sein Name auf der Nummerntafel lesbar, ganz frei von
-  1.84 bis 6.07 s, angeschnitten ab 0.5 s, dazu auf den Fotos von Folie 1 und 4:
+  1.84 bis 6.07 s, angeschnitten ab 0.5 s, dazu auf dem Foto von Folie 1:
   vor dem Posten seine Einwilligung (siehe unten).
 
 ## Reel

@@ -12,7 +12,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -26,16 +26,21 @@ const FOTOS = join(REPO, "site", "public", "fotos");
 const ausfuehren = promisify(execFile);
 
 const { FOTOS: BIBLIOTHEK, vorlagenText } = await import("../lib/marketing/bilder.ts");
-const { FOTO_REGISTER, fotoFehler, fotosImVorschlag, freieFotos, keinFotoFreiText } = await import("../lib/marketing/fotoSperre.ts");
+const { FOTO_REGISTER, FOTO_FREIGEBENDE_STATUS, fotoFehler, fotosImVorschlag, fotoStandText, keinFotoFreiText } = await import("../lib/marketing/fotoSperre.ts");
 const { lesePruefbar } = await import("../lib/marketing/aktionen.ts");
 
-const playwrightOrt = [process.env.SX_PLAYWRIGHT, (() => {
-  try {
-    return execSync("npm root -g", { encoding: "utf8" }).trim();
-  } catch {
-    return null;
-  }
-})()].find((o) => o && existsSync(join(o, "playwright")));
+// Dieselben Orte wie tests/marketingArbeiterPaket (dazu die globale Installation, die render.mjs selbst sucht).
+const playwrightOrt = [
+  process.env.SX_PLAYWRIGHT,
+  join(process.env.USERPROFILE ?? process.env.HOME ?? "", ".claude", "skills", "playwright-skill", "node_modules"),
+  (() => {
+    try {
+      return execSync("npm root -g", { encoding: "utf8" }).trim();
+    } catch {
+      return null;
+    }
+  })(),
+].find((o) => o && existsSync(join(o, "playwright")));
 const mitBrowser = { skip: playwrightOrt ? false : "Playwright nicht gefunden (SX_PLAYWRIGHT setzen)" };
 
 // ── Das Register ───────────────────────────────────────────────────────────
@@ -74,6 +79,14 @@ test("Register: ab dem Stichtag hat jedes Foto genau einen Platz — keine zweit
   }
 });
 
+test("Register: das gepostete 30-s-Reel vom 13.10. steht drin — Bahnsteig und MTB-Sprung sind dadurch vergeben", () => {
+  const reel = FOTO_REGISTER.fotos.filter((f) => f.verwendet.some((v) => v.beitrag === "instagram:reel-30s")).map((f) => f.id).sort();
+  assert.deepEqual(reel, ["funktionen", "hero", "kletterer-fels", "langlauf-loipe", "motocross-ktm", "mtb-sprung-schnee", "problem", "rennvelo-strasse", "schwimmer-kraul", "sport-fussball", "sprung-himmel"]);
+  for (const id of ["problem", "mtb-sprung-schnee"]) {
+    assert.deepEqual(FOTO_REGISTER.fotos.find((f) => f.id === id).verwendet.map((v) => v.beitrag), ["instagram:reel-30s"], `${id}: noch für einen geplanten Post reserviert`);
+  }
+});
+
 test("Register: das Kletterfoto steht in keinem Beitrag ab dem 09.11. — und im heutigen Karussell nicht mehr", () => {
   const geraete = FOTO_REGISTER.fotos.find((f) => f.id === "geraete");
   assert.deepEqual(geraete.verwendet.filter((v) => v.datum >= "2026-11-09"), []);
@@ -87,6 +100,16 @@ test("Register: das Kletterfoto steht in keinem Beitrag ab dem 09.11. — und im
 
 const beitrag = (folien) => ({ folien, beschriftung: "Ein Beitrag mit genug Text.", geplantFuer: "2026-12-01T18:00:00+01:00" });
 const BILD = "0f8fad5b-d9cb-469f-a165-70867728950e";
+/** Ein Register mit festem Stand, damit die Tests nicht kippen, wenn Fynn neue Fotos einträgt. */
+const TEST_REGISTER = {
+  stichtag: "2026-11-09",
+  alias: { "see-hoch": "see" },
+  fotos: [
+    { id: "see", bibliothek: true, motiv: "See am Morgen", verwendet: [] },
+    { id: "berg", bibliothek: true, motiv: "Berg", verwendet: [] },
+    { id: "bruecke", bibliothek: true, motiv: "Brücke", verwendet: [{ beitrag: "postingplan:a", folie: "1", datum: "2026-10-26", stand: "gepostet" }] },
+  ],
+};
 
 test("App: ein schon verwendetes Foto sperrt den Vorschlag — mit Ort, und dass keines mehr frei ist", () => {
   const n = beitrag([{ vorlage: "foto", titel: "T", text: "", bild: "geraete" }]);
@@ -94,7 +117,8 @@ test("App: ein schon verwendetes Foto sperrt den Vorschlag — mit Ort, und dass
   const f = fotoFehler("instagram.beitrag", n);
   assert.match(f, /geraete ist schon verwendet: postingplan:st-so, Story 8 \(2026-10-26\)/);
   assert.match(f, /postingplan:naechste Folie 3 \(2026-11-06\)/);
-  if (!freieFotos().length) assert.match(f, /KEIN Foto mehr frei.*Inhaber/);
+  // mit dem echten Register: was frei ist, steht dabei (oder dass keines mehr frei ist)
+  assert.ok(f.includes(keinFotoFreiText(new Map([["geraete", "dieser Vorschlag"]]))));
   // hero-hoch ist ein Ausschnitt von hero — dieselbe Aufnahme
   assert.match(fotoFehler("instagram.beitrag", beitrag([{ vorlage: "foto", titel: "T", bild: "hero-hoch" }])), /hero ist schon verwendet/);
 });
@@ -113,6 +137,28 @@ test("App: eine eigene Folie zählt mit ihren Fotos, auch in der Anzeige; zweima
   assert.equal(fotoFehler("instagram.beitrag", beitrag([{ vorlage: "screenshot", titel: "T", bild: "plan-woche-dunkel" }])), null);
 });
 
+test("App: «frei» zählt die Fotos in Vorschlägen mit — und die Ablehnung bietet nie das Foto an, das sie eben abgelehnt hat", () => {
+  const R = TEST_REGISTER;
+  assert.equal(keinFotoFreiText(new Map(), R), "Noch frei: see (See am Morgen), berg (Berg).");
+  assert.equal(keinFotoFreiText(new Map([["see", "Instagram: A"]]), R), "Noch frei: berg (Berg).");
+  assert.match(keinFotoFreiText(new Map([["see", "A"], ["berg", "B"]]), R), /KEIN Foto mehr frei.*Inhaber/);
+  assert.equal(fotoStandText("see", new Map(), R), "frei");
+  assert.equal(fotoStandText("see-hoch", new Map([["see", "Instagram: A"]]), R), "SCHON IN EINEM VORSCHLAG („Instagram: A“) — nicht nehmen");
+  assert.match(fotoStandText("bruecke", new Map(), R), /^SCHON VERWENDET \(postingplan:a Folie 1/);
+  // see hält ein anderer Vorschlag: der Fehler nennt nur noch berg als frei
+  const f = fotoFehler("instagram.beitrag", beitrag([{ vorlage: "foto", titel: "T", bild: "see" }]), [{ foto: "see", titel: "Instagram: A" }], R);
+  assert.match(f, /see steht schon in einem anderen Vorschlag/);
+  assert.match(f, /Noch frei: berg \(Berg\)\.$/);
+  // das eigene, zweimal genommene Foto ist danach auch nicht «frei»
+  const g = fotoFehler("instagram.beitrag", beitrag([{ vorlage: "foto", titel: "A", bild: "berg" }, { vorlage: "foto", titel: "B", bild: "berg" }]), [], R);
+  assert.match(g, /berg steht mehrmals/);
+  assert.match(g, /Noch frei: see \(See am Morgen\)\.$/);
+});
+
+test("App: nur blockiert, abgelehnt und verfallen geben ein Foto frei — rückgängig und fehlgeschlagen halten es", () => {
+  assert.deepEqual([...FOTO_FREIGEBENDE_STATUS].sort(), ["abgelehnt", "blockiert", "verfallen"]);
+});
+
 test("App: eine eigene Folie ohne Angabe ihrer Fotos ist ungültig — der Code sieht nicht ins Bild", () => {
   const ohne = lesePruefbar("social", "instagram.beitrag", beitrag([{ vorlage: "eigen", bild: BILD, titel: "Dein Plan" }]), { maxAenderung: 0.2 });
   assert.equal(ohne.ok, false);
@@ -127,6 +173,9 @@ test("App: bild_vorlagen_lesen sagt je Foto, ob es frei ist, und was zu tun ist,
     assert.match(t, /- geraete: .*SCHON VERWENDET \(postingplan:st-so/);
     assert.match(t, /nur in EINEM Beitrag/);
     assert.ok(t.includes(keinFotoFreiText()));
+    // ein Foto, das ein Vorschlag hält, heisst dort nicht «frei»
+    const g = vorlagenText(mitEigenen, new Map([["sport-radsport", "Instagram: Test"]]));
+    assert.match(g, /- sport-radsport: [^\n]*SCHON VERWENDET|- sport-radsport: [^\n]*SCHON IN EINEM VORSCHLAG/);
   }
 });
 
@@ -137,6 +186,14 @@ const folie = (src) =>
   `<!doctype html><html lang="de-CH"><head><meta charset="utf-8" /><link rel="stylesheet" href="${CSS}" /></head><body><div class="folie vollbild">` +
   (src ? `<img class="vollbild-bild" src="${src}" alt="" />` : "") +
   `<svg class="wortmarke" viewBox="0 0 300 100"><rect width="300" height="100" fill="currentColor" /></svg><div class="textblock"><h1 class="schlagzeile-gross">Eine Aussage.</h1></div></div></body></html>`;
+
+const sharp = (await import("sharp")).default;
+/** Ein Testbild mit Struktur (einfarbig hätte es keinen dHash): Fläche mit einem Rechteck darin. */
+const testfoto = (pfad, grund, fleck, links = 200) =>
+  sharp({ create: { width: 1600, height: 2000, channels: 3, background: grund } })
+    .composite([{ input: { create: { width: 800, height: 600, channels: 3, background: fleck } }, left: links, top: 300 }])
+    .png()
+    .toFile(pfad);
 
 async function lauf(skript, args, register) {
   try {
@@ -174,8 +231,7 @@ test("render.mjs: ein verwendetes Foto ergibt kein PNG, auch umbenannt; ein neue
   assert.match(b.aus, /GESPERRT[\s\S]*geraete/);
 
   // 3. Ohne Beitrag rendert keine Folie mit Foto
-  const neu = join(ordner, "neues-foto.png");
-  execSync(`"${process.execPath}" -e "require('sharp')({create:{width:1600,height:2000,channels:3,background:'#336699'}}).composite([{input:{create:{width:800,height:600,channels:3,background:'#ffcc00'}},left:200,top:300}]).png().toFile(process.argv[1])" "${neu}"`, { cwd: WEB });
+  await testfoto(join(ordner, "neues-foto.png"), "#336699", "#ffcc00");
   const c = await lauf("render.mjs", [html("neu", "neues-foto.png"), "hoch", join(ordner, "c.png")], register);
   assert.equal(c.code, 2, c.aus);
   assert.match(c.aus, /--beitrag=<name> --folie=<nummer>/);
@@ -215,6 +271,85 @@ test("render.mjs: ein verwendetes Foto ergibt kein PNG, auch umbenannt; ein neue
   assert.deepEqual(JSON.parse(readFileSync(register, "utf8")).fotos.find((x) => x.id === "neues-foto").verwendet.map((v) => v.stand), ["gepostet"]);
 });
 
+test("render.mjs: getauschtes oder entferntes Foto gibt seinen Platz frei, gepostet bleibt gepostet, «-dunkel» im Namen macht kein Foto zur App-Ansicht", mitBrowser, async () => {
+  const ordner = mkdtempSync(join(tmpdir(), "foto-sperre-"));
+  const register = join(ordner, "register.json");
+  copyFileSync(REGISTER, register);
+  const html = (name, src) => {
+    const p = join(ordner, `${name}.html`);
+    writeFileSync(p, folie(src));
+    return p;
+  };
+  const stand = () => JSON.parse(readFileSync(register, "utf8")).fotos;
+  await testfoto(join(ordner, "foto-a.png"), "#2f6b3a", "#e0c040", 100);
+  await testfoto(join(ordner, "foto-b.png"), "#5a2f6b", "#40c0e0", 600);
+
+  // Foto A auf ig-x/1, dann dieselbe Folie mit Foto B: A ist wieder frei
+  assert.equal((await lauf("render.mjs", [html("x1", "foto-a.png"), "hoch", join(ordner, "x1.png"), "--beitrag=ig-x", "--folie=1"], register)).code, 0);
+  const b = await lauf("render.mjs", [html("x1", "foto-b.png"), "hoch", join(ordner, "x1.png"), "--beitrag=ig-x", "--folie=1"], register);
+  assert.equal(b.code, 0, b.aus);
+  assert.match(b.aus, /Wieder frei: foto-a/);
+  assert.equal(stand().some((f) => f.id === "foto-a"), false, "foto-a blieb für ig-x/1 eingetragen");
+  assert.equal((await lauf("render.mjs", [html("y1", "foto-a.png"), "hoch", join(ordner, "y1.png"), "--beitrag=ig-y", "--folie=1"], register)).code, 0, "foto-a für einen anderen Beitrag gesperrt");
+
+  // Dieselbe Folie ohne Foto neu gebaut: auch B wird frei
+  const leer = await lauf("render.mjs", [html("x1", null), "hoch", join(ordner, "x1.png"), "--beitrag=ig-x", "--folie=1"], register);
+  assert.equal(leer.code, 0, leer.aus);
+  assert.match(leer.aus, /wieder frei: foto-b/);
+  assert.equal(stand().some((f) => f.id === "foto-b"), false);
+
+  // gepostet: Neu rendern lässt den Stand stehen, «freigeben» gibt nichts frei
+  await lauf("fotos.mjs", ["gepostet", "ig-y"], register);
+  assert.equal((await lauf("render.mjs", [html("y1", "foto-a.png"), "hoch", join(ordner, "y1.png"), "--beitrag=ig-y", "--folie=1"], register)).code, 0);
+  assert.deepEqual(stand().find((f) => f.id === "foto-a").verwendet.map((v) => v.stand), ["gepostet"]);
+  await lauf("fotos.mjs", ["freigeben", "ig-y"], register);
+  assert.deepEqual(stand().find((f) => f.id === "foto-a").verwendet.map((v) => v.stand), ["gepostet"]);
+  // ... und auch eine leer neu gebaute Folie gibt ein gepostetes Foto nicht frei
+  await lauf("render.mjs", [html("y1", null), "hoch", join(ordner, "y1.png"), "--beitrag=ig-y", "--folie=1"], register);
+  assert.deepEqual(stand().find((f) => f.id === "foto-a").verwendet.map((v) => v.stand), ["gepostet"]);
+
+  // Ein Bibliotheksfoto, umbenannt auf «-dunkel» in einem Ordner «bilder/», ist trotzdem ein Foto
+  const bilder = join(ordner, "bilder");
+  (await import("node:fs")).mkdirSync(bilder);
+  copyFileSync(join(FOTOS, "geraete-900.webp"), join(bilder, "plan-dunkel.webp"));
+  const d = await lauf("render.mjs", [html("tarn", "bilder/plan-dunkel.webp"), "hoch", join(ordner, "tarn.png"), "--beitrag=ig-z", "--folie=1"], register);
+  assert.equal(d.code, 2, d.aus);
+  assert.match(d.aus, /GESPERRT[\s\S]*geraete/);
+});
+
+test("Register: jede Fotodatei im Repo, die in einen Beitrag kommen kann, erkennt die Sperre — auch ohne ihren Namen", mitBrowser, async () => {
+  const ordner = mkdtempSync(join(tmpdir(), "foto-sperre-"));
+  const register = join(ordner, "register.json");
+  copyFileSync(REGISTER, register);
+  // die grösste Fassung jedes Website-Fotos, alle Videofotos, Fynns Teamfoto
+  const groesste = new Map();
+  for (const d of readdirSync(FOTOS)) {
+    const m = /^(.+)-(\d{3,4})\.webp$/.exec(d);
+    if (m && Number(m[2]) > (groesste.get(m[1])?.[0] ?? 0)) groesste.set(m[1], [Number(m[2]), join(FOTOS, d)]);
+  }
+  const VIDEO = join(REPO, "video", "public", "fotos");
+  const TEAM = join(REPO, "site", "public", "team");
+  const dateien = [
+    ...[...groesste].map(([name, [, pfad]]) => ({ pfad, soll: FOTO_REGISTER.alias[name] ?? name })),
+    ...readdirSync(VIDEO).filter((d) => /\.jpe?g$/.test(d)).map((d) => ({ pfad: join(VIDEO, d), soll: null })),
+    ...readdirSync(TEAM).filter((d) => /^fynn-.*\.webp$/.test(d)).map((d) => ({ pfad: join(TEAM, d), soll: "team-fynn" })),
+  ];
+  assert.ok(dateien.length >= 30, `nur ${dateien.length} Dateien gefunden`);
+  const h = await lauf("fotos.mjs", ["hash", ...dateien.map((d) => d.pfad)], register);
+  assert.equal(h.code, 0, h.aus);
+  const zeilen = h.aus.trim().split("\n").map((z) => JSON.parse(z));
+  assert.equal(zeilen.length, dateien.length);
+  const { ladeRegister, findeFoto } = await import(pathToFileURL(join(PAKET, "werkzeug", "fotoSperre.mjs")).href);
+  const r = ladeRegister(register);
+  const unbekannt = [];
+  zeilen.forEach((z, k) => {
+    // ohne den Namen der Bibliothek: nur Bytes und dHash zählen
+    const f = findeFoto(r, { bibliothek: null, sha256: z.sha256, dhash: z.dhash });
+    if (!f || (dateien[k].soll && f.id !== dateien[k].soll)) unbekannt.push(`${z.quelle} → ${f?.id ?? "nichts"}`);
+  });
+  assert.deepEqual(unbekannt, [], "diese Dateien erkennt die Sperre nicht (sha256 und dHash ins Register: fotos.mjs hash)");
+});
+
 test("fotos.mjs: eintragen sperrt wie render.mjs (Titelbild eines Reels), liste sagt, wenn nichts mehr frei ist", mitBrowser, async () => {
   const ordner = mkdtempSync(join(tmpdir(), "foto-sperre-"));
   const register = join(ordner, "register.json");
@@ -223,7 +358,9 @@ test("fotos.mjs: eintragen sperrt wie render.mjs (Titelbild eines Reels), liste 
   assert.equal(a.code, 2, a.aus);
   assert.match(a.aus, /GESPERRT[\s\S]*hero/);
   const l = await lauf("fotos.mjs", ["liste"], register);
-  if (!freieFotos().length) assert.match(l.aus, /Frei \(0\):\n- keines\. Dem Inhaber sagen, dass neue Fotos fehlen\./);
+  const frei = JSON.parse(readFileSync(register, "utf8")).fotos.filter((f) => f.bibliothek && !f.verwendet.length);
+  assert.match(l.aus, new RegExp(`Frei \\(${frei.length}\\):`));
+  if (!frei.length) assert.match(l.aus, /Frei \(0\):\n- keines\. Dem Inhaber sagen, dass neue Fotos fehlen\./);
   assert.match(l.aus, /- geraete: .*postingplan:st-so/);
 });
 
@@ -236,7 +373,8 @@ test("Paket: das Register geht mit ins Routinen-Repo, und render.mjs findet es d
   const alt = process.env.SX_FOTO_REGISTER;
   delete process.env.SX_FOTO_REGISTER;
   try {
-    assert.equal(registerPfad(), join(ziel, "fotos-verwendet.json"));
+    // realpath: unter macOS ist tmpdir ein Verweis (/var → /private/var)
+    assert.equal(realpathSync(registerPfad()), realpathSync(join(ziel, "fotos-verwendet.json")));
   } finally {
     if (alt !== undefined) process.env.SX_FOTO_REGISTER = alt;
   }
