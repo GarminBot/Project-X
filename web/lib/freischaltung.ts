@@ -7,7 +7,7 @@
 // bekommen dass sein konto bis zum festgelegten zeitpunkt freigeschalten ist
 // und nachher mit einem abo verlängert werden kann". Bis dahin kannte /admin
 // nur "dauerhaft" und "60 Tage", und der Athlet erfuhr von keinem der beiden
-// etwas. Anlass war Oscar: seine Probezeit war seit dem 20.10. vorbei, und er
+// etwas. Anlass war Oscar: die Probezeit war seit dem 20.10. vorbei, und Oscar
 // sollte 30 Tage bekommen.
 //
 // ── IMPORTFREI ─────────────────────────────────────────────────────────────
