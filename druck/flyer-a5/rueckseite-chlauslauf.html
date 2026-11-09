@@ -11,6 +11,9 @@
   führt seither auf die Website, die den Code weiterreicht (druck/qrZiel.mjs).
   Am 07.11.2026 oben „KI-gesteuertes Personal Coaching aus dem Aargau“ (Fynn:
   „KI-gesteuert“ kommt dazu, „aus dem Aargau“ bleibt) und sniixx.com grösser.
+  Am 09.11.2026 (Fynn: „der chlauslauf code steht jetzt einfach so da … dass
+  man den vorteil sieht“): «30 Tage gratis / mit dem Code CHLAUSLAUF» in
+  einem Zug, der Preis darunter neben dem QR-Code.
   Die zwei Punkte rechts vom Handy kommen aus site/content/start/usp.md,
   über ihr Zeichen (morgen, bremse), der Preis aus site/lib/zahlen.ts.
 -->
@@ -43,9 +46,9 @@
   <div class="band"></div>
   <div class="angebot">
     <span class="tage">{{aktion_tage}} Tage gratis</span>
-    <span class="preis">danach {{preis_monat}}&nbsp;CHF im Monat oder {{preis_jahr}}&nbsp;CHF im Jahr</span>
     <div class="code-spalte">
-      <span class="aktionscode">{{aktionscode}}</span>
+      <p class="mit-code"><span class="mit-code-wort">mit dem Code</span><span class="aktionscode">{{aktionscode}}</span></p>
+      <span class="preis">danach {{preis_monat}}&nbsp;CHF im Monat oder {{preis_jahr}}&nbsp;CHF im Jahr</span>
       <p class="kontaktzeile"><strong>sniixx.com</strong>{{kontakt}}</p>
     </div>
     <div class="qr" data-qr>{{qr}}</div>

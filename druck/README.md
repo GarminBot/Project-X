@@ -89,7 +89,9 @@ Chromium für Playwright 1.62.1 liegt im Cache von `ms-playwright`; fehlt er:
   - hinten aus zwei Entwürfen «A»: „So coacht dich [Logo]“, drei Schritte
     (zusammen einrichten, jeden Tag neu geplant, trainieren und schreiben),
     die App auf dem Handy, zwei Punkte aus `usp.md`, unten das Angebot als
-    rotes Band mit Code, Preis und QR-Code; oben „Personal Coaching aus dem
+    rotes Band mit Code, Preis und QR-Code (seit dem 09.11. «30 Tage gratis /
+    mit dem Code CHLAUSLAUF» in einem Zug, der Preis darunter — Fynn: „der
+    chlauslauf code steht jetzt einfach so da“); oben „Personal Coaching aus dem
     Aargau“, seit dem 07.11. „KI-gesteuertes Personal Coaching aus dem
     Aargau“ (Fynn). Seit
     dem 06.11. ohne Gültigkeit und mit QR-Code 33 statt 28 mm, dafür das Handy

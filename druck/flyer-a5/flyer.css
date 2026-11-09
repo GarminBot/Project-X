@@ -823,17 +823,33 @@ body {
   letter-spacing: -0.025em;
   white-space: nowrap;
 }
-/* Der Preis gleich unter dem Angebot, aus site/lib/zahlen.ts (Fynn,
-   04.11.2026: „irgendwo preis einbauen unten rechts bei 30 tage gratis“). */
+/* Der Code gehört zum Angebot (Fynn, 09.11.2026: „der chlauslauf code steht
+   jetzt einfach so da … dass man den vorteil sieht“): «30 Tage gratis / mit
+   dem Code CHLAUSLAUF» liest sich in einem Zug. */
+.chlaus-hinten .mit-code {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.4mm;
+}
+.chlaus-hinten .mit-code-wort {
+  font-size: 12pt;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+/* Der Preis unter dem Code, aus site/lib/zahlen.ts (Fynn, 04.11.2026:
+   „irgendwo preis einbauen unten rechts bei 30 tage gratis“; bis zum 09.11.
+   direkt unter «30 Tage gratis», dort trennte er es vom Code). */
 .chlaus-hinten .preis {
-  grid-column: 1 / -1;
-  margin-top: -1.4mm;
   font-size: 8.5pt;
   font-weight: 600;
-  white-space: nowrap;
+  line-height: 1.3;
+  text-wrap: balance;
 }
-/* Neben dem QR-Code: der Code an seiner Oberkante, Adresse und Mail an
-   seiner Unterkante. */
+/* Neben dem QR-Code: oben «mit dem Code» und der Code, in der Mitte der
+   Preis, unten Adresse und Mail — bündig mit Ober- und Unterkante des
+   QR-Codes. */
 .chlaus-hinten .code-spalte {
   align-self: stretch;
   display: flex;
@@ -854,7 +870,6 @@ body {
   letter-spacing: 0.06em;
 }
 .chlaus-hinten .kontaktzeile {
-  margin-top: 3.4mm;
   font-size: 7.5pt;
   line-height: 1.35;
 }
