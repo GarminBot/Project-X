@@ -2,7 +2,17 @@
 // HTML → PNG in genau den Massen der App: hoch 1080×1350 (Instagram),
 // quadrat 1080×1080 (Meta-Anzeige). Die App nimmt nur diese Masse an.
 //
-//   node werkzeug/render.mjs <folie.html> <hoch|quadrat> [ausgabe.png]
+//   node werkzeug/render.mjs <folie.html> <hoch|quadrat> [ausgabe.png] [--beitrag=<name>] [--folie=<n>]
+//
+// JEDES FOTO NUR EINMAL (Fynn, 09.11.2026): Steht auf der Folie ein Foto,
+// braucht es --beitrag (der Beitrag, in den die Folie kommt) und --folie
+// (ihre Nummer, sonst der Dateiname). Ist das Foto schon in einem anderen
+// Beitrag oder auf einer anderen Folie verwendet, entsteht KEIN PNG
+// (Exit-Code 2) und die Ausgabe nennt, wo es steht und was noch frei ist. Ist
+// es frei, traegt render.mjs es fuer diesen Beitrag ins Register ein
+// (werkzeug/fotoSperre.mjs; werkzeug/fotos.mjs liste | freigeben). Ein Bild
+// unter 300 px oder mit data-kein-foto (Symbol, Logo) ist kein Foto, eine
+// App-Ansicht auch nicht.
 //
 // Danach steht hier, was du vor dem Hochladen pruefen musst — jede Zeile
 // mit WARNUNG beheben, bevor du hochlaedst:
@@ -30,8 +40,9 @@
 import { execSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { bibliotheksName, dHashe, gesperrtText, heute, keinFotoFreiText, ladeRegister, leseDatei, MIN_BREITE, pruefeFotos, quelleVon, reserviere, sha256, speichereRegister, typVon } from "./fotoSperre.mjs";
 
 const MASSE = { hoch: { width: 1080, height: 1350 }, quadrat: { width: 1080, height: 1080 } };
 
@@ -76,9 +87,9 @@ const APP_MINDESTMASSSTAB = {
 };
 const APP_MINDESTMASSSTAB_SONST = 1.5;
 
-function stopp(text) {
+function stopp(text, code = 1) {
   process.stderr.write(`${text}\n`);
-  process.exit(1);
+  process.exit(code);
 }
 
 function ladePlaywright() {
@@ -99,7 +110,10 @@ function ladePlaywright() {
   stopp("Playwright fehlt. In der Cloud installiert es das Setup-Skript der Umgebung (setup.sh); lokal SX_PLAYWRIGHT=<pfad zu node_modules> setzen.");
 }
 
-const [html, format = "hoch", ausgabe] = process.argv.slice(2);
+const argumente = process.argv.slice(2);
+const schalter = (n) => argumente.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3)?.trim() || null;
+const [html, format = "hoch", ausgabe] = argumente.filter((a) => !a.startsWith("--"));
+const beitrag = schalter("beitrag");
 if (!html || !existsSync(html)) stopp(`HTML-Datei fehlt: ${html ?? "(keine)"}`);
 if (!MASSE[format]) stopp("Format: hoch oder quadrat.");
 const ziel = resolve(ausgabe ?? html.replace(/\.html?$/i, "") + ".png");
@@ -108,12 +122,18 @@ const { chromium } = ladePlaywright();
 const browser = await chromium.launch();
 try {
   const seite = await browser.newPage({ viewport: MASSE[format], deviceScaleFactor: 1 });
+  // Die Bytes jedes geladenen Bilds — fuer die Foto-Sperre (SHA-256, dHash).
+  // Dateien (file:) liest sie selbst von der Platte.
+  const geladen = new Map();
+  seite.on("response", (a) => {
+    if (a.request().resourceType() === "image" && /^https?:/.test(a.url())) geladen.set(a.url(), a.body().catch(() => null));
+  });
   await seite.goto(pathToFileURL(resolve(html)).href, { waitUntil: "networkidle", timeout: 60_000 });
   await seite.evaluate(async () => {
     await document.fonts.ready;
     await Promise.all([...document.images].map((i) => (i.complete ? null : new Promise((r) => { i.onload = i.onerror = r; }))));
   });
-  const befund = await seite.evaluate(async ({ width: W, height: H, grenzen, appMin, appMinSonst }) => {
+  const befund = await seite.evaluate(async ({ width: W, height: H, grenzen, appMin, appMinSonst, minBreite }) => {
     // NICHT document.fonts.check(): das meldet true, wenn gar keine passende
     // Schrift im Satz liegt (Spezifikation) — also genau dann, wenn
     // signalrot.css fehlt oder fonts.googleapis.com gesperrt ist.
@@ -213,6 +233,9 @@ try {
       }
       bilder.push({
         name: dateiname(i.currentSrc || i.src),
+        url: i.currentSrc || i.src,
+        nw: i.naturalWidth,
+        keinFoto: !!i.closest("[data-kein-foto]"),
         m,
         rect: schnitt(rect),
         ausschnitt: i.classList.contains("ausschnitt"),
@@ -286,7 +309,7 @@ try {
         const rect = kachel || g === "cover" ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : { left: r.left, top: r.top, right: r.left + Math.min(w, r.width), bottom: r.top + Math.min(h, r.height) };
         // fuer die Messung der Bildkante: dieses Element traegt ein Bild
         e.setAttribute("data-sx-bild", "");
-        bilder.push({ name: dateiname(url), m, rect: schnitt(rect), ausschnitt: false, scharf: false, app: appAnsicht(new URL(url, document.baseURI).href) });
+        bilder.push({ name: dateiname(url), url: new URL(url, document.baseURI).href, nw, keinFoto: !!e.closest("[data-kein-foto]"), m, rect: schnitt(rect), ausschnitt: false, scharf: false, app: appAnsicht(new URL(url, document.baseURI).href) });
       }
     }
 
@@ -436,7 +459,11 @@ try {
     }
     const kleineSchrift = [...klein.values()].map((k) => `${Math.round(k.px)} px «${k.text.length > 40 ? `${k.text.slice(0, 40).trimEnd()}…` : k.text}»`);
 
+    // Fotos fuer die Sperre: jedes Rasterbild ab minBreite, das keine App-Ansicht ist.
+    const fotos = [...new Set(bilder.filter((b) => !b.app && !b.keinFoto && b.nw >= minBreite && !/^data:image\/svg|\.svg(?:[?#]|$)/i.test(b.url)).map((b) => b.url))];
+
     return {
+      fotos,
       schrift,
       ueber,
       kaputt,
@@ -450,7 +477,52 @@ try {
       kleineSchrift,
       text: document.body.innerText.replace(/\n{3,}/g, "\n\n").trim(),
     };
-  }, { ...MASSE[format], grenzen: GRENZEN, appMin: APP_MINDESTMASSSTAB, appMinSonst: APP_MINDESTMASSSTAB_SONST });
+  }, { ...MASSE[format], grenzen: GRENZEN, appMin: APP_MINDESTMASSSTAB, appMinSonst: APP_MINDESTMASSSTAB_SONST, minBreite: MIN_BREITE });
+
+  // ── Jedes Foto nur einmal ───────────────────────────────────────────────
+  // VOR dem Screenshot: ein gesperrtes Foto ergibt gar kein PNG, das man
+  // hochladen koennte.
+  let fotoZeile = null;
+  if (befund.fotos.length) {
+    let register;
+    try {
+      register = ladeRegister();
+    } catch (err) {
+      stopp(err.message);
+    }
+    const bilder = [];
+    for (const url of befund.fotos) {
+      let bytes = null;
+      try {
+        bytes = url.startsWith("file:") ? leseDatei(url) : await geladen.get(url);
+      } catch {
+        bytes = null;
+      }
+      bilder.push({ url, bytes, typ: typVon(url) });
+    }
+    const mitBytes = bilder.filter((b) => b.bytes);
+    const hashes = mitBytes.length ? await dHashe(seite, mitBytes) : [];
+    const fotos = bilder.map((b) => {
+      const k = mitBytes.indexOf(b);
+      return { url: b.url, datei: b.url, quelle: quelleVon(b.url), ident: { bibliothek: bibliotheksName(b.url, register), sha256: b.bytes ? sha256(b.bytes) : null, dhash: k >= 0 ? hashes[k] : null } };
+    });
+    const unerkannt = fotos.filter((f) => !f.ident.bibliothek && !f.ident.sha256);
+    if (unerkannt.length) stopp(`Foto nicht lesbar, die Sperre kann es nicht prüfen: ${unerkannt.map((f) => f.url.slice(0, 90)).join(", ")}`);
+    const namen = fotos.map((f) => f.ident.bibliothek ?? f.quelle).join(", ");
+    if (!beitrag) {
+      stopp(
+        `Auf dieser Folie steht ein Foto (${namen}). Jedes Foto steht nur in EINEM Beitrag, auf EINER Folie: gib an, wohin die Folie kommt — --beitrag=<name> --folie=<nummer>. render.mjs prüft das Foto und trägt es für diesen Beitrag ein. ${keinFotoFreiText(register)}`,
+        2,
+      );
+    }
+    const folie = schalter("folie") ?? basename(html).replace(/\.html?$/i, "");
+    const p = pruefeFotos(register, fotos, { beitrag, folie });
+    if (p.gesperrt.length) stopp(gesperrtText(register, p.gesperrt), 2);
+    const eingetragen = [...p.neu, ...p.schonHier].map((x) => reserviere(register, x, { beitrag, folie, datum: heute() }).id);
+    speichereRegister(register);
+    fotoZeile = `Fotos: ${eingetragen.join(", ")} — eingetragen für ${beitrag}, Folie ${folie} (Register ${register.pfad}). In einen Vorschlag der App gehören sie als fotos: ${JSON.stringify(eingetragen)}. ${keinFotoFreiText(register)}`;
+  }
+
   await seite.screenshot({ path: ziel, clip: { x: 0, y: 0, ...MASSE[format] } });
 
   // ── Die Bildkante nachmessen ─────────────────────────────────────────────
@@ -494,6 +566,7 @@ try {
   const deckt = befund.kandidaten.length ? Math.max(...befund.kandidaten.map((k) => (k.kante != null && !hart.has(k.kante) ? k.mit : k.ohne))) / (MASSE[format].width * MASSE[format].height) : 0;
 
   console.log(`PNG: ${ziel} (${MASSE[format].width}×${MASSE[format].height})`);
+  if (fotoZeile) console.log(fotoZeile);
   console.log(befund.schrift ? "Schrift: Schibsted Grotesk geladen." : "WARNUNG: Schibsted Grotesk ist NICHT geladen — die Folie sieht anders aus als gedacht. design/signalrot.css einbinden und Netz zu fonts.googleapis.com prüfen.");
   if (befund.ueber.length) console.log(`WARNUNG: über den Rand: ${befund.ueber.join(", ")}. Absichtlich randlose Bilder mit .vollbild-bild oder data-randlos markieren; Text gehört ganz auf die Folie.`);
   if (befund.kaputt.length) console.log(`WARNUNG: Bild nicht geladen: ${befund.kaputt.join(", ")}`);

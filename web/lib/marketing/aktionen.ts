@@ -25,6 +25,14 @@ import type { RolleId } from "./rollen";
 // (rein, ohne node:crypto) im Browser und im Test ohne Schluessel laedt.
 const BILD_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const OHNE_BILD_ID = "Eine eigene Folie (vorlage eigen) braucht bild = die Bild-ID aus dem Hochladen.";
+// Jedes Foto nur einmal (Fynn, 09.11.2026, lib/marketing/fotoSperre.ts): in eine
+// eigene Folie sieht der Code nicht hinein — sie nennt ihre Fotos selbst.
+const OHNE_FOTOS = "Eine eigene Folie (vorlage eigen) nennt ihre Fotos: fotos = die Namen, die render.mjs unter «Fotos:» ausgibt, [] ohne Foto. Jedes Foto steht nur in einem Beitrag.";
+const fotosFeld = z
+  .array(z.string().trim().min(1).max(80))
+  .max(4)
+  .optional()
+  .describe("Nur bei vorlage eigen, dort Pflicht: die Fotos im Bild, wie render.mjs sie unter «Fotos:» nennt ([] ohne Foto). Ein Foto, das schon in einem Beitrag stand, sperrt der Code.");
 
 /** Bild-IDs der eigenen Folien einer Nutzlast — fuer die Pruefung in schlageVor. */
 export function eigeneBilder(typ: string, nutzlast: Record<string, unknown>): { id: string; format: "hoch" | "quadrat" }[] {
@@ -130,7 +138,10 @@ const instagramBeitrag = def({
           titel: z.string().trim().min(1).max(60),
           text: z.string().trim().max(240).default(""),
           bild: z.string().trim().max(120).optional(),
-        }).refine((f) => f.vorlage !== "eigen" || BILD_ID.test(f.bild ?? ""), { message: OHNE_BILD_ID }),
+          fotos: fotosFeld,
+        })
+          .refine((f) => f.vorlage !== "eigen" || BILD_ID.test(f.bild ?? ""), { message: OHNE_BILD_ID })
+          .refine((f) => f.vorlage !== "eigen" || Array.isArray(f.fotos), { message: OHNE_FOTOS }),
       )
       .min(1)
       .max(10),
@@ -448,7 +459,10 @@ const metaAnzeige = def({
       titel: z.string().trim().min(1).max(40),
       text: z.string().trim().max(90).default(""),
       bild: z.string().trim().max(120).optional(),
-    }).refine((f) => f.vorlage !== "eigen" || BILD_ID.test(f.bild ?? ""), { message: OHNE_BILD_ID }),
+      fotos: fotosFeld,
+    })
+      .refine((f) => f.vorlage !== "eigen" || BILD_ID.test(f.bild ?? ""), { message: OHNE_BILD_ID })
+      .refine((f) => f.vorlage !== "eigen" || Array.isArray(f.fotos), { message: OHNE_FOTOS }),
     haupttext: z.string().trim().min(10).max(500),
     titel: z.string().trim().min(3).max(40),
     url: sniixxUrl,

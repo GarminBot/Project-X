@@ -242,7 +242,7 @@ test("Vorschlag mit eigener Folie: ohne Bild ungueltig, im falschen Format ungue
   const quadrat = await A.speichereBild({ laufId: s.laufId, format: "quadrat", daten: await png(1080, 1080) });
   const hoch = await A.speichereBild({ laufId: s.laufId, format: "hoch", daten: await png(1080, 1350) });
   const beitrag = (bild) => ({
-    folien: [{ vorlage: "eigen", titel: "Dein Plan kennt deine Nacht", text: "Schlechte Nacht? Der Plan passt sich an.", ...(bild ? { bild } : {}) }],
+    folien: [{ vorlage: "eigen", fotos: [], titel: "Dein Plan kennt deine Nacht", text: "Schlechte Nacht? Der Plan passt sich an.", ...(bild ? { bild } : {}) }],
     beschriftung: "Schlechte Nacht, und der Plan bleibt gleich? Bei Sniixx nicht.",
     geplantFuer: new Date(Date.now() + 3 * 86_400_000).toISOString(),
     begruendung: "Test",
@@ -268,7 +268,7 @@ test("Ueber das Abo nur eigene Folien: eine fertige App-Vorlage (abgelehnt am 11
   const s = await A.starteLauf("social");
   const hoch = await A.speichereBild({ laufId: s.laufId, format: "hoch", daten: await png(1080, 1350) });
   const folien = [
-    { vorlage: "eigen", bild: hoch.bildId, titel: "Dein Plan kennt deine Nacht", text: "Schlechte Nacht? Der Plan passt sich an." },
+    { vorlage: "eigen", fotos: [], bild: hoch.bildId, titel: "Dein Plan kennt deine Nacht", text: "Schlechte Nacht? Der Plan passt sich an." },
     { vorlage: "liste", titel: "So reagiert Sniixx", text: "Erholung gegen deine eigene Norm" },
   ];
   const eingabe = { folien, beschriftung: "Schlechte Nacht? Bei Sniixx nicht.", geplantFuer: new Date(Date.now() + 3 * 86_400_000).toISOString(), begruendung: "Test" };
@@ -358,7 +358,7 @@ test("Gleichzeitig: neun Vorschlaege auf einmal, genau sechs kommen durch — di
   const r = await Promise.all(
     Array.from({ length: 9 }, (_, i) =>
       A.rufeWerkzeug(
-        { laufId: s.laufId, name: "vorschlag_instagram_beitrag", eingabe: beitragMit(i, { vorlage: "eigen", bild: b.bildId, titel: `Plan ${i}`, text: `Dein Plan passt sich an, Woche ${i}.` }) },
+        { laufId: s.laufId, name: "vorschlag_instagram_beitrag", eingabe: beitragMit(i, { vorlage: "eigen", fotos: [], bild: b.bildId, titel: `Plan ${i}`, text: `Dein Plan passt sich an, Woche ${i}.` }) },
         new Date(),
         { zweiteMeinung: langsam },
       ),
@@ -430,7 +430,7 @@ test("Aufraeumen: unbenutzte Bilder nach 30 Tagen weg — verwendete und junge b
 test("Telegram: eigene Folien kommen als Bilder vor der Freigabe — ohne Bilder kein Ja-Knopf, und der Ja-Weg prueft das", async () => {
   const s = await A.starteLauf("social");
   const b = await A.speichereBild({ laufId: s.laufId, format: "hoch", daten: await png(1080, 1350) });
-  const eigen = (i) => ({ vorlage: "eigen", bild: b.bildId, titel: `Eigene Folie ${i}`, text: "Dein Plan kennt deine Nacht." });
+  const eigen = (i) => ({ vorlage: "eigen", fotos: [], bild: b.bildId, titel: `Eigene Folie ${i}`, text: "Dein Plan kennt deine Nacht." });
   await A.rufeWerkzeug({ laufId: s.laufId, name: "vorschlag_instagram_beitrag", eingabe: beitragMit(1, eigen(1)) }, new Date(), { zweiteMeinung: freigeben });
   netz.telegram.length = 0;
   await meldeWartende();

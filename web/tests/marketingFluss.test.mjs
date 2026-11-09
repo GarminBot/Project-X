@@ -115,6 +115,29 @@ test("Vorschlag: ungueltige Angaben erzeugen keine Zeile, nur den Grund", async 
   assert.match(r.text, /folien/);
 });
 
+test("Vorschlag: jedes Foto nur einmal — gesperrt im Register, in einem anderen lebenden Vorschlag und zweimal im selben (Fynn, 09.11.2026)", async () => {
+  const mitFoto = (bild, titel = "Folie") => ({ ...beitrag(), folien: [{ vorlage: "foto", titel, text: "", bild }] });
+  // Das Kletterfoto steht im Register (gepostet am 26.10., 04.11., 06.11.)
+  const kletter = await vorschlag({ rolle: "social", typ: "instagram.beitrag", nutzlast: mitFoto("geraete") });
+  assert.equal(kletter.status, "ungueltig");
+  assert.match(kletter.text, /geraete ist schon verwendet: postingplan:st-so/);
+  // Ein Foto, das das Register nicht kennt: der erste Vorschlag haelt es, der zweite ist gesperrt
+  const neu = `testfoto-${MARKER.toLowerCase()}`;
+  const erster = await vorschlag({ rolle: "social", typ: "instagram.beitrag", nutzlast: mitFoto(neu) });
+  assert.ok(["wartet", "freigegeben"].includes(erster.status), `${erster.status}: ${erster.text}`);
+  const zweiter = await vorschlag({ rolle: "social", typ: "instagram.beitrag", nutzlast: mitFoto(neu, "Andere Folie") });
+  assert.equal(zweiter.status, "ungueltig");
+  assert.match(zweiter.text, new RegExp(`${neu} steht schon in einem anderen Vorschlag`));
+  // Abgelehnt gibt das Foto frei
+  await db.update(S.marketingAktionen).set({ status: "abgelehnt" }).where(eq(S.marketingAktionen.id, erster.id));
+  const danach = await vorschlag({ rolle: "social", typ: "instagram.beitrag", nutzlast: mitFoto(neu, "Neuer Versuch") });
+  assert.ok(["wartet", "freigegeben"].includes(danach.status), `${danach.status}: ${danach.text}`);
+  // Zweimal im selben Karussell
+  const doppelt = await vorschlag({ rolle: "social", typ: "instagram.beitrag", nutzlast: { ...beitrag(), folien: [{ vorlage: "foto", titel: "A", bild: `${neu}-b` }, { vorlage: "foto", titel: "B", bild: `${neu}-b` }] } });
+  assert.equal(doppelt.status, "ungueltig");
+  assert.match(doppelt.text, /steht mehrmals in diesem Vorschlag/);
+});
+
 test("Vorschlag: was Geld kostet, ist ohne Freigabe der Werbung blockiert — mit Zeile und Grund", async () => {
   const r = await vorschlag({ rolle: "google", typ: "google.ausschluss", nutzlast: { kampagneId: "1", begriffe: ["gratis"] } });
   assert.equal(r.status, "wartet", "Ausschluesse kosten nichts");

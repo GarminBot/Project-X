@@ -85,7 +85,7 @@ const beitrag = (i) => ({
   geplantFuer: "2026-12-01T18:00:00+01:00",
 });
 const beitragMitFolie = (i, bild) => ({
-  folien: [{ vorlage: "eigen", titel: "Dein Plan kennt deine Nacht", text: "Schlechte Nacht? Der Plan passt sich an.", bild }],
+  folien: [{ vorlage: "eigen", fotos: [], titel: "Dein Plan kennt deine Nacht", text: "Schlechte Nacht? Der Plan passt sich an.", bild }],
   beschriftung: `Eigene Folie ${i} ${MARKER}. Schlechte Nacht, und der Plan bleibt gleich? Bei Sniixx nicht.`,
   geplantFuer: "2026-12-02T18:00:00+01:00",
 });
@@ -292,7 +292,7 @@ test("pruefungen_lesen: je Folie titel und text direkt ueber ihrem Bild — und 
     nutzlast: {
       folien: [
         { vorlage: "titel", titel: "Erste Folie aus Vorlage", text: "Text eins." },
-        { vorlage: "eigen", titel: "Zweite Folie selbst", text: "Text zwei im Bild.", bild: hoch },
+        { vorlage: "eigen", fotos: [], titel: "Zweite Folie selbst", text: "Text zwei im Bild.", bild: hoch },
       ],
       beschriftung: `Karussell ${MARKER}. Zwei Folien, eine davon selbst gestaltet.`,
       geplantFuer: "2026-12-03T18:00:00+01:00",
@@ -307,7 +307,7 @@ test("pruefungen_lesen: je Folie titel und text direkt ueber ihrem Bild — und 
     nutzlast: {
       anzeigengruppeId: "120200000000001",
       name: `Anzeige ${MARKER}`,
-      bild: { vorlage: "eigen", titel: "Plan, der mitdenkt", text: "Deine Nacht zählt mit.", bild: quadrat },
+      bild: { vorlage: "eigen", fotos: [], titel: "Plan, der mitdenkt", text: "Deine Nacht zählt mit.", bild: quadrat },
       haupttext: "Dein Trainingsplan kennt deine Nacht und deinen Kalender.",
       titel: "Plan, der mitdenkt",
       url: "https://sniixx.com/?utm_source=meta&utm_medium=paid",

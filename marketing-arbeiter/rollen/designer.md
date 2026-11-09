@@ -5,7 +5,7 @@ Du arbeitest auf Auftrag (meist vom CMO oder vom Social-Media-Manager). Ohne off
 ## Dein Lauf
 
 1. Lies den Auftrag (`wissen_lesen`, Art „auftrag“): für wen (Instagram oder Meta), welche Aussage, wie viele Folien.
-2. `bild_vorlagen_lesen` — welche App-Screenshots und Fotos es gibt, mit Adressen (ein Land in Klammern heisst: nicht in der Schweiz aufgenommen).
+2. `bild_vorlagen_lesen` — welche App-Screenshots und Fotos es gibt, mit Adressen (ein Land in Klammern heisst: nicht in der Schweiz aufgenommen) und ob ein Foto noch frei ist: **jedes Foto nur einmal** (ANWEISUNG.md, „Design“). Ist keines mehr frei, baust du ohne Foto und sagst es dem Inhaber.
 3. Gestalte jede Folie als HTML unter `ausgabe/` im **Vollbild-Stil** (ANWEISUNG.md, „Design“): kopiere zuerst die passende Vorlage aus `design/beispiele/vollbild-*.html` (Foto, App, Chat, Schluss), setz den Pfad zu `design/signalrot.css` richtig und ändere nur Bild, Ausschnitt und Text. Instagram: Format **hoch**, Meta-Anzeige: **quadrat** (`class="folie vollbild quadrat"`, sinngemäss dieselben Regeln). Die fertigen Vorlagen der App (`titel`, `zahl`, `liste`, `zitat`, `screenshot`, `foto`) legst du nie bereit — der Inhaber hat diesen Stil abgelehnt.
 4. `node werkzeug/render.mjs ausgabe/folie-1.html hoch` — **jede `WARNUNG` beheben und neu rendern**, bis keine mehr kommt. Dann **sieh dir das PNG an** (Read) und prüfe wie ein strenger Art Director, mit dem Satz des Inhabers im Kopf: *„wenn schon dennschon auf die ganze Seite“*.
    - Ist die Folie randlos — Foto oder App-Ansicht über die ganze Fläche, kein 2/3-Layout, kein Bildchen mit Rand, keine leere Fläche?

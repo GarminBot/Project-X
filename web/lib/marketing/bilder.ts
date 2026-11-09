@@ -20,6 +20,7 @@
 // niemand kann ueber unsere Adresse beliebige Texte im Sniixx-Design erzeugen.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { fotoStandText, keinFotoFreiText } from "./fotoSperre";
 
 export const VORLAGEN = ["titel", "zahl", "liste", "zitat", "screenshot", "foto"] as const;
 export type Vorlage = (typeof VORLAGEN)[number];
@@ -214,6 +215,8 @@ export function vorlagenText(mitEigenen = false): string {
     ...Object.entries(SCREENSHOTS).map(([k, t]) => `- ${k}: ${t}${mitEigenen ? ` — ${bibliothekUrl("screenshot", k)}` : ""}`),
     "",
     "## Fotos der Website (bild = Name; steht kein Land in Klammern, ist es in der Schweiz aufgenommen)",
-    ...Object.entries(FOTOS).map(([k, t]) => `- ${k}: ${t}${mitEigenen ? ` — ${bibliothekUrl("foto", k)}` : ""}`),
+    "Jedes Foto steht nur in EINEM Beitrag, auf EINER Folie (Fynn, 09.11.2026) — ein schon verwendetes sperrt der Code.",
+    ...Object.entries(FOTOS).map(([k, t]) => `- ${k}: ${t} — ${fotoStandText(k)}${mitEigenen ? ` — ${bibliothekUrl("foto", k)}` : ""}`),
+    keinFotoFreiText(),
   ].join("\n");
 }

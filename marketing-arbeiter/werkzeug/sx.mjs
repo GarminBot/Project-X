@@ -143,7 +143,7 @@ if (befehl === "lage") {
   if (!typ) stopp("Nur .png, .jpg oder .webp.");
   const r = rufe(`/bild?laufId=${encodeURIComponent(laufId())}&format=${format}`, { datei, typ });
   pruefe(r, "Hochladen");
-  console.log(`Bild-ID: ${r.daten.bildId} (${r.daten.format}, ${Math.round(r.daten.bytes / 1024)} KB) — im Vorschlag: {"vorlage": "eigen", "bild": "${r.daten.bildId}", "titel": …, "text": …}`);
+  console.log(`Bild-ID: ${r.daten.bildId} (${r.daten.format}, ${Math.round(r.daten.bytes / 1024)} KB) — im Vorschlag: {"vorlage": "eigen", "bild": "${r.daten.bildId}", "fotos": [die Fotos, die render.mjs unter «Fotos:» nannte, sonst []], "titel": …, "text": …}`);
 } else if (befehl === "ende") {
   const [datei, schalter, fehler] = rest;
   const zusammenfassung = datei && existsSync(datei) ? readFileSync(datei, "utf8") : "";

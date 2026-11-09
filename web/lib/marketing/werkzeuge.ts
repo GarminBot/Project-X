@@ -503,7 +503,7 @@ const kreativVorschlagen: Werkzeug = {
   definition: {
     name: "kreativ_vorschlagen",
     description:
-      "Bildvarianten für Social oder Meta vorschlagen (je Variante: vorlage, titel, text, bild). Sie liegen danach für die anderen Rollen bereit. Eine eigene, hochgeladene Folie: vorlage eigen, bild = Bild-ID.",
+      "Bildvarianten für Social oder Meta vorschlagen (je Variante: vorlage, titel, text, bild). Sie liegen danach für die anderen Rollen bereit. Eine eigene, hochgeladene Folie: vorlage eigen, bild = Bild-ID, fotos = die Fotos im Bild (render.mjs nennt sie; jedes Foto nur einmal).",
     input_schema: obj(
       {
         fuer: { type: "string", enum: ["instagram", "meta"] },
@@ -517,6 +517,7 @@ const kreativVorschlagen: Werkzeug = {
               titel: { type: "string", maxLength: 60 },
               text: { type: "string", maxLength: 240 },
               bild: { type: "string", maxLength: 120 },
+              fotos: { type: "array", maxItems: 4, items: { type: "string", maxLength: 80 } },
             },
             ["vorlage", "titel"],
           ),

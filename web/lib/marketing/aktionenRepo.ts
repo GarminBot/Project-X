@@ -24,6 +24,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, lt, lte, or, sql } from "dri
 import { db } from "@/db";
 import { marketingAktionen, marketingBilder } from "@/db/schema";
 import { darfSelbst, eigeneBilder, eintragVon, lesePruefbar, texteVon, type Kontext, type Pruefbare, type StufeNoetig } from "./aktionen";
+import { FOTO_HALTENDE_STATUS, FOTO_TYPEN, fotoFehler, fotosImVorschlag } from "./fotoSperre";
 import { pruefeText, urteil, type Befund } from "./pruefung";
 import type { MarketingEinstellungen } from "./einstellungen";
 import { RECHT_AUSFALL_STUNDEN, RECHT_FENSTER_TEXT, rechtAusfallAb } from "./rechtFenster";
@@ -139,6 +140,18 @@ export async function schlageVor(v: Vorschlag): Promise<VorschlagErgebnis> {
       if (!format.has(b.id)) return { status: "ungueltig", text: `Das Bild ${b.id} gibt es nicht — erst hochladen (POST /api/marketing/arbeiter/bild), dann die Bild-ID verwenden.` };
       if (format.get(b.id) !== b.format) return { status: "ungueltig", text: `Das Bild ${b.id} ist im Format ${format.get(b.id)} hochgeladen, hier braucht es ${b.format}.` };
     }
+  }
+  // Jedes Foto nur einmal (Fynn, 09.11.2026): nicht im Register, nicht in
+  // einem anderen lebenden Vorschlag, nicht zweimal in diesem. Wie ein
+  // falsches Bild ein Fehler der Rolle — keine Zeile, nur der Grund.
+  if (fotosImVorschlag(p.eintrag.typ, p.nutzlast).length) {
+    const lebend = await db
+      .select({ typ: marketingAktionen.typ, nutzlast: marketingAktionen.nutzlast, titel: marketingAktionen.titel })
+      .from(marketingAktionen)
+      .where(and(inArray(marketingAktionen.typ, [...FOTO_TYPEN]), inArray(marketingAktionen.status, [...FOTO_HALTENDE_STATUS])));
+    const andere = lebend.flatMap((a) => fotosImVorschlag(a.typ, (a.nutzlast ?? {}) as Record<string, unknown>).map((foto) => ({ foto, titel: a.titel })));
+    const fehler = fotoFehler(p.eintrag.typ, p.nutzlast, andere);
+    if (fehler) return { status: "ungueltig", text: fehler };
   }
   const begruendung = String(v.begruendung ?? "").trim().slice(0, 2000) || "(keine Begründung)";
   const erwartung = v.erwartung ? String(v.erwartung).trim().slice(0, 1000) : null;
