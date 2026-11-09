@@ -26,7 +26,10 @@ import { AKTIONSCODES, gueltigBisText } from "@/lib/aktionscodes";
 import { zaehleAktionscodeAnmeldungen } from "@/lib/codeEinloesen";
 import { ladeNaechsteClubLaeufe, ladeRunclubsFuerAdmin } from "@/lib/runclubRepo";
 import { zaehleVideoAenderungen } from "@/lib/uebungVideoRepo";
-import { todayIsoZurich } from "@/lib/time";
+import { todayIsoIn, todayIsoZurich } from "@/lib/time";
+import { freischaltungNachricht, vorschlagBis } from "@/lib/freischaltung";
+import { vorname } from "@/lib/vorname";
+import { publicAppUrl } from "@/lib/appUrl";
 import {
   deleteAthleteAction,
   erzeugeEinladungAction,
@@ -48,6 +51,7 @@ import {
   type StatusTon,
 } from "@/lib/adminUebersicht";
 import SubmitButton from "@/components/SubmitButton";
+import FreischaltungBis from "@/components/admin/FreischaltungBis";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 
 export const metadata = { title: "Admin" };
@@ -102,10 +106,20 @@ function KartenKopf({ titel, rechts, id }: { titel: ReactNode; rechts?: ReactNod
 export default async function AdminDashboard({
   searchParams,
 }: {
-  searchParams: Promise<{ u?: string; gespeichert?: string; fehler?: string; geloescht?: string; loeschFehler?: string; einladung?: string }>;
+  searchParams: Promise<{
+    u?: string;
+    gespeichert?: string;
+    fehler?: string;
+    geloescht?: string;
+    loeschFehler?: string;
+    einladung?: string;
+    freischaltung?: string;
+  }>;
 }) {
-  await requireAdmin();
-  const { u, gespeichert, fehler, geloescht, loeschFehler, einladung } = await searchParams;
+  const admin = await requireAdmin();
+  const { u, gespeichert, fehler, geloescht, loeschFehler, einladung, freischaltung } = await searchParams;
+  // Fuer den Vorschlag der Freischaltungs-Nachricht (lib/freischaltung.ts).
+  const appHost = new URL(publicAppUrl()).host;
 
   const heute = todayIsoZurich();
   const start = monatsStart();
@@ -156,7 +170,12 @@ export default async function AdminDashboard({
   if (loeschFehler) rueckmeldungen.push({ art: "gefahr", text: `Nicht gelöscht — ${loeschFehler}` });
   if (einladung) rueckmeldungen.push({ art: /NICHT/.test(einladung) ? "gefahr" : "info", text: einladung });
   if (gespeichert) rueckmeldungen.push({ art: "info", text: gespeichertFuer ? `Freischaltung für ${gespeichertFuer} gespeichert.` : "Gespeichert." });
+  // Wie beim Einladungscode: "NICHT" heisst, die Nachricht kam nicht an (lib/freischaltungAblauf.ts).
+  if (freischaltung) rueckmeldungen.push({ art: /NICHT/.test(freischaltung) ? "gefahr" : "info", text: freischaltung });
   if (fehler) rueckmeldungen.push({ art: "gefahr", text: fehler });
+  // Nach einer Aenderung kommt die Seite mit ?u= zurueck, und die Zeile dieses
+  // Kontos ist offen — auch nach einem Fehler, damit das Formular dasteht.
+  const zeileOffen = (userId: string) => u === userId && Boolean(gespeichert || freischaltung || fehler);
 
   return (
     <div className="mx-auto w-full max-w-[64rem] space-y-5">
@@ -280,7 +299,7 @@ export default async function AdminDashboard({
               <li key={z.userId}>
                 {/* Die ganze Zeile klappt die Freischaltung auf — nach einer
                     Aenderung kommt die Seite mit ?u= zurueck und die Zeile ist offen. */}
-                <details open={u === z.userId && !!gespeichert ? true : undefined} className="group">
+                <details open={zeileOffen(z.userId) ? true : undefined} className="group">
                   <summary className="grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 gap-y-1.5 py-2.5 sm:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_4.75rem_3.25rem_1rem] [&::-webkit-details-marker]:hidden">
                     <span className="min-w-0">
                       <span className="flex min-w-0 items-baseline gap-1.5">
@@ -321,16 +340,14 @@ export default async function AdminDashboard({
                       </p>
                     )}
                     {/* Freischaltung vom Abo-Modell (lib/probezeit.ts) — nur hier, nie von der
-                        App selbst. Drei Knoepfe statt eines Datumsfelds: die zwei Faelle, die es
-                        gibt (dauerhaft, 60 Tage fuer einen Tester), und der Rueckweg. */}
+                        App selbst. Dauerhaft (Familie, Team) und der Rueckweg als Knoepfe; bis
+                        zu einem Datum mit Nachricht an den Athleten darunter (seit 09.11.2026,
+                        vorher ein fester Knopf "60 Tage" ohne Nachricht). */}
                     <form action={setzeFreischaltungAction} className="flex flex-wrap items-center gap-1.5">
                       <input type="hidden" name="userId" value={z.userId} />
                       <span className="text-faint">Freischaltung:</span>
                       <button name="art" value="dauerhaft" className={KNOPF_KLEIN}>
                         dauerhaft
-                      </button>
-                      <button name="art" value="tage60" className={KNOPF_KLEIN}>
-                        60 Tage
                       </button>
                       {pz.status === "freigeschaltet" && (
                         <button name="art" value="aufheben" className={KNOPF_KLEIN}>
@@ -341,6 +358,26 @@ export default async function AdminDashboard({
                         Details auf Technik
                       </Link>
                     </form>
+                    {/* Ein laufendes oder pausiertes Abo gewinnt vor jeder Freischaltung, und
+                        Stripe bucht weiter ab — die Aktion lehnt es ab, das Formular fehlt hier. */}
+                    {pz.status === "abo" || pz.status === "pausiert" ? (
+                      <p className="border-t border-hairline pt-2.5 text-faint">
+                        Bis zu einem Datum freischalten geht nur ohne laufendes Abo: das Abo gewinnt, und Stripe bucht weiter ab.
+                      </p>
+                    ) : (
+                      <FreischaltungBis
+                        userId={z.userId}
+                        vorname={vorname(z.name)}
+                        heuteIso={todayIsoIn(z.zeitzone)}
+                        vorschlagIso={vorschlagBis(todayIsoIn(z.zeitzone))}
+                        vorschlagText={freischaltungNachricht({
+                          name: z.name,
+                          bisIso: vorschlagBis(todayIsoIn(z.zeitzone)),
+                          appHost,
+                          absender: admin.name,
+                        })}
+                      />
+                    )}
                   </div>
                 </details>
               </li>

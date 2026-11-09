@@ -52,6 +52,7 @@ const {
   syncRuhtFuer,
   probezeitCacheLeeren,
 } = await import("../lib/probezeit.ts");
+const { faelligeProbezeitMail, probezeitEndeMail } = await import("../lib/probezeitMail.ts");
 
 const ohne = (p) =>
   readFileSync(new URL(p, import.meta.url), "utf8")
@@ -181,6 +182,33 @@ test("Freischaltung — ein Abo ohne Rechnung", async (t) => {
     const l = probezeitLage({ ...alt, freiBis: new Date(`${tag(59)}T10:00:00Z`) });
     assert.equal(l.status, "abgelaufen");
     assert.equal(modellRuht(l, AN), true);
+  });
+
+  await t.test("nach einer abgelaufenen Freischaltung laeuft der Sync 14 Tage ab IHREM Ende — wie die Schluss-Mail sagt", () => {
+    // Die Probezeit endete an Tag 30, die Freischaltung an Tag 59. Bis zum
+    // 09.11.2026 zaehlte der Nachlauf ab Tag 30: der Sync ruhte sofort, die
+    // Schluss-Mail versprach 14 Tage.
+    const freiBis = new Date(`${tag(59)}T10:00:00Z`);
+    const l = probezeitLage({ ...alt, freiBis });
+    assert.equal(l.status, "abgelaufen");
+    assert.equal(l.endetAm, tag(30), "die Probezeit bleibt die Probezeit");
+    assert.equal(l.syncBis, tag(59 + SYNC_NACHLAUF_TAGE));
+    assert.equal(l.syncLaeuft, true);
+    assert.equal(syncRuht(l, AN), false);
+    assert.equal(modellRuht(l, AN), true, "der Coach pausiert trotzdem");
+    // Dieselbe Zahl wie in der Schluss-Mail.
+    const mail = faelligeProbezeitMail({ lage: l, freiBis, timezone: "Europe/Zurich", heute: tag(60), stunde: 10 });
+    assert.equal(mail?.art, "ende");
+    assert.equal(mail.letzterTag, tag(59));
+    const [j, m, d] = l.syncBis.split("-");
+    assert.ok(probezeitEndeMail({ name: "X", letzterTag: mail.letzterTag, quelle: mail.quelle }).text.includes(`bis zum ${d}.${m}.${j} weiter ausgelesen`));
+
+    const danach = probezeitLage({ ...ANKER, heute: tag(60 + SYNC_NACHLAUF_TAGE), freiBis });
+    assert.equal(danach.syncLaeuft, false, "14 Tage nach dem letzten freien Tag ruht er");
+    assert.equal(syncRuht(danach, AN), true);
+    // Endete die Freischaltung VOR der Probezeit, zaehlt deren Ende wie bisher.
+    const frueh = probezeitLage({ ...alt, freiBis: new Date(`${tag(10)}T10:00:00Z`) });
+    assert.equal(frueh.syncBis, tag(30 + SYNC_NACHLAUF_TAGE));
   });
 
   await t.test("die Zeitzone gilt auch fuer das Ende: 23:30Z am 6.11. ist in Zuerich (Winterzeit, +1) schon der 7.11.", () => {

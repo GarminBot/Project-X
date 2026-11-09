@@ -279,7 +279,13 @@ export function probezeitLage(
     // vor dem Ende.
     return { status: "laeuft", tag, verbleibend, endetAm, hinweis: verbleibend <= regel.hinweisTage, laenge };
   }
-  const syncBis = shiftIsoDate(endetAm, SYNC_NACHLAUF_TAGE);
+  // D3a zaehlt ab dem LETZTEN FREIEN Tag. Nach einer abgelaufenen Freischaltung
+  // ist das ihr Ende, nicht das der Probezeit: bis zum 09.11.2026 ruhte der Sync
+  // dann sofort, waehrend die Schluss-Mail (lib/probezeitMail.ts, derselbe
+  // spaetere der beiden Tage) noch 14 Tage Sync versprach.
+  const freiIso = freiBis ? zonenTeile(freiBis, p.timezone).iso : null;
+  const letzterFreierTag = freiIso && freiIso > endetAm ? freiIso : endetAm;
+  const syncBis = shiftIsoDate(letzterFreierTag, SYNC_NACHLAUF_TAGE);
   return {
     status: "abgelaufen",
     tag,
