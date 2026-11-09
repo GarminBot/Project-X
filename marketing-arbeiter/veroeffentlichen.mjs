@@ -35,6 +35,8 @@ export const DATEIEN = [
   [".gitignore", ".gitignore"],
   // Hier ohne Punkt-Ordner, sonst laedt jede Entwicklungs-Session sie als eigene Skills (skills/HERKUNFT.md).
   ["skills", ".claude/skills"],
+  // Das Foto-Register (jedes Foto nur einmal, werkzeug/fotoSperre.mjs): im App-Repo bei der App, die es auch liest.
+  ["../web/lib/marketing/fotoVerwendung.json", "fotos-verwendet.json"],
 ];
 
 /** Schreibt den Arbeiter in einen Ordner (alles ausser .git wird ersetzt). */

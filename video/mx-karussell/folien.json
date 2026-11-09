@@ -1,0 +1,61 @@
+[
+  {
+    "foto": "foto-sprung-312.jpg",
+    "bildHoehe": "1140px",
+    "bildX": "72%",
+    "verlaufVon": "760px",
+    "verlaufBis": "1150px",
+    "schlagzeile": "*Arme zu*|nach dem Lauf?",
+    "unterzeile": "Was Studien zur Griffkraft zeigen →"
+  },
+  {
+    "balken": [
+      { "text": "Vor der Fahrt", "wert": 100 },
+      { "text": "Nach 15 Minuten", "wert": 84, "weg": 16 }
+    ],
+    "zahl": "− 16 %",
+    "zahlGroesse": 220,
+    "schlagzeile": "Griffkraft|nach 15 Minuten.",
+    "unterzeile": "Im Schnitt, gemessen an 9 A-Fahrern|nach einer Fahrt auf der Strecke.",
+    "quelle": "Konttinen et al. 2007"
+  },
+  {
+    "foto": "foto-kurve-weit.jpg",
+    "bildY": "100%",
+    "verlaufVon": "45%",
+    "verlaufBis": "62%",
+    "schlagzeile": "*Auch Amateure*|verlieren|Griffkraft.",
+    "unterzeile": "Bei 9 Amateurfahrern sank sie nach|20 Minuten Training an beiden Händen.",
+    "quelle": "Simões et al. 2016"
+  },
+  {
+    "mitte": true,
+    "schlagzeile": "Nicht nur|Ausdauer.|*Auch Kraft.*",
+    "schlagzeileGroesse": 140,
+    "unterzeile": "Das raten Forscher nach Messungen|mit A- und Hobbyfahrern auf der Strecke.",
+    "quelle": "Konttinen et al. 2008"
+  },
+  {
+    "mitte": true,
+    "schlagzeile": "Sniixx plant|*beides.*",
+    "schlagzeileGroesse": 140,
+    "liste": [
+      "Deine Fahrtage sind die harten Tage",
+      "Dazwischen locker Velo und Athletik",
+      "Bis zu 2× pro Woche Griff und Unterarme",
+      "Nach dem Fahren fragt der Coach: Wie hart?"
+    ]
+  },
+  {
+    "foto": "foto-kurve-nah.jpg",
+    "bildHoehe": "900px",
+    "bildY": "22%",
+    "verlaufVon": "560px",
+    "verlaufBis": "880px",
+    "obenStaerke": 0.7,
+    "obenHoehe": 320,
+    "schlagzeile": "Dein Training|*neben dem Töff.*",
+    "angebot": "14 Tage kostenlos, ohne Karte.",
+    "knopf": "sniixx.com"
+  }
+]

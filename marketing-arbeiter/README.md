@@ -41,5 +41,6 @@ Lokal ausprobieren (gegen den Dev-Server):
 
 ```
 SNIIXX_APP=http://localhost:3000 SNIIXX_SCHLUESSEL=sxm_… node werkzeug/sx.mjs lage
-SX_PLAYWRIGHT=<pfad>/node_modules node werkzeug/render.mjs design/beispiele/vollbild-foto.html hoch ausgabe/vollbild-foto.png
+SX_PLAYWRIGHT=<pfad>/node_modules SX_FOTO_REGISTER=<kopie-des-registers.json> node werkzeug/render.mjs design/beispiele/vollbild-foto.html hoch ausgabe/vollbild-foto.png --beitrag=probe
+# (die Vorlagen nehmen Fotos, die schon gepostet sind: im echten Register sperrt render.mjs sie)
 ```

@@ -20,6 +20,7 @@
 // niemand kann ueber unsere Adresse beliebige Texte im Sniixx-Design erzeugen.
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { fotoStandText, keinFotoFreiText, type Gehalten } from "./fotoSperre";
 
 export const VORLAGEN = ["titel", "zahl", "liste", "zitat", "screenshot", "foto"] as const;
 export type Vorlage = (typeof VORLAGEN)[number];
@@ -198,7 +199,7 @@ export const EIGENE_FOLIE_PRUEFUNG = "der Code prüft nur diese Felder; Marke & 
  * Vorlage der App laeuft an render.mjs vorbei. Die Rollen mit Motor „app“
  * sehen die Liste unveraendert — sie koennen keine eigene Folie bauen.
  */
-export function vorlagenText(mitEigenen = false): string {
+export function vorlagenText(mitEigenen = false, gehalten: Gehalten = new Map()): string {
   return [
     "## Bildvorlagen (Signalrot)",
     ...(mitEigenen
@@ -214,6 +215,8 @@ export function vorlagenText(mitEigenen = false): string {
     ...Object.entries(SCREENSHOTS).map(([k, t]) => `- ${k}: ${t}${mitEigenen ? ` — ${bibliothekUrl("screenshot", k)}` : ""}`),
     "",
     "## Fotos der Website (bild = Name; steht kein Land in Klammern, ist es in der Schweiz aufgenommen)",
-    ...Object.entries(FOTOS).map(([k, t]) => `- ${k}: ${t}${mitEigenen ? ` — ${bibliothekUrl("foto", k)}` : ""}`),
+    "Jedes Foto steht nur in EINEM Beitrag, auf EINER Folie (Fynn, 09.11.2026) — ein schon verwendetes sperrt der Code.",
+    ...Object.entries(FOTOS).map(([k, t]) => `- ${k}: ${t} — ${fotoStandText(k, gehalten)}${mitEigenen ? ` — ${bibliothekUrl("foto", k)}` : ""}`),
+    keinFotoFreiText(gehalten),
   ].join("\n");
 }
