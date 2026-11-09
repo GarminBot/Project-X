@@ -168,11 +168,24 @@ const playwrightOrt = [process.env.SX_PLAYWRIGHT, join(process.env.USERPROFILE ?
 
 const ohnePlaywright = { skip: playwrightOrt ? false : "Playwright nicht gefunden (SX_PLAYWRIGHT setzen)" };
 
+/**
+ * Jeder Aufruf mit eigenem Foto-Register ohne Verwendungen: die Testbilder (und
+ * die Fotos der Vorlagen) kommen hier absichtlich mehrmals vor. Die Sperre
+ * selbst — jedes Foto nur einmal — prueft tests/fotoSperre.test.mjs.
+ */
+let registerNr = 0;
+const leeresFotoRegister = () => {
+  const r = JSON.parse(readFileSync(join(WEB, "lib", "marketing", "fotoVerwendung.json"), "utf8"));
+  for (const f of r.fotos) f.verwendet = [];
+  const p = join(ordner, `fotos-${++registerNr}.json`);
+  writeFileSync(p, JSON.stringify(r));
+  return p;
+};
 /** render.mjs als eigener Prozess, wie die Routine ihn ruft — asynchron, damit mehrere Folien gleichzeitig rendern. */
 const rendere = async (html, format = "hoch", ziel = html.replace(/\.html$/, ".png")) => {
-  const r = await ausfuehren(process.execPath, [join(PAKET, "werkzeug", "render.mjs"), html, format, ziel], {
+  const r = await ausfuehren(process.execPath, [join(PAKET, "werkzeug", "render.mjs"), html, format, ziel, "--beitrag=test"], {
     encoding: "utf8",
-    env: { ...process.env, SX_PLAYWRIGHT: playwrightOrt },
+    env: { ...process.env, SX_PLAYWRIGHT: playwrightOrt, SX_FOTO_REGISTER: leeresFotoRegister() },
     timeout: 120_000,
   });
   return r.stdout + r.stderr;
@@ -226,9 +239,9 @@ const warnungen = (aus) => aus.split(/\r?\n/).filter((z) => z.startsWith("WARNUN
 test("Renderer: die Beispielfolien in genau den Massen der App, Schrift geladen, Text ausgegeben — der abgelehnte Stil wird gemeldet", ohnePlaywright, async () => {
   for (const [html, format] of [["titel.html", "hoch"], ["zahl-dunkel.html", "quadrat"]]) {
     const ziel = join(ordner, html.replace(".html", ".png"));
-    const aus = execFileSync(process.execPath, [join(PAKET, "werkzeug", "render.mjs"), join(PAKET, "design", "beispiele", html), format, ziel], {
+    const aus = execFileSync(process.execPath, [join(PAKET, "werkzeug", "render.mjs"), join(PAKET, "design", "beispiele", html), format, ziel, "--beitrag=test"], {
       encoding: "utf8",
-      env: { ...process.env, SX_PLAYWRIGHT: playwrightOrt },
+      env: { ...process.env, SX_PLAYWRIGHT: playwrightOrt, SX_FOTO_REGISTER: leeresFotoRegister() },
       timeout: 120_000,
     });
     const m = await sharp(ziel).metadata();

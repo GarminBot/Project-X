@@ -15,6 +15,8 @@ import { FOLGE1 } from "./gleiche-frage/folge1";
 import { FOLGE4 } from "./gleiche-frage/folge4";
 import { FOLGE1KURZ } from "./gleiche-frage/folge1kurz";
 import { FOLGE4KURZ } from "./gleiche-frage/folge4kurz";
+import { MxReel, MxTitel } from "./mx/MxReel";
+import { DAUER as MX_DAUER, FPS as MX_FPS } from "./mx/daten";
 
 const GleicheFrage1: React.FC<{ ton?: boolean }> = (p) => <GleicheFrageFolge folge={FOLGE1} {...p} />;
 const GleicheFrage4: React.FC<{ ton?: boolean }> = (p) => <GleicheFrageFolge folge={FOLGE4} {...p} />;
@@ -37,5 +39,8 @@ export const Root: React.FC = () => (
     <Composition id="GleicheFrage4Kurz" component={GleicheFrage4Kurz} durationInFrames={dauer(FOLGE4KURZ)} fps={FPS} width={1080} height={1920} defaultProps={{ ton: true }} />
     <Composition id="GleicheFrage5" component={GleicheFrage5} durationInFrames={GF5_DAUER} fps={FPS} width={1080} height={1920} defaultProps={{ ton: true }} />
     <Composition id="GFPruefbild" component={Pruefbild} durationInFrames={2000} fps={FPS} width={384} height={848} defaultProps={{ datei: "gleiche-frage/f5/b.mp4", t: 29, modus: "sequenz" as const }} />
+    {/* Der erste Motocross-Reel (MX.md): Video des Filmers, darueber die Fakten; 25 fps wie die Quelle */}
+    <Composition id="MxReel" component={MxReel} durationInFrames={MX_DAUER} fps={MX_FPS} width={1080} height={1920} />
+    <Still id="MxTitel" component={MxTitel} width={1080} height={1920} />
   </>
 );

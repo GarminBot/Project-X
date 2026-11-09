@@ -8,3 +8,5 @@ aufnahme/versatz.txt
 public/ton/
 # Die Aufnahmen der Reels «Gleiche Frage» (echte Chats, gross) bleiben lokal
 public/gleiche-frage/
+# Der erste MX-Post (MX.md): Video des Filmers und Fotos, nicht unsere Rechte, gross
+public/mx/

@@ -1,0 +1,761 @@
+{
+  "_lies": "Jedes Foto steht in genau EINEM Beitrag auf genau EINER Folie (Fynn, 09.11.2026). Was vor dem Stichtag mehrfach gepostet wurde, steht hier als Geschichte. Gepflegt von marketing-arbeiter/werkzeug/render.mjs (--beitrag, --folie) und werkzeug/fotos.mjs; gelesen von lib/marketing/fotoSperre.ts. Nicht von Hand mehrfach eintragen: tests/fotoSperre.test.mjs.",
+  "stichtag": "2026-11-09",
+  "alias": {
+    "hero-hoch": "hero"
+  },
+  "fotos": [
+    {
+      "id": "foto-kurve-nah",
+      "bibliothek": false,
+      "motiv": "Motocross-Fahrer #312 in der Kurve, nah, weisser Helm (Fynns Material)",
+      "quelle": "video/public/mx/foto-kurve-nah.jpg",
+      "verwendet": [
+        {
+          "beitrag": "mx-karussell",
+          "folie": "6",
+          "datum": "2026-11-09",
+          "stand": "geplant"
+        }
+      ],
+      "sha256": [
+        "e5c6ecd6a68562e99c05ef5f44c814740a892542b1289eb81f67037de305d4bb"
+      ],
+      "dhash": [
+        "878b0b32302440e6"
+      ]
+    },
+    {
+      "id": "foto-kurve-weit",
+      "bibliothek": false,
+      "motiv": "Motocross-Fahrer #312 in der Kurve, weit, Erdpiste (Fynns Material)",
+      "quelle": "video/public/mx/foto-kurve-weit.jpg",
+      "verwendet": [
+        {
+          "beitrag": "mx-karussell",
+          "folie": "3",
+          "datum": "2026-11-09",
+          "stand": "geplant"
+        }
+      ],
+      "sha256": [
+        "e6325441a537567c3faff1b4528e1b654bc77ab0d4439ac69cfc4b9ec0c21612"
+      ],
+      "dhash": [
+        "1e47c39311a44e33"
+      ]
+    },
+    {
+      "id": "foto-sprung-312",
+      "bibliothek": false,
+      "motiv": "Motocross-Fahrer #312 im Sprung vor Wald (Fynns Material)",
+      "quelle": "video/public/mx/foto-sprung-312.jpg",
+      "verwendet": [
+        {
+          "beitrag": "mx-karussell",
+          "folie": "1",
+          "datum": "2026-11-09",
+          "stand": "geplant"
+        }
+      ],
+      "sha256": [
+        "e5acfb6e511b0426b3d80bdcfb38f24cf822d2cfbe988571031a240576b404b6"
+      ],
+      "dhash": [
+        "26aa264a8bcace67"
+      ]
+    },
+    {
+      "id": "foto-sprung-abend",
+      "bibliothek": false,
+      "motiv": "Motocross-Fahrer #312 im Sprung vor dem Abendhimmel (Fynns Material)",
+      "quelle": "video/public/mx/foto-sprung-abend.jpg",
+      "verwendet": [
+        {
+          "beitrag": "mx-reel",
+          "folie": "titelbild",
+          "datum": "2026-11-09",
+          "stand": "geplant"
+        }
+      ],
+      "sha256": [
+        "984d366b4d97cd3c9b92b9d4072815507884b7557253bd3b2e453db0391a4bfe"
+      ],
+      "dhash": [
+        "8102376767470518"
+      ]
+    },
+    {
+      "id": "funktionen",
+      "bibliothek": true,
+      "motiv": "Läufer am Thunersee bei Spiez",
+      "quelle": "site/public/fotos/funktionen-<breite>.webp",
+      "dhash": [
+        "00031357c14f0f77",
+        "00000317450f1348"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "instagram:reel-30s",
+          "folie": "Sportart 1 von 9",
+          "datum": "2026-10-13",
+          "stand": "gepostet",
+          "notiz": "Datum ungefähr: gebaut am 13.10.2026 (video/REEL.md), von Fynn mit seinem privaten Konto als Mitwirkung gepostet."
+        },
+        {
+          "beitrag": "postingplan:turnier",
+          "folie": "1",
+          "datum": "2026-10-28",
+          "stand": "gepostet"
+        }
+      ],
+      "sha256": [
+        "cea48ce8a687a6298ef13cb21afe4c21731798bb8fc5a2797d4ae4f8b4b50440"
+      ]
+    },
+    {
+      "id": "geraete",
+      "bibliothek": true,
+      "motiv": "Hand mit Sportuhr an einer Felskante (das Kletterfoto)",
+      "quelle": "site/public/fotos/geraete-<breite>.webp",
+      "dhash": [
+        "0b1b3133353e3e3a"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "postingplan:st-so",
+          "folie": "Story 8",
+          "datum": "2026-10-26",
+          "stand": "gepostet"
+        },
+        {
+          "beitrag": "postingplan:chatbot",
+          "folie": "7",
+          "datum": "2026-11-04",
+          "stand": "gepostet"
+        },
+        {
+          "beitrag": "postingplan:naechste",
+          "folie": "3",
+          "datum": "2026-11-06",
+          "stand": "gepostet"
+        }
+      ]
+    },
+    {
+      "id": "hero",
+      "bibliothek": true,
+      "motiv": "Läufer auf einer Hängebrücke, Berner Oberland",
+      "quelle": "site/public/fotos/hero-<breite>.webp",
+      "dhash": [
+        "8f0f0f0f0f4f8c4d",
+        "0f2f0f0f0f0d4d1f",
+        "0f2f0f0f0f0d4d17"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "instagram:reel-30s",
+          "folie": "Finale",
+          "datum": "2026-10-13",
+          "stand": "gepostet",
+          "notiz": "Datum ungefähr: gebaut am 13.10.2026 (video/REEL.md), von Fynn mit seinem privaten Konto als Mitwirkung gepostet."
+        },
+        {
+          "beitrag": "postingplan:st-so",
+          "folie": "Story 1",
+          "datum": "2026-10-26",
+          "stand": "gepostet"
+        },
+        {
+          "beitrag": "postingplan:chatbot",
+          "folie": "8",
+          "datum": "2026-11-04",
+          "stand": "gepostet"
+        },
+        {
+          "beitrag": "postingplan:naechste",
+          "folie": "4",
+          "datum": "2026-11-06",
+          "stand": "gepostet"
+        }
+      ],
+      "sha256": [
+        "3d48e53d7e7c6a857f34da0716e0144e36ed977cf042b0a0f9d94b8a5ab0fed5",
+        "054d8eed4068604a7136e4cbf2f9329082f7f8220bdf2d6dadead13e0289e05e"
+      ]
+    },
+    {
+      "id": "kletterer-fels",
+      "bibliothek": false,
+      "motiv": "Kletterer ohne Shirt an einer Felswand",
+      "quelle": "video/public/fotos/fitness.jpg",
+      "verwendet": [
+        {
+          "beitrag": "instagram:reel-30s",
+          "folie": "Sportart 7 von 9",
+          "datum": "2026-10-13",
+          "stand": "gepostet",
+          "notiz": "Datum ungefähr: gebaut am 13.10.2026 (video/REEL.md), von Fynn mit seinem privaten Konto als Mitwirkung gepostet."
+        }
+      ],
+      "sha256": [
+        "7ef487999b7e277a0737af333872bc2a9f1362d701ca4a52b812e34202523261"
+      ],
+      "dhash": [
+        "1b3e7d6c7cdaa6e8"
+      ]
+    },
+    {
+      "id": "laeufer-paar",
+      "bibliothek": false,
+      "motiv": "Ein Läufer und eine Läuferin auf einem Feldweg",
+      "quelle": "video/public/fotos/rennen.jpg (auch im Launch-Film der Website)",
+      "verwendet": [
+        {
+          "beitrag": "postingplan:dazwischen",
+          "folie": "1",
+          "datum": "2026-11-25",
+          "stand": "geplant"
+        }
+      ],
+      "sha256": [
+        "e6875c978fb61ee19518f23c5b516308ac681be1279208c862ca909c754ea385"
+      ],
+      "dhash": [
+        "7438995375d28383"
+      ]
+    },
+    {
+      "id": "langlauf-loipe",
+      "bibliothek": false,
+      "motiv": "Langläufer klassisch auf einer verschneiten Loipe zwischen Tannen",
+      "quelle": "video/public/fotos/langlauf.jpg",
+      "verwendet": [
+        {
+          "beitrag": "instagram:reel-30s",
+          "folie": "Sportart 9 von 9",
+          "datum": "2026-10-13",
+          "stand": "gepostet",
+          "notiz": "Datum ungefähr: gebaut am 13.10.2026 (video/REEL.md), von Fynn mit seinem privaten Konto als Mitwirkung gepostet."
+        }
+      ],
+      "sha256": [
+        "e985ee9580b87c66c3c174e3e397d76fb9b5d93ca0a689bd943520f15d95ca42"
+      ],
+      "dhash": [
+        "0686869733f04414"
+      ]
+    },
+    {
+      "id": "motocross-ktm",
+      "bibliothek": false,
+      "motiv": "Motocross-Fahrer auf einer orangen KTM vor verschneiten Bergen",
+      "quelle": "video/public/fotos/motocross.jpg",
+      "verwendet": [
+        {
+          "beitrag": "instagram:reel-30s",
+          "folie": "Sportart 8 von 9",
+          "datum": "2026-10-13",
+          "stand": "gepostet",
+          "notiz": "Datum ungefähr: gebaut am 13.10.2026 (video/REEL.md), von Fynn mit seinem privaten Konto als Mitwirkung gepostet."
+        }
+      ],
+      "sha256": [
+        "ecf11e3dcfcbe65eafb81521a66f23e525053bf5d80da78e2490f0596877c275"
+      ],
+      "dhash": [
+        "3e261539170794c0"
+      ]
+    },
+    {
+      "id": "mtb-sprung-schnee",
+      "bibliothek": false,
+      "motiv": "Mountainbiker im Sprung vor verschneiten Bergen",
+      "quelle": "video/public/fotos/mtb.jpg",
+      "verwendet": [
+        {
+          "beitrag": "instagram:reel-30s",
+          "folie": "Sportart 3 von 9",
+          "datum": "2026-10-13",
+          "stand": "gepostet",
+          "notiz": "Datum ungefähr: gebaut am 13.10.2026 (video/REEL.md), von Fynn mit seinem privaten Konto als Mitwirkung gepostet."
+        }
+      ],
+      "sha256": [
+        "4bd646b550f54b6f3c161a20c8403eb3aae9bb954c2a6fe938bb3802391fd018"
+      ],
+      "dhash": [
+        "432363333f6f0e0f"
+      ]
+    },
+    {
+      "id": "mx-193-schwarzweiss",
+      "bibliothek": false,
+      "motiv": "Motocross-Töff mit der Nummer 193, schwarzweiss, nah",
+      "quelle": "Original nicht im Repo; nur als Folie im Postingplan (Instagram-Werkstatt)",
+      "verwendet": [
+        {
+          "beitrag": "postingplan:motocross",
+          "folie": "1",
+          "datum": "2026-11-08",
+          "stand": "gepostet"
+        }
+      ]
+    },
+    {
+      "id": "mx-silhouette",
+      "bibliothek": false,
+      "motiv": "Motocross-Fahrer im Sprung als Silhouette",
+      "quelle": "Original nicht im Repo; nur als Folie im Postingplan (Instagram-Werkstatt)",
+      "verwendet": [
+        {
+          "beitrag": "postingplan:motocross",
+          "folie": "6",
+          "datum": "2026-11-08",
+          "stand": "gepostet"
+        }
+      ]
+    },
+    {
+      "id": "mx-staub",
+      "bibliothek": false,
+      "motiv": "Motocross-Fahrer in einer Staubwolke, Abendlicht",
+      "quelle": "Original nicht im Repo; nur als Folie im Postingplan (Instagram-Werkstatt)",
+      "verwendet": [
+        {
+          "beitrag": "postingplan:motocross",
+          "folie": "3",
+          "datum": "2026-11-08",
+          "stand": "gepostet"
+        }
+      ]
+    },
+    {
+      "id": "mx-steilkurve-oben",
+      "bibliothek": false,
+      "motiv": "Motocross-Fahrer in einer Steilkurve, von oben",
+      "quelle": "Original nicht im Repo; nur als Folie im Postingplan (Instagram-Werkstatt)",
+      "verwendet": [
+        {
+          "beitrag": "postingplan:motocross",
+          "folie": "5",
+          "datum": "2026-11-08",
+          "stand": "gepostet"
+        }
+      ]
+    },
+    {
+      "id": "panorama",
+      "bibliothek": true,
+      "motiv": "Mountainbiker am Balmeregghorn über dem Wolkenmeer",
+      "quelle": "site/public/fotos/panorama-<breite>.webp",
+      "dhash": [
+        "8920a02526a39292"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "postingplan:st-regeln",
+          "folie": "Story 1",
+          "datum": "2026-10-28",
+          "stand": "gepostet"
+        },
+        {
+          "beitrag": "postingplan:turnier",
+          "folie": "4",
+          "datum": "2026-10-28",
+          "stand": "gepostet"
+        },
+        {
+          "beitrag": "postingplan:f2",
+          "folie": "5",
+          "datum": "2026-11-02",
+          "stand": "gepostet"
+        }
+      ]
+    },
+    {
+      "id": "problem",
+      "bibliothek": true,
+      "motiv": "Jemand rennt am Bahnsteig in Zürich",
+      "quelle": "site/public/fotos/problem-<breite>.webp",
+      "dhash": [
+        "5f132d252727030b",
+        "9d1f172527030f0f"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "instagram:reel-30s",
+          "folie": "Szene «Das Leben»",
+          "datum": "2026-10-13",
+          "stand": "gepostet",
+          "notiz": "Datum ungefähr: gebaut am 13.10.2026 (video/REEL.md), von Fynn mit seinem privaten Konto als Mitwirkung gepostet."
+        }
+      ],
+      "sha256": [
+        "d4ae9c484d78e2abdf0e5629c953fcce1e2a4a5f98ace34cb7d109ec9e1913b8"
+      ]
+    },
+    {
+      "id": "rennvelo-strasse",
+      "bibliothek": false,
+      "motiv": "Rennvelofahrer mit Rucksack, Mitzieher auf der Strasse",
+      "quelle": "video/public/fotos/rad.jpg",
+      "verwendet": [
+        {
+          "beitrag": "instagram:reel-30s",
+          "folie": "Sportart 2 von 9",
+          "datum": "2026-10-13",
+          "stand": "gepostet",
+          "notiz": "Datum ungefähr: gebaut am 13.10.2026 (video/REEL.md), von Fynn mit seinem privaten Konto als Mitwirkung gepostet."
+        }
+      ],
+      "sha256": [
+        "0b6fd21eda2dbacd0e7016212f4f21830e676745f89a02e9b6aa849eb9c6f6b9"
+      ],
+      "dhash": [
+        "d96367692e2134e9"
+      ]
+    },
+    {
+      "id": "schluss",
+      "bibliothek": true,
+      "motiv": "Tremola am Gotthardpass mit zwei Radfahrern",
+      "quelle": "site/public/fotos/schluss-<breite>.webp",
+      "dhash": [
+        "9c9d159113911598"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "postingplan:st-preis",
+          "folie": "Story 1",
+          "datum": "2026-10-30",
+          "stand": "gepostet"
+        }
+      ]
+    },
+    {
+      "id": "schwimmer-kraul",
+      "bibliothek": false,
+      "motiv": "Schwimmer mit Brille beim Kraulen, nah",
+      "quelle": "video/public/fotos/triathlon.jpg",
+      "verwendet": [
+        {
+          "beitrag": "instagram:reel-30s",
+          "folie": "Sportart 4 von 9",
+          "datum": "2026-10-13",
+          "stand": "gepostet",
+          "notiz": "Datum ungefähr: gebaut am 13.10.2026 (video/REEL.md), von Fynn mit seinem privaten Konto als Mitwirkung gepostet."
+        }
+      ],
+      "sha256": [
+        "fc879d195edb14aeef8d59a30db4a0cddbd993bc259bc12c32c3fed455d449cf"
+      ],
+      "dhash": [
+        "f0f0f161e026a1af"
+      ]
+    },
+    {
+      "id": "sport-fitness",
+      "bibliothek": true,
+      "motiv": "Klimmzug von hinten, schwarzweiss (USA)",
+      "quelle": "site/public/fotos/sport-fitness-<breite>.webp",
+      "dhash": [
+        "4512702b33736b0f"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "postingplan:f4",
+          "folie": "1",
+          "datum": "2026-11-16",
+          "stand": "geplant"
+        }
+      ]
+    },
+    {
+      "id": "sport-fussball",
+      "bibliothek": true,
+      "motiv": "Zwei Fussballer im Sprint",
+      "quelle": "site/public/fotos/sport-fussball-<breite>.webp",
+      "dhash": [
+        "c58b135924f0d41e",
+        "e28f971413b0a90e"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "instagram:reel-30s",
+          "folie": "Sportart 6 von 9",
+          "datum": "2026-10-13",
+          "stand": "gepostet",
+          "notiz": "Datum ungefähr: gebaut am 13.10.2026 (video/REEL.md), von Fynn mit seinem privaten Konto als Mitwirkung gepostet."
+        },
+        {
+          "beitrag": "postingplan:turnier",
+          "folie": "2",
+          "datum": "2026-10-28",
+          "stand": "gepostet"
+        }
+      ],
+      "sha256": [
+        "4e58969e5ff64e55ecab5dfef3dc88815aeb26401f51cd99ae89bc3792efd02d"
+      ]
+    },
+    {
+      "id": "sport-hyrox",
+      "bibliothek": true,
+      "motiv": "Ausfallschritte mit dem Sandsack im Wettkampf (Australien)",
+      "quelle": "site/public/fotos/sport-hyrox-<breite>.webp",
+      "dhash": [
+        "a4b1b160662226e5"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "postingplan:f4",
+          "folie": "5",
+          "datum": "2026-11-16",
+          "stand": "geplant"
+        }
+      ]
+    },
+    {
+      "id": "sport-langlauf",
+      "bibliothek": true,
+      "motiv": "Langläufer von oben neben der Loipe, schwarzweiss (USA)",
+      "quelle": "site/public/fotos/sport-langlauf-<breite>.webp",
+      "dhash": [
+        "1fc3701773a78517"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "postingplan:f1",
+          "folie": "1",
+          "datum": "2026-10-26",
+          "stand": "gepostet"
+        },
+        {
+          "beitrag": "postingplan:st-wiss",
+          "folie": "Story 1",
+          "datum": "2026-10-27",
+          "stand": "gepostet"
+        }
+      ]
+    },
+    {
+      "id": "sport-laufsport",
+      "bibliothek": true,
+      "motiv": "Läuferin am Zugersee zwischen zwei gestutzten Bäumen",
+      "quelle": "site/public/fotos/sport-laufsport-<breite>.webp",
+      "dhash": [
+        "0d03464e0e120e17"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "postingplan:st-preis",
+          "folie": "Story 7",
+          "datum": "2026-10-30",
+          "stand": "gepostet"
+        },
+        {
+          "beitrag": "postingplan:chatbot",
+          "folie": "1",
+          "datum": "2026-11-04",
+          "stand": "gepostet"
+        }
+      ]
+    },
+    {
+      "id": "sport-motocross",
+      "bibliothek": true,
+      "motiv": "Motocross-Fahrer mit der Startnummer 351 in der Kurve",
+      "quelle": "site/public/fotos/sport-motocross-<breite>.webp",
+      "dhash": [
+        "db9fd3e7e935dbe9"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "postingplan:gerechnet",
+          "folie": "7",
+          "datum": "2026-10-30",
+          "stand": "gepostet"
+        }
+      ]
+    },
+    {
+      "id": "sport-mountainbike",
+      "bibliothek": true,
+      "motiv": "Mountainbiker auf dem Trail vom Jochpass zum Engstlensee",
+      "quelle": "site/public/fotos/sport-mountainbike-<breite>.webp",
+      "dhash": [
+        "7f1fc7e4e123b2ac"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "postingplan:f1",
+          "folie": "3",
+          "datum": "2026-10-26",
+          "stand": "gepostet"
+        }
+      ]
+    },
+    {
+      "id": "sport-radsport",
+      "bibliothek": true,
+      "motiv": "Rennvelofahrer im roten Trikot vor einem verschneiten Gipfel (Österreich)",
+      "quelle": "site/public/fotos/sport-radsport-<breite>.webp",
+      "dhash": [
+        "b76461e5f1a1ecd7"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "postingplan:f3",
+          "folie": "1",
+          "datum": "2026-11-09",
+          "stand": "geplant"
+        }
+      ],
+      "sha256": [
+        "7d2c485e2124ad472c6c86945a88d7614c12061257d9f8eab0e002865b9ddd9f"
+      ]
+    },
+    {
+      "id": "sport-triathlon",
+      "bibliothek": true,
+      "motiv": "Schwimmstart eines Triathlons (Deutschland)",
+      "quelle": "site/public/fotos/sport-triathlon-<breite>.webp",
+      "dhash": [
+        "078707036f2fa31f"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "postingplan:ueber",
+          "folie": "7",
+          "datum": "2026-11-11",
+          "stand": "geplant"
+        }
+      ]
+    },
+    {
+      "id": "sprung-himmel",
+      "bibliothek": false,
+      "motiv": "Athlet im weiten Sprung vor blauem Himmel",
+      "quelle": "video/public/fotos/hyrox.jpg",
+      "verwendet": [
+        {
+          "beitrag": "instagram:reel-30s",
+          "folie": "Sportart 5 von 9",
+          "datum": "2026-10-13",
+          "stand": "gepostet",
+          "notiz": "Datum ungefähr: gebaut am 13.10.2026 (video/REEL.md), von Fynn mit seinem privaten Konto als Mitwirkung gepostet."
+        }
+      ],
+      "sha256": [
+        "61ab227b0c6202582ecc693098d6835889b6cc2d7786278b2b12d5bcd8ab6e2b"
+      ],
+      "dhash": [
+        "3cb8a9d5f6de1d09"
+      ]
+    },
+    {
+      "id": "team-fynn",
+      "bibliothek": false,
+      "motiv": "Fynn mit Rennvelo (Team-Foto der Website)",
+      "quelle": "site/public/team/fynn-gross-<breite>.webp und fynn-quadrat-400.webp",
+      "verwendet": [
+        {
+          "beitrag": "postingplan:ueber",
+          "folie": "2",
+          "datum": "2026-11-11",
+          "stand": "geplant"
+        }
+      ],
+      "sha256": [
+        "53b0e2c2e8f0712038029ca2e387b95a65aad898252af9de6375bc337d08ccc0",
+        "71d8d08beb94222cd2523b493f99866b9f0b77a79aa452eeb52cb703c7e8338a",
+        "336f55b17b2279c4093f29388def8ae041bf6c92f336a8ee51ab08ca26866ca5",
+        "6de68c34794fcb86f1387fadaad94b1e42db34e2bbdd92dca33e2846b7227f2c"
+      ],
+      "dhash": [
+        "fa52305090d64cc0",
+        "fa12305090d64cc0",
+        "55f238dbcae0f0b0"
+      ]
+    },
+    {
+      "id": "ueber",
+      "bibliothek": true,
+      "motiv": "Hügel bei Hirzel im Morgennebel",
+      "quelle": "site/public/fotos/ueber-<breite>.webp",
+      "dhash": [
+        "4129a13938dc7c56",
+        "17406939d87c0e81"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "postingplan:f1",
+          "folie": "6",
+          "datum": "2026-10-26",
+          "stand": "gepostet"
+        },
+        {
+          "beitrag": "postingplan:st-wiss",
+          "folie": "Story 7",
+          "datum": "2026-10-27",
+          "stand": "gepostet"
+        },
+        {
+          "beitrag": "postingplan:naechste",
+          "folie": "1",
+          "datum": "2026-11-06",
+          "stand": "gepostet"
+        }
+      ],
+      "sha256": [
+        "0e9a51dff9c26e5e305225297dbf5055a97e1728b4a60b8b3fa9ff762bb61f4f"
+      ]
+    },
+    {
+      "id": "wissenschaft",
+      "bibliothek": true,
+      "motiv": "Hochspringer über der Latte in Beringen",
+      "quelle": "site/public/fotos/wissenschaft-<breite>.webp",
+      "dhash": [
+        "1f392f613311b437"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "postingplan:st-wiss",
+          "folie": "Story 8",
+          "datum": "2026-10-27",
+          "stand": "gepostet"
+        },
+        {
+          "beitrag": "postingplan:gerechnet",
+          "folie": "1",
+          "datum": "2026-10-30",
+          "stand": "gepostet"
+        }
+      ]
+    },
+    {
+      "id": "zuerich",
+      "bibliothek": true,
+      "motiv": "Radfahrer am Bürkliplatz, Zürich",
+      "quelle": "site/public/fotos/zuerich-<breite>.webp",
+      "dhash": [
+        "ffffff2f3e9bffff",
+        "ffffff2f3f9bffff"
+      ],
+      "verwendet": [
+        {
+          "beitrag": "postingplan:f2",
+          "folie": "1",
+          "datum": "2026-11-02",
+          "stand": "gepostet"
+        }
+      ],
+      "sha256": [
+        "5988b6b42252a64b6fed05da9b7281d12d3aa1d3d1d7c5dfc88041018d61da11"
+      ]
+    }
+  ],
+  "offen": "Nicht erfasst: die vier Karussells, die Fynn am 13.10.2026 von Hand gepostet hat (Vorstellung und drei Vorschläge von Social). Ihre Folien liegen weder im Repo noch im Postingplan. Welche Fotos sie zeigen, weiss nur Fynn (Instagram-Profil)."
+}
