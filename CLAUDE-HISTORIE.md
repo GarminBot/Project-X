@@ -4404,3 +4404,26 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Im Postingplan aus der gelesenen veröffentlichten Fassung nur den Eintrag vom 11.11. ersetzt, dazu in «Forschung 5» das Datum im Verweis auf «Über uns». Die Prüfsummen der sieben veröffentlichten Bilder stimmen mit den gerenderten überein.
 - **Nicht entschieden:** ob künftige Karussells alle so entstehen. Fynn hat die neuen Folien beim Schreiben dieses Eintrags noch nicht beurteilt. Die Routinen des Marketings bauen weiter mit `render.mjs`, Remotion läuft dort nicht.
 - **Offen (nur Fynn):** neue Fotos (weiterhin keines frei) und wann «Über uns» kommt.
+
+**Marketing-Vorlage: Probezeit 14 statt 30 Tage, mit Wächter (2026-11-10):**
+- **Gefragt:** die Aufgabe «Marketing-Vorlage: Probezeit 14 statt 30 Tage», von Fynn mit „Erledige diese Aufgabe hier“ in der Instagram-Session gestartet und dort an eine eigene Session abgegeben, als er den Post für den 11.11. neu wollte.
+- **Befund:** In `marketing-arbeiter/design/beispiele/vollbild-schluss.html` stand fünf Tage nach dem Wechsel noch «30 Tage kostenlos, ohne Karte». Die Routinen kopieren diese Vorlage für ihre Schlussfolien. Den Text im Bild liest der Code nicht, nur die Routine Marke & Recht. Aus derselben Vorlage stammte auch die Schlussfolie der ersten Instagram-Runde. Sonst nennt im Werkzeugkasten nur `rollen/meta.md` eine Probezeit, fest geschrieben als «von 14 Tagen». Die «30 Tage» in `rollen/google.md` und `rollen/meta.md` sind Datenfenster der Kampagnen.
+- **Was jetzt gilt:**
+  - Die Vorlage nennt 14 Tage.
+  - Zwei Wächter in `web/tests/marketingArbeiterPaket.test.mjs` nehmen die Zahl aus `lib/probezeit.ts` (`PROBEZEIT_TAGE`). Sie importieren sie, statt sie wie `site/lib/zahlen.ts` per Regex zu lesen, weil die Testdatei ohnehin TS aus `lib/` lädt.
+  - Der erste Wächter verlangt, dass jedes `<p class="angebot">` in den Vorlagen genau diese Zahl nennt.
+  - Der zweite prüft den sichtbaren Text aller Vorlagen, `ANWEISUNG.md` und `rollen/*.md`: Jede Angabe «N Tage kostenlos|gratis», «Probezeit von N Tagen» oder «N Tage Probezeit» muss genau diese Zahl haben. Der Einladungsbonus («30 zusätzliche Probetage», «30 Tage extra») und Datenfenster zählen nicht. Die Suche ist an Beispielen in beide Richtungen geprüft.
+- **Verifiziert:**
+  - Die Paket-Testdatei lief vor dem Commit mit 30 von 30 grün, darunter das Rendern der Vollbild-Vorlagen mit 14 Tagen.
+  - Drei Gegenproben liefen gegen den committeten Stand, danach war die Datei jeweils byte-gleich zurück:
+    - Vorlage auf 30: exit 1, 2 von 2 rot, beide Wächter mit Namen.
+    - `meta.md` auf «Probezeit von 21 Tagen»: exit 1, der zweite Wächter rot.
+    - Einladungsbonus in `meta.md` eingefügt: exit 0, beide grün.
+  - tsc 0.
+  - Volle Web-Suite: 6'532 von 6'536, 1 `todo` (das Icon der Sync-App) und 3 rot. Die drei Roten sind zwei Telegram-Tests (`telegramKnoepfe` „Webhook: eine Registrierung ohne callback_query …“ und `telegramSelbstsicherung` „aus 20 Aufrufen wird EIN setWebhook“) samt dessen Elterntest. Beide Dateien schreiben in dieselbe `engine_settings`-Zeile und sind einzeln grün (13 von 13, 27 von 27).
+- **Veröffentlicht:**
+  - `a4731d9a` liegt auf main.
+  - Mit diesem Stand sind beide Routinen-Repos geschrieben: `sniixx-marketing` `edde57c`, `sniixx-marketing-cmo` `87dc6f3`.
+  - Beide habe ich frisch geklont: Die Vorlage nennt dort 14 Tage, «30 Tage kostenlos» kommt nicht mehr vor, Ultracode steht nur beim CMO. Gegen einen frischen Bau aus dem App-Repo weichen sie nur im Stempel der README ab.
+  - Mit diesem Veröffentlichen kam auch die Foto-Sperre vom 09.11. in die Routinen (`werkzeug/fotoSperre.mjs`, `werkzeug/fotos.mjs`, `fotos-verwendet.json` und die angepassten Anweisungen). Seit `5c0840d0` war dort nicht mehr veröffentlicht worden.
+- **Offen:** Die zwei Telegram-Testdateien brauchen eine gemeinsame Sperre wie `marketingExklusiv()`, sonst kippen sie im parallelen Lauf.
