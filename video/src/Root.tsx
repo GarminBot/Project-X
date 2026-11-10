@@ -19,6 +19,7 @@ import { MxReel, MxTitel } from "./mx/MxReel";
 import { DAUER as MX_DAUER, FPS as MX_FPS } from "./mx/daten";
 import { Selbstversuch, SelbstversuchTitel } from "./selbstversuch/Selbstversuch";
 import { DAUER as SV_DAUER } from "./selbstversuch/daten";
+import { ERNAEHRUNG } from "./karussell/Ernaehrung";
 
 const GleicheFrage1: React.FC<{ ton?: boolean }> = (p) => <GleicheFrageFolge folge={FOLGE1} {...p} />;
 const GleicheFrage4: React.FC<{ ton?: boolean }> = (p) => <GleicheFrageFolge folge={FOLGE4} {...p} />;
@@ -48,5 +49,7 @@ export const Root: React.FC = () => (
     <Composition id="Selbstversuch" component={Selbstversuch} durationInFrames={SV_DAUER} fps={FPS} width={1080} height={1920} />
     {/* Als Komposition mit 30 fps, nicht als <Still>: ein Still zaehlt mit 1 fps, startFrom={9} waere dann Sekunde 9 der Aufnahme (dort steht das Kontrollzentrum) */}
     <Composition id="SelbstversuchTitel" component={SelbstversuchTitel} durationInFrames={1} fps={FPS} width={1080} height={1920} />
+    {/* Karussell-Folien im Bild des Reels (KARUSSELL.md): je Folie ein Standbild 1080×1350, als Komposition mit 30 fps */}
+    {ERNAEHRUNG.map((Folie, i) => <Composition key={i} id={`KarussellErnaehrung${i + 1}`} component={Folie} durationInFrames={1} fps={FPS} width={1080} height={1350} />)}
   </>
 );

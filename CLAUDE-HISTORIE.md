@@ -4392,3 +4392,15 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Der Postingplan war seit dem 9.11. von einer anderen Session geändert (Sperrhinweise der Foto-Regel, neue Folien für Forschung 3). Veröffentlicht ist deshalb die gelesene Fassung mit nur dem einen ersetzten Eintrag; Prüfsummen der drei neuen Dateien stimmen.
 - **Nicht verifizierbar von hier:** wie der Ton klingt (gemessen, nicht gehört) und wie Instagram die Datei nach dem Hochladen komprimiert.
 - **Offen (nur Fynn):** das Reel vor dem Posten ganz ansehen (im Bild stehen seine Werte vom Montag: Schlaf, Ruhepuls, HRV); entscheiden, ob er die Fassung mit dem eigenen Ton oder die ohne Musik nimmt.
+
+**Karussell «Ernährung» im Bild des Reels, anstelle von «Über uns» (2026-11-10):**
+- **Gefragt:** *„mach den "über uns" post von morgen komplett neu. oder mach ein anderen dort. ich denke nicht dass es das schon braucht.“* Auf die Rückfrage, welcher: *„Ernährung, neu“*. Dazu: *„die posts, welche bis jetzt schon raus sind, sehen alle sehr gut aus, aebr ich finde noch etwas zu wenig professionell bzw zu wenig cachend. aber das reel, welches du heute gemacht hast, sieht hammer aus. orientier dich an professionalität.“*
+- **Gemacht:** sieben Folien «Ruhetag oder Long Run: Isst du gleich viel?» für Mi 11.11., 18:30. Gebaut in Remotion mit der Bühne des Reels «Selbstversuch» statt mit den HTML-Vorlagen: `video/src/karussell/`, `video/werkzeug/karussell.mjs`, alles Weitere in `video/KARUSSELL.md`. Kein Foto aus der Bibliothek (am 09.11. war keines frei), nur Schrift, Grafik und die Ernährungs-Ansicht aus dem Demo-Konto. «Über uns» ist zurückgestellt, nicht gestrichen; seine Fotos bleiben im Register eingetragen.
+- **Verifiziert:**
+  - Jede Aussage im Code nachgesehen (`tdee.ts`, `bedarfTraining.ts`, `meal.ts`, `essensvorschlag.ts`, `essplan.ts`, `essplanVielfalt.ts`, `essplanPdf.ts`). Die drei Stufen der Esstipps stehen wörtlich wie in `ESSEN_HINWEISE_ANZEIGE`.
+  - Die Beispielzahlen (2'436 und 3'952 kcal) kommen aus `berechneTdee`. `video/werkzeug/ernaehrung-zahlen.mjs` rechnet sie nach und endet bei einer Abweichung mit Exit 1; die Gegenprobe mit einer falschen Zahl endet so.
+  - Alle 76 Texte im Bild und die Beschriftung durch die echte `pruefeText` (instagram) ohne Befund; die Gegenprobe «30 Tage kostenlos» wird gesperrt.
+  - Jede Folie in voller Grösse angesehen. Vor der Auslieferung behoben: Unterstreichungen, die zu tief lagen, überlappende Zeilen, und «Ohne das, was du nicht isst» beim Essplan (hart geprüft sind nur Ernährungsform und Allergien, jetzt «Achtet auf Allergien»).
+  - Im Postingplan aus der gelesenen veröffentlichten Fassung nur den Eintrag vom 11.11. ersetzt, dazu in «Forschung 5» das Datum im Verweis auf «Über uns». Die Prüfsummen der sieben veröffentlichten Bilder stimmen mit den gerenderten überein.
+- **Nicht entschieden:** ob künftige Karussells alle so entstehen. Fynn hat die neuen Folien beim Schreiben dieses Eintrags noch nicht beurteilt. Die Routinen des Marketings bauen weiter mit `render.mjs`, Remotion läuft dort nicht.
+- **Offen (nur Fynn):** neue Fotos (weiterhin keines frei) und wann «Über uns» kommt.
