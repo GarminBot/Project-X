@@ -181,7 +181,7 @@ test("Verwaiste gemeinsame Einheiten: abgesagt oder geloescht heisst nicht mehr 
     // der verwaiste Block steht weiter direkt nach den Terminen.
     assert.match(
       ohneKommentare(lies("../lib/plan.ts")),
-      /gemeinsameTermineAuftrag\(gemeinsameTermine, today, [^)]*\)\) \+\s*verwaisteEinheitenAuftrag\(verwaist\)(\s*\+\s*gelaendeGrenzen)?(\s*\+\s*vereinbarungenAuftrag\([^;]*\))?;/,
+      /gemeinsameTermineAuftrag\(gemeinsameTermine, today, [^)]*\)\) \+\s*verwaisteEinheitenAuftrag\(verwaist\)(\s*\+\s*gelaendeGrenzen)?(\s*\+\s*vereinbarungenAuftrag\([^;]*\))?(\s*\+\s*wochenAuftrag)?;/,
     );
   });
 });

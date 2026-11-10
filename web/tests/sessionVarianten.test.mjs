@@ -211,8 +211,10 @@ test("Verdrahtung: Planungskontext, die drei Pruefer und die Planer-Regel", () =
   // Nur bei der Planung, wie die Schwellen-Rotation (R-52).
   // radZuerst: Rad und Lauf je Variante in der Folge des Athleten (25.10.2026).
   assert.match(coach, /compact \? "" : sessionVariantenBlock\(\{ heute: today, level: profile\.level, masters: mastersBlock != null, radZuerst \}\)/);
-  assert.match(coach, /varianten: \{ level: \(profile\.level \?\? "amateur"\) as Level \}/);
-  assert.match(lies("../app/plan/page.tsx"), /varianten: \{ level: profile\.level \}/);
-  assert.match(lies("../lib/planRoll.ts"), /varianten: \{ level: profile\.level \}/);
+  // Check 11 steht EINMAL im gemeinsamen Pruef-Kontext; Chat, /plan und Nachtlauf lesen ihn.
+  assert.match(lies("../lib/planPruefKontext.ts"), /varianten: \{ level \}/);
+  for (const pfad of ["../lib/coach.ts", "../app/plan/page.tsx", "../lib/planRoll.ts"]) {
+    assert.match(lies(pfad), /baueWochenKontext\(/, pfad + ": Check 11 laeuft nicht ueber den gemeinsamen Kontext");
+  }
   assert.match(lies("../lib/phasePlan.ts"), /- SESSION-VARIANTEN \(R-84, 4\.2\): .*fuer IHR DATUM steht/);
 });

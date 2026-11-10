@@ -13,6 +13,7 @@ import { intensitaetsverteilung, reizFenster, REIZE_NIEDRIGES_VOLUMEN, REIZE_NOR
 import { kontingent } from "../lib/mehrsport.ts";
 import { hartBudget } from "../lib/skeleton.ts";
 import { pruefePlan } from "../lib/planSanity.ts";
+import { ausnahme, wochen } from "./wochenHelfer.mjs";
 
 // Die ECHTE Form aus lib/trainingsRealitaet.ts. Hier standen erfundene Felder
 // (wochenMinuten, spanneWochen), die im gesamten Produktionscode nicht
@@ -94,13 +95,13 @@ test("BEFUND IM BESTAND: kontingent() meldete R-51s eigene Anzahl als Verstoss",
 test("die Untergrenze ist die wichtigere Haelfte", async (t) => {
   // Sie STEIGT bei sinkendem Volumen. Das ist kontraintuitiv — die
   // naheliegende Reaktion auf wenig Zeit ist, die harte Einheit zu streichen.
-  const ctx = (h) => ({ reizFenster: reizFenster(h, "amateur", hartBudget(false)) });
+  const ctx = (h) => ({ wochen: wochen({ qualitaet: reizFenster(h, "amateur", hartBudget(false)) }) });
 
   await t.test("4 h/Woche mit nur einer harten Einheit wird gemeldet", () => {
     const b = pruefePlan(woche(LIT_WOCHE), LEER, ctx(4)).filter((x) => x.art === "intensitaet");
     assert.equal(b.length, 1);
     assert.equal(b[0].stufe, "hinweis");
-    assert.match(b[0].text, /bei deinem Wochenvolumen sind 2 vorgesehen \(R-51\)/);
+    assert.match(b[0].text, /vorgesehen sind 2/);
     assert.match(b[0].text, /65:35-Floor/);
   });
 
@@ -124,12 +125,14 @@ test("die Untergrenze ist die wichtigere Haelfte", async (t) => {
     assert.equal(b.length, 0);
   });
 
-  await t.test("der Hinweis sagt dazu, dass Absicht in Ordnung ist", () => {
-    // Es gibt zu viele legitime Gruende (Krankheit, Wiedereinstieg), die
-    // maschinell nicht erkennbar sind. Ein Befund, der so tut, als waere er
-    // sicher, waere hier falsch.
+  await t.test("der Hinweis sagt dazu, dass Absicht in Ordnung ist — und verbietet die Ausrede mit einer Phase, die nicht im Plan steht", () => {
+    // Es gibt zu viele legitime Gruende (Krankheit, Erholung), die maschinell nicht
+    // erkennbar sind. Ein Befund, der so tut, als waere er sicher, waere hier falsch.
     const b = pruefePlan(woche(LIT_WOCHE), LEER, ctx(4)).find((x) => x.art === "intensitaet");
     assert.match(b.text, /Ist es Absicht/);
+    // Audit 10.11.2026, F1: der Satz lud das Modell ein, ein fehlendes Qualitaetsstueck mit
+    // "Wiedereinstieg" zu erklaeren — ein Etikett, das nirgends im Plan stand.
+    assert.doesNotMatch(b.text, /Wiedereinstieg/);
   });
 });
 
@@ -137,21 +140,31 @@ test("die Obergrenze meldet eine echte Ueberschreitung", () => {
   const b = pruefePlan(
     woche(["hit", "schwelle", "hit", "z1z2", "ruhe", "schwelle", "ruhe"]),
     LEER,
-    { reizFenster: reizFenster(10, "amateur", hartBudget(false)) },
+    { wochen: wochen({ qualitaet: reizFenster(10, "amateur", hartBudget(false)) }) },
   ).filter((x) => x.art === "intensitaet");
   assert.equal(b.length, 1);
   assert.equal(b[0].stufe, "warnung", "zu viel Intensitaet ist ein Widerspruch, kein Grenzfall");
-  assert.match(b[0].text, /4 harte Einheiten, die Zyklus-Woche trägt 1/);
+  assert.match(b[0].text, /4 harte Einheiten, vorgesehen sind hoechstens 1/);
 });
 
 test("die Ausnahmen — sonst meldet der Test genau die richtigen Wochen", async (t) => {
-  const ctx = { reizFenster: reizFenster(4, "amateur", hartBudget(false)) };
+  const qualitaet = reizFenster(4, "amateur", hartBudget(false));
+  const ctx = { wochen: wochen({ qualitaet }) };
 
-  await t.test("Deload, Taper, Test, Lager: dort ist die Abweichung die Absicht", () => {
-    for (const grund of ["Deloadwoche", "Taper", "Testwoche", "Trainingslager", "Regeneration"]) {
-      const b = pruefePlan(woche(LIT_WOCHE), LEER, { ...ctx, wechselGrund: grund }).filter((x) => x.art === "intensitaet");
-      assert.equal(b.length, 0, `${grund} darf nicht melden`);
+  await t.test("Deload, Taper, Test, Lager, Krankheit, Wiedereinstieg: dort ist die Abweichung die Absicht", () => {
+    for (const art of ["deload", "taper", "test", "lager", "krank", "wiedereinstieg"]) {
+      const b = pruefePlan(woche(LIT_WOCHE), LEER, { wochen: wochen({ qualitaet, ausnahmen: [ausnahme(art, `Ausnahme ${art}`)] }) }).filter(
+        (x) => x.art === "intensitaet",
+      );
+      assert.equal(b.length, 0, `${art} darf nicht melden`);
     }
+  });
+
+  await t.test("das Label einer Phase schaltet NICHTS mehr ab — nur Struktur", () => {
+    // Audit 10.11.2026, P-1: schon "Kraft-Retest" im Label schaltete sechs Pruefungen ab.
+    // wechselGrund gilt fuer die uebrigen Wochenvergleiche, nicht mehr fuer Check 6.
+    const b = pruefePlan(woche(LIT_WOCHE), LEER, { ...ctx, wechselGrund: "Testwoche" }).filter((x) => x.art === "intensitaet");
+    assert.equal(b.length, 1, "ohne strukturierte Ausnahme meldet Check 6 weiter");
   });
 
   await t.test("eine Wettkampfwoche wird gar nicht geprueft", () => {
@@ -169,7 +182,7 @@ test("die Ausnahmen — sonst meldet der Test genau die richtigen Wochen", async
     assert.equal(b.length, 0);
   });
 
-  await t.test("ohne reizFenster passiert gar nichts", () => {
+  await t.test("ohne Wochenvertrag passiert gar nichts", () => {
     // Ein Aufrufer, der den Wert nicht liefert, bekommt das bisherige
     // Verhalten — kein Fehlalarm aus fehlenden Daten.
     assert.equal(pruefePlan(woche(LIT_WOCHE), LEER, {}).filter((x) => x.art === "intensitaet").length, 0);
@@ -179,27 +192,34 @@ test("die Ausnahmen — sonst meldet der Test genau die richtigen Wochen", async
     // Woertlich: Kraft zaehlt "ueber ihre TSS-Naeherung mit in die GESAMTLAST,
     // nicht separat" — also in die Last, nicht in die Zaehlung der Slots.
     const b = pruefePlan(woche(["kraft", "kraft", "z1z2", "kraft", "ruhe", "z1z2", "ruhe"]), LEER, {
-      reizFenster: reizFenster(10, "amateur", hartBudget(false)),
+      wochen: wochen({ qualitaet: reizFenster(10, "amateur", hartBudget(false)) }),
     }).filter((x) => x.art === "intensitaet");
     assert.equal(b.length, 1, "null Qualitaetsreize trotz drei Krafteinheiten");
     assert.match(b[0].text, /keine harte Einheit/);
   });
 });
 
-test("beide Aufrufer liefern den Wert", async (t) => {
+test("alle drei Aufrufer lesen DENSELBEN Kontext — und rechnen das Budget je Woche", async (t) => {
+  // Frueher baute jeder Aufrufer sein reizFenster selbst (Seite, Nachtlauf, Chat), mit dem
+  // Datum von HEUTE fuer beide Wochen. Jetzt steht es einmal in lib/planPruefKontext.ts.
   for (const [name, pfad] of [
     ["/plan", "../app/plan/page.tsx"],
     ["die taegliche Rollplanung", "../lib/planRoll.ts"],
+    ["der Chat-Kontext", "../lib/coach.ts"],
   ]) {
     await t.test(name, () => {
       const s = lies(pfad);
-      // Auf den AUFRUF pruefen, nicht auf die Importzeile — die stuende auch
-      // dann da, wenn der Wert nie uebergeben wird.
-      assert.match(s, /reizFenster: reizFenster\(/, `${pfad}: reizFenster wird nicht uebergeben`);
-      assert.match(s, /hartBudget\(istBlockwoche\(/, `${pfad}: die Zyklus-Position fehlt`);
-      assert.match(s, /profile\.weeklyGoalHours/, `${pfad}: das Wochenvolumen fehlt`);
+      assert.match(s, /baueWochenKontext\(/, `${pfad}: baut den Pruef-Kontext nicht ueber lib/planPruefKontext.ts`);
+      assert.doesNotMatch(s, /reizFenster: reizFenster\(/, `${pfad}: rechnet sein reizFenster wieder selbst`);
+      assert.doesNotMatch(s, /\/deload\|taper\|test\|lager\|regeneration\//, `${pfad}: schaltet Pruefungen wieder ueber den Wortlaut des Phasen-Labels`);
     });
   }
+
+  await t.test("der Kontext rechnet Wochenvolumen und Zyklus-Position JE WOCHE", () => {
+    const s = lies("../lib/planPruefKontext.ts");
+    assert.match(s, /reizFenster\(profile\.weeklyGoalHours,/, "das Wochenvolumen fehlt");
+    assert.match(s, /hartBudget\(istBlockwoche\(profile\.memberSince, montag,/, "die Zyklus-Position wird nicht je Woche gerechnet");
+  });
 
   await t.test("und der Mehrsport-Block reicht die Wochenstunden durch", () => {
     const s = lies("../lib/coach.ts");
@@ -207,17 +227,10 @@ test("beide Aufrufer liefern den Wert", async (t) => {
   });
 });
 
-test("geprueft wird das Fenster, fuer das das Budget gilt", async (t) => {
-  // ZWEI FEHLER IN EINEM, beide nachgestellt. Hier stand "die erste
-  // KALENDERWOCHE mit mindestens 7 Zeilen".
-  //
-  // 1. FALSCHE WOCHE: ein Planungsfenster beginnt an sechs von sieben Tagen
-  //    mitten in der Woche, die erste Kalenderwoche faellt dann durch, und
-  //    geprueft wurden ueberwiegend die Tage 8-14 — fuer die der Plan-Prompt
-  //    ausdruecklich nur eine grobe Vorschau verlangt.
-  // 2. FALSCHES BUDGET: das Reizfenster kommt mit `istBlockwoche(today)` vom
-  //    Aufrufer. Auf eine Woche +7 Tage angewandt stimmt es an rund einem
-  //    Drittel der Starttage nicht mehr.
+test("geprueft wird je KALENDERWOCHE Montag bis Sonntag", async (t) => {
+  // Hier stand "die ersten sieben Tage des Fensters" — mit zwei Fehlern in einem
+  // (falsche Woche, falsches Budget), nachgestellt am 18.08.2026. Jetzt hat jede
+  // Woche ihr eigenes Soll, und die zweite Woche wird mitgeprueft.
   const tag = (d, typ) => ({
     date: d,
     title: typ,
@@ -225,44 +238,62 @@ test("geprueft wird das Fenster, fuer das das Budget gilt", async (t) => {
     durationMin: typ === "ruhe" ? 0 : 60,
     sessionTyp: typ,
   });
-  const ctx = { reizFenster: reizFenster(10, "amateur", hartBudget(false)) };
+  const ctx = { wochen: wochen({ qualitaet: reizFenster(10, "amateur", hartBudget(false)) }) };
 
-  await t.test("Start am Mittwoch: geprueft werden die Tage 1-7, nicht 8-14", () => {
-    // Tage 1-7 (Mi-Di) sind sauber, Tage 8-14 haetten drei harte Einheiten.
+  await t.test("die ZWEITE Woche wird mitgeprueft, mit ihrem Montag im Befund", () => {
     const plan = [
-      ...["2026-08-19", "2026-08-20", "2026-08-21", "2026-08-22", "2026-08-23", "2026-08-24", "2026-08-25"].map((d, i) =>
-        tag(d, i === 1 ? "schwelle" : "z1z2"),
-      ),
-      ...["2026-08-26", "2026-08-27", "2026-08-28", "2026-08-29", "2026-08-30", "2026-08-31", "2026-09-01"].map((d, i) =>
-        tag(d, i < 3 ? "hit" : "z1z2"),
+      ...woche(LIT_WOCHE),
+      ...["2026-08-24", "2026-08-25", "2026-08-26", "2026-08-27", "2026-08-28", "2026-08-29", "2026-08-30"].map((d, i) =>
+        tag(d, i < 3 ? "hit" : i === 6 ? "ruhe" : "z1z2"),
       ),
     ];
     const b = pruefePlan(plan, LEER, ctx).filter((x) => x.art === "intensitaet");
-    assert.equal(b.length, 0, `die zweite Woche darf nicht urteilen: ${JSON.stringify(b)}`);
+    assert.equal(b.length, 1);
+    assert.match(b[0].text, /Woche ab 2026-08-24: 3 harte Einheiten/);
   });
 
-  await t.test("liegt die Ueberschreitung in den Tagen 1-7, meldet er", () => {
-    const plan = ["2026-08-19", "2026-08-20", "2026-08-21", "2026-08-22", "2026-08-23", "2026-08-24", "2026-08-25"].map(
-      (d, i) => tag(d, i < 3 ? "hit" : "z1z2"),
+  await t.test("Start am Mittwoch: eine angeschnittene Woche urteilt nicht ueber das MINIMUM", () => {
+    // Mo und Di dieser Woche liegen hinter uns; ohne die vergangenen Zeilen weiss niemand,
+    // ob die harte Einheit dort stattfand.
+    const plan = ["2026-08-19", "2026-08-20", "2026-08-21", "2026-08-22", "2026-08-23"].map((d) => tag(d, "z1z2"));
+    const b = pruefePlan(plan, LEER, { wochen: wochen({ qualitaet: reizFenster(10, "amateur", hartBudget(false)), heute: "2026-08-19" }) }).filter(
+      (x) => x.art === "intensitaet",
     );
+    assert.equal(b.length, 0);
+  });
+
+  await t.test("...aber sehr wohl ueber das MAXIMUM: drei harte Einheiten sind eine Tatsache", () => {
+    const plan = ["2026-08-19", "2026-08-20", "2026-08-21", "2026-08-22", "2026-08-23"].map((d, i) => tag(d, i < 3 ? "hit" : "z1z2"));
     const b = pruefePlan(plan, LEER, ctx).filter((x) => x.art === "intensitaet");
     assert.equal(b.length, 1);
     assert.match(b[0].text, /3 harte Einheiten/);
   });
 
+  await t.test("mit den vergangenen Zeilen der Woche ist auch das Minimum beurteilbar", () => {
+    // Heute ist Mi 19.08.; die Schwelle vom Montag steht in vorwoche (aus planned_workouts).
+    const plan = ["2026-08-19", "2026-08-20", "2026-08-21", "2026-08-22", "2026-08-23"].map((d) => tag(d, "z1z2"));
+    const mitSchwelle = [{ date: "2026-08-17", sessionTyp: "schwelle", title: "Schwelle", detail: "", durationMin: 60 }];
+    const ohneSchwelle = [{ date: "2026-08-17", sessionTyp: "z1z2", title: "Grundlage", detail: "", durationMin: 60 }];
+    const w = wochen({ qualitaet: reizFenster(10, "amateur", hartBudget(false)), heute: "2026-08-19", vergangenesGeliefert: true });
+    const mit = pruefePlan(plan, LEER, { wochen: w, vorwoche: mitSchwelle }).filter((x) => x.art === "intensitaet");
+    const ohne = pruefePlan(plan, LEER, { wochen: w, vorwoche: ohneSchwelle }).filter((x) => x.art === "intensitaet");
+    assert.equal(mit.length, 0, "die Schwelle vom Montag zaehlt");
+    assert.equal(ohne.length, 1, "ohne sie fehlt der Woche die harte Einheit");
+  });
+
   await t.test("ZEILEN sind keine TAGE: ein AM/PM-Paar macht keine volle Woche", () => {
     // Mit 8.4 erreicht schon eine Vier-Tage-Woche sieben Zeilen.
     const plan = [
-      { ...tag("2026-08-19", "hit"), slot: "am" },
+      { ...tag("2026-08-19", "z1z2"), slot: "am" },
       { ...tag("2026-08-19", "kraft"), slot: "pm" },
-      { ...tag("2026-08-20", "hit"), slot: "am" },
+      { ...tag("2026-08-20", "z1z2"), slot: "am" },
       { ...tag("2026-08-20", "kraft"), slot: "pm" },
-      { ...tag("2026-08-21", "hit"), slot: "am" },
+      { ...tag("2026-08-21", "z1z2"), slot: "am" },
       { ...tag("2026-08-21", "kraft"), slot: "pm" },
       tag("2026-08-22", "z1z2"),
     ];
     const b = pruefePlan(plan, LEER, ctx).filter((x) => x.art === "intensitaet");
-    assert.equal(b.length, 0, `nur 4 Tage — kein Urteil: ${JSON.stringify(b)}`);
+    assert.equal(b.length, 0, `nur 4 Tage — kein Urteil ueber das Minimum: ${JSON.stringify(b)}`);
   });
 
   await t.test("zwei Einheiten am selben Tag zaehlen aber beide mit", () => {
@@ -274,5 +305,20 @@ test("geprueft wird das Fenster, fuer das das Budget gilt", async (t) => {
     const b = pruefePlan(plan, LEER, ctx).filter((x) => x.art === "intensitaet");
     assert.equal(b.length, 1);
     assert.match(b[0].text, /2 harte Einheiten/);
+  });
+
+  await t.test("Masters (R-83): ein Fenster mit hartTageMax 2 erlaubt zwei harte Tage in einer LIT-Woche", () => {
+    // Das Zyklus-Budget (1) ist die Regel fuer alle; R-83 sagt fuer Athleten ab ~45 "Ceiling 1-2/Woche".
+    // Erichs zwei Reize pro Woche waren damit nie ein Verstoss — der Code meldete trotzdem
+    // "die Zyklus-Woche traegt 1" (Audit 10.11.2026, F7).
+    assert.deepEqual(reizFenster(10, "amateur", hartBudget(false), { hartTageMax: 2 }), { min: 1, max: 2 });
+    assert.deepEqual(reizFenster(10, "amateur", hartBudget(true), { hartTageMax: 2 }), { min: 1, max: 3 }, "die Blockwoche bleibt bei 3");
+    const zwei = woche(["z1z2", "schwelle", "z1z2", "z1z2", "hit", "z1z2", "ruhe"]);
+    const ohne = pruefePlan(zwei, LEER, { wochen: wochen({ qualitaet: reizFenster(10, "amateur", hartBudget(false)) }) }).filter((x) => x.art === "intensitaet");
+    const mit = pruefePlan(zwei, LEER, { wochen: wochen({ qualitaet: reizFenster(10, "amateur", hartBudget(false), { hartTageMax: 2 }) }) }).filter(
+      (x) => x.art === "intensitaet",
+    );
+    assert.equal(ohne.length, 1, "Nicht-Masters: zwei harte Tage in einer LIT-Woche sind zu viel");
+    assert.equal(mit.length, 0, "Masters: zwei sind erlaubt");
   });
 });

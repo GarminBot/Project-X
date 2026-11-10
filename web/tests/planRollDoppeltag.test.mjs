@@ -111,8 +111,10 @@ test("Nachtlauf: ein fehlendes Paar kostet in Taper oder Deload keinen zweiten A
   // selbst zu kennen. Geprueft werden beide Haelften: die Verdrahtung und die
   // Zusage, dass ein fehlendes Paar dazugehoert.
   const roh = lies("../lib/planRoll.ts");
-  assert.match(roh, /!\(b\.vereinbarung != null && istWeicherVerstoss\(b\.vereinbarung\) && wenigerBegruendet\)/);
-  assert.match(roh, /const wenigerBegruendet = phaseBegruendetWeniger\(ext\.currentPhase\?\.label\);/);
+  assert.match(roh, /!\(b\.vereinbarung != null && istWeicherVerstoss\(b\.vereinbarung\) && pruef\.wenigerBegruendetAm\(b\.datum\)\)/);
+  // Die Struktur begruendet es (Taper, Deload, Test, Lager) — je TAG gefragt, nicht nach dem Phasen-Label.
+  assert.match(roh, /pruef\.wenigerBegruendetAm\(b\.datum\)/);
+  assert.doesNotMatch(roh, /phaseBegruendetWeniger/, "das Phasen-Label entscheidet nicht mehr");
   const { istWeicherVerstoss } = await import("../lib/skeleton.ts");
   assert.equal(istWeicherVerstoss("doppeltag"), true);
   assert.equal(istWeicherVerstoss("doppel"), false, "zwei Einheiten trotz Abmachung sind nie eine Abwaegung");

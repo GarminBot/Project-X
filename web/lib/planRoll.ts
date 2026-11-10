@@ -25,9 +25,6 @@
 // nacheinander statt einmal pro Athlet irgendwann.
 //   Sonnet, 14 Tage, kein Cache   0.118 $/Lauf   4.02 $/Monat  (heute)
 //   Pro,    rollend, mit Cache    0.062 $/Lauf   1.85 $/Monat
-import { reizFenster } from "./intensitaet";
-import { istBlockwoche } from "./zyklus";
-import { hartBudget } from "./skeleton";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import type { GarminSnapshot } from "./garminMetrics";
 import { frageModell } from "./llm/aufruf";
@@ -36,12 +33,14 @@ import { planSystemRahmen } from "./phasePlan";
 import { ladePlanSicht } from "./plan";
 import { bestEffortRemoveFromWatch, ergaenzeFixenTermin } from "./planEditTool";
 import { bereinigeVormittag } from "./planNormalize";
-import { hatAusschluss, istWeicherVerstoss, liegtVormittags, phaseBegruendetWeniger, vereinbarungenAuftrag, wettkampfDaten } from "./skeleton";
+import { hatAusschluss, istWeicherVerstoss, liegtVormittags, vereinbarungenAuftrag, wettkampfDaten } from "./skeleton";
 import type { Level } from "./framework";
 import { decktTerminAb, istAktiv, terminAuftragZeile } from "./partnerTermine";
-import { pruefePlan } from "./planSanity";
-import { alterAus, kraftPruefKontext } from "./kraftKontext";
-import { mastersPruefKontext } from "./masters";
+import { pruefePlan, wochenBilanzenFuer } from "./planSanity";
+import { baueWochenKontext } from "./planPruefKontext";
+import { krankheitAus } from "./krankheit";
+import { bilanzBlock } from "./wochenvertrag";
+import { ergaenzeKraftNetz } from "./wochenvertragNetz";
 import { berechneTrainingsRealitaet } from "./trainingsRealitaet";
 import { bestimmeRollTage, GENAUE_TAGE } from "./planRollTage";
 import {
@@ -456,10 +455,37 @@ export async function rollePlanWeiter(
   const level = (profile.level ?? "amateur") as Level;
   const vereinbart = vereinbarungenAuftrag(profile.trainingSkeleton, ziele, level, { ohnePaar: wettkampfDaten(races) });
 
+  // ── DIE WOCHE, IN DIE DER TAG FAELLT, IST BEKANNT — DAS MODELL SOLL SIE KENNEN ──
+  //
+  // Der Nachtlauf plante einen Tag ohne Wochenbild: sein Auftrag nannte
+  // Wochenvolumen, Abwechslung und Skelett, aber nicht die Kraft — und niemand
+  // zaehlte sie pro Kalenderwoche (Audit 10.11.2026, K-3). Jetzt steht je Woche
+  // ein Satz im Auftrag: wieviel Kraft schon dasteht, wieviel verlangt ist und
+  // welche Tage passen. Der Platzhalter-Plan aus der Saat zaehlt nicht mit — er ist
+  // laut Auftrag keine Vorgabe des Coachs und wird ersetzt.
+  const vorabKontext = baueWochenKontext({
+    profile,
+    races,
+    heute: today,
+    vergangen: workouts.filter((w) => w.date < today),
+    aktivitaeten: activities,
+    krank: krankheitAus(healthDays, today).lage !== "keine",
+  });
+  const wochenbilanz = bilanzBlock(
+    wochenBilanzenFuer(
+      workouts
+        .filter((w) => w.date >= today && w.herkunft !== "standard")
+        .map((w) => ({ date: w.date, title: w.title, detail: w.detail ?? "", durationMin: w.durationMin, sessionTyp: w.sessionTyp, pinned: w.pinned, slot: w.slot, startTime: w.startTime, outcome: w.outcome })),
+      vorabKontext.kontext,
+    ).filter((b) => ziele.some((d) => d >= b.montag && d <= b.sonntag)),
+    today,
+  );
+
   const frage =
     `<athleten_kontext>\n${kontext}\n</athleten_kontext>\n\n` +
     `Der Plan oben steht bereits. Aendere daran NICHTS — erzeuge ausschliesslich diese Tage:\n${auftrag}\n\n` +
-    `Sie muessen sich in die bestehende Woche einfuegen: Wochenvolumen, harte/lockere Abwechslung, 48 h Abstand nach einer harten Einheit, das Wochenskelett und das Mehrsport-Kontingent gelten weiter. ` +
+    (wochenbilanz ? `${wochenbilanz}\n\n` : "") +
+    `Sie muessen sich in die bestehende Woche einfuegen: Wochenvolumen, harte/lockere Abwechslung, 48 h Abstand nach einer harten Einheit, die Krafteinheit der Woche, das Wochenskelett und das Mehrsport-Kontingent gelten weiter. ` +
     `Ein Tag mit zwei Einheiten sind zwei Eintraege mit demselben date (slot "am" und "pm"); sonst ein Eintrag je Tag mit slot null. ` +
     `Der genaue Teil des Plans sind die naechsten ${GENAUE_TAGE} Tage ab ${today}.` +
     vereinbart;
@@ -597,19 +623,23 @@ export async function rollePlanWeiter(
   try {
     const alle = await getPlannedWorkouts(userId);
     const fenster = alle.filter((w) => w.date >= today);
-    const vorwoche = alle
-      .filter((w) => w.date < today && w.date >= shiftIsoDate(today, -7))
-      // title/detail/pinned bewusst mit: Check 5 (Tonalitaet) vergleicht den
-      // Text gegen die Vorwoche, die Kontinuitaets-Pruefung nur die Minuten.
-      .map((w) => ({
-        date: w.date,
-        durationMin: w.durationMin,
-        sessionTyp: w.sessionTyp,
-        title: w.title,
-        detail: w.detail,
-        pinned: w.pinned,
-      }));
     const realitaet = berechneTrainingsRealitaet(activities, profile.performanceSettings, today);
+    // EIN Pruef-Kontext fuer /plan, Nachtlauf und Chat (lib/planPruefKontext.ts):
+    // Soll je Kalenderwoche, Ausnahmen aus Struktur (Zyklus, Taper, Lager, Krankheit)
+    // statt aus dem Wortlaut des Phasen-Labels, Masters, Varianten. Hier stand eine
+    // eigene Nachbildung, die vom wechselGrund der Seite abwich und das Zyklus-
+    // Budget fuer die zweite Woche mit dem Datum von HEUTE rechnete.
+    const pruef = baueWochenKontext({
+      profile,
+      races,
+      heute: today,
+      // title/detail/pinned bewusst mit: Check 5 (Tonalitaet) vergleicht den Text
+      // gegen die Vorwoche; die vergangenen Zeilen tragen auch den Anfang der
+      // laufenden Woche fuer den Wochenvertrag.
+      vergangen: alle.filter((w) => w.date < today),
+      aktivitaeten: activities,
+      krank: krankheitAus(healthDays, today).lage !== "keine",
+    });
     const befunde = pruefePlan(
       fenster.map((w) => ({
         date: w.date,
@@ -623,46 +653,7 @@ export async function rollePlanWeiter(
         startTime: w.startTime,
       })),
       realitaet,
-      {
-        skelett: profile.trainingSkeleton ?? null,
-        // Check 7/8 (R-66/R-67/R-68): Kraftphase und Plyo-Rahmen, eine Rechnung fuer alle drei Aufrufer.
-        ...kraftPruefKontext({ sport: profile.sport, level: profile.level, memberSince: profile.memberSince, birthYear: profile.birthYear, races, today }),
-        vorwoche,
-        // Check 6 (R-51, Abschnitt 1.1): wieviele harte Einheiten die Woche tragen
-        // soll. Untergrenze und Obergrenze zusammen, weil R-51 die Untergrenze bei
-        // niedrigem Volumen ANHEBT und sie damit ueber das Zyklus-Budget steigen kann.
-        reizFenster: reizFenster(
-          profile.weeklyGoalHours,
-          profile.level,
-          hartBudget(istBlockwoche(profile.memberSince, today, profile.level)),
-        ),
-        // Check 10 (R-83): Masters, mit den vergangenen Planzeilen fuer die
-        // VO2max-Pflicht — `alle` traegt die 21 Tage, die aufbewahrt werden.
-        masters: mastersPruefKontext({
-          alter: alterAus(profile.birthYear),
-          sport: profile.sport,
-          level: profile.level,
-          wochenstunden: profile.weeklyGoalHours,
-          memberSince: profile.memberSince,
-          vergangen: alle.filter((w) => w.date < today),
-          heute: today,
-        }),
-        // Check 11 (R-84): welche Session-Varianten das Level erlaubt.
-        varianten: { level: profile.level },
-        // Check 3: an einem Wettkampftag verlangt das Skelett kein Paar.
-        wettkampfDaten: wettkampfDaten(races),
-        // DERSELBE wechselGrund wie auf /plan (app/plan/page.tsx). Ohne ihn
-        // schlaegt die Kontinuitaets-Pruefung in genau den Wochen an, in
-        // denen ein Volumensprung BEABSICHTIGT ist: Taper-Mitte -40-50 %,
-        // Taper-Ende -50-60 % (lib/framework.ts) reissen die 0.6-Grenze,
-        // ein Trainingslager mit +30-50 % die 1.4-Grenze. Der Zweitaufruf
-        // wuerde dann verlangen, hoechstens 10 % ueber der Vorwoche zu
-        // bleiben UND die harte Einheit unterzubringen — im Taper das
-        // Gegenteil der Absicht, und jeden Tag ein bezahlter Aufruf.
-        wechselGrund: /deload|taper|test|lager|regeneration/i.test(ext.currentPhase?.label ?? "")
-          ? (ext.currentPhase?.label ?? null)
-          : null,
-      },
+      pruef.kontext,
     );
     // Nur was die WOCHE betrifft — ein Tempo-Hinweis zu einem einzelnen Tag
     // rechtfertigt keinen zweiten Aufruf.
@@ -696,14 +687,20 @@ export async function rollePlanWeiter(
     const zielTage = new Set(ziele);
     // Ein fehlendes Paar ist in Taper und Deload die Absicht (dieselbe Liste
     // wie wechselGrund) — dort kostet es keinen zweiten Aufruf.
-    const wenigerBegruendet = phaseBegruendetWeniger(ext.currentPhase?.label);
     const kritisch = befunde.filter((b) =>
       b.art === "struktur"
         ? (b.stufe === "fehler" || b.stufe === "warnung") &&
           b.datum != null &&
           zielTage.has(b.datum) &&
-          !(b.vereinbarung != null && istWeicherVerstoss(b.vereinbarung) && wenigerBegruendet)
-        : b.stufe === "fehler" || ((b.art === "kontinuitaet" || b.art === "volumen") && b.stufe === "warnung"),
+          !(b.vereinbarung != null && istWeicherVerstoss(b.vereinbarung) && pruef.wenigerBegruendetAm(b.datum))
+        : b.stufe === "fehler" ||
+          ((b.art === "kontinuitaet" || b.art === "volumen") && b.stufe === "warnung") ||
+          // Eine ausgeplante Woche ohne Kraft — aber NUR, wenn einer der Tage dieses
+          // Laufs in ihr liegt: sonst koennte der Zweitversuch sie nicht beheben, und
+          // jede Nacht kostete ein bezahlter Aufruf ohne Wirkung (die Warnung steht
+          // weiter oben bei den Strukturbefunden). Alles, was ein einzelner Tag nicht
+          // loest, faengt das Netz unten.
+          (b.art === "kraft" && b.stufe === "warnung" && b.woche != null && ziele.some((d) => d >= b.woche! && d <= shiftIsoDate(b.woche!, 6))),
     );
     if (kritisch.length > 0) {
       befund = kritisch.map((b) => `- ${b.text}`).join("\n");
@@ -729,7 +726,8 @@ export async function rollePlanWeiter(
           `\n\nDEIN ERSTER VORSCHLAG PASST NICHT ZUR WOCHE. Die Pruefung meldet:\n${befund}\n\n` +
           `Erzeuge dieselben Tage noch einmal so, dass die Woche stimmt: Wochenvolumen hoechstens 10 % ueber der Vorwoche, ` +
           `keine zwei langen oder harten Einheiten an aufeinanderfolgenden Tagen, die vom Zyklus vorgesehene harte Einheit muss vorkommen, ` +
-          `und jede feste Vereinbarung (Doppeltag, hoechstens eine Einheit, nie vormittags) ist eingehalten.`,
+          `und jede feste Vereinbarung (Doppeltag, hoechstens eine Einheit, nie vormittags) ist eingehalten. ` +
+          `Fehlt einer Woche die Kraft (Befund oben), lege die Krafteinheit auf einen deiner Tage, der nicht direkt vor einer harten Einheit liegt.`,
         // Wie beim Erstlauf: aus dem Routing, nicht als Literal.
         maxTokens: routing.maxTokens,
         thinking: routing.thinking,
@@ -788,6 +786,20 @@ export async function rollePlanWeiter(
       // bereits richtig in der Datenbank, es fehlt nur die Ergaenzung.
       console.error("plan-roll: Fixtermin-Pruefung fehlgeschlagen fuer " + datum, err);
     }
+  }
+
+  // ── DAS LETZTE NETZ: KRAFT NIE AUF NULL (R-66, R-68) ─────────────────────
+  //
+  // Nach allen Versuchen: steht in einer AUSGEPLANTEN Woche keine Krafteinheit,
+  // traegt der Code eine Erhaltungseinheit ein (lib/wochenvertragNetz.ts) —
+  // dieselbe Auswahl wie im Neuaufbau. Der Coach entscheidet weiter, wo die Kraft
+  // liegt; das hier greift nur, wenn er sie nirgends hingelegt hat. Ein Fehler
+  // darf den gerollten Tag nicht entwerten: er steht bereits richtig in der
+  // Datenbank.
+  try {
+    for (const h of await ergaenzeKraftNetz(userId, today)) hinweise.push(h);
+  } catch (err) {
+    console.error("plan-roll: Kraft-Netz fehlgeschlagen:", err);
   }
 
   // EHRLICH UNTERSCHEIDEN. Frueher stand "Woche nachgebessert" im Protokoll,

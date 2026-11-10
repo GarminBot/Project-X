@@ -100,12 +100,19 @@ export function reizFenster(
   wochenstunden: number | null | undefined,
   level: Level,
   zyklusBudget: number,
+  opts: { hartTageMax?: number } = {},
 ): { min: number; max: number } {
   const iv = intensitaetsverteilung(wochenstunden, level);
   // Greift R-51 nicht (Einsteiger, kein hinterlegtes Volumen), gibt es keine
   // belastbare Untergrenze — dann bleibt es beim Zyklus-Budget allein.
   const min = iv.gilt ? iv.reize : 0;
-  return { min, max: Math.max(zyklusBudget, min) };
+  // R-83 (Masters), 1.3 Punkt 2: "harte-Tage-Ceiling 1-2/Woche". Das Zyklus-Budget
+  // (1 harte Einheit je LIT-Woche) ist die Regel fuer alle; fuer einen Athleten ab
+  // ~45 Jahren ist die Obergrenze ausdruecklich 2 — mit 72 h Abstand, das prueft
+  // Check 10. Ohne diese Zeile meldete Check 6 jedem Masters-Athleten mit zwei
+  // harten Tagen "die Zyklus-Woche traegt 1" als Warnung, in jedes Gespraech
+  // hinein, gegen eine Zahl, die sein eigener Regelblock erlaubt (Audit 10.11.2026, F7).
+  return { min, max: Math.max(zyklusBudget, opts.hartTageMax ?? 0, min) };
 }
 
 export function intensitaetsverteilung(

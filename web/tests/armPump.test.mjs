@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { frameworkSection } from "../lib/frameworkDoc.ts";
 import { pruefePlan } from "../lib/planSanity.ts";
+import { KRAFT_SOLL, ausnahme, wochen } from "./wochenHelfer.mjs";
 import { kraftSatz } from "../lib/kraftphase.ts";
 import { erkenneMuster } from "../lib/mxMessung.ts";
 import { limiterProfil } from "../lib/mxLimiter.ts";
@@ -139,7 +140,12 @@ test("Check 12: eine einzige Krafteinheit mit dem Baustein reicht, andere Sporta
   const plan = woche(MIT, OHNE).map((t) => (t.date === "2030-01-11" ? locker(t.date) : t));
   assert.deepEqual(befunde(plan, { sport: "mx" }), [], "der Baustein steckt im Kraft-Slot — ohne zweite Krafteinheit kein Befund");
   assert.deepEqual(befunde(woche(OHNE, OHNE), { sport: "laufsport" }), []);
-  assert.deepEqual(befunde(woche(OHNE, OHNE), { sport: "mx", wechselGrund: "krank, Infekt" }), []);
+  // Eine Woche, in der Kraft nicht verlangt wird (Krankheit, vereinbarte Pause), traegt den Baustein nicht
+  // — die Ausnahme kommt aus der Struktur (lib/planPruefKontext.ts), nicht aus dem Wortlaut eines Labels.
+  assert.deepEqual(
+    befunde(woche(OHNE, OHNE), { sport: "mx", wochen: wochen({ kraft: KRAFT_SOLL, ausnahmen: [ausnahme("krank", "Krankheitszeichen")] }) }),
+    [],
+  );
 });
 
 // ── Verdrahtung ────────────────────────────────────────────────────────────

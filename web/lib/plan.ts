@@ -53,9 +53,13 @@ import {
 } from "./repo";
 import { beanspruchePlanAnstoss } from "./repo";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
+import { baueWochenKontext } from "./planPruefKontext";
+import { wochenBilanzenFuer, type PruefKontext } from "./planSanity";
+import { kraftBefund, wochenvertragAuftrag } from "./wochenvertrag";
+import { netzFuerNeuaufbau } from "./wochenvertragNetz";
+import { krankheitAus } from "./krankheit";
 import {
   istWeicherVerstoss,
-  phaseBegruendetWeniger,
   pruefeVereinbarungen,
   vereinbarungenAuftrag,
   wettkampfDaten,
@@ -72,7 +76,7 @@ import {
 import { uhrSportFuerStandardplan } from "./watchStepSchema";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { dauerAusText } from "./nutritionRules";
-import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zurichDayKey } from "./time";
+import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, wochenMontag, zurichDayKey } from "./time";
 import { ladeEigenePrognoseKontext } from "./eigenePrognoseLaden";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
@@ -183,21 +187,29 @@ function entdoppelt<T extends { date: string; slot?: string | null; title: strin
  * an — an einem "nie vormittags"-Tag rutscht die eigene Einheit dabei auf den
  * Morgen (Pruefer-Befund 26.10.2026).
  */
-export function vereinbarungsVerstoesseImVorschlag(
-  vorschlag: { date: string; day?: string; title: string; detail?: string; watchEligible?: boolean; slot?: string | null; startTime?: string | null; sessionTyp?: string | null; durationMin?: number | null }[],
-  vereinbart: { id: string; date: string; title: string; detail?: string | null; slot: string | null; startTime?: string | null; sessionTyp?: string | null; durationMin?: number | null }[],
+type VorschlagTag = { date: string; day?: string; title: string; detail?: string; watchEligible?: boolean; slot?: string | null; startTime?: string | null; sessionTyp?: string | null; durationMin?: number | null };
+type VereinbarterTag = { id: string; date: string; title: string; detail?: string | null; slot: string | null; startTime?: string | null; sessionTyp?: string | null; durationMin?: number | null };
+type VorschlagNorm = {
+  von: string;
+  tage: number;
+  termine?: GemeinsamerTermin[];
+  wettkampfTage?: Map<string, string>;
+  /** Wettkampftage (ohne Lager): dort kein Paar verlangt. */
+  ohnePaar?: ReadonlySet<string>;
+};
+
+/**
+ * Der Endzustand eines Vorschlags — so, wie er nach Pins, Entdoppeln und
+ * Normalisierung in der Datenbank landen wuerde. EINE Fassung fuer beide
+ * Zaehlungen (Vereinbarungen, Wochenvertrag), damit sie denselben Plan sehen.
+ */
+function normalisiereVorschlag(
+  vorschlag: VorschlagTag[],
+  vereinbart: VereinbarterTag[],
   skelett: TrainingSkeleton | null | undefined,
   level: Level,
-  norm: {
-    von: string;
-    tage: number;
-    termine?: GemeinsamerTermin[];
-    wettkampfTage?: Map<string, string>;
-    /** Wettkampftage (ohne Lager): dort kein Paar verlangt. */
-    ohnePaar?: ReadonlySet<string>;
-  },
-): VereinbarungsVerstoss[] {
-  if (!skelett) return [];
+  norm: VorschlagNorm,
+): NormalisierbarerTag[] {
   const modell = verschmelzeMitPins(entdoppelt(vorschlag.map((w) => ({ ...w }))), vereinbart);
   const eingabe: NormalisierbarerTag[] = [
     ...vereinbart.map((v) => ({
@@ -232,12 +244,52 @@ export function vereinbarungsVerstoesseImVorschlag(
     wettkampfTage: norm.wettkampfTage,
     fuelleBisTag: letzter ? Math.min(norm.tage, tageZwischen(norm.von, letzter) + 1) : norm.tage,
   });
+  return workouts;
+}
+
+export function vereinbarungsVerstoesseImVorschlag(
+  vorschlag: VorschlagTag[],
+  vereinbart: VereinbarterTag[],
+  skelett: TrainingSkeleton | null | undefined,
+  level: Level,
+  norm: VorschlagNorm,
+): VereinbarungsVerstoss[] {
+  if (!skelett) return [];
+  const workouts = normalisiereVorschlag(vorschlag, vereinbart, skelett, level, norm);
   return pruefeVereinbarungen(
     skelett,
     workouts.map((w) => ({ ...w, pinned: w.id != null })),
     level,
     { ohnePaar: norm.ohnePaar },
   );
+}
+
+/**
+ * Wochen eines Vorschlags, in denen die Kraft fehlt — als Zeilen fuer den
+ * Zweitversuch. Gezaehlt wird auf dem Endzustand (wie die Vereinbarungen) und
+ * mit demselben Wochenvertrag wie /plan und der Nachtlauf (lib/planSanity.ts):
+ * nur ausgeplante Kalenderwochen, nie eine mit Ausnahme.
+ *
+ * Auch OHNE Skelett — vorher lief der Zweitversuch nur mit einem, und Kraft
+ * zaehlte gar nicht. Bei Fynn fehlte sie in drei von fuenf Wochen.
+ */
+export function kraftLueckenImVorschlag(
+  vorschlag: VorschlagTag[],
+  vereinbart: VereinbarterTag[],
+  skelett: TrainingSkeleton | null | undefined,
+  level: Level,
+  norm: VorschlagNorm,
+  kontext: PruefKontext,
+): string[] {
+  const workouts = normalisiereVorschlag(vorschlag, vereinbart, skelett, level, norm);
+  const heute = kontext.wochen?.heute ?? norm.von;
+  return wochenBilanzenFuer(
+    workouts.map((w) => ({ date: w.date, title: w.title, detail: w.detail, durationMin: w.durationMin, sessionTyp: w.sessionTyp, slot: w.slot, startTime: w.startTime, pinned: w.id != null })),
+    kontext,
+  )
+    .filter((b) => b.sonntag >= heute && b.vollstaendig)
+    .map((b) => kraftBefund(b)?.text)
+    .filter((t): t is string => typeof t === "string");
 }
 
 /**
@@ -1903,13 +1955,34 @@ async function neuplanungAusfuehren(
   // legte Kraft auf einen Dienstagmorgen, an dem der Athlet arbeitet.
   const planLevel = (profile.level ?? "amateur") as Level;
   const planDaten = Array.from({ length: PLAN_TAGE }, (_, i) => shiftIsoDate(today, i));
+  // ── DER WOCHENVERTRAG: KRAFT UND QUALITAET JE KALENDERWOCHE ──────────────
+  //
+  // Kraft war eine Bitte im Prompt unter rund 39 Regelpunkten und einem
+  // Trainingsdokument von 225'000 Zeichen (Audit 10.11.2026, K-1). Hier steht je
+  // Woche die Zahl, die in ihr gilt, und was in der laufenden Woche schon erledigt
+  // ist — am Ende des Kontexts, dort, wo das Modell zu schreiben anfaengt.
+  const wochenKontext = baueWochenKontext({
+    profile,
+    races,
+    heute: today,
+    vergangen: oldWorkouts.filter((w) => w.date < today),
+    aktivitaeten: activities,
+    krank: krankheitAus(healthDays, today).lage !== "keine",
+  });
+  const wochenAuftrag = wochenvertragAuftrag({
+    soll: wochenKontext.soll,
+    heute: today,
+    tage: PLAN_TAGE,
+    bisher: wochenBilanzenFuer([], wochenKontext.kontext).find((b) => b.montag === wochenMontag(today)) ?? null,
+  });
   const context =
     basisKontext +
     (await vereinbarteTageBlock(userId, today)) +
     gemeinsameTermineAuftrag(gemeinsameTermine, today, shiftIsoDate(today, PLAN_TAGE - 1)) +
     verwaisteEinheitenAuftrag(verwaist) +
     gelaendeGrenzen +
-    vereinbarungenAuftrag(profile.trainingSkeleton, planDaten, planLevel, { ohnePaar: wettkampfDaten(races) });
+    vereinbarungenAuftrag(profile.trainingSkeleton, planDaten, planLevel, { ohnePaar: wettkampfDaten(races) }) +
+    wochenAuftrag;
 
   // ── NOTBREMSE ────────────────────────────────────────────────────────────
   //
@@ -2001,7 +2074,7 @@ async function neuplanungAusfuehren(
   // begruendet (Taper, Deload): dort ist die Kuerzung die Absicht. Und der Weg
   // ueber die Batches API (nur Anthropic-Modelle) hat diesen Versuch nicht —
   // sein Ergebnis kommt erst Stunden spaeter in holePlanBatchErgebnis an.
-  if (result.ok && profile.trainingSkeleton) {
+  if (result.ok) {
     const gepinnt = oldWorkouts.filter((w) => w.pinned && w.date >= today);
     const norm = {
       von: today,
@@ -2010,18 +2083,24 @@ async function neuplanungAusfuehren(
       wettkampfTage: wettkampfTageAus(races, today, shiftIsoDate(today, PLAN_TAGE - 1)),
       ohnePaar: wettkampfDaten(races),
     };
-    const zaehlend = (r: Extract<PhasePlanResult, { ok: true }>) =>
-      vereinbarungsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm).filter(
-        (v) => !istWeicherVerstoss(v.art) || !phaseBegruendetWeniger(r.currentPhase?.label),
-      );
+    // Gezaehlt wird, was der Code als Verstoss kennt: eine gebrochene Vereinbarung
+    // UND eine ausgeplante Woche ohne Kraft (Wochenvertrag, R-66/R-68). Ein fehlendes
+    // Paar zaehlt nicht, wo die STRUKTUR es begruendet (Taper, Deload, Test, Lager) —
+    // nicht mehr nach dem Phasen-Label des Vorschlags, das das Modell selbst schreibt.
+    const zaehlend = (r: Extract<PhasePlanResult, { ok: true }>): string[] => [
+      ...vereinbarungsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm)
+        .filter((v) => !istWeicherVerstoss(v.art) || !wochenKontext.wenigerBegruendetAm(v.datum))
+        .map((v) => v.text),
+      ...kraftLueckenImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext),
+    ];
     const erste = zaehlend(result);
     const restMs = budgetEndetUm ? budgetEndetUm - Date.now() : Number.POSITIVE_INFINITY;
     if (erste.length > 0 && restMs > ZWEITVERSUCH_MIN_MS + SCHREIBRESERVE_MS) {
-      console.warn(`Plan ${userId}: Vorschlag verletzt ${erste.length} feste Vereinbarung(en), zweiter Versuch. ${erste.map((v) => v.text).join(" | ")}`);
+      console.warn(`Plan ${userId}: Vorschlag verletzt ${erste.length} feste Vorgabe(n), zweiter Versuch. ${erste.join(" | ")}`);
       const korrektur =
-        "\n\n## Dein erster Vorschlag bricht feste Vereinbarungen\n" +
-        erste.map((v) => `- ${v.text}`).join("\n") +
-        "\nErzeuge den GANZEN Plan noch einmal so, dass jede Vereinbarung oben eingehalten ist. Was nicht betroffen ist, darf bleiben, wie es war.";
+        "\n\n## Dein erster Vorschlag bricht feste Vorgaben\n" +
+        erste.map((t) => `- ${t}`).join("\n") +
+        "\nErzeuge den GANZEN Plan noch einmal so, dass jede Vereinbarung und der Wochenvertrag oben eingehalten sind. Was nicht betroffen ist, darf bleiben, wie es war.";
       const zweite = await generatePlanFromKnowledge(
         context + korrektur,
         today,
@@ -2491,7 +2570,7 @@ export async function wendePlanAn(
     console.error(`Plan ${userId}: gemeinsame Termine fuer die Normalisierung nicht ladbar:`, err);
   }
 
-  const { workouts: normalisiert, bericht: normBericht } = normalisierePlan(eingabe, {
+  const { workouts: normalisiertOhneNetz, bericht: normBericht } = normalisierePlan(eingabe, {
     von: today,
     tage,
     skelett: normProfil?.trainingSkeleton,
@@ -2520,6 +2599,17 @@ export async function wendePlanAn(
         `(${normBericht.wettkampfErgaenzt.join(", ")}), ${normBericht.tageKorrigiert.length} Wochentage korrigiert.`,
     );
   }
+
+  // ── DAS LETZTE NETZ: KRAFT NIE AUF NULL (R-66, R-68) ─────────────────────
+  //
+  // Nach der Normalisierung und vor dem Schreiben: steht in einer ausgeplanten
+  // Woche keine Krafteinheit, tritt eine Erhaltungseinheit an den besten freien
+  // Tag (lib/wochenvertragNetz.ts) — dieselbe Auswahl wie im Nachtlauf. Der Coach
+  // hat davor den Auftrag und einen Zweitversuch bekommen; das hier greift nur,
+  // wenn er die Kraft nirgends hingelegt hat. Vereinbarte Tage (id) bleiben stehen.
+  const netz = await netzFuerNeuaufbau(userId, normalisiertOhneNetz, today, await getPlannedWorkouts(userId).catch(() => oldWorkouts));
+  const normalisiert = netz.zeilen;
+  if (netz.eingetragen.length > 0) console.log(`Plan ${userId}: Kraft-Netz — ${netz.eingetragen.join(", ")}.`);
 
   // Vereinbarte Zeilen bekommen nur die Struktur-Korrektur, keinen neuen Inhalt.
   const zuAktualisieren = normalisiert

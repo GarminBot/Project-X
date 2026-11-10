@@ -16,11 +16,8 @@
  */
 
 import { hatSpur } from "@/lib/route";
-import { reizFenster } from "@/lib/intensitaet";
 import { zielZustaende } from "@/lib/uhr/zielZustand";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
-import { istBlockwoche } from "@/lib/zyklus";
-import { hartBudget } from "@/lib/skeleton";
 import Link from "next/link";
 import { slotLabel, type SkelettRolle } from "@/db/schema";
 import { redirect } from "next/navigation";
@@ -53,9 +50,8 @@ import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
 import { befundeZeile, planUnvollstaendig, pruefePlan } from "@/lib/planSanity";
 import { ohneDokumentVerweise } from "@/lib/internesWissen";
-import { alterAus, kraftPruefKontext } from "@/lib/kraftKontext";
-import { mastersPruefKontext } from "@/lib/masters";
-import { ausschlussLabel, normalisiereSkelett, wettkampfDaten } from "@/lib/skeleton";
+import { baueWochenKontext } from "@/lib/planPruefKontext";
+import { ausschlussLabel, normalisiereSkelett } from "@/lib/skeleton";
 import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
 import { vorbereitungsLage, type Vorbereitungstyp } from "@/lib/mx";
@@ -200,6 +196,16 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // reicht die VO2max-Pflicht fuer Masters (R-83, Check 10). Die Vorwoche
   // fuer Check 4 und 5 ist der juengste Teil davon.
   const vergangen = await getPastPlannedWorkouts(user.sub, shiftIsoDate(today, -21), shiftIsoDate(today, -1));
+  // EIN Pruef-Kontext fuer Seite, Nachtlauf und Chat (lib/planPruefKontext.ts):
+  // Soll je Kalenderwoche, Ausnahmen aus Struktur (Zyklus, Taper, Lager,
+  // Krankheit) statt aus dem Wortlaut des Phasen-Labels, Masters, Varianten.
+  const pruef = baueWochenKontext({
+    profile,
+    races,
+    heute: today,
+    vergangen,
+    aktivitaeten: einheiten,
+  });
   const befunde = pruefePlan(
     [...plan, ...roughPlan].map((p) => ({
       date: p.date,
@@ -213,33 +219,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       startTime: p.startTime,
     })),
     realitaet,
-    {
-      skelett,
-      ...kraftPruefKontext({ sport: profile.sport, level: profile.level, memberSince: profile.memberSince, birthYear: profile.birthYear, races, today }),
-      vorwoche: vergangen
-        .filter((w) => w.date >= shiftIsoDate(today, -7))
-        .map((w) => ({
-          date: w.date,
-          durationMin: w.durationMin,
-          sessionTyp: w.sessionTyp,
-          title: w.title,
-          detail: w.detail,
-          pinned: w.pinned,
-        })),
-      reizFenster: reizFenster(profile.weeklyGoalHours, profile.level, hartBudget(istBlockwoche(profile.memberSince, today, profile.level))),
-      masters: mastersPruefKontext({
-        alter: alterAus(profile.birthYear),
-        sport: profile.sport,
-        level: profile.level,
-        wochenstunden: profile.weeklyGoalHours,
-        memberSince: profile.memberSince,
-        vergangen,
-        heute: today,
-      }),
-      varianten: { level: profile.level },
-      wettkampfDaten: wettkampfDaten(races),
-      wechselGrund: (refresh.needed ? refresh.reason : null) ?? (/deload|taper|test|lager|regeneration/i.test(phase.label) ? phase.label : null),
-    },
+    pruef.kontext,
   );
   const warnungen = befunde.filter((b) => b.stufe === "warnung" || b.stufe === "fehler");
   if (warnungen.length > 0) console.log(`Plan-Sanity ${user.sub}: ${befundeZeile(warnungen)}`);

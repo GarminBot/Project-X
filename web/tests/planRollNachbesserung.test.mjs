@@ -75,16 +75,26 @@ test("die Nachbesserung meldet, was wirklich passiert ist", async (t) => {
 });
 
 test("der Roll-Lauf kennt den Grund fuer einen Volumenwechsel", async (t) => {
-  await t.test("wechselGrund geht an pruefePlan", () => {
-    assert.match(s, /wechselGrund: \/deload\|taper\|test\|lager\|regeneration\/i/, "wechselGrund fehlt wieder");
+  const seite = readFileSync(new URL("../app/plan/page.tsx", import.meta.url), "utf8");
+  const kontext = readFileSync(new URL("../lib/planPruefKontext.ts", import.meta.url), "utf8");
+  const muster = /deload\|taper\|test\|lager\|regeneration/;
+
+  await t.test("der Nachtlauf und /plan lesen DENSELBEN Pruef-Kontext", () => {
+    // Zwei verschiedene Fassungen waeren zwei verschiedene Urteile ueber dieselbe
+    // Woche — je nachdem, wer gerade fragt. Der Roll-Lauf uebergab einmal gar kein
+    // wechselGrund, /plan schon.
+    assert.match(s, /baueWochenKontext\(/, "der Nachtlauf baut sein Kontext-Objekt wieder selbst");
+    assert.match(seite, /baueWochenKontext\(/, "/plan baut sein Kontext-Objekt wieder selbst");
+    assert.match(s, /pruef\.kontext,/, "der Nachtlauf gibt den gemeinsamen Kontext nicht an pruefePlan");
   });
 
-  await t.test("und zwar mit demselben Ausdruck wie auf /plan", () => {
-    // Zwei verschiedene Muster waeren zwei verschiedene Urteile ueber dieselbe
-    // Woche — je nachdem, wer gerade fragt.
-    const seite = readFileSync(new URL("../app/plan/page.tsx", import.meta.url), "utf8");
-    const muster = /\/deload\|taper\|test\|lager\|regeneration\/i/;
-    assert.ok(muster.test(seite), "auf /plan steht ein anderes Muster");
+  await t.test("und der Grund kommt aus STRUKTUR, nicht aus dem Wortlaut des Phasen-Labels", () => {
+    // Audit 10.11.2026, P-1: das Label schreibt das Modell frei, und schon "Kraft-Retest"
+    // schaltete sechs Pruefungen fuer bis zu 21 Tage ab.
+    assert.match(kontext, /wechselGrund: gerade\?\.grund \?\? null/, "wechselGrund wird nicht mehr aus den Ausnahmen gerechnet");
+    for (const [name, text] of [["der Nachtlauf", s], ["/plan", seite], ["der Pruef-Kontext", kontext]]) {
+      assert.doesNotMatch(text, muster, name + ": schaltet Pruefungen wieder ueber den Wortlaut des Phasen-Labels");
+    }
   });
 
   await t.test("pruefePlan wertet es auch aus (die Begruendung)", () => {

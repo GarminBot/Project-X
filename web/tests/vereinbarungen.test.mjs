@@ -271,7 +271,7 @@ test("Neuaufbau: der zweite Versuch zaehlt nur, was wirklich geschrieben wuerde"
 test("Verdrahtung: Neuaufbau und Nachtlauf haengen die Vereinbarungen ans Kontextende", () => {
   const ohneKommentare = (s) => s.split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n");
   const plan = ohneKommentare(readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8"));
-  assert.match(plan, /gelaendeGrenzen \+\s*vereinbarungenAuftrag\(profile\.trainingSkeleton, planDaten, planLevel, \{ ohnePaar: wettkampfDaten\(races\) \}\);/, "Neuaufbau: der Block steht als letzter am Kontext");
+  assert.match(plan, /gelaendeGrenzen \+\s*vereinbarungenAuftrag\(profile\.trainingSkeleton, planDaten, planLevel, \{ ohnePaar: wettkampfDaten\(races\) \}\) \+\s*wochenAuftrag;/, "Neuaufbau: die Vereinbarungen stehen am Kontextende, nur der Wochenvertrag folgt");
   assert.match(plan, /generatePlanFromKnowledge\(\s*context \+ korrektur,\s*today,\s*budgetEndetUm \? budgetEndetUm - SCHREIBRESERVE_MS : undefined,/, "Neuaufbau: der zweite Versuch bekommt den Befund und laesst Zeit zum Schreiben");
   const roll = ohneKommentare(readFileSync(new URL("../lib/planRoll.ts", import.meta.url), "utf8"));
   assert.match(roll, /vereinbarungenAuftrag\(profile\.trainingSkeleton, ziele, level, \{ ohnePaar: wettkampfDaten\(races\) \}\)/, "Nachtlauf: nur die angeforderten Tage");

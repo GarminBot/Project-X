@@ -8,7 +8,7 @@ import { ansatzZeile, stilFuer } from "./coachStil";
 import { ESSEN_HINWEISE_STANDARD, essenHinweiseText, loeseEssenHinweise } from "./essensvorschlag";
 import { bilanzHinweis, wirksameTagesMahlzeiten } from "./mahlzeitenBilanz";
 import { formatPace, groupLikelyDuplicateActivities, mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
-import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type Level, type Sport, type TaperPhase } from "./framework";
+import { buildFrameworkContext, computeTaper, istSport, istTaper, levelLabel, sportLabel, taperAnkerRennen, type Level, type Race, type Sport, type TaperPhase } from "./framework";
 import { HOEHE_LAGER_AB_TAGE, istMxEinheit, istVorbereitungstyp } from "./mx";
 import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } from "./mehrsport";
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
@@ -31,7 +31,7 @@ import { renderEinheitUrteil, renderRunden, renderZonenZeile } from "./garminAct
 import { istBlockwoche, lagerLage, rampUrteil, testLage, wochenSeit, zyklusLage } from "./zyklus";
 import { istSprintPivotSport, kraftphase, type KraftLage } from "./kraftphase";
 import { plyoBlock, plyoLage, plyoRahmen } from "./plyometrie";
-import { mastersPruefKontext, mastersRahmen, vo2maxStand } from "./masters";
+import { mastersRahmen, vo2maxStand } from "./masters";
 import { hasStrengthSlot } from "./framework";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
@@ -74,9 +74,11 @@ import { dauerText } from "./zeitformat";
 import { sichtbareSchwellen } from "./thresholds";
 import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
-import { hartBudget, normalisiereSkelett, renderSkelett, skelettAbgleich } from "./skeleton";
-import { pruefePlan } from "./planSanity";
-import { reizFenster, QUALITAET_SESSION_TYPEN } from "./intensitaet";
+import { renderSkelett, skelettAbgleich } from "./skeleton";
+import { pruefePlan, wochenBilanzenFuer } from "./planSanity";
+import { baueWochenKontext } from "./planPruefKontext";
+import { bilanzBlock } from "./wochenvertrag";
+import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { berechneTrainingsRealitaet, renderTrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeChecklist, renderChecklist } from "./planChecklist";
 import { activityLoad, computeAcwr, computeInjuryRisk, computeLoadSeries, computeRampRate, lastZeilenWarnung } from "./trainingLoad";
@@ -1306,54 +1308,51 @@ export function planBefundeFluechtig(
   profile: { level?: string | null; weeklyGoalHours?: number | null; memberSince?: Date; trainingSkeleton?: unknown },
   /** R-66/R-67/R-68: Kraftphase und Alter fuer Check 7 und 8 — der Aufrufer hat sie schon gerechnet. */
   kraft?: { sport: Sport; lage: KraftLage; alter: number | null } | null,
+  /**
+   * Was der Aufrufer ohnehin hat und die Ausnahmen der Woche braucht: Wettkaempfe
+   * und Lager (Taper, Lagerwoche) sowie ob heute Krankheitszeichen vorliegen.
+   * Ohne sie gelten keine Ausnahmen — wie bisher im Chat.
+   */
+  woche?: { races?: Race[]; krank?: boolean } | null,
 ): string {
   if (plan.length === 0) return "";
   const heute = todayIsoZurich();
+  const planZeilen = plan.map((p) => ({
+    date: p.date,
+    title: p.title,
+    detail: p.detail,
+    durationMin: p.durationMin,
+    sessionTyp: p.sessionTyp,
+    watchSport: p.watchSport,
+    pinned: p.pinned,
+    slot: p.slot,
+    startTime: p.startTime,
+  }));
   let befunde: ReturnType<typeof pruefePlan>;
+  let bilanzen: ReturnType<typeof wochenBilanzenFuer>;
+  let pruef: ReturnType<typeof baueWochenKontext>;
   try {
-    befunde = pruefePlan(
-      plan.map((p) => ({
-        date: p.date,
-        title: p.title,
-        detail: p.detail,
-        durationMin: p.durationMin,
-        sessionTyp: p.sessionTyp,
-        watchSport: p.watchSport,
-        pinned: p.pinned,
-        slot: p.slot,
-        startTime: p.startTime,
-      })),
-      berechneTrainingsRealitaet(einheiten, schwellen, heute),
-      {
-        skelett: normalisiereSkelett(profile.trainingSkeleton),
-        ...(kraft
-          ? {
-              sport: kraft.sport,
-              kraftphase: kraft.lage.phase,
-              plyo: plyoRahmen({ level: (profile.level ?? "amateur") as Level, alter: kraft.alter }),
-              // Check 10 (R-83): im Chat ohne vergangene Planzeilen — die
-              // Abstaende werden geprueft, die VO2max-Pflicht nicht.
-              masters: mastersPruefKontext({
-                alter: kraft.alter,
-                sport: kraft.sport,
-                level: (profile.level ?? "amateur") as Level,
-                wochenstunden: profile.weeklyGoalHours,
-                memberSince: profile.memberSince,
-                heute,
-              }),
-            }
-          : {}),
-        // Check 11 (R-84): welche Session-Varianten das Level erlaubt.
-        varianten: { level: (profile.level ?? "amateur") as Level },
-        reizFenster: profile.memberSince
-          ? reizFenster(
-              profile.weeklyGoalHours,
-              (profile.level ?? "amateur") as Level,
-              hartBudget(istBlockwoche(profile.memberSince, heute, (profile.level ?? "amateur") as Level)),
-            )
-          : null,
+    // EIN Pruef-Kontext fuer Chat, Seite und Nachtlauf (lib/planPruefKontext.ts).
+    // Der Chat laedt keine vergangenen Planzeilen; die erledigte Kraft kommt aus
+    // den Aktivitaeten, damit eine Einheit vom Dienstag am Donnerstag nicht fehlt.
+    pruef = baueWochenKontext({
+      profile: {
+        sport: kraft?.sport ?? null,
+        level: (profile.level ?? "amateur") as Level,
+        memberSince: profile.memberSince,
+        birthYear: null,
+        weeklyGoalHours: profile.weeklyGoalHours,
+        trainingSkeleton: profile.trainingSkeleton,
       },
-    );
+      races: woche?.races ?? [],
+      heute,
+      aktivitaeten: einheiten,
+      krank: woche?.krank,
+      kraftLage: kraft?.lage,
+      alter: kraft?.alter ?? null,
+    });
+    befunde = pruefePlan(planZeilen, berechneTrainingsRealitaet(einheiten, schwellen, heute), pruef.kontext);
+    bilanzen = wochenBilanzenFuer(planZeilen, pruef.kontext);
   } catch (err) {
     // Ein Befund ist ein Zusatz, kein Kontext-Kern: faellt die Rechnung aus,
     // laeuft das Gespraech ohne sie weiter statt gar nicht.
@@ -1361,14 +1360,22 @@ export function planBefundeFluechtig(
     return "";
   }
 
-  const zeigen = befunde.filter((b) => b.art !== "tonalitaet" && b.art !== "kontinuitaet");
-  if (zeigen.length === 0) return "";
+  // Die Wochen-Befunde (Kraft) stehen als Bilanz mit einer Handlungsanweisung —
+  // "frag nach, bevor du etwas aenderst" waere hier ein Auftrag, NICHT zu handeln.
+  // Am 10.11.2026 fehlte Fynn die Kraft in drei von fuenf Wochen, und der Coach
+  // wusste es, sobald man ihn fragte.
+  const fehlendeKraft = bilanzen.filter((b) => b.sonntag >= heute && b.vergangenesBekannt && b.kraft && !b.kraft.ausgenommen && b.kraft.ist < b.kraft.soll);
+  const bilanz = fehlendeKraft.length > 0 ? `\n\n${bilanzBlock(fehlendeKraft, heute)}` : "";
+
+  const zeigen = befunde.filter((b) => b.woche == null && b.art !== "tonalitaet" && b.art !== "kontinuitaet");
+  if (zeigen.length === 0) return bilanz;
   return (
     `\n\n## Auffälligkeiten im aktuellen Plan\n` +
     zeigen.map((b) => `- [${b.stufe}] ${b.datum ? `${b.datum}: ` : ""}${b.text}`).join("\n") +
     `\nGerechnet aus seinen tatsächlichen Einheiten der letzten Wochen, nicht vom Modell geschätzt. ` +
-    `Das sind Hinweise, keine Urteile: eine bewusste Steigerung, ein Wiedereinstieg oder eine Absprache können ` +
-    `genauso aussehen. Sprich einen an, wenn er zur Frage passt, und frag nach, bevor du deswegen etwas änderst.`
+    `Das sind Hinweise, keine Urteile: eine bewusste Steigerung oder eine Absprache können ` +
+    `genauso aussehen. Sprich einen an, wenn er zur Frage passt, und frag nach, bevor du deswegen etwas änderst.` +
+    bilanz
   );
 }
 
@@ -2925,7 +2932,15 @@ export function buildAthleteContext(params: {
     params.fluechtigOut.text =
       `${heuteMorgenText}\n\n${geplantText}\n\n` +
       ernaehrungText +
-      planBefundeFluechtig(plan, einheiten, schwellen, profile, { sport: profile.sport, lage: kraftLage, alter: alterJahre });
+      planBefundeFluechtig(
+        plan,
+        einheiten,
+        schwellen,
+        profile,
+        { sport: profile.sport, lage: kraftLage, alter: alterJahre },
+        // Taper, Lagerwoche und Krankheit machen eine Woche zur Ausnahme (lib/planPruefKontext.ts).
+        { races: races.map((r) => ({ ...r, priority: r.priority as "A" | "B" | "C" })) as Race[], krank: krankheit.lage !== "keine" },
+      );
   }
 
   // 6.4: Flaschenhals — Plan eingehalten, Werte stagnieren trotzdem. Der

@@ -30,6 +30,7 @@ import {
   type SkelettAusschluss,
   type SkelettEintrag,
   type SkelettRolle,
+  type SkelettWochenregel,
   type StreichEintrag,
   type TrainingSkeleton,
   type Wochentag,
@@ -169,6 +170,43 @@ export function skelettEintragAus(r: unknown): SkelettEintrag | null {
   return eintrag;
 }
 
+/** Hoechstwert einer vereinbarten Wochenzahl — dieselbe Grenze wie lib/wochenvertrag.ts WOCHENREGEL_MAX. */
+const WOCHENREGEL_MAX = 5;
+
+/**
+ * Vereinbarte Wochenzahlen: je Art hoechstens eine, die juengste gewinnt (der
+ * Coach ersetzt, haengt nicht an). Abgelaufene (bis vor heute) fallen beim
+ * Schreiben weg — sie haben ohnehin keine Wirkung mehr und sollen das JSON nicht
+ * fuellen. Eine Regel ohne gueltige Zahl ist keine Regel.
+ */
+function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
+  const heute = new Date().toISOString().slice(0, 10);
+  const je = new Map<SkelettWochenregel["typ"], SkelettWochenregel>();
+  for (const r of Array.isArray(roh) ? roh : []) {
+    if (!r || typeof r !== "object") continue;
+    const w = r as Record<string, unknown>;
+    if (w.typ !== "kraft" && w.typ !== "qualitaet") continue;
+    const regel: SkelettWochenregel = { typ: w.typ };
+    let gueltig = true;
+    for (const k of ["min", "max"] as const) {
+      if (w[k] === undefined || w[k] === null) continue;
+      const n = Math.round(Number(w[k]));
+      if (!Number.isFinite(n) || n < 0 || n > WOCHENREGEL_MAX) gueltig = false;
+      else regel[k] = n;
+    }
+    if (!gueltig || (regel.min === undefined && regel.max === undefined)) continue;
+    // Das Maximum liegt nie unter dem Minimum.
+    if (regel.min !== undefined && regel.max !== undefined && regel.max < regel.min) regel.max = regel.min;
+    if (typeof w.bis === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.bis)) {
+      if (w.bis < heute) continue;
+      regel.bis = w.bis;
+    }
+    if (typeof w.grund === "string" && w.grund.trim()) regel.grund = w.grund.trim().slice(0, 120);
+    je.set(regel.typ, regel);
+  }
+  return [...je.values()];
+}
+
 export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
   if (!roh || typeof roh !== "object") return null;
   const o = roh as Record<string, unknown>;
@@ -289,10 +327,14 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
   ausfaelle.sort((x, y) => (x.datum < y.datum ? 1 : x.datum > y.datum ? -1 : 0));
   ausfaelle.splice(MAX_AUSFAELLE);
 
-  if (eintraege.length === 0 && ausschluesse.length === 0) return null;
+  const wochenregeln = wochenregelnAus(o.wochenregeln);
+  // Ein Skelett aus NUR einer Wochenzahl ist ebenso gueltig ("mindestens zwei
+  // Qualitaetsreize pro Woche" sagt nichts ueber einen Wochentag).
+  if (eintraege.length === 0 && ausschluesse.length === 0 && wochenregeln.length === 0) return null;
   return {
     eintraege,
     ...(ausschluesse.length > 0 ? { ausschluesse } : {}),
+    ...(wochenregeln.length > 0 ? { wochenregeln } : {}),
     ...(ausfaelle.length > 0 ? { ausfaelle } : {}),
     ...(streichreihenfolge.length > 0 ? { streichreihenfolge } : {}),
     gesetztAm: typeof o.gesetztAm === "string" && o.gesetztAm ? o.gesetztAm : new Date().toISOString(),
@@ -333,6 +375,10 @@ export function mergeSkelett(
     streichreihenfolgeAufheben?: boolean;
     /** R-61: diesen Eintraegen die Anker-Markierung nehmen. */
     ankerAufheben?: StreichEintrag[];
+    /** Wochenzahlen setzen: je Art ersetzt die neue die alte (Teil-Aenderung ueber die Arten hinweg). */
+    wochenregeln?: SkelettWochenregel[];
+    /** Wochenzahlen aufheben: dieser Art wird die vereinbarte Zahl genommen, es gelten wieder die Standardwerte. */
+    wochenregelnAufheben?: SkelettWochenregel["typ"][];
   } = {},
 ): TrainingSkeleton | null {
   const schluessel = (t: string, s?: string) => `${t}|${s ?? "-"}`;
@@ -390,6 +436,8 @@ export function mergeSkelett(
     // abgesagte Training mit der naechsten Skelett-Aenderung zurueck).
     ausfaelle: alt?.ausfaelle ?? [],
     streichreihenfolge: meta.streichreihenfolgeAufheben ? [] : (meta.streichreihenfolge ?? alt?.streichreihenfolge ?? []),
+    // Die neuen nach den alten: die Normalisierung behaelt je Art die juengste.
+    wochenregeln: [...(alt?.wochenregeln ?? []).filter((r) => !(meta.wochenregelnAufheben ?? []).includes(r.typ)), ...(meta.wochenregeln ?? [])],
     gesetztAm: new Date().toISOString(),
     quelle: meta.quelle ?? alt?.quelle ?? "chat",
     ...(meta.wortlaut ?? alt?.wortlaut ? { wortlaut: meta.wortlaut ?? alt?.wortlaut } : {}),
@@ -727,17 +775,6 @@ export function pruefeVereinbarungen(
  */
 export function wettkampfDaten(races: { date: string; kind?: string | null }[]): Set<string> {
   return new Set(races.filter((r) => (r.kind ?? "wettkampf") === "wettkampf").map((r) => r.date));
-}
-
-/**
- * Begruendet die Phase, dass ein vereinbartes Paar heute nur eine Einheit
- * traegt? Dieselbe Liste wie der wechselGrund der Kontinuitaets-Pruefung
- * (lib/planRoll.ts, app/plan/page.tsx): im Taper oder Deload ist weniger die
- * Absicht, kein Vergessen — dort loest das fehlende Paar keinen bezahlten
- * zweiten Versuch aus. Auf /plan bleibt es eine Warnung.
- */
-export function phaseBegruendetWeniger(label: string | null | undefined): boolean {
-  return /deload|taper|test|lager|regeneration/i.test(label ?? "");
 }
 
 /** Das vereinbarte am/pm-Paar an diesem Datum — leer, wenn eine Haelfte ausfaellt oder es keins gibt. */

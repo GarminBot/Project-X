@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pruefePlan } from "../lib/planSanity.ts";
 import { kraftPruefKontext, kraftLageAus } from "../lib/kraftKontext.ts";
+import { KRAFT_SOLL, ausnahme, wochen } from "./wochenHelfer.mjs";
 
 const OHNE_HISTORIE = {
   tage: 0,
@@ -31,24 +32,68 @@ const PLYO = { maxStufe: 3, wechselNachWochen: 2, hinweis: null };
 
 const kraftBefunde = (plan, ctx) => pruefePlan(plan, OHNE_HISTORIE, ctx).filter((b) => b.art === "kraft");
 
-test("R-66: kraftlose Woche in der Wettkampfphase ist eine WARNUNG, sonst ein Hinweis", () => {
-  const erhalt = kraftBefunde(woche(RUHE), { sport: "laufsport", kraftphase: "erhalt" });
+const mitKraft = (extra = {}) => ({ sport: "laufsport", wochen: wochen({ kraft: KRAFT_SOLL, ...extra }) });
+
+test("R-66/R-68: eine AUSGEPLANTE kraftlose Woche ist eine WARNUNG — in der Wettkampfphase mit der Erhaltungsdosis im Text", () => {
+  const erhalt = kraftBefunde(woche(RUHE), { ...mitKraft(), kraftphase: "erhalt" });
   assert.equal(erhalt.length, 1);
   assert.equal(erhalt[0].stufe, "warnung");
   assert.match(erhalt[0].text, /Erhaltungsdosis/);
   assert.match(erhalt[0].text, /R-66/);
 
-  const aufbau = kraftBefunde(woche(RUHE), { sport: "laufsport", kraftphase: "maximalkraft" });
+  // Frueher ein Hinweis auf einer eingeklappten Seite, den kein Pfad las (Audit 10.11.2026, K-2).
+  const aufbau = kraftBefunde(woche(RUHE), { ...mitKraft(), kraftphase: "maximalkraft" });
   assert.equal(aufbau.length, 1);
-  assert.equal(aufbau[0].stufe, "hinweis");
+  assert.equal(aufbau[0].stufe, "warnung");
+  assert.match(aufbau[0].text, /Kraft nie auf null/);
+  assert.equal(aufbau[0].woche, "2026-08-17", "der Befund nennt seine Kalenderwoche (Montag)");
+  assert.ok(Array.isArray(aufbau[0].behebbar));
 });
 
-test("R-66: der Taper ist KEINE Ausnahme, Krankheit und Wiedereinstieg schon", () => {
-  // Der Taper senkt den Umfang, nicht die Einheit — ein Wechselgrund "Taper"
-  // schaltet den Check NICHT ab.
-  assert.equal(kraftBefunde(woche(RUHE), { sport: "laufsport", kraftphase: "erhalt", wechselGrund: "Taper vor dem A-Wettkampf" }).length, 1);
-  assert.equal(kraftBefunde(woche(RUHE), { sport: "laufsport", kraftphase: "erhalt", wechselGrund: "krank, Infekt" }).length, 0);
-  assert.equal(kraftBefunde(woche(RUHE), { sport: "laufsport", kraftphase: "erhalt", wechselGrund: "Wiedereinstieg nach Pause" }).length, 0);
+test("R-66: Taper, Deload und Wiedereinstieg sind KEINE Kraft-Ausnahme, Krankheit und Lager schon", () => {
+  // Der Taper senkt den Umfang, nicht die Einheit — die Ausnahme des Taper hebt nur
+  // das Qualitaetsfenster auf (lib/planPruefKontext.ts), nie die Kraft.
+  const ohne = (...a) => kraftBefunde(woche(RUHE), { ...mitKraft({ ausnahmen: a }), kraftphase: "erhalt" }).length;
+  assert.equal(ohne(ausnahme("taper", "Taper vor dem A-Wettkampf", ["qualitaet"])), 1);
+  assert.equal(ohne(ausnahme("deload", "Entlastungswoche", ["qualitaet"])), 1);
+  // Kraft IST Teil des Wiedereinstiegs (anatomische Anpassung, 8.5 und 11) — kein Grund, sie zu streichen.
+  assert.equal(ohne(ausnahme("wiedereinstieg", "gerechneter Wiedereinstieg", ["qualitaet"])), 1);
+  assert.equal(ohne(ausnahme("krank", "Krankheitszeichen")), 0);
+  assert.equal(ohne(ausnahme("lager", "Trainingslager")), 0);
+});
+
+test("eine angebrochene oder unvollstaendige Woche meldet nur einen HINWEIS — und eine Woche ohne Wissen ueber das Vergangene gar nichts", () => {
+  const halb = woche(RUHE).slice(0, 4); // Mo-Do, Fr-So noch nicht geplant
+  const b = kraftBefunde(halb, { ...mitKraft(), kraftphase: "maximalkraft" });
+  assert.equal(b.length, 1);
+  assert.equal(b[0].stufe, "hinweis", "der Nachtlauf holt den Rest der Woche noch");
+  // Heute ist Mittwoch: Mo und Di liegen hinter uns. Ohne vergangene Zeilen und ohne
+  // Aktivitaeten wuesste niemand, ob die Kraft am Montag stattfand.
+  const mittwoch = woche(RUHE).filter((t) => t.date >= "2026-08-19");
+  assert.equal(kraftBefunde(mittwoch, { ...mitKraft({ heute: "2026-08-19" }), kraftphase: "maximalkraft" }).length, 0);
+  // Mit der aufgezeichneten Kraft vom Dienstag ist die Woche erfuellt.
+  assert.equal(
+    kraftBefunde(mittwoch, { ...mitKraft({ heute: "2026-08-19", kraftErledigt: new Set(["2026-08-18"]) }), kraftphase: "maximalkraft" }).length,
+    0,
+  );
+  // Ohne Kraft am Dienstag: dann fehlt sie.
+  assert.equal(
+    kraftBefunde(mittwoch, { ...mitKraft({ heute: "2026-08-19", kraftErledigt: new Set() }), kraftphase: "maximalkraft" }).length,
+    1,
+  );
+});
+
+test("die Woche zaehlt Montag bis Sonntag, nicht die ersten sieben Plantage", () => {
+  // Zwei Wochen: Mo-So ohne Kraft (Do 20.08.), dann die Folgewoche MIT Kraft am Mo 24.08.
+  // Ueber die ersten sieben Tage ab Mi 19.08. gerechnet stuende die Kraft vom Montag darin
+  // — pro Kalenderwoche fehlt sie in der ersten trotzdem.
+  const w1 = woche(RUHE);
+  const w2 = [
+    { date: "2026-08-24", title: "Kraft", detail: "Kniebeuge", durationMin: 45, sessionTyp: "kraft" },
+    ...["25", "26", "27", "28", "29", "30"].map((d) => ({ date: `2026-08-${d}`, title: "Grundlage", detail: "", durationMin: 60, sessionTyp: "z1z2" })),
+  ];
+  const b = kraftBefunde([...w1, ...w2], { ...mitKraft(), kraftphase: "maximalkraft" });
+  assert.deepEqual(b.map((x) => x.woche), ["2026-08-17"]);
 });
 
 test("R-66: mit Krafteinheit kein Befund; ohne Sportart im Kontext laeuft der Check nicht", () => {

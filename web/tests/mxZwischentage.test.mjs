@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { mxDowngrade } from "../lib/mx.ts";
 import { gateText } from "../lib/gating.ts";
 import { pruefePlan } from "../lib/planSanity.ts";
+import { wochen } from "./wochenHelfer.mjs";
 import { generateWeekPlan } from "../lib/planner.ts";
 import { buildFrameworkContext } from "../lib/framework.ts";
 
@@ -100,7 +101,7 @@ test("hatSupport zaehlt nur Qualitaetsanteile — die echte Woche hat keinen", a
 });
 
 test("16.4.4 Punkt 2: MX belegt das Kontingent planmaessig", async (t) => {
-  const ctx = { reizFenster: { min: 1, max: 1 } };
+  const ctx = { wochen: wochen({ qualitaet: { min: 1, max: 1 } }) };
 
   await t.test("die echte Woche: die Zahl bleibt, die Konsequenz ist die richtige", () => {
     const b = pruefePlan(ECHTE_WOCHE, LEERE_REALITAET, ctx).filter((x) => x.art === "intensitaet");
@@ -153,7 +154,7 @@ test("16.4.4 Punkt 2: MX belegt das Kontingent planmaessig", async (t) => {
     const b = pruefePlan(lauf, LEERE_REALITAET, ctx).filter((x) => x.art === "intensitaet");
     assert.equal(b.length, 1);
     assert.equal(b[0].stufe, "warnung");
-    assert.match(b[0].text, /2 harte Einheiten, die Zyklus-Woche trägt 1/);
+    assert.match(b[0].text, /2 harte Einheiten, vorgesehen sind hoechstens 1/);
   });
 });
 

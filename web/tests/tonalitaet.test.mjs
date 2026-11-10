@@ -340,16 +340,20 @@ test("beide Aufrufer reichen den Text durch", async (t) => {
     ["/plan", "../app/plan/page.tsx"],
     ["die taegliche Rollplanung", "../lib/planRoll.ts"],
   ]) {
-    await t.test(`${name}: die Vorwoche`, () => {
-      const s = lies(pfad);
-      const i = s.indexOf("vorwoche");
-      assert.ok(i > 0, `${pfad}: kein vorwoche`);
-      const block = s.slice(i, i + 700);
-      for (const feld of ["detail", "pinned"]) {
-        assert.match(block, new RegExp(`${feld}:`), `${pfad}: ${feld} fehlt in vorwoche`);
-      }
+    await t.test(`${name}: die vergangenen Planzeilen gehen in den Kontext`, () => {
+      assert.match(lies(pfad), /baueWochenKontext\(\{[\s\S]{0,700}vergangen/, pfad + ": keine vergangenen Planzeilen");
     });
   }
+
+  await t.test("und der Kontext reicht sie als vorwoche MIT Text und Pin durch", () => {
+    const s = lies("../lib/planPruefKontext.ts");
+    const i = s.indexOf("vorwoche:");
+    assert.ok(i > 0, "kein vorwoche im gemeinsamen Kontext");
+    const block = s.slice(i, i + 700);
+    for (const feld of ["title", "detail", "pinned"]) {
+      assert.match(block, new RegExp(feld + ":"), feld + " fehlt in vorwoche");
+    }
+  });
 
   await t.test("und BEIDE Seiten tragen pinned", () => {
     // Die Ausnahme wirkte zuerst nur halb: `PruefbarerTag` hatte gar kein

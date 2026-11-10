@@ -1069,6 +1069,26 @@ export type SkelettAusfall = {
   grund?: string;
 };
 
+/**
+ * Eine vereinbarte WOCHENZAHL ("zwei Qualitaetsreize pro Woche", "mindestens
+ * zwei Krafteinheiten", "diese Woche keine Kraft"). Die Skelett-Arten kennen
+ * Wochentage, keine Wochen — eine Zahl pro Kalenderwoche war nur als Satz im
+ * Gedaechtnis ausdrueckbar, und ein Satz im Gedaechtnis ist eine Bitte (siehe
+ * lib/wochenvertrag.ts). Im JSONB des Skeletts, also ohne Migration.
+ *
+ * Ohne Regel gelten die Standardwerte je Sportart, Level und Zyklus; eine Regel
+ * ersetzt sie. "bis" befristet sie (bis und mit diesem Tag) — "diese Woche keine
+ * Kraft" vergisst sich damit von selbst.
+ */
+export type SkelettWochenregel = {
+  typ: "kraft" | "qualitaet";
+  min?: number;
+  max?: number;
+  /** Gilt bis und mit diesem Tag (ISO). Ohne Angabe dauerhaft. */
+  bis?: string;
+  grund?: string;
+};
+
 export type TrainingSkeleton = {
   eintraege: SkelettEintrag[];
   /** Einmalige Ausfaelle fester Termine (siehe SkelettAusfall). Optional lesen. */
@@ -1081,6 +1101,8 @@ export type TrainingSkeleton = {
    * Tagesentscheidung. Anker und fixe Termine stehen nie darin.
    */
   streichreihenfolge?: StreichEintrag[];
+  /** Vereinbarte Wochenzahlen (Kraft, Qualitaetsreize) — siehe SkelettWochenregel. Optional lesen. */
+  wochenregeln?: SkelettWochenregel[];
   /** ISO-Zeitstempel. Belegt "gilt seit" und treibt planRefreshNeed. */
   gesetztAm: string;
   quelle: "chat" | "profil";

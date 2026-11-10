@@ -1,0 +1,148 @@
+// Der gemeinsame Pruef-Kontext (lib/planPruefKontext.ts): EIN Soll je Kalenderwoche
+// fuer /plan, den Nachtlauf und den Chat — mit Ausnahmen aus STRUKTUR.
+//
+// Anlass (Audit 10.11.2026, P-1): drei Aufrufer bauten dasselbe Objekt nach, und der
+// wechselGrund kam aus dem Wortlaut des Phasen-Labels, das das Modell frei schreibt.
+// Schon "Kraft-Retest" schaltete sechs Pruefungen fuer bis zu 21 Tage ab.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { ausnahmenAus, baueWochenKontext, kraftSollFuer } from "../lib/planPruefKontext.ts";
+import { istBlockwoche } from "../lib/zyklus.ts";
+import { shiftIsoDate } from "../lib/time.ts";
+
+const MEMBER = new Date("2026-01-05T00:00:00Z"); // ein Montag
+const PROFIL = (o = {}) => ({ sport: "laufsport", level: "amateur", memberSince: MEMBER, birthYear: 1990, weeklyGoalHours: 8.5, trainingSkeleton: null, ...o });
+const baue = (o = {}) => baueWochenKontext({ profile: PROFIL(o.profile), races: o.races ?? [], heute: o.heute ?? "2026-11-16", aktivitaeten: o.aktivitaeten ?? [], ...o.rest });
+
+test("die Kraft-Untergrenze gilt fuer dieselben Sportarten wie der bisherige Check 7", () => {
+  for (const sport of ["laufsport", "radsport", "triathlon", "mtb", "ski", "fussball", "hyrox", "mx"]) {
+    assert.deepEqual({ min: kraftSollFuer(sport, "maximalkraft").min, ziel: kraftSollFuer(sport, "maximalkraft").ziel }, { min: 1, ziel: 2 }, sport);
+  }
+  assert.equal(kraftSollFuer("fitness", "maximalkraft"), null, "Fitness: Kraft IST die Sportart");
+  assert.equal(kraftSollFuer(null, "maximalkraft"), null);
+  const erhalt = kraftSollFuer("laufsport", "erhalt");
+  assert.equal(erhalt.ziel, 1, "in der Wettkampfphase reicht die Erhaltungsdosis");
+  assert.match(erhalt.grund, /R-66/);
+});
+
+test("Ausnahmen kommen aus Struktur: Deload und Testwoche aus dem Zyklus", () => {
+  // memberSince 05.01.2026: Woche 12 (Index 11) ist die Deload-Woche (Amateur: 12er-Periode), Montag 23.03.2026.
+  const a = ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [], heute: "2026-03-23" });
+  const deload = a.find((x) => x.art === "deload");
+  assert.equal(deload.von, "2026-03-23");
+  assert.equal(deload.bis, "2026-03-29");
+  assert.deepEqual([...deload.gilt], ["qualitaet"], "R-66: die Kraft bleibt auch im Deload");
+  // Der Feldtest alle 5 Wochen (Amateur): Index 14 => Montag 13.04.2026.
+  const t = ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [], heute: "2026-04-13" });
+  assert.ok(t.find((x) => x.art === "test" && x.von === "2026-04-13"));
+  // Eine normale Woche hat keine Ausnahme.
+  assert.deepEqual(ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [], heute: "2026-02-09" }), []);
+});
+
+test("Ausnahmen: Taper, Wettkampfwoche und Lager", () => {
+  const rennen = { name: "Greifenseelauf", date: "2026-11-29", priority: "A", kind: "wettkampf" };
+  const a = ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [rennen], heute: "2026-11-16" });
+  assert.ok(a.some((x) => x.art === "taper" && x.von === "2026-11-16" && /Greifenseelauf/.test(x.grund)), "A-Rennen in 13 Tagen: die Woche liegt im Taper-Fenster");
+  const taper = a.find((x) => x.art === "taper");
+  assert.deepEqual([...taper.gilt], ["qualitaet"], "Taper hebt nur das Qualitaetsfenster auf");
+  const wettkampf = ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [rennen], heute: "2026-11-23" }).find((x) => x.art === "wettkampf");
+  assert.equal(wettkampf.von, "2026-11-23");
+  assert.deepEqual([...wettkampf.gilt], ["qualitaet"]);
+
+  const lager = { name: "Mallorca", date: "2026-11-17", endDate: "2026-11-21", priority: "C", kind: "trainingslager" };
+  const l = ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [lager], heute: "2026-11-16" });
+  assert.deepEqual([...l.find((x) => x.art === "lager" && /Mallorca/.test(x.grund)).gilt].sort(), ["kraft", "qualitaet"]);
+  // Die Woche DANACH ist die Abklingwoche: Qualitaet entfaellt, Kraft nicht.
+  const danach = ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [lager], heute: "2026-11-23" }).find((x) => x.art === "lager");
+  assert.match(danach.grund, /Abkling/);
+  assert.deepEqual([...danach.gilt], ["qualitaet"]);
+});
+
+test("Ausnahmen: Krankheit gilt fuer die laufende Woche, der Wiedereinstieg nur fuers Qualitaetsfenster", () => {
+  const k = ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [], heute: "2026-11-18", krank: true }).find((x) => x.art === "krank");
+  assert.equal(k.von, "2026-11-18");
+  assert.equal(k.bis, "2026-11-22");
+  assert.deepEqual([...k.gilt].sort(), ["kraft", "qualitaet"]);
+  const w = ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [], heute: "2026-11-18", wiedereinstiegBis: "2026-12-01" }).find((x) => x.art === "wiedereinstieg");
+  assert.equal(w.bis, "2026-12-01");
+  assert.deepEqual([...w.gilt], ["qualitaet"], "Kraft ist Teil des Wiedereinstiegs, kein Grund, sie zu streichen");
+  // Ein Wiedereinstieg, der gestern endete, ist keine Ausnahme mehr.
+  assert.equal(ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [], heute: "2026-11-18", wiedereinstiegBis: "2026-11-17" }).some((x) => x.art === "wiedereinstieg"), false);
+});
+
+test("das Soll wird je WOCHE gerechnet — Blockwoche, und R-83 fuer Masters (Audit F7)", () => {
+  // Eine Woche, die kein Block ist, und eine, die einer ist.
+  let lit = null;
+  let block = null;
+  for (let i = 0; i < 12 && (!lit || !block); i++) {
+    const m = shiftIsoDate("2026-02-09", i * 7);
+    if (istBlockwoche(MEMBER, m, "amateur")) block ??= m;
+    else lit ??= m;
+  }
+  const nichtMasters = baue({ profile: { birthYear: 1990 } });
+  const masters = baue({ profile: { birthYear: 1974 } }); // 52 Jahre
+  const sollLit = (k) => k.soll(lit, shiftIsoDate(lit, 6)).qualitaet;
+  const sollBlock = (k) => k.soll(block, shiftIsoDate(block, 6)).qualitaet;
+  assert.deepEqual(sollLit(nichtMasters), { min: 1, max: 1 });
+  assert.deepEqual(sollLit(masters), { min: 1, max: 2 }, "Ceiling 1-2/Woche: zwei harte Tage in einer LIT-Woche sind erlaubt");
+  assert.equal(sollBlock(nichtMasters).max, 3);
+  assert.equal(sollBlock(masters).max, 3);
+  // Erichs Zusage vom 10.11. war damit nie ein Verstoss.
+  assert.equal(masters.soll(lit, shiftIsoDate(lit, 6)).kraft.min, 1);
+});
+
+test("vor dem Beitritt und ohne Beitrittsdatum wird nichts verlangt", () => {
+  const frueh = baue({ profile: { memberSince: new Date("2026-11-20T00:00:00Z") } });
+  assert.equal(frueh.soll("2026-11-09", "2026-11-15").kraft, null, "diese Woche lag vor der Anmeldung");
+  assert.ok(frueh.soll("2026-11-16", "2026-11-22").kraft, "die Anmeldewoche zaehlt");
+  const ohne = baue({ profile: { memberSince: null } });
+  assert.equal(ohne.soll("2026-11-16", "2026-11-22").qualitaet, null);
+});
+
+test("vereinbarte Wochenzahlen im Skelett gewinnen gegen die Standardwerte", () => {
+  const skelett = { eintraege: [{ tag: "Mo", rolle: "ruhe" }], wochenregeln: [{ typ: "qualitaet", min: 2, max: 2 }, { typ: "kraft", min: 2 }], gesetztAm: "2026-11-10T00:00:00Z", quelle: "chat" };
+  const k = baue({ profile: { trainingSkeleton: skelett } });
+  const s = k.soll("2026-11-16", "2026-11-22");
+  assert.deepEqual(s.qualitaet, { min: 2, max: 2 });
+  assert.equal(s.kraft.min, 2);
+  // Und der Wochentag mit Ruhe im Skelett nimmt keine Kraft auf.
+  assert.ok(k.kontext.wochen.gesperrteWochentage.has("Mo"));
+});
+
+test("erledigte Kraft kommt aus den Aktivitaeten — nur ab 10 Minuten und nur Kraft", () => {
+  const k = baue({
+    aktivitaeten: [
+      { date: "2026-11-17", type: "strength_training", title: "Krafttraining", durationMin: 40 },
+      { date: "2026-11-18", type: "strength_training", title: "Dehnen", durationMin: 5 },
+      { date: "2026-11-19", type: "running", title: "Lauf", durationMin: 50 },
+    ],
+  });
+  assert.deepEqual([...k.kontext.wochen.kraftErledigt], ["2026-11-17"]);
+});
+
+test("der Kontext traegt dieselben Felder wie die drei alten Nachbauten", () => {
+  const k = baue({ rest: { vergangen: [{ date: "2026-11-16", title: "Lauf", detail: "x", sessionTyp: "z1z2", durationMin: 50, pinned: false, outcome: null }] } });
+  assert.equal(k.kontext.sport, "laufsport");
+  assert.ok(k.kontext.plyo);
+  assert.deepEqual(k.kontext.varianten, { level: "amateur" });
+  assert.ok(k.kontext.wettkampfDaten instanceof Set);
+  assert.equal(k.kontext.vorwoche.length, 1, "die vergangenen Zeilen gehen als vorwoche durch");
+  assert.equal(k.kontext.wochen.vergangenesGeliefert, true);
+  // Der Chat liefert keine: dann kein vorwoche, und der Wochenvertrag weiss es.
+  const chat = baue({});
+  assert.equal(chat.kontext.vorwoche, undefined);
+  assert.equal(chat.kontext.wochen.vergangenesGeliefert, false);
+});
+
+test("wechselGrund fuer die uebrigen Wochenvergleiche kommt aus der laufenden Woche, nie aus einem Label", () => {
+  const rennen = { name: "Greifenseelauf", date: "2026-11-29", priority: "A", kind: "wettkampf" };
+  const taper = baue({ races: [rennen] });
+  assert.match(taper.kontext.wechselGrund, /Taper vor Greifenseelauf/);
+  const normal = baue({ heute: "2026-02-09" });
+  assert.equal(normal.kontext.wechselGrund, null);
+  // Je Tag gefragt, ob ein fehlendes Paar begruendet ist (Taper, Deload, Test, Lager).
+  assert.equal(taper.wenigerBegruendetAm("2026-11-20"), true);
+  assert.equal(normal.wenigerBegruendetAm("2026-02-11"), false);
+  // Krankheit macht eine Woche zur Ausnahme, aber "weniger" begruendet sie nicht automatisch.
+  assert.equal(baue({ heute: "2026-02-09", rest: { krank: true } }).wenigerBegruendetAm("2026-02-11"), false);
+});

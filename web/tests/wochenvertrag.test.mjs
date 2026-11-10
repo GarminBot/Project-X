@@ -1,0 +1,258 @@
+// Der Wochenvertrag (lib/wochenvertrag.ts): was eine Kalenderwoche Montag bis
+// Sonntag enthalten muss — und ob sie es tut.
+//
+// Anlass (Audit der Planerstellung, 10.11.2026): Kraft war bei Coach-Plaenen eine
+// Bitte im Prompt. Ohne Skelett-Rolle "athletik" fehlte sie in 9 von 28 Wochen,
+// bei Fynn in drei von fuenf, und keine Stelle zaehlte sie je Kalenderwoche.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  KRAFT_MIN_JE_WOCHE,
+  bilanzBlock,
+  bilanzZeile,
+  istKraftZeile,
+  kraftBefund,
+  kraftNetzInhalt,
+  kraftNetzKandidaten,
+  kraftNetzTag,
+  wendeRegelnAn,
+  wochenBilanzen,
+  wochenvertragAuftrag,
+} from "../lib/wochenvertrag.ts";
+
+const SOLL = { kraft: { min: 1, ziel: 2, grund: "Test" }, qualitaet: { min: 1, max: 2 }, ausnahmen: [] };
+const soll = (s = SOLL) => () => s;
+const z = (date, sessionTyp, o = {}) => ({ date, title: o.title ?? sessionTyp, detail: "", sessionTyp, durationMin: o.durationMin ?? (sessionTyp === "ruhe" ? 0 : 60), ...o });
+
+// Mo 16.11.2026 bis So 22.11.2026 — die Woche aus Fynns Audit, ohne Kraft.
+const TAGE = ["2026-11-16", "2026-11-17", "2026-11-18", "2026-11-19", "2026-11-20", "2026-11-21", "2026-11-22"];
+const OHNE_KRAFT = [
+  z(TAGE[0], "z1z2", { durationMin: 45 }),
+  z(TAGE[1], "schwelle", { durationMin: 60 }),
+  z(TAGE[2], "z1z2", { durationMin: 50 }),
+  z(TAGE[3], "z1z2", { durationMin: 55 }),
+  z(TAGE[4], "ruhe"),
+  z(TAGE[5], "z1z2", { durationMin: 95 }), // der Long Run
+  z(TAGE[6], "z1z2", { durationMin: 40 }),
+];
+const VOR_DER_WOCHE = "2026-11-15"; // Sonntag davor: alle sieben Tage liegen in der Zukunft
+const bilanz = (zeilen, o = {}) => wochenBilanzen({ zeilen, heute: VOR_DER_WOCHE, soll: soll(), ...o });
+
+test("Kraft ist ueber den Typ definiert; der Titel zaehlt nur ohne Typ (Befund K-7)", () => {
+  assert.equal(KRAFT_MIN_JE_WOCHE, 1);
+  assert.equal(istKraftZeile({ sessionTyp: "kraft", title: "Ganzkoerper" }), true);
+  // Frueher "Typ ODER Titel": das war eine Rad-Einheit.
+  assert.equal(istKraftZeile({ sessionTyp: "hit", title: "Kraftausdauer Rad (HIT)" }), false);
+  assert.equal(istKraftZeile({ sessionTyp: "ruhe", title: "Ruhetag — Kraft morgen" }), false);
+  // Altbestand ohne Typ: der Titel entscheidet, auch bei Rumpf und Nordic, die die alte Regex nicht kannte.
+  assert.equal(istKraftZeile({ sessionTyp: null, title: "Rumpf + Unterarmstuetz" }), true);
+  assert.equal(istKraftZeile({ sessionTyp: undefined, title: "Nordic Curls + Plyo" }), true);
+  assert.equal(istKraftZeile({ sessionTyp: undefined, title: "Lockerer Lauf" }), false);
+});
+
+test("die Bilanz zaehlt je KALENDERWOCHE Montag bis Sonntag", () => {
+  const zwei = [
+    ...OHNE_KRAFT,
+    z("2026-11-23", "kraft"), // die Folgewoche hat Kraft
+    ...["24", "25", "26", "27", "28", "29"].map((d) => z(`2026-11-${d}`, "z1z2")),
+  ];
+  const [a, b] = bilanz(zwei);
+  assert.equal(a.montag, "2026-11-16");
+  assert.equal(a.sonntag, "2026-11-22");
+  assert.equal(a.kraft.ist, 0);
+  assert.equal(b.montag, "2026-11-23");
+  assert.equal(b.kraft.ist, 1);
+  assert.equal(a.vollstaendig, true);
+  assert.equal(a.qualitaet.ist, 1);
+  // Ueber "die ersten sieben Tage ab dem 18.11." stuende die Kraft vom 23.11. in der ERSTEN Woche.
+  assert.deepEqual(b.kraft.tage, ["2026-11-23"]);
+});
+
+test("ausgefallene Kraft zaehlt nicht; erledigte (Aktivitaet) schon — auch ohne Planzeile", () => {
+  const mitAusfall = OHNE_KRAFT.map((r) => (r.date === TAGE[3] ? z(TAGE[3], "kraft", { outcome: "ausgefallen" }) : r));
+  const [b] = bilanz(mitAusfall);
+  assert.equal(b.kraft.ist, 0);
+  assert.deepEqual(b.kraft.ausgefallen, [TAGE[3]]);
+  const [c] = bilanz(OHNE_KRAFT, { kraftErledigt: new Set([TAGE[2]]) });
+  assert.equal(c.kraft.ist, 1, "die aufgezeichnete Kraft vom Mittwoch zaehlt");
+});
+
+test("Beurteilbarkeit: eine angebrochene Woche weiss nichts ueber ihren vergangenen Teil", () => {
+  const ab = OHNE_KRAFT.filter((r) => r.date >= TAGE[2]); // Mi bis So
+  const unbekannt = wochenBilanzen({ zeilen: ab, heute: TAGE[2], soll: soll() })[0];
+  assert.equal(unbekannt.angebrochen, true);
+  assert.equal(unbekannt.vergangenesBekannt, false);
+  assert.equal(kraftBefund(unbekannt), null, "ohne Wissen ueber Mo und Di wird nicht behauptet, die Kraft fehle");
+  const bekannt = wochenBilanzen({ zeilen: ab, heute: TAGE[2], soll: soll(), kraftErledigt: new Set() })[0];
+  assert.equal(bekannt.vergangenesBekannt, true);
+  assert.ok(kraftBefund(bekannt));
+});
+
+test("kraftBefund: eine ausgeplante Woche ist eine WARNUNG, eine halbe nur ein HINWEIS", () => {
+  const [voll] = bilanz(OHNE_KRAFT);
+  const f = kraftBefund(voll);
+  assert.equal(f.stufe, "warnung");
+  assert.equal(f.woche, "2026-11-16");
+  assert.match(f.text, /keine Krafteinheit geplant/);
+  assert.match(f.text, /Kraft nie auf null/);
+  assert.deepEqual(f.behebbar, voll.freieTage);
+
+  const [halb] = bilanz(OHNE_KRAFT.slice(0, 4));
+  assert.equal(halb.vollstaendig, false);
+  assert.equal(kraftBefund(halb).stufe, "hinweis");
+  assert.match(kraftBefund(halb).text, /noch nicht im Plan/);
+
+  const mitKraft = bilanz(OHNE_KRAFT.map((r) => (r.date === TAGE[3] ? z(TAGE[3], "kraft") : r)));
+  assert.equal(kraftBefund(mitKraft[0]), null);
+
+  const erhalt = kraftBefund(voll, { erhalt: true });
+  assert.match(erhalt.text, /Erhaltungsdosis/);
+});
+
+test("Ausnahmen nehmen die Kraft aus der Pflicht — der Taper und der Deload nicht", () => {
+  const mit = (art, gilt) => bilanz(OHNE_KRAFT, { soll: soll({ ...SOLL, ausnahmen: [{ art, von: TAGE[0], bis: TAGE[6], grund: `Grund ${art}`, gilt }] }) })[0];
+  assert.equal(kraftBefund(mit("krank", ["kraft", "qualitaet"])), null);
+  assert.equal(mit("krank", ["kraft", "qualitaet"]).kraft.ausgenommen, "Grund krank");
+  assert.equal(kraftNetzTag(mit("krank", ["kraft", "qualitaet"])), null, "das Netz traegt in einer Krankheitswoche nichts ein");
+  assert.ok(kraftBefund(mit("taper", ["qualitaet"])), "R-66: im Taper wird die Kraft nie auf null gesetzt");
+  assert.ok(kraftBefund(mit("deload", ["qualitaet"])));
+  // Die Qualitaet dagegen ist im Deload ausgenommen.
+  assert.equal(mit("deload", ["qualitaet"]).qualitaet.ausgenommen, "Grund deload");
+  assert.equal(mit("krank", ["kraft", "qualitaet"]).qualitaet.ausgenommen, "Grund krank");
+});
+
+test("das Netz waehlt den besten freien Tag — und nie einen geschuetzten", async (t) => {
+  await t.test("Fynns Woche: nur ein Ruhetag, also ersetzt es die KUERZESTE lockere Einheit (nie den Long Run)", () => {
+    const [b] = bilanz(OHNE_KRAFT);
+    const k = kraftNetzTag(b);
+    assert.equal(k.modus, "ersetzt");
+    assert.equal(k.datum, TAGE[6], "So 22.11. mit 40 Min ist die kuerzeste");
+    assert.equal(k.ersetzt.durationMin, 40);
+    assert.ok(!b.netz.some((x) => x.datum === TAGE[5]), "der Long Run (95 Min) bleibt");
+    assert.ok(!b.netz.some((x) => x.datum === TAGE[4]), "der einzige Ruhetag bleibt Ruhetag");
+    assert.ok(!b.netz.some((x) => x.datum === TAGE[1]), "die Schwelle bleibt");
+  });
+
+  await t.test("mit zwei Ruhetagen wird einer zum Kraft-Tag, bevor eine Einheit geopfert wird", () => {
+    const zwei = OHNE_KRAFT.map((r) => (r.date === TAGE[0] ? z(TAGE[0], "ruhe") : r)); // Mo und Fr frei
+    const k = kraftNetzTag(bilanz(zwei)[0]);
+    assert.equal(k.modus, "ruhetag");
+    // Der Montag liegt direkt vor der Schwelle (Di) — der Freitag ist der bessere Tag.
+    assert.equal(k.datum, TAGE[4]);
+    assert.ok(bilanz(zwei)[0].netz.some((x) => x.datum === TAGE[0]), "der Montag bleibt eine Moeglichkeit, nur die schlechtere");
+  });
+
+  await t.test("nie am Tag vor HIT oder Wettkampf", () => {
+    const hit = OHNE_KRAFT.map((r) => (r.date === TAGE[1] ? z(TAGE[1], "hit") : r)); // Di HIT => Mo gesperrt
+    const [b] = bilanz(hit);
+    assert.ok(!b.netz.some((x) => x.datum === TAGE[0]), "Mo liegt direkt vor dem HIT");
+    const wett = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? z(TAGE[6], "wettkampf") : r)); // So Wettkampf => Sa gesperrt
+    assert.ok(!bilanz(wett)[0].netz.some((x) => x.datum === TAGE[5]));
+  });
+
+  await t.test("gepinnte Tage, feste Termine und das Skelett schuetzen", () => {
+    const gepinnt = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? { ...r, pinned: true } : r));
+    assert.equal(kraftNetzTag(bilanz(gepinnt)[0]).datum, TAGE[0], "der Sonntag ist vereinbart: die naechstkuerzere (Mo, 45) kommt dran");
+    const fix = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? z(TAGE[6], "fix", { durationMin: 40 }) : r));
+    assert.ok(!bilanz(fix)[0].netz.some((x) => x.datum === TAGE[6]));
+    const gesperrt = bilanz(OHNE_KRAFT, { gesperrteWochentage: new Set(["So"]) })[0];
+    assert.ok(!gesperrt.netz.some((x) => x.datum === TAGE[6]), "das Skelett reserviert den Sonntag");
+    const anker = bilanz(OHNE_KRAFT, { geschuetzt: (r) => r.date === TAGE[6] })[0];
+    assert.ok(!anker.netz.some((x) => x.datum === TAGE[6]), "ein Anker wird nie gestrichen");
+    const wettkampfTag = bilanz(OHNE_KRAFT, { gesperrteTage: new Set([TAGE[6]]) })[0];
+    assert.ok(!wettkampfTag.netz.some((x) => x.datum === TAGE[6]));
+  });
+
+  await t.test("ein Doppeltag wird nicht umgebaut, und eine ausgehoehlte Woche bleibt unberuehrt", () => {
+    const paar = OHNE_KRAFT.flatMap((r) => (r.date === TAGE[6] ? [z(TAGE[6], "z1z2", { slot: "am", durationMin: 30 }), z(TAGE[6], "z1z2", { slot: "pm", durationMin: 30 })] : [r]));
+    assert.ok(!bilanz(paar)[0].netz.some((x) => x.datum === TAGE[6]), "ein Paar umzubauen hiesse Zeilen samt Uhr-Eintraegen zu verschieben");
+    // Zwei Trainingstage: Kraft wuerde die Woche aushoehlen (es bleiben keine zwei anderen Einheiten).
+    const duenn = [z(TAGE[0], "z1z2"), z(TAGE[1], "schwelle"), ...TAGE.slice(2).map((d) => z(d, "ruhe"))];
+    const [b] = bilanz(duenn);
+    assert.equal(b.netz.find((x) => x.modus === "ersetzt"), undefined);
+  });
+
+  await t.test("fehlt nichts, tut das Netz nichts", () => {
+    const [b] = bilanz(OHNE_KRAFT.map((r) => (r.date === TAGE[3] ? z(TAGE[3], "kraft") : r)));
+    assert.equal(kraftNetzTag(b), null);
+  });
+
+  await t.test("kraftNetzKandidaten ist eine reine Funktion der Woche", () => {
+    const k = kraftNetzKandidaten({ montag: TAGE[0], sonntag: TAGE[6] }, OHNE_KRAFT, VOR_DER_WOCHE);
+    assert.equal(k[0].datum, TAGE[6]);
+    // Heute zaehlt nicht mehr: nur Tage NACH heute.
+    assert.ok(!kraftNetzKandidaten({ montag: TAGE[0], sonntag: TAGE[6] }, OHNE_KRAFT, TAGE[6]).some((x) => x.datum <= TAGE[6]));
+  });
+});
+
+test("der Inhalt der Erhaltungseinheit ist EINER, mit Nordic nur fuer Sprint/Pivot-Sportarten", () => {
+  const lauf = kraftNetzInhalt({ sprintPivot: false, erhalt: false });
+  assert.equal(lauf.sessionTyp, "kraft");
+  assert.equal(lauf.durationMin, 30);
+  assert.doesNotMatch(lauf.detail, /Nordic/);
+  assert.match(lauf.detail, /Kraft nie auf null/);
+  assert.match(kraftNetzInhalt({ sprintPivot: true, erhalt: true }).detail, /Nordic Hamstring Curls/);
+  assert.match(kraftNetzInhalt({ sprintPivot: false, erhalt: true }).title, /Erhaltung/);
+});
+
+test("vereinbarte Wochenzahlen ersetzen die Standardwerte — und vergessen sich mit ihrem Datum", () => {
+  const mo = TAGE[0];
+  const so = TAGE[6];
+  const kraft2 = wendeRegelnAn(SOLL, [{ typ: "kraft", min: 2 }], mo, so);
+  assert.equal(kraft2.kraft.min, 2);
+  assert.equal(kraft2.kraft.ziel, 2);
+  assert.match(kraft2.kraft.grund, /vereinbart/);
+
+  const qual = wendeRegelnAn(SOLL, [{ typ: "qualitaet", min: 2, max: 2 }], mo, so);
+  assert.deepEqual(qual.qualitaet, { min: 2, max: 2 }, "Erichs zwei Reize pro Woche");
+  const nurMin = wendeRegelnAn({ ...SOLL, qualitaet: { min: 1, max: 1 } }, [{ typ: "qualitaet", min: 2 }], mo, so);
+  assert.deepEqual(nurMin.qualitaet, { min: 2, max: 2 }, "das Maximum zieht mit, damit die Woche nicht zugleich zu voll und zu leer ist");
+
+  // "diese Woche keine Kraft": eine Ausnahme mit Ende.
+  const pause = wendeRegelnAn(SOLL, [{ typ: "kraft", min: 0, bis: "2026-11-22", grund: "Knie" }], mo, so);
+  assert.equal(pause.kraft.min, 1, "die Untergrenze bleibt im Soll stehen ...");
+  assert.equal(pause.ausnahmen.at(-1).art, "regel", "... die Ausnahme hebt sie auf");
+  assert.match(pause.ausnahmen.at(-1).grund, /Knie/);
+  const abgelaufen = wendeRegelnAn(SOLL, [{ typ: "kraft", min: 0, bis: "2026-11-15" }], mo, so);
+  assert.deepEqual(abgelaufen.ausnahmen, [], "ein Ende vor dem Montag gilt nicht mehr");
+
+  // Die juengste Regel einer Art gewinnt.
+  const mehrere = wendeRegelnAn(SOLL, [{ typ: "kraft", min: 3 }, { typ: "kraft", min: 2 }], mo, so);
+  assert.equal(mehrere.kraft.min, 2);
+  assert.deepEqual(wendeRegelnAn(SOLL, null, mo, so), SOLL);
+  // Eine Regel mit Kraft 0 laesst die Bilanz die Kraft nicht mehr verlangen.
+  const [b] = bilanz(OHNE_KRAFT, { soll: soll(pause) });
+  assert.equal(kraftBefund(b), null);
+});
+
+test("die Zeile und der Block fuer den Coach", () => {
+  const [b] = bilanz(OHNE_KRAFT);
+  const zeile = bilanzZeile(b);
+  assert.match(zeile, /Kraft 0 von 1 \(Phase sieht 2 vor\)/);
+  assert.match(zeile, /passt auf/);
+  assert.match(zeile, /Qualitaet 1 \(vorgesehen: 1 bis 2\)/);
+  const block = bilanzBlock([b], VOR_DER_WOCHE);
+  assert.match(block, /^## Wochenbilanz/);
+  assert.match(block, /plane sie in diese Woche/);
+  // Vergangene Wochen stehen nicht im Block.
+  assert.equal(bilanzBlock([b], "2026-12-01"), "");
+});
+
+test("der Auftrag des Neuaufbaus nennt je Woche die Zahl — und sagt, dass Kraft keine Verhandlungsmasse ist", () => {
+  const text = wochenvertragAuftrag({ soll: soll(), heute: "2026-11-18", tage: 14 });
+  assert.match(text, /^\n\n## Wochenvertrag fuer diesen Plan/);
+  assert.match(text, /Kraft mindestens 1 \(die Phase sieht 2 vor\)/);
+  assert.match(text, /Qualitaetsreize \(Schwelle\/HIT\) 1 bis 2/);
+  assert.match(text, /keine Verhandlungsmasse/);
+  // 18.11. bis 01.12.: drei Kalenderwochen
+  assert.equal((text.match(/^- /gm) ?? []).length, 3);
+  const mitAusnahme = wochenvertragAuftrag({
+    soll: soll({ ...SOLL, ausnahmen: [{ art: "deload", von: "2026-11-23", bis: "2026-11-29", grund: "Entlastungswoche", gilt: ["qualitaet"] }] }),
+    heute: "2026-11-18",
+    tage: 14,
+  });
+  assert.match(mitAusnahme, /keine Qualitaetsgrenzen \(Entlastungswoche\)/);
+  const bisher = wochenBilanzen({ zeilen: [z("2026-11-16", "kraft"), z("2026-11-17", "hit")], heute: "2026-11-18", soll: soll(), vergangenesGeliefert: true })[0];
+  assert.match(wochenvertragAuftrag({ soll: soll(), heute: "2026-11-18", tage: 14, bisher }), /bisher in dieser Woche erledigt: Kraft 1, Qualitaet 1/);
+  assert.equal(wochenvertragAuftrag({ soll: () => ({ kraft: null, qualitaet: null, ausnahmen: [] }), heute: "2026-11-18", tage: 14 }), "");
+});

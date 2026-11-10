@@ -31,13 +31,13 @@
 import { decktFixenTerminAb, istWeicherVerstoss, pruefeVereinbarungen, type VereinbarungsArt } from "./skeleton";
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { formatPace } from "./analyticsShaping";
-import { weekdayShortZurich } from "./time";
+import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 import type { TrainingSkeleton } from "@/db/schema";
 import type { Band, TrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeTonalitaet, SCHWELLE_HINWEIS, SCHWELLE_WARNUNG, type TonTag } from "./tonalitaet";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { istMxEinheit } from "./mx";
-import { hatMaximalkraftSlot, type Level, type Sport } from "./framework";
+import type { Level, Sport } from "./framework";
 import { litVarianteAus, vo2maxVarianteAus } from "./sessionVarianten";
 import { ARM_PUMP_PRO_WOCHE, istArmPumpBaustein } from "./armPump";
 import { istSprintPivotSport, type KraftPhase } from "./kraftphase";
@@ -54,6 +54,7 @@ import {
   type MastersPruefKontext,
 } from "./masters";
 import { wochenSeit } from "./zyklus";
+import { istKraftZeile, kraftBefund, wochenBilanzen, type SollFuerWoche, type WochenBilanz, type WochenZeile } from "./wochenvertrag";
 
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
@@ -77,6 +78,14 @@ export type Befund = {
    * harten Verstoss zu unterscheiden — am Text liesse sich das nur raten.
    */
   vereinbarung?: VereinbarungsArt;
+  /**
+   * Nur bei den Wochen-Befunden (lib/wochenvertrag.ts): der Montag der Woche und
+   * die Tage, an denen ein Eintrag den Befund beheben koennte. Nachtlauf und
+   * Neuaufbau entscheiden daran, ob ein zweiter Versuch ihn loesen kann — am
+   * Text liesse sich das nur raten.
+   */
+  woche?: string;
+  behebbar?: string[];
 };
 
 export type PruefbarerTag = {
@@ -85,6 +94,8 @@ export type PruefbarerTag = {
   detail: string;
   durationMin?: number | null;
   sessionTyp?: string | null;
+  /** planned_workouts.outcome — "ausgefallen" zaehlt nicht als Einheit (Wochenvertrag). */
+  outcome?: string | null;
   /**
    * Tagesabschnitt und Startzeit — fuer die festen Vereinbarungen ueber
    * Anzahl und Tageszeit ("Mi keine Doppeleinheit", "Di nie vormittags").
@@ -270,21 +281,42 @@ export type PruefKontext = {
     title?: string | null;
     detail?: string | null;
     pinned?: boolean | null;
+    outcome?: string | null;
   }[];
   /**
-   * Fuer Check 4: ein nachvollziehbarer Auslöser fuer einen Sprung
-   * (Testwoche, Deload, Taper, Lager, Ueberlastung). Ist einer gesetzt, ist
-   * eine Abweichung zur Vorwoche BEABSICHTIGT und wird nicht gemeldet.
+   * Fuer Check 4 und die uebrigen Wochenvergleiche (Hyrox, Masters, Varianten,
+   * Sprache): ein nachvollziehbarer Ausloeser fuer einen Sprung (Testwoche,
+   * Deload, Taper, Lager, Krankheit). Ist einer gesetzt, ist eine Abweichung
+   * BEABSICHTIGT und wird nicht gemeldet.
+   *
+   * Der Grund wird aus STRUKTUR gerechnet (lib/planPruefKontext.ts: Zyklus,
+   * Wettkaempfe, Lager, Krankheit), nie aus dem Wortlaut des Phasen-Labels. Das
+   * Label schreibt das Modell frei, und schon "Kraft-Retest" schaltete sechs
+   * Pruefungen fuer bis zu 21 Tage ab (Audit 10.11.2026, P-1).
    */
   wechselGrund?: string | null;
   /**
-   * Fuer Check 6 (R-51): wieviele Qualitaetsreize die Woche tragen soll.
+   * Der Wochenvertrag (lib/wochenvertrag.ts) fuer Check 6 (R-51, Qualitaetsreize)
+   * und Check 7 (R-66/R-68, Kraft): das SOLL je Kalenderwoche samt Ausnahmen.
    *
-   * Kommt vom Aufrufer statt hier gerechnet zu werden, weil dafuer Level,
-   * Wochenstunden UND die Zyklus-Position noetig sind — drei Werte, die
-   * planSanity sonst nirgends braucht.
+   * Kommt vom Aufrufer statt hier gerechnet zu werden, weil dafuer Sportart,
+   * Level, Wochenstunden, Zyklus-Position, Wettkaempfe und Abmachungen noetig
+   * sind — Werte, die planSanity sonst nirgends braucht. Ohne diesen Eintrag
+   * laufen beide Checks nicht.
    */
-  reizFenster?: { min: number; max: number } | null;
+  wochen?: {
+    soll: SollFuerWoche;
+    /** Der Ortstag des Aufrufers — vor ihm liegt das Vergangene. */
+    heute: string;
+    /** Tage mit aufgezeichneter Kraft (Aktivitaeten): die Wahrheit fuer alles vor heute. */
+    kraftErledigt?: ReadonlySet<string> | null;
+    /** Hat `vorwoche` die vergangenen Zeilen der angebrochenen Woche geliefert? */
+    vergangenesGeliefert?: boolean;
+    gesperrteTage?: ReadonlySet<string>;
+    gesperrteWochentage?: ReadonlySet<string>;
+    /** Zeilen, die das Netz nicht anfassen darf (Anker des Skeletts). */
+    geschuetzt?: (z: WochenZeile) => boolean;
+  } | null;
   /** Fuer Check 7 (R-66/R-68): die Sportart entscheidet, ob ein Kraft-Slot erwartet wird. */
   sport?: Sport | null;
   /** Fuer Check 7: die Kraftphase (lib/kraftphase.ts). "erhalt" macht aus dem Hinweis eine Warnung. */
@@ -306,6 +338,12 @@ export function pruefePlan(
 ): Befund[] {
   const befunde: Befund[] = [];
 
+  // Die Wochenzahlen (Kraft, Qualitaetsreize) werden EINMAL je Kalenderwoche
+  // gerechnet und von drei Pruefungen gelesen. Die vergangenen Zeilen der
+  // angebrochenen Woche stehen in `vorwoche`: ohne sie wuerde eine Kraft vom
+  // Dienstag am Donnerstag als fehlend gemeldet.
+  const bilanzen = wochenBilanzenFuer(plan, ctx);
+
   // Die Struktur-Pruefungen brauchen KEINE Trainingshistorie — sie vergleichen
   // den Plan mit einer Vereinbarung, nicht mit gemessenen Werten. Sie laufen
   // deshalb VOR dem Ausstieg unten, sonst faenden sie bei einem neuen Athleten
@@ -313,13 +351,13 @@ export function pruefePlan(
   befunde.push(...pruefeStruktur(plan, ctx));
   befunde.push(...pruefeKontinuitaet(plan, ctx));
   befunde.push(...pruefeSprache(plan, ctx));
-  befunde.push(...pruefeQualitaetsreize(plan, ctx));
-  befunde.push(...pruefeKraft(plan, ctx));
+  befunde.push(...pruefeQualitaetsreize(plan, ctx, bilanzen));
+  befunde.push(...pruefeKraft(plan, ctx, bilanzen));
   befunde.push(...pruefePlyo(plan, ctx));
   befunde.push(...pruefeHyroxDichte(plan, ctx));
   befunde.push(...pruefeMasters(plan, ctx));
   befunde.push(...pruefeVarianten(plan, ctx));
-  befunde.push(...pruefeArmPump(plan, ctx));
+  befunde.push(...pruefeArmPump(plan, ctx, bilanzen));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -662,12 +700,42 @@ function pruefeKontinuitaet(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] 
   return befunde;
 }
 
+/**
+ * Die Wochenbilanzen dieses Plans (lib/wochenvertrag.ts) — leer ohne `ctx.wochen`.
+ *
+ * Gezaehlt wird ab dem Montag der laufenden Woche: der Plan plus die vergangenen
+ * Zeilen dieser Woche aus `vorwoche`. Fruehere Wochen sind kein Gegenstand mehr
+ * (und `vorwoche` traegt sie nur zur Haelfte).
+ */
+export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): WochenBilanz[] {
+  const w = ctx.wochen;
+  if (!w) return [];
+  const montag = wochenMontag(w.heute);
+  const imPlan = new Set(plan.map((t) => t.date));
+  const vergangen = (ctx.vorwoche ?? [])
+    .filter((v) => v.date >= montag && !imPlan.has(v.date))
+    .map((v) => ({ date: v.date, title: v.title ?? "", detail: v.detail ?? "", sessionTyp: v.sessionTyp, durationMin: v.durationMin, pinned: v.pinned, outcome: v.outcome }));
+  return wochenBilanzen({
+    zeilen: [...vergangen, ...plan.filter((t) => t.date >= montag)],
+    heute: w.heute,
+    soll: w.soll,
+    kraftErledigt: w.kraftErledigt,
+    vergangenesGeliefert: w.vergangenesGeliefert,
+    gesperrteTage: w.gesperrteTage,
+    gesperrteWochentage: w.gesperrteWochentage,
+    geschuetzt: w.geschuetzt,
+    // EINE MX-EINHEIT IST EIN QUALITAETSREIZ — unabhaengig davon, wie das Modell
+    // sie getippt hat (siehe pruefeQualitaetsreize).
+    istQualitaet: (z) => QUALITAETSREIZ.has(z.sessionTyp ?? "") || istMxEinheit(z.title, z.detail ?? ""),
+  });
+}
+
 /** Was R-51 als "Qualitaetsreiz zwischen Z3 und Z5" zaehlt. */
 const QUALITAETSREIZ = QUALITAET_SESSION_TYPEN;
 
 /**
- * Check 6: enthaelt die Woche die vorgeschriebene Anzahl Qualitaetsreize?
- * (R-51, Abschnitt 1.1)
+ * Check 6: enthaelt die Woche die vorgesehene Anzahl Qualitaetsreize?
+ * (R-51, Abschnitt 1.1; R-83 fuer Masters)
  *
  * DIE LUECKE, DIE DAS SCHLIESST. R-51 stand im Kontext — als Satz. Gerechnet
  * wurde die Zahl auch (lib/intensitaet.ts), und der Coach bekam sie zu lesen.
@@ -682,190 +750,150 @@ const QUALITAETSREIZ = QUALITAET_SESSION_TYPEN;
  * Genau davor warnt Abschnitt 1.1: die Prozentverteilung ist die FOLGE der
  * festen Mindestanzahl, wer sie senkt, landet unter dem 65:35-Floor.
  *
- * NUR EIN HINWEIS, NIE EINE WARNUNG. Es gibt zu viele legitime Gruende fuer
- * eine Woche ohne harte Einheit — Ueberlastung (R-14), Krankheit, die Woche
- * nach einem Rennen, ein Wiedereinstieg. Die davon maschinell erkennbaren sind
- * ausgeschlossen (unten), die restlichen weiss nur der Athlet. Ein Hinweis,
- * den er wegwischen kann, ist hier richtig; eine Warnung, die einen zweiten
- * Modellaufruf ausloest, waere es nicht.
+ * NUR EIN HINWEIS, NIE EINE WARNUNG fuer die Untergrenze. Es gibt zu viele
+ * legitime Gruende fuer eine Woche ohne harte Einheit — Ueberlastung (R-14), die
+ * Woche nach einem Rennen, ein Infekt. Die maschinell erkennbaren sind als
+ * Ausnahme der Woche gerechnet (lib/planPruefKontext.ts: Deload, Test, Taper,
+ * Lager, Krankheit), die uebrigen weiss nur der Athlet.
+ *
+ * KALENDERWOCHEN, NICHT "DIE ERSTEN SIEBEN TAGE". Hier stand `datenSortiert
+ * .slice(0, 7)`: ein Planfenster beginnt an sechs von sieben Tagen mitten in der
+ * Woche, die Pruefung galt also einer Woche, die der Athlet nie als Woche
+ * erlebt, und das Zyklus-Budget (das mit dem Datum von HEUTE gerechnet war)
+ * stimmte fuer die Tage 8-14 in einem Drittel der Faelle nicht (84 Starttage
+ * nachgestellt, 28 falsch). Jetzt hat jede Woche ihr eigenes Soll (Blockwoche,
+ * Deload und Testwoche wechseln), und die zweite Woche wird mitgeprueft.
  */
-function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
-  const r = ctx.reizFenster;
-  if (!r) return [];
-  // Deload, Taper, Testwoche, Lager, Regeneration: dort ist eine abweichende
-  // Besetzung die Absicht. Dieselbe Schranke wie bei der Kontinuitaet.
-  if (ctx.wechselGrund) return [];
+function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[] {
+  const heute = ctx.wochen?.heute ?? "";
+  const befunde: Befund[] = [];
+  for (const b of bilanzen) {
+    const q = b.qualitaet;
+    // Eine vergangene Woche ist kein Befund mehr. Eine Woche mit Ausnahme (Deload,
+    // Test, Taper, Lager, Krankheit, Wiedereinstieg) hat eine abweichende Besetzung
+    // zur Absicht.
+    if (!q || q.ausgenommen || b.sonntag < heute) continue;
+    const tage = plan.filter((t) => t.date >= b.montag && t.date <= b.sonntag);
+    const woche = b.montag;
 
-  // DIE ERSTEN SIEBEN TAGE DES FENSTERS, nicht die erste volle Kalenderwoche.
-  //
-  // Hier stand `wochen.find(t => t.length >= 7)` ueber Kalenderwochen. Zwei
-  // Fehler in einem, beide nachgestellt:
-  //
-  // 1. FALSCHE WOCHE. Ein Planungsfenster beginnt an sechs von sieben Tagen
-  //    mitten in der Woche — die erste Kalenderwoche ist dann angeschnitten
-  //    und faellt durch, geprueft wird die ZWEITE. Das sind ueberwiegend die
-  //    Tage 8-14, fuer die der Plan-Prompt ausdruecklich nur eine grobe
-  //    Vorschau verlangt ("werden ohnehin neu geplant, bevor sie dran sind").
-  //
-  // 2. FALSCHES BUDGET. Das Reizfenster kommt vom Aufrufer und ist mit
-  //    `istBlockwoche(..., today, ...)` gerechnet. Auf eine Woche +7 Tage
-  //    angewandt stimmt es nicht mehr: ueber 84 Starttage gemessen an 28
-  //    davon (33 %) nicht. Eine korrekte Blockwoche mit drei harten Einheiten
-  //    bekam so "die Zyklus-Woche traegt 1" — der Befund haette einen
-  //    richtigen Plan entschaerft.
-  //
-  // Beides faellt weg, wenn genau das Fenster geprueft wird, fuer das das
-  // Budget gilt. `t.length` zaehlte ausserdem ZEILEN: mit einem AM/PM-Paar
-  // (8.4) erreicht schon eine Vier-Tage-Woche sieben Zeilen.
-  const datenSortiert = [...new Set(plan.map((t) => t.date))].sort();
-  if (datenSortiert.length < 7) return [];
-  const fenster = new Set(datenSortiert.slice(0, 7));
-  const tage = plan.filter((t) => fenster.has(t.date));
-  const woche = datenSortiert[0];
+    // EINE WETTKAMPFWOCHE WIRD NICHT GEPRUEFT. Ein Rennen ist der maximale
+    // Qualitaetsreiz, und drumherum stehen Taper und Erholung — weder Unter-
+    // noch Obergrenze einer normalen Woche passen darauf.
+    if (tage.some((t) => t.sessionTyp === "wettkampf")) continue;
 
-  // EINE WETTKAMPFWOCHE WIRD NICHT GEPRUEFT. Ein Rennen ist der maximale
-  // Qualitaetsreiz, und drumherum stehen Taper und Erholung — weder Unter-
-  // noch Obergrenze einer normalen Woche passen darauf.
-  if (tage.some((t) => t.sessionTyp === "wettkampf")) return [];
+    // EINE MX-EINHEIT IST EIN QUALITAETSREIZ — unabhaengig davon, wie das Modell
+    // sie getippt hat.
+    //
+    // 16.4.4 Punkt 2 sagt es woertlich: "Die MX-Einheiten SIND die Qualitaetsreize
+    // des MX-Athleten und belegen die HIT-Slots planmaessig". Der sessionTyp
+    // allein traegt das nicht: an den Produktionszeilen desselben Athleten liegen
+    // Moto-Serien als hit, schwelle UND z1z2 in der Tabelle — das Modell
+    // entscheidet es bei jedem Lauf neu, und sessionTypAusText faellt fuer
+    // "Balm bei Guensberg Mo" auf z1z2 zurueck.
+    //
+    // Beide Auspraegungen waren falsch, in entgegengesetzte Richtung: als "hit"
+    // kam die Kontingent-Warnung, als "z1z2" der Hinweis "keine harte Einheit,
+    // R-51 sieht 1 vor" — also die Einladung, zu drei Moto-Tagen noch eine harte
+    // Einheit dazuzuplanen. istMxEinheit erkennt sie zuverlaessig (46 von 46
+    // Produktionstreffern), also entscheidet das hier der Code.
+    const anzahl = q.ist;
+    const mxAnteil = tage.filter((t) => istMxEinheit(t.title, t.detail)).length;
 
-  // EINE MX-EINHEIT IST EIN QUALITAETSREIZ — unabhaengig davon, wie das Modell
-  // sie getippt hat.
-  //
-  // 16.4.4 Punkt 2 sagt es woertlich: "Die MX-Einheiten SIND die Qualitaetsreize
-  // des MX-Athleten und belegen die HIT-Slots planmaessig". Der sessionTyp
-  // allein traegt das nicht: an den Produktionszeilen desselben Athleten liegen
-  // Moto-Serien als hit, schwelle UND z1z2 in der Tabelle — das Modell
-  // entscheidet es bei jedem Lauf neu, und sessionTypAusText faellt fuer
-  // "Balm bei Guensberg Mo" auf z1z2 zurueck.
-  //
-  // Beide Auspraegungen waren falsch, in entgegengesetzte Richtung: als "hit"
-  // kam die Kontingent-Warnung, als "z1z2" der Hinweis "keine harte Einheit,
-  // R-51 sieht 1 vor" — also die Einladung, zu drei Moto-Tagen noch eine harte
-  // Einheit dazuzuplanen. istMxEinheit erkennt sie zuverlaessig (46 von 46
-  // Produktionstreffern), also entscheidet das hier der Code.
-  const istQualitaet = (t: PruefbarerTag) =>
-    QUALITAETSREIZ.has(t.sessionTyp ?? "") || istMxEinheit(t.title, t.detail);
-  const anzahl = tage.filter(istQualitaet).length;
-  const mxAnteil = tage.filter((t) => istMxEinheit(t.title, t.detail)).length;
-
-  if (anzahl < r.min) {
-    return [
-      {
+    if (anzahl < q.min) {
+      // Das Minimum urteilt nur ueber eine Woche, die man ganz sieht.
+      if (!q.minBeurteilbar) continue;
+      befunde.push({
+        datum: woche,
         art: "intensitaet",
         stufe: "hinweis",
         text:
-          `Woche ab ${woche}: ${anzahl === 0 ? "keine" : anzahl} harte Einheit${anzahl === 1 ? "" : "en"} (Schwelle oder HIT) — bei deinem Wochenvolumen sind ${r.min} vorgesehen (R-51). ` +
-          `Bei wenig Wochenstunden STEIGT die Mindestanzahl, weil sich das Verhältnis sonst unter den 65:35-Floor verschiebt. ` +
-          `Ist es Absicht (Erholung, Krankheit, Wiedereinstieg), passt es so.`,
-      },
-    ];
-  }
-  if (anzahl > r.max) {
-    // ── DER MX-ATHLET: DIE ZAHL STIMMT, DIE KONSEQUENZ WAR FALSCH ──────────
-    //
-    // 16.4.4 Punkt 2 nennt genau diesen Fall als beobachtetes Fehlverhalten.
-    // Die MX-Einheiten belegen die harten Slots PLANMAESSIG — das ist der
-    // Normalzustand eines Athleten, der stabil 2-3 mal pro Woche faehrt, kein
-    // Ueberlastungssignal. Das Dokument zieht daraus eine eng gefasste Folge:
-    //
-    //   "'Kontingent durch MX belegt' bedeutet also 'keine ZUSAETZLICHE
-    //    Schwelleneinheit auf dem Rad', nicht 'uebrige Tage streichen'."
-    //
-    // Der bisherige Text nannte nur die Zahl und R-41. Damit las der Coach
-    // eine ueberfuellte Woche und hatte genau einen Hebel: reduzieren. Diese
-    // Warnung geht in JEDES Gespraech (der Kontext filtert nur "tonalitaet"
-    // und "kontinuitaet") — sie ist der gemessene Druck hinter dem in 16.4.4
-    // beschriebenen Fehler.
-    //
-    // Unterdrueckt wird sie NICHT: das Dokument sagt ausdruecklich, dass die
-    // Belegung planmaessig ist, nicht dass sie nicht stattfindet. Eine
-    // unterdrueckte Warnung waere ausserdem blind fuer den Fall, den sie hier
-    // gerade verhindern soll — die zusaetzliche Rad-Schwelleneinheit.
-    // NUR MX heisst: JEDE harte Einheit der Woche ist eine MX-Einheit.
-    //
-    // Die erste Fassung fragte "passen die Nicht-MX-Einheiten allein ins
-    // Kontingent?" — und stufte damit 2 MX + 1 Rad-Schwelle als planmaessig
-    // ein. Das ist genau der Fall, den das Dokument benennt: die MX-Einheiten
-    // belegen die Slots bereits, die Rad-Schwelle ist die ZUSAETZLICHE
-    // Einheit, von der 16.4.4 sagt, dass sie nicht dazukommt. Der Test dazu
-    // hat den Denkfehler gefangen, bevor er ausgeliefert wurde.
-    const nurMx = mxAnteil > 0 && anzahl === mxAnteil;
-    // Belegen die MX-Einheiten das Kontingent schon allein, ist jede weitere
-    // harte Einheit die "zusaetzliche Schwelleneinheit auf dem Rad".
-    const mxBelegtSchon = mxAnteil >= r.max && anzahl > mxAnteil;
-    return [
-      {
+          `Woche ab ${woche}: ${anzahl === 0 ? "keine" : anzahl} harte Einheit${anzahl === 1 ? "" : "en"} (Schwelle oder HIT) — vorgesehen sind ${q.min === q.max ? q.min : `${q.min} bis ${q.max}`}. ` +
+          `Bei wenig Wochenstunden STEIGT die Mindestanzahl, weil sich das Verhaeltnis sonst unter den 65:35-Floor verschiebt. ` +
+          `Ist es Absicht (Erholung, Krankheit), passt es so — dann sag es, statt es mit einer Phase zu begruenden, die nicht im Plan steht.`,
+      });
+      continue;
+    }
+    if (anzahl > q.max) {
+      // ── DER MX-ATHLET: DIE ZAHL STIMMT, DIE KONSEQUENZ WAR FALSCH ──────────
+      //
+      // 16.4.4 Punkt 2 nennt genau diesen Fall als beobachtetes Fehlverhalten.
+      // Die MX-Einheiten belegen die harten Slots PLANMAESSIG — das ist der
+      // Normalzustand eines Athleten, der stabil 2-3 mal pro Woche faehrt, kein
+      // Ueberlastungssignal. Das Dokument zieht daraus eine eng gefasste Folge:
+      //
+      //   "'Kontingent durch MX belegt' bedeutet also 'keine ZUSAETZLICHE
+      //    Schwelleneinheit auf dem Rad', nicht 'uebrige Tage streichen'."
+      //
+      // Diese Warnung geht in JEDES Gespraech (der Kontext filtert nur
+      // "tonalitaet" und "kontinuitaet") — sie ist der gemessene Druck hinter dem
+      // in 16.4.4 beschriebenen Fehler. Unterdrueckt wird sie NICHT: das Dokument
+      // sagt ausdruecklich, dass die Belegung planmaessig ist, nicht dass sie
+      // nicht stattfindet. Eine unterdrueckte Warnung waere ausserdem blind fuer
+      // den Fall, den sie hier gerade verhindern soll — die zusaetzliche
+      // Rad-Schwelleneinheit.
+      //
+      // NUR MX heisst: JEDE harte Einheit der Woche ist eine MX-Einheit. Die erste
+      // Fassung fragte "passen die Nicht-MX-Einheiten allein ins Kontingent?" und
+      // stufte 2 MX + 1 Rad-Schwelle als planmaessig ein — genau der Fall, den das
+      // Dokument benennt (die Rad-Schwelle ist die ZUSAETZLICHE Einheit).
+      const nurMx = mxAnteil > 0 && anzahl === mxAnteil;
+      // Belegen die MX-Einheiten das Kontingent schon allein, ist jede weitere
+      // harte Einheit die "zusaetzliche Schwelleneinheit auf dem Rad".
+      const mxBelegtSchon = mxAnteil >= q.max && anzahl > mxAnteil;
+      befunde.push({
+        datum: woche,
         art: "intensitaet",
         stufe: nurMx ? "hinweis" : "warnung",
         text: nurMx
-          ? `Woche ab ${woche}: ${anzahl} harte Einheiten bei einem Kontingent von ${r.max} — alle davon MX. Das ist planmaessig: die MX-Einheiten SIND seine Qualitaetsreize und belegen die harten Slots (16.4.4). Es heisst, dass diese Woche KEINE zusaetzliche Schwelleneinheit auf dem Rad dazukommt — es heisst NICHT, die uebrigen Tage zu streichen. Die lockere Grundlage und die Athletiktage bleiben stehen (R-53, R-10/R-11).`
+          ? `Woche ab ${woche}: ${anzahl} harte Einheiten bei einem Kontingent von ${q.max} — alle davon MX. Das ist planmaessig: die MX-Einheiten SIND seine Qualitaetsreize und belegen die harten Slots (16.4.4). Es heisst, dass diese Woche KEINE zusaetzliche Schwelleneinheit auf dem Rad dazukommt — es heisst NICHT, die uebrigen Tage zu streichen. Die lockere Grundlage und die Athletiktage bleiben stehen (R-53, R-10/R-11).`
           : mxBelegtSchon
-            ? `Woche ab ${woche}: ${anzahl} harte Einheiten bei einem Kontingent von ${r.max} — davon ${mxAnteil} MX. Die MX-Einheiten belegen das Kontingent bereits (16.4.4), die ${anzahl - mxAnteil > 1 ? `${anzahl - mxAnteil} weiteren harten Einheiten kommen` : "weitere harte Einheit kommt"} obendrauf. Zu streichen ist diese Zusatzbelastung — nicht die lockere Grundlage und nicht die Athletiktage (R-47, R-53).`
-            : `Woche ab ${woche}: ${anzahl} harte Einheiten, die Zyklus-Woche trägt ${r.max}. Das Kontingent gilt für die Summe über alle Sportarten, nicht pro Sportart (R-41).`,
-      },
-    ];
+            ? `Woche ab ${woche}: ${anzahl} harte Einheiten bei einem Kontingent von ${q.max} — davon ${mxAnteil} MX. Die MX-Einheiten belegen das Kontingent bereits (16.4.4), die ${anzahl - mxAnteil > 1 ? `${anzahl - mxAnteil} weiteren harten Einheiten kommen` : "weitere harte Einheit kommt"} obendrauf. Zu streichen ist diese Zusatzbelastung — nicht die lockere Grundlage und nicht die Athletiktage (R-47, R-53).`
+            : `Woche ab ${woche}: ${anzahl} harte Einheiten, vorgesehen sind hoechstens ${q.max}. Das Kontingent gilt fuer die Summe ueber alle Sportarten, nicht pro Sportart (R-41).`,
+      });
+    }
   }
-  return [];
+  return befunde;
 }
-
-/** Eine Krafteinheit — ueber den Typ oder, als Rueckfall, den Titel. */
-function istKraft(t: PruefbarerTag): boolean {
-  return t.sessionTyp === "kraft" || /kraft|athletik|gym\b|strength|maximalkraft/i.test(t.title);
-}
-
-/** Gruende, bei denen eine Woche ohne Kraft die Absicht ist. Der TAPER gehoert NICHT dazu (R-66). */
-const KRAFT_AUSNAHME = /krank|infekt|fieber|wiedereinstieg|pause|nfor|overreach|entlastungswoche/i;
 
 /**
  * Check 7: der Kraft-Slot ueber die Saison (R-66 / 8.5) und die
  * Praeventionsuebungen (R-68 / 8.7).
  *
- * Die eine Zusage, die hier geprueft wird: "in der Wettkampfphase wird der
- * Kraft-Slot NIE auf null gesetzt" — eine Erhaltungseinheit pro Woche haelt die
- * Gewinne nachweislich, null fuehrt zum Verlust. Deshalb ist die Taper-Woche
- * ausdruecklich KEINE Ausnahme: dort ist der Umfang reduziert, die Einheit
- * bleibt. Ausserhalb der Wettkampfphase ist eine kraftlose Woche ein Hinweis
- * (8.2: "Kraft-Slot ist Standard"), keine Warnung.
+ * Die eine Zusage, die hier geprueft wird: "Kraft nie auf null". Eine
+ * Erhaltungseinheit pro Woche haelt die Gewinne nachweislich, null fuehrt zum
+ * Verlust — deshalb ist auch die Taper-Woche KEINE Ausnahme: dort ist der Umfang
+ * reduziert, die Einheit bleibt (die Ausnahmen rechnet lib/planPruefKontext.ts).
  *
- * Geprueft werden die ersten sieben Tage des Fensters — dieselbe Wahl wie bei
- * den Qualitaetsreizen, aus denselben Gruenden.
+ * KALENDERWOCHE, EINE ZAEHLUNG. Das war ein "Hinweis" ueber die ersten sieben
+ * Plantage, im Neuaufbau nie aufgerufen und im Nachtlauf-Filter nie durchgelassen:
+ * bei Fynn fehlte Kraft in drei von fuenf Wochen, und keine Stelle merkte es. Die
+ * Zaehlung steht jetzt in lib/wochenvertrag.ts; Neuaufbau und Nachtlauf lesen
+ * dieselbe Antwort, und ein Befund ist "warnung", sobald die Woche ausgeplant ist.
  */
-function pruefeKraft(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+function pruefeKraft(plan: PruefbarerTag[], ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[] {
+  const heute = ctx.wochen?.heute ?? "";
   const sport = ctx.sport;
-  if (!sport) return [];
-  const slotErwartet = hatMaximalkraftSlot(sport) || istSprintPivotSport(sport) || sport === "mx";
-  if (!slotErwartet) return [];
-  if (ctx.wechselGrund && KRAFT_AUSNAHME.test(ctx.wechselGrund)) return [];
-
-  const datenSortiert = [...new Set(plan.map((t) => t.date))].sort();
-  if (datenSortiert.length < 7) return [];
-  const fenster = new Set(datenSortiert.slice(0, 7));
-  const tage = plan.filter((t) => fenster.has(t.date));
-  const woche = datenSortiert[0];
-  const kraft = tage.filter(istKraft);
   const befunde: Befund[] = [];
-
-  if (kraft.length === 0) {
-    const erhalt = ctx.kraftphase === "erhalt";
-    befunde.push({
-      datum: woche,
-      art: "kraft",
-      stufe: erhalt ? "warnung" : "hinweis",
-      text: erhalt
-        ? `Woche ab ${woche}: keine Krafteinheit — in der Wettkampfphase gilt die Erhaltungsdosis, 1x/Woche mit gleicher Intensitaet und reduziertem Umfang. Null Einheiten fuehren nachweislich zum Verlust der Kraftgewinne (R-66, 8.5).`
-        : `Woche ab ${woche}: keine Krafteinheit. Der Kraft-Slot ist Standard (8.2) und der staerkste bekannte Verletzungsschutz (R-68) — fehlt er mit Absicht, passt es so.`,
-    });
-  } else if (istSprintPivotSport(sport)) {
+  for (const b of bilanzen) {
+    if (b.sonntag < heute) continue;
+    const f = kraftBefund(b, { erhalt: ctx.kraftphase === "erhalt" });
+    if (f) befunde.push(f);
+  }
+  if (sport && istSprintPivotSport(sport)) {
     // R-68: Nordic Hamstring Curls sind fuer Sprint-/Pivot-Sportarten FESTER
-    // Bestandteil des Kraft-Slots — nicht eine Option unter vielen.
-    const nordic = kraft.some((t) => /nordic|hamstring/i.test(`${t.title} ${t.detail}`));
-    if (!nordic) {
-      befunde.push({
-        datum: woche,
-        art: "kraft",
-        stufe: "hinweis",
-        text: `Woche ab ${woche}: Krafteinheit ohne Nordic Hamstring Curls — fuer Sprint-/Pivot-Sportarten sind sie 1-2x/Woche fester Bestandteil des Kraft-Slots, rund 60-70 % weniger Hamstring-Verletzungen (R-68, 8.7).`,
-      });
+    // Bestandteil des Kraft-Slots — nicht eine Option unter vielen. Je Kalenderwoche,
+    // unabhaengig vom Wochenvertrag (die Uebung zaehlt, nicht die Anzahl).
+    for (const woche of [...new Set(plan.map((t) => wochenMontag(t.date)))].sort()) {
+      if (shiftIsoDate(woche, 6) < heute) continue;
+      const kraft = plan.filter((t) => t.date >= woche && t.date <= shiftIsoDate(woche, 6) && istKraftZeile(t));
+      if (kraft.length > 0 && !kraft.some((t) => /nordic|hamstring/i.test(`${t.title} ${t.detail}`))) {
+        befunde.push({
+          datum: woche,
+          art: "kraft",
+          stufe: "hinweis",
+          text: `Woche ab ${woche}: Krafteinheit ohne Nordic Hamstring Curls — fuer Sprint-/Pivot-Sportarten sind sie 1-2x/Woche fester Bestandteil des Kraft-Slots, rund 60-70 % weniger Hamstring-Verletzungen (R-68, 8.7).`,
+        });
+      }
     }
   }
   return befunde;
@@ -1089,22 +1117,28 @@ function pruefeVarianten(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
  * eigene zweite Einheit nur dafuer verlangt die Regel nicht.
  *
  * Nur ein Hinweis, und dieselben Ausnahmen wie bei Check 7: in einer Woche
- * mit Krankheit oder Wiedereinstieg ist eine Kraftwoche ohne ihn die Absicht.
+ * mit Krankheit oder einer vereinbarten Kraftpause ist eine Kraftwoche ohne ihn
+ * die Absicht. Je Kalenderwoche, wie die Kraft selbst.
  */
-function pruefeArmPump(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+function pruefeArmPump(plan: PruefbarerTag[], ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[] {
   if (ctx.sport !== "mx") return [];
-  if (ctx.wechselGrund && KRAFT_AUSNAHME.test(ctx.wechselGrund)) return [];
-  const datenSortiert = [...new Set(plan.map((t) => t.date))].sort();
-  if (datenSortiert.length < 7) return [];
-  const fenster = new Set(datenSortiert.slice(0, 7));
-  const kraft = plan.filter((t) => fenster.has(t.date) && istKraft(t));
-  if (kraft.length === 0) return [];
-  const soll = Math.min(ARM_PUMP_PRO_WOCHE, kraft.length);
-  const mit = kraft.filter((t) => istArmPumpBaustein(`${t.title} ${t.detail}`)).length;
-  if (mit >= soll) return [];
-  const woche = datenSortiert[0];
-  return [
-    {
+  const heute = ctx.wochen?.heute ?? "";
+  const befunde: Befund[] = [];
+  for (const woche of [...new Set(plan.map((t) => wochenMontag(t.date)))].sort()) {
+    const sonntag = shiftIsoDate(woche, 6);
+    if (sonntag < heute) continue;
+    const bilanz = bilanzen.find((b) => b.montag === woche);
+    const tage = plan.filter((t) => t.date >= woche && t.date <= sonntag);
+    // Ohne Wochenvertrag (nur die Sportart im Kontext) gilt eine Woche als
+    // beurteilbar, wenn alle sieben Tage im Plan stehen.
+    const ganz = bilanz ? bilanz.vollstaendig : new Set(tage.map((t) => t.date)).size === 7;
+    if (!ganz || bilanz?.kraft?.ausgenommen) continue;
+    const kraft = tage.filter(istKraftZeile);
+    if (kraft.length === 0) continue;
+    const soll = Math.min(ARM_PUMP_PRO_WOCHE, kraft.length);
+    const mit = kraft.filter((t) => istArmPumpBaustein(`${t.title} ${t.detail}`)).length;
+    if (mit >= soll) continue;
+    befunde.push({
       datum: woche,
       art: "kraft",
       stufe: "hinweis",
@@ -1112,8 +1146,9 @@ function pruefeArmPump(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
         mit === 0
           ? `Woche ab ${woche}: keine Krafteinheit traegt den Arm-Pump-Baustein — 2x pro Woche 10-15 Min Haltekraft, exzentrische Unterarm-Arbeit, Griff-Kraftausdauer und Schulterguertel im Kraft-Slot (R-82, 16.4.10).`
           : `Woche ab ${woche}: nur ${mit} von ${soll} Krafteinheiten tragen den Arm-Pump-Baustein — vorgesehen ist er 2x pro Woche im Kraft-Slot (R-82, 16.4.10).`,
-    },
-  ];
+    });
+  }
+  return befunde;
 }
 
 /**
