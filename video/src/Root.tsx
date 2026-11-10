@@ -17,6 +17,8 @@ import { FOLGE1KURZ } from "./gleiche-frage/folge1kurz";
 import { FOLGE4KURZ } from "./gleiche-frage/folge4kurz";
 import { MxReel, MxTitel } from "./mx/MxReel";
 import { DAUER as MX_DAUER, FPS as MX_FPS } from "./mx/daten";
+import { Selbstversuch, SelbstversuchTitel } from "./selbstversuch/Selbstversuch";
+import { DAUER as SV_DAUER } from "./selbstversuch/daten";
 
 const GleicheFrage1: React.FC<{ ton?: boolean }> = (p) => <GleicheFrageFolge folge={FOLGE1} {...p} />;
 const GleicheFrage4: React.FC<{ ton?: boolean }> = (p) => <GleicheFrageFolge folge={FOLGE4} {...p} />;
@@ -42,5 +44,9 @@ export const Root: React.FC = () => (
     {/* Der erste Motocross-Reel (MX.md): Video des Filmers, darueber die Fakten; 25 fps wie die Quelle */}
     <Composition id="MxReel" component={MxReel} durationInFrames={MX_DAUER} fps={MX_FPS} width={1080} height={1920} />
     <Still id="MxTitel" component={MxTitel} width={1080} height={1920} />
+    {/* Reel «Selbstversuch» (SELBSTVERSUCH.md): drei Tage Chatbot und Sniixx, echte Aufnahmen aus public/selbstversuch (lokal) */}
+    <Composition id="Selbstversuch" component={Selbstversuch} durationInFrames={SV_DAUER} fps={FPS} width={1080} height={1920} />
+    {/* Als Komposition mit 30 fps, nicht als <Still>: ein Still zaehlt mit 1 fps, startFrom={9} waere dann Sekunde 9 der Aufnahme (dort steht das Kontrollzentrum) */}
+    <Composition id="SelbstversuchTitel" component={SelbstversuchTitel} durationInFrames={1} fps={FPS} width={1080} height={1920} />
   </>
 );
