@@ -187,7 +187,7 @@ export const PLAN_NACHFASSEN =
   "[System] Der Athlet hat gerade eine Aenderung fuer einen bestimmten Tag vereinbart, " +
   "und du hast dafuer noch kein Werkzeug aufgerufen. Der angezeigte Plan aendert sich AUSSCHLIESSLICH " +
   "durch einen Werkzeug-Aufruf. Rufe jetzt edit_planned_workouts auf und trage die Aenderung ein " +
-  "(Verschieben = 'clear' am alten Datum + 'set' am neuen). Betrifft es einen Wettkampf, nimm " +
+  "(Verschieben = 'move' — die Einheit bleibt erhalten; einen Tag neu belegen = 'set' mit title und detail). Betrifft es einen Wettkampf, nimm " +
   "manage_races.";
 
 // ── TEIL 2: HAT DER COACH EINE PLANAENDERUNG BEHAUPTET? ─────────────────────

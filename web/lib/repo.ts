@@ -3593,7 +3593,7 @@ export async function verschiebePlannedWorkout(
   userId: string,
   vonDate: string,
   vonSlot: string,
-  ziel: { date?: string; slot?: string; startTime?: string | null },
+  ziel: { date?: string; slot?: string; startTime?: string | null; vereinbart?: boolean },
 ): Promise<boolean> {
   const neuesDatum = ziel.date ?? vonDate;
   const neuerSlot = istWorkoutSlot(ziel.slot) ? ziel.slot : vonSlot;
@@ -3610,6 +3610,8 @@ export async function verschiebePlannedWorkout(
       // geloescht ("nimm die feste Zeit wieder raus").
       ...(ziel.startTime !== undefined ? { startTime: ziel.startTime } : {}),
       ...(datumWechsel ? { watchStatus: "pending_approval" as const, watchPushError: null } : {}),
+      // Eine verschobene Einheit, die der Athlet so wollte, ueberlebt jede Neuplanung.
+      ...(ziel.vereinbart ? { pinned: true } : {}),
     })
     .where(
       and(
@@ -3871,37 +3873,45 @@ export async function replacePlannedWorkouts(
   // Neuplanung ausloeste — und das tun schon vier Wettkampf-Eintraege
   // (lib/raceTool.ts ruft deferPlanRegeneration bei JEDER Operation).
   // Genau so ging die Absprache "morgen Radtour statt Lauf" verloren.
-  const gepinnt = await db
-    .select({ date: plannedWorkouts.date, slot: plannedWorkouts.slot })
-    .from(plannedWorkouts)
-    .where(and(eq(plannedWorkouts.userId, userId), gte(plannedWorkouts.date, fromDate), eq(plannedWorkouts.pinned, true)));
-  const geschuetzt = new Set(gepinnt.map((g) => `${g.date}|${g.slot}`));
+  //
+  // ── EINE TRANSAKTION (Audit 10.11.2026, R-1) ─────────────────────────────
+  //
+  // Loeschen und Einfuegen standen ohne Transaktion hintereinander: wirft das
+  // Einfuegen, war der Plan ab heute weg (gepinnte Zeilen blieben), und /plan zeigte
+  // "noch nichts geplant", bis der Cron es nachholte. Jetzt gilt beides oder nichts.
+  return db.transaction(async (tx) => {
+    const gepinnt = await tx
+      .select({ date: plannedWorkouts.date, slot: plannedWorkouts.slot })
+      .from(plannedWorkouts)
+      .where(and(eq(plannedWorkouts.userId, userId), gte(plannedWorkouts.date, fromDate), eq(plannedWorkouts.pinned, true)));
+    const geschuetzt = new Set(gepinnt.map((g) => `${g.date}|${g.slot}`));
 
-  await db
-    .delete(plannedWorkouts)
-    .where(
-      and(
-        eq(plannedWorkouts.userId, userId),
-        gte(plannedWorkouts.date, fromDate),
-        eq(plannedWorkouts.pinned, false),
-      ),
-    );
-  // ── GESCHUETZT IST DER SLOT, NICHT DER GANZE TAG ─────────────────────────
-  //
-  // Vorher war ein vereinbarter Tag als GANZES gesperrt. Das schuetzte die
-  // 8.4-Invariante (entweder eine Einheit oder ein Paar, nie beides), hatte
-  // aber eine teure Nebenwirkung: an einem vereinbarten Tag konnte auch kein
-  // FIXER Vereinstermin mehr danebengesetzt werden. An einem echten Konto war
-  // dadurch an vier von sechs Fussball-Tagen kein Training eingetragen.
-  //
-  // Die Invariante haelt jetzt frueher: lib/plan.ts verrechnet die Modell-Tage
-  // ueber verschmelzeMitPins gegen die Pins (tagweise) und laesst danach
-  // normalisierePlan die Slots aufloesen. Was hier ankommt, ist bereits
-  // widerspruchsfrei — der Slot-Vergleich genuegt.
-  const einzufuegen = workouts.filter((w) => !geschuetzt.has(`${w.date}|${w.slot ?? "ganztags"}`));
-  if (einzufuegen.length > 0) {
-    await db.insert(plannedWorkouts).values(einzufuegen.map((w) => ({ userId, ...planTexteIntern(w) })));
-  }
+    await tx
+      .delete(plannedWorkouts)
+      .where(
+        and(
+          eq(plannedWorkouts.userId, userId),
+          gte(plannedWorkouts.date, fromDate),
+          eq(plannedWorkouts.pinned, false),
+        ),
+      );
+    // ── GESCHUETZT IST DER SLOT, NICHT DER GANZE TAG ─────────────────────────
+    //
+    // Vorher war ein vereinbarter Tag als GANZES gesperrt. Das schuetzte die
+    // 8.4-Invariante (entweder eine Einheit oder ein Paar, nie beides), hatte
+    // aber eine teure Nebenwirkung: an einem vereinbarten Tag konnte auch kein
+    // FIXER Vereinstermin mehr danebengesetzt werden. An einem echten Konto war
+    // dadurch an vier von sechs Fussball-Tagen kein Training eingetragen.
+    //
+    // Die Invariante haelt jetzt frueher: lib/plan.ts verrechnet die Modell-Tage
+    // ueber verschmelzeMitPins gegen die Pins (tagweise) und laesst danach
+    // normalisierePlan die Slots aufloesen. Was hier ankommt, ist bereits
+    // widerspruchsfrei — der Slot-Vergleich genuegt.
+    const einzufuegen = workouts.filter((w) => !geschuetzt.has(`${w.date}|${w.slot ?? "ganztags"}`));
+    if (einzufuegen.length > 0) {
+      await tx.insert(plannedWorkouts).values(einzufuegen.map((w) => ({ userId, ...planTexteIntern(w) })));
+    }
+  });
 }
 
 /**
@@ -4091,6 +4101,24 @@ export async function getPastPlannedWorkouts(userId: string, fromIso: string, to
       ),
     )
     .orderBy(plannedWorkouts.date, slotSortSql);
+}
+
+/**
+ * Die Planzeilen ALLER Konten ab einem Datum, nur mit den Spalten, die die Kennzahl
+ * "Kraft je Woche" zaehlt (lib/wochenvertragKpi.ts, /admin/technik). Eine Abfrage statt
+ * einer je Konto; die Tabelle wird nur hier angefasst (tests/planAufloesung.test.mjs).
+ */
+export async function getPlanzeilenFuerKpi(abIso: string) {
+  return db
+    .select({
+      userId: plannedWorkouts.userId,
+      date: plannedWorkouts.date,
+      sessionTyp: plannedWorkouts.sessionTyp,
+      title: plannedWorkouts.title,
+      outcome: plannedWorkouts.outcome,
+    })
+    .from(plannedWorkouts)
+    .where(gte(plannedWorkouts.date, abIso));
 }
 
 // Raeumt Planzeilen auf, die aelter sind als das Rueckblickfenster - sonst

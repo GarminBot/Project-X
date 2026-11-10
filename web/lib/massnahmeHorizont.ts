@@ -116,9 +116,11 @@ export function begrenzeProaktivePlanAenderung(
       continue;
     }
     const rest: Operation = { ...op };
-    delete rest.vereinbart;
     delete rest.jedeWoche;
     delete rest.fixFaelltAus;
+    // Ausdruecklich false statt "weggelassen": fuer set bedeutet beides dasselbe, aber move und
+    // clear pinnen ohne Angabe (der Athlet hat sie gewollt) — hier hat er nichts gesagt.
+    rest.vereinbart = false;
     erlaubt.push(rest);
   }
   return { input: { operations: erlaubt }, abgelehnt };

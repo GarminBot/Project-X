@@ -57,7 +57,10 @@ export function istSessionTyp(v: unknown): v is SessionTyp {
  */
 export function sessionTypAusText(titel: string, detail?: string | null): SessionTyp {
   const t = `${titel} ${detail ?? ""}`.toLowerCase();
-  if (/\bruhetag\b|\bruhe\b|\bpause\b|\brest\b/.test(t)) return "ruhe";
+  // RUHE sagt der TITEL (oder ein ausdrueckliches "Ruhetag" im Text). Bis zum 10.11.2026 stand
+  // hier die ganze Zeichenkette: "90 s Pause" oder "Rest" im detail einer Krafteinheit machte
+  // sie zur Ruhezeile, die aus Wochenumfang, Dichte und Paarpruefung fiel (Audit, K-7).
+  if (/\bruhetag\b|\bruhe\b|\bpause\b|\brest\b/.test(titel.toLowerCase()) || /\bruhetag\b/.test(t)) return "ruhe";
   if (/\(fix\)|vereinstraining|mannschaftstraining|verein\b|match\b|spiel\b/.test(t)) return "fix";
   if (/wettkampf|rennen|race\b|wettkampftag/.test(t)) return "wettkampf";
   if (/kraft|athletik|gym\b|strength|maximalkraft/.test(t)) return "kraft";

@@ -82,7 +82,8 @@ import {
 import type { BackendUeberblick } from "@/lib/repo";
 import type { GarminSnapshot } from "@/lib/garminMetrics";
 import { lesePrognoseVerlaufStand } from "@/lib/prognoseVerlauf";
-import { currentTimeIn, shiftIsoDate, todayIsoIn, zonenTeile } from "@/lib/time";
+import { currentTimeIn, shiftIsoDate, todayIsoIn, todayIsoZurich, zonenTeile } from "@/lib/time";
+import { ladeKraftJeWoche, wochenOhneKraft } from "@/lib/wochenvertragKpi";
 import { SCHLAF_TRACKING_TAGE } from "@/lib/geburtstag";
 import { leseNutzungsReport } from "@/lib/usage";
 import { bewerte, BUDGET_USD, NOTBREMSE_FAKTOR, NOTBREMSE_USD } from "@/lib/budget";
@@ -379,6 +380,12 @@ export default async function AdminTechnikPage({
 
   const meta = await engineSettingsMeta();
   const ueberblick = await getBackendUeberblick();
+  // Kraft je Kalenderwoche im Plan (Audit 10.11.2026, R-4). Eine Nebenrechnung: faellt sie
+  // aus, bleibt die Seite, die Karte sagt es.
+  const kraftJeWoche = await ladeKraftJeWoche(todayIsoZurich()).catch((err) => {
+    console.error("Kraft je Woche:", err);
+    return null;
+  });
   // Kostenprotokoll des gewaehlten Athleten (laufender Monat). Die Summe der
   // Installation und die Liste je Konto stehen auf dem Dashboard (/admin).
   const nutzung = gewaehlt ? await leseNutzungsReport(gewaehlt.userId) : null;
@@ -835,6 +842,58 @@ export default async function AdminTechnikPage({
             </tbody>
           </table>
         </div>
+      </Karte>
+
+      <Karte
+        titel="Kraft je Woche — alle Athleten"
+        unter={
+          kraftJeWoche
+            ? (() => {
+                const z = wochenOhneKraft(kraftJeWoche);
+                return `Kraftlose Wochen im Plan ab heute: ${z.ohne} von ${z.ausgeplant} ausgeplanten (nur Konten mit Kraft-Untergrenze). Gezaehlt wird der PLAN je Kalenderwoche Montag bis Sonntag, nicht die Aufzeichnung — die Kennzahl der Planerstellung, sie soll gegen null gehen.`;
+              })()
+            : "Die Rechnung ist ausgefallen — siehe die Server-Logs."
+        }
+      >
+        {kraftJeWoche ? (
+          <div className="-mx-1 overflow-x-auto">
+            <table className="w-full min-w-[30rem] text-[13.5px]">
+              <thead>
+                <tr className="border-b border-hairline text-left text-[12px] font-medium text-muted">
+                  <th className="py-2 pr-3 font-medium">Athlet</th>
+                  <th className="py-2 pr-3 font-medium">Sportart</th>
+                  <th className="py-2 font-medium">Krafttage je Woche (Montag)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {kraftJeWoche.map((k) => (
+                  <tr key={k.userId} className="border-b border-hairline align-top last:border-0">
+                    <td className="py-2 pr-3">
+                      <Link href={`/admin/technik?u=${k.userId}`} className="hover:underline">
+                        {athleten.find((a) => a.userId === k.userId)?.name ?? k.userId.slice(0, 8)}
+                      </Link>
+                    </td>
+                    <td className="py-2 pr-3 text-[12.5px] text-muted">{k.sport ?? "—"}{k.verlangt ? "" : " · keine Untergrenze"}</td>
+                    <td className="tnum py-2 text-[12.5px]">
+                      {k.wochen.map((w, i) => {
+                        const ohne = k.verlangt && !w.vergangen && w.kraft === 0;
+                        const offen = !w.vergangen && w.tage < 7;
+                        return (
+                          <span key={w.montag} className={ohne ? (offen ? "text-amber-700 dark:text-amber-400" : "text-rose-600 dark:text-rose-400") : "text-ink"}>
+                            {i > 0 ? " · " : ""}
+                            {w.montag.slice(8, 10)}.{w.montag.slice(5, 7)}.: {w.kraft}
+                            {offen ? " (offen)" : ""}
+                            {w.vergangen ? " (vorbei)" : ""}
+                          </span>
+                        );
+                      })}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
       </Karte>
 
       <Karte titel="Data Engine" unter="Der Tresor-Zustand, aus dem alle Entscheidungen entstehen. Reine Datenbank und Rechnung, 0 Tokens.">

@@ -224,6 +224,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const warnungen = befunde.filter((b) => b.stufe === "warnung" || b.stufe === "fehler");
   if (warnungen.length > 0) console.log(`Plan-Sanity ${user.sub}: ${befundeZeile(warnungen)}`);
   const unvollstaendig = planUnvollstaendig(befunde);
+  // Eine fehlende Krafteinheit ist kein "Wert, der nicht zu deinen bisherigen Trainings
+  // passt": sie steht OFFEN und in eigenen Worten (Audit 10.11.2026, K-2). Bis hierher war
+  // sie ein Hinweis auf einer eingeklappten Seite unter einem Satz ueber Tempo und Puls —
+  // bei Fynn fehlte sie in drei von fuenf Wochen, und niemand sah es.
+  const wochenBefunde = befunde.filter((b) => b.woche != null && b.art === "kraft" && b.stufe === "warnung");
+  const uebrigeBefunde = befunde.filter((b) => !wochenBefunde.includes(b));
 
   // Uhr: Garmin verbunden, Auto-Push aus, Einheiten warten — dann sagt die
   // Seite, dass es dafuer eine Einstellung gibt.
@@ -328,11 +334,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   })();
 
 // Was den Plan in Frage stellt, steht sichtbar; der Rest klappt auf.
-  const dringend = standZeile.art === "fehler" || unvollstaendig;
+  const dringend = standZeile.art === "fehler" || unvollstaendig || wochenBefunde.length > 0;
   const weitereHinweise =
     (standZeile.art !== "ok" && standZeile.art !== "fehler" ? 1 : 0) +
     (refresh.needed && isCustom ? 1 : 0) +
-    (befunde.length > 0 && !unvollstaendig ? 1 : 0) +
+    (uebrigeBefunde.length > 0 && !unvollstaendig ? 1 : 0) +
     (showAutoPushHint ? 1 : 0);
 
   const saisonZellen: Kennzahl[] | null = saison
@@ -554,7 +560,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                     {standZeile.art === "fehler" ? (
                       <Hinweis art="gefahr">{standZeile.text}</Hinweis>
                     ) : null}
-                    {unvollstaendig ? <Befunde befunde={befunde} unvollstaendig /> : null}
+                    {unvollstaendig ? <Befunde befunde={uebrigeBefunde} unvollstaendig /> : null}
+                    {wochenBefunde.map((b, i) => (
+                      <Hinweis key={i} art="warnung">
+                        {ohneDokumentVerweise(b.text, { nackteAbschnitte: true })} Sag dem Coach im Chat, an welchem Tag sie passt — sonst trägt die nächste Planpflege nach Möglichkeit eine Erhaltungseinheit ein.
+                      </Hinweis>
+                    ))}
 
                     {weitereHinweise > 0 ? (
                       <details className="group">
@@ -569,7 +580,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                           {refresh.needed && isCustom ? (
                             <Hinweis art="warnung">Der Plan wird demnächst automatisch erneuert ({refresh.reason}). Du kannst das oben auch sofort anstossen.</Hinweis>
                           ) : null}
-                          {befunde.length > 0 && !unvollstaendig ? <Befunde befunde={befunde} unvollstaendig={false} /> : null}
+                          {uebrigeBefunde.length > 0 && !unvollstaendig ? <Befunde befunde={uebrigeBefunde} unvollstaendig={false} /> : null}
                           {showAutoPushHint ? (
                             <Hinweis art="info">
                               {pendingWatchCount === 1 ? "Eine Einheit wartet" : `${pendingWatchCount} Einheiten warten`} auf deine Freigabe für die Uhr. Einzeln im Plan pushen — oder unter{" "}

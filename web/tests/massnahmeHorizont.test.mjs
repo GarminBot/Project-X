@@ -81,7 +81,7 @@ test("begrenzeProaktivePlanAenderung: zu weit weg, unpin, vereinbart, jedeWoche 
     "2026-10-30",
   );
   assert.equal(input.operations.length, 1);
-  assert.deepEqual(input.operations[0], { action: "set", date: "2026-11-01", title: "Lockerer Lauf", detail: "35 Min" });
+  assert.deepEqual(input.operations[0], { action: "set", date: "2026-11-01", title: "Lockerer Lauf", detail: "35 Min", vereinbart: false }, "ungefragt heisst ausdruecklich vereinbart=false: move und clear pinnen sonst");
   assert.equal(abgelehnt.length, 3);
   assert.match(abgelehnt[0], /2026-11-14: NICHT geaendert/);
   assert.match(abgelehnt[1], /2026-11-10: NICHT geaendert/, "auch das Zieldatum eines move zaehlt");
@@ -121,7 +121,7 @@ test("proaktive Runde: der Tag in zwei Wochen erreicht das Werkzeug nie, der nah
   assert.equal(ergebnis.text, "Gute Einheit.");
   assert.equal(gesehen.length, 1, "nur der nahe Tag geht an das Werkzeug");
   assert.equal(gesehen[0].operations[0].date, nah);
-  assert.equal("vereinbart" in gesehen[0].operations[0], false, "aus einer ungefragten Nachricht wird nie gepinnt");
+  assert.equal(gesehen[0].operations[0].vereinbart, false, "aus einer ungefragten Nachricht wird nie gepinnt — ausdruecklich false, denn move und clear pinnen ohne Angabe");
   assert.match(PROAKTIV_WERKZEUG_HINWEIS, /REICHWEITE/);
 });
 

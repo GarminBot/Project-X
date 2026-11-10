@@ -151,8 +151,11 @@ export function generateWeekPlan(
   // "H" = HIT/Schwelle (cocktail.hit), "L" = LIT (cocktail.lit), "K" = Kraft, "R" = Ruhetag.
   let pattern: ("H" | "L" | "K" | "R")[];
   if (level === "einsteiger") {
-    // Kein Block-Zyklus (Framework §1) — konstante, lineare Struktur.
-    pattern = ["L", "R", "H", "R", "L", "R", "L"];
+    // Kein Block-Zyklus (Framework §1) — konstante, lineare Struktur. Mit Kraft-Slot
+    // (R-68, 8.2: 1-2x/Woche GPP auch fuer Einsteiger) steht EINE Krafteinheit am Tag NACH
+    // der Schwelle: der Wochenvertrag (lib/wochenvertrag.ts) verlangt sie in jeder Woche,
+    // und das Muster hatte keine (Audit 10.11.2026, K-9). Ohne Kraft-Slot bleibt es das alte Muster.
+    pattern = ["L", "R", "H", strength ? "K" : "R", "L", "R", "L"];
   } else if (isBlockWeek) {
     pattern = ["H", strength ? "K" : "R", "H", strength ? "K" : "R", "H", "L", "R"];
   } else {

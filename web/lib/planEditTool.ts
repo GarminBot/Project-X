@@ -107,7 +107,7 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
             vereinbart: {
               type: "boolean",
               description:
-                "Nur bei set und nur dann true, wenn der Athlet GENAU DIESEN Tag ausdruecklich so wollte (\"Samstag habe ich ein Match, kein Longrun\"). Der Tag ist danach gegen Neuplanung geschuetzt. Bei eigenen Umbauten weglassen — sonst friert der Plan ein.",
+                "Gegen Neuplanung geschuetzt ist ein Tag, den der Athlet so wollte. BEI SET nur mit true, wenn er GENAU DIESEN Tag ausdruecklich so wollte (\"Samstag habe ich ein Match, kein Longrun\") — bei eigenen Umbauten weglassen, sonst friert der Plan ein. BEI MOVE UND CLEAR gilt der Tag als vereinbart (der Athlet hat die Verschiebung oder Streichung gewollt, und eine Neuplanung wuerde sie sonst zurueckdrehen); false nur bei einem Umbau, den du ohne seinen Wunsch machst.",
             },
             fixFaelltAus: {
               type: "boolean",
@@ -378,9 +378,21 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
           w.id !== quelle.id &&
           (zielSlot === "ganztags" ? true : w.slot === "ganztags" || w.slot === zielSlot),
       );
+      // Eine vereinbarte Einheit am Ziel wird nie still ueberschrieben (Audit 10.11.2026,
+      // S-1): sie ist eine Aussage des Athleten. Er soll den Tag erst freigeben (unpin)
+      // oder einen anderen waehlen.
+      const vereinbartAmZiel = kollidierend.find((w) => w.pinned);
+      if (vereinbartAmZiel) {
+        results.push(
+          `${zielDatum}: dort steht eine vereinbarte Einheit ("${vereinbartAmZiel.title}") — nichts verschoben. Gib den Tag zuerst mit unpin frei oder waehle einen anderen.`,
+        );
+        continue;
+      }
+      const verdraengt: string[] = [];
       for (const w of kollidierend) {
         await bestEffortRemoveFromWatch(userId, w);
         await deletePlannedWorkoutByDate(userId, zielDatum, w.slot);
+        verdraengt.push(w.title);
       }
 
       // Nur bei einem TAGESWECHSEL ist der Uhr-Termin falsch — Garmin plant auf
@@ -393,6 +405,10 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         date: zielDatum,
         slot: zielSlot,
         startTime: startNeu,
+        // Eine verschobene Einheit ist eine Entscheidung des Athleten: ohne Pin wuerde die
+        // naechste Neuplanung sie zurueckdrehen (Audit 10.11.2026, K-3). Ungefragte
+        // Aenderungen kommen mit vereinbart=false (lib/massnahmeHorizont.ts).
+        vereinbart: op.vereinbart !== false,
       });
       if (!ok) {
         results.push(`${date}: "${quelle.title}" liess sich nicht verschieben.`);
@@ -432,7 +448,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       results.push(
         `${date}: "${quelle.title}" verschoben ${wohin}. Inhalt, Dauer und Uhr-Tauglichkeit bleiben unverändert${
           zielDatum !== date && quelle.watchPlan ? " — der Uhr-Termin wird auf den neuen Tag nachgezogen" : ""
-        }.`,
+        }${op.vereinbart === false ? "" : " Der Tag ist damit vereinbart: Neuplanungen lassen ihn stehen."}${
+          verdraengt.length > 0 ? ` Am Ziel wurde dafuer geloescht: ${verdraengt.map((t) => `"${t}"`).join(", ")}.` : ""
+        }`,
       );
       continue;
     }
@@ -480,10 +498,13 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
           sessionTyp: "ruhe",
           durationMin: 0,
           // Ausdrueckliche Streichung des Athleten — die Neuplanung darf den
-          // Tag nicht wieder befuellen.
-          vereinbart: true,
+          // Tag nicht wieder befuellen. NICHT bei einer Aenderung, die der Coach von
+          // sich aus macht (vereinbart=false): "ein Tag, den du so aenderst, ist nie
+          // vereinbart" (lib/proaktivRunde.ts) — sonst ueberlebt ein ungefragter Ruhetag
+          // jede Neuplanung (Audit 10.11.2026, S-4).
+          vereinbart: op.vereinbart !== false,
         });
-      } else {
+      } else if (op.vereinbart !== false) {
         // Nur eine Einheit eines Doppeltags gestrichen: der Rest des Tages ist
         // damit ebenfalls seine Entscheidung und darf nicht umgebaut werden.
         await pinPlannedWorkoutsForDate(userId, date);
