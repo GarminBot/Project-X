@@ -36,6 +36,7 @@ const { ROLLEN_IDS, ROLLE_VON } = await import("../lib/marketing/rollen.ts");
 const { FORMATE, vorlagenText } = await import("../lib/marketing/bilder.ts");
 const { vergissBetreiber } = await import("../lib/marketing/betreiber.ts");
 const { baue, DATEIEN } = await import("../../marketing-arbeiter/veroeffentlichen.mjs");
+const { PROBEZEIT_TAGE } = await import("../lib/probezeit.ts");
 const routen = {
   "/start": await import("../app/api/marketing/arbeiter/start/route.ts"),
   "/werkzeug": await import("../app/api/marketing/arbeiter/werkzeug/route.ts"),
@@ -584,6 +585,81 @@ test("Masse und Farben wie in der App", () => {
     assert.ok(css.includes(farbe), `Arbeiter ohne ${farbe}`);
     assert.ok(app.includes(farbe), `${farbe} gibt es in der App nicht mehr — Arbeiter nachziehen`);
   }
+});
+
+// ── Probezeit: die Zahl aus lib/probezeit.ts (seit 05.11.2026 14 Tage) ──
+// Die Routinen kopieren die Vorlagen fuer eigene Folien, und den Text im Bild
+// liest der Code nicht (nur die Routine Marke & Recht). Bis zum 10.11.2026
+// stand in vollbild-schluss.html deshalb noch «30 Tage kostenlos».
+
+/** Sichtbarer Text einer Vorlage: ohne Kommentare, Skripte, Styles und Tags, &nbsp; als Leerzeichen. */
+const sichtbarerText = (html) =>
+  html
+    .replace(/<!--[\s\S]*?-->/g, " ")
+    .replace(/<(script|style)\b[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;|&#160;|&#xa0;| /gi, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/\s+/g, " ");
+
+/**
+ * Jede Angabe, die eine Probezeit nennt: «N Tage kostenlos|gratis», «Probezeit
+ * von N Tagen», «N Tage Probezeit», «N-tägige Probezeit». Nicht der Einladungsbonus
+ * («30 zusätzliche Probetage», «30 Tage extra», vgl. erlaubteProbezeitTage in
+ * lib/marketing/pruefung.ts) und nicht ein Datenfenster («die letzten 30 Tage»).
+ */
+function probezeitAngaben(text) {
+  const t = text.replace(/&nbsp;| /g, " ");
+  const muster = [
+    /(\d+)\s*Tage\s+(?:kostenlos|gratis)/gi,
+    /Probezeit\s*(?:von|:)?\s*(\d+)\s*Tag/gi,
+    /(\d+)\s*(?:-\s*)?(?:Tage|tägige)\s+Probezeit/gi,
+  ];
+  return muster.flatMap((m) => [...t.matchAll(m)].map((x) => ({ n: Number(x[1]), stelle: x[0] })));
+}
+
+test("Probezeit: jedes Angebot in den Vorlagen nennt genau PROBEZEIT_TAGE Tage — die Routinen kopieren sie", () => {
+  const ordnerVorlagen = join(PAKET, "design", "beispiele");
+  let angebote = 0;
+  for (const html of readdirSync(ordnerVorlagen).filter((d) => d.endsWith(".html"))) {
+    const quelle = readFileSync(join(ordnerVorlagen, html), "utf8").replace(/<!--[\s\S]*?-->/g, " ");
+    for (const m of quelle.matchAll(/<p\b[^>]*\bclass="[^"]*\bangebot\b[^"]*"[^>]*>([\s\S]*?)<\/p>/g)) {
+      angebote++;
+      const text = sichtbarerText(m[1]).trim();
+      const tage = [...text.matchAll(/(\d+)\s*(?:-\s*)?(?:Tage|Tagen|tägig)/gi)].map((t) => Number(t[1]));
+      assert.ok(tage.length >= 1, `${html}: Angebot ohne Probezeit: «${text}»`);
+      assert.deepEqual(tage.filter((n) => n !== PROBEZEIT_TAGE), [], `${html}: «${text}» — die Probezeit ist ${PROBEZEIT_TAGE} Tage (lib/probezeit.ts)`);
+    }
+  }
+  assert.ok(angebote >= 1, 'kein <p class="angebot"> in design/beispiele gefunden — greift die Suche noch?');
+});
+
+test("Probezeit: Vorlagen, ANWEISUNG.md und Rollen nennen als Probezeit nur PROBEZEIT_TAGE — Einladungsbonus und Datenfenster zählen nicht", () => {
+  // Die Suche selbst, in beide Richtungen: sie findet eine falsche Probezeit …
+  const zahlen = (t) => probezeitAngaben(t).map((a) => a.n);
+  assert.deepEqual(zahlen("14 Tage kostenlos, ohne Karte"), [14]);
+  assert.deepEqual(zahlen("30&nbsp;Tage gratis testen"), [30]);
+  assert.deepEqual(zahlen("das Abo kommt erst nach der Probezeit von 21 Tagen"), [21]);
+  assert.deepEqual(zahlen("eine 21-tägige Probezeit"), [21]);
+  // … und schlaegt beim Bonus, bei Datenfenstern und bei Beispielen ohne Angebot nicht an
+  assert.deepEqual(zahlen("Mit Einladung 30 zusätzliche Probetage, dazu 30 Tage extra."), []);
+  assert.deepEqual(zahlen("Anzeigen mit Zahlen der letzten 30 Tage; kennzahlen_lesen (30 und 90 Tage)"), []);
+  assert.deepEqual(zahlen("nie als Zahl („14 Tage“, „14-tägig“); Mail am Tag 11 der Probezeit"), []);
+
+  const ordnerVorlagen = join(PAKET, "design", "beispiele");
+  const quellen = [
+    ...readdirSync(ordnerVorlagen).filter((d) => d.endsWith(".html")).map((d) => [`design/beispiele/${d}`, sichtbarerText(readFileSync(join(ordnerVorlagen, d), "utf8"))]),
+    ["ANWEISUNG.md", readFileSync(join(PAKET, "ANWEISUNG.md"), "utf8")],
+    ...readdirSync(join(PAKET, "rollen")).filter((d) => d.endsWith(".md")).map((d) => [`rollen/${d}`, readFileSync(join(PAKET, "rollen", d), "utf8")]),
+  ];
+  assert.ok(quellen.length >= 10, `nur ${quellen.length} Dateien gelesen — greift die Suche noch?`);
+  const angaben = quellen.flatMap(([datei, text]) => probezeitAngaben(text).map((a) => ({ datei, ...a })));
+  assert.ok(angaben.length >= 1, "keine einzige Probezeit-Angabe gefunden — greift die Suche noch?");
+  assert.deepEqual(
+    angaben.filter((a) => a.n !== PROBEZEIT_TAGE).map((a) => `${a.datei}: «${a.stelle}»`),
+    [],
+    `Die Probezeit ist ${PROBEZEIT_TAGE} Tage (lib/probezeit.ts). Den Einladungsbonus als «N zusätzliche Probetage» schreiben.`,
+  );
 });
 
 test("Veroeffentlichen: CLAUDE.md entsteht erst im Ziel — im App-Repo gibt es sie im Arbeiter-Ordner nicht", () => {
