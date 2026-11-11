@@ -813,7 +813,15 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanze
       // Neuaufbau als Verstoss zaehlt und der Nachtlauf nachbessert (lib/wochenvertrag.ts).
       const vereinbart = qualitaetBefund(b);
       if (vereinbart) {
-        befunde.push({ datum: woche, woche, art: "intensitaet", stufe: "warnung", wochenregel: "qualitaet", text: vereinbart.text });
+        befunde.push({
+          datum: woche,
+          woche,
+          art: "intensitaet",
+          stufe: "warnung",
+          wochenregel: "qualitaet",
+          text: vereinbart.text,
+          athletenText: vereinbart.athletenText,
+        });
         continue;
       }
       befunde.push({

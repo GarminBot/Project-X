@@ -239,8 +239,18 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // passt": sie steht OFFEN und in eigenen Worten (Audit 10.11.2026, K-2). Bis hierher war
   // sie ein Hinweis auf einer eingeklappten Seite unter einem Satz ueber Tempo und Puls —
   // bei Fynn fehlte sie in drei von fuenf Wochen, und niemand sah es.
-  const wochenBefunde = befunde.filter((b) => b.woche != null && b.art === "kraft" && b.stufe === "warnung");
+  // Dasselbe gilt fuer eine VEREINBARTE Wochenzahl, die der Plan nicht haelt ("zwei harte
+  // Einheiten pro Woche"): eine Abmachung, die fehlt, steht offen (Sichtpruefung 11.11.2026 —
+  // sie stand eingeklappt und als Auftrag ans Modell auf der Seite).
+  const wochenBefunde = befunde.filter(
+    (b) => b.woche != null && b.stufe === "warnung" && (b.art === "kraft" || b.wochenregel === "qualitaet"),
+  );
   const uebrigeBefunde = befunde.filter((b) => !wochenBefunde.includes(b));
+  // Je Art EIN Hinweis: die naechste Woche im Wortlaut, weitere Wochen als Zahl. Drei Planwochen
+  // ergaeben sonst bis zu sechs Kaesten untereinander.
+  const wochenGruppen = [wochenBefunde.filter((b) => b.art === "kraft"), wochenBefunde.filter((b) => b.art !== "kraft")]
+    .map((g) => [...g].sort((a, b) => (a.woche ?? "").localeCompare(b.woche ?? "")))
+    .filter((g) => g.length > 0);
 
   // Uhr: Garmin verbunden, Auto-Push aus, Einheiten warten — dann sagt die
   // Seite, dass es dafuer eine Einstellung gibt.
@@ -572,9 +582,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                       <Hinweis art="gefahr">{standZeile.text}</Hinweis>
                     ) : null}
                     {unvollstaendig ? <Befunde befunde={uebrigeBefunde} unvollstaendig /> : null}
-                    {wochenBefunde.map((b, i) => (
+                    {wochenGruppen.map((g, i) => (
                       <Hinweis key={i} art="warnung">
-                        {b.athletenText ?? ohneDokumentVerweise(b.text, { nackteAbschnitte: true })} Sag dem Coach im Chat, an welchem Tag sie passt — sonst trägt die nächste Planpflege nach Möglichkeit eine Erhaltungseinheit ein.
+                        {g[0].athletenText ?? ohneDokumentVerweise(g[0].text, { nackteAbschnitte: true })}
+                        {g.length > 1 ? ` Dasselbe gilt für ${g.length === 2 ? "eine weitere Woche" : `${g.length - 1} weitere Wochen`}.` : null}
+                        {g[0].art === "kraft"
+                          ? " Sag dem Coach im Chat, an welchem Tag sie passt — sonst trägt die nächste Planpflege nach Möglichkeit eine Erhaltungseinheit ein."
+                          : null}
                       </Hinweis>
                     ))}
 
@@ -854,7 +868,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
  * weiteren Hinweise. Zweimal derselbe Block waere zweimal derselbe Text, der
  * beim naechsten Mal nur an einer Stelle nachgezogen wird.
  */
-function Befunde({ befunde, unvollstaendig }: { befunde: { stufe: string; text: string }[]; unvollstaendig: boolean }) {
+function Befunde({ befunde, unvollstaendig }: { befunde: { stufe: string; text: string; athletenText?: string }[]; unvollstaendig: boolean }) {
   return (
     <details open={unvollstaendig}>
       <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
@@ -874,7 +888,7 @@ function Befunde({ befunde, unvollstaendig }: { befunde: { stufe: string; text: 
                 und Abschnittsnummern — der Athlet liest sie ohne
                 (lib/internesWissen.ts, in diesen Texten ist jede nackte Zahl
                 in Klammern ein Abschnitt). */}
-            {ohneDokumentVerweise(b.text, { nackteAbschnitte: true })}
+            {b.athletenText ?? ohneDokumentVerweise(b.text, { nackteAbschnitte: true })}
           </li>
         ))}
       </ul>

@@ -523,7 +523,7 @@ const kurzDatum = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10
  * die lockere Einheit ERSETZT.
  */
 const platzText = (k: NetzKandidat) =>
-  `${kurzDatum(k.datum)}${k.modus === "ersetzt" ? " (an Stelle der lockeren Einheit)" : k.modus === "ruhetag" ? " (einer von zwei Ruhetagen)" : ""}`;
+  `${kurzDatum(k.datum)}${k.modus === "ersetzt" ? " (an Stelle der lockeren Einheit)" : k.modus === "ruhetag" ? " (an einem der Ruhetage)" : ""}`;
 
 /**
  * Der Kraft-Befund einer Woche — oder keiner.
@@ -549,7 +549,7 @@ export function kraftBefund(b: WochenBilanz, opts: { erhalt?: boolean } = {}): W
     : " Kraft nie auf null: eine Einheit pro Woche haelt die Gewinne und ist der staerkste bekannte Verletzungsschutz (R-66, R-68).";
   const anzahl = k.ist === 0 ? "keine Krafteinheit" : `${k.ist} von mindestens ${k.soll} Krafteinheit${k.soll === 1 ? "" : "en"}`;
   const platzFuerAthlet = (n: NetzKandidat) =>
-    `${kurzDatum(n.datum)}${n.modus === "ersetzt" ? " (an Stelle der lockeren Einheit)" : n.modus === "ruhetag" ? " (einer von zwei Ruhetagen)" : ""}`;
+    `${kurzDatum(n.datum)}${n.modus === "ersetzt" ? " (an Stelle der lockeren Einheit)" : n.modus === "ruhetag" ? " (an einem der Ruhetage)" : ""}`;
   return {
     art: "kraft",
     stufe,
@@ -579,14 +579,20 @@ export function kraftBefund(b: WochenBilanz, opts: { erhalt?: boolean } = {}): W
  * Zweitversuch (Pruefer-Befund 11.11.2026). Nur in einer ausgeplanten Woche ohne
  * Ausnahme — "weniger als vereinbart" ist eine Abwaegung, wie beim fehlenden Paar.
  */
-export function qualitaetBefund(b: WochenBilanz): { woche: string; text: string } | null {
+export function qualitaetBefund(b: WochenBilanz): { woche: string; text: string; athletenText: string } | null {
   const q = b.qualitaet;
   if (!q || !q.vereinbart || q.ausgenommen || !q.minBeurteilbar || q.ist >= q.min) return null;
+  const ist = q.ist === 0 ? "keine harte Einheit" : q.ist === 1 ? "1 harte Einheit" : `${q.ist} harte Einheiten`;
+  const soll = q.min === q.max ? String(q.min) : `${q.min} bis ${q.max}`;
   return {
     woche: b.montag,
     text:
-      `Woche ab ${kurzDatum(b.montag)}: ${q.ist === 0 ? "keine" : q.ist} harte Einheit${q.ist === 1 ? "" : "en"} (Schwelle oder HIT) geplant — VEREINBART ${q.min === 1 ? "ist" : "sind"} ${q.min === q.max ? q.min : `${q.min} bis ${q.max}`} je Woche. ` +
+      `Woche ab ${kurzDatum(b.montag)}: ${ist} (Schwelle oder HIT) geplant — VEREINBART ${q.min === 1 ? "ist" : "sind"} ${soll} je Woche. ` +
       `Das ist eine Abmachung mit dem Athleten (Wochenzahl im Skelett), keine Empfehlung: plane die fehlende Qualitaetseinheit mit dem noetigen Abstand ein, oder sag ihm, warum diese Woche davon abweicht.`,
+    // Fuer /plan: dieselbe Aussage in den Worten des Athleten (Umlaute, kein Auftrag ans Modell).
+    athletenText:
+      `In der Woche ab ${kurzDatum(b.montag)} steht ${ist} im Plan. Abgemacht ${q.min === 1 ? "ist" : "sind"} ${soll} pro Woche. ` +
+      `Sag es dem Coach im Chat: er plant die fehlende ein oder erklärt, warum diese Woche davon abweicht.`,
   };
 }
 

@@ -345,6 +345,16 @@ test("eine VEREINBARTE Qualitaetszahl bindet auch nach unten — der Standardwer
   assert.equal(f.woche, TAGE[0]);
   assert.match(f.text, /1 harte Einheit \(Schwelle oder HIT\) geplant — VEREINBART sind 2 je Woche/);
   assert.match(f.text, /eine Abmachung mit dem Athleten/);
+  // Fuer /plan dieselbe Aussage in den Worten des Athleten — kein Auftrag ans Modell, keine Umschrift.
+  assert.equal(
+    f.athletenText,
+    "In der Woche ab Mo 16.11. steht 1 harte Einheit im Plan. Abgemacht sind 2 pro Woche. Sag es dem Coach im Chat: er plant die fehlende ein oder erklärt, warum diese Woche davon abweicht.",
+  );
+  assert.doesNotMatch(f.athletenText, /VEREINBART|Skelett|Athleten|plane |sag ihm|ae|oe|ue|ß|R-\d/);
+  // Null Einheiten: "keine harte Einheit", nicht "keine harte Einheiten".
+  const null0 = qualitaetBefund(bilanz(OHNE_KRAFT.map((r) => (r.sessionTyp === "schwelle" ? z(r.date, "z1z2") : r)), { soll: soll(vereinbart) })[0]);
+  assert.match(null0.text, /: keine harte Einheit \(Schwelle oder HIT\) geplant/);
+  assert.match(null0.athletenText, /steht keine harte Einheit im Plan\. Abgemacht sind 2 pro Woche\./);
   // Derselbe Stand ohne Abmachung: kein Verstoss (Check 6 macht daraus einen Hinweis).
   assert.equal(qualitaetBefund(bilanz(OHNE_KRAFT, { soll: soll({ ...SOLL, qualitaet: { min: 2, max: 2 } }) })[0]), null);
   // Erfuellt, mit Ausnahme, oder noch nicht ausgeplant: nichts.

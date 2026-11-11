@@ -162,5 +162,7 @@ test("Nachtlauf: eine unterschrittene VEREINBARTE Wochenzahl kostet genau dann e
   const vereinbart = q({ min: 2, max: 2, vereinbart: true });
   assert.equal(vereinbart.length, 1);
   assert.deepEqual([vereinbart[0].stufe, vereinbart[0].woche, vereinbart[0].wochenregel], ["warnung", "2026-11-16", "qualitaet"]);
+  // Der Befund traegt den Text fuer /plan mit — dort steht er offen, nicht als Auftrag ans Modell.
+  assert.match(vereinbart[0].athletenText, /^In der Woche ab Mo 16\.11\. steht 1 harte Einheit im Plan\. Abgemacht sind 2 pro Woche\./);
   assert.ok(!q({ min: 2, max: 2 }).some((b) => b.stufe === "warnung" || b.wochenregel));
 });
