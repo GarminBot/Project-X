@@ -142,7 +142,7 @@ test("Nachtlauf: eine unterschrittene VEREINBARTE Wochenzahl kostet genau dann e
   const roh = lies("../lib/planRoll.ts");
   assert.match(
     roh,
-    /\(\(b\.art === "kraft" \|\| b\.wochenregel === "qualitaet"\) &&\s+b\.stufe === "warnung" &&\s+b\.woche != null &&\s+ziele\.some\(\(d\) => d >= b\.woche! && d <= shiftIsoDate\(b\.woche!, 6\)\)\)/,
+    /\(\(b\.art === "kraft" \|\| b\.wochenregel === "qualitaet" \|\| b\.wochenregel === "vo2max"\) &&\s+b\.stufe === "warnung" &&\s+b\.woche != null &&\s+ziele\.some\(\(d\) => d >= b\.woche! && d <= shiftIsoDate\(b\.woche!, 6\)\)\)/,
   );
   // Der Befund selbst: nur die Abmachung ist eine Warnung mit Woche, der Standardwert bleibt ein Hinweis.
   const { pruefePlan } = await import("../lib/planSanity.ts");

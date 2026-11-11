@@ -169,9 +169,10 @@ test("Erichs Fall: zwei Qualitaetstage in einer LIT-Woche sind mit der Wochenzah
 
 test("Werkzeug: das Schema kennt wochenregeln und wochenregelnAufheben", () => {
   const p = SETTINGS_TOOL.input_schema.properties;
-  assert.deepEqual(p.wochenregeln.items.properties.typ.enum, ["kraft", "qualitaet"]);
+  // "vo2max" ist der Entwicklungsblock fuer Masters (R-83, tests/mastersEntwicklung.test.mjs).
+  assert.deepEqual(p.wochenregeln.items.properties.typ.enum, ["kraft", "qualitaet", "vo2max"]);
   assert.deepEqual(p.wochenregeln.items.required, ["typ"]);
-  assert.deepEqual(p.wochenregelnAufheben.items.enum, ["kraft", "qualitaet"]);
+  assert.deepEqual(p.wochenregelnAufheben.items.enum, ["kraft", "qualitaet", "vo2max"]);
   assert.match(p.wochenregeln.description, /NUR DIESES FELD HAELT EINE WOCHENZAHL/);
   // Der Coach weiss es aus dem System-Prompt: eine Zahl pro Woche gehoert in die Wochenregeln.
   const prompt = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");

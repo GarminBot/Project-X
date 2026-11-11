@@ -116,7 +116,7 @@ test("Erichs Fall: drei Wochen ohne Reiz ueber der Schwelle stehen als Hinweis d
   assert.match(b.text, /Das sind mehr als 3 Wochen ohne Ueber-Schwellen-Reiz im Laufen/);
   assert.match(b.text, /Nenne es nicht Absicht, wenn es keine war/);
   assert.doesNotMatch(b.text, /R-83/);
-  assert.match(reizBilanz(nurSchwelle, SCHWELLE, HEUTE, { hinweis: true, masters: true }).text, /ab 45 Jahren ist er alle 2-3 Wochen Pflicht \(R-83\)/);
+  assert.match(reizBilanz(nurSchwelle, SCHWELLE, HEUTE, { hinweis: true, masters: true }).text, /ab 45 Jahren ist er mind\. alle 1-2 Wochen Pflicht \(R-83\)/);
   // Genau 21 Tage her ist noch nicht "mehr als drei Wochen".
   const genau = [schwelle(vor(3)), schwelle(vor(10)), schwelle(vor(17)), vo2(vor(21)), schwelle(vor(28)), schwelle(vor(38))];
   assert.equal(reizBilanz(genau, SCHWELLE, HEUTE, { hinweis: true }).faellig, false);

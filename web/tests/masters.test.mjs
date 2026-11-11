@@ -204,6 +204,20 @@ test("Check 10: VO2max-Pflicht aus den vergangenen Planzeilen", () => {
   assert.deepEqual(befunde(woche([]), kontext(48, LIT_START)), []);
 });
 
+test("Check 10: waehrend eines Entwicklungsblocks zaehlt der Wochenvertrag — kein Erhaltungshinweis daneben", () => {
+  const vergangen = [
+    { date: "2029-12-27", title: "Intervalle", detail: "", sessionTyp: "hit" },
+    { date: "2030-01-03", title: "Grundlage", detail: "", sessionTyp: "z1z2" },
+  ];
+  // Der Block steht im Soll der Woche (Wochenregel "vo2max", lib/wochenvertrag.ts).
+  const block = { soll: () => ({ kraft: null, qualitaet: null, ausnahmen: [], vo2max: { min: 1, max: 2, bis: "2030-02-01" } }), heute: "2030-01-07" };
+  assert.equal(befunde(woche([]), kontext(48, LIT_START, { vergangen })).length, 1, "ohne Block: der Erhaltungshinweis");
+  assert.deepEqual(befunde(woche([]), kontext(48, LIT_START, { vergangen, ctx: { wochen: block } })), [], "im Block: keiner — die Woche meldet der Block-Befund");
+  // Der Block-Befund selbst steht da (ohne Regelnummer, er ist eine Abmachung).
+  const alle = pruefePlan(woche([]), OHNE_HISTORIE, kontext(48, LIT_START, { vergangen, ctx: { wochen: block } }));
+  assert.ok(alle.some((b) => b.wochenregel === "vo2max" && b.stufe === "warnung"), JSON.stringify(alle.map((b) => b.text)));
+});
+
 test("Check 10: unter 45, MX und ein Wechselgrund schalten ihn ab", () => {
   const eng = woche(["2030-01-07", "2030-01-08"]);
   assert.deepEqual(befunde(eng, kontext(44, LIT_START)), []);
