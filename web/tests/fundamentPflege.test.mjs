@@ -46,7 +46,9 @@ const { eq, and, asc } = await import("drizzle-orm");
 
 const HEUTE = todayIsoZurich();
 const vor = (n) => shiftIsoDate(HEUTE, -n);
-const vorTagen = (n) => new Date(Date.now() - n * 86_400_000);
+// Mittag UTC des Zuercher Kalendertags `vor(n)`: derselbe Tag in Zuerich, auch ueber einen
+// Wechsel der Sommerzeit (mit Date.now() - n Tage lag er zwischen 00 und 01 Uhr einen Tag daneben).
+const vorTagen = (n) => new Date(`${vor(n)}T12:00:00Z`);
 /** Jeden zweiten Tag, von `vonTagen` bis `bisTagen` vor heute. */
 const alleZwei = (vonTagen, bisTagen) => {
   const t = [];

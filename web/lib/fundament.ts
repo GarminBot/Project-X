@@ -66,6 +66,11 @@ export const ENTSCHEID_NACH_WOCHEN = 26;
 export const NEULING_ENTSCHEID_NACH_WOCHEN = 52;
 /** So lange wartet ein faelliger Entscheid auf eine Antwort, dann endet die Phase (Entscheid 3). */
 export const ENTSCHEID_FRIST_TAGE = 14;
+/**
+ * Die Planpflege laeuft jede Nacht. Liegt das Fristende mehr als so viele Tage zurueck,
+ * hat sie geruht (Abo-Pause, Probezeit, Ausfall) — dann beginnt der Entscheid neu.
+ */
+export const ENTSCHEID_NACHLAUF_TAGE = 3;
 /** Hoechstens so lange gilt eine Verlaengerung — danach wird neu entschieden, nie still. */
 export const VERLAENGERUNG_MAX_TAGE = 84;
 /** Neulinge: die Tempo-Einheit der Einsteiger-Formen kommt alle 2-3 Wochen (4, Einsteiger). */
@@ -122,6 +127,13 @@ export type FundamentEingabe = {
   /** Die Zeilen mit Runden (lib/reizDatenLaden.ts) — nur fuer die Entkopplung der langen Einheiten. */
   reizDaten: readonly ReizDatenZeile[] | null;
   settings: PerformanceSettings | null | undefined;
+  /**
+   * Tage mit einem Krankheitszeichen (lib/krankheit.ts krankheitsTage) ueber das
+   * Fenster der Kriterien — fuer "ohne Krankheitswarnung danach" (Entscheid 6a).
+   * null oder weggelassen = nicht geladen: dann prueft Kriterium 3 nur Erledigt und
+   * Belastung (Tests ohne Gesundheitsdaten).
+   */
+  krankTage?: readonly string[] | null;
 };
 
 export type FundamentLage = {
@@ -216,7 +228,12 @@ export function fundamentEintragAus(e: Pick<FundamentEingabe, "eintrag" | "level
  * beginnt sie nur, wenn er die Pause nennt (Werkzeug), und den Bestand entscheidet
  * der Betreiber. null = keine.
  */
-export function neuePauseAus(e: Pick<FundamentEingabe, "eintrag" | "setupAm" | "heute" | "trainingsTage">): { beginn: string; pauseWochen: number } | null {
+export function neuePauseAus(e: Pick<FundamentEingabe, "eintrag" | "level" | "setupAm" | "heute" | "trainingsTage">): { beginn: string; pauseWochen: number } | null {
+  // Ein Neuling hat keinen Wiedereinstieg — wie im Werkzeug und in der Einrichtung.
+  // Seine Einsteiger-Phase laeuft weiter; die ersten zwei Wochen nach der Pause deckt
+  // der kurze Wiedereinstieg. Sonst ersetzte ein "wiedereinstieg"-Eintrag die Phase,
+  // und deren Ende stellte das Level nie auf Amateur (Pruefer-Befund 11.11.2026).
+  if (e.level === "einsteiger") return null;
   const pause = langePauseAus(e.trainingsTage, e.heute, e.setupAm);
   if (!pause) return null;
   if (e.eintrag && pause.beginn <= e.eintrag.beginn) return null;
@@ -351,7 +368,7 @@ const wartend = (name: string, wochen: string[]): Kriterium => ({
 });
 
 /** Kriterium 1: Erfuellung ab 85 %, und in keiner Woche ein muskuloskelettales Warnzeichen. */
-function kriteriumErfuellung(e: FundamentEingabe, von: string, bis: string): Kriterium {
+function kriteriumErfuellung(e: FundamentEingabe, von: string, bis: string, msk: readonly string[]): Kriterium {
   if (!e.einhaltung) return { stand: "nicht-messbar", text: "Erfuellung: in diesem Zug nicht geladen", wartet: true };
   const luecke = wochenOhneZeilen(e.einhaltung, von, bis);
   if (luecke.length > 0) return wartend("Erfuellung", luecke);
@@ -363,9 +380,8 @@ function kriteriumErfuellung(e: FundamentEingabe, von: string, bis: string): Kri
   const quote = punkte / tage.length;
   const pct = Math.round(quote * 100);
   if (quote < ERFUELLUNG_MIN) return { stand: "nicht-erfuellt", text: `Erfuellung: ${pct} % von ${tage.length} geplanten Einheiten — verlangt sind ${Math.round(ERFUELLUNG_MIN * 100)} %` };
-  const flag = e.einheiten ? mskWochen(e.einheiten, e.settings, von, bis) : [];
-  if (flag.length > 0) {
-    return { stand: "nicht-erfuellt", text: `Erfuellung: ${pct} %, aber muskuloskelettales Warnzeichen in der Woche ab ${flag.map(kurz).join(", ")} (Volumensprung mit einem zweiten Belastungszeichen)` };
+  if (msk.length > 0) {
+    return { stand: "nicht-erfuellt", text: `Erfuellung: ${pct} %, aber muskuloskelettales Warnzeichen in der Woche ab ${msk.map(kurz).join(", ")} (Volumensprung mit einem zweiten Belastungszeichen)` };
   }
   return { stand: "erfuellt", text: `Erfuellung: ${pct} % von ${tage.length} geplanten Einheiten, ohne muskuloskelettales Warnzeichen` };
 }
@@ -390,21 +406,42 @@ function kriteriumGrundlage(e: FundamentEingabe, von: string, bis: string): Krit
 }
 
 /**
+ * Ein Feldtest steht oft ohne harten Typ im Plan ("Feldtest 20 Min"). Er ersetzt alle
+ * vier Wochen die Schwelleneinheit (fundamentAuftrag) und ist selbst eine — sonst
+ * fehlte in jedem Fenster mit Testwoche die Einheit, und die Phase endete nie ueber
+ * die Kriterien (Pruefer-Befund 11.11.2026).
+ */
+const FELDTEST = /feldtest|leistungstest|schwellentest|ftp-?test|zeitfahren|time\s?trial|\b(?:20|30)[- ]?min(?:uten)?[- ]?test/i;
+
+/** Tage nach einer Einheit, in denen ein Krankheitszeichen sie "nicht vertragen" macht (Entscheid 6a). */
+const KRANK_DANACH_TAGE = 3;
+
+/**
  * Kriterium 3: die woechentliche Schwelleneinheit wird problemlos vertragen — in
  * jeder Woche des Fensters steht eine, und jede ist erledigt (nicht ausgelassen,
- * nicht abgebrochen). Bei Neulingen die Tempo-Einheit, alle 2-3 Wochen eine.
+ * nicht abgebrochen), ohne Krankheits- oder Belastungswarnung danach (Entscheid 6a:
+ * ein Krankheitszeichen in den drei Tagen danach, ein muskuloskelettales Warnzeichen
+ * in ihrer Woche). Bei Neulingen die Tempo-Einheit, alle 2-3 Wochen eine.
  */
-function kriteriumSchwelle(e: FundamentEingabe, art: FundamentEintrag["art"], von: string, bis: string): Kriterium {
+function kriteriumSchwelle(e: FundamentEingabe, art: FundamentEintrag["art"], von: string, bis: string, msk: readonly string[]): Kriterium {
   if (e.sport && NUR_KRITERIUM_1.has(e.sport)) return { stand: "passt-nicht", text: "Schwelleneinheit: kein Ausdauer-Kriterium fuer diese Sportart" };
   if (!e.einhaltung) return { stand: "nicht-messbar", text: "Schwelleneinheit: in diesem Zug nicht geladen", wartet: true };
   const luecke = wochenOhneZeilen(e.einhaltung, von, bis);
   if (luecke.length > 0) return wartend(art === "einsteiger" ? "Tempo-Einheit" : "Schwelleneinheit", luecke);
   const tage = e.einhaltung.filter((t) => t.date >= von && t.date <= bis);
-  const harte = tage.filter((t) => t.sessionTyp === "schwelle" || t.sessionTyp === "hit");
-  const schlecht = harte.filter((t) => t.outcome === "ausgefallen" || t.outcome === "teilweise");
+  const harte = tage.filter((t) => t.sessionTyp === "schwelle" || t.sessionTyp === "hit" || FELDTEST.test(`${t.title ?? ""} ${t.detail ?? ""}`));
   const name = art === "einsteiger" ? "Tempo-Einheit" : "Schwelleneinheit";
+  const schlecht = harte.filter((t) => t.outcome === "ausgefallen" || t.outcome === "teilweise");
   if (schlecht.length > 0) {
     return { stand: "nicht-erfuellt", text: `${name}: ${schlecht.map((t) => `${kurz(t.date)} ${t.outcome}`).join(", ")}` };
+  }
+  // Vertragen? Kein Krankheitszeichen in den Tagen danach, kein Belastungs-Warnzeichen in ihrer Woche.
+  const krank = new Set(e.krankTage ?? []);
+  for (const t of harte) {
+    const danach = Array.from({ length: KRANK_DANACH_TAGE }, (_, i) => shiftIsoDate(t.date, i + 1)).find((d) => krank.has(d));
+    if (danach) return { stand: "nicht-erfuellt", text: `${name}: nach der Einheit am ${kurz(t.date)} Krankheitszeichen am ${kurz(danach)} — nicht problemlos vertragen` };
+    const woche = msk.find((m) => t.date >= m && t.date <= shiftIsoDate(m, 6));
+    if (woche) return { stand: "nicht-erfuellt", text: `${name}: in der Woche ab ${kurz(woche)} nach der Einheit ein Belastungs-Warnzeichen — nicht problemlos vertragen` };
   }
   if (art === "einsteiger") {
     const anzahl = harte.length;
@@ -464,11 +501,14 @@ export function fundamentLage(e: FundamentEingabe): FundamentLage {
   const von = shiftIsoDate(wochenMontag(e.heute), -7 * KRITERIEN_WOCHEN);
   const fruehestens = montagAbOderNach(eintrag.art === "wiedereinstieg" ? shiftIsoDate(eintrag.beginn, OHNE_INTENSITAET_TAGE) : eintrag.beginn);
   const fenster = von >= fruehestens ? { von, bis } : null;
+  // Die Wochen mit muskuloskelettalem Warnzeichen — einmal gerechnet, fuer Kriterium 1
+  // (keine Woche damit) und Kriterium 3 (nach der Schwelleneinheit keines).
+  const msk = fenster && e.einheiten ? mskWochen(e.einheiten, e.settings, fenster.von, fenster.bis) : [];
   const kriterien = fenster
     ? {
-        erfuellung: kriteriumErfuellung(e, fenster.von, fenster.bis),
+        erfuellung: kriteriumErfuellung(e, fenster.von, fenster.bis, msk),
         grundlage: kriteriumGrundlage(e, fenster.von, fenster.bis),
-        schwelle: kriteriumSchwelle(e, eintrag.art, fenster.von, fenster.bis),
+        schwelle: kriteriumSchwelle(e, eintrag.art, fenster.von, fenster.bis, msk),
       }
     : null;
 
@@ -487,16 +527,27 @@ export function fundamentLage(e: FundamentEingabe): FundamentLage {
   const wartet = kriterien != null && [kriterien.erfuellung, kriterien.grundlage, kriterien.schwelle].some((k) => k.wartet);
   const offenOhneMessung = kriterien != null && !wartet && !stand.includes("nicht-erfuellt") && stand.some((s) => s === "nicht-messbar" || s === "passt-nicht");
 
-  if (!verlaengerung) {
+  if (alleErfuellt) {
+    // Kriterien vor Kalender (Entscheid 1a, 11.4 "endet, sobald …"): auch waehrend einer
+    // begruendeten Verlaengerung — sie war fuer "noch nicht", nicht gegen das Ende.
+    aktion = { art: "beenden", grund: "kriterien" };
+  } else if (!verlaengerung) {
     // Ein gespeicherter Entscheid laeuft mit seiner Frist — ausser eine Verlaengerung kam danach.
     const gespeichert = eintrag.entscheid ?? null;
     const nachVerlaengert = gespeichert && (eintrag.verlaengerungen ?? []).some((v) => v.am >= gespeichert.seit);
-    if (alleErfuellt) {
-      aktion = { art: "beenden", grund: "kriterien" };
-    } else if (gespeichert && !nachVerlaengert) {
+    if (gespeichert && !nachVerlaengert) {
       const endetAm = shiftIsoDate(gespeichert.seit, ENTSCHEID_FRIST_TAGE);
-      entscheid = { seit: gespeichert.seit, grund: gespeichert.grund, endetAm };
-      if (e.heute >= endetAm) aktion = { art: "beenden", grund: "ohne-antwort" };
+      if (e.heute > shiftIsoDate(endetAm, ENTSCHEID_NACHLAUF_TAGE)) {
+        // Die Frist lief ab, waehrend die Planpflege ruhte (Abo-Pause, abgelaufene
+        // Probezeit, Notbremse, Ausfall): der Athlet konnte nicht antworten. Der Entscheid
+        // beginnt neu, mit neuer Frage und neuer Frist — sonst endete die Phase in der
+        // ersten Nacht danach "ohne Antwort" (Pruefer-Befund 11.11.2026).
+        entscheid = { seit: e.heute, grund: gespeichert.grund, endetAm: shiftIsoDate(e.heute, ENTSCHEID_FRIST_TAGE) };
+        aktion = { art: "entscheid-vermerken", grund: gespeichert.grund };
+      } else {
+        entscheid = { seit: gespeichert.seit, grund: gespeichert.grund, endetAm };
+        if (e.heute >= endetAm) aktion = { art: "beenden", grund: "ohne-antwort" };
+      }
     } else {
       // Neu faellig? Kriterien ohne Messung (Entscheid 5) oder die Zeit (Entscheid 3).
       const grenze = eintrag.art === "einsteiger" && tage < NEULING_ENTSCHEID_NACH_WOCHEN * 7 ? ENTSCHEID_NACH_WOCHEN : eintrag.art === "einsteiger" ? NEULING_ENTSCHEID_NACH_WOCHEN : ENTSCHEID_NACH_WOCHEN;
@@ -646,7 +697,7 @@ export function waechterAus(a: {
     schweigtWeil: null,
     text:
       `FUNDAMENT-FALLE (R-86): mehr als ${WAECHTER_WOCHEN} Wochen ohne einen einzigen Reiz ab der Schwelle (15 Min an oder 12 Min ueber der Schwelle in einer Einheit), bei unauffaelligen Signalen. ` +
-      `Die Vorsichtsphase laeuft ungewoehnlich lange — pruef die Kriterien und sag es dem Athleten in Klartext. Begruende es nicht mit einem Etikett aus dem Gedaechtnis.`,
+      `Laeuft eine Fundamentphase, pruef ihre Kriterien; sonst gehoert wieder ein Reiz in den Plan. Sag es dem Athleten in Klartext und begruende es nicht mit einem Etikett aus dem Gedaechtnis.`,
   };
 }
 
@@ -663,7 +714,7 @@ export function fundamentAuftrag(s: FundamentSteuerung): string {
       `Langer Wiedereinstieg seit ${mitJahr(s.beginn)}. KEIN Blockzyklus; der Umfang steigt linear, hoechstens +10 % je Woche gegenueber der Vorwoche. ` +
       (s.ohneIntensitaetBis ? `Bis ${kurz(s.ohneIntensitaetBis)} keine Intensitaet (Schwelle/HIT). Danach ` : "") +
       `GENAU EINE Schwelleneinheit je Kalenderwoche (sessionTyp "schwelle", arbeitMin mindestens 15) und NICHTS ueber der Schwelle — kein sessionTyp "hit", keine VO2max-Formate, auch nicht fuer Masters. ` +
-      `Alle 4 Wochen ersetzt ein Feldtest die Schwelleneinheit. Die Phase endet ueber ihre Kriterien, nicht durch dich.`
+      `Alle 4 Wochen ersetzt ein Feldtest die Schwelleneinheit — er steht als sessionTyp "schwelle" mit arbeitMin (die Testdauer) im Plan. Die Phase endet ueber ihre Kriterien, nicht durch dich.`
     );
   }
   return (

@@ -8,7 +8,7 @@
 // genutzt.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { shiftIsoDate, todayIsoIn, todayIsoZurich, weekdayShortZurich, zeitzoneOderZurich, zurichDayKey } from "./time";
+import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zeitzoneOderZurich, zurichDayKey } from "./time";
 import { fundamentAenderung, fundamentNachLevelwechsel, fundamentSteuerungAus, type FundamentWerkzeugEingabe } from "./fundament";
 import { ENTWICKLUNG_WOCHEN, HARTE_TAGE_MAX, mastersRahmenAusProfil } from "./masters";
 import { datumImJahr, pruefeGeburtsdatum } from "./geburtstag";
@@ -1192,7 +1192,9 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       if (input.fundament) abgelehnt.push("Fundamentphase: das Profil ist gerade nicht lesbar — nichts geaendert.");
     } else {
       const setupAm = profil.setupCompletedAt ? zurichDayKey(profil.setupCompletedAt) : null;
-      const heute = todayIsoIn(profil.timezone);
+      // Zuerich wie jeder Leser der Phase (Planpflege, Kontext, Plan): mit dem Tag der Zone
+      // des Athleten "begann" sie oestlich von Zuerich erst am naechsten Zuercher Tag.
+      const heute = todayIsoZurich();
       const levelNeu = patch.level ?? (profil.level as Level);
       if (patch.level !== undefined && !input.fundament) {
         const mit = fundamentNachLevelwechsel({ eintrag: profil.fundament, alt: profil.level as Level, neu: patch.level, setupAm, heute });

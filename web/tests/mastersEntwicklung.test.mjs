@@ -232,7 +232,14 @@ test("Verdrahtung: Pruefung, Zweitversuch, /plan und Kontext kennen den Block", 
   assert.match(coach, /vo2maxBlockAus\(/);
   assert.match(coach, /entwicklungsAnzeichen\(/);
   // Die Anzeichen nur im Chat: dort schlaegt der Coach den Block vor (nur dort laedt man den Verlauf).
-  for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts"]) assert.match(lies(datei), /getVo2maxVerlauf\(/, datei);
+  for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts"]) {
+    const s = lies(datei);
+    assert.match(s, /getVo2maxVerlauf\(/, datei);
+    // Geladen heisst nicht angekommen: der Verlauf muss im Aufruf des Kontexts stehen
+    // (Pruefer-Befund 11.11.2026, sonst kostet er eine Abfrage je Zug ohne Wirkung).
+    assert.match(s, /const vo2maxVerlauf = mastersRahmenAusProfil\(/, datei);
+    assert.match(s, /buildAthleteContext\(\{[^}]*\bvo2maxVerlauf,/, `${datei}: vo2maxVerlauf fehlt im Aufruf von buildAthleteContext`);
+  }
   for (const datei of ["../lib/plan.ts", "../lib/planRoll.ts"]) assert.doesNotMatch(lies(datei), /getVo2maxVerlauf\(/, datei);
   // Die Werkzeug-Beschreibung nennt die Art und ihre Grenzen.
   const werkzeug = lies("../lib/settingsTool.ts");
@@ -277,13 +284,24 @@ test("Protein am oberen Ende ab 45: 0.4 g/kg nach der Einheit, 2.0 g/kg am Tag, 
   assert.match(protein(alt).leitplanke, /auf 3-4 proteinhaltige Mahlzeiten verteilen/);
   assert.match(protein(alt).leitplanke, /Krafttraining/);
 
-  // Der Wochen-Essplan: 2.0 statt 1.8 g/kg, ein gesetztes Ziel geht vor.
+  // Der Wochen-Essplan: 2.0 statt 1.8 g/kg.
   assert.deepEqual(proteinZielAus({ ausZielen: null, gewicht: 80, masters: false }).proteinZielG, 145);
   const m = proteinZielAus({ ausZielen: null, gewicht: 80, masters: true });
   assert.equal(m.proteinZielG, 160);
   assert.match(m.proteinHerkunft, /2\.0 g je kg Körpergewicht \(80 kg\), ab 45 am oberen Ende, verteilt auf 3–4 Mahlzeiten mit Protein/);
-  assert.equal(proteinZielAus({ ausZielen: 130, gewicht: 80, masters: true }).proteinZielG, 130);
   assert.equal(proteinZielAus({ ausZielen: null, gewicht: null, masters: true }).proteinZielG, null);
+  // Ein ERZEUGTES Ziel darunter traegt die Regel nicht (Pruefer-Befund 11.11.2026: alle drei
+  // Konten ab 45 lagen darunter) — ein im Chat GESETZTES gilt. Ohne Masters gilt jedes.
+  assert.equal(proteinZielAus({ ausZielen: 130, gewicht: 80, masters: true }).proteinZielG, 160);
+  assert.equal(proteinZielAus({ ausZielen: 130, gewicht: 80, masters: true, gesetzt: true }).proteinZielG, 130);
+  assert.equal(proteinZielAus({ ausZielen: 170, gewicht: 80, masters: true }).proteinZielG, 170, "darueber bleibt es");
+  assert.equal(proteinZielAus({ ausZielen: 130, gewicht: 80, masters: false }).proteinZielG, 130);
+
+  // Der Hinweis nach der Kraft: dieselbe Regel.
+  const erzeugt = pruefeErnaehrungsregeln({ ...basis, masters: true, proteinZielG: 130 });
+  assert.match(protein(erzeugt).anlass, /Tagesziel von 160 g/);
+  const gesetzt = pruefeErnaehrungsregeln({ ...basis, masters: true, proteinZielG: 130, proteinZielGesetzt: true });
+  assert.match(protein(gesetzt).anlass, /Tagesziel von 130 g/);
 });
 
 // ── Das Werkzeug gegen die lokale Datenbank ───────────────────────────────────

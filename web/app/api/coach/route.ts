@@ -451,7 +451,7 @@ async function beantworteAnfrage(req: Request) {
   const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
   // Die Reiz-Bilanz braucht die Runden ALLER Laeufe der letzten 84 Tage — als Summen
   // aus der Datenbank, nicht aus den 20 Zeilen mit Detail (lib/reizDatenLaden.ts).
-  const reizDaten = await ladeReizDaten(user.sub, profile.performanceSettings, todayIsoZurich());
+  const reizDaten = await ladeReizDaten(user.sub, profile.performanceSettings, todayIsoZurich(), profile.sourcePriority);
   // Die Kriterien der Fundamentphase: die bewerteten Planeinheiten der letzten vier Wochen.
   const fundamentEinhaltung = await getFundamentEinhaltung(user.sub, activities);
   // Masters (R-83): der VO2max-Verlauf fuer die Anzeichen eines Entwicklungsblocks — siehe lib/chatbot.ts.

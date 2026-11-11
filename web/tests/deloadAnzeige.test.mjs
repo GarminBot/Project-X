@@ -132,16 +132,60 @@ test("der Makro-Ausblick widerspricht sich nicht mehr", async (t) => {
   // unter "DELOADWOCHE. Volumen um 30-35 % senken".
   const s = readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8");
   const i = s.indexOf("function buildMacroOutlook");
-  const rumpf = s.slice(i, i + 2600);
+  const rumpf = s.slice(i, i + 3400);
 
   await t.test("weekOffset 0 bekommt in der Deloadwoche den Deload-Fokus", () => {
-    assert.match(rumpf, /const inDeload = zyklusLage\(profile\.memberSince, today, profile\.level\)\.testwoche;/);
+    // Das Level des Zyklus: in der Fundamentphase das der Einsteiger (R-86).
+    assert.match(rumpf, /const level = zyklusLevelFuer\(profile, today\);\n\s*const inDeload = zyklusLage\(profile\.memberSince, today, level\)\.testwoche;/);
     assert.match(rumpf, /offset === 0 && inDeload \? DELOAD_FOKUS : phase\.focus/);
   });
 
   await t.test("aber nur weekOffset 0 — die Folgewochen sind keine Deloadwoche", () => {
     assert.equal(/offset <= 1 && inDeload|inDeload \? DELOAD_FOKUS : phase\.focus\s*\)/.test(rumpf), false);
   });
+});
+
+test("in der Fundamentphase rechnen Anzeige, Phase und Standardplan wie fuer Einsteiger (R-86)", async () => {
+  // Pruefer-Befund 11.11.2026: Kontext und Pruefung rechneten den Zyklus schon mit dem
+  // Level der Phase, /plan und der Rueckfall-Plan noch mit dem des Profils — dort stand
+  // "HIT-Block", waehrend der Coach "Lineare Progression" las.
+  const { zyklusAnzeige, resolveCurrentPhase, zyklusLevelFuer } = await import("../lib/plan.ts");
+  const { generateWeekPlan } = await import("../lib/planner.ts");
+  const { normalisiereSkelett } = await import("../lib/skeleton.ts");
+  const fundament = { art: "wiedereinstieg", beginn: "2026-06-01", quelle: "athlet", pauseWochen: 20 };
+
+  // Elite hat alle 8 Wochen Deload, Einsteiger alle 12: eine Woche, die nur fuer Elite eine ist.
+  const n = [...Array(30).keys()].find((k) => zyklusLage(ANMELDUNG, wocheNach(k), "elite").testwoche && !zyklusLage(ANMELDUNG, wocheNach(k), "einsteiger").testwoche);
+  assert.ok(n !== undefined, "keine solche Woche gefunden");
+  const elite = { memberSince: ANMELDUNG, level: "elite", planPhaseLabel: null, sport: "laufsport" };
+  assert.equal(zyklusAnzeige(elite, wocheNach(n)), " · Deloadwoche", "ohne Phase: der Zyklus der Elite");
+  assert.match(zyklusAnzeige({ ...elite, fundament }, wocheNach(n)), /Zyklus-Woche/, "in der Phase: der Zyklus der Einsteiger");
+  assert.equal(zyklusLevelFuer({ ...elite, fundament }, wocheNach(n)), "einsteiger");
+
+  // Die Phase im Rueckfall: lineare Progression statt Blockwoche — und nach dem Ende wieder das Level.
+  const amateur = { ...elite, level: "amateur" };
+  const k = [...Array(20).keys()].find((x) => derivedMesocycleWeek(ANMELDUNG, wocheNach(x)) === 1 && !zyklusLage(ANMELDUNG, wocheNach(x), "amateur").testwoche);
+  assert.match(resolveCurrentPhase(amateur, wocheNach(k)).label, /Block/i);
+  assert.equal(resolveCurrentPhase({ ...amateur, fundament }, wocheNach(k)).label, "Lineare Progression");
+  const vorbei = { ...fundament, ende: { am: "2026-07-01", grund: "kriterien" } };
+  assert.match(resolveCurrentPhase({ ...amateur, fundament: vorbei }, wocheNach(k)).label, /Block/i);
+
+  // Der Standardplan: kein Blockzyklus, aber die Doppeltage der Leistungsklasse (8.4 gilt
+  // fuer Einsteiger, nicht fuer die Phase) — wie Neuaufbau, Nachtlauf und Pruefung.
+  const skelett = normalisiereSkelett({
+    eintraege: [
+      { tag: "Di", slot: "am", rolle: "grundlage", sport: "laufsport" },
+      { tag: "Di", slot: "pm", rolle: "athletik" },
+    ],
+    gesetztAm: "2026-06-01T08:00:00.000Z",
+    quelle: "chat",
+  });
+  const start = "2026-09-07"; // ein Montag
+  const amDienstag = (p) => p.filter((d) => d.date === "2026-09-08").length;
+  assert.equal(amDienstag(generateWeekPlan("laufsport", "einsteiger", 1, start, skelett, false)), 1, "ohne skelettLevel: der Einsteiger hat kein Paar");
+  const phase = generateWeekPlan("laufsport", "einsteiger", 1, start, skelett, false, "amateur");
+  assert.equal(amDienstag(phase), 2, "die Doppeltage bleiben die des Profils");
+  assert.equal(phase.some((d) => d.sessionTyp === "hit"), false, "kein Blockzyklus in der Phase");
 });
 
 test("der Framework-Block nennt in der Deloadwoche nur EINE Volumenvorgabe", async (t) => {

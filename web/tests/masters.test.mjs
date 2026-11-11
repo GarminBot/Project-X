@@ -281,6 +281,11 @@ test("Verdrahtung: Kontext, /plan, plan-roll und der Planer kennen R-83", () => 
   assert.match(lies("../lib/phasePlan.ts"), /- MASTERS \(R-83, 1\.3\): /, "Planer-Regel fehlt");
   // Phasen-Rueckfall und Makro-Ausblick (Anzeige und Prompt) mit der reduzierten Blockwoche.
   const plan = lies("../lib/plan.ts");
-  assert.match(plan, /mesocyclePhase\(derivedMesocycleWeek\(profile\.memberSince, today\), profile\.level, mastersRahmenAusProfil\(profile\)\)/, "resolveCurrentPhase ohne Masters");
-  assert.match(plan, /mesocyclePhase\(weekNumber, profile\.level, mastersRahmenAusProfil\(profile\)\)/, "Makro-Ausblick ohne Masters");
+  // Das Level ist das des Zyklus: in der Fundamentphase das der Einsteiger (R-86, zyklusLevelFuer).
+  assert.match(
+    plan,
+    /const level = zyklusLevelFuer\(profile, today\);\n\s*return mesocyclePhase\(derivedMesocycleWeek\(profile\.memberSince, today\), level, mastersRahmenAusProfil\(\{ \.\.\.profile, level \}\)\)/,
+    "resolveCurrentPhase ohne Masters oder ohne Fundamentphase",
+  );
+  assert.match(plan, /const level = zyklusLevelFuer\(profile, today\);\n[\s\S]{0,400}mesocyclePhase\(weekNumber, level, mastersRahmenAusProfil\(\{ \.\.\.profile, level \}\)\)/, "Makro-Ausblick ohne Masters oder ohne Fundamentphase");
 });

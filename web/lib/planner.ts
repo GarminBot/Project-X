@@ -144,6 +144,14 @@ export function generateWeekPlan(
    * Deload" — also exakt das bisherige Verhalten.
    */
   deload?: boolean,
+  /**
+   * Die Leistungsklasse fuer die Tagesstruktur des Skeletts (Doppeltage, 8.4).
+   * Waehrend der Fundamentphase rechnet das Muster wie fuer Einsteiger (`level`:
+   * kein Blockzyklus), die Doppeltage bleiben die des Profils — wie im Neuaufbau,
+   * im Nachtlauf und in der Pruefung (lib/planSanity.ts, `leistungsLevel`).
+   * Fehlt = `level`, also das bisherige Verhalten.
+   */
+  skelettLevel?: Level,
 ): PlanDay[] {
   const cocktail = getCocktail(sport, level);
   const strength = hasStrengthSlot(sport);
@@ -208,7 +216,7 @@ export function generateWeekPlan(
     return { date, day, title, detail, sessionTyp, startTime: null, status: i === 0 ? "heute" : "geplant" };
   });
 
-  return skelett ? wendeSkelettAn(tage, skelett, { sport, level, isBlockWeek, cocktail, strength }) : tage;
+  return skelett ? wendeSkelettAn(tage, skelett, { sport, level, skelettLevel: skelettLevel ?? level, isBlockWeek, cocktail, strength }) : tage;
 }
 
 /**
@@ -240,7 +248,7 @@ export function generateWeekPlan(
 function wendeSkelettAn(
   tage: PlanDay[],
   skelett: TrainingSkeleton,
-  ctx: { sport: Sport; level: Level; isBlockWeek: boolean; cocktail: ReturnType<typeof getCocktail>; strength: boolean },
+  ctx: { sport: Sport; level: Level; skelettLevel: Level; isBlockWeek: boolean; cocktail: ReturnType<typeof getCocktail>; strength: boolean },
 ): PlanDay[] {
   const vorrat = { H: 0, L: 0, K: 0, R: 0 };
   for (const t of tage) {
@@ -255,7 +263,7 @@ function wendeSkelettAn(
 
   // 1. Skelett-Tage zuerst — das ist das "zuerst pruefen" aus R-35.
   for (const t of tage) {
-    const eintraege = skelettFuerTag(skelett, t.day, ctx.level);
+    const eintraege = skelettFuerTag(skelett, t.day, ctx.skelettLevel);
     if (eintraege.length === 0) {
       frei.push(t);
       continue;

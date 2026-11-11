@@ -15,8 +15,8 @@ import { mastersRahmenAusProfil } from "./masters";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { gelaendeAuftrag, gelaendeFuerFuss, gelaendeLageFuer } from "./gelaendeRegeln";
 import { istSessionTyp, sessionTypAusText } from "./gating";
-import { arbeitMinFuer } from "./reiz";
-import { fundamentAuftrag, KRITERIEN_WOCHEN, type EinhaltungsTag } from "./fundament";
+import { arbeitMinFuer, ohneArbeitszeit } from "./reiz";
+import { fundamentAuftrag, fundamentSteuerungAus, KRITERIEN_WOCHEN, type EinhaltungsTag } from "./fundament";
 import { derivedMesocycleWeek, zyklusLage } from "./zyklus";
 import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries, zuRaeumendeUhrZeilen } from "./garminWorkouts";
 import { routeFuerAthlet } from "./llm/modellWahl";
@@ -118,7 +118,27 @@ type PhaseProfileFields = Pick<
   // R-83: die reduzierte Blockwoche fuer Masters im Phasen-Rueckfall und im
   // Makro-Ausblick. Optional, damit kein Aufrufer neu bauen muss — fehlen die
   // Felder, bleibt es bei der Blockwoche aus Abschnitt 1.
-  Partial<Pick<AthleteProfile, "birthYear" | "weeklyGoalHours">>;
+  // R-86: die Fundamentphase (zyklusLevelFuer). Fehlen die Felder, gilt das Level.
+  Partial<Pick<AthleteProfile, "birthYear" | "weeklyGoalHours" | "fundament" | "setupCompletedAt">>;
+
+/**
+ * Das Level, nach dem Zyklus, Phase und Standardplan gerechnet werden: waehrend der
+ * Fundamentphase das der Einsteiger (`zyklusLevel` aus lib/fundament.ts), sonst das
+ * des Profils. Dieselbe Abbildung wie der Kontext (lib/coach.ts) und der
+ * Pruefkontext (lib/planPruefKontext.ts) — sonst stuende auf /plan im Rueckfall
+ * "HIT-Block", waehrend der Coach "Lineare Progression" liest.
+ */
+export function zyklusLevelFuer(
+  profile: Pick<AthleteProfile, "level"> & Partial<Pick<AthleteProfile, "fundament" | "setupCompletedAt">>,
+  heute: string,
+): Level {
+  return fundamentSteuerungAus({
+    eintrag: profile.fundament ?? null,
+    level: profile.level as Level,
+    setupAm: profile.setupCompletedAt ? zurichDayKey(profile.setupCompletedAt) : null,
+    heute,
+  }).zyklusLevel;
+}
 
 /**
  * Verhindert zwei Zeilen fuer dieselbe (Datum, Tagesabschnitt)-Kombination.
@@ -460,12 +480,12 @@ export function currentCycleWeek(profile: Pick<AthleteProfile, "memberSince">, t
  * derselben Regel driften auseinander.
  */
 export function zyklusAnzeige(
-  profile: Pick<AthleteProfile, "memberSince" | "level" | "planPhaseLabel">,
+  profile: Pick<AthleteProfile, "memberSince" | "level" | "planPhaseLabel"> & Partial<Pick<AthleteProfile, "fundament" | "setupCompletedAt">>,
   today = todayIsoZurich(),
 ): string {
   // Hat der Coach selbst eine Phase bestimmt, ist die Rotation bedeutungslos.
   if (profile.planPhaseLabel) return "";
-  if (zyklusLage(profile.memberSince, today, profile.level).testwoche) return " · Deloadwoche";
+  if (zyklusLage(profile.memberSince, today, zyklusLevelFuer(profile, today)).testwoche) return " · Deloadwoche";
   return ` · Zyklus-Woche ${currentCycleWeek(profile, today)}/4`;
 }
 
@@ -495,12 +515,12 @@ export const DELOAD_FOKUS = "Volumen um 30-35 % senken, Intensität nur kurz ant
  * Konten, bei denen der Fallback der Normalzustand ist.
  */
 export function phasenAnzeige(
-  profile: Pick<AthleteProfile, "memberSince" | "level" | "planPhaseLabel">,
+  profile: Pick<AthleteProfile, "memberSince" | "level" | "planPhaseLabel"> & Partial<Pick<AthleteProfile, "fundament" | "setupCompletedAt">>,
   phase: PlanPhase,
   today = todayIsoZurich(),
 ): PlanPhase {
   if (profile.planPhaseLabel) return phase;
-  if (!zyklusLage(profile.memberSince, today, profile.level).testwoche) return phase;
+  if (!zyklusLage(profile.memberSince, today, zyklusLevelFuer(profile, today)).testwoche) return phase;
   return { label: phase.label, focus: DELOAD_FOKUS };
 }
 
@@ -516,7 +536,8 @@ export function resolveCurrentPhase(profile: PhaseProfileFields, today = todayIs
   if (profile.planPhaseLabel) {
     return { label: profile.planPhaseLabel, focus: profile.planPhaseFocus ?? "" };
   }
-  return mesocyclePhase(derivedMesocycleWeek(profile.memberSince, today), profile.level, mastersRahmenAusProfil(profile));
+  const level = zyklusLevelFuer(profile, today);
+  return mesocyclePhase(derivedMesocycleWeek(profile.memberSince, today), level, mastersRahmenAusProfil({ ...profile, level }));
 }
 
 /** Wie weit die Saat reicht — dieselben 14 Tage, die getExtendedPlan zeigt. */
@@ -600,14 +621,18 @@ async function saeeStandardplan(
     const wochen: PlanDay[] = [];
     for (const versatz of [0, 7]) {
       const start = shiftDateStr(today, versatz);
+      // In der Fundamentphase der Plan der Einsteiger (kein Blockzyklus, kein HIT).
+      const level = zyklusLevelFuer(profile, start);
       wochen.push(
         ...generateWeekPlan(
           profile.sport,
-          profile.level,
+          level,
           derivedMesocycleWeek(profile.memberSince, start),
           start,
           profile.trainingSkeleton,
-          zyklusLage(profile.memberSince, start, profile.level).testwoche,
+          zyklusLage(profile.memberSince, start, level).testwoche,
+          // Die Doppeltage gehoeren zur Leistungsklasse (lib/planner.ts, skelettLevel).
+          profile.level as Level,
         ),
       );
     }
@@ -816,7 +841,7 @@ export async function getActivePlan(
     // keine gefunden.
     // R-35: das Skelett geht MIT in den Fallback. Ohne Skelett ist das
     // Ergebnis byte-identisch zu vorher (Frueh-Rueckkehr in generateWeekPlan).
-    plan: generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, today), today, profile.trainingSkeleton, zyklusLage(profile.memberSince, today, profile.level).testwoche),
+    plan: generateWeekPlan(profile.sport, zyklusLevelFuer(profile, today), derivedMesocycleWeek(profile.memberSince, today), today, profile.trainingSkeleton, zyklusLage(profile.memberSince, today, zyklusLevelFuer(profile, today)).testwoche, profile.level as Level),
     isCustom: false,
     source: null,
     currentPhase,
@@ -1404,7 +1429,10 @@ export async function getFundamentEinhaltung(
   try {
     const von = shiftDateStr(wochenMontag(today), -7 * KRITERIEN_WOCHEN);
     const bis = shiftDateStr(today, -1);
-    const past = await getPastPlannedWorkouts(userId, von, bis);
+    // Platzhalter des Standardplans sind keine Vorgabe des Coachs (CLAUDE.md, Regel 1):
+    // wer stattdessen den Coach-Plan befolgte, haette sie sonst als "ausgefallen" in der
+    // Erfuellung — wie im Netz und im Nachtlauf zaehlen sie nicht.
+    const past = (await getPastPlannedWorkouts(userId, von, bis)).filter((p) => p.herkunft !== "standard");
     const bewertet = comparePlanToActual(
       past.map((p) => ({ ...p, watchSport: p.watchPlan?.sport ?? null })),
       activities.map((a) => ({ ...a, startZeit: a.startedAt ?? null })),
@@ -1771,7 +1799,7 @@ export async function getExtendedPlan(
     : profile.planPhaseLabel
       ? []
       // roughStart, nicht today: die Aussage gilt fuer die ZWEITE Woche.
-      : generateWeekPlan(profile.sport, profile.level, derivedMesocycleWeek(profile.memberSince, roughStart), roughStart, profile.trainingSkeleton, zyklusLage(profile.memberSince, roughStart, profile.level).testwoche);
+      : generateWeekPlan(profile.sport, zyklusLevelFuer(profile, roughStart), derivedMesocycleWeek(profile.memberSince, roughStart), roughStart, profile.trainingSkeleton, zyklusLage(profile.memberSince, roughStart, zyklusLevelFuer(profile, roughStart)).testwoche, profile.level as Level);
 
   const macroOutlook = buildMacroOutlook(profile, precise.currentPhase, today);
 
@@ -1825,10 +1853,12 @@ function buildMacroOutlook(profile: PhaseProfileFields, currentPhase: PlanPhase,
   // Aenderung ueberhaupt gemacht wurde.
   //
   // Nur weekOffset 0: die Folgewochen sind keine Deloadwoche.
-  const inDeload = zyklusLage(profile.memberSince, today, profile.level).testwoche;
+  // In der Fundamentphase rechnet der Ausblick wie fuer Einsteiger (zyklusLevelFuer).
+  const level = zyklusLevelFuer(profile, today);
+  const inDeload = zyklusLage(profile.memberSince, today, level).testwoche;
   return [0, 1, 2, 3].map((offset) => {
     const weekNumber = (((base - 1 + offset) % 4) + 1) as MesocycleWeek;
-    const phase = mesocyclePhase(weekNumber, profile.level, mastersRahmenAusProfil(profile));
+    const phase = mesocyclePhase(weekNumber, level, mastersRahmenAusProfil({ ...profile, level }));
     const focus = offset === 0 && inDeload ? DELOAD_FOKUS : phase.focus;
     return { weekOffset: offset, label: phase.label, focus };
   });
@@ -1988,7 +2018,7 @@ async function neuplanungAusfuehren(
   const eigenePrognose = await ladeEigenePrognoseKontext(userId, { heute: today, geburtsjahr: profile.birthYear ?? null });
   // Und das Ist der Intensitaet (lib/reizBilanz.ts): die Planung legt die Qualitaet fest,
   // sie soll sehen, wieviel davon wirklich ueber der Schwelle lag.
-  const reizDaten = await ladeReizDaten(userId, profile.performanceSettings, today);
+  const reizDaten = await ladeReizDaten(userId, profile.performanceSettings, today, profile.sourcePriority);
   // Die Kriterien der Fundamentphase brauchen die bewerteten Planeinheiten der letzten vier Wochen.
   const fundamentEinhaltung = await getFundamentEinhaltung(userId, activities, today);
   const basisKontext = buildAthleteContext({
@@ -2228,6 +2258,9 @@ async function neuplanungAusfuehren(
             .filter((v) => !istWeicherVerstoss(v.art) || !(wochenKontext?.wenigerBegruendetAm(v.datum) ?? false))
             .map((v) => v.text),
           ...(wochenKontext ? wochenLueckenImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
+          // Eine harte Einheit des Modells ohne Arbeitszeit (Pflichtfeld, 6.4) — nur, was
+          // geschrieben wird: an einem vereinbarten Tag faellt die Zeile des Modells weg.
+          ...ohneArbeitszeit(verschmelzeMitPins(r.workouts, gepinnt)),
         ];
       } catch (err) {
         console.error(`Plan ${userId}: Vorschlag liess sich nicht gegen die Vorgaben zaehlen — er wird so geschrieben:`, err);

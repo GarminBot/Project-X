@@ -53,6 +53,25 @@ const OBERHALB_NAMEN: ReadonlySet<string> = new Set([...SYMPTOME_OBERHALB_HALS].
  */
 export const KRANKHEITS_SYMPTOME: readonly string[] = [...UNTERHALB_NAMEN, ...OBERHALB_NAMEN];
 
+/**
+ * Die Tage mit einem Krankheitszeichen — ein Symptom aus der Liste (ober- oder
+ * unterhalb des Halses) oder Fieber ab 38 °C. Fuer Rueckblicke ueber Wochen
+ * (lib/fundament.ts, Kriterium 3: "ohne Krankheitswarnung danach"); fuer heute gilt
+ * krankheitAus mit seinen Regeln. Dieselben Zeichen, dieselben Namen.
+ */
+export function krankheitsTage(tage: { date: string; tagesDetail?: TagesDetail | null }[]): string[] {
+  const out = new Set<string>();
+  for (const t of tage) {
+    const td = t.tagesDetail;
+    if (!td) continue;
+    if (td.koerpertempC != null && td.koerpertempC >= FIEBER_AB_C) out.add(t.date);
+    for (const name of Object.keys(td.symptome ?? {})) {
+      if (UNTERHALB_NAMEN.has(name) || OBERHALB_NAMEN.has(name)) out.add(t.date);
+    }
+  }
+  return [...out].sort();
+}
+
 /** Gehoert dieses Symptom zur strengeren Regel? (Fuer Rueckmeldungen ausserhalb von krankheitAus.) */
 export function istUnterhalbDesHalses(name: string): boolean {
   return UNTERHALB_NAMEN.has(name);

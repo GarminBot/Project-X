@@ -26,7 +26,7 @@
 // pausiert hat. Sie wirft nie.
 
 import type { AthleteProfile } from "./repo";
-import { getActivities, getHealthMetrics, releaseNotification, updateAthleteProfile, wurdeGesendet } from "./repo";
+import { addCoachMessage, getActivities, getHealthMetrics, releaseNotification, updateAthleteProfile, wurdeGesendet } from "./repo";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { darfProaktiv } from "./budget";
 import { fundamentLage, waechterAus, WAECHTER_WOCHEN, type FundamentLage, type Waechter } from "./fundament";
@@ -34,7 +34,7 @@ import { meldeAthleten } from "./athletenMeldung";
 import { getFundamentEinhaltung } from "./plan";
 import { reizVerlauf } from "./reiz";
 import { ladeReizDaten } from "./reizDatenLaden";
-import { krankheitAus } from "./krankheit";
+import { krankheitAus, krankheitsTage } from "./krankheit";
 import { sichtbareSchwellen } from "./thresholds";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { shiftIsoDate, zurichDayKey } from "./time";
@@ -45,6 +45,9 @@ import { WAECHTER_MELDUNG } from "./fundamentWaechterStand";
 export { WAECHTER_MELDUNG };
 import type { Level } from "./framework";
 
+
+/** Gesundheitsdaten fuer die Pflege: das Fenster der Kriterien (5 Wochen) und drei Tage danach. */
+const GESUNDHEIT_TAGE = 40;
 
 export type PflegeErgebnis = {
   /** Wurde das Profil geaendert (Phase begonnen, beendet, Entscheid vermerkt)? */
@@ -78,8 +81,10 @@ export async function pflegeFundament(
     const einheiten = mergeDuplicateActivities(aktivitaeten, profile.sourcePriority ?? undefined);
     const [einhaltung, reizDaten, gesundheit] = await Promise.all([
       getFundamentEinhaltung(userId, aktivitaeten, heute),
-      ladeReizDaten(userId, profile.performanceSettings, heute),
-      getHealthMetrics(userId, 3).catch(() => []),
+      ladeReizDaten(userId, profile.performanceSettings, heute, profile.sourcePriority),
+      // Ueber das Fenster der Kriterien und drei Tage danach (Kriterium 3: "ohne
+      // Krankheitswarnung danach"); der Waechter liest daraus nur die letzten Tage.
+      getHealthMetrics(userId, GESUNDHEIT_TAGE).catch(() => []),
     ]);
     const lage: FundamentLage = fundamentLage({
       eintrag: profile.fundament ?? null,
@@ -92,8 +97,21 @@ export async function pflegeFundament(
       einheiten,
       reizDaten: reizDaten?.zeilen ?? null,
       settings: sichtbareSchwellen(profile.performanceSettings),
+      krankTage: krankheitsTage(gesundheit),
     });
     const protokoll: string[] = [];
+    // Die Meldung ist Teil des Uebergangs (Entscheid 1a: "der Coach kuendigt es an").
+    // Scheitert die Zustellung, ist der Zustand schon geschrieben und der naechste Lauf
+    // hat keine Aktion mehr — dann steht sie wenigstens im Chat, den auch der Kontext
+    // jedes Gespraechs liest (Pruefer-Befund 11.11.2026).
+    const melde = async (m: { kind: string; dedupKey: string; text: string }) => {
+      const r = await meldeAthleten(userId, m);
+      if (r.status === "fehler") {
+        await addCoachMessage(userId, "assistant", m.text).catch((err) => console.error(`Fundamentphase ${userId}: Meldung auch im Chat gescheitert:`, err));
+        protokoll.push(`${m.kind} nicht zugestellt (${r.grund}) — steht im Chat`);
+      }
+      return r;
+    };
 
     // ── 1. Die Aktion der Lage ────────────────────────────────────────────
     const aktion = lage.aktion;
@@ -105,7 +123,7 @@ export async function pflegeFundament(
       // Die zwei lockeren Wochen zaehlen ab der Rueckkehr — liegen sie schon hinter ihm,
       // sagt die Meldung sie nicht mehr an.
       const lockerBis = shiftIsoDate(aktion.beginn, OHNE_INTENSITAET_TAGE - 1);
-      await meldeAthleten(userId, {
+      await melde({
         kind: "fundament-beginn",
         dedupKey: aktion.beginn,
         text: fundamentMeldung("fundament-beginn", {
@@ -122,7 +140,7 @@ export async function pflegeFundament(
       });
       ergebnis.geaendert = true;
       protokoll.push(`Fundamentphase beendet (${aktion.grund})${einsteiger ? ", Level jetzt Amateur" : ""}`);
-      await meldeAthleten(userId, {
+      await melde({
         kind: "fundament-ende",
         dedupKey: lage.eintrag.beginn,
         text: fundamentMeldung("fundament-ende", { art: lage.eintrag.art, grund: aktion.grund }),
@@ -131,7 +149,7 @@ export async function pflegeFundament(
       await updateAthleteProfile(userId, { fundament: { ...lage.eintrag, entscheid: { seit: heute, grund: aktion.grund } } });
       ergebnis.geaendert = true;
       protokoll.push(`Entscheid zur Fundamentphase faellig (${aktion.grund})`);
-      await meldeAthleten(userId, {
+      await melde({
         kind: "fundament-entscheid",
         dedupKey: `${lage.eintrag.beginn}:${heute}`,
         text: fundamentMeldung("fundament-entscheid", {
@@ -162,12 +180,19 @@ export async function pflegeFundament(
       verlaengert: lage.verlaengertBis != null,
     });
     if (waechter.aktiv) {
-      const r = await meldeAthleten(userId, { ...WAECHTER_MELDUNG, text: fundamentMeldung("fundament-waechter", { art: lage.eintrag?.art ?? "wiedereinstieg" }) });
+      const r = await meldeAthleten(userId, {
+        ...WAECHTER_MELDUNG,
+        text: fundamentMeldung("fundament-waechter", { art: lage.eintrag?.art ?? "wiedereinstieg", phaseLaeuft: lage.laeuft && lage.eintrag != null }),
+      });
       if (r.status !== "schon-gesendet") protokoll.push(`Waechter gemeldet (${r.status})`);
-    } else if (waechter.letzterReiz && (await wurdeGesendet(userId, WAECHTER_MELDUNG.kind, WAECHTER_MELDUNG.dedupKey))) {
-      // Ein Reiz ist wieder da: dieser Anlass ist vorbei, ein spaeterer darf neu melden.
+    } else if ((waechter.letzterReiz || lage.verlaengertBis != null) && (await wurdeGesendet(userId, WAECHTER_MELDUNG.kind, WAECHTER_MELDUNG.dedupKey))) {
+      // Ein Reiz ist wieder da, oder Coach und Athlet haben die Phase begruendet
+      // verlaengert (eine bewusste Abmachung): dieser Anlass ist vorbei, /plan zeigt ihn
+      // nicht weiter, und ein spaeterer darf neu melden. Bei Krankheit, Pause oder
+      // Belastung bleibt er stehen: der Satz stimmt weiter, und eine Freigabe schickte
+      // ihn nach ein paar Tagen ein zweites Mal.
       await releaseNotification(userId, WAECHTER_MELDUNG.kind, WAECHTER_MELDUNG.dedupKey);
-      protokoll.push("Waechter zurueckgesetzt (wieder ein Reiz)");
+      protokoll.push(`Waechter zurueckgesetzt (${waechter.letzterReiz ? "wieder ein Reiz" : "begruendet verlaengert"})`);
     }
 
     ergebnis.text = protokoll.length > 0 ? protokoll.join("; ") : null;

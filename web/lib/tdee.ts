@@ -290,6 +290,8 @@ export type TdeeErgebnis = {
   herleitung: string;
   /** Angaben, die fehlen und die Genauigkeit begrenzen. */
   annahmen: string[];
+  /** Das Gewicht, mit dem gerechnet wurde — fuer das Protein-Ziel ab 45 (lib/nutritionStore.ts mitMastersProtein). */
+  gewichtKg?: number | null;
 };
 
 /** Fehlt eine Pflichtangabe, wird NICHT geraten. */

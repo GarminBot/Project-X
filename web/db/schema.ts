@@ -854,6 +854,10 @@ export type NutritionTargets = {
   // Kurze Begründung des Coaches, warum diese Zielwerte — wird auf
   // /ernaehrung angezeigt, damit die Zahlen nicht wie vom Himmel fallen.
   rationale?: string;
+  // Das Protein hat der Coach im Chat ausdrücklich gesetzt (Werkzeug "set"), es ist
+  // nicht erzeugt: dann hebt die Masters-Regel (R-83 Punkt 4, mastersProteinZiel in
+  // lib/nutritionRules.ts) es nicht an. Eine Neuberechnung ("derive") nimmt es weg.
+  proteinGesetzt?: boolean;
   // Bedarf für EINEN konkreten Tag. Nutzer-Feedback dazu war deutlich: "wenn
   // ich jetzt mehr gelaufen bin sollte ich mehr essen etc. also das ist von
   // tag zu tag unterschiedlich und sollte auch so berechnet werden."

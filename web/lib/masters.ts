@@ -45,7 +45,7 @@
 
 import type { SkelettWochenregel } from "@/db/schema";
 import type { Level, Sport } from "./framework";
-import { MINDESTDOSIS_MIN } from "./reiz";
+import { istVo2maxReiz, MINDESTDOSIS_MIN } from "./reiz";
 import type { SaisonPhase } from "./saison";
 import { istBlockwoche } from "./zyklus";
 
@@ -165,15 +165,11 @@ export type PlanZeileKurz = {
  * ausweist. Eine gewoehnliche Schwelleneinheit zaehlt NICHT: genau das ist der
  * Fall, vor dem der Abschnitt warnt ("nie monatelang ausschliesslich
  * Sub-Schwellen-Formate").
+ *
+ * Die Erkennung steht in lib/reiz.ts (istVo2maxReiz), weil die Dosis (planDosis)
+ * dieselbe Zeile gleich einordnen muss; hier nur weitergereicht.
  */
-const VO2MAX_TEXT =
-  /vo2\s?max|ueber-?schwell|über-?schwell|mikrointervall|30\s*\/\s*30|30\s*\/\s*15|13\s*[x×]\s*30|r[øo]e?nnestad|bossi|surges?\b|4\s*[x×]\s*4\s*min|h(?:ü|ue)gelwiederholung/i;
-
-export function istVo2maxReiz(z: Pick<PlanZeileKurz, "title" | "detail" | "sessionTyp">): boolean {
-  if (z.sessionTyp === "hit") return true;
-  if (z.sessionTyp && z.sessionTyp !== "schwelle") return false;
-  return VO2MAX_TEXT.test(`${z.title} ${z.detail ?? ""}`);
-}
+export { istVo2maxReiz };
 
 /**
  * Ein VO2max-Reiz MIT Dosis (4.2 Punkt 4): ab 12 Minuten ueber der Schwelle. Darunter

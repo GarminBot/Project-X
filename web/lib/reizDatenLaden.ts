@@ -14,10 +14,11 @@
 // diesem Zug fehlen, statt aus der unvollstaendigen Liste zu rechnen.
 
 import type { PerformanceSettings } from "@/db/schema";
-import { reizSchwellenAus, type ReizDatenZeile, type ReizSchwellen } from "./reiz";
+import { entdoppleReizZeilen, reizSchwellenAus, type ReizDatenZeile, type ReizSchwellen } from "./reiz";
+import { KRITERIEN_WOCHEN } from "./fundament";
 import { getErsteEinheitDatum, getReizDatenSeit } from "./repo";
 import { sichtbareSchwellen } from "./thresholds";
-import { shiftIsoDate } from "./time";
+import { shiftIsoDate, wochenMontag } from "./time";
 import { PACE_FAKTOR, PCT_LTHR } from "./uhr/zielUmrechnung";
 
 /** So weit reichen Reiz-Bilanz und Waechter zurueck: zwoelf Wochen (R-86). */
@@ -35,6 +36,8 @@ export async function ladeReizDaten(
   userId: string,
   performanceSettings: PerformanceSettings | null | undefined,
   heute: string,
+  /** Die Quellen-Reihenfolge des Athleten (athlete_profiles.source_priority) fuer die Entdopplung. */
+  quellenFolge?: readonly string[] | null,
 ): Promise<ReizDaten | null> {
   // Dieselben Schwellen, die der Athlet sieht (lib/thresholds.ts) — nie ein verborgener Rohwert.
   const schwellen = reizSchwellenAus(sichtbareSchwellen(performanceSettings) ?? null);
@@ -46,10 +49,13 @@ export async function ladeReizDaten(
         lthrLauf: schwellen.lthrLauf,
         lthrRad: schwellen.lthrRad,
         puls: { an: PCT_LTHR.z3, ueber: PCT_LTHR.z4 },
+        // Die Runden nur fuer das Fenster der Kriterien (Entkopplung, lib/fundament.ts).
+        rundenAb: shiftIsoDate(wochenMontag(heute), -7 * KRITERIEN_WOCHEN),
       }),
       getErsteEinheitDatum(userId),
     ]);
-    return { zeilen, schwellen, ersteEinheit, heute };
+    // Je reale Einheit eine Zeile: Garmin und Strava tragen sonst jeden Lauf zweimal.
+    return { zeilen: entdoppleReizZeilen(zeilen, quellenFolge), schwellen, ersteEinheit, heute };
   } catch (err) {
     console.warn(`Reiz-Daten fuer ${userId} nicht ladbar:`, err);
     return null;

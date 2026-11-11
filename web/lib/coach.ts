@@ -39,7 +39,7 @@ import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "
 import { eigenePrognoseKontext, type EigenePrognoseKontextDaten } from "./eigenePrognose";
 import { vo2maxAusMetrics } from "./geraeteWerte";
 import { renderNaehrstoffe, renderTagesDetail } from "./tagesDetailText";
-import { krankheitAus } from "./krankheit";
+import { krankheitAus, krankheitsTage } from "./krankheit";
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
@@ -2782,6 +2782,8 @@ export function buildAthleteContext(params: {
     einheiten,
     reizDaten: params.reizDaten?.zeilen ?? null,
     settings: schwellen,
+    // Kriterium 3, "ohne Krankheitswarnung danach": dieselben Gesundheitsdaten wie die Sperre.
+    krankTage: krankheitsTage(healthDays),
   });
   const zyklusLevel = fundament.steuerung.zyklusLevel;
   // Der Waechter (R-86): unabhaengig von Level und Phase. Was ein Reiz ist, misst
@@ -3040,6 +3042,7 @@ export function buildAthleteContext(params: {
     // vom gerechneten Bedarf ausgegeben werden. Der Tageswert gewinnt vor dem
     // Basiswert — er ist der, der gegen den TDEE geprueft wurde.
     proteinZielG: profile.nutritionTargets?.day?.protein ?? profile.nutritionTargets?.protein ?? null,
+    proteinZielGesetzt: profile.nutritionTargets?.proteinGesetzt === true,
     kohlenhydratZielG: profile.nutritionTargets?.day?.carbs ?? profile.nutritionTargets?.carbs ?? null,
     gewichtKg: healthDays.find((h) => h.weightKg != null)?.weightKg ?? null,
     // R-83 Punkt 4: ab 45 in einer Ausdauersportart Protein fix am oberen Ende.

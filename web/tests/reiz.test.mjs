@@ -13,6 +13,7 @@ import {
   ARBEIT_MIN_SCHEMA,
   MINDESTDOSIS_MIN,
   arbeitMinFuer,
+  entdoppleReizZeilen,
   messeEinheit,
   planDosis,
   planReizZaehlt,
@@ -67,6 +68,11 @@ test("Plan: eine harte Zeile zaehlt erst mit der Dosis — eine 30/15-Serie faer
   assert.equal(planReizZaehlt({ sessionTyp: "hit", arbeitMin: 7 }), false);
   // Kein Qualitaetstyp: kein Reiz, keine Dosis.
   for (const typ of ["z1z2", "kraft", "ruhe", "wettkampf", "fix", null]) assert.equal(planDosis({ sessionTyp: typ, arbeitMin: 40 }), null);
+  // Ein VO2max-Format bleibt eines, auch als "schwelle" getippt: 12 Minuten, wie fuer den
+  // Masters-Erhalt (lib/masters.ts vo2maxReizMitDosis) — nicht 15 (Pruefer-Befund 11.11.2026).
+  const mikro = { sessionTyp: "schwelle", title: "Mikrointervalle 13x30/15", arbeitMin: 13 };
+  assert.deepEqual(planDosis(mikro), { art: "vo2max", mindestMin: 12, arbeitMin: 13, dosis: "erreicht" });
+  assert.equal(planDosis({ ...mikro, title: "Schwellenlauf 2x15 Min" }).dosis, "darunter", "eine echte Schwelleneinheit braucht 15");
 });
 
 test("arbeitMinFuer: nur fuer harte Typen, ganze Minuten, Unsinn wird null", () => {
@@ -140,6 +146,49 @@ test("Puls ist der Rueckfall: gegen den EIGENEN Schwellenpuls, Zonen nur mit bek
   // Zonen OHNE Untergrenze (Geraetezonen nach Nummer) zaehlen beim Puls nie: dann der Ø-Puls.
   const geraet = zeile({ avgHr: 140, pulsZonen: [{ zone: 4, minuten: 20 }, { zone: 5, minuten: 10 }] });
   assert.deepEqual(messeEinheit(geraet, nurPuls), { quelle: "puls", genau: false, anMin: 0, ueberMin: 0 });
+  // HIIT oder Hyrox: ein hoher Ø-Puls macht nicht die ganze Stunde zum Schwellenreiz —
+  // ohne Runden oder Zonen mit Untergrenze ist das "nicht messbar" (Befund 11.11.2026).
+  const hiit = zeile({ type: "HIIT", title: "HIIT", durationMin: 60, avgHr: 162, avgPaceMinPerKm: null, distanceKm: null });
+  assert.deepEqual(messeEinheit(hiit, nurPuls), { quelle: null, genau: false, anMin: 0, ueberMin: 0 });
+  // Mit Zonen, deren Untergrenze bekannt ist, zaehlt die gemessene Zeit.
+  const hiitZonen = { ...hiit, pulsZonen: [{ zone: 4, minuten: 9, von: 160 }, { zone: 5, minuten: 4, von: 169 }] };
+  assert.deepEqual(messeEinheit(hiitZonen, nurPuls), { quelle: "puls", genau: true, anMin: 9, ueberMin: 4 });
+  // Laufen mit hohem Ø-Puls bleibt geschaetzt wie bisher.
+  const lauf = zeile({ durationMin: 30, avgHr: 162, avgPaceMinPerKm: null });
+  assert.deepEqual(messeEinheit(lauf, nurPuls), { quelle: "puls", genau: false, anMin: 30, ueberMin: 0 });
+});
+
+test("Entdopplung: Garmin und Strava sind EINE Einheit — mit der Messung der Zeile, die sie traegt", () => {
+  // Pruefer-Befund 11.11.2026: getReizDatenSeit liest roh; die Strava-Kopie ohne Runden
+  // zaehlte als geschaetzt, ein Schwellenlauf zweimal.
+  const garmin = zeile({ id: "g", date: vor(4), source: "Garmin", startedAt: "07:01", durationMin: 52, distanceKm: 11.2, avgPaceMinPerKm: null, paceZonen: { gedecktSek: sek(52), zonenSek: [sek(22), sek(8), 0, sek(22), 0] } });
+  const strava = zeile({ id: "s", date: vor(4), source: "Strava", startedAt: "07:01", durationMin: 50, distanceKm: 11.21, avgPaceMinPerKm: 4.46 });
+  const anderer = zeile({ id: "a", date: vor(4), source: "Strava", startedAt: "18:30", durationMin: 30, distanceKm: 5, avgPaceMinPerKm: 6.0 });
+  const ein = entdoppleReizZeilen([garmin, strava, anderer], ["Garmin", "Strava"]);
+  assert.equal(ein.length, 2, "der Abendlauf bleibt eine eigene Einheit");
+  const lauf = ein.find((z) => z.id === "g");
+  assert.ok(lauf, "Garmin fuehrt nach der Reihenfolge des Athleten");
+  assert.deepEqual(lauf.paceZonen, garmin.paceZonen);
+  assert.equal(lauf.avgPaceMinPerKm, 4.46, "was der Garmin-Zeile fehlt, kommt aus der Kopie");
+  assert.deepEqual(messeEinheit(lauf, S), { quelle: "pace", genau: true, anMin: 22, ueberMin: 0 });
+
+  // Fuehrt Strava, kommt die Messung trotzdem von der Zeile mit Runden.
+  const stravaZuerst = entdoppleReizZeilen([garmin, strava], ["Strava", "Garmin"]);
+  assert.deepEqual([stravaZuerst.length, stravaZuerst[0].id, stravaZuerst[0].paceZonen?.gedecktSek], [1, "s", sek(52)]);
+
+  // Verlauf: eine Einheit, ein Reiz — nicht zwei Einheiten, eine davon geschaetzt.
+  const v = reizVerlauf({ daten: ein, schwellen: S, heute: HEUTE, fensterTage: 84, ersteEinheit: "2026-01-01" });
+  assert.deepEqual([v.einheiten, v.letzterReiz], [2, vor(4)]);
+
+  // Manuell fuehrt bei Titel und Art, Dauer und Distanz misst das Geraet.
+  const manuell = zeile({ id: "m", date: vor(2), source: "Manuell", durationMin: 45, distanceKm: 8, avgHr: null });
+  const uhr = zeile({ id: "u", date: vor(2), source: "Garmin", startedAt: "06:40", durationMin: 48, distanceKm: 8.1, avgHr: 151 });
+  const m = entdoppleReizZeilen([manuell, uhr], ["Garmin"]);
+  assert.deepEqual([m.length, m[0].id, m[0].durationMin, m[0].distanceKm, m[0].avgHr], [1, "m", 48, 8.1, 151]);
+
+  // Ohne Quelle (Tests, alter Lader) wird nichts zusammengefuehrt, und die Reihenfolge bleibt.
+  const ohne = [zeile({ id: "x1", date: vor(9) }), zeile({ id: "x2", date: vor(9) })];
+  assert.deepEqual(entdoppleReizZeilen(ohne).map((z) => z.id), ["x1", "x2"]);
 });
 
 test("MX und Fussball: die Moto und das Training sind der Reiz der Sportart; ohne alles 'nicht messbar'", () => {
@@ -164,13 +213,13 @@ test("Verlauf: der letzte Reiz aus Messung ODER Plan; 'kein Reiz' ist nur bei tr
   const ohne = reizVerlauf({ daten: daten.filter((e) => e.date !== vor(40)), schwellen: S, heute: HEUTE, fensterTage: 84, ersteEinheit: "2026-01-01" });
   assert.deepEqual([ohne.letzterReiz, ohne.tageOhne, ohne.aussagekraeftig], [null, 84, true]);
 
-  // Eine geplante harte Zeile mit Dosis, nicht ausgefallen, belegt den Reiz, wo die Messung fehlt.
+  // Eine geplante harte Zeile mit Dosis, als gemacht bewertet, belegt den Reiz, wo die Messung fehlt.
   const mitPlan = reizVerlauf({
     daten: daten.filter((e) => e.date !== vor(40)),
     plan: [
-      { date: vor(10), sessionTyp: "schwelle", arbeitMin: 24 },
+      { date: vor(10), sessionTyp: "schwelle", arbeitMin: 24, outcome: "gemacht" },
       { date: vor(5), sessionTyp: "hit", arbeitMin: 20, outcome: "ausgefallen" },
-      { date: vor(2), sessionTyp: "hit", arbeitMin: 7 },
+      { date: vor(2), sessionTyp: "hit", arbeitMin: 7, outcome: "gemacht" },
     ],
     schwellen: S,
     heute: HEUTE,
@@ -178,6 +227,41 @@ test("Verlauf: der letzte Reiz aus Messung ODER Plan; 'kein Reiz' ist nur bei tr
     ersteEinheit: "2026-01-01",
   });
   assert.deepEqual([mitPlan.letzterReiz, mitPlan.letzteQuelle], [vor(10), "plan"], "ausgefallen und unter der Dosis zaehlen nicht");
+
+  // "teilweise" ist nicht die Dosis, und ohne Bewertung belegt der Plan nichts.
+  const halb = reizVerlauf({
+    daten: daten.filter((e) => e.date !== vor(40)),
+    plan: [
+      { date: vor(8), sessionTyp: "schwelle", arbeitMin: 24, outcome: "teilweise" },
+      { date: vor(6), sessionTyp: "schwelle", arbeitMin: 24 },
+    ],
+    schwellen: S,
+    heute: HEUTE,
+    fensterTage: 84,
+    ersteEinheit: "2026-01-01",
+  });
+  assert.equal(halb.letzterReiz, null, "teilweise und unbewertet zaehlen nicht");
+
+  // Die Messung widerlegt den Plan: am selben Tag ein gemessener lockerer Lauf -> kein Reiz.
+  // Ist die Aufzeichnung dagegen nicht messbar (Kraft ohne Puls), belegt der Plan den Reiz.
+  const widerlegt = reizVerlauf({
+    daten: daten.filter((e) => e.date !== vor(40)),
+    plan: [{ date: vor(3), sessionTyp: "hit", arbeitMin: 16, outcome: "gemacht" }],
+    schwellen: S,
+    heute: HEUTE,
+    fensterTage: 84,
+    ersteEinheit: "2026-01-01",
+  });
+  assert.equal(widerlegt.letzterReiz, null, "gemessen locker am selben Tag: der Plan belegt nichts");
+  const ohneMessung = reizVerlauf({
+    daten: [...daten.filter((e) => e.date !== vor(40)), zeile({ date: vor(12), type: "Kraft", title: "Kraft", avgHr: null, avgPaceMinPerKm: null })],
+    plan: [{ date: vor(12), sessionTyp: "hit", arbeitMin: 16, outcome: "gemacht" }],
+    schwellen: S,
+    heute: HEUTE,
+    fensterTage: 84,
+    ersteEinheit: "2026-01-01",
+  });
+  assert.deepEqual([ohneMessung.letzterReiz, ohneMessung.letzteQuelle], [vor(12), "plan"], "nicht messbar: der Plan belegt");
 
   // Daten erst seit 30 Tagen: "kein Reiz" ist keine Aussage ueber 84 Tage.
   const jung = reizVerlauf({ daten: [locker(vor(20)), locker(vor(3))], schwellen: S, heute: HEUTE, fensterTage: 84, ersteEinheit: vor(30) });

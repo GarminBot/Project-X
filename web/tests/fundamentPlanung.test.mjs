@@ -42,9 +42,10 @@ test("Pruef-Kontext: waehrend des langen Wiedereinstiegs genau EINE Schwellenein
   const k = kontext({ fundament: wiedereinstieg(vor(20)) });
   assert.deepEqual(k.soll(tag(7), tag(13)).qualitaet, { min: 1, max: 1 });
   assert.equal(k.fundament.zyklusLevel, "einsteiger");
-  assert.deepEqual(k.kontext.fundament, { art: "wiedereinstieg", ohneUeberSchwelle: true });
+  assert.deepEqual(k.kontext.fundament, { art: "wiedereinstieg", ohneUeberSchwelle: true, ohneIntensitaetBis: null });
   // Seit 5 Tagen: die laufende Woche ist eine Ausnahme fuer die Qualitaet (11.3), die Kraft nicht.
   const jung = kontext({ fundament: wiedereinstieg(vor(5)) });
+  assert.equal(jung.kontext.fundament.ohneIntensitaetBis, shiftIsoDate(vor(5), 13), "die Pruefung kennt die zwei Wochen ohne Intensitaet");
   const a = jung.ausnahmen.find((x) => x.art === "wiedereinstieg");
   assert.equal(a.bis, shiftIsoDate(vor(5), 13));
   assert.deepEqual(a.gilt, ["qualitaet"]);
@@ -82,6 +83,10 @@ test("Wochenvertrag: eine harte Einheit unter der Dosis zaehlt nicht; ohne Zahl 
   assert.deepEqual([voll.qualitaet.ist, voll.qualitaet.unterDosis], [2, []], "drei Serien (20 Min) zaehlen");
   const [alt] = wochenBilanzen({ zeilen: woche(null, null), heute: HEUTE, soll });
   assert.equal(alt.qualitaet.ist, 2, "Zeilen von vor dem 11.11. ohne Zahl zaehlen wie bisher");
+  // Die MX-Moto hat keine Dosis (lib/reiz.ts): auch als "hit" mit kleiner Zahl zaehlt sie.
+  const moto = woche(7, 24).map((z) => (z.date === tag(8) ? { ...z, title: "Motocross Training Wohlen" } : z));
+  const [mx] = wochenBilanzen({ zeilen: moto, heute: HEUTE, soll });
+  assert.deepEqual([mx.qualitaet.ist, mx.qualitaet.unterDosis], [2, []], "die Moto zaehlt, wie im Dosis-Befund von /plan");
 });
 
 test("Befunde: unter der Dosis eine Warnung in den Worten des Athleten; im Wiedereinstieg ist 'hit' eine Warnung", () => {
@@ -103,6 +108,28 @@ test("Befunde: unter der Dosis eine Warnung in den Worten des Athleten; im Wiede
   // Ohne Phase ist dieselbe hit-Zeile kein Fundament-Befund.
   const ohne = pruefePlan(plan, OHNE_HISTORIE, kontext({}).kontext);
   assert.equal(ohne.some((b) => /Fundamentphase/.test(b.text)), false);
+});
+
+test("Doppeltage gehoeren zur Leistungsklasse: die Pruefung liest in der Phase das Level des Profils", () => {
+  // 6.2 nennt fuer die Phase Zyklus, Qualitaet und Test, keine Tagesstruktur. Neuaufbau,
+  // Nachtlauf und Edit-Werkzeug pruefen die Doppeltage mit dem Level des Profils, und
+  // /plan muss dasselbe sehen (Befund 11.11.2026: dort galt das Einsteiger-Level).
+  const skelett = {
+    eintraege: [
+      { tag: "Di", slot: "am", rolle: "grundlage", sport: "laufsport" },
+      { tag: "Di", slot: "pm", rolle: "athletik" },
+    ],
+    gesetztAm: "2026-06-01T08:00:00.000Z",
+    quelle: "chat",
+  };
+  const k = kontext({ fundament: wiedereinstieg(vor(30)), trainingSkeleton: skelett });
+  assert.deepEqual([k.kontext.varianten.level, k.kontext.leistungsLevel], ["einsteiger", "amateur"]);
+  const plan = [{ date: tag(8), title: "Lockerer Lauf", detail: "45 Min", sessionTyp: "z1z2", durationMin: 45 }];
+  const paar = pruefePlan(plan, OHNE_HISTORIE, k.kontext).filter((b) => b.vereinbarung && b.datum === tag(8));
+  assert.equal(paar.length, 1, "das vereinbarte Paar am Dienstag fehlt — wie im Neuaufbau");
+  // Ein echter Einsteiger hat kein Paar (8.4): dort ist dieselbe Woche in Ordnung.
+  const neuling = kontext({ level: "einsteiger", trainingSkeleton: skelett, setupCompletedAt: new Date("2026-10-12T08:00:00Z") });
+  assert.equal(pruefePlan(plan, OHNE_HISTORIE, neuling.kontext).some((b) => b.vereinbarung && b.datum === tag(8)), false);
 });
 
 test("Level-Regel: wenig Training heute bei Trainingsjahren ist ein Wiedereinstieg, kein Einsteiger", () => {

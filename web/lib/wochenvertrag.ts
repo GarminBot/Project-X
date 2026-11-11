@@ -39,6 +39,7 @@
 import type { SkelettWochenregel } from "@/db/schema";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { vo2maxReizMitDosis } from "./masters";
+import { istMxEinheit } from "./mx";
 import { MINDESTDOSIS_MIN, planDosis } from "./reiz";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 
@@ -348,8 +349,10 @@ export function wochenBilanzen(a: {
 
     if (soll.qualitaet) {
       // Unter der Mindestdosis zaehlt eine harte Einheit nicht (4.2 Punkt 4) — die
-      // MX-Moto zaehlt immer, fuer sie gibt es keine Dosis (lib/reiz.ts).
-      const unterDosis = (z: WochenZeile) => planDosis(z)?.dosis === "darunter";
+      // MX-Moto zaehlt immer, fuer sie gibt es keine Dosis (lib/reiz.ts). Dieselbe
+      // Ausnahme wie der Dosis-Befund in lib/planSanity.ts: das Edit-Werkzeug verlangt
+      // die Zahl auch an einer als "hit" getippten Moto.
+      const unterDosis = (z: WochenZeile) => planDosis(z)?.dosis === "darunter" && !istMxEinheit(z.title, z.detail ?? "");
       const q = zeilen.filter((z) => istQ(z) && !istAusgefallen(z) && !unterDosis(z));
       bilanz.qualitaet = {
         min: soll.qualitaet.min,

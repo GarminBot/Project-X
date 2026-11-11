@@ -60,7 +60,8 @@ export async function executeNutritionTool(userId: string, input: NutritionToolI
       ...vorher,
       ...(input.calories != null ? { calories: input.calories } : {}),
       ...(input.carbs != null ? { carbs: input.carbs } : {}),
-      ...(input.protein != null ? { protein: input.protein } : {}),
+      // Ausdruecklich gesetzt: dann hebt die Masters-Regel (R-83 Punkt 4) es nicht an.
+      ...(input.protein != null ? { protein: input.protein, proteinGesetzt: true } : {}),
       ...(input.fat != null ? { fat: input.fat } : {}),
       ...(input.rationale ? { rationale: input.rationale } : {}),
     };

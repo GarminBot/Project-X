@@ -22,7 +22,7 @@
 import type { EssplanGrundlage } from "@/db/schema";
 import { berechneTdee, fettfreieMasse, type TdeeEinheit } from "./tdee";
 import { tagesFluessigkeit } from "./hydration";
-import { dauerAusText, PROTEIN_G_PRO_KG } from "./nutritionRules";
+import { dauerAusText, mastersProteinZiel, PROTEIN_G_PRO_KG } from "./nutritionRules";
 import { ladePlanSicht } from "./plan";
 import { getHealthMetrics, getLatestWeight, type AthleteProfile } from "./repo";
 import { lesePersonen, planZeitraum, stehtFuerWettkampf } from "./essplan";
@@ -42,8 +42,12 @@ const PROTEIN_MITTE = (PROTEIN_G_PRO_KG.min + PROTEIN_G_PRO_KG.max) / 2;
  * Ende (R-83 Punkt 4, anabole Resistenz), auf 5 g gerundet: eine Zahl wie 131 g
  * taeuschte eine Genauigkeit vor, die eine g/kg-Spanne nicht hat.
  */
-export function proteinZielAus(a: { ausZielen: unknown; gewicht: number | null; masters: boolean }): { proteinZielG: number | null; proteinHerkunft: string } {
-  if (typeof a.ausZielen === "number" && a.ausZielen > 0) return { proteinZielG: Math.round(a.ausZielen), proteinHerkunft: "aus deinen Ernährungszielen" };
+export function proteinZielAus(a: { ausZielen: unknown; gewicht: number | null; masters: boolean; gesetzt?: boolean }): { proteinZielG: number | null; proteinHerkunft: string } {
+  // Ab 45 traegt ein ERZEUGTES Ziel unter dem oberen Ende die Regel nicht (R-83 Punkt 4,
+  // mastersProteinZiel) — dann gilt die Rechnung unten. Ein im Chat gesetztes gilt.
+  const ziel = typeof a.ausZielen === "number" && a.ausZielen > 0 ? a.ausZielen : null;
+  const anheben = mastersProteinZiel({ ziel, gewichtKg: a.gewicht, masters: a.masters, gesetzt: a.gesetzt }) != null;
+  if (ziel != null && !anheben) return { proteinZielG: Math.round(ziel), proteinHerkunft: "aus deinen Ernährungszielen" };
   if (a.gewicht == null) return { proteinZielG: null, proteinHerkunft: "ohne Gewicht nicht berechenbar" };
   const jeKg = a.masters ? PROTEIN_G_PRO_KG.max : PROTEIN_MITTE;
   return {
@@ -121,7 +125,12 @@ export async function ladeEssplanGrundlage(userId: string, profile: AthleteProfi
 
   const masters =
     mastersRahmenAusProfil({ birthYear: profile.birthYear, sport: profile.sport as Sport, level: profile.level as Level, weeklyGoalHours: profile.weeklyGoalHours }) != null;
-  const { proteinZielG, proteinHerkunft } = proteinZielAus({ ausZielen: profile.nutritionTargets?.protein, gewicht, masters });
+  const { proteinZielG, proteinHerkunft } = proteinZielAus({
+    ausZielen: profile.nutritionTargets?.protein,
+    gewicht,
+    masters,
+    gesetzt: profile.nutritionTargets?.proteinGesetzt === true,
+  });
   if (proteinZielG == null) fehlend.add("Gewicht");
 
   // Wie viele mitessen, so wie es JETZT eingestellt ist — mit dem Plan

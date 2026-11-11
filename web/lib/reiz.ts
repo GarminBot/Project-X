@@ -44,7 +44,9 @@
 // lib/reizDatenLaden.ts (in der Datenbank summiert, siehe dort).
 
 import type { GarminRunde, GarminZonenMinuten, PerformanceSettings } from "@/db/schema";
+import { groupLikelyDuplicateActivities } from "./analyticsShaping";
 import { istMxEinheit } from "./mx";
+import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell, sortiereNachQuelle } from "./sourcePriority";
 import { RUNDEN_MINDESTDECKUNG } from "./paceZonen";
 import { classifySport } from "./trainingLoad";
 import { PACE_FAKTOR, PCT_FTP, PCT_LTHR } from "./uhr/zielUmrechnung";
@@ -62,6 +64,29 @@ export function reizArtDesTyps(sessionTyp: string | null | undefined): ReizArt |
   return null;
 }
 
+/** Formate ueber der Schwelle (4.2), auch wenn die Zeile als "schwelle" getippt ist. */
+export const VO2MAX_TEXT =
+  /vo2\s?max|ueber-?schwell|über-?schwell|mikrointervall|30\s*\/\s*30|30\s*\/\s*15|13\s*[x×]\s*30|r[øo]e?nnestad|bossi|surges?\b|4\s*[x×]\s*4\s*min|h(?:ü|ue)gelwiederholung/i;
+
+/**
+ * Ist die Zeile ein VO2max-Reiz? "hit" immer, "schwelle" (oder ohne Typ) nach dem
+ * Format im Text. EINE Erkennung fuer die Dosis (planDosis), den Masters-Erhalt und
+ * den Entwicklungsblock (lib/masters.ts) — vorher stand sie nur dort, und dieselbe
+ * Zeile "Mikrointervalle 13x30/15" mit 13 Minuten war fuer den Erhalt ein Reiz, fuer
+ * den Wochenvertrag "unter der Dosis" (Pruefer-Befund 11.11.2026).
+ */
+export function istVo2maxReiz(z: { title?: string | null; detail?: string | null; sessionTyp?: string | null }): boolean {
+  if (z.sessionTyp === "hit") return true;
+  if (z.sessionTyp && z.sessionTyp !== "schwelle") return false;
+  return VO2MAX_TEXT.test(`${z.title ?? ""} ${z.detail ?? ""}`);
+}
+
+/** Das Zielband einer Planzeile: der Typ, und ein VO2max-Format bleibt eines, auch als "schwelle" getippt. */
+export function reizArtDerZeile(z: { sessionTyp?: string | null; title?: string | null; detail?: string | null }): ReizArt | null {
+  const art = reizArtDesTyps(z.sessionTyp);
+  return art === "schwelle" && istVo2maxReiz(z) ? "vo2max" : art;
+}
+
 export type PlanDosis = {
   art: ReizArt;
   mindestMin: number;
@@ -71,16 +96,17 @@ export type PlanDosis = {
    * "erreicht"  zaehlt fuer die Wochenzahl
    * "darunter"  faerbt die Einheit, fuellt sie aber nicht — zaehlt nicht
    * "unbekannt" Altbestand ohne Zahl: zaehlt wie bisher. Jeder Schreibweg verlangt
-   *             die Zahl seit dem 11.11.2026, die Zeilen ohne sie laufen mit dem
-   *             Planfenster aus. Sie als "darunter" zu zaehlen, haette am ersten Tag
-   *             jede vereinbarte Wochenzahl als verfehlt gemeldet.
+   *             die Zahl seit dem 11.11.2026 (Edit-Werkzeug: Ablehnung; Neuaufbau und
+   *             Nachtlauf: ein zweiter Versuch, ohneArbeitszeit), die Zeilen ohne sie
+   *             laufen mit dem Planfenster aus. Sie als "darunter" zu zaehlen, haette am
+   *             ersten Tag jede vereinbarte Wochenzahl als verfehlt gemeldet.
    */
   dosis: "erreicht" | "darunter" | "unbekannt";
 };
 
 /** Die Dosis einer Planzeile — null, wenn sie kein Qualitaetsreiz ist. */
-export function planDosis(z: { sessionTyp?: string | null; arbeitMin?: number | null }): PlanDosis | null {
-  const art = reizArtDesTyps(z.sessionTyp);
+export function planDosis(z: { sessionTyp?: string | null; arbeitMin?: number | null; title?: string | null; detail?: string | null }): PlanDosis | null {
+  const art = reizArtDerZeile(z);
   if (!art) return null;
   const mindestMin = MINDESTDOSIS_MIN[art];
   const arbeitMin = typeof z.arbeitMin === "number" && Number.isFinite(z.arbeitMin) && z.arbeitMin >= 0 ? z.arbeitMin : null;
@@ -100,6 +126,26 @@ export function arbeitMinFuer(w: { sessionTyp?: string | null; arbeitMin?: unkno
   return n > 240 ? null : Math.round(n);
 }
 
+/**
+ * Harte Zeilen ohne Arbeitszeit — das Pflichtfeld aus 6.4, geprueft dort, wo es sich
+ * beheben laesst: im Vorschlag des Neuaufbaus und an den Tagen des Nachtlaufs, je mit
+ * EINEM zweiten Versuch (lib/plan.ts, lib/planRoll.ts); das Edit-Werkzeug lehnt ohne
+ * Zahl ab. Bewusst nicht als Befund auf gespeicherten Zeilen: der Altbestand von vor
+ * dem 11.11.2026 hat keine Zahl und laeuft mit dem Planfenster aus — als Befund stuende
+ * er zwei Wochen lang auf jeder Planseite und im Chat. Die MX-Moto hat keine Dosis.
+ */
+export function ohneArbeitszeit(
+  zeilen: readonly { date: string; title?: string | null; detail?: string | null; sessionTyp?: string | null; arbeitMin?: unknown }[],
+): string[] {
+  return zeilen
+    .filter((z) => reizArtDesTyps(z.sessionTyp) != null && arbeitMinFuer(z) == null && !istMxEinheit(z.title ?? "", z.detail ?? ""))
+    .map(
+      (z) =>
+        `${z.date} "${z.title ?? ""}": harte Einheit (${z.sessionTyp}) ohne arbeitMin — trage die echte Arbeitszeit im Zielband ein ` +
+        `(ohne Pausen, Ein- und Auslaufen), sonst laesst sich die Mindestdosis nicht pruefen.`,
+    );
+}
+
 /** Das Feld im Antwortschema von Neuaufbau und Nachtlauf (strict: nullable und Pflicht). */
 export const ARBEIT_MIN_SCHEMA = {
   type: ["integer", "null"],
@@ -115,7 +161,7 @@ export const ARBEIT_MIN_REGEL =
   `Plane eine harte Einheit also mit genug Arbeitszeit (z. B. 3 Serien 13x30/15 statt einer), oder nenne sie, was sie ist (Steigerungen in einer lockeren Einheit sind z1z2 mit arbeitMin null).`;
 
 /** Zaehlt eine Planzeile als Qualitaetsreiz der Woche? Unter der Dosis nicht (4.2 Punkt 4). */
-export function planReizZaehlt(z: { sessionTyp?: string | null; arbeitMin?: number | null }): boolean {
+export function planReizZaehlt(z: { sessionTyp?: string | null; arbeitMin?: number | null; title?: string | null; detail?: string | null }): boolean {
   const d = planDosis(z);
   return d != null && d.dosis !== "darunter";
 }
@@ -144,7 +190,85 @@ export type ReizDatenZeile = {
   pulsZonen: GarminZonenMinuten[] | null;
   /** Die Runden selbst — nur fuer lange Einheiten (Entkopplung, lib/fundament.ts). */
   runden: GarminRunde[] | null;
+  /** Quelle und Start der Zeile — nur fuer die Entdopplung (entdoppleReizZeilen). */
+  source?: string;
+  startedAt?: string | null;
 };
+
+/**
+ * Eine Zeile je realer Einheit (CLAUDE.md: "jede Einheit genau einmal").
+ *
+ * getReizDatenSeit liest die Tabelle roh, und wer Garmin UND Strava verbunden hat,
+ * traegt jede Einheit zweimal: die Strava-Kopie ohne Runden zaehlte als geschaetzt,
+ * die Laufminuten doppelt und ein Schwellenlauf zweimal (Pruefer-Befund 11.11.2026).
+ * Gruppiert wird nach derselben Regel wie fuer Dashboard und /analytics
+ * (groupLikelyDuplicateActivities). Je Gruppe fuehrt die Quelle nach der Reihenfolge
+ * des Athleten; jede Messung kommt von der Zeile, die sie am besten traegt (die
+ * meisten gedeckten Sekunden bzw. Minuten), Dauer und Distanz vom Geraet statt von
+ * einer manuellen Zeile. Zeilen ohne Quelle werden nie zusammengefuehrt.
+ */
+export function entdoppleReizZeilen(zeilen: readonly ReizDatenZeile[], reihenfolge?: readonly string[] | null): ReizDatenZeile[] {
+  const order = mitManuell([...(reihenfolge?.length ? reihenfolge : DEFAULT_SOURCE_PRIORITY)]);
+  const index = new Map(zeilen.map((z, i) => [z, i]));
+  const mitQuelle = zeilen
+    .filter((z) => typeof z.source === "string" && z.source.length > 0)
+    .map((z) => ({
+      id: z.id,
+      date: z.date,
+      title: z.title,
+      type: z.type,
+      distanceKm: z.distanceKm ?? 0,
+      durationMin: z.durationMin,
+      avgHr: z.avgHr,
+      avgPaceMinPerKm: z.avgPaceMinPerKm,
+      source: z.source as string,
+      startedAt: z.startedAt ?? null,
+      zeile: z,
+    }));
+  const raus: { zeile: ReizDatenZeile; i: number }[] = zeilen
+    .filter((z) => !(typeof z.source === "string" && z.source.length > 0))
+    .map((z) => ({ zeile: z, i: index.get(z)! }));
+  for (const g of groupLikelyDuplicateActivities(mitQuelle)) {
+    const sortiert = sortiereNachQuelle(g.activities, (a) => a.source, order).map((a) => a.zeile);
+    raus.push({ zeile: fuehreReizZeilenZusammen(sortiert), i: Math.min(...g.activities.map((a) => index.get(a.zeile)!)) });
+  }
+  return raus.sort((a, b) => a.i - b.i).map((r) => r.zeile);
+}
+
+/** Die beste von mehreren Messungen derselben Einheit: die mit dem groessten Mass, bei Gleichstand die erste. */
+function beste<T>(werte: readonly (T | null)[], mass: (t: T) => number): T | null {
+  let sieger: T | null = null;
+  for (const w of werte) if (w != null && (sieger == null || mass(w) > mass(sieger))) sieger = w;
+  return sieger;
+}
+
+const zonenMinuten = (zs: readonly GarminZonenMinuten[]) => zs.reduce((s, z) => s + (Number.isFinite(z.minuten) ? z.minuten : 0), 0);
+
+function fuehreReizZeilenZusammen(g: readonly ReizDatenZeile[]): ReizDatenZeile {
+  if (g.length === 1) return g[0];
+  const base: ReizDatenZeile = { ...g[0] };
+  // Dauer und Distanz misst das Geraet, auch wenn die manuelle Zeile fuehrt — wie
+  // mergeDuplicateActivities (lib/analyticsShaping.ts).
+  const geraet = g.find((z) => z.source !== MANUAL_SOURCE);
+  if (base.source === MANUAL_SOURCE && geraet) {
+    if ((geraet.distanceKm ?? 0) > 0) base.distanceKm = geraet.distanceKm;
+    if (geraet.durationMin > 0) base.durationMin = geraet.durationMin;
+  }
+  if (base.durationMin <= 0) base.durationMin = g.find((z) => z.durationMin > 0)?.durationMin ?? base.durationMin;
+  base.distanceKm = base.distanceKm ?? g.find((z) => z.distanceKm != null)?.distanceKm ?? null;
+  base.avgHr = base.avgHr ?? g.find((z) => z.avgHr != null)?.avgHr ?? null;
+  base.avgPaceMinPerKm = base.avgPaceMinPerKm ?? g.find((z) => z.avgPaceMinPerKm != null)?.avgPaceMinPerKm ?? null;
+  base.avgWatts = base.avgWatts ?? g.find((z) => z.avgWatts != null)?.avgWatts ?? null;
+  base.normalizedWatts = base.normalizedWatts ?? g.find((z) => z.normalizedWatts != null)?.normalizedWatts ?? null;
+  base.elevationGainM = base.elevationGainM ?? g.find((z) => z.elevationGainM != null)?.elevationGainM ?? null;
+  base.trainingseffektAnaerob = base.trainingseffektAnaerob ?? g.find((z) => z.trainingseffektAnaerob != null)?.trainingseffektAnaerob ?? null;
+  base.paceZonen = beste(g.map((z) => z.paceZonen), (p) => p.gedecktSek);
+  base.pulsRunden = beste(g.map((z) => z.pulsRunden), (p) => p.gedecktSek);
+  base.leistungsZonen = beste(g.map((z) => (z.leistungsZonen?.length ? z.leistungsZonen : null)), zonenMinuten);
+  base.pulsZonen = beste(g.map((z) => (z.pulsZonen?.length ? z.pulsZonen : null)), zonenMinuten);
+  base.runden = beste(g.map((z) => (z.runden?.length ? z.runden : null)), (r) => r.length);
+  return base;
+}
 
 export type ReizMessung = {
   /** null = nicht messbar. "plan" setzt erst reizVerlauf ein. */
@@ -277,7 +401,10 @@ export function messeEinheit(e: ReizDatenZeile, s: ReizSchwellen, hauptSport?: s
     }
     const z = e.pulsZonen?.length ? zonenAnUeber(e.pulsZonen, lthr, { an: PCT_LTHR.z3, ueber: PCT_LTHR.z4 }, null) : null;
     if (z) return { quelle: "puls", genau: true, anMin: z.an, ueberMin: z.ueber };
-    if (e.avgHr && e.avgHr > 0) {
+    // Der Ø-Puls der GANZEN Einheit nur fuer Lauf und Rad: bei HIIT, Hyrox oder Kraft
+    // mit Uhr machte ein hoher Schnitt die ganze Dauer zum Schwellenreiz (Pruefer-Befund
+    // 11.11.2026). Dort zaehlen nur Runden und Zonen mit bekannter Untergrenze.
+    if (e.avgHr && e.avgHr > 0 && bucket !== "other") {
       const f = e.avgHr / lthr;
       return { quelle: "puls", genau: false, anMin: f >= PCT_LTHR.z3 && f < PCT_LTHR.z4 ? dauer : 0, ueberMin: f >= PCT_LTHR.z4 ? dauer : 0 };
     }
@@ -314,9 +441,9 @@ export const MESSBAR_MIN_ANTEIL = 0.5;
 
 /**
  * Der letzte Reiz in `fensterTage`. Der Plan zaehlt mit, wo er reicht (vergangene
- * Planzeilen stehen PLAN_RUECKBLICK_TAGE): eine harte Zeile mit Dosis, nicht als
- * ausgefallen gemeldet. Sie belegt den Reiz, wo die Messung fehlt — nie umgekehrt
- * widerlegt sie eine Messung.
+ * Planzeilen stehen PLAN_RUECKBLICK_TAGE): eine harte Zeile mit Dosis, als gemacht
+ * bewertet. Sie belegt den Reiz, wo die Messung fehlt — eine messbare Aufzeichnung
+ * desselben Tages ohne Reiz widerlegt sie, nie umgekehrt.
  */
 export function reizVerlauf(a: {
   daten: readonly ReizDatenZeile[];
@@ -334,10 +461,13 @@ export function reizVerlauf(a: {
   let quelle: ReizVerlauf["letzteQuelle"] = null;
   let messbar = 0;
   let darunter = 0;
+  // Tage mit messbarer Aufzeichnung: true, wenn an diesem Tag ein Reiz gemessen wurde.
+  const gemessen = new Map<string, boolean>();
   for (const e of drin) {
     const m = messeEinheit(e, a.schwellen, a.hauptSport);
     if (m.quelle != null) messbar++;
     const u = urteilAusMessung(m);
+    if (m.quelle != null) gemessen.set(e.date, (gemessen.get(e.date) ?? false) || u.zaehlt);
     if (u.darunter) darunter++;
     if (u.zaehlt && (letzter == null || e.date > letzter)) {
       letzter = e.date;
@@ -345,7 +475,13 @@ export function reizVerlauf(a: {
     }
   }
   for (const z of a.plan ?? []) {
-    if (z.date < ab || z.date > a.heute || z.outcome === "ausgefallen") continue;
+    if (z.date < ab || z.date > a.heute) continue;
+    // Der Plan belegt nur, was GEMACHT wurde: "teilweise" ist nicht die Dosis, und
+    // "gemacht" heisst bei comparePlanToActual nur, dass eine Aufzeichnung dazu passt.
+    // Zeigt eine messbare Aufzeichnung desselben Tages keinen Reiz, widerlegt sie den
+    // Plan — der bestaetigte Fall war genau so eine "gemachte" VO2max-Einheit mit kaum
+    // harter Zeit (Pruefer-Befund 11.11.2026).
+    if (z.outcome !== "gemacht" || gemessen.get(z.date) === false) continue;
     const zaehlt =
       planDosis(z)?.dosis === "erreicht" ||
       (a.hauptSport === "mx" && istMxEinheit(z.title ?? "", z.detail ?? ""));

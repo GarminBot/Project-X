@@ -63,7 +63,7 @@ import { ladeEigenePrognoseKontext } from "./eigenePrognoseLaden";
 import { ladeReizDaten } from "./reizDatenLaden";
 import { WATCH_SPORTS, type TrainingSkeleton, type WatchPlan, type WatchSport } from "@/db/schema";
 import { SESSION_TYPEN } from "./gating";
-import { ARBEIT_MIN_SCHEMA, arbeitMinFuer } from "./reiz";
+import { ARBEIT_MIN_SCHEMA, arbeitMinFuer, ohneArbeitszeit } from "./reiz";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { darfProaktiv } from "./budget";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
@@ -432,7 +432,7 @@ async function rolleIntern(
   const { fenster: mahlzeitenFenster } = await ladeMahlzeitenFenster(userId);
   // Die Prognose gehoert in die Planung: sie sagt, ob Tempo oder Umfang fehlt.
   const eigenePrognose = await ladeEigenePrognoseKontext(userId, { heute: today, geburtsjahr: profile.birthYear ?? null });
-  const reizDaten = await ladeReizDaten(userId, profile.performanceSettings, today);
+  const reizDaten = await ladeReizDaten(userId, profile.performanceSettings, today, profile.sourcePriority);
   const fundamentEinhaltung = await getFundamentEinhaltung(userId, activities, today);
   const kontext = buildAthleteContext({
     reizDaten,
@@ -786,8 +786,13 @@ async function rolleIntern(
             b.woche != null &&
             ziele.some((d) => d >= b.woche! && d <= shiftIsoDate(b.woche!, 6))),
     );
-    if (kritisch.length > 0) {
-      befund = kritisch.map((b) => `- ${b.text}`).join("\n");
+    // Eine harte Einheit dieses Laufs ohne Arbeitszeit (Pflichtfeld, 6.4; lib/reiz.ts
+    // ohneArbeitszeit): nur an den Tagen dieses Laufs und nur, was er geschrieben hat —
+    // eine vereinbarte Zeile und ein fester Termin bleiben stehen, die kann kein zweiter
+    // Versuch aendern.
+    const ohneZahl = ohneArbeitszeit(fenster.filter((w) => zielTage.has(w.date) && !w.pinned && !istFestAm(w.date)(w)));
+    if (kritisch.length > 0 || ohneZahl.length > 0) {
+      befund = [...kritisch.map((b) => `- ${b.text}`), ...ohneZahl.map((t) => `- ${t}`)].join("\n");
       console.warn(`plan-roll: Woche driftet, ein zweiter Versuch. ${befund.replace(/\n/g, " ")}`);
       const zweite = await frageModell({
         userId,
@@ -812,7 +817,8 @@ async function rolleIntern(
           `keine zwei langen oder harten Einheiten an aufeinanderfolgenden Tagen, die vom Zyklus vorgesehene harte Einheit muss vorkommen, ` +
           `und jede feste Vereinbarung (Doppeltag, hoechstens eine Einheit, nie vormittags) ist eingehalten. ` +
           `Fehlt einer Woche die Kraft (Befund oben), lege die Krafteinheit auf einen deiner Tage, der nicht direkt vor einer harten Einheit liegt. ` +
-          `Fehlt einer Woche eine VEREINBARTE harte Einheit (Befund oben), mach einen deiner Tage dazu, wenn der Abstand zu den anderen harten Einheiten stimmt.`,
+          `Fehlt einer Woche eine VEREINBARTE harte Einheit (Befund oben), mach einen deiner Tage dazu, wenn der Abstand zu den anderen harten Einheiten stimmt. ` +
+          `Jede harte Einheit (hit, schwelle) traegt arbeitMin, die echte Arbeitszeit im Zielband.`,
         // Wie beim Erstlauf: aus dem Routing, nicht als Literal.
         maxTokens: routing.maxTokens,
         thinking: routing.thinking,

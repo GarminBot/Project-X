@@ -24,7 +24,7 @@ import { planeNachStreckeNeu, stosseStreckensucheAn } from "./streckenSucheAblau
 import { verschiebeQuelle } from "./sourcePriority";
 import { vergissZyklusEinwilligung } from "./llm/zyklusSchutz";
 import { trenneVerbindung } from "./verbindungTrennen";
-import { todayIsoIn, todayIsoZurich, zurichDayKey } from "./time";
+import { todayIsoZurich, zurichDayKey } from "./time";
 import { fundamentNachLevelwechsel } from "./fundament";
 import { FUNDAMENT_PAUSE_WOCHEN } from "./fundamentGrenzen";
 import { speichereKoerperdaten } from "./koerperdaten";
@@ -225,7 +225,9 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
               alt: alt.level as Level,
               neu: level as Level,
               setupAm: zurichDayKey(alt.setupCompletedAt),
-              heute: todayIsoIn(alt.timezone),
+              // Zuerich wie jeder Leser der Phase (Planpflege, Kontext, Plan): mit dem Tag
+              // der Zone des Athleten "begann" sie oestlich von Zuerich erst morgen.
+              heute: todayIsoZurich(),
             })
           : null;
       await updateAthleteProfile(user.sub, { level: level as Level, onboardingCompleted: true, ...(mit ? { fundament: mit } : {}) });
@@ -240,7 +242,8 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
       if (!Number.isFinite(w) || w < 0 || w > 520) return { ok: false, text: "Unbekannte Angabe zur Pause." };
       const alt = await getAthleteProfile(user.sub).catch(() => null);
       if (!alt) return { ok: false, text: "Profil nicht lesbar." };
-      const heute = todayIsoIn(alt.timezone);
+      // Zuerich wie jeder Leser der Phase (Planpflege, Kontext, Plan).
+      const heute = todayIsoZurich();
       if (w >= FUNDAMENT_PAUSE_WOCHEN) {
         if (alt.level === "einsteiger") break; // ein Neuling hat keinen Wiedereinstieg
         await updateAthleteProfile(user.sub, {

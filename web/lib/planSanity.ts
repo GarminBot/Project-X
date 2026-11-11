@@ -286,7 +286,12 @@ export type PruefKontext = {
    * Eine laufende Fundamentphase (lib/fundament.ts). Beim Wiedereinstieg gibt es
    * keine Formate ueber der Schwelle (11.4) — eine "hit"-Zeile ist dann ein Befund.
    */
-  fundament?: { art: "einsteiger" | "wiedereinstieg"; ohneUeberSchwelle: boolean } | null;
+  fundament?: {
+    art: "einsteiger" | "wiedereinstieg";
+    ohneUeberSchwelle: boolean;
+    /** Wiedereinstieg: letzter Tag ohne Intensitaet (die ersten zwei Wochen) — null, wenn vorbei. */
+    ohneIntensitaetBis?: string | null;
+  } | null;
   /** Fuer Check 4: die Woche VOR dem Planungsfenster, aus planned_workouts. */
   vorwoche?: {
     date: string;
@@ -346,6 +351,13 @@ export type PruefKontext = {
   masters?: MastersPruefKontext | null;
   /** Fuer Check 11 (R-84): das Level entscheidet, welche Varianten erlaubt sind. */
   varianten?: { level: Level } | null;
+  /**
+   * Fuer Check 3 (Doppeltage): die Leistungsklasse des Profils. Waehrend der
+   * Fundamentphase rechnen Zyklus und Varianten wie fuer Einsteiger, die
+   * Vereinbarungen nicht: Neuaufbau, Nachtlauf und Edit-Werkzeug pruefen sie mit
+   * dem Level des Profils, und /plan muss dasselbe sehen. Fehlt = varianten.level.
+   */
+  leistungsLevel?: Level;
   /** Fuer Check 3: Wettkampftage — dort ist ein fehlendes Paar keine Abweichung. */
   wettkampfDaten?: ReadonlySet<string>;
 };
@@ -655,7 +667,7 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   // deshalb "fehler". Ein fehlendes Paar an einem vereinbarten Doppeltag ist
   // eine Warnung: der Tag findet statt, nur mit weniger als abgemacht, und
   // Taper, Gate oder Lager duerfen das begruenden (R-35).
-  for (const v of pruefeVereinbarungen(s, plan, ctx.varianten?.level ?? "amateur", { ohnePaar: ctx.wettkampfDaten })) {
+  for (const v of pruefeVereinbarungen(s, plan, ctx.leistungsLevel ?? ctx.varianten?.level ?? "amateur", { ohnePaar: ctx.wettkampfDaten })) {
     befunde.push({ datum: v.datum, art: "struktur", stufe: istWeicherVerstoss(v.art) ? "warnung" : "fehler", text: v.text, vereinbarung: v.art });
   }
   return befunde;
@@ -796,17 +808,33 @@ const QUALITAETSREIZ = QUALITAET_SESSION_TYPEN;
 function pruefeFundament(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   if (!ctx.fundament?.ohneUeberSchwelle) return [];
   const heute = ctx.wochen?.heute ?? "";
+  const ohneBis = ctx.fundament.ohneIntensitaetBis ?? null;
   return plan
-    .filter((t) => t.date >= heute && t.sessionTyp === "hit" && !istMxEinheit(t.title, t.detail))
-    .map((t) => ({
-      datum: t.date,
-      art: "intensitaet" as const,
-      stufe: "warnung" as const,
-      text:
-        `${t.date} "${t.title}": Format ueber der Schwelle (hit) waehrend der Fundamentphase (Wiedereinstieg, R-86). ` +
-        `Bis zum Ende der Phase gibt es genau EINE Schwelleneinheit je Woche und nichts darueber — mach daraus eine Schwelleneinheit.`,
-      athletenText: `Am ${kurzDatumSanity(t.date)} steht eine Einheit über der Schwelle. In deinem Wiedereinstieg ist pro Woche eine Schwelleneinheit vorgesehen, noch nichts darüber — sag es dem Coach im Chat, er passt sie an.`,
-    }));
+    .filter((t) => t.date >= heute && !istMxEinheit(t.title, t.detail))
+    .filter((t) => t.sessionTyp === "hit" || (t.sessionTyp === "schwelle" && ohneBis != null && t.date <= ohneBis))
+    .map((t) =>
+      // Die ersten zwei Wochen nach der Pause: noch gar nichts Hartes (11.3) — auch keine
+      // Schwelle. Danach genau eine Schwelleneinheit je Woche, nichts darueber.
+      ohneBis != null && t.date <= ohneBis
+        ? {
+            datum: t.date,
+            art: "intensitaet" as const,
+            stufe: "warnung" as const,
+            text:
+              `${t.date} "${t.title}": harte Einheit (${t.sessionTyp}) in den ersten zwei Wochen der Fundamentphase (Wiedereinstieg, R-86) — bis ${ohneBis} keine Intensitaet. ` +
+              `Mach daraus eine lockere Einheit; die erste Schwelleneinheit kommt danach.`,
+            athletenText: `Am ${kurzDatumSanity(t.date)} steht eine harte Einheit. In den ersten zwei Wochen deines Wiedereinstiegs ist noch nichts Hartes vorgesehen (bis ${kurzDatumSanity(ohneBis)}) — sag es dem Coach im Chat, er passt sie an.`,
+          }
+        : {
+            datum: t.date,
+            art: "intensitaet" as const,
+            stufe: "warnung" as const,
+            text:
+              `${t.date} "${t.title}": Format ueber der Schwelle (hit) waehrend der Fundamentphase (Wiedereinstieg, R-86). ` +
+              `Bis zum Ende der Phase gibt es genau EINE Schwelleneinheit je Woche und nichts darueber — mach daraus eine Schwelleneinheit.`,
+            athletenText: `Am ${kurzDatumSanity(t.date)} steht eine Einheit über der Schwelle. In deinem Wiedereinstieg ist pro Woche eine Schwelleneinheit vorgesehen, noch nichts darüber — sag es dem Coach im Chat, er passt sie an.`,
+          },
+    );
 }
 
 /**

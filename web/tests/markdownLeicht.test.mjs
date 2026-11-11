@@ -8,6 +8,26 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { inline, nurText, parseMarkdown, zielErlaubt } from "../lib/markdownLeicht.ts";
 
+/**
+ * Ein Absatz, der mit EINEM nummerierten Titel in Fett beginnt, der mit Doppelpunkt
+ * endet ("**1. Rennserien-Mikrozyklus (…):** Text", 16.4.11). Zwei solche Titel in
+ * einem Absatz oder ein Titel ohne Doppelpunkt ("**1.** Erstens") sind eine
+ * verschluckte Liste (Pruefer-Befund 11.11.2026: vorher galt jeder Absatz mit Fett vorn).
+ */
+const zwischentitel = (b) =>
+  b.inhalt[0]?.art === "fett" &&
+  /^\d+\. .+:$/.test(b.inhalt[0].text) &&
+  b.inhalt.filter((x) => x.art === "fett" && /^\d+\. /.test(x.text)).length === 1;
+
+test("der Zwischentitel ist eng: eine verschluckte Liste mit Fett vorn faellt weiter auf", () => {
+  const [titel] = parseMarkdown("**1. Rennserien-Mikrozyklus (neu):** Eine Rennserie bedeutet **jede Woche** ein Rennen.");
+  assert.equal(zwischentitel(titel), true);
+  const [kurz] = parseMarkdown("**1.** Erstens\n**2.** Zweitens");
+  assert.equal(zwischentitel(kurz), false, "Nummern ohne Titel sind eine Liste");
+  const [zwei] = parseMarkdown("**1. Punkt A:** Text\n**2. Punkt B:** Text");
+  assert.equal(zwischentitel(zwei), false, "zwei Titel in einem Absatz sind verschluckt");
+});
+
 test("fett und code im Fliesstext, ein einzelnes Sternchen bleibt Text", () => {
   const t = inline("Mo **HIT** und `BMR = 10 × kg` bei 3 * 4 Runden");
   assert.deepEqual(t, [
@@ -68,9 +88,9 @@ test("die echten Dokumente laufen ohne Rest durch: kein Absatz beginnt mit | ode
   for (const datei of ["docs/TRAININGSWISSENSCHAFT.md", "docs/TRAININGSWISSENSCHAFT-ATHLETINNEN.md"]) {
     const text = readFileSync(new URL(`../${datei}`, import.meta.url), "utf8");
     const bloecke = parseMarkdown(text.replace(/^## .*$/gm, ""));
-    // Ein Absatz, der FETT beginnt ("**1. Rennserien-Mikrozyklus:** …", 16.4.11), ist
-    // gewollt ein Absatz mit Zwischentitel, keine verschluckte Liste.
-    const absaetze = bloecke.filter((b) => b.art === "p" && b.inhalt[0]?.art !== "fett").map((b) => nurText(b.inhalt));
+    // Ein Absatz mit EINEM nummerierten Zwischentitel in Fett ("**1. Rennserien-Mikrozyklus:** …",
+    // 16.4.11) ist gewollt, keine verschluckte Liste — nur genau diese Form (zwischentitel unten).
+    const absaetze = bloecke.filter((b) => b.art === "p" && !zwischentitel(b)).map((b) => nurText(b.inhalt));
     const rest = absaetze.filter((t) => /^(\||###|- |\d+\. )/.test(t));
     assert.deepEqual(rest, [], `${datei}: ${rest.slice(0, 3).join(" // ")}`);
     assert.ok(bloecke.some((b) => b.art === "tabelle"), `${datei}: keine Tabelle erkannt`);

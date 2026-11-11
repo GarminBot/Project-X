@@ -309,7 +309,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   const eigenePrognose = await ladeEigenePrognoseKontext(userId, { heute: todayIsoZurich(), geburtsjahr: profile.birthYear ?? null });
   // Die Reiz-Bilanz braucht die Runden ALLER Laeufe der letzten 84 Tage — als Summen
   // aus der Datenbank, nicht aus den 20 Zeilen mit Detail (lib/reizDatenLaden.ts).
-  const reizDaten = await ladeReizDaten(userId, profile.performanceSettings, todayIsoZurich());
+  const reizDaten = await ladeReizDaten(userId, profile.performanceSettings, todayIsoZurich(), profile.sourcePriority);
   // Die Kriterien der Fundamentphase: die bewerteten Planeinheiten der letzten vier Wochen.
   const fundamentEinhaltung = await getFundamentEinhaltung(userId, activities);
   // Masters (R-83): die Geraete-VO2max der letzten 60 Tage — Anzeichen fuer einen

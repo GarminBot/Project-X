@@ -53,6 +53,9 @@ import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 import { offenText, trainingFuerBedarf } from "./bedarfTraining";
 import { INTERNE_GRUNDLAGEN_KURZ } from "./internesWissen";
+import type { Level, Sport } from "./framework";
+import { mastersRahmenAusProfil } from "./masters";
+import { mastersProteinZiel, PROTEIN_G_PRO_KG } from "./nutritionRules";
 
 export type NutritionTotals = { calories: number; carbs: number; protein: number; fat: number; entries: number };
 /**
@@ -420,7 +423,40 @@ export async function tdeeFuerHeute(userId: string, stand?: TrainingHeute): Prom
       `Gewicht ist ${gewichtAlter} Tage alt (${letztesGewicht?.date}) — bei grösserer Veränderung stimmt der Grundumsatz nicht mehr`,
     );
   }
+  if (ergebnis.kcal != null) ergebnis.gewichtKg = gewicht;
   return ergebnis;
+}
+
+/**
+ * Ab 45 in einer Ausdauersportart (R-83 Punkt 4): Protein FIX am oberen Ende — das
+ * Tagesziel 2.0 g/kg, auf 3-4 Mahlzeiten verteilt (anabole Resistenz).
+ *
+ * Das Modell der Ziele kennt nur "mindestens 1.6 g/kg", und ein gespeichertes Ziel geht
+ * in Wochen-Essplan, Hinweisen und Chat der Masters-Regel vor (lib/essplanGrundlage.ts,
+ * lib/nutritionRules.ts). Ohne diesen Schritt kam die Regel bei jedem Konto mit Zielen
+ * nie an (Pruefer-Befund 11.11.2026). Also hebt der Code das Protein der ERZEUGTEN Ziele
+ * an; die Kalorien bleiben (gerechnet), die Kohlenhydrate tragen die Differenz. Ein Ziel,
+ * das der Athlet selbst setzt (Werkzeug), fasst das nicht an.
+ */
+export function mitMastersProtein<T extends { calories: number; carbs: number; protein: number; fat: number }>(
+  werte: T,
+  gewichtKg: number | null | undefined,
+  masters: boolean,
+  /** Das Basisziel hat der Coach im Chat gesetzt (NutritionTargets.proteinGesetzt): dann gilt es. */
+  gesetzt = false,
+): { werte: T; zusatz: string } {
+  const ziel = mastersProteinZiel({ ziel: werte.protein, gewichtKg, masters, gesetzt });
+  if (ziel == null) return { werte, zusatz: "" };
+  const mehr = ziel - werte.protein;
+  return {
+    werte: { ...werte, protein: ziel, carbs: Math.max(0, Math.round(werte.carbs - mehr)) },
+    zusatz: ` Ab 45 gilt für Protein das obere Ende (${PROTEIN_G_PRO_KG.max.toFixed(1)} g/kg), verteilt auf 3–4 Mahlzeiten — die Kohlenhydrate tragen den Rest.`,
+  };
+}
+
+/** Ist das Profil ein Masters-Profil (R-83: ab 45 in einer Ausdauersportart)? Das Level spielt dafuer keine Rolle. */
+function istMastersProfil(p: { birthYear?: number | null; sport?: string | null; level: string; weeklyGoalHours?: number | null }): boolean {
+  return mastersRahmenAusProfil({ birthYear: p.birthYear, sport: p.sport as Sport | null, level: p.level as Level, weeklyGoalHours: p.weeklyGoalHours }) != null;
 }
 
 /** Der gerechnete Bedarf als Prompt-Block. Fehlt er, wird das ehrlich gesagt. */
@@ -595,13 +631,19 @@ export async function deriveNutritionTargets(userId: string): Promise<NutritionT
     // 6.5-Konsistenzregel: das Modell darf die g/kg-Vorgaben nicht unabhaengig
     // vom gerechneten Bedarf ausgeben. Weicht seine Summe zu weit ab, wird
     // ueber die Kohlenhydrate nachjustiert — und der Athlet erfaehrt es.
-    const heuteGeprueft = angleichen(parsed.today, tdee);
+    // R-83 Punkt 4 vor der Bindung an den Bedarf: das Protein steht, die Kohlenhydrate tragen den Rest.
+    const masters = istMastersProfil(stand.profile);
+    const gewichtKg = tdee.kcal != null ? tdee.gewichtKg : null;
+    const basisM = mitMastersProtein(parsed.base, gewichtKg, masters);
+    const heuteM = mitMastersProtein(parsed.today, gewichtKg, masters);
+    const heuteGeprueft = angleichen(heuteM.werte, tdee);
     const targets: NutritionTargets = {
-      ...parsed.base,
+      ...basisM.werte,
+      rationale: parsed.base.rationale + basisM.zusatz,
       day: {
-        ...parsed.today,
+        ...heuteM.werte,
         ...heuteGeprueft.werte,
-        rationale: parsed.today.rationale + heuteGeprueft.zusatz,
+        rationale: parsed.today.rationale + heuteM.zusatz + heuteGeprueft.zusatz,
         date: todayIsoZurich(),
         trainingSummary: training.text,
         trainingKey: training.key,
@@ -676,11 +718,13 @@ export async function refreshDailyNutritionTarget(userId: string): Promise<Nutri
     const text = response.text;
     if (!text) return null;
     const parsed = JSON.parse(text) as { calories: number; carbs: number; protein: number; fat: number; rationale: string };
-    const geprueft = angleichen(parsed, tdee);
+    // R-83 Punkt 4, wie in deriveNutritionTargets — ausser der Coach hat das Protein im Chat gesetzt.
+    const heuteM = mitMastersProtein(parsed, tdee.kcal != null ? tdee.gewichtKg : null, istMastersProfil(profile), base.proteinGesetzt === true);
+    const geprueft = angleichen(heuteM.werte, tdee);
     const day: NutritionDayTarget = {
-      ...parsed,
+      ...heuteM.werte,
       ...geprueft.werte,
-      rationale: parsed.rationale + geprueft.zusatz,
+      rationale: parsed.rationale + heuteM.zusatz + geprueft.zusatz,
       date: todayIsoZurich(),
       trainingSummary: training.text,
       trainingKey: training.key,

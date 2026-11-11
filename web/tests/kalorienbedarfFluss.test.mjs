@@ -61,7 +61,7 @@ after(async () => {
 
 const heute = todayIsoZurich();
 
-async function konto() {
+async function konto(extra = {}) {
   const id = randomUUID();
   konten.push(id);
   await db.insert(users).values({ id, email: `kalorien-${id}@test.invalid`, name: "Kai Kalorie" });
@@ -77,6 +77,7 @@ async function konto() {
     sourcePriority: ["Garmin", "Strava"],
     // Basiswerte muessen stehen, sonst bricht refreshDailyNutritionTarget ab.
     nutritionTargets: { calories: 2350, carbs: 349, protein: 113, fat: 56, rationale: "Test" },
+    ...extra,
   });
   await db.insert(healthMetrics).values({ userId: id, date: heute, source: "Manuell", weightKg: 70.3 });
   await db.insert(garminMetrics).values({ userId: id, date: heute, payload: { date: heute, steps: 12_969 } });
@@ -161,6 +162,51 @@ test("Longrun von Garmin und Strava, Abendtraining im Plan: der Bedarf zaehlt je
     assert.equal(anfragen.length, 0, "kein neuer Modellaufruf fuer eine Kopie");
     assert.equal((await tdeeFuerHeute(id)).kcal, 4034);
   });
+});
+
+test("ab 45 (R-83 Punkt 4): das erzeugte Tagesziel traegt Protein am oberen Ende, die Kalorien bleiben", async () => {
+  // Pruefer-Befund 11.11.2026: das Modell kennt nur "mindestens 1.6 g/kg", und ein
+  // gespeichertes Ziel geht der Masters-Regel in Essplan und Hinweisen vor.
+  const id = await konto({ birthYear: 1970 });
+  const tag = await refreshDailyNutritionTarget(id);
+  assert.ok(tag, "der Tageswert wurde gespeichert");
+  assert.equal(tag.protein, Math.round(2.0 * 70.3), "2.0 g/kg bei 70.3 kg statt der 120 g des Modells");
+  const summe = tag.carbs * 4 + tag.protein * 4 + tag.fat * 9;
+  assert.ok(Math.abs(summe - tag.calories) <= 4, `die Kohlenhydrate tragen den Rest (${summe} gegen ${tag.calories})`);
+  assert.match(tag.rationale, /Ab 45 gilt für Protein das obere Ende \(2\.0 g\/kg\), verteilt auf 3–4 Mahlzeiten/);
+  assert.doesNotMatch(tag.rationale, /R-\d/, "keine Regelnummer im Text fuer den Athleten");
+});
+
+test("mitMastersProtein: nur ab 45, nur mit Gewicht, nie nach unten — die Kohlenhydrate tragen die Differenz", async () => {
+  const { mitMastersProtein } = await import("../lib/nutritionStore.ts");
+  const w = { calories: 3000, carbs: 400, protein: 110, fat: 80 };
+  assert.deepEqual(mitMastersProtein(w, 70, false), { werte: w, zusatz: "" }, "unter 45 bleibt alles");
+  assert.deepEqual(mitMastersProtein(w, null, true), { werte: w, zusatz: "" }, "ohne Gewicht kein g/kg");
+  assert.deepEqual(mitMastersProtein({ ...w, protein: 150 }, 70, true).werte.protein, 150, "ein hoeheres Ziel bleibt");
+  const m = mitMastersProtein(w, 70, true);
+  assert.deepEqual([m.werte.protein, m.werte.carbs, m.werte.calories, m.werte.fat], [140, 370, 3000, 80]);
+  assert.deepEqual(mitMastersProtein(w, 70, true, true), { werte: w, zusatz: "" }, "im Chat gesetzt: es gilt");
+});
+
+test("ab 45 mit im Chat gesetztem Protein: der Tageswert hebt es nicht an", async () => {
+  const id = await konto({
+    birthYear: 1970,
+    nutritionTargets: { calories: 2350, carbs: 349, protein: 113, fat: 56, rationale: "Test", proteinGesetzt: true },
+  });
+  const tag = await refreshDailyNutritionTarget(id);
+  assert.ok(tag);
+  assert.equal(tag.protein, 120, "die Verteilung des Modells bleibt");
+  assert.doesNotMatch(tag.rationale, /Ab 45 gilt/);
+});
+
+test("das Werkzeug merkt sich ein gesetztes Protein — eine Neuberechnung nimmt den Vermerk weg", () => {
+  const werkzeug = readFileSync(new URL("../lib/nutritionTool.ts", import.meta.url), "utf8");
+  assert.match(werkzeug, /input\.protein != null \? \{ protein: input\.protein, proteinGesetzt: true \}/);
+  const store = readFileSync(new URL("../lib/nutritionStore.ts", import.meta.url), "utf8");
+  assert.match(store, /mitMastersProtein\(parsed, tdee\.kcal != null \? tdee\.gewichtKg : null, istMastersProfil\(profile\), base\.proteinGesetzt === true\)/);
+  // deriveNutritionTargets baut die Ziele neu, ohne den Vermerk.
+  const derive = store.slice(store.indexOf("export async function deriveNutritionTargets"), store.indexOf("export async function refreshDailyNutritionTarget"));
+  assert.doesNotMatch(derive, /proteinGesetzt/);
 });
 
 // ── Grundumsatz aus dem Koerperfett: Tagesbedarf und Wochen-Essplan ────────

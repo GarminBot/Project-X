@@ -4126,7 +4126,9 @@ export async function getPastPlannedWorkouts(userId: string, fromIso: string, to
  * und Fundamentphase brauchen aber JEDE Einheit der letzten zwoelf Wochen: aus der
  * schlanken Liste gerechnet, zaehlte ein aelterer Intervall-Lauf als locker. Hier
  * kommen statt der Runden ein paar Zahlen je Einheit zurueck — die Runden selbst
- * nur fuer lange Einheiten (ab RUNDEN_AB_MIN, fuer die Entkopplung).
+ * nur fuer lange Einheiten (ab RUNDEN_AB_MIN) im Fenster der Kriterien (`rundenAb`,
+ * fuer die Entkopplung). Gebraucht werden sie nur dort, und die Abfrage laeuft in
+ * jedem Chat-Zug: ueber zwoelf Wochen waeren es die Runden von jeder langen Einheit.
  *
  * Gerechnet wird wie in lib/paceZonen.ts (Pace / Schwellenpace gegen PACE_FAKTOR)
  * und gegen den Schwellenpuls (PCT_LTHR z3/z4: an der Schwelle 94-99 %, darueber
@@ -4155,19 +4157,23 @@ export async function getReizDatenSeit(
     lthrRad: number | null;
     /** PCT_LTHR.z3 und .z4 — an der Schwelle ab, darueber ab. */
     puls: { an: number; ueber: number };
+    /** Ab welchem Tag die Runden selbst mitkommen (Fenster der Kriterien). Fehlt = abIso. */
+    rundenAb?: string;
   },
 ): Promise<ReizDatenZeile[]> {
   const sp = p.schwellenpace ?? 0;
+  const rundenAb = p.rundenAb ?? abIso;
   const ll = p.lthrLauf ?? 0;
   const lr = p.lthrRad ?? 0;
   const r = await db.execute(sql`
     select a.id as id, a.date as date, a.type as type, a.title as title, a.duration_min as dauer,
+      a.source as quelle, a.started_at as start,
       a.distance_km as km, a.avg_hr as hr, a.avg_pace_min_per_km as pace, a.avg_watts as watt,
       a.normalized_watts as np, a.elevation_gain_m as hm,
       case when jsonb_typeof(a.garmin_detail->'trainingseffektAnaerob') = 'number' then (a.garmin_detail->>'trainingseffektAnaerob')::float8 end as te,
       case when jsonb_typeof(a.garmin_detail->'leistungsZonenMinuten') = 'array' then a.garmin_detail->'leistungsZonenMinuten' end as lz,
       case when jsonb_typeof(a.garmin_detail->'zonenMinuten') = 'array' then a.garmin_detail->'zonenMinuten' end as pz,
-      case when a.duration_min >= ${RUNDEN_AB_MIN} and jsonb_typeof(a.garmin_detail->'runden') = 'array' then a.garmin_detail->'runden' end as runden,
+      case when a.duration_min >= ${RUNDEN_AB_MIN} and a.date >= ${rundenAb} and jsonb_typeof(a.garmin_detail->'runden') = 'array' then a.garmin_detail->'runden' end as runden,
       x.pace_gedeckt, x.z1, x.z2, x.z3, x.z4, x.z5, x.puls_gedeckt, x.ll_an, x.ll_ueber, x.lr_an, x.lr_ueber
     from activities a
     left join lateral (
@@ -4226,6 +4232,9 @@ export async function getReizDatenSeit(
       leistungsZonen: Array.isArray(z.lz) ? (z.lz as GarminZonenMinuten[]) : null,
       pulsZonen: Array.isArray(z.pz) ? (z.pz as GarminZonenMinuten[]) : null,
       runden: Array.isArray(z.runden) ? (z.runden as GarminRunde[]) : null,
+      // Fuer die Entdopplung (entdoppleReizZeilen in lib/reiz.ts, aufgerufen von ladeReizDaten).
+      source: z.quelle == null ? undefined : String(z.quelle),
+      startedAt: z.start == null ? null : String(z.start),
     };
   });
 }

@@ -32,6 +32,23 @@ import { HITZE_AB_GRAD, tagesFluessigkeit } from "./hydration";
 /** 14.3: Proteinziel in intensiven Phasen, in g je kg Koerpergewicht. */
 export const PROTEIN_G_PRO_KG = { min: 1.6, max: 2.0 } as const;
 
+/**
+ * Das Protein-Tagesziel ab 45 in einer Ausdauersportart (R-83 Punkt 4): FIX am oberen
+ * Ende, 2.0 g/kg. Ein ERZEUGTES Ziel darunter traegt die Regel nicht — das Modell der
+ * Ziele kannte nur "mindestens 1.6 g/kg", und so lagen am 11.11.2026 alle drei Konten
+ * ab 45 mit Zielen darunter (1.60, 1.82, 1.89 g/kg). Ein im Chat ausdruecklich gesetztes
+ * Ziel (`gesetzt`, NutritionTargets.proteinGesetzt) gilt.
+ *
+ * EINE Regel fuer die erzeugten Ziele (lib/nutritionStore.ts), den Wochen-Essplan
+ * (lib/essplanGrundlage.ts) und den Hinweis nach der Kraft (14.3 unten).
+ * null = keine Anhebung: kein Masters, kein Gewicht, gesetzt oder schon am oberen Ende.
+ */
+export function mastersProteinZiel(a: { ziel: number | null | undefined; gewichtKg: number | null | undefined; masters: boolean; gesetzt?: boolean }): number | null {
+  if (!a.masters || a.gesetzt || !a.gewichtKg || !(a.gewichtKg > 0)) return null;
+  const oben = Math.round(PROTEIN_G_PRO_KG.max * a.gewichtKg);
+  return typeof a.ziel === "number" && a.ziel >= oben ? null : oben;
+}
+
 /** 14.1: Nachschub nach harter Einheit, in g je kg Koerpergewicht. */
 export const PERI_G_PRO_KG = { kohlenhydrate: { min: 1.0, max: 1.2 }, protein: { min: 0.3, max: 0.4 } } as const;
 
@@ -109,6 +126,8 @@ export type ErnaehrungsEingabe = {
   mahlzeitenHeute: { protein: number }[];
   /** Tagesziel Protein in g, falls der Coach eines abgeleitet hat. */
   proteinZielG?: number | null;
+  /** Das Protein hat der Coach im Chat ausdruecklich gesetzt — dann gilt es auch ab 45 (mastersProteinZiel). */
+  proteinZielGesetzt?: boolean;
   /**
    * Tagesziel Kohlenhydrate in g — seit 6.5 gegen den gerechneten Bedarf
    * geprueft (lib/tdee.ts pruefeKonsistenz).
@@ -273,10 +292,14 @@ export function pruefeErnaehrungsregeln(e: ErnaehrungsEingabe): ErnaehrungsHinwe
   // wenn ueberhaupt Mahlzeiten erfasst sind. Ohne erfasste Mahlzeiten waere
   // "dir fehlt Protein" eine Unterstellung, kein Befund.
   const kraftHeute = e.heuteAktivitaeten.find(istKraft);
-  // Ab 45 das obere Ende als Tagesziel (R-83 Punkt 4), sonst das untere — ein gesetztes
-  // Ziel des Coachs geht beidem vor.
+  // Ab 45 das obere Ende als Tagesziel (R-83 Punkt 4), sonst das untere. Ein Ziel des
+  // Coachs geht vor — ab 45 nur, wenn er es im Chat ausdruecklich gesetzt hat; ein
+  // erzeugtes darunter hebt mastersProteinZiel an.
   const proGewicht = e.masters ? PROTEIN_G_PRO_KG.max : PROTEIN_G_PRO_KG.min;
-  const ziel = e.proteinZielG ?? (kg ? Math.round(proGewicht * kg) : null);
+  const ziel =
+    mastersProteinZiel({ ziel: e.proteinZielG, gewichtKg: kg, masters: e.masters === true, gesetzt: e.proteinZielGesetzt }) ??
+    e.proteinZielG ??
+    (kg ? Math.round(proGewicht * kg) : null);
   if (kraftHeute && ziel && e.mahlzeitenHeute.length > 0) {
     const bisher = Math.round(e.mahlzeitenHeute.reduce((s, m) => s + (m.protein || 0), 0));
     if (bisher < ziel * PROTEIN_LUECKE_ANTEIL) {

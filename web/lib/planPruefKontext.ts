@@ -91,7 +91,15 @@ export function kraftSollFuer(sport: Sport | null | undefined, phase: KraftLage[
  */
 export function ausnahmenAus(a: {
   memberSince: Date | null | undefined;
+  /** Das Level fuer den Zyklus (Entlastungswoche) — waehrend der Fundamentphase "einsteiger". */
   level: Level;
+  /**
+   * Das Level fuer den Taper — die Leistungsklasse des Profils, wie im Chat-Kontext
+   * (lib/coach.ts). Die Fundamentphase steuert Zyklus, Test und Masters-Pflicht, nicht
+   * den Taper: sonst saehe der Chat "Taper" und der Wochenvertrag die volle Qualitaet
+   * (Pruefer-Befund 11.11.2026). Fehlt = `level`.
+   */
+  taperLevel?: Level;
   races: readonly Race[];
   heute: string;
   /** Liegen heute Krankheitszeichen vor? (lib/krankheit.ts krankheitAus) */
@@ -117,9 +125,10 @@ export function ausnahmenAus(a: {
     }
 
     // Taper: ein Tag der Woche liegt im Taper-Fenster des dringendsten Rennens.
+    const taperLevel = a.taperLevel ?? a.level;
     for (let d = montag; d <= sonntag; d = shiftIsoDate(d, 1)) {
-      const anker = taperAnkerRennen([...a.races], a.level, d);
-      if (anker && istTaper(computeTaper(daysBetween(d, anker.date), anker.priority, a.level).phase)) {
+      const anker = taperAnkerRennen([...a.races], taperLevel, d);
+      if (anker && istTaper(computeTaper(daysBetween(d, anker.date), anker.priority, taperLevel).phase)) {
         out.push({ art: "taper", von: montag, bis: sonntag, grund: `Taper vor ${anker.name}`, gilt: ["qualitaet"] });
         break;
       }
@@ -251,6 +260,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   const ausnahmen = ausnahmenAus({
     memberSince: profile.memberSince,
     level,
+    taperLevel: profile.level,
     races,
     heute,
     krank: a.krank === true,
@@ -340,7 +350,12 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       heute,
     }),
     varianten: { level },
-    fundament: fundament.laeuft ? { art: fundament.art!, ohneUeberSchwelle: fundament.ohneUeberSchwelle } : null,
+    // Die Doppeltage gehoeren zur Leistungsklasse, nicht zur Fundamentphase (6.2 nennt
+    // Zyklus, Qualitaet und Test, keine Tagesstruktur) — wie im Neuaufbau und im Werkzeug.
+    leistungsLevel: profile.level,
+    fundament: fundament.laeuft
+      ? { art: fundament.art!, ohneUeberSchwelle: fundament.ohneUeberSchwelle, ohneIntensitaetBis: fundament.ohneIntensitaetBis }
+      : null,
     wettkampfDaten: wettkampfDaten(races),
     // Nur noch fuer die uebrigen Wochenvergleiche (Kontinuitaet, Hyrox, Masters,
     // Varianten, Sprache) — aus Struktur, nie aus dem Label.

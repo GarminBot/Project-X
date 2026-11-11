@@ -165,6 +165,8 @@ export function fundamentMeldung(
      * dann sagt die Meldung sie nicht an.
      */
     lockerBisText?: string;
+    /** Waechter: laeuft gerade eine Fundamentphase? Nur dann ist von einer Vorsichtsphase die Rede. */
+    phaseLaeuft?: boolean;
   },
 ): string {
   const einsteigerZeile = a.art === "einsteiger" ? " Ich führe dich ab heute als Amateur." : "";
@@ -199,9 +201,12 @@ export function fundamentMeldung(
       );
     }
     case "fundament-waechter":
+      // Der Waechter gilt unabhaengig von Level und Phase: von einer Vorsichtsphase
+      // spricht die Meldung nur, wenn eine laeuft (Pruefer-Befund 11.11.2026).
       return (
-        `Seit über zwölf Wochen war keine Einheit an oder über der Schwelle dabei. Das ist länger, als eine Vorsichtsphase dauern sollte. ` +
-        `Lass uns kurz anschauen, ob wir wieder etwas Intensität einbauen.`
+        `Seit über zwölf Wochen war keine Einheit an oder über der Schwelle dabei.` +
+        (a.phaseLaeuft ? ` Das ist länger, als eine Vorsichtsphase dauern sollte.` : "") +
+        ` Lass uns kurz anschauen, ob wir wieder etwas Intensität einbauen.`
       );
   }
 }

@@ -193,3 +193,51 @@ test("das Edit-Werkzeug prueft die Woche: wer die einzige Kraft einer ausgeplant
     await weg(id);
   }
 });
+
+test("Pflichtfeld Arbeitszeit (6.4): das Werkzeug schreibt eine harte Einheit ohne arbeitMin nicht — mit Zahl schon", { skip: !LOKAL }, async () => {
+  const id = await konto();
+  try {
+    const tag = TAG(4);
+    await sae(id, tag, { title: "Grundlage", detail: "45 Min locker" });
+    const ohne = await executePlanEditTool(id, {
+      operations: [{ action: "set", date: tag, title: "Schwellenlauf", detail: "3x8 Min an der Schwelle", durationMin: 55, sessionTyp: "schwelle" }],
+    });
+    assert.match(ohne, /Nichts geändert für/);
+    assert.match(ohne, /es fehlt arbeitMin/);
+    const [vorher] = await zeilen(id, tag);
+    assert.equal(vorher.title, "Grundlage", "ohne Zahl bleibt die alte Zeile stehen");
+
+    await executePlanEditTool(id, {
+      operations: [{ action: "set", date: tag, title: "Schwellenlauf", detail: "3x8 Min an der Schwelle", durationMin: 55, arbeitMin: 24, sessionTyp: "schwelle" }],
+    });
+    const [danach] = await zeilen(id, tag);
+    assert.deepEqual([danach.title, danach.sessionTyp, danach.arbeitMin], ["Schwellenlauf", "schwelle", 24]);
+  } finally {
+    await weg(id);
+  }
+});
+
+test("Pflichtfeld Arbeitszeit (6.4): Neuaufbau und Nachtlauf zaehlen eine harte Einheit ohne Zahl fuer ihren zweiten Versuch", async () => {
+  const { ohneArbeitszeit } = await import("../lib/reiz.ts");
+  const vorschlag = [
+    { date: TAG(1), title: "Locker", detail: "45 Min", sessionTyp: "z1z2", arbeitMin: null },
+    { date: TAG(2), title: "Schwellenlauf", detail: "3x8 Min", sessionTyp: "schwelle", arbeitMin: null },
+    { date: TAG(3), title: "VO2max", detail: "4x4 Min", sessionTyp: "hit", arbeitMin: 16 },
+    { date: TAG(4), title: "Motocross Training", detail: "4 Motos", sessionTyp: "hit", arbeitMin: null },
+    { date: TAG(5), title: "Intervalle", detail: "30/15", sessionTyp: "hit", arbeitMin: "zwanzig" },
+  ];
+  const texte = ohneArbeitszeit(vorschlag);
+  assert.equal(texte.length, 2, JSON.stringify(texte));
+  assert.ok(texte[0].startsWith(`${TAG(2)} "Schwellenlauf": harte Einheit (schwelle) ohne arbeitMin`), texte[0]);
+  assert.ok(texte[1].startsWith(`${TAG(5)} "Intervalle"`), "eine unlesbare Zahl ist keine Zahl");
+  // Die MX-Moto hat keine Dosis; eine lockere Einheit keine Arbeitszeit.
+  assert.equal(texte.some((t) => /Motocross|Locker/.test(t)), false);
+
+  // Verdrahtet: der Neuaufbau zaehlt nur, was geschrieben wird (nach den vereinbarten Tagen),
+  // der Nachtlauf nur seine eigenen Tage ohne Vereinbartes und feste Termine.
+  const plan = readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8");
+  assert.match(plan, /\.\.\.ohneArbeitszeit\(verschmelzeMitPins\(r\.workouts, gepinnt\)\)/);
+  const roll = readFileSync(new URL("../lib/planRoll.ts", import.meta.url), "utf8");
+  assert.match(roll, /const ohneZahl = ohneArbeitszeit\(fenster\.filter\(\(w\) => zielTage\.has\(w\.date\) && !w\.pinned && !istFestAm\(w\.date\)\(w\)\)\);/);
+  assert.match(roll, /if \(kritisch\.length > 0 \|\| ohneZahl\.length > 0\) \{/);
+});
