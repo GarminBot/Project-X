@@ -237,4 +237,36 @@ test("Verdrahtung: das Werkzeug, die Einrichtung und die proaktive Runde", () =>
   // Die Level-Regel laeuft im Browser: sie darf lib/fundament.ts nicht laden.
   assert.doesNotMatch(lies("../lib/levelRule.ts"), /from "\.\/fundament"/);
   assert.doesNotMatch(lies("../lib/einrichten.ts"), /from "\.\/fundament"/);
+  // Der Beginn der Phase mit dem Zuercher Tag, wie Planpflege, Kontext und Plan rechnen
+  // (Pruefer-Befund 11.11.2026: oestlich von Zuerich "begann" sie erst einen Tag spaeter).
+  assert.match(werkzeug, /const heute = todayIsoZurich\(\);\n\s*const levelNeu = patch\.level/);
+  assert.match(actions, /setupAm: zurichDayKey\(alt\.setupCompletedAt\),\n[\s\S]{0,260}?heute: todayIsoZurich\(\),/);
+  assert.match(actions, /const heute = todayIsoZurich\(\);\n\s*if \(w >= FUNDAMENT_PAUSE_WOCHEN\)/);
+});
+
+test("in den ersten zwei Wochen des Wiedereinstiegs ist auch eine Schwelle ein Befund — danach nur, was darueber liegt", () => {
+  const k = kontext({ fundament: wiedereinstieg(vor(5)) });
+  const bis = shiftIsoDate(vor(5), 13);
+  const plan = [
+    { date: tag(8), title: "Schwellenlauf", detail: "3x8 Min", sessionTyp: "schwelle", durationMin: 55, arbeitMin: 24 },
+    { date: shiftIsoDate(bis, 1), title: "Schwellenlauf", detail: "3x8 Min", sessionTyp: "schwelle", durationMin: 55, arbeitMin: 24 },
+  ];
+  assert.ok(tag(8) <= bis, "der erste Tag liegt in den zwei Wochen");
+  const befunde = pruefePlan(plan, OHNE_HISTORIE, k.kontext).filter((b) => /ersten zwei Wochen/.test(b.text));
+  assert.deepEqual(befunde.map((b) => b.datum), [tag(8)]);
+  assert.equal(befunde[0].stufe, "warnung");
+  assert.match(befunde[0].athletenText, /In den ersten zwei Wochen deines Wiedereinstiegs ist noch nichts Hartes vorgesehen/);
+  assert.doesNotMatch(befunde[0].athletenText, /R-\d|Fundament|schwelle\b/);
+});
+
+test("der Taper rechnet mit der Leistungsklasse, nicht mit dem Zyklus der Phase — wie der Chat", () => {
+  // Ein A-Rennen in zwoelf Tagen: fuer einen Amateur ist die laufende Woche schon Taper
+  // (14 Tage), fuer einen Einsteiger noch nicht (7). Der Wiedereinsteiger bleibt Amateur.
+  const rennen = { name: "Testlauf", date: shiftIsoDate(HEUTE, 12), endDate: null, priority: "A", kind: "wettkampf" };
+  const k = kontext({ fundament: wiedereinstieg(vor(30)) }, { races: [rennen] });
+  assert.equal(k.fundament.zyklusLevel, "einsteiger");
+  assert.ok(k.ausnahmen.some((a) => a.art === "taper" && a.von === MONTAG), JSON.stringify(k.ausnahmen));
+  // Ein echter Einsteiger hat dort noch keinen Taper.
+  const neu = kontext({ level: "einsteiger", setupCompletedAt: new Date("2026-10-12T08:00:00Z") }, { races: [rennen] });
+  assert.equal(neu.ausnahmen.some((a) => a.art === "taper" && a.von === MONTAG), false);
 });

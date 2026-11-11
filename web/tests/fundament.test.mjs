@@ -330,3 +330,61 @@ test("die Steuerung: waehrend der Phase Zyklus wie ein Einsteiger, beim Wiederei
   // Die Lage traegt dieselbe Steuerung.
   assert.deepEqual(fundamentLage(basis({ eintrag: wiedereinstieg(vor(20)) })).steuerung, w);
 });
+
+// ── Pruefer-Befunde vom 11.11.2026 ────────────────────────────────────────────
+
+test("ein Neuling hat keinen Wiedereinstieg aus den Daten — seine Einsteiger-Phase laeuft weiter", () => {
+  // Sonst ersetzte ein "wiedereinstieg"-Eintrag seine Phase, und deren Ende stellte das
+  // Level nie auf Amateur.
+  const frisch = [...trainingsTage("2026-02-01", "2026-07-15"), ...trainingsTage(vor(10))];
+  assert.equal(neuePauseAus({ eintrag: null, level: "einsteiger", setupAm: "2026-06-01", heute: HEUTE, trainingsTage: frisch }), null);
+  assert.equal(neuePauseAus({ eintrag: null, level: "amateur", setupAm: "2026-06-01", heute: HEUTE, trainingsTage: frisch })?.beginn, vor(10));
+  const lage = fundamentLage(basis({ level: "einsteiger", setupAm: "2026-06-01", trainingsTage: frisch }));
+  assert.notEqual(lage.aktion?.art, "beginnen");
+  assert.equal(lage.eintrag?.art, "einsteiger", "die abgeleitete Einsteiger-Phase bleibt");
+  assert.doesNotMatch(lage.text, /LANGE PAUSE ERKANNT/);
+});
+
+test("ruhte die Planpflege ueber die Frist hinaus (Abo-Pause, Probezeit), beginnt der Entscheid neu — sonst endete die Phase ohne Antwort", () => {
+  const offen = { einhaltung: einhaltung({ ohneSchwelle: [0] }) };
+  const mitEntscheid = (seit) => wiedereinstieg(vor(200), { entscheid: { seit, grund: "sechs-monate" } });
+  // Drei Tage Nachlauf (eine ausgefallene Nacht): die Frist gilt noch.
+  const tag17 = fundamentLage(basis({ ...offen, eintrag: mitEntscheid(vor(17)) }));
+  assert.deepEqual(tag17.aktion, { art: "beenden", grund: "ohne-antwort" });
+  // Danach hat die Pflege geruht: dieselbe Frage neu, mit neuer Frist.
+  const tag18 = fundamentLage(basis({ ...offen, eintrag: mitEntscheid(vor(18)) }));
+  assert.deepEqual(tag18.aktion, { art: "entscheid-vermerken", grund: "sechs-monate" });
+  assert.deepEqual(tag18.entscheid, { seit: HEUTE, grund: "sechs-monate", endetAm: shiftIsoDate(HEUTE, ENTSCHEID_FRIST_TAGE) });
+  assert.equal(tag18.laeuft, true);
+});
+
+test("Kriterien vor Kalender: auch waehrend einer begruendeten Verlaengerung endet die Phase, sobald alle drei erfuellt sind", () => {
+  const eintrag = wiedereinstieg(shiftIsoDate(FENSTER.von, -14), { verlaengerungen: [{ am: vor(10), bis: shiftIsoDate(HEUTE, 30), grund: "Knie" }] });
+  const l = fundamentLage(basis({ eintrag }));
+  assert.deepEqual(l.aktion, { art: "beenden", grund: "kriterien" });
+});
+
+test("Kriterium 3: ein Feldtest ist die Schwelleneinheit seiner Woche; Krankheit in den drei Tagen danach heisst nicht vertragen", () => {
+  const eintrag = wiedereinstieg(shiftIsoDate(FENSTER.von, -14));
+  // Woche 3 ohne Schwelle, dafuer ein Feldtest ohne harten Typ.
+  const testTag = shiftIsoDate(FENSTER.von, 14 + 2);
+  const ohne = fundamentLage(basis({ eintrag, einhaltung: einhaltung({ ohneSchwelle: [2] }) }));
+  assert.equal(ohne.kriterien.schwelle.stand, "nicht-erfuellt", "ohne den Test fehlt die Woche");
+  const mitTest = einhaltung({ ohneSchwelle: [2] }).map((t) => (t.date === testTag ? { ...t, title: "Feldtest 20 Min" } : t));
+  const test3 = fundamentLage(basis({ eintrag, einhaltung: mitTest }));
+  assert.equal(test3.kriterien.schwelle.stand, "erfuellt", test3.kriterien.schwelle.text);
+  // Ein Krankheitszeichen zwei Tage nach einer Schwelleneinheit: nicht problemlos vertragen.
+  const schwelleTag = shiftIsoDate(FENSTER.von, 7 + 2);
+  const krank = fundamentLage(basis({ eintrag, krankTage: [shiftIsoDate(schwelleTag, 2)] }));
+  assert.equal(krank.kriterien.schwelle.stand, "nicht-erfuellt");
+  assert.match(krank.kriterien.schwelle.text, /Krankheitszeichen/);
+  assert.equal(krank.aktion, null, "ein nicht erfuelltes Kriterium: weder Ende noch Entscheid");
+  // Vier Tage danach ist es keine Folge dieser Einheit mehr.
+  const spaeter = fundamentLage(basis({ eintrag, krankTage: [shiftIsoDate(schwelleTag, 4)] }));
+  assert.equal(spaeter.kriterien.schwelle.stand, "erfuellt", spaeter.kriterien.schwelle.text);
+  // Ein Belastungs-Warnzeichen in der Woche der Einheit (Wochensprung mit zweitem Zeichen) ebenso.
+  const viel = einheiten().flatMap((x) => (x.date >= shiftIsoDate(FENSTER.bis, -6) ? [x, { ...x, id: `${x.id}b` }, { ...x, id: `${x.id}c` }] : [x]));
+  const belastet = fundamentLage(basis({ eintrag, einheiten: viel, reizDaten: viel }));
+  assert.equal(belastet.kriterien.schwelle.stand, "nicht-erfuellt");
+  assert.match(belastet.kriterien.schwelle.text, /Belastungs-Warnzeichen — nicht problemlos vertragen/);
+});

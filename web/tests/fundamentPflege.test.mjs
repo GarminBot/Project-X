@@ -41,7 +41,7 @@ const { datumLang } = await import("../lib/freischaltung.ts");
 const { probezeitCacheLeeren } = await import("../lib/probezeit.ts");
 const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
 const { db } = await import("../db/index.ts");
-const { users, athleteProfiles, activities, coachMessages, sentNotifications } = await import("../db/schema.ts");
+const { users, athleteProfiles, activities, coachMessages, sentNotifications, connections } = await import("../db/schema.ts");
 const { eq, and, asc } = await import("drizzle-orm");
 
 const HEUTE = todayIsoZurich();
@@ -137,6 +137,9 @@ test("die Texte an den Athleten: in eigenen Worten mit Umlauten, ohne Regelnumme
   assert.doesNotMatch(alle[8], /nach Plan/, "nach zwoelf Monaten ist 'laeuft planmaessig' kein Grund mehr");
   assert.match(alle[8], /seit zwölf Monaten/);
   assert.match(alle[9], /nicht alles lässt sich bei dir messen/);
+  // Der Waechter gilt auch ohne Phase: von einer Vorsichtsphase spricht er nur, wenn eine laeuft.
+  assert.doesNotMatch(alle[10], /Vorsichtsphase/);
+  assert.match(fundamentMeldung("fundament-waechter", { art: "wiedereinstieg", phaseLaeuft: true }), /Das ist länger, als eine Vorsichtsphase dauern sollte\./);
 });
 
 test("/plan zeigt, was die Planpflege gespeichert hat: die laufende Phase, den faelligen Entscheid, den Waechter", () => {
@@ -173,6 +176,27 @@ test("/plan zeigt, was die Planpflege gespeichert hat: die laufende Phase, den f
   assert.doesNotMatch(readFileSync(new URL("../lib/fundamentWaechterStand.ts", import.meta.url), "utf8"), /^import (?!.*from "\.\/repo")/m, "nur repo");
 });
 
+test("krankheitsTage: Fieber ab 38 Grad oder ein Symptom der Liste — und Kriterium 3 bekommt sie in Pflege und Kontext", async () => {
+  const { krankheitsTage, KRANKHEITS_SYMPTOME } = await import("../lib/krankheit.ts");
+  const tage = [
+    { date: "2026-11-05", tagesDetail: null },
+    { date: "2026-11-01", tagesDetail: { koerpertempC: 38.0 } },
+    { date: "2026-11-02", tagesDetail: { koerpertempC: 37.9 } },
+    { date: "2026-11-03", tagesDetail: { symptome: { [KRANKHEITS_SYMPTOME[0]]: "leicht" } } },
+    { date: "2026-11-04", tagesDetail: { symptome: { erfunden: "stark" } } },
+  ];
+  assert.deepEqual(krankheitsTage(tage), ["2026-11-01", "2026-11-03"]);
+  // Verdrahtet: die Pflege liest die Gesundheitsdaten ueber das Fenster der Kriterien und drei
+  // Tage danach, der Kontext aus denselben Tagen wie die Sperre.
+  const quelle = readFileSync(new URL("../lib/fundamentPflege.ts", import.meta.url), "utf8");
+  assert.match(quelle, /const GESUNDHEIT_TAGE = 40;/);
+  assert.match(quelle, /getHealthMetrics\(userId, GESUNDHEIT_TAGE\)/);
+  assert.match(quelle, /krankTage: krankheitsTage\(gesundheit\),/);
+  assert.match(readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8"), /krankTage: krankheitsTage\(healthDays\),/);
+  // Die Einhaltung der Kriterien zaehlt keine Platzhalter des Standardplans (CLAUDE.md, Regel 1).
+  assert.match(readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8"), /getPastPlannedWorkouts\(userId, von, bis\)\)\.filter\(\(p\) => p\.herkunft !== "standard"\)/);
+});
+
 test("der Planlauf pflegt die Phase VOR der Planung — und liest das Profil danach neu", () => {
   const route = readFileSync(new URL("../app/api/cron/plan-review/route.ts", import.meta.url), "utf8");
   const pflegeAn = route.indexOf("await pflegeFundament(userId, {");
@@ -204,6 +228,25 @@ test("Beginn aus den Daten: lange Pause nach dem Kontostart, Rueckkehr vor fuenf
   const r2 = await pflege(id);
   assert.equal(r2.geaendert, false, JSON.stringify(r2));
   assert.equal((await nachrichten(id)).length, 1);
+});
+
+test("scheitert die Zustellung, steht die Meldung trotzdem im Chat — der Zustand ist da schon geschrieben", async () => {
+  // Pruefer-Befund 11.11.2026: meldeAthleten schreibt bei einem Fehlschlag nichts in den
+  // Chat, und die naechste Nacht hat keine Aktion mehr — die Meldung waere verloren.
+  const id = await konto({ setupVorTagen: 220 });
+  await laeufe(id, [...alleZwei(210, 120), ...alleZwei(5, 1)]);
+  await db.insert(connections).values({ userId: id, provider: "telegram", externalId: "4242" });
+  process.env.TELEGRAM_BOT_TOKEN = "123:nur-fuer-den-test";
+  try {
+    const r = await pflege(id);
+    assert.equal(r.geaendert, true, JSON.stringify(r));
+    assert.match(r.text ?? "", /fundament-beginn nicht zugestellt \(.+\) — steht im Chat/, JSON.stringify(r));
+    const msgs = await nachrichten(id);
+    assert.equal(msgs.length, 1, "genau einmal im Chat");
+    assert.match(msgs[0], /^Willkommen zurück! Nach 16 Wochen Pause/);
+  } finally {
+    delete process.env.TELEGRAM_BOT_TOKEN;
+  }
 });
 
 test("eine Rueckkehr vor mehr als sechs Wochen beginnt keine Phase — der Athlet trainiert laengst wieder", async () => {
@@ -277,6 +320,25 @@ test("der Waechter: zwoelf Wochen gemessen ohne Reiz melden einmal; ein Schwelle
   assert.match(r3.text ?? "", /Waechter zurueckgesetzt \(wieder ein Reiz\)/, JSON.stringify(r3));
   assert.equal(await waechterGemeldet(id), false);
   assert.equal((await meldungen(id, WAECHTER_MELDUNG.kind)).length, 0, "ein spaeterer Anlass darf wieder melden");
+});
+
+test("laeuft eine Phase, nennt der Waechter sie; eine begruendete Verlaengerung gibt ihn frei", async () => {
+  const phase = { art: "wiedereinstieg", beginn: vor(100), quelle: "athlet", pauseWochen: 16 };
+  const id = await konto({ setupVorTagen: 120, performanceSettings: { thresholdPaceMinPerKm: 4.5 }, fundament: phase });
+  await laeufe(id, alleZwei(110, 2));
+  const r = await pflege(id);
+  assert.match(r.text ?? "", /Waechter gemeldet/, JSON.stringify(r));
+  assert.deepEqual(await nachrichten(id), [fundamentMeldung("fundament-waechter", { art: "wiedereinstieg", phaseLaeuft: true })]);
+  // Coach und Athlet verlaengern die Phase begruendet — eine bewusste Abmachung: der Anlass
+  // ist vorbei, /plan zeigt ihn nicht weiter, ein spaeterer darf neu melden.
+  await db
+    .update(athleteProfiles)
+    .set({ fundament: { ...phase, verlaengerungen: [{ am: vor(1), bis: shiftIsoDate(HEUTE, 30), grund: "Knie, Physio" }] } })
+    .where(eq(athleteProfiles.userId, id));
+  const r2 = await pflege(id);
+  assert.match(r2.text ?? "", /Waechter zurueckgesetzt \(begruendet verlaengert\)/, JSON.stringify(r2));
+  assert.equal(await waechterGemeldet(id), false);
+  assert.equal((await nachrichten(id)).length, 1, "keine zweite Meldung");
 });
 
 test("das Werkzeug: beginnen ab 12 Wochen, verlaengern nur mit Grund und Datum, beenden mit Grund", async () => {

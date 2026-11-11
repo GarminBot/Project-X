@@ -272,3 +272,28 @@ test("Verlauf: der letzte Reiz aus Messung ODER Plan; 'kein Reiz' ist nur bei tr
   const unmessbar = reizVerlauf({ daten: [kraft(vor(70)), kraft(vor(40)), kraft(vor(10)), locker(vor(5))], schwellen: S, heute: HEUTE, fensterTage: 84, ersteEinheit: "2026-01-01" });
   assert.deepEqual([unmessbar.messbar, unmessbar.einheiten, unmessbar.aussagekraeftig], [1, 4, false]);
 });
+
+test("Verdrahtung: der Lader entdoppelt mit der Quellenfolge des Athleten, die Runden nur fuers Fenster der Kriterien", async () => {
+  const { readdirSync, statSync } = await import("node:fs");
+  const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  const lader = lies("../lib/reizDatenLaden.ts");
+  assert.match(lader, /zeilen: entdoppleReizZeilen\(zeilen, quellenFolge\)/, "der Lader gibt die rohen Zeilen weiter");
+  assert.match(lader, /rundenAb: shiftIsoDate\(wochenMontag\(heute\), -7 \* KRITERIEN_WOCHEN\)/);
+  const repo = lies("../lib/repo.ts");
+  assert.match(repo, /a\.source as quelle, a\.started_at as start/, "ohne Quelle und Start entdoppelt nichts");
+  assert.match(repo, /a\.duration_min >= \$\{RUNDEN_AB_MIN\} and a\.date >= \$\{rundenAb\} and jsonb_typeof/, "die Runden ohne Fenster");
+  // Jeder Aufrufer gibt die Quellenfolge des Athleten mit — sonst fuehrt die Werkseinstellung.
+  const dateien = [];
+  const lauf = (dir) => {
+    for (const n of readdirSync(new URL(dir, import.meta.url))) {
+      const p = `${dir}/${n}`;
+      if (statSync(new URL(p, import.meta.url)).isDirectory()) lauf(p);
+      else if (/\.tsx?$/.test(n) && !n.startsWith("reizDatenLaden.")) dateien.push(p);
+    }
+  };
+  lauf("../lib");
+  lauf("../app");
+  const aufrufe = dateien.flatMap((d) => [...lies(d).matchAll(/ladeReizDaten\(([^\n]*)/g)].map((m) => ({ d, rest: m[1] })));
+  assert.ok(aufrufe.length >= 5, `nur ${aufrufe.length} Aufrufe gefunden`);
+  for (const a of aufrufe) assert.match(a.rest, /sourcePriority/, `${a.d}: ladeReizDaten ohne Quellenfolge`);
+});
