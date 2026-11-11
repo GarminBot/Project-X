@@ -282,7 +282,8 @@ test("Verdrahtung: jede Planung bekommt die ganze Terminliste, jede Aenderung st
     const s = ohneKommentare(lies("../lib/plan.ts"));
     assert.match(s, /const stand = new Date\(\);\s*const \[profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage\]/);
     assert.match(s, /return wendePlanAn\(userId, result, forcePush, oldWorkouts, today, source, stand\);/);
-    assert.match(s, /await recordRegenerationOutcome\(userId, null, result\.currentPhase, result\.macroOutlook, stand\);/);
+    // Phase und Ausblick gehen seit dem 11.11.2026 vorher durch phasenTextOhneWiedereinstieg — der Anker bleibt "stand".
+    assert.match(s, /await recordRegenerationOutcome\(userId, null, phase, ausblick, stand\);/);
     assert.match(s, /const anker = !error && stand \? stand : jetzt;/);
     assert.match(s, /planLastAttemptAt: anker,/, "Versuch und Anker gleich — sonst hielte planVersuchLage den Lauf fuer offen");
     assert.match(s, /\{ planLastRegeneratedAt: anker \}/);

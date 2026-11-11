@@ -1940,8 +1940,8 @@ async function neuplanungAusfuehren(
   // sie soll sehen, wieviel davon wirklich ueber der Schwelle lag.
   const rundenZonen = await ladeRundenZonen(userId, profile.performanceSettings, today);
   const basisKontext = buildAthleteContext({
-    rundenZonen,
     gemeinsameTermine,
+    rundenZonen,
     eigenePrognose,
     // Ohne das Fenster ist die Domaene "energie" des REDs-Screenings blind,
     // und genau dieses Urteil traegt die Progressionssperre (6.1-6.3).
