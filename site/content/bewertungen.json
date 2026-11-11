@@ -11,6 +11,13 @@
   "stimmen": [
     {
       "wert": 5,
+      "text": "Ich finde es toll das du 24/7 verfügbar bist und du weisst welches training am besten für mich passt",
+      "name": "Oswald",
+      "sportart": "Motocross",
+      "monat": "2026-11"
+    },
+    {
+      "wert": 5,
       "text": "Mega cool, sogar der Essensplan für die ganze Woche wird an die Trainings angepasst.",
       "name": "Noe",
       "sportart": "Radsport",
