@@ -138,3 +138,70 @@ export function renderZustandstexte(texte: Zustandstext[]): string {
     ...zeilen,
   ].join("\n");
 }
+
+// ── Fundamentphase (Fynns Trainingsdokument 11.4, R-86): feste Kernsaetze ─────
+//
+// "Kommunikation im 5.10-Muster mit Klartext-Begruendung": Beginn, Ende, faelliger
+// Entscheid und der Waechter kommen als fester Text — die Planpflege schickt sie
+// ohne Modell (lib/fundamentPflege.ts), einmal je Anlass. Eigene Worte mit
+// Umlauten, keine Regelnummer, kein Wort fuer das Dokument.
+
+export type FundamentWechsel = "fundament-beginn" | "fundament-ende" | "fundament-entscheid" | "fundament-waechter";
+
+export function fundamentMeldung(
+  w: FundamentWechsel,
+  a: {
+    art: "einsteiger" | "wiedereinstieg";
+    /** Ende: "kriterien" | "ohne-antwort". Entscheid: "sechs-monate" | "zwoelf-monate" | "nicht-messbar". */
+    grund?: string;
+    pauseWochen?: number | null;
+    /** Woche der Phase (fuer den Entscheid). */
+    woche?: number | null;
+    /** Entscheid: an diesem Tag endet die Phase ohne Antwort (Text, z. B. "Mittwoch, 25. November 2026"). */
+    endetAmText?: string;
+    /**
+     * Beginn: der letzte Tag ohne Intensitaet, solange er noch kommt (Text). Fehlt er,
+     * liegen die zwei lockeren Wochen nach der Rueckkehr schon hinter dem Athleten —
+     * dann sagt die Meldung sie nicht an.
+     */
+    lockerBisText?: string;
+  },
+): string {
+  const einsteigerZeile = a.art === "einsteiger" ? " Ich führe dich ab heute als Amateur." : "";
+  switch (w) {
+    case "fundament-beginn": {
+      const zuerst = a.lockerBisText ? `bis und mit ${a.lockerBisText} nur locker, danach eine Schwelleneinheit pro Woche` : "eine Schwelleneinheit pro Woche";
+      return (
+        `Willkommen zurück! ${a.pauseWochen ? `Nach ${a.pauseWochen} Wochen Pause` : "Nach der langen Pause"} starten wir mit einer Fundamentphase: ` +
+        `${zuerst} und ein ruhiger Aufbau ohne Blockwochen. ` +
+        `Sie endet, sobald du wieder sicher im Training stehst — das sehe ich an deinen Daten, nicht am Kalender.`
+      );
+    }
+    case "fundament-ende":
+      return a.grund === "kriterien"
+        ? `Deine Fundamentphase ist geschafft: Du hast die letzten vier Wochen zuverlässig trainiert, deine Grundlage ist stabil, und die ${a.art === "einsteiger" ? "Tempo-Einheiten" : "Schwelleneinheiten"} hast du gut vertragen. ` +
+            `Ab jetzt gilt das normale Training, mit Blockwochen und auch mit Einheiten über der Schwelle.${einsteigerZeile}`
+        : `Deine Fundamentphase endet heute. Ich hatte dich gefragt, ob wir sie verlängern sollen, und keinen Grund dafür gehört. ` +
+            `Ab jetzt gilt das normale Training.${einsteigerZeile} Passt es noch nicht, sag es mir — dann verlängern wir, mit einem Grund und einem Datum.`;
+    case "fundament-entscheid": {
+      const ohne = a.endetAmText ? ` Ohne Antwort endet sie am ${a.endetAmText}.` : "";
+      if (a.grund === "nicht-messbar") {
+        return (
+          `Deine Fundamentphase läuft seit ${a.woche ?? "einigen"} Wochen. Was ich messen kann, sieht gut aus — aber nicht alles lässt sich bei dir messen. ` +
+          `Deshalb frage ich dich: Fühlst du dich bereit für das normale Training, oder sollen wir die Phase verlängern?${ohne}`
+        );
+      }
+      const dauer = a.grund === "zwoelf-monate" ? "zwölf Monaten" : "sechs Monaten";
+      return (
+        `Deine Fundamentphase läuft seit ${dauer}. Zeit für einen Entscheid: Beenden wir sie, oder gibt es einen Grund, sie zu verlängern, zum Beispiel eine Verletzung?` +
+        (a.art === "einsteiger" && a.grund === "sechs-monate" ? " Läuft es einfach nach Plan, ist das auch ein Grund." : "") +
+        ohne
+      );
+    }
+    case "fundament-waechter":
+      return (
+        `Seit über zwölf Wochen war keine Einheit an oder über der Schwelle dabei. Das ist länger, als eine Vorsichtsphase dauern sollte. ` +
+        `Lass uns kurz anschauen, ob wir wieder etwas Intensität einbauen.`
+      );
+  }
+}

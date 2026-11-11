@@ -24,7 +24,9 @@ import { planeNachStreckeNeu, stosseStreckensucheAn } from "./streckenSucheAblau
 import { verschiebeQuelle } from "./sourcePriority";
 import { vergissZyklusEinwilligung } from "./llm/zyklusSchutz";
 import { trenneVerbindung } from "./verbindungTrennen";
-import { todayIsoZurich } from "./time";
+import { todayIsoIn, todayIsoZurich, zurichDayKey } from "./time";
+import { fundamentNachLevelwechsel } from "./fundament";
+import { FUNDAMENT_PAUSE_WOCHEN } from "./fundamentGrenzen";
 import { speichereKoerperdaten } from "./koerperdaten";
 import {
   addMemoryEntry,
@@ -182,7 +184,8 @@ export type ProfilFeld =
   | "birthDate"
   | "heightCm"
   | "sex"
-  | "trainingAgeYears";
+  | "trainingAgeYears"
+  | "wiedereinstiegPauseWochen";
 
 export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Promise<{ ok: boolean; text?: string }> {
   const user = await requireUser();
@@ -211,8 +214,41 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
     case "level": {
       const level = LEVELS.find((l) => l.id === text)?.id;
       if (!level) return { ok: false, text: "Unbekanntes Level." };
-      await updateAthleteProfile(user.sub, { level: level as Level, onboardingCompleted: true });
+      // Nach der Einrichtung traegt ein Levelwechsel die Fundamentphase mit (lib/fundament.ts):
+      // auf "einsteiger" beginnt sie heute, weg davon endet sie. Waehrend der Einrichtung
+      // nicht — dort beginnt die Phase eines Einsteigers mit dem Abschluss.
+      const alt = await getAthleteProfile(user.sub).catch(() => null);
+      const mit =
+        alt?.setupCompletedAt
+          ? fundamentNachLevelwechsel({
+              eintrag: alt.fundament,
+              alt: alt.level as Level,
+              neu: level as Level,
+              setupAm: zurichDayKey(alt.setupCompletedAt),
+              heute: todayIsoIn(alt.timezone),
+            })
+          : null;
+      await updateAthleteProfile(user.sub, { level: level as Level, onboardingCompleted: true, ...(mit ? { fundament: mit } : {}) });
       await verwerfeVeralteteSaat(user.sub);
+      break;
+    }
+    case "wiedereinstiegPauseWochen": {
+      // Die Frage der Einrichtung: "Steigst du gerade nach einer langen Pause wieder ein?"
+      // Ab 12 Wochen beginnt die Fundamentphase "wiedereinstieg" heute (Entscheid 2).
+      // "Nein" nimmt nur einen Eintrag zurueck, den die Einrichtung selbst gesetzt hat.
+      const w = Number(text);
+      if (!Number.isFinite(w) || w < 0 || w > 520) return { ok: false, text: "Unbekannte Angabe zur Pause." };
+      const alt = await getAthleteProfile(user.sub).catch(() => null);
+      if (!alt) return { ok: false, text: "Profil nicht lesbar." };
+      const heute = todayIsoIn(alt.timezone);
+      if (w >= FUNDAMENT_PAUSE_WOCHEN) {
+        if (alt.level === "einsteiger") break; // ein Neuling hat keinen Wiedereinstieg
+        await updateAthleteProfile(user.sub, {
+          fundament: { art: "wiedereinstieg", beginn: heute, quelle: "einrichtung", pauseWochen: Math.round(w) },
+        });
+      } else if (alt.fundament?.quelle === "einrichtung" && alt.fundament.art === "wiedereinstieg" && !alt.fundament.ende) {
+        await updateAthleteProfile(user.sub, { fundament: null });
+      }
       break;
     }
 

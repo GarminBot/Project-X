@@ -8,12 +8,13 @@
 // genutzt.
 
 import type Anthropic from "@anthropic-ai/sdk";
-import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zeitzoneOderZurich } from "./time";
+import { shiftIsoDate, todayIsoIn, todayIsoZurich, weekdayShortZurich, zeitzoneOderZurich, zurichDayKey } from "./time";
+import { fundamentAenderung, fundamentNachLevelwechsel, type FundamentWerkzeugEingabe } from "./fundament";
 import { datumImJahr, pruefeGeburtsdatum } from "./geburtstag";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
-import { WOCHENTAGE, type SkelettAusschluss, type SkelettEintrag, type SkelettWochenregel, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
+import { WOCHENTAGE, type FundamentEintrag, type SkelettAusschluss, type SkelettEintrag, type SkelettWochenregel, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
 import { mergeSkelett, mitAusfall, normalisiereSkelett, skelettEintragAus, wochenregelText } from "./skeleton";
 import { WOCHENREGEL_MAX } from "./wochenvertrag";
 import { listeAusEingabe } from "./werkzeugListe";
@@ -389,6 +390,23 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
         description: "Die vereinbarte Wochenzahl dieser Art aufheben — es gelten wieder die Standardwerte.",
         items: { type: "string", enum: ["kraft", "qualitaet"] },
       },
+      fundament: {
+        type: "object",
+        description:
+          "Die Fundamentphase (Block '## Fundamentphase (gerechnet)'): die Vorsichtsphase eines Einsteigers oder eines Wiedereinsteigers nach langer Pause. " +
+          "NUR hier beginnen, verlaengern oder beenden — nie als Gedaechtnis-Notiz. " +
+          "'beginnen': der Athlet sagt, er steige nach mindestens 12 Wochen Pause wieder ein (pauseWochen; darunter gilt der kurze Wiedereinstieg automatisch). " +
+          "'verlaengern': nur mit grund UND bis (YYYY-MM-DD), hoechstens 12 Wochen; bei einem Neuling ist 'laeuft planmaessig' ein Grund. " +
+          "'beenden': mit grund; beim Einsteiger wird das Level Amateur. Die Phase endet sonst ueber ihre Kriterien, nicht durch dich.",
+        properties: {
+          aktion: { type: "string", enum: ["beginnen", "verlaengern", "beenden"] },
+          pauseWochen: { type: "integer", minimum: 12, description: "Nur bei beginnen: die Pause in Wochen, wie der Athlet sie nennt." },
+          bis: { type: "string", description: "Nur bei verlaengern: YYYY-MM-DD, bis wann." },
+          grund: { type: "string", description: "Bei verlaengern und beenden PFLICHT, kurz in den Worten des Athleten." },
+        },
+        required: ["aktion"],
+        additionalProperties: false,
+      },
       morningBriefingEnabled: { type: "boolean" },
       morningBriefingTime: { type: "string", description: "Fruehester Versand, HH:MM." },
       garminAutoPush: { type: "boolean", description: "Neue Einheiten automatisch auf die Uhr, ohne Freigabe auf /plan." },
@@ -463,6 +481,7 @@ export type SettingsToolInput = {
   dauerGrenzenAufheben?: string[];
   wochenregeln?: { typ?: string; min?: number; max?: number; bis?: string; grund?: string }[];
   wochenregelnAufheben?: string[];
+  fundament?: FundamentWerkzeugEingabe;
   garminAutoPush?: boolean;
   indexFingerCm?: number;
   sourcePriority?: string[];
@@ -570,6 +589,8 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     trainingSkeleton: TrainingSkeleton | null;
     /** RF-12 (lib/koerperkomposition.ts). */
     koerperkompositionGeklaertAm: Date | null;
+    /** Die Fundamentphase (lib/fundament.ts) — nur ueber fundamentAenderung oder den Levelwechsel. */
+    fundament: FundamentEintrag | null;
   }> = {};
 
   // ── EIN UNGUELTIGER WERT WIRD GEMELDET, NICHT VERSCHLUCKT ─────────────────
@@ -1101,6 +1122,41 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     }
   }
 
+  // ── DIE FUNDAMENTPHASE (lib/fundament.ts, R-86) ─────────────────────────
+  //
+  // Beginn, Verlaengerung und Ende stehen strukturiert im Profil — gerechnet, nie als
+  // Notiz. Die Regeln (Pause ab 12 Wochen, Verlaengerung nur mit Grund UND Datum,
+  // hoechstens 12 Wochen) prueft fundamentAenderung; ein Levelwechsel traegt die
+  // Phase mit (fundamentNachLevelwechsel). Eine ungefragte Nachricht hat dieses
+  // Werkzeug gar nicht (lib/proaktivRunde.ts PROAKTIV_WERKZEUGE).
+  if (input.fundament || patch.level !== undefined) {
+    const profil = await getAthleteProfile(userId).catch(() => null);
+    if (!profil) {
+      if (input.fundament) abgelehnt.push("Fundamentphase: das Profil ist gerade nicht lesbar — nichts geaendert.");
+    } else {
+      const setupAm = profil.setupCompletedAt ? zurichDayKey(profil.setupCompletedAt) : null;
+      const heute = todayIsoIn(profil.timezone);
+      const levelNeu = patch.level ?? (profil.level as Level);
+      if (patch.level !== undefined && !input.fundament) {
+        const mit = fundamentNachLevelwechsel({ eintrag: profil.fundament, alt: profil.level as Level, neu: patch.level, setupAm, heute });
+        if (mit) {
+          patch.fundament = mit;
+          changed.push(mit.ende ? "Einsteiger-Fundament beendet (Levelwechsel)" : "Einsteiger-Fundament beginnt heute");
+        }
+      }
+      if (input.fundament) {
+        const r = fundamentAenderung({ eintrag: profil.fundament, level: levelNeu, setupAm, heute, eingabe: input.fundament });
+        if (!r.ok) abgelehnt.push(r.text);
+        else {
+          patch.fundament = r.eintrag;
+          if (r.level) patch.level = r.level;
+          changed.push(r.text);
+          needsReplan = true;
+        }
+      }
+    }
+  }
+
   try {
     if (Object.keys(patch).length > 0) {
       await updateAthleteProfile(userId, patch);
@@ -1187,5 +1243,6 @@ const NEUPLANUNG_FELDER = [
   "preferences",
   "methodologyPreference",
   "trainingSkeleton",
+  "fundament",
 ] as const;
 

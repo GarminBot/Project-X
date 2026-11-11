@@ -15,14 +15,10 @@
 // nur als Verlauf statt fuer den gewaehlten Zeitraum.
 //
 // ── WOHER DIE RUNDEN KOMMEN ─────────────────────────────────────────────────
-// getActivities laedt die Runden nur fuer die 20 neuesten Zeilen (DETAIL_ZEILEN,
-// der groesste Egress-Posten des Projekts). Aus dieser Liste gerechnet, zaehlte
-// jeder aeltere Intervall-Lauf als Ganzes nach seiner Ø-Pace — also als locker —,
-// und der Block behauptete "kein Lauf ueber der Schwelle in 84 Tagen" (Pruefer-
-// Befund 11.11.2026). Deshalb summiert die Datenbank die Sekunden je Zone und
-// Einheit (lib/repo.ts getRundenZonenSeit): ein paar Zahlen je Lauf statt aller
-// Runden. Der Aufrufer reicht sie als `rundenZonen` herein; ohne sie wird die
-// Bilanz gar nicht gerechnet.
+// getActivities laedt die Runden nur fuer die 20 neuesten Zeilen. Die Sekunden je
+// Zone summiert deshalb die Datenbank (lib/repo.ts getReizDatenSeit, geladen ueber
+// lib/reizDatenLaden.ts) und gibt sie je Einheit als `paceZonen` mit. Eine Einheit
+// mit eigenen `runden` (Tests, frische Zeilen) zaehlt aus diesen.
 //
 // ── WAS GEZAEHLT WIRD ───────────────────────────────────────────────────────
 // Nur Laeufe, nach der Pace jeder Runde gegen die Schwellenpace des Athleten:
@@ -30,7 +26,10 @@
 //   an der Schwelle      Pace-Zone 4 (Sub-Schwelle bis Schwelle)
 //   Tempo                Pace-Zone 3
 //   locker               Pace-Zonen 1 und 2
-// Die Grenzen sind die der Uhr-Ziele (lib/uhr/zielUmrechnung.ts PACE_FAKTOR).
+// Ein Lauf ist ein REIZ erst mit der Mindestdosis (lib/reiz.ts, 4.2 Punkt 4):
+// 15 Minuten ab der Schwelle oder 12 Minuten darueber. Bis zum 11.11.2026 zaehlte
+// hier ein Lauf ab FUENF Minuten ueber der Schwelle — eine Zahl ohne Grundlage
+// im Dokument; drei Steigerungen hiessen damit "Ueber-Schwellen-Reiz".
 // Ein Lauf ohne Runden zaehlt als Ganzes nach seiner Ø-Pace — Intervalle fehlen
 // dort, deshalb nennt der Block, wie viele Laeufe gemessen und wie viele
 // geschaetzt sind, und urteilt nur, wenn genug gemessen ist. Die Pace ist nicht
@@ -40,16 +39,16 @@
 // Montag bis Sonntag).
 //
 // Reine Rechnung, keine Datenbank. Rad und Leistung fehlen bewusst: dort liefert
-// die Uhr Zonenminuten je Fahrt, das ist eine eigene Bilanz.
+// die Uhr Zonenminuten je Fahrt; den Waechter fuer alle Sportarten rechnet
+// lib/reiz.ts (reizVerlauf).
 
 import type { GarminRunde } from "@/db/schema";
 import { paceZonenZeit, RUNDEN_MINDESTDECKUNG } from "./paceZonen";
+import { MINDESTDOSIS_MIN, urteilAusMessung } from "./reiz";
 import { classifySport } from "./trainingLoad";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 import { paceMinSek } from "./zeitformat";
 
-/** Ab so vielen Minuten ueber der Schwelle zaehlt ein Lauf als Ueber-Schwellen-Reiz (3x2 Min, 6x1 Min). */
-export const UEBER_REIZ_MIN = 5;
 /** R-83: "mind. alle 2-3 Wochen ein echter VO2max-Reiz" — danach steht der Hinweis im Block. */
 export const UEBER_REIZ_FAELLIG_TAGE = 21;
 /** Der Hinweis "faellig" braucht eine tragfaehige Messung: so viele Laeufe aus Runden … */
@@ -58,18 +57,16 @@ export const HINWEIS_MIN_GEMESSEN = 6;
 export const HINWEIS_MAX_GESCHAETZT_ANTEIL = 0.25;
 
 export type ReizEinheit = {
-  /** activities.id — der Schluessel in `rundenZonen`. */
   id?: string;
   date: string;
   type: string;
   durationMin: number;
   avgPaceMinPerKm?: number | null;
-  /** Nur bei den neuesten Zeilen geladen; fuer aeltere zaehlt `rundenZonen`. */
+  /** Sekunden je Pace-Zone 1-5, in der Datenbank summiert (lib/repo.ts getReizDatenSeit). */
+  paceZonen?: { gedecktSek: number; zonenSek: readonly number[] } | null;
+  /** Die Runden selbst — wo sie vorliegen; sonst zaehlen `paceZonen`. */
   runden?: GarminRunde[] | null;
 };
-
-/** Sekunden je Pace-Zone 1-5 aus den Runden EINER Einheit, in der Datenbank summiert. */
-export type RundenZonen = { gedecktSek: number; zonenSek: readonly number[] };
 
 export type ReizZeitraum = {
   tage: number;
@@ -81,8 +78,12 @@ export type ReizZeitraum = {
   locker: number;
   /** Anteil ueber der Schwelle an der Laufzeit, in Prozent mit einer Nachkommastelle — null ohne Laufzeit. */
   anteilUeberPct: number | null;
-  /** Laeufe mit mindestens UEBER_REIZ_MIN Minuten ueber der Schwelle. */
+  /** Laeufe, die die Mindestdosis erreichen (15 Min ab der Schwelle oder 12 Min darueber). */
+  reize: number;
+  /** Davon mit 12 Minuten ueber der Schwelle (VO2max-Reiz). */
   ueberReize: number;
+  /** Laeufe mit harter Zeit unter der Dosis ("faerbt, fuellt nicht"). */
+  darunter: number;
   gemessen: number;
   geschaetzt: number;
   ohne: number;
@@ -92,7 +93,7 @@ export type ReizBilanz = {
   schwellenpace: number;
   kurz: ReizZeitraum;
   lang: ReizZeitraum;
-  /** Der juengste Lauf mit mindestens UEBER_REIZ_MIN Minuten ueber der Schwelle (in den letzten 84 Tagen). */
+  /** Der juengste Lauf mit VO2max-Reiz (12 Min ueber der Schwelle) in den letzten 84 Tagen. */
   letzterUeberReiz: string | null;
   tageSeitUeberReiz: number | null;
   /** Steht der Hinweis "mehr als drei Wochen ohne" im Text? */
@@ -110,18 +111,20 @@ const tageZwischen = (von: string, bis: string) =>
 type Gezaehlt = { minuten: number[]; art: "gemessen" | "geschaetzt" | "ohne" };
 
 /**
- * Die Minuten je Zone fuer EINEN Lauf. Zuerst die Summen aus der Datenbank
- * (alle Runden, auch der aelteren Laeufe), sonst die Runden der Zeile, sonst die
- * Ø-Pace — dieselbe Regel und dieselbe Mindestdeckung wie lib/paceZonen.ts.
+ * Die Minuten je Zone fuer EINEN Lauf. Zuerst die Summen aus der Datenbank, sonst
+ * die Runden der Zeile, sonst die Ø-Pace — dieselbe Regel und dieselbe
+ * Mindestdeckung wie lib/paceZonen.ts.
  */
-function zaehle(e: ReizEinheit, schwellenpace: number, rundenZonen: ReadonlyMap<string, RundenZonen> | null | undefined): Gezaehlt {
-  const s = e.id ? rundenZonen?.get(e.id) : undefined;
+function zaehle(e: ReizEinheit, schwellenpace: number): Gezaehlt {
+  const s = e.paceZonen;
   if (s && e.durationMin > 0 && s.gedecktSek >= e.durationMin * 60 * RUNDEN_MINDESTDECKUNG) {
     return { minuten: [0, 1, 2, 3, 4].map((i) => (s.zonenSek[i] ?? 0) / 60), art: "gemessen" };
   }
   const z = paceZonenZeit([{ type: e.type, durationMin: e.durationMin, avgPaceMinPerKm: e.avgPaceMinPerKm, runden: e.runden ?? null }], schwellenpace);
   return { minuten: z.minuten, art: z.gemessen > 0 ? "gemessen" : z.geschaetzt > 0 ? "geschaetzt" : "ohne" };
 }
+
+const urteil = (z: Gezaehlt) => urteilAusMessung({ quelle: "pace", genau: z.art === "gemessen", anMin: z.minuten[3], ueberMin: z.minuten[4] });
 
 function zeitraum(laeufe: readonly { e: ReizEinheit; z: Gezaehlt }[], heute: string, tage: number): ReizZeitraum {
   const ab = shiftIsoDate(heute, -(tage - 1));
@@ -130,6 +133,7 @@ function zeitraum(laeufe: readonly { e: ReizEinheit; z: Gezaehlt }[], heute: str
   for (const l of drin) for (let i = 0; i < 5; i++) sum[i] += l.z.minuten[i];
   const [z1, z2, z3, z4, z5] = sum;
   const minuten = z1 + z2 + z3 + z4 + z5;
+  const urteile = drin.map((l) => urteil(l.z));
   return {
     tage,
     minuten: Math.round(minuten),
@@ -138,18 +142,23 @@ function zeitraum(laeufe: readonly { e: ReizEinheit; z: Gezaehlt }[], heute: str
     tempo: Math.round(z3),
     locker: Math.round(z1 + z2),
     anteilUeberPct: minuten > 0 ? Math.round((z5 / minuten) * 1000) / 10 : null,
-    ueberReize: drin.filter((l) => l.z.minuten[4] >= UEBER_REIZ_MIN).length,
+    reize: urteile.filter((u) => u.zaehlt).length,
+    ueberReize: urteile.filter((u) => u.art === "vo2max").length,
+    darunter: urteile.filter((u) => u.darunter).length,
     gemessen: drin.filter((l) => l.z.art === "gemessen").length,
     geschaetzt: drin.filter((l) => l.z.art === "geschaetzt").length,
     ohne: drin.filter((l) => l.z.art === "ohne").length,
   };
 }
 
+const DOSIS = `mindestens ${MINDESTDOSIS_MIN.schwelle} Min ab der Schwelle oder ${MINDESTDOSIS_MIN.vo2max} Min darueber`;
+
 const zeile = (z: ReizZeitraum) =>
   z.minuten === 0
     ? `Letzte ${z.tage} Tage: keine Laeufe mit Tempo.`
     : `Letzte ${z.tage} Tage: ${z.minuten} Min Laufzeit — ueber der Schwelle ${z.ueber} Min (${z.anteilUeberPct} %), an der Schwelle ${z.an} Min, Tempo ${z.tempo} Min, locker ${z.locker} Min. ` +
-      `Laeufe mit mindestens ${UEBER_REIZ_MIN} Min ueber der Schwelle: ${z.ueberReize}.`;
+      `Laeufe mit Reiz (${DOSIS}): ${z.reize}, davon ${z.ueberReize} ueber der Schwelle` +
+      (z.darunter > 0 ? `; ${z.darunter} mit harter Zeit unter dieser Dosis (zaehlt nicht als Reiz).` : ".");
 
 /**
  * Die Bilanz — oder null, wenn es nichts zu rechnen gibt (keine Schwellenpace,
@@ -168,20 +177,20 @@ export function reizBilanz(
   einheiten: readonly ReizEinheit[],
   schwellenpace: number | null | undefined,
   heute: string,
-  opts: { masters?: boolean; hinweis?: boolean; rundenZonen?: ReadonlyMap<string, RundenZonen> | null } = {},
+  opts: { masters?: boolean; hinweis?: boolean } = {},
 ): ReizBilanz | null {
   if (!schwellenpace || !Number.isFinite(schwellenpace) || schwellenpace <= 0) return null;
   const ab = shiftIsoDate(heute, -(TAGE_LANG - 1));
   const laeufe = einheiten
     .filter((e) => e.date >= ab && e.date <= heute && classifySport(e.type) === "run")
-    .map((e) => ({ e, z: zaehle(e, schwellenpace, opts.rundenZonen) }));
+    .map((e) => ({ e, z: zaehle(e, schwellenpace) }));
   const lang = zeitraum(laeufe, heute, TAGE_LANG);
   if (lang.gemessen + lang.geschaetzt === 0) return null;
   const kurz = zeitraum(laeufe, heute, TAGE_KURZ);
 
   const letzter =
     laeufe
-      .filter((l) => l.z.minuten[4] >= UEBER_REIZ_MIN)
+      .filter((l) => urteil(l.z).art === "vo2max")
       .map((l) => l.e.date)
       .sort()
       .at(-1) ?? null;
@@ -196,14 +205,15 @@ export function reizBilanz(
     laeufe.some((l) => tageZwischen(l.e.date, heute) >= UEBER_REIZ_FAELLIG_TAGE);
   const vorbehalt = lang.geschaetzt > 0 ? ` — unter den gemessenen; in den ${lang.geschaetzt} nur geschaetzten Laeufen waeren Intervalle nicht zu sehen` : "";
 
+  const was = `Letzter Lauf mit Reiz ueber der Schwelle (mindestens ${MINDESTDOSIS_MIN.vo2max} Min darueber)`;
   const letzterSatz = letzter
-    ? `Letzter Lauf mit mindestens ${UEBER_REIZ_MIN} Min ueber der Schwelle: ${kurzDatum(letzter)} (${seit === 0 ? "heute" : seit === 1 ? "gestern" : `vor ${seit} Tagen`}).`
-    : `Letzter Lauf mit mindestens ${UEBER_REIZ_MIN} Min ueber der Schwelle: keiner in den letzten ${TAGE_LANG} Tagen${vorbehalt}.`;
+    ? `${was}: ${kurzDatum(letzter)} (${seit === 0 ? "heute" : seit === 1 ? "gestern" : `vor ${seit} Tagen`}).`
+    : `${was}: keiner in den letzten ${TAGE_LANG} Tagen${vorbehalt}.`;
   const faellig = opts.hinweis === true && tragfaehig && (seit == null || seit > UEBER_REIZ_FAELLIG_TAGE);
   const faelligSatz = faellig
     ? ` Das sind mehr als ${UEBER_REIZ_FAELLIG_TAGE / 7} Wochen ohne Ueber-Schwellen-Reiz im Laufen: die Format-Rotation (R-52) sieht ihn regelmaessig vor` +
       (opts.masters ? ", und ab 45 Jahren ist er alle 2-3 Wochen Pflicht (R-83)" : "") +
-      `. Der naechste Qualitaetstag ist ein solcher, wenn nichts dagegen spricht (Krankheit, aktiver Wiedereinstieg, Taper). Nenne es nicht Absicht, wenn es keine war.`
+      `. Der naechste Qualitaetstag ist ein solcher, wenn nichts dagegen spricht (Krankheit, aktiver Wiedereinstieg, Fundamentphase, Taper). Nenne es nicht Absicht, wenn es keine war.`
     : "";
   const grundlage =
     `Grundlage: ${lang.gemessen} Laeufe aus Runden gemessen` +

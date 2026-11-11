@@ -30,7 +30,7 @@
 // lib/engines/speicherBehauptung.ts, geprueft gegen den gespeicherten Stand
 // (pruefeSpeicherBehauptung unten).
 
-import { phasenNachfassHinweis, phasenWiderspruch, type PhasenWiderspruch } from "./phasenBehauptung";
+import { phasenNachfassHinweis, phasenWiderspruch, type FundamentStand, type PhasenWiderspruch } from "./phasenBehauptung";
 import type { Wiedereinstieg } from "../wiedereinstieg";
 import type { TrainingSkeleton } from "@/db/schema";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
@@ -82,7 +82,7 @@ export const NACHFASS_SCHLUSS =
 type NachfassAnlass = {
   planOffen: PlanOffen;
   essGrund: EssNachfassGrund | null;
-  /** Die Antwort behauptet einen laufenden Wiedereinstieg, den es gerechnet nicht gibt (pruefePhasenBehauptung). */
+  /** Die Antwort behauptet einen Wiedereinstieg oder eine Fundamentphase, die gerechnet nicht laeuft (pruefePhasenBehauptung). */
   phase?: PhasenWiderspruch | null;
   /** Die Antwort widerspricht dem gespeicherten Wochenskelett (pruefeSkelettBehauptung). */
   skelett?: SkelettWiderspruch | null;
@@ -141,14 +141,22 @@ export async function pruefeSkelettBehauptung(
  * Mai. `ladeStand` rechnet den Zustand aus den Trainingstagen und wird nur
  * gerufen, wenn die Antwort das Wort ueberhaupt nennt. Ist er nicht lesbar, wird
  * nichts behauptet.
+ *
+ * Seit der Fundamentphase (11.11.2026) bringt der Stand auch sie mit (`fundament`):
+ * eine laufende der Art "wiedereinstieg" macht "du bist im Wiedereinstieg" wahr, und
+ * die Behauptung einer Fundament- oder Vorsichtsphase, die nicht laeuft, ist ein
+ * Anlass. Ohne `fundament` wird dazu nichts behauptet.
  */
+export type PhasenStand = Pick<Wiedereinstieg, "lage" | "text" | "datenKurz"> & { fundament?: FundamentStand | null };
+
 export async function pruefePhasenBehauptung(
   antwortText: string,
-  ladeStand: () => Promise<Pick<Wiedereinstieg, "lage" | "text" | "datenKurz">> | Pick<Wiedereinstieg, "lage" | "text" | "datenKurz">,
+  ladeStand: () => Promise<PhasenStand> | PhasenStand,
 ): Promise<PhasenWiderspruch | null> {
-  if (!/wiedereinst/i.test(antwortText)) return null;
+  if (!/wiedereinst|fundamentphase|vorsichtsphase/i.test(antwortText)) return null;
   try {
-    return phasenWiderspruch(antwortText, await ladeStand());
+    const stand = await ladeStand();
+    return phasenWiderspruch(antwortText, stand, stand.fundament ?? null);
   } catch {
     return null;
   }

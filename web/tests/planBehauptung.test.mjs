@@ -166,8 +166,10 @@ test("30.10. nachgespielt: 'Zurückgesetzt' ohne Werkzeug loest das Nachfassen a
           type: "function",
           function: {
             name: "edit_planned_workouts",
+            // Seit dem 11.11.2026 traegt eine harte Einheit ihre Arbeitszeit im Zielband
+            // (arbeitMin, Pflicht im Werkzeug): 3×8 Min = 24.
             arguments: JSON.stringify({
-              operations: [{ action: "set", date: tag, title: "Schwellenlauf", detail: "15 Min einlaufen, 3×8 Min bei 4:05–4:15/km, 8 Min auslaufen", durationMin: 55, sessionTyp: "schwelle" }],
+              operations: [{ action: "set", date: tag, title: "Schwellenlauf", detail: "15 Min einlaufen, 3×8 Min bei 4:05–4:15/km, 8 Min auslaufen", durationMin: 55, arbeitMin: 24, sessionTyp: "schwelle" }],
             }),
           },
         },
@@ -183,6 +185,7 @@ test("30.10. nachgespielt: 'Zurückgesetzt' ohne Werkzeug loest das Nachfassen a
   const [zeile] = await db.select().from(plannedWorkouts).where(and(eq(plannedWorkouts.userId, uid), eq(plannedWorkouts.date, tag)));
   assert.equal(zeile.title, "Schwellenlauf");
   assert.equal(zeile.sessionTyp, "schwelle");
+  assert.equal(zeile.arbeitMin, 24);
   const zug = await getCoachTurn(uid);
   assert.equal(zug.nachfassGrund, "plan-behauptet", JSON.stringify(zug));
 });

@@ -65,7 +65,8 @@ test("Nachtlauf: zwei Eintraege werden ein Paar, einer die Einheit des Tages, fr
 test("Nachtlauf: das Antwortschema kennt slot und startTime als Pflichtfelder", async () => {
   const roh = lies("../lib/planRoll.ts");
   const schema = roh.slice(roh.indexOf("const ROLL_SCHEMA"), roh.indexOf("export type RollErgebnis"));
-  assert.match(schema, /required: \["date", "title", "detail", "durationMin", "watchEligible", "watchSport", "slot", "startTime", "sessionTyp"\]/);
+  // arbeitMin seit dem 11.11.2026 (R-84 Punkt 4, Mindestdosis): unter strict: true ebenfalls Pflicht und nullable.
+  assert.match(schema, /required: \["date", "title", "detail", "durationMin", "arbeitMin", "watchEligible", "watchSport", "slot", "startTime", "sessionTyp"\]/);
 });
 
 test("Nachtlauf: ein fester Termin bleibt stehen, die eigene Einheit bekommt den anderen Tagesabschnitt", async () => {

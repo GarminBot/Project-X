@@ -38,6 +38,8 @@ export type NormalisierbarerTag = {
   sessionTyp?: string;
   /** Geplante Dauer in Minuten. 0 = Ruhetag. */
   durationMin?: number;
+  /** Echte Arbeitszeit einer harten Einheit im Zielband (lib/reiz.ts). */
+  arbeitMin?: number | null;
   /** Startzeit "HH:MM", null wenn nur der Tagesabschnitt feststeht. */
   startTime?: string | null;
   /**

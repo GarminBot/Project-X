@@ -29,6 +29,7 @@ import { loadOverloadVerdict } from "@/lib/overload";
 import { ladePlanSicht, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
 import { mitSpur } from "@/lib/llm/kontext";
 import { rollePlanWeiter } from "@/lib/planRoll";
+import { pflegeFundament } from "@/lib/fundamentPflege";
 import { entscheideLaufAktion, nachNeuaufbauRollen } from "@/lib/planRollTage";
 import {
   claimNotification,
@@ -211,7 +212,7 @@ async function lauf() {
         return;
       }
 
-      const profile = await getAthleteProfile(userId);
+      let profile = await getAthleteProfile(userId);
       const sicht = await ladePlanSicht(userId, profile);
       const { customCoverageUntil } = sicht;
       // R-61: die Einheitendichte der laufenden Woche entscheidet, ob ein
@@ -238,6 +239,20 @@ async function lauf() {
       const races = await getRaces(userId);
       // Das Ende der letzten Abo-Pause: danach plant der Coach neu (lib/aboPause.ts).
       const pauseBis = (await leseAbo(userId))?.pauseBis ?? null;
+      // ── DIE FUNDAMENTPHASE ZUERST (lib/fundamentPflege.ts, R-86) ──────────
+      //
+      // Beginn, Ende und faelliger Entscheid der Phase entstehen NUR hier — und vor
+      // der Planung, damit Neuaufbau und Nachtlauf schon den neuen Stand sehen. Eine
+      // Aenderung ist planungsrelevant (settingsChangedAt): planRefreshNeed liest das
+      // neu geladene Profil und plant neu. Wirft nie; ausgesetzt ist kein Fehler.
+      const pflege = await pflegeFundament(userId, {
+        profile,
+        heute: todayIsoZurich(),
+        belastungsWarnung: overload.level === "reduzieren",
+        aktivitaeten: acts,
+      });
+      if (pflege.text) console.log(`[plan-review] ${userId}: ${pflege.text}`);
+      if (pflege.geaendert) profile = await getAthleteProfile(userId);
       const need = planRefreshNeed(
         profile,
         customCoverageUntil,

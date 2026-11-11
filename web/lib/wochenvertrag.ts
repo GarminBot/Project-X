@@ -38,6 +38,7 @@
 
 import type { SkelettWochenregel } from "@/db/schema";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
+import { planDosis } from "./reiz";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 
 /** R-66/R-68: eine Krafteinheit pro Woche ist die Untergrenze, null fuehrt zum Verlust. */
@@ -51,6 +52,8 @@ export type WochenZeile = {
   detail?: string | null;
   sessionTyp?: string | null;
   durationMin?: number | null;
+  /** Echte Arbeitszeit einer harten Einheit im Zielband (lib/reiz.ts). */
+  arbeitMin?: number | null;
   slot?: string | null;
   pinned?: boolean | null;
   /** planned_workouts.outcome — "ausgefallen" zaehlt nicht als Einheit. */
@@ -130,6 +133,11 @@ export type WochenBilanz = {
     minBeurteilbar: boolean;
     /** Die Zahlen kommen aus einer Wochenregel des Athleten, nicht aus dem Standardwert. */
     vereinbart: boolean;
+    /**
+     * Tage mit einer harten Einheit UNTER der Mindestdosis (lib/reiz.ts): sie
+     * faerbt die Woche, zaehlt aber nicht (4.2 Punkt 4).
+     */
+    unterDosis: string[];
   } | null;
   /** Tage ab heute, an die eine Krafteinheit ohne Konflikt passt (leer, wenn nichts fehlt). */
   freieTage: string[];
@@ -312,7 +320,10 @@ export function wochenBilanzen(a: {
     }
 
     if (soll.qualitaet) {
-      const q = zeilen.filter((z) => istQ(z) && !istAusgefallen(z));
+      // Unter der Mindestdosis zaehlt eine harte Einheit nicht (4.2 Punkt 4) — die
+      // MX-Moto zaehlt immer, fuer sie gibt es keine Dosis (lib/reiz.ts).
+      const unterDosis = (z: WochenZeile) => planDosis(z)?.dosis === "darunter";
+      const q = zeilen.filter((z) => istQ(z) && !istAusgefallen(z) && !unterDosis(z));
       bilanz.qualitaet = {
         min: soll.qualitaet.min,
         max: soll.qualitaet.max,
@@ -322,6 +333,7 @@ export function wochenBilanzen(a: {
         // Das Minimum urteilt nur ueber eine Woche, die man ganz sieht.
         minBeurteilbar: bilanz.vollstaendig && vergangenesBekannt,
         vereinbart: soll.qualitaet.vereinbart === true,
+        unterDosis: [...new Set(zeilen.filter((z) => istQ(z) && !istAusgefallen(z) && unterDosis(z)).map((z) => z.date))].sort(),
       };
     }
     out.push(bilanz);

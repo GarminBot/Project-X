@@ -134,7 +134,15 @@ const plus = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`)
  * je Variante stehen — die eigene Sportart des Athleten zuerst. Die
  * Ueberschrift bleibt der Name des Abschnitts im Dokument.
  */
-export function sessionVariantenBlock(a: { heute: string; level: Level; masters: boolean; tage?: number; radZuerst?: boolean }): string {
+export function sessionVariantenBlock(a: {
+  heute: string;
+  level: Level;
+  masters: boolean;
+  tage?: number;
+  radZuerst?: boolean;
+  /** Fundamentphase, Wiedereinstieg (lib/fundament.ts): keine Formate ueber der Schwelle — dann keine VO2max-Varianten. */
+  ohneVo2max?: boolean;
+}): string {
   const tage = a.tage ?? 14;
   const radZuerst = a.radZuerst ?? true;
   const daten = Array.from({ length: tage }, (_, i) => plus(a.heute, i));
@@ -147,10 +155,12 @@ export function sessionVariantenBlock(a: { heute: string; level: Level; masters:
     "## Session-Varianten Rad/Lauf (R-84, 4.2)",
     "Das Framework bestimmt den Slot (Zone, Dauer, Zweck), die Variante nur seinen Inhalt: Wochenskelett, Slot-Zweck und Zonenbudget bleiben. Ein Slot, dessen Inhalt schon feststeht (Bergintervall nach R-78, Compromised-Lauf bei Hyrox, MX-Moto, fixer Termin), bleibt, wie er ist.",
     `Lockere ${radZuerst ? "Rad-/Lauf" : "Lauf-/Rad"}-Einheit (Z1/Z2) an diesem Datum: ${lit}`,
-    `VO2max-Einheit ${paar} an diesem Datum: ${vo2}`,
+    a.ohneVo2max
+      ? "VO2max-Einheit: keine — waehrend der Fundamentphase (Wiedereinstieg) gibt es nichts ueber der Schwelle."
+      : `VO2max-Einheit ${paar} an diesem Datum: ${vo2}`,
     "So sehen sie aus:",
     ...litAus,
-    ...vo2Aus,
+    ...(a.ohneVo2max ? [] : vo2Aus),
     "Die lockeren Varianten sind physiologisch gleichwertig (Evidenz C/D): sie wirken gegen Monotonie, sie versprechen keine Leistung." +
       (a.masters ? " Ronnestad-Kurzintervalle und Bossi-Variation zaehlen als der Pflicht-VO2max-Reiz ab 45 (R-83)." : "") +
       (a.level === "einsteiger" ? " Einsteiger: nur diese drei lockeren Formen und die zwei VO2max-Formen." : ""),

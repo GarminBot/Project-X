@@ -19,6 +19,7 @@
 // andersherum — wer nichts Gegenteiliges sagte, galt als Anfaenger.
 import type { Level } from "./framework";
 import { classifySport } from "./trainingLoad";
+import { FUNDAMENT_PAUSE_WOCHEN } from "./fundamentGrenzen";
 
 export type LevelEingaben = {
   /** Jahre regelmaessiges Training in IRGENDEINER Ausdauer-/Mannschaftssportart. */
@@ -33,6 +34,8 @@ export type LevelEingaben = {
   laktatGesteuert?: boolean;
   /** Hat er das ausdruecklich selbst gesagt? Dann gilt seine Aussage. */
   selbstEingestuft?: Level | null;
+  /** Wie lange die Pause war, nach der er gerade wieder einsteigt (Wochen, 0 = keine). */
+  pauseWochen?: number | null;
 };
 
 export type LevelVorschlag = {
@@ -41,6 +44,13 @@ export type LevelVorschlag = {
   begruendung: string;
   /** Welche Angabe wuerde die Einstufung sicherer machen? Leer = ausreichend belegt. */
   fehlend: string[];
+  /**
+   * Ein Wiedereinstieg statt eines Einsteigers (Fynns Trainingsdokument 11.4): wer
+   * schon mindestens ein Jahr trainiert hat und HEUTE wenig macht, ist Amateur mit
+   * einer Fundamentphase der Art "wiedereinstieg", kein Neuling. true heisst: die
+   * Einstufung kommt aus diesem Grund (wenig Training oder eine genannte Pause).
+   */
+  wiedereinstieg?: boolean;
 };
 
 /**
@@ -87,10 +97,34 @@ export function schlageLevelVor(e: LevelEingaben): LevelVorschlag {
 
   // Einsteiger braucht einen POSITIVEN Beleg. Jeder einzelne dieser Punkte
   // reicht; keiner davon ist bei einem erfahrenen Athleten je erfuellt.
+  //
+  // ── WENIG TRAINING HEUTE IST BEI TRAININGSJAHREN EIN WIEDEREINSTIEG ─────
+  //
+  // Gemessen am 11.11.2026: ein Konto mit ZWOELF Trainingsjahren stand als
+  // Einsteiger, weil es gerade unter zwei Einheiten pro Woche machte. Damit
+  // verwechselte die Regel die Leistungsklasse mit der Vorsichtsphase. Das
+  // Trainingsdokument (11.4) trennt beides: wer Trainingsjahre hat, ist Amateur
+  // mit einer Fundamentphase der Art "wiedereinstieg". Unter zwei Einheiten und
+  // kurze Strecken sind deshalb nur OHNE Trainingsjahre ein Beleg fuer Einsteiger.
+  const erfahren = e.jahre != null && e.jahre >= 1;
   const gruende: string[] = [];
   if (e.jahre != null && e.jahre < 1) gruende.push("du trainierst seit weniger als einem Jahr regelmaessig");
-  if (e.einheitenProWoche != null && e.einheitenProWoche < 2) gruende.push("du kommst auf unter zwei Einheiten pro Woche");
-  if (e.longestKm != null && e.longestKm < 5) gruende.push("laengere Strecken als 5 km sind noch neu fuer dich");
+  if (!erfahren && e.einheitenProWoche != null && e.einheitenProWoche < 2) gruende.push("du kommst auf unter zwei Einheiten pro Woche");
+  if (!erfahren && e.longestKm != null && e.longestKm < 5) gruende.push("laengere Strecken als 5 km sind noch neu fuer dich");
+  const wenigHeute = (e.einheitenProWoche != null && e.einheitenProWoche < 2) || (e.longestKm != null && e.longestKm < 5);
+  const langePause = (e.pauseWochen ?? 0) >= FUNDAMENT_PAUSE_WOCHEN;
+  if (erfahren && (langePause || wenigHeute)) {
+    return {
+      level: "amateur",
+      begruendung:
+        `Ich fuehre dich als Amateur — ${e.jahre} Jahre regelmaessiges Training zaehlen. ` +
+        (langePause
+          ? `Nach ${e.pauseWochen} Wochen Pause beginnst du mit einer Fundamentphase: vorsichtig aufbauen, eine Schwelleneinheit pro Woche, bis die Kriterien erfuellt sind.`
+          : "Dass du gerade wenig machst, ist ein Wiedereinstieg, kein Neuanfang."),
+      fehlend,
+      wiedereinstieg: true,
+    };
+  }
 
   if (gruende.length > 0) {
     return {

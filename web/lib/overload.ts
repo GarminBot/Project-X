@@ -36,6 +36,7 @@ import {
 import { beschreibeSpitze, einheitenSpitzen } from "./gelaendeRegeln";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { morgenCheckSignal, type MorgenCheckTag } from "./morgenCheck";
+import { ACWR_THRESHOLD, injuryKriterien, TSB_NEGATIVE_DAYS, VOLUME_JUMP_PCT } from "./injuryKriterien";
 
 export type OverloadDay = {
   date: string;
@@ -108,9 +109,8 @@ const RHR_BPM_THRESHOLD = 5; // 5.2: Ruhepuls > Baseline + 5 bpm
 const CONSECUTIVE_DAYS = 2; // 5.2: jeweils "2 Tage in Folge"
 const SLEEP_SHORTFALL_HOURS = 1.5; // 5.2: "deutlich unter Norm"
 const SLEEP_TARGET_HOURS = 8;
-const ACWR_THRESHOLD = 1.5; // 5.6: Load Ratio > 1,5
-const VOLUME_JUMP_PCT = 10; // 5.4: Wochenvolumen-Sprung > 10 %
-const TSB_NEGATIVE_DAYS = 5; // 5.4: TSB seit > 5 Tagen negativ
+// Die drei Kriterien des Injury-Risk-Flags stehen in lib/injuryKriterien.ts — dort
+// liest sie auch die Fundamentphase (lib/fundament.ts), je Woche ihres Fensters.
 // 5.2: "RPE-Trend steigt bei gleicher Zone/Pace | über 3 Einheiten".
 // Gleiche Zone/Pace lässt sich nicht zuverlässig prüfen, deshalb bewusst
 // streng: drei aufeinanderfolgende bewertete Einheiten, keine davon leichter
@@ -273,17 +273,8 @@ export function detectOverload(params: {
   // "TSB FAELLT seit > 5 Tagen kontinuierlich (Trend, nicht Absolutwert –
   // siehe 5.1)". Ein Athlet, dessen Form von -30 auf -20 steigt, erfuellt es
   // jetzt korrekt NICHT mehr.
-  const tail = tsbSeries.slice(-(TSB_NEGATIVE_DAYS + 1));
-  const tsbLongNegative =
-    tail.length === TSB_NEGATIVE_DAYS + 1 &&
-    // Monoton fallend (kleine Gegenbewegungen erlaubt) UND insgesamt deutlich
-    // tiefer als am Anfang des Fensters.
-    tail[tail.length - 1] < tail[0] - 2 &&
-    tail.every((v, i) => i === 0 || v <= tail[i - 1] + 1);
-
-  const acwrHigh = acwr != null && acwr > ACWR_THRESHOLD;
-  const wochenSprung = weeklyVolumeJumpPct != null && weeklyVolumeJumpPct > VOLUME_JUMP_PCT;
-  const volumeJump = wochenSprung || Boolean(einheitenSpitze);
+  const kriterien = injuryKriterien({ acwr, tsbSeries, wochenSprungPct: weeklyVolumeJumpPct ?? null, einheitenSpitze: Boolean(einheitenSpitze) });
+  const { tsbLongNegative, acwrHigh, volumeJump } = kriterien;
 
   // 5.2, viertes Signal: subjektiver Stress >= 7 an zwei Tagen in Folge.
   const stressTage = stressWerte.slice(0, CONSECUTIVE_DAYS).filter((v): v is number => v != null);
@@ -422,7 +413,7 @@ export function detectOverload(params: {
   // 5.4: Bei 2 von 3 Injury-Risk-Kriterien (Volumensprung, dauerhaft negative
   // Form, Load Ratio) folgt eine Volumenreduktion von 10-20 % — unabhängig
   // davon, ob laut Zyklus gerade eine LIT- oder HIT-Woche ansteht.
-  const injuryCriteria = [volumeJump, tsbLongNegative, acwrHigh].filter(Boolean).length;
+  const injuryCriteria = kriterien.anzahl;
   // 5.2: HRV + Ruhepuls zusammen sind das starke Signal; einzeln ist es ein
   // Hinweis (Ruhepuls reagiert laut Dokument spät und unsensibel). Der
   // steigende RPE-Trend gehört in dieselbe subjektive Gruppe — laut Dokument

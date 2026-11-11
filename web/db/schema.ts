@@ -526,6 +526,17 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // dass nach der Pause neu geplant werden muss.
   aboPauseAb: timestamp("abo_pause_ab", { withTimezone: true }),
   aboPauseBis: timestamp("abo_pause_bis", { withTimezone: true }),
+  // ── FUNDAMENTPHASE (lib/fundament.ts, 11.11.2026) ────────────────────────
+  //
+  // Die Vorsichtsphase eines Einsteigers oder eines Wiedereinsteigers nach langer
+  // Pause — mit Anfang, Kriterien und Ende (Fynns Trainingsdokument 11.4, R-86).
+  // Bis dahin war "Wiedereinstieg" ein Wort im Gedaechtnis und "Einsteiger" ein
+  // Level, das nie wieder geprueft wurde; ein Athlet blieb so rund sechs Monate in
+  // der Vorsichtslogik. Hier steht der Stand strukturiert, geschrieben NUR ueber
+  // updateAthleteProfile (Einrichtung, Werkzeug, Planpflege). NULL = nie eine
+  // gespeichert; ein Einsteiger ohne Eintrag hat seine Phase ab der Einrichtung
+  // (lib/fundament.ts fundamentEintragAus).
+  fundament: jsonb("fundament").$type<FundamentEintrag>(),
   // ── WOCHEN-ERNAEHRUNGSPLAN (lib/essplan.ts, 23.09.2026) ─────────────────
   //
   // An welchem Wochentag der Plan kommt: "Mo" … "So", "aus" = ausdruecklich
@@ -1087,6 +1098,27 @@ export type SkelettWochenregel = {
   /** Gilt bis und mit diesem Tag (ISO). Ohne Angabe dauerhaft. */
   bis?: string;
   grund?: string;
+};
+
+/**
+ * Die Fundamentphase (lib/fundament.ts) — ein Eintrag, der aktuelle oder der
+ * zuletzt beendete. Eine neue Phase ersetzt ihn.
+ */
+export type FundamentEintrag = {
+  /** "einsteiger": echter Neuling. "wiedereinstieg": nach einer Pause ab 12 Wochen. */
+  art: "einsteiger" | "wiedereinstieg";
+  /** Erster Tag der Phase (YYYY-MM-DD, Zone des Athleten). */
+  beginn: string;
+  /** Woher der Beginn kommt. */
+  quelle: "einrichtung" | "athlet" | "daten" | "betreiber";
+  /** Wiedereinstieg: die Pause in Wochen, gesagt oder gemessen. */
+  pauseWochen?: number | null;
+  /** Begruendete Verlaengerungen — nie still: je Tag, bis wann und warum. */
+  verlaengerungen?: { am: string; bis: string; grund: string }[];
+  /** Seit wann ein Entscheid faellig ist, und warum ("sechs-monate", "zwoelf-monate", "nicht-messbar"). */
+  entscheid?: { seit: string; grund: string } | null;
+  /** Das Ende. Danach gilt die regulaere Steuerung. */
+  ende?: { am: string; grund: "kriterien" | "entscheid" | "ohne-antwort" | "athlet" | "betreiber" | "level" } | null;
 };
 
 export type TrainingSkeleton = {
@@ -2833,6 +2865,16 @@ export const plannedWorkouts = pgTable("planned_workouts", {
    * dauerAusText bleibt als Rueckfall fuer beides.
    */
   durationMin: integer("duration_min"),
+  // ── ECHTE ARBEITSZEIT EINER HARTEN EINHEIT (11.11.2026) ──────────────────
+  //
+  // Minuten im Zielband, Pausen, Ein- und Auslaufen NICHT mitgezaehlt: 3x13x30/15
+  // sind 19.5, 5x6 Min an der Schwelle 30. Pflicht fuer "hit" und "schwelle" in
+  // allen drei Schreibwegen (Neuaufbau, Nachtlauf, Edit-Werkzeug). Daran haengt,
+  // ob die Einheit als Reiz der Woche zaehlt (lib/reiz.ts, Mindestdosis 15/12
+  // Min, Fynns Trainingsdokument 4.2 Punkt 4): eine einzelne 30/15-Serie "faerbt"
+  // eine Einheit, fuellt sie aber nicht. NULL = nicht angegeben (Zeilen von vor
+  // dem 11.11.2026) — zaehlt wie bisher, laeuft mit dem Planfenster aus.
+  arbeitMin: integer("arbeit_min"),
   /**
    * Startzeit in Ortszeit, "HH:MM". null heisst "keine feste Uhrzeit".
    *

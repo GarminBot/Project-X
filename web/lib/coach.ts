@@ -14,7 +14,7 @@ import { disziplinenVon, istMehrsport, mehrsportRegeln, pruefeMehrsportWoche } f
 import { baueWettkampfplan, renderWettkampfplan, zielzeitAusNotiz } from "./racePlan";
 import { renderRennDiagnostik } from "./rennDiagnostik";
 import type { WettkampfDaten, WettkampfEckdaten } from "@/db/schema";
-import type { Wochentag } from "@/db/schema";
+import type { FundamentEintrag, Wochentag } from "@/db/schema";
 import { renderHyroxRahmen } from "./hyrox";
 import type { Streckenprofil } from "./gpx";
 import {
@@ -67,7 +67,7 @@ import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import { aktiveTerminTage, decktTerminAb, istAktiv, renderGemeinsameTermine, terminTitel, type GemeinsamerTermin } from "./partnerTermine";
 import { kategorieAus } from "./partnerMatch";
 import { eigenCheckText, pruefeVerabredung } from "./partnerCheck";
-import { jetztText, todayIsoIn, todayIsoZurich, wochenMontag, zeitzoneOderZurich } from "./time";
+import { jetztText, todayIsoIn, todayIsoZurich, wochenMontag, zeitzoneOderZurich, zurichDayKey } from "./time";
 import { beschreibeWiederholung, ortsUhrzeit, terminAm } from "./wiederholung";
 import { kontextBlock as essplanKontextBlock, type GespeicherterPlan } from "./essplan";
 import { dauerText } from "./zeitformat";
@@ -76,7 +76,10 @@ import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
 import { renderSkelett, skelettAbgleich } from "./skeleton";
 import { kraftImWiedereinstieg, wiedereinstiegAus, WIEDEREINSTIEG_PAUSE_TAGE } from "./wiedereinstieg";
-import { reizBilanz, type RundenZonen } from "./reizBilanz";
+import { reizBilanz } from "./reizBilanz";
+import { reizVerlauf } from "./reiz";
+import { fundamentKraftAnatomisch, fundamentLage, testTaktFuer, WAECHTER_WOCHEN, waechterAus, type EinhaltungsTag } from "./fundament";
+import type { ReizDaten } from "./reizDatenLaden";
 import { pruefePlan, wochenBilanzenFuer } from "./planSanity";
 import { baueWochenKontext } from "./planPruefKontext";
 import { bilanzBlock } from "./wochenvertrag";
@@ -1311,7 +1314,15 @@ export function planBefundeFluechtig(
   plan: PlanDay[],
   einheiten: Activity[],
   schwellen: PerformanceSettings | null | undefined,
-  profile: { level?: string | null; weeklyGoalHours?: number | null; memberSince?: Date; trainingSkeleton?: unknown },
+  profile: {
+    level?: string | null;
+    weeklyGoalHours?: number | null;
+    memberSince?: Date;
+    trainingSkeleton?: unknown;
+    /** Die Fundamentphase (lib/fundament.ts) — dieselbe Steuerung wie /plan und Planung. */
+    fundament?: FundamentEintrag | null;
+    setupCompletedAt?: Date | null;
+  },
   /** R-66/R-67/R-68: Kraftphase und Alter fuer Check 7 und 8 — der Aufrufer hat sie schon gerechnet. */
   kraft?: { sport: Sport; lage: KraftLage; alter: number | null } | null,
   /**
@@ -1328,6 +1339,7 @@ export function planBefundeFluechtig(
     title: p.title,
     detail: p.detail,
     durationMin: p.durationMin,
+    arbeitMin: p.arbeitMin,
     sessionTyp: p.sessionTyp,
     watchSport: p.watchSport,
     pinned: p.pinned,
@@ -1349,6 +1361,8 @@ export function planBefundeFluechtig(
         birthYear: null,
         weeklyGoalHours: profile.weeklyGoalHours,
         trainingSkeleton: profile.trainingSkeleton,
+        fundament: profile.fundament ?? null,
+        setupCompletedAt: profile.setupCompletedAt ?? null,
       },
       races: woche?.races ?? [],
       heute,
@@ -2064,13 +2078,20 @@ export function buildAthleteContext(params: {
    */
   eigenePrognose: EigenePrognoseKontextDaten | null;
   /**
-   * Die Zonen-Sekunden aller Laeufe der letzten 84 Tage fuer die Reiz-Bilanz
-   * (lib/reizBilanzLaden.ts ladeRundenZonen). undefined oder null heisst: in
-   * diesem Zug nicht geladen — dann steht im Block, dass er fehlt. Aus der
-   * Aktivitaetenliste allein wird NICHT gerechnet: sie traegt die Runden nur
-   * fuer die 20 neuesten Zeilen, und ein aelterer Intervall-Lauf zaehlte als locker.
+   * Die Zahlen je Einheit der letzten 84 Tage fuer Reiz-Bilanz, Waechter und
+   * Fundamentphase (lib/reizDatenLaden.ts ladeReizDaten). undefined oder null
+   * heisst: in diesem Zug nicht geladen — dann steht in den Bloecken, dass sie
+   * fehlen. Aus der Aktivitaetenliste allein wird NICHT gerechnet: sie traegt die
+   * Runden nur fuer die 20 neuesten Zeilen, und ein aelterer Intervall-Lauf
+   * zaehlte als locker.
    */
-  rundenZonen?: ReadonlyMap<string, RundenZonen> | null;
+  reizDaten?: ReizDaten | null;
+  /**
+   * Die bewerteten Planeinheiten der letzten vier ganzen Wochen (lib/plan.ts
+   * getFundamentEinhaltung) — fuer die Kriterien der Fundamentphase. Ohne sie wartet
+   * die Pruefung ("in diesem Zug nicht geladen"), sie entscheidet nichts.
+   */
+  fundamentEinhaltung?: EinhaltungsTag[] | null;
   // Laesst die minutengenaue Jetzt-Zeile (und das Wetter) weg. Beides aendert
   // sich zwischen zwei Nachrichten und macht damit JEDEN Cache-Breakpoint
   // davor wertlos — Prompt-Caching ist ein Byte-Prefix-Vergleich. Die Chat-
@@ -2735,6 +2756,44 @@ export function buildAthleteContext(params: {
   // gerechnet (lib/krankheit.ts). Ohne Eintraege "keine", und das Gate
   // verhaelt sich wie bisher.
   const krankheit = krankheitAus(healthDays, today);
+  // ── FUNDAMENTPHASE (lib/fundament.ts, R-86) ──────────────────────────────
+  //
+  // Der Zustand mit Anfang, Kriterien und Ende — gerechnet, nie aus dem Gedaechtnis.
+  // Waehrend sie laeuft, gelten Zyklus, Test und Masters-Pflicht wie fuer einen
+  // Einsteiger (`zyklusLevel`); die Leistungsklasse bleibt profile.level. Dieselbe
+  // Steuerung lesen Planung, Pruefung und /plan (lib/planPruefKontext.ts).
+  const fundament = fundamentLage({
+    eintrag: profile.fundament ?? null,
+    level: profile.level,
+    sport: profile.sport,
+    setupAm: profile.setupCompletedAt ? zurichDayKey(profile.setupCompletedAt) : null,
+    heute: today,
+    trainingsTage: einheiten.map((e) => e.date),
+    einhaltung: params.fundamentEinhaltung ?? null,
+    einheiten,
+    reizDaten: params.reizDaten?.zeilen ?? null,
+    settings: schwellen,
+  });
+  const zyklusLevel = fundament.steuerung.zyklusLevel;
+  // Der Waechter (R-86): unabhaengig von Level und Phase. Was ein Reiz ist, misst
+  // lib/reiz.ts an der Steuergroesse der Sportart — nie an den Pulszonen der Uhr.
+  const waechter = waechterAus({
+    verlauf: params.reizDaten
+      ? reizVerlauf({
+          daten: params.reizDaten.zeilen,
+          plan: params.fundamentEinhaltung ?? undefined,
+          schwellen: params.reizDaten.schwellen,
+          heute: today,
+          fensterTage: WAECHTER_WOCHEN * 7,
+          hauptSport: profile.sport,
+          ersteEinheit: params.reizDaten.ersteEinheit,
+        })
+      : null,
+    krank: krankheit.lage !== "keine",
+    pause: wiedereinstieg.lage !== "keiner",
+    belastungsWarnung: overload.level === "reduzieren",
+    verlaengert: fundament.verlaengertBis != null,
+  });
   // Taper-Phase: nur dann ist TSB laut 16.1 der PRIMAERE Steuerwert.
   //
   // Der Anker ist NICHT der chronologisch naechste Termin: ein Testrennen drei
@@ -2801,7 +2860,7 @@ export function buildAthleteContext(params: {
     wochenSeitStart: wochenSeit(profile.memberSince, today),
     // Pause UND die ersten Wochen danach: vorher sprang die Kraftphase am Tag nach
     // der ersten Einheit zurueck auf Maximalkraft.
-    wiedereinstieg: kraftImWiedereinstieg(wiedereinstieg),
+    wiedereinstieg: kraftImWiedereinstieg(wiedereinstieg) || fundamentKraftAnatomisch(fundament.steuerung, today),
     tageBisWettkampf: naechsterWettkampf && naechsterWettkampf.priority !== "C" ? tageBisWettkampf : null,
     taper: zyklusphase === "taper",
     termineIn21Tagen: races.filter(
@@ -2816,32 +2875,32 @@ export function buildAthleteContext(params: {
   // Block steht immer da — auch wenn nichts zu rechnen ist, mit dem Grund.
   const reizSchwellenpace = schwellen?.thresholdPaceMinPerKm ?? null;
   const reiz =
-    params.rundenZonen == null
+    params.reizDaten == null
       ? null
       : reizBilanz(
-          einheiten.map((e) => ({
+          params.reizDaten.zeilen.map((e) => ({
             id: e.id,
             date: e.date,
             type: e.type,
             durationMin: e.durationMin,
             avgPaceMinPerKm: e.avgPaceMinPerKm,
-            runden: e.garminDetail?.runden ?? null,
+            paceZonen: e.paceZonen,
           })),
           reizSchwellenpace,
           today,
           {
-            rundenZonen: params.rundenZonen,
-            masters: mastersRahmen({ alter: alterJahre, sport: profile.sport, level: profile.level, wochenstunden: profile.weeklyGoalHours }) != null,
+            masters: mastersRahmen({ alter: alterJahre, sport: profile.sport, level: zyklusLevel, wochenstunden: profile.weeklyGoalHours }) != null,
             // Der Hinweis "faellig" nur, wo die Ausdauer das Laufen IST: ein Radfahrer
             // mit zwei lockeren Laeufen bekaeme sonst einen Planungsauftrag fuer eine
             // Sportart, die nicht seine ist. Bei Fussball sind die Vereinstermine die
             // Qualitaetsreize, bei Einsteigern gilt R-51 nicht.
-            hinweis: REIZ_HINWEIS_SPORTARTEN.has(profile.sport ?? "") && profile.level !== "einsteiger",
+            // Waehrend der Fundamentphase gilt ihr eigener Auftrag (keine Ueber-Schwellen-Formate).
+            hinweis: REIZ_HINWEIS_SPORTARTEN.has(profile.sport ?? "") && zyklusLevel !== "einsteiger",
           },
         );
   const reizText =
     reiz?.text ??
-    (params.rundenZonen == null
+    (params.reizDaten == null
       ? "In dieser Nachricht nicht gerechnet (die Runden sind hier nicht geladen). Nenne keine Zahl zur Intensitaetsverteilung im Laufen."
       : reizSchwellenpace
         ? "Nicht gerechnet: in den letzten 84 Tagen gibt es keinen Lauf mit Tempo. Nenne keine Zahl zur Intensitaetsverteilung im Laufen."
@@ -2854,7 +2913,8 @@ export function buildAthleteContext(params: {
     const rahmen = mastersRahmen({
       alter: alterJahre,
       sport: profile.sport,
-      level: profile.level,
+      // Waehrend der Fundamentphase kein VO2max-Pflichtreiz und keine Blockwoche.
+      level: zyklusLevel,
       wochenstunden: profile.weeklyGoalHours,
     });
     if (!rahmen) return null;
@@ -3237,7 +3297,7 @@ export function buildAthleteContext(params: {
   // bleibt die Saeule ausdruecklich unbeurteilt statt schwach.
   const mxLimiter = (() => {
     if (profile.sport !== "mx") return "";
-    if (!zyklusLage(profile.memberSince, today, profile.level).testwoche) return "";
+    if (!zyklusLage(profile.memberSince, today, zyklusLevel).testwoche) return "";
 
     const mxEinheiten = einheiten
       .filter((a) => istMxEinheit(a.type, a.title))
@@ -3339,7 +3399,7 @@ export function buildAthleteContext(params: {
     const disziplinen = disziplinenVon(profile.sport, profile.secondarySports);
     const mehrsport = istMehrsport(profile.sport, profile.secondarySports);
     if (!mehrsport) return "";
-    const blockwoche = istBlockwoche(profile.memberSince, today, profile.level);
+    const blockwoche = istBlockwoche(profile.memberSince, today, zyklusLevel);
     // wochenstunden mit: R-51 (1.1) hebt das Kontingent bei niedrigem
     // Volumen an — ohne den Wert meldete die Pruefung genau die Anzahl als
     // Ueberschreitung, die R-51 vorschreibt.
@@ -3736,6 +3796,9 @@ ${renderSaison(saison, compact)}
 ${reizText}
 ## Wiedereinstieg (gerechnet aus den Trainingstagen, Abschnitt 11)
 ${wiedereinstieg.text}
+## Fundamentphase (gerechnet, Abschnitt 11.4)
+${fundament.text}
+Waechter (mehr als ${WAECHTER_WOCHEN} Wochen ohne Reiz ab der Schwelle): ${waechter.text}
 ${krankheit.lage !== "keine" ? `## Krankheitszeichen (Symptom-Protokoll und Chat, Abschnitt 11.2)\n${krankheit.text}\n` : ""}## Ueberlastung (gerechnet)
 ${
   overload.level === "ok"
@@ -3812,10 +3875,14 @@ ${buildFrameworkContext(
     // Abschnitt 1 + 3.2: Test- und Deloadwoche. Abschnitt 18: Trainingslager.
     // Beides sind ZEITPUNKTE, die jemand mitzaehlen muss — als Prosa im
     // Dokument haben sie nie stattgefunden.
-    zyklus: zyklusLage(profile.memberSince, today, profile.level),
+    zyklus: zyklusLage(profile.memberSince, today, zyklusLevel),
     // v4/3.2: der Test hat seit dieser Fassung einen EIGENEN Takt je Level —
-    // nur bei Elite faellt er mit der Deloadwoche zusammen.
-    test: testLage(profile.level, profile.memberSince, today),
+    // nur bei Elite faellt er mit der Deloadwoche zusammen. Waehrend der
+    // Fundamentphase alle 4 Wochen (R-39).
+    test: (() => {
+      const t = testTaktFuer(profile.level, fundament.steuerung);
+      return testLage(t.level, profile.memberSince, today, { intervallWochen: t.intervallWochen });
+    })(),
     lager: lagerLage(
       races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
       today,
@@ -3848,14 +3915,14 @@ ${
   // dort geht es um eine Frage, nicht um den Entwurf einer Woche. Und nur,
   // wenn die Regel greift; sonst steht hier gar nichts, statt eine Variante zu
   // erzwingen, die nicht passt (Einsteiger, Deloadwoche).
-  compact ? "" : schwellenFormatText(schwellenFormat(profile.memberSince, today, profile.level))
+  compact ? "" : schwellenFormatText(schwellenFormat(profile.memberSince, today, zyklusLevel))
 }
 
 ${
   // R-84 (4.2): die Session-Varianten Rad/Lauf, je Datum gerechnet — derselbe
   // Grund wie bei R-52 fuer "nur bei der Planung". Masters bekommen fuer die
   // VO2max-Einheit die zwei Formen, die als ihr Pflichtreiz zaehlen (R-83).
-  compact ? "" : sessionVariantenBlock({ heute: today, level: profile.level, masters: mastersBlock != null, radZuerst })
+  compact ? "" : sessionVariantenBlock({ heute: today, level: zyklusLevel, masters: mastersBlock != null, radZuerst, ohneVo2max: fundament.steuerung.ohneUeberSchwelle })
 }
 
 ${(() => {
@@ -3876,7 +3943,8 @@ ${(() => {
   // 3.2: die Ankuendigung haengt am TEST-Takt, nicht mehr an der Deloadwoche.
   // Fuer einen Amateur lagen die beiden bisher zwoelf Wochen auseinander — er
   // haette den Test im Plan bekommen und nie die Ankuendigung dazu.
-  const test = testLage(profile.level, profile.memberSince, today);
+  const testTakt = testTaktFuer(profile.level, fundament.steuerung);
+  const test = testLage(testTakt.level, profile.memberSince, today, { intervallWochen: testTakt.intervallWochen });
   const gestern = shiftIsoDate(today, -1);
   const taperPhaseGestern: TaperPhase = naechsterWettkampf
     ? computeTaper(
@@ -3908,8 +3976,8 @@ ${(() => {
       // gestern noch nicht. Braucht kein neues Feld und kann deshalb nicht
       // steckenbleiben — beides wird aus memberSince gerechnet.
       deloadBeginntHeute:
-        zyklusLage(profile.memberSince, today, profile.level).testwoche &&
-        !zyklusLage(profile.memberSince, gestern, profile.level).testwoche,
+        zyklusLage(profile.memberSince, today, zyklusLevel).testwoche &&
+        !zyklusLage(profile.memberSince, gestern, zyklusLevel).testwoche,
     }),
   );
 })()}

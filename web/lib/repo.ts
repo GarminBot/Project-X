@@ -38,7 +38,8 @@ import {
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
 import { ohneDokumentVerweise } from "./internesWissen";
-import type { GarminRunde, MorgenCheck, MxMessung } from "@/db/schema";
+import type { FundamentEintrag, GarminRunde, GarminZonenMinuten, MorgenCheck, MxMessung } from "@/db/schema";
+import type { ReizDatenZeile } from "./reiz";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
 import { loeseEssenHinweise, type EssenHinweise } from "./essensvorschlag";
@@ -158,6 +159,8 @@ export type AthleteProfile = {
   setupSchritt: string | null;
   /** Abschluss der Einrichtung — Anker der Probezeit und Grenze fuer Post-Workout-Nachrichten. */
   setupCompletedAt: Date | null;
+  /** Die Fundamentphase (lib/fundament.ts) — der aktuelle oder zuletzt beendete Eintrag. null = nie einer. */
+  fundament: FundamentEintrag | null;
   /** RF-12: Beginn der laufenden REDs-Verdachts-Episode (lib/koerperkomposition.ts). */
   redsVerdachtSeit: Date | null;
   /** RF-12: von der Athletin gemeldete aerztliche Klaerung — hebt die Ausblendung auf. */
@@ -301,6 +304,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     coachIntroCompleted: profile.coachIntroCompleted,
     setupSchritt: profile.setupSchritt ?? null,
     setupCompletedAt: profile.setupCompletedAt ?? null,
+    fundament: profile.fundament ?? null,
     redsVerdachtSeit: profile.redsVerdachtSeit ?? null,
     koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
     probezeitFreiDauerhaft: profile.probezeitFreiDauerhaft ?? false,
@@ -435,6 +439,8 @@ export async function updateAthleteProfile(
     setupCompletedAt: Date | null;
     /** RF-12: aerztliche Klaerung des Energie-Verdachts — setzt die Athletin selbst (update_athlete_settings). */
     koerperkompositionGeklaertAm: Date | null;
+    /** Die Fundamentphase (lib/fundament.ts): Einrichtung, Werkzeug und Planpflege schreiben sie hier. */
+    fundament: FundamentEintrag | null;
   }>,
 ) {
   // ── EIN ZEITSTEMPEL FUER PLAN-RELEVANTE AENDERUNGEN ──────────────────────
@@ -469,7 +475,8 @@ export async function updateAthleteProfile(
   // auf die internen Grundlagen (lib/internesWissen.ts). Hier, weil das der
   // einzige Schreibweg ist — Planung, Werkzeug und Tagesbedarf laufen durch.
   patch = profilTexteIntern(patch);
-  const PLAN_RELEVANT = ["sport", "level", "secondarySports", "weeklyGoalHours", "goal", "trainingApproach"] as const;
+  // Die Fundamentphase gehoert dazu: ihr Beginn und ihr Ende aendern Zyklus, Qualitaet und Test.
+  const PLAN_RELEVANT = ["sport", "level", "secondarySports", "weeklyGoalHours", "goal", "trainingApproach", "fundament"] as const;
   // `undefined` zaehlt nicht: Drizzle laesst solche Felder beim Schreiben weg,
   // es kann sich also nichts aendern.
   const kandidaten = PLAN_RELEVANT.filter((f) => f in patch && patch[f] !== undefined);
@@ -486,6 +493,7 @@ export async function updateAthleteProfile(
         goal: athleteProfiles.goal,
         trainingApproach: athleteProfiles.trainingApproach,
         trainingSkeleton: athleteProfiles.trainingSkeleton,
+        fundament: athleteProfiles.fundament,
       })
       .from(athleteProfiles)
       .where(eq(athleteProfiles.userId, userId))
@@ -3655,6 +3663,8 @@ export async function setPlannedWorkout(
     slot?: string | null;
     /** Geplante Dauer in Minuten. */
     durationMin?: number | null;
+    /** Echte Arbeitszeit im Zielband (nur hit/schwelle, lib/reiz.ts). */
+    arbeitMin?: number | null;
     /**
      * Startzeit in Ortszeit, "HH:MM". null loescht sie, undefined laesst sie
      * stehen — der Unterschied zaehlt: ein Aufruf, der die Uhrzeit gar nicht
@@ -3734,6 +3744,7 @@ export async function setPlannedWorkout(
         slot: existing.slot,
         sessionTyp: values.sessionTyp ?? null,
         durationMin: values.durationMin ?? null,
+        arbeitMin: values.arbeitMin ?? null,
         // undefined = nicht erwaehnt, also stehen lassen.
         ...(values.startTime === undefined ? {} : { startTime: values.startTime }),
         // Herkunft mitziehen: /plan zeigt sie als "Eigener Phasenplan aus …".
@@ -3797,6 +3808,7 @@ export async function setPlannedWorkout(
       slot,
       sessionTyp: values.sessionTyp ?? null,
       durationMin: values.durationMin ?? null,
+      arbeitMin: values.arbeitMin ?? null,
       startTime: values.startTime ?? null,
       // Vorgabe bleibt der bisherige Text — nur wer eine eigene Herkunft
       // mitgibt (etwa der rollende Lauf), ueberschreibt sie.
@@ -3860,6 +3872,8 @@ export async function replacePlannedWorkouts(
     /** Geplante Dauer in Minuten. Stand bisher nicht im Typ, wurde aber
         laengst uebergeben — das Insert reicht das ganze Objekt durch. */
     durationMin?: number | null;
+    /** Echte Arbeitszeit im Zielband (nur hit/schwelle, lib/reiz.ts). */
+    arbeitMin?: number | null;
     /** Startzeit "HH:MM", null wenn nur der Tagesabschnitt feststeht. */
     startTime?: string | null;
   }[],
@@ -4104,50 +4118,116 @@ export async function getPastPlannedWorkouts(userId: string, fromIso: string, to
 }
 
 /**
- * Sekunden je Pace-Zone aus den Runden, je Einheit — in der DATENBANK summiert.
+ * Die Zahlen fuer "war das ein Reiz?" (lib/reiz.ts), je Einheit — in der DATENBANK
+ * summiert.
  *
- * Fuer die Reiz-Bilanz (lib/reizBilanz.ts). getActivities laedt die Runden nur
- * fuer die DETAIL_ZEILEN neuesten Zeilen, weil sie die Haelfte des Details
- * ausmachen (Egress, siehe dort). Die Bilanz braucht aber JEDEN Lauf der letzten
- * 84 Tage: aus der schlanken Liste gerechnet, zaehlte ein aelterer Intervall-Lauf
- * als locker. Hier kommen statt der Runden sieben Zahlen je Einheit zurueck.
+ * getActivities laedt die Runden nur fuer die DETAIL_ZEILEN neuesten Zeilen, weil
+ * sie die Haelfte des Details ausmachen (Egress, siehe dort). Reiz-Bilanz, Waechter
+ * und Fundamentphase brauchen aber JEDE Einheit der letzten zwoelf Wochen: aus der
+ * schlanken Liste gerechnet, zaehlte ein aelterer Intervall-Lauf als locker. Hier
+ * kommen statt der Runden ein paar Zahlen je Einheit zurueck — die Runden selbst
+ * nur fuer lange Einheiten (ab RUNDEN_AB_MIN, fuer die Entkopplung).
  *
- * Die Zonengrenzen kommen als Parameter (PACE_FAKTOR aus lib/uhr/zielUmrechnung.ts),
- * und gerechnet wird wie paceZone(): Pace geteilt durch Schwellenpace gegen den
- * Faktor. Eine Runde ohne Sekunden oder ohne Pace zaehlt nicht — wie in
- * lib/paceZonen.ts. Tabelle und Spalten sind ausgeschrieben: ein ${spalte} in
+ * Gerechnet wird wie in lib/paceZonen.ts (Pace / Schwellenpace gegen PACE_FAKTOR)
+ * und gegen den Schwellenpuls (PCT_LTHR z3/z4: an der Schwelle 94-99 %, darueber
+ * ab 99 %), je fuer Lauf und Rad, weil die Sportart einer Zeile erst in TS
+ * (classifySport) feststeht. Ersetzt getRundenZonenSeit (11.11.2026): eine Abfrage
+ * statt zwei. Tabelle und Spalten sind ausgeschrieben — eine eingesetzte Spalte in
  * rohem SQL rendert Drizzle ohne Tabellennamen.
  */
-export async function getRundenZonenSeit(
+/** Der Tag der ersten aufgezeichneten Einheit ueberhaupt — reicht die Aufzeichnung ueber ein Fenster zurueck? (lib/reiz.ts reizVerlauf) */
+export async function getErsteEinheitDatum(userId: string): Promise<string | null> {
+  const [z] = await db
+    .select({ erste: sql<string | null>`min(${activitiesTable.date})` })
+    .from(activitiesTable)
+    .where(and(eq(activitiesTable.userId, userId), gt(activitiesTable.durationMin, 0)));
+  return z?.erste ?? null;
+}
+
+const RUNDEN_AB_MIN = 60;
+export async function getReizDatenSeit(
   userId: string,
   abIso: string,
-  schwellenpace: number,
-  faktor: { z1: number; z2: number; z3: number; z4: number },
-): Promise<{ id: string; gedecktSek: number; zonenSek: number[] }[]> {
+  p: {
+    schwellenpace: number | null;
+    faktor: { z1: number; z2: number; z3: number; z4: number };
+    lthrLauf: number | null;
+    lthrRad: number | null;
+    /** PCT_LTHR.z3 und .z4 — an der Schwelle ab, darueber ab. */
+    puls: { an: number; ueber: number };
+  },
+): Promise<ReizDatenZeile[]> {
+  const sp = p.schwellenpace ?? 0;
+  const ll = p.lthrLauf ?? 0;
+  const lr = p.lthrRad ?? 0;
   const r = await db.execute(sql`
-    select a.id as id,
-      coalesce(sum(x.sek), 0)::float8 as gedeckt,
-      coalesce(sum(x.sek) filter (where x.pace / ${schwellenpace}::float8 >= ${faktor.z1}::float8), 0)::float8 as z1,
-      coalesce(sum(x.sek) filter (where x.pace / ${schwellenpace}::float8 < ${faktor.z1}::float8 and x.pace / ${schwellenpace}::float8 >= ${faktor.z2}::float8), 0)::float8 as z2,
-      coalesce(sum(x.sek) filter (where x.pace / ${schwellenpace}::float8 < ${faktor.z2}::float8 and x.pace / ${schwellenpace}::float8 >= ${faktor.z3}::float8), 0)::float8 as z3,
-      coalesce(sum(x.sek) filter (where x.pace / ${schwellenpace}::float8 < ${faktor.z3}::float8 and x.pace / ${schwellenpace}::float8 >= ${faktor.z4}::float8), 0)::float8 as z4,
-      coalesce(sum(x.sek) filter (where x.pace / ${schwellenpace}::float8 < ${faktor.z4}::float8), 0)::float8 as z5
+    select a.id as id, a.date as date, a.type as type, a.title as title, a.duration_min as dauer,
+      a.distance_km as km, a.avg_hr as hr, a.avg_pace_min_per_km as pace, a.avg_watts as watt,
+      a.normalized_watts as np, a.elevation_gain_m as hm,
+      case when jsonb_typeof(a.garmin_detail->'trainingseffektAnaerob') = 'number' then (a.garmin_detail->>'trainingseffektAnaerob')::float8 end as te,
+      case when jsonb_typeof(a.garmin_detail->'leistungsZonenMinuten') = 'array' then a.garmin_detail->'leistungsZonenMinuten' end as lz,
+      case when jsonb_typeof(a.garmin_detail->'zonenMinuten') = 'array' then a.garmin_detail->'zonenMinuten' end as pz,
+      case when a.duration_min >= ${RUNDEN_AB_MIN} and jsonb_typeof(a.garmin_detail->'runden') = 'array' then a.garmin_detail->'runden' end as runden,
+      x.pace_gedeckt, x.z1, x.z2, x.z3, x.z4, x.z5, x.puls_gedeckt, x.ll_an, x.ll_ueber, x.lr_an, x.lr_ueber
     from activities a
-    cross join lateral (
-      select (e->>'sekunden')::float8 as sek, (e->>'paceMinProKm')::float8 as pace
-      from jsonb_array_elements(
-        case when jsonb_typeof(a.garmin_detail->'runden') = 'array' then a.garmin_detail->'runden' else '[]'::jsonb end
-      ) e
-      where jsonb_typeof(e->'sekunden') = 'number' and jsonb_typeof(e->'paceMinProKm') = 'number'
-    ) x
-    where a.user_id = ${userId} and a.date >= ${abIso} and x.sek > 0 and x.pace > 0
-    group by a.id
+    left join lateral (
+      select
+        coalesce(sum(r.sek) filter (where r.pace > 0), 0)::float8 as pace_gedeckt,
+        coalesce(sum(r.sek) filter (where ${sp}::float8 > 0 and r.pace > 0 and r.pace / ${sp}::float8 >= ${p.faktor.z1}::float8), 0)::float8 as z1,
+        coalesce(sum(r.sek) filter (where ${sp}::float8 > 0 and r.pace > 0 and r.pace / ${sp}::float8 < ${p.faktor.z1}::float8 and r.pace / ${sp}::float8 >= ${p.faktor.z2}::float8), 0)::float8 as z2,
+        coalesce(sum(r.sek) filter (where ${sp}::float8 > 0 and r.pace > 0 and r.pace / ${sp}::float8 < ${p.faktor.z2}::float8 and r.pace / ${sp}::float8 >= ${p.faktor.z3}::float8), 0)::float8 as z3,
+        coalesce(sum(r.sek) filter (where ${sp}::float8 > 0 and r.pace > 0 and r.pace / ${sp}::float8 < ${p.faktor.z3}::float8 and r.pace / ${sp}::float8 >= ${p.faktor.z4}::float8), 0)::float8 as z4,
+        coalesce(sum(r.sek) filter (where ${sp}::float8 > 0 and r.pace > 0 and r.pace / ${sp}::float8 < ${p.faktor.z4}::float8), 0)::float8 as z5,
+        coalesce(sum(r.sek) filter (where r.puls > 0), 0)::float8 as puls_gedeckt,
+        coalesce(sum(r.sek) filter (where ${ll}::float8 > 0 and r.puls > 0 and r.puls / ${ll}::float8 >= ${p.puls.an}::float8 and r.puls / ${ll}::float8 < ${p.puls.ueber}::float8), 0)::float8 as ll_an,
+        coalesce(sum(r.sek) filter (where ${ll}::float8 > 0 and r.puls > 0 and r.puls / ${ll}::float8 >= ${p.puls.ueber}::float8), 0)::float8 as ll_ueber,
+        coalesce(sum(r.sek) filter (where ${lr}::float8 > 0 and r.puls > 0 and r.puls / ${lr}::float8 >= ${p.puls.an}::float8 and r.puls / ${lr}::float8 < ${p.puls.ueber}::float8), 0)::float8 as lr_an,
+        coalesce(sum(r.sek) filter (where ${lr}::float8 > 0 and r.puls > 0 and r.puls / ${lr}::float8 >= ${p.puls.ueber}::float8), 0)::float8 as lr_ueber
+      from (
+        select (e->>'sekunden')::float8 as sek,
+          case when jsonb_typeof(e->'paceMinProKm') = 'number' then (e->>'paceMinProKm')::float8 end as pace,
+          case when jsonb_typeof(e->'puls') = 'number' then (e->>'puls')::float8 end as puls
+        from jsonb_array_elements(
+          case when jsonb_typeof(a.garmin_detail->'runden') = 'array' then a.garmin_detail->'runden' else '[]'::jsonb end
+        ) e
+        where jsonb_typeof(e->'sekunden') = 'number' and (e->>'sekunden')::float8 > 0
+      ) r
+    ) x on true
+    where a.user_id = ${userId} and a.date >= ${abIso}
+    order by a.date
   `);
-  return ((r.rows ?? []) as Record<string, unknown>[]).map((z) => ({
-    id: String(z.id),
-    gedecktSek: Number(z.gedeckt),
-    zonenSek: [Number(z.z1), Number(z.z2), Number(z.z3), Number(z.z4), Number(z.z5)],
-  }));
+  const zahl = (v: unknown): number | null => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+  return ((r.rows ?? []) as Record<string, unknown>[]).map((z) => {
+    const paceGedeckt = zahl(z.pace_gedeckt) ?? 0;
+    const pulsGedeckt = zahl(z.puls_gedeckt) ?? 0;
+    return {
+      id: String(z.id),
+      date: String(z.date),
+      type: String(z.type ?? ""),
+      title: String(z.title ?? ""),
+      durationMin: zahl(z.dauer) ?? 0,
+      distanceKm: zahl(z.km),
+      avgHr: zahl(z.hr),
+      avgPaceMinPerKm: zahl(z.pace),
+      avgWatts: zahl(z.watt),
+      normalizedWatts: zahl(z.np),
+      elevationGainM: zahl(z.hm),
+      trainingseffektAnaerob: zahl(z.te),
+      paceZonen:
+        sp > 0 && paceGedeckt > 0 ? { gedecktSek: paceGedeckt, zonenSek: [z.z1, z.z2, z.z3, z.z4, z.z5].map((v) => zahl(v) ?? 0) } : null,
+      pulsRunden:
+        pulsGedeckt > 0
+          ? {
+              gedecktSek: pulsGedeckt,
+              lauf: ll > 0 ? { an: zahl(z.ll_an) ?? 0, ueber: zahl(z.ll_ueber) ?? 0 } : null,
+              rad: lr > 0 ? { an: zahl(z.lr_an) ?? 0, ueber: zahl(z.lr_ueber) ?? 0 } : null,
+            }
+          : null,
+      leistungsZonen: Array.isArray(z.lz) ? (z.lz as GarminZonenMinuten[]) : null,
+      pulsZonen: Array.isArray(z.pz) ? (z.pz as GarminZonenMinuten[]) : null,
+      runden: Array.isArray(z.runden) ? (z.runden as GarminRunde[]) : null,
+    };
+  });
 }
 
 /**

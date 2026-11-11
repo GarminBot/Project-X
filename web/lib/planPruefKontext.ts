@@ -29,8 +29,9 @@ import { hartBudget, normalisiereSkelett, wettkampfDaten } from "./skeleton";
 import { reizFenster } from "./intensitaet";
 import { istBlockwoche, zyklusLage } from "./zyklus";
 import { disziplinDerEinheit } from "./sportreihe";
-import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
+import { shiftIsoDate, weekdayShortZurich, wochenMontag, zurichDayKey } from "./time";
 import { kraftImWiedereinstieg, wiedereinstiegAus, type Wiedereinstieg } from "./wiedereinstieg";
+import { fundamentKraftAnatomisch, fundamentSteuerungAus, type FundamentSteuerung } from "./fundament";
 import {
   KRAFT_MIN_JE_WOCHE,
   wendeRegelnAn,
@@ -40,7 +41,7 @@ import {
   type WochenSoll,
 } from "./wochenvertrag";
 import type { PruefKontext } from "./planSanity";
-import type { TrainingSkeleton } from "@/db/schema";
+import type { FundamentEintrag, TrainingSkeleton } from "@/db/schema";
 
 /** Wieviele Wochen ab dem Montag der laufenden Woche mit Ausnahmen belegt werden (Planfenster + Reserve). */
 const AUSNAHME_WOCHEN = 4;
@@ -158,6 +159,10 @@ export type PruefKontextEingabe = {
     birthYear: number | null | undefined;
     weeklyGoalHours: number | null | undefined;
     trainingSkeleton?: unknown;
+    /** Die Fundamentphase (lib/fundament.ts) — gespeichert im Profil. */
+    fundament?: FundamentEintrag | null;
+    /** Abschluss der Einrichtung — Beginn der Phase eines Einsteigers ohne Eintrag. */
+    setupCompletedAt?: Date | null;
   };
   races: Race[];
   heute: string;
@@ -165,7 +170,7 @@ export type PruefKontextEingabe = {
    * Die vergangenen Planzeilen (bis 21 Tage), wo der Aufrufer sie hat (/plan,
    * Nachtlauf). Der Chat laedt sie nicht: dort zaehlen die Aktivitaeten.
    */
-  vergangen?: (PlanZeileKurz & { durationMin?: number | null; pinned?: boolean | null })[];
+  vergangen?: (PlanZeileKurz & { durationMin?: number | null; arbeitMin?: number | null; pinned?: boolean | null })[];
   /** Die aufgezeichneten Einheiten — aus ihnen kommen die erledigten Krafttage. */
   aktivitaeten: { date: string; type: string; title?: string | null; durationMin: number }[];
   /**
@@ -201,11 +206,26 @@ export type PruefKontextErgebnis = {
   wenigerBegruendetAm: (datum: string) => boolean;
   /** Der gerechnete Wiedereinstieg (lib/wiedereinstieg.ts) — fuer Aufrufer, die ihn brauchen, ohne ihn ein zweites Mal zu rechnen. */
   wiedereinstieg: Wiedereinstieg;
+  /** Was eine laufende Fundamentphase fuer die Planung bedeutet (lib/fundament.ts). */
+  fundament: FundamentSteuerung;
 };
 
 export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis {
   const { profile, races, heute } = a;
-  const level = profile.level;
+  // ── DIE FUNDAMENTPHASE (lib/fundament.ts, R-86) ─────────────────────────
+  //
+  // Waehrend sie laeuft, gelten Zyklus, Test und Masters-Pflicht wie fuer einen
+  // Einsteiger (kein Blockzyklus, lineare Steigerung, kein VO2max-Pflichtreiz), beim
+  // Wiedereinstieg dazu genau eine Schwelleneinheit je Woche. Dieselbe Funktion lesen
+  // Neuaufbau, Nachtlauf, /plan und Chat — die Leistungsklasse bleibt das Level des
+  // Profils (ein Wiedereinsteiger ist Amateur).
+  const fundament = fundamentSteuerungAus({
+    eintrag: profile.fundament ?? null,
+    level: profile.level,
+    setupAm: profile.setupCompletedAt ? zurichDayKey(profile.setupCompletedAt) : null,
+    heute,
+  });
+  const level = fundament.zyklusLevel;
   const skelett: TrainingSkeleton | null = normalisiereSkelett(profile.trainingSkeleton);
   const alter = a.alter ?? alterAus(profile.birthYear);
   // Der Wiedereinstieg, gerechnet aus den Trainingstagen: er macht die ersten zwei
@@ -216,7 +236,16 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     heute,
   );
   const lage =
-    a.kraftLage ?? kraftLageAus({ level, memberSince: profile.memberSince, races, today: heute, wiedereinstieg: kraftImWiedereinstieg(wieder) });
+    a.kraftLage ??
+    kraftLageAus({
+      // Die Kraft richtet sich nach der Leistungsklasse; die ersten Wochen eines langen
+      // Wiedereinstiegs sind wie beim kurzen die anatomische Anpassung (leichte Lasten).
+      level: profile.level,
+      memberSince: profile.memberSince,
+      races,
+      today: heute,
+      wiedereinstieg: kraftImWiedereinstieg(wieder) || fundamentKraftAnatomisch(fundament, heute),
+    });
   const sport = profile.sport ?? null;
   const rahmen = mastersRahmen({ alter, sport, level, wochenstunden: profile.weeklyGoalHours });
   const ausnahmen = ausnahmenAus({
@@ -225,7 +254,11 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     races,
     heute,
     krank: a.krank === true,
-    wiedereinstiegBis: a.wiedereinstiegBis !== undefined ? a.wiedereinstiegBis : wieder.ohneIntensitaetBis,
+    // Der kurze und der lange Wiedereinstieg: es gilt das Strengere, also der spaetere Tag.
+    wiedereinstiegBis:
+      a.wiedereinstiegBis !== undefined
+        ? a.wiedereinstiegBis
+        : [wieder.ohneIntensitaetBis, fundament.ohneIntensitaetBis].filter((d): d is string => d != null).sort().at(-1) ?? null,
   });
   const kraft = kraftSollFuer(sport, lage.phase);
 
@@ -234,14 +267,19 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     const vorBeitritt = profile.memberSince != null && sonntag < profile.memberSince.toISOString().slice(0, 10);
     const basis: WochenSoll = {
       kraft: vorBeitritt ? null : kraft,
-      qualitaet: profile.memberSince
-        ? reizFenster(profile.weeklyGoalHours, level, hartBudget(istBlockwoche(profile.memberSince, montag, level)), {
-            // R-83, 1.3 Punkt 2: "Ceiling 1-2/Woche" gilt ausserhalb der Blockwoche. Das
-            // Zyklus-Budget (1 je LIT-Woche) ist KEIN Gegenargument — fuer einen Masters-
-            // Athleten sind zwei harte Tage mit 72 h Abstand ausdruecklich erlaubt.
-            hartTageMax: rahmen ? HARTE_TAGE_MAX : undefined,
-          })
-        : null,
+      qualitaet:
+        // Wiedereinstieg nach langer Pause: GENAU eine Schwelleneinheit je Woche (11.4) —
+        // nicht weniger (sonst endet die Phase nie: Kriterium 3), nicht mehr.
+        fundament.schwelleJeWoche != null
+          ? { min: fundament.schwelleJeWoche, max: fundament.schwelleJeWoche }
+          : profile.memberSince
+            ? reizFenster(profile.weeklyGoalHours, level, hartBudget(istBlockwoche(profile.memberSince, montag, level)), {
+                // R-83, 1.3 Punkt 2: "Ceiling 1-2/Woche" gilt ausserhalb der Blockwoche. Das
+                // Zyklus-Budget (1 je LIT-Woche) ist KEIN Gegenargument — fuer einen Masters-
+                // Athleten sind zwei harte Tage mit 72 h Abstand ausdruecklich erlaubt.
+                hartTageMax: rahmen ? HARTE_TAGE_MAX : undefined,
+              })
+            : null,
       ausnahmen: ausnahmen.filter((x) => x.von <= sonntag && x.bis >= montag),
     };
     return wendeRegelnAn(basis, skelett?.wochenregeln, montag, sonntag);
@@ -286,7 +324,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     skelett,
     sport: sport ?? undefined,
     kraftphase: lage.phase,
-    plyo: plyoRahmen({ level, alter }),
+    plyo: plyoRahmen({ level: profile.level, alter }),
     masters: mastersPruefKontext({
       alter,
       sport,
@@ -297,6 +335,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       heute,
     }),
     varianten: { level },
+    fundament: fundament.laeuft ? { art: fundament.art!, ohneUeberSchwelle: fundament.ohneUeberSchwelle } : null,
     wettkampfDaten: wettkampfDaten(races),
     // Nur noch fuer die uebrigen Wochenvergleiche (Kontinuitaet, Hyrox, Masters,
     // Varianten, Sprache) — aus Struktur, nie aus dem Label.
@@ -304,7 +343,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     vorwoche: a.vergangen
       ? vergangen
           .filter((w) => w.date >= shiftIsoDate(heute, -7))
-          .map((w) => ({ date: w.date, durationMin: w.durationMin, sessionTyp: w.sessionTyp, title: w.title, detail: w.detail, pinned: w.pinned, outcome: w.outcome }))
+          .map((w) => ({ date: w.date, durationMin: w.durationMin, arbeitMin: w.arbeitMin, sessionTyp: w.sessionTyp, title: w.title, detail: w.detail, pinned: w.pinned, outcome: w.outcome }))
       : undefined,
     wochen: {
       soll,
@@ -317,5 +356,5 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       geschuetzt: (z) => ankerTage.has(weekdayShortZurich(z.date)),
     },
   };
-  return { kontext, soll, ausnahmen, wenigerBegruendetAm, wiedereinstieg: wieder };
+  return { kontext, soll, ausnahmen, wenigerBegruendetAm, wiedereinstieg: wieder, fundament };
 }

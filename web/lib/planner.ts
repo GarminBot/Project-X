@@ -38,6 +38,8 @@ export type PlanDay = {
   herkunft?: string;
   /** Geplante Dauer in Minuten. 0 = Ruhetag, null = nicht angegeben. */
   durationMin?: number | null;
+  /** Echte Arbeitszeit einer harten Einheit im Zielband (lib/reiz.ts). null = nicht angegeben. */
+  arbeitMin?: number | null;
   /**
    * Trainingsart, wie sie im watchPlan steht (running, cycling, strength …).
    *

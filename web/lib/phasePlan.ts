@@ -16,6 +16,7 @@ import { frameworkDocFuerPlanung } from "./frameworkDoc";
 import { INTERNE_GRUNDLAGEN_KURZ } from "./internesWissen";
 import { leseVerbrauch } from "./pricing";
 import { SESSION_TYPEN, type SessionTyp } from "./gating";
+import { ARBEIT_MIN_REGEL, ARBEIT_MIN_SCHEMA } from "./reiz";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA_NULLABLE } from "./watchStepSchema";
 
 export type ExtractedWorkout = {
@@ -26,6 +27,8 @@ export type ExtractedWorkout = {
   detail: string;
   /** Geplante Dauer in Minuten. 0 = Ruhetag. */
   durationMin?: number;
+  /** Echte Arbeitszeit im Zielband, nur hit/schwelle (lib/reiz.ts). Sonst null. */
+  arbeitMin?: number | null;
   startTime?: string | null;
   // Watch-Push (lib/garminWorkouts.ts): der Coach entscheidet PRO EINHEIT,
   // ob sie aufs Handgelenk gehört — nie pauschal. Ein fest verankertes
@@ -116,6 +119,7 @@ export const PLAN_SCHEMA = {
             description:
               "Geplante Dauer in MINUTEN, inklusive Ein- und Auslaufen. Bei einem Ruhetag 0. Die Zahl steht ohnehin im detail — hier gehoert sie zusaetzlich strukturiert hin, damit die Wochensumme gegen das Wochenbudget geprueft werden kann.",
           },
+          arbeitMin: ARBEIT_MIN_SCHEMA,
           // NUR die Entscheidung "gehört aufs Handgelenk?" plus die
           // Trainingsart — die eigentliche Schrittfolge entsteht erst beim
           // Push (lib/watchStepGen.ts). Sie machte gemessen 48-68 % des
@@ -147,7 +151,7 @@ export const PLAN_SCHEMA = {
               "Trainingstyp dieser Einheit. z1z2 = lockere Grundlage/Regeneration, schwelle = Tempo/Schwelle, hit = Intervalle/VO2max, kraft = Krafttraining, wettkampf = Wettkampf, ruhe = Ruhetag, fix = fest verankerter externer Termin (Vereins-/Mannschaftstraining). Er steuert, wie stark die Einheit bei schlechten Erholungswerten zurueckgenommen werden darf — locker praktisch nie, Intervalle am ehesten.",
           },
         },
-        required: ["date", "title", "detail", "durationMin", "watchEligible", "watchSport", "slot", "startTime", "sessionTyp"],
+        required: ["date", "title", "detail", "durationMin", "arbeitMin", "watchEligible", "watchSport", "slot", "startTime", "sessionTyp"],
         additionalProperties: false,
       },
     },
@@ -255,6 +259,7 @@ Regeln:
 - RUHETAGE GEHOEREN IN DEN PLAN, sichtbar als eigener Eintrag mit title "Ruhetag" und sessionTyp "ruhe". Mindestens EIN echter Ruhetag pro Woche (ausser das Wochenskelett sagt ausdruecklich etwas anderes), und nach einem Wettkampf oder einer sehr harten Einheit ein weiterer. Ein Plan, der 14 Tage am Stueck trainiert, ist kein Plan — an einem echten Konto standen 23 Trainingstage in Folge. Der Athlet muss den freien Tag SEHEN, sonst haelt er ihn fuer vergessen.
 - WETTKAMPFTAGE: steht im Kontext an einem Datum ein Wettkampf (auch ein Mannschaftsspiel), plane an diesem Tag KEINE zusaetzliche Einheit — der Wettkampf IST die Belastung. Der Tag danach ist locker oder frei.
 - STARTZEIT: setze startTime NUR, wenn die Uhrzeit wirklich feststeht (fixer Vereinstermin, Wettkampf, ausdrueckliche Abmachung). Steht sie im Text ("Fester Vereinstermin 19:30-21:00 Uhr"), gehoert sie zusaetzlich in startTime — sonst landet die Einheit auf der Tagesachse in der Mitte ihres Tagesabschnitts statt an ihrer Stunde. Bei allem anderen null.
+- ${ARBEIT_MIN_REGEL}
 - DAUER: jede Einheit braucht durationMin in Minuten (Ruhetag 0). Die Summe der Woche muss zum Wochenbudget im Athletenkontext passen — hoechstens 15 % darueber. Steht dort "offen", waehlst du das Volumen selbst und bleibst bei +10 % gegenueber der Vorwoche.
 - Setze die Periodisierung, die Sport-Cocktails der Sportart, das Zonenmodell, die Tapering-Regeln und die adaptive Steuerung aus dem Dokument oben KONKRET um — nicht sinngemaess, sondern mit den dortigen Umfaengen, Intensitaeten und Verhaeltnissen.
 - Nennt der Kontext feste, wiederkehrende Termine (z.B. "Dienstag und Donnerstag Vereinstraining") oder explizite Anweisungen, uebernimm sie exakt an den passenden Wochentagen — das hat Vorrang vor allem anderen.

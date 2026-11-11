@@ -181,7 +181,8 @@ test("Plan-Werkzeug: oberhalb des Halses warnt nur bei harten Einheiten", async 
   const id = await konto();
   await executeHealthLogTool(id, { action: "add", symptome: [{ name: "Halsschmerzen" }] });
   const hart = await executePlanEditTool(id, {
-    operations: [{ action: "set", date: MORGEN, title: "Intervalle 6x3 Min", detail: "6x3 Min hart", durationMin: 50, sessionTyp: "hit" }],
+    // arbeitMin: seit dem 11.11.2026 Pflicht fuer eine harte Einheit (6x3 Min = 18).
+    operations: [{ action: "set", date: MORGEN, title: "Intervalle 6x3 Min", detail: "6x3 Min hart", durationMin: 50, arbeitMin: 18, sessionTyp: "hit" }],
   });
   assert.match(hart, /ACHTUNG, Erkaeltungszeichen oberhalb des Halses/, hart);
   const locker = await executePlanEditTool(id, {

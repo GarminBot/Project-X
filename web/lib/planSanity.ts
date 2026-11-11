@@ -37,6 +37,8 @@ import type { Band, TrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeTonalitaet, SCHWELLE_HINWEIS, SCHWELLE_WARNUNG, type TonTag } from "./tonalitaet";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { istMxEinheit } from "./mx";
+import { planDosis } from "./reiz";
+
 import type { Level, Sport } from "./framework";
 import { litVarianteAus, vo2maxVarianteAus } from "./sessionVarianten";
 import { ARM_PUMP_PRO_WOCHE, istArmPumpBaustein } from "./armPump";
@@ -55,6 +57,9 @@ import {
 } from "./masters";
 import { wochenSeit } from "./zyklus";
 import { qualitaetBefund, istKraftZeile, kraftBefund, wochenBilanzen, type SollFuerWoche, type WochenBilanz, type WochenZeile } from "./wochenvertrag";
+
+/** "Mo 16.11." — fuer die Texte an den Athleten. */
+const kurzDatumSanity = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
@@ -97,6 +102,8 @@ export type PruefbarerTag = {
   title: string;
   detail: string;
   durationMin?: number | null;
+  /** Echte Arbeitszeit einer harten Einheit im Zielband (lib/reiz.ts) — daran haengt, ob sie als Reiz zaehlt. */
+  arbeitMin?: number | null;
   sessionTyp?: string | null;
   /** planned_workouts.outcome — "ausgefallen" zaehlt nicht als Einheit (Wochenvertrag). */
   outcome?: string | null;
@@ -275,10 +282,16 @@ const abweichung = (soll: number, ist: number) => Math.abs(soll - ist) / ist;
 export type PruefKontext = {
   /** Fuer Check 3: die bestaetigte Struktur (R-35). */
   skelett?: TrainingSkeleton | null;
+  /**
+   * Eine laufende Fundamentphase (lib/fundament.ts). Beim Wiedereinstieg gibt es
+   * keine Formate ueber der Schwelle (11.4) — eine "hit"-Zeile ist dann ein Befund.
+   */
+  fundament?: { art: "einsteiger" | "wiedereinstieg"; ohneUeberSchwelle: boolean } | null;
   /** Fuer Check 4: die Woche VOR dem Planungsfenster, aus planned_workouts. */
   vorwoche?: {
     date: string;
     durationMin?: number | null;
+    arbeitMin?: number | null;
     sessionTyp?: string | null;
     /** Nur fuer Check 5 (Tonalitaet, Abschnitt 7) — die Kontinuitaets-Pruefung
      * rechnet mit Minuten und braucht den Text nicht. */
@@ -364,6 +377,7 @@ export function pruefePlan(
   befunde.push(...pruefeMasters(plan, ctx));
   befunde.push(...pruefeVarianten(plan, ctx));
   befunde.push(...pruefeArmPump(plan, ctx, bilanzen));
+  befunde.push(...pruefeFundament(plan, ctx));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -720,7 +734,7 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
   const imPlan = new Set(plan.map((t) => t.date));
   const vergangen = (ctx.vorwoche ?? [])
     .filter((v) => v.date >= montag && !imPlan.has(v.date))
-    .map((v) => ({ date: v.date, title: v.title ?? "", detail: v.detail ?? "", sessionTyp: v.sessionTyp, durationMin: v.durationMin, pinned: v.pinned, outcome: v.outcome }));
+    .map((v) => ({ date: v.date, title: v.title ?? "", detail: v.detail ?? "", sessionTyp: v.sessionTyp, durationMin: v.durationMin, arbeitMin: v.arbeitMin, pinned: v.pinned, outcome: v.outcome }));
   return wochenBilanzen({
     zeilen: [...vergangen, ...plan.filter((t) => t.date >= montag)],
     heute: w.heute,
@@ -771,6 +785,29 @@ const QUALITAETSREIZ = QUALITAET_SESSION_TYPEN;
  * nachgestellt, 28 falsch). Jetzt hat jede Woche ihr eigenes Soll (Blockwoche,
  * Deload und Testwoche wechseln), und die zweite Woche wird mitgeprueft.
  */
+/**
+ * R-86 / 11.4: waehrend eines langen Wiedereinstiegs gibt es KEINE Formate ueber der
+ * Schwelle — die Qualitaet ist genau eine Schwelleneinheit je Woche (die Zahl prueft
+ * der Wochenvertrag). Eine "hit"-Zeile ab heute ist deshalb eine Warnung. Beim
+ * Einsteiger gelten die Einsteiger-Formen (Steigerungen, moderate Tempo-Einheit);
+ * dort prueft das hier nichts zusaetzlich.
+ */
+function pruefeFundament(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  if (!ctx.fundament?.ohneUeberSchwelle) return [];
+  const heute = ctx.wochen?.heute ?? "";
+  return plan
+    .filter((t) => t.date >= heute && t.sessionTyp === "hit" && !istMxEinheit(t.title, t.detail))
+    .map((t) => ({
+      datum: t.date,
+      art: "intensitaet" as const,
+      stufe: "warnung" as const,
+      text:
+        `${t.date} "${t.title}": Format ueber der Schwelle (hit) waehrend der Fundamentphase (Wiedereinstieg, R-86). ` +
+        `Bis zum Ende der Phase gibt es genau EINE Schwelleneinheit je Woche und nichts darueber — mach daraus eine Schwelleneinheit.`,
+      athletenText: `Am ${kurzDatumSanity(t.date)} steht eine Einheit über der Schwelle. In deinem Wiedereinstieg ist pro Woche eine Schwelleneinheit vorgesehen, noch nichts darüber — sag es dem Coach im Chat, er passt sie an.`,
+    }));
+}
+
 function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[] {
   const heute = ctx.wochen?.heute ?? "";
   const befunde: Befund[] = [];
@@ -803,6 +840,26 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanze
     // R-51 sieht 1 vor" — also die Einladung, zu drei Moto-Tagen noch eine harte
     // Einheit dazuzuplanen. istMxEinheit erkennt sie zuverlaessig (46 von 46
     // Produktionstreffern), also entscheidet das hier der Code.
+    // R-84 Punkt 4: eine harte Einheit UNTER der Mindestdosis "faerbt" die Woche,
+    // fuellt sie aber nicht — sie zaehlt in `q.ist` nicht mit (lib/wochenvertrag.ts).
+    // Hier steht sie als eigener Befund, damit der Coach die Zahl nachbessert, statt
+    // sich ueber die fehlende Einheit zu wundern. Nur in Wochen ohne Ausnahme: im
+    // Deload und im Taper wird die Intensitaet bewusst nur kurz angetippt.
+    for (const t of tage) {
+      const d = t.date >= heute ? planDosis(t) : null;
+      if (!d || d.dosis !== "darunter" || istMxEinheit(t.title, t.detail)) continue;
+      const band = d.art === "vo2max" ? "ueber der Schwelle" : "an der Schwelle";
+      befunde.push({
+        datum: t.date,
+        art: "intensitaet",
+        stufe: "warnung",
+        text:
+          `${t.date} "${t.title}": ${d.arbeitMin} Min Arbeitszeit ${band} — unter der Mindestdosis von ${d.mindestMin} Min (R-84 Punkt 4). ` +
+          `Sie zaehlt NICHT als Reiz der Woche. Plane genug Arbeitszeit (z. B. drei Serien statt einer) oder fuehre sie als lockere Einheit mit Steigerungen (z1z2).`,
+        athletenText: `Die harte Einheit am ${kurzDatumSanity(t.date)} hat ${d.arbeitMin} Minuten im Zielband. Damit sie als Reiz zählt, braucht sie mindestens ${d.mindestMin} Minuten — sag es dem Coach im Chat, er passt sie an.`,
+      });
+    }
+
     const anzahl = q.ist;
     const mxAnteil = tage.filter((t) => istMxEinheit(t.title, t.detail)).length;
 

@@ -61,6 +61,8 @@ import { shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { Abschnitt, Kennzahlen, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
+import { fundamentHinweise } from "@/lib/fundament";
+import { waechterGemeldet } from "@/lib/fundamentWaechterStand";
 import Rueckblick, { type RueckblickZeile } from "@/components/plan/Rueckblick";
 import { tempoMitLabel } from "@/lib/analyticsShaping";
 import { nameFuerStil } from "@/lib/coachStil";
@@ -217,12 +219,23 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     krank,
     terminTage: aktiveTerminTage(gemeinsameTermine),
   });
+  // Die Fundamentphase (lib/fundament.ts): nur, was die Planpflege gespeichert hat —
+  // die Steuerung aus dem gemeinsamen Pruef-Kontext, der vermerkte Entscheid, der
+  // gemeldete Waechter. Keine eigene Lage auf der Seite.
+  const fundamentZeilen = fundamentHinweise({
+    steuerung: pruef.fundament,
+    eintrag: profile.fundament,
+    waechterGemeldet: await waechterGemeldet(user.sub),
+  });
+  const fundamentDringend = fundamentZeilen.filter((h) => h.dringend);
+  const fundamentInfo = fundamentZeilen.filter((h) => !h.dringend);
   const befunde = pruefePlan(
     [...plan, ...roughPlan].map((p) => ({
       date: p.date,
       title: p.title,
       detail: p.detail,
       durationMin: p.durationMin,
+      arbeitMin: p.arbeitMin,
       sessionTyp: p.sessionTyp,
       watchSport: p.watchSport,
       pinned: p.pinned,
@@ -355,8 +368,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   })();
 
 // Was den Plan in Frage stellt, steht sichtbar; der Rest klappt auf.
-  const dringend = standZeile.art === "fehler" || unvollstaendig || wochenBefunde.length > 0;
+  const dringend = standZeile.art === "fehler" || unvollstaendig || wochenBefunde.length > 0 || fundamentDringend.length > 0;
   const weitereHinweise =
+    fundamentInfo.length +
     (standZeile.art !== "ok" && standZeile.art !== "fehler" ? 1 : 0) +
     (refresh.needed && isCustom ? 1 : 0) +
     (uebrigeBefunde.length > 0 && !unvollstaendig ? 1 : 0) +
@@ -582,6 +596,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                       <Hinweis art="gefahr">{standZeile.text}</Hinweis>
                     ) : null}
                     {unvollstaendig ? <Befunde befunde={uebrigeBefunde} unvollstaendig /> : null}
+                    {fundamentDringend.map((h, i) => (
+                      <Hinweis key={`fundament-${i}`} art={h.art}>
+                        {h.text}
+                      </Hinweis>
+                    ))}
                     {wochenGruppen.map((g, i) => (
                       <Hinweis key={i} art="warnung">
                         {g[0].athletenText ?? ohneDokumentVerweise(g[0].text, { nackteAbschnitte: true })}
@@ -599,6 +618,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                           {weitereHinweise === 1 ? "Ein weiterer Hinweis" : `${weitereHinweise} weitere Hinweise`}
                         </summary>
                         <div className="mt-3 space-y-3">
+                          {fundamentInfo.map((h, i) => (
+                            <Hinweis key={`fundament-info-${i}`} art={h.art}>
+                              {h.text}
+                            </Hinweis>
+                          ))}
                           {standZeile.art !== "ok" && standZeile.art !== "fehler" ? (
                             <Hinweis art={standZeile.art === "warnung" ? "warnung" : "info"}>{standZeile.text}</Hinweis>
                           ) : null}

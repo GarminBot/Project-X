@@ -27,6 +27,7 @@
 // dasselbe lesen, ohne die Datenbank zu beruehren.
 
 import type { SkelettEintrag, TrainingSkeleton, Wochentag } from "@/db/schema";
+import { FUNDAMENT_PAUSE_WOCHEN } from "./fundamentGrenzen";
 import type { Level } from "./framework";
 import type { LevelEingaben } from "./levelRule";
 
@@ -173,6 +174,18 @@ export const ERFAHRUNG_JAHRE = [
   { id: "12", label: "Über 10 Jahre", jahre: 12 },
 ] as const;
 
+/**
+ * Steigt er gerade nach einer langen Pause wieder ein? Ab 12 Wochen beginnt mit der
+ * Einrichtung eine Fundamentphase der Art "wiedereinstieg" (lib/fundament.ts,
+ * Entscheid 2 vom 11.11.2026). Eine kuerzere Pause vor dem Konto sehen die Daten nicht.
+ */
+export const PAUSE_OPTIONEN = [
+  { id: "0", label: "Nein, ich trainiere durchgehend", wochen: 0 },
+  { id: "16", label: "Ja, nach 3 bis 6 Monaten", wochen: 16 },
+  { id: "39", label: "Ja, nach 6 bis 12 Monaten", wochen: 39 },
+  { id: "60", label: "Ja, nach mehr als einem Jahr", wochen: 60 },
+] as const;
+
 export const EINHEITEN_PRO_WOCHE = [
   { id: "1", label: "Eine oder weniger", wert: 1 },
   { id: "2", label: "Zwei", wert: 2 },
@@ -226,6 +239,9 @@ export function levelSatz(level: Level, e: LevelEingaben): string {
     if (e.longestKm != null && e.longestKm < 5) gruende.push("längere Strecken als 5 km sind noch neu für dich");
     const weil = gruende.length > 0 ? `, weil ${gruende.join(" und ")}` : "";
     return `Wir führen dich als Einsteiger${weil}. Das heisst: lineare Steigerung statt Blockzyklen, und Steuerung nach Gefühl statt nach Pace.`;
+  }
+  if (e.jahre != null && e.jahre >= 1 && (e.pauseWochen ?? 0) >= FUNDAMENT_PAUSE_WOCHEN) {
+    return `Wir führen dich als Amateur — ${e.jahre >= 10 ? "über 10" : e.jahre} Jahre Training zählen. Nach der Pause beginnst du mit einer Fundamentphase: zwei Wochen locker, dann eine Schwelleneinheit pro Woche und ein ruhiger Aufbau, bis du wieder sicher im Training stehst. Danach gilt das normale Training.`;
   }
   const belege: string[] = [];
   if (e.jahre != null && e.jahre >= 1) belege.push(e.jahre >= 10 ? "über 10 Jahre regelmässiges Training" : `${e.jahre} Jahre regelmässiges Training`);

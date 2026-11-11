@@ -36,6 +36,7 @@ import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 import { kraftBefund, kraftNetzInhalt, kraftNetzTag, type NetzKandidat } from "./wochenvertrag";
 import type { NormalisierbarerTag } from "./planNormalize";
 import type { Wiedereinstieg } from "./wiedereinstieg";
+import type { FundamentSteuerung } from "./fundament";
 
 type Geladen = Awaited<ReturnType<typeof ladeNetzKontext>>;
 
@@ -55,6 +56,7 @@ const alsPruefbar = (w: {
   title: string;
   detail?: string | null;
   durationMin?: number | null;
+  arbeitMin?: number | null;
   sessionTyp?: string | null;
   slot?: string | null;
   startTime?: string | null;
@@ -65,6 +67,7 @@ const alsPruefbar = (w: {
   title: w.title,
   detail: w.detail ?? "",
   durationMin: w.durationMin,
+  arbeitMin: w.arbeitMin,
   sessionTyp: w.sessionTyp,
   slot: w.slot,
   startTime: w.startTime,
@@ -104,7 +107,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
   vergangen: Parameters<typeof alsPruefbar>[0][],
   /** Die gemeinsamen Termine im Fenster, wie der Neuaufbau sie fuer die Normalisierung geladen hat. */
   termine: readonly GemeinsamerTermin[] = [],
-): Promise<{ zeilen: T[]; eingetragen: string[]; wiedereinstieg: Wiedereinstieg | null }> {
+): Promise<{ zeilen: T[]; eingetragen: string[]; wiedereinstieg: Wiedereinstieg | null; fundament: FundamentSteuerung | null }> {
   try {
     const g = await ladeNetzKontext(userId, heute);
     const pruef = baueWochenKontext({
@@ -132,12 +135,13 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
       zeilen = ersetzeZeile(zeilen, kand, inhalt);
       eingetragen.push(`${kand.datum} (${kand.modus})`);
     }
-    // Der gerechnete Wiedereinstieg geht mit zurueck: der Neuaufbau prueft damit das
-    // Phasen-Label, ohne die Aktivitaeten ein zweites Mal zu laden.
-    return { zeilen, eingetragen, wiedereinstieg: pruef.wiedereinstieg };
+    // Der gerechnete Wiedereinstieg und die Fundamentphase gehen mit zurueck: der
+    // Neuaufbau prueft damit das Phasen-Label, ohne die Aktivitaeten ein zweites Mal zu
+    // laden — gegen dieselbe Steuerung, die er als Auftrag gelesen hat.
+    return { zeilen, eingetragen, wiedereinstieg: pruef.wiedereinstieg, fundament: pruef.fundament };
   } catch (err) {
     console.error(`Wochenvertrag-Netz (Neuaufbau) ${userId}:`, err);
-    return { zeilen: normalisiert, eingetragen: [], wiedereinstieg: null };
+    return { zeilen: normalisiert, eingetragen: [], wiedereinstieg: null, fundament: null };
   }
 }
 

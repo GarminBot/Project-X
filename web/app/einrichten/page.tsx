@@ -250,6 +250,9 @@ async function Inhalt({
             wochenStunden: historie.wochenStunden ?? null,
           }}
           distanzOptionen={distanzOptionenFuer(profile.sport)}
+          pauseWochen={
+            profile.fundament?.quelle === "einrichtung" && profile.fundament.art === "wiedereinstieg" ? (profile.fundament.pauseWochen ?? null) : null
+          }
         />
       );
     }

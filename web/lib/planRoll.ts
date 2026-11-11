@@ -30,7 +30,8 @@ import type { GarminSnapshot } from "./garminMetrics";
 import { frageModell } from "./llm/aufruf";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { planSystemRahmen } from "./phasePlan";
-import { ladePlanSicht } from "./plan";
+import { getFundamentEinhaltung, ladePlanSicht } from "./plan";
+import { fundamentAuftrag } from "./fundament";
 import { bestEffortRemoveFromWatch, ergaenzeFixenTermin } from "./planEditTool";
 import { bereinigeVormittag } from "./planNormalize";
 import { hatAusschluss, istWeicherVerstoss, liegtVormittags, vereinbarungenAuftrag, wettkampfDaten } from "./skeleton";
@@ -59,9 +60,10 @@ import {
 } from "./repo";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { ladeEigenePrognoseKontext } from "./eigenePrognoseLaden";
-import { ladeRundenZonen } from "./reizBilanzLaden";
+import { ladeReizDaten } from "./reizDatenLaden";
 import { WATCH_SPORTS, type TrainingSkeleton, type WatchPlan, type WatchSport } from "@/db/schema";
 import { SESSION_TYPEN } from "./gating";
+import { ARBEIT_MIN_SCHEMA, arbeitMinFuer } from "./reiz";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { darfProaktiv } from "./budget";
 import { ladeKalenderFuerKontext } from "./calendar/kontext";
@@ -107,6 +109,8 @@ export type RollZeile = {
   title: string;
   detail: string;
   durationMin: number | null;
+  /** Echte Arbeitszeit im Zielband, nur hit/schwelle (lib/reiz.ts). */
+  arbeitMin: number | null;
   sessionTyp: string | null;
   slot: "am" | "pm" | "ganztags";
   startTime: string | null;
@@ -151,6 +155,7 @@ export function rollZeilenJeTag(
       title: String(w.title ?? "Training"),
       detail: String(w.detail ?? ""),
       durationMin: Number.isFinite(Number(w.durationMin)) ? Number(w.durationMin) : null,
+      arbeitMin: arbeitMinFuer({ sessionTyp: typeof w.sessionTyp === "string" ? w.sessionTyp : null, arbeitMin: w.arbeitMin }),
       sessionTyp: typeof w.sessionTyp === "string" ? w.sessionTyp : null,
       slot: zwei.length === 2 ? paarSlots[i] : "ganztags",
       startTime: typeof w.startTime === "string" && /^\d{1,2}:\d{2}$/.test(w.startTime.trim()) ? w.startTime.trim() : null,
@@ -253,6 +258,7 @@ async function schreibeRollTag(
       title: z.title,
       detail: z.detail,
       durationMin: z.durationMin,
+      arbeitMin: z.arbeitMin,
       sessionTyp: z.sessionTyp,
       slot: z.slot,
       startTime,
@@ -304,6 +310,7 @@ const ROLL_SCHEMA = {
           title: { type: "string" },
           detail: { type: "string" },
           durationMin: { type: "integer", description: "Minuten inkl. Ein- und Auslaufen, Ruhetag 0" },
+          arbeitMin: ARBEIT_MIN_SCHEMA,
           watchEligible: { type: "boolean" },
           // NULLABLE UND IN required, nicht optional: `strict: true`
           // (lib/llm/aufruf.ts) folgt OpenAIs Regel, nach der unter
@@ -333,7 +340,7 @@ const ROLL_SCHEMA = {
           },
           sessionTyp: { type: "string", enum: [...SESSION_TYPEN] },
         },
-        required: ["date", "title", "detail", "durationMin", "watchEligible", "watchSport", "slot", "startTime", "sessionTyp"],
+        required: ["date", "title", "detail", "durationMin", "arbeitMin", "watchEligible", "watchSport", "slot", "startTime", "sessionTyp"],
         additionalProperties: false,
       },
     },
@@ -425,9 +432,11 @@ async function rolleIntern(
   const { fenster: mahlzeitenFenster } = await ladeMahlzeitenFenster(userId);
   // Die Prognose gehoert in die Planung: sie sagt, ob Tempo oder Umfang fehlt.
   const eigenePrognose = await ladeEigenePrognoseKontext(userId, { heute: today, geburtsjahr: profile.birthYear ?? null });
-  const rundenZonen = await ladeRundenZonen(userId, profile.performanceSettings, today);
+  const reizDaten = await ladeReizDaten(userId, profile.performanceSettings, today);
+  const fundamentEinhaltung = await getFundamentEinhaltung(userId, activities, today);
   const kontext = buildAthleteContext({
-    rundenZonen,
+    reizDaten,
+    fundamentEinhaltung,
     eigenePrognose,
     // Ohne das Fenster ist die Domaene "energie" des REDs-Screenings blind,
     // und genau dieses Urteil traegt die Progressionssperre (6.1-6.3).
@@ -536,16 +545,21 @@ async function rolleIntern(
     wochenBilanzenFuer(
       workouts
         .filter((w) => w.date >= today && w.herkunft !== "standard")
-        .map((w) => ({ date: w.date, title: w.title, detail: w.detail ?? "", durationMin: w.durationMin, sessionTyp: w.sessionTyp, pinned: w.pinned, slot: w.slot, startTime: w.startTime, outcome: w.outcome })),
+        .map((w) => ({ date: w.date, title: w.title, detail: w.detail ?? "", durationMin: w.durationMin, arbeitMin: w.arbeitMin, sessionTyp: w.sessionTyp, pinned: w.pinned, slot: w.slot, startTime: w.startTime, outcome: w.outcome })),
       vorabKontext.kontext,
     ).filter((b) => ziele.some((d) => d >= b.montag && d <= b.sonntag)),
     today,
   );
+  // Die Fundamentphase gilt fuer die Woche wie der Wochenvertrag und steht deshalb
+  // neben der Bilanz — nicht dahinter: das Ende der Frage gehoert den Vereinbarungen
+  // (26.10.2026, tests/vereinbarungen.test.mjs). Laeuft keine, steht nichts.
+  const fundament = fundamentAuftrag(vorabKontext.fundament).trim();
 
   const frage =
     `<athleten_kontext>\n${kontext}\n</athleten_kontext>\n\n` +
     `Der Plan oben steht bereits. Aendere daran NICHTS — erzeuge ausschliesslich diese Tage:\n${auftrag}\n\n` +
     (wochenbilanz ? `${wochenbilanz}\n\n` : "") +
+    (fundament ? `${fundament}\n\n` : "") +
     `Sie muessen sich in die bestehende Woche einfuegen: Wochenvolumen, harte/lockere Abwechslung, 48 h Abstand nach einer harten Einheit, die Krafteinheit der Woche, das Wochenskelett und das Mehrsport-Kontingent gelten weiter. ` +
     `Ein Tag mit zwei Einheiten sind zwei Eintraege mit demselben date (slot "am" und "pm"); sonst ein Eintrag je Tag mit slot null. ` +
     `Der genaue Teil des Plans sind die naechsten ${GENAUE_TAGE} Tage ab ${today}.` +
@@ -708,6 +722,7 @@ async function rolleIntern(
         title: w.title,
         detail: w.detail ?? "",
         durationMin: w.durationMin,
+        arbeitMin: w.arbeitMin,
         sessionTyp: w.sessionTyp,
         watchSport: w.watchPlan?.sport ?? null,
         pinned: w.pinned,

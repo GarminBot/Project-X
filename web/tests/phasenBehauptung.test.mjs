@@ -108,9 +108,19 @@ test("der Nachsatz und die Spur kennen den neuen Anlass", () => {
 });
 
 test("beide Chat-Schleifen pruefen die Behauptung — gegen dieselben Einheiten, aus denen der Kontext gebaut ist", () => {
-  for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts"]) {
+  for (const [datei, konto] of [["../lib/chatbot.ts", "userId"], ["../app/api/coach/route.ts", "user.sub"]]) {
     const s = readFileSync(new URL(datei, import.meta.url), "utf8");
-    assert.match(s, /const phase = nachgefasst\s*\?\s*null\s*:\s*await pruefePhasenBehauptung\(rundenText, \(\) =>\s*wiedereinstiegAus\(\s*activities\.map\(\(a\) => a\.date\),\s*todayIsoZurich\(\),\s*\),\s*\);/, datei);
+    // Der kurze Wiedereinstieg aus denselben Einheiten, die Fundamentphase aus dem Profil
+    // NACH den Werkzeugen des Zuges (frisch gelesen) und denselben Trainingstagen.
+    const k = konto.replace(".", "\\.");
+    assert.match(
+      s,
+      new RegExp(
+        String.raw`const phase = nachgefasst\s*\?\s*null\s*:\s*await pruefePhasenBehauptung\(rundenText, async \(\) => \(\{\s*\.\.\.wiedereinstiegAus\(\s*activities\.map\(\(a\) => a\.date\),\s*todayIsoZurich\(\),\s*\),\s*` +
+          String.raw`fundament: fundamentStandFuerPruefung\(\{\s*profile: await getAthleteProfile\(${k}\),\s*heute: todayIsoZurich\(\),\s*trainingsTage: activities\.map\(\(a\) => a\.date\),\s*\}\),\s*\}\)\);`,
+      ),
+      datei,
+    );
     assert.match(s, /\(planOffen \|\| essOffen \|\| skelett \|\| speicher \|\| phase\)/, datei);
     assert.match(s, /nachfassGrund\(\{ planOffen, essGrund, skelett, speicher, phase \}\)/, datei);
     assert.match(s, /nachfassNotiz\(\{ planOffen, essGrund, skelett, speicher, phase \}\)/, datei);
@@ -145,7 +155,126 @@ test("Phasen-Label und Makro-Ausblick des Neuaufbaus behaupten keinen Wiedereins
   assert.equal(phasenTextOhneWiedereinstieg(text, wiedereinstiegAus(alleZweiTage(20, 0), HEUTE)), text);
   // Verdrahtet: der Neuaufbau schreibt Phase und Ausblick durch diese Pruefung.
   const s = readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8");
-  assert.match(s, /phasenTextOhneWiedereinstieg\(result\.currentPhase, w\)/);
-  assert.match(s, /result\.macroOutlook\.map\(\(m\) => phasenTextOhneWiedereinstieg\(m, w\)\)/);
+  assert.match(s, /const f = netz\.fundament;/, "die Fundamentphase aus demselben Pruef-Kontext wie das Netz");
+  assert.match(s, /phasenTextOhneWiedereinstieg\(result\.currentPhase, w, f\)/);
+  assert.match(s, /result\.macroOutlook\.map\(\(m\) => phasenTextOhneWiedereinstieg\(m, w, f\)\)/);
   assert.match(s, /await recordRegenerationOutcome\(userId, null, phase, ausblick, stand\);/);
+  const netz = readFileSync(new URL("../lib/wochenvertragNetz.ts", import.meta.url), "utf8");
+  assert.match(netz, /fundament: pruef\.fundament \}/, "das Netz gibt die Steuerung seines Pruef-Kontexts zurueck");
+  assert.match(netz, /wiedereinstieg: null, fundament: null \}/, "und ohne Rechnung keine");
+});
+
+// ── DIE FUNDAMENTPHASE (11.11.2026) ─────────────────────────────────────────
+
+const { behauptetFundamentphase } = await import("../lib/engines/phasenBehauptung.ts");
+const { fundamentStandFuerPruefung } = await import("../lib/fundament.ts");
+
+const LANG_WIEDER = { laeuft: true, art: "wiedereinstieg" };
+const NEULING = { laeuft: true, art: "einsteiger" };
+const KEINE = { laeuft: false, art: null };
+
+test("was als Behauptung einer Fundamentphase zaehlt: der Athlet SEI in ihr", () => {
+  for (const satz of [
+    "Du bist noch in der Fundamentphase, deshalb nur eine Schwelleneinheit.",
+    "In deiner Vorsichtsphase halten wir die Intensität zurück.",
+    "Wegen deiner Fundamentphase bleibt es bei der linearen Steigerung.",
+    "Die Fundamentphase läuft noch bis Ende Januar.",
+    "Deine Vorsichtsphase ist noch nicht abgeschlossen.",
+    "Während der Fundamentphase gibt es keinen Blockzyklus.",
+  ]) {
+    assert.ok(behauptetFundamentphase(satz), satz);
+  }
+});
+
+test("was KEINE Behauptung einer Fundamentphase ist: das Wort allein, Verneinung, Vergangenes, Bedingung, Zitat", () => {
+  for (const satz of [
+    // Der einzige Satz der Produktion mit dem Wort (gemessen am 11.11.2026), sinngemaess.
+    "Die Fundamentphase hast du selbst an Markern festgemacht: Schlaf und HRV.",
+    "Wir legen jetzt ein solides Fundament für den Frühling.",
+    "Das Fundament ist die Grundlage, darauf baut die Schwelle auf.",
+    "Du bist nicht in einer Fundamentphase.",
+    "Die Fundamentphase läuft nicht mehr, seit Montag gilt der normale Zyklus.",
+    "Deine Fundamentphase ist abgeschlossen.",
+    "Die Vorsichtsphase hast du hinter dir.",
+    "Wärst du in der Fundamentphase, gäbe es nur eine Schwelle pro Woche.",
+    "Wenn du länger als zwölf Wochen pausierst, beginnt eine Fundamentphase.",
+    "Du schreibst «ich bin doch in der Fundamentphase» — dazu habe ich nachgerechnet.",
+    "Morgen locker 45 Minuten.",
+  ]) {
+    assert.equal(behauptetFundamentphase(satz), null, satz);
+  }
+  // Dieselbe Verneinung NACH dem Wort gilt jetzt auch beim Wiedereinstieg.
+  assert.equal(behauptetWiedereinstieg("Der Wiedereinstieg läuft nicht mehr, du trainierst wieder voll."), null);
+  assert.ok(behauptetWiedereinstieg("Der Wiedereinstieg läuft noch bis Mitte Dezember."));
+});
+
+test("eine laufende Fundamentphase der Art Wiedereinstieg macht 'du bist im Wiedereinstieg' wahr — die eines Neulings nicht", () => {
+  const antwort = "Du bist noch im Wiedereinstieg, deshalb bleibt es bei einem Reiz pro Woche.";
+  assert.equal(phasenWiderspruch(antwort, KEINER, LANG_WIEDER), null);
+  assert.equal(phasenWiderspruch(antwort, KEINER, NEULING)?.art, "wiedereinstieg");
+  assert.equal(phasenWiderspruch(antwort, KEINER, KEINE)?.art, "wiedereinstieg");
+  assert.equal(phasenWiderspruch(antwort, KEINER, null)?.art, "wiedereinstieg", "ohne Stand wie bisher");
+});
+
+test("eine behauptete Fundamentphase, die gerechnet nicht laeuft, ist ein Widerspruch — ohne Stand wird nichts behauptet", () => {
+  const antwort = "Klar. Du bist noch in der Fundamentphase, deshalb nur eine Schwelleneinheit.";
+  const w = phasenWiderspruch(antwort, KEINER, KEINE);
+  assert.equal(w.art, "fundament");
+  assert.equal(w.zitat, "Du bist noch in der Fundamentphase, deshalb nur eine Schwelleneinheit.");
+  assert.match(w.stand, /^Es laeuft keine Fundamentphase/);
+  assert.equal(phasenWiderspruch(antwort, KEINER, LANG_WIEDER), null);
+  assert.equal(phasenWiderspruch(antwort, KEINER, NEULING), null);
+  assert.equal(phasenWiderspruch(antwort, KEINER, null), null, "ohne Stand nichts");
+  // Ein laufender kurzer Wiedereinstieg aendert an der Fundamentphase nichts.
+  assert.equal(phasenWiderspruch(antwort, LAEUFT, KEINE)?.art, "fundament");
+
+  const hinweis = phasenNachfassHinweis(w);
+  assert.match(hinweis, /Du schreibst: "Du bist noch in der Fundamentphase/);
+  assert.match(hinweis, /gerechnet gilt aber: Es laeuft keine Fundamentphase/);
+  assert.match(hinweis, /Block "## Fundamentphase" sie als AKTIV fuehrt, nie aus dem Gedaechtnis oder einem Phasen-Label/);
+  assert.match(hinweis, /Schreib die Antwort ohne diese Begruendung neu/);
+  assert.doesNotMatch(hinweis, /forget|manage_memory|R-\d/);
+  assert.equal(nachfassGrund({ planOffen: null, essGrund: null, phase: w }), "phase");
+  assert.ok(nachfassNotiz({ planOffen: null, essGrund: null, phase: w }).endsWith(NACHFASS_SCHLUSS));
+});
+
+test("die Pruefung liest den Stand auch fuer das Wort Fundamentphase — und nur dann", async () => {
+  let gelesen = 0;
+  const lade = (fundament) => () => {
+    gelesen++;
+    return { ...KEINER, fundament };
+  };
+  assert.equal(await pruefePhasenBehauptung("Ein solides Fundament für den Frühling.", lade(KEINE)), null);
+  assert.equal(gelesen, 0, "das Wort Fundament allein liest nichts");
+  assert.equal((await pruefePhasenBehauptung("Du bist in der Fundamentphase.", lade(KEINE)))?.art, "fundament");
+  assert.equal(await pruefePhasenBehauptung("Du bist in der Vorsichtsphase.", lade(NEULING)), null);
+  assert.equal(await pruefePhasenBehauptung("Du bist noch im Wiedereinstieg.", lade(LANG_WIEDER)), null);
+  assert.equal(gelesen, 3);
+  // Ein asynchroner Stand (das Profil frisch aus der Datenbank) geht genauso.
+  assert.equal((await pruefePhasenBehauptung("Du bist in der Fundamentphase.", async () => ({ ...KEINER, fundament: KEINE })))?.art, "fundament");
+});
+
+test("Phasen-Label: laeuft eine Fundamentphase der Art Wiedereinstieg, bleibt das Wort stehen", () => {
+  const text = { label: "Wiedereinstieg – Grundlage", focus: "Wiedereinstieg: eine Schwelle pro Woche." };
+  assert.equal(phasenTextOhneWiedereinstieg(text, KEINER, LANG_WIEDER), text);
+  assert.equal(phasenTextOhneWiedereinstieg(text, KEINER, NEULING).label, "Grundlage");
+  assert.equal(phasenTextOhneWiedereinstieg(text, KEINER, null).label, "Grundlage", "ohne Stand wie bisher");
+});
+
+test("der Stand der Fundamentphase fuer die Pruefung: laufend, abgeleitet, beendet, oder schon angekuendigt", () => {
+  const setup = new Date("2026-05-04T08:00:00Z");
+  const tage = alleZweiTage(150, 0);
+  // Ohne Eintrag, Amateur: keine.
+  assert.deepEqual(fundamentStandFuerPruefung({ profile: { level: "amateur", setupCompletedAt: setup }, heute: HEUTE, trainingsTage: tage }), KEINE);
+  // Ein Einsteiger ohne Eintrag: die Phase ab der Einrichtung (wie im Kontext).
+  assert.deepEqual(fundamentStandFuerPruefung({ profile: { level: "einsteiger", setupCompletedAt: setup }, heute: HEUTE, trainingsTage: tage }), NEULING);
+  // Gespeichert und laufend.
+  const wieder = { art: "wiedereinstieg", beginn: "2026-10-01", quelle: "daten", pauseWochen: 14 };
+  assert.deepEqual(fundamentStandFuerPruefung({ profile: { level: "amateur", setupCompletedAt: setup, fundament: wieder }, heute: HEUTE, trainingsTage: tage }), LANG_WIEDER);
+  // Beendet: keine mehr.
+  const beendet = { ...wieder, ende: { am: "2026-11-02", grund: "kriterien" } };
+  assert.deepEqual(fundamentStandFuerPruefung({ profile: { level: "amateur", setupCompletedAt: setup, fundament: beendet }, heute: HEUTE, trainingsTage: tage }), KEINE);
+  // Eine lange Pause nach dem Kontostart, die der Kontext schon ankuendigt: gilt als laufend.
+  const mitPause = [...alleZweiTage(190, 110), ...alleZweiTage(6, 0)];
+  assert.deepEqual(fundamentStandFuerPruefung({ profile: { level: "amateur", setupCompletedAt: new Date("2026-04-20T08:00:00Z") }, heute: HEUTE, trainingsTage: mitPause }), LANG_WIEDER);
 });

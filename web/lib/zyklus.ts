@@ -122,7 +122,7 @@ export type TestLage = {
  * Amateur bekam den Test alle ZWOELF Wochen — waehrend derselbe Kontext ihm
  * ueber KPI_FREQUENCY "alle 4-6 Wochen" sagte.
  */
-export function testLage(level: Level, memberSince: Date, heute: string): TestLage {
+export function testLage(level: Level, memberSince: Date, heute: string, opts: { intervallWochen?: number } = {}): TestLage {
   const wochen = wochenSeit(memberSince, heute);
 
   if (level === "elite") {
@@ -136,8 +136,12 @@ export function testLage(level: Level, memberSince: Date, heute: string): TestLa
     };
   }
 
-  // Amateur und Einsteiger: eigener Takt, unabhaengig von der Deload-Woche.
-  const intervall = TEST_INTERVALL_WOCHEN[level] ?? 5;
+  // Amateur und Einsteiger: eigener Takt, unabhaengig von der Deload-Woche. R-39 (Update
+  // vom 11.11.2026): 4 Wochen bei schneller Entwicklung — waehrend der Fundamentphase
+  // gibt der Aufrufer das mit (lib/fundament.ts testTaktFuer). "Richtung 6 Wochen bei
+  // stabilen Werten" braucht den Tag des letzten Tests, den die App nicht kennt: der
+  // Takt laeuft am Kalender, ein Wechsel ohne ihn verschoebe den Test sprunghaft.
+  const intervall = opts.intervallWochen ?? TEST_INTERVALL_WOCHEN[level] ?? 5;
   const position = wochen % intervall;
   const faellig = position === intervall - 1;
   return {

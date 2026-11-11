@@ -15,6 +15,8 @@ import { mastersRahmenAusProfil } from "./masters";
 import { mergeDuplicateActivities } from "./analyticsShaping";
 import { gelaendeAuftrag, gelaendeFuerFuss, gelaendeLageFuer } from "./gelaendeRegeln";
 import { istSessionTyp, sessionTypAusText } from "./gating";
+import { arbeitMinFuer } from "./reiz";
+import { fundamentAuftrag, KRITERIEN_WOCHEN, type EinhaltungsTag } from "./fundament";
 import { derivedMesocycleWeek, zyklusLage } from "./zyklus";
 import { pushEligibleWorkoutsToWatch, removeStaleWatchEntries, zuRaeumendeUhrZeilen } from "./garminWorkouts";
 import { routeFuerAthlet } from "./llm/modellWahl";
@@ -81,7 +83,7 @@ import { ladeKalenderFuerKontext } from "./calendar/kontext";
 import { dauerAusText } from "./nutritionRules";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, wochenMontag, zurichDayKey } from "./time";
 import { ladeEigenePrognoseKontext } from "./eigenePrognoseLaden";
-import { ladeRundenZonen } from "./reizBilanzLaden";
+import { ladeReizDaten } from "./reizDatenLaden";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { ladeMahlzeitenFenster } from "./mahlzeitenFenster";
 
@@ -234,8 +236,8 @@ export function entdoppelt<T extends { date: string; slot?: string | null; title
  * an — an einem "nie vormittags"-Tag rutscht die eigene Einheit dabei auf den
  * Morgen (Pruefer-Befund 26.10.2026).
  */
-type VorschlagTag = { date: string; day?: string; title: string; detail?: string; watchEligible?: boolean; slot?: string | null; startTime?: string | null; sessionTyp?: string | null; durationMin?: number | null };
-type VereinbarterTag = { id: string; date: string; title: string; detail?: string | null; slot: string | null; startTime?: string | null; sessionTyp?: string | null; durationMin?: number | null };
+type VorschlagTag = { date: string; day?: string; title: string; detail?: string; watchEligible?: boolean; slot?: string | null; startTime?: string | null; sessionTyp?: string | null; durationMin?: number | null; arbeitMin?: number | null };
+type VereinbarterTag = { id: string; date: string; title: string; detail?: string | null; slot: string | null; startTime?: string | null; sessionTyp?: string | null; durationMin?: number | null; arbeitMin?: number | null };
 type VorschlagNorm = {
   von: string;
   tage: number;
@@ -277,6 +279,7 @@ function normalisiereVorschlag(
       slot: (v.slot ?? "ganztags") as "am" | "pm" | "ganztags",
       sessionTyp: v.sessionTyp ?? undefined,
       durationMin: v.durationMin ?? undefined,
+      arbeitMin: v.arbeitMin ?? null,
       startTime: v.startTime ?? null,
     })),
     ...modell.map((w) => ({
@@ -287,6 +290,7 @@ function normalisiereVorschlag(
       slot: (w.slot ?? "ganztags") as "am" | "pm" | "ganztags",
       sessionTyp: w.sessionTyp ?? undefined,
       durationMin: w.durationMin ?? undefined,
+      arbeitMin: w.arbeitMin ?? null,
     })),
   ];
   const letzter = modell.reduce((m, w) => (w.date > m ? w.date : m), "");
@@ -339,7 +343,7 @@ export function wochenLueckenImVorschlag(
   const workouts = normalisiereVorschlag(vorschlag, vereinbart, skelett, level, norm);
   const heute = kontext.wochen?.heute ?? norm.von;
   return wochenBilanzenFuer(
-    workouts.map((w) => ({ date: w.date, title: w.title, detail: w.detail, durationMin: w.durationMin, sessionTyp: w.sessionTyp, slot: w.slot, startTime: w.startTime, pinned: w.id != null })),
+    workouts.map((w) => ({ date: w.date, title: w.title, detail: w.detail, durationMin: w.durationMin, arbeitMin: w.arbeitMin, sessionTyp: w.sessionTyp, slot: w.slot, startTime: w.startTime, pinned: w.id != null })),
     kontext,
   )
     .filter((b) => b.sonntag >= heute && b.vollstaendig)
@@ -756,6 +760,8 @@ export async function getActivePlan(
       // Gespeicherte Dauer gewinnt; fuer Zeilen aus der Zeit vor der Spalte
       // wird sie aus dem Freitext gelesen (dauerAusText).
       durationMin: w.durationMin ?? dauerAusText(w.detail, w.title),
+      // Die Arbeitszeit wird NICHT aus dem Text geraten: ohne Zahl ist sie unbekannt (lib/reiz.ts).
+      arbeitMin: w.arbeitMin ?? null,
       slot: w.slot,
       // Gesetzte Startzeit gewinnt; sonst wird sie aus dem Freitext gelesen.
       // HIER, in der einen Aufloesung — nicht in den Verbrauchern.
@@ -1375,6 +1381,48 @@ export const PLAN_TAGE = 14;
 // ein Einzelfall.
 export const ADHERENCE_DAYS = 14;
 
+/**
+ * So lange bleiben vergangene Planzeilen stehen: die laufende Woche plus die vier
+ * ganzen Wochen davor — das Fenster der Kriterien der Fundamentphase (lib/fundament.ts
+ * KRITERIEN_WOCHEN). Bis zum 11.11.2026 waren es 21 Tage (ADHERENCE_DAYS + 7):
+ * Kriterium 1 ("Erfuellung ueber vier bis sechs Wochen") war damit nie rechenbar.
+ */
+export const PLAN_RUECKBLICK_TAGE = 7 * (KRITERIEN_WOCHEN + 1);
+
+/**
+ * Die bewerteten Planeinheiten der vier ganzen Wochen vor der laufenden — fuer die
+ * Kriterien der Fundamentphase und den Plan-Teil des Waechters. Dieselbe Zuordnung
+ * wie getPlanAdherence (comparePlanToActual), nur ueber das Fenster der Kriterien,
+ * und je Zeile mit Typ und Arbeitszeit. Wirft nie: ohne sie wartet die Pruefung.
+ */
+export async function getFundamentEinhaltung(
+  userId: string,
+  activities: Parameters<typeof getPlanAdherence>[1],
+  today = todayIsoZurich(),
+): Promise<EinhaltungsTag[] | null> {
+  try {
+    const von = shiftDateStr(wochenMontag(today), -7 * KRITERIEN_WOCHEN);
+    const bis = shiftDateStr(today, -1);
+    const past = await getPastPlannedWorkouts(userId, von, bis);
+    const bewertet = comparePlanToActual(
+      past.map((p) => ({ ...p, watchSport: p.watchPlan?.sport ?? null })),
+      activities.map((a) => ({ ...a, startZeit: a.startedAt ?? null })),
+    );
+    // comparePlanToActual bildet die Zeilen in derselben Reihenfolge ab.
+    return bewertet.map((b, i) => ({
+      date: b.date,
+      outcome: b.outcome,
+      sessionTyp: past[i]?.sessionTyp ?? null,
+      arbeitMin: past[i]?.arbeitMin ?? null,
+      title: past[i]?.title ?? null,
+      detail: past[i]?.detail ?? null,
+    }));
+  } catch (err) {
+    console.warn(`Fundament-Einhaltung fuer ${userId} nicht ladbar:`, err);
+    return null;
+  }
+}
+
 export async function getPlanAdherence(
   userId: string,
   activities: {
@@ -1711,6 +1759,7 @@ export async function getExtendedPlan(
           // [...plan, ...roughPlan] aufgerufen wird.
           sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
           durationMin: w.durationMin ?? dauerAusText(w.detail, w.title),
+          arbeitMin: w.arbeitMin ?? null,
           startTime: startzeitText(w),
         }))
     // Ein Plan des Coachs ohne zweite Woche zeigt keine: dort stuende sonst
@@ -1938,10 +1987,13 @@ async function neuplanungAusfuehren(
   const eigenePrognose = await ladeEigenePrognoseKontext(userId, { heute: today, geburtsjahr: profile.birthYear ?? null });
   // Und das Ist der Intensitaet (lib/reizBilanz.ts): die Planung legt die Qualitaet fest,
   // sie soll sehen, wieviel davon wirklich ueber der Schwelle lag.
-  const rundenZonen = await ladeRundenZonen(userId, profile.performanceSettings, today);
+  const reizDaten = await ladeReizDaten(userId, profile.performanceSettings, today);
+  // Die Kriterien der Fundamentphase brauchen die bewerteten Planeinheiten der letzten vier Wochen.
+  const fundamentEinhaltung = await getFundamentEinhaltung(userId, activities, today);
   const basisKontext = buildAthleteContext({
     gemeinsameTermine,
-    rundenZonen,
+    reizDaten,
+    fundamentEinhaltung,
     eigenePrognose,
     // Ohne das Fenster ist die Domaene "energie" des REDs-Screenings blind,
     // und genau dieses Urteil traegt die Progressionssperre (6.1-6.3).
@@ -2039,12 +2091,13 @@ async function neuplanungAusfuehren(
       krank: krankheitAus(healthDays, today).lage !== "keine",
       terminTage: aktiveTerminTage(gemeinsameTermine),
     });
-    wochenAuftrag = wochenvertragAuftrag({
-      soll: wochenKontext.soll,
-      heute: today,
-      tage: PLAN_TAGE,
-      bisher: wochenBilanzenFuer([], wochenKontext.kontext).find((b) => b.montag === wochenMontag(today)) ?? null,
-    });
+    wochenAuftrag =
+      wochenvertragAuftrag({
+        soll: wochenKontext.soll,
+        heute: today,
+        tage: PLAN_TAGE,
+        bisher: wochenBilanzenFuer([], wochenKontext.kontext).find((b) => b.montag === wochenMontag(today)) ?? null,
+      }) + fundamentAuftrag(wochenKontext.fundament);
   } catch (err) {
     console.error(`Plan ${userId}: Wochenvertrag nicht rechenbar — der Plan entsteht ohne ihn:`, err);
     wochenKontext = null;
@@ -2615,6 +2668,7 @@ export async function wendePlanAn(
       // die an dieser Stelle ansetzt, saehe einen anderen Plan als den, der
       // gleich in der Datenbank steht.
       durationMin: g.durationMin ?? undefined,
+      arbeitMin: g.arbeitMin ?? null,
       watchSport: g.watchPlan?.sport,
     })),
     ...modellTage,
@@ -2744,6 +2798,7 @@ export async function wendePlanAn(
         // statt die Gate-Matrix ohne Grundlage laufen zu lassen.
         sessionTyp: istSessionTyp(w.sessionTyp) ? w.sessionTyp : sessionTypAusText(w.title, w.detail),
         durationMin: w.durationMin ?? null,
+        arbeitMin: arbeitMinFuer(w),
         // Nur uebernehmen, wenn sie als "HH:MM" lesbar ist — ein freier Text
         // in dieser Spalte waere schlimmer als gar keine Uhrzeit.
         startTime: startzeitAusSpalte(w.startTime) != null ? w.startTime : null,
@@ -2762,7 +2817,7 @@ export async function wendePlanAn(
       today,
     );
     // Aelter als das Rueckblickfenster braucht niemand mehr.
-    await prunePlannedWorkoutsBefore(userId, shiftDateStr(today, -(ADHERENCE_DAYS + 7)));
+    await prunePlannedWorkoutsBefore(userId, shiftDateStr(today, -PLAN_RUECKBLICK_TAGE));
   } catch (err) {
     // Ohne dieses try/catch würde ein DB-Fehler hier unkontrolliert nach oben
     // durchschlagen (bis in die Tool-Use-Schleife von app/api/coach/route.ts /
@@ -2777,9 +2832,12 @@ export async function wendePlanAn(
   // Phase und Ausblick schreibt das Modell frei, und sie stehen danach auf /plan und in
   // jedem Kontext: ein "Wiedereinstieg", der gerechnet nicht laeuft, kommt dort nicht an
   // (lib/engines/phasenBehauptung.ts). Ohne den gerechneten Stand bleibt der Text, wie er ist.
+  // Eine laufende Fundamentphase der Art "wiedereinstieg" IST ein Wiedereinstieg — dann
+  // bleibt das Wort stehen (dieselbe Steuerung, die der Neuaufbau als Auftrag gelesen hat).
   const w = netz.wiedereinstieg;
-  const phase = w && result.currentPhase ? phasenTextOhneWiedereinstieg(result.currentPhase, w) : result.currentPhase;
-  const ausblick = w && result.macroOutlook ? result.macroOutlook.map((m) => phasenTextOhneWiedereinstieg(m, w)) : result.macroOutlook;
+  const f = netz.fundament;
+  const phase = w && result.currentPhase ? phasenTextOhneWiedereinstieg(result.currentPhase, w, f) : result.currentPhase;
+  const ausblick = w && result.macroOutlook ? result.macroOutlook.map((m) => phasenTextOhneWiedereinstieg(m, w, f)) : result.macroOutlook;
   await recordRegenerationOutcome(userId, null, phase, ausblick, stand);
 
   // Push auf die Uhr, wenn entweder der Nutzer Auto-Push auf /verbindungen

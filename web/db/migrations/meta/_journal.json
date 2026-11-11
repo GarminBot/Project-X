@@ -834,6 +834,13 @@
       "when": 1793724377853,
       "tag": "0119_abo_pause",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1794414164093,
+      "tag": "0120_fundament_reiz",
+      "breakpoints": true
     }
   ]
 }

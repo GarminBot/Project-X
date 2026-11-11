@@ -29,7 +29,7 @@ import { chatAufruf, textAus } from "@/lib/llm/chatAufruf";
 import { schluesselVorhanden } from "@/lib/llm/aufruf";
 import { mitSpur, spurAbschluss } from "@/lib/llm/kontext";
 import { ladeKalenderFuerKontext } from "@/lib/calendar/kontext";
-import { ladePlanSicht, getPlanAdherence } from "@/lib/plan";
+import { ladePlanSicht, getPlanAdherence, getFundamentEinhaltung } from "@/lib/plan";
 import {
   appendUserNote,
   coachTools,
@@ -63,7 +63,8 @@ import {
 import type { CoachTurnLog } from "@/db/schema";
 import { todayIsoIn, todayIsoZurich, todayRangeZurich } from "@/lib/time";
 import { wiedereinstiegAus } from "@/lib/wiedereinstieg";
-import { ladeRundenZonen } from "@/lib/reizBilanzLaden";
+import { fundamentStandFuerPruefung } from "@/lib/fundament";
+import { ladeReizDaten } from "@/lib/reizDatenLaden";
 import { ladeEigenePrognoseKontext } from "@/lib/eigenePrognoseLaden";
 import { ladeAktuellenEssplan } from "@/lib/essplanRepo";
 import { extractTrainingHistoryFromPdf } from "@/lib/trainingHistory";
@@ -446,9 +447,11 @@ async function beantworteAnfrage(req: Request) {
   // entstanden ist. Das waere eine Behauptung darueber.
   const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
   // Die Reiz-Bilanz braucht die Runden ALLER Laeufe der letzten 84 Tage — als Summen
-  // aus der Datenbank, nicht aus den 20 Zeilen mit Detail (lib/reizBilanzLaden.ts).
-  const rundenZonen = await ladeRundenZonen(user.sub, profile.performanceSettings, todayIsoZurich());
-  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, eigenePrognose, rundenZonen, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
+  // aus der Datenbank, nicht aus den 20 Zeilen mit Detail (lib/reizDatenLaden.ts).
+  const reizDaten = await ladeReizDaten(user.sub, profile.performanceSettings, todayIsoZurich());
+  // Die Kriterien der Fundamentphase: die bewerteten Planeinheiten der letzten vier Wochen.
+  const fundamentEinhaltung = await getFundamentEinhaltung(user.sub, activities);
+  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage
@@ -733,15 +736,20 @@ ${ernaehrungOut.text}</jetzt>` },
             // den Plan mit einem Wiedereinstieg aus dem Gedaechtnis, bei einem Athleten ohne
             // Pause seit Mai. Der Zustand wird aus den Trainingstagen gerechnet — dieselben
             // Einheiten, aus denen der Kontext dieses Zuges gebaut ist — und nur, wenn die
-            // Antwort das Wort nennt.
+            // Antwort das Wort nennt. Dazu die Fundamentphase — siehe lib/chatbot.ts.
             const phase = nachgefasst
               ? null
-              : await pruefePhasenBehauptung(rundenText, () =>
-                  wiedereinstiegAus(
+              : await pruefePhasenBehauptung(rundenText, async () => ({
+                  ...wiedereinstiegAus(
                     activities.map((a) => a.date),
                     todayIsoZurich(),
                   ),
-                );
+                  fundament: fundamentStandFuerPruefung({
+                    profile: await getAthleteProfile(user.sub),
+                    heute: todayIsoZurich(),
+                    trainingsTage: activities.map((a) => a.date),
+                  }),
+                }));
             if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase)) {
               nachgefasst = true;
               // += statt =: siehe lib/chatbot.ts.

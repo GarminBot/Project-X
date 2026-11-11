@@ -57,6 +57,7 @@ import {
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { slotLabel } from "@/db/schema";
 import { SESSION_TYPEN, istSessionTyp, sessionTypAusText, type SessionTyp } from "./gating";
+import { arbeitMinFuer, reizArtDesTyps } from "./reiz";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA } from "./watchStepSchema";
 
 export const PLAN_EDIT_TOOL: Anthropic.Tool = {
@@ -122,6 +123,11 @@ export const PLAN_EDIT_TOOL: Anthropic.Tool = {
             title: { type: "string", description: "Kurztitel, nur bei set." },
             detail: { type: "string", description: "Umfang und Intensitaet, nur bei set." },
             durationMin: { type: "integer", description: "Dauer in Minuten, nur bei set. Ruhetag = 0." },
+            arbeitMin: {
+              type: "integer",
+              description:
+                "PFLICHT bei set mit sessionTyp hit oder schwelle: die ECHTE Arbeitszeit im Zielband in Minuten, ohne Pausen, Ein- und Auslaufen (5x6 Min Schwelle = 30, 3x13x30/15 s = 20). Ein Schwellenreiz zaehlt erst ab 15, ein VO2max-Reiz ab 12 Minuten. Bei anderen Typen weglassen.",
+            },
             startTime: {
               type: "string",
               description:
@@ -161,6 +167,7 @@ type Operation = {
   title?: string;
   detail?: string;
   durationMin?: number;
+  arbeitMin?: number;
   startTime?: string;
   outcome?: "erledigt" | "ausgefallen" | "teilweise" | "offen";
   outcomeNote?: string;
@@ -520,6 +527,17 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         results.push(`${date}: 'set' braucht title und detail — übersprungen.`);
         continue;
       }
+      // R-84 Punkt 4: eine harte Einheit braucht ihre echte Arbeitszeit — daran haengt,
+      // ob sie als Reiz der Woche zaehlt (lib/reiz.ts). Fehlt sie, wird NICHTS
+      // geschrieben: das Modell ergaenzt die Zahl im selben Zug, statt dass eine
+      // Zeile ohne Dosis stehen bleibt.
+      const setTyp = istSessionTyp(op.sessionTyp) ? op.sessionTyp : sessionTypAusText(op.title.trim(), op.detail.trim());
+      if (reizArtDesTyps(setTyp) && arbeitMinFuer({ sessionTyp: setTyp, arbeitMin: op.arbeitMin }) == null) {
+        results.push(
+          `Nichts geändert für ${date}: "${op.title.trim()}" ist eine harte Einheit (${setTyp}) — es fehlt arbeitMin, die echte Arbeitszeit im Zielband ohne Pausen. Setz die Einheit noch einmal mit arbeitMin.`,
+        );
+        continue;
+      }
       // War an diesem Datum vorher etwas anderes gepusht, ist der Uhr-
       // Eintrag jetzt inhaltlich falsch (anderer Tag-Inhalt) — best effort
       // entfernen, BEVOR die Zeile überschrieben wird (danach wären
@@ -566,10 +584,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         // 16.1: der Typ entscheidet, wie stark diese Einheit gegatet wird.
         // Ohne Angabe aus dem Text ableiten statt null zu speichern — sonst
         // faellt die Einheit beim Gating in den vorsichtigsten Zweig.
-        sessionTyp: istSessionTyp(op.sessionTyp)
-          ? op.sessionTyp
-          : sessionTypAusText(op.title.trim(), op.detail.trim()),
+        sessionTyp: setTyp,
         durationMin: typeof op.durationMin === "number" ? op.durationMin : null,
+        arbeitMin: arbeitMinFuer({ sessionTyp: setTyp, arbeitMin: op.arbeitMin }),
         // Nur eine ausdrueckliche Absprache friert den Tag ein.
         vereinbart: op.vereinbart === true,
       });

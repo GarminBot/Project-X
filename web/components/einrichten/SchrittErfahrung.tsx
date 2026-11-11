@@ -13,7 +13,7 @@
 import { useState } from "react";
 import { patchProfil } from "@/lib/actions";
 import { schlageLevelVor, type LevelEingaben } from "@/lib/levelRule";
-import { EINHEITEN_PRO_WOCHE, ERFAHRUNG_JAHRE, levelSatz } from "@/lib/einrichten";
+import { EINHEITEN_PRO_WOCHE, ERFAHRUNG_JAHRE, PAUSE_OPTIONEN, levelSatz } from "@/lib/einrichten";
 import type { Level } from "@/lib/framework";
 import Navigation from "./Navigation";
 import { KNOPF_LEISE, KNOPF_PRIMAER } from "./Navigation";
@@ -40,9 +40,12 @@ export default function SchrittErfahrung({
   level,
   historie,
   distanzOptionen,
+  pauseWochen,
 }: {
   /** trainingAgeYears, falls schon gesetzt. */
   jahre: number | null;
+  /** Die Pause, die er hier schon genannt hat (Fundamentphase aus der Einrichtung) — sonst null. */
+  pauseWochen: number | null;
   /** Das gespeicherte Level, falls dieser Schritt schon erledigt war — sonst null. */
   level: Level | null;
   historie: Historie;
@@ -52,6 +55,9 @@ export default function SchrittErfahrung({
   const [distanzId, setDistanzId] = useState<string | null>(naechsteOption(distanzOptionen, historie.longestKm, (o) => o.km));
   const [einheitenId, setEinheitenId] = useState<string | null>(
     naechsteOption(EINHEITEN_PRO_WOCHE, historie.einheitenProWoche, (o) => o.wert),
+  );
+  const [pauseId, setPauseId] = useState<string | null>(
+    pauseWochen == null ? (level != null ? "0" : null) : naechsteOption(PAUSE_OPTIONEN, pauseWochen, (o) => o.wochen),
   );
   const [laktat, setLaktat] = useState(level === "elite");
   const [selbst, setSelbst] = useState<Level | null>(null);
@@ -66,10 +72,14 @@ export default function SchrittErfahrung({
     wochenStunden: historie.wochenStunden ?? null,
     laktatGesteuert: laktat,
     selbstEingestuft: selbst,
+    pauseWochen: PAUSE_OPTIONEN.find((o) => o.id === pauseId)?.wochen ?? null,
   };
+  // Die Pause zaehlt nur bei Trainingsjahren: ein Neuling hat keinen Wiedereinstieg.
+  const fragePause = eingaben.jahre != null && eingaben.jahre >= 1;
   const vorschlag = schlageLevelVor(eingaben);
   const satz = levelSatz(vorschlag.level, eingaben);
-  const genug = jahreId != null && (einheitenId != null || distanzId != null || historie.einheitenProWoche != null);
+  const genug =
+    jahreId != null && (einheitenId != null || distanzId != null || historie.einheitenProWoche != null) && (!fragePause || pauseId != null);
 
   // Jede Aenderung an den Eingaben hebt eine Bestaetigung auf — sonst stuende
   // ein Level, das zu anderen Angaben gehoert.
@@ -89,6 +99,10 @@ export default function SchrittErfahrung({
           const r2 = await patchProfil("trainingAgeYears", String(j));
           if (!r2.ok) return r2;
         }
+        // Ab 12 Wochen Pause beginnt die Fundamentphase (Wiedereinstieg); "Nein" nimmt
+        // nur zurueck, was diese Frage selbst gesetzt hat (lib/actions.ts).
+        const r3 = await patchProfil("wiedereinstiegPauseWochen", String(fragePause ? (eingaben.pauseWochen ?? 0) : 0));
+        if (!r3.ok) return r3;
         return { ok: true };
       },
       (ok) => {
@@ -124,6 +138,17 @@ export default function SchrittErfahrung({
           optionen={distanzOptionen.map((o) => ({ id: o.id, name: o.label }))}
           wert={distanzId}
           onWahl={(id) => aendere(() => setDistanzId(id))}
+        />
+      ) : null}
+
+      {fragePause ? (
+        <Kacheln
+          label="Steigst du gerade nach einer längeren Trainingspause wieder ein?"
+          spalten={2}
+          optionen={PAUSE_OPTIONEN.map((o) => ({ id: o.id, name: o.label }))}
+          wert={pauseId}
+          onWahl={(id) => aendere(() => setPauseId(id))}
+          hinweis="Nach drei Monaten oder mehr starten wir mit einer Fundamentphase: vorsichtig aufbauen, bis du wieder sicher im Training stehst — dann gilt das normale Training."
         />
       ) : null}
 
