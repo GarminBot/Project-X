@@ -4466,3 +4466,21 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - C wie B, dazu ein Neuaufbau mit Bestand: er behält, was steht, statt alles neu zu schreiben.
 - **Empfohlen:** B. Eine Woche baut dann ein Autor in einem Zug. Wer nur einen Tag plant, ist für die Woche nicht zuständig, und das war der Fehler hinter dem Audit «Kraft vergessen». Der Wochenvertrag vom 11.11. fängt ihn heute mit Zählen, Zweitversuch und Netz ab.
 - **Nicht gebaut.** Der Entscheid liegt bei Fynn.
+
+**Garmin-Workouts: auf der Uhr stand oft nicht die geplante Einheit (2026-11-07):**
+- **Gefragt:** *„mach eine analyse über die generierten trainings für garmin. in letzter zeit war es oft nicht richtuig auf der uh. behebe den fehler und schau, dass er keine fehler macht.“*
+- **Befund** (Produktion nur lesend, alle 93 Uhr-Strukturen seit dem 15.09.): 14 mit einem Fehler, 10 davon lagen auf der Uhr. Dazu eine in der Grauzone der Dauer und eine mit falschen Zielen.
+  - Zu kurz: Erichs Long Run 32 statt 108 Min (heute) und sein Grundlauf vom 12.11. 32 statt 88 Min, beide nur die Kadenz-Blöcke. Noes Rønnestad 5 statt 60 Min (eine Serie à 3 statt drei à 13), Alains 6×800 m ohne Ein- und Auslaufen, zwei Feldtests ohne Einrollen.
+  - Doppelt: Erichs Peloton 2× 60 Min, Fynns Mikrointervalle mit dem 8×3-Block vor UND nach dem Einlaufen.
+  - Falsch geordnet oder beschriftet: Fynns Antritte vor statt nach der Grundlage, das Aufwärmen dreimal in einem Wiederholungsblock (30 statt 10 Min Einrollen), eine Kraft-Einheit als 5× [1.5 Min + 7 Min Aufwärmen], ein Lauf als 45 Min „Aufwärmen“.
+  - Falsche Ziele: Fynns Lauf vom 13.11. mit 100–160 W (seine Rad-Watt, Lauf-CP 416 W), am Testkonto „Kadenz 170–180“ als Puls.
+  - **Ursache:** Die Erzeugung (GLM-5.3 Flash, Rückfall DeepSeek V4.1 Flash) bekam die geplante Dauer nicht. Die Prüfung zählte nur die kleinste genannte Wiederholungszahl („3 Serien à 13“ → 3), Dauer und Reihenfolge ausdrücklich nicht. Was beide Modelle falsch bauten, ging trotzdem auf die Uhr, und ein schon gepushter Fehler blieb dort, bis sich der Plan änderte.
+- **Was jetzt gilt:** die Regel oben („Auf die Uhr geht nur eine Struktur, die die ganze Einheit ist“).
+- **Verifiziert:**
+  - Neu `tests/uhrStrukturPruefung.test.mjs` (30) und `tests/uhrNachbesserung.test.mjs` (16), die Fälle wörtlich aus der Produktion (`tests/uhrStrukturFaelle.mjs`). In `uhrSchritteVerdrahtung` zwei neue Wächter, fünf an die neue Form angepasst, die Zusagen gleich; dazu eine Regex in `uhrOhneGarmin`.
+  - **Messung:** Die neue Prüfung an allen 93 Strukturen traf genau die 14 falschen und keine richtige. Ein Fehlalarm der ersten Fassung (der Trab nach den Steigerungen als zweites „Aufwärmen“) wird seither umbenannt statt verworfen.
+  - **Echte Modelle** (lokal über OpenRouter, Bruchteile eines Cents): die elf falschen und drei richtige Fälle neu erzeugt, alle 14 ohne Befund. Erichs Grundlauf hat exakt 88 Min, Noes Rønnestad drei Serien à 13, Fynns 13.11. Puls statt Rad-Watt. In 7 von 14 Fällen war der erste GLM-Entwurf falsch, je ein Korrekturentwurf mit den Befunden hat ihn behoben. Ein Entwurf lag bei 72.5 % der Planzeile, aber text-treu: daher die Grauzone der Dauer.
+  - **35 Gegenproben** gegen den committeten Stand, je Exit-Code und Testzahl, danach byte-gleich zurück, alle rot mit Testnamen. Eine („kein Hauptteil“) blieb im ersten Durchgang grün: die Manipulation griff, es fehlte der Test. Er steht jetzt da, die Probe ist einzeln rot.
+  - tsc 0, ESLint 0 Fehler in den geänderten Dateien. Volle Web-Suite auf main `d37b3551` rebased: 6'498 von 6'499 grün, 0 rot, 1 `todo` (das Icon der Sync-App).
+- **Nicht verifizierbar von hier:** ein echter Push an Garmin (lokal keine Token). Der Sammel-Push ist mit der SDK-Attrappe gegen die lokale Datenbank geprüft: alten Eintrag löschen, mit 88 Min neu anlegen, speichern, beim zweiten Lauf kein Austausch.
+- **Nachgesehen am 07.11.** (live `92494b2` ab 15:09 UTC): Auto-Push ist bei Erich, Noe und Fynn an. Der erste proaktive Lauf mit dem neuen Code (15:10 UTC) hat beide falsch gepushten Einheiten neu auf die Uhr geschrieben. Erichs 12.11. hat das Modell neu gebaut, nicht der Ersatz: 12 + 4×(5+3) + 39 + 5 = 88 Min, vorher 32. Fynns 13.11. liegt ohne die Rad-Watt dort. Bei Vercel nur die bekannten Garmin-Meldungen (Body-Battery, HRV) und der erwartete Timeout beim Anstoss des Uhr-Abgleichs.
