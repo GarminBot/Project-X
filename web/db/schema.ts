@@ -2671,9 +2671,15 @@ export const races = pgTable(
    * vertretbar, Gating ENGER statt weiter (ein Lager ist der Kontext mit dem
    * hoechsten NFOR-Risiko), danach eine Abklingwoche statt sofortiger
    * Rueckkehr zum alten Volumen.
+   *
+   * Seit dem 11.11.2026 auch "rennserie" (R-85, 16.4.11): eine MX-Rennserie als Marker vom
+   * ersten (date) bis zum letzten Rennen (end_date), Prioritaet "C", Sportart "mx". Die
+   * Rennen selbst bleiben eigene Zeilen. getRaces liefert den Marker nur mit
+   * `mitRennserien` — rund 40 Stellen werten "kind !== trainingslager" als Rennen;
+   * gerechnet wird mit getRennserien (lib/repo.ts).
    */
   kind: text("kind").notNull().default("wettkampf"),
-  /** Nur beim Trainingslager: letzter Tag. Beim Wettkampf null (eintaegig). */
+  /** Trainingslager: letzter Tag. Rennserie: Datum des letzten Rennens. Beim Wettkampf null (eintaegig). */
   endDate: text("end_date"),
   /**
    * Abschnitt 16.3: Hoehen- oder Hitzeblock in der Vorbereitung auf DIESEN

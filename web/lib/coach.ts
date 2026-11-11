@@ -83,6 +83,7 @@ import { fundamentKraftAnatomisch, fundamentLage, testTaktFuer, WAECHTER_WOCHEN,
 import type { ReizDaten } from "./reizDatenLaden";
 import { pruefePlan, wochenBilanzenFuer } from "./planSanity";
 import { baueWochenKontext } from "./planPruefKontext";
+import { rennserieBlock, rennserieLage, wirksameRennserien, type RennserieMarker } from "./rennserie";
 import { bilanzBlock } from "./wochenvertrag";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { berechneTrainingsRealitaet, renderTrainingsRealitaet } from "./trainingsRealitaet";
@@ -1331,7 +1332,7 @@ export function planBefundeFluechtig(
    * und Lager (Taper, Lagerwoche) sowie ob heute Krankheitszeichen vorliegen.
    * Ohne sie gelten keine Ausnahmen — wie bisher im Chat.
    */
-  woche?: { races?: Race[]; krank?: boolean; terminTage?: readonly string[] } | null,
+  woche?: { races?: Race[]; krank?: boolean; terminTage?: readonly string[]; rennserien?: readonly RennserieMarker[] } | null,
 ): string {
   if (plan.length === 0) return "";
   const heute = todayIsoZurich();
@@ -1370,6 +1371,7 @@ export function planBefundeFluechtig(
       aktivitaeten: einheiten,
       krank: woche?.krank ?? false,
       terminTage: woche?.terminTage ?? [],
+      rennserien: woche?.rennserien ?? [],
       kraftLage: kraft?.lage,
       alter: kraft?.alter ?? null,
     });
@@ -1941,6 +1943,8 @@ export function buildAthleteContext(params: {
     wettkampfDaten?: WettkampfDaten | null;
     /** Eckdaten der Strecke und Stand der Streckensuche (lib/streckenSuche.ts). */
     eckdaten?: WettkampfEckdaten | null;
+    /** R-85: Name der MX-Rennserie, zu der das Rennen gehoert (lib/repo.ts getRaces) — kein eigener Taper. */
+    rennserie?: string | null;
   }[];
   /**
    * ABGESAGTE Termine im Umfeld — reines Gedaechtnis, steuern nichts.
@@ -2146,6 +2150,13 @@ export function buildAthleteContext(params: {
    * danach fragen kann (Web-Chat, Telegram).
    */
   essplan?: GespeicherterPlan | null;
+  /**
+   * Die Marker der MX-Rennserien (lib/repo.ts getRennserien, R-85). PFLICHT im Typ wie
+   * im Wochenkontext: in der Serie ist der 3:1-Zyklus ausgesetzt, und ein Aufrufer ohne
+   * sie zeigte dem Coach Entlastungs- und Testwoche, die die Planung nicht vorsieht.
+   * getRaces liefert die Marker bewusst nicht mit.
+   */
+  rennserien: readonly RennserieMarker[];
 }): string {
   const {
     profile,
@@ -2786,6 +2797,21 @@ export function buildAthleteContext(params: {
     krankTage: krankheitsTage(healthDays),
   });
   const zyklusLevel = fundament.steuerung.zyklusLevel;
+  // R-85 / 16.4.11: zwischen erstem und letztem Serienrennen ist der 3:1-Zyklus ausgesetzt —
+  // keine Entlastungs-, Test- oder Blockwoche, kein Formatwechsel nach Block (R-52, R-84),
+  // kein Taper je Rennen (taperAnkerRennen). Danach folgt der Uebergang mit Bike-Pause.
+  const serien = wirksameRennserien(profile.sport, params.rennserien);
+  const serienLage = rennserieLage(serien, today);
+  const serieAktiv = serienLage?.art === "aktiv";
+  // Die Phase im Framework-Block: in der Serie die Serie, nicht die Phase von vorher.
+  const serienPhase =
+    serienLage?.art === "aktiv"
+      ? {
+          label: `MX-Rennserie "${serienLage.serie.name}", Woche ${serienLage.woche} von ${serienLage.wochen}`,
+          focus: "Erhalt und Frische statt Aufbau — der 3:1-Zyklus ist ausgesetzt (R-85)",
+        }
+      : null;
+  const nachDerSerie = (r: { sport?: string | null; date: string }) => serienLage?.art === "aktiv" && r.sport === "mx" && r.date > serienLage.serie.bis;
   // Der Waechter (R-86): unabhaengig von Level und Phase. Was ein Reiz ist, misst
   // lib/reiz.ts an der Steuergroesse der Sportart — nie an den Pulszonen der Uhr.
   const waechter = waechterAus({
@@ -2831,8 +2857,10 @@ export function buildAthleteContext(params: {
   // ── Abschnitt 10.1/10.2: die Makro-Ebene ueber dem Wochenplan ────────────
   //
   // Abgeleitet, nicht gespeichert (siehe lib/saison.ts). Ohne A-Wettkampf gibt
-  // es keine Saison und damit auch keinen Block — kein Token.
-  const saison = saisonLage({
+  // es keine Saison und damit auch keinen Block — kein Token. In der MX-Rennserie
+  // gilt der Serienblock (R-85): die Phase davor zeigte sonst Taper oder Transition
+  // fuer ein einzelnes Serienrennen.
+  const saison = serieAktiv ? null : saisonLage({
     races: races.map((r) => ({
       id: r.id,
       name: r.name,
@@ -3092,6 +3120,7 @@ export function buildAthleteContext(params: {
           krank: krankheit.lage !== "keine",
           // Verabredungen und Clublaeufe: derselbe Stand wie im Termin-Block weiter unten.
           terminTage: aktiveTerminTage(gemeinsameTermine ?? [...plan, ...(roughPlan ?? [])].flatMap(gemListe)),
+          rennserien: serien,
         },
       );
   }
@@ -3137,6 +3166,8 @@ export function buildAthleteContext(params: {
     // damit Kontext und Zustand nicht mit zwei Reihen urteilen.
     oekonomie,
     taperPhase,
+    // R-85: in der Serie ist eine Testwoche keine geplante Entlastung.
+    rennserien: serien,
   });
 
   // ── RF-11: Eisen, BEVOR am Plan gedreht wird ────────────────────────────
@@ -3323,7 +3354,8 @@ export function buildAthleteContext(params: {
   // bleibt die Saeule ausdruecklich unbeurteilt statt schwach.
   const mxLimiter = (() => {
     if (profile.sport !== "mx") return "";
-    if (!zyklusLage(profile.memberSince, today, zyklusLevel).testwoche) return "";
+    // In der Rennserie gibt es keinen Zyklus und damit keine Testwoche (R-85).
+    if (serieAktiv || !zyklusLage(profile.memberSince, today, zyklusLevel).testwoche) return "";
 
     const mxEinheiten = einheiten
       .filter((a) => istMxEinheit(a.type, a.title))
@@ -3425,7 +3457,8 @@ export function buildAthleteContext(params: {
     const disziplinen = disziplinenVon(profile.sport, profile.secondarySports);
     const mehrsport = istMehrsport(profile.sport, profile.secondarySports);
     if (!mehrsport) return "";
-    const blockwoche = istBlockwoche(profile.memberSince, today, zyklusLevel);
+    // In der MX-Rennserie gibt es keine Blockwoche (R-85, 3:1 ausgesetzt).
+    const blockwoche = !serieAktiv && istBlockwoche(profile.memberSince, today, zyklusLevel);
     // wochenstunden mit: R-51 (1.1) hebt das Kontingent bei niedrigem
     // Volumen an — ohne den Wert meldete die Pruefung genau die Anzahl als
     // Ueberschreitung, die R-51 vorschreibt.
@@ -3450,6 +3483,11 @@ export function buildAthleteContext(params: {
       ? `${regeln}\nAktueller Plan: ${befunde.map((b) => `${b.text} [${b.regel}]`).join(" ")}`
       : regeln;
   })();
+
+  // R-85 / 16.4.11: die MX-Rennserie — was gerade gilt (Serie mit Schablone oder
+  // Uebergang mit Bike-Pause) und welche als naechste kommt. Leer ohne Serie. Die
+  // Renntage sind die MX-Wettkaempfe im Zeitraum des Markers.
+  const rennserieText = rennserieBlock(serien, races, today);
 
   // ── GEMEINSAME EINHEITEN (Trainingspartner, Runclubs) ────────────────────
   //
@@ -3846,7 +3884,7 @@ ${renderReds(reds)}${(() => {
 })()}
 ## Gate fuer die naechsten Einheiten (Abschnitt 15.1/15.3)
 ${gateUebersicht}
-${gemeinsamBlock ? `\n${gemeinsamBlock}\n` : ""}${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}${mxHinweis ? `\n${mxHinweis}\n` : ""}${mxLimiter ? `\n${mxLimiter}\n` : ""}${mxArmPump ? `\n${mxArmPump}\n` : ""}
+${gemeinsamBlock ? `\n${gemeinsamBlock}\n` : ""}${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}${rennserieText ? `\n${rennserieText}\n` : ""}${mxHinweis ? `\n${mxHinweis}\n` : ""}${mxLimiter ? `\n${mxLimiter}\n` : ""}${mxArmPump ? `\n${mxArmPump}\n` : ""}
 ${flaschenhals ? `## Flaschenhals (Abschnitt 6.4)\n${flaschenhals}\n` : ""}${eisen.text ? `${eisen.text}\n` : ""}
 ## Soll-Ist der letzten Tage
 ${
@@ -3875,14 +3913,19 @@ ${buildFrameworkContext(
   // unbedingt heute: am 29.10. stand fuer Fynn "Entlastungswoche – Aufbau geht
   // am Mo 09.11 weiter" (Entlastung ab 02.11.), und der Morgengruss schrieb
   // "damit fängt die Entlastungswoche an: diese Woche …".
-  profile.planPhaseLabel && currentPhase
-    ? { ...currentPhase, label: `${currentPhase.label} (aus der letzten Planung — ob das schon fuer DIESE Woche gilt, zeigen die Tage im Trainingsplan)` }
-    : (currentPhase ?? null),
+  // In einer MX-Rennserie (R-85) gilt die Serie, nicht die Phase von vorher.
+  serienPhase ??
+    (profile.planPhaseLabel && currentPhase
+      ? { ...currentPhase, label: `${currentPhase.label} (aus der letzten Planung — ob das schon fuer DIESE Woche gilt, zeigen die Tage im Trainingsplan)` }
+      : (currentPhase ?? null)),
   races
     // Ein Trainingslager ist KEIN Wettkampf: als solcher gerendert wuerde es
     // einen Taper ausloesen, also genau das Gegenteil dessen, was 18.1
     // verlangt (temporaer +30-50 % Volumen).
     .filter((r) => r.kind !== "trainingslager")
+    // In der MX-Rennserie bereitet die Schablone die Rennen vor (R-85). Ein MX-Rennen NACH
+    // der Serie legte sonst schon jetzt seine Vorbereitungswochen (16.4) in die Serie.
+    .filter((r) => !nachDerSerie(r))
     .map((r) => ({
       id: "",
       name: r.name,
@@ -3895,20 +3938,24 @@ ${buildFrameworkContext(
       sport: istSport(r.sport) ? r.sport : profile.sport,
       note: r.note,
       vorbereitung: istVorbereitungstyp(r.vorbereitung) ? r.vorbereitung : null,
+      // R-85: ein Serienrennen ist nie Taper- oder Sharpening-Anker (taperAnkerRennen).
+      rennserie: r.rennserie ?? null,
     })),
   today,
   {
     // Abschnitt 1 + 3.2: Test- und Deloadwoche. Abschnitt 18: Trainingslager.
     // Beides sind ZEITPUNKTE, die jemand mitzaehlen muss — als Prosa im
-    // Dokument haben sie nie stattgefunden.
-    zyklus: zyklusLage(profile.memberSince, today, zyklusLevel),
+    // Dokument haben sie nie stattgefunden. In der MX-Rennserie ausgesetzt (R-85).
+    zyklus: serieAktiv ? null : zyklusLage(profile.memberSince, today, zyklusLevel),
     // v4/3.2: der Test hat seit dieser Fassung einen EIGENEN Takt je Level —
     // nur bei Elite faellt er mit der Deloadwoche zusammen. Waehrend der
     // Fundamentphase alle 4 Wochen (R-39).
-    test: (() => {
-      const t = testTaktFuer(profile.level, fundament.steuerung);
-      return testLage(t.level, profile.memberSince, today, { intervallWochen: t.intervallWochen });
-    })(),
+    test: serieAktiv
+      ? null
+      : (() => {
+          const t = testTaktFuer(profile.level, fundament.steuerung);
+          return testLage(t.level, profile.memberSince, today, { intervallWochen: t.intervallWochen });
+        })(),
     lager: lagerLage(
       races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
       today,
@@ -3940,15 +3987,17 @@ ${
   // Nur im vollen Kontext, also bei der Planung — im Chat waere es Ballast:
   // dort geht es um eine Frage, nicht um den Entwurf einer Woche. Und nur,
   // wenn die Regel greift; sonst steht hier gar nichts, statt eine Variante zu
-  // erzwingen, die nicht passt (Einsteiger, Deloadwoche).
-  compact ? "" : schwellenFormatText(schwellenFormat(profile.memberSince, today, zyklusLevel))
+  // erzwingen, die nicht passt (Einsteiger, Deloadwoche). In der MX-Rennserie gibt es
+  // keine Bloecke, und das Rad laeuft Z1/Z2 zur Absorption (R-85).
+  serieAktiv ? "" : compact ? "" : schwellenFormatText(schwellenFormat(profile.memberSince, today, zyklusLevel))
 }
 
 ${
   // R-84 (4.2): die Session-Varianten Rad/Lauf, je Datum gerechnet — derselbe
   // Grund wie bei R-52 fuer "nur bei der Planung". Masters bekommen fuer die
-  // VO2max-Einheit die zwei Formen, die als ihr Pflichtreiz zaehlen (R-83).
-  compact ? "" : sessionVariantenBlock({ heute: today, level: zyklusLevel, masters: mastersBlock != null, ohneVo2max: fundament.steuerung.ohneUeberSchwelle, radZuerst })
+  // VO2max-Einheit die zwei Formen, die als ihr Pflichtreiz zaehlen (R-83). Nicht in der
+  // MX-Rennserie: dort ist das Rennen der Spitzenreiz, das Rad laeuft Z1/Z2 (R-85).
+  serieAktiv ? "" : compact ? "" : sessionVariantenBlock({ heute: today, level: zyklusLevel, masters: mastersBlock != null, ohneVo2max: fundament.steuerung.ohneUeberSchwelle, radZuerst })
 }
 
 ${(() => {
@@ -3997,11 +4046,13 @@ ${(() => {
       nforNeu: overload.nfor,
       lagerBeginntHeute: lager.aktiv && lager.von === today,
       lagerEndetHeute: !lager.aktiv && lager.abklingwoche && lager.kommend == null,
-      testFaellig: test.faellig,
+      // In der MX-Rennserie gibt es weder Test- noch Entlastungswoche (R-85).
+      testFaellig: !serieAktiv && test.faellig,
       // Dasselbe "beginnt heute"-Muster wie beim Taper: heute Entlastung,
       // gestern noch nicht. Braucht kein neues Feld und kann deshalb nicht
       // steckenbleiben — beides wird aus memberSince gerechnet.
       deloadBeginntHeute:
+        !serieAktiv &&
         zyklusLage(profile.memberSince, today, zyklusLevel).testwoche &&
         !zyklusLage(profile.memberSince, gestern, zyklusLevel).testwoche,
     }),

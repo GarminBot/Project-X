@@ -43,6 +43,7 @@ import {
   getPinnedWorkouts,
   korrigierePlanStruktur,
   getRaces,
+  getRennserien,
   prunePlannedWorkoutsBefore,
   replacePlannedWorkouts,
   updateAthleteProfile,
@@ -59,7 +60,8 @@ import { baueWochenKontext } from "./planPruefKontext";
 import { wochenBilanzenFuer, type PruefKontext } from "./planSanity";
 import { kraftBefund, qualitaetBefund, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
-import { aktiveTerminTage } from "./partnerTermine";
+import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
+import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
 import { phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
 import { krankheitAus } from "./krankheit";
 import {
@@ -976,6 +978,12 @@ export function planRefreshNeed(
    * davor — nach dem Ende plant der Coach neu (Entscheid Fynn, 03.11.2026).
    */
   pauseEnde?: Date | null,
+  /**
+   * R-85: die MX-Rennserien (getRennserien, durch wirksameRennserien). Eine neue oder
+   * geaenderte Serie, die noch laeuft oder kommt, ist ein Ausloeser wie ein Lager — so holt
+   * die Planpflege einen verworfenen oder gescheiterten Sofort-Anstoss nach.
+   */
+  rennserien?: readonly { name: string; bis: string; geaendertAm?: Date | null }[],
 ): PlanRefreshNeed {
   if (!profile.coachIntroCompleted) return { needed: false, reason: "Kennenlernphase noch nicht abgeschlossen" };
 
@@ -1067,6 +1075,10 @@ export function planRefreshNeed(
   if (neuerTermin) {
     const was = neuerTermin.kind === "trainingslager" ? "Trainingslager" : `${neuerTermin.priority}-Wettkampf`;
     return { needed: true, reason: `${was} am ${neuerTermin.date} ist neu oder wurde verschoben — Aufbau und Taper müssen darauf zeigen` };
+  }
+  const neueSerie = (rennserien ?? []).find((s) => s.bis >= today && seitLetzterPlanung(s.geaendertAm ?? null));
+  if (neueSerie) {
+    return { needed: true, reason: `Rennserie "${neueSerie.name}" ist neu oder wurde geändert — die Wochen der Serie folgen ihrem eigenen Rhythmus` };
   }
 
   // Eine neue oder geaenderte Verabredung im Planfenster (Trainingspartner).
@@ -1973,7 +1985,7 @@ async function neuplanungAusfuehren(
   // der 90-Sekunden-Sperre verworfen worden. Mit dem Stand vom Lesen holt die
   // Planpflege (planRefreshNeed) solche Aenderungen nach (Review 23.09.2026).
   const stand = new Date();
-  const [profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage, rennserien] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, LAST_ZEILEN),
     // 14 statt Default 7 — mind. 14 Tage Gesundheitsdaten für die Planung.
@@ -1985,6 +1997,8 @@ async function neuplanungAusfuehren(
     // 150 Tage statt der 60 aus healthDays — sonst kann die Planung das
     // RED-S-Zyklussignal (RF-08a, 90-Tage-Schwelle) nie sehen.
     getZyklusTage(userId),
+    // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
+    getRennserien(userId),
   ]);
   // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
   // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -2036,6 +2050,7 @@ async function neuplanungAusfuehren(
     healthDays,
     zyklusTage,
     races,
+    rennserien,
     plan: currentPlan,
     roughPlan,
     macroOutlook,
@@ -2121,6 +2136,7 @@ async function neuplanungAusfuehren(
       aktivitaeten: activities,
       krank: krankheitAus(healthDays, today).lage !== "keine",
       terminTage: aktiveTerminTage(gemeinsameTermine),
+      rennserien,
     });
     wochenAuftrag =
       wochenvertragAuftrag({
@@ -2136,6 +2152,10 @@ async function neuplanungAusfuehren(
   }
   const context =
     basisKontext +
+    // R-85: in der MX-Rennserie die Rolle jedes Plantags aus der Schablone, in der
+    // Bike-Pause "keine Motos" — fuer genau die Tage dieses Plans. Vor allem, was der
+    // Athlet vereinbart hat: vereinbarte Tage, Termine und Abmachungen stehen naeher am Ende.
+    rennserieAuftrag({ sport: profile.sport, serien: rennserien, races, tage: planDaten }) +
     (await vereinbarteTageBlock(userId, today)) +
     gemeinsameTermineAuftrag(gemeinsameTermine, today, shiftIsoDate(today, PLAN_TAGE - 1)) +
     verwaisteEinheitenAuftrag(verwaist) +
@@ -2251,6 +2271,19 @@ async function neuplanungAusfuehren(
     // der Block lief frueher nur mit Skelett, jetzt fuer jedes Konto. Ein Datum aus dem
     // Modell, das die Wochenrechnung nicht lesen kann, haette den fertigen Plan gekostet.
     // Kann nicht gezaehlt werden, gilt der Vorschlag als unbeanstandet und wird geschrieben.
+    // R-85: die Zeilen, die geschrieben wuerden, und welche davon fest sind — die des
+    // Modells nach den vereinbarten Tagen (feste Termine und die Einheit einer Verabredung
+    // sind fest), dazu die vereinbarten selbst.
+    const serienZeilen = (r: Extract<PhasePlanResult, { ok: true }>) => [
+      ...verschmelzeMitPins(r.workouts, gepinnt).map((w) => ({
+        date: w.date,
+        title: w.title,
+        detail: w.detail ?? "",
+        sessionTyp: w.sessionTyp ?? null,
+        fest: w.sessionTyp === "fix" || gemeinsameTermine.some((t) => t.datum === w.date && istAktiv(t) && decktTerminAb(w, t)),
+      })),
+      ...gepinnt.map((v) => ({ date: v.date, title: v.title, detail: v.detail ?? "", sessionTyp: v.sessionTyp, fest: true })),
+    ];
     const zaehlend = (r: Extract<PhasePlanResult, { ok: true }>): string[] => {
       try {
         return [
@@ -2261,6 +2294,12 @@ async function neuplanungAusfuehren(
           // Eine harte Einheit des Modells ohne Arbeitszeit (Pflichtfeld, 6.4) — nur, was
           // geschrieben wird: an einem vereinbarten Tag faellt die Zeile des Modells weg.
           ...ohneArbeitszeit(verschmelzeMitPins(r.workouts, gepinnt)),
+          // R-85 (Frische-Hierarchie, Dirt-Bike-Pause), nur bei MX: gezaehlt wird, was ein
+          // zweiter Versuch beheben kann. Vereinbarte Zeilen, feste Termine und die Einheit
+          // einer Verabredung bleiben stehen — stehen beide Seiten fest, meldet es /plan.
+          ...rennserieBefunde(serienZeilen(r), { sport: profile.sport, serien: rennserien, ab: today })
+            .filter((b) => b.behebbar)
+            .map((b) => b.text),
         ];
       } catch (err) {
         console.error(`Plan ${userId}: Vorschlag liess sich nicht gegen die Vorgaben zaehlen — er wird so geschrieben:`, err);

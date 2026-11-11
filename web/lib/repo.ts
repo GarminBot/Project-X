@@ -69,6 +69,7 @@ import type {
   Wiederholung,
 } from "@/db/schema";
 import { PLANRELEVANTE_RENNFELDER, SPORTS, rennAenderungBetrifftPlan, type Level, type Race, type RacePriority, type Sport } from "./framework";
+import { rennserienAusZeilen, serieDesRennens, type RennserieMarker } from "./rennserie";
 import type { Streckenprofil } from "./gpx";
 import { hatSpur, startZielAusRoute, type Route } from "./route";
 import { istVorbereitungstyp } from "./mx";
@@ -2924,11 +2925,24 @@ export type RaceMitZeit = Race & { createdAt: Date; updatedAt: Date };
  * Termin gar nicht. Wer ihn SEHEN will, sagt es ausdruecklich — das ist genau
  * eine Stelle, die Anzeige auf /plan, wo der Athlet die Kennzeichnung lesen
  * soll ("steht weiterhin da, durchgestrichen").
+ *
+ * DER MARKER EINER MX-RENNSERIE (kind "rennserie", R-85) KOMMT HIER NIE HERAUS: rund 40
+ * Stellen werten "kind !== trainingslager" als Wettkampf — sie saehen den Zeitraum sonst
+ * als Rennen. Gelesen wird er nur ueber getRennserien. Jedes MX-Rennen in seinem Zeitraum
+ * NACH dem Auftakt traegt dafuer `rennserie` (den Namen), und taperAnkerRennen nimmt es nie
+ * als Taper-Anker. Der Auftakt bleibt ein gewoehnliches Rennen: auf ihn laeuft die
+ * Preseason mit Taper zu. Nur bei Hauptsportart MX (wirksameRennserien): nach einem
+ * Sportwechsel behalten die Rennen ihren Taper.
  */
 export async function getRaces(userId: string, opts?: { mitAbgesagten?: boolean }): Promise<RaceMitZeit[]> {
-  const rows = await db.select().from(racesTable).where(eq(racesTable.userId, userId));
+  const [rows, profil] = await Promise.all([
+    db.select().from(racesTable).where(eq(racesTable.userId, userId)),
+    db.select({ sport: athleteProfiles.sport }).from(athleteProfiles).where(eq(athleteProfiles.userId, userId)).limit(1),
+  ]);
+  const serien = profil[0]?.sport === "mx" ? rennserienAusZeilen(rows) : [];
   return rows
     .filter((r) => opts?.mitAbgesagten === true || r.cancelledAt == null)
+    .filter((r) => r.kind !== "rennserie")
     .map((r) => ({
       cancelledAt: r.cancelledAt ?? null,
       cancelNote: r.cancelNote ?? null,
@@ -2961,8 +2975,36 @@ export async function getRaces(userId: string, opts?: { mitAbgesagten?: boolean 
       course: r.course ?? undefined,
       wettkampfDaten: r.wettkampfDaten ?? null,
       eckdaten: r.eckdaten ?? null,
+      // R-85: ein MX-Rennen im Zeitraum einer Serie, NACH ihrem Auftakt (lib/rennserie.ts).
+      rennserie: serieDesRennens(serien, r),
     }))
     .sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/**
+ * Die Marker der MX-Rennserien (R-85, lib/rennserie.ts) mit dem Zeitraum, der gilt: vom
+ * ersten bis zum letzten MX-Rennen im eingetragenen Zeitraum (rennserienAusZeilen, dieselbe
+ * Rechnung wie in getRaces). Abgesagt zaehlt nicht. Eine Stelle fuer Kontext, Planung,
+ * Pruefung, Planpflege und /plan. Ob eine Serie gilt (Hauptsportart MX), entscheiden die
+ * Leser ueber wirksameRennserien.
+ */
+export async function getRennserien(userId: string): Promise<RennserieMarker[]> {
+  const rows = await db
+    .select({
+      id: racesTable.id,
+      name: racesTable.name,
+      date: racesTable.date,
+      endDate: racesTable.endDate,
+      kind: racesTable.kind,
+      sport: racesTable.sport,
+      cancelledAt: racesTable.cancelledAt,
+      createdAt: racesTable.createdAt,
+      updatedAt: racesTable.updatedAt,
+    })
+    .from(racesTable)
+    .where(and(eq(racesTable.userId, userId), inArray(racesTable.kind, ["rennserie", "wettkampf"])));
+  if (!rows.some((r) => r.kind === "rennserie")) return [];
+  return rennserienAusZeilen(rows).map((s) => ({ id: s.id, name: s.name, von: s.von, bis: s.bis, geaendertAm: s.geaendertAm }));
 }
 
 /**

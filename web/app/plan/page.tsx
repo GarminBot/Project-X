@@ -44,7 +44,8 @@ import {
 } from "@/lib/plan";
 import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
-import { getActivities, getAthleteProfile, getConnections, getHealthMetrics, getPastPlannedWorkouts, getRaces } from "@/lib/repo";
+import { getActivities, getAthleteProfile, getConnections, getHealthMetrics, getPastPlannedWorkouts, getRaces, getRennserien } from "@/lib/repo";
+import { BIKE_PAUSE_MIN_TAGE, rennserieLage, renntageDerSerie, wirksameRennserien } from "@/lib/rennserie";
 import { krankheitAus } from "@/lib/krankheit";
 import { aktiveTerminTage } from "@/lib/partnerTermine";
 import { saisonLage } from "@/lib/saison";
@@ -123,7 +124,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // abgesagter Termin sichtbar bleiben SOLL — durchgestrichen und
   // gekennzeichnet, statt spurlos zu verschwinden. Alles, was PLANT, bekommt
   // gleich darunter nur die aktiven.
-  const [profile, alleRaces] = await Promise.all([getAthleteProfile(user.sub), getRaces(user.sub, { mitAbgesagten: true })]);
+  const [profile, alleRaces, rennserien] = await Promise.all([
+    getAthleteProfile(user.sub),
+    getRaces(user.sub, { mitAbgesagten: true }),
+    // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
+    getRennserien(user.sub),
+  ]);
   // Beispiele der eigenen Sportart (lib/sportBeispiele.ts) — vorher stand fuer alle ein Strassenmarathon.
   const beispiele = sportBeispiele(profile.sport);
   const races = alleRaces.filter((r) => !r.cancelledAt);
@@ -140,9 +146,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   }
 
   const today = todayIsoZurich();
+  // R-85: laeuft eine MX-Rennserie, gilt sie statt der Saisonphase — wie im Coach-Kontext.
+  const serienLage = rennserieLage(wirksameRennserien(profile.sport, rennserien), today);
 
   // Dieselbe reine Funktion wie im Coach-Kontext — kein zweiter Rechenweg.
-  const saison = saisonLage({
+  const saison = serienLage?.art === "aktiv" ? null : saisonLage({
     races: races.map((r) => ({
       id: r.id,
       name: r.name,
@@ -218,6 +226,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     aktivitaeten: einheiten,
     krank,
     terminTage: aktiveTerminTage(gemeinsameTermine),
+    rennserien,
   });
   // Die Fundamentphase (lib/fundament.ts): nur, was die Planpflege gespeichert hat —
   // die Steuerung aus dem gemeinsamen Pruef-Kontext, der vermerkte Entscheid, der
@@ -258,7 +267,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   const wochenBefunde = befunde.filter(
     (b) => b.woche != null && b.stufe === "warnung" && (b.art === "kraft" || b.wochenregel === "qualitaet" || b.wochenregel === "vo2max"),
   );
-  const uebrigeBefunde = befunde.filter((b) => !wochenBefunde.includes(b));
+  // R-85 (MX): ein Fahrtag direkt nach einer harten Einheit ist ein Sturzrisiko, Motos in der
+  // Bike-Pause brechen die Pause nach der Serie. Beides steht offen und in eigenen Worten,
+  // nicht eingeklappt als "Wert, der nicht zu deinen bisherigen Trainings passt". Je Art EIN
+  // Hinweis, weitere Tage als Zahl — wie die Wochenzahlen darunter.
+  const fahrGruppen = [befunde.filter((b) => b.rennserie === "frische"), befunde.filter((b) => b.rennserie === "bikepause")].filter((g) => g.length > 0);
+  const uebrigeBefunde = befunde.filter((b) => !wochenBefunde.includes(b) && b.rennserie == null);
   // Je Art EIN Hinweis: die naechste Woche im Wortlaut, weitere Wochen als Zahl. Drei Planwochen
   // ergaeben sonst bis zu sechs Kaesten untereinander.
   // Der VO2max-Block (R-83) ist eine eigene Abmachung: eine eigene Gruppe, sonst stuende
@@ -302,6 +316,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     const abgesagt = Boolean(r.cancelledAt);
     // Ein abgesagter Termin bekommt KEINEN Taper und keine Vorbereitungslage:
     // beide beschreiben eine Hinfuehrung auf etwas, das nicht stattfindet.
+    // Ein Wochenrennen einer MX-Serie auch nicht (R-85): die Woche davor folgt der
+    // Rennschablone — dieselbe Regel wie taperAnkerRennen.
+    const serienRennen = Boolean(r.rennserie);
     const { days, taper } = raceStatus(r, profile.level, today);
     const v = vorbereitungsLage({ typ: r.vorbereitung, daysUntilRace: days, level: profile.level });
     const vorbereitungText = v
@@ -309,7 +326,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       : r.vorbereitung
         ? `${VORBEREITUNG_LABEL[r.vorbereitung]} hinterlegt — greift näher am Wettkampf.`
         : null;
-    const taperNote = !abgesagt && taper.phase !== "keiner" ? taper.note : null;
+    const taperNote = !abgesagt && !serienRennen && taper.phase !== "keiner" ? taper.note : null;
     // Fuer die KARTE immer eine Aussage: "Kein A-Wettkampf im Taper-Fenster"
     // beantwortet die Frage nicht, die ein Klick auf den Saisonhoehepunkt
     // stellt — wissen will man, WANN der Taper beginnt. Die Liste unten zeigt
@@ -317,14 +334,16 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     // terminen siebenmal dieselbe Nicht-Aussage.
     const taperText = abgesagt
       ? null
-      : (taperNote ??
-        (r.kind === "trainingslager"
-          ? null
-          : r.priority === "A" && days > taperTage
-            ? `Der Taper beginnt am ${kurzDatum(shiftIsoDate(r.date, -taperTage))}, ${taperTage} Tage vorher — dann −20–30 % Volumen bei gleicher Intensität.`
-            : r.priority === "B" && days > 5
-              ? `Mini-Taper ab ${kurzDatum(shiftIsoDate(r.date, -5))} — Volumen −20–30 %, Frequenz und Intensität bleiben.`
-              : taper.note));
+      : serienRennen
+        ? `Teil der Rennserie «${r.rennserie}» — kein eigener Taper, die Woche davor folgt dem Rennserien-Rhythmus.`
+        : (taperNote ??
+          (r.kind === "trainingslager"
+            ? null
+            : r.priority === "A" && days > taperTage
+              ? `Der Taper beginnt am ${kurzDatum(shiftIsoDate(r.date, -taperTage))}, ${taperTage} Tage vorher — dann −20–30 % Volumen bei gleicher Intensität.`
+              : r.priority === "B" && days > 5
+                ? `Mini-Taper ab ${kurzDatum(shiftIsoDate(r.date, -5))} — Volumen −20–30 %, Frequenz und Intensität bleiben.`
+                : taper.note));
     const strahl: StrahlEingabe = {
       id: r.id,
       name: r.name,
@@ -334,7 +353,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
       kind: r.kind ?? null,
       sport: r.sport ? sportLabel(r.sport) : null,
       notiz: r.note ?? null,
-      taperPhase: abgesagt ? "keiner" : taper.phase,
+      taperPhase: abgesagt || serienRennen ? "keiner" : taper.phase,
       taperNote: taperText,
       vorbereitungText: abgesagt ? null : vorbereitungText,
       hatStrecke: Boolean(r.course),
@@ -350,6 +369,23 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   );
   const kuenftige = termine.filter((t) => t.r.date >= today || (t.r.endDate && t.r.endDate >= today));
   const vergangene = termine.filter((t) => !kuenftige.includes(t));
+  // R-85: die Marker der MX-Rennserien, mit Stand und Zahl der eingetragenen Rennen.
+  // Wirksam nur bei Hauptsportart MX (lib/rennserie.ts wirksameRennserien).
+  const serienZeilen = rennserien.map((s) => {
+    const lage = rennserieLage([s], today);
+    const pauseBis = shiftIsoDate(s.bis, BIKE_PAUSE_MIN_TAGE);
+    const phase: RennserieZeilePhase =
+      today < s.von ? "kommend" : lage?.art === "aktiv" ? "aktiv" : today <= pauseBis ? "pause" : lage?.art === "uebergang" ? "uebergang" : "vorbei";
+    const stand =
+      phase === "kommend"
+        ? `beginnt ${tageText(Math.round((Date.parse(`${s.von}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000))}`
+        : lage?.art === "aktiv"
+          ? `läuft, Woche ${lage.woche} von ${lage.wochen}`
+          : phase === "pause"
+            ? `vorbei, Bike-Pause bis ${kurzDatum(pauseBis)}`
+            : "vorbei";
+    return { id: s.id ?? "", name: s.name, von: s.von, bis: s.bis, rennen: renntageDerSerie(s, races).length, stand, phase, wirksam: profile.sport === "mx" };
+  });
 
   const standZeile = (() => {
     if (batch)
@@ -374,7 +410,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   })();
 
 // Was den Plan in Frage stellt, steht sichtbar; der Rest klappt auf.
-  const dringend = standZeile.art === "fehler" || unvollstaendig || wochenBefunde.length > 0 || fundamentDringend.length > 0;
+  const dringend = standZeile.art === "fehler" || unvollstaendig || wochenBefunde.length > 0 || fundamentDringend.length > 0 || fahrGruppen.length > 0;
   const weitereHinweise =
     fundamentInfo.length +
     (standZeile.art !== "ok" && standZeile.art !== "fehler" ? 1 : 0) +
@@ -616,6 +652,12 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                           : null}
                       </Hinweis>
                     ))}
+                    {fahrGruppen.map((g, i) => (
+                      <Hinweis key={`fahrt-${i}`} art="warnung">
+                        {g[0].athletenText ?? ohneDokumentVerweise(g[0].text, { nackteAbschnitte: true })}
+                        {g.length > 1 ? ` Dasselbe gilt für ${g.length === 2 ? "einen weiteren Tag" : `${g.length - 1} weitere Tage`}.` : null}
+                      </Hinweis>
+                    ))}
 
                     {weitereHinweise > 0 ? (
                       <details className="group">
@@ -704,13 +746,21 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           <Abschnitt
             id="termine"
             titel="Wettkämpfe und Trainingslager"
-            meta={alleRaces.length ? `${alleRaces.length} insgesamt` : undefined}
+            meta={alleRaces.length + rennserien.length ? `${alleRaces.length + rennserien.length} insgesamt` : undefined}
             satz={
-              alleRaces.length === 0
+              // Eine eingetragene Rennserie (R-85) zaehlt mit: ihre Zeile sagt selbst, was fehlt.
+              alleRaces.length + rennserien.length === 0
                 ? "Ohne Wettkampf gibt es kein Tapering und keinen Formaufbau — trag ihn hier ein oder sag es dem Coach im Chat."
                 : undefined
             }
           >
+            {serienZeilen.length > 0 ? (
+              <ol className="divide-y divide-hairline border-t border-hairline">
+                {serienZeilen.map((s) => (
+                  <RennserieZeile key={s.id} s={s} />
+                ))}
+              </ol>
+            ) : null}
             {kuenftige.length > 0 ? (
               <ol className="divide-y divide-hairline border-t border-hairline">
                 {kuenftige.map((t) => (
@@ -755,11 +805,18 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                   <select name="kind" defaultValue="wettkampf" className={eingabe} aria-label="Art des Termins">
                     <option value="wettkampf">Wettkampf</option>
                     <option value="trainingslager">Trainingslager</option>
+                    {/* R-85: nur bei Motocross — Datum = erstes, Ende = letztes Rennen der Serie. */}
+                    {profile.sport === "mx" ? <option value="rennserie">Rennserie (erstes bis letztes Rennen)</option> : null}
                   </select>
                 </label>
                 <label className="sm:col-span-1">
-                  <span className="mb-1 block text-[11.5px] text-muted">Ende (Lager)</span>
-                  <input name="endDate" type="date" className={eingabe} aria-label="Enddatum (nur beim Trainingslager)" />
+                  <span className="mb-1 block text-[11.5px] text-muted">{profile.sport === "mx" ? "Ende (Lager, Serie)" : "Ende (Lager)"}</span>
+                  <input
+                    name="endDate"
+                    type="date"
+                    className={eingabe}
+                    aria-label={profile.sport === "mx" ? "Enddatum (Trainingslager oder letztes Rennen der Serie)" : "Enddatum (nur beim Trainingslager)"}
+                  />
                 </label>
                 {profile.level !== "einsteiger" ? (
                   <label className="sm:col-span-3">
@@ -1070,6 +1127,55 @@ function Termin({
           </button>
         </form>
         <form action={deleteRaceAction.bind(null, r.id)}>
+          <button type="submit" className="text-[12px] text-faint underline decoration-hairline underline-offset-[3px] hover:text-rose-600">
+            Entfernen
+          </button>
+        </form>
+      </div>
+    </li>
+  );
+}
+
+type RennserieZeilePhase = "kommend" | "aktiv" | "pause" | "uebergang" | "vorbei";
+
+/**
+ * Eine MX-Rennserie (R-85): ein Kalendermarker vom ersten bis zum letzten Rennen, wie
+ * das Lager. Die einzelnen Rennen stehen darunter als eigene Termine. Absagen gibt es
+ * nicht — faellt die Serie aus, wird sie entfernt; ein einzelnes Rennen sagt man ab.
+ */
+function RennserieZeile({
+  s,
+}: {
+  s: { id: string; name: string; von: string; bis: string; rennen: number; stand: string; phase: RennserieZeilePhase; wirksam: boolean };
+}) {
+  const laeuftOderKommt = s.phase === "kommend" || s.phase === "aktiv";
+  return (
+    <li className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-x-3 py-3.5 sm:grid-cols-[2.75rem_minmax(0,1fr)_auto] sm:gap-x-4">
+      <span
+        aria-label="Rennserie"
+        className="font-[family-name:var(--font-display)] mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full border border-hairline text-[13px] font-semibold text-ink"
+      >
+        S
+      </span>
+      <div className="min-w-0">
+        <p className={["text-[15px] font-medium leading-snug", s.phase === "vorbei" ? "text-muted" : "text-ink"].join(" ")}>{s.name}</p>
+        <p className="tnum mt-0.5 text-[12.5px] text-muted">
+          Rennserie · {kurzDatum(s.von)} bis {kurzDatum(s.bis)} · {s.stand} · {s.rennen === 1 ? "1 Rennen" : `${s.rennen} Rennen`} eingetragen
+        </p>
+        {!s.wirksam ? (
+          <p className="mt-1 text-[12.5px] text-muted">Gilt nur, solange Motocross deine Hauptsportart ist.</p>
+        ) : laeuftOderKommt ? (
+          <p className="mt-1 text-[12.5px] text-muted">
+            Vom ersten bis zum letzten Rennen plant der Coach im Rennserien-Rhythmus statt im 3:1-Aufbau: das Rennen ist der Höhepunkt der Woche,
+            davor Fahrtage, Rad und Erholung.
+            {s.rennen === 0 ? " Trag die einzelnen Rennen als Wettkämpfe ein — der Wochenrhythmus hängt an ihren Daten." : ""}
+          </p>
+        ) : s.phase === "pause" || s.phase === "uebergang" ? (
+          <p className="mt-1 text-[12.5px] text-muted">Nach dem letzten Rennen mindestens zwei Wochen ohne Motos, danach Fitness ohne Bike.</p>
+        ) : null}
+      </div>
+      <div className="col-start-2 flex flex-wrap items-center gap-x-4 gap-y-1 sm:col-start-3 sm:self-start">
+        <form action={deleteRaceAction.bind(null, s.id)}>
           <button type="submit" className="text-[12px] text-faint underline decoration-hairline underline-offset-[3px] hover:text-rose-600">
             Entfernen
           </button>

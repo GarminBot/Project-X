@@ -24,7 +24,7 @@
 // greift nicht, wenn die Woche eine Ausnahme hat (Krankheit, Lager) oder der
 // Athlet "keine Kraft" vereinbart hat (SkelettWochenregel mit min 0).
 
-import { getActivities, getAthleteProfile, getHealthMetrics, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, setPlannedWorkout } from "./repo";
+import { getActivities, getAthleteProfile, getHealthMetrics, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, getRennserien, setPlannedWorkout } from "./repo";
 import { ladeGemeinsameTermine } from "./partnerRepo";
 import { aktiveTerminTage, type GemeinsamerTermin } from "./partnerTermine";
 import { krankheitAus } from "./krankheit";
@@ -42,13 +42,15 @@ type Geladen = Awaited<ReturnType<typeof ladeNetzKontext>>;
 
 /** Die Eingaben, die das Netz neben dem Plan braucht — eine Stelle fuer beide Wege. */
 async function ladeNetzKontext(userId: string, heute: string) {
-  const [profile, races, activities, gesundheit] = await Promise.all([
+  const [profile, races, activities, gesundheit, rennserien] = await Promise.all([
     getAthleteProfile(userId),
     getRaces(userId),
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, 3),
+    // R-85: in der MX-Rennserie keine Entlastungswoche — dasselbe Soll wie die Planung.
+    getRennserien(userId),
   ]);
-  return { profile, races, activities, krank: krankheitAus(gesundheit, heute).lage !== "keine" };
+  return { profile, races, activities, rennserien, krank: krankheitAus(gesundheit, heute).lage !== "keine" };
 }
 
 const alsPruefbar = (w: {
@@ -118,6 +120,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
       aktivitaeten: g.activities,
       krank: g.krank,
       terminTage: aktiveTerminTage(termine),
+      rennserien: g.rennserien,
     });
     const bilanzen = wochenBilanzenFuer(
       normalisiert.map((w) => alsPruefbar({ ...w, pinned: w.id != null })),
@@ -183,6 +186,7 @@ async function ladeBilanzen(userId: string, heute: string) {
     aktivitaeten: g.activities,
     krank: g.krank,
     terminTage: aktiveTerminTage(termine),
+    rennserien: g.rennserien,
   });
   // EIN PLATZHALTER AUS DEM STANDARDPLAN IST KEINE PLANUNG (wie in lib/planRoll.ts und
   // lib/planRollTage.ts): der Nachtlauf plant diese Tage noch. Zaehlten sie mit, galt

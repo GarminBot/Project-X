@@ -27,6 +27,7 @@ import {
   getMealsForDay,
   getMemoryEntries,
   getRaces,
+  getRennserien,
   getSourceOrder,
   getZyklusMarker,
   getCoachMessages,
@@ -104,6 +105,8 @@ export type AthleteState = {
   /** Zyklus-Kategorien der Athletin (lib/zyklusMarker.ts), nur mit Einwilligung. */
   zyklusMarker: Awaited<ReturnType<typeof getZyklusMarker>>;
   races: Awaited<ReturnType<typeof getRaces>>;
+  /** Die Marker der MX-Rennserien (R-85) — getRaces liefert sie bewusst nicht. */
+  rennserien: Awaited<ReturnType<typeof getRennserien>>;
   memory: MemoryEntry[];
   mealsToday: MahlzeitenFenster["heute"];
   /** Schon eingeplante Nachrichten — siehe geplanteNachrichtenBlock in lib/coach.ts. */
@@ -179,7 +182,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
   // kommen, sonst urteilt der Zustand nach einer anderen Reihenfolge als die
   // Anzeige.
   const quellenReihenfolge = await getSourceOrder(userId);
-  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker, geplant, verlauf, eigenePrognose] = await Promise.all([
+  const [rawActivities, healthDays, races, memory, mahlzeiten, cfg, garminRow, zyklusTage, zyklusMarker, geplant, verlauf, eigenePrognose, rennserien] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS, undefined, quellenReihenfolge),
     getRaces(userId),
@@ -204,6 +207,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     // schneidet auf 24 h.
     getCoachMessages(userId, 1, 40),
     ladeEigenePrognoseKontext(userId, { heute: today, geburtsjahr: profile.birthYear ?? null }),
+    getRennserien(userId),
   ]);
   const activities = mergeDuplicateActivities(rawActivities, quellenReihenfolge);
 
@@ -238,6 +242,8 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     profile,
     today,
     tsbSeries: series.map((d) => d.tsb),
+    // R-85: in der Serie ist eine Testwoche keine geplante Entlastung — derselbe Stand wie der Kontext.
+    rennserien,
   });
 
   const readiness = computeReadiness(
@@ -315,6 +321,7 @@ export async function loadAthleteState(userId: string, opts: { profile?: Athlete
     zyklusTage,
     zyklusMarker,
     races,
+    rennserien,
     memory,
     rawActivities,
     quellenReihenfolge,

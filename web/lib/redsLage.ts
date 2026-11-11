@@ -30,6 +30,7 @@ import { sichtbareSchwellen } from "./thresholds";
 import { fettfreieMasse } from "./tdee";
 import { shiftIsoDate } from "./time";
 import { lagerLage, zyklusLage } from "./zyklus";
+import { rennserieLage, wirksameRennserien, type RennserieMarker } from "./rennserie";
 
 /** Eine zusammengefuehrte Einheit (mergeDuplicateActivities) — das Minimum, das das Screening liest. */
 export type RedsEinheit = {
@@ -102,6 +103,12 @@ export type RedsLageEingabe = {
   oekonomie?: ReturnType<typeof efTrend> | null;
   /** Vom Aufrufer gerechnet — sonst aus den Wettkaempfen abgeleitet. */
   taperPhase?: TaperPhase;
+  /**
+   * R-85: die MX-Rennserien (getRennserien). In der Serie gibt es keine Entlastungswoche —
+   * eine reduzierte Last ist dort nicht "geplant", und die Warnung soll nicht damit
+   * entschuldigt werden. Fehlt der Wert, gilt der Zyklus wie bisher.
+   */
+  rennserien?: readonly RennserieMarker[];
 };
 
 export type RedsLage = {
@@ -172,6 +179,8 @@ export function bewerteEnergieverfuegbarkeit(p: RedsLageEingabe): RedsLage {
   if (healthDays.find((h) => h.weightKg != null) == null) bedarfFehlt.push("Koerpergewicht");
 
   const zyklusJetzt = zyklusLage(profile.memberSince, today, profile.level);
+  // R-85: in der MX-Rennserie ist der 3:1-Zyklus ausgesetzt — keine Entlastungswoche.
+  const inRennserie = rennserieLage(wirksameRennserien(profile.sport, p.rennserien), today)?.art === "aktiv";
   const lagerJetzt = lagerLage(
     races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
     today,
@@ -247,7 +256,7 @@ export function bewerteEnergieverfuegbarkeit(p: RedsLageEingabe): RedsLage {
     efDetailAnteil,
     adhaerenz: bewertet.length > 0 ? erledigt / bewertet.length : null,
     bewerteteTage: bewertet.length,
-    geplanteReduktion: zyklusJetzt.testwoche
+    geplanteReduktion: zyklusJetzt.testwoche && !inRennserie
       ? { aktiv: true, grund: "Deloadwoche — eine negative Form bei reduzierter Last ist hier der Sollzustand." }
       : !lagerJetzt.aktiv && lagerJetzt.abklingwoche
         ? { aktiv: true, grund: "Abklingwoche nach dem Trainingslager — reduzierte Last ist hier vorgesehen." }

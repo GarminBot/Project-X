@@ -41,6 +41,7 @@ import {
   type WochenSoll,
 } from "./wochenvertrag";
 import type { PruefKontext } from "./planSanity";
+import { serieDerWoche, wirksameRennserien, type RennserieMarker } from "./rennserie";
 import type { FundamentEintrag, TrainingSkeleton } from "@/db/schema";
 
 /** Wieviele Wochen ab dem Montag der laufenden Woche mit Ausnahmen belegt werden (Planfenster + Reserve). */
@@ -109,6 +110,8 @@ export function ausnahmenAus(a: {
    * ohneIntensitaetBis). null = kein Wiedereinstieg oder die Intensitaet ist wieder dran.
    */
   wiedereinstiegBis?: string | null;
+  /** Die Marker der MX-Rennserien (R-85, lib/rennserie.ts). */
+  rennserien?: readonly RennserieMarker[];
 }): WochenAusnahme[] {
   const out: WochenAusnahme[] = [];
   const ersterMontag = wochenMontag(a.heute);
@@ -117,8 +120,15 @@ export function ausnahmenAus(a: {
   for (let i = 0; i < AUSNAHME_WOCHEN; i++) {
     const montag = shiftIsoDate(ersterMontag, i * 7);
     const sonntag = shiftIsoDate(montag, 6);
+    // R-85: in einer MX-Rennserie ist der 3:1-Zyklus ausgesetzt — keine Entlastungswoche,
+    // und die Woche hat ihre eigene Schablone (das Rennen ist der Spitzenreiz). Eine Woche
+    // ohne eingetragenes Serienrennen ist trotzdem keine normale Aufbauwoche. Als Serienwoche
+    // gilt, wer mindestens vier Tage in der Serie hat: die Woche vor einem Auftakt am Sonntag
+    // ist Preseason, die nach dem letzten Rennen Uebergang — dort gilt der 3:1-Zyklus.
+    const serie = serieDerWoche(a.rennserien ?? [], montag, sonntag);
+    if (serie) out.push({ art: "rennserie", von: montag, bis: sonntag, grund: `MX-Rennserie (${serie.name})`, gilt: ["qualitaet"] });
 
-    if (a.memberSince) {
+    if (a.memberSince && !serie) {
       if (zyklusLage(a.memberSince, montag, a.level).testwoche) {
         out.push({ art: "deload", von: montag, bis: sonntag, grund: "Entlastungswoche (Zyklus)", gilt: ["qualitaet"] });
       }
@@ -201,6 +211,12 @@ export type PruefKontextEingabe = {
    * das Netz ersetzt sie nicht und legt keine Kraft daneben. PFLICHT (siehe krank).
    */
   terminTage: readonly string[];
+  /**
+   * Die Marker der MX-Rennserien (R-85, lib/rennserie.ts; getRennserien). PFLICHT wie
+   * krank und terminTage: in der Serie ist der 3:1-Zyklus ausgesetzt, und eine Stelle
+   * ohne sie verlangte die Entlastungswoche, die Planung und Kontext nicht vorsehen.
+   */
+  rennserien: readonly RennserieMarker[];
   /** Hat der Aufrufer die Kraftlage schon gerechnet (buildAthleteContext)? Sonst wird sie hier gerechnet. */
   kraftLage?: KraftLage;
   alter?: number | null;
@@ -256,6 +272,9 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       wiedereinstieg: kraftImWiedereinstieg(wieder) || fundamentKraftAnatomisch(fundament, heute),
     });
   const sport = profile.sport ?? null;
+  // R-85 gilt nur fuer MX (lib/rennserie.ts wirksameRennserien). Zur Laufzeit nachsichtig
+  // (Tests ohne TypeScript), im Typ Pflicht.
+  const serien = wirksameRennserien(sport, a.rennserien);
   const rahmen = mastersRahmen({ alter, sport, level, wochenstunden: profile.weeklyGoalHours });
   const ausnahmen = ausnahmenAus({
     memberSince: profile.memberSince,
@@ -269,6 +288,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       a.wiedereinstiegBis !== undefined
         ? a.wiedereinstiegBis
         : [wieder.ohneIntensitaetBis, fundament.ohneIntensitaetBis].filter((d): d is string => d != null).sort().at(-1) ?? null,
+    rennserien: serien,
   });
   const kraft = kraftSollFuer(sport, lage.phase);
 
@@ -324,15 +344,16 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   );
 
   const aktuelleWoche = { von: wochenMontag(heute), bis: shiftIsoDate(wochenMontag(heute), 6) };
-  const reihenfolge: WochenAusnahme["art"][] = ["krank", "lager", "taper", "wettkampf", "deload", "wiedereinstieg", "regel"];
+  const reihenfolge: WochenAusnahme["art"][] = ["krank", "lager", "rennserie", "taper", "wettkampf", "deload", "wiedereinstieg", "regel"];
   const gerade = ausnahmen
     .filter((x) => x.gilt.includes("qualitaet") && x.von <= aktuelleWoche.bis && x.bis >= aktuelleWoche.von)
     .sort((x, y) => reihenfolge.indexOf(x.art) - reihenfolge.indexOf(y.art))[0];
-  // Im Taper, Deload oder Lager ist ein fehlendes Paar die Absicht, kein Vergessen —
-  // je TAG gefragt, denn ein Plan ueber zwei bis drei Wochen hat mehrere Lagen. Frueher
-  // entschied das Phasen-Label des Vorschlags selbst: das Modell konnte sich so freisprechen.
+  // Im Taper, Deload, Lager oder in der Rennserie (Frische vor Umfang, R-85) ist ein
+  // fehlendes Paar die Absicht, kein Vergessen — je TAG gefragt, denn ein Plan ueber zwei
+  // bis drei Wochen hat mehrere Lagen. Frueher entschied das Phasen-Label des Vorschlags
+  // selbst: das Modell konnte sich so freisprechen.
   const wenigerBegruendetAm = (datum: string) =>
-    ausnahmen.some((x) => ["deload", "taper", "lager"].includes(x.art) && x.von <= datum && x.bis >= datum);
+    ausnahmen.some((x) => ["deload", "taper", "lager", "rennserie"].includes(x.art) && x.von <= datum && x.bis >= datum);
 
   const vergangen = a.vergangen ?? [];
   const kontext: PruefKontext = {
@@ -353,6 +374,8 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     // Die Doppeltage gehoeren zur Leistungsklasse, nicht zur Fundamentphase (6.2 nennt
     // Zyklus, Qualitaet und Test, keine Tagesstruktur) — wie im Neuaufbau und im Werkzeug.
     leistungsLevel: profile.level,
+    // R-85: Frische-Hierarchie und Dirt-Bike-Pause nach einer Serie (lib/rennserie.ts).
+    rennserien: serien,
     fundament: fundament.laeuft
       ? { art: fundament.art!, ohneUeberSchwelle: fundament.ohneUeberSchwelle, ohneIntensitaetBis: fundament.ohneIntensitaetBis }
       : null,

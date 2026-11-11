@@ -280,7 +280,7 @@ test("Verdrahtung: jede Planung bekommt die ganze Terminliste, jede Aenderung st
   });
   await t.test("der Anker des Neuaufbaus ist der Stand beim Lesen, nicht das Ende", () => {
     const s = ohneKommentare(lies("../lib/plan.ts"));
-    assert.match(s, /const stand = new Date\(\);\s*const \[profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage\]/);
+    assert.match(s, /const stand = new Date\(\);\s*const \[profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage, rennserien\]/);
     assert.match(s, /return wendePlanAn\(userId, result, forcePush, oldWorkouts, today, source, stand\);/);
     // Phase und Ausblick gehen seit dem 11.11.2026 vorher durch phasenTextOhneWiedereinstieg — der Anker bleibt "stand".
     assert.match(s, /await recordRegenerationOutcome\(userId, null, phase, ausblick, stand\);/);
@@ -292,11 +292,11 @@ test("Verdrahtung: jede Planung bekommt die ganze Terminliste, jede Aenderung st
     assert.match(lies("../lib/coach.ts"), /const termine = gemeinsameTermine \?\? \[\.\.\.plan, \.\.\.\(roughPlan \?\? \[\]\)\]\.flatMap\(gemListe\);/);
   });
   await t.test("die Planpflege bekommt die Termine", () => {
-    // Seit dem 03.11.2026 folgt als letztes Argument das Ende der Abo-Pause
-    // (lib/aboPause.ts) — die Termine bleiben an ihrer Stelle.
+    // Seit dem 03.11.2026 folgt das Ende der Abo-Pause (lib/aboPause.ts), seit dem
+    // 12.11.2026 als letztes Argument die MX-Rennserien (R-85) — die Termine bleiben an ihrer Stelle.
     assert.match(
       ohneKommentare(lies("../app/api/cron/plan-review/route.ts")),
-      /einheitenProWoche,\s*sicht\.gemeinsameTermine,\s*pauseBis == null \? null : new Date\(pauseBis\),\s*\);/,
+      /einheitenProWoche,\s*sicht\.gemeinsameTermine,\s*pauseBis == null \? null : new Date\(pauseBis\),\s*rennserien,\s*\);/,
     );
   });
   await t.test("Anlegen, Loeschen und Status stossen beide Plaene an; Clublaeufe den eigenen", () => {

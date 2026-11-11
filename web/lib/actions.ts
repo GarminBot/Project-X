@@ -28,6 +28,7 @@ import { todayIsoZurich, zurichDayKey } from "./time";
 import { fundamentNachLevelwechsel } from "./fundament";
 import { FUNDAMENT_PAUSE_WOCHEN } from "./fundamentGrenzen";
 import { speichereKoerperdaten } from "./koerperdaten";
+import { rennserieFehler } from "./rennserie";
 import {
   addMemoryEntry,
   clearPins,
@@ -36,6 +37,7 @@ import {
   deleteRace,
   setRaceCancelled,
   getRaces,
+  getRennserien,
   updateActivityFeedback,
   setRaceCourse,
   merkeSyncSpur,
@@ -1059,6 +1061,17 @@ export async function addRaceAction(formData: FormData) {
   if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
     redirect("/plan?raceError=" + encodeURIComponent("Name und Datum werden gebraucht."));
   }
+  // R-85: eine MX-Rennserie ist ein Kalendermarker wie das Lager — erstes bis letztes
+  // Rennen. Dieselbe Pruefung wie das Werkzeug (lib/rennserie.ts rennserieFehler).
+  if (String(formData.get("kind") ?? "") === "rennserie") {
+    const [profil, bestehende] = await Promise.all([getAthleteProfile(user.sub), getRennserien(user.sub)]);
+    const fehler = rennserieFehler({ sport: profil.sport, von: date, bis: endDate, bestehende });
+    if (fehler) redirect("/plan?raceError=" + encodeURIComponent(fehler));
+    await addRace(user.sub, { name, date, priority: "C", sport: "mx", note: note || undefined, kind: "rennserie", endDate, vorbereitung: null });
+    deferPlanRegeneration(user.sub, `Rennserie "${name}" eingetragen`, true);
+    revalidatePath("/plan");
+    return;
+  }
   if (istLager && !/^\d{4}-\d{2}-\d{2}$/.test(endDate)) {
     redirect("/plan?raceError=" + encodeURIComponent("Fuer ein Trainingslager brauche ich auch das Enddatum."));
   }
@@ -1105,8 +1118,10 @@ export async function deleteRaceAction(raceId: string) {
   // zweiter Tab, veraltete Seite — einen vollen Neuaufbau aus, obwohl sich
   // nichts geaendert hat. Der Werkzeug-Zwilling macht es richtig
   // (lib/raceTool.ts: `const ok = await deleteRace(...); if (!ok) return ...`).
+  // Eine Rennserie (R-85) loescht derselbe Knopf — der Grund im Protokoll sagt, was es war.
+  const serie = (await getRennserien(user.sub)).some((s) => s.id === raceId);
   const ok = await deleteRace(user.sub, raceId);
-  if (ok) deferPlanRegeneration(user.sub, "Wettkampf entfernt", true);
+  if (ok) deferPlanRegeneration(user.sub, serie ? "Rennserie entfernt" : "Wettkampf entfernt", true);
   revalidatePath("/plan");
 }
 

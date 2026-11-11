@@ -1346,7 +1346,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // Liste kommt aus engineState.rawActivities (buildAthleteContext gruppiert
   // selbst, und das Soll-Ist wird wie bisher aus der rohen Liste gerechnet).
   const engineState = await loadAthleteState(userId);
-  const { profile, rawActivities: activities, healthDays, zyklusTage, races, memory, garmin, quellenReihenfolge } = engineState;
+  const { rennserien, profile, rawActivities: activities, healthDays, zyklusTage, races, memory, garmin, quellenReihenfolge } = engineState;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine } = engineState.sicht;
   const adherence = await getPlanAdherence(userId, activities);
   const weather = weatherToText(await getWeather(profile.city));
@@ -1386,7 +1386,7 @@ async function postWorkoutRueckmeldung(userId: string): Promise<void> {
   // Essen und Erholung reden.
   const { mahlzeitenFenster, mealsToday } = engineState;
   const engineCfg = engineState.settings;
-  const contextBlock = buildAthleteContext({ profile, memory, garmin, eigenePrognose: engineState.eigenePrognose, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday, geplant: engineState.geplant, mahlzeitenFenster, kalender });
+  const contextBlock = buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: engineState.eigenePrognose, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: engineCfg, mealsToday, geplant: engineState.geplant, mahlzeitenFenster, kalender });
 
   // Was zuletzt besprochen wurde — gehoert NICHT in den gecachten
   // Kontextblock darueber: der Verlauf aendert sich, und dieser Pfad laeuft

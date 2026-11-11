@@ -37,10 +37,12 @@ import {
   getActivities,
   getAthleteProfile,
   getRaces,
+  getRennserien,
   getUserIdsForPlanReview,
   leseAbo,
   releaseNotification,
 } from "@/lib/repo";
+import { wirksameRennserien } from "@/lib/rennserie";
 import { todayIsoZurich } from "@/lib/time";
 import { sofortAnnehmen } from "@/lib/cronAntwort";
 import { merkeLauf } from "@/lib/heartbeat";
@@ -237,6 +239,8 @@ async function lauf() {
       // Wettkaempfe mit: ein neuer A-Termin oder ein Trainingslager entwertet
       // den ganzen Block, und ohne die Liste bliebe der Ausloeser stumm.
       const races = await getRaces(userId);
+      // R-85: eine neue oder geaenderte MX-Rennserie ist ein Ausloeser wie ein Lager.
+      const rennserien = wirksameRennserien(profile.sport, await getRennserien(userId));
       // Das Ende der letzten Abo-Pause: danach plant der Coach neu (lib/aboPause.ts).
       const pauseBis = (await leseAbo(userId))?.pauseBis ?? null;
       // ── DIE FUNDAMENTPHASE ZUERST (lib/fundamentPflege.ts, R-86) ──────────
@@ -268,6 +272,7 @@ async function lauf() {
         // werden (und ein gescheiterter Sofort-Anstoss wird hier nachgeholt).
         sicht.gemeinsameTermine,
         pauseBis == null ? null : new Date(pauseBis),
+        rennserien,
       );
 
       // ── NEUAUFBAU ODER ROLLEN — genau eines von beidem ──────────────────

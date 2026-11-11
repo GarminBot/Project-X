@@ -46,6 +46,7 @@ import {
   getHealthMetrics,
   getPlannedWorkoutByDate,
   getPlannedWorkoutsByDate,
+  getRennserien,
   getWriteTargetCalendar,
   markPlannedWorkoutOutcome,
   updateAthleteProfile,
@@ -54,6 +55,7 @@ import {
   unpinPlannedWorkoutsForDate,
   verschiebePlannedWorkout,
 } from "./repo";
+import { rennserieBefunde } from "./rennserie";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { slotLabel } from "@/db/schema";
 import { SESSION_TYPEN, istSessionTyp, sessionTypAusText, type SessionTyp } from "./gating";
@@ -732,6 +734,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const verstoesse = await vereinbarungenVerletzt(userId, operations);
   const krank = await krankheitsWarnung(userId, operations);
   const wochen = planGeaendert ? await wochenvertragVerletzt(userId, operations) : "";
+  const fahrtage = planGeaendert ? await rennserieVerletzt(userId, operations) : "";
   return (
     (planGeaendert || markiert
       ? `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}`
@@ -741,8 +744,42 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
     (wochen
       ? `\n\nACHTUNG, nach dieser Aenderung fehlt einer Woche die Kraft:\n${wochen}\nLege die Krafteinheit in DIESER Antwort auf einen Tag dieser Woche (set), oder sag ihm ausdruecklich, dass die Woche keine Kraft enthaelt und warum. Will er in einer Woche bewusst keine, halte das mit update_athlete_settings fest (wochenregeln: typ kraft, min 0, bis zum Sonntag dieser Woche) — sonst traegt die Planpflege eine Erhaltungseinheit ein.`
       : "") +
+    (fahrtage
+      ? `\n\nACHTUNG, gegen die MX-Regeln fuer Fahrtage (R-85):\n${fahrtage}\nKorrigier das in DIESER Antwort, oder sag ihm ausdruecklich, warum es so bleibt.`
+      : "") +
     (neuerStand ? `\n\n${FRISCHER_STAND_KOPF}\n${neuerStand}` : "")
   );
+}
+
+/**
+ * R-85 (16.4.11 Punkt 2 und 5), nur MX: bricht der neue Stand die Frische-Hierarchie
+ * (Fahrtag direkt nach einer harten Off-Bike-Einheit) oder die Bike-Pause nach einer
+ * Serie? Geprueft werden die beruehrten Tage samt Vor- und Folgetag — eine harte
+ * Rad-Einheit vor einem bestehenden Fahrtag fiele sonst erst auf /plan auf. Dieselben
+ * Befunde wie /plan, Neuaufbau und Nachtlauf (lib/rennserie.ts rennserieBefunde).
+ */
+async function rennserieVerletzt(userId: string, operations: Operation[]): Promise<string> {
+  const beruehrt = new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)));
+  if (beruehrt.size === 0) return "";
+  try {
+    const profil = await getAthleteProfile(userId);
+    if (profil.sport !== "mx") return "";
+    const tage = [...new Set([...beruehrt].flatMap((d) => [shiftIsoDate(d, -1), d, shiftIsoDate(d, 1)]))].sort();
+    const [zeilen, serien] = await Promise.all([
+      Promise.all(tage.map((d) => getPlannedWorkoutsByDate(userId, d))).then((x) => x.flat()),
+      getRennserien(userId),
+    ]);
+    return rennserieBefunde(
+      zeilen.map((w) => ({ date: w.date, title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp })),
+      { sport: profil.sport, serien, ab: todayIsoZurich() },
+    )
+      .filter((b) => beruehrt.has(b.datum) || (b.vortag != null && beruehrt.has(b.vortag)))
+      .map((b) => `- ${b.text}`)
+      .join("\n");
+  } catch (err) {
+    console.error(`edit_planned_workouts: R-85-Pruefung fuer ${userId} fehlgeschlagen:`, err);
+    return "";
+  }
 }
 
 /**

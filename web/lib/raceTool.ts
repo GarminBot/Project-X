@@ -16,7 +16,8 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import { SPORTS, type RacePriority, type Sport } from "./framework";
 import { istVorbereitungstyp, type Vorbereitungstyp } from "./mx";
-import { addRace, deleteRace, getAthleteProfile, getRaces, setRaceCancelled, setRaceCourse, setRaceDaten, setRaceEckdaten, updateRace } from "./repo";
+import { addRace, deleteRace, getAthleteProfile, getRaces, getRennserien, setRaceCancelled, setRaceCourse, setRaceDaten, setRaceEckdaten, updateRace } from "./repo";
+import { rennserieFehler, renntageDerSerie } from "./rennserie";
 import type { RennSegment, WettkampfDaten } from "@/db/schema";
 import { diagnose, fmtZeit, pruefeZeitbudget, segmentDiagnostikFuer } from "./rennDiagnostik";
 import { deferPlanRegeneration } from "./plan";
@@ -37,7 +38,7 @@ export type RaceToolInput = {
   priority?: RacePriority;
   sport?: Sport;
   note?: string;
-  kind?: "wettkampf" | "trainingslager";
+  kind?: "wettkampf" | "trainingslager" | "rennserie";
   endDate?: string;
   /** 16.3. Leerstring loescht den Block wieder. */
   vorbereitung?: Vorbereitungstyp | "";
@@ -58,7 +59,7 @@ export type RaceToolInput = {
 export const RACE_TOOL: Anthropic.Tool = {
   name: "manage_races",
   description:
-    "Wettkampf/Rennen (steuert Tapering) ODER Trainingslager (steuert Volumen) in den Saisonkalender eintragen, aendern, absagen, loeschen. " +
+    "Wettkampf/Rennen (steuert Tapering) ODER Trainingslager (steuert Volumen) ODER eine MX-Rennserie (setzt den 3:1-Aufbau aus) in den Saisonkalender eintragen, aendern, absagen, loeschen. " +
     "cancel = faellt aus (Spiel abgesagt, er startet nicht, 'streich den Match'): der Termin BLEIBT sichtbar und wird als abgesagt gekennzeichnet, " +
     "faellt aber sofort aus Tapering, Makrozyklus und Planung. Das ist der richtige Weg, wenn ein Termin nicht stattfindet — delete nur, wenn er gar nicht haette dastehen sollen. " +
     "Die Einheit des Tages zu ersetzen reicht NICHT: Wettkampf und Einheit sind zwei getrennte Eintraege. reinstate nimmt die Absage zurueck. " +
@@ -68,7 +69,7 @@ export const RACE_TOOL: Anthropic.Tool = {
     "resultat = Rennresultat mit Segmenten erfassen (Hyrox: 8 Laeufe, 8 Stationen, Roxzone; Triathlon: Swim/T1/Bike/T2/Run; Laufen: km-Splits; MX: Rundenzeiten), je mit Perzentil (Top-x % des Feldes, kleiner = besser) und Penalty — daraus rechnet die Engine Trainingsfokus und Erhaltungsdosis (R-60/R-65). " +
     "zeitbudget = Zielzeit als Summe von Komponenten-Zielen mit Massnahme, als Spanne (Ziel + Stretch); wird gegen das Resultat geprueft. " +
     "taktik = Renntaktik vorab fixieren (Pacing-Korridor, Satzplaene, Penalty-Regeln, Transition), danach nichts Neues in der Wettkampfwoche. " +
-    "Suchwoerter: absagen, abgesagt, faellt aus, findet nicht statt, gestrichen, verschoben, Absage, Match, Spiel, Turnier, Rennen, Wettkampf, Trainingslager, Resultat, Ergebnis, Splits, Stationen, Perzentil, Zielzeit, Zeitbudget, Renntaktik, Pacing, Hyrox.",
+    "Suchwoerter: absagen, abgesagt, faellt aus, findet nicht statt, gestrichen, verschoben, Absage, Match, Spiel, Turnier, Rennen, Wettkampf, Trainingslager, Rennserie, Meisterschaft, Saison, Resultat, Ergebnis, Splits, Stationen, Perzentil, Zielzeit, Zeitbudget, Renntaktik, Pacing, Hyrox.",
   input_schema: {
     type: "object",
     properties: {
@@ -93,10 +94,14 @@ export const RACE_TOOL: Anthropic.Tool = {
       note: { type: "string", description: "Distanz, Zielzeit, Ort." },
       kind: {
         type: "string",
-        enum: ["wettkampf", "trainingslager"],
-        description: "Default wettkampf. trainingslager = Volumen steigt 30-50 %, danach Abklingwoche. Braucht endDate.",
+        enum: ["wettkampf", "trainingslager", "rennserie"],
+        description:
+          "Default wettkampf. trainingslager = Volumen steigt 30-50 %, danach Abklingwoche. Braucht endDate. " +
+          "rennserie = MX-/SX-Rennserie (nur Hauptsportart Motocross, R-85): date = ERSTES, endDate = LETZTES Serienrennen. Zwischen beiden plant der Coach " +
+          "im Rennserien-Mikrozyklus statt im 3:1-Aufbau, danach folgt die Bike-Pause. Die einzelnen Rennen bleiben eigene Wettkaempfe (kind wettkampf). " +
+          "Aendern oder absagen laesst sich eine Serie nicht — loeschen (delete, id aus dem Block MX-Rennserie) und neu anlegen.",
       },
-      endDate: { type: "string", description: "Nur Trainingslager: letzter Tag." },
+      endDate: { type: "string", description: "Trainingslager: letzter Tag. Rennserie: Datum des letzten Serienrennens." },
       grund: { type: "string", description: "Nur bei cancel: warum er ausfaellt, in seinen Worten (\"Platz gesperrt\")." },
       gesamtSek: { type: "number", description: "resultat: Gesamtzeit in Sekunden." },
       segmente: {
@@ -186,6 +191,16 @@ async function pruefeVorbereitung(
   return { ok: true, wert };
 }
 
+const SERIE_NICHT_ABSAGEN =
+  "Eine Rennserie sagt man nicht ab: fällt sie ganz aus, lösche sie (delete); fällt ein einzelnes Rennen aus, sag dieses Rennen ab. Nichts geändert.";
+const SERIE_NICHT_AENDERN =
+  "Eine Rennserie ändere ich nicht direkt — lösche sie (delete) und trag sie mit den richtigen Daten neu ein (add, kind rennserie). Nichts geändert.";
+
+/** Ist diese id der Marker einer MX-Rennserie (R-85)? getRaces liefert ihn bewusst nicht. */
+async function istRennserie(userId: string, id: string): Promise<boolean> {
+  return (await getRennserien(userId)).some((s) => s.id === id);
+}
+
 export async function executeRaceTool(userId: string, input: RaceToolInput): Promise<string> {
   // ── STRECKENPROFIL ENTFERNEN ─────────────────────────────────────────────
   //
@@ -230,6 +245,7 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
     if (!input.id) {
       return `Zum ${absagen ? "Absagen" : "Zurücknehmen"} brauche ich die id des Wettkampfs aus dem Saisonkalender.`;
     }
+    if (await istRennserie(userId, input.id)) return SERIE_NICHT_ABSAGEN;
     // Mit Abgesagten lesen: sonst faende reinstate den Termin nie, den es
     // zuruecknehmen soll — und cancel meldete bei einem bereits abgesagten
     // "nicht gefunden" statt "war schon abgesagt".
@@ -329,16 +345,22 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
 
   if (input.action === "delete") {
     if (!input.id) return "Zum Löschen brauche ich die id des Wettkampfs aus dem Saisonkalender.";
+    const serie = await istRennserie(userId, input.id);
     const ok = await deleteRace(userId, input.id);
     if (!ok) return "Kein Wettkampf mit dieser id gefunden — nichts gelöscht.";
     revalidatePath("/plan");
-    // Ein wegfallender A-Wettkampf ändert die gesamte Blockplanung.
-    deferPlanRegeneration(userId, "Wettkampf entfernt", true);
-    return "Wettkampf gelöscht. Der Plan wird im Hintergrund entsprechend neu ausgerichtet.";
+    // Ein wegfallender A-Wettkampf ändert die gesamte Blockplanung — eine wegfallende
+    // Rennserie ebenso (R-85: der 3:1-Aufbau gilt wieder).
+    deferPlanRegeneration(userId, serie ? "Rennserie entfernt" : "Wettkampf entfernt", true);
+    return serie
+      ? "Rennserie gelöscht. Ihre einzelnen Rennen bleiben als Wettkämpfe stehen; der Plan richtet sich im Hintergrund wieder nach dem 3:1-Aufbau."
+      : "Wettkampf gelöscht. Der Plan wird im Hintergrund entsprechend neu ausgerichtet.";
   }
 
   if (input.action === "update") {
     if (!input.id) return "Zum Ändern brauche ich die id des Wettkampfs aus dem Saisonkalender.";
+    if (await istRennserie(userId, input.id)) return SERIE_NICHT_AENDERN;
+    if (input.kind === "rennserie") return "Eine Rennserie lege ich mit add an (date = erstes, endDate = letztes Rennen) — einen Wettkampf wandle ich nicht in eine Serie um.";
     if (input.date && !/^\d{4}-\d{2}-\d{2}$/.test(input.date)) {
       return `"${input.date}" ist kein gültiges Datum. Erwartet wird YYYY-MM-DD.`;
     }
@@ -462,6 +484,40 @@ export async function executeRaceTool(userId: string, input: RaceToolInput): Pro
   if (!input.name || !input.date) return "Zum Eintragen brauche ich mindestens Name und Datum (YYYY-MM-DD).";
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) {
     return `"${input.date}" ist kein gültiges Datum. Erwartet wird YYYY-MM-DD.`;
+  }
+
+  // ── MX-RENNSERIE (R-85, 16.4.11) ─────────────────────────────────────────
+  //
+  // Ein Kalendermarker wie das Lager (16.2): erstes bis letztes Serienrennen. Die
+  // Pruefung teilt das Werkzeug mit dem Formular auf /plan (rennserieFehler).
+  if (input.kind === "rennserie") {
+    if (input.vorbereitung) return "Einen Höhen- oder Hitzeblock hänge ich an einen Wettkampf, nicht an eine Rennserie — nichts eingetragen.";
+    const profil = await getAthleteProfile(userId);
+    const fehler = rennserieFehler({ sport: profil.sport, von: input.date, bis: input.endDate, bestehende: await getRennserien(userId) });
+    if (fehler) return `${fehler} Nichts eingetragen.`;
+    const bis = input.endDate!;
+    await addRace(userId, {
+      name: input.name,
+      date: input.date,
+      // "C": ein Marker loest nie einen Taper aus (computeTaper); die Wirkung kommt ueber kind.
+      priority: "C",
+      sport: "mx",
+      note: input.note,
+      kind: "rennserie",
+      endDate: bis,
+      vorbereitung: null,
+    });
+    revalidatePath("/plan");
+    deferPlanRegeneration(userId, `Rennserie "${input.name}" eingetragen`, true);
+    const rennen = renntageDerSerie({ name: input.name, von: input.date, bis }, await getRaces(userId));
+    return (
+      `Rennserie "${input.name}" vom ${input.date} bis ${bis} eingetragen. Bis zum ersten Rennen gilt der 3:1-Aufbau mit Taper auf den Auftakt; ` +
+      "zwischen erstem und letztem Rennen plane ich im Rennserien-Rhythmus (das Rennen ist der Höhepunkt der Woche, kein Aufbau, Erhalt und Frische), " +
+      "danach folgen mindestens zwei Wochen ohne Motos. " +
+      (rennen.length > 0
+        ? `Im Zeitraum stehen ${rennen.length} MX-Rennen im Kalender.`
+        : "Im Zeitraum steht noch kein MX-Rennen im Kalender — trag die einzelnen Renndaten als Wettkämpfe ein, der Wochenrhythmus hängt an ihnen.")
+    );
   }
   const existing = await getRaces(userId);
   const duplicate = existing.find((r) => r.date === input.date && r.name.toLowerCase() === input.name!.toLowerCase());

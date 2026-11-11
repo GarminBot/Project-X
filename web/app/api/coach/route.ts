@@ -56,6 +56,7 @@ import {
   getMemoryEntries,
   getOffeneNachrichten,
   getRaces,
+  getRennserien,
   recordCoachTurn,
   getLatestGarminSnapshot,
   getVerbundeneApps,
@@ -177,7 +178,7 @@ async function beantworteAnfrage(req: Request) {
     }
   }
 
-  const [profile, activities, healthDays, zyklusTage, races, zyklusMarker] = await Promise.all([
+  const [profile, activities, healthDays, zyklusTage, races, zyklusMarker, rennserien] = await Promise.all([
     getAthleteProfile(user.sub),
     getActivities(user.sub, LAST_ZEILEN),
     // 14 statt Default 7 — der Coach soll für die Planung mind. 14 Tage
@@ -192,6 +193,8 @@ async function beantworteAnfrage(req: Request) {
     getZyklusTage(user.sub),
     getRaces(user.sub),
     getZyklusMarker(user.sub),
+    // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
+    getRennserien(user.sub),
   ]);
 
   // PDFs sofort als Gedächtnis-Eintrag ablegen, BEVOR der Athletenkontext
@@ -463,7 +466,7 @@ async function beantworteAnfrage(req: Request) {
   })
     ? await getVo2maxVerlauf(user.sub, 60, todayIsoZurich()).catch(() => [])
     : null;
-  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
+  const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage

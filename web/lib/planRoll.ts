@@ -54,10 +54,12 @@ import {
   getPlannedWorkouts,
   getPlannedWorkoutsByDate,
   getRaces,
+  getRennserien,
   getZyklusTage,
   korrigierePlanStruktur,
   setPlannedWorkout,
 } from "./repo";
+import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { ladeEigenePrognoseKontext } from "./eigenePrognoseLaden";
 import { ladeReizDaten } from "./reizDatenLaden";
@@ -400,7 +402,7 @@ async function rolleIntern(
    */
   heute?: string,
 ): Promise<RollErgebnis> {
-  const [profile, activities, healthDays, races, memory, workouts, garminRow, zyklusTage] = await Promise.all([
+  const [profile, activities, healthDays, races, memory, workouts, garminRow, zyklusTage, rennserien] = await Promise.all([
     getAthleteProfile(userId),
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
@@ -409,6 +411,8 @@ async function rolleIntern(
     getPlannedWorkouts(userId),
     getLatestGarminSnapshot(userId),
     getZyklusTage(userId),
+    // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
+    getRennserien(userId),
   ]);
   if (!profile.coachIntroCompleted) {
     return { ok: false, error: "Kennenlernen laeuft noch.", uebersprungen: true, netzEntfaellt: true };
@@ -448,6 +452,7 @@ async function rolleIntern(
     healthDays,
     zyklusTage,
     races,
+    rennserien,
     plan: ext.plan,
     roughPlan: ext.roughPlan,
     macroOutlook: ext.macroOutlook,
@@ -515,6 +520,9 @@ async function rolleIntern(
             `FESTER GEMEINSAMER TERMIN ${terminAuftragZeile(t).replace(/^- /, "")} Zu dieser Uhrzeit IST die Einheit des Athleten diese gemeinsame Einheit; eine zweite am selben Tag (Doppeltag, slot am/pm) ist erlaubt, wenn sie zur Woche passt, aber nie an einem Tag mit "hoechstens EINE Einheit".`,
         ),
     ),
+    // R-85: in der MX-Rennserie die Rolle jedes dieser Tage aus der Schablone, in der
+    // Bike-Pause "keine Motos" — dieselbe Funktion wie im Neuaufbau, nur fuer diese Tage.
+    rennserieAuftrag({ sport: profile.sport, serien: rennserien, races, tage: ziele }).trim() || null,
   ]
     .filter(Boolean)
     .join("\n");
@@ -540,6 +548,7 @@ async function rolleIntern(
     aktivitaeten: activities,
     krank: krankheitAus(healthDays, today).lage !== "keine",
     terminTage: aktiveTerminTage(ext.gemeinsameTermine),
+    rennserien,
   });
   const wochenbilanz = bilanzBlock(
     wochenBilanzenFuer(
@@ -715,6 +724,7 @@ async function rolleIntern(
       aktivitaeten: activities,
       krank: krankheitAus(healthDays, today).lage !== "keine",
       terminTage: aktiveTerminTage(ext.gemeinsameTermine),
+      rennserien,
     });
     const befunde = pruefePlan(
       fenster.map((w) => ({
@@ -768,6 +778,8 @@ async function rolleIntern(
       b.art === "struktur"
         ? (b.stufe === "fehler" || b.stufe === "warnung") &&
           b.datum != null &&
+          // R-85 (Frische, Bike-Pause) zaehlt unten mit den Zeilen, die dieser Lauf aendern darf.
+          b.rennserie == null &&
           zielTage.has(b.datum) &&
           !(b.vereinbarung != null && istWeicherVerstoss(b.vereinbarung) && pruef.wenigerBegruendetAm(b.datum))
         : b.stufe === "fehler" ||
@@ -791,6 +803,24 @@ async function rolleIntern(
     // eine vereinbarte Zeile und ein fester Termin bleiben stehen, die kann kein zweiter
     // Versuch aendern.
     const ohneZahl = ohneArbeitszeit(fenster.filter((w) => zielTage.has(w.date) && !w.pinned && !istFestAm(w.date)(w)));
+    // R-85 (Frische-Hierarchie, Dirt-Bike-Pause): die Frische laesst sich am Fahrtag UND am
+    // Vortag beheben — aber nur an einer Zeile dieses Laufs, die weder vereinbart noch ein
+    // fester Termin ist. Ein fester MX-Termin neben einer vereinbarten Rad-Einheit kostete
+    // sonst jede Nacht einen Aufruf ohne Wirkung; er steht auf /plan.
+    kritisch.push(
+      ...rennserieBefunde(
+        fenster.map((w) => ({
+          date: w.date,
+          title: w.title,
+          detail: w.detail ?? "",
+          sessionTyp: w.sessionTyp,
+          fest: !zielTage.has(w.date) || Boolean(w.pinned) || istFestAm(w.date)(w),
+        })),
+        { sport: profile.sport, serien: rennserien, ab: today },
+      )
+        .filter((b) => b.behebbar)
+        .map((b) => ({ datum: b.datum, art: "struktur" as const, stufe: "warnung" as const, text: b.text, rennserie: b.art })),
+    );
     if (kritisch.length > 0 || ohneZahl.length > 0) {
       befund = [...kritisch.map((b) => `- ${b.text}`), ...ohneZahl.map((t) => `- ${t}`)].join("\n");
       console.warn(`plan-roll: Woche driftet, ein zweiter Versuch. ${befund.replace(/\n/g, " ")}`);

@@ -49,6 +49,7 @@ import {
   getMealsForDay,
   getMemoryEntries,
   getRaces,
+  getRennserien,
   releaseMorningBriefing,
   getLatestGarminSnapshot,
   getOffeneNachrichten,
@@ -290,6 +291,8 @@ export async function sendMorningBriefing(
     zyklusTage: Awaited<ReturnType<typeof getZyklusTage>>;
     zyklusMarker: Awaited<ReturnType<typeof getZyklusMarker>>;
     races: Awaited<ReturnType<typeof getRaces>>;
+    /** Die Marker der MX-Rennserien (R-85) — getRaces liefert sie bewusst nicht. */
+    rennserien: Awaited<ReturnType<typeof getRennserien>>;
     memory: Awaited<ReturnType<typeof getMemoryEntries>>;
     garmin: GarminSnapshot | null;
     eigenePrognose: EigenePrognoseKontextDaten | null;
@@ -328,6 +331,7 @@ export async function sendMorningBriefing(
           return [a, h, r, m, (g?.payload ?? null) as GarminSnapshot | null] as const;
         })();
     const erweiterterPlan = s ? s.sicht : await ladePlanSicht(userId, profile, races);
+    const rennserien = s ? s.rennserien : await getRennserien(userId);
     const eigenePrognose = s ? s.eigenePrognose : await ladeEigenePrognoseKontext(userId, { heute: todayIsoZurich(), geburtsjahr: profile.birthYear ?? null });
     const adherence = await getPlanAdherence(userId, activities);
     // Ohne mealsToday behauptet der Kontext-Block "Heute noch nichts erfasst",
@@ -375,6 +379,7 @@ export async function sendMorningBriefing(
       zyklusTage,
       zyklusMarker,
       races,
+      rennserien,
       memory,
       // Garmins eigene Trainingsanalyse (VO2max, Trainingsstatus, Readiness,
       // Prognosen) — als jsonb abgelegt, deshalb hier einmal typisiert.
@@ -405,7 +410,7 @@ export async function sendMorningBriefing(
     };
   }
 
-  const { activities, healthDays, zyklusTage, zyklusMarker, races, memory, garmin, eigenePrognose, adherence, mealsToday, geplant, mahlzeitenFenster, weather, kalender, verlauf } = daten;
+  const { activities, healthDays, zyklusTage, zyklusMarker, races, rennserien, memory, garmin, eigenePrognose, adherence, mealsToday, geplant, mahlzeitenFenster, weather, kalender, verlauf } = daten;
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine } =
     daten.erweiterterPlan;
 
@@ -598,7 +603,7 @@ export async function sendMorningBriefing(
     // gelesen. Ein Breakpoint lohnt nur, wo derselbe Präfix innerhalb der Frist
     // ein zweites Mal vorkommt (siehe lib/sync.ts: dort läuft eine Schleife).
     const frage = (zusatz: string) =>
-      `<athlete_context>\n${buildAthleteContext({ profile, memory, garmin, eigenePrognose, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, geplant, mahlzeitenFenster, kalender })}\n</athlete_context>\n\n` +
+      `<athlete_context>\n${buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday, geplant, mahlzeitenFenster, kalender })}\n</athlete_context>\n\n` +
       // Uhrzeit explizit: der Kontext nennt nur das Datum. Beim ersten
       // scharfen Lauf ging die Nachricht um 19:21 raus (Nachholeffekt,
       // weil die Einstellung vorher aus war) — ohne die Uhrzeit hätte

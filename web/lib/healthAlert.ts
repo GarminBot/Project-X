@@ -184,6 +184,7 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
               zyklusTage,
               zyklusMarker,
               races,
+              rennserien: s.rennserien,
               plan: ext.plan,
               roughPlan: ext.roughPlan,
               macroOutlook: ext.macroOutlook,

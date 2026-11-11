@@ -38,6 +38,7 @@ import {
   getOffeneNachrichten,
   getMemoryEntries,
   getRaces,
+  getRennserien,
   getLatestGarminSnapshot,
   getZyklusTage,
 } from "./repo";
@@ -146,6 +147,8 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase, customCoverageUntil, gemeinsameTermine } = s
     ? s.sicht
     : await ladePlanSicht(userId, profile, races);
+  // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
+  const rennserien = s ? s.rennserien : await getRennserien(userId);
   // Dieselbe Quelle wie ueberall: aus dem Zustand, sonst getZyklusTage — nie
   // aus healthDays (60 Tage, RF-08a-Schwelle unerreichbar).
   const zyklusTage = s ? s.zyklusTage : await getZyklusTage(userId);
@@ -258,7 +261,7 @@ export async function checkNutritionSufficiency(userId: string, state?: AthleteS
     profile.timezone,
   );
 
-  const contextBlock = buildAthleteContext({ profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Naehrstoff-Check, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, geplant, mahlzeitenFenster });
+  const contextBlock = buildAthleteContext({ rennserien, profile, memory, garmin, eigenePrognose: null /* bewusst weggelassen: Naehrstoff-Check, Wettkampfzeiten spielen keine Rolle */, activities, healthDays, zyklusTage, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, kalender, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", engineSettings: cfg, mealsToday: meals, geplant, mahlzeitenFenster });
   const response = await strukturierterAufruf({
     userId,
     label: "ernaehrung",

@@ -80,6 +80,13 @@ export type Race = {
   wettkampfDaten?: WettkampfDaten | null;
   /** Eckdaten der Strecke und Stand der Streckensuche (lib/streckenSuche.ts). */
   eckdaten?: WettkampfEckdaten | null;
+  /**
+   * R-85: dieses MX-Rennen liegt im Zeitraum einer Rennserie NACH ihrem Auftakt (der Name
+   * des Markers, gesetzt von getRaces). Dann bereitet die Wochenschablone es vor, kein Taper
+   * und kein Sharpening — taperAnkerRennen nimmt es nie als Anker (lib/rennserie.ts). Der
+   * Auftakt traegt das Feld nicht: auf ihn laeuft die Preseason mit Taper zu (16.4.11 Pkt. 3).
+   */
+  rennserie?: string | null;
 };
 
 /**
@@ -525,8 +532,12 @@ const TAPER_DRINGLICHKEIT: Record<TaperPhase, number> = {
  * dort unveraendert, wo es nur einen taper-relevanten Termin gibt.
  */
 export function taperAnkerRennen(races: Race[], level: Level, today: string): Race | undefined {
+  // R-85: ein Wochenrennen einer MX-Serie traegt keinen Taper — die Wochenschablone
+  // bereitet es vor (lib/rennserie.ts); nur der Auftakt hat einen (Preseason, 16.4.11
+  // Punkt 3). Hier, an der EINEN Stelle, durch die jede Taper-Rechnung laeuft (Kontext,
+  // Pruefung, Kraft, RED-S, Dashboard); der Marker selbst kommt aus getRaces nur auf Wunsch.
   const kuenftig = races
-    .filter((r) => r.date >= today && r.kind !== "trainingslager")
+    .filter((r) => r.date >= today && r.kind !== "trainingslager" && r.kind !== "rennserie" && !r.rennserie)
     .sort((a, b) => a.date.localeCompare(b.date));
   if (kuenftig.length === 0) return undefined;
 

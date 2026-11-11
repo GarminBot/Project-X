@@ -38,6 +38,7 @@ import { pruefeTonalitaet, SCHWELLE_HINWEIS, SCHWELLE_WARNUNG, type TonTag } fro
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { istMxEinheit } from "./mx";
 import { planDosis } from "./reiz";
+import { rennserieBefunde, type RennserieMarker } from "./rennserie";
 
 import type { Level, Sport } from "./framework";
 import { litVarianteAus, vo2maxVarianteAus } from "./sessionVarianten";
@@ -93,6 +94,13 @@ export type Befund = {
   behebbar?: string[];
   /** Der Befund kommt aus einer vereinbarten Wochenzahl (Skelett, wochenregeln). */
   wochenregel?: "qualitaet" | "vo2max";
+  /**
+   * Nur bei R-85 (lib/rennserie.ts): Frische-Hierarchie oder Dirt-Bike-Pause, bei der
+   * Frische dazu der Tag davor mit der harten Off-Bike-Einheit. Der Nachtlauf wertet diese
+   * Befunde nicht hier, sondern ueber rennserieBefunde mit den Zeilen, die er aendern darf.
+   */
+  rennserie?: "frische" | "bikepause";
+  vortag?: string;
   /** Derselbe Befund in den Worten des Athleten (Umlaute, keine Regelnummern) — fuer /plan. */
   athletenText?: string;
 };
@@ -360,6 +368,8 @@ export type PruefKontext = {
   leistungsLevel?: Level;
   /** Fuer Check 3: Wettkampftage — dort ist ein fehlendes Paar keine Abweichung. */
   wettkampfDaten?: ReadonlySet<string>;
+  /** R-85: die Marker der MX-Rennserien — fuer die Dirt-Bike-Pause nach einer Serie (lib/rennserie.ts). */
+  rennserien?: readonly RennserieMarker[];
 };
 
 export function pruefePlan(
@@ -391,6 +401,7 @@ export function pruefePlan(
   befunde.push(...pruefeVarianten(plan, ctx));
   befunde.push(...pruefeArmPump(plan, ctx, bilanzen));
   befunde.push(...pruefeFundament(plan, ctx));
+  befunde.push(...pruefeRennserie(plan, ctx));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -768,36 +779,26 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
 const QUALITAETSREIZ = QUALITAET_SESSION_TYPEN;
 
 /**
- * Check 6: enthaelt die Woche die vorgesehene Anzahl Qualitaetsreize?
- * (R-51, Abschnitt 1.1; R-83 fuer Masters)
- *
- * DIE LUECKE, DIE DAS SCHLIESST. R-51 stand im Kontext — als Satz. Gerechnet
- * wurde die Zahl auch (lib/intensitaet.ts), und der Coach bekam sie zu lesen.
- * Was nie stattfand: nachzusehen, ob der erzeugte Plan sie auch enthaelt. Fuer
- * einen Mehrsport-Athleten prueft lib/mehrsport.ts wenigstens die OBERgrenze;
- * fuer einen Ein-Sport-Athleten gab es gar keine Pruefung — und das ist
- * ausgerechnet die Zielgruppe von R-51.
- *
- * WARUM DIE UNTERGRENZE DIE WICHTIGERE HAELFTE IST: sie steigt bei SINKENDEM
- * Volumen (1 normal, 2 unter 6 h/Woche). Das ist kontraintuitiv — die
- * naheliegende Reaktion auf wenig Zeit ist, die harte Einheit zu streichen.
- * Genau davor warnt Abschnitt 1.1: die Prozentverteilung ist die FOLGE der
- * festen Mindestanzahl, wer sie senkt, landet unter dem 65:35-Floor.
- *
- * NUR EIN HINWEIS, NIE EINE WARNUNG fuer die Untergrenze. Es gibt zu viele
- * legitime Gruende fuer eine Woche ohne harte Einheit — Ueberlastung (R-14), die
- * Woche nach einem Rennen, ein Infekt. Die maschinell erkennbaren sind als
- * Ausnahme der Woche gerechnet (lib/planPruefKontext.ts: Deload, Test, Taper,
- * Lager, Krankheit), die uebrigen weiss nur der Athlet.
- *
- * KALENDERWOCHEN, NICHT "DIE ERSTEN SIEBEN TAGE". Hier stand `datenSortiert
- * .slice(0, 7)`: ein Planfenster beginnt an sechs von sieben Tagen mitten in der
- * Woche, die Pruefung galt also einer Woche, die der Athlet nie als Woche
- * erlebt, und das Zyklus-Budget (das mit dem Datum von HEUTE gerechnet war)
- * stimmte fuer die Tage 8-14 in einem Drittel der Faelle nicht (84 Starttage
- * nachgestellt, 28 falsch). Jetzt hat jede Woche ihr eigenes Soll (Blockwoche,
- * Deload und Testwoche wechseln), und die zweite Woche wird mitgeprueft.
+ * R-85 (16.4.11 Punkt 2 und 5, lib/rennserie.ts), nur fuer MX:
+ *   - Frische-Hierarchie: ein Fahrtag direkt nach einer harten Off-Bike-Einheit ist ein
+ *     Sturzrisiko, nicht nur ein Qualitaetsproblem. Das gilt fuer JEDEN Fahrtag (Punkt 2
+ *     praezisiert R-42/R-54 allgemein), nicht nur in der Serie;
+ *   - Dirt-Bike-Pause: in den 14 Tagen nach dem letzten Serienrennen keine Motos.
+ * Art "struktur", Stufe "warnung": wie ein gebrochener Doppeltag loest es im Nachtlauf an
+ * den eigenen Tagen den zweiten Versuch aus, macht den Plan aber nicht unvollstaendig.
  */
+function pruefeRennserie(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  return rennserieBefunde(plan, { sport: ctx.sport, serien: ctx.rennserien, ab: ctx.wochen?.heute ?? "" }).map((b) => ({
+    datum: b.datum,
+    rennserie: b.art,
+    ...(b.vortag ? { vortag: b.vortag } : {}),
+    art: "struktur" as const,
+    stufe: "warnung" as const,
+    text: b.text,
+    athletenText: b.athletenText,
+  }));
+}
+
 /**
  * R-86 / 11.4: waehrend eines langen Wiedereinstiegs gibt es KEINE Formate ueber der
  * Schwelle — die Qualitaet ist genau eine Schwelleneinheit je Woche (die Zahl prueft
@@ -864,6 +865,37 @@ function pruefeVo2maxBlock(ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[
   return befunde;
 }
 
+/**
+ * Check 6: enthaelt die Woche die vorgesehene Anzahl Qualitaetsreize?
+ * (R-51, Abschnitt 1.1; R-83 fuer Masters)
+ *
+ * DIE LUECKE, DIE DAS SCHLIESST. R-51 stand im Kontext — als Satz. Gerechnet
+ * wurde die Zahl auch (lib/intensitaet.ts), und der Coach bekam sie zu lesen.
+ * Was nie stattfand: nachzusehen, ob der erzeugte Plan sie auch enthaelt. Fuer
+ * einen Mehrsport-Athleten prueft lib/mehrsport.ts wenigstens die OBERgrenze;
+ * fuer einen Ein-Sport-Athleten gab es gar keine Pruefung — und das ist
+ * ausgerechnet die Zielgruppe von R-51.
+ *
+ * WARUM DIE UNTERGRENZE DIE WICHTIGERE HAELFTE IST: sie steigt bei SINKENDEM
+ * Volumen (1 normal, 2 unter 6 h/Woche). Das ist kontraintuitiv — die
+ * naheliegende Reaktion auf wenig Zeit ist, die harte Einheit zu streichen.
+ * Genau davor warnt Abschnitt 1.1: die Prozentverteilung ist die FOLGE der
+ * festen Mindestanzahl, wer sie senkt, landet unter dem 65:35-Floor.
+ *
+ * NUR EIN HINWEIS, NIE EINE WARNUNG fuer die Untergrenze. Es gibt zu viele
+ * legitime Gruende fuer eine Woche ohne harte Einheit — Ueberlastung (R-14), die
+ * Woche nach einem Rennen, ein Infekt. Die maschinell erkennbaren sind als
+ * Ausnahme der Woche gerechnet (lib/planPruefKontext.ts: Deload, Test, Taper,
+ * Lager, Krankheit, MX-Rennserie), die uebrigen weiss nur der Athlet.
+ *
+ * KALENDERWOCHEN, NICHT "DIE ERSTEN SIEBEN TAGE". Hier stand `datenSortiert
+ * .slice(0, 7)`: ein Planfenster beginnt an sechs von sieben Tagen mitten in der
+ * Woche, die Pruefung galt also einer Woche, die der Athlet nie als Woche
+ * erlebt, und das Zyklus-Budget (das mit dem Datum von HEUTE gerechnet war)
+ * stimmte fuer die Tage 8-14 in einem Drittel der Faelle nicht (84 Starttage
+ * nachgestellt, 28 falsch). Jetzt hat jede Woche ihr eigenes Soll (Blockwoche,
+ * Deload und Testwoche wechseln), und die zweite Woche wird mitgeprueft.
+ */
 function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[] {
   const heute = ctx.wochen?.heute ?? "";
   const befunde: Befund[] = [];

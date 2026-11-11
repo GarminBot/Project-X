@@ -62,7 +62,7 @@ export type WochenZeile = {
   outcome?: string | null;
 };
 
-export type AusnahmeArt = "deload" | "taper" | "wettkampf" | "lager" | "krank" | "wiedereinstieg" | "regel";
+export type AusnahmeArt = "deload" | "taper" | "wettkampf" | "lager" | "rennserie" | "krank" | "wiedereinstieg" | "regel";
 
 /** Ein Zeitraum, in dem eine Wochenzahl absichtlich nicht gilt — aus Struktur gerechnet. */
 export type WochenAusnahme = {

@@ -36,6 +36,7 @@ import {
   getMealsForRange,
   getMemoryEntries,
   getRaces,
+  getRennserien,
   updateAthleteProfile,
 } from "./repo";
 import { schritteHeute } from "./geraeteWerte";
@@ -502,12 +503,14 @@ export async function buildContext(userId: string, tiefe: Kontexttiefe): Promise
   // Funktionsvorgaben aus lib/engines/memory.ts.
   const cfg = await ladeEngineSettings();
   const profile = await getAthleteProfile(userId);
-  const [activities, healthDays, races, memory, zyklusTage] = await Promise.all([
+  const [activities, healthDays, races, memory, zyklusTage, rennserien] = await Promise.all([
     getActivities(userId, LAST_ZEILEN),
     getHealthMetrics(userId, HEALTH_CONTEXT_DAYS),
     getRaces(userId),
     getMemoryEntries(userId),
     getZyklusTage(userId),
+    // R-85: die Marker der MX-Rennserien — getRaces liefert sie bewusst nicht.
+    getRennserien(userId),
   ]);
   const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase } = await ladePlanSicht(userId, profile);
   const { fenster: mahlzeitenFenster } = await ladeMahlzeitenFenster(userId);
@@ -522,6 +525,7 @@ export async function buildContext(userId: string, tiefe: Kontexttiefe): Promise
     healthDays,
     zyklusTage,
     races,
+    rennserien,
     plan,
     roughPlan,
     macroOutlook,
