@@ -364,6 +364,35 @@ test("fotos.mjs: eintragen sperrt wie render.mjs (Titelbild eines Reels), liste 
   assert.match(l.aus, /- geraete: .*postingplan:st-so/);
 });
 
+test("freigeben und neu rendern: ein freies Foto bleibt im Register, wenn seine Datei im Repo liegt — sonst erkennt die Sperre sie nicht mehr", async () => {
+  // Am 11.11.2026 gab «fotos.mjs freigeben postingplan:dazwischen» das Foto video/public/fotos/rennen.jpg frei
+  // und loeschte dabei seinen Eintrag samt SHA-256 und dHash: der Waechter «jede Fotodatei im Repo …» wurde rot.
+  const ordner = mkdtempSync(join(tmpdir(), "foto-sperre-"));
+  const register = join(ordner, "register.json");
+  const r = JSON.parse(readFileSync(REGISTER, "utf8"));
+  const imRepo = r.fotos.find((f) => !f.bibliothek && /^video\/public\/fotos\//.test(f.quelle));
+  assert.ok(imRepo, "im Register steht kein Foto aus video/public/fotos mehr");
+  const geplant = (folie) => [{ beitrag: "probe", folie, datum: "2026-12-01", stand: "geplant" }];
+  imRepo.verwendet = geplant("1");
+  r.fotos.push({ id: "fremd-probe", bibliothek: false, motiv: "Probe", quelle: "Original nicht im Repo", verwendet: geplant("2"), sha256: ["0".repeat(64)], dhash: ["0".repeat(16)] });
+  writeFileSync(register, JSON.stringify(r, null, 2));
+  const a = await lauf("fotos.mjs", ["freigeben", "probe"], register);
+  assert.equal(a.code, 0, a.aus);
+  assert.match(a.aus, new RegExp(`Wieder frei: .*${imRepo.id}`));
+  const danach = JSON.parse(readFileSync(register, "utf8"));
+  const eintrag = danach.fotos.find((f) => f.id === imRepo.id);
+  assert.ok(eintrag, `${imRepo.id} ist aus dem Register verschwunden: ${imRepo.quelle} erkennt die Sperre dann nicht mehr`);
+  assert.deepEqual(eintrag.verwendet, [], "freigegeben heisst: keine Verwendung mehr");
+  assert.ok(eintrag.sha256.length && eintrag.dhash.length, "SHA-256 und dHash bleiben");
+  assert.equal(danach.fotos.some((f) => f.id === "fremd-probe"), false, "ein Foto ohne Datei im Repo braucht ohne Verwendung keinen Eintrag");
+  // Derselbe Weg in render.mjs (raeumePlatz): eine Folie wird ohne ihr Foto neu gebaut
+  const { raeumePlatz } = await import(pathToFileURL(join(PAKET, "werkzeug", "fotoSperre.mjs")).href);
+  const r2 = JSON.parse(readFileSync(REGISTER, "utf8"));
+  r2.fotos.find((f) => f.id === imRepo.id).verwendet = geplant("1");
+  assert.deepEqual(raeumePlatz(r2, { beitrag: "probe", folie: "1" }), [imRepo.id]);
+  assert.ok(r2.fotos.some((f) => f.id === imRepo.id), "raeumePlatz hat den Eintrag einer Repo-Datei geloescht");
+});
+
 test("Paket: das Register geht mit ins Routinen-Repo, und render.mjs findet es dort", async () => {
   const { baue } = await import("../../marketing-arbeiter/veroeffentlichen.mjs");
   const ziel = mkdtempSync(join(tmpdir(), "foto-paket-"));

@@ -85,8 +85,8 @@ export const Geist: React.FC<{ text: string; links: number; oben: number; groess
 );
 
 /** Klein und ehrlich: woher eine Zahl oder ein Bild kommt. */
-export const Hinweis: React.FC<{ text: string; links?: number; oben: number; breite?: number }> = ({ text, links = L, oben, breite = B }) => (
-  <div style={{ position: "absolute", left: links, top: oben, width: breite, fontFamily: SCHRIFT, fontSize: 28, fontWeight: 500, lineHeight: 1.3, color: "rgba(247,239,238,0.62)" }}>{text}</div>
+export const Hinweis: React.FC<{ text: string; links?: number; oben: number; breite?: number; gross?: boolean }> = ({ text, links = L, oben, breite = B, gross = false }) => (
+  <div style={{ position: "absolute", left: links, top: oben, width: breite, fontFamily: SCHRIFT, fontSize: gross ? 31 : 28, fontWeight: 500, lineHeight: 1.3, color: gross ? "rgba(247,239,238,0.72)" : "rgba(247,239,238,0.62)" }}>{text}</div>
 );
 
 export type Teil = { x: number; y: number; b: number; h: number };
@@ -103,7 +103,11 @@ export const BildFenster: React.FC<{
   bild: string; quelleB: number; reihen: Teil[][]; links?: number; oben: number; breite?: number; pose?: Pose; akzent?: string; innen?: number; abstand?: number;
   /** Rote Striche unter einer Stelle: Reihe, x und Breite in Pixeln der Bilddatei relativ zum ersten Ausschnitt der Reihe, y unter dem Text. */
   striche?: { reihe: number; x: number; y: number; b: number }[];
-}> = ({ bild, quelleB, reihen, links = L, oben, breite = B, pose = {}, akzent = "rgba(217,43,32,0.5)", innen = 26, abstand = 0, striche = [] }) => {
+  /** Roter Rahmen um eine Stelle (eine Karte im Plan, ein Band): Pixel der Bilddatei, gemessen wie bei `striche`. */
+  rahmen?: { reihe: number; x: number; y: number; b: number; h: number }[];
+  /** Der Inhalt laeuft unten aus (Pixel der Folie): in der App geht er weiter. */
+  ausblenden?: number;
+}> = ({ bild, quelleB, reihen, links = L, oben, breite = B, pose = {}, akzent = "rgba(217,43,32,0.5)", innen = 26, abstand = 0, striche = [], rahmen = [], ausblenden = 0 }) => {
   const reihenB = Math.max(...reihen.map((r) => r.reduce((s, t) => s + t.b, 0)));
   const s = (breite - 2 * innen) / reihenB;
   const hoehe = reihen.reduce((sum, r) => sum + Math.max(...r.map((t) => t.h)) * s, 0) + abstand * (reihen.length - 1) + 2 * innen;
@@ -135,9 +139,13 @@ export const BildFenster: React.FC<{
               {striche.filter((z) => z.reihe === ri).map((z, zi) => (
                 <div key={`s${zi}`} style={{ position: "absolute", left: innen + (z.x - reihe[0].x) * s, top: top + (z.y - reihe[0].y) * s, width: z.b * s, height: 7, borderRadius: 4, background: F.hellrot }} />
               ))}
+              {rahmen.filter((z) => z.reihe === ri).map((z, zi) => (
+                <div key={`r${zi}`} style={{ position: "absolute", left: innen + (z.x - reihe[0].x) * s, top: top + (z.y - reihe[0].y) * s, width: z.b * s, height: z.h * s, boxSizing: "border-box", borderRadius: 16, border: `5px solid ${F.hellrot}`, boxShadow: "0 0 36px rgba(255,90,79,0.6)" }} />
+              ))}
             </React.Fragment>
           );
         })}
+        {ausblenden ? <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: ausblenden + innen, background: "linear-gradient(to bottom, rgba(28,17,16,0), #1c1110 80%)", pointerEvents: "none" }} /> : null}
         <div style={{ position: "absolute", inset: 0, background: "linear-gradient(104deg, rgba(255,255,255,0) 28%, rgba(255,255,255,0.06) 48%, rgba(255,255,255,0) 66%)", pointerEvents: "none" }} />
       </div>
     </div>

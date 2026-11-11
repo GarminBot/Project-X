@@ -130,7 +130,8 @@ export function pruefeFotos(r, fotos, { beitrag, folie }) {
  * Raeumt einen Platz (Beitrag und Folie) vor dem Eintragen: was dort «geplant»
  * stand und jetzt nicht mehr auf der Folie ist (Foto getauscht, Folie ohne
  * Foto neu gebaut), wird wieder frei. «gepostet» bleibt immer stehen. Ein
- * Foto ausserhalb der Bibliothek ohne Verwendung braucht keinen Eintrag mehr.
+ * Foto ausserhalb der Bibliothek ohne Verwendung braucht keinen Eintrag mehr,
+ * ausser seine Datei liegt im Repo (`behaeltEintrag`).
  * Gibt die Namen zurueck, die frei wurden.
  */
 export function raeumePlatz(r, { beitrag, folie }, bleiben = new Set()) {
@@ -141,8 +142,20 @@ export function raeumePlatz(r, { beitrag, folie }, bleiben = new Set()) {
     f.verwendet = vorher.filter((v) => !(v.beitrag === beitrag && String(v.folie) === String(folie) && v.stand === "geplant"));
     if (f.verwendet.length !== vorher.length) frei.push(f.id);
   }
-  r.fotos = r.fotos.filter((f) => f.bibliothek || (f.verwendet ?? []).length);
+  r.fotos = r.fotos.filter(behaeltEintrag);
   return frei;
+}
+
+/**
+ * Bleibt der Eintrag im Register? Ein Foto ausserhalb der Bibliothek ohne
+ * Verwendung braucht keinen Eintrag mehr — ausser seine Datei liegt im Repo
+ * (video/public/fotos, site/public): die muss die Sperre weiter erkennen, auch
+ * wenn das Foto gerade frei ist. Am 11.11.2026 loeschte «freigeben» so den
+ * Eintrag von video/public/fotos/rennen.jpg, und der Waechter «jede Fotodatei
+ * im Repo …» wurde rot.
+ */
+export function behaeltEintrag(f) {
+  return Boolean(f.bibliothek) || (f.verwendet ?? []).length > 0 || /^(video\/public\/fotos|site\/public)\//.test(f.quelle ?? "");
 }
 
 /**

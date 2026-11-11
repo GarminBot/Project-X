@@ -22,6 +22,7 @@
 
 import { pathToFileURL } from "node:url";
 import {
+  behaeltEintrag,
   bibliotheksName,
   dHashe,
   freieFotos,
@@ -114,8 +115,8 @@ if (befehl === "liste") {
       f.verwendet = vorher.map((v) => (v.beitrag === beitrag && v.stand === "geplant" ? (betroffen.push(f.id), { ...v, stand: "gepostet" }) : v));
     }
   }
-  // Ein Foto ausserhalb der Bibliothek ohne Verwendung braucht keinen Eintrag mehr.
-  r.fotos = r.fotos.filter((f) => f.bibliothek || (f.verwendet ?? []).length);
+  // Ein Foto ausserhalb der Bibliothek ohne Verwendung braucht keinen Eintrag mehr, ausser seine Datei liegt im Repo.
+  r.fotos = r.fotos.filter(behaeltEintrag);
   speichereRegister(r);
   console.log(betroffen.length ? `${befehl === "freigeben" ? "Wieder frei" : "Als gepostet eingetragen"}: ${betroffen.join(", ")}` : `Nichts geplant für «${beitrag}».`);
 } else if (befehl === "eintragen") {

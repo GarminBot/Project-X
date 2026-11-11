@@ -210,14 +210,7 @@
       "bibliothek": false,
       "motiv": "Ein Läufer und eine Läuferin auf einem Feldweg",
       "quelle": "video/public/fotos/rennen.jpg (auch im Launch-Film der Website)",
-      "verwendet": [
-        {
-          "beitrag": "postingplan:dazwischen",
-          "folie": "1",
-          "datum": "2026-11-25",
-          "stand": "geplant"
-        }
-      ],
+      "verwendet": [],
       "sha256": [
         "e6875c978fb61ee19518f23c5b516308ac681be1279208c862ca909c754ea385"
       ],
@@ -462,14 +455,7 @@
       "dhash": [
         "4512702b33736b0f"
       ],
-      "verwendet": [
-        {
-          "beitrag": "postingplan:f4",
-          "folie": "1",
-          "datum": "2026-11-16",
-          "stand": "geplant"
-        }
-      ]
+      "verwendet": []
     },
     {
       "id": "sport-fussball",
@@ -507,14 +493,7 @@
       "dhash": [
         "a4b1b160662226e5"
       ],
-      "verwendet": [
-        {
-          "beitrag": "postingplan:f4",
-          "folie": "5",
-          "datum": "2026-11-16",
-          "stand": "geplant"
-        }
-      ]
+      "verwendet": []
     },
     {
       "id": "sport-langlauf",
