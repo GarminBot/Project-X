@@ -25,16 +25,19 @@ test("die Kraft-Untergrenze gilt fuer dieselben Sportarten wie der bisherige Che
   assert.match(erhalt.grund, /R-66/);
 });
 
-test("Ausnahmen kommen aus Struktur: Deload und Testwoche aus dem Zyklus", () => {
+test("Ausnahmen kommen aus Struktur: der Deload aus dem Zyklus — die Testwoche ist KEINE Ausnahme", () => {
   // memberSince 05.01.2026: Woche 12 (Index 11) ist die Deload-Woche (Amateur: 12er-Periode), Montag 23.03.2026.
   const a = ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [], heute: "2026-03-23" });
   const deload = a.find((x) => x.art === "deload");
   assert.equal(deload.von, "2026-03-23");
   assert.equal(deload.bis, "2026-03-29");
   assert.deepEqual([...deload.gilt], ["qualitaet"], "R-66: die Kraft bleibt auch im Deload");
-  // Der Feldtest alle 5 Wochen (Amateur): Index 14 => Montag 13.04.2026.
+  // Der Feldtest alle 5 Wochen (Amateur, Index 14 => Montag 13.04.2026) ersetzt EINE Einheit
+  // und ist selbst ein Qualitaetsreiz. Als Ausnahme haette er das Qualitaetsfenster jede
+  // fuenfte Woche abgeschaltet — die ungeprueften Testwochen aus dem Audit vom 10.11.2026 (F4).
   const t = ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [], heute: "2026-04-13" });
-  assert.ok(t.find((x) => x.art === "test" && x.von === "2026-04-13"));
+  assert.deepEqual(t.filter((x) => x.von <= "2026-04-19" && x.bis >= "2026-04-13"), [], "die Testwoche hat keine Ausnahme");
+  assert.ok(!t.some((x) => x.art === "test"));
   // Eine normale Woche hat keine Ausnahme.
   assert.deepEqual(ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [], heute: "2026-02-09" }), []);
 });
@@ -107,6 +110,14 @@ test("vereinbarte Wochenzahlen im Skelett gewinnen gegen die Standardwerte", () 
   assert.equal(s.kraft.min, 2);
   // Und der Wochentag mit Ruhe im Skelett nimmt keine Kraft auf.
   assert.ok(k.kontext.wochen.gesperrteWochentage.has("Mo"));
+});
+
+test("Tage mit einem gemeinsamen Termin sind fuer das Netz gesperrt, wie Wettkampftage", () => {
+  const rennen = { name: "Lauf", date: "2026-11-21", priority: "C", kind: "wettkampf" };
+  const k = baue({ races: [rennen], rest: { terminTage: ["2026-11-22"] } }).kontext.wochen;
+  assert.ok(k.gesperrteTage.has("2026-11-21"), "der Wettkampftag");
+  assert.ok(k.gesperrteTage.has("2026-11-22"), "der Tag der Verabredung");
+  assert.ok(!baue().kontext.wochen.gesperrteTage.has("2026-11-22"));
 });
 
 test("erledigte Kraft kommt aus den Aktivitaeten — nur ab 10 Minuten und nur Kraft", () => {

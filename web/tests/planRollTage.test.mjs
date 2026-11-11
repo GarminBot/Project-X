@@ -1,7 +1,8 @@
 // Welche Tage der rollende Lauf anfasst.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { bestimmeRollTage, entscheideLaufAktion, FENSTER_TAGE, GENAUE_TAGE } from "../lib/planRollTage.ts";
+import { readFileSync } from "node:fs";
+import { bestimmeRollTage, entscheideLaufAktion, nachNeuaufbauRollen, FENSTER_TAGE, GENAUE_TAGE } from "../lib/planRollTage.ts";
 
 const HEUTE = "2026-08-18";
 const tag = (n) => {
@@ -302,4 +303,23 @@ test("der Lauf gibt Herkunft und Phase weiter und baut den Auftrag daraus", asyn
     assert.match(code, /w\.herkunft === "standard"/);
     assert.match(code, /Platzhalter aus dem Standard-Rhythmus\. Er ist KEINE Vorgabe des Coachs/);
   });
+});
+
+test("nach einem GESCHEITERTEN Neuaufbau wird trotzdem gerollt — sonst schrumpft der Plan jede Nacht (Audit R-2)", () => {
+  // Gelungen oder im Hintergrund angestossen: das Fenster ist voll.
+  assert.equal(nachNeuaufbauRollen({ ok: true, zeitImBudget: true }), false);
+  assert.equal(nachNeuaufbauRollen({ ok: false, batchLaeuft: true, zeitImBudget: true }), false);
+  // Ausgesetzt (Probezeit, Notbremse): das Rollen bekaeme dieselbe Absage.
+  assert.equal(nachNeuaufbauRollen({ ok: false, ausgesetzt: true, zeitImBudget: true }), false);
+  // Gescheitert: rollen — aber nur, solange der Lauf Zeit hat.
+  assert.equal(nachNeuaufbauRollen({ ok: false, zeitImBudget: true }), true);
+  assert.equal(nachNeuaufbauRollen({ ok: false, zeitImBudget: false }), false);
+
+  // Verdrahtet: die Route kehrt im Neuaufbau-Zweig nur zurueck, wenn nicht gerollt wird,
+  // und fragt die Zeit gegen dasselbe Budget wie die Schleife.
+  const s = readFileSync(new URL("../app/api/cron/plan-review/route.ts", import.meta.url), "utf8");
+  const zweig = s.slice(s.indexOf('if (aktion === "neuaufbau")'), s.indexOf("EINEN TAG WEITERROLLEN"));
+  assert.match(zweig, /trotzdemRollen = nachNeuaufbauRollen\(\{[\s\S]{0,400}?zeitImBudget: Date\.now\(\) - startedAt <= ROLL_BUDGET_MS/);
+  assert.match(zweig, /if \(!trotzdemRollen\) return;/);
+  assert.equal((zweig.match(/\breturn;/g) ?? []).length, 1, "genau eine Rueckkehr im Neuaufbau-Zweig — die bedingte");
 });

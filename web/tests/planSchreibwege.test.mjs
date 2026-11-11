@@ -7,7 +7,8 @@
 //   S-4  "clear" pinnte auch ungefragte Aenderungen des Coachs;
 //   K-7  "90 s Pause" im detail machte aus Kraft eine Ruhezeile;
 //   R-1  Loeschen und Einfuegen ohne Transaktion — wirft das Einfuegen, ist der
-//        Plan ab heute weg.
+//        Plan ab heute weg;
+//   S-3  das Edit-Werkzeug pruefte nach einer Aenderung keine Woche.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -24,7 +25,7 @@ const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
 const { sessionTypAusText } = await import("../lib/gating.ts");
 const { PLAN_NACHFASSEN } = await import("../lib/engines/planAbsicht.ts");
 const { begrenzeProaktivePlanAenderung } = await import("../lib/massnahmeHorizont.ts");
-const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
+const { todayIsoZurich, shiftIsoDate, wochenMontag } = await import("../lib/time.ts");
 
 const HEUTE = todayIsoZurich();
 const TAG = (n) => shiftIsoDate(HEUTE, n);
@@ -161,4 +162,34 @@ test("sessionTypAusText: Pause im TITEL macht einen Ruhetag, Pause im detail ein
 test("die Nachfass-Texte widersprechen sich nicht mehr: Verschieben heisst move", () => {
   assert.match(PLAN_NACHFASSEN, /Verschieben = 'move'/);
   assert.doesNotMatch(PLAN_NACHFASSEN, /'clear' am alten Datum/, "clear hinterliess einen gepinnten Ruhetag statt einer verschobenen Einheit");
+});
+
+test("das Edit-Werkzeug prueft die Woche: wer die einzige Kraft einer ausgeplanten Woche streicht, liest es in der Rueckmeldung (S-3)", { skip: !LOKAL }, async () => {
+  const id = await konto();
+  try {
+    // Die naechste Kalenderwoche, Montag bis Sonntag — sie liegt an jedem Tag ganz in der Zukunft.
+    const mo = shiftIsoDate(wochenMontag(HEUTE), 7);
+    for (let i = 0; i < 7; i++) {
+      await sae(id, shiftIsoDate(mo, i), i === 2 ? { title: "Kraft", detail: "Ganzkoerper", sessionTyp: "kraft" } : { title: "Grundlage", detail: "locker" });
+    }
+    // Ein Umbau an einem anderen Tag laesst die Woche in Ruhe: sie hat ihre Kraft.
+    const ruhig = await executePlanEditTool(id, { operations: [{ action: "set", date: shiftIsoDate(mo, 1), title: "Lockerer Lauf", detail: "45 Min", sessionTyp: "z1z2" }] });
+    assert.match(ruhig, /Direkt im Trainingsplan geändert/);
+    assert.doesNotMatch(ruhig, /fehlt einer Woche die Kraft/);
+
+    const antwort = await executePlanEditTool(id, { operations: [{ action: "clear", date: shiftIsoDate(mo, 2) }] });
+    assert.match(antwort, /ACHTUNG, nach dieser Aenderung fehlt einer Woche die Kraft/);
+    assert.match(antwort, /keine Krafteinheit geplant/);
+    assert.match(antwort, /Lege die Krafteinheit in DIESER Antwort/);
+
+    // Hat der Athlet fuer diese Woche bewusst keine Kraft vereinbart, ist es keine Luecke.
+    await db
+      .update(athleteProfiles)
+      .set({ trainingSkeleton: { eintraege: [], wochenregeln: [{ typ: "kraft", min: 0, bis: shiftIsoDate(mo, 6), grund: "Knie" }] } })
+      .where(eq(athleteProfiles.userId, id));
+    const pause = await executePlanEditTool(id, { operations: [{ action: "set", date: shiftIsoDate(mo, 4), title: "Lockerer Lauf", detail: "40 Min", sessionTyp: "z1z2" }] });
+    assert.doesNotMatch(pause, /fehlt einer Woche die Kraft/);
+  } finally {
+    await weg(id);
+  }
 });

@@ -29,7 +29,7 @@ import { loadOverloadVerdict } from "@/lib/overload";
 import { ladePlanSicht, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
 import { mitSpur } from "@/lib/llm/kontext";
 import { rollePlanWeiter } from "@/lib/planRoll";
-import { entscheideLaufAktion } from "@/lib/planRollTage";
+import { entscheideLaufAktion, nachNeuaufbauRollen } from "@/lib/planRollTage";
 import {
   claimNotification,
   confirmNotification,
@@ -282,6 +282,9 @@ async function lauf() {
         maxProLauf: MAX_REGENERATIONS_PER_RUN,
       });
 
+      // Ein GESCHEITERTER Neuaufbau hat das Fenster nicht ersetzt — dann wird unten
+      // trotzdem gerollt (lib/planRollTage.ts nachNeuaufbauRollen).
+      let trotzdemRollen = false;
       if (aktion === "neuaufbau") {
         neuaufbauVersuche++;
         // forcePush bewusst FALSE: hier steht kein Athlet davor, der gerade um
@@ -303,13 +306,24 @@ async function lauf() {
         } else {
           errors.push(`${userId}: ${result.error}`);
         }
-        // Kein Rollvorgang danach: der Neuaufbau hat den GESAMTEN Zeitraum ab
-        // heute ersetzt, das Fenster ist voll. Ein Rollversuch faende nichts
-        // zu tun und wuerde nur die Tagesreservierung verbrennen.
-        return;
+        // Kein Rollvorgang nach einem GELUNGENEN oder angestossenen Neuaufbau: er
+        // ersetzt den GESAMTEN Zeitraum ab heute, das Fenster ist voll. Ein
+        // Rollversuch faende nichts zu tun und wuerde nur die Tagesreservierung
+        // verbrennen. GESCHEITERT heisst dagegen nicht ersetzt: dann rollt derselbe
+        // Durchgang weiter — ein Tag mehr auf einem nicht ganz frischen Plan ist
+        // besser als ein Plan, der jede Nacht um einen Tag schrumpft (R-2).
+        trotzdemRollen = nachNeuaufbauRollen({
+          ok: result.ok,
+          batchLaeuft: "batchLaeuft" in result && result.batchLaeuft === true,
+          ausgesetzt: "ausgesetzt" in result && result.ausgesetzt === true,
+          zeitImBudget: Date.now() - startedAt <= ROLL_BUDGET_MS,
+        });
+        if (!trotzdemRollen) return;
       }
 
-      if (darfNeu && !darfNeu.erlaubt) {
+      if (trotzdemRollen) {
+        // Der Fehler steht schon in `errors`; gerollt wird unten.
+      } else if (darfNeu && !darfNeu.erlaubt) {
         // Gerollt wird trotzdem — das Rollen fragt selbst und setzt bei
         // derselben Absage ebenso still aus.
         skipped.push(`${userId}: ${need.reason} — Neuaufbau ausgesetzt: ${darfNeu.nachricht}`);

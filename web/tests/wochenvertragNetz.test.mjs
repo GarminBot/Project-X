@@ -43,11 +43,11 @@ const WOCHE = [
   ["z1z2", 40, "Lockerer Lauf"],
 ];
 
-async function konto({ sport = "laufsport", skelett = null } = {}) {
+async function konto({ sport = "laufsport", skelett = null, level = "amateur" } = {}) {
   const id = randomUUID();
   konten.push(id);
   await db.insert(users).values({ id, email: `netz-${id}@test.invalid`, name: "Netz", createdAt: new Date("2026-01-05T00:00:00Z") });
-  await db.insert(athleteProfiles).values({ userId: id, sport, level: "amateur", weeklyGoalHours: 8.5, coachIntroCompleted: true, trainingSkeleton: skelett });
+  await db.insert(athleteProfiles).values({ userId: id, sport, level, weeklyGoalHours: 8.5, coachIntroCompleted: true, trainingSkeleton: skelett });
   return id;
 }
 
@@ -125,9 +125,9 @@ test("Nachtlauf: Fitness hat keine Kraft-Untergrenze (dort IST Kraft die Sportar
   assert.deepEqual(await ergaenzeKraftNetz(id, HEUTE), []);
 });
 
-test("Neuaufbau: das Netz arbeitet auf der Zeilenliste, BEVOR geschrieben wird", { skip: !LOKAL }, async () => {
-  const id = await konto();
-  const zeilen = TAGE.map((d, i) => ({
+/** Die Woche als Zeilenliste, wie der Neuaufbau sie nach der Normalisierung hat. */
+const liste = () =>
+  TAGE.map((d, i) => ({
     date: d,
     day: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i],
     title: WOCHE[i][2],
@@ -137,6 +137,38 @@ test("Neuaufbau: das Netz arbeitet auf der Zeilenliste, BEVOR geschrieben wird",
     sessionTyp: WOCHE[i][0],
     durationMin: WOCHE[i][1],
   }));
+
+test("Neuaufbau: ein Tag mit einer Verabredung oder einem Clublauf gehoert dem Termin", { skip: !LOKAL }, async () => {
+  const id = await konto();
+  const termin = (o = {}) => ({ datum: TAGE[6], status: "offen", eingetragen: true, ...o });
+  // Ohne Termin weicht die kuerzeste lockere Einheit (So, 40 Min). Mit ihm nicht: die Einheit dort
+  // IST der gemeinsame Lauf — sie zu ersetzen hiesse, die Verabredung aus dem Plan zu nehmen.
+  const mit = await netzFuerNeuaufbau(id, liste(), HEUTE, [], [termin()]);
+  assert.match(mit.eingetragen[0], /2026-11-16 \(ersetzt\)/, "die naechstkuerzere lockere Einheit (Mo, 45 Min) weicht");
+  assert.equal(mit.zeilen.find((w) => w.date === TAGE[6]).sessionTyp, "z1z2");
+  // Ein abgesagter Termin und ein Clublauf, fuer den der Athlet nicht eingetragen ist, sperren nichts.
+  for (const frei of [termin({ status: "abgesagt" }), termin({ eingetragen: false })]) {
+    const ohne = await netzFuerNeuaufbau(id, liste(), HEUTE, [], [frei]);
+    assert.match(ohne.eingetragen[0], /2026-11-22/);
+  }
+});
+
+test("der Inhalt folgt dem Level: Einsteiger bekommen leichte Lasten, und der Text ist fuer den Athleten geschrieben", { skip: !LOKAL }, async () => {
+  const amateur = (await netzFuerNeuaufbau(await konto(), liste(), HEUTE, [])).zeilen.find((w) => w.sessionTyp === "kraft");
+  assert.match(amateur.detail, /5–8 Wiederholungen mit schwerem/);
+  const einsteiger = (await netzFuerNeuaufbau(await konto({ level: "einsteiger" }), liste(), HEUTE, [])).zeilen.find((w) => w.sessionTyp === "kraft");
+  assert.match(einsteiger.detail, /10–15 sauberen Wiederholungen/);
+  assert.doesNotMatch(einsteiger.detail, /schwerem/);
+  // Die Zeile steht im Plan: keine Regelnummer, echte Umlaute.
+  for (const k of [amateur, einsteiger]) {
+    assert.doesNotMatch(`${k.title} ${k.detail}`, /R-\d|Abschnitt/);
+    assert.match(k.detail, /Ganzkörper mit Grundübungen/);
+  }
+});
+
+test("Neuaufbau: das Netz arbeitet auf der Zeilenliste, BEVOR geschrieben wird", { skip: !LOKAL }, async () => {
+  const id = await konto();
+  const zeilen = liste();
   const { zeilen: neu, eingetragen } = await netzFuerNeuaufbau(id, zeilen, HEUTE, []);
   assert.equal(eingetragen.length, 1);
   assert.match(eingetragen[0], /2026-11-22 \(ersetzt\)/);

@@ -175,12 +175,15 @@ const WOCHENREGEL_MAX = 5;
 
 /**
  * Vereinbarte Wochenzahlen: je Art hoechstens eine, die juengste gewinnt (der
- * Coach ersetzt, haengt nicht an). Abgelaufene (bis vor heute) fallen beim
- * Schreiben weg — sie haben ohnehin keine Wirkung mehr und sollen das JSON nicht
- * fuellen. Eine Regel ohne gueltige Zahl ist keine Regel.
+ * Coach ersetzt, haengt nicht an). Eine Regel ohne gueltige Zahl ist keine Regel.
+ *
+ * Eine ABGELAUFENE Regel (bis vor dem Montag der Woche) bleibt hier stehen: ob sie
+ * gilt, entscheidet lib/wochenvertrag.ts wendeRegelnAn je Woche. Diese Funktion
+ * liest keine Uhr — sonst faellt dieselbe Eingabe morgen anders aus, und ein Test
+ * mit einem festen Datum wird von selbst rot. Zu fuellen gibt es nichts: es sind
+ * hoechstens zwei Eintraege.
  */
 function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
-  const heute = new Date().toISOString().slice(0, 10);
   const je = new Map<SkelettWochenregel["typ"], SkelettWochenregel>();
   for (const r of Array.isArray(roh) ? roh : []) {
     if (!r || typeof r !== "object") continue;
@@ -197,10 +200,7 @@ function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
     if (!gueltig || (regel.min === undefined && regel.max === undefined)) continue;
     // Das Maximum liegt nie unter dem Minimum.
     if (regel.min !== undefined && regel.max !== undefined && regel.max < regel.min) regel.max = regel.min;
-    if (typeof w.bis === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.bis)) {
-      if (w.bis < heute) continue;
-      regel.bis = w.bis;
-    }
+    if (typeof w.bis === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.bis)) regel.bis = w.bis;
     if (typeof w.grund === "string" && w.grund.trim()) regel.grund = w.grund.trim().slice(0, 120);
     je.set(regel.typ, regel);
   }

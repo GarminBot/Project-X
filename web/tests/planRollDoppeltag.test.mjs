@@ -119,3 +119,17 @@ test("Nachtlauf: ein fehlendes Paar kostet in Taper oder Deload keinen zweiten A
   assert.equal(istWeicherVerstoss("doppeltag"), true);
   assert.equal(istWeicherVerstoss("doppel"), false, "zwei Einheiten trotz Abmachung sind nie eine Abwaegung");
 });
+
+test("Nachtlauf: der Ausbau behaelt Typ und Dauer der Vorschau — er schreibt die Ausfuehrung, er plant die Woche nicht neu (K-3)", async () => {
+  const { ausbauVorgabe } = await import("../lib/planRoll.ts");
+  const eine = ausbauVorgabe([{ title: "Kraft Beine", sessionTyp: "kraft", durationMin: 45 }]);
+  assert.match(eine, /Die Vorschau lautet: «Kraft Beine» \(sessionTyp kraft, 45 Min\)/);
+  assert.match(eine, /behalte sessionTyp und Dauer/);
+  assert.match(eine, /nur, wenn eine feste Vereinbarung, der Wochenvertrag oder die Gesundheitslage es verlangt/);
+  // Ein Paar nennt beide Haelften; ohne Vorschau (der Tag hatte nur Saat) steht nichts da.
+  assert.match(ausbauVorgabe([{ title: "Lauf", sessionTyp: "z1z2", durationMin: 40 }, { title: "Kraft", sessionTyp: "kraft", durationMin: 30 }]), /«Lauf» \(sessionTyp z1z2, 40 Min\) und «Kraft» \(sessionTyp kraft, 30 Min\)/);
+  assert.equal(ausbauVorgabe([]), "");
+  // Verdrahtet: der Auftrag fuer AUSBAUEN traegt die Vorgabe, und die Saat zaehlt nicht als Vorschau.
+  const s = lies("../lib/planRoll.ts");
+  assert.match(s, /ausbauVorgabe\(workouts\.filter\(\(w\) => w\.date === tage\.ausbauen && w\.herkunft !== "standard"\)\)/);
+});

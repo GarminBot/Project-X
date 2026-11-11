@@ -122,6 +122,26 @@ export function entscheideLaufAktion(e: {
   return e.neuaufbauFaellig && e.neuaufbauErlaubt && e.bereitsNeuAufgebaut < e.maxProLauf ? "neuaufbau" : "rollen";
 }
 
+/**
+ * Wird nach einem Neuaufbau-VERSUCH trotzdem gerollt?
+ *
+ * Bis zum 11.11.2026 kehrte die Route in jedem Neuaufbau-Zweig zurueck — auch im
+ * gescheiterten. Scheiterte der Neuaufbau wiederholt (Anbieter weg, abgeschnittenes
+ * JSON), versuchte ihn jeder der drei Laeufe am Tag neu und rollte nie: der Plan
+ * schrumpfte taeglich um einen Tag (Audit 10.11.2026, R-2).
+ *
+ *   gelungen / im Hintergrund angestossen  -> nein: das Fenster ist (gleich) voll
+ *   ausgesetzt (Probezeit, Notbremse)      -> nein: das Rollen bekaeme dieselbe Absage
+ *   gescheitert                            -> ja, wenn der Lauf noch Zeit hat. Ein
+ *                                             Rollvorgang, den der Zeitdeckel
+ *                                             abschneidet, liesse seine Tages-
+ *                                             reservierung liegen.
+ */
+export function nachNeuaufbauRollen(e: { ok: boolean; batchLaeuft?: boolean; ausgesetzt?: boolean; zeitImBudget: boolean }): boolean {
+  if (e.ok || e.batchLaeuft || e.ausgesetzt) return false;
+  return e.zeitImBudget;
+}
+
 export function bestimmeRollTage(e: RollEingabe): RollTage {
   const max = e.maxAnhaengen ?? 3;
   const belegt = new Set(e.vorhanden.map((w) => w.date));

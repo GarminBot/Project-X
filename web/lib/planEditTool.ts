@@ -714,14 +714,44 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const neuerStand = await planAusschnitt(userId, operations);
   const verstoesse = await vereinbarungenVerletzt(userId, operations);
   const krank = await krankheitsWarnung(userId, operations);
+  const wochen = planGeaendert ? await wochenvertragVerletzt(userId, operations) : "";
   return (
     (planGeaendert || markiert
       ? `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}`
       : `Nichts geändert — keine Operation hat gegriffen: ${results.join(" ")}`) +
     (verstoesse ? `\n\nACHTUNG, gegen eine feste Vereinbarung aus dem Wochenskelett:\n${verstoesse}\nKorrigier das in dieser Antwort, oder sag ihm ausdruecklich, dass es gegen die Abmachung geht und warum.` : "") +
     (krank ? `\n\n${krank}` : "") +
+    (wochen
+      ? `\n\nACHTUNG, nach dieser Aenderung fehlt einer Woche die Kraft:\n${wochen}\nLege die Krafteinheit in DIESER Antwort auf einen Tag dieser Woche (set), oder sag ihm ausdruecklich, dass die Woche keine Kraft enthaelt und warum. Will er in einer Woche bewusst keine, halte das mit update_athlete_settings fest (wochenregeln: typ kraft, min 0, bis zum Sonntag dieser Woche) — sonst traegt die Planpflege eine Erhaltungseinheit ein.`
+      : "") +
     (neuerStand ? `\n\n${FRISCHER_STAND_KOPF}\n${neuerStand}` : "")
   );
+}
+
+/**
+ * Fehlt nach der Aenderung einer beruehrten, ausgeplanten Woche die Kraft?
+ *
+ * Das Werkzeug pruefte bisher nur die Vereinbarungen des Skeletts: ein 'clear'
+ * oder 'set' auf dem einzigen Krafttag einer Woche blieb unbemerkt, und die
+ * Antwort sagte "erledigt" (Audit 10.11.2026, S-3). Dieselbe Bilanz wie /plan
+ * und der Nachtlauf (lib/wochenvertragNetz.ts) — der Coach, der den Tag gerade
+ * geaendert hat, ist der einzige, der es in DIESER Antwort noch richten kann.
+ * Verboten wird nichts. Dynamisch geladen: das Netz laedt dieses Werkzeug selbst.
+ */
+async function wochenvertragVerletzt(userId: string, operations: Operation[]): Promise<string> {
+  const daten = [
+    ...new Set(
+      operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)),
+    ),
+  ].sort();
+  if (daten.length === 0) return "";
+  try {
+    const { kraftLueckenInWochen } = await import("./wochenvertragNetz");
+    return (await kraftLueckenInWochen(userId, todayIsoZurich(), daten)).map((t) => `- ${t}`).join("\n");
+  } catch (err) {
+    console.error(`edit_planned_workouts: Wochenvertrag-Pruefung fuer ${userId} fehlgeschlagen:`, err);
+    return "";
+  }
 }
 
 /**

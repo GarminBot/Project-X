@@ -48,6 +48,16 @@ test("Kraft ist ueber den Typ definiert; der Titel zaehlt nur ohne Typ (Befund K
   assert.equal(istKraftZeile({ sessionTyp: null, title: "Rumpf + Unterarmstuetz" }), true);
   assert.equal(istKraftZeile({ sessionTyp: undefined, title: "Nordic Curls + Plyo" }), true);
   assert.equal(istKraftZeile({ sessionTyp: undefined, title: "Lockerer Lauf" }), false);
+  // Gekoppelt: das Schema hat EINEN Typ je Zeile, "Kraft + Ride" steht als z1z2 im Plan (K-5).
+  // Ohne das meldete die Bilanz "keine Kraft", und das Netz legte eine zweite daneben.
+  assert.equal(istKraftZeile({ sessionTyp: "z1z2", title: "Kraft + lockerer Ride" }), true);
+  assert.equal(istKraftZeile({ sessionTyp: "fix", title: "Athletik im Verein" }), true);
+  assert.equal(istKraftZeile({ sessionTyp: "schwelle", title: "Schwelle + Krafttraining" }), true);
+  // ... aber nur mit einem eindeutigen Kraft-Wort: ein Rumpf-Anhaengsel am Lauf ist keine Krafteinheit.
+  assert.equal(istKraftZeile({ sessionTyp: "z1z2", title: "Lockerer Lauf + Rumpfstabi" }), false);
+  // "Kraftausdauer" ist Ausdauer — mit und ohne Typ.
+  assert.equal(istKraftZeile({ sessionTyp: undefined, title: "Kraftausdauer Rad" }), false);
+  assert.equal(istKraftZeile({ sessionTyp: "z1z2", title: "Kraftausdauer am Berg" }), false);
 });
 
 test("die Bilanz zaehlt je KALENDERWOCHE Montag bis Sonntag", () => {
@@ -83,9 +93,24 @@ test("Beurteilbarkeit: eine angebrochene Woche weiss nichts ueber ihren vergange
   assert.equal(unbekannt.angebrochen, true);
   assert.equal(unbekannt.vergangenesBekannt, false);
   assert.equal(kraftBefund(unbekannt), null, "ohne Wissen ueber Mo und Di wird nicht behauptet, die Kraft fehle");
-  const bekannt = wochenBilanzen({ zeilen: ab, heute: TAGE[2], soll: soll(), kraftErledigt: new Set() })[0];
+  // Die Aufzeichnung allein beweist nicht, dass am Montag und Dienstag keine Kraft war:
+  // wer sie ohne Uhr macht, haette sonst jede Woche "keine Kraft" und eine zweite vom Netz.
+  const nurAufzeichnung = wochenBilanzen({ zeilen: ab, heute: TAGE[2], soll: soll(), kraftErledigt: new Set() })[0];
+  assert.equal(nurAufzeichnung.vergangenesBekannt, false);
+  assert.equal(kraftBefund(nurAufzeichnung), null);
+  assert.equal(nurAufzeichnung.qualitaet.minBeurteilbar, false);
+  // Mit den vergangenen Planzeilen der Woche ist sie beurteilbar.
+  const bekannt = wochenBilanzen({ zeilen: OHNE_KRAFT, heute: TAGE[2], soll: soll(), vergangenesGeliefert: true })[0];
   assert.equal(bekannt.vergangenesBekannt, true);
   assert.ok(kraftBefund(bekannt));
+  // Stand am Dienstag eine Kraft im Plan und ist nicht als ausgefallen gemeldet, fehlt nichts — auch ohne Aufzeichnung.
+  const amDienstag = OHNE_KRAFT.map((r) => (r.date === TAGE[1] ? z(TAGE[1], "kraft") : r));
+  const geplant = wochenBilanzen({ zeilen: amDienstag, heute: TAGE[2], soll: soll(), vergangenesGeliefert: true })[0];
+  assert.equal(geplant.kraft.ist, 1);
+  assert.equal(kraftBefund(geplant), null);
+  // ... gemeldet ausgefallen, fehlt sie.
+  const ausgefallen = OHNE_KRAFT.map((r) => (r.date === TAGE[1] ? z(TAGE[1], "kraft", { outcome: "ausgefallen" }) : r));
+  assert.ok(kraftBefund(wochenBilanzen({ zeilen: ausgefallen, heute: TAGE[2], soll: soll(), vergangenesGeliefert: true })[0]));
 });
 
 test("kraftBefund: eine ausgeplante Woche ist eine WARNUNG, eine halbe nur ein HINWEIS", () => {
@@ -96,6 +121,12 @@ test("kraftBefund: eine ausgeplante Woche ist eine WARNUNG, eine halbe nur ein H
   assert.match(f.text, /keine Krafteinheit geplant/);
   assert.match(f.text, /Kraft nie auf null/);
   assert.deepEqual(f.behebbar, voll.freieTage);
+  // Der Platz heisst, was er ist: am Sonntag muesste die lockere Einheit weichen.
+  assert.match(f.text, /Am ehesten passt sie auf: So 22\.11\. \(an Stelle der lockeren Einheit\)/);
+  assert.doesNotMatch(f.text, /ohne Konflikt/);
+  // Passt sie nirgends ohne Umbau, sagt der Befund das, statt zu schweigen.
+  const zu = kraftBefund(bilanz(OHNE_KRAFT.map((r) => ({ ...r, pinned: true })))[0]);
+  assert.match(zu.text, /Kein Tag nimmt sie ohne Umbau auf/);
 
   const [halb] = bilanz(OHNE_KRAFT.slice(0, 4));
   assert.equal(halb.vollstaendig, false);
@@ -150,6 +181,13 @@ test("das Netz waehlt den besten freien Tag — und nie einen geschuetzten", asy
     assert.ok(!bilanz(wett)[0].netz.some((x) => x.datum === TAGE[5]));
   });
 
+  await t.test("der Sonntag bleibt frei, wenn am Montag der FOLGEWOCHE eine harte Einheit steht", () => {
+    // Die Kandidaten sahen nur die Zeilen der eigenen Woche: fuer den Sonntag war der Montag danach unsichtbar.
+    const [b] = bilanz([...OHNE_KRAFT, z("2026-11-23", "hit")]);
+    assert.ok(!b.netz.some((x) => x.datum === TAGE[6]), "So 22.11. liegt direkt vor dem HIT vom Mo 23.11.");
+    assert.equal(kraftNetzTag(b).datum, TAGE[0], "die naechstkuerzere lockere Einheit (Mo, 45 Min)");
+  });
+
   await t.test("gepinnte Tage, feste Termine und das Skelett schuetzen", () => {
     const gepinnt = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? { ...r, pinned: true } : r));
     assert.equal(kraftNetzTag(bilanz(gepinnt)[0]).datum, TAGE[0], "der Sonntag ist vereinbart: die naechstkuerzere (Mo, 45) kommt dran");
@@ -190,9 +228,21 @@ test("der Inhalt der Erhaltungseinheit ist EINER, mit Nordic nur fuer Sprint/Piv
   assert.equal(lauf.sessionTyp, "kraft");
   assert.equal(lauf.durationMin, 30);
   assert.doesNotMatch(lauf.detail, /Nordic/);
-  assert.match(lauf.detail, /Kraft nie auf null/);
-  assert.match(kraftNetzInhalt({ sprintPivot: true, erhalt: true }).detail, /Nordic Hamstring Curls/);
-  assert.match(kraftNetzInhalt({ sprintPivot: false, erhalt: true }).title, /Erhaltung/);
+  assert.match(lauf.detail, /Ergänzt, weil in dieser Woche sonst keine Krafteinheit stand/);
+  assert.match(lauf.detail, /5–8 Wiederholungen mit schwerem/);
+  const fussball = kraftNetzInhalt({ sprintPivot: true, erhalt: true });
+  assert.match(fussball.detail, /Nordic Hamstring Curls/);
+  assert.match(fussball.title, /Erhaltung/);
+  // Einsteiger und anatomische Anpassung: leichte Lasten statt schwerer Saetze.
+  const leicht = kraftNetzInhalt({ sprintPivot: false, erhalt: false, leicht: true });
+  assert.match(leicht.detail, /10–15 sauberen Wiederholungen/);
+  assert.doesNotMatch(leicht.detail, /schwerem/);
+  // DIESER TEXT STEHT IM PLAN DES ATHLETEN: keine Regel- oder Abschnittsnummer
+  // (die Trainingsgrundlagen sind intern) und echte Umlaute statt Umschrift.
+  for (const t of [lauf, fussball, leicht]) {
+    assert.doesNotMatch(`${t.title} ${t.detail}`, /R-\d|Abschnitt|\(\d+\.\d+\)/, "keine Regelnummer im Plantext");
+    assert.doesNotMatch(`${t.title} ${t.detail}`, /ae|oe|ue|ß/, "echte Umlaute, kein ß");
+  }
 });
 
 test("vereinbarte Wochenzahlen ersetzen die Standardwerte — und vergessen sich mit ihrem Datum", () => {
@@ -253,6 +303,6 @@ test("der Auftrag des Neuaufbaus nennt je Woche die Zahl — und sagt, dass Kraf
   });
   assert.match(mitAusnahme, /keine Qualitaetsgrenzen \(Entlastungswoche\)/);
   const bisher = wochenBilanzen({ zeilen: [z("2026-11-16", "kraft"), z("2026-11-17", "hit")], heute: "2026-11-18", soll: soll(), vergangenesGeliefert: true })[0];
-  assert.match(wochenvertragAuftrag({ soll: soll(), heute: "2026-11-18", tage: 14, bisher }), /bisher in dieser Woche erledigt: Kraft 1, Qualitaet 1/);
+  assert.match(wochenvertragAuftrag({ soll: soll(), heute: "2026-11-18", tage: 14, bisher }), /bis gestern in dieser Woche \(Plan und Aufzeichnung\): Kraft 1, Qualitaet 1/);
   assert.equal(wochenvertragAuftrag({ soll: () => ({ kraft: null, qualitaet: null, ausnahmen: [] }), heute: "2026-11-18", tage: 14 }), "");
 });

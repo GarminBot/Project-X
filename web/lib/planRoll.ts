@@ -266,6 +266,30 @@ async function schreibeRollTag(
   return antwort.length > 0;
 }
 
+/**
+ * Was beim Ausbau eines Vorschau-Tages STEHEN BLEIBT: Typ und Dauer der Einheit.
+ *
+ * Die Woche ist mit der Vorschau geplant — Kraft, Qualitaet, langer Lauf sind
+ * darauf verteilt. Der Auftrag sagte nur "braucht die volle Ausfuehrung", und der
+ * Typ kam ungeprueft aus der Antwort: ein Kraft-Tag wurde so bis zu dreimal
+ * unabhaengig entschieden (Neuaufbau, Anhaengen, Ausbau), und beim dritten Mal
+ * konnte er verschwinden (Audit 10.11.2026, K-3). Der Ausbau schreibt die
+ * Ausfuehrung, er plant die Woche nicht neu.
+ */
+export function ausbauVorgabe(vorschau: readonly { title: string; sessionTyp?: string | null; durationMin?: number | null; slot?: string | null }[]): string {
+  if (vorschau.length === 0) return "";
+  const was = vorschau
+    .map((w) => {
+      const angaben = [w.sessionTyp ? `sessionTyp ${w.sessionTyp}` : null, w.durationMin ? `${w.durationMin} Min` : null].filter(Boolean).join(", ");
+      return `«${w.title}»${angaben ? ` (${angaben})` : ""}`;
+    })
+    .join(" und ");
+  return (
+    ` Die Vorschau lautet: ${was}. Die Woche ist mit dieser Einheit geplant: behalte sessionTyp und Dauer und schreibe die Ausfuehrung dazu.` +
+    ` Eine andere Einheit nur, wenn eine feste Vereinbarung, der Wochenvertrag oder die Gesundheitslage es verlangt — dann steht der Grund im detail.`
+  );
+}
+
 /** Nur die Tage, die dieser Lauf erzeugt: im Regelbetrieb zwei, beim Aufholen bis zu vier. */
 const ROLL_SCHEMA = {
   type: "object",
@@ -432,7 +456,8 @@ export async function rollePlanWeiter(
     tage.ausbauen
       ? `AUSBAUEN (vollstaendiges detail mit Umfang, Intensitaet und Struktur): ${tage.ausbauen} (${weekdayShortZurich(
           tage.ausbauen,
-        )}). Dieser Tag stand bisher nur als grobe Vorschau im Plan und rueckt jetzt in die genauen Tage — er braucht die volle Ausfuehrung, aus der spaeter auch die Uhr-Struktur entsteht.`
+        )}). Dieser Tag stand bisher nur als grobe Vorschau im Plan und rueckt jetzt in die genauen Tage — er braucht die volle Ausfuehrung, aus der spaeter auch die Uhr-Struktur entsteht.` +
+        ausbauVorgabe(workouts.filter((w) => w.date === tage.ausbauen && w.herkunft !== "standard"))
       : null,
     // Gemeinsame Termine GENAU dieser Tage ausdruecklich in den Auftrag: der
     // Block im Kontext ist lang, und der Zieltag ist der eine, an dem es zaehlt.

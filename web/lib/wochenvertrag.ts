@@ -57,7 +57,7 @@ export type WochenZeile = {
   outcome?: string | null;
 };
 
-export type AusnahmeArt = "deload" | "test" | "taper" | "wettkampf" | "lager" | "krank" | "wiedereinstieg" | "regel";
+export type AusnahmeArt = "deload" | "taper" | "wettkampf" | "lager" | "krank" | "wiedereinstieg" | "regel";
 
 /** Ein Zeitraum, in dem eine Wochenzahl absichtlich nicht gilt — aus Struktur gerechnet. */
 export type WochenAusnahme = {
@@ -131,16 +131,27 @@ export type WochenBilanz = {
   netz: NetzKandidat[];
 };
 
-const KRAFT_TITEL = /kraft|athletik|gym\b|strength|rumpf|core\b|nordic|oberk(?:ö|oe)rper|ganzk(?:ö|oe)rper/i;
+/** Eindeutige Kraft-Woerter — sie zaehlen auch in einer gekoppelten Einheit. "Kraftausdauer" ist Ausdauer. */
+const KRAFT_WORT = /kraft(?!ausdauer)|athletik|gym\b|strength/i;
+/** Ohne Typ (Altbestand) sagt nur der Titel, was es ist: dort zaehlen auch Rumpf, Core und Nordics. */
+const KRAFT_TITEL = /kraft(?!ausdauer)|athletik|gym\b|strength|rumpf|core\b|nordic|oberk(?:ö|oe)rper|ganzk(?:ö|oe)rper/i;
 
 /**
- * Eine Krafteinheit. Der Typ entscheidet; der Titel nur dort, wo kein Typ steht
- * (Altbestand). Frueher galt "Typ ODER Titel": "Kraftausdauer Rad (HIT)" zaehlte
- * als Kraft, "Rumpf + Unterarmstuetz" nicht (Befund K-7).
+ * Eine Krafteinheit — oder eine Einheit, die eine enthaelt.
+ *
+ * Der Typ "kraft" entscheidet, ein Ruhetag ist nie Kraft. Traegt die Zeile einen
+ * ANDEREN Typ, zaehlt sie nur mit einem eindeutigen Kraft-Wort im Titel: das
+ * Schema hat einen Typ je Zeile, und "Kraft + Ride" steht als z1z2 im Plan
+ * (Befund K-5). Ohne diese Zeile meldete die Bilanz "keine Kraft", und das Netz
+ * legte eine zweite daneben. Ohne Typ (Altbestand) entscheidet der Titel allein.
+ *
+ * Frueher galt "Typ ODER Titel" ueber eine Liste: "Kraftausdauer Rad (HIT)"
+ * zaehlte als Kraft, "Rumpf + Unterarmstuetz" nicht (Befund K-7).
  */
 export function istKraftZeile(z: Pick<WochenZeile, "sessionTyp" | "title">): boolean {
-  if (z.sessionTyp) return z.sessionTyp === "kraft";
-  return KRAFT_TITEL.test(z.title);
+  if (z.sessionTyp === "kraft") return true;
+  if (z.sessionTyp === "ruhe") return false;
+  return (z.sessionTyp ? KRAFT_WORT : KRAFT_TITEL).test(z.title);
 }
 
 const istRuheZeile = (z: Pick<WochenZeile, "sessionTyp" | "title">) =>
@@ -203,10 +214,16 @@ export function wendeRegelnAn(soll: WochenSoll, regeln: readonly WochenRegel[] |
  * Die Bilanz je Kalenderwoche, die der Plan beruehrt — Montag bis Sonntag.
  *
  * `zeilen`: Planzeilen (Zukunft, gern auch Vergangenes). `kraftErledigt`: Tage
- * mit aufgezeichneter Kraft (aus den Aktivitaeten) — die Wahrheit fuer alles vor
- * heute. Fehlen beide Quellen fuer den vergangenen Teil, ist `vergangenesBekannt`
- * falsch, und "es fehlt" wird nicht behauptet (kein Fehlalarm im Chat, der keine
- * vergangenen Zeilen laedt).
+ * mit aufgezeichneter Kraft (aus den Aktivitaeten).
+ *
+ * WAS VOR HEUTE ZAEHLT: eine Krafteinheit, die im Plan stand und nicht als
+ * ausgefallen gemeldet ist, ODER eine aufgezeichnete. Die Aufzeichnung allein
+ * beweist nur, DASS trainiert wurde, nie dass nicht: wer Kraft ohne Uhr macht
+ * (Sabrina traegt von Hand ein), haette sonst jede Woche "keine Kraft" und eine
+ * zweite Einheit vom Netz. Deshalb ist `vergangenesBekannt` nur wahr, wenn der
+ * Aufrufer die vergangenen Planzeilen der Woche mitgeliefert hat (/plan,
+ * Nachtlauf, Neuaufbau). Der Chat laedt sie nicht — er behauptet fuer die
+ * laufende Woche nichts und zeigt die kommenden.
  */
 export function wochenBilanzen(a: {
   zeilen: readonly WochenZeile[];
@@ -235,7 +252,7 @@ export function wochenBilanzen(a: {
     const nachHeute = tage.filter((d) => d >= a.heute);
     const offeneTage = nachHeute.filter((d) => !zeilen.some((z) => z.date === d));
     const angebrochen = montag < a.heute;
-    const vergangenesBekannt = !angebrochen || a.vergangenesGeliefert === true || a.kraftErledigt != null;
+    const vergangenesBekannt = !angebrochen || a.vergangenesGeliefert === true;
     const soll = a.soll(montag, sonntag);
     const kraftAusnahme = ausnahmeFuer(soll.ausnahmen, montag, sonntag, "kraft");
     const qualAusnahme = ausnahmeFuer(soll.ausnahmen, montag, sonntag, "qualitaet");
@@ -265,7 +282,9 @@ export function wochenBilanzen(a: {
         ausgenommen: kraftAusnahme?.grund ?? null,
       };
       if (geplant.size < soll.kraft.min && !kraftAusnahme) {
-        bilanz.netz = kraftNetzKandidaten(bilanz, zeilen, a.heute, { gesperrteTage: a.gesperrteTage, gesperrteWochentage: a.gesperrteWochentage, geschuetzt: a.geschuetzt });
+        // ALLE Zeilen, nicht nur die der Woche: der Tag vor einer harten Einheit bleibt
+        // kraftfrei, und fuer den Sonntag steht diese Einheit am Montag der Folgewoche.
+        bilanz.netz = kraftNetzKandidaten(bilanz, a.zeilen, a.heute, { gesperrteTage: a.gesperrteTage, gesperrteWochentage: a.gesperrteWochentage, geschuetzt: a.geschuetzt });
         bilanz.freieTage = [...new Set(bilanz.netz.map((k) => k.datum))].sort();
       }
     }
@@ -279,7 +298,7 @@ export function wochenBilanzen(a: {
         tage: [...new Set(q.map((z) => z.date))].sort(),
         ausgenommen: qualAusnahme?.grund ?? null,
         // Das Minimum urteilt nur ueber eine Woche, die man ganz sieht.
-        minBeurteilbar: bilanz.vollstaendig && vergangenesBekannt && (!angebrochen || a.vergangenesGeliefert === true),
+        minBeurteilbar: bilanz.vollstaendig && vergangenesBekannt,
       };
     }
     out.push(bilanz);
@@ -337,6 +356,7 @@ export function kraftNetzKandidaten(
   } = {},
 ): NetzKandidat[] {
   const tage = wochenTage(b.montag);
+  // `zeilen` darf ueber die Woche hinausreichen (der Montag danach zaehlt fuer den Sonntag).
   const zeilenAm = (d: string) => zeilen.filter((z) => z.date === d);
   const imTraining = (z: WochenZeile) => !istRuheZeile(z) && !istAusgefallen(z);
   const trainingsfrei = (d: string) => {
@@ -390,15 +410,29 @@ export function kraftNetzTag(b: WochenBilanz): NetzKandidat | null {
  * eintragen (Neuaufbau vor dem Schreiben, Nachtlauf danach): zwei Texte waeren
  * zwei Stellen, die auseinanderlaufen.
  */
-export function kraftNetzInhalt(a: { sprintPivot: boolean; erhalt: boolean }): { title: string; detail: string; durationMin: number; sessionTyp: "kraft" } {
-  const nordic = a.sprintPivot ? " Dazu Nordic Hamstring Curls, 2-3 Saetze (R-68)." : "";
+export function kraftNetzInhalt(a: {
+  sprintPivot: boolean;
+  /** Wettkampfphase: die Einheit heisst Erhaltung (8.5). */
+  erhalt: boolean;
+  /** Einsteiger oder anatomische Anpassung (erste Wochen, Wiedereinstieg): leichte Lasten statt schwerer Saetze. */
+  leicht?: boolean;
+}): { title: string; detail: string; durationMin: number; sessionTyp: "kraft" } {
+  // DIESER TEXT STEHT IM PLAN DES ATHLETEN: echte Umlaute, keine Regelnummern
+  // (die Trainingsgrundlagen sind intern, CLAUDE.md). Die Herleitung: 8.2 (GPP
+  // fuer Einsteiger), 8.5 und R-66 (Erhaltung = gleiche Intensitaet, weniger
+  // Umfang), R-68 (Nordics in Sprint- und Richtungswechsel-Sportarten).
+  const nordic = a.sprintPivot ? " Dazu Nordic Hamstring Curls, 2–3 Sätze." : "";
+  const dosis = a.leicht
+    ? "2–3 Sätze zu 10–15 sauberen Wiederholungen, mit dem eigenen Körpergewicht oder leichten Gewichten."
+    : "3 Sätze zu 5–8 Wiederholungen mit schwerem, sauber bewegtem Gewicht (zwei Wiederholungen bleiben übrig), volle Pausen.";
   return {
     title: a.erhalt ? "Kraft (Erhaltung)" : "Kraft (Basis)",
     detail:
-      "Ganzkoerper mit Grunduebungen, rund 30 Min: Kniebeuge oder Ausfallschritte, Hueftbruecke oder Kreuzheben, ein Zug (Rudern, Klimmzug), ein Druck (Liegestuetz, Schulterdruecken), Rumpf (Plank, Seitstuetz). " +
-      "3 Saetze zu 5-8 Wiederholungen bei etwa 80 % des Maximalgewichts, volle Pausen; Erhaltungsdosis heisst gleiche Intensitaet, reduzierter Umfang (R-66, 8.5). Nicht direkt vor einer harten Einheit." +
+      "Ganzkörper mit Grundübungen, rund 30 Min: Kniebeuge oder Ausfallschritte, Hüftbrücke oder Kreuzheben, ein Zug (Rudern, Klimmzug), ein Druck (Liegestütz, Schulterdrücken), Rumpf (Plank, Seitstütz). " +
+      dosis +
+      " Nicht direkt vor einer harten Einheit." +
       nordic +
-      " Ergaenzt, weil in dieser Woche keine Krafteinheit stand (Kraft nie auf null, R-66/R-68) — sie laesst sich verschieben oder anpassen.",
+      " Ergänzt, weil in dieser Woche sonst keine Krafteinheit stand. Sag dem Coach, wenn sie an einem anderen Tag besser passt.",
     durationMin: 30,
     sessionTyp: "kraft",
   };
@@ -418,6 +452,14 @@ export type WochenBefund = {
 const kurzDatum = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 
 /**
+ * Ein Platz fuer die Kraft, so benannt, dass niemand "frei" liest, wo eine Einheit
+ * weichen muesste: "ohne Konflikt" stand hier auch ueber dem Tag, an dem das Netz
+ * die lockere Einheit ERSETZT.
+ */
+const platzText = (k: NetzKandidat) =>
+  `${kurzDatum(k.datum)}${k.modus === "ersetzt" ? " (an Stelle der lockeren Einheit)" : k.modus === "ruhetag" ? " (einer von zwei Ruhetagen)" : ""}`;
+
+/**
  * Der Kraft-Befund einer Woche — oder keiner.
  *
  * "warnung" nur fuer eine Woche, die ausgeplant ist: dann kann niemand mehr
@@ -431,7 +473,10 @@ export function kraftBefund(b: WochenBilanz, opts: { erhalt?: boolean } = {}): W
   if (!b.vergangenesBekannt) return null;
   const ganz = b.vollstaendig;
   const stufe: WochenBefund["stufe"] = ganz ? "warnung" : "hinweis";
-  const frei = b.freieTage.length > 0 ? ` Freie Tage ohne Konflikt: ${b.freieTage.map(kurzDatum).join(", ")}.` : "";
+  const frei =
+    b.netz.length > 0
+      ? ` Am ehesten passt sie auf: ${b.netz.slice(0, 3).map(platzText).join(", ")}.`
+      : " Kein Tag nimmt sie ohne Umbau auf — sie kann als zweite Einheit an einen lockeren Tag oder an die Stelle einer lockeren Einheit.";
   const nachholen = k.ausgefallen.length > 0 ? ` Ausgefallen: ${k.ausgefallen.map(kurzDatum).join(", ")} — das ist nachzuholen, nicht zu streichen.` : "";
   const erhalt = opts.erhalt
     ? " In der Wettkampfphase gilt die Erhaltungsdosis, 1x/Woche mit gleicher Intensitaet und reduziertem Umfang; null Einheiten fuehren nachweislich zum Verlust der Kraftgewinne (R-66, 8.5)."
@@ -461,7 +506,7 @@ export function bilanzZeile(b: WochenBilanz): string {
     if (k.ausgenommen) teile.push(`Kraft ${k.ist} (nicht verlangt: ${k.ausgenommen})`);
     else {
       let t = `Kraft ${k.ist} von ${k.soll}${k.ziel > k.soll ? ` (Phase sieht ${k.ziel} vor)` : ""}`;
-      if (k.ist < k.soll && b.freieTage.length > 0) t += `, passt auf ${b.freieTage.slice(0, 3).map(kurzDatum).join(" / ")}`;
+      if (k.ist < k.soll && b.netz.length > 0) t += `, passt auf ${b.netz.slice(0, 3).map(platzText).join(" / ")}`;
       if (k.ausgefallen.length > 0) t += `, ausgefallen am ${k.ausgefallen.map(kurzDatum).join(", ")} und nachzuholen`;
       teile.push(t);
     }
@@ -530,7 +575,9 @@ export function wochenvertragAuftrag(a: {
     if (a.bisher && a.bisher.montag === montag) {
       const k = a.bisher.kraft?.ist ?? 0;
       const q = a.bisher.qualitaet?.ist ?? 0;
-      teile.push(`bisher in dieser Woche erledigt: Kraft ${k}, Qualitaet ${q}`);
+      // "erledigt" stand hier — gezaehlt wird aber, was bis gestern im Plan stand und
+      // nicht als ausgefallen gemeldet ist, plus aufgezeichnete Kraft.
+      teile.push(`bis gestern in dieser Woche (Plan und Aufzeichnung): Kraft ${k}, Qualitaet ${q}`);
     }
     if (teile.length > 0) zeilen.push(`- ${kurzDatum(montag)} bis ${kurzDatum(sonntag)}: ${teile.join(" · ")}`);
   }

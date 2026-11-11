@@ -76,10 +76,23 @@ test("eine angebrochene oder unvollstaendige Woche meldet nur einen HINWEIS — 
     kraftBefunde(mittwoch, { ...mitKraft({ heute: "2026-08-19", kraftErledigt: new Set(["2026-08-18"]) }), kraftphase: "maximalkraft" }).length,
     0,
   );
-  // Ohne Kraft am Dienstag: dann fehlt sie.
+  // Die Aufzeichnung allein beweist nicht, dass am Montag und Dienstag keine Kraft war
+  // (Kraft ohne Uhr): ohne die vergangenen Planzeilen wird nichts behauptet.
   assert.equal(
     kraftBefunde(mittwoch, { ...mitKraft({ heute: "2026-08-19", kraftErledigt: new Set() }), kraftphase: "maximalkraft" }).length,
+    0,
+  );
+  // Mit den vergangenen Planzeilen (Mo und Di ohne Kraft) ist die Woche beurteilbar: dann fehlt sie.
+  const vorwoche = woche(RUHE).filter((t) => t.date < "2026-08-19");
+  assert.equal(
+    kraftBefunde(mittwoch, { ...mitKraft({ heute: "2026-08-19", vergangenesGeliefert: true }), kraftphase: "maximalkraft", vorwoche }).length,
     1,
+  );
+  // Stand am Dienstag eine Kraft im Plan, fehlt nichts — auch ohne Aufzeichnung.
+  const mitDienstag = vorwoche.map((t) => (t.date === "2026-08-18" ? { ...t, ...KRAFT } : t));
+  assert.equal(
+    kraftBefunde(mittwoch, { ...mitKraft({ heute: "2026-08-19", vergangenesGeliefert: true }), kraftphase: "maximalkraft", vorwoche: mitDienstag }).length,
+    0,
   );
 });
 

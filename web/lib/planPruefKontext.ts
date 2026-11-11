@@ -9,8 +9,8 @@
 // wechselGrund kam in zwei Fassungen aus dem WORTLAUT des Phasen-Labels
 // (ein Regex ueber die Woerter Deload, Taper, Test, Lager, Regeneration), das das Modell frei schreibt.
 //
-// Hier steht es einmal. Die Ausnahmen einer Woche (Deload, Test, Taper, Wettkampf,
-// Lager, Krankheit) werden aus STRUKTUR gerechnet — Zyklusposition, Wettkaempfe,
+// Hier steht es einmal. Die Ausnahmen einer Woche (Deload, Taper, Wettkampf,
+// Lager, Krankheit, Wiedereinstieg) werden aus STRUKTUR gerechnet — Zyklusposition, Wettkaempfe,
 // Lager, Gesundheitsdaten —, nie aus einem Text. Das Label bleibt eine Anzeige
 // fuer den Athleten; es schaltet keine Pruefung mehr ab.
 //
@@ -27,7 +27,7 @@ import { plyoRahmen } from "./plyometrie";
 import { HARTE_TAGE_MAX, mastersPruefKontext, mastersRahmen, type PlanZeileKurz } from "./masters";
 import { hartBudget, normalisiereSkelett, wettkampfDaten } from "./skeleton";
 import { reizFenster } from "./intensitaet";
-import { istBlockwoche, testLage, zyklusLage } from "./zyklus";
+import { istBlockwoche, zyklusLage } from "./zyklus";
 import { disziplinDerEinheit } from "./sportreihe";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 import {
@@ -69,13 +69,20 @@ export function kraftSollFuer(sport: Sport | null | undefined, phase: KraftLage[
  *
  * Was jede Ausnahme aufhebt, ist eine Entscheidung des Frameworks und steht
  * hier an EINER Stelle:
- *   - Deload, Testwoche, Taper, Wettkampf: das Qualitaetsfenster entfaellt (dort
- *     ist eine abweichende Besetzung die Absicht), die Kraft NICHT — R-66: "in
- *     der Wettkampfphase und im Taper wird der Kraft-Slot nie auf null gesetzt".
+ *   - Deload, Taper, Wettkampf: das Qualitaetsfenster entfaellt (dort ist eine
+ *     abweichende Besetzung die Absicht), die Kraft NICHT — R-66: "in der
+ *     Wettkampfphase und im Taper wird der Kraft-Slot nie auf null gesetzt".
+ *   - Die TESTWOCHE ist KEINE Ausnahme. Der Feldtest der Amateure und Einsteiger
+ *     kommt alle vier bis fuenf Wochen und ersetzt EINE Einheit (lib/zyklus.ts
+ *     testLage: "eingeschoben statt der regulaeren Einheit dieses Tages") — er
+ *     ist selbst ein Qualitaetsreiz. Als Ausnahme haette er das Fenster jede
+ *     fuenfte Woche abgeschaltet; genau diese Wochen ohne Pruefung nennt der
+ *     Audit vom 10.11.2026 (F4). Bei Elite liegt der Test in der Entlastungswoche.
  *   - Trainingslager: beides. Die Woche hat eine eigene Struktur (+30-50 %).
  *   - Krankheit: beides, fuer die laufende Woche (R-07).
- *   - Wiedereinstieg: das Qualitaetsfenster entfaellt, solange der gerechnete
- *     Wiedereinstieg dauert; Kraft bleibt (sie IST Teil des Wiedereinstiegs).
+ *   - Wiedereinstieg: das Qualitaetsfenster entfaellt, bis die Intensitaet wieder
+ *     dran ist (11.3: "erst nach 1-2 Wochen", lib/wiedereinstieg.ts); Kraft bleibt
+ *     (sie IST Teil des Wiedereinstiegs).
  */
 export function ausnahmenAus(a: {
   memberSince: Date | null | undefined;
@@ -84,7 +91,10 @@ export function ausnahmenAus(a: {
   heute: string;
   /** Liegen heute Krankheitszeichen vor? (lib/krankheit.ts krankheitAus) */
   krank?: boolean;
-  /** Bis wann gilt der gerechnete Wiedereinstieg (lib/wiedereinstieg.ts)? null = nicht im Wiedereinstieg. */
+  /**
+   * Letzter Tag OHNE Intensitaet im gerechneten Wiedereinstieg (lib/wiedereinstieg.ts
+   * ohneIntensitaetBis). null = kein Wiedereinstieg oder die Intensitaet ist wieder dran.
+   */
   wiedereinstiegBis?: string | null;
 }): WochenAusnahme[] {
   const out: WochenAusnahme[] = [];
@@ -98,9 +108,6 @@ export function ausnahmenAus(a: {
     if (a.memberSince) {
       if (zyklusLage(a.memberSince, montag, a.level).testwoche) {
         out.push({ art: "deload", von: montag, bis: sonntag, grund: "Entlastungswoche (Zyklus)", gilt: ["qualitaet"] });
-      }
-      if (testLage(a.level, a.memberSince, montag).faellig) {
-        out.push({ art: "test", von: montag, bis: sonntag, grund: "Testwoche (Zyklus)", gilt: ["qualitaet"] });
       }
     }
 
@@ -126,10 +133,10 @@ export function ausnahmenAus(a: {
   }
 
   if (a.krank) {
-    out.push({ art: "krank", von: a.heute, bis: shiftIsoDate(ersterMontag, 6), grund: "Krankheitszeichen (R-07)", gilt: ["kraft", "qualitaet"] });
+    out.push({ art: "krank", von: a.heute, bis: shiftIsoDate(ersterMontag, 6), grund: "Krankheitszeichen", gilt: ["kraft", "qualitaet"] });
   }
   if (a.wiedereinstiegBis && a.wiedereinstiegBis >= a.heute) {
-    out.push({ art: "wiedereinstieg", von: a.heute, bis: a.wiedereinstiegBis, grund: "gerechneter Wiedereinstieg (Abschnitt 11)", gilt: ["qualitaet"] });
+    out.push({ art: "wiedereinstieg", von: a.heute, bis: a.wiedereinstiegBis, grund: "Wiedereinstieg nach der Trainingspause", gilt: ["qualitaet"] });
   }
   return out;
 }
@@ -154,6 +161,12 @@ export type PruefKontextEingabe = {
   aktivitaeten: { date: string; type: string; title?: string | null; durationMin: number }[];
   krank?: boolean;
   wiedereinstiegBis?: string | null;
+  /**
+   * Tage mit einem Termin mit anderen Menschen (Verabredung, Runclub-Lauf —
+   * lib/partnerRepo.ts ladeGemeinsameTermine). Die Einheit dort gehoert zum Termin:
+   * das Netz ersetzt sie nicht und legt keine Kraft daneben.
+   */
+  terminTage?: readonly string[];
   /** Hat der Aufrufer die Kraftlage schon gerechnet (buildAthleteContext)? Sonst wird sie hier gerechnet. */
   kraftLage?: KraftLage;
   alter?: number | null;
@@ -164,7 +177,7 @@ export type PruefKontextErgebnis = {
   /** Das Soll je Woche, fuer die Bilanz-Zeile und das Netz (lib/wochenvertragNetz.ts). */
   soll: SollFuerWoche;
   ausnahmen: WochenAusnahme[];
-  /** Begruendet dieser Tag, dass ein vereinbartes Paar nur eine Einheit traegt (Taper, Deload, Test, Lager)? */
+  /** Begruendet dieser Tag, dass ein vereinbartes Paar nur eine Einheit traegt (Taper, Deload, Lager)? */
   wenigerBegruendetAm: (datum: string) => boolean;
 };
 
@@ -200,7 +213,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // Ein Tag, den das Skelett fuer Ruhe oder einen festen Termin vorsieht, nimmt keine Kraft auf.
   const gesperrteWochentage = new Set<string>();
   for (const e of skelett?.eintraege ?? []) if (e.rolle === "ruhe" || e.rolle === "fix") gesperrteWochentage.add(e.tag);
-  const gesperrteTage = new Set<string>(wettkampfDaten(races));
+  const gesperrteTage = new Set<string>([...wettkampfDaten(races), ...(a.terminTage ?? [])]);
   // Ein Anker des Skeletts (R-61) wird nie gestrichen — auch nicht fuer die Kraft.
   const ankerTage = new Set((skelett?.eintraege ?? []).filter((e) => e.anker).map((e) => e.tag as string));
 
@@ -211,15 +224,15 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   );
 
   const aktuelleWoche = { von: wochenMontag(heute), bis: shiftIsoDate(wochenMontag(heute), 6) };
-  const reihenfolge: WochenAusnahme["art"][] = ["krank", "lager", "taper", "wettkampf", "deload", "test", "wiedereinstieg", "regel"];
+  const reihenfolge: WochenAusnahme["art"][] = ["krank", "lager", "taper", "wettkampf", "deload", "wiedereinstieg", "regel"];
   const gerade = ausnahmen
     .filter((x) => x.gilt.includes("qualitaet") && x.von <= aktuelleWoche.bis && x.bis >= aktuelleWoche.von)
     .sort((x, y) => reihenfolge.indexOf(x.art) - reihenfolge.indexOf(y.art))[0];
-  // Im Taper, Deload, Test oder Lager ist ein fehlendes Paar die Absicht, kein Vergessen —
+  // Im Taper, Deload oder Lager ist ein fehlendes Paar die Absicht, kein Vergessen —
   // je TAG gefragt, denn ein Plan ueber zwei bis drei Wochen hat mehrere Lagen. Frueher
   // entschied das Phasen-Label des Vorschlags selbst: das Modell konnte sich so freisprechen.
   const wenigerBegruendetAm = (datum: string) =>
-    ausnahmen.some((x) => ["deload", "test", "taper", "lager"].includes(x.art) && x.von <= datum && x.bis >= datum);
+    ausnahmen.some((x) => ["deload", "taper", "lager"].includes(x.art) && x.von <= datum && x.bis >= datum);
 
   const vergangen = a.vergangen ?? [];
   const kontext: PruefKontext = {

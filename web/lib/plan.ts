@@ -160,17 +160,46 @@ function verschmelzeMitPins<T extends { date: string; slot?: string | null }>(
   });
 }
 
-function entdoppelt<T extends { date: string; slot?: string | null; title: string }>(workouts: T[]): T[] {
-  const gesehen = new Set<string>();
+/**
+ * Je Tag und Tagesabschnitt eine Zeile — aber ein Paar bleibt ein Paar.
+ *
+ * Liefert das Modell fuer einen Tag ZWEI VERSCHIEDENE Einheiten unter demselben
+ * Tagesabschnitt ("Lauf" und "Kraft", beide "am" oder beide ohne slot), dann hat
+ * es einen Doppeltag gemeint und den Abschnitt falsch gesetzt — GLM setzt slot
+ * oft pauschal auf "am" (lib/planNormalize.ts). Vorher fiel die zweite still weg,
+ * nur ein console.warn wusste davon: so verschwand die Kraft neben dem Lauf
+ * (Audit 10.11.2026, S-1). Der Nachtlauf macht aus denselben zwei Zeilen seit dem
+ * 29.10. ein Paar (lib/planRoll.ts rollZeilenJeTag) — hier gilt jetzt dasselbe:
+ * die erste ist der Morgen, die zweite der Abend; die Reihenfolge-Regel der
+ * Normalisierung ordnet danach.
+ *
+ * Verworfen wird weiter, was wirklich doppelt ist: derselbe Titel zweimal, oder
+ * eine dritte Zeile neben zweien.
+ */
+export function entdoppelt<T extends { date: string; slot?: string | null; title: string }>(workouts: T[]): T[] {
+  const amTag = new Map<string, number>();
+  for (const w of workouts) amTag.set(w.date, (amTag.get(w.date) ?? 0) + 1);
+  const platz = new Map<string, number>();
   const raus: T[] = [];
   for (const w of workouts) {
     const schluessel = `${w.date}|${w.slot ?? "ganztags"}`;
-    if (gesehen.has(schluessel)) {
-      console.warn(`Plan-Erstellung lieferte ${schluessel} doppelt ("${w.title}") — zweiter Eintrag verworfen.`);
+    const i = platz.get(schluessel);
+    if (i === undefined) {
+      platz.set(schluessel, raus.length);
+      raus.push(w);
       continue;
     }
-    gesehen.add(schluessel);
-    raus.push(w);
+    const erste = raus[i];
+    const verschieden = erste.title.trim().toLowerCase() !== w.title.trim().toLowerCase();
+    if (verschieden && amTag.get(w.date) === 2) {
+      console.warn(`Plan-Erstellung lieferte ${schluessel} zweimal mit verschiedenen Einheiten ("${erste.title}", "${w.title}") — als Paar uebernommen.`);
+      raus[i] = { ...erste, slot: "am" };
+      platz.set(`${w.date}|am`, i);
+      platz.set(`${w.date}|pm`, raus.length);
+      raus.push({ ...w, slot: "pm" });
+      continue;
+    }
+    console.warn(`Plan-Erstellung lieferte ${schluessel} doppelt ("${w.title}") — zweiter Eintrag verworfen.`);
   }
   return raus;
 }
@@ -2607,7 +2636,7 @@ export async function wendePlanAn(
   // Tag (lib/wochenvertragNetz.ts) — dieselbe Auswahl wie im Nachtlauf. Der Coach
   // hat davor den Auftrag und einen Zweitversuch bekommen; das hier greift nur,
   // wenn er die Kraft nirgends hingelegt hat. Vereinbarte Tage (id) bleiben stehen.
-  const netz = await netzFuerNeuaufbau(userId, normalisiertOhneNetz, today, await getPlannedWorkouts(userId).catch(() => oldWorkouts));
+  const netz = await netzFuerNeuaufbau(userId, normalisiertOhneNetz, today, await getPlannedWorkouts(userId).catch(() => oldWorkouts), termine);
   const normalisiert = netz.zeilen;
   if (netz.eingetragen.length > 0) console.log(`Plan ${userId}: Kraft-Netz — ${netz.eingetragen.join(", ")}.`);
 
