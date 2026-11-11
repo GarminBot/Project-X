@@ -223,6 +223,7 @@ test("der Pruef-Kontext gibt den Block nur, wo er gilt: Masters mit VO2max-Pflic
 test("Verdrahtung: Pruefung, Zweitversuch, /plan und Kontext kennen den Block", () => {
   const sanity = lies("../lib/planSanity.ts");
   assert.match(sanity, /const block = vo2maxBefund\(b\);/);
+  assert.match(sanity, /befunde\.push\(\.\.\.pruefeVo2maxBlock\(ctx, bilanzen\)\);/, "die Pruefung ruft den Block-Befund auch");
   assert.match(sanity, /wochenregel: "vo2max",/);
   assert.match(lies("../lib/plan.ts"), /qualitaetBefund\(b\)\?\.text, vo2maxBefund\(b\)\?\.text\]/);
   assert.match(lies("../lib/planRoll.ts"), /b\.wochenregel === "qualitaet" \|\| b\.wochenregel === "vo2max"/);
