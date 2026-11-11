@@ -197,7 +197,7 @@ export function reizBilanz(
   const vorbehalt = lang.geschaetzt > 0 ? ` — unter den gemessenen; in den ${lang.geschaetzt} nur geschaetzten Laeufen waeren Intervalle nicht zu sehen` : "";
 
   const letzterSatz = letzter
-    ? `Letzter Lauf mit mindestens ${UEBER_REIZ_MIN} Min ueber der Schwelle: ${kurzDatum(letzter)} (vor ${seit} Tagen).`
+    ? `Letzter Lauf mit mindestens ${UEBER_REIZ_MIN} Min ueber der Schwelle: ${kurzDatum(letzter)} (${seit === 0 ? "heute" : seit === 1 ? "gestern" : `vor ${seit} Tagen`}).`
     : `Letzter Lauf mit mindestens ${UEBER_REIZ_MIN} Min ueber der Schwelle: keiner in den letzten ${TAGE_LANG} Tagen${vorbehalt}.`;
   const faellig = opts.hinweis === true && tragfaehig && (seit == null || seit > UEBER_REIZ_FAELLIG_TAGE);
   const faelligSatz = faellig

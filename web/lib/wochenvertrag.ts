@@ -250,6 +250,8 @@ export function wochenBilanzen(a: {
   istQualitaet?: (z: WochenZeile) => boolean;
   /** Tage, an denen ein Wettkampf oder ein anderer fester Termin die Kraft ausschliesst. */
   gesperrteTage?: ReadonlySet<string>;
+  /** Die Wettkampftage selbst (aus `races`) — fuer die Erholung danach, siehe kraftNetzKandidaten. */
+  renntage?: ReadonlySet<string>;
   /** Wochentage (Mo..So), die das Skelett fuer Ruhe oder feste Termine vorsieht. */
   gesperrteWochentage?: ReadonlySet<string>;
   /** Zeilen, die das Netz nicht anfassen darf (Anker, gemeinsame Termine). */
@@ -300,6 +302,7 @@ export function wochenBilanzen(a: {
         // kraftfrei, und fuer den Sonntag steht diese Einheit am Montag der Folgewoche.
         bilanz.netz = kraftNetzKandidaten(bilanz, a.zeilen, a.heute, {
           gesperrteTage: a.gesperrteTage,
+          renntage: a.renntage,
           gesperrteWochentage: a.gesperrteWochentage,
           geschuetzt: a.geschuetzt,
           istQualitaet: istQ,
@@ -362,7 +365,12 @@ const MODUS_RANG: Record<NetzKandidat["modus"], number> = { leer: 0, ruhetag: 1,
  * Einheit, lange lockere Einheiten, Doppeltage (ein Paar umzubauen hiesse, Zeilen
  * samt Uhr-Eintraegen zwischen Slots zu verschieben — daran sind schon Uhr-Doppel
  * entstanden), Tage, die das Skelett fuer Ruhe oder einen festen Termin vorsieht,
- * und der Tag vor HIT oder Wettkampf ("nicht direkt vor HIT", 8.2).
+ * der Tag vor HIT oder Wettkampf ("nicht direkt vor HIT", 8.2) — und die Erholung
+ * NACH einem Wettkampf: der Tag danach, und jeder Ruhetag, der ueber lauter
+ * Ruhetage an den Wettkampf anschliesst. Diese Tage hat der Coach bewusst frei
+ * gelassen ("Ruhetag nach dem Rennen"); das Netz weiss es nicht besser. Gefunden an
+ * der Produktion am 11.11.2026: nach einem A-Wettkampf am Sonntag waere die Kraft
+ * auf den Dienstag gefallen, den zweiten Ruhetag danach.
  */
 export function kraftNetzKandidaten(
   b: Pick<WochenBilanz, "montag" | "sonntag">,
@@ -370,6 +378,8 @@ export function kraftNetzKandidaten(
   heute: string,
   opts: {
     gesperrteTage?: ReadonlySet<string>;
+    /** Die Wettkampftage (aus `races`): danach ist Erholung, kein Platz fuer das Netz. */
+    renntage?: ReadonlySet<string>;
     gesperrteWochentage?: ReadonlySet<string>;
     /** Was der Aufrufer zusaetzlich schuetzt (Anker des Skeletts, gemeinsame Termine). */
     geschuetzt?: (z: WochenZeile) => boolean;
@@ -396,10 +406,26 @@ export function kraftNetzKandidaten(
   // Hart fuer "nicht am Tag davor": HIT, Wettkampf — und was als Qualitaet zaehlt,
   // ohne so getippt zu sein (MX). Eine Schwelle am Folgetag ist nur der schlechtere Platz.
   const hart = (z: WochenZeile) => istHart(z) || (opts.istQualitaet?.(z) === true && !istSchwelle(z));
+  // Die Erholung nach einem Wettkampf: der Tag danach (was auch immer dort steht), und
+  // ein Ruhetag, zwischen dem und dem Wettkampf nur Ruhetage liegen. Bewusst ohne feste
+  // Zahl von Tagen: wie lang die Erholung ist, hat der Plan entschieden.
+  const nachRennen = (d: string): boolean => {
+    const renntage = opts.renntage;
+    if (!renntage || renntage.size === 0) return false;
+    let davor = shiftIsoDate(d, -1);
+    if (renntage.has(davor)) return true;
+    if (!trainingsfrei(d)) return false;
+    for (let i = 0; i < 6 && trainingsfrei(davor); i++) {
+      davor = shiftIsoDate(davor, -1);
+      if (renntage.has(davor)) return true;
+    }
+    return false;
+  };
 
   const kandidaten: NetzKandidat[] = [];
   for (const d of tage) {
     if (d <= heute || opts.gesperrteTage?.has(d) || opts.gesperrteWochentage?.has(weekdayShortZurich(d))) continue;
+    if (nachRennen(d)) continue;
     // Der Tag vor HIT oder Wettkampf bleibt kraftfrei.
     if (zeilenAm(shiftIsoDate(d, 1)).some((z) => !istAusgefallen(z) && hart(z))) continue;
     const z = zeilenAm(d);

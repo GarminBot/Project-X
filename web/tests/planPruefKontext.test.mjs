@@ -165,6 +165,10 @@ test("der Tag VOR einem Wettkampf ist fuer das Netz gesperrt — Wettkaempfe ste
   assert.ok(k.gesperrteTage.has("2026-11-21"));
   assert.ok(k.gesperrteTage.has("2026-11-20"), "der Tag davor");
   assert.ok(!k.gesperrteTage.has("2026-11-19"));
+  // Die Wettkampftage gehen auch einzeln mit: die Erholung DANACH schuetzt das Netz selbst
+  // (der Tag danach und die anschliessenden Ruhetage — dafuer braucht es die Planzeilen).
+  assert.deepEqual([...k.renntage], ["2026-11-21"]);
+  assert.equal(baue().kontext.wochen.renntage.size, 0);
 });
 
 test("Krankheit: die Ausnahme reicht bis zum Sonntag der Woche, in der er fruehestens wieder trainiert", () => {

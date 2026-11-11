@@ -312,6 +312,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       kraftErledigt,
       vergangenesGeliefert: a.vergangen !== undefined,
       gesperrteTage,
+      renntage: new Set(renntage),
       gesperrteWochentage,
       geschuetzt: (z) => ankerTage.has(weekdayShortZurich(z.date)),
     },

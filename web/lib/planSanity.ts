@@ -317,6 +317,8 @@ export type PruefKontext = {
     /** Hat `vorwoche` die vergangenen Zeilen der angebrochenen Woche geliefert? */
     vergangenesGeliefert?: boolean;
     gesperrteTage?: ReadonlySet<string>;
+    /** Die Wettkampftage selbst: die Erholung danach gehoert nicht dem Netz. */
+    renntage?: ReadonlySet<string>;
     gesperrteWochentage?: ReadonlySet<string>;
     /** Zeilen, die das Netz nicht anfassen darf (Anker des Skeletts). */
     geschuetzt?: (z: WochenZeile) => boolean;
@@ -726,6 +728,7 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
     kraftErledigt: w.kraftErledigt,
     vergangenesGeliefert: w.vergangenesGeliefert,
     gesperrteTage: w.gesperrteTage,
+    renntage: w.renntage,
     gesperrteWochentage: w.gesperrteWochentage,
     geschuetzt: w.geschuetzt,
     // EINE MX-EINHEIT IST EIN QUALITAETSREIZ — unabhaengig davon, wie das Modell

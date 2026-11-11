@@ -354,3 +354,33 @@ test("eine VEREINBARTE Qualitaetszahl bindet auch nach unten — der Standardwer
   assert.equal(qualitaetBefund(bilanz(OHNE_KRAFT, { soll: soll(deload) })[0]), null, "weniger als vereinbart ist in der Entlastungswoche die Absicht");
   assert.equal(qualitaetBefund(bilanz(OHNE_KRAFT.slice(0, 4), { soll: soll(vereinbart) })[0]), null, "eine halbe Woche wird nicht beurteilt");
 });
+
+test("die Erholung nach einem Wettkampf gehoert nicht dem Netz: der Tag danach und die Ruhetage, die daran anschliessen", () => {
+  // Der Fall aus der Produktion (11.11.2026, nur gelesen): A-Wettkampf am Sonntag, Montag und Dienstag
+  // "Ruhetag nach dem Rennen", Freitag der feste Ruhetag. Das Netz haette die Kraft auf den Dienstag gelegt.
+  const RENNEN = "2026-11-15";
+  const woche = [
+    z(TAGE[0], "ruhe", { title: "Ruhetag nach dem Rennen" }),
+    z(TAGE[1], "ruhe", { title: "Ruhetag nach dem Rennen" }),
+    z(TAGE[2], "z1z2", { title: "Lockeres Laufen mit Antritten", durationMin: 35 }),
+    z(TAGE[3], "z1z2", { title: "Lockeres Laufen", durationMin: 40 }),
+    z(TAGE[4], "ruhe"),
+    z(TAGE[5], "z1z2", { title: "Lockeres Laufen mit Antritten", durationMin: 45 }),
+    z(TAGE[6], "z1z2", { title: "Lockeres Laufen", durationMin: 30 }),
+  ];
+  const skelett = new Set(["Mo", "Fr"]);
+  const ohne = bilanz(woche, { gesperrteWochentage: skelett })[0];
+  assert.equal(kraftNetzTag(ohne).datum, TAGE[1], "ohne die Regel faellt die Kraft auf den zweiten Ruhetag nach dem Rennen");
+  const mit = bilanz(woche, { gesperrteWochentage: skelett, renntage: new Set([RENNEN]) })[0];
+  assert.ok(!mit.netz.some((k) => k.datum === TAGE[0] || k.datum === TAGE[1]), JSON.stringify(mit.netz));
+  assert.deepEqual([kraftNetzTag(mit).datum, kraftNetzTag(mit).modus], [TAGE[6], "ersetzt"], "bleibt die kuerzeste lockere Einheit am Sonntag");
+
+  // Der Tag NACH dem Wettkampf ist gesperrt, was auch immer dort steht — auch ein kurzes Auslaufen.
+  const auslaufen = woche.map((r) => (r.date === TAGE[0] ? z(TAGE[0], "z1z2", { title: "Auslaufen", durationMin: 20 }) : r));
+  assert.ok(!bilanz(auslaufen, { renntage: new Set([RENNEN]) })[0].netz.some((k) => k.datum === TAGE[0]));
+  // Ein Ruhetag NACH einem Trainingstag schliesst nicht mehr an den Wettkampf an: der Freitag bleibt ein Platz.
+  const frei = bilanz(woche, { renntage: new Set([RENNEN]) })[0];
+  assert.ok(frei.netz.some((k) => k.datum === TAGE[4] && k.modus === "ruhetag"), JSON.stringify(frei.netz));
+  // Ohne Wettkampf in der Naehe aendert die Regel nichts.
+  assert.deepEqual(bilanz(woche, { gesperrteWochentage: skelett, renntage: new Set(["2026-10-04"]) })[0].netz, ohne.netz);
+});
