@@ -17,10 +17,10 @@ for (const zeile of ENV.split(String.fromCharCode(10))) {
 const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
 
 const konten = [];
-let db, users, athleteProfiles, eq, setPlannedWorkout, getPlannedWorkoutsByDate, getPlannedWorkouts, ergaenzeKraftNetz, netzFuerNeuaufbau;
+let db, users, athleteProfiles, plannedWorkouts, eq, setPlannedWorkout, getPlannedWorkoutsByDate, getPlannedWorkouts, ergaenzeKraftNetz, netzFuerNeuaufbau;
 if (LOKAL) {
   ({ db } = await import("../db/index.ts"));
-  ({ users, athleteProfiles } = await import("../db/schema.ts"));
+  ({ users, athleteProfiles, plannedWorkouts } = await import("../db/schema.ts"));
   ({ eq } = await import("drizzle-orm"));
   ({ setPlannedWorkout, getPlannedWorkoutsByDate, getPlannedWorkouts } = await import("../lib/repo.ts"));
   ({ ergaenzeKraftNetz, netzFuerNeuaufbau } = await import("../lib/wochenvertragNetz.ts"));
@@ -200,4 +200,69 @@ test("Neuaufbau: ein Fehler im Netz kostet nie den Plan", { skip: !LOKAL }, asyn
   const r = await netzFuerNeuaufbau(randomUUID(), zeilen, HEUTE, []);
   assert.deepEqual(r.zeilen, zeilen);
   assert.deepEqual(r.eingetragen, []);
+});
+
+test("Nachtlauf: Platzhalter aus dem Standardplan sind keine Planung — das Netz ueberschreibt sie nicht", { skip: !LOKAL }, async () => {
+  // Eine Woche voller Saatzeilen galt als "ausgeplant": das Netz ueberschrieb einen Platzhalter, die Zeile
+  // hiess danach "coach" und war fuer den Planlauf kein freier Tag mehr (Pruefer-Befund 11.11.2026).
+  const id = await konto();
+  await db.insert(plannedWorkouts).values(
+    TAGE.map((date, i) => ({
+      userId: id,
+      date,
+      day: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"][i],
+      slot: "ganztags",
+      title: WOCHE[i][2],
+      detail: "Standard-Rhythmus",
+      sessionTyp: WOCHE[i][0],
+      durationMin: WOCHE[i][1],
+      herkunft: "standard",
+    })),
+  );
+  assert.deepEqual(await ergaenzeKraftNetz(id, HEUTE), []);
+  const danach = await getPlannedWorkouts(id);
+  assert.ok(!danach.some((w) => w.sessionTyp === "kraft"));
+  assert.ok(danach.every((w) => w.herkunft === "standard"), "kein Platzhalter wurde zur Coach-Zeile");
+});
+
+test("das Netz haengt nicht am Modell: der Nachtlauf traegt die Kraft auch ein, wenn es nichts zu rollen gibt", { skip: !LOKAL }, async () => {
+  // Bis zum 11.11.2026 lief das Netz nur am Ende einer gelungenen Modellrunde. War das Fenster voll (und im
+  // Chat wurde gerade die einzige Kraft der Woche gestrichen) oder fiel der Anbieter aus, blieb die Woche leer.
+  const { rollePlanWeiter } = await import("../lib/planRoll.ts");
+  const { todayIsoZurich, shiftIsoDate, wochenMontag, weekdayShortZurich } = await import("../lib/time.ts");
+  const id = await konto();
+  await db.update(athleteProfiles).set({ planPhaseLabel: "Aufbau", planPhaseFocus: "Grundlage" }).where(eq(athleteProfiles.userId, id));
+  const heute = todayIsoZurich();
+  // 14 Tage Coach-Plan ohne Kraft. Heute+6 ist vereinbart: dann gibt es weder etwas anzuhaengen noch
+  // auszubauen — der Lauf kehrt vor jedem Modellaufruf zurueck.
+  for (let i = 0; i < 14; i++) {
+    const date = shiftIsoDate(heute, i);
+    const ruhe = weekdayShortZurich(date) === "Fr";
+    await setPlannedWorkout(id, date, {
+      day: weekdayShortZurich(date),
+      title: ruhe ? "Ruhetag" : "Lockerer Lauf",
+      detail: "Text",
+      sessionTyp: ruhe ? "ruhe" : "z1z2",
+      durationMin: ruhe ? 0 : 45 + (i % 3),
+      vereinbart: i === 6,
+      note: "Test",
+    });
+  }
+  const roll = await rollePlanWeiter(id);
+  assert.equal(roll.ok, false);
+  assert.equal(roll.uebersprungen, true, roll.error);
+  assert.ok((roll.hinweise ?? []).some((h) => /Kraft ergaenzt/.test(h)), JSON.stringify(roll));
+  // Die naechste Kalenderwoche liegt immer ganz im Fenster: dort steht jetzt genau eine Krafteinheit.
+  const mo = shiftIsoDate(wochenMontag(heute), 7);
+  const woche = (await getPlannedWorkouts(id)).filter((w) => w.date >= mo && w.date <= shiftIsoDate(mo, 6));
+  assert.equal(woche.filter((w) => w.sessionTyp === "kraft").length, 1);
+  assert.equal(woche.length, 7, "ersetzt, nicht dazugelegt");
+  assert.ok(!woche.some((w) => w.sessionTyp === "kraft" && w.pinned), "der vereinbarte Tag blieb unberuehrt");
+
+  // Ohne Plan des Coachs (Standardplan) ist das Netz nicht zustaendig.
+  const standard = await konto();
+  const ohne = await rollePlanWeiter(standard);
+  assert.equal(ohne.ok, false);
+  assert.equal(ohne.netzEntfaellt, true);
+  assert.equal(ohne.hinweise, undefined);
 });

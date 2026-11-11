@@ -9,7 +9,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const { behauptetWiedereinstieg, phasenWiderspruch, phasenNachfassHinweis } = await import("../lib/engines/phasenBehauptung.ts");
+const { behauptetWiedereinstieg, phasenWiderspruch, phasenNachfassHinweis, phasenTextOhneWiedereinstieg } = await import("../lib/engines/phasenBehauptung.ts");
 const { pruefePhasenBehauptung, nachfassNotiz, nachfassGrund, NACHFASS_SCHLUSS } = await import("../lib/engines/nachfassen.ts");
 const { wiedereinstiegAus } = await import("../lib/wiedereinstieg.ts");
 const { shiftIsoDate } = await import("../lib/time.ts");
@@ -49,6 +49,10 @@ test("was KEINE Behauptung ist: Verneinung, Vergangenes, eine Regel, zitierte Wo
     "Du schreibst «ich bin doch noch im Wiedereinstieg» — dazu habe ich nachgerechnet.",
     'Im Gedächtnis stand "Athlet ist im Wiedereinstieg", das habe ich entfernt.',
     "Morgen locker 45 Minuten, übermorgen Schwelle.",
+    // Der Konjunktiv ist keine Behauptung (normalisiert "waerst", "wuerdest" — nicht "waere", "wuerde").
+    "Wärst du im Wiedereinstieg, würde ich 60 % ansetzen.",
+    "Würdest du im Wiedereinstieg stecken, sähe der Plan anders aus.",
+    "Hättest du pausiert, wären wir jetzt im Wiedereinstieg.",
   ]) {
     assert.equal(behauptetWiedereinstieg(satz), null, satz);
   }
@@ -71,7 +75,9 @@ test("Widerspruch nur, wenn gerechnet KEINER laeuft — in der Pause und waehren
   assert.match(hinweis, /Du schreibst: "Du bist noch im Wiedereinstieg/);
   assert.match(hinweis, /gerechnet aus den Trainingstagen gilt aber: Nicht aktiv\./);
   assert.match(hinweis, /Schreib die Antwort ohne diese Begruendung neu/);
-  assert.match(hinweis, /manage_memory 'forget'/);
+  // Kein Loeschauftrag: bei einem Fehlalarm haette er einen gueltigen Eintrag getroffen. Ueberholte
+  // Notizen laufen von selbst ab (lib/engines/episodisch.ts).
+  assert.doesNotMatch(hinweis, /forget|manage_memory/);
 });
 
 test("die Pruefung liest den Stand nur, wenn die Antwort das Wort nennt — und behauptet nichts, wenn er nicht lesbar ist", async () => {
@@ -109,4 +115,37 @@ test("beide Chat-Schleifen pruefen die Behauptung — gegen dieselben Einheiten,
     assert.match(s, /nachfassGrund\(\{ planOffen, essGrund, skelett, speicher, phase \}\)/, datei);
     assert.match(s, /nachfassNotiz\(\{ planOffen, essGrund, skelett, speicher, phase \}\)/, datei);
   }
+});
+
+test("reichen die Daten nicht weit genug zurueck, wird dem Athleten nicht widersprochen", () => {
+  // Ein Konto mit drei Wochen Verlauf: ob davor zwei Jahre Pause lagen, wissen die Daten nicht.
+  const jung = wiedereinstiegAus(alleZweiTage(20, 0), HEUTE);
+  assert.equal(jung.lage, "keiner");
+  assert.equal(jung.datenKurz, true);
+  assert.equal(phasenWiderspruch("Du bist noch im Wiedereinstieg, deshalb bleibt es locker.", jung), null);
+});
+
+test("Phasen-Label und Makro-Ausblick des Neuaufbaus behaupten keinen Wiedereinstieg, den es gerechnet nicht gibt", () => {
+  const ohne = (label, focus = "") => phasenTextOhneWiedereinstieg({ label, focus }, KEINER);
+  assert.deepEqual(ohne("Wiedereinstieg – Grundlagenaufbau", "Umfang zuerst. Wiedereinstieg: Intensität zurückhalten. Kraft bleibt."), {
+    label: "Grundlagenaufbau",
+    focus: "Umfang zuerst. Kraft bleibt.",
+  });
+  assert.equal(ohne("Wiedereinstiegsphase").label, "Aufbau", "bleibt nichts uebrig, heisst die Phase Aufbau");
+  assert.equal(ohne("Aufbau (Wiedereinstieg)").label, "Aufbau");
+  assert.equal(ohne("Aufbau nach Wiedereinstieg").label, "Aufbau nach", "ein Rest bleibt lesbar stehen — das Wort ist weg");
+  // Andere Texte bleiben dieselben Objekte, auch weitere Felder (weekOffset im Makro-Ausblick).
+  const lit = { weekOffset: 1, label: "LIT-Woche", focus: "Grundlage" };
+  assert.equal(phasenTextOhneWiedereinstieg(lit, KEINER), lit);
+  assert.equal(phasenTextOhneWiedereinstieg({ weekOffset: 2, label: "Wiedereinstieg", focus: "" }, KEINER).weekOffset, 2);
+  // Laeuft einer, besteht eine Pause oder reichen die Daten nicht: der Text stimmt oder ist nicht pruefbar.
+  const text = { label: "Wiedereinstieg", focus: "Wiedereinstieg bei 60 %." };
+  assert.equal(phasenTextOhneWiedereinstieg(text, LAEUFT), text);
+  assert.equal(phasenTextOhneWiedereinstieg(text, PAUSE), text);
+  assert.equal(phasenTextOhneWiedereinstieg(text, wiedereinstiegAus(alleZweiTage(20, 0), HEUTE)), text);
+  // Verdrahtet: der Neuaufbau schreibt Phase und Ausblick durch diese Pruefung.
+  const s = readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8");
+  assert.match(s, /phasenTextOhneWiedereinstieg\(result\.currentPhase, w\)/);
+  assert.match(s, /result\.macroOutlook\.map\(\(m\) => phasenTextOhneWiedereinstieg\(m, w\)\)/);
+  assert.match(s, /await recordRegenerationOutcome\(userId, null, phase, ausblick, stand\);/);
 });

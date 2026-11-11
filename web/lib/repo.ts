@@ -4104,6 +4104,53 @@ export async function getPastPlannedWorkouts(userId: string, fromIso: string, to
 }
 
 /**
+ * Sekunden je Pace-Zone aus den Runden, je Einheit — in der DATENBANK summiert.
+ *
+ * Fuer die Reiz-Bilanz (lib/reizBilanz.ts). getActivities laedt die Runden nur
+ * fuer die DETAIL_ZEILEN neuesten Zeilen, weil sie die Haelfte des Details
+ * ausmachen (Egress, siehe dort). Die Bilanz braucht aber JEDEN Lauf der letzten
+ * 84 Tage: aus der schlanken Liste gerechnet, zaehlte ein aelterer Intervall-Lauf
+ * als locker. Hier kommen statt der Runden sieben Zahlen je Einheit zurueck.
+ *
+ * Die Zonengrenzen kommen als Parameter (PACE_FAKTOR aus lib/uhr/zielUmrechnung.ts),
+ * und gerechnet wird wie paceZone(): Pace geteilt durch Schwellenpace gegen den
+ * Faktor. Eine Runde ohne Sekunden oder ohne Pace zaehlt nicht — wie in
+ * lib/paceZonen.ts. Tabelle und Spalten sind ausgeschrieben: ein ${spalte} in
+ * rohem SQL rendert Drizzle ohne Tabellennamen.
+ */
+export async function getRundenZonenSeit(
+  userId: string,
+  abIso: string,
+  schwellenpace: number,
+  faktor: { z1: number; z2: number; z3: number; z4: number },
+): Promise<{ id: string; gedecktSek: number; zonenSek: number[] }[]> {
+  const r = await db.execute(sql`
+    select a.id as id,
+      coalesce(sum(x.sek), 0)::float8 as gedeckt,
+      coalesce(sum(x.sek) filter (where x.pace / ${schwellenpace}::float8 >= ${faktor.z1}::float8), 0)::float8 as z1,
+      coalesce(sum(x.sek) filter (where x.pace / ${schwellenpace}::float8 < ${faktor.z1}::float8 and x.pace / ${schwellenpace}::float8 >= ${faktor.z2}::float8), 0)::float8 as z2,
+      coalesce(sum(x.sek) filter (where x.pace / ${schwellenpace}::float8 < ${faktor.z2}::float8 and x.pace / ${schwellenpace}::float8 >= ${faktor.z3}::float8), 0)::float8 as z3,
+      coalesce(sum(x.sek) filter (where x.pace / ${schwellenpace}::float8 < ${faktor.z3}::float8 and x.pace / ${schwellenpace}::float8 >= ${faktor.z4}::float8), 0)::float8 as z4,
+      coalesce(sum(x.sek) filter (where x.pace / ${schwellenpace}::float8 < ${faktor.z4}::float8), 0)::float8 as z5
+    from activities a
+    cross join lateral (
+      select (e->>'sekunden')::float8 as sek, (e->>'paceMinProKm')::float8 as pace
+      from jsonb_array_elements(
+        case when jsonb_typeof(a.garmin_detail->'runden') = 'array' then a.garmin_detail->'runden' else '[]'::jsonb end
+      ) e
+      where jsonb_typeof(e->'sekunden') = 'number' and jsonb_typeof(e->'paceMinProKm') = 'number'
+    ) x
+    where a.user_id = ${userId} and a.date >= ${abIso} and x.sek > 0 and x.pace > 0
+    group by a.id
+  `);
+  return ((r.rows ?? []) as Record<string, unknown>[]).map((z) => ({
+    id: String(z.id),
+    gedecktSek: Number(z.gedeckt),
+    zonenSek: [Number(z.z1), Number(z.z2), Number(z.z3), Number(z.z4), Number(z.z5)],
+  }));
+}
+
+/**
  * Die Planzeilen ALLER Konten ab einem Datum, nur mit den Spalten, die die Kennzahl
  * "Kraft je Woche" zaehlt (lib/wochenvertragKpi.ts, /admin/technik). Eine Abfrage statt
  * einer je Konto; die Tabelle wird nur hier angefasst (tests/planAufloesung.test.mjs).

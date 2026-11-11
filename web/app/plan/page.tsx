@@ -44,7 +44,9 @@ import {
 } from "@/lib/plan";
 import { BATCH_GEDULD_MS, laufenderBatch } from "@/lib/planBatch";
 import { dispatchProactiveCheck } from "@/lib/proactive";
-import { getActivities, getAthleteProfile, getConnections, getPastPlannedWorkouts, getRaces } from "@/lib/repo";
+import { getActivities, getAthleteProfile, getConnections, getHealthMetrics, getPastPlannedWorkouts, getRaces } from "@/lib/repo";
+import { krankheitAus } from "@/lib/krankheit";
+import { aktiveTerminTage } from "@/lib/partnerTermine";
 import { saisonLage } from "@/lib/saison";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
@@ -161,7 +163,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // der Athlet auf das Ergebnis wartet und neu laedt.
   if (batch) dispatchProactiveCheck(user.sub);
 
-  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase: phase, customCoverageUntil, tage } =
+  const { plan, roughPlan, macroOutlook, isCustom, source, roughIsCustom, currentPhase: phase, customCoverageUntil, tage, gemeinsameTermine } =
     // MIT den abgesagten: sie sollen im Band gekennzeichnet stehen bleiben.
     // Die Auflösung verteilt Wettkaempfe nur auf Tage, sie plant nichts damit —
     // die Absage wirkt ueber getRaces, wo alles Planende sie gar nicht sieht.
@@ -202,12 +204,18 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // EIN Pruef-Kontext fuer Seite, Nachtlauf und Chat (lib/planPruefKontext.ts):
   // Soll je Kalenderwoche, Ausnahmen aus Struktur (Zyklus, Taper, Lager,
   // Krankheit) statt aus dem Wortlaut des Phasen-Labels, Masters, Varianten.
+  // Dieselben Eingaben wie Neuaufbau, Nachtlauf und Netz: sonst zeigt die Seite "keine
+  // Kraft in dieser Woche", waehrend das Netz wegen einer Krankheit bewusst nichts
+  // eintraegt, oder nennt als Platz den Tag einer Verabredung.
+  const krank = krankheitAus(await getHealthMetrics(user.sub, 3).catch(() => []), today).lage !== "keine";
   const pruef = baueWochenKontext({
     profile,
     races,
     heute: today,
     vergangen,
     aktivitaeten: einheiten,
+    krank,
+    terminTage: aktiveTerminTage(gemeinsameTermine),
   });
   const befunde = pruefePlan(
     [...plan, ...roughPlan].map((p) => ({
@@ -566,7 +574,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                     {unvollstaendig ? <Befunde befunde={uebrigeBefunde} unvollstaendig /> : null}
                     {wochenBefunde.map((b, i) => (
                       <Hinweis key={i} art="warnung">
-                        {ohneDokumentVerweise(b.text, { nackteAbschnitte: true })} Sag dem Coach im Chat, an welchem Tag sie passt — sonst trägt die nächste Planpflege nach Möglichkeit eine Erhaltungseinheit ein.
+                        {b.athletenText ?? ohneDokumentVerweise(b.text, { nackteAbschnitte: true })} Sag dem Coach im Chat, an welchem Tag sie passt — sonst trägt die nächste Planpflege nach Möglichkeit eine Erhaltungseinheit ein.
                       </Hinweis>
                     ))}
 

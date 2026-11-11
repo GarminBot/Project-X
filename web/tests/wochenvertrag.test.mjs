@@ -15,6 +15,7 @@ import {
   kraftNetzInhalt,
   kraftNetzKandidaten,
   kraftNetzTag,
+  qualitaetBefund,
   wendeRegelnAn,
   wochenBilanzen,
   wochenvertragAuftrag,
@@ -124,6 +125,12 @@ test("kraftBefund: eine ausgeplante Woche ist eine WARNUNG, eine halbe nur ein H
   // Der Platz heisst, was er ist: am Sonntag muesste die lockere Einheit weichen.
   assert.match(f.text, /Am ehesten passt sie auf: So 22\.11\. \(an Stelle der lockeren Einheit\)/);
   assert.doesNotMatch(f.text, /ohne Konflikt/);
+  // Fuer /plan derselbe Befund in den Worten des Athleten: echte Umlaute, keine Regelnummer.
+  assert.equal(
+    f.athletenText,
+    "In der Woche ab Mo 16.11. steht keine Krafteinheit im Plan. Eine Einheit pro Woche hält die Kraft und schützt vor Verletzungen. Am ehesten passt sie auf So 22.11. (an Stelle der lockeren Einheit).",
+  );
+  assert.doesNotMatch(f.athletenText, /R-\d|Abschnitt|ae|oe|ue|ß/);
   // Passt sie nirgends ohne Umbau, sagt der Befund das, statt zu schweigen.
   const zu = kraftBefund(bilanz(OHNE_KRAFT.map((r) => ({ ...r, pinned: true })))[0]);
   assert.match(zu.text, /Kein Tag nimmt sie ohne Umbau auf/);
@@ -254,9 +261,9 @@ test("vereinbarte Wochenzahlen ersetzen die Standardwerte — und vergessen sich
   assert.match(kraft2.kraft.grund, /vereinbart/);
 
   const qual = wendeRegelnAn(SOLL, [{ typ: "qualitaet", min: 2, max: 2 }], mo, so);
-  assert.deepEqual(qual.qualitaet, { min: 2, max: 2 }, "Erichs zwei Reize pro Woche");
+  assert.deepEqual(qual.qualitaet, { min: 2, max: 2, vereinbart: true }, "Erichs zwei Reize pro Woche — als Abmachung markiert");
   const nurMin = wendeRegelnAn({ ...SOLL, qualitaet: { min: 1, max: 1 } }, [{ typ: "qualitaet", min: 2 }], mo, so);
-  assert.deepEqual(nurMin.qualitaet, { min: 2, max: 2 }, "das Maximum zieht mit, damit die Woche nicht zugleich zu voll und zu leer ist");
+  assert.deepEqual(nurMin.qualitaet, { min: 2, max: 2, vereinbart: true }, "das Maximum zieht mit, damit die Woche nicht zugleich zu voll und zu leer ist");
 
   // "diese Woche keine Kraft": eine Ausnahme mit Ende.
   const pause = wendeRegelnAn(SOLL, [{ typ: "kraft", min: 0, bis: "2026-11-22", grund: "Knie" }], mo, so);
@@ -305,4 +312,45 @@ test("der Auftrag des Neuaufbaus nennt je Woche die Zahl — und sagt, dass Kraf
   const bisher = wochenBilanzen({ zeilen: [z("2026-11-16", "kraft"), z("2026-11-17", "hit")], heute: "2026-11-18", soll: soll(), vergangenesGeliefert: true })[0];
   assert.match(wochenvertragAuftrag({ soll: soll(), heute: "2026-11-18", tage: 14, bisher }), /bis gestern in dieser Woche \(Plan und Aufzeichnung\): Kraft 1, Qualitaet 1/);
   assert.equal(wochenvertragAuftrag({ soll: () => ({ kraft: null, qualitaet: null, ausnahmen: [] }), heute: "2026-11-18", tage: 14 }), "");
+});
+
+test("das Netz gibt nie eine Qualitaetseinheit her — auch nicht, wenn sie als z1z2 getippt ist (MX) —, und nie eine ohne Dauer oder eine ausgefallene", () => {
+  // Die Bilanz zaehlt eine MX-Einheit als Qualitaet, egal wie das Modell sie getippt hat. Das Netz fragte das nicht.
+  const istQualitaet = (r) => r.sessionTyp === "hit" || r.sessionTyp === "schwelle" || /moto/i.test(r.title);
+  const mx = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? z(TAGE[6], "z1z2", { title: "Moto Balm", durationMin: 40 }) : r));
+  assert.equal(kraftNetzTag(bilanz(mx)[0]).datum, TAGE[6], "ohne die Frage waere der Moto-Tag (40 Min) die kuerzeste lockere Einheit");
+  const [b] = bilanz(mx, { istQualitaet });
+  assert.ok(!b.netz.some((x) => x.datum === TAGE[6]), "der Moto-Tag wird nicht hergegeben");
+  assert.equal(b.qualitaet.ist, 2, "und zaehlt in derselben Bilanz als Qualitaet");
+
+  // Der Tag davor bleibt kraftfrei: Moto am Donnerstag, alle anderen kurzen Einheiten sind lang gemacht.
+  const moDo = OHNE_KRAFT.map((r) =>
+    r.date === TAGE[3] ? z(TAGE[3], "z1z2", { title: "Moto Balm", durationMin: 55 }) : r.date === TAGE[0] || r.date === TAGE[6] ? { ...r, durationMin: 90 } : r,
+  );
+  assert.deepEqual(bilanz(moDo, { istQualitaet })[0].netz, [], "Mi (50 Min) laege direkt vor dem Moto-Tag");
+  assert.equal(kraftNetzTag(bilanz(moDo)[0]).datum, TAGE[2], "ohne die Frage waere es der Mittwoch");
+
+  // Ohne Dauer ist nicht bekannt, ob es der lange Lauf ist: "keine Dauer" galt als kurz — und als die kuerzeste.
+  const ohneDauer = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? { ...r, title: "Long Run", durationMin: null } : r));
+  assert.ok(!bilanz(ohneDauer)[0].netz.some((x) => x.datum === TAGE[6]));
+  // Eine als ausgefallen gemeldete Einheit ist kein Platz, an dem etwas "ersetzt" wird.
+  const ausgefallen = OHNE_KRAFT.map((r) => (r.date === TAGE[6] ? { ...r, outcome: "ausgefallen" } : r));
+  assert.ok(!bilanz(ausgefallen)[0].netz.some((x) => x.datum === TAGE[6]));
+});
+
+test("eine VEREINBARTE Qualitaetszahl bindet auch nach unten — der Standardwert bleibt ein Hinweis", () => {
+  // OHNE_KRAFT hat eine Schwelle. Vereinbart sind zwei Reize pro Woche (Erich, 10.11.2026).
+  const vereinbart = { ...SOLL, qualitaet: { min: 2, max: 2, vereinbart: true } };
+  const f = qualitaetBefund(bilanz(OHNE_KRAFT, { soll: soll(vereinbart) })[0]);
+  assert.equal(f.woche, TAGE[0]);
+  assert.match(f.text, /1 harte Einheit \(Schwelle oder HIT\) geplant — VEREINBART sind 2 je Woche/);
+  assert.match(f.text, /eine Abmachung mit dem Athleten/);
+  // Derselbe Stand ohne Abmachung: kein Verstoss (Check 6 macht daraus einen Hinweis).
+  assert.equal(qualitaetBefund(bilanz(OHNE_KRAFT, { soll: soll({ ...SOLL, qualitaet: { min: 2, max: 2 } }) })[0]), null);
+  // Erfuellt, mit Ausnahme, oder noch nicht ausgeplant: nichts.
+  const zwei = OHNE_KRAFT.map((r) => (r.date === TAGE[3] ? z(TAGE[3], "hit") : r));
+  assert.equal(qualitaetBefund(bilanz(zwei, { soll: soll(vereinbart) })[0]), null);
+  const deload = { ...vereinbart, ausnahmen: [{ art: "deload", von: TAGE[0], bis: TAGE[6], grund: "Entlastungswoche", gilt: ["qualitaet"] }] };
+  assert.equal(qualitaetBefund(bilanz(OHNE_KRAFT, { soll: soll(deload) })[0]), null, "weniger als vereinbart ist in der Entlastungswoche die Absicht");
+  assert.equal(qualitaetBefund(bilanz(OHNE_KRAFT.slice(0, 4), { soll: soll(vereinbart) })[0]), null, "eine halbe Woche wird nicht beurteilt");
 });

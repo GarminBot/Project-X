@@ -54,7 +54,7 @@ import {
   type MastersPruefKontext,
 } from "./masters";
 import { wochenSeit } from "./zyklus";
-import { istKraftZeile, kraftBefund, wochenBilanzen, type SollFuerWoche, type WochenBilanz, type WochenZeile } from "./wochenvertrag";
+import { qualitaetBefund, istKraftZeile, kraftBefund, wochenBilanzen, type SollFuerWoche, type WochenBilanz, type WochenZeile } from "./wochenvertrag";
 
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
@@ -86,6 +86,10 @@ export type Befund = {
    */
   woche?: string;
   behebbar?: string[];
+  /** Der Befund kommt aus einer vereinbarten Wochenzahl (Skelett, wochenregeln). */
+  wochenregel?: "qualitaet";
+  /** Derselbe Befund in den Worten des Athleten (Umlaute, keine Regelnummern) — fuer /plan. */
+  athletenText?: string;
 };
 
 export type PruefbarerTag = {
@@ -802,6 +806,13 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanze
     if (anzahl < q.min) {
       // Das Minimum urteilt nur ueber eine Woche, die man ganz sieht.
       if (!q.minBeurteilbar) continue;
+      // Eine VEREINBARTE Zahl ist eine Abmachung: ihr Fehlen ist eine Warnung, die der
+      // Neuaufbau als Verstoss zaehlt und der Nachtlauf nachbessert (lib/wochenvertrag.ts).
+      const vereinbart = qualitaetBefund(b);
+      if (vereinbart) {
+        befunde.push({ datum: woche, woche, art: "intensitaet", stufe: "warnung", wochenregel: "qualitaet", text: vereinbart.text });
+        continue;
+      }
       befunde.push({
         datum: woche,
         art: "intensitaet",

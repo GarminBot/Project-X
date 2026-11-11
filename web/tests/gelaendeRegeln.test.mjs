@@ -302,12 +302,15 @@ test("Verdrahtung: Kontext und Neuaufbau rechnen dieselbe Lage", () => {
   assert.match(plan, /const gelaendeLage = gelaendeLageFuer\(\{\s*einheiten: mergeDuplicateActivities\(activities,/);
   assert.match(plan, /gelaendeAuftrag\(gelaendeLage, \{ gelaende: gelaendeFuerFuss\(profile\.sport, gelaendeLage\) \}\)/, "Neuaufbau prueft etwas anderes als der Kontext");
   // Seit dem 26.10.2026 folgt nur noch der Block der festen Vereinbarungen aus
-  // dem Wochenskelett — auch er gehoert ans Ende, die Grenzen stehen davor.
+  // dem Wochenskelett — auch er gehoert ans Ende, die Grenzen stehen davor. Seit dem
+  // 11.11.2026 schliesst der Wochenvertrag den Kontext ab (Kraft und Qualitaet je
+  // Kalenderwoche, lib/wochenvertrag.ts): dort, wo das Modell zu schreiben anfaengt.
   assert.match(
     plan,
-    /verwaisteEinheitenAuftrag\(verwaist\) \+\s*gelaendeGrenzen( \+\s*vereinbarungenAuftrag\([^;]*\))?;/,
+    /verwaisteEinheitenAuftrag\(verwaist\) \+\s*gelaendeGrenzen( \+\s*vereinbarungenAuftrag\([^;]*\))?(\s*\+\s*wochenAuftrag)?;/,
     "Grenzen stehen nicht am Ende des Neuaufbau-Kontexts",
   );
+  assert.match(plan, /vereinbarungenAuftrag\([^;]*\)\s*\+\s*wochenAuftrag;/, "der Wochenvertrag steht nicht ganz am Ende");
 });
 
 // ── Aus der Produktionsmessung vom 24.09.2026 ───────────────────────────────

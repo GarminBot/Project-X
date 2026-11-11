@@ -54,8 +54,9 @@ const KEINE_BEHAUPTUNG = [
   // Verneint.
   /\b(?:kein|keine|keinen|keinem|nicht|nie|ohne)\b[^.!?]{0,30}wiedereinst/,
   // Vergangen oder abgeschlossen — auch "noch nicht ... " ist oben eine Behauptung, deshalb hier ohne "noch nicht".
-  /wiedereinst[^.!?]{0,60}\b(?:ist abgeschlossen|abgeschlossen ist|ist vorbei|vorbei ist|ist beendet|beendet ist|hinter dir|gewesen|war|warst|waere|wuerde)\b/,
-  /\b(?:war|warst|waere|wuerde)\b[^.!?]{0,40}wiedereinst/,
+  // Auch der Konjunktiv: "Waerst du im Wiedereinstieg, wuerde ich 60 % ansetzen".
+  /wiedereinst[^.!?]{0,60}\b(?:ist abgeschlossen|abgeschlossen ist|ist vorbei|vorbei ist|ist beendet|beendet ist|hinter dir|gewesen|war|warst|waere|waerst|waeren|wuerde|wuerdest|wuerden|haette|haettest)\b/,
+  /\b(?:war|warst|waere|waerst|waeren|wuerde|wuerdest|wuerden|haette|haettest)\b[^.!?]{0,40}wiedereinst/,
   // Eine Regel oder Bedingung, keine Aussage ueber heute.
   /\b(?:falls|wenn|sobald|sollte|haettest|nach einer (?:laengeren )?pause|nach (?:\d+|zwei|drei) (?:tagen|wochen) pause|gilt nur|gilt erst|beginnt erst)\b/,
 ];
@@ -81,10 +82,48 @@ export function behauptetWiedereinstieg(antwort: string): string | null {
  * Widerspricht die Antwort dem gerechneten Stand? Nur wenn KEIN Wiedereinstieg
  * laeuft und keine Pause besteht — sonst stimmt die Aussage.
  */
-export function phasenWiderspruch(antwort: string, w: Pick<Wiedereinstieg, "lage" | "text">): PhasenWiderspruch | null {
-  if (w.lage !== "keiner") return null;
+export function phasenWiderspruch(antwort: string, w: Pick<Wiedereinstieg, "lage" | "text" | "datenKurz">): PhasenWiderspruch | null {
+  // Reichen die Daten nicht weit genug zurueck, ist "keiner" keine Aussage — dann gilt,
+  // was der Athlet sagt, und die Antwort darf es wiederholen.
+  if (w.lage !== "keiner" || w.datenKurz) return null;
   const zitat = behauptetWiedereinstieg(antwort);
   return zitat ? { art: "wiedereinstieg", zitat, stand: standOhneRegel(w) } : null;
+}
+
+/**
+ * Ein Phasen-Text des Neuaufbaus (Label, Fokus, Makro-Ausblick) ohne einen
+ * Wiedereinstieg, den es gerechnet nicht gibt.
+ *
+ * Das Label schreibt das Modell frei, und es steht danach auf /plan und im Kontext
+ * jedes Gespraechs: "Phase: Wiedereinstieg" laese der Coach am naechsten Tag als
+ * Tatsache und begruendete den Plan damit — der Kreis, den der Audit vom
+ * 10.11.2026 beschreibt, nur ueber das Label statt ueber das Gedaechtnis. Die
+ * Chat-Pruefung (behauptetWiedereinstieg) sieht diesen Text nie.
+ *
+ * Im Label faellt das Wort weg ("Wiedereinstieg – Grundlagenaufbau" wird
+ * "Grundlagenaufbau"; bleibt nichts, heisst die Phase "Aufbau"), im Fokus der Satz,
+ * der es nennt. Laeuft einer, besteht eine Pause oder reichen die Daten nicht, bleibt
+ * alles stehen.
+ */
+export function phasenTextOhneWiedereinstieg<T extends { label: string; focus: string }>(
+  phase: T,
+  w: Pick<Wiedereinstieg, "lage" | "datenKurz">,
+): T {
+  if (w.lage !== "keiner" || w.datenKurz) return phase;
+  if (!/wiedereinst/i.test(phase.label + " " + phase.focus)) return phase;
+  const label =
+    phase.label
+      .replace(/wiedereinst[a-zäöüß]*/gi, "")
+      .replace(/\(\s*\)/g, "")
+      .replace(/\s{2,}/g, " ")
+      .replace(/^[\s–—\-:·,/&+]+|[\s–—\-:·,/&+]+$/g, "")
+      .replace(/^(?:nach|im|in der|und|mit)\s*$/i, "") || "Aufbau";
+  const focus = phase.focus
+    .split(/(?<=[.!?])\s+/)
+    .filter((satz) => !/wiedereinst/i.test(satz))
+    .join(" ")
+    .trim();
+  return { ...phase, label, focus };
 }
 
 /** Der Nachsatz fuer die Nachfass-Runde. */
@@ -92,7 +131,6 @@ export function phasenNachfassHinweis(p: PhasenWiderspruch): string {
   return (
     `Du schreibst: "${p.zitat}" — gerechnet aus den Trainingstagen gilt aber: ${p.stand} ` +
     `Ein Wiedereinstieg gilt nur, wenn der Block "## Wiedereinstieg" ihn als aktiv fuehrt, nie aus dem Gedaechtnis. ` +
-    `Schreib die Antwort ohne diese Begruendung neu: was fuer die Woche gilt, steht im Wochenvertrag, im Zyklus und in der Reiz-Bilanz. ` +
-    `Steht im Gedaechtnis ein Eintrag, der den Wiedereinstieg noch behauptet, nimm ihn mit manage_memory 'forget' heraus.`
+    `Schreib die Antwort ohne diese Begruendung neu: was fuer die Woche gilt, steht im Wochenvertrag, im Zyklus und in der Reiz-Bilanz.`
   );
 }

@@ -144,7 +144,7 @@ export async function pruefeSkelettBehauptung(
  */
 export async function pruefePhasenBehauptung(
   antwortText: string,
-  ladeStand: () => Promise<Pick<Wiedereinstieg, "lage" | "text">> | Pick<Wiedereinstieg, "lage" | "text">,
+  ladeStand: () => Promise<Pick<Wiedereinstieg, "lage" | "text" | "datenKurz">> | Pick<Wiedereinstieg, "lage" | "text" | "datenKurz">,
 ): Promise<PhasenWiderspruch | null> {
   if (!/wiedereinst/i.test(antwortText)) return null;
   try {

@@ -30,7 +30,7 @@ import { reizFenster } from "./intensitaet";
 import { istBlockwoche, zyklusLage } from "./zyklus";
 import { disziplinDerEinheit } from "./sportreihe";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
-import { kraftImWiedereinstieg, wiedereinstiegAus } from "./wiedereinstieg";
+import { kraftImWiedereinstieg, wiedereinstiegAus, type Wiedereinstieg } from "./wiedereinstieg";
 import {
   KRAFT_MIN_JE_WOCHE,
   wendeRegelnAn,
@@ -44,6 +44,9 @@ import type { TrainingSkeleton } from "@/db/schema";
 
 /** Wieviele Wochen ab dem Montag der laufenden Woche mit Ausnahmen belegt werden (Planfenster + Reserve). */
 const AUSNAHME_WOCHEN = 4;
+
+/** Dauer der Erhaltungseinheit des Netzes (lib/wochenvertrag.ts kraftNetzInhalt) — fuer Tage mit vereinbarter Mindestdauer. */
+const NETZ_EINHEIT_MIN = 30;
 
 /** Mindestdauer, ab der eine aufgezeichnete Krafteinheit als Kraft zaehlt (kein Versehen, kein Dehnen). */
 const KRAFT_MIN_DAUER = 10;
@@ -134,7 +137,12 @@ export function ausnahmenAus(a: {
   }
 
   if (a.krank) {
-    out.push({ art: "krank", von: a.heute, bis: shiftIsoDate(ersterMontag, 6), grund: "Krankheitszeichen", gilt: ["kraft", "qualitaet"] });
+    // Bis zum Sonntag der Woche, in der er fruehestens wieder trainiert (48 h nach dem
+    // letzten Symptomtag, 11.2). Vorher endete die Ausnahme am Sonntag der LAUFENDEN
+    // Woche: wer am Freitag krank wurde, bekam fuer den Montag wieder eine Kraft
+    // verlangt — und vom Netz eingetragen (Pruefer-Befund 11.11.2026).
+    const fruehestens = shiftIsoDate(a.heute, 2);
+    out.push({ art: "krank", von: a.heute, bis: shiftIsoDate(wochenMontag(fruehestens), 6), grund: "Krankheitszeichen", gilt: ["kraft", "qualitaet"] });
   }
   if (a.wiedereinstiegBis && a.wiedereinstiegBis >= a.heute) {
     out.push({ art: "wiedereinstieg", von: a.heute, bis: a.wiedereinstiegBis, grund: "Wiedereinstieg nach der Trainingspause", gilt: ["qualitaet"] });
@@ -160,7 +168,13 @@ export type PruefKontextEingabe = {
   vergangen?: (PlanZeileKurz & { durationMin?: number | null; pinned?: boolean | null })[];
   /** Die aufgezeichneten Einheiten — aus ihnen kommen die erledigten Krafttage. */
   aktivitaeten: { date: string; type: string; title?: string | null; durationMin: number }[];
-  krank?: boolean;
+  /**
+   * Liegen heute Krankheitszeichen vor? PFLICHT im Typ, wie terminTage: /plan liess
+   * beides weg, Neuaufbau und Nachtlauf gaben es mit — die Seite zeigte "keine Kraft
+   * in dieser Woche", waehrend das Netz wegen der Krankheit bewusst nichts eintrug.
+   * Ein Soll, das an einer Stelle gerechnet wird, braucht ueberall dieselben Eingaben.
+   */
+  krank: boolean;
   /**
    * Nur fuer Tests: der letzte Tag ohne Intensitaet. Im Betrieb rechnet ihn der
    * Kontext selbst aus den Aktivitaeten (lib/wiedereinstieg.ts) — damit /plan,
@@ -170,9 +184,9 @@ export type PruefKontextEingabe = {
   /**
    * Tage mit einem Termin mit anderen Menschen (Verabredung, Runclub-Lauf —
    * lib/partnerRepo.ts ladeGemeinsameTermine). Die Einheit dort gehoert zum Termin:
-   * das Netz ersetzt sie nicht und legt keine Kraft daneben.
+   * das Netz ersetzt sie nicht und legt keine Kraft daneben. PFLICHT (siehe krank).
    */
-  terminTage?: readonly string[];
+  terminTage: readonly string[];
   /** Hat der Aufrufer die Kraftlage schon gerechnet (buildAthleteContext)? Sonst wird sie hier gerechnet. */
   kraftLage?: KraftLage;
   alter?: number | null;
@@ -185,6 +199,8 @@ export type PruefKontextErgebnis = {
   ausnahmen: WochenAusnahme[];
   /** Begruendet dieser Tag, dass ein vereinbartes Paar nur eine Einheit traegt (Taper, Deload, Lager)? */
   wenigerBegruendetAm: (datum: string) => boolean;
+  /** Der gerechnete Wiedereinstieg (lib/wiedereinstieg.ts) — fuer Aufrufer, die ihn brauchen, ohne ihn ein zweites Mal zu rechnen. */
+  wiedereinstieg: Wiedereinstieg;
 };
 
 export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis {
@@ -208,7 +224,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     level,
     races,
     heute,
-    krank: a.krank,
+    krank: a.krank === true,
     wiedereinstiegBis: a.wiedereinstiegBis !== undefined ? a.wiedereinstiegBis : wieder.ohneIntensitaetBis,
   });
   const kraft = kraftSollFuer(sport, lage.phase);
@@ -234,7 +250,17 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // Ein Tag, den das Skelett fuer Ruhe oder einen festen Termin vorsieht, nimmt keine Kraft auf.
   const gesperrteWochentage = new Set<string>();
   for (const e of skelett?.eintraege ?? []) if (e.rolle === "ruhe" || e.rolle === "fix") gesperrteWochentage.add(e.tag);
-  const gesperrteTage = new Set<string>([...wettkampfDaten(races), ...(a.terminTage ?? [])]);
+  // Ebenso ein Tag mit vereinbarter Mindestdauer ueber der Erhaltungseinheit ("Samstag
+  // immer 60 Min"): 30 Min Kraft an Stelle der Einheit braeche die Abmachung.
+  for (const x of skelett?.ausschluesse ?? []) if (x.was === "kuerzer" && (x.minuten ?? 0) > NETZ_EINHEIT_MIN) gesperrteWochentage.add(x.tag);
+  // Wettkampftage, Tage mit einem gemeinsamen Termin — und der TAG VOR einem Wettkampf.
+  // Wettkaempfe stehen in `races`, nicht als Planzeile vom Typ "wettkampf": die Regel
+  // "nie am Tag vor HIT oder Wettkampf" sah sie deshalb nicht, und das Netz haette den
+  // Shakeout am Freitag vor dem Rennen durch Kraft ersetzt (Pruefer-Befund 11.11.2026).
+  const renntage = [...wettkampfDaten(races)];
+  // Zur Laufzeit nachsichtig (ein Aufrufer ohne TypeScript darf den Kontext nicht
+  // kippen), im Typ Pflicht.
+  const gesperrteTage = new Set<string>([...renntage, ...renntage.map((d) => shiftIsoDate(d, -1)), ...(a.terminTage ?? [])]);
   // Ein Anker des Skeletts (R-61) wird nie gestrichen — auch nicht fuer die Kraft.
   const ankerTage = new Set((skelett?.eintraege ?? []).filter((e) => e.anker).map((e) => e.tag as string));
 
@@ -290,5 +316,5 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       geschuetzt: (z) => ankerTage.has(weekdayShortZurich(z.date)),
     },
   };
-  return { kontext, soll, ausnahmen, wenigerBegruendetAm };
+  return { kontext, soll, ausnahmen, wenigerBegruendetAm, wiedereinstieg: wieder };
 }

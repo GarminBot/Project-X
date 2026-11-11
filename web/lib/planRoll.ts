@@ -35,7 +35,7 @@ import { bestEffortRemoveFromWatch, ergaenzeFixenTermin } from "./planEditTool";
 import { bereinigeVormittag } from "./planNormalize";
 import { hatAusschluss, istWeicherVerstoss, liegtVormittags, vereinbarungenAuftrag, wettkampfDaten } from "./skeleton";
 import type { Level } from "./framework";
-import { decktTerminAb, istAktiv, terminAuftragZeile } from "./partnerTermine";
+import { aktiveTerminTage, decktTerminAb, istAktiv, terminAuftragZeile } from "./partnerTermine";
 import { pruefePlan, wochenBilanzenFuer } from "./planSanity";
 import { baueWochenKontext } from "./planPruefKontext";
 import { krankheitAus } from "./krankheit";
@@ -59,6 +59,7 @@ import {
 } from "./repo";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
 import { ladeEigenePrognoseKontext } from "./eigenePrognoseLaden";
+import { ladeRundenZonen } from "./reizBilanzLaden";
 import { WATCH_SPORTS, type TrainingSkeleton, type WatchPlan, type WatchSport } from "@/db/schema";
 import { SESSION_TYPEN } from "./gating";
 import { LAST_ZEILEN } from "./trainingLoad";
@@ -343,7 +344,15 @@ const ROLL_SCHEMA = {
 
 export type RollErgebnis =
   | { ok: true; angehaengt: string[]; ausgebaut: string[]; modell: string; hinweise: string[] }
-  | { ok: false; error: string; uebersprungen?: boolean };
+  | {
+      ok: false;
+      error: string;
+      uebersprungen?: boolean;
+      /** Das Kraft-Netz darf hier nicht laufen: kein Plan des Coachs, Kennenlernen, ausgesetzt (Probezeit, Pause, Notbremse). */
+      netzEntfaellt?: boolean;
+      /** Was das Kraft-Netz eingetragen hat, obwohl nicht gerollt wurde. */
+      hinweise?: string[];
+    };
 
 /**
  * Einen Tag weiterrollen.
@@ -352,7 +361,29 @@ export type RollErgebnis =
  * schiefgeht: der Neuaufbau ist die teure, benannte Ausnahme und wird von
  * planRefreshNeed ausgeloest, nicht von einem fehlgeschlagenen Rollen.
  */
-export async function rollePlanWeiter(
+export async function rollePlanWeiter(userId: string, heute?: string): Promise<RollErgebnis> {
+  const ergebnis = await rolleIntern(userId, heute);
+  // ── DAS KRAFT-NETZ HAENGT NICHT AM MODELL (Pruefer-Befund 11.11.2026) ─────
+  //
+  // Es lief nur am Ende einer GELUNGENEN Modellrunde. Fiel der Anbieter mehrere
+  // Naechte aus, kam nichts zurueck oder gab es schlicht nichts zu rollen (das
+  // Fenster ist voll, und im Chat wurde gerade die einzige Kraft der Woche
+  // gestrichen), blieb die Woche ohne Kraft — "Kraft nie auf null" galt nur, wenn
+  // ein Modell geantwortet hatte. Das Netz braucht keines.
+  if (ergebnis.ok || ergebnis.netzEntfaellt) return ergebnis;
+  try {
+    // Dieselbe Frage wie vor dem Rollen: in der Abo-Pause, nach der Probezeit und bei
+    // gezogener Notbremse fasst auch das Netz den Plan nicht an.
+    if (!(await darfProaktiv(userId, "plan-roll")).erlaubt) return ergebnis;
+    const netz = await ergaenzeKraftNetz(userId, heute ?? todayIsoZurich());
+    return netz.length > 0 ? { ...ergebnis, hinweise: netz } : ergebnis;
+  } catch (err) {
+    console.error("plan-roll: Kraft-Netz (ohne Rollen) fehlgeschlagen:", err);
+    return ergebnis;
+  }
+}
+
+async function rolleIntern(
   userId: string,
   /**
    * Abweichendes Bezugsdatum — NUR fuer den Vorher-Nachher-Vergleich
@@ -373,7 +404,7 @@ export async function rollePlanWeiter(
     getZyklusTage(userId),
   ]);
   if (!profile.coachIntroCompleted) {
-    return { ok: false, error: "Kennenlernen laeuft noch.", uebersprungen: true };
+    return { ok: false, error: "Kennenlernen laeuft noch.", uebersprungen: true, netzEntfaellt: true };
   }
 
   const today = heute ?? todayIsoZurich();
@@ -384,7 +415,9 @@ export async function rollePlanWeiter(
   });
   const ziele = [...tage.anhaengen, ...(tage.ausbauen ? [tage.ausbauen] : [])];
   if (ziele.length === 0) {
-    return { ok: false, error: tage.grund ?? "Nichts zu rollen.", uebersprungen: true };
+    // Ohne Plan des Coachs (Standardplan) ist auch das Netz nicht zustaendig — der
+    // Standardplan traegt seine Kraft selbst. Ist nur das Fenster voll, laeuft es.
+    return { ok: false, error: tage.grund ?? "Nichts zu rollen.", uebersprungen: true, netzEntfaellt: !profile.planPhaseLabel };
   }
 
   const garmin = (garminRow?.payload ?? null) as GarminSnapshot | null;
@@ -392,7 +425,9 @@ export async function rollePlanWeiter(
   const { fenster: mahlzeitenFenster } = await ladeMahlzeitenFenster(userId);
   // Die Prognose gehoert in die Planung: sie sagt, ob Tempo oder Umfang fehlt.
   const eigenePrognose = await ladeEigenePrognoseKontext(userId, { heute: today, geburtsjahr: profile.birthYear ?? null });
+  const rundenZonen = await ladeRundenZonen(userId, profile.performanceSettings, today);
   const kontext = buildAthleteContext({
+    rundenZonen,
     eigenePrognose,
     // Ohne das Fenster ist die Domaene "energie" des REDs-Screenings blind,
     // und genau dieses Urteil traegt die Progressionssperre (6.1-6.3).
@@ -495,6 +530,7 @@ export async function rollePlanWeiter(
     vergangen: workouts.filter((w) => w.date < today),
     aktivitaeten: activities,
     krank: krankheitAus(healthDays, today).lage !== "keine",
+    terminTage: aktiveTerminTage(ext.gemeinsameTermine),
   });
   const wochenbilanz = bilanzBlock(
     wochenBilanzenFuer(
@@ -535,7 +571,7 @@ export async function rollePlanWeiter(
     console.warn(`Rollender Plantag fuer ${userId} ausgesetzt: ${entscheid.nachricht}`);
     // `uebersprungen` wie bei den anderen Nicht-Laeufen: das ist kein Fehler,
     // ueber den jemand stolpern soll, sondern eine bewusste Entscheidung.
-    return { ok: false, error: entscheid.nachricht ?? "Budget aufgebraucht.", uebersprungen: true };
+    return { ok: false, error: entscheid.nachricht ?? "Budget aufgebraucht.", uebersprungen: true, netzEntfaellt: true };
   }
 
   const routing = await routeFuerAthlet(userId, "plan-roll", entscheid.budget, { fremdErlaubt: true });
@@ -664,6 +700,7 @@ export async function rollePlanWeiter(
       vergangen: alle.filter((w) => w.date < today),
       aktivitaeten: activities,
       krank: krankheitAus(healthDays, today).lage !== "keine",
+      terminTage: aktiveTerminTage(ext.gemeinsameTermine),
     });
     const befunde = pruefePlan(
       fenster.map((w) => ({
@@ -725,7 +762,13 @@ export async function rollePlanWeiter(
           // jede Nacht kostete ein bezahlter Aufruf ohne Wirkung (die Warnung steht
           // weiter oben bei den Strukturbefunden). Alles, was ein einzelner Tag nicht
           // loest, faengt das Netz unten.
-          (b.art === "kraft" && b.stufe === "warnung" && b.woche != null && ziele.some((d) => d >= b.woche! && d <= shiftIsoDate(b.woche!, 6))),
+          // Ebenso eine unterschrittene VEREINBARTE Qualitaetszahl ("zwei Reize pro Woche",
+          // Wochenregel im Skelett): fuer sie gibt es kein Netz, also bleibt nur dieser
+          // eine Versuch auf den eigenen Tagen.
+          ((b.art === "kraft" || b.wochenregel === "qualitaet") &&
+            b.stufe === "warnung" &&
+            b.woche != null &&
+            ziele.some((d) => d >= b.woche! && d <= shiftIsoDate(b.woche!, 6))),
     );
     if (kritisch.length > 0) {
       befund = kritisch.map((b) => `- ${b.text}`).join("\n");
@@ -752,7 +795,8 @@ export async function rollePlanWeiter(
           `Erzeuge dieselben Tage noch einmal so, dass die Woche stimmt: Wochenvolumen hoechstens 10 % ueber der Vorwoche, ` +
           `keine zwei langen oder harten Einheiten an aufeinanderfolgenden Tagen, die vom Zyklus vorgesehene harte Einheit muss vorkommen, ` +
           `und jede feste Vereinbarung (Doppeltag, hoechstens eine Einheit, nie vormittags) ist eingehalten. ` +
-          `Fehlt einer Woche die Kraft (Befund oben), lege die Krafteinheit auf einen deiner Tage, der nicht direkt vor einer harten Einheit liegt.`,
+          `Fehlt einer Woche die Kraft (Befund oben), lege die Krafteinheit auf einen deiner Tage, der nicht direkt vor einer harten Einheit liegt. ` +
+          `Fehlt einer Woche eine VEREINBARTE harte Einheit (Befund oben), mach einen deiner Tage dazu, wenn der Abstand zu den anderen harten Einheiten stimmt.`,
         // Wie beim Erstlauf: aus dem Routing, nicht als Literal.
         maxTokens: routing.maxTokens,
         thinking: routing.thinking,

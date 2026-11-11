@@ -158,16 +158,19 @@ async function lauf() {
     // Rollens reserviert bliebe, obwohl nichts geschrieben wurde. Genau die
     // Fehlerklasse, an der die Plan-Erstellung dreimal gestorben ist.
     //
-    // budget: 2, weil der Roll-Lauf GENAU zwei Modellaufrufe machen kann
-    // (Erstversuch und Nachbesserung) — nachgezaehlt, nicht geschaetzt.
-    // ergaenzeFixenTermin und pruefePlan rufen kein Modell. Der vollstaendige
-    // Neuaufbau braucht einen Aufruf und rechnet seine Frist ohnehin selbst
-    // (lib/phasePlan.ts), er passt also ebenfalls hinein.
+    // budget: 4 — nachgezaehlt, nicht geschaetzt: der Roll-Lauf macht hoechstens zwei
+    // Modellaufrufe (Erstversuch und Nachbesserung), der vollstaendige Neuaufbau
+    // ebenfalls (Vorschlag und, bei einem Verstoss gegen Vereinbarung oder
+    // Wochenvertrag, ein Zweitversuch). Seit dem 11.11.2026 rollt derselbe Durchgang
+    // nach einem GESCHEITERTEN Neuaufbau weiter (nachNeuaufbauRollen): im
+    // ungünstigsten Fall also zwei plus zwei. Mit 2 waere dieser Weg in jeder Nacht
+    // als ueberzogen gezaehlt worden. ergaenzeFixenTermin, pruefePlan und das
+    // Kraft-Netz rufen kein Modell.
     //
     // Der Schleifenkoerper steht in einem Callback — dort gibt es kein
     // "continue", deshalb sind die Abbrueche unten Rueckgaben.
     await mitSpur(
-      { quelle: "cron", userId, budget: 2, budgetMs: startedAt + maxDuration * 1000 - Date.now() },
+      { quelle: "cron", userId, budget: 4, budgetMs: startedAt + maxDuration * 1000 - Date.now() },
       async () => {
     let frueheRollReservierung = false;
     try {
@@ -373,6 +376,9 @@ async function lauf() {
         // in einen Plan des Coachs laeuft (lib/plan.ts, Grenze 4), kostet jede
         // Ausfallnacht einen Tag Horizont. Fallen alle Konten aus (Anbieter weg),
         // meldet meldeLaufLage das jetzt; ein einzelnes landet in merkeLauf.
+        // Das Kraft-Netz laeuft auch ohne gelungenes Rollen (lib/planRoll.ts) — was es
+        // eingetragen hat, gehoert in die Antwort.
+        for (const h of roll.hinweise ?? []) skipped.push(`${userId}: ${h}`);
         if (roll.uebersprungen) {
           skipped.push(`${userId}: ${roll.error}`);
         } else {

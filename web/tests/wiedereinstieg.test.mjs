@@ -50,7 +50,10 @@ test("Erichs Fall: wer durchgehend trainiert, ist NICHT im Wiedereinstieg — un
   assert.equal(w.durchgehendSeit, shiftIsoDate(HEUTE, -190));
   assert.match(w.text, /^Nicht aktiv\. In den aufgezeichneten Einheiten .* gibt es keine Trainingspause von 14 Tagen oder mehr/);
   assert.match(w.text, /gilt NUR, wenn er hier als aktiv steht/);
-  assert.match(w.text, /ist der Eintrag ueberholt/);
+  assert.match(w.text, /ist diese Behauptung ueberholt/);
+  assert.match(w.text, /Vorgeschichte, eine Verletzung, ein kuenftiger Termin — gilt weiter/);
+  assert.doesNotMatch(w.text, /forget|manage_memory/, "kein Loeschauftrag ans Modell: ueberholte Notizen laufen von selbst ab");
+  assert.equal(w.datenKurz, false);
   // Eine Luecke von 13 Tagen ist noch keine Pause.
   assert.equal(wiedereinstiegAus([...reihe(60, 20), ...reihe(7, 0)], HEUTE).lage, "keiner");
 });
@@ -107,7 +110,9 @@ test("eine neue Pause beginnt ihn neu; Doppelte, Unsinn und Zukunft zaehlen nich
   assert.equal(gleich.pauseTage, 25);
   const leer = wiedereinstiegAus([], HEUTE);
   assert.equal(leer.lage, "keiner");
+  assert.equal(leer.datenKurz, true);
   assert.match(leer.text, /noch keine aufgezeichneten Einheiten/);
+  assert.match(leer.text, /was der Athlet dazu sagt, gilt/);
 });
 
 test("Kraft: anatomische Anpassung in der Pause und in den ersten drei Wochen danach — nicht nur bis zur ersten Einheit", () => {
@@ -216,4 +221,20 @@ test("Kontext: der Block steht IMMER da — auch wenn nichts laeuft, damit das G
   const aktiv = await kontext(frisch);
   assert.match(aktiv, /## Wiedereinstieg \(gerechnet aus den Trainingstagen, Abschnitt 11\)\nAKTIV seit .* \(nach 22 Tagen Pause\): Woche 1 von 6/);
   assert.match(aktiv, /Intensitaet \(Schwelle\/HIT\): noch nicht/);
+});
+
+test("was die Daten nicht wissen: ein junges Konto bekommt 'nicht zu rechnen' statt 'nicht aktiv'", () => {
+  // Drei Wochen Verlauf. Ob die erste aufgezeichnete Einheit die erste nach zwei Jahren Pause war, steht
+  // nirgends — "Nicht aktiv" haette dem "Wiedereinsteiger nach zwei Jahren" des Athleten widersprochen.
+  const jung = wiedereinstiegAus(reihe(20, 0), HEUTE);
+  assert.equal(jung.lage, "keiner");
+  assert.equal(jung.datenKurz, true);
+  assert.match(jung.text, /^Nicht zu rechnen: die aufgezeichneten Einheiten reichen erst bis zum .* zurueck \(20 Tage\)/);
+  assert.match(jung.text, /was der Athlet dazu sagt, gilt/);
+  assert.doesNotMatch(jung.text, /Nicht aktiv|ueberholt/);
+  // Ab acht Wochen Verlauf (sechs Wochen plus die 14 Tage Pause davor) ist "keine Pause" eine Aussage.
+  assert.equal(wiedereinstiegAus(reihe(55, 0, 1), HEUTE).datenKurz, true);
+  assert.equal(wiedereinstiegAus(reihe(56, 0, 1), HEUTE).datenKurz, false);
+  // Eine Pause IN den Daten ist immer eine Aussage, auch bei kurzem Verlauf.
+  assert.equal(wiedereinstiegAus([...reihe(40, 30), ...reihe(5, 0)], HEUTE).lage, "laeuft");
 });

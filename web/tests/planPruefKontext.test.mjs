@@ -106,7 +106,7 @@ test("vereinbarte Wochenzahlen im Skelett gewinnen gegen die Standardwerte", () 
   const skelett = { eintraege: [{ tag: "Mo", rolle: "ruhe" }], wochenregeln: [{ typ: "qualitaet", min: 2, max: 2 }, { typ: "kraft", min: 2 }], gesetztAm: "2026-11-10T00:00:00Z", quelle: "chat" };
   const k = baue({ profile: { trainingSkeleton: skelett } });
   const s = k.soll("2026-11-16", "2026-11-22");
-  assert.deepEqual(s.qualitaet, { min: 2, max: 2 });
+  assert.deepEqual(s.qualitaet, { min: 2, max: 2, vereinbart: true });
   assert.equal(s.kraft.min, 2);
   // Und der Wochentag mit Ruhe im Skelett nimmt keine Kraft auf.
   assert.ok(k.kontext.wochen.gesperrteWochentage.has("Mo"));
@@ -156,4 +156,36 @@ test("wechselGrund fuer die uebrigen Wochenvergleiche kommt aus der laufenden Wo
   assert.equal(normal.wenigerBegruendetAm("2026-02-11"), false);
   // Krankheit macht eine Woche zur Ausnahme, aber "weniger" begruendet sie nicht automatisch.
   assert.equal(baue({ heute: "2026-02-09", rest: { krank: true } }).wenigerBegruendetAm("2026-02-11"), false);
+});
+
+test("der Tag VOR einem Wettkampf ist fuer das Netz gesperrt — Wettkaempfe stehen in races, nicht als Planzeile", () => {
+  // Das Netz haette den Shakeout am Freitag vor dem Rennen durch Kraft ersetzt (Pruefer-Befund 11.11.2026).
+  const rennen = { name: "Lauf", date: "2026-11-21", priority: "B", kind: "wettkampf" };
+  const k = baue({ races: [rennen] }).kontext.wochen;
+  assert.ok(k.gesperrteTage.has("2026-11-21"));
+  assert.ok(k.gesperrteTage.has("2026-11-20"), "der Tag davor");
+  assert.ok(!k.gesperrteTage.has("2026-11-19"));
+});
+
+test("Krankheit: die Ausnahme reicht bis zum Sonntag der Woche, in der er fruehestens wieder trainiert", () => {
+  const krank = (heute) => ausnahmenAus({ memberSince: MEMBER, level: "amateur", races: [], heute, krank: true }).find((x) => x.art === "krank");
+  // Mittwoch 18.11.: fruehestens Freitag — dieselbe Woche.
+  assert.equal(krank("2026-11-18").bis, "2026-11-22");
+  // Samstag 21.11.: fruehestens Montag — also auch die Folgewoche. Vorher endete die Ausnahme am
+  // Sonntag, und das Netz trug fuer den Montag eine Kraft ein.
+  assert.equal(krank("2026-11-21").bis, "2026-11-29");
+  assert.equal(krank("2026-11-21").von, "2026-11-21");
+});
+
+test("ein Tag mit vereinbarter Mindestdauer ueber der Erhaltungseinheit nimmt keine Kraft vom Netz", () => {
+  const skelett = (minuten) => ({ eintraege: [], ausschluesse: [{ tag: "Sa", was: "kuerzer", minuten }], gesetztAm: "2026-11-10T00:00:00Z", quelle: "chat" });
+  assert.ok(baue({ profile: { trainingSkeleton: skelett(60) } }).kontext.wochen.gesperrteWochentage.has("Sa"), "Samstag immer 60 Min: 30 Min Kraft an Stelle der Einheit braeche die Abmachung");
+  assert.ok(!baue({ profile: { trainingSkeleton: skelett(30) } }).kontext.wochen.gesperrteWochentage.has("Sa"));
+});
+
+test("der Kontext gibt den gerechneten Wiedereinstieg mit zurueck — und kippt nicht, wenn ein Aufrufer Eingaben weglaesst", () => {
+  const ohne = baueWochenKontext({ profile: PROFIL(), races: [], heute: "2026-11-16", aktivitaeten: [] });
+  assert.equal(ohne.wiedereinstieg.lage, "keiner");
+  assert.equal(ohne.wiedereinstieg.datenKurz, true, "ohne Einheiten ist nichts zu rechnen");
+  assert.equal(ohne.ausnahmen.find((x) => x.art === "krank"), undefined);
 });

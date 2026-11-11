@@ -116,12 +116,16 @@ test("Kontext: der Skelett-Block zeigt dem Coach die gespeicherten Wochenzahlen 
 
 test("Wochenvertrag: 'hoechstens' senkt auch die Untergrenze, 'mindestens' zieht das Maximum mit", () => {
   const SOLL = { kraft: null, qualitaet: { min: 1, max: 3 }, ausnahmen: [] };
-  const an = (r) => wendeRegelnAn(SOLL, [r], "2026-11-16", "2026-11-22").qualitaet;
+  const fenster = (q) => ({ min: q.min, max: q.max });
+  const an = (r) => fenster(wendeRegelnAn(SOLL, [r], "2026-11-16", "2026-11-22").qualitaet);
+  // Eine Zahl aus einer Wochenregel ist als Abmachung markiert: dann ist auch ihr Fehlen eine Warnung.
+  assert.equal(wendeRegelnAn(SOLL, [{ typ: "qualitaet", min: 2 }], "2026-11-16", "2026-11-22").qualitaet.vereinbart, true);
+  assert.equal(SOLL.qualitaet.vereinbart, undefined);
   assert.deepEqual(an({ typ: "qualitaet", max: 2 }), { min: 1, max: 2 });
   // Vorher hob die Standard-Untergrenze das vereinbarte Maximum wieder an: aus "keine harte
   // Einheit" wurde { min 1, max 1 }.
   assert.deepEqual(an({ typ: "qualitaet", max: 0 }), { min: 0, max: 0 });
-  assert.deepEqual(wendeRegelnAn({ ...SOLL, qualitaet: { min: 2, max: 3 } }, [{ typ: "qualitaet", max: 1 }], "2026-11-16", "2026-11-22").qualitaet, { min: 1, max: 1 });
+  assert.deepEqual(fenster(wendeRegelnAn({ ...SOLL, qualitaet: { min: 2, max: 3 } }, [{ typ: "qualitaet", max: 1 }], "2026-11-16", "2026-11-22").qualitaet), { min: 1, max: 1 });
   assert.deepEqual(an({ typ: "qualitaet", min: 4 }), { min: 4, max: 4 });
   assert.deepEqual(an({ typ: "qualitaet", min: 2 }), { min: 2, max: 3 });
   assert.deepEqual(an({ typ: "qualitaet", min: 2, max: 2 }), { min: 2, max: 2 });
@@ -153,9 +157,14 @@ test("Erichs Fall: zwei Qualitaetstage in einer LIT-Woche sind mit der Wochenzah
   assert.deepEqual(harte(zwei, vereinbart), [], "die Zusage ist jetzt gedeckt");
   // Und die Zahl bindet in beide Richtungen: nur EIN Reiz in dieser Woche ist dann der Befund.
   const einer = zwei.map((t) => (t.sessionTyp === "hit" ? { ...t, title: "Grundlage", sessionTyp: "z1z2" } : t));
+  // ... und zwar als WARNUNG: eine Abmachung, die nur gegen "zu viel" hielte, hielte die Zusage nicht.
   const zuWenig = harte(einer, vereinbart);
   assert.equal(zuWenig.length, 1);
-  assert.match(zuWenig[0].text, /vorgesehen sind 2/);
+  assert.equal(zuWenig[0].stufe, "warnung");
+  assert.equal(zuWenig[0].wochenregel, "qualitaet");
+  assert.match(zuWenig[0].text, /VEREINBART sind 2 je Woche/);
+  // Ohne Abmachung ist ein Reiz in der LIT-Woche genau der Standard: kein Befund.
+  assert.deepEqual(harte(einer, null), []);
 });
 
 test("Werkzeug: das Schema kennt wochenregeln und wochenregelnAufheben", () => {

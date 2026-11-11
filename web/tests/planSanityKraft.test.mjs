@@ -176,3 +176,16 @@ test("kraftPruefKontext: A-Wettkampf in 10 Tagen heisst Erhalt, ohne Wettkampf n
   assert.equal(e.plyo.maxStufe, 2);
   assert.equal(e.plyo.wechselNachWochen, 4);
 });
+
+test("die Kraft-Warnung traegt ihren Text fuer /plan mit — in den Worten des Athleten, und die Seite zeigt genau den", async () => {
+  // Der Befund fuers Modell ist ASCII mit Regelnummern. Auf /plan stand er umgeschrieben ("naechste",
+  // "Erhaltungsdosis"), weil die Seite ihn nur durch den Verweis-Filter schickte (Pruefer-Befund 11.11.2026).
+  const [b] = kraftBefunde(woche(RUHE), { ...mitKraft(), kraftphase: "maximalkraft" });
+  assert.match(b.athletenText, /^In der Woche ab Mo 17\.08\. steht keine Krafteinheit im Plan\./);
+  assert.match(b.athletenText, /hält die Kraft und schützt vor Verletzungen/);
+  assert.doesNotMatch(b.athletenText, /R-\d|Abschnitt|\b\d+\.\d+\b(?!\.)|ae|oe|ue|ß|Erhaltungsdosis/);
+  const { readFileSync } = await import("node:fs");
+  const seite = readFileSync(new URL("../app/plan/page.tsx", import.meta.url), "utf8");
+  assert.match(seite, /\{b\.athletenText \?\? ohneDokumentVerweise\(b\.text, \{ nackteAbschnitte: true \}\)\}/);
+  assert.match(seite, /const wochenBefunde = befunde\.filter\(\(b\) => b\.woche != null && b\.art === "kraft" && b\.stufe === "warnung"\);/);
+});

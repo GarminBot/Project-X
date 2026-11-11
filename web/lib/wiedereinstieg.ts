@@ -24,6 +24,15 @@
 //
 // Der Block steht IMMER im Kontext, auch wenn nichts laeuft: nur so hat der
 // Coach eine feste Groesse, gegen die ein altes Etikett im Gedaechtnis verliert.
+//
+// ── WAS DIE DATEN NICHT WISSEN ──────────────────────────────────────────────
+// Ein Konto mit drei Wochen Verlauf: ob die erste aufgezeichnete Einheit die
+// erste nach zwei Jahren Pause war, steht nirgends. Dann heisst es "nicht zu
+// rechnen" (`datenKurz`), und was der Athlet dazu sagt, gilt — sonst haette der
+// Block seinem "Wiedereinsteiger nach zwei Jahren" widersprochen (Pruefer-Befund
+// 11.11.2026). Gezaehlt wird jede aufgezeichnete Einheit, wie schon vorher beim
+// Gate: wer taeglich spazieren geht und das aufzeichnet, hat fuer diese Rechnung
+// keine Pause.
 
 import { ANATOMISCH_WOCHEN } from "./kraftphase";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
@@ -34,14 +43,26 @@ export const WIEDEREINSTIEG_PAUSE_TAGE = 14;
 export const OHNE_INTENSITAET_TAGE = 14;
 /** Nach so vielen Wochen ist der Ausgangsumfang wieder erreicht (60 % Start, +10 % je Woche). */
 export const WIEDEREINSTIEG_WOCHEN = 6;
+/**
+ * So weit muessen die Daten zurueckreichen, damit "keine Pause" eine Aussage ist: ein
+ * Wiedereinstieg, der noch laufen koennte, begann hoechstens sechs Wochen zurueck —
+ * und davor lagen mindestens 14 Tage Pause.
+ */
+export const DATEN_MIN_TAGE = WIEDEREINSTIEG_WOCHEN * 7 + WIEDEREINSTIEG_PAUSE_TAGE;
 
 export type Wiedereinstieg = {
   /**
    * "pause"   seit mindestens 14 Tagen keine Einheit — mit der naechsten beginnt er
    * "laeuft"  die erste Einheit nach der Pause liegt hoechstens sechs Wochen zurueck
-   * "keiner"  alles andere
+   * "keiner"  alles andere — siehe `datenKurz`
    */
   lage: "keiner" | "pause" | "laeuft";
+  /**
+   * Nur bei "keiner": die Daten reichen nicht weit genug zurueck, um eine Pause
+   * auszuschliessen. Dann ist "keiner" keine Aussage, und niemand widerspricht damit
+   * dem Athleten.
+   */
+  datenKurz: boolean;
   /** pause: Tag der letzten Einheit. laeuft: erste Einheit nach der Pause. keiner: null. */
   seit: string | null;
   /** Laenge der Pause in Tagen (pause: bis heute; laeuft: die Pause davor). */
@@ -65,10 +86,15 @@ const tageZwischen = (von: string, bis: string) =>
 
 const kurz = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 
+// Bewusst OHNE "nimm den Eintrag heraus": ueberholte Notizen laufen von selbst ab
+// (lib/engines/episodisch.ts, Regel C) und tragen dann die Marke "[UEBERHOLT]". Ein
+// Loeschauftrag ans Modell haette auch gueltige Eintraege getroffen — Vorgeschichte,
+// eine Verletzung, "Marathon-Aufbauphase ab Januar" (Pruefer-Befund 11.11.2026).
 const REGEL =
   "Ein Wiedereinstieg gilt NUR, wenn er hier als aktiv steht — gerechnet aus den Trainingstagen, nicht aus dem Gedaechtnis. " +
-  "Spricht ein Gedaechtnis-Eintrag von Wiedereinstieg, Aufbauphase oder einer vorlaeufigen Verteilung, und hier steht \"nicht aktiv\", ist der Eintrag ueberholt: " +
-  "begruende damit nichts und sag dem Athleten nicht, er sei im Wiedereinstieg. Im Gespraech nimmst du einen solchen Eintrag mit manage_memory 'forget' heraus.";
+  "Behauptet ein Gedaechtnis-Eintrag einen LAUFENDEN Wiedereinstieg, und hier steht \"nicht aktiv\", ist diese Behauptung ueberholt: " +
+  "begruende damit nichts und sag dem Athleten nicht, er sei im Wiedereinstieg. " +
+  "Was ein Eintrag sonst sagt — Vorgeschichte, eine Verletzung, ein kuenftiger Termin — gilt weiter.";
 
 /** Der Stand ohne die angehaengte Regel — fuer Stellen, die nur die Tatsache zitieren (Nachfassen). */
 export const standOhneRegel = (w: Pick<Wiedereinstieg, "text">): string => w.text.replace(` ${REGEL}`, "");
@@ -77,14 +103,18 @@ export const standOhneRegel = (w: Pick<Wiedereinstieg, "text">): string => w.tex
  * Der Stand des Wiedereinstiegs aus den Tagen, an denen trainiert wurde.
  *
  * `trainingsTage`: ISO-Daten aller aufgezeichneten Einheiten (Reihenfolge und
- * Doppelte egal). Die Liste muss weit genug zurueckreichen, um eine Pause vor
- * sechs Wochen zu sehen — die Aufrufer laden die letzten 500 Einheiten.
+ * Doppelte egal). Die Aufrufer laden die letzten 500 Einheiten.
  */
 export function wiedereinstiegAus(trainingsTage: readonly string[], heute: string): Wiedereinstieg {
   const tage = [...new Set(trainingsTage.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= heute))].sort();
-  const leer = { seit: null, pauseTage: null, woche: null, ende: null, ohneIntensitaetBis: null, durchgehendSeit: null, letzter: null };
+  const leer = { datenKurz: false, seit: null, pauseTage: null, woche: null, ende: null, ohneIntensitaetBis: null, durchgehendSeit: null, letzter: null };
   if (tage.length === 0) {
-    return { lage: "keiner", ...leer, text: `Nicht aktiv: es gibt noch keine aufgezeichneten Einheiten, aus denen eine Pause zu rechnen waere. ${REGEL}` };
+    return {
+      lage: "keiner",
+      ...leer,
+      datenKurz: true,
+      text: "Nicht zu rechnen: es gibt noch keine aufgezeichneten Einheiten. Ob eine Trainingspause vorausging, wissen die Daten nicht — was der Athlet dazu sagt, gilt.",
+    };
   }
 
   const letzte = tage[tage.length - 1];
@@ -144,6 +174,20 @@ export function wiedereinstiegAus(trainingsTage: readonly string[], heute: strin
       durchgehendSeit: beginn,
       letzter: { beginn, ende },
       text: `Nicht aktiv. Der letzte Wiedereinstieg begann am ${kurz(beginn)} (nach ${pause} Tagen Pause) und ist seit dem ${kurz(ende)} abgeschlossen; seither gilt der normale Zyklus. ${REGEL}`,
+    };
+  }
+
+  // Keine Pause in den Daten — aber reichen sie weit genug zurueck, um das zu sagen?
+  const reichweite = tageZwischen(tage[0], heute);
+  if (reichweite < DATEN_MIN_TAGE) {
+    return {
+      lage: "keiner",
+      ...leer,
+      datenKurz: true,
+      durchgehendSeit: tage[0],
+      text:
+        `Nicht zu rechnen: die aufgezeichneten Einheiten reichen erst bis zum ${kurz(tage[0])} zurueck (${reichweite} Tage). ` +
+        `Ob davor eine Trainingspause lag, wissen die Daten nicht — was der Athlet dazu sagt, gilt.`,
     };
   }
 

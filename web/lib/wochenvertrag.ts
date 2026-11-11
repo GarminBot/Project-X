@@ -87,8 +87,12 @@ export type KraftSoll = {
 export type WochenSoll = {
   /** null = fuer diese Sportart/diesen Athleten gibt es keine Kraft-Untergrenze. */
   kraft: KraftSoll | null;
-  /** null = keine Qualitaetsgrenzen (Einsteiger ohne Fenster, kein Wochenvolumen). */
-  qualitaet: { min: number; max: number } | null;
+  /**
+   * null = keine Qualitaetsgrenzen (Einsteiger ohne Fenster, kein Wochenvolumen).
+   * `vereinbart`: die Zahl kommt aus einer Wochenregel des Athleten — dann ist auch
+   * die UNTERGRENZE eine Abmachung und ihr Fehlen eine Warnung, kein Hinweis.
+   */
+  qualitaet: { min: number; max: number; vereinbart?: boolean } | null;
   ausnahmen: readonly WochenAusnahme[];
 };
 
@@ -124,6 +128,8 @@ export type WochenBilanz = {
     ausgenommen: string | null;
     /** Min-Befund nur, wenn die ganze Woche zu sehen ist. */
     minBeurteilbar: boolean;
+    /** Die Zahlen kommen aus einer Wochenregel des Athleten, nicht aus dem Standardwert. */
+    vereinbart: boolean;
   } | null;
   /** Tage ab heute, an die eine Krafteinheit ohne Konflikt passt (leer, wenn nichts fehlt). */
   freieTage: string[];
@@ -213,7 +219,7 @@ export function wendeRegelnAn(soll: WochenSoll, regeln: readonly WochenRegel[] |
     // auch die Untergrenze — vorher hob die Standard-Untergrenze das Maximum wieder an.
     if (hatMax && !hatMin) min = Math.min(min, max);
     else max = Math.max(max, min);
-    qualitaet = { min, max };
+    qualitaet = { min, max, vereinbart: true };
   }
   return { kraft, qualitaet, ausnahmen };
 }
@@ -292,7 +298,12 @@ export function wochenBilanzen(a: {
       if (geplant.size < soll.kraft.min && !kraftAusnahme) {
         // ALLE Zeilen, nicht nur die der Woche: der Tag vor einer harten Einheit bleibt
         // kraftfrei, und fuer den Sonntag steht diese Einheit am Montag der Folgewoche.
-        bilanz.netz = kraftNetzKandidaten(bilanz, a.zeilen, a.heute, { gesperrteTage: a.gesperrteTage, gesperrteWochentage: a.gesperrteWochentage, geschuetzt: a.geschuetzt });
+        bilanz.netz = kraftNetzKandidaten(bilanz, a.zeilen, a.heute, {
+          gesperrteTage: a.gesperrteTage,
+          gesperrteWochentage: a.gesperrteWochentage,
+          geschuetzt: a.geschuetzt,
+          istQualitaet: istQ,
+        });
         bilanz.freieTage = [...new Set(bilanz.netz.map((k) => k.datum))].sort();
       }
     }
@@ -307,6 +318,7 @@ export function wochenBilanzen(a: {
         ausgenommen: qualAusnahme?.grund ?? null,
         // Das Minimum urteilt nur ueber eine Woche, die man ganz sieht.
         minBeurteilbar: bilanz.vollstaendig && vergangenesBekannt,
+        vereinbart: soll.qualitaet.vereinbart === true,
       };
     }
     out.push(bilanz);
@@ -361,6 +373,13 @@ export function kraftNetzKandidaten(
     gesperrteWochentage?: ReadonlySet<string>;
     /** Was der Aufrufer zusaetzlich schuetzt (Anker des Skeletts, gemeinsame Termine). */
     geschuetzt?: (z: WochenZeile) => boolean;
+    /**
+     * Was als Qualitaetseinheit zaehlt — dieselbe Frage wie in der Bilanz. Eine
+     * MX-Einheit ist ein Qualitaetsreiz, auch wenn das Modell sie als z1z2 getippt
+     * hat (16.4.4): sie wird nie fuer die Kraft hergegeben, und der Tag davor
+     * bleibt kraftfrei (Pruefer-Befund 11.11.2026).
+     */
+    istQualitaet?: (z: WochenZeile) => boolean;
   } = {},
 ): NetzKandidat[] {
   const tage = wochenTage(b.montag);
@@ -374,12 +393,15 @@ export function kraftNetzKandidaten(
   const ruhetage = tage.filter(trainingsfrei).length;
   const trainingsZeilen = zeilen.filter((z) => z.date >= b.montag && z.date <= b.sonntag && imTraining(z));
   const schuetzt = (z: WochenZeile) => z.pinned === true || z.sessionTyp === "fix" || opts.geschuetzt?.(z) === true;
+  // Hart fuer "nicht am Tag davor": HIT, Wettkampf — und was als Qualitaet zaehlt,
+  // ohne so getippt zu sein (MX). Eine Schwelle am Folgetag ist nur der schlechtere Platz.
+  const hart = (z: WochenZeile) => istHart(z) || (opts.istQualitaet?.(z) === true && !istSchwelle(z));
 
   const kandidaten: NetzKandidat[] = [];
   for (const d of tage) {
     if (d <= heute || opts.gesperrteTage?.has(d) || opts.gesperrteWochentage?.has(weekdayShortZurich(d))) continue;
     // Der Tag vor HIT oder Wettkampf bleibt kraftfrei.
-    if (zeilenAm(shiftIsoDate(d, 1)).some(istHart)) continue;
+    if (zeilenAm(shiftIsoDate(d, 1)).some((z) => !istAusgefallen(z) && hart(z))) continue;
     const z = zeilenAm(d);
     if (z.length === 0) {
       kandidaten.push({ datum: d, modus: "leer", ersetzt: null });
@@ -387,9 +409,13 @@ export function kraftNetzKandidaten(
       if (!z.some(schuetzt) && ruhetage >= 2) kandidaten.push({ datum: d, modus: "ruhetag", ersetzt: null });
     } else if (z.length === 1) {
       const e = z[0];
-      const lang = (e.durationMin ?? 0) >= LANGE_EINHEIT_MIN;
+      // Ohne Dauer ist nicht bekannt, ob es der lange Lauf ist: dann bleibt die Einheit.
+      // Vorher galt "keine Dauer" als kurz — und "Long Run" ohne Minuten als die kuerzeste.
+      const dauer = e.durationMin ?? 0;
+      const kurz = dauer > 0 && dauer < LANGE_EINHEIT_MIN;
       const andere = trainingsZeilen.filter((x) => x !== e).length;
-      if (e.sessionTyp === "z1z2" && !schuetzt(e) && !lang && andere >= 2) kandidaten.push({ datum: d, modus: "ersetzt", ersetzt: e });
+      const hergebbar = e.sessionTyp === "z1z2" && !schuetzt(e) && !istAusgefallen(e) && opts.istQualitaet?.(e) !== true;
+      if (hergebbar && kurz && andere >= 2) kandidaten.push({ datum: d, modus: "ersetzt", ersetzt: e });
     }
   }
 
@@ -455,6 +481,12 @@ export type WochenBefund = {
   woche: string;
   /** Die Tage, an denen ein Eintrag den Befund beheben koennte (ISO). */
   behebbar: string[];
+  /**
+   * Derselbe Befund fuer /plan, in den Worten des Athleten: echte Umlaute, keine
+   * Regel- oder Abschnittsnummern (die Trainingsgrundlagen sind intern). `text` ist
+   * fuer den Coach geschrieben und bleibt es.
+   */
+  athletenText: string;
 };
 
 const kurzDatum = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
@@ -489,17 +521,46 @@ export function kraftBefund(b: WochenBilanz, opts: { erhalt?: boolean } = {}): W
   const erhalt = opts.erhalt
     ? " In der Wettkampfphase gilt die Erhaltungsdosis, 1x/Woche mit gleicher Intensitaet und reduziertem Umfang; null Einheiten fuehren nachweislich zum Verlust der Kraftgewinne (R-66, 8.5)."
     : " Kraft nie auf null: eine Einheit pro Woche haelt die Gewinne und ist der staerkste bekannte Verletzungsschutz (R-66, R-68).";
+  const anzahl = k.ist === 0 ? "keine Krafteinheit" : `${k.ist} von mindestens ${k.soll} Krafteinheit${k.soll === 1 ? "" : "en"}`;
+  const platzFuerAthlet = (n: NetzKandidat) =>
+    `${kurzDatum(n.datum)}${n.modus === "ersetzt" ? " (an Stelle der lockeren Einheit)" : n.modus === "ruhetag" ? " (einer von zwei Ruhetagen)" : ""}`;
   return {
     art: "kraft",
     stufe,
     datum: b.montag,
     woche: b.montag,
     behebbar: b.freieTage,
+    athletenText:
+      `In der Woche ab ${kurzDatum(b.montag)} ${k.ist === 0 ? "steht" : "stehen"} ${anzahl} im Plan${ganz ? "" : " (der Rest der Woche ist noch nicht geplant)"}. ` +
+      "Eine Einheit pro Woche hält die Kraft und schützt vor Verletzungen." +
+      (b.netz.length > 0 ? ` Am ehesten passt sie auf ${b.netz.slice(0, 3).map(platzFuerAthlet).join(", ")}.` : "") +
+      (k.ausgefallen.length > 0 ? ` Ausgefallen ist sie am ${k.ausgefallen.map(kurzDatum).join(", ")}.` : ""),
     text:
       `Woche ab ${kurzDatum(b.montag)}: ${k.ist === 0 ? "keine Krafteinheit" : `${k.ist} von mindestens ${k.soll} Krafteinheit${k.soll === 1 ? "" : "en"}`} ${ganz ? "geplant" : "bisher geplant (der Rest der Woche steht noch nicht im Plan)"}.` +
       erhalt +
       frei +
       nachholen,
+  };
+}
+
+/**
+ * Die VEREINBARTE Qualitaets-Untergrenze ist unterschritten — oder null.
+ *
+ * Nur fuer eine Zahl aus einer Wochenregel ("zwei Qualitaetsreize pro Woche"): der
+ * Standardwert bleibt ein Hinweis (lib/planSanity.ts Check 6). Ohne diese Stufe
+ * hielte die Wochenregel die Zusage nur gegen die Obergrenzen-Warnung, nicht gegen
+ * ihr Fehlen: eine Woche mit einem statt zwei Reizen bliebe ein Hinweis, ohne
+ * Zweitversuch (Pruefer-Befund 11.11.2026). Nur in einer ausgeplanten Woche ohne
+ * Ausnahme — "weniger als vereinbart" ist eine Abwaegung, wie beim fehlenden Paar.
+ */
+export function qualitaetBefund(b: WochenBilanz): { woche: string; text: string } | null {
+  const q = b.qualitaet;
+  if (!q || !q.vereinbart || q.ausgenommen || !q.minBeurteilbar || q.ist >= q.min) return null;
+  return {
+    woche: b.montag,
+    text:
+      `Woche ab ${kurzDatum(b.montag)}: ${q.ist === 0 ? "keine" : q.ist} harte Einheit${q.ist === 1 ? "" : "en"} (Schwelle oder HIT) geplant — VEREINBART ${q.min === 1 ? "ist" : "sind"} ${q.min === q.max ? q.min : `${q.min} bis ${q.max}`} je Woche. ` +
+      `Das ist eine Abmachung mit dem Athleten (Wochenzahl im Skelett), keine Empfehlung: plane die fehlende Qualitaetseinheit mit dem noetigen Abstand ein, oder sag ihm, warum diese Woche davon abweicht.`,
   };
 }
 

@@ -133,3 +133,34 @@ test("Nachtlauf: der Ausbau behaelt Typ und Dauer der Vorschau — er schreibt d
   const s = lies("../lib/planRoll.ts");
   assert.match(s, /ausbauVorgabe\(workouts\.filter\(\(w\) => w\.date === tage\.ausbauen && w\.herkunft !== "standard"\)\)/);
 });
+
+test("Nachtlauf: eine unterschrittene VEREINBARTE Wochenzahl kostet genau dann einen zweiten Versuch, wenn ein Tag dieses Laufs in der Woche liegt", async () => {
+  // Fuer die Kraft gibt es das Netz, fuer "zwei Reize pro Woche" nicht: dort bleibt nur der Zweitversuch
+  // auf den eigenen Tagen. Liegt keiner der Tage in der Woche, kann er nichts beheben — dann waere es
+  // jede Nacht ein bezahlter Aufruf ohne Wirkung.
+  const roh = lies("../lib/planRoll.ts");
+  assert.match(
+    roh,
+    /\(\(b\.art === "kraft" \|\| b\.wochenregel === "qualitaet"\) &&\s+b\.stufe === "warnung" &&\s+b\.woche != null &&\s+ziele\.some\(\(d\) => d >= b\.woche! && d <= shiftIsoDate\(b\.woche!, 6\)\)\)/,
+  );
+  // Der Befund selbst: nur die Abmachung ist eine Warnung mit Woche, der Standardwert bleibt ein Hinweis.
+  const { pruefePlan } = await import("../lib/planSanity.ts");
+  const { wochen } = await import("./wochenHelfer.mjs");
+  const OHNE = { tage: 0, einheiten: 0, minutenProWoche: 0, laengsteEinheitMin: 0, gruppen: [], hardware: { radPowermeter: false, laufLeistung: false } };
+  const tag = (date, sessionTyp, title = "Grundlage") => ({ date, title, detail: "", durationMin: sessionTyp === "ruhe" ? 0 : 60, sessionTyp });
+  const plan = [
+    tag("2026-11-16", "ruhe", "Ruhetag"),
+    tag("2026-11-17", "schwelle", "Schwelle"),
+    tag("2026-11-18", "z1z2"),
+    tag("2026-11-19", "kraft", "Kraft"),
+    tag("2026-11-20", "z1z2"),
+    tag("2026-11-21", "z1z2", "Long Run"),
+    tag("2026-11-22", "ruhe", "Ruhetag"),
+  ];
+  const q = (qualitaet) =>
+    pruefePlan(plan, OHNE, { sport: "laufsport", level: "ambitioniert", wochen: wochen({ qualitaet }) }).filter((b) => b.art === "intensitaet");
+  const vereinbart = q({ min: 2, max: 2, vereinbart: true });
+  assert.equal(vereinbart.length, 1);
+  assert.deepEqual([vereinbart[0].stufe, vereinbart[0].woche, vereinbart[0].wochenregel], ["warnung", "2026-11-16", "qualitaet"]);
+  assert.ok(!q({ min: 2, max: 2 }).some((b) => b.stufe === "warnung" || b.wochenregel));
+});

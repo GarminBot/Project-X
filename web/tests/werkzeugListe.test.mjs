@@ -96,5 +96,7 @@ test("Reichweite der ungefragten Nachricht: eine einzelne Operation wird gepruef
 
   const nah = begrenzeProaktivePlanAenderung({ operations: { action: "set", date: MORGEN, title: "Lockerer Lauf", vereinbart: true } }, HEUTE);
   assert.equal(nah.input.operations.length, 1);
-  assert.equal(nah.input.operations[0].vereinbart, undefined, "auch die einzelne Operation wird nie gepinnt");
+  // Ausdruecklich false statt weggelassen (11.11.2026): 'move' und 'clear' pinnen ohne Angabe,
+  // weil dort sonst der Athlet die Aenderung gewollt hat — hier hat er nichts gesagt.
+  assert.equal(nah.input.operations[0].vereinbart, false, "auch die einzelne Operation wird nie gepinnt");
 });

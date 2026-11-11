@@ -64,7 +64,7 @@ import { renderTagesbloecke, type TagesblockAufgeloest, type TagesblockZeile } f
 import { nurNeue, renderWettkampfKandidaten, type GespeicherterKandidat } from "./engines/wettkampf";
 import { wochenSummen } from "./planNormalize";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
-import { decktTerminAb, istAktiv, renderGemeinsameTermine, terminTitel, type GemeinsamerTermin } from "./partnerTermine";
+import { aktiveTerminTage, decktTerminAb, istAktiv, renderGemeinsameTermine, terminTitel, type GemeinsamerTermin } from "./partnerTermine";
 import { kategorieAus } from "./partnerMatch";
 import { eigenCheckText, pruefeVerabredung } from "./partnerCheck";
 import { jetztText, todayIsoIn, todayIsoZurich, wochenMontag, zeitzoneOderZurich } from "./time";
@@ -76,7 +76,7 @@ import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
 import { renderSkelett, skelettAbgleich } from "./skeleton";
 import { kraftImWiedereinstieg, wiedereinstiegAus, WIEDEREINSTIEG_PAUSE_TAGE } from "./wiedereinstieg";
-import { reizBilanz } from "./reizBilanz";
+import { reizBilanz, type RundenZonen } from "./reizBilanz";
 import { pruefePlan, wochenBilanzenFuer } from "./planSanity";
 import { baueWochenKontext } from "./planPruefKontext";
 import { bilanzBlock } from "./wochenvertrag";
@@ -364,6 +364,9 @@ export function kappeAmSatzende(text: string): string {
 // messbar zurueckgehen — bewusst nicht kuerzer, sonst greift der Ausnahmefall
 // schon nach einem verlaengerten Wochenende.
 export const RETURN_TO_TRAINING_TAGE = WIEDEREINSTIEG_PAUSE_TAGE;
+
+/** Sportarten, deren Ausdauer das Laufen ist — nur dort sagt die Reiz-Bilanz "faellig" (lib/reizBilanz.ts). */
+const REIZ_HINWEIS_SPORTARTEN: ReadonlySet<string> = new Set(["laufsport", "triathlon", "hyrox"]);
 
 /**
  * Ab so vielen Tagen vor dem Wettkampf geht das volle Streckenprofil
@@ -1316,7 +1319,7 @@ export function planBefundeFluechtig(
    * und Lager (Taper, Lagerwoche) sowie ob heute Krankheitszeichen vorliegen.
    * Ohne sie gelten keine Ausnahmen — wie bisher im Chat.
    */
-  woche?: { races?: Race[]; krank?: boolean } | null,
+  woche?: { races?: Race[]; krank?: boolean; terminTage?: readonly string[] } | null,
 ): string {
   if (plan.length === 0) return "";
   const heute = todayIsoZurich();
@@ -1350,7 +1353,8 @@ export function planBefundeFluechtig(
       races: woche?.races ?? [],
       heute,
       aktivitaeten: einheiten,
-      krank: woche?.krank,
+      krank: woche?.krank ?? false,
+      terminTage: woche?.terminTage ?? [],
       kraftLage: kraft?.lage,
       alter: kraft?.alter ?? null,
     });
@@ -2059,6 +2063,14 @@ export function buildAthleteContext(params: {
    * Analyse, Gesundheitsalarm) — der Grund steht dann beim Aufrufer.
    */
   eigenePrognose: EigenePrognoseKontextDaten | null;
+  /**
+   * Die Zonen-Sekunden aller Laeufe der letzten 84 Tage fuer die Reiz-Bilanz
+   * (lib/reizBilanzLaden.ts ladeRundenZonen). undefined oder null heisst: in
+   * diesem Zug nicht geladen — dann steht im Block, dass er fehlt. Aus der
+   * Aktivitaetenliste allein wird NICHT gerechnet: sie traegt die Runden nur
+   * fuer die 20 neuesten Zeilen, und ein aelterer Intervall-Lauf zaehlte als locker.
+   */
+  rundenZonen?: ReadonlyMap<string, RundenZonen> | null;
   // Laesst die minutengenaue Jetzt-Zeile (und das Wetter) weg. Beides aendert
   // sich zwischen zwei Nachrichten und macht damit JEDEN Cache-Breakpoint
   // davor wertlos — Prompt-Caching ist ein Byte-Prefix-Vergleich. Die Chat-
@@ -2803,17 +2815,37 @@ export function buildAthleteContext(params: {
   // 10.11. einer Zahl des Athleten zu, statt nachzurechnen (Audit Erich, F2). Der
   // Block steht immer da — auch wenn nichts zu rechnen ist, mit dem Grund.
   const reizSchwellenpace = schwellen?.thresholdPaceMinPerKm ?? null;
-  const reiz = reizBilanz(
-    einheiten.map((e) => ({ date: e.date, type: e.type, durationMin: e.durationMin, avgPaceMinPerKm: e.avgPaceMinPerKm, runden: e.garminDetail?.runden ?? null })),
-    reizSchwellenpace,
-    today,
-    { masters: mastersRahmen({ alter: alterJahre, sport: profile.sport, level: profile.level, wochenstunden: profile.weeklyGoalHours }) != null },
-  );
+  const reiz =
+    params.rundenZonen == null
+      ? null
+      : reizBilanz(
+          einheiten.map((e) => ({
+            id: e.id,
+            date: e.date,
+            type: e.type,
+            durationMin: e.durationMin,
+            avgPaceMinPerKm: e.avgPaceMinPerKm,
+            runden: e.garminDetail?.runden ?? null,
+          })),
+          reizSchwellenpace,
+          today,
+          {
+            rundenZonen: params.rundenZonen,
+            masters: mastersRahmen({ alter: alterJahre, sport: profile.sport, level: profile.level, wochenstunden: profile.weeklyGoalHours }) != null,
+            // Der Hinweis "faellig" nur, wo die Ausdauer das Laufen IST: ein Radfahrer
+            // mit zwei lockeren Laeufen bekaeme sonst einen Planungsauftrag fuer eine
+            // Sportart, die nicht seine ist. Bei Fussball sind die Vereinstermine die
+            // Qualitaetsreize, bei Einsteigern gilt R-51 nicht.
+            hinweis: REIZ_HINWEIS_SPORTARTEN.has(profile.sport ?? "") && profile.level !== "einsteiger",
+          },
+        );
   const reizText =
     reiz?.text ??
-    (reizSchwellenpace
-      ? "Nicht gerechnet: in den letzten 84 Tagen gibt es keinen Lauf mit Tempo. Nenne keine Zahl zur Intensitaetsverteilung im Laufen."
-      : "Nicht gerechnet: es ist keine Schwellenpace hinterlegt, und ohne sie gibt es keine Zonen. Nenne keine Zahl zur Intensitaetsverteilung im Laufen — ein Feldtest oder ein Wert auf /analytics schliesst die Luecke.");
+    (params.rundenZonen == null
+      ? "In dieser Nachricht nicht gerechnet (die Runden sind hier nicht geladen). Nenne keine Zahl zur Intensitaetsverteilung im Laufen."
+      : reizSchwellenpace
+        ? "Nicht gerechnet: in den letzten 84 Tagen gibt es keinen Lauf mit Tempo. Nenne keine Zahl zur Intensitaetsverteilung im Laufen."
+        : "Nicht gerechnet: es ist keine Schwellenpace hinterlegt, und ohne sie gibt es keine Zonen. Nenne keine Zahl zur Intensitaetsverteilung im Laufen — ein Feldtest oder ein Wert auf /analytics schliesst die Luecke.");
 
   // R-83 / 1.3: der Masters-Rahmen (ab ~45, Ausdauersportarten). Den Stand
   // des VO2max-Reizes kennt nur die Planung — sie gibt die vergangenen
@@ -2969,7 +3001,12 @@ export function buildAthleteContext(params: {
         profile,
         { sport: profile.sport, lage: kraftLage, alter: alterJahre },
         // Taper, Lagerwoche und Krankheit machen eine Woche zur Ausnahme (lib/planPruefKontext.ts).
-        { races: races.map((r) => ({ ...r, priority: r.priority as "A" | "B" | "C" })) as Race[], krank: krankheit.lage !== "keine" },
+        {
+          races: races.map((r) => ({ ...r, priority: r.priority as "A" | "B" | "C" })) as Race[],
+          krank: krankheit.lage !== "keine",
+          // Verabredungen und Clublaeufe: derselbe Stand wie im Termin-Block weiter unten.
+          terminTage: aktiveTerminTage(gemeinsameTermine ?? [...plan, ...(roughPlan ?? [])].flatMap(gemListe)),
+        },
       );
   }
 

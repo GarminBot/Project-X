@@ -24,9 +24,9 @@
 // greift nicht, wenn die Woche eine Ausnahme hat (Krankheit, Lager) oder der
 // Athlet "keine Kraft" vereinbart hat (SkelettWochenregel mit min 0).
 
-import { getActivities, getAthleteProfile, getHealthMetrics, getPlannedWorkouts, getRaces, setPlannedWorkout } from "./repo";
+import { getActivities, getAthleteProfile, getHealthMetrics, getPlannedWorkouts, getPlannedWorkoutsByDate, getRaces, setPlannedWorkout } from "./repo";
 import { ladeGemeinsameTermine } from "./partnerRepo";
-import { istAktiv, type GemeinsamerTermin } from "./partnerTermine";
+import { aktiveTerminTage, type GemeinsamerTermin } from "./partnerTermine";
 import { krankheitAus } from "./krankheit";
 import { baueWochenKontext } from "./planPruefKontext";
 import { wochenBilanzenFuer, type PruefbarerTag } from "./planSanity";
@@ -35,6 +35,7 @@ import { LAST_ZEILEN } from "./trainingLoad";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 import { kraftBefund, kraftNetzInhalt, kraftNetzTag, type NetzKandidat } from "./wochenvertrag";
 import type { NormalisierbarerTag } from "./planNormalize";
+import type { Wiedereinstieg } from "./wiedereinstieg";
 
 type Geladen = Awaited<ReturnType<typeof ladeNetzKontext>>;
 
@@ -86,10 +87,7 @@ function inhaltFuer(g: Geladen, phase: string | null | undefined) {
   });
 }
 
-/** Tage mit einem anstehenden Termin mit anderen Menschen — dort greift das Netz nicht. */
-export const terminTageAus = (termine: readonly GemeinsamerTermin[]): string[] => [
-  ...new Set(termine.filter(istAktiv).map((t) => t.datum)),
-];
+
 
 /**
  * Neuaufbau: das Netz auf die fertige, normalisierte Zeilenliste anwenden, BEVOR
@@ -106,7 +104,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
   vergangen: Parameters<typeof alsPruefbar>[0][],
   /** Die gemeinsamen Termine im Fenster, wie der Neuaufbau sie fuer die Normalisierung geladen hat. */
   termine: readonly GemeinsamerTermin[] = [],
-): Promise<{ zeilen: T[]; eingetragen: string[] }> {
+): Promise<{ zeilen: T[]; eingetragen: string[]; wiedereinstieg: Wiedereinstieg | null }> {
   try {
     const g = await ladeNetzKontext(userId, heute);
     const pruef = baueWochenKontext({
@@ -116,7 +114,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
       vergangen: vergangen.filter((w) => w.date < heute).map((w) => ({ ...w, detail: w.detail ?? "" })),
       aktivitaeten: g.activities,
       krank: g.krank,
-      terminTage: terminTageAus(termine),
+      terminTage: aktiveTerminTage(termine),
     });
     const bilanzen = wochenBilanzenFuer(
       normalisiert.map((w) => alsPruefbar({ ...w, pinned: w.id != null })),
@@ -134,10 +132,12 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
       zeilen = ersetzeZeile(zeilen, kand, inhalt);
       eingetragen.push(`${kand.datum} (${kand.modus})`);
     }
-    return { zeilen, eingetragen };
+    // Der gerechnete Wiedereinstieg geht mit zurueck: der Neuaufbau prueft damit das
+    // Phasen-Label, ohne die Aktivitaeten ein zweites Mal zu laden.
+    return { zeilen, eingetragen, wiedereinstieg: pruef.wiedereinstieg };
   } catch (err) {
     console.error(`Wochenvertrag-Netz (Neuaufbau) ${userId}:`, err);
-    return { zeilen: normalisiert, eingetragen: [] };
+    return { zeilen: normalisiert, eingetragen: [], wiedereinstieg: null };
   }
 }
 
@@ -178,9 +178,15 @@ async function ladeBilanzen(userId: string, heute: string) {
     vergangen: rows.filter((w) => w.date < heute).map((w) => ({ ...w, detail: w.detail ?? "" })),
     aktivitaeten: g.activities,
     krank: g.krank,
-    terminTage: terminTageAus(termine),
+    terminTage: aktiveTerminTage(termine),
   });
-  const bilanzen = wochenBilanzenFuer(rows.filter((w) => w.date >= heute).map(alsPruefbar), pruef.kontext);
+  // EIN PLATZHALTER AUS DEM STANDARDPLAN IST KEINE PLANUNG (wie in lib/planRoll.ts und
+  // lib/planRollTage.ts): der Nachtlauf plant diese Tage noch. Zaehlten sie mit, galt
+  // eine Woche voller Saatzeilen als "ausgeplant", und das Netz ueberschrieb einen
+  // Platzhalter — die Zeile hiess danach "coach" und war fuer den Planlauf kein freier
+  // Tag mehr. Eine Saat-Kraft galt umgekehrt als erfuellt (Pruefer-Befund 11.11.2026).
+  const geplant = rows.filter((w) => w.date >= heute && w.herkunft !== "standard");
+  const bilanzen = wochenBilanzenFuer(geplant.map(alsPruefbar), pruef.kontext);
   return { g, rows, pruef, bilanzen };
 }
 
@@ -210,15 +216,31 @@ export async function kraftLueckenInWochen(userId: string, heute: string, daten:
  * Eintrag fuer das Protokoll zurueck.
  */
 export async function ergaenzeKraftNetz(userId: string, heute: string): Promise<string[]> {
-  const { g, rows, pruef, bilanzen } = await ladeBilanzen(userId, heute);
+  const { g, pruef, bilanzen } = await ladeBilanzen(userId, heute);
   const inhalt = inhaltFuer(g, pruef.kontext.kraftphase);
   const hinweise: string[] = [];
   for (const b of bilanzen) {
     if (b.sonntag < heute || !b.vollstaendig) continue;
     const kand = kraftNetzTag(b);
     if (!kand) continue;
+    // DER STAND VON EBEN KANN UEBERHOLT SEIN: zwischen dem Lesen oben und diesem
+    // Schreiben kann ein Neuaufbau oder eine Aenderung im Chat den Tag umgebaut haben.
+    // setPlannedWorkout mit "ganztags" schriebe dann die erste Zeile eines neuen Paars
+    // um — eine Einheit des Athleten waere still ueberschrieben. Passt der Tag nicht
+    // mehr zum Kandidaten, setzt das Netz diese Nacht aus (Pruefer-Befund 11.11.2026).
+    const jetzt = await getPlannedWorkoutsByDate(userId, kand.datum);
+    const unveraendert =
+      kand.modus === "leer"
+        ? jetzt.every((w) => !w.pinned && w.herkunft === "standard")
+        : kand.modus === "ruhetag"
+          ? jetzt.length > 0 && jetzt.every((w) => !w.pinned && (w.sessionTyp === "ruhe" || !w.sessionTyp))
+          : jetzt.length === 1 && !jetzt[0].pinned && jetzt[0].sessionTyp === "z1z2" && jetzt[0].title === kand.ersetzt?.title;
+    if (!unveraendert) {
+      hinweise.push(`${kand.datum}: Kraft-Netz ausgesetzt — der Tag hat sich waehrend des Laufs geaendert.`);
+      continue;
+    }
     if (kand.modus === "ersetzt") {
-      const alt = rows.find((w) => w.date === kand.datum && !w.pinned && w.sessionTyp === "z1z2");
+      const alt = jetzt[0];
       // Eine lockere Einheit, die schon auf der Uhr liegt, wird dort vorher entfernt —
       // setPlannedWorkout setzt nur die Zeile zurueck (dieselbe Reihenfolge wie im
       // Edit-Werkzeug). Dynamisch geladen: planEditTool haengt an der Werkzeug-Kette.

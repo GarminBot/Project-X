@@ -399,6 +399,15 @@ export function istAktiv(t: GemeinsamerTermin): boolean {
   return t.status !== "abgesagt" && t.eingetragen;
 }
 
+/**
+ * Die Tage mit einem ANSTEHENDEN gemeinsamen Termin — fuer den Wochenvertrag
+ * (lib/planPruefKontext.ts terminTage): dort ersetzt das Kraft-Netz nichts und legt
+ * nichts daneben. Eine Fassung fuer /plan, Chat, Neuaufbau, Nachtlauf und Netz.
+ */
+export const aktiveTerminTage = (termine: readonly GemeinsamerTermin[]): string[] => [
+  ...new Set(termine.filter(istAktiv).map((t) => t.datum)),
+];
+
 /** Session-Typ (lib/gating.ts) fuer die eigene Einheit an einem gemeinsamen Termin. */
 export function sessionTypFuer(typ: GemeinsamTyp): "z1z2" | "hit" | "kraft" {
   return typ === "hart" ? "hit" : typ === "kraft" ? "kraft" : "z1z2";

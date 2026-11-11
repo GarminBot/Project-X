@@ -74,18 +74,29 @@ const ZAHL = "(\\d{1,2}|zwei|drei|vier|fuenf|sechs|sieben|acht|neun|zehn|elf|zwo
 const SPANNE = ZAHL + "(?:\\s*(?:-|–|bis)\\s*" + ZAHL + ")?";
 const EINHEIT = "(tagen?|wochen?|monaten?)";
 /**
- * Bewusst eng: nur ausdrueckliche Dauern AB JETZT. "alle 2-3 Wochen" ist ein
- * Rhythmus, "seit 3 Wochen" und "vor 2 Wochen" sind Vergangenheit, "in 12 Wochen"
- * ist ein Termin — keines davon sagt, wie lange die Aussage gilt.
+ * Bewusst eng: nur die ausdrueckliche Dauer AB JETZT ("die naechsten 8 Wochen").
+ * "alle 2-3 Wochen" ist ein Rhythmus, "seit 3 Wochen" und "vor 2 Wochen" sind
+ * Vergangenheit, "in 12 Wochen" ist ein Termin — keines davon sagt, wie lange die
+ * Aussage gilt.
+ *
+ * "N Wochen lang" stand hier auch und ist wieder draussen (Pruefer-Befund
+ * 11.11.2026): es beschreibt genauso Vergangenes ("2024 hatte ich 6 Wochen lang
+ * einen Ermuedungsbruch") und Gewohnheiten ("3 Wochen lang aufbauen, 1 Woche
+ * entlasten") — beides lief damit von selbst ab.
  */
-const DAUER_MUSTER = [
-  new RegExp("\\b(?:naechsten?|kommenden?|folgenden?)\\s+" + SPANNE + "\\s+" + EINHEIT + "\\b"),
-  new RegExp("\\b" + SPANNE + "\\s+" + EINHEIT + "\\s+lang\\b"),
-];
+const DAUER_MUSTER = [new RegExp("\\b(?:naechsten?|kommenden?|folgenden?)\\s+" + SPANNE + "\\s+" + EINHEIT + "\\b")];
+
+/**
+ * Eine REGEL, keine einmalige Dauer: "nach jedem Wettkampf die naechsten 3 Tage nur
+ * locker" gilt nach jedem Wettkampf wieder. Steht so ein Wort im Eintrag, nennt er
+ * keine eigene Dauer.
+ */
+const GEWOHNHEIT = /\b(?:jede[mnrs]?|immer|jeweils|grundsaetzlich|generell|stets|nach einem|nach einer)\b/;
 
 /** Die Dauer in Tagen, die ein Eintrag selbst nennt — oder null. Bei einer Spanne die laengere. */
 export function eigeneDauerTage(inhalt: string): number | null {
   const n = normalisiere(inhalt);
+  if (GEWOHNHEIT.test(n)) return null;
   let tage: number | null = null;
   for (const muster of DAUER_MUSTER) {
     const m = muster.exec(n);
@@ -98,12 +109,29 @@ export function eigeneDauerTage(inhalt: string): number | null {
   return tage;
 }
 
-/** Zustandsnotizen: "Infekt noch aktiv (Stand 26.09.)", "Wadenkontusion Tag 2 (23.09.)". */
-const ZUSTAND = [/\bnoch aktiv\b/, /\btag \d{1,2}\b/];
+/**
+ * Zustandsnotizen: "Infekt noch aktiv (Stand 26.09.)", "Wadenkontusion Tag 2 (23.09.)".
+ *
+ * "Tag N" nur als Zaehlung eines Verlaufs — nicht "jeden Tag 2-3 Liter" oder "pro Tag
+ * 3 Mahlzeiten" (Pruefer-Befund 11.11.2026). Und die Regel verlangt zusaetzlich ein
+ * Kalenderdatum im Text (siehe pruefeEpisodisch): "spielt noch aktiv im Verein" ist
+ * keine Momentaufnahme.
+ */
+const ZUSTAND = [/\bnoch aktiv\b/, /(?<!\b(?:jeden|pro|je|am|einen|ein|den|dem) )\btag \d{1,2}\b(?!\s*(?:-|–|bis|x|mal)\b)/];
 
 const PHASENWORT = /\bwiedereinst(?:ieg|eiger)/;
-/** "Wiedereinstieg abgeschlossen" ist eine Tatsache ueber die Vergangenheit, kein laufender Zustand. */
-const PHASE_VORBEI = /\b(?:abgeschlossen|beendet|vorbei)\b|\bkein(?:en)? wiedereinstieg\b|\bnicht mehr im wiedereinstieg\b/;
+/**
+ * "Wiedereinstieg abgeschlossen" ist eine Tatsache ueber die Vergangenheit, kein
+ * laufender Zustand — "noch nicht abgeschlossen" dagegen schon.
+ */
+const PHASE_VORBEI =
+  /(?<!\bnicht )\b(?:abgeschlossen|beendet|vorbei)\b|\bkein(?:en)? wiedereinstieg\b|\bnicht mehr im wiedereinstieg\b/;
+/**
+ * Kein laufender Zustand, sondern eine Bedingung oder ein Vorhaben: "Wiedereinstieg
+ * ins Fussballtraining erst nach Arztfreigabe (Kreuzband)". So ein Eintrag darf nicht
+ * nach sechs Wochen verschwinden, solange die Freigabe aussteht.
+ */
+const PHASE_BEDINGT = /\b(?:erst nach|erst wenn|sobald|freigabe|operation|reha)\b/;
 
 /**
  * Relative Zeitangaben. Nur in "chat"-Eintraegen ausgewertet.
@@ -263,14 +291,49 @@ export function pruefeEpisodisch(
   // Ende, damit "6 Wochen lang kein Laufen" vom Arzt nicht von selbst verfaellt.
   const nieUeberZeit = quelle === "arzt" || quelle === "testwerte-vorschlag";
 
+  // ── C. Ein Wiedereinstieg im Gedaechtnis ─────────────────────────────────
+  //
+  // Der Zustand wird aus den Trainingstagen gerechnet und endet nach sechs
+  // Wochen (lib/wiedereinstieg.ts). Eine Notiz darueber, die der Coach oder der
+  // Chat geschrieben hat, darf ihn nicht ueberleben — bei Erich begruendeten
+  // Eintraege vom August im November noch den Plan. Was der Athlet selbst
+  // hinterlegt hat (manual, pdf), bleibt: dort steht oft seine Geschichte dabei.
+  //
+  // Diese Regel steht VOR der Daueraussage: ueber den Wiedereinstieg entscheidet
+  // die Rechnung, auch wenn die Notiz "ab sofort" sagt. Sie greift nicht, wenn die
+  // Notiz ihn als abgeschlossen nennt, an eine Bedingung knuepft ("erst nach
+  // Arztfreigabe") oder ein Datum in der Zukunft nennt ("ab 15.01.") — das sind
+  // eine Tatsache, eine Auflage und ein Vorhaben, kein laufender Zustand.
+  const wiedereinstiegAbgelaufen = ((): Episodisch | null => {
+    if (nieUeberZeit || !(quelle === "chat" || quelle === "coach-memo")) return null;
+    if (!PHASENWORT.test(n) || PHASE_VORBEI.test(n) || PHASE_BEDINGT.test(n)) return null;
+    if (findeDaten(n, erstellt).some((d) => d > jetzt)) return null;
+    const ende = erstellt.getTime() + WIEDEREINSTIEG_WOCHEN * 7 * TAG_MS;
+    if (ende >= jetzt) return null;
+    const tage = Math.round((jetzt - erstellt.getTime()) / TAG_MS);
+    return {
+      abgelaufen: true,
+      grund: `spricht von einem Wiedereinstieg, ${tage} Tage alt — er dauert hoechstens ${WIEDEREINSTIEG_WOCHEN} Wochen und wird aus den Trainingstagen gerechnet`,
+    };
+  })();
+  if (wiedereinstiegAbgelaufen) return wiedereinstiegAbgelaufen;
+
+  // Eine ausdrueckliche Daueraussage ("ab sofort nach jedem Wettkampf 3 Tage nur
+  // locker", "kein Alkohol mehr, Tag 1") gewinnt gegen A und B — sonst liefe eine
+  // dauerhafte Abmachung ueber eine Zahl ab, die nur in ihr vorkommt.
+  const dauerhaft = istDaueraussage(inhalt);
+
   // ── A. Der Eintrag nennt selbst, wie lange er gilt ───────────────────────
   //
   // "Naechste 8 Wochen 2:2" ist nach acht Wochen vorbei — auch als coach-memo.
   // Innerhalb der Dauer gilt er, selbst wenn ein genanntes Datum schon vergangen
   // ist ("ab 18.08. die naechsten 8 Wochen"): die Dauer ist die genauere Angabe.
-  const dauer = nieUeberZeit ? null : eigeneDauerTage(inhalt);
+  // Sie laeuft ab dem genannten Beginn, wenn der in der Zukunft liegt ("ab 15.12.
+  // die naechsten 8 Wochen"), sonst ab dem Tag des Eintrags.
+  const dauer = nieUeberZeit || dauerhaft ? null : eigeneDauerTage(inhalt);
   if (dauer != null) {
-    const ende = erstellt.getTime() + dauer * TAG_MS;
+    const beginn = Math.max(erstellt.getTime(), ...findeDaten(n, erstellt).filter((d) => d > erstellt.getTime()));
+    const ende = beginn + dauer * TAG_MS;
     if (ende < grenze) {
       const tage = Math.round((jetzt - ende) / TAG_MS);
       return { abgelaufen: true, grund: `nennt selbst eine Dauer von ${dauer} Tagen — seit ${tage} Tagen vorbei` };
@@ -280,36 +343,23 @@ export function pruefeEpisodisch(
 
   // ── B. Zustandsnotiz des Coachs ("noch aktiv", "Tag 2") ──────────────────
   //
-  // Sie beschreibt einen Moment. Massgeblich ist das juengste genannte Datum,
-  // sonst der Tag des Eintrags; nach ${ZUSTAND_VERFALL_TAGE} Tagen ohne neue Notiz gilt sie
-  // nicht mehr als Stand. Nur coach-memo: alles andere mit einem vergangenen
-  // Datum laeuft ohnehin ueber Regel 1 ab.
-  if (quelle === "coach-memo" && ZUSTAND.some((r) => r.test(n))) {
-    const daten = findeDaten(n, erstellt).filter((d) => d <= jetzt);
-    const stand = daten.length > 0 ? Math.max(...daten) : erstellt.getTime();
+  // Sie beschreibt einen Moment; 14 Tage nach ihrem Stand gilt sie nicht mehr als
+  // solcher. Nur coach-memo: alles andere mit einem vergangenen Datum laeuft
+  // ohnehin ueber Regel 1 ab.
+  //
+  // Nur mit einem Kalenderdatum im Text: das ist das Zeichen der Momentaufnahme
+  // ("Stand 26.09.", "Tag 2 (23.09.)"). Ohne Datum ist "noch aktiv" oft ein
+  // Dauerfakt ("spielt noch aktiv im Verein"). Der Stand ist nie aelter als der
+  // Eintrag selbst — "Wade Tag 4; Kontrolle am 20.10. war unauffaellig", heute
+  // geschrieben, galt sonst sofort als abgelaufen.
+  const zustandsDaten = findeDaten(n, erstellt);
+  if (!dauerhaft && quelle === "coach-memo" && zustandsDaten.length > 0 && ZUSTAND.some((r) => r.test(n))) {
+    const stand = Math.max(erstellt.getTime(), ...zustandsDaten.filter((d) => d <= jetzt));
     if (stand < jetzt - ZUSTAND_VERFALL_TAGE * TAG_MS) {
       const tage = Math.round((jetzt - stand) / TAG_MS);
       return { abgelaufen: true, grund: `Zustandsnotiz, Stand vor ${tage} Tagen` };
     }
     return { abgelaufen: false, grund: null };
-  }
-
-  // ── C. Ein Wiedereinstieg im Gedaechtnis ─────────────────────────────────
-  //
-  // Der Zustand wird aus den Trainingstagen gerechnet und endet nach sechs
-  // Wochen (lib/wiedereinstieg.ts). Eine Notiz darueber, die der Coach oder der
-  // Chat geschrieben hat, darf ihn nicht ueberleben — bei Erich begruendeten
-  // Eintraege vom August im November noch den Plan. Was der Athlet selbst
-  // hinterlegt hat (manual, pdf), bleibt: dort steht oft seine Geschichte dabei.
-  if ((quelle === "chat" || quelle === "coach-memo") && PHASENWORT.test(n) && !PHASE_VORBEI.test(n)) {
-    const ende = erstellt.getTime() + WIEDEREINSTIEG_WOCHEN * 7 * TAG_MS;
-    if (ende < jetzt) {
-      const tage = Math.round((jetzt - erstellt.getTime()) / TAG_MS);
-      return {
-        abgelaufen: true,
-        grund: `spricht von einem Wiedereinstieg, ${tage} Tage alt — er dauert hoechstens ${WIEDEREINSTIEG_WOCHEN} Wochen und wird aus den Trainingstagen gerechnet`,
-      };
-    }
   }
 
   // ── 0. Bewusst gemerkte Fakten verfallen NIE ueber ein Datum ─────────────

@@ -54,3 +54,33 @@ test("die Eingabe bleibt unveraendert", () => {
     console.warn = still;
   }
 });
+
+test("kein Paar mit einem Ruhetag und keines, wo ein Doppeltag ausgeschlossen ist — dort gewinnt wie frueher die erste Zeile", () => {
+  const still = console.warn;
+  console.warn = () => {};
+  try {
+    // "Ruhetag" neben einer Einheit ist ein Widerspruch des Modells. Als Paar bliebe "morgens Ruhetag,
+    // abends Matchli" stehen: die Normalisierung raeumt einen Ruhetag nur weg, wenn ALLE Zeilen Ruhe sind.
+    const ruhe = entdoppelt([{ ...z("2026-11-17", "Ruhetag", null), sessionTyp: "ruhe" }, { ...z("2026-11-17", "Matchli", null), sessionTyp: "fix" }]);
+    assert.deepEqual(ruhe.map((w) => [w.title, w.slot]), [["Ruhetag", null]]);
+    const ohneTyp = entdoppelt([z("2026-11-17", "Lockerer Lauf", "am"), z("2026-11-17", "Ruhetag", "am")]);
+    assert.deepEqual(ohneTyp.map((w) => w.title), ["Lockerer Lauf"]);
+
+    // "Hoechstens eine Einheit" am Dienstag, oder ein Einsteiger: aus dem Entdoppeln darf kein Verstoss entstehen.
+    const verboten = entdoppelt([z("2026-11-17", "Lauf", "am"), z("2026-11-17", "Kraft", "am"), z("2026-11-18", "Lauf", "am"), z("2026-11-18", "Kraft", "am")], (date) => date !== "2026-11-17");
+    assert.deepEqual(verboten.map((w) => [w.date, w.title, w.slot]), [
+      ["2026-11-17", "Lauf", "am"],
+      ["2026-11-18", "Lauf", "am"],
+      ["2026-11-18", "Kraft", "pm"],
+    ]);
+  } finally {
+    console.warn = still;
+  }
+});
+
+test("verdrahtet: beide Aufrufer geben die Paar-Regel aus Skelett und Level mit", async () => {
+  const { readFileSync } = await import("node:fs");
+  const s = readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8");
+  assert.match(s, /level !== "einsteiger" && !hatAusschluss\(skelett, weekdayShortZurich\(date\), "doppel"\)/);
+  assert.equal((s.match(/entdoppelt\([^;]*?paarErlaubtAm\(/g) ?? []).length, 2, "Zaehlung des Vorschlags und Schreiben");
+});
