@@ -212,7 +212,7 @@ async function lauf() {
         return;
       }
 
-      let profile = await getAthleteProfile(userId);
+      const profile = await getAthleteProfile(userId);
       const sicht = await ladePlanSicht(userId, profile);
       const { customCoverageUntil } = sicht;
       // R-61: die Einheitendichte der laufenden Woche entscheidet, ob ein
@@ -252,9 +252,9 @@ async function lauf() {
         aktivitaeten: acts,
       });
       if (pflege.text) console.log(`[plan-review] ${userId}: ${pflege.text}`);
-      if (pflege.geaendert) profile = await getAthleteProfile(userId);
+      const planProfil = pflege.geaendert ? await getAthleteProfile(userId) : profile;
       const need = planRefreshNeed(
-        profile,
+        planProfil,
         customCoverageUntil,
         todayIsoZurich(),
         overload.level,

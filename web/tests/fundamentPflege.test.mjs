@@ -177,7 +177,8 @@ test("der Planlauf pflegt die Phase VOR der Planung — und liest das Profil dan
   const planAn = route.indexOf("const need = planRefreshNeed(");
   assert.ok(pflegeAn > 0 && planAn > pflegeAn, "die Pflege steht vor planRefreshNeed");
   assert.match(route, /belastungsWarnung: overload\.level === "reduzieren",/);
-  assert.match(route, /if \(pflege\.geaendert\) profile = await getAthleteProfile\(userId\);/);
+  assert.match(route, /const planProfil = pflege\.geaendert \? await getAthleteProfile\(userId\) : profile;/);
+  assert.match(route, /const need = planRefreshNeed\(\s*planProfil,/);
 });
 
 // ── Die Planpflege gegen die lokale Datenbank ─────────────────────────────────

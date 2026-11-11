@@ -3922,7 +3922,7 @@ ${
   // R-84 (4.2): die Session-Varianten Rad/Lauf, je Datum gerechnet — derselbe
   // Grund wie bei R-52 fuer "nur bei der Planung". Masters bekommen fuer die
   // VO2max-Einheit die zwei Formen, die als ihr Pflichtreiz zaehlen (R-83).
-  compact ? "" : sessionVariantenBlock({ heute: today, level: zyklusLevel, masters: mastersBlock != null, radZuerst, ohneVo2max: fundament.steuerung.ohneUeberSchwelle })
+  compact ? "" : sessionVariantenBlock({ heute: today, level: zyklusLevel, masters: mastersBlock != null, ohneVo2max: fundament.steuerung.ohneUeberSchwelle, radZuerst })
 }
 
 ${(() => {
