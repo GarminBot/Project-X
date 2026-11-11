@@ -68,7 +68,9 @@ test("die echten Dokumente laufen ohne Rest durch: kein Absatz beginnt mit | ode
   for (const datei of ["docs/TRAININGSWISSENSCHAFT.md", "docs/TRAININGSWISSENSCHAFT-ATHLETINNEN.md"]) {
     const text = readFileSync(new URL(`../${datei}`, import.meta.url), "utf8");
     const bloecke = parseMarkdown(text.replace(/^## .*$/gm, ""));
-    const absaetze = bloecke.filter((b) => b.art === "p").map((b) => nurText(b.inhalt));
+    // Ein Absatz, der FETT beginnt ("**1. Rennserien-Mikrozyklus:** …", 16.4.11), ist
+    // gewollt ein Absatz mit Zwischentitel, keine verschluckte Liste.
+    const absaetze = bloecke.filter((b) => b.art === "p" && b.inhalt[0]?.art !== "fett").map((b) => nurText(b.inhalt));
     const rest = absaetze.filter((t) => /^(\||###|- |\d+\. )/.test(t));
     assert.deepEqual(rest, [], `${datei}: ${rest.slice(0, 3).join(" // ")}`);
     assert.ok(bloecke.some((b) => b.art === "tabelle"), `${datei}: keine Tabelle erkannt`);

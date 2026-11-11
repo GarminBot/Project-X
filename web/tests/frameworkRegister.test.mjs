@@ -211,6 +211,48 @@ test("die Gelaende-Nummern R-69 bis R-71 behalten ihre Bedeutung (Update vom 24.
   assert.ok(quellen.includes("(stützt 1.3/R-83)") && quellen.includes("4.2/R-84"), "die neuen Quellen verweisen nicht auf R-83/R-84");
 });
 
+test("Update vom 11.11.2026: 11.4, 16.4.11, 1.1, 1.3 und 4.2 stehen im Dokument (R-85, R-86)", () => {
+  const register = frameworkSection(0)?.inhalt ?? "";
+  const zeile = (id) => zeilenVon(register).find((z) => z.startsWith(`| ${id} |`)) ?? "";
+  // Seine R-72 und R-73 tragen hier Gelaende-Regeln (Abstieg, Taper vor Bergrennen) —
+  // die neuen Regeln heissen R-85 und R-86. Eine vergebene Nummer aendert nie ihre Bedeutung.
+  assert.match(zeile("R-72"), /Abfahrt/, "R-72 ist die Gelaende-Spitze bergab");
+  assert.match(zeile("R-73"), /Rennen/, "R-73 bleibt die Gelaende-Regel vor dem Rennen");
+  assert.match(zeile("R-85"), /Rennserie/, "R-85 ist der Rennserien-Mikrozyklus");
+  assert.match(zeile("R-86"), /Exit-Kriterien/, "R-86 ist die Fundamentphase mit Ende");
+  assert.match(zeile("R-86"), /12 Wochen ohne einen Z4\/Z5-Reiz/, "R-86 traegt den Waechter");
+  assert.match(zeile("R-39"), /4 Wochen bei schneller Progression/, "R-39 traegt die adaptive Testkadenz");
+  assert.match(zeile("R-83"), /phasenabhängig/, "R-83 traegt den VO2max-Entwicklungsblock");
+  assert.match(zeile("R-83"), /Proteinempfehlungen fix am oberen Ende/, "R-83 traegt Punkt 4 (Protein)");
+  assert.match(zeile("R-83"), /gilt ausserhalb der Blockwoche, Auslegung in 1\.3/, "der lokale Zusatz zu R-83 Punkt 2 bleibt");
+
+  const eins = frameworkSection(1)?.inhalt ?? "";
+  const vier = frameworkSection(4)?.inhalt ?? "";
+  const elf = frameworkSection(11)?.inhalt ?? "";
+  const sechzehn = frameworkSection(16)?.inhalt ?? "";
+  const quellen = frameworkSection(18)?.inhalt ?? "";
+  assert.ok(eins.includes("**Messhinweis (verhindert Fehlinterpretation von Zonen-Reports):**"), "1.1 ohne Messhinweis");
+  assert.ok(eins.includes("**Vier konkrete Anpassungen (Engine-Regel R-83):**"), "1.3 hat nicht vier Punkte");
+  assert.ok(eins.includes("4. **Protein ans obere Ende (anabole Resistenz):**"), "1.3 Punkt 4 fehlt");
+  assert.ok(eins.includes("**Auslegung im Repo (Entscheid vom 24.10.2026):**"), "die lokale Auslegung in 1.3 ist weg");
+  assert.ok(vier.includes("4. **Mindestdosis pro Qualitätsreiz"), "4.2 Punkt 4 fehlt");
+  assert.ok(elf.includes("### 11.4 Langer Wiedereinstieg & Einsteiger"), "11.4 fehlt");
+  assert.ok(elf.includes("**Fundament-Fallen-Guard (R-86):**"), "11.4 nennt den Waechter nicht als R-86");
+  assert.ok(sechzehn.includes("### 16.4.11 Elite-Praxisprofil MX/SX"), "16.4.11 fehlt");
+  // Im uebernommenen Text stehen nur die Repo-Nummern.
+  const elfVier = elf.slice(elf.indexOf("### 11.4"));
+  const serie = sechzehn.slice(sechzehn.indexOf("### 16.4.11"), sechzehn.indexOf("### 16.5 "));
+  assert.ok(elfVier.length > 500 && serie.length > 500, "Abschnitte nicht gefunden");
+  assert.ok(!/R-7[0-3]\b/.test(elfVier), "11.4 nennt seine Nummern statt R-83/R-86");
+  assert.ok(!/R-(69|7[0-3])\b/.test(serie), "16.4.11 nennt seine Nummern statt R-82/R-83");
+  // Die neuen Quellen, und der Hinweis zu Mujika & Padilla (am Abstract geprueft).
+  for (const q of ["Moore, D.R. et al. (2015", "Breen, L. & Phillips, S.M. (2011", "Hickson, R.C. et al. (1981/1982/1985", "Mujika, I. & Padilla, S. (2000", "Racer X (2018). Open Mic: Gareth Swanepoel"]) {
+    assert.ok(quellen.includes(q), `Quelle fehlt: ${q}`);
+  }
+  assert.ok(quellen.includes("11.4/R-86") && !quellen.includes("11.4/R-73"), "die Quelle zu 11.4 verweist nicht auf R-86");
+  assert.ok(quellen.includes("Quellenhinweis 11.11.2026"), "der Hinweis zu Mujika & Padilla fehlt");
+});
+
 test("der Planer bekommt Abschnitt 19 ohne dessen Quellenliste — und sonst das ganze Dokument", () => {
   const voll = fullFrameworkDoc();
   const planung = frameworkDocFuerPlanung();
