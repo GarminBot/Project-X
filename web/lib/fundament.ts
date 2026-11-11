@@ -862,7 +862,8 @@ export function fundamentHinweise(a: {
       out.push({
         art: "warnung",
         dringend: true,
-        text: `Für deine Fundamentphase ist ein Entscheid fällig: beenden, oder mit einem Grund verlängern? Sag es dem Coach im Chat. Ohne Antwort endet sie am ${wochentagLang(shiftIsoDate(e.seit, ENTSCHEID_FRIST_TAGE))}.`,
+        // Das Datum endet mit seinem Punkt ("Sonntag, 22.11.") — er schliesst auch den Satz.
+        text: `Für deine Fundamentphase ist ein Entscheid fällig: beenden, oder mit einem Grund verlängern? Sag es dem Coach im Chat. Ohne Antwort endet sie am ${wochentagLang(shiftIsoDate(e.seit, ENTSCHEID_FRIST_TAGE))}`,
       });
     }
   }

@@ -156,6 +156,9 @@ test("/plan zeigt, was die Planpflege gespeichert hat: die laufende Phase, den f
   const hn = fundamentHinweise({ steuerung: sn, eintrag: neuling, waechterGemeldet: false });
   assert.deepEqual(hn.map((x) => [x.art, x.dringend]), [["info", false], ["warnung", true]]);
   assert.match(hn[1].text, /Für deine Fundamentphase ist ein Entscheid fällig: beenden, oder mit einem Grund verlängern\? Sag es dem Coach im Chat\. Ohne Antwort endet sie am /);
+  // Das Datum traegt seinen Punkt, der Satz keinen zweiten (Sichtpruefung 11.11.2026: "22.11..").
+  assert.equal(hn[1].text.endsWith(`endet sie am ${["Sonntag", "Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag"][new Date(`${shiftIsoDate(vor(3), 14)}T12:00:00Z`).getUTCDay()]}, ${Number(shiftIsoDate(vor(3), 14).slice(8, 10))}.${Number(shiftIsoDate(vor(3), 14).slice(5, 7))}.`), true, hn[1].text);
+  for (const x of fundamentHinweise({ steuerung: sn, eintrag: neuling, waechterGemeldet: true })) assert.doesNotMatch(x.text, /\.\./, x.text);
   // Eine Verlaengerung nach dem Entscheid nimmt ihn weg.
   const verlaengert = { ...neuling, verlaengerungen: [{ am: vor(1), bis: shiftIsoDate(HEUTE, 30), grund: "laeuft planmaessig" }] };
   assert.equal(fundamentHinweise({ steuerung: sn, eintrag: verlaengert, waechterGemeldet: false }).length, 1);
