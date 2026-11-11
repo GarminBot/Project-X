@@ -4,14 +4,26 @@
 // Alter kippt nicht die Verteilung, sondern zwei andere Stellgroessen."
 // Erstens verfaellt die VO2max ab ~40 schneller als die Schwellenleistung —
 // Intensitaet ist das Gegenmittel. Zweitens verlangsamt sich die Erholung,
-// v. a. nach intensiver Belastung. Daraus drei Anpassungen:
+// v. a. nach intensiver Belastung. Daraus vier Anpassungen:
 //
-//   1. VO2max-Erhalt als Pflicht-Rotation: mind. alle 2-3 Wochen ein echter
-//      VO2max-Reiz (Ueber-Schwellen-Format aus 1.2 oder eine VO2max-Variante
-//      aus 4.2). Nicht mehr Intensitaet, sondern Intensitaet nie verlieren.
+//   1. VO2max phasenabhaengig (Update vom 11.11.2026):
+//      - ERHALT (Standard): mind. alle 1-2 Wochen ein echter VO2max-Reiz —
+//        hoechstens 14 Tage Abstand, und nur mit Dosis (12 Min ueber der
+//        Schwelle, 4.2 Punkt 4; lib/reiz.ts). Vorher "alle 2-3 Wochen".
+//      - ENTWICKLUNGSBLOCK (wenn VO2max der Limiter ist): 3-6 Wochen, in denen
+//        die harten Tage VO2max-Formate sind, die Schwelle nur auf Erhalt. Er
+//        ist eine Wochenregel der Art "vo2max" im Skelett (Ende Pflicht): der
+//        Coach schlaegt ihn vor, wenn die Daten ihn anzeigen (fallender
+//        VO2max-Trend 5.13, Vorbereitungsphase 10.1), der Athlet stimmt zu,
+//        das Werkzeug prueft Dauer und Grund; gezaehlt wird im Wochenvertrag.
+//        Ein Limiter-Befund fuer Ausdauer wird nicht gerechnet (es gibt nur
+//        den MX-Limiter und die Renn-Diagnostik) — dort entscheidet der Coach.
 //   2. Harte Tage mindestens 72 h auseinander, hoechstens 1-2 pro Woche.
 //   3. Blockwoche ab ~50 J. oder unter 8 h: 3 Qualitaetseinheiten mit vollen
 //      Erholungsabstaenden oder das verteilte Modell. Heuristik.
+//   4. Protein fix am oberen Ende (anabole Resistenz): 0.4 g/kg nach der
+//      Einheit, 2.0 g/kg am Tag, auf 3-4 Mahlzeiten verteilt — in
+//      lib/nutritionRules.ts und lib/essplanGrundlage.ts, mit `masters`.
 //
 // ── DER WIDERSPRUCH IN DER BLOCKWOCHE, UND WIE ER ENTSCHIEDEN IST ───────────
 // Punkt 2 (hoechstens 2 harte Tage) und Punkt 3 (3 Qualitaetseinheiten, fuer
@@ -31,7 +43,10 @@
 // IMPORTFREI bis auf Typen und die Zyklus-Rechnung: die Regel muss ohne
 // Datenbank pruefbar sein.
 
+import type { SkelettWochenregel } from "@/db/schema";
 import type { Level, Sport } from "./framework";
+import { MINDESTDOSIS_MIN } from "./reiz";
+import type { SaisonPhase } from "./saison";
 import { istBlockwoche } from "./zyklus";
 
 /** 1.3: "Masters-Modifier (>= ~45 Jahre)". */
@@ -64,8 +79,14 @@ export const BLOCK_QUALITAET_MAX = 3;
  */
 export const BLOCK_VERTEILT_ABSTAND_TAGE = 2;
 
-/** 1.3 Punkt 1: "mind. alle 2-3 Wochen ein echter VO2max-Reiz" — die obere Grenze. */
-export const VO2MAX_SPAETESTENS_TAGE = 21;
+/**
+ * 1.3 Punkt 1, Erhaltungsmodus (Update vom 11.11.2026): "mind. alle 1-2 Wochen ein
+ * echter VO2max-Reiz" — die obere Grenze. Vorher "alle 2-3 Wochen" (21).
+ */
+export const VO2MAX_SPAETESTENS_TAGE = 14;
+
+/** 1.3 Punkt 1, Entwicklungsblock: "3-6 Wochen". */
+export const ENTWICKLUNG_WOCHEN = { min: 3, max: 6 } as const;
 
 /** Fuer welche Sportarten R-83 gilt (Ausdauersteuerung) — siehe Kopf. */
 export const R83_SPORTARTEN: ReadonlySet<Sport> = new Set<Sport>([
@@ -131,6 +152,8 @@ export type PlanZeileKurz = {
   sessionTyp?: string | null;
   /** planned_workouts.outcome — "ausgefallen" zaehlt nicht als Reiz. */
   outcome?: string | null;
+  /** Echte Arbeitszeit im Zielband (lib/reiz.ts) — fuer die Dosis. */
+  arbeitMin?: number | null;
 };
 
 /**
@@ -150,6 +173,18 @@ export function istVo2maxReiz(z: Pick<PlanZeileKurz, "title" | "detail" | "sessi
   if (z.sessionTyp === "hit") return true;
   if (z.sessionTyp && z.sessionTyp !== "schwelle") return false;
   return VO2MAX_TEXT.test(`${z.title} ${z.detail ?? ""}`);
+}
+
+/**
+ * Ein VO2max-Reiz MIT Dosis (4.2 Punkt 4): ab 12 Minuten ueber der Schwelle. Darunter
+ * "faerbt" das Format die Einheit, zaehlt aber weder fuer den Erhalt noch fuer den
+ * Entwicklungsblock — eine Serie 13x30/15 (7 Min) ist kein Reiz. Ohne Zahl (Zeilen
+ * von vor dem 11.11.2026) zaehlt die Zeile wie bisher. Eine Regel fuer den Stand,
+ * die Pruefung (Check 10) und den Wochenvertrag.
+ */
+export function vo2maxReizMitDosis(z: Pick<PlanZeileKurz, "title" | "detail" | "sessionTyp" | "arbeitMin">): boolean {
+  if (!istVo2maxReiz(z)) return false;
+  return !(typeof z.arbeitMin === "number" && z.arbeitMin < MINDESTDOSIS_MIN.vo2max);
 }
 
 export type Vo2maxStand = {
@@ -172,13 +207,13 @@ const tageZwischen = (von: string, bis: string) =>
 /**
  * Wann war der letzte VO2max-Reiz?
  *
- * Aus den VERGANGENEN Planzeilen — sie werden 21 Tage aufbewahrt
- * (lib/plan.ts, ADHERENCE_DAYS + 7), genau das Fenster der Regel. Eine Zeile
- * mit `outcome: "ausgefallen"` war kein Reiz.
+ * Aus den VERGANGENEN Planzeilen — sie werden mindestens 21 Tage aufbewahrt
+ * (lib/plan.ts, PLAN_RUECKBLICK_TAGE), mehr als das Fenster der Regel. Eine
+ * Zeile mit `outcome: "ausgefallen"` war kein Reiz, eine unter der Dosis auch nicht.
  */
 export function vo2maxStand(zeilen: readonly PlanZeileKurz[], heute: string): Vo2maxStand {
   const vergangen = zeilen.filter((z) => z.date < heute && z.outcome !== "ausgefallen");
-  const reize = vergangen.filter(istVo2maxReiz).map((z) => z.date).sort();
+  const reize = vergangen.filter(vo2maxReizMitDosis).map((z) => z.date).sort();
   const letzter = reize.length > 0 ? reize[reize.length - 1] : null;
   let tageSeit: number | null = null;
   if (letzter) {
@@ -189,9 +224,53 @@ export function vo2maxStand(zeilen: readonly PlanZeileKurz[], heute: string): Vo
     if (aeltester && tageZwischen(aeltester, heute) >= 14) tageSeit = tageZwischen(aeltester, heute);
   }
   // Faellig heisst: ohne Reiz in den naechsten 7 Tagen waere die Luecke
-  // groesser als 3 Wochen.
+  // groesser als zwei Wochen.
   const faellig = tageSeit != null && tageSeit + 7 > VO2MAX_SPAETESTENS_TAGE;
   return { letzter, tageSeit, faellig };
+}
+
+// ── Der Entwicklungsblock (1.3 Punkt 1) ────────────────────────────────────
+
+export type Vo2maxBlock = { bis: string; min: number; max: number; grund: string | null };
+
+/**
+ * Der laufende Entwicklungsblock — die Wochenregel der Art "vo2max", solange ihr
+ * Ende nicht vorbei ist. Ohne Ende ist sie keiner (das Werkzeug setzt immer eines).
+ * Ob er fuer diesen Athleten gilt (Masters, VO2max-Pflicht), entscheidet der Aufrufer
+ * ueber mastersRahmen — der Pruef-Kontext laesst ihn sonst fallen.
+ */
+export function vo2maxBlockAus(regeln: readonly SkelettWochenregel[] | null | undefined, heute: string): Vo2maxBlock | null {
+  const r = [...(regeln ?? [])].reverse().find((x) => x.typ === "vo2max" && typeof x.bis === "string" && x.bis >= heute);
+  if (!r || !r.bis) return null;
+  const min = Math.max(1, Math.round(r.min ?? 1));
+  return { bis: r.bis, min, max: Math.max(min, Math.round(r.max ?? HARTE_TAGE_MAX)), grund: r.grund?.trim() || null };
+}
+
+const SAISON_VORBEREITUNG: Partial<Record<SaisonPhase, string>> = {
+  "vorbereitung-allgemein": "allgemein",
+  "vorbereitung-spezifisch": "spezifisch",
+};
+
+/**
+ * Was in den Daten fuer einen Entwicklungsblock spricht ("wenn VO2max der Limiter
+ * ist — z. B. fallender VO2max-Trend (5.13), Limiter-Befund oder Vorbereitungsphase").
+ * Nur Gerechnetes: der Trend der Geraete-VO2max (lib/execution.ts vo2Trend) und die
+ * Saisonphase (lib/saison.ts). Ob VO2max wirklich der Limiter ist, entscheidet der
+ * Coach mit dem Athleten — hier steht nur, was die Daten zeigen.
+ */
+export function entwicklungsAnzeichen(a: {
+  vo2Trend: { richtung: "steigend" | "fallend" | "stabil"; pct: number } | null;
+  /** "Laufen" oder "Rad" — welche Geraete-VO2max der Trend ist. */
+  vo2Sport: string | null;
+  saisonPhase: SaisonPhase | null | undefined;
+}): string[] {
+  const out: string[] = [];
+  if (a.vo2Trend?.richtung === "fallend") {
+    out.push(`Garmins VO2max${a.vo2Sport ? ` (${a.vo2Sport})` : ""} faellt: ${a.vo2Trend.pct.toFixed(1)} % in den letzten Wochen (5.13)`);
+  }
+  const vorbereitung = a.saisonPhase ? SAISON_VORBEREITUNG[a.saisonPhase] : undefined;
+  if (vorbereitung) out.push(`Vorbereitungsphase (${vorbereitung}) — die Zeit fuer einen Entwicklungsblock`);
+  return out;
 }
 
 /**
@@ -199,22 +278,45 @@ export function vo2maxStand(zeilen: readonly PlanZeileKurz[], heute: string): Vo
  *
  * Kurz, weil er in jeden Kontext geht. Der Stand des VO2max-Reizes steht nur
  * da, wo der Aufrufer die vergangenen Planzeilen kennt (die Planung) — im
- * Chat fehlt er, statt zu raten.
+ * Chat fehlt er, statt zu raten. Die Anzeichen fuer einen Entwicklungsblock nur
+ * im Chat (dort schlaegt der Coach ihn vor); der laufende Block ueberall.
  */
-export function mastersSatz(r: MastersRahmen, stand?: Vo2maxStand | null): string {
+export function mastersSatz(
+  r: MastersRahmen,
+  stand?: Vo2maxStand | null,
+  extra: { block?: Vo2maxBlock | null; anzeichen?: readonly string[] } = {},
+): string {
   const teile: string[] = [
     `Masters (R-83, 1.3, ${r.alter} J.): die Verteilung bleibt (R-51), das Alter aendert zwei andere Stellgroessen.`,
   ];
   if (r.vo2maxPflicht) {
-    let s =
-      "VO2max nie verlieren: mind. alle 2-3 Wochen ein echter VO2max-Reiz (Ueber-Schwellen-Format aus der Rotation oder VO2max-Einheit als Ronnestad-Kurzintervalle bzw. Bossi-Variation) — nicht mehr Intensitaet, aber nie monatelang nur Sub-Schwelle.";
-    if (stand?.letzter) {
-      s += ` Letzter laut Plan: ${stand.letzter} (vor ${stand.tageSeit} Tagen).`;
-    } else if (stand?.tageSeit != null) {
-      s += ` In den letzten ${stand.tageSeit} Tagen stand keiner im Plan.`;
+    const b = extra.block;
+    if (b) {
+      const zahl = b.min === b.max ? `genau ${b.min}` : `${b.min} bis ${b.max}`;
+      teile.push(
+        `VO2max-ENTWICKLUNGSBLOCK bis ${b.bis}${b.grund ? ` (${b.grund})` : ""}: in jeder Woche sind die harten Tage VO2max-Formate ` +
+          `(Varianten rotierend, je mind. ${MINDESTDOSIS_MIN.vo2max} Min ueber der Schwelle), ${zahl} je Woche — die Schwelle laeuft nur auf Erhalt. ` +
+          `Der Deckel von ${HARTE_TAGE_MAX} harten Tagen und die 72 h Abstand bleiben. Danach wieder der Erhalt.`,
+      );
+    } else {
+      let s =
+        `VO2max-Erhalt: mindestens alle 1-2 Wochen (hoechstens ${VO2MAX_SPAETESTENS_TAGE} Tage Abstand) ein echter VO2max-Reiz mit Dosis ` +
+        `(mind. ${MINDESTDOSIS_MIN.vo2max} Min ueber der Schwelle) — Ueber-Schwellen-Format aus der Rotation, Ronnestad-Kurzintervalle oder Bossi-Variation; ` +
+        `nicht mehr Intensitaet, aber nie monatelang nur Sub-Schwelle.`;
+      if (stand?.letzter) {
+        s += ` Letzter laut Plan: ${stand.letzter} (vor ${stand.tageSeit} Tagen).`;
+      } else if (stand?.tageSeit != null) {
+        s += ` In den letzten ${stand.tageSeit} Tagen stand keiner im Plan.`;
+      }
+      if (stand?.faellig) s += " DIESE WOCHE FAELLIG — plane einen ein.";
+      if (extra.anzeichen && extra.anzeichen.length > 0) {
+        s +=
+          ` Ein ENTWICKLUNGSBLOCK ist angezeigt (${extra.anzeichen.join("; ")}): ${ENTWICKLUNG_WOCHEN.min}-${ENTWICKLUNG_WOCHEN.max} Wochen, ` +
+          `in denen die harten Tage VO2max-Formate sind und die Schwelle nur auf Erhalt laeuft. Schlag ihn dem Athleten vor — zustimmen muss er. ` +
+          `Setzen ueber update_athlete_settings: wochenregeln {typ:'vo2max', min:1, max:2, bis:<in 3-6 Wochen>, grund}.`;
+      }
+      teile.push(s);
     }
-    if (stand?.faellig) s += " DIESE WOCHE FAELLIG — plane einen ein.";
-    teile.push(s);
   }
   teile.push(
     `Harte Tage mindestens 72 h auseinander, ${r.mitBlockwoche ? "ausserhalb der Blockwoche " : ""}hoechstens ${HARTE_TAGE_MAX} pro Woche — die Erholung verlangsamt sich mit dem Alter.`,

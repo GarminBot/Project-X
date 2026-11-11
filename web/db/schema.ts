@@ -1090,9 +1090,12 @@ export type SkelettAusfall = {
  * Ohne Regel gelten die Standardwerte je Sportart, Level und Zyklus; eine Regel
  * ersetzt sie. "bis" befristet sie (bis und mit diesem Tag) — "diese Woche keine
  * Kraft" vergisst sich damit von selbst.
+ *
+ * "vo2max" ist der Entwicklungsblock fuer Masters (R-83 Punkt 1, lib/masters.ts):
+ * je Woche min..max VO2max-Formate mit Dosis, IMMER mit "bis" (3-6 Wochen).
  */
 export type SkelettWochenregel = {
-  typ: "kraft" | "qualitaet";
+  typ: "kraft" | "qualitaet" | "vo2max";
   min?: number;
   max?: number;
   /** Gilt bis und mit diesem Tag (ISO). Ohne Angabe dauerhaft. */

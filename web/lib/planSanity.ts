@@ -52,11 +52,11 @@ import {
   HARTE_TAGE_MAX,
   VO2MAX_SPAETESTENS_TAGE,
   blockwocheAm,
-  istVo2maxReiz,
+  vo2maxReizMitDosis,
   type MastersPruefKontext,
 } from "./masters";
 import { wochenSeit } from "./zyklus";
-import { qualitaetBefund, istKraftZeile, kraftBefund, wochenBilanzen, type SollFuerWoche, type WochenBilanz, type WochenZeile } from "./wochenvertrag";
+import { qualitaetBefund, istKraftZeile, kraftBefund, vo2maxBefund, wochenBilanzen, type SollFuerWoche, type WochenBilanz, type WochenZeile } from "./wochenvertrag";
 
 /** "Mo 16.11." — fuer die Texte an den Athleten. */
 const kurzDatumSanity = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
@@ -92,7 +92,7 @@ export type Befund = {
   woche?: string;
   behebbar?: string[];
   /** Der Befund kommt aus einer vereinbarten Wochenzahl (Skelett, wochenregeln). */
-  wochenregel?: "qualitaet";
+  wochenregel?: "qualitaet" | "vo2max";
   /** Derselbe Befund in den Worten des Athleten (Umlaute, keine Regelnummern) — fuer /plan. */
   athletenText?: string;
 };
@@ -371,6 +371,7 @@ export function pruefePlan(
   befunde.push(...pruefeKontinuitaet(plan, ctx));
   befunde.push(...pruefeSprache(plan, ctx));
   befunde.push(...pruefeQualitaetsreize(plan, ctx, bilanzen));
+  befunde.push(...pruefeVo2maxBlock(ctx, bilanzen));
   befunde.push(...pruefeKraft(plan, ctx, bilanzen));
   befunde.push(...pruefePlyo(plan, ctx));
   befunde.push(...pruefeHyroxDichte(plan, ctx));
@@ -808,6 +809,33 @@ function pruefeFundament(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
     }));
 }
 
+/**
+ * Der VEREINBARTE VO2max-Entwicklungsblock (R-83, Wochenregel "vo2max"): eine
+ * ausgeplante Woche ohne VO2max-Format mit Dosis ist eine Warnung — eine Abmachung
+ * wie die vereinbarte Qualitaetszahl, deshalb mit Zweitversuch im Neuaufbau und im
+ * Nachtlauf. Gezaehlt im Wochenvertrag (lib/wochenvertrag.ts vo2maxBefund), hier nur
+ * gemeldet. Ausnahmen (Deload, Taper, Wettkampf, Krankheit) lassen den Block ruhen.
+ */
+function pruefeVo2maxBlock(ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[] {
+  const heute = ctx.wochen?.heute ?? "";
+  const befunde: Befund[] = [];
+  for (const b of bilanzen) {
+    if (b.sonntag < heute) continue;
+    const block = vo2maxBefund(b);
+    if (!block) continue;
+    befunde.push({
+      datum: b.montag,
+      woche: b.montag,
+      art: "intensitaet",
+      stufe: "warnung",
+      wochenregel: "vo2max",
+      text: block.text,
+      athletenText: block.athletenText,
+    });
+  }
+  return befunde;
+}
+
 function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[] {
   const heute = ctx.wochen?.heute ?? "";
   const befunde: Befund[] = [];
@@ -1029,8 +1057,10 @@ const plusTage = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:0
  *     mindestens 48 h auseinander — die kuerzere Haelfte des verteilten
  *     Modells ("1 Qualitaetsreiz alle 2-3 Tage"), das der Abschnitt erlaubt;
  *     in der Blockwoche der 45-49-Jaehrigen mit >= 8 h gilt nichts davon;
- *   - mind. alle 2-3 Wochen ein echter VO2max-Reiz (nur wo die vergangenen
- *     Planzeilen bekannt sind, und nicht fuer Einsteiger).
+ *   - mind. alle 1-2 Wochen ein echter VO2max-Reiz mit Dosis (Update vom
+ *     11.11.2026; nur wo die vergangenen Planzeilen bekannt sind, nicht fuer
+ *     Einsteiger und nicht waehrend eines Entwicklungsblocks — den zaehlt der
+ *     Wochenvertrag, pruefeVo2maxBlock).
  *
  * Geprueft werden die ersten sieben Tage des Fensters plus die Vorwoche fuer
  * den ersten Abstand — dieselbe Wahl wie bei Check 6, aus denselben Gruenden.
@@ -1104,10 +1134,15 @@ function pruefeMasters(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
     });
   }
 
-  // ── VO2max-Pflicht ──
+  // ── VO2max-Pflicht (Erhalt) ──
+  // Laeuft ein Entwicklungsblock, zaehlt ihn der Wochenvertrag je Woche als Abmachung
+  // (pruefeVo2maxBlock) — der Erhaltungshinweis sagte dasselbe ein zweites Mal.
+  const startMontag = wochenMontag(start);
+  const imBlock = ctx.wochen?.soll(startMontag, plusTage(startMontag, 6)).vo2max != null;
   const v = m.vo2max;
-  if (m.rahmen.vo2maxPflicht && v?.tageSeit != null) {
-    const geplant = plan.filter((t) => t.date >= start && t.date <= ende && istVo2maxReiz(t)).map((t) => t.date).sort()[0];
+  if (m.rahmen.vo2maxPflicht && v?.tageSeit != null && !imBlock) {
+    // Nur mit Dosis (12 Min ueber der Schwelle): eine Serie 30/15 "faerbt" nur.
+    const geplant = plan.filter((t) => t.date >= start && t.date <= ende && vo2maxReizMitDosis(t)).map((t) => t.date).sort()[0];
     const luecke = geplant ? v.tageSeit + tageZwischen(start, geplant) : v.tageSeit + 7;
     if (luecke > VO2MAX_SPAETESTENS_TAGE) {
       befunde.push({
@@ -1116,7 +1151,7 @@ function pruefeMasters(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
         stufe: "hinweis",
         text:
           `${v.letzter ? `Letzter VO2max-Reiz am ${v.letzter}` : `Seit ${v.tageSeit} Tagen kein VO2max-Reiz im Plan`}` +
-          `${geplant ? `, der naechste erst am ${geplant}` : ", und auch diese Woche keiner"} — ab 45 gehoert mind. alle 2-3 Wochen einer hinein ` +
+          `${geplant ? `, der naechste erst am ${geplant}` : ", und auch diese Woche keiner"} — ab 45 gehoert mind. alle 1-2 Wochen einer hinein, mit mind. 12 Min ueber der Schwelle ` +
           `(Ueber-Schwellen-Format, Ronnestad-Kurzintervalle oder Bossi-Variation): VO2max verfaellt im Alter schneller als die Schwelle (R-83, 1.3).`,
       });
     }

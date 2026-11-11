@@ -72,7 +72,10 @@ import {
   upsertConnection,
   getLatestGarminSnapshot,
   getVerbundeneApps,
+  getVo2maxVerlauf,
 } from "./repo";
+import { mastersRahmenAusProfil } from "./masters";
+import type { Level, Sport } from "./framework";
 import type { CoachTurnLog } from "@/db/schema";
 import { todayIsoIn, todayIsoZurich, todayRangeZurich } from "./time";
 import { wiedereinstiegAus } from "./wiedereinstieg";
@@ -309,6 +312,17 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   const reizDaten = await ladeReizDaten(userId, profile.performanceSettings, todayIsoZurich());
   // Die Kriterien der Fundamentphase: die bewerteten Planeinheiten der letzten vier Wochen.
   const fundamentEinhaltung = await getFundamentEinhaltung(userId, activities);
+  // Masters (R-83): die Geraete-VO2max der letzten 60 Tage — Anzeichen fuer einen
+  // Entwicklungsblock, den der Coach im Chat vorschlaegt. Nur fuer Masters geladen;
+  // scheitert die Abfrage, fehlt nur das Trend-Anzeichen.
+  const vo2maxVerlauf = mastersRahmenAusProfil({
+    birthYear: profile.birthYear,
+    sport: profile.sport as Sport,
+    level: profile.level as Level,
+    weeklyGoalHours: profile.weeklyGoalHours,
+  })
+    ? await getVo2maxVerlauf(userId, 60, todayIsoZurich()).catch(() => [])
+    : null;
   const routing = await routeFuerAthlet(userId, images.length > 0 ? "vision" : "chat", entscheid.budget, {
     fremdErlaubt: true,
     // Siehe app/api/coach/route.ts: im Kennenlernen alle Werkzeuge laden.
@@ -385,7 +399,7 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
   // den das Modell tatsaechlich gelesen hat — nicht die Bausteine, aus denen
   // er entstanden ist. Das waere eine Behauptung darueber.
   const planTageImKontext = plan.length + (roughPlan?.length ?? 0);
-  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
+  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: userText, ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster, fluechtigOut: ernaehrungOut, essplan });
   const chatMessages: Anthropic.MessageParam[] = [
     {
       role: "user",

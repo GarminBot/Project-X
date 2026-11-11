@@ -25,13 +25,14 @@ import {
   renderEfOhneTrend,
   renderEfTrend,
   stagniertTrotzAdhaerenz,
+  vo2Trend,
 } from "./execution";
 import { pruefeEisen } from "./eisen";
 import { renderEinheitUrteil, renderRunden, renderZonenZeile } from "./garminActivityDetail";
 import { istBlockwoche, lagerLage, rampUrteil, testLage, wochenSeit, zyklusLage } from "./zyklus";
 import { istSprintPivotSport, kraftphase, type KraftLage } from "./kraftphase";
 import { plyoBlock, plyoLage, plyoRahmen } from "./plyometrie";
-import { mastersRahmen, vo2maxStand } from "./masters";
+import { entwicklungsAnzeichen, mastersRahmen, vo2maxBlockAus, vo2maxStand } from "./masters";
 import { hasStrengthSlot } from "./framework";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
@@ -74,7 +75,7 @@ import { dauerText } from "./zeitformat";
 import { sichtbareSchwellen } from "./thresholds";
 import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
-import { renderSkelett, skelettAbgleich } from "./skeleton";
+import { normalisiereSkelett, renderSkelett, skelettAbgleich } from "./skeleton";
 import { kraftImWiedereinstieg, wiedereinstiegAus, WIEDEREINSTIEG_PAUSE_TAGE } from "./wiedereinstieg";
 import { reizBilanz } from "./reizBilanz";
 import { reizVerlauf } from "./reiz";
@@ -1996,7 +1997,7 @@ export function buildAthleteContext(params: {
    * Plyometrie-Stufe abgelesen wird. Nur die Plan-Erstellung gibt sie mit —
    * im Chat entscheidet niemand ueber Bodenkontakte, dort entfaellt der Block.
    */
-  vergangenePlanzeilen?: { date: string; title: string; detail?: string | null; sessionTyp?: string | null; outcome?: string | null }[];
+  vergangenePlanzeilen?: { date: string; title: string; detail?: string | null; sessionTyp?: string | null; outcome?: string | null; arbeitMin?: number | null }[];
   compact?: boolean;
   /**
    * Wie tief die DATEN gerendert werden — unabhaengig von `compact`.
@@ -2092,6 +2093,14 @@ export function buildAthleteContext(params: {
    * die Pruefung ("in diesem Zug nicht geladen"), sie entscheidet nichts.
    */
   fundamentEinhaltung?: EinhaltungsTag[] | null;
+  /**
+   * Die Geraete-VO2max der letzten 60 Tage (lib/repo.ts getVo2maxVerlauf, neueste
+   * zuerst) — fuer die Anzeichen eines VO2max-Entwicklungsblocks bei Masters (R-83).
+   * NUR die Chat-Wege laden ihn: dort schlaegt der Coach den Block vor und setzt ihn
+   * mit dem Athleten. Fehlt er (Planung, Morgengruss), nennt der Masters-Satz keine
+   * Anzeichen — auch die Saisonphase nicht.
+   */
+  vo2maxVerlauf?: { date: string; lauf: number | null; rad: number | null }[] | null;
   // Laesst die minutengenaue Jetzt-Zeile (und das Wetter) weg. Beides aendert
   // sich zwischen zwei Nachrichten und macht damit JEDEN Cache-Breakpoint
   // davor wertlos — Prompt-Caching ist ein Byte-Prefix-Vergleich. Die Chat-
@@ -2919,7 +2928,19 @@ export function buildAthleteContext(params: {
     });
     if (!rahmen) return null;
     const vergangen = params.vergangenePlanzeilen ?? [];
-    return { rahmen, stand: vergangen.length > 0 ? vo2maxStand(vergangen, today) : null };
+    // Der laufende VO2max-Entwicklungsblock (Wochenregel "vo2max", 1.3 Punkt 1) — nur mit
+    // VO2max-Pflicht; waehrend der Fundamentphase ist sie aus (zyklusLevel), wie im
+    // Pruef-Kontext (lib/planPruefKontext.ts).
+    const block = rahmen.vo2maxPflicht ? vo2maxBlockAus(normalisiereSkelett(profile.trainingSkeleton)?.wochenregeln, today) : null;
+    // Die Anzeichen fuer einen Block: nur im Chat (dort laedt der Zug den VO2max-Verlauf,
+    // und dort schlaegt der Coach den Block vor) und nur, wenn keiner laeuft.
+    const anzeichen = (() => {
+      if (!rahmen.vo2maxPflicht || block || params.vo2maxVerlauf === undefined) return [];
+      const rad = hauptSportBucket(profile.sport, profile.secondarySports) === "ride";
+      const reihe = (params.vo2maxVerlauf ?? []).map((v) => (rad ? v.rad : v.lauf));
+      return entwicklungsAnzeichen({ vo2Trend: vo2Trend(reihe), vo2Sport: rad ? "Rad" : "Laufen", saisonPhase: saison?.phase ?? null });
+    })();
+    return { rahmen, stand: vergangen.length > 0 ? vo2maxStand(vergangen, today) : null, block, anzeichen };
   })();
   // ── EIGENER ANKER, NICHT DER TAPER-ANKER ────────────────────────────────
   //
@@ -3021,6 +3042,8 @@ export function buildAthleteContext(params: {
     proteinZielG: profile.nutritionTargets?.day?.protein ?? profile.nutritionTargets?.protein ?? null,
     kohlenhydratZielG: profile.nutritionTargets?.day?.carbs ?? profile.nutritionTargets?.carbs ?? null,
     gewichtKg: healthDays.find((h) => h.weightKg != null)?.weightKg ?? null,
+    // R-83 Punkt 4: ab 45 in einer Ausdauersportart Protein fix am oberen Ende.
+    masters: mastersBlock != null,
     naechsterWettkampf:
       naechsterWettkampf && tageBisWettkampf != null
         ? { name: naechsterWettkampf.name, tageHin: tageBisWettkampf, priority: naechsterWettkampf.priority }

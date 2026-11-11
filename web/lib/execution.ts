@@ -755,11 +755,28 @@ export function autonomBefundNachEinheit(p: {
 export const VO2_TREND_PCT = 3;
 
 /**
- * Vergleicht die beiden Trends.
+ * Der Trend der Geraete-VO2max — EINE Rechnung fuer den Pruefhinweis hier und fuer
+ * den Masters-Block (R-83, Anzeichen fuer einen Entwicklungsblock, lib/masters.ts).
  *
  * `vo2Reihe` ist absteigend nach Datum erwartet (neueste zuerst), so wie die
- * Schnappschuesse aus der Datenbank kommen. Weniger als sechs Werte ergeben
- * keinen Trend — Garmin schreibt den Wert nur wenige Male pro Woche fort.
+ * Schnappschuesse aus der Datenbank kommen: die juengere Haelfte gegen die aeltere,
+ * ab VO2_TREND_PCT Prozent ein Trend. Weniger als sechs Werte ergeben keinen —
+ * Garmin schreibt den Wert nur wenige Male pro Woche fort.
+ */
+export function vo2Trend(vo2Reihe: readonly (number | null | undefined)[]): { richtung: "steigend" | "fallend" | "stabil"; pct: number } | null {
+  const werte = vo2Reihe.filter((v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0);
+  if (werte.length < 6) return null;
+  const mitte = Math.floor(werte.length / 2);
+  const m = (xs: number[]) => xs.reduce((s, v) => s + v, 0) / xs.length;
+  const jung = m(werte.slice(0, mitte));
+  const alt = m(werte.slice(mitte));
+  if (alt <= 0) return null;
+  const pct = ((jung - alt) / alt) * 100;
+  return { richtung: pct > VO2_TREND_PCT ? "steigend" : pct < -VO2_TREND_PCT ? "fallend" : "stabil", pct };
+}
+
+/**
+ * Vergleicht die beiden Trends (Reihe wie bei vo2Trend: neueste zuerst).
  */
 export function vo2VsEfDivergenz(
   vo2Reihe: (number | null | undefined)[],
@@ -767,17 +784,10 @@ export function vo2VsEfDivergenz(
   sportLabel = "",
 ): string | null {
   if (!ef || ef.richtung === "stabil") return null;
-  const werte = vo2Reihe.filter((v): v is number => typeof v === "number" && Number.isFinite(v) && v > 0);
-  if (werte.length < 6) return null;
-
-  // Neueste zuerst: die erste Haelfte ist die juengere.
-  const mitte = Math.floor(werte.length / 2);
-  const m = (xs: number[]) => xs.reduce((s, v) => s + v, 0) / xs.length;
-  const jung = m(werte.slice(0, mitte));
-  const alt = m(werte.slice(mitte));
-  if (alt <= 0) return null;
-  const pct = ((jung - alt) / alt) * 100;
-  const vo2Richtung = pct > VO2_TREND_PCT ? "steigend" : pct < -VO2_TREND_PCT ? "fallend" : "stabil";
+  const t = vo2Trend(vo2Reihe);
+  if (!t) return null;
+  const pct = t.pct;
+  const vo2Richtung = t.richtung;
   if (vo2Richtung === "stabil" || vo2Richtung === ef.richtung) return null;
 
   return (

@@ -282,7 +282,12 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
             : null,
       ausnahmen: ausnahmen.filter((x) => x.von <= sonntag && x.bis >= montag),
     };
-    return wendeRegelnAn(basis, skelett?.wochenregeln, montag, sonntag);
+    const mitRegeln = wendeRegelnAn(basis, skelett?.wochenregeln, montag, sonntag);
+    // Der VO2max-Entwicklungsblock (R-83) gilt nur fuer Masters mit VO2max-Pflicht — also
+    // nicht unter 45, nicht fuer MX/Fussball, nicht fuer Einsteiger und nicht waehrend der
+    // Fundamentphase (dort zaehlt `level` als Einsteiger, und der Wiedereinstieg kennt
+    // nichts ueber der Schwelle). Eine gespeicherte Regel ohne diese Lage ruht.
+    return rahmen?.vo2maxPflicht && !fundament.ohneUeberSchwelle ? mitRegeln : { ...mitRegeln, vo2max: null };
   };
 
   // Ein Tag, den das Skelett fuer Ruhe oder einen festen Termin vorsieht, nimmt keine Kraft auf.

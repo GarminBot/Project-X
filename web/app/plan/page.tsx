@@ -256,12 +256,18 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // Einheiten pro Woche"): eine Abmachung, die fehlt, steht offen (Sichtpruefung 11.11.2026 —
   // sie stand eingeklappt und als Auftrag ans Modell auf der Seite).
   const wochenBefunde = befunde.filter(
-    (b) => b.woche != null && b.stufe === "warnung" && (b.art === "kraft" || b.wochenregel === "qualitaet"),
+    (b) => b.woche != null && b.stufe === "warnung" && (b.art === "kraft" || b.wochenregel === "qualitaet" || b.wochenregel === "vo2max"),
   );
   const uebrigeBefunde = befunde.filter((b) => !wochenBefunde.includes(b));
   // Je Art EIN Hinweis: die naechste Woche im Wortlaut, weitere Wochen als Zahl. Drei Planwochen
   // ergaeben sonst bis zu sechs Kaesten untereinander.
-  const wochenGruppen = [wochenBefunde.filter((b) => b.art === "kraft"), wochenBefunde.filter((b) => b.art !== "kraft")]
+  // Der VO2max-Block (R-83) ist eine eigene Abmachung: eine eigene Gruppe, sonst stuende
+  // er als "weitere Woche" hinter der Qualitaetszahl.
+  const wochenGruppen = [
+    wochenBefunde.filter((b) => b.art === "kraft"),
+    wochenBefunde.filter((b) => b.art !== "kraft" && b.wochenregel !== "vo2max"),
+    wochenBefunde.filter((b) => b.wochenregel === "vo2max"),
+  ]
     .map((g) => [...g].sort((a, b) => (a.woche ?? "").localeCompare(b.woche ?? "")))
     .filter((g) => g.length > 0);
 

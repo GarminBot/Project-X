@@ -6255,6 +6255,30 @@ export async function getGarminSnapshots(userId: string, tage = 60, heute?: stri
     .orderBy(desc(garminMetrics.date));
 }
 
+/**
+ * Die Geraete-VO2max je Tag (Laufen, Rad) aus denselben Schnappschuessen — nur die
+ * zwei Zahlen, nicht der ganze Schnappschuss (der ist einige Kilobyte je Tag). Fuer den
+ * Trend (lib/execution.ts vo2Trend), den der Masters-Block im Chat als Anzeichen eines
+ * Entwicklungsblocks nennt (R-83). Neueste zuerst, wie vo2Trend sie erwartet.
+ */
+export async function getVo2maxVerlauf(userId: string, tage = 60, heute?: string): Promise<{ date: string; lauf: number | null; rad: number | null }[]> {
+  const von = shiftIsoDate(heute ?? todayIsoZurich(), -(Math.max(1, tage) - 1));
+  const zeilen = await db
+    .select({
+      date: garminMetrics.date,
+      lauf: sql<string | null>`${garminMetrics.payload}->>'vo2maxRunning'`,
+      rad: sql<string | null>`${garminMetrics.payload}->>'vo2maxCycling'`,
+    })
+    .from(garminMetrics)
+    .where(and(eq(garminMetrics.userId, userId), gte(garminMetrics.date, von)))
+    .orderBy(desc(garminMetrics.date));
+  const zahl = (v: string | null) => {
+    const n = v == null ? Number.NaN : Number(v);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  };
+  return zeilen.map((z) => ({ date: z.date, lauf: zahl(z.lauf), rad: zahl(z.rad) }));
+}
+
 // --- Wettkampfprognose im Verlauf (lib/prognoseVerlauf.ts) -----------------
 //
 // DIESELBE TABELLE wie der Schnappschuss: eine Zeile je Tag, die Prognose

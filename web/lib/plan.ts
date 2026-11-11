@@ -57,7 +57,7 @@ import { beanspruchePlanAnstoss } from "./repo";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { baueWochenKontext } from "./planPruefKontext";
 import { wochenBilanzenFuer, type PruefKontext } from "./planSanity";
-import { kraftBefund, qualitaetBefund, wochenvertragAuftrag } from "./wochenvertrag";
+import { kraftBefund, qualitaetBefund, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage } from "./partnerTermine";
 import { phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
@@ -347,10 +347,11 @@ export function wochenLueckenImVorschlag(
     kontext,
   )
     .filter((b) => b.sonntag >= heute && b.vollstaendig)
-    // Die fehlende Kraft (im Text der Phase: in der Wettkampfphase die Erhaltungsdosis)
-    // und eine unterschrittene VEREINBARTE Qualitaetszahl — der Standardwert bleibt ein
-    // Hinweis auf /plan und loest keinen bezahlten Zweitversuch aus.
-    .flatMap((b) => [kraftBefund(b, { erhalt: kontext.kraftphase === "erhalt" })?.text, qualitaetBefund(b)?.text])
+    // Die fehlende Kraft (im Text der Phase: in der Wettkampfphase die Erhaltungsdosis),
+    // eine unterschrittene VEREINBARTE Qualitaetszahl und ein vereinbarter VO2max-
+    // Entwicklungsblock ohne sein Format (R-83) — der Standardwert bleibt ein Hinweis
+    // auf /plan und loest keinen bezahlten Zweitversuch aus.
+    .flatMap((b) => [kraftBefund(b, { erhalt: kontext.kraftphase === "erhalt" })?.text, qualitaetBefund(b)?.text, vo2maxBefund(b)?.text])
     .filter((t): t is string => typeof t === "string");
 }
 

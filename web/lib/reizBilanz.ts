@@ -44,12 +44,18 @@
 
 import type { GarminRunde } from "@/db/schema";
 import { paceZonenZeit, RUNDEN_MINDESTDECKUNG } from "./paceZonen";
+import { VO2MAX_SPAETESTENS_TAGE } from "./masters";
 import { MINDESTDOSIS_MIN, urteilAusMessung } from "./reiz";
 import { classifySport } from "./trainingLoad";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 import { paceMinSek } from "./zeitformat";
 
-/** R-83: "mind. alle 2-3 Wochen ein echter VO2max-Reiz" — danach steht der Hinweis im Block. */
+/**
+ * Die Format-Rotation (R-52) sieht den Ueber-Schwellen-Reiz regelmaessig vor: nach drei
+ * Wochen ohne steht der Hinweis im Block. Ab 45 gilt die engere Grenze des Erhalts
+ * (R-83, Update vom 11.11.2026: mind. alle 1-2 Wochen — lib/masters.ts
+ * VO2MAX_SPAETESTENS_TAGE).
+ */
 export const UEBER_REIZ_FAELLIG_TAGE = 21;
 /** Der Hinweis "faellig" braucht eine tragfaehige Messung: so viele Laeufe aus Runden … */
 export const HINWEIS_MIN_GEMESSEN = 6;
@@ -196,23 +202,25 @@ export function reizBilanz(
       .at(-1) ?? null;
   const seit = letzter ? tageZwischen(letzter, heute) : null;
 
+  // Ab 45 ist der Reiz nach 14 Tagen faellig, sonst nach 21 (siehe UEBER_REIZ_FAELLIG_TAGE).
+  const grenze = opts.masters ? VO2MAX_SPAETESTENS_TAGE : UEBER_REIZ_FAELLIG_TAGE;
   // Wie belastbar ist "keiner gefunden"? In einem nur geschaetzten Lauf sind
   // Intervalle unsichtbar.
   const gezaehlt = lang.gemessen + lang.geschaetzt;
   const tragfaehig =
     lang.gemessen >= HINWEIS_MIN_GEMESSEN &&
     lang.geschaetzt <= gezaehlt * HINWEIS_MAX_GESCHAETZT_ANTEIL &&
-    laeufe.some((l) => tageZwischen(l.e.date, heute) >= UEBER_REIZ_FAELLIG_TAGE);
+    laeufe.some((l) => tageZwischen(l.e.date, heute) >= grenze);
   const vorbehalt = lang.geschaetzt > 0 ? ` — unter den gemessenen; in den ${lang.geschaetzt} nur geschaetzten Laeufen waeren Intervalle nicht zu sehen` : "";
 
   const was = `Letzter Lauf mit Reiz ueber der Schwelle (mindestens ${MINDESTDOSIS_MIN.vo2max} Min darueber)`;
   const letzterSatz = letzter
     ? `${was}: ${kurzDatum(letzter)} (${seit === 0 ? "heute" : seit === 1 ? "gestern" : `vor ${seit} Tagen`}).`
     : `${was}: keiner in den letzten ${TAGE_LANG} Tagen${vorbehalt}.`;
-  const faellig = opts.hinweis === true && tragfaehig && (seit == null || seit > UEBER_REIZ_FAELLIG_TAGE);
+  const faellig = opts.hinweis === true && tragfaehig && (seit == null || seit > grenze);
   const faelligSatz = faellig
-    ? ` Das sind mehr als ${UEBER_REIZ_FAELLIG_TAGE / 7} Wochen ohne Ueber-Schwellen-Reiz im Laufen: die Format-Rotation (R-52) sieht ihn regelmaessig vor` +
-      (opts.masters ? ", und ab 45 Jahren ist er alle 2-3 Wochen Pflicht (R-83)" : "") +
+    ? ` Das sind mehr als ${grenze / 7} Wochen ohne Ueber-Schwellen-Reiz im Laufen: die Format-Rotation (R-52) sieht ihn regelmaessig vor` +
+      (opts.masters ? ", und ab 45 Jahren ist er mind. alle 1-2 Wochen Pflicht (R-83)" : "") +
       `. Der naechste Qualitaetstag ist ein solcher, wenn nichts dagegen spricht (Krankheit, aktiver Wiedereinstieg, Fundamentphase, Taper). Nenne es nicht Absicht, wenn es keine war.`
     : "";
   const grundlage =

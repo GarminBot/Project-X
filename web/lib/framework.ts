@@ -22,7 +22,7 @@ import { mxBibliothekBlock } from "./mxBibliothek";
 import { MX_GUARDRAILS } from "./mxMessung";
 import { kraftSatz, type KraftLage } from "./kraftphase";
 import { hyroxLage, renderHyroxLage } from "./hyrox";
-import { mastersSatz, type MastersRahmen, type Vo2maxStand } from "./masters";
+import { mastersSatz, type MastersRahmen, type Vo2maxBlock, type Vo2maxStand } from "./masters";
 import type { WettkampfDaten, WettkampfEckdaten } from "@/db/schema";
 
 export type Sport =
@@ -596,7 +596,7 @@ export function buildFrameworkContext(
    * vergangenen Planzeilen fuer den Stand des VO2max-Reizes. null heisst
    * "R-83 gilt nicht" (unter 45, MX, Fussball) und kostet keine Zeile.
    */
-  masters?: { rahmen: MastersRahmen; stand?: Vo2maxStand | null } | null,
+  masters?: { rahmen: MastersRahmen; stand?: Vo2maxStand | null; block?: Vo2maxBlock | null; anzeichen?: readonly string[] } | null,
 ): string {
   const cocktail = getCocktail(sport, level);
   const phase = currentPhase ?? mesocyclePhase(1, level, masters?.rahmen);
@@ -780,7 +780,7 @@ export function buildFrameworkContext(
   const intensitaetsZeile = iv.gilt
     ? `Intensitaet: ${iv.begruendung} ${grauzone}`
     : `Intensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. ${grauzone} ${iv.begruendung}`;
-  const mastersZeile = masters ? `\n${mastersSatz(masters.rahmen, masters.stand)}` : "";
+  const mastersZeile = masters ? `\n${mastersSatz(masters.rahmen, masters.stand, { block: masters.block, anzeichen: masters.anzeichen })}` : "";
 
   // ── IN DER DELOADWOCHE NUR EINE VOLUMENVORGABE ──────────────────────────
   //

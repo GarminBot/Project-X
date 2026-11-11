@@ -188,7 +188,7 @@ function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
   for (const r of Array.isArray(roh) ? roh : []) {
     if (!r || typeof r !== "object") continue;
     const w = r as Record<string, unknown>;
-    if (w.typ !== "kraft" && w.typ !== "qualitaet") continue;
+    if (w.typ !== "kraft" && w.typ !== "qualitaet" && w.typ !== "vo2max") continue;
     const regel: SkelettWochenregel = { typ: w.typ };
     let gueltig = true;
     for (const k of ["min", "max"] as const) {
@@ -201,6 +201,9 @@ function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
     // Das Maximum liegt nie unter dem Minimum.
     if (regel.min !== undefined && regel.max !== undefined && regel.max < regel.min) regel.max = regel.min;
     if (typeof w.bis === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.bis)) regel.bis = w.bis;
+    // Ein Entwicklungsblock ohne Ende ist keiner (R-83: 3-6 Wochen) — er waere ein
+    // Dauerzustand, und den sieht das Dokument nicht vor.
+    if (regel.typ === "vo2max" && !regel.bis) continue;
     if (typeof w.grund === "string" && w.grund.trim()) regel.grund = w.grund.trim().slice(0, 120);
     je.set(regel.typ, regel);
   }
@@ -216,6 +219,10 @@ export function wochenregelText(r: SkelettWochenregel): string {
   let zahl: string;
   if (r.typ === "kraft") {
     zahl = r.min === 0 ? "keine Krafteinheit verlangt" : `mindestens ${mehr(r.min ?? 1, "Krafteinheit", "Krafteinheiten")}`;
+  } else if (r.typ === "vo2max") {
+    const min = r.min ?? 1;
+    const max = r.max ?? min;
+    zahl = `VO2max-Entwicklungsblock: ${min === max ? `genau ${mehr(min, "VO2max-Format", "VO2max-Formate")}` : `${min} bis ${max} VO2max-Formate`} (Schwelle nur auf Erhalt)`;
   } else {
     const hart = (n: number) => mehr(n, "harte Einheit", "harte Einheiten");
     zahl =

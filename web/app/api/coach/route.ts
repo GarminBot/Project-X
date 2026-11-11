@@ -59,7 +59,10 @@ import {
   recordCoachTurn,
   getLatestGarminSnapshot,
   getVerbundeneApps,
+  getVo2maxVerlauf,
 } from "@/lib/repo";
+import { mastersRahmenAusProfil } from "@/lib/masters";
+import type { Level, Sport } from "@/lib/framework";
 import type { CoachTurnLog } from "@/db/schema";
 import { todayIsoIn, todayIsoZurich, todayRangeZurich } from "@/lib/time";
 import { wiedereinstiegAus } from "@/lib/wiedereinstieg";
@@ -451,7 +454,16 @@ async function beantworteAnfrage(req: Request) {
   const reizDaten = await ladeReizDaten(user.sub, profile.performanceSettings, todayIsoZurich());
   // Die Kriterien der Fundamentphase: die bewerteten Planeinheiten der letzten vier Wochen.
   const fundamentEinhaltung = await getFundamentEinhaltung(user.sub, activities);
-  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
+  // Masters (R-83): der VO2max-Verlauf fuer die Anzeichen eines Entwicklungsblocks — siehe lib/chatbot.ts.
+  const vo2maxVerlauf = mastersRahmenAusProfil({
+    birthYear: profile.birthYear,
+    sport: profile.sport as Sport,
+    level: profile.level as Level,
+    weeklyGoalHours: profile.weeklyGoalHours,
+  })
+    ? await getVo2maxVerlauf(user.sub, 60, todayIsoZurich()).catch(() => [])
+    : null;
+  const athletenKontextText = buildAthleteContext({ profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });
 
   const newestMessage = contextMessages[contextMessages.length - 1];
   const newestTurn = newestMessage

@@ -101,12 +101,12 @@ test("ein VO2max-Reiz: hit immer, Schwelle nur als Ueber-Schwellen-Format", () =
   assert.equal(istVo2maxReiz({ title: "Grundlage", detail: "kein VO2max heute", sessionTyp: "z1z2" }), false);
 });
 
-test("vo2maxStand: faellig, sobald die Luecke ohne Reiz diese Woche ueber drei Wochen waechst", () => {
+test("vo2maxStand: faellig, sobald die Luecke ohne Reiz diese Woche ueber zwei Wochen waechst (Erhalt seit 11.11.2026)", () => {
   const z = (date, sessionTyp, outcome = null) => ({ date, title: "x", detail: "", sessionTyp, outcome });
-  const zehn = vo2maxStand([z("2029-12-28", "hit"), z("2030-01-05", "z1z2")], "2030-01-07");
-  assert.deepEqual([zehn.letzter, zehn.tageSeit, zehn.faellig], ["2029-12-28", 10, false]);
-  const fuenfzehn = vo2maxStand([z("2029-12-23", "hit")], "2030-01-07");
-  assert.equal(fuenfzehn.faellig, true, "15 + 7 Tage sind mehr als 21");
+  const sieben = vo2maxStand([z("2029-12-31", "hit"), z("2030-01-05", "z1z2")], "2030-01-07");
+  assert.deepEqual([sieben.letzter, sieben.tageSeit, sieben.faellig], ["2029-12-31", 7, false], "7 + 7 Tage sind nicht mehr als 14");
+  const acht = vo2maxStand([z("2029-12-30", "hit")], "2030-01-07");
+  assert.equal(acht.faellig, true, "8 + 7 Tage sind mehr als 14");
   // Ein ausgefallener Reiz war keiner.
   const ausgefallen = vo2maxStand([z("2029-12-20", "z1z2"), z("2030-01-02", "hit", "ausgefallen")], "2030-01-07");
   assert.equal(ausgefallen.letzter, null);
@@ -121,7 +121,7 @@ test("mastersSatz nennt Pflicht, Abstand, Blockwoche — und FAELLIG nur, wenn e
   const r = mastersRahmen({ alter: 52, sport: "laufsport", level: "amateur", wochenstunden: 10 });
   const faellig = mastersSatz(r, { letzter: "2029-12-20", tageSeit: 18, faellig: true });
   assert.match(faellig, /Masters \(R-83, 1\.3, 52 J\.\)/);
-  assert.match(faellig, /mind\. alle 2-3 Wochen ein echter VO2max-Reiz/);
+  assert.match(faellig, /mindestens alle 1-2 Wochen \(hoechstens 14 Tage Abstand\) ein echter VO2max-Reiz mit Dosis/);
   assert.match(faellig, /DIESE WOCHE FAELLIG/);
   assert.match(faellig, /mindestens 72 h auseinander/);
   assert.match(faellig, /hoechstens 3 Qualitaetseinheiten mit 72 h Abstand, oder das verteilte Modell/);
@@ -180,17 +180,24 @@ test("Check 10: der Abstand zur Vorwoche zaehlt, ein Wettkampf ist ein harter Ta
 
 test("Check 10: VO2max-Pflicht aus den vergangenen Planzeilen", () => {
   const vergangen = [
-    { date: "2029-12-20", title: "Intervalle", detail: "", sessionTyp: "hit" },
+    { date: "2029-12-27", title: "Intervalle", detail: "", sessionTyp: "hit" },
     { date: "2030-01-03", title: "Grundlage", detail: "", sessionTyp: "z1z2" },
   ];
   const ohne = befunde(woche([]), kontext(48, LIT_START, { vergangen }));
   assert.equal(ohne.length, 1);
   assert.equal(ohne[0].stufe, "hinweis");
-  assert.match(ohne[0].text, /Letzter VO2max-Reiz am 2029-12-20, und auch diese Woche keiner/);
-  // Am Mittwoch geplant: 18 + 2 = 20 Tage, rechtzeitig.
+  assert.match(ohne[0].text, /Letzter VO2max-Reiz am 2029-12-27, und auch diese Woche keiner/);
+  assert.match(ohne[0].text, /mind\. alle 1-2 Wochen einer hinein, mit mind\. 12 Min ueber der Schwelle/);
+  // Am Mittwoch geplant: 11 + 2 = 13 Tage, rechtzeitig.
   assert.deepEqual(befunde(woche(["2030-01-09"]), kontext(48, LIT_START, { vergangen })), []);
-  // Erst am Freitag: 18 + 4 = 22 Tage.
+  // Erst am Freitag: 11 + 4 = 15 Tage.
   assert.match(befunde(woche(["2030-01-11"]), kontext(48, LIT_START, { vergangen }))[0].text, /der naechste erst am 2030-01-11/);
+  // Unter der Dosis zaehlt das Format nicht (4.2 Punkt 4): eine Serie 30/15 am Mittwoch
+  // ist kein Reiz — weder geplant noch im Rueckblick.
+  const unterDosis = woche(["2030-01-09"]).map((t) => (t.date === "2030-01-09" ? { ...t, arbeitMin: 7 } : t));
+  assert.match(befunde(unterDosis, kontext(48, LIT_START, { vergangen }))[0].text, /und auch diese Woche keiner/);
+  const zuWenig = [{ ...vergangen[0], arbeitMin: 7 }, vergangen[1], { date: "2029-12-20", title: "Lauf", detail: "", sessionTyp: "z1z2" }];
+  assert.match(befunde(woche([]), kontext(48, LIT_START, { vergangen: zuWenig }))[0].text, /Seit 18 Tagen kein VO2max-Reiz im Plan/);
   // Einsteiger: Punkt 1 gilt nicht.
   assert.deepEqual(befunde(woche([]), kontext(48, LIT_START, { vergangen, level: "einsteiger" })), []);
   // Ohne vergangene Planzeilen (Chat) keine Aussage.

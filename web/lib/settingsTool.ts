@@ -9,7 +9,8 @@
 
 import type Anthropic from "@anthropic-ai/sdk";
 import { shiftIsoDate, todayIsoIn, todayIsoZurich, weekdayShortZurich, zeitzoneOderZurich, zurichDayKey } from "./time";
-import { fundamentAenderung, fundamentNachLevelwechsel, type FundamentWerkzeugEingabe } from "./fundament";
+import { fundamentAenderung, fundamentNachLevelwechsel, fundamentSteuerungAus, type FundamentWerkzeugEingabe } from "./fundament";
+import { ENTWICKLUNG_WOCHEN, HARTE_TAGE_MAX, mastersRahmenAusProfil } from "./masters";
 import { datumImJahr, pruefeGeburtsdatum } from "./geburtstag";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
@@ -61,13 +62,55 @@ function dauerGrenzenAus(roh: unknown): SkelettAusschluss[] {
  * Kraft kennt nur eine Untergrenze (der Wochenvertrag hat fuer sie kein Maximum);
  * ein "bis" in der Vergangenheit ist ein Versehen und wird nicht gespeichert.
  */
-export function wochenregelnAusEingabe(roh: unknown, heute: string): { regeln: SkelettWochenregel[]; abgelehnt: string[] } {
+export function wochenregelnAusEingabe(
+  roh: unknown,
+  heute: string,
+  /** Darf ein VO2max-Entwicklungsblock gesetzt werden (Masters mit VO2max-Pflicht, R-83)? */
+  opts: { vo2maxErlaubt?: boolean } = {},
+): { regeln: SkelettWochenregel[]; abgelehnt: string[] } {
   const regeln: SkelettWochenregel[] = [];
   const abgelehnt: string[] = [];
   const zahl = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Math.round(Number(v)));
+  const istTag = (b: string) => {
+    const d = new Date(`${b}T00:00:00Z`);
+    return /^\d{4}-\d{2}-\d{2}$/.test(b) && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === b;
+  };
   for (const r of listeAusEingabe<{ typ?: unknown; min?: unknown; max?: unknown; bis?: unknown; grund?: unknown }>(roh)) {
+    // ── Der VO2max-Entwicklungsblock (R-83 Punkt 1) ──────────────────────
+    // 3-6 Wochen, in denen die harten Tage VO2max-Formate sind. Nur fuer Masters mit
+    // VO2max-Pflicht, immer mit Ende und Grund — eine stille Dauerregel gibt es nicht.
+    if (r.typ === "vo2max") {
+      if (!opts.vo2maxErlaubt) {
+        abgelehnt.push(
+          "Wochenzahl VO2max: der Entwicklungsblock gilt nur fuer Masters ab 45 in einer Ausdauersportart (nicht fuer Einsteiger, nicht fuer MX und Fussball, nicht in der Fundamentphase) — NICHT gespeichert.",
+        );
+        continue;
+      }
+      const min = zahl(r.min) ?? 1;
+      const max = zahl(r.max) ?? HARTE_TAGE_MAX;
+      if (min < 1 || max > HARTE_TAGE_MAX || max < min) {
+        abgelehnt.push(`Wochenzahl VO2max: 1 bis ${HARTE_TAGE_MAX} je Woche (mehr harte Tage laesst der Deckel ab 45 nicht zu), min nicht ueber max — NICHT gespeichert.`);
+        continue;
+      }
+      const vonTag = shiftIsoDate(heute, ENTWICKLUNG_WOCHEN.min * 7 - 1);
+      const bisTag = shiftIsoDate(heute, ENTWICKLUNG_WOCHEN.max * 7 - 1);
+      const b = typeof r.bis === "string" ? r.bis.trim() : "";
+      if (!istTag(b) || b < vonTag || b > bisTag) {
+        abgelehnt.push(
+          `Wochenzahl VO2max: der Entwicklungsblock dauert ${ENTWICKLUNG_WOCHEN.min} bis ${ENTWICKLUNG_WOCHEN.max} Wochen — "bis" zwischen ${vonTag} und ${bisTag} — NICHT gespeichert.`,
+        );
+        continue;
+      }
+      const grund = typeof r.grund === "string" ? r.grund.trim().slice(0, 120) : "";
+      if (!grund) {
+        abgelehnt.push("Wochenzahl VO2max: der Entwicklungsblock braucht einen Grund (z. B. fallender VO2max-Trend, Vorbereitungsphase) — NICHT gespeichert.");
+        continue;
+      }
+      regeln.push({ typ: "vo2max", min, max, bis: b, grund });
+      continue;
+    }
     if (r.typ !== "kraft" && r.typ !== "qualitaet") {
-      abgelehnt.push(`Wochenzahl: typ muss "kraft" oder "qualitaet" sein ("${String(r.typ)}") — NICHT gespeichert.`);
+      abgelehnt.push(`Wochenzahl: typ muss "kraft", "qualitaet" oder "vo2max" sein ("${String(r.typ)}") — NICHT gespeichert.`);
       continue;
     }
     const name = r.typ === "kraft" ? "Kraft" : "Qualitaet";
@@ -92,9 +135,7 @@ export function wochenregelnAusEingabe(roh: unknown, heute: string): { regeln: S
     let bis: string | undefined;
     if (r.bis != null && r.bis !== "") {
       const b = String(r.bis).trim();
-      const alsDatum = new Date(`${b}T00:00:00Z`);
-      const gueltig = /^\d{4}-\d{2}-\d{2}$/.test(b) && !Number.isNaN(alsDatum.getTime()) && alsDatum.toISOString().slice(0, 10) === b;
-      if (!gueltig) {
+      if (!istTag(b)) {
         abgelehnt.push(`Wochenzahl ${name}: "bis" muss ein Datum YYYY-MM-DD sein ("${b}") — NICHT gespeichert.`);
         continue;
       }
@@ -370,14 +411,16 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
           "Beispiele: 'ich will zwei Qualitaetsreize pro Woche' -> {typ:'qualitaet', min:2, max:2}; 'hoechstens eine harte Einheit' -> {typ:'qualitaet', max:1}; 'zweimal Kraft pro Woche' -> {typ:'kraft', min:2}; " +
           "'diese Woche keine Kraft, das Knie' -> {typ:'kraft', min:0, bis:'<Sonntag dieser Woche>', grund:'Knie'}; 'ich mache grundsaetzlich kein Krafttraining' -> {typ:'kraft', min:0} (sag ihm vorher, was er damit aufgibt). " +
           "Mit 'bis' gilt die Zahl bis zu diesem Tag und vergisst sich danach von selbst, ohne 'bis' dauerhaft. " +
+          "typ 'vo2max' ist der VO2max-ENTWICKLUNGSBLOCK fuer Masters (ab 45, Ausdauersportart; Block '## Masters'): 3-6 Wochen, in denen die harten Tage VO2max-Formate sind und die Schwelle nur auf Erhalt laeuft — nur, wenn der Athlet zugestimmt hat. " +
+          "Pflicht: bis (in 3 bis 6 Wochen) und grund; min/max je Woche 1 bis 2 (ohne Angabe 1 bis 2). Beispiel: {typ:'vo2max', min:1, max:2, bis:'<in 4 Wochen>', grund:'VO2max faellt, Vorbereitung'}. " +
           "NUR DIESES FELD HAELT EINE WOCHENZAHL: Planung, Planpruefung und Planpflege zaehlen genau sie. Ein Gedaechtnis-Eintrag allein ist eine Bitte — die Pruefung meldet die Woche dann weiter gegen den Standardwert. " +
           "Je typ gilt eine Regel, eine neue ersetzt die alte. Die Sicherheitsregeln bleiben (Abstand zwischen harten Tagen, Krankheit, Gate).",
         items: {
           type: "object",
           properties: {
-            typ: { type: "string", enum: ["kraft", "qualitaet"] },
+            typ: { type: "string", enum: ["kraft", "qualitaet", "vo2max"] },
             min: { type: "integer", minimum: 0, maximum: 5 },
-            max: { type: "integer", minimum: 0, maximum: 5, description: "Nur bei typ qualitaet." },
+            max: { type: "integer", minimum: 0, maximum: 5, description: "Bei typ qualitaet und vo2max." },
             bis: { type: "string", description: "YYYY-MM-DD, letzter Tag der Gueltigkeit. Weglassen fuer dauerhaft." },
             grund: { type: "string", description: "Kurz, in den Worten des Athleten." },
           },
@@ -387,8 +430,8 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       },
       wochenregelnAufheben: {
         type: "array",
-        description: "Die vereinbarte Wochenzahl dieser Art aufheben — es gelten wieder die Standardwerte.",
-        items: { type: "string", enum: ["kraft", "qualitaet"] },
+        description: "Die vereinbarte Wochenzahl dieser Art aufheben — es gelten wieder die Standardwerte ('vo2max' beendet den Entwicklungsblock vor seinem Ende).",
+        items: { type: "string", enum: ["kraft", "qualitaet", "vo2max"] },
       },
       fundament: {
         type: "object",
@@ -970,12 +1013,26 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       .map((x) => (x.slot === "am" || x.slot === "pm" ? { tag: x.tag as Wochentag, slot: x.slot } : { tag: x.tag as Wochentag }));
     // Wochenzahlen ("zwei Qualitaetsreize pro Woche", "diese Woche keine Kraft"): was
     // nicht passt, steht einzeln in der Rueckmeldung, der Rest wird gespeichert.
-    const wochenzahlen = wochenregelnAusEingabe(input.wochenregeln, heute);
+    // Der VO2max-Entwicklungsblock (R-83) nur fuer Masters mit VO2max-Pflicht — dieselbe
+    // Lage wie im Pruef-Kontext (lib/planPruefKontext.ts): waehrend der Fundamentphase
+    // zaehlt das Level als Einsteiger, und der Wiedereinstieg kennt nichts ueber der Schwelle.
+    const steuerung = fundamentSteuerungAus({
+      eintrag: profil.fundament ?? null,
+      level: profil.level as Level,
+      setupAm: profil.setupCompletedAt ? zurichDayKey(profil.setupCompletedAt) : null,
+      heute,
+    });
+    const mastersFuerBlock =
+      mastersRahmenAusProfil({ birthYear: profil.birthYear, sport: profil.sport as Sport, level: steuerung.zyklusLevel, weeklyGoalHours: profil.weeklyGoalHours })
+        ?.vo2maxPflicht === true && !steuerung.ohneUeberSchwelle;
+    const wochenzahlen = wochenregelnAusEingabe(input.wochenregeln, heute, { vo2maxErlaubt: mastersFuerBlock });
     abgelehnt.push(...wochenzahlen.abgelehnt);
     let neu = mergeSkelett(profil.trainingSkeleton, patchEintraege, entfernen, {
       quelle: "chat",
       ...(wochenzahlen.regeln.length > 0 ? { wochenregeln: wochenzahlen.regeln } : {}),
-      wochenregelnAufheben: (input.wochenregelnAufheben ?? []).filter((t): t is "kraft" | "qualitaet" => t === "kraft" || t === "qualitaet"),
+      wochenregelnAufheben: (input.wochenregelnAufheben ?? []).filter(
+        (t): t is SkelettWochenregel["typ"] => t === "kraft" || t === "qualitaet" || t === "vo2max",
+      ),
       ausschluesse: [
         ...tage(input.keineIntensitaetAn).map((tag) => ({ tag, was: "intensitaet" as const })),
         ...tage(input.keineDoppelAn).map((tag) => ({ tag, was: "doppel" as const })),

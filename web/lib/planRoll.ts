@@ -778,9 +778,10 @@ async function rolleIntern(
           // weiter oben bei den Strukturbefunden). Alles, was ein einzelner Tag nicht
           // loest, faengt das Netz unten.
           // Ebenso eine unterschrittene VEREINBARTE Qualitaetszahl ("zwei Reize pro Woche",
-          // Wochenregel im Skelett): fuer sie gibt es kein Netz, also bleibt nur dieser
-          // eine Versuch auf den eigenen Tagen.
-          ((b.art === "kraft" || b.wochenregel === "qualitaet") &&
+          // Wochenregel im Skelett) und ein vereinbarter VO2max-Entwicklungsblock ohne sein
+          // Format (R-83): fuer sie gibt es kein Netz, also bleibt nur dieser eine Versuch
+          // auf den eigenen Tagen.
+          ((b.art === "kraft" || b.wochenregel === "qualitaet" || b.wochenregel === "vo2max") &&
             b.stufe === "warnung" &&
             b.woche != null &&
             ziele.some((d) => d >= b.woche! && d <= shiftIsoDate(b.woche!, 6))),

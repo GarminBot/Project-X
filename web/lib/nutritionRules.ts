@@ -124,6 +124,12 @@ export type ErnaehrungsEingabe = {
   kohlenhydratZielG?: number | null;
   /** Koerpergewicht in kg, falls bekannt. */
   gewichtKg?: number | null;
+  /**
+   * Masters (R-83 Punkt 4, ab ~45 in einer Ausdauersportart): Protein FIX am oberen
+   * Ende — 0.4 g/kg nach der Einheit, 2.0 g/kg am Tag, auf 3-4 Mahlzeiten verteilt
+   * (anabole Resistenz). Fehlt = die Spannen wie bisher.
+   */
+  masters?: boolean;
   naechsterWettkampf?: { name: string; tageHin: number; priority: string } | null;
   /** Temperatur der letzten vergleichbaren Einheit in Grad Celsius, falls bekannt. */
   letzteHitzeC?: number | null;
@@ -241,9 +247,17 @@ export function pruefeErnaehrungsregeln(e: ErnaehrungsEingabe): ErnaehrungsHinwe
   const hatPm = e.heutePlan.some((p) => p.slot === "pm");
   if (hatAm && hatPm) {
     const kh = periKohlenhydrate(kg, e.kohlenhydratZielG ?? null);
+    // Ab 45 fix am oberen Ende der 14.1-Spanne (R-83 Punkt 4), sonst die Spanne.
+    const protein = kg
+      ? e.masters
+        ? `${Math.round(PERI_G_PRO_KG.protein.max * kg)} g Protein`
+        : spanne(Math.round(PERI_G_PRO_KG.protein.min * kg), Math.round(PERI_G_PRO_KG.protein.max * kg), "g Protein")
+      : e.masters
+        ? `${PERI_G_PRO_KG.protein.max} g/kg Protein`
+        : spanne(PERI_G_PRO_KG.protein.min, PERI_G_PRO_KG.protein.max, "g/kg Protein");
     const mengen = kg
-      ? `${kh.text} und ${spanne(Math.round(PERI_G_PRO_KG.protein.min * kg), Math.round(PERI_G_PRO_KG.protein.max * kg), "g Protein")}`
-      : `${spanne(PERI_G_PRO_KG.kohlenhydrate.min, PERI_G_PRO_KG.kohlenhydrate.max, "g/kg Kohlenhydrate")} und ${spanne(PERI_G_PRO_KG.protein.min, PERI_G_PRO_KG.protein.max, "g/kg Protein")}`;
+      ? `${kh.text} und ${protein}`
+      : `${spanne(PERI_G_PRO_KG.kohlenhydrate.min, PERI_G_PRO_KG.kohlenhydrate.max, "g/kg Kohlenhydrate")} und ${protein}`;
     out.push({
       regel: "14.1-doppeltag",
       anlass: "Heute stehen zwei Einheiten an (morgens und abends).",
@@ -259,15 +273,26 @@ export function pruefeErnaehrungsregeln(e: ErnaehrungsEingabe): ErnaehrungsHinwe
   // wenn ueberhaupt Mahlzeiten erfasst sind. Ohne erfasste Mahlzeiten waere
   // "dir fehlt Protein" eine Unterstellung, kein Befund.
   const kraftHeute = e.heuteAktivitaeten.find(istKraft);
-  const ziel = e.proteinZielG ?? (kg ? Math.round(PROTEIN_G_PRO_KG.min * kg) : null);
+  // Ab 45 das obere Ende als Tagesziel (R-83 Punkt 4), sonst das untere — ein gesetztes
+  // Ziel des Coachs geht beidem vor.
+  const proGewicht = e.masters ? PROTEIN_G_PRO_KG.max : PROTEIN_G_PRO_KG.min;
+  const ziel = e.proteinZielG ?? (kg ? Math.round(proGewicht * kg) : null);
   if (kraftHeute && ziel && e.mahlzeitenHeute.length > 0) {
     const bisher = Math.round(e.mahlzeitenHeute.reduce((s, m) => s + (m.protein || 0), 0));
     if (bisher < ziel * PROTEIN_LUECKE_ANTEIL) {
+      const basis = kg
+        ? e.masters
+          ? ` (${PROTEIN_G_PRO_KG.max.toFixed(1)} g/kg bei ${kg} kg, ab 45 am oberen Ende)`
+          : ` (${PROTEIN_G_PRO_KG.min}-${PROTEIN_G_PRO_KG.max} g/kg bei ${kg} kg)`
+        : "";
       out.push({
         regel: "14.3-protein",
-        anlass: `Krafteinheit absolviert, bisher ${bisher} g Protein erfasst gegenueber einem Tagesziel von ${ziel} g${kg ? ` (${PROTEIN_G_PRO_KG.min}-${PROTEIN_G_PRO_KG.max} g/kg bei ${kg} kg)` : ""}.`,
+        anlass: `Krafteinheit absolviert, bisher ${bisher} g Protein erfasst gegenueber einem Tagesziel von ${ziel} g${basis}.`,
         leitplanke:
-          "Falls er heute keine vollstaendige Mahlzeit mehr schafft, ist ein Protein-Shake eine sinnvolle Ergaenzung — er ersetzt aber keine ausgewogene Ernaehrung ueber den Tag.",
+          "Falls er heute keine vollstaendige Mahlzeit mehr schafft, ist ein Protein-Shake eine sinnvolle Ergaenzung — er ersetzt aber keine ausgewogene Ernaehrung ueber den Tag." +
+          (e.masters
+            ? " Ab 45 auf 3-4 proteinhaltige Mahlzeiten verteilen statt einer grossen Portion (anabole Resistenz); das wirksamste Gegenmittel bleibt das Krafttraining."
+            : ""),
       });
     }
   }

@@ -9,7 +9,8 @@
 //     Zuschlag je Einheit. Ohne Wetter — fuer die kommenden Tage gibt es keins,
 //     der Zuschlag faellt dann auf die unterste Stufe (so steht es dort).
 //   - Proteinziel: das aus den Ernaehrungszielen, sonst 1.8 g je kg (Mitte der
-//     Spanne 1.6-2.0 aus lib/nutritionRules.ts).
+//     Spanne 1.6-2.0 aus lib/nutritionRules.ts); ab 45 in einer Ausdauersportart
+//     2.0 g je kg, das obere Ende (R-83 Punkt 4, proteinZielAus).
 //
 // Das Training der sieben Tage kommt aus ladePlanSicht — der EINEN Aufloesung
 // (CLAUDE.md, Regel 2). Der Plan, den der Athlet auf /plan sieht, ist der, fuer
@@ -25,6 +26,8 @@ import { dauerAusText, PROTEIN_G_PRO_KG } from "./nutritionRules";
 import { ladePlanSicht } from "./plan";
 import { getHealthMetrics, getLatestWeight, type AthleteProfile } from "./repo";
 import { lesePersonen, planZeitraum, stehtFuerWettkampf } from "./essplan";
+import { mastersRahmenAusProfil } from "./masters";
+import type { Level, Sport } from "./framework";
 
 /** Ein Ruhetag im Plan: Dauer 0 oder so betitelt. */
 function istRuhe(p: { title: string; durationMin?: number | null }): boolean {
@@ -32,6 +35,24 @@ function istRuhe(p: { title: string; durationMin?: number | null }): boolean {
 }
 
 const PROTEIN_MITTE = (PROTEIN_G_PRO_KG.min + PROTEIN_G_PRO_KG.max) / 2;
+
+/**
+ * Das Proteinziel des Wochenplans: das aus den Ernaehrungszielen, sonst je kg
+ * Koerpergewicht — die Mitte der Spanne, ab 45 in einer Ausdauersportart das obere
+ * Ende (R-83 Punkt 4, anabole Resistenz), auf 5 g gerundet: eine Zahl wie 131 g
+ * taeuschte eine Genauigkeit vor, die eine g/kg-Spanne nicht hat.
+ */
+export function proteinZielAus(a: { ausZielen: unknown; gewicht: number | null; masters: boolean }): { proteinZielG: number | null; proteinHerkunft: string } {
+  if (typeof a.ausZielen === "number" && a.ausZielen > 0) return { proteinZielG: Math.round(a.ausZielen), proteinHerkunft: "aus deinen Ernährungszielen" };
+  if (a.gewicht == null) return { proteinZielG: null, proteinHerkunft: "ohne Gewicht nicht berechenbar" };
+  const jeKg = a.masters ? PROTEIN_G_PRO_KG.max : PROTEIN_MITTE;
+  return {
+    proteinZielG: Math.round((a.gewicht * jeKg) / 5) * 5,
+    proteinHerkunft: a.masters
+      ? `${PROTEIN_G_PRO_KG.max.toFixed(1)} g je kg Körpergewicht (${a.gewicht} kg), ab 45 am oberen Ende, verteilt auf 3–4 Mahlzeiten mit Protein`
+      : `${PROTEIN_MITTE} g je kg Körpergewicht (${a.gewicht} kg)`,
+  };
+}
 
 export async function ladeEssplanGrundlage(userId: string, profile: AthleteProfile, start: string): Promise<EssplanGrundlage> {
   const [sicht, gewichtZeile, gesundheitsTage] = await Promise.all([
@@ -98,21 +119,10 @@ export async function ladeEssplanGrundlage(userId: string, profile: AthleteProfi
     };
   });
 
-  const ausZielen = profile.nutritionTargets?.protein;
-  let proteinZielG: number | null = null;
-  let proteinHerkunft = "";
-  if (typeof ausZielen === "number" && ausZielen > 0) {
-    proteinZielG = Math.round(ausZielen);
-    proteinHerkunft = "aus deinen Ernährungszielen";
-  } else if (gewicht != null) {
-    // Auf 5 g gerundet: eine Zahl wie 131 g taeuscht eine Genauigkeit vor,
-    // die eine g/kg-Spanne nicht hat.
-    proteinZielG = Math.round((gewicht * PROTEIN_MITTE) / 5) * 5;
-    proteinHerkunft = `${PROTEIN_MITTE} g je kg Körpergewicht (${gewicht} kg)`;
-  } else {
-    fehlend.add("Gewicht");
-    proteinHerkunft = "ohne Gewicht nicht berechenbar";
-  }
+  const masters =
+    mastersRahmenAusProfil({ birthYear: profile.birthYear, sport: profile.sport as Sport, level: profile.level as Level, weeklyGoalHours: profile.weeklyGoalHours }) != null;
+  const { proteinZielG, proteinHerkunft } = proteinZielAus({ ausZielen: profile.nutritionTargets?.protein, gewicht, masters });
+  if (proteinZielG == null) fehlend.add("Gewicht");
 
   // Wie viele mitessen, so wie es JETZT eingestellt ist — mit dem Plan
   // gespeichert, damit Seite und PDF spaeter die Zahl zeigen, fuer die er

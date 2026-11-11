@@ -38,7 +38,8 @@
 
 import type { SkelettWochenregel } from "@/db/schema";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
-import { planDosis } from "./reiz";
+import { vo2maxReizMitDosis } from "./masters";
+import { MINDESTDOSIS_MIN, planDosis } from "./reiz";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
 
 /** R-66/R-68: eine Krafteinheit pro Woche ist die Untergrenze, null fuehrt zum Verlust. */
@@ -97,6 +98,12 @@ export type WochenSoll = {
    */
   qualitaet: { min: number; max: number; vereinbart?: boolean } | null;
   ausnahmen: readonly WochenAusnahme[];
+  /**
+   * Der VO2max-Entwicklungsblock fuer Masters (R-83, Wochenregel "vo2max"): je Woche
+   * so viele VO2max-Formate mit Dosis. Immer vereinbart, immer mit Ende. Fehlt = keiner.
+   * Die Ausnahmen der Qualitaet (Deload, Taper, Krankheit …) lassen ihn ruhen.
+   */
+  vo2max?: { min: number; max: number; bis: string; grund?: string } | null;
 };
 
 /** Das Soll einer Woche — der Aufrufer rechnet es je Montag (Blockwoche, Deload und Testwoche wechseln). */
@@ -138,6 +145,17 @@ export type WochenBilanz = {
      * faerbt die Woche, zaehlt aber nicht (4.2 Punkt 4).
      */
     unterDosis: string[];
+  } | null;
+  /** Der VO2max-Entwicklungsblock dieser Woche (R-83) — nur, wenn einer gilt. */
+  vo2max?: {
+    min: number;
+    max: number;
+    /** Tage mit einem VO2max-Format mit Dosis, geplant und nicht ausgefallen. */
+    ist: number;
+    tage: string[];
+    ausgenommen: string | null;
+    minBeurteilbar: boolean;
+    bis: string;
   } | null;
   /** Tage ab heute, an die eine Krafteinheit ohne Konflikt passt (leer, wenn nichts fehlt). */
   freieTage: string[];
@@ -229,7 +247,16 @@ export function wendeRegelnAn(soll: WochenSoll, regeln: readonly WochenRegel[] |
     else max = Math.max(max, min);
     qualitaet = { min, max, vereinbart: true };
   }
-  return { kraft, qualitaet, ausnahmen };
+
+  // Der Entwicklungsblock (R-83): nur mit Ende — ein Block ohne Ende ist keiner.
+  let vo2max = soll.vo2max ?? null;
+  const rv = gilt("vo2max");
+  if (rv?.bis) {
+    const min = Math.min(Math.max(Math.round(rv.min ?? 1), 1), WOCHENREGEL_MAX);
+    const max = Math.max(min, Math.min(Math.round(rv.max ?? min), WOCHENREGEL_MAX));
+    vo2max = { min, max, bis: rv.bis, ...(rv.grund ? { grund: rv.grund } : {}) };
+  }
+  return { kraft, qualitaet, ausnahmen, ...(vo2max ? { vo2max } : {}) };
 }
 
 /**
@@ -334,6 +361,22 @@ export function wochenBilanzen(a: {
         minBeurteilbar: bilanz.vollstaendig && vergangenesBekannt,
         vereinbart: soll.qualitaet.vereinbart === true,
         unterDosis: [...new Set(zeilen.filter((z) => istQ(z) && !istAusgefallen(z) && unterDosis(z)).map((z) => z.date))].sort(),
+      };
+    }
+
+    // Der VO2max-Entwicklungsblock (R-83): ein Format zaehlt nur mit Dosis — dieselbe
+    // Regel wie der Erhalt (lib/masters.ts vo2maxReizMitDosis).
+    if (soll.vo2max) {
+      const v = zeilen.filter((z) => !istAusgefallen(z) && vo2maxReizMitDosis(z));
+      const tage = [...new Set(v.map((z) => z.date))].sort();
+      bilanz.vo2max = {
+        min: soll.vo2max.min,
+        max: soll.vo2max.max,
+        ist: tage.length,
+        tage,
+        ausgenommen: qualAusnahme?.grund ?? null,
+        minBeurteilbar: bilanz.vollstaendig && vergangenesBekannt,
+        bis: soll.vo2max.bis,
       };
     }
     out.push(bilanz);
@@ -609,6 +652,28 @@ export function qualitaetBefund(b: WochenBilanz): { woche: string; text: string;
 }
 
 /**
+ * Der VEREINBARTE VO2max-Entwicklungsblock (R-83) hat in einer ausgeplanten Woche kein
+ * VO2max-Format mit Dosis — oder null. Wie die vereinbarte Qualitaetszahl: eine
+ * Abmachung, deshalb Warnung mit Zweitversuch, und nur ohne Ausnahme (Deload,
+ * Taper, Krankheit lassen ihn ruhen).
+ */
+export function vo2maxBefund(b: WochenBilanz): { woche: string; text: string; athletenText: string } | null {
+  const v = b.vo2max;
+  if (!v || v.ausgenommen || !v.minBeurteilbar || v.ist >= v.min) return null;
+  const ist = v.ist === 0 ? "keine VO2max-Einheit" : v.ist === 1 ? "1 VO2max-Einheit" : `${v.ist} VO2max-Einheiten`;
+  const soll = v.min === v.max ? String(v.min) : `${v.min} bis ${v.max}`;
+  return {
+    woche: b.montag,
+    text:
+      `Woche ab ${kurzDatum(b.montag)}: ${ist} mit Dosis geplant — der VEREINBARTE Entwicklungsblock (bis ${kurzDatum(v.bis)}) verlangt ${soll} je Woche. ` +
+      `Leg die harte Einheit dieser Woche als VO2max-Format an (Varianten rotierend, mind. ${MINDESTDOSIS_MIN.vo2max} Min ueber der Schwelle); die Schwelle laeuft im Block nur auf Erhalt.`,
+    athletenText:
+      `In der Woche ab ${kurzDatum(b.montag)} fehlt die VO2max-Einheit deines Entwicklungsblocks (abgemacht bis ${kurzDatum(v.bis)}). ` +
+      `Sag es dem Coach im Chat: er plant sie ein oder erklärt, warum diese Woche davon abweicht.`,
+  };
+}
+
+/**
  * Eine Zeile je Woche fuer die Kontexte des Coachs (Neuaufbau, Nachtlauf, Chat).
  * Der Coach entscheidet weiter selbst — er bekommt nur die Zahl, die ihm fehlte.
  */
@@ -628,6 +693,10 @@ export function bilanzZeile(b: WochenBilanz): string {
     const q = b.qualitaet;
     const fenster = q.min === q.max ? `${q.min}` : `${q.min} bis ${q.max}`;
     teile.push(q.ausgenommen ? `Qualitaet ${q.ist} (Fenster gilt nicht: ${q.ausgenommen})` : `Qualitaet ${q.ist} (vorgesehen: ${fenster})`);
+  }
+  if (b.vo2max) {
+    const v = b.vo2max;
+    teile.push(v.ausgenommen ? `VO2max ${v.ist} (Block ruht: ${v.ausgenommen})` : `VO2max ${v.ist} von ${v.min} (Entwicklungsblock bis ${kurzDatum(v.bis)})`);
   }
   if (!b.vollstaendig) teile.push(`${b.offeneTage.length} Tag${b.offeneTage.length === 1 ? "" : "e"} noch ungeplant`);
   return teile.length === 0 ? "" : `- ${kurzDatum(b.montag)} bis ${kurzDatum(b.sonntag)}: ${teile.join(" · ")}`;
@@ -684,6 +753,14 @@ export function wochenvertragAuftrag(a: {
       const ausn = ausnahmeFuer(s.ausnahmen, montag, sonntag, "qualitaet");
       const fenster = s.qualitaet.min === s.qualitaet.max ? `${s.qualitaet.min}` : `${s.qualitaet.min} bis ${s.qualitaet.max}`;
       teile.push(ausn ? `keine Qualitaetsgrenzen (${ausn.grund})` : `Qualitaetsreize (Schwelle/HIT) ${fenster}`);
+    }
+    if (s.vo2max) {
+      const ausn = ausnahmeFuer(s.ausnahmen, montag, sonntag, "qualitaet");
+      teile.push(
+        ausn
+          ? `VO2max-Block ruht (${ausn.grund})`
+          : `VO2max-Entwicklungsblock: mindestens ${s.vo2max.min} VO2max-Format${s.vo2max.min === 1 ? "" : "e"} (mind. ${MINDESTDOSIS_MIN.vo2max} Min ueber der Schwelle), Schwelle nur auf Erhalt`,
+      );
     }
     if (a.bisher && a.bisher.montag === montag) {
       const k = a.bisher.kraft?.ist ?? 0;
