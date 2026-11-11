@@ -207,6 +207,46 @@ function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
   return [...je.values()];
 }
 
+/**
+ * Eine vereinbarte Wochenzahl in Worten — EINE Fassung fuer den Skelett-Block im
+ * Kontext und die Rueckmeldung des Einstellungs-Werkzeugs.
+ */
+export function wochenregelText(r: SkelettWochenregel): string {
+  const mehr = (n: number, ein: string, viele: string) => `${n} ${n === 1 ? ein : viele}`;
+  let zahl: string;
+  if (r.typ === "kraft") {
+    zahl = r.min === 0 ? "keine Krafteinheit verlangt" : `mindestens ${mehr(r.min ?? 1, "Krafteinheit", "Krafteinheiten")}`;
+  } else {
+    const hart = (n: number) => mehr(n, "harte Einheit", "harte Einheiten");
+    zahl =
+      r.min !== undefined && r.max !== undefined
+        ? r.min === r.max
+          ? r.min === 0
+            ? "keine harte Einheit"
+            : `genau ${hart(r.min)}`
+          : `${r.min} bis ${hart(r.max)}`
+        : r.min !== undefined
+          ? `mindestens ${hart(r.min)}`
+          : r.max === 0
+            ? "keine harte Einheit"
+            : `hoechstens ${hart(r.max ?? 0)}`;
+    zahl += " (Schwelle/HIT)";
+  }
+  return `${zahl} je Woche${r.bis ? ` bis ${r.bis}` : ", dauerhaft"}${r.grund ? ` — ${r.grund}` : ""}`;
+}
+
+/**
+ * Dieselbe Regel fuer /plan: in den Worten des Athleten, mit Umlauten und ohne
+ * die Typ-Kuerzel. Aus wochenregelText abgeleitet, damit Seite und Coach nie
+ * Verschiedenes sagen.
+ */
+export function wochenregelLabel(r: SkelettWochenregel): string {
+  return wochenregelText({ typ: r.typ, min: r.min, max: r.max })
+    .replace(" (Schwelle/HIT)", "")
+    .replace("hoechstens", "höchstens")
+    .replace(/ je Woche, dauerhaft$/, "");
+}
+
 export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
   if (!roh || typeof roh !== "object") return null;
   const o = roh as Record<string, unknown>;
@@ -991,6 +1031,15 @@ export function renderSkelett(
     "Die Rollen fuellst du je Woche mit dem passenden Session-Typ (Abschnitt 1): schluessel = die harte Einheit der Woche (Blockwoche HIT, sonst Schwelle), grundlage = locker, athletik = Kraft, ruhe = frei, fix = fremder Termin, nicht verschiebbar.",
     "Nicht genannte Tage entscheidest du frei. Das Skelett gilt, bis der Athlet es aendert — auch fuer weit entfernte Wochen.",
   ];
+  // Vereinbarte Zahlen je Kalenderwoche. Sie stehen HIER, damit der Coach sieht, was
+  // gespeichert ist — gezaehlt werden sie im Wochenvertrag (lib/wochenvertrag.ts), der
+  // sie je Woche auf das Soll anwendet. Eine abgelaufene steht nicht mehr da.
+  const wochenzahlen = (s.wochenregeln ?? []).filter((r) => r.bis == null || !heute || r.bis >= heute);
+  if (wochenzahlen.length > 0) {
+    teile.push(
+      `Wochenzahlen (vereinbart, je Kalenderwoche Montag bis Sonntag — sie gehen den Standardwerten vor und stehen im Wochenvertrag): ${wochenzahlen.map(wochenregelText).join("; ")}.`,
+    );
+  }
   const kommendeAusfaelle = (s.ausfaelle ?? []).filter((a) => !heute || a.datum >= heute).sort((x, y) => (x.datum < y.datum ? -1 : 1));
   if (kommendeAusfaelle.length > 0) {
     teile.push(

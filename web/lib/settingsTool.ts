@@ -13,8 +13,9 @@ import { datumImJahr, pruefeGeburtsdatum } from "./geburtstag";
 import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
-import { WOCHENTAGE, type SkelettAusschluss, type SkelettEintrag, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
-import { mergeSkelett, mitAusfall, normalisiereSkelett, skelettEintragAus } from "./skeleton";
+import { WOCHENTAGE, type SkelettAusschluss, type SkelettEintrag, type SkelettWochenregel, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
+import { mergeSkelett, mitAusfall, normalisiereSkelett, skelettEintragAus, wochenregelText } from "./skeleton";
+import { WOCHENREGEL_MAX } from "./wochenvertrag";
 import { listeAusEingabe } from "./werkzeugListe";
 import { skelettWiderspruch, skelettWiderspruchText } from "./engines/skelettBehauptung";
 import { DEFAULT_SOURCE_PRIORITY, resolveSourceOrder } from "./sourcePriority";
@@ -50,6 +51,68 @@ function dauerGrenzenAus(roh: unknown): SkelettAusschluss[] {
     if (mindestens != null) out.push({ tag, was: "kuerzer", minuten: mindestens });
   }
   return out;
+}
+
+/**
+ * Die Wochenzahlen aus der Eingabe (wochenregeln). Was nicht passt, wird EINZELN
+ * abgelehnt und gemeldet, der Rest steht — wie bei einer Messreihe.
+ *
+ * Kraft kennt nur eine Untergrenze (der Wochenvertrag hat fuer sie kein Maximum);
+ * ein "bis" in der Vergangenheit ist ein Versehen und wird nicht gespeichert.
+ */
+export function wochenregelnAusEingabe(roh: unknown, heute: string): { regeln: SkelettWochenregel[]; abgelehnt: string[] } {
+  const regeln: SkelettWochenregel[] = [];
+  const abgelehnt: string[] = [];
+  const zahl = (v: unknown) => (v == null || v === "" || !Number.isFinite(Number(v)) ? null : Math.round(Number(v)));
+  for (const r of listeAusEingabe<{ typ?: unknown; min?: unknown; max?: unknown; bis?: unknown; grund?: unknown }>(roh)) {
+    if (r.typ !== "kraft" && r.typ !== "qualitaet") {
+      abgelehnt.push(`Wochenzahl: typ muss "kraft" oder "qualitaet" sein ("${String(r.typ)}") — NICHT gespeichert.`);
+      continue;
+    }
+    const name = r.typ === "kraft" ? "Kraft" : "Qualitaet";
+    const min = zahl(r.min);
+    const max = r.typ === "kraft" ? null : zahl(r.max);
+    if (min == null && max == null) {
+      abgelehnt.push(
+        r.typ === "kraft"
+          ? "Wochenzahl Kraft: es fehlt min (Kraft kennt nur eine Untergrenze) — NICHT gespeichert."
+          : "Wochenzahl Qualitaet: weder min noch max genannt — NICHT gespeichert.",
+      );
+      continue;
+    }
+    if ([min, max].some((n) => n != null && (n < 0 || n > WOCHENREGEL_MAX))) {
+      abgelehnt.push(`Wochenzahl ${name}: nur 0 bis ${WOCHENREGEL_MAX} je Woche — NICHT gespeichert.`);
+      continue;
+    }
+    if (min != null && max != null && max < min) {
+      abgelehnt.push(`Wochenzahl ${name}: max (${max}) liegt unter min (${min}) — NICHT gespeichert.`);
+      continue;
+    }
+    let bis: string | undefined;
+    if (r.bis != null && r.bis !== "") {
+      const b = String(r.bis).trim();
+      const alsDatum = new Date(`${b}T00:00:00Z`);
+      const gueltig = /^\d{4}-\d{2}-\d{2}$/.test(b) && !Number.isNaN(alsDatum.getTime()) && alsDatum.toISOString().slice(0, 10) === b;
+      if (!gueltig) {
+        abgelehnt.push(`Wochenzahl ${name}: "bis" muss ein Datum YYYY-MM-DD sein ("${b}") — NICHT gespeichert.`);
+        continue;
+      }
+      if (b < heute) {
+        abgelehnt.push(`Wochenzahl ${name}: "bis" ${b} liegt in der Vergangenheit — NICHT gespeichert.`);
+        continue;
+      }
+      bis = b;
+    }
+    const grund = typeof r.grund === "string" && r.grund.trim() ? r.grund.trim().slice(0, 120) : undefined;
+    regeln.push({
+      typ: r.typ,
+      ...(min != null ? { min } : {}),
+      ...(max != null ? { max } : {}),
+      ...(bis ? { bis } : {}),
+      ...(grund ? { grund } : {}),
+    });
+  }
+  return { regeln, abgelehnt };
 }
 
 // Kalender fehlen hier bewusst: eine Kalender-Verbindung haelt mehrere
@@ -299,6 +362,33 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
         description: "Die Dauer-Grenzen dieser Tage aufheben (hoechstens und mindestens).",
         items: { type: "string", enum: ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"] },
       },
+      wochenregeln: {
+        type: "array",
+        description:
+          "Feste Abmachung ueber eine ZAHL PRO KALENDERWOCHE (Montag bis Sonntag) — nicht ueber einen Wochentag. typ 'qualitaet' = harte Einheiten (Schwelle/HIT), typ 'kraft' = Krafteinheiten (nur min). " +
+          "Beispiele: 'ich will zwei Qualitaetsreize pro Woche' -> {typ:'qualitaet', min:2, max:2}; 'hoechstens eine harte Einheit' -> {typ:'qualitaet', max:1}; 'zweimal Kraft pro Woche' -> {typ:'kraft', min:2}; " +
+          "'diese Woche keine Kraft, das Knie' -> {typ:'kraft', min:0, bis:'<Sonntag dieser Woche>', grund:'Knie'}; 'ich mache grundsaetzlich kein Krafttraining' -> {typ:'kraft', min:0} (sag ihm vorher, was er damit aufgibt). " +
+          "Mit 'bis' gilt die Zahl bis zu diesem Tag und vergisst sich danach von selbst, ohne 'bis' dauerhaft. " +
+          "NUR DIESES FELD HAELT EINE WOCHENZAHL: Planung, Planpruefung und Planpflege zaehlen genau sie. Ein Gedaechtnis-Eintrag allein ist eine Bitte — die Pruefung meldet die Woche dann weiter gegen den Standardwert. " +
+          "Je typ gilt eine Regel, eine neue ersetzt die alte. Die Sicherheitsregeln bleiben (Abstand zwischen harten Tagen, Krankheit, Gate).",
+        items: {
+          type: "object",
+          properties: {
+            typ: { type: "string", enum: ["kraft", "qualitaet"] },
+            min: { type: "integer", minimum: 0, maximum: 5 },
+            max: { type: "integer", minimum: 0, maximum: 5, description: "Nur bei typ qualitaet." },
+            bis: { type: "string", description: "YYYY-MM-DD, letzter Tag der Gueltigkeit. Weglassen fuer dauerhaft." },
+            grund: { type: "string", description: "Kurz, in den Worten des Athleten." },
+          },
+          required: ["typ"],
+          additionalProperties: false,
+        },
+      },
+      wochenregelnAufheben: {
+        type: "array",
+        description: "Die vereinbarte Wochenzahl dieser Art aufheben — es gelten wieder die Standardwerte.",
+        items: { type: "string", enum: ["kraft", "qualitaet"] },
+      },
       morningBriefingEnabled: { type: "boolean" },
       morningBriefingTime: { type: "string", description: "Fruehester Versand, HH:MM." },
       garminAutoPush: { type: "boolean", description: "Neue Einheiten automatisch auf die Uhr, ohne Freigabe auf /plan." },
@@ -371,6 +461,8 @@ export type SettingsToolInput = {
   harteErstNachmittagsAufheben?: string[];
   dauerGrenzen?: { tag?: string; hoechstensMin?: number; mindestensMin?: number }[];
   dauerGrenzenAufheben?: string[];
+  wochenregeln?: { typ?: string; min?: number; max?: number; bis?: string; grund?: string }[];
+  wochenregelnAufheben?: string[];
   garminAutoPush?: boolean;
   indexFingerCm?: number;
   sourcePriority?: string[];
@@ -782,6 +874,8 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     (Array.isArray(input.harteErstNachmittagsAufheben) && input.harteErstNachmittagsAufheben.length > 0) ||
     listeAusEingabe(input.dauerGrenzen).length > 0 ||
     (Array.isArray(input.dauerGrenzenAufheben) && input.dauerGrenzenAufheben.length > 0) ||
+    listeAusEingabe(input.wochenregeln).length > 0 ||
+    (Array.isArray(input.wochenregelnAufheben) && input.wochenregelnAufheben.length > 0) ||
     (Array.isArray(input.streichreihenfolge) && input.streichreihenfolge.length > 0) ||
     input.streichreihenfolgeAufheben === true
   ) {
@@ -853,8 +947,14 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     const streich: StreichEintrag[] = (input.streichreihenfolge ?? [])
       .filter((x) => x && (WOCHENTAGE as readonly string[]).includes(x.tag))
       .map((x) => (x.slot === "am" || x.slot === "pm" ? { tag: x.tag as Wochentag, slot: x.slot } : { tag: x.tag as Wochentag }));
+    // Wochenzahlen ("zwei Qualitaetsreize pro Woche", "diese Woche keine Kraft"): was
+    // nicht passt, steht einzeln in der Rueckmeldung, der Rest wird gespeichert.
+    const wochenzahlen = wochenregelnAusEingabe(input.wochenregeln, heute);
+    abgelehnt.push(...wochenzahlen.abgelehnt);
     let neu = mergeSkelett(profil.trainingSkeleton, patchEintraege, entfernen, {
       quelle: "chat",
+      ...(wochenzahlen.regeln.length > 0 ? { wochenregeln: wochenzahlen.regeln } : {}),
+      wochenregelnAufheben: (input.wochenregelnAufheben ?? []).filter((t): t is "kraft" | "qualitaet" => t === "kraft" || t === "qualitaet"),
       ausschluesse: [
         ...tage(input.keineIntensitaetAn).map((tag) => ({ tag, was: "intensitaet" as const })),
         ...tage(input.keineDoppelAn).map((tag) => ({ tag, was: "doppel" as const })),
@@ -908,12 +1008,13 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     // 30.10.2026 auch: ein "ab" aendert nur sie — und wer denselben Beginn
     // zweimal schickt, aendert nichts und loest keinen Neuaufbau aus.
     const gleich =
-      JSON.stringify([neu?.eintraege ?? null, neu?.ausschluesse ?? null, neu?.streichreihenfolge ?? null, neu?.ausfaelle ?? null]) ===
+      JSON.stringify([neu?.eintraege ?? null, neu?.ausschluesse ?? null, neu?.streichreihenfolge ?? null, neu?.ausfaelle ?? null, neu?.wochenregeln ?? null]) ===
       JSON.stringify([
         profil.trainingSkeleton?.eintraege ?? null,
         profil.trainingSkeleton?.ausschluesse ?? null,
         profil.trainingSkeleton?.streichreihenfolge ?? null,
         profil.trainingSkeleton?.ausfaelle ?? null,
+        profil.trainingSkeleton?.wochenregeln ?? null,
       ]);
     if (!gleich) {
       patch.trainingSkeleton = neu;
@@ -961,7 +1062,10 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       const reihe = neu?.streichreihenfolge?.length
         ? "Streichreihenfolge: " + neu.streichreihenfolge.map((r) => r.tag + (r.slot ? " " + r.slot : "")).join(" > ")
         : "";
-      const teile = [liste, aus, reihe, beginn, bleibt].filter(Boolean).join("; ");
+      // Die Wochenzahl MUSS in der Rueckmeldung stehen, in Worten: sonst bestaetigt
+      // der Coach "zwei Reize pro Woche" mit einem Text, in dem keine Zahl vorkommt.
+      const zahlen = neu?.wochenregeln?.length ? "Wochenzahlen: " + neu.wochenregeln.map(wochenregelText).join(" | ") : "";
+      const teile = [liste, aus, zahlen, reihe, beginn, bleibt].filter(Boolean).join("; ");
       changed.push(neu ? "Wochenskelett: " + (teile || "leer") : "Wochenskelett aufgehoben");
       needsReplan = true;
     }

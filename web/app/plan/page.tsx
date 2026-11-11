@@ -51,7 +51,7 @@ import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
 import { befundeZeile, planUnvollstaendig, pruefePlan } from "@/lib/planSanity";
 import { ohneDokumentVerweise } from "@/lib/internesWissen";
 import { baueWochenKontext } from "@/lib/planPruefKontext";
-import { ausschlussLabel, normalisiereSkelett } from "@/lib/skeleton";
+import { ausschlussLabel, normalisiereSkelett, wochenregelLabel } from "@/lib/skeleton";
 import SubmitButton from "@/components/SubmitButton";
 import { CourseUpload } from "@/components/CourseUpload";
 import { vorbereitungsLage, type Vorbereitungstyp } from "@/lib/mx";
@@ -192,6 +192,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     today,
   );
   const skelett = normalisiereSkelett(profile.trainingSkeleton);
+  // Vereinbarte Wochenzahlen, die noch gelten — der Wochenvertrag wendet sie je Woche an
+  // (lib/wochenvertrag.ts), hier stehen sie nur sichtbar bei der festen Struktur.
+  const wochenzahlen = (skelett?.wochenregeln ?? []).filter((r) => r.bis == null || r.bis >= today);
   // 21 Tage zurueck: so lange bleiben Planzeilen stehen, und genau so weit
   // reicht die VO2max-Pflicht fuer Masters (R-83, Check 10). Die Vorwoche
   // fuer Check 4 und 5 ist der juengste Teil davon.
@@ -758,7 +761,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
           </Abschnitt>
 
           {/* ── FESTE STRUKTUR ───────────────────────────────────────────── */}
-          {skelett && (skelett.eintraege.length > 0 || (skelett.ausschluesse ?? []).length > 0) ? (
+          {skelett && (skelett.eintraege.length > 0 || (skelett.ausschluesse ?? []).length > 0 || wochenzahlen.length > 0) ? (
             <Abschnitt
               id="struktur"
               titel="Deine feste Struktur"
@@ -798,6 +801,18 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                   <li key={`aus-${i}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px]">
                     <span className="text-ink">{WOCHENTAG_LANG[WOCHENTAG_INDEX[a.tag]]}</span>
                     <span className="text-right text-muted">{ausschlussLabel(a)}</span>
+                  </li>
+                ))}
+                {/* Vereinbarte Zahlen je Kalenderwoche ("zwei harte Einheiten pro Woche",
+                    "diese Woche keine Kraft"): sie gehoeren sichtbar zur Struktur — sonst
+                    erfaehrt der Athlet von einer falsch gespeicherten Zahl nur ueber den Coach. */}
+                {wochenzahlen.map((r, i) => (
+                  <li key={`woche-${i}`} className="flex items-baseline justify-between gap-3 border-b border-hairline py-2 text-[13.5px]">
+                    <span className="text-ink">{r.bis ? `Jede Woche bis ${kurzDatum(r.bis)}` : "Jede Woche"}</span>
+                    <span className="text-right text-muted">
+                      {wochenregelLabel(r)}
+                      {r.grund ? ` — ${r.grund}` : ""}
+                    </span>
                   </li>
                 ))}
               </ol>

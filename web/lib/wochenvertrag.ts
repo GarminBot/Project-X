@@ -203,9 +203,17 @@ export function wendeRegelnAn(soll: WochenSoll, regeln: readonly WochenRegel[] |
 
   const rq = gilt("qualitaet");
   if (rq && (typeof rq.min === "number" || typeof rq.max === "number")) {
-    const min = typeof rq.min === "number" ? Math.min(Math.max(Math.round(rq.min), 0), WOCHENREGEL_MAX) : (qualitaet?.min ?? 0);
-    const max = typeof rq.max === "number" ? Math.min(Math.max(Math.round(rq.max), 0), WOCHENREGEL_MAX) : Math.max(qualitaet?.max ?? min, min);
-    qualitaet = { min, max: Math.max(max, min) };
+    const grenze = (n: number) => Math.min(Math.max(Math.round(n), 0), WOCHENREGEL_MAX);
+    const hatMin = typeof rq.min === "number";
+    const hatMax = typeof rq.max === "number";
+    let min = hatMin ? grenze(rq.min!) : (qualitaet?.min ?? 0);
+    let max = hatMax ? grenze(rq.max!) : Math.max(qualitaet?.max ?? min, min);
+    // Nur eine Seite vereinbart: die andere zieht mit, damit die Woche nie zugleich
+    // zu voll und zu leer ist. "Hoechstens eine" (oder "keine harte Einheit") senkt
+    // auch die Untergrenze — vorher hob die Standard-Untergrenze das Maximum wieder an.
+    if (hatMax && !hatMin) min = Math.min(min, max);
+    else max = Math.max(max, min);
+    qualitaet = { min, max };
   }
   return { kraft, qualitaet, ausnahmen };
 }
