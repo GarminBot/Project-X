@@ -4444,3 +4444,25 @@ Chronologisch, aelteste zuerst. Stand des Auszugs: 20.09.2026.
   - Neuer Test in `tests/fotoSperre.test.mjs`, vor der Korrektur rot mit Testnamen («kletterer-fels ist aus dem Register verschwunden»), danach 17 von 17; `marketingArbeiterPaket` 30 von 30; tsc im Video-Projekt 0.
 - **Nicht gemacht:** Das korrigierte Foto-Werkzeug ist nicht in die zwei Routinen-Repos veröffentlicht (`veroeffentlichen.mjs`). Die volle Web-Suite lief nicht; geändert sind ausserhalb von `video/` nur das Foto-Werkzeug, das Register und ein Test.
 - **Offen (nur Fynn):** Das Video der Folge 5 endet noch mit der Schlusskarte samt Hängebrücke; wann «Über uns» kommt.
+
+**Woche heisst Montag bis Sonntag: der Wochensprung vergleicht Kalenderwochen (2026-11-07):**
+- **Gefragt:** *„bei erich kam heute der fehler, dass der coach immer die letzten 7 rollierenden tage vergelicht. dann hat er am samstag immer zu viel gemacht weil er letzte woche auch einen longrun gemacht hat... das müsste aber nicht so sein, sondern immer von montag bis sonntag ist eine woche und dann diese woche mit der vorherigen vergelichen. sonst sagt er am samstag immer dass es zu viel ist und am sonntag zu wenig....“*
+- **Befund** (Produktion nur lesend): Nach dem Long Run am Sa 07.11. schrieb der Coach „+89 % Volumen gegenüber der Vorwoche“ und kürzte den Dienstag 10.11. auf 2×8 statt 3×12. Auf Erichs Frage nannte er „72 Laufkilometer diese Woche gegen 29 in der Vorwoche“. Beides waren die letzten sieben Tage samt Long Run vom So 01.11., seit Montag waren es 53.5 km. Am Sa 31.10. stand dasselbe Fenster bei −22 %. Eine dritte Stelle rechnete gleich: „Diese Woche bisher“ in den Fakten nach dem Training. In Kalenderwochen wären es +22 % gewesen, weil seine Vorwoche 18 % leichter war (Donnerstag-Kraft ausgefallen), daher die Rückfrage.
+- **Entschieden:** die Vorwoche, aber nie weniger als der Schnitt der vier Wochen davor. Erich: −1 %, kein Sprung; mit der fallenden Form allein stünde die Prüfung auf „beobachten“.
+- **Was jetzt gilt:** die Regel oben („Eine Woche ist Montag bis Sonntag“).
+- **Verifiziert:**
+  - Neu `tests/wochenKalender.test.mjs` (6) und in `volumensprung` die Kalenderwochen, der Schnitt-Boden und Erichs echte Minuten (rollend nachgebaut +89 % und −22 %, neu an keinem Tag der Woche ein Sprung, Samstag −1 %). Dazu R-69d und die Abstiegswochen in `gelaendeRegeln`, der Satz in `einheitenSpitzeFlag`, „7 Tage“ im RED-S-Satz in `reds`.
+  - **19 Gegenproben** gegen den committeten Stand, alle einzeln rot mit Exit-Code, Testzahl und Testnamen; der Arbeitsbaum danach sauber. Im ersten Durchgang las das Prüfskript die Testzahl nicht (der Regex stand als gewöhnlicher String, `\S` wurde zu `S`) und schrieb überall „grün“, obwohl jede Probe mit Exit 1 und Testnamen endete. Der zweite Durchgang mit korrigierter Auswertung zeigt alle 19 rot.
+  - tsc 0, ESLint 0 Fehler in den geänderten Dateien. Volle Web-Suite: 6'447 von 6'448 grün, 0 rot, 1 `todo` (das Icon der Sync-App).
+- **Nach dem Deploy nachsehen:** Erichs nächster Morgengruss nennt keinen Wochensprung, und im Kontext stehen die Wochen als „diese Woche (Mo 09.11. bis heute, laeuft noch)“. Sein Dienstag 10.11. steht noch auf 2×8 (nicht gepinnt); der Coach stellt ihn um, wenn Erich es sagt.
+- **Offen:** die Dashboard-Kachel „Letzte 7 Tage“ (ehrlich beschriftet, aber auch dort springt ein verschobener Long Run), die Zykluswochen ab der Registrierung und die Kontinuitätsprüfung des Plans (siehe Regel oben).
+
+**Planerstellung: was das nächtliche Rollen kostet, und drei Varianten (2026-11-11):**
+- **Gefragt:** *„wie denkst du müssen wie die planerstellung angehen? immernoch wie jetzt oder müssen wir ganze wochen auf einmal erstellen? und kommt das möglicherweise sogar günstiger wenn wir jede woche die über nächste planen anstatt immer jede nacht?“*
+- **Gemessen** (Produktion, 30 Tage bis 11.11., nur lesend): Das nächtliche Rollen (`plan-roll`) kostete 4.38 $ von 16.39 $ Modellkosten (27 %, der zweitgrösste Posten nach dem Chat mit 6.02 $). Ein Aufruf kostet 1.3 Cent und plant ein bis zwei Tage (im Schnitt 81'000 Token Eingabe und 18'000 aus dem Cache). Ein Neuaufbau kostet 1.6 Cent und plant 14 Tage (118 Aufrufe in 30 Tagen). Je aktivem Athlet sind das 0.45 bis 0.65 $ im Monat fürs Rollen.
+- **Drei Varianten:**
+  - A wie heute: jede Nacht ein bis drei Tage.
+  - B ganze Wochen: einmal pro Woche in der Nacht auf Montag die nächste Woche genau und die übernächste grob. In den übrigen Nächten prüft nur der Code (Wochenvertrag, Netz, Uhr). Geschätzt 0.07 bis 0.13 $ je Athlet und Monat.
+  - C wie B, dazu ein Neuaufbau mit Bestand: er behält, was steht, statt alles neu zu schreiben.
+- **Empfohlen:** B. Eine Woche baut dann ein Autor in einem Zug. Wer nur einen Tag plant, ist für die Woche nicht zuständig, und das war der Fehler hinter dem Audit «Kraft vergessen». Der Wochenvertrag vom 11.11. fängt ihn heute mit Zählen, Zweitversuch und Netz ab.
+- **Nicht gebaut.** Der Entscheid liegt bei Fynn.
