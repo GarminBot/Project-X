@@ -1,12 +1,12 @@
 {
-  "anzahl": 3,
+  "anzahl": 4,
   "schnitt": 5,
   "verteilung": {
     "1": 0,
     "2": 0,
     "3": 0,
     "4": 0,
-    "5": 3
+    "5": 4
   },
   "stimmen": [
     {
