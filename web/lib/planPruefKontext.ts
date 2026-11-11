@@ -30,6 +30,7 @@ import { reizFenster } from "./intensitaet";
 import { istBlockwoche, zyklusLage } from "./zyklus";
 import { disziplinDerEinheit } from "./sportreihe";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
+import { kraftImWiedereinstieg, wiedereinstiegAus } from "./wiedereinstieg";
 import {
   KRAFT_MIN_JE_WOCHE,
   wendeRegelnAn,
@@ -160,6 +161,11 @@ export type PruefKontextEingabe = {
   /** Die aufgezeichneten Einheiten — aus ihnen kommen die erledigten Krafttage. */
   aktivitaeten: { date: string; type: string; title?: string | null; durationMin: number }[];
   krank?: boolean;
+  /**
+   * Nur fuer Tests: der letzte Tag ohne Intensitaet. Im Betrieb rechnet ihn der
+   * Kontext selbst aus den Aktivitaeten (lib/wiedereinstieg.ts) — damit /plan,
+   * Nachtlauf, Neuaufbau, Netz und Chat denselben Stand haben.
+   */
   wiedereinstiegBis?: string | null;
   /**
    * Tage mit einem Termin mit anderen Menschen (Verabredung, Runclub-Lauf —
@@ -186,10 +192,25 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   const level = profile.level;
   const skelett: TrainingSkeleton | null = normalisiereSkelett(profile.trainingSkeleton);
   const alter = a.alter ?? alterAus(profile.birthYear);
-  const lage = a.kraftLage ?? kraftLageAus({ level, memberSince: profile.memberSince, races, today: heute });
+  // Der Wiedereinstieg, gerechnet aus den Trainingstagen: er macht die ersten zwei
+  // Wochen zur Ausnahme fuers Qualitaetsfenster und die ersten drei zur anatomischen
+  // Anpassung der Kraft. Kein Aufrufer gibt ihn vor.
+  const wieder = wiedereinstiegAus(
+    a.aktivitaeten.map((e) => e.date),
+    heute,
+  );
+  const lage =
+    a.kraftLage ?? kraftLageAus({ level, memberSince: profile.memberSince, races, today: heute, wiedereinstieg: kraftImWiedereinstieg(wieder) });
   const sport = profile.sport ?? null;
   const rahmen = mastersRahmen({ alter, sport, level, wochenstunden: profile.weeklyGoalHours });
-  const ausnahmen = ausnahmenAus({ memberSince: profile.memberSince, level, races, heute, krank: a.krank, wiedereinstiegBis: a.wiedereinstiegBis });
+  const ausnahmen = ausnahmenAus({
+    memberSince: profile.memberSince,
+    level,
+    races,
+    heute,
+    krank: a.krank,
+    wiedereinstiegBis: a.wiedereinstiegBis !== undefined ? a.wiedereinstiegBis : wieder.ohneIntensitaetBis,
+  });
   const kraft = kraftSollFuer(sport, lage.phase);
 
   const soll: SollFuerWoche = (montag, sonntag): WochenSoll => {

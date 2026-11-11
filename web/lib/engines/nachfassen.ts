@@ -30,6 +30,8 @@
 // lib/engines/speicherBehauptung.ts, geprueft gegen den gespeicherten Stand
 // (pruefeSpeicherBehauptung unten).
 
+import { phasenNachfassHinweis, phasenWiderspruch, type PhasenWiderspruch } from "./phasenBehauptung";
+import type { Wiedereinstieg } from "../wiedereinstieg";
 import type { TrainingSkeleton } from "@/db/schema";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
 import { PLAN_BEHAUPTUNG_NACHFASSEN, PLAN_NACHFASSEN, type PlanNachfassGrund } from "./planAbsicht";
@@ -80,6 +82,8 @@ export const NACHFASS_SCHLUSS =
 type NachfassAnlass = {
   planOffen: PlanOffen;
   essGrund: EssNachfassGrund | null;
+  /** Die Antwort behauptet einen laufenden Wiedereinstieg, den es gerechnet nicht gibt (pruefePhasenBehauptung). */
+  phase?: PhasenWiderspruch | null;
   /** Die Antwort widerspricht dem gespeicherten Wochenskelett (pruefeSkelettBehauptung). */
   skelett?: SkelettWiderspruch | null;
   /** Die Antwort gibt etwas als gespeichert aus, das nicht gespeichert ist (pruefeSpeicherBehauptung). */
@@ -93,6 +97,7 @@ export function nachfassNotiz(p: NachfassAnlass): string {
     p.essGrund === "erzaehlt" ? ESS_NACHFASSEN : p.essGrund === "behauptet" ? ESS_BEHAUPTUNG_NACHFASSEN : "",
     p.skelett ? skelettNachfassHinweis(p.skelett) : "",
     p.speicher ? speicherNachfassHinweis(p.speicher) : "",
+    p.phase ? phasenNachfassHinweis(p.phase) : "",
     NACHFASS_SCHLUSS,
   ]
     .filter(Boolean)
@@ -106,6 +111,7 @@ export function nachfassGrund(p: NachfassAnlass): string {
     p.essGrund ? `essen-${p.essGrund}` : "",
     p.skelett ? "skelett" : "",
     p.speicher ? speicherGrund(p.speicher) : "",
+    p.phase ? "phase" : "",
   ]
     .filter(Boolean)
     .join("+");
@@ -125,6 +131,27 @@ export async function pruefeSkelettBehauptung(
   if (!/skelett/i.test(antwortText)) return null;
   const stand = await ladeSkelett().catch(() => undefined);
   return stand === undefined ? null : skelettWiderspruch(antwortText, stand);
+}
+
+/**
+ * Behauptet die Antwort einen laufenden Wiedereinstieg, den es gerechnet nicht gibt?
+ *
+ * Sechster Anlass (11.11.2026, Audit Erich): der Coach begruendete den Plan mit
+ * einem "Wiedereinstieg" aus dem Gedaechtnis, bei einem Athleten ohne Pause seit
+ * Mai. `ladeStand` rechnet den Zustand aus den Trainingstagen und wird nur
+ * gerufen, wenn die Antwort das Wort ueberhaupt nennt. Ist er nicht lesbar, wird
+ * nichts behauptet.
+ */
+export async function pruefePhasenBehauptung(
+  antwortText: string,
+  ladeStand: () => Promise<Pick<Wiedereinstieg, "lage" | "text">> | Pick<Wiedereinstieg, "lage" | "text">,
+): Promise<PhasenWiderspruch | null> {
+  if (!/wiedereinst/i.test(antwortText)) return null;
+  try {
+    return phasenWiderspruch(antwortText, await ladeStand());
+  } catch {
+    return null;
+  }
 }
 
 /**

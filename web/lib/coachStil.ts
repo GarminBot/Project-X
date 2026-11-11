@@ -292,7 +292,7 @@ export const ANSATZ_TEXTE: Record<TrainingApproach, string> = {
  * dem diese Achse jemandem schaden koennte. Er geht bei jedem Ansatz ausser
  * balanced mit (dort wird nichts verschoben, also gibt es nichts zu begrenzen).
  */
-export const ANSATZ_GRENZEN = `Das verschiebt NUR die Position innerhalb dessen, was Framework und Daten ohnehin zulassen — die Grenzen selbst bleiben, wo sie sind. Das gerechnete Ueberlastungs- und Gate-Urteil, die Deloadwoche, der Taper, der Wiedereinstieg nach einer Pause und jedes Warnsignal gelten unveraendert; bei einem Befund reduzierst du genauso wie bei jedem anderen Athleten. Der Ansatz ist ein Wunsch, keine Erlaubnis.`;
+export const ANSATZ_GRENZEN = `Das verschiebt NUR die Position innerhalb dessen, was Framework und Daten ohnehin zulassen — die Grenzen selbst bleiben, wo sie sind. Das gerechnete Ueberlastungs- und Gate-Urteil, die Deloadwoche, der Taper, der Wiedereinstieg (nur solange der Block "## Wiedereinstieg" ihn als aktiv fuehrt — nie aus dem Gedaechtnis) und jedes Warnsignal gelten unveraendert; bei einem Befund reduzierst du genauso wie bei jedem anderen Athleten. Der Ansatz ist ein Wunsch, keine Erlaubnis.`;
 
 /**
  * Die Zeile fuer den "## Athlet"-Block. Immer vorhanden, auch bei balanced:

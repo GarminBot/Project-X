@@ -75,6 +75,8 @@ import { sichtbareSchwellen } from "./thresholds";
 import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
 import { renderSkelett, skelettAbgleich } from "./skeleton";
+import { kraftImWiedereinstieg, wiedereinstiegAus, WIEDEREINSTIEG_PAUSE_TAGE } from "./wiedereinstieg";
+import { reizBilanz } from "./reizBilanz";
 import { pruefePlan, wochenBilanzenFuer } from "./planSanity";
 import { baueWochenKontext } from "./planPruefKontext";
 import { bilanzBlock } from "./wochenvertrag";
@@ -361,7 +363,7 @@ export function kappeAmSatzende(text: string): string {
 // Zwei Wochen ohne Einheit sind die uebliche Grenze, ab der die Anpassungen
 // messbar zurueckgehen — bewusst nicht kuerzer, sonst greift der Ausnahmefall
 // schon nach einem verlaengerten Wochenende.
-export const RETURN_TO_TRAINING_TAGE = 14;
+export const RETURN_TO_TRAINING_TAGE = WIEDEREINSTIEG_PAUSE_TAGE;
 
 /**
  * Ab so vielen Tagen vor dem Wettkampf geht das volle Streckenprofil
@@ -2704,11 +2706,17 @@ export function buildAthleteContext(params: {
   // Abschnitt 11: nach einer laengeren Pause gilt Wiedereinstieg — einer der
   // zwei Trigger, die laut 16.1 auch eine lockere Einheit anfassen duerfen.
   // Aus der Datenlage abgeleitet statt aus einem Flag, das niemand setzt.
-  const letzteEinheit = einheiten[0]?.date;
-  const pauseTage = letzteEinheit
-    ? Math.round((new Date(`${today}T00:00:00Z`).getTime() - new Date(`${letzteEinheit}T00:00:00Z`).getTime()) / 86_400_000)
-    : null;
-  const returnToTraining = pauseTage != null && pauseTage >= RETURN_TO_TRAINING_TAGE;
+  //
+  // Mit Anfang UND Ende gerechnet (lib/wiedereinstieg.ts). Bis zum 11.11.2026 gab
+  // es nur "seit 14 Tagen keine Einheit" — wahr genau bis zur ersten Einheit danach.
+  // Den Rest fuellte das Modell aus dem Gedaechtnis, und dort lief der
+  // "Wiedereinstieg" nie ab (Audit Erich, F1). Das Gate bekommt weiter nur die
+  // Pause selbst; der Zustand danach steht als eigener Block im Kontext.
+  const wiedereinstieg = wiedereinstiegAus(
+    einheiten.map((e) => e.date),
+    today,
+  );
+  const returnToTraining = wiedereinstieg.lage === "pause";
   // 11.2: Krankheitszeichen aus Apples Symptom-Protokoll, der
   // Koerpertemperatur und — seit 31.10.2026 — aus dem Chat (log_health_metric
   // 'symptome', in healthDays schon mit Apples Detail vereinigt), als Regel
@@ -2779,13 +2787,34 @@ export function buildAthleteContext(params: {
   const kraftLage = kraftphase({
     level: profile.level,
     wochenSeitStart: wochenSeit(profile.memberSince, today),
-    wiedereinstieg: returnToTraining,
+    // Pause UND die ersten Wochen danach: vorher sprang die Kraftphase am Tag nach
+    // der ersten Einheit zurueck auf Maximalkraft.
+    wiedereinstieg: kraftImWiedereinstieg(wiedereinstieg),
     tageBisWettkampf: naechsterWettkampf && naechsterWettkampf.priority !== "C" ? tageBisWettkampf : null,
     taper: zyklusphase === "taper",
     termineIn21Tagen: races.filter(
       (r) => r.kind !== "trainingslager" && r.date >= today && r.date <= shiftIsoDate(today, 21),
     ).length,
   });
+  // ── DAS IST DER INTENSITAET — GERECHNET, FUER COACH UND ATHLET DIESELBE ZAHL ──
+  //
+  // Bis zum 11.11.2026 gingen die Zonenminuten nur fuer die LETZTE Einheit in den
+  // Kontext: der Coach plante eine Verteilung, deren Ist er nie sah, und stimmte am
+  // 10.11. einer Zahl des Athleten zu, statt nachzurechnen (Audit Erich, F2). Der
+  // Block steht immer da — auch wenn nichts zu rechnen ist, mit dem Grund.
+  const reizSchwellenpace = schwellen?.thresholdPaceMinPerKm ?? null;
+  const reiz = reizBilanz(
+    einheiten.map((e) => ({ date: e.date, type: e.type, durationMin: e.durationMin, avgPaceMinPerKm: e.avgPaceMinPerKm, runden: e.garminDetail?.runden ?? null })),
+    reizSchwellenpace,
+    today,
+    { masters: mastersRahmen({ alter: alterJahre, sport: profile.sport, level: profile.level, wochenstunden: profile.weeklyGoalHours }) != null },
+  );
+  const reizText =
+    reiz?.text ??
+    (reizSchwellenpace
+      ? "Nicht gerechnet: in den letzten 84 Tagen gibt es keinen Lauf mit Tempo. Nenne keine Zahl zur Intensitaetsverteilung im Laufen."
+      : "Nicht gerechnet: es ist keine Schwellenpace hinterlegt, und ohne sie gibt es keine Zonen. Nenne keine Zahl zur Intensitaetsverteilung im Laufen — ein Feldtest oder ein Wert auf /analytics schliesst die Luecke.");
+
   // R-83 / 1.3: der Masters-Rahmen (ab ~45, Ausdauersportarten). Den Stand
   // des VO2max-Reizes kennt nur die Planung — sie gibt die vergangenen
   // Planzeilen mit; im Chat fehlt er, statt zu raten.
@@ -3666,6 +3695,10 @@ ${macroOutlookText}`
 }
 
 ${renderSaison(saison, compact)}
+## Reiz-Bilanz Laufen (gerechnet aus den Runden der Uhr)
+${reizText}
+## Wiedereinstieg (gerechnet aus den Trainingstagen, Abschnitt 11)
+${wiedereinstieg.text}
 ${krankheit.lage !== "keine" ? `## Krankheitszeichen (Symptom-Protokoll und Chat, Abschnitt 11.2)\n${krankheit.text}\n` : ""}## Ueberlastung (gerechnet)
 ${
   overload.level === "ok"

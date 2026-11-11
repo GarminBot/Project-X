@@ -66,10 +66,20 @@ test("gesteuert wird ueber die ANZAHL, nicht den Prozentsatz", async (t) => {
     assert.equal(intensitaetsverteilung(3, "amateur").reize, REIZE_NIEDRIGES_VOLUMEN);
   });
 
-  await t.test("die Begruendung nennt die Anzahl zuerst, das Verhaeltnis als Folge", () => {
+  await t.test("die Begruendung nennt die Anzahl zuerst — als UNTERGRENZE, und behauptet nicht, sie ergebe das Verhaeltnis", () => {
     const b = intensitaetsverteilung(5, "amateur").begruendung;
     assert.ok(b.indexOf("Reize") < b.indexOf("70:30"), b);
-    assert.match(b, /ANZAHL ist die Vorgabe/);
+    assert.match(b, /mindestens 2 qualitativ unterschiedliche Reize/);
+    assert.match(b, /UNTERGRENZE, kein Ziel/);
+    // Audit Erich (10.11.2026, F3): hier stand "Das ergibt rund 80:20 … die ANZAHL ist die Vorgabe, das
+    // Verhaeltnis nur ihre Folge". Ein Reiz von 25 Minuten ist bei 8.5 h etwa 5 % der Zeit — und der Coach
+    // sprach den Satz nach, um zu begruenden, warum es nicht mehr gab.
+    const erich = intensitaetsverteilung(8.5, "amateur");
+    assert.equal(erich.reize, 1, "die Zahl selbst ist unveraendert");
+    assert.match(erich.begruendung, /mindestens 1 qualitativ unterschiedlicher Reiz/);
+    assert.doesNotMatch(erich.begruendung, /Das ergibt rund|nur ihre Folge/);
+    assert.match(erich.begruendung, /Sag deshalb nie, die Mindestzahl "ergebe" 80:20/);
+    assert.match(erich.begruendung, /als Anteil der TRAININGSZEIT bleibt sie ein einstelliger Prozentwert/);
   });
 });
 

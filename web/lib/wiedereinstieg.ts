@@ -1,0 +1,167 @@
+// Der Wiedereinstieg nach einer Trainingspause — gerechnet, mit Anfang und Ende.
+//
+// ── WARUM ES DAS GIBT ───────────────────────────────────────────────────────
+// Audit vom 10.11.2026 (Erich): "Wiedereinstieg" war ein Wort im Gedaechtnis,
+// kein Zustand. Gerechnet wurde nur `pauseTage >= 14` — wahr genau bis zur
+// ersten Einheit nach der Pause, danach nichts mehr. Den Rest fuellte das Modell
+// aus dem Gedaechtnis: ein Eintrag vom 10.08. ("Wiedereinstieg") und einer vom
+// 18.08. ("naechste 8 Wochen") begruendeten am 10.11. noch, warum es nur einen
+// Qualitaetsreiz pro Woche gab — bei einem Athleten ohne eine einzige Pause von
+// 14 Tagen seit Mai. Das Wort stand dazu an drei Stellen im Code als angebotene
+// Entschuldigung. Ein Zustand mit Ende gehoert nicht in ein Gedaechtnis ohne
+// Verfall.
+//
+// ── WAS HIER STEHT ──────────────────────────────────────────────────────────
+// Reine Rechnung aus den Trainingstagen, importfrei bis auf lib/time.ts und die
+// Wochenzahl der Kraftphase. Die drei Zahlen kommen aus Abschnitt 11 der
+// Trainingsgrundlagen, nicht aus dem Bauch:
+//   - Pause:        ab 14 Tagen ohne Einheit ("ab ca. 2 Wochen Pause messbar")
+//   - Intensitaet:  nach 14 Tagen wieder ("erst nach 1-2 Wochen")
+//   - Ende:         nach 6 Wochen. Start bei rund 60 % des Umfangs vor der Pause,
+//                   +10 % je Woche: 0.6 x 1.1^6 = 1.06 — in der sechsten Woche ist
+//                   der Ausgangsumfang wieder erreicht.
+// Eine neue Pause von 14 Tagen beginnt den Wiedereinstieg neu.
+//
+// Der Block steht IMMER im Kontext, auch wenn nichts laeuft: nur so hat der
+// Coach eine feste Groesse, gegen die ein altes Etikett im Gedaechtnis verliert.
+
+import { ANATOMISCH_WOCHEN } from "./kraftphase";
+import { shiftIsoDate, weekdayShortZurich } from "./time";
+
+/** Ab dieser Pause gilt der Wiedereinstieg (Abschnitt 11). */
+export const WIEDEREINSTIEG_PAUSE_TAGE = 14;
+/** So lange bleibt die Intensitaet draussen (11.3: "erst nach 1-2 Wochen"). */
+export const OHNE_INTENSITAET_TAGE = 14;
+/** Nach so vielen Wochen ist der Ausgangsumfang wieder erreicht (60 % Start, +10 % je Woche). */
+export const WIEDEREINSTIEG_WOCHEN = 6;
+
+export type Wiedereinstieg = {
+  /**
+   * "pause"   seit mindestens 14 Tagen keine Einheit — mit der naechsten beginnt er
+   * "laeuft"  die erste Einheit nach der Pause liegt hoechstens sechs Wochen zurueck
+   * "keiner"  alles andere
+   */
+  lage: "keiner" | "pause" | "laeuft";
+  /** pause: Tag der letzten Einheit. laeuft: erste Einheit nach der Pause. keiner: null. */
+  seit: string | null;
+  /** Laenge der Pause in Tagen (pause: bis heute; laeuft: die Pause davor). */
+  pauseTage: number | null;
+  /** laeuft: 1 bis WIEDEREINSTIEG_WOCHEN. */
+  woche: number | null;
+  /** laeuft: letzter Tag des Wiedereinstiegs. */
+  ende: string | null;
+  /** Letzter Tag OHNE Intensitaet — null, wenn sie wieder dran ist oder nichts laeuft. */
+  ohneIntensitaetBis: string | null;
+  /** keiner: seit wann ohne Pause von 14 Tagen trainiert wird, soweit die Daten reichen. */
+  durchgehendSeit: string | null;
+  /** keiner: der juengste abgeschlossene Wiedereinstieg in den Daten. */
+  letzter: { beginn: string; ende: string } | null;
+  /** Der Block-Text fuer den Kontext des Coachs. */
+  text: string;
+};
+
+const tageZwischen = (von: string, bis: string) =>
+  Math.round((new Date(`${bis}T00:00:00Z`).getTime() - new Date(`${von}T00:00:00Z`).getTime()) / 86_400_000);
+
+const kurz = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+
+const REGEL =
+  "Ein Wiedereinstieg gilt NUR, wenn er hier als aktiv steht — gerechnet aus den Trainingstagen, nicht aus dem Gedaechtnis. " +
+  "Spricht ein Gedaechtnis-Eintrag von Wiedereinstieg, Aufbauphase oder einer vorlaeufigen Verteilung, und hier steht \"nicht aktiv\", ist der Eintrag ueberholt: " +
+  "begruende damit nichts und sag dem Athleten nicht, er sei im Wiedereinstieg. Im Gespraech nimmst du einen solchen Eintrag mit manage_memory 'forget' heraus.";
+
+/** Der Stand ohne die angehaengte Regel — fuer Stellen, die nur die Tatsache zitieren (Nachfassen). */
+export const standOhneRegel = (w: Pick<Wiedereinstieg, "text">): string => w.text.replace(` ${REGEL}`, "");
+
+/**
+ * Der Stand des Wiedereinstiegs aus den Tagen, an denen trainiert wurde.
+ *
+ * `trainingsTage`: ISO-Daten aller aufgezeichneten Einheiten (Reihenfolge und
+ * Doppelte egal). Die Liste muss weit genug zurueckreichen, um eine Pause vor
+ * sechs Wochen zu sehen — die Aufrufer laden die letzten 500 Einheiten.
+ */
+export function wiedereinstiegAus(trainingsTage: readonly string[], heute: string): Wiedereinstieg {
+  const tage = [...new Set(trainingsTage.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d <= heute))].sort();
+  const leer = { seit: null, pauseTage: null, woche: null, ende: null, ohneIntensitaetBis: null, durchgehendSeit: null, letzter: null };
+  if (tage.length === 0) {
+    return { lage: "keiner", ...leer, text: `Nicht aktiv: es gibt noch keine aufgezeichneten Einheiten, aus denen eine Pause zu rechnen waere. ${REGEL}` };
+  }
+
+  const letzte = tage[tage.length - 1];
+  const offen = tageZwischen(letzte, heute);
+  if (offen >= WIEDEREINSTIEG_PAUSE_TAGE) {
+    return {
+      lage: "pause",
+      ...leer,
+      seit: letzte,
+      pauseTage: offen,
+      // Beginnt er heute, ist die Intensitaet in 14 Tagen wieder dran.
+      ohneIntensitaetBis: shiftIsoDate(heute, OHNE_INTENSITAET_TAGE - 1),
+      text:
+        `Trainingspause: die letzte Einheit war am ${kurz(letzte)} (${offen} Tage her). Mit der naechsten Einheit beginnt der Wiedereinstieg (Abschnitt 11.3): ` +
+        `Start bei rund 60 % des Umfangs vor der Pause, +10 % je Woche, Intensitaet (Schwelle/HIT) erst nach zwei Wochen, Kraft mit leichten Lasten. Er dauert ${WIEDEREINSTIEG_WOCHEN} Wochen und endet dann von selbst.`,
+    };
+  }
+
+  // Die juengste Pause von mindestens 14 Tagen zwischen zwei Einheiten.
+  let beginn: string | null = null;
+  let pause = 0;
+  for (let i = tage.length - 1; i > 0; i--) {
+    const luecke = tageZwischen(tage[i - 1], tage[i]);
+    if (luecke >= WIEDEREINSTIEG_PAUSE_TAGE) {
+      beginn = tage[i];
+      pause = luecke;
+      break;
+    }
+  }
+
+  if (beginn) {
+    const ende = shiftIsoDate(beginn, WIEDEREINSTIEG_WOCHEN * 7 - 1);
+    if (heute <= ende) {
+      const woche = Math.floor(tageZwischen(beginn, heute) / 7) + 1;
+      const letzterTagOhne = shiftIsoDate(beginn, OHNE_INTENSITAET_TAGE - 1);
+      const ohne = heute <= letzterTagOhne ? letzterTagOhne : null;
+      return {
+        lage: "laeuft",
+        ...leer,
+        seit: beginn,
+        pauseTage: pause,
+        woche,
+        ende,
+        ohneIntensitaetBis: ohne,
+        text:
+          `AKTIV seit ${kurz(beginn)} (nach ${pause} Tagen Pause): Woche ${woche} von ${WIEDEREINSTIEG_WOCHEN}, er endet am ${kurz(ende)} von selbst. ` +
+          `Umfang (Abschnitt 11.3): Start bei rund 60 % des Umfangs vor der Pause, +10 % je Woche. ` +
+          (ohne
+            ? `Intensitaet (Schwelle/HIT): noch nicht — wieder ab ${kurz(shiftIsoDate(ohne, 1))}. `
+            : `Intensitaet (Schwelle/HIT): seit ${kurz(shiftIsoDate(letzterTagOhne, 1))} wieder dran — der Wiedereinstieg begruendet KEINEN Verzicht auf Qualitaet mehr, nur noch den Umfang. `) +
+          `Nach dem ${kurz(ende)} gilt wieder der normale Zyklus; verlaengere ihn nicht aus dem Gedaechtnis.`,
+      };
+    }
+    return {
+      lage: "keiner",
+      ...leer,
+      durchgehendSeit: beginn,
+      letzter: { beginn, ende },
+      text: `Nicht aktiv. Der letzte Wiedereinstieg begann am ${kurz(beginn)} (nach ${pause} Tagen Pause) und ist seit dem ${kurz(ende)} abgeschlossen; seither gilt der normale Zyklus. ${REGEL}`,
+    };
+  }
+
+  return {
+    lage: "keiner",
+    ...leer,
+    durchgehendSeit: tage[0],
+    text: `Nicht aktiv. In den aufgezeichneten Einheiten (seit ${kurz(tage[0])} ${tage[0].slice(0, 4)}) gibt es keine Trainingspause von ${WIEDEREINSTIEG_PAUSE_TAGE} Tagen oder mehr. ${REGEL}`,
+  };
+}
+
+/**
+ * Gilt fuer die Kraft die anatomische Anpassung (leichte Lasten, Gewebe zuerst)?
+ * In der Pause und in den ersten Wochen danach — so lange, wie die Kraftphase
+ * "anatomisch" auch nach dem Kontostart dauert (lib/kraftphase.ts). Vorher galt
+ * sie nur bis zur ersten Einheit: am Tag danach war "Wiedereinstieg" fuer den
+ * Code vorbei, und die Kraftphase sprang zurueck auf Maximalkraft.
+ */
+export function kraftImWiedereinstieg(w: Pick<Wiedereinstieg, "lage" | "woche">): boolean {
+  return w.lage === "pause" || (w.lage === "laeuft" && (w.woche ?? 99) <= ANATOMISCH_WOCHEN);
+}

@@ -14,6 +14,7 @@ import {
   nachfassGrund,
   nachfassNotiz,
   ohneUnveraendert,
+  pruefePhasenBehauptung,
   pruefeSkelettBehauptung,
   pruefeSpeicherBehauptung,
 } from "@/lib/engines/nachfassen";
@@ -61,6 +62,7 @@ import {
 } from "@/lib/repo";
 import type { CoachTurnLog } from "@/db/schema";
 import { todayIsoIn, todayIsoZurich, todayRangeZurich } from "@/lib/time";
+import { wiedereinstiegAus } from "@/lib/wiedereinstieg";
 import { ladeEigenePrognoseKontext } from "@/lib/eigenePrognoseLaden";
 import { ladeAktuellenEssplan } from "@/lib/essplanRepo";
 import { extractTrainingHistoryFromPdf } from "@/lib/trainingHistory";
@@ -723,17 +725,30 @@ ${ernaehrungOut.text}</jetzt>` },
                   { athletenText: lastUserMessage?.content ?? "", werkzeuge: werkzeugErgebnisse, beginn: new Date(turnLog.at) },
                   speicherStandFuer(user.sub),
                 );
-            if (!nachgefasst && (planOffen || essOffen || skelett || speicher)) {
+            // Und ein behaupteter WIEDEREINSTIEG (11.11.2026): am 10.11. begruendete der Coach
+            // den Plan mit einem Wiedereinstieg aus dem Gedaechtnis, bei einem Athleten ohne
+            // Pause seit Mai. Der Zustand wird aus den Trainingstagen gerechnet — dieselben
+            // Einheiten, aus denen der Kontext dieses Zuges gebaut ist — und nur, wenn die
+            // Antwort das Wort nennt.
+            const phase = nachgefasst
+              ? null
+              : await pruefePhasenBehauptung(rundenText, () =>
+                  wiedereinstiegAus(
+                    activities.map((a) => a.date),
+                    todayIsoZurich(),
+                  ),
+                );
+            if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase)) {
               nachgefasst = true;
               // += statt =: siehe lib/chatbot.ts.
               extraRunden += 1;
               turnLog.nachgefasst = true;
-              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher });
+              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase });
               vorNachfassen = rundenText;
               werkzeugeBeimHinweis = turnLog.tools.length;
               currentMessages = appendUserNote(
                 [...currentMessages, { role: "assistant", content: final.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-                nachfassNotiz({ planOffen, essGrund, skelett, speicher }),
+                nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase }),
               );
               continue;
             }

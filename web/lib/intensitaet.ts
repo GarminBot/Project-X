@@ -149,13 +149,26 @@ export function intensitaetsverteilung(
   const stufe = STUFEN.find((s) => wochenstunden >= s.abStunden) ?? STUFEN[STUFEN.length - 1];
   const reize = wochenstunden < FUNDAMENT_SCHWELLE_STUNDEN ? REIZE_NIEDRIGES_VOLUMEN : REIZE_NORMAL;
 
+  // ── DER SATZ, DEN DER COACH NACHSPRACH (Audit Erich 10.11.2026, F3) ──────
+  //
+  // Hier stand "Das ergibt rund 80:20 … die ANZAHL ist die Vorgabe, das Verhaeltnis
+  // nur ihre Folge". Gerechnet stimmt das nicht: ein Reiz von 25 Minuten ist bei
+  // 8.5 Wochenstunden etwa 5 % der Zeit. Der Coach hat den Satz am 10.11. fast
+  // woertlich wiederholt ("ein Reiz pro Woche derselben Logik"), um zu begruenden,
+  // warum es nicht mehr gab. Jetzt steht da, was die Zahl IST (eine Untergrenze),
+  // was die Tabelle nennt (einen Richtwert, dessen Bezugsgroesse das Dokument
+  // offenlaesst) und was der Coach nicht daraus machen darf. Die Zahlen selbst —
+  // 1 ab 6 h, 2 darunter — sind unveraendert.
   return {
     reize,
     verhaeltnis: stufe.verhaeltnis,
     begruendung:
-      `Bei ${wochenstunden} h/Woche: ${reize} qualitativ unterschiedliche${reize === 1 ? "r Reiz" : " Reize"} zwischen Z3 und Z5, ` +
-      `der Rest locker. Das ergibt rund ${stufe.verhaeltnis} (${stufe.einordnung}). ` +
-      `Die ANZAHL ist die Vorgabe, das Verhaeltnis nur ihre Folge — 80:20 stammt aus Studien mit 15-25 h/Woche und ist kein Fixwert (R-51).`,
+      `Bei ${wochenstunden} h/Woche: mindestens ${reize} qualitativ unterschiedliche${reize === 1 ? "r Reiz" : " Reize"} zwischen Z3 und Z5 je Woche, ` +
+      `der Rest locker. Das ist die UNTERGRENZE, kein Ziel — wie viele die Woche hoechstens traegt, steht im Wochenvertrag. ` +
+      `Richtwert der Tabelle fuer dieses Volumen: ${stufe.verhaeltnis} (${stufe.einordnung}). Ob damit Einheiten oder Minuten gemeint sind, legt das Dokument nicht fest: ` +
+      `als Anteil der EINHEITEN kommt die Mindestzahl in die Naehe, als Anteil der TRAININGSZEIT bleibt sie ein einstelliger Prozentwert. ` +
+      `Sag deshalb nie, die Mindestzahl "ergebe" ${stufe.verhaeltnis} oder entspreche den Studien (sie stammen aus 15-25 h/Woche), ` +
+      `und nenne die Groesse, von der du sprichst. Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block "## Reiz-Bilanz" (R-51).`,
     gilt: true,
   };
 }

@@ -391,7 +391,14 @@ export function selectRelevantMemory(
   // MIT Etikett und Datum. Nur den Inhalt zu zaehlen, ueberzog das Budget bei
   // hunderten Eintraegen um rund ein Zehntel (gut 20 Zeichen Etikett je Zeile).
   const planung = opts.fassung === "planung";
-  const zeile = (e: MemoryEntry) => `- [${planung ? e.source : kategorisiere(e.content)}, ${isoTag(e.createdAt)}] ${kuerze(e)}`;
+  // Ein UEBERHOLTER Eintrag kommt noch mit, wenn die Frage ihn trifft oder die Planung
+  // ihr Restbudget auffuellt — bisher ohne jedes Zeichen, dass er nicht mehr gilt. Das
+  // Modell las "naechste 8 Wochen 2:2" vom August dann wie einen gueltigen Stand
+  // (Audit Erich, F1). Die Marke gehoert zur Zeile, damit das Budget sie mitzaehlt.
+  const marke = new Map(
+    bewertet.filter((b) => b.episodisch.abgelaufen).map((b) => [b.e.id, ` [UEBERHOLT, gilt nicht mehr als Stand: ${b.episodisch.grund ?? "Zeit abgelaufen"}]`]),
+  );
+  const zeile = (e: MemoryEntry) => `- [${planung ? e.source : kategorisiere(e.content)}, ${isoTag(e.createdAt)}] ${kuerze(e)}${marke.get(e.id) ?? ""}`;
   const laengeVon = (e: MemoryEntry) => zeile(e).length + 1;
 
   // ── 4a. Pflichtmenge ────────────────────────────────────────────────────
