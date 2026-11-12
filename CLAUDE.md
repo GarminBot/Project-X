@@ -498,8 +498,8 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
   - Website 208 von 208 Tests auf dem Bau mit Indexierung, tsc 0, ESLint 0 Fehler; neun Web-Testdateien 93 grün, 1 `todo` (das Icon der Sync-App); `marketingArbeiterPaket` 30 von 30 vor der Nachbesserung.
   - Der Tester der Runde 1 fand `geaendert` als Feld, das nie griff (Regex ohne Backslashes), und liess 13 Gegenproben laufen, alle rot mit Testnamen. Der Tester der Runde 2 prüfte jede Zahl der Artikel gegen die Trainingsgrundlagen und die Garmin-Aussagen gegen garmin.com: zehn Stellen nachgebessert, drei davon Garmin.
   - Drei eigene Gegenproben rot mit Testnamen: Datumsprüfung ohne Backslashes, `{{preis_monat}}` im Artikel, Feld `instagram` entfernt.
-  - Runde 1 live nachgemessen (Commit `99c3a2b`): Crawl, Titel, Brotkrumen, Rich-Results-Test an der echten Adresse.
-- **Nicht gemessen:** Search Console und Keyword Planner (brauchen Fynns Anmeldung). Answer the Public hat die Abfrage als Bot abgelehnt, Ubersuggest gab ohne Konto eine Abfrage her. Den Rich-Results-Test des Artikels an der Live-Adresse konnte der ausgeblendete Browser-Bereich nicht fertig rechnen; geprüft ist dort das ausgelieferte JSON-LD.
+  - Live nachgemessen (Commit `86deca2`): Crawl über 20 Seiten ohne Befund. Googles Rich-Results-Test an der echten Adresse: Startseite drei gültige Elemente, `/bewertungen` sieben (Software-App, fünf Rezensions-Snippets, Navigationspfad), der neue Artikel «Artikel» und «Navigationspfade» ohne Hinweis.
+- **Nicht gemessen:** Search Console und Keyword Planner (brauchen Fynns Anmeldung). Answer the Public hat die Abfrage als Bot abgelehnt, Ubersuggest gab ohne Konto eine Abfrage her. Ist der Browser-Bereich der App ausgeblendet, rechnet Googles Testseite nicht fertig; dann später noch einmal aufrufen.
 - **Offen (nur Fynn):** Search Console öffnen und die neuen Seiten zur Indexierung anmelden, Bing, Links von aussen (Chlauslauf, Lokalpresse, Vereine), www dauerhaft weiterleiten (308, braucht sein Ja), ob es eine Seite je Sportart geben soll.
 
 ---
