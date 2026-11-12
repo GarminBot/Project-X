@@ -37,7 +37,7 @@ Genauer als jede Formel ist ein Feldtest, aus dem du deine Zonen ableitest. Wie 
 
 Ein Plan über zwölf Wochen besteht aus drei Blöcken zu je vier Wochen. Die letzten ein bis zwei Wochen davon sind der Taper, also die Phase, in der du frisch wirst. Für Läuferinnen und Läufer mit einem Fundament ist das ein guter Rahmen.
 
-Acht Wochen reichen, wenn du schon regelmässig läufst und es vor allem um die harten Einheiten und den langen Lauf geht. Wer erst noch Umfang aufbauen muss, merkt beim Rechnen schnell, warum acht Wochen knapp sind: Mit höchstens zehn Prozent mehr Umfang pro Woche wächst der Umfang in acht Wochen nicht ganz auf das Doppelte. Mehr ist mit dieser Obergrenze nicht drin, und ein schnellerer Aufbau ist genau das, was zu Überlastung führt.
+Acht Wochen reichen, wenn du schon regelmässig läufst und es vor allem um die harten Einheiten und den langen Lauf geht. Wer erst noch Umfang aufbauen muss, merkt beim Rechnen schnell, warum acht Wochen knapp sind: Mit höchstens zehn Prozent mehr Umfang pro Woche wächst der Umfang in acht Wochen nicht ganz auf das Doppelte. Mehr ist mit dieser Obergrenze nicht drin.
 
 ## Der Trainingsplan für den Halbmarathon unter 2 Stunden: Aufbau der Woche
 
@@ -74,7 +74,7 @@ Ein Beispiel für eine Aufbauwoche, kein fertiger Plan. Die Dauer der ruhigen L�
 | Samstag | Kraft |
 | Sonntag | Langer Lauf, ruhig, unter der ersten Schwelle |
 
-Mit nur drei Lauftagen ist der Donnerstag der Platz für den zweiten Reiz, wenn du wenig Umfang hast: Statt der Steigerungsläufe kommt dort eine kurze, harte Einheit hinein, zum Beispiel Bergläufe. Zwischen Dienstag und Donnerstag liegen dann die nötigen 48 Stunden. Die Kraft vom Mittwoch wandert in diesem Fall auf den Dienstagabend, mit sechs bis acht Stunden Abstand nach der harten Einheit, damit du am Donnerstag nicht mit schweren Beinen startest.
+Die Tabelle zeigt die Woche mit einer harten Einheit. Läufst du nur wenige Stunden pro Woche, wird der Donnerstag zum zweiten Reiz: statt der Steigerungsläufe eine kurze, harte Einheit, zum Beispiel Bergläufe. Zwischen Dienstag und Donnerstag liegen 48 Stunden. Die Kraft vom Mittwoch machst du dann am Dienstagabend, sechs bis acht Stunden nach der harten Einheit. So bleibt der Mittwoch frei, und du startest am Donnerstag nicht mit schweren Beinen.
 
 ## Beispielwoche mit 4 Lauftagen
 

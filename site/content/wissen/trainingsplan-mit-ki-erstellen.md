@@ -76,7 +76,7 @@ Ein Mensch ist deshalb die bessere Wahl, wenn Technik dein Engpass ist, wenn du 
 
 ## Was eine Coach-App wie Sniixx anders macht
 
-Auch hinter Sniixx steht ein Sprachmodell. Es arbeitet aber anders als ein Chatbot, dem du schreibst:
+Auch hinter Sniixx steht ein Sprachmodell. Der Coach arbeitet aber anders als ein Chatbot, dem du schreibst:
 
 - **Er liest deine Daten selbst.** Trainings kommen von der Uhr oder über Strava, Schlaf, Ruhepuls und HRV etwa von Garmin oder über Apple Health. Du musst nichts abtippen.
 - **Die Regeln stehen im Code.** Trainingslast, Überlastung und ob eine harte Einheit heute vertretbar ist, rechnet Code. Das Sprachmodell bekommt das fertige Urteil und formuliert es. Es darf die Regeln anwenden, nicht erfinden.

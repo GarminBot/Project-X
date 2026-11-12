@@ -17,11 +17,11 @@ Stand November 2026 beschreibt Garmin drei Wege.
 
 **Trainingspläne in Garmin Connect.** In der Garmin-Connect-App gibt es Trainingspläne, die sich anpassen. Du beantwortest ein paar Fragen, etwa zu deinem Ziel, deinem aktuellen Wochenumfang und deinem Tempo, und bekommst einen Plan, zum Beispiel für einen 5-km-Lauf. Laut Garmin richtet er sich nach deiner aktuellen Form, deinen Vorlieben bei Trainingstagen und dem Datum deines Rennens.
 
-Garmin unterscheidet dabei Pläne, die von Laufcoaches gestaltet sind, für 5 km, 10 km, Halbmarathon und Marathon, und einen Plan, bei dem du ein Enddatum oder Ziel und deine Trainingstage wählst und der sich nach Leistung, Erholung und Gesundheitswerten wie VO2max, Schlaf, Stress und Erholungsstatus richtet. Für diesen nennt Garmin auch optionale Krafteinheiten. Läuft ein Plan, zeigt die Uhr ihn in einer eigenen Übersicht, und du startest die Einheit des Tages dort.
+Garmin unterscheidet dabei zwei Arten. Die eine sind Pläne, die von Laufcoaches gestaltet sind, für 5 km, 10 km und Halbmarathon («Garmin Coach»). Die andere ist ein Plan, bei dem du ein Enddatum oder ein Ziel und deine Trainingstage wählst («Garmin Run Coach»). Er richtet sich laut Garmin nach deiner Leistung, deiner Erholung und Werten wie VO2max, Schlafqualität, Stress und Erholungsstatus, und du kannst ergänzende Krafteinheiten dazunehmen. Läuft ein Plan, zeigt die Uhr ihn in einer eigenen Übersicht, und du startest die Einheit des Tages dort.
 
 **Tägliche Trainingsvorschläge der Uhr.** Uhren wie die Forerunner 265 schlagen jeden Tag eine Lauf- oder Radeinheit vor. Voraussetzung ist eine VO2max-Schätzung der Uhr für diese Sportart. Der Vorschlag richtet sich nach deinen Trainingsgewohnheiten, deiner Erholungszeit und der VO2max und ändert sich von selbst, wenn sich diese Werte ändern. Du kannst ihn machen, überspringen oder die Vorschläge der nächsten Tage ansehen.
 
-**Ein Rennen im Kalender.** Trägst du in Garmin Connect einen Wettkampf in den Kalender ein, kann die Uhr ihre täglichen Vorschläge auf dieses Rennen ausrichten. Laut Handbuch braucht sie dafür eine VO2max-Schätzung und mindestens einen Lauf im Freien mit Puls, beim Velo eine Fahrt mit Puls und Leistung. Liegt das Rennen innerhalb der nächsten 365 Tage, zeigt die Uhr dazu einen Countdown und bei Läufen eine geschätzte Zielzeit.
+**Ein Rennen im Kalender.** Trägst du in Garmin Connect einen Wettkampf in den Kalender ein, kann die Uhr ihre täglichen Vorschläge auf dieses Rennen ausrichten. Laut Garmins Handbüchern braucht sie dafür eine VO2max-Schätzung und mindestens einen Lauf im Freien mit Puls, beim Velo eine Fahrt mit Puls und Leistung. Liegt das Rennen innerhalb der nächsten 365 Tage, zeigt die Uhr dazu einen Countdown und bei Läufen eine geschätzte Zielzeit.
 
 ## Wie erstelle ich einen Trainingsplan auf Garmin?
 
@@ -31,13 +31,15 @@ Für einzelne eigene Einheiten gibt es den Workout-Editor. Laut Handbuch (englis
 
 ## Gibt es kostenlose Garmin-Trainingspläne?
 
-Die Handbücher beschreiben die Pläne und die täglichen Vorschläge als Teil von Garmin Connect, ein Preis steht dort nicht. Ob für deine Uhr oder für einzelne Funktionen etwas dazukommt, zeigt dir die App. Wir haben dazu keine verlässliche Angabe und schreiben deshalb keine hin.
+Ja. Die von Coaches gestalteten Pläne für 5 km, 10 km und Halbmarathon beschreibt Garmin selbst als kostenlos: Der Zugang zu den Coaches in der Garmin-Connect-App koste nichts. Du brauchst dafür eine Uhr, die Garmin Coach unterstützt.
+
+Für die täglichen Trainingsvorschläge und den Plan mit Enddatum nennen die Seiten, die wir gelesen haben, keinen Preis. Garmin beschreibt beide als Funktion der Uhr und der App. Ob für dein Modell oder für einzelne Funktionen etwas dazukommt, zeigt dir die App. Stand November 2026.
 
 ## Den Garmin-Trainingsplan anpassen: die Fragen, die sich viele stellen
 
 Ein fertiger Plan passt am Anfang oft gut. Die Fragen kommen, wenn das Leben dazwischenkommt. Wie weit Garmins Pläne die folgenden Punkte abdecken, hängt von Plan und Modell ab. Prüf es in der App. Die Fragen helfen aber bei jedem Plan, auch bei unserem.
 
-**Laufen und Radfahren in einem Plan?** Wer zwei Ausdauersportarten macht, braucht einen Plan, der die harten Einheiten beider zusammenzählt. Ein Intervall auf dem Velo belastet den ganzen Körper, auch wenn die Beine beim Laufen geschont werden. Zwei getrennte Pläne, die je ein bis zwei harte Einheiten setzen, ergeben zusammen schnell zu viele.
+**Laufen und Radfahren in einem Plan?** Wer zwei Ausdauersportarten macht, braucht einen Plan, der die harten Einheiten beider zusammenzählt. Ein hartes Intervall auf dem Velo ist für Herz und Kreislauf genauso ein harter Tag wie eines beim Laufen. Zwei getrennte Pläne, die je ein bis zwei harte Einheiten setzen, ergeben zusammen schnell zu viele.
 
 **Laufen und Krafttraining?** Kraft gehört für Läuferinnen und Läufer in die Woche, aber nicht direkt vor die harte Laufeinheit. Wie das geht, steht im Artikel [Laufen und Krafttraining](/wissen/laufen-und-krafttraining).
 

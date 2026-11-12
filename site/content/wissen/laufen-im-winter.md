@@ -38,7 +38,7 @@ Harte Einheiten verlegst du auf einen Untergrund, der Halt gibt: eine geräumte,
 Was hilft, ist wenig spektakulär, aber wirksam:
 
 - **Gesehen werden.** Eine Stirnlampe, Reflektoren an Jacke und Schuhen, helle Farben. Autofahrer sehen dich später, als du denkst.
-- **Sehen.** Die Stirnlampe hilft dir auch selbst, Eisplatten, Wurzeln und Randsteine früh zu erkennen. Auf unbeleuchteten Wegen ist sie Pflicht.
+- **Sehen.** Die Stirnlampe hilft dir auch selbst, Eisplatten, Wurzeln und Randsteine früh zu erkennen. Auf unbeleuchteten Wegen brauchst du sie.
 - **Bekannte Strecken.** Im Dunkeln ist eine Runde, die du kennst, sicherer als eine neue. Teile deine Route mit jemandem, wenn du allein unterwegs bist.
 - **Griff.** Bei Schnee und Eis helfen Schuhe mit gröberem Profil oder aufziehbare Spikes. Kürzere Schritte geben mehr Stabilität als lange.
 
@@ -60,13 +60,13 @@ Eine einfache Faustregel: Wer beim Start leicht friert, ist nach ein paar Minute
 
 Das Laufband hat im Winter einen festen Platz: Licht, Wärme, kein Eis. Zwei Dinge sind gut zu wissen.
 
-Mit Steigung bildet das Band Bergauflaufen gut ab. Hügelintervalle auf dem Band sind deshalb ein guter Ersatz, und Intervalle bergauf wirken in Studien ähnlich wie flache. Für flaches Laufen auf dem Band ist die Studienlage dünner. Für ruhige Läufe und Intervalle, wenn draussen nichts geht, ist es trotzdem eine gute Lösung.
+Mit Steigung bildet das Band das Bergauflaufen nach heutigem Stand hinreichend ab, auch wenn es dazu erst wenige Studien gibt. Hügelintervalle auf dem Band sind deshalb ein brauchbarer Ersatz. Und wenn draussen nichts geht, sind auch ruhige Läufe und Intervalle auf dem Band besser als ein ausgefallenes Training.
 
 Steuere auf dem Band über Puls und Anstrengung, nicht über die angezeigte Geschwindigkeit. Das Tempo vom Band lässt sich nicht eins zu eins nach draussen übertragen. Und was das Band nicht kann: Bergab laufen. Wer im Frühling ein Rennen mit vielen Höhenmetern hat, braucht dafür draussen Abstiege, auf der Treppe oder am Hügel.
 
 ## Kraft im Winter
 
-Die allgemeine Vorbereitung ist die Zeit, in der die Kraft aufgebaut wird. Zu Beginn lernst du die Bewegungen mit mittlerer Last und mehr Wiederholungen, zwei- bis dreimal pro Woche. Danach folgt schwereres Training mit wenigen Wiederholungen, zweimal pro Woche. Krafttraining verbessert die Laufökonomie und senkt das Verletzungsrisiko deutlich, und an einem Abend mit Eisregen ist es die naheliegende Alternative zum Lauf.
+Die allgemeine Vorbereitung ist die Zeit, in der die Kraft aufgebaut wird. Zu Beginn lernst du die Bewegungen mit mittlerer Last und mehr Wiederholungen, zwei- bis dreimal pro Woche, als Einsteigerin oder Einsteiger ein- bis zweimal. Danach folgt schwereres Training mit wenigen Wiederholungen, zweimal pro Woche. Krafttraining verbessert die Laufökonomie und senkt in Studien das Verletzungsrisiko deutlich, und an einem Abend mit Eisregen ist es die naheliegende Alternative zum Lauf.
 
 Welche Übungen sich eignen und wie du Kraft und Laufen in einer Woche kombinierst, steht im Artikel [Laufen und Krafttraining](/wissen/laufen-und-krafttraining).
 
@@ -91,9 +91,9 @@ Das ist eine Trainingsregel, keine Diagnose. Bei Fieber, bei Beschwerden, die ni
 
 ## Nach der Pause: geduldig wieder einsteigen
 
-Warst du eine Woche krank, ist die Versuchung gross, die verpasste Zeit nachzuholen. Das ist der häufigste Fehler nach einer Pause. Ab etwa zwei Wochen ohne Training lässt die Form messbar nach, nach drei bis vier Wochen deutlich. Am alten Punkt weiterzumachen, überfordert den Körper.
+Warst du ein paar Tage oder eine Woche krank, ist die Versuchung gross, die verpasste Zeit nachzuholen. Das ist der häufigste Fehler nach einer Pause. Die verpassten Einheiten holst du nicht nach.
 
-So steigst du wieder ein:
+Anders ist es nach einer längeren Pause. Ab etwa zwei Wochen ohne Training lässt die Form messbar nach, nach drei bis vier Wochen deutlich. Am alten Punkt weiterzumachen, überfordert dann den Körper. Nach einer solchen Pause steigst du so wieder ein:
 
 - Beginne bei 50 bis 70 Prozent des Umfangs, den du vor der Pause gelaufen bist.
 - Steigere von dort um höchstens zehn Prozent pro Woche.

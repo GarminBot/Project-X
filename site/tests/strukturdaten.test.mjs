@@ -338,10 +338,13 @@ test("Instagram fuer sameAs: zuerst content/kontakt.md, sonst instagram.json, nu
   }
 });
 
-test("Startseite: steht in content/kontakt.md ein Instagram-Konto, zeigt sameAs genau darauf", { skip: ohneBau }, () => {
+test("Startseite: content/kontakt.md nennt das Instagram-Konto, und sameAs zeigt genau darauf", { skip: ohneBau }, () => {
   const konto = trenneKopf(lies("content", "kontakt.md")).kopf.instagram?.trim();
   const organisation = knoten(seite("index.html")).find((k) => k["@type"] === "Organization");
   assert.ok(organisation, "keine Organization auf der Startseite");
-  if (!konto) return;
+  // Das Feld ist Pflicht: fehlt es, faellt sameAs still weg (so stand es am
+  // 12.11.2026 nach der ersten Runde), und Google verliert die Verbindung
+  // zwischen Website und Profil. Wer das Konto aufgibt, streicht Feld UND Test.
+  assert.ok(konto, "content/kontakt.md: das Feld instagram fehlt — ohne es hat die Organization kein sameAs");
   assert.deepEqual(organisation.sameAs, [`https://www.instagram.com/${konto}/`]);
 });
