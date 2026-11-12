@@ -49,7 +49,8 @@ function dateien(wurzel, endung, treffer = []) {
  * Erlaubt sind genau zwei Formen:
  * - das eigene /bewegung.js (Einblenden, Zaehler; app/layout.tsx),
  * - strukturierte Daten fuer die Suche (<script type="application/ld+json">,
- *   lib/metadaten.ts, seit 24.09.2026). Die fuehrt kein Browser aus, sie
+ *   lib/metadaten.ts, seit 24.09.2026; seit 12.11.2026 auch mehrere je Seite,
+ *   z. B. Artikel und Brotkrumen). Die fuehrt kein Browser aus, sie
  *   sind Daten. Sie gelten nur als erlaubt, wenn der Inhalt gueltiges JSON
  *   ist und das Tag kein weiteres Attribut traegt; ein `src` daran wuerde
  *   wieder etwas nachladen.

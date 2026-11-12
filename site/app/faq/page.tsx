@@ -4,9 +4,10 @@ import { kanonisch } from "@/lib/app";
 import { faqGruppen } from "@/lib/faq";
 import { vorschau } from "@/lib/metadaten";
 import { slug } from "@/lib/slug";
+import { Brotkrumen } from "@/components/Strukturdaten";
 
 export const metadata: Metadata = {
-  title: "Fragen und Antworten",
+  title: "FAQ: Trainingsplan-App, Geräte, Daten und Abo",
   description: "Geräte, Coach, Daten und Sicherheit, Probezeit und Abo, Gesundheit — die Fragen, die vor dem ersten Konto kommen, mit ehrlichen Antworten.",
   alternates: { canonical: kanonisch("/faq") },
   openGraph: vorschau("/faq"),
@@ -21,6 +22,7 @@ export default function FaqSeite() {
   const gruppen = faqGruppen();
   return (
     <>
+      <Brotkrumen pfad="/faq" />
       <header className="mx-auto w-full max-w-[1280px] px-5 pb-10 pt-14 sm:px-8 sm:pb-14 sm:pt-20">
         <div className="max-w-[62ch] space-y-5">
           <h1 className="auftritt text-[40px] font-extrabold leading-[0.98] tracking-[-0.035em] text-tinte sm:text-[60px]">Fragen und Antworten</h1>

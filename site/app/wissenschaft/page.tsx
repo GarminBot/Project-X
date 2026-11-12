@@ -13,6 +13,7 @@ import { abschnitte } from "@/lib/kopf";
 import { slug } from "@/lib/slug";
 import { neusteArtikel } from "@/lib/wissen";
 import { QUELLEN_GRUPPEN, QUELLEN_STAND } from "@/lib/quellen";
+import { Brotkrumen } from "@/components/Strukturdaten";
 
 export function generateMetadata(): Metadata {
   return unterseiteMetadata("wissenschaft.md", "/wissenschaft");
@@ -45,6 +46,7 @@ export default function WissenschaftSeite() {
   const stand = new Date(`${QUELLEN_STAND}T12:00:00Z`).toLocaleDateString("de-CH", { day: "numeric", month: "long", year: "numeric", timeZone: "Europe/Zurich" });
   return (
     <>
+      <Brotkrumen pfad="/wissenschaft" />
       <UnterseiteKopf kopf={kopf} foto="wissenschaft" />
       <div className="mx-auto w-full max-w-[1280px] px-5 pb-8 pt-6 sm:px-8 sm:pt-10">
         {teile.map((t, i) => (

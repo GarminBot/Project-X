@@ -1,5 +1,13 @@
+import type { Metadata } from "next";
 import Knopf from "@/components/Knopf";
 import { anmeldenUrl } from "@/lib/app";
+
+/**
+ * Die 404-Seite bleibt aus dem Index. Next setzt hier selbst ein "noindex";
+ * ohne diesen Eintrag stuende daneben das robots des Layouts ("index, follow,
+ * max-image-preview:large"), zwei Angaben, die sich widersprechen.
+ */
+export const metadata: Metadata = { robots: { index: false, follow: true } };
 
 export default function NichtGefunden() {
   return (

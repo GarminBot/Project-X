@@ -2,6 +2,7 @@
 # Die Zwischenueberschriften der ersten sechs Abschnitte muessen WOERTLICH
 # mit den Karten in content/start/funktionen.md uebereinstimmen (Anker).
 titel: Funktionen
+seitentitel: Funktionen: Trainingsplan-App mit Coach im Chat
 untertitel: Was Sniixx macht, Bereich für Bereich. Die Bilder stammen aus einem Demo-Konto mit erfundenen Daten.
 beschreibung: Trainingsplan auf die Uhr, Coach im Chat, auf Telegram und WhatsApp, Analyse, Morgennachricht, Ernährung, Überlastung, Kalender — was Sniixx im Einzelnen kann.
 ---

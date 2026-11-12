@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Markdown from "./Markdown";
+import { Brotkrumen } from "./Strukturdaten";
 import { kanonisch } from "@/lib/app";
 import { rechtstext, type Rechtstext as Name } from "@/lib/inhalte";
 import { vorschau } from "@/lib/metadaten";
@@ -25,6 +26,7 @@ export default function Rechtstext({ name, nachKopf }: { name: Name; nachKopf?: 
   const { kopf, text } = rechtstext(name);
   return (
     <article className="mx-auto w-full max-w-[1200px] px-5 py-12 sm:px-8 sm:py-16">
+      <Brotkrumen pfad={`/${name}`} />
       <header className="max-w-[62ch] space-y-4 border-b border-linie pb-8">
         <h1 className="hyphens-auto text-[36px] font-extrabold leading-[1.02] tracking-[-0.03em] text-tinte sm:text-[48px]">
           {kopf.titel}

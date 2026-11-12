@@ -171,7 +171,8 @@ test("„Sniixx Coach“ steht auf beiden Startseiten — Googles Markenpruefung
   // die Website — beide muessen den Namen sichtbar tragen.
   assert.match(lies("app/start/page.tsx"), />Sniixx Coach · [^<]+</);
   assert.match(lies("../site/content/start/hero.md"), /^untertitel: Sniixx Coach /m);
-  assert.match(lies("../site/lib/metadaten.ts"), /alternateName: "Sniixx Coach"/);
+  // Die strukturierten Daten der Website baut seit dem 12.11.2026 lib/strukturdaten.ts.
+  assert.match(lies("../site/lib/strukturdaten.ts"), /alternateName: "Sniixx Coach"/);
 });
 
 // ── Der Name der iOS-App ─────────────────────────────────────────────────

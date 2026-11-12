@@ -3,10 +3,10 @@
 # web/lib/probezeit.ts, web/lib/empfehlungen.ts). Eine getippte Zahl vor
 # "CHF" laesst tests/zusagen.test.mjs fallen.
 kicker: Preise
-seitentitel: Preise
+seitentitel: Individueller Trainingsplan: Preise und Abo
 titel: Ein Preis, zwei Laufzeiten.
 untertitel: {{probezeit_tage}} Tage kostenlos, ohne Karte. Danach {{preis_monat}} CHF im Monat oder {{preis_jahr}} CHF im Jahr — bezahlt mit TWINT oder Karte.
-beschreibung: Sniixx kostet {{preis_monat}} CHF pro Monat oder {{preis_jahr}} CHF pro Jahr, nach {{probezeit_tage}} Tagen Probezeit ohne Karte. Mit TWINT oder Karte, kündbar zum Periodenende.
+beschreibung: Was ein individueller Trainingsplan bei Sniixx kostet: {{preis_monat}} CHF pro Monat oder {{preis_jahr}} CHF pro Jahr, nach {{probezeit_tage}} Tagen Probezeit ohne Karte. Kündbar zum Periodenende.
 link: Alles zu Preisen und Abo
 ---
 

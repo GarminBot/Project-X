@@ -278,9 +278,15 @@ test("die Startseite traegt strukturierte Daten: Seitenname, Logo, Kontakt aus c
   assert.ok(kontakt, "content/kontakt.md nennt eine Adresse");
   assert.equal(organisation.email, kontakt);
 
-  // Unterseiten tragen keine: die Angaben gelten der Website, nicht der Seite.
+  // Unterseiten tragen seit dem 12.11.2026 eigene Daten (Brotkrumen, Artikel,
+  // App auf /bewertungen), aber nie Website oder Organisation als eigenen
+  // Knoten: die gelten der Website, nicht der Seite. Wie weit Verweise und
+  // Herausgeber gehen, prueft tests/strukturdaten.test.mjs.
   for (const n of ["preise.html", "faq.html", "datenschutz.html"]) {
-    assert.ok(!readFileSync(path.join(OUT, n), "utf8").includes("application/ld+json"), `${n} traegt Daten, die zur Startseite gehoeren`);
+    const t = readFileSync(path.join(OUT, n), "utf8");
+    const oben = [...t.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].flatMap((m) => [JSON.parse(m[1])].flat());
+    const fremd = oben.filter((d) => d["@type"] === "WebSite" || d["@type"] === "Organization");
+    assert.deepEqual(fremd, [], `${n} traegt Daten, die zur Startseite gehoeren`);
   }
 });
 

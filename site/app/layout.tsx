@@ -26,7 +26,12 @@ export const metadata: Metadata = {
     "Ein Trainingsplan, der weiss, was gestern war. Sniixx verbindet Uhr, Kalender und Training zu einem Plan, der sich anpasst — nach Regeln, nicht nach Gefühl.",
   // Bis zum Wechsel auf die Hauptdomain bleibt die Seite aus dem Index —
   // dieselbe Entscheidung wie in robots.txt, aus derselben Funktion.
-  robots: indexieren() ? undefined : { index: false, follow: false },
+  // Indexiert: Google darf grosse Vorschaubilder und Ausschnitte in voller
+  // Laenge zeigen (ohne die Angabe nimmt Google bei Bildern die kleine Form).
+  // Seiten mit eigenem robots (404, /wissen/bald) ersetzen diesen Eintrag.
+  robots: indexieren()
+    ? { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 }
+    : { index: false, follow: false },
   // Vorschaukarte fuer Messenger und soziale Netze: 1200x630 in den Tokens
   // der Seite (Wortmarke, Titel des Heros, Adresse). Ein Bild fuer alle
   // Seiten — der Titel je Seite kommt aus deren Metadaten, die Adresse

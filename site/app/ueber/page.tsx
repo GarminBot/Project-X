@@ -11,6 +11,9 @@ import { abschnitte } from "@/lib/kopf";
 import { slug } from "@/lib/slug";
 import { teamAus } from "@/lib/team";
 import { teamFotoDa } from "@/lib/teamFoto";
+import { Brotkrumen, JsonLd } from "@/components/Strukturdaten";
+import { kanonisch } from "@/lib/app";
+import { ueberSeitenDaten } from "@/lib/strukturdaten";
 
 export function generateMetadata(): Metadata {
   return unterseiteMetadata("ueber.md", "/ueber");
@@ -50,6 +53,8 @@ export default function UeberSeite() {
   const zeilenTitel = "max-w-[20ch] text-[26px] font-extrabold leading-[1.1] tracking-[-0.025em] text-tinte sm:text-[32px]";
   return (
     <>
+      <Brotkrumen pfad="/ueber" />
+      <JsonLd daten={ueberSeitenDaten(kanonisch("/"), kanonisch("/ueber"), mitglieder)} />
       <header className="mx-auto w-full max-w-[1280px] px-5 pb-12 pt-14 sm:px-8 sm:pb-16 sm:pt-20">
         <div className="max-w-[62ch]">
           {kopf.kicker && <p className="auftritt mb-4 text-[13px] font-semibold uppercase tracking-[0.06em] text-akzent">{kopf.kicker}</p>}

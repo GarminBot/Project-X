@@ -8,6 +8,7 @@ import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
 import { KRANKHEIT, MORGEN } from "@/lib/nachrichten";
 import { slug } from "@/lib/slug";
+import { Brotkrumen } from "@/components/Strukturdaten";
 
 export function generateMetadata(): Metadata {
   return unterseiteMetadata("funktionen.md", "/funktionen");
@@ -45,6 +46,7 @@ export default function FunktionenSeite() {
   const { teile } = abschnitte(text);
   return (
     <>
+      <Brotkrumen pfad="/funktionen" />
       <UnterseiteKopf kopf={kopf} foto="funktionen" />
       <nav aria-label="Bereiche" className="border-b border-linie">
         <div className="mx-auto flex w-full max-w-[1280px] flex-wrap gap-x-6 gap-y-2 px-5 py-4 text-[14px] font-medium text-grau sm:px-8">

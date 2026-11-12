@@ -1,5 +1,6 @@
 ---
 titel: Geräte
+seitentitel: Garmin, Strava, Apple Health und Polar verbinden
 untertitel: Was sich heute verbinden lässt, was dabei ankommt — und was bald dazukommt.
 beschreibung: Welche Uhren, Dienste und Kalender Sniixx heute liest, was dabei ankommt, welche bald dazukommen — und wie geplante Trainings auf die Uhr kommen.
 ---

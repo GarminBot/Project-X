@@ -6,7 +6,7 @@
 # und wie die Bewertungen entstehen. Ohne diesen Teil waeren ausgewaehlte
 # Stimmen eine Behauptung.
 kicker: Bewertungen
-seitentitel: Bewertungen
+seitentitel: Erfahrungen und Bewertungen
 titel: Was Athletinnen und Athleten sagen.
 untertitel: Jede Bewertung kommt aus der App: einmal gefragt, nach zwei Wochen Training, mit einer Note von 1 bis 5 und auf Wunsch ein paar Worten.
 beschreibung: Bewertungen von Athletinnen und Athleten, die mit Sniixx Coach trainieren — nach zwei Wochen gefragt, eine Note von 1 bis 5, in ihren eigenen Worten.

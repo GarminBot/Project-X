@@ -165,7 +165,7 @@ export default function StartSeite() {
     <>
       {/*
         Strukturierte Daten fuer die Suche (lib/metadaten.ts): Seitenname,
-        Logo, Kontakt. Kein ausfuehrbares Skript — scripts/ohne-js.mjs laesst
+        Organisation, die App mit Preisen und Bewertungen. Kein ausfuehrbares Skript — scripts/ohne-js.mjs laesst
         genau diese Form stehen, solange sie gueltiges JSON ist.
       */}
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: alsJsonLd(strukturdaten()) }} />
@@ -218,7 +218,14 @@ export default function StartSeite() {
       */}
       <section className="border-b border-linie">
         <div className="mx-auto w-full max-w-[1280px] px-5 py-12 sm:px-8 sm:py-16">
-          {usp.kicker && <p className="hebe mb-6 text-[13px] font-semibold uppercase tracking-[0.06em] text-akzent">{usp.kicker}</p>}
+          {/* Nur fuer Vorlesegeraete: ohne sie folgen auf die H1 sechs h3 ohne h2
+              (PageSpeed, Barrierefreiheit). Sichtbar bleibt der Kicker. */}
+          <h2 className="sr-only">{usp.kicker || "Was Sniixx für dich tut"}</h2>
+          {usp.kicker && (
+            <p aria-hidden="true" className="hebe mb-6 text-[13px] font-semibold uppercase tracking-[0.06em] text-akzent">
+              {usp.kicker}
+            </p>
+          )}
           <UspLeiste />
         </div>
       </section>

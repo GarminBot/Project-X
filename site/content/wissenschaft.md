@@ -1,5 +1,6 @@
 ---
 titel: Die Wissenschaft dahinter
+seitentitel: Trainingsplan nach Studien: die Wissenschaft dahinter
 untertitel: Die Grundsätze hinter jedem Plan, mit den Studien dazu — und eine klare Grenze zwischen dem, was gerechnet wird, und dem, was das Modell formuliert.
 beschreibung: Wonach Sniixx deinen Trainingsplan erstellt: Grundsätze wie Periodisierung, Tapering und Krafttraining, je mit den Studien dazu — und was gerechnet wird.
 ---

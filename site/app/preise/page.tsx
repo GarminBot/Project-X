@@ -6,6 +6,7 @@ import { UnterseiteKopf, unterseiteMetadata } from "@/components/Unterseite";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
 import { slug } from "@/lib/slug";
+import { Brotkrumen } from "@/components/Strukturdaten";
 
 export function generateMetadata(): Metadata {
   return unterseiteMetadata("preise.md", "/preise");
@@ -21,6 +22,7 @@ export default function PreiseSeite() {
   const { teile } = abschnitte(text);
   return (
     <>
+      <Brotkrumen pfad="/preise" />
       <UnterseiteKopf kopf={kopf} />
       <section className="mx-auto w-full max-w-[1280px] px-5 pb-8 sm:px-8">
         <Preise />

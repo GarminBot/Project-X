@@ -8,6 +8,9 @@ import { leseInstagram, zeigeInstagram } from "@/lib/instagram";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
 import { slug } from "@/lib/slug";
+import { Brotkrumen, JsonLd } from "@/components/Strukturdaten";
+import { appAngaben } from "@/lib/metadaten";
+import { bewertungsseitenDaten } from "@/lib/strukturdaten";
 
 export function generateMetadata(): Metadata {
   return unterseiteMetadata("bewertungen.md", "/bewertungen");
@@ -25,10 +28,14 @@ export default function BewertungenSeite() {
   const { kopf, text } = inhalt("bewertungen.md");
   const { teile } = abschnitte(text);
   const stand = leseBewertungen();
+  // Die App mit Schnitt und Stimmen (lib/strukturdaten.ts) — nur, wenn die Seite die Bewertungen zeigt.
+  const bewertungsDaten = bewertungsseitenDaten(appAngaben());
   // Darunter alle Instagram-Beitraege, die gezeigt werden duerfen (seit 20.10.2026, ab drei).
   const instagram = leseInstagram();
   return (
     <>
+      <Brotkrumen pfad="/bewertungen" />
+      {bewertungsDaten && <JsonLd daten={bewertungsDaten} />}
       <UnterseiteKopf kopf={kopf} />
       <section className="mx-auto w-full max-w-[1280px] px-5 pb-8 sm:px-8">
         {zeigeBewertungen(stand) ? <BewertungenAbschnitt stand={stand} /> : <p className="hebe max-w-[52ch] text-[18px] leading-[1.5] text-tinte">{kopf.leer}</p>}

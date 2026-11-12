@@ -3,7 +3,8 @@
  * content/wissen/, geschrieben vom SEO-Experten der Marketing-Zentrale
  * (web/lib/marketing/plattformen/github.ts) oder von Hand.
  *
- * Kopf: titel, beschreibung, suchbegriff, datum (JJJJ-MM-TT), bild (ein Foto
+ * Kopf: titel, beschreibung, suchbegriff, datum (JJJJ-MM-TT), freiwillig
+ * geaendert (JJJJ-MM-TT, fuer dateModified der strukturierten Daten), bild (ein Foto
  * aus public/fotos) und freiwillig appBild (eine App-Ansicht aus
  * public/bilder). Das Bild waehlt lib/wissenBild.ts — fehlt es, nach dem
  * Thema; einen Artikel ohne Foto gibt es nicht. Ohne titel oder
@@ -38,6 +39,8 @@ export type Artikel = {
   beschreibung: string;
   suchbegriff: string;
   datum: string;
+  /** Wann der Artikel zuletzt inhaltlich geaendert wurde (Kopffeld `geaendert`, JJJJ-MM-TT, freiwillig) — sonst null. */
+  geaendert: string | null;
   /** Immer gesetzt: das genannte Foto oder das nach dem Thema (lib/wissenBild.ts). */
   foto: ArtikelFoto;
   /** Die App-Ansicht nach dem ersten Absatz, falls der Kopf eine nennt. */
@@ -62,6 +65,7 @@ export function alleArtikel(): Artikel[] {
       beschreibung: fuelle(kopf.beschreibung ?? "", extra),
       suchbegriff: kopf.suchbegriff ?? "",
       datum: kopf.datum,
+      geaendert: /^d{4}-d{2}-d{2}$/.test(kopf.geaendert ?? "") ? kopf.geaendert : null,
       foto: artikelFoto({ bild: kopf.bild, suchbegriff: kopf.suchbegriff, titel: kopf.titel, slug: m[1] }),
       // trenneKopf schreibt Feldnamen klein: appBild heisst hier appbild.
       appBild: artikelAppBild(kopf.appbild),

@@ -5,10 +5,12 @@ import ArtikelKarten from "@/components/ArtikelKarten";
 import Bild from "@/components/Bild";
 import Knopf from "@/components/Knopf";
 import Markdown from "@/components/Markdown";
+import { Brotkrumen, JsonLd } from "@/components/Strukturdaten";
 import { LESESPALTE, UnterseiteKopf } from "@/components/Unterseite";
 import { kanonisch, registrierenUrl, siteUrl } from "@/lib/app";
 import { FOTOS } from "@/lib/fotos";
-import { alsJsonLd, vorschau } from "@/lib/metadaten";
+import { vorschau } from "@/lib/metadaten";
+import { artikelDaten } from "@/lib/strukturdaten";
 import { alleArtikel, artikel, datumText, weitereArtikel } from "@/lib/wissen";
 import { ZAHLEN } from "@/lib/zahlen";
 
@@ -32,7 +34,10 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const a = artikel(slug);
   if (!a) return slug === PLATZHALTER ? { title: "Wissen", robots: { index: false, follow: true } } : {};
   return {
-    title: a.titel,
+    // Mit „ · Sniixx“ waeren lange Titel ueber 62 Zeichen, und Google kuerzt
+    // sie im Suchergebnis mitten im Wort. Ein langer Titel steht deshalb
+    // ohne Marke; die Marke steht in der Adresse daneben.
+    title: a.titel.length > 51 ? { absolute: a.titel } : a.titel,
     description: a.beschreibung || undefined,
     alternates: { canonical: kanonisch(`/wissen/${a.slug}`) },
     openGraph: { ...vorschau(`/wissen/${a.slug}`), type: "article", title: a.titel, description: a.beschreibung || undefined },
@@ -68,18 +73,17 @@ export default async function ArtikelSeite({ params }: { params: Promise<{ slug:
     );
   }
   if (!a) notFound();
-  const daten = {
-    "@context": "https://schema.org",
-    "@type": "Article",
-    headline: a.titel,
-    description: a.beschreibung,
-    datePublished: a.datum,
-    image: `${siteUrl()}/fotos/${a.foto}-${FOTOS[a.foto].breiten[0]}.webp`,
-    inLanguage: "de-CH",
-    mainEntityOfPage: kanonisch(`/wissen/${a.slug}`),
-    author: { "@type": "Organization", name: "Sniixx", url: siteUrl() },
-    publisher: { "@type": "Organization", name: "Sniixx", url: siteUrl() },
-  };
+  // Datum als volle Zuercher Zeit, Herausgeber mit Logo (lib/strukturdaten.ts).
+  const daten = artikelDaten({
+    start: kanonisch("/"),
+    url: kanonisch(`/wissen/${a.slug}`),
+    titel: a.titel,
+    beschreibung: a.beschreibung || undefined,
+    datum: a.datum,
+    geaendert: a.geaendert,
+    bild: `${siteUrl()}/fotos/${a.foto}-${FOTOS[a.foto].breiten[0]}.webp`,
+    logo: `${siteUrl()}/logo.png`,
+  });
   const handy = a.appBild?.name === "dashboard-handy";
   const weiter = weitereArtikel(a.slug, 3);
   // Auf grossen Bildschirmen ragt eine Breitbild-Ansicht links und rechts um
@@ -94,7 +98,8 @@ export default async function ArtikelSeite({ params }: { params: Promise<{ slug:
   return (
     <>
       <article>
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: alsJsonLd(daten) }} />
+        <JsonLd daten={daten} />
+        <Brotkrumen pfad={`/wissen/${a.slug}`} titel={a.titel} />
         <UnterseiteKopf
           kopf={{ titel: a.titel, untertitel: a.beschreibung }}
           foto={a.foto}

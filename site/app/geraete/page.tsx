@@ -4,6 +4,7 @@ import { UnterseiteKopf, unterseiteMetadata } from "@/components/Unterseite";
 import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
 import { slug } from "@/lib/slug";
+import { Brotkrumen } from "@/components/Strukturdaten";
 
 export function generateMetadata(): Metadata {
   return unterseiteMetadata("geraete.md", "/geraete");
@@ -20,6 +21,7 @@ export default function GeraeteSeite() {
   const { einleitung, teile } = abschnitte(text);
   return (
     <>
+      <Brotkrumen pfad="/geraete" />
       <UnterseiteKopf kopf={kopf} foto="geraete" />
       <section className="mx-auto w-full max-w-[1280px] px-5 pb-8 pt-14 sm:px-8 sm:pt-20">
         <div className="hebe">

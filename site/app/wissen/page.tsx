@@ -4,9 +4,10 @@ import { UnterseiteKopf } from "@/components/Unterseite";
 import { kanonisch } from "@/lib/app";
 import { vorschau } from "@/lib/metadaten";
 import { alleArtikel } from "@/lib/wissen";
+import { Brotkrumen } from "@/components/Strukturdaten";
 
 export const metadata: Metadata = {
-  title: "Wissen",
+  title: "Trainingswissen: Trainingsplan, Zonen, Tapering",
   description: "Trainingswissen von Sniixx: Periodisierung, Zonen, Tapering, Erholung, Ernährung — und wie die App damit plant.",
   alternates: { canonical: kanonisch("/wissen") },
   openGraph: vorschau("/wissen"),
@@ -25,6 +26,7 @@ export default function WissenSeite() {
   const liste = alleArtikel();
   return (
     <>
+      <Brotkrumen pfad="/wissen" />
       <UnterseiteKopf
         kopf={{
           titel: "Wissen",
