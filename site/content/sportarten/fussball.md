@@ -7,7 +7,7 @@ untertitel: Ausdauer, Kraft und Erholung. Geplant um dein Vereinstraining und de
 kachel: Fit bleiben neben Vereinstraining und Match.
 stand: gebaut
 hinweis: Für Fussball ist die Studienlage dünner als für Ausdauersport. Was Sniixx hier plant, ist bewährte Praxis und nicht streng belegt.
-artikel: laufen-und-krafttraining, laufen-im-winter
+artikel: fussball-winterpause-trainingsplan, laufen-und-krafttraining, laufen-im-winter
 ---
 
 ## Was dein Plan berücksichtigt

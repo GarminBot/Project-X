@@ -33,7 +33,7 @@ Zone 1 ist das Tempo zum Einlaufen, zum Auslaufen und für den Tag nach einer ha
 
 In Zone 2 läufst du die ruhigen Dauerläufe und den langen Lauf am Wochenende. Du kannst dich unterhalten, und am Ende hättest du noch Reserven. Hier entsteht die Ausdauer, auf der alles andere steht, und hier verbringst du den grössten Teil deiner Laufzeit. Für Einsteigerinnen und Einsteiger besteht das Training am Anfang fast nur aus Zone 1 und 2, dazu kommt eine sanfte Temposteigerung.
 
-Der häufigste Fehler ist das Tempo: Wer im ruhigen Lauf ständig an der Obergrenze läuft, landet in Zone 3 und ist am Tag der harten Einheit nicht frisch.
+Der häufigste Fehler ist das Tempo: Wer im ruhigen Lauf ständig an der Obergrenze läuft, landet in Zone 3 und ist am Tag der harten Einheit nicht frisch. Mehr dazu im Artikel [Zone-2-Training](/wissen/zone-2-training).
 
 ## Zone 3 laufen: die Grauzone
 
@@ -51,7 +51,7 @@ Damit eine Schwelleneinheit als Reiz zählt, braucht sie genug Zeit im Zielberei
 
 Zone 5 beginnt über der Schwelle und reicht bis zu deiner maximalen Sauerstoffaufnahme. Lange hältst du das nicht durch, darum läufst du Zone 5 immer in Intervallen: vier- bis fünfmal 4 bis 5 Minuten mit drei bis vier Minuten Pause, oder sechs- bis zehnmal 2 bis 3 Minuten bergauf. Auch hier gilt eine Mindestmenge von rund zwölf Minuten harter Arbeit zusammen. Darunter zählt die Einheit nicht als voller Reiz.
 
-Der Puls ist in Zone 5 ein schlechter Tacho. Er steigt verzögert, und bei kurzen Intervallen ist die Wiederholung fast vorbei, bis er oben ankommt. Steuere diese Einheiten nach Tempo oder nach Gefühl und lies den Puls erst hinterher.
+Der Puls ist in Zone 5 ein schlechter Tacho. Er steigt verzögert, und bei kurzen Intervallen ist die Wiederholung fast vorbei, bis er oben ankommt. Steuere diese Einheiten nach Tempo oder nach Gefühl und lies den Puls erst hinterher. Welche Formate es gibt und wie viel davon wirkt, steht im Artikel [VO2max verbessern](/wissen/vo2max-verbessern).
 
 Harte Intervalle sind nichts für kranke Tage. Wenn du unsicher bist, ob du so stark belasten darfst, klär das vorher ärztlich ab.
 

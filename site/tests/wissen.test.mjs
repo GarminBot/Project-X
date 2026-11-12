@@ -103,6 +103,59 @@ test("ein Artikel nennt als Platzhalter nur die Probezeit — Preise stehen auf 
   }
 });
 
+test("kein Wissensartikel und keine Sportart-Seite uebernimmt Wortlaut aus den internen Grundlagen", () => {
+  // Die Marketing-Pruefung der App sperrt jede woertliche Uebernahme ab acht
+  // Woertern am Stueck (web/lib/marketing/grundlagenSchutz.ts). Ein von Hand
+  // geschriebener Text geht an ihr vorbei. Am 12.11.2026 standen in zwei von
+  // zwoelf Entwuerfen Saetze der Grundlagen fast wortgleich: die Zahlen zu
+  // Verletzungen im Fussball-Artikel und eine Kraftregel im Hyrox-Artikel.
+  // Dieselbe Schwelle und dieselbe Normalisierung wie dort.
+  const wurzel = path.resolve(SITE, "..");
+  const schutz = readFileSync(path.join(wurzel, "web", "lib", "marketing", "grundlagenSchutz.ts"), "utf8");
+  const ab = Number(/WOERTLICH_AB = (\d+)/.exec(schutz)?.[1]);
+  assert.ok(ab >= 6 && ab <= 12, "WOERTLICH_AB steht nicht mehr in grundlagenSchutz.ts");
+  const woerter = (t) =>
+    t
+      .toLowerCase()
+      .normalize("NFC")
+      .replace(/[^\p{L}\p{N}]+/gu, " ")
+      .trim()
+      .split(" ")
+      .filter(Boolean);
+  const docs = path.join(wurzel, "web", "docs");
+  const quellen = readdirSync(docs).filter((f) => /^TRAININGSWISSENSCHAFT.*\.md$/.test(f));
+  assert.ok(quellen.length >= 2, "die Grundlagen unter web/docs sind nicht mehr zu finden");
+  const dw = woerter(quellen.map((f) => readFileSync(path.join(docs, f), "utf8")).join("\n"));
+  const schindeln = new Set();
+  for (let i = 0; i + ab <= dw.length; i++) schindeln.add(dw.slice(i, i + ab).join(" "));
+  assert.ok(schindeln.size > 20000, "die Grundlagen sind fast leer gelesen");
+  const uebernommen = (text) => {
+    const w = woerter(text);
+    const funde = new Set();
+    for (let i = 0; i + ab <= w.length; i++) {
+      const g = w.slice(i, i + ab).join(" ");
+      if (schindeln.has(g)) funde.add(g);
+    }
+    return [...funde];
+  };
+  // Selbstprobe: ein Stueck aus den Grundlagen wird erkannt, auch mit anderer Zeichensetzung.
+  const probe = dw.slice(5000, 5000 + ab + 2).join(", ");
+  assert.ok(uebernommen(`Vorher. ${probe.toUpperCase()}! Nachher.`).length >= 1, "die Pruefung erkennt einen uebernommenen Satz nicht");
+  assert.deepEqual(uebernommen("Der lange Lauf bleibt ruhig und wächst mit Mass, Woche für Woche ein wenig."), []);
+
+  const treffer = [];
+  let gelesen = 0;
+  for (const ordner of ["wissen", "sportarten"]) {
+    const dir = path.join(SITE, "content", ordner);
+    for (const f of readdirSync(dir).filter((x) => x.endsWith(".md"))) {
+      gelesen++;
+      for (const g of uebernommen(readFileSync(path.join(dir, f), "utf8"))) treffer.push(`${ordner}/${f}: «${g}»`);
+    }
+  }
+  assert.ok(gelesen >= 20, `nur ${gelesen} Texte gelesen — greift die Suche noch?`);
+  assert.deepEqual(treffer, [], `Wortlaut aus den internen Grundlagen (ab ${ab} Wörtern am Stück):\n${treffer.join("\n")}`);
+});
+
 test("jeder Artikel unter content/wissen hat ein Foto, das es gibt, und nennt es ausdruecklich", () => {
   const liste = artikelDateien();
   for (const a of liste) {

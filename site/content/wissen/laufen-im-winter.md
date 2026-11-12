@@ -9,7 +9,7 @@ appBild: "dashboard-handy"
 
 Um fünf ist es dunkel, der Weg am See ist gefroren, und die Hälfte der Kolleginnen und Kollegen hustet. Laufen im Winter fühlt sich oft nach Durchhalten an. Dabei ist der Winter für viele Läuferinnen und Läufer eine besonders wertvolle Zeit im Jahr: Hier entsteht das Fundament, auf dem die Rennen im Frühling und Sommer stehen. Wer den Winter gut nutzt, muss im März nicht aufholen.
 
-In diesem Artikel geht es darum, wofür die kalten Monate im Training da sind, wie viel Tempo bleibt, was du anziehst, wie du bei Dunkelheit, Glätte und auf dem Laufband trainierst und was gilt, wenn dich eine Erkältung erwischt.
+In diesem Artikel geht es darum, wofür die kalten Monate im Training da sind, wie viel Tempo bleibt, was du anziehst, wie du bei Dunkelheit, Glätte und auf dem Laufband trainierst und was gilt, wenn dich eine Erkältung erwischt. Spielst du Fussball und überbrückst die Winterpause, passt der Artikel [Winterpause im Fussball](/wissen/fussball-winterpause-trainingsplan) besser.
 
 ## Wofür der Winter im Trainingsjahr da ist
 
@@ -87,7 +87,7 @@ Hier entscheidet, wo die Symptome sitzen:
 
 Für Krafttraining bei einer Erkältung gilt dieselbe Logik: Leichtes geht bei Schnupfen, schwere Sätze und harte Einheiten warten, bis die Symptome weg sind. Bei Fieber pausiert auch die Kraft.
 
-Das ist eine Trainingsregel, keine Diagnose. Bei Fieber, bei Beschwerden, die nicht besser werden, oder wenn du unsicher bist, entscheidet eine Ärztin oder ein Arzt, wann du wieder trainierst, nicht ein Trainingsplan.
+Das ist eine Trainingsregel, keine Diagnose. Bei Fieber, bei Beschwerden, die nicht besser werden, oder wenn du unsicher bist, entscheidet eine Ärztin oder ein Arzt, wann du wieder trainierst, nicht ein Trainingsplan. Wie du nach einer längeren Krankheit wieder einsteigst, steht im Artikel [Laufen nach langer Pause](/wissen/laufen-nach-pause-wiedereinstieg).
 
 ## Nach der Pause: geduldig wieder einsteigen
 

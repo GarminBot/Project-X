@@ -6,7 +6,7 @@ beschreibung: "Trainingsplan fürs Rennrad nach Watt oder Herzfrequenz: Grundlag
 untertitel: Grundlage, Intervalle und Kraft. Gesteuert nach Watt oder Puls, geplant um deinen Alltag.
 kachel: Nach Watt oder Puls, mit Grundlage, Intervallen und Kraft.
 stand: erprobt
-artikel: garmin-trainingsplan, trainingsplan-mit-ki-erstellen
+artikel: zone-2-training, vo2max-verbessern, garmin-trainingsplan
 ---
 
 ## Was dein Radplan berücksichtigt

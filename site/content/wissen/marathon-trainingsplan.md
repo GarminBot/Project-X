@@ -3,12 +3,13 @@ titel: "Marathon-Trainingsplan: Was anders ist als beim Halbmarathon"
 beschreibung: "Vom Halbmarathon zum Marathon: wie du den langen Lauf steigerst, unterwegs isst, schrittweise taperst und am Berg nach Anstrengung statt Pace läufst."
 suchbegriff: "Trainingsplan Marathon"
 datum: "2026-11-05"
+geaendert: "2026-11-12"
 bild: "hero"
 ---
 
 Wer einen Halbmarathon gelaufen ist, bringt für den Marathon schon viel mit. Die Grundlagen sind dieselben: ein Plan mit Rhythmus, drei Trainingszonen, ein Taper vor dem Rennen. Und doch ist ein Marathon kein doppelter Halbmarathon. Ab rund zwei Stunden Belastung werden Energie und Verdauung zu einem Teil des Trainings, der lange Lauf wird zur Schlüsseleinheit, und die letzten Tage vor dem Start brauchen einen genaueren Plan.
 
-In diesem Artikel geht es um das, was sich ändert. Wie Periodisierung und Intensitätsverteilung grundsätzlich funktionieren, steht im Artikel [Halbmarathon-Trainingsplan: So funktioniert Periodisierung](/wissen/halbmarathon-trainingsplan-periodisierung). Wie du deine Zonen bestimmst, erklärt [Trainingszonen beim Laufen](/wissen/trainingszonen-laufen).
+In diesem Artikel geht es um das, was sich ändert. Wie Periodisierung und Intensitätsverteilung grundsätzlich funktionieren, steht im Artikel [Halbmarathon-Trainingsplan: So funktioniert Periodisierung](/wissen/halbmarathon-trainingsplan-periodisierung). Wie du deine Zonen bestimmst, erklärt [Trainingszonen beim Laufen](/wissen/trainingszonen-laufen). Geht es dir um eine Zielzeit, lies [Marathon unter 4 Stunden](/wissen/marathon-unter-4-stunden).
 
 ## Was gleich bleibt
 
@@ -46,7 +47,7 @@ Steht fest, dass du wieder trainieren darfst, baust du geduldig auf:
 - Harte Einheiten kommen erst nach ein bis zwei Wochen dazu. Zuerst wird der Umfang stabil, dann das Tempo.
 - Der lange Lauf hält sich an die Obergrenze von oben, und Höhenmeter kommen erst, wenn der flache Umfang wieder steht.
 
-Nach einer Verletzung gilt diese Reihenfolge nur so weit, wie deine Fachperson sie freigibt.
+Nach einer Verletzung gilt diese Reihenfolge nur so weit, wie deine Fachperson sie freigibt. Mehr zum Wiedereinstieg nach kurzen und langen Pausen steht im Artikel [Laufen nach langer Pause](/wissen/laufen-nach-pause-wiedereinstieg).
 
 ## Essen unterwegs: Verpflegung wird Training
 
@@ -88,7 +89,7 @@ Was ein Taper bewirkt und warum die Intensität dabei bleibt, erklärt der Artik
 
 In den Tagen dazwischen sinkt der Umfang gleitend weiter. Ein sanfter Übergang wirkt besser als ein Sprung von voll auf halb. Die Zahl der Einheiten sinkt dabei kaum, um höchstens etwa ein Fünftel: Du läufst fast so oft wie sonst, nur kürzer. In die letzten Tage fällt auch das Carb-Loading von oben.
 
-Für Einsteigerinnen und Einsteiger ist der Taper kürzer und einfacher: etwa fünf bis sieben Tage, in denen nur der Umfang sinkt, ohne Intervalle zum Wachwerden.
+Für Einsteigerinnen und Einsteiger ist der Taper kürzer und einfacher: etwa fünf bis sieben Tage, in denen nur der Umfang sinkt, ohne Intervalle zum Wachwerden. Mehr dazu im Artikel [Tapering](/wissen/tapering-halbmarathon-marathon).
 
 ## Das Tempo im Rennen: gleiche Anstrengung statt gleiche Pace
 

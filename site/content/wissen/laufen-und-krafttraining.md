@@ -61,7 +61,7 @@ Der lange Lauf ist ruhig. Kraft am Vortag ist dort weniger heikel als vor Interv
 
 ## Zwei Einheiten an einem Tag
 
-Lauf und Kraft am selben Tag gehen gut, wenn Reihenfolge und Abstand stimmen. Die wichtigere Einheit kommt zuerst, meist der Lauf. Zwischen den beiden liegen sechs bis acht Stunden, also zum Beispiel morgens vor der Arbeit laufen und abends Kraft. Dazwischen gehört eine richtige Mahlzeit mit Kohlenhydraten und Protein.
+Lauf und Kraft am selben Tag gehen gut, wenn Reihenfolge und Abstand stimmen. Die wichtigere Einheit kommt zuerst, meist der Lauf. Zwischen den beiden liegen sechs bis acht Stunden, also zum Beispiel morgens vor der Arbeit laufen und abends Kraft. Dazwischen gehört eine richtige Mahlzeit mit Kohlenhydraten und Protein. Für lockere Einheiten ist die Reihenfolge weniger heikel, mehr dazu im Artikel [Zone-2-Training](/wissen/zone-2-training).
 
 Als Einsteigerin oder Einsteiger lässt du zwei Einheiten am selben Tag vorerst weg. Die Gesamtbelastung im Griff zu behalten, ist am Anfang schwierig genug.
 
@@ -114,6 +114,6 @@ Bei Schmerzen in Gelenken oder Sehnen, die nicht weggehen, klärst du das ärztl
 
 ## Was Sniixx Coach dabei übernimmt
 
-Im Trainingsplan von Sniixx steht Kraft als eigener Typ neben ruhigen Läufen, Schwelle und Intervallen. Zwei Einheiten an einem Tag plant Sniixx mit Reihenfolge und Abstand nach festen Regeln, und feste Termine wie dein Krafttraining im Studio am Dienstag stehen als Struktur hinter jeder Woche. Auf die Garmin-Uhr geht jede Einheit als strukturiertes Training mit Schritten und Zielen. Mehr unter [Funktionen](/funktionen); wie das bei Garmin selbst geht, steht im Artikel [Garmin-Trainingsplan](/wissen/garmin-trainingsplan).
+Im Trainingsplan von Sniixx steht Kraft als eigener Typ neben ruhigen Läufen, Schwelle und Intervallen. Zwei Einheiten an einem Tag plant Sniixx mit Reihenfolge und Abstand nach festen Regeln, und feste Termine wie dein Krafttraining im Studio am Dienstag stehen als Struktur hinter jeder Woche. Auf die Garmin-Uhr geht jede Einheit als strukturiertes Training mit Schritten und Zielen. Mehr unter [Funktionen](/funktionen); wie das bei Garmin selbst geht, steht im Artikel [Garmin-Trainingsplan](/wissen/garmin-trainingsplan). Wer Kraft und Laufen im Wettkampf verbindet, findet den Aufbau im Artikel [Hyrox-Training für Anfänger](/wissen/hyrox-training-anfaenger).
 
 Du kannst Sniixx Coach {{probezeit_tage}} Tage kostenlos testen, ohne Karte. Die Probezeit beginnt nach Abschluss der Einrichtung.

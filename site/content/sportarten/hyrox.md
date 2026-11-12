@@ -7,7 +7,7 @@ untertitel: Laufen, Stationen und Kraft in einem Plan. Mit einem Aufbau, der auf
 kachel: Laufen, Stationen und Kraft, höchstens zwei harte Tage.
 stand: gebaut
 hinweis: Studien eigens zu Hyrox gibt es kaum. Der Aufbau folgt dokumentierter Trainerpraxis und den Grundsätzen, die für Ausdauer und Kraft belegt sind.
-artikel: laufen-und-krafttraining, pulszonen-laufen-zone-1-bis-5
+artikel: hyrox-training-anfaenger, laufen-und-krafttraining, pulszonen-laufen-zone-1-bis-5
 ---
 
 ## Was dein Hyrox-Plan berücksichtigt

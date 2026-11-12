@@ -11,7 +11,7 @@ beschreibung: "Trainingsplan Laufen vom ersten Zehner bis zum Marathon: zwei Woc
 untertitel: Vom ersten Zehner bis zum Marathon. Ein Laufplan, der deine Woche kennt und jeden Tag nachrechnet.
 kachel: Vom ersten Zehner bis zum Marathon, nach Puls und Pace.
 stand: erprobt
-artikel: halbmarathon-trainingsplan-periodisierung, marathon-trainingsplan, trainingszonen-laufen
+artikel: trainingsplan-10-km, halbmarathon-trainingsplan-periodisierung, marathon-unter-4-stunden
 ---
 
 ## Was dein Laufplan berücksichtigt
@@ -30,7 +30,7 @@ Wie viel harte Arbeit in eine Woche gehört, hängt von deinem Level ab.
 | Amateur | Grundlage, dazu der lange Lauf | eine Schwelleneinheit pro Woche |
 | Elite | hohes Volumen | Tage mit zwei Schwelleneinheiten |
 
-Für Amateure und Elite läuft das Training in einem Rhythmus von vier Wochen: eine Woche mit mehreren harten Einheiten, danach drei Wochen mit viel ruhigem Umfang und je einer harten Einheit. Einsteigerinnen und Einsteiger steigern gleichmässig, ohne solche Blockwochen.
+Für Amateure und Elite läuft das Training in einem Rhythmus von vier Wochen: eine Woche mit mehreren harten Einheiten, danach drei Wochen mit viel ruhigem Umfang und je einer harten Einheit. Einsteigerinnen und Einsteiger steigern gleichmässig, ohne solche Blockwochen. Wie der Einstieg aussieht, steht im Artikel [Joggen für Anfänger](/wissen/joggen-fuer-anfaenger).
 
 ## Woran du gesteuert wirst
 

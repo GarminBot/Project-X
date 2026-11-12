@@ -1,6 +1,6 @@
 # Bei Google gefunden werden: Stand, was gebaut ist, was nur du tun kannst
 
-Stand: 12.11.2026, spätabends. Am Morgen gemessen und gebaut (Titel, strukturierte Daten, fünf Artikel), am Nachmittag mit deiner Google-Anmeldung in der Search Console und bei Bing nachgesehen und die Schritte A, B, D, E und H ausgeführt, am Abend je Sportart eine Seite und einen Artikel zu den fünf Pulszonen gebaut. Die Artikel-Vorschläge stehen am Ende.
+Stand: 12.11.2026, spätabends. Am Morgen gemessen und gebaut (Titel, strukturierte Daten, fünf Artikel), am Nachmittag mit deiner Google-Anmeldung in der Search Console und bei Bing nachgesehen und die Schritte A, B, D, E und H ausgeführt, am Abend je Sportart eine Seite und einen Artikel zu den fünf Pulszonen gebaut, danach alle zwölf vorgeschlagenen Artikel geschrieben. Die Liste steht am Ende.
 
 ## Wo die Seite steht
 
@@ -168,38 +168,30 @@ Der Eintrag `https://www.sniixx.com/sitemap.xml` vom 01.05.2020 («Konnte nicht 
 
 ### I · Die neuen Seiten anmelden (nach dem Deploy, mit deinem Ja)
 
-Die Übersicht, die neun Seiten je Sportart und der Pulszonen-Artikel sind elf neue Adressen. Sie stehen in der Sitemap, Google und Bing finden sie von selbst. Schneller geht es mit einem Antrag je Seite in der Search Console (Google nimmt rund elf am Tag an). Schreib «melde die neuen Seiten an», dann mache ich es im Browser-Bereich.
+Die Übersicht, die neun Seiten je Sportart und der Pulszonen-Artikel sind elf neue Adressen, die zwölf Artikel vom selben Abend kommen dazu: 23 Adressen. Sie stehen in der Sitemap, Google und Bing finden sie von selbst. Schneller geht es, wenn die Sitemap bei beiden neu eingereicht wird, und mit einem Antrag je Seite in der Search Console (Google nimmt rund elf am Tag an, es braucht also drei Tage). Schreib «melde die neuen Seiten an», dann mache ich es im Browser-Bereich.
 
-## Artikel-Vorschläge (gemessen am 12.11.2026)
+## Die zwölf Artikel aus der Messung (geschrieben am 12.11.2026)
 
-Gemessen mit den Google-Suchvorschlägen für die Schweiz (rund 1'700 Abfragen zu 35 Begriffen), Google Trends und den Zahlen der Search Console. Die Vorschläge sagen, wonach gesucht wird, nicht wie oft; wo eine Zahl steht, kommt sie aus Ubersuggest oder Trends. Reihenfolge nach dem, was am meisten bringt.
+Gemessen mit den Google-Suchvorschlägen für die Schweiz (rund 1'700 Abfragen zu 35 Begriffen), Google Trends und den Zahlen der Search Console. Die Vorschläge sagen, wonach gesucht wird, nicht wie oft. Auf dein «bau das, du kannst auch alle auf einmal bauen» sind alle zwölf am selben Abend entstanden.
 
-**Vor der Januar-Spitze** («trainingsplan» wird vom 28.12. bis Mitte Januar am meisten gesucht):
-
-| Nr. | Artikel | Wonach gesucht wird | Warum jetzt |
+| Nr. | Artikel | Adresse | Antwortet auf |
 |---|---|---|---|
-| 1 | Trainingsplan 10 km: unter 60 und unter 50 Minuten | «trainingsplan 10 km anfänger», «unter 60 min», «unter 50 min», «unter 45 min», «von 10 km auf halbmarathon» | In der Schweiz rund 110 Suchen im Monat, der Zehner ist das Ziel der Neujahrsvorsätze. Gleicher Aufbau wie «Halbmarathon unter 2 Stunden». |
-| 2 | Marathon unter 4 Stunden: Trainingsplan und Pace | «trainingsplan marathon unter 4 stunden» steht bei den Vorschlägen an zweiter Stelle, dazu «3 30», «4 30», «wie viele wochen» | Die Frühlingsmarathons (Zürich im April) werden ab Januar vorbereitet. |
-| 3 | Joggen für Anfänger: wie oft, wie lange, welcher Puls | «wie oft joggen anfänger», «wie lange», «wie schnell», «welcher puls», «ohne kondition», «ab 50» | In der Schweiz steigend («joggen für anfänger» plus 180 Prozent, «lauftraining für anfänger» neu). Viele Fragen, wenig gute Antworten. |
-| 4 | Wieder laufen nach einer Pause | «laufen nach langer pause», «nach 2 wochen pause», «nach 3 monaten», «wiedereinstieg plan», «nach erkältung» | Passt in den Januar und zu dem, was die App beim Wiedereinstieg rechnet. |
+| 1 | Trainingsplan 10 km: unter 60 und unter 50 Minuten | `/wissen/trainingsplan-10-km` | «trainingsplan 10 km anfänger», «unter 60 min», «unter 50 min», «unter 45 min», «von 10 km auf halbmarathon» |
+| 2 | Marathon unter 4 Stunden: Trainingsplan und Pace | `/wissen/marathon-unter-4-stunden` | «trainingsplan marathon unter 4 stunden», «3 30», «4 30», «wie viele wochen» |
+| 3 | Joggen für Anfänger: wie oft, wie lange, welcher Puls | `/wissen/joggen-fuer-anfaenger` | «wie oft joggen anfänger», «wie lange», «wie schnell», «welcher puls», «ohne kondition», «ab 50» |
+| 4 | Laufen nach langer Pause: Wiedereinstieg mit Plan | `/wissen/laufen-nach-pause-wiedereinstieg` | «laufen nach langer pause», «nach 2 wochen pause», «nach 3 monaten», «wiedereinstieg plan», «nach erkältung» |
+| 5 | Zone-2-Training: Puls, Dauer und wie oft | `/wissen/zone-2-training` | «was ist zone 2 training», «welcher puls», «wie lange», «wie oft», «zu langsam», «puls zu hoch», «vor oder nach krafttraining» |
+| 6 | VO2max verbessern: was der Wert sagt und was wirkt | `/wissen/vo2max-verbessern` | «vo2max tabelle», «welcher wert ist gut», «warum sinkt vo2max trotz training», «wann wird vo2max gemessen», «garmin vo2max» |
+| 7 | HRV im Training: was der Wert sagt und wann du reagierst | `/wissen/hrv-im-training` | «hrv nach training niedrig», «hrv trainingssteuerung», «was ist hrv training», «hrv status garmin» |
+| 8 | Tapering: wie lange vor Halbmarathon und Marathon? | `/wissen/tapering-halbmarathon-marathon` | «wie lange tapering vor halbmarathon», «vor marathon», «vor mitteldistanz», «vor hyrox», «tapering vs deload», «marathon letzte woche» |
+| 9 | Winterpause im Fussball: Trainingsplan, um fit zu bleiben | `/wissen/fussball-winterpause-trainingsplan` | «fussball winterpause trainingsplan», «fit halten», «wie lange», «trainingsplan fussball alleine» |
+| 10 | Hyrox-Training für Anfänger: wie oft, was üben, wie aufbauen | `/wissen/hyrox-training-anfaenger` | «wie oft hyrox training in der woche», «für anfänger», «ohne geräte», «was ist hyrox training», «hyrox trainingsplan 8 wochen» |
+| 11 | Halbmarathon-Ernährung: vor dem Lauf und am Wettkampftag | `/wissen/halbmarathon-ernaehrung` | «ernährung vor dem lauf», «wettkampftag», «letzte woche», «während», «abends» |
+| 12 | Triathlon-Trainingsplan für Berufstätige: Sprint bis 70.3 | `/wissen/triathlon-trainingsplan-berufstaetige` | «mitteldistanz», «olympische distanz», «sprint», «berufstätig», «70.3», «mit krafttraining» |
 
-**Messwerte erklären** (das ganze Jahr gesucht, vor allem von Leuten mit Uhr):
+**Wie sie geprüft sind.** Jede Zahl stammt aus den internen Trainingsgrundlagen oder ist gerechnet; die gerechneten (Pace, Durchgangszeiten, Mengen je Kilogramm) hat ein Skript nachgerechnet. Was die App tut, ist am Code nachgesehen. Angaben zu Garmin, Apple und Hyrox stammen von deren eigenen Seiten (Stand November 2026). Ein unabhängiger Prüfer wie bei den Seiten je Sportart hat diese zwölf **nicht** gelesen: die fünf Agenten der Sitzung waren verbraucht. Stattdessen gab es eine eigene Gegenlese Satz für Satz und einen neuen Test, der jede wörtliche Übernahme aus den Grundlagen sperrt. Er fand in zwei Entwürfen je eine Stelle, beide sind umgeschrieben. Wenn du die unabhängige Prüfung willst, schreib «lass die zwölf Artikel prüfen»: das ist eine eigene Sitzung mit einem Prüfer.
 
-| Nr. | Artikel | Wonach gesucht wird | Warum |
-|---|---|---|---|
-| 5 | Zone-2-Training: Puls, Dauer und wie oft | 243 Vorschläge, fast alles Fragen: «was ist zone 2 training», «welcher puls», «wie lange», «wie oft», «zu langsam», «puls zu hoch», «vor oder nach krafttraining» | Bildet mit den zwei Zonen-Artikeln eine Gruppe, die sich gegenseitig verlinkt. Das ist das Thema, bei dem Google die Seite schon kennt. |
-| 6 | VO2max verbessern: was der Wert sagt und welches Training wirkt | 406 Vorschläge, die grösste Gruppe: «vo2max tabelle», «welcher wert ist gut», «warum sinkt vo2max trotz training», «wann wird vo2max gemessen», «garmin vo2max» | Garmin- und Apple-Watch-Besitzer sind genau die Leute, für die Sniixx gebaut ist. |
-| 7 | HRV im Training: was der Wert sagt und wann du reagierst | «hrv nach training niedrig», «hrv trainingssteuerung», «was ist hrv training»; in Trends «hrv training» plus 350 Prozent, «hrv status garmin» plus 190 Prozent | Die Morgennachricht von Sniixx tut genau das. Der Artikel erklärt es, ohne die App zu brauchen. |
-| 8 | Tapering: wie lange vor Halbmarathon und Marathon | «wie lange tapering vor halbmarathon», «vor marathon», «vor mitteldistanz», «vor hyrox», «tapering vs deload», dazu «marathon letzte woche» | Ergänzt die drei Artikel zu Halbmarathon und Marathon. |
-
-**Zu den Seiten je Sportart** (je ein Artikel, der tiefer geht und auf die Seite verweist):
-
-| Nr. | Artikel | Wonach gesucht wird | Warum |
-|---|---|---|---|
-| 9 | Winterpause im Fussball: Trainingsplan, um fit zu bleiben | «fussball winterpause trainingsplan», «fit halten», «wie lange», «trainingsplan fussball alleine», «vorbereitung alleine» | Gilt genau jetzt, bis Februar, und kaum jemand beantwortet es gut. |
-| 10 | Hyrox-Training für Anfänger: wie oft, was üben, wie aufbauen | «wie oft hyrox training in der woche», «für anfänger», «ohne geräte», «was ist hyrox training», «hyrox trainingsplan 8 wochen» | Hyrox ist in der Schweiz der am stärksten steigende Begriff. Der Artikel muss ehrlich sagen, dass Sniixx hier gebaut, aber noch nicht erprobt ist. |
-| 11 | Halbmarathon: Ernährung vor dem Lauf und am Wettkampftag | «ernährung vor dem lauf», «wettkampftag», «letzte woche», «während», «abends» | Ergänzt «Halbmarathon unter 2 Stunden». |
-| 12 | Triathlon-Trainingsplan für Berufstätige | «mitteldistanz», «olympische distanz», «sprint», «berufstätig», «70.3», «mit krafttraining» | Die Triathlon-Seite ist allgemein, diese Suchen sind spitz. |
+**Ehrlich in den Artikeln selbst.** Bei Fussball, Hyrox und Triathlon steht im letzten Abschnitt, dass die Trainingslogik gebaut und geprüft, aber noch von niemandem eine Saison lang trainiert ist, so wie auf den Seiten je Sportart.
 
 **Später oder an einen Anlass gebunden:**
 
@@ -209,11 +201,12 @@ Gemessen mit den Google-Suchvorschlägen für die Schweiz (rund 1'700 Abfragen z
 - **Pulszonen bei Garmin einstellen** («garmin pulszonen einstellen», «anzeigen», «garmin connect»): kein eigener Artikel, sondern ein Abschnitt im Pulszonen-Artikel. Der Klickweg muss auf garmin.com nachgeprüft sein.
 - **Was kostet ein individueller Trainingsplan?** («individueller trainingsplan kosten», steigend): gehört nicht in einen Artikel, weil Artikel keine Preise nennen. Dafür gibt es `/preise` mit dem Titel «Individueller Trainingsplan: Preise und Abo»; eine Frage in der FAQ würde es ergänzen.
 
-Schreiben kann die Artikel die SEO-Rolle der Marketing-Zentrale (sie kennt die Liste) oder ich in einer Sitzung, zwei bis drei auf einmal, je mit unabhängiger Prüfung der Fakten. Sag «schreib Artikel 1 und 2», dann lege ich los.
+Weitere Artikel schreibt die SEO-Rolle der Marketing-Zentrale (sie kennt die offenen Begriffe) oder ich in einer Sitzung. Sag zum Beispiel «schreib den Artikel zu FTP steigern», dann lege ich los.
 
 ## Was als Nächstes am meisten bringt
 
 1. **Links von aussen** (Schritt C). Daran führt nichts vorbei.
-2. **Die Seiten je Sportart durchsehen und korrigieren.** Du kennst die Sportarten besser als jeder Text.
-3. **Die Artikel 1 bis 4 vor Weihnachten**, damit sie zur Januar-Spitze im Index sind.
+2. **Die Seiten je Sportart und die zwölf Artikel durchsehen.** Du kennst die Sportarten besser als jeder Text.
+3. **Die neuen Adressen anmelden** (Schritt I), damit sie zur Januar-Spitze im Index sind.
 4. **In zwei Wochen nachmessen:** Search Console und Bing zeigen dann, was die neuen Titel, Artikel und Seiten bewirkt haben.
+5. **Mehr Fotos für die Artikel.** 21 Artikel teilen sich 18 Fotos, und neun davon gehören zu einer einzelnen Sportart. Darum stehen zwei Lauf-Fotos je dreimal in der Übersicht. Neue Fotos suchst du selbst aus; sag Bescheid, wenn welche da sind.

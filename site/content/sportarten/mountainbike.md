@@ -6,7 +6,7 @@ beschreibung: "Trainingsplan fürs Mountainbike: Grundlage im Gelände, Anstiegs
 untertitel: Grundlage im Gelände, Intervalle am Anstieg und Technik. In einem Plan, der deine Woche kennt.
 kachel: Grundlage im Gelände, Anstiege und Technik.
 stand: gebaut
-artikel: garmin-trainingsplan
+artikel: zone-2-training, vo2max-verbessern, garmin-trainingsplan
 ---
 
 ## Was dein Bikeplan berücksichtigt

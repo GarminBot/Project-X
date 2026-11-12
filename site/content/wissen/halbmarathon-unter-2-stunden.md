@@ -27,7 +27,7 @@ Zwei Dinge fallen beim Rechnen auf. Erstens ist der Spielraum klein: Mit 5:45 mi
 
 ## Für wen das Ziel realistisch ist
 
-Eine verbreitete Faustformel, um Zeiten über verschiedene Distanzen zu vergleichen, stammt von Peter Riegel: Zeit 2 = Zeit 1 × (Distanz 2 / Distanz 1) hoch 1,06. Rückwärts gerechnet entspricht ein Halbmarathon in 2:00 Stunden etwa **54:20 Minuten auf 10 Kilometer** oder gut 26 Minuten auf 5 Kilometer.
+Eine verbreitete Faustformel, um Zeiten über verschiedene Distanzen zu vergleichen, stammt von Peter Riegel: Zeit 2 = Zeit 1 × (Distanz 2 / Distanz 1) hoch 1,06. Rückwärts gerechnet entspricht ein Halbmarathon in 2:00 Stunden etwa **54:20 Minuten auf 10 Kilometer** oder gut 26 Minuten auf 5 Kilometer. Wie du über 10 Kilometer schneller wirst, steht im [Trainingsplan für 10 km](/wissen/trainingsplan-10-km).
 
 Das ist eine Schätzung, keine Zusage. Die Formel setzt voraus, dass deine Ausdauer zur längeren Distanz passt: Wer schnell über 10 Kilometer ist, aber selten länger als eine Stunde läuft, verliert auf dem Halbmarathon mehr als gerechnet. Umgekehrt gilt: Liegt deine aktuelle 10-km-Zeit deutlich über einer Stunde, ist die Marke für die nächste Saison das ehrlichere Ziel als für den nächsten Monat.
 
@@ -100,7 +100,7 @@ Die Zielpace von 5:41 ist eine Rennvorgabe, kein Trainingstempo für jeden Tag. 
 
 In den letzten 8 bis 14 Tagen sinkt der Umfang schrittweise, die Intensität bleibt. Grob: zehn bis vierzehn Tage vorher 20 bis 30 Prozent weniger Umfang, eine Woche vorher 40 bis 50 Prozent weniger, in den letzten drei Tagen 50 bis 60 Prozent weniger mit ein paar kurzen, scharfen Reizen zum Wachwerden. Du läufst fast so oft wie sonst, nur kürzer. Ein harter Reiz bleibt drin, sonst verlierst du genau die Spannung, die du im Rennen brauchst.
 
-Als Einsteigerin oder Einsteiger nimmst du einen kürzeren, einfacheren Taper von etwa fünf bis sieben Tagen, in dem nur der Umfang sinkt. Die Abfolge im Detail steht im Artikel [Marathon-Trainingsplan](/wissen/marathon-trainingsplan); für den Halbmarathon gilt dasselbe Prinzip.
+Als Einsteigerin oder Einsteiger nimmst du einen kürzeren, einfacheren Taper von etwa fünf bis sieben Tagen, in dem nur der Umfang sinkt. Die Abfolge im Detail steht im Artikel [Marathon-Trainingsplan](/wissen/marathon-trainingsplan); für den Halbmarathon gilt dasselbe Prinzip. Wie lange du taperst und welche Fehler häufig sind, steht im Artikel [Tapering](/wissen/tapering-halbmarathon-marathon).
 
 ## Die Renneinteilung
 
@@ -108,7 +108,7 @@ Gleichmässig ist das Ziel. Wer die ersten Kilometer im Gedränge mit viel Schwu
 
 Hat die Strecke Steigungen, halte die Anstrengung gleich, nicht die Pace. Bergauf wirst du langsamer, bergab schneller, und beides gleicht sich aus.
 
-Zur Verpflegung: Eine Belastung von 60 bis 120 Minuten verträgt 30 bis 60 Gramm Kohlenhydrate pro Stunde, eine Zuckerart reicht. Bei knapp zwei Stunden lohnt sich ein Gel oder Sportgetränk unterwegs. Probier es im Training aus, nicht erst im Rennen.
+Zur Verpflegung: Eine Belastung von 60 bis 120 Minuten verträgt 30 bis 60 Gramm Kohlenhydrate pro Stunde, eine Zuckerart reicht. Bei knapp zwei Stunden lohnt sich ein Gel oder Sportgetränk unterwegs. Probier es im Training aus, nicht erst im Rennen. Was du in den Tagen davor und am Morgen isst, steht im Artikel [Halbmarathon-Ernährung](/wissen/halbmarathon-ernaehrung).
 
 ## Was passiert, wenn eine Woche ausfällt
 

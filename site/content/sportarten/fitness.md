@@ -6,7 +6,7 @@ beschreibung: "Trainingsplan für allgemeine Fitness: Kraft und Ausdauer in eine
 untertitel: Für alle, die fit sein wollen, ohne auf einen Wettkampf hinzutrainieren. Kraft und Ausdauer in einem Plan.
 kachel: Kraft und Ausdauer, ohne Wettkampf als Ziel.
 stand: gebaut
-artikel: laufen-und-krafttraining, trainingsplan-mit-ki-erstellen
+artikel: laufen-und-krafttraining, trainingsplan-mit-ki-erstellen, hrv-im-training
 ---
 
 ## Was dein Fitnessplan berücksichtigt

@@ -6,7 +6,7 @@ beschreibung: "Trainingsplan Triathlon: Schwimmen, Rad und Laufen in einem Plan,
 untertitel: Schwimmen, Rad und Laufen in einem Plan, der die harten Einheiten für alle drei zusammen zählt.
 kachel: Drei Disziplinen, die harten Einheiten gemeinsam gezählt.
 stand: gebaut
-artikel: laufen-und-krafttraining, pulszonen-laufen-zone-1-bis-5
+artikel: triathlon-trainingsplan-berufstaetige, laufen-und-krafttraining, zone-2-training
 ---
 
 ## Was dein Triathlonplan berücksichtigt

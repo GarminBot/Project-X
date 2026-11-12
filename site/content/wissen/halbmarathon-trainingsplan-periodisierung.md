@@ -3,6 +3,7 @@ titel: "Halbmarathon-Trainingsplan: So funktioniert Periodisierung"
 beschreibung: "Periodisierung für Halbmarathon und Marathon einfach erklärt: 3:1-Zyklus, Trainingszonen und warum dein Plan täglich nachrechnen sollte."
 suchbegriff: "halbmarathon trainingsplan"
 datum: "2026-10-11"
+geaendert: "2026-11-12"
 bild: "wissenschaft"
 appBild: "plan-saison"
 ---
@@ -56,7 +57,7 @@ In den letzten ein bis zwei Wochen kippt die Logik des Aufbaus. Jetzt geht es da
 - **Dauer:** 8–14 Tage als bewährter Bereich.
 - Der erwartete Gewinn liegt im Schnitt bei rund 3 %.
 
-Der Taper überschreibt den normalen Zyklus vollständig, sobald ein Wettkampf im Kalender steht.
+Der Taper überschreibt den normalen Zyklus vollständig, sobald ein Wettkampf im Kalender steht. Wie lange ein Taper dauert und wie er abläuft, steht im Artikel [Tapering](/wissen/tapering-halbmarathon-marathon).
 
 ## Was bei Einsteigern anders läuft
 

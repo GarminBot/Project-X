@@ -6,7 +6,7 @@ beschreibung: "Langlauf-Trainingsplan für Sommer und Winter: Grundlage auf Roll
 untertitel: Loipe im Winter, Rollski, Laufen und Rad im Sommer. Ein Plan, der alles zusammenzählt.
 kachel: Rollski, Laufen und Rad im Sommer, die Loipe im Winter.
 stand: gebaut
-artikel: laufen-im-winter, laufen-und-krafttraining
+artikel: laufen-im-winter, laufen-und-krafttraining, zone-2-training
 ---
 
 ## Was dein Langlaufplan berücksichtigt
