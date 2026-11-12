@@ -15,7 +15,7 @@
 // und die strenge Pruefung stand VOR dem Selbstheilungs-Zweig. Telegram waere
 // still und dauerhaft tot gewesen, mit 401 auf jedes Update und ohne Hinweis
 // auf die Ursache.
-import { test } from "node:test";
+import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -37,6 +37,18 @@ const { engineSettings } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
 const { istEchterTelegramAufruf, telegramWebhookGeheimnis, geheimnisFingerabdruck, webhookIstGesichert, TELEGRAM_SETTINGS_ID } =
   await import("../lib/telegramWebhook.ts");
+
+// Die Zeile "telegram" ist global, und tests/telegramKnoepfe.test.mjs schreibt
+// sie in seinen Webhook-Faellen auch. Ohne Sperre liefen die zwei Dateien
+// ineinander (tests/telegramSperre.mjs). Die Datei haelt sie von Anfang bis Ende.
+const { telegramExklusiv } = await import("./telegramSperre.mjs");
+let sperreFrei = null;
+before(async () => {
+  sperreFrei = await telegramExklusiv();
+});
+after(async () => {
+  await sperreFrei?.();
+});
 
 const zuruecksetzen = () => db.delete(engineSettings).where(eq(engineSettings.id, TELEGRAM_SETTINGS_ID));
 const setzeZustand = (z) =>

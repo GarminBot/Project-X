@@ -6,7 +6,7 @@
 // ueber den echten Handler gegen die lokale Datenbank (Netz abgefangen, jeder
 // Aufruf ausser Telegram laesst den Test scheitern) und die Erneuerung der
 // Webhook-Registrierung.
-import { test, after } from "node:test";
+import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
@@ -33,6 +33,21 @@ const { handleTelegramUpdate } = await import("../lib/telegram.ts");
 const { toAlternatingMessages } = await import("../lib/conversation.ts");
 const { renderProaktivVerlauf } = await import("../lib/proaktivVerlauf.ts");
 const W = await import("../lib/telegramWebhook.ts");
+
+// ── Sperre ──────────────────────────────────────────────────────────────────
+//
+// Die Zeile "telegram" in engine_settings ist global, und
+// tests/telegramSelbstsicherung.test.mjs schreibt sie auch. Ohne Sperre lief
+// sie zwischen die zwei Aufrufe von pruefeWebhookAdresse in den Webhook-Faellen
+// unten (tests/telegramSperre.mjs). Die Datei haelt sie von Anfang bis Ende.
+const { telegramExklusiv } = await import("./telegramSperre.mjs");
+let sperreFrei = null;
+before(async () => {
+  sperreFrei = await telegramExklusiv();
+});
+after(async () => {
+  await sperreFrei?.();
+});
 
 // ── Netz ────────────────────────────────────────────────────────────────────
 
