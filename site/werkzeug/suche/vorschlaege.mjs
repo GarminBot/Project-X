@@ -25,7 +25,7 @@ async function vorschlag(q) {
       const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(10000) });
       if (r.ok) {
         // Der Zeichensatz steht in der Antwort. Am 12.11.2026 war es UTF-8;
-        // als ISO-8859-1 gelesen wurde aus «anfänger» «anfÃ¤nger».
+        // als ISO-8859-1 gelesen wurde aus jedem Umlaut ein Paar falscher Zeichen.
         const satz = /charset=([^;\s]+)/i.exec(r.headers.get("content-type") ?? "")?.[1] ?? "utf-8";
         const text = new TextDecoder(satz).decode(await r.arrayBuffer());
         return JSON.parse(text)[1] ?? [];

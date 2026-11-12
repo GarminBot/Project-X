@@ -89,6 +89,20 @@ test("Datumsfelder des Kopfs: datum und geaendert gehen durch dieselbe Pruefung,
   assert.doesNotMatch(quelle, /d\{4\}-\\?d\{2\}/, "lib/wissen.ts prueft ein Datum mit einer eigenen Regex");
 });
 
+test("ein Artikel nennt als Platzhalter nur die Probezeit — Preise stehen auf /preise, nicht im Artikel", () => {
+  // web/lib/marketing/artikelText.ts haelt das fuer die SEO-Rolle fest. Ein von
+  // Hand geschriebener Artikel ging daran vorbei: {{preis_monat}} fuellt die
+  // Website klaglos, der Bau bricht nur bei einem UNBEKANNTEN Namen ab
+  // (Gegenprobe des Testers, 12.11.2026).
+  const liste = artikelDateien();
+  assert.ok(liste.length >= 1, "kein Artikel gefunden — greift die Suche noch?");
+  for (const a of liste) {
+    const alles = `${Object.values(a.kopf).join("\n")}\n${a.text}`;
+    const fremd = [...alles.matchAll(/\{\{\s*([a-z0-9_]+)\s*\}\}/gi)].map((m) => m[1]).filter((n) => n !== "probezeit_tage");
+    assert.deepEqual(fremd, [], `${a.slug}: Platzhalter ${fremd.join(", ")} — erlaubt ist nur {{probezeit_tage}}`);
+  }
+});
+
 test("jeder Artikel unter content/wissen hat ein Foto, das es gibt, und nennt es ausdruecklich", () => {
   const liste = artikelDateien();
   for (const a of liste) {
