@@ -103,8 +103,9 @@ test("JEDER Kontext-Aufrufer uebergibt zyklusTage — kein Rest mehr", () => {
     "Diese Aufrufer uebergeben zyklusTage nicht. Dort waere die 90-Tage-Schwelle " +
       "unerreichbar:\n  " + ohne.join("\n  "),
   );
-  // Und die Liste ist nicht deshalb leer, weil niemand mehr den Kontext baut.
-  assert.ok(mit.length >= 12, `nur ${mit.length} Aufrufe gefunden — der Waechter misst nicht mehr, was er soll`);
+  // Und die Liste ist nicht deshalb leer, weil niemand mehr den Kontext baut. Elf seit
+  // dem 12.11.2026 (bis dahin zwoelf, mit dem Nachtlauf lib/planRoll.ts).
+  assert.ok(mit.length >= 11, `nur ${mit.length} Aufrufe gefunden — der Waechter misst nicht mehr, was er soll`);
 });
 
 test("buildAthleteContext leitet das Fenster NICHT mehr aus healthDays ab", () => {

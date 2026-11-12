@@ -39,10 +39,10 @@ const SONNTAG_ABEND = new Date("2026-11-15T18:30:00Z");
 const VOR_SONNTAG = new Date("2026-11-09T07:00:00Z");
 
 const angelegt = [];
-let db, users, athleteProfiles, eq, wochenplanungsTakt;
+let db, users, athleteProfiles, plannedWorkouts, eq, wochenplanungsTakt;
 if (LOKAL) {
   ({ db } = await import("../db/index.ts"));
-  ({ users, athleteProfiles } = await import("../db/schema.ts"));
+  ({ users, athleteProfiles, plannedWorkouts } = await import("../db/schema.ts"));
   ({ eq } = await import("drizzle-orm"));
   ({ wochenplanungsTakt } = await import("../lib/wochenplanung.ts"));
 }
@@ -160,6 +160,94 @@ test("abgelaufene Probezeit: ausgesetzt, kein Anstoss, kein Versuch — und kein
   } finally {
     delete process.env.COACH_PROBEZEIT_AKTIV;
     probezeitCacheLeeren();
+  }
+});
+
+test("eine Wochenplanung, deren Woche schon geplant ist, tut nichts — kein Modellaufruf, keine Zeile, kein neuer Anker", { skip: !LOKAL }, async () => {
+  // Zwischen Anstoss und Lauf kann ein anderer Neuaufbau die Woche geplant haben (jeder ab
+  // Sonntag 18 Uhr plant sie genau). Die Route prueft das vor dem Modellaufruf noch einmal
+  // (neuplanungAusfuehren). Ein Anker in der Zukunft gilt zu jeder Uhrzeit als "geplant".
+  // Fiele die Pruefung weg, liefe der Modellaufruf in das gesperrte Netz und scheiterte.
+  const { regeneratePlanFromFullContext } = await import("../lib/plan.ts");
+  const anker = new Date(Date.now() + 60 * 60_000);
+  const id = await konto({ planLastRegeneratedAt: anker });
+  const vorher = anstoesse.length;
+  const r = await regeneratePlanFromFullContext(id, "Wochenplanung", false, Date.now() + 120_000, true, "wochenplanung");
+  assert.deepEqual(r, { ok: true });
+  const p = await profil(id);
+  assert.equal(p.planLastRegeneratedAt?.getTime(), anker.getTime(), "der Anker wurde neu gesetzt");
+  assert.equal(p.planLastAttemptAt, null, "ein Versuch wurde gestempelt");
+  assert.equal((await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.userId, id))).length, 0, "es wurde geschrieben");
+  assert.equal(anstoesse.length, vorher, "es wurde etwas angestossen");
+});
+
+test("ein Plan schreibt nur die Tage seines Fensters — was das Modell davor oder danach liefert, bleibt weg", { skip: !LOKAL }, async () => {
+  // Davor steht der Tag, den die Planung nicht anfasst (bei der Wochenplanung der Sonntag),
+  // danach liegt nichts mehr im Auftrag (lib/plan.ts wendePlanAn, imFenster).
+  const { wendePlanAn } = await import("../lib/plan.ts");
+  const { planFenster } = await import("../lib/planFenster.ts");
+  const { shiftIsoDate, weekdayShortZurich } = await import("../lib/time.ts");
+  const id = await konto();
+  const fenster = planFenster(new Date(), "neuaufbau");
+  const davor = shiftIsoDate(fenster.von, -1);
+  const danach = shiftIsoDate(fenster.bis, 1);
+  await db.insert(plannedWorkouts).values({ userId: id, date: davor, day: weekdayShortZurich(davor), title: "Bestand", detail: "Bestand.", sessionTyp: "z1z2", durationMin: 40 });
+  const einheit = (date) => ({
+    date,
+    title: `Vom Modell ${date}`,
+    detail: "45 Min locker.",
+    durationMin: 45,
+    sessionTyp: "z1z2",
+    watchEligible: false,
+    watchSport: null,
+    slot: null,
+    startTime: null,
+    arbeitMin: null,
+  });
+  const tage = [];
+  for (let d = davor; d <= danach; d = shiftIsoDate(d, 1)) tage.push(d);
+  const r = await wendePlanAn(
+    id,
+    { ok: true, workouts: tage.map(einheit), currentPhase: { label: "Aufbau", focus: "Grundlage" }, macroOutlook: [] },
+    false,
+    [],
+    fenster,
+    "Test",
+    new Date(),
+  );
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const zeilen = await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.userId, id));
+  const am = (d) => zeilen.filter((z) => z.date === d);
+  assert.deepEqual(am(davor).map((z) => z.title), ["Bestand"], "der Tag vor dem Fenster wurde angefasst");
+  assert.equal(am(danach).length, 0, "ein Tag hinter dem Fenster wurde geschrieben");
+  assert.ok(am(fenster.von).length >= 1 && am(fenster.bis).length >= 1, "das Fenster ist nicht ganz geschrieben");
+  assert.ok(zeilen.every((z) => z.date === davor || (z.date >= fenster.von && z.date <= fenster.bis)), "eine Zeile liegt ausserhalb");
+});
+
+test("der erwartete Abbruch des Anstosses ist kein Fehler, ein echter schon", { skip: !LOKAL }, async () => {
+  // dispatchInternal wartet die Antwort nicht ab (die Zielroute rechnet in einer eigenen
+  // Invocation weiter). Als Fehler geloggt stand der Abbruch bei Vercel als eigene
+  // Fehlergruppe je Athlet — mit der Wochenplanung jeden Sonntag rund zwoelf neue.
+  const { dispatchWochenplanung } = await import("../lib/plan.ts");
+  const echtFetch = globalThis.fetch;
+  const echtError = console.error;
+  const fehler = [];
+  console.error = (...a) => fehler.push(a.map(String).join(" "));
+  try {
+    globalThis.fetch = async () => {
+      throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+    };
+    await dispatchWochenplanung("00000000-0000-4000-8000-000000000001");
+    assert.deepEqual(fehler, [], "der erwartete Abbruch steht als Fehler im Log");
+    globalThis.fetch = async () => {
+      throw new TypeError("fetch failed");
+    };
+    await dispatchWochenplanung("00000000-0000-4000-8000-000000000001");
+    assert.equal(fehler.length, 1, "ein echter Fehler fehlt im Log");
+    assert.match(fehler[0], /fehlgeschlagen/);
+  } finally {
+    globalThis.fetch = echtFetch;
+    console.error = echtError;
   }
 });
 

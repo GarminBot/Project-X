@@ -2681,7 +2681,17 @@ function dispatchInternal(
   }).then(
     () => undefined,
     (err) => {
-      console.error(`dispatchInternal (${payload.mode ?? "plan"}) für User ${userId} fehlgeschlagen (oder erwarteter Timeout):`, err);
+      // Der Abbruch nach timeoutMs ist der Normalfall: die Zielroute rechnet in einer
+      // eigenen Invocation weiter, nur ihre Antwort wird nicht abgewartet. Als Fehler
+      // geloggt stand er bei Vercel als eigene Fehlergruppe je Athlet — mit der
+      // Wochenplanung (12.11.2026) jeden Sonntag rund zwoelf neue. Ein echter Fehler
+      // (keine Verbindung, falsche Adresse) bleibt ein Fehler.
+      const name = (err as { name?: unknown } | null)?.name;
+      if (name === "TimeoutError" || name === "AbortError") {
+        console.log(`dispatchInternal (${payload.mode ?? "plan"}) für User ${userId}: angestossen, Antwort nicht abgewartet (${timeoutMs} ms).`);
+        return;
+      }
+      console.error(`dispatchInternal (${payload.mode ?? "plan"}) für User ${userId} fehlgeschlagen:`, err);
     },
   );
 }

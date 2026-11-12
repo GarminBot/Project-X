@@ -294,6 +294,7 @@ test("Verdrahtung: der Lader entdoppelt mit der Quellenfolge des Athleten, die R
   lauf("../lib");
   lauf("../app");
   const aufrufe = dateien.flatMap((d) => [...lies(d).matchAll(/ladeReizDaten\(([^\n]*)/g)].map((m) => ({ d, rest: m[1] })));
-  assert.ok(aufrufe.length >= 5, `nur ${aufrufe.length} Aufrufe gefunden`);
+  // Vier seit dem 12.11.2026 (bis dahin fuenf, mit dem Nachtlauf lib/planRoll.ts).
+  assert.ok(aufrufe.length >= 4, `nur ${aufrufe.length} Aufrufe gefunden`);
   for (const a of aufrufe) assert.match(a.rest, /sourcePriority/, `${a.d}: ladeReizDaten ohne Quellenfolge`);
 });
