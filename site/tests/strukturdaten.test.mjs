@@ -326,3 +326,22 @@ test("robots: indexierbare Seiten erlauben grosse Vorschaubilder, 404 bleibt noi
   });
   assert.deepEqual(falsch, []);
 });
+
+test("Instagram fuer sameAs: zuerst content/kontakt.md, sonst instagram.json, nur ein gueltiger Name", async () => {
+  const { instagramKonto } = await import("../lib/metadaten.ts");
+  assert.equal(instagramKonto("sniixx_coach", "anderes.konto"), "sniixx_coach", "kontakt.md geht vor");
+  assert.equal(instagramKonto(undefined, "anderes.konto"), "anderes.konto", "ohne Feld wie bisher instagram.json");
+  assert.equal(instagramKonto("", null), null);
+  assert.equal(instagramKonto(" sniixx.coach ", null), "sniixx.coach", "Leerzeichen stoeren nicht");
+  for (const kaputt of ["@sniixx_coach", "sniixx coach", "sniixx/../x", "https://instagram.com/sniixx", "a".repeat(31)]) {
+    assert.equal(instagramKonto(kaputt, null), null, `„${kaputt}“ ist kein Instagram-Name`);
+  }
+});
+
+test("Startseite: steht in content/kontakt.md ein Instagram-Konto, zeigt sameAs genau darauf", { skip: ohneBau }, () => {
+  const konto = trenneKopf(lies("content", "kontakt.md")).kopf.instagram?.trim();
+  const organisation = knoten(seite("index.html")).find((k) => k["@type"] === "Organization");
+  assert.ok(organisation, "keine Organization auf der Startseite");
+  if (!konto) return;
+  assert.deepEqual(organisation.sameAs, [`https://www.instagram.com/${konto}/`]);
+});

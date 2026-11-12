@@ -5,4 +5,8 @@
 # Der Hinweis steht hinter der Adresse in der Fusszeile.
 mail: info@sniixx.com
 hinweis: Ich antworte selbst.
+# Das Instagram-Konto von Sniixx, nur fuer die strukturierten Daten der
+# Startseite (sameAs an der Organization, lib/metadaten.ts) — sichtbar wird
+# es nirgends. Nur der Name ohne @: Buchstaben, Ziffern, Punkt, Unterstrich.
+instagram: sniixx_coach
 ---

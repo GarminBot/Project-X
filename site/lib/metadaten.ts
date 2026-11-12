@@ -55,17 +55,28 @@ export function vorschau(pfad?: string): NonNullable<Metadata["openGraph"]> {
  * Fusszeile: zwei Adressen fuer denselben Zweck waeren die naechste Stelle,
  * an der zwei Fassungen auseinanderlaufen. Die Beschreibung der App ist die
  * der Startseite (content/start/hero.md), die Preise kommen aus ZAHLEN.
- * Ein Instagram-Konto steht nur drin, wenn content/instagram.json eines nennt.
+ * Das Instagram-Konto (sameAs) kommt ebenfalls aus content/kontakt.md (Feld
+ * `instagram`), sonst aus content/instagram.json; ein Name mit anderen
+ * Zeichen als Buchstaben, Ziffern, Punkt und Unterstrich ergibt kein sameAs.
  */
 export function strukturdaten(): Record<string, unknown>[] {
   const start = kanonisch("/");
-  const mail = inhalt("kontakt.md").kopf.mail?.trim();
+  const kontakt = inhalt("kontakt.md").kopf;
+  const mail = kontakt.mail?.trim();
   return startseitenDaten({
     ...appAngaben(),
     logo: `${start}/logo.png`,
     ...(mail ? { mail } : {}),
-    instagram: leseInstagram()?.konto ?? null,
+    instagram: instagramKonto(kontakt.instagram, leseInstagram()?.konto),
   });
+}
+
+const INSTAGRAM_NAME = /^[A-Za-z0-9._]{1,30}$/;
+
+/** Das Konto fuer sameAs: zuerst content/kontakt.md, sonst instagram.json — nur ein gueltiger Name, sonst keins. */
+export function instagramKonto(ausKontakt: string | undefined, ausInstagram: string | null | undefined): string | null {
+  const name = ausKontakt?.trim() || ausInstagram?.trim() || "";
+  return INSTAGRAM_NAME.test(name) ? name : null;
 }
 
 /** Was Startseite und /bewertungen ueber die App gleich sagen. */
