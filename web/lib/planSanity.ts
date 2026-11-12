@@ -56,7 +56,6 @@ import {
   vo2maxReizMitDosis,
   type MastersPruefKontext,
 } from "./masters";
-import { wochenSeit } from "./zyklus";
 import { qualitaetBefund, istKraftZeile, kraftBefund, vo2maxBefund, wochenBilanzen, type SollFuerWoche, type WochenBilanz, type WochenZeile } from "./wochenvertrag";
 
 /** "Mo 16.11." — fuer die Texte an den Athleten. */
@@ -1172,9 +1171,12 @@ function pruefeMasters(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   }
 
   // ── Deckel je Zykluswoche ──
-  const wochen = new Map<number, string[]>();
+  // Seit dem 12.11.2026 ist eine Zykluswoche die Kalenderwoche (lib/zyklus.ts
+  // zyklusStichtag) — dieselbe Woche, die blockwocheAm und der Wochenvertrag meinen.
+  // Vorher zaehlte hier die Woche ab dem Wochentag der Registrierung.
+  const wochen = new Map<string, string[]>();
   for (const d of tage) {
-    const w = wochenSeit(m.memberSince, d);
+    const w = wochenMontag(d);
     wochen.set(w, [...(wochen.get(w) ?? []), d]);
   }
   for (const [, daten] of wochen) {

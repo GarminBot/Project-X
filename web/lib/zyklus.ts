@@ -18,7 +18,37 @@
 // und wurde nie ausgefuehrt.
 
 import type { Level, Sport } from "./framework";
-import { shiftIsoDate } from "./time";
+import { shiftIsoDate, wochenMontag } from "./time";
+
+// ── DER ZYKLUS ZAEHLT IN KALENDERWOCHEN (12.11.2026, Entscheid Fynn: "c") ─────
+//
+// Bis dahin begann jede Zykluswoche am Wochentag der Registrierung (bei Erich am
+// Samstag). Seit der Plan in Kalenderwochen entsteht (lib/planFenster.ts), fiel
+// eine Block-, Test- oder Entlastungswoche damit quer in zwei Wochenplanungen,
+// und der Wochenvertrag las den Zyklus am Montag (planPruefKontext), der
+// Coach-Kontext am heutigen Tag.
+//
+// Jetzt gilt fuer jeden Tag einer Kalenderwoche (Mo-So) die Zykluswoche, in der
+// ihr DONNERSTAG liegt: die mit den meisten Tagen dieser Woche. So verschiebt sich
+// jede Sonderwoche hoechstens um drei Tage, einmal, beim Wechsel. Gegen die
+// Trainingsgrundlagen geprueft: der 3:1-Zyklus ist in Wochen definiert (Abschnitt 1,
+// Ronnestad), der Rhythmus darf "zeitlich elastisch" sein (Abschnitt 5), die
+// Entlastung kommt "nach 2-3 Zyklen", der Feldtest der Amateure alle 4-6 Wochen,
+// der der Einsteiger "kalenderbasiert" (3.2). Am 12.11. an allen Konten
+// nachgesehen: kein doppelter Test und kein verlaengerter Block durch den Wechsel.
+//
+// `wochenSeit` bleibt die Dauer seit dem Start (etwa "die ersten Wochen" der
+// Kraftphase); was eine ZYKLUS-Woche ist, rechnet nur `zyklusWochenSeit`.
+
+/** Der Tag, an dem sich die Zykluswoche einer Kalenderwoche entscheidet: ihr Donnerstag. */
+export function zyklusStichtag(heute: string): string {
+  return shiftIsoDate(wochenMontag(heute), 3);
+}
+
+/** Wievielte Zykluswoche seit dem Start (0-basiert), fuer alle Tage einer Kalenderwoche gleich. */
+export function zyklusWochenSeit(memberSince: Date, heute: string): number {
+  return wochenSeit(memberSince, zyklusStichtag(heute));
+}
 
 /**
  * Nach wie vielen 4-Wochen-Zyklen die DELOAD-Woche faellig ist.
@@ -75,7 +105,7 @@ export type ZyklusLage = {
  * abgeleiteter Wert kann nicht steckenbleiben.
  */
 export function zyklusLage(memberSince: Date, heute: string, level: Level = "amateur"): ZyklusLage {
-  const wochenSeitStart = wochenSeit(memberSince, heute);
+  const wochenSeitStart = zyklusWochenSeit(memberSince, heute);
 
   const zyklus = Math.floor(wochenSeitStart / 4) + 1;
   const wocheImZyklus = (wochenSeitStart % 4) + 1;
@@ -123,7 +153,7 @@ export type TestLage = {
  * ueber KPI_FREQUENCY "alle 4-6 Wochen" sagte.
  */
 export function testLage(level: Level, memberSince: Date, heute: string, opts: { intervallWochen?: number } = {}): TestLage {
-  const wochen = wochenSeit(memberSince, heute);
+  const wochen = zyklusWochenSeit(memberSince, heute);
 
   if (level === "elite") {
     // Gekoppelt: der Test liegt IN der Deload-Woche.
@@ -368,10 +398,8 @@ export function ctlZielpfad(
 const FIRST_CYCLE_WEEK_OFFSET = 1; // 0 = HIT-Block, 1 = erste LIT-Woche
 
 export function derivedMesocycleWeek(memberSince: Date, today: string): 1 | 2 | 3 | 4 {
-  const start = new Date(memberSince);
-  const now = new Date(`${today}T12:00:00Z`);
-  const weeks = Math.floor((now.getTime() - start.getTime()) / (7 * 24 * 3600_000));
-  const safe = Number.isFinite(weeks) && weeks >= 0 ? weeks : 0;
+  // Dieselbe Zaehlung wie zyklusLage: Kalenderwochen, entschieden am Donnerstag.
+  const safe = zyklusWochenSeit(memberSince, today);
   return (((safe + FIRST_CYCLE_WEEK_OFFSET) % 4) + 1) as 1 | 2 | 3 | 4;
 }
 

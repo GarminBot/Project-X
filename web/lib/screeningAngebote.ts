@@ -22,7 +22,7 @@
 
 import type { Level } from "./framework";
 import type { Geschlecht } from "./geschlecht";
-import { testLage } from "./zyklus";
+import { testLage, zyklusWochenSeit } from "./zyklus";
 
 /**
  * Takt des LEAF-Q-Angebots in Wochen.
@@ -115,11 +115,10 @@ export type ScreeningEingabe = {
 //    nachzubauen hiesse, dieselbe Beurteilung ein zweites Mal zu rechnen — und
 //    sobald die beiden auseinanderlaufen, widerspricht die App sich selbst.
 
-function wochenSeit(memberSince: Date, heute: string): number {
-  const ms = Date.parse(`${heute}T12:00:00Z`) - memberSince.getTime();
-  const w = Math.floor(ms / (7 * 24 * 3600_000));
-  return Number.isFinite(w) && w >= 0 ? w : 0;
-}
+// Die Wochen zaehlen wie der Zyklus (lib/zyklus.ts zyklusWochenSeit, Kalenderwochen
+// seit dem 12.11.2026): der Eisen-Schluessel haengt an der Testwoche, und zaehlte er
+// ab dem Wochentag der Registrierung, koennte er mitten in einer Testwoche wechseln —
+// und das Angebot ginge zweimal hinaus. Bis dahin stand hier eine eigene Zaehlung.
 
 /**
  * Die drei Bereiche des Check-ins.
@@ -187,7 +186,7 @@ export function pruefeScreeningAngebote(e: ScreeningEingabe): ScreeningAngebot[]
   if (!e.introAbgeschlossen) return [];
   if (!e.memberSince) return [];
 
-  const wochen = wochenSeit(e.memberSince, e.heute);
+  const wochen = zyklusWochenSeit(e.memberSince, e.heute);
   const raus: ScreeningAngebot[] = [];
 
   // ── RF-09: LEAF-Q im Takt ────────────────────────────────────────────────
