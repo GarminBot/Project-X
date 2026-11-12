@@ -285,6 +285,10 @@ test("Fahrtag am Titel: die Zeilen des MX-Kontos der Produktion (11.11.2026), oh
   for (const t of ["Lockerer Lauf (Ersatz für MX)", "Grundlagenlauf mit Steigerungslaeufen", "Krafttraining (Athletik + Arm-Pump)", "Stretching", "Leistungstest Grenchen (6-Min-Lauf + 6-Min-Plank)", "Ruhetag", "Rad: Erholung nach den Motos", "Lauf statt MX", "Rad-Grundlage (MX-Woche)"]) {
     assert.equal(istFahrtagTitel(t), false, t);
   }
+  // Nur die Verneinung traegt: vor dem MX-Wort steht keine andere Sportart.
+  for (const t of ["Erholung nach dem MX-Wochenende", "Kein MX diese Woche — Mobility", "Ersatz für MX: Ski-Erg 40 Min", "Ohne Motos: Spaziergang"]) {
+    assert.equal(istFahrtagTitel(t), false, t);
+  }
   // Der Fall aus der Produktion: Kraft und Lauf am Tag nach der Rad-Schwelle, beide mit
   // "Motos" im Text — kein Fahrtag, also kein Befund.
   const plan = [
