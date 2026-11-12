@@ -33,6 +33,18 @@ export function trenneKopf(roh: string): { kopf: Kopf; text: string } {
 }
 
 /**
+ * Ein Datumsfeld des Kopfs: der Wert, wenn er die Form JJJJ-MM-TT hat, sonst
+ * null. EINE Pruefung fuer `datum` und `geaendert` der Wissensartikel
+ * (lib/wissen.ts). Bis zum 12.11.2026 stand sie dort zweimal, und der zweiten
+ * fehlten die Backslashes (`/^d{4}-d{2}-d{2}$/`): sie suchte den Text
+ * "dddd-dd-dd", `geaendert` war immer null, und kein Test merkte es, weil
+ * noch kein Artikel das Feld trug.
+ */
+export function datumFeld(wert: string | undefined | null): string | null {
+  return typeof wert === "string" && /^\d{4}-\d{2}-\d{2}$/.test(wert) ? wert : null;
+}
+
+/**
  * Zerlegt einen Fliesstext an seinen Zwischenueberschriften (## …) in
  * Abschnitte — fuer Listen gleichartiger Dinge (Funktionen, Fragen, Geraete),
  * die als Markdown geschrieben und als Karten oder Aufklapper gesetzt werden.

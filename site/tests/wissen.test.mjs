@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { trenneKopf } from "../lib/kopf.ts";
+import { datumFeld, trenneKopf } from "../lib/kopf.ts";
 import { ARTIKEL_APP_BILDER, ARTIKEL_FOTOS, artikelAppBild, artikelFoto } from "../lib/wissenBild.ts";
 
 const SITE = path.resolve(fileURLToPath(new URL("..", import.meta.url)));
@@ -70,6 +70,23 @@ test("die App-Ansicht: nur eine bekannte, mit Bildtext — sonst keine", () => {
   assert.equal(artikelAppBild("toString"), null, "kein geerbter Name");
   assert.equal(artikelAppBild(""), null);
   assert.equal(artikelAppBild(undefined), null);
+});
+
+test("Datumsfelder des Kopfs: datum und geaendert gehen durch dieselbe Pruefung, und die nimmt nur JJJJ-MM-TT", () => {
+  // Am 12.11.2026 stand fuer `geaendert` eine zweite Pruefung ohne Backslashes
+  // in lib/wissen.ts: sie nahm "dddd-dd-dd" an und jedes echte Datum nicht.
+  assert.equal(datumFeld("2026-11-10"), "2026-11-10");
+  assert.equal(datumFeld("dddd-dd-dd"), null, "Buchstaben sind kein Datum — fehlen der Pruefung die Backslashes?");
+  assert.equal(datumFeld("10.11.2026"), null);
+  assert.equal(datumFeld("2026-11-10T08:00"), null, "nur das Datum, keine Uhrzeit");
+  assert.equal(datumFeld(""), null);
+  assert.equal(datumFeld(undefined), null);
+  // Beide Felder lesen die eine Funktion; eine zweite Regex daneben waere die
+  // Stelle, an der es wieder auseinanderlaeuft.
+  const quelle = readFileSync(path.join(SITE, "lib", "wissen.ts"), "utf8");
+  assert.match(quelle, /datumFeld\(kopf\.datum\)/, "datum geht nicht durch datumFeld");
+  assert.match(quelle, /datumFeld\(kopf\.geaendert\)/, "geaendert geht nicht durch datumFeld");
+  assert.doesNotMatch(quelle, /d\{4\}-\\?d\{2\}/, "lib/wissen.ts prueft ein Datum mit einer eigenen Regex");
 });
 
 test("jeder Artikel unter content/wissen hat ein Foto, das es gibt, und nennt es ausdruecklich", () => {

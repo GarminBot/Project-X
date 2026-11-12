@@ -25,7 +25,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { extraPlatzhalter } from "./inhalte";
-import { trenneKopf } from "./kopf";
+import { datumFeld, trenneKopf } from "./kopf";
 import { menue, type Seite } from "./navigation";
 import { neuste, ordne, weitere } from "./wissenAuswahl";
 import { artikelAppBild, artikelFoto, type ArtikelAppBild, type ArtikelFoto } from "./wissenBild";
@@ -58,14 +58,15 @@ export function alleArtikel(): Artikel[] {
     const m = /^([a-z0-9]+(?:-[a-z0-9]+)*)\.md$/.exec(datei);
     if (!m) continue;
     const { kopf, text } = trenneKopf(readFileSync(path.join(WISSEN_ORDNER, datei), "utf8"));
-    if (!kopf.titel || !/^\d{4}-\d{2}-\d{2}$/.test(kopf.datum ?? "") || !text) continue;
+    const datum = datumFeld(kopf.datum);
+    if (!kopf.titel || !datum || !text) continue;
     raus.push({
       slug: m[1],
       titel: fuelle(kopf.titel, extra),
       beschreibung: fuelle(kopf.beschreibung ?? "", extra),
       suchbegriff: kopf.suchbegriff ?? "",
-      datum: kopf.datum,
-      geaendert: /^d{4}-d{2}-d{2}$/.test(kopf.geaendert ?? "") ? kopf.geaendert : null,
+      datum,
+      geaendert: datumFeld(kopf.geaendert),
       foto: artikelFoto({ bild: kopf.bild, suchbegriff: kopf.suchbegriff, titel: kopf.titel, slug: m[1] }),
       // trenneKopf schreibt Feldnamen klein: appBild heisst hier appbild.
       appBild: artikelAppBild(kopf.appbild),
