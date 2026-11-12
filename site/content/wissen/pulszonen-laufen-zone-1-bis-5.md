@@ -13,7 +13,7 @@ Dieser Artikel geht die fünf Pulszonen beim Laufen einzeln durch: wie sich jede
 
 ## Wie viele Pulszonen gibt es?
 
-Die meisten Uhren und Apps rechnen mit fünf. Hinter den fünf Nummern stecken aber nur drei Bereiche, getrennt durch zwei Schwellen in deinem Stoffwechsel: Unter der ersten Schwelle läufst du locker, ab der zweiten hart, dazwischen liegt ein Übergang.
+Die meisten Uhren und Apps rechnen mit fünf. Hinter den fünf Nummern stecken aber nur drei Bereiche, getrennt durch zwei Schwellen in deinem Stoffwechsel: Unter der ersten Schwelle läufst du locker, an und über der zweiten hart, dazwischen liegt ein Übergang.
 
 | Zone | Gefühl | Sprechen | Wofür |
 |---|---|---|---|
@@ -23,7 +23,7 @@ Die meisten Uhren und Apps rechnen mit fünf. Hinter den fünf Nummern stecken a
 | 4 | hart | einzelne Wörter | Intervalle an der Schwelle |
 | 5 | sehr hart | gar nicht | kurze Intervalle über der Schwelle |
 
-Zone 1 und 2 liegen unter der ersten Schwelle, Zone 3 zwischen den beiden, Zone 4 und 5 ab der zweiten. Die fünf Laufzonen sind also eine feinere Einteilung derselben drei Bereiche.
+Zone 1 und 2 liegen unter der ersten Schwelle, Zone 3 zwischen den beiden, Zone 4 knapp unter und an der zweiten, Zone 5 darüber. Die fünf Laufzonen sind also eine feinere Einteilung derselben drei Bereiche.
 
 ## Zone 1 laufen: so locker, dass es sich nach nichts anfühlt
 
@@ -43,7 +43,7 @@ Verboten ist Zone 3 nicht. Das Problem ist der ungeplante Lauf dort: zu schnell,
 
 ## Zone 4 laufen: an der Schwelle
 
-Zone 4 ist das Tempo an deiner zweiten Schwelle: hart, aber gleichmässig. Du atmest tief, bringst nur noch einzelne Wörter heraus, und das Tempo bricht trotzdem nicht ein. Trainiert wird Zone 4 in Intervallen, etwa fünfmal 6 Minuten mit einer Minute Pause. Wer noch keine eigenen Schwellenwerte hat, orientiert sich an einer empfundenen Anstrengung von 7 bis 8 auf einer Skala bis 10.
+Zone 4 führt bis an deine zweite Schwelle heran: hart, aber gleichmässig. Du atmest tief, bringst nur noch einzelne Wörter heraus, und das Tempo bricht trotzdem nicht ein. Trainiert wird Zone 4 in Intervallen, etwa fünfmal 6 Minuten mit einer Minute Pause. Wer noch keine eigenen Schwellenwerte hat, orientiert sich an einer empfundenen Anstrengung von 7 bis 8 auf einer Skala bis 10.
 
 Damit eine Schwelleneinheit als Reiz zählt, braucht sie genug Zeit im Zielbereich: zusammengezählt mindestens rund eine Viertelstunde, die Pausen nicht mitgerechnet.
 
@@ -61,7 +61,7 @@ Es gibt zwei verbreitete Wege, und sie führen zu verschiedenen Grenzen.
 
 **Nach dem Maximalpuls.** Garmin und Polar beschreiben in ihren Anleitungen fünf Bereiche in Zehnerschritten von 50 bis 100 Prozent der maximalen Herzfrequenz (Stand November 2026). Das ist einfach, hat aber zwei Schwächen. Der Maximalpuls ist oft nur geschätzt: Die Faustformel 220 minus Alter kann laut Polar um rund 10 bis 12 Schläge pro Minute danebenliegen. Und zwei Menschen mit demselben Maximalpuls können ihre Schwellen an ganz verschiedenen Stellen haben.
 
-**Nach der Schwelle.** Genauer wird es, wenn die Zonen an deinem eigenen Schwellenpuls hängen, dem Puls an der zweiten Schwelle. So rechnet Sniixx:
+**Nach der Schwelle.** Genauer wird es, wenn die Zonen an deinem eigenen Schwellenpuls hängen, dem Puls an der zweiten Schwelle. So teilt Sniixx die Zonen in der Auswertung ein:
 
 | Zone | Anteil am Schwellenpuls | Beispiel bei Schwellenpuls 170 |
 |---|---|---|
@@ -75,14 +75,14 @@ Deshalb zeigen zwei Uhren für denselben Lauf verschiedene Zonen: Die Zone 3 ein
 
 ## Laufzonen nach Pace
 
-Der Puls reagiert auf mehr als auf dein Tempo: Hitze, wenig Schlaf, Kaffee und Ermüdung schieben ihn nach oben. Wer seine Schwellenpace kennt, kann die fünf Laufzonen deshalb auch als Tempobereiche lesen. Bei einer Schwellenpace von 5:00 Minuten pro Kilometer sieht das bei Sniixx so aus:
+Der Puls reagiert auf mehr als auf dein Tempo: Hitze, wenig Schlaf, Kaffee und Ermüdung schieben ihn nach oben. Wer seine Schwellenpace kennt, kann die fünf Laufzonen deshalb auch als Tempobereiche lesen. Bei einer Schwellenpace von 5:00 Minuten pro Kilometer sieht das in der Auswertung von Sniixx so aus:
 
 | Zone | Pace pro Kilometer |
 |---|---|
-| 1 | langsamer als 6:27 |
-| 2 | 5:42 bis 6:27 |
-| 3 | 5:18 bis 5:42 |
-| 4 | 4:57 bis 5:18 |
+| 1 | 6:27 und langsamer |
+| 2 | 5:42 bis 6:26 |
+| 3 | 5:18 bis 5:41 |
+| 4 | 4:57 bis 5:17 |
 | 5 | schneller als 4:57 |
 
 Am Berg und bei Gegenwind stimmt die Pace nicht mehr. Dann führt wieder der Puls oder das Gefühl.
@@ -91,7 +91,7 @@ Am Berg und bei Gegenwind stimmt die Pace nicht mehr. Dann führt wieder der Pul
 
 Der grösste Teil gehört in Zone 1 und 2, ein kleiner Teil in Zone 4 und 5, und Zone 3 bleibt die Ausnahme. Wie gross der harte Teil ist, hängt von deinem Wochenumfang ab. Die Richtwerte dazu stehen im [Artikel zur Periodisierung](/wissen/halbmarathon-trainingsplan-periodisierung).
 
-Ein Hinweis zum Lesen deiner Auswertung: Zählst du Minuten, sieht der harte Anteil kleiner aus als erwartet. Wer acht bis neun Stunden in der Woche trainiert und zwei harte Einheiten macht, kommt in Zone 4 und 5 zusammen auf rund ein Zehntel der Zeit. Das ist richtig so, denn Einlaufen, Auslaufen und die Pausen zwischen den Intervallen gehören zur harten Einheit, landen aber in den unteren Zonen. Aufmerksam werden solltest du erst, wenn über Wochen gar nichts in den harten Zonen steht.
+Ein Hinweis zum Lesen deiner Auswertung: Zählst du Minuten, sieht der harte Anteil kleiner aus als erwartet. Wer acht bis neun Stunden in der Woche trainiert und zwei harte Einheiten macht, verbringt nur rund ein Zehntel der Zeit an und über der Schwelle. Das ist richtig so, denn Einlaufen, Auslaufen und die Pausen zwischen den Intervallen gehören zur harten Einheit, landen aber in den unteren Zonen. Aufmerksam werden solltest du erst, wenn über Wochen gar nichts in den harten Zonen steht.
 
 Und an manchen Tagen gilt die Zonentabelle nicht. Bist du krank oder zeigen mehrere Erholungswerte zugleich nach unten, wird aus der harten Einheit eine lockere. Der ruhige Lauf ist am robustesten: Er fällt nur bei Krankheit, Verletzung oder anhaltender Überlastung.
 
@@ -104,6 +104,6 @@ Und an manchen Tagen gilt die Zonentabelle nicht. Bist du krank oder zeigen mehr
 
 ## Was Sniixx Coach dabei übernimmt
 
-Sniixx rechnet deine Zonen aus deinen eigenen Schwellen und zeigt, wie viele Minuten in welcher Zone gelandet sind, nach Puls und nach Pace. Jede Einheit im Plan trägt ihr Ziel in Puls, Tempo oder Watt und geht auf Wunsch als strukturiertes Training auf deine Garmin-Uhr. Der nächste Test steht im Plan, je nach Level alle vier bis acht Wochen, und kippt die Erholung, wird die harte Einheit zurückgestuft, bevor du sie läufst. Wie das Lauftraining als Ganzes aufgebaut ist, steht unter [Trainingsplan Laufen](/trainingsplan/laufen).
+Sniixx rechnet deine Zonen aus deinen eigenen Schwellen und zeigt, wie viele Minuten in welcher Zone gelandet sind, nach Puls und nach Pace. Die Läufe im Plan tragen ihr Ziel in Puls, Tempo oder Watt und gehen auf Wunsch als strukturiertes Training auf deine Garmin-Uhr. Der nächste Test steht im Plan, je nach Level alle vier bis acht Wochen, und kippt die Erholung, wird die harte Einheit zurückgestuft, bevor du sie läufst. Wie das Lauftraining als Ganzes aufgebaut ist, steht unter [Trainingsplan Laufen](/trainingsplan/laufen).
 
 Du kannst Sniixx Coach {{probezeit_tage}} Tage kostenlos testen, ohne Karte. Die Probezeit beginnt nach Abschluss der Einrichtung.

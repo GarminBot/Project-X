@@ -35,7 +35,7 @@ Fahrten mit Leistungsmesser wertet die Analyse eigens aus: Schwellenleistung, no
 
 ## Lange Ausfahrten und Erholung
 
-Trägst du ein Rennen oder eine grosse Tour ein, plant Sniixx darauf zu und tapert vor dem wichtigsten Termin. Vor einer langen Ausfahrt gibt dir der Coach am Morgen einen Hinweis zum Essen und Trinken.
+Trägst du ein Rennen oder eine grosse Tour ein, plant Sniixx darauf zu und tapert vor dem wichtigsten Termin. Vor einer langen Ausfahrt gibt dir der Coach am Morgen einen Hinweis zum Essen und Trinken, solange du das nicht abgestellt hast.
 
 Jeden Morgen werden Schlaf, Ruhepuls und HRV gegen deine eigene Norm gelesen. Kippt die Erholung, wird die harte Einheit zurückgestuft. Die ruhige Fahrt bleibt.
 

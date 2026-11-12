@@ -41,4 +41,4 @@ Jeden Morgen werden Schlaf, Ruhepuls und HRV gegen deine eigene Norm gelesen. Ki
 
 ## Wettkampf
 
-Rennen trägst du mit Priorität ein. Vor deinem wichtigsten Rennen wird getapert, vor einem Vorbereitungsrennen nicht. Vor langen Einheiten gibt dir der Coach am Morgen einen Hinweis zum Essen und Trinken.
+Rennen trägst du mit Priorität ein. Vor deinem wichtigsten Rennen wird getapert, vor einem Vorbereitungsrennen nicht. Vor langen Einheiten gibt dir der Coach am Morgen einen Hinweis zum Essen und Trinken, solange du das nicht abgestellt hast.

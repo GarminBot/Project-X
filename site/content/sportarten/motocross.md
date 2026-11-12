@@ -14,7 +14,7 @@ artikel: laufen-und-krafttraining
 
 Auf der Strecke gibt es kein lockeres Tempo. Die Haltearbeit am Lenker, die Körperspannung und die Sprünge treiben den Puls hoch, auch wenn die Ausdauer nicht am Limit ist. Sniixx plant Fahrtage deshalb nicht nach Pulszonen, sondern als Serie von Motos mit Pausen, in der Regel drei bis vier Motos von 15 bis 30 Minuten.
 
-Die Belastung eines Fahrtags rechnet Sniixx aus deiner empfundenen Anstrengung und der Dauer. Ein Rennen zählt bei gleicher Dauer mehr als ein Training.
+Nennst du dem Coach nach dem Fahrtag, wie anstrengend er war, rechnet Sniixx die Belastung aus dieser Zahl und der Dauer. Ein Rennen zählt bei gleicher Dauer mehr als ein Training.
 
 ## So sieht eine Woche aus
 
@@ -32,7 +32,7 @@ Muss es einmal weniger werden, fällt zuerst das harte Training neben dem Motorr
 
 Gefahren wird frisch. Der Plan legt deshalb keinen Fahrtag direkt hinter harte Intervalle und warnt, wenn es doch einmal so dasteht.
 
-Gegen Arm Pump gibt es ein eigenes Programm für Unterarme und Schultergürtel, und der Coach prüft mit dir, ob es wirkt.
+Gegen Arm Pump gehört ein kurzer Baustein für Unterarme und Schultergürtel zur Krafteinheit, zweimal pro Woche. Misst du deine Griffkraft vor und nach dem Fahren, sieht der Coach über die Wochen, ob er wirkt.
 
 ## Rennserie
 

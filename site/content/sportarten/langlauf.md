@@ -3,7 +3,7 @@ sportart: Langlauf
 titel: Langlauf-Trainingsplan
 seitentitel: "Langlauf-Trainingsplan: vom Sommer bis zum Rennen"
 beschreibung: "Langlauf-Trainingsplan für Sommer und Winter: Grundlage auf Rollski, zu Fuss und auf dem Rad, Schwelleneinheiten und Kraft, auf dein Rennen hin geplant."
-untertitel: Grundlage im Sommer, Schnee im Winter. Ein Plan, der Rollski, Laufen und Rad zusammenzählt.
+untertitel: Loipe im Winter, Rollski, Laufen und Rad im Sommer. Ein Plan, der alles zusammenzählt.
 kachel: Rollski, Laufen und Rad im Sommer, die Loipe im Winter.
 stand: gebaut
 artikel: laufen-im-winter, laufen-und-krafttraining
@@ -11,7 +11,7 @@ artikel: laufen-im-winter, laufen-und-krafttraining
 
 ## Was dein Langlaufplan berücksichtigt
 
-Im Langlauf entsteht die Form im Sommer. Der Plan zählt deshalb alles zusammen, was deine Ausdauer trägt: zuerst die Einheiten auf Schnee und auf Rollski, dazu Laufen und Rad.
+Im Sommer trainieren viele Langläuferinnen und Langläufer auf Rollski, zu Fuss und auf dem Rad. Der Plan zählt alles zusammen, was deine Ausdauer trägt: zuerst die Einheiten auf Schnee und auf Rollski, dazu Laufen und Rad.
 
 Er reicht zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel, und kennt deine festen Tage. Dazu kommt Kraft, mindestens einmal pro Woche.
 
@@ -27,13 +27,13 @@ Wie viel harte Arbeit in eine Woche gehört, hängt von deinem Level ab.
 
 ## Woran du gesteuert wirst
 
-Auf der Loipe sagt das Tempo wenig, denn Schnee, Wachs und Gelände ändern es von Tag zu Tag. Puls und Gefühl führen dort verlässlicher. Die App zeigt Langlauf darum in Kilometern pro Stunde und nicht als Lauftempo.
+Einsteigerinnen und Einsteiger trainieren nach Gefühl und Sprechtest: Kannst du dich unterwegs noch unterhalten? Mit mehr Erfahrung führen Puls und Tempo. Die App zeigt Langlauf in Kilometern pro Stunde, wie beim Rad, und nicht als Tempo pro Kilometer.
 
 Jeden Morgen werden Schlaf, Ruhepuls und HRV gegen deine eigene Norm gelesen. Kippt die Erholung, wird die harte Einheit zurückgestuft. Die ruhige Einheit bleibt.
 
 ## Wettkampf
 
-Volksläufe und Rennen trägst du mit Priorität ein. Vor deinem wichtigsten Rennen wird getapert, vor einem Vorbereitungsrennen nicht. Vor langen Einheiten gibt dir der Coach am Morgen einen Hinweis zum Essen und Trinken.
+Volksläufe und Rennen trägst du mit Priorität ein. Vor deinem wichtigsten Rennen wird getapert, vor einem Vorbereitungsrennen nicht. Vor langen Einheiten gibt dir der Coach am Morgen einen Hinweis zum Essen und Trinken, solange du das nicht abgestellt hast.
 
 ## Langlauf und andere Sportarten
 

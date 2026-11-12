@@ -2,7 +2,7 @@
 sportart: Fussball
 titel: Trainingsplan Fussball
 seitentitel: "Trainingsplan Fussball: fit neben Verein und Match"
-beschreibung: "Trainingsplan für Fussballerinnen und Fussballer: Ausdauer, Kraft und Erholung rund um Vereinstraining und Match geplant, auch in Vorbereitung und Pause."
+beschreibung: "Trainingsplan für Fussballerinnen und Fussballer: Ausdauer, Kraft und Erholung, geplant rund um dein Vereinstraining und deine Spiele."
 untertitel: Ausdauer, Kraft und Erholung. Geplant um dein Vereinstraining und deine Spiele herum.
 kachel: Fit bleiben neben Vereinstraining und Match.
 stand: gebaut
@@ -14,7 +14,7 @@ artikel: laufen-und-krafttraining, laufen-im-winter
 
 Im Fussball gibt der Verein den Takt vor: Training unter der Woche, Match am Wochenende. Dein Plan baut darum herum. Die Vereinstermine stehen als feste Struktur hinter jeder Woche, und sie zählen als die harten Einheiten.
 
-Was Sniixx dazu plant, ist das, was im Mannschaftstraining zu kurz kommt: ruhige Ausdauer, Kraft und Erholung. Der Plan reicht zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel. In der Vorbereitung und in der Pause, wenn der Verein nicht trainiert, füllt er die Woche mit eigenen Einheiten.
+Was Sniixx dazu plant, ist das, was im Mannschaftstraining zu kurz kommt: ruhige Ausdauer, Kraft und Erholung. Der Plan reicht zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel. Fällt das Vereinstraining einmal aus, sagst du es dem Coach: Der Termin fällt für diesen Tag weg, und die Woche wird neu geplant.
 
 ## So sieht eine Woche aus
 
@@ -32,7 +32,7 @@ Kraft steht mindestens einmal pro Woche im Plan, und sie ist mehr als ein Zusatz
 
 ## Spiele im Kalender
 
-Ein Match ist ein Wettkampf. Du trägst es ein, oder du verbindest den Kalender deines Vereins: Dann steht jedes Spiel von selbst im Plan, mit Absage und Verschiebung. Kommt ein Spiel dazu, sagst du es dem Coach, und er passt die Woche an. Am Spieltag gibt er dir am Morgen einen Hinweis zum Essen und Trinken.
+Ein Match ist ein Wettkampf. Du trägst es ein, oder du verbindest den Kalender deines Vereins und stufst ihn als Wettkampfkalender ein: Dann steht jedes Spiel von selbst im Plan, mit Absage und Verschiebung. Kommt ein Spiel dazu, sagst du es dem Coach, und er passt die Woche an. Am Spieltag gibt er dir am Morgen einen Hinweis zum Essen und Trinken, solange du das nicht abgestellt hast.
 
 ## Belastung und Erholung
 
