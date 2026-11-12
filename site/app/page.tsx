@@ -33,6 +33,7 @@ import { inhalt } from "@/lib/inhalte";
 import { abschnitte } from "@/lib/kopf";
 import { alsJsonLd, strukturdaten, vorschau } from "@/lib/metadaten";
 import { MORGEN } from "@/lib/nachrichten";
+import { SPORT_SEITE } from "@/lib/navigation";
 import { slug } from "@/lib/slug";
 import { neusteArtikel } from "@/lib/wissen";
 import { PLATZHALTER, ZAHLEN } from "@/lib/zahlen";
@@ -398,8 +399,12 @@ export default function StartSeite() {
       {/* 8. Fuer wen — der Text bleibt stehen, die Fotowand rollt vorbei */}
       <Abschnitt id="fuer-wen" titel={sportarten.kopf.titel}>
         <div className="grid gap-10 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
-          <div className="hebe lg:sticky lg:top-28 lg:self-start">
+          <div className="hebe space-y-7 lg:sticky lg:top-28 lg:self-start">
             <Markdown text={sportarten.text} />
+            {/* Seit dem 12.11.2026: jede Kachel führt auf ihre Sportart, dieser Knopf auf die Übersicht. */}
+            <Knopf href={SPORT_SEITE.pfad} art="leise">
+              {sportarten.kopf.link || "Alle Sportarten ansehen"}
+            </Knopf>
           </div>
           <Sportarten />
         </div>

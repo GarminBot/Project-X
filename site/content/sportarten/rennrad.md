@@ -1,0 +1,46 @@
+---
+sportart: Radsport
+titel: Trainingsplan Rennrad
+seitentitel: "Trainingsplan Rennrad: nach Watt, Puls und Alltag"
+beschreibung: "Trainingsplan fürs Rennrad nach Watt oder Herzfrequenz: Grundlage, Intervalle und Kraft, zwei Wochen voraus geplant und an deine Erholung angepasst."
+untertitel: Grundlage, Intervalle und Kraft. Gesteuert nach Watt oder Puls, geplant um deinen Alltag.
+kachel: Nach Watt oder Puls, mit Grundlage, Intervallen und Kraft.
+stand: erprobt
+artikel: garmin-trainingsplan, trainingsplan-mit-ki-erstellen
+---
+
+## Was dein Radplan berücksichtigt
+
+Zwei Wochen voraus, Tag für Tag: Dauer, Typ und ein Ziel in Watt oder Puls. Der Plan kennt deine festen Tage, die lange Ausfahrt am Wochenende ebenso wie den Arbeitsweg, und er rechnet nach, wenn eine Woche anders läuft als gedacht.
+
+Der grösste Teil sind ruhige Fahrten in Zone 1 und 2, mit einer Trittfrequenz von 85 bis 95 Umdrehungen pro Minute. So arbeiten Herz und Kreislauf und nicht nur die Beine. Dazu kommen Intervalle und Kraft, mindestens einmal pro Woche.
+
+## So sieht eine Woche aus
+
+Wie viel harte Arbeit in eine Woche gehört, hängt von deinem Level ab.
+
+| Level | Der ruhige Teil | Der harte Teil |
+|---|---|---|
+| Einsteiger | Gewöhnung in Zone 1 und 2 | alle zwei bis drei Wochen eine moderate Tempoeinheit |
+| Amateur | eine lange Ausfahrt, dazu ruhige Fahrten wie der Arbeitsweg | eine Tempoeinheit pro Woche, in der Blockwoche zwei Intervalleinheiten |
+| Elite | lange Fahrten in Zone 2 | in der Blockwoche vier bis fünf Einheiten an der Schwelle und darüber |
+
+Die Blockwoche ist eine Woche mit gehäuften harten Einheiten. Danach folgen drei Wochen mit viel ruhigem Umfang und je einer harten Einheit. Einsteigerinnen und Einsteiger steigern gleichmässig, ohne Blockwochen.
+
+## Woran du gesteuert wirst
+
+Mit Leistungsmesser führen die Watt, vor Tempo und Puls: Sie reagieren sofort und lassen sich von Hitze oder Kaffee nicht täuschen. Ohne Leistungsmesser führt der Puls. Deine Schwelle bestimmst du mit einem Rampentest oder einem Zeitfahren über 20 Minuten, von dessen Durchschnittsleistung 95 Prozent als Schwellenleistung gelten.
+
+Fahrten mit Leistungsmesser wertet die Analyse eigens aus: Schwellenleistung, normalisierte Leistung und die Zeit in den Watt-Zonen.
+
+## Lange Ausfahrten und Erholung
+
+Trägst du ein Rennen oder eine grosse Tour ein, plant Sniixx darauf zu und tapert vor dem wichtigsten Termin. Vor einer langen Ausfahrt gibt dir der Coach am Morgen einen Hinweis zum Essen und Trinken.
+
+Jeden Morgen werden Schlaf, Ruhepuls und HRV gegen deine eigene Norm gelesen. Kippt die Erholung, wird die harte Einheit zurückgestuft. Die ruhige Fahrt bleibt.
+
+Auf die Garmin-Uhr geht jede Einheit als strukturiertes Training mit Schritten und Zielen. Für andere Geräte gibt es Intervals.icu und die .fit-Datei, mehr dazu unter [Geräte](/geraete).
+
+## Rad und andere Sportarten
+
+Das Rad passt zu fast allem: als Ausgleich zum Laufen, als Grundlage für Motocross, als Teil des Triathlons. Führt eine andere Sportart, übernimmt das Rad die lockeren Umfänge, und die harten Einheiten zählen für alle Sportarten zusammen.

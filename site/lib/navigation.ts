@@ -49,6 +49,16 @@ export function menue(gibtArtikel: boolean): Seite[] {
  */
 export const BEWERTUNGEN_SEITE: Seite = { pfad: "/bewertungen", titel: "Bewertungen" };
 
+/**
+ * Die Uebersicht der Sportarten (seit dem 12.11.2026) — darunter je Sportart
+ * eine Seite, /trainingsplan/<adresse> (lib/sportarten.ts). Erreichbar ueber
+ * die Kacheln der Startseite und die Fusszeile. Nicht im Menue der Kopfzeile:
+ * dort passt kein weiterer Punkt ohne neue Messung (components/Kopf.tsx).
+ * In der Sitemap schon; die Seiten je Sportart haengt app/sitemap.ts an, wie
+ * die Wissensartikel.
+ */
+export const SPORT_SEITE: Seite = { pfad: "/trainingsplan", titel: "Sportarten" };
+
 export const RECHTS_SEITEN: Seite[] = [
   { pfad: "/datenschutz", titel: "Datenschutz" },
   { pfad: "/impressum", titel: "Impressum" },
@@ -57,5 +67,5 @@ export const RECHTS_SEITEN: Seite[] = [
 
 /** Alles, was in die Sitemap gehoert. */
 export function alleSeiten(): Seite[] {
-  return [{ pfad: "/", titel: "Start" }, ...HAUPT_SEITEN, UEBER_SEITE, BEWERTUNGEN_SEITE, ...RECHTS_SEITEN];
+  return [{ pfad: "/", titel: "Start" }, ...HAUPT_SEITEN, SPORT_SEITE, UEBER_SEITE, BEWERTUNGEN_SEITE, ...RECHTS_SEITEN];
 }

@@ -1,0 +1,42 @@
+---
+sportart: Mountainbike
+titel: Trainingsplan Mountainbike
+seitentitel: "Trainingsplan Mountainbike: Grundlage und Technik"
+beschreibung: "Trainingsplan fürs Mountainbike: Grundlage im Gelände, Anstiegsintervalle, Technik und Kraft, zwei Wochen voraus geplant und an deine Erholung angepasst."
+untertitel: Grundlage im Gelände, Intervalle am Anstieg und Technik. In einem Plan, der deine Woche kennt.
+kachel: Grundlage im Gelände, Anstiege und Technik.
+stand: gebaut
+artikel: garmin-trainingsplan
+---
+
+## Was dein Bikeplan berücksichtigt
+
+Mountainbiken ist Ausdauer und Fahrtechnik zugleich. Der Plan behandelt beides: ruhige Fahrten im Gelände für die Grundlage, Intervalle am Anstieg für die Härte, und Technik als eigener Inhalt statt als Zufall.
+
+Er reicht zwei Wochen voraus, Tag für Tag mit Dauer, Typ und Ziel. Feste Tage wie die Tour am Samstag stehen als Struktur dahinter. Dazu kommt Kraft, mindestens einmal pro Woche.
+
+## So sieht eine Woche aus
+
+Wie viel harte Arbeit in eine Woche gehört, hängt von deinem Level ab.
+
+| Level | Der ruhige Teil | Der harte Teil |
+|---|---|---|
+| Einsteiger | Balance und Technik in Zone 1 und 2 | keine harten Blöcke, dafür wird die Technik anspruchsvoller |
+| Amateur | eine lange Fahrt mit Blick auf die Technik | eine Einheit mit Intervallen oder Anstiegen |
+| Elite | Grundlage im Gelände und Technik | Anstiegsintervalle und Kraftausdauer |
+
+## Woran du gesteuert wirst
+
+Mit Leistungsmesser führen die Watt, sonst der Puls. Die Schwelle bestimmst du wie auf dem Rennrad mit einem Rampentest oder einem Zeitfahren über 20 Minuten.
+
+Zwischen zwei Tests zeigt dir eine feste Strecke mit Anstieg, ob du schneller wirst. Ein Anstieg eignet sich besser als ein flaches Stück, weil der Wind dort weniger ausmacht. Entscheidend ist die Linie über mehrere Fahrten, nicht der Vergleich von zweien.
+
+## Erholung und Wettkampf
+
+Jeden Morgen werden Schlaf, Ruhepuls und HRV gegen deine eigene Norm gelesen. Kippt die Erholung, wird die harte Einheit zurückgestuft. Die ruhige Fahrt bleibt.
+
+Rennen und grosse Touren trägst du mit Priorität ein. Vor dem wichtigsten Termin wird getapert.
+
+## Mountainbike und andere Sportarten
+
+Wer daneben läuft oder Rennrad fährt, bekommt alles in einem Plan. Eine Sportart führt, die anderen ergänzen, und die harten Einheiten zählen für alle zusammen.

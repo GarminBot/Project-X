@@ -3,6 +3,7 @@ titel: "Trainingszonen beim Laufen: bestimmen und richtig nutzen"
 beschreibung: "Drei Zonen statt fünf Farben: was ruhig, Grauzone und hart beim Laufen heisst, wie du deine Zonen mit einem Feldtest bestimmst und wann du neu misst."
 suchbegriff: "Trainingszonen Laufen"
 datum: "2026-10-12"
+geaendert: "2026-11-12"
 bild: "funktionen"
 appBild: "plan-woche"
 ---
@@ -21,7 +22,7 @@ Für die Steuerung im Training reicht ein Modell mit drei Bereichen. Sie hängen
 | Grauzone, Zone 3 | zwischen erster und zweiter Schwelle | bewusst wenig Zeit hier verbringen |
 | HIT, Zone 4–5 | ab der zweiten Schwelle bis VO₂max | der intensive Reiz: Schwelle und Intervalle |
 
-LIT steht für ruhiges Training mit niedriger Intensität, HIT für hartes Training mit hoher Intensität. Die Nummern 1 bis 5 helfen bei der Orientierung, entscheidend sind aber die beiden Schwellen. Ob die Zonen, die deine Uhr anzeigt, genau an diesen Schwellen liegen, hängt davon ab, wie sie berechnet wurden. Deshalb lohnt sich ein eigener Test — dazu weiter unten mehr.
+LIT steht für ruhiges Training mit niedriger Intensität, HIT für hartes Training mit hoher Intensität. Die Nummern 1 bis 5 helfen bei der Orientierung, entscheidend sind aber die beiden Schwellen. Ob die Zonen, die deine Uhr anzeigt, genau an diesen Schwellen liegen, hängt davon ab, wie sie berechnet wurden. Deshalb lohnt sich ein eigener Test — dazu weiter unten mehr. Was jede der fünf Zonen einzeln bedeutet, steht im Artikel [Pulszonen beim Laufen: Zone 1 bis 5](/wissen/pulszonen-laufen-zone-1-bis-5).
 
 ## Warum die Grauzone das eigentliche Problem ist
 

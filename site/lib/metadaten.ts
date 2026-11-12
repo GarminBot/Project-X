@@ -3,7 +3,7 @@ import { kanonisch } from "./app";
 import { leseBewertungen } from "./bewertungen";
 import { inhalt } from "./inhalte";
 import { leseInstagram } from "./instagram";
-import { alleSeiten, WISSEN_SEITE } from "./navigation";
+import { alleSeiten, SPORT_SEITE, WISSEN_SEITE } from "./navigation";
 import { brotkrumen, startseitenDaten, type App } from "./strukturdaten";
 import { ZAHLEN } from "./zahlen";
 
@@ -91,15 +91,18 @@ export function appAngaben(): App {
 }
 
 /**
- * Die Brotkrumen einer Unterseite: Startseite, bei Artikeln „Wissen“, dann
- * die Seite selbst mit dem Namen aus dem Menue (lib/navigation.ts) — oder
- * dem uebergebenen, bei Artikeln dem Titel.
+ * Die Brotkrumen einer Unterseite: Startseite, bei Artikeln „Wissen“ und bei
+ * den Seiten je Sportart „Sportarten“ in der Mitte, dann die Seite selbst mit
+ * dem Namen aus dem Menue (lib/navigation.ts) — oder dem uebergebenen, bei
+ * Artikeln und Sportarten dem Titel.
  */
 export function brotkrumenFuer(pfad: string, titel?: string): Record<string, unknown> {
   const seite = [...alleSeiten(), WISSEN_SEITE].find((s) => s.pfad === pfad);
   const name = titel ?? seite?.titel;
   if (!name) throw new Error(`brotkrumenFuer: ${pfad} steht nicht in lib/navigation.ts — Titel mitgeben`);
-  const mitte = pfad.startsWith(`${WISSEN_SEITE.pfad}/`) ? [{ name: WISSEN_SEITE.titel, url: kanonisch(WISSEN_SEITE.pfad) }] : [];
+  // Die Rubrik, unter der eine Seite haengt — fuer beide dieselbe Regel.
+  const rubrik = [WISSEN_SEITE, SPORT_SEITE].find((r) => pfad.startsWith(`${r.pfad}/`));
+  const mitte = rubrik ? [{ name: rubrik.titel, url: kanonisch(rubrik.pfad) }] : [];
   return brotkrumen({ name: "Startseite", url: kanonisch("/") }, [...mitte, { name, url: kanonisch(pfad) }]);
 }
 
