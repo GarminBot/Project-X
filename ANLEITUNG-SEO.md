@@ -1,6 +1,6 @@
 # Bei Google gefunden werden: Stand, was gebaut ist, was nur du tun kannst
 
-Stand: 12.11.2026, abends. Am Morgen gemessen und gebaut (Titel, strukturierte Daten, fünf Artikel), am Nachmittag mit deiner Google-Anmeldung in der Search Console und bei Bing nachgesehen und die Schritte A, B und E ausgeführt.
+Stand: 12.11.2026, abends. Am Morgen gemessen und gebaut (Titel, strukturierte Daten, fünf Artikel), am Nachmittag mit deiner Google-Anmeldung in der Search Console und bei Bing nachgesehen und die Schritte A, B, D und E ausgeführt.
 
 ## Wo die Seite steht
 
@@ -62,9 +62,9 @@ Die übrigen acht Klicks kamen über Suchen, die Google wegen ihrer Seltenheit n
 ## Was Bing sagt (12.11.2026)
 
 - Dein Import aus der Search Console hat geklappt: `sniixx.com` steht als bestätigte Domain in den Bing Webmaster Tools, du bist Inhaber (bestätigt am 12.11. um 17:23 Uhr).
-- **Die Sitemap kam nicht mit.** Unter «Sitemaps» steht keine. Bing schreibt auf der Startseite selbst, die Daten bräuchten bis zu 48 Stunden, und empfiehlt, die Sitemap von Hand einzureichen (Schritt D).
-- Bing hat 7 der 20 Seiten im Index: Startseite, Funktionen, Preise, FAQ, Datenschutz, AGB und den Trainingszonen-Artikel. 8 Seiten kennt Bing, hat sie aber noch nicht abgeholt (Geräte, Wissenschaft, Über uns, Bewertungen, Impressum, Wissen, die Artikel zu Marathon und Halbmarathon-Periodisierung). Die fünf neuen Artikel kennt Bing noch nicht.
-- Die Startseite hat Bing zuletzt am 07.11. gelesen, also vor den neuen Titeln.
+- **Die Sitemap kam mit dem Import nicht mit.** Unter «Sitemaps» stand keine. Ich habe sie am 12.11. mit deinem Ja von Hand eingereicht (Schritt D): Bing hat sie sofort gelesen, Status «Success», 20 Adressen gefunden.
+- Vor dem Einreichen hatte Bing 7 der 20 Seiten im Index: Startseite, Funktionen, Preise, FAQ, Datenschutz, AGB und den Trainingszonen-Artikel. 8 Seiten kannte Bing, hatte sie aber noch nicht abgeholt (Geräte, Wissenschaft, Über uns, Bewertungen, Impressum, Wissen, die Artikel zu Marathon und Halbmarathon-Periodisierung). Die fünf neuen Artikel kannte Bing noch nicht; wenige Minuten nach dem Einreichen der Sitemap führte es drei davon schon als entdeckt.
+- Die Startseite hatte Bing zuletzt am 07.11. gelesen, also vor den neuen Titeln.
 
 ## Was gemessen wurde
 
@@ -125,17 +125,13 @@ Der zwölfte Antrag lief ins Tageskontingent: Google nimmt rund elf am Tag an. O
 
 Nicht machen: gekaufte Links, Linktausch-Listen, Kommentar-Spam. Das kostet die junge Domain mehr, als es bringt.
 
-### D · Bing: Import erledigt, die Sitemap fehlt noch
+### D · Bing: erledigt am 12.11.
 
-**Warum:** Bing füttert auch die ChatGPT-Suche, Copilot, DuckDuckGo und Ecosia. Ohne Sitemap findet Bing die fünf neuen Artikel erst, wenn es zufällig vorbeikommt.
+**Warum:** Bing füttert auch die ChatGPT-Suche, Copilot, DuckDuckGo und Ecosia.
 
-Am einfachsten: schreib «ja, reich die Sitemap bei Bing ein», dann mache ich es im Browser-Bereich. Von Hand:
+Dein Import hat die Website gebracht, die Sitemap nicht. Sie ist am 12.11. von Hand eingereicht (`https://sniixx.com/sitemap.xml` über **Submit sitemap**). Nachgeprüft unter <https://www.bing.com/webmasters/sitemaps?siteUrl=https://sniixx.com/>: eine bekannte Sitemap, Status «Success», 20 gefundene Adressen, keine Fehler.
 
-1. <https://www.bing.com/webmasters/sitemaps?siteUrl=https://sniixx.com/> öffnen.
-2. Auf **Submit sitemap** klicken.
-3. Ins Feld `https://sniixx.com/sitemap.xml` einfügen und **Submit** klicken.
-
-Prüfen: die Sitemap steht in der Liste; nach etwa einem Tag mit Status «Success» und 20 gefundenen Adressen.
+Bing kennt damit alle Seiten, im Index standen an dem Tag erst 7. Das Abholen dauert bei einer jungen Seite Tage bis Wochen; nachmessen lohnt sich nach ein bis zwei Wochen.
 
 Später möglich, kostenlos: IndexNow. Damit meldet die Website jede geänderte Seite selbst an Bing. Bei 20 Seiten und einer Sitemap bringt das wenig; sag Bescheid, wenn du es willst.
 
