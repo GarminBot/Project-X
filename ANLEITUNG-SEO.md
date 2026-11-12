@@ -1,6 +1,6 @@
 # Bei Google gefunden werden: Stand, was gebaut ist, was nur du tun kannst
 
-Stand: 12.11.2026, abends. Am Morgen gemessen und gebaut (Titel, strukturierte Daten, fünf Artikel), am Nachmittag mit deiner Google-Anmeldung in der Search Console und bei Bing nachgesehen und die Schritte A, B, D und E ausgeführt.
+Stand: 12.11.2026, spätabends. Am Morgen gemessen und gebaut (Titel, strukturierte Daten, fünf Artikel), am Nachmittag mit deiner Google-Anmeldung in der Search Console und bei Bing nachgesehen und die Schritte A, B, D, E und H ausgeführt, am Abend je Sportart eine Seite und einen Artikel zu den fünf Pulszonen gebaut. Die Artikel-Vorschläge stehen am Ende.
 
 ## Wo die Seite steht
 
@@ -87,7 +87,9 @@ Die übrigen acht Klicks kamen über Suchen, die Google wegen ihrer Seltenheit n
 - **Titel:** jede Unterseite trägt ihren Suchbegriff («Individueller Trainingsplan: Preise und Abo», «Garmin, Strava, Apple Health und Polar verbinden»). Du änderst sie wie jeden Text der Website im Feld `seitentitel` der Inhaltsdatei; ein Test hält sie bei höchstens 62 Zeichen.
 - **Strukturierte Daten:** Startseite mit App, Preisen und dem Schnitt der Bewertungen (erscheint nur, solange die Seite ihn zeigt), Brotkrumen auf jeder Unterseite, die Stimmen auf `/bewertungen`, ihr zwei auf `/ueber`, Artikel mit Datum samt Zeitzone. Kein FAQ-Markup: Google führt es nicht mehr.
 - **Fünf neue Artikel** zu den gemessenen Begriffen: Halbmarathon unter 2 Stunden, Trainingsplan mit KI erstellen, Garmin-Trainingsplan, Laufen und Krafttraining, Laufen im Winter.
-- **Die SEO-Rolle der Marketing-Zentrale** kennt die gemessenen, noch offenen Begriffe (Hyrox, individueller Trainingsplan und Kosten, Marathon unter 4 Stunden, 10 km, Triathlon, HRV und VO2max, Schweizer Rennen) und schreibt daran weiter.
+- **Ein sechster Artikel: «Pulszonen beim Laufen: Zone 1 bis 5 einfach erklärt».** Er beantwortet die Suchen, für die Google den alten Zonen-Artikel schon zeigt («zone 3 laufen», «zone 5 laufen», «laufzonen»), je Zone mit eigenem Abschnitt. Die Grenzen sind die, mit denen die App rechnet. Der alte Artikel verweist darauf.
+- **Eine Seite je Sportart** unter `/trainingsplan`: die Übersicht mit neun Karten und je Sportart eine Seite («Trainingsplan Laufen», «Trainingsplan Rennrad», «Hyrox-Trainingsplan» …). Die Kacheln der Startseite führen dorthin, dazu ein Knopf und die Fusszeile. Die Texte liegen in `site/content/sportarten/`, eine Datei je Sportart: dort korrigierst du sie wie jeden Text der Website. Das Feld `stand` (`erprobt` oder `gebaut`) steuert den ehrlichen Satz am Ende und muss zur Startseite passen, sonst wird ein Test rot.
+- **Die SEO-Rolle der Marketing-Zentrale** kennt die gemessenen, noch offenen Begriffe (die Vorschläge am Ende dieser Datei) und weiss, dass es die Seiten je Sportart gibt.
 - **www leitet dauerhaft weiter** (308 statt 307), seit dem 12.11.
 - **Zum Nachmessen:** `site/werkzeug/suche/README.md`, auch wie man Search Console und Bing im Browser-Bereich der Claude-App ausliest.
 
@@ -160,16 +162,58 @@ Es wird möglich, sobald ihr etwas vor Ort anbietet, zum Beispiel einen festen L
 
 Für die Wahl der nächsten Artikel reichen die Daten oben.
 
-### H · Alter Sitemap-Eintrag in der Search Console (freiwillig, reine Ordnung)
+### H · Alter Sitemap-Eintrag in der Search Console: erledigt am 12.11.
 
-In der Search Console steht neben der richtigen Sitemap ein Eintrag `https://www.sniixx.com/sitemap.xml` vom 01.05.2020, zuletzt gelesen am 06.04.2023, mit «Konnte nicht abgerufen werden». Er schadet nicht. Wenn er dich stört:
+Der Eintrag `https://www.sniixx.com/sitemap.xml` vom 01.05.2020 («Konnte nicht abgerufen werden») ist auf deinen Wunsch entfernt. In der Search Console steht nur noch `https://sniixx.com/sitemap.xml`, Status «Erfolgreich».
 
-1. <https://search.google.com/search-console/sitemaps?resource_id=sc-domain:sniixx.com> öffnen.
-2. Die Zeile `https://www.sniixx.com/sitemap.xml` anklicken.
-3. Oben rechts auf die drei Punkte und **Sitemap entfernen**.
+### I · Die neuen Seiten anmelden (nach dem Deploy, mit deinem Ja)
 
-## Was als Nächstes am meisten bringt (Vorschläge, nicht gebaut)
+Die Übersicht, die neun Seiten je Sportart und der Pulszonen-Artikel sind elf neue Adressen. Sie stehen in der Sitemap, Google und Bing finden sie von selbst. Schneller geht es mit einem Antrag je Seite in der Search Console (Google nimmt rund elf am Tag an). Schreib «melde die neuen Seiten an», dann mache ich es im Browser-Bereich.
+
+## Artikel-Vorschläge (gemessen am 12.11.2026)
+
+Gemessen mit den Google-Suchvorschlägen für die Schweiz (rund 1'700 Abfragen zu 35 Begriffen), Google Trends und den Zahlen der Search Console. Die Vorschläge sagen, wonach gesucht wird, nicht wie oft; wo eine Zahl steht, kommt sie aus Ubersuggest oder Trends. Reihenfolge nach dem, was am meisten bringt.
+
+**Vor der Januar-Spitze** («trainingsplan» wird vom 28.12. bis Mitte Januar am meisten gesucht):
+
+| Nr. | Artikel | Wonach gesucht wird | Warum jetzt |
+|---|---|---|---|
+| 1 | Trainingsplan 10 km: unter 60 und unter 50 Minuten | «trainingsplan 10 km anfänger», «unter 60 min», «unter 50 min», «unter 45 min», «von 10 km auf halbmarathon» | In der Schweiz rund 110 Suchen im Monat, der Zehner ist das Ziel der Neujahrsvorsätze. Gleicher Aufbau wie «Halbmarathon unter 2 Stunden». |
+| 2 | Marathon unter 4 Stunden: Trainingsplan und Pace | «trainingsplan marathon unter 4 stunden» steht bei den Vorschlägen an zweiter Stelle, dazu «3 30», «4 30», «wie viele wochen» | Die Frühlingsmarathons (Zürich im April) werden ab Januar vorbereitet. |
+| 3 | Joggen für Anfänger: wie oft, wie lange, welcher Puls | «wie oft joggen anfänger», «wie lange», «wie schnell», «welcher puls», «ohne kondition», «ab 50» | In der Schweiz steigend («joggen für anfänger» plus 180 Prozent, «lauftraining für anfänger» neu). Viele Fragen, wenig gute Antworten. |
+| 4 | Wieder laufen nach einer Pause | «laufen nach langer pause», «nach 2 wochen pause», «nach 3 monaten», «wiedereinstieg plan», «nach erkältung» | Passt in den Januar und zu dem, was die App beim Wiedereinstieg rechnet. |
+
+**Messwerte erklären** (das ganze Jahr gesucht, vor allem von Leuten mit Uhr):
+
+| Nr. | Artikel | Wonach gesucht wird | Warum |
+|---|---|---|---|
+| 5 | Zone-2-Training: Puls, Dauer und wie oft | 243 Vorschläge, fast alles Fragen: «was ist zone 2 training», «welcher puls», «wie lange», «wie oft», «zu langsam», «puls zu hoch», «vor oder nach krafttraining» | Bildet mit den zwei Zonen-Artikeln eine Gruppe, die sich gegenseitig verlinkt. Das ist das Thema, bei dem Google die Seite schon kennt. |
+| 6 | VO2max verbessern: was der Wert sagt und welches Training wirkt | 406 Vorschläge, die grösste Gruppe: «vo2max tabelle», «welcher wert ist gut», «warum sinkt vo2max trotz training», «wann wird vo2max gemessen», «garmin vo2max» | Garmin- und Apple-Watch-Besitzer sind genau die Leute, für die Sniixx gebaut ist. |
+| 7 | HRV im Training: was der Wert sagt und wann du reagierst | «hrv nach training niedrig», «hrv trainingssteuerung», «was ist hrv training»; in Trends «hrv training» plus 350 Prozent, «hrv status garmin» plus 190 Prozent | Die Morgennachricht von Sniixx tut genau das. Der Artikel erklärt es, ohne die App zu brauchen. |
+| 8 | Tapering: wie lange vor Halbmarathon und Marathon | «wie lange tapering vor halbmarathon», «vor marathon», «vor mitteldistanz», «vor hyrox», «tapering vs deload», dazu «marathon letzte woche» | Ergänzt die drei Artikel zu Halbmarathon und Marathon. |
+
+**Zu den Seiten je Sportart** (je ein Artikel, der tiefer geht und auf die Seite verweist):
+
+| Nr. | Artikel | Wonach gesucht wird | Warum |
+|---|---|---|---|
+| 9 | Winterpause im Fussball: Trainingsplan, um fit zu bleiben | «fussball winterpause trainingsplan», «fit halten», «wie lange», «trainingsplan fussball alleine», «vorbereitung alleine» | Gilt genau jetzt, bis Februar, und kaum jemand beantwortet es gut. |
+| 10 | Hyrox-Training für Anfänger: wie oft, was üben, wie aufbauen | «wie oft hyrox training in der woche», «für anfänger», «ohne geräte», «was ist hyrox training», «hyrox trainingsplan 8 wochen» | Hyrox ist in der Schweiz der am stärksten steigende Begriff. Der Artikel muss ehrlich sagen, dass Sniixx hier gebaut, aber noch nicht erprobt ist. |
+| 11 | Halbmarathon: Ernährung vor dem Lauf und am Wettkampftag | «ernährung vor dem lauf», «wettkampftag», «letzte woche», «während», «abends» | Ergänzt «Halbmarathon unter 2 Stunden». |
+| 12 | Triathlon-Trainingsplan für Berufstätige | «mitteldistanz», «olympische distanz», «sprint», «berufstätig», «70.3», «mit krafttraining» | Die Triathlon-Seite ist allgemein, diese Suchen sind spitz. |
+
+**Später oder an einen Anlass gebunden:**
+
+- **Schweizer Rennen** («gp bern strecke», «gp bern höhenmeter», «zürich marathon 2027 anmeldung», «wann ist der engadin skimarathon»): je über 150 Vorschläge, aber gesucht werden Datum, Strecke und Rangliste, nicht der Trainingsplan. Ein Artikel «GP Bern: Strecke, Höhenmeter und Vorbereitung» lohnt sich drei bis vier Monate vor dem Rennen. Alle Angaben zum Anlass müssen von der Seite des Veranstalters kommen.
+- **FTP steigern** («ftp steigern trainingsplan», «wie schnell», «zwift»): knapp 20 Vorschläge, passt zur Rennrad-Seite.
+- **Laufen ab 50** («trainingsplan laufen ab 50» steht bei «trainingsplan laufen» unter den ersten drei Vorschlägen).
+- **Pulszonen bei Garmin einstellen** («garmin pulszonen einstellen», «anzeigen», «garmin connect»): kein eigener Artikel, sondern ein Abschnitt im Pulszonen-Artikel. Der Klickweg muss auf garmin.com nachgeprüft sein.
+- **Was kostet ein individueller Trainingsplan?** («individueller trainingsplan kosten», steigend): gehört nicht in einen Artikel, weil Artikel keine Preise nennen. Dafür gibt es `/preise` mit dem Titel «Individueller Trainingsplan: Preise und Abo»; eine Frage in der FAQ würde es ergänzen.
+
+Schreiben kann die Artikel die SEO-Rolle der Marketing-Zentrale (sie kennt die Liste) oder ich in einer Sitzung, zwei bis drei auf einmal, je mit unabhängiger Prüfung der Fakten. Sag «schreib Artikel 1 und 2», dann lege ich los.
+
+## Was als Nächstes am meisten bringt
 
 1. **Links von aussen** (Schritt C). Daran führt nichts vorbei.
-2. **Den Trainingszonen-Artikel ausbauen.** Er ist der einzige Text, den Google schon für allgemeine Suchen zeigt, und die Suchen dazu heissen «zone 3 laufen», «zone 5 laufen», «laufzonen». Der Artikel erklärt drei Bereiche und nennt die fünf Zonen der Uhr nur in einer Tabellenzeile. Ein Abschnitt, der jede der fünf Zonen einzeln beantwortet (wie sie sich anfühlt, wofür sie da ist, wie lange), trifft genau diese Suchen.
-3. **Eine Seite je Sportart** («Trainingsplan Triathlon», «Hyrox-Training», «Trainingsplan Rennrad») mit eigenem Text statt nur der Kachel auf der Startseite. «Hyrox» ist in der Schweiz der am stärksten steigende Begriff im Umfeld, und «individueller trainingsplan triathlon / rennrad / laufen» steht in den Suchvorschlägen. Das ist eine neue Seitenart und damit dein Entscheid.
+2. **Die Seiten je Sportart durchsehen und korrigieren.** Du kennst die Sportarten besser als jeder Text.
+3. **Die Artikel 1 bis 4 vor Weihnachten**, damit sie zur Januar-Spitze im Index sind.
+4. **In zwei Wochen nachmessen:** Search Console und Bing zeigen dann, was die neuen Titel, Artikel und Seiten bewirkt haben.
