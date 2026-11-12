@@ -226,7 +226,6 @@ test("Verdrahtung: Pruefung, Zweitversuch, /plan und Kontext kennen den Block", 
   assert.match(sanity, /befunde\.push\(\.\.\.pruefeVo2maxBlock\(ctx, bilanzen\)\);/, "die Pruefung ruft den Block-Befund auch");
   assert.match(sanity, /wochenregel: "vo2max",/);
   assert.match(lies("../lib/plan.ts"), /qualitaetBefund\(b\)\?\.text, vo2maxBefund\(b\)\?\.text\]/);
-  assert.match(lies("../lib/planRoll.ts"), /b\.wochenregel === "qualitaet" \|\| b\.wochenregel === "vo2max"/);
   assert.match(lies("../app/plan/page.tsx"), /b\.wochenregel === "qualitaet" \|\| b\.wochenregel === "vo2max"/);
   const coach = lies("../lib/coach.ts");
   assert.match(coach, /vo2maxBlockAus\(/);
@@ -240,7 +239,7 @@ test("Verdrahtung: Pruefung, Zweitversuch, /plan und Kontext kennen den Block", 
     assert.match(s, /const vo2maxVerlauf = mastersRahmenAusProfil\(/, datei);
     assert.match(s, /buildAthleteContext\(\{[^}]*\bvo2maxVerlauf,/, `${datei}: vo2maxVerlauf fehlt im Aufruf von buildAthleteContext`);
   }
-  for (const datei of ["../lib/plan.ts", "../lib/planRoll.ts"]) assert.doesNotMatch(lies(datei), /getVo2maxVerlauf\(/, datei);
+  assert.doesNotMatch(lies("../lib/plan.ts"), /getVo2maxVerlauf\(/, "../lib/plan.ts");
   // Die Werkzeug-Beschreibung nennt die Art und ihre Grenzen.
   const werkzeug = lies("../lib/settingsTool.ts");
   assert.match(werkzeug, /enum: \["kraft", "qualitaet", "vo2max"\]/);

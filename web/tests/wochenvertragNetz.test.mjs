@@ -66,7 +66,7 @@ async function schreibeWoche(id, o = {}) {
   }
 }
 
-test("Nachtlauf: die kraftlose Woche bekommt ihre Erhaltungseinheit — an Stelle der kuerzesten lockeren", { skip: !LOKAL }, async () => {
+test("Kraft-Netz: die kraftlose Woche bekommt ihre Erhaltungseinheit — an Stelle der kuerzesten lockeren", { skip: !LOKAL }, async () => {
   const id = await konto();
   await schreibeWoche(id);
   const hinweise = await ergaenzeKraftNetz(id, HEUTE);
@@ -78,7 +78,7 @@ test("Nachtlauf: die kraftlose Woche bekommt ihre Erhaltungseinheit — an Stell
   assert.equal(so[0].sessionTyp, "kraft");
   assert.equal(so[0].durationMin, 30);
   assert.match(so[0].title, /Kraft/);
-  assert.equal(so[0].note, "Rollend ergaenzt (Kraft-Untergrenze)");
+  assert.equal(so[0].note, "Ergaenzt: Kraft-Untergrenze der Woche");
   assert.equal(so[0].pinned, false, "ein Netz-Eintrag ist keine Abmachung: der Coach darf ihn verschieben");
   assert.equal(so[0].watchEligible, false);
   // Der Rest der Woche ist unberuehrt: Long Run, Schwelle, Ruhetag.
@@ -93,7 +93,7 @@ test("Nachtlauf: die kraftlose Woche bekommt ihre Erhaltungseinheit — an Stell
   assert.deepEqual(await ergaenzeKraftNetz(id, HEUTE), []);
 });
 
-test("Nachtlauf: ein vereinbarter Tag wird nie angefasst — dann kommt die naechstbeste dran", { skip: !LOKAL }, async () => {
+test("Kraft-Netz: ein vereinbarter Tag wird nie angefasst — dann kommt die naechstbeste dran", { skip: !LOKAL }, async () => {
   const id = await konto();
   await schreibeWoche(id, { pinnedTag: TAGE[6] });
   const hinweise = await ergaenzeKraftNetz(id, HEUTE);
@@ -104,7 +104,7 @@ test("Nachtlauf: ein vereinbarter Tag wird nie angefasst — dann kommt die naec
   assert.equal(so[0].pinned, true);
 });
 
-test("Nachtlauf: eine vereinbarte Kraftpause (Wochenregel min 0) und eine unvollstaendige Woche bleiben unberuehrt", { skip: !LOKAL }, async () => {
+test("Kraft-Netz: eine vereinbarte Kraftpause (Wochenregel min 0) und eine unvollstaendige Woche bleiben unberuehrt", { skip: !LOKAL }, async () => {
   const pause = await konto({
     skelett: { eintraege: [{ tag: "Mo", rolle: "ruhe" }], wochenregeln: [{ typ: "kraft", min: 0, bis: "2026-12-31", grund: "Knie" }], gesetztAm: "2026-11-10T00:00:00Z", quelle: "chat" },
   });
@@ -116,10 +116,10 @@ test("Nachtlauf: eine vereinbarte Kraftpause (Wochenregel min 0) und eine unvoll
     const [typ, min, titel] = WOCHE[i];
     await setPlannedWorkout(halb, TAGE[i], { day: "Mo", title: titel, detail: titel, sessionTyp: typ, durationMin: min, vereinbart: false });
   }
-  assert.deepEqual(await ergaenzeKraftNetz(halb, HEUTE), [], "Fr bis So sind noch nicht geplant — das holt der Nachtlauf selbst");
+  assert.deepEqual(await ergaenzeKraftNetz(halb, HEUTE), [], "Fr bis So sind noch nicht geplant — die Woche plant der Coach, nicht das Netz");
 });
 
-test("Nachtlauf: Fitness hat keine Kraft-Untergrenze (dort IST Kraft die Sportart)", { skip: !LOKAL }, async () => {
+test("Kraft-Netz: Fitness hat keine Kraft-Untergrenze (dort IST Kraft die Sportart)", { skip: !LOKAL }, async () => {
   const id = await konto({ sport: "fitness" });
   await schreibeWoche(id);
   assert.deepEqual(await ergaenzeKraftNetz(id, HEUTE), []);
@@ -202,7 +202,7 @@ test("Neuaufbau: ein Fehler im Netz kostet nie den Plan", { skip: !LOKAL }, asyn
   assert.deepEqual(r.eingetragen, []);
 });
 
-test("Nachtlauf: Platzhalter aus dem Standardplan sind keine Planung — das Netz ueberschreibt sie nicht", { skip: !LOKAL }, async () => {
+test("Kraft-Netz: Platzhalter aus dem Standardplan sind keine Planung — das Netz ueberschreibt sie nicht", { skip: !LOKAL }, async () => {
   // Eine Woche voller Saatzeilen galt als "ausgeplant": das Netz ueberschrieb einen Platzhalter, die Zeile
   // hiess danach "coach" und war fuer den Planlauf kein freier Tag mehr (Pruefer-Befund 11.11.2026).
   const id = await konto();
@@ -225,16 +225,16 @@ test("Nachtlauf: Platzhalter aus dem Standardplan sind keine Planung — das Net
   assert.ok(danach.every((w) => w.herkunft === "standard"), "kein Platzhalter wurde zur Coach-Zeile");
 });
 
-test("das Netz haengt nicht am Modell: der Nachtlauf traegt die Kraft auch ein, wenn es nichts zu rollen gibt", { skip: !LOKAL }, async () => {
+test("das Netz haengt nicht am Modell: der Planlauf traegt die Kraft ohne Modellaufruf ein", { skip: !LOKAL }, async () => {
   // Bis zum 11.11.2026 lief das Netz nur am Ende einer gelungenen Modellrunde. War das Fenster voll (und im
   // Chat wurde gerade die einzige Kraft der Woche gestrichen) oder fiel der Anbieter aus, blieb die Woche leer.
-  const { rollePlanWeiter } = await import("../lib/planRoll.ts");
+  // Bis zum 12.11.2026 hing es dann am naechtlichen Rollen; seither ruft der Planlauf es fuer jeden Athleten
+  // ohne Neuaufbau, einmal am Tag (app/api/cron/plan-review, Verdrahtung im Test darunter).
   const { todayIsoZurich, shiftIsoDate, wochenMontag, weekdayShortZurich } = await import("../lib/time.ts");
   const id = await konto();
   await db.update(athleteProfiles).set({ planPhaseLabel: "Aufbau", planPhaseFocus: "Grundlage" }).where(eq(athleteProfiles.userId, id));
   const heute = todayIsoZurich();
-  // 14 Tage Coach-Plan ohne Kraft. Heute+6 ist vereinbart: dann gibt es weder etwas anzuhaengen noch
-  // auszubauen — der Lauf kehrt vor jedem Modellaufruf zurueck.
+  // 14 Tage Coach-Plan ohne Kraft, heute+6 vereinbart.
   for (let i = 0; i < 14; i++) {
     const date = shiftIsoDate(heute, i);
     const ruhe = weekdayShortZurich(date) === "Fr";
@@ -248,21 +248,37 @@ test("das Netz haengt nicht am Modell: der Nachtlauf traegt die Kraft auch ein, 
       note: "Test",
     });
   }
-  const roll = await rollePlanWeiter(id);
-  assert.equal(roll.ok, false);
-  assert.equal(roll.uebersprungen, true, roll.error);
-  assert.ok((roll.hinweise ?? []).some((h) => /Kraft ergaenzt/.test(h)), JSON.stringify(roll));
+  const hinweise = await ergaenzeKraftNetz(id, heute);
+  assert.ok(hinweise.some((h) => /Kraft ergaenzt/.test(h)), JSON.stringify(hinweise));
   // Die naechste Kalenderwoche liegt immer ganz im Fenster: dort steht jetzt genau eine Krafteinheit.
   const mo = shiftIsoDate(wochenMontag(heute), 7);
   const woche = (await getPlannedWorkouts(id)).filter((w) => w.date >= mo && w.date <= shiftIsoDate(mo, 6));
   assert.equal(woche.filter((w) => w.sessionTyp === "kraft").length, 1);
   assert.equal(woche.length, 7, "ersetzt, nicht dazugelegt");
   assert.ok(!woche.some((w) => w.sessionTyp === "kraft" && w.pinned), "der vereinbarte Tag blieb unberuehrt");
+});
 
-  // Ohne Plan des Coachs (Standardplan) ist das Netz nicht zustaendig.
-  const standard = await konto();
-  const ohne = await rollePlanWeiter(standard);
-  assert.equal(ohne.ok, false);
-  assert.equal(ohne.netzEntfaellt, true);
-  assert.equal(ohne.hinweise, undefined);
+test("der Planlauf ruft das Netz: nur mit Plan des Coachs, nur wenn geplant werden darf, einmal am Tag, ohne Modell", () => {
+  const route = readFileSync(new URL("../app/api/cron/plan-review/route.ts", import.meta.url), "utf8")
+    .split("\n")
+    .filter((l) => !l.trimStart().startsWith("//"))
+    .join("\n");
+  const i = route.indexOf("if (!planProfil.planPhaseLabel) return;");
+  assert.ok(i > 0, "ohne Plan des Coachs (Standardplan) ist das Netz nicht zustaendig — die Pruefung fehlt");
+  const j = route.indexOf("ergaenzeKraftNetz(userId, heute)", i);
+  assert.ok(j > i, "das Netz wird nicht hinter der Pruefung gerufen");
+  const vorher = route.slice(i, j);
+  assert.ok(vorher.includes('if (!(await darfProaktiv(userId, "plan")).erlaubt) return;'), "Probezeit und Abo-Pause halten das Netz nicht an");
+  assert.ok(vorher.includes('if (!(await claimNotification(userId, "plan-netz", heute))) return;'), "das Netz laeuft mehr als einmal am Tag");
+  const k = route.indexOf("} catch (err) {", j);
+  assert.ok(k > j, "kein catch um das Netz");
+  assert.ok(route.slice(j, k).includes('confirmNotification(userId, "plan-netz", heute)'), "der Tag wird nicht bestaetigt");
+  assert.ok(route.slice(k, k + 300).includes('releaseNotification(userId, "plan-netz", heute)'), "nach einem Fehler bleibt der Tag reserviert");
+  // Vor dem Netz kehrt jeder Modellweg zurueck: die Wochenplanung und der Neuaufbau tragen ihr eigenes Netz.
+  const wochenplanung = route.indexOf('if (aktion === "wochenplanung")');
+  const neuaufbau = route.indexOf('if (aktion === "neuaufbau")');
+  assert.ok(wochenplanung > 0 && neuaufbau > wochenplanung && i > neuaufbau, "die Reihenfolge Wochenplanung, Neuaufbau, Netz stimmt nicht");
+  for (const [von, bis, name] of [[wochenplanung, neuaufbau, "Wochenplanung"], [neuaufbau, i, "Neuaufbau"]]) {
+    assert.match(route.slice(von, bis), /\n\s*return;\n\s*\}/, `${name}: der Zweig kehrt nicht zurueck, das Netz liefe danach noch`);
+  }
 });

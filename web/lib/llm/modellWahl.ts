@@ -69,10 +69,9 @@ export type AufgeloesteWahl = {
 export const FELD_AUFGABEN: Record<ModellFeld, TaskTyp[]> = {
   chat: ["chat"],
   bild: ["vision"],
-  // Seit Phase 2 des GLM-Umbaus steuert das Feld BEIDE Plan-Aufgaben —
-  // Neuaufbau und rollender Tag sind dieselbe fachliche Entscheidung, zwei
-  // getrennte Felder waeren zwei Stellen, an denen sie auseinanderlaeuft.
-  plan: ["plan", "plan-roll"],
+  // Neuaufbau und Wochenplanung sind dieselbe Aufgabe (seit dem 12.11.2026; bis
+  // dahin steuerte das Feld auch den rollenden Tageslauf "plan-roll").
+  plan: ["plan"],
   proaktiv: ["proaktiv", "proaktiv-kurz"],
   // Seit dem 24.09.2026 zwei Aufgaben: die Umformungen und der
   // Wochen-Ernaehrungsplan (eigene Grenze), beide mit Vorgabe GLM. Eine Wahl
@@ -92,7 +91,7 @@ export const FELD_TEXTE: Record<ModellFeld, { label: string; hilfe: string }> = 
   plan: {
     label: "Trainingsplan",
     hilfe:
-      "Der vollstaendige 14-Tage-Neuaufbau UND der taegliche rollende Plantag. GLM laeuft direkt und ist in Sekunden fertig; ein Anthropic-Modell laeuft beim Neuaufbau ueber die Batch-Warteschlange (guenstiger als sein Direktpreis, dafuer Minuten) — der rollende Tag laeuft immer direkt.",
+      "Der Neuaufbau des Plans: die Wochenplanung am Sonntagabend und jeder Neuaufbau nach einem Ereignis. GLM laeuft direkt und ist in Sekunden fertig; ein Anthropic-Modell laeuft ueber die Batch-Warteschlange (guenstiger als sein Direktpreis, dafuer Minuten).",
   },
   intern: {
     label: "Interne Ableitungen",

@@ -702,7 +702,7 @@ export function waechterAus(a: {
 }
 
 /**
- * Der Auftrag ans Ende des Kontexts von Neuaufbau und Nachtlauf, solange die Phase
+ * Der Auftrag ans Ende des Kontexts jedes Neuaufbaus (auch der Wochenplanung), solange die Phase
  * laeuft — dasselbe Muster wie gemeinsameTermineAuftrag und wochenvertragAuftrag.
  */
 export function fundamentAuftrag(s: FundamentSteuerung): string {

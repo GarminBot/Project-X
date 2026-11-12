@@ -13,8 +13,10 @@
 // grenze, keine Abwaegung.
 //
 // EINE Auswahl, zwei Wege des Eintragens — damit sie nicht auseinanderlaufen:
-//   - der Neuaufbau rechnet vor dem Schreiben auf der Zeilenliste (netzFuerNeuaufbau),
-//   - der Nachtlauf schreibt danach einzelne Zeilen (ergaenzeKraftNetz).
+//   - der Neuaufbau (auch die Wochenplanung) rechnet vor dem Schreiben auf der
+//     Zeilenliste (netzFuerNeuaufbau),
+//   - der Planlauf schreibt nachts einzelne Zeilen (ergaenzeKraftNetz), etwa wenn
+//     im Chat die einzige Kraft einer Woche gestrichen wurde.
 // Beide lesen dieselbe Bilanz (lib/planSanity.ts wochenBilanzenFuer) und denselben
 // Inhalt (lib/wochenvertrag.ts kraftNetzInhalt).
 //
@@ -130,8 +132,8 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
     let zeilen = [...normalisiert];
     const eingetragen: string[] = [];
     for (const b of bilanzen) {
-      // Nur eine ausgeplante Woche: ihr Ende ist sonst Sache des Nachtlaufs, der die
-      // Bilanz in seinem Auftrag liest und die Kraft auf seine Tage legen kann.
+      // Nur eine ausgeplante Woche: eine Woche, die noch nicht ganz geplant ist,
+      // plant die naechste Wochenplanung mit ihrem Auftrag samt Kraft.
       if (b.sonntag < heute || !b.vollstaendig) continue;
       const kand = kraftNetzTag(b);
       if (!kand) continue;
@@ -169,7 +171,7 @@ function ersetzeZeile<T extends NormalisierbarerTag>(
   return [...rest, neu as T];
 }
 
-/** Der Stand in der Datenbank als Wochenbilanz — eine Stelle fuer den Nachtlauf und das Edit-Werkzeug. */
+/** Der Stand in der Datenbank als Wochenbilanz — eine Stelle fuer das naechtliche Netz und das Edit-Werkzeug. */
 async function ladeBilanzen(userId: string, heute: string) {
   const g = await ladeNetzKontext(userId, heute);
   const [rows, termine] = await Promise.all([
@@ -188,11 +190,11 @@ async function ladeBilanzen(userId: string, heute: string) {
     terminTage: aktiveTerminTage(termine),
     rennserien: g.rennserien,
   });
-  // EIN PLATZHALTER AUS DEM STANDARDPLAN IST KEINE PLANUNG (wie in lib/planRoll.ts und
-  // lib/planRollTage.ts): der Nachtlauf plant diese Tage noch. Zaehlten sie mit, galt
-  // eine Woche voller Saatzeilen als "ausgeplant", und das Netz ueberschrieb einen
-  // Platzhalter — die Zeile hiess danach "coach" und war fuer den Planlauf kein freier
-  // Tag mehr. Eine Saat-Kraft galt umgekehrt als erfuellt (Pruefer-Befund 11.11.2026).
+  // EIN PLATZHALTER AUS DEM STANDARDPLAN IST KEINE PLANUNG (CLAUDE.md, Regel 1): die
+  // naechste Wochenplanung ersetzt diese Tage. Zaehlten sie mit, galt eine Woche
+  // voller Saatzeilen als "ausgeplant", und das Netz ueberschrieb einen Platzhalter —
+  // die Zeile hiess danach "coach". Eine Saat-Kraft galt umgekehrt als erfuellt
+  // (Pruefer-Befund 11.11.2026).
   const geplant = rows.filter((w) => w.date >= heute && w.herkunft !== "standard");
   const bilanzen = wochenBilanzenFuer(geplant.map(alsPruefbar), pruef.kontext);
   return { g, rows, pruef, bilanzen };
@@ -205,8 +207,8 @@ async function ladeBilanzen(userId: string, heute: string) {
  * Das Werkzeug pruefte nach einer Aenderung nur die Vereinbarungen des Skeletts
  * (Audit 10.11.2026, S-3): strich oder ueberschrieb der Coach die einzige
  * Krafteinheit einer Woche, erfuhr er es nicht. Dieselbe Bilanz wie /plan und
- * der Nachtlauf, gelesen aus der Datenbank nach dem Schreiben. Nur ausgeplante
- * Wochen — den Rest plant der Nachtlauf noch.
+ * das naechtliche Netz, gelesen aus der Datenbank nach dem Schreiben. Nur
+ * ausgeplante Wochen — den Rest plant die naechste Wochenplanung.
  */
 export async function kraftLueckenInWochen(userId: string, heute: string, daten: readonly string[]): Promise<string[]> {
   const montage = new Set(daten.filter((d) => d >= wochenMontag(heute)).map((d) => wochenMontag(d)));
@@ -219,9 +221,10 @@ export async function kraftLueckenInWochen(userId: string, heute: string, daten:
 }
 
 /**
- * Nachtlauf: nach dem Schreiben der Tage nachsehen, ob eine ausgeplante Woche
- * ohne Kraft dasteht — und die Erhaltungseinheit eintragen. Gibt eine Zeile je
- * Eintrag fuer das Protokoll zurueck.
+ * Das naechtliche Netz (app/api/cron/plan-review, einmal am Tag, ohne Modell):
+ * nachsehen, ob eine ausgeplante Woche ohne Kraft dasteht — und die
+ * Erhaltungseinheit eintragen. Gibt eine Zeile je Eintrag fuer das Protokoll
+ * zurueck.
  */
 export async function ergaenzeKraftNetz(userId: string, heute: string): Promise<string[]> {
   const { g, pruef, bilanzen } = await ladeBilanzen(userId, heute);
@@ -268,7 +271,9 @@ export async function ergaenzeKraftNetz(userId: string, heute: string): Promise<
       // BEWUSST NICHT vereinbart: das ergaenzt eine Regel, nicht der Athlet. Ein Pin
       // wuerde den Tag einfrieren, und der Coach soll die Einheit verschieben koennen.
       vereinbart: false,
-      note: "Rollend ergaenzt (Kraft-Untergrenze)",
+      // Die Herkunft fuer den Coach-Kontext ("Individuell (aus …)"). Bis zum 12.11.2026
+      // "Rollend ergaenzt" — gerollt wird seither nicht mehr.
+      note: "Ergaenzt: Kraft-Untergrenze der Woche",
     });
     hinweise.push(`${kand.datum}: Kraft ergaenzt (${kand.modus === "ersetzt" ? "an Stelle einer lockeren Einheit" : kand.modus === "ruhetag" ? "an einem zweiten Ruhetag" : "freier Tag"}).`);
   }

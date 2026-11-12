@@ -24,10 +24,12 @@ import { readFileSync } from "node:fs";
 import { bauePlanRequest } from "../lib/phasePlan.ts";
 
 const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+// Seit dem 12.11.2026 bekommt die Planung ihr Fenster (lib/planFenster.ts) statt eines Startdatums.
+const FENSTER = { von: "2026-08-24", genauBis: "2026-08-30", bis: "2026-09-06" };
 
 test("mit Denken gibt es mehr Platz, ohne Denken bleibt es beim alten Wert", async (t) => {
-  const mit = bauePlanRequest("Kontext", "2026-08-24", "claude-sonnet-5", true);
-  const ohne = bauePlanRequest("Kontext", "2026-08-24", "claude-sonnet-5", false);
+  const mit = bauePlanRequest("Kontext", FENSTER, "claude-sonnet-5", true);
+  const ohne = bauePlanRequest("Kontext", FENSTER, "claude-sonnet-5", false);
 
   await t.test("Denken an: 32000", () => {
     assert.equal(mit.max_tokens, 32000);
@@ -49,7 +51,7 @@ test("mit Denken gibt es mehr Platz, ohne Denken bleibt es beim alten Wert", asy
   await t.test("die Vorgabe ist weiterhin: kein Denken", () => {
     // bauePlanRequest wird an mehreren Stellen gerufen; wer den Parameter
     // nicht setzt, soll den billigen, schnellen Weg bekommen.
-    const standard = bauePlanRequest("Kontext", "2026-08-24");
+    const standard = bauePlanRequest("Kontext", FENSTER);
     assert.equal(standard.max_tokens, 16000);
     assert.deepEqual(standard.thinking, { type: "disabled" });
   });

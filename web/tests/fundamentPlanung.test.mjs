@@ -4,7 +4,7 @@
 // Fynns Trainingsdokument vom 11.11.2026, 11.4 und 4.2 Punkt 4.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { baueWochenKontext } from "../lib/planPruefKontext.ts";
 import { wochenBilanzen } from "../lib/wochenvertrag.ts";
 import { pruefePlan } from "../lib/planSanity.ts";
@@ -190,7 +190,7 @@ test("Levelwechsel traegt die Phase: auf Einsteiger beginnt sie HEUTE, weg davon
   assert.equal(fundamentNachLevelwechsel({ eintrag: wiedereinstieg(vor(10)), alt: "amateur", neu: "elite", setupAm: null, heute: HEUTE }), null);
 });
 
-test("der Auftrag an Neuaufbau und Nachtlauf nennt, was gilt — und nichts, wenn keine Phase laeuft", () => {
+test("der Auftrag an den Neuaufbau nennt, was gilt — und nichts, wenn keine Phase laeuft", () => {
   const s = fundamentSteuerungAus({ eintrag: wiedereinstieg(vor(5)), level: "amateur", setupAm: null, heute: HEUTE });
   const a = fundamentAuftrag(s);
   assert.match(a, /## Fundamentphase — gilt fuer diese Planung/);
@@ -200,14 +200,12 @@ test("der Auftrag an Neuaufbau und Nachtlauf nennt, was gilt — und nichts, wen
   assert.match(a, /kein sessionTyp "hit"/);
   assert.match(fundamentAuftrag(fundamentSteuerungAus({ eintrag: null, level: "einsteiger", setupAm: vor(30), heute: HEUTE })), /Einsteiger-Formen von Anfang an/);
   assert.equal(fundamentAuftrag(fundamentSteuerungAus({ eintrag: null, level: "amateur", setupAm: null, heute: HEUTE })), "");
-  // Verdrahtet in beide Plan-Autoren, aus DERSELBEN Steuerung wie Pruefung und Netz
-  // (baueWochenKontext). Im Neuaufbau mit dem Wochenvertrag am Ende, im Nachtlauf neben
-  // der Wochenbilanz — dessen letztes Wort haben die Vereinbarungen.
+  // Verdrahtet in den Neuaufbau (seit dem 12.11.2026 auch die Wochenplanung — der
+  // Nachtlauf, der es neben seiner Wochenbilanz las, ist weg), aus DERSELBEN Steuerung
+  // wie Pruefung und Netz (baueWochenKontext), mit dem Wochenvertrag am Ende.
   const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   assert.match(lies("../lib/plan.ts"), /\}\) \+ fundamentAuftrag\(wochenKontext\.fundament\);/);
-  const roll = lies("../lib/planRoll.ts");
-  assert.match(roll, /const fundament = fundamentAuftrag\(vorabKontext\.fundament\)\.trim\(\);/);
-  assert.match(roll, /\(wochenbilanz \? `\$\{wochenbilanz\}\\n\\n` : ""\) \+\s*\(fundament \? `\$\{fundament\}\\n\\n` : ""\) \+\s*`Sie muessen sich/);
+  assert.equal(existsSync(new URL("../lib/planRoll.ts", import.meta.url)), false, "der rollende Tageslauf ist zurueck");
 });
 
 test("die Kriterien des Verletzungs-Flags sind EINE Regel fuer Coach und Fundamentphase", () => {

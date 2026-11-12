@@ -418,6 +418,14 @@ test("Garmin-Uhr-Pfad, Charakterisierung", async (t) => {
     const sdk = attrappe();
     globalThis.__garminSitzung = async () => ({ sdk });
     const konto = await testkonto();
+    // Seit dem 12.11.2026 endet das Fenster auch am genau geplanten Teil (lib/planFenster.ts).
+    // Hier reicht der bis zum naechsten Sonntag — der Anker liegt nach Sonntag 18 Uhr,
+    // wie nach der Wochenplanung —, damit an jedem Wochentag die sieben Tage die Grenze sind.
+    const { wochenplanungAb, sonntagDerWoche } = await import("../lib/planFenster.ts");
+    await db
+      .update(athleteProfiles)
+      .set({ planLastRegeneratedAt: wochenplanungAb(shiftIsoDate(sonntagDerWoche(heute), 1)) })
+      .where(eq(athleteProfiles.userId, konto));
     const f = (d) => shiftIsoDate(heute, d);
     const a = await zeile(konto, { date: f(0), title: "Tag0" });
     const b = await zeile(konto, { date: f(1), title: "Tag1 schon oben", watchStatus: "pushed", garminWorkoutId: "1", garminScheduleId: "2" });
@@ -436,6 +444,26 @@ test("Garmin-Uhr-Pfad, Charakterisierung", async (t) => {
     assert.equal((await lies(c.id)).watchStatus, "push_failed");
     assert.equal((await lies(c.id)).watchPushAttempts, 5);
     for (const z of [g, h]) assert.equal((await lies(z.id)).watchStatus, "pending_approval", `${z.title} liegt ausserhalb des Fensters`);
+    await db.delete(users).where(eq(users.id, konto));
+  });
+
+  await t.test("Bulk-Push: die Vorschau-Woche geht nie auf die Uhr, auch innerhalb der sieben Tage", async () => {
+    // Ohne Wochenplanung (kein Anker) ist der Plan genau bis zu DIESEM Sonntag; ab
+    // Montag steht nur die Vorschau, die am Sonntagabend neu geplant wird.
+    const sdk = attrappe();
+    globalThis.__garminSitzung = async () => ({ sdk });
+    const konto = await testkonto();
+    const { sonntagDerWoche } = await import("../lib/planFenster.ts");
+    const sonntag = sonntagDerWoche(heute);
+    const heuteZeile = await zeile(konto, { date: heute, title: "Heute" });
+    const sonntagZeile = sonntag === heute ? null : await zeile(konto, { date: sonntag, title: "Sonntag" });
+    const montag = await zeile(konto, { date: shiftIsoDate(sonntag, 1), title: "Vorschau Montag" });
+    await gw.pushEligibleWorkoutsToWatch(konto);
+    const angelegt = sdk.log.filter((x) => x[0] === "create").map((x) => x[1].name).sort();
+    assert.deepEqual(angelegt, ["Heute", ...(sonntagZeile ? ["Sonntag"] : [])].sort());
+    assert.equal((await lies(heuteZeile.id)).watchStatus, "pushed");
+    if (sonntagZeile) assert.equal((await lies(sonntagZeile.id)).watchStatus, "pushed");
+    assert.equal((await lies(montag.id)).watchStatus, "pending_approval", "die Vorschau liegt auf der Uhr");
     await db.delete(users).where(eq(users.id, konto));
   });
 

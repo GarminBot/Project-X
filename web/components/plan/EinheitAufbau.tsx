@@ -129,7 +129,7 @@ export default function EinheitAufbau({
       <div className="mt-2 max-w-[42rem] space-y-2">
         {coachText}
         {e.grob && e.watchEligible ? (
-          <p className="text-[12px] text-faint">Grobe Vorschau — den genauen Aufbau gibt es, sobald der Tag in die nächsten sieben Tage rückt.</p>
+          <p className="text-[12px] text-faint">Grobe Vorschau — den genauen Aufbau gibt es mit der Wochenplanung am Sonntagabend davor.</p>
         ) : null}
         {fehler ? <p className="text-[12.5px] text-muted">{fehler}</p> : null}
       </div>

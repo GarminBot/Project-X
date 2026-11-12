@@ -79,15 +79,15 @@ export type Befund = {
    */
   stufe: "hinweis" | "warnung" | "fehler";
   /**
-   * Nur bei Check 3: welche feste Vereinbarung verletzt ist. Der Nachtlauf
+   * Nur bei Check 3: welche feste Vereinbarung verletzt ist. Die Planung
    * braucht das, um ein begruendbar fehlendes Paar (Taper, Deload) von einem
    * harten Verstoss zu unterscheiden — am Text liesse sich das nur raten.
    */
   vereinbarung?: VereinbarungsArt;
   /**
    * Nur bei den Wochen-Befunden (lib/wochenvertrag.ts): der Montag der Woche und
-   * die Tage, an denen ein Eintrag den Befund beheben koennte. Nachtlauf und
-   * Neuaufbau entscheiden daran, ob ein zweiter Versuch ihn loesen kann — am
+   * die Tage, an denen ein Eintrag den Befund beheben koennte. Der Neuaufbau
+   * entscheidet daran, ob ein zweiter Versuch ihn loesen kann — am
    * Text liesse sich das nur raten.
    */
   woche?: string;
@@ -96,7 +96,7 @@ export type Befund = {
   wochenregel?: "qualitaet" | "vo2max";
   /**
    * Nur bei R-85 (lib/rennserie.ts): Frische-Hierarchie oder Dirt-Bike-Pause, bei der
-   * Frische dazu der Tag davor mit der harten Off-Bike-Einheit. Der Nachtlauf wertet diese
+   * Frische dazu der Tag davor mit der harten Off-Bike-Einheit. Der Neuaufbau wertet diese
    * Befunde nicht hier, sondern ueber rennserieBefunde mit den Zeilen, die er aendern darf.
    */
   rennserie?: "frische" | "bikepause";
@@ -362,7 +362,7 @@ export type PruefKontext = {
   /**
    * Fuer Check 3 (Doppeltage): die Leistungsklasse des Profils. Waehrend der
    * Fundamentphase rechnen Zyklus und Varianten wie fuer Einsteiger, die
-   * Vereinbarungen nicht: Neuaufbau, Nachtlauf und Edit-Werkzeug pruefen sie mit
+   * Vereinbarungen nicht: Neuaufbau und Edit-Werkzeug pruefen sie mit
    * dem Level des Profils, und /plan muss dasselbe sehen. Fehlt = varianten.level.
    */
   leistungsLevel?: Level;
@@ -784,8 +784,8 @@ const QUALITAETSREIZ = QUALITAET_SESSION_TYPEN;
  *     Sturzrisiko, nicht nur ein Qualitaetsproblem. Das gilt fuer JEDEN Fahrtag (Punkt 2
  *     praezisiert R-42/R-54 allgemein), nicht nur in der Serie;
  *   - Dirt-Bike-Pause: in den 14 Tagen nach dem letzten Serienrennen keine Motos.
- * Art "struktur", Stufe "warnung": wie ein gebrochener Doppeltag loest es im Nachtlauf an
- * den eigenen Tagen den zweiten Versuch aus, macht den Plan aber nicht unvollstaendig.
+ * Art "struktur", Stufe "warnung": wie ein gebrochener Doppeltag loest es im Neuaufbau an
+ * den Zeilen, die er aendern darf, den zweiten Versuch aus, macht den Plan aber nicht unvollstaendig.
  */
 function pruefeRennserie(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   return rennserieBefunde(plan, { sport: ctx.sport, serien: ctx.rennserien, ab: ctx.wochen?.heute ?? "" }).map((b) => ({
@@ -841,8 +841,8 @@ function pruefeFundament(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
 /**
  * Der VEREINBARTE VO2max-Entwicklungsblock (R-83, Wochenregel "vo2max"): eine
  * ausgeplante Woche ohne VO2max-Format mit Dosis ist eine Warnung — eine Abmachung
- * wie die vereinbarte Qualitaetszahl, deshalb mit Zweitversuch im Neuaufbau und im
- * Nachtlauf. Gezaehlt im Wochenvertrag (lib/wochenvertrag.ts vo2maxBefund), hier nur
+ * wie die vereinbarte Qualitaetszahl, deshalb mit Zweitversuch im Neuaufbau.
+ * Gezaehlt im Wochenvertrag (lib/wochenvertrag.ts vo2maxBefund), hier nur
  * gemeldet. Ausnahmen (Deload, Taper, Wettkampf, Krankheit) lassen den Block ruhen.
  */
 function pruefeVo2maxBlock(ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[] {
@@ -955,7 +955,7 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanze
       // Das Minimum urteilt nur ueber eine Woche, die man ganz sieht.
       if (!q.minBeurteilbar) continue;
       // Eine VEREINBARTE Zahl ist eine Abmachung: ihr Fehlen ist eine Warnung, die der
-      // Neuaufbau als Verstoss zaehlt und der Nachtlauf nachbessert (lib/wochenvertrag.ts).
+      // Neuaufbau als Verstoss zaehlt und mit einem zweiten Versuch nachbessert (lib/wochenvertrag.ts).
       const vereinbart = qualitaetBefund(b);
       if (vereinbart) {
         befunde.push({
@@ -1032,9 +1032,9 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanze
  * reduziert, die Einheit bleibt (die Ausnahmen rechnet lib/planPruefKontext.ts).
  *
  * KALENDERWOCHE, EINE ZAEHLUNG. Das war ein "Hinweis" ueber die ersten sieben
- * Plantage, im Neuaufbau nie aufgerufen und im Nachtlauf-Filter nie durchgelassen:
+ * Plantage, im Neuaufbau nie aufgerufen und im damaligen Nachtlauf-Filter nie durchgelassen:
  * bei Fynn fehlte Kraft in drei von fuenf Wochen, und keine Stelle merkte es. Die
- * Zaehlung steht jetzt in lib/wochenvertrag.ts; Neuaufbau und Nachtlauf lesen
+ * Zaehlung steht jetzt in lib/wochenvertrag.ts; Neuaufbau und Netz lesen
  * dieselbe Antwort, und ein Befund ist "warnung", sobald die Woche ausgeplant ist.
  */
 function pruefeKraft(plan: PruefbarerTag[], ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[] {

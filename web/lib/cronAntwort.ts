@@ -38,8 +38,9 @@
 // (Vercel bei maxDuration), gibt es KEINE Zeile — und "nie gelaufen" sieht
 // dann genauso aus wie "noch nie deployt". Genau das war der Zustand: von vier
 // Routen hatte nur activity-check je eine Zeile, obwohl plan-review
-// nachweislich arbeitet (am 25.08. wurden 25 Plaene gerollt, und "plan-roll"
-// wird ausschliesslich dort beansprucht).
+// nachweislich arbeitete (am 25.08. wurden 25 Plaene gerollt, und "plan-roll"
+// wurde ausschliesslich dort beansprucht — das Rollen gibt es seit dem 12.11.2026
+// nicht mehr).
 //
 // Deshalb wird die Zeile jetzt schon beim START geschrieben. Danach gibt es
 // drei unterscheidbare Zustaende statt zwei:

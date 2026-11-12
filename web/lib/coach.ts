@@ -689,7 +689,7 @@ export const MEMORY_VOLL_OPTS = {
 };
 
 /**
- * Gedaechtnis fuer die PLANUNG (compact: false — Neuaufbau, Nachtlauf).
+ * Gedaechtnis fuer die PLANUNG (compact: false — Neuaufbau und Wochenplanung).
  *
  * Bis zum 26.10.2026 ging hier jeder Eintrag ungekuerzt hinein. Bei den
  * heutigen Konten (hoechstens 46 Eintraege, 14'000 Zeichen) ist das richtig —
@@ -1286,7 +1286,7 @@ export type KalenderFuerKontext = {
  *
  * `pruefePlan` (lib/planSanity.ts) haelt den erzeugten Plan gegen die reale
  * Trainingshistorie. Aufgerufen wurde es an genau zwei Stellen: auf /plan und
- * in der rollenden Tagesplanung. Der Athletenkontext enthielt davon NICHTS —
+ * in der (bis zum 12.11.2026) rollenden Tagesplanung. Der Athletenkontext enthielt davon NICHTS —
  * der Coach sah nur die Mehrsport-Befunde.
  *
  * Damit fand die Pruefung den gemeldeten Kernfehler ("Trainingspaces, die
@@ -1352,7 +1352,7 @@ export function planBefundeFluechtig(
   let bilanzen: ReturnType<typeof wochenBilanzenFuer>;
   let pruef: ReturnType<typeof baueWochenKontext>;
   try {
-    // EIN Pruef-Kontext fuer Chat, Seite und Nachtlauf (lib/planPruefKontext.ts).
+    // EIN Pruef-Kontext fuer Chat, Seite, Neuaufbau und Netz (lib/planPruefKontext.ts).
     // Der Chat laedt keine vergangenen Planzeilen; die erledigte Kraft kommt aus
     // den Aktivitaeten, damit eine Einheit vom Dienstag am Donnerstag nicht fehlt.
     pruef = baueWochenKontext({
@@ -1511,8 +1511,8 @@ export function geplanteNachrichtenBlock(
   //
   // Der Unterschied entscheidet ueber wahr und falsch: "keine eingeplant" ist
   // eine Aussage, und wer die Liste nicht geladen hat, kann sie nicht treffen.
-  // Vier Kontext-Aufrufer geben `geplant` bewusst nicht mit (Essensfoto,
-  // Plan-Erstellung, plan-roll, Naehrwertziele) — sie bekaemen sonst einen
+  // Drei Kontext-Aufrufer geben `geplant` bewusst nicht mit (Essensfoto,
+  // Plan-Erstellung, Naehrwertziele) — sie bekaemen sonst einen
   // Satz untergeschoben, den sie nicht wissen koennen. Eine LEERE Liste ist
   // dagegen etwas anderes: da hat jemand nachgesehen, und dann gehoert das
   // Ergebnis auch hin.
@@ -2139,7 +2139,8 @@ export function buildAthleteContext(params: {
    * Ohne sie liest der Block "Gemeinsame Einheiten" die Termine nur von den
    * Plantagen ab — und die kennen einen Tag erst, wenn er eine Planzeile hat.
    * Genau der Tag, den die Planung neu fuellen soll, hat noch keine: die
-   * Neuplanung und der rollende Tag planten so an der Verabredung vorbei.
+   * Neuplanung und der (bis zum 12.11.2026) rollende Tag planten so an der
+   * Verabredung vorbei.
    */
   gemeinsameTermine?: GemeinsamerTermin[];
   /**
@@ -2418,32 +2419,25 @@ export function buildAthleteContext(params: {
     (p as PlanDay & { gemeinsam?: GemeinsamerTermin[] }).gemeinsam ?? [];
   const planZeile = (p: PlanDay, kurz: boolean) =>
     planZeileText({ ...p, wettkaempfe: wkListe(p), gemeinsam: gemListe(p) }, kurz);
-  // ── AB WANN GEKUERZT WIRD ────────────────────────────────────────────────
+  // ── DER GENAUE TEIL GEHT VOLLSTAENDIG MIT ────────────────────────────────
   //
-  // Hier stand 2: ab dem DRITTEN Tag fiel das detail weg. Die Begruendung war
-  // "der Athlet fragt praktisch immer nach heute/morgen" — das deckt sich
-  // nicht mit dem, was er meldet. Fragt er nach Freitag (Tag 4), sah der Coach
-  // nur "Longrun" ohne Dauer, Zonen oder Struktur und musste den Rest aus dem
-  // Gespraechsverlauf ergaenzen, wo eine alte Fassung stehen kann.
+  // Hier stand frueher 2: ab dem DRITTEN Tag fiel das detail weg. Die
+  // Begruendung war "der Athlet fragt praktisch immer nach heute/morgen" — das
+  // deckt sich nicht mit dem, was er meldet. Fragt er nach Freitag (Tag 4), sah
+  // der Coach nur "Longrun" ohne Dauer, Zonen oder Struktur und musste den Rest
+  // aus dem Gespraechsverlauf ergaenzen, wo eine alte Fassung stehen kann.
   //
-  // Jetzt gehen alle sieben Tage der ersten Woche vollstaendig mit; gekuerzt
-  // wird erst ab Tag 8 (die zweite Woche ist ohnehin nur eine grobe Vorschau).
-  // Gemessen an drei echten Konten kostet das rund 350 Zeichen.
-  //
-  // Nach TAGEN zaehlen, nicht nach Array-Position: mit zwei Einheiten am
-  // Montag waere sonst schon der Dienstag gekuerzt, obwohl er der zweite Tag
-  // ist.
-  const AUSFUEHRLICHE_TAGE = 7;
-  const tageInReihenfolge = [...new Set(plan.map((p) => p.date))];
+  // Seither geht der ganze genaue Teil vollstaendig mit. Bis zum 12.11.2026 waren
+  // das sieben Tage; seit der Wochenplanung ist es der Rest der laufenden Woche,
+  // am Sonntagabend nach der Planung dazu die naechste (lib/planFenster.ts) —
+  // hoechstens acht Tage. Gekuerzt wird nur die Vorschau-Woche darunter.
   const planText =
     plan.length > 0
-      ? plan
-          .map((p) => planZeile(p, Boolean(compact) && tageInReihenfolge.indexOf(p.date) >= AUSFUEHRLICHE_TAGE))
-          .join("\n")
-      : // Ein Plan des Coachs mit leerer erster Woche (lib/plan.ts, Notfall):
+      ? plan.map((p) => planZeile(p, false)).join("\n")
+      : // Ein Plan des Coachs ohne Zeile im genauen Teil (lib/plan.ts, Notfall):
         // er existiert, reicht aber nicht bis heute — nicht "noch keiner".
         profile.planPhaseLabel
-        ? "Fuer die naechsten 7 Tage ist noch nichts geplant."
+        ? "Bis Sonntag ist noch nichts geplant."
         : "Noch kein Trainingsplan generiert.";
   // ── DIESELBE KURZFORM WIE AB TAG 8 DER ERSTEN WOCHE ──────────────────────
   //
@@ -2458,13 +2452,13 @@ export function buildAthleteContext(params: {
   // Unterm Strich kostet die Umstellung sogar weniger Zeichen.
   const roughPlanText =
     roughPlan && roughPlan.length > 0 ? roughPlan.map((p) => planZeile(p, true)).join("\n") : null;
-  // Saat-Tage in einer sonst geplanten zweiten Woche. Bis zum 24.10.2026 bekam
+  // Saat-Tage in einer sonst geplanten Vorschau-Woche. Bis zum 24.10.2026 bekam
   // der Coach den Platzhalter-Hinweis nur, wenn die GANZE Woche Saat war — der
-  // Normalfall war aber die gemischte Woche (lib/planRollTage.ts, Kopf), und
-  // dort nannte er "Schwelleneinheit" aus dem Standard-Rhythmus wie seine
-  // eigene Planung, waehrend /plan dieselbe Einheit als "Standard-Rhythmus"
-  // markierte. Seither kommt keine Saat mehr in einen Plan des Coachs; was
-  // noch steht, ersetzt der naechtliche Lauf.
+  // Normalfall war aber die gemischte Woche, und dort nannte er
+  // "Schwelleneinheit" aus dem Standard-Rhythmus wie seine eigene Planung,
+  // waehrend /plan dieselbe Einheit als "Standard-Rhythmus" markierte. Seither
+  // kommt keine Saat mehr in einen Plan des Coachs; was noch steht, ersetzt die
+  // naechste Wochenplanung (lib/wochenplanung.ts).
   const platzhalterTage =
     planIsCustom && planRoughIsCustom ? (roughPlan ?? []).filter((p) => p.herkunft === "standard").map((p) => p.date) : [];
   const macroOutlookText =
@@ -3813,11 +3807,11 @@ ${
   // ist der Preis dafuer, dass der Coach ueber den Plan reden kann, ohne zu
   // raten — dieselbe Groessenordnung wie eine einzige Gedaechtniszeile.
   roughPlanText
-    ? `\nWeitere Tage (grob)${
+    ? `\nVorschau-Woche (grob — die Wochenplanung am Sonntagabend davor plant sie genau)${
         planIsCustom && !planRoughIsCustom
           ? " - Platzhalter aus dem Standard-Rhythmus, keine Planung des Coachs. Auf Nachfrage sagen und anbieten, den Plan zu verlaengern."
           : platzhalterTage.length > 0
-            ? ` - an ${platzhalterTage.join(", ")} nur Platzhalter aus dem Standard-Rhythmus, keine Planung des Coachs. Sie werden in den naechsten Naechten durch die eigene Planung ersetzt; auf Nachfrage so sagen.`
+            ? ` - an ${platzhalterTage.join(", ")} nur Platzhalter aus dem Standard-Rhythmus, keine Planung des Coachs. Die naechste Wochenplanung (Sonntagabend) ersetzt sie durch die eigene; auf Nachfrage so sagen.`
             : ""
       }:\n${roughPlanText}`
     : ""

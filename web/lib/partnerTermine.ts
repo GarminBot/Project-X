@@ -328,8 +328,8 @@ export function verschiebeTag(iso: string, tage: number): string {
 /**
  * Lag der Termin schon im Planfenster, als er sich aenderte? Nur dann hat die
  * Aenderung einen Neuaufbau verlangt (planeBeideNeu stoesst genau dann an).
- * Was spaeter ins Fenster hereinrollt, plant der rollende Tag ein — ein
- * Neuaufbau deswegen waere doppelt bezahlt (Review 23.09.2026).
+ * Was spaeter ins Fenster kommt, plant die Wochenplanung ein — ein Neuaufbau
+ * deswegen waere doppelt bezahlt (Review 23.09.2026).
  * `tagDerAenderung` ist der Kalendertag der Aenderung (Zuerich), vom Aufrufer.
  */
 export function galtImPlanfenster(datum: string, tagDerAenderung: string, tage: number): boolean {
@@ -356,7 +356,7 @@ export function traegtTerminSicher(zeile: { title: string; detail?: string | nul
  * Faellt eine Verabredung (Einzeltermin oder Regel) in die naechsten `tage`
  * Tage ab `heute`? Genau dann muss ein Plan neu gerechnet werden — eine
  * Verabredung in fuenf Wochen aendert am heutigen Plan nichts, sie kommt mit
- * dem rollenden Tag dran, wenn der Plan so weit reicht.
+ * der Wochenplanung dran, wenn der Plan so weit reicht.
  */
 export function betrifftPlanfenster(
   v: { datum?: string | null; weekdays?: number[] | null },
@@ -402,7 +402,7 @@ export function istAktiv(t: GemeinsamerTermin): boolean {
 /**
  * Die Tage mit einem ANSTEHENDEN gemeinsamen Termin — fuer den Wochenvertrag
  * (lib/planPruefKontext.ts terminTage): dort ersetzt das Kraft-Netz nichts und legt
- * nichts daneben. Eine Fassung fuer /plan, Chat, Neuaufbau, Nachtlauf und Netz.
+ * nichts daneben. Eine Fassung fuer /plan, Chat, Neuaufbau und Netz.
  */
 export const aktiveTerminTage = (termine: readonly GemeinsamerTermin[]): string[] => [
   ...new Set(termine.filter(istAktiv).map((t) => t.datum)),
@@ -531,7 +531,7 @@ export function renderGemeinsameTermine(
 
 /**
  * Was an einem Tag mit gemeinsamem Termin im Plan stehen MUSS — eine Zeile fuer
- * den Planungsauftrag (Neuaufbau und rollender Tag).
+ * den Planungsauftrag (Neuaufbau und Wochenplanung).
  *
  * Warum neben dem Kontext-Block noch einmal: im echten Neuaufbau (lokal,
  * 23.09.2026, 77 000 Eingabe-Tokens) machte das Modell aus "locker, 60 Min,

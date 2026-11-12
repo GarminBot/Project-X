@@ -88,11 +88,10 @@ test("die Pruefung haengt nicht mehr an der Terminanzahl", () => {
   assert.match(s, /kalenderFreigegeben:\s*\(kalender\?\.freigegeben\s*\?\?\s*0\)\s*>\s*0/);
 });
 
-test("BEIDE Planungspfade bekommen den Kalender", async (t) => {
-  for (const [name, pfad] of [
-    ["vollstaendiger Neuaufbau", "../lib/plan.ts"],
-    ["taeglicher Rolltag", "../lib/planRoll.ts"],
-  ]) {
+test("der Planungspfad bekommt den Kalender", async (t) => {
+  // Bis zum 12.11.2026 zwei Pfade (Neuaufbau und taeglicher Rolltag); seither plant
+  // nur noch der Neuaufbau, auch als Wochenplanung (lib/planFenster.ts).
+  for (const [name, pfad] of [["vollstaendiger Neuaufbau", "../lib/plan.ts"]]) {
     await t.test(name, () => {
       // Nicht ueber eine Block-Extraktion: der Aufruf enthaelt selbst geschweifte
       // Klammern (das catch), und jede Suche nach dem Objektende trifft sie.
@@ -108,7 +107,7 @@ test("BEIDE Planungspfade bekommen den Kalender", async (t) => {
     // Ab dem AUFRUF suchen, nicht ab dem ersten Vorkommen: das erste ist die
     // Import-Zeile, und dahinter steht naturgemaess kein catch. Genau daran ist
     // die erste Fassung dieses Tests gescheitert — an sich selbst, nicht am Code.
-    for (const pfad of ["../lib/plan.ts", "../lib/planRoll.ts"]) {
+    for (const pfad of ["../lib/plan.ts"]) {
       const s = ohneKommentare(lies(pfad));
       const i = s.indexOf("kalender: await ladeKalenderFuerKontext");
       assert.ok(i > 0, `${pfad}: kein Kalender-Aufruf`);

@@ -3,19 +3,34 @@
 // Bis hierher wurde ein Trainingsplan AUSSCHLIESSLICH dann neu erstellt, wenn
 // der Athlet selbst etwas auslöste: Profil speichern, den Button auf /plan
 // drücken, oder der Coach rief im Gespräch update_training_plan. Passierte
-// nichts davon, blieb derselbe 14-Tage-Plan unverändert stehen, lief still aus
+// nichts davon, blieb derselbe Plan unverändert stehen, lief still aus
 // und fiel unbemerkt auf den generierten Formelplan zurück — während /plan
 // weiterhin "Eigener Phasenplan" behauptete. Diese Route schliesst genau diese
 // Lücke: sie prüft periodisch, ob eine Neuplanung fällig ist (planRefreshNeed
 // in lib/plan.ts) und führt sie durch.
 //
-// WICHTIG — warum hier direkt und nicht über deferPlanRegeneration: eine
-// Neuplanung ist EIN Sonnet-Aufruf mit bis zu 16000 Output-Tokens und braucht
-// gut und gerne 30 Sekunden. Über den Hintergrund-Umweg (Next.js after())
-// teilte sie sich das Zeitbudget mit der auslösenden Anfrage und wurde
-// regelmässig mitten drin von Vercel abgeschnitten, ohne Fehler zu
-// hinterlassen (siehe CLAUDE.md, zwanzigste Session). Als eigene Cron-
-// Invocation hat sie die vollen 60 Sekunden für sich allein.
+// ── SEIT DEM 12.11.2026 IN KALENDERWOCHEN ───────────────────────────────────
+//
+// Bis dahin rollte dieser Lauf jede Nacht jeden Plan um einen Tag weiter
+// (lib/planRoll.ts): einen Tag anhaengen, einen ausbauen. Fuer die Woche als
+// Ganzes war dabei niemand zustaendig, und das Rollen kostete gut ein Viertel
+// aller Modellkosten. Seither plant die Wochenplanung in der Nacht auf Montag die
+// kommende Woche genau und die Woche danach als Vorschau (lib/planFenster.ts,
+// lib/wochenplanung.ts, eigener Takt /api/cron/wochenplanung). Dieser Lauf macht
+// je Athlet genau eines (planLaufAktion):
+//   - die Wochenplanung anstossen, wenn sie faellig ist und ihr Takt noch nicht
+//     dran war (zweiter Weg, falls der Takt ausfaellt);
+//   - sonst einen Neuaufbau aus einem Ereignis (planRefreshNeed), hoechstens
+//     MAX_REGENERATIONS_PER_RUN je Lauf;
+//   - sonst das Kraft-Netz (lib/wochenvertragNetz.ts), ohne Modell, einmal am Tag.
+// Vorher pflegt er die Fundamentphase (lib/fundamentPflege.ts).
+//
+// WICHTIG — warum der Neuaufbau hier direkt laeuft und nicht über
+// deferPlanRegeneration: eine Neuplanung braucht gut und gerne 30 Sekunden. Über
+// den Hintergrund-Umweg (Next.js after()) teilte sie sich das Zeitbudget mit der
+// auslösenden Anfrage und wurde regelmässig mitten drin von Vercel abgeschnitten,
+// ohne Fehler zu hinterlassen (siehe CLAUDE.md, zwanzigste Session). Als eigene
+// Cron-Invocation hat sie das volle Budget für sich allein.
 //
 // Sicherheit: identisch zu den anderen Cron-Routen (Bearer-Token oder
 // ?secret=, siehe lib/cronAuth.ts); der Pfad ist über "/api/cron/" in
@@ -28,9 +43,10 @@ import { meldeLaufLage } from "@/lib/opsAlarm";
 import { loadOverloadVerdict } from "@/lib/overload";
 import { ladePlanSicht, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
 import { mitSpur } from "@/lib/llm/kontext";
-import { rollePlanWeiter } from "@/lib/planRoll";
 import { pflegeFundament } from "@/lib/fundamentPflege";
-import { entscheideLaufAktion, nachNeuaufbauRollen } from "@/lib/planRollTage";
+import { planLaufAktion, wochenplanungFaellig } from "@/lib/planFenster";
+import { wochenplanungAnstossen } from "@/lib/wochenplanung";
+import { ergaenzeKraftNetz } from "@/lib/wochenvertragNetz";
 import {
   claimNotification,
   confirmNotification,
@@ -53,52 +69,18 @@ export const runtime = "nodejs";
 // im selben Prozess, also gilt derselbe Deckel. Auf Hobby bricht ein Build mit
 // diesem Wert ab (siehe dort), das ist beabsichtigt.
 export const maxDuration = 800;
-// 300 statt 60 (30.08.2026) — dieselbe Fluid-compute-Entdeckung wie in
-// app/api/coach/route.ts und jetzt auch app/api/internal/plan-regenerate:
-// bei 60 blieben dem vollstaendigen Neuaufbau nach Vorlauf und Reserve nur
-// ~47 s Frist, und GLMs Latenz-Schwanz riss durch — in Produktion scheiterte
-// der Neuaufbau tagelang bei allen vier Athleten, waehrend nur der rollende
-// Tag die Plaene trug. Die Frist des Neuaufbaus leitet sich aus maxDuration
-// ab (Zeile ~215) und waechst automatisch mit; das Roll-Budget bleibt eigene
-// Schranke (ROLL_BUDGET_MS).
 
-// GENAU EINE Neuplanung pro Aufruf.
-//
-// Vorher standen hier zwei — eine Fehlrechnung: eine einzelne Neuplanung
-// belegt fast das gesamte 60-Sekunden-Budget (der Modellaufruf allein hat live
-// 58,3 Sekunden gebraucht, bevor Vercel die Function abgeschossen hat). Zwei
-// nacheinander konnten nie passen; die zweite wäre garantiert mitten im
-// Modellaufruf abgeschnitten worden — ohne Fehlermeldung, weil ein harter
-// Vercel-Timeout kein try/catch auslöst. Der Rest kommt beim nächsten Tick
-// dran (älteste zuerst, siehe getUserIdsForPlanReview).
-//
-// WIE OFT DER NAECHSTE TICK KOMMT: dreimal taeglich, ueber die Pfade
-// plan-review, -2 und -3 in vercel.json (03:30 / 11:30 / 19:30 UTC). Hier
-// stand frueher "alle 4 Stunden" — das bezog sich auf einen GitHub-Actions-
-// Zeitplan, den es in diesem Repo nachweislich nie gab (kein .github/
-// Verzeichnis, weder auf der Platte noch in der Historie). Tatsaechlich lief
-// dieser Cron bis zum 19.08.2026 EINMAL taeglich, und damit wurde ein
-// Rueckstand an Neuaufbauten mit einem Athleten pro TAG abgetragen.
-//
-// ZWEI SEIT DEM 31.10.2026. Die Rechnung oben stammt aus der Zeit von
-// maxDuration 60; seit 800 s (Pro) passen zwei Neuaufbauten (gemessen p50
-// 31 s, p90 61 s) mit Reserve hinein. Vor dem Flyer am Chlauslauf heisst das:
-// ein Rueckstand neuer Konten wird doppelt so schnell abgetragen.
+// ZWEI Neuaufbauten je Aufruf (seit dem 31.10.2026; davor einer, aus der Zeit von
+// maxDuration 60). Gemessen p50 31 s, p90 61 s je Neuaufbau — zwei passen mit
+// Reserve in 800 s. Die Wochenplanung zaehlt hier nicht mit: sie laeuft in einer
+// eigenen Invocation je Athlet. Der Rest kommt beim naechsten Tick dran (aelteste
+// zuerst, siehe getUserIdsForPlanReview).
 const MAX_REGENERATIONS_PER_RUN = 2;
-// Zeitschranke fuer den GANZEN Lauf. Ein Rollvorgang ist ein kleiner Aufruf
-// (~650 Output-Tokens im Regelbetrieb; beim Aufholen bis zu drei Tage mehr,
-// lib/planRollTage.ts), mehrere passen also in eine Invocation — aber nicht
-// beliebig viele. Wer nicht mehr drankommt, ist beim naechsten Tick vorn
-// (aelteste zuerst, siehe getUserIdsForPlanReview).
-//
-// 480 s seit dem 31.10.2026 (vorher 45 s, aus der Zeit von maxDuration 60).
-// Gemessen: ~2 s Vorpruefung je Athlet ohne Rollen, Rollen im Mittel 12.8 s,
-// p90 24 s. Mit 45 s kam ab etwa 20 Konten kein Lauf mehr ans Ende der Liste
-// — und dort stehen neue Konten, weil ihr Erstplan den Versuchs-Stempel auf
-// "jetzt" setzt: ihr 14-Tage-Plan waere nie verlaengert worden. 480 s tragen
-// bei drei Laeufen am Tag rund hundert Konten; die Reserve bis 800 s deckt
-// den letzten Athleten samt einem Neuaufbau.
-const ROLL_BUDGET_MS = 480_000;
+// Zeitschranke fuer den GANZEN Lauf. Gemessen ~2 s Vorpruefung je Athlet; 480 s
+// tragen bei drei Laeufen am Tag rund hundert Konten, die Reserve bis 800 s deckt
+// den letzten Athleten samt einem Neuaufbau. Wer nicht mehr drankommt, ist beim
+// naechsten Tick vorn.
+const LAUF_BUDGET_MS = 480_000;
 
 export async function GET(req: Request) {
   if (!isAuthorizedCronCall(req)) {
@@ -119,20 +101,15 @@ async function lauf() {
   // ── VERSUCHE, NICHT ERFOLGE ──────────────────────────────────────────────
   //
   // MAX_REGENERATIONS_PER_RUN begrenzt, wie viele vollstaendige Neuaufbauten
-  // in EINE Invocation passen — zwei passen nicht in 60 Sekunden, das steht
-  // oben ausdruecklich. Gezaehlt wurde aber regenerated.length, und dort landet
-  // nur, was GELUNGEN ist. Ein gescheiterter Neuaufbau liess damit einen
-  // zweiten zu: der erste ist bezahlt, der zweite laeuft in den harten
+  // in EINE Invocation passen. Gezaehlt wurde frueher regenerated.length, und
+  // dort landet nur, was GELUNGEN ist: ein gescheiterter Neuaufbau liess damit
+  // einen weiteren zu — der erste ist bezahlt, der naechste laeuft in den harten
   // Vercel-Abbruch, und der umgeht jedes catch und finally.
-  //
-  // Der Fehlschlag ist genau der Fall, in dem der erste Aufruf lange gelaufen
-  // ist — die Schranke muss also gerade dann greifen.
   let neuaufbauVersuche = 0;
-  const gerollt: string[] = [];
-  // Angestossene Batch-Neuaufbaeue: KEIN Fehler und kein Erfolg, sondern der
-  // Normalfall dieses Wegs — der Plan entsteht im Hintergrund und wird beim
-  // naechsten proaktiven Lauf abgeholt.
+  // Angestossen: die Wochenplanung (eigene Invocation) und Batch-Neuaufbauten
+  // (der Plan entsteht im Hintergrund). Kein Fehler und kein Erfolg.
   const angestossen: string[] = [];
+  const netz: string[] = [];
   const skipped: string[] = [];
   const errors: string[] = [];
   // Zaehlt Athleten, bei denen dieser Durchgang scheiterte — Grundlage fuer
@@ -141,79 +118,31 @@ async function lauf() {
   let checked = 0;
 
   for (const userId of userIds) {
-    // Die Zeitschranke gilt fuer den ganzen Lauf, die Rebuild-Schranke nur
-    // fuer den vollstaendigen Neuaufbau: das Rollen soll ausdruecklich fuer
-    // ALLE Athleten in DIESEM Durchgang laufen, denn daran haengt der Cache.
-    // Der erste schreibt das Referenzdokument (77 % des Inputs), alle
-    // weiteren lesen es. Einen Athleten auf den naechsten Tick zu vertagen
-    // wuerde ihn den vollen Preis zahlen lassen.
-    if (Date.now() - startedAt > ROLL_BUDGET_MS) break;
+    if (Date.now() - startedAt > LAUF_BUDGET_MS) break;
 
     // ── ZEITBUDGET UND SPUR PRO ATHLET ───────────────────────────────────
     //
-    // Ohne das war diese Route der einzige Modell-Aufrufer ohne Spur. Die
-    // Frist eines Aufrufs kommt aus fristMs(), und fristMs liest sie aus der
-    // Spur — ohne Spur galt die feste Frist von 35 s. Zwei Aufrufe zu je 35 s
-    // passen aber nicht in eine Invocation mit maxDuration 60: der zweite
-    // waere von Vercel HART abgeschnitten worden. Ein harter Abbruch umgeht
-    // jedes catch und jedes finally — es gaebe keine Antwort, keinen
-    // errors-Eintrag und keine Logzeile, waehrend die Tagesreservierung des
-    // Rollens reserviert bliebe, obwohl nichts geschrieben wurde. Genau die
-    // Fehlerklasse, an der die Plan-Erstellung dreimal gestorben ist.
+    // Die Frist eines Modellaufrufs kommt aus fristMs(), und fristMs liest sie
+    // aus der Spur — ohne Spur galt die feste Frist von 35 s.
     //
-    // budget: 4 — nachgezaehlt, nicht geschaetzt: der Roll-Lauf macht hoechstens zwei
-    // Modellaufrufe (Erstversuch und Nachbesserung), der vollstaendige Neuaufbau
-    // ebenfalls (Vorschlag und, bei einem Verstoss gegen Vereinbarung oder
-    // Wochenvertrag, ein Zweitversuch). Seit dem 11.11.2026 rollt derselbe Durchgang
-    // nach einem GESCHEITERTEN Neuaufbau weiter (nachNeuaufbauRollen): im
-    // ungünstigsten Fall also zwei plus zwei. Mit 2 waere dieser Weg in jeder Nacht
-    // als ueberzogen gezaehlt worden. ergaenzeFixenTermin, pruefePlan und das
-    // Kraft-Netz rufen kein Modell.
+    // budget: 2 — nachgezaehlt: der Neuaufbau macht hoechstens zwei Modellaufrufe
+    // (Vorschlag und, bei einem Verstoss gegen Vereinbarung oder Wochenvertrag,
+    // ein Zweitversuch). Die Wochenplanung laeuft in einer eigenen Invocation,
+    // die Fundamentpflege und das Kraft-Netz rufen kein Modell.
     //
     // Der Schleifenkoerper steht in einem Callback — dort gibt es kein
     // "continue", deshalb sind die Abbrueche unten Rueckgaben.
     await mitSpur(
-      { quelle: "cron", userId, budget: 4, budgetMs: startedAt + maxDuration * 1000 - Date.now() },
+      { quelle: "cron", userId, budget: 2, budgetMs: startedAt + maxDuration * 1000 - Date.now() },
       async () => {
-    let frueheRollReservierung = false;
     try {
-      // ZUERST zaehlen, nicht erst nach den teuren Abfragen.
-      //
-      // checked ist der Nenner der Totalausfall-Meldung: meldeLaufLage
-      // unterdrueckt sie bei checked < 2 (lib/opsAlarm.ts). Stand die Zaehlung
-      // hinter den sechs Abfragen, senkte JEDER billig uebersprungene Athlet
-      // den Nenner mit. Bei vier Konten reichte es dann, dass drei
-      // uebersprungen werden und der vierte scheitert: 1 von 1 gescheitert ist
-      // ein Totalausfall, wird aber nicht gemeldet.
-      //
-      // "Angesehen" ist die richtige Bedeutung fuer diesen Zaehler — ob dabei
-      // etwas zu tun war, sagt schon skipped.
+      // ZUERST zaehlen, nicht erst nach den teuren Abfragen: checked ist der
+      // Nenner der Totalausfall-Meldung (meldeLaufLage unterdrueckt sie bei
+      // checked < 2). Stand die Zaehlung hinter den Abfragen, senkte jeder
+      // billig uebersprungene Athlet den Nenner mit.
       checked++;
 
-      // ── ERST DIE BILLIGE ABSAGE, DANN DER TEURE VORLAUF ──────────────────
-      //
-      // Darunter folgen sechs Datenbankabfragen (Profil, aktiver Plan,
-      // Ueberlastung, 60 Aktivitaeten, Soll-Ist, Wettkaempfe), nur damit
-      // planRefreshNeed entscheiden kann. Sie sind noetig, solange ein
-      // Neuaufbau noch moeglich ist.
-      //
-      // Ist der EINE Neuaufbau-Platz dieses Laufs aber schon vergeben, kann
-      // dieser Athlet nur noch gerollt werden — und ob das heute schon
-      // passiert ist, steht in einer einzigen Zeile. Bisher wurde sie erst
-      // NACH dem ganzen Vorlauf gelesen: die beiden zusaetzlichen Tagesticks
-      // (-2, -3) zahlten den Vorlauf fuer jeden bereits gerollten Athleten
-      // vollstaendig, um ihn danach zu verwerfen. Bei drei Ticks und vier
-      // Konten sind das rund 48 verworfene Abfragen taeglich.
-      const nurRollen = neuaufbauVersuche >= MAX_REGENERATIONS_PER_RUN;
-      // Die Reservierung wird hier schon geholt, nicht nur gelesen: ein
-      // getrenntes Lesen waere ein zweites Rennen zwischen Pruefung und
-      // Reservierung. Sie wird weiter unten verwendet.
-      frueheRollReservierung = nurRollen ? await claimNotification(userId, "plan-roll", todayIsoZurich()) : false;
-      if (nurRollen && !frueheRollReservierung) {
-        skipped.push(`${userId}: heute bereits gerollt`);
-        return;
-      }
-
+      const heute = todayIsoZurich();
       const profile = await getAthleteProfile(userId);
       const sicht = await ladePlanSicht(userId, profile);
       const { customCoverageUntil } = sicht;
@@ -222,12 +151,11 @@ async function lauf() {
       const einheitenProWoche = sicht.plan.filter((p) => p.sessionTyp !== "ruhe" && !/ruhetag/i.test(p.title)).length;
       // Überlastung ist ein eigenständiger Auslöser, unabhängig vom Alter des
       // Plans: erkennt die Prüfung nach Abschnitt 5, dass zurückgeschraubt
-      // werden muss, hilft es nichts, wenn der Plan erst in vier Tagen
-      // turnusmässig erneuert würde.
+      // werden muss, hilft es nichts, wenn der Plan erst am Sonntag neu kommt.
       const overload = await loadOverloadVerdict(
         userId,
         profile.performanceSettings,
-        todayIsoZurich(),
+        heute,
         profile.sourcePriority,
         profile.sex,
       );
@@ -235,7 +163,7 @@ async function lauf() {
       // Ausloeser — der Rest der Woche wird neu verteilt, statt die Einheit
       // ersatzlos verfallen zu lassen.
       const acts = await getActivities(userId, LAST_ZEILEN);
-      const adherence = await getPlanAdherence(userId, acts, todayIsoZurich());
+      const adherence = await getPlanAdherence(userId, acts, heute);
       // Wettkaempfe mit: ein neuer A-Termin oder ein Trainingslager entwertet
       // den ganzen Block, und ohne die Liste bliebe der Ausloeser stumm.
       const races = await getRaces(userId);
@@ -246,12 +174,12 @@ async function lauf() {
       // ── DIE FUNDAMENTPHASE ZUERST (lib/fundamentPflege.ts, R-86) ──────────
       //
       // Beginn, Ende und faelliger Entscheid der Phase entstehen NUR hier — und vor
-      // der Planung, damit Neuaufbau und Nachtlauf schon den neuen Stand sehen. Eine
-      // Aenderung ist planungsrelevant (settingsChangedAt): planRefreshNeed liest das
-      // neu geladene Profil und plant neu. Wirft nie; ausgesetzt ist kein Fehler.
+      // der Planung, damit Neuaufbau und Wochenplanung schon den neuen Stand sehen.
+      // Eine Aenderung ist planungsrelevant (settingsChangedAt): planRefreshNeed liest
+      // das neu geladene Profil und plant neu. Wirft nie; ausgesetzt ist kein Fehler.
       const pflege = await pflegeFundament(userId, {
         profile,
-        heute: todayIsoZurich(),
+        heute,
         belastungsWarnung: overload.level === "reduzieren",
         aktivitaeten: acts,
       });
@@ -260,7 +188,7 @@ async function lauf() {
       const need = planRefreshNeed(
         planProfil,
         customCoverageUntil,
-        todayIsoZurich(),
+        heute,
         overload.level,
         adherence,
         races,
@@ -275,39 +203,35 @@ async function lauf() {
         rennserien,
       );
 
-      // ── NEUAUFBAU ODER ROLLEN — genau eines von beidem ──────────────────
-      //
-      // Bis hierher war das eine Kette aus zwei Frueh-Rueckkehren, und dazwischen
-      // fiel ein Fall durch: "Neuaufbau faellig, aber der Platz ist schon
-      // vergeben". Der Athlet bekam dann WEDER einen Neuaufbau NOCH einen
-      // Rollvorgang — sein Horizont schrumpfte an diesem Tag um einen Tag,
-      // obwohl das Rollen billig und vom Neuaufbau voellig unabhaengig ist.
-      // Bei MAX_REGENERATIONS_PER_RUN = 1 trifft das ab dem zweiten faelligen
-      // Athleten JEDEN Lauf, und die Tagesreservierung des Rollens ist danach
-      // weg: verpasst er den Tag, ist er weg.
-      //
-      // Jetzt entscheidet EINE Funktion, und der Rollvorgang ist der Rest.
       // ── DARF DER NEUAUFBAU UEBERHAUPT LAUFEN? ──────────────────────────
       //
-      // VOR der Platzvergabe gefragt, nicht erst im Neuaufbau (27.10.2026).
-      // Dort kam die Absage zu spaet: der Platz war vergeben, der Versuch
-      // wurde nicht gestempelt, und das Konto stand beim naechsten Lauf
-      // wieder vorn. Ein Konto mit abgelaufener Probezeit belegte so den
-      // Platz in jedem Lauf, alle faelligen dahinter warteten, und jeder
-      // Lauf meldete einen Fehler. Gefragt wird nur, wenn der Platz noch frei
-      // ist — sonst entscheidet die Absage nichts.
+      // VOR der Platzvergabe gefragt, nicht erst im Neuaufbau (27.10.2026). Dort
+      // kam die Absage zu spaet: der Platz war vergeben, der Versuch wurde nicht
+      // gestempelt, und das Konto stand beim naechsten Lauf wieder vorn. Ein Konto
+      // mit abgelaufener Probezeit belegte so den Platz in jedem Lauf. Gefragt
+      // wird nur, wenn der Platz noch frei ist — sonst entscheidet die Absage nichts.
+      const wochenplanung = Boolean(planProfil.planPhaseLabel) && wochenplanungFaellig(new Date(), planProfil.planLastRegeneratedAt).faellig;
       const darfNeu =
-        need.needed && neuaufbauVersuche < MAX_REGENERATIONS_PER_RUN ? await darfProaktiv(userId, "plan") : null;
-      const aktion = entscheideLaufAktion({
+        !wochenplanung && need.needed && neuaufbauVersuche < MAX_REGENERATIONS_PER_RUN ? await darfProaktiv(userId, "plan") : null;
+      const aktion = planLaufAktion({
+        wochenplanungFaellig: wochenplanung,
         neuaufbauFaellig: need.needed,
         neuaufbauErlaubt: darfNeu?.erlaubt ?? true,
         bereitsNeuAufgebaut: neuaufbauVersuche,
         maxProLauf: MAX_REGENERATIONS_PER_RUN,
       });
 
-      // Ein GESCHEITERTER Neuaufbau hat das Fenster nicht ersetzt — dann wird unten
-      // trotzdem gerollt (lib/planRollTage.ts nachNeuaufbauRollen).
-      let trotzdemRollen = false;
+      if (aktion === "wochenplanung") {
+        // Die Wochenplanung ist ein voller Neuaufbau aus demselben Kontext — ein
+        // Ereignis (need) plant sie gleich mit. Laeuft sie schon (der Takt war
+        // schneller), ist das kein Fehler.
+        const a = await wochenplanungAnstossen(userId);
+        if (a.anstoss === "angestossen") angestossen.push(`${userId}: Wochenplanung`);
+        else if (a.anstoss === "ausgesetzt") skipped.push(`${userId}: Wochenplanung ausgesetzt — ${a.nachricht ?? ""}`);
+        else skipped.push(`${userId}: Wochenplanung laeuft schon oder kommt mit dem naechsten Takt`);
+        return;
+      }
+
       if (aktion === "neuaufbau") {
         neuaufbauVersuche++;
         // forcePush bewusst FALSE: hier steht kein Athlet davor, der gerade um
@@ -326,96 +250,50 @@ async function lauf() {
           // Ebenfalls KEIN Fehler: die Absage kam zwischen der Frage oben und
           // dem Aufruf (z.B. die Notbremse griff in der Zwischenzeit).
           skipped.push(`${userId}: Neuaufbau ausgesetzt — ${result.error}`);
+        } else if ("laeuftBereits" in result && result.laeuftBereits) {
+          // Kein Fehler: eine andere Invocation plant gerade (etwa die
+          // Wochenplanung). Was danach geaendert wurde, holt der naechste Lauf nach.
+          skipped.push(`${userId}: ${need.reason} — eine Neuplanung laeuft bereits`);
         } else {
           errors.push(`${userId}: ${result.error}`);
+          gescheitert++;
         }
-        // Kein Rollvorgang nach einem GELUNGENEN oder angestossenen Neuaufbau: er
-        // ersetzt den GESAMTEN Zeitraum ab heute, das Fenster ist voll. Ein
-        // Rollversuch faende nichts zu tun und wuerde nur die Tagesreservierung
-        // verbrennen. GESCHEITERT heisst dagegen nicht ersetzt: dann rollt derselbe
-        // Durchgang weiter — ein Tag mehr auf einem nicht ganz frischen Plan ist
-        // besser als ein Plan, der jede Nacht um einen Tag schrumpft (R-2).
-        trotzdemRollen = nachNeuaufbauRollen({
-          ok: result.ok,
-          batchLaeuft: "batchLaeuft" in result && result.batchLaeuft === true,
-          ausgesetzt: "ausgesetzt" in result && result.ausgesetzt === true,
-          zeitImBudget: Date.now() - startedAt <= ROLL_BUDGET_MS,
-        });
-        if (!trotzdemRollen) return;
+        // Der Neuaufbau hat sein eigenes Kraft-Netz (lib/plan.ts wendePlanAn).
+        return;
       }
 
-      if (trotzdemRollen) {
-        // Der Fehler steht schon in `errors`; gerollt wird unten.
-      } else if (darfNeu && !darfNeu.erlaubt) {
-        // Gerollt wird trotzdem — das Rollen fragt selbst und setzt bei
-        // derselben Absage ebenso still aus.
+      if (darfNeu && !darfNeu.erlaubt) {
         skipped.push(`${userId}: ${need.reason} — Neuaufbau ausgesetzt: ${darfNeu.nachricht}`);
       } else if (need.needed) {
         skipped.push(`${userId}: ${need.reason} — Neuaufbau kommt beim naechsten Lauf dran`);
-        // ABSICHTLICH KEIN continue: gerollt wird trotzdem, siehe oben.
       }
 
-      // ── EINEN TAG WEITERROLLEN ─────────────────────────────────────────
+      // ── DAS KRAFT-NETZ, EINMAL AM TAG, OHNE MODELL ────────────────────────
       //
-      // Bis hierher hiess "kein vollstaendiger Neuaufbau faellig" schlicht
-      // "nichts tun", und der Plan schrumpfte jeden Tag um einen Tag, bis
-      // die turnusmaessige Neuplanung ihn in einem teuren Zug wieder auf 14
-      // Tage brachte. Jetzt waechst er taeglich mit.
-      //
-      // Hoechstens EINMAL pro Tag, und die Schranke ist dieselbe atomare
-      // Reservierung wie bei den ungefragten Nachrichten: der Cron laeuft
-      // dreimal taeglich, und zwei Rollvorgaenge am selben Tag wuerden zwei
-      // Tage anhaengen statt einen. Genau deshalb sind die zwei zusaetzlichen
-      // Laeufe unbedenklich — sie sind Nachholchancen, keine Verdreifachung:
-      // wer schon gerollt ist, faellt hier heraus.
-      // Wurde die Reservierung oben schon geholt (Neuaufbau-Platz vergeben),
-      // gilt sie hier weiter — ein zweiter Aufruf wuerde sie sich selbst
-      // wegnehmen und den Athleten faelschlich als "heute bereits gerollt"
-      // ueberspringen.
-      if (!frueheRollReservierung && !(await claimNotification(userId, "plan-roll", todayIsoZurich()))) {
-        skipped.push(`${userId}: heute bereits gerollt`);
-        return;
-      }
-      const roll = await rollePlanWeiter(userId);
-      if (roll.ok) {
-        await confirmNotification(userId, "plan-roll", todayIsoZurich());
-        gerollt.push(`${userId}: +${roll.angehaengt.join(",") || "–"} / ausgebaut ${roll.ausgebaut.join(",") || "–"}`);
-        // Fixtermine, die der Roll-Lauf nachtragen musste, gehoeren in die
-        // Antwort — sonst faellt erst dem Athleten auf, dass sein
-        // Vereinstraining gefehlt hat.
-        for (const h of roll.hinweise) skipped.push(`${userId}: ${h}`);
-      } else {
-        // Reservierung zurueckgeben, damit der naechste Tick es erneut
-        // versuchen kann — ein gescheitertes Rollen darf den Tag nicht
-        // verbrennen. "uebersprungen" heisst dagegen: es gab nichts zu tun,
-        // und das aendert sich heute nicht mehr.
-        if (!roll.uebersprungen) await releaseNotification(userId, "plan-roll", todayIsoZurich());
-        // EIN GESCHEITERTER ROLLVORGANG IST EIN FEHLER (24.10.2026). Bis hierher
-        // stand er unter `skipped` und zaehlte als Erfolg — harmlos, solange die
-        // Saat das leere Ende beim naechsten Lesen zudeckte. Seit sie nicht mehr
-        // in einen Plan des Coachs laeuft (lib/plan.ts, Grenze 4), kostet jede
-        // Ausfallnacht einen Tag Horizont. Fallen alle Konten aus (Anbieter weg),
-        // meldet meldeLaufLage das jetzt; ein einzelnes landet in merkeLauf.
-        // Das Kraft-Netz laeuft auch ohne gelungenes Rollen (lib/planRoll.ts) — was es
-        // eingetragen hat, gehoert in die Antwort.
-        for (const h of roll.hinweise ?? []) skipped.push(`${userId}: ${h}`);
-        if (roll.uebersprungen) {
-          skipped.push(`${userId}: ${roll.error}`);
-        } else {
-          errors.push(`${userId}: Rollen gescheitert — ${roll.error}`);
-          gescheitert++;
-        }
+      // Steht in einer ausgeplanten Woche keine Krafteinheit (etwa weil sie im
+      // Chat gestrichen wurde), traegt der Code eine Erhaltungseinheit ein
+      // (lib/wochenvertragNetz.ts) — das letzte Netz, das bis zum 12.11. am Ende
+      // des naechtlichen Rollens hing. Nur mit einem Plan des Coachs (der
+      // Standardplan traegt seine Kraft selbst), nur wenn die Planung laufen darf
+      // (Probezeit, Abo-Pause), und hoechstens einmal am Tag: die Reservierung
+      // ist dieselbe wie bei den ungefragten Nachrichten.
+      if (!planProfil.planPhaseLabel) return;
+      if (!(await darfProaktiv(userId, "plan")).erlaubt) return;
+      if (!(await claimNotification(userId, "plan-netz", heute))) return;
+      try {
+        const hinweise = await ergaenzeKraftNetz(userId, heute);
+        await confirmNotification(userId, "plan-netz", heute);
+        for (const h of hinweise) netz.push(`${userId}: ${h}`);
+      } catch (err) {
+        // Ein Fehler im Netz kostet den Plan nichts; der naechste Lauf versucht es
+        // wieder. Kein Fehlerzaehler: es ist kein Ausfall der Planung.
+        await releaseNotification(userId, "plan-netz", heute).catch(() => {});
+        console.error(`[plan-review] Kraft-Netz fuer ${userId} gescheitert:`, err);
+        skipped.push(`${userId}: Kraft-Netz gescheitert — der naechste Lauf versucht es wieder`);
       }
     } catch (err) {
       errors.push(`${userId}: ${err instanceof Error ? err.message : String(err)}`);
       gescheitert++;
-      // Eine frueh geholte, nie bestaetigte Reservierung zurueckgeben. Sie
-      // verfaellt zwar nach 10 Minuten von selbst, aber die Ticks liegen acht
-      // Stunden auseinander — ohne Freigabe waere der Rollvorgang dieses Tages
-      // an einem Fehler verloren, der mit dem Rollen nichts zu tun hatte.
-      if (frueheRollReservierung) {
-        await releaseNotification(userId, "plan-roll", todayIsoZurich()).catch(() => {});
-      }
     }
       },
     );
@@ -435,5 +313,5 @@ async function lauf() {
     // lib/opsAlarm.ts (meldeLaufLage).
     ok: errors.length === 0,
     candidates: userIds.length,
-    checked, regenerated, angestossen, gerollt, skipped, errors };
+    checked, regenerated, angestossen, netz, skipped, errors };
 }

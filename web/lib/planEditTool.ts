@@ -756,7 +756,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
  * (Fahrtag direkt nach einer harten Off-Bike-Einheit) oder die Bike-Pause nach einer
  * Serie? Geprueft werden die beruehrten Tage samt Vor- und Folgetag — eine harte
  * Rad-Einheit vor einem bestehenden Fahrtag fiele sonst erst auf /plan auf. Dieselben
- * Befunde wie /plan, Neuaufbau und Nachtlauf (lib/rennserie.ts rennserieBefunde).
+ * Befunde wie /plan und Neuaufbau (lib/rennserie.ts rennserieBefunde).
  */
 async function rennserieVerletzt(userId: string, operations: Operation[]): Promise<string> {
   const beruehrt = new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)));
@@ -788,7 +788,7 @@ async function rennserieVerletzt(userId: string, operations: Operation[]): Promi
  * Das Werkzeug pruefte bisher nur die Vereinbarungen des Skeletts: ein 'clear'
  * oder 'set' auf dem einzigen Krafttag einer Woche blieb unbemerkt, und die
  * Antwort sagte "erledigt" (Audit 10.11.2026, S-3). Dieselbe Bilanz wie /plan
- * und der Nachtlauf (lib/wochenvertragNetz.ts) — der Coach, der den Tag gerade
+ * und das naechtliche Netz (lib/wochenvertragNetz.ts) — der Coach, der den Tag gerade
  * geaendert hat, ist der einzige, der es in DIESER Antwort noch richten kann.
  * Verboten wird nichts. Dynamisch geladen: das Netz laedt dieses Werkzeug selbst.
  */
@@ -944,10 +944,10 @@ async function planAusschnitt(userId: string, operations: Operation[]): Promise<
  * Fehlt an diesem Tag ein fester Termin aus dem Wochenskelett (R-35), trag ihn
  * nach — oder melde, dass kein Slot mehr frei ist.
  *
- * EXPORTIERT seit dem 18.08.2026, weil der rollende Plantag (lib/planRoll.ts)
- * dieselbe Pruefung braucht: er erzeugt einen Tag direkt aus dem Modell, ohne
- * durch normalisierePlan zu laufen. Ohne diesen Aufruf koennte ein gerollter
- * Mittwoch das Vereinstraining schlicht auslassen.
+ * Exportiert seit dem 18.08.2026: bis zum 12.11. brauchte der rollende Plantag
+ * dieselbe Pruefung, weil er einen Tag direkt aus dem Modell schrieb, ohne durch
+ * normalisierePlan zu laufen. Heute ruft sie das Edit-Werkzeug; ein Neuaufbau
+ * laeuft immer durch die Normalisierung.
  */
 export async function ergaenzeFixenTermin(
   userId: string,
@@ -1002,7 +1002,7 @@ export async function ergaenzeFixenTermin(
     : `${date}: "${fehlt.titel}" als fester Termin ergänzt (${slotLabel(frei)}) — er stand in deinem Wochenplan.`;
 }
 
-/** Exportiert fuer den rollenden Tag (lib/planRoll.ts), der beim Ausbauen eines Doppeltags Zeilen ersetzt. */
+/** Exportiert fuer das Kraft-Netz (lib/wochenvertragNetz.ts), das eine lockere Einheit ersetzen kann. */
 export async function bestEffortRemoveFromWatch(
   userId: string,
   workout: { id: string; garminWorkoutId: string | null; garminScheduleId: string | null },

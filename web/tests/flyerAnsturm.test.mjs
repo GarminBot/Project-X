@@ -200,14 +200,15 @@ test("Strava: Rueckweg und Start sagen 'voll' mit Ausweg; Trennen und Loeschen z
 test("Planlauf: das Zeitbudget traegt viele Konten und laesst dem letzten samt Neuaufbau Luft bis maxDuration", () => {
   const src = quelle("app/api/cron/plan-review/route.ts");
   const max = Number(src.match(/export const maxDuration = (\d+);/)?.[1]);
-  const budget = Number(src.match(/const ROLL_BUDGET_MS = ([\d_]+);/)?.[1].replaceAll("_", ""));
+  // LAUF_BUDGET_MS seit dem 12.11.2026 (vorher ROLL_BUDGET_MS, als der Lauf noch rollte).
+  const budget = Number(src.match(/const LAUF_BUDGET_MS = ([\d_]+);/)?.[1].replaceAll("_", ""));
   const neuaufbauten = Number(src.match(/const MAX_REGENERATIONS_PER_RUN = (\d+);/)?.[1]);
   assert.ok(max >= 800, `maxDuration ${max}`);
-  // Gemessen 31.10.: ~2 s Vorpruefung je Konto, Rollen im Mittel 12.8 s. 45 s
-  // trugen rund 20 Konten — neue stehen hinten und waeren nie drangekommen.
+  // Gemessen 31.10.: ~2 s Vorpruefung je Konto. 45 s trugen rund 20 Konten — neue
+  // stehen hinten und waeren nie drangekommen.
   assert.ok(budget >= 300_000, `Zeitbudget ${budget} ms traegt keine hundert Konten`);
-  // Reserve fuer den letzten Athleten: Rollen (p90 24 s) plus ein Neuaufbau
-  // mit zweitem Versuch (p90 61 s, Schreibreserve 90 s).
+  // Reserve fuer den letzten Athleten: ein Neuaufbau mit zweitem Versuch (p90 61 s,
+  // Schreibreserve 90 s).
   assert.ok(max * 1000 - budget >= 300_000, `nur ${(max * 1000 - budget) / 1000} s Reserve bis maxDuration`);
   assert.ok(neuaufbauten >= 1 && neuaufbauten <= 3, `${neuaufbauten} Neuaufbauten je Lauf`);
 });

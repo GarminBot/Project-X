@@ -18,6 +18,7 @@ import { ladeEngineSettings } from "@/lib/engines/settings";
 import { routeFuerAthlet } from "@/lib/llm/modellWahl";
 import { ladePlanSicht, getPlanAdherence } from "@/lib/plan";
 import { bauePlanRequest } from "@/lib/phasePlan";
+import { planFenster } from "@/lib/planFenster";
 import {
   getActivities,
   getAthleteProfile,
@@ -141,10 +142,11 @@ export async function GET(req: Request) {
     planCoverageUntil: ext.customCoverageUntil, currentPhase: ext.currentPhase, adherence,
     compact: false, mealsToday, engineSettings: cfg,
   });
-  // todayIsoZurich statt der Serverzeit: zwischen 00:00 und 02:00 stuende
-  // sonst das Vortagsdatum im Prompt. Fuer die gemessenen Zeichenlaengen
-  // ist das folgenlos, aber ein falsches Datum gehoert in keinen Prompt.
-  const planReq = bauePlanRequest(planKontext, todayIsoZurich());
+  // Das Fenster eines Neuaufbaus von jetzt (lib/planFenster.ts) — Zuercher Tage,
+  // nie die Serverzeit: zwischen 00:00 und 02:00 stuende sonst das Vortagsdatum
+  // im Prompt. Fuer die gemessenen Zeichenlaengen ist das folgenlos, aber ein
+  // falsches Datum gehoert in keinen Prompt.
+  const planReq = bauePlanRequest(planKontext, planFenster(new Date()));
   const planSystem = (planReq.system as { text: string }[]).map((b) => b.text);
   // Zwei feste Bloecke werden hier erwartet (Rahmenwerk, Auftrag) und heute
   // auch immer geliefert. Trotzdem abgesichert: eine Messseite darf nicht
@@ -195,7 +197,7 @@ export async function GET(req: Request) {
     // mit compact=false (voller Athletenkontext plus Trainingsrealitaet und
     // Vollstaendigkeits-Checkliste) und schickt zusaetzlich das komplette
     // Referenzdokument im System-Prompt mit. Ohne diese Zahlen laesst sich
-    // nicht beurteilen, was eine rollende Tagesplanung sparen wuerde.
+    // nicht beurteilen, was eine Planung kostet.
     plan: planMessung,
     // Was NUR im fluechtigen Block steht, geht trotzdem ans Modell — es ist
     // nur nicht Teil des gecachten Prefix. Ohne diese Zeile las man die

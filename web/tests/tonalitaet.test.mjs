@@ -314,32 +314,26 @@ test("ohne Vergleichsgrundlage schweigt der Test", async (t) => {
 });
 
 test("der Befund loest KEINEN zweiten Modellaufruf aus", async (t) => {
-  const s = lies("../lib/planRoll.ts");
+  // Bis zum 12.11.2026 hielt das der Nachtlauf (lib/planRoll.ts) fest: der Befund
+  // wird ueber das ganze Fenster gerechnet, der Zweitversuch durfte aber nur die
+  // angeforderten Tage schreiben — er haette JEDEN TAG einen vollen Aufruf gekostet,
+  // den kein Tag aufloesen kann. Seither plant nur noch der Neuaufbau (auch als
+  // Wochenplanung). Sein Zweitversuch liest Vereinbarungen, Wochenvertrag und
+  // Rennserie; die Tonalitaet bleibt ein Hinweis auf /plan.
+  const s = lies("../lib/plan.ts");
 
-  await t.test("tonalitaet steht nicht im kritisch-Filter", () => {
-    // DER GRUND, und er ist teuer erkauft: der Befund wird ueber das ganze
-    // Fenster gerechnet, der Zweitversuch darf aber nur die angeforderten
-    // Tage schreiben. Von rund sieben messbaren Tagen sind sechs aus
-    // frueheren Laeufen und unantastbar — nachgestellt bewegt sich der Median
-    // nach der Nachbesserung nicht (1.000 vorher wie nachher). Er wuerde also
-    // JEDEN TAG einen vollen Aufruf kosten, den kein Tag aufloesen kann.
-    const i = s.indexOf("const kritisch");
-    assert.ok(i > 0);
-    assert.doesNotMatch(s.slice(i, i + 300), /b\.art === "tonalitaet"/);
-  });
-
-  await t.test("und die Begruendung dafuer steht im Code", () => {
-    assert.match(s, /TONALITAET STEHT HIER BEWUSST NICHT DRIN/);
+  await t.test("der Neuaufbau rechnet die Tonalitaet gar nicht", () => {
+    assert.doesNotMatch(s, /tonalitaet/i);
+    assert.doesNotMatch(s, /pruefePlan\(/);
   });
 });
 
-test("beide Aufrufer reichen den Text durch", async (t) => {
+test("die Pruefung mit Text bekommt die vergangenen Planzeilen", async (t) => {
   // Ohne detail/pinned im Kontext laeuft die Pruefung ins Leere, ohne dass
-  // irgendwo ein Fehler entstuende — sie faende schlicht nie Paare.
-  for (const [name, pfad] of [
-    ["/plan", "../app/plan/page.tsx"],
-    ["die taegliche Rollplanung", "../lib/planRoll.ts"],
-  ]) {
+  // irgendwo ein Fehler entstuende — sie faende schlicht nie Paare. Gerechnet wird
+  // sie auf /plan (der Chat laedt keine vergangenen Planzeilen, der Nachtlauf, der
+  // sie auch rechnete, ist seit dem 12.11.2026 weg).
+  for (const [name, pfad] of [["/plan", "../app/plan/page.tsx"]]) {
     await t.test(`${name}: die vergangenen Planzeilen gehen in den Kontext`, () => {
       assert.match(lies(pfad), /baueWochenKontext\(\{[\s\S]{0,700}vergangen/, pfad + ": keine vergangenen Planzeilen");
     });

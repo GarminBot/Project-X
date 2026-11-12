@@ -211,10 +211,10 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // reicht die VO2max-Pflicht fuer Masters (R-83, Check 10). Die Vorwoche
   // fuer Check 4 und 5 ist der juengste Teil davon.
   const vergangen = await getPastPlannedWorkouts(user.sub, shiftIsoDate(today, -21), shiftIsoDate(today, -1));
-  // EIN Pruef-Kontext fuer Seite, Nachtlauf und Chat (lib/planPruefKontext.ts):
+  // EIN Pruef-Kontext fuer Seite, Planung und Chat (lib/planPruefKontext.ts):
   // Soll je Kalenderwoche, Ausnahmen aus Struktur (Zyklus, Taper, Lager,
   // Krankheit) statt aus dem Wortlaut des Phasen-Labels, Masters, Varianten.
-  // Dieselben Eingaben wie Neuaufbau, Nachtlauf und Netz: sonst zeigt die Seite "keine
+  // Dieselben Eingaben wie Neuaufbau und Netz: sonst zeigt die Seite "keine
   // Kraft in dieser Woche", waehrend das Netz wegen einer Krankheit bewusst nichts
   // eintraegt, oder nennt als Platz den Tag einer Verabredung.
   const krank = krankheitAus(await getHealthMetrics(user.sub, 3).catch(() => []), today).lage !== "keine";
@@ -580,14 +580,14 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                 </>
               }
             >
-              {/* Eine leere zweite Woche hat seit dem 24.10.2026 keinen
+              {/* Eine leere Vorschau-Woche hat seit dem 24.10.2026 keinen
                   Platzhalter mehr (lib/plan.ts, getExtendedPlan) — dann darf
                   der Satz auch keinen behaupten. */}
               {isCustom && !roughIsCustom ? (
                 <p className="mb-3 text-[13px] text-muted">
                   {roughPlan.length > 0
-                    ? "Ab der zweiten Woche hat der Coach noch nichts geplant — dort steht der Standard-Rhythmus als Platzhalter. Mit „Mit dem Coach abgleichen“ verlängerst du den Plan."
-                    : "Ab der zweiten Woche ist noch nichts geplant. Der Coach plant jede Nacht einen Tag dazu, mit „Mit dem Coach abgleichen“ geht es sofort."}
+                    ? "Für die Vorschau-Woche hat der Coach noch nichts geplant — dort steht der Standard-Rhythmus als Platzhalter. Er plant sie am Sonntagabend, mit „Mit dem Coach abgleichen“ geht es sofort."
+                    : "Die Vorschau-Woche ist noch nicht geplant. Der Coach plant sie am Sonntagabend, mit „Mit dem Coach abgleichen“ geht es sofort."}
                 </p>
               ) : null}
               {isCustom && roughIsCustom && customCoverageUntil && tage.some((w) => w.date > customCoverageUntil) ? (

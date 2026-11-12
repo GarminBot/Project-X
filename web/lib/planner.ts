@@ -147,8 +147,8 @@ export function generateWeekPlan(
   /**
    * Die Leistungsklasse fuer die Tagesstruktur des Skeletts (Doppeltage, 8.4).
    * Waehrend der Fundamentphase rechnet das Muster wie fuer Einsteiger (`level`:
-   * kein Blockzyklus), die Doppeltage bleiben die des Profils — wie im Neuaufbau,
-   * im Nachtlauf und in der Pruefung (lib/planSanity.ts, `leistungsLevel`).
+   * kein Blockzyklus), die Doppeltage bleiben die des Profils — wie im Neuaufbau
+   * und in der Pruefung (lib/planSanity.ts, `leistungsLevel`).
    * Fehlt = `level`, also das bisherige Verhalten.
    */
   skelettLevel?: Level,

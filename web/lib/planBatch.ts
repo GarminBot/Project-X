@@ -26,6 +26,8 @@ import { bauePlanRequest, planZuKurz, type PhasePlanResult } from "./phasePlan";
 import { protokolliereNutzung } from "./usage";
 import { routeFuerAthlet } from "./llm/modellWahl";
 import { leseBudget } from "./budget";
+import { sonntagDerWoche, VORSCHAU_TAGE, type PlanFenster } from "./planFenster";
+import { shiftIsoDate, todayIsoZurich } from "./time";
 
 /** Nach dieser Zeit gilt der Batch als zu langsam und wir rechnen direkt. */
 export const BATCH_GEDULD_MS = 20 * 60 * 1000;
@@ -37,7 +39,27 @@ type BatchZustand = {
   gestartetUm: number;
   /** Der Kontext, mit dem der Batch losgeschickt wurde — fuer den Fallback. */
   todayIso: string;
+  /**
+   * Das Fenster des Auftrags (lib/planFenster.ts). Das Ergebnis kann Stunden
+   * spaeter ankommen, auch am naechsten Tag: angewendet wird es auf die Tage, fuer
+   * die es geplant wurde, nicht auf ein neu gerechnetes Fenster.
+   */
+  fenster: PlanFenster;
 };
+
+const istDatum = (x: unknown): x is string => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x);
+
+/**
+ * Ein Zustand von vor den Kalenderwochen (12.11.2026) traegt nur das Datum. Sein
+ * Plan reicht 14 Tage ab diesem Tag; genau ist er bis zum Sonntag jener Woche.
+ */
+function fensterAus(p: { todayIso?: unknown; fenster?: unknown }): PlanFenster {
+  const f = p.fenster as Partial<PlanFenster> | undefined;
+  if (f && istDatum(f.von) && istDatum(f.genauBis) && istDatum(f.bis)) return { von: f.von, genauBis: f.genauBis, bis: f.bis };
+  const von = istDatum(p.todayIso) ? p.todayIso : todayIsoZurich();
+  const genauBis = sonntagDerWoche(von);
+  return { von, genauBis, bis: shiftIsoDate(genauBis, VORSCHAU_TAGE) };
+}
 
 /**
  * Zustand im bestehenden Fehlertext-Feld ablegen?  Nein — eigenes Feld waere
@@ -50,7 +72,7 @@ type BatchZustand = {
 function leseZustand(profil: { planBatch?: unknown }): BatchZustand | null {
   const p = profil.planBatch as Partial<BatchZustand> | null | undefined;
   if (!p || typeof p.batchId !== "string" || typeof p.gestartetUm !== "number") return null;
-  return { batchId: p.batchId, gestartetUm: p.gestartetUm, todayIso: String(p.todayIso ?? "") };
+  return { batchId: p.batchId, gestartetUm: p.gestartetUm, todayIso: String(p.todayIso ?? ""), fenster: fensterAus(p) };
 }
 
 /**
@@ -129,7 +151,8 @@ async function gibBatchFrei(userId: string, batchId: string): Promise<boolean> {
 export async function startePlanBatch(
   userId: string,
   athleteContext: string,
-  todayIso: string,
+  /** Das Fenster des Auftrags (lib/planFenster.ts) — es faehrt im Zustand mit. */
+  fenster: PlanFenster,
 ): Promise<string | null> {
   if (!process.env.ANTHROPIC_API_KEY) return null;
   const budget = await leseBudget(userId);
@@ -181,14 +204,14 @@ export async function startePlanBatch(
         // Abstand der groesste Block darin.
         // denken: true — ein Batch-Job hat keine Frist. Siehe die
         // Begruendung am vierten Parameter von bauePlanRequest.
-        params: bauePlanRequest(athleteContext, todayIso, r.model, true),
+        params: bauePlanRequest(athleteContext, fenster, r.model, true),
       },
     ]);
     // `laufend?.batchId ?? null` als Erwartung: entweder war das Feld leer,
     // oder es stand ein ABGELAUFENER Batch drin, den wir gerade ersetzen. Ein
     // fremder, frischer Batch dagegen gewinnt — dann haben wir zwar einen Job
     // zu viel angelegt, aber der bestehende bleibt auffindbar.
-    const gewonnen = await merkeZustand(userId, { batchId, gestartetUm: Date.now(), todayIso }, laufend?.batchId ?? null);
+    const gewonnen = await merkeZustand(userId, { batchId, gestartetUm: Date.now(), todayIso: fenster.von, fenster }, laufend?.batchId ?? null);
     if (!gewonnen) {
       // Laut loggen: dieser Job ist bezahlt und wird nie abgeholt. Das ist der
       // einzige verbleibende Weg zu einem verwaisten Batch, und er soll nicht
@@ -212,7 +235,8 @@ export type BatchAbholung =
   | { status: "anderer-lauf" }
   | { status: "kein-batch" }
   | { status: "zu-langsam"; todayIso: string }
-  | { status: "fertig"; ergebnis: PhasePlanResult };
+  /** Mit dem Fenster, fuer das der Plan entstand — angewendet wird er genau darauf. */
+  | { status: "fertig"; ergebnis: PhasePlanResult; fenster: PlanFenster };
 
 /**
  * Prueft den laufenden Batch. Wird von den bestehenden Cron-Laeufen aufgerufen
@@ -260,6 +284,7 @@ export async function holePlanBatch(userId: string): Promise<BatchAbholung> {
         return {
           status: "fertig",
           ergebnis: { ok: false, error: `Batch-Ergebnis: ${eintrag.grund}` },
+          fenster: z.fenster,
         };
       }
       const msg = eintrag.message;
@@ -272,7 +297,7 @@ export async function holePlanBatch(userId: string): Promise<BatchAbholung> {
         cacheTtl: "5m",
         batch: true,
       });
-      return { status: "fertig", ergebnis: werteAus(msg, z.todayIso) };
+      return { status: "fertig", ergebnis: werteAus(msg, z.fenster), fenster: z.fenster };
     }
   } catch (err) {
     console.error(`Plan-Batch ${z.batchId}: Ergebnis nicht lesbar:`, err);
@@ -282,7 +307,7 @@ export async function holePlanBatch(userId: string): Promise<BatchAbholung> {
 }
 
 /** Dieselbe Auswertung wie beim Direktaufruf. */
-function werteAus(msg: Anthropic.Message, todayIso: string): PhasePlanResult {
+function werteAus(msg: Anthropic.Message, fenster: PlanFenster): PhasePlanResult {
   if (msg.stop_reason === "refusal") return { ok: false, error: "Die Verarbeitung wurde abgelehnt." };
   const block = msg.content.find((b) => b.type === "text");
   const raw = block && block.type === "text" ? block.text : "";
@@ -319,7 +344,7 @@ function werteAus(msg: Anthropic.Message, todayIso: string): PhasePlanResult {
       return { ok: false, error: "Es konnte kein Trainingsplan erstellt werden." };
     }
     // Dieselbe Untergrenze wie beim Direktaufruf (phasePlan.ts planZuKurz).
-    const kurz = planZuKurz(workouts, todayIso);
+    const kurz = planZuKurz(workouts, fenster);
     if (kurz) return { ok: false, error: kurz };
     return { ok: true, workouts, currentPhase, macroOutlook: parsed?.macroOutlook ?? [] };
   } catch (err) {

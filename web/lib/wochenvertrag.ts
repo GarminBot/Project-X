@@ -2,8 +2,10 @@
 // — und ob sie es tut.
 //
 // ── WARUM ES DAS GIBT ───────────────────────────────────────────────────────
-// Der Plan hat drei Autoren (vollstaendiger Neuaufbau, taeglicher Nachtlauf,
+// Der Plan hatte drei Autoren (vollstaendiger Neuaufbau, taeglicher Nachtlauf,
 // Chat-Werkzeug), und keiner war fuer die ZUSAMMENSETZUNG der Woche zustaendig.
+// (Seit dem 12.11.2026 plant die Wochenplanung jede Woche in einem Zug, und der
+// Nachtlauf ist weg — die Zaehlung hier bleibt das Netz darunter.)
 // Der Code kannte Wochentage (Skelett), einzelne Tage (Normalisierung, Roll)
 // und Vereinbarungen (Schranken) — aber keine Kalenderwoche mit einem Soll, einem
 // Ist und einer Luecke. Was das Soll ausdrueckte, war Prompt-Text; was es
@@ -272,7 +274,7 @@ export function wendeRegelnAn(soll: WochenSoll, regeln: readonly WochenRegel[] |
  * (Sabrina traegt von Hand ein), haette sonst jede Woche "keine Kraft" und eine
  * zweite Einheit vom Netz. Deshalb ist `vergangenesBekannt` nur wahr, wenn der
  * Aufrufer die vergangenen Planzeilen der Woche mitgeliefert hat (/plan,
- * Nachtlauf, Neuaufbau). Der Chat laedt sie nicht — er behauptet fuer die
+ * Netz, Neuaufbau). Der Chat laedt sie nicht — er behauptet fuer die
  * laufende Woche nichts und zeigt die kommenden.
  */
 export function wochenBilanzen(a: {
@@ -525,7 +527,7 @@ export function kraftNetzTag(b: WochenBilanz): NetzKandidat | null {
 
 /**
  * Der Inhalt der Erhaltungseinheit. EINE Fassung fuer beide Wege, die das Netz
- * eintragen (Neuaufbau vor dem Schreiben, Nachtlauf danach): zwei Texte waeren
+ * eintragen (Neuaufbau vor dem Schreiben, das naechtliche Netz danach): zwei Texte waeren
  * zwei Stellen, die auseinanderlaufen.
  */
 export function kraftNetzInhalt(a: {
@@ -588,8 +590,8 @@ const platzText = (k: NetzKandidat) =>
  *
  * "warnung" nur fuer eine Woche, die ausgeplant ist: dann kann niemand mehr
  * sagen "kommt noch". Eine angeschnittene Woche, deren Ende noch nicht geplant
- * ist, bekommt einen "hinweis" — der Nachtlauf holt sie ein, sobald er die
- * Tage plant, und die Bilanz-Zeile sagt ihm das.
+ * ist, bekommt einen "hinweis" — die naechste Wochenplanung holt sie ein, wenn sie
+ * die Woche plant, und die Bilanz-Zeile sagt ihr das.
  */
 export function kraftBefund(b: WochenBilanz, opts: { erhalt?: boolean } = {}): WochenBefund | null {
   const k = b.kraft;
@@ -677,7 +679,7 @@ export function vo2maxBefund(b: WochenBilanz): { woche: string; text: string; at
 }
 
 /**
- * Eine Zeile je Woche fuer die Kontexte des Coachs (Neuaufbau, Nachtlauf, Chat).
+ * Eine Zeile je Woche fuer die Kontexte des Coachs (Neuaufbau, Chat).
  * Der Coach entscheidet weiter selbst — er bekommt nur die Zahl, die ihm fehlte.
  */
 export function bilanzZeile(b: WochenBilanz): string {

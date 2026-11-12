@@ -1,7 +1,7 @@
 // Kraft- und Plyometrie-Lage fuer die Sanity-Checks (R-66/R-67/R-68).
 //
-// Drei Aufrufer pruefen den Plan (Chat-Kontext, /plan, plan-roll) und alle
-// drei brauchen dieselbe Antwort auf "welche Kraftphase gilt, welche
+// Mehrere Aufrufer pruefen den Plan (Chat-Kontext, /plan, Neuaufbau, Netz) und
+// alle brauchen dieselbe Antwort auf "welche Kraftphase gilt, welche
 // Plyo-Stufe ist erlaubt". Eine Stelle statt drei Rechnungen, die
 // auseinanderlaufen koennten — dieselbe Regel wie bei lib/redsLage.ts.
 //

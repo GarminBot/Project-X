@@ -170,8 +170,8 @@ export function wettkampfText(p: PlanZeileEingabe): string {
  * genau dort ab, wo es am meisten weh tut: im Text, der dem Modell den
  * NEUEN Stand mitteilt.
  *
- * `kurz` laesst das detail weg — fuer die zweite Woche und ab Tag 8, wo eine
- * grobe Vorschau genuegt.
+ * `kurz` laesst das detail weg — fuer die Vorschau-Woche, wo eine grobe
+ * Vorschau genuegt.
  */
 export function planZeileText(p: PlanZeileEingabe, kurz: boolean): string {
   // slotLabel aus dem Schema, NICHT nachgebaut: die Beschriftung des

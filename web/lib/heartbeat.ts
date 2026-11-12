@@ -69,6 +69,7 @@ export type PulsId =
   | "lauf-morning-briefing"
   | "lauf-nutrition-check"
   | "lauf-plan-review"
+  | "lauf-wochenplanung"
   | "lauf-healthkit-compact"
   | "kontingent-strava"
   // Wie die letzte "Passwort vergessen"-Anfrage ausgegangen ist — OHNE die
@@ -202,7 +203,7 @@ export function alterMinuten(puls: Puls | null, jetzt = Date.now()): number | nu
  * es, es braucht keine Migration, und mehr als den letzten Lauf will hier
  * niemand lesen. Wirft nie — dieselbe Regel wie bei merkePuls.
  */
-export type CronRoute = "activity-check" | "morning-briefing" | "nutrition-check" | "plan-review" | "healthkit-compact";
+export type CronRoute = "activity-check" | "morning-briefing" | "nutrition-check" | "plan-review" | "wochenplanung" | "healthkit-compact";
 
 export async function merkeLauf(
   route: CronRoute,

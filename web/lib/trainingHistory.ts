@@ -309,7 +309,7 @@ export async function extractTrainingHistoryFromDokument(
       // das abgeschnittene Fragment als ok:true zurueckgehen, der Aufrufer
       // legte es als DAUERHAFTEN Gedaechtnis-Eintrag ab und meldete dem
       // Athleten "gelesen" fuer ein Dokument, dessen Rest fehlt. Dieselbe
-      // Bauart wie in lib/planRoll.ts (beide Aufrufe dort).
+      // Bauart wie im frueheren rollenden Tageslauf (bis 12.11.2026).
       if (response.stopReason === "max_tokens") {
         console.error(
           `PDF-Auswertung: Antwort am Token-Limit abgeschnitten (${summary.length} Zeichen) — kein vollstaendiges JSON.`,

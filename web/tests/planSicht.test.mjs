@@ -29,6 +29,7 @@ const { db } = await import("../db/index.ts");
 const { athleteProfiles, users, plannedWorkouts, races } = await import("../db/schema.ts");
 const { ladePlanSicht } = await import("../lib/plan.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
+const { sonntagDerWoche } = await import("../lib/planFenster.ts");
 
 const HEUTE = todayIsoZurich();
 
@@ -143,11 +144,21 @@ test("Alle Kanaele bekommen dieselbe Sicht", async (t) => {
   const mitEigenenRaces = await ladePlanSicht(userId, profile, []);
   const ohne = await ladePlanSicht(userId, profile);
 
+  // Seit dem 12.11.2026 in Kalenderwochen (lib/planFenster.ts): genau ist heute bis
+  // Sonntag, danach kommt die Vorschau. Ein neues Konto hat noch keine Wochenplanung,
+  // also endet der genaue Teil an DIESEM Sonntag — an jedem Wochentag.
+  const sonntag = sonntagDerWoche(HEUTE);
+  const tageBisSonntag = Math.round((Date.parse(`${sonntag}T00:00:00Z`) - Date.parse(`${HEUTE}T00:00:00Z`)) / 86_400_000) + 1;
+
   await t.test("der Horizont ist ueberall gleich", () => {
     assert.equal(mitEigenenRaces.tage.length, ohne.tage.length);
-    assert.equal(mitEigenenRaces.plan.length, 7);
-    assert.equal(mitEigenenRaces.roughPlan.length, 7);
-    assert.equal(mitEigenenRaces.tage.length, 14, "14 Tage — nicht mehr 7 fuer die Essensanalyse");
+    assert.equal(mitEigenenRaces.plan.length, tageBisSonntag, "genau: heute bis Sonntag");
+    assert.equal(mitEigenenRaces.plan.at(-1)?.date, sonntag);
+    assert.equal(mitEigenenRaces.roughPlan[0]?.date, shiftIsoDate(sonntag, 1), "die Vorschau beginnt am Montag");
+    // Die Saat reicht bis zum Sonntag der Vorschau-Woche (saatEnde in lib/plan.ts).
+    assert.equal(mitEigenenRaces.roughPlan.length, 7, "die Vorschau ist genau die naechste Kalenderwoche");
+    assert.equal(mitEigenenRaces.roughPlan.at(-1).date, shiftIsoDate(sonntag, 7));
+    assert.equal(mitEigenenRaces.tage.length, tageBisSonntag + 7, "diese und die naechste Kalenderwoche — nicht mehr 7 Tage fuer die Essensanalyse");
   });
 
   await t.test("dieselben Einheiten, dieselbe Reihenfolge", () => {
@@ -166,7 +177,9 @@ test("Alle Kanaele bekommen dieselbe Sicht", async (t) => {
   });
 
   await t.test("und weiss, ob sie genau oder grob ist", () => {
-    assert.equal(ohne.tage.filter((p) => !p.grob).length, 7);
+    assert.equal(ohne.tage.filter((p) => !p.grob).length, tageBisSonntag);
     assert.equal(ohne.tage.filter((p) => p.grob).length, 7);
+    assert.ok(ohne.tage.filter((p) => !p.grob).every((p) => p.date <= sonntag), "genau ist nur, was bis Sonntag liegt");
+    assert.ok(ohne.tage.filter((p) => p.grob).every((p) => p.date > sonntag), "grob ist nur, was nach dem Sonntag liegt");
   });
 });

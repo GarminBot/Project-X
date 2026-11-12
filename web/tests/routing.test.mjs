@@ -135,9 +135,6 @@ test("Regression: ohne jede Einstellung bleibt alles wie vorher", () => {
     chat: HAIKU,
     vision: SONNET,
     plan: SONNET,
-    // Ohne ENABLE_OPENROUTER ist Pro nicht erreichbar — der rollende Tag
-    // faellt dann auf dasselbe Modell wie die vollstaendige Planung zurueck.
-    "plan-roll": SONNET,
     proaktiv: SONNET,
     "proaktiv-kurz": HAIKU,
     profile_update: HAIKU,
@@ -163,8 +160,7 @@ test("die eingestellte Modellwahl gilt", async (t) => {
     essplan: GLM, // Wochen-Ernaehrungsplan — am 24.09. kurz DeepSeek, nach zwei echten Laeufen zurueck
     proaktiv: FLASH, // Morgengruss — seit dem 25.10.2026 wie der Chat (vorher GLM)
     "proaktiv-kurz": FLASH, // Post-Workout, Gesundheitsalarm, Naehrstoff-Hinweis — dito
-    "plan-roll": GLM, // die taegliche Fortschreibung — seit Phase 2
-    plan: GLM, // der 14-Tage-Neuaufbau — seit Phase 1 direkt auf GLM, ohne Batch
+    plan: GLM, // Neuaufbau und Wochenplanung — seit Phase 1 direkt auf GLM, ohne Batch (die taegliche Fortschreibung gibt es seit dem 12.11.2026 nicht mehr)
     vision: GLM, // Bilder — seit Phase 3 (GLM versteht Bilder, DeepSeek bleibt gesperrt)
     profile_update: GLM, // interne Umformungen — seit Phase 2
   };
@@ -213,7 +209,7 @@ test("Chat und Proaktives: V4.1 Flash mit Denken high und Luft dafuer — die Pl
     });
   }
   await t.test("die Planung und die Bilder wandern nicht mit", () => {
-    for (const typ of ["plan", "plan-roll", "essplan", "vision", "profile_update"]) {
+    for (const typ of ["plan", "essplan", "vision", "profile_update"]) {
       assert.equal(route(typ, undefined, { fremdErlaubt: true }).model, GLM, `${typ} ist mitgewandert`);
     }
   });

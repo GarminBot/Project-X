@@ -558,7 +558,7 @@ export default async function AdminTechnikPage({
   // Die Zahlen des letzten Laufs je Route — seit merkeLauf persistiert, vorher
   // standen sie nur im Antwortkoerper, den der Cron-Dienst wegwirft.
   const laeufe = await Promise.all(
-    (["activity-check", "morning-briefing", "nutrition-check", "plan-review", "healthkit-compact"] as const).map(async (r) => ({
+    (["activity-check", "morning-briefing", "nutrition-check", "plan-review", "wochenplanung", "healthkit-compact"] as const).map(async (r) => ({
       route: r,
       puls: await lesePuls(`lauf-${r}` as never),
     })),
@@ -824,11 +824,12 @@ export default async function AdminTechnikPage({
                           (/admin, Zeile des Kontos) — eine Stelle, nicht zwei. */}
                       {a.planFehler && (
                         <div className="mt-0.5 text-[12.5px] text-rose-600 dark:text-rose-400">
-                          {/* MIT Versuchsdatum: der Fehler betrifft den vollstaendigen
-                              NEUAUFBAU — der rollende Tag kann den Plan derweil
-                              laengst aktuell halten. Ohne Datum war ein tagealter
-                              Fehler nicht von einem akuten zu unterscheiden und
-                              die Zeile las sich als "die Planung geht nicht". */}
+                          {/* MIT Versuchsdatum: der Fehler betrifft einen
+                              NEUAUFBAU — ein spaeterer (die Wochenplanung am
+                              Sonntagabend) kann den Plan derweil laengst aktuell
+                              halten. Ohne Datum war ein tagealter Fehler nicht von
+                              einem akuten zu unterscheiden und die Zeile las sich
+                              als "die Planung geht nicht". */}
                           Plan-Neuaufbau{a.planVersuchAm ? ` (Versuch ${a.planVersuchAm.slice(5, 10).split("-").reverse().join(".")}.)` : ""}: {a.planFehler.slice(0, 60)}
                         </div>
                       )}
@@ -919,7 +920,7 @@ export default async function AdminTechnikPage({
           bevor jemand die Zahl fuer bare Muenze nimmt.
         */}
         <Zeile k="Ruhepuls-Methoden" v={rhrMethodenText(state.healthDays)} />
-        <Zeile k="Plan-Einträge (7 / 8-14 Tage)" v={`${state.plan.length} / ${state.roughPlan.length}`} />
+        <Zeile k="Plan-Einträge (genau / Vorschau)" v={`${state.plan.length} / ${state.roughPlan.length}`} />
         <Zeile k="Gedächtnis-Einträge" v={`${state.memory.length}`} />
         <Zeile k="Mahlzeiten heute" v={`${state.mealsToday.length}`} />
       </Karte>
@@ -1826,9 +1827,8 @@ export default async function AdminTechnikPage({
           dann, wenn man sie einträgt. Die <strong>Plan-Neuerstellung</strong> läuft als
           Vorgabe auf GLM 5.3 Flash: direkt, in Sekunden. Wählt man dort ein Anthropic-Modell, geht sie
           automatisch wieder über die Batch-Warteschlange (günstiger als dessen Direktpreis, dafür Minuten).
-          Die Trainingsplan-Wahl steuert <strong>beide</strong> Plan-Aufgaben — den vollständigen Neuaufbau
-          und den täglichen rollenden Plantag; der rollende Tag läuft dabei immer direkt, nie über die
-          Warteschlange. Fällt ein OpenRouter-Modell aus, übernimmt automatisch das Gegenmodell
+          Die Trainingsplan-Wahl gilt für jeden Neuaufbau — die Wochenplanung am Sonntagabend und den
+          Neuaufbau nach einem Ereignis. Fällt ein OpenRouter-Modell aus, übernimmt automatisch das Gegenmodell
           (GLM&nbsp;↔&nbsp;Flash) — auf Anthropic wird <strong>nie</strong> automatisch gewechselt, das
           bleibt der manuelle Not-Schalter über diese Auswahl. In der Tabelle darüber steht pro Aufgabe,
           was tatsächlich gilt.

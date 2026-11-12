@@ -18,6 +18,8 @@ import { leseVerbrauch } from "./pricing";
 import { SESSION_TYPEN, type SessionTyp } from "./gating";
 import { ARBEIT_MIN_REGEL, ARBEIT_MIN_SCHEMA } from "./reiz";
 import { WATCH_ELIGIBLE_SCHEMA, WATCH_SPORT_SCHEMA_NULLABLE } from "./watchStepSchema";
+import { fensterLaenge, type PlanFenster } from "./planFenster";
+import { shiftIsoDate, weekdayShortZurich } from "./time";
 
 export type ExtractedWorkout = {
   date: string;
@@ -65,27 +67,49 @@ export type MacroOutlookWeek = { weekOffset: number; label: string; focus: strin
 export const PLAN_MODELL = SONNET;
 
 /**
- * So viele verschiedene Tage des 14-Tage-Fensters muss ein Plan mindestens
- * abdecken. Ruhetage stehen als eigene Einträge im Plan (Regel im System-
- * Prompt); was fehlen darf, sind Tage mit Wettkampf oder einer Vereinbarung,
- * die der Neuaufbau selbst setzt — nie die Hälfte.
+ * So viele verschiedene Tage seines Fensters muss ein Plan mindestens abdecken:
+ * die Haelfte. Ruhetage stehen als eigene Eintraege im Plan (Regel im System-
+ * Prompt); was fehlen darf, sind Tage mit Wettkampf oder einer Vereinbarung, die
+ * der Neuaufbau selbst setzt — nie die Haelfte. Bei den 14 Tagen von Montag bis
+ * Sonntag sind das 7, wie vor den Kalenderwochen; das kuerzeste Fenster (Sonntag
+ * vor 18 Uhr: heute und die Vorschau-Woche) hat 8 Tage und verlangt 4.
  */
-export const MIN_PLAN_TAGE = 7;
+export function mindestTage(fenster: PlanFenster): number {
+  return Math.ceil(fensterLaenge(fenster) / 2);
+}
 
 /**
  * Ein Plan, der nur wenige Tage abdeckt, ist ein Anbieter-Aussetzer, keine
  * Planung. Am 24.09.2026 kam in einem echten Neuaufbau (GLM) genau EIN Tag
  * zurück — mit ok: true. Die Füllung in lib/plan.ts endet mit dem letzten
- * gelieferten Tag, der Neuaufbau hätte den ganzen 14-Tage-Plan durch diesen
- * einen ersetzt. Gibt die Fehlermeldung zurück, oder null, wenn der Plan reicht.
+ * gelieferten Tag, der Neuaufbau hätte den ganzen Plan durch diesen einen
+ * ersetzt. Gibt die Fehlermeldung zurück, oder null, wenn der Plan reicht.
  */
-export function planZuKurz(workouts: readonly { date?: unknown }[], todayIso: string): string | null {
-  const bis = new Date(Date.parse(`${todayIso}T00:00:00Z`) + 13 * 86_400_000).toISOString().slice(0, 10);
+export function planZuKurz(workouts: readonly { date?: unknown }[], fenster: PlanFenster): string | null {
   const tage = new Set(
-    workouts.map((w) => (typeof w.date === "string" ? w.date : "")).filter((d) => d >= todayIso && d <= bis),
+    workouts.map((w) => (typeof w.date === "string" ? w.date : "")).filter((d) => d >= fenster.von && d <= fenster.bis),
   ).size;
-  if (tage >= MIN_PLAN_TAGE) return null;
-  return `Der neue Plan deckte nur ${tage} der 14 Tage ab — das ist ein Aussetzer, kein Plan. Der bisherige Plan bleibt.`;
+  if (tage >= mindestTage(fenster)) return null;
+  return `Der neue Plan deckte nur ${tage} der ${fensterLaenge(fenster)} Tage ab — das ist ein Aussetzer, kein Plan. Der bisherige Plan bleibt.`;
+}
+
+/** "Mo 16.11." — Wochentag und Datum fuer den Auftrag ans Modell. */
+function tagText(iso: string): string {
+  return `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+}
+
+/**
+ * Der Teil des Auftrags, der vom Fenster abhaengt — die echten Daten statt
+ * "Tage 1-7" (lib/planFenster.ts). Exportiert, damit der Test den Wortlaut gegen
+ * das Fenster pruefen kann.
+ */
+export function fensterAuftrag(fenster: PlanFenster): string {
+  const vorschauAb = shiftIsoDate(fenster.genauBis, 1);
+  return `Erstelle aus dem Athletenkontext einen datierten Plan von ${tagText(fenster.von)} (${fenster.von}) bis ${tagText(fenster.bis)} (${fenster.bis}), ${fensterLaenge(fenster)} Tage — jeder dieser Tage (auch Ruhetage) braucht MINDESTENS einen Eintrag, und ausserhalb davon planst du nichts. Zwei Eintraege pro Tag nur bei einem echten AM/PM-Split, siehe die Regel dazu.
+
+WICHTIG, ZWEI DETAILGRADE, NACH KALENDERWOCHEN (Montag bis Sonntag):
+- ${tagText(fenster.von)} bis ${tagText(fenster.genauBis)}: GENAU. Vollstaendiges 'detail' mit Umfang, Intensitaet und Struktur.
+- ${tagText(vorschauAb)} bis ${tagText(fenster.bis)}: NUR GROB. 'detail' hoechstens ein kurzer Satz (Art und ungefaehrer Umfang, z.B. "Longrun, ca. 100 Min locker"). Diese Woche wird dem Athleten ausdruecklich als Vorschau angezeigt und am Sonntagabend davor genau geplant — ausfuehrliche Beschreibungen dafuer sind verschwendet. Plane sie trotzdem als ganze Woche: Umfang, harte und lockere Tage, Ruhetag und Kraft stimmen schon, damit die genaue Planung daran anschliessen kann.`;
 }
 
 export type PhasePlanResult =
@@ -241,9 +265,9 @@ const MIN_FRIST_MS = 15_000;
 /**
  * Block 1 des Plan-System-Prompts: Referenzdokument plus alle Planungsregeln.
  *
- * Ausgelagert, damit der rollende Tageslauf (lib/planRoll.ts) EXAKT denselben
- * Text schickt. Daran haengt der Prompt-Cache: er vergleicht Bytes, ein
- * einziges Leerzeichen Unterschied kostet den Treffer — und dieser Block ist
+ * Ausgelagert, als der rollende Tageslauf (lib/planRoll.ts, am 12.11.2026 durch
+ * die Wochenplanung ersetzt) EXAKT denselben Text schickte — der Prompt-Cache
+ * vergleicht Bytes. Heute ruft ihn nur noch bauePlanRequest; der Block ist
  * gemessen 77 % des Plan-Inputs.
  */
 export function planSystemRahmen(): string {
@@ -298,7 +322,8 @@ Regeln:
 }
 export function bauePlanRequest(
   athleteContext: string,
-  todayIso: string,
+  /** Welche Tage genau und welche als Vorschau geplant werden (lib/planFenster.ts). */
+  fenster: PlanFenster,
   model = PLAN_MODELL,
   /**
    * Darf das Modell denken?
@@ -412,12 +437,7 @@ export function bauePlanRequest(
       },
       {
         type: "text",
-        text:
-          `Erstelle aus dem Athletenkontext einen datierten Plan fuer 14 Tage ab ${todayIso} — jeder Tag (auch Ruhetage) braucht MINDESTENS einen Eintrag. Zwei Eintraege pro Tag nur bei einem echten AM/PM-Split, siehe die Regel dazu.
-
-WICHTIG, ZWEI DETAILGRADE:
-- Tage 1-7 (ab ${todayIso}): GENAU. Vollstaendiges 'detail' mit Umfang, Intensitaet und Struktur.
-- Tage 8-14: NUR GROB. 'detail' hoechstens ein kurzer Satz (Art und ungefaehrer Umfang, z.B. "Longrun, ca. 100 Min locker"). Diese Tage werden dem Athleten ausdruecklich als grobe Vorschau angezeigt und ohnehin neu geplant, bevor sie dran sind — ausfuehrliche Beschreibungen dafuer sind verschwendet.
+        text: `${fensterAuftrag(fenster)}
 
 SAISONPHASE (Abschnitt 10.1): Steht im Kontext ein Block "## Saisonphase", ist er der uebergeordnete Rahmen, und du planst INNERHALB davon. Der Inhalt der Phase bestimmt, WAS trainiert wird; der 3:1-Zyklus bestimmt weiterhin die einzelne Woche. Nennt der Block einen Phasenwechsel innerhalb der naechsten zwei Wochen, bereite ihn vor und schreib den Grund ins 'detail' des betroffenen Tages (5.10: keine stille Anpassung). Fehlt der Block, gibt es kein Saisonziel — dann nicht so tun, als gaebe es eines.`,
       },
@@ -426,7 +446,7 @@ SAISONPHASE (Abschnitt 10.1): Steht im Kontext ein Block "## Saisonphase", ist e
     messages: [
       {
         role: "user",
-        content: `<athleten_kontext>\n${athleteContext}\n</athleten_kontext>\n\nErstelle den 14-Tage-Plan.`,
+        content: `<athleten_kontext>\n${athleteContext}\n</athleten_kontext>\n\nErstelle den Plan von ${fenster.von} bis ${fenster.bis}.`,
       },
     ],
   };
@@ -434,7 +454,8 @@ SAISONPHASE (Abschnitt 10.1): Steht im Kontext ein Block "## Saisonphase", ist e
 
 export async function generatePlanFromKnowledge(
   athleteContext: string,
-  todayIso: string,
+  /** Das Fenster der Planung (lib/planFenster.ts) — dieselben Daten wie im Auftrag. */
+  fenster: PlanFenster,
   /**
    * Wann das Zeitbudget der aufrufenden Invocation abläuft (ms seit Epoche).
    * Damit richtet sich die Frist nach der TATSÄCHLICH verbleibenden Zeit statt
@@ -528,7 +549,7 @@ export async function generatePlanFromKnowledge(
     // Der Prompt kommt weiterhin aus bauePlanRequest — EINE Quelle fuer
     // Batch- und Direktweg, sonst laufen die beiden Praefixe auseinander und
     // der Cache-Vergleich (ein BYTE-Vergleich) trifft nie.
-    const req = bauePlanRequest(athleteContext, todayIso, model);
+    const req = bauePlanRequest(athleteContext, fenster, model);
     // stream: true statt eines einfachen Aufrufs — bei max_tokens: 16000 raet
     // Anthropic ausdruecklich zu Streaming (vermeidet SDK-seitige
     // Anfrage-Timeouts). Das eigentliche Vercel-maxDuration-Problem loest das
@@ -640,7 +661,7 @@ export async function generatePlanFromKnowledge(
     }
     // Nur ein paar Tage: ein Aussetzer wie die leere Antwort, also einen
     // zweiten Anlauf wert — und nie ein Ersatz fuer den ganzen Plan.
-    const kurz = planZuKurz(workouts, todayIso);
+    const kurz = planZuKurz(workouts, fenster);
     if (kurz) return { ergebnis: { ok: false, error: kurz }, wiederholbar: true };
     // Verbrauch mit zurueckgeben, damit der Aufrufer ihn protokollieren kann.
     // Ohne das lief ausgerechnet der teuerste Einzelaufruf des Projekts an der

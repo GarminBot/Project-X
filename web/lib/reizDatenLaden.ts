@@ -1,6 +1,6 @@
 // Die Zahlen je Einheit fuer Reiz-Bilanz, Waechter und Fundamentphase — ein Lader
-// fuer die Aufrufer von buildAthleteContext (beide Chat-Wege, Neuaufbau,
-// Nachtlauf), wie ladeEigenePrognoseKontext.
+// fuer die Aufrufer von buildAthleteContext (beide Chat-Wege, Neuaufbau),
+// wie ladeEigenePrognoseKontext.
 //
 // Warum ein eigener Abruf: getActivities laedt die Runden nur fuer die 20
 // neuesten Zeilen. Die Rechnung braucht sie fuer JEDE Einheit der letzten zwoelf

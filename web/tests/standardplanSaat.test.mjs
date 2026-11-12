@@ -37,6 +37,12 @@ const { generateWeekPlan } = await import("../lib/planner.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
 
 const HEUTE = todayIsoZurich();
+// Ein Konto ohne Wochenplanung ist genau bis zum Sonntag dieser Woche (lib/planFenster.ts).
+const { sonntagDerWoche } = await import("../lib/planFenster.ts");
+const SONNTAG = sonntagDerWoche(HEUTE);
+const TAGE_BIS_SONNTAG = Math.round((Date.parse(`${SONNTAG}T00:00:00Z`) - Date.parse(`${HEUTE}T00:00:00Z`)) / 86_400_000) + 1;
+// Die Saat reicht bis zum Sonntag der Vorschau-Woche (saatEnde in lib/plan.ts): 8 bis 14 Tage.
+const SAAT = TAGE_BIS_SONNTAG + 7;
 
 async function testkonto(felder = {}) {
   const [u] = await db
@@ -62,6 +68,16 @@ const profilVon = async (userId) =>
 const zeilen = async (userId) =>
   db.select().from(plannedWorkouts).where(eq(plannedWorkouts.userId, userId));
 
+test("saatEnde: bis zum Sonntag der Vorschau-Woche, nach der Wochenplanung eine Woche weiter", async () => {
+  const { saatEnde } = await import("../lib/plan.ts");
+  assert.equal(saatEnde("2026-11-12", null), "2026-11-22", "Do: diese und die naechste Kalenderwoche");
+  assert.equal(saatEnde("2026-11-16", null), "2026-11-29", "Mo");
+  assert.equal(saatEnde("2026-11-15", null), "2026-11-22", "So vor der Wochenplanung");
+  // So nach 18 Uhr mit einem Neuaufbau seither: die naechste Woche ist genau, die Vorschau die danach.
+  assert.equal(saatEnde("2026-11-15", new Date("2026-11-15T17:30:00Z")), "2026-11-29");
+  assert.equal(saatEnde("2026-11-15", new Date("2026-11-15T16:59:00Z")), "2026-11-22", "17:59 ist noch vor der Wochenplanung");
+});
+
 test("Standardplan: der Inhalt bleibt, die Herkunft aendert sich", async (t) => {
   const userId = await testkonto();
   t.after(async () => {
@@ -81,13 +97,15 @@ test("Standardplan: der Inhalt bleibt, die Herkunft aendert sich", async (t) => 
     zyklusLage(profile.memberSince, HEUTE, profile.level).testwoche,
   );
 
-  await t.test("ohne eigene Zeilen kommt der Standardplan, 7 Tage", async () => {
+  await t.test("ohne eigene Zeilen kommt der Standardplan, genau bis Sonntag", async () => {
+    // Seit dem 12.11.2026 endet der genaue Teil am Sonntag (lib/planFenster.ts); die
+    // Saat selbst deckt weiter 14 Tage, der Rest steht in der Vorschau.
     const { plan, isCustom } = await getActivePlan(userId, profile);
-    assert.equal(plan.length, 7);
+    assert.equal(plan.length, TAGE_BIS_SONNTAG);
     assert.equal(isCustom, false, "ein Standardplan ist kein individueller Plan");
     assert.deepEqual(
       plan.map((p) => `${p.date} ${p.title}`),
-      erwartet.map((p) => `${p.date} ${p.title}`),
+      erwartet.filter((p) => p.date <= SONNTAG).map((p) => `${p.date} ${p.title}`),
       "Inhalt und Reihenfolge muessen exakt dem entsprechen, was generateWeekPlan liefert",
     );
   });
@@ -101,13 +119,13 @@ test("Standardplan: der Inhalt bleibt, die Herkunft aendert sich", async (t) => 
     assert.equal(plan[0].status, "heute");
   });
 
-  await t.test("die zweite Woche schliesst luecklos an", async () => {
+  await t.test("die Vorschau schliesst luecklos an", async () => {
     const { plan, roughPlan } = await getExtendedPlan(userId, profile);
-    assert.equal(plan.length, 7);
-    assert.equal(roughPlan.length, 7);
-    assert.equal(roughPlan[0].date, shiftIsoDate(HEUTE, 7), "Tag 8 folgt direkt auf Tag 7");
+    assert.equal(plan.length, TAGE_BIS_SONNTAG);
+    assert.equal(roughPlan.length, 7, "die Vorschau ist genau die naechste Kalenderwoche");
+    assert.equal(roughPlan[0].date, shiftIsoDate(SONNTAG, 1), "der Montag folgt direkt auf den Sonntag");
     const alle = [...plan, ...roughPlan].map((p) => p.date);
-    assert.equal(new Set(alle).size, 14, "14 verschiedene Tage, kein Tag doppelt");
+    assert.equal(new Set(alle).size, SAAT, "jeder Tag bis zum Sonntag der Vorschau-Woche, keiner doppelt");
   });
 });
 
@@ -121,7 +139,7 @@ test("Waehrend des Kennenlernens wird NICHT gesaet", async (t) => {
   const profile = await profilVon(userId);
 
   const { plan, isCustom } = await getActivePlan(userId, profile);
-  assert.equal(plan.length, 7, "der Plan wird trotzdem angezeigt");
+  assert.equal(plan.length, TAGE_BIS_SONNTAG, "der Plan wird trotzdem angezeigt (genau bis Sonntag)");
   assert.equal(isCustom, false);
   assert.equal((await zeilen(userId)).length, 0, "aber es entsteht keine Zeile");
   assert.equal(plan[0].id, undefined, "und damit auch keine id zum Anfassen");
@@ -134,11 +152,11 @@ test("Nach dem Kennenlernen steht der Standardplan in der Datenbank", async (t) 
   });
   const profile = await profilVon(userId);
 
-  await t.test("der erste Aufruf saet 14 Tage", async () => {
+  await t.test("der erste Aufruf saet bis zum Sonntag der Vorschau-Woche", async () => {
     assert.equal((await zeilen(userId)).length, 0, "vorher ist nichts da");
     await getActivePlan(userId, profile);
     const nachher = await zeilen(userId);
-    assert.equal(nachher.length, 14, "zwei volle Wochen, so weit wie /plan zeigt");
+    assert.equal(nachher.length, SAAT, "diese und die naechste Kalenderwoche, so weit wie /plan zeigt");
     assert.ok(
       nachher.every((z) => z.herkunft === "standard"),
       "alles Saat, keine Abmachung",
@@ -171,7 +189,7 @@ test("Nach dem Kennenlernen steht der Standardplan in der Datenbank", async (t) 
     const { plan } = await getActivePlan(userId, profile);
     assert.deepEqual(
       plan.map((p) => `${p.date} ${p.title}`),
-      erwartet.map((p) => `${p.date} ${p.title}`),
+      erwartet.filter((p) => p.date <= SONNTAG).map((p) => `${p.date} ${p.title}`),
       "die Saat darf den Plan nicht veraendern, nur festhalten",
     );
   });
@@ -179,7 +197,7 @@ test("Nach dem Kennenlernen steht der Standardplan in der Datenbank", async (t) 
   await t.test("ein zweiter Aufruf saet nicht nochmal", async () => {
     await getActivePlan(userId, profile);
     await getExtendedPlan(userId, profile);
-    assert.equal((await zeilen(userId)).length, 14, "sonst waechst der Plan bei jedem Seitenaufruf");
+    assert.equal((await zeilen(userId)).length, SAAT, "sonst waechst der Plan bei jedem Seitenaufruf");
   });
 });
 
@@ -260,7 +278,7 @@ test("Fuenf gleichzeitige Aufrufe saeen genau einen Plan", async (t) => {
   await Promise.all(Array.from({ length: 5 }, () => getActivePlan(userId, profile)));
 
   const alle = await zeilen(userId);
-  assert.equal(alle.length, 14, `${alle.length} Zeilen statt 14 — die Reservierung greift nicht`);
+  assert.equal(alle.length, SAAT, `${alle.length} Zeilen statt ${SAAT} — die Reservierung greift nicht`);
   const proTag = new Map();
   for (const z of alle) proTag.set(z.date, (proTag.get(z.date) ?? 0) + 1);
   assert.ok([...proTag.values()].every((n) => n === 1), "kein Tag doppelt");
@@ -298,7 +316,7 @@ test("Die Saat fuellt leere Tage und laesst belegte in Ruhe", async (t) => {
     // bewusst freier Tag ist eine Ruhetag-ZEILE (normalisierePlan ergaenzt
     // sie, `clear` im Chat legt sie an). Eine echte Luecke heisst "hier wurde
     // nie geplant" — und genau die soll die Saat schliessen.
-    assert.equal(alle.length, 14, "14 Tage, keiner offen");
+    assert.equal(alle.length, SAAT, "jeder Tag bis zum Sonntag der Vorschau-Woche, keiner offen");
     assert.equal(alle.filter((z) => z.date === luecke).length, 1, "auch der Tag zwischen den Plantagen");
     assert.equal(alle.find((z) => z.date === luecke).herkunft, "standard");
   });
@@ -330,7 +348,7 @@ test("Ein Sportartwechsel wirft die Saat weg, nicht die Abmachungen", async (t) 
   // Eine Abmachung mitten in der gesaeten Strecke.
   const abmachung = shiftIsoDate(HEUTE, 3);
   const vorher = await zeilen(userId);
-  assert.equal(vorher.length, 14, "Voraussetzung: es wurde gesaet");
+  assert.equal(vorher.length, SAAT, "Voraussetzung: es wurde gesaet");
   const eine = vorher.find((z) => z.date === abmachung);
   await db.update(plannedWorkouts).set({ herkunft: "coach", title: "Abgemacht" }).where(eq(plannedWorkouts.id, eine.id));
 
@@ -377,7 +395,7 @@ test("Aendert der Coach eine gesaete Einheit, ist sie danach seine", async (t) =
     assert.equal(nachher.length, 1);
     assert.equal(nachher[0].id, vorher.id, "die id muss dieselbe bleiben");
     assert.equal(nachher[0].title, "Longrun");
-    assert.equal(alle.length, 14, "der Plan waechst nicht");
+    assert.equal(alle.length, SAAT, "der Plan waechst nicht");
   });
 
   await t.test("und sie zaehlt ab jetzt als Entscheidung, nicht als Saat", () => {
@@ -447,11 +465,16 @@ test("Ein individueller Plan wird vom Standardplan nicht angetastet", async (t) 
 // Vom 25.08. bis 24.10. hat der naechtliche Planlauf keinen einzigen Tag
 // angehaengt: der Pflegelauf (app/api/cron/plan-review/route.ts) liest den Plan
 // direkt vor dem Rollen mit ladePlanSicht, und dieses Lesen saete den leeren
-// Tag am Ende. Fuer bestimmeRollTage war das Fenster damit immer voll, und die
+// Tag am Ende. Fuer das Rollen war das Fenster damit immer voll, und die
 // Vorschau der zweiten Woche wurde bei allen zehn Konten zum Standard-Rhythmus.
 // Diese Tests spielen genau diese Reihenfolge an der echten Datenbank nach —
 // der Test, der dafuer gefehlt hat.
-const { bestimmeRollTage } = await import("../lib/planRollTage.ts");
+//
+// Seit dem 12.11.2026 rollt nichts mehr (lib/planFenster.ts): die Wochenplanung
+// schreibt am Sonntagabend ab Montag das ganze Fenster neu. Die Grenze bleibt
+// trotzdem wichtig — eine Saat verdeckte sonst, wie weit der Coach wirklich
+// geplant hat, und der Neuaufbau unter PLAN_MIN_COVERAGE_DAYS kaeme nie.
+const { replacePlannedWorkouts } = await import("../lib/repo.ts");
 
 async function coachZeilen(userId, tage, herkunft = "coach") {
   await db.insert(plannedWorkouts).values(
@@ -469,13 +492,8 @@ async function coachZeilen(userId, tage, herkunft = "coach") {
   );
 }
 const tage = (von, bis) => Array.from({ length: bis - von + 1 }, (_, i) => von + i);
-const rollEingabe = (alle, profile) => ({
-  today: HEUTE,
-  vorhanden: alle.map((w) => ({ date: w.date, pinned: Boolean(w.pinned), herkunft: w.herkunft })),
-  planVomCoach: Boolean(profile.planPhaseLabel),
-});
 
-test("Mitternacht in einem Plan des Coachs: der neue Tag bleibt dem Planlauf", async (t) => {
+test("Mitternacht in einem Plan des Coachs: der neue Tag bleibt leer", async (t) => {
   const userId = await testkonto({ coachIntroCompleted: true, planPhaseLabel: "Grundlage" });
   t.after(async () => {
     await db.delete(users).where(eq(users.id, userId));
@@ -485,8 +503,8 @@ test("Mitternacht in einem Plan des Coachs: der neue Tag bleibt dem Planlauf", a
   // vierzehnte ist gerade neu dazugekommen und hat noch keine Zeile.
   await coachZeilen(userId, tage(0, 12));
 
-  // Genau der Aufruf des Pflegelaufs vor dem Rollen — ohne vorgeladene Zeilen.
-  await ladePlanSicht(userId, profile);
+  // Genau der Aufruf des Pflegelaufs vor der Entscheidung — ohne vorgeladene Zeilen.
+  const sicht = await ladePlanSicht(userId, profile);
   const alle = await zeilen(userId);
 
   await t.test("es wird nichts gesaet", () => {
@@ -494,14 +512,14 @@ test("Mitternacht in einem Plan des Coachs: der neue Tag bleibt dem Planlauf", a
     assert.equal(alle.length, 13);
   });
 
-  await t.test("und der Planlauf findet den Tag zum Anhaengen", () => {
-    const r = bestimmeRollTage(rollEingabe(alle, profile));
-    assert.deepEqual(r.anhaengen, [shiftIsoDate(HEUTE, 13)], "vorher: [] — das Ende galt als voll");
-    assert.equal(r.ausbauen, shiftIsoDate(HEUTE, 6));
+  await t.test("und die Abdeckung sagt, wie weit der Coach geplant hat", () => {
+    // Daran haengt planRefreshNeed (PLAN_MIN_COVERAGE_DAYS) — das Netz, falls die
+    // Wochenplanung ausfaellt. Eine Saat am Ende haette es zugedeckt.
+    assert.equal(sicht.customCoverageUntil, shiftIsoDate(HEUTE, 12));
   });
 });
 
-test("Saat, die schon in einem Plan des Coachs steht, ersetzt der Planlauf", async (t) => {
+test("Saat, die schon in einem Plan des Coachs steht, ist ein Platzhalter — die naechste Planung ersetzt sie", async (t) => {
   // Alains Fenster am 24.10.: acht Tage vom Coach, sechs Tage Saat.
   const userId = await testkonto({ coachIntroCompleted: true, planPhaseLabel: "Grundlage" });
   t.after(async () => {
@@ -511,15 +529,27 @@ test("Saat, die schon in einem Plan des Coachs steht, ersetzt der Planlauf", asy
   await coachZeilen(userId, tage(0, 7));
   await coachZeilen(userId, tage(8, 13), "standard");
 
-  await ladePlanSicht(userId, profile);
-  const alle = await zeilen(userId);
-  const r = bestimmeRollTage(rollEingabe(alle, profile));
-
-  await t.test("die ersten drei Saat-Tage sind heute Nacht dran", () => {
-    assert.deepEqual(r.anhaengen, tage(8, 10).map((v) => shiftIsoDate(HEUTE, v)));
+  await t.test("der Plan schreibt ab seinem ersten Tag ueber die Saat hinweg", async () => {
+    // So schreibt die Wochenplanung (ab dem Montag) und jeder Neuaufbau (ab heute):
+    // ueber replacePlannedWorkouts. Bis zum 12.11.2026 ersetzte das Rollen die Saat
+    // drei Tage je Nacht; jetzt verschwindet sie mit der naechsten Planung ganz.
+    const ab = shiftIsoDate(HEUTE, 8);
+    await replacePlannedWorkouts(
+      userId,
+      tage(8, 13).map((v) => ({ date: shiftIsoDate(HEUTE, v), day: "X", title: "Neu geplant", detail: "45 Min locker.", sessionTyp: "z1z2", durationMin: 45 })),
+      ab,
+    );
+    const nachher = await zeilen(userId);
+    assert.equal(nachher.filter((z) => z.herkunft === "standard").length, 0, "Saat ueberlebt die Planung");
+    assert.equal(nachher.filter((z) => z.date >= ab && z.title === "Neu geplant").length, 6);
+    assert.equal(nachher.filter((z) => z.date < ab && z.title === "Vom Coach").length, 8, "vor dem ersten Tag bleibt alles stehen");
+    // Fuer den Test darunter wieder der Ausgangszustand.
+    await db.delete(plannedWorkouts).where(eq(plannedWorkouts.userId, userId));
+    await coachZeilen(userId, tage(0, 7));
+    await coachZeilen(userId, tage(8, 13), "standard");
   });
 
-  await t.test("und der Coach sieht sie als Platzhalter", async () => {
+  await t.test("und bis dahin sieht der Coach sie als Platzhalter", async () => {
     const { buildAthleteContext } = await import("../lib/coach.ts");
     const sicht = await ladePlanSicht(userId, profile);
     assert.equal(sicht.isCustom, true);
@@ -553,17 +583,19 @@ test("Ein Plan des Coachs ohne zweite Woche zeigt keine gerechnete", async (t) =
     await db.delete(users).where(eq(users.id, userId));
   });
   const profile = await profilVon(userId);
-  await coachZeilen(userId, tage(0, 6));
+  // Seit dem 12.11.2026 ist die zweite Woche die naechste KALENDERWOCHE (die
+  // Vorschau ab Montag): der Coach hat nur bis zu diesem Sonntag geplant.
+  await coachZeilen(userId, tage(0, TAGE_BIS_SONNTAG - 1));
 
   const sicht = await ladePlanSicht(userId, profile);
 
   await t.test("keine zweite Woche, keine Saat", async () => {
     assert.equal(sicht.roughPlan.length, 0);
-    assert.equal((await zeilen(userId)).length, 7);
+    assert.equal((await zeilen(userId)).length, TAGE_BIS_SONNTAG);
   });
 
   await t.test("und die Abdeckung sagt ehrlich, wie weit der Plan reicht", () => {
-    assert.equal(sicht.customCoverageUntil, shiftIsoDate(HEUTE, 6));
+    assert.equal(sicht.customCoverageUntil, SONNTAG);
   });
 });
 
@@ -582,15 +614,11 @@ test("Wer den Standardplan hat, bekommt ihn weiter ganz — auch nach einer Aend
   const alle = await zeilen(userId);
 
   await t.test("die Saat steht um den geaenderten Tag herum", () => {
-    assert.equal(alle.length, 14);
-    assert.equal(alle.filter((z) => z.herkunft === "standard").length, 13);
+    assert.equal(alle.length, SAAT);
+    assert.equal(alle.filter((z) => z.herkunft === "standard").length, SAAT - 1);
   });
-
-  await t.test("und der Planlauf faesst sie nicht an", () => {
-    const r = bestimmeRollTage(rollEingabe(alle, profile));
-    assert.deepEqual(r.anhaengen, []);
-    assert.equal(r.ausbauen, null);
-  });
+  // Die Wochenplanung fasst sie nicht an: sie plant nur Konten mit einer Phase vom
+  // Coach (lib/wochenplanung.ts, tests/wochenplanung.test.mjs).
 });
 
 test("REVIEW-BEFUND: Verschieben in einem Plan des Coachs laesst kein Loch und stoesst keinen Neuaufbau an", async (t) => {
@@ -625,10 +653,9 @@ test("REVIEW-BEFUND: Verschieben in einem Plan des Coachs laesst kein Loch und s
     assert.equal(sicht.customCoverageUntil, shiftIsoDate(HEUTE, 13));
   });
 
-  await t.test("kein Neuaufbau, und der Planlauf hat nichts nachzuholen", () => {
+  await t.test("kein Neuaufbau", () => {
     const need = planRefreshNeed(profile, sicht.customCoverageUntil, HEUTE);
     assert.equal(need.needed, false, need.reason);
-    assert.deepEqual(bestimmeRollTage(rollEingabe(alle, profile)).anhaengen, []);
   });
 });
 

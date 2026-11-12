@@ -96,8 +96,8 @@ export type PlanDosis = {
    * "erreicht"  zaehlt fuer die Wochenzahl
    * "darunter"  faerbt die Einheit, fuellt sie aber nicht — zaehlt nicht
    * "unbekannt" Altbestand ohne Zahl: zaehlt wie bisher. Jeder Schreibweg verlangt
-   *             die Zahl seit dem 11.11.2026 (Edit-Werkzeug: Ablehnung; Neuaufbau und
-   *             Nachtlauf: ein zweiter Versuch, ohneArbeitszeit), die Zeilen ohne sie
+   *             die Zahl seit dem 11.11.2026 (Edit-Werkzeug: Ablehnung; Neuaufbau:
+   *             ein zweiter Versuch, ohneArbeitszeit), die Zeilen ohne sie
    *             laufen mit dem Planfenster aus. Sie als "darunter" zu zaehlen, haette am
    *             ersten Tag jede vereinbarte Wochenzahl als verfehlt gemeldet.
    */
@@ -116,7 +116,7 @@ export function planDosis(z: { sessionTyp?: string | null; arbeitMin?: number | 
 /**
  * Die Arbeitszeit, wie sie in die Zeile kommt: eine ganze Zahl ab 0 fuer eine harte
  * Einheit, sonst null — eine lockere Einheit hat keine "Arbeitszeit im Zielband".
- * Fuer alle drei Schreibwege (Neuaufbau, Nachtlauf, Edit-Werkzeug).
+ * Fuer beide Schreibwege (Neuaufbau samt Wochenplanung, Edit-Werkzeug).
  */
 export function arbeitMinFuer(w: { sessionTyp?: string | null; arbeitMin?: unknown }): number | null {
   if (!reizArtDesTyps(w.sessionTyp)) return null;
@@ -128,8 +128,8 @@ export function arbeitMinFuer(w: { sessionTyp?: string | null; arbeitMin?: unkno
 
 /**
  * Harte Zeilen ohne Arbeitszeit — das Pflichtfeld aus 6.4, geprueft dort, wo es sich
- * beheben laesst: im Vorschlag des Neuaufbaus und an den Tagen des Nachtlaufs, je mit
- * EINEM zweiten Versuch (lib/plan.ts, lib/planRoll.ts); das Edit-Werkzeug lehnt ohne
+ * beheben laesst: im Vorschlag des Neuaufbaus, mit EINEM zweiten Versuch
+ * (lib/plan.ts); das Edit-Werkzeug lehnt ohne
  * Zahl ab. Bewusst nicht als Befund auf gespeicherten Zeilen: der Altbestand von vor
  * dem 11.11.2026 hat keine Zahl und laeuft mit dem Planfenster aus — als Befund stuende
  * er zwei Wochen lang auf jeder Planseite und im Chat. Die MX-Moto hat keine Dosis.
@@ -146,7 +146,7 @@ export function ohneArbeitszeit(
     );
 }
 
-/** Das Feld im Antwortschema von Neuaufbau und Nachtlauf (strict: nullable und Pflicht). */
+/** Das Feld im Antwortschema des Neuaufbaus (strict: nullable und Pflicht). */
 export const ARBEIT_MIN_SCHEMA = {
   type: ["integer", "null"],
   description:
@@ -154,7 +154,7 @@ export const ARBEIT_MIN_SCHEMA = {
     `Beispiele: 5x6 Min an der Schwelle = 30, 3 Serien 13x30/15 s = 19.5 -> 20, 4x4 Min VO2max = 16, eine Serie 13x30/15 = 7. Bei allen anderen Typen null.`,
 } as const;
 
-/** Die Regel fuer den Prompt der Planung — eine Fassung fuer Neuaufbau und Nachtlauf. */
+/** Die Regel fuer den Prompt der Planung — eine Fassung fuer jeden Neuaufbau. */
 export const ARBEIT_MIN_REGEL =
   `ARBEITSZEIT UND MINDESTDOSIS (R-84 Punkt 4): Jede Einheit mit sessionTyp "hit" oder "schwelle" traegt arbeitMin = die echte Arbeitszeit im Zielband ohne Pausen. ` +
   `Ein Schwellenreiz zaehlt erst ab ${MINDESTDOSIS_MIN.schwelle} Minuten, ein VO2max-Reiz erst ab ${MINDESTDOSIS_MIN.vo2max} Minuten — darunter "faerbt" das Format die Einheit, fuellt sie aber nicht und zaehlt weder fuer die Mindestzahl der Woche noch fuer den Masters-Pflichtreiz. ` +

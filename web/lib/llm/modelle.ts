@@ -40,7 +40,7 @@ export const HAIKU = "claude-haiku-4-5";
 export const SONNET = "claude-sonnet-5";
 /**
  * DeepSeek V4 Pro — seit Phase 2 des GLM-Umbaus (27.08.2026) NIRGENDS mehr
- * Vorgabe (rollender Plantag und ungefragte Nachrichten laufen auf GLM).
+ * Vorgabe (Plan und ungefragte Nachrichten laufen auf GLM).
  * Bleibt im Register, damit eine bestehende Athletenwahl auf Pro weiter
  * aufloest, statt lautlos zu verschwinden.
  */
@@ -557,7 +557,7 @@ export const festeReihenfolge = (id: string): boolean => NACH_ID.get(id)?.reihen
  *
  * Und sie traf nicht nur den Chat. `routing.kontextVoll` wird an neun Stellen
  * gelesen, und JEDE Aufgabe ausser dem Flash-Chat laeuft ueber der Schwelle:
- * proaktiv = Sonnet, proaktiv-kurz = Haiku, vision = Sonnet, plan-roll = Pro,
+ * proaktiv = Sonnet, proaktiv-kurz = Haiku, vision = Sonnet, plan-roll (damals) = Pro,
  * profile_update = Haiku. Morgengruss, Rueckmeldung nach dem Training,
  * Gesundheitsalarm, Naehrstoff-Hinweis und die Essensfoto-Analyse sahen damit
  * fuer ALLE Athleten drei Aktivitaeten statt 28 Tagen, drei Naechte statt 21

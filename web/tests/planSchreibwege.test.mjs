@@ -233,11 +233,9 @@ test("Pflichtfeld Arbeitszeit (6.4): Neuaufbau und Nachtlauf zaehlen eine harte 
   // Die MX-Moto hat keine Dosis; eine lockere Einheit keine Arbeitszeit.
   assert.equal(texte.some((t) => /Motocross|Locker/.test(t)), false);
 
-  // Verdrahtet: der Neuaufbau zaehlt nur, was geschrieben wird (nach den vereinbarten Tagen),
-  // der Nachtlauf nur seine eigenen Tage ohne Vereinbartes und feste Termine.
+  // Verdrahtet: der Neuaufbau (auch als Wochenplanung) zaehlt nur, was geschrieben wird
+  // (nach den vereinbarten Tagen). Den Nachtlauf mit seiner eigenen Zaehlung gibt es
+  // seit dem 12.11.2026 nicht mehr.
   const plan = readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8");
   assert.match(plan, /\.\.\.ohneArbeitszeit\(verschmelzeMitPins\(r\.workouts, gepinnt\)\)/);
-  const roll = readFileSync(new URL("../lib/planRoll.ts", import.meta.url), "utf8");
-  assert.match(roll, /const ohneZahl = ohneArbeitszeit\(fenster\.filter\(\(w\) => zielTage\.has\(w\.date\) && !w\.pinned && !istFestAm\(w\.date\)\(w\)\)\);/);
-  assert.match(roll, /if \(kritisch\.length > 0 \|\| ohneZahl\.length > 0\) \{/);
 });

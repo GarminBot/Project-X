@@ -106,10 +106,10 @@ export type NormalisierungsBericht = {
  * eine Trainingsentscheidung; die Pruefung (pruefeVereinbarungen) meldet es,
  * und der Neuaufbau bekommt dafuer einen zweiten Versuch.
  *
- * Exportiert, weil der rollende Tag (lib/planRoll.ts) dieselbe Regel braucht,
- * ohne durch die ganze Normalisierung zu laufen. Zeilen MIT id sind
- * vereinbart (gepinnt) und bleiben unangetastet — der Athlet hat sie so
- * gewollt.
+ * Exportiert, weil sie einzeln pruefbar sein soll (tests); bis zum 12.11.2026
+ * brauchte sie auch der rollende Tag, der nicht durch die ganze Normalisierung
+ * lief. Zeilen MIT id sind vereinbart (gepinnt) und bleiben unangetastet — der
+ * Athlet hat sie so gewollt.
  *
  * Seit dem 31.10.2026 auch fuer "harte Einheit erst ab 12 Uhr"
  * (intensitaetVormittag, Erich: "harte Laeufe nicht morgens im Dunkeln"): dort

@@ -51,7 +51,7 @@ export const RENNSERIE_MAX_TAGE = 275;
 /**
  * Die Serien, die fuer diesen Athleten gelten: nur bei Hauptsportart MX (16.4.11 regelt
  * MX/SX). Ein Marker, der nach einem Sportwechsel stehen bleibt, setzt sonst den 3:1-Zyklus
- * eines Laeufers aus. EINE Regel fuer Kontext, Wochenkontext, Neuaufbau und Nachtlauf.
+ * eines Laeufers aus. EINE Regel fuer Kontext, Wochenkontext und Neuaufbau.
  */
 export function wirksameRennserien(sport: string | null | undefined, serien: readonly RennserieMarker[] | null | undefined): readonly RennserieMarker[] {
   return sport === "mx" ? (serien ?? []) : [];
@@ -305,7 +305,7 @@ export function rennserieFehler(a: {
 }
 
 /**
- * Der Auftrag an Neuaufbau und Nachtlauf, je Tag des Fensters: in der Serie die Rolle
+ * Der Auftrag an den Neuaufbau, je Tag des Fensters: in der Serie die Rolle
  * aus der Schablone, in der Dirt-Bike-Pause "keine Motos". Gleiches Muster wie
  * fundamentAuftrag und gemeinsameTermineAuftrag.
  *
@@ -462,7 +462,7 @@ export type RennserieBefund = {
 
 /**
  * Frische-Hierarchie (16.4.11 Punkt 2) und Dirt-Bike-Pause (Punkt 5) als Befunde — EINE
- * Fassung fuer /plan, Chat (lib/planSanity.ts), Neuaufbau und Nachtlauf. Nur fuer MX:
+ * Fassung fuer /plan, Chat (lib/planSanity.ts), Neuaufbau und Edit-Werkzeug. Nur fuer MX:
  * Punkt 2 praezisiert R-42/R-54 und gilt fuer jeden Fahrtag, nicht nur in der Serie.
  */
 export function rennserieBefunde(

@@ -24,7 +24,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { entscheideLaufAktion } from "../lib/planRollTage.ts";
+import { planLaufAktion } from "../lib/planFenster.ts";
 
 const quelle = readFileSync(new URL("../app/api/cron/plan-review/route.ts", import.meta.url), "utf8");
 const code = quelle
@@ -51,15 +51,26 @@ test("Zaehler in plan-review", async (t) => {
     assert.ok(i < j, "der Versuch wird erst nach dem Aufruf gezaehlt");
   });
 
-  await t.test("die Schranke wirkt: nach einem Versuch ist Schluss", () => {
+  await t.test("die Schranke wirkt: nach den erlaubten Versuchen ist Schluss", () => {
     // Das ist die Eigenschaft, an der alles haengt — unabhaengig davon, ob der
-    // Versuch gelungen ist.
-    assert.equal(entscheideLaufAktion({ neuaufbauFaellig: true, neuaufbauErlaubt: true, bereitsNeuAufgebaut: 0, maxProLauf: 1 }), "neuaufbau");
-    assert.equal(
-      entscheideLaufAktion({ neuaufbauFaellig: true, neuaufbauErlaubt: true, bereitsNeuAufgebaut: 1, maxProLauf: 1 }),
-      "rollen",
-      "ein zweiter Neuaufbau im selben Lauf ist wieder moeglich",
-    );
+    // Versuch gelungen ist. (Seit dem 31.10.2026 zwei Neuaufbauten je Lauf, seit
+    // dem 12.11.2026 heisst "sonst" das Kraft-Netz statt des Rollens.)
+    const e = { wochenplanungFaellig: false, neuaufbauFaellig: true, neuaufbauErlaubt: true, maxProLauf: 2 };
+    assert.equal(planLaufAktion({ ...e, bereitsNeuAufgebaut: 0 }), "neuaufbau");
+    assert.equal(planLaufAktion({ ...e, bereitsNeuAufgebaut: 1 }), "neuaufbau");
+    assert.equal(planLaufAktion({ ...e, bereitsNeuAufgebaut: 2 }), "netz", "ein dritter Neuaufbau im selben Lauf ist wieder moeglich");
+  });
+
+  await t.test("eine faellige Wochenplanung geht vor und belegt keinen Neuaufbau-Platz", () => {
+    // Sie laeuft in einer eigenen Invocation (lib/wochenplanung.ts) und plant aus
+    // demselben vollen Kontext — ein Ereignis daneben plant sie gleich mit.
+    const e = { wochenplanungFaellig: true, neuaufbauFaellig: true, neuaufbauErlaubt: true, maxProLauf: 2 };
+    assert.equal(planLaufAktion({ ...e, bereitsNeuAufgebaut: 0 }), "wochenplanung");
+    assert.equal(planLaufAktion({ ...e, bereitsNeuAufgebaut: 2 }), "wochenplanung", "der Deckel des Laufs gilt nur fuer den Neuaufbau im Lauf");
+    const i = code.indexOf('if (aktion === "wochenplanung")');
+    const j = code.indexOf("neuaufbauVersuche++");
+    assert.ok(i > 0 && j > i, "der Zweig der Wochenplanung fehlt oder steht hinter dem Neuaufbau");
+    assert.ok(!code.slice(i, j).includes("neuaufbauVersuche++"), "die Wochenplanung zaehlt als Neuaufbau-Versuch");
   });
 
   await t.test("der Ausfall-Nenner zaehlt jeden angesehenen Athleten", () => {

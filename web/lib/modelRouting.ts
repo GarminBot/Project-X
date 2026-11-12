@@ -88,19 +88,12 @@ export type TaskTyp =
   | "chat"
   /** Chat-Nachricht mit Bild — Bildverstehen ist der Fall, wo Haiku spuerbar abfaellt. */
   | "vision"
-  /** Vollstaendige Plan-Neuerstellung. */
-  | "plan"
   /**
-   * Rollender Tageslauf: haengt einen Tag an und baut einen aus.
-   *
-   * Eigene Aufgabe statt der vollstaendigen Planung, weil die Rechnung eine
-   * andere ist (Output ~650 statt ~3'400 Tokens, gemessen am 18.08.). Die
-   * Begruendung "damit wird Pro bezahlbar" ist seit Phase 2 des GLM-Umbaus
-   * Geschichte — beide Plan-Aufgaben laufen auf GLM und teilen sich das
-   * /admin-Feld "plan"; getrennt bleiben sie wegen der unterschiedlichen
-   * Budgets (maxTokens, Batch-Frage) und Ausloeser.
+   * Vollstaendige Plan-Neuerstellung — aus einem Ereignis und als Wochenplanung
+   * am Sonntagabend. Bis zum 12.11.2026 gab es daneben "plan-roll", den rollenden
+   * Tageslauf; die Wochenplanung hat ihn ersetzt (lib/planFenster.ts).
    */
-  | "plan-roll"
+  | "plan"
   /** Der Morgengruss — die eine Nachricht, die der Athlet jeden Tag liest. */
   | "proaktiv"
   /**
@@ -145,7 +138,7 @@ export type TaskTyp =
  * Alle Typen in einer Liste — fuer den Trockenlauf auf /admin und die Tests.
  * Wer einen Typ ergaenzt und ihn hier vergisst, sieht ihn dort nicht.
  */
-export const ALLE_TASK_TYPEN: TaskTyp[] = ["chat", "vision", "plan", "plan-roll", "proaktiv", "proaktiv-kurz", "profile_update", "essplan"];
+export const ALLE_TASK_TYPEN: TaskTyp[] = ["chat", "vision", "plan", "proaktiv", "proaktiv-kurz", "profile_update", "essplan"];
 
 /** Alter Name, damit bestehende Signaturen lesbar bleiben. */
 export type Aufgabe = TaskTyp;
@@ -367,50 +360,6 @@ export function route(
   void budget;
   const fremd = { fremdErlaubt: opts.fremdErlaubt };
 
-  if (aufgabe === "plan-roll") {
-    // VORGABE GLM (Phase 2 des GLM-Umbaus, 27.08.2026): dieselbe Rechnung
-    // wie beim vollstaendigen Neuaufbau — Index 57 gegen Pros 53 bei rund
-    // einem Neuntel des Preises, und der Live-Test hat Schema-Treue und
-    // Werkzeug-Zuverlaessigkeit belegt. Pro entfaellt damit als Vorgabe
-    // (es war nur +1 Indexpunkt gegenueber Flash zum zehnfachen Preis).
-    //
-    // MIT ATHLETENWAHL: das Feld "plan" steuert seit Phase 2 BEIDE
-    // Plan-Aufgaben (FELD_AUFGABEN.plan) — Neuaufbau und rollender Tag sind
-    // dieselbe fachliche Entscheidung, zwei getrennte Felder waeren zwei
-    // Stellen, an denen sie auseinanderlaufen kann. Eine Anthropic-Wahl
-    // laeuft hier DIREKT (der rollende Tag hat mit ~650 Output-Tokens kein
-    // Zeitdeckel-Problem — der Batch-Umweg gehoert nur dem Neuaufbau).
-    // GLM NUR, wenn der Aufrufer fremde Modelle zulaesst UND OpenRouter
-    // ueberhaupt eingeschaltet ist. Ohne das waere die Vorgabe ein Modell,
-    // das dieser Aufruf gar nicht erreichen kann — und der rollende Tag
-    // fiele lautlos aus, statt auf das bisherige Verhalten zurueckzufallen.
-    const rollVorgabe =
-      opts.fremdErlaubt && openrouterAktiv() ? GLM : SONNET;
-    const w = waehleModell(rollVorgabe, opts.wahl?.plan, fremd, opts.wahlHerkunft?.plan);
-    return {
-      model: w.model,
-      // 8000 statt 4000 (27.08.2026): Vorbereitung auf GLM, dessen Reasoning
-      // sich nicht abschalten laesst — die Denk-Tokens zaehlen gegen dasselbe
-      // max_tokens wie die Antwort (im Plan-Test 1'100-1'700 bei effort low).
-      // Bei 4000 haette ein nachdenklicher Lauf die eigentliche Ausgabe
-      // abgeschnitten: exakt die Fehlerklasse aus Session 37. Fuer die
-      // heutigen Modelle aendert die Anhebung nichts — abgerechnet wird, was
-      // entsteht, nicht die Obergrenze.
-      maxTokens: 8000,
-      // Dieselbe Form wie im plan-Zweig unten, aus demselben Grund (Review-
-      // Befund Phase 2): denkenFuer() gaebe Sonnet {type:"adaptive"} — und
-      // seit die Plan-Wahl auch diesen Zweig steuert, ist Sonnet hier
-      // erreichbar. Adaptives Denken zaehlt gegen dieselben 8000 Tokens wie
-      // die JSON-Antwort (Session 31/37), und planRoll streamt nicht.
-      thinking: w.model === HAIKU ? haikuThinking(HAIKU_THINKING_TOKENS) : { type: "disabled" },
-      kontextVoll: kontextVollFuer(w.model),
-      reasoning: istFremdesModell(w.model) ? "medium" : undefined,
-      batch: false,
-      grund: `Rollender Plantag: ${modellKurz(w.model)}` + w.hinweis,
-      entscheidung: entscheidungAus(aufgabe, w, "Rollender Plantag"),
-    };
-  }
-
   if (aufgabe === "plan") {
     // VORGABE GLM (27.08.2026, Phase 1 des GLM-Umbaus, ausdrueckliche
     // Entscheidung des Betreibers): Artificial-Analysis-Index 57 gegen 53-55
@@ -630,7 +579,7 @@ export function route(
   // Der Rueckfall auf Haiku ist kein Geschmack, sondern eine Notwendigkeit:
   // ohne eingeschaltetes OpenRouter ist Flash gar nicht erreichbar, und eine
   // Vorgabe, die der Aufruf nicht erreichen kann, laesst den Chat lautlos
-  // ausfallen. Dasselbe Muster wie beim rollenden Plantag weiter oben.
+  // ausfallen. Dasselbe Muster wie beim Plan weiter oben.
   const chatVorgabe = opts.fremdErlaubt && openrouterAktiv() ? FLASH : HAIKU;
   const wChat = waehleModell(erzwungen || chatVorgabe, opts.wahl?.chat, fremd, opts.wahlHerkunft?.chat);
   const model = wChat.model;

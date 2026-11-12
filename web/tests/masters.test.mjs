@@ -268,7 +268,7 @@ test("Phasen-Zeile: die reduzierte Blockwoche sagt nicht 'bis 5', wenn die Maste
   assert.match(ohne, /bis 5 HIT-Einheiten/);
 });
 
-test("Verdrahtung: Kontext, /plan, plan-roll und der Planer kennen R-83", () => {
+test("Verdrahtung: Kontext, /plan, der Neuaufbau und der Planer kennen R-83", () => {
   const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const coach = lies("../lib/coach.ts");
   assert.match(coach, /\{ lage: kraftLage, alter: alterJahre \},\n\s*mastersBlock,\n\)\}/, "Framework-Block ohne Masters-Rahmen");
@@ -277,7 +277,8 @@ test("Verdrahtung: Kontext, /plan, plan-roll und der Planer kennen R-83", () => 
   assert.match(lies("../lib/planPruefKontext.ts"), /masters: mastersPruefKontext\(\{[\s\S]{0,300}vergangen,/, "Check 10 im gemeinsamen Pruef-Kontext fehlt");
   assert.match(coach, /baueWochenKontext\(/, "Check 10 im Chat-Kontext fehlt");
   assert.match(lies("../app/plan/page.tsx"), /baueWochenKontext\(\{[\s\S]{0,200}vergangen,/, "/plan ohne Check 10 (die vergangenen Planzeilen fuer die VO2max-Pflicht)");
-  assert.match(lies("../lib/planRoll.ts"), /baueWochenKontext\(\{[\s\S]{0,700}vergangen: alle\.filter/, "plan-roll ohne Check 10 (die vergangenen Planzeilen fuer die VO2max-Pflicht)");
+  // Seit dem 12.11.2026 plant nur noch der Neuaufbau (auch als Wochenplanung).
+  assert.match(lies("../lib/plan.ts"), /baueWochenKontext\(\{[\s\S]{0,300}vergangen: oldWorkouts\.filter/, "der Neuaufbau ohne Check 10 (die vergangenen Planzeilen fuer die VO2max-Pflicht)");
   assert.match(lies("../lib/phasePlan.ts"), /- MASTERS \(R-83, 1\.3\): /, "Planer-Regel fehlt");
   // Phasen-Rueckfall und Makro-Ausblick (Anzeige und Prompt) mit der reduzierten Blockwoche.
   const plan = lies("../lib/plan.ts");

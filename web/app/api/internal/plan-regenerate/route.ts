@@ -42,8 +42,9 @@ export const runtime = "nodejs";
 // Latenz-Schwanz (21/33/48 s bei langsamen Anbietern, die schema-gebundene
 // Antworten am Stueck liefern) riss da durch: in Produktion scheiterte der
 // vollstaendige Neuaufbau bei ALLEN vier Athleten tagelang reihum mit
-// "laenger als N Sekunden gebraucht", waehrend nur der rollende Tag die
-// Plaene am Leben hielt. Die Frist skaliert automatisch mit (budgetEndetUm
+// "laenger als N Sekunden gebraucht", waehrend nur der damalige rollende Tag die
+// Plaene am Leben hielt. Seit dem 12.11.2026 traegt dieser Neuaufbau auch die
+// Wochenplanung (lib/wochenplanung.ts) — er muss also durchkommen. Die Frist skaliert automatisch mit (budgetEndetUm
 // leitet sich aus maxDuration ab).
 //
 // 800 statt 300 (07.09.2026, Pro-Tarif): der vollstaendige Neuaufbau ist der
@@ -84,6 +85,8 @@ async function planNeuErstellen(req: Request) {
     mode?: "plan" | "watch";
     /** Direkt rechnen statt ueber die Batches API — sonst liefe der Rueckfall im Kreis. */
     direktErzwingen?: boolean;
+    /** Die Wochenplanung am Sonntagabend (lib/wochenplanung.ts): ab Montag statt ab heute. */
+    wochenplanung?: boolean;
   };
   if (!body.userId) {
     return new Response("userId erforderlich", { status: 400 });
@@ -125,6 +128,7 @@ async function planNeuErstellen(req: Request) {
     body.forcePush ?? false,
     budgetEndetUm,
     body.direktErzwingen ?? false,
+    body.wochenplanung === true ? "wochenplanung" : "neuaufbau",
   );
   // Hier statt im dispatchenden after() (lib/plan.ts deferPlanRegeneration) —
   // erst HIER steht das tatsächliche Ergebnis fest, der Dispatch-Aufruf

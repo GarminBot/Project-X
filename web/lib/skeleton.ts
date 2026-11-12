@@ -631,7 +631,7 @@ export function verletztAusschluss(
 //     Die Neuplanung legte am Dienstag Kraft auf den Morgen.
 // Die Rolle allein sagt nur, WAS der Tag traegt. Diese Pruefung sagt, ob der
 // Plan die Abmachung ueber Anzahl und Tageszeit eingehalten hat — dieselbe
-// Antwort fuer /plan, den rollenden Tag und den Neuaufbau.
+// Antwort fuer /plan, das Edit-Werkzeug und den Neuaufbau.
 
 /** Eine Planzeile, wie sie aus Modell, Plansicht oder Datenbank kommt. */
 export type VereinbarungsZeile = {
@@ -666,7 +666,7 @@ export type VereinbarungsVerstoss = {
  * (zwei Einheiten, zu lang, zur falschen Tageszeit) ist es nie.
  *
  * DIE EINE STELLE dafuer: /plan (Warnung statt Fehler), der Zweitversuch des
- * Neuaufbaus, der Batch-Weg und der Nachtlauf lesen sie. Vorher stand an vier
+ * Neuaufbaus und der Batch-Weg lesen sie (bis zum 12.11.2026 auch der Nachtlauf). Vorher stand an vier
  * Stellen `art === "doppeltag"` — eine neue weiche Art haette jede davon
  * einzeln gebraucht.
  */
@@ -818,7 +818,7 @@ export function pruefeVereinbarungen(
 
 /**
  * Die Tage mit einem Wettkampf (keine Trainingslager) — fuer `ohnePaar`. Eine
- * Stelle fuer /plan, Chat-Befunde, Neuaufbau und Nachtlauf.
+ * Stelle fuer /plan, Chat-Befunde und Neuaufbau.
  */
 export function wettkampfDaten(races: { date: string; kind?: string | null }[]): Set<string> {
   return new Set(races.filter((r) => (r.kind ?? "wettkampf") === "wettkampf").map((r) => r.date));

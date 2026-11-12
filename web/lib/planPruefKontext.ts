@@ -1,11 +1,11 @@
-// EIN Pruef-Kontext fuer /plan, den Nachtlauf und den Chat.
+// EIN Pruef-Kontext fuer /plan, den Neuaufbau, das Netz und den Chat.
 //
 // ── WARUM ES DAS GIBT ───────────────────────────────────────────────────────
-// Drei Aufrufer pruefen den Plan (app/plan/page.tsx, lib/planRoll.ts,
+// Drei Aufrufer pruefen den Plan (app/plan/page.tsx, der damalige Nachtlauf,
 // lib/coach.ts) und bauten jeder dasselbe Kontext-Objekt nach: Reizfenster,
 // Kraftphase, Masters, Varianten, Wettkampftage, wechselGrund. Dieselbe
 // Fehlerklasse wie ueberall in diesem Projekt: sobald eine der drei Fassungen
-// anders rechnete, sagten Seite, Nachtlauf und Coach Verschiedenes — und der
+// anders rechnete, sagten Seite, Planung und Coach Verschiedenes — und der
 // wechselGrund kam in zwei Fassungen aus dem WORTLAUT des Phasen-Labels
 // (ein Regex ueber die Woerter Deload, Taper, Test, Lager, Regeneration), das das Modell frei schreibt.
 //
@@ -187,14 +187,14 @@ export type PruefKontextEingabe = {
   heute: string;
   /**
    * Die vergangenen Planzeilen (bis 21 Tage), wo der Aufrufer sie hat (/plan,
-   * Nachtlauf). Der Chat laedt sie nicht: dort zaehlen die Aktivitaeten.
+   * Neuaufbau, Netz). Der Chat laedt sie nicht: dort zaehlen die Aktivitaeten.
    */
   vergangen?: (PlanZeileKurz & { durationMin?: number | null; arbeitMin?: number | null; pinned?: boolean | null })[];
   /** Die aufgezeichneten Einheiten — aus ihnen kommen die erledigten Krafttage. */
   aktivitaeten: { date: string; type: string; title?: string | null; durationMin: number }[];
   /**
    * Liegen heute Krankheitszeichen vor? PFLICHT im Typ, wie terminTage: /plan liess
-   * beides weg, Neuaufbau und Nachtlauf gaben es mit — die Seite zeigte "keine Kraft
+   * beides weg, Neuaufbau und der damalige Nachtlauf gaben es mit — die Seite zeigte "keine Kraft
    * in dieser Woche", waehrend das Netz wegen der Krankheit bewusst nichts eintrug.
    * Ein Soll, das an einer Stelle gerechnet wird, braucht ueberall dieselben Eingaben.
    */
@@ -202,7 +202,7 @@ export type PruefKontextEingabe = {
   /**
    * Nur fuer Tests: der letzte Tag ohne Intensitaet. Im Betrieb rechnet ihn der
    * Kontext selbst aus den Aktivitaeten (lib/wiedereinstieg.ts) — damit /plan,
-   * Nachtlauf, Neuaufbau, Netz und Chat denselben Stand haben.
+   * Neuaufbau, Netz und Chat denselben Stand haben.
    */
   wiedereinstiegBis?: string | null;
   /**
@@ -242,7 +242,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // Waehrend sie laeuft, gelten Zyklus, Test und Masters-Pflicht wie fuer einen
   // Einsteiger (kein Blockzyklus, lineare Steigerung, kein VO2max-Pflichtreiz), beim
   // Wiedereinstieg dazu genau eine Schwelleneinheit je Woche. Dieselbe Funktion lesen
-  // Neuaufbau, Nachtlauf, /plan und Chat — die Leistungsklasse bleibt das Level des
+  // Neuaufbau, Netz, /plan und Chat — die Leistungsklasse bleibt das Level des
   // Profils (ein Wiedereinsteiger ist Amateur).
   const fundament = fundamentSteuerungAus({
     eintrag: profile.fundament ?? null,

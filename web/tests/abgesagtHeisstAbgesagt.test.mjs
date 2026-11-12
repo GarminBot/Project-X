@@ -179,18 +179,21 @@ test("Verwaiste gemeinsame Einheiten: abgesagt oder geloescht heisst nicht mehr 
     // Seit Abschnitt 19 (24.09.2026) folgen noch die gerechneten Gelaende-
     // Grenzen, seit dem 26.10.2026 die festen Vereinbarungen aus dem Skelett —
     // der verwaiste Block steht weiter direkt nach den Terminen.
+    // Seit dem 12.11.2026 im Fenster der Planung (lib/planFenster.ts), nicht ab heute.
     assert.match(
       ohneKommentare(lies("../lib/plan.ts")),
-      /gemeinsameTermineAuftrag\(gemeinsameTermine, today, [^)]*\)\) \+\s*verwaisteEinheitenAuftrag\(verwaist\)(\s*\+\s*gelaendeGrenzen)?(\s*\+\s*vereinbarungenAuftrag\([^;]*\))?(\s*\+\s*wochenAuftrag)?;/,
+      /gemeinsameTermineAuftrag\(gemeinsameTermine, fenster\.von, fenster\.bis\) \+\s*verwaisteEinheitenAuftrag\(verwaist\)(\s*\+\s*gelaendeGrenzen)?(\s*\+\s*vereinbarungenAuftrag\([^;]*\))?(\s*\+\s*wochenAuftrag)?;/,
     );
   });
 });
 
 test("Doppeltag neben einer gemeinsamen Einheit ist erlaubt", () => {
-  const texte = [lies("../lib/partnerTermine.ts"), lies("../lib/planRoll.ts")].join("\n");
+  // Bis zum 12.11.2026 stand der Satz auch im Auftrag des rollenden Tags; seit der
+  // Wochenplanung plant nur noch der Neuaufbau, und sein Auftrag kommt von hier.
+  const texte = lies("../lib/partnerTermine.ts");
   assert.doesNotMatch(texte, /keine zweite (Einheit )?daneben/, "die gemeinsame Einheit verbot jede zweite Einheit");
   assert.match(texte, /Ein Doppeltag ist erlaubt/);
-  assert.match(texte, /eine zweite am selben Tag \(Doppeltag, slot am\/pm\) ist erlaubt/);
+  assert.match(texte, /Ein DOPPELTAG ist erlaubt: eine zweite Einheit am selben Tag \(slot am\/pm/);
 });
 
 test("Coach-Werkzeug: fixFaelltAus speichert den Ausfall, die naechste Neuplanung respektiert ihn", async (t) => {

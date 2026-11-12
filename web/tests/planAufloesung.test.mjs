@@ -135,8 +135,6 @@ test("Wer den Plan ANZEIGT, nimmt die Aufloesung", async (t) => {
     "lib/kontextBausteine.ts": "laedt die Zeilen einmal und reicht sie an ladePlanSicht durch",
     "lib/planEditTool.ts": "schreibt Zeilen (Werkzeug des Coachs), zeigt nichts an",
     "lib/trainingLogTool.ts": "liest die geplante Dauer, um eine Einheit zu erfassen — zeigt den Plan nicht an",
-    "lib/planRoll.ts": "rollt das Fenster weiter, schreibt Zeilen",
-    "lib/wochenvertragNetz.ts": "traegt die Kraft-Untergrenze in Zeilen ein (letztes Netz), zeigt nichts an",
     "lib/wochenvertragNetz.ts": "traegt die Kraft-Untergrenze in Zeilen ein (letztes Netz), zeigt nichts an",
     "lib/actions.ts": "raeumt Uhr-Eintraege ab, bevor Zeilen verschwinden",
     "lib/calendar/write.ts": "spiegelt Zeilen in einen fremden Kalender",

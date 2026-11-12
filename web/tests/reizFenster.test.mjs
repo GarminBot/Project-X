@@ -199,12 +199,14 @@ test("die Ausnahmen — sonst meldet der Test genau die richtigen Wochen", async
   });
 });
 
-test("alle drei Aufrufer lesen DENSELBEN Kontext — und rechnen das Budget je Woche", async (t) => {
+test("alle Aufrufer lesen DENSELBEN Kontext — und rechnen das Budget je Woche", async (t) => {
   // Frueher baute jeder Aufrufer sein reizFenster selbst (Seite, Nachtlauf, Chat), mit dem
   // Datum von HEUTE fuer beide Wochen. Jetzt steht es einmal in lib/planPruefKontext.ts.
+  // (Den Nachtlauf gibt es seit dem 12.11.2026 nicht mehr; der Neuaufbau plant auch die Woche.)
   for (const [name, pfad] of [
     ["/plan", "../app/plan/page.tsx"],
-    ["die taegliche Rollplanung", "../lib/planRoll.ts"],
+    ["der Neuaufbau und die Wochenplanung", "../lib/plan.ts"],
+    ["das Kraft-Netz", "../lib/wochenvertragNetz.ts"],
     ["der Chat-Kontext", "../lib/coach.ts"],
   ]) {
     await t.test(name, () => {

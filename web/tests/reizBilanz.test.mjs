@@ -275,8 +275,8 @@ test("Datenbank: die Summen je Zone stimmen mit der Rechnung aus den Runden uebe
   assert.match(await kontext({ reizDaten: { ...reizDaten, zeilen: [] } }), /Nicht gerechnet: es ist keine Schwellenpace hinterlegt/);
 });
 
-test("beide Chat-Wege, der Neuaufbau und der Nachtlauf laden die Reiz-Daten und die Einhaltung und reichen sie in den Kontext", () => {
-  for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts", "../lib/plan.ts", "../lib/planRoll.ts"]) {
+test("beide Chat-Wege und der Neuaufbau (auch als Wochenplanung) laden die Reiz-Daten und die Einhaltung und reichen sie in den Kontext", () => {
+  for (const datei of ["../lib/chatbot.ts", "../app/api/coach/route.ts", "../lib/plan.ts"]) {
     const s = readFileSync(new URL(datei, import.meta.url), "utf8");
     assert.match(s, /const reizDaten = await ladeReizDaten\((?:userId|user\.sub), profile\.performanceSettings, /, datei);
     assert.match(s, /const fundamentEinhaltung = await getFundamentEinhaltung\((?:userId|user\.sub), activities/, datei);

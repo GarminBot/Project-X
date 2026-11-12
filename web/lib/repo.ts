@@ -3742,8 +3742,8 @@ export async function setPlannedWorkout(
   let existing = await getPlannedWorkoutByDate(userId, date, slot);
   // ── EINE GANZTAGS-ZEILE LEGT SICH NIE NEBEN EINE AM/PM-ZEILE ────────────
   //
-  // "ganztags" ist der Aufrufer, der den Tagesabschnitt nicht kennt (der
-  // rollende Planer, dessen Antwortschema keinen Slot hat) — es heisst "die
+  // "ganztags" ist der Aufrufer, der den Tagesabschnitt nicht kennt (frueher der
+  // rollende Planer, dessen Antwortschema keinen Slot hatte) — es heisst "die
   // Einheit des Tages", nicht "eine dritte Einheit". Gibt es die schon als
   // am oder pm, wird SIE fortgeschrieben und behaelt ihren Slot.
   //
@@ -3853,7 +3853,7 @@ export async function setPlannedWorkout(
       arbeitMin: values.arbeitMin ?? null,
       startTime: values.startTime ?? null,
       // Vorgabe bleibt der bisherige Text — nur wer eine eigene Herkunft
-      // mitgibt (etwa der rollende Lauf), ueberschreibt sie.
+      // mitgibt (etwa das Kraft-Netz), ueberschreibt sie.
       note: values.note ?? "vom Coach direkt angepasst",
       pinned,
       ...watchFields,
@@ -4939,7 +4939,7 @@ export type BackendUeberblick = {
   letzterTurn: CoachTurnLog | null;
   planFehler: string | null;
   /** Wann der gescheiterte Neuaufbau-VERSUCH war — ohne Datum ist ein alter
-   *  Fehler nicht von einem akuten zu unterscheiden (der rollende Tag haelt
+   *  Fehler nicht von einem akuten zu unterscheiden (ein spaeterer Neuaufbau haelt
    *  den Plan derweil aktuell, die rote Zeile sah trotzdem nach Totalausfall
    *  aus). */
   planVersuchAm: string | null;

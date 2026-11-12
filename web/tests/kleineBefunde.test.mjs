@@ -47,12 +47,6 @@ test("F-04: das Plan-Schema ist strict-tauglich", async (t) => {
     assert.ok(tag.properties.slot.enum.includes("pm"));
   });
 
-  await t.test("und der Rolltag hatte es schon richtig", () => {
-    // Regression: die Vorlage darf nicht mitwandern.
-    const roll = readFileSync(new URL("../lib/planRoll.ts", import.meta.url), "utf8");
-    assert.match(roll, /watchSport: \{ type: \["string", "null"\]/);
-  });
-
   await t.test("das Werkzeug-Schema bleibt unangetastet", () => {
     // WATCH_SPORT_SCHEMA speist auch lib/planEditTool.ts — ein WERKZEUG, und
     // dort gilt strict nicht. Die nullable Fassung ist bewusst eine zweite

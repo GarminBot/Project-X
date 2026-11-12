@@ -14,9 +14,10 @@
 // der Schwellen-Rotation (lib/schwellenFormat.ts). Deshalb GIBT der Code vor,
 // welche Variante an welchem Tag dran ist, statt nachzulesen, was zuletzt war.
 //
-// JE DATUM, NICHT "DER REIHE NACH". Der rollende Tageslauf (lib/planRoll.ts)
-// plant oft nur ein oder zwei Tage; eine Vorgabe "die erste lockere Einheit
-// der Woche bekommt X" finge bei jedem Lauf von vorn an. Gerechnet wird
+// JE DATUM, NICHT "DER REIHE NACH". Ein Neuaufbau mitten in der Woche plant nur
+// deren Rest (bis zum 12.11.2026 plante der rollende Tageslauf oft nur ein oder
+// zwei Tage); eine Vorgabe "die erste lockere Einheit der Woche bekommt X" finge
+// bei jedem Lauf von vorn an. Gerechnet wird
 // deshalb aus dem fortlaufenden Tag: jeder Tag die naechste Variante der
 // Liste. Weil 7 durch keine der Listenlaengen (2 bis 5) teilbar ist, bekommt
 // derselbe Wochentag (= derselbe Slot im Wochenskelett) jede Woche eine andere

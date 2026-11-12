@@ -40,7 +40,8 @@ import {
   updateWatchPushResult,
   WATCH_PUSH_MAX_VERSUCHE,
 } from "./repo";
-import { shiftIsoDate, todayIsoIn, zeitzoneOderZurich } from "./time";
+import { shiftIsoDate, todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "./time";
+import { genauBisAm } from "./planFenster";
 import { bildeAb, offenerSchrittText, type Schwellen, type Verlust } from "./uhr/abbildung";
 import { GARMIN } from "./uhr/faehigkeiten";
 import { beschaffeStruktur, schwellenLage } from "./uhr/struktur";
@@ -851,8 +852,9 @@ export async function hatNachzubesserndeUhrEinheiten(userId: string, heuteIso: s
 
 // Nach einer erfolgreichen Regenerierung aufgerufen, wenn der Nutzer
 // Auto-Push aktiviert hat (siehe repo.ts getGarminAutoPush, /verbindungen).
-// Pusht alle watch-eligible Einheiten im genauen 7-Tage-Fenster — die groben
-// Tage 8-14 kommen NIE auf die Uhr (siehe CLAUDE.md/Nutzeranweisung).
+// Pusht alle watch-eligible Einheiten der naechsten sieben Tage, die zum genauen
+// Teil des Plans gehoeren — die Vorschau-Woche kommt NIE auf die Uhr (siehe
+// CLAUDE.md/Nutzeranweisung; die Grenze steht in lib/planFenster.ts).
 export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void> {
   // Ohne Garmin-Verbindung nichts zu pushen. syncPlanToWatch prueft das seit
   // dem 29.10.2026 schon vorher (wer die Funktion direkt ruft, nicht) — vorher
@@ -865,17 +867,25 @@ export async function pushEligibleWorkoutsToWatch(userId: string): Promise<void>
   // daneben. Fuer die heutigen Konten (alle Zuerich) aendert sich nichts.
   const profil = await getAthleteProfile(userId);
   const today = todayIsoIn(zeitzoneOderZurich(profil.timezone));
-  // Bewusst nur die exakten 7 Tage. Die Tage 8-14 sind laut /plan eine grobe
-  // Vorschau und werden neu geplant, bevor sie dran sind — sie jetzt schon auf
-  // die Uhr zu schreiben, hiesse doppelt so viele Schreibzugriffe auf Garmins
-  // INOFFIZIELLE Schnittstelle, deren Anti-Bot-Systeme in dieser Codebasis
-  // schon einmal nach zwei Versuchen zugeschlagen haben. Sie rutschen von
-  // selbst ins Fenster, sobald die naechste Neuplanung laeuft; einzeln pushen
-  // geht jederzeit ueber /plan oder push_workout_to_watch.
+  // Bewusst nur die naechsten 7 Tage, und davon nur der genaue Teil. Die
+  // Vorschau-Woche ist laut /plan eine grobe Vorschau und wird am Sonntagabend
+  // davor neu geplant — sie jetzt schon auf die Uhr zu schreiben, hiesse eine
+  // Struktur aus einem Satz und doppelt so viele Schreibzugriffe auf Garmins
+  // INOFFIZIELLE Schnittstelle, deren Anti-Bot-Systeme in dieser Codebasis schon
+  // einmal nach zwei Versuchen zugeschlagen haben.
+  //
+  // SEIT DEM 12.11.2026 KANN DIE VORSCHAU INNERHALB DER SIEBEN TAGE LIEGEN: der
+  // Plan ist genau bis zum Sonntag der laufenden Woche (lib/planFenster.ts), am
+  // Donnerstag also nur noch vier Tage. Deshalb endet das Fenster an genauBisAm —
+  // derselben Grenze, die /plan und der Coach lesen. Die naechste Woche kommt mit
+  // der Wochenplanung am Sonntagabend auf die Uhr; einzeln pushen geht jederzeit
+  // ueber /plan oder push_workout_to_watch.
   //
   // shiftIsoDate statt setDate + toISOString: letzteres rechnete in der
   // Server-Zeitzone und schnitt dann UTC ab.
-  const endIso = shiftIsoDate(today, 6);
+  const genauBis = genauBisAm(todayIsoZurich(), profil.planLastRegeneratedAt);
+  const siebenTage = shiftIsoDate(today, 6);
+  const endIso = genauBis < siebenTage ? genauBis : siebenTage;
 
   const workouts = await getPlannedWorkouts(userId);
   // Schwellen einmal fuer alle Einheiten holen, nicht pro Zeile — schon vor

@@ -352,8 +352,8 @@ export type MastersPruefKontext = {
 };
 
 /**
- * Das Feld fuer PruefKontext — eine Rechnung fuer die drei Aufrufer
- * (Chat-Kontext, /plan, plan-roll), dieselbe Regel wie lib/kraftKontext.ts.
+ * Das Feld fuer PruefKontext — eine Rechnung fuer alle Aufrufer
+ * (Chat-Kontext, /plan, Neuaufbau, Netz), dieselbe Regel wie lib/kraftKontext.ts.
  * `vergangen` darf leer sein (der Chat kennt keine Vergangenheit): dann
  * entfaellt nur die VO2max-Pruefung, die Abstaende werden trotzdem geprueft.
  */

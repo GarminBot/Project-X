@@ -408,12 +408,19 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   /**
    * Laufender Batch-Job der Plan-Erstellung (lib/planBatch.ts).
    *
-   * { batchId, gestartetUm, todayIso } oder null. Bewusst ein eigenes Feld
+   * { batchId, gestartetUm, todayIso, fenster } oder null. Bewusst ein eigenes Feld
    * und NICHT plan_last_regeneration_error: dort steht der Text, den der
    * Athlet auf /plan liest — ein technischer Batch-Zustand gehoert nicht in
-   * eine Anzeige.
+   * eine Anzeige. `fenster` (seit dem 12.11.2026, lib/planFenster.ts): das
+   * Fenster, fuer das der Batch gebeten wurde; aeltere Zeilen haben es nicht
+   * (planBatch.ts fensterAus). Nur ein Typ, keine Migration — die Spalte ist jsonb.
    */
-  planBatch: jsonb("plan_batch").$type<{ batchId: string; gestartetUm: number; todayIso: string } | null>(),
+  planBatch: jsonb("plan_batch").$type<{
+    batchId: string;
+    gestartetUm: number;
+    todayIso: string;
+    fenster?: { von: string; genauBis: string; bis: string };
+  } | null>(),
   /**
    * Wettkaempfe, die im Kalender gefunden, aber noch nicht als Wettkampf
    * hinterlegt wurden (lib/engines/wettkampf.ts).

@@ -477,14 +477,11 @@ test("neuer Marker: nur MX, mit letztem Rennen danach, hoechstens rund neun Mona
 
 // ── Verdrahtung ──────────────────────────────────────────────────────────────
 
-test("Verdrahtung: Neuaufbau, Nachtlauf und Werkzeug zaehlen nur, was behebbar ist; der Kontext setzt 3:1, Test und Saison aus", () => {
+test("Verdrahtung: Neuaufbau (auch als Wochenplanung) und Werkzeug zaehlen nur, was behebbar ist; der Kontext setzt 3:1, Test und Saison aus", () => {
+  // Den Nachtlauf (lib/planRoll.ts) mit seiner eigenen Zaehlung gibt es seit dem 12.11.2026 nicht mehr.
   const plan = lies("lib/plan.ts");
   assert.match(plan, /rennserieAuftrag\(\{ sport: profile\.sport, serien: rennserien, races, tage: planDaten \}\)/);
   assert.match(plan, /\.\.\.rennserieBefunde\([\s\S]{0,900}\.filter\(\(b\) => b\.behebbar\)/);
-  const roll = lies("lib/planRoll.ts");
-  assert.match(roll, /rennserieAuftrag\(\{ sport: profile\.sport, serien: rennserien, races, tage: ziele \}\)/);
-  assert.match(roll, /b\.rennserie == null &&/, "R-85 geht nicht ueber den Struktur-Zweig");
-  assert.match(roll, /fest: !zielTage\.has\(w\.date\) \|\| Boolean\(w\.pinned\) \|\| istFestAm\(w\.date\)\(w\)/);
   assert.match(lies("lib/planEditTool.ts"), /const fahrtage = planGeaendert \? await rennserieVerletzt\(userId, operations\) : ""/);
 
   const coach = lies("lib/coach.ts");
@@ -524,7 +521,7 @@ test("Verdrahtung: Neuaufbau, Nachtlauf und Werkzeug zaehlen nur, was behebbar i
 test("Verdrahtung: jeder Weg, der den Athletenkontext baut, reicht die geladenen Marker durch", () => {
   // Pflicht im Typ (buildAthleteContext); hier zusaetzlich: jeder Aufruf nennt sie, und
   // keiner setzt sie leer — ein `rennserien: []` haette den Typ erfuellt und die Serie verschwiegen.
-  const dateien = ["lib/chatbot.ts", "app/api/coach/route.ts", "lib/briefing.ts", "lib/sync.ts", "lib/healthAlert.ts", "lib/meal.ts", "lib/nutrition.ts", "lib/nutritionStore.ts", "lib/plan.ts", "lib/planRoll.ts", "app/api/internal/measure/route.ts"];
+  const dateien = ["lib/chatbot.ts", "app/api/coach/route.ts", "lib/briefing.ts", "lib/sync.ts", "lib/healthAlert.ts", "lib/meal.ts", "lib/nutrition.ts", "lib/nutritionStore.ts", "lib/plan.ts", "app/api/internal/measure/route.ts"];
   let aufrufe = 0;
   for (const p of dateien) {
     const s = lies(p);
@@ -536,7 +533,7 @@ test("Verdrahtung: jeder Weg, der den Athletenkontext baut, reicht die geladenen
       assert.doesNotMatch(rumpf, /rennserien: \[\]/, p);
     }
   }
-  assert.equal(aufrufe, 12, "alle zwoelf Aufrufe von buildAthleteContext");
+  assert.equal(aufrufe, 11, "alle elf Aufrufe von buildAthleteContext (bis zum 12.11.2026 zwoelf, mit dem Nachtlauf)");
   // Und kein Aufrufer ausserhalb der Liste: ein neuer Kanal gehoert hierher.
   const alle = ["lib", "app"].flatMap((wurzel) =>
     readdirSync(new URL(`../${wurzel}/`, import.meta.url), { recursive: true })

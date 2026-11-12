@@ -34,7 +34,7 @@ globalThis.fetch = async (u) => {
   throw new Error(`Netz im Test gesperrt: ${String(u).slice(0, 60)}`);
 };
 
-const { entscheideLaufAktion } = await import("../lib/planRollTage.ts");
+const { planLaufAktion } = await import("../lib/planFenster.ts");
 
 const ohneKommentare = (s) =>
   s
@@ -46,14 +46,21 @@ const ROUTE = ohneKommentare(readFileSync(new URL("../app/api/cron/plan-review/r
 /**
  * Die Platzvergabe eines Laufs, wie die Route sie macht: gefragt wird nur bei
  * freiem Platz, gezaehlt wird ein Versuch nur bei "neuaufbau" (die Route
- * erhoeht neuaufbauVersuche genau dort, tests/planReviewZaehler).
+ * erhoeht neuaufbauVersuche genau dort, tests/planReviewZaehler). Am 27.10. gab
+ * es einen Platz je Lauf, seit dem 31.10. zwei.
  */
-function vergebePlaetze(reihe, { mitAbsage = true } = {}) {
+function vergebePlaetze(reihe, { mitAbsage = true, plaetze = 1 } = {}) {
   let versuche = 0;
   const neu = [];
   for (const k of reihe) {
-    const erlaubt = k.faellig && versuche < 1 ? (mitAbsage ? k.erlaubt : true) : true;
-    const aktion = entscheideLaufAktion({ neuaufbauFaellig: k.faellig, neuaufbauErlaubt: erlaubt, bereitsNeuAufgebaut: versuche, maxProLauf: 1 });
+    const erlaubt = k.faellig && versuche < plaetze ? (mitAbsage ? k.erlaubt : true) : true;
+    const aktion = planLaufAktion({
+      wochenplanungFaellig: false,
+      neuaufbauFaellig: k.faellig,
+      neuaufbauErlaubt: erlaubt,
+      bereitsNeuAufgebaut: versuche,
+      maxProLauf: plaetze,
+    });
     if (aktion === "neuaufbau") {
       versuche++;
       neu.push(k.name);
@@ -67,8 +74,8 @@ test("Planlauf: eine Absage belegt den Neuaufbau-Platz nicht", async (t) => {
     for (const faellig of [true, false]) {
       for (const erlaubt of [true, false]) {
         for (const schon of [0, 1]) {
-          const soll = faellig && erlaubt && schon < 1 ? "neuaufbau" : "rollen";
-          const ist = entscheideLaufAktion({ neuaufbauFaellig: faellig, neuaufbauErlaubt: erlaubt, bereitsNeuAufgebaut: schon, maxProLauf: 1 });
+          const soll = faellig && erlaubt && schon < 1 ? "neuaufbau" : "netz";
+          const ist = planLaufAktion({ wochenplanungFaellig: false, neuaufbauFaellig: faellig, neuaufbauErlaubt: erlaubt, bereitsNeuAufgebaut: schon, maxProLauf: 1 });
           assert.equal(ist, soll, `faellig=${faellig} erlaubt=${erlaubt} schon=${schon}`);
         }
       }
@@ -93,6 +100,9 @@ test("Planlauf: eine Absage belegt den Neuaufbau-Platz nicht", async (t) => {
     assert.deepEqual(vergebePlaetze(reihe), ["Christof"]);
     // So war es vorher: die Absage kam erst im Neuaufbau, der Platz war weg.
     assert.deepEqual(vergebePlaetze(reihe, { mitAbsage: false }), ["Glen"]);
+    // Mit zwei Plaetzen je Lauf (seit dem 31.10.) dieselbe Eigenschaft.
+    assert.deepEqual(vergebePlaetze(reihe, { plaetze: 2 }), ["Christof", "Alain"]);
+    assert.deepEqual(vergebePlaetze(reihe, { plaetze: 2, mitAbsage: false }), ["Glen", "Oscar"]);
   });
 
   await t.test("stehen nur abgelaufene Konten an, gibt es keinen Neuaufbau und keinen Fehler", () => {
@@ -104,7 +114,7 @@ test("Planlauf: die Verdrahtung in der Route", async (t) => {
   await t.test("gefragt wird VOR der Platzvergabe, und nur bei freiem Platz", () => {
     assert.match(ROUTE, /need\.needed && neuaufbauVersuche < MAX_REGENERATIONS_PER_RUN \? await darfProaktiv\(userId, "plan"\) : null/);
     const frage = ROUTE.indexOf('await darfProaktiv(userId, "plan")');
-    const entscheid = ROUTE.indexOf("entscheideLaufAktion({");
+    const entscheid = ROUTE.indexOf("planLaufAktion({");
     assert.ok(frage > 0 && entscheid > 0 && frage < entscheid, "die Absage wird erst nach der Platzvergabe gelesen");
   });
 
@@ -118,6 +128,16 @@ test("Planlauf: die Verdrahtung in der Route", async (t) => {
     const zweig = ROUTE.slice(i, ROUTE.indexOf("} else {", i));
     assert.match(zweig, /skipped\.push/);
     assert.doesNotMatch(zweig, /errors\.push/);
+  });
+
+  await t.test("eine Absage bei der Wochenplanung zaehlt als uebersprungen, nicht als Fehler", () => {
+    // Seit dem 12.11.2026: die Wochenplanung fragt in wochenplanungAnstossen
+    // (lib/wochenplanung.ts) VOR der Beanspruchung; hier kommt nur die Antwort an.
+    const i = ROUTE.indexOf('if (aktion === "wochenplanung")');
+    assert.ok(i > 0, "der Zweig der Wochenplanung fehlt");
+    const zweig = ROUTE.slice(i, ROUTE.indexOf('if (aktion === "neuaufbau")', i));
+    assert.ok(zweig.includes('a.anstoss === "ausgesetzt") skipped.push('), "die Absage wird nicht unter uebersprungen vermerkt");
+    assert.ok(!zweig.includes("errors.push") && !zweig.includes("gescheitert++"), "die Absage zaehlt als Fehler");
   });
 
   await t.test("eine Absage im Vorlauf landet unter uebersprungen", () => {

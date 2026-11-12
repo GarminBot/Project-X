@@ -77,32 +77,23 @@ test("Plan-Modell ist wieder eine Athletenwahl — vollstaendig verdrahtet", asy
     assert.equal(r.model, HAIKU);
     assert.equal(r.batch, true, "Haiku ist Anthropic — Batch-Weg");
     const { bauePlanRequest } = await import("../lib/phasePlan.ts");
-    const haikuReq = bauePlanRequest("K", "2026-08-27", HAIKU, true);
+    const FENSTER = { von: "2026-08-27", genauBis: "2026-08-30", bis: "2026-09-06" };
+    const haikuReq = bauePlanRequest("K", FENSTER, HAIKU, true);
     assert.deepEqual(haikuReq.thinking, { type: "enabled", budget_tokens: 4096 });
-    const sonnetReq = bauePlanRequest("K", "2026-08-27", SONNET, true);
+    const sonnetReq = bauePlanRequest("K", FENSTER, SONNET, true);
     assert.deepEqual(sonnetReq.thinking, { type: "adaptive" });
-    const ohneDenken = bauePlanRequest("K", "2026-08-27", HAIKU, false);
+    const ohneDenken = bauePlanRequest("K", FENSTER, HAIKU, false);
     assert.deepEqual(ohneDenken.thinking, { type: "disabled" });
   });
 
-  await t.test("der rollende Plantag folgt der Plan-Wahl (seit Phase 2)", () => {
-    // Neuaufbau und rollender Tag sind dieselbe fachliche Entscheidung und
-    // teilen sich das Feld — /admin-Anzeige (FELD_AUFGABEN) und Verhalten
-    // (route) muessen dabei dasselbe sagen.
-    assert.ok(FELD_AUFGABEN.plan.includes("plan-roll"), "plan-roll haengt nicht mehr am Feld");
-    const ohne = route("plan-roll", undefined, { fremdErlaubt: true });
-    assert.equal(ohne.model, GLM, "Vorgabe seit Phase 2: GLM");
-    const mit = route("plan-roll", undefined, { fremdErlaubt: true, wahl: { plan: SONNET }, wahlHerkunft: { plan: "user_override" } });
-    assert.equal(mit.model, SONNET, "die Plan-Wahl muss auch den rollenden Tag steuern");
-    assert.equal(mit.batch, false, "der rollende Tag laeuft IMMER direkt — Batch gehoert nur dem Neuaufbau");
+  await t.test("das Feld steuert nur noch den Neuaufbau — den rollenden Tag gibt es nicht mehr", () => {
+    // Bis zum 12.11.2026 teilten sich Neuaufbau und rollender Tag ("plan-roll")
+    // das Feld. Seither ist auch die Wochenplanung ein Neuaufbau (lib/planFenster.ts):
+    // eine Aufgabe, ein Feld, und /admin zeigt nichts, was nicht mehr laeuft.
+    assert.deepEqual(FELD_AUFGABEN.plan, ["plan"]);
+    const mit = route("plan", undefined, { fremdErlaubt: true, wahl: { plan: SONNET }, wahlHerkunft: { plan: "user_override" } });
+    assert.equal(mit.model, SONNET, "die Plan-Wahl steuert die Wochenplanung");
     assert.equal(mit.entscheidung.herkunft, "user_override");
-    // Review-Befund Phase 2: denkenFuer() gab Sonnet hier {type:"adaptive"} —
-    // adaptives Denken zaehlt gegen dieselben 8000 Tokens wie die JSON-Antwort
-    // (Session 31/37), waehrend der plan-Zweig es fuer Sonnet bewusst
-    // abschaltet. Beide Plan-Zweige muessen dieselbe Denk-Form fahren.
-    assert.deepEqual(mit.thinking, { type: "disabled" }, "Sonnet darf am rollenden Tag nicht adaptiv denken");
-    const mitHaiku = route("plan-roll", undefined, { fremdErlaubt: true, wahl: { plan: "claude-haiku-4-5" } });
-    assert.equal(mitHaiku.thinking?.type, "enabled", "Haiku braucht seine budget_tokens-Form (pre-adaptiv)");
   });
 
   await t.test("die anderen Felder wirken unveraendert (Regression)", () => {

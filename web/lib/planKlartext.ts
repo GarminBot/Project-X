@@ -124,7 +124,7 @@ export type BandEinheit = {
   gemeinsam: GemeinsamerTermin[];
   /** "coach" oder "standard" (gesaete Zeile des Standardrhythmus). */
   herkunft: string;
-  /** Gehoert zur groben Vorschau (Tage 8-14). */
+  /** Gehoert zur groben Vorschau-Woche (lib/planFenster.ts genauBisAm). */
   grob: boolean;
 };
 

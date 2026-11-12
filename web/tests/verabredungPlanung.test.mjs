@@ -15,7 +15,7 @@
 // Datenbank steht in partnerFluss.test.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import {
   betrifftPlanfenster,
   gemeinsameTermineAuftrag,
@@ -253,21 +253,23 @@ test("traegtTerminSicher: fuer die Anzeige nur, was den Termin wirklich traegt",
 test("Verdrahtung: jede Planung bekommt die ganze Terminliste, jede Aenderung stoesst an", async (t) => {
   await t.test("der volle Neuaufbau laedt die Termine und gibt sie in den Kontext", () => {
     const s = ohneKommentare(lies("../lib/plan.ts"));
-    const iLaden = s.indexOf("const gemeinsameTermine = await ladeGemeinsameTermine(userId, today");
+    // Seit dem 12.11.2026 ueber das Fenster der Planung (lib/planFenster.ts): bei der
+    // Wochenplanung ab dem Montag, bei einem Neuaufbau ab heute.
+    const iLaden = s.indexOf("const gemeinsameTermine = await ladeGemeinsameTermine(userId, fenster.von, fenster.bis)");
     const iKontext = s.indexOf("const basisKontext = buildAthleteContext({\n    gemeinsameTermine,");
     assert.ok(iLaden > 0, "der Neuaufbau laedt keine gemeinsamen Termine");
     assert.ok(iKontext > iLaden, "die Termine gehen nicht in den Kontext des Neuaufbaus");
     assert.match(s, /gemeinsameTermine: gemeinsam \}/, "ladePlanSicht gibt die ganze Liste nicht mit");
     assert.match(
       s,
-      /\(await vereinbarteTageBlock\(userId, today\)\) \+\s*gemeinsameTermineAuftrag\(gemeinsameTermine, today,/,
+      /\(await vereinbarteTageBlock\(userId, fenster\.von\)\) \+\s*gemeinsameTermineAuftrag\(gemeinsameTermine, fenster\.von, fenster\.bis\)/,
       "der Auftrag mit Soll-Typ und Dauer steht nicht am Ende des Planungskontexts",
     );
   });
-  await t.test("der rollende Tag: ganze Liste im Kontext UND der Termin im Auftrag", () => {
-    const s = ohneKommentare(lies("../lib/planRoll.ts"));
-    assert.match(s, /gemeinsameTermine: ext\.gemeinsameTermine,/);
-    assert.match(s, /FESTER GEMEINSAMER TERMIN \$\{terminAuftragZeile\(t\)/);
+  await t.test("den rollenden Tag gibt es nicht mehr — keine zweite Planung, die die Liste braucht", () => {
+    // Bis zum 12.11.2026 plante der Nachtlauf (lib/planRoll.ts) Tag fuer Tag und bekam
+    // die Liste eigens. Seither plant nur noch der Neuaufbau, auch als Wochenplanung.
+    assert.equal(existsSync(new URL("../lib/planRoll.ts", import.meta.url)), false);
   });
   await t.test("die ECHTEN Kontext-Aufrufer reichen die ganze Liste durch (Web-Chat, Telegram, Briefing, nach dem Training, Ernaehrung)", () => {
     // Review-Befund: planFelder rief in Produktion niemand auf — der Waechter
@@ -281,7 +283,7 @@ test("Verdrahtung: jede Planung bekommt die ganze Terminliste, jede Aenderung st
   await t.test("der Anker des Neuaufbaus ist der Stand beim Lesen, nicht das Ende", () => {
     const s = ohneKommentare(lies("../lib/plan.ts"));
     assert.match(s, /const stand = new Date\(\);\s*const \[profile, activities, healthDays, races, memory, oldWorkouts, garminRow, zyklusTage, rennserien\]/);
-    assert.match(s, /return wendePlanAn\(userId, result, forcePush, oldWorkouts, today, source, stand\);/);
+    assert.match(s, /return wendePlanAn\(userId, result, forcePush, oldWorkouts, fenster, source, stand\);/);
     // Phase und Ausblick gehen seit dem 11.11.2026 vorher durch phasenTextOhneWiedereinstieg — der Anker bleibt "stand".
     assert.match(s, /await recordRegenerationOutcome\(userId, null, phase, ausblick, stand\);/);
     assert.match(s, /const anker = !error && stand \? stand : jetzt;/);

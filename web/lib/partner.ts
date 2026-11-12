@@ -417,7 +417,7 @@ export function fensterText(f: Fenster[]): string {
 
 /**
  * `check` ist null, wenn der Tag noch hinter dem Plan liegt: dann gibt es
- * nichts zu pruefen, die eigene Einheit plant der rollende Tag dort hinein.
+ * nichts zu pruefen, die eigene Einheit plant die Wochenplanung dort hinein.
  */
 export type TerminMitCheck = {
   termin: GemeinsamerTermin;

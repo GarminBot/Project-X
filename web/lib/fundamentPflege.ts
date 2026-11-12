@@ -1,6 +1,6 @@
 // Die Planpflege der Fundamentphase — der EINZIGE Weg, auf dem die Phase von selbst
 // beginnt, endet oder einen Entscheid vermerkt. Laeuft im naechtlichen Planlauf
-// (app/api/cron/plan-review) VOR der Planung, damit Neuaufbau und Nachtlauf schon
+// (app/api/cron/plan-review) VOR der Planung, damit Neuaufbau und Wochenplanung schon
 // den neuen Stand sehen.
 //
 // ── WAS SIE TUT ─────────────────────────────────────────────────────────────

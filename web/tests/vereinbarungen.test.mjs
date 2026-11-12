@@ -268,14 +268,14 @@ test("Neuaufbau: der zweite Versuch zaehlt nur, was wirklich geschrieben wuerde"
   assert.deepEqual(vereinbarungsVerstoesseImVorschlag(vorschlag, vereinbart, null, "amateur", { von: "2026-10-26", tage: 14 }), [], "ohne Skelett nichts zu pruefen");
 });
 
-test("Verdrahtung: Neuaufbau und Nachtlauf haengen die Vereinbarungen ans Kontextende", () => {
+test("Verdrahtung: der Neuaufbau (auch als Wochenplanung) haengt die Vereinbarungen ans Kontextende", () => {
+  // Den Nachtlauf (lib/planRoll.ts), der sie fuer seine Tage eigens anhaengte, gibt es seit dem 12.11.2026 nicht mehr.
   const ohneKommentare = (s) => s.split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n");
   const plan = ohneKommentare(readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8"));
   assert.match(plan, /gelaendeGrenzen \+\s*vereinbarungenAuftrag\(profile\.trainingSkeleton, planDaten, planLevel, \{ ohnePaar: wettkampfDaten\(races\) \}\) \+\s*wochenAuftrag;/, "Neuaufbau: die Vereinbarungen stehen am Kontextende, nur der Wochenvertrag folgt");
-  assert.match(plan, /generatePlanFromKnowledge\(\s*context \+ korrektur,\s*today,\s*budgetEndetUm \? budgetEndetUm - SCHREIBRESERVE_MS : undefined,/, "Neuaufbau: der zweite Versuch bekommt den Befund und laesst Zeit zum Schreiben");
-  const roll = ohneKommentare(readFileSync(new URL("../lib/planRoll.ts", import.meta.url), "utf8"));
-  assert.match(roll, /vereinbarungenAuftrag\(profile\.trainingSkeleton, ziele, level, \{ ohnePaar: wettkampfDaten\(races\) \}\)/, "Nachtlauf: nur die angeforderten Tage");
-  assert.match(roll, /Tage ab \$\{today\}\.` \+\s*vereinbart;/, "Nachtlauf: der Block steht am Ende der Frage");
+  // planDaten sind genau die Tage des Fensters, das geschrieben wird (lib/planFenster.ts).
+  assert.match(plan, /const planDaten = fensterTage\(fenster\);/);
+  assert.match(plan, /generatePlanFromKnowledge\(\s*context \+ korrektur,\s*fenster,\s*budgetEndetUm \? budgetEndetUm - SCHREIBRESERVE_MS : undefined,/, "Neuaufbau: der zweite Versuch bekommt den Befund und laesst Zeit zum Schreiben");
 });
 
 // ── Runde 2: Befunde der unabhaengigen Pruefung vom 26.10.2026 ──────────────

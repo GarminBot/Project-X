@@ -61,8 +61,9 @@ async function loescheEinladungsCookie(): Promise<void> {
 //
 // Nur wenn der Termin in die naechsten PLAN_TAGE Tage faellt: eine
 // Verabredung in fuenf Wochen aendert am heutigen Plan nichts, und ein
-// Neuaufbau schreibt 14 Tage um — dafuer zahlt niemand gern. Dahinter plant
-// der rollende Tag sie ein (lib/planRoll.ts, mit dem Termin im Auftrag).
+// Neuaufbau schreibt bis zu zwei Wochen um — dafuer zahlt niemand gern.
+// Dahinter plant die Wochenplanung am Sonntagabend sie ein (lib/wochenplanung.ts,
+// mit dem Termin im Auftrag).
 
 /** "am Mi 30.09." oder "jeden Mi" — fuer Protokoll und Planquelle. */
 function wannText(v: { datum?: string | null; weekdays?: number[] | null }): string {
