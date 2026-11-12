@@ -307,13 +307,28 @@ test("unter out/_next/static liegt keine Datei ohne Hash im Pfad (sonst waere im
   const wurzel = path.join(OUT, "_next", "static");
   if (!existsSync(wurzel)) return;
   // Ein Hash-Teil: ein Abschnitt (zwischen / und .) aus mindestens zehn
-  // Zeichen, mit Ziffer UND Buchstabe — die Build-ID als Ordner zaehlt mit.
+  // Zeichen, mit Ziffer UND Buchstabe.
   const hash = (s) => /^[A-Za-z0-9_-]{10,}$/.test(s) && /\d/.test(s) && /[a-z]/i.test(s);
+  // Dazu der Ordner der Build-ID, direkt unter static/ neben chunks, css und
+  // media. Next wuerfelt ihn je Bau aus Buchstaben, Ziffern, _ und -, und
+  // gelegentlich enthaelt er keine Ziffer: am 12.11.2026 hiess er
+  // "SLL_fQU_gjbBfZNQctfvO", und der Test war rot, ohne dass etwas falsch
+  // war. Er zaehlt deshalb an seiner Stelle, nicht an seinen Zeichen.
+  const FESTE_ORDNER = new Set(["chunks", "css", "media"]);
+  const imBuildOrdner = (n) => {
+    const erster = n.split("/")[0];
+    return n.includes("/") && !FESTE_ORDNER.has(erster) && /^[A-Za-z0-9_-]{16,}$/.test(erster);
+  };
   const dateien = readdirSync(wurzel, { recursive: true, withFileTypes: true })
     .filter((d) => d.isFile())
     .map((d) => path.relative(wurzel, path.join(d.parentPath, d.name)).split(path.sep).join("/"));
   assert.ok(dateien.length > 0, "out/_next/static ist leer");
-  const ohne = dateien.filter((n) => !n.split(/[/.]/).some(hash));
+  // Die Regel selbst, an erfundenen Namen: ein Ordner ohne Ziffer zaehlt als
+  // Build-ID, eine Datei ohne Hash unter chunks/ faellt weiter auf.
+  assert.equal(imBuildOrdner("SLL_fQU_gjbBfZNQctfvO/_buildManifest.js"), true);
+  assert.equal(imBuildOrdner("chunks/app.js"), false);
+  assert.equal(imBuildOrdner("ohneOrdner.js"), false);
+  const ohne = dateien.filter((n) => !imBuildOrdner(n) && !n.split(/[/.]/).some(hash));
   assert.deepEqual(ohne, []);
 });
 
