@@ -67,7 +67,8 @@ export const wahooZiel: ZielAdapter<WahooZugang> = {
    * Sieben Tage — nicht aus Vorsicht, sondern weil Wahoo genau so anzeigt:
    * „the plan must be attached to a workout that is scheduled for the current
    * day through six days from the current day". Was weiter vorn liegt, waere
-   * hochgeladen und unsichtbar.
+   * hochgeladen und unsichtbar. Und nie ueber den genau geplanten Teil hinaus
+   * (zielFensterBis, seit dem 12.11.2026).
    */
   fensterTage: 7,
 

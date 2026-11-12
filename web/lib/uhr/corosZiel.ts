@@ -30,7 +30,8 @@ export const corosZiel: ZielAdapter<CorosZielZugang> = {
    * Plan im eigenen Kalender, und die Uhr holt sich daraus die naechsten
    * Einheiten. Mehr im Voraus zu schreiben hiesse, jede Neuplanung in bis zu
    * 30 Aufrufe zu verwandeln — bei 1000 Aufrufen je Minute kein Kontingent-,
-   * aber ein Zeitbudget-Problem im Cron.
+   * aber ein Zeitbudget-Problem im Cron. Seit dem 12.11.2026 endet es am genau
+   * geplanten Teil (zielFensterBis): die Uhr holt sich daraus ihre Einheiten.
    */
   fensterTage: 14,
 

@@ -11,12 +11,13 @@
 // anderen Stelle etwas anfassen.
 
 import { getPlannedWorkoutsByIds, offeneZieleZeilen } from "../repo";
-import { todayIsoIn, zeitzoneOderZurich } from "../time";
+import { todayIsoIn, todayIsoZurich, zeitzoneOderZurich } from "../time";
 import { getAthleteProfile } from "../repo";
+import { genauBisAm } from "../planFenster";
 import { corosZiel } from "./corosZiel";
 import { intervalsZiel } from "./intervalsZiel";
 import { wahooZiel } from "./wahooZiel";
-import { pushOffeneEinheiten, raeumeZielWaisen, type PushZeile, type ZielAdapter } from "./zielPush";
+import { pushOffeneEinheiten, raeumeZielWaisen, zielFensterBis, type PushZeile, type ZielAdapter } from "./zielPush";
 import { alleZielZeilen, loescheZielZeilenFuer, ZIEL_MAX_VERSUCHE } from "./zielSpeicher";
 import type { ZielKennung } from "./faehigkeiten";
 
@@ -27,11 +28,16 @@ import type { ZielKennung } from "./faehigkeiten";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- die Adapter tragen je einen eigenen Zugangstyp; hier zaehlt nur, dass sie dem Vertrag folgen.
 const ZIELE: ZielAdapter<any>[] = [intervalsZiel, wahooZiel, corosZiel];
 
-async function heuteFuer(userId: string): Promise<string> {
+async function fensterFuer(userId: string): Promise<{ heute: string; genauBis: string }> {
   const profil = await getAthleteProfile(userId);
-  // In der Zeitzone des Athleten, nicht der des Servers: sonst beginnt das
-  // Push-Fenster zwischen Mitternacht und 02 Uhr am falschen Tag.
-  return todayIsoIn(zeitzoneOderZurich(profil.timezone));
+  return {
+    // In der Zeitzone des Athleten, nicht der des Servers: sonst beginnt das
+    // Push-Fenster zwischen Mitternacht und 02 Uhr am falschen Tag.
+    heute: todayIsoIn(zeitzoneOderZurich(profil.timezone)),
+    // Der genau geplante Teil (lib/planFenster.ts) — dieselbe Grenze wie beim
+    // Garmin-Push und auf /plan. Die Vorschau kommt nie auf ein Geraet.
+    genauBis: genauBisAm(todayIsoZurich(), profil.planLastRegeneratedAt),
+  };
 }
 
 const alsPushZeile = (r: Awaited<ReturnType<typeof getPlannedWorkoutsByIds>>[number]): PushZeile => ({
@@ -51,12 +57,16 @@ export type ZielLaufErgebnis = { ziel: string; gesetzt: number; fehler: number; 
 
 /** Offene Einheiten auf alle Fern-Ziele bringen. Wirft nie. */
 export async function pusheAlleZiele(userId: string): Promise<ZielLaufErgebnis[]> {
-  const heute = await heuteFuer(userId);
+  const { heute, genauBis } = await fensterFuer(userId);
   const ergebnisse: ZielLaufErgebnis[] = [];
   for (const adapter of ZIELE) {
     try {
-      const r = await pushOffeneEinheiten(adapter, userId, heute, async (ids) =>
-        (await getPlannedWorkoutsByIds(userId, ids)).map(alsPushZeile),
+      const r = await pushOffeneEinheiten(
+        adapter,
+        userId,
+        heute,
+        async (ids) => (await getPlannedWorkoutsByIds(userId, ids)).map(alsPushZeile),
+        genauBis,
       );
       ergebnisse.push({ ziel: adapter.kennung, gesetzt: r.gesetzt, fehler: r.fehler, grund: r.grund });
     } catch (err) {
@@ -76,7 +86,7 @@ export async function pusheAlleZiele(userId: string): Promise<ZielLaufErgebnis[]
  * fuer denselben Tag etwas Neues entsteht. Sonst stuenden kurzzeitig beide da.
  */
 export async function raeumeAlleZielWaisen(userId: string): Promise<number> {
-  const heute = await heuteFuer(userId);
+  const { heute } = await fensterFuer(userId);
   let abgeraeumt = 0;
   for (const adapter of ZIELE) {
     try {
@@ -103,12 +113,14 @@ export async function raeumeAlleZielWaisen(userId: string): Promise<number> {
  * die Freigabe. Ein zweiter Schalter waere eine Huerde ohne Gegenwert.
  */
 export async function hatOffeneFernZiele(userId: string): Promise<boolean> {
-  const heute = await heuteFuer(userId);
+  const { heute, genauBis } = await fensterFuer(userId);
   for (const adapter of ZIELE) {
     try {
       const z = await adapter.zugang(userId);
       if (!z.ok) continue;
-      const bis = tagPlus(heute, adapter.fensterTage);
+      // Dasselbe Fenster wie beim Push — sonst stiesse eine offene Vorschau-Einheit
+      // bei jedem Lauf eine Invocation an, die dann nichts tut.
+      const bis = zielFensterBis(heute, adapter.fensterTage, genauBis);
       const offen = await offeneZieleZeilen(userId, adapter.kennung, heute, bis, ZIEL_MAX_VERSUCHE);
       if (offen.length > 0) return true;
     } catch {
@@ -116,13 +128,6 @@ export async function hatOffeneFernZiele(userId: string): Promise<boolean> {
     }
   }
   return false;
-}
-
-function tagPlus(tag: string, tage: number): string {
-  const [j, m, t] = tag.split("-").map(Number);
-  const d = new Date(Date.UTC(j, m - 1, t));
-  d.setUTCDate(d.getUTCDate() + tage);
-  return d.toISOString().slice(0, 10);
 }
 
 /**

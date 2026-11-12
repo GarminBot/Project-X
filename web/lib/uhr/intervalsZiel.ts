@@ -73,6 +73,10 @@ export const intervalsZiel: ZielAdapter<IntervalsZugang> = {
    * im Kalender, und was in das Sieben-Tage-Fenster hineinrutscht, ist dann
    * schon da statt erst beim naechsten Lauf. Die Ratengrenze traegt das
    * muehelos (5000 Aufrufe am Tag).
+   *
+   * Seit dem 12.11.2026 endet es trotzdem am genau geplanten Teil
+   * (zielFensterBis): Intervals gibt seine naechsten sieben Tage an die Uhr
+   * weiter, und die Vorschau-Woche gehoert nicht dorthin.
    */
   fensterTage: 14,
 

@@ -73,7 +73,10 @@ export type SchreibErgebnis =
 export type ZielAdapter<Z = unknown> = {
   kennung: ZielKennung;
   faehigkeiten: Faehigkeiten;
-  /** Wie weit in die Zukunft dieses Ziel gefuellt wird. */
+  /**
+   * Wie weit in die Zukunft dieses Ziel gefuellt wird — nie ueber den genau
+   * geplanten Teil hinaus (zielFensterBis).
+   */
   fensterTage: number;
   /** Ist das Ziel fuer diesen Athleten verbunden und schreibbar? */
   zugang(userId: string): Promise<{ ok: true; zugang: Z } | { ok: false; grund: string }>;
@@ -169,13 +172,15 @@ export async function pushOffeneEinheiten<Z>(
   userId: string,
   heute: string,
   ladeZeilen: (ids: string[]) => Promise<PushZeile[]>,
+  /** Bis hierhin ist genau geplant (lib/planFenster.ts genauBisAm), siehe zielFensterBis. */
+  genauBis: string,
 ): Promise<BulkErgebnis> {
   const leer: BulkErgebnis = { angesehen: 0, gesetzt: 0, fehler: 0, gedrosselt: false };
 
   const z = await adapter.zugang(userId);
   if (!z.ok) return { ...leer, grund: z.grund };
 
-  const bis = tagPlus(heute, adapter.fensterTage);
+  const bis = zielFensterBis(heute, adapter.fensterTage, genauBis);
   const offen = await offeneZieleZeilen(userId, adapter.kennung, heute, bis, ZIEL_MAX_VERSUCHE);
   if (offen.length === 0) return leer;
 
@@ -273,6 +278,21 @@ export async function raeumeZielWaisen<Z>(
 }
 
 /** "YYYY-MM-DD" plus n Tage, ueber reine Datums-Arithmetik (kein Zeitzonen-Drift). */
+/**
+ * Bis wohin ein Ziel gefuellt wird: sein Fenster, aber nie ueber den genau
+ * geplanten Teil hinaus. Die Vorschau-Woche ist ein Satz je Tag und wird am
+ * Sonntagabend davor neu geplant — auf ein Geraet gehoert sie nicht (dieselbe
+ * Regel wie beim Garmin-Push, lib/garminWorkouts.ts). Bis zum 12.11.2026 hielt
+ * das jedes Ziel von selbst ein: genau hiess immer sieben Tage, und auf die Uhr
+ * kamen hoechstens sieben (Wahoo direkt, Intervals.icu ueber seinen eigenen
+ * Abgleich). Seither endet der genaue Teil am Sonntag, am Donnerstag also nach
+ * vier Tagen (lib/planFenster.ts).
+ */
+export function zielFensterBis(heute: string, fensterTage: number, genauBis: string): string {
+  const fenster = tagPlus(heute, fensterTage);
+  return genauBis < fenster ? genauBis : fenster;
+}
+
 function tagPlus(tag: string, tage: number): string {
   const [j, m, t] = tag.split("-").map(Number);
   const d = new Date(Date.UTC(j, m - 1, t));

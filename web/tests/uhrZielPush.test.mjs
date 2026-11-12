@@ -28,6 +28,10 @@ const { athleteProfiles, plannedWorkouts, users, watchZiele } = await import("..
 const speicher = await import("../lib/uhr/zielSpeicher.ts");
 const push = await import("../lib/uhr/zielPush.ts");
 const repo = await import("../lib/repo.ts");
+// Seit dem 12.11.2026 endet jedes Ziel-Fenster am genau geplanten Teil
+// (zielFensterBis). Die Tests unten pruefen anderes und setzen die Grenze weit weg;
+// die Grenze selbst prueft "Bulk: die Vorschau-Woche geht auf kein Geraet".
+const OHNE_GRENZE = "2099-12-31";
 
 const PLAN = {
   sport: "running",
@@ -318,16 +322,45 @@ test("Bulk: nur offene Einheiten im Fenster, gesetzte bleiben unberuehrt", async
   };
 
   const a = attrappe({ fensterTage: 14 });
-  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", lade);
+  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", lade, OHNE_GRENZE);
   assert.equal(erg.angesehen, 2, "nur A und B");
   assert.equal(erg.gesetzt, 2);
 
-  const zweiterLauf = await push.pushOffeneEinheiten(attrappe(), userId, "2026-09-14", lade);
+  const zweiterLauf = await push.pushOffeneEinheiten(attrappe(), userId, "2026-09-14", lade, OHNE_GRENZE);
   assert.equal(zweiterLauf.angesehen, 0, "was gesetzt ist, wird nicht erneut geschrieben");
 
   const ids = (await zielzeilen(userId)).map((z) => z.plannedWorkoutId);
   assert.equal(ids.length, 2);
   assert.ok(ids.includes(a1.id) && ids.includes(a2.id));
+});
+
+test("zielFensterBis: das Fenster des Ziels, aber nie ueber den genau geplanten Teil", () => {
+  // Mo 14.09.: genau bis So 20.09.
+  assert.equal(push.zielFensterBis("2026-09-14", 14, "2026-09-20"), "2026-09-20");
+  assert.equal(push.zielFensterBis("2026-09-14", 7, "2026-09-20"), "2026-09-20");
+  // Do 17.09.: genau bis So 20.09., das Wahoo-Fenster (7) reichte bis Do 24.09.
+  assert.equal(push.zielFensterBis("2026-09-17", 7, "2026-09-20"), "2026-09-20");
+  // So nach der Wochenplanung: genau bis So 27.09., das Fenster ist dann die Grenze.
+  assert.equal(push.zielFensterBis("2026-09-20", 3, "2026-09-27"), "2026-09-23");
+});
+
+test("Bulk: die Vorschau-Woche geht auf kein Geraet, auch wenn das Ziel 14 Tage fuellt", async () => {
+  const userId = await testkonto();
+  const genau = await zeile(userId, { date: "2026-09-17", title: "Do genau" });
+  const sonntag = await zeile(userId, { date: "2026-09-20", title: "So genau" });
+  const vorschau = await zeile(userId, { date: "2026-09-22", title: "Di Vorschau" });
+  const a = attrappe({ fensterTage: 14 });
+  const lade = async (ids) => {
+    const rows = await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.userId, userId));
+    return rows.filter((r) => ids.includes(r.id)).map(alsPush);
+  };
+  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-17", lade, "2026-09-20");
+  assert.equal(erg.gesetzt, 2);
+  const geschrieben = a.log.filter((l) => l.was === "schreibe").map((l) => l.titel).sort();
+  assert.deepEqual(geschrieben, ["Do genau", "So genau"]);
+  const ids = (await zielzeilen(userId)).filter((z) => z.status === "gesetzt").map((z) => z.plannedWorkoutId);
+  assert.ok(ids.includes(genau.id) && ids.includes(sonntag.id));
+  assert.ok(!ids.includes(vorschau.id), "die Vorschau liegt auf dem Geraet");
 });
 
 test("Bulk bricht ab, wenn der Anbieter bremst", async () => {
@@ -341,7 +374,7 @@ test("Bulk bricht ab, wenn der Anbieter bremst", async () => {
     return rows.filter((r) => ids.includes(r.id)).map(alsPush);
   };
   const a = attrappe({ schreibFehler: "Zu viele Anfragen", gedrosselt: true });
-  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", lade);
+  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", lade, OHNE_GRENZE);
 
   assert.equal(erg.gedrosselt, true);
   assert.equal(a.log.filter((l) => l.was === "schreibe").length, 1, "nach der ersten Absage wird nicht weitergehaemmert");
@@ -356,13 +389,13 @@ test("Nach der Versuchsgrenze wird eine Einheit nicht mehr angefasst", async () 
   };
 
   for (let i = 0; i < speicher.ZIEL_MAX_VERSUCHE; i += 1) {
-    await push.pushOffeneEinheiten(attrappe({ schreibFehler: "kaputt" }), userId, "2026-09-14", lade);
+    await push.pushOffeneEinheiten(attrappe({ schreibFehler: "kaputt" }), userId, "2026-09-14", lade, OHNE_GRENZE);
   }
   const [z] = await zielzeilen(userId);
   assert.equal(z.versuche, speicher.ZIEL_MAX_VERSUCHE);
 
   const a = attrappe();
-  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", lade);
+  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", lade, OHNE_GRENZE);
   assert.equal(erg.angesehen, 0, "sie faellt aus der Auswahl");
   assert.equal(a.log.filter((l) => l.was === "schreibe").length, 0);
 });
@@ -383,7 +416,7 @@ test("Im Chat geaendert: der naechste Lauf ersetzt den alten Eintrag statt ihn s
   const userId = await testkonto();
   const r = await zeile(userId, { title: "Intervalle" });
   const a = attrappe();
-  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId), OHNE_GRENZE);
 
   await repo.setPlannedWorkout(userId, "2026-09-15", { day: "Di", title: "Lockerer Lauf", detail: "40 Min locker", watchPlan: PLAN });
   const [veraltet] = await zielzeilen(userId);
@@ -391,7 +424,7 @@ test("Im Chat geaendert: der naechste Lauf ersetzt den alten Eintrag statt ihn s
   assert.equal(veraltet.versuche, 0, "eine neue Fassung bekommt die vollen Versuche");
   assert.deepEqual(veraltet.kennungen, { eventId: "e1" }, "die Kennung bleibt — mit ihr wird der alte Eintrag abgeraeumt");
 
-  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId), OHNE_GRENZE);
   assert.equal(erg.gesetzt, 1);
   const zweite = a.log.filter((l) => l.was === "schreibe")[1];
   assert.equal(zweite.titel, "Lockerer Lauf", "die NEUE Fassung geht hinaus");
@@ -405,7 +438,7 @@ test("Zum Ruhetag gemacht: der Eintrag wird zur Waise und beim Aufraeumen entfer
   const userId = await testkonto();
   await zeile(userId);
   const a = attrappe();
-  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId), OHNE_GRENZE);
 
   await repo.setPlannedWorkout(userId, "2026-09-15", { day: "Di", title: "Ruhetag", detail: "Pause", watchPlan: null });
   const [w] = await zielzeilen(userId);
@@ -421,14 +454,14 @@ test("Verschoben: neues Datum geht mit, der alte Eintrag wird ersetzt", async ()
   const userId = await testkonto();
   await zeile(userId);
   const a = attrappe();
-  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId), OHNE_GRENZE);
 
   assert.equal(await repo.verschiebePlannedWorkout(userId, "2026-09-15", "ganztags", { date: "2026-09-17" }), true);
   const [z] = await zielzeilen(userId);
   assert.equal(z.status, "offen");
   assert.equal(z.datum, "2026-09-17", "an diesem Datum haengt, ob eine spaetere Waise noch in der Zukunft liegt");
 
-  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId), OHNE_GRENZE);
   const zweite = a.log.filter((l) => l.was === "schreibe")[1];
   assert.equal(zweite.datum, "2026-09-17");
   assert.deepEqual(zweite.alt, { eventId: "e1" });
@@ -438,7 +471,7 @@ test("Neue Startzeit am selben Tag: auch das ist fuer Intervals eine Aenderung",
   const userId = await testkonto();
   await zeile(userId);
   const a = attrappe();
-  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+  await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId), OHNE_GRENZE);
 
   await repo.verschiebePlannedWorkout(userId, "2026-09-15", "ganztags", { startTime: "18:00" });
   assert.equal((await zielzeilen(userId))[0].status, "offen");
@@ -447,7 +480,7 @@ test("Neue Startzeit am selben Tag: auch das ist fuer Intervals eine Aenderung",
 test("Verschieben ohne Datum und ohne Uhrzeit laesst den Eintrag in Ruhe", async () => {
   const userId = await testkonto();
   await zeile(userId);
-  await push.pushOffeneEinheiten(attrappe(), userId, "2026-09-14", ladeFuer(userId));
+  await push.pushOffeneEinheiten(attrappe(), userId, "2026-09-14", ladeFuer(userId), OHNE_GRENZE);
 
   await repo.verschiebePlannedWorkout(userId, "2026-09-15", "ganztags", { slot: "pm" });
   assert.equal((await zielzeilen(userId))[0].status, "gesetzt", "dieselbe Einheit, derselbe Zeitpunkt — nichts neu zu senden");
@@ -456,7 +489,7 @@ test("Verschieben ohne Datum und ohne Uhrzeit laesst den Eintrag in Ruhe", async
 test("Neu gebaute Schrittfolge (markiereUhrVeraltet) gilt auch fuer die Fern-Ziele", async () => {
   const userId = await testkonto();
   const r = await zeile(userId);
-  await push.pushOffeneEinheiten(attrappe(), userId, "2026-09-14", ladeFuer(userId));
+  await push.pushOffeneEinheiten(attrappe(), userId, "2026-09-14", ladeFuer(userId), OHNE_GRENZE);
 
   await repo.markiereUhrVeraltet(r.id);
   assert.equal((await zielzeilen(userId))[0].status, "offen");
@@ -473,7 +506,7 @@ test("Waehrend des Schreibens geaendert: die alte Fassung gilt NICHT als gesetzt
   assert.deepEqual(z.kennungen, { eventId: "e1" }, "der eben angelegte Eintrag bleibt auffindbar und wird ersetzt");
 
   const b = attrappe();
-  await push.pushOffeneEinheiten(b, userId, "2026-09-14", ladeFuer(userId));
+  await push.pushOffeneEinheiten(b, userId, "2026-09-14", ladeFuer(userId), OHNE_GRENZE);
   assert.deepEqual(b.log.filter((l) => l.was === "schreibe")[0].alt, { eventId: "e1" });
 });
 
@@ -490,7 +523,7 @@ test("Von Vercel abgebrochener Lauf (offen, Reservierung verfallen) wird wieder 
     claimedAt: new Date(Date.now() - speicher.ZIEL_CLAIM_TTL_MS - 60_000),
   });
   const a = attrappe();
-  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId), OHNE_GRENZE);
   assert.equal(erg.gesetzt, 1, "vorher stand so eine Einheit fuer immer auf „steht noch aus“");
 });
 
@@ -507,7 +540,7 @@ test("Eine frische Reservierung bleibt draussen — sie gehoert einem laufenden 
     claimedAt: new Date(),
   });
   const a = attrappe();
-  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId));
+  const erg = await push.pushOffeneEinheiten(a, userId, "2026-09-14", ladeFuer(userId), OHNE_GRENZE);
   assert.equal(erg.angesehen, 0);
   assert.equal(a.log.filter((l) => l.was === "schreibe").length, 0);
 });
