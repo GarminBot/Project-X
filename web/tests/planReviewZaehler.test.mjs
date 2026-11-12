@@ -67,10 +67,14 @@ test("Zaehler in plan-review", async (t) => {
     const e = { wochenplanungFaellig: true, neuaufbauFaellig: true, neuaufbauErlaubt: true, maxProLauf: 2 };
     assert.equal(planLaufAktion({ ...e, bereitsNeuAufgebaut: 0 }), "wochenplanung");
     assert.equal(planLaufAktion({ ...e, bereitsNeuAufgebaut: 2 }), "wochenplanung", "der Deckel des Laufs gilt nur fuer den Neuaufbau im Lauf");
+    // Der Zweig reicht bis zum naechsten (dem Neuaufbau) — NICHT bis zum ersten Zaehler:
+    // stuende der Zaehler im Zweig der Wochenplanung, waere er selbst das erste Vorkommen,
+    // und der Ausschnitt davor waere leer (Gegenprobe vom 12.11.2026, sie blieb gruen).
     const i = code.indexOf('if (aktion === "wochenplanung")');
-    const j = code.indexOf("neuaufbauVersuche++");
+    const j = code.indexOf('if (aktion === "neuaufbau")', i);
     assert.ok(i > 0 && j > i, "der Zweig der Wochenplanung fehlt oder steht hinter dem Neuaufbau");
     assert.ok(!code.slice(i, j).includes("neuaufbauVersuche++"), "die Wochenplanung zaehlt als Neuaufbau-Versuch");
+    assert.ok(code.slice(j).includes("neuaufbauVersuche++"), "der Neuaufbau zaehlt seinen Versuch nicht mehr");
   });
 
   await t.test("der Ausfall-Nenner zaehlt jeden angesehenen Athleten", () => {
