@@ -3,8 +3,8 @@ titel: "Halbmarathon-Trainingsplan: So funktioniert Periodisierung"
 beschreibung: "Periodisierung für Halbmarathon und Marathon einfach erklärt: 3:1-Zyklus, Trainingszonen und warum dein Plan täglich nachrechnen sollte."
 suchbegriff: "halbmarathon trainingsplan"
 datum: "2026-10-11"
-geaendert: "2026-11-12"
-bild: "wissenschaft"
+geaendert: "2026-11-13"
+bild: "hero"
 appBild: "plan-saison"
 ---
 
@@ -55,9 +55,9 @@ In den letzten ein bis zwei Wochen kippt die Logik des Aufbaus. Jetzt geht es da
 - **Volumen deutlich reduzieren** — um 41–60 %.
 - **Intensität beibehalten** — das ist der am besten bestätigte Faktor. Intensität zu streichen verschlechtert das Ergebnis.
 - **Dauer:** 8–14 Tage als bewährter Bereich.
-- Der erwartete Gewinn liegt im Schnitt bei rund 3 %.
+- Der Gewinn lag in den Studien im Schnitt bei rund 3 %.
 
-Der Taper überschreibt den normalen Zyklus vollständig, sobald ein Wettkampf im Kalender steht. Wie lange ein Taper dauert und wie er abläuft, steht im Artikel [Tapering](/wissen/tapering-halbmarathon-marathon).
+Vor deinem wichtigsten Wettkampf ersetzt der Taper in den Tagen davor den normalen Zyklus. Vor einem Zwischenziel werden nur die letzten Tage leichter, ein Testrennen läuft ohne eigenen Taper im Training mit. Wie lange ein Taper dauert und wie er abläuft, steht im Artikel [Tapering](/wissen/tapering-halbmarathon-marathon).
 
 ## Was bei Einsteigern anders läuft
 
@@ -65,7 +65,27 @@ Alles oben Gesagte gilt für Athleten mit etabliertem Fundament. Für Einsteiger
 
 ## Die Rückkehr nach einer Pause
 
-Krankheit, Verletzung, eine geplante Pause — danach gilt dasselbe Prinzip wie beim Einsteiger: geduldig aufbauen statt aufholen. Start bei etwa 50–70 % des Volumens vor der Pause, dann +10 % pro Woche zurück, Intensität erst nach ein bis zwei Wochen.
+Eine Erkältung, ein verstauchter Fuss, zwei Wochen Ferien: Eine Pause kann jederzeit dazwischenkommen. Danach dort weiterzumachen, wo du aufgehört hast, ist verlockend, aber keine gute Idee. Schon nach etwa zwei Wochen Pause lässt die Form messbar nach, nach drei bis vier Wochen deutlich.
+
+Bevor du wieder einsteigst, steht eine andere Frage: Darfst du schon? Das hängt vom Grund der Pause ab.
+
+| Grund der Pause | Wann du wieder einsteigst |
+|---|---|
+| Erkältung mit Symptomen nur oberhalb des Halses (Schnupfen, leichtes Halskratzen), kein Fieber | Leichtes Training geht, harte Einheiten erst, wenn die Symptome weg sind |
+| Fieber oder Infekt mit Husten oder Gliederschmerzen | Kein Training, solange Symptome da sind. Wann du wieder trainierst, entscheidet eine Ärztin oder ein Arzt, frühestens 48 Stunden nach den letzten Symptomen |
+| Verletzung | Erst mit Freigabe durch Ärztin, Arzt oder Physiotherapie; wie stark du danach belastest, bestimmt die Fachperson |
+| Geplante Pause, etwa Ferien | Ohne Voraussetzung, mit dem Aufbau unten |
+
+Bei Fieber oder einem Infekt mit Husten oder Gliederschmerzen, bei Schmerzen, die nicht weggehen, oder wenn du unsicher bist, entscheidet eine Ärztin oder ein Arzt, wann du wieder trainierst, nicht ein Trainingsplan. Dieser Artikel ersetzt keine ärztliche Beurteilung.
+
+Steht fest, dass du wieder trainieren darfst, gilt dasselbe Prinzip wie beim Einsteiger: geduldig aufbauen statt aufholen.
+
+- Starte bei 50 bis 70 Prozent des Umfangs, den du vor der Pause gelaufen bist.
+- Steigere von dort um höchstens zehn Prozent pro Woche, bis du wieder auf dem alten Niveau bist.
+- Harte Einheiten kommen erst nach ein bis zwei Wochen dazu. Zuerst wird der Umfang stabil, dann das Tempo.
+- Solange du wieder aufbaust, ruht der Vier-Wochen-Rhythmus von oben, so wie während des Tapers.
+
+Nach einer Verletzung gilt diese Reihenfolge nur so weit, wie deine Fachperson sie freigibt. Nach einer Pause von mehreren Monaten reicht die Rechnung mit Prozenten nicht mehr, dann baust du ein neues Fundament auf. Wie das geht, steht im Artikel [Laufen nach langer Pause](/wissen/laufen-nach-pause-wiedereinstieg).
 
 ## Das tägliche Nachrechnen: wann der Plan etwas ändert
 

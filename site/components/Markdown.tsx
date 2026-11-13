@@ -96,7 +96,12 @@ function Tabelle({ kopf, zeilen }: { kopf: Inline[][]; zeilen: Inline[][][] }) {
                     labels[j]
                       ? "py-1 before:block before:text-[11px] before:uppercase before:tracking-[0.06em] before:text-grau md:before:hidden before:content-[attr(data-label)]"
                       : "py-0.5",
-                    j === 0 ? "font-bold text-tinte md:w-[24%]" : "",
+                    // Silbentrennung nur in der schmalen ersten Spalte (24 %) und nur für lange
+                    // Wörter: dort brach «Gliederschmerzen» am Laptop als «Gliederschmerze / n»
+                    // um (13.11.2026). Auf die ganze Tabelle angewendet, trennte der Browser auch
+                    // «In-fekt» und «trai-nierst». overflow-wrap bleibt der Rückfall für
+                    // Zeichenketten ohne Trennstelle.
+                    j === 0 ? "font-bold text-tinte md:w-[24%] md:hyphens-auto [hyphenate-limit-chars:12_5_5]" : "",
                   ].join(" ")}
                 >
                   <Text teile={zelle} />

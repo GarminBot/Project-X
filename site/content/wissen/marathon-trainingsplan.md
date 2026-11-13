@@ -3,7 +3,7 @@ titel: "Marathon-Trainingsplan: Was anders ist als beim Halbmarathon"
 beschreibung: "Vom Halbmarathon zum Marathon: wie du den langen Lauf steigerst, unterwegs isst, schrittweise taperst und am Berg nach Anstrengung statt Pace läufst."
 suchbegriff: "Trainingsplan Marathon"
 datum: "2026-11-05"
-geaendert: "2026-11-12"
+geaendert: "2026-11-13"
 bild: "hero"
 ---
 
@@ -34,11 +34,11 @@ Bevor du wieder einsteigst, steht eine andere Frage: Darfst du schon? Das hängt
 | Grund der Pause | Wann du wieder einsteigst |
 |---|---|
 | Erkältung mit Symptomen nur oberhalb des Halses (Schnupfen, leichtes Halskratzen), kein Fieber | Leichtes Training geht, harte Einheiten erst, wenn die Symptome weg sind |
-| Fieber oder Infekt mit Husten oder Gliederschmerzen | Kein Training, bis du seit mindestens 48 Stunden keine Symptome mehr hast; danach Aufbau wie unten |
+| Fieber oder Infekt mit Husten oder Gliederschmerzen | Kein Training, solange Symptome da sind. Wann du wieder trainierst, entscheidet eine Ärztin oder ein Arzt, frühestens 48 Stunden nach den letzten Symptomen; danach Aufbau wie unten |
 | Verletzung | Erst mit Freigabe durch Ärztin, Arzt oder Physiotherapie; wie stark du danach belastest, bestimmt die Fachperson |
 | Geplante Pause, etwa Ferien | Ohne Voraussetzung, mit dem Aufbau unten |
 
-Bei Fieber, bei Schmerzen, die nicht weggehen, oder wenn du unsicher bist, entscheidet eine Ärztin oder ein Arzt, wann du wieder trainierst, nicht ein Trainingsplan. Dieser Artikel ersetzt keine ärztliche Beurteilung.
+Bei Fieber oder einem Infekt mit Husten oder Gliederschmerzen, bei Schmerzen, die nicht weggehen, oder wenn du unsicher bist, entscheidet eine Ärztin oder ein Arzt, wann du wieder trainierst, nicht ein Trainingsplan. Dieser Artikel ersetzt keine ärztliche Beurteilung.
 
 Steht fest, dass du wieder trainieren darfst, baust du geduldig auf:
 
@@ -59,7 +59,7 @@ Wie viele Kohlenhydrate du während eines Laufs brauchst, hängt von seiner Daue
 | 60 bis 120 Minuten | 30 bis 60 g | eine Zuckerart (Glukose) reicht |
 | über 120 Minuten | 60 bis 90 g | Mischung aus Glukose und Fruktose, meist im Verhältnis 2:1 |
 
-Ein Marathon dauert für alle länger als zwei Stunden, beim Halbmarathon hängt es vom Tempo ab. Im Marathon landest du also in der letzten Zeile. Der Grund für die Mischung: Für Glukose allein hat der Darm einen Transportweg, und der ist bei rund 60 g pro Stunde ausgelastet. Fruktose kommt über einen anderen Weg ins Blut, so erreicht dich insgesamt mehr Energie.
+Ein Marathon dauert für so gut wie alle länger als zwei Stunden, beim Halbmarathon hängt es vom Tempo ab. Im Marathon landest du also in der letzten Zeile. Der Grund für die Mischung: Für Glukose allein hat der Darm einen Transportweg, und der ist bei rund 60 g pro Stunde ausgelastet. Fruktose kommt über einen anderen Weg ins Blut, so erreicht dich insgesamt mehr Energie.
 
 ### Der Darm trainiert mit
 
