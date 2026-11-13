@@ -57,7 +57,13 @@ Indexierung beantragen, so lief es am 12.11.:
 3. Rund 18 Sekunden warten, bis das Ergebnis steht, dann den Knopf «Indexierung beantragen» neu suchen (er wechselt je Prüfung).
 4. Klicken und rund 50 Sekunden warten, bis der Dialog «Indexierung wurde beantragt» steht. Erst dann schliessen: Escape während «Es wird getestet» bricht den Antrag ab.
 
-Elf Anträge gingen an einem Tag durch, der zwölfte meldete «Kontingent überschritten».
+Elf Anträge gehen durch, der zwölfte meldet «Kontingent überschritten» (am 12. und am 13.11. genau so). Das Kontingent zählt rund 24 Stunden ab jedem Antrag, nicht ab Mitternacht: Am 13.11. um 16:37 Uhr scheiterte schon der erste Antrag des Tages (die elf vom Vortag liefen von 17:32 bis 17:48 Uhr), ab 17:51 Uhr gingen wieder elf durch.
+
+Ob ein Antrag durchging, zeigt nur der sichtbare Dialog. `find` meldete «Indexierung wurde beantragt» auch, als auf dem Bildschirm «Kontingent überschritten» stand. Deshalb mit einem Bildschirmfoto prüfen, oder im Seitenkontext nur die Texte zählen, die `checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })` besteht. Ist der Browser-Bereich ausgeblendet, scheitert der erste Klick («has not drawn yet»). Der zweite geht, und die Anträge laufen auch so durch.
+
+Zwischen zwei Anträgen im Dialog «Schließen» klicken. Der Knopf hat bei jedem Antrag eine neue Kennung, also neu suchen. Danach ins Feld oben klicken, den Inhalt markieren und die nächste Adresse tippen. Neu laden muss man nur vor dem ersten Antrag. Die Knöpfe «Indexierung beantragen» der früheren Prüfungen bleiben im Dokument: der neue steht in der Liste von `find` zuletzt.
+
+**Sitemap neu einreichen:** unter Sitemaps die volle Adresse `https://sniixx.com/sitemap.xml` in «Sitemap-URL eingeben» tippen, dann «Senden». Am 13.11.: «Erfolgreich», 43 erkannte Seiten.
 
 **Bing Webmaster Tools**, <https://www.bing.com/webmasters/home?siteUrl=https://sniixx.com/>. Die Oberfläche liest aus eigenen Adressen, die im angemeldeten Seitenkontext auch direkt antworten. Sie sind nicht dokumentiert und können sich ändern. Den Index-Stand aller Seiten der Sitemap liefert:
 
@@ -75,6 +81,13 @@ JSON.stringify(aus);
 ```
 
 `BWTIndexStatus` ist `Indexed`, `DiscoveredButNotSelected` (bekannt, nicht abgeholt) oder `NotDiscovered`. Die bekannten Sitemaps stehen unter `/webmasters/api/sitemaps/list?siteurl=<seite>&pageSize=25&sortBy=UrlCount&sortingOrder=Desc&pageNum=1`.
+
+Nach rund 20 Abfragen in Folge antwortet die Prüfschnittstelle mit 429 (`TooManyRequests`), und das Skript oben schreibt dann `undefined` statt eines Status (13.11.2026, beim 23. Aufruf). Mehr als 20 Adressen also in Teilen mit Pause abfragen und `r.status` mitschreiben.
+
+Anmelden bei Bing, so lief es am 13.11.:
+
+- **Sitemap neu einreichen:** unter Sitemaps in der Zeile der Sitemap das Menü «More» (⋮) öffnen, «Re-submit». Der Status steht danach auf «Processing».
+- **Einzelne Adressen:** `/webmasters/submiturl?siteUrl=https://sniixx.com/`, Knopf «Submit URLs», eine Adresse je Zeile, «Submit». Bing nimmt 100 Adressen am Tag an, die Seite zeigt den Rest und die Liste der letzten 28 Tage. Am 13.11. gingen 40 auf einmal durch («40 URLs submitted Succesfully»).
 
 Die Bing-Suche selbst (`site:sniixx.com`) lieferte im Browser-Bereich Zufallstreffer fremder Seiten und taugt nicht als Messung. Verbindlich ist die URL-Prüfung.
 

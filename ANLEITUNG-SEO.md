@@ -57,7 +57,7 @@ Die übrigen acht Klicks kamen über Suchen, die Google wegen ihrer Seltenheit n
 
 **Index:** 14 Seiten indexiert. Nicht indexiert sind 8 Adressen, alle aus gutem Grund: vier Weiterleitungen (`http://sniixx.com/`, `https://www.sniixx.com/`, `http://www.sniixx.com/`, `https://sniixx.com/start`), drei App-Seiten mit gewolltem `noindex` und eine Skriptdatei der App. Der Marathon-Artikel und die fünf neuen Artikel waren Google am 12.11. noch nicht bekannt; sie sind angemeldet (Schritt B).
 
-**Sitemap:** `https://sniixx.com/sitemap.xml` am 12.11. neu eingereicht, Status «Erfolgreich», 20 Seiten erkannt.
+**Sitemap:** `https://sniixx.com/sitemap.xml` am 12.11. neu eingereicht (20 Seiten erkannt), am 13.11. noch einmal: Status «Erfolgreich», 43 Seiten erkannt.
 
 ## Was Bing sagt (12.11.2026)
 
@@ -78,7 +78,7 @@ Die übrigen acht Klicks kamen über Suchen, die Google wegen ihrer Seltenheit n
 | Ubersuggest (eine Abfrage ohne Konto) | Schweiz: «trainingsplan» 590 Suchen im Monat, Schwierigkeit 21 (niedrig). «trainingsplan halbmarathon» 480, «für halbmarathon» 390, «trainingsplan marathon» 260, «trainingsplan erstellen» 170, «lauf trainingsplan 10 km» 110. |
 | Yoast | Ein WordPress-Plugin; die Website ist keine WordPress-Seite. Seine Prüfungen (Titel, Beschreibung, Überschriften, Suchbegriff im Titel, interne Links, strukturierte Daten) sind von Hand gemacht und stehen als Tests in `site/tests/strukturdaten.test.mjs`. |
 | Search Console | Gelesen am 12.11., siehe oben. |
-| Bing Webmaster Tools | Gelesen am 12.11., siehe oben. |
+| Bing Webmaster Tools | Gelesen am 12.11., siehe oben, und am 13.11. (Schritt D). |
 | Keyword Planner | Nicht möglich: dein Google-Konto hat kein Google-Ads-Konto (Schritt G). |
 | Business Profile | Heute nicht sinnvoll (Schritt F). |
 
@@ -103,14 +103,14 @@ Die Zahlen stehen oben. Damit ich später nachmessen kann, musst du im Browser-B
 
 Nicht anfassen: «Entfernen» und «Adressänderung».
 
-### B · Die neuen Seiten zur Indexierung anmelden: erledigt am 12.11., vier Seiten offen
+### B · Die neuen Seiten zur Indexierung anmelden: erledigt am 12.11., vier Seiten in Schritt I
 
 Angemeldet und von Google je einzeln bestätigt («Indexierung wurde beantragt»):
 
 - die fünf neuen Artikel und der Marathon-Artikel (den kannte Google noch nicht),
 - `/wissen`, die Startseite, `/preise`, `/funktionen`, `/bewertungen` (neue Titel und strukturierte Daten).
 
-Der zwölfte Antrag lief ins Tageskontingent: Google nimmt rund elf am Tag an. Offen sind `/geraete`, `/faq`, `/wissenschaft` und `/ueber`. Alle vier sind schon im Index und stehen in der neu eingereichten Sitemap; Google holt die neuen Titel von selbst. Schneller geht es, wenn du an einem der nächsten Tage «melde die restlichen vier an» schreibst.
+Der zwölfte Antrag lief ins Tageskontingent: Google nimmt rund elf am Tag an. Offen sind `/geraete`, `/faq`, `/wissenschaft` und `/ueber`. Alle vier sind schon im Index und stehen in der neu eingereichten Sitemap; Google holt die neuen Titel von selbst. Für einen Antrag stehen sie jetzt in der Liste von Schritt I.
 
 ### C · Links von anderen Seiten (der grösste Hebel, offen)
 
@@ -127,7 +127,7 @@ Der zwölfte Antrag lief ins Tageskontingent: Google nimmt rund elf am Tag an. O
 
 Nicht machen: gekaufte Links, Linktausch-Listen, Kommentar-Spam. Das kostet die junge Domain mehr, als es bringt.
 
-### D · Bing: erledigt am 12.11.
+### D · Bing: erledigt am 12.11., neue Seiten am 13.11.
 
 **Warum:** Bing füttert auch die ChatGPT-Suche, Copilot, DuckDuckGo und Ecosia.
 
@@ -135,7 +135,9 @@ Dein Import hat die Website gebracht, die Sitemap nicht. Sie ist am 12.11. von H
 
 Bing kennt damit alle Seiten, im Index standen an dem Tag erst 7. Das Abholen dauert bei einer jungen Seite Tage bis Wochen; nachmessen lohnt sich nach ein bis zwei Wochen.
 
-Später möglich, kostenlos: IndexNow. Damit meldet die Website jede geänderte Seite selbst an Bing. Bei 20 Seiten und einer Sitemap bringt das wenig; sag Bescheid, wenn du es willst.
+Am 13.11. auf dein «Seiten neu anmelden»: Die Sitemap ist neu eingereicht (in ihrer Zeile das Menü «More», dann «Re-submit»; der Status steht danach auf «Processing»). Dazu sind alle 40 Inhaltsseiten einzeln eingereicht, unter «URL Submission» (<https://www.bing.com/webmasters/submiturl?siteUrl=https://sniixx.com/>), also alles ausser Datenschutz, Impressum und AGB. Bing hat alle 40 angenommen; es nimmt 100 am Tag. Vorher standen von den ersten 22 Adressen der Sitemap 6 im Index (Startseite, Funktionen, Preise, FAQ, Datenschutz, AGB). 10 kannte Bing, ohne sie abzuholen, die Übersicht und fünf Seiten je Sportart noch gar nicht.
+
+Später möglich, kostenlos: IndexNow. Damit meldet die Website jede geänderte Seite selbst an Bing. Bei rund 40 Seiten und einer Sitemap bringt das wenig; sag Bescheid, wenn du es willst.
 
 ### E · www dauerhaft weiterleiten: erledigt am 12.11., `neu` offen
 
@@ -166,9 +168,22 @@ Für die Wahl der nächsten Artikel reichen die Daten oben.
 
 Der Eintrag `https://www.sniixx.com/sitemap.xml` vom 01.05.2020 («Konnte nicht abgerufen werden») ist auf deinen Wunsch entfernt. In der Search Console steht nur noch `https://sniixx.com/sitemap.xml`, Status «Erfolgreich».
 
-### I · Die neuen Seiten anmelden (nach dem Deploy, mit deinem Ja)
+### I · Die neuen Seiten anmelden: begonnen am 13.11., bei Google 16 Adressen offen
 
-Die Übersicht, die neun Seiten je Sportart und der Pulszonen-Artikel sind elf neue Adressen, die zwölf Artikel vom selben Abend kommen dazu: 23 Adressen. Sie stehen in der Sitemap, Google und Bing finden sie von selbst. Schneller geht es, wenn die Sitemap bei beiden neu eingereicht wird, und mit einem Antrag je Seite in der Search Console (Google nimmt rund elf am Tag an, es braucht also drei Tage). Schreib «melde die neuen Seiten an», dann mache ich es im Browser-Bereich.
+Auf dein «Seiten neu anmelden» am 13.11.:
+
+- **Sitemap neu eingereicht**, bei Google («Erfolgreich», 43 Seiten erkannt) und bei Bing (Schritt D).
+- **Bing:** alle 40 Inhaltsseiten einzeln eingereicht (Schritt D). Dort ist nichts mehr offen.
+- **Google:** elf Anträge, jeder von Google bestätigt («Indexierung wurde beantragt»). Angemeldet sind die Übersicht `/trainingsplan`, die Seiten Laufen und Rennrad und die Artikel Pulszonen, Zone 2, Joggen für Anfänger, Winterpause im Fussball, 10 km, Laufen nach langer Pause, Marathon unter 4 Stunden und VO2max. Der zwölfte Antrag (Hyrox) lief ins Kontingent.
+
+Das Kontingent zählt rund 24 Stunden ab jedem Antrag, nicht ab Mitternacht. Die elf vom 13.11. liefen von 17:51 bis 18:08 Uhr, ihre Plätze werden am 14.11. zur selben Zeit wieder frei.
+
+**Offen bei Google, in dieser Reihenfolge:**
+
+1. **Ab 14.11., 18:10 Uhr (elf):** die Artikel Hyrox für Anfänger, HRV, Tapering, Halbmarathon-Ernährung und Triathlon für Berufstätige, dazu die Seiten je Sportart Triathlon, Hyrox, Fussball, Mountainbike, Fitness und Langlauf.
+2. **Einen Tag danach, frühestens 24 Stunden nach dem zweiten Durchgang (fünf):** die Seite Motocross, `/geraete`, `/faq`, `/wissenschaft` und `/ueber` (Schritt B). Wenn du willst, kommen in die sechs freien Plätze die Artikel, die am 12. und 13.11. geändert wurden und schon angemeldet oder im Index sind: Halbmarathon-Trainingsplan, Marathon-Trainingsplan, Halbmarathon unter 2 Stunden, Laufen im Winter und Trainingszonen. Nötig ist das nicht, denn die Sitemap meldet sie mit ihrem Änderungsdatum.
+
+Schreib an einem dieser Tage ab 18:10 Uhr «melde die nächsten an», dann mache ich es im Browser-Bereich. Elf Anträge dauern rund 20 Minuten.
 
 ## Die zwölf Artikel aus der Messung (geschrieben am 12.11.2026)
 
@@ -207,6 +222,6 @@ Weitere Artikel schreibt die SEO-Rolle der Marketing-Zentrale (sie kennt die off
 
 1. **Links von aussen** (Schritt C). Daran führt nichts vorbei.
 2. **Die Seiten je Sportart und die zwölf Artikel durchsehen.** Du kennst die Sportarten besser als jeder Text.
-3. **Die neuen Adressen anmelden** (Schritt I), damit sie zur Januar-Spitze im Index sind.
+3. **Die restlichen Adressen bei Google anmelden** (Schritt I): elf ab dem 14.11. um 18:10 Uhr, fünf einen Tag später, damit alle zur Januar-Spitze im Index sind. Bei Bing ist alles angemeldet.
 4. **In zwei Wochen nachmessen:** Search Console und Bing zeigen dann, was die neuen Titel, Artikel und Seiten bewirkt haben.
 5. **Mehr Fotos für die Artikel.** 21 Artikel teilen sich 18 Fotos, und neun davon gehören zu einer einzelnen Sportart. Darum stehen zwei Lauf-Fotos je dreimal in der Übersicht. Neue Fotos suchst du selbst aus; sag Bescheid, wenn welche da sind.
