@@ -3,6 +3,7 @@ titel: "Laufen nach langer Pause: Wiedereinstieg mit Plan"
 beschreibung: "Laufen nach einer Pause: was nach 2 Wochen, nach 3 Monaten und nach einer Erkältung gilt, mit wie viel Umfang du wieder einsteigst und wann Tempo dazukommt."
 suchbegriff: "Laufen nach langer Pause"
 datum: "2026-11-12"
+geaendert: "2026-11-13"
 bild: "sport-laufsport"
 ---
 
@@ -28,7 +29,7 @@ Bevor es um Umfang geht, steht eine andere Frage. Die Antwort hängt vom Grund d
 |---|---|
 | Ferien, Arbeit, Motivation | Keine Voraussetzung. Du steigst mit dem Aufbau unten ein. |
 | Erkältung nur oberhalb des Halses, ohne Fieber | Lockeres Training geht. Harte Einheiten erst, wenn die Symptome weg sind. |
-| Fieber, Husten, Gliederschmerzen | Kein Training, bis du seit mindestens 48 Stunden ohne Symptome bist. Danach der Aufbau unten. |
+| Fieber, Husten, Gliederschmerzen | Kein Training, solange Symptome da sind. Wann du wieder trainierst, entscheidet eine Ärztin oder ein Arzt, frühestens 48 Stunden nach den letzten Symptomen. Danach der Aufbau unten. |
 | Verletzung | Erst mit Freigabe durch Ärztin, Arzt oder Physiotherapie. Wie stark du belastest, bestimmt die Fachperson. |
 
 Bei Fieber, bei Schmerzen, die nicht weggehen, oder wenn du unsicher bist, entscheidet eine Ärztin oder ein Arzt, wann du wieder läufst. Dieser Artikel ersetzt keine ärztliche Beurteilung.
@@ -71,7 +72,7 @@ Der umgekehrte Fehler ist seltener, aber es gibt ihn: zu lange vorsichtig bleibe
 
 ## Nach einer Erkältung wieder laufen
 
-Die Faustregel unterscheidet nach dem Ort der Symptome. Sitzt alles oberhalb des Halses, also Schnupfen oder leichtes Halskratzen ohne Fieber, darfst du locker laufen und lässt nur die harten Einheiten weg. Sitzt etwas unterhalb, also Husten, Gliederschmerzen oder Fieber, pausierst du ganz und wartest nach dem letzten Symptom noch 48 Stunden.
+Die Faustregel unterscheidet nach dem Ort der Symptome. Sitzt alles oberhalb des Halses, also Schnupfen oder leichtes Halskratzen ohne Fieber, darfst du locker laufen und lässt nur die harten Einheiten weg. Sitzt etwas unterhalb, also Husten, Gliederschmerzen oder Fieber, pausierst du ganz. Wann du wieder trainierst, entscheidet dann eine Ärztin oder ein Arzt, frühestens 48 Stunden nach den letzten Symptomen.
 
 Danach beginnst du mit ruhigen Läufen. Dauerte die Krankheit nur ein paar Tage, bist du schnell wieder im Plan. Dauerte sie zwei Wochen oder länger, gilt der Wiedereinstieg von oben. Was im Winter sonst zu beachten ist, steht im Artikel [Laufen im Winter](/wissen/laufen-im-winter).
 
@@ -90,13 +91,13 @@ Hier gibt nicht der Trainingsplan den Takt vor, sondern die Fachperson, die dich
 - Unter zwei Wochen Pause: weitermachen, nichts nachholen.
 - Ab zwei Wochen: mit 50 bis 70 Prozent des alten Umfangs einsteigen, pro Woche höchstens zehn Prozent mehr, harte Einheiten nach ein bis zwei Wochen.
 - Nach Monaten: ein neues Fundament, zuerst nur locker, dann eine Schwelleneinheit pro Woche, und ein klares Ende dieser Phase.
-- Nach Fieber oder einem Infekt unterhalb des Halses: 48 Stunden ohne Symptome abwarten.
+- Nach Fieber oder einem Infekt unterhalb des Halses: Pause, und wann es weitergeht, klärst du ärztlich. Frühestens 48 Stunden nach den letzten Symptomen.
 - Nach einer Verletzung entscheidet die Fachperson.
 
 ## Was Sniixx Coach dabei übernimmt
 
 Sniixx rechnet aus deinen aufgezeichneten Einheiten, ob eine Pause von 14 Tagen oder mehr vorlag. Dann läuft ein Wiedereinstieg über sechs Wochen: Der Plan beginnt bei rund 60 Prozent des Umfangs vor der Pause, steigert um zehn Prozent pro Woche, lässt die harten Einheiten zwei Wochen weg und plant die Kraft mit leichten Lasten. Er endet von selbst und wird nicht stillschweigend verlängert.
 
-Nennst du dem Coach Krankheitszeichen, zählt das für den Plan: Bei Fieber oder Symptomen unterhalb des Halses rät er zur Pause, bis du 48 Stunden ohne Symptome bist. Nach einer Pause von drei Monaten oder mehr gilt eine längere Aufbauphase mit klaren Kriterien für ihr Ende. Liegt die Pause vor deiner Zeit bei Sniixx, sagst du es dem Coach. Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.
+Nennst du dem Coach Krankheitszeichen, zählt das für den Plan: Bei Fieber oder Symptomen unterhalb des Halses rät er zur Pause, mindestens bis du 48 Stunden ohne Symptome bist. Nach einer Pause von drei Monaten oder mehr gilt eine längere Aufbauphase mit klaren Kriterien für ihr Ende. Liegt die Pause vor deiner Zeit bei Sniixx, sagst du es dem Coach. Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.
 
 Du kannst Sniixx Coach {{probezeit_tage}} Tage kostenlos testen, ohne Karte. Die Probezeit beginnt nach Abschluss der Einrichtung.

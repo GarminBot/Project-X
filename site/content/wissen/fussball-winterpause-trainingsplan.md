@@ -3,6 +3,7 @@ titel: "Winterpause im Fussball: Trainingsplan, um fit zu bleiben"
 beschreibung: "Winterpause im Fussball: wie lange du pausieren darfst, wie ein Trainingsplan für alleine aussieht und wie du mit Ausdauer, Kraft und Sprints fit bleibst."
 suchbegriff: "Fussball Winterpause Trainingsplan"
 datum: "2026-11-12"
+geaendert: "2026-11-13"
 bild: "sport-fussball"
 appBild: "chat-planaenderung"
 ---
@@ -93,6 +94,6 @@ Bist du verletzt in die Pause gegangen, bestimmt die Fachperson, die dich behand
 
 Bei Sniixx stehen deine Vereinstermine als feste Struktur hinter jeder Woche und zählen als harte Einheiten. In der Winterpause sagst du dem Coach, ab wann das Vereinstraining wieder läuft. Bis dahin fallen die festen Termine weg, und die Woche wird ohne sie geplant. Kraft steht mindestens einmal pro Woche im Plan, der Nordic Hamstring Curl gehört dazu. Trägst du im Training keine Uhr, fragt der Coach, wie anstrengend es war, und Sniixx rechnet die Belastung aus deiner Antwort und der Dauer.
 
-Ehrlich dazu: Die Trainingslogik für Fussball ist bei Sniixx gebaut und geprüft, aber noch von niemandem eine ganze Saison lang gespielt. Wie der Plan aufgebaut ist, steht unter [Trainingsplan Fussball](/trainingsplan/fussball). Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.
+Wie der Plan aufgebaut ist, steht unter [Trainingsplan Fussball](/trainingsplan/fussball). Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.
 
 Du kannst Sniixx Coach {{probezeit_tage}} Tage kostenlos testen, ohne Karte. Die Probezeit beginnt nach Abschluss der Einrichtung.

@@ -191,7 +191,7 @@ Gemessen mit den Google-Suchvorschlägen für die Schweiz (rund 1'700 Abfragen z
 
 **Wie sie geprüft sind.** Jede Zahl stammt aus den internen Trainingsgrundlagen oder ist gerechnet; die gerechneten (Pace, Durchgangszeiten, Mengen je Kilogramm) hat ein Skript nachgerechnet. Was die App tut, ist am Code nachgesehen. Angaben zu Garmin, Apple und Hyrox stammen von deren eigenen Seiten (Stand November 2026). Ein unabhängiger Prüfer wie bei den Seiten je Sportart hat diese zwölf **nicht** gelesen: die fünf Agenten der Sitzung waren verbraucht. Stattdessen gab es eine eigene Gegenlese Satz für Satz und einen neuen Test, der jede wörtliche Übernahme aus den Grundlagen sperrt. Er fand in zwei Entwürfen je eine Stelle, beide sind umgeschrieben. Wenn du die unabhängige Prüfung willst, schreib «lass die zwölf Artikel prüfen»: das ist eine eigene Sitzung mit einem Prüfer.
 
-**Ehrlich in den Artikeln selbst.** Bei Fussball, Hyrox und Triathlon steht im letzten Abschnitt, dass die Trainingslogik gebaut und geprüft, aber noch von niemandem eine Saison lang trainiert ist, so wie auf den Seiten je Sportart.
+**Kein «noch nicht getestet» mehr (13.11.2026, dein Wunsch).** Bei Fussball, Hyrox und Triathlon stand im letzten Abschnitt, dass die Trainingslogik noch von niemandem eine Saison lang trainiert ist, ebenso auf sechs Seiten je Sportart und auf der Startseite. Das steht nirgends mehr, und ein Test hält es fest. Der Hinweis zur Studienlage bei Fussball, Hyrox und Motocross bleibt. Ausserdem sagen die Fieber-Zeilen in drei Artikeln jetzt wie von Marke & Recht verlangt: Bei Fieber entscheidet eine Ärztin oder ein Arzt, 48 Stunden sind nur der früheste Zeitpunkt.
 
 **Später oder an einen Anlass gebunden:**
 

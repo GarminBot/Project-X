@@ -3,6 +3,7 @@ titel: "Triathlon-Trainingsplan für Berufstätige: Sprint bis 70.3"
 beschreibung: "Triathlon-Trainingsplan für Berufstätige: wie du Schwimmen, Rad, Laufen und Kraft in eine volle Woche bringst, von der Sprintdistanz bis zur Mitteldistanz."
 suchbegriff: "Triathlon Trainingsplan Berufstätige"
 datum: "2026-11-12"
+geaendert: "2026-11-13"
 bild: "sport-triathlon"
 appBild: "einrichten-zeit"
 ---
@@ -107,6 +108,6 @@ Es wird passieren, und es ist kein Versagen.
 
 In der Einrichtung gibst du an, wie viele Stunden du pro Woche hast und welche Tage fest belegt sind. Sniixx zählt die harten Einheiten für alle drei Disziplinen zusammen und plant zwei Einheiten am selben Tag mit Reihenfolge und Abstand nach festen Regeln. Verbindest du deinen Kalender (Apple, Google oder Outlook), kennt der Plan deine Termine. Welche Einheiten in einer vollen Woche zuerst fallen, legst du mit dem Coach fest.
 
-Ehrlich dazu: Die Trainingslogik für Triathlon ist bei Sniixx gebaut und geprüft, aber noch von niemandem eine ganze Saison lang trainiert. Wie der Plan aufgebaut ist, steht unter [Trainingsplan Triathlon](/trainingsplan/triathlon).
+Wie der Plan aufgebaut ist, steht unter [Trainingsplan Triathlon](/trainingsplan/triathlon).
 
 Du kannst Sniixx Coach {{probezeit_tage}} Tage kostenlos testen, ohne Karte. Die Probezeit beginnt nach Abschluss der Einrichtung.

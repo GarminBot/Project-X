@@ -3,6 +3,7 @@ titel: "Laufen im Winter: Training, Laufband und Erkältung"
 beschreibung: "Laufen im Winter: wofür die kalten Monate im Trainingsjahr da sind, wie du bei Dunkelheit und Glätte trainierst und was bei einer Erkältung gilt."
 suchbegriff: "Laufen im Winter"
 datum: "2026-11-12"
+geaendert: "2026-11-13"
 bild: "ueber"
 appBild: "dashboard-handy"
 ---
@@ -83,7 +84,7 @@ Hier entscheidet, wo die Symptome sitzen:
 | Symptome | Was du tust |
 |---|---|
 | Nur oberhalb des Halses, etwa Schnupfen oder leichtes Halskratzen, kein Fieber | Lockeres Training geht, harte Einheiten lässt du weg, bis die Symptome verschwunden sind |
-| Fieber, oder Symptome unterhalb des Halses wie Husten, Gliederschmerzen | Kein Training, bis du seit mindestens zwei Tagen symptomfrei bist |
+| Fieber, oder Symptome unterhalb des Halses wie Husten, Gliederschmerzen | Kein Training, solange Symptome da sind. Wann du wieder trainierst, entscheidet eine Ärztin oder ein Arzt, frühestens 48 Stunden nach den letzten Symptomen |
 
 Für Krafttraining bei einer Erkältung gilt dieselbe Logik: Leichtes geht bei Schnupfen, schwere Sätze und harte Einheiten warten, bis die Symptome weg sind. Bei Fieber pausiert auch die Kraft.
 
@@ -103,6 +104,6 @@ Eine verpasste Woche im Januar ist im Frühling nicht mehr zu sehen. Ein Rückfa
 
 ## Was Sniixx Coach dabei übernimmt
 
-Meldet deine Uhr Symptome oder Fieber, oder schreibst du dem Coach, dass du erkältet bist, greift bei Sniixx die Regel von oben: Ruhe bei Fieber oder Symptomen unterhalb des Halses, bis du zwei Tage symptomfrei bist, lockeres Training bei einer Erkältung oberhalb, harte Einheiten zurückgestuft. Nach der Pause startet der Plan reduziert und steigert langsam. Am Morgen kommt die Nachricht mit dem, was heute ansteht, und verbindest du deinen Kalender, plant der Coach in deine freien Fenster statt in deine Termine. Mehr dazu unter [Funktionen](/funktionen).
+Meldet deine Uhr Symptome oder Fieber, oder schreibst du dem Coach, dass du erkältet bist, greift bei Sniixx die Regel von oben: Ruhe bei Fieber oder Symptomen unterhalb des Halses, mindestens bis du zwei Tage symptomfrei bist, lockeres Training bei einer Erkältung oberhalb, harte Einheiten zurückgestuft. Nach der Pause startet der Plan reduziert und steigert langsam. Am Morgen kommt die Nachricht mit dem, was heute ansteht, und verbindest du deinen Kalender, plant der Coach in deine freien Fenster statt in deine Termine. Mehr dazu unter [Funktionen](/funktionen).
 
 Du kannst Sniixx Coach {{probezeit_tage}} Tage kostenlos testen, ohne Karte. Die Probezeit beginnt nach Abschluss der Einrichtung.

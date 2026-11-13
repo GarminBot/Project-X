@@ -11,11 +11,11 @@
  *   keine Seite gehört zu einer Sportart, die es dort nicht gibt;
  * - jede Seite trägt alles, was Kopf, Karte und Suchergebnis brauchen;
  * - der Titel passt mit der angehängten Marke ins Suchergebnis;
- * - `stand` sagt, ob die Sportart im Alltag erprobt oder erst gebaut ist —
- *   daraus entsteht der ehrliche Hinweis am Ende der Seite.
+ * - `stand` sagt, ob die Sportart im Alltag erprobt ist — dann steht das am
+ *   Ende der Seite. Bei „gebaut“ steht dort nichts dazu (seit 13.11.2026).
  */
 
-/** Im Alltag erprobt, oder gebaut und geprüft, aber noch keine Saison lang gefahren. */
+/** Im Alltag erprobt, oder gebaut. Nur „erprobt“ zeigt einen Satz auf der Seite. */
 export const SPORT_STAENDE = ["erprobt", "gebaut"] as const;
 export type SportStand = (typeof SPORT_STAENDE)[number];
 

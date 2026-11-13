@@ -3,6 +3,7 @@ titel: "Hyrox-Training für Anfänger: wie oft, was üben, wie aufbauen"
 beschreibung: "Hyrox-Training für Anfänger: wie das Rennen abläuft, wie oft du pro Woche trainierst, wie du die acht Stationen übst und was ohne Geräte geht."
 suchbegriff: "Hyrox Training Anfänger"
 datum: "2026-11-12"
+geaendert: "2026-11-13"
 bild: "sport-hyrox"
 ---
 
@@ -108,6 +109,6 @@ Eine Grenze gilt immer. Schmerzen in Knie, Achillessehne oder unterem Rücken si
 
 Bei Sniixx stehen Laufen, Stationen und Kraft in einem Plan, mit höchstens zwei harten Tagen pro Woche. Steht dein Rennen im Kalender, baut der Plan darauf zu: zuerst die Technik, dann Laufen und Stationen im Wechsel über immer mehr Runden, zwei bis vier Wochen vor dem Start die Generalprobe. Die Gewichte deiner Wertung kennt der Coach. Nach dem Rennen gibst du ihm deine Zeiten je Lauf und Station, und er sortiert, wo die Zeit liegt.
 
-Ehrlich dazu: Die Trainingslogik für Hyrox ist bei Sniixx gebaut und geprüft, aber noch von niemandem eine ganze Saison lang trainiert. Wie der Plan aufgebaut ist, steht unter [Hyrox-Trainingsplan](/trainingsplan/hyrox). Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.
+Wie der Plan aufgebaut ist, steht unter [Hyrox-Trainingsplan](/trainingsplan/hyrox). Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.
 
 Du kannst Sniixx Coach {{probezeit_tage}} Tage kostenlos testen, ohne Karte. Die Probezeit beginnt nach Abschluss der Einrichtung.

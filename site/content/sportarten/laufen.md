@@ -2,8 +2,9 @@
 # Eine Seite je Sportart unter /trainingsplan/<dateiname>. "sportart" ist der
 # Name aus der App (web/lib/framework.ts) und bindet die Seite an die Liste
 # dort: fehlt eine Sportart oder steht eine doppelt, bricht der Bau.
-# "stand" ist "erprobt" oder "gebaut" und steuert den ehrlichen Hinweis am
-# Ende der Seite. "artikel" nennt Wissensartikel zum Weiterlesen.
+# "stand" ist "erprobt" oder "gebaut": bei "erprobt" steht am Ende der Seite
+# «Im Alltag erprobt», bei "gebaut" nichts. "artikel" nennt Wissensartikel
+# zum Weiterlesen.
 sportart: Laufsport
 titel: Trainingsplan Laufen
 seitentitel: "Trainingsplan Laufen: individuell, täglich angepasst"

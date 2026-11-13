@@ -3,6 +3,7 @@ titel: "Halbmarathon unter 2 Stunden: Trainingsplan und Pace"
 beschreibung: "Halbmarathon unter 2 Stunden: welche Pace du brauchst, wie die Trainingswoche mit 3 oder 4 Lauftagen aussieht und wie du die letzten zwei Wochen planst."
 suchbegriff: "Trainingsplan Halbmarathon unter 2 Stunden"
 datum: "2026-11-12"
+geaendert: "2026-11-13"
 bild: "sport-laufsport"
 appBild: "plan-saison"
 ---
@@ -114,7 +115,7 @@ Zur Verpflegung: Eine Belastung von 60 bis 120 Minuten verträgt 30 bis 60 Gramm
 
 Eine verpasste Woche holst du nicht nach. Wer danach doppelt trainiert, setzt genau den Sprung, den der Plan vermeiden soll.
 
-Warst du krank, entscheidet der Grund: Bei Schnupfen ohne Fieber geht lockeres Training, harte Einheiten erst ohne Symptome. Bei Fieber oder Symptomen unterhalb des Halses ruhst du, bis du seit mindestens 48 Stunden symptomfrei bist. Bei Unsicherheit entscheidet eine Ärztin oder ein Arzt. Ab etwa zwei Wochen Pause lässt die Form messbar nach. Dann steigst du mit 50 bis 70 Prozent des alten Umfangs wieder ein und nimmst die harten Einheiten erst nach ein bis zwei Wochen dazu.
+Warst du krank, entscheidet der Grund: Bei Schnupfen ohne Fieber geht lockeres Training, harte Einheiten erst ohne Symptome. Bei Fieber oder Symptomen unterhalb des Halses ruhst du. Wann du wieder trainierst, entscheidet dann eine Ärztin oder ein Arzt, frühestens 48 Stunden nach den letzten Symptomen. Ab etwa zwei Wochen Pause lässt die Form messbar nach. Dann steigst du mit 50 bis 70 Prozent des alten Umfangs wieder ein und nimmst die harten Einheiten erst nach ein bis zwei Wochen dazu.
 
 Reicht die Zeit danach nicht mehr für das Ziel, ist das eine ehrliche Auskunft, kein Versagen. Ein angepasstes Ziel ist besser als ein Aufbau, der schneller ist, als dein Körper mitmacht.
 

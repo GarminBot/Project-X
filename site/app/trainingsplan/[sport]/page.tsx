@@ -13,6 +13,7 @@ import { abschnitte } from "@/lib/kopf";
 import { vorschau } from "@/lib/metadaten";
 import { SPORT_SEITE } from "@/lib/navigation";
 import { slug as anker } from "@/lib/slug";
+import type { SportStand } from "@/lib/sportRegeln";
 import { SPORT_PFAD, sportAdresse, sportSeite, sportSeiten } from "@/lib/sportarten";
 import { alleArtikel } from "@/lib/wissen";
 import { ZAHLEN } from "@/lib/zahlen";
@@ -41,14 +42,16 @@ export async function generateMetadata({ params }: { params: Promise<{ sport: st
 const VERZUG = (ms: number) => ({ "--verzug": `${ms}ms` }) as React.CSSProperties;
 
 /**
- * Was am Ende jeder Seite ehrlich dasteht: ob die Sportart im Alltag erprobt
- * ist oder erst gebaut. Dieselbe Aussage wie auf der Startseite
- * (content/start/sportarten.md); tests/sportarten.test.mjs hält beide gleich.
+ * Was am Ende der Seite über den Stand der Sportart steht: bei „erprobt“ ein
+ * Satz, bei „gebaut“ nichts. Bis zum 13.11.2026 stand bei „gebaut“, die Logik
+ * sei noch von niemandem eine Saison lang gefahren; der Inhaber wollte das
+ * nirgends mehr („das mit dem noch nicht getestet raus“).
+ * tests/sportarten.test.mjs hält fest, dass es nicht zurückkommt.
  */
-const STAND_TEXT = {
+const STAND_TEXT: Record<SportStand, string | null> = {
   erprobt: "Im Alltag erprobt: In dieser Sportart wird heute mit Sniixx trainiert.",
-  gebaut: "Ehrlich dazu: Die Trainingslogik für diese Sportart ist gebaut und geprüft, aber noch von niemandem eine Saison lang gefahren.",
-} as const;
+  gebaut: null,
+};
 
 /**
  * Die Seite einer Sportart (seit dem 12.11.2026), aus content/sportarten/.
@@ -106,9 +109,9 @@ export default async function SportSeite({ params }: { params: Promise<{ sport: 
 
       <section id="stand" className="border-t border-linie">
         <div className="mx-auto grid w-full max-w-[1280px] gap-6 px-5 py-14 sm:px-8 sm:py-20 lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-16">
-          <h2 className="hebe max-w-[18ch] text-[28px] font-extrabold leading-[1.05] tracking-[-0.025em] text-tinte sm:text-[36px]">Wo wir stehen</h2>
+          <h2 className="hebe max-w-[18ch] text-[28px] font-extrabold leading-[1.05] tracking-[-0.025em] text-tinte sm:text-[36px]">Gut zu wissen</h2>
           <div className="hebe max-w-[62ch] space-y-4">
-            <p className="text-[17px] leading-[1.55] text-grau">{STAND_TEXT[s.stand]}</p>
+            {STAND_TEXT[s.stand] && <p className="text-[17px] leading-[1.55] text-grau">{STAND_TEXT[s.stand]}</p>}
             {s.hinweis && <p className="text-[17px] leading-[1.55] text-grau">{s.hinweis}</p>}
             <p className="text-[17px] leading-[1.55] text-grau">Sniixx stellt keine Diagnosen und ersetzt keine Ärztin und keinen Arzt.</p>
             <div className="pt-4">

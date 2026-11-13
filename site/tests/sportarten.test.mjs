@@ -4,12 +4,14 @@
 // Die Zusagen:
 // - jede Sportart der App hat genau eine Seite, und der Bau bricht, sobald
 //   das nicht mehr stimmt (dieselbe Prüfung wie hier, lib/sportRegeln.ts);
-// - als „im Alltag erprobt“ gelten genau die Sportarten, die auch die
-//   Startseite so nennt — zwei Stellen, eine Aussage;
+// - nur „erprobt“ zeigt einen Satz zum Stand, und kein Text der Website
+//   sagt, eine Sportart sei noch nicht getestet (Entscheid des Inhabers,
+//   13.11.2026: „das mit dem noch nicht getestet raus“);
 // - kein Verweis in einem Text zeigt auf eine Seite, die es nicht gibt;
 // - im Export hat jede Sportart ihre Seite mit Titel, Foto, dem Weg ins
-//   Konto, dem ehrlichen Stand und Verweisen auf die anderen; die Übersicht,
-//   die Kacheln der Startseite, die Fusszeile und die Sitemap führen hin.
+//   Konto, dem Stand bei „erprobt“ und Verweisen auf die anderen; die
+//   Übersicht, die Kacheln der Startseite, die Fusszeile und die Sitemap
+//   führen hin.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
@@ -156,23 +158,50 @@ test("jede Seite hat Abschnitte mit Text, und keine wiederholt den Satz einer an
   }
 });
 
-test("als erprobt gelten genau die Sportarten, die die Startseite so nennt", () => {
-  // Zwei Stellen, eine Aussage. Die Startseite sagt in einem Satz, womit im
-  // Alltag trainiert wird; jede Seite sagt es mit ihrem Feld `stand`. Wer das
-  // eine ändert, ändert das andere mit.
-  const start = fuelle(lies("content", "start", "sportarten.md"), EXTRA);
-  const satz = /Im Alltag getestet sind heute ([^.]+)\./.exec(start);
-  assert.ok(satz, "content/start/sportarten.md nennt nicht mehr, was im Alltag getestet ist — dann gehört auch das Feld stand der Seiten überdacht");
-  const genannt = satz[1].split(/,\s*|\s+und\s+/).map((w) => w.trim().toLowerCase()).filter(Boolean);
-  // „Laufen“ meint „Laufsport“, „Rad“ meint „Radsport“: derselbe Wortanfang.
-  const gemeint = (wort) => ZAHLEN.sportarten.filter((sp) => sp.toLowerCase().startsWith(wort.slice(0, 3)));
-  const vonDerStartseite = genannt.flatMap((w) => {
-    const treffer = gemeint(w);
-    assert.equal(treffer.length, 1, `„${w}“ auf der Startseite trifft ${treffer.length} Sportarten`);
-    return treffer;
-  });
-  const erprobt = seiten().filter((s) => s.stand === "erprobt").map((s) => s.sportart);
-  assert.deepEqual([...erprobt].sort(), [...vonDerStartseite].sort());
+// Was am 13.11.2026 überall herauskam: Startseite, Seiten je Sportart und drei
+// Artikel sagten, eine Sportart sei „noch von niemandem eine Saison lang
+// gefahren“ oder nur drei seien „im Alltag getestet“.
+const NOCH_NICHT_GETESTET = [
+  /noch von niemandem/,
+  /saison lang (gefahren|gespielt|trainiert)/,
+  /noch nicht (im alltag )?(getestet|erprobt)/,
+  /im alltag getestet sind/,
+  /gebaut und geprüft, aber/,
+];
+const sagtNochNichtGetestet = (text) => {
+  const t = text.toLowerCase().replace(/\s+/g, " ");
+  return NOCH_NICHT_GETESTET.filter((m) => m.test(t)).map((m) => (t.match(m) ?? [""])[0]);
+};
+
+test("kein Text der Website sagt, eine Sportart sei noch nicht getestet", () => {
+  // Die Prüfung erkennt die alten Sätze, sonst wäre sie hohl.
+  for (const alt of [
+    "Ehrlich dazu: Die Trainingslogik für diese Sportart ist gebaut und geprüft, aber noch von niemandem eine Saison lang gefahren.",
+    "Ehrlich dazu: Im Alltag getestet sind heute Laufen, Rad und Motocross.",
+    "Die Trainingslogik für Fussball ist bei Sniixx gebaut und geprüft, aber noch von niemandem eine ganze Saison lang gespielt.",
+  ])
+    assert.ok(sagtNochNichtGetestet(alt).length > 0, `nicht erkannt: ${alt}`);
+  assert.deepEqual(sagtNochNichtGetestet("Im Alltag erprobt: In dieser Sportart wird heute mit Sniixx trainiert."), []);
+
+  const texte = (dir, aus = []) => {
+    for (const n of readdirSync(dir)) {
+      const p = path.join(dir, n);
+      if (statSync(p).isDirectory()) texte(p, aus);
+      else if (n.endsWith(".md")) aus.push(p);
+    }
+    return aus;
+  };
+  const liste = texte(path.join(SITE, "content"));
+  assert.ok(liste.length >= 40, `nur ${liste.length} Texte gefunden — greift die Suche noch?`);
+  const funde = liste.flatMap((d) => sagtNochNichtGetestet(readFileSync(d, "utf8")).map((f) => `${path.relative(SITE, d)}: „${f}“`));
+  assert.deepEqual(funde, []);
+});
+
+test("nur „erprobt“ zeigt einen Satz zum Stand, „gebaut“ keinen", () => {
+  const quelle = lies("app", "trainingsplan", "[sport]", "page.tsx");
+  assert.match(quelle, /erprobt: "Im Alltag erprobt: [^"]+"/, "der Satz für „erprobt“ fehlt");
+  assert.match(quelle, /gebaut: null/, "„gebaut“ zeigt wieder einen Satz");
+  assert.ok(seiten().some((s) => s.stand === "erprobt") && seiten().some((s) => s.stand === "gebaut"), "beide Stände kommen vor — sonst prüft der Export nur einen");
 });
 
 test("die Artikel zum Weiterlesen gibt es, und kein Verweis in einem Text zeigt ins Leere", () => {
@@ -211,7 +240,7 @@ test("die Artikel zum Weiterlesen gibt es, und kein Verweis in einem Text zeigt 
 
 // --- Der Export -----------------------------------------------------------
 
-test("im Export: jede Sportart hat ihre Seite — Titel, Foto, Weg ins Konto, ehrlicher Stand, die anderen Sportarten", { skip: ohneBau }, () => {
+test("im Export: jede Sportart hat ihre Seite — Titel, Foto, Weg ins Konto, Stand bei „erprobt“, die anderen Sportarten", { skip: ohneBau }, () => {
   const liste = inReihenfolge();
   const foto = fotoZuordnung();
   const start = /rel="canonical" href="([^"]+)"/.exec(seite("index.html"))?.[1];
@@ -228,7 +257,9 @@ test("im Export: jede Sportart hat ihre Seite — Titel, Foto, Weg ins Konto, eh
     assert.ok((html.match(/\/login\?neu=1"/g) ?? []).length >= 4, `${s.slug}: der Weg ins Konto fehlt im Kopf oder am Ende der Seite`);
     assert.ok(html.includes(`${ZAHLEN.probezeit_tage} Tage kostenlos testen`), `${s.slug}: die Probezeit aus dem Code fehlt`);
     if (s.stand === "erprobt") assert.ok(html.includes("Im Alltag erprobt"), `${s.slug}: erprobt, aber die Seite sagt es nicht`);
-    else assert.ok(html.includes("noch von niemandem eine Saison lang gefahren"), `${s.slug}: gebaut, aber die Seite sagt es nicht`);
+    else assert.ok(!html.includes("Im Alltag erprobt"), `${s.slug}: gebaut, aber die Seite sagt „Im Alltag erprobt“`);
+    assert.deepEqual(sagtNochNichtGetestet(html.replace(/<[^>]+>/g, " ")), [], `${s.slug}: die Seite sagt, die Sportart sei noch nicht getestet`);
+    assert.ok(html.includes("Gut zu wissen"), `${s.slug}: der Abschnitt am Ende fehlt`);
     if (s.hinweis) assert.ok(html.includes(s.hinweis), `${s.slug}: der Hinweis aus dem Kopf fehlt auf der Seite`);
     assert.ok(html.includes("ersetzt keine Ärztin und keinen Arzt"), `${s.slug}: die Grenze zur Medizin fehlt`);
     for (const a of liste.filter((x) => x.slug !== s.slug)) {
