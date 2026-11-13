@@ -170,6 +170,21 @@ test("jeder Artikel unter content/wissen hat ein Foto, das es gibt, und nennt es
   }
 });
 
+test("die Sitemap nennt bei einem geaenderten Artikel das Aenderungsdatum, sonst das Erscheinungsdatum", { skip: ohneBau }, () => {
+  // Bis zum 13.11.2026 stand dort immer `datum`: sechs am Vortag geaenderte
+  // Artikel meldeten Google den 12.11., obwohl die strukturierten Daten den
+  // 13.11. nannten.
+  const karte = readFileSync(path.join(OUT, "sitemap.xml"), "utf8");
+  const liste = artikelDateien().filter((a) => a.kopf.titel && datumFeld(a.kopf.datum));
+  assert.ok(liste.some((a) => datumFeld(a.kopf.geaendert)), "kein Artikel mit geaendert — der Test prueft dann nur die eine Haelfte");
+  for (const a of liste) {
+    const soll = datumFeld(a.kopf.geaendert) ?? datumFeld(a.kopf.datum);
+    const m = new RegExp(`<loc>[^<]*/wissen/${a.slug}</loc>\\s*<lastmod>([^<]+)</lastmod>`).exec(karte);
+    assert.ok(m, `${a.slug}: kein Eintrag mit lastmod in der Sitemap`);
+    assert.equal(m[1].slice(0, 10), soll, `${a.slug}: lastmod ${m[1]} statt ${soll}`);
+  }
+});
+
 test("der Export: jede Artikelseite mit ihrem Foto im Kopf und der Lesespalte, die Uebersicht mit einem Foto je Karte", { skip: ohneBau }, () => {
   const liste = artikelDateien().filter((a) => a.kopf.titel && /^\d{4}-\d{2}-\d{2}$/.test(a.kopf.datum ?? ""));
   assert.ok(liste.length >= 1, "kein Artikel gefunden — greift die Suche noch?");

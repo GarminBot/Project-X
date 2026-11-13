@@ -23,6 +23,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     })),
     ...sportSeiten().map((s) => ({ url: kanonisch(sportAdresse(s)), changeFrequency: "monthly" as const, priority: 0.6 })),
     { url: kanonisch("/wissen"), changeFrequency: "weekly" as const, priority: 0.6 },
-    ...artikel.map((a) => ({ url: kanonisch(`/wissen/${a.slug}`), lastModified: a.datum, changeFrequency: "monthly" as const, priority: 0.5 })),
+    // Geändert zählt vor erschienen: lastmod sagt Google, wann es sich lohnt, wieder vorbeizuschauen.
+    ...artikel.map((a) => ({ url: kanonisch(`/wissen/${a.slug}`), lastModified: a.geaendert ?? a.datum, changeFrequency: "monthly" as const, priority: 0.5 })),
   ];
 }
