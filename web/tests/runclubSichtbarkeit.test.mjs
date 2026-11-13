@@ -18,7 +18,9 @@ test("Menue, Seiten und Beitritt fragen den Schalter", async (t) => {
   await t.test("Navigation", () => {
     const nav = lies("../components/Nav.tsx");
     assert.match(nav, /darfRunclubsSehen\(isAdmin\)/, "der Menuepunkt haengt am Schalter");
-    assert.doesNotMatch(nav, /\{ href: "\/runclubs", label: "Runclubs" \},\n\s*\{ href: "\/analytics"/, "kein fester Eintrag in LINKS");
+    // Die feste Liste steht seit dem 13.11.2026 in lib/appMenue.ts (Nav.tsx: LINKS = APP_MENUE).
+    assert.match(nav, /const LINKS = APP_MENUE;/, "Nav.tsx zeichnet eine eigene Liste statt lib/appMenue.ts");
+    assert.doesNotMatch(lies("../lib/appMenue.ts"), /href: "\/runclubs"/, "kein fester Eintrag im Menue (lib/appMenue.ts)");
   });
   await t.test("die zwei Seiten antworten mit 404", () => {
     for (const p of ["../app/runclubs/page.tsx", "../app/runclubs/[id]/page.tsx"]) {

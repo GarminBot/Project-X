@@ -55,8 +55,12 @@ test("Signup: keine Sackgasse fuer unbestaetigte Konten, und kein Adressverzeich
 });
 
 // ── 2) Die Abo-Seite ist findbar ──────────────────────────────────────────────
-test("die Navigation fuehrt zu /abo — die AGB versprechen den Weg 'ueber die Abo-Seite in der App'", () => {
-  assert.match(lies("../components/Nav.tsx"), /href: "\/abo"/);
+test("die Navigation fuehrt zu /abo — die AGB versprechen den Weg 'ueber die Abo-Seite in der App'", async () => {
+  // Die Liste steht seit dem 13.11.2026 in lib/appMenue.ts (der Coach liest
+  // sie mit, lib/appWegweiser.ts); Nav.tsx zeichnet genau diese Liste.
+  const { APP_MENUE } = await import("../lib/appMenue.ts");
+  assert.ok(APP_MENUE.some((m) => m.href === "/abo"), "kein Menüpunkt fuehrt zu /abo");
+  assert.match(lies("../components/Nav.tsx"), /const LINKS = APP_MENUE;/, "Nav.tsx zeichnet nicht die Liste aus lib/appMenue.ts");
   assert.match(lies("../content/agb.md"), /Abo-Seite in der App/);
 });
 

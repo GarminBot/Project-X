@@ -8,6 +8,7 @@ import ThemeSchalter from "./ThemeSchalter";
 import Wortmarke from "./Wortmarke";
 import Zeichen from "./Zeichen";
 import { darfRunclubsSehen } from "@/lib/runclubSichtbarkeit";
+import { APP_MENUE } from "@/lib/appMenue";
 
 /**
  * EINE Navigationsflaeche, nicht vier.
@@ -20,25 +21,12 @@ import { darfRunclubsSehen } from "@/lib/runclubSichtbarkeit";
  * werden, sonst war sie je nach Fensterbreite unerreichbar.
  *
  * Jetzt: eine Liste, ein Knopf, ein Menue. Bei jeder Breite dasselbe.
+ *
+ * Die Liste selbst steht seit dem 13.11.2026 in lib/appMenue.ts: der Coach
+ * liest sie mit (lib/appWegweiser.ts), damit er Menuepunkte so nennt, wie
+ * sie hier stehen.
  */
-const LINKS = [
-  { href: "/", label: "Dashboard" },
-  { href: "/coach", label: "Coach" },
-  { href: "/plan", label: "Trainingsplan" },
-  // Trainingspartner und Runclubs (AUFTRAG-TRAININGSPARTNER.md): der groesste
-  // Hebel auf "wird trainiert" ist sozial, nicht analytisch.
-  { href: "/freunde", label: "Freunde" },
-  { href: "/analytics", label: "Analyse" },
-  { href: "/ernaehrung", label: "Ernährung" },
-  { href: "/verbindungen", label: "Verbindungen" },
-  { href: "/profil", label: "Profil" },
-  // Die AGB versprechen die Kuendigung "ueber die Abo-Seite in der App". Bis
-  // zum 08.09.2026 gab es die Seite nur per getippter Adresse und ueber einen
-  // Dashboard-Hinweis, der bei einem AKTIVEN Abo gar nicht erscheint — wer
-  // bezahlen oder kuendigen wollte, fand den Weg nicht (Audit).
-  { href: "/abo", label: "Abo" },
-  { href: "/tools", label: "Tools" },
-];
+const LINKS = APP_MENUE;
 
 function isActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname.startsWith(href);

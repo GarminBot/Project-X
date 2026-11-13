@@ -107,6 +107,9 @@ import { CALENDAR_PROVIDERS, istVorlaeufigerSchlaf } from "./repo";
 import { MARKER_ANLEITUNG } from "./chatMarker";
 import { FORMAT_ANLEITUNG } from "./textFormat";
 import { werkzeugKatalogText } from "./werkzeugKatalog";
+import { messengerZeile, wegweiserText } from "./appWegweiser";
+import { kanalVerbindbar } from "./messengerKanaele";
+import { hatAdminZugang } from "./rollen";
 
 type Activity = AktivitaetKontext;
 // Die Feld-Herkunft ist optional angehaengt, nicht Pflicht: alle Aufrufer
@@ -450,7 +453,10 @@ export function coachSystemBlocks(
     // JEDEN Kanal (der Coach schreibt ueberall dieselben Marker, uebersetzt
     // wird erst am Transport, siehe lib/textFormat.ts) und wird damit einmal
     // geschrieben und von allen gelesen.
-    text: `${coachSystemPrompt}\n\n${werkzeugKatalogText()}\n\n${FORMAT_ANLEITUNG}\n\n${MARKER_ANLEITUNG}`,
+    // Der Wegweiser ("wo stelle ich X ein?") ebenso: fuer alle Athleten
+    // gleich. Ohne ihn riet der Coach die Seite — am 13.11.2026 schickte er
+    // Fynn fuer WhatsApp auf /verbindungen (lib/appWegweiser.ts).
+    text: `${coachSystemPrompt}\n\n${werkzeugKatalogText()}\n\n${wegweiserText()}\n\n${FORMAT_ANLEITUNG}\n\n${MARKER_ANLEITUNG}`,
     // Ein Breakpoint hier deckt Werkzeuge + System-Prompt ab (beides wird VOR
     // den Nachrichten gerendert). ttl "1h" statt 5 Minuten: der Schreibpreis
     // ist 2x statt 1.25x, aber der Eintrag gilt workspace-weit ueber alle
@@ -1850,7 +1856,13 @@ ${z.kurztext}${befunde ? `\n${befunde}` : ""}
  */
 const ZUSATZ_APPS: ReadonlySet<string> = new Set(["zwift", "mywhoosh"]);
 
-function renderVerbundeneApps(verbunden: ReadonlySet<string>): string {
+/**
+ * `whatsappVerbindbar`: darf DIESER Athlet WhatsApp neu verknuepfen
+ * (lib/messengerKanaele.ts, Einrichtung und Rolle)? Dieselbe Regel wie der
+ * Knopf im Coach-Chat — sonst verweist der Coach auf einen Knopf, den der
+ * Athlet nicht hat.
+ */
+function renderVerbundeneApps(verbunden: ReadonlySet<string>, whatsappVerbindbar: boolean): string {
   const kalender = CALENDAR_PROVIDERS.filter((p) => verbunden.has(p)).length;
   const aktiv = Object.entries(APP_NAMEN)
     .filter(([p]) => verbunden.has(p))
@@ -1895,6 +1907,13 @@ function renderVerbundeneApps(verbunden: ReadonlySet<string>): string {
         `Lädt sein Gerät zu Strava oder Apple Health hoch, kommen die Trainings auf diesem Weg an.`,
     );
   }
+  // Telegram und WhatsApp liefern keine Daten und stehen deshalb nicht in
+  // APP_NAMEN — aber "wie schreibe ich dir per WhatsApp?" ist eine Frage an
+  // genau diesen Block. Seit dem 13.11.2026 steht hier, was verknuepft ist und
+  // wo (lib/appWegweiser.ts).
+  zeilen.push(
+    messengerZeile({ telegram: verbunden.has("telegram"), whatsapp: verbunden.has("whatsapp"), whatsappVerbindbar }),
+  );
   return zeilen.join("\n");
 }
 
@@ -3704,7 +3723,7 @@ ${/* Tageszaehler haengen an `ohneJetzt`, NICHT an `compact`: nur wenn es einen
 }
 ${verbundeneApps ? `
 ## Verbundene Apps
-${renderVerbundeneApps(verbundeneApps)}
+${renderVerbundeneApps(verbundeneApps, kanalVerbindbar("whatsapp", { admin: hatAdminZugang(profile.role) }))}
 ` : ""}## Leistungsschwellen
 ${
   // Nur gesetzte Werte — "nicht gesetzt" sechsmal zu wiederholen kostet bei

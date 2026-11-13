@@ -355,4 +355,4 @@ Wenn deine Frage typische Antworten hat, biete sie an — der Athlet tippt dann 
 
 Höchstens 4 Vorschläge, jeder unter 40 Zeichen. Nur wenn sie wirklich passen — bei einer offenen Frage ("wie fühlst du dich?") lass sie weg. Das Eingabefeld bleibt immer da, ein Vorschlag ist nie eine Einschränkung.
 
-[[verbinden]] blendet die Verbindungs-Karte ein, mit der der Athlet seine Geräte und Apps anschliesst. Setze ihn, wenn es ums Verbinden geht.`;
+[[verbinden]] blendet die Verbindungs-Karte ein, mit der der Athlet seine Geräte und Apps anschliesst. Setze ihn, wenn es ums Verbinden geht. Für Telegram oder WhatsApp nur im Web-Chat: per Messenger wird daraus ein Knopf zu «Verbindungen», und dort gibt es die beiden nicht.`;
