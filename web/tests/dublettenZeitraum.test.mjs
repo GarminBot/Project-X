@@ -176,6 +176,13 @@ test("ordneEinheit: Quelle des Athleten zuerst, Stummel zuletzt, bei derselben Q
   assert.deepEqual(ordneEinheit([s("strava", "Strava", 2), s("garmin", "Garmin", 1)], order).map((z) => z.id), ["garmin", "strava"]);
   // Dieselbe Quelle: die laengere.
   assert.deepEqual(ordneEinheit([s("kurz", "Garmin", 40), s("lang", "Garmin", 75)], order).map((z) => z.id), ["lang", "kurz"]);
+  // Dieselbe Quelle, und ein Geraet lief weiter: es fuehrt die Zeile nahe an der mittleren Dauer, nicht der Ausreisser.
+  assert.deepEqual(
+    ordneEinheit([s("lief-weiter", "Garmin", 370), s("garmin", "Garmin", 212), s("strava-a", "Strava", 204), s("strava-b", "Strava", 208), s("strava-c", "Strava", 248)], order).map((z) => z.id),
+    ["garmin", "lief-weiter", "strava-b", "strava-a", "strava-c"],
+  );
+  // Die falsche Fassung daneben ("die laengere fuehrt") haette den Ausreisser genommen.
+  assert.ok(370 > 212);
   // Genau an der Grenze ist es keine Kurzaufzeichnung mehr.
   assert.deepEqual(ordneEinheit([s("grenze", "Garmin", KURZAUFZEICHNUNG_MIN), s("strava", "Strava", 58)], order).map((z) => z.id), ["grenze", "strava"]);
 });

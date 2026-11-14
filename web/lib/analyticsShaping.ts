@@ -675,7 +675,12 @@ const ECHTER_WEG_KM = 0.5;
  *
  *   - Ein Stummel fuehrt nie, wenn die Einheit eine volle Aufzeichnung hat.
  *     Sonst haette die Stunde auf dem Rad die Dauer "1 Minute".
- *   - Liefert dieselbe Quelle zwei Zeilen, fuehrt die laengere.
+ *   - Liefert dieselbe Quelle zwei Zeilen (zwei Geraete am selben Konto),
+ *     fuehrt die, deren Dauer am naechsten an der mittleren Dauer aller
+ *     Aufzeichnungen der Einheit liegt; bei Gleichstand die laengere. Gemessen
+ *     an der Produktion (14.11.2026): eine Ausfahrt, von drei Geraeten mit rund
+ *     dreieinhalb Stunden aufgezeichnet und von einem vierten, das weiterlief,
+ *     mit ueber sechs. Die laengste waere dort der Ausreisser.
  *
  * Was der fuehrenden Zeile fehlt (Puls, Weg, Hoehenmeter, Empfinden), kommt
  * von den anderen — kein Messkanal geht verloren, auch wenn die Quelle mit den
@@ -683,8 +688,11 @@ const ECHTER_WEG_KM = 0.5;
  */
 export function ordneEinheit<T extends { source: string; durationMin: number }>(zeilen: readonly T[], reihenfolge: readonly string[]): T[] {
   const order = [...reihenfolge];
-  const hatVolle = zeilen.some((z) => z.durationMin >= KURZAUFZEICHNUNG_MIN);
+  const volle = zeilen.filter((z) => z.durationMin >= KURZAUFZEICHNUNG_MIN).map((z) => z.durationMin).sort((a, b) => a - b);
+  const hatVolle = volle.length > 0;
+  const mitte = hatVolle ? (volle.length % 2 ? volle[(volle.length - 1) / 2] : (volle[volle.length / 2 - 1] + volle[volle.length / 2]) / 2) : 0;
   const stummel = (z: T) => (hatVolle && z.durationMin < KURZAUFZEICHNUNG_MIN ? 1 : 0);
+  const abstand = (z: T) => Math.abs(z.durationMin - mitte);
   return zeilen
     .map((z, i) => ({ z, i }))
     .sort((a, b) => {
@@ -694,6 +702,7 @@ export function ordneEinheit<T extends { source: string; durationMin: number }>(
       const ra = quellenRang(order, a.z.source);
       const rb = quellenRang(order, b.z.source);
       if (ra !== rb) return ra - rb;
+      if (abstand(a.z) !== abstand(b.z)) return abstand(a.z) - abstand(b.z);
       if (a.z.durationMin !== b.z.durationMin) return b.z.durationMin - a.z.durationMin;
       return a.i - b.i;
     })
