@@ -15,6 +15,7 @@
 // Ueberlegung wie bei zyklusLage und currentCycleWeek).
 
 import type { Level, RacePriority, Sport } from "./framework";
+import { sportFamilie } from "./sportFamilie";
 
 /**
  * 16.4 — MX: Sharpening statt Ausdauer-Taper.
@@ -350,7 +351,9 @@ const ANDERE_SPORTART = /lauf|run|jog|rad|ride|cycl|bike|velo|schwimm|swim|kraft
 export function istMxEinheit(typOderTitel: string, detail?: string | null): boolean {
   const t = `${typOderTitel} ${detail ?? ""}`.toLowerCase();
   // "motorrad" bewusst NICHT: ein Pendelweg mit dem Motorrad ist kein Training.
-  if (/\bmx\b|motocross|enduro|supercross|\bmoto\b|\bmotos\b|fahrtechnik/.test(t)) return true;
+  // "Töff" ist das Schweizer Wort dafuer: ein von Hand erfasstes "Töff-Training"
+  // lief sonst als gewoehnliche Einheit durch die Lastrechnung.
+  if (/\bmx\b|motocross|enduro|supercross|\bmoto\b|\bmotos\b|fahrtechnik|\bt(?:ö|oe)ff/.test(t)) return true;
 
   // ── DIE KURZFORM, DIE GARMIN TATSAECHLICH LIEFERT ────────────────────────
   //
@@ -371,6 +374,25 @@ export function istMxEinheit(typOderTitel: string, detail?: string | null): bool
   return /(^|\s)mo(\s+(rennen|race|wettkampf|gp|meisterschaft|lauf\s*\d+))?\s*$/.test(t.trim()) && !ANDERE_SPORTART.test(t);
 }
 
+/**
+ * Ist diese AUFZEICHNUNG eine MX-Einheit? Fuer die Lastrechnung (lib/trainingLoad.ts).
+ *
+ * Der Typ der Quelle geht vor dem Titel: nennt er eine andere Sportart, ist es
+ * keine Moto, was auch immer im Titel steht. Ein Lauf mit dem Titel "Lockerer
+ * Lauf (Ersatz für MX)" lief bis zum 14.11.2026 als MX durch die Rechnung —
+ * istMxEinheit sieht nur die Woerter, nicht, wovon sie handeln. Mit dem
+ * Standardwert fuer eine Moto ohne Selbsteinschaetzung (MX_STANDARD_RPE) haette
+ * derselbe Lauf die Last einer harten Streckeneinheit bekommen.
+ *
+ * Sagt der Typ nichts ("other", "Sonstiges"), entscheidet wie bisher der Titel.
+ */
+export function istMxAufzeichnung(type: string, titel?: string | null): boolean {
+  const familie = sportFamilie(type);
+  if (familie === "mx") return true;
+  if (familie != null) return false;
+  return istMxEinheit(type, titel);
+}
+
 /** Ist es ein MX-RENNEN (R-49: hoeherer Multiplikator als Training)? */
 export function istMxRennen(typOderTitel: string, detail?: string | null): boolean {
   if (!istMxEinheit(typOderTitel, detail)) return false;
@@ -386,6 +408,20 @@ export function istMxRennen(typOderTitel: string, detail?: string | null): boole
  * schreiben den Vorbehalt an die Konstante, statt ihn zu verschweigen.
  */
 export const MX_RENNEN_AUFSCHLAG = 0.25;
+
+/**
+ * Die Selbsteinschaetzung, mit der eine MX-Einheit OHNE Angabe gerechnet wird
+ * (Lastmethode je Aktivitaetstyp). Konservativ hoch, bis der Athlet seine nennt:
+ * lieber einen Tag zu viel Erholung eingeplant als eine Streckeneinheit, die wie
+ * eine lockere Ausfahrt zaehlt. Startwert, mit den Daten der Athleten zu eichen.
+ */
+export const MX_STANDARD_RPE = 8;
+
+/**
+ * Welcher Anteil eines GEPLANTEN Fahrtags reine Fahrzeit ist, wenn die Planzeile
+ * keine Arbeitszeit nennt (Motos mit Pausen dazwischen). Heuristik, Startwert.
+ */
+export const MX_FAHRZEIT_ANTEIL = 0.8;
 
 /**
  * 16.4.2 — die realistische Tagesstruktur.

@@ -13,7 +13,8 @@
 // Leerzustand, bis Leistungsdaten erfasst werden (kein Datenpfad dafür).
 
 import type { PerformanceSettings } from "@/db/schema";
-import { MX_RENNEN_AUFSCHLAG, istMxEinheit, istMxRennen } from "./mx";
+import { MX_RENNEN_AUFSCHLAG, MX_STANDARD_RPE, istMxAufzeichnung, istMxRennen } from "./mx";
+import { istLastfrei } from "./lastfrei";
 import { shiftIsoDate, wochenMontag } from "./time";
 
 export type LoadActivity = {
@@ -23,7 +24,10 @@ export type LoadActivity = {
   avgHr: number | null;
   // Optional, damit alle bestehenden Aufrufer unveraendert weiterlaufen.
   rpe?: number | null;
-  /** Nur fuer die MX-Erkennung (R-44/R-49) — der Typ allein reicht dort nicht. */
+  /**
+   * Fuer die MX-Erkennung (R-44/R-49) und fuer Einheiten ohne Last (Stretching,
+   * lib/lastfrei.ts) — der Typ allein reicht dort nicht.
+   */
   title?: string | null;
 };
 
@@ -71,6 +75,36 @@ export function classifySport(type: string): SportBucket {
 // Schwellenpuls): Annahme "lockeres Grundlagentempo", IF ≈ 0.7.
 const FALLBACK_INTENSITY_FACTOR = 0.7;
 
+/** Last einer Stunde lockerer Grundlage — der Boden fuer eine MX-Stunde (lastGrundlage). */
+const GRUNDLAGE_JE_STUNDE = FALLBACK_INTENSITY_FACTOR * FALLBACK_INTENSITY_FACTOR * 100;
+
+/** Die Last derselben Dauer als lockere Grundlage. */
+export function lastGrundlage(durationMin: number): number {
+  return (durationMin / 60) * GRUNDLAGE_JE_STUNDE;
+}
+
+/**
+ * Die Last einer MX-Einheit aus Dauer und Selbsteinschaetzung — fuer die
+ * Aufzeichnung (activityLoad) und fuer den geplanten Fahrtag (geplanteLast in
+ * lib/trainingsbogen.ts) dieselbe Rechnung.
+ *
+ * Zwei Sicherungen aus den Trainingsgrundlagen (Lastmethode je Aktivitaetstyp):
+ *
+ *   - OHNE Angabe gilt ein konservativ hoher Standardwert (MX_STANDARD_RPE),
+ *     nie der Puls und nie eine Pauschale. Vorher fiel eine Moto ohne RPE auf
+ *     den Puls zurueck, den 9.3 fuer MX ausdruecklich als verzerrt beschreibt,
+ *     und ohne Puls auf den Faktor einer lockeren Ausfahrt.
+ *   - Eine MX-Minute ergibt nie weniger Last als eine Minute lockere Grundlage.
+ *     Die Selbsteinschaetzung auf der Uhr faellt nach einer kurzen Moto oft tief
+ *     aus (eine Skala fuer "wie fuehle ich mich", nicht fuer die Belastung);
+ *     mit ihr allein zaehlte eine Moto weniger als das Stretching danach.
+ */
+export function mxLast(durationMin: number, rpe: number | null | undefined, rennen: boolean): number {
+  const intensity = intensityFromRpe(rpe ?? MX_STANDARD_RPE);
+  const last = (durationMin / 60) * intensity * intensity * 100 * (rennen ? 1 + MX_RENNEN_AUFSCHLAG : 1);
+  return Math.max(last, lastGrundlage(durationMin));
+}
+
 function lthrFor(sport: SportBucket, settings: PerformanceSettings | null | undefined): number | undefined {
   if (!settings) return undefined;
   if (sport === "ride") return settings.lthrRide;
@@ -92,6 +126,10 @@ function intensityFromRpe(rpe: number): number {
 }
 
 export function activityLoad(activity: LoadActivity, settings: PerformanceSettings | null | undefined): number {
+  // Stretching, Mobilitaet und Spaziergaenge tragen keine Trainingslast — sie
+  // erscheinen im Umfang, nicht in Fitness und Ermuedung (lib/lastfrei.ts).
+  if (istLastfrei(activity.type, activity.title)) return 0;
+
   const hours = activity.durationMin / 60;
   const sport = classifySport(activity.type);
   const lthr = lthrFor(sport, settings);
@@ -106,15 +144,15 @@ export function activityLoad(activity: LoadActivity, settings: PerformanceSettin
   // "Zusatzsignal, nie fuehrend".
   //
   // Nur fuer die STRECKENZEIT. Fuer die Rad-/Lauf-Grundlage eines MX-Athleten
-  // (16.4) gilt die normale Reihenfolge — deshalb istMxEinheit und nicht
-  // "der Athlet faehrt MX".
-  const mx = istMxEinheit(activity.type, activity.title);
-  if (mx && activity.rpe != null) {
-    const intensity = intensityFromRpe(activity.rpe);
+  // (16.4) gilt die normale Reihenfolge — deshalb die Einheit und nicht
+  // "der Athlet faehrt MX". Nennt die Quelle eine andere Sportart, ist es keine
+  // Moto, was auch im Titel steht (istMxAufzeichnung).
+  //
+  // Seit dem 14.11.2026 auch OHNE RPE (Standardwert) und mit einem Boden: siehe mxLast.
+  if (istMxAufzeichnung(activity.type, activity.title)) {
     // R-49: ein Rennen ist bei gleicher Dauer die hoehere Belastung —
     // Renntempo, Wettkampfdruck, mehr Vollgas-Anteile, Ueberholmanoever.
-    const faktor = istMxRennen(activity.type, activity.title) ? 1 + MX_RENNEN_AUFSCHLAG : 1;
-    return hours * intensity * intensity * 100 * faktor;
+    return mxLast(activity.durationMin, activity.rpe, istMxRennen(activity.type, activity.title));
   }
 
   if (activity.avgHr && lthr) {

@@ -566,7 +566,7 @@ export default async function Dashboard({
     })),
     settings: profile.performanceSettings,
     heute: todayIso,
-    plan: planTage.map((t) => ({ date: t.date, title: t.title, durationMin: t.durationMin ?? null, sessionTyp: t.sessionTyp ?? null })),
+    plan: planTage.map((t) => ({ date: t.date, title: t.title, durationMin: t.durationMin ?? null, sessionTyp: t.sessionTyp ?? null, arbeitMin: t.arbeitMin ?? null })),
     // Der NAECHSTE Wettkampf, nicht der Taper-Anker: der Bogen zeigt, was als
     // Naechstes kommt (auch ein Fussballmatch der Prioritaet C) — auf der
     // Achse als Linie, dahinter als Satz mit Prioritaet.

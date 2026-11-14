@@ -28,9 +28,19 @@
 import type { PerformanceSettings } from "@/db/schema";
 import type { RacePriority } from "./framework";
 import { shiftIsoDate } from "./time";
-import { activityLoad, computeLoadSeries, type LoadActivity } from "./trainingLoad";
+import { activityLoad, computeLoadSeries, mxLast, type LoadActivity } from "./trainingLoad";
+import { istLastfreiTitel } from "./lastfrei";
+import { istFahrtagTitel } from "./rennserie";
+import { MX_FAHRZEIT_ANTEIL } from "./mx";
 
-export type BogenPlanTag = { date: string; title?: string | null; durationMin: number | null; sessionTyp?: string | null };
+export type BogenPlanTag = {
+  date: string;
+  title?: string | null;
+  durationMin: number | null;
+  sessionTyp?: string | null;
+  /** Reine Arbeitszeit der Planzeile (planned_workouts.arbeit_min) — beim Fahrtag die Fahrzeit. */
+  arbeitMin?: number | null;
+};
 export type BogenRennen = { name: string; date: string; priority: RacePriority };
 
 export type BogenEinheit = {
@@ -126,9 +136,27 @@ const IF_JE_TYP: Record<string, number> = {
   ruhe: 0,
 };
 
-/** Geschaetzte Last einer geplanten Einheit — Stunden x IF² x 100, wie hrTSS. */
-export function geplanteLast(durationMin: number | null | undefined, sessionTyp?: string | null): number {
+/**
+ * Geschaetzte Last einer geplanten Einheit — Stunden x IF² x 100, wie hrTSS.
+ *
+ * Zwei Arten von Zeilen rechnet der Typ allein falsch (Lastmethode je
+ * Aktivitaetstyp, wie activityLoad fuer die Aufzeichnung):
+ *
+ *   - STRETCHING UND MOBILITAET tragen keine Last. Der Plan hat dafuer keinen
+ *     Typ, das Modell fuehrt sie als lockere Ausdauer — eine halbe Stunde Dehnen
+ *     stand so mit der Last eines halbstuendigen Dauerlaufs in der Vorausschau.
+ *   - EIN MX-FAHRTAG ist ein fester Termin (Typ "fix") und bekam den Faktor einer
+ *     lockeren Ausfahrt. Gerechnet wird er wie die aufgezeichnete Moto ohne
+ *     Selbsteinschaetzung (mxLast), auf die reine Fahrzeit: die Arbeitszeit der
+ *     Zeile, sonst ein Anteil der Dauer.
+ */
+export function geplanteLast(durationMin: number | null | undefined, sessionTyp?: string | null, titel?: string | null, arbeitMin?: number | null): number {
   if (!durationMin || durationMin <= 0) return 0;
+  if (sessionTyp !== "ruhe" && istLastfreiTitel(titel)) return 0;
+  if (sessionTyp !== "ruhe" && sessionTyp !== "wettkampf" && titel && istFahrtagTitel(titel)) {
+    const fahrzeit = arbeitMin != null && arbeitMin > 0 ? Math.min(arbeitMin, durationMin) : durationMin * MX_FAHRZEIT_ANTEIL;
+    return Math.round(mxLast(fahrzeit, null, false));
+  }
   const IF = IF_JE_TYP[sessionTyp ?? ""] ?? 0.7;
   return Math.round((durationMin / 60) * IF * IF * 100);
 }
@@ -222,7 +250,7 @@ export function baueTrainingsbogen(p: {
     const titel = t.title?.trim() || (typ === "ruhe" ? "Ruhetag" : "Einheit");
     const liste = geplant.get(t.date) ?? [];
     if (t.durationMin && t.durationMin > 0) {
-      liste.push({ date: t.date, titel, dauerMin: t.durationMin, last: geplanteLast(t.durationMin, typ), art: "geplant", sessionTyp: typ });
+      liste.push({ date: t.date, titel, dauerMin: t.durationMin, last: geplanteLast(t.durationMin, typ, t.title, t.arbeitMin), art: "geplant", sessionTyp: typ });
     } else if (typ === "ruhe") {
       liste.push({ date: t.date, titel, dauerMin: null, last: 0, art: "geplant", sessionTyp: typ });
     } else {

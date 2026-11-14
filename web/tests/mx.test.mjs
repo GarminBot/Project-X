@@ -7,7 +7,7 @@
 // Ergaenzung, die zuerst faellt (R-42).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { MX_MOTOS, MX_RENNEN_AUFSCHLAG, istMxEinheit, istMxRennen, mxDowngrade } from "../lib/mx.ts";
+import { MX_MOTOS, MX_RENNEN_AUFSCHLAG, MX_STANDARD_RPE, istMxEinheit, istMxRennen, mxDowngrade } from "../lib/mx.ts";
 import { gateText } from "../lib/gating.ts";
 import { activityLoad } from "../lib/trainingLoad.ts";
 
@@ -115,12 +115,17 @@ test("R-44/R-49: bei MX fuehrt RPE, und ein Rennen wiegt mehr", async (t) => {
     assert.ok(Math.abs(rennen / training - (1 + MX_RENNEN_AUFSCHLAG)) < 1e-9, `${rennen} vs ${training}`);
   });
 
-  await t.test("OHNE RPE faellt MX auf den Puls zurueck — hrTSS als Zusatzsignal", () => {
-    // Das Dokument: "hrTSS nur als Zusatzsignal, nie fuehrend". Ohne RPE gibt
-    // es nichts Besseres, und 0 waere schlechter als eine grobe Schaetzung.
+  await t.test("OHNE RPE gilt der Standardwert — nie der Puls, nie eine Pauschale", () => {
+    // Bis zum 14.11.2026 fiel MX hier auf den Puls zurueck ("ohne RPE gibt es nichts
+    // Besseres"). Die Trainingsgrundlagen sagen seither ausdruecklich: MX nie ueber
+    // Puls oder Dauer, ohne Angabe ein konservativ hoher Standardwert, bis der Athlet
+    // seine nennt (tests/lastmethode.test.mjs).
     const mx = activityLoad({ ...basis, type: "Motocross", rpe: null }, settings);
     const lauf = activityLoad({ ...basis, type: "Lauf", rpe: null }, settings);
-    assert.equal(mx, lauf);
+    assert.ok(Math.abs(mx - (60 / 60) * (MX_STANDARD_RPE / 7) ** 2 * 100) < 0.01, `${mx}`);
+    assert.notEqual(Math.round(mx), Math.round(lauf), "der Puls fuehrt bei MX nicht");
+    // Ein anderer Puls aendert an der MX-Last nichts.
+    assert.equal(activityLoad({ ...basis, avgHr: 120, type: "Motocross", rpe: null }, settings), mx);
   });
 
   await t.test("die Rad-Grundlage eines MX-Athleten rechnet unveraendert (Regression)", () => {
