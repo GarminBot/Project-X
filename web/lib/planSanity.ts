@@ -28,7 +28,8 @@
 // das Modell aus Wettkampf, Lager, Testwoche und Ueberlastung gerade getroffen
 // hat. Deshalb: berichten, nicht mutieren.
 
-import { decktFixenTerminAb, istWeicherVerstoss, pruefeVereinbarungen, type VereinbarungsArt } from "./skeleton";
+import { decktFixenTerminAb, faelltAus, istWeicherVerstoss, pruefeVereinbarungen, type VereinbarungsArt } from "./skeleton";
+import { ohneDokumentVerweise } from "./internesWissen";
 import { classifySport, type SportBucket } from "./trainingLoad";
 import { formatPace } from "./analyticsShaping";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
@@ -60,6 +61,37 @@ import { qualitaetBefund, istKraftZeile, kraftBefund, vo2maxBefund, wochenBilanz
 
 /** "Mo 16.11." — fuer die Texte an den Athleten. */
 const kurzDatumSanity = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
+
+// ── WAS VON EINEM BEFUND AUF DIE SEITE DES ATHLETEN DARF ─────────────────────
+//
+// Die Befunde haben zwei Leser. Der Coach bekommt sie im Kontext und handelt
+// danach; ihr `text` ist deshalb oft ein Auftrag an ihn ("Vereinbar sie mit dem
+// Athleten (update_athlete_settings: anker, streichreihenfolge)"). /plan zeigte
+// bis zum 14.11.2026 jeden Befund ohne `athletenText` mit genau diesem Text —
+// der Athlet las den Auftrag ans Modell samt Werkzeugnamen.
+//
+// Die Regel steht hier und nicht in der Seite, damit jede Anzeige dieselbe
+// Antwort bekommt:
+//   - `athletenText` ist fuer den Athleten geschrieben und gilt immer.
+//   - Der Vergleich mit seinen eigenen Trainings (Tempo, Puls, Umfang, Dauer)
+//     spricht ihn an ("real laeufst du …").
+//   - Ein harter Fehler (fester Termin fehlt, eine Schranke ist gebrochen) und
+//     eine verletzte Abmachung der Wochenstruktur (Warnung der Art "struktur")
+//     betreffen etwas, das ER vereinbart hat.
+//   - Alles andere ist ein Pruefhinweis an den Coach und bleibt dort.
+// Dazu ein Netz gegen den naechsten Befund, der es vergisst: ein Text mit einer
+// Kennung aus dem Code oder mit dem Athleten in der dritten Person geht nie hinaus.
+const ATHLETEN_ARTEN: ReadonlySet<Befund["art"]> = new Set<Befund["art"]>(["tempo", "puls", "volumen", "dauer"]);
+const INTERN_MUSTER = /[a-z]{3,}_[a-z_]{3,}|\b(?:dem|den|des|der|vom|zum|mit)\s+Athlet(?:en|in)?\b|\bDer\s+Athlet\b/;
+
+/** Der Befund in den Worten fuer den Athleten — oder null, wenn er nur den Coach angeht. */
+export function athletenZeile(b: Pick<Befund, "art" | "stufe" | "text" | "athletenText">): string | null {
+  if (b.athletenText) return b.athletenText;
+  const eigeneAbmachung = b.stufe === "fehler" || (b.art === "struktur" && b.stufe === "warnung");
+  if (!ATHLETEN_ARTEN.has(b.art) && !eigeneAbmachung) return null;
+  const text = ohneDokumentVerweise(b.text, { nackteAbschnitte: true });
+  return INTERN_MUSTER.test(text) ? null : text;
+}
 
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
@@ -620,6 +652,14 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
         }
         continue;
       }
+
+      // EIN ABGESAGTER TERMIN FEHLT NICHT. Faellt der feste Termin an diesem Datum
+      // aus (TrainingSkeleton.ausfaelle, vom Coach ueber fixFaelltAus eingetragen),
+      // erzwingt ihn die Normalisierung dort nicht mehr — und diese Pruefung meldete
+      // ihn bis zum 14.11.2026 trotzdem als "fest vereinbart, darf nicht wegfallen":
+      // ein mit Grund abgesagter Termin stand als harter Fehler auf /plan und machte
+      // den Plan "unvollstaendig". Dieselbe Frage wie in lib/planNormalize.ts.
+      if (faelltAus(s, tagesDatum, e)) continue;
 
       const abgedeckt = anDemTag.some(
         // DIESELBE Frage wie in lib/planNormalize.ts, und seit diesem Commit

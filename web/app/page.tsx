@@ -942,8 +942,10 @@ export default async function Dashboard({
       info: ERKLAERUNG.wocheDashboard(),
       wert: dauerText(Math.round(weekHours * 60)),
       art: "wort" as const,
+      // 0 heisst "bewusst offen, der Coach bestimmt" (lib/settingsTool.ts), nicht
+      // "null Stunden": bis zum 14.11.2026 stand dann die Wochenzeit "von 0 Min" da.
       notiz:
-        profile.weeklyGoalHours != null
+        profile.weeklyGoalHours != null && profile.weeklyGoalHours > 0
           ? `von ${dauerText(profile.weeklyGoalHours * 60)} · ${weekKm.toFixed(1)} km`
           : `Ziel bestimmt der Coach · ${weekKm.toFixed(1)} km`,
     },

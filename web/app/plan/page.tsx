@@ -51,7 +51,7 @@ import { aktiveTerminTage } from "@/lib/partnerTermine";
 import { saisonLage } from "@/lib/saison";
 import { mergeDuplicateActivities } from "@/lib/analyticsShaping";
 import { berechneTrainingsRealitaet } from "@/lib/trainingsRealitaet";
-import { befundeZeile, planUnvollstaendig, pruefePlan } from "@/lib/planSanity";
+import { athletenZeile, befundeZeile, planUnvollstaendig, pruefePlan } from "@/lib/planSanity";
 import { ohneDokumentVerweise } from "@/lib/internesWissen";
 import { baueWochenKontext } from "@/lib/planPruefKontext";
 import { ausschlussLabel, normalisiereSkelett, wochenregelLabel } from "@/lib/skeleton";
@@ -273,6 +273,14 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // Hinweis, weitere Tage als Zahl — wie die Wochenzahlen darunter.
   const fahrGruppen = [befunde.filter((b) => b.rennserie === "frische"), befunde.filter((b) => b.rennserie === "bikepause")].filter((g) => g.length > 0);
   const uebrigeBefunde = befunde.filter((b) => !wochenBefunde.includes(b) && b.rennserie == null);
+  // Auf die Seite kommt nur, was fuer den Athleten geschrieben ist (athletenZeile,
+  // lib/planSanity.ts). Die uebrigen Befunde sind Pruefhinweise an den Coach und bleiben
+  // in seinem Kontext: bis zum 14.11.2026 stand hier "Vereinbar sie mit dem Athleten
+  // (update_athlete_settings: anker, streichreihenfolge)" unter den weiteren Hinweisen.
+  const sichtbareBefunde = uebrigeBefunde.flatMap((b) => {
+    const text = athletenZeile(b);
+    return text ? [{ stufe: b.stufe, text }] : [];
+  });
   // Je Art EIN Hinweis: die naechste Woche im Wortlaut, weitere Wochen als Zahl. Drei Planwochen
   // ergaeben sonst bis zu sechs Kaesten untereinander.
   // Der VO2max-Block (R-83) ist eine eigene Abmachung: eine eigene Gruppe, sonst stuende
@@ -415,7 +423,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
     fundamentInfo.length +
     (standZeile.art !== "ok" && standZeile.art !== "fehler" ? 1 : 0) +
     (refresh.needed && isCustom ? 1 : 0) +
-    (uebrigeBefunde.length > 0 && !unvollstaendig ? 1 : 0) +
+    (sichtbareBefunde.length > 0 && !unvollstaendig ? 1 : 0) +
     (showAutoPushHint ? 1 : 0);
 
   const saisonZellen: Kennzahl[] | null = saison
@@ -637,7 +645,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                     {standZeile.art === "fehler" ? (
                       <Hinweis art="gefahr">{standZeile.text}</Hinweis>
                     ) : null}
-                    {unvollstaendig ? <Befunde befunde={uebrigeBefunde} unvollstaendig /> : null}
+                    {unvollstaendig ? <Befunde befunde={sichtbareBefunde} unvollstaendig /> : null}
                     {fundamentDringend.map((h, i) => (
                       <Hinweis key={`fundament-${i}`} art={h.art}>
                         {h.text}
@@ -677,7 +685,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                           {refresh.needed && isCustom ? (
                             <Hinweis art="warnung">Der Plan wird demnächst automatisch erneuert ({refresh.reason}). Du kannst das oben auch sofort anstossen.</Hinweis>
                           ) : null}
-                          {uebrigeBefunde.length > 0 && !unvollstaendig ? <Befunde befunde={uebrigeBefunde} unvollstaendig={false} /> : null}
+                          {sichtbareBefunde.length > 0 && !unvollstaendig ? <Befunde befunde={sichtbareBefunde} unvollstaendig={false} /> : null}
                           {showAutoPushHint ? (
                             <Hinweis art="info">
                               {pendingWatchCount === 1 ? "Eine Einheit wartet" : `${pendingWatchCount} Einheiten warten`} auf deine Freigabe für die Uhr. Einzeln im Plan pushen — oder unter{" "}
@@ -955,7 +963,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
  * weiteren Hinweise. Zweimal derselbe Block waere zweimal derselbe Text, der
  * beim naechsten Mal nur an einer Stelle nachgezogen wird.
  */
-function Befunde({ befunde, unvollstaendig }: { befunde: { stufe: string; text: string; athletenText?: string }[]; unvollstaendig: boolean }) {
+function Befunde({ befunde, unvollstaendig }: { befunde: { stufe: string; text: string }[]; unvollstaendig: boolean }) {
   return (
     <details open={unvollstaendig}>
       <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
@@ -971,11 +979,10 @@ function Befunde({ befunde, unvollstaendig }: { befunde: { stufe: string; text: 
       <ul className="mt-2 space-y-1.5 pl-3 text-[12.5px] leading-snug text-muted">
         {befunde.map((b, i) => (
           <li key={i} className={b.stufe === "fehler" ? "text-rose-600 dark:text-rose-400" : ""}>
-            {/* Die Befunde sprechen auch das Modell an und tragen dafuer Regel-
-                und Abschnittsnummern — der Athlet liest sie ohne
-                (lib/internesWissen.ts, in diesen Texten ist jede nackte Zahl
-                in Klammern ein Abschnitt). */}
-            {b.athletenText ?? ohneDokumentVerweise(b.text, { nackteAbschnitte: true })}
+            {/* Der Text kommt fertig aus athletenZeile (lib/planSanity.ts): in den
+                Worten des Athleten, ohne Regel- und Abschnittsnummern. Was nur den
+                Coach angeht, ist dort schon ausgeschieden. */}
+            {b.text}
           </li>
         ))}
       </ul>

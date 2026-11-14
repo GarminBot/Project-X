@@ -2,7 +2,7 @@
 // Kontext-Helfer lib/kraftKontext.ts, den alle drei Aufrufer benutzen.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pruefePlan } from "../lib/planSanity.ts";
+import { athletenZeile, pruefePlan } from "../lib/planSanity.ts";
 import { kraftPruefKontext, kraftLageAus } from "../lib/kraftKontext.ts";
 import { KRAFT_SOLL, ausnahme, wochen } from "./wochenHelfer.mjs";
 
@@ -186,7 +186,10 @@ test("die Kraft-Warnung traegt ihren Text fuer /plan mit — in den Worten des A
   assert.doesNotMatch(b.athletenText, /R-\d|Abschnitt|\b\d+\.\d+\b(?!\.)|ae|oe|ue|ß|Erhaltungsdosis/);
   const { readFileSync } = await import("node:fs");
   const seite = readFileSync(new URL("../app/plan/page.tsx", import.meta.url), "utf8");
-  assert.match(seite, /\{b\.athletenText \?\? ohneDokumentVerweise\(b\.text, \{ nackteAbschnitte: true \}\)\}/);
+  // Seit dem 14.11.2026 entscheidet athletenZeile (lib/planSanity.ts), was auf die Seite kommt:
+  // der Athletentext gilt immer, ein Pruefhinweis an den Coach nie (tests/planBefundAnzeige.test.mjs).
+  assert.equal(athletenZeile(b), b.athletenText);
+  assert.match(seite, /const text = athletenZeile\(b\);/);
   // Offen stehen die Kraft-Warnung UND eine vereinbarte Wochenzahl, die der Plan nicht haelt.
   assert.match(seite, /\(b\) => b\.woche != null && b\.stufe === "warnung" && \(b\.art === "kraft" \|\| b\.wochenregel === "qualitaet" \|\| b\.wochenregel === "vo2max"\)/);
   // Der Satz zur Erhaltungseinheit gehoert nur zur Kraft.
