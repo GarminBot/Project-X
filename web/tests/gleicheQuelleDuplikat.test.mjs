@@ -64,9 +64,22 @@ test("Gleicher Start, aber eine andere Sportart derselben Quelle: zwei Einheiten
   assert.equal(gruppen.length, 2);
 });
 
-test("Gleicher Start, aber deutlich andere Dauer derselben Quelle: zwei Einheiten", () => {
+// Bis zum 14.11.2026 stand hier das Gegenteil ("deutlich andere Dauer: zwei
+// Einheiten"). Seit der Regel "derselbe Zeitraum ist dieselbe Einheit"
+// (tests/dublettenZeitraum.test.mjs) ist das EIN Ereignis: die kurze Zeile
+// liegt ganz im Zeitraum der langen — zwei Geraete, von denen eines frueher
+// aufhoerte. Als zwei Einheiten gezaehlt waeren es 115 Minuten statt 75.
+test("Gleicher Start, andere Dauer derselben Quelle: derselbe Zeitraum, eine Einheit", () => {
   const gruppen = groupLikelyDuplicateActivities([
     zeile("a", "Garmin", "indoor_cycling", "2026-10-28 16:40:42", 40),
+    zeile("b", "Garmin", "indoor_cycling", "2026-10-28 16:41:30", 75),
+  ]);
+  assert.equal(gruppen.length, 1);
+});
+
+test("Gleicher Start derselben Quelle OHNE Dauer: der Zeitraum sagt nichts, es bleibt bei zwei", () => {
+  const gruppen = groupLikelyDuplicateActivities([
+    zeile("a", "Garmin", "indoor_cycling", "2026-10-28 16:40:42", 0),
     zeile("b", "Garmin", "indoor_cycling", "2026-10-28 16:41:30", 75),
   ]);
   assert.equal(gruppen.length, 2);

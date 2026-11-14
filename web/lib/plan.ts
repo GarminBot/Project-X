@@ -12,7 +12,7 @@ import { internerAuthHeader } from "./internalAuth";
 import { buildAthleteContext, HEALTH_CONTEXT_DAYS } from "./coach";
 import { mesocyclePhase, type Level, type MesocycleWeek } from "./framework";
 import { mastersRahmenAusProfil } from "./masters";
-import { mergeDuplicateActivities } from "./analyticsShaping";
+import { KURZAUFZEICHNUNG_MIN, mergeDuplicateActivities } from "./analyticsShaping";
 import { gelaendeAuftrag, gelaendeFuerFuss, gelaendeLageFuer } from "./gelaendeRegeln";
 import { istSessionTyp, sessionTypAusText } from "./gating";
 import { arbeitMinFuer, ohneArbeitszeit } from "./reiz";
@@ -1339,7 +1339,12 @@ export function comparePlanToActual(
 ): PlanAdherenceDay[] {
   const byDate = new Map<string, typeof activities>();
   for (const a of activities) {
-    if (a.durationMin <= 0) continue;
+    // EINE KURZAUFZEICHNUNG ERFUELLT KEINE EINHEIT. Wer die Einheit auf der Uhr
+    // startet, nach zwei Minuten abbricht und neu beginnt, hinterlaesst zwei
+    // Zeilen: den Stummel mit dem Titel der geplanten Einheit und die echte
+    // Aufzeichnung mit einem allgemeinen Namen. Der Stummel galt als "gemacht",
+    // die echte Einheit stand daneben als eigene, ungeplante Fahrt.
+    if (a.durationMin < KURZAUFZEICHNUNG_MIN) continue;
     const list = byDate.get(a.date) ?? [];
     list.push(a);
     byDate.set(a.date, list);

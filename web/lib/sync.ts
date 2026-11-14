@@ -17,7 +17,7 @@ import { sendeWhatsAppBild } from "./whatsappVersand";
 import type AnthropicTypes from "@anthropic-ai/sdk";
 import type { InferSelectModel } from "drizzle-orm";
 import type { GarminActivityDetail, healthMetrics, StravaSegmentErgebnis } from "@/db/schema";
-import { groupLikelyDuplicateActivities, mergeDuplicateActivities, tempoMitLabel } from "./analyticsShaping";
+import { groupLikelyDuplicateActivities, mergeDuplicateActivities, ordneEinheit, tempoMitLabel, wegFehlt } from "./analyticsShaping";
 import { einheitenAmTag, einheitenText, type PlanDay } from "./planner";
 import { getPlanAdherence } from "./plan";
 import { syncGarminForUser } from "./garminConnect";
@@ -53,7 +53,7 @@ import {
   merkeStravaHoehenmeterNachtrag,
 } from "./repo";
 import { frischesToken } from "./anbieterZugang";
-import { DEFAULT_SOURCE_PRIORITY, mitManuell, sortiereNachQuelle } from "./sourcePriority";
+import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell } from "./sourcePriority";
 import { todayIsoZurich, todayRangeZurich, zeitzoneOderZurich } from "./time";
 import { nachfrageErsetzbar, nachfrageErsetztHinweis, nachfrageGehoertZu } from "./einheitNachfrage";
 import { fetchStravaActivities, StravaLimitError } from "./strava";
@@ -914,12 +914,24 @@ type CoachableActivity = {
 // die frühere eigene Liste hier kannte "Manuell" gar nicht, eine von Hand
 // erfasste Einheit landete also auf dem letzten Rang.
 export function mergeGroupForCoaching<T extends CoachableActivity>(activities: T[], order?: string[]): T {
-  const sorted = sortiereNachQuelle(activities, (a) => a.source, mitManuell(order ?? DEFAULT_SOURCE_PRIORITY));
+  // DIESELBE FUEHRUNG WIE IN DER APP (ordneEinheit, lib/analyticsShaping.ts):
+  // die Quelle des Athleten, aber nie ein Stummel. Dauer, Puls und Weg, die der
+  // Coach nach dem Training nennt, sind damit die der Zeile, die auch Dashboard
+  // und /analytics zeigen — sonst steht im Chat eine andere Zahl als in der App.
+  const sorted = ordneEinheit(activities, mitManuell(order ?? DEFAULT_SOURCE_PRIORITY));
   const base = { ...sorted[0] };
+  // Messwerte kommen vom Geraet, auch wenn die manuelle Zeile fuehrt — wie in
+  // mergeDuplicateActivities. Vorher nannte die Rueckmeldung die von Hand
+  // geschaetzten "ca. 45 Min", die App die gemessenen 52.
+  const geraet = sorted.find((a) => a.source !== MANUAL_SOURCE);
+  if (base.source === MANUAL_SOURCE && geraet) {
+    if (geraet.distanceKm > 0) base.distanceKm = geraet.distanceKm;
+    if (geraet.durationMin > 0) base.durationMin = geraet.durationMin;
+  }
   for (const other of sorted.slice(1)) {
     if (base.avgHr == null && other.avgHr != null) base.avgHr = other.avgHr;
     if (base.avgPaceMinPerKm == null && other.avgPaceMinPerKm != null) base.avgPaceMinPerKm = other.avgPaceMinPerKm;
-    if (base.distanceKm <= 0 && other.distanceKm > 0) base.distanceKm = other.distanceKm;
+    if ((base.distanceKm <= 0 && other.distanceKm > 0) || wegFehlt(base.distanceKm, other.distanceKm)) base.distanceKm = other.distanceKm;
     if (base.durationMin <= 0 && other.durationMin > 0) base.durationMin = other.durationMin;
     // Kalorien liegen meist nur auf der Strava-Zeile (Detailabruf), die Basis
     // ist aber die Garmin-Zeile — ergänzen, wie beim Puls.

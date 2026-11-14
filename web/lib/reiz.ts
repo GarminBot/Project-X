@@ -44,9 +44,9 @@
 // lib/reizDatenLaden.ts (in der Datenbank summiert, siehe dort).
 
 import type { GarminRunde, GarminZonenMinuten, PerformanceSettings } from "@/db/schema";
-import { groupLikelyDuplicateActivities } from "./analyticsShaping";
+import { groupLikelyDuplicateActivities, ordneEinheit } from "./analyticsShaping";
 import { istMxEinheit } from "./mx";
-import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell, sortiereNachQuelle } from "./sourcePriority";
+import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell } from "./sourcePriority";
 import { RUNDEN_MINDESTDECKUNG } from "./paceZonen";
 import { classifySport } from "./trainingLoad";
 import { PACE_FAKTOR, PCT_FTP, PCT_LTHR } from "./uhr/zielUmrechnung";
@@ -229,7 +229,7 @@ export function entdoppleReizZeilen(zeilen: readonly ReizDatenZeile[], reihenfol
     .filter((z) => !(typeof z.source === "string" && z.source.length > 0))
     .map((z) => ({ zeile: z, i: index.get(z)! }));
   for (const g of groupLikelyDuplicateActivities(mitQuelle)) {
-    const sortiert = sortiereNachQuelle(g.activities, (a) => a.source, order).map((a) => a.zeile);
+    const sortiert = ordneEinheit(g.activities, order).map((a) => a.zeile);
     raus.push({ zeile: fuehreReizZeilenZusammen(sortiert), i: Math.min(...g.activities.map((a) => index.get(a.zeile)!)) });
   }
   return raus.sort((a, b) => a.i - b.i).map((r) => r.zeile);

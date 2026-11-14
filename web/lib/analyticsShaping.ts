@@ -6,7 +6,7 @@
 
 import { classifySport } from "./trainingLoad";
 import { disziplinDerEinheit, type Disziplin } from "./sportreihe";
-import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell, sortiereNachQuelle } from "./sourcePriority";
+import { DEFAULT_SOURCE_PRIORITY, MANUAL_SOURCE, mitManuell, quellenRang } from "./sourcePriority";
 import { hatSpur } from "./route";
 import { paceMinSek } from "./zeitformat";
 
@@ -51,7 +51,8 @@ export type ShapingActivity = {
 export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T[], order?: string[]): T[] {
   const reihenfolge = mitManuell(order ?? DEFAULT_SOURCE_PRIORITY);
   return groupLikelyDuplicateActivities(activities).map((group) => {
-    const sorted = sortiereNachQuelle(group.activities, (a) => a.source, reihenfolge);
+    // Wer fuehrt: die Quelle des Athleten, aber nie ein Stummel (ordneEinheit).
+    const sorted = ordneEinheit(group.activities, reihenfolge);
     const base = { ...sorted[0] };
     // MESSWERTE KOMMEN VOM GERÄT, auch wenn die manuelle Zeile führt.
     //
@@ -71,7 +72,10 @@ export function mergeDuplicateActivities<T extends LoggedActivity>(activities: T
     for (const other of sorted.slice(1)) {
       if (base.avgHr == null && other.avgHr != null) base.avgHr = other.avgHr;
       if (base.avgPaceMinPerKm == null && other.avgPaceMinPerKm != null) base.avgPaceMinPerKm = other.avgPaceMinPerKm;
-      if (base.distanceKm <= 0 && other.distanceKm > 0) base.distanceKm = other.distanceKm;
+      // Der Weg: was fehlt, wird ergaenzt — und "fehlt" heisst auch die 60 Meter
+      // GPS-Drift einer stehenden Aufzeichnung neben den Kilometern des Rads
+      // (wegFehlt). Eine echte kurze Strecke bleibt, was sie ist.
+      if ((base.distanceKm <= 0 && other.distanceKm > 0) || wegFehlt(base.distanceKm, other.distanceKm)) base.distanceKm = other.distanceKm;
       if (base.durationMin <= 0 && other.durationMin > 0) base.durationMin = other.durationMin;
       // Dieselbe Begruendung wie beim Puls eine Zeile darueber: Garmins
       // Listen-Endpunkt liefert das Detail nicht, der Detail-Abruf schon —
@@ -590,6 +594,120 @@ function gleicherStart(a: LoggedActivity, b: LoggedActivity): boolean {
   return sa != null && sb != null && Math.abs(sa - sb) <= GLEICHER_START_SEKUNDEN;
 }
 
+// ── DERSELBE ZEITRAUM IST DIESELBE EINHEIT ──────────────────────────────────
+//
+// Dauer und Distanz sind Indizien, der Zeitraum ist ein Beweis: niemand
+// trainiert zweimal gleichzeitig. Bis zum 14.11.2026 kannte die Erkennung nur
+// die Indizien, und genau die fehlen, sobald zwei Geraete dieselbe Einheit
+// verschieden messen. Das Muster: jemand faehrt eine Stunde auf dem Indoor-Rad
+// und zeichnet mit der Uhr auf, das Rad meldet seine Klasse selbst.
+//
+//   Uhr               volle Dauer, ein paar Meter GPS-Drift, Puls
+//   Uhr ueber Strava  eine Minute (Strava zaehlt die BEWEGUNGSZEIT), kein Weg
+//   Rad ueber Strava  die Klasse: kuerzer als die Uhr, echte Kilometer, Watt
+//
+// Keine zwei davon liegen in Dauer und Distanz beieinander. Es standen drei
+// Einheiten da, die Tageslast zaehlte alle drei, und der Athlet bekam drei
+// Rueckmeldungen. Mit zwei gleich langen Zeilen, von denen nur eine Kilometer
+// traegt, zaehlte die Last doppelt.
+//
+// Die Regel (Trainingsgrundlagen, Deduplizierung vor jeder Lastberechnung):
+// liegt mindestens die Haelfte der KUERZEREN Aufzeichnung im Zeitraum der
+// anderen, ist es ein Ereignis. Gemessen an der kuerzeren, weil der Stummel
+// ganz in der vollen Aufzeichnung liegt und trotzdem nur einen Bruchteil von
+// ihr deckt.
+//
+// Sie ergaenzt die Indizien und ersetzt sie nicht: von Hand erfasste Einheiten
+// haben keine Startzeit, und nicht jede Quelle liefert eine.
+
+/** Ab diesem Anteil der kuerzeren Aufzeichnung gilt der Zeitraum als derselbe. */
+export const UEBERLAPPUNG_ANTEIL = 0.5;
+
+/**
+ * Unter so vielen Minuten ist eine Aufzeichnung ein Stummel: ein abgebrochener
+ * Start oder eine stehende Aufzeichnung, von der Strava nur die Bewegungszeit
+ * zaehlt. Ein Stummel fuehrt keine Einheit (ordneEinheit) und erfuellt keine
+ * geplante (comparePlanToActual in lib/plan.ts).
+ */
+export const KURZAUFZEICHNUNG_MIN = 3;
+
+function zeitraum(a: LoggedActivity): { von: number; bis: number } | null {
+  const von = startSekunden(a.startedAt);
+  if (von == null || !(a.durationMin > 0)) return null;
+  return { von, bis: von + a.durationMin * 60 };
+}
+
+/**
+ * Welcher Anteil der KUERZEREN Aufzeichnung im Zeitraum der anderen liegt
+ * (0 bis 1). null, wenn einer der beiden die Startzeit oder die Dauer fehlt —
+ * dann sagt der Zeitraum nichts, und es bleibt bei Dauer und Distanz.
+ */
+export function ueberlappungsAnteil(a: LoggedActivity, b: LoggedActivity): number | null {
+  if (a.date !== b.date) return null;
+  const za = zeitraum(a);
+  const zb = zeitraum(b);
+  if (!za || !zb) return null;
+  const gemeinsam = Math.min(za.bis, zb.bis) - Math.max(za.von, zb.von);
+  if (gemeinsam <= 0) return 0;
+  return gemeinsam / Math.min(za.bis - za.von, zb.bis - zb.von);
+}
+
+/** Derselbe Zeitraum, und die Sportarten widersprechen sich nicht. */
+function zeitgleich(a: LoggedActivity, b: LoggedActivity): boolean {
+  const famA = typeFamily(a.type);
+  const famB = typeFamily(b.type);
+  if (famA && famB && famA !== famB) return false;
+  const anteil = ueberlappungsAnteil(a, b);
+  return anteil != null && anteil >= UEBERLAPPUNG_ANTEIL;
+}
+
+/** Unter dieser Distanz hat eine Aufzeichnung keinen Weg gemessen (GPS-Drift im Stand). */
+const KEIN_WEG_KM = 0.1;
+/** Erst ab dieser Distanz ersetzt die Zweitquelle einen fehlenden Weg. */
+const ECHTER_WEG_KM = 0.5;
+
+/**
+ * Die Reihenfolge INNERHALB einer realen Einheit: wer fuehrt (Titel, Art,
+ * Dauer, Puls) und wer ergaenzt.
+ *
+ * Es fuehrt die Quelle, die der Athlet vorn hat (source_priority) — das ist
+ * seine Einstellung, und sie bleibt. Zwei Ausnahmen, beide aus dem Fall oben:
+ *
+ *   - Ein Stummel fuehrt nie, wenn die Einheit eine volle Aufzeichnung hat.
+ *     Sonst haette die Stunde auf dem Rad die Dauer "1 Minute".
+ *   - Liefert dieselbe Quelle zwei Zeilen, fuehrt die laengere.
+ *
+ * Was der fuehrenden Zeile fehlt (Puls, Weg, Hoehenmeter, Empfinden), kommt
+ * von den anderen — kein Messkanal geht verloren, auch wenn die Quelle mit den
+ * meisten Kanaelen nicht vorn steht.
+ */
+export function ordneEinheit<T extends { source: string; durationMin: number }>(zeilen: readonly T[], reihenfolge: readonly string[]): T[] {
+  const order = [...reihenfolge];
+  const hatVolle = zeilen.some((z) => z.durationMin >= KURZAUFZEICHNUNG_MIN);
+  const stummel = (z: T) => (hatVolle && z.durationMin < KURZAUFZEICHNUNG_MIN ? 1 : 0);
+  return zeilen
+    .map((z, i) => ({ z, i }))
+    .sort((a, b) => {
+      const sa = stummel(a.z);
+      const sb = stummel(b.z);
+      if (sa !== sb) return sa - sb;
+      const ra = quellenRang(order, a.z.source);
+      const rb = quellenRang(order, b.z.source);
+      if (ra !== rb) return ra - rb;
+      if (a.z.durationMin !== b.z.durationMin) return b.z.durationMin - a.z.durationMin;
+      return a.i - b.i;
+    })
+    .map((x) => x.z);
+}
+
+/**
+ * Hat die fuehrende Zeile keinen Weg gemessen, eine andere aber schon?
+ * (Die Uhr im Stand misst ein paar Meter Drift, das Rad selbst seine Kilometer.)
+ */
+export function wegFehlt(fuehrendKm: number, andereKm: number): boolean {
+  return fuehrendKm < KEIN_WEG_KM && andereKm >= ECHTER_WEG_KM;
+}
+
 // Ist das sehr wahrscheinlich dieselbe reale Einheit, nur aus zwei Quellen?
 //
 // Die frühere Regel verlangte Dauer UND Distanz jeweils eng beieinander
@@ -612,9 +730,13 @@ function isLikelySameActivity(a: LoggedActivity, b: LoggedActivity): boolean {
   const famB = typeFamily(b.type);
   if (famA && famB && famA !== famB) return false;
 
+  // Derselbe Zeitraum entscheidet es allein — auch bei derselben Quelle (zwei
+  // Geraete, die beide zu Strava hochladen).
+  if (zeitgleich(a, b)) return true;
+
   const durDiff = relativeDiff(a.durationMin, b.durationMin);
 
-  // Dieselbe Quelle: nur mit gleichem Start (gleicherStart).
+  // Dieselbe Quelle: sonst nur mit gleichem Start (gleicherStart).
   if (a.source === b.source) return gleicherStart(a, b) && durDiff <= 0.1;
   const hasDistance = a.distanceKm > 0.05 && b.distanceKm > 0.05;
 
@@ -632,18 +754,32 @@ export function groupLikelyDuplicateActivities<T extends LoggedActivity>(activit
     if (used.has(a.id)) continue;
     const group = [a];
     used.add(a.id);
-    for (const b of sorted) {
-      if (used.has(b.id)) continue;
-      // Eine reale Einheit liefert pro Quelle meist EINE Zeile. Ohne diese
-      // Schranke könnten über einen gemeinsamen Partner zwei verschiedene
-      // Einheiten derselben Quelle in einer Gruppe landen. Ausnahme: dieselbe
-      // Quelle mit gleichem Start (gleicherStart) — das ist dieselbe Einheit.
-      if (group.some((g) => g.source === b.source && !gleicherStart(g, b))) continue;
-      // Gegen die bereits im Bund befindlichen Einträge prüfen, nicht nur
-      // gegen den ersten: sonst hinge das Ergebnis an der Reihenfolge.
-      if (group.some((g) => isLikelySameActivity(g, b))) {
-        group.push(b);
-        used.add(b.id);
+    // SO LANGE, BIS NIEMAND MEHR DAZUKOMMT. Ein einzelner Durchgang hing an der
+    // Reihenfolge der Zeilen: beginnt die Gruppe mit dem Stummel, passt die
+    // Zeile des Rads zu ihm nicht (kein gemeinsamer Zeitraum) und war schon
+    // uebersprungen, wenn die volle Aufzeichnung der Uhr dazukam, in deren
+    // Zeitraum beide liegen.
+    let gewachsen = true;
+    while (gewachsen) {
+      gewachsen = false;
+      for (const b of sorted) {
+        if (used.has(b.id)) continue;
+        // Derselbe Zeitraum wie ein Mitglied: dieselbe Einheit, aus welcher
+        // Quelle auch immer.
+        const imZeitraum = group.some((g) => zeitgleich(g, b));
+        // Eine reale Einheit liefert pro Quelle meist EINE Zeile. Ohne diese
+        // Schranke könnten über einen gemeinsamen Partner zwei verschiedene
+        // Einheiten derselben Quelle in einer Gruppe landen — das gilt fuer die
+        // Indizien (aehnliche Dauer und Distanz), nicht fuer den Zeitraum.
+        // Ausnahme wie bisher: dieselbe Quelle mit gleichem Start (gleicherStart).
+        if (!imZeitraum && group.some((g) => g.source === b.source && !gleicherStart(g, b))) continue;
+        // Gegen die bereits im Bund befindlichen Einträge prüfen, nicht nur
+        // gegen den ersten: sonst hinge das Ergebnis an der Reihenfolge.
+        if (imZeitraum || group.some((g) => isLikelySameActivity(g, b))) {
+          group.push(b);
+          used.add(b.id);
+          gewachsen = true;
+        }
       }
     }
     groups.push({ activities: group, sources: [...new Set(group.map((g) => g.source))] });
