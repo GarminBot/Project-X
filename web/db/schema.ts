@@ -544,6 +544,13 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // gespeichert; ein Einsteiger ohne Eintrag hat seine Phase ab der Einrichtung
   // (lib/fundament.ts fundamentEintragAus).
   fundament: jsonb("fundament").$type<FundamentEintrag>(),
+  // ── GEMELDETE BESCHWERDEN (lib/beschwerden.ts, 15.11.2026) ───────────────
+  //
+  // Schmerz, Verletzung oder ein Warnzeichen, das der Athlet dem Coach meldet —
+  // als Struktur mit Stufe und betroffenen Sportarten, nicht als Notiz im
+  // Gedaechtnis. Daran haengt die Sperre der Planzeilen in jedem Schreibweg.
+  // Geschrieben NUR ueber aendereBeschwerden (lib/repo.ts). NULL = nie eine gemeldet.
+  beschwerden: jsonb("beschwerden").$type<Beschwerde[]>(),
   // ── WOCHEN-ERNAEHRUNGSPLAN (lib/essplan.ts, 23.09.2026) ─────────────────
   //
   // An welchem Wochentag der Plan kommt: "Mo" … "So", "aus" = ausdruecklich
@@ -1138,6 +1145,69 @@ export type FundamentEintrag = {
   entscheid?: { seit: string; grund: string } | null;
   /** Das Ende. Danach gilt die regulaere Steuerung. */
   ende?: { am: string; grund: "kriterien" | "entscheid" | "ohne-antwort" | "athlet" | "betreiber" | "level" } | null;
+};
+
+/**
+ * Wie weit eine gemeldete Beschwerde das Training einschraenkt (lib/beschwerden.ts):
+ *   "pause"      — keine Belastung in den betroffenen Sportarten, auch nicht locker,
+ *   "locker"     — die Sportart ist wieder erlaubt, aber nur Grundlage: keine
+ *                  Intensitaet, kein Test (der Wiedereinstieg nach einer Pause),
+ *   "beobachten" — nichts gesperrt, der Coach fragt nach.
+ */
+export type BeschwerdeStufe = "pause" | "locker" | "beobachten";
+
+/** Eine Meldung im Verlauf einer Beschwerde — was der Athlet an diesem Tag gesagt hat. */
+export type BeschwerdeMeldung = {
+  /** Tag der Meldung (YYYY-MM-DD, Zone des Athleten). */
+  am: string;
+  /** Die Stufe, die NACH dieser Meldung galt ("frei" = abgeschlossen). */
+  stufe: BeschwerdeStufe | "frei";
+  /** Schmerz bei Belastung, 0–10. */
+  schmerzBelastung?: number;
+  /** Am Morgen nach der Belastung gegenueber dem Vortag. */
+  morgenDanach?: "besser" | "gleich" | "schlechter";
+  /** Ist der Alltag (Gehen, Treppen) schmerzfrei? */
+  alltagSchmerzfrei?: boolean;
+  /** Ist ein einfacher Belastungstest (z. B. zehnmal einbeinig huepfen) schmerzfrei? */
+  belastungstestSchmerzfrei?: boolean;
+  notiz?: string;
+};
+
+/**
+ * Eine gemeldete Beschwerde: Schmerz oder Verletzung ohne aerztliche Diagnose, oder
+ * ein Warnzeichen (Atemnot, Brustschmerz, Herzstolpern, Schwindel).
+ *
+ * WARUM ES DIESE STRUKTUR BRAUCHT (15.11.2026): bis dahin stand eine Verletzung nur
+ * als Notiz im Gedaechtnis. Der Coach sagte einem Athleten mit einer Wadenverletzung
+ * "Laufen bleibt gestrichen, eher ein bis zwei Wochen", und im Plan standen fuenf
+ * Tage spaeter VO2max-Intervalle, zwei Laeufe und ein Long Run — die Notiz aendert
+ * keinen Plan und stoesst keine Neuplanung an. Was hier steht, sperrt Planzeilen im
+ * Code (lib/beschwerden.ts wendeSperreAn), in jedem Schreibweg.
+ */
+export type Beschwerde = {
+  /** Kurze Kennung, mit der der Coach den Eintrag nachfuehrt. */
+  id: string;
+  art: "schmerz" | "warnzeichen";
+  /** Wo oder was, in den Worten des Athleten ("linke Wade"). Keine Diagnose. */
+  ort: string;
+  /** Betroffene Sportart-Familien (lib/sportFamilie.ts). Bei "warnzeichen" leer: es gilt fuer alle. */
+  sportarten: string[];
+  stufe: BeschwerdeStufe;
+  /** Erster Tag der Beschwerde (YYYY-MM-DD). */
+  seit: string;
+  /** Seit wann die jetzige Stufe gilt (YYYY-MM-DD). */
+  stufeSeit: string;
+  /** Die Meldungen, aelteste zuerst. */
+  verlauf: BeschwerdeMeldung[];
+  /** Letzte Aenderung (Zeitstempel ISO) — daran erkennt die Planpflege, dass der Plan folgen muss. */
+  geaendertAm: string;
+  /** Abgeschlossen an diesem Tag (YYYY-MM-DD). Der Eintrag bleibt als Verlauf stehen. */
+  ende?: string;
+  endeGrund?: string;
+  /** Nach dem Abschluss: ein Test in den betroffenen Sportarten fruehestens ab diesem Tag. */
+  testAb?: string;
+  /** An diesem Tag ging die Empfehlung zur Abklaerung hinaus (einmal je Beschwerde). */
+  abklaerungEmpfohlenAm?: string;
 };
 
 export type TrainingSkeleton = {

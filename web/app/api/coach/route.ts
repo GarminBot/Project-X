@@ -15,6 +15,7 @@ import {
   nachfassNotiz,
   ohneUnveraendert,
   pruefePhasenBehauptung,
+  pruefeBeschwerdeBehauptung,
   pruefeSkelettBehauptung,
   pruefeSpeicherBehauptung,
 } from "@/lib/engines/nachfassen";
@@ -66,6 +67,7 @@ import { mastersRahmenAusProfil } from "@/lib/masters";
 import type { Level, Sport } from "@/lib/framework";
 import type { CoachTurnLog } from "@/db/schema";
 import { todayIsoIn, todayIsoZurich, todayRangeZurich } from "@/lib/time";
+import { normalisiereBeschwerden } from "@/lib/beschwerden";
 import { wiedereinstiegAus } from "@/lib/wiedereinstieg";
 import { fundamentStandFuerPruefung } from "@/lib/fundament";
 import { ladeReizDaten } from "@/lib/reizDatenLaden";
@@ -765,17 +767,27 @@ ${ernaehrungOut.text}</jetzt>` },
                     trainingsTage: activities.map((a) => a.date),
                   }),
                 }));
-            if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase)) {
+            // Und SCHMERZ ODER VERLETZUNG (15.11.2026): "Laufen bleibt gestrichen" ohne Eintrag
+            // unter den Beschwerden aendert keinen Plan, und eine Diagnose stellt der Coach nie
+            // (lib/engines/beschwerdeBehauptung.ts). Der Stand wird NACH den Werkzeugen dieses
+            // Zuges gelesen, und nur, wenn die Antwort eine Sportpause behauptet.
+            const beschwerde = nachgefasst
+              ? null
+              : await pruefeBeschwerdeBehauptung(rundenText, lastUserMessage?.content ?? "", async () => ({
+                  liste: normalisiereBeschwerden((await getAthleteProfile(user.sub)).beschwerden),
+                  heute: todayIsoZurich(),
+                }));
+            if (!nachgefasst && (planOffen || essOffen || skelett || speicher || phase || beschwerde)) {
               nachgefasst = true;
               // += statt =: siehe lib/chatbot.ts.
               extraRunden += 1;
               turnLog.nachgefasst = true;
-              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase });
+              turnLog.nachfassGrund = nachfassGrund({ planOffen, essGrund, skelett, speicher, phase, beschwerde });
               vorNachfassen = rundenText;
               werkzeugeBeimHinweis = turnLog.tools.length;
               currentMessages = appendUserNote(
                 [...currentMessages, { role: "assistant", content: final.content.filter((b) => !(b.type === "text" && b.text.trim() === "")) }],
-                nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase }),
+                nachfassNotiz({ planOffen, essGrund, skelett, speicher, phase, beschwerde }),
               );
               continue;
             }

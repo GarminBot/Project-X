@@ -27,6 +27,7 @@ import { RACE_TOOL, executeRaceTool, type RaceToolInput } from "./raceTool";
 import { TRAINING_LOG_TOOL, executeTrainingLogTool, type TrainingLogToolInput } from "./trainingLogTool";
 import { MEMORY_TOOL, executeMemoryTool, type MemoryToolInput } from "./memoryTool";
 import { HEALTH_LOG_TOOL, executeHealthLogTool, type HealthLogToolInput } from "./healthLogTool";
+import { INJURY_TOOL, executeInjuryTool, type InjuryToolInput } from "./injuryTool";
 import { NUTRITION_TOOL, executeNutritionTool, type NutritionToolInput } from "./nutritionTool";
 import { trenneBeilagen } from "./chatMarker";
 import { ESSPLAN_TOOL, executeEssplanTool, type EssplanToolInput } from "./essplanTool";
@@ -54,6 +55,8 @@ const ALLE_WERKZEUGE: Anthropic.Tool[] = [
   TRAINING_LOG_TOOL,
   MEMORY_TOOL,
   HEALTH_LOG_TOOL,
+  // Schmerz, Verletzung, Warnzeichen als Struktur, der der Plan folgt (15.11.2026).
+  INJURY_TOOL,
   NUTRITION_TOOL,
   // Wochen-Ernaehrungsplan: einstellen, erstellen, tauschen, Einkaufsliste.
   ESSPLAN_TOOL,
@@ -443,6 +446,9 @@ export async function dispatchCoachTool(
     }
     if (toolUse.name === HEALTH_LOG_TOOL.name) {
       return await executeHealthLogTool(userId, toolUse.input as HealthLogToolInput);
+    }
+    if (toolUse.name === INJURY_TOOL.name) {
+      return await executeInjuryTool(userId, toolUse.input as InjuryToolInput);
     }
     if (toolUse.name === NUTRITION_TOOL.name) {
       return await executeNutritionTool(userId, toolUse.input as NutritionToolInput);

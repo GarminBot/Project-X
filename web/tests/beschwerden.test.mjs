@@ -1,0 +1,576 @@
+// Gemeldete Beschwerden (lib/beschwerden.ts, lib/beschwerdenAblauf.ts,
+// lib/injuryTool.ts): Schmerz, Verletzung oder ein Warnzeichen als Struktur, der
+// der Plan folgt.
+//
+// Anlass (15.11.2026): ein Athlet meldete am 12.11. einen Stich in der Wade. Der
+// Coach sagte "Laufen bleibt gestrichen", und im Plan standen fuenf Tage spaeter
+// Intervalle, zwei Laeufe, ein Long Run und ein Feldtest — die Verletzung stand nur
+// als Notiz im Gedaechtnis, und die aendert keinen Plan.
+import { test, after } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+
+const {
+  wendeMeldungAn,
+  sperreAus,
+  wendeSperreAn,
+  sperrVerstoss,
+  familienDerZeile,
+  istTestZeile,
+  beschwerdenBlock,
+  beschwerdenAuftrag,
+  beschwerdenHinweise,
+  beschwerdenGeaendertAm,
+  abklaerungFaellig,
+  abklaerungText,
+  normalisiereBeschwerden,
+  sperrVerstoesseImVorschlag,
+  LOCKER_MINDESTENS_TAGE,
+  TEST_NACH_ABSCHLUSS_TAGE,
+  ABKLAERUNG_NACH_TAGEN,
+  OFFENE_MAX,
+} = await import("../lib/beschwerden.ts");
+const { shiftIsoDate, todayIsoZurich, weekdayShortZurich } = await import("../lib/time.ts");
+
+const HEUTE = "2026-11-15";
+const JETZT = new Date("2026-11-15T16:00:00Z");
+const melde = (liste, e, heute = HEUTE, jetzt = JETZT) => wendeMeldungAn(liste, e, heute, jetzt, () => 0.42);
+const ok = (r) => {
+  assert.equal(r.ok, true, r.ok ? "" : r.grund);
+  return r;
+};
+const abgelehnt = (r, muster) => {
+  assert.equal(r.ok, false, "haette abgelehnt werden muessen");
+  assert.match(r.grund, /NICHT gespeichert/);
+  if (muster) assert.match(r.grund, muster);
+  return r;
+};
+const PAUSE = () => ok(melde(null, { action: "report", ort: "linke Wade", sportarten: ["lauf"], alltagSchmerzfrei: false, seit: "2026-11-12" }));
+
+// Eine Woche, wie sie nach einer Planung dasteht — Lauf, Rad, Kraft, Test, fester Termin.
+const zeile = (date, slot, sessionTyp, durationMin, title, detail = "Text.", mehr = {}) => ({ date, slot, sessionTyp, durationMin, title, detail, ...mehr });
+const WOCHE = () => [
+  zeile("2026-11-14", "ganztags", "z1z2", 50, "Lockerer Lauf", "Gestern.", { outcome: "erledigt" }),
+  zeile("2026-11-16", "ganztags", "ruhe", 0, "Ruhetag"),
+  zeile("2026-11-17", "am", "hit", 63, "VO2max — Kurzintervalle (morgens)", "15 Min einlaufen, 3 Serien 13×30 s bei 3:50/km, dazwischen locker traben.", { arbeitMin: 20 }),
+  zeile("2026-11-17", "pm", "kraft", 40, "Kraft — präventiv (abends)", "Ausfallschritte, Liegestütze, Unterarmstütz."),
+  zeile("2026-11-18", "ganztags", "z1z2", 60, "Lockerer Grundlagenlauf — Antritte am Ende"),
+  zeile("2026-11-19", "ganztags", "z1z2", 88, "Grundlauf Z2 morgens — Fahrtspiel", "Langer Grundlauf.", { pinned: true }),
+  zeile("2026-11-20", "ganztags", "z1z2", 60, "Lockeres Rad Z2 — Tag vor dem Long Run", "60 Min, Trittfrequenz 85–95."),
+  zeile("2026-11-21", "ganztags", "z1z2", 108, "Long Run Z2 — gleichmässig"),
+  zeile("2026-11-22", "ganztags", "fix", 90, "Fussballtraining (fix)", "Vereinstermin 19:30."),
+  zeile("2026-11-23", "ganztags", "z1z2", 30, "Stretching", "30 Min Stretching nach dem Lauf vom Wochenende."),
+  zeile("2026-11-24", "am", "schwelle", 65, "Feldtest — 20-Min-Zeitfahren", "20 Minuten gleichmässig maximal.", { arbeitMin: 20 }),
+];
+const OPTS = { heute: HEUTE, hauptsport: "laufsport", ersatz: "rad" };
+
+// ── Melden: die Stufe folgt aus den Angaben ──────────────────────────────────
+
+test("schmerzt schon das Gehen, pausiert die Sportart — auch ohne Zahl", () => {
+  const r = PAUSE();
+  assert.equal(r.eintrag.stufe, "pause");
+  assert.deepEqual(r.eintrag.sportarten, ["lauf"]);
+  assert.equal(r.eintrag.seit, "2026-11-12");
+  assert.equal(r.sperreGeaendert, true);
+  assert.equal(r.eintrag.verlauf.length, 1);
+});
+
+test("Schmerz ueber 3 von 10 oder am Morgen danach schlechter: Pause", () => {
+  assert.equal(ok(melde(null, { action: "report", ort: "Knie rechts", sportarten: ["lauf"], schmerzBelastung: 4, alltagSchmerzfrei: true })).eintrag.stufe, "pause");
+  assert.equal(ok(melde(null, { action: "report", ort: "Knie rechts", sportarten: ["lauf"], schmerzBelastung: 2, morgenDanach: "schlechter", alltagSchmerzfrei: true })).eintrag.stufe, "pause");
+});
+
+test("bis 3 von 10 und der Alltag schmerzfrei: beobachten, nichts gesperrt", () => {
+  const r = ok(melde(null, { action: "report", ort: "Achillessehne links", sportarten: ["lauf"], schmerzBelastung: 3, alltagSchmerzfrei: true, morgenDanach: "gleich" }));
+  assert.equal(r.eintrag.stufe, "beobachten");
+  assert.equal(r.sperreGeaendert, false, "beobachten sperrt nichts — kein Neuaufbau deswegen");
+  assert.equal(sperreAus(r.liste, HEUTE).leer, true);
+});
+
+test("ohne Angaben wird nichts gespeichert — der Coach fragt zuerst", () => {
+  abgelehnt(melde(null, { action: "report", ort: "Knie", sportarten: ["lauf"] }), /Schmerz bei Belastung von 0 bis 10/);
+  // …ausser er setzt die Pause ausdruecklich: strenger geht immer.
+  assert.equal(ok(melde(null, { action: "report", ort: "Knie", sportarten: ["lauf"], stufe: "pause" })).eintrag.stufe, "pause");
+});
+
+test("lockerer als die Angaben geht nie", () => {
+  abgelehnt(melde(null, { action: "report", ort: "Knie", sportarten: ["lauf"], stufe: "beobachten", schmerzBelastung: 5, alltagSchmerzfrei: true }), /mindestens "pause"/);
+  abgelehnt(melde(null, { action: "report", ort: "Knie", sportarten: ["lauf"], stufe: "beobachten", schmerzBelastung: 2 }), /schmerzfreier Alltag/);
+  abgelehnt(melde(null, { action: "report", ort: "Knie", sportarten: ["lauf"], stufe: "locker", alltagSchmerzfrei: false }), /mindestens "pause"/);
+});
+
+test("eine Pause braucht die betroffenen Sportarten; Kraft sperrt das Werkzeug nicht", () => {
+  abgelehnt(melde(null, { action: "report", ort: "Knie", stufe: "pause" }), /sportarten/);
+  abgelehnt(melde(null, { action: "report", ort: "Rücken", sportarten: ["kraft"], stufe: "pause" }), /Wochenzahl Kraft auf 0/);
+  abgelehnt(melde(null, { action: "report", sportarten: ["lauf"], stufe: "pause" }), /ort/);
+});
+
+test("dieselbe Stelle ein zweites Mal gemeldet ergaenzt den Eintrag, statt einen zweiten anzulegen", () => {
+  const a = PAUSE();
+  const b = ok(melde(a.liste, { action: "report", ort: "Linke Wade", sportarten: ["lauf"], alltagSchmerzfrei: false, notiz: "zieht beim Gehen" }, "2026-11-16"));
+  assert.equal(b.liste.filter((x) => !x.ende).length, 1);
+  assert.equal(b.eintrag.id, a.eintrag.id);
+  assert.equal(b.eintrag.verlauf.length, 2);
+  assert.equal(b.sperreGeaendert, false);
+  assert.equal(b.eintrag.geaendertAm, a.eintrag.geaendertAm, "ein Zwischenstand ohne neue Stufe stoesst keinen Neuaufbau an");
+});
+
+test(`mehr als ${OFFENE_MAX} offene Beschwerden nimmt das Werkzeug nicht an`, () => {
+  let liste = null;
+  for (const ort of ["Knie", "Wade", "Hüfte", "Schulter"]) liste = ok(melde(liste, { action: "report", ort, sportarten: ["lauf"], stufe: "pause" })).liste;
+  abgelehnt(melde(liste, { action: "report", ort: "Fuss", sportarten: ["lauf"], stufe: "pause" }), /offen/);
+});
+
+// ── Der Weg zurueck ──────────────────────────────────────────────────────────
+
+test("aus der Pause geht es nur ueber «locker» — mit schmerzfreiem Alltag UND Belastungstest", () => {
+  const a = PAUSE();
+  abgelehnt(melde(a.liste, { action: "update", stufe: "locker" }, "2026-11-18"), /Belastungstest/);
+  abgelehnt(melde(a.liste, { action: "update", stufe: "locker", alltagSchmerzfrei: true }, "2026-11-18"), /Belastungstest/);
+  abgelehnt(melde(a.liste, { action: "update", stufe: "beobachten", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, "2026-11-18"), /zuerst «locker»/);
+  abgelehnt(melde(a.liste, { action: "close" }, "2026-11-18"), /nicht direkt/);
+  // Nur der Alltag schmerzfrei: es bleibt bei der Pause, die Meldung steht im Verlauf.
+  const mitte = ok(melde(a.liste, { action: "update", alltagSchmerzfrei: true }, "2026-11-17"));
+  assert.equal(mitte.eintrag.stufe, "pause");
+  assert.equal(mitte.sperreGeaendert, false);
+  const b = ok(melde(a.liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, "2026-11-19", new Date("2026-11-19T07:00:00Z")));
+  assert.equal(b.eintrag.stufe, "locker");
+  assert.equal(b.eintrag.stufeSeit, "2026-11-19");
+  assert.equal(b.sperreGeaendert, true);
+  assert.notEqual(b.eintrag.geaendertAm, a.eintrag.geaendertAm);
+});
+
+test(`«locker» schliesst fruehestens nach ${LOCKER_MINDESTENS_TAGE} Tagen, ein Test kommt ${TEST_NACH_ABSCHLUSS_TAGE} Tage spaeter`, () => {
+  const a = PAUSE();
+  const b = ok(melde(a.liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, "2026-11-19"));
+  abgelehnt(melde(b.liste, { action: "close" }, shiftIsoDate("2026-11-19", LOCKER_MINDESTENS_TAGE - 1)), /frühestens ab/);
+  const amTag = shiftIsoDate("2026-11-19", LOCKER_MINDESTENS_TAGE);
+  abgelehnt(melde(b.liste, { action: "close", schmerzBelastung: 3 }, amTag), /schmerzfrei/);
+  const c = ok(melde(b.liste, { action: "close", grund: "eine Woche schmerzfrei gelaufen" }, amTag));
+  assert.equal(c.abgeschlossen, true);
+  assert.equal(c.eintrag.ende, amTag);
+  assert.equal(c.eintrag.testAb, shiftIsoDate(amTag, TEST_NACH_ABSCHLUSS_TAGE));
+  assert.equal(c.sperreGeaendert, true);
+});
+
+test("der Schmerz kommt zurueck: aus «locker» wird wieder Pause", () => {
+  const b = ok(melde(PAUSE().liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, "2026-11-19"));
+  const c = ok(melde(b.liste, { action: "update", schmerzBelastung: 5 }, "2026-11-21"));
+  assert.equal(c.eintrag.stufe, "pause");
+  assert.equal(c.eintrag.stufeSeit, "2026-11-21");
+  assert.equal(c.sperreGeaendert, true);
+});
+
+test("«beobachten» schliesst jederzeit und laesst keine Test-Sperre zurueck", () => {
+  const a = ok(melde(null, { action: "report", ort: "Achillessehne", sportarten: ["lauf"], schmerzBelastung: 2, alltagSchmerzfrei: true }));
+  const c = ok(melde(a.liste, { action: "close" }, "2026-11-16"));
+  assert.equal(c.eintrag.testAb, undefined);
+  assert.equal(sperreAus(c.liste, "2026-11-16").leer, true);
+});
+
+test("ein Warnzeichen wird nie nur beobachtet und schliesst nur mit Grund", () => {
+  abgelehnt(melde(null, { action: "report", art: "warnzeichen", ort: "Atemnot beim Treppensteigen", stufe: "beobachten" }), /nicht nur beobachtet/);
+  const a = ok(melde(null, { action: "report", art: "warnzeichen", ort: "Atemnot beim Treppensteigen" }));
+  assert.equal(a.eintrag.stufe, "locker");
+  assert.deepEqual(a.eintrag.sportarten, []);
+  abgelehnt(melde(a.liste, { action: "close" }, "2026-11-16"), /grund/);
+  abgelehnt(melde(a.liste, { action: "update", stufe: "beobachten" }, "2026-11-16"), /nicht nur beobachtet/);
+  const c = ok(melde(a.liste, { action: "close", grund: "ärztlich abgeklärt, Lunge ohne Befund" }, "2026-11-20"));
+  assert.equal(c.abgeschlossen, true);
+  assert.equal(c.eintrag.testAb, undefined);
+});
+
+test("mehrere offene Beschwerden: ohne id oder Ort ist nicht klar, welche gemeint ist", () => {
+  const a = PAUSE();
+  const b = ok(melde(a.liste, { action: "report", ort: "rechtes Knie", sportarten: ["rad"], stufe: "pause" }));
+  abgelehnt(melde(b.liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }), /nenn die id/);
+  assert.equal(ok(melde(b.liste, { action: "update", id: a.eintrag.id, alltagSchmerzfrei: true, belastungstestSchmerzfrei: true })).eintrag.stufe, "locker");
+  assert.equal(ok(melde(b.liste, { action: "update", ort: "Knie", notiz: "unverändert" })).eintrag.ort, "rechtes Knie");
+});
+
+test("unlesbare Eintraege aus der Datenbank fallen weg, statt die Sperre zu werfen", () => {
+  const liste = normalisiereBeschwerden([null, 7, { id: "x" }, { id: "b1", ort: "Wade", stufe: "pause", seit: "2026-11-12", sportarten: ["lauf", "kochen"], verlauf: "kaputt" }, { id: "b2", ort: "Knie", stufe: "wild", seit: "2026-11-12" }]);
+  assert.equal(liste.length, 1);
+  assert.deepEqual(liste[0].sportarten, ["lauf"]);
+  assert.deepEqual(liste[0].verlauf, []);
+  assert.deepEqual(normalisiereBeschwerden("unsinn"), []);
+  assert.equal(beschwerdenGeaendertAm(null), null);
+});
+
+// ── Die Sperre auf Planzeilen ────────────────────────────────────────────────
+
+test("Pause fuers Laufen: jede Laufeinheit wird zur lockeren Radfahrt, der Rest bleibt", () => {
+  const sperre = sperreAus(PAUSE().liste, HEUTE);
+  const r = wendeSperreAn(WOCHE(), sperre, OPTS);
+  const nach = Object.fromEntries(r.zeilen.map((z) => [`${z.date} ${z.slot}`, z]));
+  // Ersetzt: Intervalle, lockerer Lauf, vereinbarter Grundlauf, Long Run, Feldtest.
+  for (const k of ["2026-11-17 am", "2026-11-18 ganztags", "2026-11-19 ganztags", "2026-11-21 ganztags", "2026-11-24 am"]) {
+    assert.match(nach[k].title, /^Locker aufs Rad statt Laufen — linke Wade$/, k);
+    assert.equal(nach[k].sessionTyp, "z1z2", k);
+    assert.equal(nach[k].arbeitMin, null, k);
+  }
+  assert.equal(r.geaendert.length, 5);
+  // Gleiche Dauer wie die ersetzte Einheit (Ersatz bei gleicher Dauer).
+  assert.equal(nach["2026-11-21 ganztags"].durationMin, 108);
+  assert.equal(nach["2026-11-17 am"].durationMin, 63);
+  // Unveraendert: Ruhetag, Kraft, die Radfahrt, Stretching, der vergangene Tag.
+  assert.equal(nach["2026-11-16 ganztags"].title, "Ruhetag");
+  assert.equal(nach["2026-11-17 pm"].title, "Kraft — präventiv (abends)");
+  assert.equal(nach["2026-11-20 ganztags"].title, "Lockeres Rad Z2 — Tag vor dem Long Run", "eine Radfahrt, die den Long Run nur im Titel nennt");
+  assert.equal(nach["2026-11-23 ganztags"].title, "Stretching", "Dehnen ist keine Laufeinheit, auch wenn die Beschreibung den Lauf nennt");
+  assert.equal(nach["2026-11-14 ganztags"].title, "Lockerer Lauf", "ein erledigter Tag bleibt die Aufzeichnung des Solls");
+  // Der feste Vereinstermin wird gemeldet, nicht angefasst (Laufen zieht Fussball mit).
+  assert.equal(nach["2026-11-22 ganztags"].title, "Fussballtraining (fix)");
+  assert.deepEqual(r.fest.map((f) => f.date), ["2026-11-22"]);
+});
+
+test("die Sperre ist idempotent: ein zweiter Lauf aendert nichts mehr", () => {
+  const sperre = sperreAus(PAUSE().liste, HEUTE);
+  const eins = wendeSperreAn(WOCHE(), sperre, OPTS);
+  const zwei = wendeSperreAn(eins.zeilen, sperre, OPTS);
+  assert.equal(zwei.geaendert.length, 0);
+});
+
+test("ohne Rad im Profil bleibt der Ersatz offen, statt eine Radfahrt zu behaupten", () => {
+  const sperre = sperreAus(PAUSE().liste, HEUTE);
+  const r = wendeSperreAn(WOCHE(), sperre, { ...OPTS, ersatz: "offen" });
+  const lauf = r.zeilen.find((z) => z.date === "2026-11-18");
+  assert.match(lauf.title, /^Ersatz ohne Laufen — linke Wade$/);
+  assert.match(lauf.detail, /was du hast/);
+  assert.equal(lauf.watchSport, null);
+});
+
+test("«nur locker»: Grundlage bleibt, harte Einheiten und der Test werden locker", () => {
+  const b = ok(melde(PAUSE().liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, HEUTE));
+  const r = wendeSperreAn(WOCHE(), sperreAus(b.liste, HEUTE), OPTS);
+  assert.deepEqual(r.geaendert.map((g) => g.zeile.date).sort(), ["2026-11-17", "2026-11-24"]);
+  const hit = r.zeilen.find((z) => z.date === "2026-11-17" && z.slot === "am");
+  assert.match(hit.title, /^Locker statt «VO2max/);
+  assert.equal(hit.sessionTyp, "z1z2");
+  assert.match(hit.detail, new RegExp(`frühestens ab ${shiftIsoDate(HEUTE, LOCKER_MINDESTENS_TAGE).slice(8)}\\.`));
+  assert.equal(r.zeilen.find((z) => z.date === "2026-11-21").title, "Long Run Z2 — gleichmässig");
+});
+
+test("nach dem Abschluss wartet nur noch der Test", () => {
+  const b = ok(melde(PAUSE().liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, "2026-11-10"));
+  const c = ok(melde(b.liste, { action: "close" }, "2026-11-18"));
+  assert.equal(c.eintrag.testAb, "2026-11-25");
+  const sperre = sperreAus(c.liste, "2026-11-18");
+  const r = wendeSperreAn(WOCHE(), sperre, { ...OPTS, heute: "2026-11-18" });
+  assert.deepEqual(r.geaendert.map((g) => g.zeile.date), ["2026-11-24"], "Laeufe sind wieder frei, der Test am Tag vor der Freigabe noch nicht");
+  assert.match(r.zeilen.find((z) => z.date === "2026-11-24").detail, /frühestens ab 25\.11\./);
+  // Ein Test AM Tag der Freigabe ist erlaubt.
+  const amTag = [zeile("2026-11-25", "ganztags", "schwelle", 65, "Feldtest — 20-Min-Zeitfahren", "Text.", { arbeitMin: 20 })];
+  assert.equal(wendeSperreAn(amTag, sperre, { ...OPTS, heute: "2026-11-18" }).geaendert.length, 0);
+});
+
+test("ein Warnzeichen nimmt die harten Einheiten in JEDER Sportart heraus, Kraft und Grundlage bleiben", () => {
+  const a = ok(melde(null, { action: "report", art: "warnzeichen", ort: "Atemnot bei Belastung" }));
+  const rad = [zeile("2026-11-17", "ganztags", "schwelle", 80, "Schwelle auf dem Rad — 2×15", "2×15 Min bei 95 % FTP."), zeile("2026-11-18", "ganztags", "z1z2", 60, "Lockere Ausfahrt"), zeile("2026-11-19", "ganztags", "kraft", 45, "Maximalkraft")];
+  const r = wendeSperreAn(rad, sperreAus(a.liste, HEUTE), { heute: HEUTE, hauptsport: "radsport", ersatz: "rad" });
+  assert.deepEqual(r.geaendert.map((g) => g.zeile.date), ["2026-11-17"]);
+  assert.match(r.zeilen[0].detail, /ärztlich abgeklärt/);
+  // Stufe pause: gar kein Training.
+  const p = ok(melde(null, { action: "report", art: "warnzeichen", ort: "Brustschmerz", stufe: "pause" }));
+  const rp = wendeSperreAn(rad, sperreAus(p.liste, HEUTE), { heute: HEUTE, hauptsport: "radsport", ersatz: "rad" });
+  assert.deepEqual(rp.zeilen.filter((z) => z.sessionTyp === "ruhe").map((z) => z.date), ["2026-11-17", "2026-11-18"]);
+});
+
+test("was der Code in den Plan schreibt, liest ein Athlet: Umlaute, keine internen Woerter, keine Diagnose", () => {
+  const sperre = sperreAus(PAUSE().liste, HEUTE);
+  const texte = [
+    ...wendeSperreAn(WOCHE(), sperre, OPTS).geaendert.flatMap((g) => [g.ersatz.title, g.ersatz.detail]),
+    ...wendeSperreAn(WOCHE(), sperre, { ...OPTS, ersatz: "offen" }).geaendert.flatMap((g) => [g.ersatz.title, g.ersatz.detail]),
+    ...beschwerdenHinweise(PAUSE().liste, HEUTE),
+    abklaerungText(PAUSE().eintrag),
+  ];
+  for (const t of texte) {
+    assert.doesNotMatch(t, /manage_injury|update_athlete|Beschwerde b[0-9a-f]{5}|R-\d|Abschnitt|Framework|z1z2|\bstufe\b/i, t);
+    assert.doesNotMatch(t, /\b(?:fuer|waehrend|koennen|aerztlich|spuerst|hoer)\b/, `Umschrift statt Umlaut: ${t}`);
+    assert.doesNotMatch(t, /ß/, t);
+    assert.doesNotMatch(t, /Zerrung|Faserriss|Entzündung/i, t);
+  }
+});
+
+// ── Welche Sportart ist eine Planzeile? ──────────────────────────────────────
+
+test("die Sportart einer Planzeile: Titelkopf vor Zusammenhang, Zeichen im Text, sonst die Hauptsportart", () => {
+  const f = (title, detail = "", sessionTyp = "z1z2", haupt = "laufsport", watchSport = null) => [...familienDerZeile({ date: HEUTE, title, detail, sessionTyp, watchSport }, haupt).familien].sort().join("+");
+  assert.equal(f("Lockerer Grundlagenlauf — Antritte am Ende"), "lauf");
+  assert.equal(f("Lockeres Rad Z2 — Tag vor dem Long Run"), "rad");
+  assert.equal(f("Lockerer Lauf (Ersatz für MX)"), "lauf");
+  assert.equal(f("Lockeren Lauf statt Fussballtraining"), "lauf");
+  assert.equal(f("VO2max — Kurzintervalle", "3 Serien bei 3:50/km, dazwischen traben.", "hit"), "lauf", "die Pace je Kilometer verraet den Lauf");
+  assert.equal(f("VO2max — Kurzintervalle", "3 Sätze 8×40 s, Trittfrequenz 95–105.", "hit", "radsport"), "rad");
+  assert.equal(f("Schwelleneinheit", "", "schwelle", "radsport"), "rad", "ohne Hinweis zaehlt die Hauptsportart");
+  assert.equal(f("Schwelleneinheit", "", "schwelle", "triathlon"), "", "bei Triathlon ist das kein Rueckschluss");
+  assert.equal(f("Kraft — Maximalkraft abends", "Kniebeuge, RDL.", "kraft"), "kraft");
+  assert.equal(f("Krafttraining + Lockere Ausfahrt", "", "kraft", "radsport"), "kraft+rad");
+  assert.equal(f("Grundlage morgens — Negative Split + Maximalkraft abends", "", "z1z2", "laufsport"), "lauf", "eine Ausdauerzeile ohne Sportart im Titel: die Hauptsportart");
+  assert.equal(f("Lockere Ausfahrt"), "rad", "eine Ausfahrt ist auch bei einem Laeufer eine Radfahrt");
+  assert.equal(f("Einheit", "", "z1z2", "laufsport", "cycling"), "rad", "die Sportart der Uhr zaehlt");
+  assert.equal(f("Wettkampf: Stadtlauf Halbmarathon", "", "wettkampf"), "lauf");
+});
+
+test("ein Test wird am Titel erkannt, nie an der Beschreibung", () => {
+  assert.equal(istTestZeile({ title: "Feldtest — 20-Min-Zeitfahren" }), true);
+  assert.equal(istTestZeile({ title: "Rampentest" }), true);
+  assert.equal(istTestZeile({ title: "Stretching nach dem Test" }), true, "steht «Test» im Titel, zaehlt er — Stretching faellt vorher als schonend heraus");
+  assert.equal(istTestZeile({ title: "Lockerer Lauf" }), false);
+  assert.equal(istTestZeile({ title: "Locker statt «Feldtest»" }), false, "der eigene Ersatz ist kein Test mehr");
+  // …und die Sperre fasst eine Dehn-Einheit nie an, auch wenn «Test» im Titel steht.
+  const sperre = sperreAus(PAUSE().liste, HEUTE);
+  assert.equal(sperrVerstoss({ date: "2026-11-18", title: "Stretching nach dem Test", detail: "Nach dem 6-Minuten-Lauf.", sessionTyp: "z1z2" }, sperre, OPTS), null);
+});
+
+test("unbekannte Sportart bei einer Ausdauereinheit: im Zweifel gesperrt", () => {
+  const sperre = sperreAus(PAUSE().liste, HEUTE);
+  const r = wendeSperreAn([zeile("2026-11-18", "ganztags", "hit", 50, "Schlüsseleinheit der Woche", "4×4 Min hart.", { arbeitMin: 16 })], sperre, { heute: HEUTE, hauptsport: "triathlon", ersatz: "rad" });
+  assert.equal(r.geaendert.length, 1, "ein Intervall mit unklarer Sportart bleibt nicht stehen, wenn Laufen pausiert");
+});
+
+// ── Fuer das Chat-Werkzeug und den Neuaufbau ─────────────────────────────────
+
+test("sperrVerstoss nennt Grund und Kennung; was erlaubt ist, gibt null", () => {
+  const a = PAUSE();
+  const sperre = sperreAus(a.liste, HEUTE);
+  const v = sperrVerstoss({ date: "2026-11-18", title: "Lockerer Dauerlauf", detail: "45 Min.", sessionTyp: "z1z2" }, sperre, OPTS);
+  assert.match(v, /Laufen pausiert wegen «linke Wade»/);
+  assert.match(v, new RegExp(a.eintrag.id));
+  assert.equal(sperrVerstoss({ date: "2026-11-18", title: "Lockere Ausfahrt", detail: "60 Min Rad.", sessionTyp: "z1z2" }, sperre, OPTS), null);
+  assert.equal(sperrVerstoss({ date: "2026-11-18", title: "Kraft", detail: "", sessionTyp: "kraft" }, sperre, OPTS), null);
+  assert.equal(sperrVerstoss({ date: "2026-11-18", title: "Ruhetag", detail: "", sessionTyp: "ruhe" }, sperre, OPTS), null);
+  assert.equal(sperrVerstoss({ date: "2026-11-10", title: "Lockerer Dauerlauf", detail: "", sessionTyp: "z1z2" }, sperre, OPTS), null, "ein vergangener Tag");
+  assert.equal(sperrVerstoesseImVorschlag(WOCHE(), a.liste, OPTS).length, 5);
+  assert.deepEqual(sperrVerstoesseImVorschlag(WOCHE(), null, OPTS), []);
+});
+
+// ── Kontext, Auftrag, Hinweise ───────────────────────────────────────────────
+
+test("ohne offene Beschwerde gibt es keinen Block und keinen Auftrag", () => {
+  assert.equal(beschwerdenBlock(null, HEUTE), "");
+  assert.equal(beschwerdenAuftrag(null, HEUTE), "");
+  assert.deepEqual(beschwerdenHinweise(null, HEUTE), []);
+  const nurBeobachten = ok(melde(null, { action: "report", ort: "Achillessehne", sportarten: ["lauf"], schmerzBelastung: 2, alltagSchmerzfrei: true }));
+  assert.match(beschwerdenBlock(nurBeobachten.liste, HEUTE), /BEOBACHTEN/);
+  assert.equal(beschwerdenAuftrag(nurBeobachten.liste, HEUTE), "", "beobachten sperrt nichts — die Planung braucht keinen Auftrag");
+});
+
+test("der Block nennt Kennung, Stufe, naechsten Schritt und die Grenze «keine Diagnose»", () => {
+  const a = PAUSE();
+  const block = beschwerdenBlock(a.liste, HEUTE);
+  assert.match(block, new RegExp(`\\[${a.eintrag.id}\\] «linke Wade»`));
+  assert.match(block, /PAUSE für Laufen —/);
+  assert.doesNotMatch(block, /Fussball/, "ein Laeufer liest nicht von Fussball, auch wenn er mitgesperrt ist");
+  assert.match(block, /alltagSchmerzfrei und belastungstestSchmerzfrei/);
+  assert.match(block, /keine Diagnose/);
+  const auftrag = beschwerdenAuftrag(a.liste, HEUTE);
+  assert.match(auftrag, /Laufen PAUSIERT/);
+  assert.match(auftrag, /an KEINEM Tag/);
+  assert.match(auftrag, /Der Code ersetzt jede Zeile/);
+});
+
+test("nach drei Tagen ohne Meldung fragt der Coach nach; nach zwei Wochen empfiehlt er die Abklaerung", () => {
+  const a = PAUSE();
+  assert.doesNotMatch(beschwerdenBlock(a.liste, "2026-11-16"), /frag in dieser Nachricht nach/);
+  assert.match(beschwerdenBlock(a.liste, "2026-11-18"), /frag in dieser Nachricht nach dem Stand/);
+  const spaet = shiftIsoDate("2026-11-12", ABKLAERUNG_NACH_TAGEN);
+  assert.equal(abklaerungFaellig(a.liste, shiftIsoDate(spaet, -1)).length, 0);
+  assert.equal(abklaerungFaellig(a.liste, spaet).length, 1);
+  assert.match(beschwerdenBlock(a.liste, spaet), /Abklärung bei einer Fachperson/);
+  const empfohlen = a.liste.map((b) => ({ ...b, abklaerungEmpfohlenAm: spaet }));
+  assert.equal(abklaerungFaellig(empfohlen, shiftIsoDate(spaet, 3)).length, 0, "einmal je Beschwerde");
+  assert.match(abklaerungText(a.eintrag), /Fachperson/);
+});
+
+// ── Verdrahtung: jeder Schreibweg kennt die Sperre ───────────────────────────
+
+const quelle = (p) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+
+test("jeder Weg, der Planzeilen schreibt, kennt die Sperre", () => {
+  const plan = quelle("lib/plan.ts");
+  // Neuaufbau: Auftrag am Kontextende, Verstoesse im Zweitversuch, Sperre vor dem Schreiben, Netz danach.
+  assert.match(plan, /beschwerdenAuftrag\(profile\.beschwerden, today\)/);
+  assert.match(plan, /sperrVerstoesseImVorschlag\(/);
+  const vorSchreiben = plan.indexOf("wendeSperreAn(frei, beschwerdenSperre");
+  const schreiben = plan.indexOf("await replacePlannedWorkouts(", vorSchreiben);
+  const danach = plan.indexOf("await setzeSperreDurch(userId, { heute: today })", schreiben);
+  assert.ok(vorSchreiben > 0 && schreiben > vorSchreiben && danach > schreiben, "die Sperre steht nicht um das Schreiben des Plans");
+  // Chat-Werkzeug: lehnt ab.
+  assert.match(quelle("lib/planEditTool.ts"), /sperrVerstoss\(/);
+  // Planpflege: Netz und Ausloeser.
+  const review = quelle("app/api/cron/plan-review/route.ts");
+  assert.match(review, /pflegeBeschwerden\(userId/);
+  assert.match(review, /beschwerdenGeaendertAm\(planProfil\.beschwerden\)/);
+});
+
+test("der Coach hat das Werkzeug, die Regel und den Block — und merkt eine Beschwerde nicht mehr nur im Gedaechtnis", () => {
+  const coach = quelle("lib/coach.ts");
+  assert.match(coach, /SCHMERZ UND VERLETZUNG:[^\n]*manage_injury 'report'/);
+  assert.match(coach, /KEINE DIAGNOSE, auch nicht auf direkte Frage/);
+  assert.match(coach, /beschwerdenBlock\(profile\.beschwerden, today\)/);
+  assert.doesNotMatch(coach, /Dazu gehoeren Beschwerden und Verletzungen samt Verlauf/, "die alte Anweisung schickte Verletzungen ins Gedaechtnis");
+  assert.match(coach, /NICHT hinein gehoeren: eine AKTUELLE Beschwerde oder Verletzung/);
+  const werkzeuge = quelle("lib/coachTools.ts");
+  assert.match(werkzeuge, /INJURY_TOOL,/);
+  assert.match(werkzeuge, /executeInjuryTool\(userId/);
+  assert.match(quelle("lib/engines/speicherBehauptung.ts"), /"manage_injury",/, "eine Ablehnung des Werkzeugs muss das Nachfassen sehen");
+  for (const p of ["lib/chatbot.ts", "app/api/coach/route.ts"]) assert.match(quelle(p), /pruefeBeschwerdeBehauptung\(rundenText/, p);
+});
+
+// ── Gegen die lokale Datenbank ───────────────────────────────────────────────
+
+const ENV = readFileSync(new URL("../.env.local", import.meta.url), "utf8");
+for (const z of ENV.split(String.fromCharCode(10))) {
+  if (z.startsWith("DATABASE_URL=")) process.env.DATABASE_URL = z.slice("DATABASE_URL=".length).trim().replace(/^"|"$/g, "");
+}
+const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
+const konten = [];
+let db, users, athleteProfiles, plannedWorkouts, eq, repo;
+if (LOKAL) {
+  ({ db } = await import("../db/index.ts"));
+  ({ users, athleteProfiles, plannedWorkouts } = await import("../db/schema.ts"));
+  ({ eq } = await import("drizzle-orm"));
+  repo = await import("../lib/repo.ts");
+}
+after(async () => {
+  if (!LOKAL) return;
+  for (const id of konten) await db.delete(users).where(eq(users.id, id));
+});
+
+async function konto({ sport = "laufsport", secondarySports = ["radsport"] } = {}) {
+  const id = randomUUID();
+  konten.push(id);
+  await db.insert(users).values({ id, email: `beschwerde-${id}@test.invalid`, name: "Beschwerde", createdAt: new Date("2026-01-05T00:00:00Z") });
+  await db.insert(athleteProfiles).values({ userId: id, sport, secondarySports, level: "amateur", weeklyGoalHours: 8, coachIntroCompleted: true, planPhaseLabel: "Aufbau" });
+  return id;
+}
+/** Eine Woche ab morgen: Intervalle (am) + Kraft (pm), Lauf, vereinbarter Lauf, Rad. */
+async function schreibePlan(id) {
+  const heute = todayIsoZurich();
+  const t = (n) => shiftIsoDate(heute, n);
+  const setze = (date, slot, sessionTyp, durationMin, title, mehr = {}) =>
+    repo.setPlannedWorkout(id, date, { day: weekdayShortZurich(date), title, detail: `${title} — Text.`, slot, sessionTyp, durationMin, note: "Test", ...mehr });
+  await setze(t(1), "am", "hit", 60, "Intervalle im Lauf", { arbeitMin: 20 });
+  await setze(t(1), "pm", "kraft", 40, "Kraft abends");
+  await setze(t(2), "ganztags", "z1z2", 50, "Lockerer Lauf");
+  await setze(t(3), "ganztags", "z1z2", 85, "Langer Grundlauf", { vereinbart: true });
+  await setze(t(4), "ganztags", "z1z2", 60, "Lockere Ausfahrt");
+  return { heute, t };
+}
+const zeilenVon = async (id) => (await db.select().from(plannedWorkouts).where(eq(plannedWorkouts.userId, id))).sort((a, b) => `${a.date}${a.slot}`.localeCompare(`${b.date}${b.slot}`));
+
+test("das Werkzeug meldet die Pause, ersetzt die Laeufe sofort und loest den Pin des vereinbarten Laufs", { skip: !LOKAL }, async () => {
+  const { executeInjuryTool } = await import("../lib/injuryTool.ts");
+  const id = await konto();
+  const { t } = await schreibePlan(id);
+  const antwort = await executeInjuryTool(id, { action: "report", ort: "linke Wade", sportarten: ["lauf"], alltagSchmerzfrei: false, notiz: "Stich beim Lauf" });
+  assert.match(antwort, /Beschwerde gespeichert: «linke Wade»/);
+  assert.match(antwort, /PAUSE für lauf/);
+  assert.match(antwort, /Im Plan sofort ersetzt \(3\)/);
+  const zeilen = await zeilenVon(id);
+  const am = (d, slot) => zeilen.find((z) => z.date === d && z.slot === slot);
+  assert.match(am(t(1), "am").title, /^Locker aufs Rad statt Laufen/);
+  assert.equal(am(t(1), "am").sessionTyp, "z1z2");
+  assert.equal(am(t(1), "am").arbeitMin, null);
+  assert.equal(am(t(1), "pm").title, "Kraft abends", "die Abendeinheit des Doppeltags bleibt");
+  assert.match(am(t(2), "ganztags").title, /^Locker aufs Rad statt Laufen/);
+  assert.match(am(t(3), "ganztags").title, /^Locker aufs Rad statt Laufen/);
+  assert.equal(am(t(3), "ganztags").pinned, false, "der Ersatz ist keine Abmachung");
+  assert.equal(am(t(3), "ganztags").durationMin, 85);
+  assert.equal(am(t(4), "ganztags").title, "Lockere Ausfahrt");
+  assert.equal(zeilen.length, 5, "es kommt keine Zeile dazu");
+  const profil = await repo.getAthleteProfile(id);
+  assert.equal(profil.beschwerden.length, 1);
+  assert.equal(profil.beschwerden[0].stufe, "pause");
+
+  // Das Chat-Werkzeug setzt jetzt keinen Lauf mehr — und sagt, warum.
+  const { executePlanEditTool } = await import("../lib/planEditTool.ts");
+  const edit = await executePlanEditTool(id, { operations: [{ action: "set", date: t(5), title: "Lockerer Dauerlauf", detail: "40 Min locker laufen.", sessionTyp: "z1z2", durationMin: 40 }] });
+  assert.match(edit, /^Nichts geändert/);
+  assert.match(edit, /Laufen pausiert wegen «linke Wade»/);
+  assert.equal((await zeilenVon(id)).some((z) => z.date === t(5)), false);
+  // Eine Radfahrt geht.
+  const rad = await executePlanEditTool(id, { operations: [{ action: "set", date: t(5), title: "Lockere Ausfahrt", detail: "50 Min locker auf dem Rad.", sessionTyp: "z1z2", durationMin: 50 }] });
+  assert.doesNotMatch(rad, /^Nichts geändert/);
+
+  // Zu frueh abschliessen lehnt das Werkzeug ab, und das Nachfassen erkennt die Ablehnung.
+  const zu = await executeInjuryTool(id, { action: "close" });
+  assert.match(zu, /NICHT gespeichert/);
+  const { istAblehnung } = await import("../lib/engines/speicherBehauptung.ts");
+  assert.equal(istAblehnung(zu), true);
+  assert.equal(istAblehnung(antwort), false);
+});
+
+test("der Neuaufbau schreibt keinen Lauf in eine Laufpause — auch wenn das Modell ihn liefert", { skip: !LOKAL }, async () => {
+  const { wendePlanAn } = await import("../lib/plan.ts");
+  const { planFenster } = await import("../lib/planFenster.ts");
+  const id = await konto();
+  const heute = todayIsoZurich();
+  const fenster = planFenster(new Date(), "neuaufbau");
+  // Ein vereinbarter Lauf, der schon dasteht — der Neuaufbau laesst vereinbarte Zeilen sonst stehen.
+  const pinTag = fenster.bis;
+  await repo.setPlannedWorkout(id, pinTag, { day: weekdayShortZurich(pinTag), title: "Vereinbarter Long Run", detail: "100 Min.", sessionTyp: "z1z2", durationMin: 100, vereinbart: true });
+  const r0 = wendeMeldungAn(null, { action: "report", ort: "linke Wade", sportarten: ["lauf"], stufe: "pause" }, heute);
+  await repo.aendereBeschwerden(id, () => ({ liste: r0.liste, ergebnis: null }));
+  const tage = [];
+  for (let d = fenster.von; d < pinTag; d = shiftIsoDate(d, 1)) tage.push(d);
+  const einheit = (date, i) => ({
+    date,
+    title: i % 2 === 0 ? "Lockerer Dauerlauf" : "Schwellenlauf 3×8 Min",
+    detail: i % 2 === 0 ? "45 Min locker laufen." : "3×8 Min an der Schwelle, 4:30/km.",
+    durationMin: i % 2 === 0 ? 45 : 60,
+    sessionTyp: i % 2 === 0 ? "z1z2" : "schwelle",
+    watchEligible: true,
+    watchSport: "running",
+    slot: null,
+    startTime: null,
+    arbeitMin: i % 2 === 0 ? null : 24,
+  });
+  const r = await wendePlanAn(id, { ok: true, workouts: tage.map(einheit), currentPhase: { label: "Aufbau", focus: "Grundlage" }, macroOutlook: [] }, false, [], fenster, "Test", new Date());
+  assert.equal(r.ok, true, JSON.stringify(r));
+  const zeilen = (await zeilenVon(id)).filter((z) => z.date >= fenster.von);
+  assert.ok(zeilen.length >= tage.length);
+  for (const z of zeilen) {
+    if (z.sessionTyp === "ruhe" || z.sessionTyp === "kraft") continue;
+    assert.match(z.title, /^Locker aufs Rad statt Laufen — linke Wade$/, `${z.date}: «${z.title}»`);
+    assert.equal(z.sessionTyp, "z1z2");
+    assert.equal(z.watchStatus, "none", "eine lockere Ersatzfahrt geht nicht als Lauf auf die Uhr");
+  }
+  const pin = zeilen.find((z) => z.date === pinTag && z.sessionTyp !== "kraft" && z.sessionTyp !== "ruhe");
+  assert.ok(pin, "der vereinbarte Tag fehlt");
+  assert.equal(pin.pinned, false);
+});
+
+test("setzeSperreDurch tut ohne Beschwerde nichts und ist nach einem Lauf fertig", { skip: !LOKAL }, async () => {
+  const { setzeSperreDurch, pflegeBeschwerden, ersatzFuerAthlet } = await import("../lib/beschwerdenAblauf.ts");
+  const id = await konto({ sport: "laufsport", secondarySports: [] });
+  await schreibePlan(id);
+  assert.deepEqual(await setzeSperreDurch(id), { ersetzt: [], fest: [] });
+  const profil = await repo.getAthleteProfile(id);
+  assert.equal(await ersatzFuerAthlet(id, profil, todayIsoZurich()), "offen", "ohne Rad im Profil und ohne Fahrt bleibt der Ersatz offen");
+  const r0 = wendeMeldungAn(null, { action: "report", ort: "rechtes Knie", sportarten: ["lauf"], stufe: "pause" }, todayIsoZurich());
+  await repo.aendereBeschwerden(id, () => ({ liste: r0.liste, ergebnis: null }));
+  const eins = await setzeSperreDurch(id, { ohneUhr: true });
+  assert.equal(eins.ersetzt.length, 3);
+  assert.ok((await zeilenVon(id)).some((z) => /^Ersatz ohne Laufen — rechtes Knie$/.test(z.title)));
+  assert.deepEqual((await setzeSperreDurch(id, { ohneUhr: true })).ersetzt, [], "ein zweiter Lauf findet nichts mehr");
+  // Die Pflege ruft dasselbe Netz und meldet vor Ablauf der zwei Wochen nichts.
+  assert.deepEqual(await pflegeBeschwerden(id, { darfMelden: async () => true }), []);
+});
+
+test("planRefreshNeed: eine neue Beschwerde ist ein Ausloeser, eine schon eingeplante nicht", async () => {
+  const { planRefreshNeed } = await import("../lib/plan.ts");
+  const geplant = new Date("2026-11-14T10:00:00Z");
+  const profil = { coachIntroCompleted: true, planLastRegeneratedAt: geplant, planLastAttemptAt: geplant, trainingSkeleton: null, settingsChangedAt: null };
+  const args = (b) => [profil, "2026-11-29", "2026-11-15", "ok", [], [], false, [{ date: "2026-11-14" }], 5, [], null, [], b];
+  assert.equal(planRefreshNeed(...args(null)).needed, false);
+  assert.equal(planRefreshNeed(...args(new Date("2026-11-13T10:00:00Z"))).needed, false, "vor der letzten Planung gemeldet: schon eingeplant");
+  const neu = planRefreshNeed(...args(new Date("2026-11-15T08:00:00Z")));
+  assert.equal(neu.needed, true);
+  assert.match(neu.reason, /Beschwerde/);
+  // Seit der Aenderung schon versucht und gescheitert: nicht bei jedem Lauf neu bezahlen.
+  const versucht = { ...profil, planLastAttemptAt: new Date("2026-11-15T09:00:00Z") };
+  assert.equal(planRefreshNeed(versucht, "2026-11-29", "2026-11-15", "ok", [], [], false, [{ date: "2026-11-14" }], 5, [], null, [], new Date("2026-11-15T08:00:00Z")).needed, false);
+});

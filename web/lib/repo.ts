@@ -38,7 +38,7 @@ import {
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
 import { ohneDokumentVerweise } from "./internesWissen";
-import type { FundamentEintrag, GarminRunde, GarminZonenMinuten, MorgenCheck, MxMessung } from "@/db/schema";
+import type { Beschwerde, FundamentEintrag, GarminRunde, GarminZonenMinuten, MorgenCheck, MxMessung } from "@/db/schema";
 import type { ReizDatenZeile } from "./reiz";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
@@ -162,6 +162,11 @@ export type AthleteProfile = {
   setupCompletedAt: Date | null;
   /** Die Fundamentphase (lib/fundament.ts) — der aktuelle oder zuletzt beendete Eintrag. null = nie einer. */
   fundament: FundamentEintrag | null;
+  /**
+   * Gemeldete Beschwerden (lib/beschwerden.ts) — roh aus der Datenbank, gelesen wird
+   * ueber normalisiereBeschwerden. null = nie eine gemeldet.
+   */
+  beschwerden: Beschwerde[] | null;
   /** RF-12: Beginn der laufenden REDs-Verdachts-Episode (lib/koerperkomposition.ts). */
   redsVerdachtSeit: Date | null;
   /** RF-12: von der Athletin gemeldete aerztliche Klaerung — hebt die Ausblendung auf. */
@@ -306,6 +311,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     setupSchritt: profile.setupSchritt ?? null,
     setupCompletedAt: profile.setupCompletedAt ?? null,
     fundament: profile.fundament ?? null,
+    beschwerden: profile.beschwerden ?? null,
     redsVerdachtSeit: profile.redsVerdachtSeit ?? null,
     koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
     probezeitFreiDauerhaft: profile.probezeitFreiDauerhaft ?? false,
@@ -573,6 +579,36 @@ export async function aendereLeistungsschwellen(
     if (neu == null) return zeile.s ?? {};
     await tx.update(athleteProfiles).set({ performanceSettings: neu }).where(eq(athleteProfiles.userId, userId));
     return neu;
+  });
+}
+
+/**
+ * Die gemeldeten Beschwerden aendern (lib/beschwerden.ts) — lesen, aendern und
+ * schreiben in EINER Transaktion mit Zeilensperre, wie aendereLeistungsschwellen.
+ *
+ * Der einzige Schreibweg der Spalte. Zwei Werkzeug-Aufrufe aus demselben Zug
+ * (eine Meldung und ihr Nachtrag) laufen gleichzeitig an; ohne die Sperre gewinnt
+ * der spaetere mit dem Stand von vorher, und die erste Meldung ist weg.
+ *
+ * `aendern` bekommt den rohen Stand und gibt die neue Liste zurueck, oder null fuer
+ * "nichts zu schreiben". Rueckgabe: was `aendern` zusaetzlich mitgibt.
+ */
+export async function aendereBeschwerden<T>(
+  userId: string,
+  aendern: (alt: Beschwerde[] | null) => { liste: Beschwerde[] | null; ergebnis: T },
+): Promise<T | null> {
+  return db.transaction(async (tx) => {
+    const [zeile] = await tx
+      .select({ b: athleteProfiles.beschwerden })
+      .from(athleteProfiles)
+      .where(eq(athleteProfiles.userId, userId))
+      .for("no key update");
+    if (!zeile) return null;
+    const { liste, ergebnis } = aendern(zeile.b ?? null);
+    if (liste != null) {
+      await tx.update(athleteProfiles).set({ beschwerden: liste }).where(eq(athleteProfiles.userId, userId));
+    }
+    return ergebnis;
   });
 }
 
@@ -4141,6 +4177,19 @@ export async function unpinPlannedWorkoutsForDate(userId: string, date: string):
     .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.date, date), eq(plannedWorkouts.pinned, true)))
     .returning({ id: plannedWorkouts.id });
   return r.length;
+}
+
+/**
+ * Loest den Pin EINER Zeile. Fuer die Sperre wegen einer Beschwerde
+ * (lib/beschwerdenAblauf.ts): die vereinbarte Einheit ist so nicht machbar, und ihr
+ * Ersatz ist keine Abmachung — sonst bliebe er nach dem Ende der Beschwerde stehen.
+ * unpinPlannedWorkoutsForDate loeste den Pin beider Einheiten eines Doppeltags.
+ */
+export async function loesePinDerZeile(userId: string, id: string): Promise<void> {
+  await db
+    .update(plannedWorkouts)
+    .set({ pinned: false })
+    .where(and(eq(plannedWorkouts.userId, userId), eq(plannedWorkouts.id, id), eq(plannedWorkouts.pinned, true)));
 }
 
 // Vergangene geplante Einheiten fuer den Soll-Ist-Vergleich (siehe

@@ -39,6 +39,7 @@ import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { FRISCHER_STAND_KOPF, planZeileText } from "./planRender";
 import { listeAusEingabe } from "./werkzeugListe";
 import { krankheitAus } from "./krankheit";
+import { normalisiereBeschwerden, sperreAus, sperrVerstoss, type Sperre } from "./beschwerden";
 import {
   deletePlannedWorkoutByDate,
   getAthleteProfile,
@@ -253,6 +254,25 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
     await updateAthleteProfile(userId, { trainingSkeleton: neu });
     skelett = neu;
     return `${datum}: fester Termin faellt aus — gespeichert, die Planung traegt ihn an diesem Tag nicht mehr ein.`;
+  };
+
+  // ── GEMELDETE BESCHWERDEN (lib/beschwerden.ts) ─────────────────────────────
+  //
+  // Eine Einheit, die eine gemeldete Beschwerde sperrt, wird hier nicht gesetzt: sonst
+  // staende wieder ein Lauf im Plan, waehrend unter "## Beschwerden" die Laufpause
+  // steht — genau der Widerspruch, den die Struktur beenden soll. Der Weg zurueck
+  // fuehrt ueber den Stand der Beschwerde (manage_injury), nicht ueber eine Planzeile.
+  // Lazy geladen wie das Skelett: die meisten Aufrufe setzen nichts Gesperrtes.
+  let sperreGeladen = false;
+  let sperreStand: { sperre: Sperre; hauptsport: string } | null = null;
+  const holeSperre = async () => {
+    if (!sperreGeladen) {
+      sperreGeladen = true;
+      sperreStand = await getAthleteProfile(userId)
+        .then((p) => ({ sperre: sperreAus(normalisiereBeschwerden(p.beschwerden), todayIsoZurich()), hauptsport: p.sport as string }))
+        .catch(() => null);
+    }
+    return sperreStand;
   };
 
   for (const op of operations) {
@@ -539,6 +559,20 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
           `Nichts geändert für ${date}: "${op.title.trim()}" ist eine harte Einheit (${setTyp}) — es fehlt arbeitMin, die echte Arbeitszeit im Zielband ohne Pausen. Setz die Einheit noch einmal mit arbeitMin.`,
         );
         continue;
+      }
+      const stand = await holeSperre();
+      if (stand && !stand.sperre.leer) {
+        const verstoss = sperrVerstoss(
+          { date, title: op.title.trim(), detail: op.detail.trim(), sessionTyp: setTyp, durationMin: op.durationMin ?? null, watchSport: op.watchSport ?? null },
+          stand.sperre,
+          { heute: todayIsoZurich(), hauptsport: stand.hauptsport },
+        );
+        if (verstoss) {
+          results.push(
+            `Nichts geändert für ${date}: ${verstoss} Geht es ihm besser, führ ZUERST den Stand nach (manage_injury update oder close) — oder plan etwas, das die Stelle nicht belastet.`,
+          );
+          continue;
+        }
       }
       // War an diesem Datum vorher etwas anderes gepusht, ist der Uhr-
       // Eintrag jetzt inhaltlich falsch (anderer Tag-Inhalt) — best effort

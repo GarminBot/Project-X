@@ -68,6 +68,8 @@ import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
 import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
 import { phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
 import { krankheitAus } from "./krankheit";
+import { beschwerdenAuftrag, normalisiereBeschwerden, sperreAus, sperrVerstoesseImVorschlag, wendeSperreAn } from "./beschwerden";
+import { ersatzFuerAthlet, setzeSperreDurch } from "./beschwerdenAblauf";
 import {
   hatAusschluss,
   istWeicherVerstoss,
@@ -1110,6 +1112,13 @@ export function planRefreshNeed(
    * die Planpflege einen verworfenen oder gescheiterten Sofort-Anstoss nach.
    */
   rennserien?: readonly { name: string; bis: string; geaendertAm?: Date | null }[],
+  /**
+   * Wann sich zuletzt geaendert hat, was eine gemeldete Beschwerde sperrt
+   * (lib/beschwerden.ts beschwerdenGeaendertAm). Das Werkzeug stoesst den Neuaufbau
+   * selbst an; hier holt die Planpflege einen verworfenen oder gescheiterten Anstoss
+   * nach — und den Fall, dass die Beschwerde ausserhalb einer Anfrage gesetzt wurde.
+   */
+  beschwerdenGeaendert?: Date | null,
 ): PlanRefreshNeed {
   if (!profile.coachIntroCompleted) return { needed: false, reason: "Kennenlernphase noch nicht abgeschlossen" };
 
@@ -1169,6 +1178,18 @@ export function planRefreshNeed(
     : Infinity;
   if (nfor && stundenSeitLetzter >= 20) {
     return { needed: true, reason: "NFOR-Verdacht (drei Wochen in Folge auffällig) — der Block braucht eine echte Entlastungswoche" };
+  }
+
+  // Eine gemeldete Beschwerde ist neu oder hat ihre Stufe gewechselt (Pause, nur
+  // locker, vorbei). Die gesperrten Zeilen ersetzt der Code sofort (lib/beschwerdenAblauf.ts);
+  // WIE die Wochen ohne die Sportart aussehen, plant der Coach — und zwar jetzt, nicht
+  // erst am Sonntag. Dieselbe Wiederhol-Sperre wie bei der Verabredung: ein Neuaufbau,
+  // der seit der Aenderung schon gescheitert ist, wird nicht bei jedem Lauf neu bezahlt.
+  if (beschwerdenGeaendert && seitLetzterPlanung(beschwerdenGeaendert)) {
+    const versuchtSeither = Boolean(profile.planLastAttemptAt && profile.planLastAttemptAt.getTime() > beschwerdenGeaendert.getTime());
+    if (!versuchtSeither || stundenSeitLetzter >= PLAN_RETRY_STUNDEN) {
+      return { needed: true, reason: "Gemeldete Beschwerde ist neu oder hat sich geändert — der Plan muss ihr folgen" };
+    }
   }
 
   // Abschnitt 11 — Wiedereinstieg. Ein Plan, der vor der Pause entstanden ist,
@@ -1337,6 +1358,15 @@ export type PlanAdherenceDay = {
   // Der Grund, den der Athlet genannt hat (krank, keine Zeit, abgebrochen).
   // Nur gesetzt, wenn er sich ausdruecklich zurueckgemeldet hat.
   note?: string | null;
+  /**
+   * "ausgefallen" ist hier nur ABGELEITET: zu der Einheit kam keine Aufzeichnung an,
+   * und der Athlet hat nichts dazu gesagt. Das ist nicht dasselbe wie ausgefallen —
+   * die Uhr hat vielleicht noch nicht synchronisiert, oder er trainiert ohne Geraet.
+   * Am 11.–13.11.2026 hielt der Coach einem Athleten ohne Uhr viermal "ausgefallene"
+   * Einheiten vor, die er gelaufen war; bei zwei anderen stellte er deswegen den Plan um.
+   * Wer dem Athleten etwas sagt, unterscheidet (lib/coach.ts, lib/engines/decision.ts).
+   */
+  ohneAufzeichnung?: boolean;
 };
 
 // Exportiert, weil das Dashboard dieselbe Frage stellt. Vorher stand dort eine
@@ -1530,6 +1560,7 @@ export function comparePlanToActual(
       planned: p.title,
       outcome: wasRestDay ? ("ruhetag" as const) : ("ausgefallen" as const),
       actual: null,
+      ...(wasRestDay ? {} : { ohneAufzeichnung: true }),
     };
   });
 }
@@ -2348,7 +2379,10 @@ async function neuplanungAusfuehren(
     verwaisteEinheitenAuftrag(verwaist) +
     gelaendeGrenzen +
     vereinbarungenAuftrag(profile.trainingSkeleton, planDaten, planLevel, { ohnePaar: wettkampfDaten(races) }) +
-    wochenAuftrag;
+    wochenAuftrag +
+    // Gemeldete Beschwerden (lib/beschwerden.ts) ganz zuletzt: was sie sperren, gilt fuer
+    // jeden Tag dieses Plans — und der Code ersetzt, was der Vorschlag trotzdem bricht.
+    beschwerdenAuftrag(profile.beschwerden, today);
 
   // ── NOTBREMSE ────────────────────────────────────────────────────────────
   //
@@ -2489,6 +2523,10 @@ async function neuplanungAusfuehren(
           ...ohneArbeitszeit(verschmelzeMitPins(r.workouts, gepinnt)),
           // Ein Leistungstest des Modells mit Zielwert oder Bezug auf den letzten Wert (lib/testOhneZiel.ts).
           ...testsMitZielwert(verschmelzeMitPins(r.workouts, gepinnt)),
+          // Eine Einheit, die eine gemeldete Beschwerde sperrt (lib/beschwerden.ts): der Code
+          // ersetzte sie vor dem Schreiben ohnehin — der zweite Versuch gibt dem Coach die
+          // Gelegenheit, die Woche selbst ohne die Sportart zu gestalten.
+          ...sperrVerstoesseImVorschlag(verschmelzeMitPins(r.workouts, gepinnt), profile.beschwerden, { heute: today, hauptsport: profile.sport }),
           // R-85 (Frische-Hierarchie, Dirt-Bike-Pause), nur bei MX: gezaehlt wird, was ein
           // zweiter Versuch beheben kann. Vereinbarte Zeilen, feste Termine und die Einheit
           // einer Verabredung bleiben stehen — stehen beide Seiten fest, meldet es /plan.
@@ -3058,7 +3096,34 @@ export async function wendePlanAn(
   // bleiben stehen. `today`, nicht `von`: die Wochen vor heute sind vorbei, die
   // laufende zaehlt mit ihren vergangenen Tagen.
   const netz = await netzFuerNeuaufbau(userId, normalisiertOhneNetz, today, await getPlannedWorkouts(userId).catch(() => oldWorkouts), termine);
-  const normalisiert = netz.zeilen;
+  // ── GEMELDETE BESCHWERDEN: KEINE GESPERRTE EINHEIT ERREICHT DEN PLAN ─────
+  //
+  // Nach Normalisierung und Netz, vor dem Schreiben (lib/beschwerden.ts): eine Einheit
+  // in einer pausierten Sportart wird zur lockeren Ersatzeinheit, eine harte in einer
+  // Sportart, die nur locker erlaubt ist, wird locker. Der Auftrag stand am Ende des
+  // Kontexts und ein zweiter Versuch war moeglich — das hier ist die Zusage, dass der
+  // Plan der Meldung folgt, egal was das Modell geschrieben hat. Vereinbarte Zeilen (id)
+  // bleiben in dieser Liste, wie sie sind; die prueft setzeSperreDurch nach dem Schreiben.
+  let normalisiert = netz.zeilen;
+  const beschwerdenSperre = sperreAus(normalisiereBeschwerden(normProfil?.beschwerden), today);
+  if (!beschwerdenSperre.leer && normProfil) {
+    try {
+      const frei = normalisiert.filter((w) => !w.id);
+      const gesperrt = wendeSperreAn(frei, beschwerdenSperre, {
+        heute: today,
+        hauptsport: normProfil.sport,
+        ersatz: await ersatzFuerAthlet(userId, normProfil, today),
+      });
+      if (gesperrt.geaendert.length > 0) {
+        const nach = new Map(frei.map((w, i) => [w, gesperrt.zeilen[i]]));
+        normalisiert = normalisiert.map((w) => nach.get(w) ?? w);
+        console.log(`Plan ${userId}: Beschwerden-Sperre — ${gesperrt.geaendert.map((g) => g.text).join(" | ")}`);
+      }
+    } catch (err) {
+      // Der bezahlte Plan geht nicht verloren: setzeSperreDurch prueft nach dem Schreiben.
+      console.error(`Plan ${userId}: Beschwerden-Sperre vor dem Schreiben fehlgeschlagen:`, err);
+    }
+  }
   if (netz.eingetragen.length > 0) console.log(`Plan ${userId}: Kraft-Netz — ${netz.eingetragen.join(", ")}.`);
   // Protokolliert, wie der Auftrag es verlangt: ein Verstoss gegen den Abstand harter
   // Tage, den das Modell nach dem zweiten Versuch stehen liess und der Code behoben hat.
@@ -3155,6 +3220,9 @@ export async function wendePlanAn(
   const f = netz.fundament;
   const phase = w && result.currentPhase ? phasenTextOhneWiedereinstieg(result.currentPhase, w, f) : result.currentPhase;
   const ausblick = w && result.macroOutlook ? result.macroOutlook.map((m) => phasenTextOhneWiedereinstieg(m, w, f)) : result.macroOutlook;
+  // Die vereinbarten Zeilen (und alles, was oben nicht griff) gegen die gemeldeten
+  // Beschwerden: geschrieben ist geschrieben, aber eine gesperrte Einheit bleibt nicht stehen.
+  if (!beschwerdenSperre.leer) await setzeSperreDurch(userId, { heute: today });
   await recordRegenerationOutcome(userId, null, phase, ausblick, stand);
 
   // Push auf die Uhr, wenn entweder der Nutzer Auto-Push auf /verbindungen

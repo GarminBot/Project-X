@@ -44,6 +44,8 @@ import { loadOverloadVerdict } from "@/lib/overload";
 import { ladePlanSicht, getPlanAdherence, planRefreshNeed, regeneratePlanFromFullContext } from "@/lib/plan";
 import { mitSpur } from "@/lib/llm/kontext";
 import { pflegeFundament } from "@/lib/fundamentPflege";
+import { pflegeBeschwerden } from "@/lib/beschwerdenAblauf";
+import { beschwerdenGeaendertAm } from "@/lib/beschwerden";
 import { planLaufAktion, wochenplanungFaellig } from "@/lib/planFenster";
 import { wochenplanungAnstossen } from "@/lib/wochenplanung";
 import { ergaenzeKraftNetz, erzwingeAbstandImPlan, erzwingeKraftAbstandImPlan, erzwingeTestOhneZielImPlan } from "@/lib/wochenvertragNetz";
@@ -185,6 +187,20 @@ async function lauf() {
       });
       if (pflege.text) console.log(`[plan-review] ${userId}: ${pflege.text}`);
       const planProfil = pflege.geaendert ? await getAthleteProfile(userId) : profile;
+      // ── GEMELDETE BESCHWERDEN (lib/beschwerdenAblauf.ts) ──────────────────
+      //
+      // Ebenfalls VOR der Planung und ohne Modell: steht noch eine Einheit im Plan,
+      // die eine gemeldete Beschwerde sperrt, wird sie hier ersetzt (das Netz hinter
+      // dem Werkzeug), und nach zwei Wochen ohne Rueckkehr geht die Empfehlung zur
+      // Abklaerung hinaus. Die Sperre gilt auch ohne Abo: sie kostet nichts und
+      // schuetzt. Wirft nie.
+      for (const zeile of await pflegeBeschwerden(userId, {
+        profil: planProfil,
+        heute,
+        darfMelden: async () => (await darfProaktiv(userId, "beschwerde")).erlaubt,
+      })) {
+        console.log(`[plan-review] ${userId}: ${zeile}`);
+      }
       const need = planRefreshNeed(
         planProfil,
         customCoverageUntil,
@@ -201,6 +217,8 @@ async function lauf() {
         sicht.gemeinsameTermine,
         pauseBis == null ? null : new Date(pauseBis),
         rennserien,
+        // Eine neue oder geaenderte Beschwerde (lib/beschwerden.ts): der Plan folgt ihr.
+        beschwerdenGeaendertAm(planProfil.beschwerden),
       );
 
       // ── DARF DER NEUAUFBAU UEBERHAUPT LAUFEN? ──────────────────────────

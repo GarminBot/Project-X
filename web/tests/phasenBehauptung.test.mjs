@@ -121,9 +121,10 @@ test("beide Chat-Schleifen pruefen die Behauptung — gegen dieselben Einheiten,
       ),
       datei,
     );
-    assert.match(s, /\(planOffen \|\| essOffen \|\| skelett \|\| speicher \|\| phase\)/, datei);
-    assert.match(s, /nachfassGrund\(\{ planOffen, essGrund, skelett, speicher, phase \}\)/, datei);
-    assert.match(s, /nachfassNotiz\(\{ planOffen, essGrund, skelett, speicher, phase \}\)/, datei);
+    // Seit dem 15.11.2026 mit dem siebten Anlass (lib/engines/beschwerdeBehauptung.ts).
+    assert.match(s, /\(planOffen \|\| essOffen \|\| skelett \|\| speicher \|\| phase \|\| beschwerde\)/, datei);
+    assert.match(s, /nachfassGrund\(\{ planOffen, essGrund, skelett, speicher, phase, beschwerde \}\)/, datei);
+    assert.match(s, /nachfassNotiz\(\{ planOffen, essGrund, skelett, speicher, phase, beschwerde \}\)/, datei);
   }
 });
 
