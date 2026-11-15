@@ -149,6 +149,15 @@ test("Gespeicherter Plan: an einem Doppeltag weicht nur die harte Haelfte, und a
   assert.deepEqual(await typen(paar, [DI, MI]), { [DI]: "ganztags:schwelle", [MI]: "am:z1z2+pm:kraft" });
   const kraft = (await getPlannedWorkoutsByDate(paar, MI)).find((w) => w.slot === "pm");
   assert.equal(kraft.title, "Kraft", "die Abendeinheit bleibt unberuehrt");
+  // Liegt die harte Einheit am ABEND, bleibt die Morgeneinheit unberuehrt: geschrieben
+  // wird der Tagesabschnitt der Zeile, nicht "die Einheit des Tages".
+  const abends = await konto();
+  await zeile(abends, DI, "schwelle", "Schwellenlauf");
+  await zeile(abends, MI, "kraft", "Kraft", { slot: "am", min: 40 });
+  await zeile(abends, MI, "hit", "VO2max-Intervalle", { slot: "pm" });
+  assert.equal((await erzwingeAbstandImPlan(abends, HEUTE)).length, 1);
+  assert.deepEqual(await typen(abends, [MI]), { [MI]: "am:kraft+pm:z1z2" });
+  assert.equal((await getPlannedWorkoutsByDate(abends, MI)).find((w) => w.slot === "am").title, "Kraft");
 
   // 48 h Abstand: unter 45 in Ordnung, ab 45 zu dicht.
   const jung = await konto();

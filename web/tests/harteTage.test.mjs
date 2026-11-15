@@ -427,11 +427,56 @@ test("In der Plan-Pruefung: der Befund, und was der Athlet davon sieht", async (
     const c = { wochen: { soll: zwei, heute: SA, vergangenesGeliefert: true }, abstand: { mindestTage: 2 }, vorwoche: [MO, DI, MI, DO, FR].map((d) => ({ date: d, title: "Lockerer Dauerlauf", detail: "", sessionTyp: "z1z2" })) };
     const befunde = pruefePlan([tag(schwelle(SA, { pinned: true })), tag(locker(SO))], LEER, c);
     assert.deepEqual(befunde.filter((b) => b.wochenregel === "qualitaet"), [], "der zweite Reiz hat keinen Platz mehr: er verfaellt");
+    assert.deepEqual(befunde.filter((b) => /vorgesehen sind/.test(b.text)), [], "auch nicht als Hinweis mit dem Standardwert");
     assert.deepEqual(befunde.filter((b) => b.abstand), []);
     // Die Gegenprobe: ohne den Abstands-Kontext meldete die Zahl weiter "fehlt".
     const ohne = { ...c, abstand: null };
     assert.equal(pruefePlan([tag(schwelle(SA, { pinned: true })), tag(locker(SO))], LEER, ohne).filter((b) => b.wochenregel === "qualitaet").length, 1);
   });
+});
+
+test("Auch der Standardwert verlangt keinen Reiz, fuer den kein Platz mehr ist", () => {
+  const LEER = { tage: 0, einheiten: 0, minutenProWoche: 0, laengsteEinheitMin: 0, gruppen: [], hardware: { radPowermeter: false, laufLeistung: false } };
+  // Nicht vereinbart: der Standardwert "mindestens eine harte Einheit". Heute Samstag, die
+  // Woche hat keine; der Samstag ist vereinbart locker, der Sonntag liegt vor dem harten Montag.
+  const eins = () => ({ kraft: null, qualitaet: { min: 1, max: 2 }, ausnahmen: [] });
+  const vorwoche = [MO, DI, MI, DO, FR].map((d) => ({ date: d, title: "Lockerer Dauerlauf", detail: "", sessionTyp: "z1z2" }));
+  const plan = [locker(SA, { pinned: true }), locker(SO), hit(MO2)].map((zeile) => ({ ...zeile, durationMin: 60 }));
+  const mit = pruefePlan(plan, LEER, { wochen: { soll: eins, heute: SA, vergangenesGeliefert: true }, abstand: { mindestTage: 2 }, vorwoche });
+  assert.deepEqual(mit.filter((b) => /vorgesehen sind/.test(b.text)), [], "kein Platz mit Abstand: der Reiz verfaellt");
+  // Die Gegenprobe: ohne den Abstands-Kontext steht der Hinweis da.
+  const ohne = pruefePlan(plan, LEER, { wochen: { soll: eins, heute: SA, vergangenesGeliefert: true }, vorwoche });
+  assert.equal(ohne.filter((b) => /Woche ab 2026-10-05.*vorgesehen sind/.test(b.text)).length, 1);
+});
+
+test("Der Zweitversuch zaehlt auf dem Endzustand: der feste Termin, den erst die Normalisierung setzt, zaehlt mit", async () => {
+  const { abstandsVerstoesseImVorschlag } = await import("../lib/plan.ts");
+  const skelett = normalisiereSkelett({ eintraege: [{ tag: "Mi", rolle: "fix", hinweis: "Matchli (freiwillig)" }] });
+  const soll = () => ({ kraft: null, qualitaet: null, ausnahmen: [] });
+  const kontext = { wochen: { soll, heute: MO, vergangenesGeliefert: true }, abstand: { mindestTage: 2 } };
+  const v = (date, sessionTyp, title, extra = {}) => ({ date, title, detail: "Text", sessionTyp, durationMin: 60, arbeitMin: sessionTyp === "hit" ? 16 : sessionTyp === "schwelle" ? 24 : null, ...extra });
+  // Der Mittwoch fehlt im Vorschlag — den Termin setzt die Normalisierung.
+  const vorschlag = [v(MO, "z1z2", "Lockerer Dauerlauf"), v(DI, "hit", "VO2max-Intervalle"), v(DO, "z1z2", "Lockerer Dauerlauf"), v(FR, "ruhe", "Ruhetag", { durationMin: 0 }), v(SA, "schwelle", "Schwellenlauf"), v(SO, "z1z2", "Langer Lauf", { durationMin: 100 })];
+  const norm = { von: MO, tage: 7 };
+  const texte = abstandsVerstoesseImVorschlag(vorschlag, [], skelett, "amateur", norm, kontext);
+  assert.equal(texte.length, 1, JSON.stringify(texte));
+  assert.match(texte[0], /Mi 07\.10\./);
+  assert.match(texte[0], /Mach aus der harten Einheit am Di 06\.10\. eine lockere/);
+  // Mit dem Reiz am Montag statt am Dienstag ist der Vorschlag in Ordnung.
+  const gut = vorschlag.map((x) => (x.date === DI ? v(DI, "z1z2", "Lockerer Dauerlauf") : x.date === MO ? v(MO, "hit", "VO2max-Intervalle") : x));
+  assert.deepEqual(abstandsVerstoesseImVorschlag(gut, [], skelett, "amateur", norm, kontext), []);
+  // Stehen beide Seiten fest (vereinbart), kann ein zweiter Versuch nichts aendern: es zaehlt nicht.
+  const vereinbart = [
+    { id: "a", date: SA, title: "Schwellenlauf", slot: "ganztags", sessionTyp: "schwelle", durationMin: 60, arbeitMin: 24 },
+    { id: "b", date: SO, title: "VO2max-Intervalle", slot: "ganztags", sessionTyp: "hit", durationMin: 60, arbeitMin: 16 },
+  ];
+  assert.deepEqual(abstandsVerstoesseImVorschlag([v(FR, "z1z2", "Lockerer Dauerlauf")], vereinbart, null, "amateur", norm, kontext), []);
+  // Und neben EINER vereinbarten harten Einheit weicht die des Vorschlags.
+  const neben = abstandsVerstoesseImVorschlag([v(SO, "hit", "VO2max-Intervalle")], [vereinbart[0]], null, "amateur", norm, kontext);
+  assert.equal(neben.length, 1);
+  assert.match(neben[0], /harten Einheit am So 11\.10\./);
+  // Ohne den Abstands-Kontext zaehlt nichts.
+  assert.deepEqual(abstandsVerstoesseImVorschlag(vorschlag, [], skelett, "amateur", norm, { wochen: kontext.wochen }), []);
 });
 
 test("Der Auftrag ans Planungsmodell nennt die Regel und die harten Tage, die feststehen", () => {
