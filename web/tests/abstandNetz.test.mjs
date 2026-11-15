@@ -173,6 +173,15 @@ test("Gespeicherter Plan: an einem Doppeltag weicht nur die harte Haelfte, und a
   const [don] = await getPlannedWorkoutsByDate(masters, DO);
   assert.equal(don.sessionTyp, "z1z2");
   assert.match(don.detail, /mindestens 72 Stunden/);
+
+  // Der harte Tag von GESTERN zaehlt auch im gespeicherten Plan: mit 72 Stunden liegt
+  // die harte Einheit von morgen zu dicht an ihm.
+  const gestern = await konto({ geburtsjahr: 1974, level: "amateur" });
+  await zeile(gestern, SA0, "schwelle", "Schwellenlauf");
+  await zeile(gestern, MO, "hit", "VO2max-Intervalle");
+  const hg = await erzwingeAbstandImPlan(gestern, HEUTE);
+  assert.equal(hg.length, 1, JSON.stringify(hg));
+  assert.match(hg[0], /2026-11-09/);
 });
 
 test("Neuaufbau: vor dem Schreiben wird der Abstand erzwungen — vereinbarte Zeilen bleiben", { skip: !LOKAL }, async () => {
