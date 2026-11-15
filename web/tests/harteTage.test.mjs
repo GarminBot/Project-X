@@ -417,6 +417,25 @@ test("In der Plan-Pruefung: der Befund, und was der Athlet davon sieht", async (
     assert.deepEqual(pruefePlan([tag(schwelle(SA)), tag(locker(SO))], LEER, ausgefallen).filter((b) => b.abstand), []);
   });
 
+  await t.test("ab 45 meldet die Masters-Pruefung das Paar — dann steht es hier nicht ein zweites Mal", async () => {
+    const { mastersPruefKontext } = await import("../lib/masters.ts");
+    const { istBlockwoche } = await import("../lib/zyklus.ts");
+    const seit = new Date("2026-01-12T00:00:00Z");
+    assert.equal(istBlockwoche(seit, MO, "amateur"), false, "Voraussetzung: keine Blockwoche");
+    const masters = mastersPruefKontext({ alter: 50, sport: "laufsport", level: "amateur", wochenstunden: 10, memberSince: seit, vergangen: [], heute: MO });
+    const c = { sport: "laufsport", masters, wochen: { soll, heute: MO, vergangenesGeliefert: true }, abstand: { mindestTage: 3 } };
+    // Dienstag und Donnerstag: 48 h, ab 45 zu dicht — innerhalb der ersten sieben Plantage.
+    const woche = [locker(MO), hit(DI), locker(MI), schwelle(DO), locker(FR), locker(SA), locker(SO)].map(tag);
+    const alle = pruefePlan(woche, LEER, c);
+    assert.equal(alle.filter((b) => /72 h zwischen harten Tagen/.test(b.text) && !b.abstand).length, 1, "die Masters-Pruefung meldet es");
+    assert.deepEqual(alle.filter((b) => b.abstand), [], "und der Abstand nicht noch einmal");
+    // Jenseits der ersten sieben Plantage sieht die Masters-Pruefung nicht hin — dort meldet der Abstand.
+    const spaeter = [...woche.map((x) => (x.sessionTyp === "z1z2" ? x : { ...x, sessionTyp: "z1z2", title: "Lockerer Dauerlauf", arbeitMin: null })), tag(hit("2026-10-13")), tag(schwelle("2026-10-15"))];
+    const zweite = pruefePlan(spaeter, LEER, c).filter((b) => b.abstand);
+    assert.equal(zweite.length, 1);
+    assert.deepEqual(zweite[0].abstand, { vor: "2026-10-13", nach: "2026-10-15", ziel: "2026-10-15" });
+  });
+
   await t.test("ohne den Abstands-Kontext laeuft die Pruefung nicht", () => {
     const ohne = { wochen: { soll, heute: SA, vergangenesGeliefert: true } };
     assert.deepEqual(pruefePlan([tag(schwelle(SA)), tag(hit(SO))], LEER, ohne).filter((b) => b.abstand), []);

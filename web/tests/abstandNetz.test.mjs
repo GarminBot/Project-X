@@ -19,10 +19,10 @@ for (const zeile of ENV.split(String.fromCharCode(10))) {
 const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
 
 const konten = [];
-let db, users, athleteProfiles, activities, races, eq, setPlannedWorkout, getPlannedWorkoutsByDate, erzwingeAbstandImPlan, netzFuerNeuaufbau, abstandVerstoesseAn;
+let db, users, athleteProfiles, activities, races, plannedWorkouts, eq, setPlannedWorkout, getPlannedWorkoutsByDate, erzwingeAbstandImPlan, netzFuerNeuaufbau, abstandVerstoesseAn;
 if (LOKAL) {
   ({ db } = await import("../db/index.ts"));
-  ({ users, athleteProfiles, activities, races } = await import("../db/schema.ts"));
+  ({ users, athleteProfiles, activities, races, plannedWorkouts } = await import("../db/schema.ts"));
   ({ eq } = await import("drizzle-orm"));
   ({ setPlannedWorkout, getPlannedWorkoutsByDate } = await import("../lib/repo.ts"));
   ({ erzwingeAbstandImPlan, netzFuerNeuaufbau, abstandVerstoesseAn } = await import("../lib/wochenvertragNetz.ts"));
@@ -225,6 +225,30 @@ test("Neuaufbau: vor dem Schreiben wird der Abstand erzwungen — vereinbarte Ze
   // Ohne Verstoss bleibt alles, wie es ist.
   const sauber = await netzFuerNeuaufbau(id, [tag(DI, "hit", "VO2max-Intervalle"), tag(DO, "schwelle", "Schwellenlauf")], HEUTE, []);
   assert.deepEqual(sauber.abstand, []);
+
+  // Ist die SPAETERE Einheit vereinbart, weicht die fruehere des Modells — nie die vereinbarte.
+  const spaeter = await netzFuerNeuaufbau(id, [tag(SA, "hit", "VO2max-Intervalle"), tag(SO, "schwelle", "Schwellenlauf", { id: "vereinbart-2" })], HEUTE, []);
+  assert.deepEqual(spaeter.abstand, ['2026-11-14 ("VO2max-Intervalle")']);
+  const so2 = spaeter.zeilen.find((w) => w.date === SO);
+  assert.equal(so2.sessionTyp, "schwelle", "die vereinbarte Einheit bleibt hart");
+  assert.equal(so2.id, "vereinbart-2");
+  assert.equal(spaeter.zeilen.find((w) => w.date === SA).sessionTyp, "z1z2");
+});
+
+test("Gespeicherter Plan: Platzhalter des Standardplans zaehlen nicht und werden nie angefasst", { skip: !LOKAL }, async () => {
+  const id = await konto();
+  const saat = (date, sessionTyp, title) =>
+    db.insert(plannedWorkouts).values({ userId: id, date, day: TAG[date], title, detail: "Saat", status: "geplant", sessionTyp, durationMin: 60, arbeitMin: sessionTyp === "hit" ? 16 : null, herkunft: "standard" });
+  // Ein harter Platzhalter am Dienstag, die harte Einheit des Coachs am Mittwoch, ein harter Platzhalter am Donnerstag.
+  await saat(DI, "hit", "Intervalle (Standard)");
+  await zeile(id, MI, "schwelle", "Schwellenlauf");
+  await saat(DO, "hit", "Intervalle (Standard)");
+  assert.deepEqual(await erzwingeAbstandImPlan(id, HEUTE), []);
+  const [mi] = await getPlannedWorkoutsByDate(id, MI);
+  assert.equal(mi.sessionTyp, "schwelle", "die Einheit des Coachs weicht keinem Platzhalter");
+  const [don] = await getPlannedWorkoutsByDate(id, DO);
+  assert.equal(don.herkunft, "standard", "der Platzhalter bleibt Saat — die naechste Planung ersetzt ihn");
+  assert.equal(don.sessionTyp, "hit");
 });
 
 // ── DER KONTEXT ─────────────────────────────────────────────────────────────

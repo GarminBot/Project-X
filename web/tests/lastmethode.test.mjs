@@ -188,3 +188,19 @@ test("Im Trainingsbogen: das Stretching nach dem Fahrtag zaehlt nichts, der Fahr
   assert.equal(nach["Motocross Moto-Serie"], Math.round(mxLast(90 * MX_FAHRZEIT_ANTEIL, null, false)));
   assert.equal(tag.last, nach["Motocross Moto-Serie"]);
 });
+
+test("Die Fahrzeit einer geplanten MX-Einheit erreicht den Trainingsbogen — und das Dashboard gibt sie mit", async () => {
+  const heute = "2026-10-06";
+  const plan = (arbeitMin) => [{ date: "2026-10-10", title: "Motocross Moto-Serie", durationMin: 90, sessionTyp: "fix", arbeitMin }];
+  const last = (arbeitMin) => {
+    const bogen = baueTrainingsbogen({ einheiten: [einheit("running", "Dauerlauf", 50, { avgHr: 135, date: "2026-10-05" })], settings: SCHWELLEN, heute, plan: plan(arbeitMin), rennen: null });
+    return bogen.wochen.flatMap((w) => w.tageDetail).find((t) => t.date === "2026-10-10").last;
+  };
+  // Mit der Fahrzeit der Zeile (vier Motos), nicht mit dem Anteil der Dauer.
+  assert.equal(last(40), Math.round(mxLast(40, null, false)));
+  assert.notEqual(last(40), last(null));
+  // Das Dashboard reicht arbeit_min der Planzeile durch.
+  const { readFileSync } = await import("node:fs");
+  const seite = readFileSync(new URL("../app/page.tsx", import.meta.url), "utf8");
+  assert.ok(seite.includes("sessionTyp: t.sessionTyp ?? null, arbeitMin: t.arbeitMin ?? null }"), "app/page.tsx gibt arbeitMin an den Trainingsbogen");
+});
