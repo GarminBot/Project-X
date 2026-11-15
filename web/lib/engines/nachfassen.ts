@@ -236,7 +236,11 @@ export async function pruefeSpeicherBehauptung(
   if (abgelehnt.length > 0) w.abgelehnt = abgelehnt;
 
   const gemerkt = behauptetGemerkt(antwortText);
-  if (gemerkt) {
+  // Hat dieser Zug eine Beschwerde gespeichert (manage_injury ohne Ablehnung), ist
+  // "gemerkt" gedeckt: dort steht sie. Sonst legte die Nachfass-Runde die Notiz im
+  // Gedaechtnis an, die die Struktur ersetzt hat (Pruefer, 15.11.2026).
+  const beschwerdeGespeichert = zug.werkzeuge.some((x) => x.name === "manage_injury" && !/NICHT gespeichert/.test(x.text ?? ""));
+  if (gemerkt && !beschwerdeGespeichert) {
     const neu = await stand.gedaechtnisSeit(new Date(zug.beginn.getTime() - GEDAECHTNIS_VORLAUF_MS)).catch(() => null);
     if (neu === 0) w.gedaechtnis = { satz: gemerkt };
   }

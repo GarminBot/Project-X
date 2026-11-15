@@ -310,7 +310,14 @@ test("Verdrahtung: Kontext und Neuaufbau rechnen dieselbe Lage", () => {
     /verwaisteEinheitenAuftrag\(verwaist\) \+\s*gelaendeGrenzen( \+\s*vereinbarungenAuftrag\([^;]*\))?(\s*\+\s*wochenAuftrag)?;/,
     "Grenzen stehen nicht am Ende des Neuaufbau-Kontexts",
   );
-  assert.match(plan, /vereinbarungenAuftrag\([^;]*\)\s*\+\s*wochenAuftrag;/, "der Wochenvertrag steht nicht ganz am Ende");
+  // Seit dem 15.11.2026 folgt dem Wochenvertrag genau ein Block: der Auftrag der gemeldeten
+  // Beschwerden (lib/beschwerden.ts). Er ist fast immer leer und steht zuletzt, weil er fuer
+  // jeden Tag des Plans gilt.
+  assert.match(
+    plan,
+    /vereinbarungenAuftrag\([^;]*?\)\s*\+\s*wochenAuftrag\s*\+\s*beschwerdenAuftrag\(profile\.beschwerden, today\);/,
+    "der Wochenvertrag steht nicht am Ende (nach ihm folgt nur der Auftrag der gemeldeten Beschwerden)",
+  );
 });
 
 // ── Aus der Produktionsmessung vom 24.09.2026 ───────────────────────────────

@@ -20,8 +20,9 @@ import {
   wendeSperreAn,
   type SperrOptionen,
 } from "./beschwerden";
+import { sportFamilie, type SportFamilie } from "./sportFamilie";
 import { classifySport } from "./trainingLoad";
-import { shiftIsoDate, todayIsoZurich, weekdayShortZurich } from "./time";
+import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zonenTeile } from "./time";
 import type { WatchPlan } from "@/db/schema";
 
 type Profil = Awaited<ReturnType<typeof getAthleteProfile>>;
@@ -37,13 +38,42 @@ const RAD_FENSTER_TAGE = 90;
  * eine Radfahrt in den Plan zu schreiben, waere die naechste falsche Planzeile.
  */
 export async function ersatzFuerAthlet(userId: string, profil: Profil, heute: string): Promise<"rad" | "offen"> {
-  if (RAD_SPORTARTEN.has(profil.sport) || (profil.secondarySports ?? []).some((s) => RAD_SPORTARTEN.has(s))) return "rad";
+  return (await sperrLageFuer(userId, profil, heute)).ersatz;
+}
+
+const FAMILIE_AUS_KLASSE: Partial<Record<string, SportFamilie>> = { run: "lauf", ride: "rad", swim: "schwimmen" };
+
+/**
+ * Was die Sperre ausser dem Profil wissen muss, aus EINER Abfrage: womit ersetzt wird,
+ * und in welchen Sportarten heute schon eine Einheit aufgezeichnet ist (die heutige
+ * Zeile bleibt dann stehen, SperrOptionen.heuteGemacht). Scheitert die Abfrage, gilt
+ * die vorsichtige Antwort: heute nichts gemacht, Ersatz nur nach dem Profil.
+ */
+export async function sperrLageFuer(userId: string, profil: Profil, heute: string): Promise<{ ersatz: "rad" | "offen"; heuteGemacht: Map<SportFamilie, number> }> {
+  const radImProfil = RAD_SPORTARTEN.has(profil.sport) || (profil.secondarySports ?? []).some((s) => RAD_SPORTARTEN.has(s));
   try {
     const ab = shiftIsoDate(heute, -RAD_FENSTER_TAGE);
     const einheiten = await getActivities(userId, 200);
-    return einheiten.some((a) => a.date >= ab && classifySport(a.type) === "ride") ? "rad" : "offen";
+    // Je Sportart, wie viele Einheiten heute aufgezeichnet sind. Garmin und Strava
+    // liefern dieselbe Einheit oft zweimal; doppelt gezaehlt bliebe bei einem Doppeltag
+    // auch die zweite Zeile stehen. Deshalb je Sportart und Startminute nur einmal.
+    const gesehen = new Set<string>();
+    const heuteGemacht = new Map<SportFamilie, number>();
+    for (const a of einheiten) {
+      if (a.date !== heute) continue;
+      // Zuerst die Klasse, die jede Lastrechnung nimmt; der Titel nur, wo sie nichts sagt.
+      const f = FAMILIE_AUS_KLASSE[classifySport(a.type)] ?? sportFamilie(a.type, a.title);
+      if (!f || f === "sonst") continue;
+      const start = (a as { startedAt?: string | null }).startedAt?.slice(0, 16) ?? "";
+      const schluessel = start ? `${f}|${start}` : `${f}|${Math.round((a.durationMin ?? 0) / 10)}`;
+      if (gesehen.has(schluessel)) continue;
+      gesehen.add(schluessel);
+      heuteGemacht.set(f, (heuteGemacht.get(f) ?? 0) + 1);
+    }
+    const rad = radImProfil || einheiten.some((a) => a.date >= ab && classifySport(a.type) === "ride");
+    return { ersatz: rad ? "rad" : "offen", heuteGemacht };
   } catch {
-    return "offen";
+    return { ersatz: radImProfil ? "rad" : "offen", heuteGemacht: new Map() };
   }
 }
 
@@ -52,6 +82,8 @@ export type SperrLauf = {
   ersetzt: string[];
   /** Feste Termine und Wettkampftage in der Sperre — der Code fasst sie nicht an. */
   fest: { date: string; title: string; grund: string }[];
+  /** Heutige Zeilen, die stehen bleiben, weil die Einheit heute schon aufgezeichnet ist. */
+  heuteGemacht: { date: string; title: string }[];
 };
 
 /**
@@ -63,7 +95,7 @@ export type SperrLauf = {
  * die ersetzte Einheit zuerst von der Uhr genommen, wie im Chat-Werkzeug.
  */
 export async function setzeSperreDurch(userId: string, opts: { profil?: Profil; heute?: string; ohneUhr?: boolean } = {}): Promise<SperrLauf> {
-  const leer: SperrLauf = { ersetzt: [], fest: [] };
+  const leer: SperrLauf = { ersetzt: [], fest: [], heuteGemacht: [] };
   try {
     const profil = opts.profil ?? (await getAthleteProfile(userId));
     const heute = opts.heute ?? todayIsoZurich();
@@ -71,7 +103,7 @@ export async function setzeSperreDurch(userId: string, opts: { profil?: Profil; 
     if (sperre.leer) return leer;
     const zeilen = (await getPlannedWorkouts(userId)).filter((w) => w.date >= heute);
     if (zeilen.length === 0) return leer;
-    const sperrOpts: SperrOptionen = { heute, hauptsport: profil.sport, ersatz: await ersatzFuerAthlet(userId, profil, heute) };
+    const sperrOpts: SperrOptionen = { heute, hauptsport: profil.sport, ...(await sperrLageFuer(userId, profil, heute)) };
     const ergebnis = wendeSperreAn(
       zeilen.map((w) => ({
         id: w.id,
@@ -125,7 +157,7 @@ export async function setzeSperreDurch(userId: string, opts: { profil?: Profil; 
       }
     }
     if (ersetzt.length > 0) console.log(`Beschwerden-Sperre ${userId}: ${ersetzt.length} Planzeile(n) ersetzt — ${ersetzt.join(" | ")}`);
-    return { ersetzt, fest: ergebnis.fest };
+    return { ersetzt, fest: ergebnis.fest, heuteGemacht: ergebnis.heuteGemacht };
   } catch (err) {
     console.error(`Beschwerden-Sperre ${userId} fehlgeschlagen:`, err);
     return leer;
@@ -155,6 +187,13 @@ export async function pflegeBeschwerden(userId: string, opts: { profil?: Profil;
     if (lauf.ersetzt.length > 0) protokoll.push(`Beschwerde: ${lauf.ersetzt.length} Planzeile(n) ersetzt`);
     const faellig = abklaerungFaellig(profil.beschwerden, heute);
     if (faellig.length === 0) return protokoll;
+    // Ein fester Text von sich aus: nur tagsueber. Der Planlauf kommt um 04:30, 12:30
+    // und 20:30 (Winterzeit) — die Empfehlung kommt damit am Mittag.
+    const minute = zonenTeile(Date.now(), "Europe/Zurich").minuten;
+    if (minute < 8 * 60 || minute >= 20 * 60) {
+      protokoll.push("Beschwerde: Empfehlung zur Abklärung wartet aufs Tagesfenster (8–20 Uhr)");
+      return protokoll;
+    }
     // Erst jetzt gefragt: die Frage kostet zwei Abfragen und zaehlt nur, wenn etwas zu sagen ist.
     if (opts.darfMelden && !(await opts.darfMelden())) {
       protokoll.push("Beschwerde: Empfehlung zur Abklärung ausgesetzt (Probezeit oder Pause)");

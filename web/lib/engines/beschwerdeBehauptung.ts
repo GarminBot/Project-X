@@ -74,7 +74,7 @@ const SPORT: { familie: SportFamilie; name: string; re: string; auchEinzeln: str
 
 /** Koerperstelle oder Schmerzwort — nur damit ist eine Sportpause eine Sache der Beschwerden. */
 const SCHMERZ_UMFELD =
-  /\b(?:schmerz\w*|zieht|ziehen|stich\w*|gestochen|sticht|zerr\w*|verletz\w*|wade\w*|knie\w*|sehne\w*|achilles\w*|huefte|oberschenkel|schienbein\w*|sprunggelenk|knoechel|fussgelenk|fusssohle|ferse|ruecken|schulter|leiste|adduktor\w*|muskel\w*|faser\w*|geschwollen|schwellung|entzuend\w*|beschwerde\w*|humpel\w*|hinke\w*)\b/;
+  /\b(?:schmerz\w*|zieht|ziehen|stich\w*|gestochen|sticht|zerr\w*|verletz\w*|wade\w*|knie\w*|sehne\w*|achilles\w*|huefte|oberschenkel|schienbein\w*|sprunggelenk|knoechel|fussgelenk|fusssohle|fuss|fuesse|mittelfuss\w*|zehe\w*|ferse|ruecken|schulter|leiste|adduktor\w*|muskel\w*|faser\w*|geschwollen|schwellung|entzuend\w*|beschwerde\w*|humpel\w*|hinke\w*)\b/;
 const KRANKHEIT_UMFELD = /\b(?:fieber|husten|infekt\w*|erkaeltung|erkaeltet|grippe|halsweh|halsschmerz\w*|schnupfen|symptomfrei|krank\b|kranksein)\b/;
 
 function pauseMuster(sport: string, auchEinzeln: string): RegExp[] {
@@ -84,7 +84,7 @@ function pauseMuster(sport: string, auchEinzeln: string): RegExp[] {
     // "Kein Laufen fuer 48 Stunden", "kein Laufen, kein Rad, bis die Wade schmerzfrei ist",
     // "Kein Laufen mehr diese Woche" — mit einer Dauer oder Bedingung, nicht "kein Lauf mehr morgens".
     new RegExp(
-      `\\bkein(?:e|en)?\\s+(?:einzige[rsn]?\\s+)?(?:${auchEinzeln})\\b[^.!?\\n]{0,60}(?:\\bfuer\\s+\\d+|\\b\\d+\\s*(?:tage?|stunden|wochen?)\\b|\\bbis\\b|\\bsolange\\b|\\bvorerst\\b|\\berstmal\\b|\\berst einmal\\b|\\bdiese woche\\b)`,
+      `\\bkein(?:e|en)?\\s+(?:einzige[rsn]?\\s+)?(?:${auchEinzeln})\\b[^.!?\\n]{0,60}(?:\\bfuer\\s+(?:\\d+|zwei|drei|vier|fuenf|ein paar)\\b|\\b(?:\\d+|zwei|drei|vier|fuenf|sechs|sieben)\\s*(?:tage?|stunden|wochen?)\\b|\\bbis\\b|\\bsolange\\b|\\bvorerst\\b|\\berstmal\\b|\\berst einmal\\b|\\bdiese woche\\b)`,
     ),
     // "laufen erst, wenn das Ziehen weg ist"
     new RegExp(`\\b(?:${sport})\\b[^.!?\\n]{0,15}\\berst(?: wieder)?,? wenn\\b`),
@@ -92,14 +92,29 @@ function pauseMuster(sport: string, auchEinzeln: string): RegExp[] {
     new RegExp(`\\b(?:pausier\\w*|streich\\w*)\\b[^.!?\\n]{0,40}\\b(?:${sport})\\b`),
     // "du darfst nicht joggen, bis …"
     new RegExp(`\\bnicht\\s+(?:mehr\\s+)?(?:${sport})\\b[^.!?\\n]{0,40}(?:\\bbis\\b|\\bsolange\\b|\\b\\d+\\s*(?:tage?|wochen?)\\b)`),
+    // "Das Laufen faellt diese Woche aus", "wir lassen das Laufen weg",
+    // "ich wuerde das Laufen pausieren, bis …" (Pruefer, 15.11.2026: fehlten)
+    new RegExp(`\\b(?:${sport})\\b[^.!?\\n]{0,30}\\bfaellt\\b[^.!?\\n]{0,25}\\baus\\b`),
+    new RegExp(`\\blass\\w*\\b[^.!?\\n]{0,30}\\b(?:${sport})\\b[^.!?\\n]{0,20}\\bweg\\b`),
+    new RegExp(`\\b(?:${sport})\\b[^.!?\\n]{0,20}\\b(?:pausieren|streichen|weglassen|aussetzen)\\b`),
   ];
 }
 
+// Das Muster "erst, wenn" ist selbst eine Bedingung: dort zaehlt ein "wenn" nicht als Vorbehalt.
+const ERST_WENN = 2;
 const SPORT_MUSTER = SPORT.map((s) => ({ ...s, muster: pauseMuster(s.re, s.auchEinzeln) }));
 /** Eine Bedingung zuerst ("Wenn es Donnerstag noch zieht, streichen wir …") ist keine Pause, die schon gilt. */
 const BEDINGUNG_ZUERST = /^(?:[-*•]\s*)?(?:wenn|falls|sollte|sobald)\b/;
+/** Ein Vorbehalt irgendwo im Satz ("… streichen wir das Laufen, wenn es Donnerstag noch zieht"). */
+const VORBEHALT = /\b(?:wenn|falls|sollte|sobald)\b/;
 /** Ein abgesagter Vereinstermin ("vom Trainer gestrichen") ist kein Fall fuer die Beschwerden. */
 const TERMIN_ABSAGE = /\b(?:trainer\w*|abgesagt|absage|verein\w*)\b/;
+/** Die Pause einer Uhr oder Aufzeichnung ("beim Laufen ist die Uhr pausiert"). */
+const GERAET = /\b(?:uhr|garmin|aufzeichnung|auto-?pause|ampel)\b/;
+/** Verneint: "Laufen ist nicht gestrichen", "ich streiche das Laufen nicht" (Pruefer, 15.11.2026). */
+const VERNEINT =
+  // Ohne Komma dazwischen: "pausieren, bis es nicht mehr zieht" ist keine Verneinung.
+  /\bnicht\s+(?:mehr\s+)?(?:gestrichen|pausiert|tabu|gesperrt|verboten|ausfallen|weglassen|streichen|pausieren)\b|\b(?:streich\w*|pausier\w*)\b[^.!?\n,]{0,40}\bnicht\b|\bkein grund\b/;
 
 /**
  * Erklaert die Antwort eine Sportart wegen Schmerz fuer pausiert? Liefert den Satz
@@ -114,9 +129,10 @@ export function behauptetSportpause(antwort: string, athletenText = ""): { zitat
   if (KRANKHEIT_UMFELD.test(ganz) && !SCHMERZ_UMFELD.test(ganz)) return null;
   for (const satz of saetze(antwort)) {
     const n = normalisiere(satz);
-    if (/\?\s*$/.test(n) || BEDINGUNG_ZUERST.test(n) || TERMIN_ABSAGE.test(n)) continue;
+    if (/\?\s*$/.test(n) || BEDINGUNG_ZUERST.test(n) || TERMIN_ABSAGE.test(n) || GERAET.test(n) || VERNEINT.test(n)) continue;
+    const vorbehalt = VORBEHALT.test(n);
     for (const s of SPORT_MUSTER) {
-      if (s.muster.some((m) => m.test(n))) return { zitat: kurz(satz), familie: s.familie, sport: s.name };
+      if (s.muster.some((m, i) => m.test(n) && (!vorbehalt || i === ERST_WENN))) return { zitat: kurz(satz), familie: s.familie, sport: s.name };
     }
   }
   return null;
@@ -128,7 +144,9 @@ const DIAGNOSE =
   "muskelzerrung|zerrung|muskelfaserriss|faserriss|faserlaesion|muskelbuendelriss|muskelriss|baenderriss|baenderdehnung|sehnenentzuendung|sehnenreizung|" +
   "sehnenscheidenentzuendung|tendinitis|tendinopathie|schleimbeutelentzuendung|bursitis|ermuedungsbruch|stressfraktur|stressreaktion|laeuferknie|runners knee|" +
   "schienbeinkantensyndrom|shin splints|knochenhautentzuendung|plantarfasziitis|fersensporn|achillodynie|meniskusriss|meniskusschaden|kreuzbandriss|" +
-  "bandscheibenvorfall|ischias|arthrose|kompartmentsyndrom|bronchitis|lungenentzuendung|herzmuskelentzuendung|myokarditis|belastungsasthma";
+  "bandscheibenvorfall|ischias|arthrose|kompartmentsyndrom|bronchitis|lungenentzuendung|herzmuskelentzuendung|myokarditis|belastungsasthma|" +
+  // Pruefer, 15.11.2026: "Entzuendung der Sehne", "Verhaertung", "Krampf" fehlten.
+  "entzuendung|reizung|verhaertung|muskelverhaertung|krampf|wadenkrampf|muskelkrampf|ueberlastungsreaktion|ueberlastungsschaden";
 
 const DIAGNOSE_RAHMEN = [
   // "Am wahrscheinlichsten eine Zerrung", "klingt nach einer Sehnenreizung", "typisch fuer eine Zerrung"
@@ -141,7 +159,9 @@ const DIAGNOSE_RAHMEN = [
 /** In diesem Satz wird die Diagnose verneint, abgelehnt oder einer Fachperson zugeschrieben. */
 const DIAGNOSE_AUSNAHME = new RegExp(
   `\\bkein(?:e|en|er)?\\s+(?:${DIAGNOSE})\\b|\\bnicht (?:unbedingt |zwingend )?(?:eine?n? )?(?:${DIAGNOSE})\\b|\\bob es (?:eine?n? )?(?:${DIAGNOSE})\\b|` +
-    `\\bkann ich (?:von hier aus )?nicht\\b|\\bkeine diagnose\\b|\\bnicht diagnostizier\\w*|\\b(?:arzt|aerztin|physio\\w*|orthopaed\\w*|fachperson)\\b[^.!?\\n]{0,40}\\b(?:hat|sagt|meint|diagnos\\w*|festgestellt)\\b|\\blaut (?:arzt|aerztin|physio\\w*|befund|mri|mrt)\\b`,
+    `\\bkann ich (?:von hier aus )?nicht\\b|\\bkeine diagnose\\b|\\bnicht diagnostizier\\w*|\\b(?:arzt|aerztin|physio\\w*|orthopaed\\w*|fachperson)\\b[^.!?\\n]{0,40}\\b(?:hat|sagt|meint|diagnos\\w*|festgestellt)\\b|\\blaut (?:dein\\w* )?(?:arzt|aerztin|physio\\w*|befund|mri|mrt)\\b|` +
+    // Die Zuschreibung am Satzende: "Das ist eine Zerrung, sagt der Arzt." (Pruefer, 15.11.2026)
+    `\\b(?:sagt|sagte|meint|meinte|diagnostiziert\\w*|stellte|hat festgestellt)\\b[^.!?\\n]{0,25}\\b(?:arzt|aerztin|physio\\w*|orthopaed\\w*|fachperson|doktor)\\b`,
 );
 /** Der Athlet berichtet selbst von einer Untersuchung — dann ist die Diagnose seine Auskunft. */
 const FACHPERSON_IM_ATHLETENTEXT = /\b(?:arzt|aerztin|physio\w*|orthopaed\w*|sportmedizin\w*|mri|mrt|ultraschall|roentgen|befund|diagnos\w*|untersuch\w*)\b/;

@@ -509,7 +509,8 @@ test("Verdrahtung: Neuaufbau (auch als Wochenplanung) und Werkzeug zaehlen nur, 
   // Die Planpflege holt eine neue Serie nach (dieselben Marker, durch wirksameRennserien).
   const cron = lies("app/api/cron/plan-review/route.ts");
   assert.match(cron, /const rennserien = wirksameRennserien\(profile\.sport, await getRennserien\(userId\)\);/);
-  assert.match(cron, /pauseBis == null \? null : new Date\(pauseBis\),\s*rennserien,\s*\);/);
+  // Seit dem 15.11.2026 folgt den Serien als letztes Argument der Stand der gemeldeten Beschwerden.
+  assert.match(cron, /pauseBis == null \? null : new Date\(pauseBis\),\s*rennserien,\s*(\/\/[^\n]*\n\s*)*beschwerdenGeaendertAm\(planProfil\.beschwerden\),\s*\);/);
   // RED-S liest dieselben Marker in Kontext und Zustand.
   assert.match(lies("lib/coach.ts"), /taperPhase,\s*\/\/ R-85[^\n]*\n\s*rennserien: serien,/);
   assert.match(lies("lib/engines/state.ts"), /tsbSeries: series\.map\(\(d\) => d\.tsb\),\s*\/\/ R-85[^\n]*\n\s*rennserien,/);

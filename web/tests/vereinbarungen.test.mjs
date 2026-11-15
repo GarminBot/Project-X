@@ -272,7 +272,7 @@ test("Verdrahtung: der Neuaufbau (auch als Wochenplanung) haengt die Vereinbarun
   // Den Nachtlauf (lib/planRoll.ts), der sie fuer seine Tage eigens anhaengte, gibt es seit dem 12.11.2026 nicht mehr.
   const ohneKommentare = (s) => s.split("\n").filter((l) => !/^\s*(\/\/|\*)/.test(l)).join("\n");
   const plan = ohneKommentare(readFileSync(new URL("../lib/plan.ts", import.meta.url), "utf8"));
-  assert.match(plan, /gelaendeGrenzen \+\s*vereinbarungenAuftrag\(profile\.trainingSkeleton, planDaten, planLevel, \{ ohnePaar: wettkampfDaten\(races\) \}\) \+\s*wochenAuftrag;/, "Neuaufbau: die Vereinbarungen stehen am Kontextende, nur der Wochenvertrag folgt");
+  assert.match(plan, /gelaendeGrenzen \+\s*vereinbarungenAuftrag\(profile\.trainingSkeleton, planDaten, planLevel, \{ ohnePaar: wettkampfDaten\(races\) \}\) \+\s*wochenAuftrag \+\s*beschwerdenAuftrag\(profile\.beschwerden, today\);/, "Neuaufbau: die Vereinbarungen stehen am Kontextende, es folgen nur der Wochenvertrag und der Auftrag der gemeldeten Beschwerden");
   // planDaten sind genau die Tage des Fensters, das geschrieben wird (lib/planFenster.ts).
   assert.match(plan, /const planDaten = fensterTage\(fenster\);/);
   assert.match(plan, /generatePlanFromKnowledge\(\s*context \+ korrektur,\s*fenster,\s*budgetEndetUm \? budgetEndetUm - SCHREIBRESERVE_MS : undefined,/, "Neuaufbau: der zweite Versuch bekommt den Befund und laesst Zeit zum Schreiben");

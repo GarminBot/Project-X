@@ -145,3 +145,55 @@ test("pruefeBeschwerdeBehauptung liest den Stand nur, wenn die Antwort eine Spor
     null,
   );
 });
+
+test("Pruefer 15.11.2026: Verneinung, nachgestellter Vorbehalt und die Uhr sind keine Sportpause; die fehlenden Formen sind es", () => {
+  for (const satz of [
+    "Laufen ist nicht gestrichen, du darfst locker.",
+    "Laufen bleibt nicht gestrichen.",
+    "Ich streiche das Laufen nicht.",
+    "Dann streichen wir das Laufen, wenn es Donnerstag noch zieht.",
+    "Falls es morgen noch zieht, bleibt Laufen gestrichen.",
+    "Beim Laufen ist die Uhr pausiert, wenn du an der Ampel stehst.",
+  ]) {
+    assert.equal(behauptetSportpause(satz, WADE), null, satz);
+  }
+  for (const satz of [
+    "Das Laufen fällt diese Woche aus, die Wade braucht Ruhe.",
+    "Wir lassen das Laufen weg, bis die Wade ruhig ist.",
+    "Ich würde das Laufen pausieren, bis es nicht mehr zieht.",
+  ]) {
+    assert.equal(behauptetSportpause(satz, WADE)?.familie, "lauf", satz);
+  }
+  // Der Fuss gehoert zum Schmerz-Umfeld.
+  assert.equal(behauptetSportpause("Kein Laufen für drei Tage.", "Mein Fuss tut weh.")?.familie, "lauf");
+});
+
+test("Pruefer 15.11.2026: die Zuschreibung am Satzende entlastet, die fehlenden Diagnosen zaehlen", () => {
+  assert.equal(nenntDiagnose("Das ist eine Zerrung, sagt der Arzt."), null);
+  assert.equal(nenntDiagnose("Laut deiner Physio ist es eine Reizung."), null);
+  assert.ok(nenntDiagnose("Klingt nach einer Verhärtung in der Wade."));
+  assert.ok(nenntDiagnose("Wahrscheinlich eine Entzündung der Sehne."));
+  assert.ok(nenntDiagnose("Das war vermutlich ein Krampf."));
+  // "Krampf" und "Entzuendung" ohne Rahmen sind keine Diagnose.
+  assert.equal(nenntDiagnose("Trink genug, damit kein Krampf kommt."), null);
+});
+
+test("Pruefer 15.11.2026: eine gespeicherte Beschwerde deckt \"gemerkt\" — keine Notiz im Gedaechtnis dazu", async () => {
+  const N = await import("../lib/engines/nachfassen.ts");
+  const jetzt = new Date("2026-11-15T19:00:00Z");
+  const stand = {
+    gedaechtnisSeit: async () => 0,
+    offeneNachrichten: async () => [],
+    profil: async () => ({ zone: "Europe/Zurich", morgengruss: null }),
+    einheiten: async () => [],
+  };
+  const zug = (werkzeuge) => ({ athletenText: WADE, werkzeuge, beginn: new Date(jetzt.getTime() - 20_000), jetzt });
+  const satz = "Gemerkt. Laufen pausiert, bis Gehen und Hüpfen schmerzfrei sind.";
+  assert.equal(
+    await N.pruefeSpeicherBehauptung(satz, zug([{ name: "manage_injury", text: "Beschwerde gespeichert: «linke Wade» (b1), PAUSE für lauf." }]), stand),
+    null,
+  );
+  // Abgelehnt: dann ist nichts gespeichert, und "gemerkt" bleibt ein Widerspruch.
+  const w = await N.pruefeSpeicherBehauptung(satz, zug([{ name: "manage_injury", text: "Es fehlt die Einschätzung. NICHT gespeichert." }]), stand);
+  assert.ok(w?.gedaechtnis || w?.abgelehnt);
+});

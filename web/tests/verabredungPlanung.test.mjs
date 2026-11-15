@@ -295,10 +295,11 @@ test("Verdrahtung: jede Planung bekommt die ganze Terminliste, jede Aenderung st
   });
   await t.test("die Planpflege bekommt die Termine", () => {
     // Seit dem 03.11.2026 folgt das Ende der Abo-Pause (lib/aboPause.ts), seit dem
-    // 12.11.2026 als letztes Argument die MX-Rennserien (R-85) — die Termine bleiben an ihrer Stelle.
+    // 12.11.2026 die MX-Rennserien (R-85), seit dem 15.11.2026 als letztes Argument der Stand
+    // der gemeldeten Beschwerden — die Termine bleiben an ihrer Stelle.
     assert.match(
       ohneKommentare(lies("../app/api/cron/plan-review/route.ts")),
-      /einheitenProWoche,\s*sicht\.gemeinsameTermine,\s*pauseBis == null \? null : new Date\(pauseBis\),\s*rennserien,\s*\);/,
+      /einheitenProWoche,\s*sicht\.gemeinsameTermine,\s*pauseBis == null \? null : new Date\(pauseBis\),\s*rennserien,\s*beschwerdenGeaendertAm\(planProfil\.beschwerden\),\s*\);/,
     );
   });
   await t.test("Anlegen, Loeschen und Status stossen beide Plaene an; Clublaeufe den eigenen", () => {

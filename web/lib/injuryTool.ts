@@ -59,7 +59,12 @@ export const INJURY_TOOL: Anthropic.Tool = {
         type: "array",
         items: { type: "string", enum: [...BESCHWERDE_SPORTARTEN] },
         description:
-          "Welche Sportarten die Stelle belastet (bei art schmerz). Laufen zieht Fussball mit. Kraft sperrst du hier nicht: pass die Uebungen an oder setz die Wochenzahl Kraft auf 0 (update_athlete_settings wochenregeln).",
+          "Welche Sportarten die Stelle belastet (bei art schmerz). Laufen zieht Fussball mit. Bei update kommen sie DAZU, weg faellt keine. Kraft sperrst du hier nicht: pass die Uebungen an oder setz die Wochenzahl Kraft auf 0 (update_athlete_settings wochenregeln).",
+      },
+      sportartenFrei: {
+        type: "array",
+        items: { type: "string", enum: [...BESCHWERDE_SPORTARTEN] },
+        description: "Nur bei update: Sportarten, die die Stelle doch NICHT belastet (er hat sie schmerzfrei gemacht). Braucht grund.",
       },
       stufe: {
         type: "string",
@@ -77,7 +82,11 @@ export const INJURY_TOOL: Anthropic.Tool = {
       },
       seit: { type: "string", description: "YYYY-MM-DD, wann es begann (bei report). Ohne Angabe heute." },
       notiz: { type: "string", description: "Ein Satz in seinen Worten: was passiert ist, wobei es schmerzt. Keine Diagnose." },
-      grund: { type: "string", description: "Bei close: warum vorbei ('seit einer Woche schmerzfrei gelaufen'; bei einem Warnzeichen Pflicht: aerztlich abgeklaert — mit welchem Ergebnis, oder eindeutig abgeklungen — seit wann)." },
+      grund: {
+        type: "string",
+        description:
+          "Ein Satz in seinen Worten. Bei close: warum vorbei ('seit einer Woche schmerzfrei gelaufen'). Pflicht bei einem Warnzeichen, das du schliesst oder lockerst (aerztlich abgeklaert — mit welchem Ergebnis, oder seit wann keine Zeichen mehr), und bei sportartenFrei.",
+      },
     },
     required: ["action"],
     additionalProperties: false,
@@ -133,10 +142,12 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
   // Der Plan folgt sofort: erst die Zeilen im Code, dann der Neuaufbau im Hintergrund.
   let ersetzt: string[] = [];
   let fest: { date: string; title: string; grund: string }[] = [];
+  let heuteGemacht: { date: string; title: string }[] = [];
   if (ergebnis.sperreGeaendert) {
     const lauf = await setzeSperreDurch(userId, { heute });
     ersetzt = lauf.ersetzt;
     fest = lauf.fest;
+    heuteGemacht = lauf.heuteGemacht;
     try {
       // Dynamisch: lib/plan.ts erreicht ueber den Neuaufbau die Werkzeug-Kette.
       const { deferPlanRegeneration } = await import("./plan");
@@ -184,6 +195,13 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
           ? `Im Plan sofort ersetzt (${ersetzt.length}): ${ersetzt.join("; ")}. Der Plan wird zusätzlich im Hintergrund neu aufgebaut — bis dahin gelten diese Ersatzeinheiten. Nenn ihm, was jetzt an den nächsten Tagen steht.`
           : "Im Plan war nichts zu ersetzen. Er wird im Hintergrund neu aufgebaut.",
       );
+      // Der heutige Tag: was er schon gemacht hat, ist kein Auftrag mehr — und eine
+      // Ersatzeinheit fuer heute ist keiner, wenn es heute beim Training passiert ist.
+      if (heuteGemacht.length > 0) {
+        teile.push(`Heute bleibt stehen, was er schon gemacht hat (${heuteGemacht.map((h) => `«${h.title}»`).join(", ")}): heute steht nichts mehr an, schlag für heute keine Ersatzeinheit vor.`);
+      } else if (ersetzt.some((t) => t.startsWith(`${tagKurz(heute)} `))) {
+        teile.push("Die erste Ersatzeinheit steht HEUTE im Plan. Ist es heute beim Training passiert oder hat er heute schon trainiert, steht heute nichts mehr an: sag ihm das, statt die Ersatzeinheit für heute anzubieten.");
+      }
     }
   }
   if (fest.length > 0) {

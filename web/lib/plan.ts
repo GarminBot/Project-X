@@ -69,7 +69,7 @@ import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
 import { phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
 import { krankheitAus } from "./krankheit";
 import { beschwerdenAuftrag, normalisiereBeschwerden, sperreAus, sperrVerstoesseImVorschlag, wendeSperreAn } from "./beschwerden";
-import { ersatzFuerAthlet, setzeSperreDurch } from "./beschwerdenAblauf";
+import { setzeSperreDurch, sperrLageFuer } from "./beschwerdenAblauf";
 import {
   hatAusschluss,
   istWeicherVerstoss,
@@ -1275,8 +1275,11 @@ export function planRefreshNeed(
   const hoheDichte = einheitenProWoche != null && einheitenProWoche >= HOHE_DICHTE_EINHEITEN;
   if (adherence && hoursSinceLast >= 20 && !hoheDichte) {
     const wochenStart = shiftIsoDate(today, -6);
+    // Eine Einheit ohne Aufzeichnung ist kein Ausfall: die Uhr hat vielleicht noch
+    // nicht synchronisiert, oder er trainiert ohne Uhr (seit 15.11.2026, ohneAufzeichnung).
+    // Sagt er, dass sie ausgefallen ist, steht das als Urteil an der Zeile.
     const ausgefallen = adherence.filter(
-      (a) => a.date >= wochenStart && a.date < today && (a.outcome === "ausgefallen" || a.outcome === "teilweise"),
+      (a) => a.date >= wochenStart && a.date < today && ((a.outcome === "ausgefallen" && !a.ohneAufzeichnung) || a.outcome === "teilweise"),
     );
     // NUR Ausfaelle, die bei der letzten Neuplanung noch nicht bekannt waren.
     //
@@ -3112,7 +3115,8 @@ export async function wendePlanAn(
       const gesperrt = wendeSperreAn(frei, beschwerdenSperre, {
         heute: today,
         hauptsport: normProfil.sport,
-        ersatz: await ersatzFuerAthlet(userId, normProfil, today),
+        // Womit ersetzt wird, und was heute schon aufgezeichnet ist (die Zeile bleibt dann).
+        ...(await sperrLageFuer(userId, normProfil, today)),
       });
       if (gesperrt.geaendert.length > 0) {
         const nach = new Map(frei.map((w, i) => [w, gesperrt.zeilen[i]]));

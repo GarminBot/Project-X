@@ -10,7 +10,9 @@
 // gemeldeten Schmerz gab es keine Struktur (lib/injuryKriterien.ts ist eine
 // Lastrechnung, lib/krankheit.ts kennt nur Krankheitszeichen).
 //
-// ── WAS HIER GILT (Trainingsgrundlagen 11.2, 11.3 und R-93, R-107) ──────────
+// ── WAS HIER GILT (Trainingsgrundlagen 11.2, 11.3; dazu Schmerz-Monitoring und
+//    Warnzeichen aus dem Trainingsdokument vom 14.11.2026, noch ohne Nummer im
+//    Register) ───────────────────────────────────────────────────────────────
 //   - Schmerz bis 3 von 10 bei Belastung, am Morgen danach nicht schlechter und
 //     der Alltag schmerzfrei: die Sportart bleibt erlaubt ("beobachten").
 //   - Schmerz ueber 3, am Morgen danach schlechter oder schon das Gehen tut weh:
@@ -46,6 +48,18 @@ export const LOCKER_MINDESTENS_TAGE = 7;
 export const TEST_NACH_ABSCHLUSS_TAGE = 7;
 /** "Ueber zwei Wochen ohne Besserung": ab dann die Empfehlung zur Abklaerung. */
 export const ABKLAERUNG_NACH_TAGEN = 14;
+/**
+ * In der ersten Woche «nur locker»: so lang darf eine Einheit der betroffenen Sportart
+ * hoechstens sein. Eine Obergrenze des Codes, keine Zahl aus den Grundlagen: die sagen
+ * "50–70 % des Umfangs von vor der Pause, die erste Einheit kurz" — den Umfang von vor
+ * der Pause kennt diese Datei nicht. 45 Minuten liegen fuer die Einheiten der Konten
+ * (Grundlauf 60–90 Min) in diesem Band; den Rest regelt der Auftrag an die Planung.
+ */
+export const LOCKER_ERSTE_WOCHE_MAX_MIN = 45;
+/** So lang muss eine Begruendung sein, mit der ein Warnzeichen gelockert oder geschlossen wird. */
+const WARNZEICHEN_GRUND_MIN = 15;
+/** Fuer neue Eintraege, die den Plan nie betroffen haben (beobachten): kein Anlass fuer die Planpflege. */
+const NIE = "1970-01-01T00:00:00.000Z";
 /** Nach so vielen Tagen ohne neue Meldung fragt der Coach von sich aus nach. */
 export const NACHFRAGE_NACH_TAGEN = 3;
 const VERLAUF_MAX = 20;
@@ -167,7 +181,11 @@ export function offeneBeschwerden(liste: readonly Beschwerde[]): Beschwerde[] {
   return liste.filter((b) => !b.ende);
 }
 
-/** Der Zeitpunkt der letzten Aenderung, die den Plan betrifft — fuer planRefreshNeed. */
+/**
+ * Der Zeitpunkt der letzten Aenderung, die den Plan betrifft — fuer planRefreshNeed.
+ * `geaendertAm` traegt nur Aenderungen an der Sperre; ein Eintrag, der nie etwas
+ * gesperrt hat ("beobachten"), traegt NIE und zaehlt nicht.
+ */
 export function beschwerdenGeaendertAm(roh: unknown): Date | null {
   let max = 0;
   for (const b of normalisiereBeschwerden(roh)) {
@@ -186,8 +204,13 @@ export type Sperre = {
   familien: Map<SportFamilie, SperrGrund>;
   /** Ein Warnzeichen: in KEINER Sportart eine harte Einheit oder ein Test ("locker"), oder gar kein Training ("pause"). */
   alle: SperrGrund | null;
-  /** Nach einem Abschluss: ein Test in dieser Familie fruehestens ab dem Tag. */
-  testAb: Map<SportFamilie, { ab: string; ort: string }>;
+  /**
+   * Nach einem Abschluss: ein Test in dieser Familie fruehestens ab dem Tag.
+   * `gekoppelt`: die Familie stand nicht in der Beschwerde, sie haengt nur an einer,
+   * die dort stand (Fussball am Laufen). Gesperrt ist sie gleich, genannt wird sie
+   * nicht — "kein Test im Fussball" laese ein Laeufer, der nie Fussball spielt.
+   */
+  testAb: Map<SportFamilie, { ab: string; ort: string; gekoppelt?: boolean }>;
   leer: boolean;
 };
 
@@ -200,15 +223,16 @@ export type Sperre = {
  */
 export function sperreAus(liste: readonly Beschwerde[], heute: string): Sperre {
   const familien = new Map<SportFamilie, SperrGrund>();
-  const testAb = new Map<SportFamilie, { ab: string; ort: string }>();
+  const testAb = new Map<SportFamilie, { ab: string; ort: string; gekoppelt?: boolean }>();
   let alle: SperrGrund | null = null;
   const strenger = (a: SperrGrund | undefined | null, b: SperrGrund) => !a || STRENGE[b.stufe] > STRENGE[a.stufe];
   for (const b of liste) {
     if (b.ende) {
       if (b.testAb && b.testAb > heute) {
+        const eigene = new Set(b.sportarten as SportFamilie[]);
         for (const f of mitGekoppelten(b.sportarten as SportFamilie[])) {
           const alt = testAb.get(f);
-          if (!alt || b.testAb > alt.ab) testAb.set(f, { ab: b.testAb, ort: b.ort });
+          if (!alt || b.testAb > alt.ab) testAb.set(f, { ab: b.testAb, ort: b.ort, ...(eigene.has(f) ? {} : { gekoppelt: true }) });
         }
       }
       continue;
@@ -236,6 +260,8 @@ function mitGekoppelten(familien: readonly SportFamilie[]): SportFamilie[] {
 
 export type SperrZeile = {
   date: string;
+  /** Tagesabschnitt (am, ganztags, pm) — fuer die Reihenfolge innerhalb eines Tages. */
+  slot?: string | null;
   title: string;
   detail?: string | null;
   sessionTyp?: string | null;
@@ -268,9 +294,34 @@ const SCHWIMM_IM_TEXT = /(\bbahnen\b|\bkraul|\bschwimm)/i;
 // Lauf" als Lauf (das Wort steht in der Beschreibung).
 const SCHONEND_IM_TITEL = /(stretch|dehn|mobili|yoga|faszien|blackroll|beweglich|spazier|meditation|atem(?:ü|ue)bung)/i;
 
-/** Eine Einheit ohne Belastung (Dehnen, Beweglichkeit) — eine Sperre fasst sie nie an. */
-export function istSchonendeZeile(z: Pick<SperrZeile, "title">): boolean {
-  return SCHONEND_IM_TITEL.test(z.title);
+/**
+ * Eine Einheit ohne Belastung (Dehnen, Beweglichkeit) — eine Sperre fasst sie nie an.
+ * Nur, wenn der Kopf des Titels daneben keine Sportart nennt und die Zeile nicht hart
+ * ist: "Grundlauf Z2 mit Mobility-Block" und "Long Run + Dehnen" sind Laeufe (der
+ * Pruefer fand am 15.11.2026 fuenf solche Titel, die eine Laufpause unterliefen).
+ */
+export function istSchonendeZeile(z: Pick<SperrZeile, "title"> & { sessionTyp?: string | null }): boolean {
+  if (!SCHONEND_IM_TITEL.test(z.title)) return false;
+  if (z.sessionTyp === "hit" || z.sessionTyp === "schwelle") return false;
+  const andere = familienImText(titelKopf(z.title));
+  andere.delete("kraft");
+  return andere.size === 0;
+}
+
+// Ausweichsportarten mit wenig Stossbelastung. Der Auftrag an die Planung empfiehlt
+// sie selbst ("Rad, Crosstrainer, Schwimmen"); ohne diese Liste lasen sie sich als
+// "keine Sportart", fielen auf die Hauptsportart zurueck und wurden in einer Laufpause
+// durch eine Radfahrt ersetzt (Pruefer, 15.11.2026). Ob die Stelle dabei mitarbeitet,
+// beurteilt der Coach — gesperrt werden sie nur von einem Warnzeichen.
+const AUSWEICH_WORT = /^(crosstrainer\w*|cross|ellipse\w*|ellipsentrainer\w*|elliptical\w*|aquajogg\w*|aqua\w*|wasserjogg\w*|rudern|ruder\w*|rowing|rower|stepper\w*|skierg)$/;
+
+/** Eine Ausweich-Einheit (Crosstrainer, Aquajogging, Rudern …), die keine sperrbare Sportart nennt. */
+function istAusweichZeile(z: Pick<SperrZeile, "title">): boolean {
+  const kopf = titelKopf(z.title);
+  if (!tokens(kopf).some((t) => AUSWEICH_WORT.test(t))) return false;
+  const andere = familienImText(kopf);
+  andere.delete("kraft");
+  return andere.size === 0;
 }
 
 /**
@@ -294,15 +345,23 @@ function tokens(text: string): string[] {
 // Gefunden am Test dieser Datei: "Lockere Ausfahrt" galt bei einem Laeufer als Lauf
 // (Rueckfall auf die Hauptsportart) und waere in einer Laufpause ersetzt worden.
 const ZUSATZ_WOERTER: [SportFamilie, RegExp][] = [
-  ["rad", /^(ausfahrt\w*|longride|spinning|rollentraining|ergometer|peloton|indoorcycling)$/],
+  // "Rennvelo" (Schweiz): lib/sportFamilie.ts kennt nur Woerter, die mit "velo" beginnen.
+  ["rad", /^(ausfahrt\w*|longride|spinning|rollentraining|ergometer|peloton|indoorcycling|\w+velo\w*)$/],
   ["lauf", /^(halbmarathon|marathon|jogging|traben|intervalllauf)$/],
 ];
+
+// Woerter auf "-lauf", die keine Laufeinheit sind. lib/sportFamilie.ts liest jedes
+// Wort, das auf "lauf" endet, als Lauf; "Rad Z2 — Verlauf nach Gefuehl" wurde in
+// einer Laufpause ersetzt und ein "Kreislauf-Training" mit Kraft zur Radfahrt (Pruefer,
+// 15.11.2026). Hier gestrichen statt dort, weil jene Regel ueberall sonst gilt.
+const KEIN_LAUF = /^(ablauf\w*|ablaeuf\w*|abläuf\w*|verlauf\w*|kreislauf\w*|anlauf|zulauf|vorlauf|ruecklauf|rücklauf|umlauf|durchlauf|tagesablauf|wochenablauf)$/;
 
 /** Alle Sportart-Familien, die ein Text nennt — je Wort geprueft wie in lib/sportFamilie.ts. */
 function familienImText(text: string | null | undefined): Set<SportFamilie> {
   const out = new Set<SportFamilie>();
   if (!text) return out;
   for (const t of tokens(text)) {
+    if (KEIN_LAUF.test(t)) continue;
     const f = sportFamilie(t) ?? ZUSATZ_WOERTER.find(([, re]) => re.test(t))?.[0] ?? null;
     if (f && f !== "sonst") out.add(f);
   }
@@ -319,6 +378,12 @@ function familienImText(text: string | null | undefined): Set<SportFamilie> {
  * traegt mehrere Familien.
  */
 export function familienDerZeile(z: SperrZeile, hauptsport?: string | null): { familien: Set<SportFamilie>; sicher: boolean } {
+  // Ein Ersatz, den die Sperre selbst geschrieben hat: «Locker statt «X»» ist weiter X
+  // (nur locker), «Ersatz ohne …» und «Pause — …» sind keine bestimmte Sportart, und
+  // «Locker aufs Rad statt …» ist eine Radfahrt (das liest der Kopf des Titels).
+  const ersatz = ersatzArt(z.title);
+  if (ersatz === "locker") return familienDerZeile({ ...z, title: innererTitel(z.title) }, hauptsport);
+  if (ersatz === "ohne" || ersatz === "pause") return { familien: new Set(), sicher: true };
   // Erst der Kopf des Titels; nennt er keine Sportart, der ganze Titel.
   let ausTitel = familienImText(titelKopf(z.title));
   if (ausTitel.size === 0) ausTitel = familienImText(z.title);
@@ -354,12 +419,46 @@ const istAusdauerTyp = (typ: string | null | undefined): boolean => typ === "z1z
 const ERSATZ_TITEL = /^(Locker aufs Rad statt |Ersatz ohne |Locker statt «|Pause — )/;
 const TEST_IM_TITEL = /\b(feldtest|leistungstest|rampentest|stufentest|laktattest|ftp-?test|css-?test|cooper-?test|maximaltest|zeitfahren|time ?trial|testlauf|test)\b/i;
 
+type ErsatzArt = "rad" | "ohne" | "locker" | "pause";
+
+/**
+ * Welche Art Ersatz eine Zeile ist, die die Sperre selbst geschrieben hat — oder null.
+ *
+ * Bis zum Pruefer vom 15.11.2026 galt jeder solche Titel als "schon ersetzt" und blieb
+ * stehen. Wurde aus «nur locker» wieder eine Pause, standen die «Locker statt «Long
+ * Run»» weiter im Plan: Laeufe in einer Laufpause. Seither liest die Sperre, was der
+ * Ersatz IST, und prueft ihn wie jede andere Zeile.
+ */
+function ersatzArt(title: string): ErsatzArt | null {
+  if (title.startsWith("Locker aufs Rad statt ")) return "rad";
+  if (title.startsWith("Ersatz ohne ")) return "ohne";
+  if (title.startsWith("Locker statt «")) return "locker";
+  if (title.startsWith("Pause — ")) return "pause";
+  return null;
+}
+
+/** Der Titel der ersetzten Einheit in «Locker statt «…»». */
+function innererTitel(title: string): string {
+  const m = /^Locker statt «(.*)»$/.exec(title.trim());
+  return m ? m[1] : title;
+}
+
 /** Ein Leistungstest — am Titel erkannt, nie am Text ("nach dem Test locker" steht in vielen Beschreibungen). */
 export function istTestZeile(z: Pick<SperrZeile, "title">): boolean {
   return TEST_IM_TITEL.test(z.title) && !ERSATZ_TITEL.test(z.title);
 }
 
-const istHart = (z: SperrZeile): boolean => z.sessionTyp === "schwelle" || z.sessionTyp === "hit" || istTestZeile(z);
+// Intensitaet im Titel einer sonst lockeren Zeile: in «nur locker» und bei einem
+// Warnzeichen ist auch sie gesperrt ("Long Run Z2 — Antritte am Ende", "Lauf mit
+// Steigerungen", als z1z2 getippt; Pruefer, 15.11.2026). Nur im Kopf des Titels —
+// "Tag vor dem Tempolauf" ist eine lockere Einheit.
+// "Tempo" nur als Teil eines Einheitennamens: "Dauerlauf im ruhigen Tempo" ist locker.
+const INTENSITAET_IM_TITEL =
+  /(antritt|fahrtspiel|fartlek|\bstrides?\b|steigerung|sprint|intervall|\btempo[-\s]?(?:dauer|lauf|l(?:ä|ae)uf|wechsel|block|bl(?:ö|oe)ck|run)|schwelle|vo2|bergl(?:ä|ae)uf|hill ?repeat|wettkampftempo|race ?pace|\bz[345]\b|zone ?[345])/i;
+
+/** Hart: Schwelle, HIT, ein Test, oder Intensitaet im Kopf des Titels. Ein Ersatz der Sperre ist nie hart. */
+const istHart = (z: SperrZeile): boolean =>
+  !ersatzArt(z.title) && (z.sessionTyp === "schwelle" || z.sessionTyp === "hit" || istTestZeile(z) || INTENSITAET_IM_TITEL.test(titelKopf(z.title)));
 
 // ── Die Sperre anwenden ──────────────────────────────────────────────────────
 
@@ -386,6 +485,8 @@ export type SperrErgebnis<T> = {
   geaendert: SperrAenderung<T>[];
   /** Feste Termine und Wettkampftage, die in die Sperre fallen — der Code fasst sie nicht an. */
   fest: { date: string; title: string; grund: string }[];
+  /** Heutige Zeilen, die stehen bleiben, weil die Einheit heute schon aufgezeichnet ist. */
+  heuteGemacht: { date: string; title: string }[];
 };
 
 export type SperrOptionen = {
@@ -396,12 +497,35 @@ export type SperrOptionen = {
    * (Sportart im Profil oder eine Fahrt in den letzten Wochen), sonst "offen".
    */
   ersatz?: "rad" | "offen";
+  /**
+   * Die Sportart-Familien, in denen HEUTE schon eine Einheit aufgezeichnet ist. Eine
+   * heutige Zeile dieser Familie bleibt stehen: sie ist die Einheit, die er gemacht hat
+   * (oft die, bei der es passiert ist). In der Probe mit dem echten Modell stand sonst
+   * am Abend der Meldung «Locker aufs Rad» im heutigen Tag, und der Coach bot die
+   * Ausfahrt noch fuer denselben Abend an.
+   */
+  heuteGemacht?: ReadonlyMap<SportFamilie, number>;
 };
 
+/** Ein Titel fuer «…» in Texten: hoechstens 60 Zeichen, gekuerzt an einer Wortgrenze. */
 const kurzTitel = (t: string): string => {
   const s = t.replace(/\s+/g, " ").trim();
-  return s.length > 60 ? `${s.slice(0, 57)}…` : s;
+  if (s.length <= 60) return s;
+  const schnitt = s.slice(0, 58);
+  const leer = schnitt.lastIndexOf(" ");
+  return `${(leer > 30 ? schnitt.slice(0, leer) : schnitt).replace(/[\s—–,;:(-]+$/, "")}…`;
 };
+
+/** In «nur locker», erste Woche: ist diese Einheit der Sportart laenger als erlaubt? */
+function zuLangFuerLocker(z: SperrZeile, g: SperrGrund): boolean {
+  return (
+    g.art === "schmerz" &&
+    g.stufe === "locker" &&
+    z.date < shift(g.stufeSeit, LOCKER_MINDESTENS_TAGE) &&
+    z.durationMin != null &&
+    z.durationMin > LOCKER_ERSTE_WOCHE_MAX_MIN
+  );
+}
 
 /** Ist diese Zeile von einer Sperre betroffen — und von welcher? */
 function sperrGrundFuer(z: SperrZeile, sperre: Sperre, opts: SperrOptionen): { grund: SperrGrund; familie: SportFamilie | null } | null {
@@ -414,6 +538,10 @@ function sperrGrundFuer(z: SperrZeile, sperre: Sperre, opts: SperrOptionen): { g
     if (istHart(z)) return { grund: sperre.alle, familie: null };
   }
   if (sperre.familien.size === 0) return null;
+  // Ein Ersatz ohne bestimmte Sportart und eine Ausweich-Einheit (Crosstrainer,
+  // Aquajogging, Rudern) sperrt nur ein Warnzeichen — oben.
+  const ersatz = ersatzArt(z.title);
+  if (ersatz === "ohne" || ersatz === "pause" || istAusweichZeile(z)) return null;
   const { familien } = familienDerZeile(z, opts.hauptsport);
   let treffer: { grund: SperrGrund; familie: SportFamilie } | null = null;
   for (const f of familien) {
@@ -431,22 +559,33 @@ function sperrGrundFuer(z: SperrZeile, sperre: Sperre, opts: SperrOptionen): { g
   }
   if (!treffer) return null;
   if (treffer.grund.stufe === "pause") return treffer;
-  // "locker": nur harte Einheiten und Tests weichen.
-  return istHart(z) ? treffer : null;
+  // "locker": harte Einheiten und Tests weichen, und in der ersten Woche zu lange.
+  return istHart(z) || zuLangFuerLocker(z, treffer.grund) ? treffer : null;
+}
+
+/** "Rad, Crosstrainer oder Schwimmen" — ohne, was selbst gesperrt ist. */
+function ausweichBeispiele(sperre: Sperre): string {
+  const b = [...(sperre.familien.has("rad") ? [] : ["Rad"]), "Crosstrainer", ...(sperre.familien.has("schwimmen") ? [] : ["Schwimmen"])];
+  return b.length === 1 ? b[0] : `${b.slice(0, -1).join(", ")} oder ${b[b.length - 1]}`;
 }
 
 function ersatzFuer(z: SperrZeile, g: SperrGrund, familie: SportFamilie | null, opts: SperrOptionen, sperre: Sperre): SperrErsatz {
-  const dauer = z.durationMin != null && z.durationMin > 0 ? z.durationMin : null;
-  const dauerText = dauer != null ? `${dauer} Min` : "Die geplante Zeit";
-  const alt = kurzTitel(z.title);
+  const dauerGeplant = z.durationMin != null && z.durationMin > 0 ? z.durationMin : null;
+  // Wird ein Ersatz noch einmal ersetzt (die Beschwerde wurde strenger), nennt der
+  // Text den Ersatz nicht ineinander verschachtelt ("statt «Locker statt «…»»"):
+  // die Einheit dahinter heisst dann schlicht "die geplante Einheit".
+  const war = ersatzArt(z.title);
+  const alt = war === "locker" ? kurzTitel(innererTitel(z.title)) : war ? null : kurzTitel(z.title);
+  const stattAlt = alt ? ` statt «${alt}»` : "";
   const stelle = g.ort;
 
   if (g.art === "warnzeichen") {
+    const dauerText = dauerGeplant != null ? `${dauerGeplant} Min` : "Die geplante Zeit";
     if (g.stufe === "pause") {
       return {
         title: `Pause — ${stelle}`,
         detail:
-          `Kein Training, bis «${stelle}» ärztlich abgeklärt oder eindeutig abgeklungen ist. Ersetzt «${alt}». ` +
+          `Kein Training, bis «${stelle}» ärztlich abgeklärt oder eindeutig abgeklungen ist.${alt ? ` Ersetzt «${alt}».` : ""} ` +
           `Sag mir, sobald du mehr weisst — dann stelle ich den Plan wieder um.`,
         sessionTyp: "ruhe",
         durationMin: 0,
@@ -456,12 +595,12 @@ function ersatzFuer(z: SperrZeile, g: SperrGrund, familie: SportFamilie | null, 
       };
     }
     return {
-      title: `Locker statt «${alt}»`,
+      title: `Locker statt «${alt ?? "harte Einheit"}»`,
       detail:
         `${dauerText} locker im Grundlagenbereich, ohne harte Abschnitte. Die harte Einheit wartet, bis «${stelle}» ärztlich abgeklärt ` +
         `oder eindeutig abgeklungen ist. Kommt es unterwegs wieder, hör sofort auf.`,
       sessionTyp: "z1z2",
-      durationMin: dauer,
+      durationMin: dauerGeplant,
       arbeitMin: null,
       watchSport: z.watchSport ?? null,
       watchEligible: false,
@@ -471,11 +610,16 @@ function ersatzFuer(z: SperrZeile, g: SperrGrund, familie: SportFamilie | null, 
   const sport = familie ? SPORT_NAME[familie] : "Training";
   if (g.stufe === "locker") {
     const ab = shift(g.stufeSeit, LOCKER_MINDESTENS_TAGE);
+    // In der ersten Woche hoechstens LOCKER_ERSTE_WOCHE_MAX_MIN.
+    const ersteWoche = z.date < ab;
+    const dauer = dauerGeplant != null && ersteWoche ? Math.min(dauerGeplant, LOCKER_ERSTE_WOCHE_MAX_MIN) : dauerGeplant;
+    const dauerText = dauer != null ? `${dauer} Min` : "Die geplante Zeit";
     return {
-      title: `Locker statt «${alt}»`,
+      title: `Locker statt «${alt ?? "geplante Einheit"}»`,
       detail:
-        `${dauerText} locker im Grundlagenbereich. Nach der Pause wegen «${stelle}» kommt zuerst nur Grundlage: ` +
-        `harte Einheiten und Tests frühestens ab ${tagKurz(ab)}, wenn es bis dahin schmerzfrei bleibt. Meldet sich die Stelle, hör auf und sag es mir.`,
+        `${dauerText} locker im Grundlagenbereich, ohne Antritte und ohne Steigerungen. Nach der Pause wegen «${stelle}» kommt zuerst nur Grundlage` +
+        (ersteWoche ? ` und in der ersten Woche keine Einheit über ${LOCKER_ERSTE_WOCHE_MAX_MIN} Minuten` : "") +
+        `: harte Einheiten und Tests frühestens ab ${tagKurz(ab)}, wenn es bis dahin schmerzfrei bleibt. Meldet sich die Stelle, hör auf und sag es mir.`,
       sessionTyp: "z1z2",
       durationMin: dauer,
       arbeitMin: null,
@@ -486,12 +630,14 @@ function ersatzFuer(z: SperrZeile, g: SperrGrund, familie: SportFamilie | null, 
 
   // Pause: Ersatz mit weniger Stossbelastung, gleiche Dauer, locker (15.4). Rad nur,
   // wenn Rad nicht selbst gesperrt ist und der Athlet eines hat.
+  const dauerText = dauerGeplant != null ? `${dauerGeplant} Min` : "Die geplante Zeit";
+  const dauer = dauerGeplant;
   const radFrei = !sperre.familien.has("rad") && familie !== "rad";
   if (radFrei && opts.ersatz === "rad") {
     return {
       title: `Locker aufs Rad statt ${sport} — ${stelle}`,
       detail:
-        `${dauerText} locker auf dem Rad statt «${alt}»: ${sport} pausiert wegen «${stelle}». Gleichmässig im Grundlagenbereich, ` +
+        `${dauerText} locker auf dem Rad${stattAlt}: ${sport} pausiert wegen «${stelle}». Gleichmässig im Grundlagenbereich, ` +
         `ohne Antritte und ohne Wiegetritt. Spürst du die Stelle dabei, hör auf und sag es mir.`,
       sessionTyp: "z1z2",
       durationMin: dauer,
@@ -503,7 +649,7 @@ function ersatzFuer(z: SperrZeile, g: SperrGrund, familie: SportFamilie | null, 
   return {
     title: `Ersatz ohne ${sport} — ${stelle}`,
     detail:
-      `${dauerText} locker mit etwas, das die Stelle nicht belastet (zum Beispiel Rad, Crosstrainer oder Schwimmen — was du hast) statt «${alt}»: ` +
+      `${dauerText} locker mit etwas, das die Stelle nicht belastet (zum Beispiel ${ausweichBeispiele(sperre)} — was du hast)${stattAlt}: ` +
       `${sport} pausiert wegen «${stelle}». Geht davon nichts schmerzfrei, ist heute frei. Sag mir, was du gemacht hast.`,
     sessionTyp: "z1z2",
     durationMin: dauer,
@@ -513,22 +659,53 @@ function ersatzFuer(z: SperrZeile, g: SperrGrund, familie: SportFamilie | null, 
   };
 }
 
-/** Der Code hat diese Zeile schon ersetzt — sie wird nicht noch einmal angefasst. */
-const istSchonErsatz = (z: SperrZeile): boolean => ERSATZ_TITEL.test(z.title);
+const SLOT_RANG: Record<string, number> = { am: 0, ganztags: 1, pm: 2 };
+
+/**
+ * Welche heutigen Zeilen die schon aufgezeichneten Einheiten sind: je Sportart so
+ * viele, wie heute aufgezeichnet sind, in der Reihenfolge des Tages (am, ganztags, pm).
+ * Ein Doppeltag mit einem gemachten Morgenlauf behaelt so nur den Morgen; der Abendlauf
+ * ist weiter ein Auftrag und weicht (Pruefer, 15.11.2026).
+ */
+function heuteGemachteZeilen(zeilen: readonly SperrZeile[], opts: SperrOptionen): Set<number> {
+  const idx = new Set<number>();
+  if (!opts.heuteGemacht || opts.heuteGemacht.size === 0) return idx;
+  const rest = new Map(opts.heuteGemacht);
+  const heutige = zeilen
+    .map((z, i) => ({ z, i }))
+    .filter(({ z }) => z.date === opts.heute && !z.outcome && z.sessionTyp !== "ruhe")
+    .sort((a, b) => (SLOT_RANG[a.z.slot ?? "ganztags"] ?? 1) - (SLOT_RANG[b.z.slot ?? "ganztags"] ?? 1));
+  for (const { z, i } of heutige) {
+    for (const f of familienDerZeile(z, opts.hauptsport).familien) {
+      const n = rest.get(f) ?? 0;
+      if (n > 0) {
+        rest.set(f, n - 1);
+        idx.add(i);
+        break;
+      }
+    }
+  }
+  return idx;
+}
 
 /**
  * Die Sperre auf eine Zeilenliste anwenden. Rein: der Aufrufer schreibt.
  *
  * Nicht angefasst werden: vergangene Tage, Zeilen mit Ergebnis (erledigt,
- * ausgefallen), Ruhetage, und feste Termine oder Wettkampftage — die meldet `fest`,
- * denn einen Vereinstermin oder ein Rennen sagt der Athlet ab, nicht der Code.
+ * ausgefallen), Ruhetage, heute schon Gemachtes, und feste Termine oder
+ * Wettkampftage — die meldet `fest`, denn einen Vereinstermin oder ein Rennen sagt
+ * der Athlet ab, nicht der Code. Ein Ersatz, den die Sperre selbst geschrieben hat,
+ * wird wie jede Zeile geprueft (familienDerZeile liest, was er ist): passt er zur
+ * Sperre, bleibt er; wurde sie strenger, weicht auch er.
  */
 export function wendeSperreAn<T extends SperrZeile>(zeilen: readonly T[], sperre: Sperre, opts: SperrOptionen): SperrErgebnis<T> {
-  if (sperre.leer) return { zeilen: [...zeilen], geaendert: [], fest: [] };
+  if (sperre.leer) return { zeilen: [...zeilen], geaendert: [], fest: [], heuteGemacht: [] };
   const out: T[] = [];
   const geaendert: SperrAenderung<T>[] = [];
   const fest: SperrErgebnis<T>["fest"] = [];
-  for (const z of zeilen) {
+  const heuteGemacht: SperrErgebnis<T>["heuteGemacht"] = [];
+  const gemacht = heuteGemachteZeilen(zeilen, opts);
+  for (const [i, z] of zeilen.entries()) {
     if (z.date < opts.heute || z.outcome) {
       out.push(z);
       continue;
@@ -540,6 +717,12 @@ export function wendeSperreAn<T extends SperrZeile>(zeilen: readonly T[], sperre
       out.push(z);
       continue;
     }
+    // Heute schon gemacht: die Zeile ist das, was er getan hat, kein Auftrag mehr.
+    if (gemacht.has(i)) {
+      heuteGemacht.push({ date: z.date, title: z.title });
+      out.push(z);
+      continue;
+    }
     if (z.sessionTyp === "fix" || z.sessionTyp === "wettkampf") {
       const g = treffer?.grund;
       fest.push({
@@ -547,10 +730,6 @@ export function wendeSperreAn<T extends SperrZeile>(zeilen: readonly T[], sperre
         title: z.title,
         grund: g ? `${g.stufe === "pause" ? "Pause" : "nur locker"} wegen «${g.ort}»` : `Test erst ab ${tagKurz(testZuFrueh!.ab)}`,
       });
-      out.push(z);
-      continue;
-    }
-    if (istSchonErsatz(z) && !istHart(z)) {
       out.push(z);
       continue;
     }
@@ -575,7 +754,7 @@ export function wendeSperreAn<T extends SperrZeile>(zeilen: readonly T[], sperre
     out.push(neu);
     geaendert.push({ zeile: z, ersatz, text: `${tagKurz(z.date)} «${kurzTitel(z.title)}» → ${ersatz.title}` });
   }
-  return { zeilen: out, geaendert, fest };
+  return { zeilen: out, geaendert, fest, heuteGemacht };
 }
 
 function testSperreFuer(z: SperrZeile, sperre: Sperre, opts: SperrOptionen): { ab: string; ort: string } | null {
@@ -595,7 +774,6 @@ function testSperreFuer(z: SperrZeile, sperre: Sperre, opts: SperrOptionen): { a
  */
 export function sperrVerstoss(z: SperrZeile, sperre: Sperre, opts: SperrOptionen): string | null {
   if (sperre.leer || z.date < opts.heute || z.sessionTyp === "ruhe" || z.sessionTyp === "fix" || z.sessionTyp === "wettkampf") return null;
-  if (istSchonErsatz(z) && !istHart(z)) return null;
   const treffer = sperrGrundFuer(z, sperre, opts);
   if (treffer) {
     const g = treffer.grund;
@@ -605,9 +783,11 @@ export function sperrVerstoss(z: SperrZeile, sperre: Sperre, opts: SperrOptionen
         ? `«${z.title}» am ${z.date}: wegen «${g.ort}» ist gerade gar kein Training eingetragen (Beschwerde ${g.id}).`
         : `«${z.title}» am ${z.date}: wegen «${g.ort}» ist bis zur Abklärung keine harte Einheit und kein Test erlaubt (Beschwerde ${g.id}).`;
     }
-    return g.stufe === "pause"
-      ? `«${z.title}» am ${z.date}: ${sport} pausiert wegen «${g.ort}» (Beschwerde ${g.id}, seit ${g.seit}) — auch locker nicht.`
-      : `«${z.title}» am ${z.date}: ${sport} ist wegen «${g.ort}» nur locker erlaubt (Beschwerde ${g.id}) — harte Einheiten und Tests frühestens ab ${shift(g.stufeSeit, LOCKER_MINDESTENS_TAGE)}.`;
+    if (g.stufe === "pause") return `«${z.title}» am ${z.date}: ${sport} pausiert wegen «${g.ort}» (Beschwerde ${g.id}, seit ${g.seit}) — auch locker nicht.`;
+    if (!istHart(z) && zuLangFuerLocker(z, g)) {
+      return `«${z.title}» am ${z.date}: ${sport} ist wegen «${g.ort}» nur locker erlaubt, in der ersten Woche (bis ${shift(g.stufeSeit, LOCKER_MINDESTENS_TAGE - 1)}) höchstens ${LOCKER_ERSTE_WOCHE_MAX_MIN} Minuten je Einheit (Beschwerde ${g.id}).`;
+    }
+    return `«${z.title}» am ${z.date}: ${sport} ist wegen «${g.ort}» nur locker erlaubt (Beschwerde ${g.id}) — keine harten Einheiten, Antritte, Steigerungen oder Tests vor dem ${shift(g.stufeSeit, LOCKER_MINDESTENS_TAGE)}.`;
   }
   if (istTestZeile(z)) {
     const t = testSperreFuer(z, sperre, opts);
@@ -624,6 +804,8 @@ export type BeschwerdeEingabe = {
   art?: string;
   ort?: string;
   sportarten?: unknown;
+  /** Bei update: Sportarten, die die Stelle doch nicht belastet — nur mit `grund`. */
+  sportartenFrei?: unknown;
   stufe?: string;
   schmerzBelastung?: number;
   morgenDanach?: string;
@@ -633,6 +815,42 @@ export type BeschwerdeEingabe = {
   notiz?: string;
   grund?: string;
 };
+
+/**
+ * Was das Modell schickt, in die erwarteten Typen: Zahlen und Wahrheitswerte kommen bei
+ * manchen Anbietern als Text ("8", "true"), obwohl das Schema sie als Zahl verlangt.
+ * Vorher fiel "8" einfach weg, und eine Meldung mit Schmerz 8 galt als ohne Angabe.
+ */
+function bereinigeEingabe(roh: BeschwerdeEingabe): BeschwerdeEingabe {
+  const e: BeschwerdeEingabe = { ...roh };
+  const zahl = e.schmerzBelastung as unknown;
+  if (typeof zahl === "string" && zahl.trim() !== "") {
+    const n = Number(zahl.replace(",", ".").replace(/\s*\/\s*10\s*$/, ""));
+    e.schmerzBelastung = Number.isFinite(n) ? n : (NaN as number);
+  }
+  const wahr = (w: unknown): boolean | undefined => {
+    if (typeof w === "boolean") return w;
+    if (typeof w !== "string") return undefined;
+    const s = w.trim().toLowerCase();
+    if (s === "true" || s === "ja") return true;
+    if (s === "false" || s === "nein") return false;
+    return undefined;
+  };
+  if (e.alltagSchmerzfrei != null) e.alltagSchmerzfrei = wahr(e.alltagSchmerzfrei);
+  if (e.belastungstestSchmerzfrei != null) e.belastungstestSchmerzfrei = wahr(e.belastungstestSchmerzfrei);
+  // Eine Liste kommt auch als JSON-Text ('["lauf"]').
+  for (const feld of ["sportarten", "sportartenFrei"] as const) {
+    const v = e[feld];
+    if (typeof v === "string" && v.trim().startsWith("[")) {
+      try {
+        e[feld] = JSON.parse(v);
+      } catch {
+        /* bleibt Text — sportartenAus liest ihn kommagetrennt */
+      }
+    }
+  }
+  return e;
+}
 
 export type MeldeErgebnis =
   | {
@@ -684,21 +902,46 @@ function sportartenAus(roh: unknown): { ok: SportFamilie[]; abgelehnt: string[] 
   return { ok, abgelehnt };
 }
 
+// Woerter, die keinen Ort unterscheiden ("linke Wade" und "Wade" sind dieselbe Stelle).
+const ORT_FUELLWORT = /^(links|rechts|linke|linker|linkes|rechte|rechter|rechtes|li|re|der|die|das|am|im|an|in|beim|bei|und|oben|unten|aussen|innen|vorne|hinten|leicht|etwas)$/;
+
+/** Die Wortstaemme eines Orts (die ersten vier Buchstaben jedes Worts, das ihn bezeichnet). */
+function ortStaemme(ort: string): Set<string> {
+  return new Set(
+    falte(ort)
+      .split(" ")
+      .filter((w) => w.length >= 3 && !ORT_FUELLWORT.test(w))
+      .map((w) => w.slice(0, 4)),
+  );
+}
+
+/** Meinen zwei Ortsangaben dieselbe Stelle? "Wade" und "linke Wadenmuskulatur" ja, "Knie" und "Wade" nein. */
+function gleicherOrt(a: string, b: string): boolean {
+  const fa = falte(a);
+  const fb = falte(b);
+  if (!fa || !fb) return false;
+  if (fa === fb || fa.includes(fb) || fb.includes(fa)) return true;
+  const sb = ortStaemme(b);
+  return [...ortStaemme(a)].some((s) => sb.has(s));
+}
+
 /**
  * Welche offene Beschwerde ist gemeint? Erst die Kennung, dann der Ort. Nennt eine
  * NEUE Meldung einen Ort, den keine offene traegt, ist sie neu (null) — auch wenn
- * schon andere offen sind. Ein Nachtrag oder Abschluss ohne Treffer ist bei mehreren
- * offenen mehrdeutig; bei genau einer ist sie gemeint.
+ * schon andere offen sind. Ein Nachtrag oder Abschluss, der einen Ort nennt, den
+ * keine offene traegt, ist "ortFremd": vorher nahm er still die einzige offene, und
+ * ein Nachtrag zum Knie stellte die Wade auf «locker» (Pruefer, 15.11.2026). Ohne Ort
+ * und ohne Kennung ist bei genau einer offenen sie gemeint.
  */
-function findeEintrag(liste: Beschwerde[], e: BeschwerdeEingabe, neuMoeglich: boolean): Beschwerde | null | "mehrdeutig" {
+function findeEintrag(liste: Beschwerde[], e: BeschwerdeEingabe, neuMoeglich: boolean): Beschwerde | null | "mehrdeutig" | "ortFremd" {
   const offen = offeneBeschwerden(liste);
   if (e.id) return offen.find((b) => b.id === e.id) ?? null;
-  if (e.ort) {
-    const o = falte(e.ort);
-    const treffer = o ? offen.filter((b) => falte(b.ort) === o || falte(b.ort).includes(o) || o.includes(falte(b.ort))) : [];
+  if (typeof e.ort === "string" && e.ort.trim()) {
+    const treffer = offen.filter((b) => gleicherOrt(e.ort!, b.ort));
     if (treffer.length === 1) return treffer[0];
     if (treffer.length > 1) return "mehrdeutig";
     if (neuMoeglich) return null;
+    return offen.length > 0 ? "ortFremd" : null;
   }
   if (offen.length === 1) return offen[0];
   return offen.length > 1 ? "mehrdeutig" : null;
@@ -736,15 +979,16 @@ function kuerze(liste: Beschwerde[]): Beschwerde[] {
  */
 export function wendeMeldungAn(
   roh: unknown,
-  e: BeschwerdeEingabe,
+  eingabe: BeschwerdeEingabe,
   heute: string,
   jetzt: Date = new Date(),
   zufall: () => number = Math.random,
 ): MeldeErgebnis {
   const liste = normalisiereBeschwerden(roh);
+  const e = bereinigeEingabe(eingabe ?? {});
   const action = e.action === "close" ? "close" : e.action === "update" ? "update" : "report";
   if (typeof e.schmerzBelastung === "number" && (e.schmerzBelastung < 0 || e.schmerzBelastung > 10 || !Number.isFinite(e.schmerzBelastung))) {
-    return { ok: false, grund: "schmerzBelastung muss zwischen 0 und 10 liegen — NICHT gespeichert." };
+    return { ok: false, grund: "schmerzBelastung muss eine Zahl zwischen 0 und 10 sein — NICHT gespeichert." };
   }
   if (e.stufe != null && e.stufe !== "" && !istStufe(e.stufe)) {
     return { ok: false, grund: `Unbekannte stufe "${e.stufe}" (erlaubt: pause, locker, beobachten) — NICHT gespeichert.` };
@@ -759,6 +1003,15 @@ export function wendeMeldungAn(
       grund: `Mehrere offene Beschwerden — nenn die id: ${offeneBeschwerden(liste)
         .map((b) => `${b.id} (${b.ort})`)
         .join(", ")}. NICHT gespeichert.`,
+    };
+  }
+  if (ziel === "ortFremd") {
+    return {
+      ok: false,
+      grund:
+        `Keine offene Beschwerde «${String(e.ort).trim()}». Offen ist: ${offeneBeschwerden(liste)
+          .map((b) => `${b.id} (${b.ort})`)
+          .join(", ")}. Meinst du diese, nenn ihre id. Ist es eine andere Stelle: action 'report'. NICHT gespeichert.`,
     };
   }
 
@@ -822,7 +1075,8 @@ export function wendeMeldungAn(
       seit,
       stufeSeit: heute,
       verlauf: [meldungAus(e, heute, stufe)],
-      geaendertAm: stempel,
+      // "beobachten" sperrt nichts: kein Anlass fuer die Planpflege (beschwerdenGeaendertAm).
+      geaendertAm: stufe !== "beobachten" ? stempel : NIE,
     };
     return { ok: true, liste: kuerze([...liste, eintrag]), eintrag, vorher: null, sperreGeaendert: stufe !== "beobachten", abgeschlossen: false };
   }
@@ -836,8 +1090,12 @@ export function wendeMeldungAn(
   if (action === "close") {
     const grund = typeof e.grund === "string" ? e.grund.replace(/\s+/g, " ").trim().slice(0, 160) : "";
     if (vorher.art === "warnzeichen") {
-      if (grund.length < 5) {
-        return { ok: false, grund: "Ein Warnzeichen schliesst du nur mit `grund`: ärztlich abgeklärt (was kam heraus?) oder eindeutig abgeklungen (seit wann?). NICHT gespeichert." };
+      if (grund.length < WARNZEICHEN_GRUND_MIN) {
+        return {
+          ok: false,
+          grund:
+            "Ein Warnzeichen schliesst du nur mit `grund` in einem Satz: ärztlich abgeklärt (bei wem, was kam heraus?) oder eindeutig abgeklungen (seit wann, auch unter Belastung?). NICHT gespeichert.",
+        };
       }
     } else {
       if (vorher.stufe === "pause") {
@@ -863,7 +1121,8 @@ export function wendeMeldungAn(
       ende: heute,
       endeGrund: grund || "schmerzfrei",
       verlauf: [...vorher.verlauf, meldungAus(e, heute, "frei")].slice(-VERLAUF_MAX),
-      geaendertAm: stempel,
+      // Endet eine Beobachtung, aendert sich am Plan nichts.
+      geaendertAm: vorher.stufe !== "beobachten" ? stempel : vorher.geaendertAm,
       // Nach «nur locker»: ein Test erst, wenn eine Woche mit Intensitaet gut ging.
       ...(vorher.art === "schmerz" && vorher.stufe === "locker" ? { testAb: shift(heute, TEST_NACH_ABSCHLUSS_TAGE) } : {}),
     };
@@ -883,6 +1142,16 @@ export function wendeMeldungAn(
   if (vorher.art === "warnzeichen") {
     if (gewuenscht === "beobachten") {
       return { ok: false, grund: "Ein Warnzeichen wird nicht nur beobachtet. Ist es abgeklärt oder eindeutig abgeklungen: action 'close' mit grund. NICHT gespeichert." };
+    }
+    // Lockern (kein Training → nur keine harte Einheit) nur mit einem Grund: bei Atemnot
+    // oder Brustschmerz reicht ein Modell, das "geht schon wieder" liest, nicht.
+    const grund = typeof e.grund === "string" ? e.grund.replace(/\s+/g, " ").trim() : "";
+    if (gewuenscht && STRENGE[gewuenscht] < STRENGE[vorher.stufe] && grund.length < WARNZEICHEN_GRUND_MIN) {
+      return {
+        ok: false,
+        grund:
+          "Ein Warnzeichen lockerst du nur mit `grund` in einem Satz: was sich geändert hat (ärztlich abgeklärt — mit welchem Ergebnis, oder seit wann keine Zeichen mehr, auch in Ruhe). NICHT gespeichert.",
+      };
     }
     if (gewuenscht) stufe = gewuenscht;
   } else if (ausAngaben === "pause" || gewuenscht === "pause") {
@@ -910,17 +1179,34 @@ export function wendeMeldungAn(
     stufe = gewuenscht;
   }
 
-  let sportarten = vorher.sportarten as SportFamilie[];
+  // Genannte Sportarten kommen DAZU. Bis zum Pruefer vom 15.11.2026 ersetzten sie die
+  // Liste: "jetzt tut es auch beim Radfahren weh" mit nur ["rad"] hob die Laufpause auf.
+  // Weg faellt eine Sportart nur ausdruecklich (sportartenFrei) und mit Grund.
+  let sportarten = [...(vorher.sportarten as SportFamilie[])];
   if (e.sportarten != null && vorher.art === "schmerz") {
     const s = sportartenAus(e.sportarten);
     if (s.abgelehnt.length > 0) return { ok: false, grund: `Unbekannte Sportart(en): ${s.abgelehnt.join(", ")}. NICHT gespeichert.` };
-    if (s.ok.length > 0) sportarten = s.ok;
+    for (const f of s.ok) if (!sportarten.includes(f)) sportarten.push(f);
+  }
+  if (e.sportartenFrei != null && vorher.art === "schmerz") {
+    const s = sportartenAus(e.sportartenFrei);
+    if (s.abgelehnt.length > 0) return { ok: false, grund: `Unbekannte Sportart(en) in sportartenFrei: ${s.abgelehnt.join(", ")}. NICHT gespeichert.` };
+    const grund = typeof e.grund === "string" ? e.grund.replace(/\s+/g, " ").trim() : "";
+    if (s.ok.length > 0 && grund.length < 10) {
+      return {
+        ok: false,
+        grund: "Eine Sportart nimmst du nur mit `grund` aus der Sperre: woran er merkt, dass sie die Stelle nicht belastet (zum Beispiel «zweimal schmerzfrei gefahren»). NICHT gespeichert.",
+      };
+    }
+    sportarten = sportarten.filter((f) => !s.ok.includes(f));
   }
   if (vorher.art === "schmerz" && stufe !== "beobachten" && sportarten.length === 0) {
     return { ok: false, grund: `Für «${stufe}» fehlt \`sportarten\`: welche Sportarten die Stelle belastet (${BESCHWERDE_SPORTARTEN.join(", ")}). NICHT gespeichert.` };
   }
 
-  const sperreGeaendert = stufe !== vorher.stufe || [...sportarten].sort().join() !== [...vorher.sportarten].sort().join();
+  // Bei "beobachten" sperren die Sportarten nichts; ein Warnzeichen gilt fuer alle.
+  const sportGeaendert = [...sportarten].sort().join() !== [...vorher.sportarten].sort().join();
+  const sperreGeaendert = stufe !== vorher.stufe || (sportGeaendert && stufe !== "beobachten" && vorher.art === "schmerz");
   const eintrag: Beschwerde = {
     ...vorher,
     stufe,
@@ -955,6 +1241,17 @@ const sportListe = (b: Beschwerde): string => {
   return namen.length === 1 ? namen[0] : `${namen.slice(0, -1).join(", ")} und ${namen[namen.length - 1]}`;
 };
 
+/**
+ * Solange schon der Alltag schmerzt, ist die Stelle akut gereizt: dann schont auch die
+ * Ersatzsportart sie nur, wenn sie locker bleibt. Ob die Stelle dabei mitarbeitet, weiss
+ * das Modell (eine Wade tritt auf dem Rad mit, eine Schulter nicht) — der Code sperrt
+ * nur die gemeldeten Sportarten. Am 15.11.2026 plante die Wochenplanung drei Tage nach
+ * einem Stich in der Wade, bei noch schmerzhaftem Gehen, 30/15-Intervalle auf dem Rad.
+ */
+const ALLTAG_SCHMERZT =
+  " Der Alltag ist noch NICHT schmerzfrei: bis er es ist, auch in der Ersatzsportart keine harte Einheit und keine Antritte, wenn die Stelle dabei mitarbeitet " +
+  "(bei Fuss, Wade, Knie, Oberschenkel und Hüfte auch auf dem Rad, dem Crosstrainer und beim Rudern) — nur locker.";
+
 function letzteMeldung(b: Beschwerde): BeschwerdeMeldung | null {
   return b.verlauf.length > 0 ? b.verlauf[b.verlauf.length - 1] : null;
 }
@@ -985,7 +1282,10 @@ function lageZeilen(b: Beschwerde, heute: string): string[] {
     );
     z.push("  Abschliessen: manage_injury action 'close' mit grund (ärztlich abgeklärt — mit welchem Ergebnis; oder eindeutig abgeklungen — seit wann).");
   } else if (b.stufe === "pause") {
-    z.push(`- ${kopf}: PAUSE für ${sportListe(b)} — keine Belastung in diesen Sportarten, auch nicht locker, kein Probelauf. Im Plan steht Ersatz ohne Stossbelastung.`);
+    z.push(
+      `- ${kopf}: PAUSE für ${sportListe(b)} — keine Belastung in diesen Sportarten, auch nicht locker, kein Probelauf. Im Plan steht Ersatz ohne Stossbelastung.` +
+        (letzte?.alltagSchmerzfrei === false ? ALLTAG_SCHMERZT : ""),
+    );
     z.push(
       "  Nächster Schritt: sobald der Alltag (Gehen, Treppen) UND ein einfacher Belastungstest (zum Beispiel zehnmal einbeinig hüpfen) schmerzfrei sind → " +
         `manage_injury action 'update' mit alltagSchmerzfrei und belastungstestSchmerzfrei. Dann gilt «nur locker»: zuerst kurze Grundlage, Intensität frühestens ${LOCKER_MINDESTENS_TAGE} Tage später, Tests danach.`,
@@ -993,8 +1293,8 @@ function lageZeilen(b: Beschwerde, heute: string): string[] {
   } else if (b.stufe === "locker") {
     const ab = shift(b.stufeSeit, LOCKER_MINDESTENS_TAGE);
     z.push(
-      `- ${kopf}: NUR LOCKER für ${sportListe(b)} seit ${b.stufeSeit} — Grundlage ja, keine Schwelle, kein HIT, keine Antritte, kein Test. ` +
-        `Umfang in dieser Sportart bei 50–70 % von vor der Pause beginnen, höchstens +10 % je Woche.`,
+      `- ${kopf}: NUR LOCKER für ${sportListe(b)} seit ${b.stufeSeit} — Grundlage ja, keine Schwelle, kein HIT, keine Antritte oder Steigerungen, kein Test. ` +
+        `Umfang in dieser Sportart bei 50–70 % von vor der Pause beginnen, höchstens +10 % je Woche; bis ${shift(ab, -1)} keine Einheit über ${LOCKER_ERSTE_WOCHE_MAX_MIN} Minuten (der Code kürzt sie).`,
     );
     z.push(
       heute >= ab
@@ -1009,7 +1309,7 @@ function lageZeilen(b: Beschwerde, heute: string): string[] {
     const alt = tageZwischen(letzte.am, heute);
     z.push(`  Letzte Meldung ${letzte.am}: ${meldungText(letzte)}.${alt >= NACHFRAGE_NACH_TAGEN ? ` Das ist ${alt} Tage her — frag in dieser Nachricht nach dem Stand.` : ""}`);
   }
-  if (b.art === "schmerz" && b.stufe !== "beobachten" && tage >= ABKLAERUNG_NACH_TAGEN) {
+  if (ohneBesserung(b, heute)) {
     z.push("  Seit über zwei Wochen ohne Rückkehr ins normale Training: empfiehl ausdrücklich die Abklärung bei einer Fachperson (Ärztin, Arzt oder Physiotherapie).");
   }
   return z;
@@ -1026,7 +1326,7 @@ export function beschwerdenBlock(roh: unknown, heute: string): string {
   if (offen.length === 0 && sperre.testAb.size === 0) return "";
   const z: string[] = ["## Beschwerden (vom Athleten gemeldet — der Plan folgt diesem Stand, nicht dem Gedächtnis)"];
   for (const b of offen) z.push(...lageZeilen(b, heute));
-  for (const [f, t] of sperre.testAb) z.push(`- Nach «${t.ort}»: ein Test im ${SPORT_NAME[f]} frühestens ab ${t.ab}.`);
+  for (const [f, t] of sperre.testAb) if (!t.gekoppelt) z.push(`- Nach «${t.ort}»: ein Test im ${SPORT_NAME[f]} frühestens ab ${t.ab}.`);
   z.push(
     "Was hier steht, setzt der Code im Plan durch: eine gesperrte Einheit wird ersetzt, das Plan-Werkzeug lehnt sie ab. " +
       "Sagst du dem Athleten etwas anderes («Laufen ist wieder frei», «bleibt gestrichen»), führ ZUERST diesen Stand nach. " +
@@ -1059,18 +1359,19 @@ export function beschwerdenAuftrag(roh: unknown, heute: string): string {
       z.push(
         `- «${b.ort}»: ${sport} PAUSIERT. Plane an KEINEM Tag eine Einheit in diesen Sportarten — auch keine lockere, keine Antritte, keinen Probelauf, keinen Test. ` +
           "Ersetze sie durch Einheiten mit weniger Stossbelastung (Rad, Crosstrainer, Schwimmen — was der Athlet hat, siehe Gedächtnis) bei gleicher Zone und Dauer. " +
-          "Qualität in der Ersatzsportart nur, wenn sie die Stelle nicht belastet; im Zweifel locker. Kraft bleibt, aber ohne Übungen, die die Stelle belasten.",
+          "Qualität in der Ersatzsportart nur, wenn sie die Stelle nicht belastet; im Zweifel locker. Kraft bleibt, aber ohne Übungen, die die Stelle belasten." +
+          (letzteMeldung(b)?.alltagSchmerzfrei === false ? ALLTAG_SCHMERZT : ""),
       );
     } else {
       const ab = shift(b.stufeSeit, LOCKER_MINDESTENS_TAGE);
       z.push(
-        `- «${b.ort}»: ${sport} NUR LOCKER (seit ${b.stufeSeit}). In diesen Sportarten nur Grundlage — keine Schwelle, kein HIT, keine Antritte, kein Test vor dem ${ab}. ` +
-          "Wiedereinstieg: der Wochenumfang in der Sportart beginnt bei 50–70 % von vor der Pause und steigt um höchstens 10 % je Woche; die erste Einheit ist kurz. " +
+        `- «${b.ort}»: ${sport} NUR LOCKER (seit ${b.stufeSeit}). In diesen Sportarten nur Grundlage — keine Schwelle, kein HIT, keine Antritte, keine Steigerungen, kein Fahrtspiel, kein Test vor dem ${ab}. ` +
+          `Wiedereinstieg: der Wochenumfang in der Sportart beginnt bei 50–70 % von vor der Pause und steigt um höchstens 10 % je Woche; die erste Einheit ist kurz, und bis zum ${shift(ab, -1)} ist keine Einheit dieser Sportart länger als ${LOCKER_ERSTE_WOCHE_MAX_MIN} Minuten. ` +
           "Die Qualität der Woche liegt so lange in einer Sportart, die die Stelle nicht belastet, oder entfällt.",
       );
     }
   }
-  for (const [f, t] of sperre.testAb) z.push(`- Nach «${t.ort}»: im ${SPORT_NAME[f]} kein Test vor dem ${t.ab}.`);
+  for (const [f, t] of sperre.testAb) if (!t.gekoppelt) z.push(`- Nach «${t.ort}»: im ${SPORT_NAME[f]} kein Test vor dem ${t.ab}.`);
   z.push(
     "Der Code ersetzt jede Zeile, die das bricht, durch eine lockere Ersatzeinheit — plane die Woche deshalb selbst richtig, sonst verlierst du die Gestaltung. " +
       "Phase und Ausblick nennen in dieser Zeit keinen Test und keinen Blockwechsel in den betroffenen Sportarten. Schreib in keinen Plantext eine Diagnose.",
@@ -1103,13 +1404,24 @@ export function abklaerungText(b: Beschwerde): string {
 
 /** Welche offenen Beschwerden die Empfehlung jetzt brauchen. */
 export function abklaerungFaellig(roh: unknown, heute: string): Beschwerde[] {
-  return offeneBeschwerden(normalisiereBeschwerden(roh)).filter(
-    (b) => b.art === "schmerz" && b.stufe !== "beobachten" && !b.abklaerungEmpfohlenAm && tageZwischen(b.seit, heute) >= ABKLAERUNG_NACH_TAGEN,
-  );
+  return offeneBeschwerden(normalisiereBeschwerden(roh)).filter((b) => !b.abklaerungEmpfohlenAm && ohneBesserung(b, heute));
 }
 
-/** Fuer /plan: ein Satz je offener Sperre, in den Worten des Athleten. */
-export function beschwerdenHinweise(roh: unknown, heute: string): string[] {
+/**
+ * "Ueber zwei Wochen ohne Besserung" (11.3): seit 14 Tagen in der Pause, oder seit
+ * 14 Tagen in «nur locker», ohne abschliessen zu koennen. Der gewoehnliche Verlauf —
+ * eine Woche Pause, eine Woche locker, dann zu — erreicht Tag 14 MIT Besserung; bis
+ * zum Pruefer vom 15.11.2026 bekam er genau dann "haelt seit ueber zwei Wochen an".
+ */
+function ohneBesserung(b: Beschwerde, heute: string): boolean {
+  if (b.art !== "schmerz" || b.ende) return false;
+  if (b.stufe === "pause") return tageZwischen(b.seit, heute) >= ABKLAERUNG_NACH_TAGEN;
+  if (b.stufe === "locker") return tageZwischen(b.stufeSeit, heute) >= ABKLAERUNG_NACH_TAGEN;
+  return false;
+}
+
+/** Fuer /plan: ein Satz je offener Sperre, in den Worten des Athleten. (`_heute` fuer die Zukunft: Hinweise mit Datum.) */
+export function beschwerdenHinweise(roh: unknown, _heute: string): string[] {
   const out: string[] = [];
   for (const b of offeneBeschwerden(normalisiereBeschwerden(roh))) {
     if (b.stufe === "beobachten") continue;
