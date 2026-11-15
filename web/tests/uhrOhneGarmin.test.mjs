@@ -54,13 +54,19 @@ after(async () => {
 });
 
 const heute = todayIsoZurich();
+// Der Sammel-Push schreibt nur den genauen Teil des Plans auf die Uhr, und der endet am
+// Sonntag (lib/planFenster.ts): "morgen" lag sonntags ausserhalb, und der Test mit der
+// abgelaufenen Sitzung war rot. Der Anker sagt, die naechste Woche sei geplant — der
+// Zustand jedes Kontos ab Sonntagabend —, dann liegt morgen an jedem Wochentag im Fenster.
+const { sonntagDerWoche, wochenplanungAb } = await import("../lib/planFenster.ts");
+const NAECHSTE_WOCHE_GEPLANT = wochenplanungAb(shiftIsoDate(sonntagDerWoche(heute), 1));
 const ABGELAUFEN = "Garmin-Sitzung abgelaufen — bitte auf /verbindungen neu mit Benutzername/Passwort verbinden.";
 
 async function konto({ garmin = null } = {}) {
   const id = randomUUID();
   konten.push(id);
   await db.insert(users).values({ id, email: `ohnegarmin-${id}@example.invalid`, name: "Sabrina" });
-  await db.insert(athleteProfiles).values({ userId: id, timezone: "Europe/Zurich" });
+  await db.insert(athleteProfiles).values({ userId: id, timezone: "Europe/Zurich", planLastRegeneratedAt: NAECHSTE_WOCHE_GEPLANT });
   await db.insert(connections).values({ userId: id, provider: "apple_health" });
   if (garmin === "zugang") await db.insert(connections).values({ userId: id, provider: "garmin", accessTokenEnc: "test-zugang" });
   // So legt setGarminAutoPush eine Zeile an, wenn es noch keine gibt: ohne Token.

@@ -43,6 +43,11 @@ const SONNTAG = sonntagDerWoche(HEUTE);
 const TAGE_BIS_SONNTAG = Math.round((Date.parse(`${SONNTAG}T00:00:00Z`) - Date.parse(`${HEUTE}T00:00:00Z`)) / 86_400_000) + 1;
 // Die Saat reicht bis zum Sonntag der Vorschau-Woche (saatEnde in lib/plan.ts): 8 bis 14 Tage.
 const SAAT = TAGE_BIS_SONNTAG + 7;
+// "In n Tagen", aber hoechstens der Sonntag: dort endet der genaue Plan. Am Samstag und
+// Sonntag laege "in zwei Tagen" schon in der Vorschau-Woche — die zeigt
+// getActivePlan().plan nicht, und isCustom haengt nicht an ihr. Die zwei Tests unten
+// waren deshalb an jedem Wochenende rot.
+const imGenauen = (tage) => [shiftIsoDate(HEUTE, tage), SONNTAG].sort()[0];
 
 async function testkonto(felder = {}) {
   const [u] = await db
@@ -380,7 +385,7 @@ test("Aendert der Coach eine gesaete Einheit, ist sie danach seine", async (t) =
   const { executePlanEditTool } = await import("../lib/planEditTool.ts");
 
   await getActivePlan(userId, profile);
-  const ziel = shiftIsoDate(HEUTE, 2);
+  const ziel = imGenauen(2);
   const vorher = (await zeilen(userId)).find((z) => z.date === ziel);
   assert.equal(vorher.herkunft, "standard", "Voraussetzung: der Tag ist Saat");
 
@@ -427,7 +432,7 @@ test("Ein individueller Plan wird vom Standardplan nicht angetastet", async (t) 
 
   // Genau EIN Tag, mitten im Fenster: so sieht es aus, wenn der Coach im
   // Gespraech etwas gesetzt hat.
-  const derTag = shiftIsoDate(HEUTE, 2);
+  const derTag = imGenauen(2);
   await db.insert(plannedWorkouts).values({
     userId,
     date: derTag,

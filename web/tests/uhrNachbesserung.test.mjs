@@ -38,6 +38,14 @@ const { normalisiereSchritte } = await import("../lib/uhr/strukturPruefung.ts");
 const gw = await import("../lib/garminWorkouts.ts");
 const { ERICH_GRUNDLAUF, FYNN_RADWATT, OK_ERICH_SUBSCHWELLE } = await import("./uhrStrukturFaelle.mjs");
 
+// Der Sammel-Push schreibt nur den genauen Teil des Plans auf die Uhr, und der endet am
+// Sonntag (lib/planFenster.ts). "Morgen" und "in drei Tagen" lagen damit am Wochenende
+// ausserhalb: die zwei Durchlauf-Tests unten waren von Freitag bis Sonntag rot. Der
+// Anker sagt, die naechste Woche sei geplant — der Zustand jedes Kontos ab Sonntagabend —,
+// dann reicht das Fenster an jedem Wochentag ueber die Tage des Tests.
+const { sonntagDerWoche, wochenplanungAb } = await import("../lib/planFenster.ts");
+const NAECHSTE_WOCHE_GEPLANT = wochenplanungAb(shiftIsoDate(sonntagDerWoche(todayIsoZurich()), 1));
+
 const SCHWELLEN_ERICH = { lthrRun: 160, ftpWatts: 180, lthrRide: 153, strydCpWatts: 373, thresholdPaceMinPerKm: 4.533 };
 const SCHWELLEN_FYNN = { lthrRun: 183, ftpWatts: 200, lthrRide: 149, strydCpWatts: 416, thresholdPaceMinPerKm: 4.117 };
 
@@ -279,7 +287,7 @@ async function testkonto() {
     .insert(users)
     .values({ email: `nachbessern-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.invalid`, name: "Nachbessern" })
     .returning({ id: users.id });
-  await db.insert(athleteProfiles).values({ userId: u.id, performanceSettings: SCHWELLEN_ERICH });
+  await db.insert(athleteProfiles).values({ userId: u.id, performanceSettings: SCHWELLEN_ERICH, planLastRegeneratedAt: NAECHSTE_WOCHE_GEPLANT });
   await db.insert(connections).values({ userId: u.id, provider: "garmin", accessTokenEnc: "test-zugang" });
   return u.id;
 }
@@ -356,7 +364,7 @@ test("nur falsche Zielwerte (Fynns Rad-Watt): einmal neu auf die Uhr, gespeicher
     .values({ email: `nachbessern-ziel-${Date.now()}-${Math.random().toString(36).slice(2, 7)}@example.invalid`, name: "Nachbessern Ziel" })
     .returning({ id: users.id });
   const userId = u.id;
-  await db.insert(athleteProfiles).values({ userId, performanceSettings: SCHWELLEN_FYNN });
+  await db.insert(athleteProfiles).values({ userId, performanceSettings: SCHWELLEN_FYNN, planLastRegeneratedAt: NAECHSTE_WOCHE_GEPLANT });
   await db.insert(connections).values({ userId, provider: "garmin", accessTokenEnc: "test-zugang" });
   t.after(async () => {
     delete globalThis.__garminSitzung;

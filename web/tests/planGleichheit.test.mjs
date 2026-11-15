@@ -37,6 +37,7 @@ const { ladePlanSicht } = await import("../lib/plan.ts");
 const { buildAthleteContext } = await import("../lib/coach.ts");
 const { planTagFakten } = await import("../lib/planRender.ts");
 const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
+const { sonntagDerWoche } = await import("../lib/planFenster.ts");
 const { getHealthMetrics } = await import("../lib/repo.ts");
 
 const HEUTE = todayIsoZurich();
@@ -92,8 +93,12 @@ test("Seite und Coach behaupten dieselben Fakten", async (t) => {
 
   // Eine Lage, die alles abdeckt: eine Einheit in Woche 1, eine in Woche 2,
   // ein Doppeltag, ein Wettkampf in JEDER Woche.
-  const w1 = shiftIsoDate(HEUTE, 1);
-  const w2 = shiftIsoDate(HEUTE, 9);
+  // "Woche 1" ist der genaue Teil des Plans, und der endet am Sonntag (lib/planFenster.ts).
+  // Mit "morgen" und "in neun Tagen" war der Test jeden Sonntag rot: morgen lag dann
+  // schon in der Vorschau, und beide Wettkaempfe galten als grob.
+  const sonntag = sonntagDerWoche(HEUTE);
+  const w1 = [shiftIsoDate(HEUTE, 1), sonntag].sort()[0];
+  const w2 = shiftIsoDate(sonntag, 2);
   await db.insert(plannedWorkouts).values([
     { userId, date: w1, day: "X", title: "Longrun Zone 1-2", detail: "90 Min ruhig.", status: "geplant", sessionTyp: "z1z2", durationMin: 90 },
     { userId, date: w2, day: "X", title: "Schwelle 4x8", detail: "4x8 Min an der Schwelle.", status: "geplant", sessionTyp: "schwelle", durationMin: 75 },
