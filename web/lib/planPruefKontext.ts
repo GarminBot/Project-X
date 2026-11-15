@@ -369,7 +369,11 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     mindestTage: rahmen ? HARTE_TAGE_ABSTAND_TAGE : ABSTAND_TAGE,
     blockwocheAm: (d) => profile.memberSince != null && istBlockwoche(profile.memberSince, wochenMontag(d), level),
     blockMindestTage: rahmen?.blockReduziert ? BLOCK_VERTEILT_ABSTAND_TAGE : null,
-    ausgenommenAm: (d) => ausnahmen.some((x) => (x.art === "lager" || x.art === "rennserie") && x.von <= d && x.bis >= d),
+    // Die TAGE des Lagers, nicht seine Kalenderwochen und nicht die Abklingwoche danach
+    // (beides fuehrt die Ausnahmen-Liste als "lager"): dort gilt der Abstand wie immer.
+    ausgenommenAm: (d) =>
+      a.races.some((r) => r.kind === "trainingslager" && r.date <= d && (r.endDate ?? r.date) >= d) ||
+      ausnahmen.some((x) => x.art === "rennserie" && x.von <= d && x.bis >= d),
     // Der feste Termin einer intensiven Nebensportart (Match, Vereinstraining, Fahrtag),
     // ausser er faellt an diesem Datum aus.
     harterFixTag: (d) => fixEintraege.some((e) => e.tag === weekdayShortZurich(d) && !faelltAus(skelett, d, e)),

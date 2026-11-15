@@ -166,6 +166,21 @@ test("Paare, die zu dicht liegen", async (t) => {
     assert.deepEqual(abstandsVerstoesse([z(SA, "wettkampf", "Rennen 1"), z(SO, "wettkampf", "Rennen 2")], k()), [], "ein Rennwochenende");
   });
 
+  await t.test("Technik unter Ermuedung: dieser Fahrtag folgt mit Absicht auf den harten Tag", () => {
+    const mx10 = z(MI, "fix", "Motocross — MX10 (Technik unter Ermüdung)");
+    assert.equal(harteTage([mx10], k()).get(MI).nachHartGeplant, true);
+    assert.deepEqual(abstandsVerstoesse([hit(DI), mx10], k()), [], "die dosierte Ausnahme der Frische-Hierarchie");
+    // Die Bezeichnung darf auch im Text der Einheit stehen.
+    assert.deepEqual(abstandsVerstoesse([hit(DI), z(MI, "fix", "Motocross Moto-Serie", { detail: "Baustein MX 10: Fatigue Technique, dosiert." })], k()), []);
+    // Ein gewoehnlicher Fahrtag am selben Platz ist ein Verstoss, und es weicht der Reiz davor.
+    assert.equal(abstandsVerstoesse([hit(DI), z(MI, "fix", "Motocross Moto-Serie")], k())[0].ziel, DI);
+    // Fuer den Tag DANACH zaehlt auch dieser Fahrtag wie jeder andere.
+    assert.equal(abstandsVerstoesse([mx10, hit(DO)], k())[0].ziel, DO);
+    // Und die Sicherung laesst die harte Einheit davor stehen.
+    const r = erzwingeAbstand([hit(DI), mx10, locker(DO)], k(), (zeile) => ({ ...zeile, sessionTyp: "z1z2", arbeitMin: null }));
+    assert.deepEqual(r.geaendert, []);
+  });
+
   await t.test("beide Seiten vereinbart: kein zweiter Versuch, aber der Athlet erfaehrt es", () => {
     const v = abstandsVerstoesse([schwelle(SA, { pinned: true }), hit(SO, { pinned: true })], k());
     assert.equal(v.length, 1);

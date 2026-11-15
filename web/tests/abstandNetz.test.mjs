@@ -19,10 +19,10 @@ for (const zeile of ENV.split(String.fromCharCode(10))) {
 const LOKAL = /@(localhost|127\.0\.0\.1)/.test(process.env.DATABASE_URL ?? "");
 
 const konten = [];
-let db, users, athleteProfiles, activities, eq, setPlannedWorkout, getPlannedWorkoutsByDate, erzwingeAbstandImPlan, netzFuerNeuaufbau, abstandVerstoesseAn;
+let db, users, athleteProfiles, activities, races, eq, setPlannedWorkout, getPlannedWorkoutsByDate, erzwingeAbstandImPlan, netzFuerNeuaufbau, abstandVerstoesseAn;
 if (LOKAL) {
   ({ db } = await import("../db/index.ts"));
-  ({ users, athleteProfiles, activities } = await import("../db/schema.ts"));
+  ({ users, athleteProfiles, activities, races } = await import("../db/schema.ts"));
   ({ eq } = await import("drizzle-orm"));
   ({ setPlannedWorkout, getPlannedWorkoutsByDate } = await import("../lib/repo.ts"));
   ({ erzwingeAbstandImPlan, netzFuerNeuaufbau, abstandVerstoesseAn } = await import("../lib/wochenvertragNetz.ts"));
@@ -44,19 +44,20 @@ const SA = "2026-11-14";
 const SO = "2026-11-15";
 const TAG = { [SA0]: "Sa", [HEUTE]: "So", [MO]: "Mo", [DI]: "Di", [MI]: "Mi", [DO]: "Do", [FR]: "Fr", [SA]: "Sa", [SO]: "So" };
 
-async function konto({ skelett = null, geburtsjahr = 1998 } = {}) {
+async function konto({ skelett = null, geburtsjahr = 1998, level = "einsteiger" } = {}) {
   const id = randomUUID();
   konten.push(id);
-  // Montag, 05.01.2026 als Beitritt; "einsteiger" haelt die Blockwoche aus dem Spiel
-  // (dort stehen harte Tage absichtlich dicht, und die Regel prueft sie nicht).
+  // Montag, 05.01.2026 als Beitritt (der Zyklus zaehlt ab der Registrierung): damit ist
+  // fest, welche Wochen Blockwochen sind — fuer "amateur" die ab dem 02.11.2026, die
+  // Testwoche ab dem 09.11. nicht. "einsteiger" hat nie eine.
   await db.insert(users).values({ id, email: `abstand-${id}@test.invalid`, name: "Abstand", createdAt: new Date("2026-01-05T00:00:00Z") });
-  await db.insert(athleteProfiles).values({ userId: id, sport: "laufsport", level: "einsteiger", weeklyGoalHours: 6, birthYear: geburtsjahr, coachIntroCompleted: true, trainingSkeleton: skelett });
+  await db.insert(athleteProfiles).values({ userId: id, sport: "laufsport", level, weeklyGoalHours: 6, birthYear: geburtsjahr, coachIntroCompleted: true, trainingSkeleton: skelett });
   return id;
 }
 
 async function zeile(id, datum, typ, titel, o = {}) {
   await setPlannedWorkout(id, datum, {
-    day: TAG[datum],
+    day: TAG[datum] ?? "x",
     title: titel,
     detail: `${titel} — Text des Coachs`,
     sessionTyp: typ,
@@ -206,4 +207,120 @@ test("Neuaufbau: vor dem Schreiben wird der Abstand erzwungen — vereinbarte Ze
   // Ohne Verstoss bleibt alles, wie es ist.
   const sauber = await netzFuerNeuaufbau(id, [tag(DI, "hit", "VO2max-Intervalle"), tag(DO, "schwelle", "Schwellenlauf")], HEUTE, []);
   assert.deepEqual(sauber.abstand, []);
+});
+
+// ── DER KONTEXT ─────────────────────────────────────────────────────────────
+//
+// Die Regel selbst ist rein und in tests/harteTage.test.mjs geprueft. Hier steht, dass
+// der Kontext, den sie braucht, wirklich aus dem Konto kommt (lib/planPruefKontext.ts):
+// ohne diese Tests bliebe alles gruen, wenn dort die Blockwoche oder der feste Termin
+// des Skeletts fehlte — und das Netz wuerde nachts Blockwochen zerlegen.
+const planTag = (date, sessionTyp, title, extra = {}) => ({ date, day: TAG[date] ?? "x", title, detail: "Text", watchEligible: true, watchSport: "running", slot: "ganztags", sessionTyp, durationMin: 60, arbeitMin: sessionTyp === "hit" ? 16 : sessionTyp === "schwelle" ? 24 : null, ...extra });
+
+test("Kontext: der feste Termin kommt aus dem Skelett — auch wenn der Titel der Zeile die Sportart nicht nennt", { skip: !LOKAL }, async () => {
+  const skelett = { eintraege: [{ tag: "Mi", rolle: "fix", sport: "fussball", hinweis: "Training mit der ersten Mannschaft" }] };
+  const verein = await konto({ skelett });
+  await zeile(verein, DI, "hit", "VO2max-Intervalle");
+  // Die Zeile des Modells deckt den Termin ab, getippt als lockere Einheit.
+  await zeile(verein, MI, "z1z2", "Training mit der ersten Mannschaft", { min: 90 });
+  const h = await erzwingeAbstandImPlan(verein, HEUTE);
+  assert.equal(h.length, 1, JSON.stringify(h));
+  assert.deepEqual(await typen(verein, [DI, MI]), { [DI]: "ganztags:z1z2", [MI]: "ganztags:z1z2" });
+  const [mi] = await getPlannedWorkoutsByDate(verein, MI);
+  assert.equal(mi.title, "Training mit der ersten Mannschaft", "der Termin bleibt, wie er ist");
+
+  // Faellt der Termin an diesem Datum aus, ist der Tag nicht hart.
+  const abgesagt = await konto({ skelett: { ...skelett, ausfaelle: [{ datum: MI, tag: "Mi", grund: "vom Trainer abgesagt" }] } });
+  await zeile(abgesagt, DI, "hit", "VO2max-Intervalle");
+  await zeile(abgesagt, MI, "z1z2", "Lockerer Dauerlauf");
+  assert.deepEqual(await erzwingeAbstandImPlan(abgesagt, HEUTE), []);
+
+  // Ein Lauftreff ist ein fester Termin, aber nicht von selbst ein harter Tag.
+  const treff = await konto({ skelett: { eintraege: [{ tag: "Mi", rolle: "fix", sport: "laufen", hinweis: "Lauftreff" }] } });
+  await zeile(treff, DI, "hit", "VO2max-Intervalle");
+  await zeile(treff, MI, "fix", "Lauftreff (fix)");
+  assert.deepEqual(await erzwingeAbstandImPlan(treff, HEUTE), []);
+});
+
+test("Kontext: was gestern aufgezeichnet wurde und hart war, zaehlt — auch ohne Planzeile", { skip: !LOKAL }, async () => {
+  const kicker = await konto();
+  await db.insert(activities).values({ userId: kicker, date: SA0, title: "Fussball", type: "Fussball", distanceKm: 6, durationMin: 95, source: "Garmin", externalId: `abstand-f-${kicker}` });
+  const nachMatch = await netzFuerNeuaufbau(kicker, [planTag(HEUTE, "hit", "VO2max-Intervalle"), planTag(MO, "z1z2", "Lockerer Dauerlauf")], HEUTE, []);
+  assert.deepEqual(nachMatch.abstand, ['2026-11-08 ("VO2max-Intervalle")']);
+  // Ein lockerer Lauf von gestern ist kein harter Tag.
+  const laeufer = await konto();
+  await db.insert(activities).values({ userId: laeufer, date: SA0, title: "Dauerlauf", type: "Lauf", distanceKm: 12, durationMin: 70, source: "Garmin", externalId: `abstand-l-${laeufer}` });
+  const nachLauf = await netzFuerNeuaufbau(laeufer, [planTag(HEUTE, "hit", "VO2max-Intervalle"), planTag(MO, "z1z2", "Lockerer Dauerlauf")], HEUTE, []);
+  assert.deepEqual(nachLauf.abstand, []);
+});
+
+test("Kontext: in der Blockwoche und im Trainingslager stehen harte Tage absichtlich dicht — danach gilt der Abstand wieder", { skip: !LOKAL }, async () => {
+  // Fuer dieses Konto (Beitritt 05.01.2026, amateur) ist die Woche ab dem 02.11.2026 eine Blockwoche.
+  const block = await konto({ level: "amateur" });
+  for (const d of ["2026-11-03", "2026-11-04", "2026-11-05"]) await zeile(block, d, "hit", "VO2max-Intervalle");
+  assert.deepEqual(await erzwingeAbstandImPlan(block, "2026-11-01"), [], "die Blockwoche bleibt, wie der Coach sie gebaut hat");
+  // Dieselben drei Tage in der Woche danach (keine Blockwoche): der mittlere weicht.
+  for (const d of [DI, MI, DO]) await zeile(block, d, "hit", "VO2max-Intervalle");
+  const danach = await erzwingeAbstandImPlan(block, HEUTE);
+  assert.equal(danach.length, 1, JSON.stringify(danach));
+  assert.match(danach[0], /2026-11-11/);
+  // Ein Einsteiger hat keine Blockwoche: dort gilt der Abstand auch in jener Woche.
+  const neuling = await konto();
+  for (const d of ["2026-11-03", "2026-11-04", "2026-11-05"]) await zeile(neuling, d, "hit", "VO2max-Intervalle");
+  assert.equal((await erzwingeAbstandImPlan(neuling, "2026-11-01")).length, 1);
+
+  // Trainingslager Di bis Do: die Tage des Lagers sind ausgenommen, die Woche danach nicht.
+  const lager = await konto();
+  await db.insert(races).values({ userId: lager, name: "Trainingslager", date: DI, endDate: DO, priority: "C", kind: "trainingslager", sport: "laufsport" });
+  await zeile(lager, DI, "hit", "VO2max-Intervalle");
+  await zeile(lager, MI, "schwelle", "Schwellenlauf");
+  await zeile(lager, "2026-11-17", "hit", "VO2max-Intervalle");
+  await zeile(lager, "2026-11-18", "schwelle", "Schwellenlauf");
+  const imLager = await erzwingeAbstandImPlan(lager, HEUTE);
+  assert.equal(imLager.length, 1, JSON.stringify(imLager));
+  assert.match(imLager[0], /2026-11-18/, "im Lager bleibt das Paar, in der Woche danach gilt der Abstand");
+});
+
+test("Edit-Werkzeug: legt der Coach eine harte Einheit neben einen harten Tag, erfaehrt er es in derselben Antwort", { skip: !LOKAL }, async () => {
+  // Das Werkzeug rechnet mit der echten Uhr — deshalb Tage ab heute, und ein Einsteiger
+  // (nie eine Blockwoche): so haengt der Test an keinem Wochentag und keiner Zykluswoche.
+  const { executePlanEditTool } = await import("../lib/planEditTool.ts");
+  const { todayIsoZurich, shiftIsoDate } = await import("../lib/time.ts");
+  const heute = todayIsoZurich();
+  const id = await konto();
+  await zeile(id, shiftIsoDate(heute, 2), "hit", "VO2max-Intervalle");
+  const antwort = await executePlanEditTool(id, {
+    operations: [{ action: "set", date: shiftIsoDate(heute, 3), title: "Schwellenlauf", detail: "3×8 Min an der Schwelle.", sessionTyp: "schwelle", durationMin: 60, arbeitMin: 24 }],
+  });
+  assert.match(antwort, /ACHTUNG, zwei harte Tage liegen jetzt zu dicht beieinander/);
+  assert.match(antwort, /mindestens 48 h/);
+  // Mit einem Tag dazwischen sagt das Werkzeug nichts.
+  const ok = await konto();
+  await zeile(ok, shiftIsoDate(heute, 2), "hit", "VO2max-Intervalle");
+  const ruhig = await executePlanEditTool(ok, {
+    operations: [{ action: "set", date: shiftIsoDate(heute, 4), title: "Schwellenlauf", detail: "3×8 Min an der Schwelle.", sessionTyp: "schwelle", durationMin: 60, arbeitMin: 24 }],
+  });
+  assert.doesNotMatch(ruhig, /zu dicht beieinander/);
+});
+
+test("Verdrahtet: Planlauf, Neuaufbau und Edit-Werkzeug rufen die Abstandsregel", () => {
+  const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
+  const route = lies("../app/api/cron/plan-review/route.ts");
+  const abstand = route.indexOf("await erzwingeAbstandImPlan(userId, heute)");
+  const kraft = route.indexOf("await ergaenzeKraftNetz(userId, heute)");
+  assert.ok(abstand > 0 && kraft > abstand, "der Planlauf erzwingt den Abstand, und zwar VOR dem Kraft-Netz");
+  const reservierung = route.lastIndexOf('claimNotification(userId, "plan-netz", heute)', abstand);
+  assert.ok(reservierung > 0, "in der Reservierung des Netzes: einmal am Tag, nur wenn geplant werden darf");
+  assert.ok(route.lastIndexOf("darfProaktiv(userId, \"plan\")", abstand) > 0, "nicht in der Abo-Pause und nicht nach der Probezeit");
+
+  const plan = lies("../lib/plan.ts");
+  assert.ok(plan.includes("...(wochenKontext ? abstandsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),"), "der Verstoss zaehlt fuer den zweiten Versuch");
+  assert.ok(plan.includes("wochenAuftrag += abstandAuftrag("), "der Auftrag an den Neuaufbau nennt die Regel und die harten Tage, die feststehen");
+  assert.ok(plan.includes("if (netz.abstand.length > 0) console.warn("), "was der Code erzwingt, steht im Protokoll");
+
+  const edit = lies("../lib/planEditTool.ts");
+  assert.ok(edit.includes('const abstand = planGeaendert ? await abstandVerletzt(userId, operations) : "";'));
+
+  const sanity = lies("../lib/planSanity.ts");
+  assert.ok(sanity.includes("befunde.push(...pruefeAbstand(plan, ctx));"), "/plan und Chat lesen denselben Befund");
 });

@@ -395,7 +395,7 @@ const istHartOffBike = (t: PlanZeile) =>
  * MX10 (Fatigue Technique, lib/mxBibliothek.ts) ist die "kontrollierte Ausnahme" der
  * Frische-Hierarchie (16.4.11 Punkt 2): Technik unter Ermuedung, dosiert und geplant.
  */
-const istMx10 = (t: PlanZeile) => /\bmx ?10\b|fatigue[ -]technique|technik unter erm(ü|ue)dung/i.test(`${t.title} ${t.detail ?? ""}`);
+export const istMx10 = (t: { title: string; detail?: string | null }) => /\bmx ?10\b|fatigue[ -]technique|technik unter erm(ü|ue)dung/i.test(`${t.title} ${t.detail ?? ""}`);
 
 /**
  * Frische-Hierarchie (16.4.11 Punkt 2): ein Fahrtag direkt nach einer harten

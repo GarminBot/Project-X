@@ -34,11 +34,13 @@
 // Nicht geprueft wird, was der Athlet selbst so hat: zwei feste Termine in
 // Folge (Vereinstraining, ein Rennwochenende, zwei Fahrtage) sind seine
 // Struktur, kein Planungsfehler. Ebenso die Blockwoche (dort stehen harte Tage
-// absichtlich dicht), ein Trainingslager und die MX-Rennserie.
+// absichtlich dicht), ein Trainingslager und die MX-Rennserie. Und der eine
+// Fahrtag, der mit Absicht auf einen harten Tag folgt: Technik unter Ermuedung
+// (lib/rennserie.ts istMx10), die dosierte Ausnahme der Frische-Hierarchie.
 
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { planDosis } from "./reiz";
-import { istFahrtagTitel } from "./rennserie";
+import { istFahrtagTitel, istMx10 } from "./rennserie";
 import { sportFamilie } from "./sportFamilie";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 
@@ -97,6 +99,8 @@ export type HarterTag = {
   reize: HartZeile[];
   /** Harte Einheiten des Plans, die feststehen (vereinbart oder vergangen). */
   festeReize: HartZeile[];
+  /** Ein Fahrtag, der ABSICHTLICH auf einen harten Tag folgt (Technik unter Ermuedung): das Paar davor ist kein Verstoss. */
+  nachHartGeplant: boolean;
 };
 
 const tageZwischen = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
@@ -125,7 +129,7 @@ export function harteTage(zeilen: readonly HartZeile[], k: AbstandKontext): Map<
   const tag = (datum: string): HarterTag => {
     let t = tage.get(datum);
     if (!t) {
-      t = { datum, gegeben: false, grund: null, reize: [], festeReize: [] };
+      t = { datum, gegeben: false, grund: null, reize: [], festeReize: [], nachHartGeplant: false };
       tage.set(datum, t);
     }
     return t;
@@ -142,6 +146,7 @@ export function harteTage(zeilen: readonly HartZeile[], k: AbstandKontext): Map<
       gegeben(z.date, "Wettkampf");
     } else if (istFahrtagTitel(z.title)) {
       gegeben(z.date, "Fahrtag");
+      if (istMx10(z)) tag(z.date).nachHartGeplant = true;
     } else if (z.sessionTyp === "fix" && (k.harterFixTag?.(z.date) === true || HARTE_NEBENSPORT.has(sportFamilie(z.title) ?? ""))) {
       gegeben(z.date, z.title);
     } else if (istReiz(z)) {
@@ -214,6 +219,9 @@ export function abstandsVerstoesse(zeilen: readonly HartZeile[], k: AbstandKonte
     // die Struktur des Athleten — auch wenn die Planung an einem davon zusaetzlich einen
     // Reiz traegt: ohne ihn bliebe der Tag genauso hart.
     if (tv.gegeben && tn.gegeben) continue;
+    // Technik unter Ermuedung: dieser Fahrtag SOLL auf den harten Tag folgen. Fuer den
+    // Tag DANACH zaehlt er wie jeder Fahrtag.
+    if (tn.nachHartGeplant) continue;
     // Weichen kann nur ein Tag, der ALLEIN durch veraenderbare Einheiten hart ist. An
     // einem Termintag oder neben einer vereinbarten harten Einheit aendert das Streichen
     // nichts: die Intervalle am Morgen eines Matchtags blieben sonst auf der Strecke,
@@ -333,7 +341,7 @@ export function abstandAuftrag(zeilen: readonly HartZeile[], k: AbstandKontext, 
   // Die festen Termine des Skeletts stehen noch nicht als Zeile da (die Normalisierung
   // setzt sie erst nach dem Vorschlag) — sie zaehlen trotzdem.
   for (let d = shiftIsoDate(von, -k.mindestTage); d <= shiftIsoDate(bis, k.mindestTage); d = shiftIsoDate(d, 1)) {
-    if (k.harterFixTag?.(d) === true && !tage.has(d)) tage.set(d, { datum: d, gegeben: true, grund: "fester Termin", reize: [], festeReize: [] });
+    if (k.harterFixTag?.(d) === true && !tage.has(d)) tage.set(d, { datum: d, gegeben: true, grund: "fester Termin", reize: [], festeReize: [], nachHartGeplant: false });
   }
   const fest = [...tage.values()]
     .filter((t) => (t.gegeben || t.festeReize.length > 0) && t.datum >= shiftIsoDate(von, -k.mindestTage) && t.datum <= shiftIsoDate(bis, k.mindestTage))
