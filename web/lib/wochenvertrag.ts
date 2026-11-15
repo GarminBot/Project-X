@@ -144,6 +144,13 @@ export type WochenBilanz = {
     /** Die Zahlen kommen aus einer Wochenregel des Athleten, nicht aus dem Standardwert. */
     vereinbart: boolean;
     /**
+     * Die Tage ab heute, an denen ein weiterer Reiz mit Abstand zu den harten Tagen
+     * Platz haette (lib/harteTage.ts reizPlaetze). LEER heisst: der fehlende Reiz
+     * verfaellt — Abstand geht vor Anzahl, und die Woche ist kein Befund. null, wenn
+     * der Aufrufer den Abstand nicht kennt (dann gilt die Zahl wie bisher).
+     */
+    platz: string[] | null;
+    /**
      * Tage mit einer harten Einheit UNTER der Mindestdosis (lib/reiz.ts): sie
      * faerbt die Woche, zaehlt aber nicht (4.2 Punkt 4).
      */
@@ -210,12 +217,16 @@ function ausnahmeFuer(
  * Eine vereinbarte Wochenzahl auf das Soll einer Woche anwenden.
  *
  * Eine Regel mit `bis` vor dem Montag ist abgelaufen und zaehlt nicht mehr —
- * "diese Woche keine Kraft" vergisst sich damit von selbst. Mehrere Regeln
+ * "diese Woche keine Kraft" vergisst sich damit von selbst. Eine Regel mit `ab`
+ * nach dem Sonntag gilt noch nicht ("ab naechster Woche zwei harte Einheiten"):
+ * ohne den Beginn galt sie sofort fuer die laufende Woche, und der fehlende Reiz
+ * landete am einzigen freien Tag — dem nach einem harten. Mehrere Regeln
  * desselben Typs: die juengste im Array gewinnt (der Coach ersetzt, haengt nicht an).
  */
 export function wendeRegelnAn(soll: WochenSoll, regeln: readonly WochenRegel[] | null | undefined, montag: string, sonntag: string): WochenSoll {
   if (!regeln?.length) return soll;
-  const gilt = (typ: WochenRegel["typ"]) => [...regeln].reverse().find((r) => r.typ === typ && (r.bis == null || r.bis >= montag));
+  const gilt = (typ: WochenRegel["typ"]) =>
+    [...regeln].reverse().find((r) => r.typ === typ && (r.bis == null || r.bis >= montag) && (r.ab == null || r.ab <= sonntag));
   let { kraft, qualitaet } = soll;
   const ausnahmen = [...soll.ausnahmen];
 
@@ -294,6 +305,8 @@ export function wochenBilanzen(a: {
   gesperrteWochentage?: ReadonlySet<string>;
   /** Zeilen, die das Netz nicht anfassen darf (Anker, gemeinsame Termine). */
   geschuetzt?: (z: WochenZeile) => boolean;
+  /** Wo in dieser Woche noch ein Reiz mit Abstand Platz hat (lib/harteTage.ts) — fuer `qualitaet.platz`. */
+  reizPlaetze?: (montag: string, sonntag: string) => string[];
 }): WochenBilanz[] {
   const istQ = a.istQualitaet ?? ((z: WochenZeile) => QUALITAET_SESSION_TYPEN.has(z.sessionTyp ?? ""));
   const montage = [...new Set(a.zeilen.map((z) => wochenMontag(z.date)))].sort();
@@ -365,6 +378,7 @@ export function wochenBilanzen(a: {
         // Das Minimum urteilt nur ueber eine Woche, die man ganz sieht.
         minBeurteilbar: bilanz.vollstaendig && vergangenesBekannt,
         vereinbart: soll.qualitaet.vereinbart === true,
+        platz: a.reizPlaetze ? a.reizPlaetze(montag, sonntag) : null,
         unterDosis: [...new Set(zeilen.filter((z) => istQ(z) && !istAusgefallen(z) && unterDosis(z)).map((z) => z.date))].sort(),
       };
     }
@@ -642,6 +656,10 @@ export function kraftBefund(b: WochenBilanz, opts: { erhalt?: boolean } = {}): W
 export function qualitaetBefund(b: WochenBilanz): { woche: string; text: string; athletenText: string } | null {
   const q = b.qualitaet;
   if (!q || !q.vereinbart || q.ausgenommen || !q.minBeurteilbar || q.ist >= q.min) return null;
+  // Abstand geht vor Anzahl: hat die Woche keinen Tag mehr, an dem ein Reiz mit Abstand
+  // zu den harten Tagen Platz haette, verfaellt er. Vorher meldete die Zahl weiter
+  // "fehlt", und der zweite Versuch legte ihn auf den Tag nach einem harten.
+  if (q.platz != null && q.platz.length === 0) return null;
   const ist = q.ist === 0 ? "keine harte Einheit" : q.ist === 1 ? "1 harte Einheit" : `${q.ist} harte Einheiten`;
   const soll = q.min === q.max ? String(q.min) : `${q.min} bis ${q.max}`;
   return {

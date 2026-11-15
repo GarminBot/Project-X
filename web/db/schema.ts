@@ -1109,6 +1109,11 @@ export type SkelettWochenregel = {
   typ: "kraft" | "qualitaet" | "vo2max";
   min?: number;
   max?: number;
+  /**
+   * Gilt ab diesem Tag (ISO) — "ab naechster Woche zwei harte Einheiten". Ohne Angabe
+   * sofort. Eine Woche zaehlt, sobald ein Tag von ihr im Zeitraum liegt.
+   */
+  ab?: string;
   /** Gilt bis und mit diesem Tag (ISO). Ohne Angabe dauerhaft. */
   bis?: string;
   grund?: string;

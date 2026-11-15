@@ -24,8 +24,11 @@ import { computeTaper, hatMaximalkraftSlot, istTaper, taperAnkerRennen, daysBetw
 import { istSprintPivotSport, type KraftLage } from "./kraftphase";
 import { alterAus, kraftLageAus } from "./kraftKontext";
 import { plyoRahmen } from "./plyometrie";
-import { HARTE_TAGE_MAX, mastersPruefKontext, mastersRahmen, type PlanZeileKurz } from "./masters";
-import { hartBudget, normalisiereSkelett, wettkampfDaten } from "./skeleton";
+import { BLOCK_VERTEILT_ABSTAND_TAGE, HARTE_TAGE_ABSTAND_TAGE, HARTE_TAGE_MAX, mastersPruefKontext, mastersRahmen, type PlanZeileKurz } from "./masters";
+import { faelltAus, hartBudget, normalisiereSkelett, wettkampfDaten } from "./skeleton";
+import { ABSTAND_TAGE, HARTE_NEBENSPORT } from "./harteTage";
+import { sportFamilie } from "./sportFamilie";
+import { istMxAufzeichnung } from "./mx";
 import { reizFenster } from "./intensitaet";
 import { istBlockwoche, zyklusLage } from "./zyklus";
 import { disziplinDerEinheit } from "./sportreihe";
@@ -355,6 +358,27 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   const wenigerBegruendetAm = (datum: string) =>
     ausnahmen.some((x) => ["deload", "taper", "lager", "rennserie"].includes(x.art) && x.von <= datum && x.bis >= datum);
 
+  // ── DER ABSTAND HARTER TAGE (lib/harteTage.ts) ──────────────────────────
+  //
+  // 48 Stunden, ab 45 Jahren 72 (R-83). In der Blockwoche stehen harte Tage
+  // absichtlich dicht; dort gilt nur fuer Masters mit reduziertem Block der
+  // verteilte Abstand. Lager und Rennserie haben ihre eigene Struktur.
+  const fixEintraege = (skelett?.eintraege ?? []).filter((e) => e.rolle === "fix" && HARTE_NEBENSPORT.has(sportFamilie(e.sport, e.hinweis) ?? ""));
+  const sportHart = (e: { type: string; title?: string | null }) => HARTE_NEBENSPORT.has(sportFamilie(e.type, e.title) ?? "") || istMxAufzeichnung(e.type, e.title);
+  const abstand: PruefKontext["abstand"] = {
+    mindestTage: rahmen ? HARTE_TAGE_ABSTAND_TAGE : ABSTAND_TAGE,
+    blockwocheAm: (d) => profile.memberSince != null && istBlockwoche(profile.memberSince, wochenMontag(d), level),
+    blockMindestTage: rahmen?.blockReduziert ? BLOCK_VERTEILT_ABSTAND_TAGE : null,
+    ausgenommenAm: (d) => ausnahmen.some((x) => (x.art === "lager" || x.art === "rennserie") && x.von <= d && x.bis >= d),
+    // Der feste Termin einer intensiven Nebensportart (Match, Vereinstraining, Fahrtag),
+    // ausser er faellt an diesem Datum aus.
+    harterFixTag: (d) => fixEintraege.some((e) => e.tag === weekdayShortZurich(d) && !faelltAus(skelett, d, e)),
+    // Was in den letzten Tagen aufgezeichnet wurde und hart war, ohne im Plan zu stehen.
+    aufgezeichnetHart: new Set(
+      a.aktivitaeten.filter((e) => e.date < heute && e.date >= shiftIsoDate(heute, -7) && e.durationMin >= KRAFT_MIN_DAUER && sportHart(e)).map((e) => e.date),
+    ),
+  };
+
   const vergangen = a.vergangen ?? [];
   const kontext: PruefKontext = {
     skelett,
@@ -376,6 +400,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     leistungsLevel: profile.level,
     // R-85: Frische-Hierarchie und Dirt-Bike-Pause nach einer Serie (lib/rennserie.ts).
     rennserien: serien,
+    abstand,
     fundament: fundament.laeuft
       ? { art: fundament.art!, ohneUeberSchwelle: fundament.ohneUeberSchwelle, ohneIntensitaetBis: fundament.ohneIntensitaetBis }
       : null,

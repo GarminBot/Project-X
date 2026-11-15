@@ -75,7 +75,7 @@ export function wochenregelnAusEingabe(
     const d = new Date(`${b}T00:00:00Z`);
     return /^\d{4}-\d{2}-\d{2}$/.test(b) && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === b;
   };
-  for (const r of listeAusEingabe<{ typ?: unknown; min?: unknown; max?: unknown; bis?: unknown; grund?: unknown }>(roh)) {
+  for (const r of listeAusEingabe<{ typ?: unknown; min?: unknown; max?: unknown; ab?: unknown; bis?: unknown; grund?: unknown }>(roh)) {
     // ── Der VO2max-Entwicklungsblock (R-83 Punkt 1) ──────────────────────
     // 3-6 Wochen, in denen die harten Tage VO2max-Formate sind. Nur fuer Masters mit
     // VO2max-Pflicht, immer mit Ende und Grund — eine stille Dauerregel gibt es nicht.
@@ -145,11 +145,27 @@ export function wochenregelnAusEingabe(
       }
       bis = b;
     }
+    // Der Beginn ("ab naechster Woche"): ohne ihn gilt die Zahl sofort, also auch fuer
+    // die laufende Woche. Ein Beginn in der Vergangenheit sagt nichts und faellt weg.
+    let ab: string | undefined;
+    if (r.ab != null && r.ab !== "") {
+      const a = String(r.ab).trim();
+      if (!istTag(a)) {
+        abgelehnt.push(`Wochenzahl ${name}: "ab" muss ein Datum YYYY-MM-DD sein ("${a}") — NICHT gespeichert.`);
+        continue;
+      }
+      if (bis && a > bis) {
+        abgelehnt.push(`Wochenzahl ${name}: "ab" ${a} liegt nach "bis" ${bis} — NICHT gespeichert.`);
+        continue;
+      }
+      if (a > heute) ab = a;
+    }
     const grund = typeof r.grund === "string" && r.grund.trim() ? r.grund.trim().slice(0, 120) : undefined;
     regeln.push({
       typ: r.typ,
       ...(min != null ? { min } : {}),
       ...(max != null ? { max } : {}),
+      ...(ab ? { ab } : {}),
       ...(bis ? { bis } : {}),
       ...(grund ? { grund } : {}),
     });
@@ -411,6 +427,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
           "Beispiele: 'ich will zwei Qualitaetsreize pro Woche' -> {typ:'qualitaet', min:2, max:2}; 'hoechstens eine harte Einheit' -> {typ:'qualitaet', max:1}; 'zweimal Kraft pro Woche' -> {typ:'kraft', min:2}; " +
           "'diese Woche keine Kraft, das Knie' -> {typ:'kraft', min:0, bis:'<Sonntag dieser Woche>', grund:'Knie'}; 'ich mache grundsaetzlich kein Krafttraining' -> {typ:'kraft', min:0} (sag ihm vorher, was er damit aufgibt). " +
           "Mit 'bis' gilt die Zahl bis zu diesem Tag und vergisst sich danach von selbst, ohne 'bis' dauerhaft. " +
+          "Mit 'ab' gilt sie erst von diesem Tag an: sagt er 'ab naechster Woche', setz ab auf den Montag — ohne 'ab' gilt sie sofort, auch fuer die laufende Woche. " +
           "typ 'vo2max' ist der VO2max-ENTWICKLUNGSBLOCK fuer Masters (ab 45, Ausdauersportart; Block '## Masters'): 3-6 Wochen, in denen die harten Tage VO2max-Formate sind und die Schwelle nur auf Erhalt laeuft — nur, wenn der Athlet zugestimmt hat. " +
           "Pflicht: bis (in 3 bis 6 Wochen) und grund; min/max je Woche 1 bis 2 (ohne Angabe 1 bis 2). Beispiel: {typ:'vo2max', min:1, max:2, bis:'<in 4 Wochen>', grund:'VO2max faellt, Vorbereitung'}. " +
           "NUR DIESES FELD HAELT EINE WOCHENZAHL: Planung, Planpruefung und Planpflege zaehlen genau sie. Ein Gedaechtnis-Eintrag allein ist eine Bitte — die Pruefung meldet die Woche dann weiter gegen den Standardwert. " +
@@ -421,6 +438,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
             typ: { type: "string", enum: ["kraft", "qualitaet", "vo2max"] },
             min: { type: "integer", minimum: 0, maximum: 5 },
             max: { type: "integer", minimum: 0, maximum: 5, description: "Bei typ qualitaet und vo2max." },
+            ab: { type: "string", description: "YYYY-MM-DD, erster Tag der Gueltigkeit (bei 'ab naechster Woche' der Montag). Weglassen fuer sofort. Nicht bei typ vo2max." },
             bis: { type: "string", description: "YYYY-MM-DD, letzter Tag der Gueltigkeit. Weglassen fuer dauerhaft." },
             grund: { type: "string", description: "Kurz, in den Worten des Athleten." },
           },
@@ -522,7 +540,7 @@ export type SettingsToolInput = {
   harteErstNachmittagsAufheben?: string[];
   dauerGrenzen?: { tag?: string; hoechstensMin?: number; mindestensMin?: number }[];
   dauerGrenzenAufheben?: string[];
-  wochenregeln?: { typ?: string; min?: number; max?: number; bis?: string; grund?: string }[];
+  wochenregeln?: { typ?: string; min?: number; max?: number; ab?: string; bis?: string; grund?: string }[];
   wochenregelnAufheben?: string[];
   fundament?: FundamentWerkzeugEingabe;
   garminAutoPush?: boolean;

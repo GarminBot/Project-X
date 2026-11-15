@@ -735,6 +735,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const krank = await krankheitsWarnung(userId, operations);
   const wochen = planGeaendert ? await wochenvertragVerletzt(userId, operations) : "";
   const fahrtage = planGeaendert ? await rennserieVerletzt(userId, operations) : "";
+  const abstand = planGeaendert ? await abstandVerletzt(userId, operations) : "";
   return (
     (planGeaendert || markiert
       ? `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}`
@@ -746,6 +747,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       : "") +
     (fahrtage
       ? `\n\nACHTUNG, gegen die MX-Regeln fuer Fahrtage (R-85):\n${fahrtage}\nKorrigier das in DIESER Antwort, oder sag ihm ausdruecklich, warum es so bleibt.`
+      : "") +
+    (abstand
+      ? `\n\nACHTUNG, zwei harte Tage liegen jetzt zu dicht beieinander:\n${abstand}\nAbstand geht vor Anzahl: korrigier das in DIESER Antwort (die harte Einheit locker machen oder auf einen Tag mit Abstand legen), oder sag ihm ausdruecklich, dass er es so wollte und was es kostet.`
       : "") +
     (neuerStand ? `\n\n${FRISCHER_STAND_KOPF}\n${neuerStand}` : "")
   );
@@ -778,6 +782,26 @@ async function rennserieVerletzt(userId: string, operations: Operation[]): Promi
       .join("\n");
   } catch (err) {
     console.error(`edit_planned_workouts: R-85-Pruefung fuer ${userId} fehlgeschlagen:`, err);
+    return "";
+  }
+}
+
+/**
+ * Liegt nach der Aenderung ein harter Tag zu dicht an einem anderen (lib/harteTage.ts)?
+ *
+ * Dieselbe Rechnung wie /plan und der Neuaufbau, mit Wettkampf, Fahrtag und dem
+ * festen Termin einer intensiven Nebensportart. Verboten wird nichts: sagt der
+ * Athlet ausdruecklich, er wolle es so, bleibt es stehen — aber der Coach erfaehrt
+ * es in DIESER Antwort und nicht erst auf /plan.
+ */
+async function abstandVerletzt(userId: string, operations: Operation[]): Promise<string> {
+  const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
+  if (daten.length === 0) return "";
+  try {
+    const { abstandVerstoesseAn } = await import("./wochenvertragNetz");
+    return (await abstandVerstoesseAn(userId, todayIsoZurich(), daten)).map((t) => `- ${t}`).join("\n");
+  } catch (err) {
+    console.error(`edit_planned_workouts: Abstands-Pruefung fuer ${userId} fehlgeschlagen:`, err);
     return "";
   }
 }

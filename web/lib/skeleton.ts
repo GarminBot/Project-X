@@ -201,6 +201,8 @@ function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
     // Das Maximum liegt nie unter dem Minimum.
     if (regel.min !== undefined && regel.max !== undefined && regel.max < regel.min) regel.max = regel.min;
     if (typeof w.bis === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.bis)) regel.bis = w.bis;
+    // Der Beginn ("ab naechster Woche"): nie nach dem Ende — sonst gaelte die Regel nie.
+    if (typeof w.ab === "string" && /^\d{4}-\d{2}-\d{2}$/.test(w.ab) && (regel.bis == null || w.ab <= regel.bis)) regel.ab = w.ab;
     // Ein Entwicklungsblock ohne Ende ist keiner (R-83: 3-6 Wochen) — er waere ein
     // Dauerzustand, und den sieht das Dokument nicht vor.
     if (regel.typ === "vo2max" && !regel.bis) continue;
@@ -239,7 +241,7 @@ export function wochenregelText(r: SkelettWochenregel): string {
             : `hoechstens ${hart(r.max ?? 0)}`;
     zahl += " (Schwelle/HIT)";
   }
-  return `${zahl} je Woche${r.bis ? ` bis ${r.bis}` : ", dauerhaft"}${r.grund ? ` — ${r.grund}` : ""}`;
+  return `${zahl} je Woche${r.ab ? ` ab ${r.ab}` : ""}${r.bis ? ` bis ${r.bis}` : ", dauerhaft"}${r.grund ? ` — ${r.grund}` : ""}`;
 }
 
 /**

@@ -57,7 +57,8 @@ import {
 import { beanspruchePlanAnstoss } from "./repo";
 import { normalisierePlan, zusammenhaengendGeplantBis, type NormalisierbarerTag } from "./planNormalize";
 import { baueWochenKontext } from "./planPruefKontext";
-import { wochenBilanzenFuer, type PruefKontext } from "./planSanity";
+import { abstandKontextAus, abstandZeilen, wochenBilanzenFuer, type PruefKontext } from "./planSanity";
+import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftBefund, qualitaetBefund, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
@@ -392,6 +393,33 @@ export function wochenLueckenImVorschlag(
     // auf /plan und loest keinen bezahlten Zweitversuch aus.
     .flatMap((b) => [kraftBefund(b, { erhalt: kontext.kraftphase === "erhalt" })?.text, qualitaetBefund(b)?.text, vo2maxBefund(b)?.text])
     .filter((t): t is string => typeof t === "string");
+}
+
+/**
+ * Paare harter Tage im Vorschlag, die zu dicht liegen und die ein zweiter Versuch
+ * beheben kann (lib/harteTage.ts) — als Zeilen fuer den Zweitversuch. Gezaehlt auf dem
+ * Endzustand wie die Vereinbarungen, mit den vergangenen Tagen davor: der harte Tag
+ * von gestern zaehlt fuer morgen. Was danach noch steht, behebt das Netz vor dem
+ * Schreiben (lib/wochenvertragNetz.ts).
+ */
+export function abstandsVerstoesseImVorschlag(
+  vorschlag: VorschlagTag[],
+  vereinbart: VereinbarterTag[],
+  skelett: TrainingSkeleton | null | undefined,
+  level: Level,
+  norm: VorschlagNorm,
+  kontext: PruefKontext,
+): string[] {
+  const k = abstandKontextAus(kontext);
+  if (!k) return [];
+  const workouts = normalisiereVorschlag(vorschlag, vereinbart, skelett, level, norm);
+  const zeilen = abstandZeilen(
+    workouts.map((w) => ({ date: w.date, title: w.title, detail: w.detail, durationMin: w.durationMin, arbeitMin: w.arbeitMin, sessionTyp: w.sessionTyp, slot: w.slot, startTime: w.startTime, pinned: w.id != null })),
+    kontext,
+  );
+  return abstandsVerstoesse(zeilen, k)
+    .filter((v) => v.behebbar)
+    .map((v) => v.text);
 }
 
 /**
@@ -2221,6 +2249,16 @@ async function neuplanungAusfuehren(
         tage: planTage,
         bisher: wochenBilanzenFuer([], wochenKontext.kontext).find((b) => b.montag === wochenMontag(today)) ?? null,
       }) + fundamentAuftrag(wochenKontext.fundament);
+    // Der Abstand harter Tage samt den harten Tagen, die schon feststehen (vereinbart,
+    // fester Termin, Wettkampf, gestern geschehen) — direkt hinter den Wochenzahlen,
+    // gegen die er sonst verliert.
+    const abstandK = abstandKontextAus(wochenKontext.kontext);
+    if (abstandK) {
+      const vereinbarteZeilen = oldWorkouts
+        .filter((w) => w.pinned && w.date >= fenster.von)
+        .map((w) => ({ date: w.date, title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp, arbeitMin: w.arbeitMin, slot: w.slot, pinned: true }));
+      wochenAuftrag += abstandAuftrag(abstandZeilen(vereinbarteZeilen, wochenKontext.kontext), abstandK, fenster.von, fenster.bis);
+    }
   } catch (err) {
     console.error(`Plan ${userId}: Wochenvertrag nicht rechenbar — der Plan entsteht ohne ihn:`, err);
     wochenKontext = null;
@@ -2366,6 +2404,9 @@ async function neuplanungAusfuehren(
             .filter((v) => !istWeicherVerstoss(v.art) || !(wochenKontext?.wenigerBegruendetAm(v.datum) ?? false))
             .map((v) => v.text),
           ...(wochenKontext ? wochenLueckenImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
+          // Abstand geht vor Anzahl: zwei harte Tage zu dicht beieinander, soweit die
+          // Planung eine der beiden Einheiten aendern darf (lib/harteTage.ts).
+          ...(wochenKontext ? abstandsVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),
           // Eine harte Einheit des Modells ohne Arbeitszeit (Pflichtfeld, 6.4) — nur, was
           // geschrieben wird: an einem vereinbarten Tag faellt die Zeile des Modells weg.
           ...ohneArbeitszeit(verschmelzeMitPins(r.workouts, gepinnt)),
@@ -2940,6 +2981,9 @@ export async function wendePlanAn(
   const netz = await netzFuerNeuaufbau(userId, normalisiertOhneNetz, today, await getPlannedWorkouts(userId).catch(() => oldWorkouts), termine);
   const normalisiert = netz.zeilen;
   if (netz.eingetragen.length > 0) console.log(`Plan ${userId}: Kraft-Netz — ${netz.eingetragen.join(", ")}.`);
+  // Protokolliert, wie der Auftrag es verlangt: ein Verstoss gegen den Abstand harter
+  // Tage, den das Modell nach dem zweiten Versuch stehen liess und der Code behoben hat.
+  if (netz.abstand.length > 0) console.warn(`Plan ${userId}: Abstand harter Tage erzwungen — locker statt hart: ${netz.abstand.join(", ")}.`);
 
   // Vereinbarte Zeilen bekommen nur die Struktur-Korrektur, keinen neuen Inhalt.
   const zuAktualisieren = normalisiert

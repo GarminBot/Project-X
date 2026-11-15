@@ -29,7 +29,8 @@ const FAMILIEN: [SportFamilie, RegExp][] = [
   // Rollski (auch Rollerski) ist das Sommertraining des Langlaufs (25.10.2026).
   ["ski", /^(ski\w*|langlauf|skating|skitour\w*|rollski\w*|rollerski\w*)$/],
   ["mx", /^(mx|motocross|moto\w*|enduro)$/],
-  ["fussball", /^(fussball\w*|fußball\w*|soccer|football|match|meisterschaftsmatch)$/],
+  // "Matchli" ist das Schweizer Wort fuer ein lockeres Spiel — als fester Termin ein harter Tag (lib/harteTage.ts).
+  ["fussball", /^(fussball\w*|fußball\w*|soccer|football|match|matchli|meisterschaftsmatch)$/],
   ["schwimmen", /^(schwimm\w*|swim\w*)$/],
   ["rad", /^(rad|rad\w+|velo\w*|ride|rides|cycling|bike|biking|ebike|mtb|gravel|zwift|rennrad|rolle|rollentrainer|mywhoosh)$/],
   ["kraft", /^(kraft\w*|strength|gym|core|stabi\w*|athletik|hanteln|plank\w*)$/],

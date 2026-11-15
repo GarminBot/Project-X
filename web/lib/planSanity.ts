@@ -40,6 +40,7 @@ import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { istMxEinheit } from "./mx";
 import { planDosis } from "./reiz";
 import { rennserieBefunde, type RennserieMarker } from "./rennserie";
+import { abstandsVerstoesse, reizPlaetze, type AbstandKontext, type HartZeile } from "./harteTage";
 
 import type { Level, Sport } from "./framework";
 import { litVarianteAus, vo2maxVarianteAus } from "./sessionVarianten";
@@ -123,6 +124,12 @@ export type Befund = {
    */
   woche?: string;
   behebbar?: string[];
+  /**
+   * Nur beim Abstand harter Tage (lib/harteTage.ts): das Paar, und der Tag, dessen harte
+   * Einheit weichen kann. `ziel: null` heisst, beide Seiten stehen fest — das entscheidet
+   * der Athlet, kein zweiter Versuch.
+   */
+  abstand?: { vor: string; nach: string; ziel: string | null };
   /** Der Befund kommt aus einer vereinbarten Wochenzahl (Skelett, wochenregeln). */
   wochenregel?: "qualitaet" | "vo2max";
   /**
@@ -401,6 +408,12 @@ export type PruefKontext = {
   wettkampfDaten?: ReadonlySet<string>;
   /** R-85: die Marker der MX-Rennserien — fuer die Dirt-Bike-Pause nach einer Serie (lib/rennserie.ts). */
   rennserien?: readonly RennserieMarker[];
+  /**
+   * Der Abstand harter Tage (lib/harteTage.ts): Mindestabstand, Blockwochen, Ausnahmen,
+   * die harten festen Termine des Skeletts und die aufgezeichneten harten Tage. `heute`
+   * und die Wettkampftage kommen aus `wochen`. Ohne den Eintrag laeuft die Pruefung nicht.
+   */
+  abstand?: Omit<AbstandKontext, "heute" | "renntage"> | null;
 };
 
 export function pruefePlan(
@@ -433,6 +446,7 @@ export function pruefePlan(
   befunde.push(...pruefeArmPump(plan, ctx, bilanzen));
   befunde.push(...pruefeFundament(plan, ctx));
   befunde.push(...pruefeRennserie(plan, ctx));
+  befunde.push(...pruefeAbstand(plan, ctx));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -798,6 +812,8 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
   const vergangen = (ctx.vorwoche ?? [])
     .filter((v) => v.date >= montag && !imPlan.has(v.date))
     .map((v) => ({ date: v.date, title: v.title ?? "", detail: v.detail ?? "", sessionTyp: v.sessionTyp, durationMin: v.durationMin, arbeitMin: v.arbeitMin, pinned: v.pinned, outcome: v.outcome }));
+  const abstand = abstandKontextAus(ctx);
+  const zeilenFuerAbstand = abstand ? abstandZeilen(plan, ctx) : [];
   return wochenBilanzen({
     zeilen: [...vergangen, ...plan.filter((t) => t.date >= montag)],
     heute: w.heute,
@@ -811,7 +827,70 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
     // EINE MX-EINHEIT IST EIN QUALITAETSREIZ — unabhaengig davon, wie das Modell
     // sie getippt hat (siehe pruefeQualitaetsreize).
     istQualitaet: (z) => QUALITAETSREIZ.has(z.sessionTyp ?? "") || istMxEinheit(z.title, z.detail ?? ""),
+    // Abstand geht vor Anzahl: wo in der Woche noch ein Reiz Platz hat. Ohne Platz
+    // verfaellt er, und die fehlende Zahl ist kein Befund (lib/harteTage.ts).
+    reizPlaetze: abstand ? (mo, so) => reizPlaetze(zeilenFuerAbstand, abstand, mo, so, reizGesperrtAm(ctx)) : undefined,
   });
+}
+
+/** Der Kontext fuer lib/harteTage.ts — null, wenn der Aufrufer ihn nicht mitgibt. */
+export function abstandKontextAus(ctx: PruefKontext): AbstandKontext | null {
+  if (!ctx.abstand || !ctx.wochen) return null;
+  return { ...ctx.abstand, heute: ctx.wochen.heute, renntage: ctx.wochen.renntage };
+}
+
+/**
+ * Die Zeilen, an denen der Abstand gemessen wird: der Plan und davor die vergangenen
+ * Planzeilen, die er nicht selbst traegt — der harte Tag von gestern zaehlt fuer morgen.
+ */
+export function abstandZeilen(plan: readonly PruefbarerTag[], ctx: PruefKontext): HartZeile[] {
+  const imPlan = new Set(plan.map((t) => t.date));
+  const davor = (ctx.vorwoche ?? [])
+    .filter((v) => !imPlan.has(v.date))
+    .map((v) => ({ date: v.date, title: v.title ?? "", detail: v.detail ?? "", sessionTyp: v.sessionTyp, arbeitMin: v.arbeitMin, pinned: v.pinned, outcome: v.outcome }));
+  return [...davor, ...plan.map((t) => ({ date: t.date, title: t.title, detail: t.detail, sessionTyp: t.sessionTyp, arbeitMin: t.arbeitMin, slot: t.slot, pinned: t.pinned, outcome: t.outcome }))];
+}
+
+/** Tage, die aus anderem Grund keinen Reiz aufnehmen: Ruhetag oder fester Termin des Skeletts, "keine harte Einheit", Wettkampf und der Tag davor, ein Termin mit anderen. */
+function reizGesperrtAm(ctx: PruefKontext): (datum: string) => boolean {
+  const w = ctx.wochen;
+  const ohneHart = new Set((ctx.skelett?.ausschluesse ?? []).filter((x) => x.was === "intensitaet").map((x) => x.tag as string));
+  return (d) => {
+    const tag = weekdayShortZurich(d);
+    return w?.gesperrteTage?.has(d) === true || w?.gesperrteWochentage?.has(tag) === true || ohneHart.has(tag);
+  };
+}
+
+/**
+ * Der Abstand harter Tage (lib/harteTage.ts): mindestens 48 h, ab 45 Jahren 72 h —
+ * ueber die Wochengrenze und mit Wettkampf, Fahrtag und dem festen Termin einer
+ * intensiven Nebensportart.
+ *
+ * Was pruefeMasters schon meldet (zwei als hart getippte Tage in den ersten sieben
+ * Plantagen), steht hier nicht ein zweites Mal. Die letzte Sicherung vor dem
+ * Schreiben (lib/wochenvertragNetz.ts) rechnet mit allen Paaren.
+ */
+function pruefeAbstand(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const k = abstandKontextAus(ctx);
+  if (!k || plan.length === 0) return [];
+  const zeilen = abstandZeilen(plan, ctx);
+  const start = plan.map((t) => t.date).sort()[0];
+  const mastersEnde = plusTage(start, 6);
+  const alsHartGetippt = new Set(
+    zeilen.filter((z) => z.outcome !== "ausgefallen" && (HARTE_TYPEN.has(z.sessionTyp ?? "") || z.sessionTyp === "wettkampf")).map((z) => z.date),
+  );
+  const meldetMasters = (vor: string, nach: string) =>
+    ctx.masters != null && !ctx.wechselGrund && nach >= start && nach <= mastersEnde && alsHartGetippt.has(vor) && alsHartGetippt.has(nach);
+  return abstandsVerstoesse(zeilen, k)
+    .filter((v) => !meldetMasters(v.vor, v.nach))
+    .map((v) => ({
+      datum: v.nach,
+      art: "intensitaet" as const,
+      stufe: "warnung" as const,
+      text: v.text,
+      abstand: { vor: v.vor, nach: v.nach, ziel: v.ziel },
+      ...(v.athletenText ? { athletenText: v.athletenText } : {}),
+    }));
 }
 
 /** Was R-51 als "Qualitaetsreiz zwischen Z3 und Z5" zaehlt. */
@@ -993,6 +1072,8 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanze
     if (anzahl < q.min) {
       // Das Minimum urteilt nur ueber eine Woche, die man ganz sieht.
       if (!q.minBeurteilbar) continue;
+      // Abstand geht vor Anzahl: ohne Platz mit Abstand verfaellt der Reiz (lib/harteTage.ts).
+      if (q.platz != null && q.platz.length === 0) continue;
       // Eine VEREINBARTE Zahl ist eine Abmachung: ihr Fehlen ist eine Warnung, die der
       // Neuaufbau als Verstoss zaehlt und mit einem zweiten Versuch nachbessert (lib/wochenvertrag.ts).
       const vereinbart = qualitaetBefund(b);

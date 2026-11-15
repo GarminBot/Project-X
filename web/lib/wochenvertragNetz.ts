@@ -31,7 +31,10 @@ import { ladeGemeinsameTermine } from "./partnerRepo";
 import { aktiveTerminTage, type GemeinsamerTermin } from "./partnerTermine";
 import { krankheitAus } from "./krankheit";
 import { baueWochenKontext } from "./planPruefKontext";
-import { wochenBilanzenFuer, type PruefbarerTag } from "./planSanity";
+import { abstandKontextAus, wochenBilanzenFuer, type PruefbarerTag } from "./planSanity";
+import { abstandsVerstoesse, erzwingeAbstand, type AbstandsVerstoss } from "./harteTage";
+import { sportFamilie, watchSportHinweis } from "./sportFamilie";
+import { KURZAUFZEICHNUNG_MIN } from "./analyticsShaping";
 import { istSprintPivotSport } from "./kraftphase";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
@@ -111,7 +114,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
   vergangen: Parameters<typeof alsPruefbar>[0][],
   /** Die gemeinsamen Termine im Fenster, wie der Neuaufbau sie fuer die Normalisierung geladen hat. */
   termine: readonly GemeinsamerTermin[] = [],
-): Promise<{ zeilen: T[]; eingetragen: string[]; wiedereinstieg: Wiedereinstieg | null; fundament: FundamentSteuerung | null }> {
+): Promise<{ zeilen: T[]; eingetragen: string[]; abstand: string[]; wiedereinstieg: Wiedereinstieg | null; fundament: FundamentSteuerung | null }> {
   try {
     const g = await ladeNetzKontext(userId, heute);
     const pruef = baueWochenKontext({
@@ -124,12 +127,41 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
       terminTage: aktiveTerminTage(termine),
       rennserien: g.rennserien,
     });
+    // ── ABSTAND GEHT VOR ANZAHL (lib/harteTage.ts) ────────────────────────
+    //
+    // ZUERST, vor der Kraft: liegt nach Auftrag und Zweitversuch immer noch eine
+    // harte Einheit zu dicht an einem harten Tag, wird sie eine lockere. Vereinbarte
+    // Zeilen (id), feste Termine und die Einheit einer Verabredung bleiben stehen —
+    // dann weicht die andere Seite, und stehen beide fest, meldet es /plan dem
+    // Athleten. Das Kraft-Netz darunter rechnet schon mit dem Ergebnis.
+    const terminTage = new Set(aktiveTerminTage(termine));
+    // Was heute schon aufgezeichnet ist, schreibt die Regel nicht um: die Einheit ist
+    // gelaufen, und eine "lockere" Zeile an ihrer Stelle waere falsch.
+    const heuteGemacht = g.activities.some((e) => e.date === heute && e.durationMin >= KURZAUFZEICHNUNG_MIN);
+    const abstandK = abstandKontextAus(pruef.kontext);
+    const entschaerft = abstandK
+      ? erzwingeAbstand(
+          normalisiert.map((w) => ({ ...w, fest: w.id != null || terminTage.has(w.date) || (heuteGemacht && w.date === heute) })),
+          abstandK,
+          lockerStattHart,
+          vergangen.filter((w) => w.date < heute).map((w) => ({ date: w.date, title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp, arbeitMin: w.arbeitMin, outcome: w.outcome })),
+        )
+      : null;
+    // Das Hilfsfeld `fest` gehoert nur dieser Rechnung — es geht nicht in die Datenbank.
+    const ohneFest = (w: T & { fest?: boolean }): T => {
+      const kopie = { ...w };
+      delete kopie.fest;
+      return kopie;
+    };
+    const basis: T[] = entschaerft ? entschaerft.zeilen.map(ohneFest) : [...normalisiert];
+    const abstand = (entschaerft?.geaendert ?? []).map((x) => `${x.datum} ("${x.vorher}")`);
+
     const bilanzen = wochenBilanzenFuer(
-      normalisiert.map((w) => alsPruefbar({ ...w, pinned: w.id != null })),
+      basis.map((w) => alsPruefbar({ ...w, pinned: w.id != null })),
       pruef.kontext,
     );
     const inhalt = inhaltFuer(g, pruef.kontext.kraftphase);
-    let zeilen = [...normalisiert];
+    let zeilen = [...basis];
     const eingetragen: string[] = [];
     for (const b of bilanzen) {
       // Nur eine ausgeplante Woche: eine Woche, die noch nicht ganz geplant ist,
@@ -143,11 +175,33 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
     // Der gerechnete Wiedereinstieg und die Fundamentphase gehen mit zurueck: der
     // Neuaufbau prueft damit das Phasen-Label, ohne die Aktivitaeten ein zweites Mal zu
     // laden — gegen dieselbe Steuerung, die er als Auftrag gelesen hat.
-    return { zeilen, eingetragen, wiedereinstieg: pruef.wiedereinstieg, fundament: pruef.fundament };
+    return { zeilen, eingetragen, abstand, wiedereinstieg: pruef.wiedereinstieg, fundament: pruef.fundament };
   } catch (err) {
     console.error(`Wochenvertrag-Netz (Neuaufbau) ${userId}:`, err);
-    return { zeilen: normalisiert, eingetragen: [], wiedereinstieg: null, fundament: null };
+    return { zeilen: normalisiert, eingetragen: [], abstand: [], wiedereinstieg: null, fundament: null };
   }
+}
+
+/**
+ * Die lockere Einheit an Stelle einer harten, die zu dicht an einem harten Tag lag.
+ *
+ * Der Text steht im Plan des Athleten: seine Worte, Umlaute, keine Regelnummer. Die
+ * Dauer bleibt (eine lange Einheit mit Tempoblöcken bleibt die lange Einheit der
+ * Woche, nur ohne die Blöcke), Slot und Startzeit ebenso.
+ */
+export function lockerStattHart<T extends NormalisierbarerTag>(z: T, v: Pick<AbstandsVerstoss, "mindestTage">): T {
+  const familie = sportFamilie(z.title, watchSportHinweis(z.watchSport));
+  const titel =
+    familie === "lauf" ? "Lockerer Dauerlauf" : familie === "rad" ? "Lockere Ausfahrt" : familie === "schwimmen" ? "Lockeres Schwimmen" : familie === "ski" ? "Lockere Langlauf-Einheit" : "Lockere Einheit";
+  return {
+    ...z,
+    title: titel,
+    detail:
+      `Locker im Grundlagenbereich, gleichmässig und ohne Tempoanteile. ` +
+      `Die harte Einheit dieses Tages entfällt: zwischen zwei harten Tagen liegen mindestens ${v.mindestTage * 24} Stunden. Nachgeholt wird sie nicht.`,
+    sessionTyp: "z1z2",
+    arbeitMin: null,
+  };
 }
 
 function ersetzeZeile<T extends NormalisierbarerTag>(
@@ -197,7 +251,102 @@ async function ladeBilanzen(userId: string, heute: string) {
   // (Pruefer-Befund 11.11.2026).
   const geplant = rows.filter((w) => w.date >= heute && w.herkunft !== "standard");
   const bilanzen = wochenBilanzenFuer(geplant.map(alsPruefbar), pruef.kontext);
-  return { g, rows, pruef, bilanzen };
+  return { g, rows, pruef, bilanzen, termine };
+}
+
+/**
+ * Die letzte Sicherung fuer einen GESPEICHERTEN Plan: liegt eine harte Einheit zu
+ * dicht an einem harten Tag, wird sie eine lockere (lib/harteTage.ts) — ohne Modell,
+ * im Planlauf einmal am Tag, vor dem Kraft-Netz.
+ *
+ * Der Neuaufbau erzwingt den Abstand vor dem Schreiben (netzFuerNeuaufbau). Dieser Weg
+ * faengt, was danach entsteht oder davor entstand: einen Plan aus der Zeit vor der
+ * Regel, einen festen Termin, der neu dazukam, eine Aenderung im Chat.
+ *
+ * Was er nie anfasst: den heutigen Tag (der Athlet hat ihn vielleicht schon begonnen),
+ * Vereinbartes, feste Termine, die Einheit einer Verabredung, Platzhalter des
+ * Standardplans. Stehen beide Seiten fest, bleibt es dabei — das steht auf /plan.
+ */
+export async function erzwingeAbstandImPlan(userId: string, heute: string): Promise<string[]> {
+  const { rows, pruef, termine } = await ladeBilanzen(userId, heute);
+  const k = abstandKontextAus(pruef.kontext);
+  if (!k) return [];
+  const terminTage = new Set(aktiveTerminTage(termine));
+  const alsHart = (w: (typeof rows)[number]) => ({
+    date: w.date,
+    title: w.title,
+    detail: w.detail ?? "",
+    sessionTyp: w.sessionTyp,
+    arbeitMin: w.arbeitMin,
+    slot: w.slot,
+    pinned: w.pinned,
+    outcome: w.outcome,
+  });
+  const sicht = rows.filter((w) => w.herkunft !== "standard" && w.date >= shiftIsoDate(heute, -7));
+  const mindest = new Map<string, number>();
+  const r = erzwingeAbstand(
+    sicht.filter((w) => w.date >= heute).map((w) => ({ ...alsHart(w), fest: w.date === heute || terminTage.has(w.date) })),
+    k,
+    (z, v) => {
+      mindest.set(z.date, v.mindestTage);
+      return { ...z, sessionTyp: "z1z2", arbeitMin: null };
+    },
+    sicht.filter((w) => w.date < heute).map(alsHart),
+  );
+  const hinweise: string[] = [];
+  const erledigt = new Set<string>();
+  for (const g of r.geaendert) {
+    // Zwei harte Einheiten desselben Tages mit demselben Titel sind ein Durchgang.
+    const schluessel = `${g.datum}|${g.vorher}`;
+    if (erledigt.has(schluessel)) continue;
+    erledigt.add(schluessel);
+    // Der Stand von eben kann ueberholt sein (ein Neuaufbau, eine Aenderung im Chat):
+    // geschrieben wird nur, wenn die harte Einheit noch so dasteht.
+    const jetzt = await getPlannedWorkoutsByDate(userId, g.datum);
+    const ziele = jetzt.filter((w) => !w.pinned && (w.sessionTyp === "hit" || w.sessionTyp === "schwelle") && w.title === g.vorher);
+    if (ziele.length === 0) {
+      hinweise.push(`${g.datum}: Abstand harter Tage ausgesetzt — der Tag hat sich waehrend des Laufs geaendert.`);
+      continue;
+    }
+    for (const alt of ziele) {
+      const neu = lockerStattHart(
+        {
+          date: alt.date,
+          day: weekdayShortZurich(alt.date),
+          title: alt.title,
+          detail: alt.detail ?? "",
+          watchEligible: alt.watchEligible ?? false,
+          watchSport: alt.watchPlan?.sport,
+          slot: (alt.slot ?? "ganztags") as "am" | "pm" | "ganztags",
+          sessionTyp: alt.sessionTyp ?? undefined,
+          durationMin: alt.durationMin ?? undefined,
+          arbeitMin: alt.arbeitMin ?? null,
+        },
+        { mindestTage: mindest.get(g.datum) ?? k.mindestTage },
+      );
+      // Liegt die harte Einheit schon auf der Uhr, wird sie dort vorher entfernt
+      // (dieselbe Reihenfolge wie im Edit-Werkzeug und im Kraft-Netz).
+      const { bestEffortRemoveFromWatch } = await import("./planEditTool");
+      await bestEffortRemoveFromWatch(userId, alt);
+      await setPlannedWorkout(userId, alt.date, {
+        day: weekdayShortZurich(alt.date),
+        title: neu.title,
+        detail: neu.detail,
+        // Der Tagesabschnitt der Zeile: bei einem Paar traefe "ganztags" die Morgeneinheit.
+        slot: alt.slot ?? "ganztags",
+        // Uhr-tauglich bleibt sie; die Schritte entstehen beim naechsten Push neu.
+        watchPlan: alt.watchPlan ? { sport: alt.watchPlan.sport, steps: [] } : null,
+        sessionTyp: "z1z2",
+        durationMin: alt.durationMin ?? null,
+        arbeitMin: null,
+        // Nicht vereinbart: das setzt eine Regel durch, nicht der Athlet.
+        vereinbart: false,
+        note: "Angepasst: Abstand harter Tage",
+      });
+      hinweise.push(`${g.datum}: harte Einheit "${g.vorher}" wird locker — sie lag zu dicht an einem harten Tag.`);
+    }
+  }
+  return hinweise;
 }
 
 /**
@@ -210,6 +359,25 @@ async function ladeBilanzen(userId: string, heute: string) {
  * das naechtliche Netz, gelesen aus der Datenbank nach dem Schreiben. Nur
  * ausgeplante Wochen — den Rest plant die naechste Wochenplanung.
  */
+/**
+ * Paare harter Tage, die zu dicht liegen und einen dieser Tage betreffen — fuer das
+ * Edit-Werkzeug (lib/planEditTool.ts), auf dem gespeicherten Stand NACH der Aenderung.
+ * Platzhalter des Standardplans zaehlen nicht, wie bei der Kraft.
+ */
+export async function abstandVerstoesseAn(userId: string, heute: string, daten: readonly string[]): Promise<string[]> {
+  const beruehrt = new Set(daten.filter((d) => d >= heute));
+  if (beruehrt.size === 0) return [];
+  const { rows, pruef } = await ladeBilanzen(userId, heute);
+  const k = abstandKontextAus(pruef.kontext);
+  if (!k) return [];
+  const zeilen = rows
+    .filter((w) => w.herkunft !== "standard" && w.date >= shiftIsoDate(heute, -7))
+    .map((w) => ({ date: w.date, title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp, arbeitMin: w.arbeitMin, slot: w.slot, pinned: w.pinned, outcome: w.outcome }));
+  return abstandsVerstoesse(zeilen, k)
+    .filter((v) => beruehrt.has(v.vor) || beruehrt.has(v.nach))
+    .map((v) => v.text);
+}
+
 export async function kraftLueckenInWochen(userId: string, heute: string, daten: readonly string[]): Promise<string[]> {
   const montage = new Set(daten.filter((d) => d >= wochenMontag(heute)).map((d) => wochenMontag(d)));
   if (montage.size === 0) return [];
