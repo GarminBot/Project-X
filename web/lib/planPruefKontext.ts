@@ -375,6 +375,11 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       .map((e) => e.date),
   );
 
+  // Die Sportart jeder aufgezeichneten Einheit — fuer vereinbarte Sportarten vor heute (Wochenregel "sport").
+  const sportErledigt = a.aktivitaeten
+    .filter((e) => e.durationMin >= KRAFT_MIN_DAUER)
+    .map((e) => ({ date: e.date, familie: disziplinDerEinheit({ type: e.type, title: e.title }) }));
+
   const aktuelleWoche = { von: wochenMontag(heute), bis: shiftIsoDate(wochenMontag(heute), 6) };
   const reihenfolge: WochenAusnahme["art"][] = ["krank", "lager", "rennserie", "taper", "wettkampf", "deload", "wiedereinstieg", "regel"];
   const gerade = ausnahmen
@@ -506,6 +511,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       soll,
       heute,
       kraftErledigt,
+      sportErledigt,
       vergangenesGeliefert: a.vergangen !== undefined,
       gesperrteTage,
       renntage: new Set(renntage),

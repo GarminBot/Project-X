@@ -1122,7 +1122,14 @@ export type SkelettAusfall = {
  * je Woche min..max VO2max-Formate mit Dosis, IMMER mit "bis" (3-6 Wochen).
  */
 export type SkelettWochenregel = {
-  typ: "kraft" | "qualitaet" | "vo2max";
+  /**
+   * "sport": eine Abmachung ueber eine Sportart je Woche ("Rad 1x pro Woche, wenn es
+   * drin liegt", Fynn 05.11.2026) — dann traegt `sport` die SPORTS-Kennung. Gezaehlt
+   * im Wochenvertrag (lib/wochenvertrag.ts) wie Kraft und Qualitaet.
+   */
+  typ: "kraft" | "qualitaet" | "vo2max" | "sport";
+  /** Nur bei typ "sport": welche Sportart (SPORTS-Kennung, z.B. "radsport"). */
+  sport?: string;
   min?: number;
   max?: number;
   /**
