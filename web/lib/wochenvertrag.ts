@@ -41,7 +41,7 @@
 import type { SkelettWochenregel } from "@/db/schema";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { vo2maxReizMitDosis } from "./masters";
-import { istErsatzTitel } from "./ersatzTitel";
+import { ERSATZ_PRAEFIXE, ersatzArt, istErsatzTitel } from "./ersatzTitel";
 import { istMxEinheit } from "./mx";
 import { MINDESTDOSIS_MIN, planDosis } from "./reiz";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
@@ -229,14 +229,22 @@ const istAusgefallen = (z: Pick<WochenZeile, "outcome">) => z.outcome === "ausge
 const SPORT_RUHT: ReadonlySet<AusnahmeArt> = new Set<AusnahmeArt>(["krank", "taper", "wettkampf", "lager", "rennserie"]);
 
 /**
- * Welche Sportart eine Planzeile ist — am Titel, so wie die Ersatzzeilen der
- * Beschwerden-Sperre (lib/beschwerden.ts) es meinen: «Locker aufs Rad statt X» ist
- * Rad, «Locker statt «X»» ist die Sportart von X (nur die Intensitaet weicht),
- * «Ersatz ohne X — …» ist offen. Sonst entscheidet sportFamilie ueber den Titel.
- * Abgestimmt mit der Sitzung «Konten und Chats» (16.11.2026).
+ * Welche Sportart eine Planzeile ist — am Titel. Die Ersatzzeilen der Beschwerden-Sperre
+ * zuerst, an ihren genauen Anfaengen (lib/ersatzTitel.ts ersatzArt): «Locker aufs Rad statt X»
+ * ist Rad, «Locker statt «X»» ist die Sportart von X (nur die Intensitaet weicht), «Ersatz
+ * ohne X — …» ist offen, «Pause — …» ein Ruhetag. Sonst, auch fuer einen Titel des Modells
+ * («Rad statt Lauf wegen Regen»): die Sportart vor «statt», dann die danach, sonst sportFamilie
+ * ueber den Titel. Abgestimmt mit «Konten und Chats» und «Framework-Delta» (16.11.2026).
  */
 export function familieDerPlanzeile(title: string | null | undefined): SportFamilie | null {
   const t = title ?? "";
+  const art = ersatzArt(t);
+  if (art === "ohne" || art === "pause") return null;
+  if (art === "rad") return "rad";
+  if (art === "locker") {
+    const rest = t.slice(ERSATZ_PRAEFIXE.locker.length);
+    return sportFamilie(rest.includes("»") ? rest.slice(0, rest.lastIndexOf("»")) : rest);
+  }
   if (/^\s*ersatz\s+ohne\b/i.test(t)) return null;
   const m = /^(.*?)\bstatt\b(.*)$/i.exec(t);
   if (m) {

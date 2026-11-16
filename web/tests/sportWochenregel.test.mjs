@@ -42,6 +42,9 @@ test("die Sportart einer Planzeile: auch die Ersatzzeilen der Beschwerden-Sperre
   assert.equal(familieDerPlanzeile("Locker statt «Rad-Intervalle 4x8»"), "rad", "nur die Intensitaet weicht, die Sportart bleibt");
   assert.equal(familieDerPlanzeile("Locker statt «Schwellenlauf 3x8»"), "lauf");
   assert.equal(familieDerPlanzeile("Ersatz ohne Laufen — Crosstrainer oder Schwimmen"), null, "offen");
+  assert.equal(familieDerPlanzeile("Pause — Laufen ruht, die Wade braucht Ruhe"), null, "die Pause der Sperre ist ein Ruhetag, kein Lauf");
+  assert.equal(familieDerPlanzeile("Locker statt «Strecke X: 4x Motos à 15 Min»"), "mx", "das Zitat bis zum letzten »");
+  assert.equal(familieDerPlanzeile("Rad statt Lauf wegen Regen"), "rad", "ein Titel des Modells mit «statt»");
   assert.equal(familieDerPlanzeile("Grundlage 45 Min"), null);
 });
 
