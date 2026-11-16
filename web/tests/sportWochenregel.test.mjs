@@ -91,3 +91,15 @@ test("das Werkzeug: die Sportart ist Pflicht, die Zahl ab 1", () => {
   assert.match(wochenregelnAusEingabe([{ typ: "sport", min: 1 }], HEUTE).abgelehnt[0], /"sport" muss eine Sportart sein/);
   assert.match(wochenregelnAusEingabe([{ typ: "sport", sport: "radsport", min: 0 }], HEUTE).abgelehnt[0], /mindestens 1 je Woche/);
 });
+
+test("der Zweitversuch des Neuaufbaus zaehlt die fehlende Sportart als Verstoss", async () => {
+  const { wochenLueckenImVorschlag } = await import("../lib/plan.ts");
+  const TAG = { "2026-11-23": "Mo", "2026-11-24": "Di", "2026-11-25": "Mi", "2026-11-26": "Do", "2026-11-27": "Fr", "2026-11-28": "Sa", "2026-11-29": "So" };
+  const vorschlag = (zeilen) => zeilen.map((r) => ({ ...r, day: TAG[r.date], watchEligible: false }));
+  const kontext = { wochen: { soll: (m, s) => wendeRegelnAn(LEER, [RAD], m, s), heute: HEUTE } };
+  const norm = { von: "2026-11-23", tage: 7 };
+  const ohne = wochenLueckenImVorschlag(vorschlag(woche()), [], null, "amateur", norm, kontext);
+  assert.ok(ohne.some((x) => /VEREINBART ist 1 je Woche \(Wochenzahl im Skelett, Sportart radsport\)/.test(x)), ohne.join(" | "));
+  const mit = wochenLueckenImVorschlag(vorschlag(woche({ "2026-11-25": "Rad Z2 60 Min" })), [], null, "amateur", norm, kontext);
+  assert.deepEqual(mit.filter((x) => /radsport/.test(x)), []);
+});
