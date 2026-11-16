@@ -208,7 +208,7 @@ test("Die zwoelf Testtitel der Produktion bleiben Tests — die drei Rampentests
 });
 
 test("Ein bestimmter Test bleibt einer — ein allgemeines Testwort in einem Training nicht", () => {
-  for (const t of ["FTP-Retest", "VDOT-Feldtest in Wettkampfschuhen", "LTHR-Test (Laktatschwelle bestimmen)", "20-Min-Zeitfahren (FTP)", "Feldtest 2x8 Min"]) {
+  for (const t of ["FTP-Retest", "FTP-Retest auf dem neuen Rad", "VDOT-Feldtest in Wettkampfschuhen", "LTHR-Test (Laktatschwelle bestimmen)", "20-Min-Zeitfahren (FTP)", "Feldtest 2x8 Min"]) {
     assert.equal(istLeistungstest({ title: t }), true, t);
   }
   for (const t of ["Testlauf im Renntempo", "Testfahrt neues Zeitfahrrad", "Zeitfahren 2x20 Min", "Test-Wettkampf 5 km", "Kadenz-Test", "Zeitfahren-Simulation", "Testlauf neue Schuhe", "Kraft-Retest (Pflichttermin)"]) {
