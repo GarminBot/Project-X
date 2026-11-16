@@ -3560,7 +3560,7 @@ export function buildAthleteContext(params: {
     const mehrsport = istMehrsport(profile.sport, profile.secondarySports);
     if (!mehrsport) return "";
     // In der MX-Rennserie gibt es keine Blockwoche (R-85, 3:1 ausgesetzt).
-    const blockwoche = !serieAktiv && istBlockwoche(profile.memberSince, today, zyklusLevel);
+    const blockwoche = !serieAktiv && istBlockwoche(profile.memberSince, today, zyklusLevel, profile.sport);
     // wochenstunden mit: R-51 (1.1) hebt das Kontingent bei niedrigem
     // Volumen an — ohne den Wert meldete die Pruefung genau die Anzahl als
     // Ueberschreitung, die R-51 vorschreibt.

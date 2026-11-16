@@ -10,6 +10,7 @@ import type { Aufbau } from "./uhr/aufbau";
 import { slotReihenfolge, type SkelettEintrag, type TrainingSkeleton } from "@/db/schema";
 import { rolleZuSessionTyp, skelettFuerTag } from "./skeleton";
 import { istMxEinheit } from "./mx";
+import { grundmodell, mitAusdauerkern } from "./grundmodell";
 
 // Watch-Felder nur gesetzt, wenn der Tag aus einer individuellen, vom Coach
 // erstellten Zeile stammt (siehe lib/plan.ts getActivePlan) — der generierte
@@ -155,11 +156,16 @@ export function generateWeekPlan(
 ): PlanDay[] {
   const cocktail = getCocktail(sport, level);
   const strength = hasStrengthSlot(sport);
-  const isBlockWeek = level !== "einsteiger" && week === 1 && !deload;
+  // Laufen, Triathlon und Langlauf haben keine Blockwoche (lib/grundmodell.ts).
+  const isBlockWeek = level !== "einsteiger" && week === 1 && !deload && grundmodell(sport) !== "kontinuierlich";
+  // Eine Sportart mit Ausdauerkern traegt jede Woche mindestens zwei Qualitaetsreize (der
+  // Mindestkatalog nach Wochenstunden, lib/intensitaet.ts): Schwelle und, drei Tage spaeter,
+  // VO2max oder Wettkampftempo. Die anderen Sportarten behalten ihre eine Einheit.
+  const zweiReize = level !== "einsteiger" && !deload && mitAusdauerkern(sport);
 
   // Wochenmuster: 0 = heute, ... 6 = in 6 Tagen.
   // "H" = HIT/Schwelle (cocktail.hit), "L" = LIT (cocktail.lit), "K" = Kraft, "R" = Ruhetag.
-  let pattern: ("H" | "L" | "K" | "R")[];
+  let pattern: ("H" | "V" | "L" | "K" | "R")[];
   if (level === "einsteiger") {
     // Kein Block-Zyklus (Framework §1) — konstante, lineare Struktur. Mit Kraft-Slot
     // (R-68, 8.2: 1-2x/Woche GPP auch fuer Einsteiger) steht EINE Krafteinheit am Tag NACH
@@ -168,6 +174,9 @@ export function generateWeekPlan(
     pattern = ["L", "R", "H", strength ? "K" : "R", "L", "R", "L"];
   } else if (isBlockWeek) {
     pattern = ["H", strength ? "K" : "R", "H", strength ? "K" : "R", "H", "L", "R"];
+  } else if (zweiReize) {
+    // Schwelle am dritten, VO2max oder Wettkampftempo am sechsten Tag: drei Tage Abstand.
+    pattern = ["L", strength ? "K" : "R", "H", strength ? "K" : "R", "L", "V", "R"];
   } else {
     // LIT-Woche mit genau 1 HIT-/Schwelleneinheit (Framework §1).
     pattern = ["L", strength ? "K" : "R", "H", strength ? "K" : "R", "L", "L", "R"];
@@ -192,6 +201,11 @@ export function generateWeekPlan(
         title = isBlockWeek ? "HIT-Einheit (Blockwoche)" : "Schwelleneinheit";
         detail = cocktail.hit;
         sessionTyp = isBlockWeek ? "hit" : "schwelle";
+        break;
+      case "V":
+        title = "VO2max oder Wettkampftempo";
+        detail = "Intervalle über der Schwelle oder im Wettkampftempo, im Wechsel mit der Woche davor.";
+        sessionTyp = "hit";
         break;
       case "L":
         title = "Lockere Einheit (LIT)";
@@ -403,6 +417,6 @@ function beschreibung(
   }
 }
 
-export function currentPhaseLabel(week: MesocycleWeek, level: Level) {
-  return mesocyclePhase(week, level);
+export function currentPhaseLabel(week: MesocycleWeek, level: Level, sport: Sport) {
+  return mesocyclePhase(week, level, null, sport);
 }

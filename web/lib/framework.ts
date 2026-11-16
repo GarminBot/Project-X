@@ -18,6 +18,7 @@ import { testBefehl, type LagerLage as MakroLagerLage, type TestLage as MakroTes
 import type { Streckenprofil } from "./gpx";
 import { mxSharpening, mxWochenprofil, vorbereitungsLage, type Vorbereitungstyp } from "./mx";
 import { intensitaetsverteilung } from "./intensitaet";
+import { grundmodell } from "./grundmodell";
 import { mxBibliothekBlock } from "./mxBibliothek";
 import { MX_GUARDRAILS } from "./mxMessung";
 import { kraftSatz, type KraftLage } from "./kraftphase";
@@ -181,13 +182,13 @@ type Cocktail = { lit: string; hit: string; kpi: string };
 const COCKTAILS: Record<Sport, Record<Level, Cocktail>> = {
   radsport: {
     elite: {
-      lit: "Lange Zone-2-Rides + 1× Schwelleneinheit/Woche",
-      hit: "4–5× Schwelle/VO2max (z. B. 4×8 Min FTP)",
+      lit: "Lange Zone-2-Rides",
+      hit: "Qualitätsreize nach Wochenstunden (Schwelle und VO2max im Wechsel), in der Blockwoche 4–5× Schwelle/VO2max (z. B. 4×8 Min FTP)",
       kpi: "FTP-Test",
     },
     amateur: {
-      lit: "1 langer Ride + Pendel-Zone2 + 1× Tempo/Woche",
-      hit: "2× Intervall-Session (verlängertes Wochenende)",
+      lit: "1 langer Ride + Pendel-Zone2",
+      hit: "Qualitätsreize nach Wochenstunden: Schwelle und VO2max oder Rennsimulation im Wechsel, in der Blockwoche gehäuft",
       kpi: "Pace/Power @ RPE",
     },
     einsteiger: {
@@ -197,8 +198,8 @@ const COCKTAILS: Record<Sport, Record<Level, Cocktail>> = {
     },
   },
   mtb: {
-    elite: { lit: "Gelände-Grundlage + Technik", hit: "Anstiegsintervalle, Kraftausdauer", kpi: "Segment-Zeiten" },
-    amateur: { lit: "1 lange Fahrt, Technikfokus", hit: "1 Intervall-/Anstiegseinheit", kpi: "Standardstrecke-Zeit" },
+    elite: { lit: "Gelände-Grundlage + Technik", hit: "Anstiegsintervalle und Kraftausdauer, Anzahl nach Wochenstunden", kpi: "Segment-Zeiten" },
+    amateur: { lit: "1 lange Fahrt, Technikfokus", hit: "Intervall- und Anstiegseinheiten nach Wochenstunden (Schwelle und VO2max im Wechsel)", kpi: "Standardstrecke-Zeit" },
     einsteiger: {
       lit: "Balance/Technik in Zone 1–2",
       hit: "Keine echten HIT-Blöcke — stattdessen Techniksteigerung",
@@ -208,10 +209,10 @@ const COCKTAILS: Record<Sport, Record<Level, Cocktail>> = {
   laufsport: {
     elite: {
       lit: "Hohes Volumen, Double-Threshold-Vorbereitung",
-      hit: "Double-Threshold-Tage (Bakken)",
+      hit: "Schwelle jede Woche, Double-Threshold-Tage (Bakken) nur mit mindestens drei Jahren Trainingsalter und sicherer Steuerung, dazu VO2max oder Wettkampftempo",
       kpi: "VDOT, LT2-Pace",
     },
-    amateur: { lit: "80/20-Grundlage", hit: "1× Schwelleneinheit statt Double", kpi: "VDOT-Feldtest" },
+    amateur: { lit: "80/20-Grundlage mit langem Lauf", hit: "Schwelle jede Woche, dazu VO2max oder Wettkampftempo im Wechsel — Anzahl nach Wochenstunden", kpi: "VDOT-Feldtest" },
     einsteiger: {
       lit: "Maffetone/MAF (HF-gesteuert)",
       hit: "1 sanfte Tempo-Steigerung, kein LT2-Training",
@@ -221,12 +222,12 @@ const COCKTAILS: Record<Sport, Record<Level, Cocktail>> = {
   triathlon: {
     elite: {
       lit: "Hohe Stundenzahl über 3 Disziplinen",
-      hit: "Double-Threshold verteilt (Bu-Modell)",
+      hit: "Qualitätsreize nach Wochenstunden, über die Disziplinen verteilt (Bu-Modell; Double-Threshold nur mit sicherer Steuerung)",
       kpi: "Laktat/HRV pro Disziplin",
     },
     amateur: {
       lit: "Grundlage je Disziplin, 1 Brick",
-      hit: "3 Schwellensessions verteilt (nicht doppelt/Tag)",
+      hit: "Qualitätsreize nach Wochenstunden, über die Disziplinen verteilt (nie zwei am selben Tag)",
       kpi: "CSS, Pace, Power",
     },
     einsteiger: { lit: "Getrennte Basis je Disziplin", hit: "1 leichte Kopplungseinheit", kpi: "Disziplin-Einzelzeiten" },
@@ -284,8 +285,8 @@ const COCKTAILS: Record<Sport, Record<Level, Cocktail>> = {
     einsteiger: { lit: "Allgemeine Fitness", hit: "Keine spezifischen HIT-Blöcke", kpi: "Grundfitness-Test" },
   },
   ski: {
-    elite: { lit: "80/20-Basis", hit: "Double-Threshold-Blöcke saisonal", kpi: "Laktatkurve" },
-    amateur: { lit: "1 lange Zone-1/2-Einheit", hit: "1 Schwelleneinheit", kpi: "Pace @ RPE" },
+    elite: { lit: "80/20-Basis", hit: "Schwelle jede Woche, saisonal Double-Threshold-Blöcke", kpi: "Laktatkurve" },
+    amateur: { lit: "1 lange Zone-1/2-Einheit", hit: "Schwelle jede Woche, dazu VO2max oder Wettkampftempo im Wechsel — Anzahl nach Wochenstunden", kpi: "Pace @ RPE" },
     einsteiger: {
       lit: "MAF/RPE-Basis, Technikfokus",
       hit: "Leichte Tempo-Steigerung",
@@ -392,11 +393,36 @@ const BLOCKWOCHE_MASTERS = {
   focus: "70–80 % Volumen, höchstens 3 Qualitätseinheiten mit 72 h Abstand oder verteiltes Modell — Reizsetzung",
 };
 
-export function mesocyclePhase(week: MesocycleWeek, level: Level, masters?: { blockReduziert: boolean } | null) {
+/**
+ * Laufen, Triathlon und Langlauf planen kontinuierlich (lib/grundmodell.ts): keine Blockwoche,
+ * der 3:1-Rhythmus regelt nur Umfang, Entlastung und Test. Die Qualitaetsreize jeder Woche kommen
+ * aus dem Mindestkatalog nach Wochenstunden (lib/intensitaet.ts, im Kontext unter "Intensitaet").
+ */
+const MESOCYCLE_KONTINUIERLICH: Record<MesocycleWeek, { label: string; focus: string }> = {
+  1: { label: "Aufbau", focus: "100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel" },
+  2: { label: "Aufbau", focus: "100–110 % Volumen, Qualitätsreize nach Wochenstunden — Volumensteigerung, Ökonomie" },
+  3: { label: "Aufbau", focus: "100–110 % Volumen, Qualitätsreize nach Wochenstunden — Volumensteigerung, Ökonomie" },
+  4: { label: "Aufbau+", focus: "100–110 % Volumen, Qualitätsreize nach Wochenstunden — Konsolidierung" },
+};
+
+/**
+ * Rad und MTB behalten die Blockwoche; ihre Grundlagenwochen tragen aber die Mindestzahl nach
+ * Wochenstunden (mindestens zwei Reize), nicht mehr genau einen.
+ */
+const MESOCYCLE_RAD_LIT: Record<2 | 3 | 4, { label: string; focus: string }> = {
+  2: { label: "LIT", focus: "100 % Volumen, Qualitätsreize nach Wochenstunden — aerobe Basis, Ermüdungsabbau" },
+  3: { label: "LIT", focus: "100–110 % Volumen, Qualitätsreize nach Wochenstunden — Volumensteigerung, Ökonomie" },
+  4: { label: "LIT+", focus: "100–110 % Volumen, Qualitätsreize nach Wochenstunden — Konsolidierung vor nächstem Block" },
+};
+
+export function mesocyclePhase(week: MesocycleWeek, level: Level, masters: { blockReduziert: boolean } | null | undefined, sport: Sport | string | null | undefined) {
   if (level === "einsteiger") {
     return { label: "Lineare Progression", focus: "Kein Block-Zyklus — stetige Steigerung" };
   }
+  const modell = grundmodell(sport);
+  if (modell === "kontinuierlich") return MESOCYCLE_KONTINUIERLICH[week];
   if (week === 1 && masters?.blockReduziert) return BLOCKWOCHE_MASTERS;
+  if (modell === "block" && week !== 1) return MESOCYCLE_RAD_LIT[week];
   return MESOCYCLE_PHASES[week];
 }
 
@@ -617,7 +643,7 @@ export function buildFrameworkContext(
   beschwerdeTestSperre?: string | null,
 ): string {
   const cocktail = getCocktail(sport, level);
-  const phase = currentPhase ?? mesocyclePhase(1, level, masters?.rahmen);
+  const phase = currentPhase ?? mesocyclePhase(1, level, masters?.rahmen, sport);
   // Nicht-Informationen bewusst weglassen: dieser Block geht bei JEDER
   // Nachricht mit, und "kein Kraft-Slot noetig" / "kein Wettkampf hinterlegt"
   // sagen dem Coach nichts, was er nicht auch am Fehlen erkennt.
@@ -791,7 +817,7 @@ export function buildFrameworkContext(
   // ueber die ANZAHL der Qualitaetsreize — nicht ueber den Prozentsatz.
   // Hier stand eine feste 80/20-Zeile, die das Dokument ausdruecklich als
   // Sonderfall fuer >8-10 h einordnet; ein Athlet mit 4 h bekam sie trotzdem.
-  const iv = intensitaetsverteilung(wochenstunden, level);
+  const iv = intensitaetsverteilung(wochenstunden, level, sport);
   // 1.3, "Klarstellung zur Qualitaets-Zusammensetzung (gilt fuer alle)": der
   // Qualitaetsanteil ist nicht Vollgas, er verteilt sich ueber die
   // R-52-Formate, also auch Sub-Schwellen-/Sweet-Spot-Arbeit. "Grauzone

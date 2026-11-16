@@ -651,7 +651,7 @@ export function resolveCurrentPhase(profile: PhaseProfileFields, today = todayIs
     return { label: profile.planPhaseLabel, focus: profile.planPhaseFocus ?? "" };
   }
   const level = zyklusLevelFuer(profile, today);
-  return mesocyclePhase(derivedMesocycleWeek(profile.memberSince, today), level, mastersRahmenAusProfil({ ...profile, level }));
+  return mesocyclePhase(derivedMesocycleWeek(profile.memberSince, today), level, mastersRahmenAusProfil({ ...profile, level }), profile.sport);
 }
 
 /**
@@ -2045,7 +2045,7 @@ function buildMacroOutlook(profile: PhaseProfileFields, currentPhase: PlanPhase,
   const inDeload = zyklusLage(profile.memberSince, today, level).testwoche;
   return [0, 1, 2, 3].map((offset) => {
     const weekNumber = (((base - 1 + offset) % 4) + 1) as MesocycleWeek;
-    const phase = mesocyclePhase(weekNumber, level, mastersRahmenAusProfil({ ...profile, level }));
+    const phase = mesocyclePhase(weekNumber, level, mastersRahmenAusProfil({ ...profile, level }), profile.sport);
     const focus = offset === 0 && inDeload ? DELOAD_FOKUS : phase.focus;
     return { weekOffset: offset, label: phase.label, focus };
   });

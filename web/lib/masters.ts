@@ -348,6 +348,8 @@ export type MastersPruefKontext = {
   rahmen: MastersRahmen;
   level: Level;
   memberSince: Date;
+  /** Die Hauptsportart — sie entscheidet, ob es eine Blockwoche gibt (lib/grundmodell.ts). */
+  sport: Sport | null;
   vo2max: Vo2maxStand | null;
 };
 
@@ -372,11 +374,12 @@ export function mastersPruefKontext(a: {
     rahmen,
     level: a.level,
     memberSince: a.memberSince,
+    sport: a.sport ?? null,
     vo2max: a.vergangen && a.vergangen.length > 0 ? vo2maxStand(a.vergangen, a.heute) : null,
   };
 }
 
 /** Faellt dieses Datum in eine Blockwoche des Zyklus? (Dieselbe Rechnung wie das Kontingent.) */
 export function blockwocheAm(k: MastersPruefKontext, datum: string): boolean {
-  return istBlockwoche(k.memberSince, datum, k.level);
+  return istBlockwoche(k.memberSince, datum, k.level, k.sport);
 }

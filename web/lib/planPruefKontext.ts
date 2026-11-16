@@ -394,11 +394,12 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
         fundament.schwelleJeWoche != null
           ? { min: fundament.schwelleJeWoche, max: fundament.schwelleJeWoche }
           : profile.memberSince
-            ? reizFenster(profile.weeklyGoalHours, level, hartBudget(istBlockwoche(profile.memberSince, montag, level)), {
+            ? reizFenster(profile.weeklyGoalHours, level, hartBudget(istBlockwoche(profile.memberSince, montag, level, sport)), {
                 // R-83, 1.3 Punkt 2: "Ceiling 1-2/Woche" gilt ausserhalb der Blockwoche. Das
                 // Zyklus-Budget (1 je LIT-Woche) ist KEIN Gegenargument — fuer einen Masters-
                 // Athleten sind zwei harte Tage mit 72 h Abstand ausdruecklich erlaubt.
                 hartTageMax: rahmen ? HARTE_TAGE_MAX : undefined,
+                sport,
               })
             : null,
       ausnahmen: ausnahmen.filter((x) => x.von <= sonntag && x.bis >= montag),
@@ -465,7 +466,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   const sportHart = (e: { type: string; title?: string | null }) => HARTE_NEBENSPORT.has(sportFamilie(e.type, e.title) ?? "") || istMxAufzeichnung(e.type, e.title);
   const abstand: PruefKontext["abstand"] = {
     mindestTage: rahmen ? HARTE_TAGE_ABSTAND_TAGE : ABSTAND_TAGE,
-    blockwocheAm: (d) => profile.memberSince != null && istBlockwoche(profile.memberSince, wochenMontag(d), level),
+    blockwocheAm: (d) => profile.memberSince != null && istBlockwoche(profile.memberSince, wochenMontag(d), level, sport),
     blockMindestTage: rahmen?.blockReduziert ? BLOCK_VERTEILT_ABSTAND_TAGE : null,
     // Die TAGE des Lagers, nicht seine Kalenderwochen und nicht die Abklingwoche danach
     // (beides fuehrt die Ausnahmen-Liste als "lager"): dort gilt der Abstand wie immer.

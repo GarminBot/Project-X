@@ -148,13 +148,13 @@ export function istMehrsport(sport: Sport, secondary: string[] | null | undefine
  * Woche waeren dort auch dann zuviel, wenn der Zyklus formal eine Blockwoche
  * anzeigt.
  */
-export function kontingent(level: Level, blockwoche: boolean, wochenstunden?: number | null): number {
+export function kontingent(level: Level, blockwoche: boolean, wochenstunden: number | null | undefined, sport: Sport | string | null | undefined): number {
   if (level === "einsteiger") return 1;
   // R-51 kann die Zahl ANHEBEN (lib/intensitaet.ts, reizFenster). Ohne das
   // meldete diese Funktion einem Athleten mit 4 h/Woche "2 harte Einheiten —
   // die Woche traegt 1" als Warnung — gegen genau die Anzahl, die R-51 fuer
   // ihn vorschreibt.
-  return reizFenster(wochenstunden, level, hartBudget(blockwoche)).max;
+  return reizFenster(wochenstunden, level, hartBudget(blockwoche), { sport }).max;
 }
 
 /** Die Disziplin einer geplanten Einheit, so grob wie noetig. */
@@ -204,7 +204,7 @@ export function pruefeMehrsportWoche(
   const harte = tage.filter(
     (t) => (HART.has(t.sessionTyp ?? "") || istMxEinheit(t.title)) && !ZAEHLT_NICHT.has(t.sessionTyp ?? ""),
   );
-  const budget = kontingent(a.level, a.blockwoche, a.wochenstunden);
+  const budget = kontingent(a.level, a.blockwoche, a.wochenstunden, a.sport);
 
   // ── R-41, Teil 1: das Gesamt-Kontingent — HIER NICHT MEHR ────────────────
   //
@@ -280,7 +280,7 @@ export function mehrsportRegeln(a: {
   wochenstunden?: number | null;
 }): string {
   if (!a.mehrsport) return "";
-  const budget = kontingent(a.level, a.blockwoche, a.wochenstunden);
+  const budget = kontingent(a.level, a.blockwoche, a.wochenstunden, a.sport);
   const zeilen = [
     `## Mehrsport (Abschnitt 4.1)`,
     ...(a.disziplinen.length > 0 ? [`Disziplinen: ${a.disziplinen.join(", ")}.`] : []),
