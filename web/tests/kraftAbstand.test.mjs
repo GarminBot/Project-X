@@ -81,6 +81,9 @@ test("Was schwere Beinkraft ist — der Titel entscheidet vor dem Text", async (
     assert.equal(ist("Kraft: Kniebeuge"), true);
     // Schweres Gewicht neben einer Beinuebung, auch in eigenen Saetzen.
     assert.equal(ist("Kraft (Basis)", "Kniebeuge oder Ausfallschritte, Kreuzheben. 3 Sätze zu 5–8 Wiederholungen mit schwerem Gewicht."), true);
+    // Schweres Gewicht allein, ohne Wiederholungszahl (sonst verdeckt die Regel der Saetze diese).
+    assert.equal(ist("Krafttraining", "Kniebeuge und Kreuzheben mit schwerem Gewicht, volle Pausen."), true);
+    assert.equal(ist("Krafttraining", "Rudern und Bankdrücken mit schwerem Gewicht."), false, "ohne Beinuebung keine Beinkraft");
   });
 
   await t.test("Maximalkraft im Text zaehlt nicht, wenn der Satz sie verneint oder einen anderen Tag meint", () => {
