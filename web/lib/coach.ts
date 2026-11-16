@@ -2896,6 +2896,7 @@ export function buildAthleteContext(params: {
       races: races.map((r) => ({ ...r, priority: r.priority as "A" | "B" | "C" })) as Race[],
       rennserien: serien,
       heute: today,
+      beschwerden: normalisiereBeschwerden(profile.beschwerden),
     }),
     krank: krankheit.lage !== "keine",
     pause: wiedereinstieg.lage !== "keiner",

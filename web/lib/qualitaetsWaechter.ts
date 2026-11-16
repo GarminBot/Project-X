@@ -18,7 +18,7 @@
 // Rein. Gemeldet wird in der Planpflege (lib/qualitaetsWaechterPflege.ts), einmal je
 // Anlass; der Coach liest dieselbe Rechnung im Kontext.
 
-import type { TrainingSkeleton } from "@/db/schema";
+import type { Beschwerde, TrainingSkeleton } from "@/db/schema";
 import type { Level, Race } from "./framework";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { ausnahmenAus } from "./planPruefKontext";
@@ -65,6 +65,8 @@ export function ausnahmenFuerWaechter(a: {
   races: readonly Race[];
   rennserien: readonly RennserieMarker[];
   heute: string;
+  /** Die gemeldeten Beschwerden (normalisiert) — ihre gesperrten Tage zaehlen nicht (beschwerdeTage). */
+  beschwerden?: readonly Beschwerde[];
 }): Ausnahme[] {
   const basis = { memberSince: a.memberSince, level: a.level, taperLevel: a.level, races: a.races, rennserien: a.rennserien };
   const nachbereitung = a.races
@@ -78,7 +80,34 @@ export function ausnahmenFuerWaechter(a: {
   ]
     .filter((x) => x.gilt.includes("qualitaet"))
     .map((x): Ausnahme => ({ von: x.von, bis: x.bis, art: x.art }))
-    .concat(nachbereitung);
+    .concat(nachbereitung)
+    .concat(beschwerdeTage(a.beschwerden ?? [], a.heute));
+}
+
+/**
+ * Die Tage, an denen eine gemeldete Beschwerde Reize herausnahm: Stufe "pause" oder
+ * "locker" laut ihrem Verlauf, und nach dem Abschluss bis zum Tag vor `testAb`. Dort ist
+ * "kein Reiz" die Sperre, keine Luecke. Ohne das zaehlte der Waechter nach dem Abschluss
+ * die ganze Verletzung mit und meldete am ersten gesunden Tag (Hinweis der Sitzung
+ * «Framework-Delta», Erichs Wade seit dem 12.11.2026). "beobachten" sperrt nichts.
+ */
+export function beschwerdeTage(liste: readonly Beschwerde[], heute: string): Ausnahme[] {
+  const out: Ausnahme[] = [];
+  const sperrt = (s: string) => s === "pause" || s === "locker";
+  for (const b of liste) {
+    const v = [...(b.verlauf ?? [])].sort((x, y) => (x.am < y.am ? -1 : x.am > y.am ? 1 : 0));
+    if (v.length === 0 && sperrt(b.stufe)) {
+      out.push({ von: b.seit, bis: b.ende ?? heute, art: "beschwerde" });
+    }
+    for (let i = 0; i < v.length; i++) {
+      if (!sperrt(v[i].stufe)) continue;
+      const naechste = v[i + 1]?.am ?? (b.ende ? shiftIsoDate(b.ende, 1) : shiftIsoDate(heute, 1));
+      const bis = shiftIsoDate(naechste, -1);
+      if (bis >= v[i].am) out.push({ von: v[i].am, bis, art: "beschwerde" });
+    }
+    if (b.ende && b.testAb && b.testAb > b.ende) out.push({ von: b.ende, bis: shiftIsoDate(b.testAb, -1), art: "beschwerde" });
+  }
+  return out;
 }
 
 /**

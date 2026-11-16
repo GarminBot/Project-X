@@ -83,6 +83,7 @@ export async function pflegeQualitaetsWaechter(
         races: a.races,
         rennserien: a.rennserien,
         heute,
+        beschwerden: normalisiereBeschwerden(profile.beschwerden),
       }),
       krank: krankheitAus(gesundheit, heute).lage !== "keine",
       pause: wiedereinstiegAus(einheiten.map((e) => e.date), heute).lage !== "keiner",

@@ -96,6 +96,35 @@ test("nach einem A-Rennen ist die Nachbereitung keine Luecke — nach einem B-Re
   assert.equal(W.ausnahmenFuerWaechter({ memberSince: null, level: "amateur", races: rennen("A"), rennserien: [], heute: "2027-01-20" }).length, 0);
 });
 
+test("die gesperrten Tage einer Beschwerde zaehlen nicht — auch nicht nach dem Abschluss bis zum Test", () => {
+  // Erichs Wade: letzter Reiz 03.11., Pause ab 12.11., nur locker ab 19.11., frei am 26.11.,
+  // Test fruehestens am 03.12. Ohne die Ausnahme meldete der Waechter am ersten gesunden Tag.
+  const wade = {
+    id: "b1", art: "schmerz", ort: "linke Wade", sportarten: ["lauf"], stufe: "locker", seit: "2026-11-12", stufeSeit: "2026-11-19",
+    verlauf: [
+      { am: "2026-11-12", stufe: "pause" },
+      { am: "2026-11-19", stufe: "locker" },
+      { am: "2026-11-26", stufe: "frei" },
+    ],
+    geaendertAm: "2026-11-26T10:00:00Z", ende: "2026-11-26", testAb: "2026-12-03",
+  };
+  const tage = W.beschwerdeTage([wade], "2026-11-30");
+  assert.deepEqual(tage, [
+    { von: "2026-11-12", bis: "2026-11-18", art: "beschwerde" },
+    { von: "2026-11-19", bis: "2026-11-25", art: "beschwerde" },
+    { von: "2026-11-26", bis: "2026-12-02", art: "beschwerde" },
+  ]);
+  const ausnahmen = W.ausnahmenFuerWaechter({ memberSince: null, level: "amateur", races: [], rennserien: [], heute: "2026-11-30", beschwerden: [wade] });
+  const w = W.qualitaetsWaechterAus({ verlauf: verlauf("2026-11-03"), heute: "2026-11-30", ausnahmen, ...RUHIG });
+  assert.equal(w.tageOhne, 8, "04.–11.11.: die Tage vor der Verletzung");
+  assert.equal(w.aktiv, false);
+  // Eine offene Beschwerde zaehlt bis heute; "beobachten" sperrt nichts.
+  assert.deepEqual(W.beschwerdeTage([{ ...wade, verlauf: [{ am: "2026-11-12", stufe: "pause" }], ende: undefined, testAb: undefined }], "2026-11-16"), [
+    { von: "2026-11-12", bis: "2026-11-16", art: "beschwerde" },
+  ]);
+  assert.deepEqual(W.beschwerdeTage([{ ...wade, verlauf: [{ am: "2026-11-12", stufe: "beobachten" }], ende: undefined, testAb: undefined }], "2026-11-16"), []);
+});
+
 test("ein erledigter Leistungstest zaehlt als Reiz — die Durchschnittswerte sehen ihn nicht", () => {
   // Rampentest am 03.11. (Planzeile "gemacht"); die Aufzeichnung zeigte 0 Min ueber der FTP.
   const plan = [
@@ -151,6 +180,9 @@ test("verdrahtet: Planlauf vor der Planung, Coach-Kontext mit derselben Rechnung
   assert.match(p, /minute < 8 \* 60 \|\| minute >= 20 \* 60/, "nur tagsueber");
   assert.match(p, /letzterTest: letzterLeistungstest\(einhaltung, heute\),/, "der erledigte Test zaehlt auch in der Pflege");
   assert.match(coach, /letzterTest: letzterLeistungstest\(params\.fundamentEinhaltung, today\),/, "und im Kontext");
+  for (const [name, text] of [["Pflege", p], ["Kontext", coach]]) {
+    assert.match(text, /beschwerden: normalisiereBeschwerden\(profile\.beschwerden\),\n\s*\}\),/, `${name}: die Beschwerden gehen in die Ausnahmen`);
+  }
   assert.match(p, /darfProaktiv\(userId, "qualitaet-waechter"\)/, "Probezeit und Abo-Pause: ausgesetzt");
   assert.match(p, /releaseNotification\(userId, QUALITAETS_MELDUNG\.kind, QUALITAETS_MELDUNG\.dedupKey\)/, "Freigabe beim naechsten Reiz");
 });
