@@ -60,6 +60,10 @@ test("Wochenzahlen beim Wechsel: die Sportart je Woche faellt mit ihr weg, das K
   const text = renderSkelett(nach);
   assert.match(text, /OFFEN seit dem Sportartwechsel am 2026-11-10: die Wochenzahl "höchstens 1 harte Einheit" stammt von vor dem Wechsel/);
   assert.match(text, /wochenregelnAufheben/);
+  // Ist die Zahl nicht mehr gespeichert, ist sie auch keine offene Frage mehr.
+  const ohneZahl = normalisiereSkelett({ ...nach, wochenregeln: nach.wochenregeln.filter((r) => r.typ !== "qualitaet") });
+  assert.equal(ohneZahl.sportwechsel.regeln, undefined);
+  assert.deepEqual(ohneZahl.sportwechsel.entfernt, ["Wochenzahl «Fussball: mindestens 1 Einheit»"], "das Entfernte bleibt genannt");
   // Die naechste Vereinbarung beantwortet es (dieselbe Regel wie beim Matchli).
   const bestaetigt = mergeSkelett(nach, [], [], { wochenregeln: [{ typ: "qualitaet", max: 1 }] });
   assert.deepEqual(offeneWochenzahlen(bestaetigt), []);
