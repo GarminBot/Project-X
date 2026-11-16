@@ -731,6 +731,42 @@ export function behauptetFestgehalten(antwort: string): string | null {
   return null;
 }
 
+// ── ZUGESAGTE WOCHENZAHL ────────────────────────────────────────────────────
+//
+// Fynn, 05.11.2026: "Rad bleibt Erhaltung, eine Einheit pro Woche" — zugesagt im Chat,
+// ohne Werkzeug. Als Satz hielt die Zahl niemand: zwei Tage spaeter stand in den
+// Anweisungen "0-1x optional", und ab dem 16.11. war zwei Wochen kein Rad im Plan. Eine
+// Zahl pro Woche haelt nur eine Wochenregel (update_athlete_settings, wochenregeln).
+//
+// Erkannt wird nur eine ZUSAGE ("bleibt", "plane ich", "ab jetzt", "abgemacht"), keine
+// Empfehlung ("ideal waere", "sollte", "in der Regel") und keine Frage. Gemessen an
+// allen 3039 Antworten seit dem 01.08.2026: 13 Treffer, davon 7 die Ankuendigung des
+// Essplans ("einmal pro Woche einen Essplan schicken") — deshalb Essplan, Nachricht und
+// schicken als Ausschluss. Danach 6, davon 4 echte Zusagen; ein Fehlalarm kostet eine kurze Runde.
+
+const WOCHENZAHL_SATZ =
+  /(?<![a-zäöüß])(?:\d+\s*(?:x|×|mal)|einmal|zweimal|dreimal|(?:eine|zwei|drei|\d+)\s+(?:einheit(?:en)?|krafteinheit(?:en)?|harte\s+einheit(?:en)?|qualit(?:ä|ae)tseinheit(?:en)?|qualit(?:ä|ae)tsreize?))\s*(?:\/\s*|pro\s+|je\s+|in\s+der\s+|die\s+)woche(?![a-zäöüß])/i;
+const ZUSAGE =
+  /(?<![a-zäöüß])(?:bleibt|plane ich|ich plane|nehme ich|ich nehme|baue ich|ich baue|steht ab|ab jetzt|ab sofort|ab n(?:ä|ae)chster woche|abgemacht|vereinbart|halte ich|ich halte|ist (?:jetzt |ab jetzt )?(?:fest|drin))(?![a-zäöüß])/i;
+const KEINE_ZUSAGE =
+  /(?<![a-zäöüß])(?:ideal\w*|empfehl\w*|sollte\w*|w(?:ä|ae)re\w*|optimal\w*|reicht|gen(?:ü|ue)gt|studie\w*|in der regel|grunds(?:ä|ae)tzlich|typisch\w*|normalerweise|zum beispiel|falls|m(?:ö|oe)chtest du|willst du|soll ich|essplan\w*|ern(?:ä|ae)hrungsplan\w*|schick\w*|nachricht\w*)(?![a-zäöüß])/i;
+
+/** Der erste Satz, der eine Zahl pro Woche ZUSAGT — oder null. */
+export function zugesagteWochenzahl(antwort: string): string | null {
+  for (const satz of saetze(antwort)) {
+    const s = satz.trim();
+    if (!s || /\?\s*$/.test(s)) continue;
+    if (!WOCHENZAHL_SATZ.test(s) || !ZUSAGE.test(s) || KEINE_ZUSAGE.test(s)) continue;
+    return s.slice(0, 160);
+  }
+  return null;
+}
+
+/** Hat das Einstellungs-Werkzeug in diesem Zug eine Wochenzahl gespeichert? */
+export function wochenregelGesetzt(ergebnisse: readonly WerkzeugErgebnis[]): boolean {
+  return ergebnisse.some((x) => x.name === "update_athlete_settings" && /Wochenzahlen:/.test(x.text ?? ""));
+}
+
 // ── DER NACHSATZ ────────────────────────────────────────────────────────────
 
 export type SpeicherWiderspruch = {
@@ -739,6 +775,7 @@ export type SpeicherWiderspruch = {
   rpe?: RpeWiderspruch;
   abgelehnt?: { werkzeug: string; grund: string }[];
   festgehalten?: { satz: string };
+  wochenzahl?: { satz: string };
 };
 
 function tagWort(iso: string, heute: string): string {
@@ -816,6 +853,13 @@ export function speicherNachfassHinweis(w: SpeicherWiderspruch): string {
         "Meinte die Antwort etwas, das schon frueher gespeichert war, stimmt sie so.",
     );
   }
+  if (w.wochenzahl) {
+    teile.push(
+      `[System] Deine Antwort sagt eine Zahl pro Woche zu («${w.wochenzahl.satz}») — als Satz zaehlt sie niemand, und in diesem Zug ist keine Wochenregel gesetzt. ` +
+        "Soll sie gelten, setz sie jetzt mit update_athlete_settings (wochenregeln: typ sport mit sport, kraft oder qualitaet; mit ab, wenn sie erst spaeter gilt). " +
+        "Steht sie schon unter «Wochenzahlen» im Wochenskelett oder war es keine Abmachung mit ihm, stimmt die Antwort so.",
+    );
+  }
   return teile.join("\n");
 }
 
@@ -827,6 +871,7 @@ export function speicherGrund(w: SpeicherWiderspruch): string {
     w.rpe ? "rpe" : "",
     w.abgelehnt?.length ? "abgelehnt" : "",
     w.festgehalten ? "festgehalten" : "",
+    w.wochenzahl ? "wochenzahl" : "",
   ]
     .filter(Boolean)
     .join("+");
