@@ -37,6 +37,8 @@ Deine Antworten auf die vier Fragen gingen beim Neustart der Sitzung verloren. G
 | Im Coach inbegriffen | ja: Coach-Abo, laufende Coach-Probezeit, Freischaltung; nicht in der Pause | `coachSchliesstEin` in `web/lib/mcp/zugang.ts` |
 | Strava | Daten, die nur von Strava kommen, gehen nicht an KI-Apps | `istStravaZeile` in `web/lib/mcp/lesen.ts` |
 
+**Entschieden am 16.11.2026** („mit dem mcp soll lediglich die verbindung gehen, sonst nichts, also kein analyse etc. pp“): Das Abo für KI-Apps schaltet in der App nichts frei. Ohne Coach zeigt die App den Stand bis zum Ende des Syncs, neue Daten gehen nur an die KI-App. Das gilt für alle ohne Coach, auch ohne jedes Abo (`sichtBis` in `web/lib/probezeit.ts`, `web/lib/sichtgrenze.ts`).
+
 AGB (Abschnitt „Sniixx in KI-Apps“), Datenschutzerklärung, `/ki` und die Website lesen Preis und Probezeit aus dem Code oder werden von Tests daran gehalten. Wer einen Entscheid ändert, lässt `npm test` in `web/` und `site/` laufen. Die Tests zeigen, welcher Text mitmuss.
 
 **Strava ist kein Geschmacksentscheid.** Stravas API-Regeln untersagen die Weitergabe an KI-Werkzeuge Dritter (Policy 5.3, siehe ANLEITUNG-GERAETE-SCHLUESSEL.md, A1). athletedata lässt Strava aus demselben Grund weg.

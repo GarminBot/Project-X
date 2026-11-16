@@ -482,6 +482,17 @@ export async function probezeitSperre(userId: string, env: NodeJS.ProcessEnv = p
   return lage && modellRuht(lage, env) ? lage : null;
 }
 
+/**
+ * Ruht der Coach (Probezeit vorbei oder Abo pausiert, mit Schalter)? Dann legt
+ * Sniixx nichts von selbst auf Uhr, Fern-Ziele und Kalender — weder der
+ * proaktive Lauf noch eine Planaenderung (16.11.2026). Ist der Anker nicht
+ * lesbar, ruht nichts: im Zweifel nicht sperren, wie ueberall hier.
+ */
+export async function coachRuhtFuer(userId: string, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  const lage = await probezeitFuer(userId, env);
+  return lage != null && modellRuht(lage, env);
+}
+
 /** Ruht der Hintergrund-Sync fuer diesen Athleten (D3a, 14 Tage nach dem Ende)? */
 export async function syncRuhtFuer(userId: string, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
   const lage = await probezeitFuer(userId, env);

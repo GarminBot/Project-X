@@ -33,6 +33,7 @@ import { mergeSkelett, mitAusfall, pruefeVereinbarungen, rolleAusSessionTyp, wet
 import type { Level } from "./framework";
 import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
 import { dispatchWatchSync } from "./plan";
+import { coachRuhtFuer } from "./probezeit";
 import { fehlenderFixTermin } from "./planNormalize";
 import { ladeGemeinsameTermine } from "./partnerRepo";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
@@ -727,8 +728,15 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   // Garmin, aber mit Kalender, nie eine Spiegelung bekommen.
   if (uhrPushFaellig || planGeaendert) {
     try {
-      const uhr = uhrPushFaellig && (await getGarminAutoPush(userId));
-      const kalender = planGeaendert && !!(await getWriteTargetCalendar(userId));
+      // Ruht der Coach (Probezeit vorbei, Abo pausiert), spiegelt Sniixx nichts
+      // von selbst (16.11.2026): die Aenderung kam dann aus einer KI-App, und
+      // deren Abo umfasst nur die Verbindung (Fynn: „sonst nichts“). Der Weg
+      // auf die Uhr ruft fuer die Schritte ein Modell. Auf die Uhr kommt die
+      // Einheit dann nur ausdruecklich — derselbe Grund wie im proaktiven Lauf.
+      const coachRuht = await coachRuhtFuer(userId);
+      const autoPush = uhrPushFaellig && (await getGarminAutoPush(userId));
+      const uhr = !coachRuht && autoPush;
+      const kalender = !coachRuht && planGeaendert && !!(await getWriteTargetCalendar(userId));
       // Intervals.icu, Wahoo, COROS: dort IST das Verbinden die Freigabe
       // (lib/uhr/zieleLauf.ts). Ohne diesen Anstoss holte erst der naechste
       // Hintergrundlauf die Aenderung nach. Dynamisch geladen: was ein
@@ -736,6 +744,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       // gescheiterte Abfrage hier darf den Anstoss fuer Uhr und Kalender
       // nicht mitreissen.
       const fern =
+        !coachRuht &&
         planGeaendert &&
         (await import("./uhr/zieleLauf").then((m) => m.hatOffeneFernZiele(userId)).catch(() => false));
       if (uhr || kalender || fern) {
@@ -743,6 +752,8 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
         if (uhr && kalender) results.push("Geht jetzt im Hintergrund auf die Uhr und in deinen Kalender.");
         else if (uhr) results.push("Auto-Push aktiv: die Einheiten gehen jetzt im Hintergrund auf die Uhr.");
         else results.push("Dein Kalender wird im Hintergrund nachgezogen.");
+      } else if (coachRuht && autoPush) {
+        results.push("Der Sniixx-Coach pausiert: auf die Uhr kommt die Einheit nur auf ausdrücklichen Wunsch (push_workout_to_watch).");
       }
     } catch (err) {
       console.error(`edit_planned_workouts: Spiegelungs-Anstoss fehlgeschlagen für ${userId}:`, err);
