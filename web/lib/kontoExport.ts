@@ -60,6 +60,13 @@ export const EXPORT_TABELLEN = [
   // Zahlungen stehen unter zahler_id und gehen ueber KontoExport.zahlungen.
   "marketing_herkunft",
   "marketing_rueckmeldungen",
+  // MCP (lib/mcp/): welche KI-Apps er verbunden hat, mit welchen Rechten und
+  // wann zuletzt, dazu sein MCP-Abo und die Probezeit. Die Tokens selbst
+  // (mcp_tokens) haengen an der Verbindung, nicht am Konto, und sind ohnehin
+  // nur Hashes. Offene Codes gehen mit, ihr Hash nicht (GEHEIM).
+  "mcp_codes",
+  "mcp_konten",
+  "mcp_verbindungen",
   "meals",
   "memory_entries",
   // Wann der Athlet fuer Trainingspartner Zeit haette (AUFTRAG-TRAININGSPARTNER.md).
@@ -99,6 +106,9 @@ const GEHEIM = new Set([
   "access_token_enc",
   "refresh_token_enc",
   "token_hash",
+  // Der Autorisierungscode des MCP (lib/mcp/oauth.ts) — zehn Minuten gueltig,
+  // aber ein Zugangsmittel wie die Tokens.
+  "code_hash",
 ]);
 
 export type KontoExport = {

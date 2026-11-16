@@ -4606,3 +4606,132 @@ export const finanzBuchungen = pgTable(
   },
   (t) => [index("finanz_buchungen_datum").on(t.datum)],
 );
+
+// ── MCP: Sniixx in Claude, ChatGPT und anderen KI-Apps (16.11.2026, Migration 0121) ──
+//
+// Ein eigener OAuth-2.1-Server in der App (lib/mcp/oauth.ts, lib/mcp/oauthRepo.ts)
+// statt des OAuth-Servers von Supabase: der ist noch eine Beta, liesse sich
+// lokal nicht pruefen, und die Zustimmung haette ohnehin bei uns gestanden.
+// Zugangsmittel liegen nur als SHA-256 hier — wer die Datenbank liest, kann
+// damit nichts anfangen. Fehlen die Tabellen (Migration nicht angewendet),
+// faellt nur der MCP aus: die Seiten, die ihn zeigen, fangen das ab.
+
+/** Eine KI-App, die sich ueber die Registrierung (RFC 7591) einen client_id geholt hat. */
+export const mcpClients = pgTable("mcp_clients", {
+  clientId: text("client_id").primaryKey(),
+  /** dcr — ueber die Registrierung. (Client-ID-Metadaten-Dokumente folgen spaeter.) */
+  art: text("art").notNull().default("dcr"),
+  /** Wie die App sich nennt ("Claude", "ChatGPT") — steht auf der Zustimmungsseite, gekuerzt auf 200 Zeichen. */
+  name: text("name").notNull(),
+  /** Die erlaubten Rueckwege, genau so registriert (Pruefung in lib/mcp/oauth.ts). */
+  redirectUris: jsonb("redirect_uris").$type<string[]>().notNull(),
+  /** none (oeffentlicher Client, z.B. Claude) | client_secret_post | client_secret_basic */
+  authMethode: text("auth_methode").notNull().default("none"),
+  /** SHA-256 des Client-Geheimnisses — nur bei vertraulichen Clients. */
+  secretHash: text("secret_hash"),
+  clientUri: text("client_uri"),
+  softwareId: text("software_id"),
+  softwareVersion: text("software_version"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  zuletztGenutztAm: timestamp("zuletzt_genutzt_am", { withTimezone: true }),
+});
+
+/** Ein Autorisierungscode: 10 Minuten gueltig, genau einmal einloesbar (bedingtes UPDATE). */
+export const mcpCodes = pgTable(
+  "mcp_codes",
+  {
+    codeHash: text("code_hash").primaryKey(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => mcpClients.clientId, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    redirectUri: text("redirect_uri").notNull(),
+    /** PKCE S256 — base64url(SHA-256(code_verifier)). */
+    codeChallenge: text("code_challenge").notNull(),
+    scope: text("scope").notNull(),
+    /** Die Adresse des MCP-Servers, fuer den der Code gilt (RFC 8707). */
+    resource: text("resource").notNull(),
+    gueltigBis: timestamp("gueltig_bis", { withTimezone: true }).notNull(),
+    eingeloestAm: timestamp("eingeloest_am", { withTimezone: true }),
+    /** Die Verbindung, die beim Einloesen entstand — wird der Code ein zweites Mal vorgelegt, faellt sie (RFC 6749, 4.1.2). */
+    verbindungId: uuid("verbindung_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("mcp_codes_user").on(t.userId), index("mcp_codes_gueltig").on(t.gueltigBis)],
+);
+
+/** Eine erteilte Zustimmung: dieses Konto, diese App, diese Rechte — auf /ki sichtbar und trennbar. */
+export const mcpVerbindungen = pgTable(
+  "mcp_verbindungen",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => mcpClients.clientId, { onDelete: "cascade" }),
+    /** Der Name zum Zeitpunkt der Zustimmung — so steht er auf /ki, auch wenn sich die App neu registriert. */
+    clientName: text("client_name").notNull(),
+    /** mcp:read und/oder mcp:write, durch Leerzeichen getrennt. */
+    scope: text("scope").notNull(),
+    resource: text("resource").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    zuletztGenutztAm: timestamp("zuletzt_genutzt_am", { withTimezone: true }),
+    /** Wie viele Werkzeug-Aufrufe ueber diese Verbindung liefen. */
+    aufrufe: integer("aufrufe").notNull().default(0),
+    widerrufenAm: timestamp("widerrufen_am", { withTimezone: true }),
+    /** athlet | widerruf (RFC 7009) | wiederverwendung (ein ersetztes Token kam zurueck) | code-doppelt */
+    widerrufGrund: text("widerruf_grund"),
+  },
+  (t) => [index("mcp_verbindungen_user").on(t.userId), index("mcp_verbindungen_client").on(t.clientId)],
+);
+
+/** Zugangs- (1 h) und Erneuerungs-Tokens (90 Tage, rotiert) — nur der SHA-256. */
+export const mcpTokens = pgTable(
+  "mcp_tokens",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    verbindungId: uuid("verbindung_id")
+      .notNull()
+      .references(() => mcpVerbindungen.id, { onDelete: "cascade" }),
+    /** access | refresh */
+    art: text("art").notNull(),
+    gueltigBis: timestamp("gueltig_bis", { withTimezone: true }).notNull(),
+    /** Nur Erneuerungs-Tokens: wann es gegen ein neues getauscht wurde. Danach ist es verbraucht. */
+    ersetztAm: timestamp("ersetzt_am", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("mcp_tokens_verbindung").on(t.verbindungId), index("mcp_tokens_gueltig").on(t.gueltigBis)],
+);
+
+/**
+ * Das MCP-Abo und die MCP-Probezeit je Konto (lib/mcp/zugang.ts).
+ *
+ * Bewusst NICHT in athlete_profiles: das Coach-Abo steht dort, und rund 30
+ * Stellen lesen es als "der Coach darf arbeiten". Ein MCP-Abo darf den Coach
+ * nie freischalten — eigene Zeilen machen die Verwechslung unmoeglich. Der
+ * Abo-Zustand ist eine KOPIE dessen, was Stripe weiss, geschrieben nur vom
+ * Webhook (lib/stripeWebhook.ts), wie beim Coach-Abo.
+ */
+export const mcpKonten = pgTable(
+  "mcp_konten",
+  {
+    userId: uuid("user_id")
+      .primaryKey()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** Beginn der MCP-Probezeit — gesetzt bei der ersten Zustimmung, nie zurueckgesetzt. */
+    probeAb: timestamp("probe_ab", { withTimezone: true }),
+    aboStatus: text("abo_status"),
+    aboBis: timestamp("abo_bis", { withTimezone: true }),
+    /** monat | jahr — welcher der zwei MCP-Preise. */
+    aboPlan: text("abo_plan"),
+    aboKuendigt: boolean("abo_kuendigt").notNull().default(false),
+    aboSubscriptionId: text("abo_subscription_id"),
+    aboAktualisiertAm: timestamp("abo_aktualisiert_am", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("mcp_konten_subscription").on(t.aboSubscriptionId).where(sql`${t.aboSubscriptionId} IS NOT NULL`)],
+);
