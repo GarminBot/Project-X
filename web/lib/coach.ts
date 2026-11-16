@@ -1338,6 +1338,8 @@ export function planBefundeFluechtig(
     /** Die Fundamentphase (lib/fundament.ts) — dieselbe Steuerung wie /plan und Planung. */
     fundament?: FundamentEintrag | null;
     setupCompletedAt?: Date | null;
+    /** Die gemeldeten Beschwerden (lib/beschwerden.ts) — sie heben Teile des Wochenvertrags auf. */
+    beschwerden: unknown;
   },
   /** R-66/R-67/R-68: Kraftphase und Alter fuer Check 7 und 8 — der Aufrufer hat sie schon gerechnet. */
   kraft?: { sport: Sport; lage: KraftLage; alter: number | null } | null,
@@ -1379,6 +1381,7 @@ export function planBefundeFluechtig(
         trainingSkeleton: profile.trainingSkeleton,
         fundament: profile.fundament ?? null,
         setupCompletedAt: profile.setupCompletedAt ?? null,
+        beschwerden: profile.beschwerden ?? null,
       },
       races: woche?.races ?? [],
       heute,
