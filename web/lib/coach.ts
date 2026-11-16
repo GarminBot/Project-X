@@ -1129,7 +1129,9 @@ function messwerte(h: HealthMetric): string {
     feld("Schlaf", h.sleepHours, "sleepHours", "h"),
     feld("Ruhepuls", h.restingHr, "restingHr"),
     feld("HRV", h.hrv, "hrv"),
-    feld("Body Battery", h.bodyBattery, "bodyBattery"),
+    // Gespeichert ist der Hoechstwert des Tages (lib/garminBodyBattery.ts), also der Stand
+    // nach der Nacht, nicht der jetzige: sonst widerspraeche der Coach am Abend der Uhr.
+    feld("Body Battery nach der Nacht", h.bodyBattery, "bodyBattery"),
     // Alles hier ist SELBSTEINSCHAETZUNG, nicht gemessen — das steht dabei,
     // damit der Coach es nicht wie einen Geraetewert zitiert. Die Leserichtung
     // muss mit, sonst liest er eine Motivation von 2 als gut.
