@@ -175,6 +175,9 @@ test("Erichs Fall: zwei Qualitaetstage sind fuer den Laeufer der Standard — oh
   assert.match(hinweis[0].text, /1 harte Einheit \(Schwelle oder HIT\) — vorgesehen sind 2 bis 3\. Die Zahl ist die Untergrenze nach Wochenstunden/);
   assert.doesNotMatch(hinweis[0].text, /65:35-Floor/, "die Begruendung des alten Modells gilt hier nicht");
   assert.deepEqual(harte(einer, null, "hyrox"), []);
+  // Null: "keine harte Einheit", nicht "keine harte Einheiten".
+  const keine = harte(einer.map((t) => (t.sessionTyp === "schwelle" ? { ...t, title: "Grundlage", sessionTyp: "z1z2" } : t)), null);
+  assert.match(keine[0].text, /: keine harte Einheit \(Schwelle oder HIT\) — vorgesehen sind 2 bis 3\./);
 });
 
 test("Werkzeug: das Schema kennt wochenregeln und wochenregelnAufheben", () => {

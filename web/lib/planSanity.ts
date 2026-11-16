@@ -1231,7 +1231,7 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanze
         art: "intensitaet",
         stufe: "hinweis",
         text:
-          `Woche ab ${woche}: ${anzahl === 0 ? "keine" : anzahl} harte Einheit${anzahl === 1 ? "" : "en"} (Schwelle oder HIT) — vorgesehen sind ${q.min === q.max ? q.min : `${q.min} bis ${q.max}`}. ` +
+          `Woche ab ${woche}: ${anzahl === 0 ? "keine harte Einheit" : `${anzahl} harte Einheit${anzahl === 1 ? "" : "en"}`} (Schwelle oder HIT) — vorgesehen sind ${q.min === q.max ? q.min : `${q.min} bis ${q.max}`}. ` +
           // Mit Ausdauerkern kommt die Zahl aus dem Mindestkatalog nach Wochenstunden (lib/intensitaet.ts),
           // nicht aus dem Floor der Verteilung: dort gilt sie bei jedem Volumen.
           (mitAusdauerkern(ctx.sport)
