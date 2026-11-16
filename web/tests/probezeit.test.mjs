@@ -568,6 +568,18 @@ test("Verdrahtung (Waechter)", async (t) => {
     const geschuetzt = b.indexOf("if (istGeschuetzt(label)) return", proaktiv);
     assert.ok(proaktiv >= 0 && sperre > proaktiv && geschuetzt > sperre, "die Probezeit-Sperre muss VOR der Alarm-Ausnahme stehen (Entscheid 07.09.2026)");
   });
+  await t.test("der Gesundheitsalarm haelt die Sperre ein, bevor er den Tag reserviert", () => {
+    // Bis zum 16.11.2026 nahm healthAlert nur die Budget-Lage aus darfProaktiv und
+    // pruefte `erlaubt` nicht: ein Konto bekam sechs Tage nach dem Ende der Probezeit
+    // einen Alarm samt Rueckfrage, und der Alarm baute seinen Plan um.
+    const a = ohne("../lib/healthAlert.ts");
+    const frage = a.indexOf('await darfProaktiv(userId, "alert")');
+    const ab = a.indexOf('if (!entscheid.erlaubt) return { sent: false, grund: "ausgesetzt" };', frage);
+    const modell = a.indexOf("await routeFuerAthlet(", frage);
+    const claim = a.indexOf("await claimNotification(userId", frage);
+    assert.ok(frage >= 0 && ab > frage, "die Absage von darfProaktiv wird nicht geprueft");
+    assert.ok(ab < modell && ab < claim, "die Absage kommt erst nach Modellwahl oder Reservierung");
+  });
   await t.test("der Hintergrund-Sync fragt die Probezeit als Erstes", () => {
     const s = ohne("../lib/sync.ts");
     const kopf = s.indexOf("): Promise<SyncAllResult> {");
