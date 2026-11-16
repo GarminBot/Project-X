@@ -377,8 +377,10 @@ const ERICH_WOCHE = () => [
   ),
   zeile("2026-11-17", "pm", "kraft", 40, "Kraft — präventiv", "Ausfallschritte, RDL, Liegestütze."),
   zeile("2026-11-18", "am", "z1z2", 60, "Lockeres Rad Z2 — gleichmässig", "60 Min Rad, Trittfrequenz 85–95."),
+  zeile("2026-11-18", "pm", "kraft", 42, "Kraft — Maximalkraft und Sprints", "Squat 4×5, RDL, 4 kurze Sprints."),
   zeile("2026-11-19", "ganztags", "schwelle", 60, "Crosstrainer — 3×10 Min Schwelle", "3×10 Min an der Schwelle."),
   zeile("2026-11-20", "ganztags", "z1z2", 40, "Lockerer Lauf", "40 Min locker."),
+  zeile("2026-11-21", "ganztags", "fix", 90, "Vereinstraining Rad — Intervalle (fix)", "Treffpunkt 9 Uhr."),
 ];
 
 test("schmerzt an den Beinen schon das Gehen, wird auch die harte Einheit auf dem Rad locker — der Huepftest faellt mit", () => {
@@ -401,10 +403,14 @@ test("schmerzt an den Beinen schon das Gehen, wird auch die harte Einheit auf de
   assert.match(nach["2026-11-19 ganztags"].detail, /auch im Ersatztraining keine harte Einheit/);
   // Der Lauf bleibt in der Pause: er wird zur Radfahrt, nicht zum lockeren Lauf.
   assert.equal(nach["2026-11-20 ganztags"].title, "Locker aufs Rad statt Laufen — linke Wade");
-  // Unveraendert: Kraft und die lockere Radfahrt.
+  // Unveraendert: Kraft (auch mit Sprints im Titel: die beurteilt der Coach mit dem
+  // Athleten) und die lockere Radfahrt.
   assert.equal(nach["2026-11-17 pm"].title, "Kraft — präventiv");
+  assert.equal(nach["2026-11-18 pm"].title, "Kraft — Maximalkraft und Sprints");
   assert.equal(nach["2026-11-18 am"].title, "Lockeres Rad Z2 — gleichmässig");
   assert.equal(r.geaendert.length, 3);
+  // Einen festen Termin fasst der Code nicht an, er nennt ihn — als «nur locker», nicht als Pause.
+  assert.deepEqual(r.fest, [{ date: "2026-11-21", title: "Vereinstraining Rad — Intervalle (fix)", grund: "nur locker wegen «linke Wade»" }]);
   // Ein zweiter Lauf aendert nichts mehr.
   assert.equal(wendeSperreAn(r.zeilen, sperre, OPTS).geaendert.length, 0);
   // Edit-Werkzeug und zweiter Versuch des Neuaufbaus sehen dasselbe.
