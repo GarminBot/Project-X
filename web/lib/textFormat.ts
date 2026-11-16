@@ -397,12 +397,19 @@ const WERKZEUG_ARTEFAKTE = [
 ];
 
 /**
- * Ein ganzer Werkzeugaufruf als Text, mit Nutzlast: "<praefix>#tool# name {…}#result#{…}<praefix>".
- * Er faellt als BLOCK weg — die Tags allein zu streichen liesse das Wetter-JSON im Text
- * stehen. Das Praefix ("extern") steht vorne und hinten; die Rueckreferenz findet das Ende
- * auch, wenn das Ergebnis selbst geschweifte Klammern enthaelt.
+ * Ein Werkzeugaufruf als TEXT ("extern#tool# get_weather {…}#result#{…}extern Guten
+ * Morgen …"): das Modell hat den Aufruf hingeschrieben, statt ihn zu machen, und das
+ * «Ergebnis» selbst erfunden. Was daneben steht, kann darauf bauen (das Wetter im
+ * Morgengruss vom 15.11.2026). Deshalb faellt die GANZE Antwort weg, und jeder Aufrufer
+ * reagiert wie auf eine leere — der Morgengruss mit seinem zweiten Versuch.
+ * Bis zum Pruefer vom 16.11.2026 strich eine Regex nur den Block: sie lief bei langen
+ * Ausgaben fast kubisch (13.6k Zeichen 9.6 s) und nahm zwischen zwei Aufrufen die Prosa
+ * mit. `includes` ist linear.
  */
-const WERKZEUG_BLOCK = /(\S*)#tool#[\s\S]*?#result#[\s\S]*?\}\1(?=\s|$)\s*/gi;
+function enthaeltTextAufruf(text: string): boolean {
+  const klein = text.toLowerCase();
+  return klein.includes("#tool#") || klein.includes("#result#");
+}
 
 /** Wahr, wenn irgendwo im Text Reste einer Werkzeug-Syntax stehen. */
 export function istModellArtefakt(text: string): boolean {
@@ -444,8 +451,9 @@ const MIN_PROSA_ZEICHEN = 80;
  */
 export function ohneWerkzeugReste(text: string): { text: string; verworfen: boolean } {
   if (!text || !istModellArtefakt(text)) return { text, verworfen: false };
-  // Zuerst ganze Aufrufe samt Nutzlast (siehe WERKZEUG_BLOCK), dann einzelne Tags.
-  const ohneBloecke = text.replace(WERKZEUG_BLOCK, "");
+  // Ein Aufruf als Text mit erfundenem Ergebnis: alles weg (enthaeltTextAufruf).
+  if (enthaeltTextAufruf(text)) return { text: "", verworfen: true };
+  const ohneBloecke = text;
   let rest = ohneBloecke;
   for (const m of WERKZEUG_ARTEFAKTE) rest = rest.replace(new RegExp(m.source, "gi"), " ");
   // Was zwischen den Tags stand, ist Werkzeug-Nutzlast und keine Prosa:

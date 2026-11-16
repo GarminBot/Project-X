@@ -40,7 +40,7 @@ import { eigenePrognoseKontext, type EigenePrognoseKontextDaten } from "./eigene
 import { vo2maxAusMetrics } from "./geraeteWerte";
 import { renderNaehrstoffe, renderTagesDetail } from "./tagesDetailText";
 import { krankheitAus, krankheitsTage } from "./krankheit";
-import { beschwerdenBlock, normalisiereBeschwerden, sperreAus } from "./beschwerden";
+import { beschwerdenBlock, testSperreDerHauptsportart } from "./beschwerden";
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
@@ -4005,6 +4005,8 @@ ${buildFrameworkContext(
   profile.weeklyGoalHours,
   { lage: kraftLage, alter: alterJahre },
   mastersBlock,
+  // Sperrt eine gemeldete Beschwerde den Test der Hauptsportart, steht er nicht als PFLICHT da.
+  testSperreDerHauptsportart(profile.beschwerden, today, profile.sport),
 )}
 
 ${
@@ -4062,7 +4064,10 @@ ${(() => {
   // Angekuendigt wird nur am ersten Tag der Testwoche, und nie, solange eine gemeldete
   // Beschwerde den Test sperrt (testHeuteAnkuendigen in lib/zustandstexte.ts).
   const testGestern = testLage(testTakt.level, profile.memberSince, gestern, { intervallWochen: testTakt.intervallWochen });
-  const testGesperrt = !sperreAus(normalisiereBeschwerden(profile.beschwerden), today).leer;
+  // Nur eine Sperre des Tests der Hauptsportart zaehlt, und faellt sie mitten in der
+  // Testwoche weg, wird am Tag danach angekuendigt (Pruefer, 16.11.2026).
+  const testGesperrt = testSperreDerHauptsportart(profile.beschwerden, today, profile.sport) != null;
+  const testGesperrtGestern = testSperreDerHauptsportart(profile.beschwerden, gestern, profile.sport) != null;
   const taperPhaseGestern: TaperPhase = naechsterWettkampf
     ? computeTaper(
         Math.round(
@@ -4089,7 +4094,7 @@ ${(() => {
       lagerBeginntHeute: lager.aktiv && lager.von === today,
       lagerEndetHeute: !lager.aktiv && lager.abklingwoche && lager.kommend == null,
       // In der MX-Rennserie gibt es weder Test- noch Entlastungswoche (R-85).
-      testFaellig: !serieAktiv && testHeuteAnkuendigen(test, testGestern, testGesperrt),
+      testFaellig: !serieAktiv && testHeuteAnkuendigen(test, testGestern, testGesperrt, testGesperrtGestern),
       // Dasselbe "beginnt heute"-Muster wie beim Taper: heute Entlastung,
       // gestern noch nicht. Braucht kein neues Feld und kann deshalb nicht
       // steckenbleiben — beides wird aus memberSince gerechnet.

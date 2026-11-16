@@ -608,6 +608,13 @@ export function buildFrameworkContext(
    * "R-83 gilt nicht" (unter 45, MX, Fussball) und kostet keine Zeile.
    */
   masters?: { rahmen: MastersRahmen; stand?: Vo2maxStand | null; block?: Vo2maxBlock | null; anzeichen?: readonly string[] } | null,
+  /**
+   * Sperrt eine gemeldete Beschwerde den Test der Hauptsportart? Der Grund als halber Satz
+   * (lib/beschwerden.ts testSperreDerHauptsportart), sonst null. Dann steht statt «TEST
+   * FAELLIG … PFLICHT» der Satz, dass er ausgesetzt ist. Bis zum Pruefer vom 16.11.2026
+   * stand der Pflicht-Test die ganze Testwoche neben «PAUSE für Laufen» im Kontext.
+   */
+  beschwerdeTestSperre?: string | null,
 ): string {
   const cocktail = getCocktail(sport, level);
   const phase = currentPhase ?? mesocyclePhase(1, level, masters?.rahmen);
@@ -711,7 +718,12 @@ export function buildFrameworkContext(
       teile.push(`Naechste Woche ist Deloadwoche — diese Woche nicht mehr zusaetzlich aufbauen.`);
     }
 
-    if (makro.test?.faellig && testsGesperrt) {
+    if (makro.test?.faellig && beschwerdeTestSperre) {
+      teile.push(
+        `Der faellige Test wird AUSGESETZT: ${beschwerdeTestSperre}. Plane und nenne ihn nicht, ` +
+          `bis die Beschwerde abgeschlossen ist und eine Woche mit Intensitaet dahinter liegt.`,
+      );
+    } else if (makro.test?.faellig && testsGesperrt) {
       // Ein Test in diesem Fenster wuerde ein Ergebnis liefern, das niemand
       // verwenden darf — schlechter als kein Test, weil die Zonen danach
       // falsch stuenden.

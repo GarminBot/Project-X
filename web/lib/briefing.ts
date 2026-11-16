@@ -720,7 +720,12 @@ export async function sendMorningBriefing(
         // Der Zusatz zu den Morgenzahlen ist dagegen Pflicht: R-50 verlangt
         // JEDEN vorliegenden Wert, und ohne ihn kuerzt das Modell beim zweiten
         // Versuch genau das weg, was die Nachricht traegt.
-        "\n\nWICHTIG: Hoechstens 5 kurze Saetze — die Morgenzahlen (Schlaf, Score, Ruhepuls, HRV) gehoeren trotzdem vollstaendig hinein.",
+        //
+        // "soweit sie vorliegen": fehlt die Nacht, verbietet fehlendeNachtwerteZeile die
+        // Werte der Vortage. Bis zum Pruefer vom 16.11.2026 verlangte dieser Satz alle vier
+        // trotzdem, und das Modell fand sie nur als die von gestern.
+        "\n\nWICHTIG: Hoechstens 5 kurze Saetze — die Morgenzahlen von heute (Schlaf, Score, Ruhepuls, HRV), soweit sie vorliegen, " +
+          "gehoeren trotzdem vollstaendig hinein. Einen Wert, der fuer heute fehlt, nennst du nicht, auch nicht den eines Vortags.",
         antwort.benutzteWerkzeuge.length > 0 ? [] : undefined,
       );
       text = antwort.text;

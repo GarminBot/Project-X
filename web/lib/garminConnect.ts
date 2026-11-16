@@ -718,15 +718,16 @@ export async function syncGarminForUser(userId: string): Promise<number> {
 
   try {
     const bodyBattery = await sdk.health.getBodyBattery({ start: healthSince, end: new Date() });
-    // Je Tag der Hoechstwert — so voll ist die Batterie nach der Nacht (lib/garminBodyBattery.ts).
-    // Bis zum 16.11.2026 las diese Stelle nur `calendarDate`, Garmin schickt `date`:
-    // gespeichert wurde nie ein Wert, und jeder Lauf meldete einen Fehler.
+    // Je Tag der Hoechstwert des Morgens — so voll ist die Batterie nach der Nacht
+    // (lib/garminBodyBattery.ts). Bis zum 16.11.2026 las diese Stelle nur `calendarDate`,
+    // Garmin schickt `date`: gespeichert wurde nie ein Wert, und jeder Lauf meldete einen Fehler.
     const tageswerte = bodyBatteryTageswerte(bodyBattery);
     for (const [date, wert] of tageswerte) entry(date).bodyBattery = wert;
-    // Ein Fehler ist nur ein unbekanntes Format: Berichte ohne lesbares Datum. Berichte
-    // mit Datum, aber ohne Messwert, liefert eine Uhr ohne Body Battery (oder nicht getragen).
+    // Ein Fehler ist nur ein unbekanntes Format: kein lesbares Datum, keine Messreihe
+    // (Schluessel umbenannt) oder Werte, die keine Zahl von 0 bis 100 sind. Reihen mit nur
+    // `null` liefert eine Uhr ohne Body Battery (oder nicht getragen): das ist keiner.
     const bericht = bodyBatteryBerichtTage(bodyBattery);
-    if (tageswerte.size === 0 && bericht.berichte > 0 && bericht.mitDatum === 0) {
+    if (tageswerte.size === 0 && bericht.berichte > 0 && (bericht.mitDatum === 0 || bericht.mitReihe === 0 || bericht.ungueltig > 0)) {
       console.error(
         `syncGarminForUser: Body-Battery in unbekanntem Format für User ${userId}. Rohantwort (erste 500 Zeichen): ${JSON.stringify(bodyBattery).slice(0, 500)}`,
       );

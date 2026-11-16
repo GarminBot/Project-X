@@ -494,7 +494,7 @@ test("Verdrahtung: Neuaufbau (auch als Wochenplanung) und Werkzeug zaehlen nur, 
   assert.match(coach, /serienPhase \?\?\s*\(profile\.planPhaseLabel && currentPhase/, "in der Serie ist die Phase die Serie");
   assert.match(coach, /\.filter\(\(r\) => !nachDerSerie\(r\)\)/);
   // Seit dem 16.11.2026 nur am ersten Tag der Testwoche und nicht bei einer Beschwerde (lib/zustandstexte.ts).
-  assert.match(coach, /testFaellig: !serieAktiv && testHeuteAnkuendigen\(test, testGestern, testGesperrt\)/);
+  assert.match(coach, /testFaellig: !serieAktiv && testHeuteAnkuendigen\(test, testGestern, testGesperrt, testGesperrtGestern\)/);
   assert.match(coach, /rennserie: r\.rennserie \?\? null/, "der Framework-Block reicht das Feld an taperAnkerRennen");
   const seite = lies("app/plan/page.tsx");
   assert.match(seite, /const saison = serienLage\?\.art === "aktiv" \? null : saisonLage/);

@@ -223,4 +223,8 @@ test("fehlt die Nacht von heute, sagt eine Zeile, dass keine Vortagswerte als di
   // Verdrahtet: die Zeile steht unter den Morgenzahlen des Grusses.
   const quelle = readFileSync(new URL("../lib/briefing.ts", import.meta.url), "utf8");
   assert.match(quelle, /const fehlt = fehlendeNachtwerteZeile\(heute\);\s*if \(fehlt\) zeilen\.push\(fehlt\);/);
+  // Pruefer 16.11.2026: der zweite Versuch (nach max_tokens oder leerer Antwort) verlangte
+  // alle vier Werte «vollstaendig» und hob die Zeile damit wieder auf.
+  assert.match(quelle, /Morgenzahlen von heute \(Schlaf, Score, Ruhepuls, HRV\), soweit sie vorliegen/);
+  assert.doesNotMatch(quelle, /die Morgenzahlen \(Schlaf, Score, Ruhepuls, HRV\) gehoeren trotzdem vollstaendig hinein/);
 });

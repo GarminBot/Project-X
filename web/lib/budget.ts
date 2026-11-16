@@ -299,7 +299,11 @@ async function notbremseGreift(userId: string): Promise<boolean> {
  * falsche Abwaegung — es ist die einzige Nachricht, bei der Schweigen dem
  * Athleten schaden kann, und sie ist auf eine am Tag gedeckelt.
  */
-const GESCHUETZT = new Set(["alert"]);
+// "alert" fragt darfProaktiv, "alarm" heisst der Modellaufruf des Alarms (lib/healthAlert.ts,
+// proaktiveWerkzeugRunde). Bis zum 16.11.2026 stand nur "alert" hier: sperreBeiGesamtbudget
+// liess den Aufruf bei Notbremse oder Gesamtgrenze scheitern, obwohl der Alarm davon
+// ausgenommen sein soll (Pruefer, 16.11.2026). Die Abo-Pause und die Probezeit sperren ihn weiter.
+const GESCHUETZT = new Set(["alert", "alarm"]);
 
 export function istGeschuetzt(label: string): boolean {
   return GESCHUETZT.has(label);

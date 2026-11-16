@@ -7,44 +7,79 @@
  * Jeder Lauf meldete deshalb "keine verwertbaren Punkte", bei jedem Konto, und die
  * Tagesform rechnete ohne den Anteil, der ihr ein Viertel geben soll.
  *
- * Gespeichert wird der HOECHSTE Wert des Tages: so voll ist die Batterie nach der
- * Nacht. Die Tagesform (lib/readiness.ts, "Signale der letzten Nacht") meint genau
- * das. Der letzte Wert des Tages waere am Abend der leerste, und die Tagesform
- * fiele ueber den Tag, obwohl die Nacht dieselbe bleibt. Im Lauf des Tages steigt der
- * Hoechstwert nur noch (ein Nickerchen ueber dem Morgenwert), er sinkt nie.
+ * Gespeichert wird der HOECHSTE Wert des MORGENS (bis MORGEN_BIS_STUNDE Ortszeit): so voll
+ * ist die Batterie nach der Nacht. Die Tagesform (lib/readiness.ts, "Signale der letzten
+ * Nacht") meint genau das, und fuer das Modell heisst der Wert so. Der letzte Wert des Tages
+ * waere am Abend der leerste. Der Hoechstwert des GANZEN Kalendertags enthielte auch das
+ * Aufladen der naechsten Nacht vor Mitternacht und ein Nickerchen: nach einer schlechten Nacht
+ * (34 beim Aufwachen, um 20:30 ins Bett, um 23:55 schon 48) stuende 48 da, also gerade an den
+ * Tagen ein zu guter Wert, an denen er zaehlt (Pruefer, 16.11.2026).
  */
 export type BodyBatteryPunkt = {
   calendarDate?: unknown;
   date?: unknown;
   startTimestampLocal?: unknown;
+  startTimestampGMT?: unknown;
   bodyBatteryValuesArray?: unknown;
 };
+
+/** Bis zu dieser Ortszeit (Stunde, ausschliesslich) gilt ein Wert als "nach der Nacht". */
+export const MORGEN_BIS_STUNDE = 12;
+
+const TAG = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Das Datum eines Tagesberichts: `calendarDate`, sonst `date`, sonst der Beginn in Ortszeit. */
 function datumDes(p: BodyBatteryPunkt): string | null {
   for (const roh of [p.calendarDate, p.date, typeof p.startTimestampLocal === "string" ? p.startTimestampLocal.slice(0, 10) : null]) {
-    if (typeof roh === "string" && /^\d{4}-\d{2}-\d{2}$/.test(roh.slice(0, 10))) return roh.slice(0, 10);
+    if (typeof roh === "string" && TAG.test(roh.slice(0, 10))) return roh.slice(0, 10);
   }
   return null;
 }
 
 /**
- * Wie viele Tagesberichte ein lesbares Datum tragen. Kommen Berichte, aber keiner mit
- * Datum, hat Garmin das Format geaendert — das gehoert ins Fehlerprotokoll. Berichte
- * mit Datum, aber ohne Messwert, sind kein Fehler: die Uhr misst keine Body Battery
- * oder wurde nicht getragen.
+ * Wie weit die Ortszeit dieses Berichts der Weltzeit voraus ist, in Millisekunden: Beginn in
+ * Ortszeit minus Beginn in GMT ("2026-11-09T00:00:00.0" gegen "2026-11-08T23:00:00.0" = 1 h).
+ * Garmin rechnet den Tag in der Zone der Uhr, auch auf Reisen. null, wenn eins fehlt.
  */
-export function bodyBatteryBerichtTage(antwort: unknown): { berichte: number; mitDatum: number } {
+function ortsVersatzMs(p: BodyBatteryPunkt): number | null {
+  if (typeof p.startTimestampLocal !== "string" || typeof p.startTimestampGMT !== "string") return null;
+  const lokal = Date.parse(`${p.startTimestampLocal.slice(0, 19)}Z`);
+  const gmt = Date.parse(`${p.startTimestampGMT.slice(0, 19)}Z`);
+  return Number.isFinite(lokal) && Number.isFinite(gmt) ? lokal - gmt : null;
+}
+
+const istWert = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100;
+
+/**
+ * Was die Antwort enthaelt — fuer das Fehlerprotokoll. Ein Fehler ist nur ein unbekanntes
+ * Format: Berichte ohne lesbares Datum, ohne Messreihe (Schluessel umbenannt) oder mit Werten,
+ * die keine Zahl von 0 bis 100 sind. Berichte mit Reihe, aber nur `null`, liefert eine Uhr
+ * ohne Body Battery oder eine, die nicht getragen wurde: das ist kein Fehler.
+ */
+export function bodyBatteryBerichtTage(antwort: unknown): { berichte: number; mitDatum: number; mitReihe: number; ungueltig: number } {
   const punkte: unknown[] = Array.isArray(antwort) ? antwort : antwort ? [antwort] : [];
   let mitDatum = 0;
-  for (const roh of punkte) if (roh && typeof roh === "object" && datumDes(roh as BodyBatteryPunkt)) mitDatum++;
-  return { berichte: punkte.length, mitDatum };
+  let mitReihe = 0;
+  let ungueltig = 0;
+  for (const roh of punkte) {
+    if (!roh || typeof roh !== "object") continue;
+    const p = roh as BodyBatteryPunkt;
+    if (datumDes(p)) mitDatum++;
+    if (!Array.isArray(p.bodyBatteryValuesArray)) continue;
+    mitReihe++;
+    for (const paar of p.bodyBatteryValuesArray) {
+      const v = Array.isArray(paar) ? paar[1] : paar;
+      if (v != null && !istWert(v)) ungueltig++;
+    }
+  }
+  return { berichte: punkte.length, mitDatum, mitReihe, ungueltig };
 }
 
 /**
- * Je Tag der hoechste gemessene Wert (0 bis 100). Ein Tag ohne Messwert fehlt in der
- * Karte — er bekommt keine Null. Die Paare sind [Zeitstempel, Wert]; ein Wert null
- * heisst "nicht gemessen" (Uhr nicht getragen).
+ * Je Tag der hoechste gemessene Wert des Morgens (0 bis 100). Ein Tag ohne Messwert am
+ * Morgen fehlt in der Karte — er bekommt keine Null und keinen Wert vom Abend. Die Paare
+ * sind [Zeitstempel in ms, Wert]; ein Wert null heisst "nicht gemessen". Fehlt die
+ * Zeitangabe des Berichts (Versatz unbekannt), zaehlt der ganze Tag.
  */
 export function bodyBatteryTageswerte(antwort: unknown): Map<string, number> {
   const punkte: unknown[] = Array.isArray(antwort) ? antwort : antwort ? [antwort] : [];
@@ -54,10 +89,18 @@ export function bodyBatteryTageswerte(antwort: unknown): Map<string, number> {
     const p = roh as BodyBatteryPunkt;
     const datum = datumDes(p);
     if (!datum || !Array.isArray(p.bodyBatteryValuesArray)) continue;
+    const versatz = ortsVersatzMs(p);
     for (const paar of p.bodyBatteryValuesArray) {
       if (!Array.isArray(paar)) continue;
       const v = paar[1];
-      if (typeof v !== "number" || !Number.isFinite(v) || v < 0 || v > 100) continue;
+      if (!istWert(v)) continue;
+      if (versatz != null) {
+        const ts = paar[0];
+        if (typeof ts !== "number" || !Number.isFinite(ts)) continue;
+        const ort = new Date(ts + versatz);
+        // Nur der Morgen DIESES Tages: nicht der Abend davor, nicht der Nachmittag.
+        if (ort.toISOString().slice(0, 10) !== datum || ort.getUTCHours() >= MORGEN_BIS_STUNDE) continue;
+      }
       const alt = out.get(datum);
       if (alt == null || v > alt) out.set(datum, Math.round(v));
     }

@@ -134,9 +134,18 @@ export function faelligeZustandstexte(e: ZustandsEingabe): Zustandstext[] {
  * Bis zum 16.11.2026 stand die Ankuendigung die ganze Testwoche in jedem Kontext. Der
  * Coach nannte den Feldtest deshalb in fast jeder Nachricht, einem Athleten mit
  * Wadenverletzung jeden Morgen ("deine Zonen haengen noch am letzten Test").
+ *
+ * Faellt die Sperre mitten in der Testwoche weg (`gesperrtGestern`), ist heute der erste
+ * Tag, an dem der Test angekuendigt werden darf: sonst ging die Ankuendigung fuer die
+ * ganze Woche verloren (Pruefer, 16.11.2026).
  */
-export function testHeuteAnkuendigen(heute: { faellig: boolean }, gestern: { faellig: boolean }, gesperrt: boolean): boolean {
-  return heute.faellig && !gestern.faellig && !gesperrt;
+export function testHeuteAnkuendigen(
+  heute: { faellig: boolean },
+  gestern: { faellig: boolean },
+  gesperrt: boolean,
+  gesperrtGestern = false,
+): boolean {
+  return heute.faellig && !gesperrt && (!gestern.faellig || gesperrtGestern);
 }
 
 /** Fuer den Kontext-Block. Leer, wenn heute kein Wechsel ansteht. */
