@@ -705,6 +705,10 @@ function pruefeStruktur(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
       // ein mit Grund abgesagter Termin stand als harter Fehler auf /plan und machte
       // den Plan "unvollstaendig". Dieselbe Frage wie in lib/planNormalize.ts.
       if (faelltAus(s, tagesDatum, e)) continue;
+      // Ein FREIWILLIGER Termin ("Matchli (freiwillig)") darf fehlen: ob er diese
+      // Woche drin steht, entscheidet die Planung (lib/planNormalize.ts erzwingt ihn
+      // aus demselben Grund nicht).
+      if (e.freiwillig) continue;
 
       const abgedeckt = anDemTag.some(
         // DIESELBE Frage wie in lib/planNormalize.ts, und seit diesem Commit

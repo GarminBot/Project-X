@@ -1029,6 +1029,15 @@ export type SkelettEintrag = {
    * ein fremder Termin ist ohnehin unverschiebbar). Nur `true` wird gespeichert.
    */
   anker?: true;
+  /**
+   * Nur bei rolle "fix": der Athlet geht nach Lust hin ("Matchli (freiwillig)").
+   * Ob der Termin in einer Woche im Plan steht, entscheidet die Planung — die
+   * Normalisierung erzwingt ihn nicht (lib/planNormalize.ts fehlendeFixTermine),
+   * sein Fehlen ist kein Fehler (lib/planSanity.ts), und als harter Tag zaehlt
+   * er nur, wenn er im Plan steht (lib/planPruefKontext.ts). Verschoben wird er
+   * trotzdem nie. Nur `true` wird gespeichert.
+   */
+  freiwillig?: true;
 };
 
 /** R-61: ein Eintrag der Streichreihenfolge zeigt auf einen Skelett-Eintrag. */

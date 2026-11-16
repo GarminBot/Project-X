@@ -901,6 +901,8 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                         {ROLLE_LABEL[e.rolle]}
                         {(e as { hinweis?: string }).hinweis ? ` — ${(e as { hinweis?: string }).hinweis}` : ""}
                         {e.anker ? " · Anker" : ""}
+                        {/* "freiwillig" nur, wenn der Hinweis es nicht schon sagt ("Matchli (freiwillig)"). */}
+                        {e.freiwillig && !/freiwillig/i.test((e as { hinweis?: string }).hinweis ?? "") ? " · freiwillig" : ""}
                       </span>
                     </li>
                   ))}

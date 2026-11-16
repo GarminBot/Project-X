@@ -588,6 +588,11 @@ export function fehlendeFixTermine(
   const heraus: FixErgaenzung[] = [];
   for (const e of fixeDesTages) {
     if (e.rolle !== "fix") continue;
+    // EIN FREIWILLIGER TERMIN WIRD NICHT ERZWUNGEN ("Matchli (freiwillig)"): ob er
+    // diese Woche drin steht, entscheidet die Planung. Bis zum 16.11.2026 haengte
+    // die Normalisierung Fynns Matchli jede Woche mit 90 Min an, und "clear" im
+    // Edit-Werkzeug setzte es sofort wieder ein (ergaenzeFixenTermin, derselbe Weg).
+    if (e.freiwillig) continue;
     const abgedeckt = vorhanden.some((w) =>
       decktFixenTerminAb({ title: w.title, detail: w.detail ?? "", sessionTyp: w.sessionTyp ?? undefined } as NormalisierbarerTag, e),
     );

@@ -392,7 +392,12 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // 48 Stunden, ab 45 Jahren 72 (R-83). In der Blockwoche stehen harte Tage
   // absichtlich dicht; dort gilt nur fuer Masters mit reduziertem Block der
   // verteilte Abstand. Lager und Rennserie haben ihre eigene Struktur.
-  const fixEintraege = (skelett?.eintraege ?? []).filter((e) => e.rolle === "fix" && HARTE_NEBENSPORT.has(sportFamilie(e.sport, e.hinweis) ?? ""));
+  // Ein FREIWILLIGER Termin zaehlt nur, wenn er im Plan steht — dann ueber seine Zeile
+  // (lib/harteTage.ts, Titel -> Fussball). Ueber den Wochentag des Skeletts machte er
+  // sonst jede Woche einen harten Tag, auch eine ohne Matchli.
+  const fixEintraege = (skelett?.eintraege ?? []).filter(
+    (e) => e.rolle === "fix" && !e.freiwillig && HARTE_NEBENSPORT.has(sportFamilie(e.sport, e.hinweis) ?? ""),
+  );
   const sportHart = (e: { type: string; title?: string | null }) => HARTE_NEBENSPORT.has(sportFamilie(e.type, e.title) ?? "") || istMxAufzeichnung(e.type, e.title);
   const abstand: PruefKontext["abstand"] = {
     mindestTage: rahmen ? HARTE_TAGE_ABSTAND_TAGE : ABSTAND_TAGE,

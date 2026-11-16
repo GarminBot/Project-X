@@ -311,7 +311,12 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
             anker: {
               type: "boolean",
               description:
-                "R-61 Ankereinheit: wird bei knapper Woche NIE gestrichen (hoechstens zwei je Skelett, nur schluessel/grundlage/athletik). false hebt die Markierung auf.",
+                "R-61 Ankereinheit: wird bei knapper Woche NIE gestrichen (hoechstens zwei je Skelett, nur schluessel/grundlage/athletik). false hebt die Markierung auf. Ein Anker mit rolle grundlage verlangt an seinem Tag eine lockere Einheit — keine harte, nicht nur Kraft, und in der Sportart, die sport oder hinweis nennen ('Longrun' = Laufen); das prueft der Code.",
+            },
+            freiwillig: {
+              type: "boolean",
+              description:
+                "Nur bei rolle fix: true, wenn er nur nach Lust hingeht ('Matchli, wenn ich Lust habe', 'Lauftreff, wenn es passt'). Die Planung entscheidet dann je Woche, ob der Termin im Plan steht — erzwungen wird er nicht, verschoben nie. Bleibt stehen, wenn du den Tag nur neu benennst; false macht ihn wieder verbindlich.",
             },
             ab: {
               type: "string",
@@ -1026,6 +1031,15 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
         return o.anker === false && (WOCHENTAGE as readonly string[]).includes(String(o.tag));
       })
       .map((x) => (x.slot === "am" || x.slot === "pm" ? { tag: x.tag, slot: x.slot } : { tag: x.tag }));
+    // Dasselbe fuer "freiwillig: false" ("das Matchli ist ab jetzt fest"): nur true
+    // ueberlebt die Normalisierung, und weglassen behaelt die Markierung (mergeSkelett).
+    const freiwilligAufheben = sofortOderSpaeter
+      .filter((x): x is { tag: Wochentag; slot?: "am" | "pm"; freiwillig: false } => {
+        if (!x || typeof x !== "object") return false;
+        const o = x as Record<string, unknown>;
+        return o.freiwillig === false && (WOCHENTAGE as readonly string[]).includes(String(o.tag));
+      })
+      .map((x) => (x.slot === "am" || x.slot === "pm" ? { tag: x.tag, slot: x.slot } : { tag: x.tag }));
     const streich: StreichEintrag[] = (input.streichreihenfolge ?? [])
       .filter((x) => x && (WOCHENTAGE as readonly string[]).includes(x.tag))
       .map((x) => (x.slot === "am" || x.slot === "pm" ? { tag: x.tag as Wochentag, slot: x.slot } : { tag: x.tag as Wochentag }));
@@ -1073,6 +1087,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       ...(streich.length > 0 ? { streichreihenfolge: streich } : {}),
       streichreihenfolgeAufheben: input.streichreihenfolgeAufheben === true,
       ankerAufheben,
+      freiwilligAufheben,
     });
     // Ein spaeterer Beginn, der sich aendert oder wegfaellt ("doch ab sofort",
     // "erst ab dem 18."), nimmt die alten "beginnt erst am"-Ausfaelle dieses
@@ -1115,7 +1130,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     if (!gleich) {
       patch.trainingSkeleton = neu;
       const liste = neu
-        ? neu.eintraege.map((e) => e.tag + (e.slot ? " " + e.slot : "") + " " + e.rolle + (e.anker ? " (Anker)" : "")).join(", ")
+        ? neu.eintraege.map((e) => e.tag + (e.slot ? " " + e.slot : "") + " " + e.rolle + (e.anker ? " (Anker)" : e.freiwillig ? " (freiwillig)" : "")).join(", ")
         : "";
       // WAS NICHT ANGEFASST WURDE, ausdruecklich (29.10.2026): der Aufruf trug
       // nur den Mittwoch, Di und Do blieben stehen — und der Coach schrieb
