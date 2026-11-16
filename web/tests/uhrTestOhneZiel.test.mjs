@@ -82,6 +82,24 @@ test("der Testblock verliert sein Ziel — Einlaufen, Steigerungen und Auslaufen
   assert.deepEqual(plan.steps[2].target, { type: "power", min: 300, max: 300 }, "die Eingabe bleibt unberuehrt");
 });
 
+test("Einlaufen, Pause und Auslaufen behalten ihr Ziel auch ohne Namen — es zaehlt die Art des Schritts", () => {
+  const hf = (min, max) => ({ type: "heart_rate", min, max });
+  const plan = {
+    sport: "running",
+    steps: [
+      { kind: "single", stepType: "warmup", durationMinutes: 15, target: hf(120, 145) },
+      { ...testblock(), durationMinutes: 10 },
+      { kind: "single", stepType: "recovery", durationMinutes: 3, target: hf(100, 130) },
+      { ...testblock(), durationMinutes: 10 },
+      { kind: "single", stepType: "cooldown", durationMinutes: 10, target: hf(110, 140) },
+    ],
+  };
+  const r = uhrTestOhneZiel(plan, TITEL);
+  for (const i of [0, 2, 4]) assert.equal(r.plan.steps[i], plan.steps[i], `Schritt ${i} (${plan.steps[i].stepType}) bleibt`);
+  assert.equal(r.plan.steps[1].target, undefined);
+  assert.equal(r.plan.steps[3].target, undefined);
+});
+
 test("ein Pulsband ueber den ganzen Test faellt ebenso, auch ohne Schrittnamen", () => {
   const plan = { sport: "running", steps: [{ kind: "single", stepType: "interval", durationMinutes: 20, target: { type: "heart_rate", min: 168, max: 180 } }] };
   const r = uhrTestOhneZiel(plan, "Feldtest 20 Min All-Out (Ankereinheit)");
@@ -133,6 +151,32 @@ test("kein Test, keine Aenderung — auch nicht, wo der Test nur Bezug ist", () 
     assert.equal(r.plan, plan, titel);
     assert.deepEqual(r.verluste, [], titel);
   }
+});
+
+test("ein Block der Steigerungen schuetzt auch Schritte ohne eigenen Namen", () => {
+  const plan = {
+    sport: "running",
+    steps: [
+      {
+        kind: "repeat",
+        iterations: 4,
+        description: "Steigerungen",
+        steps: [
+          { kind: "single", stepType: "interval", durationMinutes: 0.5, target: { type: "pace", min: 3.8, max: 4.0 } },
+          { kind: "single", stepType: "recovery", durationMinutes: 1 },
+        ],
+      },
+      testblock(),
+    ],
+  };
+  const r = uhrTestOhneZiel(plan, TITEL);
+  assert.equal(r.plan.steps[0], plan.steps[0], "die Steigerungen behalten ihr Tempo");
+  assert.equal(r.plan.steps[1].target, undefined);
+  // Ein Block ohne solchen Namen ist Hauptteil: 2 x 10 Min verlieren ihr Ziel.
+  const zweimal = { sport: "running", steps: [{ kind: "repeat", iterations: 2, steps: [{ ...testblock(), durationMinutes: 10 }, { kind: "single", stepType: "recovery", durationMinutes: 2 }] }] };
+  const z = uhrTestOhneZiel(zweimal, TITEL);
+  assert.equal(z.plan.steps[0].steps[0].target, undefined);
+  assert.equal(z.plan.steps[0].steps[1], zweimal.steps[0].steps[1], "die Pause bleibt");
 });
 
 test("ein Schritt, den sein Name als Teil drumherum ausweist, behaelt sein Ziel", () => {
