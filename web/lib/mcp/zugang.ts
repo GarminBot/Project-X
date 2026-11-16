@@ -176,7 +176,7 @@ export function mcpSperrtext(lage: McpZugangLage, appUrl: string): string {
 // ── Die Anbindung an die Datenbank ─────────────────────────────────────────
 
 /** Die Lage eines Kontos. Fehlt mcp_konten (Migration nicht angewendet), zaehlt nur der Coach. */
-export async function ladeMcpZugang(userId: string, jetzt = new Date()): Promise<McpZugangLage> {
+export async function ladeMcpZugang(userId: string, jetzt = new Date(), env: NodeJS.ProcessEnv = process.env): Promise<McpZugangLage> {
   const [{ leseProbezeitAnker }, { probezeitLage }, { leseMcpKonto }] = await Promise.all([
     import("../repo"),
     import("../probezeit"),
@@ -190,5 +190,26 @@ export async function ladeMcpZugang(userId: string, jetzt = new Date()): Promise
     : null;
   const konto = await leseMcpKonto(userId);
   const timezone = anker?.timezone ?? null;
-  return mcpZugangLage({ coach, konto, timezone, heute: zonenTeile(jetzt, timezone).iso, jetzt });
+  return mcpZugangLage({ coach, konto, timezone, heute: zonenTeile(jetzt, timezone).iso, jetzt, schalter: probezeitAktiv(env) });
+}
+
+/**
+ * Haelt der Zugang zu KI-Apps den Sync am Leben? Ein laufendes Abo oder die
+ * Probezeit fuer KI-Apps: dafuer braucht der Athlet frische Daten. Nach der
+ * Coach-Probezeit ruht der Sync sonst (lib/probezeit.ts syncRuht), und die
+ * KI-App bekaeme nach 14 Tagen nur noch einen alten Stand (gefunden am
+ * 16.11.2026, Fynns Frage nach 39 gegen 9 CHF).
+ */
+export function mcpBrauchtSync(lage: McpZugangLage): boolean {
+  return lage.status === "abo" || lage.status === "probe";
+}
+
+/** Fuer syncRuhtFuer. Ist der Zugang nicht lesbar, ruht der Sync wie ohne KI-Apps. */
+export async function mcpHaeltSyncWach(userId: string, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
+  try {
+    return mcpBrauchtSync(await ladeMcpZugang(userId, new Date(), env));
+  } catch (err) {
+    console.error("[MCP] Zugang fuer den Sync nicht lesbar:", err instanceof Error ? err.message : err);
+    return false;
+  }
 }

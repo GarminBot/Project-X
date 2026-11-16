@@ -30,6 +30,7 @@ import {
 import { RHR_DEVICE, RHR_ESTIMATED, RHR_MANUAL, RHR_POLAR_NIGHTLY } from "@/lib/restingHrMethod";
 import { syncAllProviders } from "@/lib/sync";
 import { hinweisAnzeigen, probezeitFuer, probezeitLage, probezeitText } from "@/lib/probezeit";
+import { mcpHaeltSyncWach } from "@/lib/mcp/zugang";
 import { ABO_AKTIVIEREN_PFAD } from "@/lib/chatMarker";
 import { currentHourZurich, shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { dauerText } from "@/lib/zeitformat";
@@ -220,6 +221,9 @@ export default async function Dashboard({
       bonusTage: profile.probezeitBonusTage,
     });
   const probezeitHinweis = hinweisAnzeigen(probezeit);
+  // Ein Abo oder die Probezeit fuer KI-Apps haelt den Sync am Leben (lib/mcp/zugang.ts):
+  // dann steht im Hinweis nicht "der Sync ruht". Gefragt wird nur in diesem Fall.
+  const syncFuerKiApps = probezeit.status === "abgelaufen" && !probezeit.syncLaeuft && (await mcpHaeltSyncWach(user.sub));
   const readiness = computeReadiness(
     healthDays.map((h) => ({ date: h.date, sleepHours: h.sleepHours, restingHr: h.restingHr, restingHrMethod: h.restingHrMethod, hrv: h.hrv, bodyBattery: h.bodyBattery })),
     activities.map((a) => ({ date: a.date, durationMin: a.durationMin })),
@@ -1207,7 +1211,7 @@ export default async function Dashboard({
             // Eine Pause hat der Athlet selbst gewaehlt — ein Hinweis, keine Warnung.
             <Hinweis art={probezeit.status === "abgelaufen" ? "gefahr" : probezeit.status === "pausiert" ? "info" : "warnung"}>
               <span className="font-medium text-ink">{probezeit.status === "abo" || probezeit.status === "pausiert" ? "Abo:" : "Probezeit:"}</span>{" "}
-              {probezeitText(probezeit)}{" "}
+              {probezeitText(probezeit, { syncFuerKiApps })}{" "}
               <Link
                 href={probezeit.status === "pausiert" ? ABO_AKTIVIEREN_PFAD : "/abo"}
                 className="text-ink underline decoration-dotted underline-offset-4"

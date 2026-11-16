@@ -354,7 +354,7 @@ function tagenText(n: number): string {
 }
 
 /** Text fuer den Dashboard-Hinweis (D4a) und die Admin-Zeile. */
-export function probezeitText(lage: ProbezeitLage): string {
+export function probezeitText(lage: ProbezeitLage, opts: { syncFuerKiApps?: boolean } = {}): string {
   switch (lage.status) {
     case "keine-einrichtung":
       return "Probezeit nicht gestartet — die Einrichtung ist nicht abgeschlossen.";
@@ -371,7 +371,13 @@ export function probezeitText(lage: ProbezeitLage): string {
         ? `Heute ist der letzte Tag deiner Probezeit (Tag ${lage.tag} von ${lage.laenge}).`
         : `Noch ${tagText(lage.verbleibend)} Probezeit (Tag ${lage.tag} von ${lage.laenge}).`;
     case "abgelaufen":
-      return `Probezeit seit ${tagenText(lage.seitTagen)} abgelaufen — der Coach pausiert${lage.syncLaeuft ? `, der Sync laeuft noch bis ${lage.syncBis}` : ", der Sync ruht"}.`;
+      return `Probezeit seit ${tagenText(lage.seitTagen)} abgelaufen — der Coach pausiert${
+        lage.syncLaeuft
+          ? `, der Sync laeuft noch bis ${lage.syncBis}`
+          : opts.syncFuerKiApps
+            ? ", deine Daten werden für KI-Apps weiter synchronisiert"
+            : ", der Sync ruht"
+      }.`;
   }
 }
 
@@ -438,5 +444,9 @@ export async function probezeitSperre(userId: string, env: NodeJS.ProcessEnv = p
 /** Ruht der Hintergrund-Sync fuer diesen Athleten (D3a, 14 Tage nach dem Ende)? */
 export async function syncRuhtFuer(userId: string, env: NodeJS.ProcessEnv = process.env): Promise<boolean> {
   const lage = await probezeitFuer(userId, env);
-  return lage != null && syncRuht(lage, env);
+  if (lage == null || !syncRuht(lage, env)) return false;
+  // Sniixx in KI-Apps (Abo oder Probezeit dafuer) braucht frische Daten, auch
+  // wenn der Coach pausiert. Dynamisch geladen: lib/mcp/zugang.ts liest dieses Modul.
+  const { mcpHaeltSyncWach } = await import("./mcp/zugang");
+  return !(await mcpHaeltSyncWach(userId, env));
 }
