@@ -34,6 +34,7 @@ const { ohneZielteile } = await import("../lib/testOhneZiel.ts");
 const { uhrNachbesserungNoetig } = await import("../lib/uhr/strukturPruefung.ts");
 const { ensureWatchPlan } = await import("../lib/watchStepGen.ts");
 const gw = await import("../lib/garminWorkouts.ts");
+const { pushAufgegebenText, strukturZeilen } = await import("../lib/uhr/pushAufgegeben.ts");
 const { sonntagDerWoche, wochenplanungAb } = await import("../lib/planFenster.ts");
 
 const SCHWELLEN = { lthrRun: 175, ftpWatts: 250, lthrRide: 165, strydCpWatts: 300, thresholdPaceMinPerKm: 4.5 };
@@ -300,6 +301,26 @@ test("ein Zielwert im Feld «hinweis» kommt nicht zurueck — sonst ginge der T
     assert.equal(block.target, undefined);
     assert.ok(!/240/.test(`${block.description ?? ""} ${block.hinweis ?? ""}`), `«${hinweis}»: kein Wert mehr im Namen`);
   }
+});
+
+test("die Meldung «kommt nicht auf deine Uhr» nennt die Schritte so, wie sie auf die Uhr sollten — ohne Zielwert im Test", () => {
+  const text = pushAufgegebenText({ title: TITEL, date: "2026-11-21", slot: "ganztags", detail: DETAIL, durationMin: 51, watchPlan: lauftest() }, 5, "https://x/plan");
+  assert.match(text, /20 Min Zeitfahren alles was geht/, "der Testblock steht in der Meldung");
+  assert.doesNotMatch(text, /300[–-]300 W/, "aber ohne sein Watt-Ziel");
+  assert.match(text, /120[–-]145 bpm/, "das Einlaufen behaelt sein Band");
+  // Die Zeilen selbst bleiben eine reine Darstellung: ohne Test kein Eingriff.
+  assert.ok(strukturZeilen(lauftest()).some((z) => /300[–-]300 W/.test(z)));
+});
+
+test("die Nachbesserung schaut so weit wie der Sammel-Push — nie in die Vorschau-Woche", () => {
+  // Donnerstag, geplant bis Sonntag: nur Fr bis So.
+  assert.deepEqual(gw.nachbesserungsFenster("2026-11-19", "2026-11-22"), { von: "2026-11-20", bis: "2026-11-22" });
+  // Montag: die ganze Woche, sechs Tage.
+  assert.deepEqual(gw.nachbesserungsFenster("2026-11-16", "2026-11-22"), { von: "2026-11-17", bis: "2026-11-22" });
+  // Sonntagabend, die naechste Woche ist geplant: sechs Tage, nicht bis zum Sonntag danach.
+  assert.deepEqual(gw.nachbesserungsFenster("2026-11-22", "2026-11-29"), { von: "2026-11-23", bis: "2026-11-28" });
+  // Sonntag, die naechste Woche ist noch nicht geplant: kein Tag.
+  assert.equal(gw.nachbesserungsFenster("2026-11-22", "2026-11-22"), null);
 });
 
 // ── 3. WAS SCHON AUF DER UHR LIEGT ──────────────────────────────────────────

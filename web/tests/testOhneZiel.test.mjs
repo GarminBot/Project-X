@@ -229,7 +229,16 @@ test("Ob ein Test ein Stufentest ist, sagt sein Testwort, nicht ein Wort irgendw
 
 test("Ein Schrittname ist ein Teil drumherum nur nach seinem ersten Satzteil", () => {
   for (const n of ["Einlaufen locker", "Steigerung", "Locker auslaufen", "Pause", "Antritte 6x10 s"]) assert.equal(istNebenteilName(n), true, n);
-  for (const n of ["Testblock 20 Min, nicht zu locker starten", "20 Min Zeitfahren ohne Pause", "Hauptteil: 20 Min maximal, Erholung danach 10 Min", "20 Min all out, gegen Ende steigern", "", "2x10 Min"]) {
+  for (const n of [
+    "Testblock 20 Min, nicht zu locker starten",
+    "20 Min gleichmässig, nicht zu locker starten",
+    "20 Min konstant, danach locker auslaufen",
+    "20 Min Zeitfahren ohne Pause",
+    "Hauptteil: 20 Min maximal, Erholung danach 10 Min",
+    "20 Min all out, gegen Ende steigern",
+    "",
+    "2x10 Min",
+  ]) {
     assert.equal(istNebenteilName(n), false, n);
   }
 });
