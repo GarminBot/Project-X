@@ -120,8 +120,8 @@ test("kein Hinweis: Einsteiger, ohne Ausdauerkern, krank, ohne Vergangenheit, un
   assert.equal(masters.length, 1, JSON.stringify(masters.map((x) => x.text)));
   assert.match(masters[0].text, /ab 45 gehoert mind\. alle 1-2 Wochen einer hinein/);
   // Im gerechneten Wiedereinstieg gibt es noch keine Intensitaet: auch keinen VO2max-Reiz,
-  // weder als Erhalt noch als Wochenstandard ab 45. Endet er mitten in der Woche, zaehlt der
-  // erste Tag des Fensters.
+  // weder als Erhalt noch als Wochenstandard ab 45. Das regelt der Wechselgrund der Woche
+  // (wie bei krank); ist der Wiedereinstieg vorbei, kommt der Hinweis wieder.
   const wieder = { wiedereinstiegBis: shiftIsoDate(HEUTE, 6) };
   assert.deepEqual(befunde(woche(), {}, wieder), [], "Wiedereinstieg");
   assert.deepEqual(befunde(woche(), { birthYear: JAHR - 52 }, wieder), [], "Masters im Wiedereinstieg");

@@ -1471,14 +1471,14 @@ function pruefeMasters(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   // (pruefeVo2maxBlock) — der Erhaltungshinweis sagte dasselbe ein zweites Mal.
   const startMontag = wochenMontag(start);
   const imBlock = ctx.wochen?.soll(startMontag, plusTage(startMontag, 6)).vo2max != null;
-  const erhalt = m.rahmen.vo2maxPflicht && !imBlock ? vo2maxErhaltBefund(plan, ctx, m.vo2max, start, ende, true) : null;
+  const erhalt = m.rahmen.vo2maxPflicht && !imBlock ? vo2maxErhaltBefund(plan, m.vo2max, start, ende, true) : null;
   if (erhalt) befunde.push(erhalt);
 
   // ── Der Wochenstandard ab 45 (Fynns Delta vom 14.11.2026) ──
   // Nicht mehr harte Tage, aber ein hoeherer VO2max-Anteil daran: bei zwei harten Tagen in der
   // Woche ist einer VO2max (mit Dosis). Nicht in der Blockwoche (eigene Masters-Regel), nicht
   // in einer Wettkampfwoche, und nicht doppelt neben dem Erhaltungshinweis.
-  if (m.rahmen.vo2maxPflicht && !imBlock && !erhalt && !blockwocheAm(m, start) && !ohneIntensitaetAm(ctx, start)) {
+  if (m.rahmen.vo2maxPflicht && !imBlock && !erhalt && !blockwocheAm(m, start)) {
     const imFenster = tage.filter((d) => d >= start && d <= ende);
     const vo2 = plan.some((t) => t.date >= start && t.date <= ende && vo2maxReizMitDosis(t));
     if (imFenster.length >= 2 && !imFenster.some((d) => harte.get(d)) && !vo2) {
@@ -1495,28 +1495,22 @@ function pruefeMasters(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
   return befunde;
 }
 
-/** Ausnahmen, in denen gar keine Intensitaet verlangt wird: krank, gemeldete Beschwerde, Wiedereinstieg. */
-const OHNE_INTENSITAET = new Set<string>(["krank", "beschwerde", "wiedereinstieg"]);
-function ohneIntensitaetAm(ctx: PruefKontext, datum: string): boolean {
-  const montag = wochenMontag(datum);
-  return (ctx.wochen?.soll(montag, plusTage(montag, 6)).ausnahmen ?? []).some((x) => OHNE_INTENSITAET.has(x.art) && x.von <= datum && x.bis >= datum);
-}
-
 /**
  * Der VO2max-Erhalt: hoechstens 14 Tage ohne VO2max-Reiz mit Dosis. EINE Rechnung fuer
  * Masters (Check 10, Begruendung mit dem Alter) und alle anderen mit Ausdauerkern (seit dem
  * 16.11.2026, pruefeVo2maxErhalt). Nur mit Dosis (12 Min ueber der Schwelle): eine Serie
- * 30/15 "faerbt" nur. Nicht in einer Woche ohne Intensitaet (krank, Beschwerde, Wiedereinstieg).
+ * 30/15 "faerbt" nur. In einer Woche ohne Intensitaet (krank, Beschwerde, Wiedereinstieg) und
+ * in Taper, Entlastung oder Lager fragt niemand: diese Ausnahmen beginnen alle heute und setzen
+ * so den Wechselgrund, vor dem pruefeMasters und pruefeVo2maxErhalt gar nicht erst pruefen.
  */
 function vo2maxErhaltBefund(
   plan: PruefbarerTag[],
-  ctx: PruefKontext,
   v: Vo2maxStand | null | undefined,
   start: string,
   ende: string,
   masters: boolean,
 ): Befund | null {
-  if (v?.tageSeit == null || ohneIntensitaetAm(ctx, start)) return null;
+  if (v?.tageSeit == null) return null;
   const geplant = plan.filter((t) => t.date >= start && t.date <= ende && vo2maxReizMitDosis(t)).map((t) => t.date).sort()[0];
   // Schon ueberfaellig, und die Woche plant ihn ein: mehr geht nicht. Vorher stand auch dann
   // "der naechste erst am …" — gegen genau die Planung, die die Regel verlangt.
@@ -1551,7 +1545,7 @@ function pruefeVo2maxErhalt(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] 
   const start = daten[0];
   const startMontag = wochenMontag(start);
   if (ctx.wochen?.soll(startMontag, plusTage(startMontag, 6)).vo2max != null) return [];
-  const b = vo2maxErhaltBefund(plan, ctx, e.stand, start, plusTage(start, 6), false);
+  const b = vo2maxErhaltBefund(plan, e.stand, start, plusTage(start, 6), false);
   return b ? [b] : [];
 }
 
