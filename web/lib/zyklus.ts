@@ -413,7 +413,7 @@ export function derivedMesocycleWeek(memberSince: Date, today: string): 1 | 2 | 
  */
 export function istBlockwoche(memberSince: Date, heute: string, level: Level, sport: Sport | string | null | undefined): boolean {
   if (level === "einsteiger") return false;
-  // Laufen, Triathlon und Langlauf planen kontinuierlich (lib/grundmodell.ts): keine Blockwoche,
+  // Laufen, Triathlon, Langlauf, Rad und MTB planen kontinuierlich (lib/grundmodell.ts): keine Blockwoche,
   // der 3:1-Rhythmus regelt dort nur Umfang, Entlastung und Test. Die Sportart ist Pflicht, damit
   // kein Aufrufer die Woche anders liest als die anderen.
   if (grundmodell(sport) === "kontinuierlich") return false;

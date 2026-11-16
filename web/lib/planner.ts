@@ -156,7 +156,7 @@ export function generateWeekPlan(
 ): PlanDay[] {
   const cocktail = getCocktail(sport, level);
   const strength = hasStrengthSlot(sport);
-  // Laufen, Triathlon und Langlauf haben keine Blockwoche (lib/grundmodell.ts).
+  // Laufen, Triathlon, Langlauf, Rad und MTB haben keine Blockwoche (lib/grundmodell.ts).
   const isBlockWeek = level !== "einsteiger" && week === 1 && !deload && grundmodell(sport) !== "kontinuierlich";
   // Eine Sportart mit Ausdauerkern traegt jede Woche mindestens zwei Qualitaetsreize (der
   // Mindestkatalog nach Wochenstunden, lib/intensitaet.ts): Schwelle und, drei Tage spaeter,
