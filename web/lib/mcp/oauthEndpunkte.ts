@@ -39,7 +39,7 @@ function ausfall(err: unknown, wo: string): Response {
   // Fehlt die Migration, sagen wir es ehrlich — als 503, nicht als 500, damit
   // die App es spaeter erneut versucht.
   if (mcpTabellenFehlen(err)) {
-    console.error(`[MCP] ${wo}: Tabellen fehlen (Migration 0121 nicht angewendet).`);
+    console.error(`[MCP] ${wo}: Tabellen fehlen (Migration 0122 nicht angewendet).`);
     return oauthFehler(503, "temporarily_unavailable", "Der MCP wird gerade eingerichtet.");
   }
   console.error(`[MCP] ${wo} fehlgeschlagen:`, err);

@@ -544,6 +544,13 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // gespeichert; ein Einsteiger ohne Eintrag hat seine Phase ab der Einrichtung
   // (lib/fundament.ts fundamentEintragAus).
   fundament: jsonb("fundament").$type<FundamentEintrag>(),
+  // ── GEMELDETE BESCHWERDEN (lib/beschwerden.ts, 15.11.2026) ───────────────
+  //
+  // Schmerz, Verletzung oder ein Warnzeichen, das der Athlet dem Coach meldet —
+  // als Struktur mit Stufe und betroffenen Sportarten, nicht als Notiz im
+  // Gedaechtnis. Daran haengt die Sperre der Planzeilen in jedem Schreibweg.
+  // Geschrieben NUR ueber aendereBeschwerden (lib/repo.ts). NULL = nie eine gemeldet.
+  beschwerden: jsonb("beschwerden").$type<Beschwerde[]>(),
   // ── WOCHEN-ERNAEHRUNGSPLAN (lib/essplan.ts, 23.09.2026) ─────────────────
   //
   // An welchem Wochentag der Plan kommt: "Mo" … "So", "aus" = ausdruecklich
@@ -1022,6 +1029,15 @@ export type SkelettEintrag = {
    * ein fremder Termin ist ohnehin unverschiebbar). Nur `true` wird gespeichert.
    */
   anker?: true;
+  /**
+   * Nur bei rolle "fix": der Athlet geht nach Lust hin ("Matchli (freiwillig)").
+   * Ob der Termin in einer Woche im Plan steht, entscheidet die Planung — die
+   * Normalisierung erzwingt ihn nicht (lib/planNormalize.ts fehlendeFixTermine),
+   * sein Fehlen ist kein Fehler (lib/planSanity.ts), und als harter Tag zaehlt
+   * er nur, wenn er im Plan steht (lib/planPruefKontext.ts). Verschoben wird er
+   * trotzdem nie. Nur `true` wird gespeichert.
+   */
+  freiwillig?: true;
 };
 
 /** R-61: ein Eintrag der Streichreihenfolge zeigt auf einen Skelett-Eintrag. */
@@ -1140,6 +1156,69 @@ export type FundamentEintrag = {
   ende?: { am: string; grund: "kriterien" | "entscheid" | "ohne-antwort" | "athlet" | "betreiber" | "level" } | null;
 };
 
+/**
+ * Wie weit eine gemeldete Beschwerde das Training einschraenkt (lib/beschwerden.ts):
+ *   "pause"      — keine Belastung in den betroffenen Sportarten, auch nicht locker,
+ *   "locker"     — die Sportart ist wieder erlaubt, aber nur Grundlage: keine
+ *                  Intensitaet, kein Test (der Wiedereinstieg nach einer Pause),
+ *   "beobachten" — nichts gesperrt, der Coach fragt nach.
+ */
+export type BeschwerdeStufe = "pause" | "locker" | "beobachten";
+
+/** Eine Meldung im Verlauf einer Beschwerde — was der Athlet an diesem Tag gesagt hat. */
+export type BeschwerdeMeldung = {
+  /** Tag der Meldung (YYYY-MM-DD, Zone des Athleten). */
+  am: string;
+  /** Die Stufe, die NACH dieser Meldung galt ("frei" = abgeschlossen). */
+  stufe: BeschwerdeStufe | "frei";
+  /** Schmerz bei Belastung, 0–10. */
+  schmerzBelastung?: number;
+  /** Am Morgen nach der Belastung gegenueber dem Vortag. */
+  morgenDanach?: "besser" | "gleich" | "schlechter";
+  /** Ist der Alltag (Gehen, Treppen) schmerzfrei? */
+  alltagSchmerzfrei?: boolean;
+  /** Ist ein einfacher Belastungstest (z. B. zehnmal einbeinig huepfen) schmerzfrei? */
+  belastungstestSchmerzfrei?: boolean;
+  notiz?: string;
+};
+
+/**
+ * Eine gemeldete Beschwerde: Schmerz oder Verletzung ohne aerztliche Diagnose, oder
+ * ein Warnzeichen (Atemnot, Brustschmerz, Herzstolpern, Schwindel).
+ *
+ * WARUM ES DIESE STRUKTUR BRAUCHT (15.11.2026): bis dahin stand eine Verletzung nur
+ * als Notiz im Gedaechtnis. Der Coach sagte einem Athleten mit einer Wadenverletzung
+ * "Laufen bleibt gestrichen, eher ein bis zwei Wochen", und im Plan standen fuenf
+ * Tage spaeter VO2max-Intervalle, zwei Laeufe und ein Long Run — die Notiz aendert
+ * keinen Plan und stoesst keine Neuplanung an. Was hier steht, sperrt Planzeilen im
+ * Code (lib/beschwerden.ts wendeSperreAn), in jedem Schreibweg.
+ */
+export type Beschwerde = {
+  /** Kurze Kennung, mit der der Coach den Eintrag nachfuehrt. */
+  id: string;
+  art: "schmerz" | "warnzeichen";
+  /** Wo oder was, in den Worten des Athleten ("linke Wade"). Keine Diagnose. */
+  ort: string;
+  /** Betroffene Sportart-Familien (lib/sportFamilie.ts). Bei "warnzeichen" leer: es gilt fuer alle. */
+  sportarten: string[];
+  stufe: BeschwerdeStufe;
+  /** Erster Tag der Beschwerde (YYYY-MM-DD). */
+  seit: string;
+  /** Seit wann die jetzige Stufe gilt (YYYY-MM-DD). */
+  stufeSeit: string;
+  /** Die Meldungen, aelteste zuerst. */
+  verlauf: BeschwerdeMeldung[];
+  /** Letzte Aenderung (Zeitstempel ISO) — daran erkennt die Planpflege, dass der Plan folgen muss. */
+  geaendertAm: string;
+  /** Abgeschlossen an diesem Tag (YYYY-MM-DD). Der Eintrag bleibt als Verlauf stehen. */
+  ende?: string;
+  endeGrund?: string;
+  /** Nach dem Abschluss: ein Test in den betroffenen Sportarten fruehestens ab diesem Tag. */
+  testAb?: string;
+  /** An diesem Tag ging die Empfehlung zur Abklaerung hinaus (einmal je Beschwerde). */
+  abklaerungEmpfohlenAm?: string;
+};
+
 export type TrainingSkeleton = {
   eintraege: SkelettEintrag[];
   /** Einmalige Ausfaelle fester Termine (siehe SkelettAusfall). Optional lesen. */
@@ -1159,6 +1238,24 @@ export type TrainingSkeleton = {
   quelle: "chat" | "profil";
   /** Wortlaut der Vereinbarung, fuer die Anzeige auf /profil. */
   wortlaut?: string;
+  /**
+   * Was der letzte Sportartwechsel im Skelett entfernt oder offen gelassen hat
+   * (Fynns Delta vom 14.11.2026: feste Termine der beendeten Sportart "zur Bestaetigung vorlegen statt
+   * still weiterfuehren"). Geschrieben nur von updateAthleteProfile (lib/repo.ts,
+   * skelettNachSportwechsel), gelesen ueber offeneSportBezuege (lib/skeleton.ts).
+   * Jede neue Vereinbarung am Skelett (mergeSkelett) beantwortet ihn und laesst ihn
+   * fallen; ein einmaliger Ausfall nicht.
+   */
+  sportwechsel?: SkelettSportwechsel;
+};
+
+export type SkelettSportwechsel = {
+  /** ISO-Zeitstempel des Wechsels. */
+  am: string;
+  /** Feste Termine, die eine abgelegte Sportart nur ueber ihr Wort nennen ("Matchli") — sie bleiben, bis der Athlet etwas sagt. */
+  offen: { tag: Wochentag; slot?: "am" | "pm"; sport: string; name: string }[];
+  /** Feste Termine der abgelegten Sportart, die der Wechsel entfernt hat ("Di MX Technik"). */
+  entfernt: string[];
 };
 
 /** Ein Segment eines Rennresultats (16.5.1): Zeit, Perzentil im Feld (Top-x %, kleiner = besser), Penalty. */

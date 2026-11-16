@@ -327,7 +327,11 @@ export function entscheideTageslage(state: AthleteState): Decision[] {
   }
 
   // Dieselbe Einheit fällt wiederholt aus — der Plan passt nicht zum Alltag.
-  const ausgefallen = state.adherence.filter((a) => a.outcome === "ausgefallen");
+  // NUR, was der Athlet selbst als ausgefallen gemeldet hat. Eine Einheit ohne
+  // Aufzeichnung ist nicht ausgefallen (lib/plan.ts PlanAdherenceDay.ohneAufzeichnung):
+  // bis zum 15.11.2026 zaehlte sie hier mit, und der Morgengruss hielt einem Athleten
+  // ohne Uhr "drei ausgefallene Einheiten" vor, die er gelaufen war.
+  const ausgefallen = state.adherence.filter((a) => a.outcome === "ausgefallen" && !a.ohneAufzeichnung);
   if (ausgefallen.length >= 2) {
     out.push({
       kind: "einheit-ausgefallen",

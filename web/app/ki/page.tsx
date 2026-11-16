@@ -6,7 +6,7 @@
  * Anleitung je App, der Zugang (im Coach inbegriffen, sonst MCP-Abo oder
  * Probezeit) und die verbundenen Apps mit „Trennen“. Regeln in lib/mcp/.
  *
- * Die Seite faengt fehlende MCP-Tabellen ab (Migration 0121 noch nicht in der
+ * Die Seite faengt fehlende MCP-Tabellen ab (Migration 0122 noch nicht in der
  * Produktion): dann steht ein Satz da, kein Fehler.
  */
 import type { Metadata } from "next";

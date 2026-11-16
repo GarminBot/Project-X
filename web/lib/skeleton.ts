@@ -30,6 +30,7 @@ import {
   type SkelettAusschluss,
   type SkelettEintrag,
   type SkelettRolle,
+  type SkelettSportwechsel,
   type SkelettWochenregel,
   type StreichEintrag,
   type TrainingSkeleton,
@@ -39,6 +40,7 @@ import { sessionTypAusText, type SessionTyp } from "./gating";
 import type { Level } from "./framework";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { falte } from "./falte";
+import { passtZurEinheit, sportFamilie, type SportFamilie } from "./sportFamilie";
 
 const MAX_HINWEIS = 60;
 /** Dauer-Grenzen eines Tages ("laenger"/"kuerzer"): darunter und darueber ist es keine Abmachung, sondern ein Tippfehler. */
@@ -167,6 +169,9 @@ export function skelettEintragAus(r: unknown): SkelettEintrag | null {
   // R-61: nur eine Trainings-Rolle kann Anker sein. Ein fixer Termin ist
   // ohnehin unverschiebbar, ein Ruhetag ist nichts, was man streichen koennte.
   if (e.anker === true && (e.rolle === "schluessel" || e.rolle === "grundlage" || e.rolle === "athletik")) eintrag.anker = true;
+  // Ein freiwilliger fester Termin ("Matchli, wenn ich Lust habe") — nur ein fremder
+  // Termin kann freiwillig sein; eine eigene Einheit plant ohnehin die Planung.
+  if (e.freiwillig === true && e.rolle === "fix") eintrag.freiwillig = true;
   return eintrag;
 }
 
@@ -254,6 +259,29 @@ export function wochenregelLabel(r: SkelettWochenregel): string {
     .replace(" (Schwelle/HIT)", "")
     .replace("hoechstens", "höchstens")
     .replace(/ je Woche, dauerhaft$/, "");
+}
+
+/** Der gespeicherte Sportwechsel, geprueft — offen bleibt nur, was im Skelett noch steht. */
+function sportwechselAus(roh: unknown, eintraege: SkelettEintrag[]): SkelettSportwechsel | null {
+  if (!roh || typeof roh !== "object") return null;
+  const w = roh as Record<string, unknown>;
+  if (typeof w.am !== "string" || !w.am) return null;
+  const offen: SkelettSportwechsel["offen"] = [];
+  for (const r of Array.isArray(w.offen) ? w.offen : []) {
+    if (!r || typeof r !== "object") continue;
+    const o = r as Record<string, unknown>;
+    if (!istWochentag(o.tag) || typeof o.sport !== "string" || typeof o.name !== "string") continue;
+    const slot = o.slot === "am" || o.slot === "pm" ? o.slot : undefined;
+    // Ein inzwischen entfernter Termin ist keine offene Frage mehr.
+    if (!eintraege.some((e) => e.tag === o.tag && e.rolle === "fix" && (!slot || !e.slot || e.slot === slot))) continue;
+    offen.push({ tag: o.tag, ...(slot ? { slot } : {}), sport: o.sport.slice(0, 30), name: o.name.slice(0, 40) });
+  }
+  const entfernt = (Array.isArray(w.entfernt) ? w.entfernt : [])
+    .filter((t): t is string => typeof t === "string" && t.trim() !== "")
+    .map((t) => t.trim().slice(0, 120))
+    .slice(0, 10);
+  if (offen.length === 0 && entfernt.length === 0) return null;
+  return { am: w.am, offen, entfernt };
 }
 
 export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
@@ -380,8 +408,10 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
   // Ein Skelett aus NUR einer Wochenzahl ist ebenso gueltig ("mindestens zwei
   // Qualitaetsreize pro Woche" sagt nichts ueber einen Wochentag).
   if (eintraege.length === 0 && ausschluesse.length === 0 && wochenregeln.length === 0) return null;
+  const sportwechsel = sportwechselAus(o.sportwechsel, eintraege);
   return {
     eintraege,
+    ...(sportwechsel ? { sportwechsel } : {}),
     ...(ausschluesse.length > 0 ? { ausschluesse } : {}),
     ...(wochenregeln.length > 0 ? { wochenregeln } : {}),
     ...(ausfaelle.length > 0 ? { ausfaelle } : {}),
@@ -424,6 +454,8 @@ export function mergeSkelett(
     streichreihenfolgeAufheben?: boolean;
     /** R-61: diesen Eintraegen die Anker-Markierung nehmen. */
     ankerAufheben?: StreichEintrag[];
+    /** Diese festen Termine wieder verbindlich machen ("das Matchli ist ab jetzt fix"). */
+    freiwilligAufheben?: StreichEintrag[];
     /** Wochenzahlen setzen: je Art ersetzt die neue die alte (Teil-Aenderung ueber die Arten hinweg). */
     wochenregeln?: SkelettWochenregel[];
     /** Wochenzahlen aufheben: dieser Art wird die vereinbarte Zahl genommen, es gelten wieder die Standardwerte. */
@@ -456,12 +488,25 @@ export function mergeSkelett(
         if (ganz.rolle !== "ruhe" && !map.has(schluessel(e.tag, andere))) map.set(schluessel(e.tag, andere), { ...ganz, slot: andere });
       }
     }
-    map.set(schluessel(e.tag, e.slot), e.anker === undefined && vorher?.anker ? { ...e, anker: true } : e);
+    let neu: SkelettEintrag = e.anker === undefined && vorher?.anker ? { ...e, anker: true } : e;
+    // Ebenso "freiwillig": ein fester Termin, der nur neu benannt wird ("Matchli
+    // 18:30"), wird dadurch nicht zum Pflichttermin, den die Normalisierung jede
+    // Woche erzwingt. Verbindlich wird er ausdruecklich (freiwilligAufheben).
+    if (neu.rolle === "fix" && neu.freiwillig === undefined && vorher?.rolle === "fix" && vorher.freiwillig) neu = { ...neu, freiwillig: true };
+    map.set(schluessel(e.tag, e.slot), neu);
   }
   for (const a of meta.ankerAufheben ?? []) {
     const e = map.get(schluessel(a.tag, a.slot));
     if (e?.anker) {
       const { anker: _weg, ...ohne } = e;
+      void _weg;
+      map.set(schluessel(a.tag, a.slot), ohne);
+    }
+  }
+  for (const a of meta.freiwilligAufheben ?? []) {
+    const e = map.get(schluessel(a.tag, a.slot));
+    if (e?.freiwillig) {
+      const { freiwillig: _weg, ...ohne } = e;
       void _weg;
       map.set(schluessel(a.tag, a.slot), ohne);
     }
@@ -650,9 +695,11 @@ export type VereinbarungsZeile = {
  * doppel = zwei Einheiten trotz "hoechstens eine"; vormittag = vor 12 Uhr trotz
  * Verbot; doppeltag = vereinbartes Paar fehlt; ruhetag = Ruhetag, wo keiner
  * vereinbart ist; intensitaetVormittag = harte Einheit vor 12 Uhr; laenger /
- * kuerzer = Trainingszeit des Tages ueber / unter der Abmachung.
+ * kuerzer = Trainingszeit des Tages ueber / unter der Abmachung; anker = am
+ * Ankertag einer Grundlage steht eine harte Einheit oder keine lockere Einheit
+ * der vereinbarten Sportart (nur Kraft, ein Rad statt des langen Laufs).
  */
-export type VereinbarungsArt = "doppel" | "vormittag" | "doppeltag" | "ruhetag" | "intensitaetVormittag" | "laenger" | "kuerzer";
+export type VereinbarungsArt = "doppel" | "vormittag" | "doppeltag" | "ruhetag" | "intensitaetVormittag" | "laenger" | "kuerzer" | "anker";
 
 export type VereinbarungsVerstoss = {
   datum: string;
@@ -671,6 +718,9 @@ export type VereinbarungsVerstoss = {
  * Neuaufbaus und der Batch-Weg lesen sie (bis zum 12.11.2026 auch der Nachtlauf). Vorher stand an vier
  * Stellen `art === "doppeltag"` — eine neue weiche Art haette jede davon
  * einzeln gebraucht.
+ *
+ * "anker" ist bewusst HART: ein Anker wird nie gestrichen (R-61), auch nicht im
+ * Taper oder in der Entlastung — dort wird er kuerzer, nicht hart und nicht Kraft.
  */
 export function istWeicherVerstoss(art: VereinbarungsArt): boolean {
   return art === "doppeltag" || art === "ruhetag" || art === "kuerzer";
@@ -756,6 +806,19 @@ export function pruefeVereinbarungen(
     }
     if (training.every((z) => z.pinned)) continue;
 
+    // DER ANKER TRAEGT, WAS VEREINBART IST (R-61). Dass am Ankertag ueberhaupt etwas
+    // steht, prueft planSanity; hier geht es um den Inhalt. Am 15.11.2026 stand an
+    // Fynns Longrun-Sonntag eine VO2max-Einheit ("Ankereinheit alternativ zum
+    // Longrun"), und weil nur gezaehlt wurde, OB eine Einheit dasteht, galt der Anker
+    // als erfuellt — im Zweitversuch und im Edit-Werkzeug zaehlte er gar nicht.
+    // Ein Wettkampf an diesem Tag ersetzt den Anker (wie das Paar).
+    if (!opts.ohnePaar?.has(datum)) {
+      for (const e of skelettFuerTag(s, tag, level).filter((x) => x.anker && x.rolle === "grundlage")) {
+        const befund = ankerInhaltVerletzt(e, training);
+        if (befund) out.push({ datum, tag, art: "anker", text: `${kurz}: ${befund}` });
+      }
+    }
+
     // Harte Einheit vormittags, wo nur die harte nicht darf ("harte Laeufe
     // nicht morgens im Dunkeln") — lockere und Kraft duerfen morgens bleiben.
     if (hatAusschluss(s, tag, "intensitaetVormittag")) {
@@ -826,6 +889,52 @@ export function wettkampfDaten(races: { date: string; kind?: string | null }[]):
   return new Set(races.filter((r) => (r.kind ?? "wettkampf") === "wettkampf").map((r) => r.date));
 }
 
+/** Wie eine Sportart-Familie in einem Befund heisst. */
+const FAMILIE_NAME: Partial<Record<SportFamilie, string>> = {
+  lauf: "Laufen",
+  rad: "Rad",
+  schwimmen: "Schwimmen",
+  ski: "Langlauf",
+  mx: "Motocross",
+  fussball: "Fussball",
+};
+
+/** Die Sportart, die ein Skelett-Eintrag nennt (Feld `sport` oder Hinweis: "Longrun" ist Laufen) — null, wenn keine eindeutige. */
+function eintragSportart(e: SkelettEintrag): SportFamilie | null {
+  const f = sportFamilie(e.sport, e.hinweis);
+  return f && f !== "sonst" ? f : null;
+}
+
+/**
+ * Was am Ankertag einer Grundlage nicht stimmt — null, wenn er traegt, was vereinbart ist.
+ *
+ * Vereinbart ist eine LOCKERE Einheit: keine harte daneben (sie macht aus dem langen
+ * lockeren Tag einen harten, und der Abstand harter Tage verschiebt dann den Rest der
+ * Woche) und nicht nur Kraft. Nennt der Eintrag eine Sportart, muss die lockere Einheit
+ * dazu passen: ein Rad ersetzt keinen langen Lauf. Was sich nicht bestimmen laesst,
+ * sperrt nichts (sportFamilie).
+ *
+ * Vereinbarte (gepinnte) Zeilen hat der Athlet selbst gesetzt: eine harte davon zaehlt
+ * nicht, und steht eine an diesem Tag, ist der Tag seine Entscheidung.
+ */
+function ankerInhaltVerletzt(e: SkelettEintrag, training: VereinbarungsZeile[]): string | null {
+  // Ein Anker mit Tageshaelfte gilt fuer seine Haelfte; eine Zeile ohne Haelfte kann sie sein.
+  const kandidaten = e.slot ? training.filter((z) => z.slot === e.slot || !z.slot || z.slot === "ganztags") : training;
+  const name = e.hinweis ? `"${e.hinweis}"` : "eine lockere Einheit";
+  const typ = (z: VereinbarungsZeile) => z.sessionTyp ?? sessionTypAusText(z.title);
+  const hart = kandidaten.filter((z) => !z.pinned && HART.has(typ(z)));
+  if (hart.length > 0) {
+    return `"${hart.map((z) => z.title).join('" + "')}" ist hart — der Tag ist als Anker vereinbart (${name}, locker). Die harte Einheit gehoert auf einen anderen Tag; der Anker wird nie gestrichen.`;
+  }
+  if (kandidaten.some((z) => z.pinned)) return null;
+  const sportart = eintragSportart(e);
+  const istKraft = (z: VereinbarungsZeile) => typ(z) === "kraft" || sportFamilie(z.title) === "kraft";
+  if (kandidaten.some((z) => !istKraft(z) && passtZurEinheit(sportart, sportFamilie(z.title)))) return null;
+  const geplant = kandidaten.length > 0 ? kandidaten.map((z) => `"${z.title}"`).join(" + ") : "an diesem Tagesabschnitt nichts";
+  const was = sportart && FAMILIE_NAME[sportart] ? `lockere Einheit (${FAMILIE_NAME[sportart]})` : "lockere Einheit";
+  return `keine ${was} am Anker (${name}) — geplant ist ${geplant}. Der Anker wird nie gestrichen; Kraft oder eine andere Sportart ersetzen ihn nicht.`;
+}
+
 /** Das vereinbarte am/pm-Paar an diesem Datum — leer, wenn eine Haelfte ausfaellt oder es keins gibt. */
 function paarAm(s: TrainingSkeleton, tag: Wochentag, datum: string, level: Level): SkelettEintrag[] {
   const paar = skelettFuerTag(s, tag, level).filter((e) => e.slot && e.rolle !== "ruhe");
@@ -840,6 +949,18 @@ const ROLLE_AUFTRAG: Record<SkelettRolle, string> = {
   ruhe: "frei",
   fix: "fester Termin",
 };
+
+/** Was ein Anker an seinem Tag verlangt — dieselbe Regel, die pruefeVereinbarungen prueft. */
+function ankerAuftrag(e: SkelettEintrag): string {
+  const wo = e.slot ? ` (${e.slot})` : "";
+  const was = e.hinweis ? `${e.hinweis} — ` : "";
+  if (e.rolle === "grundlage") {
+    const sportart = eintragSportart(e);
+    const sport = sportart && FAMILIE_NAME[sportart] ? ` (${FAMILIE_NAME[sportart]})` : "";
+    return `Anker${wo}: ${was}eine lockere Einheit${sport}, keine harte und nicht nur Kraft; wird nie gestrichen (in Taper oder Entlastung kuerzer, aber da)`;
+  }
+  return `Anker${wo}: ${was}${ROLLE_AUFTRAG[e.rolle]}; wird nie gestrichen`;
+}
 
 /**
  * Die festen Vereinbarungen fuer GENAU die Tage dieser Planung — ans ENDE des
@@ -880,7 +1001,22 @@ export function vereinbarungenAuftrag(
     }
     if (eintraege.length === 1 && eintraege[0].rolle === "ruhe") zu("ruhe", "Ruhetag", datum);
     for (const e of eintraege.filter((x) => x.rolle === "fix" && !faelltAus(s, datum, x))) {
-      zu(`fix|${tag}|${e.hinweis ?? e.sport ?? ""}`, `fester Termin${e.hinweis ? ` (${e.hinweis})` : e.sport ? ` (${e.sport})` : ""}, nicht verschiebbar`, datum);
+      const name = e.hinweis ? ` (${e.hinweis})` : e.sport ? ` (${e.sport})` : "";
+      if (e.freiwillig) {
+        zu(
+          `fixFrei|${tag}|${e.hinweis ?? e.sport ?? ""}`,
+          `freiwilliger fester Termin${name} — er geht hin, wenn es passt: plane ihn ein, wenn die Woche es zulaesst, sonst gestalte den Tag frei; nie auf einen anderen Tag verschieben`,
+          datum,
+        );
+      } else {
+        zu(`fix|${tag}|${e.hinweis ?? e.sport ?? ""}`, `fester Termin${name}, nicht verschiebbar`, datum);
+      }
+    }
+    // Die Anker (R-61) gehoeren ans Ende wie die Termine: im Skelett-Block mitten im
+    // Kontext ging Fynns Longrun-Anker in einer knappen Woche zuerst verloren
+    // (15.11.2026). Ein Wettkampf an diesem Tag ersetzt den Anker.
+    if (!opts.ohnePaar?.has(datum)) {
+      for (const e of eintraege.filter((x) => x.anker)) zu(`anker|${tag}|${e.slot ?? "-"}`, ankerAuftrag(e), datum);
     }
     if (hatAusschluss(s, tag, "doppel"))
       zu("doppel", 'hoechstens EINE Einheit — keine Doppeleinheit, auch wenn das Wochenbudget knapp wird. Eine gekoppelte Einheit ("Kraft, danach Ride") steht in EINEM Eintrag', datum);
@@ -932,8 +1068,9 @@ export function skelettAbgleich(
     const erwartet = skelettFuerTag(s, tagPlan.day, ctx.level);
     if (erwartet.length === 0) continue;
     for (const e of erwartet) {
-      // Ein vereinbarter Ausfall ist keine Abweichung, sondern die Absprache.
-      if (e.rolle === "fix" && faelltAus(s, tagPlan.date, e)) continue;
+      // Ein vereinbarter Ausfall ist keine Abweichung, sondern die Absprache — und
+      // ein freiwilliger Termin, der diese Woche nicht im Plan steht, auch nicht.
+      if (e.rolle === "fix" && (e.freiwillig || faelltAus(s, tagPlan.date, e))) continue;
       const soll = rolleZuSessionTyp(e.rolle, ctx);
       // Ist-Typ des Tages: wir vergleichen die KLASSE, nicht den Titel.
       const ist = tagPlan.sessionTyp ?? null;
@@ -987,6 +1124,20 @@ export function bereinigeSkelettSportarten(
   weggefallen: { id: string; worte: string[] }[] = [],
 ): TrainingSkeleton | null {
   if (!s) return null;
+  const { eintraege, entfernt, geaendert } = bereinige(s, sportarten, weggefallen);
+  void entfernt;
+  if (!geaendert) return s;
+  // Durch die Normalisierung: faellt eine Paarhaelfte weg, verliert die andere
+  // ihren Slot, und Streichreihenfolge oder Anker auf den Termin fallen mit.
+  return normalisiereSkelett({ ...s, eintraege }) ?? null;
+}
+
+/** Die Aufraeum-Regel von bereinigeSkelettSportarten, mit dem, was sie entfernt hat. */
+function bereinige(
+  s: TrainingSkeleton,
+  sportarten: string[],
+  weggefallen: { id: string; worte: string[] }[],
+): { eintraege: SkelettEintrag[]; entfernt: SkelettEintrag[]; geaendert: boolean } {
   const aktiv = new Set(sportarten);
   const nennt = (hinweis: string | undefined) => {
     const t = (hinweis ?? "").toLowerCase();
@@ -994,10 +1145,12 @@ export function bereinigeSkelettSportarten(
   };
   let geaendert = false;
   const eintraege: SkelettEintrag[] = [];
+  const entfernt: SkelettEintrag[] = [];
   for (const e of s.eintraege) {
     const fremd = e.sport != null && !wirdBetrieben(e.sport, aktiv);
     if (e.rolle === "fix" && (fremd || (!e.sport && nennt(e.hinweis)))) {
       geaendert = true;
+      entfernt.push(e);
       continue;
     }
     if (fremd) {
@@ -1009,10 +1162,79 @@ export function bereinigeSkelettSportarten(
     }
     eintraege.push(e);
   }
-  if (!geaendert) return s;
-  // Durch die Normalisierung: faellt eine Paarhaelfte weg, verliert die andere
-  // ihren Slot, und Streichreihenfolge oder Anker auf den Termin fallen mit.
-  return normalisiereSkelett({ ...s, eintraege }) ?? null;
+  return { eintraege, entfernt, geaendert };
+}
+
+/** Die Sportart-Familien, die diese Sportarten betreiben (Triathlon: Laufen, Rad, Schwimmen; Hyrox laeuft). */
+function betriebeneFamilien(sportarten: string[]): Set<SportFamilie> {
+  const f = new Set<SportFamilie>();
+  for (const id of sportarten) {
+    const eigene = sportFamilie(id);
+    if (eigene && eigene !== "sonst") f.add(eigene);
+    if (id === "triathlon") ["lauf", "rad", "schwimmen"].forEach((x) => f.add(x as SportFamilie));
+    if (id === "hyrox") f.add("lauf");
+  }
+  return f;
+}
+
+/**
+ * Nach einem Sportartwechsel: aufraeumen UND sagen, was offen ist (Fynns Delta vom
+ * 14.11.2026: feste Termine der beendeten Sportart "zur Bestaetigung vorlegen statt still
+ * weiterfuehren").
+ *
+ * Fynn nahm am 10.11.2026 Fussball aus seinen Sportarten. "Mi fix Matchli
+ * (freiwillig)" blieb stehen, weil das Aufraeumen nur "fussball" und "Fussball"
+ * kannte — still, und die Normalisierung erzwang das Matchli weiter jede Woche.
+ * Er spielte es am 11.11. noch: still loeschen waere ebenso falsch gewesen.
+ *
+ *   - Was das Aufraeumen erkennt (Kennung im Feld `sport`, Name der Sportart im
+ *     Hinweis), faellt wie bisher weg — und steht jetzt in `entfernt`.
+ *   - Ein fester Termin, den erst die Sportart-Familie erkennt ("Matchli", "Match",
+ *     "Moto-Training"), BLEIBT und steht in `offen`: der Coach fragt, /profil zeigt es.
+ *
+ * Unveraendert (dieselbe Referenz), wenn der Wechsel nichts betrifft — dann bleibt
+ * auch ein frueherer offener Wechsel stehen.
+ */
+export function skelettNachSportwechsel(
+  s: TrainingSkeleton | null,
+  sportarten: string[],
+  weggefallen: { id: string; name: string; worte: string[] }[],
+  am: string,
+): TrainingSkeleton | null {
+  if (!s || weggefallen.length === 0) return s;
+  const { eintraege, entfernt, geaendert } = bereinige(s, sportarten, weggefallen);
+  const betrieben = betriebeneFamilien(sportarten);
+  const offen: SkelettSportwechsel["offen"] = [];
+  for (const e of eintraege) {
+    if (e.rolle !== "fix") continue;
+    const familie = sportFamilie(e.hinweis);
+    if (!familie || familie === "sonst" || betrieben.has(familie)) continue;
+    const w = weggefallen.find((x) => sportFamilie(x.id) === familie);
+    if (w) offen.push({ tag: e.tag, ...(e.slot ? { slot: e.slot } : {}), sport: w.id, name: w.name });
+  }
+  if (!geaendert && offen.length === 0) return s;
+  const text = (e: SkelettEintrag) => `${eintragName(e)} ${e.hinweis ?? e.sport ?? "fester Termin"}`;
+  return (
+    normalisiereSkelett({
+      ...s,
+      eintraege,
+      sportwechsel: { am, offen, entfernt: entfernt.map(text) },
+    }) ?? null
+  );
+}
+
+/** Die offenen Fragen eines Sportwechsels, je mit dem Termin, wie er heute im Skelett steht. */
+export function offeneSportBezuege(
+  s: TrainingSkeleton | null | undefined,
+): { tag: Wochentag; slot?: "am" | "pm"; termin: string; sportName: string }[] {
+  if (!s?.sportwechsel) return [];
+  const out: { tag: Wochentag; slot?: "am" | "pm"; termin: string; sportName: string }[] = [];
+  for (const o of s.sportwechsel.offen) {
+    const e = s.eintraege.find((x) => x.tag === o.tag && x.rolle === "fix" && (!o.slot || !x.slot || x.slot === o.slot));
+    if (!e) continue;
+    out.push({ tag: o.tag, ...(e.slot ? { slot: e.slot } : {}), termin: e.hinweis ?? e.sport ?? "fester Termin", sportName: o.name });
+  }
+  return out;
 }
 
 /** Der maschinenlesbare Block fuer den Coach-Kontext. Leer ohne Skelett. */
@@ -1023,10 +1245,12 @@ export function renderSkelett(
   heute?: string,
 ): string {
   if (!s) return "";
+  // Anker (nur Trainings-Rollen) und freiwillig (nur fix) schliessen sich aus — eine Spalte.
   const zeilen = s.eintraege.map((e) =>
-    [e.tag, e.slot ?? "-", e.rolle, e.sport ?? "", e.hinweis ?? "", e.anker ? "ANKER" : ""].join("|").replace(/\|+$/, ""),
+    [e.tag, e.slot ?? "-", e.rolle, e.sport ?? "", e.hinweis ?? "", e.anker ? "ANKER" : e.freiwillig ? "FREIWILLIG" : ""].join("|").replace(/\|+$/, ""),
   );
   const anker = s.eintraege.filter((e) => e.anker);
+  const freiwillige = s.eintraege.filter((e) => e.rolle === "fix" && e.freiwillig);
   const teile = [
     "## Wochenskelett (fest vereinbart, gilt dauerhaft)",
     ...zeilen,
@@ -1038,6 +1262,11 @@ export function renderSkelett(
       : []),
     readinessKurzregel(s),
     "Die Rollen fuellst du je Woche mit dem passenden Session-Typ (Abschnitt 1): schluessel = die harte Einheit der Woche (Blockwoche HIT, sonst Schwelle), grundlage = locker, athletik = Kraft, ruhe = frei, fix = fremder Termin, nicht verschiebbar.",
+    ...(freiwillige.length > 0
+      ? [
+          `Freiwillige feste Termine (FREIWILLIG: ${freiwillige.map((e) => `${eintragName(e)}${e.hinweis ? ` ${e.hinweis}` : ""}`).join(", ")}): er geht hin, wenn es passt. Ob einer diese Woche im Plan steht, entscheidest du nach der Woche (Belastung, Abstand harter Tage, Ziel) — erzwungen wird er nicht, verschoben auch nicht. Steht er im Plan, zaehlt er wie jeder feste Termin.`,
+        ]
+      : []),
     "Nicht genannte Tage entscheidest du frei. Das Skelett gilt, bis der Athlet es aendert — auch fuer weit entfernte Wochen.",
   ];
   // Vereinbarte Zahlen je Kalenderwoche. Sie stehen HIER, damit der Coach sieht, was
@@ -1056,6 +1285,22 @@ export function renderSkelett(
         .map((a) => `${a.tag} ${a.datum}${a.slot ? ` (${a.slot})` : ""}${a.grund ? ` — ${a.grund}` : ""}`)
         .join("; ")}.`,
     );
+  }
+  // Fynns Delta vom 14.11.2026: was ein Sportartwechsel entfernt oder offen gelassen hat. Steht hier, bis
+  // die naechste Vereinbarung am Skelett ihn beantwortet (mergeSkelett laesst ihn fallen).
+  const offeneFragen = offeneSportBezuege(s);
+  if (s.sportwechsel) {
+    const am = s.sportwechsel.am.slice(0, 10);
+    if (s.sportwechsel.entfernt.length > 0) {
+      teile.push(`Beim Sportartwechsel am ${am} aus dem Skelett entfernt: ${s.sportwechsel.entfernt.join("; ")}.`);
+    }
+    if (offeneFragen.length > 0) {
+      teile.push(
+        `OFFEN seit dem Sportartwechsel am ${am}: ${offeneFragen
+          .map((o) => `${eintragName(o)} "${o.termin}" nennt ${o.sportName}, das nicht mehr zu seinen Sportarten gehoert`)
+          .join("; ")}. Der Termin gilt weiter, bis er etwas sagt — frag ihn einmal, ob er bleibt (weg: trainingSkeletonEntfernen; bleibt: denselben Tag mit trainingSkeleton bestaetigen).`,
+      );
+    }
   }
   // Ein am/pm-Paar ist eine Abmachung ueber die ANZAHL, nicht nur ueber die
   // Rollen — ausdruecklich sagen, sonst liest das Modell zwei Zeilen

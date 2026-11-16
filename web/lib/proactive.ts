@@ -303,6 +303,21 @@ async function proaktiveArbeit(userId: string): Promise<ProactiveOutcome> {
     console.error(`Nachhol-Sync für ${userId} fehlgeschlagen:`, err);
   }
 
+  // ── Gemeldete Beschwerden: was gesperrt ist, steht nicht im Plan ─────────
+  // Das Werkzeug manage_injury setzt die Sperre sofort durch, die Planpflege dreimal
+  // am Tag. Dieser Lauf ist das Netz dazwischen — fuer einen Stand, der nicht ueber das
+  // Werkzeug kam, und fuer eine Zeile, die ein anderer Schreibweg seither gelegt hat.
+  // Ohne offene Sperre kostet es nichts (das Profil ist schon geladen), mit einer eine
+  // Abfrage. Kein Modell, deshalb auch in der Abo-Pause. VOR dem Uhr-Netz: was ersetzt
+  // wird, soll von der Uhr, bevor fuer denselben Tag etwas Neues hinaufgeht.
+  try {
+    const { hatSperre, setzeSperreDurch } = await import("./beschwerdenAblauf");
+    // Ohne `heute`: die Sperre rechnet mit dem Zuercher Tag, wie das Werkzeug und die Planpflege.
+    if (hatSperre(profile, todayIso)) await setzeSperreDurch(userId, { profil: profile });
+  } catch (err) {
+    console.error(`Beschwerden-Sperre fuer ${userId} fehlgeschlagen:`, err);
+  }
+
   // ── Aufhol-Netz fuer die Uhr ─────────────────────────────────────────────
   // Bereitstehende Einheiten ("pending_approval") koennen liegenbleiben, wenn
   // ihr Ausloeser den Push nie angestossen hat (live belegt: 7 Einheiten bei

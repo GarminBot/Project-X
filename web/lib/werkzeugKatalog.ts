@@ -137,6 +137,16 @@ export const WERKZEUG_KATALOG: WerkzeugEintrag[] = [
   },
   {
     gruppe: "Erfassen",
+    name: "manage_injury",
+    wofuer:
+      "Meldet Schmerz, eine Verletzung oder ein Warnzeichen (Atemnot, Brustschmerz, Herzstolpern, Schwindel) als Eintrag, dem der Plan folgt: report (neu), update (neuer Stand), close (vorbei). Der Code rechnet die Stufe (pause, locker, beobachten), ersetzt gesperrte Einheiten sofort und stösst den Neuaufbau an.",
+    wann:
+      "\"Es hat mir in die Wade gestochen\", \"mein Knie tut beim Laufen weh\", \"ich kann nicht joggen\", \"Gehen geht wieder ohne Schmerz\", \"die Wade ist wieder gut\" — und immer, BEVOR du sagst, eine Sportart sei gestrichen, pausiert oder wieder frei.",
+    achtung:
+      "Ohne diesen Eintrag bleibt der Plan, wie er ist — ein Satz im Chat oder eine Notiz im Gedächtnis sperrt nichts. Keine Diagnose in 'ort'. Aus der Pause geht es nur über 'locker' zurück (Alltag UND Belastungstest schmerzfrei), Intensität frühestens eine schmerzfreie Woche später; das Werkzeug lehnt Abkürzungen ab. Kraft sperrt es nicht (Übungen anpassen oder wochenregeln kraft min 0). Krankheitszeichen wie Fieber oder Husten gehören zu log_health_metric symptome.",
+  },
+  {
+    gruppe: "Erfassen",
     name: "log_meal",
     wofuer:
       "Schreibt im Gespräch erwähnte Mahlzeiten in den Ernährungsspeicher: add, update, delete — mehrere Operationen in einem Aufruf.",

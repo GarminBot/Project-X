@@ -17,6 +17,8 @@
  */
 
 import { getCocktail, hasStrengthSlot, LEVELS, SPORTS } from "@/lib/framework";
+import { offeneSportBezuege } from "@/lib/skeleton";
+import { Hinweis } from "@/components/dashboard/Bausteine";
 import { sportBeispiele } from "@/lib/sportBeispiele";
 import { nameFuerStil, TRAINING_APPROACH_ANZEIGE } from "@/lib/coachStil";
 import Link from "next/link";
@@ -66,6 +68,8 @@ function schlagzeile(ziel: string): { kopf: string; rest: string } {
   const m = /^(.*?)(\s+(?:bis|am|im|Ende|Anfang|Mitte)\s.*)$/i.exec(z);
   return m ? { kopf: m[1], rest: m[2].trim() } : { kopf: z, rest: "" };
 }
+
+const WOCHENTAG_NAME: Record<string, string> = { Mo: "Montag", Di: "Dienstag", Mi: "Mittwoch", Do: "Donnerstag", Fr: "Freitag", Sa: "Samstag", So: "Sonntag" };
 
 export default async function ProfilPage({
   searchParams,
@@ -177,6 +181,14 @@ export default async function ProfilPage({
               optionen={SPORTS.filter((s) => s.id !== profile.sport).map((s) => ({ id: s.id, name: s.label }))}
               hinweis="Die Hauptsportart trägt die Schlüsseleinheiten, weitere ersetzen lockere Umfänge."
             />
+            {/* Fynns Delta vom 14.11.2026: ein fester Termin, der eine abgelegte Sportart nennt, bleibt, bis
+                du etwas sagst — nicht still weiter, nicht still weg (lib/skeleton.ts). */}
+            {offeneSportBezuege(profile.trainingSkeleton).map((o) => (
+              <Hinweis key={`${o.tag}-${o.slot ?? "g"}`} art="warnung">
+                In deinem Wochenplan steht noch «{o.termin}» am {WOCHENTAG_NAME[o.tag]}. {o.sportName} gehört nicht mehr zu deinen
+                Sportarten. Der Termin bleibt, bis du etwas sagst: sag dem Coach im Chat, ob er bleibt.
+              </Hinweis>
+            ))}
             <AutoWahl
               feld="level"
               label="Level"

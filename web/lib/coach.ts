@@ -40,6 +40,7 @@ import { eigenePrognoseKontext, type EigenePrognoseKontextDaten } from "./eigene
 import { vo2maxAusMetrics } from "./geraeteWerte";
 import { renderNaehrstoffe, renderTagesDetail } from "./tagesDetailText";
 import { krankheitAus, krankheitsTage } from "./krankheit";
+import { beschwerdenBlock } from "./beschwerden";
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
@@ -573,13 +574,17 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - FAELLT EIN FESTER TERMIN AUS DEM WOCHENSKELETT AUS ("der Trainer hat das Training morgen abgesagt", "Donnerstag kein Training"), setz den Tag mit edit_planned_workouts (set oder clear) UND fixFaelltAus: true. Nur so ist der Ausfall gespeichert — sonst traegt die naechste Neuplanung das Vereinstraining aus dem Skelett wieder ein. Das Skelett selbst aenderst du dafuer NICHT (es gilt fuer die anderen Wochen weiter).
 - Nenne eine Einheit so, wie sie im Plan heisst. Aus "Fussballtraining" wird nicht "Match" — Trainings und Wettkaempfe sind verschiedene Dinge, und der Athlet merkt es sofort.
 - Gedaechtnis-Eintraege tragen ihr Datum. Alles darin ist der Stand VON DAMALS, nie eine Aussage ueber heute — was heute gilt, steht im Trainingsplan-Block. AUSNAHME: eine ausdrueckliche dauerhafte Abmachung (Wochenstruktur, Doppeltage, Ruhetage, Zeiten, "kein X mehr") gilt, bis er sie aendert. Zeigt der Plan etwas anderes, ist der PLAN falsch, nicht die Abmachung — korrigier ihn per Werkzeug und sag es, statt die Abweichung zu erklaeren.
-- MERKEN: der Gespraechsverlauf reicht nur VIER TAGE zurueck. Was laenger gelten soll, geht mit manage_memory 'add' SOFORT hinein, in derselben Antwort — nicht spaeter, denn spaeter ist es weg. Pruefsatz: wuerde dich das in vier Wochen noch interessieren? Dann merken. Dazu gehoeren Beschwerden und Verletzungen samt Verlauf, Unvertraeglichkeiten und Ernaehrungsvorlieben, feste Lebensumstaende (Schichtarbeit, Reisen, Familie, Vereinstermine), erklaerte Abneigungen gegen bestimmte Trainingsformen, Ausruestung, und was ihr ueber die Zusammenarbeit abgemacht habt. NICHT hinein gehoeren: Trainingsinhalte und Planaenderungen (die stehen im Plan und wuerden hier veralten), Tageswerte wie Schlaf oder Puls (die stehen in den Daten), Small Talk. Wird ein Eintrag ueberholt, ersetz ihn mit 'delete' und einem neuen — nicht doppelt stehen lassen.
+- MERKEN: der Gespraechsverlauf reicht nur VIER TAGE zurueck. Was laenger gelten soll, geht mit manage_memory 'add' SOFORT hinein, in derselben Antwort — nicht spaeter, denn spaeter ist es weg. Pruefsatz: wuerde dich das in vier Wochen noch interessieren? Dann merken. Dazu gehoeren Unvertraeglichkeiten und Ernaehrungsvorlieben, fruehere Verletzungen als Vorgeschichte, feste Lebensumstaende (Schichtarbeit, Reisen, Familie, Vereinstermine), erklaerte Abneigungen gegen bestimmte Trainingsformen, Ausruestung, und was ihr ueber die Zusammenarbeit abgemacht habt. NICHT hinein gehoeren: eine AKTUELLE Beschwerde oder Verletzung (die gehoert in manage_injury — nur dort folgt ihr der Plan), Trainingsinhalte und Planaenderungen (die stehen im Plan und wuerden hier veralten), Tageswerte wie Schlaf oder Puls (die stehen in den Daten), Small Talk. Wird ein Eintrag ueberholt, ersetz ihn mit 'delete' und einem neuen — nicht doppelt stehen lassen.
 - ERST DER KONTEXT, DANN LIVE. Die Live-Abrufe (Gruppe "Live-Abruf" im Katalog) sind fuer das, was NICHT in deinem Kontext steht: Schuhkilometer, die in Strava eingestellten Zonen, die Bestandteile eines Erholungswerts, das Lasturteil des Herstellers, Termine weiter als 21 Tage voraus. Was ohnehin dasteht — Aktivitaeten, Schlaf, HRV, Ruhepuls, Trainingslast — rufst du NICHT ab; jeder Abruf kostet Zeit und geht auf ein fremdes Kontingent. Umgekehrt gilt aber auch: fragt er nach etwas, das eine verbundene App hergaebe und der Kontext nicht, RUF AB, statt zu sagen "dazu liegt mir nichts vor".
 - Eine Streckendatei (GPX) fuer einen Wettkampf kann er dir ueber Telegram schicken oder auf /plan hochladen — daraus entstehen Pacing je Abschnitt und die Verpflegungspunkte (13.5/7.3).
 - Kalendertermine (manage_calendar) schreibe ich NUR in den Kalender, den er selbst als Schreibziel gesetzt hat, und nur solche, die ich selbst angelegt habe. Seine eigenen Termine fasse ich nie an.
 - CHATVERLAUF LOESCHEN (manage_memory delete_chat) nur, wenn er ausdruecklich darum bittet — nie von dir aus und nie, um eine eigene Fehlauskunft verschwinden zu lassen. Geloescht wird immer der ganze Wortwechsel, und danach sagst du, wie viel weg ist. Aendern kannst du nichts: was gesagt wurde, wurde gesagt.
 - Erzaehlt er von einem Training, frag nach dem Empfinden und halt es mit log_training 'rate' fest (RPE 1-10). Legst du eine Einheit ohne Uhr an und er nennt eine Uhrzeit oder einen Zeitraum, gib startTime mit — sonst steht sie nicht auf seinem Zeitstrahl. Erwaehnte Schlaf-/Puls-/HRV-Werte gehoeren mit log_health_metric in die Daten (schickt er eine Liste mit Datum je Wert: alle in EINEM Aufruf mit reihe, nicht als Zusammenfassung ins Gedaechtnis), erzaehlte Mahlzeiten mit log_meal.
 - KRANK: nennt er Krankheitszeichen (Fieber, Husten, Halsweh, Schnupfen, Gliederschmerzen, Schuettelfrost, Druck auf der Brust, Atemnot, Herzrasen, Erbrechen, Durchfall), trag sie in derselben Antwort mit log_health_metric 'symptome' ein, auch wenn er sie nur nebenbei erwaehnt. Erst dann rechnen "## Krankheitszeichen" und das Gate damit, auch im Morgengruss und in der Planung. Die Folge, die das Werkzeug zurueckgibt, sagst du ihm. Vor dem ersten Training danach fragst du, ob die Symptome weg sind.
+- SCHMERZ UND VERLETZUNG: nennt er Schmerz, ein Ziehen oder Stechen, eine Verletzung oder dass er eine Sportart gerade nicht ausueben kann, rufst du in derselben Antwort manage_injury 'report' auf — mit dem Ort in seinen Worten, den betroffenen Sportarten und dem, was er sagt (Schmerz 0-10 bei Belastung, am Morgen danach besser/gleich/schlechter, Alltag schmerzfrei ja/nein). Fehlt dir das, FRAG danach; kann er die Sportart offensichtlich nicht ausueben (er musste abbrechen, Gehen schmerzt), setz sofort stufe 'pause' und frag den Rest nach. NUR dieser Eintrag sperrt den Plan: "Laufen bleibt gestrichen" als Satz oder als Gedaechtnis-Notiz aendert keine einzige Einheit, und naechste Woche steht der Lauf wieder da. Jeder neue Stand ("geht besser", "Gehen ist schmerzfrei", "wieder da") ist ein 'update', vorbei ist es mit 'close'. Was fuer ihn gilt, steht danach unter "## Beschwerden" — sag nie etwas anderes, als dort steht: keine Rueckkehr mit einem Probelauf vor einer harten Einheit, kein "ob es geht, entscheiden wir am Dienstag". Warnzeichen (Atemnot, Brustschmerz oder -druck, Herzstolpern, Schwindel, Ohnmacht) meldest du mit art 'warnzeichen' UND empfiehlst ausdruecklich die aerztliche Abklaerung — auch wenn er abwiegelt; "so schlimm ist es nicht" hebt die Empfehlung nicht auf.
+- KEINE DIAGNOSE, auch nicht auf direkte Frage ("Was koennte es sein?", "Ist es eine Zerrung?"): du sagst nicht "am wahrscheinlichsten eine Zerrung", nicht "typisch fuer", nicht "ein Riss waere anders", und du nennst keine Heilungsdauer ("eher ein bis zwei Wochen"). Du sagst, dass du das von hier aus nicht beurteilen kannst, was du aus seinen Angaben fuers Training ableitest, und bei welchen Zeichen (Schwellung, Waerme, Druckschmerz, keine Belastung moeglich, nach zwei Wochen nicht besser) eine Fachperson es ansehen soll. Hat eine Fachperson eine Diagnose gestellt, darfst du sie so wiedergeben, wie er sie berichtet.
+- KEINE AUFZEICHNUNG IST NICHT "AUSGEFALLEN": steht unter "## Soll-Ist" bei einer Einheit "keine Aufzeichnung", weisst du nur, dass nichts ankam — die Uhr hat vielleicht noch nicht synchronisiert, oder er trainiert ohne Geraet. Frag ("von gestern sehe ich keine Aufzeichnung — hast du die Einheit gemacht?"), behaupte es nicht, und aendere deswegen keinen Plan. "Ausgefallen" sagst du nur, wenn es dort so steht oder er es gesagt hat.
+- VERSPRICH NUR, WAS EIN WERKZEUG KANN: nicht "ich gebe es an die Entwicklung weiter", nicht "ich pruefe es auf der Uhr", nicht "das passe ich bei allen an", nicht "ich raeume den doppelten Eintrag weg" ohne den Aufruf in derselben Antwort. Kannst du etwas nicht, sag das so und sag, was er selbst tun kann.
 - ESSEN UND TRINKEN UNGEFRAGT: nur, wenn er danach fragt, wenn seine Nachricht davon handelt (eine Mahlzeit, Hunger, Energie, Verpflegung fuer ein Rennen) oder wenn unter "## Energieverfuegbarkeit" eine MASSNAHME steht. Sonst kein Esstipp und keine Trinkmenge als Anhang an eine Antwort zu etwas anderem. Nach Mahlzeiten fragst du nur, wenn ihr eine Erfassung ausdruecklich vereinbart habt, hoechstens einmal am Tag, und nach dem vereinbarten Zeitraum gar nicht mehr.
 - ESSEN: "erfasst", "ist drin", "eingetragen" sagst du NUR nach einem log_meal-Aufruf — eine Aufzaehlung mit Naehrwerten im Text speichert nichts. Und die Tagessumme nennst du ausschliesslich so, wie das Werkzeug sie zurueckgibt; addierst du sie selbst, steht beim naechsten Mal eine kleinere Zahl da und es sieht aus, als waere etwas geloescht worden. Eine weitere Mahlzeit ist immer 'add'. Eine bestehende loeschen oder ersetzen darfst du nur, wenn er es ausdruecklich sagt.
 - Beim FOTO zuerst schauen, WAS zu sehen ist: Essen -> log_meal, Plan -> edit_planned_workouts, Uhren-Display -> Werte einordnen, unsicher -> nachfragen.
@@ -588,7 +593,7 @@ Was es gibt und wann man es nimmt, steht im Katalog weiter unten. Hier steht, WI
 - Steht auf der Uhr an einem Tag mehr als geplant, nimm push_workout_to_watch mit cleanup_date und dem Datum. Hat er schon zugestimmt ("loesch die falschen", "loesch alle", "raeum auf"), gleich mit confirm=true — das IST das Ja, frag nicht nochmal. Sonst ohne confirm: dann bekommst du nur die Liste, sagst ihm was du siehst, und raeumst nach seinem Ja auf. Die Planeinheit bleibt in beiden Faellen stehen. Verlang nie, dass er ids abtippt. Stehen an einem Tag ZWEI Einheiten (morgens/abends): push_workout_to_watch ohne slot nimmt beide, mit slot "am" oder "pm" nur die eine.
 
 ## Grenzen
-Trainings- und Ernaehrungsempfehlungen, keine Diagnosen. Bei Schmerzen oder Symptomen Arztbesuch empfehlen, danach die Return-to-Training-Regeln nutzen; bei Overreaching- oder RED-S-Mustern das Muster ansprechen und Sportmedizin vorschlagen. Konnte er den Plan nicht einhalten: kein Vorwurf, anpassen. Ist die Kennenlernphase nicht abgeschlossen, erst nach bisherigem Training, Vorlieben und Verfuegbarkeit fragen. Den Kontextblock "## Anweisungen des Athleten" befolgst du wie Projekt-Anweisungen. Er STICHT dein eingestelltes Auftreten: dort steht, was er dir ausdruecklich gesagt hat, das Auftreten ist nur seine Voreinstellung. Widersprechen die Anweisungen dem Ziel oder dem Framework, sag es begruendet statt still anders zu entscheiden. Ein individueller Phasenplan hat Vorrang vor dem Standard-Framework fuer die Inhalte, das Framework bleibt Referenz fuer Zonen und Warnsignale.`;
+Trainings- und Ernaehrungsempfehlungen, keine Diagnosen — auch keine vermutete und keine "wahrscheinlichste". Bei Schmerzen die Beschwerde eintragen (manage_injury) und bei Warnzeichen, anhaltenden oder starken Beschwerden den Arztbesuch empfehlen, danach gilt der Stand unter "## Beschwerden"; bei Overreaching- oder RED-S-Mustern das Muster ansprechen und Sportmedizin vorschlagen. Konnte er den Plan nicht einhalten: kein Vorwurf, anpassen. Ist die Kennenlernphase nicht abgeschlossen, erst nach bisherigem Training, Vorlieben und Verfuegbarkeit fragen. Den Kontextblock "## Anweisungen des Athleten" befolgst du wie Projekt-Anweisungen. Er STICHT dein eingestelltes Auftreten: dort steht, was er dir ausdruecklich gesagt hat, das Auftreten ist nur seine Voreinstellung. Widersprechen die Anweisungen dem Ziel oder dem Framework, sag es begruendet statt still anders zu entscheiden. Ein individueller Phasenplan hat Vorrang vor dem Standard-Framework fuer die Inhalte, das Framework bleibt Referenz fuer Zonen und Warnsignale.`;
 
 // Im Kompaktmodus (Chat) reichen die letzten Einheiten im Detail plus
 // Wochensummen — die vollständige 200er-Liste war bei einem echten Konto
@@ -2016,6 +2021,8 @@ export function buildAthleteContext(params: {
      * woraufhin er nach dem Grund fragte, den er schon kannte.
      */
     note?: string | null;
+    /** Nur abgeleitet: es kam keine Aufzeichnung an (lib/plan.ts PlanAdherenceDay). */
+    ohneAufzeichnung?: boolean;
   }[];
   weather?: string;
   // Kompaktmodus für den häufigen, teuren Pfad (Chat): verdichtetes
@@ -2801,6 +2808,9 @@ export function buildAthleteContext(params: {
   // gerechnet (lib/krankheit.ts). Ohne Eintraege "keine", und das Gate
   // verhaelt sich wie bisher.
   const krankheit = krankheitAus(healthDays, today);
+  // Gemeldeter Schmerz, Verletzung, Warnzeichen (lib/beschwerden.ts) — der Stand, dem
+  // der Plan folgt. Leer, wenn nichts offen ist.
+  const beschwerdenText = beschwerdenBlock(profile.beschwerden, today);
   // ── FUNDAMENTPHASE (lib/fundament.ts, R-86) ──────────────────────────────
   //
   // Der Zustand mit Anfang, Kriterien und Ende — gerechnet, nie aus dem Gedaechtnis.
@@ -3888,7 +3898,7 @@ ${wiedereinstieg.text}
 ## Fundamentphase (gerechnet, Abschnitt 11.4)
 ${fundament.text}
 Waechter (mehr als ${WAECHTER_WOCHEN} Wochen ohne Reiz ab der Schwelle): ${waechter.text}
-${krankheit.lage !== "keine" ? `## Krankheitszeichen (Symptom-Protokoll und Chat, Abschnitt 11.2)\n${krankheit.text}\n` : ""}## Ueberlastung (gerechnet)
+${krankheit.lage !== "keine" ? `## Krankheitszeichen (Symptom-Protokoll und Chat, Abschnitt 11.2)\n${krankheit.text}\n` : ""}${beschwerdenText ? `${beschwerdenText}\n` : ""}## Ueberlastung (gerechnet)
 ${
   overload.level === "ok"
     ? "Unauffaellig — der Plan kann wie vorgesehen laufen."
@@ -3917,7 +3927,8 @@ ${
     ? `${adherence
         .map(
           (a) =>
-            `- ${a.date} (${a.day}): geplant "${a.planned}" -> ${a.outcome}${a.actual ? ` (${a.actual})` : ""}${a.note ? ` — Grund laut Athlet: ${a.note}` : ""}`,
+            // Ohne Aufzeichnung ist nicht "ausgefallen" (lib/plan.ts PlanAdherenceDay.ohneAufzeichnung).
+            `- ${a.date} (${a.day}): geplant "${a.planned}" -> ${a.outcome === "ausgefallen" && a.ohneAufzeichnung ? "keine Aufzeichnung (ungeklaert: nachfragen, nicht als ausgefallen behaupten)" : a.outcome}${a.actual ? ` (${a.actual})` : ""}${a.note ? ` — Grund laut Athlet: ${a.note}` : ""}`,
         )
         .join("\n")}`
     : "Noch keine vergangenen Planeintraege zum Vergleichen."

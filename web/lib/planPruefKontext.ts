@@ -392,7 +392,12 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // 48 Stunden, ab 45 Jahren 72 (R-83). In der Blockwoche stehen harte Tage
   // absichtlich dicht; dort gilt nur fuer Masters mit reduziertem Block der
   // verteilte Abstand. Lager und Rennserie haben ihre eigene Struktur.
-  const fixEintraege = (skelett?.eintraege ?? []).filter((e) => e.rolle === "fix" && HARTE_NEBENSPORT.has(sportFamilie(e.sport, e.hinweis) ?? ""));
+  // Ein FREIWILLIGER Termin zaehlt nur, wenn er im Plan steht — dann ueber seine Zeile
+  // (lib/harteTage.ts, Titel -> Fussball). Ueber den Wochentag des Skeletts machte er
+  // sonst jede Woche einen harten Tag, auch eine ohne Matchli.
+  const fixEintraege = (skelett?.eintraege ?? []).filter(
+    (e) => e.rolle === "fix" && !e.freiwillig && HARTE_NEBENSPORT.has(sportFamilie(e.sport, e.hinweis) ?? ""),
+  );
   const sportHart = (e: { type: string; title?: string | null }) => HARTE_NEBENSPORT.has(sportFamilie(e.type, e.title) ?? "") || istMxAufzeichnung(e.type, e.title);
   const abstand: PruefKontext["abstand"] = {
     mindestTage: rahmen ? HARTE_TAGE_ABSTAND_TAGE : ABSTAND_TAGE,
@@ -418,7 +423,10 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // dem Athleten: dort gilt nur "nie in den 24 h vor einem Reiz". Eine Krafteinheit an
   // einem Tag mit festem Termin ist meist der Termin selbst (Crossfit am Samstag) und
   // weicht nie von selbst.
-  const alleFix = (skelett?.eintraege ?? []).filter((e) => e.rolle === "fix");
+  // Ein FREIWILLIGER Termin ist es nur, wenn er im Plan steht — dann als eigene fix-Zeile.
+  // Steht er diese Woche nicht drin, ist die Kraft an seinem Wochentag die eigene Einheit
+  // der Planung und darf wie jede andere leichter werden (abgestimmt mit der Delta-Sitzung).
+  const alleFix = (skelett?.eintraege ?? []).filter((e) => e.rolle === "fix" && !e.freiwillig);
   const kraftAbstand: PruefKontext["kraftAbstand"] = {
     ohneHaeufigkeit: sport === "fitness" || sport === "hyrox",
     fixTag: (d) => alleFix.some((e) => e.tag === weekdayShortZurich(d) && !faelltAus(skelett, d, e)),

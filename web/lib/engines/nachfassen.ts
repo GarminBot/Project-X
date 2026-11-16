@@ -31,6 +31,8 @@
 // (pruefeSpeicherBehauptung unten).
 
 import { phasenNachfassHinweis, phasenWiderspruch, type FundamentStand, type PhasenWiderspruch } from "./phasenBehauptung";
+import { behauptetSportpause, beschwerdeGrund, beschwerdeNachfassHinweis, beschwerdeWiderspruch, nenntDiagnose, type BeschwerdeWiderspruch } from "./beschwerdeBehauptung";
+import type { Beschwerde } from "@/db/schema";
 import type { Wiedereinstieg } from "../wiedereinstieg";
 import type { TrainingSkeleton } from "@/db/schema";
 import { ESS_BEHAUPTUNG_NACHFASSEN, ESS_NACHFASSEN, type EssNachfassGrund } from "./essAbsicht";
@@ -88,6 +90,8 @@ type NachfassAnlass = {
   skelett?: SkelettWiderspruch | null;
   /** Die Antwort gibt etwas als gespeichert aus, das nicht gespeichert ist (pruefeSpeicherBehauptung). */
   speicher?: SpeicherWiderspruch | null;
+  /** Die Antwort erklaert eine Sportart ohne Eintrag fuer pausiert oder nennt eine Diagnose (pruefeBeschwerdeBehauptung). */
+  beschwerde?: BeschwerdeWiderspruch | null;
 };
 
 /** Der ganze Nachsatz fuer die Runde. */
@@ -98,6 +102,7 @@ export function nachfassNotiz(p: NachfassAnlass): string {
     p.skelett ? skelettNachfassHinweis(p.skelett) : "",
     p.speicher ? speicherNachfassHinweis(p.speicher) : "",
     p.phase ? phasenNachfassHinweis(p.phase) : "",
+    p.beschwerde ? beschwerdeNachfassHinweis(p.beschwerde) : "",
     NACHFASS_SCHLUSS,
   ]
     .filter(Boolean)
@@ -112,6 +117,7 @@ export function nachfassGrund(p: NachfassAnlass): string {
     p.skelett ? "skelett" : "",
     p.speicher ? speicherGrund(p.speicher) : "",
     p.phase ? "phase" : "",
+    p.beschwerde ? beschwerdeGrund(p.beschwerde) : "",
   ]
     .filter(Boolean)
     .join("+");
@@ -163,6 +169,31 @@ export async function pruefePhasenBehauptung(
 }
 
 /**
+ * Siebter Anlass (15.11.2026): die Antwort erklaert eine Sportart wegen Schmerz fuer
+ * pausiert, ohne dass eine gemeldete Beschwerde das sperrt — oder sie nennt eine
+ * Diagnose (lib/engines/beschwerdeBehauptung.ts). Am 12.–14.11. schrieb der Coach
+ * einem Athleten an drei Tagen "Laufen bleibt gestrichen"; im Plan standen die
+ * Laeufe weiter, weil nur eine Gedaechtnis-Notiz existierte.
+ *
+ * `ladeStand` liest die Beschwerden NACH den Werkzeugen dieses Zuges und wird nur
+ * gerufen, wenn die Antwort eine Sportpause behauptet. Die Diagnose braucht keinen
+ * Stand. Ist der Stand nicht lesbar, wird ueber die Pause nichts behauptet.
+ */
+export async function pruefeBeschwerdeBehauptung(
+  antwortText: string,
+  athletenText: string,
+  ladeStand: () => Promise<{ liste: Beschwerde[]; heute: string }>,
+): Promise<BeschwerdeWiderspruch | null> {
+  const pause = behauptetSportpause(antwortText, athletenText);
+  const diagnose = nenntDiagnose(antwortText, athletenText);
+  if (!pause && !diagnose) return null;
+  if (!pause) return beschwerdeWiderspruch(antwortText, athletenText, [], "");
+  const stand = await ladeStand().catch(() => null);
+  if (!stand) return diagnose ? { diagnose: { zitat: diagnose } } : null;
+  return beschwerdeWiderspruch(antwortText, athletenText, stand.liste, stand.heute);
+}
+
+/**
  * Woher pruefeSpeicherBehauptung den Stand liest: in den Chat-Schleifen aus
  * der Datenbank (lib/speicherStand.ts), im Test aus einer Attrappe.
  */
@@ -205,7 +236,11 @@ export async function pruefeSpeicherBehauptung(
   if (abgelehnt.length > 0) w.abgelehnt = abgelehnt;
 
   const gemerkt = behauptetGemerkt(antwortText);
-  if (gemerkt) {
+  // Hat dieser Zug eine Beschwerde gespeichert (manage_injury ohne Ablehnung), ist
+  // "gemerkt" gedeckt: dort steht sie. Sonst legte die Nachfass-Runde die Notiz im
+  // Gedaechtnis an, die die Struktur ersetzt hat (Pruefer, 15.11.2026).
+  const beschwerdeGespeichert = zug.werkzeuge.some((x) => x.name === "manage_injury" && !/NICHT gespeichert/.test(x.text ?? ""));
+  if (gemerkt && !beschwerdeGespeichert) {
     const neu = await stand.gedaechtnisSeit(new Date(zug.beginn.getTime() - GEDAECHTNIS_VORLAUF_MS)).catch(() => null);
     if (neu === 0) w.gedaechtnis = { satz: gemerkt };
   }
