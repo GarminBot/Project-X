@@ -76,7 +76,7 @@ import {
   getVerbundeneApps,
   getVo2maxVerlauf,
 } from "./repo";
-import { mastersRahmenAusProfil } from "./masters";
+import { mastersRahmenAusProfil, vo2maxPflichtAus } from "./masters";
 import type { Level, Sport } from "./framework";
 import type { CoachTurnLog } from "@/db/schema";
 import { todayIsoIn, todayIsoZurich, todayRangeZurich } from "./time";
@@ -325,7 +325,9 @@ async function beantworteNachricht(userId: string, userText: string, images: Coa
     sport: profile.sport as Sport,
     level: profile.level as Level,
     weeklyGoalHours: profile.weeklyGoalHours,
-  })
+  }) ||
+  // Seit dem 16.11.2026 gilt der VO2max-Erhalt fuer alle mit Ausdauerkern (lib/masters.ts vo2maxPflichtAus).
+  vo2maxPflichtAus({ sport: profile.sport, level: profile.level as Level })
     ? await getVo2maxVerlauf(userId, 60, todayIsoZurich()).catch(() => [])
     : null;
   const routing = await routeFuerAthlet(userId, images.length > 0 ? "vision" : "chat", entscheid.budget, {

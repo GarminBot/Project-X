@@ -63,7 +63,7 @@ import {
   getVerbundeneApps,
   getVo2maxVerlauf,
 } from "@/lib/repo";
-import { mastersRahmenAusProfil } from "@/lib/masters";
+import { mastersRahmenAusProfil, vo2maxPflichtAus } from "@/lib/masters";
 import type { Level, Sport } from "@/lib/framework";
 import type { CoachTurnLog } from "@/db/schema";
 import { todayIsoIn, todayIsoZurich, todayRangeZurich } from "@/lib/time";
@@ -465,7 +465,9 @@ async function beantworteAnfrage(req: Request) {
     sport: profile.sport as Sport,
     level: profile.level as Level,
     weeklyGoalHours: profile.weeklyGoalHours,
-  })
+  }) ||
+  // Seit dem 16.11.2026 gilt der VO2max-Erhalt fuer alle mit Ausdauerkern (lib/masters.ts vo2maxPflichtAus).
+  vo2maxPflichtAus({ sport: profile.sport, level: profile.level as Level })
     ? await getVo2maxVerlauf(user.sub, 60, todayIsoZurich()).catch(() => [])
     : null;
   const athletenKontextText = buildAthleteContext({ rennserien, profile, verbundeneApps, memory, garmin, eigenePrognose, reizDaten, fundamentEinhaltung, vo2maxVerlauf, activities, healthDays, zyklusTage, zyklusMarker, races, plan, roughPlan, macroOutlook, planIsCustom: isCustom, planSource: source, planRoughIsCustom: roughIsCustom, planCoverageUntil: customCoverageUntil, currentPhase, gemeinsameTermine, adherence, weather, compact: true, tiefe: routing.kontextVoll ? "voll" : "knapp", mealsToday, frage: lastUserMessage?.content ?? "", ohneJetzt: true, engineSettings: cfgEngines, geplant, mahlzeitenFenster: mahlzeiten.fenster, fluechtigOut: ernaehrungOut, essplan });

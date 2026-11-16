@@ -23,7 +23,7 @@ import { mxBibliothekBlock } from "./mxBibliothek";
 import { MX_GUARDRAILS } from "./mxMessung";
 import { kraftSatz, type KraftLage } from "./kraftphase";
 import { hyroxLage, renderHyroxLage } from "./hyrox";
-import { HARTE_TAGE_MAX, mastersSatz, type MastersRahmen, type Vo2maxBlock, type Vo2maxStand } from "./masters";
+import { HARTE_TAGE_MAX, mastersSatz, vo2maxSatz, type MastersRahmen, type Vo2maxBlock, type Vo2maxStand } from "./masters";
 import type { WettkampfDaten, WettkampfEckdaten } from "@/db/schema";
 
 export type Sport =
@@ -640,6 +640,12 @@ export function buildFrameworkContext(
    * stand der Pflicht-Test die ganze Testwoche neben «PAUSE für Laufen» im Kontext.
    */
   beschwerdeTestSperre?: string | null,
+  /**
+   * VO2max-Erhalt fuer alle mit Ausdauerkern OHNE Masters-Rahmen (lib/masters.ts vo2maxSatz, seit
+   * dem 16.11.2026). Bei Masters steht derselbe Teil in der Masters-Zeile; dann wird das hier
+   * nicht gelesen. null heisst "gilt nicht" (Einsteiger, Fundamentphase, ohne Ausdauerkern).
+   */
+  vo2max?: { stand?: Vo2maxStand | null; block?: Vo2maxBlock | null; anzeichen?: readonly string[] } | null,
 ): string {
   const cocktail = getCocktail(sport, level);
   const phase = currentPhase ?? mesocyclePhase(1, level, masters?.rahmen, sport);
@@ -839,6 +845,7 @@ export function buildFrameworkContext(
     ? `Intensitaet: ${iv.begruendung} ${grauzone}`
     : `Intensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. ${grauzone} ${iv.begruendung}`;
   const mastersZeile = masters ? `\n${mastersSatz(masters.rahmen, masters.stand, { block: masters.block, anzeichen: masters.anzeichen })}` : "";
+  const vo2maxZeile = !masters && vo2max ? `\n${vo2maxSatz(vo2max.stand, { block: vo2max.block, anzeichen: vo2max.anzeichen })}` : "";
 
   // ── IN DER DELOADWOCHE NUR EINE VOLUMENVORGABE ──────────────────────────
   //
@@ -864,7 +871,7 @@ export function buildFrameworkContext(
 ${sportLabel(sport)}/${levelLabel(level)}${evidenceNote ? ` (${evidenceNote})` : ""} — Phase: ${phasenZeile}
 Zonen: ${ZONE_GUIDANCE[level]}${mxZonenNote}
 Cocktail: LIT ${cocktail.lit} | HIT ${fundamentLaeuft ? "in der Fundamentphase nach ihrem Block" : cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
-${strengthNote}${intensitaetsZeile}${mastersZeile}
+${strengthNote}${intensitaetsZeile}${mastersZeile}${vo2maxZeile}
 ${kadenzNote}
 Progression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.${raceBlock}${makroBlock}`;
 }

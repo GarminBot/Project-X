@@ -105,7 +105,7 @@ export type WochenSoll = {
   qualitaet: { min: number; max: number; vereinbart?: boolean } | null;
   ausnahmen: readonly WochenAusnahme[];
   /**
-   * Der VO2max-Entwicklungsblock fuer Masters (R-83, Wochenregel "vo2max"): je Woche
+   * Der VO2max-Entwicklungsblock (Wochenregel "vo2max"; Masters und seit dem 16.11.2026 alle mit Ausdauerkern): je Woche
    * so viele VO2max-Formate mit Dosis. Immer vereinbart, immer mit Ende. Fehlt = keiner.
    * Die Ausnahmen der Qualitaet (Deload, Taper, Krankheit …) lassen ihn ruhen.
    */

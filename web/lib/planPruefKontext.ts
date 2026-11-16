@@ -24,7 +24,7 @@ import { computeTaper, hatMaximalkraftSlot, istTaper, taperAnkerRennen, daysBetw
 import { istSprintPivotSport, type KraftLage } from "./kraftphase";
 import { alterAus, kraftLageAus } from "./kraftKontext";
 import { plyoRahmen } from "./plyometrie";
-import { BLOCK_VERTEILT_ABSTAND_TAGE, HARTE_TAGE_ABSTAND_TAGE, HARTE_TAGE_MAX, mastersPruefKontext, mastersRahmen, type PlanZeileKurz } from "./masters";
+import { BLOCK_VERTEILT_ABSTAND_TAGE, HARTE_TAGE_ABSTAND_TAGE, HARTE_TAGE_MAX, mastersPruefKontext, mastersRahmen, vo2maxPflichtAus, vo2maxStand, type PlanZeileKurz } from "./masters";
 import { faelltAus, hartBudget, normalisiereSkelett, wettkampfDaten } from "./skeleton";
 import { ABSTAND_TAGE, HARTE_NEBENSPORT } from "./harteTage";
 import { aufzeichnungsTage, bezugsMontag, vergangeneMinutenJeTag, wochenSchnitt, type UmfangEinheit } from "./wochenumfang";
@@ -366,6 +366,9 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // (Tests ohne TypeScript), im Typ Pflicht.
   const serien = wirksameRennserien(sport, a.rennserien);
   const rahmen = mastersRahmen({ alter, sport, level, wochenstunden: profile.weeklyGoalHours });
+  // VO2max-Erhalt und Entwicklungsblock: Masters ueber ihren Rahmen, alle anderen mit Ausdauerkern
+  // seit dem 16.11.2026 (lib/masters.ts vo2maxPflichtAus). Nie in der Fundamentphase.
+  const vo2maxPflicht = (rahmen ? rahmen.vo2maxPflicht : vo2maxPflichtAus({ sport, level })) && !fundament.ohneUeberSchwelle;
   const ausnahmen = ausnahmenAus({
     memberSince: profile.memberSince,
     level,
@@ -405,11 +408,11 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       ausnahmen: ausnahmen.filter((x) => x.von <= sonntag && x.bis >= montag),
     };
     const mitRegeln = wendeRegelnAn(basis, skelett?.wochenregeln, montag, sonntag);
-    // Der VO2max-Entwicklungsblock (R-83) gilt nur fuer Masters mit VO2max-Pflicht — also
-    // nicht unter 45, nicht fuer MX/Fussball, nicht fuer Einsteiger und nicht waehrend der
-    // Fundamentphase (dort zaehlt `level` als Einsteiger, und der Wiedereinstieg kennt
-    // nichts ueber der Schwelle). Eine gespeicherte Regel ohne diese Lage ruht.
-    return rahmen?.vo2maxPflicht && !fundament.ohneUeberSchwelle ? mitRegeln : { ...mitRegeln, vo2max: null };
+    // Der VO2max-Entwicklungsblock gilt, wo der VO2max-Erhalt gilt (vo2maxPflicht unten): fuer
+    // Masters mit VO2max-Pflicht und seit dem 16.11.2026 fuer alle mit Ausdauerkern — nicht fuer
+    // Einsteiger und nicht waehrend der Fundamentphase (dort zaehlt `level` als Einsteiger, und der
+    // Wiedereinstieg kennt nichts ueber der Schwelle). Eine gespeicherte Regel ohne diese Lage ruht.
+    return vo2maxPflicht ? mitRegeln : { ...mitRegeln, vo2max: null };
   };
 
   // Ein Tag, den das Skelett fuer Ruhe oder einen festen Termin vorsieht, nimmt keine Kraft auf.
@@ -546,6 +549,9 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       vergangen,
       heute,
     }),
+    // Fuer alle anderen mit Ausdauerkern dieselbe Rechnung (pruefeVo2maxErhalt); der Chat kennt keine
+    // vergangenen Planzeilen, dort entfaellt sie wie bei Masters.
+    vo2maxErhalt: !rahmen && vo2maxPflicht && vergangen.length > 0 ? { stand: vo2maxStand(vergangen, heute) } : null,
     varianten: { level },
     // Die Doppeltage gehoeren zur Leistungsklasse, nicht zur Fundamentphase (6.2 nennt
     // Zyklus, Qualitaet und Test, keine Tagesstruktur) — wie im Neuaufbau und im Werkzeug.
