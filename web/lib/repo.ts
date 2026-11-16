@@ -38,7 +38,7 @@ import {
 } from "@/db/schema";
 import { istWorkoutSlot } from "@/db/schema";
 import { ohneDokumentVerweise } from "./internesWissen";
-import type { Beschwerde, FundamentEintrag, GarminRunde, GarminZonenMinuten, MorgenCheck, MxMessung } from "@/db/schema";
+import type { Beschwerde, FundamentEintrag, GarminRunde, GarminZonenMinuten, MorgenCheck, MxMessung, SportwechselEreignis } from "@/db/schema";
 import type { ReizDatenZeile } from "./reiz";
 import { MARKER_FENSTER_TAGE, ZYKLUS_MARKER_TYPEN, zyklusMarkerAus, type ZyklusMarker } from "./zyklusMarker";
 import { loeseCoachStyle, loeseReplyLength, loeseTrainingApproach } from "./coachStil";
@@ -97,6 +97,7 @@ import {
   waehlePrimaerquelle,
 } from "./sourcePriority";
 import { normalisiereSkelett, skelettNachSportwechsel } from "./skeleton";
+import { sportwechselEreignis } from "./sportwechsel";
 import { loeseZeitraum, type TagesblockAufgeloest } from "./tagesbloecke";
 import { shiftIsoDate, todayIsoZurich, weekdayShortZurich, zeitzoneOderZurich } from "./time";
 // Rein (rechnet nur Termine), importiert nichts aus repo — kein Kreis.
@@ -167,6 +168,8 @@ export type AthleteProfile = {
    * ueber normalisiereBeschwerden. null = nie eine gemeldet.
    */
   beschwerden: Beschwerde[] | null;
+  /** Der letzte Sportartwechsel nach der Einrichtung (lib/sportwechsel.ts). null = keiner. */
+  letzterSportwechsel: SportwechselEreignis | null;
   /** RF-12: Beginn der laufenden REDs-Verdachts-Episode (lib/koerperkomposition.ts). */
   redsVerdachtSeit: Date | null;
   /** RF-12: von der Athletin gemeldete aerztliche Klaerung — hebt die Ausblendung auf. */
@@ -312,6 +315,7 @@ export async function getAthleteProfile(userId: string): Promise<AthleteProfile>
     setupCompletedAt: profile.setupCompletedAt ?? null,
     fundament: profile.fundament ?? null,
     beschwerden: profile.beschwerden ?? null,
+    letzterSportwechsel: profile.letzterSportwechsel ?? null,
     redsVerdachtSeit: profile.redsVerdachtSeit ?? null,
     koerperkompositionGeklaertAm: profile.koerperkompositionGeklaertAm ?? null,
     probezeitFreiDauerhaft: profile.probezeitFreiDauerhaft ?? false,
@@ -490,6 +494,7 @@ export async function updateAthleteProfile(
 
   let planRelevant = false;
   let skelettNachWechsel: TrainingSkeleton | null | undefined;
+  let wechsel: SportwechselEreignis | null = null;
   if (kandidaten.length > 0) {
     const [alt] = await db
       .select({
@@ -501,6 +506,7 @@ export async function updateAthleteProfile(
         trainingApproach: athleteProfiles.trainingApproach,
         trainingSkeleton: athleteProfiles.trainingSkeleton,
         fundament: athleteProfiles.fundament,
+        setupCompletedAt: athleteProfiles.setupCompletedAt,
       })
       .from(athleteProfiles)
       .where(eq(athleteProfiles.userId, userId))
@@ -517,10 +523,18 @@ export async function updateAthleteProfile(
     // Sportart ("Di fix, MX Technik") faellt aus dem Skelett, sonst erzwingt
     // ihn die Normalisierung bei jedem Neuaufbau weiter. Setzt der Patch das
     // Skelett selbst, gilt seins.
-    const sportGeaendert = (patch.sport !== undefined || patch.secondarySports !== undefined) && alt && !("trainingSkeleton" in patch);
+    const sportPatch = (patch.sport !== undefined || patch.secondarySports !== undefined) && alt;
+    const vorher = alt ? [alt.sport, ...(alt.secondarySports ?? [])] : [];
+    const nachher = alt ? [patch.sport ?? alt.sport, ...((patch.secondarySports ?? alt.secondarySports) ?? [])] : [];
+    const jetzt = new Date().toISOString();
+    // ── DER WECHSEL ALS EREIGNIS (lib/sportwechsel.ts, 16.11.2026) ──────────
+    //
+    // Fynns Delta vom 14.11.2026: ein Wechsel ist nie still. Was die abgelegte Sportart
+    // noch nennt, steht danach als "von vor dem Wechsel" im Kontext, und jeder Neuaufbau
+    // nennt den Grund. Erst nach der Einrichtung — dort ist die Wahl kein Wechsel.
+    if (sportPatch && alt.setupCompletedAt) wechsel = sportwechselEreignis(vorher, nachher, jetzt);
+    const sportGeaendert = sportPatch && !("trainingSkeleton" in patch);
     if (sportGeaendert && alt.trainingSkeleton) {
-      const vorher = [alt.sport, ...(alt.secondarySports ?? [])];
-      const nachher = [patch.sport ?? alt.sport, ...((patch.secondarySports ?? alt.secondarySports) ?? [])];
       const weggefallen = vorher
         .filter((s) => !nachher.includes(s))
         .map((id) => ({
@@ -532,12 +546,16 @@ export async function updateAthleteProfile(
       // Nicht still (Fynns Delta vom 14.11.2026) — was wegfaellt und was nur ueber sein Wort die abgelegte
       // Sportart nennt ("Matchli"), steht danach im Skelett (sportwechsel): der Coach
       // fragt, /profil zeigt es, die Werkzeug-Rueckmeldung nennt es.
-      const bereinigt = skelettNachSportwechsel(alteFassung, nachher, weggefallen, new Date().toISOString());
+      const bereinigt = skelettNachSportwechsel(alteFassung, nachher, weggefallen, jetzt, { neu: wechsel?.neu ?? [], kontingent: !!alt.setupCompletedAt });
       if (bereinigt !== alteFassung) skelettNachWechsel = bereinigt;
     }
   }
 
-  const mitSkelett = skelettNachWechsel !== undefined ? { ...patch, trainingSkeleton: skelettNachWechsel } : patch;
+  const mitSkelett = {
+    ...patch,
+    ...(skelettNachWechsel !== undefined ? { trainingSkeleton: skelettNachWechsel } : {}),
+    ...(wechsel ? { letzterSportwechsel: wechsel } : {}),
+  };
   const werte = planRelevant ? { ...mitSkelett, settingsChangedAt: new Date() } : mitSkelett;
   // Drizzle wirft "No values to set", wenn nichts Schreibbares uebrig bleibt.
   // Vorher verdeckte der Zeitstempel diesen Fall bei plan-relevanten Feldern —
@@ -5874,6 +5892,8 @@ export async function getGepushteUhrZeilen(userId: string, vonIso: string, bisIs
     .select({
       id: plannedWorkouts.id,
       date: plannedWorkouts.date,
+      // Der Titel sagt, ob es ein Leistungstest ist (lib/uhr/testZiel.ts).
+      title: plannedWorkouts.title,
       detail: plannedWorkouts.detail,
       durationMin: plannedWorkouts.durationMin,
       watchPlan: plannedWorkouts.watchPlan,

@@ -852,8 +852,15 @@
     {
       "idx": 122,
       "version": "7",
-      "when": 1794831863502,
-      "tag": "0122_mcp",
+      "when": 1794848740277,
+      "tag": "0122_letzter_sportwechsel",
+      "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1794870734697,
+      "tag": "0123_mcp",
       "breakpoints": true
     }
   ]

@@ -80,6 +80,41 @@ test("eine brauchbare Nachricht mit Rest am Ende wird GERETTET, nicht verworfen"
   assert.equal(g.text, echt, "der Rest muss weg, der Text unveraendert bleiben");
 });
 
+test("ein Werkzeugaufruf als Text verwirft die ganze Antwort, sein Ergebnis ist erfunden (15.11.2026)", () => {
+  // Morgengruss vom 15.11.2026: der Aufruf stand mit seinem Wetter-JSON vor der Anrede,
+  // und das Wetter im Text kam aus diesem erfundenen Ergebnis. Der Morgengruss macht
+  // danach seinen zweiten Versuch (lib/briefing.ts), die anderen Wege senden nichts.
+  const prosa =
+    "Guten Morgen — heute ist es soweit: **Frauenfeld Halbmarathon**, 21.2 km, und der Plan ist bewusst ruhig formuliert. " +
+    "Frauenfeld hat 2 °C am Morgen, trocken und bedeckt, gegen Mittag etwa 10 °C.";
+  const roh =
+    'extern#tool# get_weather {"ort":"Frauenfeld"}#result#{"ort":"Frauenfeld","aktuell":{"temp":2,"bedingung":"bedeckt"},"hoechstwert":10,"niederschlag_wahrscheinlichkeit":15}extern ' +
+    prosa;
+  assert.equal(istModellArtefakt(roh), true);
+  assert.deepEqual(ohneWerkzeugReste(roh), { text: "", verworfen: true });
+  assert.equal(ohneWerkzeugReste('extern#tool# get_weather {"ort":"Bern"}#result#{"temp":2}extern').verworfen, true);
+  // Pruefer 16.11.2026: ein Aufruf ohne Ergebnis und Prosa bis zu einem zweiten Aufruf —
+  // die Regex nahm die Prosa dazwischen mit und schickte nur den Rest.
+  const zwei =
+    'extern#tool# get_weather {"ort":"Bern"}extern Guten Morgen Ian — heute ist es soweit, 7.4 h Schlaf, Ruhepuls 48. ' +
+    'extern#tool# schedule_message {"a":1}#result#{"ok":true}extern Bis später, und viel Glück beim Rennen heute Vormittag in Bern!';
+  assert.deepEqual(ohneWerkzeugReste(zwei), { text: "", verworfen: true });
+  // Gross oder klein geschrieben, gleich.
+  assert.equal(ohneWerkzeugReste(`${prosa} #TOOL# x`).verworfen, true);
+});
+
+test("eine lange, entartete Ausgabe mit vielen Aufrufen wird linear geprueft, nicht in Sekunden", () => {
+  // Pruefer 16.11.2026: die alte Regex brauchte fuer 13.6k Zeichen 9.6 s, im Event-Loop
+  // eines Laufs mit harter Frist.
+  const block = 'extern#tool# get_weather {"ort":"Frauenfeld"}#result#{"ort":"Frauenfeld","aktuell":{"temp":2}}';
+  const roh = block.repeat(400).slice(0, -7);
+  const start = performance.now();
+  const r = ohneWerkzeugReste(roh);
+  const ms = performance.now() - start;
+  assert.equal(r.verworfen, true);
+  assert.ok(ms < 200, `${roh.length} Zeichen brauchten ${ms.toFixed(0)} ms`);
+});
+
 test("ein Text ohne Reste laeuft unveraendert durch", () => {
   const echt = "Sauber gelaufen — 4:23/km auf 20 Minuten ist ein starker Test.";
   assert.deepEqual(ohneWerkzeugReste(echt), { text: echt, verworfen: false });

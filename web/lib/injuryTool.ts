@@ -19,6 +19,8 @@ import {
   LOCKER_MINDESTENS_TAGE,
   SCHMERZ_GRENZE,
   TEST_NACH_ABSCHLUSS_TAGE,
+  beinSperre,
+  sperreAus,
   tagKurz,
   wendeMeldungAn,
   type BeschwerdeEingabe,
@@ -182,9 +184,27 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
         "Sag ihm klar: keine Belastung in dieser Sportart, auch nicht locker und kein Probelauf, bis Gehen UND ein einfacher Belastungstest (zehnmal einbeinig hüpfen) schmerzfrei sind. " +
           `Dann meldest du es (action update) und es gilt «nur locker»; Intensität frühestens ${LOCKER_MINDESTENS_TAGE} Tage später, Tests danach. Keine Diagnose, keine Heilungsdauer.`,
       );
+      // Was der Code ersetzt, sind harte Einheiten (nicht Kraft, nicht der Text einer
+      // lockeren Zeile): der Rest ist ein Auftrag an den Coach, kein Versprechen (Pruefer, 16.11.2026).
+      const beineNoch = sperreAus(ergebnis.liste, heute).beine;
+      if (beinSperre(b)) {
+        teile.push(
+          "Solange schon das Gehen schmerzt, gibt es auch auf dem Rad und im Ersatztraining keine harte Einheit: der Code ersetzt sie durch lockere. " +
+            "Schreib bis dahin auch keinen Hüpftest und keine Sprünge in einen Plantext. " +
+            "Frag in ein, zwei Tagen nach, ob Gehen und Treppen schmerzfrei sind (action update mit alltagSchmerzfrei).",
+        );
+      } else if (ergebnis.vorher && beinSperre(ergebnis.vorher)) {
+        teile.push(
+          beineNoch
+            ? `Gehen ist für «${b.ort}» als schmerzfrei gemeldet. Wegen «${beineNoch.ort}» schmerzt das Gehen aber noch: harte Einheiten bleiben auch in den anderen Sportarten locker.`
+            : "Gehen ist jetzt als schmerzfrei gemeldet: in den anderen Sportarten ist Intensität wieder planbar, der Plan wird neu aufgebaut. " +
+                "Die pausierte Sportart bleibt in der Pause, bis auch der Belastungstest schmerzfrei ist.",
+        );
+      }
     } else if (b.stufe === "locker") {
+      const ab = shiftIsoDate(b.stufeSeit, LOCKER_MINDESTENS_TAGE);
       teile.push(
-        `Sag ihm: die Sportart ist wieder erlaubt, aber nur Grundlage, kurz beginnen. Harte Einheiten und Tests frühestens ab ${tagKurz(shiftIsoDate(b.stufeSeit, LOCKER_MINDESTENS_TAGE))}, wenn es schmerzfrei bleibt. Kommt der Schmerz zurück, sofort melden.`,
+        `Sag ihm: die Sportart ist wieder erlaubt, aber nur Grundlage, kurz beginnen. Harte Einheiten frühestens ab ${tagKurz(ab)}, Tests ab ${tagKurz(shiftIsoDate(ab, TEST_NACH_ABSCHLUSS_TAGE))}, wenn es schmerzfrei bleibt. Kommt der Schmerz zurück, sofort melden.`,
       );
     } else {
       teile.push(`Nichts gesperrt. Frag nach der nächsten Belastung nach: Schmerz 0–10 dabei, und am Morgen danach besser, gleich oder schlechter. Über ${SCHMERZ_GRENZE} oder schlechter → action update.`);

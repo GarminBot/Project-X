@@ -66,6 +66,7 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 import { SichtHinweis } from "@/components/SichtHinweis";
 import { ladeSicht } from "@/lib/sichtgrenze";
 import { fundamentHinweise } from "@/lib/fundament";
+import { beschwerdenHinweise } from "@/lib/beschwerden";
 import { waechterGemeldet } from "@/lib/fundamentWaechterStand";
 import Rueckblick, { type RueckblickZeile } from "@/components/plan/Rueckblick";
 import { tempoMitLabel } from "@/lib/analyticsShaping";
@@ -247,6 +248,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   });
   const fundamentDringend = fundamentZeilen.filter((h) => h.dringend);
   const fundamentInfo = fundamentZeilen.filter((h) => !h.dringend);
+  // Gemeldete Beschwerden (lib/beschwerden.ts): warum aus dem Lauf eine Radfahrt wurde
+  // und wann es weitergeht — in den Worten des Athleten, offen wie die Fundamentphase.
+  const beschwerdeZeilen = beschwerdenHinweise(profile.beschwerden, today);
   const befunde = pruefePlan(
     [...plan, ...roughPlan].map((p) => ({
       date: p.date,
@@ -274,7 +278,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // Einheiten pro Woche"): eine Abmachung, die fehlt, steht offen (Sichtpruefung 11.11.2026 —
   // sie stand eingeklappt und als Auftrag ans Modell auf der Seite).
   const wochenBefunde = befunde.filter(
-    (b) => b.woche != null && b.stufe === "warnung" && (b.art === "kraft" || b.wochenregel === "qualitaet" || b.wochenregel === "vo2max"),
+    (b) => b.woche != null && b.stufe === "warnung" && (b.art === "kraft" || b.wochenregel === "qualitaet" || b.wochenregel === "vo2max" || b.wochenregel === "sport"),
   );
   // R-85 (MX): ein Fahrtag direkt nach einer harten Einheit ist ein Sturzrisiko, Motos in der
   // Bike-Pause brechen die Pause nach der Serie. Beides steht offen und in eigenen Worten,
@@ -296,8 +300,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // er als "weitere Woche" hinter der Qualitaetszahl.
   const wochenGruppen = [
     wochenBefunde.filter((b) => b.art === "kraft"),
-    wochenBefunde.filter((b) => b.art !== "kraft" && b.wochenregel !== "vo2max"),
+    wochenBefunde.filter((b) => b.art !== "kraft" && b.wochenregel !== "vo2max" && b.wochenregel !== "sport"),
     wochenBefunde.filter((b) => b.wochenregel === "vo2max"),
+    // Je vereinbarte Sportart ("Rad 1x pro Woche") ein eigener Hinweis — sonst stuende das Rad
+    // als "weitere Woche" hinter der Qualitaetszahl.
+    ...[...new Set(wochenBefunde.filter((b) => b.wochenregel === "sport").map((b) => b.sport ?? ""))].map((sp) =>
+      wochenBefunde.filter((b) => b.wochenregel === "sport" && (b.sport ?? "") === sp),
+    ),
   ]
     .map((g) => [...g].sort((a, b) => (a.woche ?? "").localeCompare(b.woche ?? "")))
     .filter((g) => g.length > 0);
@@ -427,7 +436,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   })();
 
 // Was den Plan in Frage stellt, steht sichtbar; der Rest klappt auf.
-  const dringend = standZeile.art === "fehler" || unvollstaendig || wochenBefunde.length > 0 || fundamentDringend.length > 0 || fahrGruppen.length > 0;
+  const dringend =
+    standZeile.art === "fehler" ||
+    unvollstaendig ||
+    wochenBefunde.length > 0 ||
+    fundamentDringend.length > 0 ||
+    fahrGruppen.length > 0 ||
+    beschwerdeZeilen.length > 0;
   const weitereHinweise =
     fundamentInfo.length +
     (standZeile.art !== "ok" && standZeile.art !== "fehler" ? 1 : 0) +
@@ -660,6 +675,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                       <Hinweis art="gefahr">{standZeile.text}</Hinweis>
                     ) : null}
                     {unvollstaendig ? <Befunde befunde={sichtbareBefunde} unvollstaendig /> : null}
+                    {beschwerdeZeilen.map((text, i) => (
+                      <Hinweis key={`beschwerde-${i}`} art="warnung">
+                        {text}
+                      </Hinweis>
+                    ))}
                     {fundamentDringend.map((h, i) => (
                       <Hinweis key={`fundament-${i}`} art={h.art}>
                         {h.text}

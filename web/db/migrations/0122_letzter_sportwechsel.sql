@@ -1,0 +1,11 @@
+-- Der letzte Sportartwechsel (16.11.2026, lib/sportwechsel.ts).
+--
+-- athlete_profiles.letzter_sportwechsel: wann sich die Sportarten zuletzt geaendert
+-- haben, was wegfiel und was dazukam (jsonb, SportwechselEreignis). Fynns Delta vom
+-- 14.11.2026: ein Wechsel ist nie still — was die abgelegte Sportart noch nennt
+-- (Rahmenbedingungen, Gedaechtnis, Wettkampfkalender, Serien), steht danach als "von
+-- vor dem Wechsel" im Kontext, und der Neuaufbau nennt den Grund.
+--
+-- Nur HINZUFUEGEN, ohne Default und nullable — also zuerst gegen Produktion, dann
+-- der Code. Von Hand geschrieben wie 0112-0121 (der Snapshot liegt hinter dem Schema).
+ALTER TABLE "athlete_profiles" ADD COLUMN IF NOT EXISTS "letzter_sportwechsel" jsonb;

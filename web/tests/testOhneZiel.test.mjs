@@ -7,7 +7,16 @@
 // Die Texte sind den Testzeilen der Produktion nachgebildet, ohne Namen.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OHNE_ZIEL_SATZ, TEST_AUFTRAG, istLeistungstest, testOhneZielwert, testProtokoll, zielwerteImTest } from "../lib/testOhneZiel.ts";
+import {
+  OHNE_ZIEL_SATZ,
+  TEST_AUFTRAG,
+  istLeistungstest,
+  istNebenteilName,
+  istStufentest,
+  testOhneZielwert,
+  testProtokoll,
+  zielwerteImTest,
+} from "../lib/testOhneZiel.ts";
 
 test("Was ein Leistungstest ist — und was ihn nur nennt", () => {
   for (const t of ["20-Minuten-Feldtest Lauf", "Rampentest — FTP-Test", "VDOT-Feldtest (Lauf)", "Feldtest Strecke A — 20-Min-Zeitfahren", "Leistungstest: Ausdauer-Referenz", "Testtag: Ausdauer-Referenz", "CSS-Test", "Laktat-Stufentest"]) {
@@ -25,6 +34,35 @@ test("Was ein Leistungstest ist — und was ihn nur nennt", () => {
     assert.equal(istLeistungstest({ title: t }), false, t);
   }
   assert.equal(istLeistungstest({ title: "Feldtest", sessionTyp: "ruhe" }), false);
+});
+
+test("Die Ersatzzeilen der Beschwerden-Sperre sind kein Test — das Netz laesst sie, wie sie sind", () => {
+  for (const t of [
+    "Locker statt «Feldtest 20 Min»",
+    "Locker aufs Rad statt Feldtest 20 Min",
+    "Locker aufs Rad statt «Rampentest — FTP-Test»",
+    "Ersatz ohne Rampentest",
+    "Pause — Feldtest",
+    "Pause — «Feldtest 20 Min»",
+    "Locker statt „Testlauf“",
+    "Locker statt «20-Min-Feldtest»",
+    "Locker statt «Schwellenlauf mit anschliessendem Feldtest»",
+    "Lockerer Lauf statt «20-Min-Feldtest»",
+    "Ruhiger Lauf anstelle des Feldtest-Blocks",
+    // Das Testwort weiter hinten: nur der Titelanfang sagt, dass es ein Ersatz ist.
+    "Locker aufs Rad statt Lauf und Feldtest — Wade",
+    "Ersatz ohne Lauf und Feldtest — Wade",
+  ]) {
+    assert.equal(istLeistungstest({ title: t }), false, t);
+  }
+  // Nachgestellt: so haette das Netz den lockeren Ersatz in ein Testprotokoll zurueckgeschrieben.
+  const ersatz = { title: "Locker aufs Rad statt «Feldtest 20 Min»", detail: "45 Min locker radeln, Puls unter 140 bpm.", watchSport: "cycling" };
+  assert.deepEqual(zielwerteImTest(ersatz), []);
+  assert.equal(testOhneZielwert(ersatz), null);
+  // Ein Test, der eine andere Einheit ersetzt, bleibt ein Test.
+  for (const t of ["Feldtest statt Intervalle", "Rampentest statt Feldtest", "Feldtest ohne Uhr"]) {
+    assert.equal(istLeistungstest({ title: t }), true, t);
+  }
 });
 
 test("Zielwerte fuer den Testteil — Werte fuers Einlaufen und Unterschiede nicht", () => {
@@ -146,4 +184,61 @@ test("Das Protokoll ohne Zielwert, und der Auftrag an die Planung", () => {
   assert.match(OHNE_ZIEL_SATZ, /gleichmässig durchhältst/);
   assert.match(TEST_AUFTRAG, /KEINEN Zielwert/);
   assert.match(TEST_AUFTRAG, /Plausibilitaets-Pruefung/);
+});
+
+// ── Pruefer vom 16.11.2026 ───────────────────────────────────────────────────
+
+test("Die zwoelf Testtitel der Produktion bleiben Tests — die drei Rampentests sind Stufentests", () => {
+  const titel = [
+    "20-Min-Feldtest — Ankereinheit",
+    "30-Min-Feldtest — Ankereinheit",
+    "Feldtest 20 Min All-Out (Ankereinheit)",
+    "VDOT-Feldtest (Lauf)",
+    "Rampentest (FTP-Test, morgens)",
+    "Rampentest (FTP-Test, morgens) — nachgeholt",
+    "Leistungstest: Ausdauer-Referenz",
+    "Leistungstest Grenchen (6-Min-Lauf + 6-Min-Plank)",
+    "Testtag: Ausdauer-Referenz + Kraft-Erhalt (Vorschau)",
+    "20-Minuten-Feldtest Lauf (Ankereinheit)",
+    "Feldtest Stetten–Mellingen — 20-Min-Zeitfahren",
+    "Rampentest — FTP-Test",
+  ];
+  for (const t of titel) assert.equal(istLeistungstest({ title: t }), true, t);
+  assert.deepEqual(titel.filter((t) => istStufentest(t)), ["Rampentest (FTP-Test, morgens)", "Rampentest (FTP-Test, morgens) — nachgeholt", "Rampentest — FTP-Test"]);
+});
+
+test("Ein bestimmter Test bleibt einer — ein allgemeines Testwort in einem Training nicht", () => {
+  for (const t of ["FTP-Retest", "FTP-Retest auf dem neuen Rad", "VDOT-Feldtest in Wettkampfschuhen", "LTHR-Test (Laktatschwelle bestimmen)", "20-Min-Zeitfahren (FTP)", "Feldtest 2x8 Min"]) {
+    assert.equal(istLeistungstest({ title: t }), true, t);
+  }
+  for (const t of ["Testlauf im Renntempo", "Testfahrt neues Zeitfahrrad", "Zeitfahren 2x20 Min", "Test-Wettkampf 5 km", "Kadenz-Test", "Zeitfahren-Simulation", "Testlauf neue Schuhe", "Kraft-Retest (Pflichttermin)"]) {
+    assert.equal(istLeistungstest({ title: t }), false, t);
+  }
+  // So schrieb das Netz eine Materialfahrt zum FTP-Testprotokoll um.
+  assert.equal(testOhneZielwert({ title: "Testfahrt neues Zeitfahrrad", detail: "20 Min einrollen, dann 2x10 Min in Aero-Position bei 220-240 W, locker ausrollen.", watchSport: "cycling" }), null);
+});
+
+test("Ob ein Test ein Stufentest ist, sagt sein Testwort, nicht ein Wort irgendwo im Titel", () => {
+  assert.equal(istStufentest("30-Min-Feldtest Laktatschwelle"), false);
+  assert.equal(istStufentest("20-Min-Feldtest (statt Rampentest)"), false);
+  assert.equal(istStufentest("Laktat-Stufentest"), true);
+  assert.equal(istStufentest("Ramp-Test auf der Rolle"), true);
+  // Damit faellt der Puls-Anker im Feldtest, den das Wort «Laktatschwelle» vorher schuetzte.
+  assert.deepEqual(zielwerteImTest({ title: "30-Min-Feldtest Laktatschwelle", detail: "10 Min einlaufen, dann 30 Min bei 168-175 bpm, 10 Min auslaufen." }), ["dann 30 Min bei 168-175 bpm"]);
+});
+
+test("Ein Schrittname ist ein Teil drumherum nur nach seinem ersten Satzteil", () => {
+  for (const n of ["Einlaufen locker", "Steigerung", "Locker auslaufen", "Pause", "Antritte 6x10 s"]) assert.equal(istNebenteilName(n), true, n);
+  for (const n of [
+    "Testblock 20 Min, nicht zu locker starten",
+    "20 Min gleichmässig, nicht zu locker starten",
+    "20 Min konstant, danach locker auslaufen",
+    "20 Min Zeitfahren ohne Pause",
+    "Hauptteil: 20 Min maximal, Erholung danach 10 Min",
+    "20 Min all out, gegen Ende steigern",
+    "",
+    "2x10 Min",
+  ]) {
+    assert.equal(istNebenteilName(n), false, n);
+  }
 });

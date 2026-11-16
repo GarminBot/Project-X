@@ -47,10 +47,54 @@ import {
 } from "./wochenvertrag";
 import type { PruefKontext } from "./planSanity";
 import { serieDerWoche, wirksameRennserien, type RennserieMarker } from "./rennserie";
+import { familieDerHauptsportart, normalisiereBeschwerden, sperreAus } from "./beschwerden";
 import type { FundamentEintrag, TrainingSkeleton } from "@/db/schema";
 
 /** Wieviele Wochen ab dem Montag der laufenden Woche mit Ausnahmen belegt werden (Planfenster + Reserve). */
 const AUSNAHME_WOCHEN = 4;
+
+/** Was eine gemeldete Beschwerde am Wochenvertrag aufhebt — und warum (fuer den Auftrag an die Planung). */
+export type BeschwerdeAusnahme = { gilt: ReadonlyArray<"kraft" | "qualitaet">; grund: string };
+
+/**
+ * Eine gemeldete Beschwerde (lib/beschwerden.ts) hebt Teile des Wochenvertrags auf.
+ *
+ * Die Sperre ersetzt gesperrte Einheiten, aber der Vertrag verlangte weiter seine Zahl: in
+ * einer Laufpause zwei bis drei Qualitaetsreize, und das Netz trug bei einem Bein, das schon
+ * im Alltag schmerzt, eine Krafteinheit mit Beinarbeit ein (16.11.2026).
+ *
+ *   Qualitaet  entfaellt, solange die Hauptsportart gesperrt ist (Pause oder nur locker), ein
+ *              Warnzeichen gilt oder ein Bein schon im Alltag schmerzt (`beine`). Ein Reiz in
+ *              einer Ersatzsportart bleibt erlaubt, wo die Sperre ihn zulaesst; verlangt wird er nicht.
+ *   Kraft      entfaellt nur bei einem Warnzeichen und bei `beine`. Sonst bleibt sie
+ *              (Praevention, der Coach passt die Uebungen an), wie die Sperre sie stehen laesst.
+ *
+ * Eine Hauptsportart mit mehreren Ausdauersportarten (Triathlon, Fitness, MX) hat keine
+ * Familie: dort hebt eine gesperrte Disziplin nichts auf, die Reize wandern in die anderen.
+ * Ein blosser Test-Aufschub nach einem Abschluss (`testAb`) hebt nichts auf.
+ */
+export function beschwerdeAusnahme(roh: unknown, heute: string, hauptsport: string | null | undefined): BeschwerdeAusnahme | null {
+  const sperre = sperreAus(normalisiereBeschwerden(roh), heute);
+  const haupt = familieDerHauptsportart(hauptsport);
+  const hauptGrund = haupt ? (sperre.familien.get(haupt) ?? null) : null;
+  const gilt = new Set<"kraft" | "qualitaet">();
+  const gruende: string[] = [];
+  if (sperre.alle) {
+    gilt.add("qualitaet").add("kraft");
+    gruende.push(`Warnzeichen (${sperre.alle.ort})`);
+  }
+  if (sperre.beine) {
+    gilt.add("qualitaet").add("kraft");
+    gruende.push(`${sperre.beine.ort}: Pause, schon der Alltag schmerzt`);
+  }
+  if (hauptGrund) {
+    gilt.add("qualitaet");
+    // Dieselbe Beschwerde nennt der Grund nur einmal.
+    if (hauptGrund.id !== sperre.beine?.id) gruende.push(`${hauptGrund.ort}: Hauptsportart ${hauptGrund.stufe === "pause" ? "pausiert" : "nur locker"}`);
+  }
+  if (gilt.size === 0) return null;
+  return { gilt: (["kraft", "qualitaet"] as const).filter((x) => gilt.has(x)), grund: `Beschwerde — ${gruende.join("; ")}` };
+}
 
 /** Dauer der Erhaltungseinheit des Netzes (lib/wochenvertrag.ts kraftNetzInhalt) — fuer Tage mit vereinbarter Mindestdauer. */
 const NETZ_EINHEIT_MIN = 30;
@@ -124,6 +168,8 @@ export function ausnahmenAus(a: {
   heute: string;
   /** Liegen heute Krankheitszeichen vor? (lib/krankheit.ts krankheitAus) */
   krank?: boolean;
+  /** Was eine gemeldete Beschwerde heute aufhebt (beschwerdeAusnahme unten). */
+  beschwerde?: BeschwerdeAusnahme | null;
   /**
    * Letzter Tag OHNE Intensitaet im gerechneten Wiedereinstieg (lib/wiedereinstieg.ts
    * ohneIntensitaetBis). null = kein Wiedereinstieg oder die Intensitaet ist wieder dran.
@@ -183,6 +229,12 @@ export function ausnahmenAus(a: {
     const fruehestens = shiftIsoDate(a.heute, 2);
     out.push({ art: "krank", von: a.heute, bis: shiftIsoDate(wochenMontag(fruehestens), 6), grund: "Krankheitszeichen", gilt: ["kraft", "qualitaet"] });
   }
+  if (a.beschwerde && a.beschwerde.gilt.length > 0) {
+    // So lange, wie der Vertrag vorausschaut: ob die Beschwerde dann noch gilt, weiss heute
+    // niemand. Aendert sie sich, plant der Neuaufbau neu (lib/beschwerdenAblauf.ts), und der
+    // Kontext rechnet die Ausnahme aus dem neuen Stand.
+    out.push({ art: "beschwerde", von: a.heute, bis: shiftIsoDate(ersterMontag, AUSNAHME_WOCHEN * 7 - 1), grund: a.beschwerde.grund, gilt: a.beschwerde.gilt });
+  }
   if (a.wiedereinstiegBis && a.wiedereinstiegBis >= a.heute) {
     out.push({ art: "wiedereinstieg", von: a.heute, bis: a.wiedereinstiegBis, grund: "Wiedereinstieg nach der Trainingspause", gilt: ["qualitaet"] });
   }
@@ -203,6 +255,12 @@ export type PruefKontextEingabe = {
     setupCompletedAt?: Date | null;
     /** Die Quellen-Reihenfolge des Athleten — fuer die Zusammenfuehrung beim Wochenumfang. */
     sourcePriority?: string[] | null;
+    /**
+     * Die gemeldeten Beschwerden, roh aus dem Profil (lib/beschwerden.ts). PFLICHT im Typ wie
+     * krank: eine Stelle ohne sie verlangte in einer Laufpause die Qualitaetsreize, die die
+     * Sperre gerade herausnimmt, und das Netz legte Kraft auf ein schmerzendes Bein.
+     */
+    beschwerden: unknown;
   };
   races: Race[];
   heute: string;
@@ -315,6 +373,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
     races,
     heute,
     krank: a.krank === true,
+    beschwerde: beschwerdeAusnahme(profile.beschwerden, heute, sport),
     // Der kurze und der lange Wiedereinstieg: es gilt das Strengere, also der spaetere Tag.
     wiedereinstiegBis:
       a.wiedereinstiegBis !== undefined
@@ -375,8 +434,13 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       .map((e) => e.date),
   );
 
+  // Die Sportart jeder aufgezeichneten Einheit — fuer vereinbarte Sportarten vor heute (Wochenregel "sport").
+  const sportErledigt = a.aktivitaeten
+    .filter((e) => e.durationMin >= KRAFT_MIN_DAUER)
+    .map((e) => ({ date: e.date, familie: disziplinDerEinheit({ type: e.type, title: e.title }) }));
+
   const aktuelleWoche = { von: wochenMontag(heute), bis: shiftIsoDate(wochenMontag(heute), 6) };
-  const reihenfolge: WochenAusnahme["art"][] = ["krank", "lager", "rennserie", "taper", "wettkampf", "deload", "wiedereinstieg", "regel"];
+  const reihenfolge: WochenAusnahme["art"][] = ["krank", "beschwerde", "lager", "rennserie", "taper", "wettkampf", "deload", "wiedereinstieg", "regel"];
   const gerade = ausnahmen
     .filter((x) => x.gilt.includes("qualitaet") && x.von <= aktuelleWoche.bis && x.bis >= aktuelleWoche.von)
     .sort((x, y) => reihenfolge.indexOf(x.art) - reihenfolge.indexOf(y.art))[0];
@@ -506,6 +570,7 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
       soll,
       heute,
       kraftErledigt,
+      sportErledigt,
       vergangenesGeliefert: a.vergangen !== undefined,
       gesperrteTage,
       renntage: new Set(renntage),

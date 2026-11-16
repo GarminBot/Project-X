@@ -26,6 +26,8 @@ const {
   abklaerungText,
   normalisiereBeschwerden,
   sperrVerstoesseImVorschlag,
+  istBeinOrt,
+  familieDerHauptsportart,
   LOCKER_MINDESTENS_TAGE,
   LOCKER_ERSTE_WOCHE_MAX_MIN,
   TEST_NACH_ABSCHLUSS_TAGE,
@@ -132,9 +134,13 @@ test("aus der Pause geht es nur ueber «locker» — mit schmerzfreiem Alltag UN
   abgelehnt(melde(a.liste, { action: "update", stufe: "beobachten", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, "2026-11-18"), /zuerst «locker»/);
   abgelehnt(melde(a.liste, { action: "close" }, "2026-11-18"), /nicht direkt/);
   // Nur der Alltag schmerzfrei: es bleibt bei der Pause, die Meldung steht im Verlauf.
+  // Die Sperre aendert sich trotzdem: an der Wade sind harte Einheiten in der
+  // Ersatzsportart nur gesperrt, solange schon das Gehen schmerzt (Sperre.beine).
   const mitte = ok(melde(a.liste, { action: "update", alltagSchmerzfrei: true }, "2026-11-17"));
   assert.equal(mitte.eintrag.stufe, "pause");
-  assert.equal(mitte.sperreGeaendert, false);
+  assert.equal(mitte.sperreGeaendert, true);
+  // Ohne Angabe zum Alltag aendert ein Nachtrag in der Pause nichts an der Sperre.
+  assert.equal(ok(melde(a.liste, { action: "update", notiz: "etwas besser" }, "2026-11-17")).sperreGeaendert, false);
   const b = ok(melde(a.liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, "2026-11-19", new Date("2026-11-19T07:00:00Z")));
   assert.equal(b.eintrag.stufe, "locker");
   assert.equal(b.eintrag.stufeSeit, "2026-11-19");
@@ -260,6 +266,10 @@ test("«nur locker»: harte Einheiten, Antritte, Fahrtspiel, der Test und in der
   // Ein lockerer Lauf bis 45 Minuten bleibt, auch "im ruhigen Tempo".
   const ruhig = [zeile("2026-11-16", "ganztags", "z1z2", 40, "Dauerlauf im ruhigen Tempo")];
   assert.equal(wendeSperreAn(ruhig, sperreAus(b.liste, HEUTE), OPTS).geaendert.length, 0);
+  // Steigerungen im Titel sind hart, auch kurz: das haelt nicht erst die Laenge fest
+  // (die zwei Zeilen oben mit Antritten und Fahrtspiel sind ohnehin ueber 45 Minuten).
+  const kurz = [zeile("2026-11-16", "ganztags", "z1z2", 35, "Lockerer Lauf — 6 Steigerungen am Ende")];
+  assert.match(wendeSperreAn(kurz, sperreAus(b.liste, HEUTE), OPTS).zeilen[0].title, /^Locker statt «Lockerer Lauf — 6 Steigerungen am Ende»$/);
   // Idempotent: ein zweiter Lauf findet nichts mehr.
   assert.equal(wendeSperreAn(r.zeilen, sperreAus(b.liste, HEUTE), OPTS).geaendert.length, 0);
 });
@@ -354,11 +364,274 @@ test("ein Warnzeichen nimmt die harten Einheiten in JEDER Sportart heraus, Kraft
   assert.deepEqual(rp.zeilen.filter((z) => z.sessionTyp === "ruhe").map((z) => z.date), ["2026-11-17", "2026-11-18"]);
 });
 
+// ── Schmerzt an den Beinen schon der Alltag: auch die Ersatzsportart nur locker ──
+
+// Anlass (16.11.2026): der Neuaufbau nach der Meldung plante fuer den naechsten Tag
+// VO2max-Intervalle auf dem Rad, mit einem Huepftest vorab — vier Tage nach dem Stich
+// in der Wade, und das Gehen schmerzte noch. Der Auftrag am Kontextende verbot genau
+// das; das Modell schrieb es trotzdem.
+const ERICH_WOCHE = () => [
+  zeile(
+    "2026-11-17",
+    "am",
+    "hit",
+    50,
+    "VO2max — Rønnestad-Kurzintervalle (Peloton, Wade getestet)",
+    "2 Serien à 13×30 s hart / 15 s locker, 240–270 W. Wadentest vorab: zehnmal einbeinig hüpfen.",
+    { arbeitMin: 13, watchSport: "cycling" },
+  ),
+  zeile("2026-11-17", "pm", "kraft", 40, "Kraft — präventiv", "Ausfallschritte, RDL, Liegestütze."),
+  zeile("2026-11-18", "am", "z1z2", 60, "Lockeres Rad Z2 — gleichmässig", "60 Min Rad, Trittfrequenz 85–95."),
+  zeile("2026-11-18", "pm", "kraft", 42, "Kraft — Maximalkraft und Sprints", "Squat 4×5, RDL, 4 kurze Sprints."),
+  zeile("2026-11-19", "ganztags", "schwelle", 60, "Crosstrainer — 3×10 Min Schwelle", "3×10 Min an der Schwelle."),
+  zeile("2026-11-20", "ganztags", "z1z2", 40, "Lockerer Lauf", "40 Min locker."),
+  zeile("2026-11-21", "ganztags", "fix", 90, "Vereinstraining Rad — Intervalle (fix)", "Treffpunkt 9 Uhr."),
+  // So schrieb das Modell am 16.11.: "geht aufs Rad statt in den Lauf". Der Ersatz
+  // zitiert den Titel; im zweiten Lauf der Sperre darf das zitierte "Lauf" ihn nicht
+  // zur Laufeinheit machen (familienDerZeile liest den inneren Titel).
+  zeile("2026-11-22", "ganztags", "schwelle", 60, "Schwelle auf dem Rad statt Lauf — 3×10 Min", "3×10 Min an der Schwelle, Peloton."),
+];
+
+test("schmerzt an den Beinen schon das Gehen, wird auch die harte Einheit auf dem Rad locker — der Huepftest faellt mit", () => {
+  const a = PAUSE();
+  const sperre = sperreAus(a.liste, HEUTE);
+  assert.ok(sperre.beine, "Wade, Gehen schmerzt: harte Einheiten sind in jeder Sportart gesperrt");
+  const r = wendeSperreAn(ERICH_WOCHE(), sperre, OPTS);
+  const nach = Object.fromEntries(r.zeilen.map((z) => [`${z.date} ${z.slot}`, z]));
+  const vo2 = nach["2026-11-17 am"];
+  assert.match(vo2.title, /^Locker statt «VO2max — Rønnestad-Kurzintervalle/);
+  assert.equal(vo2.sessionTyp, "z1z2");
+  assert.equal(vo2.durationMin, 50, "gleiche Dauer, nur die Intensitaet weicht");
+  assert.equal(vo2.arbeitMin, null);
+  assert.equal(vo2.watchSport, "cycling", "die Sportart bleibt");
+  assert.match(vo2.detail, /auch auf dem Rad keine harte Einheit/);
+  assert.match(vo2.detail, /sobald Gehen und Treppen schmerzfrei sind/);
+  assert.doesNotMatch(vo2.detail, /hüpf/i, "kein Huepftest, solange das Gehen schmerzt");
+  // Die Ausweich-Einheit mit Schwelle wird ebenso locker; ohne Sportart heisst es Ersatztraining.
+  assert.match(nach["2026-11-19 ganztags"].title, /^Locker statt «Crosstrainer — 3×10 Min Schwelle»$/);
+  assert.match(nach["2026-11-19 ganztags"].detail, /auch im Ersatztraining keine harte Einheit/);
+  // Der Lauf bleibt in der Pause: er wird zur Radfahrt, nicht zum lockeren Lauf.
+  assert.equal(nach["2026-11-20 ganztags"].title, "Locker aufs Rad statt Laufen — linke Wade");
+  // Unveraendert: Kraft (auch mit Sprints im Titel: die beurteilt der Coach mit dem
+  // Athleten) und die lockere Radfahrt.
+  assert.equal(nach["2026-11-17 pm"].title, "Kraft — präventiv");
+  assert.equal(nach["2026-11-18 pm"].title, "Kraft — Maximalkraft und Sprints");
+  assert.equal(nach["2026-11-18 am"].title, "Lockeres Rad Z2 — gleichmässig");
+  assert.equal(nach["2026-11-22 ganztags"].title, "Locker statt «Schwelle auf dem Rad statt Lauf — 3×10 Min»");
+  assert.match(nach["2026-11-22 ganztags"].detail, /auch auf dem Rad keine harte Einheit/);
+  assert.equal(r.geaendert.length, 4);
+  // Einen festen Termin fasst der Code nicht an, er nennt ihn — als «nur locker», nicht als Pause.
+  assert.deepEqual(r.fest, [{ date: "2026-11-21", title: "Vereinstraining Rad — Intervalle (fix)", grund: "nur locker wegen «linke Wade»" }]);
+  // Ein zweiter Lauf aendert nichts mehr.
+  assert.equal(wendeSperreAn(r.zeilen, sperre, OPTS).geaendert.length, 0);
+  // Edit-Werkzeug und zweiter Versuch des Neuaufbaus sehen dasselbe.
+  const v = sperrVerstoss(ERICH_WOCHE()[0], sperre, OPTS);
+  assert.match(v, /solange «linke Wade» schon im Alltag schmerzt, ist auch auf dem Rad keine harte Einheit erlaubt/);
+  assert.match(v, new RegExp(a.eintrag.id));
+  assert.equal(sperrVerstoss(ERICH_WOCHE()[2], sperre, OPTS), null, "lockeres Rad ist erlaubt");
+  assert.equal(sperrVerstoesseImVorschlag(ERICH_WOCHE(), a.liste, OPTS).length, 4);
+});
+
+test("ohne neue Angabe zum Alltag gilt die letzte; schmerzfreies Gehen hebt die Sperre auf und stoesst den Neuaufbau an", () => {
+  const a = PAUSE();
+  // Ein Nachtrag nur mit Schmerzzahl: das Gehen schmerzt weiter, so lange nichts anderes gesagt ist.
+  const b = ok(melde(a.liste, { action: "update", schmerzBelastung: 5 }, "2026-11-16", new Date("2026-11-16T08:00:00Z")));
+  assert.ok(sperreAus(b.liste, "2026-11-16").beine);
+  assert.equal(b.sperreGeaendert, false, "ein Zwischenstand stoesst nichts an");
+  assert.match(beschwerdenAuftrag(b.liste, "2026-11-16"), /Alltag ist noch NICHT schmerzfrei/);
+  // Gehen schmerzfrei, der Belastungstest noch nicht: die Laufpause bleibt, die Beine sind frei.
+  const c = ok(melde(b.liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: false }, "2026-11-17", new Date("2026-11-17T08:00:00Z")));
+  assert.equal(c.eintrag.stufe, "pause", "Laufen pausiert bis zum Belastungstest");
+  assert.equal(c.sperreGeaendert, true, "die harten Einheiten in der Ersatzsportart kommen zurueck: ein Anlass fuer die Planpflege");
+  assert.equal(beschwerdenGeaendertAm(c.liste)?.toISOString(), "2026-11-17T08:00:00.000Z");
+  const sperre = sperreAus(c.liste, "2026-11-17");
+  assert.equal(sperre.beine, null);
+  const r = wendeSperreAn(ERICH_WOCHE().slice(1), sperre, { ...OPTS, heute: "2026-11-17" });
+  assert.deepEqual(
+    r.geaendert.map((g) => g.zeile.date),
+    ["2026-11-20"],
+    "nur der Lauf weicht, die Schwelle auf dem Crosstrainer bleibt",
+  );
+  assert.doesNotMatch(beschwerdenAuftrag(c.liste, "2026-11-17"), /Alltag ist noch NICHT schmerzfrei/);
+});
+
+test("nur Stellen an den Beinen sperren die Ersatzsportart — eine Schulter weiss das Modell", () => {
+  const s = ok(melde(null, { action: "report", ort: "rechte Schulter", sportarten: ["schwimmen"], alltagSchmerzfrei: false }));
+  const sperre = sperreAus(s.liste, HEUTE);
+  assert.equal(sperre.beine, null);
+  const r = wendeSperreAn([zeile("2026-11-17", "am", "hit", 50, "VO2max auf dem Rad — 30/15", "3 Serien 13×30 s.")], sperre, { heute: HEUTE, hauptsport: "triathlon", ersatz: "rad" });
+  assert.equal(r.geaendert.length, 0);
+  for (const ort of [
+    "linke Wade",
+    "Achillessehne rechts",
+    "rechtes Knie",
+    "Hüftbeuger links",
+    "Oberschenkel hinten",
+    "Fusssohle",
+    "Fußgewölbe",
+    "Sprunggelenk",
+    "linkes Bein",
+    "Schienbein",
+    "Leiste",
+    "Gesäss",
+    "Großzeh",
+    "Zehe",
+    "Knöchel links",
+    "IT-Band",
+    "Plantarfaszie",
+    "Adduktoren",
+    "Po links",
+    // Pruefer 16.11.2026: der Fussballen fiel unter das «nicht Fussball», die Muskeln,
+    // Sehnen und Baender fehlten.
+    "rechter Fussballen",
+    "Fußballen",
+    "Quadrizeps links",
+    "Quadriceps",
+    "Psoas rechts",
+    "Iliopsoas",
+    "Kreuzband rechts",
+    "Innenband",
+    "Aussenband",
+    "Tibialis anterior",
+    "Soleus",
+    "Peronealsehne",
+    "Sitzbeinhöcker",
+    "Schambein",
+    "Aussenband links",
+    "Innenband rechtes Knie",
+  ]) {
+    assert.equal(istBeinOrt(ort), true, ort);
+  }
+  for (const ort of [
+    "rechte Schulter",
+    "Schlüsselbein",
+    "Steißbein",
+    "Steissbein",
+    "Brustbein",
+    "unterer Rücken",
+    "Nacken",
+    "Fingerknöchel",
+    "Handknöchel",
+    "Handgelenk",
+    "Ellbogen",
+    "Atemnot bei Belastung",
+    "Seitenstechen",
+    "Prellung vom Fussball",
+    "Ischias",
+    "Kahnbein",
+    // Pruefer 16.11.2026: Baender am Arm (Skidaumen, Tennisellbogen) sind keine Beine.
+    "Innenband rechter Ellbogen",
+    "Aussenband Ellenbogen",
+    "Daumen Innenband",
+    "Unterarm",
+  ]) {
+    assert.equal(istBeinOrt(ort), false, ort);
+  }
+});
+
+test("zwanzig Nachtraege ohne Angabe zum Alltag lassen die Bein-Sperre stehen", () => {
+  // Pruefer 16.11.2026: der Verlauf wird auf 20 gekuerzt; fiel die letzte Meldung mit
+  // «Alltag schmerzt» heraus, galt das Gehen als schmerzfrei, ohne dass es jemand sagte.
+  let liste = PAUSE().liste;
+  for (let i = 0; i < 25; i++) {
+    const r = ok(melde(liste, { action: "update", notiz: `Tag ${i}: etwa gleich` }, shiftIsoDate(HEUTE, Math.floor(i / 5))));
+    assert.equal(r.sperreGeaendert, false, `Nachtrag ${i}`);
+    liste = r.liste;
+  }
+  const b = liste[0];
+  assert.equal(b.verlauf.length, 20, "der Verlauf bleibt gekuerzt");
+  assert.equal(b.verlauf[0].alltagSchmerzfrei, false, "die Meldung zum Alltag bleibt vorne stehen");
+  assert.ok(sperreAus(liste, HEUTE).beine, "das Gehen schmerzt weiter");
+  assert.match(beschwerdenAuftrag(liste, HEUTE), /Alltag ist noch NICHT schmerzfrei/);
+});
+
+test("«nur locker» der eigenen Sportart geht vor der Bein-Sperre: gekuerzt, und ein zweiter Lauf aendert nichts", () => {
+  // Pruefer 16.11.2026: Rad nur locker wegen des Knies (erste Woche), dazu eine Pause fuers
+  // Laufen mit schmerzendem Gehen. Die harte Radeinheit von 60 Min nahm der Bein-Zweig mit
+  // voller Dauer, und der zweite Lauf kuerzte sie dann auf 45.
+  const knie = ok(melde(null, { action: "report", ort: "rechtes Knie", sportarten: ["rad"], alltagSchmerzfrei: false, seit: "2026-11-08" }, "2026-11-08"));
+  const knieLocker = ok(melde(knie.liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, "2026-11-14"));
+  const beide = ok(melde(knieLocker.liste, { action: "report", ort: "linke Wade", sportarten: ["lauf"], alltagSchmerzfrei: false }));
+  const sperre = sperreAus(beide.liste, HEUTE);
+  assert.ok(sperre.beine);
+  assert.equal(sperre.familien.get("rad")?.stufe, "locker");
+  const rad = [zeile("2026-11-17", "am", "hit", 60, "Intervalle auf dem Rad — 5×4 Min", "5×4 Min hart.", { watchSport: "cycling" })];
+  const r = wendeSperreAn(rad, sperre, OPTS);
+  assert.equal(r.zeilen[0].durationMin, LOCKER_ERSTE_WOCHE_MAX_MIN, "der locker-Ersatz der eigenen Sportart, gekuerzt");
+  assert.equal(wendeSperreAn(r.zeilen, sperre, OPTS).geaendert.length, 0);
+});
+
+test("steht die Sportart nur in der Beschreibung, nennt der Ersatz sie, und der zweite Lauf aendert nichts", () => {
+  // Pruefer 16.11.2026: ohne Sportart im neuen Text las der zweite Lauf den Ersatz ueber
+  // die Hauptsportart als Lauf und ersetzte ihn in der Laufpause noch einmal.
+  const sperre = sperreAus(PAUSE().liste, HEUTE);
+  const zeilen = [zeile("2026-11-17", "am", "hit", 60, "VO2max-Intervalle 5×4 Min", "Auf dem Rad: 5×4 Min hart, 3 Min locker dazwischen.")];
+  const eins = wendeSperreAn(zeilen, sperre, OPTS);
+  assert.match(eins.zeilen[0].title, /^Locker statt «VO2max-Intervalle 5×4 Min»$/);
+  assert.match(eins.zeilen[0].detail, /auch auf dem Rad keine harte Einheit/);
+  assert.equal(wendeSperreAn(eins.zeilen, sperre, OPTS).geaendert.length, 0);
+});
+
+test("/plan sagt, warum auch die Radeinheiten locker sind, und Tests kommen erst eine Woche nach dem Abschluss", () => {
+  const pause = beschwerdenHinweise(PAUSE().liste, HEUTE).join(" ");
+  assert.match(pause, /Solange schon das Gehen schmerzt, sind auch die anderen Einheiten locker\./);
+  const ohneBeine = beschwerdenHinweise(ok(melde(null, { action: "report", ort: "rechte Schulter", sportarten: ["schwimmen"], alltagSchmerzfrei: false })).liste, HEUTE).join(" ");
+  assert.doesNotMatch(ohneBeine, /anderen Einheiten locker/, "eine Schulter sperrt die anderen Sportarten nicht");
+  // Pruefer 16.11.2026: «harte Einheiten und Tests frühestens ab» nannte fuer Tests einen
+  // Tag, den die Sperre nicht einhaelt (Abschluss fruehestens dann, Test eine Woche spaeter).
+  const locker = ok(melde(PAUSE().liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, HEUTE));
+  const ab = shiftIsoDate(HEUTE, LOCKER_MINDESTENS_TAGE);
+  const testAb = shiftIsoDate(ab, TEST_NACH_ABSCHLUSS_TAGE);
+  const tag = (iso) => `${iso.slice(8)}.${iso.slice(5, 7)}.`;
+  const hinweis = beschwerdenHinweise(locker.liste, HEUTE).join(" ");
+  assert.match(hinweis, new RegExp(`harte Einheiten frühestens ab ${tag(ab).replace(/\./g, "\\.")}, Tests ab ${tag(testAb).replace(/\./g, "\\.")}`));
+  const ersatz = wendeSperreAn([zeile("2026-11-18", "am", "hit", 40, "Intervalle im Lauf", "6×800 m.")], sperreAus(locker.liste, HEUTE), OPTS).zeilen[0];
+  assert.match(ersatz.detail, new RegExp(`Tests ab ${tag(testAb).replace(/\./g, "\\.")}`));
+});
+
+test("ein harter Lauf, wenn nur Langlauf pausiert: der Ersatz nennt das Laufen, und der zweite Lauf aendert nichts", () => {
+  // Pruefer 16.11.2026: ohne «beim Laufen» im Text las der zweite Lauf den Ersatz ueber die
+  // Hauptsportart (Langlauf, pausiert) und ersetzte ihn noch einmal.
+  const ski = ok(melde(null, { action: "report", ort: "linke Wade", sportarten: ["ski"], alltagSchmerzfrei: false }));
+  const sperre = sperreAus(ski.liste, HEUTE);
+  assert.ok(sperre.beine);
+  const opts = { heute: HEUTE, hauptsport: "ski", ersatz: "rad" };
+  const eins = wendeSperreAn([zeile("2026-11-17", "am", "hit", 50, "Intervalle 6×800 m", "Laufen: 6×800 m im 10-km-Tempo, 2 Min Trabpause.")], sperre, opts);
+  assert.match(eins.zeilen[0].title, /^Locker statt «Intervalle 6×800 m»$/);
+  assert.match(eins.zeilen[0].detail, /auch beim Laufen keine harte Einheit/);
+  assert.equal(wendeSperreAn(eins.zeilen, sperre, opts).geaendert.length, 0);
+});
+
+test("im «nur locker» nennen Auftrag und Ablehnung fuer Tests den Tag eine Woche nach dem Abschluss", () => {
+  // Pruefer 16.11.2026: Auftrag und sperrVerstoss nannten fuer Tests den Tag `ab`, den die Sperre nicht einhaelt.
+  const locker = ok(melde(PAUSE().liste, { action: "update", alltagSchmerzfrei: true, belastungstestSchmerzfrei: true }, HEUTE));
+  const ab = shiftIsoDate(HEUTE, LOCKER_MINDESTENS_TAGE);
+  const testAb = shiftIsoDate(ab, TEST_NACH_ABSCHLUSS_TAGE);
+  const auftrag = beschwerdenAuftrag(locker.liste, HEUTE);
+  assert.ok(auftrag.includes(`kein Test (frühestens eine Woche nach dem Abschluss, also nicht vor dem ${testAb})`), auftrag);
+  const sperre = sperreAus(locker.liste, HEUTE);
+  const test = sperrVerstoss({ date: "2026-11-19", title: "Feldtest — 5 km", detail: "", sessionTyp: "schwelle", durationMin: 40 }, sperre, OPTS);
+  assert.match(test, new RegExp(`ein Test frühestens eine Woche nach dem Abschluss, also nicht vor dem ${testAb}`));
+  const hart = sperrVerstoss({ date: "2026-11-19", title: "Intervalle im Lauf", detail: "6×800 m.", sessionTyp: "hit", durationMin: 40 }, sperre, OPTS);
+  assert.match(hart, new RegExp(`keine harten Einheiten, Antritte oder Steigerungen vor dem ${ab}, Tests eine Woche nach dem Abschluss`));
+});
+
+test("die Familie der Hauptsportart steht an einer Stelle", () => {
+  assert.equal(familieDerHauptsportart("laufsport"), "lauf");
+  assert.equal(familieDerHauptsportart("hyrox"), "lauf");
+  assert.equal(familieDerHauptsportart("mtb"), "rad");
+  assert.equal(familieDerHauptsportart("ski"), "ski");
+  assert.equal(familieDerHauptsportart("triathlon"), null);
+  assert.equal(familieDerHauptsportart(undefined), null);
+  assert.equal(familieDerHauptsportart("unbekannt"), null);
+});
+
 test("was der Code in den Plan schreibt, liest ein Athlet: Umlaute, keine internen Woerter, keine Diagnose", () => {
   const sperre = sperreAus(PAUSE().liste, HEUTE);
   const texte = [
     ...wendeSperreAn(WOCHE(), sperre, OPTS).geaendert.flatMap((g) => [g.ersatz.title, g.ersatz.detail]),
     ...wendeSperreAn(WOCHE(), sperre, { ...OPTS, ersatz: "offen" }).geaendert.flatMap((g) => [g.ersatz.title, g.ersatz.detail]),
+    ...wendeSperreAn(ERICH_WOCHE(), sperre, OPTS).geaendert.flatMap((g) => [g.ersatz.title, g.ersatz.detail]),
     ...beschwerdenHinweise(PAUSE().liste, HEUTE),
     abklaerungText(PAUSE().eintrag),
   ];
@@ -480,6 +753,14 @@ test("jeder Weg, der Planzeilen schreibt, kennt die Sperre", () => {
   const review = quelle("app/api/cron/plan-review/route.ts");
   assert.match(review, /pflegeBeschwerden\(userId/);
   assert.match(review, /beschwerdenGeaendertAm\(planProfil\.beschwerden\)/);
+  // Proaktiver Lauf: das Netz zwischen den Planlaeufen, VOR dem Uhr-Aufhol-Netz (was ersetzt
+  // wird, soll von der Uhr, bevor fuer denselben Tag etwas Neues hinaufgeht).
+  const proaktiv = quelle("lib/proactive.ts");
+  const sperre = proaktiv.indexOf("if (hatSperre(profile, todayIso)) await setzeSperreDurch(userId, { profil: profile });");
+  const uhr = proaktiv.indexOf("await dispatchWatchSync(userId);");
+  assert.ok(sperre > 0 && uhr > sperre, "der proaktive Lauf setzt die Sperre nicht vor dem Uhr-Netz durch");
+  // /plan sagt dem Athleten, warum aus dem Lauf eine Radfahrt wurde.
+  assert.match(quelle("app/plan/page.tsx"), /beschwerdenHinweise\(profile\.beschwerden, today\)/);
 });
 
 test("der Coach hat das Werkzeug, die Regel und den Block — und merkt eine Beschwerde nicht mehr nur im Gedaechtnis", () => {
@@ -545,6 +826,8 @@ test("das Werkzeug meldet die Pause, ersetzt die Laeufe sofort und loest den Pin
   const antwort = await executeInjuryTool(id, { action: "report", ort: "linke Wade", sportarten: ["lauf"], alltagSchmerzfrei: false, notiz: "Stich beim Lauf" });
   assert.match(antwort, /Beschwerde gespeichert: «linke Wade»/);
   assert.match(antwort, /PAUSE für lauf/);
+  assert.match(antwort, /auch auf dem Rad und im Ersatztraining keine harte Einheit: der Code ersetzt sie durch lockere/, "das Gehen schmerzt: das Werkzeug sagt es dem Coach");
+  assert.match(antwort, /keinen Hüpftest und keine Sprünge in einen Plantext/, "was der Code nicht ersetzt, ist ein Auftrag an den Coach");
   assert.match(antwort, /Im Plan sofort ersetzt \(3\)/);
   const zeilen = await zeilenVon(id);
   const am = (d, slot) => zeilen.find((z) => z.date === d && z.slot === slot);
@@ -578,6 +861,24 @@ test("das Werkzeug meldet die Pause, ersetzt die Laeufe sofort und loest den Pin
   const { istAblehnung } = await import("../lib/engines/speicherBehauptung.ts");
   assert.equal(istAblehnung(zu), true);
   assert.equal(istAblehnung(antwort), false);
+
+  // Gehen schmerzfrei, der Belastungstest fehlt noch: die Laufpause bleibt, harte
+  // Einheiten in den anderen Sportarten sind wieder planbar.
+  const frei = await executeInjuryTool(id, { action: "update", alltagSchmerzfrei: true });
+  assert.match(frei, /PAUSE für lauf/);
+  assert.match(frei, /Gehen ist jetzt als schmerzfrei gemeldet/);
+  assert.doesNotMatch(frei, /keine harte Einheit: der Code ersetzt/);
+});
+
+test("zwei Beschwerden an den Beinen: wird das Gehen nur bei einer schmerzfrei, bleibt die Bein-Sperre", { skip: !LOKAL }, async () => {
+  // Pruefer 16.11.2026: das Werkzeug meldete «Intensität wieder planbar», obwohl die zweite Stelle die Sperre hielt.
+  const { executeInjuryTool } = await import("../lib/injuryTool.ts");
+  const id = await konto();
+  await executeInjuryTool(id, { action: "report", ort: "linke Wade", sportarten: ["lauf"], alltagSchmerzfrei: false, notiz: "Stich" });
+  await executeInjuryTool(id, { action: "report", ort: "rechtes Knie", sportarten: ["lauf"], alltagSchmerzfrei: false, notiz: "zieht auf der Treppe" });
+  const frei = await executeInjuryTool(id, { action: "update", ort: "linke Wade", alltagSchmerzfrei: true });
+  assert.match(frei, /Gehen ist für «linke Wade» als schmerzfrei gemeldet. Wegen «rechtes Knie» schmerzt das Gehen aber noch/);
+  assert.doesNotMatch(frei, /Intensität wieder planbar/);
 });
 
 test("der Neuaufbau schreibt keinen Lauf in eine Laufpause — auch wenn das Modell ihn liefert", { skip: !LOKAL }, async () => {

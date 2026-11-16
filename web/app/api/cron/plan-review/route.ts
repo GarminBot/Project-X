@@ -45,6 +45,7 @@ import { ladePlanSicht, getPlanAdherence, planRefreshNeed, regeneratePlanFromFul
 import { mitSpur } from "@/lib/llm/kontext";
 import { pflegeFundament } from "@/lib/fundamentPflege";
 import { pflegeBeschwerden } from "@/lib/beschwerdenAblauf";
+import { pflegeQualitaetsWaechter } from "@/lib/qualitaetsWaechterPflege";
 import { beschwerdenGeaendertAm } from "@/lib/beschwerden";
 import { planLaufAktion, wochenplanungFaellig } from "@/lib/planFenster";
 import { wochenplanungAnstossen } from "@/lib/wochenplanung";
@@ -201,6 +202,21 @@ async function lauf() {
       })) {
         console.log(`[plan-review] ${userId}: ${zeile}`);
       }
+      // ── DER QUALITAETS-WAECHTER (lib/qualitaetsWaechter.ts, Fynns Delta vom 14.11.2026) ──
+      //
+      // Mehr als zehn Tage ohne Reiz ab der Schwelle bei unauffaelligen Signalen: einmal ein
+      // fester Hinweis an den Athleten (tagsueber); der Coach liest dieselbe Rechnung im
+      // Kontext. Ohne Modell, wirft nie.
+      const qualitaet = await pflegeQualitaetsWaechter(userId, {
+        profile: planProfil,
+        heute,
+        belastungsWarnung: overload.level === "reduzieren",
+        aktivitaeten: acts,
+        races,
+        rennserien,
+        plan: sicht.plan,
+      });
+      if (qualitaet) console.log(`[plan-review] ${userId}: ${qualitaet}`);
       const need = planRefreshNeed(
         planProfil,
         customCoverageUntil,

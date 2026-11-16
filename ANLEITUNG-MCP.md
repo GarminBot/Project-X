@@ -47,17 +47,17 @@ AGB (Abschnitt „Sniixx in KI-Apps“), Datenschutzerklärung, `/ki` und die We
 
 ## Teil 1 — Datenbank
 
-Neue Tabellen kommen ZUERST in die Produktion, dann der Code (Regel „Migrationen: die Richtung entscheidet“ in CLAUDE.md). Die Migration `0122_mcp` legt fünf neue Tabellen an und ändert keine bestehende. Fehlt sie, fällt nur der MCP aus: `/ki` sagt „wird gerade eingerichtet“, der Rest der App merkt nichts.
+Neue Tabellen kommen ZUERST in die Produktion, dann der Code (Regel „Migrationen: die Richtung entscheidet“ in CLAUDE.md). Die Migration `0123_mcp` legt fünf neue Tabellen an und ändert keine bestehende. Fehlt sie, fällt nur der MCP aus: `/ki` sagt „wird gerade eingerichtet“, der Rest der App merkt nichts.
 
 ### Schritt 1: Prüfen, was in der Produktion fehlt (5 Minuten)
 
-**Andere Arbeitszweige:** Der Migrator wendet nur an, was jünger ist als die zuletzt angewendete Migration (Regel „Parallele Worktrees“ in CLAUDE.md). `0122_mcp` hat `when` 1794831863502. Davor steht `0121_beschwerden` (1794758830564) aus `main`. Auf deinem Rechner nachsehen, ob ein anderer Zweig eine wartende Migration mit kleinerem `when` hat:
+**Andere Arbeitszweige:** Der Migrator wendet nur an, was jünger ist als die zuletzt angewendete Migration (Regel „Parallele Worktrees“ in CLAUDE.md). `0123_mcp` hat `when` 1794870734697. Davor stehen aus `main` `0122_letzter_sportwechsel` (1794848740277, am 16.11. in der Produktion angewendet) und `0121_beschwerden`. Bis zum 16.11. hiess sie `0122_mcp` mit einem früheren `when`, das der Migrator nach dem Sportwechsel still übersprungen hätte. Auf deinem Rechner und in den Zweigen der Cloud-Sessions nachsehen (`git ls-remote origin 'refs/heads/*'`, je Zweig das Journal), ob ein anderer Zweig eine wartende Migration mit kleinerem `when` hat:
 
 ```
 cd ~/dev/aicoach && grep -H '"when": 1794' */web/db/migrations/meta/_journal.json
 ```
 
-Steht dort eine Migration, die noch nicht in der Produktion ist und ein kleineres `when` als 1794831863502 hat, kommt sie zuerst. Sonst überspringt der Migrator sie danach lautlos.
+Steht dort eine Migration, die noch nicht in der Produktion ist und ein kleineres `when` als 1794870734697 hat, kommt sie zuerst. Sonst überspringt der Migrator sie danach lautlos.
 
 **Stand der Produktion, nur lesend** (nie `SET` auf dieser Verbindung):
 
@@ -68,7 +68,7 @@ SELECT to_regclass('public.mcp_clients');
 COMMIT;
 ```
 
-Erwartet: `max(created_at)` ist 1794758830564 (`0121_beschwerden`) oder kleiner, und `to_regclass` ist leer.
+Erwartet: `max(created_at)` ist 1794848740277 (`0122_letzter_sportwechsel`), also kleiner als 1794870734697, und `to_regclass` ist leer.
 
 ### Schritt 2: Migration anwenden (5 Minuten)
 
@@ -85,7 +85,7 @@ SELECT count(*), max(created_at) FROM drizzle.__drizzle_migrations;
 COMMIT;
 ```
 
-Erwartet: fünf Zeilen (`mcp_clients`, `mcp_codes`, `mcp_konten`, `mcp_tokens`, `mcp_verbindungen`), alle mit `t` (Row-Level-Security an). `max(created_at)` ist 1794831863502, und die Anzahl entspricht den Einträgen in `web/db/migrations/meta/_journal.json`.
+Erwartet: fünf Zeilen (`mcp_clients`, `mcp_codes`, `mcp_konten`, `mcp_tokens`, `mcp_verbindungen`), alle mit `t` (Row-Level-Security an). `max(created_at)` ist 1794870734697, und die Anzahl entspricht den Einträgen in `web/db/migrations/meta/_journal.json`.
 
 ---
 

@@ -20,6 +20,7 @@ import { istVorbereitungstyp } from "./mx";
 import { baueStreckenprofil } from "./gpx";
 import { deriveNutritionTargets, refreshDailyNutritionTarget } from "./nutritionStore";
 import { deferPlanRegeneration, verwerfeVeralteteSaat } from "./plan";
+import { sportwechselEreignis, sportwechselGrund } from "./sportwechsel";
 import { planeNachStreckeNeu, stosseStreckensucheAn } from "./streckenSucheAblauf";
 import { verschiebeQuelle } from "./sourcePriority";
 import { vergissZyklusEinwilligung } from "./llm/zyklusSchutz";
@@ -189,6 +190,20 @@ export type ProfilFeld =
   | "trainingAgeYears"
   | "wiedereinstiegPauseWochen";
 
+/**
+ * Ein Sportwechsel auf /profil plant sofort neu (Fynns Delta vom 14.11.2026: "Kontingent
+ * und Wochenstruktur sofort neu ableiten"), mit dem Wechsel als Grund. Bis zum 16.11.2026
+ * holte erst die Planpflege den Neuaufbau nach, Stunden spaeter und mit dem Grund
+ * "Grundeinstellungen geaendert". Nicht in der Einrichtung — dort ist die Wahl kein
+ * Wechsel, und geplant wird mit ihrem Abschluss. Ohne Uhr-Push: eine Aenderung auf /profil
+ * ist keine Freigabe dafuer (lib/plan.ts, wendePlanAn).
+ */
+function planeNachSportwechsel(userId: string, alt: Awaited<ReturnType<typeof getAthleteProfile>> | null, nachher: (string | null | undefined)[]): void {
+  if (!alt?.setupCompletedAt) return;
+  const wechsel = sportwechselEreignis([alt.sport, ...alt.secondarySports], nachher, new Date().toISOString());
+  if (wechsel) deferPlanRegeneration(userId, sportwechselGrund(wechsel), false);
+}
+
 export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Promise<{ ok: boolean; text?: string }> {
   const user = await requireUser();
   const text = typeof wert === "string" ? wert.trim() : "";
@@ -202,15 +217,15 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
       const sport = SPORTS.find((s) => s.id === text)?.id;
       if (!sport) return { ok: false, text: "Unbekannte Sportart." };
       const alt = await getAthleteProfile(user.sub).catch(() => null);
+      const zweit = alt?.secondarySports.includes(sport) ? alt.secondarySports.filter((id) => id !== sport) : undefined;
       await updateAthleteProfile(user.sub, {
         sport: sport as Sport,
         // Die neue Hauptsportart darf nicht gleichzeitig Zweitsportart sein.
-        ...(alt?.secondarySports.includes(sport)
-          ? { secondarySports: alt.secondarySports.filter((id) => id !== sport) }
-          : {}),
+        ...(zweit ? { secondarySports: zweit } : {}),
         onboardingCompleted: true,
       });
       await verwerfeVeralteteSaat(user.sub);
+      planeNachSportwechsel(user.sub, alt, [sport, ...(zweit ?? alt?.secondarySports ?? [])]);
       break;
     }
     case "level": {
@@ -292,6 +307,7 @@ export async function patchProfil(feld: ProfilFeld, wert: string | string[]): Pr
         .map(String)
         .filter((id) => SPORTS.some((s) => s.id === id) && id !== alt?.sport);
       await updateAthleteProfile(user.sub, { secondarySports: gewaehlt });
+      planeNachSportwechsel(user.sub, alt, [alt?.sport, ...gewaehlt]);
       break;
     }
 

@@ -390,7 +390,26 @@ const WERKZEUG_ARTEFAKTE = [
   /<\/?invoke\b/i,
   /<\/?antml:/i,
   /"tool_uses?"\s*:/i,
+  // 15.11.2026, Morgengruss an einen Athleten: der ganze Aufruf samt Ergebnis vor dem
+  // Text — "extern#tool# get_weather {…}#result#{…}extern Guten Morgen …".
+  /#tool#/i,
+  /#result#/i,
 ];
+
+/**
+ * Ein Werkzeugaufruf als TEXT ("extern#tool# get_weather {…}#result#{…}extern Guten
+ * Morgen …"): das Modell hat den Aufruf hingeschrieben, statt ihn zu machen, und das
+ * «Ergebnis» selbst erfunden. Was daneben steht, kann darauf bauen (das Wetter im
+ * Morgengruss vom 15.11.2026). Deshalb faellt die GANZE Antwort weg, und jeder Aufrufer
+ * reagiert wie auf eine leere — der Morgengruss mit seinem zweiten Versuch.
+ * Bis zum Pruefer vom 16.11.2026 strich eine Regex nur den Block: sie lief bei langen
+ * Ausgaben fast kubisch (13.6k Zeichen 9.6 s) und nahm zwischen zwei Aufrufen die Prosa
+ * mit. `includes` ist linear.
+ */
+function enthaeltTextAufruf(text: string): boolean {
+  const klein = text.toLowerCase();
+  return klein.includes("#tool#") || klein.includes("#result#");
+}
 
 /** Wahr, wenn irgendwo im Text Reste einer Werkzeug-Syntax stehen. */
 export function istModellArtefakt(text: string): boolean {
@@ -432,7 +451,10 @@ const MIN_PROSA_ZEICHEN = 80;
  */
 export function ohneWerkzeugReste(text: string): { text: string; verworfen: boolean } {
   if (!text || !istModellArtefakt(text)) return { text, verworfen: false };
-  let rest = text;
+  // Ein Aufruf als Text mit erfundenem Ergebnis: alles weg (enthaeltTextAufruf).
+  if (enthaeltTextAufruf(text)) return { text: "", verworfen: true };
+  const ohneBloecke = text;
+  let rest = ohneBloecke;
   for (const m of WERKZEUG_ARTEFAKTE) rest = rest.replace(new RegExp(m.source, "gi"), " ");
   // Was zwischen den Tags stand, ist Werkzeug-Nutzlast und keine Prosa:
   // JSON-Fragmente, Feldnamen, Klammern. Sie zaehlen nicht als Text.
@@ -444,7 +466,7 @@ export function ohneWerkzeugReste(text: string): { text: string; verworfen: bool
   // Die BEREINIGTE Fassung des Originals zurueckgeben, nicht die entkernte:
   // oben wurden Klammern und Anfuehrungszeichen entfernt, um Prosa zu
   // MESSEN — verschickt wird der Text mit seiner Zeichensetzung.
-  let sauber = text;
+  let sauber = ohneBloecke;
   for (const m of WERKZEUG_ARTEFAKTE) sauber = sauber.replace(new RegExp(m.source, "gi"), "");
   return { text: sauber.trim(), verworfen: false };
 }

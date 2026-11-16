@@ -16,7 +16,8 @@ import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
 import { WOCHENTAGE, type FundamentEintrag, type SkelettAusschluss, type SkelettEintrag, type SkelettWochenregel, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
-import { mergeSkelett, mitAusfall, normalisiereSkelett, offeneSportBezuege, skelettEintragAus, wochenregelText } from "./skeleton";
+import { anweisungsRueckmeldung } from "./anweisungAenderung";
+import { mergeSkelett, mitAusfall, normalisiereSkelett, offeneSportBezuege, offeneWochenzahlen, skelettEintragAus, wochenregelSportName, wochenregelText } from "./skeleton";
 import { WOCHENREGEL_MAX } from "./wochenvertrag";
 import { listeAusEingabe } from "./werkzeugListe";
 import { skelettWiderspruch, skelettWiderspruchText } from "./engines/skelettBehauptung";
@@ -75,7 +76,7 @@ export function wochenregelnAusEingabe(
     const d = new Date(`${b}T00:00:00Z`);
     return /^\d{4}-\d{2}-\d{2}$/.test(b) && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === b;
   };
-  for (const r of listeAusEingabe<{ typ?: unknown; min?: unknown; max?: unknown; ab?: unknown; bis?: unknown; grund?: unknown }>(roh)) {
+  for (const r of listeAusEingabe<{ typ?: unknown; sport?: unknown; min?: unknown; max?: unknown; ab?: unknown; bis?: unknown; grund?: unknown }>(roh)) {
     // ── Der VO2max-Entwicklungsblock (R-83 Punkt 1) ──────────────────────
     // 3-6 Wochen, in denen die harten Tage VO2max-Formate sind. Nur fuer Masters mit
     // VO2max-Pflicht, immer mit Ende und Grund — eine stille Dauerregel gibt es nicht.
@@ -109,13 +110,24 @@ export function wochenregelnAusEingabe(
       regeln.push({ typ: "vo2max", min, max, bis: b, grund });
       continue;
     }
-    if (r.typ !== "kraft" && r.typ !== "qualitaet") {
-      abgelehnt.push(`Wochenzahl: typ muss "kraft", "qualitaet" oder "vo2max" sein ("${String(r.typ)}") — NICHT gespeichert.`);
+    if (r.typ !== "kraft" && r.typ !== "qualitaet" && r.typ !== "sport") {
+      abgelehnt.push(`Wochenzahl: typ muss "kraft", "qualitaet", "vo2max" oder "sport" sein ("${String(r.typ)}") — NICHT gespeichert.`);
       continue;
     }
-    const name = r.typ === "kraft" ? "Kraft" : "Qualitaet";
+    // Eine vereinbarte Sportart ("Rad 1x pro Woche, wenn es drin liegt"): die Kennung ist
+    // Pflicht, gezaehlt wird nur eine Untergrenze ab 1 — wie bei der Kraft.
+    const sport = r.typ === "sport" && typeof r.sport === "string" ? r.sport.trim().toLowerCase() : "";
+    if (r.typ === "sport" && !(SPORT_IDS as readonly string[]).includes(sport)) {
+      abgelehnt.push(`Wochenzahl Sportart: "sport" muss eine Sportart sein (${SPORT_IDS.join(", ")}) ("${String(r.sport)}") — NICHT gespeichert.`);
+      continue;
+    }
+    const name = r.typ === "kraft" ? "Kraft" : r.typ === "sport" ? wochenregelSportName(sport) : "Qualitaet";
     const min = zahl(r.min);
-    const max = r.typ === "kraft" ? null : zahl(r.max);
+    const max = r.typ === "qualitaet" ? zahl(r.max) : null;
+    if (r.typ === "sport" && (min == null || min < 1)) {
+      abgelehnt.push(`Wochenzahl ${name}: es fehlt min (mindestens 1 je Woche; eine Sportart ohne Zahl ist keine Abmachung — sonst wochenregelnAufheben) — NICHT gespeichert.`);
+      continue;
+    }
     if (min == null && max == null) {
       abgelehnt.push(
         r.typ === "kraft"
@@ -163,6 +175,7 @@ export function wochenregelnAusEingabe(
     const grund = typeof r.grund === "string" && r.grund.trim() ? r.grund.trim().slice(0, 120) : undefined;
     regeln.push({
       typ: r.typ,
+      ...(r.typ === "sport" ? { sport } : {}),
       ...(min != null ? { min } : {}),
       ...(max != null ? { max } : {}),
       ...(ab ? { ab } : {}),
@@ -265,7 +278,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       methodologyPreference: {
         type: "string",
         description:
-          "Dauerhafte Anweisungen an dich (Methodik, Stil, feste Wuensche). ERSETZT den bisherigen Text vollstaendig — Vorhandenes mit uebernehmen.",
+          "Dauerhafte Anweisungen an dich (Methodik, Stil, feste Wuensche). ERSETZT den bisherigen Text vollstaendig — Vorhandenes mit uebernehmen. Schwaech nie still ab, was er gesagt hat (aus 'eine Einheit pro Woche' wird nicht '0-1x optional'); eine Zahl pro Woche gehoert zusaetzlich in wochenregeln.",
       },
       coachStyle: {
         type: "string",
@@ -436,11 +449,13 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
           "typ 'vo2max' ist der VO2max-ENTWICKLUNGSBLOCK fuer Masters (ab 45, Ausdauersportart; Block '## Masters'): 3-6 Wochen, in denen die harten Tage VO2max-Formate sind und die Schwelle nur auf Erhalt laeuft — nur, wenn der Athlet zugestimmt hat. " +
           "Pflicht: bis (in 3 bis 6 Wochen) und grund; min/max je Woche 1 bis 2 (ohne Angabe 1 bis 2). Beispiel: {typ:'vo2max', min:1, max:2, bis:'<in 4 Wochen>', grund:'VO2max faellt, Vorbereitung'}. " +
           "NUR DIESES FELD HAELT EINE WOCHENZAHL: Planung, Planpruefung und Planpflege zaehlen genau sie. Ein Gedaechtnis-Eintrag allein ist eine Bitte — die Pruefung meldet die Woche dann weiter gegen den Standardwert. " +
-          "Je typ gilt eine Regel, eine neue ersetzt die alte. Die Sicherheitsregeln bleiben (Abstand zwischen harten Tagen, Krankheit, Gate).",
+          "typ 'sport' ist eine Abmachung ueber eine WEITERE SPORTART je Woche (nur min, mit sport): 'Rad einmal pro Woche, wenn es drin liegt' -> {typ:'sport', sport:'radsport', min:1, grund:'wenn es drin liegt'}. Sagst du ihm eine Zahl pro Woche fuer eine Sportart zu, setz sie HIER — als Satz in den Anweisungen haelt sie nicht. " +
+          "Je typ gilt eine Regel (bei 'sport' je Sportart eine), eine neue ersetzt die alte. Die Sicherheitsregeln bleiben (Abstand zwischen harten Tagen, Krankheit, Gate).",
         items: {
           type: "object",
           properties: {
-            typ: { type: "string", enum: ["kraft", "qualitaet", "vo2max"] },
+            typ: { type: "string", enum: ["kraft", "qualitaet", "vo2max", "sport"] },
+            sport: { type: "string", enum: SPORT_IDS, description: "Nur bei typ sport: welche Sportart (z.B. radsport)." },
             min: { type: "integer", minimum: 0, maximum: 5 },
             max: { type: "integer", minimum: 0, maximum: 5, description: "Bei typ qualitaet und vo2max." },
             ab: { type: "string", description: "YYYY-MM-DD, erster Tag der Gueltigkeit (bei 'ab naechster Woche' der Montag). Weglassen fuer sofort. Nicht bei typ vo2max." },
@@ -453,8 +468,8 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       },
       wochenregelnAufheben: {
         type: "array",
-        description: "Die vereinbarte Wochenzahl dieser Art aufheben — es gelten wieder die Standardwerte ('vo2max' beendet den Entwicklungsblock vor seinem Ende).",
-        items: { type: "string", enum: ["kraft", "qualitaet", "vo2max"] },
+        description: "Die vereinbarte Wochenzahl dieser Art aufheben — es gelten wieder die Standardwerte ('vo2max' beendet den Entwicklungsblock vor seinem Ende, 'sport' hebt jede vereinbarte Sportart auf).",
+        items: { type: "string", enum: ["kraft", "qualitaet", "vo2max", "sport"] },
       },
       fundament: {
         type: "object",
@@ -545,7 +560,7 @@ export type SettingsToolInput = {
   harteErstNachmittagsAufheben?: string[];
   dauerGrenzen?: { tag?: string; hoechstensMin?: number; mindestensMin?: number }[];
   dauerGrenzenAufheben?: string[];
-  wochenregeln?: { typ?: string; min?: number; max?: number; ab?: string; bis?: string; grund?: string }[];
+  wochenregeln?: { typ?: string; sport?: string; min?: number; max?: number; ab?: string; bis?: string; grund?: string }[];
   wochenregelnAufheben?: string[];
   fundament?: FundamentWerkzeugEingabe;
   garminAutoPush?: boolean;
@@ -883,10 +898,22 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     changed.push("Vorlieben aktualisiert");
     needsReplan = true;
   }
+  // Die Anweisungen werden ERSETZT. Damit der Coach nicht still eine Abmachung abschwaecht
+  // (Fynn, 07.11.2026: aus "eine Einheit pro Woche" wurde "0-1x optional"), nennt die
+  // Rueckmeldung Vorher und Nachher (lib/anweisungAenderung.ts).
+  let anweisungsHinweis = "";
   if (input.methodologyPreference != null) {
+    const vorher = await getAthleteProfile(userId)
+      .then((p) => p.methodologyPreference ?? "")
+      .catch(() => null);
     patch.methodologyPreference = input.methodologyPreference;
     changed.push("Anweisungen an den Coach aktualisiert");
     needsReplan = true;
+    if (vorher !== null) {
+      anweisungsHinweis = anweisungsRueckmeldung(vorher, input.methodologyPreference, {
+        wochenregelGesetzt: listeAusEingabe(input.wochenregeln).length > 0,
+      });
+    }
   }
   if (input.morningBriefingEnabled != null) {
     patch.morningBriefingEnabled = input.morningBriefingEnabled;
@@ -1063,7 +1090,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       quelle: "chat",
       ...(wochenzahlen.regeln.length > 0 ? { wochenregeln: wochenzahlen.regeln } : {}),
       wochenregelnAufheben: (input.wochenregelnAufheben ?? []).filter(
-        (t): t is SkelettWochenregel["typ"] => t === "kraft" || t === "qualitaet" || t === "vo2max",
+        (t): t is SkelettWochenregel["typ"] => t === "kraft" || t === "qualitaet" || t === "vo2max" || t === "sport",
       ),
       ausschluesse: [
         ...tage(input.keineIntensitaetAn).map((tag) => ({ tag, was: "intensitaet" as const })),
@@ -1293,6 +1320,12 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
           `OFFEN: ${offen.map((o) => `${o.tag} "${o.termin}" nennt ${o.sportName}`).join("; ")} — frag ihn, ob der Termin bleibt (weg: trainingSkeletonEntfernen; bleibt: denselben Tag mit trainingSkeleton bestaetigen)`,
         );
       }
+      const zahlen = offeneWochenzahlen(s);
+      if (zahlen.length > 0) {
+        teile.push(
+          `OFFEN: ${zahlen.map((z) => `die Wochenzahl "${z.text}"`).join(" und ")} stammt von vor dem Wechsel — frag ihn, ob sie mit seinen Sportarten von heute bleibt (bleibt: dieselbe Wochenzahl mit wochenregeln bestaetigen; weg: wochenregelnAufheben)`,
+        );
+      }
       if (teile.length > 0) sportwechselText = `Sportartwechsel: ${teile.join(". ")}.`;
     }
   }
@@ -1331,7 +1364,8 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     `Einstellungen aktualisiert: ${changed.join(", ")}.${needsReplan ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ca. einer Minute unter Trainingsplan vorbei." : ""}` +
     (ablehnungText ? ` ${ablehnungText}` : "") +
     (skelettWarnung ? ` ${skelettWarnung}` : "") +
-    (sportwechselText ? ` ${sportwechselText}` : "")
+    (sportwechselText ? ` ${sportwechselText}` : "") +
+    (anweisungsHinweis ? ` ${anweisungsHinweis}` : "")
   );
 }
 

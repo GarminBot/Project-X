@@ -23,6 +23,11 @@
 // Dauer, Beschreibung und die Schrittfolge, die auf die Uhr sollte.
 import type { WatchPlan, WatchSingleStep, WatchStep } from "@/db/schema";
 import { getPlannedWorkoutNurNachId, updateWatchPushResult, WATCH_PUSH_MAX_VERSUCHE } from "../repo";
+import { uhrTestOhneZiel } from "./testZiel";
+
+/** Die Schritte, wie sie auf die Uhr gehen: ein Test ohne Zielwert (lib/uhr/testZiel.ts). */
+const wieAufDerUhr = (w: { title: string; watchPlan?: WatchPlan | null }): WatchPlan | null | undefined =>
+  w.watchPlan ? uhrTestOhneZiel(w.watchPlan, w.title).plan : w.watchPlan;
 
 /**
  * Setzt die Zeile auf push_failed und meldet, wenn es der letzte Versuch war.
@@ -111,7 +116,7 @@ export function pushAufgegebenText(
     `Damit du es trotzdem hast — **${wann}**${w.durationMin ? `, ${w.durationMin} Min` : ""}:`,
     w.detail?.trim() ? w.detail.trim().slice(0, 600) : null,
   ];
-  const struktur = strukturZeilen(w.watchPlan);
+  const struktur = strukturZeilen(wieAufDerUhr(w));
   if (struktur.length > 0) {
     zeilen.push("", "Die Schritte, die auf die Uhr sollten:", ...struktur.map((z) => `• ${z}`));
   }
@@ -131,7 +136,7 @@ async function meldeUhrPushAufgegeben(id: string, versuche: number): Promise<voi
   const basis = publicAppUrl().replace(/\/+$/, "");
   const planUrl = `${basis}/plan`;
   const text = pushAufgegebenText(w, versuche, planUrl);
-  const struktur = strukturZeilen(w.watchPlan);
+  const struktur = strukturZeilen(wieAufDerUhr(w));
 
   const r = await meldeAthleten(w.userId, {
     kind: "uhr-push-aufgegeben",

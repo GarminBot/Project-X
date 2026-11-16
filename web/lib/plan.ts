@@ -26,6 +26,7 @@ import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, type PlanDay } from "./planner";
 import { uhrHinweis } from "./uhr/strukturPruefung";
 import { baueAufbau } from "./uhr/aufbau";
+import { uhrTestOhneZiel } from "./uhr/testZiel";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { passtZurEinheit, sportFamilie, watchSportHinweis } from "./sportFamilie";
 import { planStatus } from "./planRender";
@@ -62,13 +63,14 @@ import { nenntEntlastung, umfangAuftrag, umfangsVerstoesse } from "./wochenumfan
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
 import { TEST_AUFTRAG, testsMitZielwert } from "./testOhneZiel";
-import { kraftBefund, qualitaetBefund, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
+import { kraftBefund, qualitaetBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
 import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
 import { phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
 import { krankheitAus } from "./krankheit";
 import { beschwerdenAuftrag, normalisiereBeschwerden, sperreAus, sperrVerstoesseImVorschlag, wendeSperreAn } from "./beschwerden";
+import { sportwechselAuftragFuer } from "./sportwechsel";
 import { setzeSperreDurch, sperrLageFuer } from "./beschwerdenAblauf";
 import {
   hatAusschluss,
@@ -396,7 +398,8 @@ export function wochenLueckenImVorschlag(
     // eine unterschrittene VEREINBARTE Qualitaetszahl und ein vereinbarter VO2max-
     // Entwicklungsblock ohne sein Format (R-83) — der Standardwert bleibt ein Hinweis
     // auf /plan und loest keinen bezahlten Zweitversuch aus.
-    .flatMap((b) => [kraftBefund(b, { erhalt: kontext.kraftphase === "erhalt" })?.text, qualitaetBefund(b)?.text, vo2maxBefund(b)?.text])
+    // Eine vereinbarte Sportart ("Rad 1x pro Woche") ist eine Abmachung wie die Qualitaetszahl.
+    .flatMap((b) => [kraftBefund(b, { erhalt: kontext.kraftphase === "erhalt" })?.text, qualitaetBefund(b)?.text, vo2maxBefund(b)?.text, ...sportBefunde(b).map((s) => s.text)])
     .filter((t): t is string => typeof t === "string");
 }
 
@@ -901,8 +904,9 @@ export async function getActivePlan(
       uhrStrukturHinweis: uhrHinweis({ detail: w.detail, durationMin: w.durationMin, watchPlan: w.watchPlan }),
       // Der Aufbau zum Lesen (/plan, Handy): dieselbe Schrittfolge, die auf
       // die Uhr geht — Seite und Uhr sagen dasselbe. Zur Lesezeit gerechnet
-      // wie der Hinweis darueber.
-      aufbau: w.watchEligible ? baueAufbau(w.watchPlan) : null,
+      // wie der Hinweis darueber, auch ohne Zielwert im Test (lib/uhr/testZiel.ts):
+      // eine gespeicherte Struktur traegt ihn, bis sie neu auf die Uhr geht.
+      aufbau: w.watchEligible ? baueAufbau(w.watchPlan ? uhrTestOhneZiel(w.watchPlan, w.title).plan : null) : null,
       pinned: w.pinned,
       // Die Rueckmeldung des Athleten ("abgesagt", "teilweise") gehoert an die
       // Zeile, damit das Band sie am selben Tag zeigen kann.
@@ -2373,6 +2377,9 @@ async function neuplanungAusfuehren(
   }
   const context =
     basisKontext +
+    // Ein Sportartwechsel der letzten 28 Tage (lib/sportwechsel.ts): der Grund des
+    // Neuaufbaus und was er bedeutet — vor dem Skelett, das gilt, was er bestaetigt hat.
+    sportwechselAuftragFuer(profile, today) +
     // R-85: in der MX-Rennserie die Rolle jedes Plantags aus der Schablone, in der
     // Bike-Pause "keine Motos" — fuer genau die Tage dieses Plans. Vor allem, was der
     // Athlet vereinbart hat: vereinbarte Tage, Termine und Abmachungen stehen naeher am Ende.

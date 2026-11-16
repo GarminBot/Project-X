@@ -22,7 +22,7 @@ import { zustellen, zustellwege } from "./deliver";
 import { FORMAT_KURZ } from "./textFormat";
 
 export type AlertResult =
-  | { sent: false; grund: "kein-alarm" | "kein-messenger" | "schon-gesendet" | "kein-key" }
+  | { sent: false; grund: "kein-alarm" | "kein-messenger" | "schon-gesendet" | "kein-key" | "ausgesetzt" }
   | { sent: true; alerts: HealthAlert[] }
   | { sent: false; grund: "fehler"; error: string };
 
@@ -88,9 +88,14 @@ export async function checkHealthAlerts(userId: string, state?: AthleteState): P
   // Budget-Lage VOR der Reservierung holen: eine Absage darf den Tag nicht
   // verbrennen. "alert" steht in budget.ts auf der GESCHUETZT-Liste — ein
   // Gesundheitsalarm wird nie wegen Budget unterdrueckt, er wird hoechstens
-  // auf Haiku heruntergestuft. Deshalb wird `erlaubt` hier bewusst nicht
-  // geprueft, nur die Lage fuer die Modellwahl uebernommen.
+  // auf Haiku heruntergestuft. Das regelt darfProaktiv selbst: fuer "alert" sagt
+  // es nur noch nein, wenn die Probezeit abgelaufen oder das Abo pausiert ist
+  // (Entscheid 07.09.2026, die Sperre steht VOR der Ausnahme). Bis zum 16.11.2026
+  // wurde `erlaubt` hier trotzdem nicht geprueft: ein Athlet bekam sechs Tage nach
+  // dem Ende seiner Probezeit einen Alarm mit Rueckfrage, die der gesperrte Chat
+  // nicht mehr beantwortet, und der Alarm baute seinen Plan um.
   const entscheid = await darfProaktiv(userId, "alert");
+  if (!entscheid.erlaubt) return { sent: false, grund: "ausgesetzt" };
   // fremdErlaubt: laeuft ueber frageModell.
   const routing = await routeFuerAthlet(userId, "proaktiv-kurz", entscheid.budget, { fremdErlaubt: true });
   // Erst NACH der Modellwahl pruefbar, welcher Schluessel gebraucht wird —

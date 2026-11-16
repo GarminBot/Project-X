@@ -551,6 +551,17 @@ export const athleteProfiles = pgTable("athlete_profiles", {
   // Gedaechtnis. Daran haengt die Sperre der Planzeilen in jedem Schreibweg.
   // Geschrieben NUR ueber aendereBeschwerden (lib/repo.ts). NULL = nie eine gemeldet.
   beschwerden: jsonb("beschwerden").$type<Beschwerde[]>(),
+  // ── DER LETZTE SPORTARTWECHSEL (lib/sportwechsel.ts, 16.11.2026) ─────────
+  //
+  // Wann sich die Sportarten zuletzt geaendert haben, was dabei wegfiel und was
+  // dazukam. Fynns Delta vom 14.11.2026: ein Wechsel ist nie still — Kontingent und
+  // Struktur werden neu abgeleitet, und was die abgelegte Sportart noch nennt
+  // (Rahmenbedingungen, Gedaechtnis, Wettkampfkalender, Serien), steht als "von vor
+  // dem Wechsel" im Kontext, statt weiter zu steuern. Eine eigene Spalte und nicht im
+  // Wochenskelett: viele Athleten haben keins, und dessen Rueckfragen beantwortet die
+  // naechste Vereinbarung am Skelett. Geschrieben NUR in updateAthleteProfile, nach der
+  // Einrichtung. NULL = seit der Einrichtung kein Wechsel.
+  letzterSportwechsel: jsonb("letzter_sportwechsel").$type<SportwechselEreignis>(),
   // ── WOCHEN-ERNAEHRUNGSPLAN (lib/essplan.ts, 23.09.2026) ─────────────────
   //
   // An welchem Wochentag der Plan kommt: "Mo" … "So", "aus" = ausdruecklich
@@ -1122,7 +1133,14 @@ export type SkelettAusfall = {
  * je Woche min..max VO2max-Formate mit Dosis, IMMER mit "bis" (3-6 Wochen).
  */
 export type SkelettWochenregel = {
-  typ: "kraft" | "qualitaet" | "vo2max";
+  /**
+   * "sport": eine Abmachung ueber eine Sportart je Woche ("Rad 1x pro Woche, wenn es
+   * drin liegt", Fynn 05.11.2026) — dann traegt `sport` die SPORTS-Kennung. Gezaehlt
+   * im Wochenvertrag (lib/wochenvertrag.ts) wie Kraft und Qualitaet.
+   */
+  typ: "kraft" | "qualitaet" | "vo2max" | "sport";
+  /** Nur bei typ "sport": welche Sportart (SPORTS-Kennung, z.B. "radsport"). */
+  sport?: string;
   min?: number;
   max?: number;
   /**
@@ -1256,6 +1274,21 @@ export type SkelettSportwechsel = {
   offen: { tag: Wochentag; slot?: "am" | "pm"; sport: string; name: string }[];
   /** Feste Termine der abgelegten Sportart, die der Wechsel entfernt hat ("Di MX Technik"). */
   entfernt: string[];
+  /**
+   * Wochenzahlen von vor dem Wechsel, die er bestaetigen soll ("hoechstens eine harte
+   * Einheit" galt neben dem Fussball): sie gelten weiter, bis er etwas sagt. Fehlt = keine.
+   */
+  regeln?: ("qualitaet" | "vo2max")[];
+};
+
+/** Der letzte Wechsel der Sportarten nach der Einrichtung (athlete_profiles.letzter_sportwechsel). */
+export type SportwechselEreignis = {
+  /** ISO-Zeitstempel des Wechsels. */
+  am: string;
+  /** Sportarten, die wegfielen (Kennung aus SPORTS und Name). */
+  abgelegt: { id: string; name: string }[];
+  /** Sportarten, die dazukamen. */
+  neu: { id: string; name: string }[];
 };
 
 /** Ein Segment eines Rennresultats (16.5.1): Zeit, Perzentil im Feld (Top-x %, kleiner = besser), Penalty. */

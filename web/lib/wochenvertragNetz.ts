@@ -41,7 +41,7 @@ import { KURZAUFZEICHNUNG_MIN } from "./analyticsShaping";
 import { istSprintPivotSport } from "./kraftphase";
 import { LAST_ZEILEN } from "./trainingLoad";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
-import { kraftBefund, kraftNetzInhalt, kraftNetzTag, type NetzKandidat } from "./wochenvertrag";
+import { kraftBefund, kraftNetzInhalt, kraftNetzTag, sportBefunde, type NetzKandidat } from "./wochenvertrag";
 import type { NormalisierbarerTag } from "./planNormalize";
 import type { Wiedereinstieg } from "./wiedereinstieg";
 import type { FundamentSteuerung } from "./fundament";
@@ -277,12 +277,18 @@ export function leichteKraftStatt<T extends NormalisierbarerTag>(z: T, v: Pick<K
       : v.art === "folgetag"
         ? "schwere Beinkraft an zwei Tagen in Folge erholt sich nicht"
         : "mehr als zwei schwere Krafttage in einer Woche sind zu viel";
+  // Die Nordic Hamstring Curls (Verletzungsschutz der Sprint- und Pivot-Sportarten) sind keine schwere
+  // Beinkraft und bleiben, wo sie standen — ausser am Tag vor einer harten Einheit: dort braeuchte der
+  // Muskelkater der Oberschenkelrueckseite die frischen Beine (Entscheid 16.11.2026). /plan sagt dann,
+  // dass sie in der Woche fehlen.
+  const nordic = v.art !== "vorReiz" && /nordic|hamstring/i.test(`${z.title} ${z.detail ?? ""}`);
   return {
     ...z,
     title: LEICHTE_KRAFT_TITEL,
     detail:
       `Moderate Kraft statt schwerer Lasten, ohne Sprünge: Kniebeuge oder Beinpresse und Ausfallschritte, 2–3 Sätze zu 10–12 Wiederholungen mit mittlerem Gewicht (drei Wiederholungen bleiben übrig), ` +
       `dazu Rumpf (Unterarmstütz, Seitstütz, Dead Bug) und Mobilität für Hüfte und Sprunggelenk. ` +
+      (nordic ? `Die Nordic Hamstring Curls bleiben wie geplant. ` : "") +
       `Die schwere Krafteinheit dieses Tages entfällt: ${grund}.`,
     sessionTyp: "kraft",
     durationMin: typeof z.durationMin === "number" ? Math.min(z.durationMin, LEICHTE_KRAFT_MAX_MIN) : z.durationMin,
@@ -663,6 +669,21 @@ export async function kraftLueckenInWochen(userId: string, heute: string, daten:
     .filter((b) => montage.has(b.montag) && b.sonntag >= heute && b.vollstaendig)
     .map((b) => kraftBefund(b, { erhalt: pruef.kontext.kraftphase === "erhalt" })?.text)
     .filter((t): t is string => typeof t === "string");
+}
+
+/**
+ * Fehlt nach einer Aenderung im Edit-Werkzeug einer beruehrten, ausgeplanten Woche eine
+ * VEREINBARTE Sportart ("Rad 1x pro Woche")? Dieselbe Bilanz wie /plan und der
+ * Zweitversuch. Ein Netz gibt es dafuer nicht: wo die Einheit hinkommt, ist eine
+ * Trainingsentscheidung.
+ */
+export async function sportLueckenInWochen(userId: string, heute: string, daten: readonly string[]): Promise<string[]> {
+  const montage = new Set(daten.filter((d) => d >= wochenMontag(heute)).map((d) => wochenMontag(d)));
+  if (montage.size === 0) return [];
+  const { bilanzen } = await ladeBilanzen(userId, heute);
+  return bilanzen
+    .filter((b) => montage.has(b.montag) && b.sonntag >= heute && b.vollstaendig)
+    .flatMap((b) => sportBefunde(b).map((s) => s.text));
 }
 
 /**

@@ -780,6 +780,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const verstoesse = await vereinbarungenVerletzt(userId, operations);
   const krank = await krankheitsWarnung(userId, operations);
   const wochen = planGeaendert ? await wochenvertragVerletzt(userId, operations) : "";
+  const sportarten = planGeaendert ? await sportartenVerletzt(userId, operations) : "";
   const fahrtage = planGeaendert ? await rennserieVerletzt(userId, operations) : "";
   const abstand = planGeaendert ? await abstandVerletzt(userId, operations) : "";
   const kraftAbstand = planGeaendert ? await kraftAbstandVerletzt(userId, operations) : "";
@@ -793,6 +794,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
     (krank ? `\n\n${krank}` : "") +
     (wochen
       ? `\n\nACHTUNG, nach dieser Aenderung fehlt einer Woche die Kraft:\n${wochen}\nLege die Krafteinheit in DIESER Antwort auf einen Tag dieser Woche (set), oder sag ihm ausdruecklich, dass die Woche keine Kraft enthaelt und warum. Will er in einer Woche bewusst keine, halte das mit update_athlete_settings fest (wochenregeln: typ kraft, min 0, bis zum Sonntag dieser Woche) — sonst traegt die Planpflege eine Erhaltungseinheit ein.`
+      : "") +
+    (sportarten
+      ? `\n\nACHTUNG, nach dieser Aenderung fehlt einer Woche eine VEREINBARTE Sportart:\n${sportarten}\nPlane sie in DIESER Antwort ein (set), oder sag ihm ausdruecklich, warum die Woche ohne sie bleibt. Will er die Abmachung aendern, geht das ueber update_athlete_settings (wochenregeln, typ sport).`
       : "") +
     (fahrtage
       ? `\n\nACHTUNG, gegen die MX-Regeln fuer Fahrtage (R-85):\n${fahrtage}\nKorrigier das in DIESER Antwort, oder sag ihm ausdruecklich, warum es so bleibt.`
@@ -924,6 +928,19 @@ async function kraftAbstandVerletzt(userId: string, operations: Operation[]): Pr
  * geaendert hat, ist der einzige, der es in DIESER Antwort noch richten kann.
  * Verboten wird nichts. Dynamisch geladen: das Netz laedt dieses Werkzeug selbst.
  */
+/** Fehlt einer beruehrten Woche eine vereinbarte Sportart (Wochenregel "sport")? Leer sonst. */
+async function sportartenVerletzt(userId: string, operations: Operation[]): Promise<string> {
+  const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
+  if (daten.length === 0) return "";
+  try {
+    const { sportLueckenInWochen } = await import("./wochenvertragNetz");
+    return (await sportLueckenInWochen(userId, todayIsoZurich(), daten)).map((t) => `- ${t}`).join("\n");
+  } catch (err) {
+    console.error(`edit_planned_workouts: Sportarten-Pruefung fuer ${userId} fehlgeschlagen:`, err);
+    return "";
+  }
+}
+
 async function wochenvertragVerletzt(userId: string, operations: Operation[]): Promise<string> {
   const daten = [
     ...new Set(

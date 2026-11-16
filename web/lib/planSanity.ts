@@ -61,7 +61,7 @@ import {
   vo2maxReizMitDosis,
   type MastersPruefKontext,
 } from "./masters";
-import { qualitaetBefund, istKraftZeile, kraftBefund, vo2maxBefund, wochenBilanzen, type SollFuerWoche, type WochenBilanz, type WochenZeile } from "./wochenvertrag";
+import { qualitaetBefund, istKraftZeile, kraftBefund, sportBefunde, vo2maxBefund, wochenBilanzen, type SollFuerWoche, type WochenBilanz, type WochenZeile } from "./wochenvertrag";
 
 /** "Mo 16.11." — fuer die Texte an den Athleten. */
 const kurzDatumSanity = (iso: string) => `${weekdayShortZurich(iso)} ${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
@@ -140,7 +140,9 @@ export type Befund = {
    */
   kraftAbstand?: { art: "vorReiz" | "folgetag" | "zuOft"; datum: string; reizDatum: string | null; netzZiel: string | null };
   /** Der Befund kommt aus einer vereinbarten Wochenzahl (Skelett, wochenregeln). */
-  wochenregel?: "qualitaet" | "vo2max";
+  wochenregel?: "qualitaet" | "vo2max" | "sport";
+  /** Nur bei wochenregel "sport": welche Sportart (SPORTS-Kennung) — /plan zeigt je Sportart einen Hinweis. */
+  sport?: string;
   /**
    * Nur bei R-85 (lib/rennserie.ts): Frische-Hierarchie oder Dirt-Bike-Pause, bei der
    * Frische dazu der Tag davor mit der harten Off-Bike-Einheit. Der Neuaufbau wertet diese
@@ -390,6 +392,8 @@ export type PruefKontext = {
     heute: string;
     /** Tage mit aufgezeichneter Kraft (Aktivitaeten): die Wahrheit fuer alles vor heute. */
     kraftErledigt?: ReadonlySet<string> | null;
+    /** Aufgezeichnete Einheiten mit Sportart — fuer die vereinbarten Sportarten vor heute (Wochenregel "sport"). */
+    sportErledigt?: readonly { date: string; familie: import("./sportFamilie").SportFamilie | null }[] | null;
     /** Hat `vorwoche` die vergangenen Zeilen der angebrochenen Woche geliefert? */
     vergangenesGeliefert?: boolean;
     gesperrteTage?: ReadonlySet<string>;
@@ -464,6 +468,7 @@ export function pruefePlan(
   befunde.push(...pruefeSprache(plan, ctx));
   befunde.push(...pruefeQualitaetsreize(plan, ctx, bilanzen));
   befunde.push(...pruefeVo2maxBlock(ctx, bilanzen));
+  befunde.push(...pruefeSportarten(ctx, bilanzen));
   befunde.push(...pruefeKraft(plan, ctx, bilanzen));
   befunde.push(...pruefePlyo(plan, ctx));
   befunde.push(...pruefeHyroxDichte(plan, ctx));
@@ -854,6 +859,7 @@ export function wochenBilanzenFuer(plan: PruefbarerTag[], ctx: PruefKontext): Wo
     heute: w.heute,
     soll: w.soll,
     kraftErledigt: w.kraftErledigt,
+    sportErledigt: w.sportErledigt,
     vergangenesGeliefert: w.vergangenesGeliefert,
     gesperrteTage: w.gesperrteTage,
     renntage: w.renntage,
@@ -1077,6 +1083,22 @@ function pruefeFundament(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
  * Gezaehlt im Wochenvertrag (lib/wochenvertrag.ts vo2maxBefund), hier nur
  * gemeldet. Ausnahmen (Deload, Taper, Wettkampf, Krankheit) lassen den Block ruhen.
  */
+/**
+ * Eine vereinbarte Sportart ("Rad 1x pro Woche", Wochenregel "sport") fehlt in einer
+ * ausgeplanten Woche. Dieselbe Stufe wie die vereinbarte Qualitaetszahl: eine Warnung,
+ * offen auf /plan in den Worten des Athleten, als Verstoss im Zweitversuch.
+ */
+function pruefeSportarten(ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[] {
+  const heute = ctx.wochen?.heute ?? "";
+  return bilanzen
+    .filter((b) => b.sonntag >= heute)
+    .flatMap((b) =>
+      sportBefunde(b).map(
+        (s): Befund => ({ datum: b.montag, woche: b.montag, art: "struktur", stufe: "warnung", wochenregel: "sport", sport: s.sport, text: s.text, athletenText: s.athletenText }),
+      ),
+    );
+}
+
 function pruefeVo2maxBlock(ctx: PruefKontext, bilanzen: WochenBilanz[]): Befund[] {
   const heute = ctx.wochen?.heute ?? "";
   const befunde: Befund[] = [];

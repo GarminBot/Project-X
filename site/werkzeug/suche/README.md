@@ -50,6 +50,10 @@ Beide brauchen die Anmeldung des Inhabers im Browser-Bereich. Seit dem 12.11.202
 | Indexierte Seiten | `/index/drilldown?resource_id=sc-domain%3Asniixx.com&pages=ALL_URLS` |
 | Sitemaps | `/sitemaps?resource_id=sc-domain%3Asniixx.com` |
 
+Ob die Anmeldung noch steht, zeigt der erste Aufruf. Ohne Anmeldung leitet die Adresse der Property auf `/search-console/about` («Jetzt starten»), und `/search-console/welcome` führt zur Anmeldung bei `accounts.google.com`. So war es am 16.11., vier Tage nach der ersten Anmeldung. Anmelden kann nur der Inhaber, am Computer im Browser-Bereich.
+
+Der Index-Bericht hinkt rund drei Tage nach («Letzte Aktualisierung» steht oben rechts). Ob eine einzelne Seite heute im Index steht, sagt die URL-Prüfung: «URL ist auf Google» und «Seite ist indexiert». Am 16.11. standen alle elf Seiten, die am 13.11. beantragt wurden, im Index.
+
 Indexierung beantragen, so lief es am 12.11.:
 
 1. Fenster auf 1400 px Breite stellen und neu laden. Schmaler liegt das Feld «Jede URL unter sniixx.com prüfen» hinter dem Knopf «Suche».
@@ -57,7 +61,7 @@ Indexierung beantragen, so lief es am 12.11.:
 3. Rund 18 Sekunden warten, bis das Ergebnis steht, dann den Knopf «Indexierung beantragen» neu suchen (er wechselt je Prüfung).
 4. Klicken und rund 50 Sekunden warten, bis der Dialog «Indexierung wurde beantragt» steht. Erst dann schliessen: Escape während «Es wird getestet» bricht den Antrag ab.
 
-Elf Anträge gehen durch, der zwölfte meldet «Kontingent überschritten» (am 12. und am 13.11. genau so). Das Kontingent zählt rund 24 Stunden ab jedem Antrag, nicht ab Mitternacht: Am 13.11. um 16:37 Uhr scheiterte schon der erste Antrag des Tages (die elf vom Vortag liefen von 17:32 bis 17:48 Uhr), ab 17:51 Uhr gingen wieder elf durch.
+Elf Anträge gehen durch, der zwölfte meldet «Kontingent überschritten» (am 12., 13. und 16.11. genau so). Das Kontingent zählt rund 24 Stunden ab jedem Antrag, nicht ab Mitternacht: Am 13.11. um 16:37 Uhr scheiterte schon der erste Antrag des Tages (die elf vom Vortag liefen von 17:32 bis 17:48 Uhr), ab 17:51 Uhr gingen wieder elf durch.
 
 Ob ein Antrag durchging, zeigt nur der sichtbare Dialog. `find` meldete «Indexierung wurde beantragt» auch, als auf dem Bildschirm «Kontingent überschritten» stand. Deshalb mit einem Bildschirmfoto prüfen, oder im Seitenkontext nur die Texte zählen, die `checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })` besteht. Ist der Browser-Bereich ausgeblendet, scheitert der erste Klick («has not drawn yet»). Der zweite geht, und die Anträge laufen auch so durch.
 

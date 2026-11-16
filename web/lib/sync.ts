@@ -1071,7 +1071,7 @@ export function describeCompletedWorkout(
   const dayHealth = healthDays.find((h) => h.date === activity.date);
   if (dayHealth) {
     lines.push(
-      `- Tagesform (${activity.date}): Schlaf ${dayHealth.sleepHours ?? "?"}h, Ruhepuls ${dayHealth.restingHr ?? "?"}, HRV ${dayHealth.hrv ?? "?"}, Body Battery ${dayHealth.bodyBattery ?? "?"}`,
+      `- Tagesform (${activity.date}): Schlaf ${dayHealth.sleepHours ?? "?"}h, Ruhepuls ${dayHealth.restingHr ?? "?"}, HRV ${dayHealth.hrv ?? "?"}, Body Battery nach der Nacht ${dayHealth.bodyBattery ?? "?"}`,
     );
   }
 

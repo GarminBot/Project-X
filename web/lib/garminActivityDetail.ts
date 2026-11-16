@@ -221,9 +221,15 @@ export function leseSelbstEinschaetzung(uebersicht: unknown): { rpe: number | nu
   const rpeRoh = zahl(uebersicht, ["directWorkoutRpe", "perceivedExertion"]);
   let rpe: number | null = null;
   if (rpeRoh != null) {
-    // 0 heisst "keine Angabe"; ueber 10 ist die x10-Skala. Was danach nicht
-    // in 1-10 liegt, ist ein fremdes Feld — lieber kein Wert als ein falscher.
-    const skaliert = rpeRoh > 10 ? rpeRoh / 10 : rpeRoh;
+    // 0 heisst "keine Angabe"; ab 10 ist es Garmins x10-Skala (10–100). Was danach
+    // nicht in 1-10 liegt, ist ein fremdes Feld — lieber kein Wert als ein falscher.
+    //
+    // AB 10, NICHT UEBER 10: Garmins Rohwert 10 heisst RPE 1. Bis zum 15.11.2026
+    // teilte die Zeile erst ueber 10, und ein "1" auf der Uhr wurde RPE 10 — bei acht
+    // lockeren Einheiten in der Produktion (Puls 95–142). Der Coach hielt es den
+    // Athleten als Fehleingabe vor ("10/10 passt nicht zu einem lockeren Tritt").
+    // Eine 1–9 kommt von Garmin nie; als schon unskalierter Wert bleibt sie stehen.
+    const skaliert = rpeRoh >= 10 ? rpeRoh / 10 : rpeRoh;
     if (skaliert >= 1 && skaliert <= 10) rpe = Math.round(skaliert);
   }
   const feelRoh = zahl(uebersicht, ["directWorkoutFeel"]);

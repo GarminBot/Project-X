@@ -2,9 +2,11 @@
 
 Stand: 12.11.2026, spätabends. Am Morgen gemessen und gebaut (Titel, strukturierte Daten, fünf Artikel), am Nachmittag mit deiner Google-Anmeldung in der Search Console und bei Bing nachgesehen und die Schritte A, B, D, E und H ausgeführt, am Abend je Sportart eine Seite und einen Artikel zu den fünf Pulszonen gebaut, danach alle zwölf vorgeschlagenen Artikel geschrieben. Die Liste steht am Ende.
 
+Nachtrag vom 16.11.: 22 der 27 neuen oder neu betitelten Adressen sind bei Google beantragt, und der Index führt 30 Seiten statt 14 (Schritt I).
+
 ## Wo die Seite steht
 
-- **Im Index ist sie.** Die Search Console führt 14 Seiten als indexiert, und wer «sniixx» sucht, findet die Startseite vorne (mittlere Position 2,2). «Nicht gefunden» heisst: sie steht für keinen allgemeinen Begriff («Trainingsplan Halbmarathon») vorne.
+- **Im Index ist sie.** Die Search Console führte am 12.11. 14 Seiten als indexiert, am 16.11. sind es 30, und wer «sniixx» sucht, findet die Startseite vorne (mittlere Position 2,2). «Nicht gefunden» heisst: sie steht für keinen allgemeinen Begriff («Trainingsplan Halbmarathon») vorne.
 - **Technisch ist sie in Ordnung.** Alle Seiten erreichbar, keine toten Links, jede mit eigener Adresse und in der Sitemap. PageSpeed Startseite: mobil 98 / 99 / 100 / 100, Desktop 100 / 99 / 100 / 100. Im Index-Bericht hängt keine einzige Inhaltsseite.
 - **Es fehlten drei Dinge:** Seiten, die eine Suchfrage beantworten (es gab drei Artikel), Links von anderen Websites (Google kennt ausserhalb von sniixx.com keine einzige Erwähnung der Domain) und Zeit (die Domain ist seit Oktober im Index).
 
@@ -56,6 +58,8 @@ Die übrigen acht Klicks kamen über Suchen, die Google wegen ihrer Seltenheit n
 4. Der Name wird nach Gehör gesucht: «snics», «snaix», «snix x». Wo der Name gesprochen wird (Film, Gespräch am Lauf), hilft es, ihn geschrieben zu zeigen.
 
 **Index:** 14 Seiten indexiert. Nicht indexiert sind 8 Adressen, alle aus gutem Grund: vier Weiterleitungen (`http://sniixx.com/`, `https://www.sniixx.com/`, `http://www.sniixx.com/`, `https://sniixx.com/start`), drei App-Seiten mit gewolltem `noindex` und eine Skriptdatei der App. Der Marathon-Artikel und die fünf neuen Artikel waren Google am 12.11. noch nicht bekannt; sie sind angemeldet (Schritt B).
+
+**Index am 16.11.:** 30 Seiten indexiert (der Bericht trägt den Stand vom 13.11.). Dazu kommt die Rennrad-Seite: Der Bericht führt sie noch als «Gecrawlt – zurzeit nicht indexiert», die Live-Prüfung vom 16.11. sagt «Seite ist indexiert». Nicht indexiert sind sonst dieselben Adressen wie am 12.11.: vier Weiterleitungen, drei App-Seiten mit `noindex` und eine Skriptdatei der App.
 
 **Sitemap:** `https://sniixx.com/sitemap.xml` am 12.11. neu eingereicht (20 Seiten erkannt), am 13.11. noch einmal: Status «Erfolgreich», 43 Seiten erkannt.
 
@@ -168,22 +172,27 @@ Für die Wahl der nächsten Artikel reichen die Daten oben.
 
 Der Eintrag `https://www.sniixx.com/sitemap.xml` vom 01.05.2020 («Konnte nicht abgerufen werden») ist auf deinen Wunsch entfernt. In der Search Console steht nur noch `https://sniixx.com/sitemap.xml`, Status «Erfolgreich».
 
-### I · Die neuen Seiten anmelden: begonnen am 13.11., bei Google 16 Adressen offen
+### I · Die neuen Seiten anmelden: 22 von 27 beantragt, bei Google fünf offen
 
-Auf dein «Seiten neu anmelden» am 13.11.:
+Auf dein «Seiten neu anmelden» am 13.11. und dein «weitere seiten jetzt» am 16.11.:
 
 - **Sitemap neu eingereicht**, bei Google («Erfolgreich», 43 Seiten erkannt) und bei Bing (Schritt D).
 - **Bing:** alle 40 Inhaltsseiten einzeln eingereicht (Schritt D). Dort ist nichts mehr offen.
-- **Google:** elf Anträge, jeder von Google bestätigt («Indexierung wurde beantragt»). Angemeldet sind die Übersicht `/trainingsplan`, die Seiten Laufen und Rennrad und die Artikel Pulszonen, Zone 2, Joggen für Anfänger, Winterpause im Fussball, 10 km, Laufen nach langer Pause, Marathon unter 4 Stunden und VO2max. Der zwölfte Antrag (Hyrox) lief ins Kontingent.
+- **Google, 13.11.:** elf Anträge, jeder von Google bestätigt («Indexierung wurde beantragt»). Das waren die Übersicht `/trainingsplan`, die Seiten Laufen und Rennrad und die Artikel Pulszonen, Zone 2, Joggen für Anfänger, Winterpause im Fussball, 10 km, Laufen nach langer Pause, Marathon unter 4 Stunden und VO2max.
+- **Google, 16.11.:** wieder elf, jeder bestätigt. Das waren die Artikel Hyrox für Anfänger, HRV, Tapering, Halbmarathon-Ernährung und Triathlon für Berufstätige, dazu die Seiten Triathlon, Hyrox, Fussball, Mountainbike, Fitness und Langlauf.
 
-Das Kontingent zählt rund 24 Stunden ab jedem Antrag, nicht ab Mitternacht. Die elf vom 13.11. liefen von 17:51 bis 18:08 Uhr, ihre Plätze werden am 14.11. zur selben Zeit wieder frei.
+**Was es gebracht hat:** Alle elf Seiten vom 13.11. stehen im Index. Zehn davon führte schon der Index-Bericht mit Stand 13.11., die Rennrad-Seite kam danach dazu (am 16.11. live geprüft). Der Index ist damit von 14 auf 30 Seiten gewachsen, die Rennrad-Seite noch nicht mitgezählt.
 
-**Offen bei Google, in dieser Reihenfolge:**
+**Das Kontingent:** Google nimmt elf Anträge in rund 24 Stunden an, gezählt ab jedem Antrag und nicht ab Mitternacht. Der zwölfte meldete an allen drei Tagen «Kontingent überschritten». Die elf vom 16.11. liefen von 17:51 bis 18:05 Uhr.
 
-1. **Ab 14.11., 18:10 Uhr (elf):** die Artikel Hyrox für Anfänger, HRV, Tapering, Halbmarathon-Ernährung und Triathlon für Berufstätige, dazu die Seiten je Sportart Triathlon, Hyrox, Fussball, Mountainbike, Fitness und Langlauf.
-2. **Einen Tag danach, frühestens 24 Stunden nach dem zweiten Durchgang (fünf):** die Seite Motocross, `/geraete`, `/faq`, `/wissenschaft` und `/ueber` (Schritt B). Wenn du willst, kommen in die sechs freien Plätze die Artikel, die am 12. und 13.11. geändert wurden und schon angemeldet oder im Index sind: Halbmarathon-Trainingsplan, Marathon-Trainingsplan, Halbmarathon unter 2 Stunden, Laufen im Winter und Trainingszonen. Nötig ist das nicht, denn die Sitemap meldet sie mit ihrem Änderungsdatum.
+**Offen bei Google:**
 
-Schreib an einem dieser Tage ab 18:10 Uhr «melde die nächsten an», dann mache ich es im Browser-Bereich. Elf Anträge dauern rund 20 Minuten.
+- **Ab 17.11., 18:10 Uhr (fünf):** die Seite Motocross, `/geraete`, `/faq`, `/wissenschaft` und `/ueber` (Schritt B).
+- **Wenn du willst, im selben Durchgang (fünf):** die Artikel, die am 12. und 13.11. geändert wurden und schon im Index sind: Halbmarathon-Trainingsplan, Marathon-Trainingsplan, Halbmarathon unter 2 Stunden, Laufen im Winter und Trainingszonen. Nötig ist das nicht, denn die Sitemap meldet sie mit ihrem Änderungsdatum.
+
+Schreib dann «melde die letzten an», dann mache ich es im Browser-Bereich. Zehn Anträge dauern rund 20 Minuten.
+
+Dafür musst du im Browser-Bereich der Claude-App bei Google angemeldet sein. Am 16.11. warst du es nicht mehr: Die Search Console zeigte nur die Anmeldeseite von `accounts.google.com`, und anmelden kannst nur du.
 
 ## Die zwölf Artikel aus der Messung (geschrieben am 12.11.2026)
 
@@ -222,6 +231,6 @@ Weitere Artikel schreibt die SEO-Rolle der Marketing-Zentrale (sie kennt die off
 
 1. **Links von aussen** (Schritt C). Daran führt nichts vorbei.
 2. **Die Seiten je Sportart und die zwölf Artikel durchsehen.** Du kennst die Sportarten besser als jeder Text.
-3. **Die restlichen Adressen bei Google anmelden** (Schritt I): elf ab dem 14.11. um 18:10 Uhr, fünf einen Tag später, damit alle zur Januar-Spitze im Index sind. Bei Bing ist alles angemeldet.
+3. **Die letzten fünf Adressen bei Google anmelden** (Schritt I), ab dem 17.11. um 18:10 Uhr. Bei Bing ist alles angemeldet.
 4. **In zwei Wochen nachmessen:** Search Console und Bing zeigen dann, was die neuen Titel, Artikel und Seiten bewirkt haben.
 5. **Mehr Fotos für die Artikel.** 21 Artikel teilen sich 18 Fotos, und neun davon gehören zu einer einzelnen Sportart. Darum stehen zwei Lauf-Fotos je dreimal in der Übersicht. Neue Fotos suchst du selbst aus; sag Bescheid, wenn welche da sind.

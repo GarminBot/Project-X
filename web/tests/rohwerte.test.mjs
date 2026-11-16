@@ -17,7 +17,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { rohwerteZeilen } from "../lib/briefing.ts";
+import { rohwerteZeilen, fehlendeNachtwerteZeile } from "../lib/briefing.ts";
 
 /** Fuenf Vergleichstage sind das Minimum fuer eine "Norm" — darunter gibt es keine. */
 const basis = (werte) => werte.map((w) => ({ sleepHours: w.s, restingHr: w.r, hrv: w.h }));
@@ -210,4 +210,21 @@ test("der Score wird aus der GESPEICHERTEN Form gelesen, nicht aus der rohen", a
     ).join(" | ");
     assert.match(text, /Schlafscore 82/);
   });
+});
+
+test("fehlt die Nacht von heute, sagt eine Zeile, dass keine Vortagswerte als die Nacht gelten", () => {
+  // Analyse aller Chats vom 15.11.2026: die Uhr hatte noch nicht synchronisiert, und der
+  // Morgengruss nannte Schlaf und Ruhepuls von gestern als die von heute.
+  assert.match(fehlendeNachtwerteZeile(undefined), /noch nicht uebertragen/);
+  assert.match(fehlendeNachtwerteZeile({}), /auch nicht die der Vortage/);
+  assert.match(fehlendeNachtwerteZeile({ sleepHours: 7.2, restingHr: 50 }), /fehlt noch: HRV\./);
+  assert.match(fehlendeNachtwerteZeile({ restingHr: 50, hrv: 60 }), /fehlt noch: Schlaf\./);
+  assert.equal(fehlendeNachtwerteZeile({ sleepHours: 7.2, restingHr: 50, hrv: 60 }), null, "alles da: keine Zeile");
+  // Verdrahtet: die Zeile steht unter den Morgenzahlen des Grusses.
+  const quelle = readFileSync(new URL("../lib/briefing.ts", import.meta.url), "utf8");
+  assert.match(quelle, /const fehlt = fehlendeNachtwerteZeile\(heute\);\s*if \(fehlt\) zeilen\.push\(fehlt\);/);
+  // Pruefer 16.11.2026: der zweite Versuch (nach max_tokens oder leerer Antwort) verlangte
+  // alle vier Werte «vollstaendig» und hob die Zeile damit wieder auf.
+  assert.match(quelle, /Morgenzahlen von heute \(Schlaf, Score, Ruhepuls, HRV\), soweit sie vorliegen/);
+  assert.doesNotMatch(quelle, /die Morgenzahlen \(Schlaf, Score, Ruhepuls, HRV\) gehoeren trotzdem vollstaendig hinein/);
 });

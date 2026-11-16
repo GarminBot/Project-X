@@ -33,6 +33,7 @@ import { WATCH_STEPS_ARRAY_SCHEMA } from "./watchStepSchema";
 import { pruefeKraftStruktur, pruefeStrukturTreue } from "./uhrStrukturTreue";
 import { bereinigeZiele, zielePlausibel } from "./uhr/zielPlausibilitaet";
 import { ohnePaceBergauf } from "./uhr/bergaufZiel";
+import { uhrTestOhneZiel } from "./uhr/testZiel";
 import {
   normalisiereSchritte,
   schwereBefunde,
@@ -520,10 +521,13 @@ export async function ensureWatchPlan(
     // R-79 zuerst: bergauf nie ein Pace-Ziel — auch fuer Strukturen, die vor
     // der Regel gespeichert wurden.
     const berg = ohnePaceBergauf(norm, row.title);
+    // Ein Leistungstest traegt auch auf der Uhr keinen Zielwert (lib/uhr/testZiel.ts) —
+    // den Text bereinigt das Netz, die Schritte baut ein Modell mit den Schwellen.
+    const test = uhrTestOhneZiel(berg.plan, row.title);
     // Mit dem Plantext: ein Puls- oder Watt-Ziel, das genau die Kadenz aus dem
     // Text ist ("170-180 Schritte/min"), ist kein Ziel.
-    const b = bereinigeZiele(berg.plan, opts?.schwellen, { kadenzText: row.detail });
-    const verluste = [...berg.verluste, ...b.verluste];
+    const b = bereinigeZiele(test.plan, opts?.schwellen, { kadenzText: row.detail });
+    const verluste = [...berg.verluste, ...test.verluste, ...b.verluste];
     if (verluste.length > 0) {
       console.warn(`ensureWatchPlan: Zielwerte bereinigt fuer "${row.title}" — ${verluste.map((v) => v.text).join(" | ")}`);
     }

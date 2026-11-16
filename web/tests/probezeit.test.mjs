@@ -586,6 +586,31 @@ test("Verdrahtung (Waechter)", async (t) => {
     const geschuetzt = b.indexOf("if (istGeschuetzt(label)) return", proaktiv);
     assert.ok(proaktiv >= 0 && sperre > proaktiv && geschuetzt > sperre, "die Probezeit-Sperre muss VOR der Alarm-Ausnahme stehen (Entscheid 07.09.2026)");
   });
+  await t.test("der Gesundheitsalarm haelt die Sperre ein, bevor er den Tag reserviert", () => {
+    // Bis zum 16.11.2026 nahm healthAlert nur die Budget-Lage aus darfProaktiv und
+    // pruefte `erlaubt` nicht: ein Konto bekam sechs Tage nach dem Ende der Probezeit
+    // einen Alarm samt Rueckfrage, und der Alarm baute seinen Plan um.
+    const a = ohne("../lib/healthAlert.ts");
+    const frage = a.indexOf('await darfProaktiv(userId, "alert")');
+    const ab = a.indexOf('if (!entscheid.erlaubt) return { sent: false, grund: "ausgesetzt" };', frage);
+    const modell = a.indexOf("await routeFuerAthlet(", frage);
+    const claim = a.indexOf("await claimNotification(userId", frage);
+    assert.ok(frage >= 0 && ab > frage, "die Absage von darfProaktiv wird nicht geprueft");
+    assert.ok(ab < modell && ab < claim, "die Absage kommt erst nach Modellwahl oder Reservierung");
+  });
+  await t.test("jedes Etikett eines Modellaufrufs im Alarm steht auf der Schutzliste des Budgets", () => {
+    // Pruefer 16.11.2026: darfProaktiv fragt mit "alert", der Modellaufruf traegt "alarm".
+    // Stand nur "alert" auf der Liste, scheiterte der Alarm an Notbremse und Gesamtgrenze.
+    const a = ohne("../lib/healthAlert.ts");
+    const b = ohne("../lib/budget.ts");
+    const liste = /const GESCHUETZT = new Set\(\[([^\]]*)\]\)/.exec(b);
+    assert.ok(liste, "GESCHUETZT nicht gefunden");
+    const geschuetzt = new Set([...liste[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]));
+    const etiketten = [...a.matchAll(/\blabel: "([^"]+)"/g)].map((m) => m[1]);
+    assert.ok(etiketten.length > 0, "kein Modellaufruf mit Etikett im Alarm gefunden");
+    for (const e of etiketten) assert.ok(geschuetzt.has(e), `Etikett «${e}» des Alarms ist nicht geschuetzt`);
+    assert.ok(geschuetzt.has("alert"), "darfProaktiv fragt mit «alert»");
+  });
   await t.test("der Hintergrund-Sync fragt die Probezeit als Erstes", () => {
     const s = ohne("../lib/sync.ts");
     const kopf = s.indexOf("): Promise<SyncAllResult> {");

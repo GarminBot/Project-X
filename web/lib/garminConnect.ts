@@ -39,6 +39,7 @@ import { ANBIETER_FRIST_MS, AnbieterTimeoutError, TOKEN_FRIST_MS, anbieterFetch,
 /** Wie oft geprueft wird, ob eine fremde Refresh-Reservierung frei geworden ist. */
 const REFRESH_POLL_MS = 250;
 import { completeGarminMfa, startGarminLogin, type GarminMfaPending } from "./garminAuth";
+import { bodyBatteryBerichtTage, bodyBatteryTageswerte } from "./garminBodyBattery";
 import { syncGarminSnapshot } from "./garminMetrics";
 import { parseSchlafDetail } from "./garminSleep";
 import { RHR_DEVICE, RHR_ESTIMATED } from "./restingHrMethod";
@@ -717,20 +718,18 @@ export async function syncGarminForUser(userId: string): Promise<number> {
 
   try {
     const bodyBattery = await sdk.health.getBodyBattery({ start: healthSince, end: new Date() });
-    const points = Array.isArray(bodyBattery) ? bodyBattery : [bodyBattery];
-    let matched = 0;
-    for (const point of points) {
-      const date = toIsoDate(point.calendarDate);
-      const values = point.bodyBatteryValuesArray ?? [];
-      const last = [...values].reverse().find(([, v]) => v != null);
-      if (date && last) {
-        entry(date).bodyBattery = last[1] as number;
-        matched++;
-      }
-    }
-    if (matched === 0) {
+    // Je Tag der Hoechstwert des Morgens — so voll ist die Batterie nach der Nacht
+    // (lib/garminBodyBattery.ts). Bis zum 16.11.2026 las diese Stelle nur `calendarDate`,
+    // Garmin schickt `date`: gespeichert wurde nie ein Wert, und jeder Lauf meldete einen Fehler.
+    const tageswerte = bodyBatteryTageswerte(bodyBattery);
+    for (const [date, wert] of tageswerte) entry(date).bodyBattery = wert;
+    // Ein Fehler ist nur ein unbekanntes Format: kein lesbares Datum, keine Messreihe
+    // (Schluessel umbenannt) oder Werte, die keine Zahl von 0 bis 100 sind. Reihen mit nur
+    // `null` liefert eine Uhr ohne Body Battery (oder nicht getragen): das ist keiner.
+    const bericht = bodyBatteryBerichtTage(bodyBattery);
+    if (tageswerte.size === 0 && bericht.berichte > 0 && (bericht.mitDatum === 0 || bericht.mitReihe === 0 || bericht.ungueltig > 0)) {
       console.error(
-        `syncGarminForUser: Body-Battery lieferte keine verwertbaren Punkte für User ${userId}. Rohantwort (erste 500 Zeichen): ${JSON.stringify(bodyBattery).slice(0, 500)}`,
+        `syncGarminForUser: Body-Battery in unbekanntem Format für User ${userId}. Rohantwort (erste 500 Zeichen): ${JSON.stringify(bodyBattery).slice(0, 500)}`,
       );
     }
   } catch (err) {

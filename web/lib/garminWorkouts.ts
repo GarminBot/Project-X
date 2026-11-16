@@ -837,6 +837,19 @@ export async function raeumeWatchWaisen(userId: string): Promise<number> {
 }
 
 /**
+ * Die Tage, die der Sammel-Push nachbessert: ab morgen, hoechstens sechs Tage, und nur der genaue
+ * Teil des Plans (wie pushEligibleWorkoutsToWatch). Mit "heute + 6" allein stiess ein Fund in der
+ * Vorschau-Woche bei jedem proaktiven Lauf einen Push an, der nichts tat (Pruefer, 16.11.2026).
+ * null, wenn kein Tag bleibt.
+ */
+export function nachbesserungsFenster(heuteIso: string, genauBis: string): { von: string; bis: string } | null {
+  const sechs = shiftIsoDate(heuteIso, 6);
+  const bis = genauBis < sechs ? genauBis : sechs;
+  const von = shiftIsoDate(heuteIso, 1);
+  return bis >= von ? { von, bis } : null;
+}
+
+/**
  * Liegt ab morgen eine Einheit mit falscher Struktur auf der Uhr? Fuer das
  * Aufhol-Netz im proaktiven Lauf (lib/proactive.ts): ohne diesen Anstoss
  * kaeme die Nachbesserung im Sammel-Push erst mit der naechsten
@@ -844,7 +857,10 @@ export async function raeumeWatchWaisen(userId: string): Promise<number> {
  * statt 88 Minuten auf der Uhr.
  */
 export async function hatNachzubesserndeUhrEinheiten(userId: string, heuteIso: string): Promise<boolean> {
-  const zeilen = await getGepushteUhrZeilen(userId, shiftIsoDate(heuteIso, 1), shiftIsoDate(heuteIso, 6));
+  const profil = await getAthleteProfile(userId);
+  const fenster = nachbesserungsFenster(heuteIso, genauBisAm(todayIsoZurich(), profil.planLastRegeneratedAt));
+  if (!fenster) return false;
+  const zeilen = await getGepushteUhrZeilen(userId, fenster.von, fenster.bis);
   if (zeilen.length === 0) return false;
   const lage = await schwellenLage(userId);
   return zeilen.some((w) => uhrNachbesserungNoetig(w, lage.schwellen));

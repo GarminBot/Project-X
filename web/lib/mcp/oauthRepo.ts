@@ -30,7 +30,7 @@ import {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-/** Fehlt eine MCP-Tabelle (Migration 0122 nicht angewendet)? Dann faellt nur der MCP aus. */
+/** Fehlt eine MCP-Tabelle (Migration 0123 nicht angewendet)? Dann faellt nur der MCP aus. */
 export function mcpTabellenFehlen(err: unknown): boolean {
   const code = (e: unknown) => (e && typeof e === "object" && "code" in e ? (e as { code?: unknown }).code : undefined);
   const cause = err && typeof err === "object" && "cause" in err ? (err as { cause?: unknown }).cause : undefined;

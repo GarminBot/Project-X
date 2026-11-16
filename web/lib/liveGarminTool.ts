@@ -300,7 +300,8 @@ export async function executeLiveGarminTool(userId: string, input: LiveGarminToo
       case "body_battery": {
         const bb = await sdk.health.getBodyBattery(date);
         const points = Array.isArray(bb) ? bb : [bb];
-        const point = points.find((p) => p.calendarDate === dateIso) ?? points[0];
+        // Garmin schickt das Datum hier als `date`, nicht als `calendarDate` (lib/garminBodyBattery.ts).
+        const point = points.find((p) => (p.calendarDate ?? (p as { date?: unknown }).date) === dateIso) ?? points[0];
         const values = point?.bodyBatteryValuesArray ?? [];
         const last = [...values].reverse().find(([, v]) => v != null);
         return last
