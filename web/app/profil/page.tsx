@@ -181,7 +181,7 @@ export default async function ProfilPage({
               optionen={SPORTS.filter((s) => s.id !== profile.sport).map((s) => ({ id: s.id, name: s.label }))}
               hinweis="Die Hauptsportart trägt die Schlüsseleinheiten, weitere ersetzen lockere Umfänge."
             />
-            {/* R-101: ein fester Termin, der eine abgelegte Sportart nennt, bleibt, bis
+            {/* Fynns Delta vom 14.11.2026: ein fester Termin, der eine abgelegte Sportart nennt, bleibt, bis
                 du etwas sagst — nicht still weiter, nicht still weg (lib/skeleton.ts). */}
             {offeneSportBezuege(profile.trainingSkeleton).map((o) => (
               <Hinweis key={`${o.tag}-${o.slot ?? "g"}`} art="warnung">

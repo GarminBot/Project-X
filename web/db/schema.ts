@@ -1240,7 +1240,7 @@ export type TrainingSkeleton = {
   wortlaut?: string;
   /**
    * Was der letzte Sportartwechsel im Skelett entfernt oder offen gelassen hat
-   * (R-101: feste Termine der beendeten Sportart "zur Bestaetigung vorlegen statt
+   * (Fynns Delta vom 14.11.2026: feste Termine der beendeten Sportart "zur Bestaetigung vorlegen statt
    * still weiterfuehren"). Geschrieben nur von updateAthleteProfile (lib/repo.ts,
    * skelettNachSportwechsel), gelesen ueber offeneSportBezuege (lib/skeleton.ts).
    * Jede neue Vereinbarung am Skelett (mergeSkelett) beantwortet ihn und laesst ihn

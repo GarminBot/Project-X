@@ -529,7 +529,7 @@ export async function updateAthleteProfile(
           worte: [id, ...(SPORTS.find((x) => x.id === id)?.label.split(/[\s/]+/) ?? [])].filter((w) => w.length >= 2 && w.toLowerCase() !== "allgemein"),
         }));
       const alteFassung = normalisiereSkelett(alt.trainingSkeleton);
-      // R-101: nicht still — was wegfaellt und was nur ueber sein Wort die abgelegte
+      // Nicht still (Fynns Delta vom 14.11.2026) — was wegfaellt und was nur ueber sein Wort die abgelegte
       // Sportart nennt ("Matchli"), steht danach im Skelett (sportwechsel): der Coach
       // fragt, /profil zeigt es, die Werkzeug-Rueckmeldung nennt es.
       const bereinigt = skelettNachSportwechsel(alteFassung, nachher, weggefallen, new Date().toISOString());

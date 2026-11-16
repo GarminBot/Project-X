@@ -1,5 +1,5 @@
 // Ein Sportartwechsel fragt nach, statt still weiterzufuehren oder still zu loeschen
-// (R-101, Fynns R-88: feste Termine der beendeten Sportart "zur Bestaetigung
+// (Fynns Delta vom 14.11.2026: feste Termine der beendeten Sportart "zur Bestaetigung
 // vorlegen statt still weiterfuehren").
 //
 // Fynn nahm am 10.11.2026 Fussball aus seinen Sportarten. "Mi fix Matchli

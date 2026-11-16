@@ -1275,7 +1275,7 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
   // Gelesen wird der Stand NACH dem Schreiben (lib/engines/skelettBehauptung.ts).
   // Die Warnung geht im selben Zug zurueck, damit der Coach es noch in dieser
   // Antwort richtig stellt.
-  // R-101: hat ein Sportartwechsel im Skelett etwas entfernt oder offen gelassen
+  // Fynns Delta vom 14.11.2026: hat ein Sportartwechsel im Skelett etwas entfernt oder offen gelassen
   // (lib/skeleton.ts skelettNachSportwechsel), sagt es die Rueckmeldung im selben Zug.
   // Sonst geschah es still: Fynns "Matchli (freiwillig)" blieb am 10.11.2026 nach dem
   // Wechsel ohne Fussball stehen und wurde jede Woche erzwungen, ohne dass jemand fragte.

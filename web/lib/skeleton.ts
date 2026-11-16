@@ -1178,8 +1178,8 @@ function betriebeneFamilien(sportarten: string[]): Set<SportFamilie> {
 }
 
 /**
- * Nach einem Sportartwechsel: aufraeumen UND sagen, was offen ist (R-101, Fynns
- * R-88: feste Termine der beendeten Sportart "zur Bestaetigung vorlegen statt still
+ * Nach einem Sportartwechsel: aufraeumen UND sagen, was offen ist (Fynns Delta vom
+ * 14.11.2026: feste Termine der beendeten Sportart "zur Bestaetigung vorlegen statt still
  * weiterfuehren").
  *
  * Fynn nahm am 10.11.2026 Fussball aus seinen Sportarten. "Mi fix Matchli
@@ -1286,7 +1286,7 @@ export function renderSkelett(
         .join("; ")}.`,
     );
   }
-  // R-101: was ein Sportartwechsel entfernt oder offen gelassen hat. Steht hier, bis
+  // Fynns Delta vom 14.11.2026: was ein Sportartwechsel entfernt oder offen gelassen hat. Steht hier, bis
   // die naechste Vereinbarung am Skelett ihn beantwortet (mergeSkelett laesst ihn fallen).
   const offeneFragen = offeneSportBezuege(s);
   if (s.sportwechsel) {
