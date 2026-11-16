@@ -1030,6 +1030,14 @@ type AktivitaetSchlank = {
  * `undefined` heisst "nicht geladen", `null` heisst "geladen, leer". Wer
  * den Unterschied braucht (die Detailkarte), prueft auf undefined.
  */
+/**
+ * Die Sichtgrenze einer Seite (lib/sichtgrenze.ts): `bis` ist der letzte Tag,
+ * dessen synchronisierte Daten die App zeigt. Fehlt sie, gilt alles. Nur
+ * Seiten und ihre Routen geben sie mit — Sync, Coach, Planung und der MCP
+ * lesen immer den ganzen Bestand.
+ */
+export type SichtOpts = { bis?: string | null };
+
 export type AktivitaetKontext = AktivitaetSchlank &
   Partial<
     Pick<
@@ -1064,12 +1072,21 @@ export type AktivitaetKontext = AktivitaetSchlank &
  * lib/kontextBausteine.ts beseitigt hat. Dieselbe Tabelle, dieselben Zeilen,
  * dieselbe Sortierung; nur der Ballast fehlt.
  */
-export async function getActivities(userId: string, limit = 20, source?: string): Promise<AktivitaetKontext[]> {
+export async function getActivities(userId: string, limit = 20, source?: string, sicht: SichtOpts = {}): Promise<AktivitaetKontext[]> {
   const mit = source && !IMMER_MITLESEN.includes(source) ? [source, ...IMMER_MITLESEN] : [...IMMER_MITLESEN];
   const schlank = await db
     .select(KONTEXT_SPALTEN)
     .from(activitiesTable)
-    .where(source ? and(eq(activitiesTable.userId, userId), inArray(activitiesTable.source, mit)) : eq(activitiesTable.userId, userId))
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        source ? inArray(activitiesTable.source, mit) : undefined,
+        // Die Sichtgrenze IN der Abfrage, vor dem limit: danach gefiltert,
+        // blieben bei jemandem, der seit Monaten trainiert, null Zeilen uebrig
+        // statt der letzten vor der Grenze (lib/sichtgrenze.ts).
+        sicht.bis ? lte(activitiesTable.date, sicht.bis) : undefined,
+      ),
+    )
     // Zweitschluessel ist Pflicht, nicht Kosmetik: "date" hat nur Tages-
     // aufloesung, und ohne stabilen Tiebreaker darf Postgres bei Gleichstand
     // jede Reihenfolge liefern. Der Athletenkontext saehe dann zwischen zwei
@@ -2158,11 +2175,12 @@ export async function hatZyklusEinwilligung(userId: string): Promise<boolean> {
 
 export async function getLatestWeight(
   userId: string,
+  sicht: SichtOpts = {},
 ): Promise<{ weightKg: number; date: string; tageAlt: number } | null> {
   const [row] = await db
     .select({ weightKg: healthMetrics.weightKg, date: healthMetrics.date })
     .from(healthMetrics)
-    .where(and(eq(healthMetrics.userId, userId), isNotNull(healthMetrics.weightKg)))
+    .where(and(eq(healthMetrics.userId, userId), isNotNull(healthMetrics.weightKg), sicht.bis ? lte(healthMetrics.date, sicht.bis) : undefined))
     .orderBy(desc(healthMetrics.date))
     .limit(1);
   if (!row?.weightKg) return null;
@@ -2257,6 +2275,7 @@ export async function getHealthMetrics(
   days = 7,
   source?: string,
   order?: string[],
+  sicht: SichtOpts = {},
 ): Promise<HealthTag[]> {
   const [vorhandene, reihenfolge] = await Promise.all([
     getHealthMetricSources(userId),
@@ -2285,7 +2304,14 @@ export async function getHealthMetrics(
   const rows = await db
     .select()
     .from(healthMetrics)
-    .where(and(eq(healthMetrics.userId, userId), inArray(healthMetrics.source, kette)))
+    .where(
+      and(
+        eq(healthMetrics.userId, userId),
+        inArray(healthMetrics.source, kette),
+        // Vor dem limit, wie bei getActivities: `days` zaehlt Zeilen, nicht Tage.
+        sicht.bis ? lte(healthMetrics.date, sicht.bis) : undefined,
+      ),
+    )
     .orderBy(desc(healthMetrics.date), asc(healthMetrics.source))
     .limit(days * kette.length);
 
@@ -6328,11 +6354,11 @@ export async function upsertGarminSnapshot(
 }
 
 /** Neuester Schnappschuss — das ist der Stand, den der Coach zu sehen bekommt. */
-export async function getLatestGarminSnapshot(userId: string) {
+export async function getLatestGarminSnapshot(userId: string, sicht: SichtOpts = {}) {
   const [row] = await db
     .select()
     .from(garminMetrics)
-    .where(eq(garminMetrics.userId, userId))
+    .where(and(eq(garminMetrics.userId, userId), sicht.bis ? lte(garminMetrics.date, sicht.bis) : undefined))
     .orderBy(desc(garminMetrics.date))
     .limit(1);
   return row ?? null;
@@ -6353,12 +6379,12 @@ export async function getLatestGarminSnapshot(userId: string) {
  * `heute` gibt der Aufrufer in der Zeitzone des Athleten mit; ohne Angabe
  * gilt Zurich wie bei den uebrigen Tagesgrenzen dieser Datei.
  */
-export async function getGarminSnapshots(userId: string, tage = 60, heute?: string) {
+export async function getGarminSnapshots(userId: string, tage = 60, heute?: string, sicht: SichtOpts = {}) {
   const von = shiftIsoDate(heute ?? todayIsoZurich(), -(Math.max(1, tage) - 1));
   return db
     .select()
     .from(garminMetrics)
-    .where(and(eq(garminMetrics.userId, userId), gte(garminMetrics.date, von)))
+    .where(and(eq(garminMetrics.userId, userId), gte(garminMetrics.date, von), sicht.bis ? lte(garminMetrics.date, sicht.bis) : undefined))
     .orderBy(desc(garminMetrics.date));
 }
 
@@ -6410,7 +6436,7 @@ const PROGNOSE_FELDER = ["race5kSec", "race10kSec", "raceHalfSec", "raceMarathon
  * payload sind mehrere KB je Zeile (Wochenblock, Bestenliste), die vier
  * Zahlen ein paar Dutzend Byte. Tage ohne eine einzige Prognose fallen weg.
  */
-export async function getGarminPrognosen(userId: string, vonIso: string): Promise<GarminPrognoseZeile[]> {
+export async function getGarminPrognosen(userId: string, vonIso: string, sicht: SichtOpts = {}): Promise<GarminPrognoseZeile[]> {
   const zeit = (feld: (typeof PROGNOSE_FELDER)[number]) => sql<number | string | null>`(${garminMetrics.payload}->>${sql.raw(`'${feld}'`)})::float8`;
   const rows = await db
     .select({
@@ -6425,6 +6451,7 @@ export async function getGarminPrognosen(userId: string, vonIso: string): Promis
       and(
         eq(garminMetrics.userId, userId),
         gte(garminMetrics.date, vonIso),
+        sicht.bis ? lte(garminMetrics.date, sicht.bis) : undefined,
         sql`((${garminMetrics.payload}->>'race5kSec') is not null or (${garminMetrics.payload}->>'race10kSec') is not null or (${garminMetrics.payload}->>'raceHalfSec') is not null or (${garminMetrics.payload}->>'raceMarathonSec') is not null)`,
       ),
     )
@@ -6501,7 +6528,7 @@ export async function hatLaufMitLeistung(userId: string): Promise<boolean> {
   return rows.some((r) => classifySport(r.type) === "run");
 }
 
-export async function getLaeufeFuerPrognose(userId: string, vonIso: string): Promise<PrognoseLauf[]> {
+export async function getLaeufeFuerPrognose(userId: string, vonIso: string, sicht: SichtOpts = {}): Promise<PrognoseLauf[]> {
   const detailZahl = (feld: string) =>
     sql<number | null>`case when jsonb_typeof(${activitiesTable.garminDetail}->${sql.raw(`'${feld}'`)}) = 'number' then (${activitiesTable.garminDetail}->>${sql.raw(`'${feld}'`)})::float8 end`;
   const rows = await db
@@ -6522,7 +6549,14 @@ export async function getLaeufeFuerPrognose(userId: string, vonIso: string): Pro
       runden: sql<unknown>`case when jsonb_typeof(${activitiesTable.garminDetail}->'runden') = 'array' then ${activitiesTable.garminDetail}->'runden' end`,
     })
     .from(activitiesTable)
-    .where(and(eq(activitiesTable.userId, userId), gte(activitiesTable.date, vonIso), sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`))
+    .where(
+      and(
+        eq(activitiesTable.userId, userId),
+        gte(activitiesTable.date, vonIso),
+        sicht.bis ? lte(activitiesTable.date, sicht.bis) : undefined,
+        sql`${activitiesTable.type} ~* ${RUN_WORDS.join("|")}`,
+      ),
+    )
     // Stabile Reihenfolge wie in getActivities: gleiche Eingabe, gleiche Rechnung.
     .orderBy(asc(activitiesTable.date), asc(activitiesTable.id));
   const zahl = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() && Number.isFinite(Number(v)) ? Number(v) : null);

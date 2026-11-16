@@ -24,6 +24,7 @@ import { getActivityById } from "@/lib/repo";
 import { hatSpur, rundeAusschnitt } from "@/lib/route";
 import type { KartenStil } from "@/lib/kartenHintergrund";
 import { kartenAusschnitt } from "@/lib/routeBild";
+import { imSichtfenster, ladeSicht } from "@/lib/sichtgrenze";
 
 export const runtime = "nodejs";
 
@@ -44,7 +45,8 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
   const { id } = await params;
   const row = await getActivityById(user.sub, id);
-  if (!row || !hatSpur(row.route)) return new Response(null, { status: 404 });
+  // Hinter der Sichtgrenze (lib/sichtgrenze.ts) gibt es die Einheit in der App nicht.
+  if (!row || !hatSpur(row.route) || !imSichtfenster(row.date, await ladeSicht(user.sub))) return new Response(null, { status: 404 });
 
   const q = new URL(req.url).searchParams;
   const stil: KartenStil = q.get("stil") === "luftbild" ? "luftbild" : "karte";

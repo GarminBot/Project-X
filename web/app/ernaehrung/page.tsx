@@ -26,6 +26,8 @@ import { Hinweis } from "@/components/dashboard/Bausteine";
 import SubmitButton from "@/components/SubmitButton";
 import FotoErfassung from "@/components/ernaehrung/FotoErfassung";
 import BedarfNachziehen from "@/components/ernaehrung/BedarfNachziehen";
+import { SichtHinweis } from "@/components/SichtHinweis";
+import { ladeSicht } from "@/lib/sichtgrenze";
 import Wochenplan from "@/components/ernaehrung/Wochenplan";
 import EssplanAngaben from "@/components/ernaehrung/EssplanAngaben";
 import EssplanErstellen from "@/components/ernaehrung/EssplanErstellen";
@@ -69,7 +71,10 @@ function tagText(iso: string, lang = false): string {
 
 export default async function ErnaehrungPage() {
   const user = await requireExistingUser();
-  const [summary, profile] = await Promise.all([getNutritionSummary(user.sub), getAthleteProfile(user.sub)]);
+  // Ohne Coach der Stand bis zum Ende des Syncs (lib/sichtgrenze.ts): kein
+  // Tagesbedarf aus dem Training von heute, und keiner wird nachgezogen.
+  const sicht = await ladeSicht(user.sub);
+  const [summary, profile] = await Promise.all([getNutritionSummary(user.sub, { sicht }), getAthleteProfile(user.sub)]);
   const heuteIso = todayIsoIn(profile.timezone);
   // Der Plan, der heute gilt — dieselbe Abfrage wie der Coach-Kontext
   // (ladeAktuellenEssplan), damit Seite und Chat denselben Plan meinen.
@@ -111,20 +116,25 @@ export default async function ErnaehrungPage() {
           <Hinweis art="warnung">{summary.bilanzHinweisHeute}</Hinweis>
         </div>
       )}
+      {sicht.bis && (
+        <div className="rise rise-1">
+          <SichtHinweis sicht={sicht} />
+        </div>
+      )}
 
       {/* ── HEUTE ────────────────────────────────────────────────────────── */}
       <div className="rise rise-2">
         <Abschnitt
           id="heute"
           titel="Heute"
-          meta={bedarf ? `Bedarf ${tausender(bedarf.calories)} kcal` : summary.baseTargets ? "Bedarf wird berechnet" : "kein Tagesziel"}
+          meta={bedarf ? `Bedarf ${tausender(bedarf.calories)} kcal` : summary.baseTargets && !sicht.bis ? "Bedarf wird berechnet" : "kein Tagesziel"}
           satz={
             bedarf
               ? `Gegessen gegen den Bedarf für heute — ${bedarf.trainingSummary.replace(/\n/g, " ")}`
               : "Gegessen heute. Ein Bedarf steht erst, wenn dein Coach Tagesziele abgeleitet hat — ganz unten."
           }
         >
-          <BedarfNachziehen stale={summary.todayTargetStale} />
+          <BedarfNachziehen stale={summary.todayTargetStale && !sicht.bis} />
           {summary.today.entries === 0 ? (
             <Leer text="Heute noch nichts erfasst. Jede fotografierte oder im Chat erwähnte Mahlzeit steht dann hier." />
           ) : (

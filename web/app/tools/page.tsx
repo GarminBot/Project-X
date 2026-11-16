@@ -30,6 +30,7 @@ import {
 import { EinRmRechner, SessionRpeRechner, SprintRechner, WochenlastRechner } from "@/components/tools/RechnerLast";
 import { HyroxGewichteRechner, HyroxSplitsRechner } from "@/components/tools/RechnerHyrox";
 import { EnergieRechner, FluessigkeitRechner } from "@/components/tools/RechnerKoerper";
+import { ladeSicht } from "@/lib/sichtgrenze";
 
 export const metadata = { title: "Tools" };
 
@@ -70,7 +71,9 @@ function energieArten(sport: Sport): EnergieArt[] {
 
 export default async function ToolsPage() {
   const user = await requireExistingUser();
-  const [profile, gewicht] = await Promise.all([getAthleteProfile(user.sub), getLatestWeight(user.sub)]);
+  // Das Gewicht wie ueberall in der App bis zur Sichtgrenze (lib/sichtgrenze.ts).
+  const sicht = await ladeSicht(user.sub);
+  const [profile, gewicht] = await Promise.all([getAthleteProfile(user.sub), getLatestWeight(user.sub, { bis: sicht.bis })]);
   const ps = profile.performanceSettings;
   const lthrRun = ps?.lthrRun ?? null;
   const lthrRide = ps?.lthrRide ?? null;

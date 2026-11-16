@@ -219,12 +219,14 @@ test("AGB 5c nennen genau die Preise und die Probezeit des Codes", async () => {
   for (const name of [MCP_PREISE.monat.name, MCP_PREISE.jahr.name]) assert.ok(abschnitt.includes(name), `${name} fehlt in den AGB`);
 });
 
-test("nach der Coach-Probezeit: der Satz sagt, dass KI-Apps den Sync wach halten", async () => {
+test("nach der Coach-Probezeit: der Satz sagt, wohin neue Daten gehen und was die App zeigt", async () => {
   const { probezeitText } = await import("../lib/probezeit.ts");
   const { mcpBrauchtSync } = await import("../lib/mcp/zugang.ts");
   const lage = { status: "abgelaufen", seitTagen: 20, syncLaeuft: false, syncBis: "2026-11-02" };
-  assert.match(probezeitText(lage), /der Sync ruht\.$/);
-  assert.match(probezeitText(lage, { syncFuerKiApps: true }), /deine Daten werden für KI-Apps weiter synchronisiert\.$/);
+  // Die App zeigt in beiden Faellen den Stand bis zum Ende des Syncs (lib/sichtgrenze.ts):
+  // das Abo fuer KI-Apps schaltet in der App nichts frei.
+  assert.match(probezeitText(lage), /der Sync ruht\. Hier siehst du den Stand bis 02\.11\.2026\.$/);
+  assert.match(probezeitText(lage, { syncFuerKiApps: true }), /Neue Daten gehen nur noch an deine KI-App, hier siehst du den Stand bis 02\.11\.2026\.$/);
   for (const s of ["abo", "probe"]) assert.equal(mcpBrauchtSync({ status: s }), true, s);
   for (const s of ["neu", "abgelaufen", "coach", "offen"]) assert.equal(mcpBrauchtSync({ status: s }), false, s);
   const { readFileSync } = await import("node:fs");

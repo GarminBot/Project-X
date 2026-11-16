@@ -85,7 +85,7 @@ Du kannst Sniixx mit einem KI-Assistenten verbinden, etwa mit Claude oder ChatGP
 - **KI-Apps monatlich:** 9 CHF pro Monat, verlängert sich automatisch um jeweils einen Monat.
 - **KI-Apps jährlich:** 69 CHF pro Jahr, verlängert sich automatisch um jeweils ein Jahr.
 
-Dieses Abo umfasst nur die Verbindung mit KI-Apps, nicht den Coach, die Planung durch Sniixx und die ungefragten Nachrichten. Zahlung, Zahlungsverzug, Preisänderungen und Kündigung richten sich nach „Abo und Preise“ und „Kündigung“. Pausieren gibt es für dieses Abo nicht, und beim Einladen von Freunden zählt es nicht als Abo.
+Dieses Abo umfasst nur die Verbindung mit KI-Apps, nicht den Coach, die Planung durch Sniixx, die ungefragten Nachrichten und die Auswertungen in der App. Damit die KI-App aktuelle Daten liest, synchronisiert Sniixx deine verbundenen Geräte weiter. In der App selbst siehst du ohne Coach den Stand wie unter „Probezeit“ beschrieben; was danach ankommt, liefert Sniixx nur an die KI-App. Zahlung, Zahlungsverzug, Preisänderungen und Kündigung richten sich nach „Abo und Preise“ und „Kündigung“. Pausieren gibt es für dieses Abo nicht, und beim Einladen von Freunden zählt es nicht als Abo.
 
 **Probezeit.** Die Verbindung mit KI-Apps steht dir **7 Tage kostenlos** zur Verfügung, ohne Angabe eines Zahlungsmittels. Die Probezeit beginnt mit deiner ersten Zustimmung und wird je Konto nur einmal gewährt. Schliesst du das Abo vorher ab, werden die restlichen Tage angerechnet wie unter „Abo und Preise“ beschrieben. Danach liefert Sniixx der KI-App keine Daten mehr, bis ein Abo läuft.
 

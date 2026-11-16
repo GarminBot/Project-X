@@ -63,6 +63,8 @@ import { shiftIsoDate, todayIsoZurich } from "@/lib/time";
 import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { Abschnitt, Kennzahlen, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
+import { SichtHinweis } from "@/components/SichtHinweis";
+import { ladeSicht } from "@/lib/sichtgrenze";
 import { fundamentHinweise } from "@/lib/fundament";
 import { waechterGemeldet } from "@/lib/fundamentWaechterStand";
 import Rueckblick, { type RueckblickZeile } from "@/components/plan/Rueckblick";
@@ -183,7 +185,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
 
   // LAST_ZEILEN: die Trainingsrealitaet rechnet ueber acht Wochen, und nach dem
   // Zusammenfuehren der Duplikate bleibt bei zwei Quellen gut die Haelfte.
-  const einheiten = await getActivities(user.sub, LAST_ZEILEN);
+  //
+  // Ohne Coach der Stand bis zum Ende des Syncs (lib/sichtgrenze.ts): der Plan
+  // steht, aber was danach trainiert wurde, geht nur an eine KI-App.
+  const sicht = await ladeSicht(user.sub);
+  const einheiten = await getActivities(user.sub, LAST_ZEILEN, undefined, { bis: sicht.bis });
   const [adherence, heuteErledigt] = await Promise.all([
     getPlanAdherence(user.sub, einheiten, today),
     getHeuteErledigt(user.sub, einheiten, today),
@@ -220,7 +226,7 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   // Dieselben Eingaben wie Neuaufbau und Netz: sonst zeigt die Seite "keine
   // Kraft in dieser Woche", waehrend das Netz wegen einer Krankheit bewusst nichts
   // eintraegt, oder nennt als Platz den Tag einer Verabredung.
-  const krank = krankheitAus(await getHealthMetrics(user.sub, 3).catch(() => []), today).lage !== "keine";
+  const krank = krankheitAus(await getHealthMetrics(user.sub, 3, undefined, undefined, { bis: sicht.bis }).catch(() => []), today).lage !== "keine";
   const pruef = baueWochenKontext({
     profile,
     races,
@@ -517,6 +523,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
             <p className="mt-3 max-w-[60ch] text-[15px] leading-relaxed text-muted">
               {anzeigePhase.focus.replace(/[.;,]?\s*$/, "")}.{profile.goal ? ` Dein Ziel: ${profile.goal.replace(/[.;,]?\s*$/, "")}.` : ""}
             </p>
+            {sicht.bis && (
+              <div className="mt-3">
+                <SichtHinweis sicht={sicht} />
+              </div>
+            )}
           </header>
 
           {/* ── DIE SAISON ───────────────────────────────────────────────────

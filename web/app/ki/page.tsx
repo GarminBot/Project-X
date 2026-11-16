@@ -188,11 +188,12 @@ export default async function KiSeite({ searchParams }: { searchParams: Promise<
           <form action={starteMcpCheckoutAction} className="space-y-4">
             <p className="text-[14.5px] leading-relaxed text-muted">
               {MCP_PROBE_TAGE} Tage gratis, danach {MCP_PREISE.monat.chf} CHF im Monat oder {MCP_PREISE.jahr.chf} CHF im Jahr, jederzeit
-              kündbar. Mit dem{" "}
+              kündbar. Das Abo umfasst nur die Verbindung mit KI-Apps: Auswertungen in der App, die Planung durch Sniixx und die
+              Nachrichten gehören zum{" "}
               <Link href="/abo" className={LINK}>
                 Sniixx-Coach
-              </Link>{" "}
-              ist alles inbegriffen.
+              </Link>
+              , mit ihm ist alles inbegriffen.
             </p>
             {(!kasse || (!preise.monat && !preise.jahr)) && (
               <Hinweis art="warnung">Das Abo für KI-Apps ist noch nicht eingerichtet. Deine Probezeit läuft trotzdem.</Hinweis>

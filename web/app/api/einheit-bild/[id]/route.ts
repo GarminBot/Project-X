@@ -14,6 +14,7 @@ import { bildNachEinheit } from "@/lib/einheitBildAblauf";
 import { EINHEIT_BILD_REGEL, pruefeUndZaehle, retryAfter, sperrText } from "@/lib/rateLimit";
 import { getActivityById, getAktivitaetenAmTag, getAthleteProfile, getRoutenFuerAktivitaeten, getSourceOrder } from "@/lib/repo";
 import { bildTyp } from "@/lib/bildTyp";
+import { imSichtfenster, ladeSicht } from "@/lib/sichtgrenze";
 import { mergeGroupForCoaching, waehleSpurFuerBild } from "@/lib/sync";
 
 export const runtime = "nodejs";
@@ -33,7 +34,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
 
   const { id } = await params;
   const row = await getActivityById(user.sub, id);
-  if (!row) return new Response(null, { status: 404 });
+  // Hinter der Sichtgrenze (lib/sichtgrenze.ts) gibt es die Einheit in der App nicht.
+  if (!row || !imSichtfenster(row.date, await ladeSicht(user.sub))) return new Response(null, { status: 404 });
 
   // Dieselbe Einheit aus zwei Quellen (Garmin und die Strava-Kopie) wird
   // zusammengefuehrt wie in der Rueckmeldung — sonst zeigte die Vorschau

@@ -115,8 +115,8 @@ test("die Lage — Kalendertage in der Zone des Athleten (Bestandskonto, 30 Tage
     const l45 = probezeitLage({ ...ANKER, heute: tag(45) });
     assert.equal(l45.status, "abgelaufen");
     assert.equal(l45.syncLaeuft, false);
-    assert.match(probezeitText(l45), /der Sync ruht/);
-    assert.match(probezeitText(l31), /Sync laeuft noch bis/);
+    assert.match(probezeitText(l45), /der Sync ruht\. Hier siehst du den Stand bis 14\.10\.2026\.$/);
+    assert.match(probezeitText(l31), /der Sync läuft noch bis 14\.10\.2026\.$/);
   });
 
   await t.test("ohne Abschluss laufen keine Probetage; ein Abo hat keine", () => {

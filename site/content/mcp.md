@@ -39,6 +39,8 @@ Claude Code, Cursor und andere Apps, die MCP mit Anmeldung können, verbinden si
 
 {{mcp_probe_tage}} Tage gratis ab der ersten Verbindung, ohne Karte. Danach {{mcp_preis_monat}} CHF im Monat oder {{mcp_preis_jahr}} CHF im Jahr, jederzeit zum Ende der Periode kündbar.
 
+Das Abo umfasst nur die Verbindung mit KI-Apps. Neue Daten liest dein Assistent, die Auswertungen in der Sniixx-App gehören zum Coach: ohne ihn bleibt die App nach der Probezeit auf dem Stand stehen, an dem der Sync endet.
+
 Mit dem Sniixx-Coach ({{preis_monat}} CHF im Monat) ist alles inbegriffen. Dazu kommen dann der Coach im Chat, auf Telegram und WhatsApp, die Morgennachricht und ein Plan, den Sniixx für dich schreibt und jede Woche weiterführt.
 
 ## Deine Daten

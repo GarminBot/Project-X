@@ -38,6 +38,7 @@ import {
   getRaces,
   getRennserien,
   updateAthleteProfile,
+  type SichtOpts,
 } from "./repo";
 import { schritteHeute } from "./geraeteWerte";
 import {
@@ -126,10 +127,10 @@ function add(a: NutritionTotals, m: { calories: number; carbs: number; protein: 
  * diese eine Aufloesung — vorher nahm jeder die rohen Zeilen selbst, und der
  * Text an das Modell nannte denselben Lauf zweimal.
  */
-async function ladeTrainingHeute(userId: string) {
+async function ladeTrainingHeute(userId: string, sicht: SichtOpts = {}) {
   const heute = todayIsoZurich();
   const profile = await getAthleteProfile(userId);
-  const [activities, { plan }] = await Promise.all([getActivities(userId, LAST_ZEILEN), ladePlanSicht(userId, profile)]);
+  const [activities, { plan }] = await Promise.all([getActivities(userId, LAST_ZEILEN, undefined, sicht), ladePlanSicht(userId, profile)]);
   const training = trainingFuerBedarf({
     datum: heute,
     aktivitaeten: activities,
@@ -193,13 +194,18 @@ function uhrzeit(d: Date): string {
   return `${String(t.hour).padStart(2, "0")}:${String(t.minute).padStart(2, "0")}`;
 }
 
-export async function getNutritionSummary(userId: string): Promise<NutritionSummary> {
+/**
+ * `sicht`: die Sichtgrenze der Seite (lib/sichtgrenze.ts). Mit ihr zaehlt nur
+ * Training bis zur Grenze — ein Tagesbedarf aus dem Training von heute stuende
+ * sonst fuer jemanden da, dem die App den Stand von damals zeigt.
+ */
+export async function getNutritionSummary(userId: string, opts: { sicht?: SichtOpts } = {}): Promise<NutritionSummary> {
   const { days: dayKeys, start, end } = lastDaysZurich(7);
 
   const [profile, meals, training] = await Promise.all([
     getAthleteProfile(userId),
     getMealsForRange(userId, start, end),
-    describeTrainingToday(userId),
+    ladeTrainingHeute(userId, opts.sicht).then((stand) => describeTrainingToday(userId, stand)),
   ]);
 
   // DOPPELZAEHLUNG VERHINDERN — pro Tag aufgeloest ueber die EINE Regel in
