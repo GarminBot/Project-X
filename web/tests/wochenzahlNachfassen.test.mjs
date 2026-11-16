@@ -23,6 +23,8 @@ test("keine Zusage: Empfehlung, Frage, Essplan-Ankuendigung, Satz ohne Zahl pro 
   assert.equal(S.zugesagteWochenzahl("Ideal wäre einmal pro Woche ein langer Lauf."), null);
   assert.equal(S.zugesagteWochenzahl("Soll ich dir ab jetzt einmal pro Woche Rad einplanen?"), null);
   assert.equal(S.zugesagteWochenzahl("Ich kann dir ab sofort einmal pro Woche einen Essplan für die nächsten sieben Tage schicken."), null);
+  // Nur das Wort Essplan entscheidet hier (Gegenprobe: der Satz oben scheitert auch an «schicken»).
+  assert.equal(S.zugesagteWochenzahl("Ab jetzt kommt einmal pro Woche ein Essplan."), null);
   assert.equal(S.zugesagteWochenzahl("Ab jetzt bleibt der Dienstag hart, und ich schicke dir Nachrichten."), null);
   assert.equal(S.zugesagteWochenzahl("Kraft zweimal pro Woche reicht in der Regel."), null);
 });
