@@ -113,7 +113,7 @@ export type MastersRahmen = {
   vo2maxPflicht: boolean;
   /**
    * Einsteiger haben keinen Block-Zyklus (R-03) — dann gibt es auch keine Blockwoche. Laufen,
-   * Triathlon und Langlauf ebenso nicht: sie planen kontinuierlich (lib/grundmodell.ts).
+   * Triathlon, Langlauf, Rad und MTB ebenso nicht: sie planen kontinuierlich (lib/grundmodell.ts).
    */
   mitBlockwoche: boolean;
 };

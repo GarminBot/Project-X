@@ -3564,12 +3564,20 @@ export function buildAthleteContext(params: {
     // wochenstunden mit: R-51 (1.1) hebt das Kontingent bei niedrigem
     // Volumen an — ohne den Wert meldete die Pruefung genau die Anzahl als
     // Ueberschreitung, die R-51 vorschreibt. Der Masters-Deckel mit: sonst nennt
-    // dieser Block "3", die Masters-Zeile im selben Kontext "hoechstens 2".
-    const hartTageMax =
-      mastersRahmen({ alter: alterJahre, sport: profile.sport, level: zyklusLevel, wochenstunden: profile.weeklyGoalHours }) != null ? HARTE_TAGE_MAX : undefined;
+    // dieser Block "3", die Masters-Zeile im selben Kontext "hoechstens 2". In der
+    // Entlastungswoche wird die Intensitaet nur kurz angetippt: dort eine (Pruefer-Befund
+    // 16.11.2026: "Kontingent 3" neben "Intensitaet nur kurz antippen").
+    const entlastung = !serieAktiv && zyklusLage(profile.memberSince, today, zyklusLevel).testwoche;
+    const hartTageMax = entlastung
+      ? 1
+      : mastersRahmen({ alter: alterJahre, sport: profile.sport, level: zyklusLevel, wochenstunden: profile.weeklyGoalHours }) != null
+        ? HARTE_TAGE_MAX
+        : undefined;
+    // Das Level des Zyklus: in der Fundamentphase das der Einsteiger (eine harte Einheit),
+    // dieselbe Zahl wie der Wochenvertrag.
     const regeln = mehrsportRegeln({
       sport: profile.sport,
-      level: profile.level,
+      level: zyklusLevel,
       disziplinen,
       mehrsport,
       blockwoche,
@@ -3583,7 +3591,7 @@ export function buildAthleteContext(params: {
         sessionTyp: d.sessionTyp,
         watchSport: d.watchSport,
       })),
-      { sport: profile.sport, level: profile.level, blockwoche, mehrsport, disziplinen, wochenstunden: profile.weeklyGoalHours, hartTageMax },
+      { sport: profile.sport, level: zyklusLevel, blockwoche, mehrsport, disziplinen, wochenstunden: profile.weeklyGoalHours, hartTageMax },
     );
     return befunde.length > 0
       ? `${regeln}\nAktueller Plan: ${befunde.map((b) => `${b.text} [${b.regel}]`).join(" ")}`
@@ -4067,6 +4075,9 @@ ${buildFrameworkContext(
       races.map((r) => ({ name: r.name, date: r.date, endDate: r.endDate ?? null, kind: r.kind ?? "wettkampf" })),
       today,
     ),
+    // Die laufende Fundamentphase steuert Intensitaet und Cocktail (dieselbe Steuerung wie der
+    // Wochenvertrag, lib/planPruefKontext.ts).
+    fundament: fundament.steuerung.laeuft ? { schwelleJeWoche: fundament.steuerung.schwelleJeWoche } : null,
   },
   // R-51 (1.1): die Intensitaetsverteilung haengt am Wochenvolumen. Der Wert
   // steuerte bisher ausschliesslich, WIEVIEL trainiert wird — nie, WIE INTENSIV.

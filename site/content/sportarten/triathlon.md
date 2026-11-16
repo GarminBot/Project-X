@@ -25,7 +25,7 @@ Wie viel harte Arbeit in eine Woche gehört, hängt von deinen Wochenstunden ab,
 | 6 bis 10 | zwei bis drei | ein- bis zweimal an der Schwelle, einmal darüber oder im Wettkampftempo |
 | über 10 | drei | zweimal an der Schwelle, einmal darüber oder im Wettkampftempo |
 
-Die harten Einheiten verteilen sich über die Disziplinen, nie zwei am selben Tag. Dazu kommen Grundlage in jeder Disziplin und eine Koppeleinheit. Zwischen zwei harten Tagen liegen mindestens 48 Stunden, ab 45 Jahren 72, und dann sind es höchstens zwei pro Woche. Einsteigerinnen und Einsteiger trainieren jede Disziplin zuerst getrennt und ruhig, dazu kommt eine leichte Koppeleinheit.
+Die harten Einheiten verteilen sich über die Disziplinen, nie zwei am selben Tag. Dazu kommen Grundlage in jeder Disziplin und eine Koppeleinheit. Zwischen zwei harten Tagen liegen mindestens 48 Stunden, ab 45 Jahren 72, und dann sind es höchstens zwei pro Woche. Nur im Trainingslager stehen harte Tage dichter. Einsteigerinnen und Einsteiger trainieren jede Disziplin zuerst getrennt und ruhig, dazu kommt eine leichte Koppeleinheit.
 
 Eine Koppeleinheit ist Rad und Laufen direkt hintereinander, so wie im Rennen.
 

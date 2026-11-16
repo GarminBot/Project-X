@@ -129,7 +129,7 @@ export function schlageLevelVor(e: LevelEingaben): LevelVorschlag {
   if (gruende.length > 0) {
     return {
       level: "einsteiger",
-      begruendung: `Ich fuehre dich als Einsteiger, weil ${gruende.join(" und ")}. Das heisst: lineare Steigerung statt Blockzyklen und Steuerung nach Gefuehl statt nach Pace.`,
+      begruendung: `Ich fuehre dich als Einsteiger, weil ${gruende.join(" und ")}. Das heisst: gleichmaessige Steigerung mit lockeren Einheiten und ab und zu einem Tempo, und Steuerung nach Gefuehl statt nach Pace.`,
       fehlend,
     };
   }
@@ -147,7 +147,7 @@ function begruendungAmateur(e: LevelEingaben): string {
   if (e.longestKm != null && e.longestKm >= 5) belege.push(`${e.longestKm} km schaffst du sicher`);
   if (e.einheitenProWoche != null && e.einheitenProWoche >= 2) belege.push(`rund ${e.einheitenProWoche} Einheiten pro Woche`);
   return belege.length > 0
-    ? `Ich fuehre dich als Amateur — ${belege.join(", ")}. Damit bekommst du Blockzyklen und Steuerung nach Puls/Pace statt nur nach Gefuehl.`
+    ? `Ich fuehre dich als Amateur — ${belege.join(", ")}. Damit bekommst du gezielte harte Einheiten und Steuerung nach Puls/Pace statt nur nach Gefuehl.`
     : "Ich fuehre dich vorlaeufig als Amateur. Das ist die Vorgabe, solange nichts fuer Einsteiger spricht — sag mir, wenn du gerade erst anfaengst.";
 }
 

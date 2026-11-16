@@ -30,7 +30,7 @@ Die Grauzone ist nicht verboten. Für alle Level gilt dasselbe: bewusst wenig Ze
 
 Im Alltag rutscht man leicht hinein. Der lockere Lauf mit Kolleginnen und Kollegen wird zum mittelschnellen Lauf. Die Runde nach einem langen Arbeitstag wird zum Stressabbau mit Tempo. Das fühlt sich nach Training an, aber am Ende der Woche fehlt oft beides: die Ruhe für das Fundament und die Frische für die harte Einheit.
 
-Ein ruhiger Lauf ist darum kein schwacher Lauf. Er ist so gewollt. Wie viel ruhig und wie viel hart in deine Woche gehört, hängt bei Läuferinnen und Läufern mit etabliertem Fundament vom Wochenvolumen ab. Gesteuert wird das nicht über Prozentrechnen, sondern über eine Mindestzahl unterschiedlicher Qualitätsreize, bei niedrigem Volumen zwei pro Woche. Die Richtwerte dazu stehen im [Artikel zur Periodisierung](/wissen/halbmarathon-trainingsplan-periodisierung).
+Ein ruhiger Lauf ist darum kein schwacher Lauf. Er ist so gewollt. Wie viel ruhig und wie viel hart in deine Woche gehört, hängt bei Läuferinnen und Läufern mit etabliertem Fundament vom Wochenvolumen ab. Gesteuert wird das nicht über Prozentrechnen, sondern über eine Mindestzahl harter Reize pro Woche: zwei, ab sechs Stunden zwei bis drei, über zehn Stunden drei. Die Richtwerte dazu stehen im [Artikel zur Periodisierung](/wissen/halbmarathon-trainingsplan-periodisierung).
 
 ## Woran du dich in jeder Zone orientierst
 

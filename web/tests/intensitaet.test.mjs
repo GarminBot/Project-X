@@ -134,7 +134,7 @@ test("der Framework-Kontext nutzt die Rechnung statt einer festen Zeile", async 
   });
 
   await t.test("stattdessen die gerechnete", () => {
-    assert.match(ohneKommentare, /intensitaetsverteilung\(wochenstunden, level, sport\)/);
+    assert.match(ohneKommentare, /intensitaetsverteilung\(wochenstunden, level, sport, \{ hartTageMax: masters \? HARTE_TAGE_MAX : undefined \}\)/);
     assert.match(ohneKommentare, /\$\{intensitaetsZeile\}/);
   });
 
@@ -160,7 +160,7 @@ test("Sportarten mit Ausdauerkern: der Reiz-Mindestkatalog nach Wochenstunden", 
   const { katalogZeile, reizFenster } = await import("../lib/intensitaet.ts");
 
   await t.test("die Zeilen: unter 6 h zwei, 6 bis 10 h zwei bis drei, ueber 10 h drei", () => {
-    for (const [h, min, max] of [[3, 2, 2], [5.9, 2, 2], [6, 2, 3], [8.5, 2, 3], [10, 2, 3], [10.5, 3, 3], [15, 3, 3]]) {
+    for (const [h, min, max] of [[3, 2, 2], [5.9, 2, 2], [6, 2, 3], [8.5, 2, 3], [10, 2, 3], [10.5, 3, 4], [15, 3, 4]]) {
       const z = katalogZeile(h);
       assert.deepEqual([z.min, z.max], [min, max], `${h} h`);
     }
@@ -200,7 +200,8 @@ test("Sportarten mit Ausdauerkern: der Reiz-Mindestkatalog nach Wochenstunden", 
   await t.test("das Fenster der Woche: die Spanne der Zeile, Masters hoechstens zwei harte Tage", () => {
     assert.deepEqual(reizFenster(8.5, "amateur", 1, { sport: "laufsport" }), { min: 2, max: 3 });
     assert.deepEqual(reizFenster(4, "amateur", 1, { sport: "laufsport" }), { min: 2, max: 2 });
-    assert.deepEqual(reizFenster(12, "elite", 1, { sport: "radsport" }), { min: 3, max: 3 });
+    // "3 (+1)": der vierte ist ein Double-Threshold-Tag, im Wochenvertrag zwei Zeilen.
+    assert.deepEqual(reizFenster(12, "elite", 1, { sport: "radsport" }), { min: 3, max: 4 });
     assert.deepEqual(reizFenster(8.5, "amateur", 1, { sport: "laufsport", hartTageMax: 2 }), { min: 2, max: 2 });
     // Ueber 10 h waere der dritte Reiz bei Masters nur eine kurze Sub-Schwelle, kein harter Tag.
     assert.deepEqual(reizFenster(12, "amateur", 1, { sport: "laufsport", hartTageMax: 2 }), { min: 2, max: 2 });

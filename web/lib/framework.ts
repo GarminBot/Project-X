@@ -23,7 +23,7 @@ import { mxBibliothekBlock } from "./mxBibliothek";
 import { MX_GUARDRAILS } from "./mxMessung";
 import { kraftSatz, type KraftLage } from "./kraftphase";
 import { hyroxLage, renderHyroxLage } from "./hyrox";
-import { mastersSatz, type MastersRahmen, type Vo2maxBlock, type Vo2maxStand } from "./masters";
+import { HARTE_TAGE_MAX, mastersSatz, type MastersRahmen, type Vo2maxBlock, type Vo2maxStand } from "./masters";
 import type { WettkampfDaten, WettkampfEckdaten } from "@/db/schema";
 
 export type Sport =
@@ -153,7 +153,7 @@ export const LEVELS: { id: Level; label: string; description: string }[] = [
   {
     id: "einsteiger",
     label: "Einsteiger",
-    description: "Kein Block-Zyklus — lineare Progression, RPE-/Talk-Test-gesteuert.",
+    description: "Gleichmässige Steigerung ohne Zyklus, gesteuert nach Gefühl und Sprechtest.",
   },
   {
     id: "amateur",
@@ -209,7 +209,7 @@ const COCKTAILS: Record<Sport, Record<Level, Cocktail>> = {
   laufsport: {
     elite: {
       lit: "Hohes Volumen, Double-Threshold-Vorbereitung",
-      hit: "Schwelle jede Woche, Double-Threshold-Tage (Bakken) nur mit mindestens drei Jahren Trainingsalter und sicherer Steuerung, dazu VO2max oder Wettkampftempo",
+      hit: "Schwelle jede Woche, dazu VO2max oder Wettkampftempo; Double-Threshold-Tage (Bakken) nur ueber 10 h/Woche, mit mindestens drei Jahren Trainingsalter und sicherer Steuerung",
       kpi: "VDOT, LT2-Pace",
     },
     amateur: { lit: "80/20-Grundlage mit langem Lauf", hit: "Schwelle jede Woche, dazu VO2max oder Wettkampftempo im Wechsel — Anzahl nach Wochenstunden", kpi: "VDOT-Feldtest" },
@@ -599,7 +599,17 @@ export function buildFrameworkContext(
    * alle gleichzeitig umgestellt werden mussten — fehlt der Wert, verhaelt
    * sich der Block wie bisher.
    */
-  makro?: { zyklus: MakroZyklusLage | null; lager: MakroLagerLage | null; test?: MakroTestLage | null },
+  makro?: {
+    zyklus: MakroZyklusLage | null;
+    lager: MakroLagerLage | null;
+    test?: MakroTestLage | null;
+    /**
+     * Eine laufende Fundamentphase (lib/fundament.ts): ihre Steuerung geht dem Katalog nach
+     * Wochenstunden und dem Cocktail des Levels vor. `schwelleJeWoche` 1 im Wiedereinstieg,
+     * null bei Einsteigern. Fehlt = keine Phase.
+     */
+    fundament?: { schwelleJeWoche: number | null } | null;
+  },
   /**
    * Wochenvolumen in Stunden (athlete_profiles.weekly_goal_hours).
    *
@@ -806,7 +816,7 @@ export function buildFrameworkContext(
   // ueber die ANZAHL der Qualitaetsreize — nicht ueber den Prozentsatz.
   // Hier stand eine feste 80/20-Zeile, die das Dokument ausdruecklich als
   // Sonderfall fuer >8-10 h einordnet; ein Athlet mit 4 h bekam sie trotzdem.
-  const iv = intensitaetsverteilung(wochenstunden, level, sport);
+  const iv = intensitaetsverteilung(wochenstunden, level, sport, { hartTageMax: masters ? HARTE_TAGE_MAX : undefined });
   // 1.3, "Klarstellung zur Qualitaets-Zusammensetzung (gilt fuer alle)": der
   // Qualitaetsanteil ist nicht Vollgas, er verteilt sich ueber die
   // R-52-Formate, also auch Sub-Schwellen-/Sweet-Spot-Arbeit. "Grauzone
@@ -815,7 +825,17 @@ export function buildFrameworkContext(
   // ohne den Reiz") liess sich als Verbot genau dieser Intervalle lesen.
   const grauzone =
     "Unstrukturiertes Dahinfahren in Zone 3 ermuedet wie hart, ohne den Reiz — geplante Sub-Schwellen-/Sweet-Spot-Intervalle (90-95 % LT2) zaehlen dagegen zum Qualitaetsanteil, und der ist nicht Vollgas (1.3).";
-  const intensitaetsZeile = iv.gilt
+  // In der Fundamentphase gilt ihr eigener Auftrag (Block "Fundamentphase"), nicht der Katalog
+  // nach Wochenstunden: sonst stand hier "2-3 Reize mit VO2max", im Wochenvertrag "genau eine
+  // Schwelleneinheit" (Pruefer-Befund 16.11.2026).
+  const fundamentLaeuft = makro?.fundament != null;
+  const fundamentIntensitaet =
+    makro?.fundament?.schwelleJeWoche != null
+      ? `Intensitaet: Fundamentphase — genau ${makro.fundament.schwelleJeWoche} Schwelleneinheit je Woche, nichts ueber der Schwelle (Block "Fundamentphase"). Die Zahl nach Wochenstunden gilt erst nach ihrem Ende.`
+      : `Intensitaet: Fundamentphase der Einsteiger — lockere Einheiten mit Steigerungen, alle zwei bis drei Wochen ein Tempo (Block "Fundamentphase"). Die Zahl nach Wochenstunden gilt erst nach ihrem Ende.`;
+  const intensitaetsZeile = fundamentLaeuft
+    ? fundamentIntensitaet
+    : iv.gilt
     ? `Intensitaet: ${iv.begruendung} ${grauzone}`
     : `Intensitaet: ~80 % Zone 1-2, 20 % Zone 4-5. ${grauzone} ${iv.begruendung}`;
   const mastersZeile = masters ? `\n${mastersSatz(masters.rahmen, masters.stand, { block: masters.block, anzeichen: masters.anzeichen })}` : "";
@@ -843,7 +863,7 @@ export function buildFrameworkContext(
   return `## Framework
 ${sportLabel(sport)}/${levelLabel(level)}${evidenceNote ? ` (${evidenceNote})` : ""} — Phase: ${phasenZeile}
 Zonen: ${ZONE_GUIDANCE[level]}${mxZonenNote}
-Cocktail: LIT ${cocktail.lit} | HIT ${cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
+Cocktail: LIT ${cocktail.lit} | HIT ${fundamentLaeuft ? "in der Fundamentphase nach ihrem Block" : cocktail.hit} | KPI ${cocktail.kpi} (Test: ${KPI_FREQUENCY[level]})
 ${strengthNote}${intensitaetsZeile}${mastersZeile}
 ${kadenzNote}
 Progression: max. +10 % Umfang/Woche, nie Umfang und Intensitaet zugleich; Intensitaet UEBER die Zahl im Wochenvertrag hinaus erst erhoehen, wenn der Zielumfang 2 Zyklen stabil vertragen wurde. Die Qualitaetsreize des Wochenvertrags selbst gehoeren zu jeder Woche — sie warten nicht auf den Zielumfang.${raceBlock}${makroBlock}`;

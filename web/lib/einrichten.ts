@@ -238,7 +238,7 @@ export function levelSatz(level: Level, e: LevelEingaben): string {
     if (e.einheitenProWoche != null && e.einheitenProWoche < 2) gruende.push("du kommst auf unter zwei Einheiten pro Woche");
     if (e.longestKm != null && e.longestKm < 5) gruende.push("längere Strecken als 5 km sind noch neu für dich");
     const weil = gruende.length > 0 ? `, weil ${gruende.join(" und ")}` : "";
-    return `Wir führen dich als Einsteiger${weil}. Das heisst: lineare Steigerung statt Blockzyklen, und Steuerung nach Gefühl statt nach Pace.`;
+    return `Wir führen dich als Einsteiger${weil}. Das heisst: eine gleichmässige Steigerung mit lockeren Einheiten und ab und zu einem Tempo, und Steuerung nach Gefühl statt nach Pace.`;
   }
   if (e.jahre != null && e.jahre >= 1 && (e.pauseWochen ?? 0) >= FUNDAMENT_PAUSE_WOCHEN) {
     return `Wir führen dich als Amateur — ${e.jahre >= 10 ? "über 10" : e.jahre} Jahre Training zählen. Nach der Pause beginnst du mit einer Fundamentphase: zwei Wochen locker, dann eine Schwelleneinheit pro Woche und ein ruhiger Aufbau, bis du wieder sicher im Training stehst. Danach gilt das normale Training.`;
@@ -248,7 +248,7 @@ export function levelSatz(level: Level, e: LevelEingaben): string {
   if (e.longestKm != null && e.longestKm >= 5) belege.push(`${e.longestKm} km schaffst du sicher`);
   if (e.einheitenProWoche != null && e.einheitenProWoche >= 2) belege.push(`rund ${e.einheitenProWoche} Einheiten pro Woche`);
   return belege.length > 0
-    ? `Wir führen dich als Amateur — ${belege.join(", ")}. Damit bekommst du Blockzyklen und Steuerung nach Puls und Pace statt nur nach Gefühl.`
+    ? `Wir führen dich als Amateur — ${belege.join(", ")}. Damit bekommst du gezielte harte Einheiten und Steuerung nach Puls und Pace statt nur nach Gefühl.`
     : "Wir führen dich als Amateur. Das ist die Vorgabe, solange nichts für Einsteiger spricht.";
 }
 

@@ -104,7 +104,7 @@ export function reizFenster(
   opts: { hartTageMax?: number; sport: Sport | string | null | undefined },
 ): { min: number; max: number } {
   // Im Typ Pflicht; zur Laufzeit nachsichtig (Aufrufer ohne TypeScript, alte Tests).
-  const iv = intensitaetsverteilung(wochenstunden, level, opts?.sport);
+  const iv = intensitaetsverteilung(wochenstunden, level, opts?.sport, { hartTageMax: opts?.hartTageMax });
   if (iv.gilt && mitAusdauerkern(opts?.sport)) return katalogFenster(wochenstunden, iv.reize, zyklusBudget, opts?.hartTageMax);
   // Greift R-51 nicht (Einsteiger, kein hinterlegtes Volumen), gibt es keine
   // belastbare Untergrenze — dann bleibt es beim Zyklus-Budget allein.
@@ -122,6 +122,8 @@ export function intensitaetsverteilung(
   wochenstunden: number | null | undefined,
   level: Level,
   sport: Sport | string | null | undefined,
+  /** Masters (R-83): hoechstens so viele harte Tage — die Zahl und der Text des Katalogs richten sich danach. */
+  opts: { hartTageMax?: number } = {},
 ): Intensitaetsverteilung {
   // R-03: fuer Einsteiger gilt R-51 ausdruecklich NICHT ("kein Block-Zyklus,
   // keine Intensitaets-Feinsteuerung dieser Art fuer Einsteiger"). Sie brauchen
@@ -138,7 +140,7 @@ export function intensitaetsverteilung(
   }
 
   // Sportarten mit Ausdauerkern: der Reiz-Mindestkatalog nach Wochenstunden (siehe unten).
-  if (mitAusdauerkern(sport)) return katalogVerteilung(wochenstunden);
+  if (mitAusdauerkern(sport)) return katalogVerteilung(wochenstunden, opts?.hartTageMax);
 
   // Kein oder offenes Wochenziel (0 heisst "der Coach bestimmt", null heisst
   // "nie gefragt"). Dann gibt es keine Volumenbasis — und eine erfundene waere
@@ -200,7 +202,10 @@ export type KatalogZeile = { min: number; max: number; zusammensetzung: string }
 
 /** Die Zeilen von oben nach unten: ueber 10 h, ab 6 h, darunter (die Grenzen stehen in katalogZeile). */
 export const MINDESTKATALOG: readonly KatalogZeile[] = [
-  { min: 3, max: 3, zusammensetzung: "2x Schwelle und 1x VO2max oder wettkampfspezifisch" },
+  // "3 (+1)": der vierte ist ein Double-Threshold-Tag (zwei Schwelleneinheiten am selben Tag),
+  // der im Wochenvertrag als zwei Zeilen zaehlt — nur mit mindestens drei Jahren Trainingsalter
+  // und sicherer Steuerung (Fynns Delta, B.2).
+  { min: 3, max: 4, zusammensetzung: "2x Schwelle und 1x VO2max oder wettkampfspezifisch; ein Double-Threshold-Tag (zwei Schwelleneinheiten am selben Tag) nur mit mindestens drei Jahren Trainingsalter und sicherer Steuerung (Laktat oder bewaehrte Zonen)" },
   { min: 2, max: 3, zusammensetzung: "1-2x Schwelle (Formate wechseln) und 1x VO2max oder wettkampfspezifisch" },
   { min: 2, max: 2, zusammensetzung: "1x Schwelle und 1x VO2max oder wettkampfspezifisch, im Wechsel ueber zwei Wochen" },
 ];
@@ -213,13 +218,22 @@ export function katalogZeile(wochenstunden: number | null | undefined): KatalogZ
   return MINDESTKATALOG[2];
 }
 
-function katalogVerteilung(wochenstunden: number | null | undefined): Intensitaetsverteilung {
+function katalogVerteilung(wochenstunden: number | null | undefined, hartTageMax?: number): Intensitaetsverteilung {
   const zeile = katalogZeile(wochenstunden);
   const h = typeof wochenstunden === "number" && wochenstunden > 0 ? wochenstunden : null;
   const stufe = STUFEN.find((s) => (h ?? 0) >= s.abStunden) ?? STUFEN[STUFEN.length - 1];
-  const spanne = zeile.min === zeile.max ? `${zeile.min}` : `${zeile.min}-${zeile.max}`;
+  // Masters: hoechstens zwei harte Tage (Fynns Delta B.2, "Modifikatoren"). Vorher stand hier fuer
+  // einen 52-Jaehrigen mit 12 h "3 Qualitaetsreize … UNTERGRENZE", in der Masters-Zeile darunter
+  // "hoechstens 2" (Pruefer-Befund 16.11.2026).
+  const max = hartTageMax != null ? Math.min(zeile.max, hartTageMax) : zeile.max;
+  const min = Math.min(zeile.min, max);
+  const spanne = min === max ? `${min}` : `${min}-${max}`;
+  const gedeckelt =
+    hartTageMax != null && zeile.max > hartTageMax
+      ? ` Ab 45 hoechstens ${hartTageMax} harte Tage: ein weiterer Reiz hoechstens als kurzer Sub-Schwellen-Block (90-95 % LT2, hoechstens 20 Min Arbeitszeit) in einer lockeren Einheit, als lockere Einheit eingetragen — er zaehlt nicht als harter Tag.`
+      : "";
   return {
-    reize: zeile.min,
+    reize: min,
     verhaeltnis: stufe.verhaeltnis,
     begruendung:
       `${h != null ? `Bei ${h} h/Woche` : "Ohne hinterlegte Wochenstunden (kleinste Zeile)"}: ${spanne} Qualitaetsreize je Woche, jede Woche, ` +
@@ -228,6 +242,7 @@ function katalogVerteilung(wochenstunden: number | null | undefined): Intensitae
       `Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. ` +
       `Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl "ergebe" ${stufe.verhaeltnis} oder entspreche den Studien (sie stammen aus 15-25 h/Woche). ` +
       `Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block "## Reiz-Bilanz".` +
+      gedeckelt +
       // Jede Zeile verlangt mindestens zwei — die Untergrenze ist also auch ohne Stunden richtig,
       // die Obergrenze und die Zusammensetzung nicht.
       `${h == null ? " Frag nach den verfuegbaren Wochenstunden, dann steht hier die passende Zeile." : ""}`,
@@ -237,7 +252,7 @@ function katalogVerteilung(wochenstunden: number | null | undefined): Intensitae
 
 /**
  * Das Fenster einer Woche fuer eine Sportart mit Ausdauerkern: unten die Zeile des Katalogs,
- * oben ihre Spanne — in der Blockwoche des Rads das Zyklus-Budget (3). Masters behalten hoechstens
+ * oben ihre Spanne (eine Blockwoche gibt es fuer diese Sportarten nicht). Masters behalten hoechstens
  * zwei harte Tage (ausser in der Blockwoche, die ihre eigene Masters-Regel hat): ein dritter
  * Reiz waere dort nur eine kurze Sub-Schwelle, die nicht als harter Tag zaehlt.
  */

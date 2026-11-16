@@ -25,7 +25,7 @@ Wie viel harte Arbeit in eine Woche gehört, hängt von deinen Wochenstunden ab,
 | 6 bis 10 | zwei bis drei | ein- bis zweimal an der Schwelle, einmal darüber oder im Wettkampftempo |
 | über 10 | drei | zweimal an der Schwelle, einmal darüber oder im Wettkampftempo |
 
-Den grössten Teil der Woche machen die ruhigen Einheiten aus, eine davon lang, in Zone 1 und 2. Zwischen zwei harten Tagen liegen mindestens 48 Stunden, ab 45 Jahren 72, und dann sind es höchstens zwei pro Woche. Einsteigerinnen und Einsteiger trainieren zuerst ruhig nach Puls und Gefühl, mit Blick auf die Technik und einer leichten Temposteigerung.
+Den grössten Teil der Woche machen die ruhigen Einheiten aus, eine davon lang, in Zone 1 und 2. Zwischen zwei harten Tagen liegen mindestens 48 Stunden, ab 45 Jahren 72, und dann sind es höchstens zwei pro Woche. Nur im Trainingslager stehen harte Tage dichter. Einsteigerinnen und Einsteiger trainieren zuerst ruhig nach Puls und Gefühl, mit Blick auf die Technik und einer leichten Temposteigerung.
 
 ## Woran du gesteuert wirst
 

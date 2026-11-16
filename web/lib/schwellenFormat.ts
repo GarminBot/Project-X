@@ -128,7 +128,7 @@ export function schwellenFormatText(lage: FormatLage): string {
     `## Schwellen-Format dieser Woche (R-52)\n` +
     `${f.name}: ${f.struktur}, ${f.band}, Pause ${f.pause}.\n` +
     `Zweck: ${f.zweck}\n` +
-    `Nimm GENAU diese Form fuer die Schwelleneinheit — nicht das Schema der Vorwoche mit hoeheren Zielwerten. ` +
+    `Nimm GENAU diese Form fuer die (erste) Schwelleneinheit der Woche — nicht das Schema der Vorwoche mit hoeheren Zielwerten; eine zweite Schwelleneinheit in derselben Woche nimmt ein anderes Format. ` +
     `Das Format rotiert bewusst von Woche zu Woche (naechste Woche: ${lage.naechstes}), damit sich der Reiz nicht abnutzt. ` +
     // Seit R-84 (4.2) haben lockere und VO2max-Einheiten eine eigene
     // Rotation. Hier stand "lockere Einheiten bleiben unberuehrt" — das

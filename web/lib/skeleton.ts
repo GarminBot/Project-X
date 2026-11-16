@@ -965,7 +965,7 @@ function paarAm(s: TrainingSkeleton, tag: Wochentag, datum: string, level: Level
 
 /** Wie eine Rolle im Auftrag heisst — fuer das Modell, nicht fuer den Athleten. */
 const ROLLE_AUFTRAG: Record<SkelettRolle, string> = {
-  schluessel: "die harte Einheit (Zykluswoche bestimmt HIT oder Schwelle)",
+  schluessel: "ein Qualitaetsreiz der Woche (Schwelle, VO2max oder Wettkampftempo; in einer Blockwoche HIT)",
   grundlage: "locker",
   athletik: "Kraft/Athletik",
   ruhe: "frei",

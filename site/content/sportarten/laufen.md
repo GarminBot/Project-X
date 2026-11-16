@@ -31,7 +31,7 @@ Wie viel harte Arbeit in eine Woche gehört, hängt von deinen Wochenstunden ab,
 | 6 bis 10 | zwei bis drei | ein- bis zweimal an der Schwelle, einmal darüber oder im Wettkampftempo |
 | über 10 | drei | zweimal an der Schwelle, einmal darüber oder im Wettkampftempo |
 
-Dazu kommen jede Woche ein paar Steigerungen am Ende eines ruhigen Laufs, ab sechs Stunden alle zwei Wochen ein langer Lauf mit zügigeren Abschnitten in der zweiten Hälfte. Zwischen zwei harten Tagen liegen mindestens 48 Stunden, ab 45 Jahren 72, und dann sind es höchstens zwei pro Woche. In regelmässigen Abständen folgen eine Erholungswoche mit weniger Umfang und ein Test, an dem sich deine Zonen neu ausrichten.
+Dazu kommen jede Woche ein paar Steigerungen am Ende eines ruhigen Laufs, ab sechs Stunden alle zwei Wochen ein langer Lauf mit zügigeren Abschnitten in der zweiten Hälfte. Zwischen zwei harten Tagen liegen mindestens 48 Stunden, ab 45 Jahren 72, und dann sind es höchstens zwei pro Woche. Nur im Trainingslager stehen harte Tage dichter. In regelmässigen Abständen folgen eine Erholungswoche mit weniger Umfang und ein Test, an dem sich deine Zonen neu ausrichten.
 
 Einsteigerinnen und Einsteiger steigern zuerst gleichmässig: ruhige Läufe nach Puls und Gefühl und eine sanfte Temposteigerung, noch kein Training an der Schwelle. Wie der Einstieg aussieht, steht im Artikel [Joggen für Anfänger](/wissen/joggen-fuer-anfaenger).
 

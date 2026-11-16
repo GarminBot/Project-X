@@ -72,7 +72,7 @@ Eine Woche im Aufbau hat vier Bausteine.
 
 **Der lange Lauf.** Er bleibt ruhig. Du baust Dauer auf, nicht Tempo, und du übst dabei das Essen unterwegs. In den letzten Wochen vor dem Rennen lohnt sich ein Blick auf deinen Puls: Bleibt er in der zweiten Hälfte bei gleichem Tempo ungefähr dort, wo er in der ersten war, trägt deine Grundlage. Driftet er deutlich nach oben, waren es die Hitze, zu wenig Trinken oder die Ermüdung.
 
-**Zwei harte Einheiten pro Woche.** Wer etabliert trainiert, setzt jede Woche zwei verschiedene harte Reize: einen an der Schwelle, zum Beispiel 2 bis 3 × 12 bis 15 Minuten knapp unter der zweiten Schwelle oder 5 × 6 Minuten an der Schwelle, und einen darüber oder im Marathontempo, zum Beispiel 2 × 20 Minuten in der Zielpace. Ab sechs Stunden pro Woche darf ein dritter dazukommen. Zwischen zwei harten Tagen liegen 48 bis 72 Stunden.
+**Zwei harte Einheiten pro Woche.** Wer etabliert trainiert, setzt jede Woche zwei verschiedene harte Reize: einen an der Schwelle, zum Beispiel 2 bis 3 × 12 bis 15 Minuten knapp unter der zweiten Schwelle oder 5 × 6 Minuten an der Schwelle, und einen darüber, zum Beispiel 5 × 3 Minuten deutlich über der Schwelle. Das Marathontempo übst du in Blöcken im langen Lauf. Ab sechs Stunden pro Woche darf ein dritter harter Reiz dazukommen, ab 45 bleibt es bei zwei. Zwischen zwei harten Tagen liegen 48 bis 72 Stunden.
 
 **Kraft.** Zweimal pro Woche im Aufbau, rund um den Wettkampf noch einmal pro Woche, um das Erreichte zu halten. Ganz weglassen solltest du sie nicht.
 
@@ -84,7 +84,7 @@ Ein Beispiel für eine Aufbauwoche mit vier Lauftagen, kein fertiger Plan:
 | Dienstag | Harte Einheit, zum Beispiel 2 bis 3 × 12 bis 15 Minuten knapp unter der zweiten Schwelle |
 | Mittwoch | Ruhiger Lauf, kurz; abends Kraft |
 | Donnerstag | Ruhetag |
-| Freitag | Zweite harte Einheit, zum Beispiel 2 × 20 Minuten in der Zielpace, mit Ein- und Auslaufen |
+| Freitag | Zweite harte Einheit, zum Beispiel 5 × 3 Minuten deutlich über der Schwelle, mit Ein- und Auslaufen |
 | Samstag | Kraft, leicht, oder Ruhetag |
 | Sonntag | Langer Lauf, ruhig, mit Verpflegung wie im Rennen |
 

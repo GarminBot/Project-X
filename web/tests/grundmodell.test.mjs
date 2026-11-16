@@ -85,3 +85,128 @@ test("feste Texte an Athleten versprechen keine Blockwoche", () => {
     assert.doesNotMatch(ohneKommentare, /Blockwoche/, datei);
   }
 });
+
+// ── Befunde des Pruefers vom 16.11.2026 ──────────────────────────────────────
+
+const hartTag = (t) => t.sessionTyp === "hit" || t.sessionTyp === "schwelle";
+const tageAuseinander = (a, b) => Math.abs(Date.parse(`${a}T12:00:00Z`) - Date.parse(`${b}T12:00:00Z`)) / 86_400_000;
+
+test("Standardplan mit Skelett: harte Tage nie direkt nacheinander, auch nicht neben einem Match — und der VO2max-Reiz bleibt einer", async () => {
+  const { generateWeekPlan } = await import("../lib/planner.ts");
+  const { normalisiereSkelett } = await import("../lib/skeleton.ts");
+  const sk = (eintraege) => normalisiereSkelett({ eintraege, gesetztAm: "2026-11-01T00:00:00.000Z", quelle: "chat" });
+  const faelle = [
+    [{ tag: "Mi", rolle: "fix", sport: "fussball", hinweis: "Matchli", freiwillig: true }, { tag: "So", rolle: "grundlage", hinweis: "Longrun" }],
+    [{ tag: "So", rolle: "grundlage" }],
+    [{ tag: "Do", rolle: "schluessel" }],
+    [{ tag: "Sa", rolle: "fix", sport: "fussball", hinweis: "Match" }],
+    [{ tag: "Di", rolle: "fix", sport: "fussball", hinweis: "Match" }, { tag: "Do", rolle: "fix", sport: "fussball", hinweis: "Training" }],
+  ];
+  let mitMatch = 0;
+  for (const eintraege of faelle) {
+    for (const sport of ["laufsport", "radsport"]) {
+      for (const start of ["2026-11-16", "2026-11-19", "2026-11-22"]) {
+        const p = generateWeekPlan(sport, "amateur", 2, start, sk(eintraege), false);
+        const harte = [...new Set(p.filter(hartTag).map((t) => t.date))];
+        const match = p.filter((t) => t.sessionTyp === "fix" && /Match/.test(`${t.title} ${t.detail}`)).map((t) => t.date);
+        if (match.length > 0) mitMatch++;
+        const alle = [...new Set([...harte, ...match])].sort();
+        const dicht = alle.some((d, i) => i > 0 && tageAuseinander(d, alle[i - 1]) < 2);
+        assert.equal(dicht, false, `${sport} ab ${start}, ${eintraege.map((e) => e.tag + " " + e.rolle).join(", ")}: ${p.map((t) => `${t.day}:${t.sessionTyp}`).join(" ")}`);
+      }
+    }
+  }
+  assert.ok(mitMatch >= 12, `das Match steht im Plan (${mitMatch})`);
+  const p = generateWeekPlan("laufsport", "amateur", 2, "2026-11-16", sk([{ tag: "So", rolle: "grundlage" }]), false);
+  assert.ok(p.some((t) => t.title === "VO2max oder Wettkampftempo" && t.sessionTyp === "hit"), p.map((t) => t.title).join(" | "));
+  assert.ok(p.some((t) => t.title === "Schwelleneinheit" && t.sessionTyp === "schwelle"), p.map((t) => t.title).join(" | "));
+});
+
+test("Standardplan ueber die Wochengrenze: ein harter Tag direkt nach einem harten wird locker", async () => {
+  const { standardplanMitAbstand } = await import("../lib/planner.ts");
+  const z = (date, sessionTyp, title = sessionTyp) => ({ date, day: "", title, detail: "", sessionTyp, startTime: null, status: "geplant" });
+  const tage = [z("2026-11-22", "schwelle"), z("2026-11-23", "hit", "VO2max oder Wettkampftempo"), z("2026-11-25", "schwelle")];
+  const r = standardplanMitAbstand(tage, "laufsport");
+  assert.deepEqual(r.map((t) => t.sessionTyp), ["schwelle", "z1z2", "schwelle"]);
+  assert.match(r[1].detail, /zwischen zwei harten Tagen liegen mindestens 48 Stunden/);
+  assert.doesNotMatch(r[1].detail, /ß/);
+  assert.equal(standardplanMitAbstand([z("2026-11-23", "hit")], "laufsport", ["2026-11-22"])[0].sessionTyp, "z1z2", "auch nach einer gespeicherten Zeile");
+  assert.equal(standardplanMitAbstand([z("2026-11-24", "hit")], "laufsport", ["2026-11-22"])[0].sessionTyp, "hit", "48 h reichen");
+  for (const sport of ["mx", "hyrox", "fussball"]) {
+    assert.deepEqual(standardplanMitAbstand(tage, sport).map((t) => t.sessionTyp), ["schwelle", "hit", "schwelle"], sport);
+  }
+  const plan = lies("../lib/plan.ts");
+  assert.match(plan, /const start = shiftDateStr\(wochenMontag\(today\), versatz\);/, "die Saat legt Kalenderwochen ab Montag");
+  assert.match(
+    plan,
+    /const zuSaeen = standardplanMitAbstand\(\s*wochen\.filter\(\(t\) => t\.date >= today && t\.date <= zielEnde && !belegt\.has\(t\.date\)\),\s*profile\.sport,\s*vorherHart,\s*\)/,
+  );
+});
+
+test("Neuaufbau: die Untergrenze nach Wochenstunden zaehlt im Zweitversuch, nur mit Platz und ohne Abmachung", async () => {
+  const { katalogLuecke } = await import("../lib/wochenvertrag.ts");
+  const q = (mehr = {}) => ({ min: 2, max: 3, ist: 1, tage: [], ausgenommen: null, minBeurteilbar: true, vereinbart: false, platz: ["2026-11-20"], ...mehr });
+  const bilanz = (mehr) => ({ montag: "2026-11-16", sonntag: "2026-11-22", qualitaet: q(mehr) });
+  assert.match(katalogLuecke(bilanz()), /1 harte Einheit \(Schwelle oder HIT\) geplant — die Untergrenze nach Wochenstunden ist 2\./);
+  assert.match(katalogLuecke(bilanz({ ist: 0 })), /keine harte Einheit \(Schwelle oder HIT\) geplant/);
+  assert.equal(katalogLuecke(bilanz({ ist: 2 })), null);
+  assert.equal(katalogLuecke(bilanz({ platz: [] })), null, "ohne Platz mit Abstand verfaellt der Reiz");
+  assert.equal(katalogLuecke(bilanz({ vereinbart: true })), null, "eine Abmachung meldet qualitaetBefund");
+  assert.equal(katalogLuecke(bilanz({ ausgenommen: "Entlastungswoche (Zyklus)" })), null);
+  assert.equal(katalogLuecke(bilanz({ minBeurteilbar: false })), null, "eine halbe Woche wird nicht beurteilt");
+  assert.equal(katalogLuecke({ montag: "2026-11-16", sonntag: "2026-11-22", qualitaet: null }), null);
+  assert.match(
+    lies("../lib/plan.ts"),
+    /qualitaetBefund\(b\)\?\.text \?\? \(mitAusdauerkern\(kontext\.sport\) && !kontext\.fundament \? katalogLuecke\(b\) : null\)/,
+    "nur mit Ausdauerkern und nicht in der Fundamentphase",
+  );
+});
+
+test("Framework-Block: Fundamentphase und Masters ueber 10 h nennen keine Zahl, die anderswo nicht gilt", async () => {
+  const { buildFrameworkContext } = await import("../lib/framework.ts");
+  const { mastersRahmen } = await import("../lib/masters.ts");
+  const fundament = (schwelleJeWoche) =>
+    buildFrameworkContext("laufsport", "amateur", null, [], "2026-11-16", { zyklus: null, lager: null, fundament: { schwelleJeWoche } }, 8);
+  const wieder = fundament(1);
+  assert.match(wieder, /Intensitaet: Fundamentphase — genau 1 Schwelleneinheit je Woche, nichts ueber der Schwelle/);
+  assert.doesNotMatch(wieder, /\d(-\d)? Qualitaetsreize je Woche/);
+  assert.match(wieder, /\| HIT in der Fundamentphase nach ihrem Block \|/);
+  assert.match(fundament(null), /Intensitaet: Fundamentphase der Einsteiger/);
+  const ohne = buildFrameworkContext("laufsport", "amateur", null, [], "2026-11-16", { zyklus: null, lager: null, fundament: null }, 8);
+  assert.match(ohne, /Bei 8 h\/Woche: 2-3 Qualitaetsreize je Woche/);
+
+  const rahmen = mastersRahmen({ alter: 52, sport: "laufsport", level: "amateur", wochenstunden: 12 });
+  assert.ok(rahmen);
+  const m = buildFrameworkContext("laufsport", "amateur", null, [], "2026-11-16", undefined, 12, null, { rahmen });
+  assert.match(m, /Bei 12 h\/Woche: 2 Qualitaetsreize je Woche/);
+  assert.match(m, /Ab 45 hoechstens 2 harte Tage: ein weiterer Reiz hoechstens als kurzer Sub-Schwellen-Block/);
+  assert.doesNotMatch(m, /3-4 Qualitaetsreize|: 3 Qualitaetsreize/);
+  const unter10 = buildFrameworkContext("laufsport", "amateur", null, [], "2026-11-16", undefined, 8, null, {
+    rahmen: mastersRahmen({ alter: 52, sport: "laufsport", level: "amateur", wochenstunden: 8 }),
+  });
+  assert.match(unter10, /Bei 8 h\/Woche: 2 Qualitaetsreize je Woche/);
+  const elite = buildFrameworkContext("laufsport", "elite", null, [], "2026-11-16", undefined, 12, null);
+  assert.match(elite, /Bei 12 h\/Woche: 3-4 Qualitaetsreize je Woche/);
+  assert.match(elite, /Double-Threshold-Tag \(zwei Schwelleneinheiten am selben Tag\) nur mit mindestens drei Jahren Trainingsalter/);
+  assert.doesNotMatch(elite, /Ab 45 hoechstens/);
+
+  const coach = lies("../lib/coach.ts");
+  assert.match(coach, /fundament: fundament\.steuerung\.laeuft \? \{ schwelleJeWoche: fundament\.steuerung\.schwelleJeWoche \} : null,/);
+  // Mehrsport: in der Fundamentphase das Level des Zyklus, in der Entlastungswoche eine harte Einheit.
+  assert.match(coach, /const entlastung = !serieAktiv && zyklusLage\(profile\.memberSince, today, zyklusLevel\)\.testwoche;/);
+  assert.match(coach, /mehrsportRegeln\(\{\s*sport: profile\.sport,\s*level: zyklusLevel,/);
+});
+
+test("Planung und Nachschlagen: das Dokument nennt noch den alten Zyklus — der Stand von heute geht vor", async () => {
+  assert.match(lies("../lib/phasePlan.ts"), /<\/trainingswissenschaft>\s+Wo das Dokument und die Regeln hier voneinander abweichen, gelten die Regeln hier/);
+  const { executeFrameworkTool, ZYKLUS_STAND } = await import("../lib/frameworkTool.ts");
+  for (const abschnitt of [1, 4]) {
+    const text = await executeFrameworkTool("probe", { abschnitt });
+    assert.ok(text.includes(ZYKLUS_STAND), `Abschnitt ${abschnitt}`);
+    assert.ok(text.indexOf(ZYKLUS_STAND) < 400, `Abschnitt ${abschnitt}: der Stand steht vor dem Wortlaut`);
+  }
+  assert.ok(!(await executeFrameworkTool("probe", { abschnitt: 5 })).includes(ZYKLUS_STAND), "Abschnitt 5 betrifft es nicht");
+  assert.ok(!(await executeFrameworkTool("probe", { abschnitt: 1, dokument: "athletinnen" })).includes(ZYKLUS_STAND), "das Begleitdokument nicht");
+  // Die Einrichtung verspricht keine Blockzyklen mehr.
+  for (const datei of ["../lib/einrichten.ts", "../lib/levelRule.ts"]) assert.doesNotMatch(lies(datei), /Blockzykl/, datei);
+});

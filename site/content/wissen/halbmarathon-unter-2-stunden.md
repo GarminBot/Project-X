@@ -46,7 +46,7 @@ Eine Woche im Aufbau hat vier Bausteine.
 
 **Ruhiges Laufen als Fundament.** Der grösste Teil der Woche liegt unter der ersten Schwelle. Du kannst dich dabei unterhalten, und die Zeit auf der Uhr ist Nebensache. Die Grauzone zwischen den Schwellen hältst du kurz: Ein lockerer Lauf, der unterwegs zum mittelschnellen Lauf wird, macht müde, ohne einen echten Reiz zu setzen.
 
-**Zwei harte Einheiten.** Wer etabliert trainiert, setzt jede Woche zwei verschiedene harte Reize: einen an der zweiten Schwelle und einen darüber oder im Renntempo. Ab sechs Stunden pro Woche darf ein dritter dazukommen. Eine harte Einheit zählt erst, wenn genug Arbeitszeit im Zielbereich zusammenkommt: an der Schwelle rund 15 bis 25 Minuten, bei Intervallen nahe der maximalen Sauerstoffaufnahme rund 12 bis 15 Minuten, Pausen nicht mitgezählt. Zwischen zwei harten Tagen liegen 48 bis 72 Stunden.
+**Zwei harte Einheiten.** Wer etabliert trainiert, setzt jede Woche zwei verschiedene harte Reize: einen an der zweiten Schwelle und einen darüber oder im Renntempo. Ab sechs Stunden pro Woche darf ein dritter dazukommen, ab 45 bleibt es bei zwei. Eine harte Einheit zählt erst, wenn genug Arbeitszeit im Zielbereich zusammenkommt: an der Schwelle rund 15 bis 25 Minuten, bei Intervallen nahe der maximalen Sauerstoffaufnahme rund 12 bis 15 Minuten, Pausen nicht mitgezählt. Zwischen zwei harten Tagen liegen 48 bis 72 Stunden.
 
 Beispiele, die du von Woche zu Woche abwechselst:
 
@@ -89,7 +89,7 @@ Die zwei harten Einheiten setzen verschiedene Reize: am Dienstag an der Schwelle
 | Samstag | Kraft, leicht |
 | Sonntag | Langer Lauf, ruhig |
 
-Der vierte Lauftag bringt vor allem mehr ruhigen Umfang. Die zwei harten Einheiten bleiben jede Woche; ab sechs Stunden darf eine dritte dazukommen, mit mindestens 48 Stunden Abstand zur nächsten.
+Der vierte Lauftag bringt vor allem mehr ruhigen Umfang. Die zwei harten Einheiten bleiben jede Woche; ab sechs Stunden darf eine dritte dazukommen, mit mindestens 48 Stunden Abstand zur nächsten (ab 45 bleibt es bei zweien, mit 72 Stunden Abstand).
 
 ## Nach Puls oder nach Pace?
 

@@ -49,7 +49,7 @@ Der Grund ist eine einfache Rechnung: Mehr als zehn Prozent pro Woche sollte dei
 **Die harte Einheit.** Wie sie aussieht, hängt von deinem Stand ab:
 
 - Auf dem Weg zur ersten Stunde brauchst du noch keine Intervalle an der Schwelle. Es reicht eine sanfte Temposteigerung pro Woche, zum Beispiel ein ruhiger Lauf, dessen letzte Minuten etwas zügiger werden, dazu ein paar Steigerungsläufe.
-- Für 50 Minuten und schneller gehören jede Woche zwei verschiedene harte Reize dazu: einer an der Schwelle und einer darüber oder im Renntempo. Ab sechs Stunden pro Woche darf ein dritter dazukommen. Zwischen zwei harten Tagen liegen 48 bis 72 Stunden.
+- Für 50 Minuten und schneller gehören jede Woche zwei verschiedene harte Reize dazu: einer an der Schwelle und einer darüber oder im Renntempo. Ab sechs Stunden pro Woche darf ein dritter dazukommen, ab 45 bleibt es bei zwei. Zwischen zwei harten Tagen liegen 48 bis 72 Stunden.
 
 Formate, die du von Woche zu Woche abwechselst:
 

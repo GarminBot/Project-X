@@ -23,6 +23,7 @@ Wer schon ein Fundament hat, trainiert kontinuierlich: Jede Woche gibt es Arbeit
 - **Unter 6 Stunden pro Woche:** zwei, eine an der Schwelle und eine darüber oder im Wettkampftempo.
 - **6 bis 10 Stunden:** zwei bis drei.
 - **Über 10 Stunden:** drei.
+- **Ab 45 Jahren:** höchstens zwei harte Tage pro Woche, mit 72 Stunden Abstand; bei zwei harten Tagen ist einer davon über der Schwelle.
 
 Über mehrere Wochen gibt es trotzdem einen Rhythmus: Der Umfang steigt in Wellen, und in regelmässigen Abständen folgen eine Erholungswoche und ein Test. Harte Arbeit nimmt dir dieser Rhythmus aber nicht weg.
 
@@ -86,7 +87,7 @@ Steht fest, dass du wieder trainieren darfst, gilt dasselbe Prinzip wie beim Ein
 - Starte bei 50 bis 70 Prozent des Umfangs, den du vor der Pause gelaufen bist.
 - Steigere von dort um höchstens zehn Prozent pro Woche, bis du wieder auf dem alten Niveau bist.
 - Harte Einheiten kommen erst nach ein bis zwei Wochen dazu. Zuerst wird der Umfang stabil, dann das Tempo.
-- Solange du wieder aufbaust, richtet sich die Woche nach diesem Aufbau, nicht nach der Zahl harter Reize von oben.
+- Die Zahl harter Reize von oben gilt erst wieder, wenn die harten Einheiten zurück sind.
 
 Nach einer Verletzung gilt diese Reihenfolge nur so weit, wie deine Fachperson sie freigibt. Nach einer Pause von mehreren Monaten reicht die Rechnung mit Prozenten nicht mehr, dann baust du ein neues Fundament auf. Wie das geht, steht im Artikel [Laufen nach langer Pause](/wissen/laufen-nach-pause-wiedereinstieg).
 

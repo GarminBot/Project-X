@@ -3,7 +3,7 @@ titel: "Triathlon-Trainingsplan für Berufstätige: Sprint bis 70.3"
 beschreibung: "Triathlon-Trainingsplan für Berufstätige: wie du Schwimmen, Rad, Laufen und Kraft in eine volle Woche bringst, von der Sprintdistanz bis zur Mitteldistanz."
 suchbegriff: "Triathlon Trainingsplan Berufstätige"
 datum: "2026-11-12"
-geaendert: "2026-11-13"
+geaendert: "2026-11-16"
 bild: "sport-triathlon"
 appBild: "einrichten-zeit"
 ---
@@ -30,7 +30,7 @@ Ein häufiger Fehler im Triathlon: Jede Disziplin bekommt ihre eigene harte Einh
 | Level | Der ruhige Teil | Der harte Teil |
 |---|---|---|
 | Einsteiger | getrennte Grundlage in jeder Disziplin | eine leichte Koppeleinheit |
-| Amateur | Grundlage in jeder Disziplin, dazu eine Koppeleinheit | drei Schwelleneinheiten pro Woche, über die Disziplinen verteilt und nie zwei am selben Tag |
+| Amateur | Grundlage in jeder Disziplin, dazu eine Koppeleinheit | zwei bis drei harte Einheiten pro Woche, je nach Wochenstunden: an der Schwelle, darüber oder im Wettkampftempo, über die Disziplinen verteilt und nie zwei am selben Tag |
 
 Eine Koppeleinheit ist Rad und Laufen direkt hintereinander, so wie im Rennen. Zwischen zwei harten Tagen liegen 48 bis 72 Stunden. Alles dazwischen ist ruhig. Was ruhig heisst, steht im Artikel [Zone-2-Training](/wissen/zone-2-training).
 
@@ -59,10 +59,10 @@ Ein Beispiel für eine Aufbauwoche auf Amateur-Level, kein fertiger Plan. Die Da
 | Mittwoch | Schwimmen, Technik und locker | 0:45 |
 | Donnerstag | Schwimmen mit Serien an der Schwelle; abends Kraft | 1:00 und 0:40 |
 | Freitag | Ruhetag | |
-| Samstag | Lange Ausfahrt mit Abschnitten an der Schwelle, danach ein kurzer Koppellauf | 2:45 |
+| Samstag | Lange Ausfahrt mit Abschnitten im Wettkampftempo, danach ein kurzer Koppellauf | 2:45 |
 | Sonntag | Langer, ruhiger Lauf | 1:15 |
 
-Die drei harten Einheiten liegen am Dienstag, Donnerstag und Samstag, je eine pro Disziplin und mit einem Tag dazwischen. Die Kraft folgt jeweils am Abend eines harten Tages, nie am Vortag. Fährst du mit dem Velo zur Arbeit, kommt das als ruhige Zeit dazu.
+Die drei harten Einheiten liegen am Dienstag, Donnerstag und Samstag, je eine pro Disziplin und mit einem Tag dazwischen: zweimal an der Schwelle, einmal im Wettkampftempo. Ab 45 bleibt es bei zwei harten Tagen pro Woche. Die Kraft folgt jeweils am Abend eines harten Tages, nie am Vortag. Fährst du mit dem Velo zur Arbeit, kommt das als ruhige Zeit dazu.
 
 ## Für die Mitteldistanz: was dazukommt
 

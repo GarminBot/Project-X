@@ -23,7 +23,7 @@ import { routeFuerAthlet } from "./llm/modellWahl";
 import { darfProaktiv, leseBudget } from "./budget";
 import { generatePlanFromKnowledge, type PhasePlanResult } from "./phasePlan";
 import { startePlanBatch } from "./planBatch";
-import { generateWeekPlan, type PlanDay } from "./planner";
+import { generateWeekPlan, standardplanMitAbstand, type PlanDay } from "./planner";
 import { uhrHinweis } from "./uhr/strukturPruefung";
 import { baueAufbau } from "./uhr/aufbau";
 import { uhrTestOhneZiel } from "./uhr/testZiel";
@@ -63,7 +63,8 @@ import { nenntEntlastung, umfangAuftrag, umfangsVerstoesse } from "./wochenumfan
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
 import { TEST_AUFTRAG, testsMitZielwert } from "./testOhneZiel";
-import { kraftBefund, qualitaetBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
+import { katalogLuecke, kraftBefund, qualitaetBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
+import { mitAusdauerkern } from "./grundmodell";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
 import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
@@ -395,11 +396,17 @@ export function wochenLueckenImVorschlag(
   )
     .filter((b) => b.sonntag >= heute && b.vollstaendig)
     // Die fehlende Kraft (im Text der Phase: in der Wettkampfphase die Erhaltungsdosis),
-    // eine unterschrittene VEREINBARTE Qualitaetszahl und ein vereinbarter VO2max-
-    // Entwicklungsblock ohne sein Format (R-83) — der Standardwert bleibt ein Hinweis
-    // auf /plan und loest keinen bezahlten Zweitversuch aus.
+    // eine unterschrittene VEREINBARTE Qualitaetszahl, ein vereinbarter VO2max-
+    // Entwicklungsblock ohne sein Format (R-83) und seit dem 16.11.2026 die Untergrenze nach
+    // Wochenstunden bei Sportarten mit Ausdauerkern (katalogLuecke, nicht in der
+    // Fundamentphase). Auf /plan bleibt diese ein Hinweis.
     // Eine vereinbarte Sportart ("Rad 1x pro Woche") ist eine Abmachung wie die Qualitaetszahl.
-    .flatMap((b) => [kraftBefund(b, { erhalt: kontext.kraftphase === "erhalt" })?.text, qualitaetBefund(b)?.text, vo2maxBefund(b)?.text, ...sportBefunde(b).map((s) => s.text)])
+    .flatMap((b) => [
+      kraftBefund(b, { erhalt: kontext.kraftphase === "erhalt" })?.text,
+      qualitaetBefund(b)?.text ?? (mitAusdauerkern(kontext.sport) && !kontext.fundament ? katalogLuecke(b) : null),
+      vo2maxBefund(b)?.text,
+      ...sportBefunde(b).map((s) => s.text),
+    ])
     .filter((t): t is string => typeof t === "string");
 }
 
@@ -740,13 +747,14 @@ async function saeeStandardplan(
   // nichts.
   if (!(await beanspruchePlanNeuplanung(userId))) return false;
   try {
-    // Ganze Wochen ab heute, jede mit ihrer eigenen Zyklus-Lage — genau wie der
-    // fruehere Rueckfall es tat (getActivePlan fuer Woche 1, getExtendedPlan fuer 2).
-    // Drei statt zwei: das Saat-Ende liegt bis zu 14 Tage nach heute (Sonntag nach
-    // der Wochenplanung), gefiltert wird unten auf zielEnde.
+    // Ganze Kalenderwochen ab dem Montag dieser Woche, jede mit ihrer eigenen Zyklus-Lage.
+    // Bis zum 16.11.2026 begannen die Fenster am heutigen Tag: eine Entlastungswoche des Zyklus
+    // (Montag bis Sonntag) bekam so die Reize der Woche davor (Pruefer-Befund). Drei Wochen,
+    // weil das Saat-Ende bis zum Sonntag der Vorschau-Woche reicht; gefiltert wird unten auf
+    // heute bis zielEnde.
     const wochen: PlanDay[] = [];
     for (const versatz of [0, 7, 14]) {
-      const start = shiftDateStr(today, versatz);
+      const start = shiftDateStr(wochenMontag(today), versatz);
       // In der Fundamentphase der Plan der Einsteiger (kein Blockzyklus, kein HIT).
       const level = zyklusLevelFuer(profile, start);
       wochen.push(
@@ -763,7 +771,14 @@ async function saeeStandardplan(
       );
     }
 
-    const zuSaeen = wochen
+    // Der Abstand harter Tage ueber die Wochengrenze und zu den schon gespeicherten Zeilen
+    // (lib/planner.ts standardplanMitAbstand) — generateWeekPlan rechnet je Woche.
+    const vorherHart = vorhandene.filter((w) => w.sessionTyp === "hit" || w.sessionTyp === "schwelle").map((w) => w.date);
+    const zuSaeen = standardplanMitAbstand(
+      wochen.filter((t) => t.date >= today && t.date <= zielEnde && !belegt.has(t.date)),
+      profile.sport,
+      vorherHart,
+    )
       .filter((t) => t.date >= today && t.date <= zielEnde && !belegt.has(t.date))
       .map((t) => ({
         date: t.date,

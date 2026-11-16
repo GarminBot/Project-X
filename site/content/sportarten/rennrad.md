@@ -25,7 +25,7 @@ Wie viel harte Arbeit in eine Woche gehört, hängt von deinen Wochenstunden ab,
 | 6 bis 10 | zwei bis drei | ein- bis zweimal an der Schwelle, einmal darüber oder als Rennsimulation |
 | über 10 | drei | zweimal an der Schwelle, einmal darüber oder als Rennsimulation |
 
-Den grössten Teil der Woche machen trotzdem die ruhigen Fahrten aus: eine lange Ausfahrt, dazu ruhige Fahrten wie der Arbeitsweg, und ab sechs Stunden alle zwei Wochen eine lange Fahrt mit zügigeren Abschnitten in der zweiten Hälfte. Zwischen zwei harten Tagen liegen mindestens 48 Stunden, ab 45 Jahren 72, und dann sind es höchstens zwei pro Woche. In regelmässigen Abständen folgen eine Erholungswoche mit weniger Umfang und ein Test, an dem sich deine Zonen neu ausrichten.
+Den grössten Teil der Woche machen trotzdem die ruhigen Fahrten aus: eine lange Ausfahrt, dazu ruhige Fahrten wie der Arbeitsweg, und ab sechs Stunden alle zwei Wochen eine lange Fahrt mit zügigeren Abschnitten in der zweiten Hälfte. Zwischen zwei harten Tagen liegen mindestens 48 Stunden, ab 45 Jahren 72, und dann sind es höchstens zwei pro Woche. Nur im Trainingslager stehen harte Tage dichter. In regelmässigen Abständen folgen eine Erholungswoche mit weniger Umfang und ein Test, an dem sich deine Zonen neu ausrichten.
 
 Einsteigerinnen und Einsteiger gewöhnen sich zuerst an Zone 1 und 2, mit einer moderaten Tempoeinheit alle zwei bis drei Wochen.
 
