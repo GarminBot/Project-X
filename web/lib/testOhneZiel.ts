@@ -95,6 +95,16 @@ const FORTSETZUNG = /^nicht\s+(?:an|am|nach|auf|mit|bei|zu|zum|(?:ü|ue)ber)\b/i
 
 export type TestZeile = { title: string; detail?: string | null; sessionTyp?: string | null; watchSport?: string | null; arbeitMin?: number | null };
 
+/** Ein Rampen- oder Stufentest: dort sind Startwert und Stufen das Protokoll. */
+export function istStufentest(titel: string): boolean {
+  return STUFENTEST.test(titel);
+}
+
+/** Nennt der Text einen Teil des Protokolls um den Test herum (Einlaufen, Steigerung, Pause …)? */
+export function istNebenteil(text: string): boolean {
+  return NEBENTEIL.test(text);
+}
+
 /** Nennt der Titel einen Leistungstest? */
 export function istLeistungstest(z: Pick<TestZeile, "title" | "sessionTyp">): boolean {
   if (z.sessionTyp === "ruhe") return false;
@@ -276,9 +286,30 @@ export function testOhneZielwert(z: TestZeile): string | null {
   if (!istLeistungstest(z)) return null;
   const text = liesText(z.detail ?? "", STUFENTEST.test(z.title));
   if (!text.some((s) => s.teile.some((t) => t.gefunden.length > 0))) return null;
+  ziehMit(text);
 
-  // Was mit einem gestrichenen Satzteil steht und faellt: sein kurzer Hauptsatz und seine
-  // verkuerzte Fortsetzung.
+  const testteilDa = text.some((s) => s.teile.some(traegtTest));
+  const protokoll = testteilDa ? null : testProtokoll(z);
+  if (!testteilDa && !protokoll) return null;
+  if (protokoll) for (const s of text) for (const t of s.teile) if (istProtokoll(t)) t.bleibt = null;
+
+  return [zusammen(text), protokoll, OHNE_ZIEL_SATZ].filter(Boolean).join(" ");
+}
+
+/**
+ * Der Name eines Uhr-Schritts im Test ohne die Satzteile mit Zielwert (lib/uhr/testZiel.ts):
+ * null, wenn nichts zu streichen ist, sonst der Rest, auch leer. Ohne Protokoll und ohne den
+ * Satz zum Zielwert, denn ein Schrittname ist kurz.
+ */
+export function ohneZielteile(text: string, titel: string): string | null {
+  const gelesen = liesText(text, STUFENTEST.test(titel));
+  if (!gelesen.some((s) => s.teile.some((t) => t.gefunden.length > 0))) return null;
+  ziehMit(gelesen);
+  return zusammen(gelesen);
+}
+
+/** Was mit einem gestrichenen Satzteil steht und faellt: sein kurzer Hauptsatz und seine verkuerzte Fortsetzung. */
+function ziehMit(text: Satz[]): void {
   for (const s of text) {
     for (let i = 0; i < s.teile.length; i++) {
       if (s.teile[i].bleibt != null) continue;
@@ -288,13 +319,11 @@ export function testOhneZielwert(z: TestZeile): string | null {
       if (danach?.bleibt != null && FORTSETZUNG.test(danach.bleibt.trim())) danach.bleibt = null;
     }
   }
+}
 
-  const testteilDa = text.some((s) => s.teile.some(traegtTest));
-  const protokoll = testteilDa ? null : testProtokoll(z);
-  if (!testteilDa && !protokoll) return null;
-  if (protokoll) for (const s of text) for (const t of s.teile) if (istProtokoll(t)) t.bleibt = null;
-
-  const rest = text
+/** Der Text aus den Satzteilen, die bleiben. */
+function zusammen(text: Satz[]): string {
+  return text
     .map((s) => {
       // Ein Satz ohne Streichung bleibt Zeichen fuer Zeichen, wie er war.
       if (s.teile.every((t) => t.bleibt === t.text)) return s.roh;
@@ -308,7 +337,6 @@ export function testOhneZielwert(z: TestZeile): string | null {
     .join("")
     .replace(/[ \t]{2,}/g, " ")
     .trim();
-  return [rest, protokoll, OHNE_ZIEL_SATZ].filter(Boolean).join(" ");
 }
 
 /** Ein gefundener Zielwert, gekuerzt fuer Protokoll und Zweitversuch. */

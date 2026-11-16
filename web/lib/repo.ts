@@ -5848,6 +5848,8 @@ export async function getGepushteUhrZeilen(userId: string, vonIso: string, bisIs
     .select({
       id: plannedWorkouts.id,
       date: plannedWorkouts.date,
+      // Der Titel sagt, ob es ein Leistungstest ist (lib/uhr/testZiel.ts).
+      title: plannedWorkouts.title,
       detail: plannedWorkouts.detail,
       durationMin: plannedWorkouts.durationMin,
       watchPlan: plannedWorkouts.watchPlan,

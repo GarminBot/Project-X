@@ -40,6 +40,7 @@ import type { WatchPlan, WatchSingleStep, WatchSport, WatchStep } from "@/db/sch
 import type { Schwellen } from "./abbildung";
 import { KRAFT_FAMILIE } from "./garminKraft";
 import { bereinigeZiele, OHNE_STEUERGROESSE } from "./zielPlausibilitaet";
+import { uhrTestOhneZiel } from "./testZiel";
 import { strukturHinweisOderNull } from "../uhrStrukturTreue";
 
 /**
@@ -388,7 +389,8 @@ export function uhrHinweis(
  *
  * Ja, wenn ihre gespeicherte Struktur einen Fehler der ganzen Einheit hat
  * oder ein Zielwert, den die heutige Pruefung entfernt (Rad-Watt im Lauf,
- * Kadenz als Puls). Der Sammel-Push hat bis zum 07.11.2026 jede Zeile auf
+ * Kadenz als Puls, seit dem 16.11.2026 jeder Zielwert im Hauptteil eines
+ * Leistungstests, lib/uhr/testZiel.ts). Der Sammel-Push hat bis zum 07.11.2026 jede Zeile auf
  * "pushed" uebersprungen — eine falsche Struktur blieb auf der Uhr, bis der
  * Plan sich zufaellig aenderte. Erichs Long Run vom 12.11. (32 statt 88 Min)
  * und Fynns Lauf vom 13.11. (Rad-Watt) lagen so schon dort.
@@ -400,7 +402,7 @@ export function uhrHinweis(
  * bei jedem Lauf neu zu pushen.
  */
 export function uhrNachbesserungNoetig(
-  row: { detail: string; durationMin?: number | null; watchPlan: WatchPlan | null | undefined },
+  row: { title?: string | null; detail: string; durationMin?: number | null; watchPlan: WatchPlan | null | undefined },
   schwellen?: Schwellen | null,
 ): boolean {
   const plan = row.watchPlan;
@@ -413,6 +415,9 @@ export function uhrNachbesserungNoetig(
     const ersatzMoeglich = typeof row.durationMin === "number" && row.durationMin > 0;
     return ersatzMoeglich || !plan.nachgebaut;
   }
+  // Ein Leistungstest mit Zielwert auf der Uhr, in jeder Sportart. Konvergiert: gespeichert
+  // wird danach die bereinigte Struktur, und in der findet sich nichts mehr.
+  if (row.title && uhrTestOhneZiel(n, row.title).verluste.length > 0) return true;
   if (OHNE_STEUERGROESSE.has(plan.sport)) return false;
   return bereinigeZiele(n, schwellen, { kadenzText: row.detail }).verluste.some((v) => v.art === "ziel-entfaellt");
 }
