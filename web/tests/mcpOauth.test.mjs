@@ -28,6 +28,7 @@ const { mcpAntwort, originZulaessig } = await import("../lib/mcp/endpunkt.ts");
 const { db } = await import("../db/index.ts");
 const { users, athleteProfiles, activities, mcpKonten, mcpVerbindungen, mcpClients } = await import("../db/schema.ts");
 const { eq } = await import("drizzle-orm");
+const { shiftIsoDate, todayIsoZurich } = await import("../lib/time.ts");
 
 const A = o.mcpAdressen("https://app.sniixx.com");
 const CLAUDE = "https://claude.ai/api/mcp/auth_callback";
@@ -200,10 +201,14 @@ async function rpc(token, method, params, id = 1) {
 test("der ganze Weg: registrieren, zustimmen, Token, initialize, Werkzeuge, ohne Strava", async (t) => {
   const userId = await konto();
   t.after(() => db.delete(users).where(eq(users.id, userId)));
-  const heute = new Date().toISOString().slice(0, 10);
+  const heute = todayIsoZurich();
   await db.insert(activities).values([
     { userId, date: heute, title: "Lauf Garmin", type: "Lauf", source: "Garmin", distanceKm: 10, durationMin: 50, avgHr: 150, startedAt: `${heute}T07:00:00` },
     { userId, date: heute, title: "Nur auf Strava", type: "Rad", source: "Strava", distanceKm: 40, durationMin: 80, startedAt: `${heute}T17:00:00` },
+    // Derselbe Lauf, von Garmin zu Strava hochgeladen: steht ueber Garmin da, zaehlt nicht als "nur Strava".
+    { userId, date: heute, title: "Morning Run", type: "Run", source: "Strava", distanceKm: 10.02, durationMin: 50, avgHr: 151, startedAt: `${heute}T07:00:00Z` },
+    // Nur Strava, aber vor einem Jahr: ausserhalb der 28 Tage von get_activities.
+    { userId, date: shiftIsoDate(heute, -400), title: "Alte Strava-Fahrt", type: "Rad", source: "Strava", distanceKm: 30, durationMin: 60, startedAt: `${shiftIsoDate(heute, -400)}T09:00:00Z` },
   ]);
 
   const v = await verbinde(userId);
@@ -254,7 +259,8 @@ test("der ganze Weg: registrieren, zustimmen, Token, initialize, Werkzeuge, ohne
   const text = einheiten.result.content[0].text;
   assert.match(text, /Lauf Garmin/);
   assert.doesNotMatch(text, /Nur auf Strava/, "Strava bleibt draussen");
-  assert.match(text, /1 Aufzeichnung\(en\), die nur von Strava kommen/);
+  assert.match(text, /Hinweis: 1 Einheit\(en\) in diesem Zeitraum kommen nur von Strava/, "nur die Fahrt, nicht der hochgeladene Lauf und nicht die alte Fahrt");
+  assert.doesNotMatch(text, /Morning Run|Alte Strava-Fahrt/);
 
   for (const name of ["get_training_plan", "get_health_metrics", "get_training_load", "get_races", "get_nutrition", "get_coach_memory"]) {
     const r = await (await rpc(v.access_token, "tools/call", { name, arguments: {} })).json();

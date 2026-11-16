@@ -173,3 +173,14 @@ test("der Sperrtext nennt Preise und den Weg, keine Interna", () => {
   assert.match(t, /app\.sniixx\.com\/ki/);
   assert.match(t, /10\.11\.2026/);
 });
+
+test("AGB 5c nennen genau die Preise und die Probezeit des Codes", async () => {
+  const { readFileSync } = await import("node:fs");
+  const agb = readFileSync(new URL("../content/agb.md", import.meta.url), "utf8");
+  const abschnitt = agb.slice(agb.indexOf("## 5c."), agb.indexOf("## 6."));
+  assert.ok(abschnitt.length > 200, "Abschnitt 5c fehlt");
+  assert.match(abschnitt, new RegExp(`${MCP_PREISE.monat.chf} CHF pro Monat`));
+  assert.match(abschnitt, new RegExp(`${MCP_PREISE.jahr.chf} CHF pro Jahr`));
+  assert.match(abschnitt, new RegExp(`${MCP_PROBE_TAGE} Tage kostenlos`));
+  for (const name of [MCP_PREISE.monat.name, MCP_PREISE.jahr.name]) assert.ok(abschnitt.includes(name), `${name} fehlt in den AGB`);
+});

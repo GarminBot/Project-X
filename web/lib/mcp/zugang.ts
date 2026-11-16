@@ -161,7 +161,12 @@ export async function ladeMcpZugang(userId: string, jetzt = new Date()): Promise
     import("./kontoRepo"),
   ]);
   const anker = await leseProbezeitAnker(userId);
-  const coach = anker ? probezeitLage({ ...anker, jetzt }) : null;
+  // registriertAm ausdruecklich (14 oder 30 Probetage, tests/probezeit.test.mjs),
+  // heute aus `jetzt` in der Zone des Athleten — nicht aus der Uhr des Servers.
+  const coach = anker
+    ? probezeitLage({ ...anker, registriertAm: anker.registriertAm, heute: zonenTeile(jetzt, anker.timezone).iso, jetzt })
+    : null;
   const konto = await leseMcpKonto(userId);
-  return mcpZugangLage({ coach, konto, timezone: anker?.timezone ?? null, jetzt });
+  const timezone = anker?.timezone ?? null;
+  return mcpZugangLage({ coach, konto, timezone, heute: zonenTeile(jetzt, timezone).iso, jetzt });
 }
