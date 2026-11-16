@@ -22,6 +22,9 @@ export const APP_MENUE: readonly MenueEintrag[] = [
   { href: "/analytics", label: "Analyse" },
   { href: "/ernaehrung", label: "Ernährung" },
   { href: "/verbindungen", label: "Verbindungen" },
+  // Sniixx in Claude, ChatGPT und anderen KI-Apps (MCP, lib/mcp/) — ein
+  // eigenes Produkt (16.11.2026), fuer MCP-Kunden die wichtigste Seite.
+  { href: "/ki", label: "KI-Apps" },
   { href: "/profil", label: "Profil" },
   // Die AGB versprechen die Kuendigung "ueber die Abo-Seite in der App". Bis
   // zum 08.09.2026 gab es die Seite nur per getippter Adresse und ueber einen

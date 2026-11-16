@@ -30,8 +30,8 @@ export const MCP_PROBE_TAGE = 7;
 
 /** Die zwei MCP-Abos. Stripe rechnet mit den Preis-IDs aus STRIPE_PRICE_MCP_MONAT/_JAHR. */
 export const MCP_PREISE: Record<AboPlan, { chf: number; name: string; laufzeit: string }> = {
-  monat: { chf: 9, name: "MCP monatlich", laufzeit: "pro Monat" },
-  jahr: { chf: 69, name: "MCP jährlich", laufzeit: "pro Jahr" },
+  monat: { chf: 9, name: "KI-Apps monatlich", laufzeit: "pro Monat" },
+  jahr: { chf: 69, name: "KI-Apps jährlich", laufzeit: "pro Jahr" },
 };
 
 /** Was mcp_konten ueber ein Konto weiss. */
@@ -88,14 +88,14 @@ export function mcpZugangLage(p: {
 }): McpZugangLage {
   const jetzt = p.jetzt ?? new Date();
   const schalter = p.schalter ?? probezeitAktiv();
-  if (!schalter) return { status: "offen", text: "Der MCP ist offen." };
+  if (!schalter) return { status: "offen", text: "Frei, ohne Abo." };
   if (coachSchliesstEin(p.coach)) return { status: "coach", text: "Im Coach-Abo inbegriffen." };
   const k = p.konto;
   if (k && aboAktiv({ status: k.aboStatus, bis: k.aboBis }, jetzt)) {
     const plan = k.aboPlan === "monat" || k.aboPlan === "jahr" ? k.aboPlan : null;
     const bisDatum = alsDatum(k.aboBis);
     const bis = bisDatum ? zonenTeile(bisDatum, p.timezone).iso : null;
-    const name = plan ? MCP_PREISE[plan].name : "MCP-Abo";
+    const name = plan ? `Abo ${MCP_PREISE[plan].name}` : "Abo für KI-Apps";
     return {
       status: "abo",
       plan,
@@ -119,11 +119,11 @@ export function mcpZugangLage(p: {
       endetAm,
       text:
         verbleibend === 0
-          ? `Heute ist der letzte Tag deiner MCP-Probezeit (Tag ${tag} von ${MCP_PROBE_TAGE}).`
-          : `MCP-Probezeit: noch ${verbleibend} ${verbleibend === 1 ? "Tag" : "Tage"} (Tag ${tag} von ${MCP_PROBE_TAGE}).`,
+          ? `Heute ist der letzte Tag deiner Probezeit für KI-Apps (Tag ${tag} von ${MCP_PROBE_TAGE}).`
+          : `Probezeit für KI-Apps: noch ${verbleibend} ${verbleibend === 1 ? "Tag" : "Tage"} (Tag ${tag} von ${MCP_PROBE_TAGE}).`,
     };
   }
-  return { status: "abgelaufen", endetAm, text: `Deine MCP-Probezeit endete am ${datumText(endetAm)}.` };
+  return { status: "abgelaufen", endetAm, text: `Deine Probezeit für KI-Apps endete am ${datumText(endetAm)}.` };
 }
 
 /** Darf ein Werkzeug laufen? "neu" ja — die Probezeit beginnt mit dem ersten Gebrauch. */
@@ -144,7 +144,7 @@ export function mcpSperrtext(lage: McpZugangLage, appUrl: string): string {
       return appUrl;
     }
   })();
-  const ende = lage.status === "abgelaufen" ? `Die MCP-Probezeit endete am ${datumText(lage.endetAm)}.` : "Für diesen Zugang fehlt ein Abo.";
+  const ende = lage.status === "abgelaufen" ? `Die Probezeit für Sniixx in KI-Apps endete am ${datumText(lage.endetAm)}.` : "Für diesen Zugang fehlt ein Abo.";
   return (
     `${ende} Sniixx im KI-Assistenten gibt es für ${MCP_PREISE.monat.chf} CHF im Monat oder ${MCP_PREISE.jahr.chf} CHF im Jahr, ` +
     `im Sniixx-Coach ist er inbegriffen. Abschliessen kannst du es unter ${host}/ki. Deine Daten und die Verbindung bleiben bestehen.`

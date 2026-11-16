@@ -255,6 +255,21 @@ export function planAusPreisId(priceId: string | null | undefined, preise: { mon
   return null;
 }
 
+/**
+ * Gehoert diese Subscription zum MCP-Abo (lib/mcp/zugang.ts)? Am Preis — oder
+ * am Metadatum `produkt: mcp`, das unser Checkout setzt. Das Metadatum allein
+ * genuegt: fehlen die Preis-Variablen, darf ein MCP-Abo trotzdem nie in die
+ * Spalten des Coachs geraten und ihn fuer 9 CHF freischalten.
+ */
+export function istMcpSubscription(
+  sub: Pick<SubscriptionAehnlich, "items" | "metadata">,
+  mcpPreise: { monat?: string | null; jahr?: string | null },
+): boolean {
+  if (sub.metadata?.produkt === "mcp") return true;
+  const preis = sub.items?.data?.[0]?.price?.id ?? null;
+  return preis != null && (preis === mcpPreise.monat || preis === mcpPreise.jahr);
+}
+
 const ausSekunden = (sek: number | null | undefined): Date | null =>
   typeof sek === "number" && Number.isFinite(sek) ? new Date(sek * 1000) : null;
 

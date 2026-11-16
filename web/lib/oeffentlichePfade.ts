@@ -106,11 +106,12 @@ export const OEFFENTLICH_EXAKT = [
   // die Spezifikation, und genau das loest bei Claude die Anmeldung aus. Mit
   // Umleitung auf /login fande Claude die Anmeldung nie.
   "/mcp",
-  // Die Zustimmungsseite des MCP (authorization_endpoint). Sie muss die
-  // OAuth-Anfrage in der Adresse OHNE Sitzung sehen, um sie sich zu merken
-  // (lib/mcp/auftragCookie.ts) — der Proxy wuerde sie sonst auf /login
-  // umleiten und die Anfrage verwerfen. Athletendaten liest die Seite erst
-  // nach requireExistingUser().
+  // Die Zustimmungsseite des MCP. Der authorization_endpoint
+  // (/api/mcp/oauth/autorisieren) schickt nur mit Sitzung hierher; wer die
+  // Adresse ohne Sitzung oeffnet, soll die Anfrage nicht verlieren — die Seite
+  // schickt dann zurueck zum Endpunkt, der sie sich merkt
+  // (lib/mcp/auftragCookie.ts). Athletendaten liest sie erst nach
+  // requireExistingUser().
   "/mcp/verbinden",
 ];
 
@@ -153,8 +154,9 @@ export const OEFFENTLICH_PRAEFIX = [
   "/api/internal/",
   // OAuth des MCP (lib/mcp/oauthEndpunkte.ts): Registrierung, Token,
   // Widerruf — von KI-Apps ohne Sitzung gerufen, jede Route prueft selbst
-  // (client_id, Geheimnis, PKCE). Dazu /merken, das die Anfrage vor der
-  // Anmeldung in ein Cookie legt und keine Athletendaten liest.
+  // (client_id, Geheimnis, PKCE). Dazu /autorisieren, das die Anfrage in ein
+  // Cookie legt und zur Anmeldung, Einwilligung oder Zustimmung leitet; es
+  // liest keine Athletendaten (lib/mcp/autorisieren.ts).
   "/api/mcp/oauth/",
   // RFC 9728 und RFC 8414: wo der MCP seinen Autorisierungs-Server nennt und
   // was dieser kann. Oeffentliche Metadaten, ohne Cookie abgerufen; die

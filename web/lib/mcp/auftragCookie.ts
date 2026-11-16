@@ -6,7 +6,7 @@
 // vielleicht mit dem zweiten Faktor) und /einwilligung — eine Query ueberlebt
 // das nicht, ein Cookie schon. Dasselbe Muster wie die Trainingspartner-
 // Einladung (lib/partnerEinladungCookie.ts): gesetzt von
-// /api/mcp/oauth/merken, eingeloest von /api/mcp/weiter, das Dashboard und die
+// /api/mcp/oauth/autorisieren, eingeloest von /api/mcp/weiter, das Dashboard und die
 // Einrichtung schicken dorthin, solange es steht.
 //
 // Es traegt nur die OAuth-Parameter (welche App, wohin zurueck, PKCE-Challenge,

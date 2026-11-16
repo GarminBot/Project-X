@@ -114,7 +114,7 @@ test("Metadaten: was Claude und die Spezifikation verlangen — und kein halbes 
   assert.deepEqual(m.code_challenge_methods_supported, ["S256"]);
   assert.ok(m.token_endpoint_auth_methods_supported.includes("none"));
   assert.equal(m.registration_endpoint, "https://app.sniixx.com/api/mcp/oauth/register");
-  assert.equal(m.authorization_endpoint, "https://app.sniixx.com/mcp/verbinden");
+  assert.equal(m.authorization_endpoint, "https://app.sniixx.com/api/mcp/oauth/autorisieren");
   assert.equal("client_id_metadata_document_supported" in m, false, "CIMD erst ankuendigen, wenn es gebaut ist");
   assert.match(o.wwwAuthenticate(A), /^Bearer resource_metadata="https:\/\/app\.sniixx\.com\/\.well-known\/oauth-protected-resource\/mcp", scope="mcp:read mcp:write"$/);
 });
@@ -381,7 +381,7 @@ test("Zugang: abgelaufene MCP-Probezeit sperrt die Werkzeuge, die Verbindung ble
   process.env.COACH_PROBEZEIT_AKTIV = "1";
   const r = await (await rpc(v.access_token, "tools/call", { name: "get_athlete_profile", arguments: {} })).json();
   assert.equal(r.result.isError, true);
-  assert.match(r.result.content[0].text, /MCP-Probezeit endete am .* 9 CHF im Monat oder 69 CHF im Jahr.*app\.sniixx\.com\/ki/s);
+  assert.match(r.result.content[0].text, /Probezeit für Sniixx in KI-Apps endete am .* 9 CHF im Monat oder 69 CHF im Jahr.*app\.sniixx\.com\/ki/s);
   assert.equal((await rpc(v.access_token, "ping", {})).status, 200, "die Verbindung selbst bleibt");
   // Mit einem laufenden MCP-Abo geht es ohne neue Anmeldung weiter.
   await db.update(mcpKonten).set({ aboStatus: "active", aboBis: new Date(Date.now() + 20 * 86_400_000), aboPlan: "monat" }).where(eq(mcpKonten.userId, userId));
@@ -400,4 +400,23 @@ test("Aufraeumen nimmt unbenutzte Apps nach einer Woche weg, verbundene bleiben"
   assert.ok(r.clients >= 1);
   assert.equal((await db.select().from(mcpClients).where(eq(mcpClients.clientId, leer.client_id))).length, 0);
   assert.equal((await db.select().from(mcpClients).where(eq(mcpClients.clientId, v.client.client_id))).length, 1);
+});
+
+test("schreiben ueber den MCP: Claude setzt einen Tag, get_training_plan zeigt ihn", async (t) => {
+  const userId = await konto();
+  t.after(() => db.delete(users).where(eq(users.id, userId)));
+  const v = await verbinde(userId);
+  const morgen = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+  const r = await (
+    await rpc(v.access_token, "tools/call", {
+      name: "edit_planned_workouts",
+      arguments: {
+        operations: [{ action: "set", date: morgen, title: "Lockerer Dauerlauf MCP", detail: "45 Min locker im Grundlagenbereich.", durationMin: 45, sessionTyp: "z1z2", watchEligible: true, watchSport: "running" }],
+      },
+    })
+  ).json();
+  assert.equal(r.result.isError, false, JSON.stringify(r));
+  assert.doesNotMatch(r.result.content[0].text, /^Nichts geändert/);
+  const plan = await (await rpc(v.access_token, "tools/call", { name: "get_training_plan", arguments: { von: morgen, bis: morgen } })).json();
+  assert.match(plan.result.content[0].text, /Lockerer Dauerlauf MCP/);
 });

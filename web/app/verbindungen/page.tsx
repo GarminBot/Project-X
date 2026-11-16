@@ -1110,6 +1110,15 @@ export default async function VerbindungenPage({
           </span>{" "}
           {kopf.rest}
         </h1>
+        {/* Der umgekehrte Weg: Sniixx in Claude oder ChatGPT (MCP, /ki) — wer
+            hier nach "Claude verbinden" sucht, soll die Seite finden. */}
+        <p className="mt-3 text-[13.5px] text-muted">
+          Sniixx in Claude oder ChatGPT nutzen?{" "}
+          <Link href="/ki" className="text-ink underline decoration-dotted underline-offset-4 hover:text-brand">
+            Unter KI-Apps
+          </Link>
+          .
+        </p>
       </header>
 
       {/* Aus dem Chat oder der Einrichtung hierher gesprungen: ein sichtbarer Weg zurueck. */}

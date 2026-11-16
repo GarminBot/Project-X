@@ -32,6 +32,22 @@ import { TAKT_GRENZE_MIN, alterMinuten, lesePuls, merkePuls } from "@/lib/heartb
 import { sendeOpsAlarm, taktAlarmText } from "@/lib/opsAlarm";
 import { getAeltesterHintergrundCheck, raeumeScheduledMessages } from "@/lib/repo";
 import { raeumeRateLimits } from "@/lib/rateLimit";
+import { raeumeMcpAuf } from "@/lib/mcp/oauthRepo";
+
+/**
+ * MCP (lib/mcp/oauthRepo.ts): abgelaufene Codes und Tokens, und KI-Apps, die
+ * sich registriert, aber nie verbunden haben — Claude registriert sich bei
+ * jeder neuen Verbindung neu. Wirft nie: fehlt die Migration, faellt nur das
+ * Aufraeumen weg, nicht der Waechter.
+ */
+async function raeumeMcpLeise(): Promise<{ codes: number; tokens: number; clients: number } | null> {
+  try {
+    return await raeumeMcpAuf();
+  } catch (err) {
+    console.warn("raeumeMcpAuf fehlgeschlagen:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
 import { publicAppUrl } from "@/lib/appUrl";
 import { BUDGET_WARNSCHWELLE, GESAMT_BUDGET_USD, NOTBREMSE_USD, budgetAlarmStufe, gesamtlage } from "@/lib/budget";
 import { leseKontenUeberGrenze } from "@/lib/usage";
@@ -167,7 +183,7 @@ export async function GET(req: Request) {
   // Aufraeumen im selben Stundenlauf: rate_limits waechst mit jedem gezaehlten
   // Aufruf, scheduled_messages mit jeder Erinnerung — beide hatten bis zum
   // 15.09.2026 keinen Loescher. Beide Funktionen fangen ihre Fehler selbst.
-  const aufgeraeumt = { rateLimits: await raeumeRateLimits(), erinnerungen: await raeumeScheduledMessages() };
+  const aufgeraeumt = { rateLimits: await raeumeRateLimits(), erinnerungen: await raeumeScheduledMessages(), mcp: await raeumeMcpLeise() };
 
   // Bewusst vollstaendig: so laesst sich der Waechter selbst von Hand pruefen,
   // indem man /api/cron/watchdog?secret=… im Browser oeffnet.

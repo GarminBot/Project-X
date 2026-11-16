@@ -8,7 +8,7 @@
  * /api/mcp/entscheid, das die Anfrage ein zweites Mal prueft.
  *
  * Oeffentlich im Proxy (lib/oeffentlichePfade.ts), damit die Anfrage den Weg
- * ueber die Anmeldung ueberlebt: ohne Sitzung merkt sich /api/mcp/oauth/merken
+ * ueber die Anmeldung ueberlebt: ohne Sitzung merkt sich /api/mcp/oauth/autorisieren
  * die Anfrage in einem Cookie und schickt zur Anmeldung; danach kommt der
  * Athlet hierher zurueck (lib/mcp/auftragCookie.ts). Die Seite selbst liest
  * Athletendaten erst NACH requireExistingUser.
@@ -69,15 +69,16 @@ export default async function McpVerbinden({ searchParams }: { searchParams: Pro
   }
   const { anfrage } = e;
 
-  // Ohne Sitzung: Anfrage merken, anmelden, zurueckkommen.
+  // Ohne Sitzung oder ohne Einwilligung: zurueck zum Endpunkt, der die
+  // Anfrage merkt und zur Anmeldung bzw. Einwilligung leitet
+  // (lib/mcp/autorisieren.ts). Ohne Einwilligung arbeitet Sniixx nicht mit
+  // Gesundheitsdaten — auch nicht fuer eine KI-App.
   const auftrag = auftragAus(quelle);
   const angemeldet = await getCurrentUser();
-  if (!angemeldet) redirect(`/api/mcp/oauth/merken?${auftrag ?? ""}`);
+  if (!angemeldet) redirect(`/api/mcp/oauth/autorisieren?${auftrag ?? ""}`);
   const user = await requireExistingUser();
   const profile = await getAthleteProfile(user.sub);
-  // Ohne Einwilligung arbeitet Sniixx nicht mit Gesundheitsdaten — auch nicht
-  // fuer eine KI-App. Nach der Einwilligung geht es hierher zurueck.
-  if (!profile.einwilligungAm) redirect(`/api/mcp/oauth/merken?${auftrag ?? ""}&ziel=einwilligung`);
+  if (!profile.einwilligungAm) redirect(`/api/mcp/oauth/autorisieren?${auftrag ?? ""}`);
 
   const zugang = await ladeMcpZugang(user.sub);
   const name = client!.name;
@@ -138,8 +139,8 @@ export default async function McpVerbinden({ searchParams }: { searchParams: Pro
       <section className="rise rise-3 space-y-2 border-t border-hairline pt-6 text-[14.5px] leading-relaxed text-ink">
         <h2 className="abschnitt-titel">Was mit deinen Daten geschieht</h2>
         <p>
-          Was {name} bei Sniixx abruft, verarbeitet danach der Anbieter von {name} (bei Claude Anthropic, bei ChatGPT OpenAI) nach
-          seinen eigenen Regeln. Trennen kannst du jederzeit unter{" "}
+          Was {name} bei Sniixx abruft, verarbeitet danach der Anbieter der App nach seinen eigenen Regeln — bei Claude ist das
+          Anthropic, bei ChatGPT OpenAI. Trennen kannst du jederzeit unter{" "}
           <Link href="/ki" className={LINK}>
             KI-Apps
           </Link>{" "}
@@ -149,6 +150,7 @@ export default async function McpVerbinden({ searchParams }: { searchParams: Pro
           </Link>
           .
         </p>
+        {zugang.status !== "offen" && (
         <p className="text-muted">
           {zugang.status === "neu"
             ? `${MCP_PROBE_TAGE} Tage gratis ab jetzt, ohne Karte. Danach ${MCP_PREISE.monat.chf} CHF im Monat oder ${MCP_PREISE.jahr.chf} CHF im Jahr; im Sniixx-Coach inbegriffen.`
@@ -156,6 +158,7 @@ export default async function McpVerbinden({ searchParams }: { searchParams: Pro
               ? `${zugang.text} Verbinden kannst du trotzdem — Antworten gibt es, sobald ein Abo läuft.`
               : zugang.text}
         </p>
+        )}
       </section>
 
       <form method="post" action="/api/mcp/entscheid" className="rise rise-3 space-y-4 border-t border-hairline pt-6">

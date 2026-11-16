@@ -68,7 +68,7 @@ export type McpAdressen = {
   schutzMetadaten: string;
   /** RFC 8414 — der Issuer hat keinen Pfad, also ohne Einschub. */
   serverMetadaten: string;
-  /** Die Zustimmungsseite (authorization_endpoint). */
+  /** Der authorization_endpoint — eine Route, die auf die Zustimmungsseite (VERBINDEN_PFAD) weiterleitet. */
   autorisieren: string;
   token: string;
   registrieren: string;
@@ -91,7 +91,7 @@ export function mcpAdressen(basis: string): McpAdressen {
     ressource: `${b}${MCP_PFAD}`,
     schutzMetadaten: `${b}/.well-known/oauth-protected-resource${MCP_PFAD}`,
     serverMetadaten: `${b}/.well-known/oauth-authorization-server`,
-    autorisieren: `${b}${VERBINDEN_PFAD}`,
+    autorisieren: `${b}/api/mcp/oauth/autorisieren`,
     token: `${b}/api/mcp/oauth/token`,
     registrieren: `${b}/api/mcp/oauth/register`,
     widerrufen: `${b}/api/mcp/oauth/revoke`,
