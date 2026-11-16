@@ -23,7 +23,7 @@
 
 import { aboAktiv, datumText, type AboPlan } from "../abo";
 import { probezeitAktiv, type ProbezeitLage } from "../probezeit";
-import { shiftIsoDate, todayIsoIn, zonenTeile } from "../time";
+import { shiftIsoDate, zonenTeile } from "../time";
 
 /** Wie lange der MCP ohne Abo laeuft — ab der ersten Zustimmung. */
 export const MCP_PROBE_TAGE = 7;
@@ -128,7 +128,9 @@ export function mcpZugangLage(p: {
   }
   const start = alsDatum(k?.probeAb ?? null);
   if (!start) return { status: "neu", text: `${MCP_PROBE_TAGE} Tage gratis ab der ersten Verbindung, ohne Karte.` };
-  const heute = p.heute ?? todayIsoIn(p.timezone);
+  // Aus `jetzt`, nicht aus der Uhr des Servers: wer eine Zeit mitgibt, meint
+  // auch ihren Tag (der Test mit fester Zeit kippte um Mitternacht in Zuerich).
+  const heute = p.heute ?? zonenTeile(jetzt, p.timezone).iso;
   const startIso = zonenTeile(start, p.timezone).iso;
   const tag = Math.max(1, tageZwischen(startIso, heute) + 1);
   const endetAm = shiftIsoDate(startIso, MCP_PROBE_TAGE - 1);
