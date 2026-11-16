@@ -60,6 +60,10 @@ test("Zielwerte fuer den Testteil — Werte fuers Einlaufen und Unterschiede nic
   assert.deepEqual(z("Rampentest", "Garmin zeigt aktuell 219 W."), ["Garmin zeigt aktuell 219 W"]);
   // Im Feldtest ist derselbe Startwert eine Vorgabe.
   assert.deepEqual(z("Feldtest", "Start bei 4:30/km, dann steigern bis zum Ende."), ["Start bei 4:30/km"]);
+  // Ein Unterschied im Feldtest (nicht im Rampentest, wo ohnehin nur ein Zielwort zaehlt).
+  assert.deepEqual(z("Feldtest", "Vor 10 Uhr läuft bei dir dasselbe Tempo mit 8–12 bpm tieferer HF."), []);
+  // Das Einlaufen in einer Klammer hinter dem Testteil gehoert zum Einlaufen.
+  assert.deepEqual(z("Feldtest", "Dann 20 Min Testblock (nach 15 Min Einlaufen bei 130 bpm)."), []);
   // Keine Testzeile: nichts zu pruefen.
   assert.deepEqual(z("Schwellenlauf", "3x10 Min bei 4:10/km"), []);
 });
@@ -117,6 +121,11 @@ test("Das Netz streicht nur die Saetze mit Zielwert — Strecke, Tageszeit und P
   assert.equal(
     testOhneZielwert({ title: "VDOT-Feldtest (Lauf)", watchSport: "running", detail: "Nachgeholt vom 26.10.; nur bei ruhiger Wade.\nStruktur: 10 Min einlaufen → 20 Min zügig → 5 Min auslaufen.\nNotieren — daraus entsteht deine neue Schwellenpace statt der geschätzten 5:01/km." }),
     "Nachgeholt vom 26.10.; nur bei ruhiger Wade.\nStruktur: 10 Min einlaufen → 20 Min zügig → 5 Min auslaufen.\nNotieren. " + OHNE_ZIEL_SATZ,
+  );
+  // Auch Leerraum vor einem Komma bleibt, wo nichts gestrichen wird.
+  assert.equal(
+    testOhneZielwert({ title: "Feldtest", watchSport: "running", detail: "Mittags auf der Bahn , ganz flach. 15 Min einlaufen, dann 20 Min Testblock, Ziel 4:30/km." }),
+    "Mittags auf der Bahn , ganz flach. 15 Min einlaufen, dann 20 Min Testblock. " + OHNE_ZIEL_SATZ,
   );
   // Faellt der Testteil selbst, kommt fuer Laufen das Protokoll aus dem Modul, und die Reste des alten Protokolls gehen.
   const ohneTestteil = testOhneZielwert({ title: "Feldtest", watchSport: "running", detail: "Mittags auf der Bahn. 15 Min einlaufen, dann 20 Min bei 4:30/km, 10 Min auslaufen." });
