@@ -850,7 +850,8 @@ export function renderDistanzSpitze(l: Pick<GelaendeLage, "laengsterLauf30">): s
   return (
     `Einheiten-Spitze (R-81): laengster Lauf der 30 Tage ${lauf.wert} km (${kurz(lauf.date)}) → kein Lauf ueber ` +
     `${Math.round(SPITZE_FAKTOR * lauf.wert * 10) / 10} km. Ab 10 % ueber der laengsten Einheit steigt das Verletzungsrisiko ` +
-    `(5'205 Laeufer, Frandsen et al. 2025) — das Wochenverhaeltnis hing dort nicht damit zusammen.`
+    `(5'205 Laeufer, Frandsen et al. 2025) — das Wochenverhaeltnis hing dort nicht damit zusammen. ` +
+    `Die Grenze waechst mit jedem langen Lauf um 10 % — fuer den langen Lauf ist sie der naechste Schritt, kein Grund, ihn kurz zu halten.`
   );
 }
 
@@ -864,7 +865,15 @@ export function renderDistanzSpitze(l: Pick<GelaendeLage, "laengsterLauf30">): s
 export function gelaendeAuftrag(l: GelaendeLage, opts: { gelaende: boolean }): string {
   const zeilen: string[] = [];
   const lauf = l.laengsterLauf30;
-  if (lauf) zeilen.push(`- Kein Lauf ueber ${Math.round(SPITZE_FAKTOR * lauf.wert * 10) / 10} km (R-81).`);
+  if (lauf) {
+    // Die Grenze ist auch das Ziel des langen Laufs, nicht nur ein Deckel: der Plan rechnet in
+    // Minuten, die Grenze in Kilometern, und bis zum 16.11.2026 rechnete niemand um (Fynns
+    // Longrun blieb bei 40 Min, Analyse "kein Longrun"). Und sie waechst mit jedem langen Lauf.
+    const grenze = Math.round(SPITZE_FAKTOR * lauf.wert * 10) / 10;
+    zeilen.push(
+      `- Kein Lauf ueber ${grenze} km (R-81). Fuer den langen Lauf ist das auch der naechste Schritt: rechne die Grenze mit der lockeren Median-Pace aus "## Reale Trainingsrealitaet" in Minuten um. Laeuft er sie, liegt sie danach bei ${Math.round(SPITZE_FAKTOR * grenze * 10) / 10} km.`,
+    );
+  }
   // Flach unterwegs ohne Rennen im Gelaende: die eine Zeile im Kontext reicht,
   // am Ende steht nur die Distanz.
   if (!opts.gelaende || !imGelaende(l)) {

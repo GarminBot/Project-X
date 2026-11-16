@@ -42,3 +42,11 @@ test("die Median-Dauer bindet die gewoehnlichen Einheiten, die lange waechst von
   assert.match(prompt, /ein Longrun, der das bisher Laengste deutlich uebersteigt, ist keine Progression/, "die Obergrenze bleibt");
   assert.doesNotMatch(prompt, /Auch die Dauer der laengsten Einheit orientiert sich daran/);
 });
+
+test("die R-81-Grenze ist auch der naechste Schritt des langen Laufs — in Minuten umzurechnen, mit dem Schritt danach", async () => {
+  const { gelaendeAuftrag, renderDistanzSpitze } = await import("../lib/gelaendeRegeln.ts");
+  const l = { laengsterLauf30: { wert: 10.9, date: "2026-11-14", title: "Schwellenlauf" } };
+  const auftrag = gelaendeAuftrag(l, { gelaende: false });
+  assert.match(auftrag, /Kein Lauf ueber 12 km \(R-81\)\. Fuer den langen Lauf ist das auch der naechste Schritt: rechne die Grenze mit der lockeren Median-Pace aus "## Reale Trainingsrealitaet" in Minuten um\. Laeuft er sie, liegt sie danach bei 13\.2 km\./);
+  assert.match(renderDistanzSpitze(l), /fuer den langen Lauf ist sie der naechste Schritt, kein Grund, ihn kurz zu halten/);
+});
