@@ -20,6 +20,7 @@
  */
 
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireExistingUser } from "@/lib/auth";
 import {
   getActivities,
@@ -117,6 +118,12 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
     ladeSicht(user.sub),
   ]);
   const bisSicht = { bis: sicht.bis };
+  // Wie Dashboard und /plan: vor dem Abschluss der Einrichtung gibt es hier
+  // nichts (16.11.2026). Ein Konto, das nur Sniixx in KI-Apps nutzt und die
+  // Einrichtung nie abschliesst, saehe sonst die ganze Analyse mit frischen
+  // Daten, ohne Probezeit und ohne Coach (Fynn: „sonst nichts“). Die
+  // Einrichtung selbst fragt vorher die Einwilligung.
+  if (!profile.coachIntroCompleted) redirect("/einrichten");
   const [primaryActivitySource, primaryHealthSource] = await Promise.all([
     getPrimaryActivitySource(user.sub, profile.sourcePriority),
     getPrimaryHealthSource(user.sub, profile.sourcePriority),

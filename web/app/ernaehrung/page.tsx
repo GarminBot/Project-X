@@ -13,6 +13,7 @@
  * (lib/ernaehrungKlartext.ts, ohne Datenbank testbar).
  */
 
+import { redirect } from "next/navigation";
 import { deriveNutritionTargetsAction } from "@/lib/actions";
 import Erklaerung from "@/components/Erklaerung";
 import { ERKLAERUNG } from "@/lib/erklaerungen";
@@ -75,6 +76,9 @@ export default async function ErnaehrungPage() {
   // Tagesbedarf aus dem Training von heute, und keiner wird nachgezogen.
   const sicht = await ladeSicht(user.sub);
   const [summary, profile] = await Promise.all([getNutritionSummary(user.sub, { sicht }), getAthleteProfile(user.sub)]);
+  // Wie Dashboard, /plan und /analytics: vor dem Abschluss der Einrichtung gibt
+  // es hier nichts — auch nicht für ein Konto, das nur Sniixx in KI-Apps nutzt.
+  if (!profile.coachIntroCompleted) redirect("/einrichten");
   const heuteIso = todayIsoIn(profile.timezone);
   // Der Plan, der heute gilt — dieselbe Abfrage wie der Coach-Kontext
   // (ladeAktuellenEssplan), damit Seite und Chat denselben Plan meinen.

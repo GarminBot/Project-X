@@ -329,3 +329,14 @@ test("Verdrahtung: Ernaehrung und eigene Prognose reichen die Grenze bis in die 
   const prognose = ohneKommentare(readFileSync(new URL("../lib/eigenePrognoseLaden.ts", import.meta.url), "utf8"));
   assert.match(prognose, /getLaeufeFuerPrognose\([^;]*, opts\.sicht\)/);
 });
+
+test("Waechter: vor dem Abschluss der Einrichtung zeigen Dashboard, Plan, Coach, Analyse und Ernaehrung nichts", () => {
+  // Ein Konto, das nur Sniixx in KI-Apps nutzt, schliesst die Einrichtung oft nie
+  // ab (/einrichten schickt den Auftrag zurueck zur KI-App). Dann laeuft keine
+  // Probezeit, also gibt es auch keine Sichtgrenze, und der Sync laeuft weiter:
+  // ohne diese Weiche saehe es hier alles mit frischen Daten.
+  for (const seite of ["../app/page.tsx", "../app/plan/page.tsx", "../app/coach/page.tsx", "../app/analytics/page.tsx", "../app/ernaehrung/page.tsx"]) {
+    const code = ohneKommentare(readFileSync(new URL(seite, import.meta.url), "utf8"));
+    assert.match(code, /if \(!profile\.coachIntroCompleted\)\s*\{?\s*redirect\("\/einrichten"\)/, `${seite} leitet ohne abgeschlossene Einrichtung nicht um`);
+  }
+});
