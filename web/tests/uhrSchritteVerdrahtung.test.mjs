@@ -195,7 +195,9 @@ test("ensureWatchPlan bereinigt die Ziele auf JEDEM Rueckgabeweg — gespeichert
   // den Plantext (Kadenz als Ziel).
   assert.match(fn, /const norm = normalisiereSchritte\(plan\);/, "die Normalisierung muss auf jedem Rueckgabeweg greifen");
   assert.match(fn, /const berg = ohnePaceBergauf\(norm, row\.title\);/, "R-79 muss auf jedem Rueckgabeweg greifen");
-  assert.match(fn, /bereinigeZiele\(berg\.plan, opts\?\.schwellen, \{ kadenzText: row\.detail \}\)/, "die Bereinigung muss in ensureWatchPlan liegen");
+  // Seit dem 16.11.2026 dazwischen: ein Leistungstest ohne Zielwert (lib/uhr/testZiel.ts).
+  assert.match(fn, /const test = uhrTestOhneZiel\(berg\.plan, row\.title\);/, "der Test ohne Zielwert muss auf jedem Rueckgabeweg greifen");
+  assert.match(fn, /bereinigeZiele\(test\.plan, opts\?\.schwellen, \{ kadenzText: row\.detail \}\)/, "die Bereinigung muss in ensureWatchPlan liegen");
   // Kein Rueckgabeweg mit einem rohen Plan: jedes `ok: true` laeuft ueber
   // die Hilfsfunktion, die bereinigt.
   const rohe = fn.match(/return \{\s*ok: true,\s*watchPlan: (?!b\.plan)/g) ?? [];
