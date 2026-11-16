@@ -108,7 +108,7 @@ test("der Satz im Kontext: Erhalt, angezeigter Block, laufender Block", () => {
 
 // ── Der Block als Wochenregel ─────────────────────────────────────────────────
 
-test("das Werkzeug: nur fuer Masters, 3 bis 6 Wochen, mit Grund — sonst einzeln abgelehnt", () => {
+test("das Werkzeug: nur wo der Block erlaubt ist (vo2maxErlaubt), 3 bis 6 Wochen, mit Grund — sonst einzeln abgelehnt", () => {
   const regel = (extra = {}) => ({ typ: "vo2max", min: 1, max: 2, bis: shiftIsoDate(HEUTE, 28), grund: "VO2max faellt", ...extra });
   const nein = wochenregelnAusEingabe([regel()], HEUTE, { vo2maxErlaubt: false });
   assert.deepEqual(nein.regeln, []);
@@ -228,8 +228,13 @@ test("Verdrahtung: Pruefung, Zweitversuch, /plan und Kontext kennen den Block", 
   assert.match(sanity, /const block = vo2maxBefund\(b\);/);
   assert.match(sanity, /befunde\.push\(\.\.\.pruefeVo2maxBlock\(ctx, bilanzen\)\);/, "die Pruefung ruft den Block-Befund auch");
   assert.match(sanity, /wochenregel: "vo2max",/);
-  // Danach darf die vereinbarte Sportart folgen (tests/sportWochenregel.test.mjs) — der Block bleibt im Zweitversuch.
-  assert.match(lies("../lib/plan.ts"), /qualitaetBefund\(b\)\?\.text, vo2maxBefund\(b\)\?\.text(?:, \.\.\.sportBefunde\(b\)\.map\(\(s\) => s\.text\))?\]/);
+  // Zwischen Qualitaet und Block steht seit dem 16.11.2026 die Untergrenze nach Wochenstunden
+  // (katalogLuecke), danach darf die vereinbarte Sportart folgen (tests/sportWochenregel.test.mjs)
+  // — der Block bleibt im Zweitversuch.
+  assert.match(
+    lies("../lib/plan.ts"),
+    /qualitaetBefund\(b\)\?\.text(?: \?\? \([^\n]*katalogLuecke\(b\) : null\))?,\s*vo2maxBefund\(b\)\?\.text,?\s*(?:\.\.\.sportBefunde\(b\)\.map\(\(s\) => s\.text\),?\s*)?\]/,
+  );
   assert.match(lies("../app/plan/page.tsx"), /b\.wochenregel === "qualitaet" \|\| b\.wochenregel === "vo2max"/);
   const coach = lies("../lib/coach.ts");
   assert.match(coach, /vo2maxBlockAus\(/);
