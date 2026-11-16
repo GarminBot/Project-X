@@ -1,0 +1,167 @@
+// Wer den MCP nutzen darf — die EINE Regel (16.11.2026).
+//
+// Fynn: „bau den mcp als eigenes produkt. mach es praktisch gleich wie athlete
+// data.“ Bei athletedata ist der MCP ein eigenes, guenstiges Abo und im
+// Coaching inbegriffen. Hier dasselbe:
+//
+//   1. Im Coach inbegriffen: laufendes Coach-Abo, laufende Coach-Probezeit
+//      oder eine Freischaltung des Betreibers.
+//   2. Ein eigenes MCP-Abo (MCP_PREISE), gelesen aus mcp_konten — nie aus den
+//      Abo-Spalten des Coachs, die schalten den Coach frei.
+//   3. Eine MCP-Probezeit von MCP_PROBE_TAGE Tagen ohne Karte, ab der ersten
+//      Zustimmung auf /mcp/verbinden.
+//
+// VORLAEUFIG (Entscheid Fynn offen, die Fragen gingen beim Neustart der
+// Sitzung verloren): 9/69 CHF, 7 Tage, im Coach inbegriffen. Jede dieser drei
+// Angaben steht genau einmal hier.
+//
+// Wie jede Sperre der Bezahlschranke haengt auch diese am Schalter
+// COACH_PROBEZEIT_AKTIV (lib/probezeit.ts): aus = offen fuer alle.
+//
+// Rein bis auf ladeMcpZugang/starteMcpProbe unten — die Tests rechnen die Lage
+// Fall fuer Fall.
+
+import { aboAktiv, datumText, type AboPlan } from "../abo";
+import { probezeitAktiv, type ProbezeitLage } from "../probezeit";
+import { shiftIsoDate, todayIsoIn, zonenTeile } from "../time";
+
+/** Wie lange der MCP ohne Abo laeuft — ab der ersten Zustimmung. */
+export const MCP_PROBE_TAGE = 7;
+
+/** Die zwei MCP-Abos. Stripe rechnet mit den Preis-IDs aus STRIPE_PRICE_MCP_MONAT/_JAHR. */
+export const MCP_PREISE: Record<AboPlan, { chf: number; name: string; laufzeit: string }> = {
+  monat: { chf: 9, name: "MCP monatlich", laufzeit: "pro Monat" },
+  jahr: { chf: 69, name: "MCP jährlich", laufzeit: "pro Jahr" },
+};
+
+/** Was mcp_konten ueber ein Konto weiss. */
+export type McpKonto = {
+  probeAb: Date | string | null;
+  aboStatus: string | null;
+  aboBis: Date | string | null;
+  aboPlan: string | null;
+  aboKuendigt: boolean;
+};
+
+export type McpZugangLage =
+  /** Die Bezahlschranke ist aus — der MCP ist fuer alle offen. */
+  | { status: "offen"; text: string }
+  /** Im Coach inbegriffen (Abo, Probezeit oder Freischaltung). */
+  | { status: "coach"; text: string }
+  | { status: "abo"; plan: AboPlan | null; bis: string | null; kuendigt: boolean; text: string }
+  /** Die Probezeit laeuft. Tag 1 ist der Tag der ersten Zustimmung. */
+  | { status: "probe"; tag: number; verbleibend: number; endetAm: string; text: string }
+  /** Noch nie verbunden — die Probezeit beginnt mit der ersten Zustimmung. */
+  | { status: "neu"; text: string }
+  | { status: "abgelaufen"; endetAm: string; text: string };
+
+function alsDatum(w: Date | string | null | undefined): Date | null {
+  if (w == null) return null;
+  const d = w instanceof Date ? w : new Date(w);
+  return Number.isFinite(d.getTime()) ? d : null;
+}
+
+function tageZwischen(von: string, bis: string): number {
+  const [a, b, c] = von.split("-").map(Number);
+  const [x, y, z] = bis.split("-").map(Number);
+  return Math.round((Date.UTC(x, y - 1, z) - Date.UTC(a, b - 1, c)) / 86_400_000);
+}
+
+/** Ist der MCP im Coach inbegriffen? Nur, solange der Coach selbst arbeiten darf. */
+export function coachSchliesstEin(coach: ProbezeitLage | null): boolean {
+  if (!coach) return false;
+  return coach.status === "abo" || coach.status === "laeuft" || coach.status === "freigeschaltet";
+}
+
+/**
+ * Die Lage — rein. `coach` ist die Lage aus lib/probezeit.ts (probezeitLage),
+ * `konto` die Zeile aus mcp_konten (oder null), `heute` der Tag in der Zone
+ * des Athleten.
+ */
+export function mcpZugangLage(p: {
+  coach: ProbezeitLage | null;
+  konto: McpKonto | null;
+  timezone?: string | null;
+  heute?: string;
+  jetzt?: Date;
+  schalter?: boolean;
+}): McpZugangLage {
+  const jetzt = p.jetzt ?? new Date();
+  const schalter = p.schalter ?? probezeitAktiv();
+  if (!schalter) return { status: "offen", text: "Der MCP ist offen." };
+  if (coachSchliesstEin(p.coach)) return { status: "coach", text: "Im Coach-Abo inbegriffen." };
+  const k = p.konto;
+  if (k && aboAktiv({ status: k.aboStatus, bis: k.aboBis }, jetzt)) {
+    const plan = k.aboPlan === "monat" || k.aboPlan === "jahr" ? k.aboPlan : null;
+    const bisDatum = alsDatum(k.aboBis);
+    const bis = bisDatum ? zonenTeile(bisDatum, p.timezone).iso : null;
+    const name = plan ? MCP_PREISE[plan].name : "MCP-Abo";
+    return {
+      status: "abo",
+      plan,
+      bis,
+      kuendigt: k.aboKuendigt,
+      text: k.aboKuendigt ? `${name} gekündigt — läuft bis ${datumText(bis)}.` : `${name} aktiv — verlängert sich am ${datumText(bis)}.`,
+    };
+  }
+  const start = alsDatum(k?.probeAb ?? null);
+  if (!start) return { status: "neu", text: `${MCP_PROBE_TAGE} Tage gratis ab der ersten Verbindung, ohne Karte.` };
+  const heute = p.heute ?? todayIsoIn(p.timezone);
+  const startIso = zonenTeile(start, p.timezone).iso;
+  const tag = Math.max(1, tageZwischen(startIso, heute) + 1);
+  const endetAm = shiftIsoDate(startIso, MCP_PROBE_TAGE - 1);
+  if (tag <= MCP_PROBE_TAGE) {
+    const verbleibend = MCP_PROBE_TAGE - tag;
+    return {
+      status: "probe",
+      tag,
+      verbleibend,
+      endetAm,
+      text:
+        verbleibend === 0
+          ? `Heute ist der letzte Tag deiner MCP-Probezeit (Tag ${tag} von ${MCP_PROBE_TAGE}).`
+          : `MCP-Probezeit: noch ${verbleibend} ${verbleibend === 1 ? "Tag" : "Tage"} (Tag ${tag} von ${MCP_PROBE_TAGE}).`,
+    };
+  }
+  return { status: "abgelaufen", endetAm, text: `Deine MCP-Probezeit endete am ${datumText(endetAm)}.` };
+}
+
+/** Darf ein Werkzeug laufen? "neu" ja — die Probezeit beginnt mit dem ersten Gebrauch. */
+export function mcpErlaubt(lage: McpZugangLage): boolean {
+  return lage.status !== "abgelaufen";
+}
+
+/**
+ * Was die KI-App dem Athleten sagt, wenn der Zugang fehlt. Ein Werkzeug-
+ * Ergebnis mit isError — die Verbindung bleibt, und sobald das Abo laeuft,
+ * geht es ohne neue Anmeldung weiter.
+ */
+export function mcpSperrtext(lage: McpZugangLage, appUrl: string): string {
+  const host = (() => {
+    try {
+      return new URL(appUrl).host;
+    } catch {
+      return appUrl;
+    }
+  })();
+  const ende = lage.status === "abgelaufen" ? `Die MCP-Probezeit endete am ${datumText(lage.endetAm)}.` : "Für diesen Zugang fehlt ein Abo.";
+  return (
+    `${ende} Sniixx im KI-Assistenten gibt es für ${MCP_PREISE.monat.chf} CHF im Monat oder ${MCP_PREISE.jahr.chf} CHF im Jahr, ` +
+    `im Sniixx-Coach ist er inbegriffen. Abschliessen kannst du es unter ${host}/ki. Deine Daten und die Verbindung bleiben bestehen.`
+  );
+}
+
+// ── Die Anbindung an die Datenbank ─────────────────────────────────────────
+
+/** Die Lage eines Kontos. Fehlt mcp_konten (Migration nicht angewendet), zaehlt nur der Coach. */
+export async function ladeMcpZugang(userId: string, jetzt = new Date()): Promise<McpZugangLage> {
+  const [{ leseProbezeitAnker }, { probezeitLage }, { leseMcpKonto }] = await Promise.all([
+    import("../repo"),
+    import("../probezeit"),
+    import("./kontoRepo"),
+  ]);
+  const anker = await leseProbezeitAnker(userId);
+  const coach = anker ? probezeitLage({ ...anker, jetzt }) : null;
+  const konto = await leseMcpKonto(userId);
+  return mcpZugangLage({ coach, konto, timezone: anker?.timezone ?? null, jetzt });
+}

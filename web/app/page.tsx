@@ -10,6 +10,7 @@ import { dispatchProactiveCheck } from "@/lib/proactive";
 import { nextRace, raceStatus, sportLabel, taperAnkerRennen } from "@/lib/framework";
 import { requireExistingUser } from "@/lib/auth";
 import { PARTNER_EINLADUNG_COOKIE } from "@/lib/partnerEinladungCookie";
+import { MCP_AUFTRAG_COOKIE } from "@/lib/mcp/auftragCookie";
 import { zyklusAnzeige, ladePlanSicht, phasenAnzeige, comparePlanToActual, REST_TITLE } from "@/lib/plan";
 import { urteileUeberlastung } from "@/lib/overload";
 import { lagerLage } from "@/lib/zyklus";
@@ -90,6 +91,12 @@ export default async function Dashboard({
   // der Einrichtung: ohne sie arbeitet Sniixx nicht mit Gesundheitsdaten.
   const einwilligung = einwilligungsAdresse(profile, "/");
   if (einwilligung) redirect(einwilligung);
+  // Eine KI-App (Claude, ChatGPT) wartet auf die Zustimmung, und die Anmeldung
+  // ist jetzt durch: zurueck auf /mcp/verbinden — VOR der Einrichtung, die der
+  // MCP nicht braucht (lib/mcp/auftragCookie.ts).
+  if ((await cookies()).get(MCP_AUFTRAG_COOKIE)?.value) {
+    redirect("/api/mcp/weiter");
+  }
   if (!profile.coachIntroCompleted) {
     redirect("/einrichten");
   }

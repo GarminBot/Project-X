@@ -100,6 +100,18 @@ export const OEFFENTLICH_EXAKT = [
   // ohne Cookie. Sie liest keine Athletendaten — nur einen Datenbank-Ping und
   // das Alter des letzten Cron-Ticks (lib/health.ts nennt, was NICHT drinsteht).
   "/api/health",
+  // Der MCP-Endpunkt (lib/mcp/endpunkt.ts): Claude, ChatGPT und Co. rufen ihn
+  // ohne Cookie, mit einem Bearer-Token aus unserem OAuth-Server. Jede Anfrage
+  // ohne gueltiges Token bekommt 401 samt WWW-Authenticate — so verlangt es
+  // die Spezifikation, und genau das loest bei Claude die Anmeldung aus. Mit
+  // Umleitung auf /login fande Claude die Anmeldung nie.
+  "/mcp",
+  // Die Zustimmungsseite des MCP (authorization_endpoint). Sie muss die
+  // OAuth-Anfrage in der Adresse OHNE Sitzung sehen, um sie sich zu merken
+  // (lib/mcp/auftragCookie.ts) — der Proxy wuerde sie sonst auf /login
+  // umleiten und die Anfrage verwerfen. Athletendaten liest die Seite erst
+  // nach requireExistingUser().
+  "/mcp/verbinden",
 ];
 
 /** Dieser Pfad und alles darunter. Jeder Eintrag braucht eine Begruendung. */
@@ -139,6 +151,16 @@ export const OEFFENTLICH_PRAEFIX = [
   // Prüfung überhaupt läuft (genau so waren die Cron-Routen und der
   // Apple-Health-Ingest monatelang tot).
   "/api/internal/",
+  // OAuth des MCP (lib/mcp/oauthEndpunkte.ts): Registrierung, Token,
+  // Widerruf — von KI-Apps ohne Sitzung gerufen, jede Route prueft selbst
+  // (client_id, Geheimnis, PKCE). Dazu /merken, das die Anfrage vor der
+  // Anmeldung in ein Cookie legt und keine Athletendaten liest.
+  "/api/mcp/oauth/",
+  // RFC 9728 und RFC 8414: wo der MCP seinen Autorisierungs-Server nennt und
+  // was dieser kann. Oeffentliche Metadaten, ohne Cookie abgerufen; die
+  // Standards legen die Adressen fest.
+  "/.well-known/oauth-protected-resource",
+  "/.well-known/oauth-authorization-server",
 ];
 
 /**
@@ -163,7 +185,21 @@ export const OEFFENTLICH_PRAEFIX = [
  * Deshalb wird der Refresh genau auf die Seiten begrenzt.
  */
 export function istOeffentlicheSeite(pathname: string): boolean {
-  return istOeffentlich(pathname) && !pathname.startsWith("/api/");
+  return istOeffentlich(pathname) && !pathname.startsWith("/api/") && !istSchnittstelleAusserhalbApi(pathname);
+}
+
+/**
+ * Route Handler AUSSERHALB von /api/, die der Proxy wie eine API-Route
+ * behandelt: ohne Auffrischung der Sitzung (siehe oben).
+ *
+ * Der MCP-Endpunkt liegt unter /mcp, weil Athleten genau diese Adresse in
+ * Claude eintippen; die OAuth-Metadaten muessen nach RFC 8414 und RFC 9728
+ * unter /.well-known/ liegen. Beide werden von KI-Apps im Sekundentakt und
+ * ohne Cookies gerufen — eine Supabase-Anfrage je Aufruf waere reine Last.
+ * /mcp/verbinden ist dagegen eine Seite und bleibt draussen.
+ */
+export function istSchnittstelleAusserhalbApi(pathname: string): boolean {
+  return pathname === "/mcp" || pathname === "/mcp/" || pathname.startsWith("/.well-known/");
 }
 
 export function istOeffentlich(pathname: string): boolean {
