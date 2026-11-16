@@ -45,8 +45,20 @@ import { sportFamilie, watchSportHinweis } from "./sportFamilie";
 export const TEST_TITEL =
   /(?<![a-zäöüß])(?:(?:feld|leistungs|rampen|ramp|ftp|stufen|laktat|vdot|css)[-\s]?test|zeitfahren|test(?:lauf|fahrt|block|tag)?)(?![a-zäöüß])/i;
 const KEIN_LEISTUNGSTEST = /gel-?test|talk-?test|fahrwerk|reifen|material|retest|kraft-?test|schuh|vertr(?:ä|ae)glich/i;
-/** Der Test ist nur Bezug: "zwischen Feldtest und Wochenende", "Vorbereitung Feldtest", "nach dem Test". */
-const NUR_BEZUG = /(?:nach|vor|zwischen|vorbereitung|seit|vom|zum|f(?:ü|ue)r)\s+(?:dem|den|der|die|das)?\s*[\w-]*\s*$/i;
+/**
+ * Der Test ist nur Bezug: "zwischen Feldtest und Wochenende", "Vorbereitung Feldtest", "nach dem
+ * Test". Oder er faellt aus: "Lockerer Lauf statt «20-Min-Feldtest»", "Ruhiger Lauf anstelle des
+ * Feldtests".
+ */
+const NUR_BEZUG =
+  /(?:nach|vor|zwischen|vorbereitung|seit|vom|zum|f(?:ü|ue)r|statt|anstatt|anstelle|ohne)\s+(?:dem|den|der|die|das|des)?\s*[«»"„“”‹›']?\s*[\w-]*\s*$/i;
+/**
+ * Eine Ersatzzeile der Beschwerden-Sperre (seit dem 16.11.2026), am Anfang des Titels erkannt:
+ * "Locker statt «…»", "Locker aufs Rad statt …", "Ersatz ohne …", "Pause — …". In «…» steht der
+ * ganze alte Titel, auch ein Test. Als Test gelesen, schrieb das Netz im Planlauf (nach der
+ * Beschwerden-Pflege) aus dem lockeren Ersatz wieder ein Testprotokoll.
+ */
+const ERSATZ_ANFANG = /^\s*(?:locker\s+(?:aufs\s+rad\s+)?statt|ersatz\s+ohne|pause\s*[—–-])/i;
 
 const WERTE = [
   // Tempo: 4:30/km, 4:30–4:35 min/km, 1:45/100 m
@@ -107,7 +119,7 @@ export function istNebenteil(text: string): boolean {
 
 /** Nennt der Titel einen Leistungstest? */
 export function istLeistungstest(z: Pick<TestZeile, "title" | "sessionTyp">): boolean {
-  if (z.sessionTyp === "ruhe") return false;
+  if (z.sessionTyp === "ruhe" || ERSATZ_ANFANG.test(z.title)) return false;
   const m = TEST_TITEL.exec(z.title);
   if (!m || KEIN_LEISTUNGSTEST.test(z.title)) return false;
   return !NUR_BEZUG.test(z.title.slice(Math.max(0, m.index - 30), m.index));

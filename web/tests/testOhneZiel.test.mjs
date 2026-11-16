@@ -27,6 +27,35 @@ test("Was ein Leistungstest ist — und was ihn nur nennt", () => {
   assert.equal(istLeistungstest({ title: "Feldtest", sessionTyp: "ruhe" }), false);
 });
 
+test("Die Ersatzzeilen der Beschwerden-Sperre sind kein Test — das Netz laesst sie, wie sie sind", () => {
+  for (const t of [
+    "Locker statt «Feldtest 20 Min»",
+    "Locker aufs Rad statt Feldtest 20 Min",
+    "Locker aufs Rad statt «Rampentest — FTP-Test»",
+    "Ersatz ohne Rampentest",
+    "Pause — Feldtest",
+    "Pause — «Feldtest 20 Min»",
+    "Locker statt „Testlauf“",
+    "Locker statt «20-Min-Feldtest»",
+    "Locker statt «Schwellenlauf mit anschliessendem Feldtest»",
+    "Lockerer Lauf statt «20-Min-Feldtest»",
+    "Ruhiger Lauf anstelle des Feldtest-Blocks",
+    // Das Testwort weiter hinten: nur der Titelanfang sagt, dass es ein Ersatz ist.
+    "Locker aufs Rad statt Lauf und Feldtest — Wade",
+    "Ersatz ohne Lauf und Feldtest — Wade",
+  ]) {
+    assert.equal(istLeistungstest({ title: t }), false, t);
+  }
+  // Nachgestellt: so haette das Netz den lockeren Ersatz in ein Testprotokoll zurueckgeschrieben.
+  const ersatz = { title: "Locker aufs Rad statt «Feldtest 20 Min»", detail: "45 Min locker radeln, Puls unter 140 bpm.", watchSport: "cycling" };
+  assert.deepEqual(zielwerteImTest(ersatz), []);
+  assert.equal(testOhneZielwert(ersatz), null);
+  // Ein Test, der eine andere Einheit ersetzt, bleibt ein Test.
+  for (const t of ["Feldtest statt Intervalle", "Rampentest statt Feldtest", "Feldtest ohne Uhr"]) {
+    assert.equal(istLeistungstest({ title: t }), true, t);
+  }
+});
+
 test("Zielwerte fuer den Testteil — Werte fuers Einlaufen und Unterschiede nicht", () => {
   const z = (title, detail) => zielwerteImTest({ title, detail });
   assert.deepEqual(z("Feldtest", "20 Min nach Gefühl an der Schwelle, Zielbereich 4:30–4:35/km."), ["Zielbereich 4:30–4:35/km"]);
