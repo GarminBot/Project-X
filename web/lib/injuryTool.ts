@@ -19,6 +19,7 @@ import {
   LOCKER_MINDESTENS_TAGE,
   SCHMERZ_GRENZE,
   TEST_NACH_ABSCHLUSS_TAGE,
+  beinSperre,
   tagKurz,
   wendeMeldungAn,
   type BeschwerdeEingabe,
@@ -182,6 +183,17 @@ export async function executeInjuryTool(userId: string, input: InjuryToolInput):
         "Sag ihm klar: keine Belastung in dieser Sportart, auch nicht locker und kein Probelauf, bis Gehen UND ein einfacher Belastungstest (zehnmal einbeinig hüpfen) schmerzfrei sind. " +
           `Dann meldest du es (action update) und es gilt «nur locker»; Intensität frühestens ${LOCKER_MINDESTENS_TAGE} Tage später, Tests danach. Keine Diagnose, keine Heilungsdauer.`,
       );
+      if (beinSperre(b)) {
+        teile.push(
+          "Solange schon das Gehen schmerzt, gibt es auch auf dem Rad und im Ersatztraining keine harte Einheit und keinen Hüpftest: der Code ersetzt sie durch lockere. " +
+            "Frag in ein, zwei Tagen nach, ob Gehen und Treppen schmerzfrei sind (action update mit alltagSchmerzfrei).",
+        );
+      } else if (ergebnis.vorher && beinSperre(ergebnis.vorher)) {
+        teile.push(
+          "Gehen ist jetzt als schmerzfrei gemeldet: in den anderen Sportarten ist Intensität wieder planbar, der Plan wird neu aufgebaut. " +
+            "Die pausierte Sportart bleibt in der Pause, bis auch der Belastungstest schmerzfrei ist.",
+        );
+      }
     } else if (b.stufe === "locker") {
       teile.push(
         `Sag ihm: die Sportart ist wieder erlaubt, aber nur Grundlage, kurz beginnen. Harte Einheiten und Tests frühestens ab ${tagKurz(shiftIsoDate(b.stufeSeit, LOCKER_MINDESTENS_TAGE))}, wenn es schmerzfrei bleibt. Kommt der Schmerz zurück, sofort melden.`,
