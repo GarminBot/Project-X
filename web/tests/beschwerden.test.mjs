@@ -265,6 +265,10 @@ test("«nur locker»: harte Einheiten, Antritte, Fahrtspiel, der Test und in der
   // Ein lockerer Lauf bis 45 Minuten bleibt, auch "im ruhigen Tempo".
   const ruhig = [zeile("2026-11-16", "ganztags", "z1z2", 40, "Dauerlauf im ruhigen Tempo")];
   assert.equal(wendeSperreAn(ruhig, sperreAus(b.liste, HEUTE), OPTS).geaendert.length, 0);
+  // Steigerungen im Titel sind hart, auch kurz: das haelt nicht erst die Laenge fest
+  // (die zwei Zeilen oben mit Antritten und Fahrtspiel sind ohnehin ueber 45 Minuten).
+  const kurz = [zeile("2026-11-16", "ganztags", "z1z2", 35, "Lockerer Lauf — 6 Steigerungen am Ende")];
+  assert.match(wendeSperreAn(kurz, sperreAus(b.liste, HEUTE), OPTS).zeilen[0].title, /^Locker statt «Lockerer Lauf — 6 Steigerungen am Ende»$/);
   // Idempotent: ein zweiter Lauf findet nichts mehr.
   assert.equal(wendeSperreAn(r.zeilen, sperreAus(b.liste, HEUTE), OPTS).geaendert.length, 0);
 });
@@ -381,6 +385,10 @@ const ERICH_WOCHE = () => [
   zeile("2026-11-19", "ganztags", "schwelle", 60, "Crosstrainer — 3×10 Min Schwelle", "3×10 Min an der Schwelle."),
   zeile("2026-11-20", "ganztags", "z1z2", 40, "Lockerer Lauf", "40 Min locker."),
   zeile("2026-11-21", "ganztags", "fix", 90, "Vereinstraining Rad — Intervalle (fix)", "Treffpunkt 9 Uhr."),
+  // So schrieb das Modell am 16.11.: "geht aufs Rad statt in den Lauf". Der Ersatz
+  // zitiert den Titel; im zweiten Lauf der Sperre darf das zitierte "Lauf" ihn nicht
+  // zur Laufeinheit machen (familienDerZeile liest den inneren Titel).
+  zeile("2026-11-22", "ganztags", "schwelle", 60, "Schwelle auf dem Rad statt Lauf — 3×10 Min", "3×10 Min an der Schwelle, Peloton."),
 ];
 
 test("schmerzt an den Beinen schon das Gehen, wird auch die harte Einheit auf dem Rad locker — der Huepftest faellt mit", () => {
@@ -408,7 +416,9 @@ test("schmerzt an den Beinen schon das Gehen, wird auch die harte Einheit auf de
   assert.equal(nach["2026-11-17 pm"].title, "Kraft — präventiv");
   assert.equal(nach["2026-11-18 pm"].title, "Kraft — Maximalkraft und Sprints");
   assert.equal(nach["2026-11-18 am"].title, "Lockeres Rad Z2 — gleichmässig");
-  assert.equal(r.geaendert.length, 3);
+  assert.equal(nach["2026-11-22 ganztags"].title, "Locker statt «Schwelle auf dem Rad statt Lauf — 3×10 Min»");
+  assert.match(nach["2026-11-22 ganztags"].detail, /auch auf dem Rad keine harte Einheit/);
+  assert.equal(r.geaendert.length, 4);
   // Einen festen Termin fasst der Code nicht an, er nennt ihn — als «nur locker», nicht als Pause.
   assert.deepEqual(r.fest, [{ date: "2026-11-21", title: "Vereinstraining Rad — Intervalle (fix)", grund: "nur locker wegen «linke Wade»" }]);
   // Ein zweiter Lauf aendert nichts mehr.
@@ -418,7 +428,7 @@ test("schmerzt an den Beinen schon das Gehen, wird auch die harte Einheit auf de
   assert.match(v, /solange «linke Wade» schon im Alltag schmerzt, ist auch auf dem Rad keine harte Einheit erlaubt/);
   assert.match(v, new RegExp(a.eintrag.id));
   assert.equal(sperrVerstoss(ERICH_WOCHE()[2], sperre, OPTS), null, "lockeres Rad ist erlaubt");
-  assert.equal(sperrVerstoesseImVorschlag(ERICH_WOCHE(), a.liste, OPTS).length, 3);
+  assert.equal(sperrVerstoesseImVorschlag(ERICH_WOCHE(), a.liste, OPTS).length, 4);
 });
 
 test("ohne neue Angabe zum Alltag gilt die letzte; schmerzfreies Gehen hebt die Sperre auf und stoesst den Neuaufbau an", () => {
