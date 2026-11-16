@@ -41,6 +41,7 @@
 import type { SkelettWochenregel } from "@/db/schema";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { vo2maxReizMitDosis } from "./masters";
+import { istErsatzTitel } from "./ersatzTitel";
 import { istMxEinheit } from "./mx";
 import { MINDESTDOSIS_MIN, planDosis } from "./reiz";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
@@ -192,7 +193,10 @@ const KRAFT_TITEL = /kraft(?!ausdauer)|athletik|gym\b|strength|rumpf|core\b|nord
  */
 export function istKraftZeile(z: Pick<WochenZeile, "sessionTyp" | "title">): boolean {
   if (z.sessionTyp === "kraft") return true;
-  if (z.sessionTyp === "ruhe") return false;
+  // Eine Ersatzzeile der Beschwerden-Sperre ist eine lockere Ausdauereinheit, auch wenn sie
+  // «Kraft + Schwelle» zitiert (lib/ersatzTitel.ts). Sonst galt sie als Kraft der Woche und
+  // fuer die Kraft-Abstands-Regel als schwere Beinkraft.
+  if (z.sessionTyp === "ruhe" || istErsatzTitel(z.title)) return false;
   return (z.sessionTyp ? KRAFT_WORT : KRAFT_TITEL).test(z.title);
 }
 

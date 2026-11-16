@@ -15,6 +15,7 @@
 // Ueberlegung wie bei zyklusLage und currentCycleWeek).
 
 import type { Level, RacePriority, Sport } from "./framework";
+import { istErsatzTitel } from "./ersatzTitel";
 import { sportFamilie } from "./sportFamilie";
 
 /**
@@ -349,6 +350,8 @@ export function istVorbereitungstyp(v: unknown): v is Vorbereitungstyp {
 const ANDERE_SPORTART = /lauf|run|jog|rad|ride|cycl|bike|velo|schwimm|swim|kraft|strength|yoga|hyrox|fussball|football/;
 
 export function istMxEinheit(typOderTitel: string, detail?: string | null): boolean {
+  // Eine Ersatzzeile der Beschwerden-Sperre zitiert den Fahrtag, der ausfaellt (lib/ersatzTitel.ts).
+  if (istErsatzTitel(typOderTitel)) return false;
   const t = `${typOderTitel} ${detail ?? ""}`.toLowerCase();
   // "motorrad" bewusst NICHT: ein Pendelweg mit dem Motorrad ist kein Training.
   // "Töff" ist das Schweizer Wort dafuer: ein von Hand erfasstes "Töff-Training"

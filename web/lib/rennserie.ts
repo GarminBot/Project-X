@@ -23,6 +23,7 @@
 //
 // Rein, ohne Datenbank: die Lage folgt aus dem Datum, wie bei zyklusLage und lagerLage.
 
+import { istErsatzTitel } from "./ersatzTitel";
 import { istMxEinheit } from "./mx";
 import { shiftIsoDate, weekdayShortZurich } from "./time";
 
@@ -375,6 +376,8 @@ const NICHT_GEFAHREN = /\b(ersatz|statt|anstelle|ohne|kein\w*|nach|vor)\b[^.,;:(
 
 /** Ein Fahrtag nach dem Titel der Planzeile (siehe oben). */
 export function istFahrtagTitel(titel: string): boolean {
+  // Eine Ersatzzeile der Beschwerden-Sperre zitiert den Fahrtag, der ausfaellt (lib/ersatzTitel.ts).
+  if (istErsatzTitel(titel)) return false;
   const mx = MX_IM_TITEL.exec(titel);
   if (!mx || NICHT_GEFAHREN.test(titel)) return false;
   const andere = ANDERE_IM_TITEL.exec(titel);
