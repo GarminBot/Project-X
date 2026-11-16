@@ -3,7 +3,7 @@ titel: "Halbmarathon unter 2 Stunden: Trainingsplan und Pace"
 beschreibung: "Halbmarathon unter 2 Stunden: welche Pace du brauchst, wie die Trainingswoche mit 3 oder 4 Lauftagen aussieht und wie du die letzten zwei Wochen planst."
 suchbegriff: "Trainingsplan Halbmarathon unter 2 Stunden"
 datum: "2026-11-12"
-geaendert: "2026-11-13"
+geaendert: "2026-11-16"
 bild: "sport-laufsport"
 appBild: "plan-saison"
 ---
@@ -46,9 +46,9 @@ Eine Woche im Aufbau hat vier Bausteine.
 
 **Ruhiges Laufen als Fundament.** Der grösste Teil der Woche liegt unter der ersten Schwelle. Du kannst dich dabei unterhalten, und die Zeit auf der Uhr ist Nebensache. Die Grauzone zwischen den Schwellen hältst du kurz: Ein lockerer Lauf, der unterwegs zum mittelschnellen Lauf wird, macht müde, ohne einen echten Reiz zu setzen.
 
-**Ein bis zwei harte Einheiten.** Wer etabliert trainiert, arbeitet in einem Vier-Wochen-Rhythmus: eine Woche mit mehreren harten Einheiten bei weniger Umfang, danach drei Wochen mit mehr ruhigem Umfang und je einer harten Einheit an oder über der zweiten Schwelle. Wer nur wenige Stunden pro Woche läuft, plant zwei verschiedene harte Reize pro Woche statt einem. Eine harte Einheit zählt erst, wenn genug Arbeitszeit im Zielbereich zusammenkommt: an der Schwelle rund 15 bis 25 Minuten, bei Intervallen nahe der maximalen Sauerstoffaufnahme rund 12 bis 15 Minuten, Pausen nicht mitgezählt. Zwischen zwei harten Tagen liegen 48 bis 72 Stunden.
+**Zwei harte Einheiten.** Wer etabliert trainiert, setzt jede Woche zwei verschiedene harte Reize: einen an der zweiten Schwelle und einen darüber oder im Renntempo. Ab sechs Stunden pro Woche darf ein dritter dazukommen. Eine harte Einheit zählt erst, wenn genug Arbeitszeit im Zielbereich zusammenkommt: an der Schwelle rund 15 bis 25 Minuten, bei Intervallen nahe der maximalen Sauerstoffaufnahme rund 12 bis 15 Minuten, Pausen nicht mitgezählt. Zwischen zwei harten Tagen liegen 48 bis 72 Stunden.
 
-Beispiele, die du von Block zu Block abwechselst:
+Beispiele, die du von Woche zu Woche abwechselst:
 
 - 5 × 6 Minuten an der zweiten Schwelle, 1 Minute Pause
 - 2 bis 3 × 12 bis 15 Minuten knapp darunter, 2 bis 3 Minuten Pause
@@ -59,7 +59,7 @@ Beispiele, die du von Block zu Block abwechselst:
 
 **Kraft.** Zweimal pro Woche Krafttraining mit wenigen Wiederholungen und schweren Grundübungen, als Einsteigerin oder Einsteiger zuerst mit dem eigenen Körpergewicht. Wie du Kraft und Laufen kombinierst, steht im Artikel [Laufen und Krafttraining](/wissen/laufen-und-krafttraining).
 
-Für Einsteigerinnen und Einsteiger gilt ein einfacheres Muster: gleichmässige Steigerung statt Vier-Wochen-Rhythmus, die ruhigen Läufe nach Puls oder Gefühl, und statt harter Intervalle an der Schwelle höchstens eine sanfte Temposteigerung pro Woche.
+Für Einsteigerinnen und Einsteiger gilt ein einfacheres Muster: gleichmässige Steigerung statt harter Reize jede Woche, die ruhigen Läufe nach Puls oder Gefühl, und statt harter Intervalle an der Schwelle höchstens eine sanfte Temposteigerung pro Woche.
 
 ## Beispielwoche mit 3 Lauftagen
 
@@ -68,14 +68,14 @@ Ein Beispiel für eine Aufbauwoche, kein fertiger Plan. Die Dauer der ruhigen L�
 | Tag | Einheit |
 |---|---|
 | Montag | Ruhetag |
-| Dienstag | Harte Einheit, zum Beispiel 2 bis 3 × 12 bis 15 Minuten knapp unter der zweiten Schwelle, mit Ein- und Auslaufen |
-| Mittwoch | Kraft |
-| Donnerstag | Ruhiger Lauf, am Ende 4 bis 6 Steigerungsläufe |
+| Dienstag | Harte Einheit, zum Beispiel 2 bis 3 × 12 bis 15 Minuten knapp unter der zweiten Schwelle, mit Ein- und Auslaufen; abends Kraft |
+| Mittwoch | Ruhetag |
+| Donnerstag | Zweite harte Einheit, kurz, zum Beispiel 6 bis 10 × 2 bis 3 Minuten bergauf, mit Ein- und Auslaufen |
 | Freitag | Ruhetag |
 | Samstag | Kraft |
 | Sonntag | Langer Lauf, ruhig, unter der ersten Schwelle |
 
-Die Tabelle zeigt die Woche mit einer harten Einheit. Läufst du nur wenige Stunden pro Woche, wird der Donnerstag zum zweiten Reiz: statt der Steigerungsläufe eine kurze, harte Einheit, zum Beispiel Bergläufe. Zwischen Dienstag und Donnerstag liegen 48 Stunden. Die Kraft vom Mittwoch machst du dann am Dienstagabend, sechs bis acht Stunden nach der harten Einheit. So bleibt der Mittwoch frei, und du startest am Donnerstag nicht mit schweren Beinen.
+Die zwei harten Einheiten setzen verschiedene Reize: am Dienstag an der Schwelle, am Donnerstag darüber. Zwischen ihnen liegen 48 Stunden. Die Kraft machst du am Dienstagabend, sechs bis acht Stunden nach der harten Einheit. So bleibt der Mittwoch frei, und du startest am Donnerstag nicht mit schweren Beinen. Die Steigerungsläufe gehören ans Ende des Einlaufens.
 
 ## Beispielwoche mit 4 Lauftagen
 
@@ -89,7 +89,7 @@ Die Tabelle zeigt die Woche mit einer harten Einheit. Läufst du nur wenige Stun
 | Samstag | Kraft, leicht |
 | Sonntag | Langer Lauf, ruhig |
 
-Der vierte Lauftag bringt vor allem mehr ruhigen Umfang. Wer mehr Stunden läuft, kann die zweite harte Einheit in den Aufbauwochen durch einen ruhigen Lauf ersetzen; bei wenig Umfang bleibt sie.
+Der vierte Lauftag bringt vor allem mehr ruhigen Umfang. Die zwei harten Einheiten bleiben jede Woche; ab sechs Stunden darf eine dritte dazukommen, mit mindestens 48 Stunden Abstand zur nächsten.
 
 ## Nach Puls oder nach Pace?
 

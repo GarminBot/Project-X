@@ -17,15 +17,17 @@ Der grösste Teil sind ruhige Fahrten in Zone 1 und 2, mit einer Trittfrequenz v
 
 ## So sieht eine Woche aus
 
-Wie viel harte Arbeit in eine Woche gehört, hängt von deinem Level ab.
+Wie viel harte Arbeit in eine Woche gehört, hängt von deinen Wochenstunden ab, nicht von einem Etikett. Wer schon trainiert, bekommt jede Woche dieselben Reize: an der Schwelle, darüber und als Rennsimulation. Mit dem Umfang wächst ihre Zahl.
 
-| Level | Der ruhige Teil | Der harte Teil |
+| Wochenstunden | Harte Einheiten pro Woche | Zusammensetzung |
 |---|---|---|
-| Einsteiger | Gewöhnung in Zone 1 und 2 | alle zwei bis drei Wochen eine moderate Tempoeinheit |
-| Amateur | eine lange Ausfahrt, dazu ruhige Fahrten wie der Arbeitsweg | eine Tempoeinheit pro Woche, in der Blockwoche zwei Intervalleinheiten |
-| Elite | lange Fahrten in Zone 2 | in der Blockwoche vier bis fünf Einheiten an der Schwelle und darüber |
+| unter 6 | zwei | eine an der Schwelle, zum Beispiel 4 × 8 Minuten, eine darüber oder als Rennsimulation |
+| 6 bis 10 | zwei bis drei | ein- bis zweimal an der Schwelle, einmal darüber oder als Rennsimulation |
+| über 10 | drei | zweimal an der Schwelle, einmal darüber oder als Rennsimulation |
 
-Die Blockwoche ist eine Woche mit gehäuften harten Einheiten. Danach folgen drei Wochen mit viel ruhigem Umfang und je einer harten Einheit. Einsteigerinnen und Einsteiger steigern gleichmässig, ohne Blockwochen.
+Den grössten Teil der Woche machen trotzdem die ruhigen Fahrten aus: eine lange Ausfahrt, dazu ruhige Fahrten wie der Arbeitsweg, und ab sechs Stunden alle zwei Wochen eine lange Fahrt mit zügigeren Abschnitten in der zweiten Hälfte. Zwischen zwei harten Tagen liegen mindestens 48 Stunden, ab 45 Jahren 72, und dann sind es höchstens zwei pro Woche. In regelmässigen Abständen folgen eine Erholungswoche mit weniger Umfang und ein Test, an dem sich deine Zonen neu ausrichten.
+
+Einsteigerinnen und Einsteiger gewöhnen sich zuerst an Zone 1 und 2, mit einer moderaten Tempoeinheit alle zwei bis drei Wochen.
 
 ## Woran du gesteuert wirst
 

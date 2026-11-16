@@ -31,6 +31,7 @@
 
 import { type Level, type RacePriority, type Sport, taperFensterTage } from "./framework";
 import { shiftIsoDate } from "./time";
+import { grundmodell } from "./grundmodell";
 
 /**
  * Alle FUENF Phasen der Tabelle 10.1 (Uebergang, Vorbereitung allgemein,
@@ -143,23 +144,32 @@ const LABEL: Record<SaisonPhase, string> = {
  * R-03 (Z.32) schliesst den Blockzyklus fuer Einsteiger ausdruecklich aus — die
  * woertlich uebernommenen Zeilen ("3:1-Zyklus mit HIT-Wochen konservativer
  * dosiert", "volle 3:1-Anwendung") duerfen also nicht fuer alle gelten.
+ *
+ * Seit dem 16.11.2026 auch nicht fuer die Sportarten mit Ausdauerkern: sie planen
+ * kontinuierlich, ohne Blockwoche (lib/grundmodell.ts). Fuer sie sagen die Zeilen,
+ * was die Phase an der Intensitaet aendert, statt einen Blockzyklus anzukuendigen.
  */
-function inhaltFuer(phase: SaisonPhase, level: Level): string | null {
+function inhaltFuer(phase: SaisonPhase, level: Level, sport: Sport | null | undefined): string | null {
   const einsteiger = level === "einsteiger";
+  const kontinuierlich = grundmodell(sport) === "kontinuierlich";
   switch (phase) {
     case "uebergang":
       return "Aktive Erholung, kein strukturierter Zyklus, Grundlagenbewegung frei waehlbar.";
     case "vorbereitung-allgemein":
       return einsteiger
         ? "Aerobe Basis, Techniktraining, Kraftaufbau (Abschnitt 8). Lineare Progression, hoechstens +10 % pro Woche (R-03)."
-        : "Aerobe Basis, Techniktraining, Kraftaufbau (Abschnitt 8). 3:1-Zyklus mit HIT-Wochen konservativer dosiert.";
+        : kontinuierlich
+          ? "Aerobe Basis, Techniktraining, Kraftaufbau (Abschnitt 8). Qualitaetsreize jede Woche nach Wochenstunden, Formate eher an und unter der Schwelle."
+          : "Aerobe Basis, Techniktraining, Kraftaufbau (Abschnitt 8). 3:1-Zyklus mit HIT-Wochen konservativer dosiert.";
     case "vorbereitung-spezifisch":
       return einsteiger
         ? "Sportartspezifische Intensitaet steigt vorsichtig. Weiter lineare Progression, kein Blockzyklus (R-03)."
-        : "Sportartspezifische Intensitaet steigt, Double-Threshold-Format etabliert sich. Volle 3:1-Anwendung (Abschnitt 1).";
+        : kontinuierlich
+          ? "Sportartspezifische Intensitaet steigt: VO2max und Wettkampftempo bekommen mehr Gewicht, Double-Threshold nur mit sicherer Steuerung."
+          : "Sportartspezifische Intensitaet steigt, Double-Threshold-Format etabliert sich. Volle 3:1-Anwendung (Abschnitt 1).";
     case "wettkampfperiode":
       return (
-        (einsteiger ? "Lineare Progression laeuft weiter" : "3:1-Zyklen laufen weiter") +
+        (einsteiger ? "Lineare Progression laeuft weiter" : kontinuierlich ? "Der Wochenrhythmus laeuft weiter" : "3:1-Zyklen laufen weiter") +
         ", unterbrochen von B-/C-Rennen. B-Wettkampf: Mini-Taper 3-5 Tage, Volumen -30 %, Intensitaet unveraendert. " +
         "C-Wettkampf: kein Taper, als harte Einheit in den laufenden Zyklus integrieren (10.2)."
       );
@@ -339,7 +349,7 @@ export function saisonLage(p: {
   return {
     phase,
     label: LABEL[phase],
-    inhalt: istMx ? null : inhaltFuer(phase, p.level),
+    inhalt: istMx ? null : inhaltFuer(phase, p.level, p.sport),
     anker,
     tageZumRenntag: tage,
     wocheInPhase: Math.max(1, wocheInPhase),

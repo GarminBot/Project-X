@@ -3,6 +3,7 @@ titel: "Marathon unter 4 Stunden: Trainingsplan und Pace"
 beschreibung: "Marathon unter 4 Stunden: welche Pace du brauchst, für wen das Ziel realistisch ist, wie viele Wochen die Vorbereitung dauert und wie die Woche aussieht."
 suchbegriff: "Trainingsplan Marathon unter 4 Stunden"
 datum: "2026-11-12"
+geaendert: "2026-11-16"
 bild: "funktionen"
 appBild: "plan-saison"
 ---
@@ -71,7 +72,7 @@ Eine Woche im Aufbau hat vier Bausteine.
 
 **Der lange Lauf.** Er bleibt ruhig. Du baust Dauer auf, nicht Tempo, und du übst dabei das Essen unterwegs. In den letzten Wochen vor dem Rennen lohnt sich ein Blick auf deinen Puls: Bleibt er in der zweiten Hälfte bei gleichem Tempo ungefähr dort, wo er in der ersten war, trägt deine Grundlage. Driftet er deutlich nach oben, waren es die Hitze, zu wenig Trinken oder die Ermüdung.
 
-**Eine harte Einheit pro Woche.** Wer etabliert trainiert, arbeitet im Vier-Wochen-Rhythmus: eine Woche mit mehreren harten Einheiten bei weniger Umfang, danach drei Wochen mit mehr ruhigem Umfang und je einer harten Einheit. Läufst du nur wenige Stunden pro Woche, planst du zwei verschiedene harte Reize statt einem. Geeignet sind zum Beispiel 2 bis 3 × 12 bis 15 Minuten knapp unter der zweiten Schwelle oder 5 × 6 Minuten an der Schwelle. Zwischen zwei harten Tagen liegen 48 bis 72 Stunden.
+**Zwei harte Einheiten pro Woche.** Wer etabliert trainiert, setzt jede Woche zwei verschiedene harte Reize: einen an der Schwelle, zum Beispiel 2 bis 3 × 12 bis 15 Minuten knapp unter der zweiten Schwelle oder 5 × 6 Minuten an der Schwelle, und einen darüber oder im Marathontempo, zum Beispiel 2 × 20 Minuten in der Zielpace. Ab sechs Stunden pro Woche darf ein dritter dazukommen. Zwischen zwei harten Tagen liegen 48 bis 72 Stunden.
 
 **Kraft.** Zweimal pro Woche im Aufbau, rund um den Wettkampf noch einmal pro Woche, um das Erreichte zu halten. Ganz weglassen solltest du sie nicht.
 
@@ -83,9 +84,11 @@ Ein Beispiel für eine Aufbauwoche mit vier Lauftagen, kein fertiger Plan:
 | Dienstag | Harte Einheit, zum Beispiel 2 bis 3 × 12 bis 15 Minuten knapp unter der zweiten Schwelle |
 | Mittwoch | Ruhiger Lauf, kurz; abends Kraft |
 | Donnerstag | Ruhetag |
-| Freitag | Ruhiger Lauf, am Ende 4 bis 6 Steigerungsläufe |
+| Freitag | Zweite harte Einheit, zum Beispiel 2 × 20 Minuten in der Zielpace, mit Ein- und Auslaufen |
 | Samstag | Kraft, leicht, oder Ruhetag |
 | Sonntag | Langer Lauf, ruhig, mit Verpflegung wie im Rennen |
+
+Die Steigerungsläufe gehören ans Ende des ruhigen Laufs am Mittwoch.
 
 Die Zielpace von 5:41 ist eine Rennvorgabe, kein Tempo für jeden Tag. Wer jeden Lauf im Marathontempo läuft, ist an den ruhigen Tagen zu schnell und kommt müde in den langen Lauf.
 

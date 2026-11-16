@@ -3,6 +3,7 @@ titel: "Trainingsplan 10 km: unter 60 und unter 50 Minuten"
 beschreibung: "Trainingsplan für 10 km: welche Pace du für unter 60, 50 oder 45 Minuten brauchst, wie die Woche mit drei Lauftagen aussieht und was vor dem Lauf zählt."
 suchbegriff: "Trainingsplan 10 km"
 datum: "2026-11-12"
+geaendert: "2026-11-16"
 bild: "sport-laufsport"
 appBild: "plan-woche"
 ---
@@ -48,9 +49,9 @@ Der Grund ist eine einfache Rechnung: Mehr als zehn Prozent pro Woche sollte dei
 **Die harte Einheit.** Wie sie aussieht, hängt von deinem Stand ab:
 
 - Auf dem Weg zur ersten Stunde brauchst du noch keine Intervalle an der Schwelle. Es reicht eine sanfte Temposteigerung pro Woche, zum Beispiel ein ruhiger Lauf, dessen letzte Minuten etwas zügiger werden, dazu ein paar Steigerungsläufe.
-- Für 50 Minuten und schneller gehört eine harte Einheit pro Woche dazu. Läufst du nur wenige Stunden in der Woche, planst du zwei verschiedene harte Reize statt einem. Zwischen zwei harten Tagen liegen 48 bis 72 Stunden.
+- Für 50 Minuten und schneller gehören jede Woche zwei verschiedene harte Reize dazu: einer an der Schwelle und einer darüber oder im Renntempo. Ab sechs Stunden pro Woche darf ein dritter dazukommen. Zwischen zwei harten Tagen liegen 48 bis 72 Stunden.
 
-Formate, die du von Block zu Block abwechselst:
+Formate, die du von Woche zu Woche abwechselst:
 
 - 5 × 6 Minuten an der zweiten Schwelle, 1 Minute Pause
 - 2 bis 3 × 12 bis 15 Minuten knapp darunter, 2 bis 3 Minuten Pause
@@ -84,14 +85,14 @@ Alle vier Wochen läufst du eine feste Strecke bei gleichem Puls, zum Beispiel 5
 | Tag | Einheit |
 |---|---|
 | Montag | Ruhetag |
-| Dienstag | Harte Einheit, zum Beispiel 5 × 6 Minuten an der zweiten Schwelle, mit Ein- und Auslaufen |
-| Mittwoch | Kraft |
-| Donnerstag | Ruhiger Lauf, am Ende 4 bis 6 Steigerungsläufe |
-| Freitag | Ruhetag oder kurzer, ruhiger Lauf |
+| Dienstag | Harte Einheit, zum Beispiel 5 × 6 Minuten an der zweiten Schwelle, mit Ein- und Auslaufen; abends Kraft |
+| Mittwoch | Ruhetag |
+| Donnerstag | Zweite harte Einheit, zum Beispiel 4 bis 5 × 4 bis 5 Minuten deutlich über der Schwelle oder die Intervalle bergauf |
+| Freitag | Ruhetag oder kurzer, ruhiger Lauf mit 4 bis 6 Steigerungsläufen |
 | Samstag | Kraft, leicht |
 | Sonntag | Langer Lauf, ruhig |
 
-Läufst du nur wenige Stunden pro Woche, wird der Donnerstag zum zweiten Reiz, zum Beispiel mit den Intervallen bergauf. Die Kraft vom Mittwoch machst du dann am Dienstagabend, sechs bis acht Stunden nach der harten Einheit, damit du am Donnerstag nicht mit schweren Beinen startest.
+Die Kraft machst du am Dienstagabend, sechs bis acht Stunden nach der harten Einheit. So bleibt der Mittwoch frei, und du startest am Donnerstag nicht mit schweren Beinen.
 
 ## Die letzten Tage vor dem Lauf
 

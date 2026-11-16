@@ -23,15 +23,17 @@ Gebaut ist er aus ruhigen Läufen für das Fundament, einem langen Lauf und hart
 
 ## So sieht eine Woche aus
 
-Wie viel harte Arbeit in eine Woche gehört, hängt von deinem Level ab.
+Wie viel harte Arbeit in eine Woche gehört, hängt von deinen Wochenstunden ab, nicht von einem Etikett. Wer schon trainiert, bekommt jede Woche dieselben Reize: an der Schwelle, darüber und im Wettkampftempo. Mit dem Umfang wächst ihre Zahl.
 
-| Level | Der ruhige Teil | Der harte Teil |
+| Wochenstunden | Harte Einheiten pro Woche | Zusammensetzung |
 |---|---|---|
-| Einsteiger | ruhige Läufe nach Puls und Gefühl | eine sanfte Temposteigerung, noch kein Training an der Schwelle |
-| Amateur | Grundlage, dazu der lange Lauf | eine Schwelleneinheit pro Woche |
-| Elite | hohes Volumen | Tage mit zwei Schwelleneinheiten |
+| unter 6 | zwei | eine an der Schwelle, eine darüber oder im Wettkampftempo |
+| 6 bis 10 | zwei bis drei | ein- bis zweimal an der Schwelle, einmal darüber oder im Wettkampftempo |
+| über 10 | drei | zweimal an der Schwelle, einmal darüber oder im Wettkampftempo |
 
-Für Amateure und Elite läuft das Training in einem Rhythmus von vier Wochen: eine Woche mit mehreren harten Einheiten, danach drei Wochen mit viel ruhigem Umfang und je einer harten Einheit. Einsteigerinnen und Einsteiger steigern gleichmässig, ohne solche Blockwochen. Wie der Einstieg aussieht, steht im Artikel [Joggen für Anfänger](/wissen/joggen-fuer-anfaenger).
+Dazu kommen jede Woche ein paar Steigerungen am Ende eines ruhigen Laufs, ab sechs Stunden alle zwei Wochen ein langer Lauf mit zügigeren Abschnitten in der zweiten Hälfte. Zwischen zwei harten Tagen liegen mindestens 48 Stunden, ab 45 Jahren 72, und dann sind es höchstens zwei pro Woche. In regelmässigen Abständen folgen eine Erholungswoche mit weniger Umfang und ein Test, an dem sich deine Zonen neu ausrichten.
+
+Einsteigerinnen und Einsteiger steigern zuerst gleichmässig: ruhige Läufe nach Puls und Gefühl und eine sanfte Temposteigerung, noch kein Training an der Schwelle. Wie der Einstieg aussieht, steht im Artikel [Joggen für Anfänger](/wissen/joggen-fuer-anfaenger).
 
 ## Woran du gesteuert wirst
 

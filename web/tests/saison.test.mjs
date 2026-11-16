@@ -144,10 +144,21 @@ test("Inhalte", async (t) => {
     assert.match(s.inhalt, /lineare Progression/i);
   });
 
-  await t.test("Amateure und Elite bekommen es", () => {
+  await t.test("Amateure und Elite ohne Ausdauerkern bekommen es (Hyrox)", () => {
     for (const level of ["amateur", "elite"]) {
-      assert.match(lage([rennen("Marathon", 100)], { level }).inhalt, /3:1/);
+      assert.match(lage([rennen("Hyrox", 100, "A", { sport: "hyrox" })], { level, sport: "hyrox" }).inhalt, /3:1/);
     }
+  });
+
+  await t.test("Sportarten mit Ausdauerkern planen kontinuierlich: kein 3:1, harte Reize jede Woche (lib/grundmodell.ts)", () => {
+    for (const sport of ["laufsport", "triathlon", "ski", "radsport", "mtb"]) {
+      for (const tage of [100, 50]) {
+        const s = lage([rennen("Ziel", tage, "A", { sport })], { sport });
+        assert.ok(!/3:1|Blockzyklus/.test(s.inhalt), `${sport}, ${tage} Tage (${s.phase}): ${s.inhalt}`);
+      }
+    }
+    assert.match(lage([rennen("Marathon", 100)]).inhalt, /Qualitaetsreize jede Woche nach Wochenstunden/);
+    assert.match(lage([rennen("Marathon", 50)]).inhalt, /Double-Threshold nur mit sicherer Steuerung/);
   });
 
   await t.test("MX wird nicht ueber Zonen gesteuert (R-49)", () => {

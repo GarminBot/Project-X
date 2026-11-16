@@ -1,9 +1,9 @@
 ---
 titel: "Halbmarathon-Trainingsplan: So funktioniert Periodisierung"
-beschreibung: "Periodisierung für Halbmarathon und Marathon einfach erklärt: 3:1-Zyklus, Trainingszonen und warum dein Plan täglich nachrechnen sollte."
+beschreibung: "Periodisierung für Halbmarathon und Marathon einfach erklärt: harte Reize jede Woche, Trainingszonen und warum dein Plan täglich nachrechnen sollte."
 suchbegriff: "halbmarathon trainingsplan"
 datum: "2026-10-11"
-geaendert: "2026-11-13"
+geaendert: "2026-11-16"
 bild: "hero"
 appBild: "plan-saison"
 ---
@@ -16,14 +16,17 @@ Ein Halbmarathon, ein Marathon — da steckt Wochen an Vorbereitung drin. Ein gu
 
 Der entscheidende Unterschied zu einem starren PDF-Plan: Das echte Leben greift ein. Eine schlechte Nacht, ein verpasstes Training, ein Termin dazwischen. Ein Plan, der das nicht einrechnet, wird mit jedem Tag falscher. Ein Plan, der täglich nachrechnet, bleibt richtig.
 
-## Das Grundmuster: der 3:1-Zyklus
+## Das Grundmuster: harte Reize jede Woche
 
-Der Kern unserer Periodisierung ist ein Vier-Wochen-Rhythmus:
+Wer schon ein Fundament hat, trainiert kontinuierlich: Jede Woche gibt es Arbeit an der Schwelle, dazu Intervalle darüber oder im Wettkampftempo, das ganze Jahr. Wie viele harte Einheiten eine Woche trägt, hängt vom Umfang ab, nicht von einem Etikett wie «Amateur» oder «Elite»:
 
-- **Woche 1 — Reizsetzung:** eine konzentrierte Woche mit mehreren intensiven Einheiten bei reduziertem Volumen (70–80 %).
-- **Woche 2 bis 4 — Aufbau:** drei Wochen mit Fokus auf ruhiges Grundlagentraining und höherem Volumen, jeweils mit einer intensiven (HIT- oder Schwellen-)Einheit pro Woche.
+- **Unter 6 Stunden pro Woche:** zwei, eine an der Schwelle und eine darüber oder im Wettkampftempo.
+- **6 bis 10 Stunden:** zwei bis drei.
+- **Über 10 Stunden:** drei.
 
-Das Muster geht auf Block-Periodisierungsstudien zurück, die bei gut trainierten Athleten grössere Zuwächse zeigten als eine gleichmässige Verteilung. Wichtig zur Ehrlichkeit: Die Evidenz stammt aus Studien mit bereits gut trainierten Athleten und ist nicht einheitlich. Für Einsteiger gilt deshalb ein anderes Vorgehen — dazu unten mehr.
+Über mehrere Wochen gibt es trotzdem einen Rhythmus: Der Umfang steigt in Wellen, und in regelmässigen Abständen folgen eine Erholungswoche und ein Test. Harte Arbeit nimmt dir dieser Rhythmus aber nicht weg.
+
+Viele Pläne arbeiten stattdessen mit Blockwochen: eine Woche mit vielen harten Einheiten, danach drei Wochen mit je einer. Dieses Muster stammt aus Studien mit gut trainierten Radfahrern. Für Läuferinnen und Läufer heisst es, dass in drei von vier Wochen nur ein Reiz bleibt. Das kontinuierliche Modell, mit dem auch die norwegischen Läufer trainieren, gibt jede Woche Schwellenarbeit. Wichtig zur Ehrlichkeit: Für beide Modelle stammt die Evidenz vor allem aus Beobachtungen und kleinen Studien mit gut trainierten Athleten. Für Einsteiger gilt deshalb ein anderes Vorgehen — dazu unten mehr.
 
 ## Die 80/20-Verteilung — und warum sie mit dem Volumen kippt
 
@@ -36,7 +39,7 @@ Die Richtwerte nach Wochenvolumen:
 - 4–6 Stunden: etwa 70:30.
 - Unter 4 Stunden: nicht weiter absenken als etwa 65:35 — darunter fehlt die Evidenz, und ein zu intensives Muster schneidet nachweislich schlechter ab.
 
-Praktisch gesteuert wird das nicht über Prozentrechnen, sondern über eine Mindestanzahl qualitativ unterschiedlicher Reize pro Woche. Bei niedrigem Volumen heisst das: zwei unterschiedliche Qualitätsreize pro Woche.
+Praktisch gesteuert wird das nicht über Prozentrechnen, sondern über die Zahl der harten Reize pro Woche, wie oben. Sie sinkt nie unter zwei, auch bei wenig Umfang. Deshalb wird der harte Anteil bei wenigen Stunden grösser.
 
 ## Die Zonen: ruhig, Grauzone, hart
 
@@ -61,7 +64,7 @@ Vor deinem wichtigsten Wettkampf ersetzt der Taper in den Tagen davor den normal
 
 ## Was bei Einsteigern anders läuft
 
-Alles oben Gesagte gilt für Athleten mit etabliertem Fundament. Für Einsteiger gilt eine einfachere, lineare Progression statt des 3:1-Rhythmus: maximal +10 % Umfang pro Woche, und kein Lauf deutlich länger als der längste Lauf der letzten Wochen. Auch der Taper ist für Einsteiger kürzer und einfacher — ohne komplexe Intervall-Details, deren Evidenz fast nur von Trainierten stammt.
+Alles oben Gesagte gilt für Athleten mit etabliertem Fundament. Für Einsteiger gilt eine einfachere, lineare Progression statt der harten Reize jeder Woche: ruhige Läufe mit Steigerungen, alle zwei bis drei Wochen eine moderate Tempoeinheit, maximal +10 % Umfang pro Woche, und kein Lauf deutlich länger als der längste Lauf der letzten Wochen. Auch der Taper ist für Einsteiger kürzer und einfacher — ohne komplexe Intervall-Details, deren Evidenz fast nur von Trainierten stammt.
 
 ## Die Rückkehr nach einer Pause
 
@@ -83,7 +86,7 @@ Steht fest, dass du wieder trainieren darfst, gilt dasselbe Prinzip wie beim Ein
 - Starte bei 50 bis 70 Prozent des Umfangs, den du vor der Pause gelaufen bist.
 - Steigere von dort um höchstens zehn Prozent pro Woche, bis du wieder auf dem alten Niveau bist.
 - Harte Einheiten kommen erst nach ein bis zwei Wochen dazu. Zuerst wird der Umfang stabil, dann das Tempo.
-- Solange du wieder aufbaust, ruht der Vier-Wochen-Rhythmus von oben, so wie während des Tapers.
+- Solange du wieder aufbaust, richtet sich die Woche nach diesem Aufbau, nicht nach der Zahl harter Reize von oben.
 
 Nach einer Verletzung gilt diese Reihenfolge nur so weit, wie deine Fachperson sie freigibt. Nach einer Pause von mehreren Monaten reicht die Rechnung mit Prozenten nicht mehr, dann baust du ein neues Fundament auf. Wie das geht, steht im Artikel [Laufen nach langer Pause](/wissen/laufen-nach-pause-wiedereinstieg).
 
@@ -101,6 +104,6 @@ Der Grundsatz: Der Plan ändert sich, bevor du die Einheit machst — nicht erst
 
 ## Was du daraus mitnehmen kannst
 
-Periodisierung ist kein Hexenwerk, aber sie hat klare Regeln: ein Vier-Wochen-Rhythmus, eine volumenabhängige Intensitätsverteilung, ein sauberes Zonenmodell, ein Taper vor dem Wettkampf und eine geduldige Progression für Einsteiger und nach Pausen. Entscheidend ist, dass der Plan diese Regeln täglich auf deine echten Daten anwendet — und anpasst, wenn dein Körper es braucht.
+Periodisierung ist kein Hexenwerk, aber sie hat klare Regeln: harte Reize jede Woche, deren Zahl mit dem Umfang wächst, ein sauberes Zonenmodell, ein Taper vor dem Wettkampf und eine geduldige Progression für Einsteiger und nach Pausen. Entscheidend ist, dass der Plan diese Regeln täglich auf deine echten Daten anwendet — und anpasst, wenn dein Körper es braucht.
 
 Sniixx Coach rechnet genau diese Regeln in Code: ein Trainingsplan, der weiss, was gestern war. Du kannst die ersten {{probezeit_tage}} Tage kostenlos testen, ohne Karte — die Probezeit beginnt nach Abschluss der Einrichtung.

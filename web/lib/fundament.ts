@@ -854,7 +854,7 @@ export function fundamentHinweise(a: {
           ? `Du bist seit ${wochentagLang(s.beginn)} in der Fundamentphase nach deiner Pause: ` +
             (s.ohneIntensitaetBis
               ? `bis ${wochentagLang(s.ohneIntensitaetBis)} nur lockere Einheiten, danach eine Schwelleneinheit pro Woche.`
-              : "eine Schwelleneinheit pro Woche, noch nichts darüber, ein ruhiger Aufbau ohne Blockwochen.") +
+              : "eine Schwelleneinheit pro Woche, noch nichts darüber, ein ruhiger Aufbau.") +
             " Sie endet, sobald du wieder sicher im Training stehst."
           : `Du bist seit ${wochentagLang(s.beginn)} in der Fundamentphase für Einsteiger: lockere Einheiten mit Steigerungen, alle zwei bis drei Wochen ein Tempo, ein ruhiger Aufbau. Sie endet, sobald du sicher im Training stehst.`,
     });

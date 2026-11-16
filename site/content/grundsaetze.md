@@ -17,7 +17,7 @@ untertitel: Wonach Sniixx plant, in eigenen Worten — und die Studien, auf die 
 
 ## Belastung und Entlastung im Wechsel
 
-Harte Reize kommen gebündelt, dazwischen liegen Wochen mit viel lockerem Umfang. In regelmässigen Abständen folgt eine leichtere Woche, in der sich der Körper an die Arbeit anpasst. Wer neu einsteigt, steigert stattdessen gleichmässig.
+Über die Wochen wechseln Aufbau und Entlastung: Der Umfang steigt in Wellen, und in regelmässigen Abständen folgt eine leichtere Woche, in der sich der Körper an die Arbeit anpasst. Harte Reize gibt es dabei jede Woche, ihre Zahl folgt deinem Umfang. In einigen Sportarten kommen sie gebündelt, in einer Woche mit mehreren harten Einheiten. Wer neu einsteigt, steigert stattdessen gleichmässig.
 
 - **Issurin 2010** · [New Horizons for the Methodology and Physiology of Training Periodization](https://doi.org/10.2165/11319770-000000000-00000) · Sports Medicine
 - **Rønnestad, Hansen & Ellefsen 2014** · [Block periodization of high-intensity aerobic intervals provides superior training effects in trained cyclists](https://doi.org/10.1111/j.1600-0838.2012.01485.x) · Scandinavian Journal of Medicine & Science in Sports
