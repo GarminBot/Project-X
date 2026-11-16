@@ -18,6 +18,7 @@ import { getFundamentEinhaltung } from "./plan";
 import {
   ausnahmenFuerWaechter,
   keineHarteVereinbart,
+  letzterLeistungstest,
   naechsterQualitaetstag,
   QUALITAETS_MELDUNG,
   QUALITAETS_WAECHTER_FENSTER,
@@ -75,6 +76,7 @@ export async function pflegeQualitaetsWaechter(
           })
         : null,
       heute,
+      letzterTest: letzterLeistungstest(einhaltung, heute),
       ausnahmen: ausnahmenFuerWaechter({
         memberSince: profile.memberSince,
         level: fundament.zyklusLevel,

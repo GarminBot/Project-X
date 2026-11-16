@@ -8,8 +8,10 @@
 //
 // Was ein Reiz ist, sagt lib/reiz.ts (Steuergroesse der Sportart, Mindestdosis, sonst der
 // Plan). Gezaehlt werden die Tage seit dem letzten Reiz OHNE die Tage einer Ausnahme der
-// Qualitaet (Entlastungswoche, Taper, Wettkampfwoche, Lager, Rennserie, vereinbart keine):
-// dort ist "kein Reiz" die Absicht. Er schweigt bei Krankheit, Trainingspause, gemeldeter
+// Qualitaet (Entlastungswoche, Taper, Wettkampfwoche, Lager, Rennserie, die Nachbereitung
+// eines A-Rennens): dort ist "kein Reiz" die Absicht. Ein erledigter Leistungstest zaehlt als
+// Reiz, auch wenn die Messung ihn nicht sieht — Durchschnittswerte zeigen einen Rampentest
+// nie ueber der Schwelle (an einem echten Konto gemessen, 16.11.2026). Er schweigt bei Krankheit, Trainingspause, gemeldeter
 // Beschwerde, Belastungswarnung und in der Fundamentphase (dort gelten ihre Regeln und
 // R-86). Ohne tragende Messung ist "kein Reiz" keine Aussage — dann schweigt er auch.
 //
@@ -20,6 +22,8 @@ import type { TrainingSkeleton } from "@/db/schema";
 import type { Level, Race } from "./framework";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
 import { ausnahmenAus } from "./planPruefKontext";
+import { NACHBEREITUNG_TAGE } from "./saison";
+import { istLeistungstest } from "./testOhneZiel";
 import type { ReizVerlauf } from "./reiz";
 import type { RennserieMarker } from "./rennserie";
 import { shiftIsoDate } from "./time";
@@ -49,6 +53,11 @@ type Ausnahme = { von: string; bis: string; art: string };
  * Die Ausnahmen der Qualitaet ueber das ganze Fenster. ausnahmenAus rechnet ab dem
  * Montag der Woche von `heute` vier Wochen nach vorn — fuer die Wochen davor ein zweiter
  * Aufruf, der im Fenster beginnt. Krankheit und Wiedereinstieg fragt der Waechter selbst.
+ *
+ * Dazu die Nachbereitung jedes A-Rennens (lib/saison.ts: Transition und Uebergang, bis 42
+ * Tage): "aktive Erholung, kein strukturierter Zyklus". Ohne sie meldete der Waechter einer
+ * Laeuferin drei Wochen nach ihrem ersten Marathon, es fehle die harte Einheit (Probe gegen
+ * die Produktion, 16.11.2026).
  */
 export function ausnahmenFuerWaechter(a: {
   memberSince: Date | null | undefined;
@@ -58,10 +67,37 @@ export function ausnahmenFuerWaechter(a: {
   heute: string;
 }): Ausnahme[] {
   const basis = { memberSince: a.memberSince, level: a.level, taperLevel: a.level, races: a.races, rennserien: a.rennserien };
+  const nachbereitung = a.races
+    .filter((r) => r.priority === "A" && r.kind !== "trainingslager")
+    .map((r) => r.endDate ?? r.date)
+    .filter((ende) => ende < a.heute && shiftIsoDate(ende, NACHBEREITUNG_TAGE) >= shiftIsoDate(a.heute, -QUALITAETS_WAECHTER_FENSTER))
+    .map((ende) => ({ von: shiftIsoDate(ende, 1), bis: shiftIsoDate(ende, NACHBEREITUNG_TAGE), art: "nachbereitung" }));
   return [
     ...ausnahmenAus({ ...basis, heute: shiftIsoDate(a.heute, -QUALITAETS_WAECHTER_FENSTER) }),
     ...ausnahmenAus({ ...basis, heute: a.heute }),
-  ].filter((x) => x.gilt.includes("qualitaet"));
+  ]
+    .filter((x) => x.gilt.includes("qualitaet"))
+    .map((x): Ausnahme => ({ von: x.von, bis: x.bis, art: x.art }))
+    .concat(nachbereitung);
+}
+
+/**
+ * Der letzte erledigte Leistungstest im Fenster (Planzeile "gemacht", Titel nennt einen
+ * Test — lib/testOhneZiel.ts). Er zaehlt als Qualitaetsreiz, wie in der Fundamentphase
+ * ("ein Feldtest zaehlt als die Schwelleneinheit").
+ */
+export function letzterLeistungstest(
+  plan: readonly { date: string; outcome: string; title?: string | null; sessionTyp?: string | null }[] | null | undefined,
+  heute: string,
+): string | null {
+  const ab = shiftIsoDate(heute, -(QUALITAETS_WAECHTER_FENSTER - 1));
+  return (
+    (plan ?? [])
+      .filter((z) => z.date >= ab && z.date <= heute && z.outcome === "gemacht" && istLeistungstest({ title: z.title ?? "", sessionTyp: z.sessionTyp }))
+      .map((z) => z.date)
+      .sort()
+      .at(-1) ?? null
+  );
 }
 
 /** "Keine harte Einheit" vereinbart, heute gueltig (Wochenregel qualitaet mit max 0)? */
@@ -76,6 +112,8 @@ const kurz = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.`;
 export function qualitaetsWaechterAus(a: {
   verlauf: ReizVerlauf | null;
   heute: string;
+  /** Der letzte erledigte Leistungstest (letzterLeistungstest) — zaehlt als Reiz. */
+  letzterTest?: string | null;
   ausnahmen: readonly Ausnahme[];
   krank: boolean;
   pause: boolean;
@@ -88,12 +126,13 @@ export function qualitaetsWaechterAus(a: {
 }): QualitaetsWaechter {
   const v = a.verlauf;
   if (!v) return { aktiv: false, letzterReiz: null, tageOhne: null, schweigtWeil: null, text: "In dieser Nachricht nicht gerechnet." };
-  const ab = v.letzterReiz ? shiftIsoDate(v.letzterReiz, 1) : shiftIsoDate(a.heute, -(QUALITAETS_WAECHTER_FENSTER - 1));
+  const letzter = [v.letzterReiz, a.letzterTest ?? null].filter((d): d is string => !!d).sort().at(-1) ?? null;
+  const ab = letzter ? shiftIsoDate(letzter, 1) : shiftIsoDate(a.heute, -(QUALITAETS_WAECHTER_FENSTER - 1));
   let tage = 0;
   for (let d = ab; d <= a.heute; d = shiftIsoDate(d, 1)) if (!a.ausnahmen.some((x) => x.von <= d && x.bis >= d)) tage++;
-  const ruhig = (schweigtWeil: string | null, text: string): QualitaetsWaechter => ({ aktiv: false, letzterReiz: v.letzterReiz, tageOhne: tage, schweigtWeil, text });
+  const ruhig = (schweigtWeil: string | null, text: string): QualitaetsWaechter => ({ aktiv: false, letzterReiz: letzter, tageOhne: tage, schweigtWeil, text });
   if (tage <= QUALITAETS_WAECHTER_TAGE) {
-    return ruhig(null, v.letzterReiz ? `Letzter Qualitaetsreiz mit Dosis: ${kurz(v.letzterReiz)}. Unauffaellig.` : "Unauffaellig.");
+    return ruhig(null, letzter ? `Letzter Qualitaetsreiz: ${kurz(letzter)}. Unauffaellig.` : "Unauffaellig.");
   }
   if (!v.aussagekraeftig) return ruhig(null, `Nicht messbar: zu wenige Einheiten mit Steuergroesse (${v.messbar} von ${v.einheiten}). "Kein Reiz" ist damit keine Aussage.`);
   // Sein Zustand oder eine Abmachung erklaert die Zeit ohne Reiz — dann keine Meldung.
@@ -117,12 +156,12 @@ export function qualitaetsWaechterAus(a: {
   if (grund) return ruhig(grund, `Seit ${tage} Tagen kein Qualitaetsreiz — derzeit erklaert (${grund}), deshalb keine Meldung.`);
   return {
     aktiv: true,
-    letzterReiz: v.letzterReiz,
+    letzterReiz: letzter,
     tageOhne: tage,
     schweigtWeil: null,
     text:
       `QUALITAETSREIZ FEHLT: seit ${tage} Tagen kein Reiz ab der Schwelle mit Dosis (15 Min an oder 12 Min ueber der Schwelle in einer Einheit)` +
-      `${v.letzterReiz ? `, zuletzt am ${kurz(v.letzterReiz)}` : ` in den letzten ${QUALITAETS_WAECHTER_FENSTER} Tagen`} — Entlastung, Taper, Lager und Rennserie nicht mitgezaehlt, die Signale sind unauffaellig. ` +
+      `${letzter ? `, zuletzt am ${kurz(letzter)}` : ` in den letzten ${QUALITAETS_WAECHTER_FENSTER} Tagen`} — Entlastung, Taper, Lager, Rennserie und die Erholung nach einem A-Rennen nicht mitgezaehlt, die Signale sind unauffaellig. ` +
       `Steht in den naechsten Tagen keiner im Plan, gehoert einer hinein, mit dem Abstand harter Tage. Ein verpasster Reiz wird nicht nachgeholt: einer, nicht zwei. Sag es ihm in Klartext.`,
   };
 }

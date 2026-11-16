@@ -192,6 +192,12 @@ export function sportwechselBlock(a: {
     ...(e.neu.length > 0 ? [`neu ${e.neu.map((s) => s.name).join(", ")}`] : []),
   ].join("; ");
   const zeilen = [`\n\n## Sportartwechsel (gerechnet)`, `Am ${am} hat er seine Sportarten geaendert: ${was}.`];
+  // Was er abgelegt hat, aber ueber eine andere Sportart oder das Skelett weiter betreibt
+  // (Fynns "Matchli (freiwillig)" nach dem Fussball): kein Bezug ist veraltet.
+  const weiter = [...new Set(e.abgelegt.flatMap((s) => [...betriebeneFamilien([s.id])]))].filter((f) => !a.familien.includes(f));
+  if (weiter.length > 0) {
+    zeilen.push(`${namen(weiter)} ${weiter.length > 1 ? "bleiben" : "bleibt"} trotzdem in seiner Woche (ueber eine andere seiner Sportarten oder einen festen Termin im Wochenskelett) — was dazu gespeichert ist, gilt weiter.`);
+  }
   if (a.familien.length > 0) {
     zeilen.push(
       `${namen(a.familien)} ${a.familien.length > 1 ? "gehoeren" : "gehoert"} seither nicht mehr zu seinen Sportarten. Was das Wochenskelett noch nennt, gilt (dort steht, was er bestaetigt hat oder noch beantworten soll); sonst planst und empfiehlst du nichts mehr dazu.`,

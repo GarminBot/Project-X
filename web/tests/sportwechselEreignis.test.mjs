@@ -153,6 +153,10 @@ test("der Block fuer den Coach, der Auftrag an die Planung und die Saetze auf /p
   assert.match(block, /- Gedaechtnis \(13\.08\.\): "Fussball Di\/Do" \[id m1\]/);
   assert.match(block, /manage_memory/);
   assert.equal(S.sportwechselBlock({ ereignis: WECHSEL, heute: "2026-12-08", familien: ["fussball"], bezuege }), "", "nach 28 Tagen nichts mehr");
+  // Fynn: Fussball abgelegt, das Matchli bestaetigt — Fussball bleibt, nichts ist veraltet.
+  const bleibt = S.sportwechselBlock({ ereignis: WECHSEL, heute: HEUTE, familien: [], bezuege: [] });
+  assert.match(bleibt, /Fussball bleibt trotzdem in seiner Woche .* was dazu gespeichert ist, gilt weiter\./);
+  assert.doesNotMatch(bleibt, /gehoert seither nicht mehr/);
 
   const auftrag = S.sportwechselAuftragFuer(
     { letzterSportwechsel: WECHSEL, sport: "laufsport", secondarySports: ["radsport"], trainingSkeleton: null },

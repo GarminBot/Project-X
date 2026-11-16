@@ -105,6 +105,8 @@ const SPEZIFISCH_TAGE = 42; // 6 Wochen — Untergrenze von "6-10" (Z.745)
 const ALLGEMEIN_TAGE = 84; // 12 Wochen — Obergrenze von "6-12" (Z.744)
 const TRANSITION_TAGE = 14; // "1-2 Wochen" (Z.747), Obergrenze
 const UEBERGANG_TAGE = 28; // "2-4 Wochen" (Z.743), Obergrenze
+/** Die Nachbereitung eines A-Rennens: Transition und Uebergang — ohne strukturierten Zyklus. */
+export const NACHBEREITUNG_TAGE = TRANSITION_TAGE + UEBERGANG_TAGE;
 
 /**
  * Vorstufe zum Taper.
@@ -207,7 +209,7 @@ function ankerFuer(races: SaisonRennen[], level: Level, today: string): SaisonRe
   if (imFenster) return imFenster;
 
   // Stufe 1: ein Termin, dessen Ende in der Nachbereitung liegt.
-  const nachbereitung = TRANSITION_TAGE + UEBERGANG_TAGE;
+  const nachbereitung = NACHBEREITUNG_TAGE;
   const gerade = aKandidaten
     .filter((r) => ende(r) < today && tageZwischen(ende(r), today) <= nachbereitung)
     .sort((a, b) => ende(b).localeCompare(ende(a)))[0];

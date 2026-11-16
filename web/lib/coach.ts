@@ -41,7 +41,7 @@ import { vo2maxAusMetrics } from "./geraeteWerte";
 import { renderNaehrstoffe, renderTagesDetail } from "./tagesDetailText";
 import { krankheitAus, krankheitsTage } from "./krankheit";
 import { beschwerdenBlock, normalisiereBeschwerden, sperreAus, testSperreAmTag, testSperreDerHauptsportart } from "./beschwerden";
-import { ausnahmenFuerWaechter, keineHarteVereinbart, QUALITAETS_WAECHTER_FENSTER, qualitaetsWaechterAus } from "./qualitaetsWaechter";
+import { ausnahmenFuerWaechter, keineHarteVereinbart, letzterLeistungstest, QUALITAETS_WAECHTER_FENSTER, qualitaetsWaechterAus } from "./qualitaetsWaechter";
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
@@ -2889,6 +2889,7 @@ export function buildAthleteContext(params: {
         })
       : null,
     heute: today,
+    letzterTest: letzterLeistungstest(params.fundamentEinhaltung, today),
     ausnahmen: ausnahmenFuerWaechter({
       memberSince: profile.memberSince,
       level: zyklusLevel,

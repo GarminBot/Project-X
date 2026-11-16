@@ -82,6 +82,36 @@ test("vergangene Entlastungswochen kommen aus dem Zyklus — auch vor dem Montag
   assert.ok(ausnahmen.some((x) => x.art === "deload" && x.von === montag), `Entlastung ab ${montag} fehlt: ${JSON.stringify(ausnahmen)}`);
 });
 
+test("nach einem A-Rennen ist die Nachbereitung keine Luecke — nach einem B-Rennen schon", () => {
+  // An einem echten Konto gemessen (16.11.2026): erster Marathon am 25.10., danach locker und
+  // Kraft. Ohne die Nachbereitung haette der Waechter drei Wochen danach gemeldet.
+  const rennen = (priority) => [{ id: "r", name: "Swiss City Marathon", date: "2026-10-25", priority, sport: "laufsport" }];
+  const mitA = W.ausnahmenFuerWaechter({ memberSince: null, level: "amateur", races: rennen("A"), rennserien: [], heute: HEUTE });
+  assert.ok(mitA.some((x) => x.art === "nachbereitung" && x.von === "2026-10-26" && x.bis === "2026-12-06"), JSON.stringify(mitA));
+  const w = W.qualitaetsWaechterAus({ verlauf: verlauf(null), heute: HEUTE, ausnahmen: mitA, ...RUHIG });
+  assert.equal(w.aktiv, false);
+  const mitB = W.ausnahmenFuerWaechter({ memberSince: null, level: "amateur", races: rennen("B"), rennserien: [], heute: HEUTE });
+  assert.equal(mitB.some((x) => x.art === "nachbereitung"), false);
+  // Nach 42 Tagen ist sie vorbei.
+  assert.equal(W.ausnahmenFuerWaechter({ memberSince: null, level: "amateur", races: rennen("A"), rennserien: [], heute: "2027-01-20" }).length, 0);
+});
+
+test("ein erledigter Leistungstest zaehlt als Reiz — die Durchschnittswerte sehen ihn nicht", () => {
+  // Rampentest am 03.11. (Planzeile "gemacht"); die Aufzeichnung zeigte 0 Min ueber der FTP.
+  const plan = [
+    { date: "2026-11-03", outcome: "gemacht", title: "Rampentest (FTP-Test, morgens)", sessionTyp: "hit" },
+    { date: "2026-11-04", outcome: "ausgefallen", title: "Rampentest (FTP-Test, morgens) — nachgeholt", sessionTyp: "hit" },
+    { date: "2026-11-05", outcome: "gemacht", title: "Grundlage 60 Min", sessionTyp: "z1z2" },
+  ];
+  assert.equal(W.letzterLeistungstest(plan, HEUTE), "2026-11-03");
+  assert.equal(W.letzterLeistungstest(plan.slice(1), HEUTE), null, "ausgefallen zaehlt nicht, Grundlage ist kein Test");
+  const mitTest = waechter(verlauf("2026-10-20"), { letzterTest: "2026-11-08" });
+  assert.equal(mitTest.letzterReiz, "2026-11-08");
+  assert.equal(mitTest.tageOhne, 8);
+  assert.equal(mitTest.aktiv, false);
+  assert.equal(waechter(verlauf("2026-11-10"), { letzterTest: "2026-11-01" }).letzterReiz, "2026-11-10", "der spaetere gilt");
+});
+
 test("vereinbart keine harte Einheit: nur solange die Abmachung gilt", () => {
   const s = (r) => ({ eintraege: [], wochenregeln: [r] });
   assert.equal(W.keineHarteVereinbart(s({ typ: "qualitaet", max: 0 }), HEUTE), true);
