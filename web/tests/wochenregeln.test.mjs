@@ -131,30 +131,34 @@ test("Wochenvertrag: 'hoechstens' senkt auch die Untergrenze, 'mindestens' zieht
   assert.deepEqual(an({ typ: "qualitaet", min: 2, max: 2 }), { min: 2, max: 2 });
 });
 
-test("Erichs Fall: zwei Qualitaetstage in einer LIT-Woche sind mit der Wochenzahl kein Befund mehr — ohne sie eine Warnung", () => {
+test("Erichs Fall: zwei Qualitaetstage sind fuer den Laeufer der Standard — ohne Ausdauerkern deckt sie erst die Wochenzahl", () => {
   const MEMBER = new Date("2026-01-05T00:00:00Z");
-  // Eine normale LIT-Woche suchen (keine Blockwoche, keine Entlastungswoche): die Zusage
-  // haengt an den Standardwerten 1/1.
-  const profil = (trainingSkeleton) => ({ sport: "laufsport", level: "amateur", memberSince: MEMBER, birthYear: 1990, weeklyGoalHours: 8.5, trainingSkeleton });
+  // Eine normale LIT-Woche suchen (keine Blockwoche im Zyklus ohne Ausdauerkern, keine Entlastungswoche).
+  const profil = (trainingSkeleton, sport = "laufsport") => ({ sport, level: "amateur", memberSince: MEMBER, birthYear: 1990, weeklyGoalHours: 8.5, trainingSkeleton });
   let mo = "2026-11-16";
   const heute = "2026-11-15";
-  const standard = (m) => baueWochenKontext({ profile: profil(null), races: [], heute, aktivitaeten: [] }).soll(m, shiftIsoDate(m, 6));
-  while (istBlockwoche(MEMBER, mo, "amateur") || standard(mo).ausnahmen.length > 0) mo = shiftIsoDate(mo, 7);
-  assert.deepEqual(standard(mo).qualitaet, { min: 1, max: 1 }, "ab 6 h: ein Reiz je LIT-Woche");
+  const standard = (m, sport) => baueWochenKontext({ profile: profil(null, sport), races: [], heute, aktivitaeten: [] }).soll(m, shiftIsoDate(m, 6));
+  while (istBlockwoche(MEMBER, mo, "amateur", "hyrox") || standard(mo).ausnahmen.length > 0) mo = shiftIsoDate(mo, 7);
+  // Seit dem 16.11.2026 plant Laufen kontinuierlich (lib/grundmodell.ts): 6-10 h tragen 2-3 Reize, jede Woche.
+  assert.deepEqual(standard(mo).qualitaet, { min: 2, max: 3 }, "Laufen, 6-10 h: der Mindestkatalog");
+  assert.deepEqual(standard(mo, "hyrox").qualitaet, { min: 1, max: 1 }, "ohne Ausdauerkern: ein Reiz je LIT-Woche");
 
   const tag = (i, title, sessionTyp, durationMin = 60) => ({ date: shiftIsoDate(mo, i), title, detail: "", durationMin, sessionTyp });
   const zwei = [tag(0, "Grundlage", "z1z2"), tag(1, "Schwelle 3x12", "schwelle"), tag(2, "Grundlage", "z1z2"), tag(3, "Kraft", "kraft", 45), tag(4, "4x4 ueber der Schwelle", "hit"), tag(5, "Long Run", "z1z2", 95), tag(6, "Ruhetag", "ruhe", 0)];
   const OHNE_HISTORIE = { tage: 0, einheiten: 0, minutenProWoche: 0, laengsteEinheitMin: 0, gruppen: [], hardware: { radPowermeter: false, laufLeistung: false } };
-  const harte = (plan, sk) =>
-    pruefePlan(plan, OHNE_HISTORIE, baueWochenKontext({ profile: profil(sk), races: [], heute, aktivitaeten: [] }).kontext).filter((b) => /harte Einheit/.test(b.text));
+  const harte = (plan, sk, sport = "laufsport") =>
+    pruefePlan(plan, OHNE_HISTORIE, baueWochenKontext({ profile: profil(sk, sport), races: [], heute, aktivitaeten: [] }).kontext).filter((b) => /harte Einheit/.test(b.text));
 
-  const ohne = harte(zwei, null);
+  const vereinbart = skelett({ wochenregeln: [{ typ: "qualitaet", min: 2, max: 2, grund: "zwei Reize pro Woche" }] });
+  // Laufen: zwei Reize sind kein Befund, mit oder ohne Abmachung.
+  assert.deepEqual(harte(zwei, null), []);
+  assert.deepEqual(harte(zwei, vereinbart), []);
+  // Ohne Ausdauerkern ist es Erichs alter Fall: zwei sind eine Warnung, die Wochenzahl deckt sie.
+  const ohne = harte(zwei, null, "hyrox");
   assert.equal(ohne.length, 1);
   assert.equal(ohne[0].stufe, "warnung");
   assert.match(ohne[0].text, /2 harte Einheiten, vorgesehen sind hoechstens 1/);
-
-  const vereinbart = skelett({ wochenregeln: [{ typ: "qualitaet", min: 2, max: 2, grund: "zwei Reize pro Woche" }] });
-  assert.deepEqual(harte(zwei, vereinbart), [], "die Zusage ist jetzt gedeckt");
+  assert.deepEqual(harte(zwei, vereinbart, "hyrox"), [], "die Zusage ist jetzt gedeckt");
   // Und die Zahl bindet in beide Richtungen: nur EIN Reiz in dieser Woche ist dann der Befund.
   const einer = zwei.map((t) => (t.sessionTyp === "hit" ? { ...t, title: "Grundlage", sessionTyp: "z1z2" } : t));
   // ... und zwar als WARNUNG: eine Abmachung, die nur gegen "zu viel" hielte, hielte die Zusage nicht.
@@ -163,8 +167,14 @@ test("Erichs Fall: zwei Qualitaetstage in einer LIT-Woche sind mit der Wochenzah
   assert.equal(zuWenig[0].stufe, "warnung");
   assert.equal(zuWenig[0].wochenregel, "qualitaet");
   assert.match(zuWenig[0].text, /VEREINBART sind 2 je Woche/);
-  // Ohne Abmachung ist ein Reiz in der LIT-Woche genau der Standard: kein Befund.
-  assert.deepEqual(harte(einer, null), []);
+  // Ohne Abmachung: beim Laeufer ein Hinweis (unter dem Standard, aber keine Abmachung gebrochen),
+  // ohne Ausdauerkern ist ein Reiz in der LIT-Woche genau der Standard.
+  const hinweis = harte(einer, null);
+  assert.equal(hinweis.length, 1);
+  assert.equal(hinweis[0].stufe, "hinweis");
+  assert.match(hinweis[0].text, /1 harte Einheit \(Schwelle oder HIT\) — vorgesehen sind 2 bis 3\. Die Zahl ist die Untergrenze nach Wochenstunden/);
+  assert.doesNotMatch(hinweis[0].text, /65:35-Floor/, "die Begruendung des alten Modells gilt hier nicht");
+  assert.deepEqual(harte(einer, null, "hyrox"), []);
 });
 
 test("Werkzeug: das Schema kennt wochenregeln und wochenregelnAufheben", () => {

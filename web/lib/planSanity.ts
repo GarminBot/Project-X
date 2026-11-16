@@ -37,6 +37,7 @@ import type { TrainingSkeleton } from "@/db/schema";
 import type { Band, TrainingsRealitaet } from "./trainingsRealitaet";
 import { pruefeTonalitaet, SCHWELLE_HINWEIS, SCHWELLE_WARNUNG, type TonTag } from "./tonalitaet";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
+import { mitAusdauerkern } from "./grundmodell";
 import { istMxEinheit } from "./mx";
 import { planDosis } from "./reiz";
 import { rennserieBefunde, type RennserieMarker } from "./rennserie";
@@ -1231,7 +1232,11 @@ function pruefeQualitaetsreize(plan: PruefbarerTag[], ctx: PruefKontext, bilanze
         stufe: "hinweis",
         text:
           `Woche ab ${woche}: ${anzahl === 0 ? "keine" : anzahl} harte Einheit${anzahl === 1 ? "" : "en"} (Schwelle oder HIT) — vorgesehen sind ${q.min === q.max ? q.min : `${q.min} bis ${q.max}`}. ` +
-          `Bei wenig Wochenstunden STEIGT die Mindestanzahl, weil sich das Verhaeltnis sonst unter den 65:35-Floor verschiebt. ` +
+          // Mit Ausdauerkern kommt die Zahl aus dem Mindestkatalog nach Wochenstunden (lib/intensitaet.ts),
+          // nicht aus dem Floor der Verteilung: dort gilt sie bei jedem Volumen.
+          (mitAusdauerkern(ctx.sport)
+            ? `Die Zahl ist die Untergrenze nach Wochenstunden: Schwelle jede Woche, dazu VO2max oder Wettkampftempo. `
+            : `Bei wenig Wochenstunden STEIGT die Mindestanzahl, weil sich das Verhaeltnis sonst unter den 65:35-Floor verschiebt. `) +
           `Ist es Absicht (Erholung, Krankheit), passt es so — dann sag es, statt es mit einer Phase zu begruenden, die nicht im Plan steht.`,
       });
       continue;
@@ -1449,7 +1454,7 @@ function pruefeMasters(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
       stufe: "warnung",
       text: block
         ? `Blockwoche ab ${daten[0]}: ${daten.length} harte Tage — reduziert (${m.rahmen.blockGrund}) sind es hoechstens ${BLOCK_QUALITAET_MAX} mit 72 h Abstand, oder das verteilte Modell (R-83, 1.3).`
-        : `Woche ab ${daten[0]}: ${daten.length} harte Tage — ab 45 ausserhalb der Blockwoche hoechstens ${HARTE_TAGE_MAX} (R-83, 1.3).`,
+        : `Woche ab ${daten[0]}: ${daten.length} harte Tage — ab 45 ${m.rahmen.mitBlockwoche ? "ausserhalb der Blockwoche " : ""}hoechstens ${HARTE_TAGE_MAX} (R-83, 1.3).`,
     });
   }
 

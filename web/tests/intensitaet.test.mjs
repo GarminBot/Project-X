@@ -73,8 +73,9 @@ test("gesteuert wird ueber die ANZAHL, nicht den Prozentsatz", async (t) => {
     assert.match(b, /UNTERGRENZE, kein Ziel/);
     // Audit Erich (10.11.2026, F3): hier stand "Das ergibt rund 80:20 … die ANZAHL ist die Vorgabe, das
     // Verhaeltnis nur ihre Folge". Ein Reiz von 25 Minuten ist bei 8.5 h etwa 5 % der Zeit — und der Coach
-    // sprach den Satz nach, um zu begruenden, warum es nicht mehr gab.
-    const erich = intensitaetsverteilung(8.5, "amateur");
+    // sprach den Satz nach, um zu begruenden, warum es nicht mehr gab. (Fuer Laeufer wie Erich gilt seit dem
+    // 16.11.2026 der Mindestkatalog, Test unten; die Tabelle hier ist die der Sportarten ohne Ausdauerkern.)
+    const erich = intensitaetsverteilung(8.5, "amateur", "hyrox");
     assert.equal(erich.reize, 1, "die Zahl selbst ist unveraendert");
     assert.match(erich.begruendung, /mindestens 1 qualitativ unterschiedlicher Reiz/);
     assert.doesNotMatch(erich.begruendung, /Das ergibt rund|nur ihre Folge/);
@@ -133,7 +134,7 @@ test("der Framework-Kontext nutzt die Rechnung statt einer festen Zeile", async 
   });
 
   await t.test("stattdessen die gerechnete", () => {
-    assert.match(ohneKommentare, /intensitaetsverteilung\(wochenstunden, level\)/);
+    assert.match(ohneKommentare, /intensitaetsverteilung\(wochenstunden, level, sport\)/);
     assert.match(ohneKommentare, /\$\{intensitaetsZeile\}/);
   });
 
@@ -146,5 +147,75 @@ test("der Framework-Kontext nutzt die Rechnung statt einer festen Zeile", async 
     const i = c.indexOf("buildFrameworkContext(");
     assert.ok(i > 0, "kein Aufruf");
     assert.match(c.slice(i, i + 1400), /profile\.weeklyGoalHours/, "das Wochenvolumen kommt nicht an");
+  });
+});
+
+// ── Grundmodell nach Sportart: der Reiz-Mindestkatalog (Fynns Delta vom 14.11.2026) ──
+//
+// Fuer Sportarten mit Ausdauerkern (lib/grundmodell.ts) ersetzt er die Tabelle oben: dieselben
+// Reizarten fuer Amateur und Elite, die Zahl folgt dem Volumen. Die Tests oben rufen ohne
+// Sportart und pruefen damit die Sportarten ohne Ausdauerkern (Hyrox, MX, Fussball, Fitness).
+
+test("Sportarten mit Ausdauerkern: der Reiz-Mindestkatalog nach Wochenstunden", async (t) => {
+  const { katalogZeile, reizFenster } = await import("../lib/intensitaet.ts");
+
+  await t.test("die Zeilen: unter 6 h zwei, 6 bis 10 h zwei bis drei, ueber 10 h drei", () => {
+    for (const [h, min, max] of [[3, 2, 2], [5.9, 2, 2], [6, 2, 3], [8.5, 2, 3], [10, 2, 3], [10.5, 3, 3], [15, 3, 3]]) {
+      const z = katalogZeile(h);
+      assert.deepEqual([z.min, z.max], [min, max], `${h} h`);
+    }
+  });
+
+  await t.test("fuer jede Sportart mit Ausdauerkern — nicht fuer Hyrox, MX, Fussball und Fitness", () => {
+    for (const sport of ["laufsport", "triathlon", "ski", "radsport", "mtb"]) {
+      assert.equal(intensitaetsverteilung(8.5, "amateur", sport).reize, 2, sport);
+      assert.equal(intensitaetsverteilung(12, "amateur", sport).reize, 3, sport);
+    }
+    for (const sport of ["hyrox", "mx", "fussball", "fitness"]) {
+      assert.equal(intensitaetsverteilung(8.5, "amateur", sport).reize, REIZE_NORMAL, sport);
+    }
+  });
+
+  await t.test("Amateur und Elite gleich — die Zahl folgt dem Volumen, nicht dem Level", () => {
+    for (const h of [4, 8, 12]) {
+      assert.equal(intensitaetsverteilung(h, "amateur", "laufsport").reize, intensitaetsverteilung(h, "elite", "laufsport").reize, `${h} h`);
+    }
+  });
+
+  await t.test("Einsteiger behalten die lineare Progression", () => {
+    assert.equal(intensitaetsverteilung(8, "einsteiger", "laufsport").gilt, false);
+    assert.equal(intensitaetsverteilung(8, "einsteiger", "laufsport").reize, REIZE_NORMAL);
+  });
+
+  await t.test("ohne Wochenstunden die kleinste Zeile — und der Coach fragt nach", () => {
+    for (const wert of [null, undefined, 0]) {
+      const v = intensitaetsverteilung(wert, "amateur", "laufsport");
+      assert.equal(v.gilt, true, String(wert));
+      assert.equal(v.reize, 2, String(wert));
+      assert.match(v.begruendung, /Frag nach den verfuegbaren Wochenstunden/, String(wert));
+    }
+    assert.doesNotMatch(intensitaetsverteilung(8, "amateur", "laufsport").begruendung, /Frag nach den verfuegbaren Wochenstunden/);
+  });
+
+  await t.test("das Fenster der Woche: die Spanne der Zeile, Masters hoechstens zwei harte Tage", () => {
+    assert.deepEqual(reizFenster(8.5, "amateur", 1, { sport: "laufsport" }), { min: 2, max: 3 });
+    assert.deepEqual(reizFenster(4, "amateur", 1, { sport: "laufsport" }), { min: 2, max: 2 });
+    assert.deepEqual(reizFenster(12, "elite", 1, { sport: "radsport" }), { min: 3, max: 3 });
+    assert.deepEqual(reizFenster(8.5, "amateur", 1, { sport: "laufsport", hartTageMax: 2 }), { min: 2, max: 2 });
+    // Ueber 10 h waere der dritte Reiz bei Masters nur eine kurze Sub-Schwelle, kein harter Tag.
+    assert.deepEqual(reizFenster(12, "amateur", 1, { sport: "laufsport", hartTageMax: 2 }), { min: 2, max: 2 });
+    // Ohne Ausdauerkern bleibt das Zyklus-Budget (Hyrox: eine harte Einheit in der LIT-Woche).
+    assert.deepEqual(reizFenster(8.5, "amateur", 1, { sport: "hyrox" }), { min: 1, max: 1 });
+  });
+
+  await t.test("die Begruendung: Zahl, Zusammensetzung, Untergrenze — und kein '80:20 ergibt sich'", () => {
+    const b = intensitaetsverteilung(8.5, "amateur", "laufsport").begruendung;
+    assert.match(b, /^Bei 8\.5 h\/Woche: 2-3 Qualitaetsreize je Woche, jede Woche/);
+    assert.match(b, /1-2x Schwelle \(Formate wechseln\) und 1x VO2max oder wettkampfspezifisch/);
+    assert.match(b, /Steigerungen oder kurze Antritte/);
+    assert.match(b, /alle zwei Wochen eine lange Einheit mit Belastungsbloecken/);
+    assert.match(b, /UNTERGRENZE, kein Ziel/);
+    assert.match(b, /Sag nie, die Zahl "ergebe"/);
+    assert.doesNotMatch(intensitaetsverteilung(4, "amateur", "laufsport").begruendung, /lange Einheit mit Belastungsbloecken/, "unter 6 h nicht");
   });
 });

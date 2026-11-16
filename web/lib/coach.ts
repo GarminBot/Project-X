@@ -32,7 +32,7 @@ import { renderEinheitUrteil, renderRunden, renderZonenZeile } from "./garminAct
 import { istBlockwoche, lagerLage, rampUrteil, testLage, wochenSeit, zyklusLage } from "./zyklus";
 import { istSprintPivotSport, kraftphase, type KraftLage } from "./kraftphase";
 import { plyoBlock, plyoLage, plyoRahmen } from "./plyometrie";
-import { entwicklungsAnzeichen, mastersRahmen, vo2maxBlockAus, vo2maxStand } from "./masters";
+import { entwicklungsAnzeichen, HARTE_TAGE_MAX, mastersRahmen, vo2maxBlockAus, vo2maxStand } from "./masters";
 import { hasStrengthSlot } from "./framework";
 import { renderSegmente } from "./stravaSegments";
 import { renderGarminAktuell, renderGarminSnapshot, type GarminSnapshot } from "./garminMetrics";
@@ -3563,7 +3563,10 @@ export function buildAthleteContext(params: {
     const blockwoche = !serieAktiv && istBlockwoche(profile.memberSince, today, zyklusLevel, profile.sport);
     // wochenstunden mit: R-51 (1.1) hebt das Kontingent bei niedrigem
     // Volumen an — ohne den Wert meldete die Pruefung genau die Anzahl als
-    // Ueberschreitung, die R-51 vorschreibt.
+    // Ueberschreitung, die R-51 vorschreibt. Der Masters-Deckel mit: sonst nennt
+    // dieser Block "3", die Masters-Zeile im selben Kontext "hoechstens 2".
+    const hartTageMax =
+      mastersRahmen({ alter: alterJahre, sport: profile.sport, level: zyklusLevel, wochenstunden: profile.weeklyGoalHours }) != null ? HARTE_TAGE_MAX : undefined;
     const regeln = mehrsportRegeln({
       sport: profile.sport,
       level: profile.level,
@@ -3571,6 +3574,7 @@ export function buildAthleteContext(params: {
       mehrsport,
       blockwoche,
       wochenstunden: profile.weeklyGoalHours,
+      hartTageMax,
     });
     const befunde = pruefeMehrsportWoche(
       plan.filter((d) => d.date >= today).slice(0, 7).map((d) => ({
@@ -3579,7 +3583,7 @@ export function buildAthleteContext(params: {
         sessionTyp: d.sessionTyp,
         watchSport: d.watchSport,
       })),
-      { sport: profile.sport, level: profile.level, blockwoche, mehrsport, disziplinen, wochenstunden: profile.weeklyGoalHours },
+      { sport: profile.sport, level: profile.level, blockwoche, mehrsport, disziplinen, wochenstunden: profile.weeklyGoalHours, hartTageMax },
     );
     return befunde.length > 0
       ? `${regeln}\nAktueller Plan: ${befunde.map((b) => `${b.text} [${b.regel}]`).join(" ")}`

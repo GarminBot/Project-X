@@ -158,12 +158,12 @@ export const LEVELS: { id: Level; label: string; description: string }[] = [
   {
     id: "amateur",
     label: "Amateur",
-    description: "Berufstätig, trainingserfahren — 3:1-Blockmodell mit Pace/Power-Steuerung.",
+    description: "Berufstätig, trainingserfahren — jede Woche Qualitätsreize nach deinen Wochenstunden, gesteuert über Pace oder Watt.",
   },
   {
     id: "elite",
     label: "Elite / Leistungssportler",
-    description: "Volles 3:1-Blockmodell, Double-Threshold-Format, Laktatsteuerung.",
+    description: "Hohes Volumen, jede Woche Qualitätsreize, Double-Threshold nur mit sicherer Steuerung (Laktat oder bewährte Zonen).",
   },
 ];
 
@@ -183,12 +183,12 @@ const COCKTAILS: Record<Sport, Record<Level, Cocktail>> = {
   radsport: {
     elite: {
       lit: "Lange Zone-2-Rides",
-      hit: "Qualitätsreize nach Wochenstunden (Schwelle und VO2max im Wechsel), in der Blockwoche 4–5× Schwelle/VO2max (z. B. 4×8 Min FTP)",
+      hit: "Qualitätsreize nach Wochenstunden: Schwelle jede Woche (z. B. 4×8 Min FTP), dazu VO2max oder Rennsimulation im Wechsel",
       kpi: "FTP-Test",
     },
     amateur: {
       lit: "1 langer Ride + Pendel-Zone2",
-      hit: "Qualitätsreize nach Wochenstunden: Schwelle und VO2max oder Rennsimulation im Wechsel, in der Blockwoche gehäuft",
+      hit: "Qualitätsreize nach Wochenstunden: Schwelle jede Woche, dazu VO2max oder Rennsimulation im Wechsel",
       kpi: "Pace/Power @ RPE",
     },
     einsteiger: {
@@ -394,9 +394,10 @@ const BLOCKWOCHE_MASTERS = {
 };
 
 /**
- * Laufen, Triathlon und Langlauf planen kontinuierlich (lib/grundmodell.ts): keine Blockwoche,
- * der 3:1-Rhythmus regelt nur Umfang, Entlastung und Test. Die Qualitaetsreize jeder Woche kommen
- * aus dem Mindestkatalog nach Wochenstunden (lib/intensitaet.ts, im Kontext unter "Intensitaet").
+ * Laufen, Triathlon, Langlauf, Rad und MTB planen kontinuierlich (lib/grundmodell.ts): keine
+ * Blockwoche, der 3:1-Rhythmus regelt nur Umfang, Entlastung und Test. Die Qualitaetsreize jeder
+ * Woche kommen aus dem Mindestkatalog nach Wochenstunden (lib/intensitaet.ts, im Kontext unter
+ * "Intensitaet").
  */
 const MESOCYCLE_KONTINUIERLICH: Record<MesocycleWeek, { label: string; focus: string }> = {
   1: { label: "Aufbau", focus: "100 % Volumen, Qualitätsreize nach Wochenstunden — Schwelle jede Woche, VO2max oder Wettkampftempo im Wechsel" },
@@ -405,24 +406,12 @@ const MESOCYCLE_KONTINUIERLICH: Record<MesocycleWeek, { label: string; focus: st
   4: { label: "Aufbau+", focus: "100–110 % Volumen, Qualitätsreize nach Wochenstunden — Konsolidierung" },
 };
 
-/**
- * Rad und MTB behalten die Blockwoche; ihre Grundlagenwochen tragen aber die Mindestzahl nach
- * Wochenstunden (mindestens zwei Reize), nicht mehr genau einen.
- */
-const MESOCYCLE_RAD_LIT: Record<2 | 3 | 4, { label: string; focus: string }> = {
-  2: { label: "LIT", focus: "100 % Volumen, Qualitätsreize nach Wochenstunden — aerobe Basis, Ermüdungsabbau" },
-  3: { label: "LIT", focus: "100–110 % Volumen, Qualitätsreize nach Wochenstunden — Volumensteigerung, Ökonomie" },
-  4: { label: "LIT+", focus: "100–110 % Volumen, Qualitätsreize nach Wochenstunden — Konsolidierung vor nächstem Block" },
-};
-
 export function mesocyclePhase(week: MesocycleWeek, level: Level, masters: { blockReduziert: boolean } | null | undefined, sport: Sport | string | null | undefined) {
   if (level === "einsteiger") {
     return { label: "Lineare Progression", focus: "Kein Block-Zyklus — stetige Steigerung" };
   }
-  const modell = grundmodell(sport);
-  if (modell === "kontinuierlich") return MESOCYCLE_KONTINUIERLICH[week];
+  if (grundmodell(sport) === "kontinuierlich") return MESOCYCLE_KONTINUIERLICH[week];
   if (week === 1 && masters?.blockReduziert) return BLOCKWOCHE_MASTERS;
-  if (modell === "block" && week !== 1) return MESOCYCLE_RAD_LIT[week];
   return MESOCYCLE_PHASES[week];
 }
 

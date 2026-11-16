@@ -227,7 +227,10 @@ function katalogVerteilung(wochenstunden: number | null | undefined): Intensitae
       `${h != null && h >= 6 ? ", und alle zwei Wochen eine lange Einheit mit Belastungsbloecken in der zweiten Haelfte" : ""}. ` +
       `Das ist die UNTERGRENZE, kein Ziel; wie viele die Woche hoechstens traegt, steht im Wochenvertrag, und der Abstand harter Tage geht vor. ` +
       `Ein Reiz zaehlt erst ab der Mindestdosis. Sag nie, die Zahl "ergebe" ${stufe.verhaeltnis} oder entspreche den Studien (sie stammen aus 15-25 h/Woche). ` +
-      `Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block "## Reiz-Bilanz".`,
+      `Was tatsaechlich ueber der Schwelle lag, steht gemessen im Block "## Reiz-Bilanz".` +
+      // Jede Zeile verlangt mindestens zwei — die Untergrenze ist also auch ohne Stunden richtig,
+      // die Obergrenze und die Zusammensetzung nicht.
+      `${h == null ? " Frag nach den verfuegbaren Wochenstunden, dann steht hier die passende Zeile." : ""}`,
     gilt: true,
   };
 }

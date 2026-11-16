@@ -47,6 +47,7 @@ import type { SkelettWochenregel } from "@/db/schema";
 import type { Level, Sport } from "./framework";
 import { istVo2maxReiz, MINDESTDOSIS_MIN } from "./reiz";
 import type { SaisonPhase } from "./saison";
+import { grundmodell } from "./grundmodell";
 import { istBlockwoche } from "./zyklus";
 
 /** 1.3: "Masters-Modifier (>= ~45 Jahre)". */
@@ -110,7 +111,10 @@ export type MastersRahmen = {
    * Einsteiger nicht. Fuer sie bleiben die Abstaende (Punkt 2).
    */
   vo2maxPflicht: boolean;
-  /** Einsteiger haben keinen Block-Zyklus (R-03) — dann gibt es auch keine Blockwoche. */
+  /**
+   * Einsteiger haben keinen Block-Zyklus (R-03) — dann gibt es auch keine Blockwoche. Laufen,
+   * Triathlon und Langlauf ebenso nicht: sie planen kontinuierlich (lib/grundmodell.ts).
+   */
   mitBlockwoche: boolean;
 };
 
@@ -141,7 +145,7 @@ export function mastersRahmen(a: {
     blockReduziert,
     blockGrund,
     vo2maxPflicht: a.level !== "einsteiger",
-    mitBlockwoche: a.level !== "einsteiger",
+    mitBlockwoche: a.level !== "einsteiger" && grundmodell(a.sport) !== "kontinuierlich",
   };
 }
 

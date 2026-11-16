@@ -232,13 +232,19 @@ test("16.4.4 im Formel-Rueckfall MIT Skelett: der zweite MX-Tag wird NICHT auf z
     assert.equal(typ(p, "Sa"), "z1z2", "die zusaetzliche Rad-Schwelle muss dem Kontingent weichen");
   });
 
-  await t.test("Laufsport: der zweite Schluessel-Tag wird weiterhin locker (Regression)", () => {
+  await t.test("Laufsport: der Deckel greift weiterhin — seit dem Mindestkatalog bei zwei harten Tagen (Regression)", () => {
+    // Laufen traegt jede Woche Schwelle und VO2max (lib/grundmodell.ts): zwei Schluessel-Tage bleiben hart.
     const p = woche("laufsport", skelett, 2);
-    assert.equal(p.filter((d) => hart(d.sessionTyp)).length, 1);
-    assert.equal(typ(p, "Sa"), "z1z2", "beim Laeufer greift der Deckel weiterhin");
+    assert.equal(p.filter((d) => hart(d.sessionTyp)).length, 2, JSON.stringify(p.map((d) => [d.day, d.sessionTyp])));
+    assert.ok(hart(typ(p, "Mi")) && hart(typ(p, "Sa")));
+    // Ein dritter Schluessel-Tag wird locker: beim Laeufer greift der Deckel weiterhin.
+    const drei = { ...skelett, eintraege: [{ tag: "Mo", rolle: "schluessel" }, ...skelett.eintraege] };
+    const p3 = woche("laufsport", drei, 2);
+    assert.equal(p3.filter((d) => hart(d.sessionTyp)).length, 2, JSON.stringify(p3.map((d) => [d.day, d.sessionTyp])));
+    assert.equal(typ(p3, "Sa"), "z1z2");
     // Ohne Hinweis traegt der herabgestufte Tag die Begruendung im Text; MIT
     // Hinweis ersetzt der Hinweis den Text (bestehendes Verhalten).
-    const ohneHinweis = { ...skelett, eintraege: skelett.eintraege.map(({ tag, rolle }) => ({ tag, rolle })) };
+    const ohneHinweis = { ...drei, eintraege: drei.eintraege.map(({ tag, rolle }) => ({ tag, rolle })) };
     assert.equal(woche("laufsport", ohneHinweis, 2).filter((d) => /diese Woche locker/.test(d.detail)).length, 1);
   });
 });

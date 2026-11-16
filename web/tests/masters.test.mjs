@@ -34,8 +34,10 @@ const BLOCK_START = new Date("2029-12-17T00:00:00Z"); // Woche 3 -> Blockwoche
 
 test("die Zyklus-Daten der Tests liegen wirklich in LIT- bzw. Blockwoche", () => {
   for (const d of ["2030-01-07", "2030-01-10", "2030-01-13"]) {
-    assert.equal(istBlockwoche(LIT_START, d, "amateur"), false, `${d} LIT`);
-    assert.equal(istBlockwoche(BLOCK_START, d, "amateur"), true, `${d} Block`);
+    assert.equal(istBlockwoche(LIT_START, d, "amateur", "hyrox"), false, `${d} LIT`);
+    assert.equal(istBlockwoche(BLOCK_START, d, "amateur", "hyrox"), true, `${d} Block`);
+    // Laufen plant kontinuierlich (Grundmodell nach Sportart): dieselbe Woche ist dort keine Blockwoche.
+    assert.equal(istBlockwoche(BLOCK_START, d, "amateur", "laufsport"), false, `${d} Laufen`);
   }
 });
 
@@ -118,16 +120,23 @@ test("vo2maxStand: faellig, sobald die Luecke ohne Reiz diese Woche ueber zwei W
 });
 
 test("mastersSatz nennt Pflicht, Abstand, Blockwoche — und FAELLIG nur, wenn es so ist", () => {
-  const r = mastersRahmen({ alter: 52, sport: "laufsport", level: "amateur", wochenstunden: 10 });
+  const r = mastersRahmen({ alter: 52, sport: "hyrox", level: "amateur", wochenstunden: 10 });
   const faellig = mastersSatz(r, { letzter: "2029-12-20", tageSeit: 18, faellig: true });
   assert.match(faellig, /Masters \(R-83, 1\.3, 52 J\.\)/);
   assert.match(faellig, /mindestens alle 1-2 Wochen \(hoechstens 14 Tage Abstand\) ein echter VO2max-Reiz mit Dosis/);
   assert.match(faellig, /DIESE WOCHE FAELLIG/);
-  assert.match(faellig, /mindestens 72 h auseinander/);
+  assert.match(faellig, /mindestens 72 h auseinander, ausserhalb der Blockwoche hoechstens 2 pro Woche/);
   assert.match(faellig, /hoechstens 3 Qualitaetseinheiten mit 72 h Abstand, oder das verteilte Modell/);
   assert.doesNotMatch(mastersSatz(r, { letzter: "2029-12-30", tageSeit: 8, faellig: false }), /FAELLIG/);
-  const jung = mastersSatz(mastersRahmen({ alter: 47, sport: "laufsport", level: "amateur", wochenstunden: 10 }));
+  const jung = mastersSatz(mastersRahmen({ alter: 47, sport: "hyrox", level: "amateur", wochenstunden: 10 }));
   assert.match(jung, /Blockwoche \(47 J\. mit 10 h\/Woche\): wie im Zyklus vorgesehen; die 72 h gelten dort nicht/);
+  // Laufen, Triathlon, Langlauf, Rad und MTB planen kontinuierlich (lib/grundmodell.ts): keine Blockwoche im Satz,
+  // sonst plante das Modell eine, die der Code nirgends vorsieht.
+  for (const sport of ["laufsport", "triathlon", "ski", "radsport", "mtb"]) {
+    const kontinuierlich = mastersSatz(mastersRahmen({ alter: 52, sport, level: "amateur", wochenstunden: 10 }));
+    assert.doesNotMatch(kontinuierlich, /Blockwoche/, sport);
+    assert.match(kontinuierlich, /mindestens 72 h auseinander, hoechstens 2 pro Woche/, sport);
+  }
   const einsteiger = mastersSatz(mastersRahmen({ alter: 60, sport: "laufsport", level: "einsteiger", wochenstunden: 3 }));
   assert.doesNotMatch(einsteiger, /VO2max/);
   assert.doesNotMatch(einsteiger, /Blockwoche/);
@@ -146,29 +155,37 @@ test("Check 10: ausserhalb der Blockwoche mindestens 72 h zwischen harten Tagen"
 });
 
 test("Check 10: ausserhalb der Blockwoche hoechstens zwei harte Tage", () => {
-  const drei = befunde(woche(["2030-01-07", "2030-01-10", "2030-01-13"]), kontext(48, LIT_START));
+  const drei = befunde(woche(["2030-01-07", "2030-01-10", "2030-01-13"]), kontext(48, LIT_START, { sport: "hyrox" }));
   assert.equal(drei.length, 1);
   assert.match(drei[0].text, /3 harte Tage — ab 45 ausserhalb der Blockwoche hoechstens 2/);
+  // Laufen kennt keine Blockwoche — der Befund sagt es ohne sie.
+  const lauf = befunde(woche(["2030-01-07", "2030-01-10", "2030-01-13"]), kontext(48, LIT_START));
+  assert.equal(lauf.length, 1);
+  assert.match(lauf[0].text, /3 harte Tage — ab 45 hoechstens 2/);
 });
 
-test("Check 10: die Blockwoche der 45-49-Jaehrigen mit >= 8 h bleibt, wie sie ist", () => {
+test("Check 10: die Blockwoche der 45-49-Jaehrigen mit >= 8 h bleibt, wie sie ist (Hyrox: eigener Zyklus)", () => {
+  const eigen = { sport: "hyrox" };
   // Dieselben fuenf harten Tage wie bei einem Juengeren — keine Masters-Befunde.
   const block = woche(["2030-01-07", "2030-01-08", "2030-01-09", "2030-01-11", "2030-01-13"]);
-  assert.deepEqual(befunde(block, kontext(48, BLOCK_START)), []);
+  assert.deepEqual(befunde(block, kontext(48, BLOCK_START, eigen)), []);
   // Gegenstueck: dieselbe Woche ausserhalb der Blockwoche faellt auf.
-  assert.ok(befunde(block, kontext(48, LIT_START)).length > 0);
+  assert.ok(befunde(block, kontext(48, LIT_START, eigen)).length > 0);
+  // Laufen plant kontinuierlich: dieselbe Kalenderwoche ist dort keine Blockwoche.
+  assert.ok(befunde(block, kontext(48, BLOCK_START)).length > 0);
 });
 
-test("Check 10: reduzierte Blockwoche (ab 50) — hoechstens 3, mindestens 48 h", () => {
-  const vier = befunde(woche(["2030-01-07", "2030-01-09", "2030-01-11", "2030-01-13"]), kontext(52, BLOCK_START));
+test("Check 10: reduzierte Blockwoche (ab 50) — hoechstens 3, mindestens 48 h (Hyrox: eigener Zyklus)", () => {
+  const eigen = { sport: "hyrox" };
+  const vier = befunde(woche(["2030-01-07", "2030-01-09", "2030-01-11", "2030-01-13"]), kontext(52, BLOCK_START, eigen));
   assert.equal(vier.length, 1, "48 h Abstand ist im verteilten Modell erlaubt, der vierte Tag nicht");
   assert.match(vier[0].text, /Blockwoche ab 2030-01-07: 4 harte Tage — reduziert \(ab 50 J\.\) sind es hoechstens 3/);
-  const folge = befunde(woche(["2030-01-07", "2030-01-08", "2030-01-12"]), kontext(52, BLOCK_START));
+  const folge = befunde(woche(["2030-01-07", "2030-01-08", "2030-01-12"]), kontext(52, BLOCK_START, eigen));
   assert.equal(folge.length, 1);
   assert.match(folge[0].text, /24 h nach dem vom 2030-01-07 — in deiner reduzierten Blockwoche \(ab 50 J\.\) mindestens 48 h/);
-  assert.deepEqual(befunde(woche(["2030-01-07", "2030-01-10", "2030-01-13"]), kontext(52, BLOCK_START)), []);
+  assert.deepEqual(befunde(woche(["2030-01-07", "2030-01-10", "2030-01-13"]), kontext(52, BLOCK_START, eigen)), []);
   // Unter 8 h zaehlt auch mit 46 als reduziert.
-  assert.equal(befunde(woche(["2030-01-07", "2030-01-09", "2030-01-11", "2030-01-13"]), kontext(46, BLOCK_START, { stunden: 6 })).length, 1);
+  assert.equal(befunde(woche(["2030-01-07", "2030-01-09", "2030-01-11", "2030-01-13"]), kontext(46, BLOCK_START, { ...eigen, stunden: 6 })).length, 1);
 });
 
 test("Check 10: der Abstand zur Vorwoche zaehlt, ein Wettkampf ist ein harter Tag", () => {
@@ -246,26 +263,33 @@ test("Framework-Block: Masters-Zeile nur mit Rahmen, die Klarstellung zur Grauzo
   }
 });
 
-test("Phasen-Zeile: die reduzierte Blockwoche sagt nicht 'bis 5', wenn die Masters-Zeile 'hoechstens 3' sagt", () => {
+test("Phasen-Zeile: die reduzierte Blockwoche sagt nicht 'bis 5', wenn die Masters-Zeile 'hoechstens 3' sagt (Hyrox: eigener Zyklus)", () => {
   const jahr = new Date().getUTCFullYear();
-  const reduziert = mastersRahmenAusProfil({ birthYear: jahr - 52, sport: "laufsport", level: "amateur", weeklyGoalHours: 10 });
-  const voll = mastersRahmenAusProfil({ birthYear: jahr - 47, sport: "laufsport", level: "amateur", weeklyGoalHours: 10 });
+  const reduziert = mastersRahmenAusProfil({ birthYear: jahr - 52, sport: "hyrox", level: "amateur", weeklyGoalHours: 10 });
+  const voll = mastersRahmenAusProfil({ birthYear: jahr - 47, sport: "hyrox", level: "amateur", weeklyGoalHours: 10 });
   assert.equal(reduziert.blockReduziert, true);
   assert.equal(voll.blockReduziert, false);
-  assert.equal(mastersRahmenAusProfil({ birthYear: null, sport: "laufsport", level: "amateur", weeklyGoalHours: 10 }), null);
+  assert.equal(mastersRahmenAusProfil({ birthYear: null, sport: "hyrox", level: "amateur", weeklyGoalHours: 10 }), null);
 
-  assert.match(mesocyclePhase(1, "amateur", reduziert).focus, /höchstens 3 Qualitätseinheiten mit 72 h Abstand oder verteiltes Modell/);
-  assert.match(mesocyclePhase(1, "amateur", voll).focus, /bis 5 HIT-Einheiten/);
-  assert.match(mesocyclePhase(1, "amateur").focus, /bis 5 HIT-Einheiten/);
+  assert.match(mesocyclePhase(1, "amateur", reduziert, "hyrox").focus, /höchstens 3 Qualitätseinheiten mit 72 h Abstand oder verteiltes Modell/);
+  assert.match(mesocyclePhase(1, "amateur", voll, "hyrox").focus, /bis 5 HIT-Einheiten/);
+  assert.match(mesocyclePhase(1, "amateur", null, "hyrox").focus, /bis 5 HIT-Einheiten/);
   // Nur die Blockwoche aendert sich.
-  assert.deepEqual(mesocyclePhase(2, "amateur", reduziert), mesocyclePhase(2, "amateur"));
+  assert.deepEqual(mesocyclePhase(2, "amateur", reduziert, "hyrox"), mesocyclePhase(2, "amateur", null, "hyrox"));
 
   // Im Framework-Block (Rueckfall ohne eigene Phase des Coachs) dieselbe Regel.
-  const mit = buildFrameworkContext("laufsport", "amateur", null, [], "2030-01-07", undefined, 10, null, { rahmen: reduziert });
+  const mit = buildFrameworkContext("hyrox", "amateur", null, [], "2030-01-07", undefined, 10, null, { rahmen: reduziert });
   assert.match(mit, /Phase: HIT-Block, 70–80 % Volumen, höchstens 3 Qualitätseinheiten/);
   assert.doesNotMatch(mit, /bis 5 HIT-Einheiten/);
-  const ohne = buildFrameworkContext("laufsport", "amateur", null, [], "2030-01-07", undefined, 10, null, { rahmen: voll });
+  const ohne = buildFrameworkContext("hyrox", "amateur", null, [], "2030-01-07", undefined, 10, null, { rahmen: voll });
   assert.match(ohne, /bis 5 HIT-Einheiten/);
+
+  // Laufen plant kontinuierlich (lib/grundmodell.ts): weder Phase noch Masters-Zeile nennen eine Blockwoche.
+  const lauf = mastersRahmenAusProfil({ birthYear: jahr - 52, sport: "laufsport", level: "amateur", weeklyGoalHours: 10 });
+  assert.equal(mesocyclePhase(1, "amateur", lauf, "laufsport").label, "Aufbau");
+  const laufBlock = buildFrameworkContext("laufsport", "amateur", null, [], "2030-01-07", undefined, 10, null, { rahmen: lauf });
+  assert.match(laufBlock, /Phase: Aufbau, 100 % Volumen, Qualitätsreize nach Wochenstunden/);
+  assert.doesNotMatch(laufBlock, /HIT-Block|Blockwoche \(/);
 });
 
 test("Verdrahtung: Kontext, /plan, der Neuaufbau und der Planer kennen R-83", () => {
@@ -286,8 +310,12 @@ test("Verdrahtung: Kontext, /plan, der Neuaufbau und der Planer kennen R-83", ()
   // Das Level ist das des Zyklus: in der Fundamentphase das der Einsteiger (R-86, zyklusLevelFuer).
   assert.match(
     plan,
-    /const level = zyklusLevelFuer\(profile, today\);\n\s*return mesocyclePhase\(derivedMesocycleWeek\(profile\.memberSince, today\), level, mastersRahmenAusProfil\(\{ \.\.\.profile, level \}\)\)/,
-    "resolveCurrentPhase ohne Masters oder ohne Fundamentphase",
+    /const level = zyklusLevelFuer\(profile, today\);\n\s*return mesocyclePhase\(derivedMesocycleWeek\(profile\.memberSince, today\), level, mastersRahmenAusProfil\(\{ \.\.\.profile, level \}\), profile\.sport\)/,
+    "resolveCurrentPhase ohne Masters, ohne Fundamentphase oder ohne Sportart (Grundmodell)",
   );
-  assert.match(plan, /const level = zyklusLevelFuer\(profile, today\);\n[\s\S]{0,400}mesocyclePhase\(weekNumber, level, mastersRahmenAusProfil\(\{ \.\.\.profile, level \}\)\)/, "Makro-Ausblick ohne Masters oder ohne Fundamentphase");
+  assert.match(
+    plan,
+    /const level = zyklusLevelFuer\(profile, today\);\n[\s\S]{0,400}mesocyclePhase\(weekNumber, level, mastersRahmenAusProfil\(\{ \.\.\.profile, level \}\), profile\.sport\)/,
+    "Makro-Ausblick ohne Masters, ohne Fundamentphase oder ohne Sportart (Grundmodell)",
+  );
 });

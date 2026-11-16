@@ -51,11 +51,11 @@ test("Pruef-Kontext: waehrend des langen Wiedereinstiegs genau EINE Schwellenein
   assert.deepEqual(a.gilt, ["qualitaet"]);
   // Die ersten drei Wochen: Kraft als anatomische Anpassung (leichte Lasten).
   assert.equal(jung.kontext.kraftphase, "anatomisch");
-  // Ohne Phase: das Fenster aus R-51 wie bisher (8 h: 1 bis Budget).
+  // Ohne Phase: das Fenster der Sportart — fuer Laufen seit dem 16.11.2026 der Mindestkatalog (8 h: 2 bis 3).
   const ohne = kontext({});
   assert.equal(ohne.fundament.laeuft, false);
   assert.equal(ohne.kontext.fundament, null);
-  assert.equal(ohne.soll(tag(7), tag(13)).qualitaet.min, 1);
+  assert.deepEqual(ohne.soll(tag(7), tag(13)).qualitaet, { min: 2, max: 3 });
 });
 
 test("Pruef-Kontext: ein Einsteiger hat seine Phase ab der Einrichtung, auch ohne gespeicherten Eintrag", () => {

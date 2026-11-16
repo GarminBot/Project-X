@@ -162,13 +162,18 @@ test("in der Fundamentphase rechnen Anzeige, Phase und Standardplan wie fuer Ein
   assert.match(zyklusAnzeige({ ...elite, fundament }, wocheNach(n)), /Zyklus-Woche/, "in der Phase: der Zyklus der Einsteiger");
   assert.equal(zyklusLevelFuer({ ...elite, fundament }, wocheNach(n)), "einsteiger");
 
-  // Die Phase im Rueckfall: lineare Progression statt Blockwoche — und nach dem Ende wieder das Level.
+  // Die Phase im Rueckfall: lineare Progression statt der Phase des Levels — und nach dem Ende wieder das Level.
+  // Laufen plant kontinuierlich ("Aufbau"), Hyrox behaelt den Zyklus mit Blockwoche (lib/grundmodell.ts).
   const amateur = { ...elite, level: "amateur" };
+  const hyrox = { ...amateur, sport: "hyrox" };
   const k = [...Array(20).keys()].find((x) => derivedMesocycleWeek(ANMELDUNG, wocheNach(x)) === 1 && !zyklusLage(ANMELDUNG, wocheNach(x), "amateur").testwoche);
-  assert.match(resolveCurrentPhase(amateur, wocheNach(k)).label, /Block/i);
+  assert.equal(resolveCurrentPhase(amateur, wocheNach(k)).label, "Aufbau");
+  assert.match(resolveCurrentPhase(hyrox, wocheNach(k)).label, /Block/i);
   assert.equal(resolveCurrentPhase({ ...amateur, fundament }, wocheNach(k)).label, "Lineare Progression");
+  assert.equal(resolveCurrentPhase({ ...hyrox, fundament }, wocheNach(k)).label, "Lineare Progression");
   const vorbei = { ...fundament, ende: { am: "2026-07-01", grund: "kriterien" } };
-  assert.match(resolveCurrentPhase({ ...amateur, fundament: vorbei }, wocheNach(k)).label, /Block/i);
+  assert.equal(resolveCurrentPhase({ ...amateur, fundament: vorbei }, wocheNach(k)).label, "Aufbau");
+  assert.match(resolveCurrentPhase({ ...hyrox, fundament: vorbei }, wocheNach(k)).label, /Block/i);
 
   // Der Standardplan: kein Blockzyklus, aber die Doppeltage der Leistungsklasse (8.4 gilt
   // fuer Einsteiger, nicht fuer die Phase) — wie Neuaufbau, Nachtlauf und Pruefung.
