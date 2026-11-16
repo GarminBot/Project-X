@@ -277,14 +277,21 @@ export function renderTrainingsRealitaet(r: TrainingsRealitaet, lage?: Datenlage
     if (g.medianPace) teile.push(`${g.sport === "run" ? "Median-Pace" : "Median-Tempo"} ${formatTempo(g.medianPace, g.sport)}`);
     if (g.medianHf) teile.push(`Median-HF ${g.medianHf} bpm`);
     teile.push(`Median-Dauer ${g.medianDauer} Min`);
-    if (g.maxDauer > g.medianDauer * 1.5) teile.push(`laengste ${g.maxDauer} Min`);
+    // Die laengste steht da, sobald sie ausserhalb des 10-15-%-Bands liegt: sie ist der
+    // Bezug der langen Einheit (Satz unten). Bis zum 16.11.2026 erst ab dem Anderthalbfachen
+    // — Fynns 59-Minuten-Lauf neben 43 Min Median waere verschwunden, und der Planung blieb
+    // nur der Median als Laenge (Analyse "kein Longrun", 15.11.2026).
+    if (g.maxDauer > g.medianDauer * 1.15) teile.push(`laengste ${g.maxDauer} Min`);
     zeilen.push(`- ${SPORT_TEXT[g.sport]} ${BAND_TEXT[g.band]}: ${teile.join(", ")}`);
   }
   zeilen.push(
     "",
     KEINE_ERFINDUNG,
-    "SO BENUTZT DU DAS: Die Wissenschaft bestimmt die STRUKTUR (welche Einheit wann), diese Zahlen bestimmen die KALIBRIERUNG (welche Pace, welcher Puls, wie lang).",
-    `Ein Zielband, das mehr als 10-15 % von der passenden Median-Zeile abweicht, ist falsch — nimm die reale Zahl oder schlag einen Retest vor (R-39). Gib NIE eine Formel-Zone aus, die der Athlet seit Wochen nicht laeuft.`,
+    "SO BENUTZT DU DAS: Die Wissenschaft bestimmt die STRUKTUR (welche Einheit wann), diese Zahlen bestimmen die KALIBRIERUNG (welche Pace, welcher Puls, wie lang eine gewoehnliche Einheit ist).",
+    `Ein Zielband (Pace, Puls, Watt), das mehr als 10-15 % von der passenden Median-Zeile abweicht, ist falsch — nimm die reale Zahl oder schlag einen Retest vor (R-39). Gib NIE eine Formel-Zone aus, die der Athlet seit Wochen nicht laeuft.`,
+    // Die Median-Dauer hielt jeden lockeren Lauf bei ~43 Min: ein 70-Minuten-Longrun lag
+    // 63 % darueber und galt nach dem Satz davor als "falsch" (Analyse 15.11.2026).
+    `Die Median-Dauer gilt fuer die gewoehnlichen Einheiten, NICHT fuer die lange Einheit der Woche (Longrun, langer Ride): die richtet sich nach der laengsten ihrer Zeile ("laengste") und waechst von dort hoechstens um 10 %. Dass sie deutlich laenger ist als der Median, ist ihr Zweck.`,
     // Keine zweite Zahl neben dem Wochenumfang (lib/wochenumfang.ts): der Schnitt hier laeuft
     // ueber acht Wochen mit leeren Wochen und Stretching, die Grenze dort ueber die vier ganzen
     // Wochen mit Aufzeichnung — zwei "reale" Schnitte mit je +10 % widersprachen sich im selben
