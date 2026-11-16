@@ -40,11 +40,28 @@
 //
 // Reine Rechnung, ohne Datenbank.
 
+import { istErsatzTitel } from "./ersatzTitel";
 import { sportFamilie, watchSportHinweis } from "./sportFamilie";
 
 export const TEST_TITEL =
-  /(?<![a-zäöüß])(?:(?:feld|leistungs|rampen|ramp|ftp|stufen|laktat|vdot|css)[-\s]?test|zeitfahren|test(?:lauf|fahrt|block|tag)?)(?![a-zäöüß])/i;
-const KEIN_LEISTUNGSTEST = /gel-?test|talk-?test|fahrwerk|reifen|material|retest|kraft-?test|schuh|vertr(?:ä|ae)glich/i;
+  /(?<![a-zäöüß])(?:(?:feld|leistungs|rampen|ramp|ftp|stufen|laktat|vdot|css)[-\s]?(?:re)?test|zeitfahren|(?:re)?test(?:lauf|fahrt|block|tag)?)(?![a-zäöüß])/i;
+/**
+ * Ein bestimmter Test (Feldtest, Rampentest, FTP-Test …) bleibt einer, was immer der Titel sonst
+ * nennt ("VDOT-Feldtest in Wettkampfschuhen", "FTP-Retest"). Die Ausschluesse darunter gelten nur
+ * fuer die allgemeinen Woerter: Test, Testlauf, Testfahrt, Zeitfahren.
+ */
+const BESTIMMTER_TEST = /^(?:feld|leistungs|rampen|ramp|ftp|stufen|laktat|vdot|css)[-\s]?(?:re)?test$/i;
+const KEIN_LEISTUNGSTEST = /gel-?test|talk-?test|fahrwerk|reifen|material|kraft-?(?:re)?test|schuh|vertr(?:ä|ae)glich/i;
+/**
+ * Ein allgemeines Testwort in einem Training: "Testlauf im Renntempo", "Testfahrt neues
+ * Zeitfahrrad", "Zeitfahren 2x20 Min", "Test-Wettkampf 5 km", "Kadenz-Test". Als Test gelesen,
+ * verloren solche Einheiten auf der Uhr ihre Ziele, und das Netz schrieb ihren Text zum
+ * Testprotokoll um (Pruefer, 16.11.2026).
+ */
+const KEIN_TEST_TRAINING =
+  /renntempo|wettkampftempo|wettkampf(?!test)|simulation|generalprobe|probe(?:lauf|fahrt)|(?<![a-zäöüß])neue[snrm]?(?![a-zäöüß])|aero|position|kadenz|technik|\d\s*[x×]\s*\d/i;
+/** Der Hauptteil eines Tests, auch wenn daneben "locker" oder "Pause" steht ("20 Min Zeitfahren ohne Pause"). */
+const HAUPTTEIL = /test|zeitfahren|maximal|all[-\s]?out|vollgas|hauptteil|so\s+schnell/i;
 /**
  * Der Test ist nur Bezug: "zwischen Feldtest und Wochenende", "Vorbereitung Feldtest", "nach dem
  * Test". Oder er faellt aus: "Lockerer Lauf statt «20-Min-Feldtest»", "Ruhiger Lauf anstelle des
@@ -52,13 +69,6 @@ const KEIN_LEISTUNGSTEST = /gel-?test|talk-?test|fahrwerk|reifen|material|retest
  */
 const NUR_BEZUG =
   /(?:nach|vor|zwischen|vorbereitung|seit|vom|zum|f(?:ü|ue)r|statt|anstatt|anstelle|ohne)\s+(?:dem|den|der|die|das|des)?\s*[«»"„“”‹›']?\s*[\w-]*\s*$/i;
-/**
- * Eine Ersatzzeile der Beschwerden-Sperre (seit dem 16.11.2026), am Anfang des Titels erkannt:
- * "Locker statt «…»", "Locker aufs Rad statt …", "Ersatz ohne …", "Pause — …". In «…» steht der
- * ganze alte Titel, auch ein Test. Als Test gelesen, schrieb das Netz im Planlauf (nach der
- * Beschwerden-Pflege) aus dem lockeren Ersatz wieder ein Testprotokoll.
- */
-const ERSATZ_ANFANG = /^\s*(?:locker\s+(?:aufs\s+rad\s+)?statt|ersatz\s+ohne|pause\s*[—–-])/i;
 
 const WERTE = [
   // Tempo: 4:30/km, 4:30–4:35 min/km, 1:45/100 m
@@ -83,7 +93,8 @@ const ANKER = [
 /**
  * Rampen- und Stufentests: Startwert, Stufen und Steigerung SIND das Protokoll ("Start
  * bei 100 W, jede Minute +20 W"). Dort ist ein Wert nur mit einem Ziel- oder Bezugswort
- * ein Zielwert ("Ziel: ueber 250 W", "aktuell 219 W").
+ * ein Zielwert ("Ziel: ueber 250 W", "aktuell 219 W"). Gelesen am Testwort selbst
+ * (istStufentest): "30-Min-Feldtest Laktatschwelle" ist ein Feldtest.
  */
 const STUFENTEST = /ramp|stufen|laktat/i;
 const ZIELWORT = /(?<![a-zäöüß])ziel|(?<![a-zäöüß])halte|mindestens|nicht\s+(?:unter|(?:ü|ue)ber)/i;
@@ -107,21 +118,34 @@ const FORTSETZUNG = /^nicht\s+(?:an|am|nach|auf|mit|bei|zu|zum|(?:ü|ue)ber)\b/i
 
 export type TestZeile = { title: string; detail?: string | null; sessionTyp?: string | null; watchSport?: string | null; arbeitMin?: number | null };
 
-/** Ein Rampen- oder Stufentest: dort sind Startwert und Stufen das Protokoll. */
+/**
+ * Ein Rampen- oder Stufentest: dort sind Startwert und Stufen das Protokoll. Gelesen am
+ * Testwort, nicht am ganzen Titel: "20-Min-Feldtest (statt Rampentest)" ist ein Feldtest.
+ */
 export function istStufentest(titel: string): boolean {
-  return STUFENTEST.test(titel);
+  const m = TEST_TITEL.exec(titel);
+  return m != null && STUFENTEST.test(m[0]);
 }
 
-/** Nennt der Text einen Teil des Protokolls um den Test herum (Einlaufen, Steigerung, Pause …)? */
-export function istNebenteil(text: string): boolean {
-  return NEBENTEIL.test(text);
+/**
+ * Weist ein Schrittname den Schritt als Teil um den Test herum aus (Einlaufen, Steigerung,
+ * Pause …)? Gelesen wird nur sein erster Satzteil, wie im Text je Satzteil: "Testblock 20 Min,
+ * nicht zu locker starten" ist der Hauptteil, "Einlaufen locker" nicht.
+ */
+export function istNebenteilName(name: string): boolean {
+  const satz = saetze(name)[0];
+  if (!satz) return false;
+  const kopf = satzteile(satz.trim().replace(/[.!?]*\s*$/, ""))[0]?.text ?? "";
+  return NEBENTEIL.test(kopf) && !HAUPTTEIL.test(kopf);
 }
 
 /** Nennt der Titel einen Leistungstest? */
 export function istLeistungstest(z: Pick<TestZeile, "title" | "sessionTyp">): boolean {
-  if (z.sessionTyp === "ruhe" || ERSATZ_ANFANG.test(z.title)) return false;
+  // Eine Ersatzzeile der Beschwerden-Sperre nennt den Test nur, der ausfaellt (lib/ersatzTitel.ts).
+  if (z.sessionTyp === "ruhe" || istErsatzTitel(z.title)) return false;
   const m = TEST_TITEL.exec(z.title);
-  if (!m || KEIN_LEISTUNGSTEST.test(z.title)) return false;
+  if (!m) return false;
+  if (!BESTIMMTER_TEST.test(m[0]) && (KEIN_LEISTUNGSTEST.test(z.title) || KEIN_TEST_TRAINING.test(z.title))) return false;
   return !NUR_BEZUG.test(z.title.slice(Math.max(0, m.index - 30), m.index));
 }
 
@@ -258,7 +282,7 @@ function liesText(detail: string, stufen: boolean): Satz[] {
 /** Die Satzteile eines Testauftrags, die einen Zielwert fuer den Testteil nennen. */
 export function zielwerteImTest(z: TestZeile): string[] {
   if (!istLeistungstest(z)) return [];
-  return liesText(z.detail ?? "", STUFENTEST.test(z.title)).flatMap((s) => s.teile.flatMap((t) => t.gefunden.map((g) => g.replace(/\.$/, ""))));
+  return liesText(z.detail ?? "", istStufentest(z.title)).flatMap((s) => s.teile.flatMap((t) => t.gefunden.map((g) => g.replace(/\.$/, ""))));
 }
 
 /** Der Satz, der nach der Bereinigung dazukommt. */
@@ -296,7 +320,7 @@ const istProtokoll = (t: Gelesen) => t.bleibt != null && (NEBENTEIL.test(t.bleib
  */
 export function testOhneZielwert(z: TestZeile): string | null {
   if (!istLeistungstest(z)) return null;
-  const text = liesText(z.detail ?? "", STUFENTEST.test(z.title));
+  const text = liesText(z.detail ?? "", istStufentest(z.title));
   if (!text.some((s) => s.teile.some((t) => t.gefunden.length > 0))) return null;
   ziehMit(text);
 
@@ -314,7 +338,7 @@ export function testOhneZielwert(z: TestZeile): string | null {
  * Satz zum Zielwert, denn ein Schrittname ist kurz.
  */
 export function ohneZielteile(text: string, titel: string): string | null {
-  const gelesen = liesText(text, STUFENTEST.test(titel));
+  const gelesen = liesText(text, istStufentest(titel));
   if (!gelesen.some((s) => s.teile.some((t) => t.gefunden.length > 0))) return null;
   ziehMit(gelesen);
   return zusammen(gelesen);

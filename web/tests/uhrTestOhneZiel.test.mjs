@@ -68,6 +68,9 @@ const lauftest = () => ({
   ],
 });
 
+/** Alle Einzelschritte, auch in Bloecken. */
+const flach = (steps) => steps.flatMap((s) => (Array.isArray(s.steps) ? flach(s.steps) : [s]));
+
 // ── 1. DIE REGEL ────────────────────────────────────────────────────────────
 
 test("der Testblock verliert sein Ziel — Einlaufen, Steigerungen und Auslaufen behalten ihres", () => {
@@ -194,6 +197,37 @@ test("ein Schritt, den sein Name als Teil drumherum ausweist, behaelt sein Ziel"
   assert.equal(r.plan.steps[2].target, undefined);
 });
 
+test("der Hauptteil behaelt kein Ziel, nur weil daneben «locker» oder «Pause» steht", () => {
+  const watt = { type: "power", min: 300, max: 300 };
+  const plan = {
+    sport: "cycling",
+    steps: [
+      { kind: "single", stepType: "warmup", durationMinutes: 15, description: "Einrollen locker", target: { type: "heart_rate", min: 110, max: 140 } },
+      { kind: "single", stepType: "interval", durationMinutes: 20, description: "Testblock 20 Min, Ziel 300 W, nicht zu locker starten", target: watt },
+      { kind: "single", stepType: "interval", durationMinutes: 20, description: "20 Min Zeitfahren ohne Pause", target: watt },
+      {
+        kind: "repeat",
+        iterations: 2,
+        description: "2x10 Min mit 2 Min Pause",
+        steps: [
+          { kind: "single", stepType: "interval", durationMinutes: 10, target: watt },
+          { kind: "single", stepType: "recovery", durationMinutes: 2, target: { type: "heart_rate", min: 100, max: 130 } },
+        ],
+      },
+      { kind: "repeat", iterations: 2, description: "2x10 Min Test, Ziel 300 W", steps: [{ kind: "single", stepType: "interval", durationMinutes: 10, target: watt }] },
+    ],
+  };
+  const r = uhrTestOhneZiel(plan, "Feldtest Rad 20 Min");
+  assert.equal(r.plan.steps[0], plan.steps[0], "das Einrollen bleibt");
+  assert.equal(r.plan.steps[1].target, undefined);
+  assert.equal(r.plan.steps[1].description, "Testblock 20 Min", "der Zielwert und seine Fortsetzung fallen aus dem Namen");
+  assert.equal(r.plan.steps[2].target, undefined, "«ohne Pause» macht den Zeitfahr-Block nicht zum Teil drumherum");
+  assert.equal(r.plan.steps[3].steps[0].target, undefined, "2x10 Min mit Pause ist der Hauptteil — die Pause allein schuetzt nicht");
+  assert.equal(r.plan.steps[3].steps[1], plan.steps[3].steps[1], "die Pause behaelt ihr Band");
+  assert.equal(r.plan.steps[4].description, "2x10 Min Test", "auch der Blockname verliert den Zielwert");
+  assert.equal(r.plan.steps[4].steps[0].target, undefined);
+});
+
 // ── 2. JEDER WEG ZUR UHR ────────────────────────────────────────────────────
 
 const ZEILE = { title: TITEL, detail: DETAIL, watchEligible: true, durationMin: 51 };
@@ -221,13 +255,51 @@ test("eine ERZEUGTE Struktur ebenso — das Modell darf Ziele aus den Schwellen 
   assert.deepEqual(einlaufen.target, { type: "heart_rate", min: 120, max: 145 }, "das Einlaufen behaelt sein Band");
 });
 
-test("die Nachbesserung erkennt einen Test mit Ziel auf der Uhr — und danach nichts mehr", () => {
-  const plan = lauftest();
-  assert.equal(uhrNachbesserungNoetig({ title: TITEL, detail: DETAIL, durationMin: 51, watchPlan: plan }, SCHWELLEN), true);
-  const sauber = uhrTestOhneZiel(plan, TITEL).plan;
-  assert.equal(uhrNachbesserungNoetig({ title: TITEL, detail: DETAIL, durationMin: 51, watchPlan: sauber }, SCHWELLEN), false, "konvergiert");
+/**
+ * Gespeichert wird, was ensureWatchPlan auf die Uhr gibt (die ganze fertig-Kette), und die
+ * Nachbesserung normalisiert es beim naechsten Lesen noch einmal. Genau so wird hier gerechnet,
+ * zweimal hintereinander: die Konvergenz an der Form, die wirklich in der Datenbank steht.
+ */
+async function nachbessernBisRuhe(zeile, plan) {
+  const runden = [];
+  let gespeichert = plan;
+  for (let i = 0; i < 3; i++) {
+    const noetig = uhrNachbesserungNoetig({ ...zeile, watchPlan: gespeichert }, SCHWELLEN);
+    runden.push(noetig);
+    if (!noetig) break;
+    const r = await ensureWatchPlan({ ...zeile, watchEligible: true, watchPlan: gespeichert }, "", undefined, { schwellen: SCHWELLEN, neuBeiUnvollstaendig: "einmal" });
+    assert.ok(r.ok, r.error);
+    gespeichert = r.watchPlan;
+  }
+  return { runden, gespeichert };
+}
+
+test("die Nachbesserung erkennt einen Test mit Ziel auf der Uhr — und kommt nach einem Austausch zur Ruhe", async () => {
+  const { runden, gespeichert } = await nachbessernBisRuhe({ title: TITEL, detail: DETAIL, durationMin: 51 }, lauftest());
+  assert.deepEqual(runden, [true, false], "einmal neu auf die Uhr, danach nichts mehr");
+  assert.equal(flach(gespeichert.steps).find((s) => s.durationMinutes === 20).target, undefined);
   // Dieselbe Struktur in einer Schwelleneinheit ist kein Befund.
-  assert.equal(uhrNachbesserungNoetig({ title: "Schwelle 20 Min", detail: DETAIL, durationMin: 51, watchPlan: plan }, SCHWELLEN), false);
+  assert.equal(uhrNachbesserungNoetig({ title: "Schwelle 20 Min", detail: DETAIL, durationMin: 51, watchPlan: lauftest() }, SCHWELLEN), false);
+});
+
+test("ein Zielwert im Feld «hinweis» kommt nicht zurueck — sonst ginge der Test bei jedem Lauf neu auf die Uhr", async () => {
+  const rad = { title: "Feldtest Rad 20 Min", detail: "15 Min einrollen, dann 20 Minuten Testblock, danach 10 Min ausrollen.", durationMin: 45 };
+  const hinweise = ["20 Min Testblock bei ~240 W", "Ziel 240 W halten"];
+  for (const hinweis of hinweise) {
+    const plan = {
+      sport: "cycling",
+      steps: [
+        { kind: "single", stepType: "warmup", durationMinutes: 15 },
+        { kind: "single", stepType: "interval", durationMinutes: 20, hinweis, target: { type: "power", min: 240, max: 240 } },
+        { kind: "single", stepType: "cooldown", durationMinutes: 10 },
+      ],
+    };
+    const { runden, gespeichert } = await nachbessernBisRuhe(rad, plan);
+    assert.deepEqual(runden, [true, false], `«${hinweis}»: einmal neu, dann Ruhe`);
+    const block = gespeichert.steps[1];
+    assert.equal(block.target, undefined);
+    assert.ok(!/240/.test(`${block.description ?? ""} ${block.hinweis ?? ""}`), `«${hinweis}»: kein Wert mehr im Namen`);
+  }
 });
 
 // ── 3. WAS SCHON AUF DER UHR LIEGT ──────────────────────────────────────────
@@ -259,7 +331,6 @@ function attrappe() {
     },
   };
 }
-const flach = (steps) => steps.flatMap((s) => (Array.isArray(s.steps) ? flach(s.steps) : [s]));
 
 test("der Sammel-Push schreibt einen gepushten Test ab morgen ohne Ziel neu — und danach ist Ruhe", async (t) => {
   const [u] = await db

@@ -844,7 +844,15 @@ export async function raeumeWatchWaisen(userId: string): Promise<number> {
  * statt 88 Minuten auf der Uhr.
  */
 export async function hatNachzubesserndeUhrEinheiten(userId: string, heuteIso: string): Promise<boolean> {
-  const zeilen = await getGepushteUhrZeilen(userId, shiftIsoDate(heuteIso, 1), shiftIsoDate(heuteIso, 6));
+  // Dasselbe Fenster wie der Sammel-Push (pushEligibleWorkoutsToWatch): er nimmt nur den genauen
+  // Teil. Ein Fund in der Vorschau-Woche stiesse sonst bei jedem proaktiven Lauf einen Push an,
+  // der nichts tut (Pruefer, 16.11.2026).
+  const profil = await getAthleteProfile(userId);
+  const genauBis = genauBisAm(todayIsoZurich(), profil.planLastRegeneratedAt);
+  const sechs = shiftIsoDate(heuteIso, 6);
+  const bis = genauBis < sechs ? genauBis : sechs;
+  if (bis <= heuteIso) return false;
+  const zeilen = await getGepushteUhrZeilen(userId, shiftIsoDate(heuteIso, 1), bis);
   if (zeilen.length === 0) return false;
   const lage = await schwellenLage(userId);
   return zeilen.some((w) => uhrNachbesserungNoetig(w, lage.schwellen));

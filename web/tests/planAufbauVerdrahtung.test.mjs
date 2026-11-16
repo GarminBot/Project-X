@@ -39,7 +39,8 @@ function ab(quelle, anker, laenge = 2000) {
 }
 
 test("1: der Aufbau wird in der Aufloesung gerechnet und bis zum Band durchgereicht", () => {
-  assert.match(plan, /aufbau: w\.watchEligible \? baueAufbau\(w\.watchPlan\) : null/);
+  // Seit dem 16.11.2026 ohne Zielwert im Test (lib/uhr/testZiel.ts): Seite und Uhr sagen dasselbe.
+  assert.match(plan, /aufbau: w\.watchEligible \? baueAufbau\(w\.watchPlan \? uhrTestOhneZiel\(w\.watchPlan, w\.title\)\.plan : null\) : null/);
   assert.match(klartext, /aufbau: p\.aufbau \?\? null/);
 });
 

@@ -26,6 +26,7 @@ import { startePlanBatch } from "./planBatch";
 import { generateWeekPlan, type PlanDay } from "./planner";
 import { uhrHinweis } from "./uhr/strukturPruefung";
 import { baueAufbau } from "./uhr/aufbau";
+import { uhrTestOhneZiel } from "./uhr/testZiel";
 import { startzeitAusSpalte, startzeitText } from "./planStartzeit";
 import { passtZurEinheit, sportFamilie, watchSportHinweis } from "./sportFamilie";
 import { planStatus } from "./planRender";
@@ -901,8 +902,9 @@ export async function getActivePlan(
       uhrStrukturHinweis: uhrHinweis({ detail: w.detail, durationMin: w.durationMin, watchPlan: w.watchPlan }),
       // Der Aufbau zum Lesen (/plan, Handy): dieselbe Schrittfolge, die auf
       // die Uhr geht — Seite und Uhr sagen dasselbe. Zur Lesezeit gerechnet
-      // wie der Hinweis darueber.
-      aufbau: w.watchEligible ? baueAufbau(w.watchPlan) : null,
+      // wie der Hinweis darueber, auch ohne Zielwert im Test (lib/uhr/testZiel.ts):
+      // eine gespeicherte Struktur traegt ihn, bis sie neu auf die Uhr geht.
+      aufbau: w.watchEligible ? baueAufbau(w.watchPlan ? uhrTestOhneZiel(w.watchPlan, w.title).plan : null) : null,
       pinned: w.pinned,
       // Die Rueckmeldung des Athleten ("abgesagt", "teilweise") gehoert an die
       // Zeile, damit das Band sie am selben Tag zeigen kann.
