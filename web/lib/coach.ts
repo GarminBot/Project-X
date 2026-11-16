@@ -40,7 +40,7 @@ import { eigenePrognoseKontext, type EigenePrognoseKontextDaten } from "./eigene
 import { vo2maxAusMetrics } from "./geraeteWerte";
 import { renderNaehrstoffe, renderTagesDetail } from "./tagesDetailText";
 import { krankheitAus, krankheitsTage } from "./krankheit";
-import { beschwerdenBlock, testSperreDerHauptsportart } from "./beschwerden";
+import { beschwerdenBlock, testSperreAmTag, testSperreDerHauptsportart } from "./beschwerden";
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
@@ -4067,7 +4067,7 @@ ${(() => {
   // Nur eine Sperre des Tests der Hauptsportart zaehlt, und faellt sie mitten in der
   // Testwoche weg, wird am Tag danach angekuendigt (Pruefer, 16.11.2026).
   const testGesperrt = testSperreDerHauptsportart(profile.beschwerden, today, profile.sport) != null;
-  const testGesperrtGestern = testSperreDerHauptsportart(profile.beschwerden, gestern, profile.sport) != null;
+  const testGesperrtGestern = testSperreAmTag(profile.beschwerden, gestern, profile.sport) != null;
   const taperPhaseGestern: TaperPhase = naechsterWettkampf
     ? computeTaper(
         Math.round(

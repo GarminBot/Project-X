@@ -24,7 +24,8 @@ const TAG = (date, werte, mehr = {}) => ({
   charged: 81,
   drained: 57,
   startTimestampLocal: `${date}T00:00:00.0`,
-  endTimestampLocal: `${date}T23:59:59.0`,
+  // Wie in der Produktion: der Tag endet um die naechste Mitternacht Ortszeit.
+  endTimestampLocal: `${new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10)}T00:00:00.0`,
   bodyBatteryValueDescriptorDTOList: [
     { bodyBatteryValueDescriptorIndex: 0, bodyBatteryValueDescriptorKey: "timestamp" },
     { bodyBatteryValueDescriptorIndex: 1, bodyBatteryValueDescriptorKey: "bodyBatteryLevel" },
@@ -77,6 +78,30 @@ test("nicht der Abend und kein Nickerchen: nach einer schlechten Nacht bleibt de
   // Fehlt die Zeitangabe des Berichts, zaehlt der ganze Tag (Versatz unbekannt).
   const ohneZeit = { date: "2026-11-13", bodyBatteryValuesArray: [[1, 40], [2, 55]] };
   assert.deepEqual([...bodyBatteryTageswerte(ohneZeit).entries()], [["2026-11-13", 55]]);
+});
+
+test("an den Tagen der Zeitumstellung liegt die 12-Uhr-Grenze richtig", () => {
+  // Pruefer 16.11.2026: der Versatz vom Tagesbeginn verschob die Grenze um eine Stunde.
+  const bericht = (date, startGmt, endGmt, naechster, werte) => ({
+    startTimestampGMT: startGmt,
+    endTimestampGMT: endGmt,
+    startTimestampLocal: `${date}T00:00:00.0`,
+    endTimestampLocal: `${naechster}T00:00:00.0`,
+    date,
+    bodyBatteryValuesArray: werte,
+  });
+  // Sommerzeit ab So 28.03.2027: 34 um 07:00 MESZ, Nickerchen auf 47 um 12:50 MESZ.
+  const fruehling = bericht("2027-03-28", "2027-03-27T23:00:00.0", "2027-03-28T22:00:00.0", "2027-03-29", [
+    [Date.parse("2027-03-28T05:00:00Z"), 34],
+    [Date.parse("2027-03-28T10:50:00Z"), 47],
+  ]);
+  assert.deepEqual([...bodyBatteryTageswerte([fruehling]).entries()], [["2027-03-28", 34]]);
+  // Winterzeit ab So 25.10.2026: ausgeschlafen bis 11:30 MEZ mit 70, um 10:59 MEZ 64.
+  const herbst = bericht("2026-10-25", "2026-10-24T22:00:00.0", "2026-10-25T23:00:00.0", "2026-10-26", [
+    [Date.parse("2026-10-25T09:59:00Z"), 64],
+    [Date.parse("2026-10-25T10:30:00Z"), 70],
+  ]);
+  assert.deepEqual([...bodyBatteryTageswerte([herbst]).entries()], [["2026-10-25", 70]]);
 });
 
 test("ein Tag ohne Messwert fehlt, statt eine Null zu bekommen; unlesbares faellt weg", () => {

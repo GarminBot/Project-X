@@ -234,8 +234,14 @@ export type Sperre = {
 const BEIN_ORT =
   /(fu(?:ss|ß)(?!ball(?!en))|ferse|zehe|(?<![a-zäöüß])zeh(?![a-zäöüß])|gro(?:ss|ß)zeh|sprunggelenk|(?<!finger|hand)kn(?:ö|oe)chel|achilles|wade|unterschenkel|schienbein|knie|patella|menisk|kreuzband|innenband|au(?:ss|ß)enband|oberschenkel|quadri[cz]eps|hamstring|ischiocrur|adduktor|psoas|leiste|h(?:ü|ue)ft|ges(?:ä|ae)(?:ss|ß)|gluteus|(?<![a-zäöüß])po(?![a-zäöüß])|piriformis|sitzbein|schambein|it-?band|tractus|tibialis|soleus|perone|plantar|(?<![a-zäöüß])bein)/i;
 
+/**
+ * Eine Stelle am Arm (Ellbogen, Daumen, Hand, Schulter) ist keine am Bein, auch wenn ein
+ * Wort wie «Innenband» oder «Aussenband» passt (Skidaumen, Tennisellbogen; Pruefer, 16.11.2026).
+ */
+const ARM_ORT = /(ell(?:en)?bogen|daumen|finger|(?<![a-zäöüß])hand|schulter|(?<![a-zäöüß])(?:ober|unter)?arm(?![a-zäöüß]))/i;
+
 export function istBeinOrt(ort: string): boolean {
-  return BEIN_ORT.test(ort);
+  return BEIN_ORT.test(ort) && !ARM_ORT.test(ort);
 }
 
 /** Der zuletzt genannte Stand des Alltags: true heisst, Gehen oder Treppen schmerzen noch. */
@@ -331,6 +337,15 @@ const HAUPTSPORT_FAMILIE: Record<string, SportFamilie | null> = {
   fitness: null,
   mx: null,
 };
+
+/**
+ * Die Sportart-Familie der Hauptsportart eines Profils, oder null, wo sie mehrere
+ * Ausdauersportarten traegt (Triathlon, Fitness, MX). Die eine Stelle fuer alle Leser,
+ * auch den Wochenvertrag: eine zweite Tabelle liefe auseinander.
+ */
+export function familieDerHauptsportart(hauptsport: string | null | undefined): SportFamilie | null {
+  return hauptsport ? (HAUPTSPORT_FAMILIE[hauptsport] ?? null) : null;
+}
 
 const LAUF_IM_TEXT = /(\d\s?(?:min)?\/\s?km\b|\bmin\/km\b|schrittfrequenz|schritte\s?\/\s?min|\beinlaufen\b|\bauslaufen\b|\beintraben\b|\bsteigerungsl(?:ä|ae)uf|\blaufband\b|\bstrides?\b|\b(?:halb)?marathon\b)/i;
 const RAD_IM_TEXT = /(trittfrequenz|\bu\/min\b|\brpm\b|wiegetritt|\bftp\b|\bergometer\b|\bpeloton\b|\bzwift\b|\brolle\b|\bspinning\b)/i;
@@ -456,7 +471,7 @@ export function familienDerZeile(z: SperrZeile, hauptsport?: string | null): { f
   ausDetail.delete("kraft");
   if (ausZeichen.size === 0 && ausDetail.size === 1) return { familien: ausDetail, sicher: false };
 
-  const haupt = hauptsport ? (HAUPTSPORT_FAMILIE[hauptsport] ?? null) : null;
+  const haupt = familieDerHauptsportart(hauptsport);
   if (haupt && istAusdauerTyp(z.sessionTyp)) return { familien: new Set(nurKraft ? [haupt, "kraft" as const] : [haupt]), sicher: false };
   return { familien: nurKraft ? new Set<SportFamilie>(["kraft"]) : new Set(), sicher: false };
 }
@@ -652,6 +667,9 @@ function ausweichBeispiele(sperre: Sperre): string {
 
 /** "auch auf dem Rad keine harte Einheit" — wo die harte Einheit gewesen waere. */
 const IN_DER_SPORTART: Partial<Record<SportFamilie, string>> = {
+  // Ein harter Lauf erreicht den Bein-Zweig, wenn Laufen selbst nicht pausiert (z.B. Langlauf ist es):
+  // ohne das Wort las der zweite Lauf den Ersatz ueber die Hauptsportart (Pruefer, 16.11.2026).
+  lauf: "beim Laufen",
   rad: "auf dem Rad",
   schwimmen: "beim Schwimmen",
   ski: "im Langlauf",
@@ -910,7 +928,11 @@ export function sperrVerstoss(z: SperrZeile, sperre: Sperre, opts: SperrOptionen
     if (!istHart(z) && zuLangFuerLocker(z, g)) {
       return `«${z.title}» am ${z.date}: ${sport} ist wegen «${g.ort}» nur locker erlaubt, in der ersten Woche (bis ${shift(g.stufeSeit, LOCKER_MINDESTENS_TAGE - 1)}) höchstens ${LOCKER_ERSTE_WOCHE_MAX_MIN} Minuten je Einheit (Beschwerde ${g.id}).`;
     }
-    return `«${z.title}» am ${z.date}: ${sport} ist wegen «${g.ort}» nur locker erlaubt (Beschwerde ${g.id}) — keine harten Einheiten, Antritte, Steigerungen oder Tests vor dem ${shift(g.stufeSeit, LOCKER_MINDESTENS_TAGE)}.`;
+    const ab = shift(g.stufeSeit, LOCKER_MINDESTENS_TAGE);
+    if (istTestZeile(z)) {
+      return `«${z.title}» am ${z.date}: ${sport} ist wegen «${g.ort}» nur locker erlaubt (Beschwerde ${g.id}) — ein Test frühestens eine Woche nach dem Abschluss, also nicht vor dem ${shift(ab, TEST_NACH_ABSCHLUSS_TAGE)}.`;
+    }
+    return `«${z.title}» am ${z.date}: ${sport} ist wegen «${g.ort}» nur locker erlaubt (Beschwerde ${g.id}) — keine harten Einheiten, Antritte oder Steigerungen vor dem ${ab}, Tests eine Woche nach dem Abschluss.`;
   }
   if (istTestZeile(z)) {
     const t = testSperreFuer(z, sperre, opts);
@@ -1512,7 +1534,9 @@ export function beschwerdenAuftrag(roh: unknown, heute: string): string {
     } else {
       const ab = shift(b.stufeSeit, LOCKER_MINDESTENS_TAGE);
       z.push(
-        `- «${b.ort}»: ${sport} NUR LOCKER (seit ${b.stufeSeit}). In diesen Sportarten nur Grundlage — keine Schwelle, kein HIT, keine Antritte, keine Steigerungen, kein Fahrtspiel, kein Test vor dem ${ab}. ` +
+        // Ein Test erst eine Woche nach dem Abschluss, und der kommt fruehestens am Tag `ab`
+        // (Pruefer, 16.11.2026: hier stand fuer Tests der Tag `ab` selbst).
+        `- «${b.ort}»: ${sport} NUR LOCKER (seit ${b.stufeSeit}). In diesen Sportarten nur Grundlage — keine Schwelle, kein HIT, keine Antritte, keine Steigerungen, kein Fahrtspiel, kein Test (frühestens eine Woche nach dem Abschluss, also nicht vor dem ${shift(ab, TEST_NACH_ABSCHLUSS_TAGE)}). ` +
           `Wiedereinstieg: der Wochenumfang in der Sportart beginnt bei 50–70 % von vor der Pause und steigt um höchstens 10 % je Woche; die erste Einheit ist kurz, und bis zum ${shift(ab, -1)} ist keine Einheit dieser Sportart länger als ${LOCKER_ERSTE_WOCHE_MAX_MIN} Minuten. ` +
           "Die Qualität der Woche liegt so lange in einer Sportart, die die Stelle nicht belastet, oder entfällt.",
       );
@@ -1542,12 +1566,47 @@ export function testSperreDerHauptsportart(roh: unknown, heute: string, hauptspo
   if (sperre.alle) return `wegen «${sperre.alle.ort}» kein Test, bis es ärztlich abgeklärt oder eindeutig abgeklungen ist`;
   // Ein Test ist eine harte Einheit: schmerzt an den Beinen schon das Gehen, in keiner Sportart.
   if (sperre.beine) return `wegen «${sperre.beine.ort}» schmerzt noch das Gehen, und bis es nicht mehr schmerzt, gibt es keine harte Einheit und keinen Test`;
-  const familie = hauptsport ? (HAUPTSPORT_FAMILIE[hauptsport] ?? null) : null;
+  const familie = familieDerHauptsportart(hauptsport);
   if (!familie) return null;
   const g = sperre.familien.get(familie);
   if (g) return `${SPORT_NAME[familie]} ${g.stufe === "pause" ? "pausiert" : "ist nur locker erlaubt"} wegen «${g.ort}»`;
   const t = sperre.testAb.get(familie);
   return t ? `nach «${t.ort}» kommt ein Test im ${SPORT_NAME[familie]} erst ab ${tagKurz(t.ab)}` : null;
+}
+
+/**
+ * Der Stand der Beschwerden an einem VERGANGENEN Tag, so weit er sich aus der heutigen
+ * Liste lesen laesst: was erst danach gemeldet wurde, faellt weg; was erst danach
+ * geschlossen wurde, ist an jenem Tag offen, mit der Stufe seiner letzten Meldung bis
+ * dahin; der Verlauf endet an jenem Tag (daran haengt die Bein-Sperre). Nicht lesbar ist
+ * eine spaeter freigegebene Sportart (sportartenFrei): sie gilt rueckwirkend als frei.
+ */
+function standAm(liste: readonly Beschwerde[], tag: string): Beschwerde[] {
+  const out: Beschwerde[] = [];
+  for (const b of liste) {
+    if ((b.verlauf[0]?.am ?? b.seit) > tag) continue;
+    const verlauf = b.verlauf.filter((m) => m.am <= tag);
+    const letzte = [...verlauf].reverse().find((m) => m.stufe !== "frei");
+    const nochOffen = b.ende != null && b.ende > tag;
+    out.push({
+      ...b,
+      verlauf,
+      ...(letzte ? { stufe: letzte.stufe as BeschwerdeStufe } : {}),
+      ...(nochOffen ? { ende: undefined, endeGrund: undefined, testAb: undefined } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * testSperreDerHauptsportart fuer einen vergangenen Tag, aus dem Stand dieses Tages
+ * (standAm). Fuer die Ankuendigung der Testwoche: faellt die Sperre heute weg, war
+ * gestern gesperrt. Mit der heutigen Liste und dem Datum von gestern sah das nur der
+ * Ablauf von testAb; ein geschlossenes Warnzeichen oder wieder schmerzfreies Gehen nicht
+ * (Pruefer, 16.11.2026).
+ */
+export function testSperreAmTag(roh: unknown, tag: string, hauptsport: string | null | undefined): string | null {
+  return testSperreDerHauptsportart(standAm(normalisiereBeschwerden(roh), tag), tag, hauptsport);
 }
 
 /** Die Verstoesse eines Planvorschlags gegen die Sperre — fuer den einen zweiten Versuch des Neuaufbaus. */

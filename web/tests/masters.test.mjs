@@ -271,7 +271,8 @@ test("Phasen-Zeile: die reduzierte Blockwoche sagt nicht 'bis 5', wenn die Maste
 test("Verdrahtung: Kontext, /plan, der Neuaufbau und der Planer kennen R-83", () => {
   const lies = (p) => readFileSync(new URL(p, import.meta.url), "utf8");
   const coach = lies("../lib/coach.ts");
-  assert.match(coach, /\{ lage: kraftLage, alter: alterJahre \},\n\s*mastersBlock,\n\)\}/, "Framework-Block ohne Masters-Rahmen");
+  // Nach dem Masters-Rahmen darf ein weiteres Argument folgen (seit 16.11.2026 die Testsperre einer Beschwerde).
+  assert.match(coach, /\{ lage: kraftLage, alter: alterJahre \},\n\s*mastersBlock,\n/, "Framework-Block ohne Masters-Rahmen");
   assert.match(coach, /vo2maxStand\(vergangen, today\)/, "der Stand kommt nicht aus den vergangenen Planzeilen");
   // Check 10 steht EINMAL im gemeinsamen Pruef-Kontext (lib/planPruefKontext.ts); alle drei Aufrufer lesen ihn.
   assert.match(lies("../lib/planPruefKontext.ts"), /masters: mastersPruefKontext\(\{[\s\S]{0,300}vergangen,/, "Check 10 im gemeinsamen Pruef-Kontext fehlt");

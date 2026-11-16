@@ -12,7 +12,7 @@ const { testHeuteAnkuendigen } = await import("../lib/zustandstexte.ts");
 const { testLage, zyklusLage } = await import("../lib/zyklus.ts");
 const { shiftIsoDate } = await import("../lib/time.ts");
 const { buildFrameworkContext } = await import("../lib/framework.ts");
-const { testSperreDerHauptsportart, wendeMeldungAn } = await import("../lib/beschwerden.ts");
+const { testSperreDerHauptsportart, testSperreAmTag, wendeMeldungAn } = await import("../lib/beschwerden.ts");
 
 const melde = (liste, e, heute) => {
   const r = wendeMeldungAn(liste, e, heute, new Date(`${heute}T08:00:00Z`), () => 0.5);
@@ -75,6 +75,28 @@ test("nur eine Sperre des Tests der Hauptsportart zaehlt", () => {
   assert.equal(testSperreDerHauptsportart(zu, "2026-11-17", "laufsport"), null);
 });
 
+test("gestern gesperrt liest den Stand von gestern: geschlossenes Warnzeichen, wieder schmerzfreies Gehen", () => {
+  // Pruefer 16.11.2026: mit der heutigen Liste und dem Datum von gestern sah die
+  // Wiederankuendigung nur den Ablauf von testAb.
+  const MI = "2026-11-18";
+  const DI = "2026-11-17";
+  // Warnzeichen seit Sa, am Mi mit Grund geschlossen: Di gesperrt, Mi frei.
+  const w = melde(null, { action: "report", art: "warnzeichen", ort: "Schwindel" }, "2026-11-14");
+  const wZu = melde(w, { action: "close", grund: "Hausarzt hat es am Dienstag abgeklärt, alles in Ordnung" }, MI);
+  assert.equal(testSperreDerHauptsportart(wZu, MI, "laufsport"), null);
+  assert.match(testSperreAmTag(wZu, DI, "laufsport") ?? "", /Schwindel/, "am Dienstag war der Test gesperrt");
+  assert.equal(testHeuteAnkuendigen({ faellig: true }, { faellig: true }, false, testSperreAmTag(wZu, DI, "laufsport") != null), true);
+  // Radsportler, Wade, Laufen pausiert, Gehen schmerzt; am Mi Gehen schmerzfrei.
+  const wade = melde(null, { action: "report", ort: "linke Wade", sportarten: ["lauf"], alltagSchmerzfrei: false }, "2026-11-14");
+  const geht = melde(wade, { action: "update", alltagSchmerzfrei: true }, MI);
+  assert.equal(testSperreDerHauptsportart(geht, MI, "radsport"), null);
+  assert.match(testSperreAmTag(geht, DI, "radsport") ?? "", /schmerzt noch das Gehen/);
+  // Was erst heute gemeldet wird, gab es gestern nicht.
+  const neu = melde(null, { action: "report", ort: "rechtes Knie", sportarten: ["lauf"], alltagSchmerzfrei: false }, MI);
+  assert.equal(testSperreAmTag(neu, DI, "laufsport"), null);
+  assert.ok(testSperreDerHauptsportart(neu, MI, "laufsport"));
+});
+
 test("der Framework-Block verlangt keinen Pflicht-Test, solange eine Beschwerde ihn sperrt", () => {
   // Pruefer 16.11.2026: «TEST FAELLIG … PFLICHT» stand die ganze Testwoche neben «PAUSE für Laufen».
   const seit = new Date("2026-06-01T00:00:00Z");
@@ -91,7 +113,7 @@ test("verdrahtet: der Kontext rechnet gestern und die Sperre der Hauptsportart m
   const coach = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
   assert.match(coach, /const testGestern = testLage\(testTakt\.level, profile\.memberSince, gestern,/);
   assert.match(coach, /const testGesperrt = testSperreDerHauptsportart\(profile\.beschwerden, today, profile\.sport\) != null;/);
-  assert.match(coach, /const testGesperrtGestern = testSperreDerHauptsportart\(profile\.beschwerden, gestern, profile\.sport\) != null;/);
+  assert.match(coach, /const testGesperrtGestern = testSperreAmTag\(profile\.beschwerden, gestern, profile\.sport\) != null;/);
   assert.match(coach, /testFaellig: !serieAktiv && testHeuteAnkuendigen\(test, testGestern, testGesperrt, testGesperrtGestern\)/);
   // Der Framework-Block bekommt dieselbe Sperre als letztes Argument.
   assert.match(coach, /mastersBlock,\s*\/\/[^\n]*\n\s*testSperreDerHauptsportart\(profile\.beschwerden, today, profile\.sport\),\s*\)\}/);

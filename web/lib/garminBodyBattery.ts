@@ -20,6 +20,8 @@ export type BodyBatteryPunkt = {
   date?: unknown;
   startTimestampLocal?: unknown;
   startTimestampGMT?: unknown;
+  endTimestampLocal?: unknown;
+  endTimestampGMT?: unknown;
   bodyBatteryValuesArray?: unknown;
 };
 
@@ -37,15 +39,21 @@ function datumDes(p: BodyBatteryPunkt): string | null {
 }
 
 /**
- * Wie weit die Ortszeit dieses Berichts der Weltzeit voraus ist, in Millisekunden: Beginn in
- * Ortszeit minus Beginn in GMT ("2026-11-09T00:00:00.0" gegen "2026-11-08T23:00:00.0" = 1 h).
- * Garmin rechnet den Tag in der Zone der Uhr, auch auf Reisen. null, wenn eins fehlt.
+ * Wie weit die Ortszeit dieses Berichts der Weltzeit voraus ist, in Millisekunden: Ortszeit
+ * minus GMT eines Zeitpunkts des Berichts. Gemessen am ENDE des Tages (der naechsten
+ * Mitternacht), sonst am Beginn: die Zeitumstellung liegt in der Nacht, der Versatz am Ende
+ * gilt also fuer den ganzen Morgen. Mit dem Versatz vom Beginn verschob sich an den zwei
+ * Umstellungstagen die 12-Uhr-Grenze um eine Stunde (Pruefer, 16.11.2026). Garmin rechnet den
+ * Tag in der Zone der Uhr, auch auf Reisen. null, wenn kein Paar lesbar ist.
  */
 function ortsVersatzMs(p: BodyBatteryPunkt): number | null {
-  if (typeof p.startTimestampLocal !== "string" || typeof p.startTimestampGMT !== "string") return null;
-  const lokal = Date.parse(`${p.startTimestampLocal.slice(0, 19)}Z`);
-  const gmt = Date.parse(`${p.startTimestampGMT.slice(0, 19)}Z`);
-  return Number.isFinite(lokal) && Number.isFinite(gmt) ? lokal - gmt : null;
+  const versatz = (lokal: unknown, gmt: unknown): number | null => {
+    if (typeof lokal !== "string" || typeof gmt !== "string") return null;
+    const l = Date.parse(`${lokal.slice(0, 19)}Z`);
+    const g = Date.parse(`${gmt.slice(0, 19)}Z`);
+    return Number.isFinite(l) && Number.isFinite(g) ? l - g : null;
+  };
+  return versatz(p.endTimestampLocal, p.endTimestampGMT) ?? versatz(p.startTimestampLocal, p.startTimestampGMT);
 }
 
 const istWert = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100;
