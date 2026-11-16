@@ -72,7 +72,8 @@ test("ein Tag ohne Messwert fehlt, statt eine Null zu bekommen; unlesbares faell
 
 test("verdrahtet: der Sync nimmt die Tageswerte, das Live-Werkzeug findet den Tag auch ueber `date`", () => {
   const sync = readFileSync(new URL("../lib/garminConnect.ts", import.meta.url), "utf8");
-  assert.match(sync, /bodyBatteryTageswerte\(bodyBattery\)/);
+  assert.match(sync, /const tageswerte = bodyBatteryTageswerte\(bodyBattery\);/);
+  assert.match(sync, /for \(const \[date, wert\] of tageswerte\) entry\(date\)\.bodyBattery = wert;/, "die Tageswerte landen im Tag");
   assert.doesNotMatch(sync, /const date = toIsoDate\(point\.calendarDate\);/, "die alte Lesart kannte nur calendarDate");
   const live = readFileSync(new URL("../lib/liveGarminTool.ts", import.meta.url), "utf8");
   assert.match(live, /\(p\.calendarDate \?\? \(p as \{ date\?: unknown \}\)\.date\) === dateIso/);
