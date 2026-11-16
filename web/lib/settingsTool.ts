@@ -16,6 +16,7 @@ import { LEVELS, SPORTS, type Level, type Sport } from "./framework";
 import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setCalendarAccess, setGarminAutoPush, updateAthleteProfile, updateUserName, vergleichswert } from "./repo";
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
 import { WOCHENTAGE, type FundamentEintrag, type SkelettAusschluss, type SkelettEintrag, type SkelettWochenregel, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
+import { anweisungsRueckmeldung } from "./anweisungAenderung";
 import { mergeSkelett, mitAusfall, normalisiereSkelett, offeneSportBezuege, skelettEintragAus, wochenregelSportName, wochenregelText } from "./skeleton";
 import { WOCHENREGEL_MAX } from "./wochenvertrag";
 import { listeAusEingabe } from "./werkzeugListe";
@@ -277,7 +278,7 @@ export const SETTINGS_TOOL: Anthropic.Tool = {
       methodologyPreference: {
         type: "string",
         description:
-          "Dauerhafte Anweisungen an dich (Methodik, Stil, feste Wuensche). ERSETZT den bisherigen Text vollstaendig — Vorhandenes mit uebernehmen.",
+          "Dauerhafte Anweisungen an dich (Methodik, Stil, feste Wuensche). ERSETZT den bisherigen Text vollstaendig — Vorhandenes mit uebernehmen. Schwaech nie still ab, was er gesagt hat (aus 'eine Einheit pro Woche' wird nicht '0-1x optional'); eine Zahl pro Woche gehoert zusaetzlich in wochenregeln.",
       },
       coachStyle: {
         type: "string",
@@ -897,10 +898,22 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     changed.push("Vorlieben aktualisiert");
     needsReplan = true;
   }
+  // Die Anweisungen werden ERSETZT. Damit der Coach nicht still eine Abmachung abschwaecht
+  // (Fynn, 07.11.2026: aus "eine Einheit pro Woche" wurde "0-1x optional"), nennt die
+  // Rueckmeldung Vorher und Nachher (lib/anweisungAenderung.ts).
+  let anweisungsHinweis = "";
   if (input.methodologyPreference != null) {
+    const vorher = await getAthleteProfile(userId)
+      .then((p) => p.methodologyPreference ?? "")
+      .catch(() => null);
     patch.methodologyPreference = input.methodologyPreference;
     changed.push("Anweisungen an den Coach aktualisiert");
     needsReplan = true;
+    if (vorher !== null) {
+      anweisungsHinweis = anweisungsRueckmeldung(vorher, input.methodologyPreference, {
+        wochenregelGesetzt: listeAusEingabe(input.wochenregeln).length > 0,
+      });
+    }
   }
   if (input.morningBriefingEnabled != null) {
     patch.morningBriefingEnabled = input.morningBriefingEnabled;
@@ -1345,7 +1358,8 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
     `Einstellungen aktualisiert: ${changed.join(", ")}.${needsReplan ? " Der Plan wird passend dazu im Hintergrund neu erstellt — schau in ca. einer Minute unter Trainingsplan vorbei." : ""}` +
     (ablehnungText ? ` ${ablehnungText}` : "") +
     (skelettWarnung ? ` ${skelettWarnung}` : "") +
-    (sportwechselText ? ` ${sportwechselText}` : "")
+    (sportwechselText ? ` ${sportwechselText}` : "") +
+    (anweisungsHinweis ? ` ${anweisungsHinweis}` : "")
   );
 }
 
