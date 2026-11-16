@@ -245,6 +245,8 @@ test("Verdrahtet: Planlauf, Neuaufbau, Plan-Pruefung und Edit-Werkzeug rufen die
   assert.ok(plan.includes("...(wochenKontext ? kraftVerstoesseImVorschlag(r.workouts, gepinnt, profile.trainingSkeleton, planLevel, norm, wochenKontext.kontext) : []),"), "der Verstoss zaehlt fuer den zweiten Versuch");
   assert.ok(plan.includes("if (kraftK) wochenAuftrag += kraftAbstandAuftrag(kraftK);"), "der Auftrag nennt die Regel");
   assert.ok(plan.includes("if (netz.kraft.length > 0) console.warn("), "was der Code erzwingt, steht im Protokoll");
+  // Am Sonntagabend plant die Wochenplanung ab Montag: die Zeilen bis vor das Fenster zaehlen.
+  assert.ok(plan.includes("vergangen: oldWorkouts.filter((w) => w.date < fenster.von),"), "der Zweitversuch sieht die Zeilen des Sonntags");
   const netz = lies("../lib/wochenvertragNetz.ts");
   const nachAbstand = netz.indexOf("const entschaerft = abstandK");
   const kraftSchritt = netz.indexOf("const kraftEntschaerft = kraftK");

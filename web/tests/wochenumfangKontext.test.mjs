@@ -166,6 +166,43 @@ test("Verdrahtet: Zweitversuch, Auftrag, Protokoll, Edit-Werkzeug — und /plan 
   assert.ok(planTs.includes("if (netz.umfang.length > 0) console.warn("));
   assert.ok(lies("../lib/planEditTool.ts").includes('const umfang = planGeaendert ? await umfangVerletzt(userId, operations) : "";'));
   assert.ok(lies("../lib/planSanity.ts").includes("befunde.push(...pruefeUmfang(plan, ctx));"));
+  // Das Label meint nur die erste ganze Woche eines Fensters, das am Montag beginnt.
+  assert.ok(planTs.includes("nenntEntlastung(phase) && wochenMontag(norm.von) === norm.von ? norm.von : null"));
   assert.ok(lies("../lib/planPruefKontext.ts").includes("    umfang,\n"));
   assert.match(lies("../app/plan/page.tsx"), /getPastPlannedWorkouts\(user\.sub, shiftIsoDate\(today, -PLAN_RUECKBLICK_TAGE\)/, "dieselben Zeilen wie Neuaufbau und Netz");
+});
+
+test("Die Uhrzeit vergangener Zeilen zaehlt: Kraft gestern um 07:00 liegt 35 h vor der Schwelle heute Abend (Pruefer-Befund 16.11.2026)", () => {
+  const gestern = shiftIsoDate(HEUTE, -1);
+  const kraft = { date: gestern, title: "Maximalkraft Beine", detail: "Kniebeuge 4x4 @ 85 %.", sessionTyp: "kraft", durationMin: 50, slot: "am", startTime: "07:00" };
+  const schwelle = { date: HEUTE, title: "Schwellenlauf", detail: "3x10 Min an der Schwelle.", sessionTyp: "schwelle", durationMin: 60, arbeitMin: 30, slot: "pm", startTime: "18:30" };
+  const rest = plan((d) => (d > HEUTE ? 40 : 0)).filter((z) => z.date > HEUTE);
+  const kraftBefunde = (ctx) => pruefePlan([schwelle, ...rest], LEER, ctx).filter((b) => b.kraftAbstand);
+  assert.deepEqual(kraftBefunde(baue({ vergangen: [kraft] }).kontext), []);
+  // Am Abend davor: weniger als 24 Stunden.
+  assert.equal(kraftBefunde(baue({ vergangen: [{ ...kraft, slot: "pm", startTime: "20:00" }] }).kontext).length, 1);
+});
+
+test("Im Schnitt: keine Entlastungswoche des Zyklus; das Wochenziel deckelt; der Wiedereinstieg steht im Kontext", async () => {
+  const { zyklusLage } = await import("../lib/zyklus.ts");
+  // Ein Konto, bei dem die dritte der vier Wochen die Entlastungswoche des Zyklus war.
+  let member = null;
+  // Die Testwoche kommt nicht alle vier Wochen: gesucht wird ueber 120 Anmeldetage.
+  for (let t = 0; t < 120 && !member; t++) {
+    const kandidat = new Date(Date.parse("2025-11-03T00:00:00Z") + t * 86_400_000);
+    const lagen = VORWOCHEN.map((m) => zyklusLage(kandidat, m, "amateur").testwoche);
+    if (lagen.join() === "false,false,true,false") member = kandidat;
+  }
+  assert.ok(member, "ein Beginn mit der Entlastungswoche an dritter Stelle");
+  const aktivitaeten = [...einheit(VORWOCHEN[0], 400), ...einheit(VORWOCHEN[1], 400), ...einheit(VORWOCHEN[2], 260), ...einheit(VORWOCHEN[3], 400)];
+  const k = baue({ profile: { memberSince: member }, aktivitaeten });
+  assert.deepEqual(k.kontext.umfang.schnitt.wochen.map((w) => w.zaehlt), [true, true, false, true]);
+  assert.equal(k.kontext.umfang.schnitt.minuten, 400);
+  assert.equal(k.kontext.umfang.wochenzielMin, 480, "8 h aus dem Profil");
+  assert.equal(baue({ profile: { weeklyGoalHours: null } }).kontext.umfang.wochenzielMin, null);
+  // Drei Wochen Pause nach vier Wochen zu 300 Min, seit Montag wieder dabei.
+  const wieder = baue({
+    aktivitaeten: [...["2026-09-28", "2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"].flatMap((m) => einheit(m, 300)), ...einheit("2026-11-16", 30)],
+  });
+  assert.deepEqual(wieder.kontext.umfang.wiedereinstieg, { abMontag: "2026-11-16", vorher: 300 });
 });

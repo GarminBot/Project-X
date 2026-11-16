@@ -327,3 +327,38 @@ test("Ist die Krafteinheit schon vorbei, nennt der Satz nur noch die harte Einhe
   const zukunft = kraftVerstoesse([schwer(MO, { slot: "pm", pinned: true }), hit(DI, { slot: "am" })], k());
   assert.match(zukunft[0].athletenText, /wenn er eine der beiden verschieben soll/);
 });
+
+test("Ein Wettkampftag zaehlt ueber die Renntage, auch wenn die Zeile des Tages ihren eigenen Grund traegt (Pruefer-Befund 16.11.2026)", () => {
+  // Die Normalisierung setzt an einen leeren Wettkampftag eine fix-Zeile mit dem Namen des
+  // Matchs. Ihr Titel ist Fussball (oder ein Fahrtag), und harteTage legte den Grund danach fest:
+  // schwere Kraft am Vorabend blieb unbemerkt.
+  const kraftFr = schwer(FR, { slot: "pm" });
+  for (const titel of ["Meisterschaftsmatch FC Künten", "MX-Rennen Frauenfeld"]) {
+    const v = kraftVerstoesse([kraftFr, z(SA, "fix", titel)], k({ renntage: new Set([SA]) }));
+    assert.equal(v.filter((x) => x.art === "vorReiz").length, 1, titel);
+  }
+  // Ohne Renntag ist ein Match-Titel allein kein Wettkampf fuer diese Regel.
+  assert.equal(kraftVerstoesse([kraftFr, z(SA, "fix", "Meisterschaftsmatch FC Künten")], k()).length, 0);
+});
+
+test("Der Standardplan legt am Tag vor einer harten Einheit nur leichte Kraft (Pruefer-Befund 16.11.2026)", async () => {
+  const { generateWeekPlan } = await import("../lib/planner.ts");
+  let leichtGesetzt = 0;
+  for (const level of ["amateur", "elite"]) {
+    for (const woche of [1, 2, 3, 4]) {
+      const tage = generateWeekPlan("laufsport", level, woche, MO, null, false);
+      const hartAm = new Set(tage.filter((t) => t.sessionTyp === "hit" || t.sessionTyp === "schwelle").map((t) => t.date));
+      for (const t of tage) {
+        if (t.sessionTyp !== "kraft") continue;
+        const morgen = new Date(Date.parse(`${t.date}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+        if (!hartAm.has(morgen)) continue;
+        assert.equal(istSchwereBeinkraft(t), false, `${level} Woche ${woche} ${t.date}: ${t.title}`);
+        assert.equal(t.title, "Krafttraining (leicht)");
+        leichtGesetzt++;
+      }
+      // Die uebrige Kraft bleibt Maximalkraft.
+      assert.ok(tage.filter((t) => t.sessionTyp === "kraft").every((t) => t.title === "Krafttraining (leicht)" || istSchwereBeinkraft(t)));
+    }
+  }
+  assert.ok(leichtGesetzt > 0, "das Muster legt die Kraft vor eine harte Einheit — sonst prueft der Test nichts");
+});

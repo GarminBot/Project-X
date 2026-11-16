@@ -99,4 +99,12 @@ test("Verdrahtet: jeder Aufrufer im Betrieb gibt mit, ob die Load Ratio traegt",
     }
   }
   assert.ok(aufrufe >= 4, `mindestens Kontext, Hintergrundlauf, Dashboard-Urteil und Rueckrechnung (${aufrufe})`);
+  // Dashboard-Kachel, Morgengruss, Rueckmeldung nach dem Training und Zweitmeinung sagen dasselbe
+  // wie Chat und /analytics (Pruefer-Befund 16.11.2026).
+  const lies = (rel) => readFileSync(join(W, rel), "utf8");
+  assert.ok(lies("app/page.tsx").includes("acwrTragfaehigAus(dailyLoadByDate, fitnessHeute, todayIso)"));
+  assert.ok(lies("lib/engines/state.ts").includes("acwrTragfaehig: acwrOk,"));
+  for (const datei of ["lib/briefing.ts", "lib/engines/decision.ts", "lib/zweitmeinung.ts"]) {
+    assert.match(lies(datei), /acwrTragfaehig === false \? ` \(\$\{ACWR_NICHT_TRAGFAEHIG\}\)`/, datei);
+  }
 });
