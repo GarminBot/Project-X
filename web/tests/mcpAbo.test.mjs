@@ -12,7 +12,7 @@ for (const n of ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_PRICE_MON
 
 const { verarbeiteStripeEvent } = await import("../lib/stripeWebhook.ts");
 const { istMcpSubscription } = await import("../lib/abo.ts");
-const { mcpZugangLage, mcpErlaubt, mcpSperrtext, coachSchliesstEin, MCP_PROBE_TAGE, MCP_PREISE } = await import("../lib/mcp/zugang.ts");
+const { mcpZugangLage, mcpErlaubt, mcpSperrtext, coachSchliesstEin, doppeltBezahlt, MCP_PROBE_TAGE, MCP_PREISE } = await import("../lib/mcp/zugang.ts");
 const { holeNeuesteSubscription, setzeStripeClientFuerTest } = await import("../lib/stripe.ts");
 
 const PREISE = { monat: "price_m", jahr: "price_j" };
@@ -165,6 +165,40 @@ test("MCP-Abo: aktiv bis zum Periodenende plus Kulanz, dann vorbei", () => {
   assert.equal(mcpZugangLage({ coach: null, konto: konto(new Date(JETZT.getTime() + 86_400_000)), schalter: true, jetzt: JETZT }).status, "abo");
   assert.equal(mcpZugangLage({ coach: null, konto: konto(tage(10)), schalter: true, jetzt: JETZT }).status, "abgelaufen");
   assert.equal(mcpZugangLage({ coach: null, konto: konto(new Date(JETZT.getTime() + 86_400_000), "canceled"), schalter: true, jetzt: JETZT }).status, "abgelaufen");
+});
+
+test("doppelt bezahlt: nur neben einem dauerhaften Coach — nie in der Probezeit, nie bei gekuendigtem Abo", () => {
+  const mcp = (kuendigt = false, status = "active") => ({
+    probeAb: tage(30),
+    aboStatus: status,
+    aboBis: new Date(JETZT.getTime() + 20 * 86_400_000),
+    aboPlan: "monat",
+    aboKuendigt: kuendigt,
+  });
+  const coachAbo = (kuendigt = false) => ({ status: "abo", abo: { kuendigt } });
+  assert.equal(doppeltBezahlt(coachAbo(), mcp(), JETZT), true);
+  assert.equal(doppeltBezahlt({ status: "freigeschaltet", bis: null }, mcp(), JETZT), true, "dauerhaft freigeschaltet");
+  assert.equal(doppeltBezahlt(coachAbo(), mcp(true), JETZT), false, "das kleine Abo ist schon gekuendigt");
+  assert.equal(doppeltBezahlt(coachAbo(true), mcp(), JETZT), false, "der Coach endet — danach braucht er das kleine Abo wieder");
+  assert.equal(doppeltBezahlt({ status: "laeuft" }, mcp(), JETZT), false, "nach der Coach-Probezeit braucht er es vielleicht");
+  assert.equal(doppeltBezahlt({ status: "freigeschaltet", bis: "2026-12-31" }, mcp(), JETZT), false, "Freischaltung auf Zeit");
+  assert.equal(doppeltBezahlt({ status: "pausiert" }, mcp(), JETZT), false, "in der Pause ist es nicht inbegriffen");
+  assert.equal(doppeltBezahlt(coachAbo(), null, JETZT), false);
+  assert.equal(doppeltBezahlt(coachAbo(), mcp(false, "canceled"), JETZT), false);
+  const lage = mcpZugangLage({ coach: coachAbo(), konto: mcp(), schalter: true, jetzt: JETZT });
+  assert.equal(lage.status, "coach");
+  assert.equal(lage.doppelt, true);
+  assert.equal(mcpZugangLage({ coach: { status: "laeuft" }, konto: mcp(), schalter: true, jetzt: JETZT }).doppelt, false);
+});
+
+test("/abo und /ki zeigen den Hinweis aus derselben Regel", async () => {
+  const { readFileSync } = await import("node:fs");
+  const abo = readFileSync(new URL("../app/abo/page.tsx", import.meta.url), "utf8");
+  assert.match(abo, /doppeltBezahlt\(lage, await leseMcpKonto\(user\.sub\)\)/);
+  assert.match(abo, /\{doppelt && \(/);
+  const ki = readFileSync(new URL("../app/ki/page.tsx", import.meta.url), "utf8");
+  assert.match(ki, /lage\.status === "coach" && lage\.doppelt/);
+  assert.doesNotMatch(ki, /der MCP/, "kein Fachwort auf der Seite");
 });
 
 test("der Sperrtext nennt Preise und den Weg, keine Interna", () => {

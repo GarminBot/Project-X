@@ -46,8 +46,11 @@ export type McpKonto = {
 export type McpZugangLage =
   /** Die Bezahlschranke ist aus — der MCP ist fuer alle offen. */
   | { status: "offen"; text: string }
-  /** Im Coach inbegriffen (Abo, Probezeit oder Freischaltung). */
-  | { status: "coach"; text: string }
+  /**
+   * Im Coach inbegriffen (Abo, Probezeit oder Freischaltung). `doppelt`: daneben
+   * laeuft noch ein eigenes Abo fuer KI-Apps, das nichts mehr bringt (doppeltBezahlt).
+   */
+  | { status: "coach"; text: string; doppelt: boolean }
   | { status: "abo"; plan: AboPlan | null; bis: string | null; kuendigt: boolean; text: string }
   /** Die Probezeit laeuft. Tag 1 ist der Tag der ersten Zustimmung. */
   | { status: "probe"; tag: number; verbleibend: number; endetAm: string; text: string }
@@ -73,6 +76,25 @@ export function coachSchliesstEin(coach: ProbezeitLage | null): boolean {
   return coach.status === "abo" || coach.status === "laeuft" || coach.status === "freigeschaltet";
 }
 
+/** Laeuft ein eigenes Abo fuer KI-Apps, das noch nicht gekuendigt ist? */
+export function mcpAboLaeuftWeiter(k: McpKonto | null, jetzt = new Date()): boolean {
+  return !!k && !k.aboKuendigt && aboAktiv({ status: k.aboStatus, bis: k.aboBis }, jetzt);
+}
+
+/**
+ * Zahlt der Athlet doppelt? Das eigene Abo fuer KI-Apps laeuft weiter, obwohl
+ * der Coach es dauerhaft einschliesst: ein laufendes, nicht gekuendigtes
+ * Coach-Abo oder eine dauerhafte Freischaltung. Nicht in der Coach-Probezeit
+ * und nicht bei einer Freischaltung auf Zeit — danach braucht er das kleine Abo
+ * vielleicht wieder, und der Rat zu kuendigen waere falsch. Gelesen von /abo
+ * und /ki, die dann aufs Kundenportal zeigen; gekuendigt wird nie von selbst.
+ */
+export function doppeltBezahlt(coach: ProbezeitLage | null, konto: McpKonto | null, jetzt = new Date()): boolean {
+  if (!coach) return false;
+  const dauerhaft = (coach.status === "abo" && !coach.abo.kuendigt) || (coach.status === "freigeschaltet" && coach.bis == null);
+  return dauerhaft && mcpAboLaeuftWeiter(konto, jetzt);
+}
+
 /**
  * Die Lage — rein. `coach` ist die Lage aus lib/probezeit.ts (probezeitLage),
  * `konto` die Zeile aus mcp_konten (oder null), `heute` der Tag in der Zone
@@ -89,7 +111,7 @@ export function mcpZugangLage(p: {
   const jetzt = p.jetzt ?? new Date();
   const schalter = p.schalter ?? probezeitAktiv();
   if (!schalter) return { status: "offen", text: "Frei, ohne Abo." };
-  if (coachSchliesstEin(p.coach)) return { status: "coach", text: "Im Coach-Abo inbegriffen." };
+  if (coachSchliesstEin(p.coach)) return { status: "coach", text: "Im Sniixx-Coach inbegriffen.", doppelt: doppeltBezahlt(p.coach, p.konto, jetzt) };
   const k = p.konto;
   if (k && aboAktiv({ status: k.aboStatus, bis: k.aboBis }, jetzt)) {
     const plan = k.aboPlan === "monat" || k.aboPlan === "jahr" ? k.aboPlan : null;

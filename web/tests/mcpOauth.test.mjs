@@ -149,11 +149,17 @@ function pkce() {
   return { verifier, challenge: createHash("sha256").update(verifier).digest("base64url") };
 }
 
+// Je Lauf eine eigene Adresse aus dem Testnetz 198.18.0.0/15 (RFC 2544): die
+// Drossel fuer Registrierungen zaehlt je IP in der Datenbank. Mit einer festen
+// Adresse scheiterte nach rund 15 Laeufen in einer Stunde jede Registrierung
+// mit 429 (gefunden bei den Gegenproben am 16.11.2026).
+const TEST_IP = `198.${18 + (randomBytes(1)[0] % 2)}.${randomBytes(1)[0]}.${1 + (randomBytes(1)[0] % 254)}`;
+
 async function registriere(extra = {}) {
   const r = await registrierungsAntwort(
     new Request(A.registrieren, {
       method: "POST",
-      headers: { "content-type": "application/json", "x-forwarded-for": "203.0.113.7" },
+      headers: { "content-type": "application/json", "x-forwarded-for": TEST_IP },
       body: JSON.stringify({ redirect_uris: [CLAUDE], token_endpoint_auth_method: "none", client_name: "Claude", ...extra }),
     }),
   );
@@ -359,6 +365,23 @@ test("nur Lesen: Schreibwerkzeuge fehlen in der Liste und antworten mit 403 insu
   assert.match(kopf, /error="insufficient_scope"/);
   assert.match(kopf, /scope="mcp:read mcp:write"/, "die Rechte, die es braucht — samt den schon erteilten");
   assert.match(kopf, /resource_metadata="/);
+});
+
+test("ein Token gilt nur fuer die Adresse, fuer die es ausgestellt wurde (RFC 8707)", async (t) => {
+  const userId = await konto();
+  t.after(() => db.delete(users).where(eq(users.id, userId)));
+  const v = await verbinde(userId);
+  assert.equal((await rpc(v.access_token, "ping", {})).status, 200);
+  const fremd = await mcpAntwort(
+    new Request("https://anders.example/mcp", {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${v.access_token}` },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }),
+    }),
+    { basis: "https://anders.example", verbundeneApps: async () => new Set() },
+  );
+  assert.equal(fremd.status, 401, "ein Token fuer app.sniixx.com/mcp gilt nicht an einer anderen Adresse");
+  assert.match(fremd.headers.get("www-authenticate") ?? "", /invalid_token/);
 });
 
 test("Widerruf und Trennen: danach 401", async (t) => {

@@ -35,7 +35,7 @@ const ABO_FEHLER: Record<McpAboFehler, string> = {
   konfiguration: "Das Abo für KI-Apps ist noch nicht eingerichtet. Die Probezeit läuft trotzdem.",
   zuoft: "Zu viele Versuche — in einer Stunde geht es wieder.",
   stripe: "Stripe hat gerade nicht geantwortet. Versuch es gleich noch einmal.",
-  inbegriffen: "Mit deinem Coach ist der MCP schon inbegriffen — ein zweites Abo brauchst du nicht.",
+  inbegriffen: "Mit deinem Coach ist Sniixx in KI-Apps schon inbegriffen — ein zweites Abo brauchst du nicht.",
   "schon-aktiv": "Dein Abo für KI-Apps läuft schon. Ändern oder kündigen kannst du es im Kundenportal.",
 };
 
@@ -158,12 +158,23 @@ export default async function KiSeite({ searchParams }: { searchParams: Promise<
         {lage.status === "offen" && <p className="text-[14.5px] text-muted">Gerade frei, ohne Abo.</p>}
         {lage.status === "coach" && (
           <p className="text-[14.5px] text-muted">
-            Mit deinem{" "}
+            Mit dem{" "}
             <Link href="/abo" className={LINK}>
-              Coach-Abo
+              Sniixx-Coach
             </Link>{" "}
             ist Sniixx in KI-Apps inbegriffen.
           </p>
+        )}
+        {lage.status === "coach" && lage.doppelt && (
+          <form action={oeffnePortalAction} className="space-y-3">
+            <Hinweis art="warnung">
+              Dein eigenes Abo für KI-Apps läuft noch und wird weiter belastet, obwohl der Coach es einschliesst. Kündige es im
+              Kundenportal, dann endet es mit der bezahlten Zeit.
+            </Hinweis>
+            <SubmitButton className="knopf-zweit-klein" pendingText="Es geht zu Stripe…">
+              Abo verwalten
+            </SubmitButton>
+          </form>
         )}
         {lage.status === "abo" && (
           <form action={oeffnePortalAction} className="flex flex-wrap items-center gap-3">

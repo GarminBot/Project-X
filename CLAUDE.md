@@ -438,6 +438,20 @@ Der Auftrag [AUFTRAG-DATENBANK-ALS-ZENTRUM.md](AUFTRAG-DATENBANK-ALS-ZENTRUM.md)
   - **Eine Einheit ohne Aufzeichnung ist kein Ausfall** (`PlanAdherenceDay.ohneAufzeichnung`): Kontext und Tageslage sagen „keine Aufzeichnung“, und der Planlauf baut deswegen nicht neu auf. Ausgefallen ist, was der Athlet so meldet.
   - Wächter: `tests/beschwerden.test.mjs`, `tests/beschwerdeBehauptung.test.mjs`.
 
+- **Sniixx in KI-Apps (MCP) ist ein eigenes Produkt (16.11.2026, Fynn: „bau den mcp als eigenes produkt. mach es praktisch gleich wie athlete data.“):** Jeder Athlet verbindet Sniixx mit Claude, ChatGPT, Claude Code oder Cursor über `https://app.sniixx.com/mcp` (Streamable HTTP, zustandslos, Spezifikation 2025-11-25). Angemeldet wird mit OAuth 2.1: eigene Registrierung der App (DCR), PKCE S256, Ressource-Indikator. Seiten: `/ki` und `/ki/verbinden` (Zustimmung) in der App, `sniixx.com/mcp` auf der Website. Die Schritte des Betreibers stehen in [ANLEITUNG-MCP.md](ANLEITUNG-MCP.md). Regeln, die man sonst verletzt:
+  - **Vorläufig, Entscheid Fynn offen:** 9 CHF im Monat oder 69 CHF im Jahr, 7 Tage ohne Karte ab der ersten Zustimmung, im Coach inbegriffen (Abo, laufende Probezeit, Freischaltung, nicht in der Pause), Strava ausgeschlossen. Jede Angabe steht genau einmal: in `lib/mcp/zugang.ts`, für Strava in `istStravaZeile` (lib/mcp/lesen.ts). AGB («Sniixx in KI-Apps»), Website (`site/lib/zahlen.ts`) und /ki lesen sie dort oder werden von Tests daran gehalten.
+  - **Ein Abo für KI-Apps landet NIE in den Abo-Spalten des Coachs** (athlete_profiles): dort schaltete es den Coach für 9 statt 39 CHF frei. Erkannt wird es am Preis (`STRIPE_PRICE_MCP_*`) oder am Metadatum `produkt: mcp` (`istMcpSubscription`, lib/abo.ts). Der Webhook schreibt es nur über `setzeMcpAboZustand` nach `mcp_konten`, ohne Empfehlungsprämie und ohne die Verzug-Mail des Coachs. Wer die neuste Subscription eines Kunden liest, nimmt `holeNeuesteSubscription(…, { ohneMcp: true })`. Im Kundenportal steht das Produkt nie in der Liste für Planwechsel.
+  - **Wer Zugang hat, sagt nur `ladeMcpZugang`/`mcpZugangLage`, ob doppelt bezahlt wird, nur `doppeltBezahlt`.** Den Hinweis zeigen /abo und /ki neben einem dauerhaften Coach, nie in der Coach-Probezeit und nie bei einer Freischaltung auf Zeit. Gekündigt wird nie von selbst.
+  - **Gelesen wird über dieselben Auflösungen wie in der App:** `ladePlanSicht` mit `planZeileText`, `mergeDuplicateActivities`, `getHealthMetrics`, die Belastung wie auf /analytics. Geschrieben wird nur über `dispatchCoachTool` mit bereinigten Schemata (`saeubereSchema`), also mit denselben Prüfungen wie im Chat. Ein Werkzeug kommt nur über die Liste in `lib/mcp/werkzeuge.ts` dazu, mit `title` und allen vier Hinweisen. Anthropic und OpenAI verlangen sie, jedes schreibende trägt `destructiveHint: true`. `manage_injury` ist bewusst nicht dabei.
+  - **Strava-Zeilen fallen VOR dem Zusammenführen weg** (Stravas Regeln verbieten die Weitergabe an KI-Werkzeuge Dritter). «Nur von Strava» zählt an den Gruppen derselben Einheit (`ladeEinheiten`): lädt Garmin eine Einheit zu Strava hoch, steht sie über Garmin da.
+  - **Was an die KI-App geht, läuft durch `fuerFremdeKi`** (`ohneDokumentVerweise` und Coach-Interna) und `kappe`. Ins Log kommen nur gekürzte Kennung, App, Werkzeug und Dauer. Genau das sagt die Datenschutzerklärung.
+  - **Zugangsmittel nur als SHA-256:** Zugang 1 h, Erneuerung 90 Tage mit Rotation. Ein altes Erneuerungs-Token nach 2 Minuten Kulanz widerruft die ganze Verbindung, ein zweimal eingelöster Code auch.
+  - **Die Autorisierung ist ein Route-Handler (`/api/mcp/oauth/autorisieren`), keine Seite.** Unter app/loading.tsx streamt eine Seite, und `redirect()` wird dort zu einer Weiterleitung im Browser mit Status 200, der eine KI-App nicht folgt. Der Auftrag überlebt Anmeldung und Einwilligung im Cookie `sx_mcp_auftrag` (30 Minuten, in der Datenschutzerklärung genannt). `/` und `/einrichten` schicken ihn danach über `/api/mcp/weiter` zurück.
+  - **CIMD wird bewusst nicht angeboten**, Claude fällt dann auf DCR zurück. Wer es einbaut, baut es ganz: ein halbes bricht die Anmeldung.
+  - **Eigene Tabellen statt neuer Spalten** (Migration 0122): fehlen sie, fällt nur der MCP aus (`mcpTabellenFehlen`). Eine neue Tabelle mit `user_id` kommt in `EXPORT_TABELLEN`.
+  - `/mcp` und `/.well-known/oauth-*` sind keine Seiten (`istSchnittstelleAusserhalbApi`, lib/oeffentlichePfade.ts) und bekommen keinen Supabase-Refresh. Die `.well-known`-Routen stehen in `tsconfig.json`, denn tsc überspringt Ordner mit Punkt.
+  - Wächter: `tests/mcpOauth.test.mjs`, `tests/mcpAbo.test.mjs`.
+
 ## Arbeitsweise
 
 - Deutsch (Schweiz: "ss" statt "ß"), User entwickelt mit — Entscheidungen kurz begründen
@@ -477,7 +491,7 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 - Geplante Einheiten gehen auf: Garmin (direkt), **Intervals.icu**, `.fit`-Datei, Kalender. Wahoo und COROS können es im Code, stehen aber unter Bald.
 
 **Womit zu rechnen ist**
-- Rund 6'700 Tests (`cd web && npm test`), Website rund 220 (`cd site && npm test`, mit Export). Migrationen bis `0120`.
+- Rund 7'000 Tests (`cd web && npm test`), Website rund 220 (`cd site && npm test`, mit Export). Migrationen bis `0122`.
 - Kosten je Athlet und Monat: gemessen rund **1.20 $** seit dem GLM-Umbau (27.09.–25.10.2026). Mit Chat und Proaktivem auf V4.1 Flash gerechnet rund **1.60 $**.
 - Harte Grenzen: 50 $/Monat je Athlet (Notbremse), 100 $/Monat gesamt (harter Stopp fuer alle).
 
@@ -496,17 +510,6 @@ Details zu jedem Punkt stehen in [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
 
 Die letzten Eintraege stehen hier vollstaendig; alles davor in
 [CLAUDE-HISTORIE.md](CLAUDE-HISTORIE.md).
-
-**Der Coach weiss, wo was in der App steht (2026-11-13):**
-- **Gefragt:** *„update das wissen vom coach wo welche einstellungen sind. der coach soll genau wissen wo was einstellen. hab heute gefragt, wo ich mit ihm whatsapp verbinden kann dann hat er immernoch gesagt auf /verbindungen das ist ja falsch.“*
-- **Befund:** In der Produktion (nur lesend) steht die Antwort vom 13.11., 14:03: „Über /verbindungen — dort kannst du WhatsApp neben Telegram als Kanal verbinden“, dazu `[[verbinden]]`. Der Coach hatte keine Karte der App. Der einzige Ortshinweis in seinem Kontext war „verweis auf /verbindungen“ für Geräte.
-- **Was jetzt gilt:** die Regel oben («Wo was in der App steht»). Erfasst sind alle zehn Menüpunkte mit 38 Abschnitten, Knöpfen und Schaltern, abgelesen an den Seiten selbst. Bei 21 davon steht das Werkzeug, mit dem der Coach sie selbst umstellt.
-- **Verifiziert:**
-  - tsc 0, ESLint 0 in den geänderten Dateien. Neu `tests/appWegweiser.test.mjs` (8). 20 Gegenproben, alle rot mit den erwarteten Testnamen, danach byte-gleich zurück (Prüfsummen). Zwei Wächter lasen das Menü noch in `Nav.tsx` (`verkaufsreife`, `runclubSichtbarkeit`) und lesen jetzt die neue Liste; der zweite wäre sonst hohl geworden (Gegenprobe rot). Die zehn Menüeinträge sind Zeichen für Zeichen dieselben wie vorher.
-  - Volle Web-Suite: 6'730 Tests, 6'728 grün, 1 `todo` (das Icon der Sync-App), 1 rot: «nur falsche Zielwerte (Fynns Rad-Watt)» in `uhrNachbesserung`. Der Test legt die Einheit auf heute + 3 Tage, und seit dem 12.11. geht nur bis Sonntag etwas auf die Uhr — von Freitag bis Sonntag ist er deshalb rot. Auf demselben Stand mit der Uhr einen Tag zurück (`zeitreise.cjs`) ist er grün. Nicht von dieser Arbeit und hier nicht behoben.
-  - **Echtes Chat-Modell** (DeepSeek V4.1 Flash über OpenRouter, Wegwerf-Skript nach dem Muster von app/api/coach/route.ts, nichts gespeichert oder verschickt, alle Runden zusammen rund 6 Rappen). Gefragt wurde deine Frage vom 13.11. im Web-Chat und per Telegram, dieselbe für einen Athleten ohne WhatsApp-Freigabe, dazu Uhr-Auto-Push, Abo kündigen, Schwellenpace, Morgennachricht, Dunkelmodus und Kalender. Vier Runden brachten sieben Befunde, alle nur beim Lesen gefunden (Regel oben und Gedächtnis «Modelltexte lesen»). In der letzten Runde stimmten alle zehn Antworten.
-- **Nicht verifiziert:** der Chat mit deinem echten Verlauf. Dort steht die falsche Antwort noch bis zum 17.11. Der Wegweiser sagt dem Coach, dass eine frühere Antwort gegen die Liste falsch war.
-- **Nach dem Deploy nachsehen:** im Coach-Chat „Wo verbinde ich WhatsApp?“ fragen. Erwartet: Menü → «Coach» → «Telegram und WhatsApp» → «WhatsApp verknüpfen».
 
 **Framework-Delta vom 14.11.2026, Etappe 1 (2026-11-15):**
 - **Gefragt:** Fynn gab das Delta zu seinem Trainingsdokument mit vier geprüften Konten (Befunde, 25 neue Regeln, ein Plan-Validator mit 12 Punkten). Dazu: *„beantworte überal selber so wie du denkst ist es am schlausten. sag mir am schluss wie du was beantwortet hast“*, danach *„Weiter und bau die weiteren etapen“*.
@@ -570,6 +573,17 @@ Die letzten Eintraege stehen hier vollstaendig; alles davor in
 - **Agenten:** fünf von fünf (drei Leser und ein Prüfer für den Bericht, ein Prüfer für den Code). Der zweite Prüfer wurde am Nutzungslimit gestoppt, bevor er etwas lieferte. Seine Fragen habe ich danach selbst geprüft. Gefunden habe ich dabei die fehlenden Wettkampftage im Edit-Werkzeug und die Kraft-Sicherung der Delta-Sitzung, die den freiwilligen Termin noch nicht kannte.
 - **Nicht verifiziert:** wie das Modell mit dem neuen Satz zur Median-Dauer plant (kein echter Neuaufbau gefahren). Fynns Konto trägt noch kein `freiwillig`.
 - **Offen (nur Fynn):** fünf Entscheide (Bericht, Abschnitt 7): Matchli weiter, Longrun-Pflicht mit Untergrenze, Erhaltungsdosis für jede Zweitsportart, «wenn es drin liegt», Zustimmung zu umformulierten Anweisungen. Die Kontoänderungen (Mittwoch `freiwillig` oder weg, Anweisungen «Rad 1× pro Woche», Rahmenbedingungen) nur mit seinem Ja.
+
+**Sniixx in KI-Apps: der MCP als eigenes Produkt (2026-11-16):**
+- **Gefragt:** *„wienwärs wenn wir einen mcp bauen? … was braucht es alles um einen claude/chatgpt mcp zu bauen? kostet mich das dann was?“*, dann *„wie macht es athlete data?“*, dann *„bau den mcp als eigenes produkt. mach es praktisch gleich wie athlete data. frag mich wenn etwas unklar ist.“* Die vier Fragen (Preis, Probezeit, im Coach inbegriffen, Strava) gingen beim Neustart der Sitzung verloren. Auf *„Weiter arbeiten“* mit den Vorschlägen gebaut.
+- **Was jetzt gilt:** die Regel oben («Sniixx in KI-Apps (MCP)»), die Schritte des Betreibers in [ANLEITUNG-MCP.md](ANLEITUNG-MCP.md).
+- **Gebaut:** Anmeldung nach OAuth 2.1 (Metadaten nach RFC 9728 und 8414, Registrierung nach RFC 7591, PKCE, RFC 8707, 9207, Widerruf nach RFC 7009). Der Endpunkt `/mcp` mit 30 Werkzeugen, 23 lesend und 7 schreibend; je Konto sichtbar sind nur die Live-Werkzeuge verbundener Dienste. Dazu /ki mit Adresse, Anleitung je App, verbundenen Apps und Abo, die Zustimmung auf /ki/verbinden, ein eigenes Stripe-Abo, `sniixx.com/mcp`, ein AGB-Abschnitt, ein Abschnitt in der Datenschutzerklärung, der Menüpunkt «KI-Apps» und ein Eintrag im Wegweiser des Coachs. `main` mit `0121_beschwerden` ist eingemischt, die eigene Migration heisst deshalb `0122_mcp`.
+- **Verifiziert:**
+  - tsc 0. `mcpOauth` (22) und `mcpAbo` (15), dazu Wegweiser, Umgebung, Export, Probezeit und interne Grundlagen: grün.
+  - Der offizielle MCP-Client (SDK 1.32.2) gegen den lokalen Server: Protokoll 2025-11-25, Werkzeuge gelistet und aufgerufen, Daten zurück, ein Coach-Werkzeug abgelehnt (-32602). Die Weiterleitungen der Anmeldung mit curl nachgesehen. Sichtprüfung mit Playwright (Zustimmung, /ki, `sniixx.com/mcp`; 390 und 1440 px, hell und dunkel; kein seitliches Rollen).
+- **Nicht verifizierbar von hier:** die Verbindung aus claude.ai oder ChatGPT (sie erreichen localhost nicht), der Kauf bei Stripe (keine Schlüssel hier), `bestaetigungE2E` (Supabase aus dem Container nicht erreichbar: `fetch failed`).
+- **Nach dem Deploy nachsehen:** ANLEITUNG-MCP.md, Schritte 7 und 8.
+- **Offen (nur Fynn):** die vier Entscheide; Migration `0122_mcp` VOR dem Merge gegen die Produktion; Stripe-Produkt und zwei Preis-IDs in Vercel; Eintrag ins Claude-Verzeichnis (Schritt 10); ChatGPT erst nach einem Demo-Konto.
 
 ---
 

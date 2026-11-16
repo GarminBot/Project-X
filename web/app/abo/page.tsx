@@ -31,6 +31,8 @@ import { publicAppUrl } from "@/lib/appUrl";
 import { EmpfehlungsBlock } from "@/components/EmpfehlungsBlock";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import SubmitButton from "@/components/SubmitButton";
+import { doppeltBezahlt } from "@/lib/mcp/zugang";
+import { leseMcpKonto } from "@/lib/mcp/kontoRepo";
 
 export const metadata = { title: "Abo" };
 
@@ -81,6 +83,9 @@ export default async function AboSeite({
   // Ein pausiertes Abo ist ein Abo: nichts zu kaufen, das Kundenportal bleibt.
   const abgeschlossen = lage.status === "abo" || lage.status === "pausiert";
   const brauchtKeins = lage.status === "freigeschaltet" && lage.bis == null;
+  // Ein eigenes Abo fuer KI-Apps neben dem Coach, der es einschliesst: der
+  // Athlet zahlt doppelt, bis er es kuendigt (lib/mcp/zugang.ts doppeltBezahlt).
+  const doppelt = doppeltBezahlt(lage, await leseMcpKonto(user.sub));
 
   return (
     <div className="mx-auto w-full max-w-[46rem] space-y-9">
@@ -126,6 +131,26 @@ export default async function AboSeite({
               Kündigen, Zahlungsmittel ändern, Rechnungen herunterladen — alles im Kundenportal von Stripe.
             </p>
           </form>
+        )}
+        {doppelt && (
+          <div className="space-y-3 pt-1">
+            <Hinweis art="warnung">
+              Dein Abo für{" "}
+              <Link href="/ki" className="underline decoration-dotted underline-offset-4 hover:text-brand">
+                KI-Apps
+              </Link>{" "}
+              läuft noch und wird weiter belastet. Im Coach ist es inbegriffen: kündige es im Kundenportal, dann endet es mit der
+              bezahlten Zeit.
+            </Hinweis>
+            {/* Mit Coach-Abo steht «Abo verwalten» schon oben; das Portal zeigt beide Abos. */}
+            {!abgeschlossen && (
+              <form action={oeffnePortalAction}>
+                <SubmitButton className={SEKUNDAER} pendingText="Kundenportal wird geöffnet…">
+                  Abo verwalten
+                </SubmitButton>
+              </form>
+            )}
+          </div>
         )}
       </section>
 
