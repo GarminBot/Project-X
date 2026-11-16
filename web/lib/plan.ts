@@ -747,39 +747,9 @@ async function saeeStandardplan(
   // nichts.
   if (!(await beanspruchePlanNeuplanung(userId))) return false;
   try {
-    // Ganze Kalenderwochen ab dem Montag dieser Woche, jede mit ihrer eigenen Zyklus-Lage.
-    // Bis zum 16.11.2026 begannen die Fenster am heutigen Tag: eine Entlastungswoche des Zyklus
-    // (Montag bis Sonntag) bekam so die Reize der Woche davor (Pruefer-Befund). Drei Wochen,
-    // weil das Saat-Ende bis zum Sonntag der Vorschau-Woche reicht; gefiltert wird unten auf
-    // heute bis zielEnde.
-    const wochen: PlanDay[] = [];
-    for (const versatz of [0, 7, 14]) {
-      const start = shiftDateStr(wochenMontag(today), versatz);
-      // In der Fundamentphase der Plan der Einsteiger (kein Blockzyklus, kein HIT).
-      const level = zyklusLevelFuer(profile, start);
-      wochen.push(
-        ...generateWeekPlan(
-          profile.sport,
-          level,
-          derivedMesocycleWeek(profile.memberSince, start),
-          start,
-          profile.trainingSkeleton,
-          zyklusLage(profile.memberSince, start, level).testwoche,
-          // Die Doppeltage gehoeren zur Leistungsklasse (lib/planner.ts, skelettLevel).
-          profile.level as Level,
-        ),
-      );
-    }
-
-    // Der Abstand harter Tage ueber die Wochengrenze und zu den schon gespeicherten Zeilen
-    // (lib/planner.ts standardplanMitAbstand) — generateWeekPlan rechnet je Woche.
-    const vorherHart = vorhandene.filter((w) => w.sessionTyp === "hit" || w.sessionTyp === "schwelle").map((w) => w.date);
-    const zuSaeen = standardplanMitAbstand(
-      wochen.filter((t) => t.date >= today && t.date <= zielEnde && !belegt.has(t.date)),
-      profile.sport,
-      vorherHart,
-    )
-      .filter((t) => t.date >= today && t.date <= zielEnde && !belegt.has(t.date))
+    // Ganze Kalenderwochen ab dem Montag dieser Woche mit dem Abstand harter Tage — dieselbe
+    // Rechnung wie die Rueckfaelle ohne Zeile (standardplanBis).
+    const zuSaeen = standardplanBis(profile, today, zielEnde, harteDatenAus(vorhandene), belegt)
       .map((t) => ({
         date: t.date,
         day: t.day,
@@ -817,6 +787,59 @@ async function saeeStandardplan(
   } finally {
     await gibPlanNeuplanungFrei(userId);
   }
+}
+
+/** Die Tage mit einer harten Zeile (Schwelle, HIT) — fuer den Abstand des Standardplans. */
+function harteDatenAus(zeilen: readonly { date: string; sessionTyp: string | null }[]): string[] {
+  return zeilen.filter((w) => w.sessionTyp === "hit" || w.sessionTyp === "schwelle").map((w) => w.date);
+}
+
+/**
+ * Der Standardplan von `von` bis `bis`: ganze Kalenderwochen ab dem Montag der Woche von `von`,
+ * jede mit ihrer eigenen Zyklus-Lage, und der Abstand harter Tage ueber die Wochengrenze und zu
+ * schon gespeicherten harten Tagen (`vorherHart`, lib/planner.ts standardplanMitAbstand). Tage in
+ * `ausser` (schon belegt) fallen vor dem Abstand weg; ihre harten Zeilen stehen in `vorherHart`.
+ *
+ * EINE Rechnung fuer die Saat und die beiden Rueckfaelle ohne Zeile (getActivePlan, Vorschau in
+ * getExtendedPlan): ein Rueckfall liefert denselben Plan wie die Saat, nur ohne ids. Bis zum
+ * 16.11.2026 begannen die Fenster am heutigen Tag. Damit bekam eine Entlastungswoche des Zyklus
+ * die Reize der Woche davor, und nachdem die Saat auf Kalenderwochen umgestellt war, rechneten
+ * die Rueckfaelle noch ab heute ohne Abstand (Pruefer-Befund, tests/standardplanSaat).
+ */
+function standardplanBis(
+  profile: PhaseProfileFields,
+  von: string,
+  bis: string,
+  vorherHart: readonly string[] = [],
+  ausser: ReadonlySet<string> = new Set(),
+): PlanDay[] {
+  const wochen: PlanDay[] = [];
+  for (let start = wochenMontag(von); start <= bis; start = shiftDateStr(start, 7)) {
+    // In der Fundamentphase der Plan der Einsteiger (kein Blockzyklus, kein HIT).
+    const level = zyklusLevelFuer(profile, start);
+    wochen.push(
+      ...generateWeekPlan(
+        profile.sport,
+        level,
+        derivedMesocycleWeek(profile.memberSince, start),
+        start,
+        profile.trainingSkeleton,
+        zyklusLage(profile.memberSince, start, level).testwoche,
+        // Die Doppeltage gehoeren zur Leistungsklasse (lib/planner.ts, skelettLevel).
+        profile.level as Level,
+      ),
+    );
+  }
+  return standardplanMitAbstand(
+    wochen.filter((t) => t.date >= von && t.date <= bis && !ausser.has(t.date)),
+    profile.sport,
+    vorherHart,
+  ).map((t) => ({
+    ...t,
+    // generateWeekPlan setzt "heute" an den ersten Tag SEINES Fensters — das ist hier der
+    // Montag, nicht heute. Der Status kommt deshalb aus dem Datum, wie bei jeder Planzeile.
+    status: planStatus(t.date, von),
+  }));
 }
 
 /**
@@ -993,9 +1016,9 @@ export async function getActivePlan(
     // R-35: das Skelett geht MIT in den Fallback. Ohne Skelett ist das
     // Ergebnis byte-identisch zu vorher (Frueh-Rueckkehr in generateWeekPlan).
     // Bis zum Sonntag: was danach kommt, rechnet getExtendedPlan als Vorschau-Woche.
-    plan: generateWeekPlan(profile.sport, zyklusLevelFuer(profile, today), derivedMesocycleWeek(profile.memberSince, today), today, profile.trainingSkeleton, zyklusLage(profile.memberSince, today, zyklusLevelFuer(profile, today)).testwoche, profile.level as Level).filter(
-      (t) => t.date <= genauBis,
-    ),
+    // Dieselbe Rechnung wie die Saat (standardplanBis): Kalenderwochen ab Montag, Abstand
+    // harter Tage auch zu den gespeicherten Zeilen.
+    plan: standardplanBis(profile, today, genauBis, harteDatenAus(custom)),
     genauBis,
     isCustom: false,
     source: null,
@@ -2000,8 +2023,12 @@ export async function getExtendedPlan(
     // Dasselbe Merkmal wie die Saat und der Planlauf: die Phase vom Coach.
     : profile.planPhaseLabel
       ? []
-      // roughStart, nicht today: die Aussage gilt fuer die ZWEITE Woche.
-      : generateWeekPlan(profile.sport, zyklusLevelFuer(profile, roughStart), derivedMesocycleWeek(profile.memberSince, roughStart), roughStart, profile.trainingSkeleton, zyklusLage(profile.memberSince, roughStart, zyklusLevelFuer(profile, roughStart)).testwoche, profile.level as Level);
+      // Ab roughStart, nicht ab heute: die Aussage gilt fuer die ZWEITE Woche. Gerechnet wird
+      // ab heute wie in der Saat (standardplanBis), damit der Abstand ueber die Wochengrenze
+      // derselbe ist; Tage mit Zeile fallen weg, ihre harten Zeilen zaehlen fuer den Abstand.
+      : standardplanBis(profile, today, shiftDateStr(roughStart, 6), harteDatenAus(custom), new Set(custom.map((w) => w.date))).filter(
+          (t) => t.date >= roughStart,
+        );
 
   const macroOutlook = buildMacroOutlook(profile, precise.currentPhase, today);
 

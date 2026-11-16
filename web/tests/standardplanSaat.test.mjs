@@ -49,6 +49,30 @@ const SAAT = TAGE_BIS_SONNTAG + 7;
 // waren deshalb an jedem Wochenende rot.
 const imGenauen = (tage) => [shiftIsoDate(HEUTE, tage), SONNTAG].sort()[0];
 
+// Der Standardplan von heute bis `bis`, unabhaengig nachgerechnet: ganze Kalenderwochen ab
+// Montag, jede mit ihrer Zyklus-Lage, dann der Abstand harter Tage ueber die Wochengrenze
+// (lib/planner.ts standardplanMitAbstand). So rechnen Saat und Rueckfall seit dem 16.11.2026
+// (lib/plan.ts standardplanBis); vorher begann das Fenster am heutigen Tag.
+async function standardplanErwartet(profile, bis = SONNTAG) {
+  const { derivedMesocycleWeek, zyklusLage } = await import("../lib/zyklus.ts");
+  const { standardplanMitAbstand } = await import("../lib/planner.ts");
+  const { wochenMontag } = await import("../lib/time.ts");
+  const wochen = [];
+  for (let start = wochenMontag(HEUTE); start <= bis; start = shiftIsoDate(start, 7)) {
+    wochen.push(
+      ...generateWeekPlan(
+        profile.sport,
+        profile.level,
+        derivedMesocycleWeek(profile.memberSince, start),
+        start,
+        profile.trainingSkeleton,
+        zyklusLage(profile.memberSince, start, profile.level).testwoche,
+      ),
+    );
+  }
+  return standardplanMitAbstand(wochen.filter((p) => p.date >= HEUTE && p.date <= bis), profile.sport);
+}
+
 async function testkonto(felder = {}) {
   const [u] = await db
     .insert(users)
@@ -90,17 +114,8 @@ test("Standardplan: der Inhalt bleibt, die Herkunft aendert sich", async (t) => 
   });
   const profile = await profilVon(userId);
 
-  // Was generateWeekPlan fuer dieses Konto liefert — die Messlatte. Genau so
-  // ruft lib/plan.ts es heute auf.
-  const { derivedMesocycleWeek, zyklusLage } = await import("../lib/zyklus.ts");
-  const erwartet = generateWeekPlan(
-    profile.sport,
-    profile.level,
-    derivedMesocycleWeek(profile.memberSince, HEUTE),
-    HEUTE,
-    profile.trainingSkeleton,
-    zyklusLage(profile.memberSince, HEUTE, profile.level).testwoche,
-  );
+  // Die Messlatte, unabhaengig nachgerechnet (standardplanErwartet unten).
+  const erwartet = await standardplanErwartet(profile);
 
   await t.test("ohne eigene Zeilen kommt der Standardplan, genau bis Sonntag", async () => {
     // Seit dem 12.11.2026 endet der genaue Teil am Sonntag (lib/planFenster.ts); die
@@ -110,8 +125,8 @@ test("Standardplan: der Inhalt bleibt, die Herkunft aendert sich", async (t) => 
     assert.equal(isCustom, false, "ein Standardplan ist kein individueller Plan");
     assert.deepEqual(
       plan.map((p) => `${p.date} ${p.title}`),
-      erwartet.filter((p) => p.date <= SONNTAG).map((p) => `${p.date} ${p.title}`),
-      "Inhalt und Reihenfolge muessen exakt dem entsprechen, was generateWeekPlan liefert",
+      erwartet.map((p) => `${p.date} ${p.title}`),
+      "Inhalt und Reihenfolge muessen exakt dem entsprechen, was die Saat rechnet",
     );
   });
 
@@ -150,6 +165,35 @@ test("Waehrend des Kennenlernens wird NICHT gesaet", async (t) => {
   assert.equal(plan[0].id, undefined, "und damit auch keine id zum Anfassen");
 });
 
+test("Die Rueckfaelle halten den Abstand ueber die Wochengrenze wie die Saat", async (t) => {
+  // Schluessel-Tage am Montag und am Sonntag: liegt am Sonntag ein harter Tag, macht die Saat
+  // den Montag danach locker (48 h, lib/planner.ts standardplanMitAbstand). Rechnete der
+  // Rueckfall die Vorschau-Woche erst ab Montag, bliebe dieser Montag hart.
+  const { normalisiereSkelett } = await import("../lib/skeleton.ts");
+  const skelett = normalisiereSkelett({
+    eintraege: [{ tag: "Mo", rolle: "schluessel" }, { tag: "So", rolle: "schluessel" }],
+    gesetztAm: "2026-11-01T00:00:00.000Z",
+    quelle: "chat",
+  });
+  const userId = await testkonto({ coachIntroCompleted: true, trainingSkeleton: skelett });
+  t.after(async () => {
+    await db.delete(users).where(eq(users.id, userId));
+  });
+  const profile = await profilVon(userId);
+  const kurz = (liste) => liste.map((p) => `${p.date} ${p.title} ${p.sessionTyp}`);
+  const hart = (p) => p?.sessionTyp === "hit" || p?.sessionTyp === "schwelle";
+
+  const ohneZeile = await ladePlanSicht(userId, profile, [], [], []);
+  const sonntag = ohneZeile.plan.at(-1);
+  const montag = ohneZeile.roughPlan[0];
+  if (hart(sonntag)) assert.ok(!hart(montag), `nach dem harten Sonntag ist der Montag locker: ${kurz([sonntag, montag]).join(" | ")}`);
+
+  const gesaet = await getExtendedPlan(userId, profile);
+  assert.ok(gesaet.plan.every((p) => p.id), "jetzt gesaet");
+  assert.deepEqual(kurz(ohneZeile.plan), kurz(gesaet.plan), "genauer Teil");
+  assert.deepEqual(kurz(ohneZeile.roughPlan), kurz(gesaet.roughPlan), "Vorschau-Woche");
+});
+
 test("Nach dem Kennenlernen steht der Standardplan in der Datenbank", async (t) => {
   const userId = await testkonto({ coachIntroCompleted: true });
   t.after(async () => {
@@ -182,21 +226,25 @@ test("Nach dem Kennenlernen steht der Standardplan in der Datenbank", async (t) 
   });
 
   await t.test("der Inhalt ist derselbe wie vorher", async () => {
-    const { derivedMesocycleWeek, zyklusLage } = await import("../lib/zyklus.ts");
-    const erwartet = generateWeekPlan(
-      profile.sport,
-      profile.level,
-      derivedMesocycleWeek(profile.memberSince, HEUTE),
-      HEUTE,
-      profile.trainingSkeleton,
-      zyklusLage(profile.memberSince, HEUTE, profile.level).testwoche,
-    );
+    const erwartet = await standardplanErwartet(profile);
     const { plan } = await getActivePlan(userId, profile);
     assert.deepEqual(
       plan.map((p) => `${p.date} ${p.title}`),
-      erwartet.filter((p) => p.date <= SONNTAG).map((p) => `${p.date} ${p.title}`),
+      erwartet.map((p) => `${p.date} ${p.title}`),
       "die Saat darf den Plan nicht veraendern, nur festhalten",
     );
+  });
+
+  await t.test("die Rueckfaelle ohne Zeile zeigen denselben Plan wie die Saat", async () => {
+    // getActivePlan und getExtendedPlan rechnen ohne Planzeile selbst (Notfall). Sie muessen
+    // dasselbe zeigen wie die Saat, nur ohne ids — bis zum 16.11.2026 rechneten sie ab heute,
+    // die Saat in Kalenderwochen ab Montag mit Abstand.
+    const kurz = (liste) => liste.map((p) => `${p.date} ${p.title} ${p.sessionTyp}`);
+    const gesaet = await getExtendedPlan(userId, profile);
+    const ohneZeile = await ladePlanSicht(userId, profile, [], [], []);
+    assert.ok(ohneZeile.plan.length > 0 && ohneZeile.plan.every((p) => !p.id), "der Rueckfall hat keine ids");
+    assert.deepEqual(kurz(ohneZeile.plan), kurz(gesaet.plan), "genauer Teil");
+    assert.deepEqual(kurz(ohneZeile.roughPlan), kurz(gesaet.roughPlan), "Vorschau-Woche");
   });
 
   await t.test("ein zweiter Aufruf saet nicht nochmal", async () => {

@@ -135,12 +135,15 @@ test("Standardplan ueber die Wochengrenze: ein harter Tag direkt nach einem hart
   for (const sport of ["mx", "hyrox", "fussball"]) {
     assert.deepEqual(standardplanMitAbstand(tage, sport).map((t) => t.sessionTyp), ["schwelle", "hit", "schwelle"], sport);
   }
+  // Saat und beide Rueckfaelle ohne Zeile rechnen EINE Funktion (lib/plan.ts standardplanBis):
+  // Kalenderwochen ab Montag, Abstand auch zu gespeicherten harten Zeilen. Das Verhalten pruefen
+  // tests/standardplanSaat ("der Inhalt ist derselbe wie vorher", "Die Rueckfaelle …").
   const plan = lies("../lib/plan.ts");
-  assert.match(plan, /const start = shiftDateStr\(wochenMontag\(today\), versatz\);/, "die Saat legt Kalenderwochen ab Montag");
-  assert.match(
-    plan,
-    /const zuSaeen = standardplanMitAbstand\(\s*wochen\.filter\(\(t\) => t\.date >= today && t\.date <= zielEnde && !belegt\.has\(t\.date\)\),\s*profile\.sport,\s*vorherHart,\s*\)/,
-  );
+  assert.match(plan, /for \(let start = wochenMontag\(von\); start <= bis; start = shiftDateStr\(start, 7\)\)/, "Kalenderwochen ab Montag");
+  assert.match(plan, /const zuSaeen = standardplanBis\(profile, today, zielEnde, harteDatenAus\(vorhandene\), belegt\)/, "die Saat");
+  assert.match(plan, /plan: standardplanBis\(profile, today, genauBis, harteDatenAus\(custom\)\),/, "der Rueckfall von getActivePlan");
+  assert.match(plan, /: standardplanBis\(profile, today, shiftDateStr\(roughStart, 6\), harteDatenAus\(custom\), new Set\(custom\.map\(\(w\) => w\.date\)\)\)/, "der Rueckfall der Vorschau");
+  assert.equal(plan.match(/generateWeekPlan\(/g)?.length, 1, "generateWeekPlan nur noch in standardplanBis");
 });
 
 test("Neuaufbau: die Untergrenze nach Wochenstunden zaehlt im Zweitversuch, nur mit Platz und ohne Abmachung", async () => {
