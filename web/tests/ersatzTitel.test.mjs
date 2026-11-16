@@ -104,3 +104,16 @@ test("Ein Zitat mit Kraft, Motos oder VO2max im alten Titel macht den Ersatz nic
   assert.equal(istMxEinheit("Motocross Training", ""), true);
   assert.equal(istLeistungstest({ title: "Feldtest Stetten–Mellingen — 20-Min-Zeitfahren" }), true);
 });
+
+test("die Sperre liest ihre eigenen Zeilen mit derselben Funktion — keine zweite Liste der Anfaenge", async () => {
+  const { readFileSync } = await import("node:fs");
+  const quelle = readFileSync(new URL("../lib/beschwerden.ts", import.meta.url), "utf8");
+  assert.match(quelle, /import \{ ersatzArt \} from "\.\/ersatzTitel";/, "lib/beschwerden.ts liest ersatzArt nicht aus lib/ersatzTitel.ts");
+  assert.doesNotMatch(quelle, /function ersatzArt\(|const ERSATZ_TITEL\b/, "lib/beschwerden.ts hat wieder eine eigene Fassung der Titelanfaenge");
+  // Jeder Anfang, den die Sperre schreibt, steht in ERSATZ_PRAEFIXE (sonst laese sie ihn nicht als Ersatz).
+  for (const vorlage of quelle.matchAll(/title: `([^`$]*)\$\{/g)) {
+    const anfang = vorlage[1];
+    if (!/statt|ohne|Pause/.test(anfang)) continue;
+    assert.ok(Object.values(ERSATZ_PRAEFIXE).some((p) => anfang.startsWith(p)), `«${anfang}» fehlt in ERSATZ_PRAEFIXE`);
+  }
+});

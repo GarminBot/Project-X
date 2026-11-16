@@ -39,6 +39,7 @@
 
 import type { Beschwerde, BeschwerdeMeldung, BeschwerdeStufe } from "@/db/schema";
 import { sportFamilie, watchSportHinweis, type SportFamilie } from "./sportFamilie";
+import { ersatzArt } from "./ersatzTitel";
 
 /** Bis zu diesem Schmerz bei Belastung (0–10) bleibt die Sportart erlaubt. */
 export const SCHMERZ_GRENZE = 3;
@@ -478,27 +479,16 @@ export function familienDerZeile(z: SperrZeile, hauptsport?: string | null): { f
 
 const istAusdauerTyp = (typ: string | null | undefined): boolean => typ === "z1z2" || typ === "schwelle" || typ === "hit" || typ == null || typ === "";
 
-/** So beginnen die Titel, die wendeSperreAn selbst schreibt (ersatzFuer). */
-const ERSATZ_TITEL = /^(Locker aufs Rad statt |Ersatz ohne |Locker statt «|Pause — )/;
 const TEST_IM_TITEL = /\b(feldtest|leistungstest|rampentest|stufentest|laktattest|ftp-?test|css-?test|cooper-?test|maximaltest|zeitfahren|time ?trial|testlauf|test)\b/i;
 
-type ErsatzArt = "rad" | "ohne" | "locker" | "pause";
-
-/**
- * Welche Art Ersatz eine Zeile ist, die die Sperre selbst geschrieben hat — oder null.
- *
- * Bis zum Pruefer vom 15.11.2026 galt jeder solche Titel als "schon ersetzt" und blieb
- * stehen. Wurde aus «nur locker» wieder eine Pause, standen die «Locker statt «Long
- * Run»» weiter im Plan: Laeufe in einer Laufpause. Seither liest die Sperre, was der
- * Ersatz IST, und prueft ihn wie jede andere Zeile.
- */
-function ersatzArt(title: string): ErsatzArt | null {
-  if (title.startsWith("Locker aufs Rad statt ")) return "rad";
-  if (title.startsWith("Ersatz ohne ")) return "ohne";
-  if (title.startsWith("Locker statt «")) return "locker";
-  if (title.startsWith("Pause — ")) return "pause";
-  return null;
-}
+// Welche Art Ersatz eine Zeile ist, die die Sperre selbst geschrieben hat, sagt ersatzArt aus
+// lib/ersatzTitel.ts: an denselben Titelanfaengen, die ersatzFuer unten schreibt (ERSATZ_PRAEFIXE).
+// Dort liest auch jeder andere Leser, der eine Zeile am Titel einordnet (Test, Fahrtag, Kraft).
+//
+// Bis zum Pruefer vom 15.11.2026 galt jeder solche Titel als "schon ersetzt" und blieb
+// stehen. Wurde aus «nur locker» wieder eine Pause, standen die «Locker statt «Long
+// Run»» weiter im Plan: Laeufe in einer Laufpause. Seither liest die Sperre, was der
+// Ersatz IST, und prueft ihn wie jede andere Zeile.
 
 /** Der Titel der ersetzten Einheit in «Locker statt «…»». */
 function innererTitel(title: string): string {
@@ -508,7 +498,7 @@ function innererTitel(title: string): string {
 
 /** Ein Leistungstest — am Titel erkannt, nie am Text ("nach dem Test locker" steht in vielen Beschreibungen). */
 export function istTestZeile(z: Pick<SperrZeile, "title">): boolean {
-  return TEST_IM_TITEL.test(z.title) && !ERSATZ_TITEL.test(z.title);
+  return TEST_IM_TITEL.test(z.title) && ersatzArt(z.title) == null;
 }
 
 // Intensitaet im Titel einer sonst lockeren Zeile: in «nur locker» und bei einem
