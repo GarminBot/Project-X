@@ -154,6 +154,8 @@ test("Pruefer 15.11.2026: Verneinung, nachgestellter Vorbehalt und die Uhr sind 
     "Dann streichen wir das Laufen, wenn es Donnerstag noch zieht.",
     "Falls es morgen noch zieht, bleibt Laufen gestrichen.",
     "Beim Laufen ist die Uhr pausiert, wenn du an der Ampel stehst.",
+    // Ohne «wenn»: hier haelt nur die Ausnahme fuer Uhr und Aufzeichnung (GERAET).
+    "Beim Laufen ist die Uhr pausiert.",
   ]) {
     assert.equal(behauptetSportpause(satz, WADE), null, satz);
   }
