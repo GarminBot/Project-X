@@ -56,6 +56,8 @@ import {
   type Morgengruss,
   type OffeneNachricht,
   type SpeicherWiderspruch,
+  wochenregelGesetzt,
+  zugesagteWochenzahl,
   type WerkzeugErgebnis,
 } from "./speicherBehauptung";
 
@@ -280,6 +282,10 @@ export async function pruefeSpeicherBehauptung(
     const satz = behauptetFestgehalten(antwortText);
     if (satz) w.festgehalten = { satz };
   }
+
+  // Eine zugesagte Zahl pro Woche ohne Wochenregel in diesem Zug (Fynn, 05.11.2026).
+  const wochenzahl = zugesagteWochenzahl(antwortText);
+  if (wochenzahl && !wochenregelGesetzt(zug.werkzeuge)) w.wochenzahl = { satz: wochenzahl };
 
   return Object.keys(w).length > 0 ? w : null;
 }
