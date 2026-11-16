@@ -10,6 +10,32 @@
 //
 // Ohne Import, damit auch die Sperre selbst es lesen kann, ohne einen Importkreis.
 
+/**
+ * Die Titelanfaenge, die die Sperre selbst schreibt, genau so (mit Leerzeichen), in der
+ * Reihenfolge, in der ersatzArt prueft. Die Sperre liest ihre eigenen Zeilen damit (ersatzArt),
+ * jeder andere Leser mit dem lockeren istErsatzTitel, das jeden dieser Anfaenge einschliesst.
+ */
+export const ERSATZ_PRAEFIXE = {
+  rad: "Locker aufs Rad statt ",
+  ohne: "Ersatz ohne ",
+  locker: "Locker statt «",
+  pause: "Pause — ",
+} as const;
+
+export type ErsatzArt = keyof typeof ERSATZ_PRAEFIXE;
+
+/** Welche Art Ersatz die Sperre geschrieben hat — streng an ihren Anfaengen, sonst null. */
+export function ersatzArt(titel: string): ErsatzArt | null {
+  for (const art of Object.keys(ERSATZ_PRAEFIXE) as ErsatzArt[]) {
+    if (titel.startsWith(ERSATZ_PRAEFIXE[art])) return art;
+  }
+  return null;
+}
+
+/**
+ * Locker gelesen fuer alle, die eine Zeile am Titel einordnen: auch ein Titel, den das Modell so
+ * schreibt ("Locker statt Intervalle"), ist eine lockere Einheit.
+ */
 export const ERSATZ_ANFANG = /^\s*(?:locker\s+(?:aufs\s+rad\s+)?statt|ersatz\s+ohne|pause\s*[—–-])/i;
 
 /** Ist die Zeile ein Ersatz der Beschwerden-Sperre (am Titelanfang erkannt)? */

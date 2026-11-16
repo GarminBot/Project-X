@@ -13,7 +13,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 const { wendeSperreAn } = await import("../lib/beschwerden.ts");
-const { istErsatzTitel } = await import("../lib/ersatzTitel.ts");
+const { ERSATZ_PRAEFIXE, ersatzArt, istErsatzTitel } = await import("../lib/ersatzTitel.ts");
 const { istLeistungstest, testOhneZielwert } = await import("../lib/testOhneZiel.ts");
 const { uhrTestOhneZiel } = await import("../lib/uhr/testZiel.ts");
 const { istFahrtagTitel } = await import("../lib/rennserie.ts");
@@ -66,9 +66,22 @@ test("Die Ersatzzeilen, die die Sperre aus einem Feldtest baut, liest jeder Lese
     assert.equal(r.geaendert.length, 1, `${name}: die Sperre ersetzt den Test`);
     const e = r.geaendert[0].ersatz;
     titel.add(e.title);
+    assert.notEqual(ersatzArt(e.title), null, `${name}: die Sperre erkennt ihre eigene Zeile streng`);
     neutral(e, `${name} «${e.title}»`);
   }
   assert.ok(titel.size >= 3, `mehrere Arten Ersatz geprueft: ${[...titel].join(" | ")}`);
+});
+
+test("Die strengen Anfaenge der Sperre liest auch jeder andere Leser als Ersatz", () => {
+  for (const [art, praefix] of Object.entries(ERSATZ_PRAEFIXE)) {
+    const titel = `${praefix}Feldtest 20 Min»`;
+    assert.equal(ersatzArt(titel), art, titel);
+    assert.equal(istErsatzTitel(titel), true, `locker gelesen: ${titel}`);
+  }
+  // Streng heisst: genau der Anfang der Sperre. Ein Titel des Modells ist fuer sie kein eigener Ersatz.
+  assert.equal(ersatzArt("Locker statt Intervalle"), null);
+  assert.equal(ersatzArt("locker statt «Feldtest»"), null);
+  assert.equal(istErsatzTitel("Locker statt Intervalle"), true, "fuer die anderen Leser aber locker");
 });
 
 test("Ein Zitat mit Kraft, Motos oder VO2max im alten Titel macht den Ersatz nicht hart", () => {
