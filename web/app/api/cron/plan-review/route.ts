@@ -46,7 +46,7 @@ import { mitSpur } from "@/lib/llm/kontext";
 import { pflegeFundament } from "@/lib/fundamentPflege";
 import { planLaufAktion, wochenplanungFaellig } from "@/lib/planFenster";
 import { wochenplanungAnstossen } from "@/lib/wochenplanung";
-import { ergaenzeKraftNetz, erzwingeAbstandImPlan, erzwingeKraftAbstandImPlan } from "@/lib/wochenvertragNetz";
+import { ergaenzeKraftNetz, erzwingeAbstandImPlan, erzwingeKraftAbstandImPlan, erzwingeTestOhneZielImPlan } from "@/lib/wochenvertragNetz";
 import {
   claimNotification,
   confirmNotification,
@@ -296,8 +296,14 @@ async function lauf() {
           console.error(`[plan-review] Kraft-Abstand fuer ${userId} gescheitert:`, err);
           return [] as string[];
         });
+        // Ein Leistungstest ohne Zielwert (lib/testOhneZiel.ts): aendert nur Text, keine
+        // Belastung — deshalb zuletzt, und ein Fehler kostet die Kraft nichts.
+        const testHinweise = await erzwingeTestOhneZielImPlan(userId, heute).catch((err) => {
+          console.error(`[plan-review] Test ohne Zielwert fuer ${userId} gescheitert:`, err);
+          return [] as string[];
+        });
         await confirmNotification(userId, "plan-netz", heute);
-        for (const h of [...abstandHinweise, ...kraftAbstandHinweise, ...hinweise]) netz.push(`${userId}: ${h}`);
+        for (const h of [...abstandHinweise, ...kraftAbstandHinweise, ...hinweise, ...testHinweise]) netz.push(`${userId}: ${h}`);
       } catch (err) {
         // Ein Fehler im Netz kostet den Plan nichts; der naechste Lauf versucht es
         // wieder. Kein Fehlerzaehler: es ist kein Ausfall der Planung.

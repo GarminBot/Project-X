@@ -35,6 +35,7 @@ import { abstandKontextAus, kraftKontextAus, umfangKontextAus, wochenBilanzenFue
 import { umfangsVerstoesse } from "./wochenumfang";
 import { abstandsVerstoesse, erzwingeAbstand, type AbstandsVerstoss } from "./harteTage";
 import { erzwingeKraftAbstand, kraftVerstoesse, type KraftVerstoss } from "./kraftAbstand";
+import { testOhneZielwert, zielwerteImTest } from "./testOhneZiel";
 import { sportFamilie, watchSportHinweis } from "./sportFamilie";
 import { KURZAUFZEICHNUNG_MIN } from "./analyticsShaping";
 import { istSprintPivotSport } from "./kraftphase";
@@ -117,7 +118,7 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
   vergangen: Parameters<typeof alsPruefbar>[0][],
   /** Die gemeinsamen Termine im Fenster, wie der Neuaufbau sie fuer die Normalisierung geladen hat. */
   termine: readonly GemeinsamerTermin[] = [],
-): Promise<{ zeilen: T[]; eingetragen: string[]; abstand: string[]; kraft: string[]; umfang: string[]; wiedereinstieg: Wiedereinstieg | null; fundament: FundamentSteuerung | null }> {
+): Promise<{ zeilen: T[]; eingetragen: string[]; abstand: string[]; kraft: string[]; umfang: string[]; test: string[]; wiedereinstieg: Wiedereinstieg | null; fundament: FundamentSteuerung | null }> {
   try {
     const g = await ladeNetzKontext(userId, heute);
     // DIE ZEILEN VOR DEM FENSTER. Die Wochenplanung am Sonntagabend plant ab Montag: der
@@ -163,9 +164,23 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
       delete kopie.fest;
       return kopie;
     };
-    const basis: T[] = entschaerft ? entschaerft.zeilen.map(ohneFest) : [...normalisiert];
+    let basis: T[] = entschaerft ? entschaerft.zeilen.map(ohneFest) : [...normalisiert];
     const abstand = (entschaerft?.geaendert ?? []).map((x) => `${x.datum} ("${x.vorher}")`);
 
+
+    // ── EIN LEISTUNGSTEST OHNE ZIELWERT (lib/testOhneZiel.ts) ─────────────
+    //
+    // Was nach Auftrag und Zweitversuch noch als Zielwert im Test steht, faellt aus dem
+    // Text; Strecke, Tageszeit und Protokoll bleiben. Vereinbarte Zeilen (id), der Tag
+    // einer Verabredung und ein heute schon gelaufener Tag bleiben, wie sie sind.
+    const test: string[] = [];
+    basis = basis.map((w) => {
+      if (w.id != null || terminTage.has(w.date) || (heuteGemacht && w.date === heute)) return w;
+      const bereinigt = testOhneZielwert(w);
+      if (bereinigt == null) return w;
+      test.push(`${w.date} ("${w.title}")`);
+      return { ...w, detail: bereinigt };
+    });
 
     const bilanzen = wochenBilanzenFuer(
       basis.map((w) => alsPruefbar({ ...w, pinned: w.id != null })),
@@ -208,10 +223,10 @@ export async function netzFuerNeuaufbau<T extends NormalisierbarerTag>(
     // Der Wochenumfang wird hier nur NACHGEZAEHLT, nicht gekuerzt — fuer das Protokoll.
     const umfangK = umfangKontextAus(pruef.kontext);
     const umfang = umfangK ? umfangsVerstoesse(zeilen.map((w) => ({ ...w, pinned: w.id != null })), umfangK).filter((v) => v.hart).map((v) => v.text) : [];
-    return { zeilen, eingetragen, abstand, kraft, umfang, wiedereinstieg: pruef.wiedereinstieg, fundament: pruef.fundament };
+    return { zeilen, eingetragen, abstand, kraft, umfang, test, wiedereinstieg: pruef.wiedereinstieg, fundament: pruef.fundament };
   } catch (err) {
     console.error(`Wochenvertrag-Netz (Neuaufbau) ${userId}:`, err);
-    return { zeilen: normalisiert, eingetragen: [], abstand: [], kraft: [], umfang: [], wiedereinstieg: null, fundament: null };
+    return { zeilen: normalisiert, eingetragen: [], abstand: [], kraft: [], umfang: [], test: [], wiedereinstieg: null, fundament: null };
   }
 }
 
@@ -536,6 +551,69 @@ export async function erzwingeKraftAbstandImPlan(userId: string, heute: string):
     }
   }
   return hinweise;
+}
+
+/**
+ * Die letzte Sicherung fuer einen Leistungstest in einem GESPEICHERTEN Plan
+ * (lib/testOhneZiel.ts), im Planlauf einmal am Tag: nennt er einen Zielwert oder den
+ * letzten Wert, faellt dieser Teil aus dem Text. Ohne Modell.
+ *
+ * Der Neuaufbau bereinigt vor dem Schreiben (netzFuerNeuaufbau); dieser Weg faengt, was
+ * im Chat entsteht oder davor entstand. Nie heute (der Athlet hat den Test vielleicht
+ * schon begonnen, und die Uhr traegt ihn), nie Vereinbartes, nie der Tag einer
+ * Verabredung, nie ein Platzhalter des Standardplans. Ohne bekanntes Protokoll
+ * (Schwimmen) bleibt der Text, und /plan meldet es.
+ */
+export async function erzwingeTestOhneZielImPlan(userId: string, heute: string): Promise<string[]> {
+  const [rows, termine] = await Promise.all([getPlannedWorkouts(userId), ladeGemeinsameTermine(userId, heute, shiftIsoDate(heute, 20))]);
+  const terminTage = new Set(aktiveTerminTage(termine));
+  const alsTest = (w: (typeof rows)[number]) => ({
+    title: w.title,
+    detail: w.detail,
+    sessionTyp: w.sessionTyp,
+    watchSport: w.watchPlan?.sport ?? null,
+    arbeitMin: w.arbeitMin,
+  });
+  const kandidaten = rows.filter(
+    (w) => w.date > heute && !w.pinned && w.herkunft !== "standard" && w.outcome !== "ausgefallen" && !terminTage.has(w.date) && zielwerteImTest(alsTest(w)).length > 0,
+  );
+  const hinweise: string[] = [];
+  for (const k of kandidaten) {
+    // Der Stand von eben kann ueberholt sein: geschrieben wird nur, wenn der Test noch so dasteht.
+    const alt = (await getPlannedWorkoutsByDate(userId, k.date)).find((w) => w.id === k.id && w.detail === k.detail && !w.pinned);
+    const neu = alt ? testOhneZielwert(alsTest(alt)) : null;
+    if (!alt || neu == null) {
+      if (!alt) hinweise.push(`${k.date}: Test ohne Zielwert ausgesetzt — der Tag hat sich waehrend des Laufs geaendert.`);
+      continue;
+    }
+    // Die Schritte auf der Uhr koennen den Zielwert tragen: vorher entfernen, sie entstehen beim naechsten Push neu.
+    const { bestEffortRemoveFromWatch } = await import("./planEditTool");
+    await bestEffortRemoveFromWatch(userId, alt);
+    await setPlannedWorkout(userId, alt.date, {
+      day: weekdayShortZurich(alt.date),
+      title: alt.title,
+      detail: neu,
+      slot: alt.slot ?? "ganztags",
+      watchPlan: alt.watchPlan ? { sport: alt.watchPlan.sport, steps: [] } : null,
+      sessionTyp: alt.sessionTyp ?? null,
+      durationMin: alt.durationMin ?? null,
+      arbeitMin: alt.arbeitMin ?? null,
+      vereinbart: false,
+      note: "Angepasst: Test ohne Zielwert",
+    });
+    hinweise.push(`${alt.date}: Zielwert aus dem Test "${alt.title}" gestrichen.`);
+  }
+  return hinweise;
+}
+
+/** Leistungstests mit Zielwert an einem dieser Tage — fuer das Edit-Werkzeug, auf dem gespeicherten Stand. */
+export async function testZielwerteAn(userId: string, heute: string, daten: readonly string[]): Promise<string[]> {
+  const tage = [...new Set(daten.filter((d) => d >= heute))].sort();
+  const zeilen = (await Promise.all(tage.map((d) => getPlannedWorkoutsByDate(userId, d)))).flat();
+  return zeilen.flatMap((w) => {
+    const werte = zielwerteImTest({ title: w.title, detail: w.detail, sessionTyp: w.sessionTyp, watchSport: w.watchPlan?.sport ?? null, arbeitMin: w.arbeitMin });
+    return werte.length > 0 ? [`${w.date} "${w.title}": ${werte.map((x) => `«${x}»`).join(", ")}`] : [];
+  });
 }
 
 /**

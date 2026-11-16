@@ -61,6 +61,7 @@ import { abstandKontextAus, abstandZeilen, kraftKontextAus, umfangKontextAus, wo
 import { nenntEntlastung, umfangAuftrag, umfangsVerstoesse } from "./wochenumfang";
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
+import { TEST_AUFTRAG, testsMitZielwert } from "./testOhneZiel";
 import { kraftBefund, qualitaetBefund, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
@@ -2329,6 +2330,8 @@ async function neuplanungAusfuehren(
     // Der Wochenumfang aus dem Ist: Schnitt, Grenze je Woche, Entlastung (lib/wochenumfang.ts).
     const umfangK = umfangKontextAus(wochenKontext.kontext);
     if (umfangK) wochenAuftrag += umfangAuftrag(umfangK, fenster.von, fenster.bis, profile.weeklyGoalHours);
+    // Ein Leistungstest nennt keinen Zielwert und keinen Bezug auf den letzten Wert (lib/testOhneZiel.ts).
+    wochenAuftrag += TEST_AUFTRAG;
   } catch (err) {
     console.error(`Plan ${userId}: Wochenvertrag nicht rechenbar — der Plan entsteht ohne ihn:`, err);
     wochenKontext = null;
@@ -2484,6 +2487,8 @@ async function neuplanungAusfuehren(
           // Eine harte Einheit des Modells ohne Arbeitszeit (Pflichtfeld, 6.4) — nur, was
           // geschrieben wird: an einem vereinbarten Tag faellt die Zeile des Modells weg.
           ...ohneArbeitszeit(verschmelzeMitPins(r.workouts, gepinnt)),
+          // Ein Leistungstest des Modells mit Zielwert oder Bezug auf den letzten Wert (lib/testOhneZiel.ts).
+          ...testsMitZielwert(verschmelzeMitPins(r.workouts, gepinnt)),
           // R-85 (Frische-Hierarchie, Dirt-Bike-Pause), nur bei MX: gezaehlt wird, was ein
           // zweiter Versuch beheben kann. Vereinbarte Zeilen, feste Termine und die Einheit
           // einer Verabredung bleiben stehen — stehen beide Seiten fest, meldet es /plan.
@@ -3059,6 +3064,7 @@ export async function wendePlanAn(
   // Tage, den das Modell nach dem zweiten Versuch stehen liess und der Code behoben hat.
   if (netz.abstand.length > 0) console.warn(`Plan ${userId}: Abstand harter Tage erzwungen — locker statt hart: ${netz.abstand.join(", ")}.`);
   if (netz.kraft.length > 0) console.warn(`Plan ${userId}: schwere Kraft erzwungen leicht — vor einer harten Einheit, an Folgetagen oder zu oft: ${netz.kraft.join(", ")}.`);
+  if (netz.test.length > 0) console.warn(`Plan ${userId}: Zielwert aus dem Leistungstest gestrichen: ${netz.test.join(", ")}.`);
   // Der Wochenumfang wird nicht vom Code gekuerzt (die Texte der Einheiten nennen ihre
   // Dauer, eine gekuerzte Zeile widerspraeche ihnen): was nach dem zweiten Versuch
   // noch zu viel ist, steht im Protokoll und auf /plan beim Coach.

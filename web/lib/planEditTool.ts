@@ -738,6 +738,7 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
   const abstand = planGeaendert ? await abstandVerletzt(userId, operations) : "";
   const kraftAbstand = planGeaendert ? await kraftAbstandVerletzt(userId, operations) : "";
   const umfang = planGeaendert ? await umfangVerletzt(userId, operations) : "";
+  const testZiel = planGeaendert ? await testZielVerletzt(userId, operations) : "";
   return (
     (planGeaendert || markiert
       ? `Direkt im Trainingsplan geändert, ab sofort sichtbar unter Trainingsplan: ${results.join(" ")}`
@@ -758,6 +759,9 @@ export async function executePlanEditTool(userId: string, input: PlanEditToolInp
       : "") +
     (umfang
       ? `\n\nACHTUNG, der Wochenumfang passt jetzt nicht zu dem, was der Athlet zuletzt trainiert hat:\n${umfang}\nKorrigier das in DIESER Antwort, oder sag ihm ausdruecklich, dass er es so wollte und was es kostet.`
+      : "") +
+    (testZiel
+      ? `\n\nACHTUNG, ein Leistungstest nennt jetzt einen Zielwert:\n${testZiel}\nEin Test hat keine Vorgabe und keinen Bezug auf den letzten Wert, sonst deckelt sie das Ergebnis. Schreib den Test in DIESER Antwort ohne (set): nur Protokoll, Pacing-Hinweis (gleichmaessig maximal, nicht zu schnell starten) und was gewertet wird.`
       : "") +
     (neuerStand ? `\n\n${FRISCHER_STAND_KOPF}\n${neuerStand}` : "")
   );
@@ -826,6 +830,23 @@ async function umfangVerletzt(userId: string, operations: Operation[]): Promise<
     return (await umfangVerstoesseAn(userId, todayIsoZurich(), daten)).map((t) => `- ${t}`).join("\n");
   } catch (err) {
     console.error(`edit_planned_workouts: Wochenumfang fuer ${userId} fehlgeschlagen:`, err);
+    return "";
+  }
+}
+
+/**
+ * Nennt ein Leistungstest an einem beruehrten Tag einen Zielwert oder den letzten Wert
+ * (lib/testOhneZiel.ts)? Verboten wird nichts — der Coach erfaehrt es in DIESER Antwort,
+ * und was stehen bleibt, bereinigt der Planlauf.
+ */
+async function testZielVerletzt(userId: string, operations: Operation[]): Promise<string> {
+  const daten = [...new Set(operations.flatMap((o) => [o.date, o.toDate]).filter((d): d is string => !!d && isValidIsoDate(d)))].sort();
+  if (daten.length === 0) return "";
+  try {
+    const { testZielwerteAn } = await import("./wochenvertragNetz");
+    return (await testZielwerteAn(userId, todayIsoZurich(), daten)).map((t) => `- ${t}`).join("\n");
+  } catch (err) {
+    console.error(`edit_planned_workouts: Test-Pruefung fuer ${userId} fehlgeschlagen:`, err);
     return "";
   }
 }

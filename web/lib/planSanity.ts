@@ -42,6 +42,7 @@ import { planDosis } from "./reiz";
 import { rennserieBefunde, type RennserieMarker } from "./rennserie";
 import { abstandsVerstoesse, reizPlaetze, type AbstandKontext } from "./harteTage";
 import { kraftVerstoesse, type KraftKontext, type KraftZeile } from "./kraftAbstand";
+import { zielwerteImTest } from "./testOhneZiel";
 import { umfangsVerstoesse, type UmfangKontext } from "./wochenumfang";
 
 import type { Level, Sport } from "./framework";
@@ -99,7 +100,7 @@ export function athletenZeile(b: Pick<Befund, "art" | "stufe" | "text" | "athlet
 export type Befund = {
   /** Womit der Athlet den Befund verknuepfen kann. */
   datum?: string;
-  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet" | "tonalitaet" | "intensitaet" | "kraft" | "umfang";
+  art: "tempo" | "puls" | "volumen" | "dauer" | "struktur" | "kontinuitaet" | "tonalitaet" | "intensitaet" | "kraft" | "umfang" | "test";
   /** Eine Zeile im Klartext, ohne Fachjargon. */
   text: string;
   /**
@@ -474,6 +475,7 @@ export function pruefePlan(
   befunde.push(...pruefeAbstand(plan, ctx));
   befunde.push(...pruefeKraftAbstand(plan, ctx));
   befunde.push(...pruefeUmfang(plan, ctx));
+  befunde.push(...pruefeTestOhneZiel(plan, ctx));
 
   if (realitaet.einheiten === 0) return befunde;
 
@@ -904,6 +906,34 @@ function pruefeUmfang(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
     stufe: v.hart ? ("warnung" as const) : ("hinweis" as const),
     text: v.text,
   }));
+}
+
+/**
+ * Ein Leistungstest nennt keinen Zielwert und keinen Bezug auf den letzten Wert
+ * (lib/testOhneZiel.ts). Fuer den Coach mit dem gefundenen Satzteil; der Athlet liest
+ * in seinen Worten, wie er den Test angeht — er sieht die Vorgabe ja im Text. Das Netz
+ * bereinigt den Text im Planlauf; stehen bleibt der Befund bei einem vereinbarten Test
+ * und bei einem, dessen Protokoll der Code nicht kennt (Schwimmen).
+ */
+function pruefeTestOhneZiel(plan: PruefbarerTag[], ctx: PruefKontext): Befund[] {
+  const heute = ctx.wochen?.heute;
+  return plan.flatMap((t) => {
+    if ((heute && t.date < heute) || t.outcome === "ausgefallen") return [];
+    const werte = zielwerteImTest(t);
+    if (werte.length === 0) return [];
+    return [
+      {
+        datum: t.date,
+        art: "test" as const,
+        stufe: "warnung" as const,
+        text:
+          `${kurzDatumSanity(t.date)} ("${t.title}"): der Leistungstest nennt einen Zielwert (${werte.map((w) => `«${w}»`).join(", ")}). ` +
+          `Ein Test hat keine Vorgabe und keinen Bezug auf den letzten Wert — sonst deckelt sie das Ergebnis, und die Zonen veralten trotz Test. ` +
+          `Nur Protokoll, Pacing-Hinweis (gleichmaessig maximal, nicht zu schnell starten) und was gewertet wird.`,
+        athletenText: `Im Test am ${kurzDatumSanity(t.date)} steht eine Vorgabe. Mach ihn ohne: so schnell, wie du es gleichmässig durchhältst, und nicht zu schnell starten — das Ergebnis setzt deine neuen Zonen.`,
+      },
+    ];
+  });
 }
 
 /** Der Kontext fuer lib/kraftAbstand.ts — null, wenn der Aufrufer ihn nicht mitgibt. */
