@@ -493,13 +493,15 @@ test("Verdrahtung: Neuaufbau (auch als Wochenplanung) und Werkzeug zaehlen nur, 
   assert.match(coach, /serieAktiv \? "" : compact \? "" : sessionVariantenBlock/);
   assert.match(coach, /serienPhase \?\?\s*\(profile\.planPhaseLabel && currentPhase/, "in der Serie ist die Phase die Serie");
   assert.match(coach, /\.filter\(\(r\) => !nachDerSerie\(r\)\)/);
-  assert.match(coach, /testFaellig: !serieAktiv && test\.faellig/);
+  // Seit dem 16.11.2026 nur am ersten Tag der Testwoche und nicht bei einer Beschwerde (lib/zustandstexte.ts).
+  assert.match(coach, /testFaellig: !serieAktiv && testHeuteAnkuendigen\(test, testGestern, testGesperrt\)/);
   assert.match(coach, /rennserie: r\.rennserie \?\? null/, "der Framework-Block reicht das Feld an taperAnkerRennen");
   const seite = lies("app/plan/page.tsx");
   assert.match(seite, /const saison = serienLage\?\.art === "aktiv" \? null : saisonLage/);
   // Die R-85-Hinweise stehen offen (Sturzrisiko), nicht eingeklappt unter "Werte, die nicht passen".
   assert.match(seite, /const uebrigeBefunde = befunde\.filter\(\(b\) => !wochenBefunde\.includes\(b\) && b\.rennserie == null\);/);
-  assert.match(seite, /\|\| fahrGruppen\.length > 0;/);
+  // Seit dem 16.11.2026 steht die Bedingung auf mehreren Zeilen (dazu die gemeldeten Beschwerden).
+  assert.match(seite, /const dringend =[^;]*\|\|\s*fahrGruppen\.length > 0\b[^;]*;/);
   assert.match(seite, /\{fahrGruppen\.map\(\(g, i\) => \(/);
 
   // getRaces liefert den Marker nie; gerechnet wird mit getRennserien. Das Serien-Feld nur bei MX.

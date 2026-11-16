@@ -126,6 +126,19 @@ export function faelligeZustandstexte(e: ZustandsEingabe): Zustandstext[] {
   return out;
 }
 
+/**
+ * Wird die Testwoche HEUTE angekuendigt? Nur an ihrem ersten Tag — "tritt heute in
+ * Kraft", wie jeder andere Wechsel hier — und nicht, solange eine gemeldete Beschwerde
+ * den Test sperrt (lib/beschwerden.ts).
+ *
+ * Bis zum 16.11.2026 stand die Ankuendigung die ganze Testwoche in jedem Kontext. Der
+ * Coach nannte den Feldtest deshalb in fast jeder Nachricht, einem Athleten mit
+ * Wadenverletzung jeden Morgen ("deine Zonen haengen noch am letzten Test").
+ */
+export function testHeuteAnkuendigen(heute: { faellig: boolean }, gestern: { faellig: boolean }, gesperrt: boolean): boolean {
+  return heute.faellig && !gestern.faellig && !gesperrt;
+}
+
 /** Fuer den Kontext-Block. Leer, wenn heute kein Wechsel ansteht. */
 export function renderZustandstexte(texte: Zustandstext[]): string {
   if (texte.length === 0) return "";

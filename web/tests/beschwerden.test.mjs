@@ -480,6 +480,14 @@ test("jeder Weg, der Planzeilen schreibt, kennt die Sperre", () => {
   const review = quelle("app/api/cron/plan-review/route.ts");
   assert.match(review, /pflegeBeschwerden\(userId/);
   assert.match(review, /beschwerdenGeaendertAm\(planProfil\.beschwerden\)/);
+  // Proaktiver Lauf: das Netz zwischen den Planlaeufen, VOR dem Uhr-Aufhol-Netz (was ersetzt
+  // wird, soll von der Uhr, bevor fuer denselben Tag etwas Neues hinaufgeht).
+  const proaktiv = quelle("lib/proactive.ts");
+  const sperre = proaktiv.indexOf("if (hatSperre(profile, todayIso)) await setzeSperreDurch(userId, { profil: profile });");
+  const uhr = proaktiv.indexOf("await dispatchWatchSync(userId);");
+  assert.ok(sperre > 0 && uhr > sperre, "der proaktive Lauf setzt die Sperre nicht vor dem Uhr-Netz durch");
+  // /plan sagt dem Athleten, warum aus dem Lauf eine Radfahrt wurde.
+  assert.match(quelle("app/plan/page.tsx"), /beschwerdenHinweise\(profile\.beschwerden, today\)/);
 });
 
 test("der Coach hat das Werkzeug, die Regel und den Block — und merkt eine Beschwerde nicht mehr nur im Gedaechtnis", () => {

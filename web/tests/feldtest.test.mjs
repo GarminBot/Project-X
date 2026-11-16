@@ -80,6 +80,20 @@ test("eine brauchbare Nachricht mit Rest am Ende wird GERETTET, nicht verworfen"
   assert.equal(g.text, echt, "der Rest muss weg, der Text unveraendert bleiben");
 });
 
+test("ein ganzer Werkzeugaufruf samt Ergebnis vor dem Text faellt als Block weg (15.11.2026)", () => {
+  // Morgengruss vom 15.11.2026: der Aufruf stand mit seinem Wetter-JSON vor der Anrede.
+  const prosa =
+    "Guten Morgen — heute ist es soweit: **Frauenfeld Halbmarathon**, 21.2 km, und der Plan ist bewusst ruhig formuliert. " +
+    "Frauenfeld hat 2 °C am Morgen, trocken und bedeckt, gegen Mittag etwa 10 °C.";
+  const roh =
+    'extern#tool# get_weather {"ort":"Frauenfeld"}#result#{"ort":"Frauenfeld","aktuell":{"temp":2,"bedingung":"bedeckt"},"hoechstwert":10,"niederschlag_wahrscheinlichkeit":15}extern ' +
+    prosa;
+  assert.equal(istModellArtefakt(roh), true);
+  assert.deepEqual(ohneWerkzeugReste(roh), { text: prosa, verworfen: false });
+  // Nur der Aufruf, keine Prosa: verworfen wie jede leere Antwort.
+  assert.equal(ohneWerkzeugReste('extern#tool# get_weather {"ort":"Bern"}#result#{"temp":2}extern').verworfen, true);
+});
+
 test("ein Text ohne Reste laeuft unveraendert durch", () => {
   const echt = "Sauber gelaufen — 4:23/km auf 20 Minuten ist ein starker Test.";
   assert.deepEqual(ohneWerkzeugReste(echt), { text: echt, verworfen: false });

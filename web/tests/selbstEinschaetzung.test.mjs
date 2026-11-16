@@ -43,8 +43,16 @@ test("Garmins x10-Skala in summaryDTO: RPE 70 -> 7, Feel 75 -> 'stark'", () => {
   assert.deepEqual(leseSelbstEinschaetzung(antwort), { rpe: 7, gefuehl: "stark" });
 });
 
-test("eine bereits unskalierte 1-10-Angabe wird unveraendert uebernommen", () => {
+test("eine bereits unskalierte 1-9-Angabe wird unveraendert uebernommen", () => {
   assert.equal(leseSelbstEinschaetzung({ directWorkoutRpe: 7 }).rpe, 7);
+});
+
+test("Garmins Rohwert 10 ist RPE 1, nicht RPE 10 — und 100 ist RPE 10", () => {
+  // 15.11.2026: acht lockere Einheiten (Puls 95–142) standen mit RPE 10 in der
+  // Datenbank, weil die Zeile erst UEBER 10 teilte. Der Athlet hatte "1" getippt.
+  assert.equal(leseSelbstEinschaetzung({ directWorkoutRpe: 10 }).rpe, 1);
+  assert.equal(leseSelbstEinschaetzung({ directWorkoutRpe: 20 }).rpe, 2);
+  assert.equal(leseSelbstEinschaetzung({ directWorkoutRpe: 100 }).rpe, 10);
 });
 
 test("0 heisst 'keine Angabe', und ein fremder Wert (150) wird verworfen statt geraten", () => {

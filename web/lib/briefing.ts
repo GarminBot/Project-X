@@ -156,6 +156,29 @@ export type BriefingResult =
  * nebeneinander: der Athlet soll nicht subtrahieren muessen, und das Modell
  * soll die Richtung nicht aus zwei Zahlen erschliessen.
  */
+/**
+ * Fehlt ein Wert der Nacht von heute, sagt eine Zeile unter den Morgenzahlen das
+ * ausdruecklich — sonst nimmt das Modell die juengste Nacht aus dem Kontext und nennt
+ * sie "die Nacht". Gefunden bei der Analyse aller Chats vom 15.11.2026 an drei Konten:
+ * die Uhr hatte noch nicht synchronisiert, und der Gruss nannte Schlaf und Ruhepuls von
+ * gestern als die von heute. Die Regel "erklaere nicht, dass Daten fehlen" bleibt: die
+ * Zeile ist eine Anweisung an das Modell, kein Satz fuer den Athleten.
+ */
+export function fehlendeNachtwerteZeile(heute: { sleepHours?: number | null; restingHr?: number | null; hrv?: number | null } | undefined): string | null {
+  const fehlt: string[] = [];
+  if (heute?.sleepHours == null) fehlt.push("Schlaf");
+  if (heute?.restingHr == null) fehlt.push("Ruhepuls");
+  if (heute?.hrv == null) fehlt.push("HRV");
+  if (fehlt.length === 0) return null;
+  if (fehlt.length === 3) {
+    return (
+      "Die Nacht von heute ist noch nicht uebertragen: nenne KEINE Werte zu Schlaf, Ruhepuls oder HRV — auch nicht die der Vortage " +
+      "aus dem Kontext, das waeren nicht die Werte dieser Nacht. Lass den Punkt «die Nacht» weg, ohne zu erklaeren, dass etwas fehlt."
+    );
+  }
+  return `Fuer die Nacht von heute fehlt noch: ${fehlt.join(", ")}. Nenne dafuer keinen Wert eines Vortags aus dem Kontext — er waere nicht von dieser Nacht.`;
+}
+
 export function rohwerteZeilen(
   heute:
     | {
@@ -447,6 +470,9 @@ export async function sendMorningBriefing(
       return v.length >= 5 ? v.reduce((a, b) => a + b, 0) / v.length : null;
     };
     const zeilen: string[] = [...rohwerteZeilen(heute, basis)];
+    // Fehlt ein Wert dieser Nacht, sagt es eine Zeile ausdruecklich (fehlendeNachtwerteZeile).
+    const fehlt = fehlendeNachtwerteZeile(heute);
+    if (fehlt) zeilen.push(fehlt);
     if (engineState.load) {
       zeilen.push(
         `Fitness ${engineState.load.ctl}, Ermuedung ${engineState.load.atl}, Form ${engineState.load.tsb}` +

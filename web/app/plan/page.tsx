@@ -64,6 +64,7 @@ import { LAST_ZEILEN } from "@/lib/trainingLoad";
 import { Abschnitt, Kennzahlen, type Kennzahl } from "@/components/analytics/klartext/Rahmen";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import { fundamentHinweise } from "@/lib/fundament";
+import { beschwerdenHinweise } from "@/lib/beschwerden";
 import { waechterGemeldet } from "@/lib/fundamentWaechterStand";
 import Rueckblick, { type RueckblickZeile } from "@/components/plan/Rueckblick";
 import { tempoMitLabel } from "@/lib/analyticsShaping";
@@ -241,6 +242,9 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   });
   const fundamentDringend = fundamentZeilen.filter((h) => h.dringend);
   const fundamentInfo = fundamentZeilen.filter((h) => !h.dringend);
+  // Gemeldete Beschwerden (lib/beschwerden.ts): warum aus dem Lauf eine Radfahrt wurde
+  // und wann es weitergeht — in den Worten des Athleten, offen wie die Fundamentphase.
+  const beschwerdeZeilen = beschwerdenHinweise(profile.beschwerden, today);
   const befunde = pruefePlan(
     [...plan, ...roughPlan].map((p) => ({
       date: p.date,
@@ -421,7 +425,13 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
   })();
 
 // Was den Plan in Frage stellt, steht sichtbar; der Rest klappt auf.
-  const dringend = standZeile.art === "fehler" || unvollstaendig || wochenBefunde.length > 0 || fundamentDringend.length > 0 || fahrGruppen.length > 0;
+  const dringend =
+    standZeile.art === "fehler" ||
+    unvollstaendig ||
+    wochenBefunde.length > 0 ||
+    fundamentDringend.length > 0 ||
+    fahrGruppen.length > 0 ||
+    beschwerdeZeilen.length > 0;
   const weitereHinweise =
     fundamentInfo.length +
     (standZeile.art !== "ok" && standZeile.art !== "fehler" ? 1 : 0) +
@@ -649,6 +659,11 @@ export default async function PlanPage({ searchParams }: { searchParams: Promise
                       <Hinweis art="gefahr">{standZeile.text}</Hinweis>
                     ) : null}
                     {unvollstaendig ? <Befunde befunde={sichtbareBefunde} unvollstaendig /> : null}
+                    {beschwerdeZeilen.map((text, i) => (
+                      <Hinweis key={`beschwerde-${i}`} art="warnung">
+                        {text}
+                      </Hinweis>
+                    ))}
                     {fundamentDringend.map((h, i) => (
                       <Hinweis key={`fundament-${i}`} art={h.art}>
                         {h.text}

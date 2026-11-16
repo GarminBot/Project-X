@@ -40,7 +40,7 @@ import { eigenePrognoseKontext, type EigenePrognoseKontextDaten } from "./eigene
 import { vo2maxAusMetrics } from "./geraeteWerte";
 import { renderNaehrstoffe, renderTagesDetail } from "./tagesDetailText";
 import { krankheitAus, krankheitsTage } from "./krankheit";
-import { beschwerdenBlock } from "./beschwerden";
+import { beschwerdenBlock, normalisiereBeschwerden, sperreAus } from "./beschwerden";
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
@@ -74,7 +74,7 @@ import { beschreibeWiederholung, ortsUhrzeit, terminAm } from "./wiederholung";
 import { kontextBlock as essplanKontextBlock, type GespeicherterPlan } from "./essplan";
 import { dauerText } from "./zeitformat";
 import { sichtbareSchwellen } from "./thresholds";
-import { faelligeZustandstexte, renderZustandstexte } from "./zustandstexte";
+import { faelligeZustandstexte, renderZustandstexte, testHeuteAnkuendigen } from "./zustandstexte";
 import { tagesGateRegeln } from "./frameworkDoc";
 import { normalisiereSkelett, renderSkelett, skelettAbgleich } from "./skeleton";
 import { kraftImWiedereinstieg, wiedereinstiegAus, WIEDEREINSTIEG_PAUSE_TAGE } from "./wiedereinstieg";
@@ -4057,6 +4057,10 @@ ${(() => {
   const testTakt = testTaktFuer(profile.level, fundament.steuerung);
   const test = testLage(testTakt.level, profile.memberSince, today, { intervallWochen: testTakt.intervallWochen });
   const gestern = shiftIsoDate(today, -1);
+  // Angekuendigt wird nur am ersten Tag der Testwoche, und nie, solange eine gemeldete
+  // Beschwerde den Test sperrt (testHeuteAnkuendigen in lib/zustandstexte.ts).
+  const testGestern = testLage(testTakt.level, profile.memberSince, gestern, { intervallWochen: testTakt.intervallWochen });
+  const testGesperrt = !sperreAus(normalisiereBeschwerden(profile.beschwerden), today).leer;
   const taperPhaseGestern: TaperPhase = naechsterWettkampf
     ? computeTaper(
         Math.round(
@@ -4083,7 +4087,7 @@ ${(() => {
       lagerBeginntHeute: lager.aktiv && lager.von === today,
       lagerEndetHeute: !lager.aktiv && lager.abklingwoche && lager.kommend == null,
       // In der MX-Rennserie gibt es weder Test- noch Entlastungswoche (R-85).
-      testFaellig: !serieAktiv && test.faellig,
+      testFaellig: !serieAktiv && testHeuteAnkuendigen(test, testGestern, testGesperrt),
       // Dasselbe "beginnt heute"-Muster wie beim Taper: heute Entlastung,
       // gestern noch nicht. Braucht kein neues Feld und kann deshalb nicht
       // steckenbleiben — beides wird aus memberSince gerechnet.

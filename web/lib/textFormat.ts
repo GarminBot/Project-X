@@ -390,7 +390,19 @@ const WERKZEUG_ARTEFAKTE = [
   /<\/?invoke\b/i,
   /<\/?antml:/i,
   /"tool_uses?"\s*:/i,
+  // 15.11.2026, Morgengruss an einen Athleten: der ganze Aufruf samt Ergebnis vor dem
+  // Text — "extern#tool# get_weather {…}#result#{…}extern Guten Morgen …".
+  /#tool#/i,
+  /#result#/i,
 ];
+
+/**
+ * Ein ganzer Werkzeugaufruf als Text, mit Nutzlast: "<praefix>#tool# name {…}#result#{…}<praefix>".
+ * Er faellt als BLOCK weg — die Tags allein zu streichen liesse das Wetter-JSON im Text
+ * stehen. Das Praefix ("extern") steht vorne und hinten; die Rueckreferenz findet das Ende
+ * auch, wenn das Ergebnis selbst geschweifte Klammern enthaelt.
+ */
+const WERKZEUG_BLOCK = /(\S*)#tool#[\s\S]*?#result#[\s\S]*?\}\1(?=\s|$)\s*/gi;
 
 /** Wahr, wenn irgendwo im Text Reste einer Werkzeug-Syntax stehen. */
 export function istModellArtefakt(text: string): boolean {
@@ -432,7 +444,9 @@ const MIN_PROSA_ZEICHEN = 80;
  */
 export function ohneWerkzeugReste(text: string): { text: string; verworfen: boolean } {
   if (!text || !istModellArtefakt(text)) return { text, verworfen: false };
-  let rest = text;
+  // Zuerst ganze Aufrufe samt Nutzlast (siehe WERKZEUG_BLOCK), dann einzelne Tags.
+  const ohneBloecke = text.replace(WERKZEUG_BLOCK, "");
+  let rest = ohneBloecke;
   for (const m of WERKZEUG_ARTEFAKTE) rest = rest.replace(new RegExp(m.source, "gi"), " ");
   // Was zwischen den Tags stand, ist Werkzeug-Nutzlast und keine Prosa:
   // JSON-Fragmente, Feldnamen, Klammern. Sie zaehlen nicht als Text.
@@ -444,7 +458,7 @@ export function ohneWerkzeugReste(text: string): { text: string; verworfen: bool
   // Die BEREINIGTE Fassung des Originals zurueckgeben, nicht die entkernte:
   // oben wurden Klammern und Anfuehrungszeichen entfernt, um Prosa zu
   // MESSEN — verschickt wird der Text mit seiner Zeichensetzung.
-  let sauber = text;
+  let sauber = ohneBloecke;
   for (const m of WERKZEUG_ARTEFAKTE) sauber = sauber.replace(new RegExp(m.source, "gi"), "");
   return { text: sauber.trim(), verworfen: false };
 }
