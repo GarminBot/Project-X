@@ -2377,6 +2377,9 @@ async function neuplanungAusfuehren(
   }
   const context =
     basisKontext +
+    // Ein Sportartwechsel der letzten 28 Tage (lib/sportwechsel.ts): der Grund des
+    // Neuaufbaus und was er bedeutet — vor dem Skelett, das gilt, was er bestaetigt hat.
+    sportwechselAuftragFuer(profile, today) +
     // R-85: in der MX-Rennserie die Rolle jedes Plantags aus der Schablone, in der
     // Bike-Pause "keine Motos" — fuer genau die Tage dieses Plans. Vor allem, was der
     // Athlet vereinbart hat: vereinbarte Tage, Termine und Abmachungen stehen naeher am Ende.
@@ -2384,9 +2387,6 @@ async function neuplanungAusfuehren(
     (await vereinbarteTageBlock(userId, fenster.von)) +
     gemeinsameTermineAuftrag(gemeinsameTermine, fenster.von, fenster.bis) +
     verwaisteEinheitenAuftrag(verwaist) +
-    // Ein Sportartwechsel der letzten 28 Tage (lib/sportwechsel.ts): der Grund des
-    // Neuaufbaus und was er bedeutet — vor dem Skelett, das gilt, was er bestaetigt hat.
-    sportwechselAuftragFuer(profile, today) +
     gelaendeGrenzen +
     vereinbarungenAuftrag(profile.trainingSkeleton, planDaten, planLevel, { ohnePaar: wettkampfDaten(races) }) +
     wochenAuftrag +
