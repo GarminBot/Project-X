@@ -70,6 +70,7 @@ import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
 import { phasenTextOhneWiedereinstieg } from "./engines/phasenBehauptung";
 import { krankheitAus } from "./krankheit";
 import { beschwerdenAuftrag, normalisiereBeschwerden, sperreAus, sperrVerstoesseImVorschlag, wendeSperreAn } from "./beschwerden";
+import { sportwechselAuftragFuer } from "./sportwechsel";
 import { setzeSperreDurch, sperrLageFuer } from "./beschwerdenAblauf";
 import {
   hatAusschluss,
@@ -2383,6 +2384,9 @@ async function neuplanungAusfuehren(
     (await vereinbarteTageBlock(userId, fenster.von)) +
     gemeinsameTermineAuftrag(gemeinsameTermine, fenster.von, fenster.bis) +
     verwaisteEinheitenAuftrag(verwaist) +
+    // Ein Sportartwechsel der letzten 28 Tage (lib/sportwechsel.ts): der Grund des
+    // Neuaufbaus und was er bedeutet — vor dem Skelett, das gilt, was er bestaetigt hat.
+    sportwechselAuftragFuer(profile, today) +
     gelaendeGrenzen +
     vereinbarungenAuftrag(profile.trainingSkeleton, planDaten, planLevel, { ohnePaar: wettkampfDaten(races) }) +
     wochenAuftrag +

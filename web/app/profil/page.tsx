@@ -17,7 +17,9 @@
  */
 
 import { getCocktail, hasStrengthSlot, LEVELS, SPORTS } from "@/lib/framework";
-import { offeneSportBezuege } from "@/lib/skeleton";
+import { offeneSportBezuege, offeneWochenzahlen } from "@/lib/skeleton";
+import { abgelegteFamilien, sportBezuege, sportwechselHinweise, sportwechselLaeuft } from "@/lib/sportwechsel";
+import { todayIsoZurich } from "@/lib/time";
 import { Hinweis } from "@/components/dashboard/Bausteine";
 import { sportBeispiele } from "@/lib/sportBeispiele";
 import { nameFuerStil, TRAINING_APPROACH_ANZEIGE } from "@/lib/coachStil";
@@ -26,7 +28,7 @@ import { requireExistingUser } from "@/lib/auth";
 import { hatAdminZugang } from "@/lib/rollen";
 import KontoPanel from "@/components/KontoPanel";
 import MfaPanel from "@/components/MfaPanel";
-import { getAthleteProfile, getMemoryEntries } from "@/lib/repo";
+import { getAthleteProfile, getMemoryEntries, getRaces } from "@/lib/repo";
 import {
   deleteMemoryEntryAction,
   resetCoachKnowledgeAction,
@@ -88,6 +90,25 @@ export default async function ProfilPage({
     bewertungVon(user.sub),
   ]);
   const { error } = await searchParams;
+
+  // Fynns Delta vom 14.11.2026 (lib/sportwechsel.ts): was eine abgelegte Sportart in den
+  // ersten 28 Tagen nach dem Wechsel noch nennt. Die Wettkaempfe nur dann geladen.
+  const heute = todayIsoZurich();
+  const wechsel = profile.letzterSportwechsel;
+  const wechselHinweise = sportwechselLaeuft(wechsel, heute)
+    ? sportwechselHinweise(
+        sportBezuege({
+          ereignis: wechsel,
+          familien: abgelegteFamilien(wechsel, [profile.sport, ...profile.secondarySports], profile.trainingSkeleton),
+          heute,
+          rahmen: profile.constraints,
+          vorlieben: profile.preferences,
+          anweisungen: profile.methodologyPreference,
+          gedaechtnis: memory,
+          rennen: await getRaces(user.sub).catch(() => []),
+        }),
+      )
+    : [];
 
   const cocktail = getCocktail(profile.sport, profile.level);
   // Beispiele der eigenen Sportart (lib/sportBeispiele.ts) statt fest Laufen.
@@ -189,6 +210,18 @@ export default async function ProfilPage({
                 Sportarten. Der Termin bleibt, bis du etwas sagst: sag dem Coach im Chat, ob er bleibt.
               </Hinweis>
             ))}
+            {offeneWochenzahlen(profile.trainingSkeleton).map((z) => (
+              <Hinweis key={`zahl-${z.typ}`} art="warnung">
+                Die Abmachung «{z.text}» pro Woche stammt von vor deinem Sportartwechsel. Sie gilt weiter, bis du etwas sagst: sag
+                dem Coach im Chat, ob sie bleibt.
+              </Hinweis>
+            ))}
+            {wechselHinweise.length > 0 && (
+              <Hinweis>
+                Seit deinem Sportartwechsel: {wechselHinweise.join(" ")} Bis du es bestätigst, plant der Coach nichts mehr danach.
+                Was nicht mehr gilt, änderst du hier oder sagst es ihm im Chat.
+              </Hinweis>
+            )}
             <AutoWahl
               feld="level"
               label="Level"

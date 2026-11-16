@@ -40,7 +40,8 @@ import { eigenePrognoseKontext, type EigenePrognoseKontextDaten } from "./eigene
 import { vo2maxAusMetrics } from "./geraeteWerte";
 import { renderNaehrstoffe, renderTagesDetail } from "./tagesDetailText";
 import { krankheitAus, krankheitsTage } from "./krankheit";
-import { beschwerdenBlock, testSperreAmTag, testSperreDerHauptsportart } from "./beschwerden";
+import { beschwerdenBlock, normalisiereBeschwerden, sperreAus, testSperreAmTag, testSperreDerHauptsportart } from "./beschwerden";
+import { ausnahmenFuerWaechter, keineHarteVereinbart, QUALITAETS_WAECHTER_FENSTER, qualitaetsWaechterAus } from "./qualitaetsWaechter";
 import { renderZyklusMarker, type ZyklusMarker } from "./zyklusMarker";
 import { renderSchlafDetail } from "./garminSleep";
 import type { FeldHerkunft, HealthFeld } from "./healthMerge";
@@ -84,6 +85,7 @@ import { fundamentKraftAnatomisch, fundamentLage, testTaktFuer, WAECHTER_WOCHEN,
 import type { ReizDaten } from "./reizDatenLaden";
 import { pruefePlan, wochenBilanzenFuer } from "./planSanity";
 import { baueWochenKontext } from "./planPruefKontext";
+import { abgelegteFamilien, sportBezuege, sportwechselBlock, sportwechselLaeuft } from "./sportwechsel";
 import { rennserieBlock, rennserieLage, wirksameRennserien, type RennserieMarker } from "./rennserie";
 import { bilanzBlock } from "./wochenvertrag";
 import { QUALITAET_SESSION_TYPEN } from "./intensitaet";
@@ -2080,7 +2082,7 @@ export function buildAthleteContext(params: {
    * geplanteNachrichtenBlock: genau dieser Nachsehen-Aufruf hat am 10.09.2026
    * die Morgennachricht gekostet.
    */
-  geplant?: { sendAt: Date; anlass: string | null; text: string }[];
+  geplant?: { sendAt: Date; anlass: string | null; text: string; wiederholung?: { tage: Wochentag[] } | null }[];
   /**
    * Mahlzeiten der letzten 15 Tage — fuer das Energieverfuegbarkeits-Screening.
    *
@@ -2871,6 +2873,38 @@ export function buildAthleteContext(params: {
     belastungsWarnung: overload.level === "reduzieren",
     verlaengert: fundament.verlaengertBis != null,
   });
+  // Der Qualitaets-Waechter (lib/qualitaetsWaechter.ts, Fynns Delta vom 14.11.2026): mehr als
+  // zehn Tage ohne Reiz bei unauffaelligen Signalen. Dieselbe Rechnung wie die Meldung der
+  // Planpflege — hier fuer Chat und Neuaufbau.
+  const qualitaetsWaechter = qualitaetsWaechterAus({
+    verlauf: params.reizDaten
+      ? reizVerlauf({
+          daten: params.reizDaten.zeilen,
+          plan: params.fundamentEinhaltung ?? undefined,
+          schwellen: params.reizDaten.schwellen,
+          heute: today,
+          fensterTage: QUALITAETS_WAECHTER_FENSTER,
+          hauptSport: profile.sport,
+          ersteEinheit: params.reizDaten.ersteEinheit,
+        })
+      : null,
+    heute: today,
+    ausnahmen: ausnahmenFuerWaechter({
+      memberSince: profile.memberSince,
+      level: zyklusLevel,
+      races: races.map((r) => ({ ...r, priority: r.priority as "A" | "B" | "C" })) as Race[],
+      rennserien: serien,
+      heute: today,
+    }),
+    krank: krankheit.lage !== "keine",
+    pause: wiedereinstieg.lage !== "keiner",
+    beschwerde: !sperreAus(normalisiereBeschwerden(profile.beschwerden), today).leer,
+    belastungsWarnung: overload.level === "reduzieren",
+    fundament: fundament.laeuft,
+    level: profile.level,
+    sport: profile.sport,
+    keineHarte: keineHarteVereinbart(profile.trainingSkeleton, today),
+  });
   // Taper-Phase: nur dann ist TSB laut 16.1 der PRIMAERE Steuerwert.
   //
   // Der Anker ist NICHT der chronologisch naechste Termin: ein Testrennen drei
@@ -3377,6 +3411,32 @@ export function buildAthleteContext(params: {
     // kennt und nicht aus dem Skelett wieder einplant.
     today,
   );
+  // ── DER SPORTARTWECHSEL (lib/sportwechsel.ts, Fynns Delta vom 14.11.2026) ──────
+  //
+  // Was eine abgelegte Sportart noch nennt (Rahmenbedingungen, Gedaechtnis, Wettkampf-
+  // kalender, Serien), steht als "von vor dem Wechsel" da, statt weiter zu steuern —
+  // gerechnet gegen die Sportarten von heute und das Wochenskelett. Nach 28 Tagen leer.
+  const wechsel = profile.letzterSportwechsel ?? null;
+  let sportwechselText = "";
+  if (sportwechselLaeuft(wechsel, today)) {
+    const familien = abgelegteFamilien(wechsel, [profile.sport, ...(profile.secondarySports ?? [])], profile.trainingSkeleton);
+    sportwechselText = sportwechselBlock({
+      ereignis: wechsel,
+      heute: today,
+      familien,
+      bezuege: sportBezuege({
+        ereignis: wechsel,
+        familien,
+        heute: today,
+        rahmen: profile.constraints,
+        vorlieben: profile.preferences,
+        anweisungen: profile.methodologyPreference,
+        gedaechtnis: memory,
+        rennen: races,
+        serien: geplant ?? [],
+      }),
+    }).trim();
+  }
 
   // ── 4.1 / R-41 + R-43: Mehrsport-Koordination ────────────────────────────
   //
@@ -3903,7 +3963,7 @@ ${wiedereinstieg.text}
 ## Fundamentphase (gerechnet, Abschnitt 11.4)
 ${fundament.text}
 Waechter (mehr als ${WAECHTER_WOCHEN} Wochen ohne Reiz ab der Schwelle): ${waechter.text}
-${krankheit.lage !== "keine" ? `## Krankheitszeichen (Symptom-Protokoll und Chat, Abschnitt 11.2)\n${krankheit.text}\n` : ""}${beschwerdenText ? `${beschwerdenText}\n` : ""}## Ueberlastung (gerechnet)
+${qualitaetsWaechter.aktiv ? `${qualitaetsWaechter.text}\n` : ""}${krankheit.lage !== "keine" ? `## Krankheitszeichen (Symptom-Protokoll und Chat, Abschnitt 11.2)\n${krankheit.text}\n` : ""}${beschwerdenText ? `${beschwerdenText}\n` : ""}## Ueberlastung (gerechnet)
 ${
   overload.level === "ok"
     ? "Unauffaellig — der Plan kann wie vorgesehen laufen."
@@ -3924,7 +3984,7 @@ ${renderReds(reds)}${(() => {
 })()}
 ## Gate fuer die naechsten Einheiten (Abschnitt 15.1/15.3)
 ${gateUebersicht}
-${gemeinsamBlock ? `\n${gemeinsamBlock}\n` : ""}${skelettBlock ? `\n${skelettBlock}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}${rennserieText ? `\n${rennserieText}\n` : ""}${mxHinweis ? `\n${mxHinweis}\n` : ""}${mxLimiter ? `\n${mxLimiter}\n` : ""}${mxArmPump ? `\n${mxArmPump}\n` : ""}
+${gemeinsamBlock ? `\n${gemeinsamBlock}\n` : ""}${skelettBlock ? `\n${skelettBlock}\n` : ""}${sportwechselText ? `\n${sportwechselText}\n` : ""}${mehrsportBlock ? `\n${mehrsportBlock}\n` : ""}${rennserieText ? `\n${rennserieText}\n` : ""}${mxHinweis ? `\n${mxHinweis}\n` : ""}${mxLimiter ? `\n${mxLimiter}\n` : ""}${mxArmPump ? `\n${mxArmPump}\n` : ""}
 ${flaschenhals ? `## Flaschenhals (Abschnitt 6.4)\n${flaschenhals}\n` : ""}${eisen.text ? `${eisen.text}\n` : ""}
 ## Soll-Ist der letzten Tage
 ${

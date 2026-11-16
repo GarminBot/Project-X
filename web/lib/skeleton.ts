@@ -280,7 +280,7 @@ export function wochenregelLabel(r: SkelettWochenregel): string {
 }
 
 /** Der gespeicherte Sportwechsel, geprueft — offen bleibt nur, was im Skelett noch steht. */
-function sportwechselAus(roh: unknown, eintraege: SkelettEintrag[]): SkelettSportwechsel | null {
+function sportwechselAus(roh: unknown, eintraege: SkelettEintrag[], wochenregeln: SkelettWochenregel[]): SkelettSportwechsel | null {
   if (!roh || typeof roh !== "object") return null;
   const w = roh as Record<string, unknown>;
   if (typeof w.am !== "string" || !w.am) return null;
@@ -298,8 +298,12 @@ function sportwechselAus(roh: unknown, eintraege: SkelettEintrag[]): SkelettSpor
     .filter((t): t is string => typeof t === "string" && t.trim() !== "")
     .map((t) => t.trim().slice(0, 120))
     .slice(0, 10);
-  if (offen.length === 0 && entfernt.length === 0) return null;
-  return { am: w.am, offen, entfernt };
+  // Eine offene Wochenzahl ist nur offen, solange sie gespeichert ist.
+  const regeln = [...new Set(Array.isArray(w.regeln) ? w.regeln : [])].filter(
+    (typ): typ is "qualitaet" | "vo2max" => (typ === "qualitaet" || typ === "vo2max") && wochenregeln.some((r) => r.typ === typ),
+  );
+  if (offen.length === 0 && entfernt.length === 0 && regeln.length === 0) return null;
+  return { am: w.am, offen, entfernt, ...(regeln.length > 0 ? { regeln } : {}) };
 }
 
 export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
@@ -426,7 +430,7 @@ export function normalisiereSkelett(roh: unknown): TrainingSkeleton | null {
   // Ein Skelett aus NUR einer Wochenzahl ist ebenso gueltig ("mindestens zwei
   // Qualitaetsreize pro Woche" sagt nichts ueber einen Wochentag).
   if (eintraege.length === 0 && ausschluesse.length === 0 && wochenregeln.length === 0) return null;
-  const sportwechsel = sportwechselAus(o.sportwechsel, eintraege);
+  const sportwechsel = sportwechselAus(o.sportwechsel, eintraege, wochenregeln);
   return {
     eintraege,
     ...(sportwechsel ? { sportwechsel } : {}),
@@ -1184,7 +1188,7 @@ function bereinige(
 }
 
 /** Die Sportart-Familien, die diese Sportarten betreiben (Triathlon: Laufen, Rad, Schwimmen; Hyrox laeuft). */
-function betriebeneFamilien(sportarten: string[]): Set<SportFamilie> {
+export function betriebeneFamilien(sportarten: readonly string[]): Set<SportFamilie> {
   const f = new Set<SportFamilie>();
   for (const id of sportarten) {
     const eigene = sportFamilie(id);
@@ -1210,6 +1214,17 @@ function betriebeneFamilien(sportarten: string[]): Set<SportFamilie> {
  *   - Ein fester Termin, den erst die Sportart-Familie erkennt ("Matchli", "Match",
  *     "Moto-Training"), BLEIBT und steht in `offen`: der Coach fragt, /profil zeigt es.
  *
+ *
+ * Dazu die Wochenzahlen (Fynns Delta, Regel zum Sportartwechsel: gespeicherte Struktur-Eintraege wie "1 harte Einheit"
+ * zur Bestaetigung vorlegen, Kontingent neu ableiten):
+ *   - eine vereinbarte Sportart je Woche, die nicht mehr betrieben wird ("Rad 1x pro
+ *     Woche", Rad abgelegt), faellt weg und steht in `entfernt` — wie ein fester Termin
+ *     mit ihrer Kennung;
+ *   - eine vereinbarte Qualitaets- oder VO2max-Zahl bleibt und steht in `regeln`: sie
+ *     kann neben der abgelegten Sportart vereinbart worden sein ("hoechstens eine harte
+ *     Einheit", weil der Match der zweite harte Tag war). Auch wenn eine Sportart NEU
+ *     dazukommt — dann ist das Kontingent ebenso neu zu bestaetigen.
+ *
  * Unveraendert (dieselbe Referenz), wenn der Wechsel nichts betrifft — dann bleibt
  * auch ein frueherer offener Wechsel stehen.
  */
@@ -1218,27 +1233,71 @@ export function skelettNachSportwechsel(
   sportarten: string[],
   weggefallen: { id: string; name: string; worte: string[] }[],
   am: string,
+  opts: {
+    /** Sportarten, die dazukamen. */
+    neu?: { id: string; name: string }[];
+    /** Das Kontingent zur Bestaetigung vorlegen? Nicht in der Einrichtung — dort ist die Wahl kein Wechsel. */
+    kontingent?: boolean;
+  } = {},
 ): TrainingSkeleton | null {
-  if (!s || weggefallen.length === 0) return s;
+  const neu = opts.neu ?? [];
+  if (!s || (weggefallen.length === 0 && neu.length === 0)) return s;
   const { eintraege, entfernt, geaendert } = bereinige(s, sportarten, weggefallen);
   const betrieben = betriebeneFamilien(sportarten);
+  // Ueber die Familien der abgelegten Sportart, nicht ueber ihre Kennung allein: auch
+  // Triathlon (Laufen, Rad, Schwimmen) legt Familien ab.
+  const abgelegtVon = (familie: SportFamilie) => weggefallen.find((x) => betriebeneFamilien([x.id]).has(familie));
   const offen: SkelettSportwechsel["offen"] = [];
   for (const e of eintraege) {
     if (e.rolle !== "fix") continue;
     const familie = sportFamilie(e.hinweis);
     if (!familie || familie === "sonst" || betrieben.has(familie)) continue;
-    const w = weggefallen.find((x) => sportFamilie(x.id) === familie);
+    const w = abgelegtVon(familie);
     if (w) offen.push({ tag: e.tag, ...(e.slot ? { slot: e.slot } : {}), sport: w.id, name: w.name });
   }
-  if (!geaendert && offen.length === 0) return s;
+  const entfernteRegeln: SkelettWochenregel[] = [];
+  const wochenregeln = (s.wochenregeln ?? []).filter((r) => {
+    if (r.typ !== "sport" || !r.sport) return true;
+    const familie = sportFamilie(r.sport);
+    if (!familie || familie === "sonst" || betrieben.has(familie) || !abgelegtVon(familie)) return true;
+    entfernteRegeln.push(r);
+    return false;
+  });
+  const tag = am.slice(0, 10);
+  const regeln = opts.kontingent === false ? [] : [
+    ...new Set(
+      wochenregeln
+        .filter((r) => (r.typ === "qualitaet" || r.typ === "vo2max") && (r.bis == null || r.bis >= tag))
+        .map((r) => r.typ as "qualitaet" | "vo2max"),
+    ),
+  ];
+  if (!geaendert && offen.length === 0 && entfernteRegeln.length === 0 && regeln.length === 0) return s;
   const text = (e: SkelettEintrag) => `${eintragName(e)} ${e.hinweis ?? e.sport ?? "fester Termin"}`;
   return (
     normalisiereSkelett({
       ...s,
       eintraege,
-      sportwechsel: { am, offen, entfernt: entfernt.map(text) },
+      wochenregeln,
+      sportwechsel: {
+        am,
+        offen,
+        entfernt: [...entfernt.map(text), ...entfernteRegeln.map((r) => `Wochenzahl «${wochenregelLabel(r)}»`)],
+        ...(regeln.length > 0 ? { regeln } : {}),
+      },
     }) ?? null
   );
+}
+
+/**
+ * Die offenen Wochenzahlen eines Sportwechsels, je mit ihrem Wortlaut fuer den Athleten
+ * (/profil, Werkzeug-Rueckmeldung). Leer ohne offenen Wechsel.
+ */
+export function offeneWochenzahlen(s: TrainingSkeleton | null | undefined): { typ: "qualitaet" | "vo2max"; text: string }[] {
+  if (!s?.sportwechsel?.regeln?.length) return [];
+  return s.sportwechsel.regeln.flatMap((typ) => {
+    const r = [...(s.wochenregeln ?? [])].reverse().find((x) => x.typ === typ);
+    return r ? [{ typ, text: wochenregelLabel(r) }] : [];
+  });
 }
 
 /** Die offenen Fragen eines Sportwechsels, je mit dem Termin, wie er heute im Skelett steht. */
@@ -1317,6 +1376,12 @@ export function renderSkelett(
         `OFFEN seit dem Sportartwechsel am ${am}: ${offeneFragen
           .map((o) => `${eintragName(o)} "${o.termin}" nennt ${o.sportName}, das nicht mehr zu seinen Sportarten gehoert`)
           .join("; ")}. Der Termin gilt weiter, bis er etwas sagt — frag ihn einmal, ob er bleibt (weg: trainingSkeletonEntfernen; bleibt: denselben Tag mit trainingSkeleton bestaetigen).`,
+      );
+    }
+    const offeneZahlen = offeneWochenzahlen(s);
+    if (offeneZahlen.length > 0) {
+      teile.push(
+        `OFFEN seit dem Sportartwechsel am ${am}: ${offeneZahlen.map((z) => `die Wochenzahl "${z.text}"`).join(" und ")} stammt von vor dem Wechsel — vielleicht galt sie nur neben der Sportart, die jetzt wegfaellt. Sie gilt weiter, bis er etwas sagt. Frag ihn einmal, ob sie mit seinen Sportarten von heute so bleibt (bleibt: dieselbe Wochenzahl mit update_athlete_settings wochenregeln bestaetigen; weg: wochenregelnAufheben).`,
       );
     }
   }

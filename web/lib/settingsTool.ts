@@ -17,7 +17,7 @@ import { addMemoryEntry, getAllCalendars, getAthleteProfile, getConnection, setC
 import { SOURCE_BY_PROVIDER, trenneVerbindung } from "./verbindungTrennen";
 import { WOCHENTAGE, type FundamentEintrag, type SkelettAusschluss, type SkelettEintrag, type SkelettWochenregel, type StreichEintrag, type TrainingSkeleton, type Wochentag } from "@/db/schema";
 import { anweisungsRueckmeldung } from "./anweisungAenderung";
-import { mergeSkelett, mitAusfall, normalisiereSkelett, offeneSportBezuege, skelettEintragAus, wochenregelSportName, wochenregelText } from "./skeleton";
+import { mergeSkelett, mitAusfall, normalisiereSkelett, offeneSportBezuege, offeneWochenzahlen, skelettEintragAus, wochenregelSportName, wochenregelText } from "./skeleton";
 import { WOCHENREGEL_MAX } from "./wochenvertrag";
 import { listeAusEingabe } from "./werkzeugListe";
 import { skelettWiderspruch, skelettWiderspruchText } from "./engines/skelettBehauptung";
@@ -1318,6 +1318,12 @@ export async function executeSettingsTool(userId: string, input: SettingsToolInp
       if (offen.length > 0) {
         teile.push(
           `OFFEN: ${offen.map((o) => `${o.tag} "${o.termin}" nennt ${o.sportName}`).join("; ")} — frag ihn, ob der Termin bleibt (weg: trainingSkeletonEntfernen; bleibt: denselben Tag mit trainingSkeleton bestaetigen)`,
+        );
+      }
+      const zahlen = offeneWochenzahlen(s);
+      if (zahlen.length > 0) {
+        teile.push(
+          `OFFEN: ${zahlen.map((z) => `die Wochenzahl "${z.text}"`).join(" und ")} stammt von vor dem Wechsel — frag ihn, ob sie mit seinen Sportarten von heute bleibt (bleibt: dieselbe Wochenzahl mit wochenregeln bestaetigen; weg: wochenregelnAufheben)`,
         );
       }
       if (teile.length > 0) sportwechselText = `Sportartwechsel: ${teile.join(". ")}.`;

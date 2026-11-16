@@ -848,6 +848,13 @@
       "when": 1794758830564,
       "tag": "0121_beschwerden",
       "breakpoints": true
+    },
+    {
+      "idx": 122,
+      "version": "7",
+      "when": 1794848740277,
+      "tag": "0122_letzter_sportwechsel",
+      "breakpoints": true
     }
   ]
 }

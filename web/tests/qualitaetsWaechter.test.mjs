@@ -1,0 +1,124 @@
+// Der Qualitaets-Waechter (Fynns Delta vom 14.11.2026, der Guard seiner Regel zum Sportartwechsel):
+// "> 10 Tage ohne Qualitaetsreiz bei unauffaelligen Signalen und ohne Deload/Verletzung ->
+// Hinweis an Coach und Athlet." Endet eine Sportart, deren Termine die harten Tage waren,
+// verschwindet die Qualitaet still aus der Woche — bei Fynn ab dem 16.11.2026 zwei Wochen.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const W = await import("../lib/qualitaetsWaechter.ts");
+const { zyklusLage } = await import("../lib/zyklus.ts");
+const { shiftIsoDate, wochenMontag } = await import("../lib/time.ts");
+
+const HEUTE = "2026-11-16";
+const verlauf = (letzterReiz, extra = {}) => ({
+  letzterReiz,
+  letzteQuelle: letzterReiz ? "pace" : null,
+  tageOhne: null,
+  messbar: 14,
+  einheiten: 16,
+  datenSeit: "2026-08-01",
+  darunter: 0,
+  aussagekraeftig: true,
+  ...extra,
+});
+const RUHIG = { krank: false, pause: false, beschwerde: false, belastungsWarnung: false, fundament: false, level: "amateur", sport: "laufsport", keineHarte: false };
+const waechter = (v, extra = {}) => W.qualitaetsWaechterAus({ verlauf: v, heute: HEUTE, ausnahmen: [], ...RUHIG, ...extra });
+
+test("mehr als zehn Tage ohne Reiz meldet er, zehn nicht", () => {
+  const elf = waechter(verlauf("2026-11-05"));
+  assert.equal(elf.aktiv, true);
+  assert.equal(elf.tageOhne, 11);
+  assert.match(elf.text, /QUALITAETSREIZ FEHLT: seit 11 Tagen kein Reiz ab der Schwelle mit Dosis/);
+  assert.match(elf.text, /zuletzt am 05\.11\./);
+  assert.match(elf.text, /Ein verpasster Reiz wird nicht nachgeholt: einer, nicht zwei/);
+  const zehn = waechter(verlauf("2026-11-06"));
+  assert.equal(zehn.aktiv, false);
+  assert.equal(zehn.tageOhne, 10);
+  // Kein Reiz im ganzen Fenster: das ganze Fenster zaehlt.
+  const keiner = waechter(verlauf(null));
+  assert.equal(keiner.aktiv, true);
+  assert.equal(keiner.tageOhne, W.QUALITAETS_WAECHTER_FENSTER);
+  assert.match(keiner.text, /in den letzten 28 Tagen/);
+});
+
+test("Entlastung, Taper, Lager und Rennserie zaehlen nicht mit", () => {
+  const deload = [{ von: "2026-11-09", bis: "2026-11-15", art: "deload" }];
+  const w = W.qualitaetsWaechterAus({ verlauf: verlauf("2026-11-01"), heute: HEUTE, ausnahmen: deload, ...RUHIG });
+  assert.equal(w.tageOhne, 8, "15 Tage seit dem Reiz, davon 7 Entlastung");
+  assert.equal(w.aktiv, false);
+});
+
+test("er schweigt, wo die Zeit ohne Reiz erklaert ist — und ohne tragende Messung", () => {
+  const v = verlauf("2026-11-01");
+  for (const [extra, grund] of [
+    [{ fundament: true }, /Fundamentphase/],
+    [{ level: "einsteiger" }, /Einsteiger/],
+    [{ sport: "fitness" }, /Fitness/],
+    [{ keineHarte: true }, /vereinbart: keine harte Einheit/],
+    [{ krank: true }, /Krankheitszeichen/],
+    [{ pause: true }, /Trainingspause/],
+    [{ beschwerde: true }, /gemeldete Beschwerde/],
+    [{ belastungsWarnung: true }, /Belastungswarnung/],
+  ]) {
+    const w = waechter(v, extra);
+    assert.equal(w.aktiv, false, JSON.stringify(extra));
+    assert.match(w.schweigtWeil, grund);
+  }
+  const ungemessen = waechter(verlauf("2026-11-01", { aussagekraeftig: false, messbar: 3 }));
+  assert.equal(ungemessen.aktiv, false);
+  assert.match(ungemessen.text, /Nicht messbar/);
+  assert.equal(waechter(null).aktiv, false);
+});
+
+test("vergangene Entlastungswochen kommen aus dem Zyklus — auch vor dem Montag dieser Woche", () => {
+  const memberSince = new Date("2026-06-01T08:00:00Z");
+  // Die letzte Entlastungswoche des 3:1-Zyklus vor dieser Woche.
+  let montag = wochenMontag(HEUTE);
+  do montag = shiftIsoDate(montag, -7);
+  while (!zyklusLage(memberSince, montag, "amateur").testwoche);
+  assert.ok(montag >= shiftIsoDate(HEUTE, -28), "in vier Wochen liegt immer eine");
+  const ausnahmen = W.ausnahmenFuerWaechter({ memberSince, level: "amateur", races: [], rennserien: [], heute: HEUTE });
+  assert.ok(ausnahmen.some((x) => x.art === "deload" && x.von === montag), `Entlastung ab ${montag} fehlt: ${JSON.stringify(ausnahmen)}`);
+});
+
+test("vereinbart keine harte Einheit: nur solange die Abmachung gilt", () => {
+  const s = (r) => ({ eintraege: [], wochenregeln: [r] });
+  assert.equal(W.keineHarteVereinbart(s({ typ: "qualitaet", max: 0 }), HEUTE), true);
+  assert.equal(W.keineHarteVereinbart(s({ typ: "qualitaet", max: 0, bis: "2026-11-15" }), HEUTE), false);
+  assert.equal(W.keineHarteVereinbart(s({ typ: "qualitaet", max: 0, ab: "2026-11-23" }), HEUTE), false);
+  assert.equal(W.keineHarteVereinbart(s({ typ: "qualitaet", max: 1 }), HEUTE), false);
+  assert.equal(W.keineHarteVereinbart(null, HEUTE), false);
+});
+
+test("die Meldung an den Athleten: fester Text, mit dem naechsten Qualitaetstag im Plan", () => {
+  const plan = [
+    { date: "2026-11-17", title: "Locker 45 Min", sessionTyp: "z1z2" },
+    { date: "2026-11-19", title: "Schwelle 3x10 Min", sessionTyp: "schwelle" },
+    { date: "2026-11-25", title: "VO2max 5x3 Min", sessionTyp: "hit" },
+  ];
+  assert.deepEqual(W.naechsterQualitaetstag(plan, HEUTE), plan[1]);
+  assert.equal(W.naechsterQualitaetstag([plan[0], plan[2]], HEUTE), null, "nur die naechsten sieben Tage");
+  const w = waechter(verlauf("2026-11-03"));
+  const lang = (iso) => `[${iso}]`;
+  const mit = W.qualitaetsMeldungText(w, plan[1], lang);
+  assert.equal(
+    mit,
+    "Seit 13 Tagen war keine Einheit an oder über deiner Schwelle dabei (zuletzt am [2026-11-03]). Deine Werte sind unauffällig, also gehört wieder eine harte Einheit in die Woche. Im Plan steht die nächste am [2026-11-19]: «Schwelle 3x10 Min».",
+  );
+  assert.match(W.qualitaetsMeldungText(w, null, lang), /In den nächsten sieben Tagen steht im Plan keine\. Sag mir, wann es dir passt, dann plane ich sie ein\.$/);
+  assert.doesNotMatch(mit, /R-\d|Reiz/, "keine Regelnummer, kein Fachwort");
+});
+
+test("verdrahtet: Planlauf vor der Planung, Coach-Kontext mit derselben Rechnung", () => {
+  const route = readFileSync(new URL("../app/api/cron/plan-review/route.ts", import.meta.url), "utf8");
+  const pflege = route.indexOf("await pflegeQualitaetsWaechter(");
+  assert.ok(pflege > 0 && pflege < route.indexOf("const need = planRefreshNeed("), "vor planRefreshNeed");
+  const coach = readFileSync(new URL("../lib/coach.ts", import.meta.url), "utf8");
+  assert.match(coach, /const qualitaetsWaechter = qualitaetsWaechterAus\(\{/);
+  assert.match(coach, /\$\{qualitaetsWaechter\.aktiv \? `\$\{qualitaetsWaechter\.text\}\\n` : ""\}/);
+  const p = readFileSync(new URL("../lib/qualitaetsWaechterPflege.ts", import.meta.url), "utf8");
+  assert.match(p, /minute < 8 \* 60 \|\| minute >= 20 \* 60/, "nur tagsueber");
+  assert.match(p, /darfProaktiv\(userId, "qualitaet-waechter"\)/, "Probezeit und Abo-Pause: ausgesetzt");
+  assert.match(p, /releaseNotification\(userId, QUALITAETS_MELDUNG\.kind, QUALITAETS_MELDUNG\.dedupKey\)/, "Freigabe beim naechsten Reiz");
+});
