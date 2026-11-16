@@ -678,6 +678,7 @@ test("das Werkzeug meldet die Pause, ersetzt die Laeufe sofort und loest den Pin
   const antwort = await executeInjuryTool(id, { action: "report", ort: "linke Wade", sportarten: ["lauf"], alltagSchmerzfrei: false, notiz: "Stich beim Lauf" });
   assert.match(antwort, /Beschwerde gespeichert: «linke Wade»/);
   assert.match(antwort, /PAUSE für lauf/);
+  assert.match(antwort, /auch auf dem Rad und im Ersatztraining keine harte Einheit und keinen Hüpftest/, "das Gehen schmerzt: das Werkzeug sagt es dem Coach");
   assert.match(antwort, /Im Plan sofort ersetzt \(3\)/);
   const zeilen = await zeilenVon(id);
   const am = (d, slot) => zeilen.find((z) => z.date === d && z.slot === slot);
@@ -711,6 +712,13 @@ test("das Werkzeug meldet die Pause, ersetzt die Laeufe sofort und loest den Pin
   const { istAblehnung } = await import("../lib/engines/speicherBehauptung.ts");
   assert.equal(istAblehnung(zu), true);
   assert.equal(istAblehnung(antwort), false);
+
+  // Gehen schmerzfrei, der Belastungstest fehlt noch: die Laufpause bleibt, harte
+  // Einheiten in den anderen Sportarten sind wieder planbar.
+  const frei = await executeInjuryTool(id, { action: "update", alltagSchmerzfrei: true });
+  assert.match(frei, /PAUSE für lauf/);
+  assert.match(frei, /Gehen ist jetzt als schmerzfrei gemeldet/);
+  assert.doesNotMatch(frei, /keine harte Einheit und keinen Hüpftest/);
 });
 
 test("der Neuaufbau schreibt keinen Lauf in eine Laufpause — auch wenn das Modell ihn liefert", { skip: !LOKAL }, async () => {
