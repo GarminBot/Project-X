@@ -148,6 +148,17 @@ test("harter Tag: der freiwillige Termin zaehlt nur, wenn er im Plan steht", () 
     }).kontext.abstand;
   assert.equal(abstand(FYNN).harterFixTag(MI), false, "eine Woche ohne Matchli hat am Mittwoch keinen harten Tag");
   assert.equal(abstand(PFLICHT).harterFixTag(MI), true);
+  // Die Kraft-Sicherung: an einem Tag mit festem Termin ist eine Krafteinheit meist der
+  // Termin selbst und weicht nie — beim freiwilligen nur, wenn er im Plan steht.
+  const kraft = (skelett) =>
+    baueWochenKontext({
+      profile: { sport: "laufsport", level: "amateur", memberSince: new Date("2026-01-05T00:00:00Z"), birthYear: 1990, weeklyGoalHours: 6, trainingSkeleton: skelett },
+      races: [],
+      heute: "2026-11-16",
+      aktivitaeten: [],
+    }).kontext.kraftAbstand;
+  assert.equal(kraft(FYNN).fixTag(MI), false);
+  assert.equal(kraft(PFLICHT).fixTag(MI), true);
   // Steht es im Plan, zaehlt es ueber seine Zeile.
   const k = { heute: "2026-11-16", mindestTage: 2, harterFixTag: abstand(FYNN).harterFixTag };
   assert.equal(harteTage([{ date: MI, title: "Matchli (freiwillig)", sessionTyp: "fix" }], k).get(MI)?.gegeben, true);

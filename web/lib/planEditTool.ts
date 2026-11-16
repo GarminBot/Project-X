@@ -29,7 +29,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { revalidatePath } from "next/cache";
 import type { SkelettEintrag, TrainingSkeleton, WatchSport, WatchStep, Wochentag } from "@/db/schema";
 import { WOCHENTAGE } from "@/db/schema";
-import { mergeSkelett, mitAusfall, pruefeVereinbarungen, rolleAusSessionTyp } from "./skeleton";
+import { mergeSkelett, mitAusfall, pruefeVereinbarungen, rolleAusSessionTyp, wettkampfDaten } from "./skeleton";
 import type { Level } from "./framework";
 import { merkeWatchWaisen, removeWorkoutFromWatch } from "./garminWorkouts";
 import { dispatchWatchSync } from "./plan";
@@ -47,6 +47,7 @@ import {
   getHealthMetrics,
   getPlannedWorkoutByDate,
   getPlannedWorkoutsByDate,
+  getRaces,
   getRennserien,
   getWriteTargetCalendar,
   markPlannedWorkoutOutcome,
@@ -1000,7 +1001,11 @@ async function vereinbarungenVerletzt(userId: string, operations: Operation[]): 
     const profil = await getAthleteProfile(userId);
     if (!profil.trainingSkeleton) return "";
     const zeilen = (await Promise.all(daten.map((d) => getPlannedWorkoutsByDate(userId, d)))).flat();
-    return pruefeVereinbarungen(profil.trainingSkeleton, zeilen, (profil.level ?? "amateur") as Level)
+    // Ein Wettkampftag verlangt weder Paar noch Anker — wie auf /plan und im Neuaufbau. Bis zum
+    // 16.11.2026 fehlte das hier: das Werkzeug meldete am Renntag ein fehlendes Paar, das /plan
+    // nicht kannte.
+    const races = await getRaces(userId).catch(() => []);
+    return pruefeVereinbarungen(profil.trainingSkeleton, zeilen, (profil.level ?? "amateur") as Level, { ohnePaar: wettkampfDaten(races) })
       .map((v) => `- ${v.text}`)
       .join("\n");
   } catch (err) {

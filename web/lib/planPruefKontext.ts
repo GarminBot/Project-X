@@ -423,7 +423,10 @@ export function baueWochenKontext(a: PruefKontextEingabe): PruefKontextErgebnis 
   // dem Athleten: dort gilt nur "nie in den 24 h vor einem Reiz". Eine Krafteinheit an
   // einem Tag mit festem Termin ist meist der Termin selbst (Crossfit am Samstag) und
   // weicht nie von selbst.
-  const alleFix = (skelett?.eintraege ?? []).filter((e) => e.rolle === "fix");
+  // Ein FREIWILLIGER Termin ist es nur, wenn er im Plan steht — dann als eigene fix-Zeile.
+  // Steht er diese Woche nicht drin, ist die Kraft an seinem Wochentag die eigene Einheit
+  // der Planung und darf wie jede andere leichter werden (abgestimmt mit der Delta-Sitzung).
+  const alleFix = (skelett?.eintraege ?? []).filter((e) => e.rolle === "fix" && !e.freiwillig);
   const kraftAbstand: PruefKontext["kraftAbstand"] = {
     ohneHaeufigkeit: sport === "fitness" || sport === "hyrox",
     fixTag: (d) => alleFix.some((e) => e.tag === weekdayShortZurich(d) && !faelltAus(skelett, d, e)),
