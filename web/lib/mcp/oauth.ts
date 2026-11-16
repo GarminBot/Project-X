@@ -80,7 +80,7 @@ export type McpAdressen = {
 /** Pfad des MCP-Endpunkts in der App. */
 export const MCP_PFAD = "/mcp";
 /** Pfad der Zustimmungsseite. */
-export const VERBINDEN_PFAD = "/mcp/verbinden";
+export const VERBINDEN_PFAD = "/ki/verbinden";
 /** Die oeffentliche Beschreibung auf der Website. */
 export const MCP_DOKU_URL = "https://sniixx.com/mcp";
 

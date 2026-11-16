@@ -101,15 +101,17 @@ export default async function KiSeite({ searchParams }: { searchParams: Promise<
         <div className="space-y-1">
           <h3 className="font-semibold">Claude (Web, Desktop, Handy)</h3>
           <p className="text-muted">
-            In Claude unter Einstellungen › Connectors einen eigenen Connector hinzufügen, als Namen „Sniixx“ und die Adresse oben
-            eintragen. Danach auf „Verbinden“, bei Sniixx anmelden und erlauben. Ein eigener Connector geht auch im Gratis-Plan.
+            In Claude unter „Customize“ › „Connectors“ auf „Add“ › „Add custom connector“ (in deiner Sprache heissen die Menüs
+            vielleicht etwas anders). Als Namen „Sniixx“ und die Adresse oben eintragen, die erkannten Einstellungen lassen, dann
+            „Connect“, bei Sniixx anmelden und erlauben. Im Gratis-Plan von Claude geht ein eigener Connector.
           </p>
         </div>
         <div className="space-y-1">
           <h3 className="font-semibold">ChatGPT</h3>
           <p className="text-muted">
-            Auf chatgpt.com im Browser unter Einstellungen › Apps eine eigene App mit der Adresse oben hinzufügen (ab ChatGPT Plus,
-            nicht in der Handy-App), dann bei Sniixx anmelden und erlauben.
+            Auf chatgpt.com im Browser in den Einstellungen unter Apps (oder Connectors) › Erweitert den Entwicklermodus
+            einschalten, dann eine eigene App mit der Adresse oben anlegen, bei Sniixx anmelden und erlauben. Welche Pläne das
+            können und ob ChatGPT dabei auch Einträge ändern darf, legt OpenAI fest — bei Plus und Pro teils nur lesend.
           </p>
         </div>
         <div className="space-y-2">

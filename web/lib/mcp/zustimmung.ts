@@ -1,4 +1,4 @@
-// Der Entscheid auf /mcp/verbinden: erlauben oder ablehnen.
+// Der Entscheid auf /ki/verbinden: erlauben oder ablehnen.
 //
 // Das Formular schickt die ganze OAuth-Anfrage als versteckte Felder zurueck.
 // Sie wird hier ein ZWEITES Mal geprueft, gegen die Datenbank — was aus dem

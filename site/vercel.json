@@ -7,7 +7,7 @@
   "trailingSlash": false,
   "redirects": [
     {
-      "source": "/:pfad(abo|admin|analytics|coach|einrichten|einwilligung|ernaehrung|framework|freunde|kennenlernen|login|passwort-neu|plan|profil|runclubs|tools|verbindungen|willkommen)",
+      "source": "/:pfad(abo|admin|analytics|coach|einrichten|einwilligung|ernaehrung|framework|freunde|kennenlernen|ki|login|passwort-neu|plan|profil|runclubs|tools|verbindungen|willkommen)",
       "has": [
         {
           "type": "host",
@@ -18,7 +18,7 @@
       "permanent": false
     },
     {
-      "source": "/:pfad(abo|admin|analytics|coach|einrichten|einwilligung|ernaehrung|framework|freunde|kennenlernen|login|passwort-neu|plan|profil|runclubs|tools|verbindungen|willkommen)/:rest*",
+      "source": "/:pfad(abo|admin|analytics|coach|einrichten|einwilligung|ernaehrung|framework|freunde|kennenlernen|ki|login|passwort-neu|plan|profil|runclubs|tools|verbindungen|willkommen)/:rest*",
       "has": [
         {
           "type": "host",

@@ -83,8 +83,17 @@ function leseZahlen() {
   // Ist eines Tages alles verfuegbar, gehoeren zuerst diese Saetze weg.
   if (geraete_bald.length === 0) throw new Error("geraeteStand.ts: nichts mehr unter bald — die Bald-Sätze der Website (geraete.md, faq/geraete.md) zuerst entfernen.");
 
+  // Sniixx in KI-Apps (MCP, web/lib/mcp/zugang.ts): eigenes, kleineres Abo
+  // und eine eigene Probezeit ab der ersten Verbindung.
+  const mcp_preis_monat = zahl("lib/mcp/zugang.ts", /monat:\s*\{\s*chf:\s*(\d+)/);
+  const mcp_preis_jahr = zahl("lib/mcp/zugang.ts", /jahr:\s*\{\s*chf:\s*(\d+)/);
+  const mcp_probe_tage = zahl("lib/mcp/zugang.ts", /export const MCP_PROBE_TAGE\s*=\s*(\d+)/);
+
   const preis_jahr_je_monat = Math.round((preis_jahr / 12) * 100) / 100;
   return {
+    mcp_preis_monat,
+    mcp_preis_jahr,
+    mcp_probe_tage,
     probezeit_tage,
     probezeit_tage_mit_einladung: probezeit_tage + bonus_tage,
     sync_nachlauf_tage,
@@ -128,6 +137,9 @@ export const PLATZHALTER: Record<string, string> = {
   belohnung_chf: chf(ZAHLEN.belohnung_chf),
   max_belohnungen_jahr: String(ZAHLEN.max_belohnungen_jahr),
   plan_tage: String(ZAHLEN.plan_tage),
+  mcp_preis_monat: chf(ZAHLEN.mcp_preis_monat),
+  mcp_preis_jahr: chf(ZAHLEN.mcp_preis_jahr),
+  mcp_probe_tage: String(ZAHLEN.mcp_probe_tage),
   sportarten: ZAHLEN.sportarten.join(", "),
   sportarten_anzahl: String(ZAHLEN.sportarten_anzahl),
   // Als Wort, gross geschrieben — steht in Titeln am Satzanfang.

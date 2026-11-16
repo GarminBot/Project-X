@@ -112,7 +112,7 @@ export const OEFFENTLICH_EXAKT = [
   // schickt dann zurueck zum Endpunkt, der sie sich merkt
   // (lib/mcp/auftragCookie.ts). Athletendaten liest sie erst nach
   // requireExistingUser().
-  "/mcp/verbinden",
+  "/ki/verbinden",
 ];
 
 /** Dieser Pfad und alles darunter. Jeder Eintrag braucht eine Begruendung. */
@@ -198,7 +198,7 @@ export function istOeffentlicheSeite(pathname: string): boolean {
  * Claude eintippen; die OAuth-Metadaten muessen nach RFC 8414 und RFC 9728
  * unter /.well-known/ liegen. Beide werden von KI-Apps im Sekundentakt und
  * ohne Cookies gerufen — eine Supabase-Anfrage je Aufruf waere reine Last.
- * /mcp/verbinden ist dagegen eine Seite und bleibt draussen.
+ * /ki/verbinden ist dagegen eine Seite und bleibt draussen.
  */
 export function istSchnittstelleAusserhalbApi(pathname: string): boolean {
   return pathname === "/mcp" || pathname === "/mcp/" || pathname.startsWith("/.well-known/");

@@ -420,3 +420,54 @@ test("schreiben ueber den MCP: Claude setzt einen Tag, get_training_plan zeigt i
   const plan = await (await rpc(v.access_token, "tools/call", { name: "get_training_plan", arguments: { von: morgen, bis: morgen } })).json();
   assert.match(plan.result.content[0].text, /Lockerer Dauerlauf MCP/);
 });
+
+// ── Die Autorisierungs-Route (lib/mcp/autorisieren.ts) ───────────────────────
+
+const { autorisierungsAntwort } = await import("../lib/mcp/autorisieren.ts");
+const { istOeffentlich, istOeffentlicheSeite } = await import("../lib/oeffentlichePfade.ts");
+
+test("Autorisierung: ohne Sitzung zur Anmeldung, ohne Einwilligung zur Einwilligung, sonst zur Zustimmung — immer mit Cookie", async () => {
+  const client = await registriere();
+  const q = new URLSearchParams({ response_type: "code", client_id: client.client_id, redirect_uri: CLAUDE, code_challenge: pkce().challenge, code_challenge_method: "S256", state: "z", resource: A.ressource });
+  const frage = (sitzung, eingewilligt) =>
+    autorisierungsAntwort(new Request(`${A.autorisieren}?${q}`), { basis: "https://app.sniixx.com", sitzung: async () => sitzung, eingewilligt: async () => eingewilligt, sicher: true });
+  const ohne = await frage(null, true);
+  assert.equal(ohne.status, 303);
+  assert.equal(ohne.headers.get("location"), "https://app.sniixx.com/login");
+  assert.match(ohne.headers.get("set-cookie"), /^sx_mcp_auftrag=.+; Path=\/; Max-Age=1800; HttpOnly; SameSite=Lax; Secure$/);
+  const ungefragt = await frage({ sub: "u" }, false);
+  assert.equal(ungefragt.headers.get("location"), "https://app.sniixx.com/einwilligung?weiter=%2Fapi%2Fmcp%2Fweiter");
+  const bereit = await frage({ sub: "u" }, true);
+  assert.match(bereit.headers.get("location"), /^https:\/\/app\.sniixx\.com\/ki\/verbinden\?response_type=code&client_id=/);
+  assert.ok(bereit.headers.get("set-cookie"), "auch mit Sitzung: der zweite Faktor fuehrt sonst ins Leere");
+});
+
+test("Autorisierung: fehlerhafte Anfrage zurueck zur App, fremder Rueckweg nie", async () => {
+  const client = await registriere();
+  const d = { basis: "https://app.sniixx.com", sitzung: async () => null, eingewilligt: async () => true, sicher: false };
+  const ohnePkce = await autorisierungsAntwort(new Request(`${A.autorisieren}?${new URLSearchParams({ response_type: "code", client_id: client.client_id, redirect_uri: CLAUDE, state: "s" })}`), d);
+  assert.equal(ohnePkce.status, 302);
+  const ziel = new URL(ohnePkce.headers.get("location"));
+  assert.equal(ziel.origin + ziel.pathname, CLAUDE);
+  assert.equal(ziel.searchParams.get("error"), "invalid_request");
+  assert.equal(ziel.searchParams.get("state"), "s");
+  const fremd = await autorisierungsAntwort(
+    new Request(`${A.autorisieren}?${new URLSearchParams({ response_type: "code", client_id: client.client_id, redirect_uri: "https://boese.example/cb", code_challenge: pkce().challenge, code_challenge_method: "S256" })}`),
+    d,
+  );
+  assert.match(fremd.headers.get("location"), /^https:\/\/app\.sniixx\.com\/ki\/verbinden\?/, "die Seite sagt, was nicht stimmt");
+  assert.doesNotMatch(fremd.headers.get("location"), /^https:\/\/boese/);
+});
+
+test("oeffentlich: der MCP und seine Metadaten ohne Sitzung, aber nicht als Seite; Entscheid, Weiter und /ki geschuetzt", () => {
+  for (const p of ["/mcp", "/.well-known/oauth-protected-resource/mcp", "/.well-known/oauth-protected-resource", "/.well-known/oauth-authorization-server", "/api/mcp/oauth/token", "/api/mcp/oauth/register", "/api/mcp/oauth/revoke", "/api/mcp/oauth/autorisieren", "/ki/verbinden"]) {
+    assert.equal(istOeffentlich(p), true, `${p} muss ohne Sitzung erreichbar sein`);
+  }
+  for (const p of ["/mcp", "/.well-known/oauth-authorization-server"]) {
+    assert.equal(istOeffentlicheSeite(p), false, `${p} ist keine Seite — keine Supabase-Abfrage je Aufruf`);
+  }
+  assert.equal(istOeffentlicheSeite("/ki/verbinden"), true, "die Zustimmung braucht die aufgefrischte Sitzung");
+  for (const p of ["/api/mcp/entscheid", "/api/mcp/weiter", "/ki", "/ki/anderes", "/mcpx", "/mcp/verbinden"]) {
+    assert.equal(istOeffentlich(p), false, `${p} muss hinter der Anmeldung bleiben`);
+  }
+});

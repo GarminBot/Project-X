@@ -92,7 +92,7 @@ export default async function Dashboard({
   const einwilligung = einwilligungsAdresse(profile, "/");
   if (einwilligung) redirect(einwilligung);
   // Eine KI-App (Claude, ChatGPT) wartet auf die Zustimmung, und die Anmeldung
-  // ist jetzt durch: zurueck auf /mcp/verbinden — VOR der Einrichtung, die der
+  // ist jetzt durch: zurueck auf /ki/verbinden — VOR der Einrichtung, die der
   // MCP nicht braucht (lib/mcp/auftragCookie.ts).
   if ((await cookies()).get(MCP_AUFTRAG_COOKIE)?.value) {
     redirect("/api/mcp/weiter");

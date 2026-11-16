@@ -7,7 +7,7 @@
 // darin wird dann im Browser per Skript ausgefuehrt — mit Status 200 statt
 // einer HTTP-Umleitung (gemessen am 16.11.2026 auf dem Dev-Server). OAuth
 // verlangt echte Umleitungen: zur App zurueck mit dem Fehler, zur Anmeldung,
-// zur Einwilligung. Die Zustimmung selbst steht danach auf /mcp/verbinden.
+// zur Einwilligung. Die Zustimmung selbst steht danach auf /ki/verbinden.
 //
 // Jede Anfrage legt das Cookie mit dem Auftrag (lib/mcp/auftragCookie.ts) —
 // auch mit Sitzung: verlangt die Seite danach den zweiten Faktor, fuehrt der

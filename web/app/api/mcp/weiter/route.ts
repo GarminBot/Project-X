@@ -1,4 +1,4 @@
-// Loest das MCP-Cookie ein: loescht es und fuehrt zurueck auf /mcp/verbinden
+// Loest das MCP-Cookie ein: loescht es und fuehrt zurueck auf /ki/verbinden
 // mit der gemerkten Anfrage (lib/mcp/auftragCookie.ts).
 //
 // Hinter der Anmeldung (der Proxy schickt ohne Sitzung auf /login). Aufgerufen
@@ -22,5 +22,5 @@ export async function GET(): Promise<Response> {
   // Noch einmal durch dieselbe Pruefung: das Cookie kam vom Browser.
   const auftrag = auftragAus(new URLSearchParams(roh));
   if (!auftrag) return Response.redirect(new URL("/ki", basis), 303);
-  return Response.redirect(new URL(`/mcp/verbinden?${auftrag}`, basis), 303);
+  return Response.redirect(new URL(`/ki/verbinden?${auftrag}`, basis), 303);
 }

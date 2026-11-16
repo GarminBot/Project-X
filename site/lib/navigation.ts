@@ -59,6 +59,15 @@ export const BEWERTUNGEN_SEITE: Seite = { pfad: "/bewertungen", titel: "Bewertun
  */
 export const SPORT_SEITE: Seite = { pfad: "/trainingsplan", titel: "Sportarten" };
 
+/**
+ * Sniixx in Claude, ChatGPT und anderen KI-Apps (MCP, seit dem 16.11.2026) —
+ * ein eigenes, kleineres Abo. Auf diese Adresse zeigen der MCP-Server selbst
+ * (websiteUrl, resource_documentation in web/lib/mcp/) und das Verzeichnis
+ * von Claude. Nicht im Menue der Kopfzeile (dort passt nichts mehr), aber in
+ * der Fusszeile und der Sitemap.
+ */
+export const MCP_SEITE: Seite = { pfad: "/mcp", titel: "Claude und ChatGPT" };
+
 export const RECHTS_SEITEN: Seite[] = [
   { pfad: "/datenschutz", titel: "Datenschutz" },
   { pfad: "/impressum", titel: "Impressum" },
@@ -67,5 +76,5 @@ export const RECHTS_SEITEN: Seite[] = [
 
 /** Alles, was in die Sitemap gehoert. */
 export function alleSeiten(): Seite[] {
-  return [{ pfad: "/", titel: "Start" }, ...HAUPT_SEITEN, SPORT_SEITE, UEBER_SEITE, BEWERTUNGEN_SEITE, ...RECHTS_SEITEN];
+  return [{ pfad: "/", titel: "Start" }, ...HAUPT_SEITEN, SPORT_SEITE, MCP_SEITE, UEBER_SEITE, BEWERTUNGEN_SEITE, ...RECHTS_SEITEN];
 }

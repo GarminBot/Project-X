@@ -9,7 +9,7 @@
 //   2. Ein eigenes MCP-Abo (MCP_PREISE), gelesen aus mcp_konten — nie aus den
 //      Abo-Spalten des Coachs, die schalten den Coach frei.
 //   3. Eine MCP-Probezeit von MCP_PROBE_TAGE Tagen ohne Karte, ab der ersten
-//      Zustimmung auf /mcp/verbinden.
+//      Zustimmung auf /ki/verbinden.
 //
 // VORLAEUFIG (Entscheid Fynn offen, die Fragen gingen beim Neustart der
 // Sitzung verloren): 9/69 CHF, 7 Tage, im Coach inbegriffen. Jede dieser drei

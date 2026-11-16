@@ -1,7 +1,7 @@
 // Das Cookie, das eine MCP-Anmeldung ueber Login und Einwilligung hinweg
 // festhaelt.
 //
-// Claude oeffnet /mcp/verbinden mit der ganzen OAuth-Anfrage in der Adresse.
+// Claude oeffnet /ki/verbinden mit der ganzen OAuth-Anfrage in der Adresse.
 // Wer dort nicht angemeldet ist, geht ueber /login (vielleicht mit Google,
 // vielleicht mit dem zweiten Faktor) und /einwilligung — eine Query ueberlebt
 // das nicht, ein Cookie schon. Dasselbe Muster wie die Trainingspartner-
@@ -26,7 +26,7 @@ const FELDER = ["response_type", "client_id", "redirect_uri", "code_challenge", 
 
 /**
  * Nur die bekannten Felder, jedes hoechstens einmal, in fester Reihenfolge —
- * als Query, die man wieder an /mcp/verbinden haengen kann. Zu lang oder ohne
+ * als Query, die man wieder an /ki/verbinden haengen kann. Zu lang oder ohne
  * client_id: null.
  */
 export function auftragAus(quelle: { get(name: string): string | null }): string | null {

@@ -1,5 +1,5 @@
 /**
- * /mcp/verbinden — die Zustimmungsseite des MCP (authorization_endpoint).
+ * /ki/verbinden — die Zustimmungsseite des MCP (authorization_endpoint).
  *
  * Claude, ChatGPT oder ein Programm auf diesem Computer schickt den Athleten
  * hierher, mit der OAuth-Anfrage in der Adresse. Er sieht, WELCHE App was

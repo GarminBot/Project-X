@@ -1,4 +1,4 @@
-// Der Klick auf „Erlauben“ oder „Ablehnen“ auf /mcp/verbinden.
+// Der Klick auf „Erlauben“ oder „Ablehnen“ auf /ki/verbinden.
 //
 // Hinter der Anmeldung (der Proxy schickt ohne Sitzung auf /login). Eine
 // Route statt einer Server Action, weil das Ziel eine fremde Adresse ist —
