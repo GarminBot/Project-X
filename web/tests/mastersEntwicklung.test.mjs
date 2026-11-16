@@ -225,7 +225,8 @@ test("Verdrahtung: Pruefung, Zweitversuch, /plan und Kontext kennen den Block", 
   assert.match(sanity, /const block = vo2maxBefund\(b\);/);
   assert.match(sanity, /befunde\.push\(\.\.\.pruefeVo2maxBlock\(ctx, bilanzen\)\);/, "die Pruefung ruft den Block-Befund auch");
   assert.match(sanity, /wochenregel: "vo2max",/);
-  assert.match(lies("../lib/plan.ts"), /qualitaetBefund\(b\)\?\.text, vo2maxBefund\(b\)\?\.text\]/);
+  // Danach darf die vereinbarte Sportart folgen (tests/sportWochenregel.test.mjs) — der Block bleibt im Zweitversuch.
+  assert.match(lies("../lib/plan.ts"), /qualitaetBefund\(b\)\?\.text, vo2maxBefund\(b\)\?\.text(?:, \.\.\.sportBefunde\(b\)\.map\(\(s\) => s\.text\))?\]/);
   assert.match(lies("../app/plan/page.tsx"), /b\.wochenregel === "qualitaet" \|\| b\.wochenregel === "vo2max"/);
   const coach = lies("../lib/coach.ts");
   assert.match(coach, /vo2maxBlockAus\(/);
@@ -242,7 +243,7 @@ test("Verdrahtung: Pruefung, Zweitversuch, /plan und Kontext kennen den Block", 
   assert.doesNotMatch(lies("../lib/plan.ts"), /getVo2maxVerlauf\(/, "../lib/plan.ts");
   // Die Werkzeug-Beschreibung nennt die Art und ihre Grenzen.
   const werkzeug = lies("../lib/settingsTool.ts");
-  assert.match(werkzeug, /enum: \["kraft", "qualitaet", "vo2max"\]/);
+  assert.match(werkzeug, /enum: \["kraft", "qualitaet", "vo2max"(?:, "sport")?\]/);
   assert.match(werkzeug, /vo2maxErlaubt: mastersFuerBlock/);
 });
 

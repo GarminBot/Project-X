@@ -189,12 +189,20 @@ const WOCHENREGEL_MAX = 5;
  * hoechstens zwei Eintraege.
  */
 function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
-  const je = new Map<SkelettWochenregel["typ"], SkelettWochenregel>();
+  // Je Art eine — bei "sport" je Art UND Sportart ("Rad 1x" und "Schwimmen 1x" stehen nebeneinander).
+  const je = new Map<string, SkelettWochenregel>();
   for (const r of Array.isArray(roh) ? roh : []) {
     if (!r || typeof r !== "object") continue;
     const w = r as Record<string, unknown>;
-    if (w.typ !== "kraft" && w.typ !== "qualitaet" && w.typ !== "vo2max") continue;
+    if (w.typ !== "kraft" && w.typ !== "qualitaet" && w.typ !== "vo2max" && w.typ !== "sport") continue;
     const regel: SkelettWochenregel = { typ: w.typ };
+    if (w.typ === "sport") {
+      // Nur eine Sportart, deren Einheiten sich zaehlen lassen (lib/sportFamilie.ts).
+      const sport = typeof w.sport === "string" ? w.sport.trim().toLowerCase() : "";
+      const familie = sportFamilie(sport);
+      if (!sport || !familie || familie === "sonst" || familie === "kraft") continue;
+      regel.sport = sport;
+    }
     let gueltig = true;
     for (const k of ["min", "max"] as const) {
       if (w[k] === undefined || w[k] === null) continue;
@@ -212,9 +220,17 @@ function wochenregelnAus(roh: unknown): SkelettWochenregel[] {
     // Dauerzustand, und den sieht das Dokument nicht vor.
     if (regel.typ === "vo2max" && !regel.bis) continue;
     if (typeof w.grund === "string" && w.grund.trim()) regel.grund = w.grund.trim().slice(0, 120);
-    je.set(regel.typ, regel);
+    // Eine Sportart ohne Untergrenze ist keine Abmachung ueber diese Sportart.
+    if (regel.typ === "sport" && !(typeof regel.min === "number" && regel.min >= 1)) continue;
+    je.set(regel.typ === "sport" ? `sport|${regel.sport}` : regel.typ, regel);
   }
   return [...je.values()];
+}
+
+/** Wie die Sportart einer Wochenregel heisst ("Rad", "Schwimmen") — fuer Kontext, Werkzeug und /plan. */
+export function wochenregelSportName(sport: string | undefined): string {
+  const f = sportFamilie(sport);
+  return (f && FAMILIE_NAME[f]) ?? sport ?? "Sportart";
 }
 
 /**
@@ -226,6 +242,8 @@ export function wochenregelText(r: SkelettWochenregel): string {
   let zahl: string;
   if (r.typ === "kraft") {
     zahl = r.min === 0 ? "keine Krafteinheit verlangt" : `mindestens ${mehr(r.min ?? 1, "Krafteinheit", "Krafteinheiten")}`;
+  } else if (r.typ === "sport") {
+    zahl = `${wochenregelSportName(r.sport)}: mindestens ${mehr(r.min ?? 1, "Einheit", "Einheiten")}`;
   } else if (r.typ === "vo2max") {
     const min = r.min ?? 1;
     const max = r.max ?? min;
@@ -255,7 +273,7 @@ export function wochenregelText(r: SkelettWochenregel): string {
  * Verschiedenes sagen.
  */
 export function wochenregelLabel(r: SkelettWochenregel): string {
-  return wochenregelText({ typ: r.typ, min: r.min, max: r.max })
+  return wochenregelText({ typ: r.typ, min: r.min, max: r.max, ...(r.sport ? { sport: r.sport } : {}) })
     .replace(" (Schwelle/HIT)", "")
     .replace("hoechstens", "höchstens")
     .replace(/ je Woche, dauerhaft$/, "");

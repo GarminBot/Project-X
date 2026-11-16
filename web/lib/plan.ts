@@ -63,7 +63,7 @@ import { nenntEntlastung, umfangAuftrag, umfangsVerstoesse } from "./wochenumfan
 import { abstandAuftrag, abstandsVerstoesse } from "./harteTage";
 import { kraftAbstandAuftrag, kraftVerstoesse } from "./kraftAbstand";
 import { TEST_AUFTRAG, testsMitZielwert } from "./testOhneZiel";
-import { kraftBefund, qualitaetBefund, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
+import { kraftBefund, qualitaetBefund, sportBefunde, vo2maxBefund, wochenvertragAuftrag } from "./wochenvertrag";
 import { netzFuerNeuaufbau } from "./wochenvertragNetz";
 import { aktiveTerminTage, decktTerminAb, istAktiv } from "./partnerTermine";
 import { rennserieAuftrag, rennserieBefunde } from "./rennserie";
@@ -397,7 +397,8 @@ export function wochenLueckenImVorschlag(
     // eine unterschrittene VEREINBARTE Qualitaetszahl und ein vereinbarter VO2max-
     // Entwicklungsblock ohne sein Format (R-83) — der Standardwert bleibt ein Hinweis
     // auf /plan und loest keinen bezahlten Zweitversuch aus.
-    .flatMap((b) => [kraftBefund(b, { erhalt: kontext.kraftphase === "erhalt" })?.text, qualitaetBefund(b)?.text, vo2maxBefund(b)?.text])
+    // Eine vereinbarte Sportart ("Rad 1x pro Woche") ist eine Abmachung wie die Qualitaetszahl.
+    .flatMap((b) => [kraftBefund(b, { erhalt: kontext.kraftphase === "erhalt" })?.text, qualitaetBefund(b)?.text, vo2maxBefund(b)?.text, ...sportBefunde(b).map((s) => s.text)])
     .filter((t): t is string => typeof t === "string");
 }
 

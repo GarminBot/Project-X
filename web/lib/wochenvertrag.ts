@@ -45,6 +45,8 @@ import { istErsatzTitel } from "./ersatzTitel";
 import { istMxEinheit } from "./mx";
 import { MINDESTDOSIS_MIN, planDosis } from "./reiz";
 import { shiftIsoDate, weekdayShortZurich, wochenMontag } from "./time";
+import { sportFamilie, type SportFamilie } from "./sportFamilie";
+import { wochenregelSportName } from "./skeleton";
 
 /** R-66/R-68: eine Krafteinheit pro Woche ist die Untergrenze, null fuehrt zum Verlust. */
 export const KRAFT_MIN_JE_WOCHE = 1;
@@ -108,6 +110,13 @@ export type WochenSoll = {
    * Die Ausnahmen der Qualitaet (Deload, Taper, Krankheit …) lassen ihn ruhen.
    */
   vo2max?: { min: number; max: number; bis: string; grund?: string } | null;
+  /**
+   * Vereinbarte Sportarten je Woche (Wochenregel "sport", Fynn 05.11.2026: "Rad bleibt
+   * Erhaltung, eine Einheit pro Woche"). Eine Abmachung wie die vereinbarte
+   * Qualitaetszahl: ihr Fehlen ist eine Warnung mit Zweitversuch. Krankheit, Taper,
+   * Wettkampf, Lager und Rennserie lassen sie ruhen (SPORT_RUHT).
+   */
+  sportarten?: { sport: string; familie: SportFamilie; name: string; min: number; grund?: string }[];
 };
 
 /** Das Soll einer Woche — der Aufrufer rechnet es je Montag (Blockwoche, Deload und Testwoche wechseln). */
@@ -168,6 +177,17 @@ export type WochenBilanz = {
     minBeurteilbar: boolean;
     bis: string;
   } | null;
+  /** Vereinbarte Sportarten dieser Woche — nur, wenn eine Wochenregel "sport" gilt. */
+  sportarten?: {
+    sport: string;
+    name: string;
+    min: number;
+    /** Tage mit einer Einheit dieser Sportart, geplant und nicht ausgefallen, oder aufgezeichnet. */
+    ist: number;
+    tage: string[];
+    ausgenommen: string | null;
+    minBeurteilbar: boolean;
+  }[];
   /** Tage ab heute, an die eine Krafteinheit ohne Konflikt passt (leer, wenn nichts fehlt). */
   freieTage: string[];
   /** Dieselben Plaetze mit der Art, wie die Kraft dort hineinkommt — fuer das Netz. */
@@ -204,6 +224,28 @@ const istRuheZeile = (z: Pick<WochenZeile, "sessionTyp" | "title">) =>
   z.sessionTyp === "ruhe" || (!z.sessionTyp && /^\s*(ruhetag|ruhe|pause|frei)\b/i.test(z.title));
 
 const istAusgefallen = (z: Pick<WochenZeile, "outcome">) => z.outcome === "ausgefallen";
+
+/** Was eine vereinbarte Sportart ruhen laesst — Krankheit, Taper, Wettkampf, Lager, Rennserie (nicht der Deload: eine lockere Einheit passt dort). */
+const SPORT_RUHT: ReadonlySet<AusnahmeArt> = new Set<AusnahmeArt>(["krank", "taper", "wettkampf", "lager", "rennserie"]);
+
+/**
+ * Welche Sportart eine Planzeile ist — am Titel, so wie die Ersatzzeilen der
+ * Beschwerden-Sperre (lib/beschwerden.ts) es meinen: «Locker aufs Rad statt X» ist
+ * Rad, «Locker statt «X»» ist die Sportart von X (nur die Intensitaet weicht),
+ * «Ersatz ohne X — …» ist offen. Sonst entscheidet sportFamilie ueber den Titel.
+ * Abgestimmt mit der Sitzung «Konten und Chats» (16.11.2026).
+ */
+export function familieDerPlanzeile(title: string | null | undefined): SportFamilie | null {
+  const t = title ?? "";
+  if (/^\s*ersatz\s+ohne\b/i.test(t)) return null;
+  const m = /^(.*?)\bstatt\b(.*)$/i.exec(t);
+  if (m) {
+    const vor = sportFamilie(m[1]);
+    if (vor && vor !== "sonst") return vor;
+    return sportFamilie(m[2].replace(/[«»"„“]/g, " "));
+  }
+  return sportFamilie(t);
+}
 
 const wochenTage = (montag: string): string[] => Array.from({ length: 7 }, (_, i) => shiftIsoDate(montag, i));
 
@@ -274,7 +316,19 @@ export function wendeRegelnAn(soll: WochenSoll, regeln: readonly WochenRegel[] |
     const max = Math.max(min, Math.min(Math.round(rv.max ?? min), WOCHENREGEL_MAX));
     vo2max = { min, max, bis: rv.bis, ...(rv.grund ? { grund: rv.grund } : {}) };
   }
-  return { kraft, qualitaet, ausnahmen, ...(vo2max ? { vo2max } : {}) };
+  // Vereinbarte Sportarten ("Rad 1x pro Woche"): je Sportart die juengste, die in dieser Woche gilt.
+  const sportJe = new Map<string, WochenRegel>();
+  for (const r of regeln) {
+    if (r.typ !== "sport" || !r.sport || typeof r.min !== "number" || r.min < 1) continue;
+    if ((r.bis != null && r.bis < montag) || (r.ab != null && r.ab > sonntag)) continue;
+    sportJe.set(r.sport, r);
+  }
+  const sportarten = [...sportJe.values()].flatMap((r) => {
+    const familie = sportFamilie(r.sport);
+    if (!familie || familie === "sonst" || familie === "kraft") return [];
+    return [{ sport: r.sport!, familie, name: wochenregelSportName(r.sport), min: Math.min(Math.round(r.min!), WOCHENREGEL_MAX), ...(r.grund ? { grund: r.grund } : {}) }];
+  });
+  return { kraft, qualitaet, ausnahmen, ...(vo2max ? { vo2max } : {}), ...(sportarten.length > 0 ? { sportarten } : {}) };
 }
 
 /**
@@ -311,6 +365,8 @@ export function wochenBilanzen(a: {
   geschuetzt?: (z: WochenZeile) => boolean;
   /** Wo in dieser Woche noch ein Reiz mit Abstand Platz hat (lib/harteTage.ts) — fuer `qualitaet.platz`. */
   reizPlaetze?: (montag: string, sonntag: string) => string[];
+  /** Aufgezeichnete Einheiten mit ihrer Sportart (lib/sportreihe.ts disziplinDerEinheit) — fuer die vereinbarten Sportarten vor heute. */
+  sportErledigt?: readonly { date: string; familie: SportFamilie | null }[] | null;
 }): WochenBilanz[] {
   const istQ = a.istQualitaet ?? ((z: WochenZeile) => QUALITAET_SESSION_TYPEN.has(z.sessionTyp ?? ""));
   const montage = [...new Set(a.zeilen.map((z) => wochenMontag(z.date)))].sort();
@@ -401,6 +457,24 @@ export function wochenBilanzen(a: {
         minBeurteilbar: bilanz.vollstaendig && vergangenesBekannt,
         bis: soll.vo2max.bis,
       };
+    }
+    // Vereinbarte Sportarten: geplant und nicht ausgefallen, vor heute auch aufgezeichnet.
+    // Die Aufzeichnung allein beweist nie, dass keine war — dieselbe Regel wie bei der Kraft.
+    if (soll.sportarten?.length) {
+      const ruht = soll.ausnahmen.find((x) => SPORT_RUHT.has(x.art) && x.von <= sonntag && x.bis >= montag) ?? null;
+      bilanz.sportarten = soll.sportarten.map((s) => {
+        const tageSet = new Set(zeilen.filter((z) => !istAusgefallen(z) && !istRuheZeile(z) && familieDerPlanzeile(z.title) === s.familie).map((z) => z.date));
+        for (const e of a.sportErledigt ?? []) if (e.date >= montag && e.date <= sonntag && e.date < a.heute && e.familie === s.familie) tageSet.add(e.date);
+        return {
+          sport: s.sport,
+          name: s.name,
+          min: s.min,
+          ist: tageSet.size,
+          tage: [...tageSet].sort(),
+          ausgenommen: ruht?.grund ?? null,
+          minBeurteilbar: bilanz.vollstaendig && vergangenesBekannt,
+        };
+      });
     }
     out.push(bilanz);
   }
@@ -713,6 +787,31 @@ export function vo2maxBefund(b: WochenBilanz): { woche: string; text: string; at
 }
 
 /**
+ * Eine VEREINBARTE Sportart ("Rad 1x pro Woche") fehlt in einer ausgeplanten Woche —
+ * je Sportart ein Befund. Wie die vereinbarte Qualitaetszahl eine Abmachung: Warnung
+ * auf /plan, Verstoss im Zweitversuch, Rueckmeldung im Edit-Werkzeug. Ob die Einheit
+ * zusaetzlich oder an Stelle einer lockeren steht, sagt der Code nicht — das sagen
+ * die Anweisungen des Athleten.
+ */
+export function sportBefunde(b: WochenBilanz): { woche: string; sport: string; text: string; athletenText: string }[] {
+  return (b.sportarten ?? [])
+    .filter((s) => !s.ausgenommen && s.minBeurteilbar && s.ist < s.min)
+    .map((s) => {
+      const ist = s.ist === 0 ? `keine ${s.name}-Einheit` : `${s.ist} ${s.name}-Einheit${s.ist === 1 ? "" : "en"}`;
+      return {
+        woche: b.montag,
+        sport: s.sport,
+        text:
+          `Woche ab ${kurzDatum(b.montag)}: ${ist} geplant — VEREINBART ${s.min === 1 ? "ist" : "sind"} ${s.min} je Woche (Wochenzahl im Skelett, Sportart ${s.sport}). ` +
+          `Das ist eine Abmachung mit dem Athleten: plane sie locker ein (ob zusaetzlich oder an Stelle einer lockeren Einheit, sagen seine Anweisungen; nie an Stelle des Ankers oder einer harten Einheit), oder sag ihm, warum diese Woche davon abweicht.`,
+        athletenText:
+          `In der Woche ab ${kurzDatum(b.montag)} steht ${ist} im Plan. Abgemacht ${s.min === 1 ? "ist" : "sind"} ${s.min} pro Woche. ` +
+          `Sag es dem Coach im Chat: er plant sie ein oder erklärt, warum diese Woche davon abweicht.`,
+      };
+    });
+}
+
+/**
  * Eine Zeile je Woche fuer die Kontexte des Coachs (Neuaufbau, Chat).
  * Der Coach entscheidet weiter selbst — er bekommt nur die Zahl, die ihm fehlte.
  */
@@ -736,6 +835,9 @@ export function bilanzZeile(b: WochenBilanz): string {
   if (b.vo2max) {
     const v = b.vo2max;
     teile.push(v.ausgenommen ? `VO2max ${v.ist} (Block ruht: ${v.ausgenommen})` : `VO2max ${v.ist} von ${v.min} (Entwicklungsblock bis ${kurzDatum(v.bis)})`);
+  }
+  for (const s of b.sportarten ?? []) {
+    teile.push(s.ausgenommen ? `${s.name} ${s.ist} (nicht verlangt: ${s.ausgenommen})` : `${s.name} ${s.ist} von ${s.min} (vereinbart)`);
   }
   if (!b.vollstaendig) teile.push(`${b.offeneTage.length} Tag${b.offeneTage.length === 1 ? "" : "e"} noch ungeplant`);
   return teile.length === 0 ? "" : `- ${kurzDatum(b.montag)} bis ${kurzDatum(b.sonntag)}: ${teile.join(" · ")}`;
@@ -799,6 +901,14 @@ export function wochenvertragAuftrag(a: {
         ausn
           ? `VO2max-Block ruht (${ausn.grund})`
           : `VO2max-Entwicklungsblock: mindestens ${s.vo2max.min} VO2max-Format${s.vo2max.min === 1 ? "" : "e"} (mind. ${MINDESTDOSIS_MIN.vo2max} Min ueber der Schwelle), Schwelle nur auf Erhalt`,
+      );
+    }
+    for (const sp of s.sportarten ?? []) {
+      const ruht = s.ausnahmen.find((x) => SPORT_RUHT.has(x.art) && x.von <= sonntag && x.bis >= montag);
+      teile.push(
+        ruht
+          ? `${sp.name} nicht verlangt (${ruht.grund})`
+          : `${sp.name} mindestens ${sp.min} (vereinbart${sp.grund ? `: ${sp.grund}` : ""}; locker — ob zusaetzlich oder an Stelle einer lockeren Einheit, sagen seine Anweisungen; nie an Stelle des Ankers oder einer harten Einheit)`,
       );
     }
     if (a.bisher && a.bisher.montag === montag) {
